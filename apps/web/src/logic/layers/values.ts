@@ -1,14 +1,14 @@
 /**
- * Чистые операции над `LayerValues` (плоская карта `system|layer|target` → поля).
- * Все функции иммутабельны: вход не меняется, возвращается новая карта.
+ * Pure operations on `LayerValues` (a flat map `system|layer|target` → fields).
+ * All functions are immutable: the input is not changed, a new map is returned.
  *
- * Ключ — ровно три части через `|`; система и цель закодированы
- * (`layerKey`), поэтому `|` в имени системы или id узла разбор не ломает.
- * Чужая система, битый ключ или неизвестный слой → null.
+ * A key is exactly three parts joined by `|`; the system and the target are encoded
+ * (`layerKey`), so `|` in a system name or a node id does not break parsing.
+ * A foreign system, a broken key or an unknown layer → null.
  */
 import { layerKey, VALUE_NAMESPACES, type LayerFields, type ValueNs, type LayerValues } from './types.js';
 
-/** Разбор ключа данной системы → слой и цель; null — ключ чужой. */
+/** Parses a key of the given system → layer and target; null — the key is foreign. */
 export function parseKeyFor(systemId: string, key: string): { layer: ValueNs; targetId: string } | null {
   const parts = key.split('|');
   if (parts.length !== 3) return null;
@@ -36,8 +36,8 @@ export function getFields(
 }
 
 /**
- * Записать поле. `null`/`undefined` удаляют поле; если полей не осталось —
- * удаляется и ключ (пустых записей в карте не бывает).
+ * Writes a field. `null`/`undefined` delete the field; if no fields remain,
+ * the key is deleted too (the map never holds empty records).
  */
 export function setField(
   values: LayerValues,
@@ -57,7 +57,7 @@ export function setField(
   return next;
 }
 
-/** Только записи системы `systemId` (ключи как есть). */
+/** Only the records of system `systemId` (keys as they are). */
 export function valuesForSystem(values: LayerValues, systemId: string): LayerValues {
   const out: LayerValues = {};
   for (const [k, v] of Object.entries(values)) if (parseKeyFor(systemId, k) !== null) out[k] = v;
@@ -65,9 +65,9 @@ export function valuesForSystem(values: LayerValues, systemId: string): LayerVal
 }
 
 /**
- * Переименование узла/ребра: все слои цели `from` переезжают на `to`.
- * Если у `to` уже были записи в том же слое — они ПЕРЕЗАПИСЫВАЮТСЯ записями `from`
- * (переименованный узел — это тот же объект, его данные главнее).
+ * Renaming a node/edge: all layers of target `from` move to `to`.
+ * If `to` already had records in the same layer, they are OVERWRITTEN by the records of `from`
+ * (a renamed node is the same object, so its data wins).
  */
 export function renameTarget(values: LayerValues, systemId: string, from: string, to: string): LayerValues {
   if (from === to) return { ...values };
@@ -81,7 +81,7 @@ export function renameTarget(values: LayerValues, systemId: string, from: string
   return next;
 }
 
-/** Удаление узла/ребра: все его записи во всех слоях этой системы. */
+/** Deleting a node/edge: all its records in all layers of this system. */
 export function dropTarget(values: LayerValues, systemId: string, targetId: string): LayerValues {
   const next: LayerValues = {};
   for (const [k, v] of Object.entries(values)) {
@@ -93,8 +93,8 @@ export function dropTarget(values: LayerValues, systemId: string, targetId: stri
 }
 
 /**
- * ПРОЕКЦИЯ слоя на холст: targetId → поля. Характеристика приходит на ТОТ ЖЕ
- * id узла, на котором записана; чужие системы и другие слои не видны.
+ * PROJECTION of a layer onto the canvas: targetId → fields. A characteristic arrives at THE SAME
+ * node id it is stored under; other systems and other layers are not visible.
  */
 export function projectToCanvas(values: LayerValues, systemId: string, layer: ValueNs): Record<string, LayerFields> {
   const out: Record<string, LayerFields> = {};

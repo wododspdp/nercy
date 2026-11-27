@@ -1,14 +1,14 @@
 /**
- * Фаза 10: слой «Системы» (§8 плана).
+ * The "Systems" layer.
  *
- * Паспорт системы: владелец, критичность, стоимость, срок жизни, на каких
- * узлах работает. Интерфейс — ребро ПОТОКА ДАННЫХ между системами со способом:
- * API / файл / ручной перенос / чат. Находка — ручной перенос или чат между
- * двумя КРИТИЧНЫМИ системами (ошибка переноса бьёт по обеим). Узел, на котором
- * такой перенос делают, — красный.
+ * A system passport: owner, criticality, cost, lifetime, the nodes it works
+ * on. An interface is an edge of the DATA FLOW between systems with a method:
+ * API / file / manual transfer / chat. A finding is a manual transfer or a chat between
+ * two CRITICAL systems (a transfer error hits both). The node where
+ * such a transfer is done is red.
  *
- * Хранение — как у правил и карточек путей: значения системы, пространство
- * `systems`, цель `@system`, поля `system:<id>` и `iface:<id>` = JSON.
+ * Storage — as for rules and path cards: values of the system, namespace
+ * `systems`, target `@system`, fields `system:<id>` and `iface:<id>` = JSON.
  */
 import { findSecret, ID_PATHS, redactSecrets } from '../secrets.js';
 import { layerKey, type LayerDef, type LayerFigure, type LayerInput, type LayerValues, type Zone } from './types.js';
@@ -22,9 +22,9 @@ export interface SystemPassport {
   name: string;
   owner: string;
   criticality: Criticality;
-  /** стоимость владения в год (деньги) */
+  /** cost of ownership per year (money) */
   costPerYear?: number;
-  /** сколько лет ещё живёт */
+  /** how many more years it will live */
   lifetimeYears?: number;
 }
 
@@ -33,9 +33,9 @@ export interface SystemInterface {
   from: string;
   to: string;
   method: IfaceMethod;
-  /** узел процесса, на котором переносят данные (для ручного/чата) */
+  /** the process node where data is transferred (for manual/chat) */
   node?: string;
-  /** что переносят */
+  /** what is transferred */
   data?: string;
 }
 
@@ -48,7 +48,7 @@ export interface SystemFinding {
 
 const MANUAL: readonly IfaceMethod[] = ['manual', 'chat'];
 
-/** Находки: ручной перенос/чат между критичными — красная; между любыми другими — предупреждение. */
+/** Findings: a manual transfer/chat between critical systems — red; between any others — a warning. */
 export function systemFindings(systems: readonly SystemPassport[], ifaces: readonly SystemInterface[]): SystemFinding[] {
   const byId = new Map(systems.map((s) => [s.id, s]));
   const out: SystemFinding[] = [];
@@ -71,7 +71,7 @@ export function systemFindings(systems: readonly SystemPassport[], ifaces: reado
   return out;
 }
 
-/* ───────────── хранение ───────────── */
+/* ───────────── storage ───────────── */
 
 const CRIT: readonly Criticality[] = ['high', 'medium', 'low'];
 const METHODS: readonly IfaceMethod[] = ['api', 'file', 'manual', 'chat'];
@@ -96,8 +96,8 @@ export function systemsFromValues(values: LayerValues, systemId: string): { syst
 }
 
 /**
- * «Всё или ничего» → локально (01.10): битая запись (JSON, id, критичность, способ) или интерфейс к неописанной
- * системе — отброшены и названы в `dropped`; остальной слой читается (раньше одна запись гасила весь слой).
+ * Refusals are local rather than "all or nothing": a broken record (JSON, id, criticality, method) or an interface
+ * to an undescribed system is dropped and named in `dropped`; the rest of the layer is read (one record used to disable the whole layer).
  */
 export function systemsFromValuesReport(values: LayerValues, systemId: string): { systems: SystemPassport[]; ifaces: SystemInterface[]; dropped: string[] } {
   const f = values[layerKey(systemId, 'systems', '@system')] ?? {};
@@ -135,7 +135,7 @@ export function putSystemsItem(values: LayerValues, systemId: string, kind: 'sys
   if ('delete' in x) delete fields[f];
   else {
     check(kind, x);
-    // владелец 01.10: секретов в «Системах» не храним (модели уходят в git)
+    // no secrets are stored in "Systems" (models go to git)
     const hit = findSecret(x, ID_PATHS);
     if (hit !== null) throw new Error(`системы: ${kind === 'system' ? 'система' : 'интерфейс'} — ${hit.path === '' ? 'ключ поля' : `поле «${hit.path}»`}: ${hit.what}. Секреты не храним: только сведения о них. Не сохранено.`);
     fields[f] = JSON.stringify(x);
@@ -146,9 +146,9 @@ export function putSystemsItem(values: LayerValues, systemId: string, kind: 'sys
   return next;
 }
 
-/* ───────────── слой ───────────── */
+/* ───────────── layer ───────────── */
 
-/** ревью Ф10 (HIGH): битые данные (импорт) не роняют экран — ошибка уходит в сводку слоя */
+/** broken data (an import) does not crash the screen — the error goes to the layer summary */
 function safe(input: LayerInput): { systems: SystemPassport[]; findings: SystemFinding[]; error: string | null; dropped: string[] } {
   try {
     const { systems, ifaces, dropped } = systemsFromValuesReport(input.values, input.systemId);
@@ -159,9 +159,9 @@ function safe(input: LayerInput): { systems: SystemPassport[]; findings: SystemF
 }
 
 /**
- * Есть ли у слоя данные (решение владельца 29.09): ни одной описанной системы или битые
- * данные — слой нейтральный (серый, «нет данных») и в выбор ключевых узлов не входит.
- * Раньше слой без данных красил станции «норма» и поднимал порог ключевого узла.
+ * Whether the layer has data: with no described system or with broken
+ * data the layer is neutral (grey, "no data") and does not take part in choosing key nodes.
+ * A layer without data used to colour stations "ok" and raise the key-node threshold.
  */
 export function systemsHasData(input: LayerInput): boolean {
   const s = safe(input);
@@ -175,7 +175,7 @@ export function systemsZone(input: LayerInput, id: string): Zone {
   if (f.some((x) => x.severity === 'red')) return 'red';
   if (f.length > 0) return 'warn';
   if (!input.net.stations.some((st) => st.id === id)) return 'none';
-  // ревью 01.10: отброшенные записи — «норма» не доказана
+  // dropped records — "ok" is not proven
   return s.dropped.length > 0 ? 'warn' : 'ok';
 }
 

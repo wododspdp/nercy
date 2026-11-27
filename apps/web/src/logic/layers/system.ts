@@ -1,13 +1,13 @@
 /**
- * СИСТЕМА И ЖИЗНЕННЫЙ ЦИКЛ ЗНАЧЕНИЙ СЛОЁВ (Ф-П2).
+ * THE SYSTEM AND THE LIFE CYCLE OF LAYER VALUES.
  *
- * Чистые функции для стора: какой `systemId` у текущей сети, что делать со
- * значениями удалённого узла (R2 плана — «осиротевшие», а не стёртые), как
- * значения слоёв едут в JSON-выгрузку (R6) и какие ключи переписать в Dexie.
+ * Pure functions for the store: which `systemId` the current network has, what to do with
+ * the values of a deleted node, how layer values travel into the JSON export
+ * and which keys to rewrite in Dexie.
  *
- * ⚠ Что такое «система» — открытый вопрос владельцу (план §10, вопрос 1).
- * Принято временно: черновик → 'draft', сеть задачи → 'task:<id>',
- * сохранённая сеть → 'net:<имя>'. Правится здесь, в одном месте.
+ * ⚠ What exactly a "system" is remains an open question.
+ * Current convention: a draft → 'draft', a task's network → 'task:<id>',
+ * a saved network → 'net:<name>'. Change it here, in one place.
  */
 import { layerFieldSecret, looksLikeSecret, SECRET_GUARDED_NS } from '../secrets.js';
 import type { SandboxNet } from '../sandbox.js';
@@ -19,58 +19,58 @@ export const systemIdForTask = (taskId: string): string => `task:${taskId}`;
 export const systemIdForNet = (name: string): string => `net:${name}`;
 
 
-/** Снимок слоёв для отката: система и её значения в тот момент. */
+/** Layer snapshot for undo: the system and its values at that moment. */
 export interface LayerSnapshot {
   systemId: string;
   values: LayerValues;
   /**
-   * Снимок снят на ГРАНИЦЕ новой сети (пресет, сцена, импорт, 📂, задача):
-   * текущие значения относятся к другой сети, и «↶» возвращает снимок как есть.
-   * Без флага «текущие главнее» переносило цену новой сети на одноимённый узел
-   * старой (третье ревью Ф-П2, Н3/Н4).
+   * The snapshot was taken at the BOUNDARY of a new network (preset, scene, import, open, task):
+   * the current values belong to another network, and undo restores the snapshot as is.
+   * Without the flag, "current values win" carried a price of the new network over to the node
+   * with the same name in the old one.
    */
   boundary: boolean;
 }
 
-/** Значения системы `from` под именем `to` (прочие системы не трогаются). */
+/** Values of system `from` under the name `to` (other systems are not touched). */
 export function rekeySystem(values: LayerValues, from: string, to: string): LayerValues {
   if (from === to) return values;
   return dropSystem(copySystem(dropSystem(values, to), from, to), from);
 }
 
 /**
- * 💾 и 🗑 переименовывают систему — и в снимках отката тоже: иначе «↶» после
- * сохранения видел «чужую» систему и выбрасывал живые правки (Н1/Н2).
+ * Save and delete rename the system — in the undo snapshots too: otherwise undo after
+ * a save saw a "foreign" system and threw away live edits.
  */
 export function rekeySnapshots(snaps: readonly LayerSnapshot[], from: string, to: string): LayerSnapshot[] {
   return snaps.map((sn) => (sn.systemId === from ? { ...sn, systemId: to, values: rekeySystem(sn.values, from, to) } : sn));
 }
 
-/** Цели уровня системы и периода — есть у любой сети. */
+/** System-level and period-level targets — every network has them. */
 export const SYSTEM_TARGET = '@system';
 export const PERIOD_TARGET = '@period';
 
-/** Id ребра «откуда>куда» — не зависит от порядка рёбер в списке (стабильные id рёбер — П2.5). */
+/** Edge id "from>to" — does not depend on the order of edges in the list (stable edge ids). */
 /**
- * Экранируются ТОЛЬКО «%» и «>»: id вида «ДОРОГА1>ВЫДАЧА» остаётся как был
- * (значения рёбер, сохранённые до экранирования, совместимы — повторный аудит
- * фазы 3), а «>» внутри id узла разбор не ломает.
+ * ONLY "%" and ">" are escaped: an id like "ROAD1>PICKUP" stays as it was
+ * (edge values saved before escaping was introduced remain compatible),
+ * and ">" inside a node id does not break parsing.
  */
 const escEnd = (s: string): string => s.replace(/%/g, '%25').replace(/>/g, '%3E');
 const unescEnd = (s: string): string => s.replace(/%3E/gi, '>').replace(/%25/g, '%');
 
 /**
- * Ф4: у ПАРАЛЛЕЛЬНЫХ рёбер (несколько рёбер одного узла в один узел — например,
- * «срочные» и «обычные» S1→S2) пара концов неоднозначна: цель — «откуда>куда>ключ».
- * Одиночное ребро — по-прежнему «откуда>куда» (сохранённые значения совместимы).
- * Цена: ребро, ставшее параллельным (или переставшее им быть), меняет цель —
- * его значения отсекаются (`keepNetTargets`), вернуть — «↶»; молча к другому
- * ребру они не переезжают.
+ * For PARALLEL edges (several edges from one node to the same node — for example,
+ * "urgent" and "regular" S1→S2) the pair of ends is ambiguous: the target is "from>to>key".
+ * A single edge is still "from>to" (saved values remain compatible).
+ * The price: an edge that became parallel (or stopped being parallel) changes its target —
+ * its values are cut off (`keepNetTargets`) and can be brought back by undo; they never
+ * move silently to another edge.
  */
 export const edgeTargetId = (from: string, to: string, key?: string): string =>
   `${escEnd(from)}>${escEnd(to)}${key === undefined ? '' : `>${escEnd(key)}`}`;
 
-/** Концы (и ключ параллельного ребра) из id цели. */
+/** The ends (and the key of a parallel edge) from a target id. */
 export function parseEdgeTargetId(id: string): { from: string; to: string; key?: string } | null {
   const parts = id.split('>');
   if (parts.length !== 2 && parts.length !== 3) return null;
@@ -81,13 +81,13 @@ export function parseEdgeTargetId(id: string): { from: string; to: string; key?:
   };
 }
 
-/** Подпись цели для экрана: ребро — «откуда → куда» (+ ключ параллельного), прочее — как есть. */
+/** Target label for the screen: an edge — "from → to" (+ the key of a parallel one), anything else — as is. */
 export function targetLabel(id: string): string {
   const e = id.includes('>') ? parseEdgeTargetId(id) : null;
   return e === null ? id : `${e.from} → ${e.to}${e.key === undefined ? '' : ` (${e.key})`}`;
 }
 
-/** Рёбра сети с целью значений; параллельные различаются ключом. */
+/** Edges of the network with their value targets; parallel ones differ by key. */
 export function edgeTargetsOf(net: SandboxNet): Array<{ from: string; to: string; target: string }> {
   const out: Array<{ from: string; to: string; target: string }> = [];
   const holders: Array<{ id: string; out: Array<{ to: string; key?: string }> }> = [
@@ -106,9 +106,9 @@ export function edgeTargetsOf(net: SandboxNet): Array<{ from: string; to: string
 }
 
 /**
- * Все цели, к которым в этой сети могут быть привязаны значения: узлы
- * (станции, дороги, расщепители, барьеры), рёбра, люди пула, система, период.
- * Чего здесь нет — то «пропало», и его значения отсекаются.
+ * All targets that values may be attached to in this network: nodes
+ * (stations, roads, forks, joins), edges, pool people, the system, the period.
+ * Whatever is not here is "gone", and its values are cut off.
  */
 export function nodeIds(net: SandboxNet): Set<string> {
   const ids = new Set<string>([SYSTEM_TARGET, PERIOD_TARGET]);
@@ -119,11 +119,11 @@ export function nodeIds(net: SandboxNet): Set<string> {
 }
 
 /**
- * Значения системы — только для узлов, которые есть в сети. Узел пропал
- * (удаление, откат добавления, разборка параллели) → его значения отсекаются:
- * `freshId` выдаёт удалённый id новой станции, и чужие цены прилипли бы к ней
- * (id-stability.test.ts, блок g). Вернуть их может только откат — из снимка.
- * Ничего не отсечено → тот же объект (подписка по нему видит «без изменений»).
+ * Values of the system — only for nodes that exist in the network. When a node is gone
+ * (deletion, undo of an addition, dismantling of a parallel block) its values are cut off:
+ * `freshId` hands the deleted id to a new station, and someone else's prices would stick to it
+ * (id-stability.test.ts, block g). Only undo can bring them back — from a snapshot.
+ * Nothing cut off → the same object (a subscriber sees "no changes").
  */
 export function keepNetTargets(values: LayerValues, systemId: string, net: SandboxNet): LayerValues {
   const ids = nodeIds(net);
@@ -131,19 +131,19 @@ export function keepNetTargets(values: LayerValues, systemId: string, net: Sandb
   const out: LayerValues = {};
   for (const [k, v] of Object.entries(values)) {
     const p = parseKeyFor(systemId, k);
-    // И5: боковой узел — сам себе цель (в сети его нет по замыслу), отсечению не подлежит
+    // a side node is its own target (by design it is not in the network) and is never cut off
     if (p !== null && !ids.has(p.targetId) && !(p.layer === 'lenses' && isSideId(p.targetId))) { changed = true; continue; }
     out[k] = v;
   }
   return changed ? out : values;
 }
 
-/** Все значения системы — прочь (новая сеть в черновике, удалённая сохранённая сеть). */
+/** Drop all values of the system (a new network in the draft, a deleted saved network). */
 export function dropSystem(values: LayerValues, systemId: string): LayerValues {
   return Object.fromEntries(Object.entries(values).filter(([k]) => parseKeyFor(systemId, k) === null));
 }
 
-/** Копия значений одной системы под другим id (сохранение черновика под именем). */
+/** A copy of one system's values under another id (saving a draft under a name). */
 export function copySystem(values: LayerValues, from: string, to: string): LayerValues {
   if (from === to) return values;
   const next: LayerValues = { ...values };
@@ -154,7 +154,7 @@ export function copySystem(values: LayerValues, from: string, to: string): Layer
   return next;
 }
 
-/** Выгрузка: `{ слой: { цель: поля } }` — без systemId, система задаётся при загрузке. */
+/** Export: `{ layer: { target: fields } }` — without systemId; the system is set on load. */
 export type LayersExport = Partial<Record<ValueNs, Record<string, LayerFields>>>;
 
 export function exportLayers(values: LayerValues, systemId: string): LayersExport {
@@ -168,16 +168,16 @@ export function exportLayers(values: LayerValues, systemId: string): LayersExpor
 }
 
 /**
- * Владелец 01.10: «Реестр» и «Системы» — без секретов (модели уходят в git). Запись поля, похожего на секрет, —
- * отказ (`prefix`), в сообщении — слой, поле и вид находки, БЕЗ значения. Данные, записанные до этой проверки,
- * останавливают экспорт.
+ * "Registry" and "Systems" hold no secrets (models go to git). Writing a field that looks like a secret is
+ * refused (`prefix`); the message names the layer, the field and the kind of finding, WITHOUT the value. Data
+ * written before this check existed stops the export.
  */
 export function guardLayerSecrets(layer: string, fields: LayerFields, prefix: string): void {
   if (!(SECRET_GUARDED_NS as readonly string[]).includes(layer)) return;
   for (const [f, v] of Object.entries(fields)) {
     const hit = layerFieldSecret(f, v);
     if (hit === null) continue;
-    // ревью 01.10 (4-й раунд): отказ из-за самого имени — имя скрыто всегда, по тому же детектору
+    // refused because of the field name itself — the name is always hidden, by the same detector
     const name = hit.path === '' && hit.what.startsWith('имя поля') ? '(имя скрыто)' : `«${f}»`;
     throw new Error(`${prefix} — слой «${layer}», запись ${name}${hit.path === '' ? '' : `, поле «${hit.path}»`}: ${hit.what}. Секреты не храним — уберите значение (защитный отказ, значение не показано)`);
   }
@@ -188,22 +188,22 @@ const isPrim = (x: unknown): x is number | string | boolean =>
   typeof x === 'string' || typeof x === 'boolean' || (typeof x === 'number' && Number.isFinite(x));
 
 /**
- * Загрузка значений из JSON. Allow-list как у `importSandbox`: неизвестный слой
- * или не-примитив в поле — ошибка с причиной, а не тихий пропуск.
+ * Loading values from JSON. An allow-list as in `importSandbox`: an unknown layer
+ * or a non-primitive in a field is an error with a reason, not a silent skip.
  */
 /**
- * Проверки пространств при импорте (блок 3, ревью): слой регистрирует свою — импорт вызывает её на итоге и
- * отказывает ЦЕЛИКОМ. Реестр, а не прямой импорт: модуль слоя сам зависит от этого файла (цикл модулей).
+ * Namespace checks on import: a layer registers its own check — the import calls it on the result and
+ * refuses the WHOLE import. A registry rather than a direct import: the layer's module itself depends on this file (a module cycle).
  */
 export const NS_CHECKS: Partial<Record<ValueNs, (values: LayerValues, systemId: string) => void>> = {};
 /**
- * «Всё или ничего» → локально (решение владельца 01.10, docs/plans/rationale-local-refusals.md): очистка пространства
- * при импорте — битые записи отбрасываются, остальное принимается; защитный отказ (секрет) — по-прежнему исключение.
+ * Refusals are local rather than "all or nothing": namespace cleaning on import — broken records
+ * are dropped, the rest is accepted; a protective refusal (a secret) is still an exception.
  */
 export const NS_CLEAN: Partial<Record<ValueNs, (values: LayerValues, systemId: string) => { values: LayerValues; dropped: string[] }>> = {};
 /**
- * Защитная проверка (ревью 01.10, детектор — logic/secrets.ts, без регистрации): перед ЛЮБЫМ отбрасыванием
- * проверяем отбрасываемое — похоже на секрет → отказ импорта ЦЕЛИКОМ (защитный), значение в сообщение не идёт.
+ * Protective check (the detector is logic/secrets.ts, no registration needed): before ANYTHING is dropped,
+ * the dropped part is checked — if it looks like a secret, the WHOLE import is refused and the value does not go into the message.
  */
 function guardSecret(...parts: unknown[]): void {
   for (const p of parts) {
@@ -212,7 +212,7 @@ function guardSecret(...parts: unknown[]): void {
   }
 }
 
-/** Импорт слоёв: нечитаемая структура (не объект) — отказ; битое поле/узел/слой — отброшены и названы в `dropped`. */
+/** Layer import: an unreadable structure (not an object) is refused; a broken field/node/layer is dropped and named in `dropped`. */
 export function importLayersReport(raw: unknown, systemId: string): { values: LayerValues; dropped: string[] } {
   if (raw === undefined) return { values: {}, dropped: [] };
   if (!isObj(raw)) throw new Error('слои: ожидался объект { слой: { узел: поля } }');
@@ -238,7 +238,7 @@ export function importLayersReport(raw: unknown, systemId: string): { values: La
     dropped.push(...r.dropped);
   }
   for (const check of Object.values(NS_CHECKS)) check?.(out, systemId);
-  // владелец 01.10: секрет в «Реестре»/«Системах» — отказ импорта ЦЕЛИКОМ (защитный, как кибер-слой)
+  // a secret in "Registry"/"Systems" — the WHOLE import is refused (protective, like the cyber layer)
   for (const [k, v] of Object.entries(out)) {
     const p = parseKeyFor(systemId, k);
     if (p !== null) guardLayerSecrets(p.layer, v, 'импорт отклонён');
@@ -246,12 +246,12 @@ export function importLayersReport(raw: unknown, systemId: string): { values: La
   return { values: out, dropped };
 }
 
-/** Импорт слоёв без отчёта (совместимость): то же, что `importLayersReport(...).values`. */
+/** Layer import without a report (compatibility): the same as `importLayersReport(...).values`. */
 export function importLayers(raw: unknown, systemId: string): LayerValues {
   return importLayersReport(raw, systemId).values;
 }
 
-/** Какие ключи системы записать и какие удалить в Dexie после правки. */
+/** Which keys of the system to write and which to delete in Dexie after an edit. */
 export function diffSystem(prev: LayerValues, next: LayerValues, systemId: string): { put: string[]; del: string[] } {
   const a = valuesForSystem(prev, systemId);
   const b = valuesForSystem(next, systemId);

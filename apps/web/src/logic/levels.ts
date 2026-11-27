@@ -1,14 +1,14 @@
 /**
- * Фаза 6 (§3в.1 плана): уровни. Любой узел раскрывается в свою карту
- * (компания → процесс → подпроцесс → шаг). Движок иерархии не знает — перед
- * прогоном вложенная карта РАЗВОРАЧИВАЕТСЯ в плоский граф; id развёрнутых узлов —
- * путь `родитель/узел` (стабилен, как требует §12).
+ * Levels. Any node can be expanded into its own map
+ * (company → process → subprocess → step). The engine knows nothing about the hierarchy — before
+ * a run the nested map is FLATTENED into a flat graph; the ids of expanded nodes are
+ * the path `parent/node` (stable).
  *
- * Вложенная карта — только станции; выход наружу — ребро в `@out` (дальше — по
- * выходам раскрытого узла, доли перемножаются). Ссылаться из вложенной карты на
- * узлы снаружи нельзя — громкая ошибка (иначе раскрытие молча меняло бы граф
- * вокруг). Скелет уровней — APQC PCF: код и имя процесса с обязательной ссылкой
- * на APQC (лицензия) — поле `pcf`.
+ * A nested map contains stations only; the way out is an edge to `@out` (from there — along the
+ * exits of the expanded node, shares are multiplied). A nested map must not reference
+ * nodes outside it — a loud error (otherwise expanding would silently change the graph
+ * around it). The skeleton of levels is APQC PCF: the process code and name with a mandatory
+ * reference to APQC (licence) — the `pcf` field.
  */
 import type { SandboxNet, SandboxStation, SandboxEdge } from './sandbox.js';
 
@@ -17,12 +17,12 @@ export const LEVEL_SEP = '/';
 export const APQC_ATTRIBUTION = 'APQC Process Classification Framework® (PCF), © APQC, www.apqc.org';
 
 export interface SubMap {
-  /** вход вложенной карты (локальный id) */
+  /** entry of the nested map (a local id) */
   entry: string;
   stations: SandboxStation[];
-  /** раскрытия уровнем ниже (по локальным id) */
+  /** expansions one level down (by local ids) */
   subnets?: Record<string, SubMap>;
-  /** APQC PCF: код и имя процесса этого уровня */
+  /** APQC PCF: process code and name of this level */
   pcf?: { code: string; name: string };
 }
 
@@ -49,13 +49,13 @@ function checkSub(parent: string, sub: SubMap): void {
 }
 
 /**
- * Выходы раскрытого узла, умноженные на долю ребра в `@out`.
+ * Exits of the expanded node multiplied by the share of the edge to `@out`.
  *
- * Ревью фазы 6 (HIGH): движок перенормирует доли по рёбрам, ОТКРЫТЫМ классу. Если
- * у раскрытого узла выходы по классам, а шаг выходит в `@out` лишь частью потока,
- * простое перемножение меняет маршрут классов (замер ревью: ½ и ½ стало ⅔ и ⅓),
- * а точно закодировать это при Σ = 1 нельзя — громкий отказ. Точно разворачиваются:
- * выходы без классов (любой долей) и выход единственным ребром шага (доля 1).
+ * The engine renormalizes shares over the edges OPEN to a class. If
+ * the expanded node has per-class exits and a step leaves to `@out` with only part of its flow,
+ * plain multiplication changes the routing of classes (measured: ½ and ½ became ⅔ and ⅓),
+ * and this cannot be encoded exactly with Σ = 1 — a loud refusal. Flattened exactly:
+ * exits without classes (with any share) and an exit that is the step's only edge (share 1).
  */
 function exitEdges(e: SandboxEdge, parentOut: readonly SandboxEdge[], sole: boolean, where: string): SandboxEdge[] {
   if (e.retry !== undefined) {
@@ -71,7 +71,7 @@ function exitEdges(e: SandboxEdge, parentOut: readonly SandboxEdge[], sole: bool
   for (const p of parentOut) {
     const cls = e.classes === undefined ? p.classes
       : p.classes === undefined ? e.classes : e.classes.filter((c) => p.classes!.includes(c));
-    // ревью (MED): классы не пересеклись — такого пути нет вовсе (как в removeStation), не «ребро для никого»
+    // the classes do not intersect — there is no such path at all (as in removeStation), not "an edge for nobody"
     if (cls !== undefined && cls.length === 0) continue;
     out.push({
       to: p.to,
@@ -83,7 +83,7 @@ function exitEdges(e: SandboxEdge, parentOut: readonly SandboxEdge[], sole: bool
   return out;
 }
 
-/** Развернуть один раскрытый узел (рекурсивно). Возвращает станции с путями. */
+/** Expands one expanded node (recursively). Returns stations with paths. */
 function expand(prefix: string, sub: SubMap, parentOut: readonly SandboxEdge[], parentStation: SandboxStation): SandboxStation[] {
   checkSub(prefix, sub);
   const path = (id: string): string => `${prefix}${LEVEL_SEP}${id}`;
@@ -92,9 +92,9 @@ function expand(prefix: string, sub: SubMap, parentOut: readonly SandboxEdge[], 
     const edges: SandboxEdge[] = s.out.flatMap((e) => (e.to === LEVEL_OUT
       ? exitEdges(e, parentOut, s.out.length === 1, path(s.id))
       : [{ ...e, to: path(e.to), ...(e.classes ? { classes: [...e.classes] } : {}) }]));
-    // ключи рёбер вложенной карты — локальные: в развёрнутом графе ключ снимается (выдаст стор)
+    // edge keys of a nested map are local: in the flattened graph the key is removed (the store will assign one)
     for (const e of edges) delete e.key;
-    // пул: станция раскрытого узла берёт людей так же, как он
+    // pool: a station of the expanded node takes people the same way the node does
     const st: SandboxStation = {
       ...s,
       id: path(s.id),
@@ -103,13 +103,13 @@ function expand(prefix: string, sub: SubMap, parentOut: readonly SandboxEdge[], 
     };
     const deeper = sub.subnets?.[s.id];
     if (deeper !== undefined) {
-      // вход в раскрытую станцию уровнем ниже — её вход
+      // an entry into a station expanded one level down is that station's entry
       out.push(...expand(path(s.id), deeper, st.out, st));
     } else {
       out.push(st);
     }
   }
-  // рёбра внутри уровня, ведущие в раскрытую уровнем ниже станцию, — на её вход
+  // edges inside the level that lead into a station expanded one level down go to its entry
   const entryOf = (id: string): string => {
     let cur = id;
     let map = sub;
@@ -128,18 +128,18 @@ function expand(prefix: string, sub: SubMap, parentOut: readonly SandboxEdge[], 
 }
 
 /**
- * Плоская сеть для прогона. Сеть без раскрытий возвращается как есть (тот же
- * объект). Вход в раскрытый узел ведёт на вход его карты (рекурсивно); навыки
- * людей на раскрытом узле переходят на все его шаги.
+ * The flat network for a run. A network without expansions is returned as is (the same
+ * object). An entry into an expanded node leads to the entry of its map (recursively); people's
+ * skills on an expanded node pass to all its steps.
  */
 export function flattenLevels(net: LeveledNet): SandboxNet {
   const subs = net.subnets;
   if (subs === undefined || Object.keys(subs).length === 0) return net;
   const top = new Set(net.stations.map((s) => s.id));
   for (const k of Object.keys(subs)) if (!top.has(k)) throw new Error(`уровни: раскрыт «${k}», которого нет в сети`);
-  // ревью (LOW): «/» в id верхнего уровня совпал бы с путём развёрнутого шага
+  // "/" in a top-level id would collide with the path of a flattened step
   for (const id of top) if (id.includes(LEVEL_SEP)) throw new Error(`уровни: id «${id}» с «/» — зарезервировано под путь развёрнутого шага`);
-  // ревью (MED): правило «верёвки» смотрит на станцию — на раскрытом узле очереди больше нет
+  // the "rope" rule looks at a station — an expanded node no longer has a queue
   for (const r of net.rules ?? []) {
     if (r.watch.kind === 'queue' && subs[r.watch.station] !== undefined) {
       throw new Error(`уровни: правило «${r.id}» следит за очередью раскрытого узла «${r.watch.station}» — укажи шаг его карты`);
@@ -147,7 +147,7 @@ export function flattenLevels(net: LeveledNet): SandboxNet {
   }
 
   const stations: SandboxStation[] = [];
-  const replaced = new Map<string, string[]>(); // раскрытый id → id его шагов
+  const replaced = new Map<string, string[]>(); // expanded id → ids of its steps
   for (const s of net.stations) {
     const sub = subs[s.id];
     if (sub === undefined) { stations.push({ ...s, out: s.out.map((e) => ({ ...e })) }); continue; }
@@ -155,7 +155,7 @@ export function flattenLevels(net: LeveledNet): SandboxNet {
     replaced.set(s.id, steps.map((x) => x.id));
     stations.push(...steps);
   }
-  // вход раскрытого узла (рекурсивно до станции без раскрытия)
+  // entry of an expanded node (recursively, down to a station without an expansion)
   const entryPath = (id: string): string => {
     let cur = id;
     let map: Record<string, SubMap> | undefined = subs;
@@ -189,7 +189,7 @@ export function flattenLevels(net: LeveledNet): SandboxNet {
     } : {}),
   };
   delete (flat as LeveledNet).subnets;
-  // описание раскрытого узла — про процесс, не про шаг; плоская сеть — только для движка
+  // the description of an expanded node is about the process, not the step; the flat network is for the engine only
   if (flat.business !== undefined) {
     const b = { ...flat.business };
     for (const id of replaced.keys()) delete b[id];
