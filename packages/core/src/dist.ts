@@ -1,36 +1,37 @@
 import type { Rng } from './rng.js';
 
 /**
- * Распределения времени. exponential нужен для маркова (M/M/1, Erlang C, база Кингмана),
- * lognormal — базовое игровое (mean+CV), deterministic — вырожденный случай.
+ * Time distributions. exponential is needed for the Markovian cases (M/M/1, Erlang C, the Kingman
+ * baseline), lognormal is the default working shape (mean + CV), deterministic is the degenerate case.
  */
 export type Dist =
   | { kind: 'exponential'; mean: number }
   | { kind: 'lognormal'; mean: number; cv: number }
   /**
-   * Калькулятор 11.11: гамма по среднему и cv — форма «как в калькуляторах очередей». При cv = 1 это
-   * РОВНО экспонента (Эрланг C/A, M/M/c точны), при cv = 1/√k — Эрланг-k, при cv = 0 — ровно `mean`.
-   * Логнормаль той же пары mean+cv — другая форма (меньше коротких, длиннее хвост): ожидание в очереди
-   * отличается (замер: M/M/3 ρ=0.73 — на 12% ниже Эрланга), поэтому форма выбирается явно, а не молча.
+   * Gamma by mean and cv — the shape used by queueing calculators. At cv = 1 it is EXACTLY the
+   * exponential (Erlang C/A, M/M/c are exact), at cv = 1/√k — Erlang-k, at cv = 0 — exactly `mean`.
+   * A lognormal with the same mean + cv pair is a different shape (fewer short values, longer tail): the
+   * queueing delay differs (measured: M/M/3 at ρ=0.73 — 12% below Erlang), so the shape is chosen
+   * explicitly rather than silently.
    */
   | { kind: 'gamma'; mean: number; cv: number }
   /**
-   * Б-51: Вейбулл по среднему и cv (форма k — из cv, масштаб — из среднего). Частая форма времени ремонта,
-   * наладки, «до отказа»: при cv = 1 ровно экспонента, при cv < 1 хвост легче, при cv > 1 (k < 1) — тяжёлый
-   * хвост и толпа коротких. Один розыгрыш ГСЧ (обратная функция).
+   * Weibull by mean and cv (shape k from cv, scale from the mean). A common shape for repair, setup and
+   * time-to-failure: at cv = 1 exactly the exponential, at cv < 1 a lighter tail, at cv > 1 (k < 1) a heavy
+   * tail and a crowd of short values. One RNG draw (inverse CDF).
    */
   | { kind: 'weibull'; mean: number; cv: number }
   /**
-   * Б-507: ЭМПИРИЧЕСКАЯ форма времени по квантилям журнала. `points` — `[q, x]` от q = 0 до q = 1, обратная
-   * функция — линейная интерполяция (как у сдвига `EmpiricalDist`). Точки задают ФОРМУ, `mean` — масштаб:
-   * разыгранное x умножается на mean / (среднее точек). Так рычаг «работа на 20% быстрее» (`mean·k`) остаётся
-   * рычагом, а хвост журнала (доля > 12 ч) не подменяется хвостом логнормали. Носитель ограничен
-   * [x₀, x_max]·масштаб — дальше максимума журнала время не выходит. Один розыгрыш ГСЧ.
+   * EMPIRICAL time shape from log quantiles. `points` are `[q, x]` from q = 0 to q = 1; the inverse CDF is
+   * linear interpolation (as for the shift `EmpiricalDist`). The points define the SHAPE, `mean` the scale:
+   * a sampled x is multiplied by mean / (mean of the points). That way the lever "work 20% faster"
+   * (`mean·k`) stays a lever, and the log's tail (share > 12 h) is not replaced by a lognormal tail. The
+   * support is bounded to [x₀, x_max]·scale — time never exceeds the log maximum. One RNG draw.
    */
   | { kind: 'quantiles'; mean: number; points: Array<[number, number]> }
   | { kind: 'deterministic'; mean: number };
 
-/** Гамма(форма a ≥ 1, масштаб 1) — Марсалья–Цанг; детерминированна при том же ГСЧ. */
+/** Gamma(shape a ≥ 1, scale 1) — Marsaglia–Tsang; deterministic for the same RNG. */
 function gammaUnit(a: number, rng: Rng): number {
   const d = a - 1 / 3;
   const c = 1 / Math.sqrt(9 * d);
@@ -45,7 +46,7 @@ function gammaUnit(a: number, rng: Rng): number {
   }
 }
 
-/** Стандартная нормаль по Box-Muller (детерминированно, 2 draw'а). */
+/** Standard normal via Box–Muller (deterministic, 2 draws). */
 function standardNormal(rng: Rng): number {
   let u1 = rng();
   const u2 = rng();
@@ -53,10 +54,10 @@ function standardNormal(rng: Rng): number {
   return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
 }
 
-/* ── Б-51: Вейбулл по среднему и cv ─────────────────────────────────── */
+/* ── Weibull by mean and cv ─────────────────────────────────────────── */
 
 const LANCZOS = [676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
-/** ln Γ(x) при x > 0 (Ланцош, g = 7) — та же формула, что в подборе формы (`fit-dist.ts`) */
+/** ln Γ(x) for x > 0 (Lanczos, g = 7) — the same formula as in the shape fitting (`fit-dist.ts`) */
 export function lnGammaFn(x: number): number {
   const z = x - 1;
   let a = 0.99999999999980993;
@@ -65,20 +66,21 @@ export function lnGammaFn(x: number): number {
   return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(a);
 }
 
-/** cv Вейбулла при форме k: cv² = Γ(1+2/k)/Γ(1+1/k)² − 1 (строго убывает по k) */
+/** Weibull cv for shape k: cv² = Γ(1+2/k)/Γ(1+1/k)² − 1 (strictly decreasing in k) */
 export function weibullCv(k: number): number {
   const l1 = lnGammaFn(1 + 1 / k);
   const l2 = lnGammaFn(1 + 2 / k);
   return Math.sqrt(Math.max(0, Math.exp(l2 - 2 * l1) - 1));
 }
 
-/** границы формы k: cv(0,05) ≈ 4·10⁵, cv(10⁵) ≈ 1,3·10⁻⁵ — шире любого осмысленного разброса */
+/** bounds of shape k: cv(0.05) ≈ 4·10⁵, cv(10⁵) ≈ 1.3·10⁻⁵ — wider than any meaningful spread */
 export const WEIBULL_K_LO = 0.05;
 export const WEIBULL_K_HI = 1e5;
 const weibullK = new Map<number, number>();
 /**
- * Форма k Вейбулла по cv — бисекцией по ln k (cv(k) монотонна). Кэш по cv: в прогоне у шага одно cv,
- * а бисекция на каждый розыгрыш съела бы время. cv вне [cv(k_hi), cv(k_lo)] — громкий отказ, не «ближайшее».
+ * Weibull shape k from cv — by bisection on ln k (cv(k) is monotone). Cached by cv: within a run a step has
+ * one cv, and a bisection per draw would eat time. A cv outside [cv(k_hi), cv(k_lo)] is rejected loudly,
+ * not replaced by "the nearest".
  */
 export function weibullShapeFromCv(cv: number): number {
   const hit = weibullK.get(cv);
@@ -98,9 +100,9 @@ export function weibullShapeFromCv(cv: number): number {
   return k;
 }
 
-/* ── Б-507: эмпирическая форма по квантилям ─────────────────────────── */
+/* ── Empirical shape from quantiles ─────────────────────────────────── */
 
-/** Среднее и cv кусочно-линейной обратной функции: E X = Σ Δq·(x₀+x₁)/2, E X² = Σ Δq·(x₀²+x₀x₁+x₁²)/3 */
+/** Mean and cv of a piecewise-linear inverse CDF: E X = Σ Δq·(x₀+x₁)/2, E X² = Σ Δq·(x₀²+x₀x₁+x₁²)/3 */
 export function quantilePointsMoments(points: ReadonlyArray<readonly [number, number]>): { mean: number; cv: number } {
   let m1 = 0;
   let m2 = 0;
@@ -115,7 +117,7 @@ export function quantilePointsMoments(points: ReadonlyArray<readonly [number, nu
   return { mean: m1, cv: m1 > 0 ? Math.sqrt(v) / m1 : 0 };
 }
 
-/** Значение кусочно-линейной обратной функции в u ∈ [0, 1] (без масштаба). */
+/** Value of the piecewise-linear inverse CDF at u ∈ [0, 1] (unscaled). */
 export function quantilePointsAt(points: ReadonlyArray<readonly [number, number]>, u: number): number {
   for (let i = 1; i < points.length; i++) {
     const [q1, x1] = points[i]!;
@@ -128,8 +130,8 @@ export function quantilePointsAt(points: ReadonlyArray<readonly [number, number]
 }
 
 /**
- * Проверка точек эмпирической формы ВРЕМЕНИ: ≥ 2 точки, q строго растёт от 0 до 1, x не убывает, x₀ ≥ 0,
- * среднее > 0. Возвращает причину или undefined.
+ * Validation of the points of an empirical TIME shape: ≥ 2 points, q strictly increasing from 0 to 1, x
+ * non-decreasing, x₀ ≥ 0, mean > 0. Returns the reason or undefined.
  */
 export function quantilePointsProblem(points: unknown): string | undefined {
   const fin = (x: unknown): boolean => typeof x === 'number' && Number.isFinite(x);
@@ -151,7 +153,7 @@ export function quantilePointsProblem(points: unknown): string | undefined {
   return undefined;
 }
 
-/** Б-51/Б-507: проверка распределения ВРЕМЕНИ из файла (вид, среднее ≥ 0, cv, точки). Причина или undefined. */
+/** Validation of a TIME distribution read from a file (kind, mean ≥ 0, cv, points). Returns the reason or undefined. */
 export function timeDistProblem(d: unknown, opts: { allowZeroMean?: boolean } = {}): string | undefined {
   if (typeof d !== 'object' || d === null || Array.isArray(d)) return 'распределение — объект {kind, mean, …}';
   const o = d as Record<string, unknown>;
@@ -171,8 +173,8 @@ export function timeDistProblem(d: unknown, opts: { allowZeroMean?: boolean } = 
 const quantMean = new WeakMap<object, number>();
 
 export function sample(d: Dist, rng: Rng): number {
-  // jidoka: неизвестный kind раньше молча возвращал undefined → NaN-время события
-  // → «симуляция прошла» с нулевым потоком. Останавливаемся громко.
+  // jidoka: an unknown kind used to return undefined silently → a NaN event time
+  // → "the simulation completed" with zero flow. Stop loudly instead.
   switch (d.kind) {
     default:
       throw new Error(`sample: неизвестное распределение ${JSON.stringify(d)}`);
@@ -194,10 +196,10 @@ export function sample(d: Dist, rng: Rng): number {
     case 'gamma': {
       if (d.cv <= 0) return d.mean;
       const k = 1 / (d.cv * d.cv);
-      // ревью 192f5fe №6: cv ≲ 1e-154 → k = ∞ → ∞·0 = NaN; при k > 1e12 разброс < 1e-6 среднего — это ровно mean
+      // cv ≲ 1e-154 → k = ∞ → ∞·0 = NaN; for k > 1e12 the spread is < 1e-6 of the mean — that is exactly mean
       if (!(k <= 1e12)) return d.mean;
       const scale = d.mean / k;
-      // форма < 1: X(k) = X(k+1) · U^(1/k) (Марсалья–Цанг) — иначе алгоритм неприменим
+      // shape < 1: X(k) = X(k+1) · U^(1/k) (Marsaglia–Tsang) — the algorithm does not apply otherwise
       if (k < 1) return gammaUnit(k + 1, rng) * Math.pow(rng(), 1 / k) * scale;
       return gammaUnit(k, rng) * scale;
     }
@@ -220,61 +222,61 @@ export function sample(d: Dist, rng: Rng): number {
   }
 }
 
-/* ══════════════ Ф25: нестационарная интенсивность λ(t) ══════════════ */
+/* ══════════════ Non-stationary arrival rate λ(t) ══════════════ */
 
 /**
- * Ступень расписания: интенсивность `rate` действует на полуинтервале
- * [предыдущий `until`, `until`). Для первой ступени левая граница — 0.
+ * Schedule step: rate `rate` applies on the half-open interval
+ * [previous `until`, `until`). For the first step the left bound is 0.
  */
 export interface RateStep {
-  /** правая граница ступени (строго возрастает по массиву) */
+  /** right bound of the step (strictly increasing along the array) */
   until: number;
-  /** интенсивность λ на ступени, ≥ 0 */
+  /** rate λ on the step, ≥ 0 */
   rate: number;
 }
 
 /**
- * Профиль интенсивности во времени. Кусочно-постоянный (расписание) или волна.
+ * Rate profile over time. Piecewise-constant (a schedule) or a wave.
  *
- * ⚠ `after` — ЯВНЫЙ выбор, а не умолчание «как-нибудь»: молчаливое «а дальше?»
- * в расписании — это ровно тот тип дыры, на котором в проекте уже горели
- * (метрика считалась по окну, которого нет). Значение по умолчанию `'zero'`
- * означает «рабочий день кончился, приходов больше нет».
+ * ⚠ `after` is an EXPLICIT choice, not a "somehow" default: a silent "and then
+ * what?" in a schedule is exactly the kind of hole this project has been burned
+ * by (a metric was computed over a window that does not exist). The default
+ * `'zero'` means "the working day is over, no more arrivals".
  */
 export type RateProfile =
   | {
       kind: 'piecewise';
       steps: RateStep[];
       /**
-       * Что после последнего `until`:
-       *  `'zero'`   — приходов больше нет (ПО УМОЛЧАНИЮ);
-       *  `'hold'`   — держится λ последней ступени («…дальше λ=8»);
-       *  `'repeat'` — расписание циклится с периодом = последний `until`.
+       * What happens after the last `until`:
+       *  `'zero'`   — no more arrivals (DEFAULT);
+       *  `'hold'`   — the last step's λ is held ("…then λ=8");
+       *  `'repeat'` — the schedule cycles with period = the last `until`.
        */
       after?: 'zero' | 'hold' | 'repeat';
     }
   | {
-      /** λ(t) = base + amp·sin(2π·t/period + phase); требуется amp ≤ base (иначе λ<0) */
+      /** λ(t) = base + amp·sin(2π·t/period + phase); requires amp ≤ base (otherwise λ<0) */
       kind: 'sinusoid';
       base: number;
       amp: number;
       period: number;
-      /** фаза в радианах, по умолчанию 0 */
+      /** phase in radians, default 0 */
       phase?: number;
     };
 
-/** Неоднородный пуассоновский поток (NSPP) как спецификация источника. */
+/** Non-stationary Poisson process (NSPP) as a source specification. */
 export interface NsppSpec {
   kind: 'nspp';
   profile: RateProfile;
 }
 
-/** Что умеет источник: стационарное межприходное распределение ИЛИ λ(t). */
+/** What a source accepts: a stationary inter-arrival distribution OR λ(t). */
 export type ArrivalSpec = Dist | NsppSpec;
 
 /**
- * Проверка профиля. Громкая (jidoka): кривой профиль даёт не «странные числа»,
- * а зависший или пустой прогон, и это надо ловить на входе.
+ * Profile validation. Loud (jidoka): a broken profile gives not "odd numbers"
+ * but a hung or empty run, and that must be caught at the input.
  */
 export function validateRateProfile(p: RateProfile): void {
   if (p.kind === 'sinusoid') {
@@ -287,8 +289,8 @@ export function validateRateProfile(p: RateProfile): void {
     if (!(Number.isFinite(p.amp) && p.amp >= 0)) {
       throw new Error(`rateProfile: sinusoid.amp должен быть конечным ≥ 0, получено ${p.amp}`);
     }
-    // клампить λ к нулю молча нельзя: это меняет среднюю интенсивность и ломает
-    // сверку «число прибытий ≈ интеграл λ», не сказав об этом ни слова
+    // clamping λ to zero silently is not allowed: it changes the mean rate and breaks
+    // the check "number of arrivals ≈ integral of λ" without saying a word
     if (p.amp > p.base) {
       throw new Error(`rateProfile: sinusoid amp=${p.amp} > base=${p.base} → λ(t) уходит в минус; урежь амплитуду`);
     }
@@ -316,7 +318,7 @@ export function validateRateProfile(p: RateProfile): void {
   if (maxRate <= 0) throw new Error('rateProfile: все ступени нулевые — источник не породит ничего');
 }
 
-/** Мгновенная интенсивность λ(t). */
+/** Instantaneous rate λ(t). */
 export function rateAt(p: RateProfile, t: number): number {
   if (!(t >= 0)) throw new Error(`rateAt: время ${t} вне [0, ∞)`);
   if (p.kind === 'sinusoid') {
@@ -332,22 +334,22 @@ export function rateAt(p: RateProfile, t: number): number {
     x = t % last.until; // 'repeat'
   }
   for (const s of steps) if (x < s.until) return s.rate;
-  return last.rate; // недостижимо при x < last.until, оставлено ради тотальности
+  return last.rate; // unreachable for x < last.until, kept for totality
 }
 
 /**
- * Мажоранта на отрезке: пара `{ rate, until }` такая, что λ(s) ≤ rate для всех
- * s ∈ [t, until). `until` может быть `Infinity`.
+ * Majorant on an interval: a pair `{ rate, until }` such that λ(s) ≤ rate for
+ * all s ∈ [t, until). `until` may be `Infinity`.
  *
- * Для кусочно-постоянного профиля мажоранта ТОЧНА (равна λ на ступени) —
- * поэтому прореживание там не отбраковывает ни одной точки, и при одной
- * ступени поток совпадает с обычным экспоненциальным ДРО-В-ДРО.
+ * For a piecewise-constant profile the majorant is EXACT (equals λ on the
+ * step) — so thinning rejects no points there, and with a single step the
+ * stream coincides with the ordinary exponential one DRAW FOR DRAW.
  */
 export function rateMajorantAt(p: RateProfile, t: number): { rate: number; until: number } {
   if (p.kind === 'sinusoid') {
-    // глобальная мажоранта: эффективность прореживания = base/(base+amp) ≥ 0.5,
-    // т.к. валидация требует amp ≤ base. Кусочная мажоранта дала бы больше,
-    // но и больше кода для поиска максимума синуса на подотрезке
+    // global majorant: thinning efficiency = base/(base+amp) ≥ 0.5, since
+    // validation requires amp ≤ base. A piecewise majorant would give more,
+    // but also more code to find the sine maximum on a sub-interval
     return { rate: p.base + p.amp, until: Number.POSITIVE_INFINITY };
   }
   const steps = p.steps;
@@ -367,16 +369,16 @@ export function rateMajorantAt(p: RateProfile, t: number): { rate: number; until
   return { rate: last.rate, until: base + period };
 }
 
-/** Максимум λ по всему профилю (глобальная мажоранта). */
+/** Maximum of λ over the whole profile (global majorant). */
 export function maxRate(p: RateProfile): number {
   if (p.kind === 'sinusoid') return p.base + p.amp;
   let m = 0;
   for (const s of p.steps) if (s.rate > m) m = s.rate;
-  if ((p.after ?? 'zero') === 'zero') return m; // хвост нулевой, максимум не растёт
+  if ((p.after ?? 'zero') === 'zero') return m; // the tail is zero, the maximum does not grow
   return m;
 }
 
-/** ∫₀ˣ λ(s)ds — ЗАКРЫТАЯ форма, без численного интегрирования. */
+/** ∫₀ˣ λ(s)ds — CLOSED form, no numerical integration. */
 function cumulativeRate(p: RateProfile, x: number): number {
   if (p.kind === 'sinusoid') {
     const w = (2 * Math.PI) / p.period;
@@ -386,7 +388,7 @@ function cumulativeRate(p: RateProfile, x: number): number {
   const steps = p.steps;
   const last = steps[steps.length - 1]!;
   const period = last.until;
-  /** ∫ по одному циклу до y ∈ [0, period] */
+  /** ∫ over one cycle up to y ∈ [0, period] */
   const within = (y: number): number => {
     let acc = 0;
     let prev = 0;
@@ -408,44 +410,47 @@ function cumulativeRate(p: RateProfile, x: number): number {
 }
 
 /**
- * Λ(a,b) = ∫ₐᵇ λ(t)dt — ОЖИДАЕМОЕ число прибытий на интервале.
- * Это независимый от генератора маршрут: прореживание интеграл не считает,
- * поэтому сверка «сколько пришло» против Λ реально что-то проверяет.
+ * Λ(a,b) = ∫ₐᵇ λ(t)dt — the EXPECTED number of arrivals on the interval.
+ * This route is independent of the generator: thinning does not compute the
+ * integral, so checking "how many arrived" against Λ really verifies something.
  */
 export function integratedRate(p: RateProfile, a: number, b: number): number {
   if (!(a >= 0) || !(b >= a)) throw new Error(`integratedRate: требуется 0 ≤ a ≤ b, получено a=${a}, b=${b}`);
   return cumulativeRate(p, b) - cumulativeRate(p, a);
 }
 
-/** Средняя интенсивность λ̄ на окне [a,b]. */
+/** Mean rate λ̄ on the window [a,b]. */
 export function meanRate(p: RateProfile, a: number, b: number): number {
   if (!(b > a)) throw new Error(`meanRate: требуется b > a, получено a=${a}, b=${b}`);
   return integratedRate(p, a, b) / (b - a);
 }
 
-/** Предохранитель от зацикливания прореживания (отказы + переходы по ступеням). */
+/** Safety limit against an endless thinning loop (rejections + step transitions). */
 export const THINNING_STEP_BUDGET = 1_000_000;
 
 /**
- * Следующий момент прибытия НЕОДНОРОДНОГО пуассоновского потока, метод
- * прореживания (Lewis & Shedler, 1979) с КУСОЧНОЙ мажорантой.
+ * Next arrival time of a NON-STATIONARY Poisson process, by the thinning
+ * method (Lewis & Shedler, 1979) with a PIECEWISE majorant.
  *
- * Почему не «взять Exp со средним 1/λ(t) прямо сейчас»: это порождает процесс
- * восстановления, а не пуассоновский. Он совпадает с NSPP только там, где λ
- * постоянна, и систематически врёт на переходах — число прибытий перестаёт
- * быть пуассоновским со средним Λ(a,b), а именно на этом стоит вся сверка.
+ * Why not "draw Exp with mean 1/λ(t) right now": that produces a renewal
+ * process, not a Poisson one. It coincides with an NSPP only where λ is
+ * constant and is systematically wrong at transitions — the number of arrivals
+ * stops being Poisson with mean Λ(a,b), and the whole verification rests on
+ * exactly that.
  *
- * Почему прореживание, а не обращение Λ⁻¹: Λ⁻¹ надо выводить и кодить заново
- * под КАЖДЫЙ вид профиля, а мажоранта нужна одна. При этом здесь взята не
- * глобальная мажоранта (у неё эффективность λ̄/λmax — для профиля «5/25/5»
- * это 40 %), а кусочная: на ступени она совпадает с λ, и отбраковки нет вовсе.
+ * Why thinning rather than inverting Λ⁻¹: Λ⁻¹ has to be derived and coded anew
+ * for EVERY kind of profile, while a single majorant suffices. And the majorant
+ * used here is not global (its efficiency is λ̄/λmax — 40 % for the profile
+ * "5/25/5") but piecewise: on a step it equals λ, so there is no rejection at
+ * all.
  *
- * Экспонента берётся НЕ по кусочкам, а «квотой» E ~ Exp(1), которую съедает
- * интеграл мажоранты. Это ровно тот же процесс (свойство отсутствия памяти),
- * но один розыгрыш `rngExp` на кандидата независимо от числа пересечённых
- * границ — иначе редкий поток на частом расписании выжирал бы предохранитель.
+ * The exponential is NOT drawn piece by piece but as a "quota" E ~ Exp(1) that
+ * is consumed by the integral of the majorant. This is exactly the same
+ * process (memorylessness), but with one `rngExp` draw per candidate regardless
+ * of how many boundaries are crossed — otherwise a sparse stream on a dense
+ * schedule would exhaust the safety limit.
  *
- * Возвращает `Infinity`, если прибытий больше не будет (расписание кончилось).
+ * Returns `Infinity` if there will be no more arrivals (the schedule ended).
  */
 export function nextArrivalTime(p: RateProfile, from: number, rngExp: Rng, rngAcc: Rng): number {
   let t = from;
@@ -454,13 +459,13 @@ export function nextArrivalTime(p: RateProfile, from: number, rngExp: Rng, rngAc
   const cycleIntegral = periodic ? integratedRate(p, 0, period) : 0;
 
   for (let guard = 0; guard < THINNING_STEP_BUDGET; guard++) {
-    // ── квота мажорантного процесса: 1 розыгрыш на кандидата
+    // ── quota of the majorant process: 1 draw per candidate
     let u = rngExp();
     if (u >= 1) u = 1 - 1e-12;
     let e = -Math.log(1 - u);
 
-    // перемотка целыми циклами: ∫ мажоранты за период не зависит от фазы,
-    // поэтому редкий поток на частом расписании не гоняет границы по одной
+    // fast-forward by whole cycles: ∫ of the majorant over a period does not depend on
+    // the phase, so a sparse stream on a dense schedule does not walk boundaries one by one
     if (periodic && cycleIntegral > 0 && e > cycleIntegral) {
       const k = Math.floor(e / cycleIntegral);
       t += k * period;
@@ -478,11 +483,11 @@ export function nextArrivalTime(p: RateProfile, from: number, rngExp: Rng, rngAc
             cand = c;
             break;
           }
-          // округление вынесло кандидата ровно на границу — считаем переходом
+          // rounding put the candidate exactly on the boundary — treat it as a transition
         }
         e -= capacity;
       } else if (!Number.isFinite(m.until)) {
-        return Number.POSITIVE_INFINITY; // расписание кончилось насовсем
+        return Number.POSITIVE_INFINITY; // the schedule ended for good
       }
       if (!(m.until > t)) {
         throw new Error(`nextArrivalTime: расписание не двигает время вперёд в t=${t} (потеря точности?)`);
@@ -493,18 +498,18 @@ export function nextArrivalTime(p: RateProfile, from: number, rngExp: Rng, rngAc
       throw new Error(`nextArrivalTime: не нашёл кандидата за ${THINNING_STEP_BUDGET} шагов от t=${from}`);
     }
 
-    // ── отбраковка: принять с вероятностью λ(cand)/M
+    // ── rejection: accept with probability λ(cand)/M
     const m = rateMajorantAt(p, cand);
     const lam = rateAt(p, cand);
-    // на кусочно-постоянном профиле мажоранта ТОЧНА → розыгрыш не делается вовсе,
-    // и поток дро-в-дро совпадает с обычным экспоненциальным источником
+    // on a piecewise-constant profile the majorant is EXACT → no draw is made at all,
+    // and the stream coincides draw for draw with an ordinary exponential source
     if (lam >= m.rate || rngAcc() * m.rate < lam) return cand;
     t = cand;
   }
   throw new Error(`nextArrivalTime: предохранитель ${THINNING_STEP_BUDGET} исчерпан от t=${from}`);
 }
 
-/** Квадрат коэффициента вариации распределения (для сверки с Кингманом). */
+/** Squared coefficient of variation of a distribution (for checking against Kingman). */
 export function cvSquared(d: Dist): number {
   switch (d.kind) {
     case 'deterministic':
@@ -524,19 +529,22 @@ export function distMean(d: Dist): number {
   return d.mean;
 }
 
-/* ══════════════ Приход по записи: распределение СДВИГА (может быть < 0) ══════════════ */
+/* ══════════════ Arrival by appointment: distribution of the SHIFT (may be < 0) ══════════════ */
 
 /**
- * Эмпирическое распределение по квантилям: точки `[q, x]`, q строго растёт от 0 до 1
- * включительно, x не убывает; обратная функция распределения — ЛИНЕЙНАЯ интерполяция.
+ * Empirical distribution by quantiles: points `[q, x]`, q strictly increasing from 0 to 1
+ * inclusive, x non-decreasing; the inverse CDF is LINEAR interpolation.
  *
- * Почему этот вид, а не «нормальное со сдвигом»:
- *  1) носитель ОГРАНИЧЕН снизу (`x` при q=0). Движку это нужно: ранний приход A = T + L < T
- *     происходит РАНЬШЕ плана, а время назад не идёт — событие плана заводится заранее, в
- *     T + min L. У нормального распределения min L = −∞, завести его заранее нельзя;
- *  2) это прямой формат замера: «раньше плана >1 ч 2%, медиана +1,2 ч, позже >3 ч 22%» —
- *     точки (0.02, −1), (0.5, 1.2), (0.78, 3); хвосты задаёт человек явно;
- *  3) проверяется точно: квантиль q_i выборки сходится ровно к x_i, без численного интеграла.
+ * Why this kind rather than "a shifted normal":
+ *  1) the support is BOUNDED from below (`x` at q=0). The engine needs this: an early arrival
+ *     A = T + L < T happens BEFORE the planned time, and time does not run backwards — the plan
+ *     event is scheduled in advance, at T + min L. A normal distribution has min L = −∞, so it
+ *     cannot be scheduled in advance;
+ *  2) it is the direct format of a measurement: "more than 1 h early — 2%, median +1.2 h, more
+ *     than 3 h late — 22%" gives points (0.02, −1), (0.5, 1.2), (0.78, 3); the tails are set
+ *     explicitly by the user;
+ *  3) it can be verified exactly: the sample quantile q_i converges exactly to x_i, with no
+ *     numerical integration.
  */
 export interface EmpiricalDist {
   kind: 'empirical';
@@ -544,13 +552,13 @@ export interface EmpiricalDist {
 }
 
 /**
- * Распределение сдвига: обычное `Dist` (deterministic — любого знака, exponential/lognormal — ≥ 0)
- * или эмпирическое по квантилям. Отдельный тип, а не новый вид в `Dist`: `Dist` — это ВРЕМЕНА
- * (обслуживание, межприход), и отрицательное время там — ошибка, которую терять нельзя.
+ * Shift distribution: a regular `Dist` (deterministic — any sign, exponential/lognormal — ≥ 0)
+ * or an empirical one by quantiles. A separate type rather than a new kind in `Dist`: `Dist` holds
+ * TIMES (service, inter-arrival), and a negative time there is an error that must not be lost.
  */
 export type ShiftDist = Dist | EmpiricalDist;
 
-/** Проверка сдвига. Громкая: кривое распределение даёт не «странные числа», а ложный показатель. */
+/** Shift validation. Loud: a broken distribution gives not "odd numbers" but a false metric. */
 export function validateShiftDist(d: ShiftDist): void {
   const fin = (x: unknown): boolean => typeof x === 'number' && Number.isFinite(x);
   switch (d?.kind) {
@@ -586,14 +594,14 @@ export function validateShiftDist(d: ShiftDist): void {
   }
 }
 
-/** Нижняя граница носителя сдвига (до неё движок заводит событие плана заранее). */
+/** Lower bound of the shift's support (the engine schedules the plan event in advance up to it). */
 export function shiftDistMin(d: ShiftDist): number {
   if (d.kind === 'empirical') return d.points[0]![1];
   if (d.kind === 'deterministic') return d.mean;
   return 0;
 }
 
-/** Розыгрыш сдвига. empirical — ровно одно обращение к ГСЧ (обратная функция). */
+/** Draw a shift. empirical — exactly one RNG call (inverse CDF). */
 export function sampleShift(d: ShiftDist, rng: Rng): number {
   if (d.kind !== 'empirical') return sample(d, rng);
   return quantilePointsAt(d.points, rng());

@@ -1,43 +1,43 @@
 /**
- * Бинарная min-куча событий. Ключ — (time, seq).
- * Tie-break по seq устраняет недетерминизм при равных timestamp (риск R3):
- * события с одинаковым временем обрабатываются в порядке постановки.
+ * Binary min-heap of events. The key is (time, seq).
+ * The tie-break on seq removes non-determinism at equal timestamps:
+ * events with the same time are processed in the order they were scheduled.
  */
 
 export interface SimEvent {
   time: number;
   seq: number;
-  /** `res_shift` — Ф50-Б3: смена ЧЕЛОВЕКА (в `nodeId` лежит id ресурса, не узла) */
-  /** `transit_done` — Ф53: доехала единица в узле-задержке (очереди там нет) */
-  /** `batch_timeout` / `batch_depart` — фаза 8: выпуск партии по таймауту / по расписанию рейса */
+  /** `res_shift` — a PERSON's shift change (`nodeId` holds the resource id, not a node id) */
+  /** `transit_done` — a unit finished travelling through a delay node (there is no queue there) */
+  /** `batch_timeout` / `batch_depart` — batch release by timeout / by trip schedule */
   kind: 'arrival' | 'service_end' | 'retry_arrive' | 'abandon' | 'staffing' | 'res_shift'
     | 'transit_done' | 'batch_timeout' | 'batch_depart'
-    /** приход по записи: фактический приход A = T + L (в `entityId` — номер ожидающей записи) */
+    /** arrival by appointment: the actual arrival A = T + L (`entityId` holds the index of the pending appointment) */
     | 'appt_arrive'
-    /** В4: истекла задержка реакции правила (в `nodeId` — id правила, в `qseq` — номер тревоги) */
+    /** a rule's reaction delay expired (`nodeId` — rule id, `qseq` — alarm number) */
     | 'rule_engage'
-    /** П2.5: ступень расписания совместного ресурса (в `nodeId` — id ресурса) */
+    /** schedule step of a shared asset (`nodeId` — asset id) */
     | 'asset_shift'
-    /** П2.6: поломка / конец ремонта / граница окна обслуживания ресурса (в `nodeId` — id ресурса) */
+    /** failure / end of repair / maintenance-window boundary of an asset (`nodeId` — asset id) */
     | 'asset_fail' | 'asset_repair' | 'asset_maint'
-    /** U2-П9 (Б-860): удерживаемый на отрезке пути ресурс отдан — раздать ждущим (в `nodeId` — id ресурса) */
+    /** an asset held across a path segment was released — hand it out to those waiting (`nodeId` — asset id) */
     | 'asset_free';
   nodeId: string;
-  /** Ф50-Б2: индекс ступени расписания смен, которая вступает в силу */
+  /** index of the shift-schedule step that takes effect */
   stepIndex?: number;
-  /** для service_end — id обслуженной сущности */
+  /** for service_end — id of the served entity */
   entityId?: number;
   /**
-   * Ф50-Б1: номер постановки в очередь. Событие ухода по нетерпению нельзя
-   * отменить (куча без удаления), поэтому оно проверяет, ЖДЁТ ЛИ ЕЩЁ заявка
-   * ровно ту постановку, для которой было заведено. Иначе сработало бы «эхо»:
-   * заявка дождалась, ушла дальше, встала в другую очередь — и старое событие
-   * выдернуло бы её оттуда.
+   * Enqueue sequence number. An abandonment event cannot be cancelled (the
+   * heap has no removal), so it checks whether the item IS STILL WAITING in
+   * exactly the enqueue it was scheduled for. Otherwise an "echo" would fire:
+   * the item got served, moved on, joined another queue — and the stale event
+   * would pull it out of there.
    */
   qseq?: number;
-  /** индекс сервера, освобождающегося на service_end */
+  /** index of the server freed at service_end */
   server?: number;
-  /** для retry_arrive — станция-владелец ребра с политикой повторов */
+  /** for retry_arrive — the station that owns the edge with the retry policy */
   fromId?: string;
 }
 

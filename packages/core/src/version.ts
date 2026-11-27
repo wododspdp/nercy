@@ -1,16 +1,16 @@
 /**
- * Версия ФИЗИКИ движка. Поднимать при любом изменении, способном сдвинуть числа при
- * том же seed: правила маршрутизации, блокировки, порядок событий, распределения, RNG.
+ * Version of the engine PHYSICS. Bump it on any change that can shift the numbers for the
+ * same seed: routing rules, blocking, event order, distributions, RNG.
  *
- * Нужна для воспроизводимости выгрузок (Ф22): цифры из экспорта можно повторить только
- * зная, каким движком они посчитаны. Экспорт без версии и seed — красивый мусор.
+ * Needed for reproducibility of exports: numbers from an export can be reproduced only when
+ * you know which engine computed them. An export without a version and a seed is pretty garbage.
  */
 export const ENGINE_VERSION = '1.1.0';
 
 /**
- * Канонический JSON: ключи объектов сортируются, порядок массивов сохраняется.
- * Без канонизации «разный хэш ⇒ разные эксперименты» ломалось в ОБЕ стороны:
- * физически одинаковые сети, записанные в другом порядке полей, давали разные хэши.
+ * Canonical JSON: object keys are sorted, array order is preserved.
+ * Without canonicalization "different hash ⇒ different experiments" broke in BOTH directions:
+ * physically identical networks written with a different field order gave different hashes.
  */
 export function canonicalJson(x: unknown): string {
   if (x === null || typeof x !== 'object') return JSON.stringify(x) ?? 'null';
@@ -24,18 +24,18 @@ export function canonicalJson(x: unknown): string {
 }
 
 /**
- * Детерминированный хэш конфигурации (FNV-1a, ДВА независимых потока → 64 бита, hex).
- * Кладётся в шапку выгрузки: два прогона с одним seed, но разным хэшем — это разные
- * эксперименты, и молча сравнивать их нельзя.
+ * Deterministic hash of a configuration (FNV-1a, TWO independent streams → 64 bits, hex).
+ * It goes into the export header: two runs with the same seed but different hashes are
+ * different experiments, and they must not be compared silently.
  *
- * 32 бит не хватало: перебором `serviceMean` с шагом 1e-6 (ровно тот параметрический
- * свип, ради которого хэш и нужен) коллизия находится среди 400k кандидатов, а по
- * парадоксу дней рождения 50% достигается уже на ~77k сетей.
+ * 32 bits were not enough: sweeping `serviceMean` with a step of 1e-6 (exactly the parametric
+ * sweep the hash exists for) finds a collision among 400k candidates, and by the birthday
+ * paradox 50% is reached at just ~77k networks.
  */
 export function hashNetwork(net: unknown): string {
   const s = canonicalJson(net);
   let h1 = 0x811c9dc5;
-  let h2 = 0x1000193b; // второй поток: другое начальное значение
+  let h2 = 0x1000193b; // second stream: a different initial value
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
     h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;

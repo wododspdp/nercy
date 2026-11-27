@@ -2,9 +2,9 @@ import type { Dist } from './dist.js';
 import type { NetworkCfg } from './sim.js';
 
 /**
- * Одна станция: источник → станция (c серверов, опц. inputCap) → сток.
- * inputCap = макс. длина очереди ожидания. При переполнении источник теряет
- * заявку (M/M/c/K loss) — это даёт числовой оракул для конечной ёмкости.
+ * A single station: source → station (c servers, optional inputCap) → sink.
+ * inputCap = maximum length of the waiting queue. On overflow the source loses
+ * the item (M/M/c/K loss) — this gives a numeric oracle for finite capacity.
  */
 export function singleStationNet(
   interarrival: Dist,
@@ -29,14 +29,14 @@ export function singleStationNet(
   };
 }
 
-/** M/M/1 (или M/G/1): один источник → одна станция (1 сервер) → сток. */
+/** M/M/1 (or M/G/1): one source → one station (1 server) → sink. */
 export function mm1Net(interarrival: Dist, service: Dist): NetworkCfg {
   return singleStationNet(interarrival, service, 1);
 }
 
 /**
- * Тандем n станций. inputCap применяется к станциям 2..n (первая — ∞, чтобы не
- * голодала). Для теста блокировки: inputCap=1, источник насыщает первую станцию.
+ * A tandem of n stations. inputCap applies to stations 2..n (the first is ∞ so that it
+ * does not starve). For the blocking test: inputCap=1, the source saturates the first station.
  */
 export function tandemNet(
   interarrival: Dist,

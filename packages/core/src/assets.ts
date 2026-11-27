@@ -1,19 +1,20 @@
 /**
- * П2 шаг 2.5 — СОВМЕСТНЫЕ РЕСУРСЫ: кабинет, станок, машина, подъёмник.
+ * SHARED ASSETS: a room, a machine, a vehicle, a lift.
  *
- * До сих пор шаг занимал ровно одного исполнителя — свой прибор (`servers`) или человека из пула.
- * В клинике приём требует И врача, И кабинета; в автосервисе ремонт — И мастера, И подъёмника.
- * Если кабинетов меньше, чем врачей, очередь копится по кабинетам, а модель «один шаг — один
- * исполнитель» этого не видит вовсе.
+ * Without assets a step occupies exactly one performer — its own server (`servers`) or a person from
+ * the pool. In a clinic an appointment needs BOTH a doctor AND a room; in a car workshop a repair needs
+ * BOTH a mechanic AND a lift. If there are fewer rooms than doctors, the queue builds up on rooms, and
+ * the "one step — one performer" model does not see that at all.
  *
- * Здесь — чистая часть: описание ресурса и проверка конфигурации. Физика захвата живёт в `sim.ts`.
+ * This module is the pure part: the asset description and configuration checks. The mechanics of
+ * seizing live in `sim.ts`.
  *
- * Решение Р2-2 (по умолчанию владельца): набор захватывается СРАЗУ и целиком — заявка начинает
- * работу, только когда свободны и её исполнитель, и по единице КАЖДОГО ресурса из `needs`; держит
- * их до ухода с узла (вместе с исполнителем, в том числе пока стоит в блокировке выхода) и
- * отдаёт тоже разом. «Держу одно, жду другое» не бывает — значит, не бывает и дедлока захвата.
+ * Design decision: the set is seized AT ONCE and as a whole — an item starts work only when both its
+ * performer and one unit of EVERY asset in `needs` are free; it holds them until it leaves the node
+ * (together with the performer, including while it stands blocked at the exit) and releases them all
+ * at once too. "Hold one, wait for another" never happens — hence there is no seize deadlock either.
  *
- * ⚠ Случайности в этом модуле нет: захват детерминирован, новых потоков ГСЧ ресурс не заводит.
+ * ⚠ There is no randomness in this module: seizing is deterministic, an asset creates no new RNG streams.
  */
 import { validateStaffing, expandBreaks, serversAt, type TimeWindows } from './staffing.js';
 import { timeDistProblem, type Dist } from './dist.js';
@@ -22,65 +23,68 @@ import type { NetworkCfg, StaffingSchedule, StationCfg } from './sim.js';
 export class AssetError extends Error {}
 
 /**
- * Совместный ресурс: кабинет / станок / машина / подъёмник. Единица ёмкости — одно «место»: кабинет
- * ёмкостью 2 принимает две заявки одновременно (два кресла), три подъёмника — `capacity: 3`.
+ * A shared asset: a room / machine / vehicle / lift. A unit of capacity is one "place": a room of
+ * capacity 2 takes two items at once (two chairs); three lifts are `capacity: 3`.
  */
 export interface AssetCfg {
   id: string;
-  /** сколько заявок ресурс держит одновременно (целое ≥ 1) */
+  /** how many items the asset holds at once (integer ≥ 1) */
   capacity: number;
   /**
-   * Своё расписание ресурса: ступени как у смен станции, `servers` — сколько единиц ДОСТУПНО до
-   * `until` (0 — кабинет закрыт). За последней ступенью — 0, как у смен. Начатая работа при
-   * сокращении ДОРАБАТЫВАЕТСЯ (тот же закон, что у смен: труд не исчезает в 18:00). Без поля —
-   * `capacity` круглосуточно.
+   * The asset's own schedule: steps as in station shifts, `servers` is how many units are AVAILABLE
+   * until `until` (0 — the room is closed). After the last step — 0, as with shifts. Work already
+   * started when capacity shrinks is FINISHED (the same law as for shifts: labour does not vanish at
+   * 18:00). Without the field — `capacity` around the clock.
    */
   schedule?: StaffingSchedule;
   /**
-   * П2.6: ПОЛОМКИ. `up` — время между поломками (MTBF — его среднее), `down` — время ремонта (MTTR).
-   * Часы календарные: ломается и простаивающий ресурс (доступность A = MTBF/(MTBF+MTTR) не зависит от
-   * загрузки). Пока ресурс сломан, новую работу он не берёт (все единицы разом), а НАЧАТАЯ работа
-   * замирает и ДОЗАВЕРШАЕТСЯ после ремонта с места остановки (preemptive-resume: сделанное не теряется,
-   * заявка держит и исполнителя, и место). Заявка, которая уже готова и стоит в блокировке выхода,
-   * поломки не замечает — работы по ней не осталось. Свой поток ГСЧ у каждого ресурса.
+   * FAILURES. `up` is the time between failures (MTBF is its mean), `down` is the repair time (MTTR).
+   * The clock is calendar time: an idle asset fails too (availability A = MTBF/(MTBF+MTTR) does not
+   * depend on load). While the asset is down it takes no new work (all units at once), and work IN
+   * PROGRESS freezes and is COMPLETED after the repair from where it stopped (preemptive-resume: work
+   * done is not lost, the item keeps both the performer and the place). An item that is already done
+   * and stands blocked at the exit does not notice the failure — no work remains on it. Each asset has
+   * its own RNG stream.
    */
   failure?: { up: Dist; down: Dist };
   /**
-   * П2.6: ПЛАНОВОЕ ОБСЛУЖИВАНИЕ — окна по циклу `period` (`[от, до)`, через конец цикла — от > до). В окне
-   * ресурс новую работу не берёт; начатая ДОРАБАТЫВАЕТСЯ (обслуживание начинают, когда закончат текущую —
-   * тот же закон, что у смен). Часы поломок в окне идут как обычно.
+   * PLANNED MAINTENANCE — windows over the cycle `period` (`[from, to)`; across the end of the cycle —
+   * from > to). Within a window the asset takes no new work; work in progress is FINISHED (maintenance
+   * starts once the current work is done — the same law as for shifts). The failure clock keeps running
+   * inside a window as usual.
    */
   maintenance?: TimeWindows;
 }
 
-/** Итог по ресурсу за окно наблюдения. */
+/** Asset totals over the observation window. */
 export interface AssetMetrics {
   id: string;
   capacity: number;
-  /** среднее число занятых единиц (∫used dt / окно) */
+  /** mean number of units in use (∫used dt / window) */
   usedMean: number;
-  /** доля занятости от ёмкости: usedMean / capacity */
+  /** utilization relative to capacity: usedMean / capacity */
   utilization: number;
-  /** МАКСИМУМ занятых единиц в любой момент окна — инвариант «не больше ёмкости» проверяется им */
+  /** MAXIMUM units in use at any moment of the window — the invariant "never above capacity" is checked with it */
   usedMax: number;
-  /** среднее число ДОСТУПНЫХ единиц (с расписанием, поломками и обслуживанием; без них — ровно capacity) */
+  /** mean number of AVAILABLE units (with schedule, failures and maintenance; without them — exactly capacity) */
   availableMean: number;
-  /** П2.6: доля окна, когда ресурс ИСПРАВЕН (A); только при `failure` */
+  /** share of the window when the asset is UP (A); only with `failure` */
   availability?: number;
-  /** П2.6: поломок в окне; только при `failure` */
+  /** failures within the window; only with `failure` */
   failures?: number;
-  /** П2.6: доля окна в плановом обслуживании; только при `maintenance` */
+  /** share of the window in planned maintenance; only with `maintenance` */
   maintenanceShare?: number;
 }
 
-// Б-51/Б-507: Вейбулл и форма-квантили — те же проверки, что у времени шага (одно место — `timeDistProblem`)
+// Weibull and quantile shapes — the same checks as for a step's time (single place: `timeDistProblem`)
 const okDist = (d: unknown): boolean => timeDistProblem(d) === undefined;
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
 /**
- * Проверка ресурсов и ссылок станций на них. Громко и на старте: станция, ждущая несуществующий
- * кабинет, не падает — она молча не обслужит ни одной заявки, и это читается как вывод о бизнесе.
+ * Validation of assets and of station references to them. Loud and at start: a station waiting for a
+ * non-existent room does not crash — it silently serves no items at all, and that reads as a
+ * conclusion about the business.
  */
 export function validateAssets(net: NetworkCfg): void {
   const list = net.assets;
@@ -100,7 +104,7 @@ export function validateAssets(net: NetworkCfg): void {
     if (!Number.isInteger(c.capacity) || c.capacity < 1) throw new AssetError(`${where}: ёмкость ${String(c.capacity)} — нужно целое ≥ 1`);
     if (c.schedule !== undefined) {
       validateStaffing(c.schedule);
-      // ревью П2: ступени ПОСЛЕ обеда (breaks[].servers тоже не больше ёмкости)
+      // steps AFTER break expansion (breaks[].servers must not exceed capacity either)
       for (const [k, s] of expandBreaks(c.schedule).steps.entries()) {
         if (s.servers > c.capacity) {
           throw new AssetError(`${where}: расписание, ступень ${k + 1}: доступно ${s.servers} больше ёмкости ${c.capacity}`);
@@ -143,7 +147,7 @@ export function validateAssets(net: NetworkCfg): void {
       seen.add(id);
       used.add(id);
     }
-    // вытеснение отбирает прибор у начатой работы; что делать с кабинетом прерванной — своя физика
+    // preemption takes the server away from work in progress; what to do with the interrupted item's room is separate physics
     if (st.preemption !== undefined) {
       throw new AssetError(`станция «${st.id}»: совместные ресурсы вместе с вытеснением (preemption) не поддержаны`);
     }
@@ -156,18 +160,19 @@ export function validateAssets(net: NetworkCfg): void {
 }
 
 /**
- * U2-П9 (Б-860): УДЕРЖАНИЕ НА ОТРЕЗКЕ ПУТИ (`keep` / `release` у шага) — проверка до прогона. null — годно.
+ * HOLDING ACROSS A PATH SEGMENT (a step's `keep` / `release`) — checked before the run. null — valid.
  *
- * Форма: `keep` — подмножество `needs` своего шага (держать можно только то, что взято здесь); `release` — ресурсы,
- * которые держит хоть один шаг (иначе отдача молча ничего не делала бы).
+ * Shape: `keep` is a subset of the step's own `needs` (only what is seized here can be kept); `release` lists assets
+ * that at least one step keeps (otherwise the release would silently do nothing).
  *
- * Тупик. Набор шага захватывается атомарно (Р2-2), поэтому без удержания «держу одно — жду другое» не бывает. С
- * удержанием бывает: заявка держит кресло и встаёт в очередь шага, которому нужен кабинет, — а кабинет держит та,
- * что ждёт кресла. Правило, исключающее это целиком: пока заявка МОЖЕТ что-то держать (обход графа: на входе шага
- * — объединение по всем путям), шаг ничего не захватывает (`needs` пуст). Нужное на отрезке берётся сразу на шаге
- * захвата. Ещё два запрета той же природы: расщепление, пока заявка держит (родитель приостановлен с ресурсом в
- * руках, ветви — новые заявки), и шаг с конечным буфером, который сразу после отдачи снова требует отданное (заявка
- * встала бы в блокировке, держа то, чего ждёт цель).
+ * Deadlock. A step's set is seized atomically, so without holding, "hold one — wait for another" never happens. With
+ * holding it can: an item holds a chair and joins the queue of a step that needs a room — while the room is held by
+ * an item waiting for the chair. The rule that excludes this entirely: while an item MAY be holding something (graph
+ * traversal: at a step's entry — the union over all paths), a step seizes nothing (`needs` is empty). Whatever is
+ * needed along the segment is taken at once at the seizing step. Two more bans of the same nature: forking while the
+ * item holds something (the parent is suspended with the asset in hand, the branches are new items), and a step with
+ * a finite buffer that requires the just-released asset right after the release (the item would stand blocked while
+ * holding what the target is waiting for).
  */
 export function heldSpanProblem(net: NetworkCfg): string | null {
   const stations = new Map<string, StationCfg>();
@@ -179,7 +184,7 @@ export function heldSpanProblem(net: NetworkCfg): string | null {
       if (!Array.isArray(st.keep) || st.keep.some((x) => typeof x !== 'string')) return `станция «${st.id}»: keep — список id ресурсов`;
       for (const id of st.keep) {
         if (!(st.needs ?? []).includes(id)) return `станция «${st.id}»: держать (keep) «${id}» можно только то, что шаг берёт (needs) — добавьте «${id}» в needs`;
-        // ревью U2-П9 (MED-1): держать и тут же отдать — бессмысленно и ломает передачу места вместе с заявкой
+        // keeping and releasing on the same step is pointless and breaks handing the place over together with the item
         if ((st.release ?? []).includes(id)) return `станция «${st.id}»: «${id}» и держится (keep), и отдаётся (release) на одном шаге — уберите оба (без них место и так уходит с заявкой)`;
         kept.add(id);
       }
@@ -193,8 +198,8 @@ export function heldSpanProblem(net: NetworkCfg): string | null {
     }
   }
   if (kept.size === 0) return null;
-  // ревью U2-П9 (HIGH-1): агент пула уводит заявку мимо `out` — переделка (на тот же шаг) и эскалация (на `escalateTo`);
-  // без этих рёбер обход не видел бы повторного захвата держимого и «держу одно — жду другое» на шаге эскалации
+  // a pool agent moves an item past `out` — rework (to the same step) and escalation (to `escalateTo`); without
+  // these edges the traversal would miss a re-seize of a held asset and "hold one — wait for another" at the escalation step
   const agentEdges = new Map<string, string[]>();
   for (const r of net.resources ?? []) {
     const ag = r.agent;
@@ -206,17 +211,17 @@ export function heldSpanProblem(net: NetworkCfg): string | null {
       agentEdges.set(s, list);
     }
   }
-  // обход: что заявка МОЖЕТ держать на входе узла (объединение по путям); узел заново — только если множество выросло
+  // traversal: what an item MAY hold at a node's entry (union over paths); a node is revisited only if the set grew
   const succ = (id: string): Array<{ to: string; fresh: boolean }> => {
     const n = net.nodes.find((x) => x.id === id);
     if (n === undefined) return [];
     if (n.kind === 'station') return [...n.out.map((e) => e.to), ...(agentEdges.get(id) ?? [])].map((to) => ({ to, fresh: false }));
     if (n.kind === 'transit') return n.out.map((e) => ({ to: e.to, fresh: false }));
-    if (n.kind === 'join') return n.out.map((e) => ({ to: e.to, fresh: true })); // родитель: держал ли — см. запрет у fork
-    if (n.kind === 'fork') return n.branches.map((b) => ({ to: b, fresh: true })); // ветви — новые заявки
+    if (n.kind === 'join') return n.out.map((e) => ({ to: e.to, fresh: true })); // the parent: whether it held anything — see the ban at fork
+    if (n.kind === 'fork') return n.branches.map((b) => ({ to: b, fresh: true })); // branches are new items
     return [];
   };
-  const holdIn = new Map<string, Map<string, string>>(); // узел → ресурс → шаг, где взят (для текста)
+  const holdIn = new Map<string, Map<string, string>>(); // node → asset → step where it was seized (for the message text)
   const work: string[] = [];
   const reach = (to: string, held: Map<string, string>): void => {
     let cur = holdIn.get(to);
@@ -235,7 +240,7 @@ export function heldSpanProblem(net: NetworkCfg): string | null {
     if (n.kind === 'fork' && held.size > 0) {
       return `расщепление «${id}»: заявка может держать ${words()} — расщеплять, держа ресурс, пока нельзя; отдайте его до расщепления (release) или держите внутри ветви`;
     }
-    // ревью U2-П9 (HIGH-2): партия ждёт `size` заявок — держащие все места ждали бы третью, которой места не взять
+    // a batch waits for `size` items — those holding all the places would wait for a third that cannot get a place
     if (n.kind === 'transit' && held.size > 0 && n.batch !== undefined && n.batch.timeout === undefined && n.batch.period === undefined) {
       return `дорога «${id}» собирает партию (batch) без таймаута и расписания, а заявка может держать ${words()} — `
         + 'держащие все места ждали бы партию, которую не собрать; задайте batch.timeout или period, или отдайте место до дороги';
@@ -250,10 +255,10 @@ export function heldSpanProblem(net: NetworkCfg): string | null {
       out = new Map(held);
       for (const a of st.keep ?? []) out.set(a, id);
       for (const a of st.release ?? []) out.delete(a);
-      // сразу после отдачи — шаг с конечным буфером, которому нужно отданное: заявка встала бы, держа то, чего он ждёт
+      // right after the release comes a finite-buffer step that needs the released asset: the item would stand there holding what that step waits for
       for (const a of st.release ?? []) {
         if (!held.has(a)) continue;
-        // ревью U2-П9 (MED-2): ближайшие шаги — и через дороги и расщепления (fork примет, только если примут все ветви)
+        // nearest steps — also through transits and forks (a fork accepts only if all its branches accept)
         const seen = new Set<string>();
         const front = st.out.map((e) => e.to);
         while (front.length > 0) {
@@ -279,7 +284,7 @@ export function heldSpanProblem(net: NetworkCfg): string | null {
   return null;
 }
 
-/** П2.6: ближайшая граница окон (открытие или закрытие) строго после `t`. */
+/** The nearest window boundary (opening or closing) strictly after `t`. */
 export function nextWindowEdge(w: TimeWindows, t: number): number {
   let x = t % w.period;
   if (x < 0) x += w.period;
@@ -296,7 +301,7 @@ export function nextWindowEdge(w: TimeWindows, t: number): number {
   return Number.isFinite(best) ? base + best : base + w.period + first;
 }
 
-/** Единиц ресурса по расписанию в момент `t` (без расписания — ёмкость). */
+/** Asset units per schedule at time `t` (without a schedule — the capacity). */
 export function assetUnitsAt(a: AssetCfg, t: number): number {
   return a.schedule === undefined ? a.capacity : serversAt(a.schedule, t);
 }

@@ -6,19 +6,19 @@ export interface ReplicateCfg {
   R: number;
   warmup: number;
   horizon: number;
-  /** предохранитель против бесконечных rework-петель: максимум визитов на сущность */
+  /** guard against infinite rework loops: maximum visits per entity */
   maxVisits?: number;
-  /** узел DLQ для сущностей, срезанных предохранителем `maxVisits` (Ф29) */
+  /** DLQ node for entities cut off by the `maxVisits` guard */
   dlqOnMaxVisits?: string;
   /**
-   * Ф51-Б1: распределение времени прохода и выборка ожиданий (см. `RunCfg`).
-   * Прокидывается КАЖДОЙ репликации: сравнивать формы можно только когда у всех
-   * реплик одни границы SLO и одно число корзин.
+   * Lead-time distribution and wait sampling (see `RunCfg`). Passed to EVERY
+   * replication: shapes can be compared only when all replications share the
+   * same SLO thresholds and the same number of bins.
    */
   distribution?: DistributionCfg;
 }
 
-/** R независимых репликаций (репликация r → свой субсид). */
+/** R independent replications (replication r → its own sub-seed). */
 export function replicate(net: NetworkCfg, cfg: ReplicateCfg): RunResult[] {
   const out: RunResult[] = [];
   for (let r = 0; r < cfg.R; r++) {
@@ -30,9 +30,9 @@ export function replicate(net: NetworkCfg, cfg: ReplicateCfg): RunResult[] {
         horizon: cfg.horizon,
         maxVisits: cfg.maxVisits,
         dlqOnMaxVisits: cfg.dlqOnMaxVisits,
-        // ключ добавляется ТОЛЬКО когда фича запрошена: `distribution: undefined`
-        // в объекте RunCfg безвреден для движка, но с ним легко потерять
-        // условность на уровне вызывающего
+        // the key is added ONLY when the feature is requested: `distribution: undefined`
+        // in a RunCfg object is harmless for the engine, but it makes it easy to
+        // lose the conditionality at the caller's level
         ...(cfg.distribution !== undefined ? { distribution: cfg.distribution } : {}),
       }),
     );
@@ -40,14 +40,14 @@ export function replicate(net: NetworkCfg, cfg: ReplicateCfg): RunResult[] {
   return out;
 }
 
-/** p95 lead time каждой репликации. */
+/** p95 lead time of each replication. */
 export function p95PerReplication(results: RunResult[]): number[] {
   return results.map((r) => r.leadP95);
 }
 
 /**
- * Критерий PASS (design), стоимостную часть добавляет вызывающий:
- * pass_rate = доля репликаций с p95 ≤ SLO.
+ * PASS criterion (design); the cost part is added by the caller:
+ * pass_rate = share of replications with p95 ≤ SLO.
  */
 export function passRate(results: RunResult[], sloP95: number): number {
   if (results.length === 0) return 0;
@@ -56,7 +56,7 @@ export function passRate(results: RunResult[], sloP95: number): number {
   return ok / results.length;
 }
 
-/** Среднее и SD величины между репликациями (для допуска SIM, Прил. E). */
+/** Mean and SD of a quantity across replications (for the simulation tolerance). */
 export function acrossReps(results: RunResult[], pick: (r: RunResult) => number): { mean: number; sd: number } {
   const xs = results.map(pick);
   const n = xs.length;
@@ -68,11 +68,11 @@ export function acrossReps(results: RunResult[], pick: (r: RunResult) => number)
 }
 
 /**
- * Приход по записи: «опоздание к плану» по репликациям — так же, как время прохода по классам
- * (`leadByClass` в хранилище песочницы): p50/p95/среднее/доли — СРЕДНЕЕ по репликациям, где
- * величина определена (n > 0); n и arrived — среднее на репликацию; min/max — крайние по всем.
- * Группы сопоставляются по id (порядок у всех реплик один — его задаёт конфиг).
- * `undefined` — в прогоне нет заявок по записи.
+ * Arrival by appointment: "lateness against the plan" across replications — the same way as lead time
+ * by class (`leadByClass` in the sandbox store): p50/p95/mean/shares are the MEAN over the replications
+ * where the quantity is defined (n > 0); n and arrived are the mean per replication; min/max are the
+ * extremes over all. Groups are matched by id (the order is the same in all replications — the config
+ * sets it). `undefined` — the run has no items arriving by appointment.
  */
 export function latenessAcrossReps(results: RunResult[]): AppointmentMetrics[] | undefined {
   const first = results[0]?.appointment;
