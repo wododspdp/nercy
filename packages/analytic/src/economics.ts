@@ -1,18 +1,19 @@
 /**
- * Ф24 — юнит-экономика: замкнутые формы.
+ * Unit economics: closed forms.
  *
- * Пока SLO был жёстким гейтом pass/fail, выигрышная стратегия была вырожденной:
- * «взять минимум серверов, лишь бы прошло». Настоящий выбор появляется, когда
- * ожидание СТОИТ денег: тогда у стоимости есть минимум, а не только граница.
+ * While the SLO was a hard pass/fail gate, the winning strategy was degenerate:
+ * "take the minimum number of servers that still passes". A real choice appears
+ * when waiting COSTS money: then the cost has a minimum, not just a boundary.
  *
- * ЭТАЛОН для DES (инвариант проекта: числа — отсюда и из движка, не из LLM).
+ * REFERENCE for the DES (project invariant: numbers come from here and from the
+ * engine, never from an LLM).
  */
 import { mmc } from './queues.js';
 
 /**
- * Множитель ожидания `ρ/(1−ρ)` — то, из-за чего «загрузим до упора» разоряет.
- * При ρ=0.5 он равен 1, при ρ=0.95 — 19: компонента задержки растёт в 19 раз,
- * а не в 1.9, как подсказывает линейная интуиция.
+ * Waiting multiplier `ρ/(1−ρ)` — the reason "load it to the limit" is ruinous.
+ * At ρ=0.5 it equals 1, at ρ=0.95 — 19: the delay component grows 19 times,
+ * not 1.9 times as linear intuition suggests.
  */
 export function waitingMultiplier(rho: number): number {
   if (!(rho >= 0)) throw new Error(`waitingMultiplier: ρ должна быть ≥0, получено ${rho}`);
@@ -21,11 +22,11 @@ export function waitingMultiplier(rho: number): number {
 }
 
 /**
- * Себестоимость одной заявки как функция загрузки (M/M/1-приближение):
+ * Unit cost of one job as a function of utilization (M/M/1 approximation):
  * `C(ρ) = k/(ρ·μ) + h·ρ/(μ·(1−ρ))`
- * — первый член: мощность, размазанная по заявкам (падает с ростом ρ),
- * — второй: цена ожидания (гипербола).
- * `k` — цена единицы мощности за единицу времени, `h` — цена ожидания заявки.
+ * — first term: capacity spread over jobs (falls as ρ grows),
+ * — second term: cost of waiting (a hyperbola).
+ * `k` — cost of a unit of capacity per unit time, `h` — cost of a job's waiting.
  */
 export function unitCostAtUtilization(rho: number, mu: number, k: number, h: number): number {
   if (!(mu > 0)) throw new Error('unitCostAtUtilization: требуется mu>0');
@@ -35,11 +36,11 @@ export function unitCostAtUtilization(rho: number, mu: number, k: number, h: num
 }
 
 /**
- * Оптимальная загрузка из ЦЕН, а не из привычки: `(1−ρ*)/ρ* = √(h/k)`,
- * откуда `ρ* = 1/(1 + √(h/k))`. Дороже ожидание — ниже оптимальная загрузка.
+ * Optimal utilization from PRICES, not from habit: `(1−ρ*)/ρ* = √(h/k)`,
+ * hence `ρ* = 1/(1 + √(h/k))`. The costlier the waiting, the lower the optimal utilization.
  *
- * ⚠ В ресёрче v5 эта формула была записана с лишним `μ`; μ сокращается —
- * оптимум зависит ТОЛЬКО от отношения цен.
+ * Note: an earlier write-up of this formula had a spurious `μ`; μ cancels out —
+ * the optimum depends ONLY on the price ratio.
  */
 export function optimalUtilization(h: number, k: number): number {
   if (!(k > 0)) throw new Error('optimalUtilization: требуется k>0');
@@ -48,49 +49,49 @@ export function optimalUtilization(h: number, k: number): number {
 }
 
 /**
- * Квадратно-корневой штат: `c* ≈ R + β·√R`, где `R = λ/μ` — предложенная нагрузка
- * (Halfin & Whitt, 1981). Запас растёт как КОРЕНЬ из нагрузки — это математическая
- * форма выгоды объединения: вдвое больший поток требует не вдвое большего запаса.
+ * Square-root staffing: `c* ≈ R + β·√R`, where `R = λ/μ` is the offered load
+ * (Halfin & Whitt, 1981). The margin grows as the SQUARE ROOT of the load — the
+ * mathematical form of the pooling benefit: twice the flow does not need twice the margin.
  */
 export function squareRootStaffing(R: number, beta: number): number {
   if (!(R > 0)) throw new Error('squareRootStaffing: требуется R>0');
   return R + beta * Math.sqrt(R);
 }
 
-/* ─────────────────── Ф41: окупаемость разового вложения ─────────────────── */
+/* ─────────────────── payback of a one-off investment ─────────────────── */
 
 export type PaybackKind = 'immediate' | 'periods' | 'uncertain' | 'never';
 
 export interface PaybackResult {
   kind: PaybackKind;
   /**
-   * Срок окупаемости в единицах времени модели. `Infinity` — не окупается.
-   * Считается по ТОЧЕЧНОЙ выгоде, поэтому в отрыве от `range` показывать его
-   * нельзя: это то же самое «точка с видом факта», против которого писался блок A.
+   * Payback period in model time units. `Infinity` — never pays back.
+   * Computed from the POINT gain, so it must not be shown without `range`:
+   * that would be a point estimate presented as a fact.
    */
   periods: number;
   /**
-   * Срок на границах выгоды. `lo` соответствует БОЛЬШЕЙ выгоде (окупится быстрее),
-   * `hi` — меньшей. Если на нижней границе выгода неположительна, `hi = Infinity`:
-   * при таком исходе вложение не возвращается вообще.
+   * Period at the gain bounds. `lo` corresponds to the LARGER gain (pays back
+   * sooner), `hi` — to the smaller one. If the gain is non-positive at the lower
+   * bound, `hi = Infinity`: in that outcome the investment is never returned.
    */
   range?: { lo: number; hi: number };
 }
 
 /**
- * Простая окупаемость: `разовая цена ÷ выгода за единицу времени`.
+ * Simple payback: `one-off cost ÷ gain per unit time`.
  *
- * СОЗНАТЕЛЬНО без дисконтирования — NPV/EAC это Ф38. Здесь ровно то, что
- * написано, и называется так же.
+ * DELIBERATELY without discounting — NPV/EAC live in finance.ts. This is
+ * exactly what it says and is named accordingly.
  *
- * Три границы, каждая из которых в наивной реализации врёт:
- * 1. Выгода ≤ 0 → срок не «отрицательный» и не «бесконечный по формуле», а
- *    отдельное состояние `never`: деление дало бы −5, и это читалось бы как
- *    «окупилось пять периодов назад».
- * 2. Нулевая цена → `immediate`, а не деление на ноль (Infinity).
- * 3. Интервал выгоды, накрывающий ноль → `uncertain`: точка ещё считается, но
- *    верхняя граница срока — бесконечность, и артефакт обязан это показать,
- *    а не усреднять.
+ * Three edge cases, each of which a naive implementation gets wrong:
+ * 1. Gain ≤ 0 → the period is neither "negative" nor "infinite by formula" but
+ *    a separate state `never`: division would give −5, which would read as
+ *    "paid back five periods ago".
+ * 2. Zero cost → `immediate`, not a division by zero (Infinity).
+ * 3. Gain interval covering zero → `uncertain`: the point is still computed,
+ *    but the upper bound of the period is infinity, and the output must show
+ *    that rather than average it away.
  */
 export function paybackPeriod(
   capex: number,
@@ -106,13 +107,13 @@ export function paybackPeriod(
   if (gainBounds && gainBounds.lo > gainBounds.hi) {
     throw new Error(`paybackPeriod: границы выгоды перепутаны (lo=${gainBounds.lo} > hi=${gainBounds.hi})`);
   }
-  // порядок проверок значим: «бесплатно, но убыточно» — это НЕ «окупается сразу»
+  // the order of checks matters: "free but loss-making" is NOT "pays back immediately"
   if (gainPerPeriod <= 0) return { kind: 'never', periods: Number.POSITIVE_INFINITY };
   if (capex === 0) {
     /**
-     * Возвращать нечего — но «окупается сразу» не должно стирать тот факт, что при
-     * неблагоприятном исходе выгоды может не быть вовсе (ревью Ф41, M-13). Границы
-     * несём дальше, чтобы отчёт мог это показать.
+     * Nothing to pay back — but "pays back immediately" must not erase the fact
+     * that in the unfavourable outcome there may be no gain at all. The bounds are
+     * carried along so that the report can show it.
      */
     const uncertain = gainBounds !== undefined && gainBounds.lo <= 0;
     return {
@@ -135,25 +136,26 @@ export function paybackPeriod(
 }
 
 export interface StaffingEconomics {
-  /** оптимальное число серверов по деньгам */
+  /** money-optimal number of servers */
   servers: number;
-  /** стоимость в оптимуме за единицу времени */
+  /** cost at the optimum per unit time */
   cost: number;
-  /** загрузка в оптимуме */
+  /** utilization at the optimum */
   rho: number;
-  /** во сколько β√R укладывается фактический запас (сверка с Halfin–Whitt) */
+  /** how many β√R the actual margin amounts to (cross-check with Halfin–Whitt) */
   beta: number;
-  /** минимальное число серверов, при котором система вообще устойчива */
+  /** minimum number of servers at which the system is stable at all */
   minStable: number;
 }
 
 /**
- * Экономический оптимум числа серверов ТОЧНЫМ перебором по M/M/c:
+ * Economic optimum of the number of servers by EXACT enumeration over M/M/c:
  * `cost(c) = c·costPerServer + costOfWaiting·Lq(c)`.
  *
- * Перебор, а не формула, СОЗНАТЕЛЬНО: `c* ≈ R + β√R` — асимптотика, и в ресёрче v5
- * уже был случай, когда β подбирали по трём точкам и получали не тот ответ.
- * Здесь эталон точный в рамках M/M/c, а `beta` возвращается для сверки с теорией.
+ * Enumeration rather than a formula, DELIBERATELY: `c* ≈ R + β√R` is an
+ * asymptotic, and fitting β to a few points has already produced a wrong answer
+ * once. Here the reference is exact within M/M/c, and `beta` is returned for a
+ * cross-check with the theory.
  */
 export function optimalStaffing(
   lambda: number,
@@ -163,14 +165,14 @@ export function optimalStaffing(
   maxServers?: number,
 ): StaffingEconomics {
   if (!(lambda > 0) || !(mu > 0)) throw new Error('optimalStaffing: требуются lambda>0 и mu>0');
-  // ревью Ф24 (M-3): цены не проверялись, и при costPerServer=0 функция возвращала
-  // ПОТОЛОК перебора (servers=cap), выдавая границу за оптимум
+  // prices must be validated: with costPerServer=0 the function used to return the
+  // enumeration CEILING (servers=cap), passing off a bound as the optimum
   if (!(costPerServer > 0)) throw new Error('optimalStaffing: costPerServer должен быть > 0 (иначе оптимум — бесконечность серверов)');
   if (!(costOfWaitingPerUnitTime >= 0)) throw new Error('optimalStaffing: цена ожидания должна быть ≥ 0');
   const R = lambda / mu;
   const minStable = Math.floor(R) + 1;
-  // потолок по умолчанию считается от нагрузки: запас сверх R растёт как √R,
-  // поэтому «R + разумный запас» всегда покрывает оптимум
+  // the default ceiling is derived from the load: the margin above R grows as √R,
+  // so "R + a reasonable margin" always covers the optimum
   const cap = maxServers ?? Math.ceil(R + 10 * Math.sqrt(R) + 20);
   let best: StaffingEconomics | null = null;
   for (let c = minStable; c <= cap; c++) {
@@ -179,7 +181,7 @@ export function optimalStaffing(
     if (best === null || cost < best.cost) {
       best = { servers: c, cost, rho: m.rho, beta: (c - R) / Math.sqrt(R), minStable };
     } else if (cost > best.cost) {
-      break; // стоимость выпуклая по c: дальше только дороже
+      break; // the cost is convex in c: it only gets more expensive from here
     }
   }
   if (best === null) throw new Error('optimalStaffing: не нашлось устойчивой конфигурации в пределах maxServers');

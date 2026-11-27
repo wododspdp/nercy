@@ -1,13 +1,13 @@
 /**
- * Ф27 — тесты аналитического слоя барьера.
+ * Tests of the analytic layer of the join barrier.
  *
- * Дисциплина: НИ ОДИН тест здесь не сверяет DES с приближением как с истиной.
- * Проверяется только то, что имеет собственный независимый маршрут:
- *  · `H_n` — суммированием ↔ асимптотикой Эйлера ↔ табличными значениями;
- *  · `E[max]` — гармонической формулой ↔ интегралом функции выживания;
- *  · формула Nelson–Tantawi k=2 — своим пределом ρ→0 (= H₂/μ) и опубликованным
- *    диапазоном множителя [1.375, 1.5];
- *  · ошибка гармонического приближения — аналитическим решением уравнения на границу.
+ * Discipline: NO test here checks the DES against an approximation as if it
+ * were the truth. Only things with their own independent route are checked:
+ *  · `H_n` — summation ↔ Euler asymptotic ↔ tabulated values;
+ *  · `E[max]` — harmonic formula ↔ integral of the survival function;
+ *  · the Nelson–Tantawi k=2 formula — its own limit ρ→0 (= H₂/μ) and the
+ *    published multiplier range [1.375, 1.5];
+ *  · the error of the harmonic approximation — the analytic solution of the boundary equation.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -31,7 +31,7 @@ import {
 
 describe('Ф27 гармонические числа — три маршрута', () => {
   it('точные значения (табличные, независимый маршрут — рациональная арифметика)', () => {
-    // H_2 = 3/2, H_3 = 11/6, H_4 = 25/12, H_5 = 137/60 — точные рациональные значения
+    // H_2 = 3/2, H_3 = 11/6, H_4 = 25/12, H_5 = 137/60 — exact rational values
     expect(harmonicNumber(1)).toBe(1);
     expect(harmonicNumber(2)).toBeCloseTo(3 / 2, 15);
     expect(harmonicNumber(3)).toBeCloseTo(11 / 6, 15);
@@ -47,14 +47,14 @@ describe('Ф27 гармонические числа — три маршрута
   });
 
   it('ЗАМЕР поправил ожидание: с поправочными членами асимптотика на n=2 точна до 0.03 %', () => {
-    // Постановка предполагала, что асимптотика на малых n «врёт». Замер: врёт только
-    // ГОЛОВНОЙ член ln n + γ (−15.3 % при n=2), а с поправками 1/(2n) − 1/(12n²)
-    // ошибка уже 0.031 %. Поэтому асимптотика оставлена именно как второй МАРШРУТ
-    // проверки, а не как «плохое приближение».
+    // The initial assumption was that the asymptotic is wrong at small n. Measured: only the
+    // LEADING term ln n + γ is off (−15.3 % at n=2); with the corrections 1/(2n) − 1/(12n²)
+    // the error is already 0.031 %. So the asymptotic is kept as a second verification
+    // ROUTE, not as a "bad approximation".
     const asym = harmonicAsymptotic(2);
     expect(asym).toBeCloseTo(1.499529512, 8);
     expect((asym - 1.5) / 1.5).toBeCloseTo(-0.000313659, 8);
-    // голый головной член — вот он действительно врёт
+    // the bare leading term — that one really is off
     const bare = Math.log(2) + EULER_MASCHERONI;
     expect((bare - 1.5) / 1.5).toBeCloseTo(-0.153091437, 7);
   });
@@ -93,15 +93,15 @@ describe('Ф27 E[max] — гармоническая форма ↔ интегр
       const l3 = expectedMaxNumeric(rep(lognormalCdf(1, 3), k), 4000, 4_000_000);
       const l5 = expectedMaxNumeric(rep(lognormalCdf(1, 5), k), 20_000, 8_000_000);
       rows.push([k, det, ex, l3, l5]);
-      // среднее каждой ветви ровно 1.0 во ВСЕХ четырёх наборах — меняется только разброс
-      // (детерминированный CDF разрывен, поэтому Симпсон даёт 0.9997, а не 1.0 ровно)
+      // the mean of each branch is exactly 1.0 in ALL four sets — only the spread changes
+      // (the deterministic CDF is discontinuous, so Simpson gives 0.9997 rather than exactly 1.0)
       expect(det).toBeCloseTo(1.0, 3);
-      // порядок по разбросу строгий: cv=0 < cv=1 < cv=3 < cv=5
+      // strict ordering by spread: cv=0 < cv=1 < cv=3 < cv=5
       expect(ex).toBeGreaterThan(det);
       expect(l3).toBeGreaterThan(ex);
       expect(l5).toBeGreaterThan(l3);
     }
-    // ЧИСЛА урока: при равных средних 1.0 время сборки
+    // the NUMBERS of the lesson: assembly time at equal means of 1.0
     const [, d2, e2, l32, l52] = rows[0]!;
     expect(e2).toBeCloseTo(1.5, 3);
     expect(l32).toBeCloseTo(1.7167, 3);
@@ -114,14 +114,14 @@ describe('Ф27 E[max] — гармоническая форма ↔ интегр
     expect(e8).toBeCloseTo(2.7179, 3);
     expect(l38).toBeCloseTo(4.4737, 3);
     expect(l58).toBeCloseTo(5.2202, 3);
-    // «в разы» — названо числом: k=4 → ×2.83, k=8 → ×5.22 при ОДНОМ И ТОМ ЖЕ среднем
+    // "several times" stated as a number: k=4 → ×2.83, k=8 → ×5.22 at THE SAME mean
     expect(l34 / d4).toBeGreaterThan(2.5);
     expect(l58 / d8).toBeGreaterThan(5.0);
     void d2, void l52, void e2, void l32, void e4, void l54, void e8, void l38;
   });
 
   it('интеграл занижает из-за отброшенного хвоста — направление ошибки названо', () => {
-    // короткий верхний предел режет хвост, значение обязано быть НИЖЕ точного
+    // a short upper limit cuts the tail; the value must be BELOW the exact one
     const short = expectedMaxNumeric([expCdf(1), expCdf(1)], 2, 40_000);
     expect(short).toBeLessThan(1.5);
   });
@@ -204,7 +204,7 @@ describe('Ф27 ошибка гармонического приближения 
   it('граница 10 % найдена аналитически и подтверждена обратной подстановкой', () => {
     // 12(1−ρ)/(12−ρ) = 0.9 ⇒ ρ = 1.2/11.1
     expect(HARMONIC_APPROX_RHO_10PCT).toBeCloseTo(0.10810810810810811, 15);
-    // независимая проверка: подставляем в формулу и получаем РОВНО −10 %
+    // independent check: plug into the formula and get EXACTLY −10 %
     expect(harmonicApproxRelErrorK2(HARMONIC_APPROX_RHO_10PCT)).toBeCloseTo(-0.1, 12);
   });
 
@@ -218,11 +218,11 @@ describe('Ф27 ошибка гармонического приближения 
     let prev = 1;
     for (const r of [0.05, 0.1, 0.3, 0.5, 0.8, 0.9]) {
       const e = harmonicApproxRelErrorK2(r);
-      expect(e).toBeLessThan(0); // занижает
-      expect(e).toBeLessThan(prev); // и монотонно хуже
+      expect(e).toBeLessThan(0); // underestimates
+      expect(e).toBeLessThan(prev); // and monotonically worse
       prev = e;
     }
-    // при ρ=0.5 занижает вдвое, при ρ=0.8 — впятеро
+    // at ρ=0.5 it underestimates by a factor of two, at ρ=0.8 — by a factor of five
     expect(harmonicApproxRelErrorK2(0.5)).toBeCloseTo(-0.478261, 5);
     expect(harmonicApproxRelErrorK2(0.8)).toBeCloseTo(-0.785714, 5);
   });
@@ -239,7 +239,7 @@ describe('Ф27 распараллеливание при НЕИЗМЕННОЙ с
     expect(parallelSpeedup(4)).toBeCloseTo(1.92, 5);
     expect(parallelSpeedup(8)).toBeCloseTo(2.9434954, 6);
     expect(parallelSpeedup(16)).toBeCloseTo(4.7327071, 6);
-    // 8 ветвей дают 2.94×, а не 8× — потеря 63 %
+    // 8 branches give 2.94×, not 8× — a 63 % loss
     expect(parallelSpeedup(8) / 8).toBeLessThan(0.4);
   });
 
@@ -254,7 +254,7 @@ describe('Ф27 распараллеливание при НЕИЗМЕННОЙ с
   });
 
   it('W_join при неизменной суммарной работе ПАДАЕТ (τ·H_n/n), а не растёт', () => {
-    // постановка фазы предполагала рост — замер говорит обратное, см. phase27-forkjoin.md §5
+    // the initial assumption was growth — the measurement says the opposite
     const tau = 1;
     const w = [1, 2, 4, 8].map((n) => expectedMaxExponential(n, tau / n));
     expect(w[0]).toBeCloseTo(1.0, 12);

@@ -1,15 +1,15 @@
 /**
- * Ф50-Б1 — замки на Erlang A.
+ * Locks on Erlang A.
  *
- * АНТИ-ЦИРКУЛЯРНОСТЬ (железное правило проекта, Ф6): проверка идёт НЕ той же
- * формулой. Три независимых маршрута:
- *   1) прямое решение уравнений баланса усечённой цепи через `solveLinear`
- *      (Гаусс с выбором главного элемента) — другой алгоритм, не произведение
- *      отношений;
- *   2) предельный переход θ→0 к Erlang C / M/M/c, реализованным отдельно и
- *      сверенным с опубликованными таблицами (`textbook-tables.test.ts`);
- *   3) закон сохранения потока: λ = обслуженные + ушедшие, посчитанный по
- *      решению цепи, а не по возвращаемому полю.
+ * ANTI-CIRCULARITY (hard project rule): the check does NOT use the same
+ * formula. Three independent routes:
+ *   1) direct solution of the balance equations of the truncated chain via
+ *      `solveLinear` (Gauss with pivoting) — a different algorithm, not a
+ *      product of ratios;
+ *   2) the limit θ→0 to Erlang C / M/M/c, implemented separately and checked
+ *      against published tables (`textbook-tables.test.ts`);
+ *   3) flow conservation: λ = served + abandoned, computed from the chain
+ *      solution, not from the returned field.
  */
 import { describe, it, expect } from 'vitest';
 import { erlangA, erlangAWeights, ERLANG_A_MAX_STATES } from './erlang-a.js';
@@ -17,29 +17,29 @@ import { erlangC, mmc } from './queues.js';
 import { solveLinear } from './markov.js';
 
 /**
- * НЕЗАВИСИМЫЙ маршрут: стационарное распределение усечённой цепи размножения-
- * гибели как решение системы уравнений баланса π·Q = 0 с условием Σπ = 1.
- * Матрица собирается из ИНТЕНСИВНОСТЕЙ (рождение/гибель), а не из отношений.
+ * INDEPENDENT route: stationary distribution of the truncated birth-death
+ * chain as the solution of the balance equations π·Q = 0 with Σπ = 1.
+ * The matrix is built from RATES (birth/death), not from ratios.
  */
 function stationaryByGauss(
   lambda: number, mu: number, c: number, theta: number, nMax: number,
 ): number[] {
   const size = nMax + 1;
-  // A[i][j] — коэффициент при π_j в i-м уравнении
+  // A[i][j] — coefficient of π_j in the i-th equation
   const A: number[][] = Array.from({ length: size }, () => new Array<number>(size).fill(0));
   const b = new Array<number>(size).fill(0);
   const death = (n: number): number => (n <= c ? n * mu : c * mu + (n - c) * theta);
 
-  // уравнения баланса для состояний 0..nMax−1 (последнее заменяем нормировкой)
+  // balance equations for states 0..nMax−1 (the last one is replaced by normalization)
   for (let i = 0; i < size - 1; i++) {
-    // поток из i наружу = поток в i извне
+    // flow out of i = flow into i
     const out = (i < nMax ? lambda : 0) + (i > 0 ? death(i) : 0);
     A[i]![i] = -out;
-    if (i > 0) A[i]![i - 1]! += lambda;           // приход из i−1 рождением
-    if (i < nMax) A[i]![i + 1]! += death(i + 1);  // приход из i+1 гибелью
+    if (i > 0) A[i]![i - 1]! += lambda;           // arrival from i−1 by a birth
+    if (i < nMax) A[i]![i + 1]! += death(i + 1);  // arrival from i+1 by a death
     b[i] = 0;
   }
-  // нормировка последней строкой
+  // normalization as the last row
   for (let j = 0; j < size; j++) A[size - 1]![j] = 1;
   b[size - 1] = 1;
   return solveLinear(A, b);
@@ -47,9 +47,9 @@ function stationaryByGauss(
 
 describe('Ф50-Б1 Erlang A против НЕЗАВИСИМОГО решения уравнений баланса (Гаусс)', () => {
   const cases: Array<[number, number, number, number]> = [
-    [8, 1, 10, 0.5],    // умеренная загрузка
-    [12, 1, 10, 0.5],   // ρ > 1 — модель обязана оставаться конечной
-    [3, 2, 2, 1],       // мало приборов, быстрый уход
+    [8, 1, 10, 0.5],    // moderate load
+    [12, 1, 10, 0.5],   // ρ > 1 — the model must stay finite
+    [3, 2, 2, 1],       // few servers, fast abandonment
     [50, 1, 45, 0.2],   // крупный контакт-центр
   ];
 
@@ -74,14 +74,14 @@ describe('Ф50-Б1 Erlang A против НЕЗАВИСИМОГО решения
   }
 
   it('🔴 МУТАЦИЯ-РЕПРО: если бы уход из очереди не учитывался (death = c·μ), числа разошлись бы', () => {
-    // «мутант» = Erlang C: та же цепь без члена (n−c)·θ. Разница обязана быть заметной,
-    // иначе замок выше не различает модели вовсе.
+    // the "mutant" = Erlang C: the same chain without the (n−c)·θ term. The difference must be
+    // noticeable, otherwise the lock above does not distinguish the models at all.
     const lambda = 12, mu = 1, c = 10, theta = 0.5;
     const r = erlangA(lambda, mu, c, theta);
     const piMutant = stationaryByGauss(lambda, mu, c, 1e-12, 400); // θ≈0
     let lqMutant = 0;
     for (let n = 0; n <= 400; n++) if (n > c) lqMutant += (n - c) * piMutant[n]!;
-    // при ρ=1.2 без терпения очередь копится до предела усечения, с терпением — конечна
+    // at ρ=1.2 without patience the queue piles up to the truncation limit; with patience it is finite
     expect(r.Lq).toBeLessThan(lqMutant / 10);
   });
 });
@@ -94,7 +94,7 @@ describe('Ф50-Б1 предельный переход: θ→0 сходится 
     const pWaitRef = erlangC((lambda / mu), c);
     expect(r.Lq).toBeCloseTo(ref.Lq, 4);
     expect(r.pWait).toBeCloseTo(pWaitRef, 6);
-    // почти никто не уходит
+    // almost nobody abandons
     expect(r.pAbandon).toBeLessThan(1e-5);
   });
 
@@ -111,10 +111,10 @@ describe('Ф50-Б1 главный урок фазы: при ρ ≥ 1 систе�
     const r = erlangA(12, 1, 10, 0.5);
     expect(Number.isFinite(r.Lq)).toBe(true);
     expect(r.Lq).toBeLessThan(100);
-    // числа зафиксированы замером против решения Гаусса (см. первый блок)
+    // the numbers were pinned by measurement against the Gauss solution (see the first block)
     expect(r.pAbandon).toBeGreaterThan(0.1);
     expect(r.pAbandon).toBeLessThan(0.25);
-    // фактическая загрузка приборов НЕ превышает 1 — перегрузка ушла в потери
+    // the actual server utilization does NOT exceed 1 — the overload went into losses
     expect(r.rhoEffective).toBeLessThan(1);
     expect(r.rhoEffective).toBeGreaterThan(0.9);
   });
@@ -129,7 +129,7 @@ describe('Ф50-Б1 главный урок фазы: при ρ ≥ 1 систе�
 
   it('Литтл для системы: L = Lq + число занятых приборов', () => {
     const r = erlangA(12, 1, 10, 0.5);
-    const busyServers = r.throughput / 1; // μ=1: среднее число занятых = λ_обсл/μ
+    const busyServers = r.throughput / 1; // μ=1: mean number of busy servers = λ_served/μ
     expect(r.L).toBeCloseTo(r.Lq + busyServers, 9);
   });
 });
@@ -137,7 +137,7 @@ describe('Ф50-Б1 главный урок фазы: при ρ ≥ 1 систе�
 describe('Ф50-Б1 честность границ и отказов', () => {
   it('WqServedUpper НЕ выдаётся за точное ожидание дождавшихся: он строго больше Wq', () => {
     const r = erlangA(12, 1, 10, 0.5);
-    expect(r.WqServedUpper).toBeGreaterThan(r.Wq); // делится на меньшее число
+    expect(r.WqServedUpper).toBeGreaterThan(r.Wq); // divided by a smaller number
     expect(r.Wq).toBeCloseTo(r.Lq / 12, 12);
   });
 
@@ -174,7 +174,7 @@ describe('Ф50-Б1 честность границ и отказов', () => {
   });
 });
 
-/* ───────── находки независимого ревью: эталон не смеет молча отдавать NaN ───────── */
+/* ───────── the reference must never silently return NaN ───────── */
 
 describe('Ф50-Б1 ревью HIGH-1: переполнение и несходимость', () => {
   it('🔴 большие c считаются, а не выдают NaN (было: 700 ок, 720 → NaN)', () => {
@@ -189,10 +189,10 @@ describe('Ф50-Б1 ревью HIGH-1: переполнение и несходи
 
   it('🔴 НЕЗАВИСИМЫЙ ЯКОРЬ: при малом θ очередь равна (λ−cμ)/θ — закон сохранения, не формула', () => {
     /**
-     * Перемасштабирование не только убрало NaN, но и расширило область: θ=1e-4
-     * теперь считается. Проверяем его НЕ формулой модуля, а балансом потока:
-     * лишние заявки (λ − cμ = 2 в единицу времени) деться могут ТОЛЬКО через
-     * уходы, а уходят они с интенсивностью θ·Lq. Значит Lq → (λ−cμ)/θ = 20000.
+     * Rescaling not only removed the NaN but also widened the domain: θ=1e-4 is
+     * now computable. It is checked NOT with the module's formula but by flow
+     * balance: the excess jobs (λ − cμ = 2 per unit time) can leave ONLY through
+     * abandonment, and they abandon at rate θ·Lq. Hence Lq → (λ−cμ)/θ = 20000.
      */
     const r = erlangA(12, 1, 10, 1e-4);
     expect(r.Lq).toBeCloseTo((12 - 10) / 1e-4, 0);
@@ -200,7 +200,7 @@ describe('Ф50-Б1 ревью HIGH-1: переполнение и несходи
   });
 
   it('🔴 несходимость — ГРОМКИЙ отказ, а не тихий NaN по всем полям', () => {
-    // θ=1e-5 при ρ=1.2: хвост длиннее потолка состояний
+    // θ=1e-5 at ρ=1.2: the tail is longer than the state ceiling
     expect(() => erlangA(12, 1, 10, 1e-5)).toThrow(/не сош|Erlang C/);
   });
 

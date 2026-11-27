@@ -1,10 +1,10 @@
 /**
- * Скоринг прогноза (Ф11, F-режим). Чистые функции. Эталон = ФАКТИЧЕСКИЙ ряд (движок),
- * не LLM. Метрики документированы:
- *  - MAE — средняя абсолютная ошибка точечного прогноза;
- *  - сезонный наивный БЕЙСЛАЙН — повтор последнего сезона (period);
- *  - skill = MAE(игрок)/MAE(бейслайн); < 1 ⇔ прогноз БЬЁТ наивный (условие сдачи);
- *  - pinball loss — квантильная ошибка (p10/p50/p90); ниже = калиброваннее.
+ * Forecast scoring (forecast mode). Pure functions. The reference is the ACTUAL
+ * series (engine), not an LLM. Metrics:
+ *  - MAE — mean absolute error of the point forecast;
+ *  - seasonal naive BASELINE — repeats the last season (period);
+ *  - skill = MAE(player)/MAE(baseline); < 1 ⇔ the forecast BEATS the naive one (pass condition);
+ *  - pinball loss — quantile error (p10/p50/p90); lower = better calibrated.
  */
 
 export function mae(forecast: readonly number[], actual: readonly number[]): number {
@@ -16,7 +16,7 @@ export function mae(forecast: readonly number[], actual: readonly number[]): num
 }
 
 /**
- * Сезонный наивный прогноз: повтор последнего полного сезона (period) на horizon шагов.
+ * Seasonal naive forecast: repeats the last full season (period) for horizon steps.
  * forecast[i] = history[len − period + (i mod period)].
  */
 export function seasonalNaive(history: readonly number[], period: number, horizon: number): number[] {
@@ -27,14 +27,14 @@ export function seasonalNaive(history: readonly number[], period: number, horizo
   return out;
 }
 
-/** Pinball (квантильная) потеря для одного наблюдения и квантиля q∈(0,1). */
+/** Pinball (quantile) loss for one observation and quantile q∈(0,1). */
 export function pinballLoss(y: number, yHat: number, q: number): number {
   return y >= yHat ? q * (y - yHat) : (1 - q) * (yHat - y);
 }
 
 export interface QuantileForecast { p10: number; p50: number; p90: number; }
 
-/** Средняя pinball по горизонту × квантилям {0.1,0.5,0.9}. */
+/** Mean pinball over horizon × quantiles {0.1,0.5,0.9}. */
 export function pinball(quant: readonly QuantileForecast[], actual: readonly number[]): number {
   const n = Math.min(quant.length, actual.length);
   if (n === 0) return NaN;
@@ -49,23 +49,24 @@ export function pinball(quant: readonly QuantileForecast[], actual: readonly num
 export interface ForecastScore {
   maePlayer: number;
   maeBaseline: number;
-  /** skill = MAE(игрок)/MAE(бейслайн); < 1 ⇔ бьёт наивный ПО ТОЧКЕ (для отображения) */
+  /** skill = MAE(player)/MAE(baseline); < 1 ⇔ beats the naive one ON THE POINT (for display) */
   skill: number;
   beatsBaseline: boolean;
   pinball: number;
-  /** pinball сезонного наивного бейслайна с интервалом ±1.28·σ_истории */
+  /** pinball of the seasonal naive baseline with an interval of ±1.28·σ_history */
   pinballBaseline: number;
-  /** покрытие p10..p90 фактом (номинал 0.8) */
+  /** coverage of the actuals by p10..p90 (nominal 0.8) */
   coverage: number;
   /**
-   * ГЛАВНЫЙ вердикт сдачи: pinball игрока < pinball наивного бейслайна. Одна метрика
-   * ловит И точку (p50), И интервал (p10/p90). Устраняет тривиализацию (глухой bias
-   * не бьёт наивный на всплеске; мусорный/переширокий интервал даёт высокий pinball).
+   * MAIN pass verdict: player's pinball < pinball of the naive baseline. One metric
+   * catches BOTH the point (p50) AND the interval (p10/p90). It removes trivial wins
+   * (a blunt bias does not beat the naive forecast on a spike; a junk or overly wide
+   * interval gives a high pinball).
    */
   pass: boolean;
 }
 
-/** σ приростов истории (для наивного интервала): устойчивая мера волатильности. */
+/** σ of the history increments (for the naive interval): a robust volatility measure. */
 function historyVolatility(history: readonly number[]): number {
   if (history.length < 2) return 1;
   const diffs: number[] = [];
@@ -76,10 +77,10 @@ function historyVolatility(history: readonly number[]): number {
 }
 
 /**
- * Оценивает прогноз игрока против ФАКТА. Главный вердикт — pinball игрока против
- * pinball НАИВНОГО ВЕРОЯТНОСТНОГО бейслайна (сезонный наивный p50 ± 1.28·σ). Точка и
- * интервал в одной метрике: чтобы «побить», нужен реальный навык (учёт всплеска,
- * калиброванная ширина), а не глухой bias-сдвиг.
+ * Scores the player's forecast against the ACTUALS. The main verdict is the player's
+ * pinball versus the pinball of a NAIVE PROBABILISTIC baseline (seasonal naive
+ * p50 ± 1.28·σ). Point and interval in one metric: to "beat" it one needs real skill
+ * (accounting for the spike, a calibrated width), not a blunt bias shift.
  */
 export function scoreForecast(
   playerPoint: readonly number[],
@@ -91,7 +92,7 @@ export function scoreForecast(
   const horizon = actual.length;
   const baseline = seasonalNaive(history, period, horizon);
   const vol = historyVolatility(history);
-  const z = 1.2816; // p10/p90 при нормальном приближении
+  const z = 1.2816; // p10/p90 under the normal approximation
   const baseQuant: QuantileForecast[] = baseline.map((b) => ({ p10: b - z * vol, p50: b, p90: b + z * vol }));
 
   const maePlayer = mae(playerPoint, actual);

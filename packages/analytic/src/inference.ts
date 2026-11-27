@@ -1,37 +1,37 @@
 /**
- * Ф40 — оценка параметров модели ИЗ ЗАМЕРОВ пользователя (блок A «поворот на инструмент»).
+ * Estimating model parameters FROM the user's MEASUREMENTS.
  *
- * Здесь живёт обратная задача. Весь остальной `analytic` отвечает на вопрос
- * «дано λ и τ — какая будет очередь». Этот модуль отвечает на обратный:
- * «дан лог — какие у системы λ, τ, cv, и НАСКОЛЬКО МЫ В ЭТОМ УВЕРЕНЫ».
+ * This is the inverse problem. The rest of `analytic` answers "given λ and τ,
+ * what will the queue be". This module answers the reverse: "given a log, what
+ * are the system's λ, τ, cv, and HOW SURE ARE WE".
  *
- * Правило фазы (docs/plans/phase40-import.md §1): оценка без интервала — выдумка
- * с видом факта. λ̂=1.23 по 180 наблюдениям выглядит измерением, но при другом
- * дне замера будет 1.05 или 1.44. Поэтому наружу всегда выходит тройка
- * «значение + интервал + n», и ни одна функция не возвращает голое число.
+ * Rule: an estimate without an interval is a fabrication presented as a fact.
+ * λ̂=1.23 from 180 observations looks like a measurement, but on another day
+ * it would be 1.05 or 1.44. So the output is always the triple
+ * "value + interval + n", and no function returns a bare number.
  *
- * Зависимостей нет намеренно: `@ops/core` зависит от `@ops/analytic`, поэтому
- * обратный импорт замкнул бы цикл. ГСЧ для бутстрапа принимаем параметром —
- * детерминизм обеспечивает вызывающий (mulberry32 из core).
+ * No dependencies, on purpose: `@ops/core` depends on `@ops/analytic`, so a
+ * reverse import would close a cycle. The RNG for the bootstrap is passed as a
+ * parameter — determinism is the caller's job (mulberry32 from core).
  */
 import { mean, sampleSd, quantile, tCritical95, seMean, type Interval } from './stats.js';
 
-/** Оценка с интервалом. `n` — на скольких наблюдениях построена (без него интервал не читается). */
+/** An estimate with an interval. `n` — how many observations it is built on (the interval is unreadable without it). */
 export interface Estimate {
   value: number;
   ci: Interval;
   n: number;
 }
 
-/* ──────────────────── неполная гамма и квантиль χ² ────────────────────
+/* ──────────────────── incomplete gamma and the χ² quantile ────────────────────
  *
- * Нужны для ТОЧНОГО интервала пуассоновской интенсивности. Нормальное
- * приближение λ̂ ± 2·√N/T при малых N даёт отрицательную нижнюю границу
- * (N=3 → нижняя граница −0.46 событий в единицу времени), а отрицательной
- * интенсивности не бывает. Поэтому считаем через χ², как Garwood.
+ * Needed for the EXACT interval of a Poisson rate. The normal approximation
+ * λ̂ ± 2·√N/T gives a negative lower bound at small N (N=3 → lower bound of
+ * −0.46 events per unit time), and a rate cannot be negative. So it is
+ * computed via χ², following Garwood.
  */
 
-/** ln Γ(x), аппроксимация Ланцоша (g=7, n=9). Точность ~1e-15 на нужном диапазоне. */
+/** ln Γ(x), Lanczos approximation (g=7, n=9). Accuracy ~1e-15 on the range needed. */
 function lnGamma(x: number): number {
   const g = 7;
   const c = [
@@ -40,7 +40,7 @@ function lnGamma(x: number): number {
     -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7,
   ];
   if (x < 0.5) {
-    // формула отражения: Γ(x)Γ(1−x) = π/sin(πx)
+    // reflection formula: Γ(x)Γ(1−x) = π/sin(πx)
     return Math.log(Math.PI / Math.sin(Math.PI * x)) - lnGamma(1 - x);
   }
   const z = x - 1;
@@ -51,14 +51,14 @@ function lnGamma(x: number): number {
 }
 
 /**
- * Регуляризованная нижняя неполная гамма P(a,x) = γ(a,x)/Γ(a).
- * Ряд при x < a+1, непрерывная дробь иначе (Numerical Recipes, gser/gcf).
+ * Regularized lower incomplete gamma P(a,x) = γ(a,x)/Γ(a).
+ * Series for x < a+1, continued fraction otherwise (Numerical Recipes, gser/gcf).
  */
 function regularizedGammaP(a: number, x: number): number {
   if (x < 0 || a <= 0) return NaN;
   if (x === 0) return 0;
   if (x < a + 1) {
-    // разложение в ряд
+    // series expansion
     let ap = a;
     let sum = 1 / a;
     let del = sum;
@@ -70,7 +70,7 @@ function regularizedGammaP(a: number, x: number): number {
     }
     return sum * Math.exp(-x + a * Math.log(x) - lnGamma(a));
   }
-  // непрерывная дробь для Q(a,x), затем P = 1 − Q
+  // continued fraction for Q(a,x), then P = 1 − Q
   const tiny = 1e-300;
   let b = x + 1 - a;
   let c = 1 / tiny;
@@ -92,7 +92,7 @@ function regularizedGammaP(a: number, x: number): number {
   return 1 - q;
 }
 
-/** CDF распределения χ² с df степенями свободы. */
+/** CDF of the χ² distribution with df degrees of freedom. */
 export function chiSquareCdf(x: number, df: number): number {
   if (df <= 0) return NaN;
   if (x <= 0) return 0;
@@ -100,14 +100,14 @@ export function chiSquareCdf(x: number, df: number): number {
 }
 
 /**
- * Квантиль χ²: такое x, что CDF(x, df) = p. Бисекция — CDF монотонна,
- * а скорость здесь никого не волнует (вызовов единицы, не миллионы).
+ * χ² quantile: the x such that CDF(x, df) = p. Bisection — the CDF is monotone,
+ * and speed does not matter here (a handful of calls, not millions).
  */
 export function chiSquareQuantile(p: number, df: number): number {
   if (df <= 0 || p < 0 || p > 1) return NaN;
   if (p === 0) return 0;
   if (p === 1) return Infinity;
-  // раздвигаем верхнюю границу, пока не перекроем p
+  // widen the upper bound until it covers p
   let hi = Math.max(df, 1);
   while (chiSquareCdf(hi, df) < p && hi < 1e12) hi *= 2;
   let lo = 0;
@@ -119,18 +119,18 @@ export function chiSquareQuantile(p: number, df: number): number {
   return (lo + hi) / 2;
 }
 
-/* ──────────────────── интенсивность потока λ ──────────────────── */
+/* ──────────────────── arrival rate λ ──────────────────── */
 
 /**
- * ТОЧНЫЙ интервал пуассоновской интенсивности (Garwood 1936) по числу событий
- * `count` за время наблюдения `window`:
+ * EXACT interval of a Poisson rate (Garwood 1936) from the number of events
+ * `count` over the observation time `window`:
  *   lo = χ²_{α/2}(2N) / (2T),   hi = χ²_{1−α/2}(2N+2) / (2T).
  *
- * При N=0 нижняя граница честно равна нулю — «ни одного события» не означает
- * «интенсивность нулевая», означает «верхняя граница вот такая».
+ * At N=0 the lower bound is honestly zero — "no events" does not mean "the
+ * rate is zero", it means "the upper bound is this".
  *
- * Пруф по таблицам: N=10, T=1 → (4.795, 18.390) — совпадает со справочными
- * значениями точного пуассоновского интервала.
+ * Checked against tables: N=10, T=1 → (4.795, 18.390) — matches the reference
+ * values of the exact Poisson interval.
  */
 export function poissonRateCi(count: number, window: number, level = 0.95): Interval {
   if (window <= 0 || count < 0) return { lo: NaN, hi: NaN };
@@ -141,24 +141,24 @@ export function poissonRateCi(count: number, window: number, level = 0.95): Inte
 }
 
 export interface RateEstimate extends Estimate {
-  /** длительность окна наблюдения, по которому считалось */
+  /** length of the observation window used */
   window: number;
-  /** окно задано пользователем (true) или выведено из первого и последнего события */
+  /** the window was given by the user (true) or derived from the first and last event */
   windowGiven: boolean;
 }
 
 /**
- * Интенсивность входящего потока по меткам поступления.
+ * Arrival rate from arrival timestamps.
  *
- * ⚠ Тонкость, которая тихо завышает λ на десятки процентов. Если окно
- * наблюдения не задано, соблазнительно взять T = t_max − t_min и λ̂ = N/T.
- * Это СМЕЩЕНО: окно ужато ровно до крайних событий, то есть до отрезка, на
- * концах которого события заведомо есть. Несмещённая оценка в этом случае —
- * (N−1)/(t_max − t_min): между N событиями ровно N−1 промежутков.
- * При N=200 разница 0.5%, при N=6 — уже 20%.
+ * A subtlety that quietly inflates λ by tens of percent. If the observation
+ * window is not given, it is tempting to take T = t_max − t_min and λ̂ = N/T.
+ * That is BIASED: the window is shrunk exactly to the outermost events, i.e.
+ * to a segment that is known to have events at both ends. The unbiased
+ * estimate in this case is (N−1)/(t_max − t_min): N events have exactly N−1
+ * gaps between them. At N=200 the difference is 0.5%, at N=6 — already 20%.
  *
- * Поэтому: окно задано → N/T; не задано → (N−1)/(t_max−t_min) и пометка
- * `windowGiven: false`, чтобы интерфейс мог сказать об этом вслух.
+ * Hence: window given → N/T; not given → (N−1)/(t_max−t_min) and the flag
+ * `windowGiven: false`, so that the UI can say so out loud.
  */
 export function estimateArrivalRate(
   arrivals: readonly number[],
@@ -175,11 +175,11 @@ export function estimateArrivalRate(
   const sorted = [...arrivals].sort((a, b) => a - b);
   const T = sorted[n - 1]! - sorted[0]!;
   if (T <= 0) return { value: NaN, ci: { lo: NaN, hi: NaN }, n, window: T, windowGiven: false };
-  // интервалов N−1, и интервал доверия строим тоже по N−1 «событиям»
+  // there are N−1 intervals, and the confidence interval is also built on N−1 "events"
   return { value: (n - 1) / T, ci: poissonRateCi(n - 1, T, level), n, window: T, windowGiven: false };
 }
 
-/** Межприбытийные интервалы (по возрастанию времени). */
+/** Inter-arrival intervals (in increasing time order). */
 export function interarrivals(arrivals: readonly number[]): number[] {
   const sorted = [...arrivals].sort((a, b) => a - b);
   const out: number[] = [];
@@ -187,13 +187,13 @@ export function interarrivals(arrivals: readonly number[]): number[] {
   return out;
 }
 
-/* ──────────────────── время обслуживания τ и его cv ──────────────────── */
+/* ──────────────────── service time τ and its cv ──────────────────── */
 
 /**
- * Среднее время обслуживания с t-интервалом.
- * t, а не z: при n<30 z-интервал уже настоящего, потому что делает вид, будто
- * s известна точно. На малых выборках это ровно та ошибка, ради которой фаза и
- * затевалась.
+ * Mean service time with a t-interval.
+ * t rather than z: at n<30 the z-interval is narrower than the true one because
+ * it pretends s is known exactly. On small samples that is precisely the error
+ * this module exists to prevent.
  */
 export function estimateServiceTime(durations: readonly number[]): Estimate {
   const n = durations.length;
@@ -204,13 +204,13 @@ export function estimateServiceTime(durations: readonly number[]): Estimate {
 }
 
 /**
- * Перцентильный бутстрап: пересобираем выборку с возвращением B раз и берём
- * перцентили статистики. Нужен для cv, у которого при неизвестном распределении
- * честного аналитического интервала нет: дельта-метод (`seCv` в stats.ts)
- * предполагает лёгкие хвосты, а времена обслуживания почти всегда скошены,
- * и на них дельта-интервал систематически УЖЕ правды.
+ * Percentile bootstrap: resample with replacement B times and take the
+ * percentiles of the statistic. Needed for cv, which has no honest analytic
+ * interval under an unknown distribution: the delta method (`seCv` in stats.ts)
+ * assumes light tails, while service times are almost always skewed, and on
+ * them the delta interval is systematically NARROWER than the truth.
  *
- * `rng` — снаружи: модуль остаётся детерминированным и не тянет @ops/core.
+ * `rng` comes from outside: the module stays deterministic and does not pull in @ops/core.
  */
 export function bootstrapCi(
   xs: readonly number[],
@@ -227,8 +227,8 @@ export function bootstrapCi(
   for (let b = 0; b < B; b++) {
     for (let i = 0; i < n; i++) buf[i] = xs[Math.floor(rng() * n) % n]!;
     const s = stat(buf);
-    // непосчитавшиеся пересборки не подменяем нулём: молча съеденный NaN
-    // сдвинул бы перцентили к нулю и сузил интервал (см. правило про NaN→0)
+    // failed resamples are not replaced with zero: a silently swallowed NaN would
+    // shift the percentiles towards zero and narrow the interval
     if (Number.isFinite(s)) stats.push(s);
   }
   if (stats.length < 2) return { lo: NaN, hi: NaN };
@@ -237,7 +237,7 @@ export function bootstrapCi(
   return { lo: quantile(stats, alpha / 2), hi: quantile(stats, 1 - alpha / 2) };
 }
 
-/** Коэффициент вариации с бутстрап-интервалом. */
+/** Coefficient of variation with a bootstrap interval. */
 export function estimateCvCi(
   durations: readonly number[],
   rng: () => number,
@@ -249,7 +249,7 @@ export function estimateCvCi(
   return { value: cv(durations), ci: bootstrapCi(durations, cv, rng, opts), n };
 }
 
-/* ──────────────────── jidoka: когда оценка врёт ──────────────────── */
+/* ──────────────────── jidoka: when the estimate lies ──────────────────── */
 
 export type DiagnosisLevel = 'ok' | 'warn' | 'stop';
 
@@ -257,21 +257,22 @@ export interface Diagnosis {
   code: 'nonstationary' | 'bursty' | 'censored' | 'thin' | 'autocorrelated';
   level: DiagnosisLevel;
   message: string;
-  /** число, на котором основан вердикт — чтобы спорить было с чем */
+  /** the number the verdict is based on — so that there is something to argue with */
   detail: number;
 }
 
 /**
- * Стационарность потока: делим окно на `parts` равных кусков, считаем λ в каждом
- * и смотрим, пересекаются ли доверительные интервалы крайних.
+ * Stationarity of the flow: split the window into `parts` equal pieces, compute
+ * λ in each and check whether the confidence intervals of the extremes overlap.
  *
- * Зачем: единое λ существует только у стационарного потока. Если утром 40
- * заявок в час, а вечером 90, то «в среднем 65» не описывает НИ ОДИН реальный
- * час, и M/M/c по такому среднему занизит очередь в пик. Это ровно предмет Ф25.
+ * Why: a single λ exists only for a stationary flow. If there are 40 jobs per
+ * hour in the morning and 90 in the evening, "65 on average" describes NO real
+ * hour, and M/M/c on such an average underestimates the peak queue (see
+ * nonstationary.ts).
  *
- * Вердикт по НЕПЕРЕСЕЧЕНИЮ интервалов, а не по разнице точечных оценок:
- * на маленьких кусках точки пляшут всегда, и порог «отличаются вдвое» дал бы
- * лампочку, которая горит постоянно.
+ * The verdict is by NON-OVERLAP of intervals, not by the difference of point
+ * estimates: on small pieces the points always jitter, and a "differ by 2×"
+ * threshold would give a lamp that is always on.
  */
 export function checkStationarity(
   arrivals: readonly number[],
@@ -296,7 +297,7 @@ export function checkStationarity(
     if (r.lo > maxLo) { maxLo = r.lo; loK = k; }
     if (r.hi < minHi) { minHi = r.hi; hiK = k; }
   });
-  if (maxLo <= minHi) return null; // интервалы пересекаются — единое λ правдоподобно
+  if (maxLo <= minHi) return null; // the intervals overlap — a single λ is plausible
   const ratio = maxLo / Math.max(minHi, 1e-12);
   return {
     code: 'nonstationary',
@@ -310,9 +311,9 @@ export function checkStationarity(
 }
 
 /**
- * Пачечность: cv межприбытийных интервалов. У пуассоновского потока cv=1.
- * При cv≫1 заявки приходят пачками, и Erlang C занизит очередь в разы —
- * формула считает, что поток «размазан».
+ * Burstiness: cv of inter-arrival intervals. A Poisson flow has cv=1.
+ * At cv≫1 jobs arrive in bursts, and Erlang C underestimates the queue several
+ * times over — the formula assumes the flow is "spread out".
  */
 export function checkBurstiness(arrivals: readonly number[], rng: () => number): Diagnosis | null {
   const gaps = interarrivals(arrivals);
@@ -345,11 +346,11 @@ export function checkBurstiness(arrivals: readonly number[], rng: () => number):
 }
 
 /**
- * Цензурирование справа: заявки, начатые в окне и не завершённые к его концу.
- * Выкинуть их из выборки τ — значит систематически выкинуть САМЫЕ ДОЛГИЕ и
- * получить оптимистичное среднее. В этом проекте «метрика по выжившим» всплывала
- * уже трижды (челленджи Ф20, p95 повторов Ф29, запись прогона Ф23), поэтому
- * доля цензурированных считается и показывается всегда.
+ * Right censoring: jobs started within the window and not finished by its end.
+ * Dropping them from the τ sample means systematically dropping THE LONGEST
+ * ones and getting an optimistic mean. "Metric over survivors" is a recurring
+ * defect class in this project, so the censored share is always computed and
+ * shown.
  */
 export function checkCensoring(completed: number, censored: number): Diagnosis | null {
   const total = completed + censored;
@@ -366,7 +367,7 @@ export function checkCensoring(completed: number, censored: number): Diagnosis |
   };
 }
 
-/** Мало данных: интервал шире самой оценки — число есть, знания нет. */
+/** Thin data: the interval is wider than the estimate itself — there is a number but no knowledge. */
 export function checkThinData(est: Estimate, what: string): Diagnosis | null {
   if (est.n === 0) return null;
   const width = est.ci.hi - est.ci.lo;
@@ -385,16 +386,16 @@ export function checkThinData(est: Estimate, what: string): Diagnosis | null {
   };
 }
 
-/* ─────────── автокорреляция: интервал у́же, чем кажется (найдено аудитом v5) ─────────── */
+/* ─────────── autocorrelation: the interval is narrower than it seems ─────────── */
 
 /**
- * Автокорреляция первого порядка (lag-1) выборки.
+ * First-order (lag-1) autocorrelation of a sample.
  *
- * Зачем она здесь: t-интервал и бутстрап предполагают НЕЗАВИСИМЫЕ наблюдения.
- * В логах реальных систем времена обслуживания независимыми почти никогда не
- * бывают — их связывают разогрев, усталость, батчи, общая загрузка. Каждое
- * следующее наблюдение несёт меньше новой информации, чем предполагает формула,
- * и интервал выходит уже реального.
+ * Why it is here: the t-interval and the bootstrap assume INDEPENDENT
+ * observations. In logs of real systems service times are almost never
+ * independent — they are tied by warm-up, fatigue, batches, shared load. Each
+ * next observation carries less new information than the formula assumes, and
+ * the interval comes out narrower than the real one.
  */
 export function lag1Autocorrelation(xs: readonly number[]): number {
   const n = xs.length;
@@ -411,12 +412,12 @@ export function lag1Autocorrelation(xs: readonly number[]): number {
 }
 
 /**
- * Эффективный размер выборки при автокорреляции AR(1): `n_eff = n·(1−r₁)/(1+r₁)`.
+ * Effective sample size under AR(1) autocorrelation: `n_eff = n·(1−r₁)/(1+r₁)`.
  *
- * Смысл прямой: 200 наблюдений с r₁=0.6 несут столько же информации, сколько 50
- * независимых. Формула классическая (поправка Бартлетта); при r₁≤0 не
- * «награждаем» отрицательной корреляцией — возвращаем n, чтобы оценка оставалась
- * консервативной.
+ * The meaning is direct: 200 observations with r₁=0.6 carry as much information
+ * as 50 independent ones. The formula is classic (Bartlett's correction); at
+ * r₁≤0 negative correlation is not "rewarded" — n is returned so that the
+ * estimate stays conservative.
  */
 export function effectiveSampleSize(n: number, r1: number): number {
   if (!(n > 0)) return 0;
@@ -426,21 +427,23 @@ export function effectiveSampleSize(n: number, r1: number): number {
 }
 
 /**
- * Детектор: наблюдения автокоррелированы, значит объявленный интервал уже реального.
+ * Detector: the observations are autocorrelated, so the stated interval is
+ * narrower than the real one.
  *
- * Порог значимости — стандартный `±2/√n` для белого шума. Числа в сообщении не
- * риторические, а ЗАМЕРЕННЫЕ (см. `inference-autocorr.test.ts`): на AR(1)-выборке
- * из 200 точек 95%-интервал среднего накрывает истину в **84.8%** случаев при
- * r₁=0.3, в **68.0%** при 0.6 и в **51.2%** при 0.8. То есть при сильной
- * автокорреляции «95%-интервал» — это фактически монетка.
+ * The significance threshold is the standard `±2/√n` for white noise. The
+ * numbers in the message are not rhetorical but MEASURED (see
+ * `inference-autocorr.test.ts`): on an AR(1) sample of 200 points the 95%
+ * interval of the mean covers the truth in **84.8%** of cases at r₁=0.3, in
+ * **68.0%** at 0.6 and in **51.2%** at 0.8. With strong autocorrelation a
+ * "95% interval" is effectively a coin flip.
  *
- * Мы НЕ правим интервал молча: подмена ширины по модельной формуле выдала бы одно
- * допущение за измерение. Инструмент обязан сказать, во сколько раз он ошибается,
- * и назвать эффективный размер выборки.
+ * The interval is NOT silently corrected: replacing the width by a model
+ * formula would pass off an assumption as a measurement. The tool must say by
+ * how much it is off and name the effective sample size.
  */
 export function checkAutocorrelation(xs: readonly number[], what: string): Diagnosis | null {
   const n = xs.length;
-  if (n < 20) return null; // на коротких рядах сама оценка r₁ — шум
+  if (n < 20) return null; // on short series the r₁ estimate itself is noise
   const r1 = lag1Autocorrelation(xs);
   const threshold = 2 / Math.sqrt(n);
   if (r1 <= threshold) return null;

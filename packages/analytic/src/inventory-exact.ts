@@ -1,15 +1,15 @@
 /**
- * П7 — точные эталоны для симулятора запасов (`apps/web/src/logic/inventory-sim.ts`).
+ * Exact references for the inventory simulator (`apps/web/src/logic/inventory-sim.ts`).
  *
- * Соглашение о периоде (общее с симулятором, от него зависят все формулы):
- *   приход → списание по сроку → спрос (FIFO) → пересмотр позиции и заказ;
- *   заказ в конце периода t со сроком L приходит в начале t+1+L.
- *   «середина периода» = (на руках в начале после прихода + на руках в конце) / 2.
+ * Period convention (shared with the simulator; all formulas depend on it):
+ *   receipt → expiry write-off → demand (FIFO) → position review and order;
+ *   an order placed at the end of period t with lead time L arrives at the start of t+1+L.
+ *   "mid-period" = (on hand at the start after receipt + on hand at the end) / 2.
  *
- * Здесь только замкнутые формы и точное решение цепи Маркова — без случайности.
+ * Only closed forms and the exact Markov chain solution live here — no randomness.
  */
 
-/** Пуассоновская функция вероятности p(k) для k = 0…kMax (рекуррентно, без факториалов). */
+/** Poisson probability mass function p(k) for k = 0…kMax (recurrent, no factorials). */
 export function poissonPmfs(mean: number, kMax: number): number[] {
   if (!(mean >= 0) || !Number.isFinite(mean)) throw new Error(`poissonPmfs: среднее должно быть ≥0, получено ${mean}`);
   if (!Number.isInteger(kMax) || kMax < 0) throw new Error('poissonPmfs: kMax — целое ≥0');
@@ -19,30 +19,30 @@ export function poissonPmfs(mean: number, kMax: number): number[] {
 }
 
 export interface DeterministicRQ {
-  /** длина цикла заказа, периодов */
+  /** order cycle length, periods */
   cycle: number;
   ordersPerPeriod: number;
   avgOnHandEnd: number;
   avgOnHandMid: number;
-  /** среднее отложенное на конец периода (только backorder) */
+  /** mean backlog at period end (backorder only) */
   avgBacklog: number;
-  /** доля спроса, отгруженная с полки сразу */
+  /** share of demand shipped from the shelf immediately */
   fillRate: number;
-  /** потеряно на цикл (только lost) */
+  /** lost per cycle (lost only) */
   lostPerCycle: number;
-  /** страховой запас ss = R − d·L (может быть < 0) */
+  /** safety stock ss = R − d·L (may be < 0) */
   safety: number;
 }
 
 /**
- * (R,Q) при постоянном спросе d и постоянном сроке L — точный периодический режим.
- * Требует: Q и R кратны d, Q ≥ d, R ≥ 0; для lost с дефицитом — ещё R < Q (один заказ в пути).
+ * (R,Q) with constant demand d and constant lead time L — the exact periodic regime.
+ * Requires: Q and R multiples of d, Q ≥ d, R ≥ 0; for lost sales with a shortage — also R < Q (one order in transit).
  *
- * backorder: чистый запас на конец периода пробегает ss + Q − d·k, k = 1…Q/d (при любом числе заказов в пути);
- *   без дефицита (ss ≥ 0): конец = ss + (Q−d)/2, середина = ss + Q/2 (это EOQ-пила), fill = 1;
- *   с дефицитом: недогруз за цикл = −ss = d·L − R, fill = 1 − (d·L − R)/Q.
- * lost (ss < 0): цикл C = (Q + d·L − R)/d, потеряно за цикл d·L − R, fill = Q/(Q + d·L − R),
- *   конец = Q(Q−d)/(2dC), середина = Q²/(2dC).
+ * backorder: net stock at period end runs through ss + Q − d·k, k = 1…Q/d (for any number of orders in transit);
+ *   no shortage (ss ≥ 0): end = ss + (Q−d)/2, mid = ss + Q/2 (the EOQ sawtooth), fill = 1;
+ *   with shortage: unfilled per cycle = −ss = d·L − R, fill = 1 − (d·L − R)/Q.
+ * lost (ss < 0): cycle C = (Q + d·L − R)/d, lost per cycle d·L − R, fill = Q/(Q + d·L − R),
+ *   end = Q(Q−d)/(2dC), mid = Q²/(2dC).
  */
 export function deterministicRQ(d: number, L: number, R: number, Q: number, mode: 'backorder' | 'lost'): DeterministicRQ {
   if (!(d > 0) || !Number.isInteger(d)) throw new Error('deterministicRQ: d — целое > 0');
@@ -52,8 +52,8 @@ export function deterministicRQ(d: number, L: number, R: number, Q: number, mode
   const ss = R - d * L;
   const n = Q / d;
   if (mode === 'lost' && ss < 0) {
-    // ревью П7 (HIGH): при R ≥ Q позиция «на руках + Q» опускается до R ещё до прихода — в пути больше одного
-    // заказа, и формула цикла (Q + d·L − R)/d неверна (контрпример d=10, L=5, R=30, Q=10). Закрытой формы здесь нет.
+    // at R ≥ Q the position "on hand + Q" drops to R before the receipt — more than one order is in transit,
+    // and the cycle formula (Q + d·L − R)/d is wrong (counterexample d=10, L=5, R=30, Q=10). No closed form exists here.
     if (R >= Q) throw new Error('deterministicRQ: при потере продаж и дефиците (R < d·L) нужна R < Q — иначе в пути несколько заказов');
     const lost = -ss;
     const C = (Q + lost) / d;
@@ -77,25 +77,25 @@ export function deterministicRQ(d: number, L: number, R: number, Q: number, mode
 }
 
 export interface SsPoissonL0 {
-  /** стационарное распределение уровня в начале периода y = s+1…S */
+  /** stationary distribution of the level at period start y = s+1…S */
   levels: number[];
   probs: number[];
-  /** доля периодов без нехватки: Σπ(y)·P(D ≤ y) */
+  /** share of periods without a shortage: Σπ(y)·P(D ≤ y) */
   readyRate: number;
-  /** доля спроса с полки: Σπ(y)·E[min(D,y)] / λ */
+  /** share of demand served from the shelf: Σπ(y)·E[min(D,y)] / λ */
   fillRate: number;
   ordersPerPeriod: number;
   avgOnHandEnd: number;
   avgOnHandMid: number;
-  /** E[(D−y)+]: потеряно за период (lost) = отложено на конец периода (backorder) */
+  /** E[(D−y)+]: lost per period (lost) = backlogged at period end (backorder) */
   shortPerPeriod: number;
 }
 
 /**
- * (s,S), пересмотр каждый период, спрос Пуассон(λ), срок 0 (заказ приходит к следующему периоду).
- * Уровень в начале периода y ∈ {s+1…S} — цепь Маркова: y → y−k при y−k > s, иначе → S.
- * При сроке 0 ожидание и потеря дают одну и ту же цепь (отложенное гасится приходом до следующего спроса).
- * Стационарное распределение — точным решением линейной системы (Гаусс с выбором ведущего).
+ * (s,S), review every period, demand Poisson(λ), lead time 0 (the order arrives by the next period).
+ * The level at period start y ∈ {s+1…S} is a Markov chain: y → y−k if y−k > s, otherwise → S.
+ * With lead time 0 backorder and lost sales give the same chain (the backlog is cleared by the receipt before the next demand).
+ * The stationary distribution is the exact solution of a linear system (Gauss with pivoting).
  */
 export function exactSsPoissonL0(lambda: number, s: number, S: number): SsPoissonL0 {
   if (!(lambda > 0) || !Number.isFinite(lambda)) throw new Error('exactSsPoissonL0: λ > 0');
@@ -105,7 +105,7 @@ export function exactSsPoissonL0(lambda: number, s: number, S: number): SsPoisso
   const cdf: number[] = [];
   pmf.reduce((acc, p, i) => { cdf[i] = acc + p; return cdf[i]!; }, 0);
   const lv = (i: number): number => s + 1 + i;
-  // P[i][j] — переход из уровня lv(i) в lv(j)
+  // P[i][j] — transition from level lv(i) to lv(j)
   const P: number[][] = Array.from({ length: n }, () => new Array<number>(n).fill(0));
   for (let i = 0; i < n; i++) {
     const y = lv(i);
@@ -113,7 +113,7 @@ export function exactSsPoissonL0(lambda: number, s: number, S: number): SsPoisso
     for (let k = 0; y - k > s; k++) { P[i]![y - k - s - 1]! += pmf[k]!; stay += pmf[k]!; }
     P[i]![n - 1]! += 1 - stay;
   }
-  // (Pᵀ − I)π = 0, последняя строка заменена на Σπ = 1
+  // (Pᵀ − I)π = 0, the last row is replaced by Σπ = 1
   const A: number[][] = Array.from({ length: n }, (_, r) => Array.from({ length: n + 1 }, (_, c) => (c === n ? 0 : P[c]![r]! - (r === c ? 1 : 0))));
   for (let c = 0; c <= n; c++) A[n - 1]![c] = 1;
   for (let c = 0; c < n; c++) {
@@ -148,24 +148,25 @@ export function exactSsPoissonL0(lambda: number, s: number, S: number): SsPoisso
 }
 
 export interface BaseStockPoisson {
-  /** E[N] — среднее «спрос периода + в пути»: λ·(E[L] + 1) */
+  /** E[N] — mean of "period demand + in transit": λ·(E[L] + 1) */
   mean: number;
-  /** P(конец периода без отложенных) = P(N ≤ S) */
+  /** P(period ends with no backlog) = P(N ≤ S) */
   probNoBacklog: number;
   avgBacklog: number;
   avgOnHandEnd: number;
 }
 
 /**
- * Base-stock (заказ каждый период до S, т.е. (s,S) с s = S−1), ожидание, спрос Пуассон(λ), срок СЛУЧАЙНЫЙ iid
- * (обгон заказов разрешён), `leadProbs[l]` = P(L = l), l = 0…Lmax.
+ * Base-stock (order up to S every period, i.e. (s,S) with s = S−1), backorder, demand Poisson(λ), RANDOM iid lead time
+ * (order crossover allowed), `leadProbs[l]` = P(L = l), l = 0…Lmax.
  *
- * Чистый запас на конец периода t = S − N, N = D_t + Σ_{j≥1} D_{t−j}·B_j, B_j ~ Бернулли(P(L ≥ j)) — заказ периода
- * t−j (он равен спросу D_{t−j}) ещё в пути. Слагаемые независимы, но заказ едет ЦЕЛИКОМ: это НЕ разреживание по
- * штукам, и N — не Пуассон (первый вариант эталона так считал и разошёлся с симуляцией на 3–7 п.п. — это поймал
- * тест). Распределение N — точная свёртка: слагаемое j равно 0 с вероятностью 1 − p_j + p_j·e^{−λ}, k > 0 — p_j·Pois(k).
- * Для P(N ≤ S) и E[(S−N)+] нужны вероятности только до S — свёртка, усечённая на S, для них точна.
- * Среднее E[N] = λ·(E[L]+1) верно всегда; при постоянном L ответ совпадает с Пуассоном(λ(L+1)).
+ * Net stock at the end of period t = S − N, N = D_t + Σ_{j≥1} D_{t−j}·B_j, B_j ~ Bernoulli(P(L ≥ j)) — the order of
+ * period t−j (it equals the demand D_{t−j}) is still in transit. The terms are independent, but an order travels
+ * WHOLE: this is NOT unit-wise thinning, and N is not Poisson (a first version of the reference assumed so and
+ * diverged from the simulation by 3–7 pp — a test caught it). The distribution of N is an exact convolution: term j
+ * is 0 with probability 1 − p_j + p_j·e^{−λ}, and k > 0 with probability p_j·Pois(k).
+ * P(N ≤ S) and E[(S−N)+] need probabilities only up to S — the convolution truncated at S is exact for them.
+ * The mean E[N] = λ·(E[L]+1) always holds; with constant L the answer coincides with Poisson(λ(L+1)).
  */
 export function exactBaseStockPoisson(lambda: number, S: number, leadProbs: readonly number[]): BaseStockPoisson {
   if (!(lambda > 0)) throw new Error('exactBaseStockPoisson: λ > 0');
@@ -176,7 +177,7 @@ export function exactBaseStockPoisson(lambda: number, S: number, leadProbs: read
   const pois = poissonPmfs(lambda, S);
   let meanLead = 0;
   leadProbs.forEach((p, l) => { meanLead += p * l; });
-  // слагаемое j = 0 — спрос самого периода
+  // term j = 0 — the period's own demand
   let acc = pois.slice();
   for (let j = 1; j < leadProbs.length; j++) {
     let pj = 0;

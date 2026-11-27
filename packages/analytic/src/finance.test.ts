@@ -6,18 +6,18 @@ import {
 } from './finance.js';
 
 /* ═══════════════════════════════════════════════════════════════════════
- * НЕЗАВИСИМЫЕ МАРШРУТЫ — реализованы ЗДЕСЬ и ничего не импортируют из
- * finance.ts. Тест, сверяющий NPV с NPV, доказывает лишь самосогласованность.
+ * INDEPENDENT ROUTES — implemented HERE and importing nothing from
+ * finance.ts. A test that checks NPV against NPV proves only self-consistency.
  * ═══════════════════════════════════════════════════════════════════════ */
 
-/** Прямое суммирование через Math.pow — другой численный путь, чем в модуле. */
+/** Direct summation via Math.pow — a different numeric path than in the module. */
 function npvDirect(rate: number, flows: readonly number[]): number {
   let s = 0;
   for (let t = 0; t < flows.length; t++) s += flows[t]! * Math.pow(1 + rate, -t);
   return s;
 }
 
-/** Независимая бисекция поверх независимого NPV. */
+/** Independent bisection on top of the independent NPV. */
 function bisectDirect(flows: readonly number[], lo: number, hi: number): number {
   let a = lo;
   let b = hi;
@@ -29,7 +29,7 @@ function bisectDirect(flows: readonly number[], lo: number, hi: number): number 
   return (a + b) / 2;
 }
 
-/** Независимый счётчик корней: сканирование сетки по смене знака. */
+/** Independent root counter: grid scan for sign changes. */
 function countRootsByScan(flows: readonly number[], lo: number, hi: number, step: number): number[] {
   const out: number[] = [];
   let prev = npvDirect(lo, flows);
@@ -41,7 +41,7 @@ function countRootsByScan(flows: readonly number[], lo: number, hi: number, step
   return out;
 }
 
-/** Детерминированный генератор для свойственных тестов (без Math.random). */
+/** Deterministic generator for property tests (no Math.random). */
 function lcg(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
@@ -55,12 +55,12 @@ function lcg(seed: number): () => number {
 describe('Ф38: NPV — сверяется прямым суммированием, а не собой', () => {
   it('якорь проекта C = (−2000, 500, 500, 5000) при r=10%: NPV = +2624.34', () => {
     const flows = [-2000, 500, 500, 5000];
-    // маршрут 1: члены выписаны ЛИТЕРАЛЬНО, без цикла и без степени
+    // route 1: terms written out LITERALLY, no loop and no power
     const byHand = -2000 + 500 / 1.1 + 500 / (1.1 * 1.1) + 5000 / (1.1 * 1.1 * 1.1);
     expect(npv(0.1, flows)).toBeCloseTo(byHand, 8);
-    // маршрут 2: независимое суммирование через Math.pow
+    // route 2: independent summation via Math.pow
     expect(npv(0.1, flows)).toBeCloseTo(npvDirect(0.1, flows), 8);
-    // маршрут 3: пин десятичного значения из ручного расчёта
+    // route 3: pinned decimal value from a hand calculation
     expect(npv(0.1, flows)).toBeCloseTo(2624.3426, 4);
   });
 
@@ -109,7 +109,7 @@ describe('Ф38: кратные IRR — правило «IRR > барьера» �
     // −100 + 230x − 132x² = 0  ⟺  132x² − 230x + 100 = 0
     const [a, b, c] = [132, -230, 100];
     const disc = b * b - 4 * a * c;
-    expect(disc).toBeGreaterThan(0); // два РАЗНЫХ вещественных корня, не кратный один
+    expect(disc).toBeGreaterThan(0); // two DISTINCT real roots, not one repeated root
     const x1 = (-b - Math.sqrt(disc)) / (2 * a);
     const x2 = (-b + Math.sqrt(disc)) / (2 * a);
     const rates = [1 / x2 - 1, 1 / x1 - 1].sort((p, q) => p - q);
@@ -134,9 +134,9 @@ describe('Ф38: кратные IRR — правило «IRR > барьера» �
   it('NPV действительно равен нулю в ОБЕИХ точках, и знак между ними меняется дважды', () => {
     expect(npv(0.1, flows)).toBeCloseTo(0, 10);
     expect(npv(0.2, flows)).toBeCloseTo(0, 10);
-    expect(npv(0.05, flows)).toBeLessThan(0); // до первого корня
-    expect(npv(0.15, flows)).toBeGreaterThan(0); // между корнями — проект «выгоден»
-    expect(npv(0.3, flows)).toBeLessThan(0); // после второго
+    expect(npv(0.05, flows)).toBeLessThan(0); // before the first root
+    expect(npv(0.15, flows)).toBeGreaterThan(0); // between the roots — the project is "profitable"
+    expect(npv(0.3, flows)).toBeLessThan(0); // after the second one
   });
 
   it('irr отдаёт kind=multiple, а правило «IRR > барьера» помечено как НЕПРИМЕНИМОЕ', () => {
@@ -155,13 +155,13 @@ describe('Ф38: кратные IRR — правило «IRR > барьера» �
   });
 
   it('барьер 15% между корнями: «IRR>барьера» сказало бы «нет» дважды, а NPV положителен', () => {
-    // обе ставки (10% и 20%) лежат по РАЗНЫЕ стороны от барьера 15% —
-    // формальное правило не может даже сформулировать ответ
+    // the two rates (10% and 20%) lie on DIFFERENT sides of the 15% hurdle —
+    // the formal rule cannot even state an answer
     const hurdle = 0.15;
     const roots = irrAll(flows);
     expect(roots.some((r) => r < hurdle)).toBe(true);
     expect(roots.some((r) => r > hurdle)).toBe(true);
-    expect(npv(hurdle, flows)).toBeGreaterThan(0); // NPV отвечает однозначно: брать
+    expect(npv(hurdle, flows)).toBeGreaterThan(0); // NPV answers unambiguously: accept
   });
 });
 
@@ -208,7 +208,7 @@ describe('Ф38: ловушка payback — короче не значит луч
   it('C окупается за 2.2 периода, D — за 2.0', () => {
     expect(cashFlowPayback(C).periods).toBeCloseTo(2.2, 9);
     expect(cashFlowPayback(D).periods).toBeCloseTo(2.0, 9);
-    // независимо: накопленный поток C после 2 периодов = −1000, третий даёт 5000 → 2 + 1000/5000
+    // independently: cumulative flow of C after 2 periods = −1000, the third gives 5000 → 2 + 1000/5000
     expect(cashFlowPayback(C).cumulative).toEqual([-2000, -1500, -1000, 4000]);
   });
 
@@ -320,7 +320,7 @@ describe('Ф38: EAC — единственный способ сравнить �
   it('МАРШРУТ 2 (обратное приведение): постоянный платёж X, дающий тот же PV, найден бисекцией', () => {
     for (const asset of [A, B]) {
       const target = assetEac(asset, r).pvCost;
-      // независимо: ищем X такой, что Σ_{t=1..n} X/(1+r)^t = target
+      // independently: find X such that Σ_{t=1..n} X/(1+r)^t = target
       const pvOfConstant = (x: number): number => {
         let s = 0;
         for (let t = 1; t <= asset.life; t++) s += x / Math.pow(1 + r, t);
@@ -343,7 +343,7 @@ describe('Ф38: EAC — единственный способ сравнить �
     expect(eacA).toBeCloseTo(50_211.48, 2);
     expect(eacB).toBeCloseTo(44_931.65, 2);
     expect(eacB).toBeLessThan(eacA);
-    // а по ценнику и по PV затрат B ВЫГЛЯДИТ дороже — в этом и ловушка
+    // yet by sticker price and by PV of costs B LOOKS more expensive — that is the trap
     expect(B.capex).toBeGreaterThan(A.capex);
     expect(assetEac(B, r).pvCost).toBeGreaterThan(assetEac(A, r).pvCost);
   });
@@ -382,14 +382,14 @@ describe('Ф38: EAC — единственный способ сравнить �
   });
 });
 
-/* ═══════════════ CCC и мост к закону Литтла ═══════════════ */
+/* ═══════════════ CCC and the bridge to Little's law ═══════════════ */
 
 describe('Ф38: Cash Conversion Cycle = DIO + DSO − DPO', () => {
   const anchor = { inventory: 200, cogs: 1460, receivables: 150, revenue: 3650, payables: 100 };
 
   it('якорь 50 + 15 − 25 = 40 дней (Richards & Laughlin, Financial Management 9(1), 1980)', () => {
     const r = cashConversionCycle(anchor);
-    // независимо, литерально: 200/1460×365 · 150/3650×365 · 100/1460×365
+    // independently, literally: 200/1460×365 · 150/3650×365 · 100/1460×365
     expect(r.dio).toBeCloseTo((200 / 1460) * 365, 12);
     expect(r.dio).toBeCloseTo(50, 9);
     expect(r.dso).toBeCloseTo(15, 9);
@@ -398,7 +398,7 @@ describe('Ф38: Cash Conversion Cycle = DIO + DSO − DPO', () => {
   });
 
   it('запасы и кредиторка меряются от COGS, дебиторка — от ВЫРУЧКИ (разные знаменатели не опечатка)', () => {
-    // если бы DIO считался от выручки, он был бы 20 дней вместо 50 — занижение ровно на маржу
+    // if DIO were computed from revenue it would be 20 days instead of 50 — understated exactly by the margin
     const wrong = (200 / 3650) * 365;
     expect(wrong).toBeCloseTo(20, 9);
     expect(cashConversionCycle(anchor).dio).not.toBeCloseTo(wrong, 1);
@@ -425,32 +425,32 @@ describe('Ф38: Cash Conversion Cycle = DIO + DSO − DPO', () => {
 
 describe('Ф38: МОСТ CCC ↔ закон Литтла — операции и финансы это одно число', () => {
   it('v·L = v·λ·W: два разных имени для одной величины дают один результат', () => {
-    const v = 120; // стоимость одной заявки
-    const lambda = 50; // заявок в день
-    const cccDays = 40; // из якоря выше — это и есть W для денег
+    const v = 120; // value of one job
+    const lambda = 50; // jobs per day
+    const cccDays = 40; // from the anchor above — this is the W for money
     const viaLittle = frozenCapital(v, lambda, cccDays);
     const viaFinance = workingCapitalFromCcc(v, lambda, cccDays);
     expect(viaLittle.wip).toBeCloseTo(2000, 9); // L = 50 × 40
     expect(viaLittle.frozen).toBeCloseTo(240_000, 6);
     expect(viaFinance).toBeCloseTo(viaLittle.frozen, 6);
-    // независимо, литерально
+    // independently, literally
     expect(viaFinance).toBeCloseTo(120 * 50 * 40, 9);
   });
 
   it('сокращение W вдвое высвобождает половину капитала ЕДИНОВРЕМЕННО плюс поток экономии', () => {
-    const holdingPerDay = 0.2 / 365; // 20% годовых
+    const holdingPerDay = 0.2 / 365; // 20% per year
     const rel = capitalRelease(120, 50, 40, 20, holdingPerDay);
     expect(rel.oneTime).toBeCloseTo(120_000, 6); // 240k − 120k
     expect(rel.perPeriod).toBeCloseTo(holdingPerDay * 120_000, 9);
-    expect(rel.perPeriod * 365).toBeCloseTo(24_000, 6); // 20% от высвобожденных 120k в год
+    expect(rel.perPeriod * 365).toBeCloseTo(24_000, 6); // 20% of the released 120k per year
   });
 
   it('АНТИ-ГЕЙМИНГ: отброшенные заявки капитал НЕ высвобождают, а сжигают — отдельной строкой', () => {
     const honest = capitalRelease(120, 50, 40, 20, 0, 0);
-    const byDropping = capitalRelease(120, 50, 40, 20, 0, 5); // 5 заявок/день в мусор
-    expect(honest.oneTime).toBeCloseTo(byDropping.oneTime, 9); // «улучшение» выглядит одинаково…
+    const byDropping = capitalRelease(120, 50, 40, 20, 0, 5); // 5 jobs/day thrown away
+    expect(honest.oneTime).toBeCloseTo(byDropping.oneTime, 9); // the "improvement" looks the same…
     expect(honest.burnedByDropped).toBe(0);
-    expect(byDropping.burnedByDropped).toBeCloseTo(600, 9); // …но 600/день сгорает
+    expect(byDropping.burnedByDropped).toBeCloseTo(600, 9); // …but 600/day is burned
     expect(byDropping.burnedByDropped).toBeGreaterThan(0);
   });
 
@@ -459,7 +459,7 @@ describe('Ф38: МОСТ CCC ↔ закон Литтла — операции и
     expect(f.wip).toBeCloseTo(24, 12);
     expect(f.frozen).toBeCloseTo(6000, 9);
     expect(f.holdingCostRate).toBeCloseTo(6, 9);
-    expect(frozenCapital(250, 8, 3).holdingCostRate).toBe(0); // без ставки потока нет
+    expect(frozenCapital(250, 8, 3).holdingCostRate).toBe(0); // no flow without a rate
   });
 
   it('нулевой поток и нулевое время дают нулевой капитал, а не NaN', () => {
@@ -480,7 +480,7 @@ describe('Ф38: МОСТ CCC ↔ закон Литтла — операции и
   });
 });
 
-/* ═══════════ CapEx vs OpEx: неравенство Berkeley + NPV ═══════════ */
+/* ═══════════ CapEx vs OpEx: the Berkeley inequality + NPV ═══════════ */
 
 describe('Ф38: своё железо vs облако — делить на утилизацию, а не сравнивать ценники', () => {
   it('ценник своего ниже, но при утилизации 30% эффективная стоимость ВЫШЕ облачной', () => {
@@ -488,7 +488,7 @@ describe('Ф38: своё железо vs облако — делить на ут
     expect(own.effectiveOwnCost).toBeCloseTo(0.99139 / 0.3, 12);
     expect(own.effectiveOwnCost).toBeCloseTo(3.3046, 3);
     expect(own.cheaper).toBe('cloud');
-    expect(0.99139).toBeLessThan(2.0); // по ценнику своё «дешевле»
+    expect(0.99139).toBeLessThan(2.0); // by sticker price owning is "cheaper"
     expect(own.breakEvenUtilization).toBeCloseTo(0.49570, 5);
   });
 
@@ -500,19 +500,19 @@ describe('Ф38: своё железо vs облако — делить на ут
 
   it('порог безубыточности проверяется НЕЗАВИСИМО — через NPV пятилетних потоков', () => {
     const af5 = 1 / 1.1 + 1 / 1.1 ** 2 + 1 / 1.1 ** 3 + 1 / 1.1 ** 4 + 1 / 1.1 ** 5;
-    // своё: 300k сразу + 20k/год 5 лет, мощность 100k единиц/год
+    // own: 300k upfront + 20k/year for 5 years, capacity 100k units/year
     const pvOwn = 300_000 + 20_000 * af5;
     expect(pvOwn).toBeCloseTo(375_815.7354, 3);
     const eacOwn = pvOwn / af5;
     expect(eacOwn).toBeCloseTo(99_139.24, 2);
-    // при спросе 30k/год стоимость единицы своего = 3.30 > 2.00 облака
+    // at demand 30k/year the unit cost of owning = 3.30 > 2.00 for cloud
     expect(eacOwn / 30_000).toBeCloseTo(3.3046, 3);
     const pvCloudLow = 30_000 * 2.0 * af5;
-    expect(pvCloudLow).toBeLessThan(pvOwn); // NPV подтверждает облако
-    // при спросе 80k/год — наоборот
+    expect(pvCloudLow).toBeLessThan(pvOwn); // NPV confirms cloud
+    // at demand 80k/year — the other way round
     const pvCloudHigh = 80_000 * 2.0 * af5;
     expect(pvCloudHigh).toBeGreaterThan(pvOwn);
-    // и оба вывода совпадают с ownVsCloud на тех же входах
+    // and both conclusions match ownVsCloud on the same inputs
     expect(ownVsCloud(eacOwn / 100_000, 0.3, 2.0).cheaper).toBe('cloud');
     expect(ownVsCloud(eacOwn / 100_000, 0.8, 2.0).cheaper).toBe('own');
   });

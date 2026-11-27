@@ -1,36 +1,36 @@
 /**
- * Ф38 — деньги во времени: NPV / IRR / payback / EAC + оборотный капитал (CCC)
- * и мост «CCC ↔ закон Литтла».
+ * Time value of money: NPV / IRR / payback / EAC + working capital (CCC) and
+ * the bridge "CCC ↔ Little's law".
  *
- * Зачем это отдельно от `economics.ts`. Там — юнит-экономика ПОД НАГРУЗКОЙ:
- * U-кривая, ρ* = 1/(1+√(h/k)), square-root staffing, простая окупаемость без
- * дисконтирования. Здесь — деньги КОМПАНИИ: одна и та же операция стоит разное
- * в зависимости от того, когда за неё платят. `economics.paybackPeriod` намеренно
- * не тронут: он про «цена ÷ выгода за период», а `cashFlowPayback` — про поток
- * платежей, и это разные вопросы с разными ловушками.
+ * Why this is separate from `economics.ts`. That file is unit economics UNDER
+ * LOAD: the U-curve, ρ* = 1/(1+√(h/k)), square-root staffing, simple payback
+ * without discounting. This file is the COMPANY's money: the same operation
+ * costs differently depending on when it is paid for. `economics.paybackPeriod`
+ * is deliberately left alone: it is about "cost ÷ gain per period", while
+ * `cashFlowPayback` is about a stream of payments — different questions with
+ * different traps.
  *
- * ГЛАВНОЕ, ради чего фаза существует: три из четырёх «правил инвестирования»,
- * которым учат по умолчанию, ЛОМАЮТСЯ на воспроизводимых числах, и здесь они
- * ломаются вычислимо, а не в назидание:
- *   1. «IRR > барьера ⇒ брать» — у потока может быть ДВА IRR (см. `irr`);
- *   2. «брать проект с бо́льшим IRR» — при взаимоисключении верен NPV;
- *   3. «окупаемость короче ⇒ лучше» — payback слеп ко всему после срока;
- *   4. сравнение активов с разным сроком службы по NPV — ошибка, нужен EAC.
+ * The main point of the module: three of the four "investment rules" taught by
+ * default BREAK on reproducible numbers, and here they break computably:
+ *   1. "IRR > hurdle ⇒ accept" — a flow may have TWO IRRs (see `irr`);
+ *   2. "take the project with the higher IRR" — for mutually exclusive projects NPV is right;
+ *   3. "shorter payback ⇒ better" — payback is blind to everything after the period;
+ *   4. comparing assets with different service lives by NPV is an error; EAC is needed.
  *
- * АНТИ-ЦИРКУЛЯРНОСТЬ (обязательство перед тестом): ни одна функция здесь не
- * является «единственным маршрутом» к своему числу. NPV проверяется прямым
- * суммированием, IRR — алгебраически (квадратное уравнение) и сканированием
- * сетки, EAC — двумя маршрутами (аннуитетный фактор и обратное приведение).
+ * ANTI-CIRCULARITY (a commitment to the tests): no function here is the "only
+ * route" to its number. NPV is checked by direct summation, IRR — algebraically
+ * (quadratic equation) and by a grid scan, EAC — by two routes (annuity factor
+ * and reverse discounting).
  *
- * Чистые функции. Ни React, ни побочных эффектов, ни времени системы.
+ * Pure functions. No React, no side effects, no system time.
  */
 
-/* ────────────────────────── денежный поток ────────────────────────── */
+/* ────────────────────────── cash flow ────────────────────────── */
 
 /**
- * Денежный поток по периодам. `flows[0]` относится к моменту t=0 и НЕ
- * дисконтируется — это соглашение, а не мелочь: сдвиг на один период меняет
- * NPV сильнее, чем любая правка ставки.
+ * Cash flow by period. `flows[0]` belongs to t=0 and is NOT discounted — this
+ * is a convention, not a detail: a one-period shift changes NPV more than any
+ * tweak of the rate.
  */
 export type CashFlows = readonly number[];
 
@@ -51,11 +51,11 @@ function assertRate(rate: number, who: string): void {
 }
 
 /**
- * Чистая приведённая стоимость: `NPV(r) = Σ_t CF_t / (1+r)^t`, t от 0.
+ * Net present value: `NPV(r) = Σ_t CF_t / (1+r)^t`, t from 0.
  *
- * Возведение в степень — через накопительное умножение, а не `Math.pow`:
- * на длинных горизонтах разница в последних битах, но тест на монотонность
- * дисконт-фактора не любит скачки.
+ * Powers are computed by cumulative multiplication, not `Math.pow`: on long
+ * horizons the difference is in the last bits, but the discount-factor
+ * monotonicity test does not tolerate jumps.
  */
 export function npv(rate: number, flows: CashFlows): number {
   assertRate(rate, 'npv');
@@ -70,13 +70,14 @@ export function npv(rate: number, flows: CashFlows): number {
 }
 
 /**
- * Число смен знака в потоке — верхняя граница количества положительных корней
- * (правило знаков Декарта применительно к полиному по x = 1/(1+r)).
+ * Number of sign changes in the flow — an upper bound on the number of
+ * positive roots (Descartes' rule of signs applied to the polynomial in
+ * x = 1/(1+r)).
  *
- * Используется как ДИАГНОСТИКА и как перекрёстная сверка в тестах, но НЕ как
- * часть алгоритма поиска корней: правило даёт верхнюю границу, а не ответ.
- * Ровно одна смена знака ⇒ IRR единственный, и это единственный случай, когда
- * «правило IRR» вообще имеет право на жизнь.
+ * Used as a DIAGNOSTIC and as a cross-check in tests, but NOT as part of the
+ * root-finding algorithm: the rule gives an upper bound, not the answer.
+ * Exactly one sign change ⇒ the IRR is unique, and this is the only case where
+ * the "IRR rule" is legitimate at all.
  */
 export function signChanges(flows: CashFlows): number {
   assertFlows(flows, 'signChanges');
@@ -94,28 +95,28 @@ export function signChanges(flows: CashFlows): number {
 /* ────────────────────────────── IRR ────────────────────────────── */
 
 export interface IrrOptions {
-  /** Нижняя граница поиска по ставке. По умолчанию −0.99 (при r→−1 NPV расходится). */
+  /** Lower bound of the rate search. Default −0.99 (NPV diverges as r→−1). */
   readonly lo?: number;
-  /** Верхняя граница. По умолчанию 10 (=1000% годовых). */
+  /** Upper bound. Default 10 (=1000% per year). */
   readonly hi?: number;
-  /** Шаг сканирования сетки для поиска брекетов. По умолчанию 1e-3. */
+  /** Grid scan step for finding brackets. Default 1e-3. */
   readonly step?: number;
-  /** Точность бисекции по ставке. По умолчанию 1e-12. */
+  /** Bisection tolerance on the rate. Default 1e-12. */
   readonly tol?: number;
 }
 
 /**
- * ВСЕ ставки в диапазоне, при которых NPV = 0.
+ * ALL rates in the range at which NPV = 0.
  *
- * Маршрут: сканирование сетки → брекет по смене знака → бисекция внутри
- * каждого брекета. Именно ВСЕ, а не «первый»: возврат первого корня — это тот
- * самый баг, из-за которого правило «IRR > барьера» выглядит рабочим на потоке
- * (−100, +230, −132), у которого корня два.
+ * Route: grid scan → bracket by sign change → bisection inside each bracket.
+ * ALL of them, not "the first": returning the first root is exactly the bug
+ * that makes the "IRR > hurdle" rule look valid on the flow (−100, +230, −132),
+ * which has two roots.
  *
- * Честное ограничение: корень чётной кратности (график касается нуля, не
- * пересекая) сканированием по смене знака НЕ ловится. Отдельно проверяется
- * попадание узлов сетки в ноль; всё остальное — за границей метода, и это
- * записано здесь, а не замолчано.
+ * Known limitation: a root of even multiplicity (the curve touches zero
+ * without crossing it) is NOT caught by a sign-change scan. Grid nodes that
+ * hit zero exactly are checked separately; everything else is outside the
+ * method.
  */
 export function irrAll(flows: CashFlows, opts: IrrOptions = {}): number[] {
   assertFlows(flows, 'irrAll');
@@ -129,7 +130,7 @@ export function irrAll(flows: CashFlows, opts: IrrOptions = {}): number[] {
 
   const roots: number[] = [];
   const push = (r: number): void => {
-    // сетка может дать один и тот же корень с двух сторон — не дублируем
+    // the grid may yield the same root from both sides — do not duplicate
     if (roots.some((x) => Math.abs(x - r) <= Math.max(1e-9, tol * 10))) return;
     roots.push(r);
   };
@@ -172,19 +173,19 @@ function bisect(flows: CashFlows, lo: number, hi: number, fLo: number, tol: numb
 }
 
 /**
- * Результат IRR — намеренно РАЗМЕЧЕННОЕ объединение, а не число.
+ * The IRR result is deliberately a TAGGED union, not a number.
  *
- * Функция, возвращающая `number`, обязана соврать в двух из трёх случаев:
- * при отсутствии корня ей нечего вернуть, при двух корнях она выберет один и
- * не скажет об этом. Тип, который нельзя случайно прочитать как число, —
- * это и есть защита от правила «IRR > барьера».
+ * A function returning `number` has to lie in two cases out of three: with no
+ * root it has nothing to return, with two roots it picks one and does not say
+ * so. A type that cannot be accidentally read as a number is the protection
+ * against the "IRR > hurdle" rule.
  */
 export type IrrResult =
   | { readonly kind: 'unique'; readonly rate: number }
   | { readonly kind: 'multiple'; readonly rates: readonly number[] }
   | { readonly kind: 'none' };
 
-/** IRR с честным ответом о количестве корней. */
+/** IRR with an honest answer about the number of roots. */
 export function irr(flows: CashFlows, opts: IrrOptions = {}): IrrResult {
   const roots = irrAll(flows, opts);
   if (roots.length === 0) return { kind: 'none' };
@@ -193,10 +194,10 @@ export function irr(flows: CashFlows, opts: IrrOptions = {}): IrrResult {
 }
 
 /**
- * Можно ли вообще применять правило «IRR > барьера».
+ * Whether the "IRR > hurdle" rule may be applied at all.
  *
- * Нельзя ровно тогда, когда корень не единственный. Отдельная функция нужна,
- * чтобы условие проверялось ЯВНО, а не подразумевалось вызывающим кодом.
+ * It may not exactly when the root is not unique. A separate function exists
+ * so that the condition is checked EXPLICITLY rather than assumed by the caller.
  */
 export function irrRuleApplicable(flows: CashFlows, opts: IrrOptions = {}): boolean {
   return irr(flows, opts).kind === 'unique';
@@ -209,22 +210,22 @@ export type CashFlowPaybackKind = 'periods' | 'never';
 export interface CashFlowPaybackResult {
   readonly kind: CashFlowPaybackKind;
   /**
-   * Срок в периодах, дробный (линейная интерполяция внутри периода, в котором
-   * накопленный поток переходит через ноль). `Infinity`, если не окупается.
+   * Period count, fractional (linear interpolation inside the period in which
+   * the cumulative flow crosses zero). `Infinity` if it never pays back.
    */
   readonly periods: number;
-  /** Накопленный поток по периодам — чтобы «почему столько» было видно, а не угадывалось. */
+  /** Cumulative flow by period — so that "why this many" is visible, not guessed. */
   readonly cumulative: readonly number[];
 }
 
 /**
- * Срок окупаемости по потоку платежей. `discounted = true` → дисконтированная
- * окупаемость (накапливаются приведённые потоки).
+ * Payback period of a cash flow. A non-zero `rate` gives the discounted
+ * payback (discounted flows are accumulated).
  *
- * Метрика включена НЕ потому, что она хорошая, а потому что её ловушка должна
- * быть вычислима: payback игнорирует всё, что происходит после момента
- * окупаемости, и потому систематически выбирает проекты с ранними мелкими
- * поступлениями против проектов с поздними крупными.
+ * The metric is included NOT because it is good but so that its trap is
+ * computable: payback ignores everything after the payback moment and thus
+ * systematically prefers projects with early small inflows over projects with
+ * late large ones.
  */
 export function cashFlowPayback(flows: CashFlows, rate = 0): CashFlowPaybackResult {
   assertFlows(flows, 'cashFlowPayback');
@@ -242,20 +243,20 @@ export function cashFlowPayback(flows: CashFlows, rate = 0): CashFlowPaybackResu
       if (t === 0) return { kind: 'periods', periods: 0, cumulative };
       const before = cumulative[t - 1]!;
       const gained = cumulative[t]! - before;
-      // gained > 0 гарантировано: раз предыдущий < 0, а текущий ≥ 0
+      // gained > 0 is guaranteed: the previous value is < 0 and the current one is ≥ 0
       return { kind: 'periods', periods: t - 1 + -before / gained, cumulative };
     }
   }
   return { kind: 'never', periods: Number.POSITIVE_INFINITY, cumulative };
 }
 
-/* ─────────────────────── аннуитет и EAC ─────────────────────── */
+/* ─────────────────────── annuity and EAC ─────────────────────── */
 
 /**
- * Аннуитетный фактор: `AF(r,n) = (1 − (1+r)^−n)/r`, при r=0 → n.
+ * Annuity factor: `AF(r,n) = (1 − (1+r)^−n)/r`, at r=0 → n.
  *
- * Это приведённая стоимость потока из n единичных платежей в конце периодов
- * 1..n. Вырожденный случай r=0 выделен явно: формула даёт 0/0.
+ * It is the present value of n unit payments at the ends of periods 1..n.
+ * The degenerate case r=0 is handled explicitly: the formula gives 0/0.
  */
 export function annuityFactor(rate: number, periods: number): number {
   assertRate(rate, 'annuityFactor');
@@ -267,12 +268,13 @@ export function annuityFactor(rate: number, periods: number): number {
 }
 
 /**
- * Эквивалентные годовые затраты из уже посчитанной приведённой стоимости:
+ * Equivalent annual cost from an already computed present value:
  * `EAC = PV / AF(r,n)`.
  *
- * Маршрут №1 из двух. Второй маршрут (обратное приведение: найти постоянный
- * платёж X, чьё дисконтированное суммирование даёт тот же PV) живёт в тесте и
- * реализован там независимо — сверять EAC своей же формулой бессмысленно.
+ * Route 1 of two. The second route (reverse discounting: find the constant
+ * payment X whose discounted sum gives the same PV) lives in the test and is
+ * implemented there independently — checking EAC with its own formula is
+ * pointless.
  */
 export function eacFromPv(pv: number, rate: number, periods: number): number {
   if (!Number.isFinite(pv)) throw new Error(`eacFromPv: PV должно быть конечным, получено ${pv}`);
@@ -281,33 +283,33 @@ export function eacFromPv(pv: number, rate: number, periods: number): number {
 
 export interface AssetCost {
   readonly name: string;
-  /** Единовременная цена в момент t=0 (положительное число = расход). */
+  /** One-off price at t=0 (a positive number = an expense). */
   readonly capex: number;
-  /** Расход за период, одинаковый в периодах 1..life. */
+  /** Expense per period, the same in periods 1..life. */
   readonly opexPerPeriod: number;
-  /** Срок службы в периодах. */
+  /** Service life in periods. */
   readonly life: number;
-  /** Остаточная стоимость в конце срока (поступление). По умолчанию 0. */
+  /** Salvage value at the end of life (an inflow). Default 0. */
   readonly salvage?: number;
 }
 
 export interface EacResult {
   readonly name: string;
-  /** Приведённая стоимость всех расходов за срок службы (положительное = дороже). */
+  /** Present value of all expenses over the service life (positive = more expensive). */
   readonly pvCost: number;
   readonly annuityFactor: number;
-  /** Эквивалентные затраты за период. Именно это сравнимо между разными сроками. */
+  /** Equivalent cost per period. This is what is comparable across different lives. */
   readonly eac: number;
   readonly life: number;
 }
 
 /**
- * EAC актива — единственный корректный способ сравнить активы с РАЗНЫМ сроком
- * службы.
+ * EAC of an asset — the only correct way to compare assets with DIFFERENT
+ * service lives.
  *
- * Прямое сравнение по PV затрат систематически хвалит короткоживущий актив:
- * он просто платит меньше периодов. EAC делит на аннуитетный фактор и тем
- * приводит оба к «сколько это стоит в год».
+ * A direct comparison by PV of costs systematically favours the short-lived
+ * asset: it simply pays for fewer periods. EAC divides by the annuity factor
+ * and so brings both to "how much it costs per year".
  */
 export function assetEac(asset: AssetCost, rate: number): EacResult {
   if (!Number.isFinite(asset.capex)) throw new Error(`assetEac: capex должен быть конечным`);
@@ -318,7 +320,7 @@ export function assetEac(asset: AssetCost, rate: number): EacResult {
   return { name: asset.name, pvCost, annuityFactor: af, eac: pvCost / af, life: asset.life };
 }
 
-/* ──────────────── сравнение взаимоисключающих проектов ──────────────── */
+/* ──────────────── comparing mutually exclusive projects ──────────────── */
 
 export interface ProjectFlows {
   readonly name: string;
@@ -327,12 +329,12 @@ export interface ProjectFlows {
 
 export interface RankingComparison {
   readonly byNpv: string;
-  /** `null`, если хотя бы у одного проекта IRR не единственный — тогда критерий неприменим. */
+  /** `null` if at least one project has a non-unique IRR — then the criterion is not applicable. */
   readonly byIrr: string | null;
   readonly byPayback: string;
-  /** true, если хотя бы два критерия указывают на РАЗНЫЕ проекты. */
+  /** true if at least two criteria point to DIFFERENT projects. */
   readonly disagree: boolean;
-  /** Верный выбор при взаимоисключении — всегда NPV. Дублируется явно, чтобы не пришлось «помнить». */
+  /** The right choice for mutually exclusive projects is always NPV. Duplicated explicitly so nobody has to "remember". */
   readonly correct: string;
   readonly detail: readonly {
     readonly name: string;
@@ -343,12 +345,12 @@ export interface RankingComparison {
 }
 
 /**
- * Сравнение взаимоисключающих проектов тремя критериями сразу.
+ * Compares mutually exclusive projects by three criteria at once.
  *
- * Смысл функции не в том, чтобы «посчитать три метрики», а в том, чтобы
- * РАСХОЖДЕНИЕ между ними стало значением, которое можно проверить тестом и
- * показать игроку. Пока расхождение живёт в тексте методички, оно
- * недоказуемо; здесь оно возвращается полем `disagree`.
+ * The point of the function is not to "compute three metrics" but to make the
+ * DISAGREEMENT between them a value that a test can check and the UI can show
+ * to the player. While the disagreement lives only in a textbook it cannot be
+ * proven; here it is returned as the `disagree` field.
  */
 export function compareMutuallyExclusive(projects: readonly ProjectFlows[], rate: number): RankingComparison {
   if (projects.length < 2) throw new Error('compareMutuallyExclusive: нужно минимум два проекта');
@@ -374,43 +376,44 @@ export function compareMutuallyExclusive(projects: readonly ProjectFlows[], rate
   return { byNpv, byIrr, byPayback, disagree, correct: byNpv, detail };
 }
 
-/* ─────────────── оборотный капитал: CCC и мост к Литтлу ─────────────── */
+/* ─────────────── working capital: CCC and the bridge to Little ─────────────── */
 
 export interface CccInput {
-  /** Средние запасы (в деньгах). */
+  /** Average inventory (in money). */
   readonly inventory: number;
-  /** Себестоимость продаж за период. */
+  /** Cost of goods sold for the period. */
   readonly cogs: number;
-  /** Средняя дебиторская задолженность. */
+  /** Average accounts receivable. */
   readonly receivables: number;
-  /** Выручка за период. */
+  /** Revenue for the period. */
   readonly revenue: number;
-  /** Средняя кредиторская задолженность. */
+  /** Average accounts payable. */
   readonly payables: number;
-  /** Дней в периоде. По умолчанию 365. */
+  /** Days in the period. Default 365. */
   readonly daysInPeriod?: number;
 }
 
 export interface CccResult {
-  /** Days Inventory Outstanding — дни, которые деньги лежат в запасах. */
+  /** Days Inventory Outstanding — days the money sits in inventory. */
   readonly dio: number;
-  /** Days Sales Outstanding — дни ожидания оплаты от клиента. */
+  /** Days Sales Outstanding — days waiting for the customer's payment. */
   readonly dso: number;
-  /** Days Payable Outstanding — дни, которые бесплатно кредитует поставщик. */
+  /** Days Payable Outstanding — days of free credit from the supplier. */
   readonly dpo: number;
-  /** CCC = DIO + DSO − DPO. Отрицательный CCC означает: оборот финансируют поставщики. */
+  /** CCC = DIO + DSO − DPO. A negative CCC means suppliers finance the turnover. */
   readonly ccc: number;
 }
 
 /**
- * Цикл оборота денежных средств: `CCC = DIO + DSO − DPO`.
+ * Cash conversion cycle: `CCC = DIO + DSO − DPO`.
  *
- * Знаменатели РАЗНЫЕ и это не опечатка: запасы и кредиторка меряются
- * себестоимостью (COGS), дебиторка — выручкой. Считать всё от выручки —
- * самая частая ошибка, и она занижает DIO ровно на маржу.
+ * The denominators DIFFER and this is not a typo: inventory and payables are
+ * measured against cost of goods sold (COGS), receivables — against revenue.
+ * Computing everything from revenue is the most common mistake, and it
+ * understates DIO exactly by the margin.
  *
- * Источник определения: Richards V. D., Laughlin E. J., «A Cash Conversion
- * Cycle Approach to Liquidity Analysis», Financial Management 9(1):32–38, 1980.
+ * Source of the definition: Richards V. D., Laughlin E. J., "A Cash Conversion
+ * Cycle Approach to Liquidity Analysis", Financial Management 9(1):32–38, 1980.
  */
 export function cashConversionCycle(input: CccInput): CccResult {
   const days = input.daysInPeriod ?? 365;
@@ -431,30 +434,31 @@ export function cashConversionCycle(input: CccInput): CccResult {
 }
 
 export interface FrozenCapital {
-  /** Среднее число заявок в системе, L = λ·W (закон Литтла). */
+  /** Mean number of jobs in the system, L = λ·W (Little's law). */
   readonly wip: number;
-  /** Замороженный капитал = v·L. Единовременная, НЕ потоковая величина. */
+  /** Frozen capital = v·L. A one-off quantity, NOT a flow. */
   readonly frozen: number;
-  /** Поток издержек держания за единицу времени = holdingRate·frozen. */
+  /** Holding cost flow per unit time = holdingRate·frozen. */
   readonly holdingCostRate: number;
 }
 
 /**
- * Мост «операции ↔ финансы»: если каждая заявка несёт стоимость v, то в системе
- * заморожено `v·L = v·λ·W`.
+ * The "operations ↔ finance" bridge: if each job carries a value v, then
+ * `v·L = v·λ·W` is frozen in the system.
  *
- * Это и есть CCC, увиденный через закон Литтла: CCC — то же W, только для денег,
- * а λ — темп, которым деньги в этот цикл входят. Отсюда практический вывод,
- * ради которого фаза существует: сокращение W при неизменном λ высвобождает
- * `v·λ·ΔW` ЕДИНОВРЕМЕННО плюс поток экономии `holdingRate ×` высвобожденное.
+ * This is CCC seen through Little's law: CCC is the same W, only for money,
+ * and λ is the rate at which money enters the cycle. The practical conclusion:
+ * shortening W at constant λ releases `v·λ·ΔW` ONCE plus a savings flow of
+ * `holdingRate ×` the released amount.
  *
- * `holdingRate` задаётся в тех же единицах времени, что λ и W (например, за
- * день, если λ — заявок в день). Ставка держания реального капитала обычно
- * 15–30% годовых: процент + хранение + риск устаревания.
+ * `holdingRate` is given in the same time units as λ and W (e.g. per day if λ
+ * is jobs per day). The holding rate of real capital is usually 15–30% per
+ * year: interest + storage + obsolescence risk.
  *
- * ⚠ Честная оговорка, которую обязан показывать UI: v нарастает по ходу
- * процесса (сырьё дешевле готового), поэтому строго это Σ накопленной
- * стоимости по заявкам. Одно v на класс — приемлемое упрощение, но упрощение.
+ * Caveat the UI must show: v accrues along the process (raw material is
+ * cheaper than the finished item), so strictly this is Σ of accumulated value
+ * over jobs. A single v per class is an acceptable simplification, but a
+ * simplification nonetheless.
  */
 export function frozenCapital(valuePerUnit: number, lambda: number, w: number, holdingRate = 0): FrozenCapital {
   if (!Number.isFinite(valuePerUnit) || valuePerUnit < 0) {
@@ -471,26 +475,26 @@ export function frozenCapital(valuePerUnit: number, lambda: number, w: number, h
 }
 
 export interface CapitalRelease {
-  /** Единовременно высвобожденный капитал = v·λ·(W_до − W_после). */
+  /** Capital released once = v·λ·(W_before − W_after). */
   readonly oneTime: number;
-  /** Экономия потока издержек держания за единицу времени. */
+  /** Savings in the holding cost flow per unit time. */
   readonly perPeriod: number;
   /**
-   * Капитал, СОЖЖЁННЫЙ отброшенными заявками за единицу времени.
+   * Capital BURNED by dropped jobs per unit time.
    *
-   * Анти-гейминг: отбросить очередь — не значит высвободить капитал. Заявка,
-   * в которую уже вложено v и которая выброшена, уносит эти деньги насовсем.
-   * Считается отдельной строкой именно чтобы «сократил L отбрасыванием»
-   * не читалось как улучшение.
+   * Anti-gaming: dropping the queue does not release capital. A job that already
+   * has v invested in it and is thrown away takes that money for good. It is
+   * reported as a separate line precisely so that "reduced L by dropping" does
+   * not read as an improvement.
    */
   readonly burnedByDropped: number;
 }
 
 /**
- * Сколько денег высвобождает сокращение времени в системе — и сколько при этом
- * сожжено отбрасыванием.
+ * How much money a shorter time in the system releases — and how much is
+ * burned by dropping along the way.
  *
- * `droppedRate` — отброшенных заявок за единицу времени (та же единица, что λ).
+ * `droppedRate` — dropped jobs per unit time (same unit as λ).
  */
 export function capitalRelease(
   valuePerUnit: number,
@@ -513,41 +517,43 @@ export function capitalRelease(
 }
 
 /**
- * CCC, переведённый в деньги через темп операций: `замороженный капитал = v·λ·CCC`.
+ * CCC converted to money through the operating rate: `frozen capital = v·λ·CCC`.
  *
- * Ровно та же арифметика, что `frozenCapital`, но с явным именем — потому что в
- * финансовом отделе это называется «оборотный капитал», а в цехе «WIP», и то,
- * что это одно и то же число, и есть содержание моста.
+ * Exactly the same arithmetic as `frozenCapital`, but with an explicit name —
+ * because the finance department calls it "working capital" and the shop floor
+ * calls it "WIP", and the fact that it is the same number is the whole point
+ * of the bridge.
  *
- * `throughputPerDay` — заявок (заказов) в день, `ccc` — в днях.
+ * `throughputPerDay` — jobs (orders) per day, `ccc` — in days.
  */
 export function workingCapitalFromCcc(valuePerUnit: number, throughputPerDay: number, ccc: number): number {
   if (!Number.isFinite(ccc)) throw new Error(`workingCapitalFromCcc: CCC должен быть конечным, получено ${ccc}`);
-  // отрицательный CCC законен (поставщик финансирует оборот) и даёт отрицательный,
-  // то есть высвобожденный, капитал — это не ошибка входа
+  // a negative CCC is legitimate (the supplier finances the turnover) and gives negative,
+  // i.e. released, capital — this is not an input error
   return valuePerUnit * throughputPerDay * ccc;
 }
 
-/* ───────────── неравенство Berkeley: своё железо vs облако ───────────── */
+/* ───────────── the Berkeley inequality: own hardware vs cloud ───────────── */
 
 export interface OwnVsCloud {
-  /** Стоимость единицы работы на своём железе С УЧЁТОМ утилизации. */
+  /** Unit cost of work on own hardware WITH utilization taken into account. */
   readonly effectiveOwnCost: number;
-  /** Цена единицы работы в облаке. */
+  /** Unit price of work in the cloud. */
   readonly cloudCost: number;
   readonly cheaper: 'own' | 'cloud' | 'tie';
-  /** Утилизация, при которой затраты сравниваются. */
+  /** Utilization at which the costs are equal. */
   readonly breakEvenUtilization: number;
 }
 
 /**
- * Неравенство из «A View of Cloud Computing» (Armbrust et al., CACM 53(4):50–58,
- * 2010; техотчёт UCB/EECS-2009-28 назывался «Above the Clouds»):
- * своё железо дешевле облака, только если `Cost_own / Utilization < Cost_cloud`.
+ * The inequality from "A View of Cloud Computing" (Armbrust et al., CACM
+ * 53(4):50–58, 2010; the tech report UCB/EECS-2009-28 was titled "Above the
+ * Clouds"): own hardware is cheaper than cloud only if
+ * `Cost_own / Utilization < Cost_cloud`.
  *
- * Смысл: за простаивающий сервер платят полностью. Это тот же ρ-аргумент, что
- * в U-кривой `economics.ts`, только выраженный в деньгах: делить на утилизацию —
- * и есть перевод «мощность куплена целиком» на финансовый язык.
+ * Meaning: an idle server is paid for in full. It is the same ρ-argument as in
+ * the U-curve of `economics.ts`, only expressed in money: dividing by
+ * utilization is the financial translation of "capacity is bought whole".
  */
 export function ownVsCloud(ownCostPerUnit: number, utilization: number, cloudCostPerUnit: number): OwnVsCloud {
   if (!(ownCostPerUnit >= 0) || !Number.isFinite(ownCostPerUnit)) {
