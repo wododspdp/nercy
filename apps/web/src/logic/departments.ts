@@ -1,22 +1,24 @@
 /**
- * П10 (22.11.2026): ОТДЕЛЫ — работа нескольких отделов в одной схеме и передачи между ними.
+ * DEPARTMENTS — several departments working in one diagram and the handoffs between them.
  *
- * Отдел — НЕ физика: движок о нём не знает, в хэш сценария он не входит. Всё ниже считается из результатов прогона
- * (журнал визитов `telemetry.eventLog` + итоги людей пула), а не из догадок. Список отделов задаёт пользователь
- * (`SandboxNet.departments`), встроенного списка нет.
+ * A department is NOT physics: the engine knows nothing about it and it is not part of the scenario hash. Everything
+ * below is computed from run results (the visit log `telemetry.eventLog` + pool people totals), not from guesses.
+ * The list of departments is set by the user (`SandboxNet.departments`); there is no built-in list.
  *
- * Почему не `business[].branch`: ветка — домен карты GPI; выгрузка в GPI подменяет неизвестную ветку на «system»
- * (`export-gpi.ts`), и «ветка = отдел» сломала бы карту доменов. Отдел — орг-структура процесса: у шага (`department`)
- * и у человека («домашний отдел», `resources[].department`). Расширение (цели/KPI, структура дохода ролей, требования
- * роли) ляжет в `DepartmentDef` и в людей по id — без переделки этого модуля.
+ * Why not `business[].branch`: a branch is a domain of the GPI map; the GPI export replaces an unknown branch with
+ * "system" (`export-gpi.ts`), and "branch = department" would break the domain map. A department is the process's
+ * org structure: a step has one (`department`) and so does a person (the "home department",
+ * `resources[].department`). Extensions (goals/KPIs, role income structure, role requirements) will go into
+ * `DepartmentDef` and into people by id — without reworking this module.
  *
- * Методы (подписаны в выходе):
- *  • время в отделе на проход — Σ (конец − поступление) визитов шагов отдела в окне ÷ число ушедших заявок в окне
- *    (закон Литтла на журнале визитов); доля — от среднего времени прохода той же репликации;
- *  • передачи A → B — по журналу визитов: предшественник визита — последний завершённый визит той же заявки до его
- *    поступления; «ожидание на входе» = начало работы − поступление в шаг B; «на стыке» = поступление в B − конец в A;
- *  • работа человека в чужом отделе — число взятых заявок по шагам (итог людей пула) × среднее время работы на шаге
- *    из журнала, поправленное на скорость человека (`skills`).
+ * Methods (labelled in the output):
+ *  • time in a department per pass — Σ (end − arrival) of the department's step visits in the window ÷ the number of
+ *    requests that left in the window (Little's law on the visit log); the share is of the mean pass time of the
+ *    same replication;
+ *  • handoffs A → B — from the visit log: a visit's predecessor is the last completed visit of the same request
+ *    before its arrival; "entry wait" = work start − arrival at step B; "at the joint" = arrival at B − end at A;
+ *  • a person's work in another department — the number of requests taken per step (pool people totals) × the mean
+ *    work time at the step from the log, corrected for the person's speed (`skills`).
  */
 import { simulate, type RunResult, type NetworkCfg } from '@ops/core';
 import { confidenceIntervalT } from '@ops/analytic';
@@ -28,17 +30,17 @@ import { cmpCode } from './cmp.js';
 
 export type { DepartmentDef } from './sandbox.js';
 
-/** псевдо-отдел для шагов без отдела (в выходе — `null`) */
+/** pseudo-department for steps without a department (`null` in the output) */
 const NONE = '\u0000none';
 
 export const hasDepartments = (net: SandboxNet): boolean => (net.departments?.length ?? 0) > 0;
 
 /**
- * Правка «отдел шага» с экрана: `name` — название или id отдела. Пусто — снять отдел с шага (список не трогаем).
- * Есть такой отдел (по id или названию, без учёта регистра) — назначить; нет — завести новый с id `dep-N`.
- * Шага нет — отказ (как у бизнес-описания: призрак не создаётся).
+ * The "step's department" edit from the screen: `name` is a department name or id. Empty — remove the department
+ * from the step (the list is left alone). Such a department exists (by id or name, case-insensitive) — assign it;
+ * not — create a new one with id `dep-N`. No such step — refusal (as with the business description: no ghost is created).
  */
-/** Б-300: заведённый отдел по названию или id (без учёта регистра и пробелов по краям); нет — undefined */
+/** an existing department by name or id (case-insensitive, edges trimmed); none — undefined */
 export function findDepartment(net: SandboxNet, name: string): string | undefined {
   const low = name.trim().toLocaleLowerCase('ru');
   if (low === '') return undefined;
@@ -69,7 +71,7 @@ export function setStationDepartment(net: SandboxNet, stationId: string, name: s
   return { ...net, stations, ...(departments.length > 0 ? { departments } : {}) };
 }
 
-/** Проблемы разметки — понятным русским текстом; путь — в терминах пакета модели. */
+/** Markup problems — in plain Russian text; the path is in terms of the model package. */
 export function departmentProblems(net: SandboxNet): Array<{ path: string; text: string }> {
   const out: Array<{ path: string; text: string }> = [];
   const defs = net.departments ?? [];
@@ -109,60 +111,63 @@ export interface DepartmentRow {
   title: string;
   steps: string[];
   people: string[];
-  /** среднее время заявки в отделе на один проход (ожидание + работа), ед. модели */
+  /** mean time of a request in the department per pass (waiting + work), model units */
   timePerPass: number;
   waitPerPass: number;
   workPerPass: number;
-  /** Б-178: дороги с `department` этого отдела и их время на проход (входит в timePerPass); поля нет — дорог у отдела нет */
+  /** transits with this department's `department` and their time per pass (included in timePerPass); field absent — the department has no transits */
   transits?: string[];
   transitPerPass?: number;
-  /** доля среднего времени прохода */
+  /** share of the mean pass time */
   leadShare: number;
-  /** средняя загрузка людей отдела (доля сменного времени в работе); null — людей пула в отделе нет */
+  /** mean load of the department's people (share of shift time spent working); null — the department has no pool people */
   peopleLoad: number | null;
-  /** Б-182: 95 % ДИ по повторам (t-интервал); null — повторов < 2 */
+  /** 95 % CI over replications (t-interval); null — fewer than 2 replications */
   timePerPassCi?: Ci | null;
   waitPerPassCi?: Ci | null;
-  /** Б-176: визитов шагов отдела, не законченных к концу окна (в очереди или в работе) — среднее по повторам; в числа выше не входят */
+  /** visits to the department's steps not finished by the end of the window (queued or in work) — mean over replications; not included in the numbers above */
   openAtEnd?: number;
 }
 
-/** 95 % доверительный интервал по повторам */
+/** 95 % confidence interval over replications */
 export interface Ci { lo: number; hi: number }
 
 export interface HandoffRow {
   from: string | null;
   to: string | null;
-  /** передач за неделю (null — единица времени модели не задана, см. `perUnit`) */
+  /** handoffs per week (null — the model's time unit is not set, see `perUnit`) */
   perWeek: number | null;
-  /** передач за единицу модельного времени */
+  /** handoffs per unit of model time */
   perUnit: number;
-  /** среднее ожидание на входе принимающего отдела (начало работы − поступление), ед. модели */
+  /** mean wait at the entry of the receiving department (work start − arrival), model units */
   entryWait: number;
-  /** среднее время на стыке до поступления (дорога, сборка, пауза повтора), ед. модели */
+  /** mean time at the joint before arrival (transit, assembly, retry pause), model units */
   gap: number;
-  /** потери на стыке: (ожидание на входе + стык) × передач за единицу времени — заявко-часов в единицу времени */
+  /** losses at the joint: (entry wait + joint) × handoffs per unit of time — request-hours per unit of time */
   lossPerUnit: number;
-  /** топ стыков по потерям (до трёх) */
+  /** top joints by losses (up to three) */
   top: boolean;
-  /** Б-182: 95 % ДИ по повторам; null — повторов < 2 */
+  /** 95 % CI over replications; null — fewer than 2 replications */
   perUnitCi?: Ci | null;
   lossPerUnitCi?: Ci | null;
   /**
-   * Б-182: у стыка из топа — потери больше, чем у следующего по списку, сверх шума повторов (парная разница по повторам,
-   * 95 % ДИ выше нуля). false — место в топе в пределах шума; null — не проверить (повторов < 2, следующего нет)
+   * For a top joint — its losses exceed those of the next one in the list beyond replication noise (paired difference
+   * over replications, 95 % CI above zero). false — the place in the top is within noise; null — cannot be checked
+   * (fewer than 2 replications, or there is no next one)
    */
   aheadOfNext?: boolean | null;
   /**
-   * Б-183: деньги ожидания на входе принимающего отдела = заявко-часы ожидания × цена часа класса заявки
-   * (`costs.waitPerHour[класс]`, иначе `["*"]`). Поля нет — цены часа ожидания в модели нет (пусто = пусто).
-   * Стык (дорога, сборка) не оценён — это не очередь. `unpriced` — классы без цены: их ожидание не посчитано.
+   * Money of waiting at the entry of the receiving department = request-hours of waiting × the hourly price of the
+   * request's class (`costs.waitPerHour[class]`, otherwise `["*"]`). Field absent — the model has no price per hour
+   * of waiting (empty = empty). The joint (transit, assembly) is not priced — it is not a queue. `unpriced` — classes
+   * without a price: their waiting is not counted.
    */
   money?: { perUnit: number; perWeek: number | null; perWeekCi: Ci | null; unpriced: string[] };
   /**
-   * Б-176: таких передач, не законченных к концу окна (заявка уже поступила в принимающий отдел и ещё ждёт или в работе),
-   * — среднее по повторам, и сколько они УЖЕ прождали на входе (среднее; ожидание продолжается — нижняя граница).
-   * В числа выше (ожидание на входе, потери) не входят. Поля нет — журнал открытых визитов не вёлся.
+   * Such handoffs not finished by the end of the window (the request has already arrived at the receiving department
+   * and is still waiting or in work) — mean over replications, and how long they have ALREADY waited at the entry
+   * (mean; the wait continues — a lower bound). Not included in the numbers above (entry wait, losses). Field
+   * absent — no log of open visits was kept.
    */
   openAtEnd?: number;
   openWaitSoFar?: number | null;
@@ -172,18 +177,18 @@ export interface PersonRow {
   id: string;
   label: string;
   home: string | null;
-  /** загрузка (доля сменного времени в работе) и доля окна в смене (присутствие) — из итогов людей пула */
+  /** load (share of shift time spent working) and share of the window on shift (presence) — from pool people totals */
   utilization: number;
   availableShare: number | null;
-  /** доля рабочего времени человека в ЧУЖИХ отделах (null — домашний отдел не указан или работы нет) */
+  /** share of the person's working time in OTHER departments (null — no home department set, or no work) */
   foreignShare: number | null;
-  /** по шагам: взято заявок за окно (среднее по повторам) и доля рабочего времени — основа будущей «сдельной» части дохода */
+  /** by step: requests taken in the window (mean over replications) and share of working time — the basis of a future piece-rate part of income */
   bySteps: Array<{ step: string; department: string | null; served: number; timeShare: number }>;
-  /** Б-182: 95 % ДИ загрузки по повторам; null — повторов < 2 */
+  /** 95 % CI of the load over replications; null — fewer than 2 replications */
   utilizationCi?: Ci | null;
   /**
-   * Б-177: как посчитано время по шагам: 'log' — по журналу (исполнитель визита записан движком: Σ конец − начало его
-   * визитов), 'estimate' — оценка (взято × среднее время на шаге × поправка на скорость; журнал без исполнителя)
+   * How the time by step was computed: 'log' — from the log (the engine recorded the visit's performer: Σ end − start
+   * of their visits), 'estimate' — an estimate (taken × mean time at the step × speed correction; the log has no performer)
    */
   timeBasis?: 'log' | 'estimate';
 }
@@ -192,7 +197,7 @@ export interface DepartmentsResult {
   departments: DepartmentRow[];
   handoffs: HandoffRow[];
   people: PersonRow[];
-  /** доля времени прохода, не попавшая ни в один шаг (дороги, сборка, краевой эффект окна) */
+  /** share of the pass time that fell into no step (transits, assembly, window edge effect) */
   unaccountedShare: number;
   unitsPerWeek: number | null;
   unitShort: string;
@@ -202,27 +207,28 @@ export interface DepartmentsResult {
 }
 
 /**
- * Ряды по повторам — для ДИ дохода ролей (Б-203). Не в JSON выхода: живут рядом с результатом, пока он жив.
- * `served[человек][повтор]` — взято по узлам в этом повторе.
+ * Series over replications — for the CI of role income. Not in the output JSON: they live next to the result while
+ * it is alive. `served[person][replication]` — taken by node in that replication.
  */
 export interface DepartmentsSeries {
   served: Map<string, Array<Array<{ step: string; served: number }>>>;
-  /** Б-270: ожидание на проход отдела в каждом повторе (NaN — уходов в повторе нет); ключ — id отдела */
+  /** wait per pass of the department in each replication (NaN — no departures in the replication); the key is the department id */
   wait: Map<string, number[]>;
-  /** Б-270: доля окна в смене человека в каждом повторе (NaN — нет данных) */
+  /** share of the window the person was on shift in each replication (NaN — no data) */
   avail: Map<string, number[]>;
   /**
-   * W4b (М3): ожидание на входе в отдел (визит без предшественника — приход — или из другого отдела) в каждом повторе
-   * (NaN — входов нет) и по всем повторам (null — входов нет). Одна мера для всех отделов — сравнимы между собой
+   * Wait at the department entry (a visit with no predecessor — an arrival — or one coming from another department)
+   * in each replication (NaN — no entries) and over all replications (null — no entries). One measure for all
+   * departments — they are comparable with each other
    */
   entry: Map<string, number[]>;
   entryMean: Map<string, number | null>;
 }
 const SERIES = new WeakMap<DepartmentsResult, DepartmentsSeries>();
-/** ряды по повторам у результата `departmentsFromReps`; undefined — результат собран руками */
+/** series over replications for a `departmentsFromReps` result; undefined — the result was assembled by hand */
 export const departmentsSeries = (r: DepartmentsResult): DepartmentsSeries | undefined => SERIES.get(r);
 
-/** 95 % t-интервал по повторам; повторов < 2 — null (разброс неизвестен, а не нулевой) */
+/** 95 % t-interval over replications; fewer than 2 replications — null (the spread is unknown, not zero) */
 export function ciOf(xs: readonly number[]): Ci | null {
   const v = xs.filter(Number.isFinite);
   if (v.length < 2) return null;
@@ -231,9 +237,9 @@ export function ciOf(xs: readonly number[]): Ci | null {
 }
 
 /**
- * Б-283: ДИ НЕОТРИЦАТЕЛЬНОЙ величины (время, потери, деньги, загрузка, доход) — низ обрезан нулём: t-интервал
- * симметричен и у малого среднего с большим разбросом уходит в минус, а «−4 заявко-часа» не бывает. Разности (парная
- * разница, «роль − источник») — через `ciOf`: им минус законен.
+ * CI of a NON-NEGATIVE quantity (time, losses, money, load, income) — the lower bound is clipped at zero: a
+ * t-interval is symmetric and goes negative for a small mean with a large spread, and "−4 request-hours" does not
+ * exist. Differences (paired difference, "role − source") go through `ciOf`: a minus is legitimate for them.
  */
 export function ciOfNonNeg(xs: readonly number[]): Ci | null {
   const c = ciOf(xs);
@@ -241,8 +247,8 @@ export function ciOfNonNeg(xs: readonly number[]): Ci | null {
 }
 
 /**
- * Б-179: прямые преемники шага по схеме — шаги, куда заявка попадает из него через узлы без работы (дорога,
- * расщепитель, сборка). Узлы журнала — станции конфига (скрытые шаги согласования/планёрки — тоже).
+ * Direct successors of a step in the diagram — steps a request reaches from it through nodes without work (transit,
+ * splitter, assembly). Log nodes are config stations (hidden approval/meeting steps too).
  */
 function directNext(cfg: NetworkCfg): Map<string, Set<string>> {
   const byId = new Map(cfg.nodes.map((n) => [n.id, n] as const));
@@ -275,7 +281,7 @@ function directNext(cfg: NetworkCfg): Map<string, Set<string>> {
 
 const mean = (xs: number[]): number => (xs.length === 0 ? NaN : xs.reduce((a, b) => a + b, 0) / xs.length);
 
-/** Узел журнала → шаг модели (скрытый шаг согласования / планёрки / агента — шаг-владелец). */
+/** Log node → model step (for a hidden approval / meeting / agent step — the owning step). */
 function stepOf(net: SandboxNet, node: string): string | null {
   if (net.stations.some((s) => s.id === node)) return node;
   const at = node.indexOf('~');
@@ -286,7 +292,7 @@ function stepOf(net: SandboxNet, node: string): string | null {
   return null;
 }
 
-/** Отдел узла журнала: согласование — отдел согласующего (это его работа), прочее — отдел шага. */
+/** Department of a log node: an approval — the approver's department (it is their work), otherwise the step's department. */
 function deptOfNode(net: SandboxNet, node: string): string {
   const own = approvalOwner(node);
   if (own !== null) {
@@ -300,10 +306,11 @@ function deptOfNode(net: SandboxNet, node: string): string {
 }
 
 /**
- * Б-178: отдел ДОРОГИ между двумя визитами. Журнал визитов пишет только шаги, дорога видна как зазор «поступление в B −
- * конец в A». Зазор относится к отделу дороги, только если путь однозначен: из шага A прямо в дорогу с отделом и из неё
- * прямо в шаг B, такая дорога ровно одна и прямого ребра A → B нет. Иначе (нет отдела, сборка, цепочка дорог, пауза
- * повтора, неоднозначность) — время остаётся «на стыке» / «вне шагов», как без поля.
+ * The department of a TRANSIT between two visits. The visit log records only steps; a transit shows up as the gap
+ * "arrival at B − end at A". The gap belongs to the transit's department only if the path is unambiguous: from step
+ * A straight into a transit with a department and from it straight into step B, there is exactly one such transit,
+ * and there is no direct edge A → B. Otherwise (no department, assembly, a chain of transits, a retry pause,
+ * ambiguity) the time stays "at the joint" / "outside steps", as without the field.
  */
 function transitDeptBetween(net: SandboxNet, from: string | null, to: string | null): string | undefined {
   if (from === null || to === null) return undefined;
@@ -314,8 +321,8 @@ function transitDeptBetween(net: SandboxNet, from: string | null, to: string | n
 }
 
 /**
- * Чистый расчёт по готовым репликациям (у каждой — `eventLog`). Окно — [warmup, horizon].
- * Числа — средние по репликациям.
+ * Pure computation over ready replications (each has an `eventLog`). The window is [warmup, horizon].
+ * The numbers are means over replications.
  */
 export function departmentsFromReps(net: SandboxNet, reps: readonly RunResult[], w: { warmup: number; horizon: number }): DepartmentsResult {
   const defs = net.departments ?? [];
@@ -325,16 +332,16 @@ export function departmentsFromReps(net: SandboxNet, reps: readonly RunResult[],
   const ids = [...defs.map((d) => d.id), NONE];
   const titleOf = (id: string): string => (id === NONE ? 'без отдела' : defs.find((d) => d.id === id)?.title ?? id);
   const cfg = toNetworkCfg(net);
-  // Б-179: в сети с параллельными ветками предшественник — по схеме (без веток — прежнее правило, бит-в-бит)
+  // in a network with parallel branches the predecessor comes from the diagram (without branches — the old rule, bit for bit)
   const direct = (net.forks?.length ?? 0) > 0 ? directNext(cfg) : null;
-  // Б-183: цена часа ожидания по классу заявки; без цен — денег нет (поля нет)
+  // hourly price of waiting by request class; without prices there is no money (the field is absent)
   const prices = net.costs?.waitPerHour ?? {};
   const priced = Object.keys(prices).length > 0;
   const priceOf = (cls: string | undefined): number | undefined => (cls !== undefined && prices[cls] !== undefined ? prices[cls] : prices['*']);
   const openLogged = reps.some((r) => r.eventLogOpen !== undefined);
 
   type Visit = { id: number; cls?: string; node: string; arrival: number; start?: number; end?: number; by?: string };
-  /** предшественник визита y — последний ЗАКОНЧЕННЫЙ до его поступления визит той же заявки (Б-179: при ветках — из прямых по схеме) */
+  /** predecessor of visit y — the last visit of the same request FINISHED before its arrival (with branches — among the direct ones in the diagram) */
   const predOf = (vs: readonly Visit[], y: Visit): Visit | undefined => {
     let x: Visit | undefined;
     let xs: Visit | undefined;
@@ -352,7 +359,7 @@ export function departmentsFromReps(net: SandboxNet, reps: readonly RunResult[],
     const inWin = (e: { arrival: number; end: number }): boolean => e.end >= w.warmup && e.end <= w.horizon;
     const t = new Map<string, { wait: number; work: number; transit?: number }>();
     const workBy = new Map<string, { sum: number; n: number }>();
-    /** Б-177: время исполнителя по узлам — по журналу (визиты, законченные в окне) */
+    /** performer's time by node — from the log (visits finished in the window) */
     const byTime = new Map<string, Map<string, number>>();
     for (const e of log) {
       const s = stepOf(net, e.node);
@@ -368,7 +375,7 @@ export function departmentsFromReps(net: SandboxNet, reps: readonly RunResult[],
       x.wait += e.start - e.arrival; x.work += e.end - e.start;
       t.set(d, x);
     }
-    // передачи: по заявке, в порядке поступления; предшественник — последний завершённый до поступления
+    // handoffs: per request, in arrival order; the predecessor is the last one completed before the arrival
     const byCase = new Map<number, Visit[]>();
     for (const e of log) { const a = byCase.get(e.id); if (a === undefined) byCase.set(e.id, [e]); else a.push(e); }
     const hand = new Map<string, Hand>();
@@ -378,7 +385,7 @@ export function departmentsFromReps(net: SandboxNet, reps: readonly RunResult[],
       if (h === undefined) { h = { n: 0, entry: 0, gap: 0, money: 0, open: 0, openWait: 0 }; hand.set(key, h); }
       return h;
     };
-    /** W4b (М3): ожидание на входе в отдел — визит без предшественника (приход) или из другого отдела: Σ и число */
+    /** wait at the department entry — a visit with no predecessor (an arrival) or from another department: Σ and count */
     const entryIn = new Map<string, { s: number; n: number }>();
     const enter = (d: string, y: Visit): void => { const z = entryIn.get(d) ?? { s: 0, n: 0 }; z.s += y.start! - y.arrival; z.n++; entryIn.set(d, z); };
     for (const vs of byCase.values()) {
@@ -391,7 +398,7 @@ export function departmentsFromReps(net: SandboxNet, reps: readonly RunResult[],
         const x = predOf(vs.slice(0, k), y);
         if (x === undefined) { enter(deptOfNode(net, y.node), y); continue; }
         if (deptOfNode(net, x.node) !== deptOfNode(net, y.node)) enter(deptOfNode(net, y.node), y);
-        // Б-178: зазор на дороге с отделом — время этого отдела (передача ниже считается как была)
+        // the gap on a transit with a department is that department's time (the handoff below is counted as before)
         const td = transitDeptBetween(net, stepOf(net, x.node), stepOf(net, y.node));
         if (td !== undefined) {
           const z = t.get(td) ?? { wait: 0, work: 0 };
@@ -410,7 +417,7 @@ export function departmentsFromReps(net: SandboxNet, reps: readonly RunResult[],
         }
       }
     }
-    // Б-176: визиты, не законченные к концу окна — отдельно, в числа законченных не входят
+    // visits not finished by the end of the window — kept separately, not included in the finished numbers
     const openDept = new Map<string, number>();
     for (const o of rep.eventLogOpen ?? []) {
       if (o.arrival > w.horizon) continue;
@@ -440,10 +447,10 @@ export function departmentsFromReps(net: SandboxNet, reps: readonly RunResult[],
       const work = passTime(id, 'work');
       const people = res.filter((r) => (r.department ?? NONE) === id);
       const loads = people.map((p) => utilOf(p.id)).filter(Number.isFinite);
-      // Б-178: дороги отдела — поля только у отдела, которому дорогу отдали (без поля у дорог выход прежний)
+      // the department's transits — fields only for the department the transit was given to (without the field on transits the output is unchanged)
       const roads = id === NONE ? [] : (net.transits ?? []).filter((x) => x.department === id).map((x) => x.id);
       const transit = roads.length > 0 ? passTime(id, 'transit') : 0;
-      // Б-182: ДИ по повторам — на тех же рядах, что и средние
+      // CI over replications — on the same series as the means
       const total = perRep.map((r) => {
         const x = r.t.get(id);
         return r.departures > 0 ? ((x?.wait ?? 0) + (x?.work ?? 0) + (roads.length > 0 ? (x?.transit ?? 0) : 0)) / r.departures : NaN;
@@ -463,7 +470,7 @@ export function departmentsFromReps(net: SandboxNet, reps: readonly RunResult[],
     });
   const unaccountedShare = 1 - departments.reduce((a, d) => a + (Number.isFinite(d.leadShare) ? d.leadShare : 0), 0);
 
-  // строка передачи — только если законченные передачи были (одни незаконченные — в «к концу окна» у отдела)
+  // a handoff row — only if there were finished handoffs (unfinished ones alone go to the department's "by the end of the window")
   const keys = [...new Set(perRep.flatMap((r) => [...r.hand.entries()].filter(([, h]) => h.n > 0).map(([k]) => k)))];
   const lossSeries = new Map(keys.map((key) => [key, perRep.map((r) => ((r.hand.get(key)?.entry ?? 0) + (r.hand.get(key)?.gap ?? 0)) / W)] as const));
   const unpricedAll = [...new Set(perRep.flatMap((r) => [...r.unpriced]))].sort();
@@ -485,7 +492,7 @@ export function departmentsFromReps(net: SandboxNet, reps: readonly RunResult[],
     };
   }).sort((x, y) => y.lossPerUnit - x.lossPerUnit || cmpCode(String(x.from), String(y.from)) || cmpCode(String(x.to), String(y.to)));
   handoffs.filter((h) => h.lossPerUnit > 0).slice(0, 3).forEach((h) => { h.top = true; });
-  // Б-182: место в топе сверх шума — парная разница потерь со СЛЕДУЮЩИМ по списку (те же повторы — общий шум уходит)
+  // a place in the top beyond noise — paired difference of losses with the NEXT one in the list (same replications — the common noise cancels)
   const keyOf = (h: HandoffRow): string => `${h.from ?? NONE}\u0001${h.to ?? NONE}`;
   handoffs.forEach((h, i) => {
     if (!h.top) return;
@@ -497,7 +504,7 @@ export function departmentsFromReps(net: SandboxNet, reps: readonly RunResult[],
     h.aheadOfNext = ci === null ? null : ci.lo > 0;
   });
 
-  // люди: время по шагам = взято × среднее время работы на узле × (1/скорость) / (взвешенное среднее 1/скорость на узле)
+  // people: time by step = taken × mean work time at the node × (1/speed) / (weighted mean of 1/speed at the node)
   const cfgRes = cfg.resources ?? [];
   const speed = (rid: string, node: string): number => cfgRes.find((r) => r.id === rid)?.skills[node] ?? res.find((r) => r.id === rid)?.skills[node] ?? 1;
   const nodes = [...new Set(perRep.flatMap((r) => r.resources.flatMap((x) => x.servedByStation.map((y) => y.station))))];
@@ -513,7 +520,7 @@ export function departmentsFromReps(net: SandboxNet, reps: readonly RunResult[],
     const inv = res.reduce((a, r) => a + servedOf(r.id, node) / speed(r.id, node), 0);
     return [node, tot > 0 ? inv / tot : 1];
   }));
-  // Б-177: журнал знает исполнителя — время человека по шагам из журнала, а не оценка
+  // the log knows the performer — the person's time by step comes from the log, not from an estimate
   const byLog = perRep.some((r) => r.byTime.size > 0);
   const people: PersonRow[] = res.map((r) => {
     const rows = nodes.map((node) => {
@@ -566,31 +573,32 @@ export function departmentsFromReps(net: SandboxNet, reps: readonly RunResult[],
 }
 
 /**
- * Б-181: журналы визитов ОСНОВНОГО прогона (CLI `explain` / `report` пишет их в том же прогоне, `opsRunScene`
- * с `departmentsLog`) — раздел берёт их, а не гоняет те же повторы второй раз. Одна запись на процесс: сеть (тот же
- * объект) и сид/R/окно должны совпасть, иначе — отдельный прогон, как было. Журнал — только учёт, физика та же
- * (замок `departments-prime.test.ts`: раздел из основного прогона бит-в-бит равен отдельному прогону).
+ * Visit logs of the MAIN run (the CLI `explain` / `report` writes them in the same run, `opsRunScene` with
+ * `departmentsLog`) — the section takes them instead of running the same replications a second time. One record
+ * per process: the network (the same object) and seed/R/window must match, otherwise — a separate run, as before.
+ * The log is bookkeeping only, the physics is the same (locked by `departments-prime.test.ts`: the section from
+ * the main run equals a separate run bit for bit).
  */
 export type RepLogs = Pick<RunResult, 'eventLog' | 'eventLogOpen'>;
 let primed: { net: SandboxNet; seed: number; warmup: number; horizon: number; reps: readonly RunResult[]; logs: readonly RepLogs[] } | null = null;
-/** счётчик для замка: сколько раз раздел взял журналы основного прогона / прогнал повторы сам */
+/** counter for the lock test: how many times the section took the main run's logs / ran the replications itself */
 export const departmentsRunStats = { primed: 0, simulated: 0 };
-/** ревью В3 (Б-181): обнулить счётчик (замки — каждый сценарий со своего нуля, без зависимости от порядка) */
+/** reset the counter (lock tests — each scenario starts from zero, with no dependence on order) */
 export function resetDepartmentsRunStats(): void { departmentsRunStats.primed = 0; departmentsRunStats.simulated = 0; }
 
 /**
- * Б-181: запомнить основной прогон — итоги повторов 0…R−1 (сид `run.seed`) и их журналы отдельно (в итогах журнала
- * нет: выход `--full` не меняется).
+ * Remember the main run — the totals of replications 0…R−1 (seed `run.seed`) and their logs separately (the totals
+ * carry no log: the `--full` output does not change).
  */
 export function primeDepartmentsRun(net: SandboxNet, run: { seed: number; warmup: number; horizon: number }, reps: readonly RunResult[], logs: readonly RepLogs[]): void {
   primed = { net, seed: run.seed, warmup: run.warmup, horizon: run.horizon, reps, logs };
 }
-/** Б-181: забыть журналы (новый прогон процесса). */
+/** Forget the logs (a new run of the process). */
 export function clearDepartmentsRun(): void { primed = null; }
 
-/** Прогон для раздела: те же сид, повторы и окно, что у основного прогона, + журнал визитов (только учёт, физика та же). */
+/** Run for the section: the same seed, replications and window as the main run, + the visit log (bookkeeping only, the physics is the same). */
 export function departmentsRun(net: SandboxNet, run: { seed: number; replications: number; warmup: number; horizon: number }): DepartmentsResult {
-  // Б-181: журналы основного прогона — только если это тот же прогон (та же сеть, сид, R, окно, журнал у каждого повтора)
+  // the main run's logs — only if it is the same run (same network, seed, R, window, a log for every replication)
   const p = primed;
   if (p !== null && p.net === net && p.seed === run.seed && p.warmup === run.warmup && p.horizon === run.horizon
     && p.reps.length === run.replications && p.logs.every((l) => l.eventLog !== undefined)) {
@@ -606,17 +614,17 @@ export function departmentsRun(net: SandboxNet, run: { seed: number; replication
   return departmentsFromReps(net, reps, run);
 }
 
-/** Б-283: знаки — по модулю: «−123,4» округляется как «123,4» (было: отрицательные всегда с дробью) */
+/** digits depend on the absolute value: "−123,4" is rounded like "123,4" (negatives used to always get a fraction) */
 const num = (x: number, digits = 1): string => (Number.isFinite(x) ? x.toLocaleString('ru-RU', { maximumFractionDigits: Math.abs(x) >= 100 ? 0 : digits }) : '—');
-/** время: мелкое — с тремя знаками (иначе «0 ч» у редкого отдела читается как «нет времени») */
+/** time: small values get three digits (otherwise "0 ч" for a rare department reads as "no time") */
 const t2 = (x: number): string => num(x, Math.abs(x) < 0.1 ? 3 : 2);
 const pct = (x: number | null): string => (x !== null && Number.isFinite(x) ? `${Math.round(x * 100)}%` : '—');
-/** Б-182: « [95% ДИ a–b]» — только когда интервал есть и не нулевой (повторов ≥ 2 и разброс есть) */
+/** " [95% ДИ a–b]" (95% CI) — only when the interval exists and is non-zero (≥ 2 replications and there is spread) */
 const ciText = (ci: Ci | null | undefined, f: (x: number) => string, k = 1): string =>
   (ci == null || !(ci.hi - ci.lo > 1e-12) ? '' : ` [95% ДИ ${f(ci.lo * k)}–${f(ci.hi * k)}]`);
 const money = (x: number, cur: string | undefined): string => `${Math.round(x).toLocaleString('ru-RU')}${cur !== undefined ? ` ${cur}` : ''}`;
 
-/** Строки раздела отчёта «Отделы и передачи между ними». `who` — имя человека (в обезличенном отчёте — псевдоним). */
+/** Lines of the report section "Отделы и передачи между ними" (departments and handoffs). `who` — the person's name (an alias in an anonymised report). */
 export function departmentsLines(net: SandboxNet, r: DepartmentsResult, who: (id: string) => string = (id) => (net.resources ?? []).find((x) => x.id === id)?.label ?? id): string[] {
   const u = r.unitShort;
   const title = (id: string | null): string => (id === null ? 'без отдела' : (net.departments ?? []).find((d) => d.id === id)?.title ?? id);

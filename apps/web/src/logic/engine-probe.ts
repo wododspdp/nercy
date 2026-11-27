@@ -1,41 +1,43 @@
 /**
- * U2-П7 (Б-821, GAPS производства № 2): validate ⊇ отказы run. Движок проверяет часть сочетаний только на старте
- * прогона (`simulate`: вытеснение + совместные ресурсы, «доработать очередь» у пула, вытеснение у пула, ресурс без
- * `needs` …) — `validateSandbox` и линтер о них не знали, и `ops validate` говорил ok там, где `ops run` отказывал.
+ * validate ⊇ run refusals. The engine checks some combinations only at the start of a run (`simulate`: preemption +
+ * shared resources, "finish the queue" for a pool, preemption for a pool, a resource without `needs` …) —
+ * `validateSandbox` and the linter did not know about them, and `ops validate` said ok where `ops run` refused.
  *
- * Механизм один — не копия правил: та же сеть движка (`toNetworkCfg`), та же телеметрия, что у кнопки ▶ / `ops run`
- * (`sandbox-store.ts` run: причины ожидания, время по классам, разрезы по плану), и сам `simulate` на коротком окне.
- * Проверки движка «громкие и на старте», поэтому окно в одну единицу времени их проходит целиком; что движок отклонит,
- * то и вернётся сюда текстом его же исключения. Дешево: события за одну единицу времени. Отказ модели — только на старте (до первого события, от сида не
- * зависит); падение по ходу короткого прогона — предупреждение (на другом сиде может пройти).
+ * There is one mechanism, not a copy of the rules: the same engine network (`toNetworkCfg`), the same telemetry as
+ * the ▶ button / `ops run` (`sandbox-store.ts` run: wait causes, time by class, planned breakdowns), and `simulate`
+ * itself on a short window. Engine checks are "loud and at the start", so a window of one time unit passes all of
+ * them; whatever the engine rejects comes back here as the text of its own exception. It is cheap: the events of
+ * one time unit. A model refusal happens only at the start (before the first event, independent of the seed); a
+ * crash in the course of the short run is a warning (it may pass on another seed).
  *
- * Не проверяется здесь (зависит от флагов прогона, а не от модели): бюджет событий и окно (`--horizon`, `--R`).
+ * Not checked here (depends on run flags, not on the model): the event budget and the window (`--horizon`, `--R`).
  */
 import { simulate, usesPool, ProbeLimitError } from '@ops/core';
 import { sandboxTelemetryPlan, toNetworkCfg, type SandboxNet } from './sandbox.js';
 
-/** окно пробы (единицы модельного времени): старт — до первого события; короткий прогон — по ходу */
+/** probe window (model time units): start — before the first event; short run — in its course */
 export const PROBE_START = 1e-6;
 export const PROBE_HORIZON = 1;
 /**
- * Предел пробы. `maxEvents` — детерминированный (одно и то же на любой машине); `maxMs` — только аварийный, на случай
- * зависания внутри обработчика события (Б-868 ветки d2-money-compare). Упёрлась — `{ limit }`, честное «проба не завершилась», не отказ.
+ * Probe limit. `maxEvents` is deterministic (the same on any machine); `maxMs` is an emergency stop only, for a
+ * hang inside an event handler. Limit hit — `{ limit }`, an honest "the probe did not finish", not a refusal.
  */
 export const PROBE_LIMIT = { maxEvents: 200_000, maxMs: 30_000 };
 
 export type EngineProbe = { error: string } | { late: string } | { limit: string } | null;
 
 /**
- * Проба движка: `{ error }` — движок отклоняет сеть НА СТАРТЕ (проверки до первого события; от сида не зависит) —
- * отказ модели; `{ late }` — движок упал по ходу короткого прогона [0, 1] на сиде 1 (зависит от сида — не отказ, а
- * предупреждение); `{ limit }` — проба не уложилась в предел; null — движок сеть принимает.
+ * Engine probe: `{ error }` — the engine rejects the network AT THE START (checks before the first event; independent
+ * of the seed) — a model refusal; `{ late }` — the engine crashed in the course of the short run [0, 1] on seed 1
+ * (seed-dependent — a warning, not a refusal); `{ limit }` — the probe did not fit the limit; null — the engine
+ * accepts the network.
  */
 export function engineProbe(net: SandboxNet, limit: { maxEvents: number; maxMs: number } = PROBE_LIMIT): EngineProbe {
   let cfg: ReturnType<typeof toNetworkCfg>;
   let telemetry: { bucket: number; waitCause: true; leadByClass: true; byClass?: true; byResource?: true };
   try {
     cfg = toNetworkCfg(net);
-    // те же разрезы ряда, что просит прогон (`sandbox-store.ts` run): лишний флаг движок отвергает — проба тоже
+    // the same series breakdowns the run requests (`sandbox-store.ts` run): the engine rejects an extra flag — so does the probe
     const plan = sandboxTelemetryPlan(net);
     if ('error' in plan) return { error: plan.error };
     const cutByClass = plan.byClass && ((cfg.nodes.find((n) => n.kind === 'source') as { classes?: unknown[] } | undefined)?.classes?.length ?? 0) > 0;
@@ -58,7 +60,7 @@ export function engineProbe(net: SandboxNet, limit: { maxEvents: number; maxMs: 
   return null;
 }
 
-/** Только отказ модели на старте (текст движка); иначе null. */
+/** Only a model refusal at the start (the engine's text); otherwise null. */
 export function engineStartProblem(net: SandboxNet): string | null {
   const p = engineProbe(net);
   return p !== null && 'error' in p ? p.error : null;

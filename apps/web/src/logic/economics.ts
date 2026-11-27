@@ -1,18 +1,18 @@
 /**
- * Ф24 — юнит-экономика прогона: SLO как деньги, а не как гейт pass/fail.
+ * Unit economics of a run: SLO as money, not as a pass/fail gate.
  *
- * Пока SLO был жёстким порогом, оптимальная стратегия была вырожденной:
- * «минимум серверов, лишь бы прошло». Как только ожидание стоит, у стоимости
- * появляется ВНУТРЕННИЙ минимум — и решение становится настоящим.
+ * While the SLO was a hard threshold, the optimal strategy was degenerate:
+ * "the minimum of servers that still passes". Once waiting has a price, the
+ * cost gets an INTERIOR minimum — and the decision becomes a real one.
  *
- * Три правила, выстраданные предыдущими фазами:
- * 1. Ожидание считается по ИНТЕГРАЛУ числа заявок в системе (`Lsystem·окно`), а не
- *    по завершённым ожиданиям: иначе застрявшие в очереди на горизонте бесплатны
- *    (тот же дефект, что вскрыло ревью Ф23).
- * 2. Выручку приносят только ДОЕХАВШИЕ. Иначе «никого не обслуживаем — никто не
- *    ждёт» становится самой дешёвой стратегией (анти-гейминг Ф20/Ф29).
- * 3. Потерянные заявки (отброшены + DLQ + ушли не дождавшись) — это недополученная выручка; ПОТЕРИ
- *    (ожидание в очереди + потерянные × цена) показываются отдельно, из `losses.ts` (Б-2).
+ * Three rules learned the hard way:
+ * 1. Waiting is computed from the INTEGRAL of the number of requests in the system
+ *    (`Lsystem·window`), not from completed waits: otherwise requests stuck in the
+ *    queue at the horizon are free.
+ * 2. Only requests that GOT THROUGH bring revenue. Otherwise "serve nobody —
+ *    nobody waits" becomes the cheapest strategy (anti-gaming).
+ * 3. Lost requests (dropped + DLQ + abandoned) are forgone revenue; LOSSES (waiting in the queue +
+ *    lost × price) are shown separately, from `losses.ts`.
  */
 import { payroll } from './payroll.js';
 import { lostCount, lossMoneyOfRun, lossPricesOf, ECONOMICS_LOSS_BASIS, type LossBasis, type LossPrices } from './losses.js';
@@ -22,38 +22,38 @@ import { poolAgentCost } from './agent.js';
 import { ECONOMICS_COST_KEYS, economicsCostOk, parallelWaitNote } from './findings-money.js';
 
 export interface EconomicsSpec {
-  /** цена сервера за единицу времени */
+  /** price of a server per unit of time */
   costPerServer: number;
-  /** цена слота буфера за единицу времени */
+  /** price of a buffer slot per unit of time */
   costPerBufferSlot: number;
   /**
-   * цена нахождения ОДНОЙ заявки в системе за единицу времени.
-   * Считается по всему времени внутри (ожидание + обслуживание), а не по одному
-   * ожиданию: так честнее относительно застрявших, и так это и меряется движком.
+   * price of ONE request being in the system per unit of time.
+   * It covers all time inside (waiting + service), not waiting alone: this is
+   * fairer to stuck requests, and it is what the engine measures.
    */
   costOfDelayPerUnitTime: number;
-  /** выручка с заявки, доехавшей до выхода */
+  /** revenue from a request that reached the exit */
   revenuePerUnit: number;
-  /** штраф за заявку, нарушившую обещание по времени (0 — выключено) */
+  /** penalty for a request that broke the time promise (0 — off) */
   slaBreachPenalty: number;
-  /** обещание по времени прохода; заявки дольше него считаются нарушением */
+  /** the lead-time promise; requests that take longer count as breaches */
   sloLeadTime: number;
-  /** транзакционная цена одного визита на станцию — с rework брак стоит дважды */
+  /** transaction price of one station visit — with rework a defect is paid for twice */
   costPerVisit: number;
   /**
-   * штраф за ПОТЕРЯННУЮ заявку (отброшена буфером или ушла в DLQ), сверх
-   * недополученной выручки. Ревью Ф24 показало два рабочих чита без него:
-   * при дорогом ожидании и при штрафе выше выручки душить вход выгоднее, чем
-   * обслуживать (замер: +112 тыс. прибыли у сети, теряющей 2 899 заявок).
+   * penalty for a LOST request (dropped by a buffer or sent to the DLQ), on top
+   * of the forgone revenue. Without it two cheats work: with expensive waiting
+   * and with a penalty above revenue, throttling the entry pays better than
+   * serving (measured: +112 thousand profit for a network losing 2 899 requests).
    */
   lostPenalty: number;
 }
 
 /**
- * Дефолт подобран так, чтобы экономический ответ ОТЛИЧАЛСЯ от «минимума под SLO»
- * с запасом, превышающим разброс по сидам. С прежними ценами зазор был 0.4%, а
- * разброс той же величины по 12 сидам — от −0.10% до +0.56%: вердикт «ответы
- * разные» переворачивался от смены сида (BLOCKER ревью Ф24).
+ * The default is chosen so that the economic answer DIFFERS from "the minimum
+ * under the SLO" by a margin exceeding the spread across seeds. With the earlier
+ * prices the gap was 0.4% while the spread of the same quantity over 12 seeds
+ * was −0.10% to +0.56%: the verdict "the answers differ" flipped with the seed.
  */
 export const DEFAULT_ECONOMICS: EconomicsSpec = {
   costPerServer: 1,
@@ -64,27 +64,28 @@ export const DEFAULT_ECONOMICS: EconomicsSpec = {
   sloLeadTime: 10,
   costPerVisit: 0.2,
   /**
-   * Цена потери ЗАМЕРЕНА, а не выбрана: при 10 и 20 душащие вход конфигурации
-   * выигрывали по прибыли (ревью нашло 17 таких), при 30 — две из трёх, при 40 —
-   * ни одной. Экономический смысл: время в системе оплачивают ВСЕ заявки, поэтому
-   * отсечение части потока разгружает остальных, и «уронить» обязано стоить дороже,
-   * чем разгрузка, которую это приносит.
+   * The loss price is MEASURED, not chosen: at 10 and 20, entry-throttling
+   * configurations won on profit (17 of them were found), at 30 — two of three,
+   * at 40 — none. The economic meaning: ALL requests pay for time in the system,
+   * so cutting off part of the flow relieves the rest, and "dropping" must cost
+   * more than the relief it brings.
    *
-   * Замер (λ=3.5, c=4, cap=3): при 10 чит давал $70 993 против $36 498 у честной;
-   * при 40 — $2 521 против $36 498.
+   * Measurement (λ=3.5, c=4, cap=3): at 10 the cheat gave $70 993 against $36 498
+   * for the honest one; at 40 — $2 521 against $36 498.
    *
-   * Б-372 (24.11.2026): потерянная больше не платит штраф за срыв обещания (5). Чтобы полная цена потери на
-   * учебных ценах осталась прежней (выручка 10 + 40 + 5 = 55) и замок «душение не выигрывает» держался, цена
-   * потери 40 → 45: затраты учебной модели те же до копейки, сумма лишь переехала из «штрафы SLA» в «штраф
-   * за потерю». При 40 без штрафа замок падал (λ=3.5, c=4, cap=3: душащая обходила честную).
+   * A lost request no longer pays the broken-promise penalty (5). To keep the full price of a loss at tutorial
+   * prices unchanged (revenue 10 + 40 + 5 = 55) and the "throttling does not win" test holding, the loss price
+   * went 40 → 45: the tutorial model's costs are the same to the cent, the amount only moved from "SLA
+   * penalties" to "loss penalty". At 40 without the penalty the test failed (λ=3.5, c=4, cap=3: the throttling
+   * configuration beat the honest one).
    */
   lostPenalty: 45,
 };
 
 /**
- * Б-375 (решение владельца 24.11.2026): цены экрана денег — из ОДНОЙ таблицы цен в файле сети (`net.costs`,
- * ключи `ECONOMICS_COST_KEYS`). Не заданное — учебная цена (`DEFAULT_ECONOMICS`): старый файл без этих ключей
- * даёт ровно прежнюю спеку (замок `prices-b375.test.ts`).
+ * Money-screen prices come from ONE price table in the network file (`net.costs`, keys `ECONOMICS_COST_KEYS`).
+ * What is not set gets the tutorial price (`DEFAULT_ECONOMICS`): an old file without these keys yields exactly
+ * the old spec (locked by `prices-b375.test.ts`).
  */
 export function economicsOf(net: Pick<SandboxNet, 'costs'>): EconomicsSpec {
   const out: EconomicsSpec = { ...DEFAULT_ECONOMICS };
@@ -92,97 +93,97 @@ export function economicsOf(net: Pick<SandboxNet, 'costs'>): EconomicsSpec {
   if (c === undefined) return out;
   for (const k of ECONOMICS_COST_KEYS) {
     const v = c[k];
-    // битое (собрано кодом в обход разбора) — учебная, как при разборе файла
+    // broken (assembled by code bypassing the parser) — the tutorial price, as when parsing a file
     if (economicsCostOk(k, v)) out[k] = v;
   }
   return out;
 }
 
 export interface EconomicsResult {
-  /** Σ серверов × цена × окно */
+  /** Σ servers × price × window */
   serverCost: number;
-  /** Σ слотов буфера × цена × окно */
+  /** Σ buffer slots × price × window */
   bufferCost: number;
-  /** цена ожидания: costOfDelay × ∫L dt (включая застрявших) */
+  /** price of waiting: costOfDelay × ∫L dt (including stuck requests) */
   delayCost: number;
-  /** транзакционные издержки визитов (rework платит дважды) */
+  /** transaction costs of visits (rework pays twice) */
   visitCost: number;
-  /** штрафы за нарушенные обещания — только опоздавшим (Б-372: потерянная платит потерю, не штраф) */
+  /** penalties for broken promises — only for late requests (a lost one pays the loss, not the penalty) */
   penaltyCost: number;
-  /** штраф за потерянные заявки сверх недополученной выручки */
+  /** penalty for lost requests on top of the forgone revenue */
   lossCost: number;
   /**
-   * П3а: вызовы ИИ-агента — Σ цена вызова × проходов шага (с переделками). Ключ есть только у сети с ценой вызова
-   * (`station.agent.costPerCall`): у прежних моделей объект экономики тот же. Уже внутри `totalCost`.
+   * AI agent calls — Σ call price × step passes (including rework). The key exists only for a network with a call
+   * price (`station.agent.costPerCall`): for older models the economics object is the same. Already inside `totalCost`.
    */
   agentCost?: number;
-  /** суммарные затраты */
+  /** total costs */
   totalCost: number;
-  /** выручка с доехавших */
+  /** revenue from requests that got through */
   revenue: number;
-  /** недополученная выручка с потерянных (отброшены + DLQ + ушли не дождавшись) */
+  /** forgone revenue from lost requests (dropped + DLQ + abandoned) */
   lostRevenue: number;
-  /** прибыль = выручка − затраты */
+  /** profit = revenue − costs */
   profit: number;
-  /** доля заявок, нарушивших обещание (по доехавшим) */
+  /** share of requests that broke the promise (among those that got through) */
   breachShare: number;
-  /** сколько заявок доехало / потерялось за окно (среднее по репликациям) */
+  /** how many requests got through / were lost in the window (mean over replications) */
   served: number;
   lost: number;
   /**
-   * Б-2: ПОТЕРИ за окно — одна формула для экрана денег, отчёта и денег находок (`losses.ts`):
-   * ожидание в очередях шагов × цена часа ожидания + потерянные × цена потери. Цены — свои цены сети
-   * (`net.costs`), если заданы, иначе цены экрана денег (цена ожидания; выручка + цена потери).
-   * ДИАГНОСТИКА «из чего сложились потери»: в `totalCost`/`profit` второй раз не входит.
+   * LOSSES over the window — one formula for the money screen, the report and the money of findings (`losses.ts`):
+   * waiting in step queues × price per hour of waiting + lost × loss price. The prices are the network's own
+   * (`net.costs`) if set, otherwise the money-screen prices (waiting price; revenue + loss price).
+   * A DIAGNOSTIC of "what the losses consist of": it is not added to `totalCost`/`profit` a second time.
    */
   losses: EconomicsLosses;
 }
 
 export interface EconomicsLosses {
-  /** стоимость ожидания в очередях за окно */
+  /** cost of waiting in queues over the window */
   wait: number;
-  /** упущенное с потерянных за окно; null — цены потери нет (свои цены сети без `perLost`) */
+  /** forgone amount from lost requests over the window; null — no loss price (the network's own prices without `perLost`) */
   lost: number | null;
   /** wait + lost */
   total: number;
   /**
-   * те же потери в НЕДЕЛЮ — как у денег находок и `ops run` (неделя = `net.costs.unitsPerWeek`; при своих ценах
-   * без единицы — 168, как у находок); null — единица модели неизвестна
+   * the same losses per WEEK — as in the money of findings and `ops run` (a week = `net.costs.unitsPerWeek`; with
+   * own prices and no unit — 168, as in findings); null — the model's unit is unknown
    */
   perWeek: number | null;
-  /** цена одной потерянной заявки, которой посчитано */
+  /** the price of one lost request used in the computation */
   perLost: number | null;
   currency: string;
   source: LossPrices['source'];
   /**
-   * Б-371: пометка «ожидание завышено» — только у сети с параллельными ветками (очереди веток складываются, клиент
-   * ждёт один раз). Числа те же; поля нет — веток нет (бит-в-бит прежний выход).
+   * The "waiting is overstated" note — only for a network with parallel branches (branch queues add up, while the
+   * customer waits once). The numbers are the same; field absent — no branches (bit-for-bit the old output).
    */
   parallelNote?: string;
 }
 
 /**
- * Деньги показываются деньгами: «41 041» читается как счётчик, «$41 041» —
- * как сумма. Все цены в спеке — тоже доллары (за единицу времени или за штуку).
+ * Money is shown as money: "41 041" reads as a counter, "$41 041" as an
+ * amount. All prices in the spec are also dollars (per unit of time or per item).
  */
 export function money(x: number, currency?: string): string {
   if (!Number.isFinite(x)) return '—';
   const sign = x < 0 ? '−' : '';
-  // W4b (М5): подпись валюты модели (`costs.currency`, напр. ₾) — только подпись, число то же; без неё — «$», как было
+  // the model's currency label (`costs.currency`, e.g. ₾) — a label only, the number is the same; without it — "$"
   if (currency !== undefined && currency !== '' && currency !== '$') return `${sign}${Math.round(Math.abs(x)).toLocaleString('ru-RU')} ${currency}`;
   return `${sign}$${Math.round(Math.abs(x)).toLocaleString('ru-RU')}`;
 }
 
 /**
- * Ревью слияния w3-money №4: валюта ТАБЛИЦЫ ЦЕН сети (`net.costs.currency`) — одна на всех подписях денег, где цены
- * из этой таблицы (экран денег, отчёт, потери). Не задана — «$», как раньше.
+ * The currency of the network's PRICE TABLE (`net.costs.currency`) — one for all money labels where the prices
+ * come from that table (money screen, report, losses). Not set — "$".
  */
 export function currencyOf(net: Pick<SandboxNet, 'costs'>): string {
   const c = net.costs?.currency;
   return c !== undefined && c.trim() !== '' ? c : '$';
 }
 
-/** Сумма в валюте цен потерь: «$» — как `money`, иначе «1 234 ₾». */
+/** An amount in the currency of loss prices: "$" — like `money`, otherwise "1 234 ₾". */
 export function moneyIn(x: number, currency: string): string {
   if (currency === '$' || currency === '') return currency === '$' ? money(x) : (Number.isFinite(x) ? Math.round(x).toLocaleString('ru-RU') : '—');
   if (!Number.isFinite(x)) return '—';
@@ -190,8 +191,8 @@ export function moneyIn(x: number, currency: string): string {
 }
 
 /**
- * Б-2: строка потерь — ОДНА для экрана денег и отчёта (замок `losses-b2.test.ts`). `lost` — среднее число
- * потерянных за окно (то же, что `EconomicsResult.lost`).
+ * The losses line — ONE for the money screen and the report (locked by `losses-b2.test.ts`). `lost` — the mean
+ * number of lost requests over the window (the same as `EconomicsResult.lost`).
  */
 export function lossesText(l: EconomicsLosses, lost: number): string {
   const m = (x: number): string => moneyIn(x, l.currency);
@@ -206,8 +207,8 @@ export function lossesText(l: EconomicsLosses, lost: number): string {
 }
 
 /**
- * Б-371: поле пометки — только у сети с параллельными ветками. Ревью В3: и только когда ожидание в деньгах > 0 (цены
- * ожидания нет — «завышено» не про что; как защита в findings-money.ts)
+ * The note field — only for a network with parallel branches, and only when waiting in money is > 0 (with no
+ * waiting price there is nothing to be "overstated"; the same guard as in findings-money.ts)
  */
 const parNote = (net: SandboxNet, waitMoney: number): { parallelNote?: string } => {
   if (!(waitMoney > 0)) return {};
@@ -223,8 +224,8 @@ const sd = (xs: number[]): number => {
 };
 
 /**
- * В4: люди, которых добавил контур «+люди на шаг», тоже получают деньги — добавленное человеко-время (из движка) ×
- * ставка шага (без ставки — цена прибора, как в ФОТ). Без этого контур выглядел бы бесплатным усилением.
+ * People added by the "+people on a step" loop get paid too — the added person-time (from the engine) × the step
+ * rate (without a rate — the server price, as in payroll). Without this the loop would look like free reinforcement.
  */
 export function boostCost(net: SandboxNet, r: RunResult, fallbackRate: number): number {
   let acc = 0;
@@ -238,8 +239,8 @@ export function boostCost(net: SandboxNet, r: RunResult, fallbackRate: number): 
 }
 
 /**
- * П3а: цена вызовов агента за окно — Σ по шагам с `agent.costPerCall`: цена × проходов шага (`served` движка, с
- * переделками — каждая переделка — новый вызов). Нет ни одной цены — undefined (ключа в экономике нет).
+ * Price of agent calls over the window — Σ over steps with `agent.costPerCall`: price × step passes (the engine's
+ * `served`, including rework — each rework is a new call). No price at all — undefined (no key in the economics).
  */
 export function agentCallCost(net: SandboxNet, r: RunResult): number | undefined {
   let acc: number | undefined;
@@ -248,40 +249,40 @@ export function agentCallCost(net: SandboxNet, r: RunResult): number | undefined
     if (price === undefined) continue;
     acc = (acc ?? 0) + price * (r.stations.find((s) => s.id === st.id)?.served ?? 0);
   }
-  // П3б: агенты пула — цена × взятых ими проходов
+  // pool agents — price × the passes they took
   const pool = poolAgentCost(net, r.resources);
   return pool === undefined ? acc : (acc ?? 0) + pool;
 }
 
 /**
- * Экономика одной репликации. Все величины — за окно наблюдения.
- * Числа берутся ТОЛЬКО из движка (инвариант проекта).
+ * Economics of one replication. All quantities are over the observation window.
+ * The numbers come ONLY from the engine (a project invariant).
  */
 export function evaluateRunEconomics(net: SandboxNet, r: RunResult, spec: EconomicsSpec, warmup = 0, lossBasis: LossBasis = ECONOMICS_LOSS_BASIS): EconomicsResult {
   const window = r.windowLen;
   const bufferSlots = net.stations.reduce((a, s) => a + (s.inputCap ?? 0), 0);
 
-  // Д4: ФОТ — ставка × оплачиваемое время (смены, люди пула); без ставки — учебная цена прибора
-  // ревью 340b150: окно прогона — [warmup, warmup + windowLen] (смены считаются по нему, не средней долей)
+  // payroll — rate × paid time (shifts, pool people); without a rate — the tutorial server price.
+  // The run window is [warmup, warmup + windowLen] (shifts are computed over it, not by an average share)
   const serverCost = payroll(net, window, spec.costPerServer, warmup).total + boostCost(net, r, spec.costPerServer);
   const bufferCost = bufferSlots * spec.costPerBufferSlot * window;
-  // ∫L dt по всей системе: Lsystem — time-average числа заявок в системе,
-  // поэтому Lsystem·окно и есть суммарное время, проведённое заявками внутри
+  // ∫L dt over the whole system: Lsystem is the time average of the number of requests in the system,
+  // so Lsystem·window is the total time requests spent inside
   const delayCost = spec.costOfDelayPerUnitTime * r.Lsystem * window;
   const visits = r.stations.reduce((a, s) => a + s.served, 0);
   const visitCost = spec.costPerVisit * visits;
 
-  // breaches считаются ВСЕГДА (даже при нулевом штрафе): breachShare — отдельная
-  // диагностическая величина, и молчаливый ноль в ней вводил бы в заблуждение
+  // breaches are ALWAYS counted (even with a zero penalty): breachShare is a separate
+  // diagnostic quantity, and a silent zero in it would mislead
   const lateArrivals = r.leadTimes.filter((lt) => lt > spec.sloLeadTime).length;
-  // П6 6.1: потери — из единого источника; базис явный (по умолчанию прежний dropped+DLQ, см. losses.ts)
+  // losses — from the single source; the basis is explicit (dropped+DLQ by default, see losses.ts)
   const lost = lostCount(r, lossBasis);
   /**
-   * Б-372 (решение владельца 24.11.2026): штраф за срыв обещания платят ТОЛЬКО ОПОЗДАВШИЕ. Потерянная заявка
-   * уже стоит потерю (недополученная выручка + цена потери) — в жизни ушедшему неустойку не платят, второй
-   * штраф за то же событие был двойным счётом. Защиту от «выгоднее уронить, чем опоздать» (ревью Ф24: штраф 30
-   * при выручке 10) теперь держит цена потери (по умолчанию 45) и предупреждение `specWarnings`.
-   * `breachShare` по-прежнему считает потерянных нарушившими обещание — это диагностика, а не деньги.
+   * The broken-promise penalty is paid ONLY BY LATE requests. A lost request already bears the loss (forgone
+   * revenue + loss price) — in real life nobody pays a forfeit to someone who left, and a second penalty for the
+   * same event was double counting. Protection against "dropping pays better than being late" (e.g. penalty 30
+   * at revenue 10) is now provided by the loss price (45 by default) and the `specWarnings` warning.
+   * `breachShare` still counts lost requests as promise breakers — that is a diagnostic, not money.
    */
   const breaches = lateArrivals + lost;
   const penaltyCost = spec.slaBreachPenalty * lateArrivals;
@@ -290,7 +291,7 @@ export function evaluateRunEconomics(net: SandboxNet, r: RunResult, spec: Econom
   const revenue = spec.revenuePerUnit * r.departures;
   const lostRevenue = spec.revenuePerUnit * lost;
   const agentCost = agentCallCost(net, r);
-  // Б-2: потери — из единого источника (ожидание в очереди + потерянные × цена), за окно
+  // losses — from the single source (waiting in the queue + lost × price), over the window
   const prices = lossPricesOf(net, spec);
   const lm = lossMoneyOfRun(r, window, prices, lossBasis);
   const upw = net.costs?.unitsPerWeek ?? (prices.source === 'costs' ? 168 : undefined);
@@ -314,7 +315,7 @@ export function evaluateRunEconomics(net: SandboxNet, r: RunResult, spec: Econom
     revenue,
     lostRevenue,
     profit: revenue - totalCost,
-    // доля от ВСЕХ заявок, чья судьба известна (доехавшие + потерянные), а не от одних доехавших
+    // share of ALL requests whose fate is known (got through + lost), not of those that got through alone
     breachShare: r.leadTimes.length + lost > 0 ? breaches / (r.leadTimes.length + lost) : 0,
     served: r.departures,
     lost,
@@ -322,7 +323,7 @@ export function evaluateRunEconomics(net: SandboxNet, r: RunResult, spec: Econom
   };
 }
 
-/** Экономика прогона: среднее по репликациям (как остальные метрики конструктора). */
+/** Economics of a run: the mean over replications (like the other Builder metrics). */
 export function evaluateEconomics(net: SandboxNet, reps: RunResult[], spec: EconomicsSpec, warmup = 0, lossBasis: LossBasis = ECONOMICS_LOSS_BASIS): EconomicsResult {
   const each = reps.map((r) => evaluateRunEconomics(net, r, spec, warmup, lossBasis));
   const avg = (pick: (e: EconomicsResult) => number): number => mean(each.map(pick));
@@ -354,69 +355,71 @@ export function evaluateEconomics(net: SandboxNet, reps: RunResult[], spec: Econ
   };
 }
 
-/* ───────────────────── U-кривая: перебор конфигураций ───────────────────── */
+/* ───────────────────── U-curve: sweep over configurations ───────────────────── */
 
 export interface CostCurvePoint {
-  /** число серверов на исследуемой станции */
+  /** number of servers at the station under study */
   servers: number;
   economics: EconomicsResult;
-  /** SD прибыли между репликациями — без неё нельзя судить о значимости разницы */
+  /** SD of profit between replications — without it the significance of a difference cannot be judged */
   profitSd: number;
-  /** прибыль по КАЖДОЙ репликации: нужна для парной разности (CRN) */
+  /** profit for EACH replication: needed for the paired difference (CRN) */
   profitPerRep: number[];
-  /** загрузка станции в этой конфигурации */
+  /** station utilisation in this configuration */
   rho: number;
   leadP95: number;
-  /** доля потерянных заявок */
+  /** share of lost requests */
   lossShare: number;
   /**
-   * Проходит ли обещание. Кроме p95 требуется, чтобы поток НЕ резали:
-   * `leadP95` считается по доехавшим, поэтому один сервер с крошечным буфером
-   * «выполняет обещание», роняя две трети заявок (ревью Ф24, H-2). Это тот же
-   * чит, против которого в челленджах Ф20 стоит условие `dropped = 0`.
+   * Whether the promise is met. Besides p95 it is required that the flow is NOT
+   * cut: `leadP95` is computed over requests that got through, so one server
+   * with a tiny buffer "keeps the promise" while dropping two thirds of the
+   * requests. It is the same cheat that the challenges guard against with the
+   * `dropped = 0` condition.
    */
   meetsSlo: boolean;
 }
 
-/** Порог потерь, выше которого «обещание выполнено» не засчитывается. */
+/** Loss threshold above which "promise met" is not accepted. */
 export const MAX_LOSS_SHARE = 0.01;
 
 export interface CostCurve {
   stationId: string;
   points: CostCurvePoint[];
-  /** конфигурация с минимальными ЗАТРАТАМИ */
+  /** the configuration with minimal COSTS */
   cheapest: CostCurvePoint | null;
-  /** конфигурация с максимальной ПРИБЫЛЬЮ */
+  /** the configuration with maximal PROFIT */
   mostProfitable: CostCurvePoint | null;
-  /** минимум серверов, при котором обещание выполняется — старая стратегия */
+  /** the minimum of servers at which the promise is met — the old strategy */
   minServersMeetingSlo: CostCurvePoint | null;
   /**
-   * Меняют ли деньги ответ — со ЗНАЧИМОСТЬЮ, а не «да/нет».
+   * Whether money changes the answer — with SIGNIFICANCE, not "yes/no".
    *
-   * Прежний булев вердикт был артефактом сида: на дефолтных ценах зазор прибыли
-   * составлял 0.4%, а разброс той же величины по 12 сидам — от −0.10% до +0.56%,
-   * и вердикт переворачивался (BLOCKER ревью Ф24). Теперь разница сравнивается
-   * с шумом: если она в пределах ±2 SE, честно говорится «различие не значимо».
+   * The earlier boolean verdict was a seed artifact: at default prices the profit
+   * gap was 0.4% while the spread of the same quantity over 12 seeds was −0.10%
+   * to +0.56%, and the verdict flipped. Now the difference is compared with the
+   * noise: if it is within ±2 SE, the answer is "the difference is not significant".
    */
   verdict: {
     kind: 'money-wins' | 'same-answer' | 'not-significant';
-    /** прибыль оптимума минус прибыль «минимума под SLO» */
+    /** profit of the optimum minus profit of "the minimum under the SLO" */
     profitGap: number;
-    /** SE разницы по репликациям */
+    /** SE of the difference over replications */
     profitGapSe: number;
     text: string;
   };
-  /** оставлено для совместимости: true только когда различие ЗНАЧИМО */
+  /** kept for compatibility: true only when the difference is SIGNIFICANT */
   moneyChangesAnswer: boolean;
 }
 
 /**
- * Гоняет сеть при разном числе серверов на одной станции и считает деньги.
- * Это и есть запрошенный «поиск баланса глазами»: слева дорого от ожидания,
- * справа дорого от простаивающей мощности, минимум — внутри.
+ * Runs the network with different numbers of servers at one station and counts
+ * the money. This is the "find the balance by eye" view: on the left it is
+ * expensive because of waiting, on the right because of idle capacity, the
+ * minimum is inside.
  *
- * `runOne` передаётся снаружи (стор гоняет через свой чанкованный прогон),
- * чтобы модуль остался чистым и тестируемым без воркеров.
+ * `runOne` is passed from outside (the store runs through its own chunked run)
+ * so that the module stays pure and testable without workers.
  */
 export function buildCostCurve(
   net: SandboxNet,
@@ -482,16 +485,16 @@ function buildVerdict(best: CostCurvePoint | null, minSlo: CostCurvePoint | null
   }
   const gap = best.economics.profit - minSlo.economics.profit;
   /**
-   * SE считается по ПАРНЫМ разностям (CRN): точки кривой прогоняются на одних и
-   * тех же сидах, поэтому сравнивать надо разности по репликации, а не два
-   * независимых средних.
+   * SE is computed from PAIRED differences (CRN): the curve points run on the
+   * same seeds, so differences per replication must be compared, not two
+   * independent means.
    *
-   * Ревью нашло здесь два дефекта сразу. Во-первых, делителем было число ТОЧЕК
-   * КРИВОЙ вместо числа репликаций: добавление конфигураций, не несущих никакой
-   * информации об этой паре, «доказывало» значимость — на одних и тех же данных
-   * вердикт переворачивался с «не значимо» (2 точки) на «деньги победили»
-   * (10 точек). Во-вторых, при росте R правильный SE обязан падать (÷√R),
-   * а тот SE РОС — и совет «добавь репликаций» доказуемо не работал.
+   * Two defects lived here at once. First, the divisor was the number of CURVE
+   * POINTS instead of the number of replications: adding configurations that
+   * carry no information about this pair "proved" significance — on the same
+   * data the verdict flipped from "not significant" (2 points) to "money won"
+   * (10 points). Second, as R grows the correct SE must fall (÷√R), while that
+   * SE GREW — and the advice "add replications" provably did not work.
    */
   const pairs = Math.min(best.profitPerRep.length, minSlo.profitPerRep.length);
   const diffs = Array.from({ length: pairs }, (_, i) => best.profitPerRep[i]! - minSlo.profitPerRep[i]!);
@@ -521,16 +524,17 @@ function buildVerdict(best: CostCurvePoint | null, minSlo: CostCurvePoint | null
 }
 
 /**
- * Предупреждения о самих ЦЕНАХ, а не о конфигурации.
+ * Warnings about the PRICES themselves, not about the configuration.
  *
- * Ревью Ф24 показало режим, где рационально ронять заявки: обещание недостижимо
- * (slo=2 при фактическом времени в системе ≈5) и потеря стоит дёшево. Это не дефект
- * модели — в жизни так бывает (овербукинг). Дефектом было бы МОЛЧАНИЕ: тренажёр
- * учил бы душить вход, не сказав, что это следствие абсурдных цен.
+ * There is a regime where dropping requests is rational: the promise is
+ * unreachable (slo=2 with an actual time in system ≈5) and a loss is cheap.
+ * This is not a model defect — it happens in real life (overbooking). The
+ * defect would be SILENCE: the trainer would teach throttling the entry
+ * without saying that it is a consequence of absurd prices.
  *
- * Замер, на котором построен порог: при slo=2 и lostPenalty=10 душащая конфигурация
- * давала −49 105 против −65 994 у честной; при lostPenalty ≥ 30 или при выполнимом
- * обещании (slo ≥ 5) честная выигрывает всегда.
+ * The measurement the threshold is built on: at slo=2 and lostPenalty=10 the
+ * throttling configuration gave −49 105 against −65 994 for the honest one; at
+ * lostPenalty ≥ 30 or with a reachable promise (slo ≥ 5) the honest one always wins.
  */
 export function specWarnings(
   spec: EconomicsSpec,
@@ -538,26 +542,26 @@ export function specWarnings(
 ): string[] {
   const out: string[] = [];
   /**
-   * Порог считается по ХВОСТУ (p95), а не по медиане. Ревью показало 17 конфигураций
-   * на дефолтных ценах, где душить вход выгоднее, и предупреждение молчало: гард
-   * сравнивал цену потери с `costOfDelay · p50 ≈ 4.7`, тогда как заявки, из-за
-   * которых чит и выигрывает, сидят в хвосте. Платит система хвостом — значит и
-   * мерить надо хвостом.
+   * The threshold uses the TAIL (p95), not the median. There were 17 configurations
+   * at default prices where throttling the entry paid better while the warning
+   * stayed silent: the guard compared the loss price with `costOfDelay · p50 ≈ 4.7`,
+   * whereas the requests that make the cheat win sit in the tail. The system
+   * pays with the tail — so the tail is what must be measured.
    */
   const serveTime = observed.tailLeadTime ?? observed.meanLeadTime;
   if (!observed.anyMeetsSlo) {
     out.push(
       /**
-       * Судим по ХВОСТУ (p95) — значит и показываем хвост. Пока в текст шла медиана,
-       * предупреждение противоречило само себе: «обещание ≤10 недостижимо, фактическое
-       * время ≈3.9», и читатель делал вывод, что модель сломана (ревью Ф41, M-18).
+       * We judge by the TAIL (p95) — so the tail is what we show. While the text
+       * used the median, the warning contradicted itself: "the promise ≤10 is
+       * unreachable, actual time ≈3.9", and the reader concluded the model was broken.
        */
       `Обещание ≤${spec.sloLeadTime} недостижимо ни одной конфигурацией: время в системе у ХВОСТА (p95) ≈${serveTime.toFixed(1)}` +
         (observed.tailLeadTime !== undefined ? ` при медиане ≈${observed.meanLeadTime.toFixed(1)}` : '') + '. ' +
         'Пока обещание невыполнимо, штраф платят все, и экономика начинает советовать отказывать клиентам.',
     );
   }
-  // Б-372: потерянная штраф за срыв не платит; обслуженная в хвосте платит его, если хвост длиннее обещания
+  // a lost request does not pay the broken-promise penalty; one served in the tail pays it if the tail is longer than the promise
   const costOfLosing = spec.lostPenalty + spec.revenuePerUnit;
   const costOfServing = spec.costOfDelayPerUnitTime * serveTime + spec.costPerVisit + (serveTime > spec.sloLeadTime ? spec.slaBreachPenalty : 0);
   if (costOfLosing < costOfServing) {
@@ -571,15 +575,15 @@ export function specWarnings(
 }
 
 /**
- * Проверка кривой на «выгодную деградацию»: есть ли конфигурация, которая
- * зарабатывает больше, ТЕРЯЯ заметную долю потока.
+ * Checks the curve for "profitable degradation": is there a configuration that
+ * earns more while LOSING a noticeable share of the flow.
  *
- * Ревью нашло 17 таких на дефолтных ценах — и все они молчаливо рекомендовались,
- * потому что гард по потерям стоял только на `meetsSlo`, а `mostProfitable`
- * выбирался по всем точкам подряд. Корень экономический: время в системе платят
- * ВСЕ заявки, поэтому отсечение части потока снимает очередь у остальных
- * (классическая экстерналия) — модель имеет право так считать, но обязана
- * сказать это вслух.
+ * There were 17 of them at default prices — all silently recommended, because
+ * the loss guard stood only on `meetsSlo`, while `mostProfitable` was chosen
+ * over all points. The root is economic: ALL requests pay for time in the
+ * system, so cutting off part of the flow removes the queue for the rest (a
+ * classic externality) — the model is entitled to compute it this way, but
+ * must say so out loud.
  */
 export function degradationWarning(curve: CostCurve): string | null {
   const best = curve.mostProfitable;
@@ -595,24 +599,24 @@ export function degradationWarning(curve: CostCurve): string | null {
   );
 }
 
-/** Разложение затрат «куда ушли деньги» — для подписи под кривой. */
+/** Cost breakdown "where the money went" — for the caption under the curve. */
 export function costBreakdown(e: EconomicsResult): Array<{ label: string; value: number; share: number }> {
   const parts = [
     { label: 'ФОТ (люди по сменам)', value: e.serverCost },
     { label: 'буферы', value: e.bufferCost },
-    // «время в системе», а не «ожидание»: считается по Lsystem, куда входит и
-    // обслуживание (ревью Ф24, M-5) — подпись обязана совпадать с тем, что считается
+    // "time in system", not "waiting": it is computed from Lsystem, which includes
+    // service too — the caption must match what is computed
     { label: 'время в системе', value: e.delayCost },
     { label: 'визиты', value: e.visitCost },
     { label: 'штрафы SLA', value: e.penaltyCost },
-    // Б-2: «потери» — одно число (ожидание + потерянные, `e.losses`); здесь — только штраф сверх выручки
+    // "losses" is one number (waiting + lost, `e.losses`); here — only the penalty on top of revenue
     { label: 'штраф за потерю (сверх выручки)', value: e.lossCost },
   ];
   const total = e.totalCost > 0 ? e.totalCost : 1;
   return parts.map((p) => ({ ...p, share: p.value / total }));
 }
 
-/** Цены экономики словами (обещание по времени — не цена, в список не входит). */
+/** Economics prices in words (the time promise is not a price and is not in the list). */
 export const PRICE_LABEL: Readonly<Record<Exclude<keyof EconomicsSpec, 'sloLeadTime'>, string>> = {
   costPerServer: 'цена прибора',
   costPerBufferSlot: 'цена места в очереди',
@@ -624,8 +628,8 @@ export const PRICE_LABEL: Readonly<Record<Exclude<keyof EconomicsSpec, 'sloLeadT
 };
 
 /**
- * Аудит этапа 0 (07.11): карточка решения считала деньги по учебным ценам тренажёра молча. Какие цены остались
- * учебными (равны DEFAULT_ECONOMICS) — предупреждение словами; все свои — null.
+ * The decision card used to count money at the trainer's tutorial prices silently. Which prices are still tutorial
+ * (equal to DEFAULT_ECONOMICS) — a warning in words; all prices the user's own — null.
  */
 export function trainingPricesNote(spec: EconomicsSpec): string | null {
   const keys = (Object.keys(PRICE_LABEL) as (keyof typeof PRICE_LABEL)[]).filter((k) => spec[k] === DEFAULT_ECONOMICS[k]);

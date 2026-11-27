@@ -1,17 +1,20 @@
 /**
- * У-2: ОБЩИЙ ЖУРНАЛ СОБЫТИЙ — один вход калибровки для любого бизнеса.
+ * THE COMMON EVENT LOG — one calibration input for any business.
  *
- * Строка = визит заявки на шаг: `заявка, класс, этап, исполнитель, поступление, взято в работу, завершено, длительность,
- * исход, восстановлено`. Те же колонки читает разбор журнала (`parseLog`: ops log / discover / backtest) — журнал один.
- * Источники (бот «Смена», МИС клиники, POS ресторана, WMS склада, CRM) — АДАПТЕРЫ «свой формат → эти строки»; калибратор
- * один и про источник не знает.
+ * A row = a request's visit to a step, with the columns (Russian names, as in the file): `заявка, класс, этап,
+ * исполнитель, поступление, взято в работу, завершено, длительность, исход, восстановлено` — request, class, stage,
+ * performer, arrived, taken, finished, duration, outcome, restored. The log parser reads the same columns
+ * (`parseLog`: ops log / discover / backtest) — there is one log. Sources (a shift bot, a clinic's MIS, a
+ * restaurant's POS, a warehouse WMS, a CRM) are ADAPTERS "own format → these rows"; there is one calibrator and it
+ * knows nothing about the source.
  *
- *  - `длительность` (с) — работа без пауз, если источник паузы знает (Б-513); пусто — работа = завершено − взято;
- *  - `исход` — пусто / «выполнено» / done: работа сделана; иное (отказ, не выполнено, передано) — визит кончился без
- *    работы: ожидание в счёт, работа нет;
- *  - `восстановлено` (Б-54) — какие времена НЕ замер (вписаны задним числом, ручная отметка, начало до журнала):
- *    «поступление», «взято», «завершено» через запятую, «да» — все. Восстановленное время в замер не идёт; явно
- *    разрешённое (`withRestored`) — идёт, но число получает метку «условно · восстановлено», а не «замер».
+ *  - `длительность` (duration, s) — work without pauses, if the source knows the pauses; empty — work = finished − taken;
+ *  - `исход` (outcome) — empty / «выполнено» / done: the work was done; anything else (refused, not done, handed
+ *    over) — the visit ended without work: the wait counts, the work does not;
+ *  - `восстановлено` (restored) — which times are NOT a measurement (entered after the fact, a manual mark, a start
+ *    before the log began): «поступление», «взято», «завершено» comma-separated, «да» — all of them. A restored
+ *    time does not go into the measurement; an explicitly allowed one (`withRestored`) does, but the number gets
+ *    the mark "assumed · restored", not "measured".
  */
 import { parseLog, type LogRecord } from './import-log.js';
 
@@ -22,15 +25,15 @@ export interface JEvent {
   cls?: string;
   step: string;
   by?: string;
-  /** с: ISO-журнал — от эпохи; числовой — от нуля файла */
+  /** s: ISO log — from the epoch; numeric log — from the file's zero */
   arrival: number;
   start?: number;
   end?: number;
-  /** работа без пауз, с (если источник их знает); нет — завершено − взято */
+  /** work without pauses, s (if the source knows them); absent — finished − taken */
   workSec?: number;
-  /** исход; нет — работа сделана */
+  /** outcome; absent — the work was done */
   outcome?: string;
-  /** какие времена восстановлены, а не замерены */
+  /** which times are restored rather than measured */
   restored?: TimeField[];
 }
 
@@ -38,10 +41,10 @@ export const EVENT_COLUMNS = ['заявка', 'класс', 'этап', 'исп�
 const WORD: Record<TimeField, string> = { arrival: 'поступление', start: 'взято', end: 'завершено' };
 const DONE_WORDS = new Set(['', 'done', 'выполнено', 'выполнена', 'завершено', 'ok']);
 
-/** исход «работа сделана»? */
+/** is the outcome "work done"? */
 export const isDone = (e: Pick<JEvent, 'outcome'>): boolean => e.outcome === undefined || DONE_WORDS.has(e.outcome.trim().toLowerCase());
 
-/** «восстановлено» из файла → поля; неизвестное слово — вся строка (честно: не знаем, что именно не замер) */
+/** "restored" from the file → fields; an unknown word — the whole row (honestly: we do not know which part is not a measurement) */
 export function parseRestored(cell: string): { fields: TimeField[]; unknown?: string } {
   const out = new Set<TimeField>();
   let unknown: string | undefined;
@@ -60,7 +63,7 @@ export function parseRestored(cell: string): { fields: TimeField[]; unknown?: st
 const q = (s: string): string => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 const iso = (sec: number | undefined): string => (sec === undefined ? '' : new Date(Math.round(sec * 1000)).toISOString());
 
-/** События → CSV общего журнала (время ISO, длительность — секунды). */
+/** Events → CSV of the common log (time in ISO, duration in seconds). */
 export function eventsCsv(evs: readonly JEvent[]): string {
   const rows = [EVENT_COLUMNS.join(',')];
   for (const e of evs) {
@@ -74,7 +77,7 @@ export function eventsCsv(evs: readonly JEvent[]): string {
 
 export interface EventsRead { events: JEvent[]; iso: boolean; rejected: number; warnings: string[] }
 
-/** Строки разбора журнала → события (время — абсолютное, если журнал в ISO). */
+/** Parsed log rows → events (time is absolute if the log is in ISO). */
 export function eventsFromRecords(records: readonly LogRecord[], originSec: number): { events: JEvent[]; warnings: string[] } {
   const warnings: string[] = [];
   const unknown = new Set<string>();
@@ -93,7 +96,7 @@ export function eventsFromRecords(records: readonly LogRecord[], originSec: numb
   return { events, warnings };
 }
 
-/** CSV общего журнала → события. Ошибка разбора — строкой. */
+/** CSV of the common log → events. A parse error is returned as a string. */
 export function readEventsCsv(text: string): EventsRead | { error: string } {
   let p: ReturnType<typeof parseLog>;
   try { p = parseLog(text); } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
@@ -105,30 +108,30 @@ export function readEventsCsv(text: string): EventsRead | { error: string } {
   return { events, iso: p.timeMode === 'iso', rejected: p.unrecognized.length, warnings: w };
 }
 
-/* ── наблюдения по шагу ───────────────────────────────────────────────────────────── */
+/* ── observations per step ───────────────────────────────────────────────────────────── */
 
 export interface StepObs {
   step: string;
   visits: number;
-  /** ожидание, ч: ts — поступление */
+  /** wait, h: ts — arrival */
   waits: Array<{ ts: number; h: number; restored: boolean }>;
-  /** работа, ч: ts — взятие */
+  /** work, h: ts — taking */
   works: Array<{ ts: number; h: number; restored: boolean }>;
-  /** поступление восстановлено — ожидание не в замере */
+  /** the arrival is restored — the wait is not in the measurement */
   arrivalRestored: number;
-  /** взятие восстановлено (или неизвестно) */
+  /** the taking is restored (or unknown) */
   startRestored: number;
-  /** взяты (взятие замерено), не завершены */
+  /** taken (the taking is measured), not finished */
   openAtEnd: number;
-  /** закончились без работы (исход ≠ выполнено) */
+  /** ended without work (outcome ≠ done) */
   notDone: number;
-  /** работ с вычтенными паузами (длительность < завершено − взято) */
+  /** jobs with pauses subtracted (duration < finished − taken) */
   pausesSubtracted: number;
 }
 
 /**
- * Ожидание и работа по шагам. Восстановленные времена помечены (`restored`) — что с ними делать, решает потребитель:
- * в замер они не идут. Порядок шагов — порядок первого появления.
+ * Wait and work per step. Restored times are flagged (`restored`) — what to do with them is the consumer's call:
+ * they do not go into the measurement. The step order is the order of first appearance.
  */
 export function stepObservations(evs: readonly JEvent[]): StepObs[] {
   const by = new Map<string, StepObs>();

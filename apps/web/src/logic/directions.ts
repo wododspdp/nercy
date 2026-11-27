@@ -1,12 +1,12 @@
 /**
- * П3б.3 — направления «только люди / только агенты / смешанно» из ОДНОЙ модели со смешанным пулом.
+ * Directions "people only / agents only / mixed" from ONE model with a mixed pool.
  *
- * Модель как есть — «смешанно». Из неё — два варианта (чистая сборка, без чисел и без LLM):
- *   • «только люди» — агентов пула нет (их правила раздачи и доли закрепления сняты);
- *   • «только агенты» — на шагах, где работает агент, людей нет (их навык там снят); на остальных шагах (куда
- *     уходит эскалация, где агента нет) люди остаются. Человек без навыков уходит из пула.
- * Сравнение — тем же `ops compare` (база — «только люди»). Посчитать вариант нельзя (шаг остался без исполнителя,
- * согласующий исчез) — отказ словами, а не тихо пустой шаг.
+ * The model as is — "mixed". From it — two variants (pure assembly, no numbers and no LLM):
+ *   • "people only" — no pool agents (their dispatch rules and assignment shares are removed);
+ *   • "agents only" — on steps where an agent works there are no people (their skill there is removed); on the other
+ *     steps (where escalation goes, where there is no agent) people stay. A person with no skills leaves the pool.
+ * The comparison uses the same `ops compare` (the base is "people only"). If a variant cannot be computed (a step is
+ * left without a performer, an approver disappeared) — a refusal in words, not a silently empty step.
  */
 import { validateSandbox, type SandboxNet, type SandboxResource, type SandboxStation } from './sandbox.js';
 import { isPoolAgent } from './agent.js';
@@ -14,12 +14,12 @@ import { isPoolAgent } from './agent.js';
 export type DirectionId = 'people' | 'agents' | 'mixed';
 export const DIRECTION_LABEL: Record<DirectionId, string> = { people: 'только люди', agents: 'только агенты', mixed: 'смешанно' };
 
-/** Шаги, где работает хотя бы один агент пула. */
+/** Steps where at least one pool agent works. */
 export const agentStations = (net: SandboxNet): Set<string> => new Set(
   (net.resources ?? []).filter(isPoolAgent).flatMap((r) => Object.keys(r.skills)),
 );
 
-/** Пул без лишних людей: правила раздачи шагов приведены к оставшимся; шаг без исполнителя — отказ. */
+/** A pool without the extra people: step dispatch rules are reduced to those who remain; a step without a performer — refusal. */
 function withPool(net: SandboxNet, resources: SandboxResource[], why: string): SandboxNet | string {
   const ids = new Set(resources.map((r) => r.id));
   const stations: SandboxStation[] = [];
@@ -27,17 +27,17 @@ function withPool(net: SandboxNet, resources: SandboxResource[], why: string): S
     if (st.staffedBy !== 'pool') { stations.push(st); continue; }
     if (!resources.some((r) => r.skills[st.id] !== undefined)) return `${why}: на шаге «${st.id}» не остаётся ни одного исполнителя`;
     const d = st.dispatch;
-    if (d === undefined || d.mode === 'any' || d.mode === 'idle') { stations.push(st); continue; } // U2-П2: idle — без списков людей
-    // в порядке и долях — только те, кто остался С НАВЫКОМ на этом шаге (человек мог остаться на другом шаге)
+    if (d === undefined || d.mode === 'any' || d.mode === 'idle') { stations.push(st); continue; } // idle — no lists of people
+    // in the order and shares — only those who remain WITH A SKILL at this step (a person may have stayed on another step)
     const here = new Set(resources.filter((r) => r.skills[st.id] !== undefined).map((r) => r.id));
     const { dispatch: _d, ...rest } = st;
     if (d.mode === 'priority') {
       const order = d.order.filter((id) => here.has(id));
       stations.push(order.length > 0 ? { ...rest, dispatch: { mode: 'priority', order } } : rest);
     } else if (d.mode === 'weighted') {
-      // Б-273: веса и порядок — только оставшихся с навыком; без положительного веса у оставшихся — розыгрыша нет.
-      // Ревью калибровки п.7: розыгрыша нет, но порядок остался (все оставшиеся — в order, или у остальных вес 0) —
-      // порядок A→B сохраняется как «priority» (те же «эти первыми по порядку, остальные — прежним рангом»), а не снят
+      // weights and order — only of those remaining with the skill; no positive weight among them — no draw.
+      // When there is no draw but an order remains (all the remaining are in order, or the rest have weight 0),
+      // the order A→B is kept as "priority" (the same "these first in order, the rest by their old rank"), not removed
       const order = (d.order ?? []).filter((id) => here.has(id));
       const weights = Object.fromEntries(Object.entries(d.weights).filter(([id]) => here.has(id)));
       const restIds = [...here].filter((id) => !order.includes(id));
@@ -57,8 +57,9 @@ function withPool(net: SandboxNet, resources: SandboxResource[], why: string): S
 }
 
 /**
- * Без агента эскалаций нет — шаг, куда поток шёл ТОЛЬКО эскалацией (L2), недостижим: его нет и в «только люди»
- * (навыки людей на нём сняты, человек без навыков уходит). Иначе проверка сети отвергла бы вариант.
+ * Without an agent there are no escalations — a step the flow reached ONLY by escalation (L2) is unreachable: it is
+ * absent from "people only" too (people's skills on it are removed, a person with no skills leaves). Otherwise
+ * network validation would reject the variant.
  */
 function dropUnreachable(net: SandboxNet): SandboxNet {
   let cur = net;
@@ -72,7 +73,7 @@ function dropUnreachable(net: SandboxNet): SandboxNet {
   }
 }
 
-/** Три направления; модель без агента пула или без людей рядом с ним — отказ словами. */
+/** Three directions; a model without a pool agent or without people next to it — a refusal in words. */
 export function directionVariants(net: SandboxNet): Record<DirectionId, SandboxNet> | string {
   const pool = net.resources ?? [];
   const agents = pool.filter(isPoolAgent);
@@ -97,13 +98,13 @@ export function directionVariants(net: SandboxNet): Record<DirectionId, SandboxN
 }
 
 /**
- * Вердикт направления по строкам сравнения (база — «только люди»): лучшее из различимо лучших; ни одно не лучше —
- * «агент здесь не нужен» (полноценный результат, ТЗ П3б §1).
+ * Direction verdict from the comparison rows (the base is "people only"): the best of the distinguishably better
+ * ones; none is better — "agent not needed here", which is a full-fledged result.
  */
 export function directionVerdict(rows: ReadonlyArray<{ direction: DirectionId; verdict: string; mean: number; statVerdict?: string }>, metric: string, lowerIsBetter: boolean): string {
   const better = rows.filter((r) => r.direction !== 'people' && r.verdict === 'better');
-  // ревью п.9: различимо лучше, но меньше порога существенности — так и сказать, а не «ни одно не лучше»
-  // (здесь «лучше» с порогом нет ни у кого, значит статистическое «лучше» = «не существенно»; у базы — «неразличимо»)
+  // distinguishably better but below the materiality threshold — say so instead of "none is better"
+  // (nobody is "better" past the threshold here, so a statistical "better" = "not material"; for the base — "indistinguishable")
   const minor = rows.filter((r) => r.statVerdict === 'better');
   if (better.length === 0 && minor.length > 0) {
     return `агент здесь не нужен: ${minor.map((r) => `«${DIRECTION_LABEL[r.direction]}»`).join(' и ')} лучше «только люди» по ${metric}, но не существенно (сдвиг меньше порога --min-effect)`;
