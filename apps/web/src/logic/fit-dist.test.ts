@@ -1,6 +1,6 @@
 /**
- * П5.3 — подбор формы: на выборках с известной формой (сид) побеждает своя, параметры восстанавливаются;
- * хвост назван; константа и малая выборка — без подбора.
+ * Shape fitting: on samples of a known shape (seeded) its own shape wins and the parameters are recovered;
+ * the tail is named; a constant and a small sample — no fit.
  */
 import { describe, it, expect } from 'vitest';
 import { mulberry32, sample } from '@ops/core';
@@ -20,7 +20,7 @@ describe('П5.3: спецфункции', () => {
     expect(digamma(0.5)).toBeCloseTo(-1.9635100260214235, 10);
     expect(trigamma(1)).toBeCloseTo(Math.PI ** 2 / 6, 9);
     expect(trigamma(0.5)).toBeCloseTo(Math.PI ** 2 / 2, 9);
-    // P(1, x) = 1 − e^{−x}; P(3, 2) (ряд) и P(2, 5) (цепная дробь) — по формуле для целого a
+    // P(1, x) = 1 − e^{−x}; P(3, 2) (series) and P(2, 5) (continued fraction) — by the formula for integer a
     expect(gammaP(1, 0.7)).toBeCloseTo(1 - Math.exp(-0.7), 12);
     expect(gammaP(3, 2)).toBeCloseTo(1 - Math.exp(-2) * (1 + 2 + 2), 12);
     expect(gammaP(2, 5)).toBeCloseTo(1 - Math.exp(-5) * (1 + 5), 12);
@@ -49,15 +49,15 @@ describe('П5.3: fitShapes — своя форма побеждает по AIC, 
       expect(r.best.kind).toBe(kind);
       expect(r.best.fits).toBe(true);
       check(r.best.params);
-      // кандидаты — по возрастанию AIC, их четыре
+      // candidates — in ascending AIC, four of them
       expect(r.candidates.map((c) => c.kind).sort()).toEqual(['exponential', 'gamma', 'lognormal', 'weibull']);
       for (let i = 1; i < r.candidates.length; i++) expect(r.candidates[i]!.aic).toBeGreaterThanOrEqual(r.candidates[i - 1]!.aic);
-      // среднее формы ≈ среднему выборки
+      // the mean of the shape ≈ the sample mean
       const m = xs.reduce((a, b) => a + b, 0) / xs.length;
       expect(rel(r.best.mean, m)).toBeLessThan(0.05);
-      // квантиль и CDF согласованы
+      // the quantile and the CDF agree
       for (const p of [0.1, 0.5, 0.95]) expect(r.best.cdf(r.best.quantile(p))).toBeCloseTo(p, 6);
-      // KS — двусторонний, пересчитан независимо: max по точкам выборки |F − i/n| и |(i+1)/n − F|
+      // KS — two-sided, recomputed independently: max over sample points of |F − i/n| and |(i+1)/n − F|
       const s = [...xs].sort((a, b) => a - b);
       let d = 0;
       s.forEach((x, i) => { const f = r.best.cdf(x); d = Math.max(d, f - i / s.length, (i + 1) / s.length - f); });
@@ -91,7 +91,7 @@ describe('П5.3: хвост', () => {
     const xs = draw({ kind: 'gamma', mean: 1, cv: 0.3 }, 10).map((x) => (r0() < 0.03 ? x * 3 : x));
     const r = fitShapes(xs);
     expect(r.tail.underestimates).toBe(true);
-    // занижение умеренное (≈ −30%): порог 15% ловит, а не только грубое
+    // a moderate understatement (≈ −30%): the 15% threshold catches it, not only a gross one
     expect(r.tail.p99GapPct).toBeLessThan(-15);
     expect(r.tail.p99GapPct).toBeGreaterThan(-60);
     expect(r.notes.some((n) => n.startsWith('выбранная форма занижает хвост'))).toBe(true);

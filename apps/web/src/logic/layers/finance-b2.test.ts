@@ -1,6 +1,6 @@
 /**
- * Ревью слияния w3-money (MED): цена сбоя узла без своей цены — ТА ЖЕ «цена одной потерянной», что у потерь
- * экрана денег и отчёта (`losses.ts` lossPricesOf), а не второе определение (`lostPenalty`).
+ * The failure price of a node without its own price is THE SAME "price of one lost job" as for the losses
+ * of the money screen and the report (`losses.ts` lossPricesOf), not a second definition (`lostPenalty`).
  */
 import { describe, it, expect } from 'vitest';
 import { financeFieldsFor, nodeFailureCost, pricesSet } from './finance.js';

@@ -24,17 +24,17 @@ describe('summarize', () => {
   it('bottleneck = узел с макс. вкладом в задержку', () => {
     const toc = CURATED.find((t) => t.id === 't2-toc-bottleneck')!;
     const s = summarize(toc, fullConfig(toc), simulateTask(toc, fullConfig(toc), VISIBLE), 'visible');
-    expect(s.bottleneck).toBe('S2'); // S2 — заложенное горлышко (ρ=0.85)
+    expect(s.bottleneck).toBe('S2'); // S2 is the built-in bottleneck (ρ=0.85)
   });
 });
 
 /*
- * 🔴 Проверка 17.09 (независимый аудитор): ВЕРДИКТ УЧЕНИКА НЕ ВИДЕЛ ПОТЕРЬ.
+ * THE LEARNER'S VERDICT DID NOT SEE LOSSES.
  *
- * Солвер судил по `passRateWithLoss`, а `summarize` — по голому `passRate` из
- * ядра. Задача, прошедшая `validateTask`, теряла 40.8 % спроса и получала
- * «СДАНО»: p95 считается ПО ВЫЖИВШИМ, потерянная заявка его не портит.
- * Сцены собраны руками: среди curated такой нет, а генератор задач пропустит.
+ * The solver judged by `passRateWithLoss`, while `summarize` used the bare `passRate` from
+ * the core. A task that passed `validateTask` lost 40.8 % of demand and got
+ * "PASSED": p95 is computed OVER SURVIVORS, a lost job does not spoil it.
+ * The scenes are assembled by hand: there is none among the curated ones, and the task generator would let it through.
  */
 function lossTask(maxLossRate: number): Task {
   return TaskDSL.parse({
@@ -63,7 +63,7 @@ function lossTask(maxLossRate: number): Task {
   }) as Task;
 }
 
-/** Отказ на входе: единственная станция с буфером, мест нет — заявка не входит. */
+/** A refusal at the entry: a single station with a buffer, no room — the job does not enter. */
 function refuseTask(bufferMax: number): Task {
   return TaskDSL.parse({
     id: 't-refuse-verdict',
@@ -94,7 +94,7 @@ describe('🔴 вердикт ученика считает потери (как
     const t = lossTask(0);
     const cfg = fullConfig(t);
     const s = summarize(t, cfg, simulateTask(t, cfg, VISIBLE), 'visible');
-    // сцена непустая: p95 действительно в SLO и потери действительно есть
+    // the scene is not empty: p95 is really within the SLO and losses really exist
     expect(s.p95).toBeLessThan(t.slo.p95LeadTime);
     expect(s.loss?.share ?? 0).toBeGreaterThan(0.3);
     expect(s.pass).toBe(false);
@@ -118,7 +118,7 @@ describe('🔴 вердикт ученика считает потери (как
   });
 
   it('контроль: достаточный буфер отказов почти не даёт и сдаётся', () => {
-    // M/M/1/K, ρ=0.9, K=61: теория P_K ≈ 0.0002 (при буфере 20 было бы 1.2 % — выше лимита)
+    // M/M/1/K, ρ=0.9, K=61: theory P_K ≈ 0.0002 (with a buffer of 20 it would be 1.2 % — above the limit)
     const t = refuseTask(60);
     const cfg = { servers: { ОКНО: 1 }, buffer: { ОКНО: 60 } };
     const s = summarize(t, cfg, simulateTask(t, cfg, VISIBLE), 'visible');
@@ -128,8 +128,8 @@ describe('🔴 вердикт ученика считает потери (как
 });
 
 /*
- * Б-376: потеря в сводке задачи — базис вердикта солвера (мёртвая очередь + отказ на входе), а не базис экономики
- * (с ушедшими). Числа — бит-в-бит прежней формулы `dlqCount + dropped`; вход — настоящие прогоны `simulateTask`.
+ * The loss in the task summary is the basis of the solver's verdict (dead-letter queue + refusal at the entry), not the basis of the economics
+ * (with abandonments). The numbers are bit for bit the previous formula `dlqCount + dropped`; the input is real `simulateTask` runs.
  */
 describe('Б-376: потеря сводки тренажёра — определение вердикта, числа прежние', () => {
   it('базис назван явно и это базис вердикта, а не экономики', async () => {

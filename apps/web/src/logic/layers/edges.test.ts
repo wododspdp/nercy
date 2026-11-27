@@ -1,5 +1,5 @@
 /**
- * И6 — связи: поток, доля, зона получателя, толщина. Эталон — ручной расчёт из сети и прогона.
+ * Links: flow, share, the receiver's zone, thickness. The reference is a manual calculation from the network and the run.
  */
 import { describe, it, expect } from 'vitest';
 import type { LayerInput, StationMetrics } from './types.js';
@@ -68,16 +68,16 @@ describe('И6: связи', () => {
 
   it('владелец 09.11: без прогона толщина — по схеме (λ × посещения × доля), а не у всех минимальная', () => {
     const none = edgeLooks(inp(null), E);
-    // вход 0.8; A → B 0.2, A → C 0.6; B → выход 0.2, C → выход 0.6
+    // entry 0.8; A → B 0.2, A → C 0.6; B → exit 0.2, C → exit 0.6
     expect(none['s']!.width).toBe(EDGE_W_MAX);
     expect(none['ab']!.width).toBeCloseTo(EDGE_W_MIN + (EDGE_W_MAX - EDGE_W_MIN) * (0.2 / 0.8), 1);
     expect(none['ac']!.width).toBeCloseTo(EDGE_W_MIN + (EDGE_W_MAX - EDGE_W_MIN) * (0.6 / 0.8), 1);
     expect(none['ck']!.width).toBeGreaterThan(none['bk']!.width);
-    // петля: поток по возврату учитывается через посещения (A посещается 1/(1−0.5) = 2 раза)
+    // a loop: the flow on the return edge is counted through visits (A is visited 1/(1−0.5) = 2 times)
     const loop: SandboxNet = { source: { lambda: 1, cv: 1 }, stations: [
       { id: 'A', serviceMean: 0.1, serviceCv: 1, servers: 1, out: [{ to: 'A', prob: 0.5 }, { to: SANDBOX_SINK, prob: 0.5 }] }] };
     const lk = edgeLooks({ ...inp(null), net: loop }, [{ id: 's', source: SANDBOX_SRC, target: 'A' }, { id: 'aa', source: 'A', target: 'A' }, { id: 'ak', source: 'A', target: SANDBOX_SINK }]);
-    // вход 1; A→A = 2 × 0.5 = 1; A→выход = 1 — все три одинаково толстые
+    // entry 1; A→A = 2 × 0.5 = 1; A→exit = 1 — all three equally thick
     expect(lk['aa']!.width).toBe(lk['s']!.width);
     expect(lk['ak']!.width).toBe(lk['s']!.width);
   });

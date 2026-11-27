@@ -15,7 +15,7 @@ import {
 import { BUILTINS } from './builtins.js';
 import { convert, parseUnit, sameDims } from './units.js';
 
-/* ── помощники ─────────────────────────────────────────────────────────── */
+/* ── helpers ─────────────────────────────────────────────────────────── */
 
 function ast(src: string): Ast {
   const r = parseFormula(src);
@@ -33,7 +33,7 @@ function unit(text: string): Unit {
   return r;
 }
 
-/** Мир для единиц: путь «a.b.c» → единица. */
+/** A world for units: path "a.b.c" → unit. */
 function unitsOf(map: Record<string, string>): (p: string[]) => Unit | VarError {
   return (p) => {
     const k = p.join('.');
@@ -42,7 +42,7 @@ function unitsOf(map: Record<string, string>): (p: string[]) => Unit | VarError 
   };
 }
 
-/** Мир для значений (канонические единицы). */
+/** A world for values (canonical units). */
 function envOf(vals: Record<string, number | number[]>): EvalEnv {
   const get = (p: string[]) => {
     const k = p.join('.');
@@ -79,7 +79,7 @@ function isErr(x: unknown): x is VarError {
   return typeof x === 'object' && x !== null && 'code' in x;
 }
 
-/* ── разбор ────────────────────────────────────────────────────────────── */
+/* ── parsing ────────────────────────────────────────────────────────────── */
 
 describe('разбор: приоритеты и ассоциативность', () => {
   it('* сильнее +', () => {
@@ -119,7 +119,7 @@ describe('разбор: приоритеты и ассоциативность',
     expect(num('not 0')).toBe(1);
     expect(num('!1 || 1 && 1')).toBe(1);
     expect(num('1 > 2 ? 10 : 20')).toBe(20);
-    expect(num('0 ? 1 : 0 ? 2 : 3')).toBe(3); // правоассоц.
+    expect(num('0 ? 1 : 0 ? 2 : 3')).toBe(3); // right-associative
     expect(num('1 + 1 > 1 ? 5 : 6')).toBe(5);
     expect(num('not 1 > 2')).toBe(1); // not (1 > 2)
   });
@@ -186,7 +186,7 @@ describe('безопасность: опасное не исполняется',
       if (!r.ok) expect(['unknown-fn', 'parse']).toContain(r.error.code);
     }
     expect(perr('eval(1)').code).toBe('unknown-fn');
-    expect(perr('toString(1)').code).toBe('unknown-fn'); // прототип Object не белый список
+    expect(perr('toString(1)').code).toBe('unknown-fn'); // the Object prototype is not a whitelist
   });
   it('constructor / __proto__ / prototype — запрещённые имена в любом сегменте', () => {
     for (const s of ['constructor', '__proto__', 'a.constructor', 'x.__proto__.y', 'prototype', 'constructor(1)', 'a.constructor.constructor("x")']) {
@@ -199,12 +199,12 @@ describe('безопасность: опасное не исполняется',
     }
   });
   it('прототипные ключи не читаются из env: вызов идёт только по собственным ключам', () => {
-    // «fn» с прототипом, у которого есть злая функция: она не должна вызваться
+    // "fn" with a prototype that has an evil function: it must not be called
     let called = false;
     const proto = { evil: { ...BUILTINS.abs!, call: () => ((called = true), 666) } };
     const fns = Object.assign(Object.create(proto), BUILTINS);
     expect(parseFormula('evil(1)', fns).ok).toBe(false);
-    // даже если дерево собрано в обход разборщика — вычислитель тоже не пойдёт в прототип
+    // even if the tree is assembled bypassing the parser — the evaluator does not go into the prototype either
     const r = evaluate({ t: 'call', name: 'evil', args: [{ t: 'num', v: 1 }] }, { value: () => 0, fn: fns });
     expect(isErr(r) && r.code).toBe('unknown-fn');
     expect(called).toBe(false);
@@ -248,7 +248,7 @@ describe('лимиты длины и глубины', () => {
   });
 });
 
-/* ── ключ формулы ──────────────────────────────────────────────────────── */
+/* ── the formula key ──────────────────────────────────────────────────────── */
 
 describe('formulaKey — поиск дублей', () => {
   const key = (s: string) => formulaKey(ast(s));
@@ -272,7 +272,7 @@ describe('formulaKey — поиск дублей', () => {
   });
 });
 
-/* ── единицы ───────────────────────────────────────────────────────────── */
+/* ── units ───────────────────────────────────────────────────────────── */
 
 describe('проверка единиц', () => {
   const W = {
@@ -313,8 +313,8 @@ describe('проверка единиц', () => {
     expect(dims('hours ^ 2', W)).toEqual({ T: 2 });
     expect(dims('area ^ 0.5', W)).toEqual({ T: 1 });
     expect(dims('hours ^ (1 + 1)', W)).toEqual({ T: 2 });
-    expect((dims('hours ^ share', W) as VarError).code).toBe('unit-mismatch'); // переменный показатель у размерного
-    expect(dims('(1 + share) ^ share', W)).toEqual({}); // безразмерное основание — можно
+    expect((dims('hours ^ share', W) as VarError).code).toBe('unit-mismatch'); // a variable exponent on a dimensional quantity
+    expect(dims('(1 + share) ^ share', W)).toEqual({}); // a dimensionless base — allowed
     expect((dims('share ^ hours', W) as VarError).code).toBe('unit-mismatch');
   });
   it('сравнение даёт безразмерное; and/or только над условиями', () => {
@@ -370,9 +370,9 @@ describe('сигнатуры builtins', () => {
   });
   it('очереди: частоты λ, μ; время ожидания — время', () => {
     expect(dims('mmc_wq(lam, mu, 2)', W)).toEqual({ T: 1 });
-    // c в исполнителях требует μ «на исполнителя» — иначе λ/(c·μ) не безразмерно (решение 30.09)
+    // c in performers requires μ "per performer" — otherwise λ/(c·μ) is not dimensionless
     expect((dims('mmc_wq(lam, mu, staff)', W) as VarError).code).toBe('unit-mismatch');
-    expect((dims('mmc_wq(lamr, mu, 2)', W) as VarError).code).toBe('unit-mismatch'); // частоты разных видов
+    expect((dims('mmc_wq(lamr, mu, 2)', W) as VarError).code).toBe('unit-mismatch'); // rates of different kinds
     expect((dims('mmc_wq(hours, mu, 2)', W) as VarError).code).toBe('unit-mismatch');
     expect(dims('utilization(lam, mu, 2)', W)).toEqual({});
     expect(dims('kingman_wq(share, 1, 1, hours)', W)).toEqual({ T: 1 });
@@ -397,11 +397,11 @@ describe('сигнатуры builtins', () => {
   });
 });
 
-/* ── вычисление ────────────────────────────────────────────────────────── */
+/* ── evaluation ────────────────────────────────────────────────────────── */
 
 describe('вычисление в канонических единицах', () => {
   it('ставка × время: 3000 деньги/мес на 90 мин → канон', () => {
-    // вызывающий переводит в канон: деньги/мес → деньги/ч, мин → ч
+    // the caller converts to canonical: money/month → money/h, min → h
     const rate = convert(3000, unit('деньги/мес'), unit('деньги/ч')) as number;
     const t = convert(90, unit('мин'), unit('ч')) as number;
     const r = num('rate * t', { rate, t });
@@ -439,23 +439,23 @@ describe('вычисление в канонических единицах', ()
   });
   it('обёртки analytic: little, erlang_c, mmc_wq, kingman', () => {
     expect(num('little(2, 3)')).toBe(6);
-    // M/M/1 через mmc_wq(λ=0.5, μ=1, c=1): Wq = ρ/(μ−λ) = 1
+    // M/M/1 through mmc_wq(λ=0.5, μ=1, c=1): Wq = ρ/(μ−λ) = 1
     expect(num('mmc_wq(0.5, 1, 1)')).toBeCloseTo(1, 12);
-    // Kingman при Ca²=Cs²=1 = M/M/1: ρ/(1−ρ)·τ = 1
+    // Kingman at Ca²=Cs²=1 = M/M/1: ρ/(1−ρ)·τ = 1
     expect(num('kingman_wq(0.5, 1, 1, 1)')).toBeCloseTo(1, 12);
-    // Erlang C при c=1 = ρ
+    // Erlang C at c=1 = ρ
     expect(num('erlang_c(0.5, 1)')).toBeCloseTo(0.5, 12);
   });
   it('analytic бросает → domain, а не исключение', () => {
-    expect((calc('erlang_c(2, 1.5)') as VarError).code).toBe('domain'); // дробные серверы
+    expect((calc('erlang_c(2, 1.5)') as VarError).code).toBe('domain'); // fractional servers
     expect((calc('mmc_wq(2, 1, 1)') as VarError).code).toBe('domain'); // ρ ≥ 1
   });
   it('локальные: utilization, flow_efficiency, cv, backlog_clear_time', () => {
     expect(num('utilization(6, 2, 4)')).toBeCloseTo(0.75, 12);
-    expect(num('utilization(10, 2, 4)')).toBeCloseTo(1.25, 12); // перегрузку ПОКАЗЫВАЕМ
+    expect(num('utilization(10, 2, 4)')).toBeCloseTo(1.25, 12); // overload IS SHOWN
     expect(num('flow_efficiency(2, 8)')).toBe(0.25);
     expect(num('cv(3, 12)')).toBe(0.25);
-    // λ=10 шт/ч, простой 2 ч, c=3, μ=5 шт/ч: 10·2/(15−10) = 4 ч
+    // λ=10 units/h, downtime 2 h, c=3, μ=5 units/h: 10·2/(15−10) = 4 h
     expect(num('backlog_clear_time(10, 2, 3, 5)')).toBe(4);
     expect((calc('backlog_clear_time(15, 2, 3, 5)') as VarError).code).toBe('domain');
   });
@@ -487,9 +487,9 @@ describe('скобки: показ обратим', () => {
     const g = parseFormula('t + (x + 5)');
     const f = parseFormula('t + x + 5');
     if (!g.ok || !f.ok) throw new Error('разбор');
-    // смысл от скобок больше не зависит (чисел без единиц нет) — ключ дублей их не различает
+    // the meaning no longer depends on parentheses (there are no unitless numbers) — the duplicate key does not distinguish them
     expect(formulaKey(g.ast)).toBe(formulaKey(f.ast));
-    // минус перед группой: «t + -(x + 5)» — это «t − (x + 5)», а не «t − x − 5»
+    // a minus before a group: "t + -(x + 5)" is "t − (x + 5)", not "t − x − 5"
     const k = (src: string): string => { const r = parseFormula(src); if (!r.ok) throw new Error(src); return formulaKey(r.ast); };
     expect(k('t + -(x + 5)')).toBe(k('t - (x + 5)'));
     expect(k('t + -(x + 5)')).toBe(k('t - x - 5'));
@@ -498,8 +498,8 @@ describe('скобки: показ обратим', () => {
 
 
 /*
- * Край округления (узкая проверка ca35014): допуск на хвост арифметики не смеет расти с числом.
- * Точный ответ — в целых числах по десятичной записи, которую ввёл человек.
+ * The rounding edge: the tolerance for the arithmetic tail must not grow with the number.
+ * The exact answer is in integers from the decimal notation the person entered.
  */
 describe('floor/ceil/round: хвост снимается, честные дроби больших чисел целы', () => {
   const call = (name: string, ...a: number[]): number => BUILTINS[name]!.call(a) as number;
@@ -511,7 +511,7 @@ describe('floor/ceil/round: хвост снимается, честные дро
     expect(call('ceil', 100000000.000001)).toBe(100000001);
     expect(call('round', 123456789.123449, 4)).toBe(123456789.1234);
     expect(call('round', 782661151.344313, 5)).toBe(782661151.34431);
-    // проверка 0842a20: 15-значные у края целого и «.5»/хвосты при больших значениях
+    // 15-digit values at the edge of an integer and ".5"/tails at large values
     expect(call('floor', 599999999.999999)).toBe(599999999);
     expect(call('ceil', 536870913.000001)).toBe(536870914);
     expect(call('floor', 12345.9999999999)).toBe(12345);
@@ -535,7 +535,7 @@ describe('floor/ceil/round: хвост снимается, честные дро
     const rnd = (): number => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
     const miss: string[] = [];
     for (let i = 0; i < 4000; i++) {
-      const mag = 10 ** (1 + Math.floor(rnd() * 9)); // 10 … 1e9 (15 значащих цифр у 1e9)
+      const mag = 10 ** (1 + Math.floor(rnd() * 9)); // 10 … 1e9 (15 significant digits at 1e9)
       const micro = BigInt(Math.floor(rnd() * mag)) * 1000000n + BigInt(Math.floor(rnd() * 1000000)); // x · 1e6
       const x = Number(micro) / 1e6;
       const fl = micro / 1000000n;
@@ -544,7 +544,7 @@ describe('floor/ceil/round: хвост снимается, честные дро
       for (let k = 0; k <= 5; k++) {
         const unit = 10n ** BigInt(6 - k);
         const rest = micro % unit;
-        if (rest * 2n === unit) continue; // ровно «.5» — зависит от двоичной записи, не судим
+        if (rest * 2n === unit) continue; // exactly ".5" — depends on the binary representation, not judged
         const q = micro / unit + (rest * 2n > unit ? 1n : 0n);
         const want = Number(q) / 10 ** k;
         if (call('round', x, k) !== want) miss.push(`round(${x}, ${k}) = ${call('round', x, k)} ≠ ${want}`);

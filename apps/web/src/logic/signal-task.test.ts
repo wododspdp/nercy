@@ -6,7 +6,7 @@ import {
 
 const SEEDS = Array.from({ length: 120 }, (_, i) => 5000 + i * 23);
 
-/** passRate политики, заданной КОДОМ, на наборах. */
+/** passRate of a policy given by CODE, over the sets. */
 function passRate(policy: (s: SignalSeries) => SignalAnswer): number {
   let pass = 0;
   for (const seed of SEEDS) {
@@ -37,7 +37,7 @@ describe('Ф30 · М30.2: набор гарантирует, что обе ко�
   });
 
   it('«угадываю направление, но всегда вижу сдвиг» тоже не проходит', () => {
-    // даже зная знак сдвига, но не умея отличить стабильный ряд — провал
+    // even knowing the sign of the shift but unable to tell a stable series — a failure
     expect(passRate((s) => (s.truth === 'stable' ? 'up' : s.truth))).toBe(0);
   });
 
@@ -54,7 +54,7 @@ describe('Ф30 · М30.2: задачи РЕШАЕМЫ — сигнал есть 
         const seen = whatChartSees(s);
         expect(seen.detected).toBe(true);
         expect(seen.firstSignalAt).not.toBeNull();
-        // сигнал приходит НЕ раньше самого сдвига
+        // the signal comes NO earlier than the shift itself
         expect(seen.firstSignalAt!).toBeGreaterThanOrEqual(s.shiftAt!);
       }
     }
@@ -74,7 +74,7 @@ describe('Ф30 · М30.2: задачи РЕШАЕМЫ — сигнал есть 
     const s = generateSignalSeries(42, 'stable', { length: 400, center: 100, sigma: 5 });
     const half = Math.floor(s.values.length / 2);
     const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
-    // уровень первой и второй половины не расходится — сдвига нет
+    // the levels of the first and second halves do not diverge — there is no shift
     expect(Math.abs(mean(s.values.slice(0, half)) - mean(s.values.slice(half)))).toBeLessThan(2);
     expect(s.shiftAt).toBeUndefined();
   });

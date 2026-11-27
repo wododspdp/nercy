@@ -16,7 +16,7 @@ import {
   type SandboxNet,
 } from './sandbox.js';
 
-/** Само-петля отказов: S1 → SINK (1−p) / S1 → S1 (p, с политикой повторов). */
+/** A failure self-loop: S1 → SINK (1−p) / S1 → S1 (p, with a retry policy). */
 function loopNet(p: number, maxAttempts: number): SandboxNet {
   return {
     source: { lambda: 0.4, cv: 1 },
@@ -38,7 +38,7 @@ describe('Ф29 конструктор: политика повторов в по
     const m = 3;
     const v = visitRatios(loopNet(p, m))['S1']!;
     expect(v).toBeCloseTo(expectedAttempts(p, m + 1), 10); // 1.417
-    expect(v).toBeLessThan(1 / (1 - p)); // бесконечная петля дала бы 1.4286 — завышение
+    expect(v).toBeLessThan(1 / (1 - p)); // an infinite loop would give 1.4286 — an overstatement
   });
 
   it('чем больше попыток, тем ближе к бесконечной петле — и тем меньше уходит в DLQ', () => {
@@ -57,7 +57,7 @@ describe('Ф29 конструктор: политика повторов в по
 });
 
 describe('Ф29 конструктор (ревью): коррекция только для само-петли', () => {
-  /** A → B с политикой; B восьмисерверная и отказать не может — утечки в DLQ нет вовсе. */
+  /** A → B with a policy; B has eight servers and cannot fail — there is no leak into the DLQ at all. */
   const directNet = (prob: number, maxAttempts: number): SandboxNet => ({
     source: { lambda: 0.5, cv: 1 },
     stations: [
@@ -73,7 +73,7 @@ describe('Ф29 конструктор (ревью): коррекция толь�
   });
 
   it('на прямом ребре visit ratio = prob, а не заниженный p_eff', () => {
-    // ревью-2: подстановка p_eff туда занижала λ и ρ downstream до 47%
+    // substituting p_eff there understated downstream λ and ρ by up to 47%
     for (const [p, m] of [[0.6, 1], [0.9, 1], [0.5, 2]] as const) {
       expect(visitRatios(directNet(p, m))['B']!).toBeCloseTo(p, 10);
     }
@@ -85,7 +85,7 @@ describe('Ф29 конструктор (ревью): коррекция толь�
     const vDes = rs.reduce((a, r) => a + (r.stations.find((s) => s.id === 'B')?.served ?? 0), 0) /
       rs.reduce((a, r) => a + r.arrivals, 0);
     expect(rs.every((r) => r.dlqCount === 0 && r.retry.rejected === 0)).toBe(true);
-    expect(Math.abs(vDes - visitRatios(net)['B']!) / vDes).toBeLessThan(0.05); // было расхождение 37.6%
+    expect(Math.abs(vDes - visitRatios(net)['B']!) / vDes).toBeLessThan(0.05); // the divergence was 37.6%
   });
 
   it('само-петля коррекцию сохраняет (там prob — вероятность ОТКАЗА)', () => {
@@ -102,8 +102,8 @@ describe('Ф29 конструктор (ревью): коррекция толь�
 
 describe('Ф29 конструктор (ревью): бюджет событий видит повторы', () => {
   it('сеть с лавиной повторов больше не проскакивает гейт', () => {
-    // ревью-3: оценка занижала нагрузку в 13 раз — сеть проходила валидацию и давала
-    // ~8 млн событий при бюджете 2 млн (риск фриза вкладки)
+    // the estimate understated the load by a factor of 13 — the network passed validation and gave
+    // ~8 M events at a budget of 2 M (a risk of a tab freeze)
     const net: SandboxNet = {
       source: { lambda: 5, cv: 1 },
       stations: [
@@ -157,7 +157,7 @@ describe('Ф29 конструктор: мост в движок', () => {
 describe('Ф29 конструктор: валидация и пресет', () => {
   it('повторы без паузы получают предупреждение, а не молчание', () => {
     const net = loopNet(0.3, 3);
-    net.stations[0]!.out[1]!.retry = { maxAttempts: 3 }; // без backoff
+    net.stations[0]!.out[1]!.retry = { maxAttempts: 3 }; // without backoff
     const issues = validateSandbox(net);
     expect(issues.some((i) => i.severity === 'warn' && i.text.includes('сгорают в один момент'))).toBe(true);
     expect(issues.filter((i) => i.severity === 'error')).toHaveLength(0);
@@ -179,7 +179,7 @@ describe('Ф29 конструктор: валидация и пресет', () =
 
     const cfg = { seed: 4711, R: 6, warmup: 2_000, horizon: 30_000 };
     const storm = replicate(toNetworkCfg(net), cfg);
-    // лечение: тот же стенд с экспоненциальным backoff и полным джиттером
+    // the cure: the same setup with exponential backoff and full jitter
     const cured = structuredClone(net) as SandboxNet;
     cured.stations[0]!.out[0]!.retry = {
       maxAttempts: 4,
@@ -203,7 +203,7 @@ describe('Ф29 конструктор: сохранность при экспо�
     };
     const back = importSandbox(exportSandbox(net)).net;
     expect(back.stations[0]!.out[1]!.retry).toEqual(net.stations[0]!.out[1]!.retry);
-    // и физика та же: сеть после round-trip строит тот же конфиг движка
+    // and the physics is the same: the network after a round trip builds the same engine config
     expect(toNetworkCfg(back)).toEqual(toNetworkCfg(net));
   });
 

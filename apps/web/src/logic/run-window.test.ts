@@ -1,18 +1,18 @@
 /**
- * Ф51-Б2, ДОЛГ: РЕКОМЕНДАЦИЮ ПРОГРЕВА НЕЧЕМ БЫЛО ПРИМЕНИТЬ.
+ * THE WARM-UP RECOMMENDATION COULD NOT BE APPLIED.
  *
- * Диагностика меряет, что дефолтного прогрева не хватает (на ρ=0.95 нужно ≈2 850
- * против 1 000), но прогрев жил в сторе константой без сеттера — то есть диагноз
- * можно было прочитать и нельзя было исполнить.
+ * The diagnostics measures that the default warm-up is not enough (at ρ=0.95 ≈2 850 is needed
+ * against 1 000), but the warm-up lived in the store as a constant without a setter — i.e. the diagnosis
+ * could be read and could not be acted on.
  *
- * Здесь замки на исполнение, а не на текст: после применения ПРОГОН РЕАЛЬНО
- * идёт по другому окну, и это видно в шапке выгрузки. Проверка «в сторе лежит
- * число» ничего не доказывала бы: между стором и движком стоит `run()`, который
- * сам собирает `RunCfg`, — ровно там применение и могло потеряться.
+ * The locks here are on the execution, not on the text: after applying, THE RUN REALLY
+ * goes over another window, and this is visible in the export header. A check "the store holds
+ * a number" would prove nothing: between the store and the engine stands `run()`, which
+ * assembles `RunCfg` itself — exactly where the application could get lost.
  *
- * Сама кнопка проверяется живым браузером (CDP): она появляется только после
- * запуска диагностики, то есть требует клика, а серверный рендер отдаёт
- * начальное состояние стора и локальный `useState` панели равен null.
+ * The button itself is checked in a live browser: it appears only after
+ * the diagnostics is started, i.e. requires a click, while a server render gives
+ * the initial store state and the panel's local `useState` is null.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { simulate } from '@ops/core';
@@ -30,8 +30,8 @@ describe('Ф51-Б2: окно прогона задаётся человеком 
       warmup: SANDBOX_DEFAULTS.warmup,
       horizon: SANDBOX_DEFAULTS.horizon,
       result: null,
-      // добор точности — не предмет файла (его стерегут precision/rep-pool/compare-auto/ops-run): с ним этот файл
-      // 16 с вместо 0,5 с, под нагрузкой полного прогона — за порог 15 с (замер 16.11)
+      // adding replications for precision is not the subject of this file (precision/rep-pool/compare-auto/ops-run guard it): with it this file takes
+      // 16 s instead of 0.5 s, and under the load of the full run exceeds the 15 s limit
       autoPrecision: false,
     });
   });
@@ -48,24 +48,24 @@ describe('Ф51-Б2: окно прогона задаётся человеком 
     expect(before.meta.warmup).toBe(1_000);
 
     S().setRunWindow(2_850, 2_850 + window0);
-    // результат старого окна обязан умереть: иначе на экране числа двух прогонов
+    // the result of the old window must die: otherwise the screen shows numbers of two runs
     expect(S().result).toBeNull();
 
     await S().run();
     const after = S().result!;
     expect(after.meta.warmup).toBe(2_850);
     expect(after.meta.horizon).toBe(2_850 + window0);
-    // окно наблюдения уцелело — за честный старт не заплачено точностью
+    // the observation window survived — the honest start was not paid for with precision
     expect(after.meta.horizon - after.meta.warmup).toBe(window0);
-    // и это ДРУГОЙ прогон, а не тот же самый с переписанной шапкой
+    // and this is ANOTHER run, not the same one with a rewritten header
     expect(after.ctx.reps[0]!.leadMean).not.toBe(before.ctx.reps[0]!.leadMean);
 
     /**
-     * 🔴 НЕЗАВИСИМЫЙ МАРШРУТ. Проверка выше слепа к подмене самого прогрева:
-     * мутация «движок зовётся с дефолтным warmup» её ПЕРЕЖИЛА — горизонт-то
-     * поменялся, и числа честно разошлись. Поэтому результат стора сверяется с
-     * прямым вызовом движка на ТОМ ЖЕ окне: совпадение бит-в-бит доказывает, что
-     * прогон шёл именно по заявленному прогреву, а не по константе.
+     * AN INDEPENDENT ROUTE. The check above is blind to a substitution of the warm-up itself:
+     * the mutation "the engine is called with the default warmup" SURVIVED it — the horizon
+     * did change, and the numbers honestly diverged. So the store result is compared with
+     * a direct engine call on THE SAME window: a bit-for-bit match proves that
+     * the run went over exactly the declared warm-up, not over a constant.
      */
     const direct = simulate(toNetworkCfg(S().net), {
       seed: S().seed,
@@ -87,8 +87,8 @@ describe('Ф51-Б2: окно прогона задаётся человеком 
     await S().run();
     const long = S().result!.ctx.reps[0]!.leadMean;
 
-    // если прогон берёт прогрев из константы, оба числа совпадут бит-в-бит:
-    // seed, сеть и горизонт здесь одинаковы, отличается ТОЛЬКО прогрев
+    // if the run takes the warm-up from a constant, both numbers match bit for bit:
+    // seed, network and horizon are the same here, ONLY the warm-up differs
     expect(long).not.toBe(short);
   });
 
@@ -97,7 +97,7 @@ describe('Ф51-Б2: окно прогона задаётся человеком 
     expect(S().warmup).toBe(9_000);
     expect(S().horizon).toBe(9_000 + MIN_OBSERVED_WINDOW);
     expect(S().message).toContain('горизонт поднят');
-    // молчаливый кламп был бы хуже отказа: человек считал бы, что мерит 9000
+    // a silent clamp would be worse than a refusal: the person would think they measure 9000
     expect(S().message).toContain(String(9_000 + MIN_OBSERVED_WINDOW));
   });
 
@@ -105,7 +105,7 @@ describe('Ф51-Б2: окно прогона задаётся человеком 
     S().setRunWindow(2_000, 9_000);
     expect(S().message).toContain('2000');
     expect(S().message).toContain('9000');
-    expect(S().message).toContain('7000'); // наблюдение
+    expect(S().message).toContain('7000'); // observation
   });
 
   it('мусор на входе не двигает окно (нечисло — не «ноль»)', () => {
@@ -119,7 +119,7 @@ describe('Ф51-Б2: окно прогона задаётся человеком 
   it('смена окна пересчитывает бюджет событий, а не оставляет чужой', () => {
     const before = S().issues;
     S().setRunWindow(0, 4_000_000);
-    // на огромном горизонте валидатор обязан заговорить о бюджете
+    // on a huge horizon the validator must speak up about the budget
     expect(S().issues).not.toEqual(before);
     expect(JSON.stringify(S().issues)).toMatch(/событ|бюджет/i);
   });

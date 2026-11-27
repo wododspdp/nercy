@@ -1,6 +1,6 @@
 /**
- * П7 «Запасы»: симулятор против точных формул (`@ops/analytic` inventory-exact) и законов.
- * Детерминированные случаи — равенство до 1e-9 (окно учёта = целое число циклов); случайные — по SE повторов.
+ * Inventory: the simulator against exact formulas (`@ops/analytic` inventory-exact) and laws.
+ * Deterministic cases — equality to 1e-9 (the accounting window = an integer number of cycles); random ones — by the SE of replications.
  */
 import { describe, it, expect } from 'vitest';
 import { deterministicRQ, exactSsPoissonL0, exactBaseStockPoisson, eoq } from '@ops/analytic';
@@ -33,7 +33,7 @@ describe('П7 запасы: (R,Q) при постоянном спросе = т�
     expect(m(r, 'ordersPerPeriod')).toBeCloseTo(0.1, 9);
     expect(m(r, 'fillRate')).toBe(1);
     expect(m(r, 'readyRate')).toBe(1);
-    // деньги: хранение h·середина, капитал c·середина, закупка c·d
+    // money: holding h·midpoint, capital c·midpoint, purchasing c·d
     expect(m(r, 'costHolding')).toBeCloseTo(50, 9);
     expect(m(r, 'capital')).toBeCloseTo(100, 9);
     expect(m(r, 'costPurchase')).toBeCloseTo(20, 9);
@@ -44,7 +44,7 @@ describe('П7 запасы: (R,Q) при постоянном спросе = т�
     const r = det(30, 100, 2, 'backorder', 60 + 1000);
     expect(m(r, 'avgOnHandMid')).toBeCloseTo(60, 9);
     expect(m(r, 'avgOnHandEnd')).toBeCloseTo(55, 9);
-    // несколько заказов в пути одновременно (Q/d < L+1) — формула та же
+    // several orders in transit at once (Q/d < L+1) — the formula is the same
     const r2 = det(50, 20, 4, 'backorder', 60 + 1000);
     const x2 = deterministicRQ(10, 4, 50, 20, 'backorder');
     expect(m(r2, 'avgOnHandMid')).toBeCloseTo(x2.avgOnHandMid, 9);
@@ -107,7 +107,7 @@ describe('П7 запасы: (s,S), Пуассон, срок 0 — против �
   }
   it('сверка различает: точное значение для S = 9 отличается от симуляции S = 10 больше допуска', () => {
     const y = exactSsPoissonL0(4, 3, 9);
-    expect(Math.abs(y.readyRate - x.readyRate)).toBeGreaterThan(0.008); // вдвое шире допуска сверки
+    expect(Math.abs(y.readyRate - x.readyRate)).toBeGreaterThan(0.008); // twice as wide as the reconciliation tolerance
   });
 });
 
@@ -167,8 +167,8 @@ describe('П7 запасы: дефицит при нулевом запасе и
     expect(m(r, 'lostPerPeriod')).toBe(0);
   });
   it('«без отложенных» ≠ «без нехватки»: отложенное переживает период с нулевым спросом', () => {
-    // заказов нет, спрос 0 или 5 поровну: после первого ненулевого спроса отложенное есть всегда,
-    // а без нехватки — каждый период с нулевым спросом (≈ половина)
+    // no orders, demand 0 or 5 equally: after the first non-zero demand there is always a backlog,
+    // and without a shortage — every period with zero demand (≈ half)
     const r = simulateInventory(inp({ periods: 4000, replications: 1, seed: 3, initialStock: 0, demand: { kind: 'discrete', values: [0, 5], probs: [0.5, 0.5] }, leadTime: { kind: 'const', value: 1 }, policy: { kind: 'RQ', reorderPoint: -1_000_000, orderQty: 1 }, shortage: 'backorder' }));
     expect(m(r, 'noBacklogShare')).toBeLessThan(0.01);
     expect(Math.abs(m(r, 'readyRate') - 0.5)).toBeLessThan(0.04);
@@ -181,13 +181,13 @@ describe('П7 запасы: дефицит при нулевом запасе и
     expect(m(r, 'lostPerPeriod')).toBeCloseTo(10 / 6, 9);
     expect(m(r, 'costWriteOff')).toBeCloseTo(4 * 50 / 6, 9);
     expect(r.assumptions).toContain('money.writeOffCost = unitCost (условно)');
-    // годность с запасом (T ≥ Q/d) — списаний нет
+    // shelf life with a margin (T ≥ Q/d) — no write-offs
     const r2 = simulateInventory(inp({ periods: 600, replications: 1, demand: { kind: 'const', value: 10 }, leadTime: { kind: 'const', value: 0 }, policy: { kind: 'RQ', reorderPoint: 0, orderQty: 100 }, shortage: 'lost', shelfLife: 10 }));
     expect(m(r2, 'writeOffPerPeriod')).toBe(0);
   });
   it('FIFO: при нескольких партиях на руках первой уходит старая — свежий подвоз не губит остаток', () => {
-    // 25 на старте, каждый период подвоз 10 и спрос 10: при FIFO старая партия расходуется к t=2 — списаний нет;
-    // при LIFO старая (25) пролежала бы до срока и ушла бы в списание
+    // 25 at the start, every period a delivery of 10 and a demand of 10: under FIFO the old batch is used up by t=2 — no write-offs;
+    // under LIFO the old one (25) would lie until expiry and be written off
     const r = simulateInventory(inp({ periods: 200, replications: 1, initialStock: 25, demand: { kind: 'const', value: 10 }, leadTime: { kind: 'const', value: 0 }, policy: { kind: 'RQ', reorderPoint: 20, orderQty: 10 }, shortage: 'lost', shelfLife: 3 }));
     expect(m(r, 'writeOffPerPeriod')).toBe(0);
     expect(m(r, 'fillRate')).toBe(1);
@@ -210,7 +210,7 @@ describe('П7 запасы: дефицит при нулевом запасе и
     expect(m(r, 'unitsOrderedPerPeriod')).toBeCloseTo(10, 12);
     expect(m(r, 'avgOnHandEnd')).toBeCloseTo(20, 12);
     expect(m(r, 'fillRate')).toBe(1);
-    // фаза: пересмотр в t = 0, 5, 10, … — за t = 0…2 ровно один заказ на 10 (в t = 0)
+    // phase: review at t = 0, 5, 10, … — over t = 0…2 exactly one order of 10 (at t = 0)
     const r3 = simulateInventory(inp({ periods: 3, replications: 1, initialStock: 50, reviewEvery: 5, demand: { kind: 'const', value: 10 }, leadTime: { kind: 'const', value: 0 }, policy: { kind: 'sS', s: 45, S: 50 }, shortage: 'backorder' }));
     expect(m(r3, 'unitsOrderedPerPeriod') * 3).toBeCloseTo(10, 12);
   });

@@ -1,10 +1,10 @@
 /**
- * П2 шаг 2.5 — совместные ресурсы в песочнице: поле `assets` у сети и `needs` у шага по всем слоям
- * (тип → копия → проверка → движок → файл → пакет). Физику стерегут замки ядра (`packages/core/src/assets.test.ts`).
+ * Shared resources in the sandbox: the network's `assets` field and the step's `needs` across all layers
+ * (type → copy → check → engine → file → bundle). The physics is guarded by the core locks (`packages/core/src/assets.test.ts`).
  *
- * Известные ответы (принцип 4):
- *   • без поля / пустой набор — прогон бит-в-бит как прежде;
- *   • 2 врача + 1 кабинет — M/M/1 по кабинету: Wq = ρ/(μ−λ) (±6%).
+ * Known answers:
+ *   • without the field / an empty set — the run is bit for bit as before;
+ *   • 2 doctors + 1 room — M/M/1 by the room: Wq = ρ/(μ−λ) (±6%).
  */
 import { describe, it, expect } from 'vitest';
 import { isDeepStrictEqual } from 'node:util';
@@ -56,7 +56,7 @@ describe('П2.5 песочница: совместные ресурсы', () => 
     const n = addStation(n0, 'S');
     expect(n.assets).toEqual([{ id: 'room', capacity: 1 }]);
     expect(n.stations[0]!.needs).toEqual(['room']);
-    // копия глубокая: правка новой сети не трогает старую (иначе ↶ отмена возвращала бы уже изменённое)
+    // the copy is deep: editing the new network does not touch the old one (otherwise ↶ undo would return the already changed one)
     n.stations[0]!.needs!.push('x');
     n.assets![0]!.capacity = 9;
     expect(n0.stations[0]!.needs).toEqual(['room']);
@@ -94,7 +94,7 @@ describe('П2.5 песочница: совместные ресурсы', () => 
     broken.model.assets[0]!.failure['mtbf'] = 9;
     expect(checkPackageShape(broken).ok).toBe(false);
     expect(errors(clinic({ assets: [{ id: 'room', capacity: 1, failure: { up: { kind: 'exponential', mean: 0 }, down: { kind: 'exponential', mean: 1 } } }] })).join()).toMatch(/поломки/);
-    // поломки и окна — события сверх потока: бюджет растёт (гейт против фриза вкладки не занижен)
+    // breakdowns and windows are events on top of the flow: the budget grows (the gate against a tab freeze is not understated)
     const plain = clinic();
     expect(estimateEventCount(n, 10_000, 2)).toBeGreaterThan(estimateEventCount(plain, 10_000, 2) + 2 * (10_000 / 10) * 3 - 1);
   });

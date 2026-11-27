@@ -9,14 +9,14 @@ import {
   type ScenarioSpec, type ScenarioRunCfg, type ScenarioSetRun,
 } from './scenarios.js';
 
-/* ═══════════════════════ сети для сравнения ═══════════════════════ */
+/* ═══════════════════════ networks for comparison ═══════════════════════ */
 
 const one = (serviceMean: number, servers = 1, serviceCv = 1): SandboxNet => ({
   source: { lambda: 0.8, cv: 1 },
   stations: [{ id: 'S1', serviceMean, serviceCv, servers, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
 });
 
-/** тандем: вторая станция — та, которую крутим */
+/** a tandem: the second station is the one we vary */
 const tandem = (m2: number): SandboxNet => ({
   source: { lambda: 0.8, cv: 1 },
   stations: [
@@ -25,7 +25,7 @@ const tandem = (m2: number): SandboxNet => ({
   ],
 });
 
-/** тандем с настраиваемой первой станцией: горлышко — S2 при m2 = 0.6..1.0 */
+/** a tandem with a configurable first station: the bottleneck is S2 at m2 = 0.6..1.0 */
 const tandem1 = (m1: number, c1: number, m2: number): SandboxNet => ({
   source: { lambda: 0.8, cv: 1 },
   stations: [
@@ -35,10 +35,10 @@ const tandem1 = (m1: number, c1: number, m2: number): SandboxNet => ({
 });
 
 /**
- * Реалистичный набор: две РАЗНЫЕ интервенции с почти равным эффектом.
- * База — тандем S1(0.9) → S2(0.6). «+прибор» ставит второй прибор на S1,
- * «быстрее» ускоряет S1 до 0.6. Обе дают leadMean ≈ 2.08–2.14 — то есть
- * инструмент обязан отказаться их упорядочить на малом бюджете.
+ * A realistic set: two DIFFERENT interventions with an almost equal effect.
+ * The base is the tandem S1(0.9) → S2(0.6). "+server" puts a second server on S1,
+ * "faster" speeds S1 up to 0.6. Both give leadMean ≈ 2.08–2.14 — i.e.
+ * the tool must refuse to order them on a small budget.
  */
 const EQUIVALENT_SET: ScenarioSpec[] = [
   { id: 'base', label: 'как есть', net: tandem1(0.9, 1, 0.6), baseline: true },
@@ -46,7 +46,7 @@ const EQUIVALENT_SET: ScenarioSpec[] = [
   { id: 'faster', label: 'S1 быстрее', net: tandem1(0.6, 1, 0.6) },
 ];
 
-/** само-петля отказов с ограниченным числом попыток: исчерпание → DLQ (= потери) */
+/** a failure self-loop with a limited number of attempts: exhaustion → DLQ (= losses) */
 const retryLoop = (maxAttempts: number): SandboxNet => ({
   source: { lambda: 0.5, cv: 1 },
   stations: [
@@ -67,7 +67,7 @@ const BASE_CFG: ScenarioRunCfg = {
 const spec = (id: string, label: string, net: SandboxNet, baseline = false): ScenarioSpec =>
   ({ id, label, net, ...(baseline ? { baseline: true } : {}) });
 
-/* ═══════════════════════ 1. детерминизм ═══════════════════════ */
+/* ═══════════════════════ 1. determinism ═══════════════════════ */
 
 describe('Ф26 · набор сценариев прогоняется детерминированно по seed', () => {
   const set = [spec('A', 'база', one(1.0), true), spec('B', 'быстрее на 5%', one(0.95))];
@@ -94,8 +94,8 @@ describe('Ф26 · набор сценариев прогоняется дете�
   });
 
   it('поток прибытий у сценариев с общим сидом ОДИН И ТОТ ЖЕ (условие CRN)', () => {
-    // одинаковый источник + одинаковый корень ⇒ число вошедших заявок совпадает
-    // по каждой репликации, хотя обслуживание разное
+    // the same source + the same root ⇒ the number of entered jobs matches
+    // in every replication although service differs
     const r = runScenarioSet([spec('A', 'a', one(1.0), true), spec('B', 'b', one(0.5))], BASE_CFG);
     const arrivalsA = r.scenarios[0]!.perRep.length;
     expect(arrivalsA).toBe(r.scenarios[1]!.perRep.length);
@@ -103,12 +103,12 @@ describe('Ф26 · набор сценариев прогоняется дете�
       [spec('A', 'a', one(1.0), true), spec('B', 'b', one(1.0))],
       { ...BASE_CFG, metric: 'throughput' },
     );
-    // две одинаковые сети на общем сиде обязаны дать ИДЕНТИЧНЫЕ репликации
+    // two identical networks on a common seed must give IDENTICAL replications
     expect(raw.scenarios[1]!.perRep).toEqual(raw.scenarios[0]!.perRep);
   });
 });
 
-/* ═══════════════════════ 2. ЗАМЕР выигрыша CRN ═══════════════════════ */
+/* ═══════════════════════ 2. MEASUREMENT of the CRN gain ═══════════════════════ */
 
 describe('Ф26 · выигрыш CRN назван числом', () => {
   it('параметрическое сравнение: SE парной разности в разы меньше независимой', () => {
@@ -123,7 +123,7 @@ describe('Ф26 · выигрыш CRN назван числом', () => {
     );
     expect(p.reductionFactor).toBeGreaterThan(2);
     expect(p.correlation).toBeGreaterThan(0.9);
-    // второй маршрут к тому же числу: SE независимой схемы по маргинальным дисперсиям
+    // a second route to the same number: the SE of the independent scheme from the marginal variances
     expect(p.seIndependentFromMarginals).toBeCloseTo(p.seIndependent, 1);
   });
 
@@ -143,7 +143,7 @@ describe('Ф26 · выигрыш CRN назван числом', () => {
     );
     const p = g.pairs[0]!;
     console.log(`[CRN структура] factor=${p.reductionFactor.toFixed(3)} corr=${p.correlation.toFixed(3)}`);
-    // постановка обещала «блокера нет, CRN сработает»; замер говорит иное
+    // the problem statement promised "no blocker, CRN will work"; the measurement says otherwise
     expect(p.reductionFactor).toBeLessThan(1.15);
     expect(p.correlation).toBeLessThan(0.6);
     expect(g.note).toContain('слабая');
@@ -153,26 +153,26 @@ describe('Ф26 · выигрыш CRN назван числом', () => {
     expect(crnSyncStrength(one(1.0), one(0.95)).strength).toBe('strong');
     expect(crnSyncStrength(one(1.6, 1), one(1.6, 2)).strength).toBe('weak');
     expect(crnSyncStrength(one(1.0), tandem(0.6)).strength).toBe('weak');
-    // cv — параметр, не структура
+    // cv is a parameter, not structure
     expect(crnSyncStrength(one(1.0, 1, 1.0), one(1.0, 1, 1.4)).strength).toBe('strong');
 
     const strong = measureCrnGain([spec('A', 'a', one(1.0), true), spec('B', 'b', one(0.95))], BASE_CFG);
     expect(strong.predictionTotal).toBe(1);
     expect(strong.predictionHits).toBe(1);
     const weak = measureCrnGain([spec('A', 'a', one(1.6, 1), true), spec('B', 'b', one(1.6, 2))], BASE_CFG);
-    expect(weak.predictionTotal).toBe(0); // ни одной пары с предсказанием strong
+    expect(weak.predictionTotal).toBe(0); // not a single pair with a strong prediction
   });
 
   it('🔴 ВТОРАЯ ПРАВКА ПОСТАНОВКИ: при РАЗНОМ числе приборов выигрыш всё же бывает', () => {
     /**
-     * «Число приборов различается ⇒ CRN бесполезен» — неверно как правило.
-     * Сравнение двух ИНТЕРВЕНЦИЙ между собой («+прибор на S1» против «S1 быстрее»)
-     * тоже различается по `servers`, но замер даёт 3.3×. Разница с предыдущим
-     * тестом не в структуре, а в СИММЕТРИИ ДИСПЕРСИЙ: там база вдвое шумнее
-     * варианта, и в `varA + varB − 2·cov` слагаемое `cov ∝ sdA·sdB` мало;
-     * здесь оба варианта шумят одинаково, и корреляция 0.80 работает в полную силу.
+     * "The number of servers differs ⇒ CRN is useless" is wrong as a rule.
+     * Comparing two INTERVENTIONS with each other ("+server on S1" against "S1 faster")
+     * also differs in `servers`, but the measurement gives 3.3×. The difference from the previous
+     * test is not in structure but in the SYMMETRY OF VARIANCES: there the base is twice as noisy as
+     * the variant, and in `varA + varB − 2·cov` the term `cov ∝ sdA·sdB` is small;
+     * here both variants are equally noisy, and the correlation of 0.80 works at full strength.
      *
-     * Отсюда честная метка `weak` = «не гарантирован», а не «равен единице».
+     * Hence the honest label `weak` = "not guaranteed", not "equals one".
      */
     const g = measureCrnGain(
       [spec('plusServer', '+прибор на S1', tandem1(0.9, 2, 0.6), true), spec('faster', 'S1 быстрее', tandem1(0.6, 1, 0.6))],
@@ -182,14 +182,14 @@ describe('Ф26 · выигрыш CRN назван числом', () => {
     console.log(`[CRN структура-2] factor=${p.reductionFactor.toFixed(3)} corr=${p.correlation.toFixed(3)} предсказано=${p.predicted}`);
     expect(p.predicted).toBe('weak');
     expect(p.reductionFactor).toBeGreaterThan(1.5);
-    // метка «weak» — это отказ от прогноза, а не обещание единицы
+    // the label "weak" is a refusal to predict, not a promise of one
     const v = crnSyncStrength(tandem1(0.9, 2, 0.6), tandem1(0.6, 1, 0.6));
     expect(v.expectedFactorHint).toContain('не гарантирован');
     expect(v.expectedFactorHint).toContain('measureCrnGain');
   }, 120_000);
 
   it('механизм «слабого» случая: асимметрия дисперсий, а не только рассинхрон', () => {
-    /** пара с чистым изменением servers: корреляция 0.35, но выигрыша нет */
+    /** a pair with a pure change of servers: correlation 0.35, but no gain */
     const g = measureCrnGain(
       [spec('A', 'c=1 на S1', tandem1(0.9, 1, 0.6), true), spec('B', 'c=2 на S1', tandem1(0.9, 2, 0.6))],
       BASE_CFG,
@@ -203,16 +203,16 @@ describe('Ф26 · выигрыш CRN назван числом', () => {
     console.log(
       `[CRN асимметрия] factor=${p.reductionFactor.toFixed(3)} corr=${p.correlation.toFixed(3)} sdA/sdB=${ratio.toFixed(2)}`,
     );
-    expect(p.correlation).toBeGreaterThan(0.1); // корреляция ЕСТЬ
-    expect(p.reductionFactor).toBeLessThan(1.15); // а выигрыша нет
-    expect(ratio).toBeGreaterThan(2); // потому что дисперсии несопоставимы
+    expect(p.correlation).toBeGreaterThan(0.1); // the correlation EXISTS
+    expect(p.reductionFactor).toBeLessThan(1.15); // but there is no gain
+    expect(ratio).toBeGreaterThan(2); // because the variances are incomparable
   }, 120_000);
 
   it('🔴 ТРЕТЬЯ НАХОДКА: при полной синхронизации t почти не зависит от размера эффекта', () => {
     /**
-     * Шум парной разности сокращается вместе с самой разностью, поэтому
-     * значимость при параметрическом сравнении почти бесплатна. Отсюда правило:
-     * вердикт обязан нести РАЗМЕР разницы, а не только метку значимости.
+     * The noise of a paired difference shrinks together with the difference itself, so
+     * significance in a parametric comparison is almost free. Hence the rule:
+     * a verdict must carry the SIZE of the difference, not only a significance label.
      */
     const ts: Array<{ delta: string; t: number; diff: number }> = [];
     for (const m of [0.9925, 0.97, 0.925]) {
@@ -224,7 +224,7 @@ describe('Ф26 · выигрыш CRN назван числом', () => {
       ts.push({ delta: `${((1 - m) * 100).toFixed(2)}%`, t: Math.abs(p.diff) / p.se, diff: p.diff });
     }
     console.log(`[CRN t≈const] ${ts.map((x) => `Δпараметра ${x.delta} → t=${x.t.toFixed(2)} (Δметрики ${x.diff.toFixed(4)})`).join('; ')}`);
-    // размер эффекта меняется в 10 раз, а t — заметно меньше чем в 2 раза
+    // the effect size changes tenfold while t changes by noticeably less than a factor of 2
     const spread = Math.max(...ts.map((x) => x.t)) / Math.min(...ts.map((x) => x.t));
     const diffSpread = Math.max(...ts.map((x) => Math.abs(x.diff))) / Math.min(...ts.map((x) => Math.abs(x.diff)));
     expect(diffSpread).toBeGreaterThan(5);
@@ -239,21 +239,21 @@ describe('Ф26 · выигрыш CRN назван числом', () => {
   });
 });
 
-/* ═══════════════════════ 3. МУТАЦИЯ: парные разности → независимые ═══════════════════════ */
+/* ═══════════════════════ 3. MUTATION: paired differences → independent ═══════════════════════ */
 
 describe('Ф26 · МУТАЦИЯ 1: подмена парных разностей независимыми ломает вывод', () => {
   /**
-   * Тот же бюджет, та же истинная разница 5%. На общих потоках инструмент выносит
-   * вердикт; стоит развести потоки — и вердикт исчезает. Если кто-то заменит CRN
-   * на независимые прогоны, этот тест покраснеет на второй половине.
+   * The same budget, the same true difference. On common streams the tool gives
+   * a verdict; separate the streams — and the verdict vanishes. If someone replaces CRN
+   * with independent runs, this test goes red in its second half.
    */
   const set = [spec('A', 'база', one(1.0), true), spec('B', 'быстрее на 3%', one(0.97))];
   const R = 8;
 
   /**
-   * По ансамблю сидов, а не на одном: одиночный сид маскирует мискалибровку —
-   * больной урок проекта (`feedback_single_instance_hides_luck`). На отдельных
-   * сидах независимая схема тоже иногда попадает, поэтому вердикт по ансамблю.
+   * Over an ensemble of seeds, not on one: a single seed masks miscalibration
+   * (a single instance hides luck). On individual
+   * seeds the independent scheme also sometimes hits, so the verdict is over the ensemble.
    */
   it('на ансамбле 20 сидов CRN выносит вердикт всегда, независимая схема — редко', () => {
     let crnHits = 0;
@@ -290,7 +290,7 @@ describe('Ф26 · МУТАЦИЯ 1: подмена парных разносте
   }, 120_000);
 });
 
-/* ═══════════════════════ 4. интервалы пересекаются → «различить нельзя» ═══════════════════════ */
+/* ═══════════════════════ 4. intervals overlap → "cannot be distinguished" ═══════════════════════ */
 
 describe('Ф26 · пересекающиеся интервалы дают «различить нельзя», а не порядок', () => {
   const cfg: ScenarioRunCfg = { ...BASE_CFG, R: 10 };
@@ -298,7 +298,7 @@ describe('Ф26 · пересекающиеся интервалы дают «р�
   it('наивный порядок по среднему СУЩЕСТВУЕТ — и именно его инструмент не выдаёт', () => {
     const run = runScenarioSet(EQUIVALENT_SET, cfg);
     const means = run.scenarios.map((s) => s.mean);
-    // средние различны: наивное «у кого меньше» дало бы строгий порядок из трёх мест
+    // the means differ: a naive "who has less" would give a strict order of three places
     expect(new Set(means).size).toBe(3);
     console.log(`[ничья] средние: ${run.scenarios.map((s) => `${s.id}=${s.mean.toFixed(4)}`).join(' ')}`);
 
@@ -306,7 +306,7 @@ describe('Ф26 · пересекающиеся интервалы дают «р�
     console.log(`[ничья] ${rank.verdict}`);
     expect(rank.strictOrder).toBe(false);
     expect(rank.tiers.some((t) => t.ids.length > 1)).toBe(true);
-    // база отличима от обеих интервенций, а интервенции между собой — нет
+    // the base is distinguishable from both interventions, the interventions from each other are not
     expect(rank.tiers.map((t) => [...t.ids].sort())).toEqual([['faster', 'plusServer'], ['base']]);
     expect(rank.verdict).toContain('РАЗЛИЧИТЬ НЕЛЬЗЯ');
   });
@@ -331,7 +331,7 @@ describe('Ф26 · пересекающиеся интервалы дают «р�
   }, 240_000);
 
   it('почти эквивалентные варианты: бюджет назван честно, даже если он абсурден', () => {
-    /** S1 быстрее до 0.58 даёт эффект, практически равный «+прибор» */
+    /** S1 faster, down to 0.58, gives an effect practically equal to "+server" */
     const nearlyEqual = [
       spec('base', 'как есть', tandem1(0.9, 1, 0.6), true),
       spec('plusServer', '+прибор на S1', tandem1(0.9, 2, 0.6)),
@@ -355,7 +355,7 @@ describe('Ф26 · пересекающиеся интервалы дают «р�
   });
 });
 
-/* ═══════════════════════ 5. поправка на множественность ═══════════════════════ */
+/* ═══════════════════════ 5. the multiplicity correction ═══════════════════════ */
 
 describe('Ф26 · поправка на множественность применена, цена названа числом', () => {
   it('порог растёт с числом сравнений; цена в порогах и в репликациях', () => {
@@ -386,18 +386,18 @@ describe('Ф26 · поправка на множественность прим�
     ];
     const run = runScenarioSet(set, { ...BASE_CFG, R: 4 });
     const rank = rankScenarios(run);
-    // в вердикте названо именно 6 сравнений — это ранжирование, а не «каждый с базой»
+    // the verdict names exactly 6 comparisons — this is a ranking, not "each against the base"
     expect(rank.verdict).toContain('6 сравнений');
-    // а адресное сравнение с базой честно называет 3 — числа не путаются между собой
+    // while the targeted comparison with the base honestly names 3 — the numbers are not confused
     expect(compareScenarios(run).multiplicity.comparisons).toBe(3);
   });
 
   /**
-   * Набор, на котором цена поправки видна на живых числах: «+прибор» на
-   * НЕ-горлышке даёт маленький, но реальный эффект, а два шумовых варианта
-   * добавляют сравнений. При R=8 |Δ|/SE = 2.79 — это БОЛЬШЕ плоского порога 2.365
-   * и МЕНЬШЕ поправленного 3.128. Ровно тот случай, где «лучший из четырёх»
-   * рождается из множественности, а не из физики.
+   * A set on which the price of the correction is visible on live numbers: "+server" on
+   * a NON-bottleneck gives a small but real effect, and two noise variants
+   * add comparisons. At R=8 |Δ|/SE = 2.79 — MORE than the plain threshold 2.365
+   * and LESS than the corrected 3.128. Exactly the case where "the best of four"
+   * is born from multiplicity, not from the physics.
    */
   const WINDOW_SET: ScenarioSpec[] = [
     { id: 'A', label: 'как есть', net: tandem1(0.15, 1, 1.0), baseline: true },
@@ -414,12 +414,12 @@ describe('Ф26 · поправка на множественность прим�
       `[цена поправки] t=${t.toFixed(3)}; порог без поправки ${c.multiplicity.criticalPlain.toFixed(3)}, `
       + `с поправкой ${c.multiplicity.criticalAdjusted.toFixed(3)} → вердикт «${p.verdict}»`,
     );
-    // ЗАМЕР: t лежит строго в окне между плоским и поправленным порогом
+    // MEASURED: t lies strictly in the window between the plain and the corrected threshold
     expect(t).toBeGreaterThan(c.multiplicity.criticalPlain);
     expect(t).toBeLessThan(c.multiplicity.criticalAdjusted);
-    // и потому вердикт — «различить нельзя», а не «лучше»
+    // and so the verdict is "cannot be distinguished", not "better"
     expect(p.verdict).toBe('indistinguishable');
-    // интервал накрывает ноль: это то же утверждение, увиденное с другой стороны
+    // the interval covers zero: the same statement seen from the other side
     expect(p.ci.lo).toBeLessThan(0);
     expect(p.ci.hi).toBeGreaterThan(0);
   }, 120_000);
@@ -442,9 +442,9 @@ describe('Ф26 · поправка на множественность прим�
 
   it('без шумовых сценариев тот же вариант БЫЛ БЫ признан лучшим — цена названа', () => {
     /**
-     * Тот же прогон, но набор из двух сценариев: сравнение одно, поправки нет.
-     * Вердикт переворачивается — и это не баг, а стоимость того, что в первом
-     * случае мы искали победителя среди трёх.
+     * The same run but a set of two scenarios: one comparison, no correction.
+     * The verdict flips — and this is not a bug but the cost of having looked
+     * for a winner among three in the first case.
      */
     const two = WINDOW_SET.slice(0, 2);
     const c = compareScenarios(runScenarioSet(two, { ...BASE_CFG, R: 8 }));
@@ -466,7 +466,7 @@ describe('Ф26 · поправка на множественность прим�
     console.log(
       `[Holm] находок: Бонферрони ${bonfFindings}, Holm ${holmFindings}, лишних ${c.multiplicity.holmExtraFindings}`,
     );
-    // инвариант: Holm никогда не находит МЕНЬШЕ Бонферрони при том же FWER
+    // invariant: Holm never finds FEWER than Bonferroni at the same FWER
     expect(holmFindings).toBeGreaterThanOrEqual(bonfFindings);
     for (const p of c.pairwise) {
       if (p.verdict !== 'indistinguishable') expect(p.holmRejects).toBe(true);
@@ -474,7 +474,7 @@ describe('Ф26 · поправка на множественность прим�
   });
 });
 
-/* ═══════════════════════ 6. МУТАЦИЯ 3: снятие порога по SE ═══════════════════════ */
+/* ═══════════════════════ 6. MUTATION 3: removing the SE threshold ═══════════════════════ */
 
 describe('Ф26 · МУТАЦИЯ 3: без порога по SE инструмент объявляет победителя из шума', () => {
   it('на A/A-наборе (сети идентичны) вердикт обязан быть «различить нельзя»', () => {
@@ -491,12 +491,12 @@ describe('Ф26 · МУТАЦИЯ 3: без порога по SE инструме
     for (let k = 0; k < 12; k++) {
       const c = compareScenarios(runScenarioSet(set, { ...BASE_CFG, seed: 5000 + k * 101, R: 10, scheme: 'independent' }));
       const p = c.pairwise[0]!;
-      if (p.diff !== 0) naiveWinners++; // наивное «у B среднее лучше/хуже» всегда что-то скажет
+      if (p.diff !== 0) naiveWinners++; // a naive "B's mean is better/worse" will always say something
       if (p.verdict !== 'indistinguishable') honestWinners++;
     }
     console.log(`[A/A] наивных «выводов» ${naiveWinners}/12, честных находок ${honestWinners}/12`);
     expect(naiveWinners).toBe(12);
-    expect(honestWinners).toBeLessThanOrEqual(1); // FWER держится
+    expect(honestWinners).toBeLessThanOrEqual(1); // FWER holds
   }, 120_000);
 
   it('R=1: SE не оценена — вердикт «нельзя» и предупреждение, а не «нулевая погрешность»', () => {
@@ -508,10 +508,10 @@ describe('Ф26 · МУТАЦИЯ 3: без порога по SE инструме
   });
 
   /**
-   * Синтетический прогон: перRep задаются напрямую, чтобы поставить систему
-   * ровно в вырожденное состояние. Через движок такое состояние не подстроить
-   * (лог-нормальные времена не дают точных совпадений), а защита от него нужна
-   * именно потому, что при CRN разности почти детерминированы.
+   * A synthetic run: perRep are set directly to put the system
+   * exactly into the degenerate state. Such a state cannot be arranged through the engine
+   * (log-normal times give no exact coincidences), and protection against it is needed
+   * precisely because under CRN the differences are almost deterministic.
    */
   const syntheticRun = (a: number[], b: number[]): ScenarioSetRun => ({
     metric: 'leadMean',
@@ -530,8 +530,8 @@ describe('Ф26 · МУТАЦИЯ 3: без порога по SE инструме
 
   it('🔴 КОНЪЮНКТ `se > 0`: постоянная ненулевая разность НЕ значима', () => {
     /**
-     * diffs = [1,1,1,1]: разброс ровно ноль, значит порог `crit·SE` тоже ноль.
-     * Без конъюнкта `se > 0` любая, даже случайная, разница прошла бы порог.
+     * diffs = [1,1,1,1]: the spread is exactly zero, so the threshold `crit·SE` is zero too.
+     * Without the conjunct `se > 0` any difference, even a random one, would pass the threshold.
      */
     const run = syntheticRun([10, 12, 14, 16], [11, 13, 15, 17]);
     const c = compareScenarios(run);
@@ -540,7 +540,7 @@ describe('Ф26 · МУТАЦИЯ 3: без порога по SE инструме
     expect(p.se).toBe(0);
     console.log(`[конъюнкт se>0] Δ=${p.diff} se=${p.se} → «${p.verdict}»`);
     expect(p.verdict).toBe('indistinguishable');
-    // и в ранжировании тот же конъюнкт держит ничью
+    // and in the ranking the same conjunct keeps the tie
     const rank = rankScenarios(run);
     expect(rank.strictOrder).toBe(false);
   });
@@ -548,7 +548,7 @@ describe('Ф26 · МУТАЦИЯ 3: без порога по SE инструме
   it('нулевой разброс попадает в предупреждения, а не молчит', () => {
     const set = [spec('A', 'база', one(1.0), true), spec('B', 'копия', one(1.0))];
     const rep = scenarioReport(set, { ...BASE_CFG, R: 6 });
-    // одинаковые сети → разность ровно 0, se ровно 0: предупреждения быть НЕ должно
+    // identical networks → the difference is exactly 0, se exactly 0: there must be NO warning
     expect(rep.comparison.pairwise[0]!.diff).toBe(0);
     expect(rep.warnings.some((w) => w.text.includes('ровно в НОЛЬ'))).toBe(false);
   });
@@ -563,20 +563,20 @@ describe('Ф26 · МУТАЦИЯ 3: без порога по SE инструме
     expect(criticalMultiplier(0.0455002638963584, 100_000)).toBeCloseTo(2, 3);
     expect(criticalMultiplier(0.05, 20)).toBeCloseTo(2.0930240544, 6);
     expect(criticalMultiplier(0.05, 5)).toBeCloseTo(2.7764451052, 6);
-    // при малом R плоские 2·SE были бы СЛАБЕЕ — это и есть цена оценённой σ
+    // at small R a flat 2·SE would be WEAKER — that is the price of an estimated σ
     expect(criticalMultiplier(0.05, 5)).toBeGreaterThan(2);
     expect(criticalMultiplier(0.05, 1)).toBe(Infinity);
   });
 });
 
-/* ═══════════════════════ 7. анти-циркулярность формулы размера выборки ═══════════════════════ */
+/* ═══════════════════════ 7. anti-circularity of the sample-size formula ═══════════════════════ */
 
 describe('Ф26 · размер выборки: формула из analytic проверена симуляцией', () => {
   /**
-   * Формулу нельзя проверять ею же. Второй маршрут: честный Монте-Карло по
-   * парным разностям с ИЗВЕСТНЫМИ δ и σ_d, с тем же правилом порога, что и в
-   * инструменте. Если мостик «двухвыборочный → парный через σ/√2» неверен,
-   * замеренная мощность разойдётся с заказанной.
+   * A formula cannot be checked by itself. The second route: an honest Monte Carlo over
+   * paired differences with KNOWN δ and σ_d, with the same threshold rule as in
+   * the tool. If the bridge "two-sample → paired through σ/√2" is wrong,
+   * the measured power diverges from the requested one.
    */
   const normal = (rng: () => number): number => {
     const u1 = Math.max(1e-12, rng());
@@ -603,7 +603,7 @@ describe('Ф26 · размер выборки: формула из analytic пр
       console.log(`[мощность] δ=${delta} σd=${sdDiff} α=${alpha} → R=${R}; формула ${formula.toFixed(3)}, замер ${sim.toFixed(3)}`);
       expect(R).toBeGreaterThan(1);
       expect(formula).toBeGreaterThan(0.79);
-      // расхождение формулы (нормальное приближение) и замера (t-порог) названо, не спрятано
+      // the divergence between the formula (normal approximation) and the measurement (t-threshold) is named, not hidden
       expect(Math.abs(sim - 0.8)).toBeLessThan(0.05);
     }
   }, 120_000);
@@ -619,7 +619,7 @@ describe('Ф26 · размер выборки: формула из analytic пр
   }, 120_000);
 
   it('мостик σ_d/√2 не самопроверка: совпадает с закрытой формой парного дизайна', () => {
-    // n = (z_{1−α/2} + z_power)² σ_d² / δ² — выписано независимо от abtest.ts
+    // n = (z_{1−α/2} + z_power)² σ_d² / δ² — written out independently of abtest.ts
     const zAlpha = 1.959963984540054; // Φ⁻¹(0.975)
     const zPower = 0.8416212335729143; // Φ⁻¹(0.80)
     for (const [delta, sd] of [[0.5, 1], [2, 3], [0.1, 0.4]] as const) {
@@ -633,7 +633,7 @@ describe('Ф26 · размер выборки: формула из analytic пр
   });
 });
 
-/* ═══════════════════════ 8. анти-чит: выигрыш за счёт потерь ═══════════════════════ */
+/* ═══════════════════════ 8. anti-cheat: a gain at the cost of losses ═══════════════════════ */
 
 describe('Ф26 · выигрыш, купленный потерянным потоком, помечен', () => {
   it('вариант с исчерпанием попыток «быстрее» — и предупреждение об этом есть', () => {
@@ -658,7 +658,7 @@ describe('Ф26 · выигрыш, купленный потерянным пот
   }, 120_000);
 });
 
-/* ═══════════════════════ 9. контракт для UI ═══════════════════════ */
+/* ═══════════════════════ 9. the contract for the UI ═══════════════════════ */
 
 describe('Ф26 · контракт отчёта', () => {
   it('таблица бок о бок: строка на сценарий, у базы Δ=0', () => {
@@ -703,7 +703,7 @@ describe('Ф26 · контракт отчёта', () => {
     expect(time.pairwise[0]!.verdict).toBe('better');
     const th = compareScenarios(runScenarioSet(set, { ...BASE_CFG, R: 10, metric: 'throughput' }));
     expect(th.lowerIsBetter).toBe(false);
-    // поток при более быстрой станции не падает
+    // flow does not drop with a faster station
     expect(th.pairwise[0]!.verdict).not.toBe('worse');
   });
 

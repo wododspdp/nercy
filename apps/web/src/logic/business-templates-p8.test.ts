@@ -1,13 +1,13 @@
 /**
- * П8 «Библиотека заготовок» — замки.
+ * The template library — locks.
  *
- * 1. У каждой заготовки названо «когда подходит / когда нет», и подсказка кнопки это показывает.
- * 2. Каждая заготовка (и черновик) проходит проверку до прогона — `biz-bank` чинён через `probByClass` (Б-5).
- * 3. «Проверена» ⇒ «есть сверка по известному ответу» (`checkedBy`), у черновика названо, почему он черновик
- *    (`DRAFT_WHY`). Сами сверки — здесь же: колл-центр — Эрланг A (M/M/c+M), кафе — E[max] двух экспонент в сборке,
- *    банк — доли маршрута по классам.
- * 4. Стабильность по каждой заготовке: хэш конфигурации движка зафиксирован числом, тот же сид → те же байты.
- *    Хэши clinic / workshop / warehouse стерегут и замки приёмки П1: их сеть не должна меняться молча.
+ * 1. Every template names "when it fits / when it does not", and the button hint shows it.
+ * 2. Every template (and draft) passes the pre-run check — `biz-bank` was fixed through `probByClass`.
+ * 3. "Checked" ⇒ "there is a reconciliation against a known answer" (`checkedBy`); a draft names why it is a draft
+ *    (`DRAFT_WHY`). The reconciliations themselves are here too: call centre — Erlang A (M/M/c+M), cafe — E[max] of two exponentials at the assembly,
+ *    bank — route shares by class.
+ * 4. Stability per template: the hash of the engine configuration is pinned by a number, the same seed → the same bytes.
+ *    The hashes of clinic / workshop / warehouse also guard the acceptance locks: their network must not change silently.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -45,7 +45,7 @@ describe('П8: «когда подходит / когда нет»', () => {
     }
     for (const t of DRAFT_TEMPLATES) expect(DRAFT_WHY[t.id]?.trim().length ?? 0, `${t.id}: черновик без причины`).toBeGreaterThan(10);
     expect(Object.keys(DRAFT_WHY).sort()).toEqual(DRAFT_TEMPLATES.map((t) => t.id).sort());
-    // без сверки — не проверена (сверка есть у колл-центра, но его держит замок точности)
+    // without a reconciliation — not checked (the call centre has one, but the precision lock holds it back)
     for (const t of ALL) if (t.checkedBy === undefined) expect(BUSINESS_TEMPLATES.includes(t), t.id).toBe(false);
     for (const id of ['biz-b2b', 'biz-autoservice']) expect(templateHint(ALL.find((t) => t.id === id)!)).not.toContain('Сверено');
   });
@@ -84,9 +84,9 @@ describe('П8: каждая заготовка проходит проверку
 
 describe('П8: сверка ключевой механики по известному ответу', () => {
   /**
-   * Колл-центр → Эрланг A. Упрощённая сцена: только операторы шаблона (их c, τ), терпение шаблона, ровный поток
-   * `source.lambda` без профиля, смен и повторов. Форма — gamma при cv = 1, то есть ровно экспонента (lognormal при
-   * cv = 1 — НЕ экспонента и даёт ~12% ушедших вместо 13,3%, бэклог Б-72). Все четыре аргумента различимы: λ=30, μ=10, c=4, θ=20.
+   * Call centre → Erlang A. A simplified scene: only the template's operators (their c, τ), the template's patience, a steady flow
+   * `source.lambda` without a profile, shifts or retries. The shape is gamma at cv = 1, i.e. exactly the exponential (lognormal at
+   * cv = 1 is NOT the exponential and gives ~12% abandoned instead of 13.3%). All four arguments are distinguishable: λ=30, μ=10, c=4, θ=20.
    */
   it('колл-центр: доля ушедших и очередь у операторов — Эрланг A с допуском', () => {
     const cc = tpl('biz-callcenter');
@@ -107,9 +107,9 @@ describe('П8: сверка ключевой механики по извест�
   });
 
   /**
-   * Кафе → сборка ждёт самую долгую часть. Упрощённая сцена: людей хватает всем (16 на шаге — очередей нет), кухня
-   * и напитки — экспоненты (gamma, cv = 1), поток ровный. Время до клиента = приём + E[max(Exp a, Exp b)] + курьер,
-   * E[max] = a + b − ab/(a+b). «Ждёт первую» дала бы 0.56, «сумму» — 0.77.
+   * Cafe → the assembly waits for the longest part. A simplified scene: there are enough people for everyone (16 on a step — no queues), the kitchen
+   * and the drinks are exponentials (gamma, cv = 1), the flow is steady. Time to the customer = order taking + E[max(Exp a, Exp b)] + courier,
+   * E[max] = a + b − ab/(a+b). "Waits for the first" would give 0.56, "the sum" — 0.77.
    */
   it('кафе: время до клиента = приём + E[max] кухни и напитков + курьер', () => {
     const cafe = tpl('biz-cafe');
@@ -126,8 +126,8 @@ describe('П8: сверка ключевой механики по извест�
   });
 
   /**
-   * Банк → маршрут по классам. Доля класса, ушедшего на ручную проверку, — ровно его `probByClass`: простая 0.4,
-   * сложная 1. Общая смесь (0.58) одинакова и при сломанном разделении, поэтому сверка — ПО КЛАССУ. Допуск — 3σ бинома.
+   * Bank → route by class. The share of a class that went to manual review is exactly its `probByClass`: simple 0.4,
+   * complex 1. The overall mix (0.58) is the same even with broken splitting, so the reconciliation is PER CLASS. The tolerance is 3σ of the binomial.
    */
   it('банк: на ручную проверку уходит доля класса из probByClass', () => {
     const bank = tpl('biz-bank');
@@ -137,7 +137,7 @@ describe('П8: сверка ключевой механики по извест�
       const served = (id: string): number => reps.reduce((acc, r) => acc + r.stations.find((s) => s.id === id)!.byClass!.find((c) => c.id === cid)!.served, 0);
       const n = served('SCORE');
       const share = served('MANUAL') / n;
-      const tol = Math.max(3 * Math.sqrt((p * (1 - p)) / n), 3 / n) + 0.01; // + край окна: начатые до окна, взятые в нём
+      const tol = Math.max(3 * Math.sqrt((p * (1 - p)) / n), 3 / n) + 0.01; // + the window edge: started before the window, taken within it
       expect(n).toBeGreaterThan(1000 * (cid === 'простая' ? 2 : 0.8));
       expect(Math.abs(share - p), `${cid}: на ручной ${share}, ждали ${p} ± ${tol}`).toBeLessThan(tol);
     }
@@ -145,8 +145,8 @@ describe('П8: сверка ключевой механики по извест�
 });
 
 /**
- * Хэш конфигурации движка (`toNetworkCfg`) по каждой заготовке. Поменял заготовку намеренно — поменяй число здесь
- * и назови в коммите, чей результат сдвинулся. clinic / workshop / warehouse: на них стоят замки приёмки П1.
+ * The hash of the engine configuration (`toNetworkCfg`) per template. Changed a template deliberately — change the number here
+ * and name in the commit whose result shifted. clinic / workshop / warehouse: acceptance locks stand on them.
  */
 const CFG_HASH: Record<string, string> = {
   'biz-clinic': '13d80191fd6faa95',

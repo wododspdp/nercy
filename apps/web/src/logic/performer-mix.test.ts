@@ -1,8 +1,8 @@
 /**
- * U3-П13 (Б-722): скорость по исполнителю с поправкой на состав заявок (тип × человек). Журнал — визиты ДВИЖКА
- * (`modelLogCsv` полный), у каждого человека свой состав типов (`performer-mix-journal.ts`), прочитан настоящим
- * парсером; файл подбора — настоящий `ops discover --fit-out`; перенос — настоящий `ops apply-fit`.
- * Истина известна: скорости людей заданы в модели.
+ * Speed per performer adjusted for the job mix (type × person). The log is ENGINE visits
+ * (the full `modelLogCsv`), each person has their own mix of types (`performer-mix-journal.ts`), read by the real
+ * parser; the fit file is a real `ops discover --fit-out`; the transfer is a real `ops apply-fit`.
+ * The truth is known: people's speeds are set in the model.
  */
 import { describe, it, expect } from 'vitest';
 import { performerSpeeds, performersLine } from './performer-speeds.js';
@@ -15,7 +15,7 @@ import { importSandbox, exportSandbox, SANDBOX_SINK, type SandboxNet } from './s
 
 const recs = (csv: string) => parseLog(csv, { timeUnit: 'hour' }).records;
 const sameSpeed = mixJournal([{ id: 'A', speed: 1, heavy: 0.15 }, { id: 'B', speed: 1, heavy: 0.85 }, { id: 'C', speed: 1, heavy: 0.5 }]);
-// B вдвое быстрее, но ему достаются тяжёлые — сырые средние почти равны (разница скрыта составом)
+// B is twice as fast but gets the heavy ones — the raw means are almost equal (the difference is hidden by the mix)
 const hidden = mixJournal([{ id: 'A', speed: 1, heavy: 0.15 }, { id: 'B', speed: 2, heavy: 0.85 }]);
 const model3: SandboxNet = {
   source: { lambda: 1, cv: 1 },
@@ -29,7 +29,7 @@ describe('U3-П13 (Б-722): поправка скорости на состав 
     const [s] = performerSpeeds(recs(sameSpeed), 3600);
     expect(s!.verdict).toBe('distinct');
     const raw = Object.fromEntries(s!.people!.map((p) => [p.id, p.speed]));
-    expect(raw['A']! / raw['B']!).toBeGreaterThan(1.6); // сырая «оклеветала» B
+    expect(raw['A']! / raw['B']!).toBeGreaterThan(1.6); // the raw one "slandered" B
     const m = s!.mix!;
     expect(m.verdict).toBe('indistinct');
     expect(m.why).toMatch(/объясняется составом заявок/);
@@ -67,7 +67,7 @@ describe('U3-П13 (Б-722): поправка скорости на состав 
   it('две группы без общих типов (A, B — тяжёлые; C, D — лёгкие и вдвое медленнее) — отказ, а не «неразличимы» (ревью M4)', () => {
     const csv = mixJournal([{ id: 'A', speed: 1, heavy: 0.999 }, { id: 'B', speed: 1, heavy: 0.999 }, { id: 'C', speed: 0.5, heavy: 0.001 }, { id: 'D', speed: 0.5, heavy: 0.001 }], 1000);
     const [s] = performerSpeeds(recs(csv), 3600);
-    expect(s!.mix!.confounded).toBe(0); // ни один тип не «одного человека» — старый признак сцепки этого не видит
+    expect(s!.mix!.confounded).toBe(0); // no type is "one person's" — the old confounding sign does not see this
     expect(s!.mix!.verdict).toBe('refused');
     expect(s!.mix!.why).toMatch(/распались на 2 группы/);
   }, 60_000);
@@ -97,11 +97,11 @@ describe('U3-П13 (Б-722): поправка скорости на состав 
     const sk = Object.fromEntries(importSandbox(r.text!).net.resources!.map((x) => [x.id, x.skills['S']!]));
     expect(sk['B']! / sk['A']!).toBeGreaterThan(1.75);
     expect(sk['B']! / sk['A']!).toBeLessThan(2.3);
-    expect(r.performers![0]!.why).toMatch(/с поправкой на тип заявки/); // допущение — только в пакете; в файле 0.x — строка переноса
+    expect(r.performers![0]!.why).toMatch(/с поправкой на тип заявки/); // an assumption — only in the bundle; in the 0.x file — a transfer line
   });
 
   it('apply-fit: сырая скорость НЕРАЗЛИЧИМА, с поправкой различима — переносится (решает поправка, не сырой вердикт)', () => {
-    // средние сырые равны: A 0,15·2 + 0,85·0,5 = 0,725; B (×2) (h·2 + (1 − h)·0,5) ÷ 2 = 0,725 при h = 0,6333
+    // the raw means are equal: A 0.15·2 + 0.85·0.5 = 0.725; B (×2) (h·2 + (1 − h)·0.5) ÷ 2 = 0.725 at h = 0.6333
     const eq = mixJournal([{ id: 'A', speed: 1, heavy: 0.15 }, { id: 'B', speed: 2, heavy: 0.6333 }]);
     const [s] = performerSpeeds(recs(eq), 3600);
     expect(s!.verdict).toBe('indistinct');
