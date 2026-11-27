@@ -1,16 +1,18 @@
 /**
- * Ф54-fj — РАСЩЕПЛЕНИЕ И СБОРКА В УЧЕБНОЙ ЗАДАЧЕ.
+ * FORK AND JOIN IN A TRAINING TASK.
  *
- * Последний из четырёх видов узлов, которых банк задач не знал. Физика с Ф27.
+ * The last of the four node kinds the task bank did not know. The physics was
+ * already in the engine.
  *
- * Учебный смысл, ради которого это нужно: время сборки — МАКСИМУМ по ветвям, а
- * не сумма и не среднее. Отсюда неочевидное следствие: ускорение одной ветви
- * часто не даёт ничего, потому что ждут другую. Проверить это можно только
- * замером — интуиция здесь systematically ошибается.
+ * The teaching point this exists for: the join time is the MAXIMUM over the
+ * branches, not the sum and not the mean. Hence a non-obvious consequence:
+ * speeding up one branch often gives nothing, because the other one is being
+ * waited for. Only a measurement can check this — intuition is systematically
+ * wrong here.
  *
- * Ошибки топологии здесь особенно тихие: ветвь, ушедшая мимо барьера, не роняет
- * прогон — родитель просто ждёт её вечно, и на метриках это выглядит как
- * перегрузка, а не как ошибка постановки.
+ * Topology errors are especially quiet here: a branch that bypasses the barrier
+ * does not crash the run — the parent just waits for it forever, and in the
+ * metrics that looks like overload, not like a mistake in the task.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -19,7 +21,7 @@ import { buildNetwork, fullConfig } from './build-network.js';
 
 const RUN = { seed: 5150, warmup: 2000, horizon: 42000 };
 
-/** ПРИЁМ → ⑂ (A ‖ B) → сборка → сток. `slowB` замедляет вторую ветвь. */
+/** Intake → ⑂ (A ‖ B) → join → sink. `slowB` slows down the second branch. */
 function forkRaw(slowB = 1): Record<string, unknown> {
   return {
     id: 't-fork',
@@ -69,8 +71,8 @@ describe('Ф54-fj: расщепитель и барьер строятся ка�
     expect(kinds['F1']).toBe('fork');
     expect(kinds['J1']).toBe('join');
     const r = simulate(net, RUN);
-    // если бы F1 стал стоком, заявки уходили бы из системы на расщеплении:
-    // throughput остался бы прежним, а ветви пустыми — поэтому смотрим обе
+    // if F1 became a sink, requests would leave the system at the fork:
+    // throughput would stay the same while the branches were empty — so we look at both
     expect(r.throughput).toBeGreaterThan(0.75);
     expect(r.stations.find((s) => s.id === 'A')!.served).toBeGreaterThan(25_000);
     expect(r.stations.find((s) => s.id === 'B')!.served).toBeGreaterThan(25_000);
@@ -78,12 +80,12 @@ describe('Ф54-fj: расщепитель и барьер строятся ка�
 
   it('🔴 ждут САМУЮ МЕДЛЕННУЮ ветвь: время цикла растёт от медленной, а не усредняется', () => {
     /*
-     * Главный учебный замок. Сцены отличаются РОВНО одним параметром — временем
-     * обслуживания ветви B (1 против 3).
+     * The main teaching lock. The scenes differ in EXACTLY one parameter — the
+     * service time of branch B (1 versus 3).
      *
-     * Если бы сборка усредняла (или брала любую готовую), время цикла выросло бы
-     * умеренно. Раз ждут максимум — оно обязано вырасти ЗАМЕТНО, и именно это
-     * отличает физику барьера от «двух станций подряд».
+     * If the join averaged (or took whichever is ready), cycle time would grow
+     * moderately. Since the maximum is awaited, it must grow NOTICEABLY, and that
+     * is what distinguishes barrier physics from "two stations in a row".
      */
     const быстро = simulate(buildNetwork(task(1), fullConfig(task(1))), RUN);
     const медленно = simulate(buildNetwork(task(3), fullConfig(task(3))), RUN);
@@ -92,13 +94,12 @@ describe('Ф54-fj: расщепитель и барьер строятся ка�
 
   it('🔴 «хватит 1 из 2» СНИМАЕТ ожидание медленной ветви', () => {
     /*
-     * Найдено МУТАЦИЕЙ «require не переносится»: сцен с `require` не было вовсе,
-     * и поле можно было выбросить незаметно — на экране «достаточно одной
-     * проверки», в физике «ждём обе».
+     * Found by the MUTATION "require is not carried over": there were no scenes
+     * with `require` at all, and the field could be dropped unnoticed — "one check
+     * is enough" on screen, "wait for both" in the physics.
      *
-     * Сцены отличаются РОВНО одним полем: `require`. Медленная ветвь (3) в обеих
-     * одна и та же, поэтому разница во времени цикла может быть вызвана только
-     * правилом сборки.
+     * The scenes differ in EXACTLY one field: `require`. The slow branch (3) is the
+     * same in both, so a difference in cycle time can only come from the join rule.
      */
     const ждёмОбе = forkRaw(3);
     const хватитОдной = forkRaw(3);
@@ -112,18 +113,18 @@ describe('Ф54-fj: расщепитель и барьер строятся ка�
 
   it('ускорение БЫСТРОЙ ветви почти ничего не даёт — это и есть ловушка сборки', () => {
     /*
-     * Наивное заблуждение: «ускорим любую ветвь — станет лучше». При ожидании
-     * максимума выигрыш даёт только медленная. Замок сравнивает две сцены, где
-     * медленная ветвь одинакова, а быстрая ускорена вдвое.
+     * The naive misconception: "speed up any branch and it gets better". When the
+     * maximum is awaited, only the slow one pays off. The lock compares two scenes
+     * where the slow branch is the same and the fast one is twice as fast.
      */
     const base = forkRaw(3);
     const faster = forkRaw(3);
-    (faster['stations'] as Array<any>)[1]!.serviceMean = 0.5; // A вдвое быстрее
+    (faster['stations'] as Array<any>)[1]!.serviceMean = 0.5; // A is twice as fast
     const t0 = TaskDSL.parse(base) as Task;
     const t1 = TaskDSL.parse(faster) as Task;
     const r0 = simulate(buildNetwork(t0, fullConfig(t0)), RUN);
     const r1 = simulate(buildNetwork(t1, fullConfig(t1)), RUN);
-    // выигрыш меньше 15 % — при том что мощность одной из ветвей выросла вдвое
+    // the gain is under 15 % — even though the capacity of one branch doubled
     expect(r1.leadMean).toBeGreaterThan(r0.leadMean * 0.85);
   });
 });

@@ -1,6 +1,6 @@
 /**
- * Тонкий CLI: buildVault() → docs/reference/vault/ (каталог vault перед записью
- * вычищается ЦЕЛИКОМ — только он, ничего вокруг). Запуск:
+ * Thin CLI: buildVault() → docs/reference/vault/ (the vault directory is wiped
+ * ENTIRELY before writing — only it, nothing around it). Run:
  *   pnpm --filter @ops/tasks export:obsidian
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';

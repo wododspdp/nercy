@@ -1,6 +1,6 @@
 /**
- * «Методички» С3/С5 (07.11): непустые, без цифр-статистики и англицизмов, метки — только из списка продукта.
- * Сверку GUIDE_TAG_LABELS с TAG_LABEL (apps/web/src/logic/param-marks.ts) держит web-тест guide-tags.test.ts.
+ * Digest guides: non-empty, free of statistics figures and anglicisms, tags only from the product's list.
+ * The check of GUIDE_TAG_LABELS against TAG_LABEL (apps/web/src/logic/param-marks.ts) is held by the web test guide-tags.test.ts.
  */
 import { describe, it, expect } from 'vitest';
 import { DIGEST_GUIDES, GUIDE_TAG_LABELS } from './digest-guides.js';

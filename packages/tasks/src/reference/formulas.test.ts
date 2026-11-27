@@ -62,9 +62,9 @@ describe('библиография: структура', () => {
 });
 
 /**
- * Урок «тест видимой строки»: сверяем ВИДИМЫЕ пользователю строки формул
- * с дословными подстроками корпуса — опечатка в отображаемой формуле
- * обязана ронять тест (движок «сам с собой» её не поймает).
+ * The "visible string test" lesson: the formula strings SHOWN to the user are
+ * checked against verbatim corpus substrings — a typo in a displayed formula
+ * must fail the test (the engine "against itself" would not catch it).
  */
 describe('формулы: видимые строки дословно из корпуса', () => {
   const EXPECT: Record<string, string[]> = {
@@ -75,7 +75,7 @@ describe('формулы: видимые строки дословно из ко
     'f-erlang-b': ['aᶜ/c!', 'Σ_{k=0}^{c} (aᵏ/k!)'],
     'f-pollaczek-khinchine': ['λ·E[S²]', '2(1−ρ)', '(1 + Cs²)/2'],
     'f-cv-scv': ['c = σ/μ', 'c² = σ²/μ²'],
-    // аудит 15.09: якорь переставлен на форму С ЧИСЛОМ ПРИБОРОВ — ту, что считает движок
+    // the anchor points at the form WITH THE NUMBER OF SERVERS — the one the engine computes
     'f-propagation-cd2': ['(ρ²/√c)·(Cs² − 1)'],
     'f-utilization-law': ['ρ = λ/(c·μ)', 'TH·tₑ/m'],
     'f-best-worst-pwc': ['W0 = rb·T0', 'CT = T0 + (WIP−1)/rb'],
@@ -98,8 +98,8 @@ describe('формулы: видимые строки дословно из ко
     'f-sample-size': ['n = (z·σ/E)²', 'z²·p(1−p)/E²'],
     'f-se-cv': ['CV·√(1/(2(n−1)) + CV²/n)'],
 
-    // ── Ф46: раздел 6 корпуса. Якорь ВИДИМОЙ строки: опечатка в формуле,
-    //    которую читает игрок, обязана ронять тест (движок её не поймает).
+    // ── Corpus section 6. An anchor on the VISIBLE string: a typo in a formula
+    //    the player reads must fail the test (the engine would not catch it).
     'f-capability-indices': ['(USL−LSL)/(6σ)', 'min[(USL−μ), (μ−LSL)]/(3σ)', 'σ_within', 'σ_overall'],
     'f-sigma-from-range': ['σ̂ = R̄/d₂', 'E2 = 3/d₂'],
     'f-arl-shewhart': ['ARL = 1/P(сигнал на точке)', '1/[1 − Φ(3−δ) + Φ(−3−δ)]'],
@@ -110,7 +110,7 @@ describe('формулы: видимые строки дословно из ко
     'f-eoq-sensitivity': ['TC(Q)/TC(Q*) = ½·(Q/Q* + Q*/Q)'],
     'f-lp-canonical': ['max Z = cᵀx', 'Ax ≤ b, x ≥ 0, b ≥ 0'],
     'f-lp-duality': ['y = c_B B⁻¹', 'cᵀx* = bᵀy*', 'y_i = ∂Z*/∂b_i'],
-    // аудит 15.09: якорь снят с записи, смешивавшей размерности (слева компонента, справа вектор)
+    // the anchor was taken off a form that mixed dimensions (a component on the left, a vector on the right)
     'f-reduced-cost': ['rc = c − Aᵀy', 'c_j − Σ_i a_ij·y_i'],
     'f-complementary-slackness': ['s_i·y_i = 0', 'x_j·rc_j = 0'],
     'f-rhs-range': ['ΔZ* = y_i·δ', '[−allowableDecrease, +allowableIncrease]'],
@@ -128,8 +128,8 @@ describe('формулы: видимые строки дословно из ко
     'f-rework-multiplier': ['= 1/(1−p)', 't·ставка·p/(1−p)'],
     'f-frozen-capital': ['WIP = λ·W', 'заморожено = v·λ·W', 'v·λ·(W_до − W_после)'],
     'f-variability-wait-ratio': ['Wq_после/Wq_до = (Ca² + Cs²_после)/(Ca² + Cs²_до)'],
-    // ── Ф52: раздел 7 корпуса. Тот же принцип якоря — опечатка в ВИДИМОЙ строке
-    //    роняет тест, потому что движок читает свои формулы, а не эти.
+    // ── Corpus section 7. Same anchor principle — a typo in the VISIBLE string
+    //    fails the test, because the engine reads its own formulas, not these.
     'f-cobham-priority-wq': ['Wq_k = R / ((1 − σ_{k−1})·(1 − σ_k))', 'R = Σ_i λ_i·E[S_i²]/2'],
     'f-priority-conservation': ['Σ_k ρ_k·Wq_k = ρ·R/(1 − ρ)'],
     'f-retry-attempts-dlq': ['E[N] = (1 − p^m)/(1 − p)', 'P(DLQ) = p^m', 'ρ_эфф = λ·E[N]/(c·μ)'],
@@ -137,16 +137,16 @@ describe('формулы: видимые строки дословно из ко
     'f-expected-max-exponential': ['E[max] = τ·H_k', 'H_k = Σ_{j=1..k} 1/j'],
     'f-markov-stationary': ['πP = π', 'Σ_i π_i = 1'],
     'f-mm1k-blocking': ['π_n = (1 − ρ)·ρ^n/(1 − ρ^(K+1))', 'TH = λ·(1 − π_K)'],
-    // ── Ф53: раздел 8 корпуса (узел-задержка). «Wq ≡ 0» стоит в ВИДИМОЙ строке
-    //    намеренно: именно его подмена на «Wq ≈ …» вернула бы дороге очередь.
+    // ── Corpus section 8 (delay node). "Wq ≡ 0" is in the VISIBLE string on
+    //    purpose: replacing it with "Wq ≈ …" would give the transit a queue back.
     'f-mginf-in-transit': ['L = λ·E[S]', 'N ~ Пуассон(λ·E[S])', 'Var[N] = E[N]', 'W = E[S]', 'Wq ≡ 0'],
-    // С1 (06.11): рейс на дороге, корпус §8.8
+    // batch trip on a transit, corpus §8.8
     'f-batch-trip-wait': ['W_рейса = (N − 1) / (2λ)', 'L_ждут = (N − 1) / 2'],
-    // С2 (06.11): механизмы инструмента — корпус §9.3, §9.5, §9.8; числа сверяет packages/solver/src/reference-c2.test.ts
+    // mechanisms of the tool — corpus §9.3, §9.5, §9.8; the numbers are checked by packages/solver/src/reference-c2.test.ts
     'f-psa': ['Lq_PSA = Σ Lq_M/M/c(λ, μ, c_i) · d_i / T', 'ρ_i = λ / (c_i · μ)'],
     'f-erlang-a': ['P(уход) = θ · Lq / λ', 'поток обслуженных = λ · (1 − P(уход))'],
     'f-ps-sojourn': ['W = τ / (1 − ρ)', 'L = ρ / (1 − ρ)', 'ρ = λ · τ'],
-    // П2 (22.11): механики процесса — корпус §11.1, §11.3, §11.5; числа сверяют тесты ядра (service-pace, preemption-repeat, asset-failure)
+    // process mechanics — corpus §11.1, §11.3, §11.5; the numbers are checked by core tests (service-pace, preemption-repeat, asset-failure)
     'f-service-pace-mix': ['E[S_eff] = E[S] · Σ w_i · f_i'],
     'f-preemptive-resume-wq': ['W_k = E[S_k]/(1 − σ_{k−1}) + R_k / ((1 − σ_{k−1})·(1 − σ_k))', 'R_k = Σ_{i ≤ k} λ_i·E[S_i²]/2'],
     'f-preemptive-repeat-work': ['E[T] = E[(e^{λ_H·S} − 1)/λ_H]', 'E[T] = m/(1 − λ_H·m)'],
@@ -190,13 +190,13 @@ describe('условия применимости (каверзы корпуса
   it('f-mginf-in-transit: загрузка НЕ определена, при конечных приборах разбор меняется', () => {
     const f = byId('f-mginf-in-transit');
     expect(f.conditions, 'С1: ожидание ≡ 0 только без рейса и места').toContain('без партии-рейса и без вместимости места');
-    // conditions обязан назвать источник нечувствительности, а onViolation — обе границы:
-    // «ρ не определена» и «конечное число приборов → это уже M/G/c с очередью».
+    // conditions must name the source of insensitivity, and onViolation both boundaries:
+    // "ρ is undefined" and "a finite number of servers → this is already M/G/c with a queue".
     expect(f.conditions).toContain('приборов столько, сколько нужно');
     expect(f.onViolation).toContain('НЕ ОПРЕДЕЛЕНА');
     expect(f.onViolation).toContain('M/G/c');
     expect(f.onViolation).toContain('Кингман');
-    // и сама формула НЕ обещает ожидания: ТОЖДЕСТВЕННО ноль, а не «ноль при этих λ и μ»
+    // and the formula itself does NOT promise waiting: IDENTICALLY zero, not "zero at these λ and μ"
     expect(f.formula).toContain('Wq ≡ 0');
     expect(f.formula, 'ожидание записано как результат расчёта — у M/G/∞ его не существует').not.toContain('Wq =');
   });
@@ -211,15 +211,16 @@ describe('условия применимости (каверзы корпуса
 });
 
 /**
- * ГРАНИЦА ПРИМЕНИМОСТИ — ОБЯЗАТЕЛЬНОЕ ПОЛЕ (аудит 15.09).
+ * THE APPLICABILITY BOUNDARY IS A MANDATORY FIELD.
  *
- * Инструмент продаёт не формулу, а знание, КОГДА она перестаёт работать: ровно
- * этим он отличается от калькулятора. На аудите 11 формул из 63 стояли голыми —
- * игрок читал запись и не имел ни единого намёка, где она врёт.
+ * The tool sells not a formula but the knowledge of WHEN it stops working:
+ * that is exactly what sets it apart from a calculator. An audit once found 11
+ * formulas out of 63 bare — the player read the form with no hint of where it lies.
  *
- * Поэтому `conditions` обязателен у КАЖДОЙ формулы. `onViolation` — у всех, кроме
- * тех, где нарушать нечего: определения и точные тождества. Список исключений
- * закрытый и назван поимённо, чтобы «нечего нарушать» не стало отговоркой.
+ * So `conditions` is mandatory for EVERY formula. `onViolation` — for all but
+ * those with nothing to violate: definitions and exact identities. The list of
+ * exceptions is closed and named explicitly, so that "nothing to violate" does
+ * not become an excuse.
  */
 describe('у каждой формулы названа граница применимости', () => {
   const NO_VIOLATION_OK = new Set([
@@ -236,7 +237,7 @@ describe('у каждой формулы названа граница прим�
     const naked = REF_FORMULAS.filter((f) => !f.onViolation || f.onViolation.trim() === '').map((f) => f.id);
     const unexpected = naked.filter((id) => !NO_VIOLATION_OK.has(id));
     expect(unexpected, `новые формулы без onViolation: ${unexpected.join(', ')}`).toEqual([]);
-    // и наоборот: список исключений не должен протухать
+    // and conversely: the exception list must not go stale
     const stale = [...NO_VIOLATION_OK].filter((id) => !naked.includes(id));
     expect(stale, `в списке исключений лишние: ${stale.join(', ')}`).toEqual([]);
   });

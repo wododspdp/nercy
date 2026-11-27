@@ -1,10 +1,10 @@
 import type { RefFormula } from './types.js';
 
 /**
- * Формульный лист (раздел 2 корпуса docs/reference/corpus.md).
- * Строки формул — ДОСЛОВНО из корпуса (символы ρ, λ, Σ, ², ₑ сохранены).
- * verify: true — формулы, которые корпус помечает как сверенные лишь по
- * вторичным источникам (Каверзы) либо явно [verify].
+ * Formula sheet (section 2 of the corpus, docs/reference/corpus.md).
+ * Formula strings are VERBATIM from the corpus (the symbols ρ, λ, Σ, ², ₑ are kept).
+ * verify: true — formulas the corpus marks as checked only against secondary
+ * sources (the pitfalls section) or explicitly as [verify].
  */
 export const REF_FORMULAS: RefFormula[] = [
   // ── 2.1 ─────────────────────────────────────────────────────────────
@@ -245,7 +245,7 @@ export const REF_FORMULAS: RefFormula[] = [
     ],
     conditions: 'Факт строго не равен нулю и одного знака на всём горизонте. Сравнивать MAPE между рядами РАЗНОГО масштаба законно (в этом и смысл процентов), между рядами с разной долей близких к нулю значений — нет.',
     onViolation: 'Взрывается около нуля (|y|→0), асимметрично штрафует ошибки: завышение прогноза наказывается сильнее занижения, поэтому оптимизация по MAPE систематически смещает прогноз вниз. На рядах с нулями и сменой знака неприменима вовсе — там MASE (f-mase).',
-    // аудит №10: H&K корпус называет для MASE/sMAPE, не для MAPE; fpp3 — по аннотации §5 «оценка точности»
+    // the corpus cites H&K for MASE/sMAPE, not for MAPE; fpp3 — per the §5 annotation on accuracy evaluation
     sources: ['fpp3'],
   },
   {
@@ -304,9 +304,9 @@ export const REF_FORMULAS: RefFormula[] = [
     ],
     conditions: 'Пределы вычисляют на стабильном (in-control) процессе.',
     onViolation: 'Не пересчитывать пределы под каждую новую точку — иначе карта теряет смысл детекции сигналов.',
-    // Ф46-долг: western-electric-1956 — ПЕРВОИСТОЧНИК множителя 2.66 («Control limits =
-    // X ± 2.66 MR», Section 1 Part B), nist-ehandbook — открытый якорь для d₂ = 1.128
-    // и для табличного D4; оба сверены первой рукой, см. их verifiedClaim.
+    // western-electric-1956 is the PRIMARY SOURCE of the 2.66 multiplier ("Control limits =
+    // X ± 2.66 MR", Section 1 Part B), nist-ehandbook is an open anchor for d₂ = 1.128
+    // and for the tabulated D4; both were checked first-hand, see their verifiedClaim.
     sources: ['western-electric-1956', 'nist-ehandbook', 'wheeler-uv', 'montgomery-sqc'],
   },
   // ── 2.13 ────────────────────────────────────────────────────────────
@@ -348,7 +348,7 @@ export const REF_FORMULAS: RefFormula[] = [
       { sym: 'r', meaning: 'ставка дисконтирования' },
       { sym: 't', meaning: 'номер периода' },
     ],
-    // аудит №4: §2.14 корпуса НЕ атрибутирует NPV (Reinertsen там — только про U-curve)
+    // corpus §2.14 does NOT attribute NPV (Reinertsen there is only about the U-curve)
     conditions: 'Время идёт с НУЛЯ, начальный поток не дисконтируется. Ставка постоянна на всём горизонте и соответствует периоду потока (годовая ставка — годовые потоки). Потоки считаются поступающими в КОНЦЕ периода.',
     onViolation: 'Годовая ставка на месячных потоках завышает дисконт на порядок — приводи период. При меняющейся стоимости капитала нужна своя ставка на каждый период. NPV не сравнивает проекты РАЗНОЙ длительности: для этого есть эквивалентный годовой поток. И типичная ловушка: положительный NPV при неучтённом росте оборотного капитала — деньги, замороженные в запасах и дебиторке, тоже поток.',
     sources: [],
@@ -407,7 +407,7 @@ export const REF_FORMULAS: RefFormula[] = [
       { sym: 'x̄', meaning: 'выборочное среднее' },
       { sym: 'z', meaning: 'квантиль нормального распределения' },
     ],
-    // аудит №5: §2.16 корпуса источника не даёт
+    // corpus §2.16 gives no source
     conditions: 'Стандартное отклонение ИЗВЕСТНО (иначе см. ниже), наблюдения независимы и одинаково распределены. Нормальность нужна либо самих данных, либо — при большом объёме — по центральной предельной теореме.',
     onViolation: '🔴 Если разброс оценивается по той же выборке, квантиль нормали обязан смениться на t с n−1 степенями свободы: на малых выборках интервал по нормали заметно у́же истинного, и уверенность становится фиктивной. Точность растёт как корень из объёма — вдвое более узкий интервал стоит вчетверо больше данных. При автокорреляции (замеры подряд из одного процесса) эффективный объём меньше фактического, и интервал занижен всегда.',
     sources: [],
@@ -424,7 +424,7 @@ export const REF_FORMULAS: RefFormula[] = [
       { sym: 'σ', meaning: 'стандартное отклонение' },
       { sym: 'p', meaning: 'оцениваемая доля' },
     ],
-    // аудит №5: §2.16 корпуса источника не даёт
+    // corpus §2.16 gives no source
     conditions: 'Нормальное приближение, простая случайная выборка, результат округляется ВВЕРХ. Доля в половину — худший случай, дающий максимум произведения долей; его берут, когда доля заранее неизвестна. Допустимая ошибка задаётся в тех же единицах, что и оцениваемая величина: для доли — в долях, не в процентах.',
     onViolation: 'Для среднего разброс должен быть известен ДО замера — из пилота или истории; подставленный «на глаз» он делает весь расчёт декоративным. Цена точности квадратична: вдвое меньшая допустимая ошибка требует вчетверо большей выборки. Знание, что доля далека от половины, заметно снижает требование. Для конечной совокупности нужна поправка, при кластерной выборке формула занижает объём.',
     sources: [],
@@ -446,14 +446,14 @@ export const REF_FORMULAS: RefFormula[] = [
   },
 
   /* ═══════════════════════════════════════════════════════════════════════
-   * Ф46 — РАЗДЕЛ 6 КОРПУСА: предметы, вошедшие в продукт в Ф30–Ф44.
+   * CORPUS SECTION 6: subjects added to the product after the original sheet.
    *
-   * ГРАНИЦА, которую здесь держат намеренно (урок Ф43 на f-dpmo-sigma):
-   * НИ ОДНА карточка ниже не несёт ПОСЧИТАННОГО числа. Числовые якоря живут
-   * в docs/reference/corpus.md §6 и в тестах, а карточка даёт формулу,
-   * переменные и условия — иначе справка решает задачу за игрока, и её
-   * приходится отключать от подсказок (ровно это случилось с f-dpmo-sigma:
-   * её conditions несли готовую таблицу DPMO↔σ).
+   * A BOUNDARY held here on purpose (the lesson of f-dpmo-sigma):
+   * NOT ONE card below carries a COMPUTED number. Numeric anchors live in
+   * docs/reference/corpus.md §6 and in tests, while a card gives the formula,
+   * the variables and the conditions — otherwise the reference solves the
+   * problem for the player and has to be disconnected from hints (exactly what
+   * happened to f-dpmo-sigma: its conditions carried a ready DPMO↔σ table).
    * ═══════════════════════════════════════════════════════════════════════ */
 
   // ── 6.1 SPC ─────────────────────────────────────────────────────────────
@@ -486,7 +486,7 @@ export const REF_FORMULAS: RefFormula[] = [
     conditions: 'Оценка «короткой» (внутригрупповой) сигмы. Именно она идёт в Cp/Cpk и в пределы контрольной карты.',
     onViolation: 'Константы карты — округления традиции: независимый вывод D4 = 1 + 3·d₃/d₂ даёт значение, отличное от общепринятого в третьем знаке. На положение пределов это не влияет, но «формула подтверждает константу» — неверный маршрут проверки.',
     related: ['f-xmr-limits', 'f-capability-indices', 't-within-subgroup-variation'],
-    // Ф46-долг: nist-ehandbook несёт дословное «1.128 is the value of d2 for n = 2».
+    // nist-ehandbook carries the verbatim "1.128 is the value of d2 for n = 2".
     sources: ['nist-ehandbook', 'wheeler-uv', 'montgomery-sqc', 'ops-analytic'],
   },
   {
@@ -523,7 +523,7 @@ export const REF_FORMULAS: RefFormula[] = [
     sources: ['deming-crisis', 'deming-new-economics', 'ops-analytic'],
   },
 
-  // ── 6.2 Запасы ──────────────────────────────────────────────────────────
+  // ── 6.2 Inventory ───────────────────────────────────────────────────────
   {
     id: 'f-loss-function',
     en: 'Standard normal loss function L(z)',
@@ -590,7 +590,7 @@ export const REF_FORMULAS: RefFormula[] = [
     sources: ['silver-pyke-thomas', 'ops-analytic'],
   },
 
-  // ── 6.3 Линейное программирование ───────────────────────────────────────
+  // ── 6.3 Linear programming ──────────────────────────────────────────────
   {
     id: 'f-lp-canonical',
     en: 'Linear program (canonical maximization form)',
@@ -673,7 +673,7 @@ export const REF_FORMULAS: RefFormula[] = [
     sources: ['mit-15053', 'hillier-lieberman', 'ops-analytic'],
   },
 
-  // ── 6.4 ToC как процедура ───────────────────────────────────────────────
+  // ── 6.4 ToC as a procedure ──────────────────────────────────────────────
   {
     id: 'f-toc-capacity',
     en: 'Chain capacity and system throughput',
@@ -773,7 +773,7 @@ export const REF_FORMULAS: RefFormula[] = [
     sources: ['goldratt-toc-1990', 'ops-analytic'],
   },
 
-  // ── 6.5 Финансы операций ────────────────────────────────────────────────
+  // ── 6.5 Operations finance ──────────────────────────────────────────────
   {
     id: 'f-irr',
     en: 'IRR and the sign-change bound',
@@ -886,7 +886,7 @@ export const REF_FORMULAS: RefFormula[] = [
     sources: ['little-1961', 'ops-analytic'],
   },
 
-  // ── 6.6 Стыки дисциплин ─────────────────────────────────────────────────
+  // ── 6.6 Cross-discipline links ──────────────────────────────────────────
   {
     id: 'f-variability-wait-ratio',
     en: 'Wait ratio from a variability change (Kingman)',
@@ -903,7 +903,7 @@ export const REF_FORMULAS: RefFormula[] = [
     sources: ['factory-physics', 'ops-analytic'],
   },
 
-  // ── 7. Ф52: механики движка, у которых карточек не было вовсе ────────
+  // ── 7. Engine mechanics that had no cards at all ─────────────────────
   {
     id: 'f-cobham-priority-wq',
     en: 'Cobham: mean wait of class k under non-preemptive priority (M/G/1)',
@@ -1018,13 +1018,14 @@ export const REF_FORMULAS: RefFormula[] = [
     en: 'M/G/∞: number in transit, no queue',
     ru: 'M/G/∞: число в пути, очереди нет',
     /*
-     * Ожидание записано как «Wq ≡ 0», а не «Wq = 0», и это НЕ уловка против
-     * гарда «справка не показывает посчитанное число» (hints.test.ts). Знак
-     * тождества здесь единственно верный по смыслу: у станции «Wq = <число>» —
-     * это РЕЗУЛЬТАТ для конкретных λ, μ, cv, то есть ответ задачи; у узла-задержки
-     * ноль не вычисляется ни из чего и держится при ЛЮБЫХ параметрах. Ровно так
-     * это типизировано и в движке: `Wq: 0` литеральным типом в MGInfinityResult
-     * (packages/analytic/src/queues.ts), а не числом, которое могло бы стать другим.
+     * Waiting is written as "Wq ≡ 0", not "Wq = 0", and this is NOT a trick to get
+     * around the guard "the reference does not show a computed number"
+     * (hints.test.ts). The identity sign is the only one correct in meaning here:
+     * for a station "Wq = <number>" is a RESULT for specific λ, μ, cv, i.e. the
+     * answer to a problem; for a delay node the zero is not computed from anything
+     * and holds for ANY parameters. It is typed the same way in the engine:
+     * `Wq: 0` as a literal type in MGInfinityResult
+     * (packages/analytic/src/queues.ts), not a number that could become different.
      */
     formula: 'L = λ·E[S];  N ~ Пуассон(λ·E[S]),  Var[N] = E[N];  W = E[S];  Wq ≡ 0 (очереди не существует)',
     variables: [
@@ -1040,7 +1041,7 @@ export const REF_FORMULAS: RefFormula[] = [
     related: ['f-little', 'f-kingman-vut', 't-delay-node', 't-infinite-server', 't-in-transit', 't-insensitivity', 'p-a-road-creates-no-queue', 'p-spread-in-transit-is-not-waiting'],
     sources: ['takacs-1962', 'little-1961', 'ops-analytic'],
   },
-  // 06.11 (блок С1): рейс на дороге — ожидание, которого у M/G/∞ нет. Корпус §8.8; проверено движком.
+  // batch trip on a transit — waiting that M/G/∞ does not have. Corpus §8.8; checked by the engine.
   {
     id: 'f-batch-trip-wait',
     en: 'Waiting for a trip: dispatch by batch size',
@@ -1057,8 +1058,8 @@ export const REF_FORMULAS: RefFormula[] = [
     related: ['f-mginf-in-transit', 'f-little', 't-trip-batch', 't-batching', 't-delay-node', 'p-a-road-creates-no-queue'],
     sources: ['little-1961', 'ops-engine'],
   },
-  // ── С2 (06.11): механизмы инструмента — раздел 9 корпуса. Каждое число карточки сверяет
-  //    packages/solver/src/reference-c2.test.ts вызовом @ops/analytic и сценой движка.
+  // ── Mechanisms of the tool — corpus section 9. Every number on a card is checked by
+  //    packages/solver/src/reference-c2.test.ts through an @ops/analytic call and an engine scene.
   {
     id: 'f-psa',
     en: 'Pointwise stationary approximation (PSA) for a staffing schedule',
@@ -1109,7 +1110,7 @@ export const REF_FORMULAS: RefFormula[] = [
     related: ['f-mm1', 'f-kingman-vut', 't-processor-sharing', 't-utilization'],
     sources: ['ops-analytic', 'ops-engine'],
   },
-  // П2 (шаг «справочник», 22.11) — раздел 11 корпуса: механики процесса П2.
+  // corpus section 11: process mechanics.
   {
     id: 'f-service-pace-mix',
     en: 'Mean service time under a time-of-day pace',

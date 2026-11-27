@@ -1,51 +1,51 @@
 /**
- * «Выжимка» — слой поверх Справочника (заказ владельца 07.11). Четыре раздела, ≤15 карточек на раздел,
- * только то, что реально встречается в малом и среднем бизнесе. Карточка = 6 полей: суть, как проявляется,
- * как увидеть в модели, рычаг, ловушка, ссылки на глубину.
+ * The Digest — a layer on top of the reference. Four sections, ≤15 cards per section, only what
+ * actually occurs in small and medium businesses. A card = 6 fields: essence, how it shows up, how to
+ * see it in the model, the lever, the trap, links to depth.
  *
- * Правила текста: владелец читает с телефона — короткие фразы, простые слова, без англицизмов.
- * Поле «как увидеть в модели» называет ТОЛЬКО то, что в Проектировщике есть (сверено по коду apps/web).
- * ρ, Lq, Wq, p95, торнадо — с коротким пояснением в скобках при первом упоминании в карточке.
- * Чисел не выдумываем: единственный порог — «примерно 85%» из теории очередей (Кингман), с оговоркой;
- * прочие цифры — только точные надписи продукта («+1 прибор», «p95»).
- * refs — id существующих карточек Справочника (термины t-*, принципы p-*, формулы f-*, метрики m-*,
- * ядро — id глоссария); каждую ссылку стережёт `digest.test.ts`.
+ * Text rules: the owner reads on a phone — short sentences, plain words, no anglicisms.
+ * The "how to see it in the model" field names ONLY what the Designer actually has (checked against the
+ * apps/web code). ρ, Lq, Wq, p95, tornado — with a short explanation in brackets on first mention in a card.
+ * No invented numbers: the only threshold is "about 85%" from queueing theory (Kingman), with a caveat;
+ * other figures are only exact product labels ("+1 server", "p95").
+ * refs — ids of existing reference cards (terms t-*, principles p-*, formulas f-*, metrics m-*,
+ * core — glossary ids); every link is guarded by `digest.test.ts`.
  *
- * Ревью 07.11 (всё сверено по коду):
- *  • «узкое место: да» — шаг с наибольшей накопленной очередью за прогон (logic/heatmap.ts), не «самая высокая ρ»;
- *  • закрытое «окно времени» на связи НЕ держит заявку — она уходит по другим связям (core/sim.ts, У8);
- *  • «Цена задержки» слоя «Деньги» умножается только на очередь; деньги находок — из «🎯 Цели и цены»;
- *  • правило «придержать» переносит ожидание за периметр — время прохода считается от ПРИХОДА;
- *  • после последней неудачной попытки повтора заявка потеряна (не «эскалация»);
- *  • «Мест ожидания»: отказ — только у шага на входе; полный внутренний шаг останавливает предыдущий;
- *  • рейс задаётся только в файле схемы (logic/sandbox.ts, `batch`), редактора в окне нет;
- *  • «Идти МЕРЯТЬ» — только после «🌪 Построить торнадо» и при числах из журнала (logic/sensitivity.ts).
+ * Facts the card texts rely on (all checked against the code):
+ *  • "bottleneck: yes" — the step with the largest accumulated queue over the run (logic/heatmap.ts), not "the highest ρ";
+ *  • a closed "time window" on a link does NOT hold the request — it leaves by other links (core/sim.ts);
+ *  • the "cost of delay" of the Money layer is multiplied by the queue only; the money of findings comes from the goals-and-prices settings;
+ *  • the "hold" rule moves waiting outside the perimeter — pass time is counted from ARRIVAL;
+ *  • after the last failed retry attempt the request is lost (not "escalated");
+ *  • "waiting places": rejection happens only at an entry step; a full inner step stops the previous one;
+ *  • a batch trip is set only in the scheme file (logic/sandbox.ts, `batch`), there is no editor in the window;
+ *  • "go MEASURE" — only after the tornado is built and with numbers from the log (logic/sensitivity.ts).
  */
 
 export type DigestSectionId = 'ops' | 'mgmt' | 'optim' | 'auto';
 
 export interface DigestCard {
   id: string;
-  /** название — утверждено владельцем, не менять */
+  /** title — approved by the owner, do not change */
   title: string;
-  /** суть — одна строка */
+  /** essence — one line */
   essence: string;
-  /** как проявляется в бизнесе: что видит владелец */
+  /** how it shows up in the business: what the owner sees */
   symptom: string;
-  /** как увидеть в модели: что смотреть в Проектировщике */
+  /** how to see it in the model: what to look at in the Designer */
   inModel: string;
-  /** рычаг: что менять */
+  /** the lever: what to change */
   lever: string;
-  /** ловушка: как обычно ошибаются */
+  /** the trap: how people usually get it wrong */
   trap: string;
-  /** ссылки на глубину — id карточек Справочника */
+  /** links to depth — ids of reference cards */
   refs: string[];
 }
 
 export interface DigestSection {
   id: DigestSectionId;
   label: string;
-  /** пустой раздел — «пишется» */
+  /** an empty section is shown as "being written" */
   cards: DigestCard[];
 }
 
@@ -205,10 +205,10 @@ const OPS: DigestCard[] = [
 ];
 
 /**
- * «Управление». Управленческой физики в движке мало: согласования, права решений и планёрки как события
- * он НЕ считает. Где прямого механизма нет, поле «в модели» так и говорит и даёт честное приближение
- * через то, что есть: шаг с одним человеком и сменами, правила «придержать», метки пути, возвраты.
- * «Лимит одобрения» в слое «Деньги» — только пометка (logic/layers/finance.ts).
+ * "Management". The engine has little management physics: it does NOT model approvals, decision rights or
+ * stand-ups as events. Where there is no direct mechanism, the "in the model" field says so and gives an
+ * honest approximation through what exists: a one-person step with shifts, "hold" rules, path tags, returns.
+ * The "approval limit" in the Money layer is only a note (logic/layers/finance.ts).
  */
 const MGMT: DigestCard[] = [
   {
@@ -344,11 +344,12 @@ const MGMT: DigestCard[] = [
 ];
 
 /**
- * «Оптимизация». Опора — то, что в продукте есть (сверено по коду apps/web): торнадо и разложение разброса
- * на вкладке «Где долго», сравнение сценариев и варианты «меньше разброса на «…»» / «+1 прибор на «…»» на
- * вкладке «Решение», вкладка «Правила», смены шага и пул людей, «🎫 Классы заявок», «Мест ожидания».
- * Перебор рычагов — только командой `pnpm ops optimize`, кнопки нет. Рычаг/ловушка не повторяют парную
- * карточку «Операционки» — здесь акцент на «что делать».
+ * "Optimization". It rests on what the product has (checked against the apps/web code): the tornado and
+ * the spread breakdown on the "where it is slow" tab, scenario comparison and the "less spread at …" /
+ * "+1 server at …" variants on the decision tab, the rules tab, step shifts and the people pool, request
+ * classes, waiting places. Lever search is available only through the `pnpm ops optimize` command, there
+ * is no button. The lever/trap do not repeat the paired "Operations" card — the emphasis here is on
+ * "what to do".
  */
 const OPTIM: DigestCard[] = [
   {
@@ -474,12 +475,13 @@ const OPTIM: DigestCard[] = [
 ];
 
 /**
- * «Автоматизация». Автоматику как таковую движок НЕ моделирует; поломок (как часто ломается, сколько чинят)
- * в нём нет. Честные приближения: шаг быстрее/ровнее, меньше возвратов (ручной перенос = возврат с меткой
- * пути), авто-раздача = раздача «любой свободный» / пул. Слой «Системы» — карта (паспорта, способ связи,
- * подсветка ручного переноса между критичными), движок её не прогоняет. Окупаемость — вкладка «Решение»:
- * «Разовая цена внедрения» одним числом и окупаемость вилкой; разложения затрат и просадки нет.
- * «Окна времени» повторяются каждый цикл (сутки/неделя) — сбой ими изображается только грубо.
+ * "Automation". The engine does NOT model automation as such; it has no breakdowns (how often things
+ * fail, how long repairs take). Honest approximations: a faster/steadier step, fewer returns (a manual
+ * transfer = a return with a path tag), auto-dispatch = "any free" dispatch / a pool. The Systems layer
+ * is a map (passports, connection type, highlighting of manual transfers between critical systems); the
+ * engine does not run it. Payback is on the decision tab: a one-off implementation price as a single
+ * number and payback as a range; there is no cost breakdown or dip.
+ * "Time windows" repeat every cycle (day/week) — a failure can only be depicted roughly with them.
  */
 const AUTO: DigestCard[] = [
   {
@@ -584,7 +586,7 @@ const AUTO: DigestCard[] = [
   },
 ];
 
-/** Порядок разделов — как утвердил владелец. */
+/** Section order — as approved by the owner. */
 export const DIGEST: DigestSection[] = [
   { id: 'ops', label: 'Операционка', cards: OPS },
   { id: 'mgmt', label: 'Управление', cards: MGMT },

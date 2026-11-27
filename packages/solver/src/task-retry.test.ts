@@ -1,13 +1,14 @@
 /**
- * Ф54-rt — ПОВТОР И МЁРТВАЯ ОЧЕРЕДЬ В УЧЕБНОЙ ЗАДАЧЕ.
+ * RETRY AND THE DEAD-LETTER QUEUE IN A TRAINING TASK.
  *
- * Физика есть с Ф29, эталон — в `@ops/analytic/retry`, учебных задач было НОЛЬ.
+ * The physics is in the engine, the reference is in `@ops/analytic/retry`, and
+ * there used to be ZERO training tasks.
  *
- * Что стережётся. Потеря обязана быть ВИДИМОЙ: единица, исчерпавшая попытки,
- * уходит в отдельный узел и считается отдельно. Если DLQ не построить, такие
- * единицы уйдут в общий сток и зачтутся как благополучно обслуженные — потеря,
- * неотличимая от успеха. Это ровно тот вид вранья, ради которого DLQ и
- * существует, и увидеть его можно только счётчиком, а не «прогон не упал».
+ * What is guarded. A loss must be VISIBLE: a unit that exhausted its attempts
+ * goes to a separate node and is counted separately. If the DLQ is not built,
+ * such units go to the common sink and count as successfully served — a loss
+ * indistinguishable from success. That is exactly the kind of lie a DLQ exists
+ * to prevent, and it can only be seen by a counter, not by "the run did not crash".
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -18,10 +19,10 @@ import { buildNetwork, fullConfig } from './build-network.js';
 const RUN = { seed: 5150, warmup: 2000, horizon: 42000 };
 
 /**
- * Приём → ДОСТАВКА (петля повторов) → сток; исчерпавшие попытки → БРАК.
+ * Intake → delivery (retry loop) → sink; exhausted attempts → the DLQ node.
  *
- * Петля `ДОСТАВКА → ДОСТАВКА` — это и есть «попытка не удалась, пробуем снова»:
- * доля `pFail` возвращается на тот же узел, и на ребре стоит политика повторов.
+ * The delivery self-loop is "the attempt failed, try again": the share
+ * `pFail` returns to the same node, and the edge carries the retry policy.
  */
 function retryRaw(maxAttempts = 3, pFail = 0.3): Record<string, unknown> {
   return {
@@ -69,41 +70,43 @@ describe('Ф54-rt: мёртвая очередь строится и СЧИТА�
 
   it('доля возвратов сходится с ЭТАЛОННОЙ формулой, а не «больше нуля»', () => {
     /*
-     * Основание ВНЕШНЕЕ по отношению к движку: `dlqShare(p, m) = p^m` из
-     * `@ops/analytic/retry`, проверенной против источника. Замок сверяет замер с
-     * ней, а не с числом, подогнанным под текущий прогон: «больше нуля» прошло
-     * бы и при повторе, срабатывающем на КАЖДОМ проходе, то есть при физике,
-     * которой человек не задавал.
+     * The basis is EXTERNAL to the engine: `dlqShare(p, m) = p^m` from
+     * `@ops/analytic/retry`, verified against the source. The lock compares the
+     * measurement with it, not with a number fitted to the current run: "greater
+     * than zero" would also pass with a retry that fires on EVERY pass, i.e. with
+     * physics the person did not specify.
      *
-     * ⚠ Доля считается от числа ВОШЕДШИХ в узел заявок, поэтому знаменатель —
-     * departures + dlqCount, а не λ·окно: часть заявок на момент отсечки ещё в
-     * системе, и деление на λ·окно занижало бы долю на величину незавершёнки.
+     * The share is taken over the number of requests that ENTERED the node, so the
+     * denominator is departures + dlqCount, not λ·window: some requests are still
+     * in the system at the cut-off, and dividing by λ·window would understate the
+     * share by the amount of unfinished work.
      */
     const r = simulate(buildNetwork(task(), fullConfig(task())), RUN);
     const прошли = r.departures + r.dlqCount;
     const доля = r.dlqCount / прошли;
     /*
-     * ⚠ ЧИСЛО ПОПЫТОК НА ЕДИНИЦУ БОЛЬШЕ, чем `maxAttempts`: первичная обработка
-     * ребро НЕ проходит, поэтому `maxAttempts: 3` даёт 4 попытки. Замер это
-     * подтверждает числом: доля 0.008172 против p⁴ = 0.0081 (расхождение 0.9 %),
-     * тогда как p³ = 0.027 — мимо втрое. Тот, кто прочтёт «3 попытки» буквально,
-     * ошибётся ровно на порядок доли потерь.
+     * THE NUMBER OF ATTEMPTS IS ONE MORE than `maxAttempts`: the initial processing
+     * does NOT traverse the edge, so `maxAttempts: 3` gives 4 attempts. The
+     * measurement confirms it numerically: share 0.008172 versus p⁴ = 0.0081
+     * (0.9 % off), whereas p³ = 0.027 misses by a factor of three. Whoever reads
+     * "3 attempts" literally will be wrong about the loss share by exactly that
+     * factor.
      */
     const эталон = dlqShare(0.3, 3 + 1);
-    expect(прошли).toBeGreaterThan(20_000); // сцена не вырождена
+    expect(прошли).toBeGreaterThan(20_000); // the scene is not degenerate
     expect(доля).toBeGreaterThan(эталон * 0.85);
     expect(доля).toBeLessThan(эталон * 1.15);
     /*
-     * 🔴 Строка «и НЕ сходится с наивным прочтением» УБРАНА: второе независимое
-     * ревью доказало арифметикой, что она тождественно истинна при выполненных
-     * ассертах выше (коридор доли [0.006885, 0.009315], минимум расстояния до
-     * 0.027 равен 0.017685 > порога 0.0081). Ассерт, который не может упасть,
-     * создаёт видимость проверки — различают эти два смысла строки ВЫШЕ.
+     * A line "and does NOT match the naive reading" was REMOVED: it was shown
+     * arithmetically to be identically true once the asserts above hold (share
+     * corridor [0.006885, 0.009315], minimum distance to 0.027 is 0.017685 > the
+     * 0.0081 threshold). An assert that cannot fail only creates the appearance of
+     * a check — the two readings are told apart by the lines ABOVE.
      */
   });
 
   it('БОЛЬШЕ попыток — меньше возвратов (рычаг действует в нужную сторону)', () => {
-    // сцена отличается ровно ОДНИМ параметром: числом попыток
+    // the scene differs in exactly ONE parameter: the number of attempts
     const мало = simulate(buildNetwork(task(1), fullConfig(task(1))), RUN);
     const много = simulate(buildNetwork(task(5), fullConfig(task(5))), RUN);
     const d1 = мало.dlqCount;
@@ -113,12 +116,12 @@ describe('Ф54-rt: мёртвая очередь строится и СЧИТА�
 
   it('пауза перед повтором УДЛИНЯЕТ время цикла — она не декоративна', () => {
     /*
-     * Найдено МУТАЦИЕЙ «пауза backoff не переносится»: она пережила первый
-     * набор — ни одна сцена не смотрела на время. Пауза 0.5 перед каждой
-     * повторной попыткой обязана быть видна во времени прохода: заявка,
-     * попавшая в петлю, ждёт её вне обслуживания.
+     * Found by the MUTATION "the backoff pause is not carried over": it survived
+     * the first suite — no scene looked at time. A pause of 0.5 before every retry
+     * must show up in the pass time: a request caught in the loop waits it out
+     * outside service.
      *
-     * Сцены отличаются РОВНО одним параметром — величиной паузы.
+     * The scenes differ in EXACTLY one parameter — the size of the pause.
      */
     const raw0 = retryRaw();
     (raw0['stations'] as Array<any>)[1]!.out[1]!.retry.backoffMean = 0;
@@ -130,33 +133,33 @@ describe('Ф54-rt: мёртвая очередь строится и СЧИТА�
     const без = simulate(buildNetwork(t0, fullConfig(t0)), RUN);
     const с = simulate(buildNetwork(t5, fullConfig(t5)), RUN);
     /*
-     * 🔴 Проверяется ВЕЛИЧИНА, а не знак. Прежнее «больше в 1.2 раза» при
-     * фактическом отношении 1.77 терпело любое искажение паузы (второе ревью
-     * провело мутации ×3 и ×0.4, а также «паузу < 1 выбросить» — все выжили).
+     * The MAGNITUDE is checked, not the sign. The former "more than 1.2 times" at
+     * an actual ratio of 1.77 tolerated any distortion of the pause (mutations ×3
+     * and ×0.4, as well as "drop a pause < 1", all survived).
      *
-     * Внешнее основание: при доле неудач 0.3 и трёх проходах среднее число
-     * пауз на заявку = p + p² + p³ ≈ 0.39, значит пауза 5 добавляет ≈1.95 к
-     * среднему времени цикла. Допуск ±40 % — на разброс прогона, но он ВТРОЕ
-     * уже, чем расстояние до соседних гипотез (пауза ×3 дала бы +5.9).
+     * External basis: with a failure share of 0.3 and three passes the mean number
+     * of pauses per request = p + p² + p³ ≈ 0.39, so a pause of 5 adds ≈1.95 to
+     * the mean cycle time. The ±40 % tolerance covers run-to-run spread, yet it is
+     * THREE times narrower than the distance to neighbouring hypotheses (a ×3 pause
+     * would give +5.9).
      */
     const ожидаемыйПрирост = 5 * (0.3 + 0.09 + 0.027);
     const прирост = с.leadMean - без.leadMean;
     expect(прирост).toBeGreaterThan(ожидаемыйПрирост * 0.6);
     expect(прирост).toBeLessThan(ожидаемыйПрирост * 1.4);
-    // и это не «стало хуже вообще»: доля потерь от паузы не зависит
+    // and this is not "it just got worse": the loss share does not depend on the pause
     expect(с.dlqCount).toBeGreaterThan(без.dlqCount * 0.7);
     expect(с.dlqCount).toBeLessThan(без.dlqCount * 1.4);
   });
 
   it('прирост времени ПРОПОРЦИОНАЛЕН паузе — в том числе для пауз меньше 1', () => {
     /*
-     * 🔴 Найдено вторым независимым ревью: мутация «паузу < 1 выбрасывать»
-     * (`backoffMean > 0` → `> 1`) пережила весь набор — ни одна сцена не
-     * использовала маленькую паузу там, где её эффект проверяется.
+     * The mutation "drop a pause < 1" (`backoffMean > 0` → `> 1`) survived the
+     * whole suite — no scene used a small pause where its effect is checked.
      *
-     * Замок сравнивает ТРИ сцены, отличающиеся только паузой, и проверяет
-     * ОТНОШЕНИЕ приростов: 4 / 0.8 = 5. Выброшенная маленькая пауза даёт
-     * прирост ≈ 0 и отношение улетает — замок краснеет.
+     * The lock compares THREE scenes that differ only in the pause and checks the
+     * RATIO of the increases: 4 / 0.8 = 5. A dropped small pause gives an increase
+     * of ≈ 0 and the ratio blows up — the lock turns red.
      */
     const с = (b: number): number => {
       const raw = retryRaw();
@@ -167,7 +170,7 @@ describe('Ф54-rt: мёртвая очередь строится и СЧИТА�
     const база = с(0);
     const малая = с(0.8) - база;
     const большая = с(4) - база;
-    expect(малая).toBeGreaterThan(0.1); // маленькая пауза РАБОТАЕТ, а не выбрасывается
+    expect(малая).toBeGreaterThan(0.1); // a small pause WORKS rather than being dropped
     const отношение = большая / малая;
     expect(отношение).toBeGreaterThan(3.5);
     expect(отношение).toBeLessThan(7);
@@ -175,13 +178,13 @@ describe('Ф54-rt: мёртвая очередь строится и СЧИТА�
 
   it('🔴 повторы на выходе ДОРОГИ ОТКЛОНЯЮТСЯ: движок их не исполняет', () => {
     /*
-     * Найдено МУТАЦИЕЙ («валидация: повторы дорог не проверяются») и подтверждено
-     * ЗАМЕРОМ: движок обрабатывает повторы на рёбрах станций, а выход дороги —
-     * нет, заявка просто едет дальше. Прогон дал dlqCount = 0 при политике,
-     * которая должна была отправить в возврат ~9 % потока.
+     * Found by a MUTATION ("validation: transit retries are not checked") and
+     * confirmed by MEASUREMENT: the engine processes retries on station edges but
+     * not on a transit exit — the request just moves on. The run gave dlqCount = 0
+     * under a policy that should have sent ~9 % of the flow to returns.
      *
-     * Принять такое поле молча значило бы показать человеку «надёжность
-     * настроена» там, где её нет. Поэтому отказ ДО прогона.
+     * Accepting such a field silently would show the person "reliability is
+     * configured" where it is not. Hence a rejection BEFORE the run.
      */
     const raw = retryRaw();
     (raw['stations'] as Array<any>)[1]!.out = [{ to: 'ПУТЬ', prob: 1 }];
@@ -197,7 +200,7 @@ describe('Ф54-rt: мёртвая очередь строится и СЧИТА�
     expect(validateTask(raw).issues.map((i) => i.message).join(' '))
       .toContain('повторы на выходе дороги не поддержаны движком');
 
-    // и это не «дороги вообще запрещены»: без политики та же сеть законна
+    // and this is not "transits are forbidden altogether": without the policy the same network is legal
     const ok = JSON.parse(JSON.stringify(raw)) as Record<string, any>;
     delete ok['transits'][0].out[1].retry;
     ok['transits'][0].out = [{ to: 'SINK', prob: 1 }];
@@ -206,15 +209,15 @@ describe('Ф54-rt: мёртвая очередь строится и СЧИТА�
 
   it('повторы НЕ бесплатны: заявки, ушедшие в возврат, не считаются обслуженными', () => {
     /*
-     * Главный учебный смысл: пропускная способность системы с потерями меньше λ
-     * ровно на долю потерь. Если бы DLQ был обычным стоком, throughput сошёлся
-     * бы с λ и «надёжность» выглядела бы бесплатной.
+     * The main teaching point: the throughput of a system with losses is below λ
+     * by exactly the loss share. If the DLQ were an ordinary sink, throughput would
+     * match λ and "reliability" would look free.
      */
     const r = simulate(buildNetwork(task(), fullConfig(task())), RUN);
     const dlq = r.dlqCount;
     const окно = RUN.horizon - RUN.warmup;
     expect(r.throughput).toBeLessThan(0.8);
-    // и потерянное сходится с недобором пропускной способности
+    // and what was lost matches the throughput shortfall
     expect((0.8 - r.throughput) * окно).toBeGreaterThan(dlq * 0.5);
   });
 });

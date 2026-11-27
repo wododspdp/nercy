@@ -1,18 +1,18 @@
 /**
- * Ф54-tr — ДОРОГА В УЧЕБНОЙ ЗАДАЧЕ.
+ * A TRANSIT IN A TRAINING TASK.
  *
- * До этой фазы `buildNetwork` знал три вида узлов из семи, и банк задач не мог
- * поставить задачу, где ОСНОВНАЯ часть времени цикла — путь, а не обслуживание.
- * Дорога жила только в конструкторе.
+ * Originally `buildNetwork` knew three node kinds out of seven, and the task
+ * bank could not pose a task where MOST of the cycle time is travel rather than
+ * service. Transits lived only in the constructor.
  *
- * Что здесь стережётся, и почему именно замером:
- *  · узел, названный в постановке, но не построенный, превращается в СТОК —
- *    заявки исчезают на въезде, время цикла выходит коротким и правдоподобным;
- *  · станция ЗА дорогой в уравнениях потока получает λ = 0, и это не «нет
- *    данных», а утверждение «сюда ничего не приходит»: ρ = 0, узкое место
- *    названо неверно, отбор конфигураций идёт по неверной оценке.
+ * What is guarded here, and why by measurement:
+ *  · a node named in the task but not built turns into a SINK — requests vanish
+ *    on entry, and cycle time comes out short and plausible;
+ *  · a station BEHIND the transit gets λ = 0 in the traffic equations, and that
+ *    is not "no data" but the claim "nothing arrives here": ρ = 0, the
+ *    bottleneck is named wrongly, configurations are selected on a wrong estimate.
  *
- * Оба дефекта тихие: набор зелёный, числа выглядят разумно.
+ * Both defects are quiet: the suite is green and the numbers look reasonable.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -23,11 +23,11 @@ import { solveTraffic } from './traffic.js';
 const RUN = { seed: 5150, warmup: 2000, horizon: 42000 };
 
 /**
- * Приём → ДОРОГА (плечо 5) → выдача → сток.
+ * Intake → TRANSIT (leg of 5) → handout → sink.
  *
- * Сырой литерал и разобранная задача разведены намеренно: `validateTask`
- * работает с ТЕМ, ЧТО НАПИСАЛ АВТОР (у него `solutionExists` ещё нет — это
- * определяет солвер), а движок — с разобранной.
+ * The raw literal and the parsed task are kept apart on purpose: `validateTask`
+ * works with WHAT THE AUTHOR WROTE (it has no `solutionExists` yet — the solver
+ * determines that), while the engine works with the parsed task.
  */
 function rawRoadTask(): Record<string, unknown> {
   return {
@@ -53,9 +53,9 @@ function rawRoadTask(): Record<string, unknown> {
         servers: { min: 2, max: 4, costPerServer: 10 },
       },
     ],
-    /* плечо 7, а НЕ 5: круглая константа в коде сборщика не должна совпадать
-       со значением сцены, иначе хардкод `mean: 5` неотличим от параметра
-       (мутации T9/T10 второго ревью пережили сцену именно поэтому) */
+    /* a leg of 7, NOT 5: a round constant in the builder code must not coincide
+       with the scene value, otherwise a hardcoded `mean: 5` is indistinguishable
+       from the parameter (mutations survived the scene for exactly that reason) */
     transits: [{ id: 'ПУТЬ', meanTime: 7, cv: 0.3, out: [{ to: 'ВЫДАЧА', prob: 1 }] }],
     demand: { lambda: 0.8, cv: 1 },
     slo: { p95LeadTime: 30 },
@@ -73,8 +73,8 @@ describe('Ф54-tr: дорога строится как узел-задержк�
     const net = buildNetwork(roadTask(), fullConfig(roadTask()));
     const kinds = Object.fromEntries(net.nodes.map((n) => [n.id, n.kind]));
     expect(kinds['ПУТЬ']).toBe('transit');
-    // ключевой замер: выдача РАБОТАЕТ. Если бы «ПУТЬ» стал стоком, сюда бы никто
-    // не дошёл, а ошибок не было бы ни одной
+    // the key measurement: the handout station WORKS. If the transit became a sink, nobody
+    // would get here, and there would not be a single error
     const r = simulate(net, RUN);
     const выдача = r.stations.find((s) => s.id === 'ВЫДАЧА')!;
     expect(выдача.served).toBeGreaterThan(25_000);
@@ -82,51 +82,52 @@ describe('Ф54-tr: дорога строится как узел-задержк�
 
   it('дорога, ведущая ПРЯМО в сток, тоже доводит заявки до конца', () => {
     /*
-     * Найдено МУТАЦИЕЙ «выходы дороги не ведут в сток»: она пережила первый
-     * набор, потому что во всех сценах дорога вела в станцию, а сток создавался
-     * из её выхода. Здесь последний шаг — сама дорога: если её цель не попадёт
-     * в список стоков, узла «SINK» в сети не будет, и заявки упрутся в никуда.
+     * Found by the MUTATION "transit exits do not lead to a sink": it survived the
+     * first suite because in every scene the transit led to a station, and the sink
+     * was created from that station's exit. Here the last step is the transit
+     * itself: if its target does not get into the sink list, there is no "SINK"
+     * node in the network and requests run into nowhere.
      */
     const t = roadTask();
     t.stations.find((s) => s.id === 'ВЫДАЧА')!.out = [{ to: 'ПОСЛЕДНЯЯ', prob: 1 }];
     t.transits!.push({ id: 'ПОСЛЕДНЯЯ', meanTime: 2, cv: 0.5, out: [{ to: 'SINK', prob: 1 }] });
     const r = simulate(buildNetwork(t, fullConfig(t)), RUN);
     expect(r.throughput).toBeGreaterThan(0.75);
-    expect(r.leadMean).toBeGreaterThan(8); // 7 + 2 плеча минимум
+    expect(r.leadMean).toBeGreaterThan(8); // transit legs of 7 + 2 at the very least
   });
 
   it('время прохода включает плечо: оно не «почти как без дороги»', () => {
     /*
-     * Внешнее основание, посчитанное вне движка: плечо 5 единиц времени при
-     * обслуживании 1 и ρ≈0.4 на обеих станциях. Время цикла обязано быть больше
-     * 5 — то есть дорога вносит БОЛЬШЕ, чем оба обслуживания вместе.
-     * Сцена намеренно не сравнивает «с дорогой» и «без дороги» по одному
-     * параметру: у сети без дороги другой набор узлов, и разошлись бы сразу два
-     * отличия.
+     * External basis computed outside the engine: a leg of 5 time units with
+     * service 1 and ρ≈0.4 at both stations. Cycle time must exceed 5 — i.e. the
+     * transit contributes MORE than both services together.
+     * The scene deliberately does not compare "with transit" and "without transit"
+     * on one parameter: a network without the transit has a different node set, so
+     * two differences would diverge at once.
      */
     const t = roadTask();
     const плечо = t.transits![0]!.meanTime;
     const r = simulate(buildNetwork(t, fullConfig(t)), RUN);
     /*
-     * 🔴 Допуск СУЖЕН и привязан к ПАРАМЕТРУ, а не к одному замеренному числу.
-     * Второе независимое ревью обмануло прежнюю версию («> 5 и < 12» при замере
-     * 7.29): в этот коридор влезало масштабирование плеча от ×0.85 до ×1.6 и
-     * даже полный хардкод `mean: 5`. Теперь проверяется, что время цикла
-     * отстоит от ЗАДАННОГО плеча на величину обслуживания двух станций
-     * (≈2 при ρ≈0.4), то есть ±25 % вокруг «плечо + 2».
+     * The tolerance is NARROW and tied to the PARAMETER, not to one measured
+     * number. The earlier version ("> 5 and < 12" at a measured 7.29) could be
+     * fooled: that corridor admitted scaling the leg from ×0.85 to ×1.6 and even a
+     * full hardcode `mean: 5`. Now the check is that cycle time is away from the
+     * GIVEN leg by the service of two stations (≈2 at ρ≈0.4), i.e. ±25 % around
+     * "leg + 2".
      */
     const ожидание = плечо + 2;
     expect(r.leadMean).toBeGreaterThan(ожидание * 0.75);
     expect(r.leadMean).toBeLessThan(ожидание * 1.25);
 
     /*
-     * И отдельно — САМО ПЛЕЧО, а не только сумма: замер времени в пути обязан
-     * совпасть с заданным. Без этого `meanTime` можно было умножить на 1.4 или
-     * захардкодить константой, и набор оставался зелёным.
+     * And separately — THE LEG ITSELF, not only the sum: the measured time in
+     * transit must match the given one. Without this `meanTime` could be multiplied
+     * by 1.4 or hardcoded as a constant and the suite would stay green.
      */
     const inTransit = r.transits?.[0];
-    // проверка БЕЗУСЛОВНАЯ: «если поле есть» молча пропускало бы замок целиком,
-    // а отсутствие метрик дороги — это и есть дефект, а не повод не проверять
+    // the check is UNCONDITIONAL: "if the field exists" would silently skip the whole lock,
+    // and missing transit metrics are the defect itself, not a reason not to check
     expect(inTransit, 'метрик дороги нет — проверять нечего').toBeDefined();
     expect(inTransit!.meanTime).toBeGreaterThan(плечо * 0.95);
     expect(inTransit!.meanTime).toBeLessThan(плечо * 1.05);
@@ -138,12 +139,12 @@ describe('Ф54-tr: уравнения потока знают про дорог�
     const lam = solveTraffic(roadTask());
     expect(lam['ПРИЁМ']).toBeCloseTo(0.8, 6);
     expect(lam['ПУТЬ']).toBeCloseTo(0.8, 6);
-    // 🔴 это и есть замок: до Ф54-tr здесь был бы 0, и «узкое место» назвали бы неверно
+    // this is the lock: without transit support this would be 0, and the "bottleneck" would be named wrongly
     expect(lam['ВЫДАЧА']).toBeCloseTo(0.8, 6);
   });
 
   it('замер сходится с уравнениями: λ выдачи ≈ пропускная способность', () => {
-    // независимая проверка того же числа ДРУГИМ маршрутом — движком, а не формулой
+    // independent check of the same number by ANOTHER route — the engine, not the formula
     const r = simulate(buildNetwork(roadTask(), fullConfig(roadTask())), RUN);
     expect(r.throughput).toBeGreaterThan(0.75);
     expect(r.throughput).toBeLessThan(0.85);
@@ -172,7 +173,7 @@ describe('Ф54-tr: ошибки в дороге называются ДО про
   });
 
   it('исправная задача с дорогой ошибок НЕ даёт', () => {
-    // обратная сторона: проверка, которая ругается всегда, не значит ничего
+    // the other side: a check that always complains means nothing
     expect(validateTask(rawRoadTask()).issues).toEqual([]);
   });
 
@@ -183,10 +184,10 @@ describe('Ф54-tr: ошибки в дороге называются ДО про
 
   it('тупиковая ДОРОГА названа своим путём (transits.X), а не только станцией', () => {
     /*
-     * Найдено МУТАЦИЕЙ «тупиковая дорога не называется»: прежний замок ловил
-     * сообщение «не достигает стока», но приходило оно от СТАНЦИИ — про саму
-     * дорогу можно было молчать, и набор оставался зелёным. Человек чинил бы
-     * не тот узел.
+     * Found by the MUTATION "a dead-end transit is not named": the former lock
+     * caught the "does not reach a sink" message, but it came
+     * from the STATION — the transit itself could go unmentioned and the suite
+     * stayed green. A person would fix the wrong node.
      */
     const msgs = semanticIssues((t) => {
       (t['transits'] as Array<Record<string, unknown>>).push({
@@ -214,9 +215,10 @@ describe('Ф54-tr: ошибки в дороге называются ДО про
 
   it('🔴 станция, отдающая поток в дорогу, НЕ считается тупиковой', () => {
     /*
-     * Ложная ошибка на КАЖДОЙ корректной задаче с плечом: путь до стока идёт
-     * через дорогу, и обход, не знающий о ней, объявил бы «ПРИЁМ не достигает
-     * стока». Ровно этот дефект уже ловили в конструкторе на Ф53.
+     * A false error on EVERY correct task with a transit: the path to the sink goes
+     * through the transit, and a traversal unaware of it would declare that the
+     * intake station does not reach a sink. The same defect was once caught in the
+     * constructor.
      */
     expect(validateTask(rawRoadTask()).issues.map((i) => i.message).join(' ')).not.toContain('не достигает стока');
   });

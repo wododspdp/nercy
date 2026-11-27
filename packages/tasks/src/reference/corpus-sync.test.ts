@@ -5,34 +5,36 @@ import { REF_PRINCIPLES } from './principles.js';
 import { REF_SOURCES } from './ref-sources.js';
 
 /**
- * Ф52 п.7 ЗАМОК: КОРПУС И КОД НЕ РАСХОДЯТСЯ.
+ * LOCK: THE CORPUS AND THE CODE DO NOT DIVERGE.
  *
- * ЗАМЕР, ради которого замок написан. Шапка `principles.ts` объявляет:
- * «Данные СТРОГО из корпуса; цитаты — дословно». Корпус (docs/reference/corpus.md)
- * есть объявленный ИСТОЧНИК ИСТИНЫ. Но сверял их только человек — и вот что вышло:
+ * The measurement this lock was written for. The header of `principles.ts`
+ * declares: "Data STRICTLY from the corpus; quotations verbatim". The corpus
+ * (docs/reference/corpus.md) is the declared SOURCE OF TRUTH. But only a human
+ * compared them — and this is what happened:
  *
- *   • Ф46 починила правило Western Electric в `principles.ts` («ДВЕ из трёх за 2σ»)
- *     и заперла его тестом. В corpus.md §4.5 искажение «ТРИ из четырёх ближе к
- *     пределу, чем на 2 сигма» осталось жить ещё полтора цикла.
- *   • Хуже: corpus.md §6.1.4 всё это время утверждал «баг, УЖЕ ЗАКРЫТЫЙ в §4.5» —
- *     то есть корпус свидетельствовал о собственной починке, которой не было.
- *   • Обратная сторона той же дыры: комментарий в `principles.ts` у Эшби заявлял,
- *     что «корпус несёт старую формулировку», хотя corpus.md §4.6 был уже исправлен.
- *     Устаревал комментарий, а не корпус.
+ *   • The Western Electric rule was fixed in `principles.ts` ("TWO of three
+ *     beyond 2σ") and locked by a test. In corpus.md §4.5 the distortion "THREE
+ *     of four closer to the limit than 2 sigma" lived on for a long time.
+ *   • Worse: all that time corpus.md §6.1.4 claimed "a bug ALREADY CLOSED in
+ *     §4.5" — the corpus testified to its own fix, which never happened.
+ *   • The other side of the same gap: a comment in `principles.ts` at Ashby
+ *     claimed "the corpus carries the old wording", although corpus.md §4.6 had
+ *     already been fixed. The comment went stale, not the corpus.
  *
- * Ни одно из трёх не мог поймать ни один существующий тест: все они читают ТОЛЬКО
- * коллекции TypeScript, а corpus.md для них не существует. Любая регенерация
- * корпус→код воскресила бы искажение в коде, где оно уже было починено.
+ * None of the three could be caught by any existing test: they all read ONLY
+ * the TypeScript collections, and corpus.md does not exist for them. Any
+ * corpus→code regeneration would have resurrected the distortion in code where
+ * it had already been fixed.
  *
- * Поэтому замок читает НАСТОЯЩИЙ файл корпуса (как это делает engine-coverage.test.ts
- * с исходниками движка) и держит три вещи:
- *   1. в корпусе НЕТ снятых искажений (страж-антипаттерн);
- *   2. канон, стоящий в коде, ФИЗИЧЕСКИ присутствует в корпусе;
- *   3. корпус не рассказывает о починках, которых в нём нет.
+ * So the lock reads the REAL corpus file (as engine-coverage.test.ts does with
+ * the engine sources) and holds three things:
+ *   1. the corpus contains NO retired distortions (anti-pattern guard);
+ *   2. the canon present in code is PHYSICALLY present in the corpus;
+ *   3. the corpus does not tell of fixes it does not contain.
  *
- * Мутации, которые обязаны его уронить: вернуть «Три из четырёх» в corpus.md;
- * вернуть «Три из четырёх» в principles.ts; поправить корпус, но не код (или
- * наоборот); вернуть в §6.1.4 фразу «уже закрытый в §4.5»; вернуть «30(8)».
+ * Mutations that must break it: put "Три из четырёх" back into corpus.md; put
+ * it back into principles.ts; fix the corpus but not the code (or vice versa);
+ * put the phrase "already closed in §4.5" back into §6.1.4; bring back "30(8)".
  */
 
 const CORPUS: string = readFileSync(
@@ -55,22 +57,22 @@ describe('корпус ↔ код: файл корпуса реально про
 
 describe('корпус ↔ код: правила детекции Western Electric (§4.5)', () => {
   /*
-   * Главная находка Ф52 п.7. Искажение жило в корпусе ИМЕННО потому, что его никто
-   * не сверял с кодом: страж `not.toContain('Три из четырёх')` в principles.test.ts
-   * охранял только строку TypeScript.
+   * The distortion lived in the corpus PRECISELY because nobody compared it with
+   * the code: the guard `not.toContain('Три из четырёх')` in principles.test.ts
+   * protected only the TypeScript string.
    */
   it('🔴 страж: «Три из четырёх» не должно быть НИ в корпусе, НИ в коде', () => {
     /*
-     * Конвенция репозитория (заведена ещё в §6.1.4 корпуса и в principles.test.ts):
-     * НАЗЫВАТЬ снятую ошибку можно только прописным «ТРИ из четырёх». Строчная форма
-     * «Три из четырёх» — это форма УТВЕРЖДЕНИЯ, и её ловят стражи. Поэтому текст
-     * §4.5, который разбирает историю бага, тест не роняет, а возврат правила в
-     * список — роняет.
+     * Repository convention (established in corpus §6.1.4 and principles.test.ts):
+     * the retired error may be NAMED only with the upper-case "ТРИ из четырёх". The
+     * capitalized form "Три из четырёх" is the form of an ASSERTION, and the guards
+     * catch it. So the §4.5 text that discusses the history of the bug does not
+     * fail the test, while putting the rule back into the list does.
      */
     expect(CORPUS, 'corpus.md снова несёт искажение WECO').not.toContain('Три из четырёх');
     expect(CORPUS).not.toContain('три из четырёх подряд');
     expect(principle('p-wheeler-detection-rules').statement).not.toContain('Три из четырёх');
-    // и сам список правил §4.5 не содержит формулировки ни в каком регистре
+    // and the §4.5 rule list itself does not contain the wording in any letter case
     const s45 = CORPUS.slice(CORPUS.indexOf('### 4.5 '), CORPUS.indexOf('### 4.6 '));
     expect(s45.length, 'раздел §4.5 не найден — срез пуст, проверка была бы фикцией').toBeGreaterThan(500);
     expect(s45.split('\n')[1], 'строка правил §4.5').not.toMatch(/[ТтT]ри из четырёх/);
@@ -95,14 +97,14 @@ describe('корпус ↔ код: правила детекции Western Elect
     const p = principle('p-wheeler-detection-rules');
     expect(p.author).toContain('Western Electric');
     expect(p.sources).toContain('western-electric-1956');
-    // и в §4.5 корпуса источником назван тот же справочник, а не Understanding Variation
+    // and corpus §4.5 names the same handbook as the source, not Understanding Variation
     expect(CORPUS).toContain('Источник: Western Electric Co., *Statistical Quality Control Handbook* (1956)');
   });
 
   it('🔴 корпус не рассказывает о починке, которой в нём нет', () => {
     /*
-     * corpus.md:553 полтора цикла утверждал «Исторический баг корпуса, УЖЕ ЗАКРЫТЫЙ
-     * в §4.5», не будучи сверенным с §4.5. Замок запрещает именно эту конструкцию.
+     * corpus.md long claimed "a historical corpus bug ALREADY CLOSED in §4.5"
+     * without being checked against §4.5. The lock forbids exactly that construction.
      */
     expect(CORPUS, 'в корпусе снова стоит непроверенное «уже закрытый в §4.5»').not.toContain(
       'уже закрытый в §4.5',
@@ -117,7 +119,7 @@ describe('корпус ↔ код: цитата Эшби (§4.6)', () => {
   });
 
   it('страж: «absorb variety» не возвращается ни в корпус как цитата, ни в карточку', () => {
-    // В корпусе фраза допустима ТОЛЬКО с пометкой, что это НЕ цитата Эшби.
+    // In the corpus the phrase is allowed ONLY with a note that it is NOT an Ashby quotation.
     expect(CORPUS).toContain('Ходовое «Only variety can absorb variety» — управленческий пересказ');
     expect(principle('p-requisite-variety').statement).not.toContain('absorb');
   });
@@ -126,8 +128,8 @@ describe('корпус ↔ код: цитата Эшби (§4.6)', () => {
 describe('корпус ↔ код: Factory Physics (§4.1)', () => {
   it('закон сохранения материала: канон в обоих местах, «вход = выход + накопление» — нигде', () => {
     /*
-     * Прежняя редакция вписывала в закон ровно то, что закон исключает: накопление
-     * есть признак НЕстабильной системы, а закон утверждает равенство темпов.
+     * The former wording put into the law exactly what the law excludes:
+     * accumulation is a sign of an UNSTABLE system, while the law asserts equal rates.
      */
     expect(CORPUS).toContain('less any yield loss, plus any parts production within the system');
     expect(principle('p-law-of-conservation-of-material').statement).toContain(
@@ -161,11 +163,12 @@ describe('корпус ↔ код: Drum-Buffer-Rope (§4.2)', () => {
 });
 
 /**
- * Ф52 п.7: ЗАМКИ НА СНЯТЫЕ АТРИБУЦИИ.
+ * LOCKS ON RETIRED ATTRIBUTIONS.
  *
- * Эти находки живут не в корпусе, а только в коде, поэтому сверять их с corpus.md
- * нечего — но без замка любая следующая правка молча вернёт «как было». Каждый
- * `it` ниже соответствует одной находке аудита и краснеет ровно от её возврата.
+ * These findings live only in code, not in the corpus, so there is nothing to
+ * compare with corpus.md — but without a lock any later edit would silently
+ * bring back "how it was". Each `it` below corresponds to one audit finding
+ * and turns red exactly when it returns.
  */
 describe('Ф52: приписанное не тому автору снято и не возвращается', () => {
   it('двойственность ЛП — не Дантциг (он автор симплекс-метода)', () => {
@@ -192,7 +195,7 @@ describe('Ф52: приписанное не тому автору снято и 
       expect(principle(id).sources, `${id}: источник снова снят`).toContain(src);
       expect(REF_SOURCES[src], `${src}: запись источника исчезла`).toBeTruthy();
     }
-    // восьмая потеря — НЕ Оно, и карточка обязана это говорить
+    // the eighth waste is NOT Ohno's, and the card must say so
     expect(principle('p-muda').statement).toContain('Восьмая потеря');
   });
 
@@ -228,11 +231,11 @@ describe('Ф52: приписанное не тому автору снято и 
 
   it('❓ нечем подтвердить → карточка НЕСЁТ verify (бейдж долга), а не молчит', () => {
     /*
-     * ВАЖНО о семантике поля. `verify: true` в этом проекте означает «НЕ сверено»
-     * (types.ts: «несверенное поле корпуса»; UI рисует предупреждающий бейдж
-     * [verify]; integrity.test требует его у карточек без источников). Поэтому у
-     * записей, чью атрибуцию аудит подтвердить НЕ смог, флаг обязан СТОЯТЬ —
-     * снятие флага спрятало бы долг, а не закрыло его.
+     * IMPORTANT: field semantics. `verify: true` in this project means "NOT
+     * verified" (types.ts: an unverified corpus field; the UI draws a warning
+     * [verify] badge; integrity.test requires it on cards without sources). So
+     * entries whose attribution the audit could NOT confirm must HAVE the flag —
+     * removing it would hide the debt, not close it.
      */
     for (const id of [
       'p-elevation-hits-migration',
@@ -250,9 +253,9 @@ describe('Ф52: приписанное не тому автору снято и 
 
 describe('корпус ↔ код: выпуск Luebbe & Finch — один номер во всех местах', () => {
   /*
-   * Внешняя сверка (Crossref, DOI 10.1080/00207549208942967) даёт 30(6). «30(8)»
-   * жило в четырёх документах репозитория, пока карточка несла верный номер, —
-   * ровно тот класс расхождения, который этот файл и должен ловить.
+   * An external check (Crossref, DOI 10.1080/00207549208942967) gives 30(6).
+   * "30(8)" lived in four repository documents while the card carried the right
+   * issue number — exactly the class of divergence this file is meant to catch.
    */
   it('в корпусе только 30(6); «30(8)» не встречается', () => {
     expect(CORPUS).toContain('IJPR 30(6):1471–1478, 1992');
@@ -268,7 +271,7 @@ describe('корпус ↔ код: выпуск Luebbe & Finch — один но
 describe('корпус ↔ код: условие дороги (§8.1, §8.8; С1 06.11)', () => {
   it('«ожидание на дороге ≡ 0» везде с условием «без партии-рейса и без вместимости места»', () => {
     const COND = 'без партии-рейса и без вместимости места';
-    // условие стоит именно в §8.1 (там, где «Wq ≡ 0»), а не только в каверзах §8.8
+    // the condition is stated in §8.1 itself (where "Wq ≡ 0" is), not only in the §8.8 pitfalls
     const s81 = CORPUS.slice(CORPUS.indexOf('## 8.1 '), CORPUS.indexOf('## 8.2 '));
     expect(s81.length, '§8.1 не найден — срез пуст').toBeGreaterThan(500);
     expect(s81.replace(/\s+/g, ' ')).toContain(COND);
@@ -372,7 +375,7 @@ describe('корпус ↔ код: раздел 9 — механизмы инс�
       ...REF_PRINCIPLES.filter((p) => p.group === 'tool-mechanisms').map((p) => p.id),
       'f-psa', 'f-erlang-a', 'f-ps-sojourn',
     ];
-    expect(ids.length).toBe(21); // С4 (06.11): +t-findings-money
+    expect(ids.length).toBe(21); // includes t-findings-money
     for (const id of ids) expect(s9, `${id}: карточка есть, а в корпусе §9 её нет`).toContain(`\`${id}\``);
   });
 
@@ -419,9 +422,10 @@ describe('корпус ↔ код: раздел 9 — механизмы инс�
 
 describe('С2 (06.11): каждый новый симптом §9.10 ведёт на СВОЮ карточку', () => {
   /*
-   * Мутация С2: убрали принцип закрепления из симптома «закрепили — очередь выросла» — замок
-   * достижимости остался зелёным, потому что тот же принцип достижим через «люди недогружены».
-   * Достижимость «где-нибудь» не стережёт, что ИМЕННО этот симптом ведёт на нужную карточку.
+   * A mutation removed the ownership principle from the symptom "assigned owners
+   * — the queue grew", and the reachability lock stayed green because the same
+   * principle is reachable through "people are underloaded". Reachability
+   * "somewhere" does not guard that THIS symptom leads to the right card.
    */
   const MUST: Record<string, string[]> = {
     's-idle-people-waiting-clients': ['t-wait-cause', 'p-average-capacity-hides-the-gap', 'p-ownership-unpools-the-queue'],

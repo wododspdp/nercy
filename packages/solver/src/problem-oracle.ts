@@ -3,7 +3,7 @@ import {
   criticalFractile, newsvendorNormal, eoq,
   mean, sampleSd, seMean, estimateCv,
   stationaryDistribution, birthDeathMM1, simReplications,
-  // Ф43: три ядра v5 как источники эталона для новых блоков
+  // the SPC, inventory and LP cores as reference sources for their blocks
   xmrLimits, capability, arlShewhart, funnelVariance,
   sigmaDDLT, serviceLevels, zForCycleServiceLevel, eoqCostRatio,
   simplexMax,
@@ -11,10 +11,10 @@ import {
 import { validateProblem, type Problem, type ProblemExpr } from '@ops/tasks';
 
 /**
- * Ф43. ЛП-задача лежит в `given` плоскими ключами: n, m, c{j}, a{i}{j}, b{i}.
- * Здесь она разворачивается обратно в (c, A, b). Отсутствующий коэффициент —
- * НЕ ноль по умолчанию: молчаливый ноль превратил бы опечатку в другую задачу
- * с правдоподобным ответом. Бросаем, и бросаем на сборке банка.
+ * An LP problem is stored in `given` as flat keys: n, m, c{j}, a{i}{j}, b{i}.
+ * Here it is unfolded back into (c, A, b). A missing coefficient is NOT zero by
+ * default: a silent zero would turn a typo into a different problem with a
+ * plausible answer. We throw, and we throw when the bank is built.
  */
 function readLp(given: Record<string, number>): { c: number[]; A: number[][]; b: number[] } {
   const need = (k: string): number => {
@@ -33,7 +33,7 @@ function readLp(given: Record<string, number>): { c: number[]; A: number[][]; b:
   return { c, A, b };
 }
 
-/** Оптимум канонической ЛП; неоптимальный статус — брак условия, не ответ. */
+/** Optimum of a canonical LP; a non-optimal status is a defect of the statement, not an answer. */
 function lpSolve(c: number[], A: number[][], b: number[]): ReturnType<typeof simplexMax> {
   const res = simplexMax(c, A, b);
   if (res.status !== 'optimal') throw new Error(`oracle(lp): статус ${res.status} — задача условия должна быть разрешима`);
@@ -41,8 +41,9 @@ function lpSolve(c: number[], A: number[][], b: number[]): ReturnType<typeof sim
 }
 
 /**
- * Oracle ProblemDSL (Ф8/Ф9): считает ЭТАЛОН value-задачи. Для sample-exprs (stats.*)
- * читает ВЫБОРКУ. ЕДИНСТВЕННЫЙ источник числа-ответа — движок/аналитика, не LLM.
+ * ProblemDSL oracle: computes the REFERENCE of a value problem. For sample
+ * exprs (stats.*) it reads the SAMPLE. The ONLY source of the answer number is
+ * the engine/analytics, not an LLM.
  */
 export function solveProblem(given: Record<string, number>, expr: ProblemExpr, sample?: number[]): number {
   const g = (k: string): number => {
@@ -79,20 +80,20 @@ export function solveProblem(given: Record<string, number>, expr: ProblemExpr, s
     case 'eoq': return eoq(g('D'), g('K'), g('h'));
     case 'pooling.ratio': return poolingComparison(g('lambda'), g('mu'), g('m')).ratio;
 
-    // ── Ф43: SPC ────────────────────────────────────────────────────────
+    // ── SPC ─────────────────────────────────────────────────────────────
     case 'spc.xmrUcl': return xmrLimits(smp()).ucl;
     case 'spc.cpk': return capability(smp(), g('lsl'), g('usl')).cpk;
     case 'spc.ppk': return capability(smp(), g('lsl'), g('usl')).ppk;
     case 'spc.arl': return arlShewhart(g('delta'));
     case 'spc.funnelVar': return funnelVariance(g('rule') as 1 | 2 | 4, g('sigma2'), g('steps'));
 
-    // ── Ф43: запасы ─────────────────────────────────────────────────────
+    // ── inventory ───────────────────────────────────────────────────────
     case 'inv.sigmaDDLT': return sigmaDDLT(g('leadMean'), g('sigmaDemand'), g('demandMean'), g('sigmaLead'));
     /**
-     * CSL и fill rate берутся из ОДНОГО вызова `serviceLevels` намеренно: это и
-     * есть предмет блока. Считать их порознь означало бы допустить политику, где
-     * два «уровня сервиса» разошлись из-за разных входных данных, а не из-за
-     * разного ОПРЕДЕЛЕНИЯ сервиса.
+     * CSL and fill rate deliberately come from ONE `serviceLevels` call: that is
+     * the very subject of the block. Computing them separately would allow a policy
+     * where two "service levels" diverge because of different inputs rather than a
+     * different DEFINITION of service.
      */
     case 'inv.csl': return serviceLevels({
       demandMean: g('demandMean'), sigmaDemand: g('sigmaDemand'), leadMean: g('leadMean'),
@@ -105,7 +106,7 @@ export function solveProblem(given: Record<string, number>, expr: ProblemExpr, s
     case 'inv.zForCsl': return zForCycleServiceLevel(g('csl'));
     case 'inv.eoqCostRatio': return eoqCostRatio(g('q'), g('qStar'));
 
-    // ── Ф43: ЛП ─────────────────────────────────────────────────────────
+    // ── LP ──────────────────────────────────────────────────────────────
     case 'lp.z': { const { c, A, b } = readLp(given); return lpSolve(c, A, b).z; }
     case 'lp.dual': {
       const { c, A, b } = readLp(given);
@@ -122,9 +123,10 @@ export function solveProblem(given: Record<string, number>, expr: ProblemExpr, s
       return rc;
     }
     /**
-     * ΔZ при увеличении правой части ограничения i на δ — ПЕРЕСЧЁТОМ, а не
-     * умножением теневой цены на δ. В этом весь смысл: y_i·δ верно лишь пока не
-     * сменился базис, и задача обязана уметь показать, где это ломается.
+     * ΔZ when the right-hand side of constraint i grows by δ — by RE-SOLVING, not
+     * by multiplying the shadow price by δ. That is the whole point: y_i·δ holds
+     * only until the basis changes, and the problem must be able to show where it
+     * breaks.
      */
     case 'lp.deltaZ': {
       const { c, A, b } = readLp(given);
@@ -142,8 +144,8 @@ export function solveProblem(given: Record<string, number>, expr: ProblemExpr, s
 }
 
 /**
- * Собирает value-задачу: валидирует (барьер «автор не задаёт value») + oracle
- * заполняет answer.value. Бросает, если raw невалидна (как loadCurated).
+ * Builds a value problem: validates (the "author does not set value" barrier) +
+ * the oracle fills answer.value. Throws if raw is invalid (like loadCurated).
  */
 export function buildProblem(raw: unknown, label = 'problem'): Problem {
   const v = validateProblem(raw);
@@ -156,5 +158,5 @@ export function buildProblem(raw: unknown, label = 'problem'): Problem {
     const value = solveProblem(p.given, p.ask.expr!, p.sample);
     return { ...p, answer: { ...(p.answer ?? {}), value, toleranceRule: p.answer?.toleranceRule ?? 'analytic' } };
   }
-  return p; // choice — эталон (choice-индекс) курируется, oracle не трогает
+  return p; // choice — the reference (choice index) is curated, the oracle does not touch it
 }

@@ -6,18 +6,19 @@ import { REF_PRINCIPLES } from './principles.js';
 import type { RefFormula, RefTerm, RefPrinciple } from './types.js';
 
 /**
- * КОНТЕКСТНАЯ СПРАВКА (Ф-hints).
+ * CONTEXTUAL HELP.
  *
- * Проблема, которую решает: чтобы вспомнить формулу, игрок уходил на вкладку
- * «Справочник», терял задачу и искал руками среди 28 формул / 95 терминов.
- * Здесь задача связывается со СВОИМИ материалами — они показываются рядом.
+ * The problem it solves: to recall a formula the player had to go to the
+ * reference tab, lose the problem and search by hand among dozens of formulas
+ * and terms. Here a problem is linked to ITS OWN materials — they are shown
+ * next to it.
  *
- * ГРАНИЦА: справка даёт ФОРМУЛУ, СМЫСЛ ПЕРЕМЕННЫХ и УСЛОВИЯ ПРИМЕНИМОСТИ,
- * но НИКОГДА не подставленные числа и не ответ. Иначе задача решается
- * копипастой, а тренажёр превращается в чтение.
+ * BOUNDARY: the help gives the FORMULA, the MEANING OF THE VARIABLES and the
+ * APPLICABILITY CONDITIONS, but NEVER substituted numbers or the answer.
+ * Otherwise the problem is solved by copy-paste and the trainer turns into reading.
  */
 
-/** Какие карточки справочника относятся к формуле-эталону задачи. */
+/** Which reference cards relate to the problem's reference formula. */
 export const EXPR_HINTS: Record<ProblemExpr, { formulas: string[]; terms: string[] }> = {
   'mm1.L': { formulas: ['f-mm1', 'f-little'], terms: ['t-utilization', 't-wip'] },
   'mm1.Lq': { formulas: ['f-mm1'], terms: ['t-utilization', 't-wip'] },
@@ -27,11 +28,11 @@ export const EXPR_HINTS: Record<ProblemExpr, { formulas: string[]; terms: string
   erlangC: { formulas: ['f-mmc-erlang-c'], terms: ['t-utilization'] },
   'mmc.Wq': { formulas: ['f-mmc-erlang-c', 'f-kingman-vut'], terms: ['t-utilization'] },
   'mmc.Lq': { formulas: ['f-mmc-erlang-c'], terms: ['t-utilization'] },
-  // M/M/1/K — конечная ёмкость: задача РЕШАЕМА и при rho>=1 (система теряет заявки).
-  // Карточку f-mm1 сюда подключать НЕЛЬЗЯ: она утверждает «при rho>=1 стационарного
-  // режима нет» и толкает игрока к выводу «нерешаемо» на решаемой задаче.
-  // Ф52: своя карточка появилась (corpus.md §7.5.1) — пустота снята вместе с
-  // разделом корпуса, как и требует правило под HINT_GAPS.
+  // M/M/1/K — finite capacity: the problem is SOLVABLE at rho>=1 too (the system loses requests).
+  // The f-mm1 card must NOT be wired in here: it states "no steady state at rho>=1"
+  // and pushes the player to conclude "unsolvable" on a solvable problem.
+  // It has its own card (corpus.md §7.5.1) — the gap was removed together with
+  // the corpus section, as the rule under HINT_GAPS requires.
   'mm1k.pK': { formulas: ['f-mm1k-blocking'], terms: ['t-buffer', 't-blocking', 't-loss-system'] },
   'mm1k.throughput': { formulas: ['f-mm1k-blocking'], terms: ['t-buffer', 't-throughput', 't-loss-vs-wait'] },
   'kingman.Wq': { formulas: ['f-kingman-vut', 'f-cv-scv'], terms: ['t-variability', 't-utilization'] },
@@ -43,20 +44,20 @@ export const EXPR_HINTS: Record<ProblemExpr, { formulas: string[]; terms: string
   'stats.sampleSd': { formulas: ['f-se-mean-ci', 'f-cv-scv'], terms: ['t-variability'] },
   'stats.seMean': { formulas: ['f-se-mean-ci', 'f-sample-size'], terms: [] },
   'stats.cv': { formulas: ['f-cv-scv', 'f-se-cv'], terms: ['t-variability'] },
-  // Ф52: раздел 7 corpus.md добавлен — пробел снят вместе с ним, не раньше.
+  // corpus.md section 7 was added — the gap was removed together with it, not earlier.
   'markov.pi0': { formulas: ['f-markov-stationary'], terms: ['t-markov-chain', 't-transition-matrix', 't-stationary-distribution'] },
   'markov.pi1': { formulas: ['f-markov-stationary'], terms: ['t-markov-chain', 't-transition-matrix', 't-stationary-distribution'] },
   'birthdeath.pn': { formulas: ['f-mm1'], terms: ['t-utilization'] },
   'sim.replications': { formulas: ['f-sample-size', 'f-se-mean-ci'], terms: [] },
-  // ── Ф43. Где карточка в корпусе ЕСТЬ — подключаем; где нет — пробел явный
-  //    (HINT_GAPS ниже), а не молчаливая пустота.
+  // ── Where the corpus HAS a card, it is wired in; where it does not, the gap is
+  //    explicit (HINT_GAPS below) rather than a silent void.
   'spc.xmrUcl': { formulas: ['f-xmr-limits'], terms: ['t-variability', 't-moving-range'] },
-  // Ф46: пробелы закрыты — карточки появились в corpus.md §6.1–6.5.
+  // the gaps are closed — the cards appeared in corpus.md §6.1–6.5.
   'spc.cpk': { formulas: ['f-capability-indices', 'f-sigma-from-range'], terms: ['t-capability-vs-performance', 't-specification-limits', 't-within-subgroup-variation'] },
   'spc.ppk': { formulas: ['f-capability-indices'], terms: ['t-overall-variation', 't-capability-vs-performance', 't-process-stability'] },
   'spc.arl': { formulas: ['f-arl-shewhart'], terms: ['t-arl', 't-run-rule', 't-false-alarm'] },
   'spc.funnelVar': { formulas: ['f-funnel-variance'], terms: ['t-tampering', 't-signal-vs-noise'] },
-  // f-safety-stock несёт ровно эту формулу: SS = z·√(L·σd² + d²·σL²)
+  // f-safety-stock carries exactly this formula: SS = z·√(L·σd² + d²·σL²)
   'inv.sigmaDDLT': { formulas: ['f-sigma-ddlt', 'f-safety-stock', 'f-rop'], terms: ['t-lead-time-demand'] },
   'inv.csl': { formulas: ['f-service-levels', 'f-safety-stock'], terms: ['t-cycle-service-level-term'] },
   'inv.fillRate': { formulas: ['f-service-levels', 'f-loss-function'], terms: ['t-fill-rate-term', 't-expected-shortage', 't-loss-function'] },
@@ -68,13 +69,13 @@ export const EXPR_HINTS: Record<ProblemExpr, { formulas: string[]; terms: string
   'lp.deltaZ': { formulas: ['f-rhs-range'], terms: ['t-allowable-range', 't-shadow-price', 't-degeneracy'] },
 };
 
-/** Материалы по теме (принцип-тегу) — когда expr нет (choice/order) или в дополнение. */
+/** Materials by topic (principle tag) — when there is no expr (choice/order) or in addition to it. */
 export const TAG_HINTS: Partial<Record<PrincipleTag, { formulas: string[]; principles: string[]; terms: string[] }>> = {
   /*
-   * Ф46: замер покрытия вскрыл, что карточки по СТЫКАМ и ФИНАНСАМ в корпусе есть
-   * (14 и 14), а в подсказки не попадали — тегов `crossdisc` и `finance` в этой
-   * таблице не было. То есть механика «Цена одной оптики» и финансовые задачи
-   * работали без справки вовсе.
+   * A coverage measurement revealed that CROSS-DISCIPLINE and FINANCE cards
+   * existed in the corpus (14 and 14) but never reached the hints — this table
+   * had no `crossdisc` and `finance` tags. So the "price of a single lens"
+   * mechanic and the finance problems worked with no help at all.
    */
   crossdisc: {
     formulas: ['f-variability-wait-ratio', 'f-buffer-protection'],
@@ -97,7 +98,7 @@ export const TAG_HINTS: Partial<Record<PrincipleTag, { formulas: string[]; princ
     principles: ['p-law-of-variability', 'p-variability-buffering-law'],
     terms: ['t-variability'],
   },
-  // С1 (06.11): вела на t-utilization, хотя карточка пулинга есть
+  // used to lead to t-utilization although a pooling card exists
   pooling: { formulas: ['f-mmc-erlang-c'], principles: [], terms: ['t-pooling', 't-utilization'] },
   buffer: {
     formulas: ['f-mm1k-blocking'],
@@ -125,11 +126,12 @@ export const TAG_HINTS: Partial<Record<PrincipleTag, { formulas: string[]; princ
   'sim-literacy': { formulas: ['f-sample-size', 'f-se-mean-ci'], principles: [], terms: ['t-replication', 't-warm-up-period', 't-steady-state'] },
   derivations: { formulas: ['f-little', 'f-mm1'], principles: ['p-littles-law'], terms: [] },
   /**
-   * f-dpmo-sigma сюда подключать НЕЛЬЗЯ, хотя тема совпадает: её поле `conditions`
-   * несёт готовую таблицу «6σ = 3.4; 5σ = 233; 4σ ≈ 6 210; 3σ ≈ 66 807», то есть
-   * посчитанные результаты. Гард «справка не решает задачу за игрока» ловит это
-   * замером (hints.test.ts) — карточка годится для справочника, но не для подсказки
-   * рядом с задачей. Пока в corpus.md нет её версии без чисел, показываем XmR.
+   * f-dpmo-sigma must NOT be wired in here although the topic matches: its
+   * `conditions` field carries a ready table "6σ = 3.4; 5σ = 233; 4σ ≈ 6 210;
+   * 3σ ≈ 66 807", i.e. computed results. The guard "the reference does not solve
+   * the problem for the player" catches that by measurement (hints.test.ts) —
+   * the card is fine for the reference but not for a hint next to a problem.
+   * Until corpus.md has a version of it without numbers, XmR is shown.
    */
   spc: {
     formulas: ['f-xmr-limits', 'f-capability-indices', 'f-sigma-from-range', 'f-arl-shewhart', 'f-funnel-variance'],
@@ -149,12 +151,13 @@ export const TAG_HINTS: Partial<Record<PrincipleTag, { formulas: string[]; princ
 };
 
 /**
- * ЯВНЫЙ РЕЕСТР ПРОБЕЛОВ: темы, по которым в `docs/reference/corpus.md` нет
- * формул. Корпус наполняется СТРОГО из corpus.md (не из памяти LLM), поэтому
- * дописать карточку «по знанию» нельзя — пробел фиксируется здесь и виден
- * игроку явно («материалов пока нет»), а не молчаливой пустотой.
+ * EXPLICIT GAP REGISTRY: topics for which `docs/reference/corpus.md` has no
+ * formulas. The reference is filled STRICTLY from corpus.md (not from LLM
+ * memory), so a card cannot be added "from knowledge" — the gap is recorded
+ * here and shown to the player explicitly ("no materials yet"), not as a
+ * silent void.
  *
- * Снимать запись отсюда — только вместе с добавлением раздела в corpus.md.
+ * An entry may be removed from here only together with adding the section to corpus.md.
  */
 export const HINT_GAPS: Record<string, string> = {
   /**
@@ -179,7 +182,7 @@ export interface ProblemHints {
   formulas: RefFormula[];
   terms: RefTerm[];
   principles: RefPrinciple[];
-  /** тема известна, но материалов в корпусе нет — показать честно, а не пустоту */
+  /** the topic is known but the corpus has no materials — show that honestly, not a void */
   gap?: string;
 }
 
@@ -189,9 +192,9 @@ const uniqById = <T extends { id: string }>(xs: T[]): T[] => {
 };
 
 /**
- * Собирает материалы для конкретной задачи: сначала по формуле-эталону
- * (самое точное), затем по принцип-тегам (шире). Возвращает КАРТОЧКИ, а не id —
- * панель их просто рисует.
+ * Collects the materials for a specific problem: first by the reference
+ * formula (most precise), then by principle tags (broader). Returns CARDS, not
+ * ids — the panel just renders them.
  */
 export function hintsFor(input: { expr?: ProblemExpr; principleTags?: readonly string[] }): ProblemHints {
   const fIds: string[] = [];
@@ -216,7 +219,7 @@ export function hintsFor(input: { expr?: ProblemExpr; principleTags?: readonly s
     formulas,
     terms: uniqById(tIds.map((id) => REF_TERMS.find((t) => t.id === id)).filter((x): x is RefTerm => !!x)),
     principles: uniqById(pIds.map((id) => REF_PRINCIPLES.find((p) => p.id === id)).filter((x): x is RefPrinciple => !!x)),
-    // о пробеле сообщаем, только если формул действительно нет
+    // the gap is reported only if there really are no formulas
     ...(formulas.length === 0 && gapKey ? { gap: HINT_GAPS[gapKey] } : {}),
   };
 }

@@ -1,14 +1,16 @@
 /**
- * «Методички» под ядро (07.11): блок вкладки «⭐ Выжимка» после разделов. С3 — интервью (как владелец один
- * берёт числа у людей бизнеса), С5 — правила источников (как помечать каждое число).
+ * Guides for the core: a block of the Digest tab shown after the sections. One guide covers interviews
+ * (how an owner alone gets numbers from business people), the other covers source rules (how to mark
+ * every number).
  *
- * Опора — то, что в продукте есть (apps/web/src/logic/param-marks.ts, «Происхождение чисел» у шага):
- * метки «замер / условно / из интервью / не задано», источник до 200 символов (похожее на ключ форма
- * не сохраняет), вилка мин–макс. Метку можно поставить только у потока и разброса прихода, у времени шага,
- * его разброса и числа людей — возвраты и смены пока без метки. Вилки идут в торнадо «Что сильнее всего
- * влияет»; вердикт «Идти МЕРЯТЬ» — после «🌪 Построить торнадо», по замеру журнала или по вилке, внутри
- * которой стоит число (logic/sensitivity.ts: paramRelSe, d2f0933 + ревью). Срока годности у метки нет.
- * Стиль — короткие пункты, простые слова, без цифр-статистики (единственное число — лимит поля «200»).
+ * They rest on what the product has (apps/web/src/logic/param-marks.ts, the step's "number provenance"):
+ * the marks "measured / assumed / from interview / not set", a source of up to 200 characters (the form
+ * does not save anything that looks like a key), a min–max range. A mark can be set only on the arrival
+ * flow and its spread, on a step's time, its spread and its headcount — returns and shifts have no mark
+ * yet. Ranges feed the tornado ("what matters most"); the "go MEASURE" verdict appears after the tornado
+ * is built, from the log measurement or from the range the number sits in (logic/sensitivity.ts:
+ * paramRelSe). A mark has no expiry date.
+ * Style: short bullets, plain words, no statistics figures (the only number is the "200" field limit).
  */
 
 export interface DigestGuideBlock {
@@ -24,8 +26,8 @@ export interface DigestGuide {
 }
 
 /**
- * Подписи меток, которые упоминают методички. Пакет tasks не может импортировать apps/web, поэтому список
- * продублирован; web-тест `apps/web/src/logic/guide-tags.test.ts` сверяет его с TAG_LABEL.
+ * Labels of the marks the guides mention. The tasks package cannot import apps/web, so the list is
+ * duplicated; the web test `apps/web/src/logic/guide-tags.test.ts` checks it against TAG_LABEL.
  */
 export const GUIDE_TAG_LABELS: readonly string[] = ['замер', 'условно', 'из интервью', 'не задано'];
 

@@ -8,14 +8,14 @@ export interface JitterVerifyOpts {
   R: number;
   warmup: number;
   horizon: number;
-  /** ±jitter множитель λ по репликациям (как hidden-зачёт) */
+  /** ±jitter multiplier on λ across replications (as in the hidden grading run) */
   jitter: number;
 }
 
 /**
- * Проверка конфигурации на hidden-подобном профиле (λ-джиттер): pass_rate.
- * Нужна, чтобы screen (грубый, без джиттера) не признавал решаемой задачу,
- * которая валится на боевом hidden-прогоне — иначе solutionExists лжёт.
+ * Checks a configuration on a hidden-like profile (λ jitter): pass_rate.
+ * Needed so that screen (coarse, no jitter) does not accept as solvable a task
+ * that fails on the real hidden run — otherwise solutionExists lies.
  */
 export function passRateJitter(task: Task, config: Config, opts: JitterVerifyOpts): number {
   const results = [];
@@ -31,7 +31,7 @@ export function passRateJitter(task: Task, config: Config, opts: JitterVerifyOpt
       }),
     );
   }
-  // Ф54-rt: тот же учёт потерь, что и в solve — иначе hidden-зачёт и отбор
-  // конфигураций судили бы по РАЗНЫМ правилам
+  // the same loss accounting as in solve — otherwise the hidden grading run and
+  // configuration selection would judge by DIFFERENT rules
   return passRateWithLoss(results, task.slo.p95LeadTime, task.slo.maxLossRate);
 }

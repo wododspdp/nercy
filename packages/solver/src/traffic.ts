@@ -1,25 +1,26 @@
 import type { Task } from '@ops/tasks';
 
 /**
- * Уравнения потоков: λ_i для каждой станции.
- * λ_i = ext_i + Σ_j λ_j · p(j→i). Решается фикс-точкой (держит петли Router,
- * если суммарная вероятность возврата < 1).
+ * Traffic equations: λ_i for every station.
+ * λ_i = ext_i + Σ_j λ_j · p(j→i). Solved by fixed-point iteration (handles
+ * Router loops as long as the total return probability is < 1).
  */
 /**
- * Ф54-rt — 🔴 ЭФФЕКТИВНАЯ доля возврата на ребре с политикой повторов.
+ * EFFECTIVE return share on an edge with a retry policy.
  *
- * Найдено независимым ревью (BLOCKER). Само-петля повторов — НЕ бесконечный
- * цикл: `maxAttempts` его обрывает и уводит поток в мёртвую очередь. Считая по
- * голому `prob`, уравнения дают λ/(1−p) и завышают нагрузку тем сильнее, чем
- * выше доля неудач.
+ * A retry self-loop is NOT an infinite cycle: `maxAttempts` cuts it off and
+ * diverts the flow to the dead-letter queue. Using the bare `prob`, the
+ * equations give λ/(1−p) and overstate the load the more, the higher the
+ * failure share.
  *
- * Замер ревьюера (p=0.9, maxAttempts=1): λ узла по уравнениям 8.0 против
- * фактических 1.52 — завышение в 5.25 раза. Следствие не «неточность»: солвер
- * резал ВСЕ конфигурации по ρ≥1 и объявлял задачу нерешаемой, хотя стартовая
- * конфигурация укладывалась в SLO с запасом (p95 = 6.45 при SLO = 30).
+ * Measured (p=0.9, maxAttempts=1): node λ from the equations was 8.0 against an
+ * actual 1.52 — a 5.25-fold overstatement. The consequence was not
+ * "inaccuracy": the solver cut ALL configurations on ρ≥1 and declared the task
+ * unsolvable, although the starting configuration met the SLO with a margin
+ * (p95 = 6.45 at SLO = 30).
  *
- * Формула — сумма геометрической прогрессии, обрезанной на m+1 проходах;
- * та же, что в конструкторе (`effectiveRetryProb`).
+ * The formula is the sum of a geometric progression truncated at m+1 passes;
+ * the same one as in the constructor (`effectiveRetryProb`).
  */
 function probOf(e: { to: string; prob: number; retry?: { maxAttempts: number } }, from: string): number {
   if (e.retry === undefined || e.to !== from) return e.prob;
@@ -31,14 +32,15 @@ function probOf(e: { to: string; prob: number; retry?: { maxAttempts: number } }
 
 export function solveTraffic(task: Task): Record<string, number> {
   /**
-   * Ф54-tr: узлы-задержки участвуют в уравнениях НАРАВНЕ со станциями. Дорога
-   * не создаёт и не теряет поток — она его переносит, — но без неё в системе
-   * уравнений станция ЗА дорогой получала бы λ = 0, а это не «нет данных», а
-   * прямое утверждение «сюда ничего не приходит»: ρ = 0, узкое место названо
-   * неверно, и отбор конфигураций пошёл бы по неверной оценке.
+   * Delay nodes take part in the equations ON A PAR with stations. A transit
+   * neither creates nor loses flow — it carries it — but without it in the system
+   * of equations a station BEHIND the transit would get λ = 0, and that is not
+   * "no data" but the direct claim "nothing arrives here": ρ = 0, the bottleneck
+   * is named wrongly, and configurations would be selected on a wrong estimate.
    *
-   * λ самой дороги — тоже осмысленное число: это интенсивность въезда, из неё
-   * по закону Литтла получается среднее число единиц В ПУТИ (λ·meanTime).
+   * The λ of the transit itself is also a meaningful number: it is the entry
+   * rate, and by Little's law it yields the mean number of units IN TRANSIT
+   * (λ·meanTime).
    */
   const ids = [...task.stations.map((s) => s.id), ...(task.transits ?? []).map((t) => t.id)];
   const lambda: Record<string, number> = {};

@@ -9,35 +9,36 @@ import { REF_SOURCES } from './ref-sources.js';
 import { EXPR_HINTS, TAG_HINTS, HINT_GAPS } from './hints.js';
 
 /**
- * Ф52-6 ЗАМОК: «справочник догоняет движок».
+ * LOCK: "the reference keeps up with the engine".
  *
- * ЗАМЕР, ради которого замок написан (grep по этой папке до Ф52):
- *   классы заявок и приоритеты — 0 карточек, DLQ/повторы — 0, fork-join — 0,
- *   цепи Маркова — 0, конечная ёмкость — 2 термина и 0 формул.
- * При этом физика всего перечисленного в движке уже была. Игрок решал задачи,
- * по которым справочник молчал.
+ * The measurement this lock was written for (a grep over this folder at the time):
+ *   request classes and priorities — 0 cards, DLQ/retries — 0, fork-join — 0,
+ *   Markov chains — 0, finite capacity — 2 terms and 0 formulas.
+ * Yet the physics of all of that was already in the engine. The player solved
+ * problems the reference was silent about.
  *
- * Почему замок не декоративный. Он держит ТРИ вещи сразу, и каждая ломается
- * своей мутацией:
- *   1. КАРТОЧКА ЕСТЬ: у темы ≥1 термин И ≥1 формула-или-принцип, у последнего —
- *      непустой `sources`, каждый id которого резолвится в REF_SOURCES.
- *      (Убери карточку из коллекции или обнули её sources — красное.)
- *   2. ФИЗИКА ЕСТЬ: имя-якорь темы реально присутствует в исходниках движка.
- *      Читаются НАСТОЯЩИЕ файлы `packages/core/src/sim.ts` и
- *      `packages/analytic/src/*.ts` — не список из головы. Это второй,
- *      независимый маршрут: карточка про механику, которой в движке нет, — такой
- *      же дефект, как механика без карточки (см. §7.7 корпуса про rate limit).
- *      (Переименуй якорь в движке — красное.)
- *   3. ВХОД В UI: хотя бы одна карточка темы достижима игроку — через подсказки
- *      (EXPR_HINTS/TAG_HINTS) или через индекс «симптом → теория». Карточка,
- *      лежащая в файле и никуда не подключённая, — это «ядро есть, входа нет».
- *      (Отключи тему от подсказок и симптомов — красное.)
+ * Why the lock is not decorative. It holds THREE things at once, and each is
+ * broken by its own mutation:
+ *   1. THE CARD EXISTS: a topic has ≥1 term AND ≥1 formula-or-principle, the
+ *      latter with a non-empty `sources`, every id of which resolves in REF_SOURCES.
+ *      (Remove the card from the collection or empty its sources — red.)
+ *   2. THE PHYSICS EXISTS: the topic's anchor name is really present in the
+ *      engine sources. The REAL files `packages/core/src/sim.ts` and
+ *      `packages/analytic/src/*.ts` are read — not a list from memory. This is a
+ *      second, independent route: a card about a mechanic the engine lacks is
+ *      as much a defect as a mechanic without a card (see corpus §7.7 on rate
+ *      limit). (Rename the anchor in the engine — red.)
+ *   3. UI ENTRY: at least one card of the topic is reachable by the player —
+ *      through hints (EXPR_HINTS/TAG_HINTS) or through the "symptom → theory"
+ *      index. A card that sits in a file and is wired to nothing is "the core
+ *      exists, the entry does not". (Disconnect the topic from hints and
+ *      symptoms — red.)
  */
 
 const src = (rel: string): string =>
   readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 
-/** Исходники движка целиком — читаются один раз и служат оракулом «физика есть». */
+/** Engine sources in full — read once and used as the "physics exists" oracle. */
 const ENGINE_SOURCES: Record<string, string> = {
   'core/sim.ts': src('../../../core/src/sim.ts'),
   'analytic/priority.ts': src('../../../analytic/src/priority.ts'),
@@ -45,37 +46,37 @@ const ENGINE_SOURCES: Record<string, string> = {
   'analytic/forkjoin.ts': src('../../../analytic/src/forkjoin.ts'),
   'analytic/markov.ts': src('../../../analytic/src/markov.ts'),
   'analytic/queues.ts': src('../../../analytic/src/queues.ts'),
-  // С2 (06.11): механизмы инструмента (раздел 9 корпуса) — смены/PSA, терпение, многозадачность,
-  // а также код инструмента вне движка: экран причин ожидания, калибровка и проверка на прошлом.
+  // mechanisms of the tool (corpus section 9) — shifts/PSA, patience, multitasking,
+  // plus tool code outside the engine: the wait-cause screen, calibration and backtest.
   'analytic/staffing-psa.ts': src('../../../analytic/src/staffing-psa.ts'),
   'analytic/erlang-a.ts': src('../../../analytic/src/erlang-a.ts'),
   'analytic/ps.ts': src('../../../analytic/src/ps.ts'),
   'web/lens.ts': src('../../../../apps/web/src/logic/layers/lens.ts'),
   'web/calibration.ts': src('../../../../apps/web/src/logic/calibration.ts'),
   'web/backtest.ts': src('../../../../apps/web/src/logic/backtest.ts'),
-  // П2 (22.11): механики пакета П2 живут не только в sim.ts — календарь и темп в staffing.ts, совместные
-  // ресурсы и поломки в assets.ts. Замок, читающий один sim.ts, держал «поломок нет» при живой физике.
+  // process mechanics live not only in sim.ts — calendar and pace are in staffing.ts, shared
+  // resources and breakdowns in assets.ts. A lock reading sim.ts alone reported "no breakdowns" while the physics was live.
   'core/staffing.ts': src('../../../core/src/staffing.ts'),
   'core/assets.ts': src('../../../core/src/assets.ts'),
 };
 
-/** С2 (06.11): темы раздела 9 — у них якоря обязаны быть уникальными (ревью С2). */
+/** Topics of corpus section 9 — their anchors must be unique. */
 const C2_TOPICS = new Set(['wait-cause', 'staffing-psa', 'percentile', 'patience', 'presence', 'dispatch', 'multitask', 'calibration']);
 
 interface Topic {
   id: string;
   label: string;
-  /** имена, которые ОБЯЗАНЫ встречаться в указанном файле движка */
+  /** names that MUST occur in the given engine file */
   anchors: Array<{ file: keyof typeof ENGINE_SOURCES & string; symbol: string }>;
   terms: string[];
-  /** формулы и/или принципы — вместе, потому что DoD требует «формулу ИЛИ принцип» */
+  /** formulas and/or principles — together, because the requirement is "a formula OR a principle" */
   laws: string[];
 }
 
 /**
- * Темы, у которых физика в движке ЕСТЬ. Состав сверен грепом по
- * `packages/core`, `packages/analytic`, `apps/web/src/logic` (Ф52).
- * Темы БЕЗ физики сюда не входят и не должны — см. NO_PHYSICS ниже.
+ * Topics whose physics IS in the engine. The list was checked by grep over
+ * `packages/core`, `packages/analytic`, `apps/web/src/logic`.
+ * Topics WITHOUT physics are not and must not be here — see NO_PHYSICS below.
  */
 const TOPICS: Topic[] = [
   {
@@ -137,13 +138,13 @@ const TOPICS: Topic[] = [
     laws: ['f-mm1k-blocking', 'p-buffer-converts-loss-into-wait'],
   },
   /**
-   * Ф53. ЗАМЕР, ради которого тема заведена (грепом по этой папке ДО Ф53,
-   * `transit|M/G/∞|в пути|узел-задержк`): 0 терминов, 0 метрик, 0 формул,
-   * 0 принципов, 0 симптомов. Все совпадения грепа оказались чужими — «стоимость
-   * задержки» и «матрица переходов». При этом физика узла-задержки в движке уже
-   * стояла: `TransitCfg`/`TransitMetrics` в core, `mgInfinity` в analytic.
-   * Ровно тот дефект, который этот файл и заведён ловить: конструктор умеет
-   * дорогу, а справочник о ней молчит.
+   * The measurement this topic was added for (a grep over this folder for
+   * `transit|M/G/∞|в пути|узел-задержк` at the time): 0 terms, 0 metrics,
+   * 0 formulas, 0 principles, 0 symptoms. Every grep match was unrelated — "cost
+   * of delay" and "transition matrix". Yet the delay-node physics was already in
+   * the engine: `TransitCfg`/`TransitMetrics` in core, `mgInfinity` in analytic.
+   * Exactly the defect this file exists to catch: the constructor can build a
+   * transit while the reference is silent about it.
    */
   {
     id: 'transit',
@@ -157,14 +158,14 @@ const TOPICS: Topic[] = [
     laws: ['f-mginf-in-transit', 'p-a-road-creates-no-queue', 'p-spread-in-transit-is-not-waiting'],
   },
   /**
-   * С1 (06.11). Аудит полноты: партия-рейс на дороге в движке есть с Фазы 8, а справочник и корпус
-   * утверждали «физики партий нет» и «у дороги ожидание ≡ 0 при любых параметрах».
+   * Completeness audit: batch trips on a transit had long been in the engine, while the reference and the
+   * corpus claimed "there is no batch physics" and "a transit has waiting ≡ 0 for any parameters".
    */
   {
     id: 'transit-batch',
     label: 'Рейс и место на дороге: ожидание отправления',
     anchors: [
-      // ревью С1: «heldMean» и «refusedIn» есть и у других узлов — якоря должны стеречь именно рейс и место дороги
+      // "heldMean" and "refusedIn" exist on other nodes too — the anchors must guard the trip and the transit capacity specifically
       { file: 'core/sim.ts', symbol: 'batch?: BatchCfg' },
       { file: 'core/sim.ts', symbol: 'meanBatch' },
       { file: 'core/sim.ts', symbol: 'releaseBatch' },
@@ -174,10 +175,11 @@ const TOPICS: Topic[] = [
     laws: ['f-batch-trip-wait', 'p-a-road-creates-no-queue'],
   },
   /**
-   * С2 (06.11). Аудит полноты: по механизмам инструмента (У3–У11, П1) в справочнике было 0 записей,
-   * хотя экран «Схема» их показывает. Якоря — КОД механизма (накопление площади, розыгрыш, раздача),
-   * а не общие имена полей. Имя функции — со скобкой: мутация С2 показала, что `export function freeParams`
-   * совпадает и с переименованной `freeParamsX` (якорь-префикс зелёный при пропавшей функции).
+   * Completeness audit: the reference had 0 entries on the tool's mechanisms although the scheme screen
+   * shows them. The anchors are the mechanism's CODE (area accumulation, sampling, dispatch), not generic
+   * field names. A function name is given with its parenthesis: a mutation showed that
+   * `export function freeParams` also matches a renamed `freeParamsX` (a prefix anchor stays green when
+   * the function is gone).
    */
   {
     id: 'wait-cause',
@@ -186,7 +188,7 @@ const TOPICS: Topic[] = [
       { file: 'core/sim.ts', symbol: 'export interface WaitCause' },
       { file: 'core/sim.ts', symbol: 'const waitState' },
       { file: 'core/sim.ts', symbol: 'st.wcOff += ql * dt' },
-      // ревью С2: у «ждать своего» причина — по своему человеку: занят = «все заняты», а не «прочее»
+      // for "wait for one's own" the cause follows the owner: busy = "everyone busy", not "other"
       { file: 'core/sim.ts', symbol: 'else if (!isFree(r)) st.wcBusy += dt;' },
       { file: 'web/lens.ts', symbol: "WAIT_CAUSE_LABEL = { offShift: 'нет в смене'" },
     ],
@@ -209,7 +211,7 @@ const TOPICS: Topic[] = [
     id: 'percentile',
     label: 'Перцентиль p95 времени прохода',
     anchors: [
-      // ревью С2: прежний якорь `p95: quantileSorted(xs, 0.95)` — p95 по КЛАССАМ, а не общий
+      // the former anchor `p95: quantileSorted(xs, 0.95)` is the PER-CLASS p95, not the overall one
       { file: 'core/sim.ts', symbol: 'leadP95: quantileSorted(sortedLead, 0.95),' },
       { file: 'core/sim.ts', symbol: 'p95: quantileSorted(xs, 0.95)' },
     ],
@@ -221,7 +223,7 @@ const TOPICS: Topic[] = [
     label: 'Терпение и уход из очереди (Erlang A)',
     anchors: [
       { file: 'core/sim.ts', symbol: 'ent.patience = sample(src.patience' },
-      // ревью С2: терпение — общий бюджет на жизнь заявки (остаток = терпение − уже прождано)
+      // patience is a total budget over the request's life (remaining = patience − already waited)
       { file: 'core/sim.ts', symbol: 'const left = ent.patience - (ent.waited ?? 0);' },
       { file: 'analytic/erlang-a.ts', symbol: 'const pAbandon = (theta * Lq) / lambda' },
     ],
@@ -234,7 +236,7 @@ const TOPICS: Topic[] = [
     anchors: [
       { file: 'core/sim.ts', symbol: "presRng: mulberry32(hashSeed(root, rep, cfg.id, 'presence'))" },
       { file: 'core/sim.ts', symbol: 'const delay = sample(step.onCall, r.callRng)' },
-      // ревью С2: `const block = r.cfg.presenceBlock` встречается дважды — якоря на решениях present()
+      // `const block = r.cfg.presenceBlock` occurs twice — the anchors are on the decisions of present()
       { file: 'core/sim.ts', symbol: 'if (block === undefined) return r.presRng!() < p;' },
       { file: 'core/sim.ts', symbol: 'if (r.presBlockIdx !== idx) { r.presBlockIdx = idx; r.presBlockU = r.presRng!(); }' },
       { file: 'core/sim.ts', symbol: 'const continuing = r.onSite && r.freedAt === startedAt;' },
@@ -246,7 +248,7 @@ const TOPICS: Topic[] = [
     id: 'dispatch',
     label: 'Раздача работы: любой свободный / по списку / «ждать своего»',
     anchors: [
-      // ревью С2: `ownerTable.has` встречается трижды, `mode: 'owner'; shares` — объявление; якоря на решениях
+      // `ownerTable.has` occurs three times, `mode: 'owner'; shares` is a declaration; the anchors are on the decisions
       { file: 'core/sim.ts', symbol: 'const i = st.queue.findIdx((x) => x.dead !== true && isFree(ownerOf.get(x.id)!));' },
       { file: 'core/sim.ts', symbol: 'const first = disp.order.map((id) => ranked.find((r) => r.cfg.id === id)!);' },
     ],
@@ -257,7 +259,7 @@ const TOPICS: Topic[] = [
     id: 'multitask',
     label: 'Многозадачность (processor sharing) и цена переключения',
     anchors: [
-      { file: 'core/sim.ts', symbol: 'if (r.active.size + r.holding > 0 && r.switchCost > 0) {' }, // ревью С2: подхват в ЗАНЯТЫЕ руки; прежний якорь встречался дважды
+      { file: 'core/sim.ts', symbol: 'if (r.active.size + r.holding > 0 && r.switchCost > 0) {' }, // pick-up into BUSY hands; the former anchor occurred twice
       { file: 'analytic/ps.ts', symbol: 'export function mg1ps(' },
       { file: 'analytic/ps.ts', symbol: 'export function switchBreakEven(' },
     ],
@@ -271,10 +273,10 @@ const TOPICS: Topic[] = [
       { file: 'web/calibration.ts', symbol: 'export async function calibrate(' },
       { file: 'web/calibration.ts', symbol: 'export function freeParams(' },
       { file: 'web/backtest.ts', symbol: 'export function backtest(' },
-      // ревью С2: пороги вердикта, «нечего сверять», малые выборки не в счёт, замер не калибруется
+      // verdict thresholds, "nothing to compare", small samples do not count, a measured value is not calibrated
       { file: 'web/backtest.ts', symbol: "const verdict = counted.length === 0 ? 'нечего сверять' : score >= 0.8 ? 'похоже' : score >= 0.5 ? 'частично' : 'не похоже';" },
       { file: 'web/backtest.ts', symbol: 'export const MIN_OBS = 20;' },
-      // Б1 шаг 2: «замер» — по `tagOf` (поправленный после замера уже «условно» и калибруется)
+      // "measured" is decided by `tagOf` (a value corrected after measurement is already "assumed" and is calibrated)
       { file: 'web/calibration.ts', symbol: "if (tagOf(net, path) === 'measured' || mark.lo === undefined || mark.hi === undefined) continue;" },
       { file: 'web/calibration.ts', symbol: 'const clamp = (x: number) => Math.min(1, Math.max(0, x));' },
     ],
@@ -282,10 +284,10 @@ const TOPICS: Topic[] = [
     laws: ['p-backtest-before-calibration'],
   },
   /**
-   * П2 (22.11, раздел 11 корпуса). Замок покраснел ровно так, как задуман: в sim.ts появилась
-   * «переналадка» (П2.4 `preemptionSetup`) при теме `changeover` в NO_PHYSICS. Поломки (П2.6) жили в
-   * assets.ts, который замок не читал, — `breakdowns` числилась «физики нет» при живой физике.
-   * Якоря — объявления полей и места, где механика исполняется (не общие слова).
+   * Process mechanics (corpus section 11). The lock turned red exactly as designed: sim.ts gained a setup
+   * on preemption (`preemptionSetup`) while the `changeover` topic was in NO_PHYSICS. Breakdowns lived in
+   * assets.ts, which the lock did not read — `breakdowns` was listed as "no physics" while the physics was live.
+   * The anchors are field declarations and the places where the mechanic executes (not generic words).
    */
   {
     id: 'service-pace',
@@ -342,7 +344,7 @@ const TOPICS: Topic[] = [
       { file: 'core/assets.ts', symbol: 'failure?: { up: Dist; down: Dist };' },
       { file: 'core/assets.ts', symbol: 'maintenance?: TimeWindows;' },
       { file: 'core/sim.ts', symbol: "mulberry32(hashSeed(root, rep, cfg.id, 'asset-fail'))" },
-      // ремонт: новое время до поломки после починки — исполнение механики, а не объявление поля
+      // repair: a new time to failure after the fix — the mechanic executing, not a field declaration
       { file: 'core/sim.ts', symbol: 'const tf = now + sample(a.cfg.failure!.up, a.failRng!);' },
     ],
     terms: ['t-asset-failure', 't-planned-maintenance'],
@@ -351,19 +353,20 @@ const TOPICS: Topic[] = [
 ];
 
 /**
- * Обратная сторона того же замка: механики, которых в движке НЕТ. Карточку по
- * ним заводить не по чему — это была бы справка к несуществующей задаче.
- * Пруф отсутствия перепроверяется тем же чтением исходников, а не памятью:
- * появится физика — тест покраснеет и потребует карточку (Ф54 rate limit,
- * Ф55 партии). Это ровно тот случай, когда «пусто» обязано быть замерено.
+ * The other side of the same lock: mechanics the engine does NOT have. There is
+ * nothing to base a card on — it would be a reference for a non-existent problem.
+ * The proof of absence is re-checked by the same reading of the sources, not
+ * from memory: once the physics appears the test turns red and demands a card
+ * (e.g. rate limit, batches). This is exactly the case where "empty" must be
+ * measured.
  */
 const NO_PHYSICS: Array<{ id: string; pattern: RegExp; files: Array<keyof typeof ENGINE_SOURCES & string> }> = [
   { id: 'rate-limit', pattern: /tokenBucket|rateLimit|leakyBucket/, files: ['core/sim.ts'] },
-  // С1 (06.11): было `batching: /batchSize|setupTime|changeover/` — замок искал не те имена и был зелёным,
-  // хотя партия-РЕЙС в движке есть с Фазы 8 (BatchCfg). Нет только ПЕРЕНАЛАДКИ — её и стережём.
-  // П2 (22.11): тема `changeover` (паттерн с «переналад») покраснела на П2.4 `preemptionSetup` и ПЕРЕЕХАЛА в
-  // TOPICS вместе с `breakdowns` (П2.6, физика в assets.ts). Здесь остаётся то, чего по-прежнему нет: переналадки
-  // МЕЖДУ ВИДАМИ РАБОТ (партия, смена продукта) — по всем файлам механик П2, а не по одному sim.ts.
+  // This used to be `batching: /batchSize|setupTime|changeover/` — the lock looked for the wrong names and was
+  // green although batch TRIPS (BatchCfg) were in the engine. Only CHANGEOVER was missing — that is what is guarded.
+  // Later the `changeover` topic turned red on `preemptionSetup` and MOVED to TOPICS together with `breakdowns`
+  // (physics in assets.ts). What remains here is what is still absent: changeovers BETWEEN KINDS OF WORK (batch,
+  // product switch) — across all process-mechanics files, not sim.ts alone.
   { id: 'changeover-between-kinds', pattern: /setupTime|changeover|setupCost|switchover/i, files: ['core/sim.ts', 'core/assets.ts', 'core/staffing.ts'] },
 ];
 
@@ -372,7 +375,7 @@ const LAWS = new Map<string, { id: string; sources: string[] }>();
 for (const f of REF_FORMULAS) LAWS.set(f.id, { id: f.id, sources: f.sources });
 for (const p of REF_PRINCIPLES) LAWS.set(p.id, { id: p.id, sources: p.sources });
 
-/** Все id карточек, до которых игрок может дойти: подсказки + индекс симптомов. */
+/** All card ids the player can reach: hints + the symptom index. */
 const REACHABLE = new Set<string>();
 for (const h of Object.values(EXPR_HINTS)) {
   for (const id of [...h.formulas, ...h.terms]) REACHABLE.add(id);
@@ -385,10 +388,10 @@ for (const s of REF_SYMPTOMS) for (const id of s.refs) REACHABLE.add(id);
 
 describe('Ф52: физика движка есть — значит есть и карточка (двойной замок)', () => {
   it('ЯКОРЬ РАБОЧИЙ: исходники движка реально прочитаны, а не пустые строки', () => {
-    // Без этой проверки любой сбой чтения превратил бы весь набор ниже в
-    // ложно-зелёный: `''.includes(x)` всегда false, а тесты про физику — просто
-    // не выполнились бы. Порог — ЗАМЕР: sim.ts на момент Ф52 около 229 КБ,
-    // самый маленький из читаемых модулей analytic — около 3 КБ.
+    // Without this check any read failure would turn the whole suite below
+    // false-green: `''.includes(x)` is always false, and the physics tests would
+    // simply not run. The threshold is a MEASUREMENT: sim.ts was about 229 KB when
+    // this was written, the smallest analytic module read is about 3 KB.
     for (const [name, text] of Object.entries(ENGINE_SOURCES)) {
       expect(text.length, `${name}: исходник не прочитан`).toBeGreaterThan(2000);
     }
@@ -438,13 +441,13 @@ describe('Ф52: физика движка есть — значит есть и 
       });
 
       /**
-       * Требование «хотя бы одна карточка достижима» оказалось СЛИШКОМ СЛАБЫМ:
-       * мутационный прогон Ф52 показал, что при опустошении TAG_HINTS темы набор
-       * оставался зелёным за счёт второго канала (EXPR_HINTS). То есть замок
-       * пропускал частичное отключение — ровно тот дефект «гейт в одной функции,
-       * а экраны читают мимо». Поэтому требование ужесточено до КАЖДОГО закона:
-       * формула или принцип, до которого игрок не доходит ни подсказкой, ни
-       * симптомом, — это карточка, написанная в стол.
+       * The requirement "at least one card is reachable" turned out TOO WEAK: a
+       * mutation run showed that with a topic's TAG_HINTS emptied the suite stayed
+       * green thanks to the second channel (EXPR_HINTS). The lock let a partial
+       * disconnection through — exactly the "gate in one function while the screens
+       * read around it" defect. So the requirement is tightened to EVERY law: a
+       * formula or principle the player reaches neither by a hint nor by a symptom
+       * is a card written for the drawer.
        */
       it('вход в UI есть: КАЖДЫЙ закон темы достижим через подсказки или симптомы', () => {
         const orphan = topic.laws.filter((id) => !REACHABLE.has(id));
@@ -477,9 +480,9 @@ describe('Ф52: физика движка есть — значит есть и 
   }
 
   it('реестр пробелов HINT_GAPS не описывает тему, у которой карточки уже есть', () => {
-    // Правило hints.ts: снимать запись из HINT_GAPS разрешено ТОЛЬКО вместе с
-    // появлением раздела в corpus.md. Обратное тоже должно быть верно: если
-    // карточки уже стоят в подсказках, «материалов нет» — это ложь игроку.
+    // The hints.ts rule: an entry may be removed from HINT_GAPS ONLY together with
+    // the section appearing in corpus.md. The converse must hold too: if cards are
+    // already wired into hints, "no materials" is a lie to the player.
     for (const [key, text] of Object.entries(HINT_GAPS)) {
       const hint = EXPR_HINTS[key as keyof typeof EXPR_HINTS] ?? TAG_HINTS[key as never];
       if (!hint) continue;
