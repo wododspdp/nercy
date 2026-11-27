@@ -1,6 +1,6 @@
 /**
- * Калькулятор 11.11: форма «гамма по mean+cv» — против ТОЧНЫХ свойств, а не самой себя.
- * cv = 1 — это ровно экспонента: квантили сходятся к −mean·ln(1−q); при k = 1/cv² среднее и cv выборки — заданные.
+ * The "gamma by mean+cv" shape — checked against EXACT properties, not against itself.
+ * cv = 1 is exactly the exponential: quantiles converge to −mean·ln(1−q); with k = 1/cv² the sample mean and cv are the given ones.
  */
 import { describe, it, expect } from 'vitest';
 import { sample, cvSquared, type Dist } from './dist.js';
@@ -34,8 +34,8 @@ describe('гамма по mean+cv', () => {
       const exact = -2 * Math.log(1 - p);
       expect(Math.abs(q(xs, p) - exact) / exact, `q${p}`).toBeLessThan(0.02);
     }
-    // замок, что сравнение не пустое: у логнормали той же пары короткие времена другие (q0.1 ≈ 0.49 против 0.21);
-    // медиана у них почти совпадает (2%) — по ней разницу не увидеть
+    // guard that the comparison is not vacuous: a lognormal with the same pair has different short times (q0.1 ≈ 0.49 vs 0.21);
+    // their medians nearly coincide (2%) — the difference cannot be seen there
     expect(Math.abs(q(ln, 0.1) - -2 * Math.log(0.9)) / (-2 * Math.log(0.9))).toBeGreaterThan(0.5);
   });
 

@@ -4,9 +4,9 @@ import { mm1Net } from './builders.js';
 import { mm1, checkAnalytic } from '@ops/analytic';
 
 /**
- * Блокирующая валидация: DES M/M/1 против аналитики.
- * ρ=0.7, μ=1, λ=0.7. Допуск ±5% при большом N (Прил. E: analytic-класс на
- * стационарной величине; N велик → сэмплинг-ошибка мала).
+ * Blocking validation: DES M/M/1 against the analytic result.
+ * ρ=0.7, μ=1, λ=0.7. Tolerance ±5% at large N (analytic-class check on a
+ * stationary quantity; N is large → the sampling error is small).
  */
 describe('DES M/M/1 vs аналитика (±5%)', () => {
   const lambda = 0.7;
@@ -15,7 +15,7 @@ describe('DES M/M/1 vs аналитика (±5%)', () => {
     { kind: 'exponential', mean: 1 / lambda },
     { kind: 'exponential', mean: 1 / mu },
   );
-  // horizon → ~120k прибытий; warmup отбрасывает переходный режим
+  // horizon → ~120k arrivals; warmup discards the transient
   const res = simulate(net, { seed: 2024, warmup: 10_000, horizon: 180_000 });
   const th = mm1(lambda, mu);
 

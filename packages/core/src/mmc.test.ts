@@ -4,12 +4,12 @@ import { singleStationNet } from './builders.js';
 import { mmc, mm1k, checkAnalytic } from '@ops/analytic';
 
 /**
- * Закрывает пробел ревью (HIGH): мультисерверная станция c>1 в DES не имела
- * числового оракула. DES M/M/2 vs Erlang-C.
+ * A multi-server station (c>1) in the DES used to have no numeric oracle.
+ * DES M/M/2 vs Erlang C.
  */
 describe('DES M/M/2 vs аналитика (±6%)', () => {
   const lambda = 1.2;
-  const mu = 1; // на сервер; 2 сервера → ρ = 0.6
+  const mu = 1; // per server; 2 servers → ρ = 0.6
   const net = singleStationNet(
     { kind: 'exponential', mean: 1 / lambda },
     { kind: 'exponential', mean: 1 / mu },
@@ -33,13 +33,13 @@ describe('DES M/M/2 vs аналитика (±6%)', () => {
 });
 
 /**
- * Закрывает пробел ревью (HIGH): конечная ёмкость / отказ по заполнению не имели
- * числового оракула. DES M/M/1/K (loss) vs аналитика: throughput и доля потерь.
- * inputCap = K−1 (очередь), +1 на сервере → системная ёмкость K.
+ * Finite capacity / rejection when full used to have no numeric oracle.
+ * DES M/M/1/K (loss) vs the analytic result: throughput and loss fraction.
+ * inputCap = K−1 (queue), +1 in service → system capacity K.
  */
 describe('DES M/M/1/K loss vs аналитика (±5%)', () => {
   const lambda = 1.2;
-  const mu = 1; // ρ = 1.2 (перегруз, но конечная система стационарна)
+  const mu = 1; // ρ = 1.2 (overload, but a finite system is stationary)
   const K = 5;
   const net = singleStationNet(
     { kind: 'exponential', mean: 1 / lambda },

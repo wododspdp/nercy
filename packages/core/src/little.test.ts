@@ -4,8 +4,8 @@ import { tandemNet } from './builders.js';
 import { checkAnalytic } from '@ops/analytic';
 
 /**
- * Тождество Литтла на произвольной сети (2-станционный тандем): L = λ·W, ±3%.
- * λ = throughput, W = средний lead time, L = среднее число в системе.
+ * Little's law on an arbitrary network (a 2-station tandem): L = λ·W, ±3%.
+ * λ = throughput, W = mean lead time, L = mean number in system.
  */
 describe('Литтл на сети (±3%)', () => {
   const lambda = 0.6;

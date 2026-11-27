@@ -1,21 +1,22 @@
 /**
- * Ф35 — ЗАМОК кросс-валидации: расхождение с независимым эталоном ловится
- * обычным прогоном тестов, без Python в контуре.
+ * Cross-validation REGRESSION TEST: a divergence from the independent reference is
+ * caught by an ordinary test run, with no Python in the loop.
  *
- * Полная сверка живёт в `tools/crossval` (SimPy 4.1.2, R=200, TOST). Она
- * тяжёлая и требует venv, поэтому её результат зафиксирован якорями в
- * `crossval-anchors.json`, а здесь проверяется, что движок не уехал от них.
+ * The full comparison lives in `tools/crossval` (SimPy 4.1.2, R=200, TOST). It is
+ * heavy and needs a venv, so its result is pinned as anchors in
+ * `crossval-anchors.json`, and this test checks that the engine has not drifted from them.
  *
- * Что этот замок ловит и чего НЕ ловит — важно понимать честно:
- *  • ЛОВИТ: регресс движка относительно поведения, подтверждённого независимой
- *    реализацией на момент снятия якорей.
- *  • НЕ ЛОВИТ: общую ошибку модели (обе реализации могут ошибаться одинаково,
- *    если неверна сама постановка) — model risk кросс-валидацией не снимается.
+ * What this test catches and what it does NOT catch — worth stating plainly:
+ *  • CATCHES: an engine regression relative to the behaviour confirmed by an
+ *    independent implementation at the time the anchors were taken.
+ *  • DOES NOT CATCH: a shared modelling error (both implementations may be wrong
+ *    in the same way if the problem statement itself is wrong) — cross-validation
+ *    does not remove model risk.
  *
- * Репликаций здесь меньше, чем при снятии якорей (R=200), поэтому допуск взят
- * по правилу Приложения E — `max(10%, 2·SD)`, где SD — разброс МЕЖДУ
- * репликациями из якоря. Ужимать допуск под меньшее число прогонов было бы
- * ровно тем дефектом, за который в этом проекте браковались тесты.
+ * There are fewer replications here than when the anchors were taken (R=200), so
+ * the tolerance is `max(10%, 2·SD)`, where SD is the spread BETWEEN replications
+ * stored in the anchor. Tightening the tolerance to fit fewer runs would be
+ * exactly the defect tests in this project have been rejected for.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -53,18 +54,18 @@ const ANCHORS_PATH = resolve(HERE, '../../../tools/crossval/crossval-anchors.jso
 
 const anchors = JSON.parse(readFileSync(ANCHORS_PATH, 'utf-8')) as AnchorFile;
 
-/** Репликаций в замке: меньше, чем при снятии якорей, — допуск это учитывает. */
+/** Replications in this test: fewer than when the anchors were taken — the tolerance accounts for it. */
 const R = 30;
 const SEED_BASE = 987_654_321;
 
 /**
- * Достаёт метрику по ключу якоря: `A.Wq` — станционная, `throughput` — системная.
- * Возвращает `undefined`, если ключа нет, — вызывающий обязан считать это
- * провалом, а не поводом тихо пропустить проверку.
+ * Fetches a metric by anchor key: `A.Wq` is per station, `throughput` is system-wide.
+ * Returns `undefined` if the key is missing — the caller must treat that as a
+ * failure, not as a reason to skip the check silently.
  */
 function pick(res: ReturnType<typeof simulate>, key: string): number | undefined {
-  // производные метрики — считаются ровно так же, как в харнессе
-  // (`tools/crossval/run_ts.ts`), иначе замок сверял бы не то, что якорь
+  // derived metrics are computed exactly as in the harness
+  // (`tools/crossval/run_ts.ts`), otherwise the test would compare something other than the anchor
   if (key === 'lossFraction') return res.arrivals > 0 ? res.dropped / res.arrivals : 0;
 
   const dot = key.indexOf('.');
@@ -79,7 +80,7 @@ function pick(res: ReturnType<typeof simulate>, key: string): number | undefined
     const v = (st as unknown as Record<string, unknown>)[metric];
     return typeof v === 'number' ? v : undefined;
   }
-  // Ф27: метрики барьера (`J.assemblyMean`, `J.branchSojournMean[0]`, …)
+  // join barrier metrics (`J.assemblyMean`, `J.branchSojournMean[0]`, …)
   const j = res.joins?.find((x) => x.id === node);
   if (j !== undefined) {
     const m = /^branchSojournMean\[(\d+)\]$/.exec(metric);
@@ -111,8 +112,8 @@ describe('Ф35 замок: движок не уехал от независим�
       for (const [key, a] of Object.entries(sc.metrics)) {
         it(`${key}: якорь ${a.mean.toFixed(4)} ± ${a.tol.toFixed(4)}`, () => {
           const vals = runs.map((r) => pick(r, key)).filter((v): v is number => v !== undefined);
-          // метрика, которой в результате нет, — это не «прошло», а провал:
-          // молчаливый пропуск превратил бы замок в декорацию
+          // a metric missing from the result is not a "pass" but a failure:
+          // a silent skip would turn the test into decoration
           expect(vals.length, `метрика ${key} не найдена в результате прогона`).toBe(R);
           const got = meanOf(vals);
           const diff = Math.abs(got - a.mean);

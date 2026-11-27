@@ -1,11 +1,12 @@
 /**
- * Б-273 — «случайный свободный по весам» (`dispatch: { mode: 'weighted' }`).
- * Судьи:
- *  - внешний: при почти пустой системе (приход раз в 50, работа 1) оба человека почти всегда свободны,
- *    и долю берёт розыгрыш — доля B ≈ w_B / (w_A + w_B) = 0.75 (ст. ошибка ≈ 0.007 на ~4000 заявок);
- *  - структурный: вес 0 = «только если больше никого нет» — то же, что список приоритета с ним последним,
- *    ДО БИТА (розыгрыш идёт своим потоком ГСЧ и при одном положительном весе ничего не решает);
- *  - контроль: без поля и при прежних режимах числа те же (замки template-lock / determinism — отдельно).
+ * "Random free performer by weights" (`dispatch: { mode: 'weighted' }`).
+ * Judges:
+ *  - external: in a nearly empty system (an arrival every 50, work 1) both people are almost always free,
+ *    and the draw decides the share — B's share ≈ w_B / (w_A + w_B) = 0.75 (std. error ≈ 0.007 on ~4000 items);
+ *  - structural: weight 0 = "only if there is nobody else" — the same as a priority list with that person last,
+ *    TO THE BIT (the draw uses its own RNG stream and decides nothing when only one weight is positive);
+ *  - control: without the field and under the earlier modes the numbers are unchanged (the template-lock /
+ *    determinism tests cover that separately).
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type RunResult } from './sim.js';
@@ -29,7 +30,7 @@ describe('Б-273: случайный свободный по весам', () => 
   it('доля = вес / Σ весов, когда свободны оба (B вес 3, A вес 1 → B ≈ 0.75)', () => {
     const r = simulate(net({ mode: 'weighted', weights: { B: 3 } }), LONG);
     expect(Math.abs(share(r, 'B') - 0.75)).toBeLessThan(0.03);
-    // контроль: «первый свободный» отдаёт почти всё первому по рангу (A) — доля B мала
+    // control: "first free" gives almost everything to the first by rank (A) — B's share is small
     const def = simulate(net(), LONG);
     expect(share(def, 'B')).toBeLessThan(0.05);
   });
@@ -46,7 +47,7 @@ describe('Б-273: случайный свободный по весам', () => 
     const w0 = simulate(net({ mode: 'weighted', weights: { A: 0 } }, 0.8), busy);
     const pri = simulate(net({ mode: 'priority', order: ['B', 'A'] }, 0.8), busy);
     expect(w0.leadTimes).toEqual(pri.leadTimes);
-    expect(served(w0, 'A')).toBeGreaterThan(0); // под нагрузкой A всё же работает — когда B занят
+    expect(served(w0, 'A')).toBeGreaterThan(0); // under load A does work after all — when B is busy
   });
 
   it('order — первыми до розыгрыша: C в порядке берёт почти всё при пустой системе', () => {

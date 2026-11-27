@@ -1,10 +1,10 @@
 /**
- * П2.3 (ядро): календарь, перерывы внутри смены, «доработать очередь» (Б-29). Судьи — известные ответы:
- *  - перерыв одной записью = те же ручные ступени, весь результат бит-в-бит (toEqual);
- *  - праздник: в закрытые часы ни одного прихода и ни одного начала работы; приходы вне праздника — те же
- *    точки, что без календаря (ГСЧ тот же); мощность за окно = штат × (окно − закрытое);
- *  - «доработать очередь»: после конца смены очередь доходит до 0, ожидание хвоста ограничено; разобрав
- *    очередь, люди уходят (ночной приход ждёт утра).
+ * Core: calendar, breaks within a shift, "finish the queue". The judges are known answers:
+ *  - a break as a single entry = the same hand-written steps, the whole result bit-for-bit (toEqual);
+ *  - a holiday: during closed hours not a single arrival and not a single start of work; arrivals outside the
+ *    holiday are the same points as without a calendar (same RNG); capacity over the window = headcount × (window − closed);
+ *  - "finish the queue": after the shift ends the queue goes down to 0 and the tail's wait is bounded; once the
+ *    queue is cleared, people leave (a night arrival waits for the morning).
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type StaffingSchedule } from './index.js';
@@ -97,7 +97,7 @@ describe('П2.3 перерывы: одна запись = ручные ступ�
 });
 
 describe('П2.3 календарь: праздник — приходов 0 и людей 0', () => {
-  const HOL: [number, number] = [24 * 3, 24 * 4]; // четвёртые сутки (день 3 от старта)
+  const HOL: [number, number] = [24 * 3, 24 * 4]; // the fourth day (day 3 from the start)
   const inHol = (t: number) => t >= HOL[0] && t < HOL[1];
   const LOG = { ...RUN, telemetry: { bucket: 24, eventLog: true } };
 
@@ -111,12 +111,12 @@ describe('П2.3 календарь: праздник — приходов 0 и �
       const logC = cal.eventLog!;
       expect(logC.filter((e) => inHol(e.arrival))).toEqual([]);
       expect(logC.filter((e) => inHol(e.start))).toEqual([]);
-      // приходы вне праздника — ровно те же моменты, что без календаря
-      // (журнал пишется по завершении — сравниваем отсортированные моменты, без хвоста у горизонта)
+      // arrivals outside the holiday are exactly the same moments as without a calendar
+      // (the log is written on completion — compare sorted moments, without the tail near the horizon)
       const early = (log: typeof logC) => log.map((e) => e.arrival).filter((t) => !inHol(t) && t < 24 * 20).sort((x, y) => x - y);
       expect(early(logC)).toEqual(early(base.eventLog!));
       expect(early(logC).length).toBeGreaterThan(500);
-      // после праздника работа идёт: закрытие кончается, люди возвращаются
+      // after the holiday work goes on: the closure ends, people come back
       expect(logC.filter((e) => e.start >= HOL[1] && e.start < HOL[1] + 24).length).toBeGreaterThan(20);
     });
   }
@@ -154,7 +154,7 @@ describe('П2.3 календарь: праздник — приходов 0 и �
 });
 
 describe('П2.3 / Б-29: доработать очередь после конца смены', () => {
-  // клиника: приём 8–21, к вечеру поток плотнее мощности; ночью редкий приход
+  // a clinic: appointments 8–21, towards the evening the flow exceeds capacity; rare arrivals at night
   const clinic = (finish: boolean): NetworkCfg => ({
     nodes: [
       {
@@ -178,9 +178,9 @@ describe('П2.3 / Б-29: доработать очередь после конц
     const on = simulate(clinic(true), LOG).eventLog!;
     const dayVisits = (log: typeof on) => log.filter((e) => day(e.arrival) >= 8 && day(e.arrival) < 21);
     const maxWait = (log: typeof on) => Math.max(...dayVisits(log).map((e) => e.start - e.arrival));
-    expect(maxWait(off)).toBeGreaterThan(10); // ждали до утра
-    expect(maxWait(on)).toBeLessThan(8); // доработали вечером (хвост — часы, а не ночь)
-    // очередь дня разобрана ночью того же дня — никого из дневных не оставили на утро следующего
+    expect(maxWait(off)).toBeGreaterThan(10); // waited until the morning
+    expect(maxWait(on)).toBeLessThan(8); // finished in the evening (the tail is hours, not a night)
+    // the day's queue is cleared the night of the same day — no daytime item is left for the next morning
     const toMorning = (log: typeof on) => dayVisits(log).filter((e) => e.start - Math.floor(e.arrival / 24) * 24 >= 24 + 8).length;
     expect(toMorning(on)).toBe(0);
     expect(toMorning(off)).toBeGreaterThan(30);
@@ -188,7 +188,7 @@ describe('П2.3 / Б-29: доработать очередь после конц
 
   it('разобрав очередь, люди уходят: ночной приход ждёт утра (не 24/7)', () => {
     const on = simulate(clinic(true), LOG).eventLog!;
-    // приход глубокой ночью (после 23 — к этому времени вечерняя очередь давно разобрана)
+    // an arrival deep in the night (after 23 — by then the evening queue is long cleared)
     const night = on.filter((e) => day(e.arrival) >= 23 || day(e.arrival) < 7);
     expect(night.length).toBeGreaterThan(10);
     expect(night.every((e) => day(e.start) >= 8 && day(e.start) < 21)).toBe(true);
@@ -198,7 +198,7 @@ describe('П2.3 / Б-29: доработать очередь после конц
     const quiet = (finish: boolean): NetworkCfg => {
       const n = clinic(finish);
       const src = n.nodes[0] as { interarrival: unknown };
-      // приём до 18, к 21 очередь давно разобрана; ночью редкий приход ждёт утра
+      // appointments until 18, by 21 the queue is long cleared; a rare night arrival waits for the morning
       src.interarrival = { kind: 'nspp', profile: { kind: 'piecewise', after: 'repeat', steps: [{ until: 8, rate: 0.1 }, { until: 18, rate: 1.5 }, { until: 24, rate: 0.1 }] } };
       return n;
     };
@@ -230,7 +230,7 @@ describe('П2.3 / Б-29: доработать очередь после конц
     const shift = { period: 24, steps: [{ until: 20, servers: 3 }] };
     expect(() => simulate({ ...one(shift, { finishQueue: true }), rules: [{ id: 'R', when: { kind: 'queue', station: 'S', above: 5 }, then: { kind: 'staff', station: 'S', add: 1 } }] } as NetworkCfg, RUN)).toThrow(/«\+люди»/);
     expect(() => simulate(one(shift, { finishQueue: true }), RUN)).not.toThrow();
-    // с календарём станция без смен получает конец работы — поле значит
+    // with a calendar a station without shifts gets an end of work — the field is meaningful
     expect(() => simulate({ ...one(undefined, { finishQueue: true }), calendar: { closedDays: [2] } }, RUN)).not.toThrow();
   });
 });

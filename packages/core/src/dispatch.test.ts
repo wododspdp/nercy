@@ -1,8 +1,8 @@
 /**
- * У7 — КАК РАБОТА ДЕЛИТСЯ МЕЖДУ ЛЮДЬМИ. Судьи — внешние формулы теории очередей:
- *  - «ждать своего» с долями 50/50 = две НЕЗАВИСИМЫЕ M/M/1 с λ/2: Wq = ρ/(μ−λ/2) = 1.8;
- *  - «любой свободный» на той же сети = M/M/2 (Эрланг C): Wq = 0.675.
- * Разница 1.8 против 0.675 — цена закрепления клиента за человеком, и её видно числом.
+ * HOW WORK IS SHARED BETWEEN PEOPLE. The judges are external queueing-theory formulas:
+ *  - "wait for one's own performer" with 50/50 shares = two INDEPENDENT M/M/1 with λ/2: Wq = ρ/(μ−λ/2) = 1.8;
+ *  - "any free performer" on the same network = M/M/2 (Erlang C): Wq = 0.675.
+ * The difference 1.8 versus 0.675 is the price of tying a customer to a person, and it shows as a number.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type RunResult } from './sim.js';
@@ -36,16 +36,16 @@ describe('У7: раздача работы', () => {
 
   it('«ждать своего» 70/30: каждый обслуживает свою долю', () => {
     const r = simulate(net({ mode: 'owner', shares: { A: 0.7, B: 0.3 } }, 1), { ...LONG, horizon: 52000 });
-    // при λ·0.7·1.2 = 0.84 < 1 очередь A устойчива; доля A среди обслуженных ≈ 0.7
+    // with λ·0.7·1.2 = 0.84 < 1 the queue of A is stable; A's share among the served ≈ 0.7
     const a = served(r, 'A'); const b = served(r, 'B');
     expect(Math.abs(a / (a + b) - 0.7)).toBeLessThan(0.02);
   });
 
   it('по списку приоритета: первый в списке берёт больше, хотя второй быстрее', () => {
-    // лёгкая нагрузка (приход раз в 5): заявку почти всегда берёт ПЕРВЫЙ в порядке свободный
+    // light load (an arrival every 5): an item is almost always taken by the FIRST free performer in the order
     const def = simulate(net(undefined, 2, 5), LONG);
     const pri = simulate(net({ mode: 'priority', order: ['A', 'B'] }, 2, 5), LONG);
-    // по умолчанию быстрый B — первый; список ставит A первым
+    // by default the fast B comes first; the list puts A first
     expect(served(def, 'B')).toBeGreaterThan(served(def, 'A'));
     expect(served(pri, 'A')).toBeGreaterThan(served(pri, 'B'));
   });
@@ -93,10 +93,10 @@ describe('У7: находки ревью', () => {
     const m = simulate(n, { seed: 3, warmup: 240, horizon: 24 * 300, telemetry: { bucket: 24, waitCause: true } }).stations[0]!;
     const c = m.waitCause!;
     expect(c.offShift + c.busy + c.blocked + c.other).toBeCloseTo(1, 9);
-    // заявки B ночью ждут именно его — заметная доля «нет в смене», «прочее» почти ноль
+    // B's items wait at night specifically for B — a noticeable "off shift" share, "other" is almost zero
     expect(c.offShift).toBeGreaterThan(0.3);
     expect(c.other).toBeLessThan(0.02);
-    // приход: половина заявок закреплена за B, он вне смены половину суток → ≈ 0.25
+    // on arrival: half of the items are assigned to B, who is off shift half of the day → ≈ 0.25
     expect(Math.abs(m.arrivedOffShift! - 0.25)).toBeLessThan(0.03);
   });
 

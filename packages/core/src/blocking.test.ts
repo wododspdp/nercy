@@ -3,9 +3,9 @@ import { simulate, type NetworkCfg } from './sim.js';
 import { saturatedTwoMachineNoBuffer, checkAnalytic } from '@ops/analytic';
 
 /**
- * Насыщённая линия: источник с λ≫μ + маленький буфер на первой станции —
- * S0 всегда занят (никогда не голодает), но очередь ограничена (нет взрыва памяти).
- * Внутренние станции с buffer=midCap → блокировка.
+ * A saturated line: a source with λ≫μ + a small buffer at the first station —
+ * S0 is always busy (never starves), yet the queue is bounded (no memory blow-up).
+ * Internal stations with buffer=midCap → blocking.
  */
 function blockingLine(n: number, mu: number, firstCap: number, midCap: number, lambda = 2): NetworkCfg {
   const nodes: NetworkCfg['nodes'] = [
@@ -46,12 +46,12 @@ describe('блокировка: throughput падает с длиной лини
 });
 
 /**
- * Числовой оракул блокировки (закрывает HIGH из ревью Ф2): насыщённая
- * 2-машинная линия, экспон. μ=1 каждая, буфер 0 → throughput = (2/3)·μ.
+ * Numeric oracle for blocking: a saturated 2-machine line, exponential
+ * μ=1 each, buffer 0 → throughput = (2/3)·μ.
  */
 describe('DES 2-машинная линия (буфер 0) vs CTMC-оракул (±3%)', () => {
   const mu = 1;
-  // S0: λ=5, cap=5 → насыщён (голодовка пренебрежима); S1 cap=0 → чистая блокировка
+  // S0: λ=5, cap=5 → saturated (starvation is negligible); S1 cap=0 → pure blocking
   const net = blockingLine(2, mu, 5, 0, 5);
   const res = simulate(net, { seed: 2718, warmup: 20_000, horizon: 200_000 });
   const oracle = saturatedTwoMachineNoBuffer(mu); // 0.6667

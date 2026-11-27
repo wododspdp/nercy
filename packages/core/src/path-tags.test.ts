@@ -1,7 +1,8 @@
 /**
- * У9 — ПРОПУСК ШАГА С ОТЛОЖЕННЫМ ПОСЛЕДСТВИЕМ (память пути). Сцена private reference case: при выдаче
- * акт пропускают в 20% (метка «без акта»); при возврате разбор у обычных — 5%, у помеченных —
- * 40%. Судья — арифметика: доля разборов = 0.8·0.05 + 0.2·0.4 = 0.12; без памяти пути — 0.05.
+ * SKIPPING A STEP WITH A DELAYED CONSEQUENCE (path memory). A private reference scene: at hand-over the
+ * inspection report is skipped in 20% of cases (the "no report" tag); at return a dispute
+ * arises for 5% of regular items and 40% of tagged ones. The judge is arithmetic: the dispute share =
+ * 0.8·0.05 + 0.2·0.4 = 0.12; without path memory — 0.05.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type Edge } from './sim.js';
@@ -54,7 +55,7 @@ describe('У9: пропуск шага аукается позже', () => {
         { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 1 }, route: 'P0' },
         st('P0', [{ to: 'F', prob: 1, tag: 'до развилки' }]),
         { id: 'F', kind: 'fork', branches: ['A', 'B'] },
-        // ветвь A с меткой родителя идёт в X; без неё — сразу на барьер
+        // branch A carrying the parent's tag goes to X; without it — straight to the join
         st('A', [{ to: 'X', prob: 0, probByTag: { 'до развилки': 1 } }, { to: 'J', prob: 1, probByTag: { 'до развилки': 0 } }]),
         st('X', [{ to: 'J', prob: 1 }]),
         st('B', [{ to: 'J', prob: 1, tag: 'в ветви' }]),
@@ -77,7 +78,7 @@ describe('У9: метка сильнее доли класса', () => {
     ]);
     (n.nodes[0] as { classes?: unknown }).classes = [{ id: 'P', share: 1, priority: 1 }];
     const r = simulate(n, RUN);
-    // только помеченные (20%) и из них 40% → 0.08
+    // only tagged items (20%), and 40% of those → 0.08
     expect(Math.abs(served(r, 'DISPUTE') / served(r, 'RET') - 0.08)).toBeLessThan(0.007);
   });
 });
