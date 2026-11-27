@@ -1,9 +1,9 @@
 /**
- * U2-П8 (этап 0): бюджет памяти полного прогона (`vitest.budget.ts`, `pnpm test:full`). Замки:
- *   · арифметика цели: худший пик каждой стадии (главный процесс + воркеры на бюджете файла) ≤ ~2,5 ГБ свободной;
- *   · потолок кучи воркера ниже бюджета RSS файла (иначе куча раздуется раньше, чем сработает потолок);
- *   · сторож: файл за бюджетом и файл без записи пробы (убит/упал) — нарушения, с подсказкой что делать;
- *   · стадии: тяжёлые файлы — только в heavy и по одному, в light их нет; каждый файл списка существует.
+ * The memory budget of the full run (`vitest.budget.ts`, `pnpm test:full`). Locks:
+ *   · the target arithmetic: the worst peak of every stage (the main process + workers at the file budget) ≤ ~2.5 GB free;
+ *   · the worker heap cap is below the file's RSS budget (otherwise the heap swells before the cap fires);
+ *   · the guard: a file over budget and a file without a probe record (killed/crashed) are violations, with a hint what to do;
+ *   · stages: heavy files — only in heavy and one at a time, light has none; every file of the list exists.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
@@ -44,39 +44,39 @@ describe('🔴 U2-П8: бюджет памяти полного прогона',
     expect(v.map((x) => x.file)).toEqual(['b.test.ts', 'c.test.ts', 'd.test.ts']);
     expect(v[0]!.why).toContain('HEAVY_MEM_TESTS');
     expect(v[1]!.why).toContain('нет записи');
-    // тяжёлая стадия — свой бюджет и другая подсказка
+    // the heavy stage has its own budget and another hint
     const h = checkMemRecords('heavy', ['b.test.ts'], [{ file: 'b.test.ts', maxRssMb: lim + 1 }]);
     expect(h).toEqual([]);
     const h2 = checkMemRecords('heavy', ['b.test.ts'], [{ file: 'b.test.ts', maxRssMb: STAGES.heavy.fileMb + 1 }]);
     expect(h2[0]!.why).toContain('раздели файл');
-    // NaN (битая запись) — не «в бюджете»
+    // NaN (a broken record) is not "within budget"
     expect(checkMemRecords('light', ['a.test.ts'], [{ file: 'a.test.ts', maxRssMb: NaN }])).toHaveLength(1);
-    // отдельный бюджет файла
+    // a separate budget for a file
     expect(checkMemRecords('light', ['b.test.ts'], [{ file: 'b.test.ts', maxRssMb: lim + 1 }], { 'b.test.ts': lim + 10 })).toEqual([]);
   });
 
   it('🔴 ревью u2p8: файл, пропущенный целиком, без записи пробы — не нарушение; упавший при сборе — нарушение', () => {
     const t = (mode: string) => ({ type: 'test', mode });
-    // describe.skipIf(нет данных) — все листья skip (вложенно), afterAll пробы не зовётся
+    // describe.skipIf(no data) — all leaves are skip (nested), the probe's afterAll is not called
     expect(isSkippedFile({ type: 'suite', tasks: [{ type: 'suite', mode: 'skip', tasks: [t('skip'), t('skip')] }, t('todo')] })).toBe(true);
-    // хоть один тест в запуске — не пропущен (у него запись обязана быть)
+    // at least one test in the launch is not skipped (it must have a record)
     expect(isSkippedFile({ type: 'suite', tasks: [{ type: 'suite', tasks: [t('skip'), t('run')] }] })).toBe(false);
-    // упал при сборе (импорт) — не пропущен, даже если тестов-листьев skip
+    // failed at collection (import) — not skipped, even if the leaf tests are skip
     expect(isSkippedFile({ type: 'suite', result: { state: 'fail' }, tasks: [t('skip')] })).toBe(false);
-    // без тестов — не пропущен
+    // without tests — not skipped
     expect(isSkippedFile({ type: 'suite', tasks: [] })).toBe(false);
     expect(isSkippedFile({ type: 'suite' })).toBe(false);
     const files = ['a.test.ts', 'skip.test.ts', 'dead.test.ts'];
     const recs = [{ file: 'a.test.ts', maxRssMb: 100 }];
     expect(checkMemRecords('light', files, recs, {}, new Set(['skip.test.ts'])).map((v) => v.file)).toEqual(['dead.test.ts']);
-    // пропущенный, но ВСЁ ЖЕ оставивший запись за бюджетом — нарушение (skip не глушит бюджет)
+    // skipped but STILL left a record over budget — a violation (skip does not mute the budget)
     expect(checkMemRecords('light', ['skip.test.ts'], [{ file: 'skip.test.ts', maxRssMb: STAGES.light.fileMb + 1 }], {}, new Set(['skip.test.ts']))).toHaveLength(1);
   });
 
   it('тяжёлые не пересекаются с perf и slow (иначе файл гоняется не тем набором или дважды)', () => {
     const heavy = new Set(HEAVY_MEM_TESTS);
     expect(PERF_TESTS.length).toBeGreaterThan(0);
-    // списки perf/slow — глобы: сверка по совпадению с шаблоном, не по равенству строк
+    // the perf/slow lists are globs: checked by matching the pattern, not by string equality
     const hit = (globs: readonly string[]) => HEAVY_MEM_TESTS.filter((f) => globs.some((g) => f === g || matchesGlob(f, g)));
     expect(hit(PERF_TESTS)).toEqual([]);
     expect(hit(SLOW_TESTS)).toEqual([]);
@@ -106,11 +106,11 @@ describe('🔴 U2-П8: бюджет памяти полного прогона',
     for (const [f, m] of Object.entries(MEASURED)) {
       const st = HEAVY_MEM_TESTS.includes(f) ? 'heavy' : 'light';
       expect(m.rssMb, `${f}: ${m.rssMb} МБ в стадии ${st}`).toBeLessThanOrEqual(STAGES[st].fileMb);
-      // куча файла — с запасом под потолком кучи стадии (иначе файл упадёт «heap out of memory» на шуме)
+      // the file's heap is below the stage heap cap with a margin (otherwise the file fails with "heap out of memory" on noise)
       expect(m.heapMb, `${f}: куча ${m.heapMb} МБ при потолке ${STAGES[st].heapMb}`).toBeLessThan(0.85 * STAGES[st].heapMb);
       expect(existsSync(join(root, f)), `${f}: замер по удалённому файлу`).toBe(true);
     }
-    // 🔴 причина 26.11: два самых тяжёлых вместе не влезают в цель — потому и стадия heavy по одному
+    // 🔴 the reason: the two heaviest do not fit the target together — hence the heavy stage runs one at a time
     const [a, b] = Object.values(MEASURED).map((m) => m.rssMb).sort((x, y) => y - x);
     expect(MAIN_MB + a! + b!).toBeGreaterThan(FREE_TARGET_MB);
     expect(MAIN_MB + a!).toBeLessThanOrEqual(stagePeakMb('heavy'));

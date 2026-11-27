@@ -1,6 +1,6 @@
 /**
- * И7 — варианты «как есть / как может быть»: правка варианта не трогает «Как есть»,
- * переключение возвращает ровно ту сеть, отличия помечаются, сравнение получает все варианты.
+ * Variants "as is / as it could be": editing a variant does not touch "as is",
+ * switching returns exactly that network, differences are marked, the comparison gets all variants.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createElement } from 'react';
@@ -54,7 +54,7 @@ describe('И7: хранилище вариантов', () => {
     const edited = JSON.stringify(S().net);
     V().switchTo('v0');
     expect(S().net.stations.find((s) => s.id === 'S2')!.servers).toBe(1);
-    expect(S().undoStack).toEqual([]); // переключение не пишется в откат
+    expect(S().undoStack).toEqual([]); // switching is not written to undo
     V().switchTo('v1');
     expect(JSON.stringify(S().net)).toBe(edited);
     expect(diffVariant(V().variants[0]!.net, S().net).nodes).toEqual({ S2: 'changed' });
@@ -81,7 +81,7 @@ describe('И7: хранилище вариантов', () => {
     V().add();
     S().importJson(exportSandbox(tandem()));
     expect(V().variants).toEqual([]);
-    // сценарий ревьюера: после чужой сети «Как есть» — это новая база, а не затёртая старая
+    // the reviewer's scenario: after a foreign network "as is" is a new base, not an overwritten old one
     V().add();
     expect(V().variants[0]!.net.stations.map((s) => s.id)).toEqual(S().net.stations.map((s) => s.id));
   });
@@ -151,7 +151,7 @@ describe('У3: причины ожидания в прогоне хранили�
     for (const st of S().result!.perStation) {
       const c = st.waitCause!;
       expect(c.offShift + c.busy + c.blocked + c.other).toBeCloseTo(1, 9);
-      expect(st.arrivedOffShift).toBe(0); // без расписания никто не приходит «вне смены»
+      expect(st.arrivedOffShift).toBe(0); // without a schedule nobody arrives "off shift"
     }
   });
 });

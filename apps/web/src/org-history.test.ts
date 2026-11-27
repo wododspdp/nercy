@@ -1,7 +1,7 @@
 /**
- * Б-281 (решено владельцем 24.11): правки отделов и дохода — в истории ↶/↷ и ставят «сцена изменена»; прогон при
- * этом жив (не физика) — и при правке, и при её откате/повторе. В СТОП-фазе диагноза смысловые правки (доход,
- * требования, роль-источник, состав отделов, отдел/доход человека) заперты, подпись отдела и отдел шага — нет.
+ * Edits of departments and income go into the ↶/↷ history and set "scene changed"; the run
+ * stays alive (not physics) — both on an edit and on its undo/redo. In the STOP phase of a diagnosis semantic edits (income,
+ * requirements, source role, department membership, a person's department/income) are locked; a department label and a step's department are not.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useSandboxStore, onlyOrgDiffers } from './sandbox-store.js';
@@ -140,14 +140,14 @@ describe('Б-281: СТОП-фаза диагноза — смысл заперт
     expect(S().net.departments!.length).toBe(RENTAL_LIKE.departments!.length);
     expect(S().message).toMatch(/диагноз/i);
     expect(S().message).toContain('«Новый отдел» нет');
-    // заведённый — по id (так шлёт выпадающий список) и по названию без учёта регистра
+    // an existing one — by id (as the dropdown sends it) and by name, case-insensitively
     S().setDepartment('ISSUE', 'senior');
     expect(S().net.stations[0]!.department).toBe('senior');
     S().setDepartment('ISSUE', `  ${dep(RENTAL_LIKE, 'branch').title!.toUpperCase()} `);
     expect(S().net.stations[0]!.department).toBe('branch');
     S().setDepartment('ISSUE', '');
     expect(S().net.stations[0]!.department).toBeUndefined();
-    // вне СТОП — новое имя заводит отдел, как было (П10)
+    // outside STOP — a new name creates a department, as before
     useStore.setState({ phase: 'build' });
     S().setDepartment('ISSUE', 'Новый отдел');
     expect(S().net.departments!.length).toBe(RENTAL_LIKE.departments!.length + 1);
@@ -160,14 +160,14 @@ describe('Б-281: СТОП-фаза диагноза — смысл заперт
     expect(S().net.departments!.length).toBe(RENTAL_LIKE.departments!.length);
     expect(S().message).toMatch(/диагноз/i);
     expect(S().message).toContain('«Новый» нет');
-    // заведённый — выбирается (выпадающий список шлёт id), в историю ↶/↷, прогон жив
+    // an existing one is selectable (the dropdown sends the id), goes into the ↶/↷ history, the run stays alive
     S().orgSetPersonDepartment('m1', 'senior');
     expect(person(S().net, 'm1').department).toBe('senior');
     expect(S().undoStack).toHaveLength(1);
     expect(S().result).toBe(FAKE);
     S().orgSetPersonDepartment('m1', undefined);
     expect(person(S().net, 'm1').department).toBeUndefined();
-    // вне СТОП незаведённый — по-прежнему ошибка модели (отдела нет), сеть та же
+    // outside STOP a non-existing one is still a model error (no such department), the network is the same
     useStore.setState({ phase: 'build' });
     const b2 = S().net;
     S().orgSetPersonDepartment('m1', 'Новый');

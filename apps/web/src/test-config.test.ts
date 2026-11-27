@@ -1,8 +1,8 @@
 /**
- * Б-325 (v3p3 24.11): медленные (`*.slow.test.ts`, Б-310) и перф-замки (`perf.test.ts`) идут ОТДЕЛЬНЫМИ запусками —
- * в общий прогон не входят. Раньше это стерегла только строчка `exclude` в `vitest.config.ts`: убери её — и ~10 мин
- * замка точности банка молча въезжают в общий прогон. Здесь — тот же отбор файлов, что у vitest (include минус
- * exclude, шаблоны глоба), по настоящему дереву репозитория.
+ * Slow tests (`*.slow.test.ts`) and perf locks (`perf.test.ts`) run as SEPARATE launches —
+ * they are not part of the common run. Earlier only the `exclude` line in `vitest.config.ts` guarded this: remove it — and ~10 min
+ * of the bank accuracy lock silently enter the common run. Here — the same file selection as vitest's (include minus
+ * exclude, glob patterns), over the real repository tree.
  */
 import { describe, it, expect } from 'vitest';
 import { readdirSync } from 'node:fs';
@@ -14,7 +14,7 @@ import perfConfig from '../../../vitest.perf.config.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
-/** Все *.test.ts репозитория (без node_modules/dist/.git) — пути от корня через «/». */
+/** All *.test.ts of the repository (without node_modules/dist/.git) — paths from the root with "/". */
 function allTestFiles(): string[] {
   const out: string[] = [];
   const walk = (dir: string): void => {
@@ -40,9 +40,9 @@ describe('🔴 Б-325: общий прогон без медленных и пе
 
   it('медленные файлы есть, и ни один не попадает в общий прогон', () => {
     const slow = files.filter((f) => f.endsWith('.slow.test.ts'));
-    expect(slow.length).toBeGreaterThanOrEqual(2); // иначе замок пустой
+    expect(slow.length).toBeGreaterThanOrEqual(2); // otherwise the lock is empty
     expect(general.filter((f) => f.endsWith('.slow.test.ts'))).toEqual([]);
-    // а их отдельный запуск (`pnpm test:slow`) их берёт — все
+    // and their separate launch (`pnpm test:slow`) picks them — all of them
     expect(picked(slowConfig as TestCfg, files)).toEqual(slow);
     expect(slow.every((f) => any(f, SLOW_TESTS))).toBe(true);
   });

@@ -1,11 +1,11 @@
 /**
- * Б-282: посчитанное «Отделы и мотивация» — общее для вкладки «Отделы», панели «Отчёт» и бейджей L041/L042 на холсте.
- * Расчёт — по кнопке (прогон с журналом визитов — секунды на DESK_LIKE); результат привязан к модели и прогону, для
- * которых посчитан: правка модели (в том числе отделов и дохода) или другой прогон — «устарело», бейджи гаснут.
- * Б-303: переживает перезагрузку — localStorage с ключом «хэш модели + сид · прогрев · окно + повторы»
- * (`logic/calc-persist.ts`); после перезагрузки, до прогона, — «сохранено».
- * Б-378: хэш модели «Отделов» — без цен, которых расчёт не читает (правка цены на экране денег не сбрасывает
- * посчитанное); цены часа ожидания, валюта и единиц в неделе — входят (`ORG_COST_KEYS`).
+ * The computed "departments and motivation" result — shared by the departments tab, the report panel and the L041/L042 badges on the canvas.
+ * It is computed on a button (a run with a visit journal — seconds on RENTAL_LIKE); the result is bound to the model and the run it
+ * was computed for: an edit of the model (including departments and income) or another run — "stale", the badges go out.
+ * It survives a reload — localStorage with the key "model hash + seed · warm-up · window + replications"
+ * (`logic/calc-persist.ts`); after a reload, before a run, — "saved".
+ * The model hash for departments excludes prices the computation does not read (editing a price on the money screen does not reset
+ * the computed result); the waiting-hour prices, the currency and units per week are included (`ORG_COST_KEYS`).
  */
 import type { SandboxNet } from './logic/sandbox.js';
 import type { DepartmentsResult } from './logic/departments.js';
@@ -13,12 +13,12 @@ import type { MotivationResult } from './logic/motivation.js';
 import { calcModelHash, calcRunKey, type CalcCur, type CalcKey } from './logic/calc-persist.js';
 import { createCalcStore, ensureSaved, resolveCalc, type CalcViewState } from './calc-store.js';
 
-/** null — в модели нет отделов (считать нечего) */
+/** null — the model has no departments (nothing to compute) */
 export type OrgDm = { dep: DepartmentsResult; mot: MotivationResult | null } | null;
 
 export const ORG_SLOT = 'calc.org.v1';
 
-/** Проверка восстановленного: форма результата (битое / чужое — отброшено). */
+/** Checks a restored value: the shape of the result (broken / foreign — dropped). */
 export function isOrgDm(d: unknown): d is OrgDm {
   if (d === null) return true;
   const o = d as { dep?: { departments?: unknown; handoffs?: unknown; people?: unknown }; mot?: unknown } | undefined;
@@ -32,13 +32,13 @@ export const ensureOrgSaved = (): void => ensureSaved(useOrgStore, ORG_SLOT, isO
 
 export interface OrgRun { seed: number; warmup: number; horizon: number }
 
-/** Ключ прогона «Отделов» — только сид/прогрев/окно. Лишнее поле (replications из конфига «Отчёта»)
- *  не должно попасть в ключ, иначе посчитанное в «Отчёте» никогда не совпадёт с «Отделами» (ревью W3). */
+/** The run key for departments — only seed/warm-up/window. An extra field (replications from the report config)
+ *  must not get into the key, otherwise what the report computed would never match the departments tab. */
 function orgRunKey(run: OrgRun): string {
   return calcRunKey({ seed: run.seed, warmup: run.warmup, horizon: run.horizon });
 }
 
-/** Ключ текущих модели и прогона: повторы — фактические прогона (null — прогона нет). */
+/** The key of the current model and run: replications are the run's actual ones (null — no run). */
 export function orgCur(net: SandboxNet, run: OrgRun, result: { replications: number } | null): CalcCur {
   return { model: calcModelHash(net, 'org'), run: orgRunKey(run), reps: result?.replications ?? null };
 }
@@ -46,10 +46,10 @@ export function orgKey(net: SandboxNet, run: OrgRun, reps: number): CalcKey {
   return { model: calcModelHash(net, 'org'), run: orgRunKey(run), reps };
 }
 
-/** Состояние посчитанного для текущих модели и прогона. */
+/** The state of the computed result for the current model and run. */
 export type OrgCalcState = CalcViewState;
 
-/** Что показать: состояние, сеть рендера и результат (null — нечего). */
+/** What to show: the state, the render network and the result (null — nothing). */
 export function orgCalcFor(s: Parameters<typeof resolveCalc<OrgDm>>[0], net: SandboxNet, run: OrgRun, result: { replications: number } | null): { state: OrgCalcState; net: SandboxNet | null; dm: OrgDm } {
   const r = resolveCalc(s, net, orgCur(net, run, result));
   return { state: r.state, net: r.net, dm: r.data };

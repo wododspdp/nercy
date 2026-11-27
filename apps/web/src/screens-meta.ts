@@ -1,38 +1,38 @@
 /**
- * Метаданные экранов: заголовок и место в меню. Отдельно от компонентов
- * (`screens.tsx`), чтобы экран мог сослаться на соседний по заголовку, не
- * импортируя всё приложение (иначе цикл: экран → реестр → экран).
+ * Screen metadata: the title and the place in the menu. Kept apart from the components
+ * (`screens.tsx`) so that a screen can refer to a neighbour by title without
+ * importing the whole app (otherwise a cycle: screen → registry → screen).
  *
- * И1 (05.11, владелец: «сделать базово одно окно по дефолту», «задания и блоки —
- * в справочник, вправо вверх, чтобы не мешало работе»): всё, кроме рабочего окна, —
- * в меню «📖 Справочник ▾» справа.
- * И1б (06.11, владелец: «Проектировщика разве не лучше вообще убрать? какой смысл,
- * если это основное окно»): вкладки рабочего окна в шапке нет — туда ведут имя
- * продукта и «← К схеме» (App.tsx).
+ * Owner decision: one window by default, tasks and theory blocks go into
+ * the reference, top right, so as not to get in the way of work — so everything except the work window is
+ * in the "📖 Reference ▾" menu on the right.
+ * A second owner decision: a tab for the work window makes no sense when it is the main
+ * window, so the header has none — the product name and
+ * "← to the diagram" lead there (App.tsx).
  */
 import type { View } from './store.js';
 
-/** Группы в меню «Справочник» справа, в порядке показа. '' — без подписи. */
-// владелец 07.11 (UX-аудит, вопрос 1а): в меню — «Справочник» и «Обучение»; учебные экраны открываются из «Обучения»,
-// «До слияния» (Конструктор, Данные) убрано — их функции в Проектировщике
+/** Groups in the reference menu on the right, in display order. '' — without a label. */
+// the menu holds the Reference and Learning; training screens open from Learning,
+// the old "before the merge" group (Constructor, Data) is removed — their functions are in the Designer
 export const MENU_GROUP_ORDER = [''] as const;
 export const NAV_GROUP_ORDER = MENU_GROUP_ORDER;
 export type NavGroup = (typeof NAV_GROUP_ORDER)[number];
 
-/** Рабочее окно по умолчанию: свежий старт и мусор в сохранённом виде открывают его. */
+/** The default work window: a fresh start and garbage in the saved view open it. */
 export const DEFAULT_VIEW: View = 'designer';
 
 export interface ScreenMeta {
   title: string;
-  /** место в меню; null — в меню не показан (рабочее окно — через имя продукта и «← К схеме») */
+  /** the place in the menu; null — not shown in the menu (the work window — through the product name and "← to the diagram") */
   nav: NavGroup | null;
 }
 
-/** Порядок ключей = порядок в меню внутри группы. */
+/** The key order = the order in the menu within a group. */
 export const SCREEN_META: Record<View, ScreenMeta> = {
   designer: { title: '🧭 Схема', nav: null },
   gloss: { title: '📖 Справочник', nav: '' },
-  // блок 2: обучение — отдельный раздел навигации, из Проектировщика убрано
+  // learning is a separate navigation section, removed from the Designer
   learn: { title: '📚 Обучение', nav: '' },
   today: { title: '📅 Сегодня', nav: null },
   pool: { title: '🎯 Пул', nav: null },
@@ -41,14 +41,14 @@ export const SCREEN_META: Record<View, ScreenMeta> = {
   m3: { title: '🧩 M3', nav: null },
   f: { title: '📈 F', nav: null },
   m5: { title: '🗓 M5', nav: null },
-  // И1: импорт лога уже есть в Проектировщике («⇅ Импорт/экспорт»); старый
-  // Конструктор живёт до паритета (И2) и уходит в И3
-  // Б-361 (решение владельца «а», 24.11): Конструктор — пунктом меню: там TaskDock и СТОП-фаза диагноза,
-  // а до этого туда вели только кнопки «Открыть Конструктор» (Данные) и «Конструктор» (Сегодня)
+  // log import already exists in the Designer ("⇅ import/export"); the old
+  // Constructor lives until feature parity and goes away afterwards
+  // the Constructor is a menu item: TaskDock and the STOP phase of a diagnosis live there,
+  // and before that only the "open the Constructor" (Data) and "Constructor" (Today) buttons led to it
   sandbox: { title: '🛠 Конструктор', nav: '' },
   import: { title: '📥 Данные', nav: null },
-  // Ф49: вкладка «Тренажёр» упразднена, значение ведёт в Конструктор —
-  // иначе сохранённое с прошлой сессии состояние открывало бы пустоту
+  // the "trainer" tab is abolished, the value leads to the Constructor —
+  // otherwise a state saved in an earlier session would open emptiness
   trainer: { title: '🛠 Конструктор', nav: null },
 };
 
@@ -63,7 +63,7 @@ function groupsOf(order: readonly NavGroup[]): Group[] {
   })).filter((g) => g.items.length > 0);
 }
 
-/** Все группы меню. */
+/** All menu groups. */
 export function navGroups(): Group[] { return groupsOf(NAV_GROUP_ORDER); }
-/** Меню «📖 Справочник ▾» справа. */
+/** The "📖 Reference ▾" menu on the right. */
 export function menuGroups(): Group[] { return groupsOf(MENU_GROUP_ORDER); }

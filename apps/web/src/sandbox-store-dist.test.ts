@@ -1,18 +1,18 @@
 /**
- * Ф51-Б1 ревью (LOW-7) — ГОНКА ПОРОГА SLO ВО ВРЕМЯ ЧАНКОВАННОГО ПРОГОНА.
+ * A RACE ON THE SLO THRESHOLD DURING A CHUNKED RUN.
  *
- * `run()` идёт репликациями через макротик (`await setTimeout(0)`), поэтому
- * человек успевает поменять порог прямо во время прогона. Порог снимался ОДИН
- * РАЗ до цикла, а `setSloThreshold` правил СТАРЫЙ `result`, — и в стор ложился
- * результат со СТАРЫМ порогом при новом `sloThreshold`.
+ * `run()` goes replication by replication through a macrotask (`await setTimeout(0)`), so
+ * a person has time to change the threshold right during the run. The threshold was captured ONCE
+ * before the loop, while `setSloThreshold` edited the OLD `result` — and the store got
+ * a result with the OLD threshold under the new `sloThreshold`.
  *
- * Экран деградировал честно (`sloVerdict` не находил порога и печатал «Порог
- * изменился…»), но ВЫГРУЗКА молча уносила старый порог в `meta.distribution` и
- * в `slo.csv`: «шапка врёт» — ровно то, против чего написан `metaCsv`.
+ * The screen degraded honestly (`sloVerdict` did not find the threshold and printed "the threshold
+ * changed…"), but the EXPORT silently carried the old threshold into `meta.distribution` and
+ * into `slo.csv`: "the header lies" — exactly what `metaCsv` was written against.
  *
- * ⚠ Триггер здесь НАСТОЯЩИЙ: гоняется тот же `run()`, что и по кнопке ▶, и
- * порог меняется тем же `setSloThreshold`, что и полем ввода. Проверка «а если
- * бы поменяли» на скопированной логике ничего не доказала бы.
+ * ⚠ The trigger here is REAL: the same `run()` as on the ▶ button is executed, and
+ * the threshold is changed by the same `setSloThreshold` as the input field uses. A check "what if
+ * it were changed" on copied logic would prove nothing.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useSandboxStore } from './sandbox-store.js';
@@ -32,14 +32,14 @@ describe('Ф51-Б1 ревью: смена порога во время прог�
     expect(r.meta.distribution!.slo).toEqual([12]);
     expect(r.leadDist.slo[0]!.threshold).toBe(12);
     expect(r.reps[0]!.leadDist!.slo[0]!.threshold).toBe(12);
-    // порог 12 и порог 20 обязаны давать РАЗНЫЕ числа, иначе замок ниже пуст
+    // threshold 12 and threshold 20 must give DIFFERENT numbers, otherwise the lock below is empty
     expect(r.leadDist.slo[0]!.over).toBeGreaterThan(0);
   });
 
   it('🔴 порог, изменённый ПОСРЕДИ прогона, доезжает и до экрана, и до шапки, и до slo.csv', async () => {
     useSandboxStore.getState().setSloThreshold(12);
     const прогон = useSandboxStore.getState().run();
-    // пропускаем макротик: часть репликаций уже посчитана со СТАРЫМ порогом
+    // let a macrotask pass: some replications are already computed with the OLD threshold
     await new Promise((resolve) => setTimeout(resolve, 0));
     useSandboxStore.getState().setSloThreshold(20);
     await прогон;
@@ -47,22 +47,22 @@ describe('Ф51-Б1 ревью: смена порога во время прог�
     const s = useSandboxStore.getState();
     const r = s.result!;
     expect(s.sloThreshold).toBe(20);
-    // 1. ШАПКА ВЫГРУЗКИ — здесь до правки оставалось 12
+    // 1. THE EXPORT HEADER — before the fix 12 stayed here
     expect(r.meta.distribution!.slo, 'шапка обязана нести НОВЫЙ порог').toEqual([20]);
-    // 2. ЭКРАН (объединённая выборка)
+    // 2. THE SCREEN (the pooled sample)
     expect(r.leadDist.slo[0]!.threshold).toBe(20);
-    // 3. КАЖДАЯ РЕПЛИКАЦИЯ — из них строится slo.csv
+    // 3. EVERY REPLICATION — slo.csv is built from them
     for (const rep of r.reps) expect(rep.leadDist!.slo[0]!.threshold).toBe(20);
-    // 4. и сам файл: ни одной строки со старым порогом
+    // 4. and the file itself: not a single row with the old threshold
     const csv = sloCsv(r.reps)!;
     const пороги = new Set(csv.trimEnd().split('\n').slice(1).map((l) => l.split(',')[1]));
     expect(пороги).toEqual(new Set(['20']));
-    // 5. тот же порог виден и в ctx, который читают панели и «Выгрузки»
+    // 5. the same threshold is visible in ctx too, which the panels and the exports read
     expect(r.ctx.meta.distribution!.slo).toEqual([20]);
   });
 
   it('доля пересчитана ПО-НАСТОЯЩЕМУ, а не переименована', async () => {
-    // независимый оракул: считаем нарушителей руками по сырью тех же репликаций
+    // an independent oracle: count violators by hand from the raw data of the same replications
     useSandboxStore.getState().setSloThreshold(12);
     const прогон = useSandboxStore.getState().run();
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -80,7 +80,7 @@ describe('Ф51-Б1 ревью: смена порога во время прог�
     }
     expect(r.leadDist.slo[0]!.over).toBe(over);
     expect(r.leadDist.n).toBe(всего);
-    // ⚠ и это ДРУГОЕ число, чем при пороге 12 — иначе пересчёт мог и не случиться
+    // ⚠ and this is a DIFFERENT number than at threshold 12 — otherwise the recomputation might not have happened
     let over12 = 0;
     for (const rep of r.reps) for (const lt of rep.leadTimes) if (lt > 12) over12++;
     expect(over12).toBeGreaterThan(over);
@@ -93,7 +93,7 @@ describe('Ф51-Б1 ревью: смена порога во время прог�
     await прогон;
     const r = useSandboxStore.getState().result!;
     expect(r.meta.distribution!.slo).toEqual([12]);
-    // объект настройки тот же самый, что ушёл в движок: ветка «порог не менялся»
+    // the setting object is the very one that went to the engine: the "threshold did not change" branch
     expect(r.meta.distribution).toBe(r.ctx.meta.distribution);
   });
 });
