@@ -4,57 +4,59 @@ import { simulate, type NetworkCfg, type RunCfg } from './sim.js';
 import { preemptiveResumeWq, cobhamWq, conservationCheck, type PriorityClass } from '@ops/analytic';
 
 /**
- * Ф50-Б7 — ВЫТЕСНЕНИЕ С ВОЗОБНОВЛЕНИЕМ В ДВИЖКЕ.
+ * PREEMPTIVE-RESUME IN THE ENGINE.
  *
- * Долг, ради которого блок написан: формула `preemptiveResumeWq` жила в
- * `@ops/analytic` БЕЗ физики — «непроверяемый практикой код гниёт молча», и
- * именно в ней прожила до второго ревью ложная теорема о законе сохранения.
- * Здесь физика появляется, и формула сверяется ЗАМЕРОМ, а не пересказом.
+ * The debt this block pays off: the formula `preemptiveResumeWq` lived in
+ * `@ops/analytic` WITHOUT physics behind it — code not exercised in practice
+ * rots silently, and it was there that a false theorem about the conservation
+ * law survived for a long time. Here the physics exists, and the formula is
+ * checked against a MEASUREMENT, not a restatement.
  *
- * ── МУТАЦИОННЫЙ ПРУФ (что именно проверено, а что НЕТ) ─────────────────────
- * Каждая мутация — правка ОДНОГО места движка + прогон этого файла с проверкой
- * КОДА ВОЗВРАТА. Красный = замок живой.
+ * ── MUTATION PROOF (what exactly is verified and what is NOT) ──────────────
+ * Each mutation is an edit of ONE place in the engine + a run of this file with
+ * the EXIT CODE checked. Red = the test is alive.
  *
- *   КРАСНЫЕ (замок держит):
- *     • `a.cls <= cls` → `<`   — жертвой становится РАВНЫЙ по важности: 3 теста
- *     • остаток не берётся (repeat вместо resume): 4 теста, ρ ушла в 1.0
- *     • прерванная возвращается в ХВОСТ очереди, а не в голову: 3 теста
- *     • снята проверка версии `ev.qseq !== pent.sseq`: прогон падает
- *       исключением «станция начала обслуживание исчезнувшей заявки»
- *     • возобновление заводит ВТОРУЮ строку ожидания: 4 теста
- *     • жертва — самый ВАЖНЫЙ (`a.cls > vcls` → `<`): 9 тестов
- *     • среди равных прерывают начатого РАНЬШЕ (`a.at > vat` → `<`): 1 тест
- *     • `preemptLower` всегда false (фича выключена): 9 тестов
- *     • остаток обнулён (`ent.rem = 0`): 5 тестов
- *     • конъюнкт `preemptLower(...)` убран из `deposit`: 6 тестов
+ *   RED (the test holds):
+ *     • `a.cls <= cls` → `<`   — an EQUALLY important item becomes the victim: 3 tests
+ *     • the remainder is not used (repeat instead of resume): 4 tests, ρ went to 1.0
+ *     • the interrupted item returns to the TAIL of the queue, not the head: 3 tests
+ *     • the version check `ev.qseq !== pent.sseq` removed: the run crashes with
+ *       the exception about a station starting service of a vanished item
+ *     • a resume creates a SECOND wait record: 4 tests
+ *     • the victim is the MOST important (`a.cls > vcls` → `<`): 9 tests
+ *     • among equals the one started EARLIER is interrupted (`a.at > vat` → `<`): 1 test
+ *     • `preemptLower` always false (feature off): 9 tests
+ *     • the remainder zeroed (`ent.rem = 0`): 5 tests
+ *     • the conjunct `preemptLower(...)` removed from `deposit`: 6 tests
  *
- *   ЗЕЛЁНЫЕ, И ЭТО НАЗВАНО, А НЕ СПРЯТАНО:
- *     • конъюнкт `st.preempt` в `deposit` — ПЕРФ-ГАРД, а не замок: без
- *       вытеснения карта `inSvc` пуста, и `preemptLower` всё равно вернёт
- *       false. Смысл конъюнкта — не платить обходом Map тем, у кого фичи нет.
- *     • половина `pent === undefined` в проверке устаревания — защитная:
- *       заявка на приборе не может исчезнуть (в очередях её нет, `maxVisits`
- *       срабатывает ПОСЛЕ завершения). Сценария, различающего поведение, я не
- *       построил, поэтому проверка помечена НЕ ПОКРЫТОЙ, а не выдана за
- *       доказанную.
+ *   GREEN, AND THIS IS STATED, NOT HIDDEN:
+ *     • the conjunct `st.preempt` in `deposit` is a PERF GUARD, not something a
+ *       test can catch: without preemption the `inSvc` map is empty, and
+ *       `preemptLower` returns false anyway. The conjunct exists so that those
+ *       without the feature do not pay for a Map traversal.
+ *     • the `pent === undefined` half of the staleness check is defensive: an
+ *       item on a server cannot vanish (it is in no queue, `maxVisits` fires
+ *       AFTER completion). No scenario distinguishing the behaviour has been
+ *       built, so the check is marked NOT COVERED rather than passed off as
+ *       proven.
  *
- * ⚠ СЦЕНА НАРОЧНО НЕВЫРОЖДЕННАЯ. Пять раз подряд в этой фазе замки держались на
- * сценах, где утверждение выполнялось СЛУЧАЙНО: одинаковые τ у классов,
- * одинаковые cv, `prob=1` в тандеме. Здесь у классов РАЗЛИЧАЮТСЯ все оси:
- *   λ  0.4 против 0.3
- *   τ  0.5 против 2      (в 4 раза)
- *   cv 2   против 0.3    (в 6.7 раза)
- * Ровно на такой сцене закон сохранения и ломается при вытеснении; на сцене с
- * равными τ и cv он выполнился бы тождественно и не проверил бы ничего.
+ * ⚠ THE SCENARIO IS DELIBERATELY NON-DEGENERATE. Tests have repeatedly rested on
+ * scenarios where the claim held BY ACCIDENT: equal τ across classes, equal cv,
+ * `prob=1` in a tandem. Here the classes DIFFER on every axis:
+ *   λ  0.4 versus 0.3
+ *   τ  0.5 versus 2      (4×)
+ *   cv 2   versus 0.3    (6.7×)
+ * It is exactly on such a scenario that the conservation law breaks under
+ * preemption; with equal τ and cv it would hold identically and verify nothing.
  */
 
-/** Тот же набор, что читает эталонная формула, — числа не выдуманы, а объявлены один раз. */
+/** The same set the reference formula reads — the numbers are not made up but declared once. */
 const CLASSES: PriorityClass[] = [
   { id: 'hi', lambda: 0.4, meanService: 0.5, cv: 2, priority: 1 },
   { id: 'lo', lambda: 0.3, meanService: 2, cv: 0.3, priority: 2 },
 ];
 
-/** ρ = 0.4·0.5 + 0.3·2 = 0.8 — загрузка одна и та же у обеих дисциплин. */
+/** ρ = 0.4·0.5 + 0.3·2 = 0.8 — the load is the same for both disciplines. */
 const RHO = 0.8;
 
 function scene(preempt: boolean): NetworkCfg {
@@ -63,7 +65,7 @@ function scene(preempt: boolean): NetworkCfg {
       {
         id: 'SRC',
         kind: 'source',
-        // суммарный поток λ = 0.7; доли 0.4 и 0.3 нормируются движком
+        // total flow λ = 0.7; the shares 0.4 and 0.3 are normalized by the engine
         interarrival: { kind: 'exponential', mean: 1 / 0.7 },
         route: 'S',
         classes: [
@@ -75,7 +77,7 @@ function scene(preempt: boolean): NetworkCfg {
         id: 'S',
         kind: 'station',
         servers: 1,
-        // распределение станции здесь не используется: у обоих классов своё
+        // the station's distribution is not used here: both classes have their own
         service: { kind: 'exponential', mean: 1 },
         out: [{ to: 'SINK', prob: 1 }],
         ...(preempt ? { preemption: 'resume' as const } : {}),
@@ -125,8 +127,8 @@ const wqOf = (r: typeof fPre, id: string): number => r.classes.find((c) => c.id 
 
 describe('Ф50-Б7 вытеснение: дисциплина ДЕЙСТВИТЕЛЬНО срабатывает', () => {
   it(`прерываний за прогон: ${PRE.preemptions.toFixed(0)} (у невытесняющей — ${COB.preemptions})`, () => {
-    // ноль здесь означал бы «вытеснение объявлено, но не работает», и любой
-    // вывод «важный класс ускорился» был бы куплен невытесняющим прогоном
+    // zero here would mean "preemption is declared but does not work", and any
+    // conclusion "the important class got faster" would be bought by a non-preemptive run
     expect(PRE.preemptions).toBeGreaterThan(1_000);
     expect(COB.preemptions).toBe(0);
   });
@@ -139,8 +141,8 @@ describe('Ф50-Б7 вытеснение: дисциплина ДЕЙСТВИТЕ
   });
 
   it('возобновление НЕ удваивает счётчик: Σ по классам = served станции', () => {
-    // если бы возобновлённая заявка заводила вторую строку ожидания, она попала
-    // бы в `served` дважды — и «Wq упал» оказался бы арифметикой, а не физикой
+    // if a resumed item created a second wait record, it would enter `served`
+    // twice — and "Wq dropped" would be arithmetic, not physics
     expect(PRE.servedByClass).toBe(PRE.servedTotal);
     expect(COB.servedByClass).toBe(COB.servedTotal);
   });
@@ -149,10 +151,11 @@ describe('Ф50-Б7 вытеснение: дисциплина ДЕЙСТВИТЕ
 describe('Ф50-Б7 RESUME, а не REPEAT: работа не переделывается', () => {
   it(`загрузка станции ${PRE.rho.toFixed(4)} (вытеснение) против ${COB.rho.toFixed(4)} (Кобхэм), теория ${RHO}`, () => {
     /**
-     * ГЛАВНЫЙ различитель дисциплин. При `preemptive-repeat` прерванная заявка
-     * начиналась бы ЗАНОВО, и сделанная работа выбрасывалась: при ~86 тыс.
-     * прерываний за прогон загрузка ушла бы много выше 0.8. Равенство ρ обеим
-     * дисциплинам — прямое доказательство, что остаток НЕ пересэмплируется.
+     * THE MAIN discriminator between the disciplines. Under `preemptive-repeat`
+     * an interrupted item would start OVER and the work done would be thrown
+     * away: with ~86k interruptions per run the load would go far above 0.8.
+     * Equal ρ for both disciplines is direct proof that the remainder is NOT
+     * resampled.
      */
     expect(PRE.rho).toBeGreaterThan(RHO - 0.01);
     expect(PRE.rho).toBeLessThan(RHO + 0.01);
@@ -162,13 +165,13 @@ describe('Ф50-Б7 RESUME, а не REPEAT: работа не переделыв�
 
 describe('Ф50-Б7 приоритет ПЕРЕКЛАДЫВАЕТ ожидание, а не создаёт мощность', () => {
   it(`важный класс: Кобхэм ${COB.hi.toFixed(4)} → вытеснение ${PRE.hi.toFixed(4)} (в ${(COB.hi / PRE.hi).toFixed(2)} раза быстрее)`, () => {
-    // при вытеснении высший класс НЕ ВИДИТ низших вовсе: в его ожидание входит
-    // только остаточная работа своих же — отсюда трёхкратный разрыв
+    // under preemption the highest class does NOT SEE the lower ones at all: its wait
+    // contains only the residual work of its own kind — hence the threefold gap
     expect(PRE.hi).toBeLessThan(COB.hi / 2.5);
   });
 
   it(`ЦЕНА названа: низший класс ${COB.lo.toFixed(4)} → ${PRE.lo.toFixed(4)} (+${((PRE.lo / COB.lo - 1) * 100).toFixed(1)} %)`, () => {
-    // обе половины, а не только выгодная: ускорение важного оплачено низшим
+    // both halves, not only the favourable one: the important class's speed-up is paid for by the lowest
     expect(PRE.lo).toBeGreaterThan(COB.lo);
   });
 });
@@ -183,9 +186,9 @@ describe('Ф50-Б7 движок против эталонных формул @op
 
   it(`ФОРМУЛА НЕ ПОДХОДИТ ЧУЖОЙ ДИСЦИПЛИНЕ: hi по Кобхэму ${wqOf(fCob, 'hi').toFixed(4)} — это ${(wqOf(fCob, 'hi') / PRE.hi).toFixed(2)}× от замера`, () => {
     /**
-     * Замок «сверено» обязан УМЕТЬ КРАСНЕТЬ. Если бы сцена была вырожденной,
-     * обе формулы дали бы одно и то же, и совпадение с любой из них ничего не
-     * значило бы. Здесь чужая формула промахивается втрое.
+     * A "verified" test must BE ABLE TO GO RED. If the scenario were degenerate,
+     * both formulas would give the same value, and agreement with either would
+     * mean nothing. Here the wrong discipline's formula misses by a factor of three.
      */
     expect(relErr(PRE.hi, wqOf(fCob, 'hi'))).toBeGreaterThan(0.5);
     expect(relErr(COB.hi, wqOf(fPre, 'hi'))).toBeGreaterThan(0.5);
@@ -199,30 +202,30 @@ describe('Ф50-Б7 движок против эталонных формул @op
 
 describe('Ф50-Б7 закон сохранения Клейнрока ПО ЗАМЕРУ, а не по формуле', () => {
   /**
-   * 🔴 ЗДЕСЬ ЖИЛА ЛОЖНАЯ ТЕОРЕМА. Docstring `priority.ts` до второго ревью
-   * обещал, что `Σ ρ_k·Wq_k = ρ·R/(1−ρ)` держится «для любой work-conserving
-   * дисциплины, в том числе preemptive-resume». Неверно: у прерванной заявки
-   * остаточная работа МЕНЬШЕ полной S_k, и разложение ломается.
+   * 🔴 A FALSE THEOREM LIVED HERE. The docstring of `priority.ts` used to promise
+   * that `Σ ρ_k·Wq_k = ρ·R/(1−ρ)` holds "for any work-conserving discipline,
+   * including preemptive-resume". Wrong: an interrupted item's residual work is
+   * LESS than the full S_k, and the decomposition breaks.
    *
-   * До этого блока утверждение было проверено только формулой против самой
-   * себя. Теперь в левую часть подставлены ЗАМЕРЕННЫЕ движком ожидания — это
-   * независимая проверка, и невязка обязана быть НЕ НУЛЕВОЙ.
+   * Before this block the claim had only been checked by the formula against
+   * itself. Now the left-hand side takes the waits MEASURED by the engine — an
+   * independent check, and the gap must be NON-ZERO.
    */
   const consPre = conservationCheck(CLASSES, { hi: PRE.hi, lo: PRE.lo });
   const consCob = conservationCheck(CLASSES, { hi: COB.hi, lo: COB.lo });
 
   it(`вытеснение: Σρ·Wq = ${consPre.weighted.toFixed(4)} против инварианта ${consPre.invariant.toFixed(4)} — невязка ${(consPre.gap * 100).toFixed(2)} %`, () => {
-    // ожидание блока — «около 3.8 %»; ноль означал бы, что вытеснения нет
+    // the expected gap is "about 3.8 %"; zero would mean there is no preemption
     expect(consPre.gap).toBeGreaterThan(0.02);
     expect(consPre.gap).toBeLessThan(0.06);
   });
 
   it(`невытесняющая на ТОЙ ЖЕ сцене: невязка ${(consCob.gap * 100).toFixed(2)} % — закон держится`, () => {
     /**
-     * Контроль, без которого предыдущий замок бессодержателен: невязка 3.8 %
-     * должна быть СВОЙСТВОМ ДИСЦИПЛИНЫ, а не общей погрешностью замера. На той
-     * же сцене, тем же движком, теми же сидами невытесняющий прогон даёт
-     * невязку на порядок с лишним меньше.
+     * A control without which the previous test is vacuous: the 3.8 % gap must
+     * be a PROPERTY OF THE DISCIPLINE, not the general measurement error. On the
+     * same scenario, with the same engine and the same seeds, a non-preemptive
+     * run gives a gap more than an order of magnitude smaller.
      */
     expect(consCob.gap).toBeLessThan(0.01);
     expect(consPre.gap / consCob.gap).toBeGreaterThan(5);
@@ -231,17 +234,18 @@ describe('Ф50-Б7 закон сохранения Клейнрока ПО ЗА�
 
 describe('Ф50-Б7 выбор жертвы: прерывают САМОГО НЕВАЖНОГО из работающих', () => {
   /**
-   * ⚠ ЗАЧЕМ ОТДЕЛЬНАЯ СЦЕНА. На станции с ОДНИМ прибором правило выбора жертвы
-   * непроверяемо: работающий один, выбирать не из кого. Замок на такой сцене
-   * зеленел бы при ЛЮБОМ правиле — ровно та вырожденность, на которой в этой
-   * фазе уже пять раз держались мёртвые замки. Здесь ДВА прибора и ТРИ класса,
-   * и все три оси различаются: τ 0.5 / 1.5 / 2.5, cv 0.8 / 1.2 / 1.8.
+   * ⚠ WHY A SEPARATE SCENARIO. On a station with ONE server the victim-selection
+   * rule cannot be tested: only one item is in service, there is nothing to
+   * choose from. A test on such a scenario would be green under ANY rule —
+   * exactly the degeneracy dead tests have rested on before. Here there are TWO
+   * servers and THREE classes, and all three axes differ: τ 0.5 / 1.5 / 2.5,
+   * cv 0.8 / 1.2 / 1.8.
    */
   const multi = (preempt: boolean): NetworkCfg => ({
     nodes: [
       {
-        // λ = 1.0, доли равные ⇒ работа (0.5+1.5+2.5)/3 = 1.5 на 2 прибора: ρ = 0.75.
-        // Выше (ρ = 0.9) низший класс почти голодает, и «он платит» тонет в шуме
+        // λ = 1.0, equal shares ⇒ work (0.5+1.5+2.5)/3 = 1.5 on 2 servers: ρ = 0.75.
+        // Higher (ρ = 0.9) the lowest class nearly starves, and "it pays" drowns in noise
         id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 1 }, route: 'S',
         classes: [
           { id: 'p1', share: 1, priority: 1, service: { kind: 'lognormal', mean: 0.5, cv: 0.8 } },
@@ -273,14 +277,14 @@ describe('Ф50-Б7 выбор жертвы: прерывают САМОГО НЕ
 
   it(`Wq по классам при вытеснении: ${mp.w.map((x) => x.toFixed(3)).join(' / ')} (прерываний ${mp.pre.toFixed(0)})`, () => {
     expect(mp.pre).toBeGreaterThan(100);
-    // порядок строгий и с ЗАЗОРОМ: если жертвой выбирать не самого неважного,
-    // средний класс платит за низший и порядок ломается
+    // the order is strict and with a MARGIN: if the victim is not the least important,
+    // the middle class pays for the lowest and the order breaks
     expect(mp.w[0]!).toBeLessThan(mp.w[1]! / 2);
     expect(mp.w[1]!).toBeLessThan(mp.w[2]! / 2);
   });
 
   it(`и вытеснение сдвигает ожидание СИЛЬНЕЕ, чем невытесняющая: Кобхэм ${mc.w.map((x) => x.toFixed(3)).join(' / ')}`, () => {
-    // высший класс выигрывает, низший платит — на двух приборах тоже
+    // the highest class gains, the lowest pays — on two servers as well
     expect(mp.w[0]!).toBeLessThan(mc.w[0]!);
     expect(mp.w[2]!).toBeGreaterThan(mc.w[2]!);
   });
@@ -315,7 +319,7 @@ describe('Ф50-Б7 конфигурация падает ГРОМКО, а не �
 
   it('неизвестный вид вытеснения — не «примерно resume»', () => {
     const net = scene(false);
-    // П2.4: 'repeat' стал известным видом (preemption-repeat.test.ts) — неизвестный теперь другой
+    // 'repeat' is a known kind now (preemption-repeat.test.ts) — so a different unknown one is used
     (net.nodes[1] as { preemption?: string }).preemption = 'restart';
     expect(() => simulate(net as NetworkCfg, { seed: 1, warmup: 0, horizon: 100 })).toThrow(/не поддержана/);
   });
@@ -323,9 +327,10 @@ describe('Ф50-Б7 конфигурация падает ГРОМКО, а не �
 
 describe('Ф50-Б7 сеть БЕЗ вытеснения идёт бит-в-бит как прежде', () => {
   /**
-   * Отпечаток снят С ДВИЖКА ДО ЭТОГО БЛОКА (прямым сравнением с модулем,
-   * восстановленным из HEAD) и здесь ЗАПИНАН. Любая правка, задевшая горячий
-   * путь сетей без вытеснения, покрасит этот замок.
+   * The fingerprint was taken FROM THE ENGINE BEFORE PREEMPTION WAS ADDED (by
+   * direct comparison with the earlier version of the module) and is PINNED
+   * here. Any edit touching the hot path of networks without preemption will
+   * turn this test red.
    */
   const RUN: RunCfg = { seed: 4242, warmup: 500, horizon: 20_000 };
   const fp = (r: unknown): string => createHash('sha256').update(JSON.stringify(r)).digest('hex');
@@ -349,22 +354,24 @@ describe('Ф50-Б7 сеть БЕЗ вытеснения идёт бит-в-би�
 });
 
 /**
- * 🔴 АУДИТ 4 (ось «мутации», свежий агент): ВЫТЕСНЕНИЕ И ТЕРПЕНИЕ НЕ ВСТРЕЧАЛИСЬ
- * НИ В ОДНОМ ЗАМКЕ.
+ * 🔴 PREEMPTION AND PATIENCE DID NOT MEET IN A SINGLE TEST.
  *
- * `grep preemption` по тестам давал один файл, и слова `patience` в нём было
- * НОЛЬ. Из-за этого мутация «убрать `armPatience` у прерванной заявки» выживала
- * на ПОЛНОМ наборе — а она даёт ровно тот обман, который докстринг движка
- * обещает не допустить: заявку выкинули из обслуживания обратно в очередь, а
- * таймер ухода на неё больше не завели.
+ * `grep preemption` over the tests gave one file, and the word `patience`
+ * occurred in it ZERO times. Because of that the mutation "drop `armPatience`
+ * for an interrupted item" survived the FULL suite — and it produces exactly
+ * the deception the engine's docstring promises to prevent: the item was thrown
+ * out of service back into the queue, but its abandonment timer was never
+ * re-armed.
  *
- * Замер аудитора (λ=0.7, классы hi{τ=0.5,cv=2} / lo{τ=2,cv=0.3}, терпение
- * exp(8), окно 200 000): ушедших **13 685 против 11 782 у мутанта (−13.9%)**,
- * Lq 0.608 против 0.651 (+7.1%). То есть без замка система, где важные
- * постоянно прерывают неважных, показывала бы отвал ЛУЧШЕ, чем он есть.
+ * Measured (λ=0.7, classes hi{τ=0.5,cv=2} / lo{τ=2,cv=0.3}, patience exp(8),
+ * window 200 000): **13 685 abandoned versus 11 782 for the mutant (−13.9%)**,
+ * Lq 0.608 versus 0.651 (+7.1%). So without the test, a system where important
+ * items constantly interrupt unimportant ones would show abandonment BETTER
+ * than it really is.
  *
- * Заодно закрываются ещё два выживших мутанта на той же сцене: окно у счётчика
- * прерываний и согласие `delayContribution` со своей же второй копией.
+ * Two more surviving mutants are closed on the same scenario: the window of the
+ * preemption counter, and the agreement of `delayContribution` with its own
+ * second copy.
  */
 describe('Ф50-Б7 × Б1: вытеснение ВМЕСТЕ с терпением', () => {
   const scene = (preempt: boolean, patience: boolean): NetworkCfg => ({
@@ -405,31 +412,33 @@ describe('Ф50-Б7 × Б1: вытеснение ВМЕСТЕ с терпение
     };
 
     /*
-     * УРОК ЗАМЕРОМ (сид 4242, окно 220 000): вытеснение перекладывает не только
-     * ожидание, но и ОТВАЛ.
-     *   высший: ушли 10.5% -> 1.7%   (защищён)
-     *   низший: ушли 22.7% -> 24.6%  (заплатил)
-     * Общий отвал при этом ПАДАЕТ (25 015 -> 22 214), поэтому односторонний
-     * замок «ушедших стало больше» был бы просто неверен — я на нём и споткнулся.
+     * THE LESSON, MEASURED (seed 4242, window 220 000): preemption redistributes
+     * not only waiting but also ABANDONMENT.
+     *   highest: abandoned 10.5% -> 1.7%   (protected)
+     *   lowest:  abandoned 22.7% -> 24.6%  (paid)
+     * Total abandonment FALLS meanwhile (25 015 -> 22 214), so a one-sided test
+     * "more items abandoned" would simply be wrong.
      *
-     * Мутанта («не заводить таймер ухода прерванной заявке») убивает именно
-     * нижняя строка: прерывают низший класс, и без таймера его отвал ПАДАЕТ
-     * вместо роста. Аудит намерил у мутанта -13.9% ушедших.
+     * The mutant ("do not arm the abandonment timer for an interrupted item") is
+     * killed by the bottom row: the lowest class is the one interrupted, and
+     * without the timer its abandonment FALLS instead of rising. The mutant was
+     * measured at -13.9% abandoned.
      */
     expect(доля(c, 'hi')).toBeLessThan(доля(без, 'hi') / 3);
 
     /*
-     * ⚠ ПОРОГ СТОИТ У ГРАНИЦЫ, а не «где-то рядом» — первая версия этого замка
-     * требовала лишь «доля низшего выросла», и МУТАНТ ЕЁ ПЕРЕЖИЛ: он тоже даёт
-     * рост, просто вдвое меньший. Замер (сид 4242, окно 220 000):
-     *   честный движок: 24.56% против 22.70% без вытеснения → разрыв 1.86 п.п.
-     *   мутант без таймера: 23.34% → разрыв 0.64 п.п.
-     * Отсюда порог 1.2 п.п. — между ними, а не за компанию.
+     * ⚠ THE THRESHOLD SITS AT THE BOUNDARY, not "somewhere near" — the first
+     * version of this test only required "the lowest class's share grew", and
+     * THE MUTANT SURVIVED IT: it also gives growth, just half as much. Measured
+     * (seed 4242, window 220 000):
+     *   correct engine: 24.56% versus 22.70% without preemption → gap 1.86 pp
+     *   mutant without the timer: 23.34% → gap 0.64 pp
+     * Hence the threshold of 1.2 pp — between the two.
      */
     const разрыв = доля(c, 'lo') - доля(без, 'lo');
     expect(разрыв, 'прерванные обязаны уходить ЗАМЕТНО чаще').toBeGreaterThan(0.012);
 
-    // и ожидание низшего тоже выросло — дисциплина действительно давит на него
+    // and the lowest class's wait grew too — the discipline really presses on it
     const lo = st.byClass!.find((k) => k.id === 'lo')!;
     const loБез = без.stations[0]!.byClass!.find((k) => k.id === 'lo')!;
     expect(lo.Wq).toBeGreaterThan(loБез.Wq);
@@ -440,10 +449,10 @@ describe('Ф50-Б7 × Б1: вытеснение ВМЕСТЕ с терпение
     const поКлассам = st.byClass!.reduce((a, c) => a + (Number.isFinite(c.Wq) ? c.Wq * c.served : 0), 0);
     expect(поКлассам).toBeGreaterThan(0);
     /*
-     * Аудит показал мутацию, при которой эти две величины расходились на 7.6%
-     * (655 969 против 709 913), а `Wq` станции при этом оставался ВЕРНЫМ — то
-     * есть на экране врало бы только ранжирование узких мест, которым это поле
-     * и служит (`RightPanel`, `TaskDock`, `capstone-clinic`).
+     * A mutation exists under which these two values diverged by 7.6%
+     * (655 969 versus 709 913) while the station's `Wq` stayed CORRECT — i.e.
+     * only the bottleneck ranking, which this field serves in the UI, would
+     * have been wrong on screen.
      */
     expect(Math.abs(st.delayContribution - поКлассам) / поКлассам).toBeLessThan(0.02);
   });
@@ -454,7 +463,7 @@ describe('Ф50-Б7 × Б1: вытеснение ВМЕСТЕ с терпение
     const a = сПрогревом.stations[0]!.preemptions!;
     const b = безПрогрева.stations[0]!.preemptions!;
     expect(a).toBeGreaterThan(1000);
-    // окно вдвое короче полного ⇒ прерываний ощутимо меньше; без гейта они бы совпали
+    // the window is half the full one ⇒ noticeably fewer preemptions; without the window gate they would coincide
     expect(a).toBeLessThan(b * 0.98);
   });
 });

@@ -1,21 +1,21 @@
 /**
- * «Приход по записи» (private reference case): у заявки ПЛАНОВОЕ время T, фактический приход A = max(0, T+L),
- * L ~ lateness (может быть < 0). Показатель — «опоздание к плану» = момент начала/конца шага
- * `measureAt` − T, по классам: p50/p95/среднее и доли за порогами (строго: порог < 0 → доля x < порог,
- * порог ≥ 0 → доля x > порог).
+ * "Arrival by appointment" (private reference case): an item has a PLANNED time T, the actual arrival is
+ * A = max(0, T+L), L ~ lateness (may be < 0). The metric is "lateness against the plan" = the moment the
+ * `measureAt` step starts/ends − T, per class: p50/p95/mean and shares beyond thresholds (strict:
+ * threshold < 0 → share of x < threshold, threshold ≥ 0 → share of x > threshold).
  *
- * Эталоны НЕЗАВИСИМЫ от движка: нули и сдвиги — арифметика сцены, очередь — формула M/M/1
- * Wq = λ/(μ(μ−λ)), сдвиг пуассоновского потока на iid L — снова пуассоновский поток (теорема
- * о смещении), поэтому формула применима и с L ≠ 0.
+ * The references are INDEPENDENT of the engine: zeros and shifts are scene arithmetic, the queue is the
+ * M/M/1 formula Wq = λ/(μ(μ−λ)), and shifting a Poisson stream by iid L gives a Poisson stream again
+ * (the displacement theorem), so the formula applies with L ≠ 0 as well.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type AppointmentCfg, type SourceCfg } from './sim.js';
 import { sampleShift, validateShiftDist, shiftDistMin, type ShiftDist } from './dist.js';
 import { latenessAcrossReps } from './replicate.js';
 
-const H = 1; // единица времени — час
+const H = 1; // the time unit is an hour
 
-/** вход → S (обслуживание) → SINK; мощность `servers` */
+/** entry → S (service) → SINK; capacity `servers` */
 function net(appt: AppointmentCfg, opts: { servers?: number; svc?: number; ia?: SourceCfg['interarrival'] } = {}): NetworkCfg {
   return {
     nodes: [
@@ -96,7 +96,7 @@ describe('приход по записи: опоздание к плану', () 
       net({ lateness: det(-1.5), measureAt: { station: 'S', at: 'start' }, thresholds: [-1.2] }, { ia: { kind: 'deterministic', mean: 1 } }),
       { seed: 1, warmup: 0, horizon: 100.5 },
     ).appointment![0]!;
-    // планы 1..102 (событие плана в T−1.5 ≤ 100.5) → приходы 0, 0.5, …, 100.5 — 102 штуки
+    // plans 1..102 (plan event at T−1.5 ≤ 100.5) → arrivals 0, 0.5, …, 100.5 — 102 of them
     expect(r.n).toBe(102);
     expect(r.arrived).toBe(102);
     expect(r.max).toBeCloseTo(-1, 9);
@@ -105,7 +105,7 @@ describe('приход по записи: опоздание к плану', () 
   });
 
   it('эмпирический сдвиг: доли за порогами сходятся к заданным квантилям', () => {
-    // L: P(L < −1) = 0.25, P(L > 3) = 0.125, медиана 0
+    // L: P(L < −1) = 0.25, P(L > 3) = 0.125, median 0
     const lat: ShiftDist = { kind: 'empirical', points: [[0, -2], [0.5, 0], [1, 4]] };
     const r = simulate(net({ lateness: lat, measureAt: { station: 'S', at: 'start' }, thresholds: [-1, 3] }), { seed: 5, warmup: 20, horizon: 20_000 }).appointment![0]!;
     expect(r.n).toBeGreaterThan(30_000);
@@ -120,7 +120,7 @@ describe('приход по записи: опоздание к плану', () 
     const lam = 0.8;
     const mu = 1;
     const wq = lam / (mu * (mu - lam));
-    // L равномерно на [−0.5, 1.5]: E[L] = 0.5
+    // L uniform on [−0.5, 1.5]: E[L] = 0.5
     const lat: ShiftDist = { kind: 'empirical', points: [[0, -0.5], [1, 1.5]] };
     const cfg: NetworkCfg = {
       nodes: [
@@ -136,7 +136,7 @@ describe('приход по записи: опоздание к плану', () 
     const sd = Math.sqrt(means.reduce((a, b) => a + (b - m) ** 2, 0) / (R - 1));
     const half = 2.201 * sd / Math.sqrt(R); // t(0.975, 11)
     expect(Math.abs(m - (0.5 + wq))).toBeLessThan(half);
-    expect(half).toBeLessThan(0.6); // ДИ не вырожденно широкий
+    expect(half).toBeLessThan(0.6); // the CI is not degenerately wide
   });
 
   it('по классам: у класса свой сдвиг; результат по id класса в порядке приоритета', () => {
@@ -193,7 +193,7 @@ describe('приход по записи: опоздание к плану', () 
   });
 
   it('окно: замеры до прогрева не считаются; arrived — вошедшие за окно', () => {
-    // план каждые 1 ч с T=1, L=0, замер at:start → в окне [10.5, 100.5] замеры в 11..100 → 90 штук
+    // a plan every 1 h from T=1, L=0, measured at:start → in the window [10.5, 100.5] measurements at 11..100 → 90 of them
     const r = simulate(
       net({ lateness: det(0), measureAt: { station: 'S', at: 'start' } }, { ia: { kind: 'deterministic', mean: 1 } }),
       { seed: 1, warmup: 10.5, horizon: 100.5 },
@@ -247,7 +247,7 @@ describe('приход по записи: опоздание к плану', () 
 });
 
 describe('приход по записи: стыки с механиками', () => {
-  /** классы + терпение + верёвка + профиль λ(t) — всё, через что идёт приход */
+  /** classes + patience + rope + λ(t) profile — everything an arrival passes through */
   const base = (appt?: AppointmentCfg): NetworkCfg => ({
     nodes: [
       { id: 'SRC', kind: 'source', route: 'A',
@@ -270,18 +270,18 @@ describe('приход по записи: стыки с механиками', (
     expect(on.hold).toEqual(off.hold);
     expect(on.leadTimes.length).toBe(off.leadTimes.length);
     on.leadTimes.forEach((x, i) => expect(x).toBeCloseTo(off.leadTimes[i]!, 9));
-    // верёвка держала → опоздание at:start = ожидание вне системы + в очереди ≥ 0, и бывает > 0
+    // the rope was holding → lateness at:start = waiting outside the system + in the queue ≥ 0, and sometimes > 0
     const g = on.appointment!;
     expect(g.map((x) => x.id)).toEqual(['срочно', 'обычно']);
     expect(on.hold![0]!.held).toBeGreaterThan(0);
     for (const x of g) expect(x.min).toBeGreaterThanOrEqual(-1e-9);
     expect(g[1]!.max).toBeGreaterThan(1);
-    // знаменатели названы: вошло по записи = все вошедшие за окно; измерено ≤ вошло+начатые до окна
+    // the denominators are named: arrived by appointment = all that entered within the window; measured ≤ entered + those started before the window
     expect(g[0]!.arrived + g[1]!.arrived).toBe(on.arrivals);
   });
 
   it('придержанная верёвкой заявка сохраняет план: опоздание = (начало) − T, а не − момент прихода', () => {
-    // L = −0.5: без плана в придержании опоздание никогда не было бы меньше −0.5 → проверка нижней границы
+    // L = −0.5: without the plan kept during the hold, lateness would never be below −0.5 → checks the lower bound
     const on = simulate(base({ lateness: det(-0.5), measureAt: { station: 'A', at: 'start' } }), RUN2);
     for (const x of on.appointment!) expect(x.min).toBeCloseTo(-0.5, 9);
     expect(on.hold![0]!.held).toBeGreaterThan(0);

@@ -1,14 +1,14 @@
 /**
- * П2 шаг 2.5 — СОВМЕСТНЫЕ РЕСУРСЫ (кабинет / станок / подъёмник). Принцип 4: проверка по известному ответу.
+ * SHARED ASSETS (room / machine / lift). Verified against known answers.
  *
- *  - без поля и с пустым набором — прежний прогон бит-в-бит;
- *  - набор из одного НЕ ограничивающего ресурса — прежний шаг бит-в-бит (свой прибор и пул);
- *  - ресурс — единственное ограничение: 10 врачей + 2 кабинета ≡ 2 прибора бит-в-бит по ожиданию и времени;
- *  - затор по более узкому: 2 врача + 1 кабинет (и 1 врач + 3 кабинета, и два ресурса) — M/M/1, Wq = ρ/(μ−λ);
- *  - общий кабинет на два шага: занято не больше ёмкости в любой момент, раздача по FIFO — оба шага видят
- *    одну M/M/1 с λ = λ1 + λ2 (Wq обоих ≈ 1,5), то есть ни один шаг не голодает;
- *  - «консультация → процедура в том же кабинете» с нулевым буфером — не встаёт (кабинет передаётся с заявкой);
- *  - расписание ресурса: закрытый кабинет не берёт работу, открытие сразу разбирает очередь.
+ *  - without the field and with an empty set — the previous run bit-for-bit;
+ *  - a set of one NON-limiting asset — the previous step bit-for-bit (own server and pool);
+ *  - the asset is the only constraint: 10 doctors + 2 rooms ≡ 2 servers bit-for-bit in waiting and lead time;
+ *  - congestion at the narrower one: 2 doctors + 1 room (and 1 doctor + 3 rooms, and two assets) — M/M/1, Wq = ρ/(μ−λ);
+ *  - a room shared by two steps: never more in use than capacity at any moment, FIFO hand-out — both steps see
+ *    one M/M/1 with λ = λ1 + λ2 (Wq of both ≈ 1.5), i.e. neither step starves;
+ *  - "consultation → procedure in the same room" with a zero buffer does not stall (the room is handed over with the item);
+ *  - asset schedule: a closed room takes no work, and opening drains the queue at once.
  */
 import { describe, it, expect } from 'vitest';
 import { isDeepStrictEqual } from 'node:util';
@@ -17,7 +17,7 @@ import { simulate, type NetworkCfg, type RunResult } from './index.js';
 const EXP = (mean: number) => ({ kind: 'exponential' as const, mean });
 const RUN = { seed: 11, warmup: 2_000, horizon: 202_000 };
 
-/** один шаг: λ, свои приборы `servers` (или пул из `people` человек), ресурсы `assets` и набор `needs` */
+/** one step: λ, own servers `servers` (or a pool of `people` persons), assets `assets` and the set `needs` */
 const one = (o: { lam: number; servers?: number; people?: number; needs?: string[]; assets?: Array<{ id: string; capacity: number }> }): NetworkCfg => ({
   nodes: [
     { id: 'SRC', kind: 'source', interarrival: EXP(1 / o.lam), route: 'S' },
@@ -34,7 +34,7 @@ const one = (o: { lam: number; servers?: number; people?: number; needs?: string
 } as NetworkCfg);
 
 const noAssets = (r: RunResult): RunResult => { const { assets: _a, ...rest } = r; return rest as RunResult; };
-/** бит-в-бит без печати диффа на сотни тысяч чисел (дифф больших массивов vitest строит минутами) */
+/** bit-for-bit without printing a diff of hundreds of thousands of numbers (vitest takes minutes to diff large arrays) */
 const same = (a: unknown, b: unknown): boolean => isDeepStrictEqual(a, b);
 const mm1Wq = (lam: number) => lam / (1 - lam); // μ = 1
 
@@ -62,7 +62,7 @@ describe('П2.5: совместные ресурсы — бит-в-бит', () =
     expect(a.stations[0]!.Wq).toBe(b.stations[0]!.Wq);
     expect(a.stations[0]!.Lq).toBe(b.stations[0]!.Lq);
     expect(a.stations[0]!.served).toBe(b.stations[0]!.served);
-    // занятость кабинетов = занятость приборов той же сети
+    // room occupancy = server occupancy of the same network
     expect(a.assets![0]!.usedMean).toBeCloseTo(b.stations[0]!.rho * 2, 12);
     expect(a.assets![0]!.usedMax).toBe(2);
   });
@@ -77,7 +77,7 @@ describe('П2.5: затор по более узкому — M/M/1', () => {
     expect(r.stations[0]!.Wq / mm1Wq(lam)).toBeLessThan(1.06);
     expect(r.assets![0]!.utilization).toBeCloseTo(lam, 1);
     expect(r.assets![0]!.usedMax).toBe(1);
-    // свободный врач при занятом кабинете — причина «ресурс», а не «заняты»
+    // a free doctor with an occupied room — the cause is "asset", not "busy"
     expect(r.stations[0]!.waitCause!.asset!).toBeGreaterThan(0.99);
   });
 
@@ -106,7 +106,7 @@ describe('П2.5: затор по более узкому — M/M/1', () => {
   });
 });
 
-/** два шага с разными источниками и общим кабинетом ёмкостью 1 (B — свой прибор или человек из пула) */
+/** two steps with different sources and a shared room of capacity 1 (B — own server or a person from the pool) */
 const shared = (bPool: boolean): NetworkCfg => ({
   nodes: [
     { id: 'SA', kind: 'source', interarrival: EXP(1 / 0.3), route: 'A' },
@@ -128,7 +128,7 @@ describe('П2.5: общий кабинет на два шага', () => {
       const r = simulate(shared(bPool), RUN);
       const [a, b] = [r.stations.find((s) => s.id === 'A')!, r.stations.find((s) => s.id === 'B')!];
       expect(r.assets![0]!.usedMax).toBe(1);
-      // кабинет занят ровно тогда, когда занят один из шагов: Σρ = загрузка кабинета
+      // the room is occupied exactly when one of the steps is busy: Σρ = room utilization
       expect(r.assets![0]!.usedMean).toBeCloseTo(a.rho + b.rho, 10);
       expect(r.assets![0]!.utilization).toBeCloseTo(0.6, 1);
       for (const s of [a, b]) {
@@ -151,7 +151,7 @@ describe('П2.5: общий кабинет на два шага', () => {
     const r = simulate(net, RUN);
     expect(r.throughput).toBeCloseTo(0.3, 1);
     expect(r.assets![0]!.usedMax).toBe(1);
-    // кабинет на заявку: две работы по 1 → загрузка 0,6
+    // the room is held per item: two jobs of 1 each → utilization 0.6
     expect(r.assets![0]!.utilization).toBeCloseTo(0.6, 1);
   });
 });
@@ -164,7 +164,7 @@ describe('П2.5: расписание ресурса', () => {
         { id: 'S', kind: 'station', servers: 5, service: { kind: 'deterministic', mean: 2 }, needs: ['room'], out: [{ to: 'OUT', prob: 1 }] },
         { id: 'OUT', kind: 'sink' },
       ],
-      // кабинет закрыт до 10, потом открыт на 2 места
+      // the room is closed until 10, then open with 2 places
       assets: [{ id: 'room', capacity: 2, schedule: { steps: [{ until: 10, servers: 0 }, { until: 1_000, servers: 2 }] } }],
     } as NetworkCfg;
     const r = simulate(net, { seed: 1, warmup: 0, horizon: 100, telemetry: { bucket: 10, eventLog: true } });
@@ -184,7 +184,7 @@ describe('П2.5: проверка конфигурации — громко', ()
   };
   it('несуществующий ресурс, ёмкость 0, неиспользуемый ресурс, вытеснение', () => {
     expect(bad((n) => { (n.nodes[1] as { needs: string[] }).needs = ['nope']; })).toThrow(/несуществующий ресурс/);
-    // набор без единого ресурса в сети — тоже ошибка, а не «поле молча не действует»
+    // a set with no assets in the network at all is an error too, not "the field silently has no effect"
     expect(bad((n) => { delete n.assets; })).toThrow(/несуществующий ресурс/);
     expect(bad((n) => { n.assets![0]!.capacity = 0; })).toThrow(/ёмкость/);
     expect(bad((n) => { n.assets!.push({ id: 'spare', capacity: 1 }); })).toThrow(/ни одна станция/);

@@ -1,19 +1,19 @@
 /**
- * Б-7: проверка `qseq` в обработчике `abandon` была признана в коде защитной и незастрахованной — снятие её не роняло
- * ни одного замка. Узкий случай, ради которого она стоит: ПОВТОРНЫЙ вход в очередь ТОГО ЖЕ узла (петля доработки).
- * Там `qref` уже держит новую запись заявки, и старый таймер ухода увёл бы её раньше настоящего срока.
+ * The `qseq` check in the `abandon` handler was defensive and unprotected by tests — removing it broke no test.
+ * The narrow case it exists for: RE-ENTRY into the queue of THE SAME node (a rework loop). There `qref` already
+ * holds the item's new entry, and the stale abandonment timer would take the item away before its real deadline.
  *
- * Детерминированный расклад (время от первого прихода t0; A — один прибор, обслуживание 1; доработка R — 0,1;
- * терпение 2; приходы через 0,5; после первого прохода A заявка помечается и идёт через R на A ещё раз,
- * помеченная — на выход):
- *   0    — №1 в работе A [0, 1]
- *   0,5  — №2 в очередь A, таймер ухода на 2,5
- *   1    — №2 в работе A [1, 2], прождал 0,5 — таймер обесценен; №1 на доработку R [1; 1,1], затем в очередь A
- *   2    — №1 в работе A [2, 3]; №2 на доработку R [2; 2,1]
- *   2,1  — №2 СНОВА в очереди A, остаток терпения 1,5 → новый таймер на 3,6
- *   2,5  — срабатывает СТАРЫЙ таймер №2: заявка жива и стоит в очереди A, но постановка другая — пропуск
- *   3    — №2 в работе A [3, 4], до своего срока 3,6 — дождалась
- * Без проверки `qseq` №2 уходит в 2,5: ушедших 1, вышедших 1.
+ * Deterministic schedule (time from the first arrival t0; A — one server, service 1; rework R — 0.1;
+ * patience 2; arrivals every 0.5; after the first pass through A the item is tagged and goes via R to A once more,
+ * a tagged item goes to the exit):
+ *   0    — #1 in service at A [0, 1]
+ *   0.5  — #2 joins the queue of A, abandonment timer at 2.5
+ *   1    — #2 in service at A [1, 2], waited 0.5 — the timer is void; #1 goes to rework R [1; 1.1], then to the queue of A
+ *   2    — #1 in service at A [2, 3]; #2 goes to rework R [2; 2.1]
+ *   2.1  — #2 is in the queue of A AGAIN, remaining patience 1.5 → new timer at 3.6
+ *   2.5  — the OLD timer of #2 fires: the item is alive and in the queue of A, but it is a different enqueue — skipped
+ *   3    — #2 in service at A [3, 4], before its deadline 3.6 — it got served
+ * Without the `qseq` check #2 abandons at 2.5: 1 abandoned, 1 departed.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from './sim.js';
@@ -36,16 +36,16 @@ describe('Б-7: старый таймер ухода при ПОВТОРНОЙ �
             { to: 'SINK', prob: 0, probByTag: { rw: 1 } },
           ],
         },
-        // доработка вне A: прямая петля A→A отдала бы освободившийся прибор той же заявке и очереди бы не было
+        // rework outside A: a direct A→A loop would hand the freed server to the same item and there would be no queue
         { id: 'R', kind: 'station', servers: 10, service: { kind: 'deterministic', mean: 0.1 }, out: [{ to: 'A', prob: 1 }] },
         { id: 'SINK', kind: 'sink' },
       ],
     }, { seed: 1, warmup: 0, horizon: 20 });
 
     expect(r.arrivals).toBe(2);
-    expect(r.abandoned ?? 0).toBe(0); // ← 1 без проверки `qseq`
+    expect(r.abandoned ?? 0).toBe(0); // ← 1 without the `qseq` check
     expect(r.departures).toBe(2);
-    // сцена содержательная: на A ждали (вторая постановка №2 — 0,9), иначе таймеру некого уводить
+    // the scene is meaningful: there was waiting at A (the second enqueue of #2 — 0.9), otherwise the timer has nobody to take away
     expect(r.stations.find((s) => s.id === 'A')!.Wq).toBeGreaterThan(0);
   });
 });

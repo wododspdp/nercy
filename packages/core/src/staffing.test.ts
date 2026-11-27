@@ -1,10 +1,10 @@
 /**
- * Ф50-Б2 — замки на смены.
+ * Regression tests for shifts.
  *
- * Два уровня: арифметика расписания (чистая, проверяется на бумаге) и физика
- * в движке. Главный замок физики — ЗНАМЕНАТЕЛЬ загрузки: ∫c(t)dt, посчитанный
- * симулятором событие за событием, обязан совпасть с аналитическим интегралом
- * по ступеням. Это два РАЗНЫХ маршрута к одному числу.
+ * Two levels: schedule arithmetic (pure, verifiable on paper) and the physics in
+ * the engine. The main physics test is the utilization DENOMINATOR: ∫c(t)dt,
+ * computed by the simulator event by event, must match the analytic integral
+ * over the steps. These are two DIFFERENT routes to one number.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type StaffingSchedule } from './sim.js';
@@ -14,7 +14,7 @@ import {
 import { replicate, acrossReps } from './replicate.js';
 import { psaSchedule } from '@ops/analytic';
 
-/** «7 в штате = 3 в смене»: сутки = 24, день 8–18 три прибора, вечер 18–22 один, ночь ноль. */
+/** "7 on staff = 3 on shift": a day = 24, daytime 8–18 three servers, evening 18–22 one, night zero. */
 const DAY: StaffingSchedule = {
   period: 24,
   steps: [
@@ -29,11 +29,11 @@ describe('Ф50-Б2 арифметика расписания', () => {
   it('кто в смене: границы ступеней принадлежат СЛЕДУЮЩЕЙ ступени', () => {
     expect(serversAt(DAY, 0)).toBe(0);
     expect(serversAt(DAY, 7.99)).toBe(0);
-    expect(serversAt(DAY, 8)).toBe(3);      // ровно в 8 смена уже началась
+    expect(serversAt(DAY, 8)).toBe(3);      // at exactly 8 the shift has already started
     expect(serversAt(DAY, 17.99)).toBe(3);
     expect(serversAt(DAY, 18)).toBe(1);
     expect(serversAt(DAY, 22)).toBe(0);
-    expect(serversAt(DAY, 24 + 9)).toBe(3); // следующие сутки — тот же цикл
+    expect(serversAt(DAY, 24 + 9)).toBe(3); // the next day — the same cycle
   });
 
   it('следующая пересменка', () => {
@@ -46,7 +46,7 @@ describe('Ф50-Б2 арифметика расписания', () => {
   it('без периода расписание одноразовое: после последней ступени приборов НЕТ', () => {
     const once: StaffingSchedule = { steps: [{ until: 10, servers: 2 }] };
     expect(serversAt(once, 5)).toBe(2);
-    expect(serversAt(once, 10)).toBe(0);   // молчаливое продление смены = ночная работа
+    expect(serversAt(once, 10)).toBe(0);   // silently extending the shift = night work
     expect(nextChange(once, 5)).toBe(10);
     expect(nextChange(once, 10)).toBe(Infinity);
   });
@@ -54,7 +54,7 @@ describe('Ф50-Б2 арифметика расписания', () => {
   it('∫c dt за сутки = 3·10 + 1·4 = 34, средняя мощность 34/24', () => {
     expect(capacityIntegral(DAY, 0, 24)).toBeCloseTo(34, 12);
     expect(meanServers(DAY, 0, 24)).toBeCloseTo(34 / 24, 12);
-    // за трое суток — ровно втрое, без накопления ошибки фазы
+    // over three days — exactly three times as much, with no accumulated phase error
     expect(capacityIntegral(DAY, 0, 72)).toBeCloseTo(102, 12);
   });
 
@@ -74,7 +74,7 @@ describe('Ф50-Б2 арифметика расписания', () => {
   });
 });
 
-/* ───────────────────────── физика ───────────────────────── */
+/* ───────────────────────── physics ───────────────────────── */
 
 function net(staffing?: StaffingSchedule, servers = 3): NetworkCfg {
   return {
@@ -91,26 +91,26 @@ function net(staffing?: StaffingSchedule, servers = 3): NetworkCfg {
   };
 }
 
-const RUN = { seed: 777, warmup: 0, horizon: 240 } as const; // 10 суток
+const RUN = { seed: 777, warmup: 0, horizon: 240 } as const; // 10 days
 
 describe('Ф50-Б2 знаменатель загрузки: ∫c dt двумя независимыми маршрутами', () => {
   it('серверо-время из движка совпадает с аналитическим интегралом по ступеням', () => {
     const r = simulate(net(DAY), RUN);
     const s = r.stations[0]!;
-    // движок отдаёт среднее; аналитика — интеграл по ступеням, посчитанный иначе
+    // the engine returns the mean; the analytics — an integral over the steps, computed differently
     expect(s.serversMean! * (RUN.horizon - RUN.warmup)).toBeCloseTo(capacityIntegral(DAY, 0, 240), 9);
     expect(s.serversMean!).toBeCloseTo(34 / 24, 9);
     expect(s.serversMax).toBe(3);
   });
 
   it('🔴 средняя мощность ПРЯЧЕТ провал: та же ρ, другая очередь', () => {
-    // 34/24 = 1.4167 прибора в среднем. Сравниваем со СТАЦИОНАРНОЙ станцией той
-    // же средней мощности — но там c должно быть целым, поэтому берём 1 и 2 в вилку
+    // 34/24 = 1.4167 servers on average. Compare with a STATIONARY station of the
+    // same mean capacity — but c must be an integer there, so bracket it with 1 and 2
     const withShifts = simulate(net(DAY), RUN).stations[0]!;
     const flat1 = simulate(net(undefined, 1), RUN).stations[0]!;
     const flat2 = simulate(net(undefined, 2), RUN).stations[0]!;
-    // при сменах очередь копится в НЕРАБОЧИЕ часы, и она длиннее, чем у ровной
-    // станции с бо́льшей мощностью
+    // with shifts the queue builds up in OFF hours, and it is longer than at a flat
+    // station with greater capacity
     expect(withShifts.Lq).toBeGreaterThan(flat2.Lq);
     expect(withShifts.rho).toBeGreaterThan(0);
     expect(flat1.Lq).toBeGreaterThan(0);
@@ -118,21 +118,21 @@ describe('Ф50-Б2 знаменатель загрузки: ∫c dt двумя �
 
   it('🔴 ЗАМЕР ПОПРАВИЛ ОЖИДАНИЕ: при сменах ρ > 1 законна — это ПЕРЕРАБОТКА', () => {
     /**
-     * Я ждал ρ ≤ 1 и был неправ. Заявка, взятая в 17:59 при трёх приборах,
-     * доигрывается в 18:05, когда по расписанию остался один: отработанное
-     * серверо-время ВЫХОДИТ за пределы запланированного. Знаменатель — план,
-     * числитель — факт, поэтому их отношение больше единицы означает работу
-     * сверх смены, и прятать это (например, делить на max(план, факт)) значило
-     * бы стереть с экрана настоящий операционный факт.
+     * ρ ≤ 1 was expected, wrongly. An item taken at 17:59 with three servers
+     * finishes at 18:05, when only one remains by schedule: the server-time
+     * actually worked GOES BEYOND the planned one. The denominator is the plan
+     * and the numerator is the fact, so a ratio above one means work beyond the
+     * shift, and hiding it (for example, dividing by max(plan, fact)) would erase
+     * a real operational fact from the screen.
      */
     const r = simulate(net(DAY), RUN);
     const rho = r.stations[0]!.rho;
     expect(rho).toBeGreaterThan(1);
-    expect(rho).toBeLessThan(1.2); // но переработка умеренная, а не «в разы»
+    expect(rho).toBeLessThan(1.2); // but the overtime is moderate, not "severalfold"
   });
 
   it('положительный контроль: без сокращений смены ρ ≤ 1', () => {
-    // постоянное расписание = та же станция, что и без него: переработке взяться неоткуда
+    // a constant schedule = the same station as without one: overtime has nowhere to come from
     const flat: StaffingSchedule = { steps: [{ until: 1e9, servers: 3 }] };
     expect(simulate(net(flat), RUN).stations[0]!.rho).toBeLessThanOrEqual(1);
   });
@@ -141,9 +141,9 @@ describe('Ф50-Б2 знаменатель загрузки: ∫c dt двумя �
 describe('Ф50-Б2 сокращение смены не отнимает начатую работу', () => {
   it('заявка, взятая до пересменки, доигрывается — труд не исчезает в 18:00', () => {
     /**
-     * Детерминированная сцена: обслуживание 5, смена кончается в 3.
-     * Заявка входит в 1, начинает обслуживание сразу, конец — в 6, уже «ночью».
-     * Если бы работа отнималась, заявка не вышла бы вовсе.
+     * A deterministic scene: service 5, the shift ends at 3.
+     * The item enters at 1, starts service at once, and ends at 6, already "at night".
+     * If work were taken away, the item would never leave.
      */
     const r = simulate({
       nodes: [
@@ -158,7 +158,7 @@ describe('Ф50-Б2 сокращение смены не отнимает нач�
       ],
     }, { seed: 1, warmup: 0, horizon: 50 });
     expect(r.departures).toBe(1);
-    expect(r.leadTimes[0]).toBeCloseTo(5, 9); // ждать не пришлось, работа доиграна
+    expect(r.leadTimes[0]).toBeCloseTo(5, 9); // no waiting, the work was finished
   });
 
   it('после закрытия смены НОВЫЕ заявки не начинают обслуживание', () => {
@@ -169,14 +169,14 @@ describe('Ф50-Б2 сокращение смены не отнимает нач�
           id: 'S', kind: 'station', servers: 1,
           service: { kind: 'deterministic', mean: 0.5 },
           out: [{ to: 'SINK', prob: 1 }],
-          staffing: { steps: [{ until: 2.5, servers: 1 }] }, // работаем только до 2.5
+          staffing: { steps: [{ until: 2.5, servers: 1 }] }, // working only until 2.5
         },
         { id: 'SINK', kind: 'sink' },
       ],
     }, { seed: 1, warmup: 0, horizon: 50 });
-    // приходы в 1,2,3,4,5 — успевают обслужиться только первые два
+    // arrivals at 1,2,3,4,5 — only the first two get served in time
     expect(r.departures).toBe(2);
-    expect(r.stations[0]!.Lq).toBeGreaterThan(0); // остальные стоят в очереди навсегда
+    expect(r.stations[0]!.Lq).toBeGreaterThan(0); // the rest stay in the queue forever
   });
 
   it('расширение смены немедленно разбирает очередь', () => {
@@ -187,14 +187,14 @@ describe('Ф50-Б2 сокращение смены не отнимает нач�
           id: 'S', kind: 'station', servers: 1,
           service: { kind: 'deterministic', mean: 0.5 },
           out: [{ to: 'SINK', prob: 1 }],
-          // до 10 закрыто, потом открыто: все трое ждут и обслуживаются после 10
+          // closed until 10, then open: all three wait and are served after 10
           staffing: { steps: [{ until: 10, servers: 0 }, { until: 100, servers: 3 }] },
         },
         { id: 'SINK', kind: 'sink' },
       ],
     }, { seed: 1, warmup: 0, horizon: 50 });
     expect(r.departures).toBe(3);
-    // все трое дождались открытия: первый ждал 9, второй 8, третий 7
+    // all three waited for the opening: the first waited 9, the second 8, the third 7
     expect(r.stations[0]!.Wq).toBeCloseTo((9 + 8 + 7) / 3, 9);
   });
 });
@@ -218,10 +218,10 @@ describe('Ф50-Б2 совместимость: сеть без расписан�
   });
 });
 
-/* ─────────── PSA против DES: цена приближения ЗАМЕРЕНА, а не объявлена ─────────── */
+/* ─────────── PSA versus DES: the cost of the approximation is MEASURED, not declared ─────────── */
 
 describe('Ф50-Б2 PSA ↔ DES', () => {
-  /** Две ДЛИННЫЕ смены без перегрузки — режим, где приближение обязано работать. */
+  /** Two LONG shifts without overload — the regime where the approximation must work. */
   const LONG: StaffingSchedule = { period: 100, steps: [{ until: 50, servers: 3 }, { until: 100, servers: 2 }] };
 
   const mmcNet = (staffing: StaffingSchedule, lambda: number): NetworkCfg => ({
@@ -244,25 +244,26 @@ describe('Ф50-Б2 PSA ↔ DES', () => {
     const lq = acrossReps(rs, (r) => r.stations[0]!.Lq);
     const rel = Math.abs(lq.mean - truth.Lq) / truth.Lq;
     /**
-     * 🔴 ЗАМЕР ПОПРАВИЛ ОЖИДАНИЕ (второй раз в блоке). Я писал «PSA занижает,
-     * потому что не знает про перенос очереди» — на деле она ЗАВЫШАЕТ: замер
-     * DES 0.960 против PSA 1.083, то есть +11.4%.
+     * 🔴 THE MEASUREMENT CORRECTED THE EXPECTATION (again). The assumption was
+     * "PSA underestimates because it does not know about queue carry-over" — in
+     * fact it OVERESTIMATES: measured DES 0.960 versus PSA 1.083, i.e. +11.4%.
      *
-     * Причина: тяжёлую смену (c=2, ρ=0.75) система входит с КОРОТКОЙ очередью,
-     * доставшейся от лёгкой (c=3), и большую часть смены очередь ещё растёт к
-     * своему стационарному уровню, не достигнув его. Стационарная формула берёт
-     * конечный уровень целиком — отсюда перебор. Обратный эффект на лёгкой смене
-     * слабее, потому что ответ очереди на загрузку выпуклый.
+     * The reason: the system enters the heavy shift (c=2, ρ=0.75) with a SHORT
+     * queue inherited from the light one (c=3), and for most of the shift the
+     * queue is still growing towards its stationary level without reaching it.
+     * The stationary formula takes the final level in full — hence the
+     * overshoot. The opposite effect on the light shift is weaker because the
+     * queue's response to load is convex.
      *
-     * ПИН ЧИСЛОМ (правило R6): и знак, и порядок величины, а не «задокументировали».
+     * PINNED BY A NUMBER: both the sign and the order of magnitude, not merely "documented".
      */
-    expect(rel).toBeGreaterThan(0.05); // расхождение РЕАЛЬНО есть — не «формула против себя»
+    expect(rel).toBeGreaterThan(0.05); // the gap REALLY exists — not "a formula against itself"
     expect(rel).toBeLessThan(0.25);
-    expect(lq.mean).toBeLessThan(truth.Lq); // PSA систематически ЗАВЫШАЕТ на длинных сменах
+    expect(lq.mean).toBeLessThan(truth.Lq); // PSA systematically OVERESTIMATES on long shifts
   });
 
   it('🔴 там, где PSA отказывается, DES даёт КОНЕЧНУЮ очередь — отказ не пустая осторожность', () => {
-    // ночь без приборов: стационарная формула на этой ступени даёт бесконечность
+    // a night without servers: the stationary formula gives infinity on this step
     const withNight: StaffingSchedule = {
       period: 24,
       steps: [{ until: 8, servers: 0 }, { until: 18, servers: 3 }, { until: 24, servers: 1 }],
@@ -277,20 +278,20 @@ describe('Ф50-Б2 PSA ↔ DES', () => {
   });
 });
 
-/* ───────── замки на мутации, названные независимым ревью ───────── */
+/* ───────── tests for mutations that used to survive ───────── */
 
 describe('Ф50-Б2 мутации из отчёта ревью', () => {
   it('🔴 М1: blockedShare при сменах делится на ОТРАБОТАННОЕ серверо-время', () => {
     /**
-     * Ревьюер: ни один тест не строил сеть, где есть И расписание, И блокировка,
-     * поэтому тернарку `blockedShare` можно было заменить на прежний знаменатель
-     * безнаказанно.
+     * Previously no test built a network with BOTH a schedule AND
+     * blocking, so the `blockedShare` ternary could be replaced by the former
+     * denominator with impunity.
      *
-     * 🔴 И ПЕРВАЯ ВЕРСИЯ ЭТОГО ЗАМКА ТОЖЕ БЫЛА ДЕКОРАЦИЕЙ: я сравнивал
-     * `blockedShare` с величиной, ВЫЧИСЛЕННОЙ ИЗ НЕГО ЖЕ, — такое неравенство
-     * верно при любом значении. Мутация проходила 0/0. Здесь пин ЗАМЕРОМ:
-     * штат 4, в смене в среднем 1, поэтому прежний знаменатель занизил бы долю
-     * ровно вчетверо (1.72 → 0.43).
+     * 🔴 AND THE FIRST VERSION OF THIS TEST WAS DECORATION TOO: it compared
+     * `blockedShare` with a value COMPUTED FROM ITSELF — such an inequality holds
+     * for any value. The mutation was not caught. Here the pin comes from a
+     * MEASUREMENT: staff 4, on shift 1 on average, so the former denominator
+     * would understate the share exactly fourfold (1.72 → 0.43).
      */
     const r = simulate({
       nodes: [
@@ -308,18 +309,18 @@ describe('Ф50-Б2 мутации из отчёта ревью', () => {
 
     const a = r.stations.find((s) => s.id === 'A')!;
     expect(a.serversMean).toBeCloseTo(1, 9);
-    // замер: 1.7202 при правильном знаменателе, 0.43 при «штатном»
+    // measured: 1.7202 with the correct denominator, 0.43 with the "staff" one
     expect(a.blockedShare).toBeGreaterThan(1.2);
     expect(a.blockedShare).toBeLessThan(2.5);
   });
 
   it('🔴 М2: serversMax — это ПИК расписания, а не поле `servers`', () => {
-    // прежний замок гонялся на сети, где servers и максимум ступени совпадали (3 и 3)
+    // the former test ran on a network where servers and the step maximum coincided (3 and 3)
     const r = simulate({
       nodes: [
         { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 1 }, route: 'S' },
         {
-          id: 'S', kind: 'station', servers: 1, // штат МЕНЬШЕ пика расписания
+          id: 'S', kind: 'station', servers: 1, // staff is LESS than the schedule peak
           service: { kind: 'exponential', mean: 0.5 },
           out: [{ to: 'SINK', prob: 1 }],
           staffing: { period: 10, steps: [{ until: 5, servers: 4 }, { until: 10, servers: 2 }] },

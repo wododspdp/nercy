@@ -1,7 +1,8 @@
 /**
- * Ф51-Б1 — распределение В ДВИЖКЕ: условность полей, бит-в-бит для сетей без
- * фичи, отдельный поток ГСЧ у резервуара и ГЛАВНЫЙ ЗАМЕР ФАЗЫ — бимодальная
- * сцена, где p95 и гистограмма дают ПРОТИВОПОЛОЖНЫЕ выводы.
+ * Distribution IN THE ENGINE: the fields are conditional, networks without the
+ * feature run bit-for-bit as before, the reservoir has a separate RNG stream, and
+ * the KEY MEASUREMENT — a bimodal scene where p95 and the histogram lead to
+ * OPPOSITE conclusions.
  */
 import { describe, it, expect } from 'vitest';
 import { createHash } from 'node:crypto';
@@ -12,12 +13,12 @@ import { quantileSorted, STATION_RESERVOIR_MAX, DEFAULT_STATION_RESERVOIR } from
 
 const fp = (x: unknown): string => createHash('sha256').update(JSON.stringify(x)).digest('hex');
 
-/* ═══════════════ сцены ═══════════════ */
+/* ═══════════════ scenes ═══════════════ */
 
 /**
- * БИМОДАЛЬНОЕ ОБСЛУЖИВАНИЕ: 97 % заявок обслуживаются быстро (exp, τ=1), 3 %
- * уходят на «тяжёлую» станцию с детерминированными 25 единицами. Смесь двух
- * режимов — ровно тот случай, ради которого блок и делался.
+ * BIMODAL SERVICE: 97 % of items are served fast (exp, τ=1), 3 % go to a
+ * "heavy" station with a deterministic 25 time units. A mixture of two modes —
+ * exactly the case the distribution block was built for.
  */
 const BIMODAL: NetworkCfg = {
   nodes: [
@@ -32,8 +33,8 @@ const BIMODAL: NetworkCfg = {
 };
 
 /**
- * ОДНОГОРБЫЙ БЛИЗНЕЦ, подобранный так, чтобы p95 у него был ТОТ ЖЕ (даже чуть
- * ХУЖЕ). M/M/1 с λ = 0.615: обычная очередь без второго режима.
+ * A UNIMODAL TWIN, tuned so that its p95 is THE SAME (even slightly WORSE).
+ * M/M/1 with λ = 0.615: an ordinary queue without a second mode.
  */
 const UNIMODAL: NetworkCfg = {
   nodes: [
@@ -46,14 +47,15 @@ const UNIMODAL: NetworkCfg = {
 const LONG: RunCfg = { seed: 4242, warmup: 5000, horizon: 205_000 };
 const DIST: DistributionCfg = { bins: 40, slo: [12, 15, 20, 25], stationReservoir: 1000 };
 
-/* ═══════════════ 1. Условность: без фичи полей НЕТ ═══════════════ */
+/* ═══════════════ 1. Conditionality: without the feature the fields DO NOT exist ═══════════════ */
 
 describe('Ф51-Б1 поле УСЛОВНОЕ: сеть без фичи идёт бит-в-бит как прежде', () => {
   /**
-   * Отпечатки сняты С ДВИЖКА ДО БЛОКА (полный слепок шести сетей, включая
-   * `leadTimes` поэлементно, серии Ф21, классы+терпение+вытеснение, fork/join и
-   * пул, сверен побайтово: sha256 файла 646ad844…f556, 2 400 989 Б, до == после).
-   * Здесь те же величины ЗАПИНАНЫ, чтобы регресс покраснел без ручного слепка.
+   * The fingerprints were taken FROM THE ENGINE BEFORE the distribution block
+   * existed (a full snapshot of six networks, including `leadTimes` element by
+   * element, telemetry series, classes+patience+preemption, fork/join and the
+   * pool, compared byte for byte: before == after). The same values are PINNED
+   * here so that a regression turns red without a manual snapshot.
    */
   it('обычная сеть без единой фичи — тот же sha256', () => {
     expect(fp(simulate(UNIMODAL, LONG)))
@@ -72,16 +74,16 @@ describe('Ф51-Б1 поле УСЛОВНОЕ: сеть без фичи идёт 
   });
 
   /**
-   * 🔴 ГЛАВНЫЙ ИНВАРИАНТ БЛОКА: наблюдение НЕ ТРОГАЕТ ФИЗИКУ. Резервуар — это
-   * случайность, и возьми он общий поток ГСЧ, включение гистограммы сдвинуло бы
-   * КАЖДЫЙ последующий розыгрыш обслуживания и маршрутизации.
+   * 🔴 THE MAIN INVARIANT: observation DOES NOT TOUCH THE PHYSICS. The reservoir
+   * is randomness, and if it used the shared RNG stream, turning the histogram on
+   * would shift EVERY subsequent service and routing draw.
    */
   it('включение фичи не меняет НИ ОДНОГО числа физики (leadTimes поэлементно)', () => {
     const без = simulate(BIMODAL, LONG);
     const с = simulate(BIMODAL, { ...LONG, distribution: DIST });
     const { leadDist: _ld, stations: sС, ...хвостС } = с;
     const { stations: sБ, ...хвостБ } = без;
-    expect(JSON.stringify(хвостС)).toBe(JSON.stringify(хвостБ)); // включая весь массив leadTimes
+    expect(JSON.stringify(хвостС)).toBe(JSON.stringify(хвостБ)); // including the whole leadTimes array
     expect(sС).toHaveLength(sБ.length);
     sС.forEach((st, i) => {
       const { WqP99: _a, WqMax: _b, waitSample: _c, ...чистая } = st;
@@ -95,7 +97,7 @@ describe('Ф51-Б1 поле УСЛОВНОЕ: сеть без фичи идёт 
     expect(JSON.stringify(a.leadTimes)).toBe(JSON.stringify(b.leadTimes));
     expect(a.throughput).toBe(b.throughput);
     expect(a.stations[0]!.Wq).toBe(b.stations[0]!.Wq);
-    // а сами выборки при этом РАЗНЫЕ — иначе замок ничего не проверяет
+    // while the samples themselves are DIFFERENT — otherwise the test checks nothing
     expect(a.stations[0]!.waitSample!.values).toHaveLength(10);
     expect(b.stations[0]!.waitSample!.values).toHaveLength(5000);
   });
@@ -104,19 +106,19 @@ describe('Ф51-Б1 поле УСЛОВНОЕ: сеть без фичи идёт 
     const rs = replicate(BIMODAL, { seed: 7, R: 3, warmup: 5000, horizon: 60_000, distribution: DIST });
     expect(rs.every((r) => r.leadDist !== undefined)).toBe(true);
     const p95 = rs.map((r) => r.leadDist!.p95);
-    expect(new Set(p95).size).toBe(3); // репликации независимы, а не копии
-    // без настройки — по-прежнему ни одного нового ключа
+    expect(new Set(p95).size).toBe(3); // replications are independent, not copies
+    // without the setting — still not a single new key
     expect(replicate(BIMODAL, { seed: 7, R: 1, warmup: 5000, horizon: 60_000 })[0]!.leadDist).toBeUndefined();
   });
 });
 
-/* ═══════════════ 2. Ожидание по станциям ═══════════════ */
+/* ═══════════════ 2. Waiting per station ═══════════════ */
 
 describe('Ф51-Б1 хвост ожидания станции: сверка с ТОЧНОЙ формулой M/M/1', () => {
   /**
-   * Независимый оракул: у M/M/1 P(Wq > t) = ρ·e^{−(μ−λ)t}, значит квантиль
-   * уровня q равен ln(ρ/(1−q))/(μ−λ). Три РАЗНЫХ уровня — три РАЗНЫХ числа
-   * (1.12 / 8.80 / 14.16), поэтому перестановка p50↔p95↔p99 замок не переживёт.
+   * Independent oracle: for M/M/1 P(Wq > t) = ρ·e^{−(μ−λ)t}, so the quantile at
+   * level q equals ln(ρ/(1−q))/(μ−λ). Three DIFFERENT levels give three DIFFERENT
+   * numbers (1.12 / 8.80 / 14.16), so swapping p50↔p95↔p99 will not survive the test.
    */
   const λ = 0.7;
   const μ = 1;
@@ -128,16 +130,17 @@ describe('Ф51-Б1 хвост ожидания станции: сверка с �
     ],
   };
   /**
-   * Пять НЕЗАВИСИМЫХ репликаций и усреднение: одиночный прогон давал по p99
-   * разброс до 4.6 % (замер: 14.82 против теоретических 14.16), и порог пришлось
-   * бы задрать до 7 % — то есть впустить мутанта «q=0.99 → 0.995» (16.5 %).
-   * Усреднение по репликациям снимает разброс, и порог 3 % встаёт МЕЖДУ честным
-   * движком и ближайшей мутацией, а не «где-то рядом».
+   * Several INDEPENDENT replications, averaged: a single run gave a spread of up
+   * to 4.6 % on p99 (measured: 14.82 against the theoretical 14.16), and the
+   * tolerance would have to be raised to 7 % — letting in the mutant
+   * "q=0.99 → 0.995" (16.5 %). Averaging over replications removes the spread,
+   * and the 3 % tolerance sits BETWEEN the correct engine and the nearest
+   * mutation, not "somewhere near".
    *
-   * ⚠ ПОПРАВКА ОРКЕСТРАТОРА: на пяти репликациях p50 давал 3.11 % при пороге
-   * 3 % — промах на волосок. Ослаблять порог значило бы подгонять под шум и
-   * впустить мутанта, поэтому поднято ЧИСЛО РЕПЛИКАЦИЙ (5 → 12): снижаем
-   * разброс, а не требование.
+   * ⚠ With five replications p50 gave 3.11 % against the 3 % tolerance — a miss by
+   * a hair. Loosening the tolerance would mean fitting to noise and letting the
+   * mutant in, so the NUMBER OF REPLICATIONS was raised (5 → 12): reduce the
+   * spread, not the requirement.
    */
   const reps = replicate(mm1, {
     seed: 20260805, R: 12, warmup: 20_000, horizon: 220_000,
@@ -157,7 +160,7 @@ describe('Ф51-Б1 хвост ожидания станции: сверка с �
     for (const [имя, got, want] of pairs) {
       expect(Math.abs(got - want) / want, `${имя}: ${got} против ${want}`).toBeLessThan(0.03);
     }
-    // и они действительно РАЗЛИЧАЮТСЯ: p99 больше p50 более чем в 10 раз
+    // and they really DIFFER: p99 is more than 10 times p50
     expect(st.WqP99! / st.WqP50).toBeGreaterThan(10);
   });
 
@@ -174,12 +177,12 @@ describe('Ф51-Б1 хвост ожидания станции: сверка с �
   });
 
   it('выборка ПРЕДСТАВИТЕЛЬНА: её медиана сходится с точной медианой станции', () => {
-    // «4000 значений вместо 360 000» обязаны давать ту же середину, иначе
-    // резервуар — это просто выброшенные данные
+    // "4000 values instead of 360 000" must give the same middle, otherwise the
+    // reservoir is just discarded data
     const s = [...st.waitSample!.values].sort((a, b) => a - b);
     expect(Math.abs(quantileSorted(s, 0.5) - st.WqP50) / st.WqP50).toBeLessThan(0.06);
     expect(Math.abs(quantileSorted(s, 0.95) - st.WqP95) / st.WqP95).toBeLessThan(0.06);
-    // среднее выборки ≈ Wq станции
+    // sample mean ≈ the station's Wq
     expect(Math.abs(s.reduce((a, b) => a + b, 0) / s.length - st.Wq) / st.Wq).toBeLessThan(0.06);
   });
 
@@ -197,7 +200,7 @@ describe('Ф51-Б1 хвост ожидания станции: сверка с �
   });
 
   it('станция без единого ожидания: NaN и пустая выборка, а не нули', () => {
-    // источник молчит после t=1 ⇒ в окне [1000, 2000] обслуживаний нет
+    // the source is silent after t=1 ⇒ no services in the window [1000, 2000]
     const тихая: NetworkCfg = {
       nodes: [
         {
@@ -213,23 +216,23 @@ describe('Ф51-Б1 хвост ожидания станции: сверка с �
     expect(s.served).toBe(0);
     expect(s.WqP99).toBeNaN();
     expect(s.WqMax).toBeNaN();
-    expect(s.WqMax).not.toBe(0); // ноль читался бы как «ждали ноль»
+    expect(s.WqMax).not.toBe(0); // a zero would read as "they waited zero"
     expect(s.waitSample!.values).toEqual([]);
     expect(s.waitSample!.seen).toBe(0);
   });
 });
 
-/* ═══════════════ 3. DoD: p95 против гистограммы ═══════════════ */
+/* ═══════════════ 3. Acceptance: p95 versus the histogram ═══════════════ */
 
 /**
- * 🔴 DoD БЛОКА — И ЕГО ИСПРАВЛЕННАЯ ФОРМУЛИРОВКА.
+ * 🔴 THE ACCEPTANCE CRITERION OF THE BLOCK — AND ITS CORRECTED WORDING.
  *
- * ПРЕЖНЯЯ РЕДАКЦИЯ УТВЕРЖДАЛА: «p95 ставит близнеца ХУЖЕ (7.903 против 7.747) —
- * и по нему выбрали бы бимодальную сеть», и замок стоял ровно на этом:
- * `expect(близнец.p95).toBeGreaterThan(бимодальная.p95)`. Утверждение держалось
- * НА СИДЕ 4242. Замер на 8 сидах (прогрев 5 000, горизонт 205 000):
+ * AN EARLIER VERSION CLAIMED: "p95 ranks the twin WORSE (7.903 versus 7.747) —
+ * so by p95 the bimodal network would be chosen", and the test asserted exactly
+ * that: `expect(twin.p95).toBeGreaterThan(bimodal.p95)`. The claim held ON SEED
+ * 4242 only. Measurement on 8 seeds (warm-up 5 000, horizon 205 000):
  *
- *   сид     p95 бимод.  p95 близнец  отношение   доля>20 бимод.  доля>20 близн.
+ *   seed    p95 bimod.  p95 twin     ratio       share>20 bimod. share>20 twin
  *   4242      7.7469      7.8141      1.0087       3.0354 %       0.0065 %
  *      1      7.6831      7.7117      1.0037       2.9803 %       0.0364 %
  *      2      7.5701      7.7573      1.0247       2.9673 %       0.0308 %
@@ -239,22 +242,26 @@ describe('Ф51-Б1 хвост ожидания станции: сверка с �
  *    555      7.8968      7.9297      1.0042       3.0888 %       0.0545 %
  *  31337      8.0187      7.7760      0.9697 ←     3.1094 %       0.0463 %
  *
- * Знак разницы переворачивается на 2 сидах из 8 (стрелки), а сам разрыв всюду
- * меньше 2.5 % — то есть ВНУТРИ шума. Публиковать «p95 ставит близнеца хуже»
- * нельзя: это свойство сида, а не сети. То же самое подтверждено на дефолтах
- * Конструктора (`dist-view.test.ts`): там переворот на 6 сидах из 10.
+ * The sign of the difference flips on 2 seeds out of 8 (arrows), and the gap is
+ * below 2.5 % everywhere — i.e. WITHIN noise. "p95 ranks the twin worse" must not
+ * be published: it is a property of the seed, not of the network. The same was
+ * confirmed on the app's default settings (`dist-view.test.ts`): a flip on 6
+ * seeds out of 10 there.
  *
- * НОВАЯ ФОРМУЛИРОВКА — то, что держится на КАЖДОМ сиде:
- *   • p95 сети НЕ РАЗЛИЧАЕТ: отношение 0.9697…1.0247, знак не определён;
- *   • доля за порогом 20 различает всегда: 2.93…3.11 % против 0.0065…0.0853 %,
- *     то есть в 34…468 раз; за порогом 25 — в 216 раз и больше.
- * Это СИЛЬНЕЕ прежнего вывода: «граница отвечает не на тот вопрос» — более
- * общий урок, чем «граница ошиблась знаком на одном прогоне».
+ * THE NEW WORDING — what holds on EVERY seed:
+ *   • p95 DOES NOT DISTINGUISH the networks: ratio 0.9697…1.0247, sign undefined;
+ *   • the share beyond threshold 20 always does: 2.93…3.11 % versus
+ *     0.0065…0.0853 %, i.e. by a factor of 34…468; beyond threshold 25 — by a
+ *     factor of 216 or more.
+ * This is STRONGER than the earlier conclusion: "the boundary answers the wrong
+ * question" is a more general lesson than "the boundary got the sign wrong on
+ * one run".
  *
- * ЧЕМ ИМЕННО ВРЁТ p95. Тяжёлый режим занимает 3 % потока, то есть ЦЕЛИКОМ
- * помещается внутри тех 5 %, о которых p95 не говорит ничего. Квантиль —
- * ГРАНИЦА, а не мера: он отвечает «где отсечка», а не «сколько там и как
- * далеко». Худший клиент бимодальной сети ждёт 115 против 29 у близнеца.
+ * HOW EXACTLY p95 LIES. The heavy mode takes 3 % of the flow, i.e. fits ENTIRELY
+ * inside the 5 % about which p95 says nothing. A quantile is a BOUNDARY, not a
+ * measure: it answers "where is the cut-off", not "how many are there and how
+ * far". The worst customer of the bimodal network waits 115 versus 29 for the
+ * twin.
  */
 describe('Ф51-Б1 DoD: p95 НЕ различает сети, а доля за порогом различает', () => {
   const бимодальная = simulate(BIMODAL, { ...LONG, distribution: DIST }).leadDist!;
@@ -262,7 +269,7 @@ describe('Ф51-Б1 DoD: p95 НЕ различает сети, а доля за �
   const доля = (d: typeof бимодальная, t: number): number =>
     d.slo.find((s) => s.threshold === t)!.overAmongCompleted;
 
-  /** Тот же замер на 8 сидах — им проверяются УСТОЙЧИВЫЕ утверждения блока. */
+  /** The same measurement on 8 seeds — used to check the STABLE claims of the block. */
   const СИДЫ = [4242, 1, 2, 3, 42, 7, 555, 31337] as const;
   const свип = СИДЫ.map((seed) => ({
     seed,
@@ -273,7 +280,7 @@ describe('Ф51-Б1 DoD: p95 НЕ различает сети, а доля за �
   it('сцена НЕ вырождена: обе сети живые, обе дали ≥ 100 000 наблюдений', () => {
     expect(бимодальная.n).toBeGreaterThan(100_000);
     expect(близнец.n).toBeGreaterThan(100_000);
-    // и это верно на КАЖДОМ сиде свипа, иначе часть замера ни о чём
+    // and this holds on EVERY seed of the sweep, otherwise part of the measurement is meaningless
     for (const { seed, б, у } of свип) {
       expect(б.n, `сид ${seed}`).toBeGreaterThan(95_000);
       expect(у.n, `сид ${seed}`).toBeGreaterThan(95_000);
@@ -281,52 +288,53 @@ describe('Ф51-Б1 DoD: p95 НЕ различает сети, а доля за �
   });
 
   /**
-   * 🔴 ЗАМОК ПО ЗАМЕРУ №1: p95 НЕ РАЗЛИЧАЕТ. Два независимых свидетельства —
-   * знак гуляет в обе стороны И размер разницы всюду мал. Одного знака мало
-   * (он мог бы гулять при огромном разбросе), одного размера мало (он мог бы
-   * быть мал и односторонен).
+   * 🔴 TEST FROM MEASUREMENT #1: p95 DOES NOT DISTINGUISH. Two independent pieces
+   * of evidence — the sign wanders both ways AND the size of the difference is
+   * small everywhere. The sign alone is not enough (it could wander under a huge
+   * spread), the size alone is not enough (it could be small yet one-sided).
    */
   it('ЗНАК разницы p95 переворачивается от сида к сиду — порядка НЕТ', () => {
     const хужеБлизнец = свип.filter(({ б, у }) => у.p95 > б.p95).map((x) => x.seed);
     const хужеБимодальная = свип.filter(({ б, у }) => у.p95 <= б.p95).map((x) => x.seed);
-    // замер: 6 против 2 (переворот на сидах 3 и 31337)
+    // measured: 6 versus 2 (flip on seeds 3 and 31337)
     expect(хужеБлизнец, 'сиды, где p95 ставит близнеца хуже').not.toHaveLength(0);
     expect(хужеБимодальная, 'сиды, где p95 ставит хуже бимодальную').not.toHaveLength(0);
   });
 
   it('РАЗМЕР разницы p95 всюду внутри шума: отношение не уходит от 1 и на 5 %', () => {
     for (const { seed, б, у } of свип) {
-      // замер: 0.9697…1.0247, худшее отклонение 3.03 %
+      // measured: 0.9697…1.0247, worst deviation 3.03 %
       expect(Math.abs(у.p95 / б.p95 - 1), `сид ${seed}: ${у.p95} против ${б.p95}`).toBeLessThan(0.05);
     }
   });
 
   /**
-   * 🔴 ЗАМОК ПО ЗАМЕРУ №2: ДОЛЯ РАЗЛИЧАЕТ ВСЕГДА. Ни знак, ни размер здесь не
-   * гуляют — на каждом из 8 сидов разрыв не меньше 34 раз. Это существо блока.
+   * 🔴 TEST FROM MEASUREMENT #2: THE SHARE ALWAYS DISTINGUISHES. Neither sign nor
+   * size wanders here — on each of the 8 seeds the gap is at least 34×. This is
+   * the essence of the block.
    */
   it('а ДОЛЯ ЗА ПОРОГОМ различает на КАЖДОМ сиде — в ДЕСЯТКИ И СОТНИ РАЗ', () => {
     for (const { seed, б, у } of свип) {
-      // замер: доля>20 бимод. 2.9268…3.1094 %, близнец 0.0065…0.0853 %
+      // measured: share>20 bimodal 2.9268…3.1094 %, twin 0.0065…0.0853 %
       expect(доля(б, 20), `сид ${seed}`).toBeGreaterThan(0.025);
       expect(доля(у, 20), `сид ${seed}`).toBeLessThan(0.005);
-      // кратность: замер 34.3…467.9 на пороге 20 и 215.7…∞ на пороге 25
+      // factor: measured 34.3…467.9 at threshold 20 and 215.7…∞ at threshold 25
       expect(доля(б, 20) / доля(у, 20), `сид ${seed} порог 20`).toBeGreaterThan(15);
       expect(доля(б, 25) / доля(у, 25), `сид ${seed} порог 25`).toBeGreaterThan(50);
     }
-    // худшая кратность по свипу всё равно ДЕСЯТКИ, а не «чуть больше порога»
+    // the worst factor over the sweep is still TENS, not "slightly above the tolerance"
     expect(Math.min(...свип.map(({ б, у }) => доля(б, 20) / доля(у, 20)))).toBeGreaterThan(25);
   });
 
   it('p95 ниже SLO=12 — и всё равно 3.2 % клиентов за порогом, а худший в 9.6 раза дальше', () => {
-    expect(бимодальная.p95).toBeLessThan(12);            // «SLO выполнен с запасом 36 %»
-    expect(доля(бимодальная, 12)).toBeGreaterThan(0.03); // …при 3.2 % нарушений
-    expect(бимодальная.max / 12).toBeGreaterThan(9);     // …и максимуме 9.6 × SLO
-    expect(бимодальная.p99 / 12).toBeGreaterThan(2.5);   // p99 сам по себе выше SLO в 2.7 раза
+    expect(бимодальная.p95).toBeLessThan(12);            // "SLO met with a 36 % margin"
+    expect(доля(бимодальная, 12)).toBeGreaterThan(0.03); // …with 3.2 % violations
+    expect(бимодальная.max / 12).toBeGreaterThan(9);     // …and a maximum of 9.6 × SLO
+    expect(бимодальная.p99 / 12).toBeGreaterThan(2.5);   // p99 alone is 2.7 times above the SLO
   });
 
   it('форма хвоста разводит сети НА КАЖДОМ СИДЕ там, где p95 их путает', () => {
-    // минимумы отношений по 8 сидам: P99/P50 3.34, асимметрия 3.02, max 3.96, p99 2.69
+    // minima of the ratios over 8 seeds: P99/P50 3.34, skewness 3.02, max 3.96, p99 2.69
     for (const { seed, б, у } of свип) {
       expect(б.tailRatio / у.tailRatio, `сид ${seed} P99/P50`).toBeGreaterThan(2.5);
       expect(б.skewness / у.skewness, `сид ${seed} асимметрия`).toBeGreaterThan(2);
@@ -336,10 +344,10 @@ describe('Ф51-Б1 DoD: p95 НЕ различает сети, а доля за �
   });
 
   /**
-   * ВТОРАЯ ГОРКА — ЧИСЛОМ. Мера: наибольший подъём счёта ПОСЛЕ провала, в долях
-   * от всех наблюдений. Одногорбое распределение может лишь шуметь у самого
-   * хвоста, бимодальное даёт настоящий второй пик.
-   * Замер: бимодальная 0.926 %, близнец 0.005 % — порог 0.2 % стоит МЕЖДУ ними.
+   * THE SECOND HUMP — AS A NUMBER. Measure: the largest rise of the count AFTER
+   * a dip, as a share of all observations. A unimodal distribution can only be
+   * noisy at the very tail; a bimodal one gives a real second peak.
+   * Measured: bimodal 0.926 %, twin 0.005 % — the 0.2 % threshold sits BETWEEN them.
    */
   const втораяГорка = (counts: number[]): number => {
     const n = counts.reduce((a, b) => a + b, 0);
@@ -355,15 +363,15 @@ describe('Ф51-Б1 DoD: p95 НЕ различает сети, а доля за �
   };
 
   /**
-   * 🔴 ВТОРОЙ АРТЕФАКТ СИДА, НАЙДЕННЫЙ ТЕМ ЖЕ СВИПОМ. Прежняя редакция замка
-   * требовала ПУСТУЮ корзину между горками:
-   * `expect(c.slice(4, 8).some((x) => x === 0)).toBe(true)`. Замер по 8 сидам:
-   * пустая корзина в этом окне есть только на сидах 4242, 42 и 7 — то есть на
-   * 3 из 8. «Ровно ноль наблюдений» — свойство конкретного розыгрыша, а не
-   * бимодальности: провал между горками может быть мелким, но не нулевым.
+   * 🔴 A SECOND SEED ARTEFACT, FOUND BY THE SAME SWEEP. An earlier version of the
+   * test required an EMPTY bin between the humps:
+   * `expect(c.slice(4, 8).some((x) => x === 0)).toBe(true)`. Measured on 8 seeds:
+   * an empty bin in that window exists only on seeds 4242, 42 and 7 — i.e. on 3
+   * out of 8. "Exactly zero observations" is a property of a particular draw, not
+   * of bimodality: the dip between the humps may be shallow but not zero.
    *
-   * Заперта МЕРА подъёма после провала — она устойчива. Диапазоны по 8 сидам:
-   * бимодальная 0.9021…1.4530 %, близнец 0.0020…0.0081 %, отношение ≥ 111.
+   * What is pinned is the MEASURE of the rise after the dip — it is stable. Ranges
+   * over 8 seeds: bimodal 0.9021…1.4530 %, twin 0.0020…0.0081 %, ratio ≥ 111.
    */
   it('гистограмма ВИДИТ вторую горку на КАЖДОМ сиде — а у близнеца её нет', () => {
     for (const { seed, б, у } of свип) {
@@ -372,10 +380,10 @@ describe('Ф51-Б1 DoD: p95 НЕ различает сети, а доля за �
       expect(a, `сид ${seed}: бимодальная обязана дать второй пик`).toBeGreaterThan(0.006);
       expect(b, `сид ${seed}: одногорбая — не обязана и не даёт`).toBeLessThan(0.0003);
       expect(a / b, `сид ${seed}`).toBeGreaterThan(50);
-      // после провала счёт снова растёт до сотен — валун, а не хвост шума
-      // (замер: максимум корзин 8…12 в диапазоне 622…1453)
+      // after the dip the count rises to hundreds again — a boulder, not tail noise
+      // (measured: maximum of bins 8…12 in the range 622…1453)
       expect(Math.max(...б.hist.counts.slice(8, 12)), `сид ${seed}`).toBeGreaterThan(500);
-      // у близнеца пустых корзин в середине нет вовсе
+      // the twin has no empty bins in the middle at all
       expect(у.hist.counts.slice(0, 30).every((x) => x > 0), `сид ${seed}`).toBe(true);
     }
   });
@@ -388,18 +396,19 @@ describe('Ф51-Б1 DoD: p95 НЕ различает сети, а доля за �
     };
     expect(cdfНа(бимодальная, 20)).toBeLessThan(0.98);
     expect(cdfНа(близнец, 20)).toBeGreaterThan(0.995);
-    // и это согласуется с долей за SLO, посчитанной по сырью НЕЗАВИСИМО
+    // and this agrees with the share beyond SLO computed INDEPENDENTLY from the raw data
     expect(1 - cdfНа(бимодальная, 20)).toBeGreaterThan(доля(бимодальная, 20) * 0.7);
   });
 });
 
-/* ═══════════════ 4. Доля за SLO в движке: знаменатель ═══════════════ */
+/* ═══════════════ 4. Share beyond SLO in the engine: the denominator ═══════════════ */
 
 describe('Ф51-Б1 доля за SLO на сети с ПОТЕРЯМИ: метрика по выжившим названа', () => {
   /**
-   * Сеть с терпением: часть заявок уходит, не дождавшись, и до стока НЕ доходит.
-   * Доля «по дошедшим» их не видит вовсе — и именно поэтому рядом обязан стоять
-   * второй знаменатель. Пятый рецидив дефекта «метрика по выжившим» в проекте.
+   * A network with patience: some items abandon without being served and do NOT
+   * reach the sink. The share "among completed" does not see them at all — which
+   * is exactly why the second denominator must stand next to it. Yet another
+   * recurrence of the "survivor metric" defect in this project.
    */
   const сПотерями: NetworkCfg = {
     nodes: [
@@ -418,7 +427,7 @@ describe('Ф51-Б1 доля за SLO на сети с ПОТЕРЯМИ: метр
     expect(s.completed).toBe(r.leadTimes.length);
     expect(s.arrived).toBe(r.arrivals);
     expect(s.notCompleted).toBe(r.arrivals - r.leadTimes.length);
-    expect(r.abandoned!).toBeGreaterThan(1000); // потери реальны, сцена не вырождена
+    expect(r.abandoned!).toBeGreaterThan(1000); // the losses are real, the scene is not degenerate
   });
 
   it('оценка ПО ВЫЖИВШИМ заметно оптимистичнее верхней границы', () => {

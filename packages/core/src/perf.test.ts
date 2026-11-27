@@ -3,157 +3,177 @@ import { simulate, type NetworkCfg, type RunResult } from './sim.js';
 import { tandemNet } from './builders.js';
 
 /**
- * Перф-бюджет ядра: T2-масштаб (20 станций, R=20, ~2k сущностей/реплика).
+ * Performance budget of the core: T2 scale (20 stations, R=20, ~2k entities per replication).
  *
- * ══ Почему тут третья редакция измерителя ═══════════════════════════════════
+ * ══ Why this is the third version of the meter ══════════════════════════════
  *
- * 1) Абсолютный порог «≤ 2000 мс» ловил не регресс кода, а занятость машины: под
- *    конкуренцией прогон честно давал 2832 мс на неизменном коде. Из-за него весь
- *    набор гоняли `--no-file-parallelism` (154 с вместо 35 с).
+ * 1) An absolute threshold "≤ 2000 ms" caught machine load, not code regressions:
+ *    under contention a run legitimately took 2832 ms on unchanged code. Because
+ *    of it the whole suite had to run with `--no-file-parallelism` (154 s instead
+ *    of 35 s).
  *
- * 2) Бюджет в единицах калибровки (K = время DES / время эталонной работы), где
- *    сперва целиком мерялась калибровка, потом целиком DES. Это и есть источник
- *    красноты в полном наборе («expected 55.88 to be less than 55») при зелёном
- *    одиночном прогоне. Замер причины: калибровка занимала 15–30 мс, а DES — 800 мс
- *    изолированно и до 20 000 мс внутри полного набора. Знаменатель ощупывал
- *    случайное окно в 20 мс, числитель — окно в 15 с; конкуренция за CPU не
- *    постоянна, и K улетал. Разброс K по 5 замерам ПОДРЯД в одном процессе:
- *      · изолированно            35.3 … 79.5   (×2.25)
- *      · под 14 busy-процессами  34.0 … 311.4  (×9.16)
- *    Медиана из пяти такой хвост не гасит — достаточно двух выбросов из пяти.
- *    Хуже того, оценщик не видел настоящий регресс: паре «HEAD против dd5120f»,
- *    прогнанной трижды в одинаковых условиях, он выдал 0.93 / 1.20 / 1.17 —
- *    то есть путался в ЗНАКЕ при истинной разнице +15.5%.
+ * 2) A budget in calibration units (K = DES time / reference-work time), where
+ *    first the whole calibration was measured, then the whole DES. That was the
+ *    source of red runs in the full suite ("expected 55.88 to be less than 55")
+ *    while a standalone run was green. Measured cause: calibration took 15–30 ms,
+ *    the DES — 800 ms in isolation and up to 20 000 ms inside the full suite. The
+ *    denominator probed a random 20 ms window, the numerator a 15 s window; CPU
+ *    contention is not constant, and K flew off. Spread of K over 5 measurements
+ *    IN A ROW in one process:
+ *      · isolated                  35.3 … 79.5   (×2.25)
+ *      · under 14 busy processes   34.0 … 311.4  (×9.16)
+ *    A median of five does not damp such a tail — two outliers out of five are
+ *    enough. Worse, the estimator did not see a real regression: for the pair
+ *    "current code versus an older baseline", run three times under identical
+ *    conditions, it gave 0.93 / 1.20 / 1.17 — i.e. it got the SIGN wrong while
+ *    the true difference was +15.5%.
  *
- * ══ Что здесь сделано ═══════════════════════════════════════════════════════
+ * ══ What is done here ═══════════════════════════════════════════════════════
  *
- * (а) ЧЕРЕДОВАНИЕ. Числитель и знаменатель меряются в одном и том же временном
- *     окне: после каждой репликации DES выполняется порция эталонной работы, и
- *     K = Σ(DES) / Σ(калибровка). Конкуренция за CPU попадает в обе части поровну.
- *     Усреднять нестационарную помеху отдельно в числителе и отдельно в
- *     знаменателе нельзя: она меняется быстрее, чем длится замер.
+ * (a) INTERLEAVING. The numerator and the denominator are measured in the same
+ *     time window: after every DES replication a portion of reference work is
+ *     executed, and K = Σ(DES) / Σ(calibration). CPU contention falls equally on
+ *     both parts. A non-stationary disturbance must not be averaged separately
+ *     in the numerator and in the denominator: it changes faster than the
+ *     measurement lasts.
  *
- * (б) КАЛИБРАТОР ПОХОЖ НА ДВИЖОК ПО МИКРО-ПРОФИЛЮ. Прежний прокси (sqrt/log +
- *     мелкие объекты + сортировка) на этой машине давал ползучий уровень K:
- *     медианы 2.04 … 2.74 (×1.34) между процессами при неизменном коде — у
- *     арифметики и у событийного цикла разная чувствительность к частоте,
- *     кэшу и к тому, на какое ядро (P или E) попал форк vitest. Калибратор
- *     заменён на ЗАМОРОЖЕННЫЙ мини-DES (своя двоичная куча, свой LCG, Map,
- *     очередь, интегралы) — тот же профиль, что у движка. Замер того же K:
- *       арифметика  2.697 2.741 2.641 2.407 2.044  → размах ×1.34
- *       мини-DES    1.951 1.972 1.992 2.057 2.000  → размах ×1.05
- *     Калибратор живёт ЗДЕСЬ и не меняется вместе с движком — иначе регресс
- *     движка сокращался бы в дроби и тест ослеп бы полностью.
+ * (b) THE CALIBRATOR RESEMBLES THE ENGINE IN ITS MICRO-PROFILE. The former proxy
+ *     (sqrt/log + small objects + sorting) gave a drifting level of K on this
+ *     machine: medians 2.04 … 2.74 (×1.34) between processes on unchanged code —
+ *     arithmetic and an event loop differ in sensitivity to CPU frequency, to
+ *     cache, and to which core (P or E) the vitest fork landed on. The
+ *     calibrator was replaced by a FROZEN mini-DES (its own binary heap, its own
+ *     LCG, a Map, a queue, integrals) — the same profile as the engine. The same
+ *     K measured:
+ *       arithmetic  2.697 2.741 2.641 2.407 2.044  → range ×1.34
+ *       mini-DES    1.951 1.972 1.992 2.057 2.000  → range ×1.05
+ *     The calibrator lives HERE and does not change together with the engine —
+ *     otherwise an engine regression would cancel out in the ratio and the test
+ *     would go completely blind.
  *
- *     Это же снимает гипотезу «под конкуренцией за ПАМЯТЬ страдает долгоживущая
- *     куча движка, а короткоживущий буфер калибровки — нет»: гипотеза верна, но
- *     она про УРОВЕНЬ K между процессами (те самые ×1.34), а не про выбросы
- *     внутри процесса — выбросы снимает чередование (п. «а»), и снимает их
- *     ДАЖЕ при неизменном арифметическом калибраторе (×9.16 → ×1.32 под 14 busy).
- *     Лечится и то и другое, но разными средствами.
+ *     This also settles the hypothesis "under MEMORY contention the engine's
+ *     long-lived heap suffers while the short-lived calibration buffer does
+ *     not": the hypothesis is true, but it concerns the LEVEL of K between
+ *     processes (that same ×1.34), not outliers within a process — outliers are
+ *     removed by interleaving (item (a)), and removed EVEN with the unchanged
+ *     arithmetic calibrator (×9.16 → ×1.32 under 14 busy processes). Both are
+ *     cured, but by different means.
  *
- * (в) ПРОГРЕВ И ЛУЧШИЙ КРУГ. Первый круг всегда выше остальных (JIT), поэтому он
- *     гоняется вхолостую; из трёх оставшихся берётся МИНИМУМ — конкуренция и
- *     паузы GC могут круг только замедлить, значит лучший круг и есть наименее
- *     загрязнённая оценка, а бюджет утверждает ровно «код СПОСОБЕН уложиться».
+ * (c) WARM-UP AND BEST ROUND. The first round is always higher than the rest
+ *     (JIT), so it is run and discarded; of the remaining three the MINIMUM is
+ *     taken — contention and GC pauses can only slow a round down, so the best
+ *     round is the least contaminated estimate, and the budget asserts exactly
+ *     "the code IS ABLE to fit".
  *
- * (г) ДЛИНА КУСКА. Кусок замера должен быть заметно длиннее кванта планировщика
- *     Windows (≈15 мс), иначе одно вытеснение искажает кусок целиком. Замерено на
- *     сети с блокировкой: при куске 8 мс (горизонт 2200) и порции 5 мс K гулял
- *     1.15…1.69 при пороге 1.75; после удлинения куска до ≈48 мс (горизонт 13 200)
- *     и порции до ≈30 мс разброс сжался (цифры базы — в свипе ниже).
+ * (d) CHUNK LENGTH. A measured chunk must be noticeably longer than the Windows
+ *     scheduler quantum (≈15 ms), otherwise a single preemption distorts the
+ *     whole chunk. Measured on the network with blocking: with an 8 ms chunk
+ *     (horizon 2200) and a 5 ms portion K wandered 1.15…1.69 against a threshold
+ *     of 1.75; after lengthening the chunk to ≈48 ms (horizon 13 200) and the
+ *     portion to ≈30 ms the spread shrank (baseline figures are in the sweep
+ *     below).
  *
- * ══ Почему НЕ детерминированный счётчик операций ════════════════════════════
+ * ══ Why NOT a deterministic operation counter ═══════════════════════════════
  *
- * Соблазнительный ход — мерить не время, а число событий / операций с кучей:
- * такой счётчик от машины не зависит вовсе. Он здесь ПРОВАЛИВАЕТСЯ, и это
- * замерено. Отпечаток работы на этой сети (репликации 0–2) побитово одинаков
- * на dd5120f, 3c51b75, cb8d01b и на текущем HEAD:
+ * A tempting move is to measure not time but the number of events / heap
+ * operations: such a counter does not depend on the machine at all. It FAILS
+ * here, and this was measured. The work fingerprint on this network
+ * (replications 0–2) is bit-identical across the whole measured history of the
+ * engine, from the old baseline to the current code:
  *   arr=1984 dep=1967 served=39453 p95=44.781999577
- * Так и задумано: сохранение потоков ГСЧ — инвариант проекта. То есть за всю
- * историю Ф50/Ф51 число операций не изменилось НИ НА ЕДИНИЦУ, а движок стал
- * медленнее на 15.5%. Счётчик показал бы ровный ноль ровно на том единственном
- * регрессе, который реально случился: подорожала каждая операция, а не их число.
- * Поэтому замок остаётся временным, а стабильность добывается конструкцией
- * измерителя (чередование + калибратор одного профиля + лучший круг).
+ * That is by design: preserving the RNG streams is a project invariant. So over
+ * that whole history the number of operations did not change BY A SINGLE UNIT,
+ * while the engine became 15.5% slower. A counter would have shown a flat zero
+ * on the only regression that actually happened: each operation got more
+ * expensive, not their count. So the test stays time-based, and stability is
+ * obtained from the construction of the meter (interleaving + a calibrator of
+ * the same profile + best round).
  *
- * ══ Свип чувствительности ═══════════════════════════════════════════════════
+ * ══ Sensitivity sweep ═══════════════════════════════════════════════════════
  *
- * Мутация вносилась В ЭТОТ ЖЕ ФАЙЛ: N репликаций из 20 считаются дважды, число
- * порций калибровки НЕ меняется — то есть дорожает ровно движок. Прогон целиком,
- * с настоящими порогами (× — во сколько раз больше работы у движка):
+ * The mutation was introduced IN THIS VERY FILE: N replications out of 20 are
+ * computed twice, the number of calibration portions does NOT change — i.e.
+ * exactly the engine gets more expensive. Full run, with the real thresholds
+ * (× — how many times more work the engine does):
  *
- *      мутация    тандем (порог 2.40)     блокировка (порог 1.85)
- *      ×1.00      1.77 … 2.00  зелёный    1.47 … 1.64  зелёный
- *      ×1.15      2.29  зелёный           —
- *      ×1.20      2.27  зелёный           1.92  КРАСНЫЙ
- *      ×1.25      2.78  КРАСНЫЙ           1.97  КРАСНЫЙ
- *      ×1.35      2.76  КРАСНЫЙ           2.07  КРАСНЫЙ
- *      ×1.50      2.87  КРАСНЫЙ           —
+ *      mutation   tandem (threshold 2.40)   blocking (threshold 1.85)
+ *      ×1.00      1.77 … 2.00  green        1.47 … 1.64  green
+ *      ×1.15      2.29  green               —
+ *      ×1.20      2.27  green               1.92  RED
+ *      ×1.25      2.78  RED                 1.97  RED
+ *      ×1.35      2.76  RED                 2.07  RED
+ *      ×1.50      2.87  RED                 —
  *
- * Окно ложного зелёного — до +20% (замок блокировки) и до +25% (замок тандема);
- * прежнее было +35…60%. База снята по 8–10 раз в трёх режимах (изолированно /
- * под busy-процессами / внутри полного набора с параллельными агентами):
- * тандем 1.77…2.00, блокировка 1.47…1.64, телеметрия ×1.02…1.21 — запас до
- * порогов 20%, 13% и 12%.
+ * The false-green window is up to +20% (blocking test) and up to +25% (tandem
+ * test); it used to be +35…60%. The baseline was taken 8–10 times in three
+ * modes (isolated / under busy processes / inside the full suite with other
+ * work running in parallel): tandem 1.77…2.00, blocking 1.47…1.64, telemetry
+ * ×1.02…1.21 — margins to the thresholds of 20%, 13% and 12%.
  *
- * ══ Что при этом НАШЛОСЬ в движке (здесь НЕ чинится: sim.ts правит другой агент) ══
+ * ══ What this FOUND in the engine (not fixed here) ══════════════════════════
  *
- * Тот же харнесс на исторических коммитах, в одинаковом режиме:
- *   · min из 7 замеров чистого времени DES (минимум невосприимчив к всплескам):
- *       dd5120f 643 мс · 3c51b75 667 (+3.9%) · cb8d01b 746 (+16.1%)
- *       5d07ddd 727 · 8f80eae 738 · 779919d 747 · HEAD 761 (+18.4%)
- *   · K чередующегося оценщика, три пары «HEAD / dd5120f», снятые вперемежку
- *     (один и тот же калибратор в обеих частях пары, поэтому его уровень сокращается):
+ * The same harness on historical versions of the engine, in the same mode:
+ *   · min of 7 measurements of pure DES time (the minimum is immune to spikes):
+ *     643 ms at the old baseline, then 667 (+3.9%), 746 (+16.1%), 727, 738, 747,
+ *     and 761 ms (+18.4%) for the code this test was written against;
+ *   · K of the interleaved estimator, three pairs "current / old baseline" taken
+ *     alternately (the same calibrator in both halves of a pair, so its level
+ *     cancels out):
  *       1.167 · 1.152 · 1.155  →  +15.5% ± 0.8%
- * Сеть в замере — голый тандем: ни вытеснения, ни терпения, ни смен, ни классов,
- * ни ресурсов, ни телеметрии. Условные фичи обязаны стоить на ней ноль, а стоят
- * 15%. Главная ступень — cb8d01b (Ф50-Б1/Б2: терпение + расписание смен), +11.8%
- * за один шаг. Горячие места: интегратор `sim.ts` (`st.queueInt += qLive(st) * dt`
- * вместо `st.queue.length * dt` — вызов на каждую станцию на каждое событие) и
- * `freeServers` с `Math.max(0, …)`. Пороги ниже эту деградацию уже ВПИТАЛИ:
- * когда её починят, пороги надо опустить на те же 15%.
+ * The measured network is a bare tandem: no preemption, no patience, no shifts,
+ * no classes, no resources, no telemetry. Conditional features must cost zero
+ * on it, yet they cost 15%. The main step was the change that introduced
+ * patience + the shift schedule: +11.8% in one go. Hot spots: the integrator in
+ * `sim.ts` (`st.queueInt += qLive(st) * dt` instead of `st.queue.length * dt` —
+ * a call per station per event) and `freeServers` with `Math.max(0, …)`. The
+ * thresholds below have already ABSORBED this degradation: when it is fixed,
+ * the thresholds must be lowered by the same 15%.
  */
 
-/** порций калибровки — по одной после каждой репликации */
-const CAL_EVENTS_HEAVY = 220_000; // ≈ половина одной репликации тандема
-const CAL_EVENTS_LIGHT = 330_000; // сеть с блокировкой дешевле тандема на репликацию
+/** calibration portions — one after every replication */
+const CAL_EVENTS_HEAVY = 220_000; // ≈ half of one tandem replication
+const CAL_EVENTS_LIGHT = 330_000; // the blocking network is cheaper than the tandem per replication
 const ROUNDS = 3;
-/** сколько кругов добрать, если минимум не уложился в бюджет (чужая нагрузка на машине) */
+/** how many extra rounds to take if the minimum did not fit the budget (foreign load on the machine) */
 const EXTRA_ROUNDS = 6;
 
 /**
- * ЦЕНА ДОБОРА, НАЗВАННАЯ ЧИСЛОМ (независимое ревью 15.09).
+ * THE PRICE OF EXTRA ROUNDS, STATED AS A NUMBER.
  *
- * Прежняя редакция утверждала: «строгость замка не падает, круги добираются
- * только когда минимум не уложился». Утверждение ЛОЖНО: минимум по 9 кругам
- * систематически НЕ ВЫШЕ минимума по первым 3 — не из-за кода, а из-за арифметики
- * минимума (больше проб → ниже наименьшая), плюс добор — это остановка по факту
- * «уложились», то есть выбор наиболее удачного круга.
+ * An earlier version claimed: "the strictness of the test does not drop, rounds
+ * are added only when the minimum did not fit". That claim is FALSE: the
+ * minimum over 9 rounds is systematically NOT HIGHER than the minimum over the
+ * first 3 — not because of the code but because of the arithmetic of a minimum
+ * (more samples → a lower smallest one), plus taking extra rounds is stopping
+ * on "it fits", i.e. selecting the luckiest round.
  *
- * Замер min₃/min₉ на этой машине, 14 пар в двух режимах (тандем, 20 реплик на круг):
- *   · нормальная скорость (8 пар): среднее 1.013, размах 1.001 … 1.026
- *   · ×2 замедление движка (6 пар): среднее 1.008, размах 1.000 … 1.037
- * Худшее наблюдённое ослабление — 3.7 %. Ревьюер в СВОИХ условиях намерил больше:
- * 3.28 → 3.01, то есть 8.2 %. Число зависит от того, насколько машина шумит, и
- * это надо держать в голове: компенсация ниже покрывает ХУДШЕЕ ИЗ НАБЛЮДЁННОГО
- * ЗДЕСЬ, и если машина шумит сильнее — недобирает на разницу.
+ * Measured min₃/min₉ on this machine, 14 pairs in two modes (tandem, 20
+ * replications per round):
+ *   · normal speed (8 pairs): mean 1.013, range 1.001 … 1.026
+ *   · engine slowed ×2 (6 pairs): mean 1.008, range 1.000 … 1.037
+ * The worst observed weakening is 3.7 %. An independent measurement under
+ * different conditions gave more: 3.28 → 3.01, i.e. 8.2 %. The number depends
+ * on how noisy the machine is, and this must be kept in mind: the compensation
+ * below covers THE WORST OBSERVED HERE, and if the machine is noisier it falls
+ * short by the difference.
  *
- * Цена не замалчивается, а КОМПЕНСИРУЕТСЯ: как только круг добран, вердикт
- * сравнивается не с бюджетом, а с `бюджет / EXTRA_ROUNDS_DEFLATION`. Строгость
- * остаётся прежней ПО ПОСТРОЕНИЮ: min₉ ≈ min₃/1.04 против budget/1.04 — то же
- * неравенство, что min₃ против budget. Терпение к чужой нагрузке при этом
- * сохраняется: круг под вытеснением даёт K хуже не на 4 %, а в разы (замер шапки:
- * 2.51 при базе 1.9), и такой всплеск лишними кругами не «спасается» — спасается
- * ровно тот случай, ради которого добор и вводился.
+ * The price is not hidden but COMPENSATED: once an extra round has been taken,
+ * the verdict is compared not with the budget but with
+ * `budget / EXTRA_ROUNDS_DEFLATION`. Strictness stays the same BY CONSTRUCTION:
+ * min₉ ≈ min₃/1.04 against budget/1.04 is the same inequality as min₃ against
+ * budget. Tolerance to foreign load is preserved: a round under preemption
+ * gives a K that is worse not by 4 % but by a multiple (measured in the header:
+ * 2.51 against a baseline of 1.9), and such a spike is not "rescued" by extra
+ * rounds — what is rescued is exactly the case extra rounds were introduced for.
  *
- * Эффективные пороги и запас к наблюдённой базе, когда добор сработал:
- *   · тандем      2.40/1.04 = 2.31 при базе 1.77…2.00 → запас 15 %
- *   · блокировка  1.85/1.04 = 1.78 при базе 1.47…1.64 → запас 8.5 %
+ * Effective thresholds and margin to the observed baseline when extra rounds
+ * kicked in:
+ *   · tandem     2.40/1.04 = 2.31 at baseline 1.77…2.00 → margin 15 %
+ *   · blocking   1.85/1.04 = 1.78 at baseline 1.47…1.64 → margin 8.5 %
  */
 const EXTRA_ROUNDS_DEFLATION = 1.04;
 
-/** Бюджет для ВЕРДИКТА: добрали круги — платим за это ужатым порогом. */
+/** Budget for the VERDICT: extra rounds were taken — pay for them with a deflated threshold. */
 function verdictBudget(budget: number, rounds: number): number {
   return rounds > ROUNDS ? budget / EXTRA_ROUNDS_DEFLATION : budget;
 }
@@ -169,16 +189,17 @@ interface MiniEv {
 }
 
 /**
- * Эталонная работа — прокси скорости машины «здесь и сейчас»: ЗАМОРОЖЕННЫЙ
- * мини-DES (M/M/2 со своей кучей, своим ГСЧ, Map живых заявок и интегралом).
+ * Reference work — a proxy of the machine's speed "here and now": a FROZEN
+ * mini-DES (M/M/2 with its own heap, its own RNG, a Map of live items and an
+ * integral).
  *
- * Три требования, и все три обязательные:
- *  1) микро-профиль как у движка (куча, мелкие объекты, промахи кэша, GC) —
- *     иначе K ползёт между процессами вместе с частотой/типом ядра;
- *  2) код живёт в ТЕСТЕ и не меняется вместе с движком — иначе регресс движка
- *     сократился бы в дроби;
- *  3) результат используется (`served`, `qInt`) — иначе JIT выкинет цикл и
- *     калибровка перестанет быть прокси.
+ * Three requirements, all mandatory:
+ *  1) the same micro-profile as the engine (heap, small objects, cache misses,
+ *     GC) — otherwise K drifts between processes with CPU frequency/core type;
+ *  2) the code lives in the TEST and does not change with the engine —
+ *     otherwise an engine regression would cancel out in the ratio;
+ *  3) the result is used (`served`, `qInt`) — otherwise the JIT drops the loop
+ *     and the calibration stops being a proxy.
  */
 function calMiniDes(events: number): void {
   const heap: MiniEv[] = [];
@@ -268,17 +289,17 @@ function calMiniDes(events: number): void {
       }
     }
   }
-  // страж от «умного» JIT: если цикл выкинут, калибровка перестаёт быть прокси
+  // guard against a "smart" JIT: if the loop is dropped, the calibration stops being a proxy
   if (!(served > 0 && Number.isFinite(qInt))) throw new Error('калибровка выродилась');
 }
 
 /**
- * Один круг: репликации 0…reps−1 вперемежку с порциями эталонной работы.
- * Возвращает K = Σ(время DES) / Σ(время калибровки).
+ * One round: replications 0…reps−1 interleaved with portions of reference work.
+ * Returns K = Σ(DES time) / Σ(calibration time).
  *
- * Меряется `simulate`, а не `replicate`: `replicate` — это ровно цикл по
- * `simulate` с тем же RunCfg, зато только так DES режется на куски, между
- * которыми можно вставить калибровку.
+ * `simulate` is measured, not `replicate`: `replicate` is exactly a loop over
+ * `simulate` with the same RunCfg, but only this way can the DES be cut into
+ * chunks between which calibration can be inserted.
  */
 function measureK(runRep: (r: number) => void, reps: number, calEvents: number): number {
   let des = 0;
@@ -291,13 +312,13 @@ function measureK(runRep: (r: number) => void, reps: number, calEvents: number):
     calMiniDes(calEvents);
     cal += performance.now() - t;
   }
-  // калибровка обязана занимать заметное время, иначе K — деление на шум таймера
+  // the calibration must take noticeable time, otherwise K is a division by timer noise
   if (!(cal > 1)) throw new Error(`калибровка выродилась: ${cal} мс`);
   return des / cal;
 }
 
 /**
- * Результат замера: K и СКОЛЬКО кругов на него ушло (с добором их больше ROUNDS).
+ * Measurement result: K and HOW MANY rounds it took (with extra rounds — more than ROUNDS).
  */
 interface KRun {
   k: number;
@@ -305,40 +326,42 @@ interface KRun {
 }
 
 /**
- * Прогревочный круг (JIT) + ЛУЧШИЙ из ROUNDS кругов.
+ * A warm-up round (JIT) + the BEST of ROUNDS rounds.
  *
- * Именно минимум, а не медиана: конкуренция и паузы GC могут круг только
- * ЗАМЕДЛИТЬ, ускорить не могут — значит лучший круг и есть наименее
- * загрязнённая оценка скорости кода, а бюджет утверждает ровно «код СПОСОБЕН
- * уложиться». Замер разницы на неизменном коде, три режима по 3 круга:
- * медиана давала 1.85…2.09 (×1.13), минимум — 1.82…1.93 (×1.06).
- * Регресс минимум не прячет: он бьёт по всем кругам сразу (см. свип в шапке).
+ * The minimum rather than the median: contention and GC pauses can only SLOW a
+ * round DOWN, never speed it up — so the best round is the least contaminated
+ * estimate of the code's speed, and the budget asserts exactly "the code IS
+ * ABLE to fit". Measured difference on unchanged code, three modes of 3 rounds
+ * each: the median gave 1.85…2.09 (×1.13), the minimum — 1.82…1.93 (×1.06).
+ * The minimum does not hide a regression: a regression hits all rounds at once
+ * (see the sweep in the header).
  */
 function stableK(runRep: (r: number) => void, reps: number, calEvents: number, budget: number): KRun {
   measureK(runRep, reps, calEvents);
   const ks: number[] = [];
   for (let i = 0; i < ROUNDS; i++) ks.push(measureK(runRep, reps, calEvents));
   /*
-   * ДОБОР КРУГОВ ПОД ЧУЖОЙ НАГРУЗКОЙ (аудит 15.09; починен после ревью 15.09).
+   * EXTRA ROUNDS UNDER FOREIGN LOAD.
    *
-   * Нормировка на калибровку спасает от разницы машин, но не от соседа по
-   * ядрам: калибровочный мини-DES и настоящий прогон по-разному страдают от
-   * вытеснения кэша, и отношение уезжает вверх. Замер: при ЧЕТЫРЁХ
-   * одновременных прогонах набора K поднимался до 2.51 при бюджете 2.40,
-   * тогда как на свободной машине держится около 1.9.
+   * Normalizing by calibration protects against differences between machines
+   * but not against a neighbour on the cores: the calibration mini-DES and the
+   * real run suffer differently from cache eviction, and the ratio drifts up.
+   * Measured: with FOUR simultaneous runs of the suite K rose to 2.51 against a
+   * budget of 2.40, while on a free machine it stays around 1.9.
    *
-   * 🔴 ЧТО БЫЛО СЛОМАНО. Добор НИКОГДА не работал: вызывающий сразу за ним
-   * проверял `expect(reps).toBe(20 * (ROUNDS + 1))`, и первый же добранный круг
-   * ронял тест на СЧЁТЧИКЕ («expected 200 to be 80») — до бюджета дело не
-   * доходило, K не печатался. То есть ровно в той сцене, ради которой правка
-   * делалась, тест по-прежнему краснел. Воспроизведено: с бюджетом 0.01 добор
-   * включается всегда, и тест падает именно на счётчике.
+   * 🔴 WHAT WAS BROKEN. Extra rounds NEVER worked: right after them the caller
+   * checked `expect(reps).toBe(20 * (ROUNDS + 1))`, and the very first extra
+   * round failed the test on the COUNTER ("expected 200 to be 80") — the budget
+   * was never reached, K was not printed. So in exactly the scenario the change
+   * was made for, the test still went red. Reproduced: with a budget of 0.01
+   * extra rounds always kick in, and the test fails precisely on the counter.
    *
-   * Теперь число кругов ВОЗВРАЩАЕТСЯ наружу, и счётчик репликаций сверяется с
-   * ним, а не с константой. Цена добора не замалчивается, а вычитается из
-   * бюджета (`verdictBudget`, см. `EXTRA_ROUNDS_DEFLATION`), и условие добора —
-   * тот же ужатый порог, что и у вердикта: цикл и вердикт обязаны говорить об
-   * одном неравенстве, иначе замок снова разъедется сам с собой.
+   * Now the number of rounds is RETURNED to the caller, and the replication
+   * counter is checked against it, not against a constant. The price of extra
+   * rounds is not hidden but deducted from the budget (`verdictBudget`, see
+   * `EXTRA_ROUNDS_DEFLATION`), and the condition for taking them is the same
+   * deflated threshold as the verdict's: the loop and the verdict must speak
+   * about one inequality, otherwise the test drifts apart from itself again.
    */
   for (let extra = 0; extra < EXTRA_ROUNDS; extra++) {
     if (Math.min(...ks) < verdictBudget(budget, ks.length + 1)) break;
@@ -348,9 +371,10 @@ function stableK(runRep: (r: number) => void, reps: number, calEvents: number, b
 }
 
 /**
- * Проверка «замер сделан так, как объявлено»: репликаций ровно столько, сколько
- * кругов (плюс прогревочный), и число кругов лежит между ROUNDS и ROUNDS+EXTRA.
- * Раньше это была константа, и добор её ломал.
+ * Check that "the measurement was done as declared": there are exactly as many
+ * replications as rounds (plus the warm-up one), and the number of rounds lies
+ * between ROUNDS and ROUNDS+EXTRA. This used to be a constant, and extra rounds
+ * broke it.
  */
 function expectRoundsConsistent(m: KRun, reps: number, repsPerRound: number): void {
   expect(m.rounds).toBeGreaterThanOrEqual(ROUNDS);
@@ -359,17 +383,19 @@ function expectRoundsConsistent(m: KRun, reps: number, repsPerRound: number): vo
 }
 
 /*
- * ЗАМОК НА САМ ИЗМЕРИТЕЛЬ.
+ * A TEST OF THE METER ITSELF.
  *
- * 🔴 Ревью 15.09: добор кругов не работал НИ РАЗУ — счётчик репликаций сверялся с
- * константой `20 * (ROUNDS + 1)`, и первый же добранный круг ронял тест на этом
- * счётчике («expected 200 to be 80»), не дойдя до бюджета. Пруф коммита,
- * который добор вводил, показывал ровно то, что добор не включился.
+ * 🔴 Extra rounds did not work A SINGLE TIME — the replication counter was
+ * compared with the constant `20 * (ROUNDS + 1)`, and the very first extra round
+ * failed the test on that counter ("expected 200 to be 80") before reaching the
+ * budget. The evidence attached to the change that introduced extra rounds
+ * showed exactly that they had not kicked in.
  *
- * Здесь механика добора проверяется БЕЗ движка: `runRep` не делает ничего, а
- * бюджет назначается недостижимым и достижимым. Так замок стережёт саму
- * конструкцию, а не скорость машины, и не зависит от того, включился ли добор в
- * настоящем перф-тесте сегодня.
+ * Here the mechanics of extra rounds are checked WITHOUT the engine: `runRep`
+ * does nothing, and the budget is set to an unreachable and to a reachable
+ * value. This way the test guards the construction itself, not the machine's
+ * speed, and does not depend on whether extra rounds kicked in in the real
+ * perf test today.
  */
 describe('измеритель: добор кругов и его цена', () => {
   const noop = (): void => {};
@@ -405,7 +431,7 @@ describe('перф: 20 станций × R=20 в единицах калибро
     let first: RunResult | undefined;
     let reps = 0;
     const runRep = (r: number): void => {
-      const res = simulate(net, { seed: 1, replication: r, warmup: 200, horizon: 2200 }); // ~2k сущностей
+      const res = simulate(net, { seed: 1, replication: r, warmup: 200, horizon: 2200 }); // ~2k entities
       if (first === undefined) first = res;
       reps++;
     };
@@ -413,7 +439,7 @@ describe('перф: 20 станций × R=20 в единицах калибро
 
     expectRoundsConsistent(m, reps, 20);
     const entities = first!.departures;
-    expect(entities).toBeGreaterThan(1000); // масштаб замера тот, что заявлен
+    expect(entities).toBeGreaterThan(1000); // the measurement scale is the declared one
 
     const budget = verdictBudget(K_BUDGET_TANDEM, m.rounds);
     // eslint-disable-next-line no-console
@@ -422,16 +448,17 @@ describe('перф: 20 станций × R=20 в единицах калибро
   }, 300_000);
 
   /**
-   * Вторая топология (ревью-15): тандем без буферов не измеряет ни блокировку
-   * (`tryRelease` со сканом станций), ни повторы Ф29. Регресс, локализованный там,
-   * первым тестом не ловится вовсе.
+   * A second topology: a tandem without buffers measures neither blocking
+   * (`tryRelease` with its scan over stations) nor retries. A regression
+   * localized there is not caught by the first test at all.
    *
-   * Горизонт вшестеро длиннее, чем у тандема (13 200 против 2200), и порция
-   * калибровки крупнее. Причина — ЗАМЕРЕННАЯ (см. п. «г» в шапке): с исходными
-   * числами (горизонт 2200, порция 55 000 событий) репликация занимала ~8 мс, а
-   * порция ~5 мс — на таких отрезках квант планировщика Windows виден целиком, и
-   * K гулял 1.15…1.69 при пороге 1.75, то есть тест был на волосок от ложного
-   * красного под нагрузкой.
+   * The horizon is six times longer than for the tandem (13 200 versus 2200),
+   * and the calibration portion is larger. The reason is MEASURED (see item (d)
+   * in the header): with the original numbers (horizon 2200, a portion of 55 000
+   * events) a replication took ~8 ms and a portion ~5 ms — on such stretches the
+   * Windows scheduler quantum is fully visible, and K wandered 1.15…1.69 against
+   * a threshold of 1.75, i.e. the test was a hair away from a false red under
+   * load.
    */
   it('сеть с блокировкой и повторами тоже укладывается в бюджет', () => {
     const net: NetworkCfg = {
@@ -460,7 +487,7 @@ describe('перф: 20 станций × R=20 в единицах калибро
     const m = stableK(runRep, 20, CAL_EVENTS_LIGHT, K_BUDGET_BLOCKING);
     expectRoundsConsistent(m, reps, 20);
 
-    // повторы и блокировка реально работают — иначе замерялась бы не та физика
+    // retries and blocking really work — otherwise the wrong physics would be measured
     expect(first!.retry.attempts).toBeGreaterThan(0);
     expect(first!.stations.find((s) => s.id === 'A')!.blockedShare + first!.dlqCount).toBeGreaterThan(0);
 
@@ -471,21 +498,22 @@ describe('перф: 20 станций × R=20 в единицах калибро
   }, 300_000);
 
   /**
-   * Ф21: телеметрия — НАБЛЮДЕНИЕ, и оно не должно заметно менять то, на что смотрят.
+   * Telemetry is OBSERVATION, and it must not noticeably change what is observed.
    *
-   * Здесь тоже чередование, и вдобавок ПОРЯДОК внутри пары меняется через раз:
-   * при фиксированном порядке первый прогон пары систематически платит за мусор
-   * второго. Замер перекоса на одном и том же коде: фиксированный порядок ×1.17,
-   * чередующийся ×1.13.
+   * Interleaving is used here too, and in addition the ORDER within a pair
+   * alternates: with a fixed order the first run of a pair systematically pays
+   * for the garbage of the second. Measured skew on the same code: fixed order
+   * ×1.17, alternating ×1.13.
    *
-   * ⚠ Порог 1.15 в прежней редакции был поставлен по НЕВЕРНОМУ замеру. Прежний
-   * (последовательный) харнесс на неизменном коде выдавал ×0.901, ×1.115 и ×1.289
-   * в трёх прогонах подряд — размах 43%, и в комментарии осталась удачная выборка
-   * («×0.97 … ×1.01, цена тонет в шуме»). Честный замер по 40 парам с чередованием
-   * порядка: 3c51b75 → ×1.12, cb8d01b → ×1.15, HEAD → ×1.18 … ×1.23. То есть
-   * телеметрия НИКОГДА не была бесплатной: у неё свой проход нарезки по бакетам
-   * по всем станциям. Порог 1.35 держит запас 10% к худшей наблюдённой базе и
-   * краснеет, если цена наблюдения вырастет примерно вдвое (0.21 → 0.42).
+   * ⚠ The threshold 1.15 of an earlier version was set from a WRONG measurement.
+   * The earlier (sequential) harness on unchanged code produced ×0.901, ×1.115
+   * and ×1.289 in three runs in a row — a 43% range, and a lucky sample was left
+   * in the comment ("×0.97 … ×1.01, the cost drowns in noise"). An honest
+   * measurement over 40 pairs with alternating order on three successive engine
+   * versions: ×1.12, ×1.15, and ×1.18 … ×1.23 for the latest. So telemetry was
+   * NEVER free: it has its own pass slicing into buckets over all stations. The
+   * threshold 1.35 keeps a 10% margin to the worst observed baseline and goes
+   * red if the cost of observation roughly doubles (0.21 → 0.42).
    */
   it('телеметрия стоит не дороже +35% ко времени прогона', () => {
     const services = Array.from({ length: 20 }, () => ({ kind: 'lognormal' as const, mean: 0.8, cv: 0.5 }));
@@ -512,10 +540,10 @@ describe('перф: 20 станций × R=20 в единицах калибро
       }
       return on / off;
     };
-    round(40); // прогрев
-    // минимум, а не медиана — по той же причине, что и в stableK
+    round(40); // warm-up
+    // the minimum, not the median — for the same reason as in stableK
     const ratio = Math.min(round(40), round(40), round(40));
-    expect(sawSeries).toBe(true); // телеметрия действительно включалась, а не игнорировалась
+    expect(sawSeries).toBe(true); // telemetry was really on, not ignored
     // eslint-disable-next-line no-console
     console.log(`   [perf] телеметрия (bucket=10): ×${ratio.toFixed(3)} (бюджет ${TELEMETRY_BUDGET})`);
     expect(ratio).toBeLessThan(TELEMETRY_BUDGET);

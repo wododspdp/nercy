@@ -1,11 +1,11 @@
 /**
- * Ф51-Б1 — замки на РАСПРЕДЕЛЕНИЕ (гистограмма, CDF, P99, максимум, доля за SLO,
- * форма хвоста, резервуарная подвыборка).
+ * Regression tests for the DISTRIBUTION block (histogram, CDF, P99, maximum,
+ * share beyond SLO, tail shape, reservoir sampling).
  *
- * ⚠ ДИСЦИПЛИНА ФАЗЫ: квантиль НЕ проверяется квантилем. Каждый замок здесь
- * сверяется с НЕЗАВИСИМЫМ маршрутом — теоретическим квантилем известного
- * распределения, теоретической асимметрией логнормали (`3c + c³`), прямым
- * пересчётом доли по отсортированной копии в самом тесте.
+ * ⚠ DISCIPLINE: a quantile is NOT verified by a quantile. Every test here checks
+ * against an INDEPENDENT route — the theoretical quantile of a known
+ * distribution, the theoretical skewness of a lognormal (`3c + c³`), a direct
+ * recount of the share over a sorted copy inside the test itself.
  */
 import { describe, it, expect } from 'vitest';
 import { mulberry32 } from './rng.js';
@@ -16,7 +16,7 @@ import {
   leadDistribution, DEFAULT_HIST_BINS, HIST_BINS_MAX, STATION_RESERVOIR_MAX,
 } from './distribution.js';
 
-/** Выборка из известного распределения — материал для независимых оракулов. */
+/** A sample from a known distribution — material for the independent oracles. */
 function draw(kind: 'exponential' | 'lognormal', n: number, seed: number, mean: number, cv = 1): number[] {
   const rng = mulberry32(seed);
   const d = kind === 'exponential' ? { kind, mean } as const : { kind, mean, cv } as const;
@@ -30,7 +30,7 @@ describe('Ф51-Б1 квантили: сверка с ТЕОРИЕЙ, а не с�
   const s = summarize(xs);
 
   it('p50/p90/p95/p99 экспоненты совпадают с ln(1/(1−q)) — четыре РАЗНЫХ числа', () => {
-    // ⚠ сцена не вырождена: величины отличаются в 6.6 раза от края до края
+    // ⚠ the scene is not degenerate: the values differ by a factor of 6.6 end to end
     const theory: Array<[number, number]> = [
       [s.p50, Math.LN2],            // 0.6931
       [s.p90, Math.log(10)],        // 2.3026
@@ -38,7 +38,7 @@ describe('Ф51-Б1 квантили: сверка с ТЕОРИЕЙ, а не с�
       [s.p99, Math.log(100)],       // 4.6052
     ];
     for (const [got, want] of theory) expect(Math.abs(got - want) / want).toBeLessThan(0.02);
-    expect(s.p99 / s.p50).toBeGreaterThan(6); // p99 и p50 действительно РАЗНЫЕ
+    expect(s.p99 / s.p50).toBeGreaterThan(6); // p99 and p50 really are DIFFERENT
   });
 
   it('mean и sd экспоненты — оба 1 (не подменены друг другом)', () => {
@@ -50,7 +50,7 @@ describe('Ф51-Б1 квантили: сверка с ТЕОРИЕЙ, а не с�
     let m = -Infinity;
     for (const x of xs) if (x > m) m = x;
     expect(s.max).toBe(m);
-    expect(s.max).toBeGreaterThan(s.p99 * 2); // максимум и p99 — далеко не одно и то же
+    expect(s.max).toBeGreaterThan(s.p99 * 2); // the maximum and p99 are far from the same thing
   });
 
   it('tailRatio — это ИМЕННО p99/p50 (для экспоненты ≈ ln100/ln2 = 6.64)', () => {
@@ -61,9 +61,10 @@ describe('Ф51-Б1 квантили: сверка с ТЕОРИЕЙ, а не с�
 
 describe('Ф51-Б1 асимметрия: независимый оракул — теория логнормали 3c + c³', () => {
   /**
-   * Для логнормали с коэффициентом вариации c асимметрия РОВНО `3c + c³`.
-   * Три РАЗНЫХ c дают три РАЗНЫХ ответа (0.927 / 2.016 / 4.000) — на одинаковых
-   * cv замок был бы вырожденным и пережил бы почти любую мутацию формулы.
+   * For a lognormal with coefficient of variation c the skewness is EXACTLY
+   * `3c + c³`. Three DIFFERENT c give three DIFFERENT answers (0.927 / 2.016 /
+   * 4.000) — with equal cv the test would be degenerate and would survive almost
+   * any mutation of the formula.
    */
   it.each([
     [0.3, 0.9 + 0.027],
@@ -87,52 +88,53 @@ describe('Ф51-Б1 асимметрия: независимый оракул —
 
   it('нет данных = NaN: n<3 и нулевой разброс не дают выдуманного числа', () => {
     /*
-     * Замок на `n > 2` РАБОЧИЙ: при n = 2 третий момент тождественно ноль
-     * (`(−d)³ + d³ = 0`), поэтому мутант `n > 2 → n > 1` вернул бы честный ноль
-     * вместо NaN — и покраснел бы здесь. «Симметрично» и «нечем судить» — разные
-     * ответы, и подменять второе первым нельзя.
+     * The `n > 2` check is LIVE: at n = 2 the third moment is identically zero
+     * (`(−d)³ + d³ = 0`), so the mutant `n > 2 → n > 1` would return a genuine
+     * zero instead of NaN — and turn red here. "Symmetric" and "nothing to judge
+     * by" are different answers, and the second must not be replaced by the first.
      */
     expect(summarize([1, 5]).skewness).toBeNaN();
     expect(summarize([7]).skewness).toBeNaN();
     expect(summarize([]).skewness).toBeNaN();
     /*
-     * 🔴 РЕВЬЮ: прежде здесь стоял охранник `varPop > 0` и комментарий «мутация
-     * varPop > 0 → true оживляет второй конъюнкт: деление на ноль». Комментарий
-     * был НЕВЕРЕН, а замок ВАКУУМЕН: при нулевом разбросе `m3` тоже ноль, обе
-     * ветки давали NaN, и мутант выживал всегда. Охранник снят, а замок теперь
-     * проверяет РЕЗУЛЬТАТ на нулевом разбросе — что 0/0 действительно доходит до
-     * вызывающего как NaN, а не как ноль и не как Infinity.
+     * 🔴 There used to be a guard `varPop > 0` here with the comment "the
+     * mutation varPop > 0 → true revives the second conjunct: division by zero".
+     * The comment was WRONG and the test VACUOUS: at zero spread `m3` is zero
+     * too, both branches gave NaN, and the mutant always survived. The guard was
+     * removed, and the test now checks the RESULT at zero spread — that 0/0
+     * really reaches the caller as NaN, not as zero and not as Infinity.
      */
     const flat = summarize([3, 3, 3, 3, 3]);
     expect(flat.skewness).toBeNaN();
-    expect(flat.skewness).not.toBe(0);        // «ноль» читался бы как «симметрично»
+    expect(flat.skewness).not.toBe(0);        // a "zero" would read as "symmetric"
     expect(flat.skewness).not.toBe(Infinity);
-    expect(summarize([3, 3, 3, 3, 3]).sd).toBe(0); // а вот разброс тут ИЗМЕРЕН и он ноль
-    // sd: одно наблюдение — разброса НЕТ как величины, а не «ноль»
+    expect(summarize([3, 3, 3, 3, 3]).sd).toBe(0); // whereas the spread here IS MEASURED and it is zero
+    // sd: a single observation — the spread does NOT exist as a quantity, rather than being "zero"
     expect(summarize([7]).sd).toBeNaN();
     expect(summarize([7]).mean).toBe(7);
   });
 
   /**
-   * 🔴 РЕВЬЮ (выживший мутант). `sd` не был заперт ВООБЩЕ: мутант
-   * `Math.sqrt(m2/(n−1))` → `Math.sqrt(m2/n)` пережил все 111 замков блока,
-   * потому что единственная проверка стояла на выборке в 500 000 точек, где
-   * разница между n и n−1 — пятый знак. `sd` при этом уходит в `lead-dist.csv`.
+   * 🔴 A surviving mutant. `sd` was not pinned AT ALL: the mutant
+   * `Math.sqrt(m2/(n−1))` → `Math.sqrt(m2/n)` survived every test of the block,
+   * because the only check ran on a sample of 500 000 points, where the
+   * difference between n and n−1 is in the fifth digit. Yet `sd` goes into the
+   * exported lead-time distribution.
    */
   it('sd — ВЫБОРОЧНОЕ СКО (знаменатель n−1), и это видно на маленькой выборке', () => {
-    // [0, 10]: m2 = 50. n−1 ⇒ √50 = 7.0711; популяционное n ⇒ √25 = 5
+    // [0, 10]: m2 = 50. n−1 ⇒ √50 = 7.0711; population n ⇒ √25 = 5
     expect(summarize([0, 10]).sd).toBeCloseTo(Math.SQRT2 * 5, 12);
     expect(summarize([0, 10]).sd).not.toBeCloseTo(5, 6);
-    // [2, 4, 4, 4, 5, 5, 7, 9]: m2 = 32, n = 8 ⇒ n−1 даёт √(32/7) = 2.13809
+    // [2, 4, 4, 4, 5, 5, 7, 9]: m2 = 32, n = 8 ⇒ n−1 gives √(32/7) = 2.13809
     const xs = [2, 4, 4, 4, 5, 5, 7, 9];
     expect(summarize(xs).sd).toBeCloseTo(Math.sqrt(32 / 7), 12);
-    expect(summarize(xs).sd).not.toBeCloseTo(Math.sqrt(32 / 8), 6); // 2.0 у мутанта
-    // и оба ответа реально различимы: расхождение больше 6 %
+    expect(summarize(xs).sd).not.toBeCloseTo(Math.sqrt(32 / 8), 6); // 2.0 for the mutant
+    // and the two answers are really distinguishable: the gap exceeds 6 %
     expect(Math.abs(summarize(xs).sd - 2) / 2).toBeGreaterThan(0.06);
   });
 
   it('tailRatio при нулевой середине — NaN, а не Infinity', () => {
-    // 96 % нулей ⇒ p50 = 0, но p99 > 0: делить нельзя, и «бесконечный хвост» тут ложь
+    // 96 % zeros ⇒ p50 = 0 but p99 > 0: division is impossible, and "an infinite tail" would be a lie here
     const xs = new Array<number>(9600).fill(0).concat(new Array<number>(400).fill(5));
     const s = summarize(xs);
     expect(s.p50).toBe(0);
@@ -156,7 +158,7 @@ describe('Ф51-Б1 гистограмма и CDF', () => {
     const sorted = [...xs].sort((a, b) => a - b);
     expect(h.lo).toBe(sorted[0]);
     expect(h.hi).toBe(sorted[sorted.length - 1]);
-    // мутация «убрать edges[bins-1] = hi» оставляет максимум ЗА гистограммой
+    // the mutation "remove edges[bins-1] = hi" leaves the maximum BEYOND the histogram
     expect(h.edges[h.edges.length - 1]).toBe(h.hi);
     expect(h.width).toBeCloseTo((h.hi - h.lo) / 50, 12);
   });
@@ -180,46 +182,48 @@ describe('Ф51-Б1 гистограмма и CDF', () => {
   });
 
   /**
-   * 🔴 РЕВЬЮ: ДОК ОБЕЩАЛ «≤», А КОД СЧИТАЛ «<».
+   * 🔴 THE DOC PROMISED "≤" WHILE THE CODE COMPUTED "<".
    *
-   * Замок выше стоял на НЕПРЕРЫВНОЙ экспоненте, где вероятность попасть ровно на
-   * границу корзины равна нулю, — поэтому он зеленел при обеих конвенциях и не
-   * проверял ничего. Репро дефекта: `histogram([0,1,2,3,4], 4)` давал
-   * `cdf = [0.2, 0.4, 0.6, 1]` (доля СТРОГО меньше границы), тогда как док
-   * обещал `[0.4, 0.6, 0.8, 1]`. На тех же данных при пороге 2 `slo.csv`
-   * печатал «уложились 60 %» (`v > threshold`), а CDF на границе — 40 %.
+   * The test above ran on a CONTINUOUS exponential, where the probability of
+   * landing exactly on a bin edge is zero — so it was green under both
+   * conventions and checked nothing. Repro of the defect:
+   * `histogram([0,1,2,3,4], 4)` gave `cdf = [0.2, 0.4, 0.6, 1]` (the share
+   * STRICTLY below the edge), whereas the doc promised `[0.4, 0.6, 0.8, 1]`. On
+   * the same data with threshold 2 the SLO report said "60 % within"
+   * (`v > threshold`) while the CDF at the edge said 40 %.
    *
-   * Здесь данные ДИСКРЕТНЫЕ и попадают на границы ТОЧНО.
+   * Here the data are DISCRETE and land on the edges EXACTLY.
    */
   it('на границе корзины наблюдение идёт ВЛЕВО: cdf = доля ≤ границы', () => {
     const d = histogram([0, 1, 2, 3, 4], 4);
     expect(d.edges).toEqual([1, 2, 3, 4]);
-    // 0 и 1 → первая корзина [0,1]; 2 → (1,2]; 3 → (2,3]; 4 → (3,4]
+    // 0 and 1 → the first bin [0,1]; 2 → (1,2]; 3 → (2,3]; 4 → (3,4]
     expect(d.counts).toEqual([2, 1, 1, 1]);
     expect(d.cdf).toEqual([0.4, 0.6, 0.8, 1]);
-    // мутация `ceil(…)−1` → `floor(…)` даёт [1,1,1,2] и cdf [0.2,0.4,0.6,1]
+    // the mutation `ceil(…)−1` → `floor(…)` gives [1,1,1,2] and cdf [0.2,0.4,0.6,1]
     expect(d.counts[0]).not.toBe(1);
   });
 
   /**
-   * 🔴 ИНВАРИАНТ, РАДИ КОТОРОГО КОНВЕНЦИЯ И ВЫБРАНА: на пороге, совпавшем с
-   * границей корзины, «доля за порогом» и «единица минус CDF» — ОДНО ЧИСЛО.
-   * Пока они расходились, экран и `slo.csv` спорили друг с другом на ровном
-   * месте, и понять, который врёт, было нельзя.
+   * 🔴 THE INVARIANT THE CONVENTION WAS CHOSEN FOR: at a threshold coinciding
+   * with a bin edge, "the share beyond the threshold" and "one minus the CDF"
+   * are ONE NUMBER. While they diverged, the screen and the SLO report
+   * contradicted each other for no reason, and there was no telling which one
+   * was wrong.
    */
   it('1 − cdf(граница) РАВНА доле за порогом до последнего бита', () => {
     const vals = [0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 5, 8];
     const sorted = [...vals].sort((a, b) => a - b);
-    const g = histogram(sorted, 8); // lo=0, hi=8, width=1 ⇒ границы целые
+    const g = histogram(sorted, 8); // lo=0, hi=8, width=1 ⇒ integer edges
     for (let i = 0; i < g.edges.length; i++) {
       const t = g.edges[i]!;
       const s = sloShare(vals, t, vals.length);
       expect(1 - g.cdf[i]!, `порог ${t}`).toBeCloseTo(s.overAmongCompleted, 12);
     }
-    // сцена не вырождена: на первой границе (1) за порогом 9 из 12, на последней — ноль
+    // the scene is not degenerate: at the first edge (1) 9 of 12 are beyond the threshold, at the last — zero
     expect(1 - g.cdf[0]!).toBeCloseTo(9 / 12, 12);
     expect(1 - g.cdf[g.cdf.length - 1]!).toBe(0);
-    // и попадания РОВНО на границу в сцене есть — иначе инвариант проверяет пустоту
+    // and the scene does have hits EXACTLY on an edge — otherwise the invariant tests nothing
     expect(vals.filter((v) => g.edges.includes(v))).not.toHaveLength(0);
   });
 
@@ -257,26 +261,26 @@ describe('Ф51-Б1 доля за SLO: ЗНАМЕНАТЕЛЬ НАЗЫВАЕТС�
 
   it('«за порогом» — строго БОЛЬШЕ порога; равные порогу не нарушители', () => {
     expect(sloShare(xs, 7, 10).over).toBe(3); // 8, 9, 10
-    expect(sloShare(xs, 10, 10).over).toBe(0); // мутация > → ≥ дала бы 1
+    expect(sloShare(xs, 10, 10).over).toBe(0); // the mutation > → ≥ would give 1
     expect(sloShare(xs, 0, 10).over).toBe(10);
   });
 
   it('два знаменателя: по ДОШЕДШИМ и по ВСЕМ ПРИШЕДШИМ (верхняя граница)', () => {
-    // пришло 20, дошло 10 ⇒ 10 «пропавших» засчитаны нарушителями в худшем случае
+    // 20 arrived, 10 completed ⇒ the 10 "missing" ones are counted as violators in the worst case
     const s = sloShare(xs, 7, 20);
     expect(s.completed).toBe(10);
     expect(s.arrived).toBe(20);
     expect(s.notCompleted).toBe(10);
     expect(s.overAmongCompleted).toBeCloseTo(3 / 10, 12);
     expect(s.overAmongArrivedWorstCase).toBeCloseTo(13 / 20, 12);
-    // метрика по выжившим ВДВОЕ оптимистичнее — ради этого разрыва поле и заведено
+    // the survivor metric is TWICE as optimistic — this gap is why the field exists
     expect(s.overAmongArrivedWorstCase).toBeGreaterThan(s.overAmongCompleted * 2);
   });
 
   it('ушедших больше, чем пришло (окно ≠ когорта) — граница НЕ уезжает ниже факта', () => {
-    // мутация «убрать Math.max(0, notCompleted)» даёт долю МЕНЬШЕ честной
+    // the mutation "remove Math.max(0, notCompleted)" gives a share BELOW the true one
     const s = sloShare(xs, 7, 8);
-    expect(s.notCompleted).toBe(-2); // отрицательное значение публикуется как есть
+    expect(s.notCompleted).toBe(-2); // the negative value is published as is
     expect(s.overAmongArrivedWorstCase).toBeCloseTo(3 / 8, 12);
     expect(s.overAmongArrivedWorstCase).toBeGreaterThan(s.overAmongCompleted);
   });
@@ -312,16 +316,16 @@ describe('Ф51-Б1 резервуар: равновероятная подвыб
     expect(s.values).toHaveLength(CAP);
     expect(s.seen).toBe(N);
     expect(s.capacity).toBe(CAP);
-    // и это НЕ первые и НЕ последние CAP значений
+    // and these are NEITHER the first NOR the last CAP values
     expect(s.values.every((v) => v < CAP)).toBe(false);
     expect(s.values.every((v) => v >= N - CAP)).toBe(false);
   });
 
   it('выборка РАВНОВЕРОЯТНА: по децилям поток покрыт ровно, а не краями', () => {
     /*
-     * Оракул независимый: у равновероятной выборки из 1..N каждый дециль обязан
-     * получить ≈10 % значений. Мутация «брать последние CAP» даёт 100 % в
-     * последнем дециле, «брать первые» — 100 % в первом; обе видны сразу.
+     * An independent oracle: for a uniform sample from 1..N every decile must
+     * get ≈10 % of the values. The mutation "take the last CAP" gives 100 % in
+     * the last decile, "take the first" — 100 % in the first; both show at once.
      */
     const deciles = new Array<number>(10).fill(0);
     let sum = 0;
@@ -337,7 +341,7 @@ describe('Ф51-Б1 резервуар: равновероятная подвыб
     }
     expect(total).toBe(300 * CAP);
     for (const d of deciles) expect(Math.abs(d / total - 0.1)).toBeLessThan(0.01);
-    // среднее выборки ≈ среднему потока (N−1)/2 = 9999.5
+    // sample mean ≈ the stream mean (N−1)/2 = 9999.5
     expect(Math.abs(sum / total - (N - 1) / 2) / ((N - 1) / 2)).toBeLessThan(0.02);
   });
 
