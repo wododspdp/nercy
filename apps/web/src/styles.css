@@ -1,83 +1,83 @@
 /*
- * Слой токенов. Роли, а не хексы: файл — единственное место, где живут цвет,
- * шкала и ритм. Числа контраста в комментариях — замер (scratchpad/contrast.mjs,
- * WCAG 2.1 relative luminance), а не подбор на глаз.
+ * The token layer. Roles, not hex values: this file is the only place where colour,
+ * scale and rhythm live. The contrast numbers in comments are measured
+ * (WCAG 2.1 relative luminance), not picked by eye.
  *
- * Порог: текст ≥4.5:1, крупный ≥3:1. Статусный цвет НИКОГДА не единственный
- * носитель смысла (WCAG 1.4.1) — рядом обязателен значок и подпись.
+ * Threshold: text ≥4.5:1, large text ≥3:1. A status colour is NEVER the only
+ * carrier of meaning (WCAG 1.4.1) — an icon and a label next to it are mandatory.
  *
- * Базовый кегль 15px и минимум 13px в интерфейсе — требование единственного
- * пользователя (дислексия), а не вкус. 11px в продукте не остаётся нигде.
+ * The 15px base size and the 13px minimum in the interface are a requirement of the only
+ * user (dyslexia), not taste. 11px stays nowhere in the product.
  */
 
 :root {
-  /* ── поверхности ── */
-  --plane: #f4f5f2;          /* фон приложения */
-  --surface: #fcfcfb;        /* лист, панель */
-  --surface-sunken: #eeefea; /* вложенный блок, полоса-подложка */
+  /* ── surfaces ── */
+  --plane: #f4f5f2;          /* app background */
+  --surface: #fcfcfb;        /* sheet, panel */
+  --surface-sunken: #eeefea; /* nested block, backing strip */
   --surface-raised: #ffffff;
 
-  /* ── чернила ── контраст против --surface */
+  /* ── ink ── contrast against --surface */
   --ink: #131313;            /* 18.10:1 */
-  --ink-2: #4a4a46;          /* 8.67:1 — вторичный текст */
-  --ink-3: #6e6c66;          /* 5.11:1 — приглушённый, всё ещё ≥4.5 */
+  --ink-2: #4a4a46;          /* 8.67:1 — secondary text */
+  --ink-3: #6e6c66;          /* 5.11:1 — muted, still ≥4.5 */
 
-  /* ── линии ── */
-  --line: #dedcd4;           /* волосяная: разделитель, не носит смысла */
-  --line-strong: #b6b3a8;    /* граница поля ввода: 2.2:1, форма + фокус несут смысл */
+  /* ── lines ── */
+  --line: #dedcd4;           /* hairline: a divider, carries no meaning */
+  --line-strong: #b6b3a8;    /* input field border: 2.2:1, shape + focus carry the meaning */
 
-  /* ── акцент: ровно один ── */
-  --accent: #1c5cab;         /* 6.46:1 текстом, 6.63:1 белым по нему */
+  /* ── accent: exactly one ── */
+  --accent: #1c5cab;         /* 6.46:1 as text, 6.63:1 for white on it */
   --accent-ink: #ffffff;
-  --accent-wash: #e8f0fb;    /* подложка выбранного */
+  --accent-wash: #e8f0fb;    /* backing of the selected item */
   --accent-line: #a9c6ea;
 
-  /* ── статус: текст (≥4.5:1) ── */
+  /* ── status: text (≥4.5:1) ── */
   --good-text: #046904;      /* 6.76:1 */
-  --caution-text: #8a6d00;   /* 4.79:1 — ступень между «норма» и «предупреждение» */
+  --caution-text: #8a6d00;   /* 4.79:1 — the step between "normal" and "warning" */
   --warn-text: #7a5a06;      /* 6.21:1 */
   --serious-text: #9a4a10;   /* 6.09:1 */
   --crit-text: #b02020;      /* 6.66:1 */
 
-  /* ── статус: марка/заливка (≥3:1, всегда со значком) ── */
+  /* ── status: mark/fill (≥3:1, always with an icon) ── */
   --good-mark: #0ca30c;
   --warn-mark: #d99400;
   --serious-mark: #ec835a;
   --crit-mark: #d03b3b;
 
-  /* ── статус: подложки плашек ── */
+  /* ── status: badge backings ── */
   --good-wash: #eaf6ea;   --good-line: #b9dfb9;
   --warn-wash: #fdf6e3;   --warn-line: #e8d49a;
   --crit-wash: #fdeeee;   --crit-line: #efc0c0;
   --info-wash: #eef1f6;   --info-line: #d3d9e4;
 
-  /* ── ряды данных: фиксированный порядок, без цикла ── */
+  /* ── data series: a fixed order, no cycling ── */
   --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
   --s5: #e87ba4; --s6: #008300; --s7: #4a3aa7; --s8: #e34948;
 
-  /* ── шкала кегля ── */
-  --t-note: 13px;   /* минимум в продукте */
+  /* ── type scale ── */
+  --t-note: 13px;   /* minimum in the product */
   --t-body: 15px;
   --t-lead: 17px;
   --t-h3: 17px;
   --t-h2: 22px;
-  --t-num: 26px;    /* число, ради которого экран существует */
+  --t-num: 26px;    /* the number the screen exists for */
   --t-hero: 34px;
 
-  /* ── ритм ── */
+  /* ── rhythm ── */
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
-  /* Радиусы крупнее на ступень: 6/10/14 читались как «сетка 2015-го».
-     Шкала остаётся одной — никаких разовых значений в компонентах. */
+  /* Radii are one step larger: 6/10/14 read as a "2015 grid".
+     The scale stays single — no one-off values in components. */
   --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
   --r-pill: 999px;
 
-  /* цель нажатия: минимум по DoD фазы 42 */
+  /* tap target: the project minimum */
   --tap: 34px;
 
-  /* Тень со СМЕЩЕНИЕМ и мягким размытием (ореол без смещения — украшение). */
+  /* A shadow with an OFFSET and a soft blur (a halo without an offset is decoration). */
   --shadow-1: 0 1px 2px rgba(19, 19, 19, 0.05), 0 6px 16px rgba(19, 19, 19, 0.05);
   --shadow-2: 0 2px 6px rgba(19, 19, 19, 0.06), 0 12px 32px rgba(19, 19, 19, 0.08);
-  --ring: 0 0 0 3px rgba(28, 92, 171, 0.22);   /* фокус: кольцо, а не прыжок рамки */
+  --ring: 0 0 0 3px rgba(28, 92, 171, 0.22);   /* focus: a ring, not a jump of the border */
 
   color-scheme: light;
 }
@@ -94,23 +94,23 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* ── типографика ────────────────────────────────────────────────── */
+/* ── typography ────────────────────────────────────────────────── */
 
 h1, h2, h3, h4 { line-height: 1.25; margin: 0 0 var(--sp-2); font-weight: 650; }
 h2 { font-size: var(--t-h2); letter-spacing: -0.01em; }
 h3 { font-size: var(--t-h3); }
 p { margin: 0 0 var(--sp-2); }
 
-/* Пояснение к элементу. Мельче основного, но не мельче 13px. */
+/* An explanation of an element. Smaller than body text, but not below 13px. */
 .note { font-size: var(--t-note); line-height: 1.45; color: var(--ink-2); }
 .muted { color: var(--ink-3); }
 .lead { font-size: var(--t-lead); line-height: 1.5; color: var(--ink-2); max-width: 68ch; }
 .big { font-size: var(--t-num); font-weight: 700; letter-spacing: -0.02em; }
-/* Колонки чисел выравниваются по разряду — иначе сравнивать нечем. */
+/* Number columns align by digit position — otherwise there is nothing to compare. */
 .num { font-variant-numeric: tabular-nums; }
 
-/* Заголовок панели: обычный регистр. Капслок теряет форму слова и читается
-   медленнее — при дислексии это не мелочь. */
+/* Panel heading: normal case. All caps lose the word shape and read
+   slower — with dyslexia that is not a detail. */
 .panel h3, .sec-title {
   font-size: var(--t-note);
   font-weight: 650;
@@ -120,7 +120,7 @@ p { margin: 0 0 var(--sp-2); }
   text-transform: none;
 }
 
-/* ── контролы ───────────────────────────────────────────────────── */
+/* ── controls ───────────────────────────────────────────────────── */
 
 button {
   font: inherit;
@@ -130,8 +130,8 @@ button {
   min-height: var(--tap);
   padding: 0 12px;
   border-radius: var(--r-sm);
-  /* Вторичная кнопка — плоская: жёсткая рамка у каждой кнопки давала рябь из
-     прямоугольников. Граница осталась волосяной, вес держит фон. */
+  /* The secondary button is flat: a hard border on every button produced a ripple of
+     rectangles. The border stays a hairline, the background carries the weight. */
   border: 1px solid var(--line);
   background: var(--surface-sunken);
   color: var(--ink);
@@ -153,7 +153,7 @@ button.primary:hover:not(:disabled) { background: #164a8c; border-color: #164a8c
 button.go { background: var(--good-text); color: #fff; border-color: var(--good-text); box-shadow: var(--shadow-1); }
 button.go:hover:not(:disabled) { background: #035303; border-color: #035303; }
 button.sel { background: var(--accent-wash); border-color: var(--accent); color: var(--accent); }
-/* Компактная кнопка внутри плотных строк — но не ниже цели нажатия. */
+/* A compact button inside dense rows — but not below the tap target. */
 button.tiny { min-height: 28px; padding: 0 8px; font-size: var(--t-note); }
 
 input, select, textarea {
@@ -176,7 +176,7 @@ input::placeholder, textarea::placeholder { color: var(--ink-3); }
 
 label { font-size: var(--t-note); }
 
-/* ── раскладка ──────────────────────────────────────────────────── */
+/* ── layout ──────────────────────────────────────────────────── */
 
 .app {
   display: grid;
@@ -202,7 +202,7 @@ label { font-size: var(--t-note); }
 .row { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-1) 0; }
 .stack { display: flex; flex-direction: column; gap: var(--sp-2); }
 
-/* Лист документа: ширина чтения, не ширина колонки. */
+/* Document sheet: reading width, not column width. */
 .sheet {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -211,7 +211,7 @@ label { font-size: var(--t-note); }
   box-shadow: var(--shadow-1);
 }
 
-/* ── плашки: подложка + линия + значок, цвет никогда не один ─────── */
+/* ── badges: backing + line + icon, colour is never alone ─────── */
 
 .callout {
   border-radius: var(--r-md);
@@ -241,7 +241,7 @@ label { font-size: var(--t-note); }
   color: var(--ink-2);
 }
 
-/* ── таблицы данных ─────────────────────────────────────────────── */
+/* ── data tables ─────────────────────────────────────────────── */
 
 table.data { width: 100%; border-collapse: collapse; font-size: var(--t-note); }
 table.data th {
@@ -260,7 +260,7 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 ul { margin: var(--sp-1) 0; padding-left: 20px; }
 li { margin: 3px 0; }
 
-/* ── узлы холста ────────────────────────────────────────────────── */
+/* ── canvas nodes ────────────────────────────────────────────────── */
 
 .stnode { border: 2px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface-raised); min-width: 138px; padding: var(--sp-2) var(--sp-3); box-shadow: var(--shadow-1); }
 .stnode.sel { outline: 3px solid var(--accent); }
@@ -271,7 +271,7 @@ li { margin: 3px 0; }
 .io { padding: var(--sp-2) var(--sp-3); border-radius: 999px; background: var(--surface-sunken); border: 1px solid var(--line-strong); font-size: var(--t-note); }
 .status { font-weight: 600; }
 
-/* ── навигация приложения ───────────────────────────────────────── */
+/* ── app navigation ───────────────────────────────────────── */
 
 .topbar {
   display: flex;
@@ -283,7 +283,7 @@ li { margin: 3px 0; }
   flex-wrap: wrap;
 }
 .navgroup { display: flex; align-items: center; gap: var(--sp-1); }
-/* Подпись группы вкладок — то, что делает ряд из 11 читаемым. */
+/* The tab group label — what makes a row of 11 readable. */
 .navgroup > .navgroup-label {
   font-size: var(--t-note);
   color: var(--ink-3);
@@ -306,7 +306,7 @@ li { margin: 3px 0; }
   font-weight: 650;
 }
 
-/* И1б (06.11): слева — имя продукта (ведёт к схеме) и открытая сеть; вкладки рабочего окна нет. */
+/* On the left — the product name (leads to the scheme) and the open network; there is no workspace tab. */
 .brand {
   display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent;
   padding: 0 6px; min-height: 32px; color: var(--ink); font-weight: 700; letter-spacing: -0.01em; cursor: pointer;
@@ -319,7 +319,7 @@ li { margin: 3px 0; }
 }
 .back-to-schema { color: var(--accent); font-weight: 600; }
 
-/* И1 (05.11): справа — подсказки и меню «📖 Справочник ▾»; одно рабочее окно слева. */
+/* On the right — hints and the "📖 Reference ▾" menu; one workspace on the left. */
 .topbar__right { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); }
 .navmenu { position: relative; }
 .navmenu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 32px; white-space: nowrap; }
@@ -341,10 +341,10 @@ li { margin: 3px 0; }
 .navmenu__item:hover { background: var(--surface-sunken); }
 .navmenu__item[aria-current='page'] { background: var(--accent); color: var(--accent-ink); font-weight: 650; }
 
-/* Проверка 17.09 (живой Chrome, 390px): переносясь по группам, меню занимало
-   ≈56 % первого экрана — до задачи надо было листать. На узком экране меню —
-   ОДНА строка с прокруткой ВНУТРИ себя; страница вбок не едет (min-width: 0 +
-   overflow-x на самом меню), подписи групп остаются. */
+/* Checked in live Chrome at 390px: wrapping by groups, the menu took
+   ≈56 % of the first screen — one had to scroll to reach the task. On a narrow screen the menu is
+   ONE row that scrolls INSIDE itself; the page does not move sideways (min-width: 0 +
+   overflow-x on the menu itself), the group labels stay. */
 @media (max-width: 640px) {
   .topbar {
     flex-wrap: nowrap;
@@ -358,27 +358,27 @@ li { margin: 3px 0; }
   .navgroup { flex: 0 0 auto; }
   .navgroup + .navgroup { padding-left: var(--sp-2); }
   .navtab { white-space: nowrap; }
-  /* И1: на телефоне шапка без длинных подписей — кнопка меню не уезжает за край */
+  /* on a phone the header has no long labels — the menu button does not go off the edge */
   .topbar__wide { display: none; }
   .navmenu__body { position: fixed; top: 44px; right: 8px; left: auto; max-width: calc(100vw - 16px); }
 }
 
-/* ── раскладка Конструктора ─────────────────────────────────────────
-   Ревью Ф42 (MED-4): колонки были заданы инлайном фиксированными пикселями и
-   не имели ни одного брейкпоинта. При 768px на холст сети оставалось 116px —
-   конструктор физически нерабочий, а замер DoD этого не видел, потому что мерил
-   только 1280 и 1920. Раскладка вынесена сюда, чтобы точки перелома были одним
-   местом, а не свойством конкретного JSX. */
+/* ── Constructor layout ─────────────────────────────────────────
+   The columns used to be set inline in fixed pixels and
+   had no breakpoint at all. At 768px the network canvas was left with 116px —
+   the constructor was physically unusable, and the measurement did not see it because it measured
+   only 1280 and 1920. The layout is moved here so that the breakpoints are one
+   place, not a property of a particular JSX. */
 
 .sandbox-grid {
   display: grid;
-  /* Слева — что я настраиваю (задача, узлы, поля узла), справа — что получилось
-     (показатели и графики), по центру — схема. Раньше настройки и отчёты делили
-     одну правую колонку, и она была лентой из восемнадцати панелей. */
+  /* On the left — what I configure (task, nodes, node fields), on the right — what came out
+     (metrics and charts), in the centre — the scheme. Earlier settings and reports shared
+     one right column, and it was a ribbon of eighteen panels. */
   grid-template-columns: 300px minmax(0, 1fr) 392px;
-  /* Явные области вместо авто-потока: слева задача НАД настройками, схема и
-     показатели тянутся на обе строки. Авто-поток раскидывал бы их по порядку в
-     разметке, и любая новая панель сверху сдвигала бы всю сетку. */
+  /* Explicit areas instead of auto-flow: on the left the task is ABOVE the settings, the scheme and
+     the metrics span both rows. Auto-flow would scatter them in markup
+     order, and any new panel on top would shift the whole grid. */
   grid-template-areas:
     'bar bar bar'
     'chal chal chal'
@@ -393,33 +393,33 @@ li { margin: 3px 0; }
 @media (max-width: 1240px) {
   .sandbox-grid { grid-template-columns: 208px minmax(0, 1fr) 320px; }
 }
-/* Ниже этой ширины трёх колонок не бывает: холсту нужна ширина, а не остаток.
-   Панели уезжают под холст, страница начинает прокручиваться вертикально.
-   `grid-column: 1 / -1` обязателен: верхние панели заданы как `1 / 4`, и без
-   сброса они растягивают несуществующие колонки, схлопывая холст в 2px —
-   замер поймал ровно это. */
+/* Below this width there are no three columns: the canvas needs width, not a remainder.
+   The panels move under the canvas, the page starts to scroll vertically.
+   `grid-column: 1 / -1` is mandatory: the top panels are set as `1 / 4`, and without
+   the reset they stretch non-existing columns, collapsing the canvas to 2px —
+   a measurement caught exactly this. */
 
-/* ── интервал: геометрия, а не скобки ───────────────────────────── */
+/* ── interval: geometry, not brackets ───────────────────────────── */
 
 .interval { display: inline-flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; }
 .interval-plot { display: block; flex: none; }
 
-/* ── слой пояснений ──────────────────────────────────────────────────
-   Владелец: «подсказки очень полезные, но если я понимаю как работает, это
-   мешает». Пояснение — отдельный СЛОЙ (`.hint`), который гасится целиком
-   переключателем в шапке. Гаснут только ОБЪЯСНЕНИЯ: предупреждения, ошибки и
-   оговорки к вердикту класс `hint` не носят и остаются на экране всегда. */
+/* ── the explanation layer ──────────────────────────────────────────────────
+   The owner: hints are very useful, but once you understand how it works they
+   get in the way. An explanation is a separate LAYER (`.hint`) that is switched off as a whole
+   by the toggle in the header. Only EXPLANATIONS go dark: warnings, errors and
+   caveats to the verdict do not carry the `hint` class and always stay on screen. */
 :root[data-hints='off'] .hint { display: none; }
 .hints-toggle { margin-left: auto; }
 @media (max-width: 640px) { .hints-toggle { margin-left: var(--sp-2); } }
 
-/* ── вкладки показателей ─────────────────────────────────────────────
-   Правая колонка была лентой из 18 панелей: чтобы найти график, приходилось
-   прочитать всё. Вкладка — ориентир; панель вне активной вкладки не
-   монтируется, поэтому графики не считаются ради колонки, в которую не смотрят. */
+/* ── metric tabs ─────────────────────────────────────────────
+   The right column was a ribbon of 18 panels: to find a chart one had to
+   read everything. A tab is a landmark; a panel outside the active tab is not
+   mounted, so charts are not computed for a column nobody looks at. */
 .tabs {
   display: flex;
-  flex-wrap: wrap;   /* уехавшая в прокрутку вкладка — потерянная вкладка (замер CDP: «Выгрузка» обрезана) */
+  flex-wrap: wrap;   /* a tab that scrolled away is a lost tab (measured via CDP: the export tab was cut off) */
   gap: 2px;
   scrollbar-width: thin;
   padding: 3px;
@@ -430,7 +430,7 @@ li { margin: 3px 0; }
 }
 .tab {
   flex: 0 0 auto;
-  min-height: var(--tap);   /* цель нажатия: 30px были ниже порога проекта */
+  min-height: var(--tap);   /* tap target: 30px was below the project threshold */
   padding: 0 10px;
   border: 1px solid transparent;
   background: transparent;
@@ -447,9 +447,9 @@ li { margin: 3px 0; }
   font-weight: 650;
 }
 
-/* ── строка настройки узла ───────────────────────────────────────────
-   Поле — это пара «что крутим» + «чем меряется», а не подпись из имени поля
-   объекта. Сетка держит колонку контролов ровной: числа под числами. */
+/* ── node setting row ───────────────────────────────────────────
+   A field is a pair "what we turn" + "what it is measured in", not a label made from the name of an object
+   field. The grid keeps the column of controls even: numbers under numbers. */
 .field {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -467,8 +467,8 @@ li { margin: 3px 0; }
 .field__code {
   grid-area: code;
   justify-self: start;
-  /* 12px ниже минимума продукта (13px, дислексия) — и это ИМЯ ПОЛЯ в выгрузке,
-     а не подпись для чтения: оно живёт в подсказке при наведении. */
+  /* 12px is below the product minimum (13px, dyslexia) — and this is the FIELD NAME in the export,
+     not a label for reading: it lives in the hover hint. */
   font-size: var(--t-note);
   color: var(--ink-3);
   background: var(--surface-sunken);
@@ -476,10 +476,10 @@ li { margin: 3px 0; }
   padding: 0 4px;
 }
 
-/* ── шапка задачи: цель и шаг ────────────────────────────────────────
-   Панель начиналась с выпадающего списка и текста условия: «что сейчас делать»
-   приходилось выводить самому. Заголовок, цель числами и шаг — первое, что
-   читается сверху. */
+/* ── task header: goal and step ────────────────────────────────────────
+   The panel used to start with a dropdown and the statement text: "what to do now"
+   had to be worked out by the reader. The heading, the goal in numbers and the step are the first thing
+   read from the top. */
 .task-head { margin-top: var(--sp-3); }
 .task-head__title { font-size: var(--t-h3); line-height: 1.3; margin: 0 0 var(--sp-2); font-weight: 700; }
 .goal { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--t-note); color: var(--ink-2); }
@@ -517,7 +517,7 @@ li { margin: 3px 0; }
 .steps__item--on .steps__num { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .steps__hint { margin-top: var(--sp-2); font-size: var(--t-note); line-height: 1.45; color: var(--ink-2); }
 
-/* Условие задачи — текст на чтение: длина строки и межстрочный интервал как у прозы. */
+/* The task statement is text for reading: line length and line spacing as for prose. */
 .task-narrative {
   margin-top: var(--sp-3);
   font-size: var(--t-body);
@@ -526,22 +526,22 @@ li { margin: 3px 0; }
   color: var(--ink);
 }
 
-/* Пустое состояние: говорит, ЧТО появится и ЧЕМ его вызвать. */
+/* Empty state: says WHAT will appear and HOW to trigger it. */
 .empty { border-style: dashed; background: var(--surface-sunken); }
 .empty b { font-size: var(--t-note); }
 
-/* Верхние полосы рабочего экрана: это инструмент, а не заголовок раздела —
-   до перекроя они съедали 200px первого экрана (замер CDP 1512×900). */
+/* The top strips of the workspace: this is a tool, not a section heading —
+   before the rework they consumed 200px of the first screen (measured via CDP at 1512×900). */
 .sandbox-grid > .panel { padding: var(--sp-2) var(--sp-3); }
 .sandbox-grid > .panel .row { margin: 0; }
 
-/* ── узкий экран: сначала ЗАДАЧА, потом схема, потом показатели ───────
-   Замер CDP 17.09 (390px): первым экраном шли seed/репликации и полоса
-   челленджа, а условие задачи и шаг уезжали под них. Порядок чтения на телефоне
-   задаётся не порядком в разметке (он подчинён сетке десктопа), а `order`. */
-/* Узкий экран: одна колонка. Два блока с этой же точкой перелома были слиты —
-   раздельные правила для одной ширины прятали друг друга (один задавал сетку,
-   другой порядок), и замок читал первый из них, не видя порядка. */
+/* ── narrow screen: first the TASK, then the scheme, then the metrics ───────
+   Measured via CDP at 390px: the first screen showed seed/replications and the challenge
+   strip, while the task statement and the step went below them. The reading order on a phone
+   is set not by markup order (it follows the desktop grid) but by `order`. */
+/* Narrow screen: one column. Two blocks with this same breakpoint were merged —
+   separate rules for one width hid each other (one set the grid,
+   the other the order), and the lock test read the first of them without seeing the order. */
 @media (max-width: 1020px) {
   .sandbox-grid {
     display: flex;
@@ -550,34 +550,34 @@ li { margin: 3px 0; }
     overflow-y: auto;
   }
   .sandbox-grid > .sandbox-side { overflow: visible; }
-  /* столбец распадается: его дети становятся элементами общего порядка */
+  /* the column dissolves: its children become items of the common order */
   .sandbox-grid > .sandbox-left { display: contents; }
   .sandbox-grid > .sandbox-left > .sandbox-side--task { order: 1; }
   .sandbox-grid > .center { order: 2; height: 58vh; }
-  /* Инструменты прогона стоят СРАЗУ ЗА СХЕМОЙ: ревью 17.09 замерило, что при
-     порядке «показатели раньше инструментов» кнопка «▶ Прогон схемы» уезжала
-     на 597px ниже схемы, а пустое состояние звало нажать её «вверху». */
+  /* The run tools stand RIGHT AFTER THE SCHEME: a measurement showed that with
+     the "metrics before tools" order the scheme run button went
+     597px below the scheme, while the empty state told the user to press it "at the top". */
   .sandbox-grid > .work-bar { order: 3; }
   .sandbox-grid > .sandbox-left > .sandbox-side--settings { order: 4; }
   .sandbox-grid > .sandbox-side--results { order: 5; }
   .sandbox-grid > .panel { order: 6; }
   .sandbox-grid > .challenge-bar { order: 7; }
-  /* выключатель подсказок на телефоне был за правым краем прокрутки меню (x=1082 при экране 390) */
+  /* the hints toggle on a phone was beyond the right edge of the menu scroll (x=1082 on a 390 screen) */
   .hints-toggle { order: -1; }
 }
 
-/* Области сетки рабочего экрана (десктоп). Порядок в разметке больше ничего не
-   решает — решает роль блока. */
+/* The grid areas of the workspace (desktop). Markup order no longer decides
+   anything — the role of the block does. */
 @media (min-width: 1021px) {
   .sandbox-grid > .work-bar { grid-area: bar; }
-  /* прочие полосы («чем оплачена сборка») — ИМЕНОВАННОЙ строкой над рабочей зоной.
-     Без неё авто-размещение уводило панель в неявную строку ПОД холст: замер
-     ревью 17.09 — assembly.top=844 при высоте окна 900, то есть у самого края. */
+  /* the other strips ("what the join was paid with") — as a NAMED row above the working area.
+     Without it auto-placement moved the panel into an implicit row BELOW the canvas: measured —
+     assembly.top=844 at a window height of 900, i.e. at the very edge. */
   .sandbox-grid > .panel:not(.work-bar):not(.challenge-bar) { grid-area: extra; }
   .sandbox-grid > .challenge-bar { grid-area: chal; }
-  /* Слева один прокручиваемый столбец: задача СВЕРХУ, настройки под ней.
-     Двумя строками сетки это ломалось — строка настроек схлопывалась в 0
-     (замер CDP: высота 0 при задаче 581px), потому что задача съедала `auto`. */
+  /* On the left one scrollable column: the task ON TOP, the settings under it.
+     As two grid rows this broke — the settings row collapsed to 0
+     (measured via CDP: height 0 with a 581px task), because the task consumed `auto`. */
   .sandbox-grid > .sandbox-left {
     grid-area: left;
     display: flex;
@@ -589,18 +589,18 @@ li { margin: 3px 0; }
   .sandbox-grid > .sandbox-side--results { grid-area: results; }
 }
 
-/* Таблица в узкой колонке показателей: заголовки переносятся, отступы уже —
-   замер CDP: «Результат (DES | аналитика)» уезжала за край 392px. */
+/* A table in the narrow metrics column: headings wrap, paddings are narrower —
+   measured via CDP: the result table (DES | analytics) went beyond the 392px edge. */
 .sandbox-side--results table.data th { padding: 4px var(--sp-1); white-space: normal; line-height: 1.25; }
 .sandbox-side--results table.data td { padding: 5px var(--sp-1); }
-/* Ячейка таблицы в слое подсказок гаснет как ячейка, а не как блок: `display:none`
-   на `td` схлопнул бы колонку целиком вместе с заголовком — это и нужно. */
+/* A table cell in the hints layer goes dark as a cell, not as a block: `display:none`
+   on a `td` collapses the whole column together with its heading — which is what is needed. */
 :root[data-hints='off'] td.hint, :root[data-hints='off'] th.hint { display: none; }
 
-/* ── шапка управления ────────────────────────────────────────────────
-   Один ряд органов вместо четырёх ярусов (замер CDP: 295px до содержимого).
-   Числа прогона стоят В РЯДУ, а не строкой ниже: раньше их читали отдельно от
-   кнопки, которая их родила. */
+/* ── control header ────────────────────────────────────────────────
+   One row of controls instead of four tiers (measured via CDP: 295px down to the content).
+   The run numbers stand IN THE ROW, not a line below: earlier they were read apart from
+   the button that produced them. */
 .appbar { padding: var(--sp-2) var(--sp-3); }
 .appbar__row {
   display: flex;
@@ -608,8 +608,8 @@ li { margin: 3px 0; }
   gap: var(--sp-2);
   flex-wrap: wrap;
 }
-/* Статус — ОДНА строка: длинное сообщение переносило ряд органов (замер
-   ревью 18.09: 34→76px, минус 111px рабочей высоты). Полный текст — в подсказке. */
+/* The status is ONE line: a long message used to wrap the row of controls (measured:
+   34→76px, minus 111px of working height). The full text is in the hint. */
 .appbar__status {
   color: var(--ink-2);
   font-weight: 600;
@@ -619,7 +619,7 @@ li { margin: 3px 0; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* числа прогона — своей строкой во всю ширину шапки */
+/* the run numbers — on their own line across the full width of the header */
 .appbar__numbers { min-width: 0; margin-top: var(--sp-1); }
 .appbar__numbers > div { margin: 0; }
 .appbar__issues { margin-top: var(--sp-1); }
@@ -630,13 +630,13 @@ li { margin: 3px 0; }
   text-decoration: underline dotted;
 }
 
-/* Органы второго плана: тот же размер цели нажатия, меньше визуального веса. */
+/* Secondary controls: the same tap target size, less visual weight. */
 button.icon { background: transparent; border-color: transparent; color: var(--ink-2); padding: 0 8px; }
 button.icon:hover:not(:disabled) { background: var(--surface-sunken); border-color: var(--line); box-shadow: none; }
 
-/* ── всплывающий блок настроек (details/summary, без библиотеки) ──────
-   Параметры прогона меняются редко: в ряду они занимали место постоянно, а
-   нужны раз в сессию. Открывается одним кликом и закрывается им же. */
+/* ── settings popup block (details/summary, no library) ──────
+   Run parameters change rarely: in the row they took space permanently, while
+   they are needed once a session. Opens with one click and closes with the same one. */
 .pop { position: relative; }
 .pop__btn {
   display: inline-flex;
@@ -655,9 +655,9 @@ button.icon:hover:not(:disabled) { background: var(--surface-sunken); border-col
 .pop__btn::-webkit-details-marker { display: none; }
 .pop__btn:hover { background: var(--surface-raised); border-color: var(--line-strong); }
 .pop[open] > .pop__btn { background: var(--accent-wash); border-color: var(--accent-line); color: var(--accent); }
-/* Раскрытие СДВИГАЕТ содержимое, а не накрывает его: всплывающий слой закрывал
-   вход в челлендж (297×34px) и строку чисел прогона — орган под ним становился
-   недоступен (замер ревью 18.09). */
+/* Opening SHIFTS the content instead of covering it: a popup layer used to cover
+   the challenge entry (297×34px) and the row of run numbers — the control under it became
+   unreachable (measured). */
 .pop[open] { flex: 1 1 100%; }
 .pop__body {
   margin-top: var(--sp-2);
@@ -670,21 +670,21 @@ button.icon:hover:not(:disabled) { background: var(--surface-sunken); border-col
 }
 .pop__field { display: flex; align-items: center; gap: var(--sp-2); white-space: nowrap; color: var(--ink-2); }
 
-/* ── меню разделов: тише и плотнее ─────────────────────────────────── */
+/* ── section menu: quieter and denser ─────────────────────────────────── */
 .topbar { padding: var(--sp-1) var(--sp-3); gap: var(--sp-3); }
 .navgroup > .navgroup-label { font-size: 12px; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-3); }
 .navtab { border-radius: var(--r-pill); }
 .navtab[aria-current='page'] { box-shadow: var(--shadow-1); }
 
-/* Полоса «в условиях задачи» — строка состояния, а не блок: в шапке она
-   занимала 64px из 178px (замер CDP). Текст и органы те же. */
+/* The "under the task conditions" strip is a status line, not a block: in the header it
+   took 64px of 178px (measured via CDP). The text and the controls are the same. */
 .bounds-bar {
   margin: 0 0 var(--sp-2);
   padding: var(--sp-1) var(--sp-2);
   border-radius: var(--r-sm);
 }
 .bounds-bar .row { margin: 0; gap: var(--sp-2); flex-wrap: nowrap; }
-/* та же причина: полоса границ задачи росла на вторую строку */
+/* the same reason: the task bounds strip grew to a second line */
 .bounds-bar .note, .bounds-bar > .row > span:not(:last-child) {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -693,34 +693,34 @@ button.icon:hover:not(:disabled) { background: var(--surface-sunken); border-col
 }
 .bounds-bar button { min-height: 28px; padding: 0 8px; }
 
-/* Числа прогона в шапке: плотная строка, перенос внутри себя. */
+/* The run numbers in the header: a dense line that wraps inside itself. */
 .appbar__numbers { line-height: 1.35; }
 .appbar__numbers .row { margin: 0; gap: var(--sp-1) var(--sp-3); }
 
-/* Вход в челлендж — тонкая строка, пока он не запущен. */
+/* The challenge entry is a thin line until it is started. */
 .challenge-bar:not([open]) { padding: var(--sp-1) var(--sp-3); }
-/* Вход в челлендж внутри шапки: своя панель ему там не нужна. */
+/* The challenge entry inside the header: it does not need its own panel there. */
 .appbar__row > .challenge-bar { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .appbar__row > .challenge-bar > summary { min-height: var(--tap); display: inline-flex; align-items: center; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-sunken); }
 .appbar__row > .challenge-bar[open] { display: block; flex: 1 1 100%; }
 
-/* Таблица показателей: заголовки не слипаются, строка подсвечивается под курсором. */
+/* Metrics table: headings do not stick together, the row is highlighted under the cursor. */
 .sandbox-side--results table.data th,
 .sandbox-side--results table td { padding-right: var(--sp-2); }
 .sandbox-side--results table tr:hover td { background: var(--surface-sunken); }
 .sandbox-side--results table td.n, .sandbox-side--results table td:not(:first-child) { white-space: nowrap; }
 
-/* Панель задачи: выбор и генерация — одной строкой, без лишнего воздуха. */
+/* Task panel: selection and generation in one line, without extra air. */
 .sandbox-side--task .panel > .row:first-of-type { margin-top: 0; }
 .task-pick { display: flex; gap: var(--sp-2); align-items: center; margin-top: var(--sp-2); }
 .task-pick select { flex: 1 1 auto; min-width: 0; }
 .task-pick button { flex: 0 0 auto; }
 
-/* Цели нажатия из замера ревью 18.09: 28px у «применить к задаче», 17px у «ещё N». */
+/* Tap targets from a measurement: 28px for "apply to the task", 17px for "N more". */
 .bounds-bar button { min-height: 30px; }
 .appbar__more { display: inline-block; min-height: 24px; padding: 2px 4px; }
 
-/* ── Проектировщик (Ф-П1): четыре зоны на одном холсте ─────────────── */
+/* ── Designer: four zones on one canvas ─────────────── */
 .designer {
   position: relative;
   display: grid;
@@ -756,7 +756,7 @@ button.icon:hover:not(:disabled) { background: var(--surface-sunken); border-col
 @media (max-width: 1240px) {
   .designer { grid-template-columns: 220px minmax(0, 1fr) 320px; }
 }
-/* Узкий экран: боковые зоны свёрнуты, холст на всю ширину; зона выезжает поверх по кнопке. */
+/* Narrow screen: the side zones are collapsed, the canvas takes the full width; a zone slides over on a button. */
 @media (max-width: 1020px) {
   .designer { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'bar' 'sidebtns' 'canvas'; grid-template-rows: auto auto minmax(360px, 1fr); }
   .designer-sidebtns { grid-area: sidebtns; display: flex; gap: var(--sp-2); justify-content: space-between; }
@@ -770,10 +770,10 @@ button.icon:hover:not(:disabled) { background: var(--surface-sunken); border-col
   .designer--side-inspector .designer-insp { right: 0; }
 }
 
-/* ── Проектировщик (Ф-П2): кольца слоёв и карточки ─────────────────── */
-/* ── И5: узел-линза Проектировщика ──────────────────────────────────
-   Фиксированная ширина (не растёт на соседа), акцент — полоса слева цветом зоны
-   активного слоя, а не рамка-кольцо; в «Сводке» — точки слоёв. */
+/* ── Designer: layer rings and cards ─────────────────── */
+/* ── the Designer lens node ──────────────────────────────────
+   Fixed width (does not grow into its neighbour), the accent is a strip on the left in the zone colour
+   of the active layer, not a ring border; in the "Summary" — layer dots. */
 .lensnode {
   width: 250px; box-sizing: border-box; position: relative;
   background: var(--surface-raised); border: 1px solid var(--line); border-radius: 10px;
@@ -790,15 +790,15 @@ button.icon:hover:not(:disabled) { background: var(--surface-sunken); border-col
 .lensnode--key { box-shadow: 0 0 0 2px var(--crit-text), var(--shadow-1); }
 .lensnode__head { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
 .lensnode__id { font-weight: 700; color: var(--ink); flex: none; }
-/* владелец 09.11: название шага видно целиком — переносится на строки, не режется многоточием
-   (высоту карточки с перенесённым названием учитывает разведение узлов, logic/canvas-spacing.ts) */
+/* the step name is visible in full — it wraps onto lines and is not cut with an ellipsis
+   (the height of a card with a wrapped name is accounted for by node spacing, logic/canvas-spacing.ts) */
 .lensnode__title { color: var(--ink-2); white-space: normal; overflow-wrap: anywhere; min-width: 0; line-height: 1.25; }
 .lensnode__params { color: var(--ink-3); font-size: 11.5px; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .lensnode__lines { margin: 6px 0 0; padding-top: 6px; border-top: 1px solid var(--line); display: grid; gap: 2px; }
 .lensnode__line { display: flex; justify-content: space-between; gap: 8px; }
 .lensnode__line dt { color: var(--ink-2); display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* аудит MED-1: длинное значение (причина «⛔ данные слоя») режется многоточием, а не выдавливает подпись в ноль;
-   подпись не сжимается (до 70% строки) — полное значение в подсказке (title) */
+/* a long value (the reason of a blocked layer-data line) is cut with an ellipsis instead of squeezing the label to zero;
+   the label does not shrink (up to 70% of the line) — the full value is in the hint (title) */
 .lensnode__line dt { flex: 0 0 auto; max-width: 70%; }
 .lensnode__line dd { margin: 0; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .lensnode__dots { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
@@ -811,7 +811,7 @@ button.icon:hover:not(:disabled) { background: var(--surface-sunken); border-col
 .lensnode__sec { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .lensnode__sec .lensnode__lines { margin: 2px 0 0; padding-top: 0; border-top: 0; }
 .lensnode__sec-head { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 650; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.03em; }
-/* И5: боковой узел — пунктир цветом слоя, «вне физики» */
+/* a side node — a dashed line in the layer colour, "outside physics" */
 .sidenode { width: 210px; box-sizing: border-box; background: var(--surface); border: 1.5px dashed var(--line-strong); border-radius: 10px; padding: 7px 10px; font-size: 12.5px; cursor: pointer; }
 .sidenode.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sidenode__kind { font-size: 10.5px; font-weight: 650; letter-spacing: 0.02em; }
@@ -820,14 +820,14 @@ button.icon:hover:not(:disabled) { background: var(--surface-sunken); border-col
 .side-editor { display: grid; gap: 8px; }
 .side-editor__field { display: grid; gap: 4px; font-size: var(--t-note); }
 .side-editor__links { display: grid; gap: 4px; }
-/* И5: «+» — добавить линзу к текущей */
+/* "+" — add a lens to the current one */
 .dtab-wrap { position: relative; }
 .dtab__plus { position: absolute; right: 6px; top: 6px; z-index: 1; min-height: 22px; min-width: 22px; padding: 0 6px; border-radius: 999px; font-size: 12px; line-height: 1; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); }
 .dtab__plus[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .dtab-wrap--extra > .dtab { box-shadow: inset 3px 0 0 var(--accent); }
 .lensnode__loop { margin-top: 6px; color: var(--ink-2); font-size: 11.5px; }
 .node-layers__item--gone { color: var(--crit-text); }
-/* И6: связи — живые, кликабельные */
+/* links are live and clickable */
 .react-flow__edge.edge-flow { cursor: pointer; }
 .react-flow__edge.edge-flow:hover .react-flow__edge-path { filter: drop-shadow(0 0 2px rgba(37, 99, 235, 0.45)); }
 .react-flow__edge.edge-flow .react-flow__edge-textbg { stroke: var(--line); stroke-width: 1; }
@@ -835,7 +835,7 @@ button.icon:hover:not(:disabled) { background: var(--surface-sunken); border-col
 .edge-card > div { display: flex; justify-content: space-between; gap: 10px; font-size: var(--t-note); }
 .edge-card dt { color: var(--ink-2); }
 .edge-card dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
-/* И6: компактная строка линзы у невыбранного узла */
+/* the compact lens line of an unselected node */
 .lensnode__row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; min-height: 19px; }
 .lensnode__row:first-of-type { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .lensnode__row-name { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 650; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; }
@@ -861,7 +861,7 @@ button.icon:hover:not(:disabled) { background: var(--surface-sunken); border-col
 .layer-sec__field { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: var(--sp-1) 0; }
 .layer-sec__field > span { display: flex; flex-direction: column; }
 
-/* ── Проектировщик (фаза 3): переменные ───────────────────────────── */
+/* ── Designer: variables ───────────────────────────── */
 .vars-strict__group { margin-bottom: var(--sp-2); }
 .vars-strict__item { display: block; width: 100%; text-align: left; margin: 2px 0; }
 .vars-editor textarea, .vars-editor input:not([type='checkbox']) { width: 100%; max-width: 280px; }
@@ -880,7 +880,7 @@ button.icon:hover:not(:disabled) { background: var(--surface-sunken); border-col
 .vars-why { flex: 1 0 100%; }
 .vars-inherited { font-size: var(--t-note); color: var(--ink-3); border: 1px dashed var(--line-strong); border-radius: var(--r-pill); padding: 0 8px; }
 
-/* ── Блок 2: раскладка Проектировщика (вкладки, панель инструментов, компактный инспектор) ── */
+/* ── Designer layout (tabs, toolbar, compact inspector) ── */
 .dtabs { display: flex; flex-direction: column; gap: var(--sp-2); }
 .dtabs__list { display: flex; flex-direction: column; gap: var(--sp-1); }
 .dtab {
@@ -910,22 +910,22 @@ button.icon:hover:not(:disabled) { background: var(--surface-sunken); border-col
 .designer--v2 .layer-secs { display: flex; flex-direction: column; gap: var(--sp-1); }
 .drawer--bottom { top: auto; left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); width: auto; height: min(52vh, 560px); }
 @media (max-width: 1020px) { .drawer--bottom { height: 70vh; } }
-/* узкий экран: ряд кнопок «Слои / Инспектор» — поверх выезжающих панелей, иначе панель накрывала свою кнопку закрытия */
+/* narrow screen: the "Layers / Inspector" button row is above the sliding panels, otherwise a panel covered its own close button */
 @media (max-width: 1020px) {
   .designer-sidebtns { position: relative; z-index: 16; }
-  /* панель ложится в ячейку холста (сетка), а не от верха раздела — не наезжает на инструменты */
+  /* the panel sits in the canvas cell (grid), not from the top of the section — it does not overlap the tools */
   .designer--v2.designer--side-layers .designer-layers,
   .designer--v2.designer--side-inspector .designer-insp { grid-area: canvas; position: relative; top: auto; bottom: auto; overflow: auto; align-self: stretch; }
   .designer--v2.designer--side-layers .designer-layers { justify-self: start; }
   .designer--v2.designer--side-inspector .designer-insp { justify-self: end; }
 }
 
-/* ══ И6 (06.11): современный вид Проектировщика и шапки ══════════════════
-   Владелец: «интерфейс устаревший — сделать красивее древней программы»,
-   «некоторые места перегружены или корявые». Спокойное светлое полотно,
-   белые панели с тонкой рамкой, инструменты «как в Фотошопе» (иконка над
-   подписью, без рамок, группы через разделители), компактные вкладки слоёв,
-   холст шире. Только переопределения — прежние правила и замки не тронуты. */
+/* ══ the modern look of the Designer and the header ══════════════════
+   The owner asked for an interface that does not look dated and for less
+   overloaded or clumsy places. A calm light canvas,
+   white panels with a thin border, tools laid out like in a graphics editor (an icon above
+   a label, no borders, groups separated by dividers), compact layer tabs,
+   a wider canvas. Overrides only — the earlier rules and lock tests are untouched. */
 :root {
   --canvas-bg: #f5f6f8;
   --panel-line: #e4e7ec;
@@ -980,10 +980,10 @@ body { background: var(--canvas-bg); }
 .lensnode:hover { box-shadow: 0 2px 4px rgba(16, 24, 40, 0.06), 0 10px 24px rgba(16, 24, 40, 0.09); }
 .io { background: #fff; border-color: var(--panel-line); box-shadow: var(--soft-shadow); }
 
-/* ══ И7: варианты «как есть / как может быть» ══ */
+/* ══ the "as is / as it could be" variants ══ */
 .designer--v2 .designer-canvas { display: flex; flex-direction: column; }
 .designer-canvas__flow { flex: 1 1 auto; min-height: 0; position: relative; }
-/* полоса — отдельной строкой над холстом, не поверх узлов (CDP 06.11: плашка закрывала верх схемы и съедала клики) */
+/* the strip is a separate row above the canvas, not over the nodes (CDP: the badge covered the top of the scheme and swallowed clicks) */
 .variant-bar {
   position: relative; margin: 8px 8px 0; align-self: flex-start; z-index: 5; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
   max-width: calc(100% - 16px); background: #fff;
@@ -1003,9 +1003,9 @@ body { background: var(--canvas-bg); }
 .lensnode__diff--changed { background: #fff4e5; color: #b45309; }
 .lensnode__diff--new { background: #e8f5ee; color: #166534; }
 
-/* ══ У2: происхождение чисел ══ */
+/* ══ provenance of numbers ══ */
 .param-marks { display: grid; gap: 6px; margin: 6px 0; }
-/* П3: редакторы механизмов в окне «Схема» */
+/* mechanism editors in the "Scheme" window */
 .mech { border-top: 1px dashed var(--line); padding: 4px 0; display: grid; gap: 4px; }
 .mech__row { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: var(--t-note); }
 .mech__row > span:first-child { min-width: 96px; color: var(--muted, #64748b); }
@@ -1022,14 +1022,14 @@ body { background: var(--canvas-bg); }
 .param-marks__row[data-tag='assumed'] .param-marks__name { color: #b45309; }
 .param-marks__range { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; }
 .param-marks__range input { width: 80px; }
-/* Б3: источники числа — вид, роль, дата, заметка */
+/* sources of a number — kind, role, date, note */
 .param-marks__sources { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
 .param-marks__chip { display: inline-flex; gap: 4px; align-items: center; padding: 1px 6px; border: 1px solid var(--line); border-radius: 10px; }
 .param-marks__chip button { border: 0; background: none; cursor: pointer; padding: 0 2px; }
 .param-marks__add { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .param-marks__add input { width: 120px; }
 .param-marks__add input[type='date'] { width: 130px; }
-/* А1: «Ввести число» — строкой с переносом, как форма источников; выбор числа — во всю ширину */
+/* "Enter a number" — a wrapping row, like the sources form; the number selector takes the full width */
 .enter-number { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
 .enter-number > label:first-child { flex-basis: 100%; }
 .enter-number > label:first-child { display: flex; gap: 6px; align-items: center; min-width: 0; }
@@ -1039,7 +1039,7 @@ body { background: var(--canvas-bg); }
 .enter-number input[type='date'] { width: 130px; }
 .enter-number input[type='checkbox'] { width: auto; }
 .enter-number .note, .enter-number .mech__err { flex-basis: 100%; }
-/* А2: утверждения — форма строкой с переносом, лента списком; фраза во всю ширину */
+/* claims — the form is a wrapping row, the feed is a list; the phrase takes the full width */
 .claims__form { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
 .claims__form .claims__text { flex-basis: 100%; }
 .claims__form select[aria-label='о каком числе'] { flex: 1 1 100%; min-width: 0; max-width: 100%; }
@@ -1050,7 +1050,7 @@ body { background: var(--canvas-bg); }
 .claims__list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
 .claims__list li { font-size: var(--t-note); line-height: 1.35; overflow-wrap: anywhere; }
 .claims__list li button { margin-left: 6px; }
-/* Д4: ФОТ — таблица в узкой колонке: числа вправо, поле ставки узкое */
+/* payroll — a table in a narrow column: numbers to the right, the rate field is narrow */
 .payroll { width: 100%; border-collapse: collapse; font-size: var(--t-note); }
 .payroll th, .payroll td { padding: 2px 4px; text-align: left; vertical-align: middle; }
 .payroll td:nth-child(n+2), .payroll th:nth-child(n+2) { text-align: right; }
@@ -1062,31 +1062,31 @@ body { background: var(--canvas-bg); }
 .claims__spreads li button { margin-left: 6px; }
 .claims__spreads .linklike, .claims__list .linklike { border: 0; background: none; padding: 0; margin: 0; color: var(--accent, #2563eb); cursor: pointer; text-decoration: underline; font: inherit; }
 
-/* Нижняя панель на десктопе — СТРОКА сетки, а не оверлей: холст ужимается и остаётся кликабельным
-   (раньше панель 520 px накрывала связи и обе колонки; кликнуть связь, пока она открыта, было нельзя). */
+/* The bottom panel on desktop is a grid ROW, not an overlay: the canvas shrinks and stays clickable
+   (earlier the 520 px panel covered the links and both columns; a link could not be clicked while it was open). */
 @media (min-width: 1021px) {
   .designer.designer--bottom-open {
     grid-template-areas: 'bar bar bar' 'layers canvas insp' 'bottom bottom bottom';
-    /* ревью: строка панели minmax(0, auto) — берёт только оставшееся место (на 1280×720 раньше вылезала прокрутка страницы) */
+    /* the panel row is minmax(0, auto) — it takes only the remaining space (at 1280×720 a page scroll used to appear) */
     grid-template-rows: auto minmax(240px, 1fr) minmax(0, auto);
   }
   .designer--bottom-open .drawer--bottom {
     position: static; grid-area: bottom; width: auto; height: auto; min-height: 0; max-height: 46vh; box-shadow: none;
   }
-  /* ревью: внутри панели лоток не прокручивается сам (было две прокрутки одна в другой) */
+  /* inside the panel the tray does not scroll by itself (there used to be two scrolls, one inside the other) */
   .designer--bottom-open .drawer--bottom .designer-tray { max-height: none; overflow: visible; }
 }
 
-/* С4 (06.11): ссылка из окна «Схема» в карточку Справочника — текст-ссылка, не кнопка */
+/* a link from the "Scheme" window to a Reference card — a text link, not a button */
 .reflink { all: unset; cursor: pointer; color: var(--accent); text-decoration: underline dotted; text-underline-offset: 2px; }
 .reflink:hover { text-decoration-style: solid; }
 .reflink:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 2px; }
 .reflink--icon { text-decoration: none; font-size: 0.9em; opacity: 0.75; padding: 0 2px; }
 .reflink--icon:hover { opacity: 1; }
 
-/* UX-аудит 06.11: шапка Проектировщика не прыгает. «Параметры» — поповер ПОВЕРХ холста (в Проектировщике под ним
-   только холст; в Конструкторе остаётся сдвиг — там всплывашка закрывала вход в челлендж, ревью 18.09). Органы шапки
-   не сжимаются и не переносят подписи: «▶ Прогон схемы» всегда в одну строку. */
+/* The Designer header does not jump. "Parameters" is a popover OVER the canvas (in the Designer only the canvas is
+   under it; in the Constructor the shift stays — there the popup covered the challenge entry). The header controls
+   do not shrink and do not wrap their labels: the scheme run button is always on one line. */
 .designer--v2 .dbar .pop[open] { flex: none; }
 .designer--v2 .dbar .pop__body {
   position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; margin-top: 0;
@@ -1095,7 +1095,7 @@ body { background: var(--canvas-bg); }
 .designer--v2 .dbar .dtool, .designer--v2 .dbar .pop, .designer--v2 .dbar button.go, .designer--v2 .dbar button.icon { flex: none; }
 .designer--v2 .dbar button.go, .designer--v2 .dbar .pop__btn, .designer--v2 .dbar button.icon { white-space: nowrap; }
 
-/* UX-аудит 06.11: сводка по системе — главное словами, крупно; техническая строка свёрнута */
+/* the system summary — the main thing in words, large; the technical line is collapsed */
 .ssum { display: grid; gap: 8px; }
 .ssum--empty { font-size: 13px; padding: 4px 0; }
 .ssum__list { margin: 0; display: grid; gap: 6px; }
@@ -1111,21 +1111,21 @@ body { background: var(--canvas-bg); }
 .ssum__detail > summary { cursor: pointer; font-size: 12.5px; color: var(--ink-3); }
 .ssum__detail[open] > summary { margin-bottom: 6px; }
 
-/* UX-аудит 06.11: вывод сравнения одной фразой — крупно, до таблицы */
+/* the comparison conclusion in one phrase — large, before the table */
 .sc-headline { display: grid; gap: 6px; margin-top: 10px; }
 .sc-headline__row { font-size: 15px; font-weight: 650; padding: 8px 12px; border-radius: 8px; background: var(--surface-sunken); }
 .sc-headline__row--good { background: var(--good-wash); color: var(--good-text); }
 .sc-headline__row--bad { background: var(--warn-wash); color: var(--warn-text); }
 
-/* UX-аудит 06.11: имя шага — заголовок узла, код — подпись */
+/* the step name is the node heading, the code is the caption */
 .lensnode__head--named .lensnode__title { font-weight: 700; color: var(--ink); font-size: 13.5px; }
 .lensnode__head--named .lensnode__id { font-weight: 500; color: var(--ink-3); font-size: 11px; }
 
-/* UX-аудит 07.11: «＋ шаг после» у выбранного узла — шаг добавляется прямо на холсте */
+/* "＋ step after" on the selected node — the step is added right on the canvas */
 .lensnode__add { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 6px); white-space: nowrap; font-size: 11.5px; padding: 3px 8px; border-radius: 999px; border: 1px dashed var(--accent-line); background: var(--surface-raised); color: var(--accent); cursor: pointer; z-index: 2; }
 .lensnode__add:hover { border-style: solid; background: var(--accent-wash); }
 
-/* Д3: внедрение — статьи цены перехода к варианту */
+/* rollout — the cost items of moving to the variant */
 .rollout { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 10px; }
 .rollout__variant { border: 1px solid var(--line, #e3e3e3); border-radius: 8px; padding: 8px 10px; }
 .rollout__line { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-top: 4px; }
@@ -1134,7 +1134,7 @@ body { background: var(--canvas-bg); }
 .rollout__add input { width: 110px; }
 .rollout__add input[name="label"] { width: 200px; }
 
-/* Е2: момент записи прогона на узле Проектировщика */
+/* the moment of the run recording on a Designer node */
 .lensnode__moment { font-size: 11px; margin-top: 4px; color: var(--ink-2, #444); }
 .lensnode__qbar { height: 4px; background: var(--line, #e3e3e3); border-radius: 2px; margin-top: 2px; overflow: hidden; }
 .lensnode__qbar i { display: block; height: 100%; }
