@@ -16,77 +16,80 @@ import {
   type DistributionCfg, type LeadDistribution, type WaitSample,
 } from './distribution.js';
 
-/* ───────────────────────── Конфигурация сети ───────────────────────── */
+/* ───────────────────────── Network configuration ───────────────────────── */
 
 /**
- * Ф50-Б6 — КЛАСС ЗАЯВОК. Реальная система почти всегда обслуживает несколько
- * потоков с разной ценой ожидания: VIP и обычный, инцидент и плановая заявка.
+ * ITEM CLASS. A real system almost always serves several flows with a different
+ * cost of waiting: VIP and regular, incident and planned request.
  *
- * `share` — доля потока (нормируется автоматически), `priority` — МЕНЬШЕ значит
- * важнее. Своё распределение обслуживания необязательно: без него класс
- * обслуживается так же, как задано у станции.
+ * `share` is the fraction of the flow (normalised automatically); for `priority`,
+ * LOWER means more important. A class-specific service distribution is optional:
+ * without it the class is served as configured on the station.
  *
- * ⚠ Приоритет НЕ создаёт мощность. Ускорение важного класса оплачивается
- * замедлением остальных, и сумма оплаты фиксирована законом сохранения
- * Клейнрока — это и проверяется замком.
+ * ⚠ Priority does NOT create capacity. Speeding up the important class is paid for
+ * by slowing down the others, and the total bill is fixed by Kleinrock's
+ * conservation law — a regression test checks exactly that.
  */
 export interface ClassCfg {
   id: string;
-  /** доля входного потока (нормируется по сумме) */
+  /** fraction of the arrival flow (normalised by the sum) */
   share: number;
   /**
-   * приоритет: меньше = важнее.
+   * priority: lower = more important.
    *
-   * В5: РАВНЫЙ приоритет у разных классов — не ошибка, а ОДНА общая очередь по времени
-   * прихода («вид случая»: своё время на станциях, но без обгонов). Между классами
-   * одного приоритета нет ни приоритета, ни вытеснения; порядок объявления ничего не решает.
+   * EQUAL priority across different classes is not an error: it means ONE shared queue
+   * ordered by arrival time ("case type": own service times on stations, but no overtaking).
+   * Classes of the same priority neither outrank nor preempt each other; declaration order
+   * decides nothing.
    */
   priority: number;
-  /** своё время обслуживания; без него берётся распределение станции */
+  /** class-specific service time; without it the station's distribution is used */
   service?: Dist;
   /**
-   * В5 — время «вид × станция»: id станции → распределение обслуживания класса ИМЕННО
-   * на ней. Перекрывает `service` класса на этой станции; станция без записи берёт
-   * `service` класса, а без него — своё. Ключ обязан быть станцией (проверка до прогона).
+   * "Class × station" service time: station id → service distribution of the class ON THAT
+   * station. Overrides the class `service` on that station; a station without an entry uses
+   * the class `service`, and failing that its own. The key must be a station (checked before the run).
    */
   serviceAt?: Record<string, Dist>;
   /**
-   * ПРИХОД ПО ЗАПИСИ у класса (private reference case: выдачи и приёмки опаздывают по-разному).
-   * Перекрывает `SourceCfg.appointment` для заявок этого класса.
+   * APPOINTMENT ARRIVALS per class (private reference case: pick-ups and returns run late differently).
+   * Overrides `SourceCfg.appointment` for items of this class.
    */
   appointment?: AppointmentCfg;
 }
 
-/** Пороги «опоздания к плану» по умолчанию, ч: раньше плана >1 ч, позже >3 ч, позже >12 ч (замер private reference case). */
+/** Default "lateness vs plan" thresholds, hours: earlier than plan by >1 h, later by >3 h, later by >12 h (measured in the private reference case). */
 export const APPOINTMENT_DEFAULT_THRESHOLDS: readonly number[] = [-1, 3, 12];
 
 /**
- * ПРИХОД ПО ЗАПИСИ. Поток источника (λ или профиль) порождает ПЛАНОВЫЕ времена T заявок;
- * фактический приход A = max(0, T + L), L ~ `lateness` (может быть < 0 — пришёл раньше).
- * Заявка хранит T, и движок меряет «опоздание к плану» = момент `measureAt` − T.
+ * APPOINTMENT ARRIVALS. The source flow (λ or a profile) generates the PLANNED times T of items;
+ * the actual arrival is A = max(0, T + L), L ~ `lateness` (may be < 0 — arrived early).
+ * The item keeps T, and the engine measures "lateness vs plan" = the `measureAt` moment − T.
  *
- * Отсутствие поля = поток как раньше (приход = T), ни одного нового обращения к ГСЧ и
- * ни одного нового ключа в результате — отпечатки прежних сетей бит-в-бит.
+ * No field = the flow as before (arrival = T): not a single extra RNG draw and not a single
+ * new key in the result — fingerprints of existing networks stay bit-for-bit identical.
  */
 export interface AppointmentCfg {
-  /** сдвиг прихода от плана; отрицательный — раньше плана */
+  /** arrival shift relative to the plan; negative means earlier than planned */
   lateness: ShiftDist;
   /**
-   * На каком шаге и в какой момент меряется опоздание. По умолчанию — шаг входа источника
-   * (`route`, обязан быть станцией) и `at: 'end'`: «нажатие кнопки» в CRM — это ЗАВЕРШЕНИЕ
-   * действия (выдача оформлена), а не его начало. Меряется ПЕРВЫЙ визит на шаг.
+   * At which step and at which moment lateness is measured. Default: the source's entry step
+   * (`route`, must be a station) and `at: 'end'` — "pressing the button" in a CRM marks the
+   * COMPLETION of the action (hand-over recorded), not its start. The FIRST visit to the step is measured.
    */
   measureAt?: { station: string; at: 'start' | 'end' };
   /**
-   * Пороги долей. Порог < 0 → доля «раньше плана сильнее порога» (x < порог, строго);
-   * порог ≥ 0 → доля «позже порога» (x > порог, строго). По умолчанию [−1, 3, 12].
+   * Share thresholds. Threshold < 0 → share "earlier than plan by more than the threshold"
+   * (x < threshold, strict); threshold ≥ 0 → share "later than the threshold" (x > threshold,
+   * strict). Default: [−1, 3, 12].
    */
   thresholds?: number[];
 }
 
 /**
- * Проверка записи — ОДНА на движок и на валидатор Проектировщика (диагноз до прогона и отказ
- * движка не расходятся). `route` — вход источника (шаг замера по умолчанию). `null` — годно.
+ * Appointment validation — ONE implementation shared by the engine and the Designer's validator
+ * (the pre-run diagnosis and the engine's refusal cannot diverge). `route` is the source's entry
+ * (the default measurement step). `null` means valid.
  */
 export function appointmentProblem(sp: AppointmentCfg, route: string, isStation: (id: string) => boolean): string | null {
   if (typeof sp !== 'object' || sp === null) return 'ожидался объект { lateness, measureAt?, thresholds? }';
@@ -109,22 +112,22 @@ export function appointmentProblem(sp: AppointmentCfg, route: string, isStation:
   return null;
 }
 
-/** «Опоздание к плану» по группе (класс, иначе источник) за окно одного прогона. */
+/** "Lateness vs plan" per group (class, otherwise source) over the window of one run. */
 export interface AppointmentMetrics {
-  /** id класса; у заявок без класса — id источника */
+  /** class id; for items without a class — the source id */
   id: string;
   station: string;
   at: 'start' | 'end';
-  /** заявок по записи, вошедших в систему за окно (знаменатель «сколько пришло») */
+  /** appointment items that entered the system within the window (denominator of "how many arrived") */
   arrived: number;
-  /** заявок, у которых опоздание измерено за окно (знаменатель долей) */
+  /** items whose lateness was measured within the window (denominator of the shares) */
   n: number;
   mean: number;
   p50: number;
   p95: number;
   min: number;
   max: number;
-  /** доля измеренных за каждым порогом (см. `AppointmentCfg.thresholds`); NaN при n = 0 */
+  /** share of measured items beyond each threshold (see `AppointmentCfg.thresholds`); NaN when n = 0 */
   shares: Array<{ threshold: number; share: number }>;
 }
 
@@ -132,88 +135,86 @@ export interface SourceCfg {
   id: string;
   kind: 'source';
   /**
-   * Как источник порождает поток:
-   *  • `Dist` — стационарное распределение межприхода (mean = 1/λ), как было всегда;
-   *  • `NsppSpec` (Ф25) — неоднородный пуассоновский поток с λ(t) по профилю
-   *    (расписание / волна), порождаемый прореживанием.
+   * How the source generates the flow:
+   *  • `Dist` — a stationary interarrival distribution (mean = 1/λ), the original behaviour;
+   *  • `NsppSpec` — a non-homogeneous Poisson process with λ(t) given by a profile
+   *    (schedule / wave), generated by thinning.
    *
-   * Ветка `Dist` осталась побитово прежней: она не проходит через код Ф25 вообще.
+   * The `Dist` branch is bit-for-bit unchanged: it never goes through the NSPP code at all.
    */
   interarrival: ArrivalSpec;
   /**
-   * Ф50-Б1: ТЕРПЕНИЕ клиента — сколько он готов ПРОЖДАТЬ В ОЧЕРЕДЯХ суммарно,
-   * прежде чем уйдёт не обслуженным. Отсутствие поля = сегодняшнее поведение
-   * (ждёт сколько угодно), и тогда из потока ГСЧ терпения не берётся ни одного
-   * числа — прогоны существующих сетей воспроизводятся бит-в-бит.
+   * Customer PATIENCE — how long the customer is willing to WAIT IN QUEUES in total
+   * before leaving unserved. No field = wait forever, and then not a single number is
+   * drawn from the patience RNG stream — runs of existing networks reproduce
+   * bit-for-bit.
    *
-   * Семантика — БЮДЖЕТ ОЖИДАНИЯ на всю жизнь заявки, а не на каждый узел:
-   * человек, простоявший 20 минут на первом шаге и 20 на втором, ждал 40, и
-   * притворяться, что на каждом шаге терпение начинается заново, значило бы
-   * занизить отвал ровно в сетях из нескольких очередей. Время ОБСЛУЖИВАНИЯ в
-   * бюджет не входит: начатую работу клиент не бросает (допущение Erlang A).
+   * Semantics: a WAITING BUDGET for the whole life of the item, not per node. A person
+   * who stood 20 minutes at the first step and 20 at the second has waited 40; pretending
+   * that patience restarts at every step would understate abandonment precisely in
+   * networks with several queues. SERVICE time does not count against the budget: the
+   * customer does not walk away from work already started (the Erlang A assumption).
    *
-   * 🔴 ПОПРАВКА: БЮДЖЕТ ТРАТИТСЯ ВЕЗДЕ, ГДЕ ЖДУТ НЕ ПО СВОЕЙ ВОЛЕ, А НЕ ТОЛЬКО
-   * В ОЧЕРЕДИ. Раньше таймер заводился ровно при постановке в очередь, поэтому
-   * заявка, (а) стоящая ЗАБЛОКИРОВАННОЙ на выходе узла (следующий узел не
-   * принимает из-за `inputCap`) или (б) выдерживающая ПАУЗУ BACKOFF перед
-   * повтором (Ф29), не тратила терпения ни секунды. Оба состояния — чистое
-   * ожидание клиента, и молчание о них ЗАНИЖАЕТ отвал: замер на сцене
-   * «блокировка + терпение» стоит в `patience-blocking.test.ts`.
+   * 🔴 THE BUDGET IS SPENT WHEREVER THE ITEM WAITS INVOLUNTARILY, NOT ONLY IN A QUEUE.
+   * If the timer were armed only on enqueue, an item that (a) sits BLOCKED at a node's
+   * exit (the next node does not accept because of `inputCap`) or (b) sits out a
+   * BACKOFF pause before a retry would not spend a second of patience. Both states are
+   * pure customer waiting, and ignoring them UNDERSTATES abandonment (the
+   * "blocking + patience" scenario is covered by the patience tests).
    *
-   * ⚠ ЧТО ИМЕННО ИЗМЕНИЛОСЬ, названо точно: тратится БЮДЖЕТ. Уйти прямо из
-   * блокировки заявка по-прежнему не может — она держит прибор, её работа на
-   * этом узле СДЕЛАНА, и «бросить» её значило бы отменить уже выполненный труд
-   * (то же допущение Erlang A). Пережжённый бюджет вскрывается на ближайшей
-   * очереди — там уход и происходит, мгновенно.
+   * ⚠ Precisely: what is spent is the BUDGET. An item still cannot leave directly from
+   * the blocked state — it holds the server, its work at this node is DONE, and
+   * "abandoning" would cancel labour already performed (the same Erlang A assumption).
+   * An exhausted budget surfaces at the next queue — the item leaves there, instantly.
    *
-   * ⚠ ИСКЛЮЧЕНИЕ, тоже названное: удержание запуска правилом (Ф50-Б5) терпения
-   * НЕ тратит — см. `HoldMetrics.patienceIgnored`. Верёвка управляет запуском
-   * работы, а не удержанием клиента; это другая механика, и флаг стоит рядом с
-   * её числами.
+   * ⚠ EXCEPTION: a release hold imposed by a rule does NOT spend patience — see
+   * `HoldMetrics.patienceIgnored`. The rope controls the release of work, not the
+   * holding of a customer; it is a different mechanism, and the flag sits next to its
+   * numbers.
    */
   patience?: Dist;
-  /** узел-получатель */
+  /** destination node */
   route: string;
-  /** максимум сущностей (по умолчанию без лимита) */
+  /** maximum number of entities (unlimited by default) */
   limit?: number;
   /**
-   * Ф50-Б6: классы заявок. Отсутствие поля = все заявки одинаковы, как сейчас.
-   * Класс выбирается из ОТДЕЛЬНОГО потока ГСЧ — иначе добавление классов
-   * сдвинуло бы все существующие сиды и сломало бит-в-бит воспроизводимость.
+   * Item classes. No field = all items are identical.
+   * The class is drawn from a SEPARATE RNG stream — otherwise adding classes would
+   * shift every existing seed and break bit-for-bit reproducibility.
    */
   classes?: ClassCfg[];
-  /** ПРИХОД ПО ЗАПИСИ (см. `AppointmentCfg`); у класса — своё поле перекрывает это */
+  /** APPOINTMENT ARRIVALS (see `AppointmentCfg`); a class-level field overrides this one */
   appointment?: AppointmentCfg;
 }
 
 /**
- * Задержка перед повторной попыткой.
- * `const` — фиксированная пауза; `expo` — экспоненциальный backoff `base·factor^(k-1)`
- * с потолком `cap`. `jitter:'full'` — канон Brooker (AWS): `random(0, min(cap, base·factor^(k-1)))`;
- * без джиттера упавшие клиенты возвращаются синхронными волнами.
+ * Delay before a retry attempt.
+ * `const` — a fixed pause; `expo` — exponential backoff `base·factor^(k-1)` capped at `cap`.
+ * `jitter:'full'` is the Brooker (AWS) canon: `random(0, min(cap, base·factor^(k-1)))`;
+ * without jitter failed clients come back in synchronised waves.
  */
 export type Backoff =
   | { kind: 'const'; delay: number }
   | { kind: 'expo'; base: number; factor?: number; cap?: number; jitter?: 'none' | 'full' };
 
 /**
- * Политика повторов на ребре. Проход по ребру = попытка обработки:
- * перед входом в целевой узел выдерживается `backoff`, попытки считаются на сущность,
- * исчерпание `maxAttempts` уводит сущность в `dlq` (а не «тихо теряет»).
- * Если целевой узел не принимает (полный буфер), это тоже неудачная попытка —
- * апстрим не блокируется, сущность ждёт в backoff.
+ * Retry policy on an edge. Traversing the edge = a processing attempt:
+ * `backoff` is waited out before entering the target node, attempts are counted per entity,
+ * and exhausting `maxAttempts` sends the entity to `dlq` (instead of losing it silently).
+ * If the target node does not accept (full buffer), that is a failed attempt too —
+ * upstream is not blocked, the entity waits in backoff.
  */
 export interface RetryPolicy {
   /**
-   * Максимум ПРОХОДОВ по этому ребру; на следующем сущность уходит в DLQ.
-   * Для петли отказов (`A → A`) первичное обслуживание ребро не проходит, поэтому
-   * всего попыток обработки = `maxAttempts + 1` — именно это число подставляется
-   * в эталонные формулы `@ops/analytic/retry`.
+   * Maximum number of TRAVERSALS of this edge; on the next one the entity goes to the DLQ.
+   * For a failure loop (`A → A`) the initial service does not traverse the edge, so the
+   * total number of processing attempts is `maxAttempts + 1` — this is the number plugged
+   * into the reference formulas of `@ops/analytic/retry`.
    */
   maxAttempts: number;
-  /** пауза перед попыткой (по умолчанию — без паузы) */
+  /** pause before an attempt (default: no pause) */
   backoff?: Backoff;
-  /** узел kind:'dlq', куда уходит сущность после исчерпания попыток */
+  /** node of kind:'dlq' that receives the entity once attempts are exhausted */
   dlq: string;
 }
 
@@ -222,114 +223,116 @@ export interface Edge {
   prob: number;
   retry?: RetryPolicy;
   /**
-   * Ф54-cls — МАРШРУТ ПО ТИПУ ЗАЯВКИ. Перечислены id классов, которым это ребро
-   * доступно; без поля ребро общее — им идут все.
+   * ROUTE BY ITEM CLASS. Lists the ids of the classes allowed to take this edge;
+   * without the field the edge is shared — everyone may take it.
    *
-   * Зачем отдельно от `prob`. Вероятностный сплит отвечает на вопрос «какая
-   * ДОЛЯ пойдёт сюда», а не «КТО пойдёт сюда». Пока ветвление было только
-   * вероятностным, «срочные обслуживаются отдельной бригадой, обычные — общей»
-   * собрать было нечем: сплит 30/70 разослал бы оба типа в оба рукава.
+   * Why this is separate from `prob`. A probabilistic split answers "what FRACTION
+   * goes here", not "WHO goes here". With probabilistic branching alone, "urgent items
+   * are served by a dedicated crew, regular ones by the shared crew" cannot be
+   * expressed: a 30/70 split would send both types down both arms.
    *
-   * Розыгрыш идёт по рёбрам, ОСТАВШИМСЯ доступными, с нормировкой их `prob` на
-   * их же сумму: закрытое ребро не «съедает» свою долю в пустоту. Единственный
-   * доступный маршрут ГСЧ не трогает — та же конвенция, что у единственного
-   * ребра вообще.
+   * The draw runs over the edges that REMAIN available, with their `prob` normalised
+   * to their own sum: a closed edge does not "swallow" its share into the void. A single
+   * available route does not touch the RNG — the same convention as for a single edge
+   * in general.
    *
-   * Класс без единого доступного ребра — не «заявка исчезнет», а отказ ДО
-   * прогона (`validateClasses`): тупик по типу выглядел бы на метриках как
-   * честная потеря.
+   * A class without any available edge is not "the item disappears" but a refusal
+   * BEFORE the run (`validateClasses`): a per-class dead end would look like a
+   * legitimate loss in the metrics.
    */
   classes?: string[];
   /**
-   * У5 — СВОЯ ДОЛЯ РЕБРА У КЛАССА. Ключ — id класса, значение — вес ребра для заявок
-   * этого класса вместо `prob` (класс без ключа идёт по `prob`). Розыгрыш нормирует
-   * веса по рёбрам, доступным классу, — как у `classes`.
+   * PER-CLASS EDGE SHARE. Key — class id, value — the edge weight for items of that
+   * class instead of `prob` (a class without a key uses `prob`). The draw normalises the
+   * weights over the edges available to the class — as with `classes`.
    *
-   * Зачем. `classes` отвечает «КОМУ открыто», `prob` — «какая доля ВСЕХ»; «выдачи идут к
-   * старшему в 30% случаев, возвраты — в 60%» без поля собрать было нечем: пришлось бы
-   * дублировать станции по классам. Вес 0 — ребро для класса закрыто (так же, как его
-   * отсутствие в `classes`), и это учитывает проверка достижимости.
+   * Why. `classes` answers "open to WHOM", `prob` — "what share of EVERYONE". "Pick-ups go
+   * to the senior in 30% of cases, returns in 60%" cannot be expressed without this field
+   * short of duplicating stations per class. Weight 0 closes the edge for the class (same
+   * as being absent from `classes`), and the reachability check takes that into account.
    */
   probByClass?: Record<string, number>;
   /**
-   * У8 — МАРШРУТ ПО ВРЕМЕНИ. Ребро открыто только в окнах `windows` внутри цикла `period`
-   * (сутки 24, неделя 168): «ночью — сразу к старшему, днём — на линию». Окно `[20, 8]`
-   * переходит через конец цикла. Закрытое по времени ребро не участвует в розыгрыше, доли
-   * открытых нормируются (как у `classes`). Проверка до прогона: в ЛЮБОЙ момент цикла у
-   * каждого класса, доходящего до узла, есть открытый выход. Без поля — прежний розыгрыш.
+   * ROUTE BY TIME. The edge is open only inside `windows` within the `period` cycle
+   * (day 24, week 168): "at night — straight to the senior, by day — to the line". A window
+   * `[20, 8]` wraps over the end of the cycle. An edge closed by time takes no part in the
+   * draw; shares of the open ones are normalised (as with `classes`). Pre-run check: at ANY
+   * moment of the cycle every class reaching the node has an open exit. Without the field —
+   * the plain draw.
    */
   when?: TimeWindows;
   /**
-   * У9 — ПАМЯТЬ ПУТИ. Проход по ребру ставит заявке метку («выдал без акта»). Метка живёт до
-   * ухода заявки; ветви расщепителя её наследуют, на барьере метки ветвей переходят к родителю.
+   * PATH MEMORY. Traversing the edge puts a tag on the item ("handed over without a report").
+   * The tag lives until the item leaves; fork branches inherit it, and at the join the
+   * branches' tags pass to the parent.
    */
   tag?: string;
   /**
-   * У9 — ПОСЛЕДСТВИЕ. Вес ребра для заявки С МЕТКОЙ вместо `prob` («без акта — разбор в 40%,
-   * а не в 5%»). Первая подходящая метка по порядку ключей; метка сильнее ДОЛИ класса
-   * (`probByClass`), но не открывает ребро, закрытое СПИСКОМ (`classes`) или окном (`when`) —
-   * «кому открыто» решается до весов. Ноль — ребро закрыто для помеченных. Без полей — прежний
-   * розыгрыш до бита.
+   * CONSEQUENCE. Edge weight for an item WITH A TAG instead of `prob` ("without a report —
+   * a review in 40% of cases, not 5%"). The first matching tag in key order wins; a tag is
+   * stronger than the class SHARE (`probByClass`), but does not open an edge closed by the
+   * LIST (`classes`) or by a window (`when`) — "open to whom" is decided before weights. Zero
+   * closes the edge for tagged items. Without these fields the draw is bit-for-bit unchanged.
    */
   probByTag?: Record<string, number>;
 }
 
 /**
- * Ф50-Б2 — РАСПИСАНИЕ ПРИБОРОВ c(t): смены, выходные, обеды.
+ * SERVER SCHEDULE c(t): shifts, days off, lunch breaks.
  *
- * Зачем. До сих пор `servers` было одним числом на всё время прогона, то есть
- * моделью круглосуточной работы. В реальном отделе «7 человек в штате» — это
- * 2–3 в смене, ноль ночью и половина в субботу, и усреднять их в одно число
- * нельзя по той же причине, по которой нельзя усреднять λ(t) (Ф25): средняя
- * мощность ПРЯЧЕТ провал, а очередь копится именно в провале.
+ * Why. A single `servers` number for the whole run models round-the-clock operation.
+ * In a real department "7 people on staff" means 2–3 per shift, zero at night and half
+ * on Saturday, and they must not be averaged into one number for the same reason λ(t)
+ * must not be averaged: mean capacity HIDES the trough, and the queue builds up
+ * precisely in the trough.
  *
- * `steps` задают кусочно-постоянное c(t): ступень действует ДО момента `until`.
- * При заданном `period` расписание циклическое (сутки, неделя), иначе последняя
- * ступень действует до конца прогона.
+ * `steps` define a piecewise-constant c(t): a step is in effect UNTIL the moment `until`.
+ * With `period` set the schedule is cyclic (day, week); otherwise the last step stays in
+ * effect until the end of the run.
  */
 export interface StaffingSchedule {
-  /** ступени: до момента `until` работает `servers` приборов */
+  /** steps: until the moment `until`, `servers` servers are working */
   steps: Array<{
     until: number;
     servers: number;
     /**
-     * У6 — ВЕРОЯТНОСТЬ «НА МЕСТЕ» (только у человека из пула). На каждом наступлении
-     * ступени разыгрывается, вышел ли человек: с вероятностью `presence` — да (на всю
-     * ступень), иначе — нет («болеет / отпросился / на выезде»). Без поля — 1, бит-в-бит.
-     * Свой поток ГСЧ у каждого человека: прежние потоки не сдвигаются.
+     * PROBABILITY OF BEING "ON SITE" (pool people only). Each time the step begins, a draw
+     * decides whether the person showed up: with probability `presence` — yes (for the whole
+     * step), otherwise — no ("sick / took leave / out on a call"). Without the field — 1,
+     * bit-for-bit. Each person has their own RNG stream: existing streams do not shift.
      */
     presence?: number;
     /**
-     * У6 — ДЕЖУРСТВО «ПО ЗВОНКУ» (только у человека, только при `servers: 0`). Вне смены
-     * человек берёт работу, но первая заявка «вызова» начинается с задержкой отклика
-     * (доехать / подключиться); пока работа идёт подряд, он на месте и новые задержки не
-     * платит. Освободился — ушёл: следующий вызов снова с откликом.
-     * Время отклика входит в обслуживание этой заявки (руки человека заняты дорогой).
+     * "ON-CALL" DUTY (pool people only, only with `servers: 0`). Off shift the person still
+     * takes work, but the first item of a "call-out" starts after a response delay (getting
+     * there / logging in); while work keeps coming back-to-back the person stays on site and
+     * pays no further delays. Once idle they leave: the next call-out pays the response again.
+     * The response time is part of that item's service (the person is busy travelling).
      */
     onCall?: Dist;
   }>;
-  /** период повтора (сутки/неделя); без него расписание одноразовое */
+  /** repeat period (day/week); without it the schedule is one-off */
   period?: number;
   /**
-   * П2.3: ПЕРЕРЫВЫ (обед) внутри цикла — одной записью вместо ручного дробления ступеней. На `[from, to)`
-   * (время внутри `period`, как у `until`) в смене `servers` человек (по умолчанию 0); вне перерывов — ступени
-   * как есть. Строго эквивалентно ручным ступеням: `expandBreaks` разворачивает их, и движок считает по
-   * развёрнутым. Без поля — прежние ступени до бита.
+   * BREAKS (lunch) inside the cycle — one entry instead of splitting steps by hand. During `[from, to)`
+   * (time within `period`, like `until`) there are `servers` people on shift (default 0); outside breaks the
+   * steps apply as is. Strictly equivalent to hand-written steps: `expandBreaks` unfolds them and the engine
+   * runs on the unfolded schedule. Without the field the steps are bit-for-bit unchanged.
    */
   breaks?: Array<{ from: number; to: number; servers?: number }>;
   /**
-   * П2.3: ЗАКРЫТЫЕ интервалы `[from, to)` в АБСОЛЮТНОМ времени прогона (не по циклу) — праздник, санитарный
-   * день. Внутри — людей 0 (начатая работа доигрывается, как при конце смены). Руками не задаётся: движок
-   * проставляет его из `NetworkCfg.calendar` каждой станции и человеку пула.
+   * CLOSED intervals `[from, to)` in ABSOLUTE run time (not per cycle) — a public holiday, a maintenance
+   * day. Inside them staff is 0 (work already started is finished, as at the end of a shift). Not set by
+   * hand: the engine fills it from `NetworkCfg.calendar` for every station and every pool person.
    */
   closed?: Array<[number, number]>;
 }
 
 /**
- * П2.3: КАЛЕНДАРЬ поверх недельного профиля прихода и смен. Закрытые дни (номер дня от старта, 0 — первые
- * сутки; длина суток `day`, по умолчанию 24) и/или интервалы `[from, to)` абсолютного времени. В закрытое время
- * приходов нет (точки потока, попавшие внутрь, выбрасываются — для пуассоновского потока это ровно λ = 0) и
- * людей нет ни на одной станции и ни у кого из пула. Без поля — прогон бит-в-бит как прежде.
+ * CALENDAR on top of the weekly arrival profile and shifts. Closed days (day number from the start, 0 is the
+ * first day; day length `day`, default 24) and/or intervals `[from, to)` of absolute time. During closed time
+ * there are no arrivals (flow points that fall inside are discarded — for a Poisson flow that is exactly λ = 0)
+ * and nobody is present at any station or in the pool. Without the field the run is bit-for-bit unchanged.
  */
 export interface CalendarCfg {
   closedDays?: number[];
@@ -338,82 +341,83 @@ export interface CalendarCfg {
 }
 
 /**
- * Ф50-Б3 — ИСПОЛНИТЕЛЬ. Не счётчик приборов внутри станции, а сущность, которую
- * станции ДЕЛЯТ между собой.
+ * PERFORMER. Not a server counter inside a station but an entity that stations
+ * SHARE among themselves.
  *
- * `skills` — на каких станциях человек умеет работать и с какой ОТНОСИТЕЛЬНОЙ
- * скоростью: 1 — ровно как задано распределением станции, 2 — вдвое быстрее,
- * 0.5 — вдвое медленнее. Множитель делит длительность обслуживания, а не
- * подменяет распределение: форма разброса принадлежит работе, скорость — человеку.
+ * `skills` — which stations the person can work at and at what RELATIVE speed:
+ * 1 — exactly as the station's distribution says, 2 — twice as fast, 0.5 — twice as
+ * slow. The multiplier divides the service duration; it does not replace the
+ * distribution: the shape of the spread belongs to the work, the speed to the person.
  *
- * Станция, на которую у человека навыка нет, для него не существует — он не
- * возьмёт оттуда заявку даже простаивая. Это и есть «бизнес не стандартизирован».
+ * A station the person has no skill for does not exist for them — they will not take
+ * an item from it even when idle. That is what "the business is not standardised" means.
  */
 export interface ResourceCfg {
   id: string;
-  /** станция → относительная скорость (>0); ключи обязаны быть станциями с `staffedBy:'pool'` */
+  /** station → relative speed (>0); keys must be stations with `staffedBy:'pool'` */
   skills: Record<string, number>;
   /**
-   * Ф50-Б3: смена ЧЕЛОВЕКА. Тот же формат ступеней, что у станции (Б2), но
-   * `servers` здесь читается как «в смене» и принимает только 0 или 1: человек
-   * не бывает в смене «трижды».
+   * The PERSON's shift. Same step format as a station's schedule, but `servers`
+   * here reads as "on shift" and accepts only 0 or 1: a person cannot be on shift
+   * "three times".
    *
-   * При пуле расписание принадлежит именно человеку — станция не может иметь
-   * своих смен, потому что у неё нет своих людей. Начатая работа при конце
-   * смены ДОРАБАТЫВАЕТСЯ (как в Б2): иначе труд исчезал бы в 18:00.
+   * With a pool the schedule belongs to the person — a station cannot have shifts
+   * of its own because it has no people of its own. Work in progress at the end of
+   * a shift IS FINISHED (as for station schedules): otherwise labour would vanish at 18:00.
    */
   staffing?: StaffingSchedule;
   /**
-   * Ф50-Б4 — СКОЛЬКО ДЕЛ В РУКАХ ОДНОВРЕМЕННО.
+   * HOW MANY TASKS IN HAND AT ONCE.
    *
-   * Менеджер ведёт пять диалогов сразу; станок точит одну деталь. До сих пор
-   * модель знала только второе. `concurrency: k` означает, что человек берёт до
-   * k заявок и ДЕЛИТ между ними свою скорость (processor sharing): пять
-   * клиентов, каждый получает пятую часть внимания.
+   * A manager runs five conversations at once; a lathe turns one part. `concurrency: k`
+   * means the person takes up to k items and SPLITS their speed between them
+   * (processor sharing): five customers, each gets a fifth of the attention.
    *
-   * По умолчанию 1 — сегодняшнее поведение бит-в-бит.
+   * Default 1 — one task at a time, bit-for-bit the single-task behaviour.
    *
-   * ⚠ Многозадачность не создаёт мощности. Она меняет, КОМУ достаётся ожидание:
-   * при k>1 никто не ждёт в очереди «нулём», но и никто не обслуживается на
-   * полной скорости. Проверяется точным якорем M/G/1-PS.
+   * ⚠ Multitasking does not create capacity. It changes WHO gets the waiting:
+   * with k>1 nobody waits in the queue at "zero speed", but nobody is served at full
+   * speed either. Verified against the exact M/G/1-PS anchor.
    */
   concurrency?: number;
   /**
-   * Ф50-Б4 — ЦЕНА ПОДХВАТА нового дела, когда руки уже заняты (в единицах
-   * времени). Добавляется к работе заявки в момент, когда человек берёт её,
-   * уже имея другие.
+   * PICK-UP COST of a new task when the hands are already busy (in time units).
+   * Added to the item's work at the moment the person takes it while already
+   * holding others.
    *
-   * Это МОДЕЛЬ-ДОПУЩЕНИЕ, а не закон: непрерывного переключения контекста в
-   * PS не существует, и приписывать штраф «каждому кванту» значило бы выдумать
-   * физику. Здесь платится ровно за наблюдаемое событие — взятие ещё одного
-   * дела в занятые руки (в Б0 это же событие считается по логу как переключение).
+   * This is a MODELLING ASSUMPTION, not a law: continuous context switching does
+   * not exist in PS, and charging a penalty "per quantum" would be inventing physics.
+   * Here the cost is paid exactly for the observable event — taking one more task
+   * into busy hands (the same event the event log counts as a switch).
    */
   switchCost?: number;
   /**
-   * СВЯЗНОСТЬ ПРИСУТСТВИЯ (после анализа private reference case v3). Без поля «вышел ли» разыгрывается заново на
-   * каждой ступени смены: при часовых ступенях человек «мигает» каждый час — это нижняя граница
-   * ожидания (замер задержки старшего private reference case при ней не воспроизводится). С полем — одно случайное
-   * число U на блок длиной `presenceBlock` (сутки — 24): человек на месте в те ступени блока, где
-   * U < presence. Средняя доля та же, но отсутствие идёт подряд («не вышел сегодня»), а при
-   * убывающей к вечеру вероятности — «ушёл раньше». Без поля — прежний розыгрыш до бита.
+   * PRESENCE COHERENCE (from the private reference case analysis). Without the field "did they show up" is drawn
+   * anew at every shift step: with hourly steps the person "flickers" every hour — a lower bound on waiting
+   * (the measured delay of the senior in the private reference case is not reproduced with it). With the field —
+   * one random number U per block of length `presenceBlock` (a day — 24): the person is on site in those
+   * steps of the block where U < presence. The mean share is the same, but absence comes in a run ("did not
+   * come in today"), and with a probability decreasing towards the evening — "left early". Without the
+   * field the draw is bit-for-bit unchanged.
    */
   presenceBlock?: number;
   /**
-   * П3б (Б-90) — ИСХОД ПРОХОДА ЗАВИСИТ ОТ ИСПОЛНИТЕЛЯ: ИИ-агент в общем пуле рядом с людьми. Доли — на каждый
-   * проход, который вёл ЭТОТ исполнитель (на любой его станции): одно число из `routeRng` станции на завершении —
-   * `u < escalateShare` → на станцию `escalateTo` (эскалация к людям); `u < escalateShare + reworkShare` → снова в
-   * очередь этого шага (пойманная ошибка, переделка); иначе — прежний маршрут шага. Скорость агента — его `skills`.
-   * Нет поля — ни одного лишнего вызова ГСЧ, прежний прогон бит-в-бит.
+   * THE OUTCOME OF A PASS DEPENDS ON THE PERFORMER: an AI agent in the shared pool next to people. The shares
+   * apply to every pass handled by THIS performer (at any of its stations): one number from the station's
+   * `routeRng` at completion — `u < escalateShare` → to station `escalateTo` (escalation to people);
+   * `u < escalateShare + reworkShare` → back into this step's queue (a caught error, rework); otherwise the
+   * step's normal route. The agent's speed is its `skills`. No field — not a single extra RNG call, the run
+   * is bit-for-bit unchanged.
    */
   agent?: { reworkShare?: number; escalateShare?: number; escalateTo?: string };
   /**
-   * U2-П2 (Б-505) — СВОЯ ФОРМА ВРЕМЕНИ ЧЕЛОВЕКА на станции: распределение длительности, которое ЗАМЕНЯЕТ
-   * «время станции ÷ скорость навыка» у этого человека на этой станции (ключ — станция пула, на которую у него
-   * есть навык). Сэмпл — из СВОЕГО потока ГСЧ человека (`hashSeed(…, id, 'own-service')`); поток станции тянется
-   * как прежде (тот же сэмпл, просто не используется), поэтому у остальных людей последовательность случайных
-   * чисел не сдвигается. Темп по времени суток (`servicePace`) умножает и своё время. Навык (`skills`) остаётся
-   * числом для ранжирования «быстрые первыми». Нет поля — ни одного лишнего вызова ГСЧ, прежний прогон бит-в-бит.
-   * С классами, у которых своё время (`service`/`serviceAt`), не сочетается — отказ на старте.
+   * THE PERSON'S OWN SERVICE-TIME SHAPE at a station: a duration distribution that REPLACES "station time ÷
+   * skill speed" for this person at this station (key — a pool station the person has a skill for). The sample
+   * comes from the person's OWN RNG stream (`hashSeed(…, id, 'own-service')`); the station's stream is still
+   * drawn as before (same sample, just unused), so the random sequence of everyone else does not shift. The
+   * time-of-day pace (`servicePace`) multiplies the own time too. The skill (`skills`) remains the number used
+   * for the "fastest first" ranking. No field — not a single extra RNG call, the run is bit-for-bit unchanged.
+   * Cannot be combined with classes that have their own time (`service`/`serviceAt`) — refused at start.
    */
   serviceAt?: Record<string, Dist>;
 }
@@ -422,156 +426,161 @@ export interface StationCfg {
   id: string;
   kind: 'station';
   /**
-   * Ф50-Б3: станция не имеет собственных приборов, а берёт исполнителей из
-   * `NetworkCfg.resources`. Поле условное: без него `servers` работает ровно как
-   * прежде, бит-в-бит.
+   * The station has no servers of its own and takes performers from
+   * `NetworkCfg.resources`. The field is opt-in: without it `servers` works exactly
+   * as before, bit-for-bit.
    *
-   * Одновременно с `staffing` запрещено: при пуле смены принадлежат ЧЕЛОВЕКУ.
+   * Forbidden together with `staffing`: with a pool, shifts belong to the PERSON.
    */
   staffedBy?: 'pool';
   /**
-   * Ф50-Б2: расписание числа приборов. Отсутствие поля = `servers` круглосуточно,
-   * то есть сегодняшнее поведение бит-в-бит.
+   * Schedule of the number of servers. No field = `servers` around the clock,
+   * bit-for-bit the unscheduled behaviour.
    *
-   * ⚠ Сокращение смены НЕ отнимает начатую работу: заявка на обслуживании
-   * ДОРАБАТЫВАЕТСЯ. Иначе получилась бы телепортация труда — «работа исчезла в
-   * 18:00». Поэтому число занятых приборов может временно превышать c(t), и
-   * свободных считается через max(0, …).
+   * ⚠ Shrinking the shift does NOT take away work in progress: an item in service
+   * IS FINISHED. Otherwise labour would teleport — "the work vanished at 18:00".
+   * Hence the number of busy servers may temporarily exceed c(t), and the number
+   * of free ones is computed through max(0, …).
    */
   staffing?: StaffingSchedule;
-  /** число параллельных серверов c */
+  /** number of parallel servers c */
   servers: number;
   service: Dist;
   /**
-   * П2.2: темп по времени суток — множитель длительности по моменту начала работы (`ServicePace`). Нет поля —
-   * прежний прогон бит-в-бит: множитель не тянет ГСЧ, а без поля не умножает вовсе.
+   * Time-of-day pace — a duration multiplier taken at the moment work starts (`ServicePace`). No field — the
+   * run is bit-for-bit unchanged: the multiplier draws no RNG, and without the field nothing is multiplied at all.
    */
   servicePace?: ServicePace;
   /**
-   * П2.3 / Б-29: ДОРАБОТАТЬ ОЧЕРЕДЬ после конца смены. Когда смена (или календарь) уменьшает число людей, а в
-   * очереди есть ждущие, уходящие остаются и разбирают очередь (в том числе пришедших, пока они ещё на месте);
-   * уходят, как только освободились при пустой очереди. Их время — в мощности (знаменатель загрузки); в ФОТ сверхурочных пока нет (Б-2.3/1).
-   * Без поля — прежний путь: пришедший к концу смены ждёт утра. Только у станции со своими людьми и сменами
-   * (или календарём); со «+люди» от правил не сочетается.
+   * FINISH THE QUEUE after the end of the shift. When the shift (or the calendar) reduces the head count while
+   * items are waiting, those leaving stay and work the queue down (including items that arrive while they are
+   * still there); they leave as soon as they become idle with an empty queue. Their time counts as capacity
+   * (the utilisation denominator); overtime is not yet reflected in payroll.
+   * Without the field: an item arriving near the end of the shift waits until morning. Only for a station with
+   * its own people and shifts (or a calendar); cannot be combined with "+people" from rules.
    */
   finishQueue?: boolean;
   /**
-   * П2.5: НАБОР шага — кроме исполнителя (свой прибор или человек из пула) работа требует по единице
-   * каждого ресурса из списка (`NetworkCfg.assets`). Захват атомарный (Р2-2): заявка начинает, только
-   * когда свободно ВСЁ; держит набор до ухода с узла (и в блокировке выхода) и отдаёт разом. Нет поля
-   * (или пустой список) — прежний шаг бит-в-бит.
+   * The step's KIT — besides the performer (own server or a pool person) the work needs one unit of each
+   * asset in the list (`NetworkCfg.assets`). Acquisition is atomic: the item starts only when EVERYTHING
+   * is free; it holds the kit until it leaves the node (including while blocked at the exit) and returns it
+   * all at once. No field (or an empty list) — the step is bit-for-bit unchanged.
    */
   needs?: string[];
   /**
-   * U2-П9 (Б-860): УДЕРЖАНИЕ НА ОТРЕЗКЕ ПУТИ — ресурсы из `needs`, которые заявка НЕ отдаёт, уходя с шага: кресло
-   * стоматолога, бокс автосервиса, стол ресторана берутся здесь и держатся, пока заявка не пройдёт шаг с `release`
-   * (или не покинет систему — ушла, отказ, DLQ, сборка ветви). Пока держит, другие шаги ей ничего не захватывают
-   * (проверка `heldSpanProblem` до прогона: «держу одно — жду другое» могло бы встать тупиком). Нет поля — набор
-   * отдаётся на выходе, как прежде (бит-в-бит).
+   * HOLD OVER A SPAN OF THE ROUTE — assets from `needs` that the item does NOT return when leaving the step: a
+   * dentist's chair, a garage bay, a restaurant table are taken here and held until the item passes a step with
+   * `release` (or leaves the system — abandoned, refused, DLQ, branch joined). While holding, other steps acquire
+   * nothing for it (pre-run check `heldSpanProblem`: "hold one — wait for another" could deadlock). No field — the
+   * kit is returned at the exit, as before (bit-for-bit).
    */
   keep?: string[];
   /**
-   * U2-П9 (Б-860): отдать удерживаемые ресурсы (`keep` шага выше по пути), уходя с ЭТОГО шага. Ресурса, который
-   * заявка не держит, отдача не касается. Нет поля — ничего не отдаётся.
+   * Return held assets (`keep` of a step earlier on the route) when leaving THIS step. An asset the item does
+   * not hold is unaffected. No field — nothing is returned.
    */
   release?: string[];
   /**
-   * U2-П9 (Б-861): СВОЁ ТЕРПЕНИЕ ШАГА — сколько клиент готов ждать в очереди ИМЕННО этого шага («у стойки — 10 мин»,
-   * «мастера — 2 дня»). Новый сэмпл на каждый визит, из своего потока ГСЧ шага. Ожидание здесь общий бюджет
-   * источника (`SourceCfg.patience`) НЕ тратит. Нет поля — очередь шага живёт по общему бюджету, как прежде (бит-в-бит).
+   * STEP-LEVEL PATIENCE — how long the customer is willing to wait in the queue of THIS step ("at the desk — 10 min",
+   * "for the mechanic — 2 days"). A fresh sample on every visit, from the step's own RNG stream. Waiting here does
+   * NOT spend the source's shared budget (`SourceCfg.patience`). No field — the step's queue lives on the shared
+   * budget, as before (bit-for-bit).
    */
   patience?: Dist;
-  /** вероятностный сплит выхода; сумма prob ≈ 1 */
+  /** probabilistic split of the output; sum of prob ≈ 1 */
   out: Edge[];
-  /** ёмкость входного буфера (макс. длина очереди ожидания). По умолчанию ∞. */
+  /** input buffer capacity (max waiting-queue length). Default ∞. */
   inputCap?: number;
   /**
-   * У7 — КАК РАБОТА ДЕЛИТСЯ МЕЖДУ ЛЮДЬМИ (только у станции пула). Без поля — `any`:
-   * любой свободный с навыком, быстрые первыми (прежнее поведение до бита).
-   *  - `priority` — сначала люди из `order` по порядку, остальные — как раньше
-   *    («старший берёт, только если линия занята» = старший последним);
-   *  - `owner` — заявка при приходе получает СВОЕГО человека по долям `shares` и ждёт
-   *    именно его, даже если другие свободны («клиент закреплён за менеджером»).
-   *  - `weighted` (Б-273) — случайный СВОБОДНЫЙ по весам `weights` (кого нет в списке — вес 1):
-   *    из свободных с весом > 0 берётся человек с вероятностью вес/Σ; вес 0 — «только если
-   *    больше никого свободного нет». `order` (необязательно) — эти люди первыми по порядку,
-   *    как у `priority`, и только потом розыгрыш среди остальных. Управляемая ДОЛЯ работы
-   *    человека без ожидания «своего» (первый свободный делал долю следствием порядка объявления).
+   * HOW WORK IS SHARED BETWEEN PEOPLE (pool stations only). Without the field — `any`:
+   * any free person with the skill, fastest first (bit-for-bit the default behaviour).
+   *  - `priority` — people from `order` first, in that order, the rest as in `any`
+   *    ("the senior takes work only if the line is busy" = the senior last);
+   *  - `owner` — on arrival the item gets ITS OWN person according to `shares` and waits
+   *    for exactly that person even if others are free ("the customer is assigned to a manager");
+   *  - `weighted` — a random FREE person by `weights` (anyone not listed has weight 1):
+   *    among the free people with weight > 0 one is picked with probability weight/Σ; weight 0
+   *    means "only if nobody else is free". `order` (optional) — these people go first, in
+   *    order, as with `priority`, and only then the draw among the rest. This gives a
+   *    controllable SHARE of work per person without waiting for "one's own" person (with
+   *    "first free" the share was a side effect of declaration order).
    */
   dispatch?:
     | { mode: 'any' }
     | { mode: 'priority'; order: string[] }
     | { mode: 'owner'; shares: Record<string, number> }
     | { mode: 'weighted'; weights: Record<string, number>; order?: string[] }
-    // U2-П2 (Б-505): `idle` — из свободных берёт того, кто ДОЛЬШЕ ВСЕХ без работы (освободился раньше всех;
-    // ничья — прежний ранг «быстрые первыми»). Работа делится поровну по очереди, а не «быстрым первыми».
+    // `idle` — among the free people picks the one who has been WITHOUT WORK THE LONGEST (became free
+    // earliest; ties fall back to the "fastest first" rank). Work is split evenly in turn, not "fastest first".
     | { mode: 'idle' };
   /**
-   * Фаза 8: порядок очереди. `fifo` (по умолчанию) — кто раньше пришёл НА ЭТОТ
-   * шаг; `oldest` — кто раньше пришёл В СИСТЕМУ («старое — первым»). С классами —
-   * внутри класса («срочное → документы → старое»). Без поля — прежняя очередь
-   * до бита (поле не читается).
+   * Queue order. `fifo` (default) — who arrived AT THIS step earlier; `oldest` —
+   * who entered THE SYSTEM earlier ("oldest first"). With classes — within a class
+   * ("urgent → documents → old"). Without the field the queue is bit-for-bit
+   * unchanged (the field is not read).
    */
   order?: 'fifo' | 'oldest';
   /**
-   * Ф50-Б7 — ВЫТЕСНЕНИЕ. Заявка ВАЖНОГО класса прерывает обслуживание менее
-   * важной, и та потом ПРОДОЛЖАЕТСЯ с места остановки (`resume`), а не
-   * начинается заново.
+   * PREEMPTION. An item of a MORE IMPORTANT class interrupts the service of a less
+   * important one, which later RESUMES from where it stopped (`resume`) instead of
+   * starting over.
    *
-   * Поле условное: без него станция работает невытесняющей дисциплиной Кобхэма
-   * (FIFO внутри класса, приоритет между классами) — то есть побитово как прежде.
+   * The field is opt-in: without it the station runs Cobham's non-preemptive
+   * discipline (FIFO within a class, priority between classes) — bit-for-bit as before.
    *
-   * ⚠ ЗАКОН СОХРАНЕНИЯ КЛЕЙНРОКА В ЭТОЙ ФОРМЕ ЗДЕСЬ НЕ ДЕРЖИТСЯ, и это СВОЙСТВО
-   * дисциплины, а не баг движка: у прерванной заявки остаточная работа меньше
-   * полной S_k, и разложение `E[V_k] = ρ_k·Wq_k + λ_k·E[S_k²]/2` ломается.
-   * Замер этого движка на классах {λ=0.4, τ=0.5, cv=2} и {λ=0.3, τ=2, cv=0.3}
-   * стоит в `preemption.test.ts`: невязка около 3.8 % против 1e-2…1e-3 у
-   * невытесняющей дисциплины на той же сцене. Ноль тут означал бы, что
-   * вытеснение НЕ РАБОТАЕТ.
+   * ⚠ KLEINROCK'S CONSERVATION LAW IN THIS FORM DOES NOT HOLD HERE, and that is a
+   * PROPERTY of the discipline, not an engine bug: an interrupted item has less
+   * residual work than the full S_k, and the decomposition
+   * `E[V_k] = ρ_k·Wq_k + λ_k·E[S_k²]/2` breaks. A measurement of this engine on
+   * classes {λ=0.4, τ=0.5, cv=2} and {λ=0.3, τ=2, cv=0.3} lives in
+   * `preemption.test.ts`: the residual is about 3.8 % versus 1e-2…1e-3 for the
+   * non-preemptive discipline on the same scenario. Zero here would mean that
+   * preemption DOES NOT WORK.
    *
-   * ⚠ ГРАНИЦА, НАЗВАННАЯ ВСЛУХ: вытеснение не поддержано на станции из пула
-   * (`staffedBy:'pool'`) — там у работы есть владелец-человек, и возврат остатка
-   * требует отдельной физики. Конфигурация падает ГРОМКО на старте.
+   * ⚠ STATED LIMIT: preemption is not supported on a pool station
+   * (`staffedBy:'pool'`) — there the work has a human owner, and returning the
+   * remainder needs separate physics. Such a configuration fails LOUDLY at start.
    *
-   * ⚠ ВТОРАЯ ГРАНИЦА: полный входной буфер (`inputCap`) сильнее приоритета.
-   * Важная заявка, которую узел НЕ ПРИНЯЛ («мест нет»), вытеснить никого не
-   * может — её просто нет внутри. Вытеснение разбирает очередь, а не вход.
+   * ⚠ SECOND LIMIT: a full input buffer (`inputCap`) is stronger than priority.
+   * An important item the node DID NOT ACCEPT ("no room") cannot preempt anyone —
+   * it simply is not inside. Preemption reorders the queue, not the entrance.
    *
-   * 🔴 ВНИМАНИЕ ТОМУ, КТО ВЫВЕДЕТ ЭТО В ИНТЕРФЕЙС: ВЫТЕСНЕНИЕ ПОРОЖДАЕТ
-   * СОБЫТИЯ. Каждое прерывание отменяет завершение и планирует новое, то есть
-   * добавляет по событию сверх обычного обслуживания. Замер: 86 549 прерываний
-   * на 252 000 приходов (≈0.34 на заявку) при ρ=0.8 и двух классах; 67 040 на
-   * 180 000 (≈0.37) на трёх классах и двух приборах. Гейт `estimateEventCount`
-   * в `apps/web/src/logic/sandbox.ts` с П2.4 (поле есть у `SandboxStation`)
-   * берёт консервативное слагаемое: 2 события на каждый визит в вытесняющий
-   * узел (верхняя граница — прерывает только пришедшая заявка): в Ф29 занижение
-   * бюджета в 13.3 раза стоило риска фриза вкладки.
+   * 🔴 NOTE FOR WHOEVER EXPOSES THIS IN A UI: PREEMPTION GENERATES EVENTS. Every
+   * interruption cancels a completion and schedules a new one, i.e. adds an event
+   * on top of ordinary service. Measured: 86 549 interruptions per 252 000
+   * arrivals (≈0.34 per item) at ρ=0.8 with two classes; 67 040 per 180 000
+   * (≈0.37) with three classes and two servers. The `estimateEventCount` gate in
+   * `apps/web/src/logic/sandbox.ts` (the field exists on `SandboxStation`) uses a
+   * conservative term: 2 events per visit to a preemptive node (an upper bound —
+   * only an arriving item preempts). Underestimating the event budget (once by a
+   * factor of 13.3, for retries) risks freezing the browser tab.
    */
   /*
-   * П2.4 — ПЕРЕЗАПУСК (`preemption: 'repeat'`). Прерванная заявка начинается
-   * ЗАНОВО: сделанная часть попытки выброшена, работа (тот же сэмпл) идёт с нуля.
+   * RESTART (`preemption: 'repeat'`). An interrupted item starts OVER: the part of
+   * the attempt already done is discarded, the work (same sample) runs from zero.
    *
-   * ВЫБОР ДИСЦИПЛИНЫ, названный вслух: это preemptive-repeat-IDENTICAL — объём
-   * работы принадлежит заявке («ремонт этой машины — 2 ч, сколько ни начинай»), а
-   * не попытке. Вариант «с новым сэмплом» (repeat-different) — ДРУГАЯ дисциплина:
-   * при экспоненциальном времени он неотличим от `resume` (памяти нет), а
-   * identical на той же сцене даёт загрузку класса λ_L·m/(1−λ_H·m) вместо λ_L·m.
-   * Плюс identical: из ГСЧ тянется ровно столько же, сколько у `resume` и у сети
-   * без вытеснения, — сравнение дисциплин идёт на общих случайных числах.
-   * ⚠ Цена: у тяжёлого хвоста (lognormal, большие cv) среднее время выполнения при
-   * identical растёт как E[e^{λ_H·S}] и легко уводит станцию в перегруз — замок
-   * `preemption-repeat.test.ts` меряет это по формуле, а не на глаз.
+   * CHOICE OF DISCIPLINE, stated explicitly: this is preemptive-repeat-IDENTICAL —
+   * the amount of work belongs to the item ("repairing this car takes 2 h no matter
+   * how often you start"), not to the attempt. The "fresh sample" variant
+   * (repeat-different) is a DIFFERENT discipline: with exponential time it is
+   * indistinguishable from `resume` (memoryless), whereas identical on the same
+   * scenario gives a class load of λ_L·m/(1−λ_H·m) instead of λ_L·m.
+   * A plus of identical: exactly as many RNG draws as `resume` and as a network
+   * without preemption — disciplines are compared on common random numbers.
+   * ⚠ The price: with a heavy tail (lognormal, large cv) the mean completion time
+   * under identical grows as E[e^{λ_H·S}] and easily overloads the station — the
+   * regression test `preemption-repeat.test.ts` measures this by formula, not by eye.
    *
-   * Темп по времени суток (`servicePace`) к перезапуску применяется ЗАНОВО — по
-   * моменту нового начала (работа начата заново); к `resume` — нет (остаток уже
-   * со своим темпом).
+   * The time-of-day pace (`servicePace`) is applied to a restart AGAIN — at the
+   * moment of the new start (the work starts over); to `resume` it is not (the
+   * remainder already carries its pace).
    */
   preemption?: 'resume' | 'repeat';
   /**
-   * П2.4 — ЦЕНА ПРЕРЫВАНИЯ ВРЕМЕНЕМ: переналадка, которую платит прерванная
-   * заявка при КАЖДОМ возврате на прибор (и при `resume`, и при `repeat`).
-   * Добавляется к работе после темпа (`servicePace` её не умножает). Нет поля —
-   * возврат бесплатный, как прежде. Требует `preemption`.
+   * TIME COST OF AN INTERRUPTION: a setup the interrupted item pays on EVERY
+   * return to the server (both for `resume` and for `repeat`). Added to the work
+   * after the pace (`servicePace` does not multiply it). No field — the return is
+   * free, as before. Requires `preemption`.
    */
   preemptionSetup?: number;
 }
@@ -581,106 +590,106 @@ export interface SinkCfg {
   kind: 'sink';
 }
 
-/** Мёртвая очередь: сущность сюда ПОПАДАЕТ и остаётся видимой (не «тихо потеряна»). */
+/** Dead-letter queue: the entity ARRIVES here and stays visible (not "silently lost"). */
 export interface DlqCfg {
   id: string;
   kind: 'dlq';
 }
 
 /**
- * Ф27 — расщепитель (AND-ветвление). В отличие от `StationCfg.out` (вероятностный XOR:
- * заявка уходит по ОДНОМУ ребру), fork отправляет заявку по ВСЕМ ветвям одновременно.
+ * Fork (AND-split). Unlike `StationCfg.out` (a probabilistic XOR: the item leaves
+ * along ONE edge), a fork sends the item down ALL branches at once.
  *
- * Узел безинерционный: ни серверов, ни очереди, ни задержки. Приём в fork разрешён
- * только когда принимают ВСЕ ветви сразу (атомарность): иначе часть ветвей была бы
- * потеряна, а родитель ждал бы их вечно — тот самый фантомный WIP, из-за которого
- * в этом проекте уже горели.
+ * The node is instantaneous: no servers, no queue, no delay. Entry into a fork is
+ * allowed only when ALL branches accept at once (atomicity): otherwise some branches
+ * would be lost and the parent would wait for them forever — phantom WIP, a failure
+ * mode this project has already hit.
  *
- * Родительская заявка на время работы ветвей ПРИОСТАНАВЛИВАЕТСЯ: она остаётся в
- * `Lsystem` (закон Литтла считается по родителям), но физически не стоит ни в одной
- * очереди. Ветви — отдельные сущности, в `Lsystem` они не попадают.
+ * The parent item is SUSPENDED while the branches work: it stays in `Lsystem`
+ * (Little's law is computed over parents) but physically stands in no queue.
+ * Branches are separate entities and do not enter `Lsystem`.
  */
 export interface ForkCfg {
   id: string;
   kind: 'fork';
   /**
-   * Целевые узлы ветвей; позиция в массиве = индекс ветви (в метриках барьера).
-   * Каждый target обязан быть станцией или другим fork'ом — ветвь без работы
-   * смысла не имеет, а ветвь прямо в sink/dlq оставила бы родителя без сборки.
+   * Target nodes of the branches; position in the array = branch index (in join metrics).
+   * Every target must be a station or another fork — a branch without work makes no
+   * sense, and a branch straight into a sink/dlq would leave the parent without a join.
    */
   branches: string[];
 }
 
 /**
- * Ф27 — барьер синхронизации (join). Ждёт ветви ОДНОГО родителя и выпускает дальше
- * ОДНУ (родительскую) заявку.
+ * Synchronisation barrier (join). Waits for the branches of ONE parent and releases
+ * ONE (the parent) item onward.
  *
- * Время прохода барьера = **максимум** по ветвям, а не сумма и не среднее. Отсюда весь
- * урок фазы: разброс важнее среднего, а самая медленная ветвь ставит потолок всем
- * остальным.
+ * The time to pass the join is the **maximum** over the branches, not the sum and not
+ * the mean. Hence the key lesson: spread matters more than the mean, and the slowest
+ * branch sets the ceiling for all the others.
  *
- * Барьер безинерционный и всегда принимает (у него нет ёмкости). Какой именно барьер
- * собирает данную группу ветвей, определяется ДИНАМИЧЕСКИ — по первой пришедшей ветви;
- * приход ветвей одной группы на РАЗНЫЕ барьеры — громкая ошибка, а не тихое расхождение.
+ * The join is instantaneous and always accepts (it has no capacity). Which join collects
+ * a given group of branches is decided DYNAMICALLY — by the first branch to arrive;
+ * branches of one group arriving at DIFFERENT joins is a loud error, not a silent divergence.
  */
 export interface JoinCfg {
   id: string;
   kind: 'join';
   /**
-   * Сколько ветвей дождаться (частичный барьер «m из k»): «ответили клиенту, не
-   * дожидаясь CRM». По умолчанию — ВСЕ. Опоздавшие ветви продолжают занимать серверы
-   * (работа-то делается), но родителя уже не задерживают.
+   * How many branches to wait for (partial "m of k" join): "replied to the customer
+   * without waiting for the CRM". Default — ALL. Late branches keep occupying servers
+   * (the work is still being done) but no longer delay the parent.
    */
   require?: number;
-  /** куда уходит склеенная РОДИТЕЛЬСКАЯ заявка; политика повторов на этих рёбрах запрещена */
+  /** where the joined PARENT item goes; a retry policy on these edges is forbidden */
   out: Edge[];
 }
 
 /**
- * Ф53 — УЗЕЛ ЗАДЕРЖКИ (транзит): дорога, доставка, выдержка, «ждём ответа
- * контрагента». Единица проводит внутри случайное время и уходит дальше.
+ * DELAY NODE (transit): travel, delivery, curing, "waiting for the counterparty's
+ * reply". A unit spends a random time inside and moves on.
  *
- * 🔴 ЧЕМ ОН ОТЛИЧАЕТСЯ ОТ СТАНЦИИ — И ЗАЧЕМ ЭТО ОТДЕЛЬНЫЙ ВИД УЗЛА. У станции
- * конечное число приборов, поэтому перед ней РАСТЁТ ОЧЕРЕДЬ и есть загрузка ρ.
- * В дороге очереди нет: сто машин едут одновременно, не мешая друг другу. Пока
- * плечо доставки моделировали станцией, модель приписывала дороге и очередь, и
- * узкое место, которых там не существует, — и время цикла выходило неверным по
- * причине, которой нет в реальности.
+ * 🔴 HOW IT DIFFERS FROM A STATION — AND WHY IT IS A SEPARATE NODE KIND. A station
+ * has a finite number of servers, so a QUEUE GROWS in front of it and it has a
+ * utilisation ρ. On the road there is no queue: a hundred vehicles travel at once
+ * without getting in each other's way. Modelling a delivery leg as a station would
+ * attribute to the road both a queue and a bottleneck that do not exist there — and
+ * the cycle time would come out wrong for a reason absent from reality.
  *
- * ЭТАЛОН ВНЕШНИЙ И ТОЧНЫЙ: это M/G/∞. Среднее число «в пути» = λ·E[S] (Литтл при
- * бесконечных приборах), а при пуассоновском входе число в пути распределено
- * ПУАССОНОВСКИ с этим средним — теорема, а не наша формула. Дисперсия равна
- * среднему; это и есть второй, независимый маршрут проверки.
+ * THE REFERENCE IS EXTERNAL AND EXACT: this is M/G/∞. The mean number "in transit" is
+ * λ·E[S] (Little's law with infinite servers), and with Poisson input the number in
+ * transit is POISSON distributed with that mean — a theorem, not our formula. The
+ * variance equals the mean; that is the second, independent verification route.
  *
- * ⚠ ГРАНИЦА, НАЗВАННАЯ ВСЛУХ: разрезы Ф51-Б5 (класс заявки, исполнитель) к
- * транзиту НЕ применяются. Людей у дороги нет, а класс не меняет физику
- * ожидания — там нечего делить. Экран обязан это сказать, а не показывать
- * пустые колонки.
+ * ⚠ STATED LIMIT: time-series breakdowns (by item class, by performer) do NOT apply
+ * to transit. The road has no people, and the class does not change the physics of
+ * waiting — there is nothing to split. The UI must say so instead of showing empty
+ * columns.
  */
 export interface TransitCfg {
   id: string;
   kind: 'transit';
-  /** время в пути; приборов бесконечно много, очереди нет */
+  /** travel time; infinitely many servers, no queue */
   time: Dist;
-  /** вероятностный сплит выхода; сумма prob ≈ 1 */
+  /** probabilistic split of the output; sum of prob ≈ 1 */
   out: Edge[];
   /**
-   * Фаза 8 — ПАРТИЯ (рейс): единицы копятся, пока не наберётся `size`, не пройдёт
-   * `timeout` от первой в партии или не наступит отправление по расписанию
-   * (`period`, первое — в `offset`, по умолчанию `period`); партия уходит ЦЕЛИКОМ,
-   * дальше у каждой обычное время в пути. Без поля — дорога прежняя до бита.
+   * BATCH (a trip): units accumulate until `size` is reached, `timeout` has passed
+   * since the first unit of the batch, or a scheduled departure occurs (`period`, the
+   * first one at `offset`, default `period`); the batch leaves AS A WHOLE, after which
+   * each unit has its ordinary travel time. Without the field the transit is bit-for-bit unchanged.
    */
   batch?: BatchCfg;
   /**
-   * Фаза 8 — МЕСТО с вместимостью («ячейка забита»): сколько единиц помещается
-   * одновременно — в пути, в ожидании рейса И в ожидании разгрузки (груз занимает
-   * ячейку, пока его не забрали). Полное место не принимает: станция перед ним
-   * блокируется, источник получает отказ. Без поля — вместимость ∞, как было.
+   * PLACE with a capacity ("the locker is full"): how many units fit at once —
+   * in transit, waiting for a trip AND waiting to be unloaded (the cargo occupies the
+   * slot until it is picked up). A full place does not accept: the station before it
+   * blocks, a source gets a refusal. Without the field the capacity is ∞.
    */
   capacity?: number;
 }
 
-/** Фаза 8: правило выпуска партии — хотя бы одно из трёх. */
+/** Batch release rule — at least one of the three. */
 export interface BatchCfg {
   size?: number;
   timeout?: number;
@@ -691,31 +700,31 @@ export interface BatchCfg {
 export type NodeCfg = SourceCfg | StationCfg | SinkCfg | DlqCfg | ForkCfg | JoinCfg | TransitCfg;
 
 /**
- * Ф50-Б5 — УСЛОВИЕ триггерного правила.
+ * CONDITION of a trigger rule.
  *
- * `above` — порог срабатывания, `below` — порог отпускания. Они РАЗНЫЕ намеренно:
- * с одним порогом правило дребезжит на каждой заявке (сработало — очередь на
- * единицу меньше — отпустило — снова сработало), и «сколько раз тушили пожар»
- * превращается в бессмысленные тысячи. Без явного `below` он равен `above`.
+ * `above` is the firing threshold, `below` the release threshold. They DIFFER on
+ * purpose: with a single threshold the rule chatters on every item (fired — queue one
+ * shorter — released — fired again), and "how many times the fire was put out" turns
+ * into meaningless thousands. Without an explicit `below` it equals `above`.
  */
 export type TriggerWhen =
   | { kind: 'queue'; station: string; above: number; below?: number }
   | { kind: 'wip'; above: number; below?: number };
 
 /**
- * Ф50-Б5 — ДЕЙСТВИЕ правила.
+ * ACTION of a rule.
  *
- * `hold` — «верёвка» DBR/CONWIP: придержать запуск новых заявок, пока система
- * перегружена. ⚠ Придержанные заявки НЕ теряются, они ждут входа: иначе это не
- * управление запуском, а потеря спроса, и вывод «верёвка помогла» был бы куплен
- * выброшенными клиентами.
+ * `hold` — the DBR/CONWIP "rope": hold back the release of new items while the system
+ * is overloaded. ⚠ Held items are NOT lost, they wait at the entrance: otherwise it
+ * would not be release control but lost demand, and the conclusion "the rope helped"
+ * would have been bought with discarded customers.
  */
 export type TriggerThen =
   | { kind: 'hold'; source: string }
   /**
-   * В4: «+люди на шаг» — пока правило включено, у станции на `add` приборов больше (сверх смены). Только станции со
-   * СВОИМИ людьми: у шага пула мощность — люди пула, и «добавить прибор» там значит завести человека (не поддержано).
-   * Начатая работа при отпускании доигрывается — как при пересменке.
+   * "+people on a step" — while the rule is on, the station has `add` more servers (on top of the shift). Only for
+   * stations with their OWN people: a pool step's capacity is the pool's people, and "adding a server" there would
+   * mean creating a person (not supported). Work in progress when the rule releases is finished — as at a shift change.
    */
   | { kind: 'staff'; station: string; add: number };
 
@@ -724,9 +733,10 @@ export interface TriggerRule {
   when: TriggerWhen;
   then: TriggerThen;
   /**
-   * В4: ЗАДЕРЖКА реакции — сколько проходит от превышения порога до действия (заметили, позвонили, приехали).
-   * Если за это время величина упала до порога отпускания — тревога снята, реакции нет. Без поля — мгновенно,
-   * побитово как прежде. Мгновенная реакция в модели всегда лучше жизни: это скрытая ложь в пользу контура.
+   * Reaction DELAY — how long it takes from crossing the threshold to the action (noticed, called, arrived).
+   * If the quantity drops to the release threshold within that time, the alarm is cancelled and there is no
+   * reaction. Without the field — instant, bit-for-bit as before. An instant reaction in a model is always better
+   * than real life: a hidden bias in favour of the control loop.
    */
   delay?: number;
 }
@@ -734,854 +744,856 @@ export interface TriggerRule {
 export interface NetworkCfg {
   nodes: NodeCfg[];
   /**
-   * Ф50-Б5: правила «ЕСЛИ … ТО …». Поле условное — сеть без него идёт побитово
-   * как прежде. Закрытых форм для управляемых во времени систем нет, поэтому
-   * аналитический оверлей рядом с такой сетью обязан объявить себя недоступным.
+   * "IF … THEN …" rules. The field is opt-in — a network without it runs bit-for-bit
+   * as before. There are no closed forms for systems controlled over time, so an
+   * analytic overlay next to such a network must declare itself unavailable.
    */
   rules?: TriggerRule[];
   /**
-   * Ф50-Б3: пул исполнителей. Поле условное — сеть без него ведёт себя
-   * побитово как прежде.
+   * Pool of performers. The field is opt-in — a network without it behaves
+   * bit-for-bit as before.
    */
   resources?: ResourceCfg[];
-  /** П2.3: праздники / закрытые дни (`CalendarCfg`). Поле условное — без него прогон бит-в-бит как прежде. */
+  /** Holidays / closed days (`CalendarCfg`). Opt-in — without it the run is bit-for-bit unchanged. */
   calendar?: CalendarCfg;
   /**
-   * П2.5: совместные ресурсы (кабинет / станок / машина / подъёмник), которые шаги требуют вместе с
-   * исполнителем (`StationCfg.needs`). Поле условное — сеть без него идёт побитово как прежде.
+   * Shared assets (room / machine / vehicle / lift) that steps require together with the
+   * performer (`StationCfg.needs`). Opt-in — a network without it runs bit-for-bit as before.
    */
   assets?: AssetCfg[];
 }
 
 export interface RunCfg {
   seed: number;
-  /** прогрев (отбрасывается из метрик) */
+  /** warm-up (discarded from metrics) */
   warmup: number;
-  /** горизонт симуляции */
+  /** simulation horizon */
   horizon: number;
-  /** индекс репликации (для деривации субсидов); по умолчанию 0 */
+  /** replication index (used to derive sub-seeds); default 0 */
   replication?: number;
-  /** предохранитель от бесконечной циркуляции по Router-петле */
+  /** safety fuse against endless circulation in a router loop */
   maxVisits?: number;
   /**
-   * U2-П7 (Б-821): предохранитель ПРОБЫ (validate): больше событий / дольше по часам — `ProbeLimitError`, а не
-   * результат. Нет поля — без предела, как было (прогон бит-в-бит прежний).
+   * Safety fuse for a PROBE run (validate): more events / longer wall-clock time yields a `ProbeLimitError`
+   * instead of a result. No field — no limit (the run is bit-for-bit unchanged).
    */
   probeLimit?: { maxEvents: number; maxMs: number };
   /**
-   * Узел kind:'dlq', куда уходит сущность, срезанная предохранителем `maxVisits`.
-   * Без него срабатывание предохранителя остаётся «тихой потерей» (`dropped`).
+   * Node of kind:'dlq' that receives an entity cut off by the `maxVisits` fuse.
+   * Without it a tripped fuse remains a "silent loss" (`dropped`).
    */
   dlqOnMaxVisits?: string;
-  /** Ф21: снимки во времени. Наблюдение, а не физика: RNG не трогается. */
+  /** Snapshots over time. Observation, not physics: the RNG is not touched. */
   telemetry?: TelemetryCfg;
   /**
-   * Ф51-Б1: распределение времени прохода (гистограмма, CDF, P99, максимум,
-   * доля за SLO, форма хвоста) и выборка ожиданий по станциям.
+   * Lead-time distribution (histogram, CDF, P99, maximum, share beyond the SLO,
+   * tail shape) and a sample of waits per station.
    *
-   * Наблюдение, а не физика: единственная случайность блока — резервуарная
-   * подвыборка, и она идёт из ОТДЕЛЬНОГО потока (`hashSeed(..., 'reservoir')`).
-   * Без этого поля в результате не появляется ни одного нового ключа.
+   * Observation, not physics: the only randomness in this block is reservoir
+   * subsampling, and it comes from a SEPARATE stream (`hashSeed(..., 'reservoir')`).
+   * Without this field not a single new key appears in the result.
    */
   distribution?: DistributionCfg;
 }
 
 export interface TelemetryCfg {
-  /** длина бакета по времени; окно [warmup, horizon] режется на бакеты этой длины */
+  /** bucket length in time; the window [warmup, horizon] is cut into buckets of this length */
   bucket: number;
   /**
-   * У3 (план universal-tools, механизм 1): ПРИЧИНЫ ОЖИДАНИЯ. Площадь очереди станции
-   * раскладывается по состоянию станции в каждый момент: нет исполнителя в смене /
-   * все заняты / заблокировано (готовое не уходит дальше) / прочее (переключение,
-   * человек пула свободен, но не подхватил). Σ долей = 1. Плюс доля прибывших, когда
-   * в смене никого. Отличает «не хватает людей» от «работают не в те часы».
-   * Только учёт: физика и прежние метрики — бит-в-бит.
+   * CAUSES OF WAITING. The area of a station's queue is decomposed by the state of the
+   * station at each moment: no performer on shift / all busy / blocked (finished work
+   * cannot move on) / other (switching, a pool person is free but has not picked it up).
+   * Σ of shares = 1. Plus the share of items that arrived while nobody was on shift.
+   * Tells "not enough people" apart from "working the wrong hours".
+   * Accounting only: physics and existing metrics are bit-for-bit unchanged.
    */
   waitCause?: boolean;
   /**
-   * У5: ВРЕМЯ ПРОХОДА ПО КЛАССАМ (p50/p95 и число ушедших у каждого класса). Без него p95
-   * приёмок нельзя было получить отдельно от выдач (private reference case). Только учёт.
+   * LEAD TIME BY CLASS (p50/p95 and the number departed for each class). Without it the p95
+   * of returns cannot be obtained separately from pick-ups (private reference case). Accounting only.
    */
   leadByClass?: boolean;
   /**
-   * U3-П4: УШЕДШИЕ ПО СОЧЕТАНИЮ «класс × метки пути» — сколько заявок ушло за окно с каждым сочетанием и их
-   * суммарное время прохода. Нужен деньгам по классам и маршрутам (выручка «выиграно у ENT» ≠ «выиграно у SMB»):
-   * `tagged` и `leadByClass` — отдельные разрезы, совместного в них нет. Только учёт: без флага — те же числа.
+   * DEPARTED BY "class × path tags" COMBINATION — how many items departed within the window with each combination
+   * and their total lead time. Needed for money by class and route (revenue "won from ENT" ≠ "won from SMB"):
+   * `tagged` and `leadByClass` are separate breakdowns with no joint one. Accounting only: without the flag the
+   * numbers are the same.
    */
   departedMix?: boolean;
   /**
-   * ЖУРНАЛ СОБЫТИЙ МОДЕЛИ: каждый визит заявки на станцию — {заявка, класс, станция, поступление,
-   * начало, конец}. Нужен проверке модели на прошлом и черновику схемы из журнала (эталон с
-   * известной истиной), а человеку — «как модель видит процесс». Только учёт: без флага — те же числа.
-   * Предел записей — `EVENT_LOG_MAX`: больше — отказ, а не тихое обрезание.
+   * MODEL EVENT LOG: every visit of an item to a station — {item, class, station, arrival,
+   * start, end}. Needed by the backtest of the model and by drafting a scheme from a log (a reference
+   * with known truth), and for a human — "how the model sees the process". Accounting only: without the
+   * flag the numbers are the same. Record limit — `EVENT_LOG_MAX`: beyond it the run is refused, not
+   * silently truncated.
    */
   eventLog?: boolean;
   /**
-   * Ф51-Б5: РАЗРЕЗ РЯДА ПО КЛАССАМ ЗАЯВОК.
+   * SERIES BREAKDOWN BY ITEM CLASS.
    *
-   * Без него точка ряда знает узел, но не знает, ЧЬЯ это очередь: Ф50 завела
-   * классы и приоритеты, а во времени они были невидимы — «средняя очередь 12»
-   * одинаково выглядит и когда ждут все, и когда VIP проходит мгновенно, а
-   * массовый класс стоит часами.
+   * Without it a series point knows the node but not WHOSE queue it is: classes and
+   * priorities would be invisible over time — "mean queue 12" looks the same whether
+   * everybody waits or the VIP passes instantly while the bulk class stands for hours.
    *
-   * Поле условное (как `servers?`): без него в точке ряда не появляется ни
-   * одного нового ключа и отпечатки Ф21/Ф27 остаются валидными.
+   * The field is opt-in (like `servers?`): without it not a single new key appears in
+   * a series point and existing series fingerprints stay valid.
    */
   byClass?: boolean;
   /**
-   * Ф51-Б5: РАЗРЕЗ РЯДА ПО ИСПОЛНИТЕЛЯМ (пул Ф50-Б3).
+   * SERIES BREAKDOWN BY PERFORMER (the resource pool).
    *
-   * Отвечает на вопрос «кто именно держал этот узел в эти полчаса»: итоговая
-   * `utilization` человека — среднее по всему окну и прячет и переработку в
-   * пик, и простой в провал.
+   * Answers "who exactly was holding this node during this half hour": a person's
+   * overall `utilization` is a mean over the whole window and hides both overwork at
+   * the peak and idleness in the trough.
    */
   byResource?: boolean;
 }
 
 /**
- * Потолок ЗНАЧЕНИЙ ряда (станция × бакет × ширина точки). Без него `bucket: 0.001`
- * на окне 8000 давал 8 млн точек и ~880 МБ JSON за секунду — у прогона такой
- * предохранитель есть (`SANDBOX_EVENT_BUDGET`), у наблюдения не было.
+ * Cap on series VALUES (station × bucket × point width). Without it `bucket: 0.001`
+ * on a window of 8000 produced 8 million points and ~880 MB of JSON per second — the
+ * run has such a fuse (`SANDBOX_EVENT_BUDGET`), observation needs one too.
  *
- * 🔴 Ф51-Б5: потолок считается по ЗНАЧЕНИЯМ, а не по точкам. Разрезы по классам
- * и исполнителям умножают вес точки (4 числа на класс + 1 на человека), и если
- * мерить по-старому «числом точек», сеть с 8 классами и 20 людьми пролезала бы
- * под потолком, весив в 53 раза больше. Ровно этот класс дефекта уже был в
- * проекте: бюджет событий не учитывал повторы и занижал вес в 13.3 раза.
+ * 🔴 The cap counts VALUES, not points. Breakdowns by class and by performer multiply
+ * the weight of a point (4 numbers per class + 1 per person); measured as "number of
+ * points", a network with 8 classes and 20 people would slip under the cap while
+ * weighing 53 times more. The same class of defect has occurred before: an event
+ * budget that ignored retries understated the weight by a factor of 13.3.
  */
 export const SERIES_POINT_BUDGET = 500_000;
 
 /**
- * Точка временного ряда: одна станция за один бакет.
- * `qLen` и `busy` — СРЕДНИЕ за бакет (интеграл / длительность), а не мгновенный снимок:
- * иначе среднее по ряду не сходилось бы с агрегатным `Lq`/`rho`, и ряд нельзя было бы
- * проверить законом Литтла на собственных данных.
+ * Time-series point: one station over one bucket.
+ * `qLen` and `busy` are MEANS over the bucket (integral / duration), not an instantaneous
+ * snapshot: otherwise the mean over the series would not match the aggregate `Lq`/`rho`,
+ * and the series could not be checked by Little's law on its own data.
  */
 export interface SeriesPoint {
-  /** левая граница бакета */
+  /** left edge of the bucket */
   t: number;
-  /** фактическая длительность бакета (последний у горизонта может быть короче) */
+  /** actual bucket duration (the last one at the horizon may be shorter) */
   dt: number;
   node: string;
   qLen: number;
   busy: number;
   /**
-   * Ф50-Б2 (находка ревью, BLOCKER): СРЕДНЕЕ ЧИСЛО ПРИБОРОВ за бакет.
+   * MEAN NUMBER OF SERVERS over the bucket.
    *
-   * Без него потребитель ряда делит занятость на постоянное «штатное» c, и
-   * тепловая карта красит забитую станцию зелёным: замер ревью — станция со
-   * штатом 7 и одной сменой в 2 прибора при ρ=0.915 показывалась как 0.239,
-   * то есть «запас есть». Поле появляется ТОЛЬКО при расписании, иначе байт
-   * ряда и отпечатки Ф21 не должны меняться.
+   * Without it a consumer of the series divides occupancy by the constant "nominal"
+   * c, and a heat map paints a jammed station green: a station with 7 on staff and
+   * a single shift of 2 servers at ρ=0.915 was shown as 0.239, i.e. "there is
+   * headroom". The field appears ONLY with a schedule; otherwise the bytes of the
+   * series and existing fingerprints must not change.
    */
   servers?: number;
   /**
-   * Среднее число серверов, ЗАБЛОКИРОВАННЫХ на выходе (держат готовую сущность,
-   * потому что следующий узел не принимает). Без этого канала тепловая карта
-   * красит заблокированный узел как свободный — а он и есть узкое место.
+   * Mean number of servers BLOCKED at the exit (holding a finished entity because
+   * the next node does not accept). Without this channel a heat map paints a blocked
+   * node as free — while it is in fact the bottleneck.
    */
   blocked: number;
-  /** сущностей принято узлом за бакет */
+  /** entities accepted by the node during the bucket */
   arrivals: number;
-  /** сущностей реально покинуло узел за бакет */
+  /** entities that actually left the node during the bucket */
   departures: number;
   /**
-   * Ф51-Б5: средняя очередь ПО КЛАССАМ за бакет. Индекс — порядок приоритета,
-   * тот же, что у `StationMetrics.byClass` (важные первыми).
+   * Mean queue BY CLASS over the bucket. The index is the priority order, the same
+   * as in `StationMetrics.byClass` (most important first).
    *
-   * ИНВАРИАНТ: `Σ qLenByClass === qLen` (сходимость проверяется замком до 9
-   * знаков; побитового равенства тут быть не может и не требуется — `a·d + b·d`
-   * и `(a+b)·d` в IEEE-754 разные выражения).
+   * INVARIANT: `Σ qLenByClass === qLen` (a regression test checks agreement to 9
+   * digits; bitwise equality is neither possible nor required here — `a·d + b·d`
+   * and `(a+b)·d` are different expressions in IEEE-754).
    *
-   * Поле появляется ТОЛЬКО при `telemetry.byClass`.
+   * The field appears ONLY with `telemetry.byClass`.
    */
   qLenByClass?: number[];
-  /** Ф51-Б5: среднее число приборов, занятых заявками класса. `Σ === busy`. */
+  /** Mean number of servers occupied by items of the class. `Σ === busy`. */
   busyByClass?: number[];
-  /** Ф51-Б5: принято заявок класса за бакет. `Σ === arrivals`. */
+  /** Items of the class accepted during the bucket. `Σ === arrivals`. */
   arrivalsByClass?: number[];
-  /** Ф51-Б5: ушло заявок класса за бакет. `Σ === departures`. */
+  /** Items of the class that left during the bucket. `Σ === departures`. */
   departuresByClass?: number[];
   /**
-   * Ф51-Б5: среднее число ДЕЛ ЭТОГО УЗЛА в руках каждого исполнителя за бакет;
-   * индекс — позиция человека в `net.resources`.
+   * Mean number of THIS NODE's jobs held by each performer during the bucket;
+   * the index is the performer's position in `net.resources`.
    *
-   * Единица — ДЕЛА, а не человеко-время: это та же единица, что у `busy`, и
-   * поэтому `Σ busyByResource === busy + blocked` (готовое в руках у закрытой
-   * двери человека не освобождает). При многозадачности (Ф50-Б4) один человек
-   * даёт в эту сумму столько, сколько у него дел, — урок Б4 числом: `busy`
-   * считает ДЕЛА, а не ЛЮДЕЙ, и станция с одним исполнителем показывала ρ=2.54.
+   * The unit is JOBS, not person-time: the same unit as `busy`, hence
+   * `Σ busyByResource === busy + blocked` (a finished job held at a closed door
+   * does not free the performer). With multitasking one performer contributes
+   * as many units as they hold jobs: `busy` counts JOBS, not PEOPLE, which is
+   * how a station with a single performer can show ρ=2.54.
    *
-   * Поле появляется ТОЛЬКО при `telemetry.byResource` и ТОЛЬКО у пулевых
-   * станций: у станции со своими приборами людей из пула нет, и массив нулей
-   * рядом с ненулевым `busy` был бы ложью, а не разрезом.
+   * Present ONLY with `telemetry.byResource` and ONLY for pool stations: a
+   * station with its own servers has no pool performers, and an array of zeros
+   * next to a non-zero `busy` would be a lie, not a breakdown.
    */
   busyByResource?: number[];
 }
 
-/* ───────────────────────── Результаты ───────────────────────── */
+/* ───────────────────────── Results ───────────────────────── */
 
-/** У3: доли площади очереди по причинам. Σ = 1, если очередь была; не было — все 0 (не NaN: «ждали ноль»). */
+/** Shares of the queue area by cause. Σ = 1 if there was a queue; otherwise all 0 (not NaN: "waited zero"). */
 export interface WaitCause {
   offShift: number; busy: number; blocked: number; other: number;
-  /** П2.5: исполнитель свободен, ждут совместный ресурс (только у шага с `needs`) */
+  /** The performer is free, waiting for a shared asset (only for a step with `needs`) */
   asset?: number;
 }
 
 export interface StationMetrics {
-  /** У3: только при `telemetry.waitCause` */
+  /** Only with `telemetry.waitCause` */
   waitCause?: WaitCause;
-  /** У3: доля ПРИХОДОВ на станцию (повторные входы — rework/retry — тоже приходы), когда в смене не было никого (только при `telemetry.waitCause`) */
+  /** Share of ARRIVALS at the station (re-entries — rework/retry — count as arrivals too) that found nobody on shift (only with `telemetry.waitCause`) */
   arrivedOffShift?: number;
   id: string;
-  /** утилизация: доля серверо-времени в обслуживании */
+  /** utilization: share of server-time spent in service */
   rho: number;
-  /** среднее число в очереди (time-average) */
+  /** mean number in queue (time-average) */
   Lq: number;
-  /** среднее ожидание в очереди */
+  /** mean wait in queue */
   Wq: number;
   WqP50: number;
   WqP95: number;
-  /** доля серверо-времени в блокировке */
+  /** share of server-time spent blocked */
   blockedShare: number;
-  /** суммарное ожидание на узле (вклад в задержку) — истина для диагноза */
+  /** total waiting at the node (its contribution to delay) — the ground truth for diagnosis */
   delayContribution: number;
   /**
-   * Число заявок, ВЗЯТЫХ В ОБСЛУЖИВАНИЕ в окне (счётчик растёт в момент старта,
-   * вместе с записью ожидания), а не число завершённых обслуживаний.
+   * Number of items TAKEN INTO SERVICE within the window (the counter grows at
+   * service start, together with the wait record), not the number of completed
+   * services.
    *
-   * Ф35 (кросс-валидация с SimPy) поймала здесь враньё док-коммента: тот обещал
-   * «завершённые», и независимая реализация, написанная по комментарию,
-   * разошлась бы с движком на ровном месте. Репро: `served = 1` при нуле
-   * завершений в окне (`tools/crossval/repro_served_semantics.ts`).
+   * An independent implementation (the SimPy cross-validation) relies on this
+   * exact semantics: `served = 1` is possible with zero completions in the
+   * window (repro: `tools/crossval/repro_served_semantics.ts`).
    *
-   * Семантика оставлена как есть — на ней стоят пройденные сверки; исправлено
-   * описание. Заявка, начатая до конца окна и завершённая после, здесь
-   * посчитана, а в пропускной способности — нет.
+   * An item started before the end of the window and completed after it is
+   * counted here but not in throughput.
    */
   served: number;
   /**
-   * Ф50-Б1: ушли из очереди ЭТОГО узла, не дождавшись обслуживания.
+   * Items that left THIS node's queue without being served (abandonment).
    *
-   * Поле появляется ТОЛЬКО если в сети задано терпение — тот же приём, что у
-   * `series` и метрик барьера: байт результата для прежних сетей не меняется, и
-   * отпечатки «бит-в-бит», на которых стоят замки Ф27/Ф21, остаются валидными.
-   * Считается ОТДЕЛЬНО от `dropped` (отказ на входе «мест нет»): события разные,
-   * и решения по ним противоположные — буфер против скорости ответа.
+   * Present ONLY if the network defines patience — the same technique as for
+   * `series` and the barrier metrics: the result bytes of older networks do not
+   * change, so the bit-for-bit fingerprints pinned by regression tests stay valid.
+   * Counted SEPARATELY from `dropped` (refusal on entry, "no room"): these are
+   * different events calling for opposite decisions — buffer size vs. response speed.
    */
   abandoned?: number;
   /**
-   * Ф54: заявок, которым ЭТОТ узел отказал в приёме «мест нет» (в окне).
+   * Items that THIS node refused to accept, "no room" (within the window).
    *
-   * Зачем поле. Раньше такой отказ жил ОДНИМ глобальным счётчиком `dropped`, и
-   * потребитель не мог сказать, на каком узле теряется спрос. Замер, из-за
-   * которого поле появилось: `lossPct = 0.00056 %` при 25.5 % отказов «мест нет» —
-   * процент считался по одному лишь нетерпению, а отказ приёма в него не входил.
+   * Why the field exists. Without it such a refusal lives only in the single
+   * global `dropped` counter, and the consumer cannot tell at which node demand
+   * is lost. The measurement behind it: `lossPct = 0.00056 %` with 25.5 % of
+   * "no room" refusals — the percentage counted abandonment only and left
+   * refusals out.
    *
-   * Что поле НЕ покрывает — и это не мелочь:
-   * • отказ роняет заявку только на ВХОДЕ ИЗ ИСТОЧНИКА; внутри сети полный узел
-   *   не отбрасывает, а блокирует апстрим — то есть это не потеря, а задержка;
-   * • если отказавший узел — fork или transit, метрик у него нет, и отказ
-   *   останется только в `dropped`. Поэтому «разложено ли всё» проверяется
-   *   сравнением `dropped` с суммой `refusedIn`, а не наличием поля;
-   * • гибель в DLQ по-прежнему приписана узлу DLQ, а не тому, с чьего ребра
-   *   заявка ушла — это отдельная неразложенная потеря.
+   * What the field does NOT cover — and this matters:
+   * • a refusal drops an item only on ENTRY FROM THE SOURCE; inside the network
+   *   a full node does not drop, it blocks upstream — a delay, not a loss;
+   * • if the refusing node is a fork or a transit, it has no metrics and the
+   *   refusal stays only in `dropped`. So "is everything attributed" is checked
+   *   by comparing `dropped` with the sum of `refusedIn`, not by the field's presence;
+   * • a death in the DLQ is still attributed to the DLQ node, not to the node
+   *   whose edge the item left by — a separate, unattributed loss.
    *
-   * Поле УСЛОВНОЕ (только когда у какой-то станции задан `inputCap`) — инвариант
-   * фазы: безусловное поле роняет отпечатки Ф21/Ф27.
+   * The field is CONDITIONAL (only when some station has `inputCap`): an
+   * unconditional field would break the pinned result fingerprints.
    */
   refusedIn?: number;
   /**
-   * Ф54-Б2: заявок, ушедших С РЁБЕР ЭТОГО узла и погибших в мёртвой очереди.
+   * Items that left by THIS node's EDGES and died in the dead-letter queue.
    *
-   * Раньше такая смерть была приписана узлу DLQ — то есть «теряет тот, кто
-   * хоронит», а не тот, чья работа привела к гибели. Теперь потеря названа по
-   * источнику: исчерпание повторов, предохранитель циркуляции и явное ребро в DLQ.
+   * Attributing such a death to the DLQ node would mean "whoever buries loses",
+   * not the node whose work led to the death. The loss is named by its source:
+   * retries exhausted, the circulation fuse, or an explicit edge into the DLQ.
    *
-   * 🔴 ВАЖНО ДЛЯ ЗНАМЕНАТЕЛЯ: эти заявки узел УЖЕ ОБСЛУЖИЛ, они входят в `served`.
-   * Складывать `toDlq` в знаменатель потерь нельзя — будет двойной счёт; это
-   * доля УЖЕ ПРЕДЛОЖЕННОЙ работы, которая кончилась ничем.
+   * 🔴 IMPORTANT FOR THE DENOMINATOR: the node has ALREADY SERVED these items;
+   * they are included in `served`. Do not add `toDlq` to a loss denominator —
+   * that double-counts; it is the share of ALREADY OFFERED work that came to nothing.
    *
-   * Чего поле не покрывает: уход в DLQ с ребра ТРАНЗИТА и доставку через
-   * `deliverAccepted` — там источник неизвестен. Полнота проверяется сравнением
-   * `dlqCount` с суммой `toDlq`, а не наличием поля.
+   * Not covered: leaving for the DLQ from a TRANSIT edge and delivery via
+   * `deliverAccepted` — the source is unknown there. Completeness is checked by
+   * comparing `dlqCount` with the sum of `toDlq`, not by the field's presence.
    *
-   * Поле УСЛОВНОЕ (только когда в сети есть узел DLQ) — иначе падают отпечатки.
+   * The field is CONDITIONAL (only when the network has a DLQ node) — otherwise
+   * the pinned fingerprints break.
    */
   toDlq?: number;
   /**
-   * Ф51-Б1: 99-й перцентиль ожидания и ХУДШЕЕ ожидание за окно.
+   * 99th percentile of the wait and the WORST wait within the window.
    *
-   * 🔴 ЗНАМЕНАТЕЛЬ — `served`, ТО ЕСТЬ ДОЖДАВШИЕСЯ. Это МЕТРИКА ПО ВЫЖИВШИМ, и
-   * называть её надо так. Массив ожиданий наполняется в `recordWait` в момент
-   * СТАРТА ОБСЛУЖИВАНИЯ: тот, кто ушёл по нетерпению (`abandoned`), в него не
-   * попадает НИКОГДА. Следствие, которое обязано быть на виду: при терпении
-   * `WqMax` упирается в само терпение и перестаёт расти, как бы ни рос затор.
+   * 🔴 THE DENOMINATOR IS `served`, I.E. THOSE WHO GOT SERVICE. This is a
+   * SURVIVOR METRIC and must be called one. The wait array is filled in
+   * `recordWait` at SERVICE START: whoever abandoned (`abandoned`) NEVER gets
+   * into it. A consequence that must stay visible: with patience, `WqMax`
+   * saturates at the patience itself and stops growing no matter how bad the
+   * congestion gets.
    *
-   * ЗАМЕР (терпение det=5, λ=1.6, μ=1, окно 5 000…105 000): дождались 98 487,
-   * ушли 61 263 — то есть 38.3 % потока НЕ УЧТЕНО; `WqP99 = 4.984`,
-   * `WqMax = 4.999999` — обе величины прижаты к терпению 5, хотя настоящая
-   * задержка ушедших не ограничена ничем.
+   * MEASUREMENT (patience det=5, λ=1.6, μ=1, window 5 000…105 000): 98 487
+   * served, 61 263 abandoned — 38.3 % of the flow is NOT COUNTED; `WqP99 = 4.984`,
+   * `WqMax = 4.999999` — both pinned to the patience of 5, although the real
+   * delay of those who left is unbounded.
    *
-   * Рядом обязано стоять `abandoned` (то же условие «есть терпение»), а в
-   * `stations.csv` — колонка `abandoned`: без неё «худший ждал 5.0» читается как
-   * «дольше пяти никто не ждал». Пятый рецидив «метрики по выжившим» в проекте —
-   * поэтому знаменатель назван здесь, а не подразумевается.
+   * `abandoned` must appear alongside (same condition, "patience is defined"),
+   * and `stations.csv` must have an `abandoned` column: without it "the worst
+   * waited 5.0" reads as "nobody waited longer than five". That is why the
+   * denominator is named here rather than implied.
    *
-   * ⚠ «Точные, а не оценка по `waitSample`» относится к СПОСОБУ СЧЁТА (полный
-   * массив против подвыборки), а НЕ к охвату: полон он только среди дождавшихся.
+   * ⚠ "Exact, not an estimate from `waitSample`" refers to the METHOD (full
+   * array vs. subsample), NOT to coverage: it is complete only among the served.
    *
-   * Поля УСЛОВНЫЕ (только при `RunCfg.distribution`) — инвариант фазы:
-   * безусловное поле в метриках роняет отпечатки Ф21/Ф27, урок Б1 числом
-   * (добавленный `abandoned: 0` сменил sha256 при целой физике).
+   * The fields are CONDITIONAL (only with `RunCfg.distribution`): an
+   * unconditional metrics field breaks the pinned fingerprints (an added
+   * `abandoned: 0` once changed the sha256 with the physics intact).
    */
   WqP99?: number;
   WqMax?: number;
   /**
-   * Ф51-Б1: равновероятная подвыборка ожиданий (резервуар). Наружу выходит
-   * ВЫБОРКА, а не массив: полные ожидания на R=50 стоят сотни МБ — см.
-   * `STATION_RESERVOIR_MAX`. `seen` называет знаменатель, чтобы «14 длинных
-   * ожиданий из 1000» нельзя было прочитать как «из всех».
+   * Uniform subsample of waits (a reservoir). A SAMPLE is exposed, not the
+   * array: full waits at R=50 cost hundreds of MB — see `STATION_RESERVOIR_MAX`.
+   * `seen` names the denominator so that "14 long waits out of 1000" cannot be
+   * read as "out of all".
    */
   waitSample?: WaitSample;
   /**
-   * Ф50-Б2: СРЕДНЕЕ число приборов за окно (∫c dt / окно) — «в смене в среднем
-   * 2.6», тогда как в штате 7. Поля нет у станций без расписания.
+   * MEAN number of servers over the window (∫c dt / window) — "2.6 on shift on
+   * average" while the headcount is 7. Absent for stations without a schedule.
    */
   serversMean?: number;
-  /** Ф50-Б2: пиковое число приборов по расписанию — «в штате» */
+  /** Peak number of servers per the schedule — the "headcount" */
   serversMax?: number;
   /**
-   * Ф50-Б3: среднее число исполнителей, занятых ЭТОЙ станцией (∫busy dt / окно).
+   * Mean number of performers occupied by THIS station (∫busy dt / window).
    *
-   * Появляется только при пуле и существует ВСЕГДА — в отличие от `rho`, которая
-   * при разделяемых людях не определена (см. `rhoUndefined`). «Станция съедала
-   * 1.7 человека» — величина честная и складывается по станциям в занятость пула.
+   * Present only with a pool and ALWAYS defined — unlike `rho`, which is
+   * undefined when performers are shared (see `rhoUndefined`). "The station
+   * consumed 1.7 people" is an honest quantity and sums over stations to the
+   * pool's occupancy.
    */
   poolLoad?: number;
   /**
-   * Ф50-Б3: `rho` и `blockedShare` пришли NaN, потому что исполнители станции
-   * работают ещё где-то, и знаменатель «приборы станции × время» не существует.
-   * Смотреть надо утилизацию ЛЮДЕЙ (`RunResult.resources`) и `poolLoad`.
+   * `rho` and `blockedShare` came out NaN because the station's performers also
+   * work elsewhere, so the denominator "station servers × time" does not exist.
+   * Look at the utilization of PEOPLE (`RunResult.resources`) and at `poolLoad`.
    *
-   * Поле — подпись к NaN: «нет данных» обязано называть причину, иначе на экране
-   * появится прочерк без объяснения, а это читается как поломка инструмента.
+   * The field is a label for the NaN: "no data" must name its cause, otherwise
+   * the screen shows an unexplained dash that reads as a broken tool.
    */
   /**
-   * Ревью-Б3 (HIGH): вариантов «нет данных» ДВА, и подпись обязана различать их.
-   * `shared-pool` — людей делят, знаменатель принадлежит нескольким узлам сразу.
-   * `no-shift-time` — сменного времени в окне не было вовсе (человек не выходил),
-   * делить не на что. Раньше второй случай давал три NaN и два нуля БЕЗ единой
-   * подписи, а «poolLoad = 0» читалось как «станция простаивает» при полностью
-   * вставшей системе.
+   * There are TWO kinds of "no data", and the label must tell them apart.
+   * `shared-pool` — performers are shared; the denominator belongs to several
+   * nodes at once. `no-shift-time` — there was no shift time in the window at
+   * all (the performer never came on shift), so there is nothing to divide by.
+   * Unlabeled, the second case gives three NaNs and two zeros, and
+   * "poolLoad = 0" reads as "the station is idle" while the whole system is at
+   * a standstill.
    */
   rhoUndefined?: 'shared-pool' | 'no-shift-time';
   /**
-   * Ф50-Б7: сколько раз на этой станции ПРЕРВАЛИ начатое обслуживание. Поле
-   * есть ТОЛЬКО у сетей с вытеснением (инвариант фазы: безусловное поле в
-   * метриках роняет отпечатки Ф21/Ф27 — урок Б1 числом, там добавленный
-   * `abandoned: 0` сменил sha256 при целой физике).
+   * How many times a started service was INTERRUPTED at this station. Present
+   * ONLY for networks with preemption (an unconditional metrics field breaks
+   * the pinned fingerprints — an added `abandoned: 0` once changed the sha256
+   * with the physics intact).
    *
-   * Величина нужна не для красоты: ноль здесь означает, что дисциплина
-   * объявлена, но НЕ СРАБОТАЛА ни разу, и любой вывод «вытеснение помогло»
-   * будет куплен невытесняющим прогоном под чужим именем.
+   * The value is not cosmetic: zero here means the discipline is declared but
+   * NEVER FIRED, and any conclusion "preemption helped" would actually come
+   * from a non-preemptive run under another name.
    */
   preemptions?: number;
   /**
-   * П2.4: время прибора, ПОТЕРЯННОЕ на прерываниях (в окне): выброшенные части
-   * попыток при `repeat` + переналадки `preemptionSetup`. Поле есть ТОЛЬКО у сетей,
-   * где хоть одна станция перезапускает или платит переналадку, — у `resume` без
-   * цены его нет (отпечатки Ф50-Б7 прежние). Это время уже внутри `rho`.
+   * Server time LOST to interruptions (within the window): discarded parts of
+   * attempts under `repeat` plus `preemptionSetup` setup penalties. Present ONLY for
+   * networks where at least one station restarts or pays a setup penalty — absent
+   * for free `resume` (fingerprints unchanged). This time is already inside `rho`.
    */
   preemptLost?: number;
   /**
-   * Ф50-Б6: разрез по классам. Поле есть ТОЛЬКО у сетей с классами.
+   * Breakdown by class. Present ONLY for networks with classes.
    *
-   * ⚠ `Wq` станции — это средневзвешенное по классам, и для решения «кого
-   * пропускать вперёд» оно бесполезно: ожидание КАЖДОГО класса меняется сильно,
-   * а одно общее число прячет ровно тот выбор, ради которого классы заводят.
-   * Смотреть надо сюда.
+   * ⚠ The station's `Wq` is a class-weighted average and is useless for
+   * deciding "whom to let ahead": the wait of EACH class changes a lot, while
+   * the single overall number hides exactly the choice classes exist for.
+   * Look here instead.
    *
-   * 🔴 ЗДЕСЬ СТОЯЛА ЛОЖНАЯ ТЕОРЕМА (3-й случай за фазу, все три — на вырожденной
-   * сцене): «перестановка приоритетов не меняет его вовсе (закон сохранения)».
-   * Неверно. Закон сохранения фиксирует Σ ρ_k·Wq_k, а средний Wq станции — это
-   * Σ λ_k·Wq_k / λ. Веса РАЗНЫЕ, и совпадают они ровно тогда, когда у всех
-   * классов одинаковое τ.
+   * 🔴 Do NOT assume "permuting priorities leaves the station's mean Wq
+   * unchanged (conservation law)". That is false. The conservation law fixes
+   * Σ ρ_k·Wq_k, while the station's mean Wq is Σ λ_k·Wq_k / λ. The weights
+   * DIFFER and coincide exactly when all classes have the same τ.
    *
-   * Замер (λ=0.4, доли 0.25/0.75, окно 205000, пять сидов):
-   *   разные τ (0.2 и 2) — перестановка даёт ×1.51…×1.58 НА ВСЕХ сидах;
-   *   равные τ           — отклонение ≤ 3e-5, то есть «не меняется».
-   * Пропустить вперёд короткие — это SPT, и средний Wq он честно уменьшает.
+   * Measurement (λ=0.4, shares 0.25/0.75, window 205000, five seeds):
+   *   different τ (0.2 and 2) — the permutation gives ×1.51…×1.58 on ALL seeds;
+   *   equal τ                 — deviation ≤ 3e-5, i.e. "unchanged".
+   * Letting the short ones ahead is SPT, and it genuinely lowers the mean Wq.
    *
-   * ⚠ Инвариант при равных τ — АСИМПТОТИЧЕСКИЙ, а не побитовый (поправка
-   * третьего ревью). Первая версия замка требовала равенства бит-в-бит и
-   * держалась на удаче сида: на 31337 и 424242 траектории расходятся, потому что
-   * порядок обслуживания всё-таки меняется, когда в очереди одновременно стоят
-   * заявки разных классов. При низкой загрузке это редко — оттого и совпадало.
+   * ⚠ The invariant for equal τ is ASYMPTOTIC, not bitwise. Trajectories do
+   * diverge on some seeds (e.g. 31337 and 424242), because the service order
+   * still changes whenever items of different classes are in the queue at the
+   * same time. At low load that is rare, so bitwise equality may hold by luck.
    */
   byClass?: Array<{
     id: string;
     priority: number;
     Wq: number;
     WqP95: number;
-    /** взято в обслуживание заявок этого класса */
+    /** items of this class taken into service */
     served: number;
     /**
-     * Ушли, не дождавшись, — ЭТОГО класса. Поле есть только при терпении.
+     * Abandoned without service — OF THIS class. Present only with patience.
      *
-     * 🔴 Без него `Wq` класса — метрика ПО ВЫЖИВШИМ, и «низший класс просто
-     * роняют» выглядит как «низший класс ждёт недолго». Знаменатель обязан
-     * называться: 4-й случай того же дефекта за проект (Ф20, Ф29, Ф23).
+     * 🔴 Without it the class `Wq` is a SURVIVOR metric, and "the lowest class
+     * is simply dropped" looks like "the lowest class waits briefly". The
+     * denominator must be named.
      */
     abandonedCls?: number;
   }>;
 }
 
 /**
- * Ф50-Б3: итог по ОДНОМУ исполнителю. Здесь загрузка определена всегда — человек
- * либо занят, либо нет, и делить его между станциями не нужно.
+ * Totals for ONE performer. Utilization is always defined here — a person is
+ * either busy or not, and need not be split between stations.
  */
 export interface ResourceMetrics {
   id: string;
   /**
-   * Доля СМЕННОГО времени, проведённая в работе. Без расписания смена — всё
-   * окно. Делить занятость на календарь значило бы объявить человека, который
-   * работает без передышки полсмены, «загруженным на 20%».
+   * Share of SHIFT time spent working. Without a schedule the shift is the
+   * whole window. Dividing occupancy by calendar time would declare a person
+   * who works non-stop for half a shift "20% utilized".
    */
   utilization: number;
-  /** Доля ОКНА, когда человек был в смене. Поле есть только при расписаниях. */
+  /** Share of the WINDOW when the person was on shift. Present only with schedules. */
   availableShare?: number;
   /**
-   * Ревью-Б3 (HIGH): подпись к NaN в `utilization`. Человек, не выходивший в
-   * смену ни разу, делить своё время не на что — и это надо СКАЗАТЬ, а не
-   * оставить прочерк рядом с нулями, которые читаются как «просто отдыхал».
+   * Label for a NaN in `utilization`. A person who never came on shift has
+   * nothing to divide their time by — this must be SAID, not left as a dash
+   * next to zeros that read as "was just resting".
    */
   utilizationUndefined?: 'no-shift-time';
-  /** заявок взято в обслуживание за окно */
+  /** items taken into service within the window */
   served: number;
-  /** разбивка по станциям — «на скольких направлениях сидит и сколько где» */
+  /** breakdown by station — "how many streams the person covers and how much of each" */
   servedByStation: Array<{ station: string; served: number }>;
   /**
-   * Сколько раз подряд идущие заявки этого человека пришли с РАЗНЫХ станций.
-   * Это ещё не штраф за переключение (он в Б4) — это его измеренная частота.
+   * How many times consecutive items of this person came from DIFFERENT
+   * stations. This is not the switching penalty itself — it is its measured frequency.
    */
   switches: number;
   /**
-   * Ф50-Б4: среднее число дел В РУКАХ, пока человек занят. 1.0 — работает по
-   * одному; 3.7 — тянет почти четыре сразу. Поле есть только при многозадачности.
+   * Mean number of jobs IN HAND while the person is busy. 1.0 — works one at a
+   * time; 3.7 — juggles almost four. Present only with multitasking.
    */
   concurrentMean?: number;
   /**
-   * Ф50-Б4: доля ОКНА, когда дел было БОЛЬШЕ ОДНОГО. Ровно та величина, которую
-   * Б0 измеряет по живому логу («доля времени с ≥2 делами») — по ней модель и
-   * сверяется с отделом.
+   * Share of the WINDOW with MORE THAN ONE job in hand. Exactly the quantity
+   * measured from a live event log ("share of time with ≥2 jobs") — the one the
+   * model is reconciled against the real department with.
    */
   multiShare?: number;
   /**
-   * Ф50-Б4 (ревью): МАКСИМУМ дел в руках за окно (включая готовые, которые
-   * некому отдать). Среднее не ловит редкий перебор — а в Б0 максимум
-   * одновременности меряется по живому логу, и сверять модель с отделом надо
-   * именно по нему.
+   * MAXIMUM number of jobs in hand within the window (including finished ones
+   * with nobody to hand them to). The mean misses rare overloads, and peak
+   * concurrency is what is measured from a live log, so the model must be
+   * reconciled with reality on this value.
    */
   concurrentMax?: number;
-  /** Ф50-Б4: сколько времени съели подхваты новых дел (Σ цены переключения) */
+  /** Time consumed by picking up new jobs (Σ switching cost) */
   switchLost?: number;
-  /** П3б: проходов этого исполнителя, ушедших в эскалацию / переделку за окно (поле есть только у исполнителя с `agent`) */
+  /** This performer's passes that ended in escalation / rework within the window (present only for a performer with `agent`) */
   escalated?: number;
   reworked?: number;
-  /** У6: вызовов «по звонку» за окно (поле есть только у человека с дежурством) */
+  /** On-call callouts within the window (present only for a person with on-call duty) */
   calls?: number;
-  /** У6: суммарное время отклика по вызовам за окно */
+  /** Total response time over callouts within the window */
   callTime?: number;
 }
 
-/** Итог по политикам повторов за окно наблюдения. */
+/** Totals for retry policies over the observation window. */
 export interface RetryMetrics {
-  /** всего попыток пройти рёбра с политикой (первая отправка тоже попытка) */
+  /** total attempts to traverse edges with a policy (the first send is an attempt too) */
   attempts: number;
-  /** попыток, закончившихся приёмом целевым узлом */
+  /** attempts that ended with the target node accepting */
   succeeded: number;
-  /** успехи по номеру попытки: `successByAttempt[k-1]` — успешных с k-й попытки */
+  /** successes by attempt number: `successByAttempt[k-1]` — succeeded on the k-th attempt */
   successByAttempt: number[];
-  /** сущностей, исчерпавших попытки и ушедших в DLQ */
+  /** entities that exhausted their attempts and went to the DLQ */
   exhausted: number;
-  /** отказов приёма (целевой узел был занят) — «429» */
+  /** acceptance refusals (the target node was busy) — "429" */
   rejected: number;
-  /** суммарное время, проведённое сущностями в ожидании backoff */
+  /** total time entities spent waiting in backoff */
   backoffTime: number;
 }
 
 /**
- * Ф27: метрики одного барьера за окно наблюдения.
+ * Metrics of one join barrier over the observation window.
  *
- * ⚠ Всё считается по РОДИТЕЛЯМ там, где речь о заявке клиента, и по ВЕТВЯМ там, где
- * речь о работе. Смешивать нельзя: `assembled` — заявки, `branchesAbsorbed` — работы.
+ * ⚠ Counted per PARENT where a customer's item is meant, and per BRANCH where
+ * work is meant. Never mix them: `assembled` counts items, `branchesAbsorbed` counts work.
  */
 export interface JoinMetrics {
   id: string;
-  /** родительских заявок, собранных и выпущенных барьером */
+  /** parent items assembled and released by the barrier */
   assembled: number;
-  /** ветвей, поглощённых барьером (включая опоздавших и сирот) */
+  /** branches absorbed by the barrier (including late ones and orphans) */
   branchesAbsorbed: number;
-  /** ветвей, пришедших ПОСЛЕ освобождения родителя (бывает только при `require` < k) */
+  /** branches that arrived AFTER the parent was released (only possible with `require` < k) */
   lateBranches: number;
-  /** ветвей, пришедших на барьер уже провалившейся сборки (сёстры погибшей ветви) */
+  /** branches that arrived at the barrier of an already failed assembly (siblings of a dead branch) */
   orphanBranches: number;
   /**
-   * Среднее время ветви от fork до барьера, ПО ИНДЕКСУ ветви — это `W_i` из границы
+   * Mean branch time from fork to barrier, BY branch INDEX — this is `W_i` in the bound
    * `max_i W_i ≤ W_join ≤ Σ_i W_i`.
    */
   branchSojournMean: number[];
   branchSojournCount: number[];
-  /** среднее ожидание ВЕТВИ на барьере: `t_release − t_прихода ветви` */
+  /** mean wait of a BRANCH at the barrier: `t_release − t_branch_arrival` */
   branchWaitMean: number;
   /**
-   * Среднее время СБОРКИ: `t_release − t_fork`. При `require` = k это ровно
-   * `E[max_i W_i]` — то самое `W_join`.
+   * Mean ASSEMBLY time: `t_release − t_fork`. With `require` = k this is exactly
+   * `E[max_i W_i]` — the `W_join` itself.
    */
   assemblyMean: number;
   assemblyP50: number;
   assemblyP95: number;
-  /** среднее число ветвей, стоящих на барьере (time-average) — WIP самого барьера */
+  /** mean number of branches standing at the barrier (time-average) — the barrier's own WIP */
   Lbarrier: number;
-  /** среднее число родителей, выпущенных барьером, но не принятых следующим узлом */
+  /** mean number of parents released by the barrier but not yet accepted by the next node */
   LblockedOut: number;
 }
 
-/** Ф27: сводка по fork/join за окно. Родители и ветви — РАЗНЫЕ сущности, счётчики раздельные. */
+/** Fork/join summary over the window. Parents and branches are DIFFERENT entities with separate counters. */
 export interface ForkJoinMetrics {
-  /** ветвей порождено расщепителями */
+  /** branches created by forks */
   branchesCreated: number;
-  /** родителей собрано барьерами */
+  /** parents assembled by barriers */
   assembled: number;
   /**
-   * Родителей, чья сборка ПРОВАЛЕНА гибелью ветви (DLQ или предохранитель циркуляции).
-   * Без этого счётчика погибшая ветвь превратила бы родителя в вечный фантомный WIP —
-   * дефект «метрика по выжившим» в новой форме.
+   * Parents whose assembly FAILED because a branch died (DLQ or the circulation fuse).
+   * Without this counter a dead branch would turn its parent into eternal phantom WIP —
+   * the "survivor metric" defect in a new form.
    */
   abortedParents: number;
-  /** ветвей, пришедших на барьер уже провалившейся сборки */
+  /** branches that arrived at the barrier of an already failed assembly */
   orphanBranches: number;
-  /** ветвей, пришедших после освобождения родителя (частичный барьер) */
+  /** branches that arrived after the parent was released (partial barrier) */
   lateBranches: number;
 }
 
 /**
- * Ф50-Б5 — что правило НАДЕЛАЛО за прогон.
+ * What a rule DID during the run.
  *
- * Здесь же лежит его ЦЕНА: пока запуск придержан, заявки ждут ВНЕ системы, и
- * это ожидание не видно ни в очередях, ни в загрузке. Не показать его — значит
- * объявить верёвку бесплатной, а она бесплатной не бывает: она меняет ГДЕ
- * ждут, а не сколько. Восьмой раз в проекте тот же дефект «метрика по
- * выжившим», только теперь выжившие — это «успевшие войти».
+ * Its COST lives here too: while release is held, items wait OUTSIDE the
+ * system, and that wait is visible neither in queues nor in utilization. Not
+ * showing it would declare the rope free, which it never is: it changes WHERE
+ * items wait, not how long. The same "survivor metric" defect, except that the
+ * survivors here are "those who managed to get in".
  */
 export interface RuleMetrics {
   id: string;
   /**
-   * Сколько раз правило ВКЛЮЧАЛОСЬ за окно — то есть сколько раз «начинался
-   * пожар». Ревью Б5 (MEDIUM): пере-взвод внутри выпуска сюда НЕ считается,
-   * иначе для CONWIP 78–80% срабатываний оказывались бухгалтерией, а не
-   * событиями, и счётчик противоречил сам себе (activeShare = 1.000 при
-   * «16 267 срабатываний»).
+   * How many times the rule SWITCHED ON within the window — i.e. how many times
+   * "a fire started". Re-arming inside a release is NOT counted: otherwise for
+   * CONWIP 78–80% of firings would be bookkeeping rather than events, and the
+   * counter would contradict itself (activeShare = 1.000 with "16 267 firings").
    */
   fired: number;
-  /** доля окна, когда правило было активно */
+  /** share of the window when the rule was active */
   activeShare: number;
-  /** В4: тревог снято до реакции (только у правил с задержкой) */
+  /** alarms cleared before the reaction (only for rules with a delay) */
   cancelled?: number;
-  /** В4: добавлено человеко-времени за окно = add × время включённости (только у «+люди») */
+  /** person-time added within the window = add × time switched on (only for "+people" rules) */
   addedTime?: number;
 }
 
 /**
- * Ф50-Б5 (ревью, BLOCKER): удержание принадлежит ИСТОЧНИКУ, а не правилу.
+ * A hold belongs to the SOURCE, not to the rule.
  *
- * Очередь ждущих входа общая: несколько правил могут держать один источник, но
- * ждут все в одной очереди — иначе заявка, поставленная одним правилом, зависает
- * до тех пор, пока отпустит именно оно.
+ * The queue of items waiting to enter is shared: several rules may hold one
+ * source, but everyone waits in a single queue — otherwise an item queued by
+ * one rule would hang until that particular rule lets go.
  */
 export interface HoldMetrics {
   source: string;
-  /** заявок ПРИШЛО за окно (спрос), включая задержанные — знаменатель */
+  /** items that ARRIVED within the window (demand), including held ones — the denominator */
   offered: number;
-  /** заявок задержано на входе за окно */
+  /** items held at entry within the window */
   held: number;
-  /** суммарное время ожидания ВНЕ системы (клампится по окну) */
+  /** total waiting time OUTSIDE the system (clamped to the window) */
   heldTime: number;
-  /** среднее число заявок, ждущих входа (time-average) */
+  /** mean number of items waiting to enter (time-average) */
   heldMean: number;
-  /** ждали входа на конец окна и так и не вошли */
+  /** were waiting to enter at the end of the window and never got in */
   heldAtEnd: number;
   /**
-   * Ф50-Б5 (ревью, HIGH): у заявок ЕСТЬ терпение, и пока они придержаны, оно НЕ
-   * тратится — верёвка управляет запуском РАБОТЫ, а не удержанием клиента.
+   * The items HAVE patience, and while they are held it is NOT consumed — the
+   * rope controls the release of WORK, not customer retention.
    *
-   * Молчать об этом нельзя: замер ревью показал, что на сети с терпением
-   * верёвка «поднимает» пропускную способность на 5% и «спасает» 11% сгоревших
-   * лидов — целиком за счёт остановленного таймера. Флаг делает допущение
-   * видимым там же, где стоят его последствия.
+   * This must not stay silent: on a network with patience the rope was measured
+   * to "raise" throughput by 5% and "save" 11% of abandoned leads — entirely
+   * thanks to the stopped timer. The flag makes the assumption visible right
+   * where its consequences are.
    */
   patienceIgnored?: true;
 }
 
 /**
- * Ф53 — метрики узла-задержки. Здесь НЕТ ни очереди, ни загрузки: их там не
- * существует, и печатать их нулями значило бы врать молчанием.
+ * Metrics of a delay (transit) node. There is NO queue and NO utilization here:
+ * they do not exist, and printing them as zeros would be lying by silence.
  */
 export interface TransitMetrics {
   id: string;
-  /** среднее число В ПУТИ за окно (time-average) — сверяется с λ·E[S] */
+  /** mean number IN TRANSIT over the window (time-average) — checked against λ·E[S] */
   inTransitMean: number;
-  /** дисперсия числа в пути за окно — при пуассоновском входе равна среднему */
+  /** variance of the number in transit over the window — equals the mean for Poisson input */
   inTransitVar: number;
-  /** вошло в узел за окно */
+  /** entered the node within the window */
   entered: number;
-  /** доехало и ушло дальше за окно */
+  /** arrived and moved on within the window */
   exited: number;
-  /** среднее фактическое время в узле по доехавшим (у партии — вместе с ожиданием рейса) */
+  /** mean actual time in the node over those that arrived (for a batch — including the wait for the trip) */
   meanTime: number;
-  /** Фаза 8, только у партии: выпущено партий за окно, средний размер, в среднем ждут рейса */
+  /** Batch only: batches released within the window, mean batch size, mean number waiting for a trip */
   batches?: number;
   meanBatch?: number;
   heldMean?: number;
-  /** Фаза 8, только у места с вместимостью: отказов источнику за окно */
+  /** Only for a place with capacity: refusals to the source within the window */
   refusedIn?: number;
   /**
-   * Сколько единиц В СРЕДНЕМ стоят доехавшими, но не принятыми следующим узлом
-   * (его буфер полон). Это уже НЕ дорога, а ожидание на разгрузке, и мешать его
-   * со «в пути» нельзя: иначе конечный буфер за транзитом молча приписывал бы
-   * дороге очередь, которой в ней нет.
+   * How many units ON AVERAGE have arrived but are not accepted by the next node
+   * (its buffer is full). This is no longer the road but waiting to unload, and
+   * it must not be mixed with "in transit": otherwise a finite buffer behind the
+   * transit would silently attribute to the road a queue that is not there.
    */
   blockedMean: number;
 }
 
 export interface RunResult {
-  /** предупреждения прогона (раунд 8): поле есть только когда непусто */
+  /** run warnings: the field is present only when non-empty */
   warnings?: string[];
   /**
-   * Б-186: прогон ВСТАЛ — готовые заявки ждут друг друга по кругу, и ни одно будущее событие их не сдвинет
-   * (`at` — момент, когда круг замкнулся: последняя из застрявших встала в блокировку; `steps` — шаги, где они
-   * держат прибор/человека, в порядке объявления; `held` — сколько их). Поле есть ТОЛЬКО при тупике на конце окна
-   * (дублируется строкой в `warnings`); без тупика результат прежний до бита.
+   * The run is STUCK — finished items wait for each other in a cycle, and no future event will move them
+   * (`at` — the moment the cycle closed: the last of the stuck items became blocked; `steps` — the steps where they
+   * hold a server/performer, in declaration order; `held` — how many there are). Present ONLY on a deadlock at the
+   * end of the window (duplicated as a line in `warnings`); without a deadlock the result is bit-identical to before.
    */
   deadlock?: { at: number; steps: string[]; held: number };
   /** throughput = departures / windowLen */
   throughput: number;
   departures: number;
-  /** lead time сущностей, ушедших в Sink за окно */
+  /** lead times of entities that left into the Sink within the window */
   leadTimes: number[];
   /**
-   * У9: по каждой метке пути — сколько заявок ушло с ней за окно и их время прохода. Поле есть
-   * только если в сети есть `Edge.tag`; порядок — первое появление метки в конфиге.
+   * For each path tag — how many items departed with it within the window and their lead time. Present
+   * only if the network has `Edge.tag`; ordered by first appearance of the tag in the config.
    */
   tagged?: Array<{ tag: string; departed: number; leadMean: number; leadP95: number }>;
   /**
-   * журнал визитов модели (только при `telemetry.eventLog`). Б-177: `by` — кто из пула доделал визит (только у шагов
-   * пула; при вытеснении и возобновлении другим человеком — тот, кто доделал). Только учёт.
+   * Visit log of the model (only with `telemetry.eventLog`). `by` — who from the pool finished the visit (pool steps
+   * only; after preemption and resumption by another performer — the one who finished). Accounting only.
    */
   eventLog?: Array<{ id: number; cls?: string; node: string; arrival: number; start: number; end: number; by?: string }>;
   /**
-   * Б-176: визиты, НЕ законченные к концу окна (заявка стоит в очереди шага или в работе) — только при
-   * `telemetry.eventLog`. `start` — есть, если работа начата; `by` — кто из пула держит её сейчас. Только учёт.
+   * Visits NOT finished by the end of the window (the item is in the step's queue or in service) — only with
+   * `telemetry.eventLog`. `start` is present if work has begun; `by` — who from the pool holds it now. Accounting only.
    */
   eventLogOpen?: Array<{ id: number; cls?: string; node: string; arrival: number; start?: number; by?: string }>;
-  /** U2-П4: визиты, ушедшие из очереди без работы по нетерпению (`left` — момент ухода) — только при `telemetry.eventLog` и терпении у источника. Только учёт. */
+  /** Visits that left the queue unserved due to impatience (`left` — the moment of leaving) — only with `telemetry.eventLog` and patience on the source. Accounting only. */
   eventLogLeft?: Array<{ id: number; node: string; arrival: number; left: number }>;
-  /** У5: только при `telemetry.leadByClass` и классах; порядок — как у классов движка (важные первыми) */
+  /** Only with `telemetry.leadByClass` and classes; ordered as the engine's classes (most important first) */
   leadByClass?: Array<{ id: string; n: number; p50: number; p95: number; mean: number }>;
-  /** U3-П4: только при `telemetry.departedMix`; `cls` — id класса (null — сеть без классов), `tags` — метки по порядку конфига */
+  /** Only with `telemetry.departedMix`; `cls` — class id (null — network without classes), `tags` — tags in config order */
   departedMix?: Array<{ cls: string | null; tags: string[]; n: number; leadSum: number }>;
   /**
-   * ПРИХОД ПО ЗАПИСИ: «опоздание к плану» по группам. Поле есть ТОЛЬКО если у источника или
-   * класса задан `appointment`; порядок — классы по приоритету, затем источники без классов.
+   * ARRIVAL BY APPOINTMENT: "lateness against the plan" by group. Present ONLY if a source or a
+   * class has `appointment`; order — classes by priority, then sources without classes.
    */
   appointment?: AppointmentMetrics[];
   leadMean: number;
   leadP50: number;
   leadP95: number;
   /**
-   * Ф51-Б1: РАСПРЕДЕЛЕНИЕ времени прохода — гистограмма, эмпирическая CDF, P99,
-   * максимум, асимметрия, P99/P50 и доля за SLO с ДВУМЯ знаменателями.
+   * DISTRIBUTION of lead time — histogram, empirical CDF, P99, maximum,
+   * skewness, P99/P50 and the share beyond the SLO with TWO denominators.
    *
-   * Поле есть ТОЛЬКО при `RunCfg.distribution` (условность = отпечатки целы).
+   * Present ONLY with `RunCfg.distribution` (conditional = fingerprints intact).
    *
-   * 🔴 Читать вместе с `leadP95`, а не вместо: p95 — граница, а не мера, и на
-   * бимодальном обслуживании он не видит вторую горку вовсе. Решение
-   * принимается по `slo[].overAmongCompleted`, а не по p95.
+   * 🔴 Read it together with `leadP95`, not instead of it: p95 is a boundary,
+   * not a measure, and on bimodal service it does not see the second hump at
+   * all. Decide by `slo[].overAmongCompleted`, not by p95.
    */
   leadDist?: LeadDistribution;
-  /** среднее число в системе (time-average) — для проверки Литтла */
+  /** mean number in the system (time-average) — for the Little's law check */
   Lsystem: number;
   stations: StationMetrics[];
-  /** сущности, отброшенные предохранителем циркуляции */
+  /** entities dropped by the circulation fuse */
   dropped: number;
   /**
-   * Ф50-Б1: сущности, ушедшие из очереди по нетерпению (не дождались обслуживания).
-   * Поля НЕТ у сетей без `SourceCfg.patience` — см. `StationMetrics.abandoned`.
+   * Entities that left a queue due to impatience (abandoned before service).
+   * ABSENT for networks without `SourceCfg.patience` — see `StationMetrics.abandoned`.
    */
   abandoned?: number;
-  /** сущностей, вошедших в систему за окно (номинальный вход) */
+  /** entities that entered the system within the window (nominal input) */
   arrivals: number;
-  /** содержимое мёртвых очередей за окно: сколько сущностей туда попало */
+  /** contents of dead-letter queues over the window: how many entities ended up there */
   dlq: Array<{ id: string; count: number }>;
-  /** суммарно в DLQ за окно */
+  /** total in the DLQ within the window */
   dlqCount: number;
   retry: RetryMetrics;
-  /** Ф21: временные ряды по станциям; есть только при `RunCfg.telemetry` */
+  /** Per-station time series; present only with `RunCfg.telemetry` */
   series?: SeriesPoint[];
   /**
-   * Ф50-Б3: метрики исполнителей; поле есть ТОЛЬКО у сетей с пулом.
-   * ⚠ Это НЕ рейтинг сотрудников: скорость смешана с тем, какие станции человеку
-   * достались и насколько они загружены (тот же диагноз, что в Б0).
+   * Performer metrics; present ONLY for networks with a pool.
+   * ⚠ This is NOT an employee ranking: speed is confounded with which stations
+   * the person got and how loaded those are.
    */
   resources?: ResourceMetrics[];
-  /** П2.5: совместные ресурсы; поле есть ТОЛЬКО у сетей с ними */
+  /** Shared assets; present ONLY for networks that have them */
   assets?: AssetMetrics[];
-  /** Ф50-Б5: что сделали правила; поле есть ТОЛЬКО у сетей с правилами */
+  /** What the rules did; present ONLY for networks with rules */
   rules?: RuleMetrics[];
-  /** Ф50-Б5: удержание запуска по ИСТОЧНИКАМ; поле есть только при правилах */
+  /** Release holds by SOURCE; present only with rules */
   hold?: HoldMetrics[];
   /**
-   * Ф53: узлы-задержки. Поле есть ТОЛЬКО у сетей с транзитом — как `joins` и
-   * `resources`, чтобы отпечатки прежних сетей не поехали.
+   * Delay (transit) nodes. Present ONLY for networks with a transit — like
+   * `joins` and `resources`, so that the fingerprints of older networks do not shift.
    */
   transits?: TransitMetrics[];
-  /** Ф27: метрики барьеров; поля есть ТОЛЬКО если в сети есть fork/join */
+  /** Barrier metrics; present ONLY if the network has fork/join */
   joins?: JoinMetrics[];
   forkJoin?: ForkJoinMetrics;
   windowLen: number;
 }
 
-/* ───────────────────────── Внутреннее состояние ───────────────────────── */
+/* ───────────────────────── Internal state ───────────────────────── */
 
 interface Entity {
   entry: number;
   visits: number;
-  /** У9: метки пройденного пути (только если в сети есть `Edge.tag`) */
+  /** Tags of the path travelled (only if the network has `Edge.tag`) */
   tags?: Set<string>;
-  /** число попыток по ребру с политикой повторов: ключ `from>to` */
+  /** number of attempts over an edge with a retry policy: key `from>to` */
   attempts?: Record<string, number>;
   /**
-   * Ф27: id группы синхронизации, если эта сущность — ВЕТВЬ расщепителя.
-   * `undefined` — обычная (родительская) заявка. Это поле и есть водораздел
-   * «считать по родителям, а не по ветвям»: ветвь не входит в `Lsystem`,
-   * не даёт `leadTime` и не считается уходом.
+   * Sync group id if this entity is a BRANCH of a fork.
+   * `undefined` — an ordinary (parent) item. This field is the watershed for
+   * "count parents, not branches": a branch is not part of `Lsystem`, yields no
+   * `leadTime` and does not count as a departure.
    */
   group?: number;
-  /** Ф27: индекс ветви внутри группы (позиция в `ForkCfg.branches`) */
+  /** Index of the branch within the group (position in `ForkCfg.branches`) */
   branchIndex?: number;
-  /** Ф50-Б1: бюджет ожидания (терпение). `undefined` — ждёт сколько угодно */
+  /** Waiting budget (patience). `undefined` — waits indefinitely */
   patience?: number;
-  /** Ф50-Б1: сколько уже прождано в очередях за жизнь заявки */
+  /** How long the item has already waited in queues over its lifetime */
   waited?: number;
-  /** Ф50-Б1: номер текущей постановки в очередь — против «эха» отменённых событий */
+  /** Sequence number of the current enqueueing — guards against the "echo" of cancelled events */
   qseq?: number;
-  /** Ф50-Б6: класс заявки (индекс в порядке приоритета) */
+  /** Class of the item (index in priority order) */
   cls?: number;
   /**
-   * Ф53: когда заявка въехала в узел-задержку (ключ — id узла). Нужен, чтобы
-   * мерить ФАКТИЧЕСКОЕ время в пути, а не пересказывать заданное распределение:
-   * иначе замок сверял бы конфиг сам с собой.
+   * When the item entered a delay node (key — node id). Needed to measure the
+   * ACTUAL time in transit rather than restate the configured distribution:
+   * otherwise a regression test would compare the config with itself.
    */
   transitStart?: Map<string, number>;
   /**
-   * Ф50-Б1 (поправка): момент, с которого заявка ждёт НЕ В ОЧЕРЕДИ и не по своей
-   * воле — заблокирована на выходе узла либо выдерживает паузу backoff. Пока
-   * поле задано, время копится и будет списано с бюджета терпения при выходе из
-   * этого состояния. `undefined` — заявка не в вынужденном ожидании.
+   * The moment since which the item has been waiting NOT IN A QUEUE and not by
+   * choice — blocked at a node's output or sitting out a backoff pause. While
+   * the field is set, time accrues and will be charged against the patience
+   * budget on leaving this state. `undefined` — the item is not in a forced wait.
    */
   holdSince?: number;
   /**
-   * Ф50-Б7: ОСТАТОК работы прерванной заявки. Задан ТОЛЬКО пока заявка вытеснена
-   * и ждёт возобновления; при старте обслуживания потребляется и стирается.
-   * Именно это поле отличает `resume` от `repeat`: остаток не пересэмплируется.
+   * REMAINING work of an interrupted item. Set ONLY while the item is preempted
+   * and awaits resumption; consumed and cleared at service start.
+   * This field is what distinguishes `resume` from `repeat`: the remainder is not resampled.
    */
   rem?: number;
   /**
-   * П2.4: `rem` — НЕ остаток, а полный сэмпл работы для ПЕРЕЗАПУСКА (`repeat`):
-   * темп по моменту нового начала применяется к нему заново.
+   * `rem` is NOT a remainder but the full work sample for a RESTART (`repeat`):
+   * the pace as of the new start moment is applied to it afresh.
    */
   redo?: boolean;
-  /** Ф50-Б7: запланированный момент завершения текущего обслуживания (для остатка) */
+  /** Scheduled completion moment of the current service (needed for the remainder) */
   svcEnd?: number;
-  /** Ф50-Б7: версия расписания завершения — устаревшее `service_end` узнаётся по ней */
+  /** Version of the completion schedule — a stale `service_end` is recognized by it */
   sseq?: number;
   /**
-   * Ф50-Б7: куда дописывать ожидание при возобновлении — индекс СВОЕЙ строки в
-   * `StationRT.waits` и в `waitsByClass[cls]`. Вторая строка означала бы, что
-   * одна заявка посчитана в `served` дважды, а её Wq распался на два коротких
-   * куска: ровно та же «метрика по выжившим», только наизнанку.
+   * Where to append the wait on resumption — the index of the item's OWN row in
+   * `StationRT.waits` and in `waitsByClass[cls]`. A second row would mean one
+   * item counted in `served` twice, with its Wq split into two short pieces:
+   * the very same "survivor metric", only inside out.
    */
   wIdx?: number;
   wIdxC?: number;
-  /** приход по записи: плановое время T */
+  /** arrival by appointment: planned time T */
   plan?: number;
-  /** приход по записи: индекс группы показателя (`apptGroups`) */
+  /** arrival by appointment: index of the metric group (`apptGroups`) */
   apptK?: number;
-  /** приход по записи: опоздание уже измерено (петля на тот же шаг не меряется второй раз) */
+  /** arrival by appointment: lateness already measured (a loop back to the same step is not measured twice) */
   apptDone?: boolean;
 }
 
 /**
- * Ф27: группа синхронизации — «одна родительская заявка и её k ветвей».
- * Живёт от расщепления до момента, когда ВСЕ k ветвей разрешились
- * (дошли до барьера или погибли). Иначе `groups` рос бы без предела.
+ * Sync group — "one parent item and its k branches".
+ * Lives from the fork until ALL k branches are resolved (reached the barrier or
+ * died). Otherwise `groups` would grow without bound.
  */
 interface SyncGroup {
   id: number;
-  /** id родительской сущности (сама она приостановлена, но жива) */
+  /** id of the parent entity (it is suspended but alive) */
   parent: number;
-  /** барьер этой группы — определяется первой пришедшей ветвью */
+  /** this group's barrier — determined by the first branch to arrive */
   joinId?: string;
   k: number;
   forkedAt: number;
-  /** ветвей, дошедших до барьера */
+  /** branches that reached the barrier */
   arrived: number;
-  /** ветвей, погибших по дороге (DLQ / предохранитель циркуляции) */
+  /** branches that died on the way (DLQ / circulation fuse) */
   dead: number;
   released: boolean;
   aborted: boolean;
-  /** ветви, стоящие на барьере в ожидании сестёр */
+  /** branches standing at the barrier waiting for their siblings */
   parked: Array<{ index: number; at: number }>;
 }
 
 /**
- * Ф53 — состояние узла-задержки.
+ * State of a delay (transit) node.
  *
- * Средние считаются ИНТЕГРАЛОМ по времени, а не «суммой на моменты событий»:
- * число в пути меняется скачками, и среднее по скачкам — не среднее по времени.
- * Тот же приём, что у `capacityInt` станций.
+ * Means are computed as a TIME INTEGRAL, not as a "sum at event moments": the
+ * number in transit changes in jumps, and an average over jumps is not a time
+ * average. The same technique as the stations' `capacityInt`.
  */
 interface TransitRT {
   cfg: TransitCfg;
-  /** свой поток ГСЧ на время в пути — не сдвигает потоки станций */
+  /** own RNG stream for the transit time — does not shift the stations' streams */
   timeRng: () => number;
-  /** свой поток на выбор ветви выхода */
+  /** own stream for choosing the exit branch */
   routeRng: () => number;
-  /** сколько единиц сейчас в пути */
+  /** how many units are in transit right now */
   inFlight: number;
-  /** ∫ inFlight dt за окно наблюдения */
+  /** ∫ inFlight dt over the observation window */
   inFlightInt: number;
-  /** ∫ inFlight² dt — для дисперсии числа в пути (второй маршрут проверки) */
+  /** ∫ inFlight² dt — for the variance of the number in transit (a second, independent check) */
   inFlightSqInt: number;
-  /** момент последнего пересчёта интегралов */
+  /** moment of the last integral update */
   lastT: number;
-  /** доехали, но следующий узел не принял: ждут ВНЕ дороги */
-  pendingOut: Array<{ id: number; next: string; since?: number }>; // Б-161: since — к шагу пула
+  /** arrived, but the next node did not accept: waiting OFF the road */
+  pendingOut: Array<{ id: number; next: string; since?: number }>; // since — blocked-since moment, passed on to a pool step
   blockedInt: number;
   entered: number;
   exited: number;
   timeSum: number;
   timeN: number;
-  /** Фаза 8: ждут отправления партии (ещё НЕ в пути) */
+  /** Waiting for the batch to depart (NOT yet in transit) */
   held: number[];
-  /** номер текущей партии — «эхо» таймаута старой партии не выпускает новую */
+  /** current batch number — the "echo" of an old batch's timeout must not release the new one */
   batchSeq: number;
-  /** Фаза 8: отказов источнику по вместимости за окно */
+  /** Capacity refusals to the source within the window */
   refusedIn: number;
-  /** ∫ held dt за окно */
+  /** ∫ held dt over the window */
   heldInt: number;
-  /** партий выпущено за окно и сколько единиц в них */
+  /** batches released within the window and how many units they contained */
   batches: number;
   batchUnits: number;
 }
@@ -1593,11 +1605,11 @@ interface ForkRT {
 interface JoinRT {
   cfg: JoinCfg;
   routeRng: Rng;
-  /** ветвей стоит на барьере СЕЙЧАС (для интеграла `Lbarrier`) */
+  /** branches standing at the barrier RIGHT NOW (for the `Lbarrier` integral) */
   waiting: number;
   waitingInt: number;
-  /** родители, выпущенные барьером, но не принятые следующим узлом */
-  pendingOut: Array<{ id: number; next: string; since?: number }>; // Б-161: since — к шагу пула
+  /** parents released by the barrier but not accepted by the next node */
+  pendingOut: Array<{ id: number; next: string; since?: number }>; // since — blocked-since moment, passed on to a pool step
   pendingOutInt: number;
   assembled: number;
   branchesAbsorbed: number;
@@ -1612,8 +1624,8 @@ interface JoinRT {
 }
 
 /**
- * FIFO с head-указателем: dequeue за O(1) (Array.shift() даёт O(n) → O(n²) на
- * насыщённой очереди). Периодически схлопывает потреблённый префикс.
+ * FIFO with a head pointer: O(1) dequeue (Array.shift() is O(n) → O(n²) on a
+ * saturated queue). Periodically compacts the consumed prefix.
  */
 class Fifo<T> {
   private items: T[] = [];
@@ -1625,10 +1637,11 @@ class Fifo<T> {
     this.items.push(x);
   }
   /**
-   * Ф50-Б7: вернуть в ГОЛОВУ. Нужно ровно вытеснению: прерванная заявка стояла
-   * впереди всех ждущих СВОЕГО класса (её уже взяли в работу), и класть её в
-   * хвост значило бы наказать её дважды — сначала прерыванием, потом потерей
-   * места. При потреблённом префиксе место есть, иначе — честный `unshift`.
+   * Put back at the HEAD. Needed exactly for preemption: the interrupted item
+   * stood ahead of everyone waiting in ITS class (it had already been taken into
+   * service), and putting it at the tail would punish it twice — first by the
+   * interruption, then by losing its place. If a consumed prefix exists there
+   * is room for it; otherwise a plain `unshift`.
    */
   unshift(x: T): void {
     if (this.head > 0) {
@@ -1639,8 +1652,8 @@ class Fifo<T> {
     this.items.unshift(x);
   }
   /**
-   * Фаза 8: вставить по ключу (по возрастанию; равные — после уже стоящих, как
-   * FIFO). Двоичный поиск по неизъятой части.
+   * Insert by key (ascending; equal keys go after those already present, as in
+   * FIFO). Binary search over the not-yet-consumed part.
    */
   insertBy(x: T, key: (t: T) => number): void {
     const k = key(x);
@@ -1653,24 +1666,24 @@ class Fifo<T> {
     }
     this.items.splice(lo, 0, x);
   }
-  /** Голова без изъятия — нужна пулу Ф50-Б3: «чья заявка ждёт дольше всех» */
+  /** Head without removal — needed by the pool: "whose item has waited the longest" */
   peek(): T | undefined {
     return this.head >= this.items.length ? undefined : this.items[this.head];
   }
-  /** У7: первая (самая ранняя) запись, подходящая под условие, — её абсолютный индекс или −1 */
+  /** The first (earliest) entry matching the predicate — its absolute index, or −1 */
   findIdx(pred: (x: T) => boolean): number {
     for (let i = this.head; i < this.items.length; i++) if (pred(this.items[i]!)) return i;
     return -1;
   }
-  /** У7: запись по абсолютному индексу (из `findIdx`) */
+  /** Entry by absolute index (from `findIdx`) */
   at(i: number): T {
     return this.items[i]!;
   }
-  /** У7: обойти неизъятые записи по порядку */
+  /** Iterate over the not-yet-consumed entries in order */
   forEach(fn: (x: T) => void): void {
     for (let i = this.head; i < this.items.length; i++) fn(this.items[i]!);
   }
-  /** У7: изъять запись по абсолютному индексу (голова — как `shift`) */
+  /** Remove the entry at an absolute index (the head — same as `shift`) */
   takeAt(i: number): T {
     if (i === this.head) return this.shift()!;
     return this.items.splice(i, 1)[0]!;
@@ -1687,119 +1700,120 @@ class Fifo<T> {
   }
 }
 
-/** Запись очереди. `dead` — заявка ушла по нетерпению, но физически ещё в массиве. */
+/** Queue entry. `dead` — the item abandoned, but is physically still in the array. */
 interface QEntry {
   id: number;
   enq: number;
   dead?: boolean;
-  /** Ф50-Б6: индекс класса в порядке приоритета (0 — самый важный) */
+  /** Class index in priority order (0 — most important) */
   cls?: number;
-  /** Фаза 8: момент прихода заявки В СИСТЕМУ — ключ очереди `oldest` */
+  /** Moment the item arrived INTO THE SYSTEM — the key of the `oldest` queue */
   born?: number;
   /**
-   * В5: номер постановки — порядок прихода МЕЖДУ полками одного приоритета (общая очередь).
-   * Ведётся только в сетях с равными приоритетами; вытесненная получает отрицательный номер
-   * (встаёт впереди своего уровня, как `unshift` впереди своей полки).
+   * Enqueue sequence number — arrival order ACROSS the per-class queues of one priority (a shared queue).
+   * Maintained only in networks with equal priorities; a preempted item gets a negative number
+   * (it goes ahead of its level, like `unshift` ahead of its own per-class queue).
    */
   seq?: number;
   /**
-   * Б-160: заявку впустил «разбудить пул» после блокировки — в общем FIFO пула она стоит с момента, когда
-   * была готова войти (начала блокировки), а не с момента входа: иначе свободный человек уходил бы к более
-   * поздней работе в чужой очереди. Ожидание шага (`enq`) — по-прежнему от входа.
+   * The item was let in by a "wake the pool" pass after being blocked — in the pool's shared FIFO it stands since
+   * the moment it was ready to enter (start of the blocking), not since the moment of entry: otherwise a free
+   * performer would go to later work in another queue. The step's wait (`enq`) is still counted from entry.
    */
   wake?: number;
 }
 
-/** П2.5: совместный ресурс во время прогона */
+/** Shared asset at run time */
 interface AssetRT {
   cfg: AssetCfg;
-  /** доступно единиц СЕЙЧАС: по расписанию, если исправен и не в обслуживании, иначе 0 */
+  /** units available RIGHT NOW: per the schedule if up and not in maintenance, otherwise 0 */
   units: number;
-  /** П2.6: единиц по расписанию (без учёта поломки и обслуживания) */
+  /** units per the schedule (ignoring failure and maintenance) */
   sched: number;
-  /** П2.6: исправен / в плановом обслуживании */
+  /** up / in planned maintenance */
   up: boolean;
   maint: boolean;
-  /** П2.6: свой поток ГСЧ поломок (только при `failure`) */
+  /** own RNG stream for failures (only with `failure`) */
   failRng: Rng | undefined;
   failures: number;
   downInt: number;
   maintInt: number;
-  /** занято единиц */
+  /** units in use */
   used: number;
-  /** максимум занятых за весь прогон — инвариант «не больше ёмкости» */
+  /** maximum in use over the whole run — the "never above capacity" invariant */
   usedMax: number;
   usedInt: number;
   unitsInt: number;
-  /** кто держит единицу (id заявок) */
+  /** who holds a unit (item ids) */
   holders: Set<number>;
   group: AssetGroup | undefined;
 }
 
-/** П2.5: связная компонента «станции ↔ общие ресурсы» — раздача внутри неё общая, по FIFO прихода */
+/** Connected component "stations ↔ shared assets" — allocation inside it is shared, FIFO by arrival */
 interface AssetGroup {
-  /** все станции компоненты в порядке объявления */
+  /** all stations of the component in declaration order */
   members: StationRT[];
-  /** станции со своими приборами */
+  /** stations with their own servers */
   own: StationRT[];
-  /** есть ли среди них станции пула */
+  /** whether any of them are pool stations */
   pooled: boolean;
-  /** кого разбирает общий цикл: свои приборы, а в смешанной компоненте — и пул (кроме «ждать своего») */
+  /** who the shared dispatch loop serves: own-server stations, and in a mixed component the pool too (except "wait for one's own performer") */
   mixed: StationRT[];
 }
 
 interface StationRT {
   cfg: StationCfg;
   cap: number;
-  /** Ф50-Б3: станция берёт людей из пула (кэш `cfg.staffedBy` — поле на горячем пути) */
+  /** The station takes performers from the pool (cache of `cfg.staffedBy` — a hot-path field) */
   pooled: boolean;
   servers: number;
-  busy: number; // серверы в обслуживании
+  busy: number; // servers in service
   queue: Fifo<QEntry>;
   /**
-   * Ф50-Б6: очереди ПО КЛАССАМ — FIFO внутри класса, приоритет между классами.
-   * Массив пуст у сетей без классов, и тогда работает прежняя `queue`: одна
-   * структура вместо двух держит горячий путь неизменным до бита.
+   * Queues BY CLASS — FIFO within a class, priority between classes.
+   * The array is empty for networks without classes, and then the plain `queue`
+   * is used: one structure instead of two keeps the hot path bit-identical.
    */
   qcls: Array<Fifo<QEntry>>;
-  /** ожидания и счётчики по классам (индекс = приоритетный порядок) */
+  /** waits and counters by class (index = priority order) */
   waitsByClass: number[][];
   servedByClass: number[];
   abandonedByClass: number[];
   /**
-   * Ф50-Б1: ушедшие помечаются мёртвыми ПРЯМО В ОЧЕРЕДИ, а не удаляются: удаление
-   * из середины FIFO стоит O(n) и на перегрузе (а это ровно тот режим, ради
-   * которого терпение и вводится) даёт O(n²). Живая длина = length − qDead.
+   * Abandoned items are marked dead IN PLACE in the queue rather than removed:
+   * removal from the middle of a FIFO costs O(n) and under overload (exactly the
+   * regime patience is introduced for) gives O(n²). Live length = length − qDead.
    */
   qDead: number;
-  /** ссылки на записи очереди по id заявки — чтобы уход пометил СВОЮ запись */
+  /** references to queue entries by item id — so that an abandonment marks ITS OWN entry */
   qref: Map<number, QEntry>;
-  /** ушедших из этой очереди, не дождавшись (в окне) */
+  /** abandoned from this queue without service (within the window) */
   abandoned: number;
-  /** отказано в приёме «мест нет» на входе В ЭТОТ узел (в окне) */
+  /** refused acceptance, "no room", on entry INTO THIS node (within the window) */
   refusedIn: number;
-  /** Ф54-Б2: ушли с рёбер ЭТОГО узла и погибли в мёртвой очереди (в окне) */
+  /** Left by THIS node's edges and died in the dead-letter queue (within the window) */
   toDlq: number;
-  /** Ф50-Б7: станция вытесняет (кэш `cfg.preemption` — поле на горячем пути) */
+  /** The station preempts (cache of `cfg.preemption` — a hot-path field) */
   preempt: boolean;
-  /** П2.5: ресурсы набора; `undefined` — шаг без совместных ресурсов (горячий путь не трогается) */
+  /** Assets of the required set; `undefined` — a step without shared assets (the hot path is untouched) */
   needs: AssetRT[] | undefined;
-  /** П2.5: компонента общих ресурсов */
+  /** Shared-asset component */
   group: AssetGroup | undefined;
-  /** U2-П9 (Б-860): ресурсы набора, которые заявка уносит с шага (`keep`); `undefined` — нет удержания */
+  /** Assets of the set that the item carries away from the step (`keep`); `undefined` — nothing is held */
   keep: Set<AssetRT> | undefined;
-  /** U2-П9 (Б-860): удерживаемые ресурсы, которые заявка отдаёт на выходе с шага (`release`) */
+  /** Held assets that the item gives back on leaving the step (`release`) */
   release: AssetRT[] | undefined;
-  /** U2-П9 (Б-861): свой поток ГСЧ терпения шага; `undefined` — у шага своего терпения нет */
+  /** The step's own patience RNG stream; `undefined` — the step has no patience of its own */
   patRng: Rng | undefined;
-  /** П2.6: в наборе есть ломающийся ресурс — завершение планируется с версией (поломка его обесценивает) */
+  /** The set contains an asset that can fail — completion is scheduled with a version (a failure invalidates it) */
   fragile: boolean;
-  /** П2.5: ∫Lq dt, пока исполнитель свободен, а ресурса нет (только при telemetry.waitCause) */
+  /** ∫Lq dt while a performer is free but the asset is not (only with telemetry.waitCause) */
   wcAsset: number;
   /**
-   * Ф50-Б7: кто СЕЙЧАС на приборах — класс и момент старта. Ведётся ТОЛЬКО у
-   * вытесняющей станции: без вытеснения искать жертву не нужно, и держать эту
-   * карту на горячем пути значило бы платить за фичу тем, у кого её нет.
+   * Who is on the servers RIGHT NOW — class and start moment. Maintained ONLY
+   * for a preempting station: without preemption there is no victim to look
+   * for, and keeping this map on the hot path would charge for the feature
+   * those who do not use it.
    */
   inSvc: Map<number, { cls: number; at: number; raw: number; pen: number }>;
   /** Ф50-Б7: сколько раз здесь прервали обслуживание (в окне) */
