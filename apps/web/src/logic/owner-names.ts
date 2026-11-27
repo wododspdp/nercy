@@ -1,12 +1,12 @@
 /**
- * U2-П6 (ревью п.2, п.4): поиск имён людей в тексте страницы собственника — не точной подписью, а по СЛОВАМ подписи:
- * падежи («Анне», «Петровой»), фамилия отдельно, инициалы («А. Петрова», «Петрова А. В.»), латиница («Anna»,
- * «Petrova»), имя внутри названия («Отдел Анны»). Без внешних библиотек: основа слова — усечение окончаний русской
- * морфологии (и латинских после транслита), совпадение — равные основы или общий префикс ≥ 4 букв с хвостом ≤ 2.
+ * Finds people's names in the text of the owner page — not by the exact label but by the WORDS of the label:
+ * Russian case forms («Анне», «Петровой»), the surname alone, initials («А. Петрова», «Петрова А. В.»), Latin script ("Anna",
+ * "Petrova"), a name inside another name («Отдел Анны»). No external libraries: the stem of a word is obtained by cutting Russian
+ * inflectional endings (and Latin ones after transliteration); a match is equal stems or a common prefix of ≥ 4 letters with a tail of ≤ 2.
  *
- * Слово подписи, которое встречается в названиях шагов/процесса («Мастер», «Механик»), — «слабое»: само по себе именем
- * не считается, только рядом с сильным словом или вместе с другими словами той же подписи («Механик 3»). Числа подписи —
- * тоже только в связке; слово подписи со строчной («Мастер цеха») — тоже слабое. Слово текста должно начинаться с заглавной (имя пишут с заглавной; «механик» — не имя).
+ * A label word that occurs in step/process names (e.g. "Master", "Mechanic") is "weak": by itself it does not count as a name,
+ * only next to a strong word or together with other words of the same label ("Mechanic 3"). Numbers of a label also count
+ * only in combination; a lowercase label word is weak too. A word of the text must start with a capital letter (names are capitalized; a lowercase "mechanic" is not a name).
  */
 
 const CYR_END = ['ами', 'ями', 'ого', 'его', 'ому', 'ему', 'ыми', 'ими', 'ым', 'им', 'ою', 'ею', 'ой', 'ей', 'ом', 'ем', 'ам', 'ям', 'ах', 'ях', 'ов', 'ев', 'ую', 'юю', 'ая', 'яя', 'ий', 'ый', 'ое', 'ее', 'а', 'я', 'у', 'ю', 'е', 'ы', 'и', 'о', 'ь', 'й'];
@@ -17,7 +17,7 @@ const ENDS = new Set([...CYR_END, ...LAT_END, 'ов', 'ев', 'ин', 'ын', 'o
 const isCyr = (w: string): boolean => /^[\p{Script=Cyrillic}]+$/u.test(w);
 const isNum = (w: string): boolean => /^\p{N}+$/u.test(w);
 
-/** Основа слова: нижний регистр, ё → е, срезано самое длинное окончание (основа не короче 2 букв). */
+/** Stem of a word: lower case, ё → е, the longest ending cut off (the stem is at least 2 letters long). */
 export function nameStem(w: string): string {
   const l = w.toLowerCase().replace(/ё/g, 'е');
   if (isNum(l)) return l;
@@ -30,7 +30,7 @@ const TR1: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd
 const TR2: Record<string, string> = { ...TR1, й: 'i', х: 'h', ц: 'c', щ: 'sch', ю: 'iu', я: 'ia', ж: 'j' };
 const tr = (s: string, t: Record<string, string>): string => [...s].map((c) => t[c] ?? c).join('');
 
-/** Латинские основы кириллического слова (два распространённых транслита). */
+/** Latin stems of a Cyrillic word (two common transliterations). */
 export function latinStems(w: string): string[] {
   const l = w.toLowerCase().replace(/ё/g, 'е');
   if (!isCyr(l)) return [];
@@ -40,7 +40,7 @@ export function latinStems(w: string): string[] {
 const near = (a: string, b: string): boolean => {
   if (a === b) return a.length >= MIN_STEM;
   const [s, l] = a.length <= b.length ? [a, b] : [b, a];
-  // общий префикс ≥ 4 букв, хвост — окончание («петр» ~ «петров»), а не другое слово («марин» ≁ «маринад»)
+  // a common prefix of ≥ 4 letters where the tail is an ending («петр» ~ «петров»), not another word («марин» ≁ «маринад»)
   return s.length >= 4 && l.startsWith(s) && l.length - s.length <= 2 && ENDS.has(l.slice(s.length));
 };
 
@@ -51,8 +51,8 @@ export interface NameSpan { start: number; end: number; key: string }
 const words = (s: string): string[] => s.match(/[\p{L}]+|\p{N}+/gu) ?? [];
 
 /**
- * Матчер имён. `entries` — люди (key — id, label — подпись, extra — прочие подписи: контрагент подрядчика);
- * `common` — тексты бизнеса (названия шагов, процесса): их слова в подписях — слабые.
+ * Name matcher. `entries` — people (key — id, label — the label, extra — other labels: a contractor's counterparty);
+ * `common` — business texts (step names, the process name): their words are weak in labels.
  */
 export function namesMatcher(entries: readonly NameEntry[], common: readonly string[] = []): { spans: (text: string) => NameSpan[]; has: (text: string) => boolean } {
   const commonStems = new Set(common.flatMap(words).filter((w) => !isNum(w)).map(nameStem));
@@ -66,11 +66,11 @@ export function namesMatcher(entries: readonly NameEntry[], common: readonly str
     }
     return { key: e.key, toks, count: all.length > 0 ? words(all[0]!).length : 0 };
   }).filter((p) => p.toks.length > 0);
-  /** какие токены каких людей совпали со словом */
+  /** which tokens of which people matched the word */
   const hitsOf = (w: string): Array<{ key: string; weak: boolean; tok: number }> => {
     const out: Array<{ key: string; weak: boolean; tok: number }> = [];
     const num = isNum(w);
-    // строчное слово текста — только строчному слову подписи («Мастер-приёмщик»); оно слабое и засчитывается лишь в связке
+    // a lowercase word of the text matches only a lowercase label word; it is weak and counts only in combination
     const low = !num && !/^\p{Lu}/u.test(w);
     const st = nameStem(w);
     for (const p of people) {
@@ -88,7 +88,7 @@ export function namesMatcher(entries: readonly NameEntry[], common: readonly str
     let i = 0;
     while (i < toks.length) {
       if (toks[i]!.hits.length === 0) { i++; continue; }
-      // подряд идущие совпавшие слова (между ними — только пробелы/дефис) — один человек
+      // consecutive matched words (only spaces/a hyphen between them) are one person
       let j = i;
       while (j + 1 < toks.length && toks[j + 1]!.hits.length > 0 && /^[\s-]*$/u.test(text.slice(toks[j]!.end, toks[j + 1]!.start))) j++;
       const run = toks.slice(i, j + 1);
@@ -103,14 +103,14 @@ export function namesMatcher(entries: readonly NameEntry[], common: readonly str
       for (const p of people) {
         const s = score.get(p.key);
         if (s === undefined) continue;
-        // слабые слова — только в связке: сильное слово или ≥ 2 слова подписи
+        // weak words count only in combination: a strong word or ≥ 2 words of the label
         if (s.strong === 0 && s.all.size < 2) continue;
         const n = s.all.size; const exact = n === p.count;
         if (n > bestN || (n === bestN && exact && !bestExact)) { best = p.key; bestN = n; bestExact = exact; }
       }
       if (best !== null) {
         let start = run[0]!.start; let end = run[run.length - 1]!.end;
-        // инициалы: «А. Петрова», «А.В. Петрова», «Петрова А.», «Петрова А. В.»
+        // initials: «А. Петрова», «А.В. Петрова», «Петрова А.», «Петрова А. В.»
         const before = /(?:\p{Lu}\.\s?){1,2}\s*$/u.exec(text.slice(Math.max(0, start - 8), start));
         if (before !== null) start -= before[0].length;
         const after = /^\s(?:\p{Lu}\.\s?){1,2}/u.exec(text.slice(end, end + 8));
@@ -124,7 +124,7 @@ export function namesMatcher(entries: readonly NameEntry[], common: readonly str
   return { spans, has: (text: string) => spans(text).length > 0 };
 }
 
-/** Заменить найденные имена: span → `to(key)`. */
+/** Replaces the found names: span → `to(key)`. */
 export function replaceNames(text: string, spans: readonly NameSpan[], to: (key: string) => string): string {
   let s = text;
   for (const sp of [...spans].sort((a, b) => b.start - a.start)) s = s.slice(0, sp.start) + to(sp.key) + s.slice(sp.end);

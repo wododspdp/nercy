@@ -1,13 +1,13 @@
 /**
- * Е5 — отчёт на одну страницу для заказчика (модуль 5 промта: «клиент видит только результат», «без имён»).
+ * A one-page report for the customer ("the client sees only the result", "without names").
  *
- * Собирается из УЖЕ посчитанного (числа — только из прогона и карточки решения, LLM не считает): главное словами
- * бизнеса, где застревает (согласования, планёрки, контуры), деньги за окно, решение и окупаемость, и — до чисел —
- * что в них условно (учебные цены, допущения). Выход: Markdown и самодостаточная HTML-страница с печатью на A4
- * (в браузере «Печать → Сохранить как PDF»).
+ * It is assembled from what is ALREADY computed (numbers come only from the run and the decision card; the LLM computes
+ * nothing): the main point in business words, where things get stuck (approvals, meetings, loops), money over the window,
+ * the decision and the payback, and — before the numbers — what is conditional in them (teaching prices, assumptions).
+ * Output: Markdown and a self-contained HTML page printable on A4 (in the browser: "Print → Save as PDF").
  *
- * Без имён по умолчанию: имена людей пула заменяются на «Сотрудник 1…N» во всём тексте отчёта (шаги — не люди,
- * их названия остаются).
+ * Without names by default: the names of pool people are replaced with "Сотрудник 1…N" ("Employee N") throughout the report
+ * text (steps are not people, their names stay).
  */
 import type { HeadlineLine } from './system-headline.js';
 import type { ApprovalSummary } from './approval.js';
@@ -18,58 +18,58 @@ import type { SandboxNet } from './sandbox.js';
 
 export interface OnePagerInput {
   title: string;
-  /** дата отчёта словами (передаётся снаружи — функция чистая) */
+  /** report date in words (passed from outside — the function is pure) */
   date: string;
   run: { seed: number; replications: number; warmup: number; horizon: number };
   headline: readonly HeadlineLine[];
   unitKnown: boolean;
-  money: { revenue: number; totalCost: number; payroll: number; profit: number; /** валюта таблицы цен (нет — «$») */ currency?: string } | null;
-  /** прогон есть, но своих цен нет — сумм в отчёте нет (сказано словами в разделе денег) */
+  money: { revenue: number; totalCost: number; payroll: number; profit: number; /** currency of the price table (absent — "$") */ currency?: string } | null;
+  /** there is a run but no own prices — the report has no amounts (said in words in the money section) */
   moneyHidden?: boolean;
-  /** Б-2: строка потерь — та же, что на экране денег (`lossesText`); нет — потери не показываются */
+  /** the losses line — the same as on the money screen (`lossesText`); absent — losses are not shown */
   losses?: string;
   pricesNote: string | null;
   approvals: readonly ApprovalSummary[];
   meetings: readonly MeetingSummary[];
   rules: ReadonlyArray<{ id: string; fired: number; activeShare: number; addedTime?: number }>;
   decision: { recommended: string | null; verdict: string; payback: string | null; notes?: readonly string[] } | null;
-  /** названия шагов — чтобы не затирать шаг, названный как человек, и предупредить об имени в названии шага */
+  /** step names — so as not to overwrite a step named like a person and to warn about a name inside a step name */
   steps?: ReadonlyArray<{ id: string; label?: string }>;
   assumptions: readonly Assumption[];
-  /** люди пула — для обезличивания */
+  /** pool people — for anonymization */
   people: ReadonlyArray<{ id: string; label?: string }>;
   anonymize: boolean;
-  /** W4b (М2): названия, которые обезличивание не трогает (отделы/роли, правила, узлы — `anonKeep`); нет — как было */
+  /** names that anonymization does not touch (departments/roles, rules, nodes — `anonKeep`); absent — nothing is kept */
   keep?: readonly string[];
   /**
-   * П3/П9: «на чём держится вывод» и «что измерить дальше» — строки готовы (`robustnessLines`); нет — разделов нет
-   * (панель «Отчёт» не меняется, выход бит-в-бит).
+   * "what the conclusion rests on" and "what to measure next" — ready lines (`robustnessLines`); absent — the sections are
+   * omitted (the "Report" panel does not change, the output is bit-for-bit identical).
    */
   robustness?: { holds: readonly string[]; measure: readonly string[] };
-  /** П9: воспроизводимость — версия движка, контракта и хэш модели в подвале; нет — подвал прежний. */
+  /** reproducibility — the engine version, the contract version and the model hash in the footer; absent — the footer is unchanged. */
   provenance?: { engine: string; contract: string; modelHash: string };
   /**
-   * U3-П1 (критерий 3): строки «деньги с интервалом и источником цен» (`moneyTrustLines`) — в конце раздела денег;
-   * нет — раздел прежний (панель «Отчёт» бит-в-бит)
+   * lines "money with an interval and the source of prices" (`moneyTrustLines`) — at the end of the money section;
+   * absent — the section is unchanged (the "Report" panel is bit-for-bit identical)
    */
   moneyTrust?: readonly string[];
-  /** U3-П1: «держится на одном допущении» — первая строка раздела «На чём держится вывод»; нет — как было */
+  /** "rests on a single assumption" — the first line of the section "what the conclusion rests on"; absent — omitted */
   singleAssumption?: string;
-  /** Б-20/Б-205: готовые разделы в конце отчёта (панель «Отчёт»: отделы, мотивация ролей, «Откуда числа»); нет — как было */
+  /** ready sections at the end of the report (the "Report" panel: departments, role motivation, "where the numbers come from"); absent — omitted */
   extra?: readonly OnePagerSection[];
 }
 
-/** Псевдоним человека по id: «Сотрудник N» по порядку в пуле. */
+/** A person's alias by id: "Сотрудник N" ("Employee N") by order in the pool. */
 export function aliasOf(people: OnePagerInput['people'], id: string): string | null {
   const i = people.findIndex((p) => p.id === id);
   return i < 0 ? null : `Сотрудник ${i + 1}`;
 }
 
 /**
- * Замена ПОЛНЫХ имён людей на «Сотрудник N» — только в полях, где имя может стоять (согласующий, допущения,
- * рекомендация, строки итога). Ревью Е5 (H1/H2): замена по всему тексту и по id ломала отчёт — id людей и правил
- * одного вида (`R1`), «R1» съедало часть «R10», а человек «Менеджер» затирал одноимённый шаг. Поэтому: id НИКОГДА
- * не заменяются; имя, совпадающее с названием шага, не трогается (об этом — оговорка); длинные имена раньше коротких.
+ * Replaces FULL names of people with the alias — only in fields where a name may appear (approver, assumptions,
+ * recommendation, summary lines). Replacing across the whole text and by id used to break the report — ids of people and
+ * rules look alike (`R1`), "R1" ate a part of "R10", and a person named like a step overwrote that step. Therefore: ids are
+ * NEVER replaced here; a name equal to a step name is not touched (a caveat says so); long names go before short ones.
  */
 export function anonymizer(people: OnePagerInput['people'], steps: OnePagerInput['steps'] = []): (text: string) => string {
   const stepNames = new Set((steps ?? []).map((s) => s.label?.trim() ?? s.id));
@@ -80,10 +80,10 @@ export function anonymizer(people: OnePagerInput['people'], steps: OnePagerInput
   });
   pairs.sort((a, b) => b[0].length - a[0].length);
   /*
-   * W4b (М2) + ревью слияния W4 24.11 (HIGH): совпало имя человека с названием отдела/роли/узла — человек побеждает:
-   * название обезличивается вместе с именем (безопасный дефолт: «Анна» в «Отдел «Анна»» — то же имя), а в отчёте —
-   * честная оговорка, что название скрыто (`anonymizeCaveats`). Защита названий от замены (была в W4b) убрана: она
-   * оставляла имя везде, где речь о человеке, и раскрывала связь «Сотрудник 4 (отдел «Анна»)».
+   * A person's name that coincides with the name of a department/role/node: the person wins —
+   * the name is anonymized together with the person's name (the safe default: a person's name inside a department name is
+   * the same name), and the report carries an honest caveat that the name is hidden (`anonymizeCaveats`). Protecting such
+   * names from replacement would leave the name wherever the person is discussed and reveal the link "Employee 4 (department X)".
    */
   return (text: string): string => {
     let out = text;
@@ -92,28 +92,28 @@ export function anonymizer(people: OnePagerInput['people'], steps: OnePagerInput
   };
 }
 
-/** Отделы/роли (id и названия), правила, узлы (fork/join/дорога): их id не обезличиваются как id людей; название, совпавшее с именем, — обезличивается (оговорка). */
+/** Departments/roles (ids and names), rules, nodes (fork/join/road): their ids are not anonymized as people's ids; a name that coincides with a person's name is anonymized (with a caveat). */
 export function anonKeep(net: SandboxNet): string[] {
   return [...(net.departments ?? []).flatMap((d) => [d.id, d.title ?? d.id]), ...(net.rules ?? []).map((r) => r.id),
     ...[...(net.forks ?? []), ...(net.joins ?? []), ...(net.transits ?? [])].flatMap((x) => [x.id, x.label?.trim() ?? x.id])];
 }
 
-/** Обезличивание всего документа по сети — один путь для `ops report`/`ops explain --anonymize` и панели «Отчёт»
- *  (ревью слияния W1 24.11: панель меняла только подписи, id людей оставались). */
+/** Anonymization of a whole document by the network — one path for `ops report`/`ops explain --anonymize` and the "Report" panel
+ *  (the panel used to change only labels, people's ids stayed). */
 export function netAnonymizer(net: SandboxNet): <T>(x: T) => T {
   const people = (net.resources ?? []).map((r) => ({ id: r.id, ...(r.label !== undefined ? { label: r.label } : {}) }));
   const steps = net.stations.map((s) => ({ id: s.id, ...(s.label !== undefined ? { label: s.label } : {}) }));
-  // ревью слияния 23.11: id людей заменяются всегда (и технические) — id правил и прочих узлов не трогать, даже если совпали
+  // people's ids are always replaced (technical ones too) — ids of rules and other nodes are not touched even if they coincide
   return anonymizeDeep(people, steps, anonKeep(net));
 }
 
 /**
- * Ревью ветки П10/Б-175 (MEDIUM): обезличивание ВСЕГО конверта (`warnings[]`, `errors[]`, `result`, `meta` — каждая
- * строка), а не отдельных разделов: тексты линтера и прогона (L026 «у человека «…» не указан отдел», L040…) несут
- * подпись человека. Имена — как `anonymizer`; плюс id КАЖДОГО человека (ревью слияния 23.11: и с подписью, и
- * технический — текст линтера мог нести id вместо подписи), если он не совпадает с шагом или `keep` (правила, узлы,
- * отделы), — только целым словом (`R1` не съедает `R10`). Ключи объектов не трогаются (их обезличивает вызывающий,
- * как `person.<id>` у меток). Числа, NaN и null — как были.
+ * Anonymization of the WHOLE envelope (`warnings[]`, `errors[]`, `result`, `meta` — every
+ * string), not of separate sections: linter and run texts (L026 about a person without a department, L040…) carry
+ * a person's label. Names — as in `anonymizer`; plus the id of EVERY person (both with a label and
+ * technical — a linter text could carry the id instead of the label) unless it coincides with a step or `keep` (rules, nodes,
+ * departments) — as a whole word only (`R1` does not eat `R10`). Object keys are not touched (the caller anonymizes them,
+ * like `person.<id>` in marks). Numbers, NaN and null stay as they are.
  */
 export function anonymizeDeep(people: OnePagerInput['people'], steps: OnePagerInput['steps'] = [], keep: readonly string[] = []): <T>(x: T) => T {
   const A = anonymizer(people, steps);
@@ -121,8 +121,8 @@ export function anonymizeDeep(people: OnePagerInput['people'], steps: OnePagerIn
   const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const ids: Array<[RegExp, string]> = [];
   people.forEach((p, i) => {
-    // ревью слияния 23.11 (MEDIUM): id заменяется ВСЕГДА — и при подписи (тексты L030/L031 несли id подписанного
-    // человека), и технический (`r0`): целым словом он «R10» не съест; не трогаются только id, совпадающие с шагом/`keep`
+    // an id is ALWAYS replaced — both with a label (L030/L031 texts carried the id of a labelled
+    // person) and a technical one (`r0`): as a whole word it will not eat "R10"; only ids that coincide with a step/`keep` are left alone
     if (busy.has(p.id) || p.id.trim() === '') return;
     ids.push([new RegExp(`(?<![\\p{L}\\p{N}_])${esc(p.id)}(?![\\p{L}\\p{N}_])`, 'gu'), `Сотрудник ${i + 1}`]);
   });
@@ -133,7 +133,7 @@ export function anonymizeDeep(people: OnePagerInput['people'], steps: OnePagerIn
   return <T>(x: T): T => walk(x) as T;
 }
 
-/** Ревью Е5 (M1): где обезличивание не работает — сказать словами. */
+/** Says in words where anonymization does not work. */
 function anonymizeCaveats(i: OnePagerInput): string[] {
   if (!i.anonymize) return [];
   const out = ['Без имён: заменены имена людей пула; названия шагов и падежные формы имён не обезличиваются — проверь текст перед отправкой.'];
@@ -143,8 +143,8 @@ function anonymizeCaveats(i: OnePagerInput): string[] {
     const hit = (i.steps ?? []).filter((s) => (s.label ?? '').includes(label));
     if (hit.length > 0) out.push(`Имя «${label}» есть в названии шага ${hit.map((s) => `«${s.label}»`).join(', ')} — шаг не переименован.`);
   }
-  // W4b (М2) + ревью слияния W4: название отдела/роли или узла, совпавшее с подписью человека (целиком или частью), —
-  // обезличено вместе с именем; оговорка печатается через тот же обезличиватель (имя в ней не остаётся)
+  // a department/role or node name that coincides with a person's label (in whole or in part) is
+  // anonymized together with the name; the caveat is printed through the same anonymizer (the name does not stay in it)
   const kept = [...new Set((i.keep ?? []).map((k) => k.trim()).filter((k) => k !== '' && i.people.some((p) => { const l = p.label?.trim(); return l !== undefined && l !== '' && k.includes(l); })))];
   for (const k of kept) out.push(`Название отдела, роли или узла «${k}» совпадает с именем человека — скрыто вместе с именем (человек важнее названия).`);
   return out;
@@ -161,16 +161,16 @@ const num = (x: number): string => (Number.isFinite(x) ? x.toLocaleString('ru-RU
 
 export interface OnePagerSection { title: string; lines: string[] }
 
-/** Содержание отчёта — одно для Markdown и HTML. Порядок: условности → главное → где застревает → деньги → решение. */
+/** Report content — the same for Markdown and HTML. Order: caveats → the main point → where things get stuck → money → decision. */
 export function onePagerSections(i: OnePagerInput): OnePagerSection[] {
   const S: OnePagerSection[] = [];
   const caveats: string[] = [];
   if (i.pricesNote !== null) caveats.push(i.pricesNote);
   if (!i.unitKnown) caveats.push('Единица времени не задана: время — в единицах модели (часы/минуты задаются в «Цели и цены»).');
-  // ревью Е5 (M2): оговорки карточки решения — тоже ДО чисел, а не только вердикт
+  // the caveats of the decision card also go BEFORE the numbers, not only the verdict
   for (const n of i.decision?.notes ?? []) caveats.push(n);
   if (i.assumptions.length > 0) {
-    // ревью Е5 (M3): допущения про деньги (ставки, цены, ФОТ) — первыми, иначе их срезал лимит
+    // assumptions about money (rates, prices, payroll) go first, otherwise the limit cut them off
     const sorted = [...i.assumptions].sort((a, b) => Number(MONEY_HINT.test(b.text)) - Number(MONEY_HINT.test(a.text)));
     const shown = sorted.slice(0, 6).map((a) => a.text);
     caveats.push(`Допущений в модели: ${i.assumptions.length}: ${shown.join('; ')}${i.assumptions.length > shown.length ? `; и ещё ${i.assumptions.length - shown.length}` : ''}.`);
@@ -222,12 +222,12 @@ export function onePagerSections(i: OnePagerInput): OnePagerSection[] {
         ...(i.decision.payback !== null ? [`Окупаемость: ${i.decision.payback}.`] : []),
       ],
   });
-  // П3/П9: устойчивость вывода — после решения (на чём оно держится и что мерить, чтобы его подтвердить)
+  // robustness of the conclusion — after the decision (what it rests on and what to measure to confirm it)
   if (i.robustness !== undefined) {
-    S.push({ title: 'На чём держится вывод', lines: i.singleAssumption !== undefined ? [...i.robustness.holds.slice(0, 1), i.singleAssumption, ...i.robustness.holds.slice(1)] : [...i.robustness.holds] }); // U3-П1: второй строкой — первая (заголовок переворота) прежняя
+    S.push({ title: 'На чём держится вывод', lines: i.singleAssumption !== undefined ? [...i.robustness.holds.slice(0, 1), i.singleAssumption, ...i.robustness.holds.slice(1)] : [...i.robustness.holds] }); // the single-assumption line goes second — the first line (the heading of the flip) keeps its place
     S.push({ title: 'Что измерить дальше', lines: i.robustness.measure.length > 0 ? [...i.robustness.measure] : ['Измерять первым нечего: допущений, двигающих итог, не найдено.'] });
   }
-  // Б-20/Б-205: разделы, посчитанные снаружи (панель «Отчёт»: отделы, мотивация, метки) — в конце; нет — как было
+  // sections computed outside (the "Report" panel: departments, motivation, marks) — at the end; absent — omitted
   if (i.extra !== undefined) S.push(...i.extra);
   return S;
 }
@@ -236,7 +236,7 @@ const footer = (i: OnePagerInput): string =>
   `Прогон: сид ${i.run.seed}, повторов ${i.run.replications}, прогрев ${i.run.warmup}, горизонт ${i.run.horizon}. Числа — из имитации, не прогноз.`
   + (i.provenance !== undefined ? ` Движок ${i.provenance.engine}, контракт ${i.provenance.contract}, хэш модели ${i.provenance.modelHash}.` : '');
 
-/** Ревью Е5 (L1): «*», «_», «[», «]», «`», «\\» в названиях шагов не ломают разметку и не делают ссылок. */
+/** "*", "_", "[", "]", "`", "\\" in step names must not break the markup or create links. */
 export const mdEsc = (t: string): string => t.replace(/[\\`*_[\]]/g, (c) => `\\${c}`);
 
 export function onePagerMarkdown(i: OnePagerInput): string {
@@ -253,7 +253,7 @@ export function onePagerMarkdown(i: OnePagerInput): string {
 
 const esc = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** Самодостаточная страница: без внешних скриптов и шрифтов, печать на A4. */
+/** A self-contained page: no external scripts or fonts, printable on A4. */
 export function onePagerHtml(i: OnePagerInput): string {
   const A = i.anonymize ? anonymizer(i.people, i.steps) : (t: string): string => t;
   const body = onePagerSections(i).map((s) => `<section${s.title.startsWith('⚠') ? ' class="warn"' : ''}><h2>${esc(s.title)}</h2><ul>${s.lines.map((l) => `<li>${esc(A(l))}</li>`).join('')}</ul></section>`).join('');
