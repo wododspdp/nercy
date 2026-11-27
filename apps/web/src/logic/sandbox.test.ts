@@ -750,7 +750,7 @@ describe('Ф19-3: taskToSandboxNet / loadFromTask', () => {
   });
 });
 
-/* ── BUILDER AUDIT (second wave, 8 findings) ────────────────────────── */
+/* ── builder audit fixes ────────────────────────── */
 
 describe('конструктор-аудит-1 (HIGH): бюджет событий + чанкованный run', () => {
   beforeEach(() => {
