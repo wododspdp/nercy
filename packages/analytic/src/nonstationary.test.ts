@@ -1,7 +1,7 @@
 /**
- * Ф25 — PSA как ПРИБЛИЖЕНИЕ. Здесь проверяется только математика приближения;
- * его ОШИБКА против реальности замеряется в `@ops/core` (nonstationary.test.ts),
- * потому что истина в нестационарном режиме — симуляция, а не формула.
+ * PSA as an APPROXIMATION. Only the maths of the approximation is checked here;
+ * its ERROR against reality is measured in `@ops/core` (nonstationary.test.ts),
+ * because the truth in the non-stationary regime is a simulation, not a formula.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -24,8 +24,8 @@ describe('Ф25 PSA: поточечно-стационарное ожидание
   });
 
   it('c>1 совпадает с Erlang C, ВОССТАНОВЛЕННОЙ ИЗ Erlang B — независимый маршрут', () => {
-    // C = B / (1 − ρ(1−B)); erlangB считается рекурсией без сумм ряда,
-    // поэтому это не пересказ той же арифметики, а вторая дорога к тому же числу
+    // C = B / (1 − ρ(1−B)); erlangB is computed by a recursion without series sums,
+    // so this is not a restatement of the same arithmetic but a second road to the same number
     for (const [lambda, mu, c] of [[3, 1, 4], [7.5, 1, 9], [0.6, 0.25, 3]] as Array<[number, number, number]>) {
       const a = lambda / mu;
       const rho = a / c;
@@ -63,7 +63,7 @@ describe('Ф25 PSA: поточечно-стационарное ожидание
 
 describe('Ф25 численный интеграл', () => {
   it('Симпсон берёт синус точно в пределах своей сетки', () => {
-    // ∫₀^P (b + a·sin(2πt/P)) dt = b·P (полный период)
+    // ∫₀^P (b + a·sin(2πt/P)) dt = b·P (a full period)
     const P = 20;
     const f = (t: number) => 10 + 8 * Math.sin((2 * Math.PI * t) / P);
     expect(integrateNumeric(f, 0, P, 2000)).toBeCloseTo(200, 6);
@@ -97,7 +97,7 @@ describe('Ф25 psaWindow', () => {
     const P = 100;
     const lam = (t: number) => 0.6 + 0.3 * Math.sin((2 * Math.PI * t) / P);
     const r = psaWindow(lam, mu, c, 0, P);
-    // клиентское взвешивание обязано дать БОЛЬШЕ: корреляция λ и Wq положительна
+    // customer weighting must give MORE: λ and Wq are positively correlated
     expect(r.wqPerCustomer).toBeGreaterThan(r.wqPerTime);
     expect(r.wqPerCustomer / r.wqPerTime).toBeGreaterThan(1.1);
   });
@@ -109,7 +109,7 @@ describe('Ф25 psaWindow', () => {
     const flat = mmc(0.6, mu, c).Wq;
     expect(r.meanLambda).toBeCloseTo(0.6, 6);
     expect(r.wqPerCustomer).toBeGreaterThan(flat);
-    // замер Ф25: DES в быстром пределе идёт к `flat`, а PSA стоит на этом числе
+    // measured: in the fast limit DES tends to `flat`, while PSA stays at this number
     expect(r.wqPerCustomer / flat).toBeGreaterThan(2);
   });
 
@@ -152,12 +152,12 @@ describe('Ф25 время релаксации и граница PSA', () => {
     const ref = PSA_BOUNDARY_MEASUREMENTS.find((m) => m.label === 'PSA_REF');
     expect(ref).toBeDefined();
     expect(ref!.periodOverServiceAt10pct).toBe(PSA_PERIOD_OVER_SERVICE_10PCT);
-    // главное содержание таблицы: единой константы НЕТ — разброс почти на порядок
+    // the main point of the table: there is NO single constant — the spread is almost an order of magnitude
     const finite = PSA_BOUNDARY_MEASUREMENTS.filter((m) => Number.isFinite(m.periodOverServiceAt10pct));
     const lo = Math.min(...finite.map((m) => m.periodOverServiceAt10pct));
     const hi = Math.max(...finite.map((m) => m.periodOverServiceAt10pct));
     expect(hi / lo).toBeGreaterThanOrEqual(5);
-    // сценарий, где пик достаёт до ρ=1, неприменим при ЛЮБОМ периоде
+    // a scenario whose peak reaches ρ=1 is out of scope at ANY period
     expect(PSA_BOUNDARY_MEASUREMENTS.some((m) => m.periodOverServiceAt10pct === Number.POSITIVE_INFINITY)).toBe(true);
   });
 });

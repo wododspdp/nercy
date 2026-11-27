@@ -1,9 +1,9 @@
 /**
- * Newsvendor + EOQ (задачник, Ф9). Закрытые формы — точный чек.
- * Источник: Cachon & Terwiesch, Matching Supply with Demand.
+ * Newsvendor + EOQ (problem book). Closed forms — an exact check.
+ * Source: Cachon & Terwiesch, Matching Supply with Demand.
  */
 
-/** Критический фрактиль: Cu / (Cu + Co). */
+/** Critical fractile: Cu / (Cu + Co). */
 export function criticalFractile(underageCost: number, overageCost: number): number {
   if (underageCost < 0 || overageCost < 0) throw new Error('newsvendor: cost ≥ 0');
   const denom = underageCost + overageCost;
@@ -11,7 +11,7 @@ export function criticalFractile(underageCost: number, overageCost: number): num
   return underageCost / denom;
 }
 
-/** Обратная функция нормального распределения (Acklam). Для normal-newsvendor. */
+/** Inverse of the normal CDF (Acklam). Used by the normal newsvendor. */
 export function normInv(p: number): number {
   if (p <= 0 || p >= 1) {
     if (p === 0) return -Infinity;
@@ -41,13 +41,13 @@ export function normInv(p: number): number {
   }
 }
 
-/** Оптимальный заказ при нормальном спросе N(mu, sigma). */
+/** Optimal order quantity for normal demand N(mu, sigma). */
 export function newsvendorNormal(mu: number, sigma: number, underageCost: number, overageCost: number): number {
   const cf = criticalFractile(underageCost, overageCost);
   return mu + sigma * normInv(cf);
 }
 
-/** EOQ: sqrt(2·D·K / h). D — годовой спрос, K — стоимость заказа, h — стоимость хранения ед./год. */
+/** EOQ: sqrt(2·D·K / h). D — annual demand, K — ordering cost, h — holding cost per unit per year. */
 export function eoq(demand: number, orderCost: number, holdingCost: number): number {
   if (demand <= 0 || orderCost <= 0 || holdingCost <= 0) throw new Error('eoq: параметры > 0');
   return Math.sqrt((2 * demand * orderCost) / holdingCost);

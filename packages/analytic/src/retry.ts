@@ -1,12 +1,13 @@
 /**
- * Ф29 — повторы и мёртвая очередь: замкнутые формы.
+ * Retries and the dead-letter queue: closed forms.
  *
- * Модель: попытка обработки неуспешна с вероятностью p независимо от предыдущих;
- * попыток не больше m; после исчерпания сущность уходит в DLQ.
- * Число попыток N = min(G, m), где G — геометрическая (число попыток до первого успеха).
+ * Model: a processing attempt fails with probability p independently of the
+ * previous ones; at most m attempts; once exhausted, the entity goes to the DLQ.
+ * Number of attempts N = min(G, m), where G is geometric (attempts until the first success).
  *
- * Это ЭТАЛОН для DES: он приходит к тем же числам другим маршрутом (событийный прогон),
- * поэтому расхождение = баг, а не «настройка допуска».
+ * This is the REFERENCE for DES: the simulation reaches the same numbers by a
+ * different route (an event-driven run), so a discrepancy is a bug, not a
+ * matter of "tuning the tolerance".
  */
 
 function checkP(p: number): void {
@@ -18,8 +19,8 @@ function checkM(m: number): void {
 }
 
 /**
- * Среднее число попыток на сущность: `E[N] = Σ_{k=1..m} p^(k-1) = (1−p^m)/(1−p)`.
- * Вывод — через `E[N] = Σ_k P(N ≥ k)`, где `P(N ≥ k) = p^(k-1)`.
+ * Mean number of attempts per entity: `E[N] = Σ_{k=1..m} p^(k-1) = (1−p^m)/(1−p)`.
+ * Derived via `E[N] = Σ_k P(N ≥ k)`, where `P(N ≥ k) = p^(k-1)`.
  */
 export function expectedAttempts(pFail: number, maxAttempts: number): number {
   checkP(pFail);
@@ -29,22 +30,22 @@ export function expectedAttempts(pFail: number, maxAttempts: number): number {
 }
 
 /**
- * Добавочная нагрузка от повторов: `λ_эффективная / λ_номинальная`.
- * Именно эта цифра объясняет, почему система «падает на ровном месте»:
- * наивный расчёт по номинальной λ её не содержит вовсе.
+ * Extra load from retries: `λ_effective / λ_nominal`.
+ * This is the number that explains why a system "falls over out of nowhere":
+ * a naive calculation from the nominal λ does not contain it at all.
  */
 export function retryLoadFactor(pFail: number, maxAttempts: number): number {
   return expectedAttempts(pFail, maxAttempts);
 }
 
-/** Доля сущностей, исчерпавших попытки и ушедших в DLQ: `p^m`. */
+/** Share of entities that exhausted their attempts and went to the DLQ: `p^m`. */
 export function dlqShare(pFail: number, maxAttempts: number): number {
   checkP(pFail);
   checkM(maxAttempts);
   return Math.pow(pFail, maxAttempts);
 }
 
-/** Доля успеха с k-й попытки, k = 1..m: `p^(k-1)·(1−p)`. Сумма = 1 − p^m. */
+/** Share of successes on the k-th attempt, k = 1..m: `p^(k-1)·(1−p)`. Sums to 1 − p^m. */
 export function successShareByAttempt(pFail: number, maxAttempts: number): number[] {
   checkP(pFail);
   checkM(maxAttempts);
@@ -54,8 +55,8 @@ export function successShareByAttempt(pFail: number, maxAttempts: number): numbe
 }
 
 /**
- * Фактическая загрузка с учётом повторов против наивной.
- * `ρ_эфф = λ·E[N]/(c·μ)`; наивный расчёт даёт `λ/(c·μ)` и систематически занижает.
+ * Actual utilisation including retries versus the naive one.
+ * `ρ_eff = λ·E[N]/(c·μ)`; the naive calculation gives `λ/(c·μ)` and systematically underestimates.
  */
 export function effectiveRho(
   lambda: number,
@@ -74,24 +75,24 @@ export type BackoffSpec =
   | { kind: 'const'; delay: number }
   | { kind: 'expo'; base: number; factor?: number; cap?: number; jitter?: 'none' | 'full' };
 
-/** Пауза перед попыткой номер `attempt` (1-based), в среднем по джиттеру. */
+/** Pause before attempt number `attempt` (1-based), averaged over jitter. */
 export function meanBackoffOfAttempt(spec: BackoffSpec, attempt: number): number {
   if (spec.kind === 'const') return Math.max(0, spec.delay);
   const factor = spec.factor ?? 2;
   const raw = spec.base * Math.pow(factor, Math.max(0, attempt - 1));
   const capped = spec.cap === undefined ? raw : Math.min(spec.cap, raw);
-  // full jitter — равномерная на [0, capped]: среднее вдвое меньше пикового
+  // full jitter — uniform on [0, capped]: the mean is half the peak
   return spec.jitter === 'full' ? capped / 2 : capped;
 }
 
 /**
- * Ожидаемое суммарное время в backoff на одну сущность:
+ * Expected total backoff time per entity:
  * `Σ_{k=1..m} P(N ≥ k)·E[delay_k] = Σ_{k=1..m} p^(k-1)·E[delay_k]`.
  *
- * `chargeFirstAttempt` (по умолчанию true) — платит ли паузу самая первая попытка.
- * Так ведёт себя ПЕТЛЯ отказов: проход по ребру там уже является повтором.
- * Для прямой доставки (`A → B`) первая отправка повтором не является и паузы не
- * платит — тогда `false`, иначе весь трафик обкладывается тарифом на ровном месте.
+ * `chargeFirstAttempt` (default true) — whether the very first attempt pays a pause.
+ * This is how a failure LOOP behaves: traversing the edge there is already a retry.
+ * For direct delivery (`A → B`) the first send is not a retry and pays no
+ * pause — then `false`, otherwise all traffic is charged for nothing.
  */
 export function expectedBackoffTime(
   spec: BackoffSpec,

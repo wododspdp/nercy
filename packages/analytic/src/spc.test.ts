@@ -6,10 +6,11 @@ import { normInv } from './newsvendor.js';
 import { checkExact, checkAnalytic } from './tolerance.js';
 
 /**
- * Валидация SPC/Six Sigma/SRE/точности прогнозов против ВНЕШНИХ якорей (стиль
- * textbook-tables.test.ts): опубликованные таблицы (MoreSteam conversion table,
- * z-таблицы), независимый второй маршрут (Acklam normInv ↔ Hart normCdf),
- * ручные примеры + мутация-репро на константы и формулы.
+ * Validation of SPC / Six Sigma / SRE / forecast accuracy against EXTERNAL
+ * anchors (in the style of textbook-tables.test.ts): published tables (the
+ * MoreSteam conversion table, z-tables), an independent second route (Acklam
+ * normInv ↔ Hart normCdf), hand-worked examples plus mutation repros for the
+ * constants and formulas.
  */
 
 describe('normCdf (Hart/West): z-таблица + независимый маршрут через normInv (Acklam)', () => {
@@ -29,8 +30,8 @@ describe('normCdf (Hart/West): z-таблица + независимый мар�
     }
   });
   it('дальние хвосты (критично для DPMO): Φ(−4.5)=3.39767e-6, Φ(−6)=9.86588e-10', () => {
-    // полиномиальная A&S-аппроксимация с абс. ошибкой ~1e-7 здесь бы ЛГАЛА —
-    // проверяем ОТНОСИТЕЛЬНУЮ точность хвоста (внешние табличные значения).
+    // a polynomial A&S approximation with absolute error ~1e-7 would LIE here —
+    // we check the RELATIVE accuracy of the tail (external table values).
     expect(checkAnalytic(normCdf(-4.5), 3.3976731e-6, 1e-4).ok).toBe(true);
     expect(checkAnalytic(normCdf(-6), 9.8658765e-10, 1e-4).ok).toBe(true);
   });
@@ -49,9 +50,9 @@ describe('Six Sigma: DPMO ↔ sigma level (MoreSteam conversion table, сдви�
     });
   }
   it('КАВЕРЗА корпуса: «чистые» 6σ БЕЗ сдвига ≈ 0.002 DPMO (Coskun & Ialongo), не 3.4', () => {
-    // оба хвоста: 2·Φ(−6)·1e6 = 0.0019732
+    // both tails: 2·Φ(−6)·1e6 = 0.0019732
     expect(Math.abs(dpmoFromSigma(6, 0) - 0.002)).toBeLessThanOrEqual(1e-4);
-    // сдвиг 1.5σ — конвенция: раздувает DPMO на ~3 порядка
+    // the 1.5σ shift is a convention: it inflates DPMO by ~3 orders of magnitude
     expect(dpmoFromSigma(6) / dpmoFromSigma(6, 0)).toBeGreaterThan(1000);
   });
   it('монотонность: DPMO строго убывает по sigma', () => {
@@ -93,9 +94,9 @@ describe('XmR (Wheeler): ручной пример + мутация-репро �
     expect(checkExact(r.ucl - r.lcl, 2 * 2.66 * r.mrBar).ok).toBe(true);
   });
   it('МУТАЦИЯ-РЕПРО: опечатка в константах Уилера сразу валит тест', () => {
-    expect(E2).toBe(2.66);   // = 3/d2, d2 = 1.128 при n=2 (корпус 2.12)
+    expect(E2).toBe(2.66);   // = 3/d2, d2 = 1.128 at n=2 (reference corpus §2.12)
     expect(D4).toBe(3.268);
-    // сверка с определением E2 = 3/d2 (независимый маршрут, округление таблицы)
+    // check against the definition E2 = 3/d2 (independent route, table rounding)
     expect(Math.abs(E2 - 3 / 1.128)).toBeLessThanOrEqual(0.001);
   });
   it('константный ряд: mR̄=0 → все пределы схлопываются в X̄', () => {
@@ -123,7 +124,7 @@ describe('MAPE / sMAPE (корпус 2.11)', () => {
     const a = [100, 50, 80];
     const f = [110, 40, 100];
     expect(smape(a, f)).toBe(smape(f, a));
-    expect(mape(a, f)).not.toBe(mape(f, a)); // а MAPE — нет (контраст)
+    expect(mape(a, f)).not.toBe(mape(f, a)); // while MAPE is not (contrast)
   });
   it('идеальный прогноз → обе метрики 0; потолок sMAPE = 200 (y>0, ŷ=0)', () => {
     expect(mape([5, 10], [5, 10])).toBe(0);

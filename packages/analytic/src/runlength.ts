@@ -1,125 +1,129 @@
 /**
- * Ф51-Б2 — ДЛИНА ПРОГОНА И ВЫХОД НА РЕЖИМ: сейчас это задаётся наугад.
+ * RUN LENGTH AND REACHING STEADY STATE.
  *
- * ── Дыра ─────────────────────────────────────────────────────────────────────
+ * ── The gap ──────────────────────────────────────────────────────────────────
  *
- * `warmup` и `R` вводит человек. Модель молчит о двух вещах, от которых зависит,
- * имеет ли вообще смысл напечатанное число:
+ * `warmup` and `R` are entered by a person. Left alone, the model is silent on
+ * two things that decide whether the printed number means anything at all:
  *
- *  1. ВЫШЛА ЛИ система на режим внутри окна. Пока идёт переходный процесс,
- *     среднее по окну — это среднее по РАЗГОНУ, а не по режиму. Оно смещено
- *     СИСТЕМАТИЧЕСКИ (у стартующей с пустоты очереди — вниз), и никакое число
- *     репликаций это смещение не лечит: репликации давят ШУМ, а не СМЕЩЕНИЕ.
- *  2. ХВАТИЛО ЛИ точности. Полуширина доверительного интервала может быть больше
- *     самого эффекта, который человек собрался обсуждать.
+ *  1. Did the system REACH steady state within the window. While the transient
+ *     lasts, the window mean is a mean over the WARM-UP, not over the steady
+ *     state. It is biased SYSTEMATICALLY (downwards for a queue starting empty),
+ *     and no number of replications cures that bias: replications suppress
+ *     NOISE, not BIAS.
+ *  2. Was the precision ENOUGH. The half-width of the confidence interval may be
+ *     larger than the very effect the person is about to discuss.
  *
- * Оба ответа тут даются СЛОВАМИ и ЧИСЛОМ, а при недостижимой точности — ОТКАЗОМ.
+ * Both answers are given here in WORDS and as a NUMBER, and when the precision
+ * is unreachable — as a REFUSAL.
  *
- * ── Что здесь есть ───────────────────────────────────────────────────────────
+ * ── What is here ─────────────────────────────────────────────────────────────
  *
- *  · `mser` — MSER-5 (White 1997; White, Cobb & Spratt 2000): точка усечения,
- *    минимизирующая оценку дисперсии среднего. У метода НЕТ подгоняемого порога —
- *    это argmin, поэтому его нельзя «настроить до нужного ответа».
- *  · `welchTruncation` — процедура Уэлча (Welch 1983): ансамблевое среднее по
- *    репликациям → скользящее окно → правило ПЕРЕСЕЧЕНИЙ уровня (Fishman 1973).
- *    Второй, структурно ДРУГОЙ маршрут к тому же числу — они обязаны сходиться.
- *  · `batchMeans` — батч-средние для ОДНОГО длинного прогона: честный интервал
- *    там, где наблюдения автокоррелированы и наивная формула s/√n врёт.
- *  · `sequentialMean` — последовательная остановка: гнать репликации, пока
- *    полуширина не станет меньше заданной точности, и ЧЕСТНО ОТКАЗАТЬ, если за
- *    `maxR` не получилось.
+ *  · `mser` — MSER-5 (White 1997; White, Cobb & Spratt 2000): the truncation
+ *    point that minimises the estimated variance of the mean. The method has NO
+ *    tunable threshold — it is an argmin, so it cannot be "tuned to the desired answer".
+ *  · `welchTruncation` — Welch's procedure (Welch 1983): ensemble mean over
+ *    replications → moving window → level-CROSSING rule (Fishman 1973).
+ *    A second, structurally DIFFERENT route to the same number — they must agree.
+ *  · `batchMeans` — batch means for ONE long run: an honest interval where
+ *    observations are autocorrelated and the naive s/√n formula lies.
+ *  · `sequentialMean` — sequential stopping: run replications until the
+ *    half-width drops below the requested precision, and REFUSE HONESTLY if
+ *    `maxR` was not enough.
  *
- * ── Чем эти замки НЕ являются ────────────────────────────────────────────────
+ * ── What these locks are NOT ─────────────────────────────────────────────────
  *
- * Ни одна функция здесь не сравнивается с числом, посчитанным ИЗ НЕЁ ЖЕ. Внешние
- * якоря, на которых стоят тесты (`runlength.test.ts`, `run-length.test.ts`):
+ * No function here is compared with a number computed FROM ITSELF. External
+ * anchors the tests stand on (`runlength.test.ts`, `run-length.test.ts`):
  *
- *  · ряд, СКОНСТРУИРОВАННЫЙ с известной точкой выхода на режим
- *    (x_t = μ∞ + Δ·e^(−t/τ) + шум): правильный ответ известен ДО запуска метода;
- *  · закрытая форма M/M/1 (`queues.mm1`): оценка ПОСЛЕ усечения обязана сойтись к
- *    аналитическому стационару, а ДО — быть смещена СИСТЕМАТИЧЕСКИ и в ту сторону,
- *    которую предсказывает физика (старт с пустоты → занижение);
- *  · время релаксации M/M/1 τ = 1/(√μ − √λ)² (Morse 1955; Abate & Whitt 1988) —
- *    опубликованная формула, в этом файле НИГДЕ не используется, поэтому годится
- *    как независимая шкала «сколько вообще должен длиться разгон»;
- *  · точная дисперсия среднего AR(1) (замкнутая сумма) — против неё меряется
- *    ПОКРЫТИЕ интервала батч-средних и НЕПОКРЫТИЕ наивного.
+ *  · a series CONSTRUCTED with a known steady-state entry point
+ *    (x_t = μ∞ + Δ·e^(−t/τ) + noise): the right answer is known BEFORE the method runs;
+ *  · the M/M/1 closed form (`queues.mm1`): the estimate AFTER truncation must
+ *    converge to the analytic steady state, and BEFORE it must be biased
+ *    SYSTEMATICALLY in the direction physics predicts (empty start → underestimate);
+ *  · the M/M/1 relaxation time τ = 1/(√μ − √λ)² (Morse 1955; Abate & Whitt 1988) —
+ *    a published formula used NOWHERE in this file, hence usable as an
+ *    independent scale of "how long a warm-up should last at all";
+ *  · the exact variance of an AR(1) mean (a closed sum) — the COVERAGE of the
+ *    batch-means interval and the NON-coverage of the naive one are measured against it.
  *
- * ── Знаменатель назван вслух ─────────────────────────────────────────────────
+ * ── The denominator, stated explicitly ───────────────────────────────────────
  *
- * Диагностика выхода на режим считается по ВРЕМЕННО́МУ СРЕДНЕМУ наблюдаемой
- * (длина очереди, число в системе), а НЕ по завершённым заявкам. Это принципиально:
- * метрика «по дождавшимся» геймится — конфигурация, которая теряет заявки, по ней
- * выглядит быстрее. Временно́е среднее считает и тех, кто ещё стоит.
+ * Steady-state diagnostics use the TIME AVERAGE of the observable (queue length,
+ * number in system), NOT completed jobs. This is essential: a metric "over those
+ * who got served" can be gamed — a configuration that loses jobs looks faster by
+ * it. The time average also counts those still waiting.
  */
 import { mean as meanOf, sampleSd, tCritical95, type Interval } from './stats.js';
 import { lag1Autocorrelation } from './inference.js';
 import { simReplications } from './markov.js';
 
-/* ═══════════════════════ 0. общий словарь вердиктов ═══════════════════════ */
+/* ═══════════════════════ 0. shared verdict vocabulary ═══════════════════════ */
 
 /**
- * Вердикт о выходе на режим. Строка машинная, `text` — человеческая.
+ * Steady-state verdict. The string is machine-readable, `text` is for humans.
  *
- * `'not-reached'` — это НЕ «warmup побольше»: это «в наблюдённом окне плато нет
- * вовсе», и увеличивать надо ГОРИЗОНТ, а не долю отрезанного.
+ * `'not-reached'` does NOT mean "use a larger warmup": it means "there is no
+ * plateau in the observed window at all", and it is the HORIZON that must grow,
+ * not the truncated share.
  */
 export type SteadyVerdict =
-  /** переходного процесса не обнаружено: резать нечего */
+  /** no transient detected: nothing to cut */
   | 'steady-from-start'
-  /** разгон найден и кончился внутри окна */
+  /** a warm-up was found and it ended within the window */
   | 'warmup-found'
-  /** плато в окне нет — окно короче переходного процесса */
+  /** no plateau in the window — the window is shorter than the transient */
   | 'not-reached'
-  /** наблюдений слишком мало, чтобы метод что-то значил */
+  /** too few observations for the method to mean anything */
   | 'too-short';
 
 /* ═══════════════════════ 1. MSER-5 ═══════════════════════ */
 
-/** Размер батча MSER-5. Пять — из оригинальной работы (White, Cobb & Spratt 2000). */
+/** MSER-5 batch size. Five comes from the original paper (White, Cobb & Spratt 2000). */
 export const MSER_BATCH = 5;
 
 /**
- * Минимум БАТЧЕЙ, ниже которого MSER не запускается.
+ * Minimum number of BATCHES below which MSER is not run.
  *
- * Порог назван числом и откалиброван замером (`runlength.test.ts`, сцена
- * «короткий ряд»): на 8 батчах чистого белого шума argmin уезжает в случайное
- * место в 40+ % прогонов из 200 сидов — то есть метод отвечает шумом. На 10 и
- * выше доля «нашёл разгон там, где его нет» падает до единиц процентов.
+ * The threshold is stated as a number and calibrated by measurement
+ * (`runlength.test.ts`, the "short series" scene): with 8 batches of pure white
+ * noise the argmin lands in a random place in 40+ % of runs over 200 seeds — the
+ * method answers with noise. At 10 and above the share of "found a warm-up
+ * where there is none" drops to a few percent.
  */
 export const MSER_MIN_BATCHES = 10;
 
 /**
- * Максимальная доля ряда, которую MSER имеет право отрезать.
+ * Maximum share of the series MSER is allowed to cut.
  *
- * Половина — стандартное ограничение поиска. Без него у метода есть вырожденный
- * минимум: при d = m−1 остаётся ОДИН батч, сумма квадратов равна нулю, и argmin
- * всегда садится в конец ряда, отрезая всё.
+ * One half is the standard search constraint. Without it the method has a
+ * degenerate minimum: at d = m−1 ONE batch remains, the sum of squares is zero,
+ * and the argmin always lands at the end of the series, cutting everything.
  */
 export const MSER_MAX_DISCARD = 0.5;
 
 export interface MserResult {
-  /** размер батча (5 = MSER-5) */
+  /** batch size (5 = MSER-5) */
   batchSize: number;
-  /** сколько батчей получилось из ряда (хвост неполного батча отброшен) */
+  /** number of batches obtained from the series (the tail of an incomplete batch is dropped) */
   batches: number;
-  /** сколько НАБЛЮДЕНИЙ отрезать с начала */
+  /** number of OBSERVATIONS to cut from the start */
   truncateAt: number;
-  /** сколько батчей отрезать с начала */
+  /** number of batches to cut from the start */
   truncatedBatches: number;
-  /** значение статистики MSER в минимуме */
+  /** value of the MSER statistic at the minimum */
   statistic: number;
-  /** статистика при d=0 — «а стоило ли вообще резать» */
+  /** the statistic at d=0 — "was it worth cutting at all" */
   statisticAtZero: number;
-  /** среднее ПОСЛЕ усечения (это и есть оценка режима) */
+  /** mean AFTER truncation (this is the steady-state estimate) */
   meanAfter: number;
-  /** среднее ОТРЕЗАННОЙ части; NaN если не отрезано ничего */
+  /** mean of the TRUNCATED part; NaN if nothing was cut */
   meanBefore: number;
-  /** доля ряда, ушедшая в разгон */
+  /** share of the series that went to warm-up */
   discardedFraction: number;
   /**
-   * argmin упёрся в потолок `MSER_MAX_DISCARD` — плато в окне нет.
-   * Это НЕ «отрежь половину и считай»: это «окно короче переходного процесса».
+   * The argmin hit the `MSER_MAX_DISCARD` cap — there is no plateau in the window.
+   * This is NOT "cut half and carry on": it is "the window is shorter than the transient".
    */
   atCap: boolean;
   verdict: SteadyVerdict;
@@ -127,19 +131,19 @@ export interface MserResult {
 }
 
 /**
- * MSER-d: точка усечения, минимизирующая оценку дисперсии среднего.
+ * MSER-d: the truncation point that minimises the estimated variance of the mean.
  *
- * По батч-средним Z_1..Z_m для каждого числа отброшенных батчей d считается
+ * From the batch means Z_1..Z_m, for each number of discarded batches d compute
  *
  *     MSER(d) = 1/(m−d)² · Σ_{i=d+1..m} (Z_i − Z̄(d))²,
  *
- * что с точностью до множителя (m−d−1)/(m−d) есть оценка Var(Z̄) — то есть
- * КВАДРАТ полуширины интервала с точностью до константы. Минимум — компромисс
- * «смещение против дисперсии»: режешь мало — тянешь разгон, режешь много —
- * остаётся мало данных.
+ * which up to the factor (m−d−1)/(m−d) is an estimate of Var(Z̄) — i.e. the
+ * SQUARE of the interval half-width up to a constant. The minimum is the
+ * bias-variance trade-off: cut too little — you drag the warm-up along, cut too
+ * much — too little data is left.
  *
- * У метода нет ни одного подгоняемого порога, и это его главное достоинство
- * здесь: подкрутить его «до нужного вывода» нечем.
+ * The method has no tunable threshold at all, which is its main virtue here:
+ * there is nothing to tweak "towards the desired conclusion".
  */
 export function mser(xs: readonly number[], opts: { batchSize?: number } = {}): MserResult {
   const b = Math.max(1, Math.floor(opts.batchSize ?? MSER_BATCH));
@@ -168,7 +172,7 @@ export function mser(xs: readonly number[], opts: { batchSize?: number } = {}): 
     );
   }
 
-  // батч-средние
+  // batch means
   const Z: number[] = [];
   for (let i = 0; i < m; i++) {
     let s = 0;
@@ -176,7 +180,7 @@ export function mser(xs: readonly number[], opts: { batchSize?: number } = {}): 
     Z.push(s / b);
   }
 
-  // суффиксные суммы: сумма и сумма квадратов хвоста Z[d..m-1]
+  // suffix sums: sum and sum of squares of the tail Z[d..m-1]
   const suf = new Float64Array(m + 1);
   const suf2 = new Float64Array(m + 1);
   for (let d = m - 1; d >= 0; d--) {
@@ -197,7 +201,7 @@ export function mser(xs: readonly number[], opts: { batchSize?: number } = {}): 
   let best = statAt(0);
   for (let d = 1; d <= dMax; d++) {
     const v = statAt(d);
-    // строгое «<» — при равенстве побеждает МЕНЬШЕЕ усечение (меньше выбрасываем)
+    // strict "<" — on a tie the SMALLER truncation wins (we discard less)
     if (v < best) {
       best = v;
       dStar = d;
@@ -250,14 +254,14 @@ export function mser(xs: readonly number[], opts: { batchSize?: number } = {}): 
   };
 }
 
-/* ═══════════════════════ 2. процедура Уэлча ═══════════════════════ */
+/* ═══════════════════════ 2. Welch's procedure ═══════════════════════ */
 
 /**
- * Ансамблевое среднее по репликациям: ȳ_i = (1/R)·Σ_r Y_{r,i}.
+ * Ensemble mean over replications: ȳ_i = (1/R)·Σ_r Y_{r,i}.
  *
- * Ряды РАЗНОЙ длины обрезаются по самому короткому — иначе хвост считался бы по
- * меньшему числу репликаций, чем начало, и «сходимость» в конце оказалась бы
- * артефактом падающего знаменателя.
+ * Series of DIFFERENT length are trimmed to the shortest — otherwise the tail
+ * would be averaged over fewer replications than the start, and "convergence"
+ * at the end would be an artefact of a shrinking denominator.
  */
 export function welchAverage(reps: readonly (readonly number[])[]): number[] {
   const R = reps.length;
@@ -275,10 +279,11 @@ export function welchAverage(reps: readonly (readonly number[])[]): number[] {
 }
 
 /**
- * Скользящее среднее Уэлча с окном w: симметричное окно 2w+1, у левого края окно
- * СЖИМАЕТСЯ (2i+1), а последние w точек НЕ определены и не возвращаются —
- * ровно как в оригинале. Возврат «сглаженного хвоста» из усечённого окна дал бы
- * ложный завал кривой у правого края и сдвинул бы точку пересечения.
+ * Welch's moving average with window w: a symmetric window of 2w+1; at the left
+ * edge the window SHRINKS (2i+1), and the last w points are NOT defined and not
+ * returned — exactly as in the original. Returning a "smoothed tail" from a
+ * truncated window would create a false droop of the curve at the right edge
+ * and shift the crossing point.
  */
 export function movingAverage(xs: readonly number[], w: number): number[] {
   const n = xs.length;
@@ -286,7 +291,7 @@ export function movingAverage(xs: readonly number[], w: number): number[] {
   if (n === 0) return [];
   if (win === 0) return [...xs];
   const out: number[] = [];
-  const last = n - win; // индексы 0..last-1
+  const last = n - win; // indices 0..last-1
   for (let i = 0; i < last; i++) {
     const half = Math.min(win, i);
     let s = 0;
@@ -297,81 +302,81 @@ export function movingAverage(xs: readonly number[], w: number): number[] {
 }
 
 /**
- * Минимум пересечений уровня, при котором кривую можно назвать ПЛАТО.
+ * Minimum number of level crossings for the curve to be called a PLATEAU.
  *
- * Одно пересечение — это просто «доехали»; монотонный разгон, оборванный
- * горизонтом, тоже даёт одно. Плато отличается тем, что кривая уровень
- * ПЕРЕСЕКАЕТ ТУДА-СЮДА. Порог откалиброван замером (`runlength.test.ts`):
- * на чистой линейной рампе без плато среднее число пересечений 1.0, на белом
- * шуме — десятки.
+ * One crossing is just "arrived"; a monotone warm-up cut off by the horizon
+ * also gives one. A plateau differs in that the curve CROSSES the level BACK
+ * AND FORTH. The threshold is calibrated by measurement (`runlength.test.ts`):
+ * on a pure linear ramp without a plateau the mean number of crossings is 1.0,
+ * on white noise — dozens.
  */
 export const WELCH_MIN_CROSSINGS = 2;
 
 /**
- * Полуширина ШУМОВОЙ ПОЛОСЫ вокруг режимного уровня, в SD самого плато.
+ * Half-width of the NOISE BAND around the steady-state level, in SDs of the plateau itself.
  *
- * 🔴 Почему НЕ «первое пересечение уровня» (правило Фишмана в лоб). Так было
- * сделано сначала, и замер на движке это убил: на тандеме из 4 станций при
- * ρ=0.5, где переходного процесса практически нет (замер E[L(t)] на R=200:
- * первый же бакет в пределах −2 % от джексоновского L), правило первого
- * пересечения выдавало «разгон 100…2950» на пяти сидах из пяти. Причина
- * механическая: сглаженная кривая стартует случайно выше или ниже уровня, и до
- * первого пересечения проходит одна ЭКСКУРСИЯ, длина которой равна не разгону,
- * а окну сглаживания. То есть метод меряет собственное окно и называет это
- * прогревом.
+ * Why NOT "the first level crossing" (Fishman's rule taken literally). A
+ * measurement on the engine ruled it out: on a 4-station tandem at ρ=0.5, where
+ * there is practically no transient (E[L(t)] measured at R=200: the very first
+ * bucket is within −2 % of the Jackson L), the first-crossing rule reported
+ * "warm-up 100…2950" on five seeds out of five. The cause is mechanical: the
+ * smoothed curve starts randomly above or below the level, and one EXCURSION
+ * passes before the first crossing, whose length equals not the warm-up but the
+ * smoothing window. The method measures its own window and calls it warm-up.
  *
- * Правило ВХОДА В ПОЛОСУ такой ошибки не имеет: на плато нулевая точка уже внутри
- * ±2 SD с вероятностью ~95 %, и ответ честно равен нулю. А при настоящем разгоне
- * ответ получает правильный операционный смысл: «момент, с которого разгон
- * НЕОТЛИЧИМ ОТ ШУМА» — то есть ровно то, после чего резать дальше бессмысленно.
+ * The BAND-ENTRY rule has no such error: on a plateau the zeroth point is
+ * already within ±2 SD with probability ~95 %, and the answer is honestly zero.
+ * With a real warm-up the answer gets the right operational meaning: "the
+ * moment from which the warm-up is INDISTINGUISHABLE FROM NOISE" — exactly the
+ * point after which further cutting is pointless.
  *
- * Два SD, а не одно: при ±1 SD доля ложных «нашёл разгон» на чистом плато ~32 %
- * по построению нормального распределения. Замер обоих порогов —
- * `runlength.test.ts`, сцена «калибровка полосы».
+ * Two SDs, not one: at ±1 SD the share of false "found a warm-up" on a pure
+ * plateau is ~32 % by construction of the normal distribution. Both thresholds
+ * are measured in `runlength.test.ts`, the "band calibration" scene.
  */
 export const WELCH_BAND_SD = 2;
 
 export interface WelchTruncationResult {
-  /** полуокно сглаживания */
+  /** smoothing half-window */
   window: number;
-  /** длина исходного ансамблевого ряда */
+  /** length of the original ensemble series */
   points: number;
-  /** сглаженная кривая (длина points − window) */
+  /** smoothed curve (length points − window) */
   smoothed: number[];
-  /** режимный уровень: среднее ВТОРОЙ половины сглаженной кривой */
+  /** steady-state level: mean of the SECOND half of the smoothed curve */
   level: number;
-  /** SD плато (вторая половина сглаженной) — из неё строится шумовая полоса */
+  /** plateau SD (second half of the smoothed curve) — the noise band is built from it */
   plateauSd: number;
-  /** полуширина шумовой полосы: `WELCH_BAND_SD`·plateauSd */
+  /** half-width of the noise band: `WELCH_BAND_SD`·plateauSd */
   band: number;
-  /** сколько раз сглаженная кривая пересекла уровень (признак ПЛАТО, а не склона) */
+  /** how many times the smoothed curve crossed the level (a sign of a PLATEAU, not a slope) */
   crossings: number;
-  /** сколько НАБЛЮДЕНИЙ отрезать: первый ВХОД кривой в шумовую полосу */
+  /** number of OBSERVATIONS to cut: the first ENTRY of the curve into the noise band */
   truncateAt: number;
-  /** среднее ансамблевого ряда после усечения */
+  /** mean of the ensemble series after truncation */
   meanAfter: number;
   verdict: SteadyVerdict;
   text: string;
 }
 
 /**
- * Процедура Уэлча: ансамблевое среднее по репликациям → скользящее окно →
- * первый ВХОД сглаженной кривой в шумовую полосу вокруг режимного уровня.
+ * Welch's procedure: ensemble mean over replications → moving window →
+ * first ENTRY of the smoothed curve into the noise band around the steady-state level.
  *
- * ⚠ Классический Уэлч — процедура ГРАФИЧЕСКАЯ: человек смотрит на кривую и тычет
- * пальцем в место, где она «легла». Автоматизируем это как «кривая вошла в
- * ±`WELCH_BAND_SD` SD от своего режимного уровня» — см. подробный разбор
- * в комментарии к `WELCH_BAND_SD`, там же сказано, почему НЕ первое пересечение.
+ * Note: classical Welch is a GRAPHICAL procedure: a person looks at the curve
+ * and points at where it "settled". We automate it as "the curve entered
+ * ±`WELCH_BAND_SD` SD of its steady-state level" — see the detailed discussion
+ * at `WELCH_BAND_SD`, which also explains why NOT the first crossing.
  *
- * Это структурно ДРУГОЙ алгоритм, чем MSER (тот минимизирует оценку дисперсии
- * среднего и вообще не знает про уровень) — потому два ответа и годятся друг
- * другу в перекрёстную проверку.
+ * This is a structurally DIFFERENT algorithm from MSER (which minimises the
+ * estimated variance of the mean and knows nothing about a level) — which is
+ * why the two answers can cross-check each other.
  *
- * Уровень и SD берутся по ВТОРОЙ половине сглаженной кривой. Если система на
- * режим не вышла, вторая половина — тоже склон, уровень занижен, вход в полосу
- * нашёлся бы рано и вердикт был бы ложно-оптимистичным. Поэтому вторая, отдельная
- * проверка: плато обязано ПЕРЕСЕКАТЬ свой уровень туда-сюда не меньше
- * `WELCH_MIN_CROSSINGS` раз.
+ * The level and SD are taken over the SECOND half of the smoothed curve. If the
+ * system has not reached steady state, the second half is a slope too, the
+ * level is underestimated, the band entry would be found early and the verdict
+ * would be falsely optimistic. Hence a second, separate check: the plateau must
+ * CROSS its level back and forth at least `WELCH_MIN_CROSSINGS` times.
  */
 export function welchTruncation(
   reps: readonly (readonly number[])[],
@@ -379,9 +384,9 @@ export function welchTruncation(
 ): WelchTruncationResult {
   const avg = welchAverage(reps);
   const n = avg.length;
-  // дефолт окна: 1/20 ряда. Уэлч советует w ≤ m/4; берём заметно меньше, потому
-  // что ансамбль уже сгладил шум в √R раз, а лишнее сглаживание размывает ровно
-  // ту границу, которую ищем
+  // default window: 1/20 of the series. Welch advises w ≤ m/4; we take noticeably
+  // less because the ensemble has already reduced the noise by √R, and extra
+  // smoothing blurs exactly the boundary we are looking for
   const w = Math.max(1, Math.floor(opts.window ?? Math.max(1, Math.floor(n / 20))));
   const empty = (verdict: SteadyVerdict, text: string): WelchTruncationResult => ({
     window: w,
@@ -409,11 +414,11 @@ export function welchTruncation(
   const plateau = smoothed.slice(half);
   const level = meanOf(plateau);
   const plateauSd = sampleSd(plateau);
-  // вырожденный случай (детерминированный ряд): полоса нулевая, но сравнение с
-  // нулём по числам с плавающей точкой ложно-отрицательно — берём машинный эпсилон
+  // degenerate case (a deterministic series): the band is zero, but a floating-point
+  // comparison with zero gives false negatives — use a machine epsilon
   const band = Math.max(WELCH_BAND_SD * (Number.isFinite(plateauSd) ? plateauSd : 0), 1e-12);
 
-  // пересечения уровня — отдельная проверка «это плато, а не склон»
+  // level crossings — a separate check "this is a plateau, not a slope"
   let crossings = 0;
   let prev = Math.sign(smoothed[0]! - level);
   for (let i = 1; i < smoothed.length; i++) {
@@ -437,7 +442,7 @@ export function welchTruncation(
     };
   }
 
-  // первый ВХОД в шумовую полосу вокруг уровня
+  // first ENTRY into the noise band around the level
   let enter = -1;
   for (let i = 0; i < smoothed.length; i++) {
     if (Math.abs(smoothed[i]! - level) <= band) {
@@ -482,79 +487,80 @@ export function welchTruncation(
   };
 }
 
-/* ═══════════════════════ 3. батч-средние (ОДИН длинный прогон) ═══════════════════════ */
+/* ═══════════════════════ 3. batch means (ONE long run) ═══════════════════════ */
 
-/** Число батчей по умолчанию: 20–30 — рекомендация Law & Kelton, берём 20. */
+/** Default number of batches: 20–30 is the Law & Kelton recommendation, we take 20. */
 export const BATCH_MEANS_DEFAULT_K = 20;
 
-/** Минимум наблюдений в батче: короче — батч-средние заведомо скоррелированы. */
+/** Minimum observations per batch: shorter — the batch means are certainly correlated. */
 export const BATCH_MEANS_MIN_SIZE = 10;
 
 /**
- * Батч обязан покрывать не меньше стольких ВРЕМЁН КОРРЕЛЯЦИИ сырого ряда.
+ * A batch must cover at least this many CORRELATION TIMES of the raw series.
  *
- * Зачем вторая проверка, когда есть r₁ по батч-средним: у той проверки мало
- * МОЩНОСТИ. Порог белого шума 2/√k при k=20 равен 0.45, а сама оценка r₁ по
- * двадцати числам — шум. Проверка по СЫРОМУ ряду стоит на n наблюдениях, а не на
- * k, поэтому она детерминированнее. Время корреляции оценивается приближением
- * AR(1): t_corr = (1+r₁)/(1−r₁).
+ * Why a second check when there is r₁ over the batch means: that check has
+ * little POWER. The white-noise threshold 2/√k at k=20 is 0.45, and the estimate
+ * of r₁ from twenty numbers is itself noise. The check on the RAW series stands
+ * on n observations, not k, so it is more deterministic. The correlation time
+ * is estimated with the AR(1) approximation: t_corr = (1+r₁)/(1−r₁).
  *
- * Множитель 10 откалиброван ЗАМЕРОМ ПОКРЫТИЯ, а не выбран на вкус
- * (`runlength.test.ts`, сцена «КАЛИБРОВКА порога», 300 сидов на сцену):
+ * The factor 10 is calibrated by a COVERAGE MEASUREMENT, not picked by taste
+ * (`runlength.test.ts`, the threshold calibration scene, 300 seeds per scene):
  *
- *   батч 11.2·t_corr → покрытие 94.7 % (номинал 95) → гард молчит  (10 % сидов)
- *   батч  0.9·t_corr → покрытие 84.7 %              → гард кричит (100 % сидов)
+ *   batch 11.2·t_corr → coverage 94.7 % (nominal 95) → guard silent (10 % of seeds)
+ *   batch  0.9·t_corr → coverage 84.7 %              → guard fires (100 % of seeds)
  *
- * На ломающей сцене одна лишь проверка по r₁ батч-средних краснела бы в 22 %
- * сидов против 100 % — ради этой разницы вторая проверка и добавлена.
+ * On the breaking scene the r₁ check over batch means alone would fire in 22 %
+ * of seeds versus 100 % — this difference is why the second check was added.
  */
 export const BATCH_CORR_TIME_FACTOR = 10;
 
 export interface BatchMeansResult {
-  /** число батчей */
+  /** number of batches */
   batches: number;
-  /** наблюдений в батче */
+  /** observations per batch */
   batchSize: number;
-  /** наблюдений использовано (хвост неполного батча отброшен) */
+  /** observations used (the tail of an incomplete batch is dropped) */
   used: number;
   mean: number;
-  /** SE среднего ПО БАТЧАМ: s_batch/√k */
+  /** SE of the mean OVER BATCHES: s_batch/√k */
   se: number;
   /** t_{0.975,k−1}·SE */
   halfWidth: number;
   ci: Interval;
-  /** lag-1 автокорреляция БАТЧ-СРЕДНИХ (не сырых наблюдений) */
+  /** lag-1 autocorrelation of the BATCH MEANS (not of the raw observations) */
   lag1: number;
-  /** lag-1 автокорреляция СЫРЫХ наблюдений — из неё оценивается время корреляции */
+  /** lag-1 autocorrelation of the RAW observations — the correlation time is estimated from it */
   lag1Raw: number;
-  /** оценка времени корреляции сырого ряда в наблюдениях: (1+r₁)/(1−r₁) */
+  /** estimated correlation time of the raw series, in observations: (1+r₁)/(1−r₁) */
   corrTime: number;
-  /** batchSize / corrTime — во сколько раз батч длиннее памяти процесса */
+  /** batchSize / corrTime — how many times the batch is longer than the process memory */
   batchesPerCorrTime: number;
-  /** ОБЕ проверки пройдены: |r₁| ≤ 2/√k И батч ≥ `BATCH_CORR_TIME_FACTOR`·t_corr */
+  /** BOTH checks passed: |r₁| ≤ 2/√k AND batch ≥ `BATCH_CORR_TIME_FACTOR`·t_corr */
   independent: boolean;
-  /** полуширина по НАИВНОЙ формуле s_raw/√n (та, что врёт на автокоррелированном ряду) */
+  /** half-width by the NAIVE formula s_raw/√n (the one that lies on an autocorrelated series) */
   naiveHalfWidth: number;
-  /** во сколько раз честная полуширина шире наивной */
+  /** how many times the honest half-width is wider than the naive one */
   inflation: number;
-  /** непустая строка = интервалу верить нельзя, и вот почему */
+  /** a non-empty string = the interval cannot be trusted, and here is why */
   warning?: string;
   text: string;
 }
 
 /**
- * Батч-средние: честный интервал для СРЕДНЕГО ОДНОГО длинного прогона.
+ * Batch means: an honest interval for the MEAN of ONE long run.
  *
- * Зачем вообще: репликаций может не быть (один длинный прогон дешевле R коротких —
- * разгон оплачивается один раз). Но соседние наблюдения внутри прогона
- * АВТОКОРРЕЛИРОВАНЫ, и наивная формула s/√n даёт интервал у́же реального —
- * замер `inference.checkAutocorrelation`: при r₁=0.6 «95 %-интервал» накрывает
- * истину в 68 % случаев. Батч-средние лечат это тем, что усредняют внутри
- * длинного батча: корреляция МЕЖДУ батчами падает, и по ним уже можно считать
- * обычный t-интервал.
+ * Why at all: there may be no replications (one long run is cheaper than R
+ * short ones — the warm-up is paid for once). But neighbouring observations
+ * within a run are AUTOCORRELATED, and the naive s/√n formula gives an interval
+ * narrower than the real one — measured in `inference.checkAutocorrelation`: at
+ * r₁=0.6 the "95 % interval" covers the truth in 68 % of cases. Batch means fix
+ * this by averaging within a long batch: the correlation BETWEEN batches drops,
+ * and an ordinary t-interval can be computed over them.
  *
- * Мы НЕ правим интервал молча: `inflation` печатает, ВО СКОЛЬКО РАЗ наивная
- * формула соврала бы, а `independent`/`warning` говорят, можно ли верить и этому.
+ * We do NOT correct the interval silently: `inflation` reports BY WHAT FACTOR
+ * the naive formula would have lied, and `independent`/`warning` say whether
+ * this one can be trusted either.
  */
 export function batchMeans(
   xs: readonly number[],
@@ -610,7 +616,7 @@ export function batchMeans(
   const thr = 2 / Math.sqrt(k);
   const batchOk = Math.abs(r1) <= thr;
 
-  // вторая, МОЩНАЯ проверка — по сырому ряду (см. BATCH_CORR_TIME_FACTOR)
+  // the second, POWERFUL check — on the raw series (see BATCH_CORR_TIME_FACTOR)
   const r1Raw = lag1Autocorrelation(raw);
   const rClamped = Math.min(Math.max(r1Raw, 0), 0.999);
   const corrTime = (1 + rClamped) / (1 - rClamped);
@@ -619,12 +625,11 @@ export function batchMeans(
   const independent = batchOk && lengthOk;
 
   /*
-   * ⚠ СТОРОНА ошибки зависит от ЗНАКА, и говорить «занижен» всегда — значит врать
-   * в половине случаев (находка мутационного прогона A7). Положительная связь
-   * батчей ЗАНИЖАЕТ интервал (он у́же настоящего, «95 %» на нём не 95 %),
-   * отрицательная — ЗАВЫШАЕТ. Второе тоже не безобидно: слишком широкий интервал
-   * прячет реальную разницу и превращает вывод в «различить нельзя» там, где
-   * различить можно.
+   * The SIDE of the error depends on the SIGN, and always saying "too narrow"
+   * would be a lie in half the cases. Positive correlation between batches makes
+   * the interval TOO NARROW (its "95 %" is not 95 %), negative makes it TOO WIDE.
+   * The latter is not harmless either: an overly wide interval hides a real
+   * difference and turns the conclusion into "cannot tell apart" where one can.
    */
   const parts: string[] = [];
   if (!lengthOk) {
@@ -677,12 +682,12 @@ export function batchMeans(
   };
 }
 
-/* ═══════════════════════ 4. последовательная остановка ═══════════════════════ */
+/* ═══════════════════════ 4. sequential stopping ═══════════════════════ */
 
-/** Минимум репликаций до первой проверки: на 2–4 точках оценка s сама шум. */
+/** Minimum replications before the first check: on 2–4 points the estimate of s is itself noise. */
 export const SEQ_MIN_R = 5;
 
-/** Потолок репликаций по умолчанию. Достигли — ОТКАЗ, а не тихое среднее. */
+/** Default cap on replications. Reaching it is a REFUSAL, not a quiet mean. */
 export const SEQ_MAX_R = 200;
 
 export interface SequentialTarget {
@@ -697,54 +702,56 @@ export interface SequentialStep {
 }
 
 export interface SequentialResult {
-  /** ГЛАВНОЕ ПОЛЕ: точность достигнута. false — числу верить нельзя */
+  /** THE MAIN FIELD: the precision was achieved. false — the number cannot be trusted */
   achieved: boolean;
-  /** сколько репликаций реально прогнали */
+  /** how many replications were actually run */
   R: number;
   mean: number;
   sd: number;
-  /** t_{0.975,R−1}·s/√R на момент остановки */
+  /** t_{0.975,R−1}·s/√R at the moment of stopping */
   halfWidth: number;
-  /** halfWidth / |mean|; NaN при mean=0 */
+  /** halfWidth / |mean|; NaN when mean=0 */
   relative: number;
   ci: Interval;
   target: SequentialTarget;
-  /** сколько репликаций понадобилось бы по формуле ⌈(z·σ/E)²⌉ при достигнутой σ */
+  /** how many replications the formula ⌈(z·σ/E)²⌉ would require at the achieved σ */
   projectedR: number | null;
   values: number[];
-  /** траектория «R → полуширина»: видно, ПАДАЕТ ли она вообще */
+  /** the "R → half-width" trajectory: shows whether it is FALLING at all */
   history: SequentialStep[];
-  /** непустая строка = точность НЕ достигнута, и вот с какими числами */
+  /** a non-empty string = the precision was NOT achieved, with the numbers */
   refusal?: string;
   text: string;
 }
 
 /**
- * Последовательная остановка по достигнутой полуширине.
+ * Sequential stopping on the achieved half-width.
  *
- * Гонит репликации по одной (`next(r)` возвращает значение метрики репликации r)
- * и после каждой, начиная с `minR`, считает полуширину t-интервала. Останавливается,
- * как только полуширина стала не больше цели.
+ * Runs replications one at a time (`next(r)` returns the metric value of
+ * replication r) and after each one, starting from `minR`, computes the
+ * half-width of the t-interval. Stops as soon as the half-width is no larger
+ * than the target.
  *
- * ── Честный отказ ────────────────────────────────────────────────────────────
+ * ── Honest refusal ───────────────────────────────────────────────────────────
  *
- * Если за `maxR` цель не достигнута, функция НЕ возвращает «просто среднее»:
- * `achieved: false`, `refusal` с числами и `projectedR` — сколько репликаций
- * понадобилось бы. Молчаливое среднее в этом месте — самый дорогой из возможных
- * ответов: человек примет решение по числу, точность которого никто не проверял.
+ * If the target is not reached within `maxR`, the function does NOT return
+ * "just the mean": `achieved: false`, a `refusal` with numbers, and
+ * `projectedR` — how many replications would be needed. A silent mean here is
+ * the most expensive answer possible: a person would decide on a number whose
+ * precision nobody checked.
  *
- * ── Чего мы НЕ утверждаем ────────────────────────────────────────────────────
+ * ── What we do NOT claim ─────────────────────────────────────────────────────
  *
- * ⚠ У последовательной процедуры фактическое покрытие интервала НИЖЕ номинального:
- * остановка происходит в момент, когда выборочная σ случайно оказалась мала.
- * Это известное свойство (Law & Kelton, гл. 9), а не дефект реализации; замер
- * покрытия на 400 повторах есть в `runlength.test.ts`. Поэтому цель по точности —
- * это про ШИРИНУ интервала, а не гарантия 95 % покрытия.
+ * The actual coverage of a sequential procedure's interval is BELOW nominal:
+ * stopping happens at a moment when the sample σ happened to be small. This is
+ * a known property (Law & Kelton, ch. 9), not an implementation defect; coverage
+ * over 400 repetitions is measured in `runlength.test.ts`. So the precision
+ * target is about the WIDTH of the interval, not a guarantee of 95 % coverage.
  *
- * ⚠ И это интервал вокруг СРЕДНЕГО ПО РЕПЛИКАЦИЯМ. Если каждая репликация сама
- * смещена невыпиленным разгоном, сходящийся интервал сойдётся к СМЕЩЁННОМУ числу
- * и будет уверенно врать. Точность и правильность — разные вещи; сначала MSER/Уэлч,
- * потом это.
+ * And this is an interval around the MEAN OVER REPLICATIONS. If each replication
+ * is itself biased by an untrimmed warm-up, a converging interval converges to
+ * a BIASED number and lies confidently. Precision and correctness are different
+ * things; MSER/Welch first, then this.
  */
 export function sequentialMean(
   next: (r: number) => number,
@@ -784,7 +791,7 @@ export function sequentialMean(
     half = tCritical95(nR - 1) * (sd / Math.sqrt(nR));
     history.push({ R: nR, mean: m, halfWidth: half });
     const goal = target.kind === 'abs' ? target.value : Math.abs(m) * target.value;
-    // цель «относительная» при среднем ≈0 недостижима по построению — не крутим цикл впустую
+    // a "relative" target at mean ≈0 is unreachable by construction — do not spin the loop in vain
     if (target.kind === 'rel' && !(Math.abs(m) > 0)) break;
     if (Number.isFinite(half) && half <= goal) {
       achieved = true;
@@ -794,7 +801,7 @@ export function sequentialMean(
 
   const R = values.length;
   if (R > 0 && history.length === 0) {
-    // не дошли даже до minR (maxR < minR быть не может, но R мог быть 0)
+    // did not even reach minR (maxR < minR cannot happen, but R could be 0)
     m = meanOf(values);
     sd = R >= 2 ? sampleSd(values) : NaN;
     half = R >= 2 ? tCritical95(R - 1) * (sd / Math.sqrt(R)) : NaN;
@@ -860,26 +867,26 @@ export function sequentialMean(
   };
 }
 
-/* ═══════════════════════ 5. совет по прогреву ═══════════════════════ */
+/* ═══════════════════════ 5. warm-up advice ═══════════════════════ */
 
 export interface WarmupAdvice {
-  /** рекомендованный прогрев в тех же единицах, что и `configured` */
+  /** recommended warm-up, in the same units as `configured` */
   recommended: number;
-  /** что стоит у человека сейчас */
+  /** what the user has set now */
   configured: number;
-  /** recommended / configured; Infinity при configured=0 и recommended>0 */
+  /** recommended / configured; Infinity when configured=0 and recommended>0 */
   ratio: number;
-  /** заданного прогрева хватает */
+  /** the configured warm-up is enough */
   enough: boolean;
   verdict: SteadyVerdict;
   text: string;
 }
 
 /**
- * Сравнить рекомендацию с тем, что человек ввёл руками, и СКАЗАТЬ ЭТО СЛОВАМИ.
+ * Compare the recommendation with what the person entered by hand and SAY IT IN WORDS.
  *
- * Ради этой функции блок и делался: «warmup 1000» само по себе ничего не значит,
- * значение имеет ОТНОШЕНИЕ к тому, сколько нужно.
+ * "warmup 1000" means nothing by itself; what matters is its RATIO to how much
+ * is needed.
  */
 export function warmupAdvice(
   recommended: number,

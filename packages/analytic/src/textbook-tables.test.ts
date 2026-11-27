@@ -110,7 +110,7 @@ describe('M/D/1 (детерминированный сервис): незави�
 describe('Kingman для M/G/1 (ca²=1): 2 НЕЗАВИСИМЫХ якоря на концах отрезка', () => {
   // Kingman with ca²=1 is algebraically EXACTLY Pollaczek–Khinchine: Wq=(ρ/(1−ρ))·((1+cs²)/2)·te.
   // Wq is linear in cs² → two independent endpoints FULLY determine the line. Interior
-  // cs² points are validated INDEPENDENTLY through DES (core/kingman.test.ts, "M/G/1 точен"),
+  // cs² points are validated INDEPENDENTLY through DES (the M/G/1 exactness test in core/kingman.test.ts),
   // not by rewriting the same VUT formula (removes the remaining circularity).
   const rho = 0.7, te = 1;
   it('якорь cs²=0 (M/D/1): kingmanWq ≡ Lq/λ, Lq=ρ²/(2(1−ρ)) = 1.16667', () => {

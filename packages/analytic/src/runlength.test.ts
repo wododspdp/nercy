@@ -1,27 +1,28 @@
 /**
- * Ф51-Б2 — тесты диагностики выхода на режим и длины прогона.
+ * Tests for steady-state diagnostics and run length.
  *
- * ГЛАВНОЕ ПРАВИЛО ФАЙЛА: ни один замок не сверяет функцию с числом, посчитанным
- * ИЗ НЕЁ ЖЕ. Каждый метод проверяется маршрутом, который о нём не знает:
+ * THE MAIN RULE OF THIS FILE: no lock compares a function with a number computed
+ * FROM ITSELF. Each method is checked via a route that knows nothing about it:
  *
- *  1. РЯД С ИЗВЕСТНЫМ ОТВЕТОМ. Серия строится как x_t = μ∞ + Δ·e^(−t/τ) + шум:
- *     и асимптота μ∞, и масштаб разгона τ известны ДО запуска метода. Проверяется
- *     не «метод вернул то, что вернул», а «оценка ПОСЛЕ усечения ближе к μ∞, чем
- *     оценка без усечения» — сравнение с ВНЕШНЕЙ истиной.
+ *  1. A SERIES WITH A KNOWN ANSWER. The series is built as
+ *     x_t = μ∞ + Δ·e^(−t/τ) + noise: both the asymptote μ∞ and the warm-up scale
+ *     τ are known BEFORE the method runs. What is checked is not "the method
+ *     returned what it returned" but "the estimate AFTER truncation is closer to
+ *     μ∞ than the estimate without truncation" — a comparison with EXTERNAL truth.
  *
- *  2. ТОЧНАЯ ДИСПЕРСИЯ СРЕДНЕГО AR(1). Var(X̄ₙ) = σ²/n²·[n + 2Σ(n−k)φᵏ] —
- *     замкнутая сумма из Cov(Xᵢ,Xⱼ)=σ²φ^|i−j|. Против неё меряется ПОКРЫТИЕ
- *     интервалов: батч-средние против наивного s/√n. Истина (среднее = 0) задана
- *     построением, а не оценена.
+ *  2. EXACT VARIANCE OF AN AR(1) MEAN. Var(X̄ₙ) = σ²/n²·[n + 2Σ(n−k)φᵏ] —
+ *     a closed sum from Cov(Xᵢ,Xⱼ)=σ²φ^|i−j|. The COVERAGE of the intervals is
+ *     measured against it: batch means versus the naive s/√n. The truth
+ *     (mean = 0) is given by construction, not estimated.
  *
- *  3. КЛАССИЧЕСКАЯ ФОРМУЛА ОБЪЁМА ВЫБОРКИ n = ⌈(z·σ/E)²⌉ (Law & Kelton) — против
- *     неё меряется, где останавливается последовательная процедура.
+ *  3. THE CLASSICAL SAMPLE-SIZE FORMULA n = ⌈(z·σ/E)²⌉ (Law & Kelton) — where the
+ *     sequential procedure stops is measured against it.
  *
- *  ОТРИЦАТЕЛЬНЫЙ КОНТРОЛЬ обязателен везде: на ряду БЕЗ разгона диагностика
- *  обязана молчать. Иначе «нашли разгон» ничего не значит — метод, который всегда
- *  что-то отрезает, неотличим от сломанного.
+ *  A NEGATIVE CONTROL is mandatory everywhere: on a series WITHOUT a warm-up the
+ *  diagnostics must stay silent. Otherwise "found a warm-up" means nothing — a
+ *  method that always cuts something is indistinguishable from a broken one.
  *
- *  Все доли меряются на МНОЖЕСТВЕ СИДОВ: один сид маскирует нечестный допуск.
+ *  All shares are measured over a SET OF SEEDS: a single seed masks a dishonest tolerance.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -33,7 +34,7 @@ import {
 } from './runlength.js';
 import { mean as meanOf } from './stats.js';
 
-/* ── ГСЧ для тестов. @ops/core тянуть нельзя (core зависит от analytic). ── */
+/* ── RNG for tests. @ops/core must not be imported (core depends on analytic). ── */
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return function (): number {
@@ -44,7 +45,7 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-/** Box–Muller: стандартная нормаль из двух равномерных. */
+/** Box–Muller: a standard normal from two uniforms. */
 function normalGen(rng: () => number): () => number {
   let spare: number | null = null;
   return function (): number {
@@ -63,9 +64,9 @@ function normalGen(rng: () => number): () => number {
 }
 
 /**
- * СЦЕНА С ИЗВЕСТНЫМ ОТВЕТОМ: экспоненциальный выход на асимптоту.
+ * A SCENE WITH A KNOWN ANSWER: exponential approach to an asymptote.
  * x_t = mu + delta·exp(−t/tau) + N(0, sd).
- * Истина известна ДО метода: асимптота = mu, разгон длится порядка 4–5·tau.
+ * The truth is known BEFORE the method: asymptote = mu, the warm-up lasts about 4–5·tau.
  */
 function transientSeries(
   n: number,
@@ -78,7 +79,7 @@ function transientSeries(
   return out;
 }
 
-/** AR(1): X_t = phi·X_{t−1} + eps, eps ~ N(0, sdEps). Старт из стационара. */
+/** AR(1): X_t = phi·X_{t−1} + eps, eps ~ N(0, sdEps). Starts in the stationary distribution. */
 function ar1Series(n: number, phi: number, sdEps: number, rng: () => number): number[] {
   const nrm = normalGen(rng);
   const sdMarg = sdEps / Math.sqrt(1 - phi * phi);
@@ -92,8 +93,8 @@ function ar1Series(n: number, phi: number, sdEps: number, rng: () => number): nu
 }
 
 /**
- * ТОЧНАЯ дисперсия среднего AR(1) — ВНЕШНИЙ ЯКОРЬ, выведенный из
- * Cov(Xᵢ,Xⱼ)=σ²φ^|i−j|, а не из кода модуля:
+ * EXACT variance of an AR(1) mean — an EXTERNAL ANCHOR derived from
+ * Cov(Xᵢ,Xⱼ)=σ²φ^|i−j|, not from the module's code:
  *   Var(X̄ₙ) = σ²/n² · [ n + 2·Σ_{k=1..n−1} (n−k)·φᵏ ].
  */
 function ar1ExactVarMean(n: number, phi: number, sdEps: number): number {
@@ -111,13 +112,13 @@ function median(xs: readonly number[]): number {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   1. MSER — усечение
+   1. MSER — truncation
    ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('MSER: точка усечения', () => {
   it('ЯКОРЬ №1 — усечение приближает оценку к ИЗВЕСТНОЙ асимптоте, а без него смещение систематическое', () => {
     const MU = 10;
-    const DELTA = -8; // старт с 2, как пустая очередь — снизу
+    const DELTA = -8; // starts at 2, like an empty queue — from below
     const TAU = 60;
     const N = 1200;
     let closer = 0;
@@ -140,11 +141,11 @@ describe('MSER: точка усечения', () => {
       `[MSER якорь] смещение БЕЗ усечения ${biasNoCut.toFixed(4)}, ПОСЛЕ усечения ${biasCut.toFixed(4)}; ` +
         `усечение помогло в ${closer}/${SEEDS} сидов`,
     );
-    // смещение без усечения — СИСТЕМАТИЧЕСКОЕ и вниз (старт снизу асимптоты)
+    // the bias without truncation is SYSTEMATIC and downwards (start below the asymptote)
     expect(biasNoCut).toBeLessThan(-0.1);
-    // после усечения смещение падает по модулю минимум вчетверо
+    // after truncation the absolute bias drops at least fourfold
     expect(Math.abs(biasCut)).toBeLessThan(Math.abs(biasNoCut) / 4);
-    // и это не везение одного сида
+    // and it is not the luck of a single seed
     expect(closer).toBeGreaterThanOrEqual(Math.ceil(SEEDS * 0.9));
   });
 
@@ -159,8 +160,8 @@ describe('MSER: точка усечения', () => {
     const med = median(cuts);
     // eslint-disable-next-line no-console
     console.log(`[MSER точка] медиана усечения ${med} наблюдений при τ=${TAU} (это ${(med / TAU).toFixed(1)}·τ)`);
-    // разгон экспоненты кончается на 3–8 τ: за 3τ остаточное смещение 5 % от Δ,
-    // за 8τ — 0.03 %. Метод обязан попасть в этот коридор, а не в 0 и не в конец
+    // an exponential warm-up ends at 3–8 τ: after 3τ the residual bias is 5 % of Δ,
+    // after 8τ — 0.03 %. The method must land in this corridor, not at 0 and not at the end
     expect(med).toBeGreaterThanOrEqual(2 * TAU);
     expect(med).toBeLessThanOrEqual(9 * TAU);
   });
@@ -183,7 +184,7 @@ describe('MSER: точка усечения', () => {
     console.log(
       `[MSER контроль] на белом шуме молчит в ${quiet}/${SEEDS} сидов, медиана усечения ${median(cuts)} из ${N}`,
     );
-    // порог 0.05·N названный: 5 % ряда — цена, которую не жалко, если метод ошибся
+    // the threshold 0.05·N is explicit: 5 % of the series is an affordable price if the method is wrong
     expect(quiet).toBeGreaterThanOrEqual(Math.ceil(SEEDS * 0.8));
     expect(median(cuts)).toBeLessThanOrEqual(0.05 * N);
   });
@@ -195,7 +196,7 @@ describe('MSER: точка усечения', () => {
       const rng = mulberry32(4000 + s);
       const nrm = normalGen(rng);
       const xs: number[] = [];
-      for (let t = 0; t < N; t++) xs.push(0.01 * t + 0.4 * nrm()); // растёт и не выходит
+      for (let t = 0; t < N; t++) xs.push(0.01 * t + 0.4 * nrm()); // keeps growing and never settles
       const r = mser(xs);
       if (r.verdict === 'not-reached' && r.atCap) notReached++;
     }
@@ -228,15 +229,15 @@ describe('MSER: точка усечения', () => {
     expect(r.verdict).toBe('too-short');
     expect(r.truncateAt).toBe(0);
     expect(r.text).toContain('шумом');
-    // и число батчей названо в тексте, а не спрятано
+    // and the number of batches is stated in the text, not hidden
     expect(r.text).toContain(String(MSER_MIN_BATCHES));
   });
 
   it('ПОСТОЯННЫЙ ряд: статистика равна нулю ВЕЗДЕ — ничья должна решаться в пользу МЕНЬШЕГО усечения', () => {
-    // Замок против «ничья в пользу большего» (мутация A3): на непрерывных данных
-    // точные совпадения не случаются никогда, и подмена `<` на `<=` там
-    // неотличима. Здесь она отличима: MSER(d)=0 при ЛЮБОМ d, и слабое правило
-    // выбрасывает половину ряда на ровном месте.
+    // A lock against "ties go to the larger truncation": on continuous data exact
+    // ties never happen, so replacing `<` with `<=` is indistinguishable there.
+    // Here it is distinguishable: MSER(d)=0 for ANY d, and the weak rule throws
+    // away half the series for nothing.
     const xs = new Array<number>(1000).fill(7);
     const r = mser(xs);
     expect(r.truncateAt).toBe(0);
@@ -268,15 +269,15 @@ describe('MSER: точка усечения', () => {
     const xs = transientSeries(1200, mulberry32(8), { mu: 10, delta: -8, tau: 60, sd: 0.4 });
     const r = mser(xs);
     expect(r.truncatedBatches).toBeGreaterThan(0);
-    // разгон стартует снизу → отрезанный кусок в среднем НИЖЕ
+    // the warm-up starts from below → the truncated part is LOWER on average
     expect(r.meanBefore).toBeLessThan(r.meanAfter - 0.2);
-    // и это именно среднее отрезанного куска
+    // and it is exactly the mean of the truncated part
     expect(r.meanBefore).toBeCloseTo(meanOf(xs.slice(0, r.truncateAt)), 10);
   });
 });
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   2. Уэлч — второй, независимый маршрут
+   2. Welch — a second, independent route
    ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('Уэлч: ансамблевое сглаживание', () => {
@@ -289,7 +290,7 @@ describe('Уэлч: ансамблевое сглаживание', () => {
     const xs = [1, 2, 3, 4, 5, 6, 7];
     const s = movingAverage(xs, 2);
     expect(s.length).toBe(xs.length - 2);
-    expect(s[0]).toBeCloseTo(1, 10);           // окно сжато до самой точки
+    expect(s[0]).toBeCloseTo(1, 10);           // the window shrinks to the point itself
     expect(s[1]).toBeCloseTo((1 + 2 + 3) / 3, 10);
     expect(s[2]).toBeCloseTo((1 + 2 + 3 + 4 + 5) / 5, 10);
     expect(s[4]).toBeCloseTo((3 + 4 + 5 + 6 + 7) / 5, 10);
@@ -308,7 +309,7 @@ describe('Уэлч: ансамблевое сглаживание', () => {
     console.log(`[схождение] Уэлч ${w.truncateAt}, MSER ${m.truncateAt} (τ=${TAU})`);
     expect(w.verdict).toBe('warmup-found');
     expect(m.verdict).toBe('warmup-found');
-    // «одного порядка» = отношение в пределах 4× в любую сторону
+    // "same order" = a ratio within 4× in either direction
     const ratio = Math.max(w.truncateAt, m.truncateAt) / Math.max(1, Math.min(w.truncateAt, m.truncateAt));
     expect(ratio).toBeLessThanOrEqual(4);
   });
@@ -365,7 +366,7 @@ describe('Уэлч: ансамблевое сглаживание', () => {
 });
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   3. Батч-средние — против ТОЧНОЙ дисперсии AR(1)
+   3. Batch means — against the EXACT AR(1) variance
    ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('Батч-средние: честный интервал на одном длинном прогоне', () => {
@@ -406,10 +407,10 @@ describe('Батч-средние: честный интервал на одно
       `[покрытие φ=${PHI}] батч-средние ${(pB * 100).toFixed(1)} %, наивный s/√n ${(pN * 100).toFixed(1)} % ` +
         `при номинале 95 %; средняя расширяющая поправка ×${(inflSum / REPS).toFixed(2)}`,
     );
-    // истина (среднее = 0) задана ПОСТРОЕНИЕМ, а не оценена — это и делает замок внешним
-    expect(pN).toBeLessThan(0.75);          // наивный интервал заведомо не 95 %
-    expect(pB).toBeGreaterThan(0.85);       // батч-средние близки к номиналу
-    expect(pB - pN).toBeGreaterThan(0.15);  // разница не в пределах шума 400 повторов
+    // the truth (mean = 0) is given BY CONSTRUCTION, not estimated — this is what makes the lock external
+    expect(pN).toBeLessThan(0.75);          // the naive interval is certainly not 95 %
+    expect(pB).toBeGreaterThan(0.85);       // batch means are close to nominal
+    expect(pB - pN).toBeGreaterThan(0.15);  // the difference is beyond the noise of 400 repetitions
     expect(inflSum / REPS).toBeGreaterThan(1.5);
   });
 
@@ -426,8 +427,8 @@ describe('Батч-средние: честный интервал на одно
   });
 
   it('говорит вслух, когда батчи ЕЩЁ скоррелированы — на 50 сидах, а не на одном', () => {
-    // φ=0.98 → время корреляции ≈99 наблюдений; при 20 батчах по 15 наблюдений
-    // батч в 6.6 раза КОРОЧЕ памяти процесса
+    // φ=0.98 → correlation time ≈99 observations; with 20 batches of 15 observations
+    // a batch is 6.6 times SHORTER than the process memory
     let caught = 0;
     let caughtByBatchR1 = 0;
     for (let s = 0; s < 50; s++) {
@@ -441,8 +442,8 @@ describe('Батч-средние: честный интервал на одно
         `поймала бы ${caughtByBatchR1}/50 — вот зачем вторая проверка по сырому ряду`,
     );
     expect(caught).toBe(50);
-    // проверка по r₁ батч-средних на ЭТОЙ сцене тоже срабатывает часто, но не
-    // всегда — она случайна, а проверка по длине батча детерминирована
+    // the r₁ check over batch means also fires often on THIS scene, but not
+    // always — it is random, while the batch-length check is deterministic
     expect(caughtByBatchR1).toBeLessThan(50);
     const one = batchMeans(ar1Series(300, 0.98, 1, mulberry32(14000)));
     expect(one.warning).toBeDefined();
@@ -451,10 +452,10 @@ describe('Батч-средние: честный интервал на одно
 
   it('ЦИКЛ в ряду: r₁ сырого мал, а батчи ЧЕРЕДУЮТСЯ — ловит вторая проверка, и сторона ошибки другая', () => {
     /*
-     * Сцена, которую проверка по времени корреляции НЕ ВИДИТ вовсе: сильный шум
-     * прячет цикл в сыром r₁, а батч-усреднение шум убирает и цикл обнажает.
-     * Период 200 = ровно два батча по 100 → батч-средние скачут ±.
-     * Такое в предметной области нормально: смены, дневной профиль, недельный цикл.
+     * A scene the correlation-time check does NOT SEE at all: strong noise hides
+     * the cycle in the raw r₁, while batch averaging removes the noise and exposes
+     * the cycle. Period 200 = exactly two batches of 100 → the batch means alternate ±.
+     * This is normal in the domain: shifts, a daily profile, a weekly cycle.
      */
     const n = 2000;
     let caughtByLength = 0;
@@ -475,19 +476,19 @@ describe('Батч-средние: честный интервал на одно
         `(r₁ сырого ${sample!.lag1Raw.toFixed(3)} → «памяти нет», r₁ батчей ${sample!.lag1.toFixed(2)})`,
     );
     expect(caught).toBe(30);
-    // именно ради этой дыры конъюнкт по r₁ батч-средних и стоит рядом с длиной
+    // this hole is exactly why the r₁ conjunct over batch means sits next to the length check
     expect(caughtByLength).toBe(0);
     expect(sample!.lag1).toBeLessThan(-2 / Math.sqrt(20));
-    // и СТОРОНА ошибки названа правильно: тут интервал ЗАВЫШЕН, а не занижен
+    // and the SIDE of the error is named correctly: here the interval is TOO WIDE, not too narrow
     expect(sample!.warning!).toContain('ЗАВЫШЕН');
     expect(sample!.warning!).toContain('ЦИКЛ');
     expect(sample!.warning!).not.toContain('ЗАНИЖЕН');
   });
 
   it('КАЛИБРОВКА порога BATCH_CORR_TIME_FACTOR: гард краснеет ровно там, где покрытие проваливается', () => {
-    // две сцены одного семейства, отличаются ТОЛЬКО отношением батч/время корреляции
+    // two scenes of one family, differing ONLY in the batch / correlation-time ratio
     const scenes = [
-      { name: 'батч ≫ памяти', n: 2000, phi: 0.8 },   // t_corr≈9, батч 100 → 11×
+      { name: 'батч ≫ памяти', n: 2000, phi: 0.8 },   // t_corr≈9, batch 100 → 11×
       { name: 'батч ≈ памяти', n: 1000, phi: 0.97 },  // t_corr≈66, батч 50 → 0.8×
     ];
     const out: string[] = [];
@@ -516,10 +517,10 @@ describe('Батч-средние: честный интервал на одно
     }
     // eslint-disable-next-line no-console
     console.log(`[калибровка ${BATCH_CORR_TIME_FACTOR}×] ${out.join(' | ')}`);
-    // честная сцена: покрытие у номинала И гард молчит
+    // the honest scene: coverage at nominal AND the guard is silent
     expect(covs[0]!).toBeGreaterThan(0.9);
     expect(flags[0]!).toBe(false);
-    // ломающая сцена: покрытие провалено И гард кричит
+    // the breaking scene: coverage has collapsed AND the guard fires
     expect(covs[1]!).toBeLessThan(0.9);
     expect(flags[1]!).toBe(true);
   });
@@ -535,9 +536,9 @@ describe('Батч-средние: честный интервал на одно
 
   it('полуширина = t·s_batch/√k — сверено с ручным счётом по тем же батчам', () => {
     const xs: number[] = [];
-    for (let i = 0; i < 400; i++) xs.push(i % 7); // детерминированный ряд
+    for (let i = 0; i < 400; i++) xs.push(i % 7); // a deterministic series
     const b = batchMeans(xs, { batches: 20 });
-    // ручной пересчёт БЕЗ вызова функции
+    // recomputed by hand WITHOUT calling the function
     const size = 20;
     const Z: number[] = [];
     for (let i = 0; i < 20; i++) {
@@ -547,14 +548,14 @@ describe('Батч-средние: честный интервал на одно
     }
     const m = Z.reduce((a, c) => a + c, 0) / 20;
     const v = Z.reduce((a, c) => a + (c - m) * (c - m), 0) / 19;
-    const half = 2.0930 * Math.sqrt(v / 20); // t_{0.975,19} из таблицы Стьюдента
+    const half = 2.0930 * Math.sqrt(v / 20); // t_{0.975,19} from Student's t table
     expect(b.mean).toBeCloseTo(m, 12);
     expect(b.halfWidth).toBeCloseTo(half, 6);
   });
 });
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   4. Последовательная остановка
+   4. Sequential stopping
    ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('Последовательная остановка', () => {
@@ -576,9 +577,9 @@ describe('Последовательная остановка', () => {
   });
 
   it('ЯКОРЬ №3 — точка остановки согласуется с классической ⌈(z·σ/E)²⌉', () => {
-    // σ=1, E=0.5 → n = (1.96/0.5)² = 15.4. Последовательная процедура в среднем
-    // останавливается НЕМНОГО РАНЬШЕ: она стопорится в момент, когда выборочная s
-    // случайно мала. Это известное свойство, а не дефект — проверяем ПОРЯДОК.
+    // σ=1, E=0.5 → n = (1.96/0.5)² = 15.4. The sequential procedure on average stops
+    // SLIGHTLY EARLIER: it stops at a moment when the sample s happens to be small.
+    // A known property, not a defect — we check the ORDER of magnitude.
     const Rs: number[] = [];
     for (let s = 0; s < 200; s++) {
       const nrm = normalGen(mulberry32(22000 + s));
@@ -604,11 +605,11 @@ describe('Последовательная остановка', () => {
     expect(r.refusal).toBeDefined();
     expect(r.refusal!).toContain('НЕ ДОСТИГНУТА');
     expect(r.refusal!).toContain('200');
-    // ВНЕШНЯЯ проверка нужного R: (1.96·10/0.1)² = 38416
+    // an EXTERNAL check of the required R: (1.96·10/0.1)² = 38416
     expect(r.projectedR).not.toBeNull();
     expect(r.projectedR!).toBeGreaterThan(30_000);
     expect(r.projectedR!).toBeLessThan(50_000);
-    // среднее показано, но помечено как негодное для решения
+    // the mean is shown but marked as unfit for a decision
     expect(Number.isFinite(r.mean)).toBe(true);
     expect(r.text).toContain('нельзя');
   });
@@ -663,15 +664,15 @@ describe('Последовательная остановка', () => {
     const p = cov / REPS;
     // eslint-disable-next-line no-console
     console.log(`[покрытие последовательного] ${(p * 100).toFixed(1)} % при номинале 95 %`);
-    // цифра фиксируется замком: если однажды станет выше 95 %, значит процедура
-    // изменилась и текст в доках («покрытие ниже номинального») устарел
+    // the figure is pinned by the lock: if it ever exceeds 95 %, the procedure has
+    // changed and the documented claim ("coverage is below nominal") is stale
     expect(p).toBeLessThan(0.95);
     expect(p).toBeGreaterThan(0.6);
   });
 });
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   5. Совет по прогреву — СЛОВАМИ
+   5. Warm-up advice — IN WORDS
    ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('warmupAdvice: вердикт словами', () => {
@@ -693,7 +694,7 @@ describe('warmupAdvice: вердикт словами', () => {
 
   it('не вышла на режим — прогрев тут ни при чём, увеличивать ГОРИЗОНТ', () => {
     const a = warmupAdvice(4000, 8000, 'not-reached');
-    expect(a.enough).toBe(false); // формально 8000 ≥ 4000, но вердикт перебивает
+    expect(a.enough).toBe(false); // formally 8000 ≥ 4000, but the verdict overrides it
     expect(a.text).toContain('ГОРИЗОНТ');
     expect(a.text).toContain('НЕ ВЫШЛА');
   });

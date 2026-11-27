@@ -1,40 +1,36 @@
 /**
- * Ф32 — ЛП-ядро: симплекс, двойственность, теневые цены.
+ * LP core: simplex, duality, shadow prices.
  *
- * Четвёртый предмет инструмента (после очередей, SPC и запасов) и единственная
- * тема v5, требующая нового вычислительного ядра.
+ * Why a hand-written solver rather than a library: the features built on top of
+ * it rely on DUAL variables — shadow prices and reduced costs — and off-the-shelf
+ * solvers either do not expose them or hide them behind a WASM black box. The
+ * simplex tableau yields them for free, together with a KKT certificate: every
+ * solution is checked against the optimality conditions, not against itself.
  *
- * Зачем свой решатель, а не библиотека: механики фазы построены на ДВОЙСТВЕННЫХ
- * переменных — теневых ценах и reduced costs, — а готовые решатели их либо не
- * отдают наружу вовсе, либо прячут за WASM-чёрным ящиком. Из симплекс-таблицы
- * они достаются бесплатно, и вместе с ними достаётся KKT-сертификат: каждое
- * решение проверяется условиями оптимальности, а не сравнением с самим собой.
- *
- * ⚠ Оценка трудоёмкости в плане v5 была занижена примерно в 25 раз («≈400 строк —
- * порядок Гаусса в markov.ts», где Гаусс занимает 20 строк). Поэтому здесь
- * СОЗНАТЕЛЬНО реализован только канонический класс `max cx, Ax ≤ b, x ≥ 0, b ≥ 0`:
- * в нём начальный базис из слабых переменных допустим сразу, и фаза I не нужна.
- * Равенства, ≥-ограничения и целочисленность — отдельный срез.
+ * Only the canonical class `max cx, Ax ≤ b, x ≥ 0, b ≥ 0` is implemented, on
+ * purpose: there the initial basis of slack variables is feasible right away, so
+ * phase I is not needed. Equalities, ≥-constraints and integrality are out of scope.
  */
 
 export type LpStatus = 'optimal' | 'unbounded' | 'cycled';
 
 export interface LpResult {
   status: LpStatus;
-  /** значения переменных решения; при неоптимальном статусе — пусто */
+  /** values of the decision variables; empty when the status is not optimal */
   x: number[];
-  /** значение целевой функции */
+  /** objective value */
   z: number;
   /**
-   * Двойственные переменные (теневые цены) по одному на ограничение.
-   * Смысл: на сколько вырастет `z`, если правую часть ограничения увеличить на 1
-   * (пока базис не сменился). Это ПРОИЗВОДНАЯ, и тест обязан проверять её именно так.
+   * Dual variables (shadow prices), one per constraint.
+   * Meaning: how much `z` grows if the constraint's right-hand side is increased
+   * by 1 (as long as the basis does not change). It is a DERIVATIVE, and tests
+   * must check it as one.
    */
   dual: number[];
   /**
-   * Reduced cost переменной: на сколько изменится `z` при принудительном вводе
-   * единицы этой переменной. У переменных в базисе равен 0; у невошедших
-   * (для максимизации) ≤ 0 — это и есть объяснение, почему продукт не в плане.
+   * Reduced cost of a variable: how much `z` changes if one unit of that variable
+   * is forced into the solution. Zero for basic variables; ≤ 0 for non-basic ones
+   * (maximisation) — which is exactly why a product is not in the plan.
    */
   reducedCosts: number[];
   iterations: number;
@@ -43,12 +39,13 @@ export interface LpResult {
 const EPS = 1e-9;
 
 /**
- * Симплекс для канонической формы: `max cᵀx` при `Ax ≤ b`, `x ≥ 0`, `b ≥ 0`.
+ * Simplex for the canonical form: `max cᵀx` subject to `Ax ≤ b`, `x ≥ 0`, `b ≥ 0`.
  *
- * Правило выбора — **Бланда** (наименьший индекс среди подходящих). Оно медленнее
- * правила Данцига, но ГАРАНТИРУЕТ завершение при вырожденности, а на задачах в
- * 2–20 переменных разница в скорости неизмерима. Зацикливание здесь стоило бы
- * дороже любых итераций: молчаливо зависший решатель хуже медленного.
+ * Pivot rule — **Bland's** (smallest index among the candidates). It is slower
+ * than Dantzig's rule but GUARANTEES termination under degeneracy, and for
+ * problems with 2–20 variables the speed difference is not measurable. Cycling
+ * would cost more than any number of iterations: a silently hung solver is worse
+ * than a slow one.
  */
 export function simplexMax(c: readonly number[], A: readonly (readonly number[])[], b: readonly number[]): LpResult {
   const m = A.length;
@@ -65,11 +62,11 @@ export function simplexMax(c: readonly number[], A: readonly (readonly number[])
     throw new Error('simplexMax: коэффициенты должны быть конечными');
   }
 
-  const total = n + m; // переменные решения + слабые
+  const total = n + m; // decision variables + slacks
   /**
-   * Таблица: m строк ограничений + строка цели. Столбцы — все переменные плюс RHS.
-   * Строка цели хранится как `-c` (приведённые стоимости), поэтому оптимум
-   * достигнут, когда в ней не осталось отрицательных элементов.
+   * Tableau: m constraint rows + the objective row. Columns — all variables plus RHS.
+   * The objective row is stored as `-c` (reduced costs), so the optimum is reached
+   * when it has no negative entries left.
    */
   const T: number[][] = A.map((row, i) => {
     const slack = new Array<number>(m).fill(0);
@@ -78,15 +75,15 @@ export function simplexMax(c: readonly number[], A: readonly (readonly number[])
   });
   T.push([...c.map((v) => -v), ...new Array<number>(m).fill(0), 0]);
 
-  const basis = Array.from({ length: m }, (_, i) => n + i); // базис из слабых
+  const basis = Array.from({ length: m }, (_, i) => n + i); // slack basis
   const objRow = m;
-  // потолок итераций — страховка от зацикливания, которого правило Бланда не допускает;
-  // если он всё же сработал, это ошибка реализации, а не свойство задачи
+  // iteration cap — a safeguard against cycling, which Bland's rule rules out;
+  // if it ever fires, that is an implementation bug, not a property of the problem
   const maxIter = 50 * (n + m) * (n + m);
   let iterations = 0;
 
   for (; iterations < maxIter; iterations++) {
-    // ВХОДЯЩАЯ: наименьший индекс с отрицательной приведённой стоимостью (Бланд)
+    // ENTERING: smallest index with a negative reduced cost (Bland)
     let enter = -1;
     for (let j = 0; j < total; j++) {
       if (T[objRow]![j]! < -EPS) {
@@ -94,9 +91,9 @@ export function simplexMax(c: readonly number[], A: readonly (readonly number[])
         break;
       }
     }
-    if (enter === -1) break; // оптимум
+    if (enter === -1) break; // optimum
 
-    // ВЫХОДЯЩАЯ: минимальное отношение; при ничьей — наименьший индекс базисной (Бланд)
+    // LEAVING: minimum ratio; on a tie — smallest basic-variable index (Bland)
     let leave = -1;
     let best = Number.POSITIVE_INFINITY;
     for (let i = 0; i < m; i++) {
@@ -109,11 +106,11 @@ export function simplexMax(c: readonly number[], A: readonly (readonly number[])
       }
     }
     if (leave === -1) {
-      // ни одно ограничение не мешает росту переменной — целевая не ограничена
+      // no constraint limits the growth of the variable — the objective is unbounded
       return { status: 'unbounded', x: [], z: Number.POSITIVE_INFINITY, dual: [], reducedCosts: [], iterations };
     }
 
-    // ПОВОРОТ
+    // PIVOT
     const piv = T[leave]![enter]!;
     for (let j = 0; j <= total; j++) T[leave]![j]! /= piv;
     for (let i = 0; i <= m; i++) {
@@ -135,13 +132,13 @@ export function simplexMax(c: readonly number[], A: readonly (readonly number[])
   }
   const z = T[objRow]![total]!;
   /**
-   * Теневые цены лежат в строке цели под СЛАБЫМИ переменными — это `c_B B⁻¹`.
-   * Знак: строка цели хранится как −c, после приведения там стоит +y.
+   * Shadow prices sit in the objective row under the SLACK variables — this is `c_B B⁻¹`.
+   * Sign: the objective row is stored as −c, so after reduction it holds +y.
    */
   const dual = Array.from({ length: m }, (_, i) => T[objRow]![n + i]!);
   /**
-   * Reduced cost для максимизации: `c_j − z_j`. В таблице лежит `z_j − c_j`,
-   * поэтому берём с минусом — у небазисных получится ≤ 0.
+   * Reduced cost for maximisation: `c_j − z_j`. The tableau holds `z_j − c_j`,
+   * so we negate it — non-basic variables get ≤ 0.
    */
   const reducedCosts = Array.from({ length: n }, (_, j) => -T[objRow]![j]!);
   return { status: 'optimal', x, z, dual, reducedCosts, iterations };
@@ -149,11 +146,11 @@ export function simplexMax(c: readonly number[], A: readonly (readonly number[])
 
 export interface KktReport {
   ok: boolean;
-  /** Ax ≤ b и x ≥ 0 */
+  /** Ax ≤ b and x ≥ 0 */
   primalFeasible: boolean;
-  /** y ≥ 0 и Aᵀy ≥ c */
+  /** y ≥ 0 and Aᵀy ≥ c */
   dualFeasible: boolean;
-  /** неактивное ограничение ⇒ нулевая теневая цена, и наоборот */
+  /** a non-binding constraint ⇒ zero shadow price, and vice versa */
   complementarySlackness: boolean;
   /** cᵀx == bᵀy */
   strongDuality: boolean;
@@ -163,12 +160,12 @@ export interface KktReport {
 }
 
 /**
- * KKT-сертификат: машинная проверка того, что решение действительно оптимально.
+ * KKT certificate: a machine check that the solution really is optimal.
  *
- * Это не «ещё один тест», а замена доверия к собственному коду. Симплекс может
- * вернуть правдоподобное число; условия оптимальности проверяются НЕЗАВИСИМО от
- * того, как оно получено, — по определению задачи. Если сертификат не сходится,
- * решение неверно, даже если выглядит красиво.
+ * This is not "one more test" but a replacement for trusting our own code.
+ * Simplex may return a plausible number; the optimality conditions are checked
+ * INDEPENDENTLY of how it was obtained — straight from the problem definition.
+ * If the certificate does not hold, the solution is wrong, however good it looks.
  */
 export function kktCertificate(
   c: readonly number[],
@@ -254,8 +251,8 @@ export function kktCertificate(
 }
 
 /**
- * Какие ограничения активны (упираются) в решении — то, что игрок предсказывает
- * в механике «теневой детектив» до запуска решателя.
+ * Which constraints are active (binding) at the solution — what the player
+ * predicts in the "shadow detective" mechanic before running the solver.
  */
 export function activeConstraints(
   A: readonly (readonly number[])[],
