@@ -1,18 +1,18 @@
 /**
- * СТИЛИ СЕКЦИИ НА ЛЕНДИНГЕ.
+ * STYLES OF THE LANDING SECTION.
  *
- * Палитра взята у самого лендинга (светлый #f7f7f5, графит #171717, красный
- * #f20d18, Inter): секция обязана выглядеть частью страницы, а не вставленным
- * чужим виджетом. Своих шрифтов не подключает — на странице уже есть Inter.
+ * The palette is taken from the landing itself (light #f7f7f5, graphite #171717, red
+ * #f20d18, Inter): the section must look like part of the page, not like a
+ * foreign embedded widget. It loads no fonts of its own — the page already has Inter.
  *
- * 🔴 СВЕТЛАЯ РЕДАКЦИЯ. Прежняя была тёмной под тёмный лендинг; когда страницу
- * перекрасили в белое, белые обводки фокуса и белая подложка сот стали
- * невидимыми — «фокус пропал» выглядело бы как сломанная клавиатурная
- * навигация, хотя ломался только цвет.
+ * 🔴 LIGHT EDITION. The earlier one was dark for a dark landing; when the page
+ * was repainted white, the white focus outlines and the white cell backdrop became
+ * invisible — "the focus is gone" would look like broken keyboard
+ * navigation, although only the colour broke.
  *
- * Красный ДОЗИРОВАН: он остаётся языком «здесь теряется». Ступени «кто чинит»
- * различаются не яркостью, а формой подачи — иначе три цвета рядом с красным
- * превращают секцию в светофор.
+ * Red is used SPARINGLY: it remains the language of "this is where money is lost". The
+ * "who fixes it" levels differ in presentation, not brightness — otherwise three colours
+ * next to red turn the section into a traffic light.
  */
 
 .om-root {
@@ -24,7 +24,7 @@
   --om-ink: #171717;
   --om-muted: #6b6b68;
   --om-glass: #ffffff;
-  /* цвет полотна карты — им же обводятся подписи, чтобы читаться над связями */
+  /* the map canvas colour — labels are stroked with it so that they read over the links */
   --om-canvas: #f7f7f5;
 
   display: grid;
@@ -45,14 +45,14 @@
 .om-lede { color: var(--om-ink); margin-bottom: 16px; max-width: 62ch; }
 .om-hint { color: var(--om-muted); font-size: 13px; margin-top: 12px; }
 
-/* ── чипы симптомов ─────────────────────────────────────────────────────── */
+/* ── symptom chips ──────────────────────────────────────────────────────── */
 .om-chips { display: flex; flex-wrap: wrap; gap: 10px; }
 
 .om-chip {
   /*
-    🔴 42 px — ЭТО НЕ 44 px. Замер на 360/390/430: строка боли ловилась целью
-    высотой 42. Два пикселя не видны глазом и видны пальцу: WCAG 2.5.5 просит
-    44×44, и это не круглое число из воздуха, а размер подушечки пальца.
+    🔴 42 px IS NOT 44 px. Measured at 360/390/430: the pain row had a tap target
+    42 high. Two pixels are invisible to the eye and noticeable to a finger: WCAG 2.5.5 asks
+    for 44×44, and that is not an arbitrary round number but the size of a fingertip.
   */
   min-height: 44px;
   display: inline-flex;
@@ -76,22 +76,22 @@
   background: rgba(242, 13, 24, 0.07);
 }
 
-/* ── карта ──────────────────────────────────────────────────────────────── */
+/* ── map ────────────────────────────────────────────────────────────────── */
 .om-map { width: 100%; height: auto; display: block; overflow: visible; }
 
 .om-zone { fill: rgba(23, 23, 23, 0.028); stroke: var(--om-line); stroke-width: 0.6; }
 
 .om-zone-title {
   fill: var(--om-muted);
-  /* обводка полотном, а не плашкой: подпись проходит над линиями связи и
-     остаётся читаемой, ничего под собой не пряча (тот же приём, что в
-     диагносте) */
+  /* a stroke in the canvas colour, not a plate: the label passes over the link lines and
+     stays readable without hiding anything underneath (the same technique as in the
+     diagnostic app) */
   stroke: var(--om-canvas);
   stroke-width: 3.5;
   stroke-linejoin: round;
   paint-order: stroke;
-  /* замер на живой странице: при 7.5px в единицах карты подпись выходит ~8.7px
-     на экране — ниже порога читаемости, который держит весь продукт */
+  /* measured on the live page: at 7.5px in map units the label comes out at ~8.7px
+     on screen — below the readability threshold the whole product keeps */
   font-size: 9px;
   letter-spacing: 0.08em;
   text-anchor: middle;
@@ -113,11 +113,11 @@
 }
 
 .om-hex-icon path { fill: none; stroke: var(--om-muted); stroke-width: 1.6; stroke-linecap: round; }
-/* значок состояния — второй канал после цвета (WCAG 1.4.1); при 8px он был
-   ~9px на экране и терялся, а именно он читается в чёрно-белом кадре */
+/* the state glyph is the second channel after colour (WCAG 1.4.1); at 8px it was
+   ~9px on screen and got lost, yet it is what reads in a black-and-white frame */
 .om-hex-mark { font-size: 11px; text-anchor: middle; fill: var(--om-calm); font-weight: 700; }
 
-/* три канала состояния: цвет, толщина обводки и значок — карта читается и в ч/б */
+/* three state channels: colour, stroke width and glyph — the map also reads in b/w */
 .om-hex.pain-1 .om-hex-body { stroke: var(--om-touch); stroke-width: 1.3; }
 .om-hex.pain-2 .om-hex-body { stroke: var(--om-hurt); stroke-width: 1.7; }
 .om-hex.pain-3 .om-hex-body { stroke: var(--om-stop); stroke-width: 2.1; fill: rgba(242, 13, 24, 0.07); }
@@ -131,7 +131,7 @@
 .om-hex.dim { opacity: 0.28; }
 .om-hex.focused .om-hex-body { stroke: var(--om-ink); stroke-width: 2.2; }
 
-/* ── расклад «кто чинит» ────────────────────────────────────────────────── */
+/* ── the "who fixes it" breakdown ───────────────────────────────────────── */
 .om-mix { border: 1px solid var(--om-line); border-radius: 16px; padding: 20px; background: var(--om-glass); }
 .om-mix-title { font-size: 15px; letter-spacing: 0.02em; margin-bottom: 4px; }
 .om-affected { color: var(--om-muted); font-size: 13px; margin-bottom: 16px; }
@@ -172,7 +172,7 @@
   background: currentColor;
 }
 
-/* «сами» — спокойный, «разработка» — акцентный: красным горит то, что к нам */
+/* "in-house" is calm, "development" is accented: red marks what comes to us */
 .om-fix.fix-self { color: #3f7350; }
 .om-fix.fix-setup { color: #8a6413; }
 .om-fix.fix-build { color: var(--om-stop); }
@@ -183,7 +183,7 @@
 .om-empty { color: var(--om-muted); font-size: 14px; padding: 24px 0; }
 .om-disclaimer { color: var(--om-muted); font-size: 12px; margin-top: 14px; max-width: 52ch; }
 
-/* ── кнопки ─────────────────────────────────────────────────────────────── */
+/* ── buttons ────────────────────────────────────────────────────────────── */
 .om-cta {
   display: inline-flex;
   align-items: center;
@@ -195,19 +195,19 @@
   transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
 }
 
-/* кнопка красится НЕ бренд-красным: белым по #f20d18 контраст 4,33 —
-   ниже порога 4,5 для текста этого кегля (замер на живой странице) */
+/* the button is NOT painted brand red: white on #f20d18 has a contrast of 4,33 —
+   below the 4,5 threshold for text of this size (measured on the live page) */
 .om-cta-main { background: #d40b15; color: #fff; }
 .om-cta-main:hover { background: #d40b15; }
 .om-cta-quiet { border: 1px solid var(--om-line); color: var(--om-ink); }
 .om-cta-quiet:hover { border-color: rgba(23, 23, 23, 0.32); }
 
 /*
-  🔴 НА УЗКОМ ЭКРАНЕ КАРТА МЕНЬШЕ, А ЗНАЧИТ МЕЛЬЧЕ И ТЕКСТ В НЕЙ. Кегль внутри
-  SVG задан в единицах карты и масштабируется вместе с ней: замер показал на
-  широком экране 12.8px у значка состояния и 10.5px у подписи зоны, а на
-  телефоне то же самое превращается в 9 и 7.6 — ниже всякой читаемости.
-  Поэтому на узких экранах кегль в единицах карты поднимается.
+  🔴 ON A NARROW SCREEN THE MAP IS SMALLER, AND SO IS THE TEXT IN IT. Font size inside
+  the SVG is set in map units and scales with the map: measured on a
+  wide screen — 12.8px for the state glyph and 10.5px for the zone label, and on
+  a phone the same become 9 and 7.6 — below any readability.
+  So on narrow screens the font size in map units is raised.
 */
 @media (max-width: 920px) {
   .om-zone-title { font-size: 12px; }
@@ -234,13 +234,13 @@
   .om-cta { transition: none; }
 }
 
-/* подсветка зоны, чей участок выбран: имя её называет список под картой */
+/* highlight of the zone whose area is selected: the list under the map names it */
 .om-zone.on { fill: rgba(23, 23, 23, 0.05); stroke: var(--om-ink); }
 .om-zone-item.on { color: var(--om-ink); font-weight: 700; }
 
-/* имя зоны нажимается: это единственный способ связать пятно на карте с именем */
+/* the zone name is clickable: it is the only way to link a spot on the map with a name */
 .om-zone-btn {
-  /* цель была 98×23 — вдвое ниже пальца; высоту держит min-height, не кегль */
+  /* the target was 98×23 — half a finger; the height is held by min-height, not the font size */
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -256,7 +256,7 @@
 .om-zone-btn:hover { color: var(--om-ink); }
 .om-zone-btn:focus-visible { outline: 2px solid var(--om-stop); outline-offset: 2px; }
 
-/* ── подпись выбранного участка на карте ────────────────────────────────── */
+/* ── label of the selected area on the map ──────────────────────────────── */
 .om-hex-name {
   fill: var(--om-ink);
   font-size: 10px;
@@ -268,11 +268,11 @@
   stroke-linejoin: round;
 }
 
-/* ── что выбрано: имя участка и его роль, строкой под картой ─────────────── */
+/* ── what is selected: the area name and its role, as a line under the map ─ */
 /*
-  Раньше имя стояло на самой карте и ложилось на соседние соты. Здесь у текста
-  есть место и честный кегль, а рядом помещается объяснение — что этот участок
-  вообще делает в бизнесе.
+  The name used to sit on the map itself and overlapped neighbouring cells. Here the text
+  has room and an honest size, and there is space for an explanation — what this area
+  actually does in the business.
 */
 .om-picked {
   margin-top: 14px;
@@ -284,10 +284,10 @@
 
 .om-picked b { color: var(--om-ink); font-weight: 600; }
 
-/* ── продающая строка: что выбрано и что это задевает ───────────────────── */
+/* ── the selling line: what is selected and what it affects ─────────────── */
 /*
-  Стоит сразу под картой, потому что отвечает на вопрос, ради которого человек
-  и нажал: «и что с того?». Числа здесь те же, что горят на карте.
+  It sits right under the map because it answers the question the person clicked
+  for: "so what?". The numbers here are the same ones lit on the map.
 */
 .om-summary {
   margin-top: 14px;
@@ -309,14 +309,14 @@
   font-weight: 600;
 }
 
-/* счёт по нескольким болям — тот самый копящийся аргумент */
+/* the tally across several pains — the accumulating argument */
 .om-reach-many { font-size: 15px; text-transform: none; letter-spacing: 0; }
 
-/* ── список зон под картой ──────────────────────────────────────────────── */
+/* ── zone list under the map ────────────────────────────────────────────── */
 /*
-  Постоянные имена зон живут ЗДЕСЬ, а не на карте: шесть подписей внутри
-  рисунка ложатся на соседние кластеры при любом читаемом кегле (замер на
-  живой странице — «Люди и правила» заезжало в соседний круг на 40 px).
+  Permanent zone names live HERE, not on the map: six labels inside the
+  drawing overlap neighbouring clusters at any readable size (measured on the
+  live page — one label ran 40 px into the neighbouring circle).
 */
 .om-zone-list {
   list-style: none;
@@ -332,7 +332,7 @@
 
 .om-zone-item.touched { color: var(--om-ink); font-weight: 600; }
 
-/* ── легенда: единственное место, где участки названы словами ──────────── */
+/* ── legend: the only place where areas are named in words ─────────────── */
 .om-legend {
   list-style: none;
   display: grid;
@@ -340,12 +340,12 @@
   margin-top: 18px;
 }
 
-/* свёрнутый хвост: главное видно сразу, остальное — по нажатию */
+/* collapsed tail: the essentials are visible at once, the rest on click */
 .om-leg-more summary {
   cursor: pointer;
   font-size: 13px;
   color: var(--om-muted);
-  /* высота под палец: замер на 390 px давал 37 px — промах мимо цели */
+  /* finger-sized height: measured at 390 px it was 37 px — a miss past the target */
   min-height: 44px;
   display: flex;
   align-items: center;
@@ -363,7 +363,7 @@
   align-items: center;
   gap: 10px;
   text-align: left;
-  /* высота строки — заодно тап-цель на телефоне, где сота мельче нормы */
+  /* the row height doubles as the tap target on a phone, where a cell is smaller than the norm */
   min-height: 44px;
   padding: 6px 12px;
   color: var(--om-ink);
@@ -385,7 +385,7 @@
 .om-leg-name { font-size: 14px; }
 .om-leg-fix { font-size: 12px; color: var(--om-muted); white-space: nowrap; }
 
-/* на телефоне карта мельче, а значит мельче и текст внутри неё */
+/* on a phone the map is smaller, and so is the text inside it */
 @media (max-width: 560px) {
   .om-zone-title { font-size: 15px; }
   .om-hex-mark { font-size: 17px; }

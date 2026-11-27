@@ -1,35 +1,35 @@
 /*
- * ШРИФТЫ БРЕНДА — СО СВОЕГО ХОСТА.
+ * BRAND FONTS — FROM OUR OWN HOST.
  *
- * 🔴 ПОЧЕМУ НЕ GOOGLE FONTS. Первый экран обещает «ничего не отправляется».
- * Ссылка на fonts.googleapis.com делала 4 внешних запроса (CSS + файлы с
- * fonts.gstatic.com) на КАЖДОМ открытии — Google получал IP, время и адрес
- * страницы-источника, даже с выключенными метриками. Обещание было формально
- * неточным. Теперь файлы лежат рядом (`assets/fonts/`), сборка кладёт их в
- * `/assets/` с хэшем в имени, nginx отдаёт их с годовым кэшем.
+ * 🔴 WHY NOT GOOGLE FONTS. The first screen promises "nothing is sent anywhere".
+ * A link to fonts.googleapis.com made 4 external requests (CSS + files from
+ * fonts.gstatic.com) on EVERY visit — Google received the IP, the time and the
+ * address of the referring page, even with analytics turned off. The promise was formally
+ * inaccurate. Now the files live next to the code (`assets/fonts/`), the build puts them
+ * into `/assets/` with a hash in the name, and nginx serves them with a one-year cache.
  *
- * ИСТОЧНИК ФАЙЛОВ — те же woff2, что отдавал Google (Inter v20, Space
- * Grotesk v22), подмножества по unicode-range. Лицензия SIL OFL 1.1 —
+ * FILE SOURCE — the same woff2 files that Google served (Inter v20, Space
+ * Grotesk v22), subsets by unicode-range. Licence: SIL OFL 1.1 —
  * `assets/fonts/OFL-Inter.txt`, `assets/fonts/OFL-SpaceGrotesk.txt`;
- * копирайт и адрес лицензии зашиты и в сами файлы (таблица name).
+ * the copyright and the licence URL are also embedded in the files themselves (the name table).
  *
- * ЧТО ВЗЯТО:
- *  - Inter: latin, latin-ext (₽ ₾ и прочие валюты), cyrillic, cyrillic-ext;
- *  - Space Grotesk: latin, latin-ext. КИРИЛЛИЦЫ У НЕГО НЕТ (у Google её не
- *    было никогда) — русские заголовки и раньше, и теперь идут системным
- *    стеком из `--face-display`. Это не регресс, а прежнее поведение.
- * greek/vietnamese не взяты: на странице их нет. Браузер тянет файл, только
- * если на странице встретился символ из его unicode-range.
+ * WHAT IS INCLUDED:
+ *  - Inter: latin, latin-ext (₽ ₾ and other currencies), cyrillic, cyrillic-ext;
+ *  - Space Grotesk: latin, latin-ext. IT HAS NO CYRILLIC (Google never
+ *    had it) — Russian headings used, and still use, the system
+ *    stack from `--face-display`. This is not a regression but the previous behaviour.
+ * greek/vietnamese are not included: the page does not use them. The browser fetches a
+ * file only if the page contains a character from its unicode-range.
  *
- * НАЧЕРТАНИЯ — как в прежней ссылке `Space+Grotesk:wght@500;700` и
+ * WEIGHTS — as in the earlier link `Space+Grotesk:wght@500;700` and
  * `Inter:wght@400;500;600`:
- *  - Inter — вариативный файл, объявлен диапазоном 400–600. Запросы 650/700
- *    упираются в 600 — ровно как у трёх отдельных граней Google.
- *  - Space Grotesk — ДВЕ отдельные грани 500 и 700 на одном файле, НЕ
- *    диапазон: запрос 600 у Google подбирался к 700, диапазон отрисовал бы
- *    честные 600 и заголовки тихо посветлели бы.
+ *  - Inter is a variable file declared as the range 400–600. Requests for 650/700
+ *    clamp to 600 — exactly as with Google's three separate faces.
+ *  - Space Grotesk is TWO separate faces, 500 and 700, on one file, NOT
+ *    a range: with Google a request for 600 resolved to 700; a range would render
+ *    a true 600 and headings would quietly get lighter.
  *
- * font-display: swap — до загрузки страница читается системным стеком.
+ * font-display: swap — before the fonts load the page reads in the system stack.
  */
 
 /* ── Inter ── */
@@ -68,7 +68,7 @@
     U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* ── Space Grotesk: грани 500 и 700 ── */
+/* ── Space Grotesk: faces 500 and 700 ── */
 @font-face {
   font-family: 'Space Grotesk';
   font-style: normal;

@@ -3,19 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <!--
-      Шаблон картинки для расшара, ровно 1200×630. Снимается headless-браузером
-      (tools/make-og.mjs) в public/og.png. Текст ОБЩИЙ, без цифр: превью одно на
-      всех, а результат у каждого свой — сумма в превью была бы обещанием,
-      которого продукт не давал.
+      Template of the share image, exactly 1200×630. A headless browser
+      (tools/make-og.mjs) captures it into public/og.png. The text is GENERIC, without figures:
+      the preview is the same for everyone while each result is individual — an amount in the
+      preview would be a promise the product never made.
 
-      Цвета повторяют src/tokens.css. Дублируются намеренно: файл снимается
-      отдельным процессом и ничего не импортирует.
+      The colours repeat src/tokens.css. They are duplicated on purpose: the file is captured
+      by a separate process and imports nothing.
     -->
     <!--
-      🔴 НИКАКИХ ВНЕШНИХ ШРИФТОВ. Первая версия тянула Bricolage с Google Fonts
-      и `display=block`: headless снял кадр раньше, чем шрифт доехал, и главный
-      заголовок в картинке ПРОСТО ОТСУТСТВОВАЛ — при зелёном выводе скрипта.
-      Снимок обязан зависеть только от того, что уже лежит на машине.
+      🔴 NO EXTERNAL FONTS. The first version loaded Bricolage from Google Fonts
+      with `display=block`: the headless browser took the frame before the font arrived, and
+      the main heading was SIMPLY MISSING from the image — while the script output was green.
+      The capture must depend only on what is already on the machine.
     -->
     <style>
       * { box-sizing: border-box; margin: 0; }
@@ -66,7 +66,7 @@
       <p>Отметьте симптомы — увидите сумму и карту зон</p>
     </div>
 
-    <!-- те же соты, что на экране результата: превью и продукт узнаются как одно -->
+    <!-- the same cells as on the result screen: the preview and the product are recognised as one -->
     <svg width="430" height="480" viewBox="-165 -165 330 330">
       <g fill="none" stroke-width="2.4">
         <path d="M 0 -112 Q 62 -76 96 -56" stroke="rgba(179,90,42,0.5)" stroke-width="1.4" />
