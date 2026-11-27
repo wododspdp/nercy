@@ -130,6 +130,7 @@ export function guardRuns(tmp: string, opts: { full?: boolean } = {}): GuardRun[
   add('project', ['project', join(MOD, 'project-portfolio.json'), '--out', o('proj.json'), '--seed', '1', '--R', '2'], o('proj.json'));
   // commands added to the hub later
   add('search (clinic)', ['search', clinic, '--R', '2', '--seed', '1', '--warmup', '168', '--horizon', '840', '--joint-budget', '0', '--out', o('search.json')], o('search.json'));
+  add('agent-fit (ai-placement)', ['agent-fit', join(CASES_DIR, 'ai-placement', 'model.json'), '--exception', 'VIP', '--R', '3', '--seed', '1', '--warmup', '100', '--horizon', '600', '--out', o('agent-fit.json')], o('agent-fit.json'));
   add('lab (clinic)', ['lab', clinic, '--knob', 'flow=1,1.2', '--out', o('lab.html'), '--json', o('lab.json'), '--R', '2', '--seed', '1', '--warmup', '100', '--horizon', '1500'], o('lab.json'));
   add('draft (csv клиники)', ['draft', join(FXD, 'clinic-4w.synth.csv'), '--adapter', 'csv', '--map', join(FX, 'clinic-visits.map.json'), '--dir', o('draft'), '--R', '3', ...(opts.full === true ? [] : ['--no-voi'])], 'stdout');
   add('priors build', ['priors', 'build', ...['autoservice', 'b2b-sales', 'clinic', 'manufacturing', 'restaurant', 'warehouse-delivery'].map((x) => join(CARDS, `${x}.json`)), '--store', o('priors.json')], 'stdout');
@@ -212,7 +213,7 @@ export async function runGuard(full: boolean): Promise<{ acc: GuardResult; tools
 }
 
 /** hub commands (`meta.tool` without "ops ") — each must go through the guard or stand in GUARD_EXEMPT with a reason */
-export const HUB_TOOLS = ['validate', 'readiness', 'run', 'scenes', 'log', 'calibrate', 'optimize', 'backtest', 'discover', 'explain', 'compare', 'diff', 'report', 'directions', 'visits', 'variant', 'migrate', 'funnel', 'staff-dynamics', 'inventory', 'project', 'calibrate-journal', 'forecast record', 'forecast check', 'apply-fit', 'report --onepager', 'import', 'agent-step', 'slow', 'money', 'risks', 'draft', 'search', 'twin', 'priors build', 'priors apply', 'priors status', 'lab', 'ask', 'field-questions', 'field-answers'];  // commands added to the hub later
+export const HUB_TOOLS = ['agent-fit', 'validate', 'readiness', 'run', 'scenes', 'log', 'calibrate', 'optimize', 'backtest', 'discover', 'explain', 'compare', 'diff', 'report', 'directions', 'visits', 'variant', 'migrate', 'funnel', 'staff-dynamics', 'inventory', 'project', 'calibrate-journal', 'forecast record', 'forecast check', 'apply-fit', 'report --onepager', 'import', 'agent-step', 'slow', 'money', 'risks', 'draft', 'search', 'twin', 'priors build', 'priors apply', 'priors status', 'lab', 'ask', 'field-questions', 'field-answers'];  // commands added to the hub later
 
 /** Everything that makes the guard red, as lines (empty — green). */
 export function guardProblems(acc: GuardResult, tools: Set<string>, bad: string[]): string[] {
