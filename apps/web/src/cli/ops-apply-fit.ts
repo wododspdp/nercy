@@ -117,7 +117,7 @@ export function opsApplyFitApply(modelText: string, fitsText: string, fitsFile: 
 
   // model: 1.0 package or 0.x
   let inPkg: ModelPackage | undefined;
-  try { const k = (JSON.parse(modelText) as { kind?: unknown } | null)?.kind; if (k === PACKAGE_KIND) inPkg = JSON.parse(modelText) as ModelPackage; } catch { /* разбор ниже скажет */ }
+  try { const k = (JSON.parse(modelText) as { kind?: unknown } | null)?.kind; if (k === PACKAGE_KIND) inPkg = JSON.parse(modelText) as ModelPackage; } catch { /* the parse below will report it */ }
   const t = packageAsSandboxText(modelText);
   if ('error' in t) return { code: 1, rows: [], errors: [t.error], warnings };
   let imp: ReturnType<typeof importSandbox>;

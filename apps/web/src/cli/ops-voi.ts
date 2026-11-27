@@ -67,7 +67,7 @@ export async function opsReadinessVoi(inputs: ReadonlyArray<{ text: string; file
   const v = valueOfInformation(specs, {
     seed, R, warmup, horizon, metric, economics: economicsOf(net), minEffectPct: a.minEffect ?? COMPARE_MIN_EFFECT_PCT, eventBudget: Infinity,
     ...(a.voiInterior !== undefined ? { interior: a.voiInterior } : {}),
-    minEffectFrom: a.minEffect !== undefined ? 'flag' : 'config', ...(Object.keys(leverCosts).length > 0 ? { leverCosts } : {}), // U3-П1
+    minEffectFrom: a.minEffect !== undefined ? 'flag' : 'config', ...(Object.keys(leverCosts).length > 0 ? { leverCosts } : {}),
   });
   if ('refused' in v) return envelope('refused', doc.meta, [issue('E_VOI', v.refused)]) as OpsDoc<ReadinessVoiResult>;
   doc.result = { ...doc.result, voi: v };

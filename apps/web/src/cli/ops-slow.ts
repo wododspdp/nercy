@@ -67,7 +67,7 @@ export function opsSlowApply(text: string, opts: SlowOpts): SlowResult {
   const warnings: string[] = [];
   const fail = (e: string): SlowResult => ({ code: 1, errors: [e], warnings });
   let inPkg: ModelPackage | undefined;
-  try { const k = (JSON.parse(text) as { kind?: unknown } | null)?.kind; if (k === PACKAGE_KIND) inPkg = JSON.parse(text) as ModelPackage; } catch { /* разбор ниже скажет */ }
+  try { const k = (JSON.parse(text) as { kind?: unknown } | null)?.kind; if (k === PACKAGE_KIND) inPkg = JSON.parse(text) as ModelPackage; } catch { /* the parse below will report it */ }
   const t = packageAsSandboxText(text);
   if ('error' in t) return fail(t.error);
   let imp: ReturnType<typeof importSandbox>;

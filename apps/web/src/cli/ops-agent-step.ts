@@ -34,7 +34,7 @@ import {
 /** flag name → agent number key */
 const FLAG_KEY: Record<string, AgentNumKey> = {
   speed: 'speed', cv: 'cv', parallel: 'parallel', escalate: 'escalateShare', handoff: 'handoff', rework: 'reworkShare', cost: 'costPerCall',
-  harder: 'escalatedHarder', // U3-П13 (Б-742)
+  harder: 'escalatedHarder',
 };
 const KEY_FLAG = Object.fromEntries(Object.entries(FLAG_KEY).map(([f, k]) => [k, f])) as Record<AgentNumKey, string>;
 
@@ -124,7 +124,7 @@ export function parseAgentStepArgs(argv: readonly string[]): { ok: true; args: A
     ...(Object.keys(ranges).length > 0 ? { ranges } : {}),
     ...(nums['harder'] !== undefined ? { escalatedHarder: nums['harder'] } : {}),
     ...(agentHours !== undefined ? { agentHours } : {}),
-    ...(mixed ? { mixed: true } : {}), // U3-П13 (Б-740)
+    ...(mixed ? { mixed: true } : {}),
   };
   return {
     ok: true,

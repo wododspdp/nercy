@@ -38,7 +38,7 @@ export function insideGitRepo(path: string): boolean {
   let d = dirname(resolve(path));
   // a directory link (junction) from outside into a repository — resolved by the real path of the nearest existing ancestor
   for (let x = d; ; x = dirname(x)) {
-    if (existsSync(x)) { try { d = join(realpathSync.native(x), relative(x, d)); } catch { /* как есть */ } break; }
+    if (existsSync(x)) { try { d = join(realpathSync.native(x), relative(x, d)); } catch { /* as is */ } break; }
     if (dirname(x) === x) break;
   }
   for (;;) {
@@ -58,7 +58,7 @@ export function unitOfModel(text: string, net: SandboxNet): TimeUnit | null {
       if ((raw.assumptions ?? []).some((a) => a?.id === MIGRATION_TIME_UNIT_ID)) return null;
       if (raw.model?.timeUnit !== undefined) return raw.model.timeUnit;
     }
-  } catch { /* ниже */ }
+  } catch { /* below */ }
   return timeUnitOfWeek(net.costs?.unitsPerWeek);
 }
 
@@ -173,7 +173,7 @@ function build(a: PArgs): OpsDoc<BuildResult> {
 
 function loadStore(path: string): { agg: ReturnType<typeof storeAggregate>; store: PriorStore } | string {
   if (!existsSync(path)) return `хранилища приоров нет (${basename(path)}) — соберите: ops priors build <карточки> --store …`;
-  try { if (statSync(path).isDirectory()) return `--store указывает на каталог`; } catch { /* ниже */ }
+  try { if (statSync(path).isDirectory()) return `--store указывает на каталог`; } catch { /* below */ }
   const t = readText(path);
   if (typeof t !== 'string') return t.error;
   const s = parseStore(t);

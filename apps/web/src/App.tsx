@@ -52,8 +52,8 @@ export function NavMenu({ view, onGo }: { view: View; onGo: (v: View) => void })
         title="справочник, обучение, занятия, блоки">
         📖 Справочник{active && active.view !== 'gloss' ? <span className="topbar__wide">{' · '}<span className="navmenu__cur">{active.title}</span></span> : null} ▾
       </summary>
-      {/* Ревью И1 (LOW): не role="menu" — стрелок и roving tabindex нет, скринридер ждал бы их;
-          обычные кнопки в группах с подписью, переход — Tab. */}
+      {/* Not role="menu" — there are no arrow keys or roving tabindex, and a screen reader would expect them;
+          plain buttons in labelled groups, navigation by Tab. */}
       <div className="navmenu__body" aria-label="Справочник и занятия">
         {MENU_GROUPS.map((g, i) => (
           <div className="navmenu__group" key={g.label === '' ? `g${i}` : g.label}
@@ -98,9 +98,9 @@ export function AppNavView({ view, hints, net, mark, onGo, onToggleHints, expert
       )}
       <div className="topbar__right">
         {/*
-          Выключатель ОБЪЯСНЕНИЙ. Владелец: «подсказки полезные, но когда понимаешь
-          — мешают». Гасится слой `.hint`; предупреждения и оговорки к числам
-          остаются — это не подсказки.
+          The EXPLANATIONS switch: hints are useful, but once understood they get
+          in the way. The `.hint` layer is turned off; warnings and caveats to
+          numbers stay — they are not hints.
         */}
         <button
           className={`navtab hints-toggle${hints ? '' : ' sel'}`}

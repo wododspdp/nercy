@@ -689,7 +689,7 @@ export function parseCalJArgs(argv: readonly string[]): { ok: true; a: CalJArgs 
 export function samePath(a: string, b: string, platform: string = process.platform): boolean {
   const canon = (p: string): string => {
     let r = resolve(p);
-    try { r = realpathSync.native(r); } catch { /* файла ещё нет — сравниваем путь */ }
+    try { r = realpathSync.native(r); } catch { /* the file does not exist yet — compare the path */ }
     return platform === 'win32' ? r.toLowerCase() : r;
   };
   return canon(a) === canon(b);

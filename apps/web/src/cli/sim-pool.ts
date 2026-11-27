@@ -181,7 +181,7 @@ export class SimPool {
       ch.port1.unref();
       // thread death is caught by `threadId` (while the event loop runs) and by the "not responding" threshold; the
       // handler exists so that the error does not become unhandled
-      w.on('error', () => { /* см. poll() */ });
+      w.on('error', () => { /* see poll() */ });
       this.slots.push({ w, port: ch.port1, key: -1, busy: null, dead: false });
     }
     this.opts.onStart?.(this.slots.length, this.eng);
@@ -306,7 +306,7 @@ export class SimPool {
     this.post(s, 0, net, this.keyOf(net), run);
     // threads and ports are detached from the event loop (the process does not hang on the pool); `Atomics.waitAsync`
     // does not keep the loop alive — a timer keeps it while we wait for the answer
-    const keep = setInterval(() => { /* держит цикл событий */ }, 1 << 30);
+    const keep = setInterval(() => { /* keeps the event loop alive */ }, 1 << 30);
     try {
       for (;;) {
         const seen = Atomics.load(this.sig, 0);

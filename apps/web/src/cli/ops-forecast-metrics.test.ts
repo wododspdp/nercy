@@ -78,7 +78,7 @@ describe('У-1: проверка по общему журналу событий
     v(11, undefined, { end: t0 + 11 * 3600 + 40 * 60, outcome: 'ушёл' }), // left after 40 min — counts as "> 15 min"
     v(12, 20, { restored: ['start'] }),                                    // the take is restored — not in the check
     v(-2, 50),                                                             // arrived BEFORE the forecast window — not in the check
-    { case: 'x', step: 'Касса', arrival: t0 + 23 * 3600, start: t0 + 24.5 * 3600, end: t0 + 25 * 3600 }, // чужой шаг; журнал до +25 ч
+    { case: 'x', step: 'Касса', arrival: t0 + 23 * 3600, start: t0 + 24.5 * 3600, end: t0 + 25 * 3600 }, // another step; the journal runs to +25 h
   ];
   it('доля: 15 мин ровно — не больше; ушедший позже порога — «>», раньше — не в счёт; восстановленный — не в сверке', () => {
     const m = eventsShare(evs, (s) => s === 'Приём', 'wait', 900, t0 + 25 * 3600, t0, t0 + 86400);
@@ -99,7 +99,7 @@ describe('У-1: проверка по общему журналу событий
       { case: 'b', step: 'Приём', arrival: at(1), start: at(1) + 100, end: at(1) + 900, outcome: 'отказ' },   // taken, not done within 15 min — withdrawnEarly
       { case: 'c', step: 'Приём', arrival: at(2), start: at(2) + 100, end: at(2) + 3000, outcome: 'отказ' },  // refused after 50 min — there never was a response: "> threshold"
       { case: 'd', step: 'Приём', arrival: at(3), start: at(3) + 100, end: at(3) + 3000 },                    // done in 50 min — "> threshold"
-      { case: 'e', step: 'Приём', arrival: at(4), start: at(4) + 100, end: at(4) + 600, outcome: 'выполнено' }, // сделан за 10 мин — «≤»
+      { case: 'e', step: 'Приём', arrival: at(4), start: at(4) + 100, end: at(4) + 600, outcome: 'выполнено' }, // done in 10 min — "≤"
     ];
     const r = eventsShare(evs2, (s) => s === 'Приём', 'response', 1800, at(25), t0, t0 + 86400);
     expect([r.over, r.counted, r.withdrawnEarly, r.delays.n]).toEqual([2, 3, 2, 2]);

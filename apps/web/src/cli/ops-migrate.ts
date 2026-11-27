@@ -252,7 +252,7 @@ export const siblingMetaPath = (file: string): string => file.replace(/\.json$/i
 export function samePath(a: string, b: string, platform: string = process.platform): boolean {
   const norm = (x: string): string => {
     let r = resolve(x);
-    try { r = realpathSync.native(r); } catch { /* файла ещё нет — сравниваем по пути */ }
+    try { r = realpathSync.native(r); } catch { /* the file does not exist yet — compare by path */ }
     return platform === 'win32' ? r.toLowerCase() : r;
   };
   return norm(a) === norm(b);

@@ -118,7 +118,7 @@ export function parseFieldAArgs(argv: readonly string[]): Parsed<FieldAArgs> {
 interface Loaded { net: SandboxNet; hoursPerUnit: number | null; pkg?: ModelPackage; positions: Record<string, unknown>; people: Record<string, unknown> }
 function loadModel(text: string): Loaded | { error: string } {
   let pkg: ModelPackage | undefined;
-  try { const j = JSON.parse(text) as { kind?: unknown } | null; if (j?.kind === PACKAGE_KIND) pkg = j as ModelPackage; } catch { /* importSandbox скажет */ }
+  try { const j = JSON.parse(text) as { kind?: unknown } | null; if (j?.kind === PACKAGE_KIND) pkg = j as ModelPackage; } catch { /* importSandbox will report it */ }
   const t = packageAsSandboxText(text);
   if ('error' in t) return { error: t.error };
   try {

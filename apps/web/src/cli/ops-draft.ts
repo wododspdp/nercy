@@ -267,7 +267,7 @@ const readDoc = (f: string): OpsDoc<Record<string, unknown>> | undefined => { tr
 export async function draftRun(a: DraftArgs, say: (s: string) => void = () => {}): Promise<{ doc: OpsDoc<DraftReport>; gaps?: DraftGaps }> {
   const dir = a.dir;
   // files of a previous run in the same directory must not pass for fresh ones — removed before the start (own names only)
-  const clear = (f: string): void => { try { unlinkSync(f); } catch { /* нет — и хорошо */ } };
+  const clear = (f: string): void => { try { unlinkSync(f); } catch { /* absent — fine */ } };
   const F = {
     journal: a.adapter === 'events' ? a.source : join(dir, 'journal.csv'),
     import: join(dir, '01-import.json'), discover: join(dir, '02-discover.json'), draft: join(dir, 'draft-net.json'), fits: join(dir, 'fits.json'),
@@ -287,7 +287,7 @@ export async function draftRun(a: DraftArgs, say: (s: string) => void = () => {}
   const skip = (id: DraftStage['id'], cmd: string, why: string): void => done({ id, cmd, status: 'skipped', code: null, ms: 0, why });
   const step = async (id: DraftStage['id'], argv: string[], envFile: string, fromStdout: boolean): Promise<OpsDoc<Record<string, unknown>> | undefined> => {
     const r = await runOps(argv);
-    if (fromStdout) { try { writeAtomic(envFile, r.out); } catch { /* конверт не записан — статус ниже из кода */ } }
+    if (fromStdout) { try { writeAtomic(envFile, r.out); } catch { /* the envelope was not written — the status below comes from the code */ } }
     const d = fromStdout ? parseDoc(r.out) : readDoc(envFile);
     const err = d?.errors?.[0]?.text;
     // code 2/3 — argument error or nothing written: an envelope on disk (if any) is not from this run
@@ -352,10 +352,10 @@ export async function draftRun(a: DraftArgs, say: (s: string) => void = () => {}
 
   // report
   let net: SandboxNet | undefined;
-  try { if (haveModel) net = importSandbox(readFileSync(modelFile, 'utf-8')).net; } catch { /* модель не читается — пробелы без узлов */ }
+  try { if (haveModel) net = importSandbox(readFileSync(modelFile, 'utf-8')).net; } catch { /* the model is unreadable — gaps without nodes */ }
   let restored: RestoredCount | undefined;
   // the same training part as in discover
-  try { if (haveJournal) { const recs = parseLog(readFileSync(F.journal, 'utf-8')).records; restored = restoredCount(splitLogByTime(recs, a.holdout).train); } } catch { /* журнал не разобран — discover уже сказал */ }
+  try { if (haveJournal) { const recs = parseLog(readFileSync(F.journal, 'utf-8')).records; restored = restoredCount(splitLogByTime(recs, a.holdout).train); } } catch { /* the journal was not parsed — discover has already said so */ }
   const dLines = ((discoverDoc?.result as { report?: string[] } | undefined)?.report ?? []);
   const imp = (importDoc?.result as { report?: { events?: { written: number }; cases?: number; period?: { from: string; to: string }; assumptions?: string[] } } | undefined)?.report;
   const fitRows = ((readDoc(F.applyFit)?.result as { rows?: Array<{ step: string; status: string; to?: string; why: string }> } | undefined)?.rows ?? []);

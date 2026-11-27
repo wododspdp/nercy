@@ -778,7 +778,7 @@ export function toJson(doc: unknown): string {
 export function writeAtomic(path: string, text: string): void {
   const tmp = `${path}.tmp-${process.pid}`;
   writeFileSync(tmp, text, 'utf-8');
-  try { renameSync(tmp, path); } catch (e) { try { unlinkSync(tmp); } catch { /* уже нет */ } throw e; }
+  try { renameSync(tmp, path); } catch (e) { try { unlinkSync(tmp); } catch { /* already gone */ } throw e; }
 }
 
 /** "-" means stdout for ALL commands (not a file named "-" in the current directory). */
@@ -789,7 +789,7 @@ export function putOut(out: string, text: string, stdout: (s: string) => void): 
 
 /** The output path is usable: not a directory, the parent directory exists. null — usable. */
 export function outPathError(out: string): string | null {
-  try { if (statSync(out).isDirectory()) return `--out указывает на каталог: ${out}`; } catch { /* файла нет — нормально */ }
+  try { if (statSync(out).isDirectory()) return `--out указывает на каталог: ${out}`; } catch { /* no file — fine */ }
   try { if (!statSync(dirname(resolve(out))).isDirectory()) return `--out: нет каталога ${dirname(resolve(out))}`; } catch {
     return `--out: нет каталога ${dirname(resolve(out))}`;
   }
@@ -976,7 +976,7 @@ export async function opsMain(
     const meta = (ALL_CMDS as readonly string[]).includes(cmd) ? opsMeta(cmd) : { ...opsMeta('run'), tool: 'ops' };
     const json = toJson(envelope('error', meta, [issue('E_ARGS', error)]));
     if (out === undefined || out === '-') stdout(json);
-    else { try { writeAtomic(out, json); } catch { /* некуда — код 2 всё равно */ } }
+    else { try { writeAtomic(out, json); } catch { /* nowhere to write — exit code 2 anyway */ } }
     return 2;
   };
   const p = parseOpsArgs(argv);

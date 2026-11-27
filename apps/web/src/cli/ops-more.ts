@@ -699,7 +699,7 @@ export async function opsReport(text: string, file: string, a: OpsRunArgs & { da
       : rob0 !== null ? { robustness: robustnessLines(rob0) } : {}),
     provenance: { engine: String(meta.engine), contract: String(meta.contract), modelHash: String(meta['netHash'] ?? '—') },
     ...(mt !== null ? { moneyTrust: moneyTrustLines(mt) } : {}),
-    ...(decision !== null ? { singleAssumption: `${decision.single.text}.` } : {}), // U3-П1
+    ...(decision !== null ? { singleAssumption: `${decision.single.text}.` } : {}),
   };
   // marks come from the network the run read (the same as in the report); the section is at the end, Markdown uses the same text;
   // anonymised report: the same name substitutions as in other sections (source notes may contain people names)
@@ -753,7 +753,7 @@ export async function opsReport(text: string, file: string, a: OpsRunArgs & { da
     ...(pg0 !== null ? { presenceGap: mapStr(pg0) as PresenceGapResult } : {}),
     ...(decision !== null ? { decision: mapStr(decision) as ReportDecision } : {}),
     ...(mt !== null ? { money: mapStr(mt) as MoneyTrust } : {}),
-    ...(voiR !== null ? ('voi' in voiR ? { decisionVoi: mapStr(voiR.voi) as VoiReport } : { decisionVoiFallback: voiR.fallback }) : {}), // U3-П1 (Б-700)
+    ...(voiR !== null ? ('voi' in voiR ? { decisionVoi: mapStr(voiR.voi) as VoiReport } : { decisionVoiFallback: voiR.fallback }) : {}),
   });
   // anonymised report — every string of the envelope (linter and run texts in warnings[] carry people labels),
   // through the shared path rather than per section
