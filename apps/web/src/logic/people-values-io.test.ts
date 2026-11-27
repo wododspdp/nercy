@@ -1,6 +1,6 @@
 /**
- * private reference case (09.11): семья/критичный у шага и служебный у человека едут в файле сцены полем `people` и после
- * импорта доходят до слоя «Люди» — 8 шагов одной работы менеджера больше не считаются 8 процессами.
+ * Private reference case: a step's family/critical flag and a person's service flag travel in the scene file in the `people` field and after
+ * import reach the "People" layer — 8 steps of one manager's job are no longer counted as 8 processes.
  */
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -53,12 +53,12 @@ describe('файл сцены: поле `people` (чистые export/import)', 
   it('мусор отброшен с предупреждением, годное принято, импорт не падает', () => {
     const secret = ['sk', '-', 'a1B2'.repeat(8)].join('');
     const raw = {
-      S1: { family: 'выдача', critical: 'да' }, // critical не да/нет
-      S2: { family: 42 }, // семья не текст
-      S3: { family: 'x'.repeat(61) }, // длиннее 60
-      S4: { family: secret, service: true }, // секрет; service — поле человека
-      BOT: { service: 1, family: 'выдача' }, // service не да/нет; family — поле шага
-      GHOST: { family: 'выдача' }, // нет в сети
+      S1: { family: 'выдача', critical: 'да' }, // critical is not yes/no
+      S2: { family: 42 }, // family is not text
+      S3: { family: 'x'.repeat(61) }, // longer than 60
+      S4: { family: secret, service: true }, // a secret; service is a person's field
+      BOT: { service: 1, family: 'выдача' }, // service is not yes/no; family is a step's field
+      GHOST: { family: 'выдача' }, // not in the network
       M1: 'служебный', // не объект
     };
     const text = JSON.stringify({ ...JSON.parse(exportSandbox(NET)), people: raw });
@@ -70,10 +70,10 @@ describe('файл сцены: поле `people` (чистые export/import)', 
     expect(back.peopleWarnings.join(' ')).toMatch(/S4.*family.*секрет/);
     expect(back.peopleWarnings.join(' ')).toMatch(/S3.*длиннее 60/);
     expect(back.peopleWarnings.join(' ')).not.toContain(secret);
-    // ровно 60 — принимается (граница)
+    // exactly 60 — accepted (the boundary)
     expect(cleanPeople({ S1: { family: 'я'.repeat(60) } }, NET).people).toEqual({ S1: { family: 'я'.repeat(60) } });
     expect(cleanPeople([1], NET).warnings).toEqual(['«Люди»: ожидался объект { id: поля } — отброшено']);
-    // пустая семья — не запись; экспорт пишет только прошедшее проверку
+    // an empty family is not an entry; export writes only what passed validation
     expect(cleanPeople({ S1: { family: '  ' } }, NET).people).toEqual({});
     expect('people' in JSON.parse(exportSandbox(NET, {}, { GHOST: { family: 'выдача' } }))).toBe(false);
   });
@@ -125,7 +125,7 @@ describe('стор: экспорт/импорт протягивают «Люд�
     useSandboxStore.setState((st) => ({ layerValues: peopleIntoValues(st.layerValues, st.systemId, PEOPLE) }));
     const obj = JSON.parse(S().exportJson());
     expect(obj.people).toEqual(PEOPLE);
-    delete obj.layers; // только поле `people` несёт значения
+    delete obj.layers; // only the `people` field carries the values
     useSandboxStore.setState({ layerValues: {} });
     obj.people.GHOST = { family: 'x' };
     S().importJson(JSON.stringify(obj));
@@ -137,7 +137,7 @@ describe('стор: экспорт/импорт протягивают «Люд�
     S().importJson(exportSandbox(NET));
     useSandboxStore.setState((st) => ({ layerValues: peopleIntoValues(st.layerValues, st.systemId, PEOPLE) }));
     const obj = JSON.parse(S().exportJson());
-    expect(obj.layers.people.S1).toEqual({ family: 'выдача', critical: true }); // двойная запись — в файле есть
+    expect(obj.layers.people.S1).toEqual({ family: 'выдача', critical: true }); // the double entry is in the file
     obj.people = { S2: { family: 'выдача' } };
     S().importJson(JSON.stringify(obj));
     expect(peopleOf(S().layerValues, 'draft')).toEqual({ S2: { family: 'выдача' } });

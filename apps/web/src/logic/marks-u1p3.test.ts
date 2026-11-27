@@ -1,13 +1,13 @@
 /**
- * Волна U1, поток П3 «Метки и след» — происхождение каждого числа:
- *   • Б-17  — время в пути дороги (`T.meanTime|cv`) и поток класса по своему профилю (`class.C.lambda`) — числа меток;
- *             readiness: они в ядре «уверенно» (не в «не проверено» R002); вес класса с профилем не читается;
- *   • Б-95  — числа агента шага (`S.agent.*`, `S.sub.<id>.fit`) — в `markablePaths`, вилка — в перебор;
- *   • Б-141 — числа агента пула (`person.P.agent.*`, скорости `person.P.skill.S`);
- *   • Б-25  — правка профиля прихода шагом цепочки у λ без метки оставляет след;
- *   • Б-26  — найм человека без ставки виден в следе (скорости нанятого — копия образца);
- *   • Б-387 — перевод 0.x → пакет 1.0 сохраняет порядок меток (`net.params`).
- * Входы — сети тех же форм, что строят конструктор и CLI (`exportSandbox` → `ops` загрузчик), без выдуманных полей.
+ * Marks and trail — the provenance of every number:
+ *   • road transit time (`T.meanTime|cv`) and a class flow with its own profile (`class.C.lambda`) are markable numbers;
+ *             readiness: they are in the "confident" core (not in "not checked" R002); the weight of a class with a profile is not read;
+ *   • numbers of a step agent (`S.agent.*`, `S.sub.<id>.fit`) are in `markablePaths`, their range goes into the sweep;
+ *   • numbers of a pool agent (`person.P.agent.*`, speeds `person.P.skill.S`);
+ *   • a chain step editing the arrival profile at an unmarked λ leaves a trail;
+ *   • hiring a person without a rate is visible in the trail (the hire's speeds are a copy of the template);
+ *   • converting 0.x → package 1.0 preserves the order of marks (`net.params`).
+ * The inputs are networks of the same shapes the builder and the CLI produce (`exportSandbox` → the `ops` loader), without invented fields.
  */
 import { describe, it, expect } from 'vitest';
 import { toNetworkCfg, validateSandbox, exportSandbox, importSandbox, SANDBOX_SINK, type SandboxNet, type SandboxResource } from './sandbox.js';
@@ -24,7 +24,7 @@ const errors = (n: SandboxNet): string[] => validateSandbox(n).filter((i) => i.s
 const LOG = [{ kind: 'log' as const, note: 'журнал' }];
 const fileOf = (n: SandboxNet): string => exportSandbox(n);
 
-/** шаг агента A (эскалация на людей H) → выход */
+/** agent step A (escalation to people H) → exit */
 const agentNet = (agent: NonNullable<SandboxNet['stations'][number]['agent']> = { speed: 3, reworkShare: 0.1, escalateShare: 0.05, escalateTo: 'H', costPerCall: 0.02 }): SandboxNet => ({
   source: { lambda: 1, cv: 1 },
   stations: [
@@ -32,7 +32,7 @@ const agentNet = (agent: NonNullable<SandboxNet['stations'][number]['agent']> = 
     { id: 'H', serviceMean: 0.5, serviceCv: 1, servers: 2, out: [{ to: SANDBOX_SINK, prob: 1 }] },
   ],
 });
-/** пул: люди op1/op2, агент bot на L1 с эскалацией на L2 */
+/** a pool: people op1/op2, agent bot on L1 with escalation to L2 */
 const poolNet = (extra: SandboxResource[] = []): SandboxNet => ({
   source: { lambda: 2, cv: 1 },
   stations: [
@@ -46,7 +46,7 @@ const poolNet = (extra: SandboxResource[] = []): SandboxNet => ({
     ...extra,
   ],
 });
-/** вход → дорога T → приёмка; класс R со своим профилем прихода, класс P — в общем потоке */
+/** entry → road T → acceptance; class R with its own arrival profile, class P in the common flow */
 const roadNet = (): SandboxNet => ({
   source: {
     lambda: 1, cv: 1,
@@ -70,13 +70,13 @@ describe('Б-95: числа агента шага — числа меток', ()
     for (const p of ['A.agent.speed', 'A.agent.reworkShare', 'A.agent.escalateShare', 'A.agent.costPerCall']) expect(ps).toContain(p);
     expect(paramValue(n, 'A.agent.speed')).toBe(3);
     expect(paramValue(n, 'A.agent.costPerCall')).toBe(0.02);
-    // без полей: скорость 1, переделка 0 — тоже допущение («агент не ошибается»), в списке есть; цены нет — числа нет
+    // without fields: speed 1, rework 0 — also an assumption ("the agent makes no mistakes"), present in the list; no price — no number
     const bare = agentNet({});
     expect(markablePaths(bare).filter((p) => p.includes('.agent.'))).toEqual(['A.agent.speed', 'A.agent.reworkShare']);
     expect(paramValue(bare, 'A.agent.speed')).toBe(1);
     expect(paramValue(bare, 'A.agent.reworkShare')).toBe(0);
     expect(paramValue(bare, 'A.agent.costPerCall')).toBeUndefined();
-    // шаг без агента — путей нет
+    // a step without an agent — no paths
     expect(markablePaths(n).some((p) => p.startsWith('H.agent.'))).toBe(false);
     expect(paramValue(n, 'H.agent.speed')).toBeUndefined();
   });
@@ -85,7 +85,7 @@ describe('Б-95: числа агента шага — числа меток', ()
     const n = agentNet();
     expect(toNetworkCfg(withParam(n, 'A.agent.speed', 5))).toEqual(toNetworkCfg(agentNet({ speed: 5, reworkShare: 0.1, escalateShare: 0.05, escalateTo: 'H', costPerCall: 0.02 })));
     expect(toNetworkCfg(withParam(n, 'A.agent.reworkShare', 0.2))).toEqual(toNetworkCfg(agentNet({ speed: 3, reworkShare: 0.2, escalateShare: 0.05, escalateTo: 'H', costPerCall: 0.02 })));
-    // границы — как у валидатора: доля исхода < 1, вместе с другой < 1; скорость > 0
+    // bounds as in the validator: an outcome share < 1, together with the other < 1; speed > 0
     expect(() => withParam(n, 'A.agent.reworkShare', 1)).toThrow(/не включая 1/);
     expect(() => withParam(n, 'A.agent.reworkShare', 0.96)).toThrow(/≥ 100%/);
     expect(() => withParam(n, 'A.agent.speed', 0)).toThrow(/> 0/);
@@ -101,7 +101,7 @@ describe('Б-95: числа агента шага — числа меток', ()
     expect(unusedRanges(n, true)).toEqual([{ path: 'A.agent.speed', paramId: null, why: 'рычага в торнадо нет — вилка идёт в перебор и в проверку «держится ли вывод»', acts: true }]);
     const gone = { ...n, stations: n.stations.map((s) => (s.id === 'A' ? { ...s, agent: undefined } : s)) } as SandboxNet;
     expect(pruneMarks(gone).params).toBeUndefined();
-    // круг через файл конструктора — метка цела
+    // a round trip through the builder file — the mark is intact
     const back = importSandbox(fileOf(n));
     expect(back.net.params?.['A.agent.speed']).toMatchObject({ tag: 'assumed', lo: 2, hi: 4 });
   });
@@ -122,7 +122,7 @@ describe('Б-95: числа агента шага — числа меток', ()
     expect(toNetworkCfg(withParam(n, 'S.sub.draft.fit', 0.5))).toEqual(toNetworkCfg({ ...n, stations: [{ ...n.stations[0]!, subtasks: [{ id: 'draft', timeShare: 0.6, executor: 'agent', fit: 0.5 }, { id: 'decide', timeShare: 0.4 }] }] }));
     expect(() => withParam(n, 'S.sub.draft.fit', 1.2)).toThrow(/от 0 до 1/);
     expect(markOwnerWord(n, 'S.sub.draft.fit').word).toBe('агент справляется с подзадачей «draft»');
-    // режим replace: подзадачи движок не читает — их пригодности в списке чисел нет
+    // replace mode: the engine does not read subtasks — their fits are not in the list of numbers
     const replace: SandboxNet = { ...n, stations: [{ ...n.stations[0]!, agent: { mode: 'replace', speed: 4 } }] };
     expect(markablePaths(replace).some((p) => p.includes('.sub.'))).toBe(false);
   });
@@ -137,11 +137,11 @@ describe('Б-141: числа агента пула', () => {
     expect(ps.some((p) => p.startsWith('person.op1.'))).toBe(false);
     expect(paramValue(n, 'person.bot.skill.L1')).toBe(4);
     expect(paramValue(n, 'person.op1.skill.L1')).toBe(1);
-    // у человека чисел агента нет
+    // a person has no agent numbers
     expect(paramValue(n, 'person.op1.agent.reworkShare')).toBeUndefined();
-    // скорость человека пометить можно (так найм оставляет след — Б-26)
+    // a person's speed can be marked (this is how hiring leaves a trail)
     expect(setMark(n, 'person.op1.skill.L1', { tag: 'interview' }).params?.['person.op1.skill.L1']?.tag).toBe('interview');
-    // навыка нет — числа нет (и унаследованное от Object не число)
+    // no skill — no number (and something inherited from Object is not a number)
     expect(paramValue(n, 'person.op1.skill.toString')).toBeUndefined();
     expect(paramValue(n, 'person.op1.skill.L2')).toBeUndefined();
   });
@@ -158,7 +158,7 @@ describe('Б-141: числа агента пула', () => {
 
   it('список допущений называет числа агента без метки', () => {
     const t = assumptionsOf(poolNet()).filter((a) => a.kind === 'unmarked').map((a) => a.text);
-    // одна строка на хозяина числа (как у шага: «время, разброс»)
+    // one line per owner of the numbers (as for a step: "time, spread")
     expect(t).toContain('агент «bot» — доля переделки агента, доля эскалации агента, цена вызова агента, скорость на «L1»');
     expect(t.some((x) => x.includes('op1'))).toBe(false);
   });
@@ -173,7 +173,7 @@ describe('Б-17: дорога и профиль класса — числа ме
     expect(ps).not.toContain('class.R.share');
     expect(paramValue(n, 'T.meanTime')).toBe(2);
     expect(paramValue(n, 'class.R.lambda')).toBe(2); // (1·12 + 3·12) / 24
-    // масштаб профиля: средняя ровно новая, форма по часам та же
+    // profile scale: the mean is exactly the new one, the hourly shape is the same
     const m = withParam(n, 'class.R.lambda', 4);
     expect(m.source.classes![0]!.profile).toEqual({ kind: 'piecewise', steps: [{ until: 12, rate: 2 }, { until: 24, rate: 6 }] });
     expect(paramValue(m, 'class.R.lambda')).toBe(4);
@@ -209,7 +209,7 @@ describe('Б-25 / Б-26: след шага цепочки', () => {
     const m = out.params?.['source.lambda'];
     expect(m?.tag).toBe('assumed');
     expect(m?.trail).toEqual([{ step: 'variant', note: 'рычаг «more», цена 0/нед', from: 1, to: 1.5, was: { tag: null } }]);
-    // в отчёте — строка следа
+    // the report has a trail line
     expect(reportLabels(out)['source.lambda']!.trail).toHaveLength(1);
   });
 
@@ -229,12 +229,12 @@ describe('Б-25 / Б-26: след шага цепочки', () => {
     expect(out.resources!.map((r) => r.id)).toContain('op3');
     const l1 = out.params?.['person.op3.skill.L1'];
     expect(l1?.trail).toEqual([{ step: 'lever', note: 'рычаг «hire», цена 100/нед; число скопировано с «person.op2.skill.L1»', from: null, to: 1, was: { tag: null } }]);
-    // метка образца — в «было» (не «без метки»)
+    // the template's mark goes into "was" (not "unmarked")
     expect(out.params?.['person.op3.skill.L2']?.trail?.[0]?.was).toEqual({ tag: 'interview', sources: [{ kind: 'interview', role: 'старший смены' }] });
     const labels = reportLabels(out);
     expect(Object.keys(labels)).toEqual(expect.arrayContaining(['person.op3.skill.L1', 'person.op3.skill.L2']));
     expect(labels['person.op3.skill.L1']!.trail).toHaveLength(1);
-    // числа образца шаг не трогал — следа у них нет
+    // the step did not touch the template's numbers — they have no trail
     expect(out.params?.['person.op2.skill.L1']).toBeUndefined();
   });
 });
@@ -245,7 +245,7 @@ describe('Б-387: перевод 0.x → пакет 1.0 сохраняет по�
       source: { lambda: 1, cv: 1, classes: [{ id: 'R', share: 1, priority: 0, appointment: { lateness: { kind: 'empirical', points: [[0, -0.5], [1, 0.5]] } } }] },
       stations: [{ id: 'S1', serviceMean: 0.3, serviceCv: 1, servers: 2, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
     } as unknown as SandboxNet;
-    // не по алфавиту: lateShift раньше lateScale, шаг раньше входа
+    // not alphabetical: lateShift before lateScale, the step before the entry
     for (const [p, lo, hi] of [['class.R.lateShift', -1, 1], ['class.R.lateScale', 0.5, 2], ['S1.serviceMean', 0.2, 0.4], ['source.lambda', 0.8, 1.2]] as const) n = setMark(n, p, { tag: 'assumed', lo, hi });
     const order = Object.keys(n.params!);
     expect(order).toEqual(['class.R.lateShift', 'class.R.lateScale', 'S1.serviceMean', 'source.lambda']);
@@ -256,7 +256,7 @@ describe('Б-387: перевод 0.x → пакет 1.0 сохраняет по�
     if (Array.isArray(viaCli)) throw new Error(viaCli.map((i) => i.text).join('; '));
     expect(viaCli.input).toBe('package');
     expect(Object.keys(viaCli.net.params!)).toEqual(order);
-    // перебор (а за ним «Не проверено» в отчёте) идёт в том же порядке, что у файла 0.x
+    // the sweep (and after it "Not checked" in the report) goes in the same order as in the 0.x file
     const zx = loadNet(fileOf(n));
     if (Array.isArray(zx)) throw new Error('0.x не загрузился');
     expect(sweepPlan(viaCli.net).map((p) => p.path)).toEqual(sweepPlan(zx.net).map((p) => p.path));
@@ -270,9 +270,9 @@ describe('пути новых чисел не спутать с прежними
     expect(extraParamOf('person.op1.skill.L1')).toEqual({ kind: 'skill', id: 'op1', st: 'L1' });
     expect(extraParamOf('T.meanTime')).toEqual({ kind: 'transit', id: 'T', field: 'meanTime' });
     expect(extraParamOf('class.R.lambda')).toEqual({ kind: 'classFlow', id: 'R' });
-    // прежние пути — не новые
+    // the previous paths are not new
     for (const p of ['source.cv', 'source.lambda', 'S1.serviceCv', 'S1.to.S2', 'person.op1.rate', 'person.op1.presence', 'class.R.share']) expect(extraParamOf(p)).toBeNull();
-    // класс с id «to»: `class.to.lambda` — поток класса, а не доля из шага «class»
+    // a class with id "to": `class.to.lambda` is the class flow, not a share from a step named "class"
     expect(extraParamOf('class.to.lambda')).toEqual({ kind: 'classFlow', id: 'to' });
   });
 });

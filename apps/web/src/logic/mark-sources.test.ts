@@ -1,7 +1,7 @@
 /**
- * Б2/Б3 шаг 1: источник числа в редакторе шага — вид, роль, дата, заметка (вместо свободного текста).
- * Судья — уверенность по правилу паспорта переменных: один источник — «черновик», два разного вида — «подтверждено»,
- * а источник без «кто / откуда» и ручной «журнал» не принимаются (иначе уверенность поднималась бы ничем).
+ * The source of a number in the step editor — kind, role, date, note (instead of free text).
+ * The judge is confidence by the variable passport rule: one source — "draft", two of different kinds — "confirmed",
+ * while a source without "who / where from" and a manual "log" are not accepted (otherwise confidence would be raised by nothing).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -69,7 +69,7 @@ describe('Б3: источники в сети — уверенность и фа
     s.setParamMark(p, addSource({ tag: 'interview' }, { kind: 'interview', role: 'мастер приёмки' }));
     expect(originOf(useSandboxStore.getState().net, p).confidence).toBe('draft');
     const m1 = useSandboxStore.getState().net.params![p]!;
-    // тот же вид дважды — не подтверждение
+    // the same kind twice is not a confirmation
     s.setParamMark(p, addSource(m1, { kind: 'interview', role: 'диспетчер' }));
     expect(originOf(useSandboxStore.getState().net, p).confidence).toBe('draft');
     s.setParamMark(p, addSource(m1, { kind: 'observation', role: 'аналитик', date: '2026-11-08' }));

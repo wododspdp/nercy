@@ -1,4 +1,4 @@
-/** Ревью d8de4bb (А3): вилка замера не затирается словами; вилки-точки нет; доли — порог в п.п.; один человек — не конфликт. */
+/** A measured range is not overwritten by words; no zero-width ranges; shares use a threshold in percentage points; one person is not a conflict. */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
@@ -93,9 +93,9 @@ describe('ревью d8de4bb: конфликт', () => {
   it('живой шаг и живое число — каждое условие отдельно', () => {
     const n = say(say(net0(), 0.4, 'а', 'S1.to.S2', 'S1'), 0.6, 'б', 'S1.to.S2', 'S1');
     expect(claimSpreads(n)).toHaveLength(1);
-    // ребро сняли, шаг жив — числа нет
+    // the edge was removed, the step is alive — no number
     expect(claimSpreads({ ...n, stations: n.stations.map((s) => (s.id === 'S1' ? { ...s, out: [{ to: 'SINK', prob: 1 }] } : s)) })).toEqual([]);
-    // шаг удалили (путь к его числу — тот же) — шага нет
+    // the step was removed (the path to its number is the same) — no step
     const m = say(say(net0(), 0.4, 'а', 'S2.serviceMean'), 0.6, 'б', 'S2.serviceMean');
     expect(claimSpreads({ ...m, stations: [{ ...m.stations[0]!, out: [{ to: 'SINK', prob: 1 }] }] })).toEqual([]);
   });

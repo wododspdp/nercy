@@ -1,14 +1,14 @@
 /**
- * Замки на скачивание файлом.
+ * Locks for downloading as a file.
  *
- * Скачивание — фундамент обмена с GPI (его импорт принимает файл, а не текст) и
- * лечение собственной боли: выгрузка отдавалась через textarea и буфер, а замер
- * проекта показывает файлы до 126 МБ — вкладка встаёт, и `catch` вокруг буфера
- * сообщает ложную причину «буфер недоступен».
+ * Download is the foundation of the exchange with GPI (its import takes a file, not text) and
+ * the cure for our own pain: the export was handed out through a textarea and the clipboard, while
+ * measurements show files up to 126 MB — the tab freezes, and the `catch` around the clipboard
+ * reports a false cause, "clipboard unavailable".
  *
- * Проверяется ЧИСТАЯ часть: имя и тип. Имена приходят из данных (id узлов,
- * названия разрезов), поэтому опасны не «некрасивостью», а тем, что слэш в
- * имени — это ПУТЬ.
+ * The PURE part is checked: name and type. Names come from data (node ids,
+ * slice names), so they are dangerous not by "ugliness" but because a slash in
+ * a name is a PATH.
  */
 import { describe, it, expect } from 'vitest';
 import { browserEnv, mimeOf, REVOKE_DELAY_MS, safeFileName, triggerDownload, type DownloadEnv } from './download.js';
@@ -21,8 +21,8 @@ describe('тип содержимого по расширению', () => {
   });
 
   it('🔴 расширение берётся по ПОСЛЕДНЕЙ точке', () => {
-    // мутация `lastIndexOf → indexOf` пережила первую версию: все имена в сцене
-    // были с одной точкой. «модель.v2.json» уехал бы как text/plain
+    // the mutation `lastIndexOf → indexOf` survived the first version: all names in the scene
+    // had a single dot. A name like "model.v2.json" would go out as text/plain
     expect(mimeOf('модель.v2.json')).toContain('application/json');
     expect(mimeOf('run.2026-08-12.csv')).toContain('text/csv');
   });
@@ -71,26 +71,26 @@ describe('безопасное имя файла', () => {
   });
 
   it('обычное имя не портится', () => {
-    // обратная сторона: чистильщик, который меняет ВСЁ, ломает нормальные имена
+    // the flip side: a sanitizer that changes EVERYTHING breaks normal names
     expect(safeFileName('run-2026-08-12.json')).toBe('run-2026-08-12.json');
   });
 });
 
 /**
- * 🔴 ЗАМОК НА САМУ ВЫДАЧУ ФАЙЛА (долг, названный в коммитах: «triggerDownload
- * без замка»). Чистые части — имя и тип — были заперты, а порядок операций,
- * который и решает, доедет ли файл, не проверял никто.
+ * A LOCK ON THE FILE DELIVERY ITSELF. The pure parts — name and type — were locked, while the order of operations,
+ * which decides whether the file arrives, was checked by nobody.
  *
- * Проверяется ПОРЯДОК: ссылка живёт дольше клика, элемент убирается со
- * страницы, отзыв происходит, но не в том же тике. Каждый из этих пунктов
- * ломается молча — в консоли ничего, кнопка нажимается, файла нет.
+ *
+ * The ORDER is checked: the link outlives the click, the element is removed from
+ * the page, the revoke happens but not in the same tick. Each of these points
+ * breaks silently — nothing in the console, the button clicks, there is no file.
  */
 interface Log { kind: string; value?: string }
 
 /**
- * Сцена выдачи файла: подменённое окружение с журналом. Живёт на уровне модуля —
- * ею пользуются оба блока, и второй из них (замок на окружение по умолчанию)
- * появился именно потому, что первый проверял только тело функции.
+ * The file delivery scene: a substituted environment with a log. It lives at module level —
+ * both blocks use it, and the second one (the lock on the default environment)
+ * appeared precisely because the first checked only the function body.
  */
 function harness(): { env: DownloadEnv; log: Log[]; deferred: Array<() => void>; blobs: Blob[] } {
   const log: Log[] = [];
@@ -124,9 +124,9 @@ describe('выдача файла', () => {
     const { env, log, deferred } = harness();
     triggerDownload('net.json', '{}', env);
     const kinds = log.map((l) => l.kind);
-    // 'href' стоит между 'attach' и 'click': журнал теперь пишет и адрес ссылки
+    // 'href' stands between 'attach' and 'click': the log now records the link address too
     expect(kinds).toEqual(['createUrl', 'attach', 'click', 'href', 'remove']);
-    // отзыв отложен: в момент возврата его ещё не было
+    // the revoke is deferred: at the moment of return it has not happened yet
     expect(kinds).not.toContain('revokeUrl');
     expect(deferred).toHaveLength(1);
     deferred[0]!();
@@ -154,12 +154,12 @@ describe('выдача файла', () => {
 });
 
 /**
- * 🔴 ЗАМКИ ПО РЕВЬЮ. Прежний блок проверял ТЕЛО `triggerDownload` через
- * подменённое окружение — и три мутации проходили мимо: снять `a.href = url`
- * (клик по ссылке в никуда, файла нет), подложить пустой blob (файл скачался
- * пустым) и — самое неприятное — вернуть синхронный отзыв ссылки прямо в
- * `browserEnv()`, то есть ровно тот дефект, который правка чинила. Причина одна:
- * окружение по умолчанию не исполнял ни один тест.
+ * The previous block checked the BODY of `triggerDownload` through
+ * a substituted environment — and three mutations slipped past: dropping `a.href = url`
+ * (a click on a link to nowhere, no file), supplying an empty blob (the file downloads
+ * empty) and — the nastiest — restoring the synchronous revoke of the link right in
+ * `browserEnv()`, i.e. exactly the defect the change was fixing. One cause:
+ * no test executed the default environment.
  */
 describe('окружение по умолчанию — то, что исполняется у человека', () => {
   it('отзыв ссылки отложен, и заметно дольше одного тика', () => {
@@ -175,7 +175,7 @@ describe('окружение по умолчанию — то, что испол
       (globalThis as { setTimeout: unknown }).setTimeout = realTimeout;
     }
     expect(calls).toHaveLength(1);
-    // мутация `defer: fn => fn()` даёт ноль вызовов таймера, `setTimeout(fn,0)` — нулевую задержку
+    // the mutation `defer: fn => fn()` gives zero timer calls, `setTimeout(fn,0)` — a zero delay
     expect(calls[0]!.delay).toBe(REVOKE_DELAY_MS);
     expect(REVOKE_DELAY_MS).toBeGreaterThanOrEqual(1000);
   });
@@ -186,7 +186,7 @@ describe('окружение по умолчанию — то, что испол
     const created = log.find((l) => l.kind === 'createUrl');
     const href = log.find((l) => l.kind === 'href');
     expect(created).toBeDefined();
-    // мутация «убрать a.href = url» оставляла ссылку пустой: файла нет, ошибки нет
+    // the mutation "remove a.href = url" left the link empty: no file, no error
     expect(href?.value).toBe('blob:fake');
   });
 

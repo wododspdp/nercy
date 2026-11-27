@@ -1,4 +1,4 @@
-/** Фаза 5а: Монте-Карло кусками (воркеры) — тот же результат, что в главном потоке, до бита. */
+/** Monte Carlo in chunks (workers) — the same result as on the main thread, to the bit. */
 import { describe, it, expect } from 'vitest';
 import { scaleNet } from '../scale-net.js';
 import { buildModel, monteCarloFor, monteCarloParallel, evalMonteCarloChunk, type McExecutor } from './engine.js';
@@ -21,7 +21,7 @@ const inputs = new Map<string, InputRecord>([
 ]);
 const total = instKey({ varId: 'total', target: '@system' });
 
-/** «Воркеры»: куски через structuredClone (как postMessage), в разном порядке завершения. */
+/** "Workers": chunks through structuredClone (as postMessage does), in a different completion order. */
 const fake = (parallel: number): McExecutor => ({
   parallel,
   evalChunk: async (c) => {

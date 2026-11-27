@@ -1,4 +1,4 @@
-/** Петли — моделирование (план §5, владелец 29.09): накопители шагами, итерация, петля-объект, знак с условием, тип. */
+/** Loops — modelling: stocks by steps, iteration, the loop object, sign with a condition, type. */
 import { describe, it, expect } from 'vitest';
 import { SANDBOX_SINK, type SandboxNet } from '../sandbox.js';
 import { layerKey, type LayerValues } from '../layers/types.js';
@@ -21,7 +21,7 @@ function ins(xs: Record<string, number>) {
 }
 const K = (id: string) => `${id}@@system`;
 
-/* очередь B: приток a, отток done = B / tau → балансирующая, установившееся B* = a · tau */
+/* queue B: inflow a, outflow done = B / tau → balancing, steady state B* = a · tau */
 const backlog = (): VarDef[] => [
   v({ id: 'B', unit: 'шт', kind: 'input', role: 'stock', flow: 'a - done' }),
   v({ id: 'a', unit: 'шт/мес', kind: 'input' }),
@@ -29,7 +29,7 @@ const backlog = (): VarDef[] => [
   v({ id: 'done', unit: 'шт/мес', kind: 'formula', expr: 'B / tau' }),
 ];
 
-/* закон Брукса: люди n = B / w; выпуск out = n·p − k·n(n−1)/2; B' = a − out */
+/* Brooks's law: people n = B / w; output out = n·p − k·n(n−1)/2; B' = a − out */
 const brooks = (): VarDef[] => [
   v({ id: 'B', unit: 'шт', kind: 'input', role: 'stock', flow: 'a - out' }),
   v({ id: 'a', unit: 'шт/мес', kind: 'input' }),
@@ -67,14 +67,14 @@ describe('динамика: накопители шагами по времен�
     const m = buildModel(backlog(), net);
     const bad = simulateDynamics(m, ins({ B: 0, a: 1, tau: 1 }), { dt: 1, dtUnit: 'шт', steps: 3 });
     expect(isVarError(bad) && bad.message).toMatch(/не время/);
-    // формула-накопитель с потоком — громко уже в модели (ревью: иначе дубли петель)
+    // a formula stock with a flow — loud already in the model (otherwise loops are duplicated)
     const f = buildModel([v({ id: 'S', unit: 'шт', kind: 'formula', expr: '1[шт]', role: 'stock', flow: '1[шт/мес]' })], net);
     expect(f.defErrors.get('S')?.message).toMatch(/это ввод/);
     expect(findLoops(f).loops).toEqual([]);
   });
 
   it('накопители сдвигаются ОДНОВРЕМЕННО (все потоки — по состоянию начала шага), не по очереди', () => {
-    // A' = B, B' = −A: одновременно — (1,0) → (1,−1) → (0,−2); по очереди было бы (0,−1)
+    // A' = B, B' = −A: simultaneously — (1,0) → (1,−1) → (0,−2); sequentially it would be (0,−1)
     const vars = [
       v({ id: 'A', unit: 'шт', kind: 'input', role: 'stock', flow: 'B / 1[мес]' }),
       v({ id: 'B', unit: 'шт', kind: 'input', role: 'stock', flow: '0[шт/мес] - A / 1[мес]' }),
@@ -107,8 +107,8 @@ describe('динамика: накопители шагами по времен�
     const m = buildModel(backlog(), net);
     const damped = simulateDynamics(m, ins({ B: 0, a: 100, tau: 2 }), { dt: 3, dtUnit: 'мес', steps: 30 }); // 0, 300, 150, 225…
     expect(!isVarError(damped) && damped.warnings.join(' ')).toMatch(/скачет пилой/);
-    // дрожание последних бит на равновесии — не пила (сценарий ревьюера: τ = 2.75, шаг 2.46)
-    // найдено перебором: без порога шума эти случаи давали ложную «пилу» на равновесии
+    // jitter of the last bits at equilibrium is not a sawtooth (scenario: τ = 2.75, step 2.46)
+    // found by brute force: without a noise threshold these cases gave a false "sawtooth" at equilibrium
     for (const [tau, dt, a] of [[2.40702083655633, 2.3260750345542998, 307.44663935527205], [1.0887657335959375, 0.807840170133109, 261.33037155866623], [3.899861543625593, 3.0923578666643907, 287.9598176330328]] as const) {
       const r = simulateDynamics(m, ins({ B: 0, a, tau }), { dt, dtUnit: 'мес', steps: 300 });
       if (isVarError(r)) throw new Error(r.message);
@@ -116,7 +116,7 @@ describe('динамика: накопители шагами по времен�
     }
     const rng = mulberry32(3);
     for (let i = 0; i < 60; i++) {
-      const tau = 0.5 + rng() * 3; const dt = tau * (0.05 + rng() * 0.9); // dt/tau < 1 — колебаний нет
+      const tau = 0.5 + rng() * 3; const dt = tau * (0.05 + rng() * 0.9); // dt/tau < 1 — no oscillation
       const r = simulateDynamics(m, ins({ B: 0, a: 100, tau }), { dt, dtUnit: 'мес', steps: 80 });
       if (isVarError(r)) throw new Error(r.message);
       expect(r.warnings).toEqual([]);
@@ -149,7 +149,7 @@ describe('динамика: накопители шагами по времен�
       if (isVarError(r)) throw new Error(r.message);
       expect(r.warnings).toEqual([]);
     }
-    // две ёмкости, обменивающиеся через разницу: явный Эйлер раскачивает при любом шаге
+    // two stocks exchanging through their difference: explicit Euler oscillates at any step
     const osc = buildModel([
       v({ id: 'A', unit: 'шт', kind: 'input', role: 'stock', flow: '(B - c) / tau' }),
       v({ id: 'B', unit: 'шт', kind: 'input', role: 'stock', flow: '(c - A) / tau' }),
@@ -169,7 +169,7 @@ describe('динамика: накопители шагами по времен�
   });
 
   it('ошибка посреди ряда — громко, с номером шага; ряд обрывается, а не идёт с NaN', () => {
-    // done = a / B: как только B дойдёт до 0 — деление на ноль
+    // done = a / B: as soon as B reaches 0 — division by zero
     const vars = [
       v({ id: 'B', unit: 'шт', kind: 'input', role: 'stock', flow: '0[шт/мес] - 1[шт/мес]' }),
       v({ id: 'a', unit: 'шт', kind: 'input' }),
@@ -199,10 +199,10 @@ describe('петли: объект карты, знак с условием, т�
     expect(loops.map((l) => l.id)).toEqual([`петля:${K('B')}→${K('done')}`]);
     expect(loops[0]!.edges).toEqual([{ from: K('B'), to: K('done'), via: 'formula' }, { from: K('done'), to: K('B'), via: 'flow' }]);
     expect(loops[0]!.viaStock).toBe(true);
-    // id не зависит от порядка паспортов
+    // the id does not depend on the order of the passports
     expect(findLoops(buildModel([...backlog()].reverse(), net)).loops.map((l) => l.id)).toEqual(loops.map((l) => l.id));
     expect(causalEdges(m)).toContainEqual({ from: K('a'), to: K('B'), via: 'flow' });
-    // больше предела — усечение громко, а не молча
+    // above the limit — truncation is loud, not silent
     const two = buildModel([...backlog(), v({ id: 'C', unit: 'деньги', kind: 'input', role: 'stock', flow: 'C * r' }), v({ id: 'r', unit: '1/мес', kind: 'input' })], net);
     expect(findLoops(two).loops.length).toBe(2);
     expect(findLoops(two, 1)).toMatchObject({ truncated: true });
@@ -250,7 +250,7 @@ describe('петли: объект карты, знак с условием, т�
       v({ id: 'done', unit: 'шт/мес', kind: 'formula', expr: 'min(B / 1[мес], cap)' }),
     ];
     const m = buildModel(vars, net);
-    const r = classifyLoop(m, ins({ B: 500, a: 10, cap: 20 }), findLoops(m).loops[0]!); // упёрлись в мощность
+    const r = classifyLoop(m, ins({ B: 500, a: 10, cap: 20 }), findLoops(m).loops[0]!); // hit the capacity
     if (isVarError(r)) throw new Error(r.message);
     expect(r.type).toBe('undetermined');
     expect(r.flat).toEqual([`${K('B')} → ${K('done')}`]);
@@ -265,15 +265,15 @@ describe('петли: объект карты, знак с условием, т�
     const km = buildModel([v({ id: 'x', unit: 'доля', kind: 'input' }), v({ id: 'y', unit: 'доля', kind: 'formula', expr: 'min(x, 5)' })], net);
     const kink = probeSign(km, computeAll(km, ins({ x: 5 })), { from: K('x'), to: K('y'), via: 'formula' });
     expect(!isVarError(kink) && [kink.sign, kink.kink]).toEqual([0, true]);
-    // справа отклик есть, слева нет: max(x, 5) при x = 5 — излом, а не «+»
+    // a response on the right, none on the left: max(x, 5) at x = 5 is a kink, not "+"
     const mx = buildModel([v({ id: 'x', unit: 'доля', kind: 'input' }), v({ id: 'y', unit: 'доля', kind: 'formula', expr: 'max(x, 5)' })], net);
     const k2 = probeSign(mx, computeAll(mx, ins({ x: 5 })), { from: K('x'), to: K('y'), via: 'formula' });
     expect(!isVarError(k2) && [k2.sign, k2.kink]).toEqual([0, true]);
-    // край области: sqrt(x) при x = 0 — слева ошибка, знак по правой стороне (повторное ревью)
+    // the domain edge: sqrt(x) at x = 0 — an error on the left, the sign by the right side
     const sq = buildModel([v({ id: 'x', unit: 'доля', kind: 'input' }), v({ id: 'y', unit: 'доля', kind: 'formula', expr: 'sqrt(x)' })], net);
     const e0 = probeSign(sq, computeAll(sq, ins({ x: 0 })), { from: K('x'), to: K('y'), via: 'formula' });
     expect(!isVarError(e0) && [e0.sign, e0.kink, e0.domainEdge]).toEqual([1, undefined, true]);
-    // годна только левая сторона: отклик — с неё, не NaN
+    // only the left side is valid: the response comes from it, not NaN
     const sl = buildModel([v({ id: 'x', unit: 'доля', kind: 'input' }), v({ id: 'y', unit: 'доля', kind: 'formula', expr: 'sqrt(0 - x)' })], net);
     const e1 = probeSign(sl, computeAll(sl, ins({ x: 0 })), { from: K('x'), to: K('y'), via: 'formula' });
     expect(!isVarError(e1) && [e1.sign, Number.isFinite(e1.response), e1.domainEdge]).toEqual([-1, true, true]);
@@ -291,7 +291,7 @@ describe('петли: объект карты, знак с условием, т�
     expect(() => putLoopRecord({}, 'sys', { ...rec, signs: [{ ...rec.signs[0]!, at: {} }] })).toThrow(/без условия/);
     const broken = { [layerKey('sys', 'loops', '@system')]: { [`loop:${rec.id}`]: JSON.stringify({ ...rec, signs: [{ ...rec.signs[0], at: {} }] }) } };
     expect(() => loopRecordsFromValues(broken, 'sys')).toThrow(/без условия/);
-    // знак пробой: сдвиг без округления до точности
+    // sign by probing: a shift without rounding to precision
     const s = probeSign(m, computeAll(m, ins({ B: 50, a: 100, tau: 2 })), { from: K('tau'), to: K('done'), via: 'formula' });
     expect(!isVarError(s) && s.sign).toBe(-1);
   });

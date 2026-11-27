@@ -5,7 +5,7 @@ import {
 
 const SEEDS = Array.from({ length: 80 }, (_, i) => 8000 + i * 29);
 
-/** passRate политики выбора ограничений, заданной КОДОМ. */
+/** passRate of a constraint-selection policy given as CODE. */
 function passRate(policy: (sc: ModelScenario) => string[]): number {
   let pass = 0;
   for (const seed of SEEDS) {
@@ -74,7 +74,7 @@ describe('Ф32 · М32.1: АНТИ-ГЕЙМИНГ — судим поведен�
   });
 
   it('🔴 «взять первые три из пула» (порядок вместо смысла) — почти никогда', () => {
-    // пул перемешан, поэтому «первые три» лишь иногда совпадут с верными
+    // the pool is shuffled, so "the first three" only sometimes coincide with the right ones
     expect(passRate((sc) => sc.pool.slice(0, 3).map((c) => c.id))).toBeLessThan(0.35);
   });
 });
@@ -95,7 +95,7 @@ describe('Ф32 · М32.1: три исхода различаются и объя
     const v = gradeModel(sc, [...sc.correctIds, distractor.id]);
     expect(v.kind).toBe('feasible-suboptimal');
     expect(v.playerFeasibleInRef).toBe(true);
-    expect(v.refFeasibleInPlayer).toBe(false); // эталонный план отрезан
+    expect(v.refFeasibleInPlayer).toBe(false); // the reference plan is cut off
     expect(v.playerZunderRef).toBeLessThan(v.refZ);
     expect(v.hint).toMatch(/беднее возможного/);
     expect(v.extra).toContain(distractor.label);

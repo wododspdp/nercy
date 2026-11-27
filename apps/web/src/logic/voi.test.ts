@@ -1,8 +1,8 @@
 /**
- * U2-П1: ценность информации по решению (`voi.ts`). Сцена переворота (та же, что robustness.test / ops-report-vs):
- * база — один быстрый мастер (τ = 1), вариант — два медленных (τ = 1,7); при малом потоке вариант хуже, при большом —
- * лучше. Поток — допущение с вилкой 0,2…0,9 (сейчас 0,3). Общий для обоих шаг S2 с широкой вилкой двигает итог
- * сильнее потока, но выбор не меняет: по размаху первым был бы S2, по ценности информации — поток.
+ * Value of information for a decision (`voi.ts`). The flip scene (the same as in robustness.test / ops-report-vs):
+ * the base is one fast craftsman (τ = 1), the variant is two slow ones (τ = 1.7); at a low flow the variant is worse, at a high one —
+ * better. The flow is an assumption with a range 0.2…0.9 (now 0.3). Step S2, shared by both, has a wide range and moves the result
+ * more than the flow but does not change the choice: by span S2 would come first, by value of information — the flow.
  */
 import { describe, it, expect } from 'vitest';
 import { SANDBOX_SINK, type SandboxNet } from './sandbox.js';
@@ -57,8 +57,8 @@ describe('U2-П1 voi: решение и что мерить', () => {
     expect(lam.threshold!.at).toBeLessThan(0.9);
     expect(lam.threshold!.beyond).toBe('var');
     expect(lam.threshold!.holdsUpTo).toBeLessThan(lam.threshold!.flipsAt);
-    // сколько приходов: CI 95 % относительной оценки λ (cv интервалов 1) уже (порог − 0,3)/0,3
-    // λ̂ = 1/ḡ: относительная полуширина — от порога λₜ (граница интервала не переходит порог)
+    // how many arrivals: the 95 % CI of the relative estimate of λ (interval cv 1) is narrower than (threshold − 0.3)/0.3
+    // λ̂ = 1/ḡ: the relative half-width is taken from the threshold λₜ (the interval bound does not cross the threshold)
     const rel = (lam.threshold!.at - 0.3) / lam.threshold!.at;
     expect(lam.sample.n).toBe(nForHalfWidth(1, rel));
     expect(lam.sample.unit).toMatch(/приходов/);
@@ -73,7 +73,7 @@ describe('U2-П1 voi: решение и что мерить', () => {
     expect(r.joint!.evpi).toBeLessThanOrEqual(material);
     expect(r.stop.stop).toBe(true);
     expect(r.stop.why).toMatch(/^дальше мерить не окупается: ожидаемая потеря от выбора без замеров \(EVPI все вилки сразу\)/);
-    // «мерить первым» всё равно названо: если мерить, то его
+    // "measure first" is named anyway: if measuring, then this one
     expect(r.measureFirst).toBe('source.lambda');
   });
   it('тот же выбор при пороге 1 %: потеря больше порога — мерить окупается, первым поток', () => {
@@ -147,7 +147,7 @@ describe('U2-П1 voi: объём выборки', () => {
   it('время шага: σ = cv·μ; поток: относительная; доля: биномиальная с полом n·p ≥ 10', () => {
     expect(sampleSizeFor(net, 'S1.serviceMean', 1, 0.2).n).toBe(97);
     expect(sampleSizeFor(net, 'source.lambda', 0.3, 0.03).n).toBe(385);
-    // порог 1,25 при λ = 1: полуширина 0,25/1,25 = 0,2 (не 0,25)
+    // threshold 1.25 at λ = 1: half-width 0.25/1.25 = 0.2 (not 0.25)
     expect(sampleSizeFor(net, 'source.lambda', 1, 0.25, 1.25).n).toBe(nForHalfWidth(1, 0.2));
     expect(sampleSizeFor(net, 'source.lambda', 1, 0.25, 0.75).n).toBe(nForHalfWidth(1, 0.25 / 0.75));
     const two: SandboxNet = { ...net, stations: [{ ...net.stations[0]!, out: [{ to: 'S2', prob: 0.3 }, { to: SANDBOX_SINK, prob: 0.7 }] }, net.stations[1]!] };
@@ -206,9 +206,9 @@ describe('U2-П1 voi: замки решения, потери и стопа (м�
     expect(voiStop({ ...X, anySwitch: true, maxItem: 0.5 }).why).toMatch(cost);
     expect(voiStop({ ...X, maxItem: 0.5 }).why).toMatch(cost);
     expect(voiStop({ ...X, joint: { ...X.joint!, switchShare: 0.1, evpi: 0.5 } }).why).toMatch(cost);
-    // совместная потеря больше порога — мерить (по одному — мало)
+    // the joint loss exceeds the threshold — measure (one at a time is not enough)
     expect(voiStop({ ...X, joint: { ...X.joint!, switchShare: 0.3, evpi: 2 }, maxItem: 0.5, anySwitch: true }).stop).toBe(false);
-    // потеря одного числа больше порога — мерить его
+    // the loss of one number exceeds the threshold — measure it
     const b = voiStop({ ...X, joint: { ...X.joint!, switchShare: 0.1, evpi: 0.5 }, maxItem: 2, anySwitch: true, best: { path: 'p', evppi: 2, n: 40 } });
     expect(b).toEqual({ stop: false, why: 'мерить окупается: p — ожидаемая потеря без замера 2 ч (порог существенности 1); после 40 наблюдений пересчитайте' });
   });

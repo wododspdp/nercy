@@ -1,10 +1,10 @@
 /**
- * «Калькулятор» (владелец 11.11): при верных вводных — верный ответ, и проверки законов не кричат на здоровой сцене.
- * Замки на дефекты, найденные матрицей «любой бизнес»:
- *  1. запись прогона падала на шаге со сменой, где ночью 0 людей;
- *  2. «Баланс WIP» не видел заявок на дорогах (партия, перевозка) — 🔴 «фантом 51%» на здоровой сцене;
- *  3. Литтл на шаге с закрытыми часами — 🔴 «объяснить нечем», хотя это краевой эффект (падает ~1/окно);
- *  4. текст «станция насыщена (ρ=0.072 ≥ 0.995)» на ненасыщенном шаге.
+ * "Calculator": correct inputs give a correct answer, and the law checks do not cry wolf on a healthy scene.
+ * Locks for defects found by the "any business" matrix:
+ *  1. recording a run crashed on a step with a shift that has 0 people at night;
+ *  2. the "WIP balance" did not see jobs on roads (batch, transport) — 🔴 "phantom 51%" on a healthy scene;
+ *  3. Little on a step with closed hours — 🔴 "nothing explains it" although it is an edge effect (decays ~1/window);
+ *  4. the text "the station is saturated (ρ=0.072 ≥ 0.995)" on an unsaturated step.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, replicate } from '@ops/core';
@@ -23,7 +23,7 @@ describe('🔴 калькулятор: проверки не кричат на �
     expect(tl.length).toBeGreaterThan(100);
     const closedIdle = tl.flatMap((f) => f.nodes).filter((n) => n.busy === 0);
     expect(closedIdle.every((n) => n.utilization === 0)).toBe(true);
-    // по-прежнему громко, если мощность не известна вовсе
+    // still loud if capacity is not known at all
     expect(() => buildTimeline({ ...r, series: r.series!.map((p) => ({ ...p, servers: undefined })) }, {})).toThrow(/не задано число серверов/);
   });
 
@@ -41,14 +41,14 @@ describe('🔴 калькулятор: проверки не кричат на �
   });
 
   it('3. Литтл при закрытых часах: короткое окно — оговорка (не 🔴), длинное — ✅', async () => {
-    // заготовка «Запись к специалисту»: приём 09–21, кто не успел — ждёт утра (на 6 неделях невязка 7,66%)
+    // the "Appointment with a specialist" template: reception 09–21, whoever did not make it waits for the morning (on 6 weeks the residual is 7.66%)
     const { BUSINESS_TEMPLATES } = await import('./business-templates.js');
     const net = BUSINESS_TEMPLATES.find((t) => t.id === 'biz-clinic')!.make();
-    // как стор: причины ожидания замеряются — иначе «закрытые часы» не распознать
+    // as the store does: wait causes are measured — otherwise "closed hours" cannot be recognized
     const TEL = { telemetry: { bucket: 24, waitCause: true } };
 
-    // по популяции, не по одному сиду: краевой эффект зависит от того, попала ли ночная очередь на край окна
-    // путь как у стора: simulate по номеру повтора + замер причин (replicate телеметрию не пробрасывает)
+    // over the population, not a single seed: the edge effect depends on whether the night queue fell on the window edge
+    // the same path as the store: simulate by replication index + wait-cause measurement (replicate does not pass telemetry through)
     const cfg = toNetworkCfg(net);
     const storeLike = (seed: number, h: number) => [0, 1, 2].map((r) => simulate(cfg, { seed, replication: r, warmup: 168, horizon: h, ...TEL }));
     const litSeed = (seed: number) => balanceReport(net, storeLike(seed, 168 * 6)).stations.find((x) => x.title.includes('DOC'))!;
@@ -60,7 +60,7 @@ describe('🔴 калькулятор: проверки не кричат на �
     const long = balanceReport(net, storeLike(42, 168 * 120)).stations.find((x) => x.title.includes('DOC'))!;
     expect(long.gap).toBeLessThan(0.03);
     expect(CLOSURE_TOL).toBe(0.15);
-    // закрытые часы НЕ прячут настоящий дефект учёта: удвоенная очередь (невязка ≫ 15%) — по-прежнему 🔴
+    // closed hours do NOT hide a real accounting defect: a doubled queue (residual ≫ 15%) is still 🔴
     const reps = storeLike(42, 168 * 6);
     const broken = reps.map((r) => ({ ...r, stations: r.stations.map((st) => (st.id === 'DOC' ? { ...st, Lq: st.Lq * 2 } : st)) }));
     const bad = balanceReport(net, broken).stations.find((x) => x.title.includes('DOC'))!;

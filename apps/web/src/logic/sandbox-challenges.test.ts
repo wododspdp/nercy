@@ -13,8 +13,8 @@ import {
 import { useSandboxStore } from '../sandbox-store.js';
 import type { SavedSandboxNet, JournalEntry } from '../db.js';
 
-/* ── мок db.js (IndexedDB в node нет): loadSandboxNet управляется тестом
-      (взлом-аудит-4), upsertJournalByTaskId — шпион (взлом-аудит-6) ─────── */
+/* ── mock of db.js (node has no IndexedDB): loadSandboxNet is controlled by the test,
+      upsertJournalByTaskId is a spy ─────── */
 
 const dbMock = vi.hoisted(() => ({
   loadRec: undefined as import('../db.js').SavedSandboxNet | undefined,
@@ -30,7 +30,7 @@ vi.mock('../db.js', async (importOriginal) => {
   };
 });
 
-/* ── хелперы ──────────────────────────────────────────────────────────── */
+/* ── helpers ──────────────────────────────────────────────────────────── */
 
 function byId(id: string): SandboxChallenge {
   const ch = CHALLENGES.find((c) => c.id === id);
@@ -38,7 +38,7 @@ function byId(id: string): SandboxChallenge {
   return ch;
 }
 
-/** «Макс всё»: та же топология, но 16 серверов на каждой станции. */
+/** "Max everything": the same topology but 16 servers on every station. */
 function maxedOut(net: SandboxNet): SandboxNet {
   return {
     source: { ...net.source },
@@ -48,8 +48,8 @@ function maxedOut(net: SandboxNet): SandboxNet {
 
 const errorsOf = (net: SandboxNet) => validateSandbox(net).filter((i) => i.severity === 'error');
 
-/* ── ДОСТИЖИМЫЕ решения (из тех же примитивов, что доступны игроку:
-      станции с ролевыми τ/cv, servers 1..16, рёбра с prob) ─────────────── */
+/* ── REACHABLE solutions (from the same primitives available to the player:
+      stations with role τ/cv, servers 1..16, edges with prob) ─────────────── */
 
 const SOLUTIONS: Record<string, SandboxNet> = {
   'c1-tandem-cheap': {
@@ -92,7 +92,7 @@ describe('челленджи: networkCost', () => {
         { id: 'S2', serviceMean: 1, serviceCv: 1, servers: 2, out: [{ to: 'SINK', prob: 1 }] },
       ],
     };
-    // S1: 10 + 3·2 + 4·0.5 = 18; S2: 10 + 2·2 + 0 (∞ cap бесплатен) = 14 → 32
+    // S1: 10 + 3·2 + 4·0.5 = 18; S2: 10 + 2·2 + 0 (an ∞ cap is free) = 14 → 32
     expect(networkCost(net, { perStation: 10, perServer: 2, perBufferSlot: 0.5 })).toBeCloseTo(32, 9);
   });
 
@@ -112,7 +112,7 @@ describe('челленджи: networkCost', () => {
   });
 });
 
-/* ── данные челленджей ────────────────────────────────────────────────── */
+/* ── challenge data ────────────────────────────────────────────────── */
 
 describe('челленджи: инварианты данных', () => {
   it('4 челленджа; passRate=0.9, hiddenSeeds=100, jitter=0.1 — как в ТЗ', () => {
@@ -145,7 +145,7 @@ describe('челленджи: инварианты данных', () => {
   it('АНТИ-ТРИВИАЛЬНОСТЬ: «макс всё» (16 серверов на каждой станции решения) превышает бюджет', () => {
     for (const ch of CHALLENGES) {
       const maxed = maxedOut(SOLUTIONS[ch.id]!);
-      // иначе челлендж без трейдоффа — можно просто закидать серверами:
+      // otherwise the challenge has no trade-off — one could just throw servers at it:
       expect(networkCost(maxed, ch.costs)).toBeGreaterThan(ch.budget);
     }
   });
@@ -163,7 +163,7 @@ describe('челленджи: инварианты данных', () => {
   });
 });
 
-/* ── челлендж-валидация (анти-гейминг) ────────────────────────────────── */
+/* ── challenge validation (anti-gaming) ────────────────────────────────── */
 
 describe('челленджи: challengeIssues', () => {
   const c1 = byId('c1-tandem-cheap');
@@ -171,13 +171,13 @@ describe('челленджи: challengeIssues', () => {
 
   it('подмена источника ловится (λ/cv залочены челленджем)', () => {
     const net = structuredClone(SOLUTIONS['c1-tandem-cheap']!);
-    net.source.lambda = 0.01; // «легче» — попытка геймить
+    net.source.lambda = 0.01; // "easier" — an attempt to game it
     expect(challengeIssues(net, c1).some((t) => t.includes('залочен'))).toBe(true);
   });
 
   it('станция вне ролей ловится (serviceMean→0 не геймится)', () => {
     const net = structuredClone(SOLUTIONS['c1-tandem-cheap']!);
-    net.stations[0]!.serviceMean = 0.001; // «супер-быстрая касса»
+    net.stations[0]!.serviceMean = 0.001; // a "super-fast checkout"
     expect(challengeIssues(net, c1).some((t) => t.includes('не совпадает ни с одной ролью'))).toBe(true);
   });
 
@@ -188,7 +188,7 @@ describe('челленджи: challengeIssues', () => {
         { id: 'PROC', serviceMean: 25, serviceCv: 0.5, servers: 16, out: [{ to: 'SINK', prob: 1 }] },
       ],
     };
-    expect(errorsOf(net)).toEqual([]); // структурно сеть ок
+    expect(errorsOf(net)).toEqual([]); // structurally the network is fine
     expect(challengeIssues(net, c2).some((t) => t.includes('Сортировка') && t.includes('не покрыт'))).toBe(true);
   });
 
@@ -210,14 +210,14 @@ describe('челленджи: challengeIssues', () => {
   });
 });
 
-/* ── взлом-аудит-2 (HIGH): покрытие ролей — графовый критерий, не Σv ──── */
+/* ── role coverage is a graph criterion, not Σv ──── */
 
 describe('взлом-аудит-2 (HIGH): покрытие ролей graph-критерием (Σ visitRatios геймится)', () => {
   const c2 = byId('c2-split-heavy');
 
   it('self-петля надувает v(PROC) до 1.0 при 50% потока мимо — обход ловится', () => {
-    // чит-сеть аудита: PROC крутит сам себя, Σv=1.0, но половина заявок из
-    // SORT уходит в SINK, не увидев «Обработку»
+    // the cheat network: PROC loops on itself, Σv=1.0, but half of the jobs from
+    // SORT go to SINK without seeing "Processing"
     const net: SandboxNet = {
       source: { lambda: 0.7, cv: 1 },
       stations: [
@@ -225,10 +225,10 @@ describe('взлом-аудит-2 (HIGH): покрытие ролей graph-кр
         { id: 'PROC', serviceMean: 25, serviceCv: 0.5, servers: 16, out: [{ to: 'PROC', prob: 0.5 }, { to: 'SINK', prob: 0.5 }] },
       ],
     };
-    expect(errorsOf(net)).toEqual([]); // структурно валидна
-    // документируем сам чит: Σv-критерий (старый) видел «покрытие 100%»
+    expect(errorsOf(net)).toEqual([]); // structurally valid
+    // documenting the cheat itself: the (old) Σv criterion saw "100% coverage"
     expect(visitRatios(net)['PROC']).toBeCloseTo(1.0, 6);
-    // графовый критерий: удаление PROC не отрезает SINK → issue
+    // the graph criterion: removing PROC does not cut off SINK → an issue
     const issues = challengeIssues(net, c2);
     expect(issues.some((t) => t.includes('Обработка') && t.includes('не покрыт') && t.includes('обойти'))).toBe(true);
   });
@@ -252,15 +252,15 @@ describe('взлом-аудит-2 (HIGH): покрытие ролей graph-кр
   });
 });
 
-/* ── взлом-аудит-1 (CRIT): дроп-чит inputCap=0 — закон сохранения потока ── */
+/* ── the inputCap=0 drop cheat — flow conservation ── */
 
 describe('взлом-аудит-1 (CRIT): дроп-чит inputCap=0 (реплика без потерь или не считается)', () => {
-  // R=20 — префикс тех же скрытых сидов (см. блок вердиктов)
+  // R=20 — a prefix of the same hidden seeds (see the verdicts block)
   const R = 20;
 
-  /** Чит-сети аудита: cap=0 роняет заявки у входа, «выжившие» летят быстро.
-   *  ДО фикса (R=100): c1 passRate=1.00 при 45% потерь (cost 150), c2 — 1.00
-   *  при 52% (475), c3 — 1.00 при 49% (180), c4 — 1.00 при 46% (360). */
+  /** Cheat networks: cap=0 drops jobs at the entry, the "survivors" fly through quickly.
+   *  BEFORE the fix (R=100): c1 passRate=1.00 with 45% losses (cost 150), c2 — 1.00
+   *  with 52% (475), c3 — 1.00 with 49% (180), c4 — 1.00 with 46% (360). */
   const CHEATS: Record<string, SandboxNet> = {
     'c1-tandem-cheap': {
       source: { lambda: 0.8, cv: 1 },
@@ -289,12 +289,12 @@ describe('взлом-аудит-1 (CRIT): дроп-чит inputCap=0 (репли
   for (const ch of CHALLENGES) {
     it(`${ch.id}: cap=0-минимум дёшев (в бюджете!), но FAIL с passRate=0.00`, () => {
       const net = CHEATS[ch.id]!;
-      // чит проходит и структурную, и челлендж-валидацию — ловит только вердикт:
+      // the cheat passes both structural and challenge validation — only the verdict catches it:
       expect(errorsOf(net)).toEqual([]);
       expect(challengeIssues(net, ch)).toEqual([]);
-      // анти-тривиальность: нулевой буфер бесплатен, сеть дешевле бюджета…
+      // anti-triviality: a zero buffer is free, the network is cheaper than the budget…
       expect(networkCost(net, ch.costs)).toBeLessThanOrEqual(ch.budget);
-      // …но НИ ОДНА реплика не засчитывается (потери ~45–52% потока)
+      // …but NOT A SINGLE replication counts (losses of ~45–52% of the flow)
       const v = evaluateChallenge(net, ch, { R });
       expect(v.withinBudget).toBe(true);
       expect(v.passRate).toBe(0);
@@ -307,15 +307,15 @@ describe('взлом-аудит-1 (CRIT): дроп-чит inputCap=0 (репли
     const lam0 = ch.demand.lambda * challengeJitterFactor(0, ch.lambdaJitter);
     const fake = (leadP95: number, dropped: number, throughput: number): RunResult =>
       ({ leadP95, dropped, throughput } as RunResult);
-    expect(challengeRepOk(fake(1, 0, lam0), ch, 0)).toBe(true); // честная
-    expect(challengeRepOk(fake(1, 1, lam0), ch, 0)).toBe(false); // 1 потерянная заявка — уже нет
-    expect(challengeRepOk(fake(1, 0, CHALLENGE_TH_MIN * lam0 * 0.99), ch, 0)).toBe(false); // недовыпуск
+    expect(challengeRepOk(fake(1, 0, lam0), ch, 0)).toBe(true); // honest
+    expect(challengeRepOk(fake(1, 1, lam0), ch, 0)).toBe(false); // 1 lost job — already not
+    expect(challengeRepOk(fake(1, 0, CHALLENGE_TH_MIN * lam0 * 0.99), ch, 0)).toBe(false); // under-production
     expect(challengeRepOk(fake(1e9, 0, lam0), ch, 0)).toBe(false); // SLO
   });
 
   it('порог TH калиброван: 0.93 не душит честных (min TH/λ_r=0.9695 на R=100), читы ~0.48–0.59', () => {
     expect(CHALLENGE_TH_MIN).toBe(0.93);
-    // спот-чек маржи честного решения на первых 10 сидах худшего челленджа (c2):
+    // a spot check of the honest solution's margin on the first 10 seeds of the worst challenge (c2):
     const ch = byId('c2-split-heavy');
     const net = SOLUTIONS[ch.id]!;
     for (let r = 0; r < 10; r++) {
@@ -327,7 +327,7 @@ describe('взлом-аудит-1 (CRIT): дроп-чит inputCap=0 (репли
   }, 30_000);
 });
 
-/* ── физика rework ────────────────────────────────────────────────────── */
+/* ── rework physics ────────────────────────────────────────────────────── */
 
 describe('челленджи: applyChallengePhysics', () => {
   const c3 = byId('c3-rework-margin');
@@ -341,11 +341,11 @@ describe('челленджи: applyChallengePhysics', () => {
       { to: 'S1', prob: expect.closeTo(0.2, 9) },
       { to: 'SINK', prob: expect.closeTo(0.8, 9) },
     ]);
-    expect(errorsOf(phys)).toEqual([]); // Σprob сохранился, сеть валидна
+    expect(errorsOf(phys)).toEqual([]); // Σprob is preserved, the network is valid
     const v = visitRatios(phys);
-    // мутант (петля не добавлена) дал бы v=1.0 — λ_eff не вырос бы:
+    // a mutant (the loop not added) would give v=1.0 — λ_eff would not grow:
     expect(v['S1']).toBeCloseTo(1.25, 6);
-    // вход НЕ мутирован (чистая функция):
+    // the input is NOT mutated (a pure function):
     expect(net.stations[0]!.out).toEqual([{ to: 'SINK', prob: 1 }]);
   });
 
@@ -355,18 +355,18 @@ describe('челленджи: applyChallengePhysics', () => {
   });
 });
 
-/* ── вердикт: default FAIL + решение PASS (реальный движок) ───────────── */
+/* ── verdict: default FAIL + solution PASS (the real engine) ───────────── */
 
 describe('челленджи: вердикты (DES, сокращённый R=20 — префикс полных сидов)', () => {
-  // R=20 в тестах — первые 20 из тех же 100 сидов (challengeRep(r) детерминирован
-  // по r), НЕ другая выборка. Полные 100 — тест ниже (c1 через store).
+  // R=20 in tests is the first 20 of the same 100 seeds (challengeRep(r) is deterministic
+  // in r), NOT another sample. The full 100 — the test below (c1 through the store).
   const R = 20;
 
   for (const ch of CHALLENGES) {
     it(`${ch.id}: ДЕФОЛТНАЯ стартовая сеть FAIL`, () => {
       const v = evaluateChallenge(challengeStartNet(ch), ch, { R });
       expect(v.passed).toBe(false);
-      expect(v.passRate).toBeLessThan(ch.passRate); // валится именно по SLO
+      expect(v.passRate).toBeLessThan(ch.passRate); // fails exactly on the SLO
     });
 
     it(`${ch.id}: достижимое решение PASS (и SLO, и бюджет)`, () => {
@@ -386,7 +386,7 @@ describe('челленджи: вердикты (DES, сокращённый R=20
       ],
     };
     const c2 = byId('c2-split-heavy');
-    expect(challengeIssues(oneLine, c2)).toEqual([]); // роли соблюдены — а физика нет
+    expect(challengeIssues(oneLine, c2)).toEqual([]); // the roles are respected — the physics is not
     const v = evaluateChallenge(oneLine, c2, { R });
     expect(v.passed).toBe(false);
     expect(v.passRate).toBeLessThan(0.9);
@@ -395,8 +395,8 @@ describe('челленджи: вердикты (DES, сокращённый R=20
   it('c3: ЛОВУШКА — наивный расчёт без петли (ρ=0.72, c=1) проваливается из-за λ_eff=0.9', () => {
     const naive = challengeStartNet(byId('c3-rework-margin')); // c=1
     const v = evaluateChallenge(naive, byId('c3-rework-margin'), { R });
-    expect(v.withinBudget).toBe(true); // бюджет-то ок (180 ≤ 260) —
-    expect(v.sloOk).toBe(false); //     валит именно недооценка мощности
+    expect(v.withinBudget).toBe(true); // the budget is fine (180 ≤ 260) —
+    expect(v.sloOk).toBe(false); //     it fails exactly on underestimated capacity
   });
 
   it('ДЕТЕРМИНИЗМ: два вызова evaluateChallenge → бит-в-бит одинаковый вердикт', () => {
@@ -410,8 +410,8 @@ describe('челленджи: вердикты (DES, сокращённый R=20
     const ch = byId('c1-tandem-cheap');
     const honest = SOLUTIONS[ch.id]!;
     const tampered = structuredClone(honest);
-    tampered.source.lambda = 0.05; // «подкрутил» источник — challengeIssues это ловит,
-    // но даже в обход UI вердикт обязан быть тем же (λ форсится из demand):
+    tampered.source.lambda = 0.05; // "tweaked" the source — challengeIssues catches this,
+    // but even bypassing the UI the verdict must be the same (λ is forced from demand):
     const a = challengeRep(honest, ch, 0);
     const b = challengeRep(tampered, ch, 0);
     expect(b.leadP95).toBe(a.leadP95);
@@ -420,11 +420,11 @@ describe('челленджи: вердикты (DES, сокращённый R=20
 
   it('сиды сдачи ≠ сиды обычного прогона (CHALLENGE_SEED не совпадает с дефолтом 42)', () => {
     expect(CHALLENGE_SEED).not.toBe(42);
-    expect(CHALLENGE_SEED).not.toBe(8_675_309); // и не HIDDEN тренажёра
+    expect(CHALLENGE_SEED).not.toBe(8_675_309); // and not the trainer's HIDDEN seed
   });
 });
 
-/* ── полные 100 скрытых сидов через store (ПРУФ сдачи end-to-end) ─────── */
+/* ── the full 100 hidden seeds through the store (END-TO-END proof of submission) ─────── */
 
 describe('челленджи: store.submitChallenge (полные R=100)', () => {
   beforeEach(() => {
@@ -435,21 +435,21 @@ describe('челленджи: store.submitChallenge (полные R=100)', () =>
     const ch = byId('c1-tandem-cheap');
     useSandboxStore.getState().startChallenge(ch.id);
     expect(useSandboxStore.getState().challenge?.id).toBe(ch.id);
-    // правка сети под решение — теми же экшенами, что доступны игроку:
+    // editing the network towards the solution — by the same actions available to the player:
     useSandboxStore.getState().updateStation('S1', { servers: 2 });
-    expect(useSandboxStore.getState().challenge?.id).toBe(ch.id); // челлендж жив после правки
+    expect(useSandboxStore.getState().challenge?.id).toBe(ch.id); // the challenge is alive after the edit
     await useSandboxStore.getState().submitChallenge();
     const res = useSandboxStore.getState().challengeResult;
     expect(res).not.toBeNull();
-    expect(res!.R).toBe(100); // ПОЛНЫЕ скрытые сиды
+    expect(res!.R).toBe(100); // the FULL hidden seeds
     expect(res!.passed).toBe(true);
     expect(res!.cost).toBe(200); // 100 + 2·50
     expect(res!.passRate).toBeGreaterThanOrEqual(0.9);
-    // бит-в-бит со синхронным эталоном на той же сети:
+    // bit for bit with the synchronous reference on the same network:
     const ethalon = evaluateChallenge(useSandboxStore.getState().net, ch);
     expect(res).toEqual(ethalon);
     expect(useSandboxStore.getState().message).toContain('✅ СДАНО');
-    // взлом-аудит-6: журнал пишется идемпотентно (upsert по taskId), диагноза нет
+    // the journal is written idempotently (upsert by taskId), there is no diagnosis
     expect(dbMock.upsert).toHaveBeenCalled();
     const entry = dbMock.upsert.mock.calls.at(-1)![0];
     expect(entry.taskId).toBe('sandbox-c1-tandem-cheap');
@@ -469,7 +469,7 @@ describe('челленджи: store.submitChallenge (полные R=100)', () =>
   }, 60_000);
 });
 
-/* ── store: лок источника, гард сдачи, инвалидация вердикта ───────────── */
+/* ── store: source lock, submission guard, verdict invalidation ───────────── */
 
 describe('челленджи: store-механика', () => {
   beforeEach(() => {
@@ -479,12 +479,12 @@ describe('челленджи: store-механика', () => {
   it('источник залочен при активном челлендже; exitChallenge разлочивает', () => {
     useSandboxStore.getState().startChallenge('c1-tandem-cheap');
     useSandboxStore.getState().setSource({ lambda: 2 });
-    expect(useSandboxStore.getState().net.source.lambda).toBe(0.8); // не изменился
+    expect(useSandboxStore.getState().net.source.lambda).toBe(0.8); // unchanged
     expect(useSandboxStore.getState().message).toContain('🔒');
     useSandboxStore.getState().exitChallenge();
     expect(useSandboxStore.getState().challenge).toBeNull();
     useSandboxStore.getState().setSource({ lambda: 2 });
-    expect(useSandboxStore.getState().net.source.lambda).toBe(2); // разлочен
+    expect(useSandboxStore.getState().net.source.lambda).toBe(2); // unlocked
   });
 
   it('правка сети сбрасывает challengeResult (вердикт был про другую сеть)', () => {
@@ -497,7 +497,7 @@ describe('челленджи: store-механика', () => {
 
   it('сдача с challenge-ошибками блокируется (сеть с не-ролевой станцией)', async () => {
     useSandboxStore.getState().startChallenge('c1-tandem-cheap');
-    useSandboxStore.getState().updateStation('S1', { serviceMean: 0.1 }); // вне роли
+    useSandboxStore.getState().updateStation('S1', { serviceMean: 0.1 }); // outside the role
     await useSandboxStore.getState().submitChallenge();
     expect(useSandboxStore.getState().challengeResult).toBeNull();
     expect(useSandboxStore.getState().message).toContain('⛔ Сдача невозможна');
@@ -507,7 +507,7 @@ describe('челленджи: store-механика', () => {
     useSandboxStore.getState().startChallenge('c1-tandem-cheap');
     useSandboxStore.getState().updateStation('S1', { servers: 2 });
     const p = useSandboxStore.getState().submitChallenge();
-    useSandboxStore.getState().updateStation('S1', { servers: 3 }); // между чанками
+    useSandboxStore.getState().updateStation('S1', { servers: 3 }); // between chunks
     await p;
     expect(useSandboxStore.getState().challengeResult).toBeNull();
     expect(useSandboxStore.getState().message).toContain('изменились во время сдачи');
@@ -525,14 +525,14 @@ describe('челленджи: store-механика', () => {
   });
 
   it('взлом-аудит-3: startChallenge очищает undo-стек — undo не откатывает к чужой λ', () => {
-    useSandboxStore.getState().setSource({ lambda: 3.33 }); // правка ДО челленджа → в undo-стек
+    useSandboxStore.getState().setSource({ lambda: 3.33 }); // an edit BEFORE the challenge → into the undo stack
     expect(useSandboxStore.getState().undoStack.length).toBeGreaterThan(0);
     useSandboxStore.getState().startChallenge('c1-tandem-cheap');
-    expect(useSandboxStore.getState().undoStack).toEqual([]); // ДО фикса: сеть с λ=3.33 в стеке
+    expect(useSandboxStore.getState().undoStack).toEqual([]); // BEFORE the fix: the network with λ=3.33 was in the stack
     useSandboxStore.getState().undo();
     const st = useSandboxStore.getState();
     expect(st.message).toContain('нечего');
-    expect(st.net.source.lambda).toBe(0.8); // λ demand под 🔒, не 3.33
+    expect(st.net.source.lambda).toBe(0.8); // λ of demand under 🔒, not 3.33
   });
 
   it('взлом-аудит-3 (страховка): undo при активном челлендже форсит источник из demand', () => {
@@ -541,12 +541,12 @@ describe('челленджи: store-механика', () => {
       source: { lambda: 3.33, cv: 2 },
       stations: [{ id: 'S1', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: 'SINK', prob: 1 }] }],
     };
-    useSandboxStore.setState({ undoStack: [alien] }); // симуляция дыры в обход очистки стека
+    useSandboxStore.setState({ undoStack: [alien] }); // simulating a hole that bypasses the stack cleanup
     useSandboxStore.getState().undo();
     const st = useSandboxStore.getState();
-    expect(st.net.source.lambda).toBe(0.8); // ДО фикса: 3.33 в стейте при 🔒 — UX-тупик
+    expect(st.net.source.lambda).toBe(0.8); // BEFORE the fix: 3.33 in the state under 🔒 — a UX dead end
     expect(st.net.source.cv).toBe(1);
-    // сдача не заблокирована ложным «источник залочен»:
+    // submission is not blocked by a false "the source is locked":
     expect(challengeIssues(st.net, byId('c1-tandem-cheap')).filter((t) => t.includes('залочен'))).toEqual([]);
   });
 
@@ -563,14 +563,14 @@ describe('челленджи: store-механика', () => {
     };
     await useSandboxStore.getState().loadNet('моя');
     const st = useSandboxStore.getState();
-    expect(st.challenge).toBeNull(); // ДО фикса: челлендж жил, λ=3.33 из сети под 🔒
+    expect(st.challenge).toBeNull(); // BEFORE the fix: the challenge lived on, λ=3.33 from the network under 🔒
     expect(st.challengeResult).toBeNull();
-    expect(st.net.source.lambda).toBe(3.33); // сеть загружена как есть — лок честно снят
+    expect(st.net.source.lambda).toBe(3.33); // the network is loaded as is — the lock is honestly released
     expect(st.message).toContain('челлендж закрыт');
   });
 });
 
-/* ── журнальная запись ────────────────────────────────────────────────── */
+/* ── journal entry ────────────────────────────────────────────────── */
 
 describe('челленджи: challengeJournalEntry', () => {
   it('mode=sandbox-challenge, passed/cost/passRate из вердикта, тег из челленджа', () => {
@@ -585,8 +585,8 @@ describe('челленджи: challengeJournalEntry', () => {
     expect(e.passRate).toBeCloseTo(0.97, 9);
     expect(e.principleTags).toEqual([ch.principleTag]);
     expect(e.ts).toBe(1234);
-    // взлом-аудит-6: диагноза в челлендже НЕТ — diagnosisCorrect всегда true,
-    // а не v.passed (иначе провал сборки лживо портил профиль диагностики)
+    // a challenge has NO diagnosis — diagnosisCorrect is always true,
+    // not v.passed (otherwise a failed build would falsely spoil the diagnostics profile)
     expect(e.diagnosisCorrect).toBe(true);
     const bad = challengeJournalEntry(ch, { ...v, passed: false }, 1);
     expect(bad.journal).toBe('🔴');

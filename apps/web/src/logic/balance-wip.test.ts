@@ -1,34 +1,34 @@
 /**
- * Ф51-Б4, ПОЧИНКА ПО РЕВЬЮ — «закон, который написали и не позвали».
+ * "A law that was written and never called."
  *
- * 🔴 ЧТО БЫЛО. `wipPlacementCheck` (78 строк) существовала, была описана в
- * сообщении коммита как та, «что и ловит фантомную незавершёнку», — и НЕ
- * ВЫЗЫВАЛАСЬ НИГДЕ: единственное вхождение имени во всём репозитории было её
- * собственным определением. Витрина собиралась без неё и потому не работала
- * детектором ровно там, где обещала.
+ * WHAT HAPPENED. `wipPlacementCheck` (78 lines) existed, was described as
+ * the one "that catches phantom work in progress" — and was NOT
+ * CALLED ANYWHERE: the only occurrence of the name in the whole repository was its
+ * own definition. The panel was assembled without it and so did not work
+ * as a detector exactly where it promised to.
  *
- * ПОЧЕМУ ЭТО НЕ ЛОВИЛОСЬ. Прежний «тест детектора» мутировал ОБЪЕКТ `RunResult`
- * (`{...r, abandoned: 0}`), а не движок. Порчу счётчика он ловит; порчу
- * интеграла занятости на сцене с потерями — нет, потому что при `lost > 0`
- * полная форма Литтла подменяется односторонним `L ≥ λ·W`, а оно МОНОТОННО В
- * НЕВЕРНУЮ СТОРОНУ: раздувание `L` не нарушит его никогда.
+ * WHY THIS WAS NOT CAUGHT. The earlier "detector test" mutated the `RunResult` OBJECT
+ * (`{...r, abandoned: 0}`), not the engine. It catches a corrupted counter; a corrupted
+ * occupancy integral on a scene with losses — no, because at `lost > 0`
+ * the full form of Little is replaced by the one-sided `L ≥ λ·W`, which is MONOTONE IN
+ * THE WRONG DIRECTION: inflating `L` never violates it.
  *
- * ЗАМЕР МУТАЦИЕЙ ДВИЖКА (не объекта!) — сцена NET_PATIENCE, seed 42, R=3,
- * мутация `abandonEntity`: убрано `totalInSystem--`.
+ * MEASURED BY MUTATING THE ENGINE (not the object!) — scene NET_PATIENCE, seed 42, R=3,
+ * mutation in `abandonEntity`: `totalInSystem--` removed.
  *
- * | | честный движок | мутант |
+ * | | honest engine | mutant |
  * |---|---|---|
  * | `Lsystem` | 1.205 / 1.228 / 1.218 | 1380.483 / 1322.278 / 1346.537 |
- * | шапка витрины ДО починки | «Сошлось 1 из 4» | «Сошлось 1 из 4» — 🔴 НЕТ |
- * | шапка витрины ПОСЛЕ | «Сошлось 2 из 5» | «🔴 МОДЕЛЬ ПРОТИВОРЕЧИТ СЕБЕ: 1 из 5» |
- * | строка `wip-placement` | ✅ невязка 0.00 % | 🔴 невязка 99.91 % |
+ * | panel headline BEFORE the fix | "Matched 1 of 4" | "Matched 1 of 4" — 🔴 NO |
+ * | panel headline AFTER | "Matched 2 of 5" | "🔴 THE MODEL CONTRADICTS ITSELF: 1 of 5" |
+ * | `wip-placement` row | ✅ residual 0.00 % | 🔴 residual 99.91 % |
  *
- * Замки ниже держат ДВЕ разные вещи, и обе нужны:
- *   1) ПРОВОДКА — закон входит в отчёт и доезжает до экрана (ловит рецидив
- *      «написана, но не позвана»; именно этого замка не было);
- *   2) ЛОГИКА — сам закон отличает фантомный WIP от здоровой сцены.
- * Замок (2) искажает объект результата СОЗНАТЕЛЬНО: он проверяет функцию, а не
- * доказывает DoD. Доказательство DoD — только мутация движка, её числа выше.
+ * The locks below hold TWO different things, and both are needed:
+ *   1) WIRING — the law is in the report and reaches the screen (catches a relapse of
+ *      "written but not called"; exactly this lock was missing);
+ *   2) LOGIC — the law itself tells phantom WIP from a healthy scene.
+ * Lock (2) distorts the result object DELIBERATELY: it checks the function and does not
+ * prove the requirement. Only an engine mutation proves it; its numbers are above.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -41,13 +41,13 @@ import { balanceReport } from './balance.js';
 import { BalancePanel, BalanceView } from '../components/BalancePanel.js';
 import { useSandboxStore } from '../sandbox-store.js';
 
-/** React экранирует текст — сравнивать надо с экранированным. */
+/** React escapes text — compare with the escaped form. */
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
 }
 
-/** терпение: часть заявок уходит не дождавшись — сцена С ПОТЕРЯМИ, где Литтл слеп. */
+/** patience: some jobs leave without being served — a scene WITH LOSSES, where Little is blind. */
 const NET_PATIENCE: SandboxNet = {
   source: { lambda: 0.95, cv: 1, patienceMean: 2 },
   stations: [{ id: 'S1', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: 'SINK', prob: 1 }] }],
@@ -67,48 +67,48 @@ describe('Ф51-Б4 проводка: закон размещения WIP дое�
     const rep = balanceReport(NET_PATIENCE, run(NET_PATIENCE));
     expect(rep.wip.id).toBe('wip-placement');
     expect(rep.all.map((c) => c.id)).toContain('wip-placement');
-    // «в списке» — это и «посчитано в шапке»: именно из `all` берутся 🔴/✅
+    // "in the list" also means "counted in the headline": 🔴/✅ are taken from `all`
     expect(rep.all.length).toBe(new Set(rep.all.map((c) => c.id)).size);
   });
 
   /**
-   * 🔴 ЭТОТ ЗАМОК БЫЛ СЛЕП. Он считал вхождения подстроки `rep.wip` в ИСХОДНИКЕ
-   * панели — и `{false && <LawRow c={rep.wip} />}`, и закомментированная строка
-   * давали счёт 1 и ЗЕЛЁНЫЙ. Ловилось только полное удаление имени.
+   * THIS LOCK USED TO BE BLIND. It counted occurrences of the substring `rep.wip` in the panel's
+   * SOURCE — both `{false && <LawRow c={rep.wip} />}` and a commented-out line
+   * gave a count of 1 and GREEN. Only complete removal of the name was caught.
    *
-   * Теперь панель РЕНДЕРИТСЯ (`renderToStaticMarkup`, окружение `node` это
-   * позволяет), и проверяется, что вердикт и знаменатель попали в разметку
-   * ДОСЛОВНО. Мутация `{false && …}` теперь краснит: текста в выводе нет.
+   * Now the panel is RENDERED (`renderToStaticMarkup`; the `node` environment
+   * allows it), and we check that the verdict and the denominator reach the markup
+   * VERBATIM. The mutation `{false && …}` now goes red: the text is absent from the output.
    */
   it('панель РЕНДЕРИТ эту строку — вердикт и знаменатель есть в разметке', () => {
     const rep = balanceReport(NET_PATIENCE, run(NET_PATIENCE));
     expect(rep.wip.id).toBe('wip-placement');
-    expect(rep.wip.text.length).toBeGreaterThan(40); // есть чему не доехать
+    expect(rep.wip.text.length).toBeGreaterThan(40); // there is something that could fail to arrive
 
     const html = renderToStaticMarkup(createElement(BalanceView, { rep }));
-    // текст вердикта — ДОСЛОВНО, а не «панель что-то нарисовала»
+    // the verdict text VERBATIM, not "the panel drew something"
     expect(html).toContain(escapeHtml(rep.wip.title));
     expect(html).toContain(escapeHtml(rep.wip.text));
     expect(html).toContain(escapeHtml(rep.wip.basis));
-    // соседние строки на месте — значит замок не путает «строки нет» с «панель пуста»
+    // neighbouring rows are in place — so the lock does not confuse "no row" with "an empty panel"
     expect(html).toContain(escapeHtml(rep.little.title));
     expect(html).toContain(escapeHtml(rep.flow.title));
     expect(html).toContain(escapeHtml(rep.headline));
-    // и андон покрытия тоже доезжает
+    // and the coverage andon arrives as well
     expect(html).toContain(escapeHtml(rep.andon[0]!));
   });
 
   /**
-   * 🔴 ПЕРВАЯ ВЕРСИЯ ЭТОГО ЗАМКА ПЕРЕЖИЛА МУТАЦИЮ. Она искала подстроки «запас» и
-   * «невязка» во ВСЁМ выводе — а слово «запас» стоит ещё и в тексте вердикта
-   * («Ослабленная форма… ✅ (запас 18.17%)»). Мутация «панель печатает ярлык
-   * константой» оставляла тест зелёным. Теперь ярлыки вынимаются из ТОЙ САМОЙ
-   * плашки с числом и сверяются с `gapKind` каждой строки по порядку.
+   * THE FIRST VERSION OF THIS LOCK SURVIVED A MUTATION. It looked for the label substrings (margin and
+   * residual) in the WHOLE output — and the margin word also occurs in the verdict text
+   * ("Weakened form… ✅ (margin 18.17%)"). The mutation "the panel prints the label
+   * as a constant" left the test green. Now labels are taken from THE VERY
+   * badge with the number and compared with each row's `gapKind` in order.
    */
   it('ярлык числа берётся из вердикта, а не зашит в разметку', () => {
     const rep = balanceReport(NET_PATIENCE, run(NET_PATIENCE));
     const html = renderToStaticMarkup(createElement(BalanceView, { rep }));
-    // сцена не вырождена: ярлыки на ней РАЗНЫЕ, иначе замок ничего не различает
+    // the scene is not degenerate: the labels on it are DIFFERENT, otherwise the lock distinguishes nothing
     const kinds = rep.all.map((c) => c.gapKind);
     expect(new Set(kinds).size).toBe(2);
     expect(rep.little.gapKind).toBe('запас');
@@ -139,7 +139,7 @@ describe('Ф51-Б4 логика: закон отличает фантомный 
   it('честный прогон со ЗНАЧИТЕЛЬНЫМИ потерями — сходится (потери его не ослепляют)', () => {
     const reps = run(NET_PATIENCE);
     const rep = balanceReport(NET_PATIENCE, reps);
-    // сцена обязана быть НЕ вырожденной: потери реальны, иначе замок ничего не значит
+    // the scene must NOT be degenerate: losses are real, otherwise the lock means nothing
     const lost = reps.reduce((a, r) => a + (r.abandoned ?? 0), 0);
     expect(lost).toBeGreaterThan(1000);
     expect(rep.wip.status).toBe('ok');
@@ -163,8 +163,8 @@ describe('Ф51-Б4 логика: закон отличает фантомный 
   });
 
   it('полная форма Литтла на этой сцене МОЛЧИТ — потому закон размещения и нужен', () => {
-    // это и есть корень дефекта, зафиксированный числом: при потерях `little`
-    // уходит в 🟡 и раздувание L его не трогает, а `wip` — краснеет
+    // this is the root of the defect, pinned by a number: with losses `little`
+    // goes 🟡 and inflating L does not touch it, while `wip` goes red
     const reps = run(NET_PATIENCE).map((r) => ({ ...r, Lsystem: r.Lsystem * 1000 }));
     const rep = balanceReport(NET_PATIENCE, reps);
     expect(rep.little.status).not.toBe('fail');

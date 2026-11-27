@@ -41,7 +41,7 @@ describe('Ф41: сценарии неопределённости', () => {
     expect(set.hasProvenance).toBe(false);
     expect(set.scenarios).toHaveLength(1);
     expect(set.scenarios[0]!.id).toBe('base');
-    // молчание здесь было бы враньём: отсутствие интервала читалось бы как точность
+    // silence here would be a lie: the absence of an interval would read as precision
     expect(set.notes.length).toBeGreaterThan(0);
     expect(set.notes.join(' ')).toMatch(/НЕИЗВЕСТНА/);
     expect(spreadDisclaimer(set)).toMatch(/не построен/);
@@ -58,7 +58,7 @@ describe('Ф41: сценарии неопределённости', () => {
     expect(hi.net.source.lambda).toBeCloseTo(2.75, 12);
     const tauLo = set.scenarios.find((s) => s.id === 'tau-lo')!;
     expect(tauLo.net.stations[0]!.serviceMean).toBeCloseTo(0.9, 12);
-    // угол двигает всё сразу и подписан как угол, а не как «95% худший случай»
+    // the corner moves everything at once and is labelled as a corner, not as "the 95% worst case"
     const corner = set.scenarios.find((s) => s.id === 'worst-corner')!;
     expect(corner.net.source.lambda).toBeCloseTo(2.75, 12);
     expect(corner.net.stations[0]!.serviceMean).toBeCloseTo(1.1, 12);
@@ -82,7 +82,7 @@ describe('Ф41: сценарии неопределённости', () => {
 
   it('РУЧНАЯ ПРАВКА τ отрезает его интервал — иначе сценарий двигал бы число, которого в сети нет', () => {
     const net = netWith({});
-    // пользователь поправил обслуживание руками: замер говорил 1.0, в сети 3.0
+    // the user corrected the service time by hand: the measurement said 1.0, the network has 3.0
     const edited: SandboxNet = {
       ...net,
       stations: [{ ...net.stations[0]!, serviceMean: 3 }],
@@ -90,7 +90,7 @@ describe('Ф41: сценарии неопределённости', () => {
     const set = buildScenarios(edited);
     expect(set.scenarios.map((s) => s.id)).not.toContain('tau-hi');
     expect(set.notes.join(' ')).toMatch(/τ правлено вручную у 1/);
-    // а нетронутые параметры продолжают работать
+    // and untouched parameters keep working
     expect(set.scenarios.map((s) => s.id)).toContain('lambda-hi');
   });
 
@@ -104,7 +104,7 @@ describe('Ф41: сценарии неопределённости', () => {
 
   it('округление sig4 правкой НЕ считается (иначе сценарии умирали бы всегда)', () => {
     const net = netWith({});
-    // ровно то, что делает netFromEstimates: 4 значащие цифры
+    // exactly what netFromEstimates does: 4 significant digits
     const rounded: SandboxNet = { ...net, source: { ...net.source, lambda: 2.4001 } };
     const set = buildScenarios(rounded);
     expect(set.scenarios.map((s) => s.id)).toContain('lambda-hi');
@@ -147,7 +147,7 @@ describe('Ф41 · ревью M-10/M-11/M-12: подписи не обещают 
     };
     const set = buildScenarios(net);
     const tauHi = set.scenarios.find((s) => s.id === 'tau-hi')!;
-    // сдвинуты ОБА узла — значит это двумерный угол, и так и подписано
+    // BOTH nodes are shifted — so this is a two-dimensional corner, and it is labelled so
     expect(tauHi.net.stations.map((s) => s.serviceMean)).toEqual([1.3, 1.3]);
     expect(tauHi.label).toMatch(/сдвинуты 2 узла\(ов\) СРАЗУ/);
     expect(tauHi.label).toMatch(/совместная уверенность ниже 95%/);
@@ -165,7 +165,7 @@ describe('Ф41 · ревью M-10/M-11/M-12: подписи не обещают 
     });
     const set = buildScenarios(net);
     const ids = set.scenarios.map((s) => s.id);
-    expect(ids).not.toContain('lambda-lo'); // раньше был дубль «λ 2.4 → 2.4»
+    expect(ids).not.toContain('lambda-lo'); // there used to be a duplicate "λ 2.4 → 2.4"
     expect(ids).toContain('lambda-hi');
     expect(set.notes.join(' ')).toMatch(/НЕ строится/);
   });
@@ -194,7 +194,7 @@ describe('Ф41 · ревью M-10/M-11/M-12: подписи не обещают 
     expect(sh('cv-hi')).toEqual(['cv «S1» → 1.5', 'cv входа → 1.15']);
     expect(sh('worst-corner')).toEqual(['λ → 3.4', 'τ «S1» → 1.5', 'cv «S1» → 1.5', 'cv входа → 1.15']);
     for (const s of set.scenarios) for (const t of s.shifts) expect(t).not.toMatch(/\.\d*0(?!\d)/);
-    // округление — то же, что у toFixed: 4 знака (λ, τ) и 3 (cv); меняется только запись
+    // rounding is the same as toFixed: 4 digits (λ, τ) and 3 (cv); only the notation changes
     expect(shiftNum(3.123456, 4)).toBe('3.1235');
     expect(shiftNum(1.23456, 3)).toBe('1.235');
     expect(shiftNum(2, 4)).toBe('2');
