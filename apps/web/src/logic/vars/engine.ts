@@ -1,14 +1,14 @@
 /**
- * ВЫЧИСЛИТЕЛЬ ПЕРЕМЕННЫХ — сборка модулей в одну модель.
+ * VARIABLE ENGINE: assembles the modules into one model.
  *
- *   каталог паспортов + сеть  → экземпляры (переменная × цель области),
- *   формулы                   → разбор, проверка единиц, пути по связям,
- *   ссылки                    → граф зависимостей → порядок пересчёта,
- *   вводы (layerValues, 'vars') → значения в канонических единицах,
- *   изменился ввод            → пересчитываются только зависимые.
+ *   catalog of definitions + net → instances (variable × scope target),
+ *   formulas                  → parsing, unit check, paths along relations,
+ *   references                → dependency graph → recomputation order,
+ *   inputs (layerValues, 'vars') → values in canonical units,
+ *   an input changed          → only its dependents are recomputed.
  *
- * Числа внутри — в КАНОНИЧЕСКИХ единицах (час, деньги, шт, чел); наружу —
- * в единице паспорта. Чистые функции: без React, стора и DOM.
+ * Numbers are in CANONICAL units inside (hour, money, piece, person) and in the
+ * declared unit outside. Pure functions: no React, store or DOM.
  */
 import type { SandboxNet } from '../sandbox.js';
 import type { LayerValues, LayerFields } from '../layers/types.js';
@@ -27,12 +27,12 @@ import { duplicateGroups, strictList, type DuplicateGroup, type StrictGroup } fr
 
 const verr = (code: VarError['code'], message: string): VarError => ({ code, message });
 
-/* ── связи: как область меняется при переходе ─────────────────────────── */
+/* ── relations: how the scope changes on a transition ─────────────────── */
 
 /**
- * Таблица связей — объекты БЕЗ прототипа и чтение только собственных ключей:
- * `toString`, `valueOf`, `hasOwnProperty` как «связь» раньше возвращали
- * функцию, и следующий сегмент пути ронял весь экран (аудит фазы 3).
+ * The relation table uses prototype-less objects and reads own keys only:
+ * `toString`, `valueOf`, `hasOwnProperty` as a "relation" used to return a
+ * function, and the next path segment crashed the whole screen.
  */
 const table = (o: Record<string, VarScope>): Record<string, VarScope> => Object.assign(Object.create(null) as Record<string, VarScope>, o);
 const TRANSITIONS: Record<VarScope, Record<string, VarScope>> = {
@@ -43,7 +43,7 @@ const TRANSITIONS: Record<VarScope, Record<string, VarScope>> = {
   period: table({}),
 };
 
-/** Куда ведёт связь из области; `system`/`period` доступны отовсюду. */
+/** Where a relation leads from a scope; `system`/`period` are reachable from anywhere. */
 export function transition(scope: VarScope, relation: string): VarScope | null {
   if (relation === 'system') return 'system';
   if (relation === 'period') return 'period';
@@ -51,14 +51,14 @@ export function transition(scope: VarScope, relation: string): VarScope | null {
   return Object.prototype.hasOwnProperty.call(t, relation) ? t[relation]! : null;
 }
 
-/** Предохранители пересчёта: переходов по связям в одном пути и целей на одну ссылку. */
+/** Recomputation safeguards: relation hops in one path and targets per reference. */
 export const MAX_PATH_HOPS = 6;
 export const MAX_FANOUT = 2000;
 
 /**
- * Статическая проверка пути: какая переменная в конце и в какой области.
- * `step_time` из формулы узла — переменная той же области или системы;
- * `performer.rate` — через связь. Не зависит от сети.
+ * Static path check: which variable is at the end and in which scope.
+ * `step_time` in a node formula is a variable of the same scope or of the system;
+ * `performer.rate` goes through a relation. Independent of the net.
  */
 export function resolvePathStatic(
   scope: VarScope,
@@ -81,7 +81,7 @@ export function resolvePathStatic(
     cur = next;
   }
   if (def.scope === cur) return { def, scope: cur };
-  // голая ссылка на переменную системы из любой области — удобство: «system.» не обязателен
+  // a bare reference to a system variable from any scope is a convenience: "system." is optional
   if (path.length === 1 && def.scope === 'system') return { def, scope: 'system' };
   return verr(
     'unknown-relation',
@@ -89,13 +89,13 @@ export function resolvePathStatic(
   );
 }
 
-/* ── вводы: кодирование в поля хранилища значений ─────────────────────── */
+/* ── inputs: encoding into value-store fields ─────────────────────────── */
 
 /**
- * Ввод хранится в `layerValues` (пространство 'vars', цель = узел/ребро/человек
- * /@system/@period) полем с именем переменной и JSON-строкой записи. Так
- * значения переменных получают весь жизненный цикл значений слоёв: 💾/📂,
- * откат, черновик, отсечение пропавших целей.
+ * An input is stored in `layerValues` (namespace 'vars', target = node/edge/person
+ * /@system/@period) as a field named after the variable holding the record as a JSON string. This
+ * gives variable values the full life cycle of layer values: save/load,
+ * rollback, draft, pruning of vanished targets.
  */
 export function encodeInput(rec: InputRecord): string {
   return JSON.stringify(rec);
@@ -120,10 +120,10 @@ function validValue(v: unknown): v is VarValue {
 }
 
 /**
- * Запись ввода в ЕДИНИЦЕ ПАСПОРТА. Введена в другой единице того же измерения
- * → все числа (три точки, снимки) переводятся; другое измерение → null (число
- * не перевести, ввести заново). Нужно редактору: правка ОДНОЙ точки не должна
- * переинтерпретировать соседние (повторный аудит фазы 3, В1).
+ * The input record in the DECLARED UNIT. Entered in another unit of the same dimension
+ * → all numbers (three points, snapshots) are converted; another dimension → null (the number
+ * cannot be converted and must be re-entered). The editor needs this: editing ONE point must
+ * not reinterpret the neighboring ones.
  */
 export function recordInUnit(rec: InputRecord, unitText: string): InputRecord | null {
   if (rec.unit === undefined || rec.unit === unitText) return { ...rec, unit: unitText };
@@ -140,12 +140,12 @@ export function recordInUnit(rec: InputRecord, unitText: string): InputRecord | 
   return { ...rec, value, unit: unitText };
 }
 
-/** Новое значение ввода: всегда с единицей паспорта в момент ввода. */
+/** New input value: always with the declared unit at the time of input. */
 export function withValue(rec: InputRecord | undefined, unitText: string, value: VarValue): InputRecord {
   return { value, sources: rec?.sources ?? [], unit: unitText, ...(rec?.decided ? { decided: true } : {}) };
 }
 
-/** Разбор записи ввода; битая запись → null (значение считается отсутствующим). */
+/** Parses an input record; a corrupted record → null (the value counts as missing). */
 export function decodeInput(raw: unknown): InputRecord | null {
   if (typeof raw !== 'string') return null;
   let o: unknown;
@@ -162,7 +162,7 @@ export function decodeInput(raw: unknown): InputRecord | null {
   };
 }
 
-/** Все вводы системы: ключ экземпляра → запись. */
+/** All inputs of a system: instance key → record. */
 export function inputsOf(values: LayerValues, systemId: string): Map<string, InputRecord> {
   const out = new Map<string, InputRecord>();
   for (const [k, fields] of Object.entries(values)) {
@@ -170,40 +170,40 @@ export function inputsOf(values: LayerValues, systemId: string): Map<string, Inp
     if (p === null || p.layer !== 'vars') continue;
     for (const [varId, raw] of Object.entries(fields as LayerFields)) {
       const rec = decodeInput(raw);
-      // битая СВОЯ запись — не «значения нет»: иначе её молча подменило бы умолчание
+      // a corrupted OWN record is not "no value": otherwise the default would silently replace it
       out.set(instKey({ varId, target: p.targetId }), rec ?? { value: { kind: 'number', value: Number.NaN }, sources: [], broken: true });
     }
   }
   return out;
 }
 
-/* ── модель ────────────────────────────────────────────────────────────── */
+/* ── model ─────────────────────────────────────────────────────────────── */
 
 export interface VarModel {
   defs: Map<string, VarDef>;
   units: Map<string, Unit>;
-  /** ошибки паспорта: единица не разбирается, формула не проходит разбор/единицы */
+  /** definition errors: the unit does not parse, the formula fails parsing/unit check */
   defErrors: Map<string, VarError>;
   asts: Map<string, Ast>;
-  /** «приток − отток» накопителей (план §5): varId → разобранная формула */
+  /** "inflow − outflow" of stocks: varId → parsed formula */
   flowAsts: Map<string, Ast>;
-  /** от чего зависит поток экземпляра-накопителя (для петель через накопитель) */
+  /** what the flow of a stock instance depends on (for loops through a stock) */
   flowDeps: Map<string, string[]>;
   formulaKeys: Map<string, string>;
-  /** все экземпляры в этой сети */
+  /** all instances in this net */
   instances: string[];
   instanceSet: Set<string>;
-  /** ошибки разрешения путей экземпляра (связь пуста/неоднозначна считается при вычислении) */
+  /** path resolution errors of an instance (an empty/ambiguous relation is detected at evaluation) */
   deps: Map<string, string[]>;
   steps: PlanStep[];
   stocks: Set<string>;
-  /** путь из экземпляра → ключи целевых экземпляров */
+  /** path from an instance → keys of the target instances */
   resolve(scope: VarScope, target: string, path: string[]): string[] | VarError;
 }
 
 /**
- * Объявленная точность переменной в КАНОНЕ: своя (`precision`, в единице паспорта) или
- * умолчание единицы (денежная сумма — 0.01). Нет — undefined (решение владельца 30.09).
+ * Declared precision of a variable in CANONICAL units: its own (`precision`, in the declared unit) or
+ * the unit default (a money amount: 0.01). None → undefined.
  */
 export function canonStep(def: VarDef, unit: Unit | undefined): number | undefined {
   if (unit === undefined) return undefined;
@@ -246,7 +246,7 @@ export function buildModel(vars: VarDef[], net: SandboxNet): VarModel {
       formulaKeys.set(v.id, formulaKey(res.ast));
     }
   }
-  // поток накопителя: только у role 'stock'; единица — «накопитель / время» (громко, если нет)
+  // stock flow: only for role 'stock'; the unit is "stock / time" (loud if it is not)
   for (const v of vars) {
     if (v.flow === undefined || defErrors.has(v.id)) continue;
     if (v.role !== 'stock') { defErrors.set(v.id, verr('parse', `«${v.name}»: поток («приток − отток») бывает только у накопителя`)); continue; }
@@ -289,8 +289,8 @@ export function buildModel(vars: VarDef[], net: SandboxNet): VarModel {
   const flowDeps = new Map<string, string[]>();
   const stocks = new Set<string>();
   for (const v of vars) {
-    // ЗНАЧЕНИЕ ПО УМОЛЧАНИЮ (решение владельца 29.09): ввод, заданный у системы, действует
-    // для ВСЕХ целей переменной, пока у цели нет своего — одно значение, а не копия на каждом узле
+    // DEFAULT VALUE: an input set at the system applies to ALL targets
+    // of the variable until a target has its own: one value, not a copy on every node
     for (const t of targetsOfScope(net, v.scope)) {
       const key = instKey({ varId: v.id, target: t });
       instances.push(key);
@@ -334,19 +334,19 @@ function refPaths(ast: Ast): string[][] {
   return out;
 }
 
-/* ── пересчёт ──────────────────────────────────────────────────────────── */
+/* ── recomputation ─────────────────────────────────────────────────────── */
 
 export interface ComputeOpts {
   prev?: Map<string, Val>;
-  /** ключи вводов, которые изменились: пересчитываются только они и зависимые */
+  /** keys of the inputs that changed: only they and their dependents are recomputed */
   changed?: string[];
-  /** подмена вводов (Монте-Карло): ключ → значение в ЕДИНИЦЕ ПАСПОРТА */
+  /** input overrides (Monte Carlo): key → value in the DECLARED UNIT */
   overrides?: Map<string, number>;
-  /** подмена вводов в КАНОНЕ (шаги динамики: состояние накопителя уже канон — без пересчёта единиц записи) */
+  /** input overrides in CANONICAL units (dynamics steps: the stock state is already canonical, no conversion from the record's unit) */
   canonOverrides?: Map<string, number>;
 }
 
-/** Значения всех экземпляров в КАНОНИЧЕСКИХ единицах. */
+/** Values of all instances in CANONICAL units. */
 export function computeAll(model: VarModel, inputs: Map<string, InputRecord>, opts: ComputeOpts = {}): Map<string, Val> {
   const compute = (key: string, get: (k: string) => Val): Val => computeKey(model, inputs, opts, key, get);
   const changed = opts.changed === undefined ? undefined : expandDefaults(model, opts.changed);
@@ -356,7 +356,7 @@ export function computeAll(model: VarModel, inputs: Map<string, InputRecord>, op
   });
 }
 
-/** Выражение экземпляра по значениям `get` (каноническим): формула или поток накопителя. */
+/** An instance expression over `get` values (canonical): a formula or a stock flow. */
 function evalAst(model: VarModel, ast: Ast, key: string, get: (k: string) => Val): number | VarError {
   const { varId, target } = parseInstKey(key);
   const def = model.defs.get(varId)!;
@@ -386,15 +386,15 @@ function evalAst(model: VarModel, ast: Ast, key: string, get: (k: string) => Val
 }
 
 /**
- * Формула экземпляра БЕЗ приведения к точности (пробный сдвиг: копеечная сетка съела бы
- * малый сдвиг и дала знак 0). Ввод — undefined (не формула).
+ * An instance formula WITHOUT rounding to precision (probing shift: a cent grid would swallow
+ * a small shift and give sign 0). An input → undefined (not a formula).
  */
 export function evalFormulaRaw(model: VarModel, key: string, get: (k: string) => Val): number | VarError | undefined {
   const ast = model.asts.get(parseInstKey(key).varId);
   return ast === undefined ? undefined : evalAst(model, ast, key, get);
 }
 
-/** Поток накопителя («приток − отток», канон: единица накопителя за час). Нет потока — undefined. */
+/** Stock flow ("inflow − outflow", canonical: stock unit per hour). No flow → undefined. */
 export function evalFlow(model: VarModel, key: string, get: (k: string) => Val): number | VarError | undefined {
   const ast = model.flowAsts.get(parseInstKey(key).varId);
   return ast === undefined ? undefined : evalAst(model, ast, key, get);
@@ -408,12 +408,12 @@ function computeKey(model: VarModel, inputs: Map<string, InputRecord>, opts: Com
     if (err !== undefined) return err;
     const unit = model.units.get(varId)!;
     if (def.kind === 'input') {
-      // ревью петель (HIGH): подмена в каноне — раньше состояние делилось на масштаб паспорта и
-      // умножалось на масштаб ЕДИНИЦЫ ЗАПИСИ («т» при паспорте «кг» — ×1000 молча)
+      // the override is canonical: earlier the state was divided by the declared unit's scale and
+      // multiplied by the scale of the RECORD'S UNIT («т» with a declared «кг» was silently ×1000)
       const co = opts.canonOverrides?.get(key);
       if (co !== undefined) return co;
-      // своё значение цели; нет — значение по умолчанию (у системы) — решение владельца 29.09
-      // цель вне области переменной (сток, источник — через «to.x» с ребра) — переменной там нет
+      // the target's own value; if none, the default value (at the system).
+      // A target outside the variable's scope (sink, source, reached via "to.x" from an edge) has no such variable
       if (!model.instanceSet.has(key) && target !== SYSTEM_DEFAULT) {
         return verr('missing-input', `у «${target}» нет переменной «${def.name}» (цель вне области «${def.scope}»)`);
       }
@@ -421,8 +421,8 @@ function computeKey(model: VarModel, inputs: Map<string, InputRecord>, opts: Com
       const srcKey = own || !INHERITS.has(def.scope) ? key : defaultKeyOf(varId);
       const rec = inputs.get(srcKey);
       if (rec?.broken === true) return verr('parse', `«${def.name}» у «${target}»: запись значения повреждена — введи заново`);
-      // число вводится в единице, что стояла в паспорте В МОМЕНТ ВВОДА: смена единицы
-      // паспорта не переинтерпретирует старые числа (аудит фазы 3: «мин»→«ч» ×60 молча)
+      // a number is entered in the unit that was declared AT THE TIME OF INPUT: changing the declared
+      // unit does not reinterpret old numbers («мин»→«ч» would silently be ×60)
       const inUnit = rec?.unit !== undefined ? parseUnit(rec.unit) : unit;
       if (isUnitErr(inUnit)) return inUnit;
       if (!sameDims(inUnit.dims, unit.dims)) {
@@ -435,35 +435,35 @@ function computeKey(model: VarModel, inputs: Map<string, InputRecord>, opts: Com
           ? `«${def.name}» у «${target}»: нет значения`
           : `«${def.name}» у «${target}»: нет значения — ни своего, ни по умолчанию`);
       }
-      // ввод приводится к точности, ОБЪЯВЛЕННОЙ у переменной (решение владельца 30.09): 36.004 при
-      // «до сотых» — 36. Только одно число в единице паспорта: введённое в прежней единице не
-      // переинтерпретируется (3 мин при паспорте «ч, 0.1» стали бы 6 мин), три точки — как у
-      // Монте-Карло (иначе точка и P50 расходились); умолчание единицы ввод не трогает
+      // input is rounded to the precision DECLARED for the variable: 36.004 at
+      // "hundredths" is 36. Only a single number in the declared unit: one entered in a former unit is not
+      // reinterpreted (3 min with a declared "h, 0.1" would become 6 min); three points are treated as in
+      // Monte Carlo (otherwise the point and P50 diverged); the unit default does not touch input
       const v = pointValue(rec.value) * inUnit.scale;
       const onGrid = def.precision !== undefined && rec.value.kind === 'number' && (rec.unit === undefined || rec.unit === def.unit);
       return onGrid && Number.isFinite(v) ? toGrid(v / unit.scale, def.precision!) * unit.scale : v;
     }
     const out = evalAst(model, model.asts.get(varId)!, key, get);
-    // результат формулы — к её точности (решение владельца 30.09, вопрос 29, вариант 2): объявленной
-    // у переменной или денежного итога — деньги и деньги за период (У2, 29.09) — до сотых. Закрывает
-    // то, что «+ − ×» точно не считают: деление и пересчёт единиц (₾/мес через канон ₾/ч). Входы в
-    // середине цепочки не округляются; цены за штуку, прочие единицы без объявленной точности не
-    // трогаются: 0.0045 ₾/шт остаётся 0.0045
+    // a formula result is rounded to its precision: the one declared
+    // for the variable, or for a money total (money and money per period) hundredths. This covers
+    // what "+ − ×" cannot compute exactly: division and unit conversion (₾/month via the canonical ₾/h). Inputs in
+    // the middle of a chain are not rounded; prices per piece and other units without a declared precision are
+    // left alone: 0.0045 ₾/piece stays 0.0045
     if (typeof out !== 'number') return out;
     const prec = formulaPrecision(def, unit);
     return prec !== undefined ? toGrid(out / unit.scale, prec) * unit.scale : out;
   }
 }
 
-/** Ключ значения по умолчанию переменной. */
+/** Key of a variable's default value. */
 export function defaultKeyOf(varId: string): string {
   return instKey({ varId, target: SYSTEM_DEFAULT });
 }
 
 /**
- * Поменялось значение по умолчанию → «поменялись» все экземпляры переменной
- * (без своего значения они читают умолчание; со своим — пересчёт ничего не меняет).
- * Умолчание — не узел графа: иначе его отсутствие блокировало бы цели со своим значением.
+ * The default value changed → all instances of the variable "changed"
+ * (those without their own value read the default; for those with one, recomputation changes nothing).
+ * The default is not a graph node: otherwise its absence would block targets that have their own value.
  */
 function expandDefaults(model: VarModel, changed: string[]): string[] {
   const out = new Set(changed);
@@ -476,13 +476,13 @@ function expandDefaults(model: VarModel, changed: string[]): string[] {
   return [...out];
 }
 
-/** Цель значения по умолчанию — та же, что у области «система». */
+/** The target of a default value is the same as for the "system" scope. */
 export const SYSTEM_DEFAULT = '@system';
 
-/** Области, которые берут значение по умолчанию у системы (решение владельца 29.09: узел, ребро, человек). */
+/** Scopes that take the default value from the system (node, edge, person). */
 export const INHERITS: ReadonlySet<VarScope> = new Set<VarScope>(['node', 'edge', 'person']);
 
-/** Значение экземпляра взято по умолчанию (своего у цели нет)? */
+/** Is the instance value taken from the default (the target has none of its own)? */
 export function isInherited(model: VarModel, inputs: Map<string, InputRecord>, key: string): boolean {
   const { varId, target } = parseInstKey(key);
   const def = model.defs.get(varId);
@@ -491,9 +491,9 @@ export function isInherited(model: VarModel, inputs: Map<string, InputRecord>, k
 }
 
 /**
- * Точность результата формулы: объявленная у переменной, иначе у денег и денег за период
- * (₾, ₾/мес, ₾/год, ₾/ч… — решение владельца 29.09, У2) — до копеек. Цена за штуку, ставки
- * «на единицу чего-то» и прочие единицы — без умолчания.
+ * Precision of a formula result: the one declared for the variable, otherwise for money and money per
+ * period (₾, ₾/month, ₾/year, ₾/h…) hundredths. A price per piece, rates
+ * "per unit of something" and other units have no default.
  */
 export function formulaPrecision(def: VarDef, unit: Unit): number | undefined {
   if (def.precision !== undefined) return def.precision;
@@ -501,14 +501,14 @@ export function formulaPrecision(def: VarDef, unit: Unit): number | undefined {
 }
 
 /**
- * Канон → единица паспорта (показ, Монте-Карло, история версий — одно правило).
+ * Canonical → declared unit (display, Monte Carlo, version history share one rule).
  */
 function toPassport(model: VarModel, varId: string, u: Unit, v: number): number {
   const x = v / u.scale;
-  // решение 29 (утро 29.09): значение на сетке точности хранится в каноне (₾/мес → через ₾/ч), и
-  // обратный пересчёт даёт хвост: 25.32 ₾/мес при паспорте «₾/год, 0.01» было 303.8399999999999.
-  // Снимается только хвост пересчёта (≤ 1e-14 относительно, пересчёт даёт единицы ulp ≈ 1e-16):
-  // честное число вне сетки не трогается и на миллиардах (допуск 1e-9 округлял бы уже от 5 млн)
+  // a value on the precision grid is stored in canonical units (₾/month → via ₾/h), and
+  // converting back leaves a tail: 25.32 ₾/month with a declared "₾/year, 0.01" was 303.8399999999999.
+  // Only the conversion tail is removed (≤ 1e-14 relative; conversion yields a few ulp ≈ 1e-16):
+  // an honest off-grid number is left alone even in the billions (a 1e-9 tolerance would round from 5 million up)
   const def = model.defs.get(varId);
   const prec = def === undefined ? undefined : def.kind === 'formula' ? formulaPrecision(def, u) : def.precision;
   if (prec === undefined || !Number.isFinite(x)) return x;
@@ -516,7 +516,7 @@ function toPassport(model: VarModel, varId: string, u: Unit, v: number): number 
   return Math.abs(x - q) <= 1e-14 * Math.abs(x) ? q : x;
 }
 
-/** Значение экземпляра в ЕДИНИЦЕ ПАСПОРТА. */
+/** Instance value in the DECLARED UNIT. */
 export function displayOf(model: VarModel, key: string, vals: Map<string, Val>): Computed {
   const v = vals.get(key);
   if (v === undefined) return { ok: false, error: verr('missing-input', 'не посчитано') };
@@ -527,22 +527,22 @@ export function displayOf(model: VarModel, key: string, vals: Map<string, Val>):
   return { ok: true, value: toPassport(model, varId, u, v) };
 }
 
-/** Какие ключи вводов изменились между двумя наборами (для пересчёта «только зависимых»). */
+/** Which input keys changed between two sets (for "dependents only" recomputation). */
 export function changedInputs(a: Map<string, InputRecord>, b: Map<string, InputRecord>): string[] {
   const out: string[] = [];
-  // сравнивается ВСЁ, что влияет на число: значение, единица ввода, повреждённость (ревью, С-Г)
+  // EVERYTHING that affects the number is compared: value, input unit, corruption flag
   const sig = (r: InputRecord | undefined): string => (r === undefined ? '' : JSON.stringify([r.value, r.unit ?? null, r.broken ?? false]));
   for (const [k, v] of b) if (sig(a.get(k)) !== sig(v)) out.push(k);
   for (const k of a.keys()) if (!b.has(k)) out.push(k);
   return out;
 }
 
-/* ── три точки → Монте-Карло ───────────────────────────────────────────── */
+/* ── three points → Monte Carlo ────────────────────────────────────────── */
 
 /**
- * P50/P90 экземпляра: вводы-диапазоны среди его зависимостей разыгрываются
- * треугольным распределением, пересчитывается только зависимое. Результат —
- * в единице паспорта.
+ * P50/P90 of an instance: range inputs among its dependencies are drawn from
+ * the triangular distribution; only dependents are recomputed. The result is
+ * in the declared unit.
  */
 export function monteCarloFor(
   model: VarModel,
@@ -556,9 +556,9 @@ export function monteCarloFor(
 }
 
 /**
- * Фаза 5а: подготовка МК — какие вводы разыгрываются и сами выборки (тот же ГСЧ,
- * что был). Вычисление выборки — `evalSample`; его можно выполнить по кускам в
- * воркерах (`evalMonteCarloChunk`) — свод по индексам тот же до бита.
+ * Monte Carlo preparation: which inputs are drawn, and the draws themselves (the same RNG
+ * as before). A draw is evaluated by `evalSample`; it can run in chunks in
+ * workers (`evalMonteCarloChunk`), and the summary over indices is bit-identical.
  */
 export function prepareMonteCarlo(
   model: VarModel,
@@ -568,7 +568,7 @@ export function prepareMonteCarlo(
 ): { result: MonteCarloResult | VarError } | { xs: Array<Record<string, number> | null>; evalSample: (x: Record<string, number>) => number | VarError } {
   const ranged: Record<string, Range3> = {};
   for (const k of [...dependencies(model.deps, key), key]) {
-    // вход без своего значения читает умолчание — разыгрывается умолчание
+    // an input without its own value reads the default, so the default is drawn
     const d = model.defs.get(parseInstKey(k).varId);
     const src = inputs.has(k) || d === undefined || !INHERITS.has(d.scope) ? k : defaultKeyOf(d.id);
     const rec = inputs.get(src);
@@ -577,7 +577,7 @@ export function prepareMonteCarlo(
   const varId = parseInstKey(key).varId;
   const u = model.units.get(varId);
   if (u === undefined) return { result: verr('parse', 'единица не разобрана') };
-  // ревью утра 29.09: выборки — по тому же правилу, что показ (P50 30.960000000000004 при показе 30.96)
+  // draws follow the same rule as display (P50 was 30.960000000000004 while 30.96 was displayed)
   const pass = (v: number): number => toPassport(model, varId, u, v);
   if (Object.keys(ranged).length === 0) {
     const v = computeAll(model, inputs).get(key);
@@ -588,7 +588,7 @@ export function prepareMonteCarlo(
   const evalSample = (x: Record<string, number>): number | VarError => {
     base ??= computeAll(model, inputs);
     const vals = computeAll(model, inputs, { prev: base, changed: Object.keys(x), overrides: new Map(Object.entries(x)) });
-    // (умолчания в changed разворачиваются в экземпляры — expandDefaults)
+    // (defaults in changed are expanded into instances by expandDefaults)
     const v = vals.get(key);
     if (v === undefined) return verr('missing-input', 'не посчитано');
     return isVarError(v) ? v : pass(v);
@@ -596,7 +596,7 @@ export function prepareMonteCarlo(
   return { xs: sampleMonteCarloInputs(ranged, { n: opts.n ?? 2000, seed: opts.seed ?? 1 }), evalSample };
 }
 
-/** Кусок выборок МК — самодостаточно (модель строится заново): для воркера. */
+/** A chunk of Monte Carlo draws, self-contained (the model is rebuilt): for a worker. */
 export interface McChunk {
   defs: VarDef[];
   net: SandboxNet;
@@ -613,10 +613,10 @@ export function evalMonteCarloChunk(c: McChunk): Array<number | VarError | null>
   return c.xs.map((x) => (x === null ? null : prep.evalSample(x)));
 }
 
-/** Исполнитель кусков МК: главный поток или воркеры. */
+/** Executor of Monte Carlo chunks: the main thread or workers. */
 export interface McExecutor {
   readonly parallel: number;
-  /** `signal` — отмена кусков, ещё не ушедших в работу (правка вводов посреди расчёта) */
+  /** `signal` cancels chunks not yet started (inputs edited mid-computation) */
   evalChunk(c: McChunk, signal?: AbortSignal): Promise<Array<number | VarError | null>>;
 }
 
@@ -630,8 +630,8 @@ export const syncMcExecutor: McExecutor = {
 };
 
 /**
- * МК экземпляра — выборки разыграны здесь, считаются кусками по исполнителю
- * (воркеры). Результат равен `monteCarloFor` до бита (замок в тесте).
+ * Monte Carlo for an instance: the draws are made here and evaluated in chunks by the executor
+ * (workers). The result is bit-identical to `monteCarloFor` (locked by a test).
  */
 export async function monteCarloParallel(
   defs: VarDef[],
@@ -653,7 +653,7 @@ export async function monteCarloParallel(
   return summarizeMonteCarlo(ys.flat());
 }
 
-/* ── «от чего зависит, что от неё меняется, в каких слоях» ─────────────── */
+/* ── "what it depends on, what changes because of it, in which layers" ── */
 
 const varOf = (k: string): string => parseInstKey(k).varId;
 
@@ -677,13 +677,13 @@ export function varDependents(model: VarModel, varId: string): string[] {
   return [...out].sort();
 }
 
-/** Слои, которых касается переменная — её собственные и всех, что от неё меняются. */
+/** Layers the variable touches: its own and those of everything that changes because of it. */
 export function varLayers(model: VarModel, varId: string): string[] {
   const ids = [varId, ...varDependents(model, varId)];
   return [...new Set(ids.flatMap((id) => model.defs.get(id)?.layers ?? []))].sort();
 }
 
-/* ── дубли и строгий список ────────────────────────────────────────────── */
+/* ── duplicates and the strict list ────────────────────────────────────── */
 
 const dimsKeyOf = (model: VarModel, id: string): string => {
   const u = model.units.get(id);
@@ -701,5 +701,5 @@ export function modelStrictList(model: VarModel): StrictGroup<{ id: string; name
   return strictList([...model.defs.values()].map((v) => ({ id: v.id, name: v.name, scope: v.scope, dimsKey: dimsKeyOf(model, v.id) })));
 }
 
-/** Уверенность ввода: из источников (черновик / подтверждено / решено). */
+/** Input confidence: from the sources (draft / confirmed / decided). */
 export { confidenceOf };

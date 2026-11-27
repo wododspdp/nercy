@@ -1,17 +1,17 @@
 /**
- * СВЯЗИ МОДЕЛИ ДЛЯ ФОРМУЛ — по ним формула «ходит»: `performer.rate`,
+ * MODEL RELATIONS FOR FORMULAS: a formula navigates along them: `performer.rate`,
  * `next.step_time`, `system.fx_rate`.
  *
- * Связи выводятся из графа `SandboxNet`, а не хранятся отдельно: граф — один
- * источник правды о том, кто за кем и кто что делает.
+ * Relations are derived from the `SandboxNet` graph rather than stored separately: the graph is
+ * the single source of truth about what follows what and who does what.
  *
- *   узел   → performer : люди пула с навыком на этой станции (ResourceCfg.skills)
- *   узел   → next / prev : узлы ниже / выше по рёбрам
- *   узел   → out / in  : рёбра из / в узел (id ребра «откуда>куда»)
- *   ребро  → from / to : узлы концов ребра
- *   человек→ stations  : станции, где у человека есть навык
- *   любая  → system    : '@system'
- *   любая  → period    : '@period'
+ *   node   → performer : pool people with a skill for this station (ResourceCfg.skills)
+ *   node   → next / prev : nodes downstream / upstream along the edges
+ *   node   → out / in  : edges out of / into the node (edge id is "from>to")
+ *   edge   → from / to : the nodes at the ends of the edge
+ *   person → stations  : stations where the person has a skill
+ *   any    → system    : '@system'
+ *   any    → period    : '@period'
  */
 import type { SandboxNet } from '../sandbox.js';
 import { SYSTEM_TARGET, PERIOD_TARGET, edgeTargetsOf, parseEdgeTargetId } from '../layers/system.js';
@@ -21,7 +21,7 @@ const edgesOf = edgeTargetsOf;
 
 const uniq = (xs: string[]): string[] => [...new Set(xs)];
 
-/** Имена связей по области — для подсказок редактора и сообщений об ошибке. */
+/** Relation names per scope, for editor hints and error messages. */
 export const RELATION_NAMES: Record<VarScope, string[]> = {
   node: ['performer', 'next', 'prev', 'out', 'in', 'system', 'period'],
   edge: ['from', 'to', 'system', 'period'],
@@ -51,7 +51,7 @@ export function netRelations(net: SandboxNet): Relations {
         if (e !== null && relation === 'from') return { scope: 'node', targets: [e.from] };
         if (e !== null && relation === 'to') return { scope: 'node', targets: [e.to] };
       }
-      // (11) из системы — ко всем узлам, людям, рёбрам: «итог по всем узлам» = sum(nodes.x)
+      // from the system to all nodes, people and edges: "total over all nodes" = sum(nodes.x)
       if (scope === 'system') {
         if (relation === 'nodes') return { scope: 'node', targets: targetsOfScope(net, 'node') };
         if (relation === 'people') return { scope: 'person', targets: targetsOfScope(net, 'person') };
@@ -66,7 +66,7 @@ export function netRelations(net: SandboxNet): Relations {
   };
 }
 
-/** Все цели области в этой сети — где у переменной области `scope` есть экземпляр. */
+/** All targets of a scope in this net: where a variable of scope `scope` has an instance. */
 export function targetsOfScope(net: SandboxNet, scope: VarScope): string[] {
   switch (scope) {
     case 'node': return [

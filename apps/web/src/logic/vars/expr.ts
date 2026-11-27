@@ -1,25 +1,25 @@
 /**
- * ФОРМУЛЫ ПЕРЕМЕННЫХ: безопасный разборщик и вычислитель (контракт — ./types.ts).
+ * VARIABLE FORMULAS: a safe parser and evaluator (contract: ./types.ts).
  *
- * НИКАКОГО eval / new Function / import(): свой токенизатор + Pratt-разборщик,
- * вычисление обходом дерева. Функции — только из белого списка builtins.ts,
- * имена ищутся по СОБСТВЕННЫМ ключам; идентификаторы `__proto__`, `constructor`,
- * `prototype` запрещены на уровне разбора.
+ * NO eval / new Function / import(): a custom tokenizer + Pratt parser,
+ * evaluation by walking the tree. Functions come only from the builtins.ts whitelist,
+ * names are looked up by OWN keys; the identifiers `__proto__`, `constructor`,
+ * `prototype` are rejected at parse time.
  *
- * Грамматика (приоритет по возрастанию):
- *   тернарник  a ? b : c                 (правоассоц.)
+ * Grammar (precedence, lowest first):
+ *   ternary    a ? b : c                 (right-assoc.)
  *   or / ||
  *   and / &&
- *   not / !    (префикс)
- *   < <= > >= == !=                      (НЕ цепляются: «a < b < c» — ошибка)
+ *   not / !    (prefix)
+ *   < <= > >= == !=                      (do NOT chain: "a < b < c" is an error)
  *   + −
  *   * × · / ÷
- *   унарный минус/плюс                   (−a^2 = −(a^2))
- *   ^                                    (правоассоц.: 2^3^2 = 2^9)
- *   атомы: число (1, 1.5, .5, 1e-3), путь a.b.c, вызов f(x, y), (скобки)
+ *   unary minus/plus                     (−a^2 = −(a^2))
+ *   ^                                    (right-assoc.: 2^3^2 = 2^9)
+ *   atoms: number (1, 1.5, .5, 1e-3), path a.b.c, call f(x, y), (parentheses)
  *
- * Пути: `performer.rate`, `edge.to.step_time` — сегменты кроме последнего —
- * имена связей, последний — id переменной. Разрешает путь вызывающий (unitOf/env).
+ * Paths: `performer.rate`, `edge.to.step_time`: all segments except the last are
+ * relation names, the last one is a variable id. The caller resolves the path (unitOf/env).
  */
 import type { Dims, VarError } from './types.js';
 import { BUILTINS, arityOk, arityText, lookupBuiltin, type BuiltinDef } from './builtins.js';
@@ -30,11 +30,11 @@ export { unitTextOf };
 import type { Unit } from './types.js';
 
 export const MAX_FORMULA_LENGTH = 2000;
-/** Глубина рекурсии разборщика (вложенность скобок/вызовов/префиксов). */
+/** Parser recursion depth (nesting of parentheses/calls/prefixes). */
 export const MAX_PARSE_DEPTH = 64;
-/** Глубина дерева (длинные цепочки «a+b+…» тоже растят дерево) — защита обходов. */
+/** Tree depth (long "a+b+…" chains grow the tree too): protects the tree walks. */
 export const MAX_AST_DEPTH = 256;
-/** Предел показателя степени у размерного основания (ч^2 — да, ч^1e300 — нет). */
+/** Exponent limit for a dimensional base (h^2 is fine, h^1e300 is not). */
 export const MAX_DIM_POWER = 12;
 
 const FORBIDDEN_IDENTS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -42,16 +42,16 @@ const FORBIDDEN_IDENTS = new Set(['__proto__', 'constructor', 'prototype']);
 export type BinOp = '+' | '-' | '*' | '/' | '^' | '<' | '<=' | '>' | '>=' | '==' | '!=' | 'and' | 'or';
 
 export type Ast =
-  | { t: 'num'; v: number; /** явная единица числа: «5[мин]» */ unit?: string; /** записано как «5%» (v = 0.05) */ pct?: true; /** точность записи: «449.06» → 0.01 */ step?: number }
+  | { t: 'num'; v: number; /** explicit unit of the number: «5[мин]» */ unit?: string; /** written as "5%" (v = 0.05) */ pct?: true; /** precision as written: "449.06" → 0.01 */ step?: number }
   | { t: 'ref'; path: string[] }
   | {
       t: 'call'; name: string; args: Ast[];
-      /** выведенная точность аргумента округления (канон), ставит проверка единиц: к ней приводим хвост */
+      /** inferred precision of the rounding argument (canonical), set by the unit check: the tail is snapped to it */
       argStep?: number;
     }
   | { t: 'neg'; a: Ast }
   | { t: 'not'; a: Ast }
-  | { t: 'bin'; op: BinOp; a: Ast; b: Ast; /** в исходнике стояло в скобках — граница группы для чисел и ключа дублей */ paren?: true }
+  | { t: 'bin'; op: BinOp; a: Ast; b: Ast; /** was parenthesized in the source: a group boundary for numbers and for the duplicate key */ paren?: true }
   | { t: 'tern'; c: Ast; a: Ast; b: Ast };
 
 export type ParseResult =
@@ -66,7 +66,7 @@ function isErr(x: unknown): x is VarError {
   return typeof x === 'object' && x !== null && 'code' in x && 'message' in x;
 }
 
-/* ── токенизатор ───────────────────────────────────────────────────────── */
+/* ── tokenizer ─────────────────────────────────────────────────────────── */
 
 type Tok =
   | { k: 'num'; v: number; pos: number; len: number; unit?: string; pct?: true; step: number }
@@ -82,7 +82,7 @@ function fail(msg: string, pos: number): never {
   throw new ParseFail(verr('parse', `${msg} (позиция ${pos + 1})`));
 }
 
-/** Синонимы операторов → каноническое написание. */
+/** Operator synonyms → canonical spelling. */
 const OP_ALIASES: Record<string, string> = {
   '×': '*',
   '·': '*',
@@ -96,18 +96,18 @@ const OP_ALIASES: Record<string, string> = {
 const TWO_CHAR_OPS = ['<=', '>=', '==', '!=', '&&', '||'];
 const ONE_CHAR_OPS = '+-*/^()<>,.?:×·÷−!';
 
-/** Значащие цифры записи числа: «0.00123» → 3, «1200» → 2, «1200.0» → 5, «1.5e3» → 2. */
+/** Significant digits of a number as written: "0.00123" → 3, "1200" → 2, "1200.0" → 5, "1.5e3" → 2. */
 function significantDigits(text: string): number {
   const m = /^([0-9]*)(?:\.([0-9]*))?/.exec(text)!;
   const [int, frac] = [m[1] ?? '', m[2]];
-  // хвостовые нули не значащие ни у целого, ни у дроби: «1.000000000000000» хранится точно
+  // trailing zeros are not significant for an integer or a fraction: "1.000000000000000" is stored exactly
   return (int + (frac ?? '')).replace(/^0+/, '').replace(/0+$/, '').length;
 }
 
 /**
- * Точность записи литерала: «449.06» → 0.01, «7» → 1, «1.5e3» → 100, «2e-3» → 0.001. Мутация
- * «без экспоненты» живёт (эквивалентна): более мелкий шаг хвост всё равно снимает, а более
- * грубый честное число не подменит — приводится только шум слагаемых (evaluate).
+ * Precision of a literal as written: "449.06" → 0.01, "7" → 1, "1.5e3" → 100, "2e-3" → 0.001. The
+ * "ignore the exponent" mutant survives (it is equivalent): a finer step removes the tail anyway, and
+ * a coarser one cannot replace an honest number, since only the noise of the terms is snapped (evaluate).
  */
 function literalStep(text: string): number {
   const m = /^[0-9]*(?:\.([0-9]*))?(?:[eE]([+-]?[0-9]+))?$/.exec(text);
@@ -121,50 +121,50 @@ function tokenize(src: string): Tok[] {
   let i = 0;
   while (i < src.length) {
     const c = src[i]!;
-    // пробелы любого рода, включая неразрывные (JS \s)
+    // whitespace of any kind, including non-breaking (JS \s)
     if (/\s/.test(c)) {
       i++;
       continue;
     }
-    // число: 12, 1.5, .5, 1e-3
+    // number: 12, 1.5, .5, 1e-3
     if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(src[i + 1] ?? ''))) {
       const m = /^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/.exec(src.slice(i))!;
       const v = Number(m[0]);
       if (!Number.isFinite(v)) fail(`число «${m[0]}» вне диапазона`, i);
-      // «0.1e-400» молча стало бы 0, хотя «1e400» — ошибка: исчезающе малое — тоже громко
+      // "0.1e-400" would silently become 0 although "1e400" is an error: a vanishingly small number is loud too
       if (v === 0 && /[1-9]/.test(m[0].split(/[eE]/)[0]!)) fail(`число «${m[0]}» слишком мало — хранится как 0`, i);
-      // «1.5.3» или «12abc» — ошибка, а не склейка
+      // "1.5.3" or "12abc" is an error, not a concatenation
       const next = src[i + m[0].length] ?? '';
       if (/[a-zA-Z_0-9.]/.test(next)) fail(`после числа «${m[0]}» неожиданный символ «${next}»`, i + m[0].length);
-      // больше 15 значащих цифр double не хранит — число молча исказится (решение владельца 30.09)
+      // a double cannot hold more than 15 significant digits: the number would be silently distorted
       if (significantDigits(m[0]) > 15) {
         fail(`число «${m[0]}» длиннее 15 значащих цифр — оно хранится неточно; сократи запись или вынеси величину в переменную в более крупной единице`, i);
       }
       const step = literalStep(m[0]);
-      // «0,5» внутри вызова молча стало бы двумя аргументами «0» и «5» (ревью 30.09: max(t, 0,5) = 5)
+      // "0,5" inside a call would silently become two arguments "0" and "5" (max(t, 0,5) = 5)
       if (next === ',' && /[0-9]/.test(src[i + m[0].length + 1] ?? '')) {
         const d = /^[0-9]+/.exec(src.slice(i + m[0].length + 1))![0];
-        // дробь через точку предлагаем только целому «0,5»: у «0.5,5» и «1e3,5» такой записи нет
+        // the decimal-point spelling is suggested only for an integer "0,5": "0.5,5" and "1e3,5" have no such form
         const asDecimal = /^[0-9]+$/.test(m[0]) ? `если это дробь — через точку: «${m[0]}.${d}»; ` : '';
         fail(`«${m[0]},${d}» — запятая без пробела: ${asDecimal}если это два аргумента — пробел после запятой: «${m[0]}, ${d}»`, i + m[0].length);
       }
-      // «5 [мин]» — единица отдельно от числа не разбирается
+      // "5 [мин]": a unit separated from the number is not parsed
       if (/\s/.test(next) && /^\s+\[/.test(src.slice(i + m[0].length))) {
         fail(`единицу пиши вплотную к числу: «${m[0]}[…]», без пробела`, i + m[0].length);
       }
-      // «20%» — просто число 0.2: процент — формат показа ДОЛИ, не единица и не калькуляторная
-      // логика («100 + 3%» = 100.03, а не 103, как в mathjs); остаток — только mod(a, b)
+      // "20%" is just the number 0.2: percent is a display format of a SHARE, not a unit and not calculator
+      // logic ("100 + 3%" = 100.03, not 103 as in mathjs); the remainder is only mod(a, b)
       if (next === '%') {
         out.push({ k: 'num', v: v / 100, pos: i, len: m[0].length + 1, pct: true, step: step / 100 });
         i += m[0].length + 1;
         continue;
       }
-      // явная единица числа: «5[мин]», «1[деньги/ч]»
+      // explicit unit of a number: «5[мин]», «1[деньги/ч]»
       if (next === '[') {
         const close = src.indexOf(']', i + m[0].length);
         if (close < 0) fail(`у единицы числа «${m[0]}[» нет закрывающей «]»`, i + m[0].length);
         const unitText = src.slice(i + m[0].length + 1, close).trim();
-        // «5[%]» тихо давало бы 5 (500 %) — процент пишется «5%» (= 0.05), ревью 30.09
+        // "5[%]" would silently give 5 (500 %): percent is written "5%" (= 0.05)
         if (unitText.replace(/\s+/g, '') === '%') fail(`«${m[0]}[%]» — процент пиши «${m[0]}%» (это ${v / 100})`, i + m[0].length);
         const u = parseUnit(unitText);
         if (isErr(u)) fail(`единица числа «${m[0]}[${unitText}]»: ${u.message}`, i + m[0].length);
@@ -203,10 +203,10 @@ function tokenize(src: string): Tok[] {
   return out;
 }
 
-/* ── разборщик (Pratt) ─────────────────────────────────────────────────── */
+/* ── parser (Pratt) ────────────────────────────────────────────────────── */
 
 const INFIX_BP: Record<string, [number, number]> = {
-  // [левая сила, правая сила]; правоассоц. — правая < левой
+  // [left binding power, right binding power]; right-assoc.: right < left
   or: [3, 4],
   and: [5, 6],
   '<': [9, 10],
@@ -295,7 +295,7 @@ class Parser {
         this.i++;
         const a = this.expr(0);
         this.expect(':', 'в тернарнике «условие ? да : нет»');
-        const b = this.expr(TERNARY_BP); // правоассоц.
+        const b = this.expr(TERNARY_BP); // right-assoc.
         lhs = { t: 'tern', c: lhs, a, b };
         continue;
       }
@@ -325,7 +325,7 @@ class Parser {
       if (t.v === '(') {
         const e = this.expr(0);
         this.expect(')', 'закрывающая скобка');
-        // скобки человека — граница группы: «t + (x + 5)» — 5 рядом с x (ревью №6)
+        // parentheses written by the user are a group boundary: "t + (x + 5)" keeps 5 next to x
         return e.t === 'bin' ? { ...e, paren: true } : e;
       }
       if (t.v === '-') return { t: 'neg', a: this.expr(NEG_BP) };
@@ -419,7 +419,7 @@ function collectRefs(n: Ast, out: Map<string, string[]>): void {
   }
 }
 
-/** Разбор формулы. Ошибка — с позицией (с 1) в message. */
+/** Parses a formula. An error carries the position (1-based) in message. */
 export function parseFormula(src: string, fns: Record<string, BuiltinDef> = BUILTINS): ParseResult {
   if (typeof src !== 'string') return { ok: false, error: verr('parse', 'формула должна быть строкой') };
   if (src.length > MAX_FORMULA_LENGTH) {
@@ -441,13 +441,13 @@ export function parseFormula(src: string, fns: Record<string, BuiltinDef> = BUIL
   }
 }
 
-/* ── печать и нормализованный ключ ─────────────────────────────────────── */
+/* ── printing and the normalized key ───────────────────────────────────── */
 
 const SHOW_PREC: Record<string, number> = {
   or: 1, and: 2, '<': 4, '<=': 4, '>': 4, '>=': 4, '==': 4, '!=': 4, '+': 5, '-': 5, '*': 6, '/': 6, '^': 8,
 };
 
-/** Человеческая запись поддерева (для сообщений об ошибках). */
+/** Human-readable form of a subtree (for error messages). */
 export function showAst(n: Ast, parentPrec = 0): string {
   if (n.t === 'bin' && n.paren === true) return `(${showAst({ ...n, paren: undefined } as Ast, 0)})`;
   let s: string;
@@ -482,7 +482,7 @@ export function showAst(n: Ast, parentPrec = 0): string {
   return prec < parentPrec ? `(${s})` : s;
 }
 
-/** Собрать операнды ассоциативно-коммутативной цепочки (+ с учётом −, или *). */
+/** Collects the operands of an associative-commutative chain (+ with − taken into account, or *). */
 function flatten(n: Ast, op: '+' | '*', out: string[], negate: boolean): void {
   if (n.t === 'bin' && op === '+' && (n.op === '+' || n.op === '-')) {
     flatten(n.a, op, out, negate);
@@ -503,15 +503,15 @@ function flatten(n: Ast, op: '+' | '*', out: string[], negate: boolean): void {
 }
 
 /**
- * Нормализованная строка дерева — для поиска дублей формул.
- * Пробелы, лишние скобки, синонимы операторов не влияют; операнды + и *
- * сортируются (a·b+c ≡ c + b × a); a − b ≡ −b + a; == != and or — тоже без порядка.
+ * Normalized string of a tree, for finding duplicate formulas.
+ * Whitespace, redundant parentheses and operator synonyms do not matter; the operands of + and *
+ * are sorted (a·b+c ≡ c + b × a); a − b ≡ −b + a; == != and or are order-independent too.
  */
 export function formulaKey(n: Ast): string {
   switch (n.t) {
     case 'num': {
       if (n.unit === undefined) return `#${n.v}`;
-      // «5[мин]» и «300[с]» — одна величина: в ключ — каноническое значение и измерение
+      // «5[мин]» and «300[с]» are the same quantity: the key holds the canonical value and the dimension
       const u = parseUnit(n.unit);
       return isErr(u) ? `#${n.v}[${n.unit}]` : `#${n.v * u.scale}[${formatDimsKey(u.dims)}]`;
     }
@@ -542,7 +542,7 @@ export function formulaKey(n: Ast): string {
       if (n.op === '==' || n.op === '!=' || n.op === 'and' || n.op === 'or') {
         return `${n.op}(${[formulaKey(n.a), formulaKey(n.b)].sort().join(',')})`;
       }
-      // зеркальные сравнения: a > b ≡ b < a
+      // mirrored comparisons: a > b ≡ b < a
       if (n.op === '>') return `<(${formulaKey(n.b)},${formulaKey(n.a)})`;
       if (n.op === '>=') return `<=(${formulaKey(n.b)},${formulaKey(n.a)})`;
       return `${n.op}(${formulaKey(n.a)},${formulaKey(n.b)})`;
@@ -550,25 +550,25 @@ export function formulaKey(n: Ast): string {
   }
 }
 
-/* ── проверка единиц ───────────────────────────────────────────────────── */
+/* ── unit checking ─────────────────────────────────────────────────────── */
 
-/** Вывод измерения. Голое число — всегда безразмерное (решение владельца 30.09). */
+/** Dimension inference. A bare number is always dimensionless. */
 interface Inf {
   d: Dims;
-  /** единица, как её написал человек (паспорт соседа или «5[мин]»): для подсказки к голому числу */
+  /** the unit as the user wrote it (a neighbor's declared unit or «5[мин]»): for the hint on a bare number */
   u?: string;
   /**
-   * Точность значения в КАНОНЕ (шаг сетки, на которой лежит точный результат): литерал — по
-   * записи, переменная — объявленная, «+ − max min abs clamp sum ? :» — общая сетка вложенных,
-   * «*» и целая степень — произведение шагов. Неизвестна — undefined: к сетке не приводим.
+   * Precision of the value in CANONICAL units (the step of the grid the exact result lies on): a literal
+   * by its spelling, a variable by its declared precision, "+ − max min abs clamp sum ? :" the common grid of
+   * the nested ones, "*" and an integer power the product of steps. Unknown → undefined: no snapping to a grid.
    */
   s?: number;
 }
 
 /**
- * Общая сетка двух шагов: мелкий, если крупный ему кратен; иначе неизвестна. Мутация «всегда
- * мелкий» — см. предохранитель evaluate: приводится только шум в 256 ulp слагаемых, поэтому
- * неверная общая сетка честное число не подменит.
+ * Common grid of two steps: the finer one if the coarser is a multiple of it; otherwise unknown. For the
+ * "always the finer" mutant see the safeguard in evaluate: only noise within 256 ulp of the terms is
+ * snapped, so a wrong common grid cannot replace an honest number.
  */
 function nestStep(a: number | undefined, b: number | undefined): number | undefined {
   if (a === undefined || b === undefined) return undefined;
@@ -579,11 +579,11 @@ function nestStep(a: number | undefined, b: number | undefined): number | undefi
 
 type StepOf = (path: string[]) => number | undefined;
 const NO_STEP: StepOf = () => undefined;
-/** функции, результат которых лежит на общей сетке аргументов */
+/** functions whose result lies on the common grid of the arguments */
 const GRID_KEEPING = new Set(['abs', 'max', 'min', 'clamp', 'sum']);
 
 function formatDimsKey(d: Dims): string {
-  return (['T', 'M', 'N', 'P', 'W'] as const).map((b) => `${b}${d[b] ?? 0}`).join(''); // Ф6: + масса
+  return (['T', 'M', 'N', 'P', 'W'] as const).map((b) => `${b}${d[b] ?? 0}`).join(''); // including mass
 }
 
 function hasRefs(n: Ast): boolean {
@@ -592,24 +592,24 @@ function hasRefs(n: Ast): boolean {
   return m.size > 0;
 }
 
-/** Значение выражения-константы без ссылок (для показателя степени), иначе undefined. */
+/** Value of a constant expression without references (for an exponent), otherwise undefined. */
 function constValue(n: Ast, fns: Record<string, BuiltinDef>): number | undefined {
   if (hasRefs(n)) return undefined;
   const v = evaluate(n, { value: () => verr('unknown-var', 'константа'), fn: fns });
   return typeof v === 'number' ? v : undefined;
 }
 
-/** Голое число без единицы (и его минус). */
+/** A bare number without a unit (and its negation). */
 function bare(n: Ast): boolean {
   return (n.t === 'num' && n.unit === undefined) || (n.t === 'neg' && bare(n.a));
 }
 
-/** Число, записанное процентом: «5%», «-5%». */
+/** A number written as a percent: "5%", "-5%". */
 function pctNum(n: Ast): boolean {
   return (n.t === 'num' && n.pct === true) || (n.t === 'neg' && pctNum(n.a));
 }
 
-/** Константа без ссылок, единиц и процентов: «5 + 2», «2 * 5» — такая же голая, как «7». */
+/** A constant without references, units or percents: "5 + 2", "2 * 5" are as bare as "7". */
 function bareConst(n: Ast): boolean {
   switch (n.t) {
     case 'num':
@@ -624,27 +624,27 @@ function bareConst(n: Ast): boolean {
 }
 
 /**
- * Единица соседа для подсказки — только НАПИСАННАЯ человеком (паспорт, «5[мин]»), её
- * степень или обратная (withUnit). Канона нет: «ч» вместо «мин» тихо ошибался в 60 раз,
- * «ч^0.5» не разбирался (ревью 30.09, третий заход). Нет единицы — подсказка называет
- * измерение без готового текста. Разбор здесь не проверяется: верное число после дословной
- * подстановки стережёт таблица-замок «третий заход» в engine.test.ts.
+ * The neighbor's unit for a hint: only one WRITTEN by the user (declared unit, «5[мин]»), its
+ * power or its inverse (withUnit). Never the canonical one: «ч» instead of «мин» was silently wrong by 60×,
+ * and «ч^0.5» did not parse. Without a unit the hint names the
+ * dimension without a ready-made text. Parsing is not checked here: the correct number after a verbatim
+ * substitution is guarded by the lock table in engine.test.ts.
  */
 function hintUnit(nb: Inf): string | undefined {
   return nb.u?.trim();
 }
 
-/** Ставка: чистая частота «1/год», «1/мес» — к ней процент прибавляют пунктами, не долей. */
+/** Rate: a pure frequency «1/год», «1/мес»; a percent is added to it in points, not as a share. */
 function isRate(d: Dims): boolean {
-  // ревью Ф6: масса (W) тоже не ставка — «кг/ч» не частота
+  // mass (W) is not a rate either: «кг/ч» is not a frequency
   return (d.T ?? 0) === -1 && (d.M ?? 0) === 0 && (d.N ?? 0) === 0 && (d.P ?? 0) === 0 && (d.W ?? 0) === 0;
 }
 
 /**
- * Подсказка к голому числу `n` рядом с величиной `nb` (иначе пусто). Единица — как у
- * соседа («мин», «деньги/мес»), а не канон: «t + 5» при t в мин → «5[мин]», не «5[ч]»
- * (ревью 30.09: иначе скопированная подсказка тихо ошибалась в 60–730 раз).
- * `op` — операция («+», «-», сравнение; undefined — аргумент функции), `right` — число справа.
+ * Hint for a bare number `n` next to a quantity `nb` (otherwise empty). The unit is the neighbor's
+ * («мин», «деньги/мес»), not the canonical one: "t + 5" with t in minutes → «5[мин]», not «5[ч]»
+ * (otherwise a copied hint would be silently wrong by 60–730×).
+ * `op` is the operation ("+", "-", a comparison; undefined for a function argument), `right`: the number is on the right.
  */
 function bareHint(n: Ast, nb: Inf, other: Ast, op: string | undefined, right: boolean): string {
   if (!(bare(n) || bareConst(n)) || isDimensionless(nb.d)) return '';
@@ -652,8 +652,8 @@ function bareHint(n: Ast, nb: Inf, other: Ast, op: string | undefined, right: bo
   if (pctNum(n)) {
     const share = constValue(n, BUILTINS) ?? NaN;
     const shareText = Number(share.toPrecision(12));
-    // ставка «1/год» ± процент: пункты («+ 2 п.п.») и доля от ставки («× 1.02») — разные числа,
-    // и ни одно не «очевидно»: называем оба, выбирает человек (ревью 30.09, третий заход)
+    // a rate «1/год» ± a percent: points ("+ 2 п.п.") and a share of the rate ("× 1.02") are different
+    // numbers and neither is "obvious": both are named and the user chooses
     const asValue = unit !== undefined ? `«${shareText}[${unit}]»` : undefined;
     const additive = op === '+' || (op === '-' && right);
     if (additive) {
@@ -665,14 +665,14 @@ function bareHint(n: Ast, nb: Inf, other: Ast, op: string | undefined, right: bo
       }
       return ` — «${showAst(n)}» — это доля ${shareText}; ${eff < 0 ? 'вычесть' : 'прибавить'} процент: ${mul}`;
     }
-    // сравнение, max/min/clamp, ветка «? :» — сосед здесь НЕ база процента: «max(g, g * 5%)»
-    // молча терял «пол» ставки. База — отдельная величина, её называет человек
-    // готовая величина «0.05[ед]» — только у ставки: у денег/мин это «пол» в 5 копеек или 3 секунды
+    // a comparison, max/min/clamp, a "? :" branch: here the neighbor is NOT the base of the percent:
+    // "max(g, g * 5%)" silently lost the rate "floor". The base is a separate quantity named by the user.
+    // A ready value «0.05[unit]» is offered only for a rate: for money/minutes it would be a "floor" of 5 kopecks or 3 seconds
     const val = asValue !== undefined && isRate(nb.d) ? `ставка в «${unit}» — ${asValue}; ` : '';
     return ` — «${showAst(n)}» — это доля ${shareText}, а не ${dimensionName(nb.d)}: ${val}процент от величины пиши множителем — «<база> * ${showAst(n)}», где <база> — величина, от которой процент`;
   }
   if (unit === undefined) {
-    // готового текста нет намеренно: единица соседа неизвестна, а канон («ч») при минутах тих ×60
+    // no ready-made text on purpose: the neighbor's unit is unknown, and the canonical «ч» is silently ×60 off for minutes
     return ` — у числа «${showAst(n)}» нет единицы: допиши к нему единицу измерения «${dimensionName(nb.d)}» в квадратных скобках (число[единица]) или вынеси его в переменную с источником`;
   }
   const lit = bare(n) ? `«${showAst(n)}[${unit}]»` : `«${showAst(n, 6)} * 1[${unit}]»`;
@@ -681,7 +681,7 @@ function bareHint(n: Ast, nb: Inf, other: Ast, op: string | undefined, right: bo
 
 function mismatch(what: string, a: Ast, ia: Inf, b: Ast, ib: Inf, op?: string): VarError {
   const [da, db] = [ia.d, ib.d];
-  // голое число рядом с размерной величиной — громкая ошибка с подсказкой, какую единицу указать
+  // a bare number next to a dimensional quantity is a loud error with a hint about which unit to specify
   const hint = bareHint(a, ib, b, op, false) || bareHint(b, ia, a, op, true);
   return verr(
     'unit-mismatch',
@@ -701,22 +701,22 @@ const OP_WORD: Record<string, string> = {
 };
 
 /*
- * Единица соседа сквозь «*», «/», «^» (ревью 30.09, третий заход: «t * 2 + 5» при t в мин
- * давал подсказку «5[ч]» — ×60). Безразмерный множитель единицу не меняет. Два размерных —
- * единицы НЕТ: составная «(деньги/ч)·(мин)» сокращается до денег с множителем 1/60, и
- * «hm * t + 5» → «5[(деньги/ч)·(мин)]» тихо давало 1/60 денег (свежая проверка 55176ae).
- * Степень одной единицы — без сокращения: «(мин)^2» честна.
+ * The neighbor's unit through "*", "/", "^" ("t * 2 + 5" with t in minutes
+ * used to hint «5[ч]», ×60 off). A dimensionless factor does not change the unit. Two dimensional
+ * ones: NO unit. A compound «(деньги/ч)·(мин)» reduces to money with a factor of 1/60, and
+ * "hm * t + 5" → «5[(деньги/ч)·(мин)]» silently gave 1/60 of the money.
+ * A power of a single unit needs no reduction: «(мин)^2» is honest.
  */
 function withStep(x: Inf, s: number | undefined): Inf {
   return s !== undefined && Number.isFinite(s) && s > 0 ? { ...x, s } : x;
 }
 
 /**
- * «p + 5%» у доли — два разных числа: +5 п.п. (0.25) или ×1.05 (0.21). Путают так же, как ×100
- * и ×60 — громкая ошибка с обоими вариантами (решение владельца 30.09). Только когда рядом с
- * процентом величина (есть ссылки): «1 + 5%» — множитель, «100 + 3%» — просто число.
+ * "p + 5%" on a share means two different numbers: +5 points (0.25) or ×1.05 (0.21). They get confused
+ * just like ×100 and ×60, so it is a loud error listing both options. Only when a quantity
+ * (with references) stands next to the percent: "1 + 5%" is a multiplier, "100 + 3%" is just a number.
  */
-/** Константа с процентом внутри: «5%», «5% + 3%», «0.5 * 5%», «5% * 2». */
+/** A constant with a percent inside: "5%", "5% + 3%", "0.5 * 5%", "5% * 2". */
 function pctConst(n: Ast): boolean {
   const has = (x: Ast): boolean =>
     x.t === 'num' ? x.pct === true : x.t === 'neg' ? has(x.a) : x.t === 'bin' ? has(x.a) || has(x.b) : false;
@@ -731,7 +731,7 @@ function shareAddHint(op: '+' | '-', a: Ast, b: Ast): string | undefined {
   const share = constValue(pct, BUILTINS) ?? NaN;
   const pp = `${Number((Math.abs(share) * 100).toPrecision(12))}`;
   if (!right) {
-    // «5% − p»: процент слева — только пунктами, «× (1 ± p)» здесь не по смыслу
+    // "5% − p": a percent on the left is points only; "× (1 ± p)" makes no sense here
     const rest = showAst(other, op === '-' ? 7 : 0);
     return `«${showAst(a)} ${op} ${showAst(b)}» — процент рядом с безразмерной величиной неоднозначен: пунктами — «${share < 0 ? '-' : ''}${pp}[п.п.] ${op} ${rest}»`;
   }
@@ -766,8 +766,8 @@ function infer(
   const inf = (x: Ast): Inf | VarError => infer(x, unitOf, fns, stepOf);
   switch (n.t) {
     case 'num': {
-      // голое число — ВСЕГДА безразмерное: размерное пишется с единицей «5[деньги/ч]»
-      // или выносится в переменную с источником (решение владельца 30.09 — ошибка громкая, не тихая)
+      // a bare number is ALWAYS dimensionless: a dimensional one is written with a unit «5[деньги/ч]»
+      // or moved into a variable with a source (a loud error, not a silent one)
       if (n.unit === undefined) return withStep({ d: {} }, n.step);
       const u = parseUnit(n.unit);
       if (isErr(u)) return u;
@@ -811,10 +811,10 @@ function infer(
       }
       const dims = infs.map((x) => x.d);
       if (def.sameArgs) {
-        // «max(t, 0)»: голый 0 — безразмерный; громко и с подсказкой единицы (ревью 30.09)
+        // "max(t, 0)": a bare 0 is dimensionless; loud, with a unit hint
         const k = dims.findIndex((d) => !isDimensionless(d));
         if (k >= 0) {
-          // все голые аргументы — одним сообщением: «clamp(t, 0, 8)» не должен чиниться в два захода
+          // all bare arguments in one message: "clamp(t, 0, 8)" must not take two rounds to fix
           const hints = n.args.map((a) => bareHint(a, infs[k]!, n.args[k]!, undefined, false)).filter((h) => h !== '');
           if (hints.length > 0) {
             return verr('unit-mismatch', `${n.name}: аргументы разных измерений — «${showAst(n.args[k]!)}» — ${dimensionName(dims[k]!)}${hints.join(';')}`);
@@ -822,9 +822,9 @@ function infer(
         }
       }
       if (def.rounder && n.args[0] !== undefined && !isDimensionless(dims[0]!)) {
-        // округлять — в единице АРГУМЕНТА: «round(t / 1[ч])» при t в минутах давал 0 вместо 20
-        // (ревью 30.09, третий заход); подставляем сам аргумент, не заглушку «x» — она совпадала
-        // с настоящей переменной x и тихо бралась чужая величина
+        // round in the unit of the ARGUMENT: «round(t / 1[ч])» with t in minutes gave 0 instead of 20;
+        // the argument itself is substituted, not a placeholder "x", which collided
+        // with a real variable x so that an unrelated quantity was silently used
         const u = hintUnit(infs[0]!);
         const rest = n.args.slice(1).map((a) => `, ${showAst(a)}`).join('');
         const how = u !== undefined
@@ -835,16 +835,16 @@ function infer(
       const consts = n.args.map((a) => constValue(a, fns));
       const r = def.unit(dims, consts);
       if (isErr(r)) return r;
-      // точность аргумента округления — к ней evaluate приведёт хвост перед floor/ceil/round
-      // метку ставит только проверка формулы модели (stepOf задан): inferUnit без точностей
-      // не стирает её с дерева модели (независимое ревью eeb4dc7)
+      // precision of the rounding argument: evaluate snaps the tail to it before floor/ceil/round.
+      // The mark is set only when checking a model formula (stepOf given): inferUnit without precisions
+      // does not erase it from the model tree
       if (stepOf !== NO_STEP && (def.rounder === true || def.snapsArg === true)) n.argStep = infs[0]?.s;
-      // точность результата: общая сетка у max/min/abs/clamp/sum; floor/ceil — целые; round(x, k) — 10^-k
+      // precision of the result: the common grid for max/min/abs/clamp/sum; floor/ceil are integers; round(x, k) is 10^-k
       let s: number | undefined;
       if (GRID_KEEPING.has(n.name)) s = infs.reduce<number | undefined>((acc, x, i) => (i === 0 ? x.s : nestStep(acc, x.s)), undefined);
       else if (n.name === 'floor' || n.name === 'ceil') s = 1;
       else if (n.name === 'round') s = 10 ** -(consts[1] ?? 0);
-      // единица результата — как у аргумента того же измерения («abs(t)», «max(t * 2, x)», «sum(…)»)
+      // the unit of the result is that of an argument with the same dimension ("abs(t)", "max(t * 2, x)", "sum(…)")
       const src = isDimensionless(r) ? undefined : infs.find((x) => x.u !== undefined && sameDims(x.d, r));
       return withStep(src !== undefined ? { d: r, u: src.u } : { d: r }, s);
     }
@@ -864,8 +864,8 @@ function infer(
         case '*':
           return withStep(withUnit(mulDims(a.d, b.d), mulUnit(a, b)), a.s !== undefined && b.s !== undefined ? a.s * b.s : undefined);
         case '/': {
-          // деление на КОНСТАНТУ сетку сохраняет: x = m·s → x / c = m·(s/c); «(a + b − c) / 1[деньги]»
-          // — обычный путь денег к округлению (округляется только безразмерное)
+          // division by a CONSTANT keeps the grid: x = m·s → x / c = m·(s/c); «(a + b − c) / 1[деньги]»
+          // is the usual way for money to reach rounding (only dimensionless values are rounded)
           const c = a.s !== undefined ? constValue(n.b, fns) : undefined;
           return withStep(withUnit(divDims(a.d, b.d), divUnit(a, b)), c !== undefined && c !== 0 ? a.s! / Math.abs(c) : undefined);
         }
@@ -884,8 +884,8 @@ function infer(
               `степень: основание «${showAst(n.a)}» — ${dimensionName(a.d)}, поэтому показатель «${showAst(n.b)}» должен быть числом-константой`,
             );
           }
-          // огромный показатель давал ±∞/NaN в измерениях, а NaN «совпадал» с любой
-          // единицей (аудит фазы 3) — показатель у размерного основания ограничен
+          // a huge exponent produced ±∞/NaN in the dimensions, and NaN "matched" any
+          // unit, so the exponent of a dimensional base is limited
           if (!Number.isFinite(k) || Math.abs(k) > MAX_DIM_POWER) {
             return verr('unit-mismatch', `степень: показатель «${showAst(n.b)}» у размерного основания должен быть по модулю ≤ ${MAX_DIM_POWER}`);
           }
@@ -921,8 +921,8 @@ function infer(
 }
 
 /**
- * Измерение результата формулы. unitOf разрешает путь в единицу (или ошибку
- * 'unknown-var' / 'unknown-relation' — она пробрасывается как есть).
+ * Dimension of a formula result. unitOf resolves a path to a unit (or to an error
+ * 'unknown-var' / 'unknown-relation', which is passed through as is).
  */
 export function inferUnit(
   ast: Ast,
@@ -938,13 +938,13 @@ export type CheckResult =
   | { ok: true; ast: Ast; refs: Array<{ path: string[] }>; dims: Dims }
   | { ok: false; error: VarError };
 
-/** Разбор + проверка единиц + сверка с объявленной единицей паспорта. */
+/** Parsing + unit check + comparison with the variable's declared unit. */
 export function checkFormula(
   src: string,
   declaredUnit: Unit | string,
   unitOf: (path: string[]) => Unit | VarError,
   fnSig: Record<string, BuiltinDef> = BUILTINS,
-  /** объявленная точность переменной по пути — в КАНОНЕ (для приведения хвоста перед округлением) */
+  /** declared precision of the variable at the path, in CANONICAL units (to snap the tail before rounding) */
   stepOf: StepOf = NO_STEP,
 ): CheckResult {
   const decl = typeof declaredUnit === 'string' ? parseUnit(declaredUnit) : declaredUnit;
@@ -967,12 +967,12 @@ export function checkFormula(
   return { ok: true, ast: p.ast, refs: p.refs, dims: d };
 }
 
-/* ── вычисление ────────────────────────────────────────────────────────── */
+/* ── evaluation ────────────────────────────────────────────────────────── */
 
 export interface EvalEnv {
-  /** значение по пути в КАНОНИЧЕСКИХ единицах */
+  /** value at the path in CANONICAL units */
   value(path: string[]): number | VarError;
-  /** значения по связи-множеству (для агрегатов); нет — берётся [value(path)] */
+  /** values over a set relation (for aggregates); if absent, [value(path)] is used */
   values?(path: string[]): number[] | VarError;
   fn: Record<string, BuiltinDef>;
 }
@@ -985,21 +985,21 @@ function fin(v: number, what: () => string): number | VarError {
 }
 
 /**
- * ОТНОСИТЕЛЬНЫЙ шум сокращения внутри вычисляемого аргумента округления: наибольшее отношение
- * max(|a|, |b|) / |a ± b| по всем «+»/«−» (и по сумме агрегата). Сокращение 1e8 − 1e8 даёт
- * результат с относительной ошибкой ε·(слагаемое / результат); последующие «×», «÷» — пересчёт
- * единиц (/ 1[деньги/год]), × количество, × 1000 — относительную ошибку сохраняют, поэтому шум
- * аргумента = ε · отношение · |аргумент| переживает их (абсолютный масштаб слагаемых терялся в
- * 730–8760 раз на ₾/мес и ₾/год — независимое ревью 17f4c8e). Для денег в рублях «+ − ×» уже
- * точные (decimal.ts) — здесь остаётся бесконечная дробь канона (₾/мес через ₾/ч).
+ * RELATIVE cancellation noise inside the rounding argument being evaluated: the largest ratio
+ * max(|a|, |b|) / |a ± b| over all "+"/"−" (and over an aggregate sum). The cancellation 1e8 − 1e8 gives
+ * a result with relative error ε·(term / result); subsequent "×", "÷" (unit conversion
+ * such as / 1[деньги/год], × quantity, × 1000) preserve the relative error, so the argument noise
+ * = ε · ratio · |argument| survives them (the absolute scale of the terms used to be lost by a factor of
+ * 730–8760 on ₾/month and ₾/year). For money amounts "+ − ×" are already
+ * exact (decimal.ts); what remains here is the non-terminating fraction of the canonical unit (₾/month via ₾/h).
  */
 let relErr: { r: number } | null = null;
 const CMP = new Set(['<', '<=', '>', '>=', '==', '!=']);
 /**
- * Абсолютная погрешность стороны сравнения (второе ревью утра 29.09, HIGH): прямое
- * распространение — «±» складывает погрешности операндов и добавляет ε·(|a|+|b|), «×» и «÷»
- * переносят их по правилу производной, sum по связи — ε·Σ|x|. Прежнее «сокращение × итог»
- * раздувалось: «k − g + 5 ≥ 10» при k = 0.01 ₾/мес и g = 0.12 ₾/год давало «да» в 1184 из 2999.
+ * Absolute error of a comparison side: forward
+ * propagation: "±" adds the operand errors plus ε·(|a|+|b|), "×" and "÷"
+ * carry them by the derivative rule, a sum over a relation adds ε·Σ|x|. The earlier "cancellation × total"
+ * was inflated: "k − g + 5 ≥ 10" with k = 0.01 ₾/month and g = 0.12 ₾/year gave "yes" in 1184 of 2999 cases.
  */
 let noise: { n: number } | null = null;
 const EPS = Number.EPSILON;
@@ -1008,7 +1008,7 @@ function noteCancel(a: number, b: number, res: number): void {
   if (relErr !== null && res !== 0) relErr.r = Math.max(relErr.r, Math.max(Math.abs(a), Math.abs(b)) / Math.abs(res));
 }
 
-/** Вычислить дерево. Деление на ноль, NaN, ∞ → 'domain'. Тернарник и and/or — ленивые. */
+/** Evaluates the tree. Division by zero, NaN, ∞ → 'domain'. The ternary and and/or are lazy. */
 export function evaluate(ast: Ast, env: EvalEnv): number | VarError {
   const ev = (n: Ast): number | VarError => evaluate(n, env);
   switch (ast.t) {
@@ -1017,7 +1017,7 @@ export function evaluate(ast: Ast, env: EvalEnv): number | VarError {
         const u = parseUnit(ast.unit);
         return isErr(u) ? u : fin(ast.v * u.scale, () => showAst(ast));
       }
-      return ast.v; // голое число — всегда безразмерное (решение владельца 30.09)
+      return ast.v; // a bare number is always dimensionless
     }
     case 'ref': {
       const v = env.value(ast.path);
@@ -1047,7 +1047,7 @@ export function evaluate(ast: Ast, env: EvalEnv): number | VarError {
           if (typeof xs !== 'number' && !Array.isArray(xs)) return xs;
           const list = Array.isArray(xs) ? xs : [xs];
           if (list.some((x) => !Number.isFinite(x))) return verr('domain', `${ast.name}: среди значений «${a.path.join('.')}» есть не число`);
-          // сокращение внутри суммы по связи — тот же шум, что у «+»/«−» в формуле
+          // cancellation inside a sum over a relation is the same noise as for "+"/"−" in a formula
           if (relErr !== null && list.length > 1) {
             const total = list.reduce((acc, x) => acc + x, 0);
             const big = list.reduce((acc, x) => Math.max(acc, Math.abs(x)), 0);
@@ -1056,21 +1056,21 @@ export function evaluate(ast: Ast, env: EvalEnv): number | VarError {
           if (noise !== null && list.length > 1) noise.n += EPS * list.reduce((acc, x) => acc + Math.abs(x), 0);
           args.push(list);
         } else if (args.length === 0 && ast.argStep !== undefined && (def.rounder === true || def.snapsArg === true)) {
-          // вложенное округление свой хвост уже сняло — внешнему его слагаемые не нужны
+          // a nested rounding has already removed its own tail: the outer one does not need its terms
           const outer = relErr;
           const outerN = noise;
           relErr = { r: 0 };
-          noise = null; // округлённый результат — точная сетка, погрешность аргумента наружу не идёт
+          noise = null; // a rounded result is an exact grid: the argument error does not propagate outward
           const v = ev(a);
           const inner = relErr;
           relErr = outer;
           noise = outerN;
           if (typeof v !== 'number') return v;
-          // хвост — к выведенной точности аргумента («ceil(449.06 + 5901.39 − 6314.45)» = 36, решение
-          // 30.09). Допуск — БОЛЬШЕЕ из двух: миллионная доля шага и 256 ulp относительного шума
-          // сокращения (relErr), отнесённые к самому аргументу. Цена: честное число ближе допуска к
-          // сетке считается сеткой. Цепочки через формулы закрыты не здесь, а приведением результата
-          // формулы к её точности (engine.ts), рублёвые «+ − ×» — точной арифметикой (decimal.ts)
+          // the tail is snapped to the inferred precision of the argument ("ceil(449.06 + 5901.39 − 6314.45)" = 36).
+          // The tolerance is the LARGER of two: a millionth of the step and 256 ulp of the relative cancellation
+          // noise (relErr), scaled to the argument itself. Cost: an honest number closer than the tolerance to the
+          // grid is treated as on the grid. Chains through formulas are handled not here but by rounding the formula
+          // result to its precision (engine.ts); money "+ − ×" by exact arithmetic (decimal.ts)
           const tol = Math.max(ast.argStep * 1e-6, 256 * Number.EPSILON * inner.r * Math.abs(v));
           const q = toGrid(v, ast.argStep);
           args.push(Math.abs(v - q) <= tol ? q : v);
@@ -1082,8 +1082,8 @@ export function evaluate(ast: Ast, env: EvalEnv): number | VarError {
       }
       const r = def.call(args);
       if (typeof r !== 'number') return r;
-      // вклад самого вызова в погрешность стороны сравнения: несколько ulp аргументов и результата
-      // (mod(x, y) = x − y·⌊x/y⌋ теряет единицы ulp от x; без этого 0.37 из mod было «< 0.37»)
+      // the call's own contribution to the error of a comparison side: a few ulp of the arguments and the result
+      // (mod(x, y) = x − y·⌊x/y⌋ loses a few ulp of x; without this, 0.37 from mod was "< 0.37")
       if (noise !== null) {
         const mag = args.reduce<number>((acc, x) => acc + (Array.isArray(x) ? 0 : Math.abs(x)), Math.abs(r));
         noise.n += 4 * EPS * mag;
@@ -1101,10 +1101,10 @@ export function evaluate(ast: Ast, env: EvalEnv): number | VarError {
         return b !== 0 ? 1 : 0;
       }
       if (CMP.has(ast.op)) {
-        // решение 29, ревью утра 29.09 (HIGH): сравнение идёт в каноне (₾/мес через ₾/ч), и
-        // «k + k2 == 16.12[деньги/мес]» при равных на экране числах давало 0 в 172 из 500 —
-        // тернарник молча шёл в другую ветку. Равенство — с точностью до шума двоичной
-        // арифметики: 16 ulp большей стороны (пересчёт единиц; третье ревью: 256 ulp сливал счётчики n и n+1 от 1.8e13) + 16 × накопленная погрешность сторон (noise)
+        // the comparison runs in canonical units (₾/month via ₾/h), and
+        // «k + k2 == 16.12[деньги/мес]» with numbers equal on screen gave 0 in 172 of 500 cases:
+        // the ternary silently took the other branch. Equality holds up to binary arithmetic
+        // noise: 16 ulp of the larger side (unit conversion; 256 ulp merged the counters n and n+1 from 1.8e13 up) + 16 × the accumulated error of the sides (noise)
         const outer = relErr;
         const outerN = noise;
         relErr = null;
@@ -1138,7 +1138,7 @@ export function evaluate(ast: Ast, env: EvalEnv): number | VarError {
       const na = n1 - n0;
       const nb = (noise?.n ?? 0) - n1;
       switch (ast.op) {
-        // «+ − ×» — с восстановлением точного десятичного результата (decimal.ts, решение 30.09)
+        // "+ − ×" restore the exact decimal result (decimal.ts)
         case '+': {
           const r = decAdd(a, b);
           noteCancel(a, b, a + b);
@@ -1165,7 +1165,7 @@ export function evaluate(ast: Ast, env: EvalEnv): number | VarError {
         case '^':
           return fin(Math.pow(a, b), () => showAst(ast));
         default:
-          // сравнения разобраны выше (CMP)
+          // comparisons are handled above (CMP)
           return verr('parse', `неизвестная операция «${ast.op}»`);
       }
     }

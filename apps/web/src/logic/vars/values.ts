@@ -1,12 +1,12 @@
 /**
- * ЗНАЧЕНИЯ ПЕРЕМЕННЫХ: точечное значение, уверенность из источников, расхождение
- * источников, ряды снимков по датам. Чистые функции, входы не мутируются.
+ * VARIABLE VALUES: point value, confidence derived from sources, disagreement between
+ * sources, series of dated snapshots. Pure functions; inputs are not mutated.
  */
 import type { Confidence, Snapshot, SourceTag, VarValue } from './types';
 
 /**
- * Точечное значение: число → оно; три точки → typical; ряд → значение с самой
- * поздней датой (при равных датах — последнее в массиве). Пустой ряд → NaN.
+ * Point value: a number → itself; three points → typical; a series → the value with the
+ * latest date (for equal dates, the last one in the array). Empty series → NaN.
  */
 export function pointValue(v: VarValue): number {
   switch (v.kind) {
@@ -23,22 +23,22 @@ export function pointValue(v: VarValue): number {
 }
 
 /**
- * Уверенность:
- *   decided=true                          → 'decided' (ставит человек);
- *   хоть один источник вида 'log'         → 'confirmed' (лог — объективный замер);
- *   ≥2 РАЗНЫХ источника                   → 'confirmed';
- *   иначе (0 или 1 источник)              → 'draft'.
- * «Разные» = разный ВИД (kind). Два интервью — всё ещё один вид источника
- * (слова людей), подтверждением это не считается: иначе одно и то же мнение,
- * записанное дважды, поднимало бы уверенность. Б4: и два вида от одной роли —
- * один человек, не подтверждение.
+ * Confidence:
+ *   decided=true                          → 'decided' (set by a person);
+ *   at least one source of kind 'log'     → 'confirmed' (a log is an objective measurement);
+ *   ≥2 DIFFERENT sources                  → 'confirmed';
+ *   otherwise (0 or 1 source)             → 'draft'.
+ * "Different" means a different KIND. Two interviews are still one kind of source
+ * (people's words) and do not count as confirmation: otherwise the same opinion
+ * recorded twice would raise confidence. Likewise two kinds from the same role are
+ * one person, not a confirmation.
  */
 export function confidenceOf(sources: SourceTag[], decided?: boolean): Confidence {
   if (decided) return 'decided';
   if (sources.some((s) => s.kind === 'log')) return 'confirmed';
-  // Б4: два вида от ОДНОЙ роли — всё ещё один человек («диспетчер» сказал и сам же записал в таблицу); нужны
-  // два источника разного вида, которые не названы одной и той же ролью (роль без регистра и крайних пробелов)
-  // ревью 90383e1 (LOW-3): ё=е и пробелы внутри схлопнуты — «приёмщик» и «приемщик  » один человек
+  // Two kinds from the SAME role are still one person (the "dispatcher" said it and entered it in the
+  // spreadsheet himself); two sources of different kinds not attributed to the same role are required.
+  // Roles are compared case-insensitively, trimmed, with ё=е and inner whitespace collapsed.
   const who = (s: SourceTag): string | null => { const r = s.role?.trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' '); return r ? r : null; };
   for (let i = 0; i < sources.length; i++) {
     for (let j = i + 1; j < sources.length; j++) {
@@ -54,18 +54,18 @@ export function confidenceOf(sources: SourceTag[], decided?: boolean): Confidenc
 
 export interface Disagreement {
   disagree: boolean;
-  /** относительный разброс (max−min)/max(|max|,|min|); 0, если сравнивать нечего */
+  /** relative spread (max−min)/max(|max|,|min|); 0 when there is nothing to compare */
   spread: number;
   min: number;
   max: number;
 }
 
 /**
- * Маркер расхождения источников. Правило: берутся точечные значения (pointValue)
- * всех записей, отбрасываются не-конечные; разброс = (max−min)/max(|max|,|min|).
- * Расхождение — если разброс СТРОГО больше threshold (доля, например 0.2 = 20%).
- * Меньше двух конечных значений или все нули → расхождения нет (spread 0).
- * Смысл величин не трактуется — только числа.
+ * Source disagreement marker. Rule: take the point values (pointValue) of all
+ * records, drop non-finite ones; spread = (max−min)/max(|max|,|min|).
+ * Disagreement means the spread is STRICTLY greater than threshold (a fraction, e.g. 0.2 = 20%).
+ * Fewer than two finite values, or all zeros → no disagreement (spread 0).
+ * The meaning of the quantities is not interpreted, only the numbers.
  */
 export function sourcesDisagree(
   values: Array<{ source: SourceTag; value: VarValue }>,
@@ -80,7 +80,7 @@ export function sourcesDisagree(
   return { disagree: spread > threshold, spread, min, max };
 }
 
-/** Новый ряд с добавленным снимком: упорядочен по дате, та же дата — замена. */
+/** A new series with the snapshot added: ordered by date; the same date replaces. */
 export function addSnapshot(series: Snapshot[], snap: Snapshot): Snapshot[] {
   const out = series.filter((p) => p.date !== snap.date);
   out.push({ ...snap });
@@ -89,9 +89,9 @@ export function addSnapshot(series: Snapshot[], snap: Snapshot): Snapshot[] {
 }
 
 /**
- * Значение ряда на дату: последний снимок с датой ≤ date (значение действует до
- * следующего снимка). Раньше первого снимка → undefined. Даты ISO yyyy-mm-dd
- * сравниваются как строки.
+ * Series value at a date: the last snapshot with date ≤ date (a value holds until the
+ * next snapshot). Before the first snapshot → undefined. ISO yyyy-mm-dd dates
+ * are compared as strings.
  */
 export function valueAt(series: Snapshot[], date: string): number | undefined {
   let best: Snapshot | undefined;

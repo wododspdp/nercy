@@ -1,23 +1,23 @@
 /**
- * ГРАФ ЗАВИСИМОСТЕЙ ЭКЗЕМПЛЯРОВ ПЕРЕМЕННЫХ — круги, порядок пересчёта, итерация.
+ * DEPENDENCY GRAPH OF VARIABLE INSTANCES: cycles, recomputation order, iteration.
  *
- * Модуль НЕ знает формул: он работает с абстрактным графом «ключ → от чего зависит».
- * Кто строит рёбра (разборщик формул expr.ts + связи модели) — не его забота.
+ * The module does NOT know formulas: it works with an abstract graph "key → what it depends on".
+ * Who builds the edges (the expr.ts formula parser + model relations) is not its concern.
  *
- * Узел — строковый ключ экземпляра `instKey(ref)` = `${varId}@${target}`.
- *   ЭКРАНИРОВАНИЯ НЕТ, И ОНО НЕ НУЖНО: id переменной по контракту — только
- *   латиница/цифры/подчёркивание (types.ts, VarDef.id), символа '@' в нём быть не
- *   может. Поэтому разделитель — ПЕРВЫЙ '@' ключа, а target берётся целиком после
- *   него и может содержать что угодно, включая '@' (цель области system —
- *   '@system', ключ выходит `rate@@system`). instKey ОТКАЗЫВАЕТ (бросает), если в
- *   varId попал '@' или он пуст: иначе ключ перестал бы однозначно разбираться.
+ * A node is the string instance key `instKey(ref)` = `${varId}@${target}`.
+ *   THERE IS NO ESCAPING AND NONE IS NEEDED: by contract a variable id is only
+ *   Latin letters/digits/underscore (types.ts, VarDef.id), so it cannot contain '@'.
+ *   The separator is therefore the FIRST '@' of the key, and target is everything after
+ *   it and may contain anything, including '@' (the target of the system scope is
+ *   '@system', giving the key `rate@@system`). instKey REFUSES (throws) if varId
+ *   contains '@' or is empty: otherwise the key would no longer parse unambiguously.
  *
- * Направление рёбер: deps.get(k) = список ключей, ОТ КОТОРЫХ зависит k
- * (ребро k → d значит «чтобы посчитать k, нужен d»).
+ * Edge direction: deps.get(k) = the list of keys that k DEPENDS ON
+ * (an edge k → d means "computing k requires d").
  */
 import type { VarError, VarRef } from './types';
 
-/* ── ключ экземпляра ───────────────────────────────────────────────────── */
+/* ── instance key ──────────────────────────────────────────────────────── */
 
 export function instKey(ref: VarRef): string {
   if (ref.varId === '' || ref.varId.includes('@')) {
@@ -26,16 +26,16 @@ export function instKey(ref: VarRef): string {
   return `${ref.varId}@${ref.target}`;
 }
 
-/** Обратное к instKey: разбор по ПЕРВОМУ '@'. Ключ без '@' → target ''. */
+/** Inverse of instKey: split at the FIRST '@'. A key without '@' → target ''. */
 export function parseInstKey(key: string): VarRef {
   const i = key.indexOf('@');
   if (i < 0) return { varId: key, target: '' };
   return { varId: key.slice(0, i), target: key.slice(i + 1) };
 }
 
-/* ── обход ─────────────────────────────────────────────────────────────── */
+/* ── traversal ─────────────────────────────────────────────────────────── */
 
-/** Все узлы графа: ключи deps и все, на кого они ссылаются (в порядке появления). */
+/** All graph nodes: the keys of deps and everything they refer to (in order of appearance). */
 function allNodes(deps: Map<string, string[]>): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
@@ -55,13 +55,13 @@ function allNodes(deps: Map<string, string[]>): string[] {
 }
 
 /**
- * Компоненты сильной связности (Тарьян), ИТЕРАТИВНО — без рекурсии, 10⁴+ узлов цепочкой
- * не переполняют стек.
+ * Strongly connected components (Tarjan), ITERATIVE: no recursion, so a chain of 10⁴+ nodes
+ * does not overflow the stack.
  *
- * Порядок выдачи: компонента выдаётся только после всех, ОТ КОТОРЫХ она зависит
- * (свойство Тарьяна при рёбрах «k → зависимость»). То есть список уже в порядке
- * пересчёта: зависимости раньше зависимых. Внутри компоненты ключи отсортированы
- * лексикографически (детерминизм).
+ * Output order: a component is emitted only after all those it DEPENDS ON
+ * (a property of Tarjan with edges "k → dependency"). So the list is already in
+ * recomputation order: dependencies before dependents. Inside a component the keys are sorted
+ * lexicographically (determinism).
  */
 export function sccs(deps: Map<string, string[]>): string[][] {
   const index = new Map<string, number>();
@@ -73,7 +73,7 @@ export function sccs(deps: Map<string, string[]>): string[][] {
 
   for (const root of allNodes(deps)) {
     if (index.has(root)) continue;
-    // кадр: узел + позиция следующего ребра
+    // frame: node + position of the next edge
     const frames: Array<{ v: string; i: number }> = [{ v: root, i: 0 }];
     index.set(root, counter);
     low.set(root, counter);
@@ -98,7 +98,7 @@ export function sccs(deps: Map<string, string[]>): string[][] {
         }
         continue;
       }
-      // все рёбра fr.v пройдены
+      // all edges of fr.v are done
       frames.pop();
       if (low.get(fr.v) === index.get(fr.v)) {
         const comp: string[] = [];
@@ -156,57 +156,57 @@ function reach(adj: Map<string, string[]>, starts: string[]): Set<string> {
 }
 
 /**
- * Всё, что меняется от key (транзитивно ВНИЗ по зависимым). Сам key входит
- * только если он в круге (зависит сам от себя).
+ * Everything that changes because of key (transitively DOWN the dependents). key itself is
+ * included only if it is in a cycle (depends on itself).
  */
 export function dependents(deps: Map<string, string[]>, key: string): Set<string> {
   return reach(reverse(deps), [key]);
 }
 
-/** От чего зависит key (транзитивно ВВЕРХ). Сам key — только если он в круге. */
+/** What key depends on (transitively UP). key itself only if it is in a cycle. */
 export function dependencies(deps: Map<string, string[]>, key: string): Set<string> {
   return reach(deps, [key]);
 }
 
-/* ── план пересчёта ────────────────────────────────────────────────────── */
+/* ── recomputation plan ────────────────────────────────────────────────── */
 
 export type PlanStep =
   | {
       kind: 'single';
       key: string;
-      /** прямые зависимости ключа (для проверки ошибок входа и для «только зависимых») */
+      /** direct dependencies of the key (to check input errors and for "dependents only") */
       deps: string[];
       /**
-       * true — накопитель внутри круга: НЕ вычисляется, берёт своё сохранённое
-       * значение (opts.prev). Бывает только внутри `inner` шага viaStock.
+       * true: a stock inside a cycle: it is NOT computed and takes its stored
+       * value (opts.prev). Occurs only inside `inner` of a viaStock step.
        */
       stored?: boolean;
     }
   | {
       kind: 'loop';
-      /** участники круга, отсортированы */
+      /** cycle participants, sorted */
       keys: string[];
       /**
-       * true — круг проходит через накопитель. Это динамика: считается в будущей
-       * фазе шагами времени. СЕЙЧАС накопитель читает своё сохранённое значение,
-       * т.е. его рёбра к участникам ЭТОГО ЖЕ круга разорваны, и круг не итерируется,
-       * а считается один раз по `inner`.
+       * true: the cycle goes through a stock. This is dynamics, computed elsewhere
+       * in time steps. HERE the stock reads its stored value,
+       * i.e. its edges to participants of THIS SAME cycle are cut, and the cycle is not iterated
+       * but computed once following `inner`.
        */
       viaStock: boolean;
-      /** прямые зависимости каждого участника (полные, до разрыва) */
+      /** direct dependencies of every participant (full, before the cut) */
       deps: Record<string, string[]>;
-      /** только при viaStock: порядок пересчёта круга после разрыва */
+      /** viaStock only: recomputation order of the cycle after the cut */
       inner?: PlanStep[];
     };
 
 /**
- * Порядок пересчёта: компоненты сильной связности в порядке «зависимости раньше».
- * Одиночный узел без самопетли → 'single'. Компонента из ≥2 узлов или узел с
- * самопетлёй → 'loop'. Если среди участников круга есть накопитель (stocks) →
- * viaStock:true, и внутри круга у каждого накопителя удаляются рёбра к участникам
- * этого круга (накопитель берёт сохранённое значение). Оставшийся подграф
- * планируется заново (`inner`): там может остаться обычный круг без накопителя —
- * он станет вложенным 'loop' с viaStock:false и будет итерироваться.
+ * Recomputation order: strongly connected components, dependencies first.
+ * A single node without a self-loop → 'single'. A component of ≥2 nodes or a node with
+ * a self-loop → 'loop'. If the cycle participants include a stock (stocks) →
+ * viaStock:true, and inside the cycle every stock loses its edges to participants
+ * of that cycle (the stock takes its stored value). The remaining subgraph
+ * is planned again (`inner`): it may still contain an ordinary cycle without a stock,
+ * which becomes a nested 'loop' with viaStock:false and is iterated.
  */
 export function plan(deps: Map<string, string[]>, stocks: Set<string>): PlanStep[] {
   const steps: PlanStep[] = [];
@@ -237,9 +237,9 @@ function stepFor(
   const viaStock = comp.some((k) => stocks.has(k));
   if (!viaStock) return { kind: 'loop', keys: comp, viaStock: false, deps: rec };
 
-  // РАЗРЫВ: у накопителя-участника убираем рёбра к участникам этого же круга.
-  // Подграф для внутреннего плана — только рёбра между участниками (внешние входы
-  // уже посчитаны раньше по внешнему порядку), у накопителя их нет вовсе.
+  // THE CUT: a participating stock loses its edges to participants of the same cycle.
+  // The subgraph for the inner plan holds only edges between participants (external inputs
+  // were already computed earlier in the outer order); a stock has none at all.
   const broken = new Map<string, string[]>();
   for (const k of comp) {
     broken.set(k, stocks.has(k) ? [] : rec[k].filter((d) => members.has(d)));
@@ -247,7 +247,7 @@ function stepFor(
   const inner: PlanStep[] = [];
   for (const sub of sccs(broken)) {
     const s = stepFor(sub, broken, stocks, true);
-    // шагу нужны ПОЛНЫЕ прямые зависимости (для проверки ошибок входа)
+    // a step needs the FULL direct dependencies (to check input errors)
     if (s.kind === 'single') s.deps = [...rec[s.key]];
     else for (const k of s.keys) s.deps[k] = [...rec[k]];
     inner.push(s);
@@ -255,18 +255,18 @@ function stepFor(
   return { kind: 'loop', keys: comp, viaStock: true, deps: rec, inner };
 }
 
-/* ── пересчёт ──────────────────────────────────────────────────────────── */
+/* ── recomputation ─────────────────────────────────────────────────────── */
 
 export type Val = number | VarError;
 
 export interface RecomputeOpts {
-  /** изменённые ключи: пересчитываются только они и их зависимые, остальное — из prev */
+  /** changed keys: only they and their dependents are recomputed, the rest comes from prev */
   changed?: string[];
-  /** предел итераций для круга без накопителя (по умолчанию 200) */
+  /** iteration limit for a cycle without a stock (default 200) */
   maxIter?: number;
-  /** относительный допуск сходимости (по умолчанию 1e-9) */
+  /** relative convergence tolerance (default 1e-9) */
   tol?: number;
-  /** прошлые значения: база для «только зависимых», старт итерации, сохранённые значения накопителей */
+  /** previous values: the base for "dependents only", the iteration start, stored stock values */
   prev?: Map<string, Val>;
 }
 
@@ -287,22 +287,22 @@ function inputError(key: string, dep: string, e: VarError): VarError {
 }
 
 /**
- * Пересчёт по плану.
+ * Recomputation by plan.
  *
- *  · changed задан → считаются ТОЛЬКО changed ∪ dependents(changed); остальные
- *    значения копируются из prev без вызова compute (нет в prev → считаются).
- *  · Ошибка входа: если хоть одна ПРЯМАЯ зависимость ключа — ошибка, compute не
- *    вызывается, ключ получает 'missing-input' с причиной (код и текст исходной
- *    ошибки). Так ошибка течёт вниз по графу.
- *  · get(k) для ключа, которого нет ни в значениях, ни в prev → 'missing-input'.
- *  · compute бросил исключение → 'domain' с текстом исключения.
- *  · Круг без накопителя: Гаусс–Зейдель от prev (или 0), участники по порядку
- *    ключей, до max_k |новое−старое| ≤ tol·max(|новое|,|старое|); не более maxIter
- *    проходов. Не сошлось (или получилось не-конечное) → у ВСЕХ участников
- *    'cycle-no-converge', refs = участники. Ошибка compute внутри круга → у всех
- *    участников 'missing-input' с этой причиной.
- *  · Круг через накопитель: один проход по inner без итерации; накопитель берёт
- *    prev (нет → 'missing-input' «накопитель без сохранённого значения»).
+ *  · changed given → ONLY changed ∪ dependents(changed) are computed; the other
+ *    values are copied from prev without calling compute (missing from prev → computed).
+ *  · Input error: if at least one DIRECT dependency of a key is an error, compute is not
+ *    called and the key gets 'missing-input' with the cause (code and text of the original
+ *    error). This is how an error flows down the graph.
+ *  · get(k) for a key that is neither in the values nor in prev → 'missing-input'.
+ *  · compute threw an exception → 'domain' with the exception text.
+ *  · Cycle without a stock: Gauss–Seidel from prev (or 0), participants in key
+ *    order, until max_k |new−old| ≤ tol·max(|new|,|old|); at most maxIter
+ *    passes. No convergence (or a non-finite value) → ALL participants get
+ *    'cycle-no-converge', refs = participants. A compute error inside the cycle → all
+ *    participants get 'missing-input' with that cause.
+ *  · Cycle through a stock: one pass over inner without iteration; the stock takes
+ *    prev (none → 'missing-input', "stock without a stored value").
  */
 export function recompute(
   steps: PlanStep[],
@@ -343,7 +343,7 @@ export function recompute(
     }
   };
 
-  /** первая ошибочная прямая зависимость вне множества exclude */
+  /** the first erroneous direct dependency outside the exclude set */
   const badInput = (key: string, ds: string[], exclude?: Set<string>): VarError | null => {
     for (const d of ds) {
       if (exclude?.has(d)) continue;
@@ -373,7 +373,7 @@ export function recompute(
         out.set(s.key, bad ?? safeCompute(s.key, get));
         continue;
       }
-      // круг
+      // cycle
       if (dirty && s.keys.every((k) => !dirty!.has(k) && prev.has(k))) {
         for (const k of s.keys) out.set(k, prev.get(k)!);
         continue;
@@ -388,7 +388,7 @@ export function recompute(
 
   const runLoop = (keys: string[], ds: Record<string, string[]>) => {
     const members = new Set(keys);
-    // ошибка ВНЕШНЕГО входа любого участника → у всех missing-input
+    // an error in an EXTERNAL input of any participant → missing-input for all
     for (const k of keys) {
       const bad = badInput(k, ds[k], members);
       if (bad) {
@@ -413,7 +413,7 @@ export function recompute(
         const old = cur.get(k)!;
         if (!Number.isFinite(v)) {
           converged = false;
-          it = maxIter; // не-конечное — дальше итерировать бессмысленно
+          it = maxIter; // non-finite: iterating further is pointless
           break;
         }
         if (Math.abs(v - old) > tol * Math.max(Math.abs(v), Math.abs(old))) converged = false;

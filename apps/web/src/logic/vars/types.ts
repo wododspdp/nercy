@@ -1,111 +1,111 @@
 /**
- * СИСТЕМА ПЕРЕМЕННЫХ — контракт (фаза «Переменные», docs/plans/designer-layers.md).
+ * VARIABLE SYSTEM: the contract.
  *
- * Модель = переменные и связи между ними. Слои, графики, красные зоны,
- * справочник и карточка решения — ВИДЫ поверх переменных.
+ * Model = variables and the relations between them. Layers, charts, red zones,
+ * the reference catalog and the decision card are VIEWS on top of variables.
  *
- * Чистая логика без React, стора и DOM. Модули:
- *   units.ts   — измерения и единицы, проверка единиц формулы;
- *   expr.ts    — безопасный разборщик и вычислитель формул (без eval);
- *   builtins.ts— встроенные функции (математика + белый список @ops/analytic);
- *   graph.ts   — граф зависимостей, круги, порядок пересчёта, итерация;
- *   montecarlo.ts — три точки → выборка → P50/P90 (детерминированный ГСЧ);
- *   dupes.ts   — дубли переменных и строгий список;
- *   reference-catalog.ts — справочник: одна переменная на группу дублей, остальное — алиасы.
+ * Pure logic without React, store or DOM. Modules:
+ *   units.ts   — dimensions and units, unit checking of formulas;
+ *   expr.ts    — safe formula parser and evaluator (no eval);
+ *   builtins.ts— built-in functions (math + the @ops/analytic whitelist);
+ *   graph.ts   — dependency graph, cycles, recomputation order, iteration;
+ *   montecarlo.ts — three points → sample → P50/P90 (deterministic RNG);
+ *   dupes.ts   — variable duplicates and the strict list;
+ *   reference-catalog.ts — reference catalog: one variable per duplicate group, the rest are aliases.
  */
 
-/* ── единицы ───────────────────────────────────────────────────────────── */
+/* ── units ─────────────────────────────────────────────────────────────── */
 
 /**
- * Базовые измерения. Семь «измерений» ТЗ выражаются через них:
- *   время = T, деньги = M, штуки = N, люди = P, доля = безразмерно,
- *   частота = N·T⁻¹ (или T⁻¹), ставка = M·T⁻¹.
- * Валюта — НЕ единица: курс — переменная (с датой и источником).
+ * Base dimensions. The seven "dimensions" of the spec are expressed through them:
+ *   time = T, money = M, pieces = N, people = P, share = dimensionless,
+ *   frequency = N·T⁻¹ (or T⁻¹), rate = M·T⁻¹.
+ * Currency is NOT a unit: the exchange rate is a variable (with a date and a source).
  */
-/** W — масса (кг), фаза 6, ответ владельца 26: вес — не «штуки с точностью» */
+/** W is mass (kg): weight is not "pieces with a precision" */
 export type BaseDim = 'T' | 'M' | 'N' | 'P' | 'W';
 
-/** Показатели степени по базовым измерениям; отсутствующий ключ = 0. */
+/** Exponents over the base dimensions; a missing key = 0. */
 export type Dims = Partial<Record<BaseDim, number>>;
 
-/** Разобранная единица: измерение + множитель к канонической (час, деньги, шт, чел). */
+/** Parsed unit: dimension + multiplier to the canonical unit (hour, money, piece, person). */
 export interface Unit {
-  /** как написано пользователем, например «шт/ч», «деньги/мес», «доля» */
+  /** as written by the user, e.g. «шт/ч», «деньги/мес», «доля» */
   text: string;
   dims: Dims;
-  /** значение в этой единице × scale = значение в канонической */
+  /** value in this unit × scale = value in the canonical unit */
   scale: number;
 }
 
-/* ── паспорт переменной ────────────────────────────────────────────────── */
+/* ── variable definition ───────────────────────────────────────────────── */
 
-/** Где живёт значение: у каждого узла, ребра, человека — своё; у системы — одно; у периода — по датам. */
+/** Where the value lives: every node, edge and person has its own; the system has one; a period has one per date. */
 export type VarScope = 'node' | 'edge' | 'person' | 'system' | 'period';
 
-/** Откуда число. Метка источника есть у ЛЮБОГО ввода. */
+/** Where a number comes from. EVERY input carries a source tag. */
 export type SourceKind = 'observation' | 'interview' | 'document' | 'system' | 'analytics' | 'log';
 
-/** черновик (один источник) → подтверждено (два источника или лог) → решено */
+/** draft (one source) → confirmed (two sources or a log) → decided */
 export type Confidence = 'draft' | 'confirmed' | 'decided';
 
-/** Накопитель (очередь, запас, долг, число людей) — через него круг разрешён и считается шагами времени. */
+/** Stock (queue, inventory, debt, headcount): a loop through it is allowed and is computed in time steps. */
 export type VarRole = 'plain' | 'stock';
 
 export interface VarDef {
-  /** стабильный id, латиница/цифры/подчёркивание: на него ссылаются формулы */
+  /** stable id, Latin letters/digits/underscore: formulas refer to it */
   id: string;
   name: string;
-  /** смысл — пишет владелец, система его НЕ трактует */
+  /** meaning: written by the owner, NOT interpreted by the system */
   meaning: string;
-  /** единица как текст; разбирается units.ts */
+  /** unit as text; parsed by units.ts */
   unit: string;
   scope: VarScope;
   kind: 'input' | 'formula';
-  /** только для formula */
+  /** only for formula */
   expr?: string;
   role?: VarRole;
   /**
-   * Только у накопителя (role 'stock', план §5): «приток − отток» — формула в единице
-   * «накопитель / время». Шаги по времени (`simulateDynamics`): значение(t+dt) = значение(t) + flow·dt.
-   * Ввод накопителя — начальное значение.
+   * Stock only (role 'stock'): "inflow − outflow", a formula in the unit
+   * "stock / time". Time steps (`simulateDynamics`): value(t+dt) = value(t) + flow·dt.
+   * The stock's input is its initial value.
    */
   flow?: string;
-  /** слои, к которым переменная относится (для вида «в каких слоях») */
+  /** layers the variable belongs to (for the "in which layers" view) */
   layers?: string[];
-  /** алиасы: id записей справочника, которые означают ту же величину */
+  /** aliases: ids of reference catalog entries that mean the same quantity */
   aliases?: string[];
   /**
-   * Объявленная точность в ЕДИНИЦЕ ПАСПОРТА (0.01 — до сотых, 0.1 кг, 50 — до полусотни).
-   * Ввод приводится к ней; перед floor/ceil/round аргумент приводится к выведенной точности.
-   * Не задана — умолчание единицы (деньги — 0.01), иначе точности нет (решение владельца 30.09).
+   * Declared precision in the variable's DECLARED UNIT (0.01 = hundredths, 0.1 kg, 50 = nearest fifty).
+   * Input is rounded to it; before floor/ceil/round the argument is rounded to the inferred precision.
+   * If not set, the unit's default applies (money: 0.01); otherwise there is no precision.
    */
   precision?: number;
   /**
-   * Фаза 10: привязка к полю слоя («finance.delayCostRate» и т. п.) — по id
-   * переменной, поэтому переименование переменной слой не ломает.
+   * Binding to a layer field ("finance.delayCostRate" etc.) by variable id,
+   * so renaming the variable does not break the layer.
    */
   bind?: string;
 }
 
-/* ── значения ──────────────────────────────────────────────────────────── */
+/* ── values ────────────────────────────────────────────────────────────── */
 
 export interface SourceTag {
   kind: SourceKind;
-  /** кто/что/где — свободный текст */
+  /** who/what/where, free text */
   note?: string;
   date?: string;
-  /** Б3: роль того, кто сказал или мерил («диспетчер», «склад»), — не имя */
+  /** role of whoever said or measured it ("dispatcher", "warehouse"), not a name */
   role?: string;
 }
 
-/** Три точки: лучший, типичный, худший. Порядок best/worst по величине не гарантирован. */
+/** Three points: best, typical, worst. The order of best/worst by magnitude is not guaranteed. */
 export interface Range3 {
   best: number;
   typical: number;
   worst: number;
 }
 
-/** Снимок по дате (ряд). */
+/** Dated snapshot (series). */
 export interface Snapshot {
   date: string; // ISO yyyy-mm-dd
   value: number;
@@ -116,36 +116,36 @@ export type VarValue =
   | { kind: 'range'; range: Range3 }
   | { kind: 'series'; points: Snapshot[] };
 
-/** Ввод: значение + источники. Уверенность выводится из источников (confidenceOf). */
+/** Input: value + sources. Confidence is derived from the sources (confidenceOf). */
 export interface InputRecord {
   value: VarValue;
   sources: SourceTag[];
-  /** «решено» ставит человек; остальное выводится */
+  /** "decided" is set by a person; the rest is derived */
   decided?: boolean;
-  /** единица паспорта В МОМЕНТ ВВОДА: смена единицы паспорта не переинтерпретирует число */
+  /** the declared unit AT THE TIME OF INPUT: changing the declared unit does not reinterpret the number */
   unit?: string;
-  /** запись в хранилище повреждена (не разобралась) — это ошибка, а не «значения нет» */
+  /** the stored record is corrupted (failed to parse): this is an error, not "no value" */
   broken?: true;
 }
 
-/* ── связи для переходов в формулах («исполнитель.ставка») ─────────────── */
+/* ── relations for navigation in formulas ("performer.rate") ───────────── */
 
-/** Адрес экземпляра переменной: какая переменная и у какой цели. */
+/** Address of a variable instance: which variable and at which target. */
 export interface VarRef {
   varId: string;
-  /** id узла/ребра/человека; '@system' для области system; дата для period */
+  /** id of the node/edge/person; '@system' for the system scope; a date for period */
   target: string;
 }
 
 /**
- * Поставщик связей модели: из экземпляра по имени связи — к целям.
- * Например ('node','S1','performer') → ['R1','R2'].
+ * Provider of model relations: from an instance, by relation name, to the targets.
+ * For example ('node','S1','performer') → ['R1','R2'].
  */
 export interface Relations {
   targets(scope: VarScope, target: string, relation: string): { scope: VarScope; targets: string[] } | null;
 }
 
-/* ── вычисление ────────────────────────────────────────────────────────── */
+/* ── evaluation ────────────────────────────────────────────────────────── */
 
 export type ErrorCode =
   | 'parse'
@@ -161,9 +161,9 @@ export type ErrorCode =
 export interface VarError {
   code: ErrorCode;
   message: string;
-  /** участники ошибки (например, петля) */
+  /** participants of the error (e.g. a loop) */
   refs?: VarRef[];
 }
 
-/** Результат по экземпляру: число в ЕДИНИЦЕ ПАСПОРТА (не канонической) или ошибка. */
+/** Result for an instance: a number in the DECLARED UNIT (not canonical) or an error. */
 export type Computed = { ok: true; value: number } | { ok: false; error: VarError };

@@ -1,18 +1,18 @@
 /**
- * МОНТЕ-КАРЛО: три точки → выборка → P50/P90. Детерминированно по seed.
+ * MONTE CARLO: three points → sample → P50/P90. Deterministic for a given seed.
  *
- * Распределение трёх точек — треугольное: min = min(best,worst), мода = typical,
- * max = max(best,worst). Направление «худшего» не угадываем: для затрат худшее —
- * большее, для выручки — меньшее; P50/P90 — перцентили ПО ВОЗРАСТАНИЮ значения.
+ * The three-point distribution is triangular: min = min(best,worst), mode = typical,
+ * max = max(best,worst). The direction of "worst" is not guessed: for costs the worst is
+ * the larger value, for revenue the smaller; P50/P90 are percentiles in ASCENDING order of value.
  *
- * КВАНТИЛЬ (метод): выборка сортируется по возрастанию, h = (m−1)·p, где m — число
- * УСПЕШНЫХ выборок; значение = x[⌊h⌋] + (h−⌊h⌋)·(x[⌊h⌋+1] − x[⌊h⌋]) — линейная
- * интерполяция между порядковыми статистиками (Hyndman–Fan тип 7, умолчание R и
- * numpy). Нет ни одной успешной выборки → p50/p90/mean = NaN (смотри failed).
+ * QUANTILE (method): the sample is sorted ascending, h = (m−1)·p, where m is the number of
+ * SUCCESSFUL draws; value = x[⌊h⌋] + (h−⌊h⌋)·(x[⌊h⌋+1] − x[⌊h⌋]), i.e. linear
+ * interpolation between order statistics (Hyndman–Fan type 7, the default in R and
+ * numpy). No successful draw at all → p50/p90/mean = NaN (see failed).
  */
 import type { Range3, VarError } from './types';
 
-/** ГСЧ mulberry32: 32-битное состояние, период 2³², равномерно в [0,1). */
+/** mulberry32 RNG: 32-bit state, period 2³², uniform on [0,1). */
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -28,7 +28,7 @@ function isErr(v: unknown): v is VarError {
   return typeof v === 'object' && v !== null && typeof (v as VarError).code === 'string';
 }
 
-/** Проверка трёх точек: конечные, typical ∈ [min,max]. */
+/** Three-point check: finite, typical ∈ [min,max]. */
 export function checkRange3(r: Range3): VarError | null {
   if (![r.best, r.typical, r.worst].every(Number.isFinite)) {
     return { code: 'domain', message: `три точки не конечны: ${r.best}/${r.typical}/${r.worst}` };
@@ -42,9 +42,9 @@ export function checkRange3(r: Range3): VarError | null {
 }
 
 /**
- * Одна выборка треугольного распределения обратной функцией распределения.
- * Все три равны → это число (rnd всё равно вызывается ровно один раз — поток
- * случайных чисел не сдвигается от вырожденных входов).
+ * One draw from the triangular distribution by the inverse CDF.
+ * All three equal → that number (rnd is still called exactly once, so the random
+ * stream is not shifted by degenerate inputs).
  */
 export function sampleRange3(r: Range3, rnd: () => number): number | VarError {
   const u = rnd();
@@ -58,7 +58,7 @@ export function sampleRange3(r: Range3, rnd: () => number): number | VarError {
   return u < fc ? a + Math.sqrt(u * (b - a) * (c - a)) : b - Math.sqrt((1 - u) * (b - a) * (b - c));
 }
 
-/** Аналитический квантиль треугольного распределения (для сверки выборки). */
+/** Analytic quantile of the triangular distribution (to cross-check the sample). */
 export function triangularQuantile(r: Range3, p: number): number {
   const a = Math.min(r.best, r.worst);
   const b = Math.max(r.best, r.worst);
@@ -68,7 +68,7 @@ export function triangularQuantile(r: Range3, p: number): number {
   return p < fc ? a + Math.sqrt(p * (b - a) * (c - a)) : b - Math.sqrt((1 - p) * (b - a) * (b - c));
 }
 
-/** Квантиль тип 7 по ОТСОРТИРОВАННОМУ массиву. */
+/** Type 7 quantile of a SORTED array. */
 export function quantileSorted(xs: number[], p: number): number {
   if (xs.length === 0) return NaN;
   const h = (xs.length - 1) * p;
@@ -81,9 +81,9 @@ export interface MonteCarloResult {
   p50: number;
   p90: number;
   mean: number;
-  /** сколько выборок сделано всего */
+  /** total number of draws made */
   n: number;
-  /** сколько из них дали ошибку (входа или f) */
+  /** how many of them failed (input error or f error) */
   failed: number;
 }
 
@@ -93,10 +93,10 @@ export interface MonteCarloOpts {
 }
 
 /**
- * Прогон f по n выборкам входов. Входы тянутся в порядке ОТСОРТИРОВАННЫХ имён —
- * результат не зависит от порядка ключей объекта. Число на входе — константа
- * (случайное число на него не тратится). Ошибка выборки входа, ошибка f или
- * не-конечный результат → выборка засчитывается в failed и в квантили не идёт.
+ * Runs f over n draws of the inputs. Inputs are drawn in the order of SORTED names, so
+ * the result does not depend on object key order. A numeric input is a constant
+ * (no random number is spent on it). An input draw error, an f error or a
+ * non-finite result → the draw counts toward failed and is excluded from the quantiles.
  */
 export function monteCarlo(
   inputs: Record<string, Range3 | number>,
@@ -108,10 +108,10 @@ export function monteCarlo(
 }
 
 /**
- * Фаза 5а: выборки входов ОТДЕЛЬНО от вычисления — ровно тот же поток ГСЧ, что
- * у `monteCarlo` (имена по сортировке, число — без случайного). Выборка с
- * ошибкой входа — `null`. Вычислять выборки можно где угодно (воркеры, по
- * кускам): свод `summarizeMonteCarlo` по индексам даёт тот же результат до бита.
+ * Input draws SEPARATED from evaluation: exactly the same RNG stream as in
+ * `monteCarlo` (names sorted, a number consumes no random value). A draw with
+ * an input error is `null`. Draws can be evaluated anywhere (workers, in
+ * chunks): `summarizeMonteCarlo` over the indices gives a bit-identical result.
  */
 export function sampleMonteCarloInputs(
   inputs: Record<string, Range3 | number>,
@@ -139,7 +139,7 @@ export function sampleMonteCarloInputs(
   return out;
 }
 
-/** Свод выборок в порядке индексов: ошибка/не-конечное/null → failed. */
+/** Summarizes draws in index order: error/non-finite/null → failed. */
 export function summarizeMonteCarlo(ys: ReadonlyArray<number | VarError | null>): MonteCarloResult {
   const ok: number[] = [];
   let failed = 0;
@@ -156,16 +156,16 @@ export function summarizeMonteCarlo(ys: ReadonlyArray<number | VarError | null>)
 }
 
 /**
- * Сумма по реестру методом Монте-Карло: P50/P90 СУММЫ, а не сумма P90 статей.
- * Худшие сценарии статей не наступают все разом, поэтому P90 суммы ≤ сумме
- * худших (max(best,worst)). Для сравнения отдаются sumTypical и sumWorst.
+ * Sum over a registry by Monte Carlo: P50/P90 of the SUM, not the sum of item P90s.
+ * The worst scenarios of the items do not all happen at once, so P90 of the sum ≤ the sum
+ * of the worst values (max(best,worst)). sumTypical and sumWorst are returned for comparison.
  */
 export function sumP50P90(
   items: Array<Range3 | number>,
   opts: { n?: number; seed?: number } = {},
 ): MonteCarloResult & { sumTypical: number; sumWorst: number } {
   const inputs: Record<string, Range3 | number> = {};
-  // имена с ведущими нулями: сортировка по имени = порядок в реестре
+  // names with leading zeros: sorting by name = registry order
   const w = String(items.length).length;
   items.forEach((it, i) => {
     inputs[`i${String(i).padStart(w, '0')}`] = it;
