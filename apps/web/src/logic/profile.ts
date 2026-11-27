@@ -10,15 +10,15 @@ export interface PrincipleStat {
 }
 
 /**
- * ХУК v3 (§1, зарезервировано): разрез профиля тема × M-уровень. Данные уже
- * копятся (JournalEntry.mLevel), функцию строим в Ф12+ (сейчас — только схема,
- * мёртвых кнопок в UI не заводим). Ключ будущей матрицы: `${tag}@M${mLevel}`.
+ * Reserved hook: a profile cut by topic × M-level. The data is already being
+ * collected (JournalEntry.mLevel); the function comes later (for now only the schema —
+ * no dead buttons in the UI). Key of the future matrix: `${tag}@M${mLevel}`.
  */
 export type MLevelProfileKey = `${string}@M${1 | 2 | 3 | 4 | 5}`;
 
 /**
- * Профиль по принципам: счётчики per-принцип из журнала (теги берутся из самой
- * записи — самодостаточно, переживает перезагрузку/сгенерированные задачи).
+ * Profile by principles: per-principle counters from the journal (tags are taken from the
+ * entry itself — self-contained, survives reloads/generated tasks).
  */
 export function principleProfile(entries: JournalEntry[]): PrincipleStat[] {
   const stats = new Map<string, PrincipleStat>();
@@ -31,8 +31,8 @@ export function principleProfile(entries: JournalEntry[]): PrincipleStat[] {
     return s;
   };
   for (const e of entries) {
-    // профиль принципов — по DESIGN-эпизодам: у predict «passed» = точность прогноза,
-    // семантика иная, смешивать нельзя. Старые записи без mode = design.
+    // the principle profile uses DESIGN episodes: in predict, "passed" means prediction accuracy —
+    // different semantics, must not be mixed. Old entries without mode count as design.
     if ((e.mode ?? 'design') !== 'design') continue;
     for (const tag of e.principleTags) {
       const s = get(tag);

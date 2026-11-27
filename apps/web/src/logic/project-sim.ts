@@ -1,13 +1,13 @@
 /**
- * П7 «Проекты» — график проекта и портфель: CPM, PERT и Монте-Карло «готово к дате с вероятностью p»,
- * загрузка общих людей по времени.
+ * Projects — project schedule and portfolio: CPM, PERT and Monte Carlo "done by the date with probability p",
+ * load of shared people over time.
  *
- * Отдельный модуль: ядро DES не трогается, из `@ops/core` — только ГСЧ. Время — в единицах входа (дни/недели).
- * Расписание — раннее (ASAP): задача стартует, как только кончились все её предшественники (финиш→старт) и наступил
- * старт проекта. Выравнивания под численность людей НЕТ — перегруз показывается, а не устраняется (бэклог Б-100).
+ * A separate module: the DES core is untouched, only the RNG comes from `@ops/core`. Time is in input units (days/weeks).
+ * The schedule is early (ASAP): a task starts as soon as all its predecessors have finished (finish→start) and the project
+ * start has come. There is NO levelling to headcount — overload is shown, not removed.
  *
- * Сверки (`project-sim.test.ts`): постоянные длительности — МК = CPM в каждом повторе; цепочка PERT — среднее
- * Σ(a+4m+b)/6 и дисперсия Σ(μ−a)(b−μ)/7; две параллельные U(0,1) — P(≤t) = t²; цепочка двух U(0,1) — t²/2.
+ * Cross-checks (`project-sim.test.ts`): constant durations — MC = CPM in every replication; a PERT chain — mean
+ * Σ(a+4m+b)/6 and variance Σ(μ−a)(b−μ)/7; two parallel U(0,1) — P(≤t) = t²; a chain of two U(0,1) — t²/2.
  */
 import { mulberry32, hashSeed, type Rng } from '@ops/core';
 import { normCdf } from '@ops/analytic';
@@ -38,7 +38,7 @@ export const PROJECT_KIND = 'ops-architect/project';
 export interface PrjIssue { code: string; level: 'error' | 'warn'; path: string; text: string }
 const err = (path: string, text: string, code = 'E_INPUT'): PrjIssue => ({ code, level: 'error', path, text });
 
-/* ── распределения длительности ── */
+/* ── duration distributions ── */
 
 export function durMean(d: Dur): number {
   switch (d.kind) {
@@ -49,7 +49,7 @@ export function durMean(d: Dur): number {
   }
 }
 
-/** точная дисперсия распределения (у бета-PERT — (μ−a)(b−μ)/7) */
+/** exact variance of the distribution (for beta-PERT — (μ−a)(b−μ)/7) */
 export function durVar(d: Dur): number {
   switch (d.kind) {
     case 'const': return 0;
@@ -60,20 +60,20 @@ export function durVar(d: Dur): number {
 }
 
 /**
- * Дисперсия для PERT-оценки срока: у `pert` — «классическая» ((b−a)/6)², как в учебнике и Excel-шаблонах;
- * у остальных видов — точная `durVar` (ревью П7: ((b−a)/6)² у равномерного занижала σ в √3 раза).
+ * Variance for the PERT estimate of the finish: for `pert` — the "classic" ((b−a)/6)², as in textbooks and Excel templates;
+ * for other kinds — the exact `durVar` (((b−a)/6)² for a uniform understated σ by a factor of √3).
  */
 export function classicPertVar(d: Dur): number {
   return d.kind === 'pert' ? ((d.b - d.a) / 6) ** 2 : durVar(d);
 }
 
 function normal(rng: Rng): number {
-  // Бокс—Мюллер, одна из двух величин; 1 − u — чтобы не было log(0)
+  // Box–Muller, one of the two variates; 1 − u avoids log(0)
   const u1 = 1 - rng(); const u2 = rng();
   return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
 }
 
-/** Гамма(α ≥ 1, 1) — Марсалья—Цан */
+/** Gamma(α ≥ 1, 1) — Marsaglia–Tsang */
 function gamma(alpha: number, rng: Rng): number {
   const d = alpha - 1 / 3; const c = 1 / Math.sqrt(9 * d);
   for (;;) {
@@ -104,7 +104,7 @@ export function sampleDur(d: Dur, rng: Rng): number {
   }
 }
 
-/* ── проверка входа ── */
+/* ── input validation ── */
 
 const isObj = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x);
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -137,7 +137,7 @@ function checkDur(x: unknown, path: string, out: PrjIssue[]): Dur | null {
 
 export type ProjectParse = { ok: true; input: ProjectInput; assumptions: string[] } | { ok: false; errors: PrjIssue[] };
 
-/** Топологический порядок (Кан, при равенстве — порядок входа) или id задач, попавших в цикл. */
+/** Topological order (Kahn, ties broken by input order) or the ids of tasks caught in a cycle. */
 export function topoOrder(tasks: readonly Task[]): { order: number[] } | { cycle: string[] } {
   const idx = new Map(tasks.map((t, i) => [t.id, i]));
   const indeg = tasks.map((t) => t.deps.length);
@@ -267,7 +267,7 @@ export interface Cpm { finish: number; tasks: CpmTask[]; criticalPath: string[] 
 
 const EPS = 1e-9;
 
-/** Прямой и обратный проход по заданным длительностям `dur[i]` (порядок — как в `p.tasks`). */
+/** Forward and backward pass over the given durations `dur[i]` (order as in `p.tasks`). */
 export function cpm(p: Project, dur: readonly number[], order?: readonly number[]): Cpm {
   const o = order ?? (topoOrder(p.tasks) as { order: number[] }).order;
   const idx = new Map(p.tasks.map((t, i) => [t.id, i]));
@@ -291,7 +291,7 @@ export function cpm(p: Project, dur: readonly number[], order?: readonly number[
     const slack = ls[i]! - es[i]!;
     return { id: t.id, duration: dur[i]!, es: es[i]!, ef: ef[i]!, ls: ls[i]!, lf: lf[i]!, slack, critical: slack <= tol };
   });
-  // одна цепочка: от задачи с наибольшим EF (первой по порядку входа) назад по предшественнику, который её «держит»
+  // a single chain: from the task with the largest EF (first in input order) back along the predecessor that "holds" it
   const path: string[] = [];
   let cur = -1;
   for (let i = 0; i < n; i++) if (cur < 0 || ef[i]! > ef[cur]! + tol) cur = i;
@@ -304,22 +304,22 @@ export function cpm(p: Project, dur: readonly number[], order?: readonly number[
   return { finish, tasks, criticalPath: path };
 }
 
-/* ── Монте-Карло портфеля ── */
+/* ── portfolio Monte Carlo ── */
 
 export interface ProjectOut {
   id: string;
   start: number;
   deadline: number | null;
-  /** CPM по средним длительностям */
+  /** CPM on mean durations */
   cpm: Cpm;
-  /** PERT по критическому пути CPM: среднее Σμ, σ = √Σσ² (у pert — ((b−a)/6)², у прочих — точная), P(≤ срок) = Φ */
+  /** PERT along the CPM critical path: mean Σμ, σ = √Σσ² (for pert — ((b−a)/6)², for others — exact), P(≤ deadline) = Φ */
   pert: { mean: number; sd: number; probByDeadline: number | null };
   mc: {
     mean: number; sd: number; min: number; max: number;
-    /** дата, к которой проект готов с вероятностью p (ближайший ранг ⌈p·n⌉) */
+    /** the date by which the project is done with probability p (nearest rank ⌈p·n⌉) */
     quantiles: Array<{ p: number; finish: number }>;
     probByDeadline: number | null;
-    /** доля повторов, где задача на критическом пути (нулевой резерв) */
+    /** share of replications where the task is on the critical path (zero slack) */
     criticality: Array<{ id: string; share: number }>;
   };
 }
@@ -327,12 +327,12 @@ export interface ProjectOut {
 export interface RoleLoad {
   role: string;
   count: number;
-  /** окно i = [i·bucket, (i+1)·bucket) */
+  /** bucket i = [i·bucket, (i+1)·bucket) */
   meanLoad: number[];
-  /** P(занято > численности) в окне */
+  /** P(busy > headcount) in the bucket */
   overloadProb: number[];
   peakMeanLoad: number;
-  /** доля повторов, где перегруз хоть в одном окне */
+  /** share of replications with overload in at least one bucket */
   overloadAnyShare: number;
 }
 
@@ -342,7 +342,7 @@ export interface ProjectResult {
   bucket: number;
   buckets: number;
   projects: ProjectOut[];
-  /** весь портфель: финиш последнего проекта */
+  /** the whole portfolio: finish of the last project */
   portfolio: { mean: number; quantiles: Array<{ p: number; finish: number }> };
   load: RoleLoad[];
   assumptions: string[];
@@ -350,9 +350,9 @@ export interface ProjectResult {
   marks?: Record<string, unknown>;
 }
 
-/** квантиль ближайшего ранга: x_(⌈p·n⌉) по возрастанию */
+/** nearest-rank quantile: x_(⌈p·n⌉) in ascending order */
 export function nearestRank(sorted: readonly number[], p: number): number {
-  // относительный допуск: p·n в плавающей точке может перелезть через целое (ревью П7)
+  // relative tolerance: p·n in floating point can creep over an integer
   const k = Math.min(sorted.length, Math.max(1, Math.ceil(p * sorted.length * (1 - 1e-12))));
   return sorted[k - 1]!;
 }
@@ -426,7 +426,7 @@ export function simulateProjects(inp: ProjectInput, assumptions: string[] = []):
   });
   const ps = Array.from(portfolio).sort((a, b) => a - b);
 
-  // загрузка людей: окно i = [i·w, (i+1)·w); доля перекрытия задачи с окном × units / w
+  // people load: bucket i = [i·w, (i+1)·w); share of the task's overlap with the bucket × units / w
   const w = inp.bucket;
   const horizon = ps[R - 1]!;
   let nb = Math.max(1, Math.ceil(horizon / w - 1e-9));

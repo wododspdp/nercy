@@ -1,12 +1,12 @@
 /**
- * Поиск в Справочнике (ревью С3, 06.11): подстрока без словоформ не находила «противоречия»
- * по запросу «противоречие». Каждое слово запроса ищется отдельно (все должны найтись):
- *  - у кириллического слова от 7 букв отрезается 2 буквы окончания, у 6-буквенного — 1
- *    (основа не короче 5 букв: «отказы» → «отказ», «дорога» → «дорог», «противоречие» → «противореч»);
- *  - совпадение — только С НАЧАЛА слова текста (ревью: «отка» находило «обработка», «моде» — «взаимодействия»);
- *  - однобуквенные слова запроса («c» в «Erlang C», «N − 1») не условие — иначе совпадает всё;
- *    если запрос из них одних — ищется вся фраза подстрокой, как раньше.
- * Латиница и числа не режутся. «ё» и «е» не различаются.
+ * Search in the Reference: a plain substring without word forms did not find «противоречия»
+ * for the query «противоречие». Each query word is searched separately (all must be found):
+ *  - a Cyrillic word of 7+ letters loses 2 ending letters, a 6-letter one loses 1
+ *    (the stem is at least 5 letters: «отказы» → «отказ», «дорога» → «дорог», «противоречие» → «противореч»);
+ *  - a match counts only AT THE START of a text word («отка» used to find «обработка», «моде» — «взаимодействия»);
+ *  - one-letter query words ("c" in "Erlang C", "N − 1") are not a condition — otherwise everything matches;
+ *    if the query consists only of them, the whole phrase is searched as a substring, as before.
+ * Latin words and numbers are not trimmed. «ё» and «е» are not distinguished.
  */
 const CYR = /^[а-яё-]+$/;
 const LETTER = /[a-zа-яё0-9]/;
@@ -18,7 +18,7 @@ export function searchStems(query: string): string[] {
     .map((w) => (CYR.test(w) && w.length >= 7 ? w.slice(0, -2) : CYR.test(w) && w.length === 6 ? w.slice(0, -1) : w));
 }
 
-/** `s` встречается в `h` с начала слова (перед ним — начало текста или не буква/цифра). */
+/** `s` occurs in `h` at the start of a word (preceded by the start of the text or a non-letter/non-digit). */
 function atWordStart(h: string, s: string): boolean {
   for (let i = h.indexOf(s); i !== -1; i = h.indexOf(s, i + 1)) {
     if (i === 0 || !LETTER.test(h[i - 1]!)) return true;

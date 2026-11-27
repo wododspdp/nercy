@@ -1,30 +1,30 @@
 /**
- * Б-395 (волна 2): раздел отчёта «Что изменить — рычаги модели» — ОДНА сборка на `ops report --levers` и панель
- * «Отчёт». Числа — из перебора `optimize` (карточка `leverCard`, тот же перебор, что у `ops optimize` и вкладки
- * «Решение»); здесь только раскладка в раздел и слова отказа. Ничего не пересчитывает.
+ * The report section "What to change — model levers" — ONE builder for `ops report --levers` and the
+ * Report panel. Numbers come from the `optimize` search (the `leverCard` card, the same search as `ops optimize` and the
+ * Decision tab); here there is only the layout into a section and the refusal wording. Nothing is recomputed.
  *
- * Вынесено из `cli/ops-more.ts` (`reportLeversOf`) без изменения слов: та функция пока живёт там же (её правит
- * другой поток) — замок равенства в `report-levers.test.ts` сверяет этот раздел с разделом настоящего `ops report`.
+ * Extracted from `cli/ops-more.ts` (`reportLeversOf`) without changing the wording: that function still lives there
+ * too — an equality lock in `report-levers.test.ts` checks this section against the section of the real `ops report`.
  */
 import type { LeverCard } from './lever-card.js';
 import type { SandboxNet } from './sandbox.js';
 
 export const REPORT_LEVERS_TITLE = 'Что изменить — рычаги модели';
-/** рычагов в модели нет — перебирать нечего (CLI: предупреждение E_LEVERS на `/model/levers`) */
+/** the model has no levers — nothing to search (CLI: warning E_LEVERS at `/model/levers`) */
 export const REPORT_NO_LEVERS = 'рычагов в модели нет — задайте net.levers (правки с ценой в неделю); перебирать нечего';
 
 export interface ReportLevers {
   title: string;
   lines: string[];
-  /** карточка перебора — когда он состоялся */
+  /** the search card — when the search took place */
   card?: LeverCard;
-  /** почему данных нет (без префикса флага CLI) и где в модели — для предупреждения E_LEVERS */
+  /** why there is no data (without the CLI flag prefix) and where in the model — for the E_LEVERS warning */
   refusal?: { text: string; path?: string };
 }
 
 /**
- * Раздел по итогу перебора: `got` — то, что вернул перебор (`card` или `error`); у модели без рычагов перебор не
- * зовут вовсе (`got` не нужен).
+ * The section for a search outcome: `got` is what the search returned (`card` or `error`); for a model without levers the search is not
+ * called at all (`got` is not needed).
  */
 export function reportLeversSection(net: Pick<SandboxNet, 'levers'>, got: { card?: LeverCard; error?: string } | null): ReportLevers {
   const title = REPORT_LEVERS_TITLE;
