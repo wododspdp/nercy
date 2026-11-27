@@ -1,13 +1,13 @@
 /**
- * U3-П7 (этап 10): `ops search` — поиск по рычагам с гейтом рекомендаций, на настоящих моделях кейсов (docs/cases).
- *  - клиника как есть (числа — допущения, журнала нет): гейт НЕ пройден, варианты — гипотезы, слова «рекоменд» нет;
- *  - та же клиника, числа помечены «замер» (метки — настоящий формат `net.params`), журнал — настоящий производитель
- *    (`simulate` + `modelLogCsv`, как в ops-backtest.test), backtest на отложенной части: гейт пройден;
- *  - журнал от другой модели (время работы ×2): backtest не пройден → гейт закрыт с причиной;
- *  - конфиг гейта порчен / порог 1.0: отказ в рекомендации с причиной;
- *  - Б-824: compare --metric tag:<метка> на B2B.
+ * `ops search` — lever search with a recommendation gate, on real case models (docs/cases).
+ *  - the clinic as is (numbers are assumptions, no journal): the gate is NOT passed, variants are hypotheses, the word "recommend" is absent;
+ *  - the same clinic with numbers marked "measured" (marks in the real `net.params` format), a journal from the real
+ *    producer (`simulate` + `modelLogCsv`, as in ops-backtest.test), backtest on the hold-out part: the gate is passed;
+ *  - a journal from another model (service time ×2): backtest fails → the gate is closed with a reason;
+ *  - a broken gate config / threshold 1.0: the recommendation is refused with a reason;
+ *  - compare --metric tag:<tag> on B2B.
  *
- * Запуск: npx vitest run apps/web/src/cli/ops-search.test.ts --minWorkers=1 --maxWorkers=1
+ * Run: npx vitest run apps/web/src/cli/ops-search.test.ts --minWorkers=1 --maxWorkers=1
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -40,15 +40,15 @@ async function ops(argv: string[]): Promise<{ code: number; env: any; err: strin
 }
 
 const CLINIC = `${CASES}clinic/model.json`;
-// R = 3 ради скорости; финалистов в «выигрышных» тестах — 1: интервал compare одновременный (Бонферрони на m пар), при df = 2 и m = 3 он шире выигрыша −4 %
-// таймаут тестов, где ops search идёт внутри it (а не при сборке describe): замер в одиночку через testlock 27.11 —
-// 7,3 / 7,4 / 22,4 с (после слияния d2-money-compare 52dd551; до — 8,7 / 9,1 / 26,0 с: работа та же); общий прогон под
-// нагрузкой медленнее ≈ 2,4× (сбор файла 520 с против 216) → ≈ 54 с худший; 120 с — запас ×2, а не умолчание 15 с
+// R = 3 for speed; "winning" tests use 1 finalist: the compare interval is simultaneous (Bonferroni over m pairs), with df = 2 and m = 3 it is wider than the −4 % gain
+// timeout for tests where ops search runs inside `it` (not at describe build time): measured alone at
+// 7.3 / 7.4 / 22.4 s; a full run under load is ≈ 2.4× slower (file collection 520 s versus 216) → ≈ 54 s worst
+// case; 120 s is a ×2 margin, not the 15 s default
 const SEARCH_IT_MS = 120_000;
 const W = ['--R', '3', '--seed', '1', '--warmup', '168', '--horizon', '840', '--joint-budget', '0'];
 const clinicNet = (): SandboxNet => (loadNet(readFileSync(CLINIC, 'utf8')) as { net: SandboxNet }).net;
 
-/** все числа, которые модель читает, — с меткой «замер» (тот же вид метки, что ставит ops log по журналу) */
+/** every number the model reads is marked "measured" (the same mark kind that ops log sets from a journal) */
 function allMeasured(net: SandboxNet): SandboxNet {
   const n = structuredClone(net);
   n.params = { ...(n.params ?? {}) };
@@ -56,7 +56,7 @@ function allMeasured(net: SandboxNet): SandboxNet {
   return n;
 }
 const put = (name: string, text: string): string => { const f = join(TMP, name); writeFileSync(f, text); return f; };
-/** журнал — настоящий производитель: прогон движка с журналом визитов → CSV, который читают log/backtest */
+/** journal from the real producer: an engine run with a visit journal → CSV that log/backtest read */
 const journalOf = (net: SandboxNet, seed: number, horizon: number): string => modelLogCsv(simulate(toNetworkCfg(net), { seed, warmup: 0, horizon, telemetry: { bucket: 100, eventLog: true } }));
 
 describe('U3-П7: ops search — гейт не пройден (клиника как есть)', async () => {
@@ -137,7 +137,7 @@ describe('U3-П7: гейт — чистая логика', () => {
     expect(searchGate(cfg, { ...bt, holdout: false }, infl(1)).reasons.join()).toMatch(/без отложенной части/);
     expect(searchGate(cfg, { ...bt, total: 0, matched: 0, score: 0 }, infl(1)).passed).toBe(false);
     expect(searchGate(cfg, { ...bt, total: 0, matched: 0, score: 1 }, infl(1)).backtest!.ok).toBe(false);
-    // ровно на пороге совпавших — пройден
+    // exactly at the matched threshold — passed
     expect(searchGate(cfg, { ...bt, score: 0.8, matched: 4 }, infl(1)).passed).toBe(true);
     expect(searchGate(cfg, { ...bt, score: 0.8, matched: 4 }, infl(1)).backtest!.ok).toBe(true);
   });
@@ -179,13 +179,13 @@ describe('U3-П7: гейт — чистая логика', () => {
     expect(open[2]!.why).toMatch(/на допущении X\.serviceMean/);
     const closed = classifyFinal(rows, false, true);
     expect(closed.map((x) => x.status)).toEqual(['hypothesis', 'hypothesis', 'on-assumption', 'on-assumption', 'no-gain']);
-    // больше — лучше: выигрыш — положительная разность
+    // higher is better: the gain is a positive difference
     expect(classifyFinal([{ ...rows[0]!, diff: 3 }, { ...rows[1]!, diff: 5 }], true, false).map((x) => x.status)).toEqual(['alternative', 'recommended']);
   });
 });
 
 describe('U3-П7: ops search — гейт пройден (числа замерены, backtest на отложенной части)', async () => {
-  // + рычаг «стандарт приёма терапевта» (тот же вид рычага, что у кейсов: scale числа с ценой) — заметный выигрыш по p95
+  // + the lever "therapist appointment standard" (the same lever kind as in the cases: scale of a number with a price) — a visible p95 gain
   const net = allMeasured(clinicNet());
   net.levers = [...(net.levers ?? []), { id: 'ther_std', label: 'Стандарт приёма терапевта: −30 % времени', cost: 1000, ops: [{ scale: 'THER.serviceMean', by: 0.7 }] }];
   const f = put('clinic-measured.json', exportSandbox(net));
@@ -249,7 +249,7 @@ describe('U3-П7 (ревью п.3): неизмеренное, до которо�
     const r = influenceOf(part, leaderPart, ['ther_std'], { ...cfg, eventBudget: full.events.spent - 1 });
     expect(r.excluded.find((e) => e.path === last), JSON.stringify(r.excluded)).toMatchObject({ kind: 'budget', measured: false });
     expect(r.items.every((x) => x.measured)).toBe(true);
-    // вес неизвестен → приписан наибольший: доля = Σизмеренных / (Σизмеренных + max) < 1
+    // weight unknown → the largest is assigned: share = Σmeasured / (Σmeasured + max) < 1
     const sum = r.items.reduce((a, x) => a + x.weight, 0);
     const max = Math.max(...r.items.map((x) => x.weight));
     expect(r.measuredShare).toBeCloseTo(sum / (sum + max), 12);
@@ -259,7 +259,7 @@ describe('U3-П7 (ревью п.3): неизмеренное, до которо�
 
 describe('U3-П7: выигрыш, купленный уходом клиентов, — не выигрыш (ресторан, терпение 20 мин, как variant-patience кейса)', async () => {
   const n = (loadNet(readFileSync(`${CASES}restaurant/model.json`, 'utf8')) as { net: SandboxNet }).net;
-  // рычаг `set` двигает только существующее число: в базе терпение «бесконечное» (1000 ч — не уходит никто), рычаг — 0,33 ч
+  // a `set` lever moves only an existing number: the base has "infinite" patience (1000 h — nobody leaves), the lever — 0.33 h
   n.source = { ...n.source, patienceMean: 1000 };
   n.levers = [{ id: 'patience', label: 'Гости уходят, прождав ~20 мин', cost: 0, ops: [{ set: 'source.patienceMean', value: 0.33 }] }];
   const a = await ops(['search', put('rest-patience.json', exportSandbox(n)), '--R', '3', '--seed', '1', '--warmup', '500', '--horizon', '3000', '--joint-budget', '0', '--metric', 'leadP95', '--finalists', '1']);

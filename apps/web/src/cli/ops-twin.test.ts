@@ -1,7 +1,7 @@
 /**
- * U3-П8 (этап 11): живой двойник. Журнал — от НАСТОЯЩЕГО производителя: прогон движка (visitLogRep) этой же модели
- * со своим сидом → события → `eventsCsv` (формат общего журнала, как у ops import) → двойник читает его тем же
- * `readEventsCsv`. Сдвиг — склейка двух прогонов: первые дни — модель как есть, дальше — изменённая.
+ * Live twin. The journal comes from the REAL producer: an engine run (visitLogRep) of this same model with its own
+ * seed → events → `eventsCsv` (the generic journal format, as in ops import) → the twin reads it with the same
+ * `readEventsCsv`. A drift is two runs spliced: the first days — the model as is, then — the changed one.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -14,7 +14,7 @@ import { visitLogRep } from '../logic/org-view.js';
 import { eventsCsv, type JEvent } from '../logic/event-journal.js';
 import { journalWindows, midPit, lag1Rho, detectDrift, pitZ, RHO_MAX, TWIN_MIN_N as TWIN_MIN_N_T, type StepWindows } from '../logic/twin.js';
 
-const EPOCH = Date.UTC(2026, 11, 7) / 1000; // пн 07.12.2026 00:00 UTC
+const EPOCH = Date.UTC(2026, 11, 7) / 1000; // Mon 2026-12-07 00:00 UTC
 const WARM = 200;
 
 const baseNet = (o: { lambda?: number; a?: number; b?: number } = {}): SandboxNet => ({
@@ -27,8 +27,8 @@ const baseNet = (o: { lambda?: number; a?: number; b?: number } = {}): SandboxNe
 } as SandboxNet);
 
 /**
- * Отрезки журнала: модель и число суток; `perHour` — единиц модели в часе. Конец журнала ОБРЕЗАН, как у настоящей
- * выгрузки: что взято/закончено позже последнего момента — без отметки (ревью U3-П8 п.2).
+ * Journal segments: a model and a number of days; `perHour` — model units per hour. The journal end is CUT, as in a
+ * real export: whatever was taken/finished after the last moment has no stamp.
  */
 function journal(segs: ReadonlyArray<{ net: SandboxNet; days: number }>, seed: number, perHour = 1): string {
   const evs: JEvent[] = [];
@@ -54,7 +54,7 @@ const netText = (n: SandboxNet) => exportSandbox(n);
 describe('U3-П8: окна и ранги', () => {
   it('связанные окна модели (ρ значим): z журнала сжат на √((1−ρ)/(1+ρ)) — иначе CUSUM копил бы инерцию очереди как дрейф (мутант M06)', () => {
     const w = (xs: number[]): StepWindows => ({ arrivals: xs.map((v) => ({ v, n: 10 })), wait: xs.map(() => ({ v: null, n: 0 })), work: xs.map(() => ({ v: null, n: 0 })) });
-    // 5 повторов по 12 окон — плавный рост внутри повтора: лаг-1 связь сильная и значимая
+    // 5 replications of 12 windows — smooth growth inside a replication: the lag-1 correlation is strong and significant
     const reps = [0, 1, 2, 3, 4].map((r) => w(Array.from({ length: 12 }, (_, i) => i + r * 0.1)));
     const d = detectDrift(new Map([['A', w([9.05, 2.05])]]), new Map([['A', reps]]), 2, 0.05);
     const s = d.series.find((x) => x.metric === 'arrivals')!;
@@ -70,24 +70,24 @@ describe('U3-П8: окна и ранги', () => {
   it('лаг-1 автокорреляция по повторам, обрезка [0; 0,8]', () => {
     expect(lag1Rho([[1, -1, 1, -1], [1, -1, 1, -1]]).rho).toBe(0);
     const slow = Array.from({ length: 40 }, (_x, t) => (Math.floor(t / 10) % 2 === 0 ? 1 : -1));
-    expect(lag1Rho([slow, slow]).rho).toBeCloseTo(0.8, 12); // сырое ≈ 0,8 → обрезка
-    expect(lag1Rho([[1, 1, 1, -1, -1, -1], [1, 1, 1, -1, -1, -1]])).toMatchObject({ rho: 0, raw: 0.6 }); // 0,6 < 2/√10 — незначимо
+    expect(lag1Rho([slow, slow]).rho).toBeCloseTo(0.8, 12); // raw ≈ 0.8 → clipped
+    expect(lag1Rho([[1, 1, 1, -1, -1, -1], [1, 1, 1, -1, -1, -1]])).toMatchObject({ rho: 0, raw: 0.6 }); // 0.6 < 2/√10 — not significant
   });
   it('окна журнала: поток по поступлению, работа по взятию, восстановленное — не в ожидании/работе', () => {
     const e = (arr: number, st: number, en: number, restored?: JEvent['restored']): JEvent => ({ case: 'c', step: 'A', arrival: arr, start: st, end: en, ...(restored ? { restored } : {}) });
     const evs = [e(10, 20, 30), e(10, 20, 30), e(10, 20, 30), e(10, 20, 30), e(10, 20, 30), e(90, 120, 130, ['start']), e(150, 160, 170, ['arrival'])];
     const w = journalWindows(evs, (n) => (n === 'A' ? 'A' : null), 0, 100, 2).get('A')!;
-    expect(w.arrivals.map((x) => x.v)).toEqual([6, 0]); // поступление 150 восстановлено (перенос) — не приход
-    expect(w.wait[0]).toEqual({ v: 10 / 3600, n: 5 }); // шестой — с восстановленным «взято» — не в счёт
-    expect(w.work[1]!.n).toBe(1); // у переноса взятие и конец замерены — работа в счёт
-    expect(w.wait[1]!.n).toBe(0); // ожидание от восстановленного поступления — нет
+    expect(w.arrivals.map((x) => x.v)).toEqual([6, 0]); // arrival 150 is restored (carried over) — not an arrival
+    expect(w.wait[0]).toEqual({ v: 10 / 3600, n: 5 }); // the sixth — with a restored "taken" stamp — does not count
+    expect(w.work[1]!.n).toBe(1); // the carried-over one has measured take and end — its work counts
+    expect(w.wait[1]!.n).toBe(0); // wait from a restored arrival — none
   });
 });
 
 describe('U3-П8: дрейф на синтетике движка', () => {
   const base = netText(baseNet());
-  // ревью U3-П8 п.7: 200 журналов (с обрезанным концом) — замок отличает 5 % от 10 %: при p = 0,1 ожидаемо 20,
-  // P(≤ 16) ≈ 0,2; при p = 0,05 P(> 16) ≈ 0,03
+  // 200 journals (with a cut end) — the lock tells 5 % from 10 %: at p = 0.1 the expectation is 20,
+  // P(≤ 16) ≈ 0.2; at p = 0.05 P(> 16) ≈ 0.03
   it('стационарный журнал (200 журналов × 24 окна × 6 рядов, конец обрезан): журналов с ложной тревогой ≤ 16 (α = 5 % → ожидаемо 10)', () => {
     let fa = 0; let rhoWait = 0;
     for (let i = 0; i < 200; i++) {
@@ -99,10 +99,10 @@ describe('U3-П8: дрейф на синтетике движка', () => {
       if (res.series.some((s) => s.alarm !== null)) fa++;
     }
     expect(fa).toBeLessThanOrEqual(16);
-    expect(rhoWait).toBeGreaterThan(0); // ожидание связано через очередь — поправка на ρ в деле
+    expect(rhoWait).toBeGreaterThan(0); // wait is correlated through the queue — the ρ correction is in effect
   });
-  // замер (окно — сутки, ~29 визитов на шаг, 24 окна, 6 рядов, α = 5 %): +30 % работы — пойман в 9 из 10, задержка
-  // 5–10 окон (медиана 7,5); +50 % — 10 из 10 за 4–6 окон; поток +30 % — 10 из 10 за 3–11 окон
+  // measured (window — a day, ~29 visits per step, 24 windows, 6 series, α = 5 %): +30 % work — caught 9 of 10, delay
+  // 5–10 windows (median 7.5); +50 % — 10 of 10 within 4–6 windows; flow +30 % — 10 of 10 within 3–11 windows
   const shifted = (b: SandboxNet, metric: 'work' | 'arrivals', seed0: number) => Array.from({ length: 10 }, (_x, i) => {
     const r = twinApply(base, journal([{ net: baseNet(), days: 12 }, { net: b, days: 12 }], seed0 + i * 11), A);
     return { res: r.doc.result!, s: r.doc.result!.series.find((x) => x.step === 'A' && x.metric === metric)! };
@@ -126,8 +126,8 @@ describe('U3-П8: дрейф на синтетике движка', () => {
     for (const x of hit) expect(x.s.alarm!.at).toBeGreaterThanOrEqual(12);
     expect(med(hit.map((x) => x.s.alarm!.at - 12 + 1))).toBeLessThanOrEqual(9);
   });
-  // замер: поймано 9 из 10; предложения 0,61…0,76, среднее 0,672 — смещение вверх ~+3 % (тревога срабатывает, когда
-  // свежие окна вышли высокими, — «проклятие победителя», Б-1044); 95 % ДИ накрывает 0,65 в 7 из 10
+  // measured: caught 9 of 10; proposals 0.61…0.76, mean 0.672 — an upward bias of ~+3 % (the alarm fires when fresh
+  // windows came out high — the "winner's curse"); the 95 % CI covers 0.65 in 7 of 10
   it('перекалибровка по 10 журналам (+30 % работы): ДИ предложенного serviceMean A накрывает 0,65 в ≥ 7 из 10, среднее предложений — в ±0,04 от 0,65', () => {
     let cover = 0; const got: number[] = [];
     for (const { res } of shifted(baseNet({ a: 0.65 }), 'work', 5000)) {
@@ -166,13 +166,13 @@ describe('U3-П8: дрейф на синтетике движка', () => {
       const d = res.recal!.diff.find((x) => x.param === 'source.lambda')!;
       expect(d.interval!.lo).toBeLessThan(d.became); expect(d.interval!.hi).toBeGreaterThan(d.became);
       if (s.alarm.at - 12 + 1 <= 11 && Math.abs(d.became - 1.56) < 0.15) ok++;
-      // поток на B — не входной: если тревожит, то не подбирается, а называется (мутант M14: λ масштабировался бы второй раз)
+      // the flow at B is not an input: if it alarms, it is not fitted but named (mutant M14: λ would be scaled a second time)
       for (const n of res.recal!.notRecalibrated.filter((x) => x.metric === 'arrivals')) expect(n.step).toBe('B');
       expect(res.recal!.diff.filter((x) => x.param === 'source.lambda')).toHaveLength(1);
       if (res.series.find((x) => x.step === 'B' && x.metric === 'arrivals')!.alarm !== null) bAlarm++;
     }
     expect(ok).toBeGreaterThanOrEqual(9);
-    expect(bAlarm).toBeGreaterThan(0); // замок M14 не пустой: поток на B тоже тревожил
+    expect(bAlarm).toBeGreaterThan(0); // the M14 lock is not vacuous: the flow at B alarmed too
   });
   it('два сдвига в разное время: у каждого параметра свои свежие окна (поток с 7-го окна вниз, работа с 13-го вверх)', () => {
     const r = twinApply(base, journal([{ net: baseNet(), days: 6 }, { net: baseNet({ lambda: 0.85 }), days: 6 }, { net: baseNet({ lambda: 0.85, a: 0.75 }), days: 12 }], 6100), A);
@@ -182,13 +182,13 @@ describe('U3-П8: дрейф на синтетике движка', () => {
     expect(arr.dir).toBe('down'); expect(work.dir).toBe('up');
     expect(arr.from).toBeLessThan(work.from - 3);
     const d = rc.diff.find((x) => x.param === 'A.serviceMean')!;
-    expect(d.source).toContain(`окна ${work.from + 1}–`); // не с самого раннего начала по рядам (мутант M16)
+    expect(d.source).toContain(`окна ${work.from + 1}–`); // not from the earliest start over all series (mutant M16)
     expect(Math.abs(d.became - 0.75)).toBeLessThan(0.08);
     expect(rc.diff.find((x) => x.param === 'source.lambda')!.source).toContain(`окна ${arr.from + 1}–`);
   });
   it('конец журнала: окно, закончившееся меньше чем за p99 ожидания/работы до конца журнала, в ожидание/работу не идёт (мутант M09)', () => {
     const j = journal([{ net: baseNet(), days: 24 }], 9000);
-    // окна с 23:00 — последнее закрытое кончается за ~1 ч до конца журнала (p99 ожидания и работы «Приёмки» — часы)
+    // windows from 23:00 — the last closed one ends ~1 h before the journal end (p99 of wait and work of the intake step are hours)
     const r = twinApply(base, j, { ...A, since: '2026-12-07T23:00:00Z' });
     const res = r.doc.result!;
     const last = res.drift.T - 1;
@@ -198,7 +198,7 @@ describe('U3-П8: дрейф на синтетике движка', () => {
       expect(s.windows[last]!.n).toBeGreaterThan(TWIN_MIN_N_T);
       expect(s.windows[last - 2]!.v).not.toBeNull();
     }
-    expect(res.series.find((x) => x.step === 'A' && x.metric === 'arrivals')!.windows[last]!.v).not.toBeNull(); // поток — без отсечки
+    expect(res.series.find((x) => x.step === 'A' && x.metric === 'arrivals')!.windows[last]!.v).not.toBeNull(); // flow — no cut-off
   });
   it('модель в минутах (unitsPerWeek 10080): +50 % работы ловится, serviceMean предложен в минутах ≈ 45', () => {
     const m = (a: number): SandboxNet => ({ ...baseNet(), source: { lambda: 1.2 / 60, cv: 1 }, stations: baseNet().stations.map((st) => ({ ...st, serviceMean: st.id === 'A' ? a : st.serviceMean * 60 })), costs: { unitsPerWeek: 10080 } } as SandboxNet);
@@ -206,7 +206,7 @@ describe('U3-П8: дрейф на синтетике движка', () => {
     expect(r.doc.result!.run.modelUnit.perHour).toBe(60);
     const s = r.doc.result!.series.find((x) => x.step === 'A' && x.metric === 'work')!;
     expect(s.alarm).not.toBeNull();
-    expect(s.model!.median).toBeGreaterThan(0.4); expect(s.model!.median).toBeLessThan(0.6); // часы, не минуты
+    expect(s.model!.median).toBeGreaterThan(0.4); expect(s.model!.median).toBeLessThan(0.6); // hours, not minutes
     const d = r.doc.result!.recal!.diff.find((x) => x.param === 'A.serviceMean')!;
     expect(d.was).toBe(30);
     expect(Math.abs(d.became - 45)).toBeLessThan(5);
@@ -228,7 +228,7 @@ describe('U3-П8: ops twin — гейт, запись только в новый
     const b = await run(['--since', '2026-12-07T00:00:00Z']);
     expect(b.doc.result.gate.afterRollout).toBe(true);
     expect(b.doc.warnings.some((w: { code: string }) => w.code === 'E_GATE')).toBe(false);
-    // окна — только после внедрения: с 19.12 (13-е сутки) остаётся 11 закрытых окон, начало периода — дата внедрения
+    // windows only after go-live: from 19 Dec (day 13) 11 closed windows remain, the period starts at the go-live date
     expect(b.doc.result.period.windows).toBe(23);
     const c = await run(['--since', '2026-12-19T00:00:00Z']);
     expect(c.doc.result.period).toMatchObject({ from: '2026-12-19', windows: 11 });
@@ -245,11 +245,11 @@ describe('U3-П8: ops twin — гейт, запись только в новый
     expect(mig.diff.some((d: { param: string }) => d.param === 'A.serviceMean')).toBe(true);
     expect(importSandbox(readFileSync(nf, 'utf-8')).net.stations[0]!.serviceMean).not.toBe(0.5);
     expect((await run(['--recal-out', nf])).doc.errors[0].text).toContain('уже есть');
-    const nfx = join(dir, 'чужой.json'); writeFileSync(nfx, 'не трогать'); // файл есть, миграции рядом нет (мутант M12)
+    const nfx = join(dir, 'чужой.json'); writeFileSync(nfx, 'не трогать'); // the file exists, no migration next to it (mutant M12)
     expect((await run(['--recal-out', nfx])).doc.errors[0].text).toContain('уже есть');
     expect(readFileSync(nfx, 'utf-8')).toBe('не трогать');
     expect((await run(['--recal-out', model])).doc.errors[0].text).toContain('не перезаписывается');
-    // ревью U3-П8 п.1 (HIGH): --out / --state не затирают модель и журнал, выходы не совпадают друг с другом
+    // --out / --state do not overwrite the model or the journal, and the outputs do not coincide with each other
     const nf2 = join(dir, 'net-v3.json');
     expect((await run(['--out', model])).doc.errors[0].text).toContain('не перезаписывается');
     expect((await run(['--out', jf])).doc.errors[0].text).toContain('журнал');
@@ -265,11 +265,11 @@ describe('U3-П8: ops twin — гейт, запись только в новый
     expect(a.doc.result.forecasts.record.status).toBe('ok');
     expect(a.doc.result.forecasts.head.seq).toBe(1);
     expect(JSON.parse(readFileSync(st, 'utf-8')).registry.seq).toBe(1);
-    writeFileSync(fc, ''); // хвост (вся запись) стёрт
+    writeFileSync(fc, ''); // the tail (the whole record) is erased
     const b = await run(['--forecasts', fc, '--metric', 'response>2h@A', '--state', st]);
     expect(b.doc.errors.some((e: { code: string }) => e.code === 'E_REGISTRY_TAIL')).toBe(true);
     expect(b.code).not.toBe(0);
-    // реестр после стирания дописан заново (снова №1, но другой hash) — состояние не переписано, подмена ловится и дальше
+    // after the erase the registry is appended anew (again No. 1 but another hash) — the state is not rewritten, so the substitution is still caught later
     expect(JSON.parse(readFileSync(st, 'utf-8')).registry.seq).toBe(1);
     const c = await run(['--forecasts', fc, '--metric', 'response>2h@A', '--state', st]);
     expect(c.doc.errors.some((e: { code: string }) => e.code === 'E_REGISTRY_TAIL')).toBe(true);

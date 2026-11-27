@@ -1,17 +1,18 @@
 /**
- * U3-П12 (Б-845, Б-840): пул потоков Node для повторов прогона — ускорение `ops compare` без смены чисел.
+ * Node thread pool for run replications — speeds up `ops compare` without changing the numbers.
  *
- * Профиль U2-П8 (private reference case): 97 % времени compare — `simulate`, повторы независимы (повтор r — свой поток ГСЧ по
- * номеру). Пул раскладывает повторы по потокам `worker_threads` и собирает ответы ПО НОМЕРУ: результат тот же, что у
- * `replicate` подряд, бит-в-бит (замок — `sim-pool.test.ts`: одинаковый JSON сравнения при 1 и N потоках).
+ * Profile (private reference case): 97 % of compare time is `simulate`, replications are independent (replication r has its
+ * own RNG stream by number). The pool spreads replications over `worker_threads` and collects answers BY NUMBER: the
+ * result equals sequential `replicate` bit for bit (lock — `sim-pool.test.ts`: identical comparison JSON with 1 and N threads).
  *
- * Переворот вердикта / разброс входа зовут движок СИНХРОННО (бисекция порога — шаг за шагом), поэтому у пула есть
- * синхронный вход: главный поток раздаёт задания и спит в `Atomics.wait`, ответы забирает `receiveMessageOnPort`
- * (обработчики событий ему не нужны). Асинхронный вход (`RepExecutor`) — для прогона базы и добора сравнения.
+ * The verdict flip / input spread call the engine SYNCHRONOUSLY (threshold bisection — step by step), so the pool has
+ * a synchronous entry: the main thread hands out jobs and sleeps in `Atomics.wait`, answers are taken with
+ * `receiveMessageOnPort` (it needs no event handlers). The asynchronous entry (`RepExecutor`) is for the base run and
+ * the comparison top-up.
  *
- * Память (бюджет U2-П8, 16 ГБ на машину и соседи): у каждого потока потолок кучи (`resourceLimits`), число потоков
- * по умолчанию — от СВОБОДНОЙ памяти (`resolveWorkers`). Поток упал (нехватка памяти, ошибка загрузки) — его задание
- * досчитывается в главном потоке тем же `simulate` (числа те же), поток в пул не возвращается.
+ * Memory (budget: 16 GB for the machine and its neighbours): each thread has a heap limit (`resourceLimits`), the
+ * default thread count comes from FREE memory (`resolveWorkers`). A thread crashed (out of memory, load error) — its
+ * job is finished in the main thread with the same `simulate` (same numbers), the thread does not return to the pool.
  */
 import { Worker, MessageChannel, receiveMessageOnPort, type MessagePort } from 'node:worker_threads';
 import { createRequire } from 'node:module';
@@ -24,24 +25,24 @@ import { simulate, type NetworkCfg, type ReplicateCfg, type RunCfg, type RunResu
 import type { RepExecutor } from '../logic/rep-pool.js';
 import { setParallelReplication } from '../logic/replicate-hook.js';
 
-/** Потолок кучи V8 одного потока, МБ (замер private reference case — в отчёте U3-П12; поток с нехваткой падает сам, не процесс). */
+/** V8 heap limit of one thread, MB (measured on the private reference case; a thread short of memory crashes itself, not the process). */
 export const WORKER_HEAP_MB = 384;
-/** Оценка пика RSS одного потока для выбора их числа, МБ (куча + код + буферы). */
+/** Estimated peak RSS of one thread for choosing their number, MB (heap + code + buffers). */
 export const WORKER_RSS_MB = 450;
-/** Сколько памяти оставить машине и соседям при автовыборе, МБ. */
+/** How much memory to leave to the machine and its neighbours in auto mode, MB. */
 export const FREE_RESERVE_MB = 2048;
-/** Больше потоков не берём и автоматически (16 ГБ на машину, соседние процессы). */
+/** Auto mode never takes more threads than this (16 GB machine, neighbouring processes). */
 export const MAX_AUTO_WORKERS = 4;
-/** `Atomics.waitAsync` (Node ≥ 16; в lib es2022 типа нет). */
+/** `Atomics.waitAsync` (Node ≥ 16; the es2022 lib has no type for it). */
 const waitAsync = (Atomics as unknown as {
   waitAsync(a: Int32Array, i: number, v: number, t: number): { async: false; value: string } | { async: true; value: Promise<string> };
 }).waitAsync;
-/** Сколько ждать ответа до проверки, жив ли поток, мс. */
+/** How long to wait for an answer before checking whether the thread is alive, ms. */
 const LIVENESS_MS = 1000;
 
 /**
- * Число потоков: явное (`--workers n`, `OPS_WORKERS`) — как есть (≥ 1); `auto` — min(ядер − 1, `MAX_AUTO_WORKERS`,
- * ⌊(свободно − запас) / `WORKER_RSS_MB`⌋), не меньше 1. 1 = без пула (подряд в главном потоке, как было).
+ * Thread count: explicit (`--workers n`, `OPS_WORKERS`) — as is (≥ 1); `auto` — min(cores − 1, `MAX_AUTO_WORKERS`,
+ * ⌊(free − reserve) / `WORKER_RSS_MB`⌋), at least 1. 1 = no pool (sequential in the main thread).
  */
 export function resolveWorkers(spec: number | 'auto', env: { cpus: number; freeMb: number } = { cpus: cpus().length, freeMb: freemem() / 2 ** 20 }): number {
   if (spec !== 'auto') return Math.max(1, Math.trunc(spec));
@@ -52,7 +53,7 @@ export function resolveWorkers(spec: number | 'auto', env: { cpus: number; freeM
 interface Slot {
   w: Worker;
   port: MessagePort;
-  /** ключ сети, которая уже лежит в потоке */
+  /** key of the network already loaded in the thread */
   key: number;
   busy: { id: number; i: number; net: NetworkCfg; run: RunCfg; at: number } | null;
   dead: boolean;
@@ -61,8 +62,8 @@ interface Slot {
 type Reply = { id: number; ok: true; result: RunResult } | { id: number; ok: false; error: string };
 
 function tsxExecArgv(): string[] {
-  // под tsx поток наследует загрузчик сам; под vitest / голым node — подключаем загрузчик tsx явно
-  // ревью u3p12 (LOW): только флаги загрузчика tsx — прочие флаги процесса (`--max-old-space-size`) поток не принимает
+  // under tsx a thread inherits the loader; under vitest / bare node the tsx loader is attached explicitly.
+  // Only tsx loader flags are passed — a thread does not accept other process flags (`--max-old-space-size`)
   const own: string[] = [];
   const ea = process.execArgv;
   for (let i = 0; i < ea.length; i++) if ((ea[i] === '--require' || ea[i] === '--import') && (ea[i + 1] ?? '').includes('tsx')) own.push(ea[i]!, ea[++i]!);
@@ -73,12 +74,12 @@ function tsxExecArgv(): string[] {
 }
 
 /**
- * U3-П12 (замер private reference case, профиль): под tsx движок в ~1,4 раза медленнее, чем тот же код без обёрток tsx
- * (`keepNames`: каждое создание вложенной функции в горячем коде — вызов `__name`; 20 повторов 2,56 с против 1,84 с).
- * Поэтому поток пула грузит ТОТ ЖЕ исходник (`sim-pool.worker.ts` + `@ops/core`), собранный esbuild без этих
- * обёрток, — семантика JS та же, числа те же (замок — `sim-pool.test.ts`: пул против движка главного потока).
- * Сборка — один раз на процесс, файл во временной папке по хэшу содержимого. esbuild нет / сборка упала — поток
- * грузит исходник через загрузчик tsx (медленнее, числа те же).
+ * Measured on the private reference case: under tsx the engine is ~1.4× slower than the same code without tsx wrappers
+ * (`keepNames`: every creation of a nested function in hot code is a `__name` call; 20 replications 2.56 s versus 1.84 s).
+ * So a pool thread loads THE SAME source (`sim-pool.worker.ts` + `@ops/core`) bundled by esbuild without those
+ * wrappers — same JS semantics, same numbers (lock — `sim-pool.test.ts`: pool versus the main-thread engine).
+ * Bundling happens once per process, the file goes to a temp directory named by content hash. No esbuild / bundling
+ * failed — the thread loads the source through the tsx loader (slower, same numbers).
  */
 let bundled: URL | null | undefined;
 function bundledWorker(): URL | null {
@@ -89,10 +90,10 @@ function bundledWorker(): URL | null {
     const entry = fileURLToPath(new URL('./sim-pool.worker.ts', import.meta.url));
     const text = esbuild.buildSync({ entryPoints: [entry], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent' }).outputFiles[0]!.text;
     const file = join(tmpdir(), `ops-sim-pool-${createHash('sha256').update(text).digest('hex').slice(0, 16)}.mjs`);
-    // ревью u3p12 (LOW): готовый файл берётся, только если он ровно наш текст (имя предсказуемо — подложенный не исполняем)
+    // a ready file is used only if it is exactly our text (the name is predictable — a planted file is not executed)
     const ours = (): boolean => { try { return readFileSync(file, 'utf-8') === text; } catch { return false; } };
     if (!ours()) {
-      // атомарно: временный файл (создаётся заново, `wx`) → переименование; соседний процесс мог собрать тот же файл
+      // atomic: temp file (created anew, `wx`) → rename; a neighbouring process may have bundled the same file
       const tmp = `${file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
       writeFileSync(tmp, text, { flag: 'wx' });
       try { renameSync(tmp, file); } catch { rmSync(tmp, { force: true }); }
@@ -109,19 +110,19 @@ export interface SimPoolOpts {
   heapMb?: number;
   engine?: 'bundle' | 'tsx';
   /**
-   * Сколько ждать ответа на задание, мс, прежде чем считать поток мёртвым (не меньше 10× самого долгого из
-   * посчитанных заданий). Ревью u3p12 (HIGH-1): в синхронном ожидании цикл событий стоит, и смерть потока
-   * (нехватка памяти) по `threadId` не видна — без этого порога ожидание было бы вечным. Задание «мёртвого» потока
-   * досчитывается здесь же (числа те же), поток снимается.
+   * How long to wait for a job answer, ms, before treating the thread as dead (at least 10× the longest job computed so
+   * far). In a synchronous wait the event loop is stopped and a thread death (out of memory) is not visible through
+   * `threadId` — without this threshold the wait would be endless. The job of a "dead" thread is finished right here
+   * (same numbers), the thread is dropped.
    */
   stallMs?: number;
-  /** когда потоки реально запущены (первое задание) — для лога CLI */
+  /** when the threads are actually started (first job) — for the CLI log */
   onStart?: (size: number, engine: 'bundle' | 'tsx') => void;
-  /** ТОЛЬКО тесты: поток завершается сам, получив k-е задание (смерть во время ожидания) */
+  /** TESTS ONLY: the thread exits by itself on receiving the k-th job (death during a wait) */
   testExitOnJob?: number;
 }
 
-/** Порог «поток не отвечает» по умолчанию, мс. */
+/** Default "thread not responding" threshold, ms. */
 export const STALL_MS = 30_000;
 
 export class SimPool {
@@ -135,20 +136,20 @@ export class SimPool {
   private keySeq = 0;
   private keys = new WeakMap<NetworkCfg, number>();
   private waiters: Array<() => void> = [];
-  /** самое долгое задание, мс (порог «не отвечает» — от него) */
+  /** the longest job, ms (the "not responding" threshold derives from it) */
   private maxJobMs = 0;
-  /** сколько заданий досчитано в главном потоке из-за упавших потоков (для лога) */
+  /** how many jobs were finished in the main thread because of crashed threads (for the log) */
   fallbacks = 0;
-  /** сколько заданий ушло в потоки (сторож тестов: пул действительно считал) */
+  /** how many jobs went to threads (test guard: the pool really computed) */
   dispatched = 0;
 
-  /** Потоки запускаются при первом задании (ревью u3p12, MEDIUM-1: `--help`, `validate` пул не поднимают). */
+  /** Threads start on the first job (`--help`, `validate` do not start the pool). */
   constructor(size: number, opts: SimPoolOpts = {}) {
     this.size = Math.max(1, Math.trunc(size));
     this.opts = opts;
   }
 
-  /** чем грузится поток: собранный движок (быстрее) или исходник через tsx; запускает потоки */
+  /** what the thread loads: the bundled engine (faster) or the source through tsx; starts the threads */
   get engine(): 'bundle' | 'tsx' {
     this.start();
     return this.eng;
@@ -172,14 +173,14 @@ export class SimPool {
           resourceLimits: { maxOldGenerationSizeMb: this.opts.heapMb ?? WORKER_HEAP_MB },
         });
       } catch {
-        // поток не создаётся (флаги, память) — без него; ни одного — всё считается здесь (числа те же)
+        // a thread cannot be created (flags, memory) — go without it; none at all — everything is computed here (same numbers)
         ch.port1.close();
         continue;
       }
       w.unref();
       ch.port1.unref();
-      // смерть потока ловят `threadId` (когда цикл событий идёт) и порог «не отвечает»; событие — чтобы ошибка не
-      // стала необработанной
+      // thread death is caught by `threadId` (while the event loop runs) and by the "not responding" threshold; the
+      // handler exists so that the error does not become unhandled
       w.on('error', () => { /* см. poll() */ });
       this.slots.push({ w, port: ch.port1, key: -1, busy: null, dead: false });
     }
@@ -209,13 +210,13 @@ export class SimPool {
     return Math.max(this.opts.stallMs ?? STALL_MS, 10 * this.maxJobMs);
   }
 
-  /** Поток снят: в пул не возвращается, гасится. */
+  /** Thread dropped: it does not return to the pool and is terminated. */
   private drop(s: Slot): void {
     s.dead = true;
     void s.w.terminate().catch(() => undefined);
   }
 
-  /** Ответ потока, если пришёл; поток умер / не отвечает — задание досчитывается здесь же (те же числа). */
+  /** The thread's answer if it arrived; thread dead / not responding — the job is finished right here (same numbers). */
   private poll(s: Slot): { i: number; result?: RunResult; error?: string } | null {
     const b = s.busy;
     if (b === null) return null;
@@ -239,8 +240,8 @@ export class SimPool {
   }
 
   /**
-   * Синхронно: результаты `runs` в их порядке. Ошибка — та, что дал бы подряд идущий прогон (первая по номеру).
-   * Занятый асинхронными заданиями пул или пул без живых потоков — подряд в этом потоке.
+   * Synchronous: results of `runs` in their order. The error is the one a sequential run would give (first by number).
+   * A pool busy with asynchronous jobs or a pool without live threads — sequential in this thread.
    */
   runAllSync(net: NetworkCfg, runs: readonly RunCfg[]): RunResult[] {
     if (runs.length > 1) this.start();
@@ -263,7 +264,7 @@ export class SimPool {
         if (r.error !== undefined) errs.set(r.i, r.error); else out[r.i] = r.result!;
         if (!s.dead && next < runs.length) this.post(s, next, net, key, runs[next++]!);
       }
-      // все потоки сняты, а задания остались — досчитываем здесь
+      // all threads are dropped but jobs remain — finish them here
       if (this.live().length === 0) {
         while (next < runs.length) {
           const i = next++;
@@ -274,8 +275,8 @@ export class SimPool {
       }
       if (!got && done < runs.length) Atomics.wait(this.sig, 0, seen, LIVENESS_MS);
     }
-    // ошибка — первая по номеру повтора, и ровно та, что дал бы движок здесь (класс и текст: в собранном движке имена
-    // переменных в тексте TypeError другие) — повтор с ошибкой пересчитывается здесь же
+    // the error is the first by replication number and exactly the one the engine would give here (class and text: in
+    // the bundled engine variable names in TypeError text differ) — the failed replication is recomputed right here
     if (errs.size > 0) {
       const i = Math.min(...errs.keys());
       simulate(net, runs[i]!);
@@ -284,34 +285,34 @@ export class SimPool {
     return out;
   }
 
-  /** Разбудить всех ждущих свободного потока (все потоки сняты — каждый считает своё здесь). */
+  /** Wake everyone waiting for a free thread (all threads dropped — each computes its own job here). */
   private wakeAll(): void {
     const ws = this.waiters;
     this.waiters = [];
     for (const w of ws) w();
   }
 
-  /** Асинхронно: одно задание на свободный поток (как `WorkerPool` браузера). */
+  /** Asynchronous: one job on a free thread (like the browser `WorkerPool`). */
   async runOne(net: NetworkCfg, run: RunCfg): Promise<RunResult> {
     this.start();
     let s: Slot | undefined;
     for (;;) {
-      // все потоки сняты — считать здесь (ждущих будит `finally` того задания, на котором снят последний поток)
+      // all threads dropped — compute here (waiters are woken by the `finally` of the job on which the last thread was dropped)
       if (this.live().length === 0) return simulate(net, run);
       s = this.live().find((x) => x.busy === null);
       if (s !== undefined) break;
       await new Promise<void>((r) => this.waiters.push(r));
     }
     this.post(s, 0, net, this.keyOf(net), run);
-    // потоки и порты отвязаны от цикла событий (процесс не висит на пуле); `Atomics.waitAsync` цикл не держит —
-    // держим таймером, пока ждём ответ
+    // threads and ports are detached from the event loop (the process does not hang on the pool); `Atomics.waitAsync`
+    // does not keep the loop alive — a timer keeps it while we wait for the answer
     const keep = setInterval(() => { /* держит цикл событий */ }, 1 << 30);
     try {
       for (;;) {
         const seen = Atomics.load(this.sig, 0);
         const r = this.poll(s);
         if (r !== null) {
-          // ошибка — та, что дал бы движок здесь (класс, текст): повтор пересчитывается здесь же
+          // the error is the one the engine would give here (class, text): the replication is recomputed right here
           if (r.error !== undefined) { simulate(net, run); throw new Error(r.error); }
           return r.result!;
         }
@@ -320,13 +321,13 @@ export class SimPool {
       }
     } finally {
       clearInterval(keep);
-      // ревью u3p12 (HIGH-2): снят последний поток — разбудить ВСЕХ ждущих (иначе висели бы вечно), каждый считает здесь
+      // the last thread was dropped — wake ALL waiters (otherwise they would hang forever), each computes here
       if (this.live().length === 0) this.wakeAll();
       else this.waiters.shift()?.();
     }
   }
 
-  /** `replicate` теми же повторами, что подряд: тот же RunCfg повтора r, что в `@ops/core` replicate. */
+  /** `replicate` with the same replications as sequential: the same RunCfg of replication r as in `@ops/core` replicate. */
   replicate(net: NetworkCfg, cfg: ReplicateCfg): RunResult[] {
     const runs: RunCfg[] = [];
     for (let r = 0; r < cfg.R; r++) {
@@ -356,8 +357,8 @@ export class SimPool {
 let active: SimPool | null = null;
 
 /**
- * Поставить пул на n потоков для всего процесса (CLI). n ≤ 1 — без пула (как было). Возвращает пул (или null).
- * Повторный вызов закрывает прежний.
+ * Set a pool of n threads for the whole process (CLI). n ≤ 1 — no pool. Returns the pool (or null).
+ * A repeated call closes the previous one.
  */
 export async function useSimPool(n: number, opts: SimPoolOpts = {}): Promise<SimPool | null> {
   if (active !== null) { const old = active; active = null; setParallelReplication(null); await old.close(); }

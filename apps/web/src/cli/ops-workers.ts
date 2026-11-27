@@ -1,7 +1,7 @@
 /**
- * U3-П12 (Б-845): флаг `--workers n|auto` (и `OPS_WORKERS`) — сколько потоков считают повторы. Общий для всех команд:
- * снимается с argv ДО разбора команды (`opsMain`), поэтому у команд со своим разбором аргументов он тоже работает.
- * Числа от числа потоков не зависят (`sim-pool.ts`); 1 — без пула, как было.
+ * The `--workers n|auto` flag (and `OPS_WORKERS`) — how many threads compute replications. Shared by all commands:
+ * it is taken off argv BEFORE command parsing (`opsMain`), so it also works for commands with their own argument
+ * parsing. The numbers do not depend on the thread count (`sim-pool.ts`); 1 — no pool.
  */
 import { resolveWorkers } from './sim-pool.js';
 
@@ -15,8 +15,8 @@ function parseSpec(v: string, from: string): WorkersSpec | string {
 }
 
 /**
- * Снять `--workers` с argv. Приоритет: флаг → `OPS_WORKERS` → `dflt`. Ошибка — строкой. `n` — уже разрешённое число
- * потоков (`auto` — по ядрам и свободной памяти).
+ * Take `--workers` off argv. Priority: flag → `OPS_WORKERS` → `dflt`. An error is returned as a string. `n` is the
+ * resolved thread count (`auto` — by cores and free memory).
  */
 export function takeWorkers(
   argv: readonly string[], env: string | undefined, dflt: WorkersSpec,

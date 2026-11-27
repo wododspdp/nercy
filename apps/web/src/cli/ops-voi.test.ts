@@ -1,9 +1,9 @@
 /**
- * U2-П1: `ops readiness --voi` на настоящих моделях кейсов (docs/cases): клиника (рычаги модели — варианты, прибыль —
- * метрика по умолчанию, профиль прихода) и склад (варианты — файлы кейса, без выручки → p95). Конверт — по схеме,
- * поля readiness — бит-в-бит как без --voi, вывод детерминирован сидом.
+ * `ops readiness --voi` on real case models (docs/cases): the clinic (model levers are the variants, profit is the
+ * default metric, arrival profile) and the warehouse (variants are case files, no revenue → p95). The envelope
+ * follows the schema, readiness fields are bit-for-bit as without --voi, the output is deterministic by seed.
  *
- * Запуск: npx vitest run apps/web/src/cli/ops-voi.test.ts --minWorkers=1 --maxWorkers=1
+ * Run: npx vitest run apps/web/src/cli/ops-voi.test.ts --minWorkers=1 --maxWorkers=1
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -48,7 +48,7 @@ describe('U2-П1: ops readiness --voi — клиника (рычаги моде�
     expect(v.text.join('\n')).toMatch(/±25 % — допущение/);
   });
   it('стоп-критерий согласован с «мерить первым»; объём — число или отказ с причиной', () => {
-    // выбор нигде не меняется — мерить первым нечего; есть что мерить — оно меняет выбор
+    // the choice never changes — nothing to measure first; if there is something to measure — it changes the choice
     if (v.items.every((x: any) => x.switchShare === 0)) expect(v.measureFirst).toBeNull();
     else expect(v.items.find((x: any) => x.path === v.measureFirst).switchShare).toBeGreaterThan(0);
     for (const x of v.items) {
@@ -56,7 +56,7 @@ describe('U2-П1: ops readiness --voi — клиника (рычаги моде�
       else expect(x.sample.n !== null || typeof x.sample.refused === 'string').toBe(true);
       if (x.evppi > 0) expect(x.switchShare).toBeGreaterThan(0);
     }
-    // текст — в stderr
+    // the text goes to stderr
     expect(a.err.some((l) => l.startsWith('ops: Ценность информации по метрике «прибыль за окно»'))).toBe(true);
   });
   it('поля readiness — бит-в-бит как без --voi; второй прогон — бит-в-бит', async () => {

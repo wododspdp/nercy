@@ -1,24 +1,27 @@
 /**
- * U3-П8 (этап 11): `ops twin` — живой двойник: журнал окнами против модели, дрейф, перекалибровка с diff.
+ * `ops twin` — live twin: the journal in windows against the model, drift, recalibration with a diff.
  *
- *   ops twin <net.json> <журнал.csv|journal.jsonl> [--window-days 7] [--alpha 0.05] [--since ISO] [--map вид=шаг[,…]] [--tz ч]
- *            [--R 20] [--seed n] [--warmup t] [--windows-per-rep 12] [--recal-out <новая.json>]
- *            [--forecasts <прогнозы.jsonl> [--metric m]] [--state <twin-state.json>] [--out f]
+ *   ops twin <net.json> <journal.csv|journal.jsonl> [--window-days 7] [--alpha 0.05] [--since ISO] [--map kind=step[,…]] [--tz h]
+ *            [--R 20] [--seed n] [--warmup t] [--windows-per-rep 12] [--recal-out <new.json>]
+ *            [--forecasts <forecasts.jsonl> [--metric m]] [--state <twin-state.json>] [--out f]
  *
- * Журнал — те же форматы, что у `ops calibrate-journal` и выход `ops import` (общий журнал событий с ISO-временем или
- * журнал бота с цепочкой). Счёт — logic/twin.ts (окна, полоса, z, CUSUM); здесь — чтение, прогон модели, перекалибровка.
+ * The journal formats are the same as for `ops calibrate-journal` and the output of `ops import` (generic event journal
+ * with ISO time, or the bot journal with a chain). The math is in logic/twin.ts (windows, band, z, CUSUM); here —
+ * reading, the model run, recalibration.
  *
- * ГЕЙТ этапа 11 — живой журнал ПОСЛЕ внедрения. `--since` — дата внедрения/последней калибровки: окна до неё не идут
- * (на них модель могла быть подобрана — сверка с ними круговая). Без `--since` двойник работает, но вывод помечен
- * «не после внедрения — не доказательство критерия 4». Код не знает, живой ли журнал: это решает владелец, называя дату.
+ * The GATE is a live journal AFTER go-live. `--since` is the date of go-live / last calibration: windows before it are
+ * skipped (the model may have been fitted on them — checking against them is circular). Without `--since` the twin
+ * works but the output is marked as not post-go-live, hence not evidence. The code cannot know whether the journal is
+ * live: the owner decides by naming the date.
  *
- * Перекалибровка — только предложение: новая модель пишется ТОЛЬКО с `--recal-out` в НОВЫЙ файл (существующий или сам
- * файл модели — отказ) + запись миграции `<новая>.migration.json` (было/стало/интервал/источник, хэши обеих моделей и
- * журнала, как поменялись главные выводы). Старая модель не перезаписывается никогда.
+ * Recalibration is only a proposal: a new model is written ONLY with `--recal-out` into a NEW file (an existing file or
+ * the model file itself — refusal) plus a migration record `<new>.migration.json` (was/became/interval/source, hashes
+ * of both models and the journal, how the main conclusions changed). The old model is never overwritten.
  *
- * `--forecasts` — связь с реестром прогнозов U2-П4: сначала `forecast check` реестра по этому журналу, затем
- * `forecast record` следующего окна (длина — окно двойника). `--state` — копия головы реестра (seq + hash) с прошлого
- * запуска: стёртый или переписанный хвост реестра — ошибка (Б-761, частично: якорь на той же машине).
+ * `--forecasts` links to the forecast registry: first `forecast check` of the registry against this journal, then
+ * `forecast record` for the next window (length — the twin window). `--state` — a copy of the registry head
+ * (seq + hash) from the previous launch: an erased or rewritten registry tail is an error (partial protection: the
+ * anchor lives on the same machine).
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -93,14 +96,14 @@ export function parseTwinArgs(argv: readonly string[]): { ok: true; a: TArgs } |
   };
 }
 
-/* ── результат ──────────────────────────────────────────────────────────────────── */
+/* ── result ─────────────────────────────────────────────────────────────────────── */
 
 export interface DiffRow { param: string; was: number; became: number; interval: { lo: number; hi: number } | null; source: string; tag: 'measured' }
 export interface ConclRow { what: string; was: { v: number; lo: number; hi: number }; became: { v: number; lo: number; hi: number }; changed: boolean }
 export interface TwinRecal {
   fromWindow: number; fromDate: string; toDate: string;
   diff: DiffRow[];
-  /** дрейф найден, но не во вход модели: почему не подобран */
+  /** drift found but not in a model input: why it was not fitted */
   notRecalibrated: Array<{ step: string; metric: TwinMetric; why: string }>;
   conclusions: ConclRow[]; bottleneck: { was: string; became: string };
   written: string | null; migration: string | null;
@@ -154,7 +157,7 @@ function ciOf(xs: readonly number[]): { v: number; lo: number; hi: number } {
   return { v: r4(v), lo: r4(Number.isFinite(c.lo) ? c.lo : v), hi: r4(Number.isFinite(c.hi) ? c.hi : v) };
 }
 
-/** главные выводы прогона: загрузка и ожидание по шагам, время прохода, выход в час — с 95 % ДИ по повторам */
+/** main conclusions of the run: utilisation and wait per step, lead time, output per hour — with a 95 % CI over replications */
 function conclusionsOf(reps: readonly RepStats[], net: SandboxNet, perHour: number): Map<string, { v: number; lo: number; hi: number }> {
   const m = new Map<string, { v: number; lo: number; hi: number }>();
   for (const st of net.stations) {
@@ -174,7 +177,7 @@ const bottleneckOf = (c: Map<string, { v: number }>): string => {
   return best;
 };
 
-/** 99 %-квантиль ожидания и работы шага в модели (ч) — запас от конца журнала, после которого окно не обрезано */
+/** 99 % quantile of wait and work of a step in the model (h) — the margin from the journal end beyond which a window is not cut */
 function censorMargins(reps: readonly RepStats[], steps: ReadonlySet<string>, perHour: number): Map<string, { wait: number; work: number }> {
   const q99 = (xs: number[]): number => { if (xs.length === 0) return 0; xs.sort((x, y) => x - y); return xs[Math.min(xs.length - 1, Math.floor(xs.length * 0.99))]!; };
   const out = new Map<string, { wait: number; work: number }>();
@@ -189,8 +192,8 @@ function censorMargins(reps: readonly RepStats[], steps: ReadonlySet<string>, pe
 export interface TwinApply { doc: OpsDoc<TwinResult>; netOut?: string; migration?: Record<string, unknown> }
 
 /**
- * Двойник целиком без записи файлов: окна, дрейф, предложение перекалибровки. `recal` — строить ли предложение
- * (по умолчанию — при тревоге).
+ * The whole twin without writing files: windows, drift, recalibration proposal. `recal` — whether to build the
+ * proposal (by default — on an alarm).
  */
 export function twinApply(netText: string, journalText: string, a: Pick<TArgs, 'windowDays' | 'alpha' | 'since' | 'map' | 'tz' | 'R' | 'seed' | 'warmup' | 'wpr'>, names: { net: string; journal: string } = { net: 'net.json', journal: 'journal' }): TwinApply {
   const meta = opsMeta('twin', { file: names.net, journal: names.journal });
@@ -215,8 +218,8 @@ export function twinApply(netText: string, journalText: string, a: Pick<TArgs, '
   const ts = events.flatMap((e) => [e.arrival, e.start, e.end].filter((x): x is number => x !== undefined));
   let maxT = -Infinity;
   for (const x of ts) if (x > maxT) maxT = x;
-  // ревью U3-П8 п.3: начало — не самое раннее поступление (одна старая висящая заявка дала бы пустые первые окна и
-  // ложное «поток упал»), а 0,5 %-квантиль замеренных (не восстановленных) поступлений
+  // the start is not the earliest arrival (one old pending request would give empty first windows and a false
+  // "flow dropped") but the 0.5 % quantile of measured (not restored) arrivals
   const arr = events.filter((e) => !(e.restored ?? []).includes('arrival')).map((e) => e.arrival).sort((x, y) => x - y);
   if (arr.length === 0) return fail('refused', 'E_EMPTY', 'в журнале нет ни одного замеренного поступления (все восстановлены) — окна не отложить');
   const minA = arr[Math.floor(arr.length * 0.005)]!;
@@ -230,7 +233,7 @@ export function twinApply(netText: string, journalText: string, a: Pick<TArgs, '
   if (T < 2) return fail('refused', 'E_FEW_WINDOWS', `в журнале ${T} закрытых окон по ${a.windowDays} сут (с ${dayS(from)} по ${dayS(maxT)}) — дрейф по одному окну не отличить от шума; нужно ≥ 2 окна`);
   if (a.windowDays % 7 !== 0 && net.source.profile !== undefined) warns.push(warnIssue('E_WINDOW', `окно ${a.windowDays} сут — не целое число недель, а у потока профиль: окна журнала и модели могут попасть на разные дни недели (Б-765) — возьмите --window-days 7 или 14`));
 
-  // этапы журнала → шаги модели
+  // journal stages → model steps
   const names2 = [...new Set(events.map((e) => e.step))];
   const matched = names2.map((n) => { const m = matchKind(n, net, map); return { name: n, step: m.step, error: m.error }; });
   const mapErr = matched.find((m) => m.error !== undefined);
@@ -240,20 +243,20 @@ export function twinApply(netText: string, journalText: string, a: Pick<TArgs, '
   const steps = new Set(matched.map((m) => m.step).filter((x): x is string => x !== null));
   if (steps.size === 0) return fail('refused', 'E_UNMATCHED', 'ни один этап журнала не сопоставлен шагу модели — сверять нечего (--map вид=шаг)');
 
-  // окна журнала и модели
+  // journal and model windows
   const jw = journalWindows(events, (n) => stepOf.get(n) ?? null, from, winSec, T);
   const L = winSec / 3600 * unit.perHour;
   const warmup = a.warmup ?? SANDBOX_DEFAULTS.warmup;
-  const horizon = warmup + (a.wpr + 1) * L; // +1 окно хвоста: последнее сверяемое окно модели не обрезано концом прогона
+  const horizon = warmup + (a.wpr + 1) * L; // +1 tail window: the last checked model window is not cut by the run end
   const run = { seed: a.seed, warmup, horizon };
   let reps: RepStats[];
   try { reps = runModel(net, run, a.R); } catch (e) { return fail('error', 'E_RUN', `прогон модели упал: ${e instanceof Error ? e.message : String(e)}`); }
   const mw = new Map<string, StepWindows[]>();
   for (const s of steps) mw.set(s, []);
   for (const r of reps) { const w = modelWindows(r.visits, steps, warmup, L, a.wpr, unit.perHour); for (const s of steps) mw.get(s)!.push(w.get(s)!); }
-  // ревью U3-П8 п.2: конец журнала обрезан — не взятые/не законченные к его концу визиты выпадают, и среднее последних
-  // окон занижено (выпадают длинные). Окно идёт в ожидание/работу, только если от его конца до конца журнала не меньше
-  // 99 %-квантиля ожидания/работы шага в модели; иначе — null (окно не сверяется, CUSUM его пропускает).
+  // the journal end is cut — visits not taken / not finished by its end drop out, and the mean of the last windows is
+  // biased low (the long ones drop out). A window counts for wait/work only if the distance from its end to the journal
+  // end is at least the 99 % quantile of wait/work of the step in the model; otherwise null (not checked, CUSUM skips it).
   const margin = censorMargins(reps, steps, unit.perHour);
   const cutOf = (step: string, m: 'wait' | 'work'): number => maxT - (margin.get(step)?.[m] ?? 0) * 3600;
   for (const [step, w] of jw) for (const m of ['wait', 'work'] as const) {
@@ -278,14 +281,14 @@ export function twinApply(netText: string, journalText: string, a: Pick<TArgs, '
   for (const s of drift.series) if (s.status === 'checked') { const o = s.windows.filter((w) => w.out !== null).length; if (o > 0 && s.alarm === null) out.push(`«${label(s.step)}», ${METRIC_WORD[s.metric]}: окон вне полосы ${o} из ${T} — без накопленного сдвига (ожидаемо ~5 % окон)`); }
   findings.push(...out);
 
-  // перекалибровка по окнам с начала сдвига
+  // recalibration over the windows since the drift start
   const alarms = drift.series.filter((s) => s.alarm !== null);
   let recal: TwinRecal | null = null;
   let netOut: string | undefined;
   if (alarms.length > 0) {
     const fromWin = Math.min(...alarms.map((s) => s.alarm!.from));
     const fStart = from + fromWin * winSec; const fEnd = from + T * winSec;
-    // у каждого ряда своё начало сдвига: свежие окна шага — с его начала, не с самого раннего по всем рядам
+    // each series has its own drift start: a step's fresh windows start from its start, not from the earliest over all series
     const notRecalibrated: TwinRecal['notRecalibrated'] = [];
     const diff: DiffRow[] = [];
     let next: SandboxNet = structuredClone(net);
@@ -351,7 +354,7 @@ export function twinApply(netText: string, journalText: string, a: Pick<TArgs, '
   return { doc: envelope('ok', meta, [], warns, result), ...(netOut !== undefined ? { netOut } : {}) };
 }
 
-/* ── команда ──────────────────────────────────────────────────────────────────────── */
+/* ── command ────────────────────────────────────────────────────────────────────── */
 
 interface TwinState { kind: 'ops-twin-state'; v: 1; registry?: { file: string; seq: number; hash: string } }
 
@@ -359,9 +362,9 @@ export async function opsTwinMain(argv: readonly string[], log: (s: string) => v
   const p = parseTwinArgs(argv);
   if (!p.ok) { log(`ops: ${p.error}\n${TWIN_USAGE}`); return emitDoc(envelope('error', opsMeta('twin'), [issue('E_ARGS', p.error)]), '-', log, stdout); }
   const a = p.a;
-  const err = (code: string, text: string): number => emitDoc(envelope('error', opsMeta('twin'), [issue(code, text)]), '-', log, stdout); // ошибка — в stdout: --out мог оказаться чужим файлом
+  const err = (code: string, text: string): number => emitDoc(envelope('error', opsMeta('twin'), [issue(code, text)]), '-', log, stdout); // the error goes to stdout: --out may turn out to be someone else's file
   for (const f of [a.out, a.recalOut, a.state]) { if (f === undefined || f === '-') continue; const e = outPathError(f); if (e !== null) return err('E_ARGS', e); }
-  // ревью U3-П8 п.1 (HIGH): ни один выход не смеет совпасть с моделью, журналом, реестром или другим выходом
+  // no output may coincide with the model, the journal, the registry or another output
   {
     const ins: Array<[string, string]> = [['модель', a.net], ['журнал', a.journal], ...(a.forecasts !== undefined ? [['--forecasts', a.forecasts] as [string, string]] : [])];
     const outs: Array<[string, string]> = [...(a.out !== '-' ? [['--out', a.out] as [string, string]] : []), ...(a.recalOut !== undefined ? [['--recal-out', a.recalOut], ['миграция --recal-out', `${a.recalOut}.migration.json`]] as Array<[string, string]> : []), ...(a.state !== undefined ? [['--state', a.state] as [string, string]] : [])];
@@ -389,7 +392,7 @@ export async function opsTwinMain(argv: readonly string[], log: (s: string) => v
     }
     log(`ops: гейт этапа 11: ${res.gate.text}`);
   }
-  // запись перекалибровки — только явно и только в новый файл
+  // the recalibration is written only explicitly and only into a new file
   if (res !== undefined && res.recal !== null && a.recalOut !== undefined) {
     if (r.netOut === undefined) doc.warnings.push(warnIssue('E_RECAL', '--recal-out: менять во входе модели нечего (дрейф не во входе или мало данных) — файл не записан'));
     else if (res.run.modelUnit.assumed) doc.warnings.push(warnIssue('E_TIME_UNIT', '--recal-out: единица времени модели не записана — serviceMean посчитан бы в часах наугад; файл не записан'));
@@ -408,7 +411,7 @@ export async function opsTwinMain(argv: readonly string[], log: (s: string) => v
       log(`ops: новая модель → ${a.recalOut}; миграция → ${migPath}; старая ${basename(a.net)} не тронута`);
     }
   }
-  // реестр прогнозов U2-П4: проверить старые, записать следующее окно
+  // forecast registry: check the old ones, record the next window
   if (res !== undefined && a.forecasts !== undefined) {
     const { opsForecastMain, readRegistry } = await import('./ops-forecast.js');
     const grab = async (args: string[]): Promise<unknown> => { let s = ''; await opsForecastMain(args, log, (x) => { s += x; }, now); try { return JSON.parse(s); } catch { return s; } };
@@ -429,7 +432,7 @@ export async function opsTwinMain(argv: readonly string[], log: (s: string) => v
     const reg2 = existsSync(a.forecasts) ? readRegistry(readFileSync(a.forecasts, 'utf-8')) : null;
     const head = reg2 !== null && typeof reg2 !== 'string' ? reg2.head : null;
     res.forecasts = { check, record, head };
-    // стёртый хвост: состояние не переписываем — иначе следующий запуск уже ничего не заметит
+    // erased tail: the state is not rewritten — otherwise the next launch would notice nothing
     if (a.state !== undefined && head !== null && !tailBroken) {
       try { writeAtomic(a.state, JSON.stringify({ kind: 'ops-twin-state', v: 1, registry: { file: basename(a.forecasts), seq: head.seq, hash: head.hash } } satisfies TwinState, null, 2) + '\n'); } catch (e) { doc.warnings.push(warnIssue('E_STATE', `--state не записан: ${e instanceof Error ? e.message : String(e)}`)); }
     }
