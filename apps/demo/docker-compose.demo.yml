@@ -1,0 +1,34 @@
+# Выкладка демо на собственный поддомен за уже работающим Traefik v3
+# (docker-provider, внешняя сеть traefik_proxy, certresolver myresolver).
+# Домен роутера — метка Host(...) ниже; замени на свой.
+#
+# Запуск на сервере:
+#   cd ~/diagnost && sudo docker compose -f docker-compose.demo.yml up -d --build
+#
+# ⚠ `docker restart` НЕ перечитывает окружение и не пересобирает образ —
+# при изменениях всегда `up -d --build`.
+services:
+  diagnost:
+    build:
+      context: .
+      args:
+        # подпуть чужого сайта задаётся здесь; для своего домена — "/"
+        DEMO_BASE: "/"
+    image: ops-diagnost:latest
+    container_name: diagnost
+    restart: unless-stopped
+    networks:
+      - traefik_proxy
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "traefik_proxy"
+      traefik.http.routers.diagnost.rule: "Host(`diagnost.example.com`)"
+      traefik.http.routers.diagnost.entrypoints: "websecure"
+      traefik.http.routers.diagnost.tls.certresolver: "myresolver"
+      traefik.http.services.diagnost.loadbalancer.server.port: "80"
+      # публичная страница: ни авторизации, ни middleware-гейта здесь нет и
+      # быть не должно — это лид-магнит, его цель в том, чтобы открывался у всех
+
+networks:
+  traefik_proxy:
+    external: true

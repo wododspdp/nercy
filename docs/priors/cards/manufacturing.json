@@ -1,0 +1,23 @@
+{
+ "kind": "ops-architect/prior-case",
+ "version": 1,
+ "caseId": "case-manufacturing",
+ "industry": "manufacturing",
+ "origin": "synthetic",
+ "model": "../../cases/manufacturing/net.json",
+ "stepTypes": {
+  "ENG": "engineering",
+  "CUT": "cnc-cutting",
+  "EDGE": "edge-banding",
+  "DRILL": "drilling",
+  "ASM": "assembly",
+  "PAINT": "painting",
+  "QC": "quality-check",
+  "RECUT": "recut",
+  "PACK": "packing"
+ },
+ "routeTypes": {
+  "QC.to.ASM": "rework",
+  "QC.to.RECUT": "scrap"
+ }
+}

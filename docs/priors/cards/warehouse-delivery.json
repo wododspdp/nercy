@@ -1,0 +1,22 @@
+{
+ "kind": "ops-architect/prior-case",
+ "version": 1,
+ "caseId": "case-warehouse-delivery",
+ "industry": "warehouse",
+ "origin": "synthetic",
+ "model": "../../cases/warehouse-delivery/net.json",
+ "stepTypes": {
+  "UNLOAD": "unloading",
+  "RECV": "receiving",
+  "DISC": "discrepancy",
+  "PUT": "putaway",
+  "PICK_S": "picking-small",
+  "PICK_L": "picking-large",
+  "PACK": "packing"
+ },
+ "routeTypes": {
+  "RECV.to.DISC": "discrepancy",
+  "PICK_S.to.SINK": "out-of-stock",
+  "PICK_L.to.SINK": "out-of-stock"
+ }
+}

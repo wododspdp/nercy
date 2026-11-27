@@ -1,0 +1,490 @@
+{
+  "kind": "ops-architect/model-package",
+  "contractVersion": "1.0.0",
+  "manifest": {
+    "packageId": "clinic-blind2",
+    "createdAt": "2026-11-21T00:00:00Z",
+    "hashes": {
+      "model": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "parameters": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "model": {
+    "timeUnit": "hour",
+    "source": {
+      "lambda": 2.5,
+      "cv": 0.5,
+      "route": "REG",
+      "profile": {
+        "kind": "piecewise",
+        "after": "repeat",
+        "steps": [
+          {
+            "until": 9,
+            "rate": 0
+          },
+          {
+            "until": 20,
+            "rate": 2.5
+          },
+          {
+            "until": 24,
+            "rate": 0
+          }
+        ]
+      },
+      "appointment": {
+        "lateness": {
+          "kind": "empirical",
+          "points": [
+            [
+              0,
+              -0.25
+            ],
+            [
+              0.5,
+              0
+            ],
+            [
+              0.9,
+              0.25
+            ],
+            [
+              1,
+              0.75
+            ]
+          ]
+        },
+        "measureAt": {
+          "station": "DOC",
+          "at": "start"
+        }
+      }
+    },
+    "stations": [
+      {
+        "id": "REG",
+        "label": "Регистратура",
+        "serviceMean": 0.05,
+        "serviceCv": 1,
+        "servers": 1,
+        "out": [
+          {
+            "to": "DOC",
+            "prob": 0.9
+          },
+          {
+            "to": "SINK",
+            "prob": 0.1,
+            "tag": "не пришёл / отменил запись"
+          }
+        ]
+      },
+      {
+        "id": "DOC",
+        "label": "Приём специалиста",
+        "serviceMean": 0.4,
+        "serviceCv": 1,
+        "servers": 2,
+        "staffing": {
+          "period": 24,
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 21,
+              "servers": 2
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ]
+        },
+        "out": [
+          {
+            "to": "PAY",
+            "prob": 1
+          }
+        ]
+      },
+      {
+        "id": "PAY",
+        "label": "Оплата и запись на повтор",
+        "serviceMean": 0.05,
+        "serviceCv": 1,
+        "servers": 1,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1
+          }
+        ]
+      }
+    ],
+    "costs": {
+      "unitsPerWeek": 168
+    },
+    "levers": [
+      {
+        "id": "templates",
+        "label": "Шаблоны осмотра: приём до 21 минуты",
+        "cost": 500,
+        "ops": [
+          {
+            "set": "DOC.serviceMean",
+            "value": 0.35
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": {
+    "source.lambda": {
+      "value": {
+        "kind": "point",
+        "value": 2.5
+      },
+      "source": "log",
+      "status": "confirmed",
+      "confidence": "confirmed",
+      "date": "2026-11-18",
+      "sources": [
+        {
+          "kind": "document",
+          "role": "регистратура",
+          "note": "сетка записи на неделю, 9–20",
+          "date": "2026-11-18"
+        },
+        {
+          "kind": "system",
+          "role": "МИС",
+          "note": "МИС: записи за месяц",
+          "date": "2026-11-18"
+        },
+        {
+          "kind": "interview",
+          "role": "владелец",
+          "note": "в среднем 2,5 пациента в час",
+          "date": "2026-11-18"
+        }
+      ],
+      "note": "поток записи 9–20"
+    },
+    "source.cv": {
+      "value": {
+        "kind": "point",
+        "value": 0.5
+      },
+      "source": "document",
+      "status": "confirmed",
+      "confidence": "confirmed",
+      "date": "2026-11-18",
+      "sources": [
+        {
+          "kind": "document",
+          "role": "регистратура",
+          "note": "сетка записи на неделю",
+          "date": "2026-11-18"
+        },
+        {
+          "kind": "interview",
+          "role": "владелец",
+          "note": "приход ровнее случайного, разброс 0,5",
+          "date": "2026-11-18"
+        }
+      ],
+      "note": "разброс промежутков"
+    },
+    "REG.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.05
+      },
+      "source": "log",
+      "status": "confirmed",
+      "confidence": "confirmed",
+      "date": "2026-11-18",
+      "sources": [
+        {
+          "kind": "observation",
+          "role": "аналитик",
+          "note": "хронометраж стойки, 40 пациентов",
+          "date": "2026-11-18"
+        },
+        {
+          "kind": "system",
+          "role": "МИС",
+          "note": "МИС: отметки «принят — передан»",
+          "date": "2026-11-18"
+        },
+        {
+          "kind": "interview",
+          "role": "владелец",
+          "note": "около 3 минут",
+          "date": "2026-11-18"
+        }
+      ],
+      "note": "3 мин",
+      "sampleSize": 40
+    },
+    "REG.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "measurement",
+      "status": "confirmed",
+      "confidence": "draft",
+      "date": "2026-11-18",
+      "sources": [
+        {
+          "kind": "observation",
+          "role": "аналитик",
+          "note": "хронометраж стойки, 40 пациентов",
+          "date": "2026-11-18"
+        }
+      ],
+      "note": "разброс по хронометражу",
+      "sampleSize": 40
+    },
+    "REG.servers": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "interview",
+      "status": "assumed",
+      "confidence": "draft",
+      "date": "2026-11-18",
+      "sources": [
+        {
+          "kind": "interview",
+          "role": "владелец",
+          "note": "один администратор",
+          "date": "2026-11-18"
+        }
+      ],
+      "note": "один администратор"
+    },
+    "REG.to.SINK": {
+      "value": {
+        "kind": "point",
+        "value": 0.1
+      },
+      "source": "log",
+      "status": "confirmed",
+      "confidence": "confirmed",
+      "date": "2026-11-18",
+      "sources": [
+        {
+          "kind": "system",
+          "role": "МИС",
+          "note": "журнал записи МИС за месяц",
+          "date": "2026-11-18"
+        },
+        {
+          "kind": "interview",
+          "role": "владелец",
+          "note": "каждый десятый не приходит или отменяет",
+          "date": "2026-11-18"
+        }
+      ],
+      "note": "неявки и отмены"
+    },
+    "REG.to.DOC": {
+      "value": {
+        "kind": "point",
+        "value": 0.9
+      },
+      "source": "log",
+      "status": "confirmed",
+      "confidence": "confirmed",
+      "date": "2026-11-18",
+      "sources": [
+        {
+          "kind": "system",
+          "role": "МИС",
+          "note": "журнал записи МИС за месяц (1 − неявки)",
+          "date": "2026-11-18"
+        },
+        {
+          "kind": "interview",
+          "role": "владелец",
+          "note": "каждый десятый не приходит",
+          "date": "2026-11-18"
+        }
+      ],
+      "note": "дошли до приёма"
+    },
+    "DOC.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.4
+      },
+      "source": "log",
+      "status": "confirmed",
+      "confidence": "confirmed",
+      "date": "2026-11-18",
+      "sources": [
+        {
+          "kind": "observation",
+          "role": "аналитик",
+          "note": "хронометраж приёма, 60 визитов",
+          "date": "2026-11-18"
+        },
+        {
+          "kind": "system",
+          "role": "МИС",
+          "note": "МИС: начало и конец приёма",
+          "date": "2026-11-18"
+        },
+        {
+          "kind": "interview",
+          "role": "владелец",
+          "note": "приём около 24 минут",
+          "date": "2026-11-18"
+        }
+      ],
+      "note": "24 мин",
+      "sampleSize": 60
+    },
+    "DOC.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "measurement",
+      "status": "confirmed",
+      "confidence": "draft",
+      "date": "2026-11-18",
+      "sources": [
+        {
+          "kind": "observation",
+          "role": "аналитик",
+          "note": "хронометраж приёма, 60 визитов",
+          "date": "2026-11-18"
+        }
+      ],
+      "note": "разброс по хронометражу",
+      "sampleSize": 60
+    },
+    "DOC.servers": {
+      "value": {
+        "kind": "point",
+        "value": 2
+      },
+      "source": "document",
+      "status": "confirmed",
+      "confidence": "confirmed",
+      "date": "2026-11-18",
+      "sources": [
+        {
+          "kind": "document",
+          "role": "главврач",
+          "note": "график смен: 2 врача, 9–21",
+          "date": "2026-11-18"
+        },
+        {
+          "kind": "interview",
+          "role": "владелец",
+          "note": "два врача, с 9 до 21",
+          "date": "2026-11-18"
+        }
+      ],
+      "note": "два врача"
+    },
+    "PAY.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.05
+      },
+      "source": "log",
+      "status": "confirmed",
+      "confidence": "confirmed",
+      "date": "2026-11-18",
+      "sources": [
+        {
+          "kind": "observation",
+          "role": "аналитик",
+          "note": "хронометраж кассы, 40 пациентов",
+          "date": "2026-11-18"
+        },
+        {
+          "kind": "system",
+          "role": "касса",
+          "note": "кассовые чеки: время пробития",
+          "date": "2026-11-18"
+        },
+        {
+          "kind": "interview",
+          "role": "владелец",
+          "note": "около 3 минут",
+          "date": "2026-11-18"
+        }
+      ],
+      "note": "3 мин",
+      "sampleSize": 40
+    },
+    "PAY.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "measurement",
+      "status": "confirmed",
+      "confidence": "draft",
+      "date": "2026-11-18",
+      "sources": [
+        {
+          "kind": "observation",
+          "role": "аналитик",
+          "note": "хронометраж кассы, 40 пациентов",
+          "date": "2026-11-18"
+        }
+      ],
+      "note": "разброс по хронометражу",
+      "sampleSize": 40
+    },
+    "PAY.servers": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "interview",
+      "status": "assumed",
+      "confidence": "draft",
+      "date": "2026-11-18",
+      "sources": [
+        {
+          "kind": "interview",
+          "role": "владелец",
+          "note": "один кассир",
+          "date": "2026-11-18"
+        }
+      ],
+      "note": "один кассир"
+    }
+  },
+  "assumptions": [
+    {
+      "id": "a1",
+      "text": "Опоздания к записи — эмпирические квантили из замера (аналитик, 120 визитов, 18.11.2026); метки для source.appointment.lateness нет — путь в рецептах не описан.",
+      "paths": [
+        "source.appointment.lateness"
+      ],
+      "origin": "agent"
+    },
+    {
+      "id": "a2",
+      "text": "Часы работы регистратуры и кассы владелец не назвал — шаги без staffing (круглосуточно).",
+      "paths": [
+        "REG.servers",
+        "PAY.servers"
+      ],
+      "origin": "agent"
+    }
+  ]
+}

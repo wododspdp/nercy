@@ -1,0 +1,1008 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops run",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "model.json",
+    "seed": 1,
+    "replications": 5,
+    "warmup": 1000,
+    "horizon": 8000,
+    "budgetParallel": 8,
+    "input": "package",
+    "importWarnings": [],
+    "netHash": "f60a4d4efb08da70",
+    "sloThreshold": null
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/0",
+      "text": "«HOST»: станция «HOST» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/2",
+      "text": "«HOT»: станция «HOT» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/3",
+      "text": "«COLD»: станция «COLD» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/4",
+      "text": "«BAR»: станция «BAR» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/6",
+      "text": "«EAT»: станция «EAT» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/9",
+      "text": "«PACK»: станция «PACK» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L014_LOAD_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model",
+      "text": "загрузка не проверена: маршруты по классам / времени / меткам; в пуле навыки неоднородны (перегруз одного навыка общий итог не видит) — аналитическая ρ здесь неверна",
+      "hint": "аналитикой загрузку здесь не посчитать (причины — в тексте): её покажет только прогон (ops run)"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters",
+      "text": "у 18 чисел нет метки источника (HOST.serviceCv, HOST.servers, HOST.to.ORDER, HOST.to.SPLIT, ORDER.serviceCv, …); поштучно — ops validate",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    }
+  ],
+  "result": {
+    "scarce": null,
+    "perStation": [
+      {
+        "id": "HOST",
+        "rho": 0.2706594761525767,
+        "wq": 0.010472996354635706,
+        "lq": 0.04723343401344924,
+        "blockedShare": 0,
+        "served": 31567.2,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0.013867764357057152,
+          "busy": 0.986132235642943,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0,
+        "wqAn": "NaN",
+        "serversMean": 0.49985714285714283,
+        "byClass": [
+          {
+            "id": "зал",
+            "priority": 2,
+            "Wq": 0.010428377324643611,
+            "WqP95": 0.05520492430341846,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 23686.8
+          },
+          {
+            "id": "доставка",
+            "priority": 2,
+            "Wq": 0.010607044344002522,
+            "WqP95": 0.05484180571622801,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 7880.4
+          }
+        ]
+      },
+      {
+        "id": "ORDER",
+        "rho": "NaN",
+        "wq": 0.03933250608227107,
+        "lq": 0.13311318458781748,
+        "blockedShare": "NaN",
+        "served": 23686.8,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0.3290388127857769,
+          "busy": 0.44124367466202463,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0.0005318475928344751,
+        "wqAn": "NaN",
+        "poolLoad": 0.2704860660465581,
+        "rhoUndefined": "shared-pool",
+        "byClass": [
+          {
+            "id": "зал",
+            "priority": 2,
+            "Wq": 0.03933250608227107,
+            "WqP95": 0.14829432376531707,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 23686.8
+          },
+          {
+            "id": "доставка",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          }
+        ]
+      },
+      {
+        "id": "HOT",
+        "rho": 0.5415649070849586,
+        "wq": 0.07775915716205457,
+        "lq": 0.3509675660300663,
+        "blockedShare": 0,
+        "served": 31567.4,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0.17610005000100828,
+          "busy": 0.8238999499989917,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0.001108818828462169,
+        "wqAn": "NaN",
+        "serversMean": 1.49957142857142,
+        "byClass": [
+          {
+            "id": "зал",
+            "priority": 2,
+            "Wq": 0.0801962240626853,
+            "WqP95": 0.3069757354119701,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 23687
+          },
+          {
+            "id": "доставка",
+            "priority": 2,
+            "Wq": 0.07043554542190045,
+            "WqP95": 0.30659677033373317,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 7880.4
+          }
+        ]
+      },
+      {
+        "id": "COLD",
+        "rho": 0.5424471632514829,
+        "wq": 0.10081821326590576,
+        "lq": 0.454959023200875,
+        "blockedShare": 0,
+        "served": 31567.4,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0.1418192490410421,
+          "busy": 0.8581807509589578,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0.001108818828462169,
+        "wqAn": "NaN",
+        "serversMean": 0.49985714285714283,
+        "byClass": [
+          {
+            "id": "зал",
+            "priority": 2,
+            "Wq": 0.10302539231801192,
+            "WqP95": 0.3425082432849057,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 23687
+          },
+          {
+            "id": "доставка",
+            "priority": 2,
+            "Wq": 0.09418604989216811,
+            "WqP95": 0.3428588630636932,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 7880.4
+          }
+        ]
+      },
+      {
+        "id": "BAR",
+        "rho": 0.3605401121015067,
+        "wq": 0.03339314719553555,
+        "lq": 0.15085589310565578,
+        "blockedShare": 0,
+        "served": 31567.4,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0.4116416771081949,
+          "busy": 0.5883583228918052,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0.001108818828462169,
+        "wqAn": "NaN",
+        "serversMean": 0.49985714285714283,
+        "byClass": [
+          {
+            "id": "зал",
+            "priority": 2,
+            "Wq": 0.03561164181882302,
+            "WqP95": 0.09381440282738367,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 23687
+          },
+          {
+            "id": "доставка",
+            "priority": 2,
+            "Wq": 0.026727721198754377,
+            "WqP95": 0.09625534861842876,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 7880.4
+          }
+        ]
+      },
+      {
+        "id": "SERVE",
+        "rho": "NaN",
+        "wq": 0.0817513011830442,
+        "lq": 0.277250699468651,
+        "blockedShare": "NaN",
+        "served": 23687.4,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0.7453237428272903,
+          "busy": 0.110684273298331,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0.0036803135079217773,
+        "wqAn": "NaN",
+        "poolLoad": 0.16891470493951494,
+        "rhoUndefined": "shared-pool",
+        "byClass": [
+          {
+            "id": "зал",
+            "priority": 2,
+            "Wq": 0.0817513011830442,
+            "WqP95": 0.14012245336070003,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 23687.4
+          },
+          {
+            "id": "доставка",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          }
+        ]
+      },
+      {
+        "id": "EAT",
+        "rho": 0.07111649862151487,
+        "wq": 0.016579761899322313,
+        "lq": 0.05634844822577317,
+        "blockedShare": 0,
+        "served": 23687.2,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0,
+          "busy": 0,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0,
+        "wqAn": "NaN",
+        "byClass": [
+          {
+            "id": "зал",
+            "priority": 2,
+            "Wq": 0.016579761899322313,
+            "WqP95": 0,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 23687.2
+          },
+          {
+            "id": "доставка",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          }
+        ]
+      },
+      {
+        "id": "BILL",
+        "rho": "NaN",
+        "wq": 0.9984559980183043,
+        "lq": 3.3870714239275634,
+        "blockedShare": "NaN",
+        "served": 23683.2,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0.962973073599572,
+          "busy": 0.028013340899645623,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0.08044839266646847,
+        "wqAn": "NaN",
+        "poolLoad": 0.2709881577438857,
+        "rhoUndefined": "shared-pool",
+        "byClass": [
+          {
+            "id": "зал",
+            "priority": 2,
+            "Wq": 0.9984559980183043,
+            "WqP95": 11.60240366009873,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 23683.2
+          },
+          {
+            "id": "доставка",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          }
+        ]
+      },
+      {
+        "id": "CLEAN",
+        "rho": "NaN",
+        "wq": 0.17591863341514308,
+        "lq": 0.59602242899871,
+        "blockedShare": "NaN",
+        "served": 23682.8,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0.8034302756763039,
+          "busy": 0.14032353788693747,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0.008403974399955407,
+        "wqAn": "NaN",
+        "poolLoad": 0.23387266836105872,
+        "rhoUndefined": "shared-pool",
+        "byClass": [
+          {
+            "id": "зал",
+            "priority": 2,
+            "Wq": 0.17591863341514308,
+            "WqP95": 0.23297658439396166,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 23682.8
+          },
+          {
+            "id": "доставка",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          }
+        ]
+      },
+      {
+        "id": "PACK",
+        "rho": 0.09012573122074971,
+        "wq": 0.046603986750781305,
+        "lq": 0.052460729458563525,
+        "blockedShare": 0,
+        "served": 7881.4,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0.9562743967180036,
+          "busy": 0.04372560328199625,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0.0037565753877324276,
+        "wqAn": "NaN",
+        "serversMean": 0.49985714285714283,
+        "byClass": [
+          {
+            "id": "зал",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          },
+          {
+            "id": "доставка",
+            "priority": 2,
+            "Wq": 0.046603986750781305,
+            "WqP95": 0.01642667648230143,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 7881.4
+          }
+        ]
+      },
+      {
+        "id": "RIDE",
+        "rho": 0.7378858501856753,
+        "wq": 1.2104851865071822,
+        "lq": 1.3651263234107915,
+        "blockedShare": 0,
+        "served": 7883.2,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0.5885703791768242,
+          "busy": 0.41142962082317586,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0.0008372085290306259,
+        "wqAn": "NaN",
+        "serversMean": 0.9164285714285715,
+        "poolLoad": 0.6762196755630152,
+        "byClass": [
+          {
+            "id": "зал",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          },
+          {
+            "id": "доставка",
+            "priority": 2,
+            "Wq": 1.2104851865071822,
+            "WqP95": 12.892790492234548,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 7883.2
+          }
+        ]
+      }
+    ],
+    "perRule": [],
+    "perApproval": [],
+    "perMeeting": [],
+    "perTransit": [],
+    "perHold": [],
+    "perResource": [
+      {
+        "id": "w1",
+        "utilization": 0.6682897584170452,
+        "served": 32316.2,
+        "switches": 22802,
+        "availableShare": 0.49985714285714283,
+        "byStation": [
+          {
+            "station": "ORDER",
+            "served": 10103
+          },
+          {
+            "station": "SERVE",
+            "served": 8302.4
+          },
+          {
+            "station": "BILL",
+            "served": 9520.2
+          },
+          {
+            "station": "CLEAN",
+            "served": 4390.6
+          }
+        ]
+      },
+      {
+        "id": "w2",
+        "utilization": 0.5228515719217908,
+        "served": 25282.2,
+        "switches": 17489.6,
+        "availableShare": 0.49985714285714283,
+        "byStation": [
+          {
+            "station": "ORDER",
+            "served": 7932.6
+          },
+          {
+            "station": "SERVE",
+            "served": 6329.4
+          },
+          {
+            "station": "BILL",
+            "served": 8001.6
+          },
+          {
+            "station": "CLEAN",
+            "served": 3018.6
+          }
+        ]
+      },
+      {
+        "id": "w3",
+        "utilization": 0.4412105176159087,
+        "served": 10447.4,
+        "switches": 7001.8,
+        "availableShare": 0.2495714285714286,
+        "byStation": [
+          {
+            "station": "ORDER",
+            "served": 3042
+          },
+          {
+            "station": "SERVE",
+            "served": 2148.8
+          },
+          {
+            "station": "BILL",
+            "served": 3668.4
+          },
+          {
+            "station": "CLEAN",
+            "served": 1588.2
+          }
+        ]
+      },
+      {
+        "id": "w4",
+        "utilization": 0.3221177697146742,
+        "served": 7786.2,
+        "switches": 5452.6,
+        "availableShare": 0.2502857142857143,
+        "byStation": [
+          {
+            "station": "ORDER",
+            "served": 2609.2
+          },
+          {
+            "station": "SERVE",
+            "served": 2055.2
+          },
+          {
+            "station": "BILL",
+            "served": 2493
+          },
+          {
+            "station": "CLEAN",
+            "served": 628.8
+          }
+        ]
+      },
+      {
+        "id": "bus",
+        "utilization": 0.34503820385487327,
+        "served": 18908.2,
+        "switches": 6672.2,
+        "availableShare": 0.4582857142857143,
+        "byStation": [
+          {
+            "station": "CLEAN",
+            "served": 14056.6
+          },
+          {
+            "station": "SERVE",
+            "served": 4851.6
+          }
+        ]
+      },
+      {
+        "id": "c1",
+        "utilization": 0.7781728756631161,
+        "served": 4535,
+        "switches": 0,
+        "availableShare": 0.49985714285714283,
+        "byStation": [
+          {
+            "station": "RIDE",
+            "served": 4535
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "utilization": 0.6895441827832179,
+        "served": 3348.2,
+        "switches": 0,
+        "availableShare": 0.41657142857142854,
+        "byStation": [
+          {
+            "station": "RIDE",
+            "served": 3348.2
+          }
+        ]
+      }
+    ],
+    "overlay": {
+      "stations": {},
+      "approx": false,
+      "unavailable": "Люди работают сразу на нескольких станциях (общий пул): закрытой формы для такой маршрутизации по навыкам не существует, а формула по «приборам станции» посчитала бы чужую мощность своей. Вместо числа — РАМКА (пул не хуже раздельных) и замер DES."
+    },
+    "leadP50": 1.3993836044710406,
+    "leadP95": 13.81446519439398,
+    "leadByClass": [
+      {
+        "id": "зал",
+        "n": 23683.2,
+        "p50": 1.4340093164069458,
+        "p95": 13.81153328352155
+      },
+      {
+        "id": "доставка",
+        "n": 7885.2,
+        "p50": 1.2526166892209403,
+        "p95": 13.84812585206672
+      }
+    ],
+    "money": {
+      "currency": "RUB",
+      "lines": [
+        {
+          "kind": "wait",
+          "subject": "BILL",
+          "perWeek": 227611.19968793224,
+          "lo": 219841.61503439336,
+          "hi": 235380.78434147112,
+          "byCause": {
+            "offShift": 219179.88095877133,
+            "busy": 6378.947111541602
+          }
+        },
+        {
+          "kind": "wait",
+          "subject": "RIDE",
+          "perWeek": 91736.48893320517,
+          "lo": 85490.60882796762,
+          "hi": 97982.36903844272,
+          "byCause": {
+            "offShift": 53981.24993080553,
+            "busy": 37755.239002399656
+          }
+        },
+        {
+          "kind": "wait",
+          "subject": "CLEAN",
+          "perWeek": 40052.70722871332,
+          "lo": 36585.04768233495,
+          "hi": 43520.36677509169,
+          "byCause": {
+            "offShift": 32183.550297842,
+            "busy": 5619.711371426575
+          }
+        },
+        {
+          "kind": "wait",
+          "subject": "COLD",
+          "perWeek": 30573.246359098797,
+          "lo": 29372.525503088895,
+          "hi": 31773.9672151087,
+          "byCause": {
+            "offShift": 4332.52088343889,
+            "busy": 26240.725475659907
+          }
+        },
+        {
+          "kind": "wait",
+          "subject": "HOT",
+          "perWeek": 23585.02043722046,
+          "lo": 22178.86001950672,
+          "hi": 24991.180854934202,
+          "byCause": {
+            "offShift": 4148.200883438893,
+            "busy": 19436.81955378157
+          }
+        },
+        {
+          "kind": "wait",
+          "subject": "SERVE",
+          "perWeek": 18631.24700429335,
+          "lo": 15395.646171712131,
+          "hi": 21866.847836874567,
+          "byCause": {
+            "offShift": 13930.933935835597,
+            "busy": 2044.2076926530876
+          }
+        },
+        {
+          "kind": "wait",
+          "subject": "BAR",
+          "perWeek": 10137.516016700069,
+          "lo": 9739.001961918471,
+          "hi": 10536.030071481666,
+          "byCause": {
+            "offShift": 4171.240883438891,
+            "busy": 5966.275133261179
+          }
+        },
+        {
+          "kind": "wait",
+          "subject": "ORDER",
+          "perWeek": 8945.206004301335,
+          "lo": 8417.602732122275,
+          "hi": 9472.809276480395,
+          "byCause": {
+            "offShift": 2946.9541442635586,
+            "busy": 3941.8037898913435
+          }
+        },
+        {
+          "kind": "wait",
+          "subject": "EAT",
+          "perWeek": 3786.6157207719566,
+          "lo": 3023.6673530637354,
+          "hi": 4549.564088480178,
+          "byCause": {}
+        },
+        {
+          "kind": "wait",
+          "subject": "PACK",
+          "perWeek": 3525.3610196154686,
+          "lo": 2739.908817564708,
+          "hi": 4310.81322166623,
+          "byCause": {
+            "offShift": 3376.3341467453697,
+            "busy": 149.02687287009906
+          }
+        },
+        {
+          "kind": "wait",
+          "subject": "HOST",
+          "perWeek": 3174.0867657037884,
+          "lo": 3044.2800543742887,
+          "hi": 3303.893477033288,
+          "byCause": {
+            "offShift": 46.080000000000005,
+            "busy": 3128.0067657037885
+          }
+        }
+      ],
+      "total": {
+        "perWeek": 461758.695177556,
+        "lo": 446650.0985270693,
+        "hi": 476867.2918280427
+      },
+      "notes": [
+        "в деньги ожидания входят только очереди шагов; не оценено: ожидание на сборке (барьер)",
+        "при параллельных ветках ожидание клиента учтено по каждой ветке — завышено"
+      ],
+      "losses": {
+        "wait": 461758.6951775559,
+        "lost": 0,
+        "total": 461758.6951775559,
+        "lostCount": 0
+      }
+    },
+    "throughput": 4.509771428571429,
+    "dropped": 0,
+    "dlq": 0,
+    "abandoned": 0,
+    "abandonedShare": 0,
+    "dlqShare": 0,
+    "retryAttemptsPerEntity": 0,
+    "successByAttempt": [],
+    "replications": 5,
+    "joins": [
+      {
+        "id": "JOIN",
+        "assembled": 157845,
+        "assemblyMean": 0.2745635755104161,
+        "assemblyP95": 0.5585950716408419,
+        "branchSojournMean": [
+          0.2578570969415096,
+          0.1609548951093176,
+          0.07335828711123409
+        ],
+        "branchWaitMean": 0.11050769944275073,
+        "lateBranches": 0,
+        "orphanBranches": 0
+      }
+    ],
+    "abortedParents": 0,
+    "sloRepsOk": null,
+    "leadDist": {
+      "n": 157842,
+      "mean": 2.6133060778454986,
+      "sd": 3.7052207860855315,
+      "p50": 1.3994712844814785,
+      "p90": 3.2620459791628464,
+      "p95": 13.811776794526075,
+      "p99": 14.878026232810372,
+      "max": 18.65814710043196,
+      "skewness": 2.7075705514028576,
+      "tailRatio": 10.631176500575977,
+      "hist": {
+        "n": 157842,
+        "lo": 0.32901751745066576,
+        "hi": 18.65814710043196,
+        "width": 0.4582282395745324,
+        "edges": [
+          0.7872457570251982,
+          1.2454739965997306,
+          1.703702236174263,
+          2.1619304757487954,
+          2.6201587153233277,
+          3.0783869548978604,
+          3.5366151944723927,
+          3.994843434046925,
+          4.453071673621458,
+          4.91129991319599,
+          5.369528152770522,
+          5.827756392345055,
+          6.285984631919587,
+          6.74421287149412,
+          7.2024411110686515,
+          7.660669350643184,
+          8.118897590217717,
+          8.57712582979225,
+          9.03535406936678,
+          9.493582308941313,
+          9.951810548515846,
+          10.410038788090379,
+          10.868267027664912,
+          11.326495267239444,
+          11.784723506813975,
+          12.242951746388508,
+          12.70117998596304,
+          13.159408225537574,
+          13.617636465112106,
+          14.075864704686637,
+          14.53409294426117,
+          14.992321183835703,
+          15.450549423410235,
+          15.908777662984768,
+          16.3670059025593,
+          16.825234142133834,
+          17.283462381708365,
+          17.741690621282896,
+          18.19991886085743,
+          18.65814710043196
+        ],
+        "counts": [
+          8361,
+          50937,
+          48806,
+          22225,
+          8317,
+          2909,
+          910,
+          328,
+          103,
+          34,
+          19,
+          5,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          172,
+          1291,
+          3602,
+          4228,
+          2773,
+          1511,
+          727,
+          313,
+          176,
+          66,
+          16,
+          5,
+          3,
+          4
+        ],
+        "cdf": [
+          0.05297069221119854,
+          0.37567947694529974,
+          0.6848874190646342,
+          0.8256927813889839,
+          0.8783847138277519,
+          0.8968145360550424,
+          0.9025797949848583,
+          0.9046578223793413,
+          0.905310373664804,
+          0.9055257789435005,
+          0.9056461524815955,
+          0.9056778297284627,
+          0.905684165177836,
+          0.905684165177836,
+          0.905684165177836,
+          0.905684165177836,
+          0.905684165177836,
+          0.905684165177836,
+          0.905684165177836,
+          0.905684165177836,
+          0.905684165177836,
+          0.905684165177836,
+          0.905684165177836,
+          0.905684165177836,
+          0.905684165177836,
+          0.905684165177836,
+          0.906773862470065,
+          0.9149529276111554,
+          0.9377732162542289,
+          0.9645594962050659,
+          0.9821276973175708,
+          0.9917005613208145,
+          0.9963064330152938,
+          0.9982894286691755,
+          0.9994044677588981,
+          0.9998226074175441,
+          0.9999239746075189,
+          0.9999556518543861,
+          0.9999746582025063,
+          1
+        ]
+      },
+      "slo": []
+    },
+    "meta": {
+      "seed": 1,
+      "replications": 5,
+      "warmup": 1000,
+      "horizon": 8000,
+      "telemetryBucket": 70,
+      "distribution": {
+        "bins": 40,
+        "stationReservoir": 1000
+      },
+      "source": "конструктор",
+      "scarce": null
+    },
+    "agreement": {
+      "bySeries": "BILL",
+      "byAggregate": "BILL",
+      "agree": true,
+      "aggregateCoverage": 0.9982130461884908,
+      "reason": "запись и итоги указывают на один узел"
+    },
+    "migrations": 8,
+    "maxQueue": 7.481399110032245
+  }
+}

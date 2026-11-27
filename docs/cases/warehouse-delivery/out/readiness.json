@@ -1,0 +1,1008 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops readiness",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "net.json",
+    "input": "package"
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/ROUTE.serviceMean",
+      "paramId": "ROUTE.serviceMean",
+      "text": "время шага «ROUTE»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/UNLOAD.serviceMean",
+      "paramId": "UNLOAD.serviceMean",
+      "text": "время шага «UNLOAD»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/RECV.serviceMean",
+      "paramId": "RECV.serviceMean",
+      "text": "время шага «RECV»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/DISC.serviceMean",
+      "paramId": "DISC.serviceMean",
+      "text": "время шага «DISC»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/PUT.serviceMean",
+      "paramId": "PUT.serviceMean",
+      "text": "время шага «PUT»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/PICK_S.serviceMean",
+      "paramId": "PICK_S.serviceMean",
+      "text": "время шага «PICK_S»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/PICK_L.serviceMean",
+      "paramId": "PICK_L.serviceMean",
+      "text": "время шага «PICK_L»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/PACK.serviceMean",
+      "paramId": "PACK.serviceMean",
+      "text": "время шага «PACK»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/RET.serviceMean",
+      "paramId": "RET.serviceMean",
+      "text": "время шага «RET»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/source.lambda",
+      "paramId": "source.lambda",
+      "text": "поток на входе: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/WAVE_AM.meanTime",
+      "paramId": "WAVE_AM.meanTime",
+      "text": "время в пути «Утренний рейс 10:00 (ждут отправления + погрузка)»: без метки — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/WAVE_PM.meanTime",
+      "paramId": "WAVE_PM.meanTime",
+      "text": "время в пути «Вечерний рейс 16:00 (ждут отправления + погрузка)»: без метки — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/DELIV.meanTime",
+      "paramId": "DELIV.meanTime",
+      "text": "время в пути «Курьер в пути до клиента»: без метки — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/class.INB.lambda",
+      "paramId": "class.INB.lambda",
+      "text": "поток класса «INB» (профиль по часам): без метки — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/class.ORD_S.lambda",
+      "paramId": "class.ORD_S.lambda",
+      "text": "поток класса «ORD_S» (профиль по часам): без метки — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/class.ORD_L.lambda",
+      "paramId": "class.ORD_L.lambda",
+      "text": "поток класса «ORD_L» (профиль по часам): без метки — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/fk1/staffing",
+      "text": "смены «Кладовщик-водитель погрузчика 1» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/fk2/staffing",
+      "text": "смены «Кладовщик-водитель погрузчика 2» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/d1/staffing",
+      "text": "смены «Кладовщик дневной 1» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/d2/staffing",
+      "text": "смены «Кладовщик дневной 2» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/d3/staffing",
+      "text": "смены «Кладовщик дневной 3» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/n1/staffing",
+      "text": "смены «Сборщик ночной 1» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/n2/staffing",
+      "text": "смены «Сборщик ночной 2» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/sr/staffing",
+      "text": "смены «Старший смены» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    }
+  ],
+  "result": {
+    "confident": false,
+    "missing": [
+      {
+        "path": "ROUTE.serviceMean",
+        "why": "время шага «ROUTE»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "UNLOAD.serviceMean",
+        "why": "время шага «UNLOAD»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "RECV.serviceMean",
+        "why": "время шага «RECV»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "DISC.serviceMean",
+        "why": "время шага «DISC»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "PUT.serviceMean",
+        "why": "время шага «PUT»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "PICK_S.serviceMean",
+        "why": "время шага «PICK_S»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "PICK_L.serviceMean",
+        "why": "время шага «PICK_L»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "PACK.serviceMean",
+        "why": "время шага «PACK»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "RET.serviceMean",
+        "why": "время шага «RET»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "source.lambda",
+        "why": "поток на входе: условно — нужен замер или журнал"
+      },
+      {
+        "path": "WAVE_AM.meanTime",
+        "why": "время в пути «Утренний рейс 10:00 (ждут отправления + погрузка)»: без метки — нужен замер или журнал"
+      },
+      {
+        "path": "WAVE_PM.meanTime",
+        "why": "время в пути «Вечерний рейс 16:00 (ждут отправления + погрузка)»: без метки — нужен замер или журнал"
+      },
+      {
+        "path": "DELIV.meanTime",
+        "why": "время в пути «Курьер в пути до клиента»: без метки — нужен замер или журнал"
+      },
+      {
+        "path": "class.INB.lambda",
+        "why": "поток класса «INB» (профиль по часам): без метки — нужен замер или журнал"
+      },
+      {
+        "path": "class.ORD_S.lambda",
+        "why": "поток класса «ORD_S» (профиль по часам): без метки — нужен замер или журнал"
+      },
+      {
+        "path": "class.ORD_L.lambda",
+        "why": "поток класса «ORD_L» (профиль по часам): без метки — нужен замер или журнал"
+      }
+    ],
+    "unchecked": [
+      {
+        "path": "/model/resources/fk1/staffing",
+        "why": "смены «Кладовщик-водитель погрузчика 1» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/fk2/staffing",
+        "why": "смены «Кладовщик-водитель погрузчика 2» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/d1/staffing",
+        "why": "смены «Кладовщик дневной 1» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/d2/staffing",
+        "why": "смены «Кладовщик дневной 2» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/d3/staffing",
+        "why": "смены «Кладовщик дневной 3» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/n1/staffing",
+        "why": "смены «Сборщик ночной 1» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/n2/staffing",
+        "why": "смены «Сборщик ночной 2» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/sr/staffing",
+        "why": "смены «Старший смены» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      }
+    ],
+    "index": 0,
+    "coreIndex": 0,
+    "counts": {
+      "measured": 0,
+      "interview": 0,
+      "assumed": 35,
+      "gap": 0,
+      "none": 9
+    },
+    "params": [
+      {
+        "path": "ROUTE.serviceMean",
+        "value": 0.001,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "ROUTE.serviceCv",
+        "value": 0,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "ROUTE.servers",
+        "value": 200,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "ROUTE.to.UNLOAD",
+        "value": 0.04,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "ROUTE.to.PICK_S",
+        "value": 0.72,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "ROUTE.to.PICK_L",
+        "value": 0.24,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "UNLOAD.serviceMean",
+        "value": 0.75,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "UNLOAD.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "RECV.serviceMean",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "RECV.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "RECV.to.PUT",
+        "value": 0.92,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "RECV.to.DISC",
+        "value": 0.08,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "DISC.serviceMean",
+        "value": 0.5,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "DISC.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PUT.serviceMean",
+        "value": 1.5,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "PUT.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PICK_S.serviceMean",
+        "value": 0.08,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "PICK_S.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PICK_S.to.PACK",
+        "value": 0.97,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PICK_S.to.SINK",
+        "value": 0.03,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PICK_L.serviceMean",
+        "value": 0.33,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "PICK_L.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PICK_L.to.PACK",
+        "value": 0.97,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PICK_L.to.SINK",
+        "value": 0.03,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PACK.serviceMean",
+        "value": 0.05,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "PACK.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PACK.to.WAVE_AM",
+        "value": 0.5,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PACK.to.WAVE_PM",
+        "value": 0.5,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "RET.serviceMean",
+        "value": 0.05,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "RET.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "RET.to.WAVE_AM",
+        "value": 0.85,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "RET.to.SINK",
+        "value": 0.15000000000000002,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "source.lambda",
+        "value": 12.5952,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "source.cv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "costs.unitsPerWeek",
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "decided",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "WAVE_AM.meanTime",
+        "value": 0.25,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "WAVE_AM.cv",
+        "value": 0.3,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "WAVE_PM.meanTime",
+        "value": 0.25,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "WAVE_PM.cv",
+        "value": 0.3,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "DELIV.meanTime",
+        "value": 3,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "DELIV.cv",
+        "value": 0.5,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "class.INB.lambda",
+        "value": 0.178571428571,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "class.ORD_S.lambda",
+        "value": 9.3125,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "class.ORD_L.lambda",
+        "value": 3.10416666667,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      }
+    ],
+    "assumptions": [
+      {
+        "kind": "assumed",
+        "about": "source",
+        "text": "вход — поток (сейчас 12.5952)"
+      },
+      {
+        "kind": "assumed",
+        "about": "source",
+        "text": "вход — разброс прихода (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "*",
+        "text": "модель — единица времени (сейчас 168)"
+      },
+      {
+        "kind": "assumed",
+        "about": "ROUTE",
+        "text": "Развилка потоков (фиктивный шаг) — время (сейчас 0.001)"
+      },
+      {
+        "kind": "assumed",
+        "about": "ROUTE",
+        "text": "Развилка потоков (фиктивный шаг) — разброс (сейчас 0)"
+      },
+      {
+        "kind": "assumed",
+        "about": "ROUTE",
+        "text": "Развилка потоков (фиктивный шаг) — люди (сейчас 200)"
+      },
+      {
+        "kind": "assumed",
+        "about": "ROUTE",
+        "text": "Развилка потоков (фиктивный шаг) — доля → Разгрузка машины у ворот (сейчас 0.04)"
+      },
+      {
+        "kind": "assumed",
+        "about": "ROUTE",
+        "text": "Развилка потоков (фиктивный шаг) — доля → Сборка мелкого заказа (сейчас 0.72)"
+      },
+      {
+        "kind": "assumed",
+        "about": "ROUTE",
+        "text": "Развилка потоков (фиктивный шаг) — доля → Сборка крупного заказа (сейчас 0.24)"
+      },
+      {
+        "kind": "assumed",
+        "about": "UNLOAD",
+        "text": "Разгрузка машины у ворот — время (сейчас 0.75)"
+      },
+      {
+        "kind": "assumed",
+        "about": "UNLOAD",
+        "text": "Разгрузка машины у ворот — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "RECV",
+        "text": "Приёмка, сверка с накладной — время (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "RECV",
+        "text": "Приёмка, сверка с накладной — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "RECV",
+        "text": "Приёмка, сверка с накладной — доля → Размещение в ячейки (сейчас 0.92)"
+      },
+      {
+        "kind": "assumed",
+        "about": "RECV",
+        "text": "Приёмка, сверка с накладной — доля → Разбор расхождения (старший) (сейчас 0.08)"
+      },
+      {
+        "kind": "assumed",
+        "about": "DISC",
+        "text": "Разбор расхождения (старший) — время (сейчас 0.5)"
+      },
+      {
+        "kind": "assumed",
+        "about": "DISC",
+        "text": "Разбор расхождения (старший) — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PUT",
+        "text": "Размещение в ячейки — время (сейчас 1.5)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PUT",
+        "text": "Размещение в ячейки — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PICK_S",
+        "text": "Сборка мелкого заказа — время (сейчас 0.08)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PICK_S",
+        "text": "Сборка мелкого заказа — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PICK_S",
+        "text": "Сборка мелкого заказа — доля → Упаковка и маркировка (сейчас 0.97)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PICK_S",
+        "text": "Сборка мелкого заказа — доля → выход (сейчас 0.03)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PICK_L",
+        "text": "Сборка крупного заказа — время (сейчас 0.33)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PICK_L",
+        "text": "Сборка крупного заказа — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PICK_L",
+        "text": "Сборка крупного заказа — доля → Упаковка и маркировка (сейчас 0.97)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PICK_L",
+        "text": "Сборка крупного заказа — доля → выход (сейчас 0.03)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PACK",
+        "text": "Упаковка и маркировка — время (сейчас 0.05)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PACK",
+        "text": "Упаковка и маркировка — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PACK",
+        "text": "Упаковка и маркировка — доля → WAVE_AM (сейчас 0.5)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PACK",
+        "text": "Упаковка и маркировка — доля → WAVE_PM (сейчас 0.5)"
+      },
+      {
+        "kind": "assumed",
+        "about": "RET",
+        "text": "Возврат недоставленного на склад — время (сейчас 0.05)"
+      },
+      {
+        "kind": "assumed",
+        "about": "RET",
+        "text": "Возврат недоставленного на склад — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "RET",
+        "text": "Возврат недоставленного на склад — доля → WAVE_AM (сейчас 0.85)"
+      },
+      {
+        "kind": "assumed",
+        "about": "RET",
+        "text": "Возврат недоставленного на склад — доля → выход (сейчас 0.15000000000000002)"
+      },
+      {
+        "kind": "unmarked",
+        "about": "WAVE_AM",
+        "text": "дорога «Утренний рейс 10:00 (ждут отправления + погрузка)» — время в пути, разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "WAVE_PM",
+        "text": "дорога «Вечерний рейс 16:00 (ждут отправления + погрузка)» — время в пути, разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "DELIV",
+        "text": "дорога «Курьер в пути до клиента» — время в пути, разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "source",
+        "text": "класс «INB» — поток (профиль по часам)"
+      },
+      {
+        "kind": "unmarked",
+        "about": "source",
+        "text": "класс «ORD_S» — поток (профиль по часам)"
+      },
+      {
+        "kind": "unmarked",
+        "about": "source",
+        "text": "класс «ORD_L» — поток (профиль по часам)"
+      },
+      {
+        "kind": "assumed",
+        "about": "RET",
+        "text": "Возврат недоставленного на склад — в часы без людей очередь копится до смены, это норма: недоставленное вечерним рейсом возвращается после 20:00 и ждёт утра — так работает склад (допущение)"
+      },
+      {
+        "kind": "unmarked",
+        "about": "*",
+        "text": "люди пула (8): смены, присутствие — пометить нельзя; скорости по шагам — число «person.<id>.skill.<шаг>»"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "Цены не заданы: все суммы посчитаны по учебным ценам тренажёра — это не деньги этого бизнеса. Задай свои цены («💰 Цены сети»)."
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "ставка не задана у 9 из 9 (шаги со своими людьми и люди пула) — ФОТ по учебной цене прибора 1"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "тип заявок «INB»: время и разброс — как у каждого шага (своих нет)"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "тип заявок «ORD_S»: время и разброс — как у каждого шага (своих нет)"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "тип заявок «ORD_L»: время и разброс — как у каждого шага (своих нет)"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "терпение не задано — клиент ждёт сколько угодно, никто не уходит из очереди"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "форма разброса не выбрана (12: вход, Разгрузка машины у ворот, Приёмка, сверка с накладной, Разбор расхождения (старший)…) — длинный хвост (логнормаль); калькуляторы очередей (Эрланг) считают иначе: ожидание в очереди расходится на 5–25% (больше при большом разбросе)"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "очередь без предела у 9 из 9 шагов — места в очереди не задано"
+      }
+    ]
+  }
+}

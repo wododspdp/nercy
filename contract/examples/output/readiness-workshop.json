@@ -1,0 +1,409 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops readiness",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "ws.json",
+    "input": "sandbox-net-0.x"
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/ORD.serviceMean",
+      "paramId": "ORD.serviceMean",
+      "text": "время шага «ORD»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/MAKE.serviceMean",
+      "paramId": "MAKE.serviceMean",
+      "text": "время шага «MAKE»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/QC.serviceMean",
+      "paramId": "QC.serviceMean",
+      "text": "время шага «QC»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/PACK.serviceMean",
+      "paramId": "PACK.serviceMean",
+      "text": "время шага «PACK»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/source.lambda",
+      "paramId": "source.lambda",
+      "text": "поток на входе: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/SHIP.meanTime",
+      "paramId": "SHIP.meanTime",
+      "text": "время в пути «Отгрузка партиями»: без метки — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    }
+  ],
+  "result": {
+    "confident": false,
+    "missing": [
+      {
+        "path": "ORD.serviceMean",
+        "why": "время шага «ORD»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "MAKE.serviceMean",
+        "why": "время шага «MAKE»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "QC.serviceMean",
+        "why": "время шага «QC»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "PACK.serviceMean",
+        "why": "время шага «PACK»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "source.lambda",
+        "why": "поток на входе: условно — нужен замер или журнал"
+      },
+      {
+        "path": "SHIP.meanTime",
+        "why": "время в пути «Отгрузка партиями»: без метки — нужен замер или журнал"
+      }
+    ],
+    "unchecked": [],
+    "index": 0,
+    "coreIndex": 0,
+    "counts": {
+      "measured": 0,
+      "interview": 0,
+      "assumed": 17,
+      "gap": 0,
+      "none": 2
+    },
+    "params": [
+      {
+        "path": "ORD.serviceMean",
+        "value": 0.1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "ORD.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "ORD.servers",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "MAKE.serviceMean",
+        "value": 2,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "MAKE.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "MAKE.servers",
+        "value": 2,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "QC.serviceMean",
+        "value": 0.2,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "QC.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "QC.servers",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "QC.to.PACK",
+        "value": 0.85,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "QC.to.MAKE",
+        "value": 0.15,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PACK.serviceMean",
+        "value": 0.15,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "PACK.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PACK.servers",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "source.lambda",
+        "value": 0.7,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "source.cv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "costs.unitsPerWeek",
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "SHIP.meanTime",
+        "value": 0.5,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "SHIP.cv",
+        "value": 0.3,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      }
+    ],
+    "assumptions": [
+      {
+        "kind": "assumed",
+        "about": "source",
+        "text": "вход — поток (сейчас 0.7)"
+      },
+      {
+        "kind": "assumed",
+        "about": "source",
+        "text": "вход — разброс прихода (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "ORD",
+        "text": "Приём заказа — время (сейчас 0.1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "ORD",
+        "text": "Приём заказа — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "ORD",
+        "text": "Приём заказа — люди (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "MAKE",
+        "text": "Изготовление (станки) — время (сейчас 2)"
+      },
+      {
+        "kind": "assumed",
+        "about": "MAKE",
+        "text": "Изготовление (станки) — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "MAKE",
+        "text": "Изготовление (станки) — люди (сейчас 2)"
+      },
+      {
+        "kind": "assumed",
+        "about": "QC",
+        "text": "Контроль качества — время (сейчас 0.2)"
+      },
+      {
+        "kind": "assumed",
+        "about": "QC",
+        "text": "Контроль качества — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "QC",
+        "text": "Контроль качества — люди (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "QC",
+        "text": "Контроль качества — доля → Упаковка (сейчас 0.85)"
+      },
+      {
+        "kind": "assumed",
+        "about": "QC",
+        "text": "Контроль качества — доля → Изготовление (станки) (сейчас 0.15)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PACK",
+        "text": "Упаковка — время (сейчас 0.15)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PACK",
+        "text": "Упаковка — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PACK",
+        "text": "Упаковка — люди (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "*",
+        "text": "модель — единица времени (сейчас 168)"
+      },
+      {
+        "kind": "unmarked",
+        "about": "SHIP",
+        "text": "дорога «Отгрузка партиями» — время в пути, разброс"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "Цены не заданы: все суммы посчитаны по учебным ценам тренажёра — это не деньги этого бизнеса. Задай свои цены («💰 Цены сети»)."
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "ставка не задана у 4 из 4 (шаги со своими людьми и люди пула) — ФОТ по учебной цене прибора 1"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "терпение не задано — клиент ждёт сколько угодно, никто не уходит из очереди"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "форма разброса не выбрана (6: вход, Приём заказа, Изготовление (станки), Контроль качества…) — длинный хвост (логнормаль); калькуляторы очередей (Эрланг) считают иначе: ожидание в очереди расходится на 5–25% (больше при большом разбросе)"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "очередь без предела у 4 из 4 шагов — места в очереди не задано"
+      }
+    ]
+  }
+}

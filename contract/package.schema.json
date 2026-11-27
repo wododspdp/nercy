@@ -1,0 +1,2459 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ops-architect.local/contract/1.0.0/package.schema.json",
+  "title": "Пакет модели ops-architect",
+  "description": "Контракт «Пакет модели» 1.0.0 (П1, решения владельца Р1–Р9 от 16.11.2026). Схема проверяет ФОРМУ; смысловые проверки (доли развилок, достижимость, загрузка, параметр без источника, сумма долей подзадач, ссылки evidence, совпадение числа в model и parameters) — линтер с кодами.",
+  "type": "object",
+  "required": [
+    "kind",
+    "contractVersion",
+    "manifest",
+    "model",
+    "parameters",
+    "assumptions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "const": "ops-architect/model-package"
+    },
+    "contractVersion": {
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "semver контракта; мажор 1"
+    },
+    "manifest": {
+      "$ref": "#/$defs/manifest"
+    },
+    "model": {
+      "$ref": "#/$defs/model"
+    },
+    "parameters": {
+      "description": "Метки параметров: путь числа -> метка. Пути те же, что в net.params 0.x: source.lambda, S1.serviceMean, S1.to.S2 ...",
+      "type": "object",
+      "propertyNames": {
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/parameterMark"
+      }
+    },
+    "eventLog": {
+      "$ref": "#/$defs/eventLog"
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/evidenceRef"
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/assumption"
+      }
+    },
+    "journalImport": {
+      "$ref": "#/$defs/journalImport"
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/compositeBlock"
+      }
+    },
+    "report": {
+      "$ref": "#/$defs/reportMeta"
+    },
+    "view": {
+      "$ref": "#/$defs/view"
+    },
+    "informalPaths": {
+      "type": "array",
+      "description": "РЕЗЕРВ (Сборщик): неформальные пути и исключения с решением",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "description",
+          "decision"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decision": {
+            "enum": [
+              "formalize",
+              "cut",
+              "risk"
+            ]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "isoDate": {
+      "type": "string",
+      "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "nonNeg": {
+      "type": "number",
+      "minimum": 0
+    },
+    "pos": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "prob": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "distShape": {
+      "enum": [
+        "lognormal",
+        "gamma"
+      ]
+    },
+    "timeShape": {
+      "description": "Б-51: форма разброса прихода и дороги по паре «среднее + cv»; без поля — lognormal",
+      "enum": [
+        "lognormal",
+        "gamma",
+        "weibull"
+      ]
+    },
+    "stationShape": {
+      "description": "Б-51/Б-507: форма разброса времени работы шага; quantiles — эмпирическая форма по точкам serviceQuantiles",
+      "enum": [
+        "lognormal",
+        "gamma",
+        "weibull",
+        "quantiles"
+      ]
+    },
+    "quantilePoints": {
+      "description": "Б-507: точки [q, x] эмпирической формы времени: q строго растёт от 0 до 1, x не убывает, x ≥ 0 (содержательная проверка — validateSandbox)",
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "manifest": {
+      "type": "object",
+      "required": [
+        "packageId",
+        "createdAt",
+        "hashes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "packageId": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "generator": {
+          "type": "object",
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          }
+        },
+        "engineVersion": {
+          "type": "string"
+        },
+        "hashes": {
+          "type": "object",
+          "required": [
+            "model",
+            "parameters"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "model": {
+              "$ref": "#/$defs/contentHash"
+            },
+            "parameters": {
+              "$ref": "#/$defs/contentHash"
+            },
+            "eventLog": {
+              "$ref": "#/$defs/contentHash"
+            }
+          }
+        },
+        "migratedFrom": {
+          "type": "object",
+          "required": [
+            "kind",
+            "version"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string"
+            },
+            "version": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "migratedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "notes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "period": {
+          "type": "object",
+          "required": [
+            "from",
+            "to"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/isoDate"
+            },
+            "to": {
+              "$ref": "#/$defs/isoDate"
+            },
+            "slice": {
+              "enum": [
+                "before",
+                "after",
+                "single"
+              ]
+            }
+          }
+        },
+        "anonymized": {
+          "type": "boolean"
+        }
+      }
+    },
+    "model": {
+      "description": "Схема модели = SandboxNet 0.x без params/provenance/счётчиков + timeUnit. Объекты узлов открыты (additionalProperties не запрещены): миграция 0.x не должна терять поля движка, которые черновик не перечислил поимённо.",
+      "type": "object",
+      "required": [
+        "timeUnit",
+        "source",
+        "stations"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "timeUnit": {
+          "enum": [
+            "minute",
+            "hour",
+            "day",
+            "week"
+          ],
+          "description": "единица модельного времени; нужна проверке «деньги без единицы времени»"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "stations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/station"
+          }
+        },
+        "calendar": {
+          "description": "П2.3: календарь — праздники и закрытые дни поверх недельного профиля прихода и смен. closedDays — номера суток от старта (0 — первые), длина суток day в единицах модели (по умолчанию 24 — часы); closed — интервалы [from, to) абсолютного времени от старта. В закрытое время приходов нет и людей нет ни на одном шаге (начатая работа доигрывается). Нет поля — прогон как прежде.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "closedDays": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "day": {
+              "$ref": "#/$defs/pos"
+            },
+            "closed": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "$ref": "#/$defs/nonNeg"
+                }
+              }
+            }
+          }
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource"
+          }
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/asset"
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "watch",
+              "above"
+            ]
+          }
+        },
+        "forks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "branches"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "branches": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "joins": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "out"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "out": {
+                "$ref": "#/$defs/edges"
+              }
+            }
+          }
+        },
+        "transits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "meanTime",
+              "cv",
+              "out"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "meanTime": {
+                "$ref": "#/$defs/nonNeg"
+              },
+              "cv": {
+                "$ref": "#/$defs/nonNeg"
+              },
+              "shape": {
+                "$ref": "#/$defs/timeShape"
+              },
+              "out": {
+                "$ref": "#/$defs/edges"
+              },
+              "department": {
+                "description": "Б-178: отдел дороги — id из model.departments (не физика). Время в пути — в отдел дороги, если путь шаг → дорога → шаг однозначен; без поля — «на стыке» / «вне шагов»",
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "business": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "departments": {
+          "description": "П10: отделы — список задаёт пользователь (встроенного нет). Шаг ссылается stations[].department, человек — resources[].department («домашний отдел»). Не физика: в движок и в хэш сценария не идёт; отчёт считает время в отделе, передачи между отделами и работу людей в чужих отделах. Объект отдела открыт для расширения (цели/KPI, структура дохода роли). Не путать с business[].branch — это домен карты GPI.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "title": {
+                "type": "string"
+              },
+              "income": {
+                "description": "Б-175: доход роли — у людей отдела, если у человека нет своего",
+                "$ref": "#/$defs/roleIncome"
+              },
+              "requires": {
+                "description": "Б-175: что роль требует",
+                "type": "object",
+                "properties": {
+                  "presence": {
+                    "description": "доля всего окна прогона на месте, не доля смены (1 — всегда в офисе)",
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1
+                  },
+                  "offSteps": {
+                    "description": "шаги, с которых роль снята (обычно продающие)",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "drawnFrom": {
+                "description": "Б-175: роль-источник — id отдела, из которого берут людей на роль",
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "calibration": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "metric",
+              "target"
+            ]
+          }
+        },
+        "claims": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "text",
+              "about",
+              "kind"
+            ]
+          }
+        },
+        "costs": {
+          "type": "object"
+        },
+        "levers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "cost",
+              "ops"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "label": {
+                "type": "string"
+              },
+              "cost": {
+                "$ref": "#/$defs/nonNeg"
+              },
+              "ops": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/leverOp"
+                }
+              }
+            }
+          }
+        },
+        "optimize": {
+          "type": "object",
+          "required": [
+            "objective"
+          ]
+        },
+        "logSplit": {
+          "description": "U3-П5 (Б-50): срез журнала, по ранней части которого построены числа (discover/log --holdout); backtest не сверяет по обучающей части",
+          "type": "object",
+          "required": [
+            "holdout",
+            "cut",
+            "iso",
+            "trainCases",
+            "testCases"
+          ]
+        },
+        "counters": {
+          "description": "idSeq/edgeSeq/personSeq из 0.x — служебные счётчики редактора",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "idSeq": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "edgeSeq": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "personSeq": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "blockUses": {
+          "description": "П1.7: вызовы блоков библиотеки blocks[]; на вызов ссылаются, как на шаг",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "block",
+              "version",
+              "out"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "block": {
+                "$ref": "#/$defs/id"
+              },
+              "version": {
+                "type": "string",
+                "pattern": "^\\d+\\.\\d+\\.\\d+$"
+              },
+              "label": {
+                "type": "string"
+              },
+              "out": {
+                "$ref": "#/$defs/edges"
+              }
+            }
+          }
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "lambda",
+        "cv"
+      ],
+      "properties": {
+        "lambda": {
+          "$ref": "#/$defs/nonNeg"
+        },
+        "cv": {
+          "$ref": "#/$defs/nonNeg"
+        },
+        "shape": {
+          "$ref": "#/$defs/timeShape"
+        },
+        "route": {
+          "type": "string"
+        },
+        "patienceMean": {
+          "$ref": "#/$defs/nonNeg"
+        },
+        "patienceShape": {
+          "description": "U3-П13 (Б-867): форма терпения вместо экспоненты — вместе с patienceCv; нет поля — экспонента",
+          "enum": ["lognormal", "gamma", "weibull"]
+        },
+        "patienceCv": {
+          "description": "U3-П13 (Б-867): разброс терпения (cv > 0) при patienceShape",
+          "$ref": "#/$defs/pos"
+        },
+        "classes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "share",
+              "priority"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "share": {
+                "$ref": "#/$defs/nonNeg"
+              },
+              "priority": {
+                "type": "number"
+              },
+              "appointment": {
+                "$ref": "#/$defs/appointment"
+              }
+            }
+          }
+        },
+        "appointment": {
+          "$ref": "#/$defs/appointment"
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/edge"
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": [
+        "to",
+        "prob"
+      ],
+      "properties": {
+        "to": {
+          "type": "string",
+          "minLength": 1
+        },
+        "prob": {
+          "$ref": "#/$defs/prob"
+        },
+        "retry": {
+          "type": "object",
+          "required": [
+            "maxAttempts"
+          ],
+          "properties": {
+            "maxAttempts": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "classes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "probByClass": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/prob"
+          }
+        },
+        "probByTag": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/prob"
+          }
+        },
+        "tag": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        }
+      }
+    },
+    "station": {
+      "type": "object",
+      "required": [
+        "id",
+        "serviceMean",
+        "serviceCv",
+        "servers",
+        "out"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string"
+        },
+        "department": {
+          "description": "П10: отдел шага — id из model.departments (не физика)",
+          "type": "string",
+          "minLength": 1
+        },
+        "serviceMean": {
+          "$ref": "#/$defs/nonNeg"
+        },
+        "serviceCv": {
+          "$ref": "#/$defs/nonNeg"
+        },
+        "shape": {
+          "$ref": "#/$defs/stationShape"
+        },
+        "serviceQuantiles": {
+          "$ref": "#/$defs/quantilePoints"
+        },
+        "servers": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "staffedBy": {
+          "const": "pool"
+        },
+        "dispatch": {
+          "description": "У7 / Б-273: как работа шага из пула (staffedBy pool) делится между людьми. Нет поля — любой свободный, быстрые первыми. priority — люди из order первыми; owner — заявка закреплена за человеком по долям shares и ждёт его; weighted — случайный СВОБОДНЫЙ по весам weights (кого нет — вес 1; вес 0 — только если больше никого свободного нет), order — первыми до розыгрыша. Смысл (люди, навыки, буфер) — линтер L100.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "mode"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "const": "any"
+                }
+              }
+            },
+            {
+              "description": "U2-П2 (Б-505): idle — из свободных берёт того, кто дольше всех без работы (ничья — быстрые первыми); работа делится по очереди. Несколько дел в руках у людей шага — отказ.",
+              "type": "object",
+              "required": [
+                "mode"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "const": "idle"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "mode",
+                "order"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "const": "priority"
+                },
+                "order": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/id"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "mode",
+                "shares"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "const": "owner"
+                },
+                "shares": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/$defs/nonNeg"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "mode",
+                "weights"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "const": "weighted"
+                },
+                "weights": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/$defs/nonNeg"
+                  }
+                },
+                "order": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/id"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "servicePace": {
+          "description": "П2.2: темп шага по времени суток — множитель длительности по моменту начала работы; factor действует до until, по циклу period; за последней ступенью — 1. Нет поля — темп обычный.",
+          "type": "object",
+          "required": [
+            "steps"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "period": {
+              "$ref": "#/$defs/pos"
+            },
+            "steps": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "until",
+                  "factor"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "until": {
+                    "$ref": "#/$defs/pos"
+                  },
+                  "factor": {
+                    "$ref": "#/$defs/pos"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "finishQueue": {
+          "description": "П2.3 / Б-29: доработать очередь после конца смены — уходящие остаются, пока в очереди есть ждущие, и уходят, разобрав её. Нет поля / false — пришедший к концу смены ждёт следующей смены. Только у шага со своими людьми и сменами (или календарём).",
+          "type": "boolean"
+        },
+        "preemption": {
+          "description": "П2.4: прерывание по приоритету классов. Нет поля — «срочная ждёт» (невытесняющий приоритет). resume — прерванная доделывает остаток; repeat — начинает ту же работу заново (сделанное выброшено). Нужны классы с приоритетами; на шаге из пула людей — нет.",
+          "enum": [
+            "resume",
+            "repeat"
+          ]
+        },
+        "preemptionSetup": {
+          "description": "П2.4: цена прерывания временем — переналадка при каждом возврате прерванной заявки на шаг. Требует preemption.",
+          "$ref": "#/$defs/nonNeg"
+        },
+        "needs": {
+          "description": "П2.5: набор шага — id совместных ресурсов (model.assets), по единице каждого; работа начинается, только когда свободны исполнитель и ВСЕ ресурсы набора (захват сразу). Нет поля — шаг без ресурсов.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "keep": {
+          "description": "U2-П9 (Б-860): удержание на отрезке пути — ресурсы из needs, которые заявка уносит с шага и держит, пока не пройдёт шаг с release (или не покинет систему). Пока держит, шаги по пути ничего не захватывают. Нет поля — набор отдаётся на выходе.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "release": {
+          "description": "U2-П9 (Б-860): отдать удерживаемые ресурсы (keep шага выше по пути), уходя с этого шага. Нет поля — ничего не отдаётся.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "patienceMean": {
+          "description": "U2-П9 (Б-861): своё терпение шага — среднее (экспонента), сколько клиент готов ждать в очереди именно этого шага; ожидание здесь общий бюджет source.patienceMean не тратит. Нет поля (или 0) — очередь шага по общему бюджету.",
+          "$ref": "#/$defs/nonNeg"
+        },
+        "patienceShape": {
+          "description": "U3-П13 (Б-867): форма терпения вместо экспоненты — вместе с patienceCv; нет поля — экспонента",
+          "enum": ["lognormal", "gamma", "weibull"]
+        },
+        "patienceCv": {
+          "description": "U3-П13 (Б-867): разброс терпения (cv > 0) при patienceShape",
+          "$ref": "#/$defs/pos"
+        },
+        "out": {
+          "$ref": "#/$defs/edges"
+        },
+        "subtasks": {
+          "description": "П3а: шаг = набор подзадач с долями времени; Σ timeShare = 1 — линтер L023. Физику меняют только в режиме агента assist: подзадачи с executor agent / either делает агент (fit — доля случаев, где он справляется).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "timeShare"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "label": {
+                "type": "string"
+              },
+              "timeShare": {
+                "$ref": "#/$defs/prob"
+              },
+              "kind": {
+                "enum": [
+                  "draft",
+                  "prepare",
+                  "search",
+                  "check",
+                  "decide",
+                  "other"
+                ]
+              },
+              "executor": {
+                "enum": [
+                  "human",
+                  "agent",
+                  "either"
+                ]
+              },
+              "fit": {
+                "description": "П3а: доля случаев, где агент справляется с подзадачей (иначе её делает человек); по умолчанию 1",
+                "$ref": "#/$defs/prob"
+              }
+            }
+          }
+        },
+        "agentFit": {
+          "type": "object",
+          "description": "П3а/П3б: пригодность шага для агента; физику меняет только bypassShare — доля обхода (человек по-старому) в режиме assist; остальные поля уточнит П3б",
+          "properties": {
+            "inputKind": {
+              "enum": [
+                "digital",
+                "paper",
+                "voice",
+                "mixed"
+              ]
+            },
+            "errorCost": {
+              "type": "number",
+              "minimum": 0
+            },
+            "hasRulesKb": {
+              "type": "boolean"
+            },
+            "bypassShare": {
+              "$ref": "#/$defs/prob"
+            },
+            "bypassReason": {
+              "type": "string"
+            }
+          }
+        },
+        "agent": {
+          "description": "П3а: ИИ-агент на шаге. replace (по умолчанию) — шаг делает агент: время ÷ speed, servers — параллельность агента; assist — люди, агент берёт подзадачи (subtasks). Доли — на каждый проход: reworkShare — пойманная ошибка → переделка на этом шаге; escalateShare — эскалация на шаг людей escalateTo. costPerCall — цена вызова (прохода). Нет поля — шаг делают люди.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": [
+                "replace",
+                "assist"
+              ]
+            },
+            "speed": {
+              "$ref": "#/$defs/pos"
+            },
+            "costPerCall": {
+              "$ref": "#/$defs/nonNeg"
+            },
+            "reworkShare": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 1
+            },
+            "escalateShare": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 1
+            },
+            "escalateTo": {
+              "$ref": "#/$defs/id"
+            },
+            "vendor": {
+              "type": "string"
+            },
+            "product": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "resource": {
+      "type": "object",
+      "required": [
+        "id",
+        "skills"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string"
+        },
+        "department": {
+          "description": "П10: домашний отдел человека — id из model.departments (не физика)",
+          "type": "string",
+          "minLength": 1
+        },
+        "income": {
+          "description": "Б-175: доход человека (перекрывает доход его роли); не физика",
+          "$ref": "#/$defs/roleIncome"
+        },
+        "skills": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "skillCv": {
+          "description": "U2-П2 (Б-505): свой разброс человека на шаге — шаг → cv (≥ 0). Время человека — форма шага, среднее serviceMean ÷ скорость (skills), этот cv. Нет поля — время шага ÷ скорость (прежний прогон). Только на шагах навыка; у формы по квантилям и с временем типов заявок — отказ.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "executorType": {
+          "enum": [
+            "human",
+            "agent"
+          ],
+          "default": "human",
+          "description": "П3б: тип исполнителя пула — human (по умолчанию) или agent (ИИ-агент; нужен блок agent с version)"
+        },
+        "agent": {
+          "description": "П3б (Б-90): ИИ-агент — исполнитель общего пула рядом с людьми (executorType \"agent\"). Скорость — skills (время шага ÷ скорость). Доли — на каждый проход, который вёл агент: reworkShare — пойманная ошибка → снова в очередь этого шага; escalateShare — на шаг людей escalateTo (шаг, где агента нет); остальное — прежний маршрут шага. costPerCall — цена вызова (взятого прохода). Кому первым — dispatch шага (priority). Паспорт: vendor/product/version.",
+          "type": "object",
+          "required": [
+            "version"
+          ],
+          "properties": {
+            "vendor": {
+              "type": "string"
+            },
+            "product": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "description": "версия агента или модели"
+            },
+            "costPerCall": {
+              "$ref": "#/$defs/nonNeg"
+            },
+            "reworkShare": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 1
+            },
+            "escalateShare": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 1
+            },
+            "escalateTo": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "if": {
+        "properties": {
+          "executorType": {
+            "const": "agent"
+          }
+        },
+        "required": [
+          "executorType"
+        ]
+      },
+      "then": {
+        "required": [
+          "agent"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "agent"
+          ]
+        }
+      }
+    },
+    "asset": {
+      "description": "П2.5: совместный ресурс — кабинет / станок / машина / подъёмник: ёмкость (сколько заявок одновременно) и своё расписание (ступени «до until доступно servers единиц», за последней — 0). Нет расписания — capacity круглосуточно. П2.6: поломки (failure) и плановое обслуживание (maintenance).",
+      "type": "object",
+      "required": [
+        "id",
+        "capacity"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "schedule": {
+          "type": "object",
+          "required": [
+            "steps"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "period": {
+              "$ref": "#/$defs/pos"
+            },
+            "steps": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "until",
+                  "servers"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "until": {
+                    "$ref": "#/$defs/pos"
+                  },
+                  "servers": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "failure": {
+          "description": "П2.6: поломки — up: время между поломками (MTBF — среднее), down: ремонт (MTTR). Часы календарные; начатая работа замирает и дозавершается после ремонта.",
+          "type": "object",
+          "required": [
+            "up",
+            "down"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "up": {
+              "type": "object",
+              "required": [
+                "kind",
+                "mean"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "exponential",
+                    "lognormal",
+                    "gamma",
+                    "deterministic"
+                  ]
+                },
+                "mean": {
+                  "$ref": "#/$defs/pos"
+                },
+                "cv": {
+                  "$ref": "#/$defs/nonNeg"
+                }
+              }
+            },
+            "down": {
+              "type": "object",
+              "required": [
+                "kind",
+                "mean"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "exponential",
+                    "lognormal",
+                    "gamma",
+                    "deterministic"
+                  ]
+                },
+                "mean": {
+                  "$ref": "#/$defs/pos"
+                },
+                "cv": {
+                  "$ref": "#/$defs/nonNeg"
+                }
+              }
+            }
+          }
+        },
+        "maintenance": {
+          "description": "П2.6: плановое обслуживание — окна [от, до) по циклу period; в окне новых работ нет, начатые доделываются.",
+          "type": "object",
+          "required": [
+            "period",
+            "windows"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "period": {
+              "$ref": "#/$defs/pos"
+            },
+            "windows": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "$ref": "#/$defs/nonNeg"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "parameterValue": {
+      "description": "значение: точка | min/вероятное/max | распределение",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "point"
+            },
+            "value": {
+              "type": "number"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "likely"
+          ],
+          "additionalProperties": false,
+          "description": "min/max необязательны по одному: в 0.x lo и hi задаются независимо. Порядок min <= likely <= max — проверка линтера.",
+          "anyOf": [
+            {
+              "required": [
+                "min"
+              ]
+            },
+            {
+              "required": [
+                "max"
+              ]
+            }
+          ],
+          "properties": {
+            "kind": {
+              "const": "range"
+            },
+            "min": {
+              "type": "number"
+            },
+            "likely": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "shape",
+            "mean",
+            "cv"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "dist"
+            },
+            "shape": {
+              "$ref": "#/$defs/distShape"
+            },
+            "mean": {
+              "type": "number"
+            },
+            "cv": {
+              "$ref": "#/$defs/nonNeg"
+            }
+          }
+        }
+      ]
+    },
+    "sourceDetail": {
+      "description": "SourceTag паспорта переменных 0.x — как есть",
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "observation",
+            "interview",
+            "document",
+            "system",
+            "analytics",
+            "log"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "date": {
+          "$ref": "#/$defs/isoDate"
+        }
+      }
+    },
+    "parameterMark": {
+      "type": "object",
+      "required": [
+        "value",
+        "source",
+        "status",
+        "confidence"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/parameterValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "description": "measurement=замер, log=журнал, interview=интервью, document=документ, expert=оценка эксперта, assumed=условно, vendor_promise=обещание вендора (резерв П3б), unset=не задано (gap из 0.x), reconstructed=восстановлено (Сборщик)",
+          "enum": [
+            "measurement",
+            "log",
+            "interview",
+            "document",
+            "expert",
+            "assumed",
+            "vendor_promise",
+            "unset",
+            "reconstructed"
+          ]
+        },
+        "confidence": {
+          "enum": [
+            "draft",
+            "confirmed",
+            "decided"
+          ]
+        },
+        "date": {
+          "$ref": "#/$defs/isoDate",
+          "description": "дата замера/получения"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/isoDate",
+          "description": "ЗАРЕЗЕРВИРОВАНО: срок годности параметра"
+        },
+        "agentVersion": {
+          "type": "string",
+          "minLength": 1,
+          "description": "ЗАРЕЗЕРВИРОВАНО: версия агента/модели, к которой относится число"
+        },
+        "vendor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true,
+          "description": "id из evidence[] пакета"
+        },
+        "confirmedBy": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourceDetail"
+          }
+        },
+        "note": {
+          "type": "string"
+        },
+        "measuredAtValue": {
+          "type": "number",
+          "description": "ParamMark.at из 0.x: число, к которому относятся источники «журнал»"
+        },
+        "status": {
+          "enum": [
+            "confirmed",
+            "conflict",
+            "gap",
+            "assumed"
+          ],
+          "description": "Р5: статус (подтверждён / противоречие / пробел / условно) — отдельно от источника"
+        },
+        "question": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "пробел: что спросить, чтобы закрыть"
+        },
+        "askWhom": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "пробел: у кого спросить (роль)"
+        },
+        "claimType": {
+          "enum": [
+            "said",
+            "seen_in_data",
+            "measured",
+            "document"
+          ],
+          "description": "тип утверждения (Сборщик): сказал / видно в данных / замерено / документ"
+        },
+        "sampleSize": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "statements": {
+          "type": "array",
+          "description": "РЕЗЕРВ (Сборщик): несколько утверждений на параметр — формально и на практике",
+          "items": {
+            "type": "object",
+            "required": [
+              "value",
+              "claimType"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "value": {
+                "$ref": "#/$defs/parameterValue"
+              },
+              "claimType": {
+                "enum": [
+                  "said",
+                  "seen_in_data",
+                  "measured",
+                  "document"
+                ]
+              },
+              "practice": {
+                "enum": [
+                  "formal",
+                  "actual"
+                ]
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                }
+              },
+              "who": {
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          }
+        },
+        "resolution": {
+          "type": "object",
+          "description": "РЕЗЕРВ (Сборщик): как разрешено противоречие",
+          "required": [
+            "by",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "by": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          }
+        },
+        "legacy0x": {
+          "type": "object",
+          "description": "СЛУЖЕБНОЕ (миграция 0.x): исходная метка конструктора — для обратного перевода без потерь. Смысл для агента — в source/status/confidence, не здесь.",
+          "required": [],
+          "additionalProperties": false,
+          "properties": {
+            "tag": {
+              "enum": [
+                "measured",
+                "assumed",
+                "interview",
+                "gap"
+              ]
+            },
+            "decided": {
+              "const": true
+            },
+            "lo": {
+              "type": "number"
+            },
+            "hi": {
+              "type": "number"
+            },
+            "absent": {
+              "const": true,
+              "description": "в файле 0.x метки не было — число описано журналом (originOf); обратный путь метку не создаёт"
+            },
+            "note": {
+              "type": "string"
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/sourceDetail"
+              }
+            },
+            "at": {
+              "type": "number"
+            },
+            "trail": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/trailEntry"
+              }
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "tag"
+              ],
+              "not": {
+                "required": [
+                  "absent"
+                ]
+              }
+            },
+            {
+              "required": [
+                "absent"
+              ],
+              "not": {
+                "required": [
+                  "tag"
+                ]
+              }
+            }
+          ]
+        },
+        "trail": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/trailEntry"
+          },
+          "description": "П1.6: след шагов цепочки, менявших число (старые — первыми)"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "agentVersion"
+            ]
+          },
+          "then": {
+            "required": [
+              "date",
+              "expiresAt"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "vendor_promise"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "vendor"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "value": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "status": {
+                "const": "gap"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "gap"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "conflict"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "statements"
+                ]
+              },
+              {
+                "required": [
+                  "resolution"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "gap"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "confidence": {
+                "const": "draft"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "eventLog": {
+      "type": "object",
+      "required": [
+        "format"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "ocel-2.0"
+        },
+        "ref": {
+          "type": "string",
+          "description": "относительный путь файла журнала в пакете"
+        },
+        "inline": {
+          "type": "object",
+          "description": "OCEL 2.0 JSON целиком; внутренность эта схема не проверяет"
+        },
+        "events": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "quality": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "origin": {
+              "enum": [
+                "recorded",
+                "reconstructed",
+                "mixed"
+              ]
+            },
+            "accuracy": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "ref"
+          ]
+        },
+        {
+          "required": [
+            "inline"
+          ]
+        }
+      ]
+    },
+    "evidenceRef": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "id из Сборщика"
+        },
+        "kind": {
+          "enum": [
+            "measurement",
+            "log",
+            "interview",
+            "document",
+            "screenshot",
+            "other"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "date": {
+          "$ref": "#/$defs/isoDate"
+        },
+        "hash": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "assumption": {
+      "type": "object",
+      "required": [
+        "id",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "origin": {
+          "enum": [
+            "log-import",
+            "migration",
+            "human",
+            "agent"
+          ]
+        }
+      }
+    },
+    "journalImport": {
+      "description": "SandboxProvenance 0.x без assumptions (они переезжают в assumptions[])",
+      "type": "object",
+      "required": [
+        "kind",
+        "records",
+        "window",
+        "stations"
+      ],
+      "properties": {
+        "kind": {
+          "const": "log-import"
+        },
+        "records": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "window": {
+          "type": "object",
+          "required": [
+            "from",
+            "to"
+          ]
+        },
+        "stations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "logNode",
+              "records"
+            ]
+          }
+        },
+        "diagnoses": {
+          "type": "array"
+        }
+      }
+    },
+    "compositeBlock": {
+      "description": "П1.7: составной блок из примитивов движка, без произвольного кода. Рёбра узлов — к узлам блока, SINK или @exit (выход блока). Раскрывается до проверок: узел → шаг «вызов/узел».",
+      "type": "object",
+      "required": [
+        "id",
+        "version",
+        "entry",
+        "nodes"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "label": {
+          "type": "string"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/station"
+          }
+        },
+        "entry": {
+          "$ref": "#/$defs/id",
+          "description": "узел блока, в который входит заявка"
+        }
+      }
+    },
+    "reportMeta": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "solutionSeller": {
+          "description": "ЗАРЕЗЕРВИРОВАНО: «кто продаёт решение» — раскрытие конфликта интересов",
+          "type": "object",
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "relation": {
+              "enum": [
+                "none",
+                "vendor",
+                "integrator",
+                "author"
+              ]
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "view": {
+      "description": "Не модель: раскладка и слой «Люди». В хэш модели не входит.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "positions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "x",
+              "y"
+            ],
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "people": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "family": {
+                "type": "string",
+                "maxLength": 60
+              },
+              "critical": {
+                "type": "boolean"
+              },
+              "service": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "contentHash": {
+      "type": "string",
+      "pattern": "^(sha256:[0-9a-f]{64}|fnv64:[0-9a-f]{16})$",
+      "description": "хэш части пакета: fnv64 — движковый hashNetwork от канонического JSON (как в выгрузках прогона); sha256 — для внешних файлов"
+    },
+    "trailEntry": {
+      "description": "П1.6: шаг цепочки (вариант / подгонка / оптимизация), изменивший число; was — метка ДО шага",
+      "type": "object",
+      "required": [
+        "step",
+        "note",
+        "from",
+        "to",
+        "was"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "step": {
+          "enum": [
+            "variant",
+            "calibration",
+            "lever"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "from": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "to": {
+          "type": "number"
+        },
+        "was": {
+          "type": "object",
+          "required": [
+            "tag"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "tag": {
+              "enum": [
+                "measured",
+                "assumed",
+                "interview",
+                "gap",
+                null
+              ]
+            },
+            "source": {
+              "type": "string"
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/sourceDetail"
+              }
+            },
+            "lo": {
+              "type": "number"
+            },
+            "hi": {
+              "type": "number"
+            },
+            "decided": {
+              "const": true
+            }
+          }
+        }
+      }
+    },
+    "leverHours": {
+      "description": "часы недели [[с, до], …], 0–168 (понедельник 00:00); с daily: true у операции — часы суток 0–24 на каждый день",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 168
+          },
+          {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 168
+          }
+        ],
+        "items": false,
+        "minItems": 2
+      }
+    },
+    "leverOp": {
+      "description": "Б-24: операция рычага (apps/web/src/logic/optimize.ts LeverOp) — ровно одна из четырёх форм; путь set/scale — как в parameters, его наличие в ЭТОЙ модели проверяет линтер (L022_LEVER_BROKEN)",
+      "oneOf": [
+        {
+          "title": "set",
+          "type": "object",
+          "required": [
+            "set",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "set": {
+              "type": "string",
+              "minLength": 1
+            },
+            "value": {
+              "type": "number"
+            }
+          }
+        },
+        {
+          "title": "scale",
+          "type": "object",
+          "required": [
+            "scale",
+            "by"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "scale": {
+              "type": "string",
+              "minLength": 1
+            },
+            "by": {
+              "$ref": "#/$defs/pos"
+            }
+          }
+        },
+        {
+          "title": "hire",
+          "type": "object",
+          "required": [
+            "hire"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "hire": {
+              "type": "object",
+              "required": [
+                "id",
+                "like"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/id"
+                },
+                "like": {
+                  "$ref": "#/$defs/id"
+                },
+                "hours": {
+                  "$ref": "#/$defs/leverHours"
+                },
+                "daily": {
+                  "description": "Б2: true — hours это часы СУТОК 0–24, повторённые на все 7 дней; нет — часы НЕДЕЛИ 0–168",
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        {
+          "title": "hours",
+          "type": "object",
+          "required": [
+            "resource",
+            "hours",
+            "mode"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "resource": {
+              "$ref": "#/$defs/id"
+            },
+            "hours": {
+              "$ref": "#/$defs/leverHours"
+            },
+            "daily": {
+              "description": "Б2: true — hours это часы СУТОК 0–24, повторённые на все 7 дней; нет — часы НЕДЕЛИ 0–168",
+              "type": "boolean"
+            },
+            "mode": {
+              "enum": [
+                "present",
+                "onCall"
+              ]
+            },
+            "presence": {
+              "$ref": "#/$defs/prob"
+            },
+            "response": {
+              "$ref": "#/$defs/nonNeg"
+            }
+          }
+        }
+      ]
+    },
+    "lateness": {
+      "description": "Б-28: распределение опоздания к записи — та же форма, что разбирает импорт (sandbox.ts parseAppointment)",
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "deterministic",
+            "exponential",
+            "lognormal",
+            "empirical"
+          ]
+        },
+        "mean": {
+          "type": "number"
+        },
+        "cv": {
+          "type": "number"
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 2
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "deterministic"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "mean"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "exponential"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "mean"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "lognormal"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "mean",
+              "cv"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "empirical"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "points"
+            ]
+          }
+        }
+      ]
+    },
+    "appointment": {
+      "description": "Б-28: приход по записи (recipes.md «Опоздания»); measureAt — оба поля обязательны, как у run",
+      "type": "object",
+      "required": [
+        "lateness"
+      ],
+      "properties": {
+        "lateness": {
+          "$ref": "#/$defs/lateness"
+        },
+        "measureAt": {
+          "type": "object",
+          "required": [
+            "station",
+            "at"
+          ],
+          "properties": {
+            "station": {
+              "type": "string"
+            },
+            "at": {
+              "enum": [
+                "start",
+                "end"
+              ]
+            }
+          }
+        },
+        "thresholds": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "lateShift": {
+          "type": "number"
+        },
+        "lateScale": {
+          "type": "number"
+        }
+      }
+    },
+    "roleIncome": {
+      "description": "Б-175 (умолчание, подтвердить владельцу): доход за МЕСЯЦ = base × (1 + roleBonusPct/100) + Σ взято заявок на шаге × (perItem | value × pctOfValue/100) × share. Не физика — только отчёт/explain/линтер (L040_INCOME).",
+      "type": "object",
+      "properties": {
+        "base": {
+          "description": "оклад за месяц",
+          "type": "number",
+          "minimum": 0
+        },
+        "roleBonusPct": {
+          "description": "надбавка за роль, ПРОЦЕНТЫ оклада (15 — «+15 %»)",
+          "type": "number",
+          "minimum": 0
+        },
+        "piece": {
+          "description": "сдельная часть: от действия на шаге",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "step"
+            ],
+            "properties": {
+              "step": {
+                "type": "string",
+                "minLength": 1
+              },
+              "perItem": {
+                "description": "деньги за одну заявку шага",
+                "type": "number",
+                "minimum": 0
+              },
+              "pctOfValue": {
+                "description": "процент от стоимости продажи (value)",
+                "type": "number",
+                "minimum": 0
+              },
+              "value": {
+                "description": "стоимость одной продажи",
+                "type": "number",
+                "minimum": 0
+              },
+              "share": {
+                "description": "доля заявок шага с продажей, (0; 1], по умолчанию 1",
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

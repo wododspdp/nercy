@@ -1,0 +1,600 @@
+{
+  "kind": "ops-architect/sandbox-net",
+  "version": 1,
+  "net": {
+    "source": {
+      "lambda": 49.184377,
+      "cv": 1,
+      "route": "QUAL",
+      "patienceMean": 0.55
+    },
+    "stations": [
+      {
+        "id": "QUAL",
+        "serviceMean": 0.00417,
+        "serviceCv": 1,
+        "servers": 1,
+        "out": [
+          {
+            "to": "SALES_EU",
+            "prob": 0.385948
+          },
+          {
+            "to": "SALES_RU",
+            "prob": 0.552268
+          },
+          {
+            "to": "SINK",
+            "prob": 0.061784
+          }
+        ],
+        "label": "Qualification",
+        "staffedBy": "pool"
+      },
+      {
+        "id": "SALES_EU",
+        "serviceMean": 0.01042,
+        "serviceCv": 1.2,
+        "servers": 1,
+        "out": [
+          {
+            "to": "WAIT_EU",
+            "prob": 0.479133
+          },
+          {
+            "to": "PROD_EU",
+            "prob": 0.08769
+          },
+          {
+            "to": "SINK",
+            "prob": 0.433177
+          }
+        ],
+        "label": "Sales EU",
+        "staffedBy": "pool"
+      },
+      {
+        "id": "SALES_RU",
+        "serviceMean": 0.01042,
+        "serviceCv": 1.2,
+        "servers": 1,
+        "out": [
+          {
+            "to": "WAIT_RU",
+            "prob": 0.479015
+          },
+          {
+            "to": "PROD_RU",
+            "prob": 0.212946
+          },
+          {
+            "to": "SINK",
+            "prob": 0.308039
+          }
+        ],
+        "label": "Sales RU",
+        "staffedBy": "pool"
+      },
+      {
+        "id": "WAIT_EU",
+        "serviceMean": 9.4796,
+        "serviceCv": 1.4,
+        "servers": 16,
+        "out": [
+          {
+            "to": "PUSH_EU",
+            "prob": 1
+          }
+        ],
+        "label": "Waiting for client EU"
+      },
+      {
+        "id": "WAIT_RU",
+        "serviceMean": 11.9003,
+        "serviceCv": 1.4,
+        "servers": 16,
+        "out": [
+          {
+            "to": "PUSH_RU",
+            "prob": 1
+          }
+        ],
+        "label": "Waiting for client RU"
+      },
+      {
+        "id": "PUSH_EU",
+        "serviceMean": 0.00139,
+        "serviceCv": 1.2,
+        "servers": 1,
+        "out": [
+          {
+            "to": "PROD_EU",
+            "prob": 0.166421
+          },
+          {
+            "to": "SINK",
+            "prob": 0.833579
+          }
+        ],
+        "label": "Follow-up EU",
+        "staffedBy": "pool"
+      },
+      {
+        "id": "PUSH_RU",
+        "serviceMean": 0.00139,
+        "serviceCv": 1.2,
+        "servers": 1,
+        "out": [
+          {
+            "to": "PROD_RU",
+            "prob": 0.41747
+          },
+          {
+            "to": "SINK",
+            "prob": 0.58253
+          }
+        ],
+        "label": "Follow-up RU",
+        "staffedBy": "pool"
+      },
+      {
+        "id": "PROD_EU",
+        "serviceMean": 0.01215,
+        "serviceCv": 1,
+        "servers": 1,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1
+          }
+        ],
+        "label": "Intake EU",
+        "staffedBy": "pool"
+      },
+      {
+        "id": "PROD_RU",
+        "serviceMean": 0.01215,
+        "serviceCv": 1,
+        "servers": 1,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1
+          }
+        ],
+        "label": "Intake RU",
+        "staffedBy": "pool"
+      }
+    ],
+    "resources": [
+      {
+        "id": "admin-1",
+        "skills": {
+          "SALES_EU": 1,
+          "PROD_EU": 1,
+          "PUSH_EU": 1
+        },
+        "label": "admin-1",
+        "staffing": {
+          "steps": [
+            {
+              "until": 0.4167,
+              "servers": 0
+            },
+            {
+              "until": 0.7917,
+              "servers": 1
+            },
+            {
+              "until": 1.4167,
+              "servers": 0
+            },
+            {
+              "until": 1.7917,
+              "servers": 1
+            },
+            {
+              "until": 2.4167,
+              "servers": 0
+            },
+            {
+              "until": 2.7917,
+              "servers": 1
+            },
+            {
+              "until": 3.4167,
+              "servers": 0
+            },
+            {
+              "until": 3.7917,
+              "servers": 1
+            },
+            {
+              "until": 4.4167,
+              "servers": 0
+            },
+            {
+              "until": 4.7917,
+              "servers": 1
+            },
+            {
+              "until": 5.4167,
+              "servers": 0
+            },
+            {
+              "until": 5.7917,
+              "servers": 1
+            },
+            {
+              "until": 6.4167,
+              "servers": 0
+            },
+            {
+              "until": 6.7917,
+              "servers": 1
+            },
+            {
+              "until": 7,
+              "servers": 0
+            }
+          ],
+          "period": 7
+        }
+      },
+      {
+        "id": "admin-2",
+        "skills": {
+          "QUAL": 1,
+          "SALES_RU": 1,
+          "PROD_RU": 1
+        },
+        "label": "admin-2",
+        "staffing": {
+          "steps": [
+            {
+              "until": 0.4167,
+              "servers": 0
+            },
+            {
+              "until": 0.7917,
+              "servers": 1
+            },
+            {
+              "until": 1.4167,
+              "servers": 0
+            },
+            {
+              "until": 1.7917,
+              "servers": 1
+            },
+            {
+              "until": 2.4167,
+              "servers": 0
+            },
+            {
+              "until": 2.7917,
+              "servers": 1
+            },
+            {
+              "until": 3.4167,
+              "servers": 0
+            },
+            {
+              "until": 3.7917,
+              "servers": 1
+            },
+            {
+              "until": 4.4167,
+              "servers": 0
+            },
+            {
+              "until": 4.7917,
+              "servers": 1
+            },
+            {
+              "until": 5.4167,
+              "servers": 0
+            },
+            {
+              "until": 5.7917,
+              "servers": 1
+            },
+            {
+              "until": 6.4167,
+              "servers": 0
+            },
+            {
+              "until": 6.7917,
+              "servers": 1
+            },
+            {
+              "until": 7,
+              "servers": 0
+            }
+          ],
+          "period": 7
+        }
+      },
+      {
+        "id": "admin-3",
+        "skills": {
+          "QUAL": 0.7
+        },
+        "label": "admin-3",
+        "staffing": {
+          "steps": [
+            {
+              "until": 0.4167,
+              "servers": 0
+            },
+            {
+              "until": 0.7917,
+              "servers": 1
+            },
+            {
+              "until": 1.4167,
+              "servers": 0
+            },
+            {
+              "until": 1.7917,
+              "servers": 1
+            },
+            {
+              "until": 3.4167,
+              "servers": 0
+            },
+            {
+              "until": 3.7917,
+              "servers": 1
+            },
+            {
+              "until": 4.4167,
+              "servers": 0
+            },
+            {
+              "until": 4.7917,
+              "servers": 1
+            },
+            {
+              "until": 5.4167,
+              "servers": 0
+            },
+            {
+              "until": 5.7917,
+              "servers": 1
+            },
+            {
+              "until": 6.4167,
+              "servers": 0
+            },
+            {
+              "until": 6.7917,
+              "servers": 1
+            },
+            {
+              "until": 7,
+              "servers": 0
+            }
+          ],
+          "period": 7
+        }
+      },
+      {
+        "id": "admin-4",
+        "skills": {
+          "QUAL": 0.7
+        },
+        "label": "admin-4",
+        "staffing": {
+          "steps": [
+            {
+              "until": 1.4167,
+              "servers": 0
+            },
+            {
+              "until": 1.7917,
+              "servers": 1
+            },
+            {
+              "until": 2.4167,
+              "servers": 0
+            },
+            {
+              "until": 2.7917,
+              "servers": 1
+            },
+            {
+              "until": 3.4167,
+              "servers": 0
+            },
+            {
+              "until": 3.7917,
+              "servers": 1
+            },
+            {
+              "until": 4.4167,
+              "servers": 0
+            },
+            {
+              "until": 4.7917,
+              "servers": 1
+            },
+            {
+              "until": 5.4167,
+              "servers": 0
+            },
+            {
+              "until": 5.7917,
+              "servers": 1
+            },
+            {
+              "until": 7,
+              "servers": 0
+            }
+          ],
+          "period": 7
+        }
+      },
+      {
+        "id": "admin-5",
+        "skills": {
+          "PROD_RU": 1,
+          "PROD_EU": 1
+        },
+        "label": "admin-5",
+        "staffing": {
+          "steps": [
+            {
+              "until": 0.4167,
+              "servers": 0
+            },
+            {
+              "until": 0.7917,
+              "servers": 1
+            },
+            {
+              "until": 1.4167,
+              "servers": 0
+            },
+            {
+              "until": 1.7917,
+              "servers": 1
+            },
+            {
+              "until": 4.4167,
+              "servers": 0
+            },
+            {
+              "until": 4.7917,
+              "servers": 1
+            },
+            {
+              "until": 5.4167,
+              "servers": 0
+            },
+            {
+              "until": 5.7917,
+              "servers": 1
+            },
+            {
+              "until": 6.4167,
+              "servers": 0
+            },
+            {
+              "until": 6.7917,
+              "servers": 1
+            },
+            {
+              "until": 7,
+              "servers": 0
+            }
+          ],
+          "period": 7
+        }
+      },
+      {
+        "id": "admin-6",
+        "skills": {
+          "PUSH_RU": 0.7,
+          "PUSH_EU": 0.7
+        },
+        "label": "admin-6",
+        "staffing": {
+          "steps": [
+            {
+              "until": 0.4583,
+              "servers": 0
+            },
+            {
+              "until": 0.7083,
+              "servers": 1
+            },
+            {
+              "until": 1.4583,
+              "servers": 0
+            },
+            {
+              "until": 1.7083,
+              "servers": 1
+            },
+            {
+              "until": 2.4583,
+              "servers": 0
+            },
+            {
+              "until": 2.7083,
+              "servers": 1
+            },
+            {
+              "until": 3.4583,
+              "servers": 0
+            },
+            {
+              "until": 3.7083,
+              "servers": 1
+            },
+            {
+              "until": 4.4583,
+              "servers": 0
+            },
+            {
+              "until": 4.7083,
+              "servers": 1
+            },
+            {
+              "until": 7,
+              "servers": 0
+            }
+          ],
+          "period": 7
+        }
+      }
+    ]
+  },
+  "positions": {
+    "SRC": {
+      "x": 0,
+      "y": 220
+    },
+    "QUAL": {
+      "x": 150,
+      "y": 220
+    },
+    "SALES_EU": {
+      "x": 340,
+      "y": 60
+    },
+    "WAIT_EU": {
+      "x": 540,
+      "y": 60
+    },
+    "PUSH_EU": {
+      "x": 740,
+      "y": 60
+    },
+    "PROD_EU": {
+      "x": 940,
+      "y": 60
+    },
+    "SALES_RU": {
+      "x": 340,
+      "y": 380
+    },
+    "WAIT_RU": {
+      "x": 540,
+      "y": 380
+    },
+    "PUSH_RU": {
+      "x": 740,
+      "y": 380
+    },
+    "PROD_RU": {
+      "x": 940,
+      "y": 380
+    },
+    "SINK": {
+      "x": 1140,
+      "y": 220
+    }
+  }
+}

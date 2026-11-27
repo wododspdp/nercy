@@ -1,0 +1,673 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops readiness",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "model.json",
+    "input": "package"
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/REG.serviceMean",
+      "paramId": "REG.serviceMean",
+      "text": "время шага «REG»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/THER.serviceMean",
+      "paramId": "THER.serviceMean",
+      "text": "время шага «THER»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/CARD.serviceMean",
+      "paramId": "CARD.serviceMean",
+      "text": "время шага «CARD»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/US.serviceMean",
+      "paramId": "US.serviceMean",
+      "text": "время шага «US»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/DRAW.serviceMean",
+      "paramId": "DRAW.serviceMean",
+      "text": "время шага «DRAW»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/PAY.serviceMean",
+      "paramId": "PAY.serviceMean",
+      "text": "время шага «PAY»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/LAB.meanTime",
+      "paramId": "LAB.meanTime",
+      "text": "время в пути «Внешняя лаборатория: курьер в 12:00, результат через сутки»: без метки — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/source.lambda",
+      "paramId": "source.lambda",
+      "text": "поток на входе: условно (при профиле прихода λ — масштаб профиля) — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/adm1/staffing",
+      "text": "смены «Администратор 1» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/adm2/staffing",
+      "text": "смены «Администратор 2» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/ther1/staffing",
+      "text": "смены «Терапевт 1 (8–14)» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/ther2/staffing",
+      "text": "смены «Терапевт 2 (8–17)» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/ther3/staffing",
+      "text": "смены «Терапевт 3 (11–20)» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/nurse/staffing",
+      "text": "смены «Процедурная медсестра» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    }
+  ],
+  "result": {
+    "confident": false,
+    "missing": [
+      {
+        "path": "REG.serviceMean",
+        "why": "время шага «REG»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "THER.serviceMean",
+        "why": "время шага «THER»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "CARD.serviceMean",
+        "why": "время шага «CARD»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "US.serviceMean",
+        "why": "время шага «US»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "DRAW.serviceMean",
+        "why": "время шага «DRAW»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "PAY.serviceMean",
+        "why": "время шага «PAY»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "LAB.meanTime",
+        "why": "время в пути «Внешняя лаборатория: курьер в 12:00, результат через сутки»: без метки — нужен замер или журнал"
+      },
+      {
+        "path": "source.lambda",
+        "why": "поток на входе: условно (при профиле прихода λ — масштаб профиля) — нужен замер или журнал"
+      }
+    ],
+    "unchecked": [
+      {
+        "path": "/model/resources/adm1/staffing",
+        "why": "смены «Администратор 1» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/adm2/staffing",
+        "why": "смены «Администратор 2» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/ther1/staffing",
+        "why": "смены «Терапевт 1 (8–14)» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/ther2/staffing",
+        "why": "смены «Терапевт 2 (8–17)» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/ther3/staffing",
+        "why": "смены «Терапевт 3 (11–20)» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/nurse/staffing",
+        "why": "смены «Процедурная медсестра» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      }
+    ],
+    "index": 0,
+    "coreIndex": 0,
+    "counts": {
+      "measured": 0,
+      "interview": 0,
+      "assumed": 8,
+      "gap": 0,
+      "none": 23
+    },
+    "params": [
+      {
+        "path": "REG.serviceMean",
+        "value": 0.08,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "REG.serviceCv",
+        "value": 0.8,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "REG.to.THER",
+        "value": 0.743,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "REG.to.CARD",
+        "value": 0.112,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "REG.to.DRAW",
+        "value": 0.1,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "REG.to.SINK",
+        "value": 0.045,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "THER.serviceMean",
+        "value": 0.33,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "THER.serviceCv",
+        "value": 0.5,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "THER.to.PAY",
+        "value": 0.65,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "THER.to.DRAW",
+        "value": 0.25,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "THER.to.US",
+        "value": 0.1,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "CARD.serviceMean",
+        "value": 0.5,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "CARD.serviceCv",
+        "value": 0.4,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "CARD.to.PAY",
+        "value": 0.75,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "CARD.to.US",
+        "value": 0.15,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "CARD.to.DRAW",
+        "value": 0.1,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "US.serviceMean",
+        "value": 0.33,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "US.serviceCv",
+        "value": 0.3,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "DRAW.serviceMean",
+        "value": 0.1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "DRAW.serviceCv",
+        "value": 0.5,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PAY.serviceMean",
+        "value": 0.05,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "PAY.serviceCv",
+        "value": 0.8,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "class.запись.lateShift",
+        "value": 0,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "class.запись.lateScale",
+        "value": 1,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "class.запись.share",
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "class.без записи.share",
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "class.острое.share",
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "costs.unitsPerWeek",
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "LAB.meanTime",
+        "value": 24,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "LAB.cv",
+        "value": 0.2,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "source.lambda",
+        "value": 4.5,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false,
+        "note": "при профиле прихода λ — масштаб профиля"
+      }
+    ],
+    "assumptions": [
+      {
+        "kind": "assumed",
+        "about": "REG",
+        "text": "Регистратура: карта, договор, направление — время (сейчас 0.08)"
+      },
+      {
+        "kind": "assumed",
+        "about": "THER",
+        "text": "Приём терапевта — время (сейчас 0.33)"
+      },
+      {
+        "kind": "assumed",
+        "about": "CARD",
+        "text": "Приём кардиолога (ЭКГ в кабинете) — время (сейчас 0.5)"
+      },
+      {
+        "kind": "assumed",
+        "about": "US",
+        "text": "УЗИ — время (сейчас 0.33)"
+      },
+      {
+        "kind": "assumed",
+        "about": "DRAW",
+        "text": "Процедурный кабинет: забор крови — время (сейчас 0.1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PAY",
+        "text": "Касса и запись на повтор — время (сейчас 0.05)"
+      },
+      {
+        "kind": "assumed",
+        "about": "THER",
+        "text": "Приём терапевта — доля → Процедурный кабинет: забор крови (сейчас 0.25)"
+      },
+      {
+        "kind": "unmarked",
+        "about": "REG",
+        "text": "Регистратура: карта, договор, направление — разброс, доля → Приём терапевта, доля → Приём кардиолога (ЭКГ в кабинете), доля → Процедурный кабинет: забор крови, доля → выход"
+      },
+      {
+        "kind": "unmarked",
+        "about": "THER",
+        "text": "Приём терапевта — разброс, доля → Касса и запись на повтор, доля → УЗИ"
+      },
+      {
+        "kind": "unmarked",
+        "about": "CARD",
+        "text": "Приём кардиолога (ЭКГ в кабинете) — разброс, доля → Касса и запись на повтор, доля → УЗИ, доля → Процедурный кабинет: забор крови"
+      },
+      {
+        "kind": "unmarked",
+        "about": "US",
+        "text": "УЗИ — разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "DRAW",
+        "text": "Процедурный кабинет: забор крови — разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "PAY",
+        "text": "Касса и запись на повтор — разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "source",
+        "text": "класс «запись» — сдвиг клиента, растяжка опоздания, вес типа"
+      },
+      {
+        "kind": "unmarked",
+        "about": "source",
+        "text": "класс «без записи» — вес типа"
+      },
+      {
+        "kind": "unmarked",
+        "about": "source",
+        "text": "класс «острое» — вес типа"
+      },
+      {
+        "kind": "unmarked",
+        "about": "*",
+        "text": "модель — единица времени"
+      },
+      {
+        "kind": "unmarked",
+        "about": "LAB",
+        "text": "дорога «Внешняя лаборатория: курьер в 12:00, результат через сутки» — время в пути, разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "CARD",
+        "text": "Приём кардиолога (ЭКГ в кабинете) — смены (сколько людей по часам): пометить нельзя"
+      },
+      {
+        "kind": "unmarked",
+        "about": "US",
+        "text": "УЗИ — смены (сколько людей по часам): пометить нельзя"
+      },
+      {
+        "kind": "assumed",
+        "about": "CARD",
+        "text": "Приём кардиолога (ЭКГ в кабинете) — в часы без людей очередь копится до смены, это норма: кардиолог принимает 10–16: пришедшие вечером в модели ждут утра (в жизни — уходят и приходят завтра, см. GAPS)"
+      },
+      {
+        "kind": "assumed",
+        "about": "US",
+        "text": "УЗИ — в часы без людей очередь копится до смены, это норма: УЗИ 9–19: вечерние направления ждут утра"
+      },
+      {
+        "kind": "assumed",
+        "about": "DRAW",
+        "text": "Процедурный кабинет: забор крови — в часы без людей очередь копится до смены, это норма: забор крови только утром 8–11: направленные днём в модели ждут утра (в жизни уходят домой, см. GAPS)"
+      },
+      {
+        "kind": "unmarked",
+        "about": "*",
+        "text": "люди пула (6): смены, присутствие — пометить нельзя; скорости по шагам — число «person.<id>.skill.<шаг>»"
+      },
+      {
+        "kind": "unmarked",
+        "about": "source",
+        "text": "вход — поток по часам (профиль): пометить нельзя (метка λ — о масштабе профиля)"
+      },
+      {
+        "kind": "unmarked",
+        "about": "source",
+        "text": "опоздание клиента к записи (тип «запись»): распределение пометить нельзя"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "Цены не заданы: все суммы посчитаны по учебным ценам тренажёра — это не деньги этого бизнеса. Задай свои цены («💰 Цены сети»)."
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "ставка не задана у 8 из 8 (шаги со своими людьми и люди пула) — ФОТ по учебной цене прибора 1"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "тип заявок «запись»: время и разброс — как у каждого шага (своих нет)"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "тип заявок «без записи»: время и разброс — как у каждого шага (своих нет)"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "тип заявок «острое»: время и разброс — как у каждого шага (своих нет)"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "терпение не задано — клиент ждёт сколько угодно, никто не уходит из очереди"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "форма разброса не выбрана (7: Регистратура: карта, договор, направление, Приём терапевта, Приём кардиолога (ЭКГ в кабинете), УЗИ…) — длинный хвост (логнормаль); калькуляторы очередей (Эрланг) считают иначе: ожидание в очереди расходится на 5–25% (больше при большом разбросе)"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "очередь без предела у 6 из 6 шагов — места в очереди не задано"
+      }
+    ]
+  }
+}

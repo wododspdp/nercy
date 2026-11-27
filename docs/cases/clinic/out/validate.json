@@ -1,0 +1,223 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops validate",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "model.json",
+    "input": "package"
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/2",
+      "text": "«CARD»: станция «CARD» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/3",
+      "text": "«US»: станция «US» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/transits/0",
+      "text": "«LAB»: партия: аналитический оверлей не учитывает ожидание рейса и блокировку — верь DES",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L004_NO_STAFF_AT_ARRIVAL",
+      "level": "warn",
+      "path": "/model/stations/1",
+      "text": "«THER»: ни у кого из людей пула с навыком шага нет смены с 0 до 8, с 20 до 24, а заявки приходят",
+      "hint": "в эти часы поток идёт, а людей 0: добавь смену или сдвинь окно приёма (или подтверди, что очередь до утра — норма)"
+    },
+    {
+      "code": "L004_NO_STAFF_AT_ARRIVAL",
+      "level": "warn",
+      "path": "/model/stations/2/staffing/steps/0",
+      "text": "«CARD»: с 0 до 10 людей 0, а заявки приходят с 8 до 10 — принятое допущение модели: очередь до смены — норма («кардиолог принимает 10–16: пришедшие вечером в модели ждут утра (в жизни — уходят и приходят завтра, см. GAPS)»)",
+      "hint": "допущение записано в модели (stations[].queueUntilShift) — сними его, если очередь до смены уже не норма"
+    },
+    {
+      "code": "L004_NO_STAFF_AT_ARRIVAL",
+      "level": "warn",
+      "path": "/model/stations/2/staffing/steps/2",
+      "text": "«CARD»: с 16 до 24 людей 0, а заявки приходят с 16 до 20.21 — принятое допущение модели: очередь до смены — норма («кардиолог принимает 10–16: пришедшие вечером в модели ждут утра (в жизни — уходят и приходят завтра, см. GAPS)»)",
+      "hint": "допущение записано в модели (stations[].queueUntilShift) — сними его, если очередь до смены уже не норма"
+    },
+    {
+      "code": "L004_NO_STAFF_AT_ARRIVAL",
+      "level": "warn",
+      "path": "/model/stations/3/staffing/steps/0",
+      "text": "«US»: с 0 до 9 людей 0, а заявки приходят с 8 до 9 — принятое допущение модели: очередь до смены — норма («УЗИ 9–19: вечерние направления ждут утра»)",
+      "hint": "допущение записано в модели (stations[].queueUntilShift) — сними его, если очередь до смены уже не норма"
+    },
+    {
+      "code": "L004_NO_STAFF_AT_ARRIVAL",
+      "level": "warn",
+      "path": "/model/stations/3/staffing/steps/2",
+      "text": "«US»: с 19 до 24 людей 0, а заявки приходят с 19 до 20.66 — принятое допущение модели: очередь до смены — норма («УЗИ 9–19: вечерние направления ждут утра»)",
+      "hint": "допущение записано в модели (stations[].queueUntilShift) — сними его, если очередь до смены уже не норма"
+    },
+    {
+      "code": "L004_NO_STAFF_AT_ARRIVAL",
+      "level": "warn",
+      "path": "/model/stations/4",
+      "text": "«DRAW»: ни у кого из людей пула с навыком шага нет смены с 11 до 20.66, а заявки приходят — принятое допущение модели: очередь до смены — норма («забор крови только утром 8–11: направленные днём в модели ждут утра (в жизни уходят домой, см. GAPS)»)",
+      "hint": "допущение записано в модели (stations[].queueUntilShift) — сними его, если очередь до смены уже не норма"
+    },
+    {
+      "code": "L014_LOAD_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model",
+      "text": "загрузка не проверена: маршруты по классам / времени / меткам; в пуле навыки неоднородны (перегруз одного навыка общий итог не видит) — аналитическая ρ здесь неверна",
+      "hint": "аналитикой загрузку здесь не посчитать (причины — в тексте): её покажет только прогон (ops run)"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/REG.serviceCv",
+      "paramId": "REG.serviceCv",
+      "text": "у числа «REG.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/REG.to.THER",
+      "paramId": "REG.to.THER",
+      "text": "у числа «REG.to.THER» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/REG.to.CARD",
+      "paramId": "REG.to.CARD",
+      "text": "у числа «REG.to.CARD» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/REG.to.DRAW",
+      "paramId": "REG.to.DRAW",
+      "text": "у числа «REG.to.DRAW» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/REG.to.SINK",
+      "paramId": "REG.to.SINK",
+      "text": "у числа «REG.to.SINK» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/THER.serviceCv",
+      "paramId": "THER.serviceCv",
+      "text": "у числа «THER.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/THER.to.PAY",
+      "paramId": "THER.to.PAY",
+      "text": "у числа «THER.to.PAY» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/THER.to.US",
+      "paramId": "THER.to.US",
+      "text": "у числа «THER.to.US» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/CARD.serviceCv",
+      "paramId": "CARD.serviceCv",
+      "text": "у числа «CARD.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/CARD.servers",
+      "paramId": "CARD.servers",
+      "text": "у числа «CARD.servers» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/CARD.to.PAY",
+      "paramId": "CARD.to.PAY",
+      "text": "у числа «CARD.to.PAY» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/CARD.to.US",
+      "paramId": "CARD.to.US",
+      "text": "у числа «CARD.to.US» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/CARD.to.DRAW",
+      "paramId": "CARD.to.DRAW",
+      "text": "у числа «CARD.to.DRAW» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/US.serviceCv",
+      "paramId": "US.serviceCv",
+      "text": "у числа «US.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/US.servers",
+      "paramId": "US.servers",
+      "text": "у числа «US.servers» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/DRAW.serviceCv",
+      "paramId": "DRAW.serviceCv",
+      "text": "у числа «DRAW.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/PAY.serviceCv",
+      "paramId": "PAY.serviceCv",
+      "text": "у числа «PAY.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    }
+  ],
+  "result": {
+    "input": "package"
+  }
+}

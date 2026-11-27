@@ -1,0 +1,681 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops explain",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "model.json",
+    "seed": 1,
+    "replications": 5,
+    "warmup": 1000,
+    "horizon": 8000,
+    "budgetParallel": 8,
+    "input": "package",
+    "importWarnings": [],
+    "netHash": "28eac825681624cb",
+    "sloThreshold": null
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/0",
+      "text": "«HOST»: станция «HOST» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/3",
+      "text": "«COLD»: станция «COLD» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/4",
+      "text": "«BAR»: станция «BAR» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/6",
+      "text": "«EAT»: станция «EAT» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/9",
+      "text": "«PACK»: станция «PACK» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L014_LOAD_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model",
+      "text": "загрузка не проверена: маршруты по классам / времени / меткам; в пуле навыки неоднородны (перегруз одного навыка общий итог не видит) — аналитическая ρ здесь неверна",
+      "hint": "аналитикой загрузку здесь не посчитать (причины — в тексте): её покажет только прогон (ops run)"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters",
+      "text": "у 18 чисел нет метки источника (HOST.serviceCv, HOST.servers, HOST.to.ORDER, HOST.to.SPLIT, ORDER.serviceCv, …); поштучно — ops validate",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L042_ROLE_INCOME_HYPOTHESIS",
+      "level": "warn",
+      "path": "/model/departments/kitchen",
+      "text": "ГИПОТЕЗА: проверьте доход роли «Кухня и бар» против роли-источника (симптомы: присутствие роли ниже нужного; у роли самое долгое ожидание среди отделов (на проход или на входе передачи в роль))",
+      "hint": "это гипотеза по симптомам, не расчёт: задай доход ролей (departments[].income) и роль-источник (drawnFrom) — тогда будет сравнение с числами (contract/recipes.md «Мотивация ролей»)"
+    },
+    {
+      "code": "E_LEVERS",
+      "level": "warn",
+      "path": "/",
+      "text": "рычаги не посчитаны: торнадо на 16 рычагах × R=5 даёт ~37 193 200 событий (бюджет 20 000 000); снизь R/horizon/λ или число рычагов"
+    }
+  ],
+  "result": {
+    "bottleneck": {
+      "id": "RIDE",
+      "label": "Курьер: рейс туда и обратно",
+      "rho": 0.693695038475025,
+      "sharedPool": false
+    },
+    "waitCauses": {
+      "offShift": 0.3019215468531198,
+      "busy": 0.6390034541228091,
+      "blocked": 0,
+      "other": 0,
+      "asset": 0.05907499902407123
+    },
+    "headline": [
+      {
+        "key": "bottleneck",
+        "label": "Затор",
+        "value": "«Курьер: рейс туда и обратно»",
+        "note": "загрузка 69%",
+        "zone": "warn"
+      },
+      {
+        "key": "longest-wait",
+        "label": "Дольше всего ждут",
+        "value": "«Курьер: рейс туда и обратно» — 0,7 ч",
+        "note": "в среднем в очереди до начала работы"
+      },
+      {
+        "key": "why-wait",
+        "label": "Почему ждут",
+        "value": "все заняты — 64% всего ожидания",
+        "note": "не хватает рук в рабочие часы",
+        "zone": "warn"
+      },
+      {
+        "key": "lead",
+        "label": "Заявка идёт от входа до выхода",
+        "value": "обычно 1,4 ч",
+        "note": "95 из 100 дошедших — не дольше 2,6 ч"
+      },
+      {
+        "key": "output",
+        "label": "Выходит",
+        "value": "4,43 заявки в ч"
+      }
+    ],
+    "unitKnown": true,
+    "lever": null,
+    "levers": [],
+    "tornado": {
+      "metric": "среднее время в системе",
+      "shift": 0.1,
+      "seed": 1,
+      "R": 5,
+      "runs": 165,
+      "refusal": "торнадо на 16 рычагах × R=5 даёт ~37 193 200 событий (бюджет 20 000 000); снизь R/horizon/λ или число рычагов"
+    },
+    "robustness": null,
+    "departments": {
+      "departments": [
+        {
+          "id": "hall",
+          "title": "Зал",
+          "steps": [
+            "HOST",
+            "ORDER",
+            "SERVE",
+            "EAT",
+            "BILL",
+            "CLEAN"
+          ],
+          "people": [
+            "w1",
+            "w2",
+            "w3",
+            "w4",
+            "bus"
+          ],
+          "timePerPass": 1.0464415916414431,
+          "waitPerPass": 0.17740611300848477,
+          "workPerPass": 0.8690354786329584,
+          "leadShare": 0.6364345402191571,
+          "peopleLoad": 0.4206403854251353,
+          "timePerPassCi": {
+            "lo": 1.0370317642602453,
+            "hi": 1.055851419022641
+          },
+          "waitPerPassCi": {
+            "lo": 0.16820766407077056,
+            "hi": 0.18660456194619898
+          },
+          "openAtEnd": 1.2
+        },
+        {
+          "id": "kitchen",
+          "title": "Кухня и бар",
+          "steps": [
+            "HOT",
+            "COLD",
+            "BAR"
+          ],
+          "people": [
+            "cook1",
+            "cook2",
+            "cook3"
+          ],
+          "timePerPass": 0.4511660901376282,
+          "waitPerPass": 0.17105334897734462,
+          "workPerPass": 0.28011274116028356,
+          "leadShare": 0.27439437177646336,
+          "peopleLoad": 0.5317564516333587,
+          "timePerPassCi": {
+            "lo": 0.44176637283340536,
+            "hi": 0.4605658074418508
+          },
+          "waitPerPassCi": {
+            "lo": 0.1619401510730947,
+            "hi": 0.18016654688159453
+          },
+          "openAtEnd": 0
+        },
+        {
+          "id": "delivery",
+          "title": "Доставка",
+          "steps": [
+            "PACK",
+            "RIDE"
+          ],
+          "people": [
+            "c1",
+            "c2"
+          ],
+          "timePerPass": 0.3375570114051062,
+          "waitPerPass": 0.17749157659501344,
+          "workPerPass": 0.16006543481009272,
+          "leadShare": 0.2052985499308907,
+          "peopleLoad": 0.69092205558805,
+          "timePerPassCi": {
+            "lo": 0.33109348691873736,
+            "hi": 0.344020535891475
+          },
+          "waitPerPassCi": {
+            "lo": 0.1720121836938476,
+            "hi": 0.18297096949617928
+          },
+          "openAtEnd": 0.6
+        }
+      ],
+      "handoffs": [
+        {
+          "from": "hall",
+          "to": "kitchen",
+          "perUnit": 13.28502857142857,
+          "perWeek": 2231.8848,
+          "entryWait": 0.0570388837899834,
+          "gap": 0,
+          "lossPerUnit": 0.7577632008323234,
+          "top": true,
+          "perUnitCi": {
+            "lo": 13.192573149760957,
+            "hi": 13.377483993096188
+          },
+          "lossPerUnitCi": {
+            "lo": 0.712706952792753,
+            "hi": 0.802819448871894
+          },
+          "money": {
+            "perUnit": 303.1052803329295,
+            "perWeek": 50921.68709593216,
+            "perWeekCi": {
+              "lo": 47893.90722767309,
+              "hi": 53949.46696419122
+            },
+            "unpriced": []
+          },
+          "openAtEnd": 0,
+          "openWaitSoFar": null,
+          "aheadOfNext": true
+        },
+        {
+          "from": "kitchen",
+          "to": "hall",
+          "perUnit": 3.3219714285714286,
+          "perWeek": 558.0912,
+          "entryWait": 0.02017326003214534,
+          "gap": 0,
+          "lossPerUnit": 0.06701499344792876,
+          "top": true,
+          "perUnitCi": {
+            "lo": 3.2959974350241774,
+            "hi": 3.347945422118679
+          },
+          "lossPerUnitCi": {
+            "lo": 0.06335925215877887,
+            "hi": 0.07067073473707865
+          },
+          "money": {
+            "perUnit": 26.805997379171508,
+            "perWeek": 4503.407559700813,
+            "perWeekCi": {
+              "lo": 4257.741745069948,
+              "hi": 4749.0733743316805
+            },
+            "unpriced": []
+          },
+          "openAtEnd": 0,
+          "openWaitSoFar": null,
+          "aheadOfNext": true
+        },
+        {
+          "from": "kitchen",
+          "to": "delivery",
+          "perUnit": 1.1065142857142858,
+          "perWeek": 185.89440000000002,
+          "entryWait": 0.0020548468431565827,
+          "gap": 0,
+          "lossPerUnit": 0.002273717386907661,
+          "top": true,
+          "perUnitCi": {
+            "lo": 1.1000642221802817,
+            "hi": 1.1129643492482895
+          },
+          "lossPerUnitCi": {
+            "lo": 0.002157839961574112,
+            "hi": 0.00238959481224121
+          },
+          "money": {
+            "perUnit": 0.9094869547630644,
+            "perWeek": 152.79380840019482,
+            "perWeekCi": {
+              "lo": 145.0068454177803,
+              "hi": 160.58077138260933
+            },
+            "unpriced": []
+          },
+          "openAtEnd": 0,
+          "openWaitSoFar": null,
+          "aheadOfNext": null
+        }
+      ],
+      "people": [
+        {
+          "id": "w1",
+          "label": "Официант 1",
+          "home": "hall",
+          "utilization": 0.6181631566652956,
+          "availableShare": 0.5415714285714286,
+          "foreignShare": 0,
+          "bySteps": [
+            {
+              "step": "SERVE",
+              "department": "hall",
+              "served": 8237.8,
+              "timeShare": 0.17490212805465005
+            },
+            {
+              "step": "BILL",
+              "department": "hall",
+              "served": 9952,
+              "timeShare": 0.34053729188990384
+            },
+            {
+              "step": "ORDER",
+              "department": "hall",
+              "served": 10135.2,
+              "timeShare": 0.3467123199418202
+            },
+            {
+              "step": "CLEAN",
+              "department": "hall",
+              "served": 4035.6,
+              "timeShare": 0.1378482601136258
+            }
+          ],
+          "utilizationCi": {
+            "lo": 0.6148616014228244,
+            "hi": 0.6214647119077669
+          },
+          "timeBasis": "log"
+        },
+        {
+          "id": "w2",
+          "label": "Официант 2",
+          "home": "hall",
+          "utilization": 0.4838177483002646,
+          "availableShare": 0.49985714285714283,
+          "foreignShare": 0,
+          "bySteps": [
+            {
+              "step": "SERVE",
+              "department": "hall",
+              "served": 6157.2,
+              "timeShare": 0.18147241420967639
+            },
+            {
+              "step": "BILL",
+              "department": "hall",
+              "served": 7329,
+              "timeShare": 0.34609028282445603
+            },
+            {
+              "step": "ORDER",
+              "department": "hall",
+              "served": 7683.2,
+              "timeShare": 0.3624213627207917
+            },
+            {
+              "step": "CLEAN",
+              "department": "hall",
+              "served": 2335.6,
+              "timeShare": 0.11001594024507591
+            }
+          ],
+          "utilizationCi": {
+            "lo": 0.47961148766610384,
+            "hi": 0.4880240089344253
+          },
+          "timeBasis": "log"
+        },
+        {
+          "id": "w3",
+          "label": "Официант 3 (обед)",
+          "home": "hall",
+          "utilization": 0.3691000157873082,
+          "availableShare": 0.2495714285714286,
+          "foreignShare": 0,
+          "bySteps": [
+            {
+              "step": "SERVE",
+              "department": "hall",
+              "served": 2095.4,
+              "timeShare": 0.16262797360249215
+            },
+            {
+              "step": "BILL",
+              "department": "hall",
+              "served": 2959,
+              "timeShare": 0.3662919474023722
+            },
+            {
+              "step": "ORDER",
+              "department": "hall",
+              "served": 2908.2,
+              "timeShare": 0.35938103348488853
+            },
+            {
+              "step": "CLEAN",
+              "department": "hall",
+              "served": 898.2,
+              "timeShare": 0.11169904551024715
+            }
+          ],
+          "utilizationCi": {
+            "lo": 0.36135817159127276,
+            "hi": 0.3768418599833437
+          },
+          "timeBasis": "log"
+        },
+        {
+          "id": "w4",
+          "label": "Официант 4 (вечер)",
+          "home": "hall",
+          "utilization": 0.29559024072634216,
+          "availableShare": 0.292,
+          "foreignShare": 0,
+          "bySteps": [
+            {
+              "step": "SERVE",
+              "department": "hall",
+              "served": 1998,
+              "timeShare": 0.16512529727194544
+            },
+            {
+              "step": "BILL",
+              "department": "hall",
+              "served": 3016.8,
+              "timeShare": 0.4011634290718512
+            },
+            {
+              "step": "ORDER",
+              "department": "hall",
+              "served": 2525.8,
+              "timeShare": 0.3331233228625552
+            },
+            {
+              "step": "CLEAN",
+              "department": "hall",
+              "served": 753.6,
+              "timeShare": 0.10058795079364798
+            }
+          ],
+          "utilizationCi": {
+            "lo": 0.2901499814351209,
+            "hi": 0.30103050001756343
+          },
+          "timeBasis": "log"
+        },
+        {
+          "id": "bus",
+          "label": "Помощник официанта",
+          "home": "hall",
+          "utilization": 0.3365307656464661,
+          "availableShare": 0.5,
+          "foreignShare": 0,
+          "bySteps": [
+            {
+              "step": "SERVE",
+              "department": "hall",
+              "served": 4765.4,
+              "timeShare": 0.20279486345630268
+            },
+            {
+              "step": "CLEAN",
+              "department": "hall",
+              "served": 15234,
+              "timeShare": 0.7972051365436973
+            }
+          ],
+          "utilizationCi": {
+            "lo": 0.33291677240680345,
+            "hi": 0.3401447588861288
+          },
+          "timeBasis": "log"
+        },
+        {
+          "id": "c1",
+          "label": "Курьер 1",
+          "home": "delivery",
+          "utilization": 0.7121773655571261,
+          "availableShare": 0.5415714285714286,
+          "foreignShare": 0,
+          "bySteps": [
+            {
+              "step": "RIDE",
+              "department": "delivery",
+              "served": 4495,
+              "timeShare": 1
+            }
+          ],
+          "utilizationCi": {
+            "lo": 0.7055588677791064,
+            "hi": 0.7187958633351458
+          },
+          "timeBasis": "log"
+        },
+        {
+          "id": "c2",
+          "label": "Курьер 2",
+          "home": "delivery",
+          "utilization": 0.6696667456189738,
+          "availableShare": 0.41657142857142854,
+          "foreignShare": 0,
+          "bySteps": [
+            {
+              "step": "RIDE",
+              "department": "delivery",
+              "served": 3250.8,
+              "timeShare": 1
+            }
+          ],
+          "utilizationCi": {
+            "lo": 0.6613131974646526,
+            "hi": 0.678020293773295
+          },
+          "timeBasis": "log"
+        },
+        {
+          "id": "cook1",
+          "label": "Повар горячего цеха 1",
+          "home": "kitchen",
+          "utilization": 0.6412220600441327,
+          "availableShare": 0.49985714285714283,
+          "foreignShare": 0,
+          "bySteps": [
+            {
+              "step": "HOT",
+              "department": "kitchen",
+              "served": 12459.8,
+              "timeShare": 1
+            }
+          ],
+          "utilizationCi": {
+            "lo": 0.6368676793041324,
+            "hi": 0.6455764407841331
+          },
+          "timeBasis": "log"
+        },
+        {
+          "id": "cook2",
+          "label": "Повар горячего цеха 2",
+          "home": "kitchen",
+          "utilization": 0.5284436678470058,
+          "availableShare": 0.49985714285714283,
+          "foreignShare": 0,
+          "bySteps": [
+            {
+              "step": "HOT",
+              "department": "kitchen",
+              "served": 10275,
+              "timeShare": 1
+            }
+          ],
+          "utilizationCi": {
+            "lo": 0.524293887820982,
+            "hi": 0.5325934478730296
+          },
+          "timeBasis": "log"
+        },
+        {
+          "id": "cook3",
+          "label": "Повар горячего цеха 3",
+          "home": "kitchen",
+          "utilization": 0.4256036270089375,
+          "availableShare": 0.49985714285714283,
+          "foreignShare": 0,
+          "bySteps": [
+            {
+              "step": "HOT",
+              "department": "kitchen",
+              "served": 8263.6,
+              "timeShare": 1
+            }
+          ],
+          "utilizationCi": {
+            "lo": 0.42064168877971553,
+            "hi": 0.4305655652381595
+          },
+          "timeBasis": "log"
+        }
+      ],
+      "unaccountedShare": -0.11612746192651136,
+      "unitsPerWeek": 168,
+      "unitShort": "ч",
+      "replications": 5,
+      "window": 7000,
+      "method": [
+        "время в отделе — по журналу визитов: Σ (конец − поступление) на шагах отдела в окне ÷ ушедших заявок (закон Литтла); доля — от среднего времени прохода",
+        "передачи — по журналу визитов (предшественник — последний завершённый визит той же заявки до поступления); ожидание и потери — по законченным визитам, не законченные к концу окна показаны отдельно («к концу окна ещё ждут»: сколько и сколько уже прождали — их ожидание продолжается)",
+        "работа в чужом отделе — по журналу: исполнитель визита записан движком, время — Σ (конец − начало) его визитов на шагах; при многозадачности это время в руках (дела идут параллельно), при вытеснении визит целиком у доделавшего",
+        "согласование считается работой отдела согласующего; планёрка и агент — отдела шага",
+        "в сети есть параллельные ветки: предшественник визита — последний законченный из шагов, откуда схема ведёт прямо в этот шаг (через дорогу, расщепитель или сборку); на сборке — ветвь, закончившая последней",
+        "ДИ — 95 % t-интервал по повторам; место стыка в топе проверено парной разницей потерь со следующим (те же повторы)",
+        "деньги стыка — ожидание на входе × цена часа ожидания класса заявки (costs.waitPerHour, иначе «*»); время на стыке (дорога, сборка) не оценено; это та же очередь, что в разделе денег, — не складывать"
+      ]
+    },
+    "motivation": {
+      "mode": "hypothesis",
+      "currency": "RUB",
+      "unitShort": "ч",
+      "people": [],
+      "roles": [
+        {
+          "role": "kitchen",
+          "title": "Кухня и бар",
+          "source": null,
+          "sourceTitle": null,
+          "sourceInferred": false,
+          "presence": 0.49985714285714283,
+          "presenceRequired": null,
+          "waitPerPass": 0.17105334897734462,
+          "entryWait": 0.0570388837899834,
+          "waitShare": 0.10403281021980348,
+          "entryLossPerWeek": 127.30421773983034,
+          "entryLossPerUnit": 0.7577632008323234,
+          "waitMoneyPerWeek": 50921.68709593213,
+          "offStepsServed": 0,
+          "symptoms": [
+            "lowPresence",
+            "longestWait"
+          ],
+          "roleIncome": null,
+          "sourceIncome": null,
+          "roleFromFormula": false,
+          "gapShare": null,
+          "lostSales": null,
+          "bonusNeededPct": null,
+          "bonusNowPct": null,
+          "verdict": "hypothesis",
+          "reason": "доход ролей в модели не задан (departments[].income) — это гипотеза по симптомам, не расчёт",
+          "levers": [
+            "доля «Кухня и бар» от продаж «роли-источника»: процент со всех продаж отдела — роль выигрывает, когда продаёт отдел",
+            "надбавка за роль не меньше потерянных продаж (сколько — задайте доход ролей, тогда будет число)",
+            "часть продающих шагов за «Кухня и бар»: продажа остаётся у роли, присутствие — между ними"
+          ]
+        }
+      ],
+      "method": [
+        "мотивация — не физика: числа прогона те же; доход и гипотезы — из раздела «Отделы» (взято заявок по шагам, присутствие, ожидание на входе)",
+        "доход за месяц = оклад × (1 + надбавка %) + Σ взято заявок на шаге × (perItem | value × pctOfValue %) × share; месяц = 4,33 недели (умолчание, подтвердить владельцу)",
+        "доход роли и источника — среднее по их людям; людей роли нет — по формуле роли (оклад с надбавкой, без сдельной части)",
+        "симптомы роли: её шаги делают люди других отделов; присутствие ниже требования роли (или 50 %); самое долгое ожидание среди отделов — на проход или на входе в отдел (приход или передача из другого отдела — одна мера у всех отделов; в строке роли — среднее по передачам в неё). Без дохода — гипотеза при ≥ 2 симптомах; заданная роль (requires/drawnFrom) с меньшим числом — «проверено — гипотезы нет»; симптом засчитан только сверх шума повторов (присутствие — верх 95 % ДИ ниже порога, ожидание — парная разница со следующим по длине выше нуля)",
+        "цена ожидания у роли — ожидание на входе передач в роль × передач в неделю (заявко-часы); в деньгах — × costs.waitPerHour[\"*\"]",
+        "ДИ дохода — 95 % t-интервал по повторам (та же формула на взятом в каждом повторе); «беднее» проверено парной разницей роль − источник по тем же повторам: в пределах шума — «не различимо»"
+      ]
+    }
+  }
+}

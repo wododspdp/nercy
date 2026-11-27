@@ -1,0 +1,2270 @@
+{
+ "direct": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 3
+    },
+    "route": "F"
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "FA",
+     "FB"
+    ]
+   },
+   {
+    "id": "FA",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "FB",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ],
+  "resources": [
+   {
+    "id": "r0",
+    "skills": {
+     "FA": 1,
+     "FB": 1
+    }
+   }
+  ]
+ },
+ "ownUp": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 3
+    },
+    "route": "U"
+   },
+   {
+    "id": "U",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "F",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "FA",
+     "FB"
+    ]
+   },
+   {
+    "id": "FA",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "FB",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ],
+  "resources": [
+   {
+    "id": "r0",
+    "skills": {
+     "FA": 1,
+     "FB": 1
+    }
+   }
+  ]
+ },
+ "ownUpCap0": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 3
+    },
+    "route": "U"
+   },
+   {
+    "id": "U",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "F",
+      "prob": 1
+     }
+    ],
+    "inputCap": 0
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "FA",
+     "FB"
+    ]
+   },
+   {
+    "id": "FA",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "FB",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ],
+  "resources": [
+   {
+    "id": "r0",
+    "skills": {
+     "FA": 1,
+     "FB": 1
+    }
+   }
+  ]
+ },
+ "poolUpHolderSkilled": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 3
+    },
+    "route": "P"
+   },
+   {
+    "id": "P",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "F",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "FA",
+     "FB"
+    ]
+   },
+   {
+    "id": "FA",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "FB",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ],
+  "resources": [
+   {
+    "id": "r0",
+    "skills": {
+     "P": 1,
+     "FA": 1,
+     "FB": 1
+    }
+   }
+  ]
+ },
+ "poolUp2people": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 3
+    },
+    "route": "P"
+   },
+   {
+    "id": "P",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "F",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "FA",
+     "FB"
+    ]
+   },
+   {
+    "id": "FA",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "FB",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ],
+  "resources": [
+   {
+    "id": "r0",
+    "skills": {
+     "P": 1,
+     "FA": 1,
+     "FB": 1
+    }
+   },
+   {
+    "id": "r1",
+    "skills": {
+     "P": 1
+    }
+   }
+  ]
+ },
+ "hallSubset": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 3
+    },
+    "route": "U"
+   },
+   {
+    "id": "U",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "F",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "FA",
+     "FB",
+     "FC"
+    ]
+   },
+   {
+    "id": "FA",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "FB",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "FC",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ],
+  "resources": [
+   {
+    "id": "r0",
+    "skills": {
+     "FA": 1,
+     "FB": 1
+    }
+   },
+   {
+    "id": "r1",
+    "skills": {
+     "FC": 1
+    }
+   },
+   {
+    "id": "r2",
+    "skills": {
+     "FC": 1
+    }
+   }
+  ]
+ },
+ "ownDup": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 3
+    },
+    "route": "U"
+   },
+   {
+    "id": "U",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "F",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "O",
+     "O"
+    ]
+   },
+   {
+    "id": "O",
+    "kind": "station",
+    "servers": 1,
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ]
+ },
+ "twoPeople": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 3
+    },
+    "route": "U"
+   },
+   {
+    "id": "U",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "F",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "FA",
+     "FB"
+    ]
+   },
+   {
+    "id": "FA",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "FB",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ],
+  "resources": [
+   {
+    "id": "r0",
+    "skills": {
+     "FA": 1,
+     "FB": 1
+    }
+   },
+   {
+    "id": "r1",
+    "skills": {
+     "FB": 1
+    }
+   }
+  ]
+ },
+ "bufB": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 3
+    },
+    "route": "U"
+   },
+   {
+    "id": "U",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "F",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "FA",
+     "FB"
+    ]
+   },
+   {
+    "id": "FA",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "FB",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ],
+  "resources": [
+   {
+    "id": "r0",
+    "skills": {
+     "FA": 1,
+     "FB": 1
+    }
+   }
+  ]
+ },
+ "multitask": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 3
+    },
+    "route": "U"
+   },
+   {
+    "id": "U",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "F",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "FA",
+     "FB"
+    ]
+   },
+   {
+    "id": "FA",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "FB",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ],
+  "resources": [
+   {
+    "id": "r0",
+    "skills": {
+     "FA": 1,
+     "FB": 1
+    },
+    "concurrency": 2
+   }
+  ]
+ },
+ "ownDup2": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 3
+    },
+    "route": "U"
+   },
+   {
+    "id": "U",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "F",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "O",
+     "O"
+    ]
+   },
+   {
+    "id": "O",
+    "kind": "station",
+    "servers": 2,
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ]
+ },
+ "ownDupShift": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 3
+    },
+    "route": "U"
+   },
+   {
+    "id": "U",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "F",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "O",
+     "O"
+    ]
+   },
+   {
+    "id": "O",
+    "kind": "station",
+    "servers": 1,
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ],
+    "staffing": {
+     "period": 24,
+     "steps": [
+      {
+       "until": 12,
+       "servers": 1
+      },
+      {
+       "until": 24,
+       "servers": 2
+      }
+     ]
+    }
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ]
+ },
+ "ownDupBreak": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 3
+    },
+    "route": "U"
+   },
+   {
+    "id": "U",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "F",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "O",
+     "O"
+    ]
+   },
+   {
+    "id": "O",
+    "kind": "station",
+    "servers": 1,
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ],
+    "staffing": {
+     "period": 24,
+     "steps": [
+      {
+       "until": 24,
+       "servers": 1
+      }
+     ],
+     "breaks": [
+      {
+       "from": 12,
+       "to": 13,
+       "servers": 2
+      }
+     ]
+    }
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ]
+ },
+ "fuzz224": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 1.6322502309456468
+    },
+    "route": "N0"
+   },
+   {
+    "id": "N0",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3219835797790438
+    },
+    "out": [
+     {
+      "to": "N2",
+      "prob": 0.5252449444727972
+     },
+     {
+      "to": "K",
+      "prob": 0.47475505552720276
+     }
+    ],
+    "staffedBy": "pool"
+   },
+   {
+    "id": "N1",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5527960038278252
+    },
+    "out": [
+     {
+      "to": "N4",
+      "prob": 0.5097148497356102
+     },
+     {
+      "to": "K",
+      "prob": 0.4902851502643898
+     }
+    ],
+    "staffedBy": "pool",
+    "inputCap": 0
+   },
+   {
+    "id": "N2",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.7472679081838578
+    },
+    "out": [
+     {
+      "to": "N4",
+      "prob": 0.5443116327282042
+     },
+     {
+      "to": "K",
+      "prob": 0.45568836727179585
+     }
+    ],
+    "staffedBy": "pool",
+    "inputCap": 1
+   },
+   {
+    "id": "N3",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.4461750951828435
+    },
+    "out": [
+     {
+      "to": "N4",
+      "prob": 0.501052729645744
+     },
+     {
+      "to": "K",
+      "prob": 0.498947270354256
+     }
+    ],
+    "staffedBy": "pool",
+    "inputCap": 2
+   },
+   {
+    "id": "N4",
+    "kind": "station",
+    "servers": 2,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.7512671553296968
+    },
+    "out": [
+     {
+      "to": "F",
+      "prob": 1
+     }
+    ],
+    "inputCap": 0
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "FA",
+     "FB"
+    ]
+   },
+   {
+    "id": "FA",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ],
+    "inputCap": 0
+   },
+   {
+    "id": "FB",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "service": {
+     "kind": "exponential",
+     "mean": 0.4
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "NJ",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ],
+  "resources": [
+   {
+    "id": "r0",
+    "skills": {
+     "N0": 1,
+     "N1": 1,
+     "N2": 1,
+     "N3": 1,
+     "FA": 1,
+     "NJ": 1,
+     "FB": 1
+    }
+   }
+  ]
+ },
+ "fuzz838": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 2.4528296372853218
+    },
+    "route": "N0"
+   },
+   {
+    "id": "N0",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.880523035232909
+    },
+    "out": [
+     {
+      "to": "N3",
+      "prob": 0.6161811953410506
+     },
+     {
+      "to": "K",
+      "prob": 0.38381880465894935
+     }
+    ]
+   },
+   {
+    "id": "N1",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.8557352547068149
+    },
+    "out": [
+     {
+      "to": "N3",
+      "prob": 0.6555929721565917
+     },
+     {
+      "to": "K",
+      "prob": 0.34440702784340826
+     }
+    ]
+   },
+   {
+    "id": "N2",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5082587284501642
+    },
+    "out": [
+     {
+      "to": "N3",
+      "prob": 0.6716450154548511
+     },
+     {
+      "to": "K",
+      "prob": 0.3283549845451489
+     }
+    ],
+    "staffedBy": "pool",
+    "inputCap": 2
+   },
+   {
+    "id": "N3",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3879017397295684
+    },
+    "out": [
+     {
+      "to": "N0",
+      "prob": 0.15
+     },
+     {
+      "to": "F",
+      "prob": 0.85
+     }
+    ]
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "FA",
+     "FB"
+    ]
+   },
+   {
+    "id": "FA",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ],
+    "inputCap": 0
+   },
+   {
+    "id": "FB",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "service": {
+     "kind": "exponential",
+     "mean": 0.4
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ],
+    "inputCap": 0
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "NJ",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "NJ",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ],
+  "resources": [
+   {
+    "id": "r0",
+    "skills": {
+     "N2": 1,
+     "FA": 1,
+     "NJ": 1,
+     "FB": 1
+    }
+   },
+   {
+    "id": "r1",
+    "skills": {
+     "N2": 1,
+     "NJ": 1
+    }
+   }
+  ]
+ },
+ "fuzz24": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 1.7130397704429925
+    },
+    "route": "N0"
+   },
+   {
+    "id": "N0",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3129016783554107
+    },
+    "out": [
+     {
+      "to": "N1",
+      "prob": 0.4076651661656797
+     },
+     {
+      "to": "K",
+      "prob": 0.5923348338343203
+     }
+    ],
+    "staffedBy": "pool"
+   },
+   {
+    "id": "N1",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.25742763362359256
+    },
+    "out": [
+     {
+      "to": "N3",
+      "prob": 0.4980935860425234
+     },
+     {
+      "to": "K",
+      "prob": 0.5019064139574766
+     }
+    ],
+    "staffedBy": "pool",
+    "inputCap": 1
+   },
+   {
+    "id": "N2",
+    "kind": "station",
+    "servers": 2,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.7116563526913524
+    },
+    "out": [
+     {
+      "to": "N3",
+      "prob": 0.8007178507745266
+     },
+     {
+      "to": "K",
+      "prob": 0.19928214922547338
+     }
+    ]
+   },
+   {
+    "id": "N3",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3482148553943262
+    },
+    "out": [
+     {
+      "to": "F",
+      "prob": 1
+     }
+    ],
+    "staffedBy": "pool",
+    "inputCap": 0
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "FA",
+     "FB"
+    ]
+   },
+   {
+    "id": "FA",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ],
+    "inputCap": 0
+   },
+   {
+    "id": "FB",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "service": {
+     "kind": "exponential",
+     "mean": 0.4
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ],
+    "inputCap": 0
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "NJ",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "NJ",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ],
+  "resources": [
+   {
+    "id": "r0",
+    "skills": {
+     "N0": 1,
+     "N1": 1,
+     "N3": 1,
+     "FB": 1,
+     "NJ": 1
+    },
+    "staffing": {
+     "period": 24,
+     "steps": [
+      {
+       "until": 9,
+       "servers": 0
+      },
+      {
+       "until": 18,
+       "servers": 1
+      },
+      {
+       "until": 24,
+       "servers": 0
+      }
+     ]
+    }
+   },
+   {
+    "id": "r1",
+    "skills": {
+     "N3": 1,
+     "FA": 1,
+     "NJ": 1
+    }
+   }
+  ]
+ },
+ "directOk": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 0.4
+    },
+    "route": "F"
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "FA",
+     "FB"
+    ]
+   },
+   {
+    "id": "FA",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "FB",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ],
+  "resources": [
+   {
+    "id": "r0",
+    "skills": {
+     "FA": 1,
+     "FB": 1
+    }
+   },
+   {
+    "id": "r1",
+    "skills": {
+     "FB": 1
+    }
+   }
+  ]
+ },
+ "direct_multitask": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 0.4
+    },
+    "route": "F"
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "FA",
+     "FB"
+    ]
+   },
+   {
+    "id": "FA",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "FB",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ],
+  "resources": [
+   {
+    "id": "r0",
+    "skills": {
+     "FA": 1,
+     "FB": 1
+    },
+    "concurrency": 2
+   }
+  ]
+ },
+ "direct_ownDup2": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 0.4
+    },
+    "route": "F"
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "O",
+     "O"
+    ]
+   },
+   {
+    "id": "O",
+    "kind": "station",
+    "servers": 2,
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ]
+ },
+ "direct_ownDupShift": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 0.4
+    },
+    "route": "F"
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "O",
+     "O"
+    ]
+   },
+   {
+    "id": "O",
+    "kind": "station",
+    "servers": 1,
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ],
+    "staffing": {
+     "period": 24,
+     "steps": [
+      {
+       "until": 12,
+       "servers": 1
+      },
+      {
+       "until": 24,
+       "servers": 2
+      }
+     ]
+    }
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ]
+ },
+ "direct_ownDupBreak": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 0.4
+    },
+    "route": "F"
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "O",
+     "O"
+    ]
+   },
+   {
+    "id": "O",
+    "kind": "station",
+    "servers": 1,
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ],
+    "staffing": {
+     "period": 24,
+     "steps": [
+      {
+       "until": 24,
+       "servers": 1
+      }
+     ],
+     "breaks": [
+      {
+       "from": 12,
+       "to": 13,
+       "servers": 2
+      }
+     ]
+    }
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ]
+ },
+ "direct_bufB1": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 0.4
+    },
+    "route": "F"
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "FA",
+     "FB"
+    ]
+   },
+   {
+    "id": "FA",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "FB",
+    "kind": "station",
+    "servers": 1,
+    "staffedBy": "pool",
+    "service": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ],
+    "inputCap": 1
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ],
+  "resources": [
+   {
+    "id": "r0",
+    "skills": {
+     "FA": 1,
+     "FB": 1
+    }
+   }
+  ]
+ },
+ "ownDupRule": {
+  "nodes": [
+   {
+    "id": "S",
+    "kind": "source",
+    "interarrival": {
+     "kind": "exponential",
+     "mean": 0.5
+    },
+    "route": "U"
+   },
+   {
+    "id": "U",
+    "kind": "station",
+    "servers": 1,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.3
+    },
+    "out": [
+     {
+      "to": "F",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "F",
+    "kind": "fork",
+    "branches": [
+     "O",
+     "O"
+    ]
+   },
+   {
+    "id": "O",
+    "kind": "station",
+    "servers": 1,
+    "inputCap": 0,
+    "service": {
+     "kind": "exponential",
+     "mean": 0.8
+    },
+    "out": [
+     {
+      "to": "J",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "J",
+    "kind": "join",
+    "from": "F",
+    "out": [
+     {
+      "to": "K",
+      "prob": 1
+     }
+    ]
+   },
+   {
+    "id": "K",
+    "kind": "sink"
+   }
+  ],
+  "rules": [
+   {
+    "id": "R",
+    "when": {
+     "kind": "wip",
+     "above": 1
+    },
+    "then": {
+     "kind": "staff",
+     "station": "O",
+     "add": 1
+    }
+   }
+  ]
+ }
+}

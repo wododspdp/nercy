@@ -1,0 +1,13 @@
+{
+  "about": "Записанный сценарий агента: только команды CLI. {A} — папка приёмки, {OUT} — временная папка. expect — код выхода и статус конверта (или файл результата).",
+  "steps": [
+    { "why": "черновик по описанию и замерам — проверка без прогона", "argv": ["validate", "{A}/steps/01-draft.json"], "expect": { "exit": 1, "status": "invalid", "errorCodes": ["L003_SHARES_NOT_ONE"] } },
+    { "why": "агент читает hint L003, правит долю неявок 0,2 → 0,1 (10 % из журнала записи)", "argv": ["validate", "{A}/steps/02-fixed.json"], "expect": { "exit": 0, "status": "ok", "errorCodes": [] } },
+    { "why": "достаточно ли данных для уверенного ответа", "argv": ["readiness", "{A}/steps/02-fixed.json"], "expect": { "exit": 0, "status": "ok", "confident": true } },
+    { "why": "прогон модели", "argv": ["run", "{A}/steps/02-fixed.json", "--R", "5", "--seed", "11", "--out", "{OUT}/run.json"], "expect": { "exit": 0 } },
+    { "why": "где затор и почему ждут", "argv": ["explain", "{A}/steps/02-fixed.json", "--R", "5", "--seed", "11", "--no-levers"], "expect": { "exit": 0, "status": "ok", "bottleneck": "DOC" } },
+    { "why": "вариант «шаблоны осмотра» — рычаг из пакета", "argv": ["variant", "{A}/steps/02-fixed.json", "--levers", "templates", "--out", "{OUT}/variant.json"], "expect": { "exit": 0 } },
+    { "why": "что даст вариант против базы", "argv": ["compare", "{A}/steps/02-fixed.json", "{OUT}/variant.json", "--R", "5", "--seed", "11"], "expect": { "exit": 0, "status": "ok" } },
+    { "why": "отчёт с метками и следом варианта", "argv": ["report", "{OUT}/variant.json", "--R", "5", "--seed", "11", "--names"], "expect": { "exit": 0, "status": "ok", "trailOn": "DOC.serviceMean" } }
+  ]
+}

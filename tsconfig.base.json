@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    // Ф52 п.5: ДОЛГ ЗАКРЫТ, ФЛАГ ВКЛЮЧЁН. Он ловит не мусор, а следы недоделок —
+    // и это подтвердилось трижды. Оба «подозрительных» места оказались остатками
+    // ДО починок и опасны именно как живые имена: `best` в logic/decision.ts
+    // выбирал рекомендацию до гарда деградации (BLOCKER Ф41 «срезать спрос»),
+    // `stationById` в logic/sandbox.ts проверял только станции (HIGH Ф50-Б3,
+    // человек с id «SINK» валился исключением движка). Третья находка — не мусор
+    // вовсе: sales-team case загружал профиль прихода и не сверял его ничем;
+    // теперь два независимых замера сверяются замком.
+    // Замер перед включением: apps/web 0, core 0, analytic 0, solver 0, tasks 0,
+    // proxy 0. Выключать обратно — значит снова копить это молча.
+    "noUnusedLocals": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "declaration": false,
+    "noEmit": true,
+    "types": ["node"]
+  }
+}

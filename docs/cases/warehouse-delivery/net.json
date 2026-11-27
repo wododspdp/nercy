@@ -1,0 +1,1133 @@
+{
+  "kind": "ops-architect/model-package",
+  "contractVersion": "1.0.0",
+  "manifest": {
+    "packageId": "case-warehouse-delivery",
+    "title": "Кейс универсальности: склад + доставка последней мили",
+    "createdAt": "2026-11-25T00:00:00Z",
+    "generator": {
+      "name": "docs/cases/warehouse-delivery/build-net.mjs",
+      "version": "1"
+    },
+    "hashes": {
+      "model": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "parameters": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "model": {
+    "timeUnit": "hour",
+    "source": {
+      "lambda": 12.5952,
+      "cv": 1,
+      "route": "ROUTE",
+      "classes": [
+        {
+          "id": "INB",
+          "share": 1,
+          "priority": 2,
+          "profile": {
+            "kind": "piecewise",
+            "after": "repeat",
+            "steps": [
+              {
+                "until": 8,
+                "rate": 0
+              },
+              {
+                "until": 16,
+                "rate": 0.75
+              },
+              {
+                "until": 24,
+                "rate": 0
+              },
+              {
+                "until": 32,
+                "rate": 0
+              },
+              {
+                "until": 40,
+                "rate": 0.75
+              },
+              {
+                "until": 48,
+                "rate": 0
+              },
+              {
+                "until": 56,
+                "rate": 0
+              },
+              {
+                "until": 64,
+                "rate": 0.75
+              },
+              {
+                "until": 72,
+                "rate": 0
+              },
+              {
+                "until": 80,
+                "rate": 0
+              },
+              {
+                "until": 88,
+                "rate": 0.75
+              },
+              {
+                "until": 96,
+                "rate": 0
+              },
+              {
+                "until": 104,
+                "rate": 0
+              },
+              {
+                "until": 112,
+                "rate": 0.75
+              },
+              {
+                "until": 120,
+                "rate": 0
+              },
+              {
+                "until": 128,
+                "rate": 0
+              },
+              {
+                "until": 136,
+                "rate": 0
+              },
+              {
+                "until": 144,
+                "rate": 0
+              },
+              {
+                "until": 152,
+                "rate": 0
+              },
+              {
+                "until": 160,
+                "rate": 0
+              },
+              {
+                "until": 168,
+                "rate": 0
+              }
+            ]
+          }
+        },
+        {
+          "id": "ORD_S",
+          "share": 1,
+          "priority": 2,
+          "profile": {
+            "kind": "piecewise",
+            "after": "repeat",
+            "steps": [
+              {
+                "until": 8,
+                "rate": 3.75
+              },
+              {
+                "until": 18,
+                "rate": 13.5
+              },
+              {
+                "until": 24,
+                "rate": 9.75
+              }
+            ]
+          }
+        },
+        {
+          "id": "ORD_L",
+          "share": 1,
+          "priority": 2,
+          "profile": {
+            "kind": "piecewise",
+            "after": "repeat",
+            "steps": [
+              {
+                "until": 8,
+                "rate": 1.25
+              },
+              {
+                "until": 18,
+                "rate": 4.5
+              },
+              {
+                "until": 24,
+                "rate": 3.25
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "departments": [
+      {
+        "id": "inbound",
+        "title": "Приёмка"
+      },
+      {
+        "id": "outbound",
+        "title": "Сборка и отгрузка"
+      },
+      {
+        "id": "delivery",
+        "title": "Доставка"
+      }
+    ],
+    "assets": [
+      {
+        "id": "gate",
+        "capacity": 3
+      },
+      {
+        "id": "forklift",
+        "capacity": 2
+      }
+    ],
+    "stations": [
+      {
+        "id": "ROUTE",
+        "label": "Развилка потоков (фиктивный шаг)",
+        "serviceMean": 0.001,
+        "serviceCv": 0,
+        "servers": 200,
+        "department": "outbound",
+        "out": [
+          {
+            "to": "UNLOAD",
+            "prob": 0.04,
+            "probByClass": {
+              "INB": 1,
+              "ORD_S": 0,
+              "ORD_L": 0
+            }
+          },
+          {
+            "to": "PICK_S",
+            "prob": 0.72,
+            "probByClass": {
+              "INB": 0,
+              "ORD_S": 1,
+              "ORD_L": 0
+            }
+          },
+          {
+            "to": "PICK_L",
+            "prob": 0.24,
+            "probByClass": {
+              "INB": 0,
+              "ORD_S": 0,
+              "ORD_L": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "UNLOAD",
+        "label": "Разгрузка машины у ворот",
+        "serviceMean": 0.75,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "RECV",
+            "prob": 1
+          }
+        ],
+        "needs": [
+          "gate",
+          "forklift"
+        ],
+        "department": "inbound"
+      },
+      {
+        "id": "RECV",
+        "label": "Приёмка, сверка с накладной",
+        "serviceMean": 1,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "PUT",
+            "prob": 0.92
+          },
+          {
+            "to": "DISC",
+            "prob": 0.08,
+            "tag": "расхождение с накладной"
+          }
+        ],
+        "department": "inbound"
+      },
+      {
+        "id": "DISC",
+        "label": "Разбор расхождения (старший)",
+        "serviceMean": 0.5,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "PUT",
+            "prob": 1
+          }
+        ],
+        "department": "inbound"
+      },
+      {
+        "id": "PUT",
+        "label": "Размещение в ячейки",
+        "serviceMean": 1.5,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1,
+            "tag": "размещено"
+          }
+        ],
+        "needs": [
+          "forklift"
+        ],
+        "department": "inbound"
+      },
+      {
+        "id": "PICK_S",
+        "label": "Сборка мелкого заказа",
+        "serviceMean": 0.08,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "PACK",
+            "prob": 0.97
+          },
+          {
+            "to": "SINK",
+            "prob": 0.03,
+            "tag": "нет в наличии — отмена"
+          }
+        ],
+        "department": "outbound"
+      },
+      {
+        "id": "PICK_L",
+        "label": "Сборка крупного заказа",
+        "serviceMean": 0.33,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "PACK",
+            "prob": 0.97
+          },
+          {
+            "to": "SINK",
+            "prob": 0.03,
+            "tag": "нет в наличии — отмена"
+          }
+        ],
+        "department": "outbound"
+      },
+      {
+        "id": "PACK",
+        "label": "Упаковка и маркировка",
+        "serviceMean": 0.05,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "WAVE_AM",
+            "prob": 0.5,
+            "when": {
+              "period": 24,
+              "windows": [
+                [
+                  16,
+                  10
+                ]
+              ]
+            }
+          },
+          {
+            "to": "WAVE_PM",
+            "prob": 0.5,
+            "when": {
+              "period": 24,
+              "windows": [
+                [
+                  10,
+                  16
+                ]
+              ]
+            }
+          }
+        ],
+        "department": "outbound"
+      },
+      {
+        "id": "RET",
+        "label": "Возврат недоставленного на склад",
+        "serviceMean": 0.05,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "WAVE_AM",
+            "prob": 0.85
+          },
+          {
+            "to": "SINK",
+            "prob": 0.15000000000000002,
+            "tag": "возврат отправителю"
+          }
+        ],
+        "department": "delivery",
+        "queueUntilShift": "недоставленное вечерним рейсом возвращается после 20:00 и ждёт утра — так работает склад (допущение)"
+      }
+    ],
+    "transits": [
+      {
+        "id": "WAVE_AM",
+        "label": "Утренний рейс 10:00 (ждут отправления + погрузка)",
+        "meanTime": 0.25,
+        "cv": 0.3,
+        "batch": {
+          "period": 24,
+          "offset": 10
+        },
+        "out": [
+          {
+            "to": "DELIV",
+            "prob": 1
+          }
+        ],
+        "department": "delivery"
+      },
+      {
+        "id": "WAVE_PM",
+        "label": "Вечерний рейс 16:00 (ждут отправления + погрузка)",
+        "meanTime": 0.25,
+        "cv": 0.3,
+        "batch": {
+          "period": 24,
+          "offset": 16
+        },
+        "out": [
+          {
+            "to": "DELIV",
+            "prob": 1
+          }
+        ],
+        "department": "delivery"
+      },
+      {
+        "id": "DELIV",
+        "label": "Курьер в пути до клиента",
+        "meanTime": 3,
+        "cv": 0.5,
+        "capacity": 180,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 0.9299999999999999,
+            "tag": "доставлено"
+          },
+          {
+            "to": "RET",
+            "prob": 0.07,
+            "tag": "не застали"
+          }
+        ],
+        "department": "delivery"
+      }
+    ],
+    "resources": [
+      {
+        "id": "fk1",
+        "label": "Кладовщик-водитель погрузчика 1",
+        "department": "inbound",
+        "skills": {
+          "UNLOAD": 1,
+          "RECV": 1,
+          "PUT": 1,
+          "PICK_S": 1,
+          "PICK_L": 1,
+          "PACK": 1
+        },
+        "staffing": {
+          "period": 24,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 20,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "fk2",
+        "label": "Кладовщик-водитель погрузчика 2",
+        "department": "inbound",
+        "skills": {
+          "UNLOAD": 1,
+          "RECV": 1,
+          "PUT": 1,
+          "PICK_S": 1,
+          "PICK_L": 1,
+          "PACK": 1
+        },
+        "staffing": {
+          "period": 24,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 20,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "d1",
+        "label": "Кладовщик дневной 1",
+        "department": "outbound",
+        "skills": {
+          "RECV": 1,
+          "PICK_S": 1,
+          "PICK_L": 1,
+          "PACK": 1,
+          "RET": 1
+        },
+        "staffing": {
+          "period": 24,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 20,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "d2",
+        "label": "Кладовщик дневной 2",
+        "department": "outbound",
+        "skills": {
+          "RECV": 1,
+          "PICK_S": 1,
+          "PICK_L": 1,
+          "PACK": 1,
+          "RET": 1
+        },
+        "staffing": {
+          "period": 24,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 20,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "d3",
+        "label": "Кладовщик дневной 3",
+        "department": "outbound",
+        "skills": {
+          "RECV": 1,
+          "PICK_S": 1,
+          "PICK_L": 1,
+          "PACK": 1,
+          "RET": 1
+        },
+        "staffing": {
+          "period": 24,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 20,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "n1",
+        "label": "Сборщик ночной 1",
+        "department": "outbound",
+        "skills": {
+          "PICK_S": 1,
+          "PICK_L": 1,
+          "PACK": 1
+        },
+        "staffing": {
+          "period": 24,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 1
+            },
+            {
+              "until": 20,
+              "servers": 0
+            },
+            {
+              "until": 24,
+              "servers": 1
+            }
+          ]
+        }
+      },
+      {
+        "id": "n2",
+        "label": "Сборщик ночной 2",
+        "department": "outbound",
+        "skills": {
+          "PICK_S": 1,
+          "PICK_L": 1,
+          "PACK": 1
+        },
+        "staffing": {
+          "period": 24,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 1
+            },
+            {
+              "until": 20,
+              "servers": 0
+            },
+            {
+              "until": 24,
+              "servers": 1
+            }
+          ]
+        }
+      },
+      {
+        "id": "sr",
+        "label": "Старший смены",
+        "department": "inbound",
+        "skills": {
+          "DISC": 1,
+          "RECV": 1,
+          "RET": 1
+        },
+        "staffing": {
+          "period": 24,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 20,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ]
+        }
+      }
+    ],
+    "costs": {
+      "currency": "у.е.",
+      "unitsPerWeek": 168
+    },
+    "levers": [
+      {
+        "id": "night3",
+        "label": "Третий ночной сборщик",
+        "cost": 0,
+        "ops": [
+          {
+            "hire": {
+              "id": "n3",
+              "like": "n1",
+              "hours": [
+                [
+                  20,
+                  24
+                ],
+                [
+                  0,
+                  8
+                ]
+              ],
+              "daily": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "pick_fast",
+        "label": "Адресное хранение: сборка крупного −25%",
+        "cost": 0,
+        "ops": [
+          {
+            "scale": "PICK_L.serviceMean",
+            "by": 0.75
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": {
+    "source.lambda": {
+      "value": {
+        "kind": "point",
+        "value": 12.5952
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "ориентир: сумма средних профилей классов (поток рождают профили); профили — допущение"
+    },
+    "source.cv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "при профиле cv не действует (неоднородный Пуассон) — допущение"
+    },
+    "costs.unitsPerWeek": {
+      "value": {
+        "kind": "point",
+        "value": 168
+      },
+      "source": "document",
+      "confidence": "decided",
+      "status": "confirmed",
+      "note": "единица модели — час"
+    },
+    "ROUTE.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.001
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "фиктивный шаг-развилка: 0,001 ч × 200 приборов — чтобы не задерживать (нулевое время линтер не пускает, GAPS.md)"
+    },
+    "ROUTE.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 0
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "фиктивный шаг-развилка: 0,001 ч × 200 приборов — чтобы не задерживать (нулевое время линтер не пускает, GAPS.md)"
+    },
+    "ROUTE.servers": {
+      "value": {
+        "kind": "point",
+        "value": 200
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "фиктивный шаг-развилка: 0,001 ч × 200 приборов — чтобы не задерживать (нулевое время линтер не пускает, GAPS.md)"
+    },
+    "ROUTE.to.UNLOAD": {
+      "value": {
+        "kind": "point",
+        "value": 0.04
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "фиктивная развилка: смесь долей классов (маршрут задают probByClass), не число процесса"
+    },
+    "ROUTE.to.PICK_S": {
+      "value": {
+        "kind": "point",
+        "value": 0.72
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "фиктивная развилка: смесь долей классов (маршрут задают probByClass), не число процесса"
+    },
+    "ROUTE.to.PICK_L": {
+      "value": {
+        "kind": "point",
+        "value": 0.24
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "фиктивная развилка: смесь долей классов (маршрут задают probByClass), не число процесса"
+    },
+    "UNLOAD.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.75
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого фулфилмента), НЕ замер — подменить данными склада"
+    },
+    "UNLOAD.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 (экспонента) — допущение «разброс неизвестен»"
+    },
+    "RECV.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого фулфилмента), НЕ замер — подменить данными склада"
+    },
+    "RECV.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 (экспонента) — допущение «разброс неизвестен»"
+    },
+    "RECV.to.PUT": {
+      "value": {
+        "kind": "point",
+        "value": 0.92
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого фулфилмента), НЕ замер — подменить данными склада"
+    },
+    "RECV.to.DISC": {
+      "value": {
+        "kind": "point",
+        "value": 0.08
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого фулфилмента), НЕ замер — подменить данными склада"
+    },
+    "DISC.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.5
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого фулфилмента), НЕ замер — подменить данными склада"
+    },
+    "DISC.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 (экспонента) — допущение «разброс неизвестен»"
+    },
+    "PUT.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 1.5
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого фулфилмента), НЕ замер — подменить данными склада"
+    },
+    "PUT.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 (экспонента) — допущение «разброс неизвестен»"
+    },
+    "PICK_S.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.08
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого фулфилмента), НЕ замер — подменить данными склада"
+    },
+    "PICK_S.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 (экспонента) — допущение «разброс неизвестен»"
+    },
+    "PICK_S.to.PACK": {
+      "value": {
+        "kind": "point",
+        "value": 0.97
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого фулфилмента), НЕ замер — подменить данными склада"
+    },
+    "PICK_S.to.SINK": {
+      "value": {
+        "kind": "point",
+        "value": 0.03
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого фулфилмента), НЕ замер — подменить данными склада"
+    },
+    "PICK_L.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.33
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого фулфилмента), НЕ замер — подменить данными склада"
+    },
+    "PICK_L.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 (экспонента) — допущение «разброс неизвестен»"
+    },
+    "PICK_L.to.PACK": {
+      "value": {
+        "kind": "point",
+        "value": 0.97
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого фулфилмента), НЕ замер — подменить данными склада"
+    },
+    "PICK_L.to.SINK": {
+      "value": {
+        "kind": "point",
+        "value": 0.03
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого фулфилмента), НЕ замер — подменить данными склада"
+    },
+    "PACK.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.05
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого фулфилмента), НЕ замер — подменить данными склада"
+    },
+    "PACK.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 (экспонента) — допущение «разброс неизвестен»"
+    },
+    "PACK.to.WAVE_AM": {
+      "value": {
+        "kind": "point",
+        "value": 0.5
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "ребро с окном времени: доля не действует, решает окно (рейс по часу упаковки)"
+    },
+    "PACK.to.WAVE_PM": {
+      "value": {
+        "kind": "point",
+        "value": 0.5
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "ребро с окном времени: доля не действует, решает окно (рейс по часу упаковки)"
+    },
+    "RET.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.05
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого фулфилмента), НЕ замер — подменить данными склада"
+    },
+    "RET.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 (экспонента) — допущение «разброс неизвестен»"
+    },
+    "RET.to.WAVE_AM": {
+      "value": {
+        "kind": "point",
+        "value": 0.85
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого фулфилмента), НЕ замер — подменить данными склада"
+    },
+    "RET.to.SINK": {
+      "value": {
+        "kind": "point",
+        "value": 0.15000000000000002
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого фулфилмента), НЕ замер — подменить данными склада"
+    }
+  },
+  "assumptions": [
+    {
+      "id": "a-profiles",
+      "text": "Профиль заказов по часам суток [[8,5],[18,18],[24,13]] (≈ 298 заказов/сутки), мелких 75 %, крупных 25 %. Поставки — Пн–Пт 8–16 по 0.75/ч (≈ 6 машин в день). Допущение автора кейса.",
+      "paths": [
+        "source.lambda"
+      ],
+      "origin": "agent"
+    },
+    {
+      "id": "a-shifts",
+      "text": "Смены: 2 кладовщика-водителя погрузчика, 3 дневных кладовщика и старший 8–20; 2 ночных сборщика 20–08. Выходных нет (склад 7/7). Допущение.",
+      "paths": [],
+      "origin": "agent"
+    },
+    {
+      "id": "a-assets",
+      "text": "Ворот 3, погрузчиков 2; поломок и ТО нет. Ворота держит только разгрузка (погрузка рейса — время дороги WAVE_*, ворот не занимает). Допущение + упрощение, см. GAPS.md.",
+      "paths": [],
+      "origin": "agent"
+    },
+    {
+      "id": "a-waves",
+      "text": "Рейсы в 10:00 и 16:00; погрузка 0.25 ч после отправления; курьер до клиента в среднем 3 ч (cv 0.5); мест в машинах 180 (считается в заказах, не в машинах). Недоставлено 7.000000000000001 %, из них 85 % везут повторно утренним рейсом. Допущение.",
+      "paths": [
+        "RET.to.WAVE_AM",
+        "RET.to.SINK"
+      ],
+      "origin": "agent"
+    },
+    {
+      "id": "a-stockout",
+      "text": "«Нет в наличии» — фиксированная доля 3 % на сборке; связи с приёмкой поставок нет (запас в сети не моделируется — GAPS.md). Допущение.",
+      "paths": [
+        "PICK_S.to.SINK",
+        "PICK_L.to.SINK"
+      ],
+      "origin": "agent"
+    },
+    {
+      "id": "a-units",
+      "text": "Единица потока смешанная: поставка = машина (~20 паллет), заказ = заказ. Общая пропускная и время прохода по всем классам смысла не имеют — читать по классам/шагам. Упрощение.",
+      "paths": [],
+      "origin": "agent"
+    },
+    {
+      "id": "a-route",
+      "text": "ROUTE — фиктивный шаг с нулевым временем: разводит классы на два потока (у источника один вход). Не процесс склада.",
+      "paths": [],
+      "origin": "agent"
+    }
+  ]
+}

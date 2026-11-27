@@ -1,0 +1,15 @@
+{
+  "kind": "ops-architect/inventory",
+  "version": 1,
+  "periods": 3650,
+  "warmup": 30,
+  "replications": 20,
+  "seed": 7,
+  "demand": { "kind": "poisson", "mean": 40 },
+  "leadTime": { "kind": "discrete", "values": [1, 2, 4], "probs": [0.6, 0.3, 0.1] },
+  "policy": { "kind": "sS", "s": 120, "S": 260 },
+  "shortage": "lost",
+  "shelfLife": 6,
+  "money": { "unitCost": 90, "holdingPerUnitPeriod": 2, "orderFixed": 1500, "lostPenalty": 60 },
+  "marks": { "/demand/mean": { "source": "условно", "confidence": "low" } }
+}

@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ops-architect.local/contract/funnel.schema.json",
+  "title": "Вход ops funnel (П7): B2B-воронка — этапы, конверсии, время, типы лидов, продавцы",
+  "description": "ФОРМА входа. Смысл (доли типов в сумме 1, длина конверсий типа = числу этапов, уникальность id, продавцы этапа ИЛИ общий пул) проверяет validateFunnel (apps/web/src/logic/b2b-funnel.ts) кодами E_FUNNEL_*. Время — в единицах timeUnit.",
+  "type": "object",
+  "required": [
+    "kind",
+    "leads",
+    "stages"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "const": "ops-architect/funnel"
+    },
+    "timeUnit": {
+      "type": "string",
+      "description": "подпись единицы времени (день, неделя) — в расчёт не идёт"
+    },
+    "leads": {
+      "type": "object",
+      "required": [
+        "rate"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rate": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "лидов в единицу времени"
+        },
+        "cv": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "разброс промежутков прихода (1 — пуассоновский)"
+        }
+      }
+    },
+    "stages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "work",
+          "conversion"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,23}$"
+          },
+          "label": {
+            "type": "string"
+          },
+          "work": {
+            "type": "object",
+            "required": [
+              "mean"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "mean": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "cv": {
+                "type": "number",
+                "minimum": 0,
+                "description": "разброс: 1 — экспонента (случайно), 0 — ровно, иначе гамма"
+              }
+            },
+            "description": "работа продавца на этапе (время его рук)"
+          },
+          "delay": {
+            "type": "object",
+            "required": [
+              "mean"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "mean": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "cv": {
+                "type": "number",
+                "minimum": 0,
+                "description": "разброс: 1 — экспонента (случайно), 0 — ровно, иначе гамма"
+              }
+            },
+            "description": "ожидание клиента после работы — продавца не занимает"
+          },
+          "conversion": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "доля перешедших дальше; у последнего этапа — доля выигранных"
+          },
+          "sellers": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "const": "unlimited"
+              }
+            ],
+            "description": "продавцов на этапе; при общем пуле /sellers не задаётся"
+          }
+        }
+      }
+    },
+    "sellers": {
+      "type": "object",
+      "required": [
+        "count"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "description": "общий пул продавцов на всех этапах"
+    },
+    "classes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "share"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,23}$"
+          },
+          "share": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "conversion": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "description": "свои конверсии по этапам"
+          },
+          "dealValue": {
+            "type": "number",
+            "minimum": 0,
+            "description": "выручка выигранной сделки этого типа"
+          }
+        }
+      },
+      "description": "типы лидов (качество) — классы движка"
+    },
+    "dealValue": {
+      "type": "number",
+      "minimum": 0,
+      "description": "выручка выигранной сделки по умолчанию"
+    },
+    "marks": {
+      "type": "object",
+      "description": "метки источника: JSON Pointer числа (или объекта — покрывает его числа) → {status, source?}; число без метки — допущение «условно»",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

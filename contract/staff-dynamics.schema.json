@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ops-architect.local/contract/staff-dynamics.schema.json",
+  "title": "Вход ops staff-dynamics (П7): люди в динамике — текучка, найм, разгон, отсутствие, переработки",
+  "description": "ФОРМА входа. Смысл (отпуск + больничный < 1, шаг не больше горизонта, не больше 10 000 ступеней) проверяет validateStaff (apps/web/src/logic/staff-dynamics.ts) кодами E_STAFF_*.",
+  "type": "object",
+  "required": [
+    "kind",
+    "positions",
+    "attrition",
+    "hiring",
+    "rampUp"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "const": "ops-architect/staff-dynamics"
+    },
+    "timeUnit": {
+      "type": "string"
+    },
+    "positions": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "штатных должностей N"
+    },
+    "attrition": {
+      "type": "object",
+      "required": [
+        "rate"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rate": {
+          "type": "number",
+          "minimum": 0,
+          "description": "интенсивность ухода μ на человека в единицу времени"
+        }
+      }
+    },
+    "hiring": {
+      "type": "object",
+      "required": [
+        "mean"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "mean": {
+          "type": "number",
+          "minimum": 0,
+          "description": "срок найма — задержка до замены"
+        },
+        "cv": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "rampUp": {
+      "type": "object",
+      "required": [
+        "time"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "time": {
+          "type": "number",
+          "minimum": 0,
+          "description": "за сколько новичок выходит на полную производительность"
+        },
+        "shape": {
+          "enum": [
+            "linear",
+            "step"
+          ]
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "производительность в первый день"
+        }
+      }
+    },
+    "absence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vacation": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "sick": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 1
+        }
+      }
+    },
+    "overtime": {
+      "type": "number",
+      "minimum": 0,
+      "description": "доля часов сверх нормы (0.1 = +10%)"
+    },
+    "path": {
+      "type": "object",
+      "required": [
+        "horizon",
+        "step"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "horizon": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "runs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "rounding": {
+          "enum": [
+            "round",
+            "floor"
+          ]
+        }
+      }
+    },
+    "marks": {
+      "type": "object",
+      "description": "метки источника: JSON Pointer числа (или объекта — покрывает его числа) → {status, source?}; число без метки — допущение «условно»",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

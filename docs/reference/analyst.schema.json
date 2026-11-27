@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ops-architect/exam/analyst.schema.json",
+  "title": "Решения аналитика для прогона экзамена",
+  "description": "Контракт входа: экзаменатор проверяет analyst.json по этой схеме ДО прогона. Отсутствующий список = «подтверждено: нет». Перекрёстные правила (схемой не выражаются): главный тип не входит в списки; тип не может быть одновременно ресурсом и «не случаем». Кодировка — UTF-8. Атрибут исполнителя в логе — resource.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "main_object_type"
+  ],
+  "properties": {
+    "main_object_type": {
+      "type": "string",
+      "minLength": 1,
+      "description": "главный тип объектов — поток случаев"
+    },
+    "resource_types": {
+      "$ref": "#/$defs/names",
+      "description": "типы-ресурсы (исполнители-объекты)"
+    },
+    "non_case_types": {
+      "$ref": "#/$defs/names",
+      "description": "типы «не случай» (справочники, долгоживущие)"
+    },
+    "service_accounts": {
+      "$ref": "#/$defs/names",
+      "description": "служебные учётки среди значений атрибута события resource"
+    },
+    "$schema": {
+      "type": "string",
+      "description": "служебный: ссылка на схему (игнорируется)"
+    },
+    "$comment": {
+      "type": "string",
+      "description": "служебный: комментарий (игнорируется)"
+    }
+  },
+  "$defs": {
+    "names": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  }
+}

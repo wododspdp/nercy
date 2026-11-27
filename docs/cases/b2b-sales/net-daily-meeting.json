@@ -1,0 +1,1450 @@
+{
+  "kind": "ops-architect/model-package",
+  "contractVersion": "1.0.0",
+  "manifest": {
+    "packageId": "case-b2b-sales-daily-meeting",
+    "title": "B2B-продажи: вариант «планёрка каждый день»",
+    "createdAt": "2026-11-25T00:00:00Z",
+    "generator": {
+      "name": "docs/cases/b2b-sales/build-net.mjs",
+      "version": "1"
+    },
+    "hashes": {
+      "model": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "parameters": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "model": {
+    "timeUnit": "hour",
+    "source": {
+      "lambda": 0.2679,
+      "cv": 1,
+      "route": "QUAL",
+      "patienceMean": 40,
+      "profile": {
+        "kind": "piecewise",
+        "after": "repeat",
+        "steps": [
+          {
+            "until": 9,
+            "rate": 0
+          },
+          {
+            "until": 18,
+            "rate": 1
+          },
+          {
+            "until": 24,
+            "rate": 0
+          },
+          {
+            "until": 33,
+            "rate": 0
+          },
+          {
+            "until": 42,
+            "rate": 1
+          },
+          {
+            "until": 48,
+            "rate": 0
+          },
+          {
+            "until": 57,
+            "rate": 0
+          },
+          {
+            "until": 66,
+            "rate": 1
+          },
+          {
+            "until": 72,
+            "rate": 0
+          },
+          {
+            "until": 81,
+            "rate": 0
+          },
+          {
+            "until": 90,
+            "rate": 1
+          },
+          {
+            "until": 96,
+            "rate": 0
+          },
+          {
+            "until": 105,
+            "rate": 0
+          },
+          {
+            "until": 114,
+            "rate": 1
+          },
+          {
+            "until": 120,
+            "rate": 0
+          },
+          {
+            "until": 129,
+            "rate": 0
+          },
+          {
+            "until": 138,
+            "rate": 0
+          },
+          {
+            "until": 144,
+            "rate": 0
+          },
+          {
+            "until": 153,
+            "rate": 0
+          },
+          {
+            "until": 162,
+            "rate": 0
+          },
+          {
+            "until": 168,
+            "rate": 0
+          }
+        ]
+      },
+      "classes": [
+        {
+          "id": "SMB",
+          "share": 0.7,
+          "priority": 2
+        },
+        {
+          "id": "ENT",
+          "share": 0.3,
+          "priority": 1
+        }
+      ]
+    },
+    "departments": [
+      {
+        "id": "sdr",
+        "title": "Квалификация (SDR)"
+      },
+      {
+        "id": "ae",
+        "title": "Продажи (AE)"
+      },
+      {
+        "id": "mgmt",
+        "title": "Руководитель и юрист"
+      }
+    ],
+    "stations": [
+      {
+        "id": "QUAL",
+        "label": "Квалификация лида (звонок SDR)",
+        "serviceMean": 0.5,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "DEMO_WAIT",
+            "prob": 0.455,
+            "probByClass": {
+              "SMB": 0.5,
+              "ENT": 0.35
+            }
+          },
+          {
+            "to": "SINK",
+            "prob": 0.545,
+            "probByClass": {
+              "SMB": 0.5,
+              "ENT": 0.65
+            },
+            "tag": "не квалифицирован"
+          }
+        ],
+        "department": "sdr",
+        "queueUntilShift": "лиды и сделки ждут рабочего дня — так работает отдел продаж (допущение)"
+      },
+      {
+        "id": "DEMO",
+        "label": "Демо продукта (AE)",
+        "serviceMean": 1.5,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "PROP",
+            "prob": 0.6
+          },
+          {
+            "to": "SINK",
+            "prob": 0.4,
+            "tag": "не интересно после демо"
+          }
+        ],
+        "department": "ae",
+        "queueUntilShift": "лиды и сделки ждут рабочего дня — так работает отдел продаж (допущение)"
+      },
+      {
+        "id": "PROP",
+        "label": "Подготовка КП (AE)",
+        "serviceMean": 3,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "THINK",
+            "prob": 1
+          }
+        ],
+        "department": "ae",
+        "queueUntilShift": "лиды и сделки ждут рабочего дня — так работает отдел продаж (допущение)",
+        "approval": {
+          "share": 0.5,
+          "by": "head",
+          "mean": 0.5
+        }
+      },
+      {
+        "id": "NEG",
+        "label": "Переговоры (AE)",
+        "serviceMean": 2,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "CONTRACT",
+            "prob": 0.404,
+            "probByClass": {
+              "SMB": 0.44,
+              "ENT": 0.32
+            }
+          },
+          {
+            "to": "THINK",
+            "prob": 0.2,
+            "probByClass": {
+              "SMB": 0.2,
+              "ENT": 0.2
+            },
+            "tag": "ещё один круг"
+          },
+          {
+            "to": "SINK",
+            "prob": 0.396,
+            "probByClass": {
+              "SMB": 0.36,
+              "ENT": 0.48
+            },
+            "tag": "проиграли"
+          }
+        ],
+        "department": "ae",
+        "queueUntilShift": "лиды и сделки ждут рабочего дня — так работает отдел продаж (допущение)",
+        "meeting": {
+          "share": 0.3,
+          "period": 24,
+          "at": 10,
+          "mean": 1
+        }
+      },
+      {
+        "id": "CONTRACT",
+        "label": "Договор (AE)",
+        "serviceMean": 1,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "LEGAL",
+            "prob": 0.3,
+            "probByClass": {
+              "SMB": 0,
+              "ENT": 1
+            }
+          },
+          {
+            "to": "SIGN",
+            "prob": 0.7,
+            "probByClass": {
+              "SMB": 1,
+              "ENT": 0
+            }
+          }
+        ],
+        "department": "ae",
+        "queueUntilShift": "лиды и сделки ждут рабочего дня — так работает отдел продаж (допущение)"
+      },
+      {
+        "id": "LEGAL",
+        "label": "Юрист: согласование договора (крупные)",
+        "serviceMean": 2,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "SIGN",
+            "prob": 1
+          }
+        ],
+        "department": "mgmt",
+        "queueUntilShift": "юрист на полставки (вт, чт) — договоры ждут его дня (допущение)"
+      }
+    ],
+    "transits": [
+      {
+        "id": "DEMO_WAIT",
+        "label": "Клиент выбирает время демо",
+        "meanTime": 48,
+        "cv": 0.5,
+        "out": [
+          {
+            "to": "DEMO",
+            "prob": 1
+          }
+        ],
+        "external": {
+          "party": "клиент"
+        }
+      },
+      {
+        "id": "THINK",
+        "label": "Клиент думает над КП",
+        "meanTime": 120,
+        "cv": 0.8,
+        "out": [
+          {
+            "to": "NEG",
+            "prob": 1
+          }
+        ],
+        "external": {
+          "party": "клиент"
+        }
+      },
+      {
+        "id": "SIGN",
+        "label": "Клиент подписывает",
+        "meanTime": 72,
+        "cv": 0.6,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1,
+            "tag": "выиграно"
+          }
+        ],
+        "external": {
+          "party": "клиент"
+        }
+      }
+    ],
+    "resources": [
+      {
+        "id": "sdr1",
+        "label": "SDR 1",
+        "department": "sdr",
+        "skills": {
+          "QUAL": 1
+        },
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 18,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 33,
+              "servers": 0
+            },
+            {
+              "until": 42,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 57,
+              "servers": 0
+            },
+            {
+              "until": 66,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 81,
+              "servers": 0
+            },
+            {
+              "until": 90,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 105,
+              "servers": 0
+            },
+            {
+              "until": 114,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 129,
+              "servers": 0
+            },
+            {
+              "until": 138,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 153,
+              "servers": 0
+            },
+            {
+              "until": 162,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "sdr2",
+        "label": "SDR 2",
+        "department": "sdr",
+        "skills": {
+          "QUAL": 1
+        },
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 18,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 33,
+              "servers": 0
+            },
+            {
+              "until": 42,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 57,
+              "servers": 0
+            },
+            {
+              "until": 66,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 81,
+              "servers": 0
+            },
+            {
+              "until": 90,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 105,
+              "servers": 0
+            },
+            {
+              "until": 114,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 129,
+              "servers": 0
+            },
+            {
+              "until": 138,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 153,
+              "servers": 0
+            },
+            {
+              "until": 162,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "ae1",
+        "label": "AE 1",
+        "department": "ae",
+        "skills": {
+          "DEMO": 1,
+          "PROP": 1,
+          "NEG": 1,
+          "CONTRACT": 1
+        },
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 18,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 33,
+              "servers": 0
+            },
+            {
+              "until": 42,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 57,
+              "servers": 0
+            },
+            {
+              "until": 66,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 81,
+              "servers": 0
+            },
+            {
+              "until": 90,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 105,
+              "servers": 0
+            },
+            {
+              "until": 114,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 129,
+              "servers": 0
+            },
+            {
+              "until": 138,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 153,
+              "servers": 0
+            },
+            {
+              "until": 162,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "ae2",
+        "label": "AE 2",
+        "department": "ae",
+        "skills": {
+          "DEMO": 1,
+          "PROP": 1,
+          "NEG": 1,
+          "CONTRACT": 1
+        },
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 18,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 33,
+              "servers": 0
+            },
+            {
+              "until": 42,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 57,
+              "servers": 0
+            },
+            {
+              "until": 66,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 81,
+              "servers": 0
+            },
+            {
+              "until": 90,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 105,
+              "servers": 0
+            },
+            {
+              "until": 114,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 129,
+              "servers": 0
+            },
+            {
+              "until": 138,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 153,
+              "servers": 0
+            },
+            {
+              "until": 162,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "ae3",
+        "label": "AE 3",
+        "department": "ae",
+        "skills": {
+          "DEMO": 1,
+          "PROP": 1,
+          "NEG": 1,
+          "CONTRACT": 1
+        },
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 18,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 33,
+              "servers": 0
+            },
+            {
+              "until": 42,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 57,
+              "servers": 0
+            },
+            {
+              "until": 66,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 81,
+              "servers": 0
+            },
+            {
+              "until": 90,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 105,
+              "servers": 0
+            },
+            {
+              "until": 114,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 129,
+              "servers": 0
+            },
+            {
+              "until": 138,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 153,
+              "servers": 0
+            },
+            {
+              "until": 162,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "head",
+        "label": "Руководитель продаж",
+        "department": "mgmt",
+        "skills": {
+          "NEG": 1
+        },
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 10,
+              "servers": 0
+            },
+            {
+              "until": 19,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 34,
+              "servers": 0
+            },
+            {
+              "until": 43,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 58,
+              "servers": 0
+            },
+            {
+              "until": 67,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 82,
+              "servers": 0
+            },
+            {
+              "until": 91,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 106,
+              "servers": 0
+            },
+            {
+              "until": 115,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 130,
+              "servers": 0
+            },
+            {
+              "until": 139,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 154,
+              "servers": 0
+            },
+            {
+              "until": 163,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "lawyer",
+        "label": "Юрист (полставки)",
+        "department": "mgmt",
+        "skills": {
+          "LEGAL": 1
+        },
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 10,
+              "servers": 0
+            },
+            {
+              "until": 18,
+              "servers": 0
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 34,
+              "servers": 0
+            },
+            {
+              "until": 42,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 58,
+              "servers": 0
+            },
+            {
+              "until": 66,
+              "servers": 0
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 82,
+              "servers": 0
+            },
+            {
+              "until": 90,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 106,
+              "servers": 0
+            },
+            {
+              "until": 114,
+              "servers": 0
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 130,
+              "servers": 0
+            },
+            {
+              "until": 138,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 154,
+              "servers": 0
+            },
+            {
+              "until": 162,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        }
+      }
+    ],
+    "costs": {
+      "currency": "у.е.",
+      "unitsPerWeek": 168
+    },
+    "levers": [
+      {
+        "id": "ae4",
+        "label": "Четвёртый AE",
+        "cost": 0,
+        "ops": [
+          {
+            "hire": {
+              "id": "ae4",
+              "like": "ae1",
+              "hours": [
+                [
+                  9,
+                  18
+                ],
+                [
+                  33,
+                  42
+                ],
+                [
+                  57,
+                  66
+                ],
+                [
+                  81,
+                  90
+                ],
+                [
+                  105,
+                  114
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "sdr3",
+        "label": "Третий SDR",
+        "cost": 0,
+        "ops": [
+          {
+            "hire": {
+              "id": "sdr3",
+              "like": "sdr1",
+              "hours": [
+                [
+                  9,
+                  18
+                ],
+                [
+                  33,
+                  42
+                ],
+                [
+                  57,
+                  66
+                ],
+                [
+                  81,
+                  90
+                ],
+                [
+                  105,
+                  114
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "prop_tpl",
+        "label": "Шаблон КП: подготовка −50 %",
+        "cost": 0,
+        "ops": [
+          {
+            "scale": "PROP.serviceMean",
+            "by": 0.5
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": {
+    "source.lambda": {
+      "value": {
+        "kind": "point",
+        "value": 0.2679
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "ориентир: средняя недельного профиля (Пн–Пт 9–18 по 1/ч); профиль — допущение"
+    },
+    "source.cv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "при профиле cv не действует — допущение"
+    },
+    "source.patienceMean": {
+      "value": {
+        "kind": "point",
+        "value": 40
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "терпение лида: Σ часов в наших очередях до ухода к конкуренту — допущение; в движке ОДНО на весь путь (GAPS.md)"
+    },
+    "class.SMB.share": {
+      "value": {
+        "kind": "point",
+        "value": 0.7
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого B2B-отдела), НЕ замер — подменить данными CRM"
+    },
+    "class.ENT.share": {
+      "value": {
+        "kind": "point",
+        "value": 0.3
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого B2B-отдела), НЕ замер — подменить данными CRM"
+    },
+    "costs.unitsPerWeek": {
+      "value": {
+        "kind": "point",
+        "value": 168
+      },
+      "source": "document",
+      "confidence": "decided",
+      "status": "confirmed",
+      "note": "единица модели — час"
+    },
+    "QUAL.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.5
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого B2B-отдела), НЕ замер — подменить данными CRM"
+    },
+    "QUAL.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 — допущение «разброс неизвестен»"
+    },
+    "QUAL.to.DEMO_WAIT": {
+      "value": {
+        "kind": "point",
+        "value": 0.455
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "смесь долей классов (маршрут задают probByClass) — допущение"
+    },
+    "QUAL.to.SINK": {
+      "value": {
+        "kind": "point",
+        "value": 0.545
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "смесь долей классов (маршрут задают probByClass) — допущение"
+    },
+    "DEMO.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 1.5
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого B2B-отдела), НЕ замер — подменить данными CRM"
+    },
+    "DEMO.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 — допущение «разброс неизвестен»"
+    },
+    "DEMO.to.PROP": {
+      "value": {
+        "kind": "point",
+        "value": 0.6
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого B2B-отдела), НЕ замер — подменить данными CRM"
+    },
+    "DEMO.to.SINK": {
+      "value": {
+        "kind": "point",
+        "value": 0.4
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого B2B-отдела), НЕ замер — подменить данными CRM"
+    },
+    "PROP.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 3
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого B2B-отдела), НЕ замер — подменить данными CRM"
+    },
+    "PROP.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 — допущение «разброс неизвестен»"
+    },
+    "NEG.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 2
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого B2B-отдела), НЕ замер — подменить данными CRM"
+    },
+    "NEG.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 — допущение «разброс неизвестен»"
+    },
+    "NEG.to.CONTRACT": {
+      "value": {
+        "kind": "point",
+        "value": 0.404
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "смесь долей классов (маршрут задают probByClass) — допущение"
+    },
+    "NEG.to.THINK": {
+      "value": {
+        "kind": "point",
+        "value": 0.2
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "смесь долей классов (маршрут задают probByClass) — допущение"
+    },
+    "NEG.to.SINK": {
+      "value": {
+        "kind": "point",
+        "value": 0.396
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "смесь долей классов (маршрут задают probByClass) — допущение"
+    },
+    "CONTRACT.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого B2B-отдела), НЕ замер — подменить данными CRM"
+    },
+    "CONTRACT.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 — допущение «разброс неизвестен»"
+    },
+    "CONTRACT.to.LEGAL": {
+      "value": {
+        "kind": "point",
+        "value": 0.3
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "смесь долей классов (маршрут задают probByClass) — допущение"
+    },
+    "CONTRACT.to.SIGN": {
+      "value": {
+        "kind": "point",
+        "value": 0.7
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "смесь долей классов (маршрут задают probByClass) — допущение"
+    },
+    "LEGAL.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 2
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для небольшого B2B-отдела), НЕ замер — подменить данными CRM"
+    },
+    "LEGAL.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 — допущение «разброс неизвестен»"
+    }
+  },
+  "assumptions": [
+    {
+      "id": "a-leads",
+      "text": "Лиды Пн–Пт 9–18 по 1/ч (≈ 45 в неделю), крупных (ENT) 30 %, приоритет крупных в очередях. Допущение.",
+      "paths": [
+        "source.lambda",
+        "class.ENT.share"
+      ],
+      "origin": "agent"
+    },
+    {
+      "id": "a-team",
+      "text": "2 SDR, 3 AE (9–18), руководитель продаж 10–19 (согласует 50 % КП по 0,5 ч, ведёт переговоры), юрист на полставки вт и чт 10–18. Допущение.",
+      "paths": [],
+      "origin": "agent"
+    },
+    {
+      "id": "a-client",
+      "text": "Ожидание клиента — дороги: выбирает время демо 48 ч, думает над КП 120 ч (cv 0.8), подписывает 72 ч. Календарные часы, выходные не исключаются. Допущение.",
+      "paths": [],
+      "origin": "agent"
+    },
+    {
+      "id": "a-conv",
+      "text": "Конверсии: квалификация SMB 0.5 / ENT 0.35; демо → КП 0.6; переговоры: 20 % — ещё круг, иначе выигрыш SMB 0.55 / ENT 0.4. Конверсия НЕ зависит от скорости ответа (кроме ухода по терпению). Допущение.",
+      "paths": [
+        "QUAL.to.DEMO_WAIT",
+        "NEG.to.CONTRACT"
+      ],
+      "origin": "agent"
+    },
+    {
+      "id": "a-meeting",
+      "text": "Планёрка понедельник 10:00: 30 % сделок после переговоров ждут её решения (скидка, нестандартные условия), решение через 1 ч. Допущение.",
+      "paths": [],
+      "origin": "agent"
+    },
+    {
+      "id": "a-value",
+      "text": "Цена сделки по типу клиента не задана: контракт хранит одну выручку на заявку (costs.revenuePerUnit) — деньги воронки в сети не считаются (GAPS.md). В funnel.json — dealValue по типу.",
+      "paths": [],
+      "origin": "agent"
+    },
+    {
+      "id": "a-daily",
+      "text": "Вариант: планёрка каждый день в 10:00 (в выходные тоже — календаря у планёрки нет, GAPS.md).",
+      "paths": [],
+      "origin": "agent"
+    }
+  ]
+}

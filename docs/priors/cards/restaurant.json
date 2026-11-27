@@ -1,0 +1,21 @@
+{
+ "kind": "ops-architect/prior-case",
+ "version": 1,
+ "caseId": "case-restaurant",
+ "industry": "restaurant",
+ "origin": "synthetic",
+ "model": "../../cases/restaurant/model.json",
+ "stepTypes": {
+  "HOST": "host",
+  "ORDER": "order-taking",
+  "HOT": "hot-kitchen",
+  "COLD": "cold-kitchen",
+  "BAR": "bar",
+  "SERVE": "serving",
+  "EAT": "dining",
+  "BILL": "checkout",
+  "CLEAN": "table-reset",
+  "PACK": "packing",
+  "RIDE": "courier-trip"
+ }
+}

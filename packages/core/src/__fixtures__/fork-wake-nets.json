@@ -1,0 +1,2121 @@
+{
+"fuzz52": {
+"nodes": [
+{
+"id": "S",
+"kind": "source",
+"interarrival": {
+"kind": "exponential",
+"mean": 2.4655706064775584
+},
+"route": "N0"
+},
+{
+"id": "N0",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.2108407075982541
+},
+"out": [
+{
+"to": "N1",
+"prob": 0.42899694605730476
+},
+{
+"to": "K",
+"prob": 0.5710030539426952
+}
+],
+"staffedBy": "pool",
+"inputCap": 1
+},
+{
+"id": "N1",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.5654254276305437
+},
+"out": [
+{
+"to": "N0",
+"prob": 0.15
+},
+{
+"to": "F",
+"prob": 0.85
+}
+],
+"staffedBy": "pool",
+"inputCap": 0
+},
+{
+"id": "F",
+"kind": "fork",
+"branches": [
+"FA",
+"FB"
+]
+},
+{
+"id": "FA",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+],
+"inputCap": 0
+},
+{
+"id": "FB",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.4
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+],
+"inputCap": 0
+},
+{
+"id": "J",
+"kind": "join",
+"from": "F",
+"out": [
+{
+"to": "NJ",
+"prob": 1
+}
+]
+},
+{
+"id": "NJ",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"inputCap": 0,
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "K",
+"prob": 1
+}
+]
+},
+{
+"id": "K",
+"kind": "sink"
+}
+],
+"resources": [
+{
+"id": "r0",
+"skills": {
+"N1": 1,
+"FB": 1
+}
+},
+{
+"id": "r1",
+"skills": {
+"N1": 1,
+"FA": 1,
+"FB": 1,
+"NJ": 1
+},
+"staffing": {
+"period": 24,
+"steps": [
+{
+"until": 9,
+"servers": 0
+},
+{
+"until": 18,
+"servers": 1
+},
+{
+"until": 24,
+"servers": 0
+}
+]
+}
+},
+{
+"id": "r2",
+"skills": {
+"N0": 1,
+"N1": 1,
+"FB": 1,
+"NJ": 1
+}
+}
+]
+},
+"fuzz176": {
+"nodes": [
+{
+"id": "S",
+"kind": "source",
+"interarrival": {
+"kind": "exponential",
+"mean": 2.0804708410985766
+},
+"route": "N0"
+},
+{
+"id": "N0",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.4359453610377386
+},
+"out": [
+{
+"to": "N3",
+"prob": 0.4553849644493312
+},
+{
+"to": "K",
+"prob": 0.5446150355506688
+}
+],
+"staffedBy": "pool",
+"inputCap": 0,
+"needs": [
+"room"
+]
+},
+{
+"id": "N1",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.3271725717931986
+},
+"out": [
+{
+"to": "N2",
+"prob": 0.5824523374671117
+},
+{
+"to": "K",
+"prob": 0.41754766253288833
+}
+],
+"staffedBy": "pool",
+"needs": [
+"room"
+]
+},
+{
+"id": "N2",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.4285702660679817
+},
+"out": [
+{
+"to": "N4",
+"prob": 0.5062063872814179
+},
+{
+"to": "K",
+"prob": 0.49379361271858213
+}
+],
+"staffedBy": "pool",
+"inputCap": 0
+},
+{
+"id": "N3",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.525256229029037
+},
+"out": [
+{
+"to": "N4",
+"prob": 0.8730800662655384
+},
+{
+"to": "K",
+"prob": 0.12691993373446164
+}
+],
+"staffedBy": "pool",
+"inputCap": 1,
+"needs": [
+"room"
+]
+},
+{
+"id": "N4",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.543107506306842
+},
+"out": [
+{
+"to": "F",
+"prob": 1
+}
+],
+"staffedBy": "pool",
+"inputCap": 0
+},
+{
+"id": "F",
+"kind": "fork",
+"branches": [
+"FA",
+"FB"
+]
+},
+{
+"id": "FA",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+],
+"inputCap": 0
+},
+{
+"id": "FB",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.4
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+],
+"inputCap": 0
+},
+{
+"id": "J",
+"kind": "join",
+"from": "F",
+"out": [
+{
+"to": "NJ",
+"prob": 1
+}
+]
+},
+{
+"id": "NJ",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"inputCap": 0,
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "K",
+"prob": 1
+}
+]
+},
+{
+"id": "K",
+"kind": "sink"
+}
+],
+"resources": [
+{
+"id": "r0",
+"skills": {
+"N4": 1,
+"FA": 1,
+"FB": 1,
+"NJ": 1
+}
+},
+{
+"id": "r1",
+"skills": {
+"N0": 1,
+"N1": 1,
+"N2": 1,
+"N3": 1,
+"N4": 1,
+"FB": 1,
+"NJ": 1
+},
+"staffing": {
+"period": 24,
+"steps": [
+{
+"until": 9,
+"servers": 0
+},
+{
+"until": 18,
+"servers": 1
+},
+{
+"until": 24,
+"servers": 0
+}
+]
+}
+},
+{
+"id": "r2",
+"skills": {
+"N0": 1,
+"N1": 1,
+"N3": 1,
+"FA": 1,
+"FB": 1
+}
+}
+],
+"assets": [
+{
+"id": "room",
+"capacity": 1
+}
+]
+},
+"fuzz206": {
+"nodes": [
+{
+"id": "S",
+"kind": "source",
+"interarrival": {
+"kind": "exponential",
+"mean": 1.7965492603369058
+},
+"route": "N0",
+"classes": [
+{
+"id": "a",
+"share": 0.3,
+"priority": 1
+},
+{
+"id": "b",
+"share": 0.7,
+"priority": 2
+}
+]
+},
+{
+"id": "N0",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.6838849675608798
+},
+"out": [
+{
+"to": "N2",
+"prob": 0.48085451484657826
+},
+{
+"to": "K",
+"prob": 0.5191454851534217
+}
+],
+"staffedBy": "pool",
+"needs": [
+"room"
+]
+},
+{
+"id": "N1",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.7469974812120199
+},
+"out": [
+{
+"to": "N2",
+"prob": 0.8270546037005261
+},
+{
+"to": "K",
+"prob": 0.17294539629947392
+}
+],
+"staffedBy": "pool",
+"inputCap": 1,
+"needs": [
+"room"
+]
+},
+{
+"id": "N2",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.7941105920355767
+},
+"out": [
+{
+"to": "N3",
+"prob": 0.6161188662284985
+},
+{
+"to": "K",
+"prob": 0.38388113377150146
+}
+],
+"staffedBy": "pool",
+"inputCap": 1,
+"needs": [
+"room"
+]
+},
+{
+"id": "N3",
+"kind": "station",
+"servers": 2,
+"service": {
+"kind": "exponential",
+"mean": 0.3118169742170721
+},
+"out": [
+{
+"to": "F",
+"prob": 1
+}
+]
+},
+{
+"id": "F",
+"kind": "fork",
+"branches": [
+"FA",
+"FB"
+]
+},
+{
+"id": "FA",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+]
+},
+{
+"id": "FB",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.4
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+],
+"inputCap": 0
+},
+{
+"id": "J",
+"kind": "join",
+"from": "F",
+"out": [
+{
+"to": "NJ",
+"prob": 1
+}
+]
+},
+{
+"id": "NJ",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"inputCap": 0,
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "K",
+"prob": 1
+}
+]
+},
+{
+"id": "K",
+"kind": "sink"
+}
+],
+"resources": [
+{
+"id": "r0",
+"skills": {
+"N0": 1,
+"N1": 1,
+"N2": 1,
+"FA": 1,
+"NJ": 1
+},
+"concurrency": 2
+},
+{
+"id": "r1",
+"skills": {
+"N0": 1,
+"N2": 1,
+"FB": 1
+},
+"concurrency": 2
+}
+],
+"assets": [
+{
+"id": "room",
+"capacity": 2
+}
+]
+},
+"corpus590": {
+"nodes": [
+{
+"id": "SRC",
+"kind": "source",
+"interarrival": {
+"kind": "exponential",
+"mean": 0.8548764586448669
+},
+"route": "N0"
+},
+{
+"id": "N0",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.269591760635376
+},
+"out": [
+{
+"to": "F",
+"prob": 1
+}
+]
+},
+{
+"id": "N1",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.20963230133056643
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+],
+"inputCap": 1,
+"staffedBy": "pool"
+},
+{
+"id": "N2",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.24506349563598634
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+],
+"inputCap": 0,
+"staffedBy": "pool",
+"needs": [
+"room"
+]
+},
+{
+"id": "N3",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.9702884886413814
+},
+"out": [
+{
+"to": "K",
+"prob": 1
+}
+],
+"staffedBy": "pool",
+"needs": [
+"room"
+]
+},
+{
+"id": "F",
+"kind": "fork",
+"branches": [
+"N1",
+"N2"
+]
+},
+{
+"id": "J",
+"kind": "join",
+"from": "F",
+"out": [
+{
+"to": "K",
+"prob": 1
+}
+]
+},
+{
+"id": "K",
+"kind": "sink"
+}
+],
+"resources": [
+{
+"id": "R0",
+"skills": {
+"N1": 0.9542821645736694,
+"N3": 0.9208869189023972
+},
+"staffing": {
+"period": 24,
+"steps": [
+{
+"until": 9,
+"servers": 0
+},
+{
+"until": 18,
+"servers": 1
+},
+{
+"until": 24,
+"servers": 0
+}
+]
+}
+},
+{
+"id": "R1",
+"skills": {
+"N1": 1.801048219203949,
+"N2": 0.5495752692222595
+}
+}
+],
+"assets": [
+{
+"id": "room",
+"capacity": 2
+}
+]
+},
+"fuzz231": {
+"nodes": [
+{
+"id": "S",
+"kind": "source",
+"interarrival": {
+"kind": "exponential",
+"mean": 2.455210180208087
+},
+"route": "N0",
+"classes": [
+{
+"id": "a",
+"share": 0.3,
+"priority": 1
+},
+{
+"id": "b",
+"share": 0.7,
+"priority": 2
+}
+]
+},
+{
+"id": "N0",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.7180604542139917
+},
+"out": [
+{
+"to": "N1",
+"prob": 0.8136350826593116
+},
+{
+"to": "K",
+"prob": 0.18636491734068839
+}
+],
+"staffedBy": "pool",
+"needs": [
+"room"
+]
+},
+{
+"id": "N1",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.24462502247188242
+},
+"out": [
+{
+"to": "N2",
+"prob": 0.6684689997695387
+},
+{
+"to": "K",
+"prob": 0.33153100023046134
+}
+],
+"inputCap": 2,
+"needs": [
+"room"
+],
+"staffing": {
+"period": 24,
+"steps": [
+{
+"until": 8,
+"servers": 0
+},
+{
+"until": 20,
+"servers": 1
+},
+{
+"until": 24,
+"servers": 0
+}
+]
+}
+},
+{
+"id": "N2",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.7878659305395559
+},
+"out": [
+{
+"to": "N0",
+"prob": 0.15
+},
+{
+"to": "N3",
+"prob": 0.6165727087273263
+},
+{
+"to": "K",
+"prob": 0.2334272912726737
+}
+],
+"staffedBy": "pool",
+"inputCap": 1
+},
+{
+"id": "N3",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.3472047296119854
+},
+"out": [
+{
+"to": "N1",
+"prob": 0.15
+},
+{
+"to": "F",
+"prob": 0.85
+}
+],
+"needs": [
+"room"
+]
+},
+{
+"id": "F",
+"kind": "fork",
+"branches": [
+"FA",
+"FB"
+]
+},
+{
+"id": "FA",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+],
+"inputCap": 0
+},
+{
+"id": "FB",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.4
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+],
+"needs": [
+"room"
+]
+},
+{
+"id": "J",
+"kind": "join",
+"from": "F",
+"out": [
+{
+"to": "NJ",
+"prob": 1
+}
+]
+},
+{
+"id": "NJ",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"inputCap": 0,
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "K",
+"prob": 1
+}
+]
+},
+{
+"id": "K",
+"kind": "sink"
+}
+],
+"resources": [
+{
+"id": "r0",
+"skills": {
+"N0": 1,
+"N2": 1,
+"FB": 1,
+"FA": 1,
+"NJ": 1
+},
+"concurrency": 2
+}
+],
+"assets": [
+{
+"id": "room",
+"capacity": 2
+}
+]
+},
+"fuzz18": {
+"nodes": [
+{
+"id": "S",
+"kind": "source",
+"interarrival": {
+"kind": "exponential",
+"mean": 2.1033459754660724
+},
+"route": "N0",
+"classes": [
+{
+"id": "a",
+"share": 0.3,
+"priority": 1
+},
+{
+"id": "b",
+"share": 0.7,
+"priority": 2
+}
+]
+},
+{
+"id": "N0",
+"kind": "station",
+"servers": 2,
+"service": {
+"kind": "exponential",
+"mean": 0.7740620185621083
+},
+"out": [
+{
+"to": "N1",
+"prob": 0.40766212306916716
+},
+{
+"to": "K",
+"prob": 0.5923378769308328
+}
+],
+"inputCap": 1
+},
+{
+"id": "N1",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.8348077564965932
+},
+"out": [
+{
+"to": "N0",
+"prob": 0.15
+},
+{
+"to": "F",
+"prob": 0.85
+}
+],
+"staffedBy": "pool"
+},
+{
+"id": "F",
+"kind": "fork",
+"branches": [
+"FA",
+"FB"
+]
+},
+{
+"id": "FA",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+]
+},
+{
+"id": "FB",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.4
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+],
+"inputCap": 0
+},
+{
+"id": "J",
+"kind": "join",
+"from": "F",
+"out": [
+{
+"to": "K",
+"prob": 1
+}
+]
+},
+{
+"id": "NJ",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"inputCap": 0,
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "K",
+"prob": 1
+}
+]
+},
+{
+"id": "K",
+"kind": "sink"
+}
+],
+"resources": [
+{
+"id": "r0",
+"skills": {
+"N1": 1,
+"FA": 1,
+"FB": 1,
+"NJ": 1
+},
+"concurrency": 2
+}
+]
+},
+"fuzz300": {
+"nodes": [
+{
+"id": "S",
+"kind": "source",
+"interarrival": {
+"kind": "exponential",
+"mean": 1.308719873148948
+},
+"route": "N0",
+"patience": {
+"kind": "exponential",
+"mean": 28.32030490739271
+},
+"classes": [
+{
+"id": "a",
+"share": 0.3,
+"priority": 1
+},
+{
+"id": "b",
+"share": 0.7,
+"priority": 2
+}
+]
+},
+{
+"id": "N0",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.6140855047618969
+},
+"out": [
+{
+"to": "N1",
+"prob": 0.5864404875086621
+},
+{
+"to": "K",
+"prob": 0.41355951249133793
+}
+],
+"staffedBy": "pool"
+},
+{
+"id": "N1",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.3368075502803549
+},
+"out": [
+{
+"to": "N0",
+"prob": 0.15
+},
+{
+"to": "N2",
+"prob": 0.6975711690587922
+},
+{
+"to": "K",
+"prob": 0.15242883094120774
+}
+],
+"staffedBy": "pool",
+"inputCap": 0
+},
+{
+"id": "N2",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.4928422144381329
+},
+"out": [
+{
+"to": "F",
+"prob": 1
+}
+],
+"staffedBy": "pool"
+},
+{
+"id": "F",
+"kind": "fork",
+"branches": [
+"FA",
+"FB"
+]
+},
+{
+"id": "FA",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+],
+"inputCap": 0
+},
+{
+"id": "FB",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.4
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+]
+},
+{
+"id": "J",
+"kind": "join",
+"from": "F",
+"out": [
+{
+"to": "NJ",
+"prob": 1
+}
+]
+},
+{
+"id": "NJ",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"inputCap": 0,
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "K",
+"prob": 1
+}
+]
+},
+{
+"id": "K",
+"kind": "sink"
+}
+],
+"resources": [
+{
+"id": "r0",
+"skills": {
+"N1": 1,
+"N2": 1,
+"N0": 1,
+"FA": 1,
+"FB": 1,
+"NJ": 1
+},
+"staffing": {
+"period": 24,
+"steps": [
+{
+"until": 9,
+"servers": 0
+},
+{
+"until": 18,
+"servers": 1
+},
+{
+"until": 24,
+"servers": 0
+}
+]
+},
+"concurrency": 2
+}
+]
+},
+"fuzz281": {
+"nodes": [
+{
+"id": "S",
+"kind": "source",
+"interarrival": {
+"kind": "exponential",
+"mean": 1.361153140384704
+},
+"route": "N0",
+"classes": [
+{
+"id": "a",
+"share": 0.3,
+"priority": 1
+},
+{
+"id": "b",
+"share": 0.7,
+"priority": 2
+}
+]
+},
+{
+"id": "N0",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.8797331205336376
+},
+"out": [
+{
+"to": "N1",
+"prob": 0.5812804294750095
+},
+{
+"to": "K",
+"prob": 0.41871957052499054
+}
+],
+"staffedBy": "pool",
+"inputCap": 0
+},
+{
+"id": "N1",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.6803948025917634
+},
+"out": [
+{
+"to": "F",
+"prob": 1
+}
+],
+"staffedBy": "pool",
+"inputCap": 0
+},
+{
+"id": "F",
+"kind": "fork",
+"branches": [
+"FA",
+"FB"
+]
+},
+{
+"id": "FA",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+]
+},
+{
+"id": "FB",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.4
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+],
+"inputCap": 0
+},
+{
+"id": "J",
+"kind": "join",
+"from": "F",
+"out": [
+{
+"to": "K",
+"prob": 1
+}
+]
+},
+{
+"id": "NJ",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"inputCap": 0,
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "K",
+"prob": 1
+}
+]
+},
+{
+"id": "K",
+"kind": "sink"
+}
+],
+"resources": [
+{
+"id": "r0",
+"skills": {
+"N0": 1,
+"FA": 1,
+"FB": 1,
+"NJ": 1
+},
+"concurrency": 2
+},
+{
+"id": "r1",
+"skills": {
+"N0": 1,
+"N1": 1,
+"FA": 1
+},
+"concurrency": 2
+},
+{
+"id": "r2",
+"skills": {
+"N0": 1,
+"FA": 1,
+"FB": 1
+},
+"concurrency": 2
+}
+]
+},
+"fuzz101": {
+"nodes": [
+{
+"id": "S",
+"kind": "source",
+"interarrival": {
+"kind": "exponential",
+"mean": 1.7682873459532857
+},
+"route": "N0",
+"classes": [
+{
+"id": "a",
+"share": 0.3,
+"priority": 1
+},
+{
+"id": "b",
+"share": 0.7,
+"priority": 2
+}
+]
+},
+{
+"id": "N0",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.24463843894191087
+},
+"out": [
+{
+"to": "N1",
+"prob": 0.63289932415355
+},
+{
+"to": "K",
+"prob": 0.36710067584645
+}
+],
+"staffedBy": "pool",
+"needs": [
+"room"
+]
+},
+{
+"id": "N1",
+"kind": "station",
+"servers": 2,
+"service": {
+"kind": "exponential",
+"mean": 0.6037834984483197
+},
+"out": [
+{
+"to": "N2",
+"prob": 0.48652834675740453
+},
+{
+"to": "K",
+"prob": 0.5134716532425955
+}
+]
+},
+{
+"id": "N2",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.4015762915369123
+},
+"out": [
+{
+"to": "N0",
+"prob": 0.15
+},
+{
+"to": "F",
+"prob": 0.85
+}
+],
+"needs": [
+"room"
+]
+},
+{
+"id": "F",
+"kind": "fork",
+"branches": [
+"FA",
+"FB"
+]
+},
+{
+"id": "FA",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+]
+},
+{
+"id": "FB",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.4
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+]
+},
+{
+"id": "J",
+"kind": "join",
+"from": "F",
+"out": [
+{
+"to": "NJ",
+"prob": 1
+}
+]
+},
+{
+"id": "NJ",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"inputCap": 0,
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "K",
+"prob": 1
+}
+]
+},
+{
+"id": "K",
+"kind": "sink"
+}
+],
+"resources": [
+{
+"id": "r0",
+"skills": {
+"N0": 1,
+"FA": 1,
+"NJ": 1
+},
+"concurrency": 2
+},
+{
+"id": "r1",
+"skills": {
+"N0": 1,
+"FA": 1,
+"FB": 1,
+"NJ": 1
+},
+"concurrency": 2
+}
+],
+"assets": [
+{
+"id": "room",
+"capacity": 1
+}
+]
+},
+"fuzz94": {
+"nodes": [
+{
+"id": "S",
+"kind": "source",
+"interarrival": {
+"kind": "exponential",
+"mean": 1.2210096984170378
+},
+"route": "N0",
+"classes": [
+{
+"id": "a",
+"share": 0.3,
+"priority": 1
+},
+{
+"id": "b",
+"share": 0.7,
+"priority": 2
+}
+]
+},
+{
+"id": "N0",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.3850086028687656
+},
+"out": [
+{
+"to": "N2",
+"prob": 0.480423298641108
+},
+{
+"to": "K",
+"prob": 0.519576701358892
+}
+],
+"inputCap": 0
+},
+{
+"id": "N1",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.8759564242325724
+},
+"out": [
+{
+"to": "N2",
+"prob": 0.48548395161051305
+},
+{
+"to": "K",
+"prob": 0.514516048389487
+}
+],
+"staffedBy": "pool",
+"inputCap": 1,
+"needs": [
+"room"
+]
+},
+{
+"id": "N2",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.6311044750502333
+},
+"out": [
+{
+"to": "F",
+"prob": 1
+}
+],
+"staffedBy": "pool"
+},
+{
+"id": "F",
+"kind": "fork",
+"branches": [
+"FA",
+"FB"
+]
+},
+{
+"id": "FA",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+]
+},
+{
+"id": "FB",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.4
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+],
+"inputCap": 0
+},
+{
+"id": "J",
+"kind": "join",
+"from": "F",
+"out": [
+{
+"to": "K",
+"prob": 1
+}
+]
+},
+{
+"id": "NJ",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"inputCap": 0,
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "K",
+"prob": 1
+}
+]
+},
+{
+"id": "K",
+"kind": "sink"
+}
+],
+"resources": [
+{
+"id": "r0",
+"skills": {
+"N1": 1,
+"N2": 1,
+"FA": 1
+}
+},
+{
+"id": "r1",
+"skills": {
+"N1": 1,
+"N2": 1,
+"FB": 1,
+"NJ": 1
+}
+}
+],
+"assets": [
+{
+"id": "room",
+"capacity": 2
+}
+]
+},
+"fuzz55": {
+"nodes": [
+{
+"id": "S",
+"kind": "source",
+"interarrival": {
+"kind": "exponential",
+"mean": 2.0535655433312057
+},
+"route": "N0",
+"classes": [
+{
+"id": "a",
+"share": 0.3,
+"priority": 1
+},
+{
+"id": "b",
+"share": 0.7,
+"priority": 2
+}
+]
+},
+{
+"id": "N0",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.22101150993257762
+},
+"out": [
+{
+"to": "N1",
+"prob": 0.8489161068340764
+},
+{
+"to": "K",
+"prob": 0.15108389316592363
+}
+],
+"staffedBy": "pool",
+"needs": [
+"room"
+]
+},
+{
+"id": "N1",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.45222177952528
+},
+"out": [
+{
+"to": "N0",
+"prob": 0.15
+},
+{
+"to": "N2",
+"prob": 0.5620135660318192
+},
+{
+"to": "K",
+"prob": 0.2879864339681808
+}
+],
+"staffedBy": "pool",
+"inputCap": 1,
+"needs": [
+"room"
+]
+},
+{
+"id": "N2",
+"kind": "station",
+"servers": 2,
+"service": {
+"kind": "exponential",
+"mean": 0.2809829595033079
+},
+"out": [
+{
+"to": "N1",
+"prob": 0.15
+},
+{
+"to": "N3",
+"prob": 0.7233141486276873
+},
+{
+"to": "K",
+"prob": 0.1266858513723127
+}
+],
+"inputCap": 1,
+"needs": [
+"room"
+]
+},
+{
+"id": "N3",
+"kind": "station",
+"servers": 1,
+"service": {
+"kind": "exponential",
+"mean": 0.496421556500718
+},
+"out": [
+{
+"to": "F",
+"prob": 1
+}
+],
+"staffedBy": "pool",
+"inputCap": 0,
+"needs": [
+"room"
+]
+},
+{
+"id": "F",
+"kind": "fork",
+"branches": [
+"FA",
+"FB"
+]
+},
+{
+"id": "FA",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+],
+"inputCap": 0
+},
+{
+"id": "FB",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"service": {
+"kind": "exponential",
+"mean": 0.4
+},
+"out": [
+{
+"to": "J",
+"prob": 1
+}
+]
+},
+{
+"id": "J",
+"kind": "join",
+"from": "F",
+"out": [
+{
+"to": "NJ",
+"prob": 1
+}
+]
+},
+{
+"id": "NJ",
+"kind": "station",
+"servers": 1,
+"staffedBy": "pool",
+"inputCap": 0,
+"service": {
+"kind": "exponential",
+"mean": 0.3
+},
+"out": [
+{
+"to": "K",
+"prob": 1
+}
+]
+},
+{
+"id": "K",
+"kind": "sink"
+}
+],
+"resources": [
+{
+"id": "r0",
+"skills": {
+"N0": 1,
+"N3": 1,
+"FA": 1,
+"NJ": 1,
+"FB": 1
+},
+"concurrency": 2
+},
+{
+"id": "r1",
+"skills": {
+"N0": 1,
+"N1": 1,
+"N3": 1,
+"NJ": 1
+},
+"concurrency": 2
+}
+],
+"assets": [
+{
+"id": "room",
+"capacity": 1
+}
+]
+}
+}

@@ -1,0 +1,83 @@
+{
+  "kind": "ops-architect/sandbox-net",
+  "version": 1,
+  "net": {
+    "source": {
+      "lambda": 1,
+      "cv": 1,
+      "classes": [
+        {
+          "id": "P",
+          "share": 0.5,
+          "priority": 1
+        },
+        {
+          "id": "R",
+          "share": 0.5,
+          "priority": 1
+        }
+      ]
+    },
+    "stations": [
+      {
+        "id": "GATE",
+        "label": "Приём",
+        "serviceMean": 0.1,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "ACT",
+            "prob": 0.5
+          },
+          {
+            "to": "SKIP",
+            "prob": 0.5
+          }
+        ]
+      },
+      {
+        "id": "ACT",
+        "label": "С актом",
+        "serviceMean": 0.25,
+        "serviceCv": 1,
+        "servers": 2,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1
+          }
+        ]
+      },
+      {
+        "id": "SKIP",
+        "label": "Без акта",
+        "serviceMean": 0.25,
+        "serviceCv": 1,
+        "servers": 2,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1
+          }
+        ]
+      }
+    ],
+    "resources": [
+      {
+        "id": "Аня",
+        "skills": {
+          "GATE": 1
+        }
+      },
+      {
+        "id": "Боря",
+        "skills": {
+          "GATE": 1
+        }
+      }
+    ]
+  },
+  "positions": {}
+}

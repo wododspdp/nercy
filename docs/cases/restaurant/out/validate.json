@@ -1,0 +1,203 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops validate",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "model.json",
+    "input": "package"
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/0",
+      "text": "«HOST»: станция «HOST» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/3",
+      "text": "«COLD»: станция «COLD» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/4",
+      "text": "«BAR»: станция «BAR» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/6",
+      "text": "«EAT»: станция «EAT» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/9",
+      "text": "«PACK»: станция «PACK» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L014_LOAD_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model",
+      "text": "загрузка не проверена: маршруты по классам / времени / меткам; в пуле навыки неоднородны (перегруз одного навыка общий итог не видит) — аналитическая ρ здесь неверна",
+      "hint": "аналитикой загрузку здесь не посчитать (причины — в тексте): её покажет только прогон (ops run)"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/HOST.serviceCv",
+      "paramId": "HOST.serviceCv",
+      "text": "у числа «HOST.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/HOST.servers",
+      "paramId": "HOST.servers",
+      "text": "у числа «HOST.servers» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/HOST.to.ORDER",
+      "paramId": "HOST.to.ORDER",
+      "text": "у числа «HOST.to.ORDER» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/HOST.to.SPLIT",
+      "paramId": "HOST.to.SPLIT",
+      "text": "у числа «HOST.to.SPLIT» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/ORDER.serviceCv",
+      "paramId": "ORDER.serviceCv",
+      "text": "у числа «ORDER.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/HOT.serviceCv",
+      "paramId": "HOT.serviceCv",
+      "text": "у числа «HOT.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/COLD.serviceCv",
+      "paramId": "COLD.serviceCv",
+      "text": "у числа «COLD.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/COLD.servers",
+      "paramId": "COLD.servers",
+      "text": "у числа «COLD.servers» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/BAR.serviceCv",
+      "paramId": "BAR.serviceCv",
+      "text": "у числа «BAR.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/BAR.servers",
+      "paramId": "BAR.servers",
+      "text": "у числа «BAR.servers» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/SERVE.serviceCv",
+      "paramId": "SERVE.serviceCv",
+      "text": "у числа «SERVE.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/EAT.serviceCv",
+      "paramId": "EAT.serviceCv",
+      "text": "у числа «EAT.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/EAT.servers",
+      "paramId": "EAT.servers",
+      "text": "у числа «EAT.servers» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/BILL.serviceCv",
+      "paramId": "BILL.serviceCv",
+      "text": "у числа «BILL.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/CLEAN.serviceCv",
+      "paramId": "CLEAN.serviceCv",
+      "text": "у числа «CLEAN.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/PACK.serviceCv",
+      "paramId": "PACK.serviceCv",
+      "text": "у числа «PACK.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/PACK.servers",
+      "paramId": "PACK.servers",
+      "text": "у числа «PACK.servers» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/RIDE.serviceCv",
+      "paramId": "RIDE.serviceCv",
+      "text": "у числа «RIDE.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    }
+  ],
+  "result": {
+    "input": "package"
+  }
+}

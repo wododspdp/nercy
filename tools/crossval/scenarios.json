@@ -1,0 +1,1008 @@
+{
+  "_comment": [
+    "ЕДИНЫЙ источник постановки для обоих движков (TS DES и SimPy).",
+    "`net` — дословно NetworkCfg из packages/core/src/sim.ts; TS-раннер скармливает его simulate() без изменений,",
+    "python-раннер интерпретирует ТУ ЖЕ структуру. Один спек — два независимых исполнителя.",
+    "Постановка (общая для всех сценариев), см. README §Постановка:",
+    "  дисциплина очереди FIFO; сервис сэмплируется в момент СТАРТА обслуживания;",
+    "  блокировка = blocking-after-service (сервер держит готовую сущность, busy НЕ считается, blocked считается);",
+    "  приём в узел ⟺ busy+blocked+queue < servers+inputCap (при inputCap=null ёмкость бесконечна);",
+    "  отказ на входе от источника = потеря (dropped), апстрим-источник не ждёт;",
+    "  само-петля (rework) — сущность НЕМЕДЛЕННО перезанимает только что освобождённый сервер (wait=0),",
+    "    в хвост очереди НЕ становится (это поведение sim.ts, а не допущение харнесса);",
+    "  окно наблюдения [warmup, horizon]; интегралы клипуются окном;",
+    "  Wq — среднее по СТАРТАМ обслуживания, попавшим в окно; leadTime — по уходам в sink внутри окна;",
+    "  первое прибытие в t=sample(interarrival), не в t=0.",
+    "Ф27 (сценарии F*): fork безинерционный, k ветвей стартуют одновременно; РОДИТЕЛЬ приостановлен и",
+    "  остаётся в системе, поэтому Lsystem/leadTime/throughput считаются ПО РОДИТЕЛЯМ, а не по ветвям;",
+    "  барьер выпускает родителя по приходу `require` ветвей (по умолчанию всех); опоздавшие ветви",
+    "  доработывают и занимают серверы, но родителя не задерживают; assemblyMean = среднее (t_release − t_fork);",
+    "  Lbarrier = ∫(ветвей на барьере)dt / окно. ВЕТВИ ОБЯЗАНЫ БЫТЬ БЕЗ inputCap — атомарность приёма в fork",
+    "  при полном буфере две реализации моделируют по-разному, и это была бы разница ПОСТАНОВОК, а не движков.",
+    "Ф50-Б6 (сценарии P*): КЛАССЫ ЗАЯВОК. Дисциплина — НЕВЫТЕСНЯЮЩИЙ приоритет (Кобхэм): между классами",
+    "  по важности (меньше `priority` = важнее), ВНУТРИ класса FIFO, начатое обслуживание не прерывается.",
+    "  Класс разыгрывается на входе по долям (нормируются) ОТДЕЛЬНЫМ потоком ГСЧ; если у класса задан свой",
+    "  `service` — применяется он, иначе станционный. Ключ метрики класса — `A.cls[VIP].Wq`.",
+    "  Механизмы намеренно РАЗНЫЕ: в TS — массив очередей по классам и ручной выбор старшей непустой,",
+    "  в SimPy — simpy.PriorityResource с ключом запроса (priority, time). Совпасть они обязаны по физике."
+  ],
+  "R": 200,
+  "seed_ts": 20260729,
+  "seed_py": 987654321,
+  "scenarios": [
+    {
+      "id": "C1_mm1",
+      "group": "calibration",
+      "title": "M/M/1, ρ=0.8",
+      "warmup": 2000,
+      "horizon": 22000,
+      "closed_form": {
+        "type": "mm1",
+        "lambda": 0.8,
+        "mu": 1.0
+      },
+      "metrics": [
+        "A.rho",
+        "A.Lq",
+        "A.Wq",
+        "A.WqP95",
+        "Lsystem",
+        "leadMean",
+        "leadP95",
+        "throughput"
+      ],
+      "net": {
+        "nodes": [
+          {
+            "id": "src",
+            "kind": "source",
+            "interarrival": {
+              "kind": "exponential",
+              "mean": 1.25
+            },
+            "route": "A"
+          },
+          {
+            "id": "A",
+            "kind": "station",
+            "servers": 1,
+            "service": {
+              "kind": "exponential",
+              "mean": 1.0
+            },
+            "out": [
+              {
+                "to": "sink",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "kind": "sink"
+          }
+        ]
+      }
+    },
+    {
+      "id": "C2_mmc",
+      "group": "calibration",
+      "title": "M/M/4, ρ=0.8",
+      "warmup": 500,
+      "horizon": 5500,
+      "closed_form": {
+        "type": "mmc",
+        "lambda": 3.2,
+        "mu": 1.0,
+        "c": 4
+      },
+      "metrics": [
+        "A.rho",
+        "A.Lq",
+        "A.Wq",
+        "Lsystem",
+        "leadMean",
+        "throughput"
+      ],
+      "net": {
+        "nodes": [
+          {
+            "id": "src",
+            "kind": "source",
+            "interarrival": {
+              "kind": "exponential",
+              "mean": 0.3125
+            },
+            "route": "A"
+          },
+          {
+            "id": "A",
+            "kind": "station",
+            "servers": 4,
+            "service": {
+              "kind": "exponential",
+              "mean": 1.0
+            },
+            "out": [
+              {
+                "to": "sink",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "kind": "sink"
+          }
+        ]
+      }
+    },
+    {
+      "id": "C3_mmck",
+      "group": "calibration",
+      "title": "M/M/2/5 с потерями (offered ρ=1.2)",
+      "warmup": 500,
+      "horizon": 5500,
+      "closed_form": {
+        "type": "mmck",
+        "lambda": 2.4,
+        "mu": 1.0,
+        "c": 2,
+        "K": 5
+      },
+      "metrics": [
+        "A.rho",
+        "A.Lq",
+        "A.Wq",
+        "lossFraction",
+        "throughput",
+        "Lsystem"
+      ],
+      "net": {
+        "nodes": [
+          {
+            "id": "src",
+            "kind": "source",
+            "interarrival": {
+              "kind": "exponential",
+              "mean": 0.4166666666666667
+            },
+            "route": "A"
+          },
+          {
+            "id": "A",
+            "kind": "station",
+            "servers": 2,
+            "inputCap": 3,
+            "service": {
+              "kind": "exponential",
+              "mean": 1.0
+            },
+            "out": [
+              {
+                "to": "sink",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "kind": "sink"
+          }
+        ]
+      }
+    },
+    {
+      "id": "C4_md1",
+      "group": "calibration",
+      "title": "M/D/1, ρ=0.75 (Поллачек–Хинчин, cs²=0)",
+      "warmup": 2000,
+      "horizon": 22000,
+      "closed_form": {
+        "type": "mg1",
+        "lambda": 0.75,
+        "meanService": 1.0,
+        "cs2": 0.0
+      },
+      "metrics": [
+        "A.rho",
+        "A.Lq",
+        "A.Wq",
+        "Lsystem",
+        "leadMean",
+        "throughput"
+      ],
+      "net": {
+        "nodes": [
+          {
+            "id": "src",
+            "kind": "source",
+            "interarrival": {
+              "kind": "exponential",
+              "mean": 1.3333333333333333
+            },
+            "route": "A"
+          },
+          {
+            "id": "A",
+            "kind": "station",
+            "servers": 1,
+            "service": {
+              "kind": "deterministic",
+              "mean": 1.0
+            },
+            "out": [
+              {
+                "to": "sink",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "kind": "sink"
+          }
+        ]
+      }
+    },
+    {
+      "id": "N1_tandem_blocking",
+      "group": "no-closed-form",
+      "title": "Тандем A→B с нулевым буфером у B (blocking-after-service)",
+      "warmup": 2000,
+      "horizon": 22000,
+      "closed_form": null,
+      "metrics": [
+        "A.rho",
+        "A.Lq",
+        "A.Wq",
+        "A.blockedShare",
+        "B.rho",
+        "B.Wq",
+        "Lsystem",
+        "leadMean",
+        "leadP95",
+        "throughput"
+      ],
+      "net": {
+        "nodes": [
+          {
+            "id": "src",
+            "kind": "source",
+            "interarrival": {
+              "kind": "exponential",
+              "mean": 2.0
+            },
+            "route": "A"
+          },
+          {
+            "id": "A",
+            "kind": "station",
+            "servers": 1,
+            "service": {
+              "kind": "exponential",
+              "mean": 1.0
+            },
+            "out": [
+              {
+                "to": "B",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "B",
+            "kind": "station",
+            "servers": 1,
+            "inputCap": 0,
+            "service": {
+              "kind": "exponential",
+              "mean": 1.0
+            },
+            "out": [
+              {
+                "to": "sink",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "kind": "sink"
+          }
+        ]
+      }
+    },
+    {
+      "id": "N2_rework_lognormal",
+      "group": "no-closed-form",
+      "title": "Rework-петля 20% при логнормальном сервисе cv=1.5",
+      "warmup": 2000,
+      "horizon": 22000,
+      "closed_form": null,
+      "metrics": [
+        "A.rho",
+        "A.Lq",
+        "A.Wq",
+        "A.WqP50",
+        "A.WqP95",
+        "A.served",
+        "Lsystem",
+        "leadMean",
+        "leadP95",
+        "throughput"
+      ],
+      "net": {
+        "nodes": [
+          {
+            "id": "src",
+            "kind": "source",
+            "interarrival": {
+              "kind": "exponential",
+              "mean": 2.0
+            },
+            "route": "A"
+          },
+          {
+            "id": "A",
+            "kind": "station",
+            "servers": 1,
+            "service": {
+              "kind": "lognormal",
+              "mean": 1.0,
+              "cv": 1.5
+            },
+            "out": [
+              {
+                "to": "sink",
+                "prob": 0.8
+              },
+              {
+                "to": "A",
+                "prob": 0.2
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "kind": "sink"
+          }
+        ]
+      }
+    },
+    {
+      "id": "N3_gg1_lognormal",
+      "group": "no-closed-form",
+      "title": "G/G/1: логнормальные приходы cv=1.5 и сервис cv=1.25, ρ=0.7",
+      "warmup": 2000,
+      "horizon": 22000,
+      "closed_form": null,
+      "metrics": [
+        "A.rho",
+        "A.Lq",
+        "A.Wq",
+        "Lsystem",
+        "leadMean",
+        "leadP95",
+        "throughput"
+      ],
+      "net": {
+        "nodes": [
+          {
+            "id": "src",
+            "kind": "source",
+            "interarrival": {
+              "kind": "lognormal",
+              "mean": 1.4285714285714286,
+              "cv": 1.5
+            },
+            "route": "A"
+          },
+          {
+            "id": "A",
+            "kind": "station",
+            "servers": 1,
+            "service": {
+              "kind": "lognormal",
+              "mean": 1.0,
+              "cv": 1.25
+            },
+            "out": [
+              {
+                "to": "sink",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "kind": "sink"
+          }
+        ]
+      }
+    },
+    {
+      "id": "N4_mg1k_admission",
+      "group": "no-closed-form",
+      "title": "Ограничение входа: M/G/1/5, логнормальный сервис cv=1.5, offered ρ=0.9",
+      "warmup": 2000,
+      "horizon": 22000,
+      "closed_form": null,
+      "metrics": [
+        "A.rho",
+        "A.Lq",
+        "A.Wq",
+        "lossFraction",
+        "throughput",
+        "Lsystem",
+        "leadMean",
+        "leadP95"
+      ],
+      "net": {
+        "nodes": [
+          {
+            "id": "src",
+            "kind": "source",
+            "interarrival": {
+              "kind": "exponential",
+              "mean": 1.1111111111111112
+            },
+            "route": "A"
+          },
+          {
+            "id": "A",
+            "kind": "station",
+            "servers": 1,
+            "inputCap": 4,
+            "service": {
+              "kind": "lognormal",
+              "mean": 1.0,
+              "cv": 1.5
+            },
+            "out": [
+              {
+                "to": "sink",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "kind": "sink"
+          }
+        ]
+      }
+    },
+    {
+      "id": "F1_forkjoin_asym",
+      "group": "no-closed-form",
+      "title": "Ф27 барьер: 2 асимметричные ветви (0.4 / 1.6), λ=0.5 — медленная ветвь ставит потолок",
+      "warmup": 2000,
+      "horizon": 22000,
+      "closed_form": null,
+      "metrics": [
+        "A.rho",
+        "A.Wq",
+        "B.rho",
+        "B.Wq",
+        "J.assemblyMean",
+        "J.Lbarrier",
+        "J.branchSojournMean[0]",
+        "J.branchSojournMean[1]",
+        "Lsystem",
+        "leadMean",
+        "leadP95",
+        "throughput"
+      ],
+      "net": {
+        "nodes": [
+          {
+            "id": "src",
+            "kind": "source",
+            "interarrival": {
+              "kind": "exponential",
+              "mean": 2.0
+            },
+            "route": "F"
+          },
+          {
+            "id": "F",
+            "kind": "fork",
+            "branches": ["A", "B"]
+          },
+          {
+            "id": "A",
+            "kind": "station",
+            "servers": 1,
+            "service": {
+              "kind": "exponential",
+              "mean": 0.4
+            },
+            "out": [
+              {
+                "to": "J",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "B",
+            "kind": "station",
+            "servers": 1,
+            "service": {
+              "kind": "exponential",
+              "mean": 1.6
+            },
+            "out": [
+              {
+                "to": "J",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "J",
+            "kind": "join",
+            "out": [
+              {
+                "to": "sink",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "kind": "sink"
+          }
+        ]
+      }
+    },
+    {
+      "id": "F2_forkjoin_k2_homog",
+      "group": "no-closed-form",
+      "title": "Ф27 барьер: 2 однородные ветви M/M/1, ρ=0.6 — есть ОПУБЛИКОВАННОЕ точное T2=3.5625",
+      "warmup": 2000,
+      "horizon": 22000,
+      "closed_form": null,
+      "metrics": [
+        "A.rho",
+        "A.Wq",
+        "B.Wq",
+        "J.assemblyMean",
+        "J.Lbarrier",
+        "J.branchSojournMean[0]",
+        "J.branchSojournMean[1]",
+        "Lsystem",
+        "leadMean",
+        "leadP95",
+        "throughput"
+      ],
+      "net": {
+        "nodes": [
+          {
+            "id": "src",
+            "kind": "source",
+            "interarrival": {
+              "kind": "exponential",
+              "mean": 1.6666666666666667
+            },
+            "route": "F"
+          },
+          {
+            "id": "F",
+            "kind": "fork",
+            "branches": ["A", "B"]
+          },
+          {
+            "id": "A",
+            "kind": "station",
+            "servers": 1,
+            "service": {
+              "kind": "exponential",
+              "mean": 1.0
+            },
+            "out": [
+              {
+                "to": "J",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "B",
+            "kind": "station",
+            "servers": 1,
+            "service": {
+              "kind": "exponential",
+              "mean": 1.0
+            },
+            "out": [
+              {
+                "to": "J",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "J",
+            "kind": "join",
+            "out": [
+              {
+                "to": "sink",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "kind": "sink"
+          }
+        ]
+      }
+    },
+    {
+      "id": "F3_forkjoin_partial",
+      "group": "no-closed-form",
+      "title": "Ф27 частичный барьер «1 из 2»: отклик падает к БЫСТРОЙ ветви, работа медленной остаётся",
+      "warmup": 2000,
+      "horizon": 22000,
+      "closed_form": null,
+      "metrics": [
+        "A.rho",
+        "A.Wq",
+        "B.rho",
+        "B.Wq",
+        "J.assemblyMean",
+        "J.lateBranches",
+        "J.branchSojournMean[0]",
+        "J.branchSojournMean[1]",
+        "Lsystem",
+        "leadMean",
+        "leadP95",
+        "throughput"
+      ],
+      "net": {
+        "nodes": [
+          {
+            "id": "src",
+            "kind": "source",
+            "interarrival": {
+              "kind": "exponential",
+              "mean": 2.0
+            },
+            "route": "F"
+          },
+          {
+            "id": "F",
+            "kind": "fork",
+            "branches": ["A", "B"]
+          },
+          {
+            "id": "A",
+            "kind": "station",
+            "servers": 1,
+            "service": {
+              "kind": "exponential",
+              "mean": 0.4
+            },
+            "out": [
+              {
+                "to": "J",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "B",
+            "kind": "station",
+            "servers": 1,
+            "service": {
+              "kind": "exponential",
+              "mean": 1.6
+            },
+            "out": [
+              {
+                "to": "J",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "J",
+            "kind": "join",
+            "require": 1,
+            "out": [
+              {
+                "to": "sink",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "kind": "sink"
+          }
+        ]
+      }
+    },
+    {
+      "id": "F4_forkjoin_k3_rework",
+      "group": "no-closed-form",
+      "title": "Ф27 барьер: 3 ветви, у одной rework 25% и cv=1.5 — барьер поверх петли и cv≠1",
+      "warmup": 2000,
+      "horizon": 22000,
+      "closed_form": null,
+      "metrics": [
+        "A.rho",
+        "A.Wq",
+        "B.rho",
+        "B.Wq",
+        "C.rho",
+        "C.Wq",
+        "C.served",
+        "J.assemblyMean",
+        "J.Lbarrier",
+        "J.branchSojournMean[0]",
+        "J.branchSojournMean[1]",
+        "J.branchSojournMean[2]",
+        "Lsystem",
+        "leadMean",
+        "leadP95",
+        "throughput"
+      ],
+      "net": {
+        "nodes": [
+          {
+            "id": "src",
+            "kind": "source",
+            "interarrival": {
+              "kind": "exponential",
+              "mean": 2.5
+            },
+            "route": "F"
+          },
+          {
+            "id": "F",
+            "kind": "fork",
+            "branches": ["A", "B", "C"]
+          },
+          {
+            "id": "A",
+            "kind": "station",
+            "servers": 1,
+            "service": {
+              "kind": "exponential",
+              "mean": 0.5
+            },
+            "out": [
+              {
+                "to": "J",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "B",
+            "kind": "station",
+            "servers": 1,
+            "service": {
+              "kind": "lognormal",
+              "mean": 1.0,
+              "cv": 1.5
+            },
+            "out": [
+              {
+                "to": "J",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "C",
+            "kind": "station",
+            "servers": 1,
+            "service": {
+              "kind": "exponential",
+              "mean": 0.6
+            },
+            "out": [
+              {
+                "to": "J",
+                "prob": 0.75
+              },
+              {
+                "to": "C",
+                "prob": 0.25
+              }
+            ]
+          },
+          {
+            "id": "J",
+            "kind": "join",
+            "out": [
+              {
+                "to": "sink",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "kind": "sink"
+          }
+        ]
+      }
+    },
+    {
+      "id": "P1_priority_equal_service",
+      "group": "no-closed-form",
+      "title": "Ф50-Б6 невытесняющий приоритет: 2 класса, ОДИНАКОВОЕ обслуживание, ρ=0.8",
+      "warmup": 2000,
+      "horizon": 22000,
+      "closed_form": {
+        "type": "priority_np",
+        "classes": [
+          {
+            "id": "VIP",
+            "lambda": 0.24,
+            "meanService": 1.0,
+            "cs2": 1.0
+          },
+          {
+            "id": "STD",
+            "lambda": 0.56,
+            "meanService": 1.0,
+            "cs2": 1.0
+          }
+        ]
+      },
+      "metrics": [
+        "A.rho",
+        "A.Lq",
+        "A.Wq",
+        "Lsystem",
+        "leadMean",
+        "throughput",
+        "A.cls[VIP].Wq",
+        "A.cls[STD].Wq",
+        "A.cls[VIP].served",
+        "A.cls[STD].served"
+      ],
+      "net": {
+        "nodes": [
+          {
+            "id": "src",
+            "kind": "source",
+            "interarrival": {
+              "kind": "exponential",
+              "mean": 1.25
+            },
+            "classes": [
+              {
+                "id": "VIP",
+                "share": 0.3,
+                "priority": 1
+              },
+              {
+                "id": "STD",
+                "share": 0.7,
+                "priority": 2
+              }
+            ],
+            "route": "A"
+          },
+          {
+            "id": "A",
+            "kind": "station",
+            "servers": 1,
+            "service": {
+              "kind": "exponential",
+              "mean": 1.0
+            },
+            "out": [
+              {
+                "to": "sink",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "kind": "sink"
+          }
+        ]
+      }
+    },
+    {
+      "id": "P2_priority_class_service",
+      "group": "no-closed-form",
+      "title": "Ф50-Б6 невытесняющий приоритет: у классов СВОЙ сервис, логнормальный cv=1.5/0.75, ρ=0.7",
+      "warmup": 2000,
+      "horizon": 22000,
+      "closed_form": {
+        "type": "priority_np",
+        "classes": [
+          {
+            "id": "VIP",
+            "lambda": 0.2,
+            "meanService": 0.5,
+            "cs2": 2.25
+          },
+          {
+            "id": "STD",
+            "lambda": 0.6,
+            "meanService": 1.0,
+            "cs2": 0.5625
+          }
+        ]
+      },
+      "metrics": [
+        "A.rho",
+        "A.Lq",
+        "A.Wq",
+        "Lsystem",
+        "leadMean",
+        "throughput",
+        "A.cls[VIP].Wq",
+        "A.cls[STD].Wq",
+        "A.cls[VIP].served",
+        "A.cls[STD].served"
+      ],
+      "net": {
+        "nodes": [
+          {
+            "id": "src",
+            "kind": "source",
+            "interarrival": {
+              "kind": "exponential",
+              "mean": 1.25
+            },
+            "classes": [
+              {
+                "id": "VIP",
+                "share": 0.25,
+                "priority": 1,
+                "service": {
+                  "kind": "lognormal",
+                  "mean": 0.5,
+                  "cv": 1.5
+                }
+              },
+              {
+                "id": "STD",
+                "share": 0.75,
+                "priority": 2,
+                "service": {
+                  "kind": "lognormal",
+                  "mean": 1.0,
+                  "cv": 0.75
+                }
+              }
+            ],
+            "route": "A"
+          },
+          {
+            "id": "A",
+            "kind": "station",
+            "servers": 1,
+            "service": {
+              "kind": "lognormal",
+              "mean": 1.0,
+              "cv": 0.75
+            },
+            "out": [
+              {
+                "to": "sink",
+                "prob": 1
+              }
+            ]
+          },
+          {
+            "id": "sink",
+            "kind": "sink"
+          }
+        ]
+      }
+    }
+  ]
+}

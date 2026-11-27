@@ -1,0 +1,766 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops readiness",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "model.json",
+    "input": "package"
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/HOST.serviceMean",
+      "paramId": "HOST.serviceMean",
+      "text": "время шага «HOST»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/ORDER.serviceMean",
+      "paramId": "ORDER.serviceMean",
+      "text": "время шага «ORDER»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/HOT.serviceMean",
+      "paramId": "HOT.serviceMean",
+      "text": "время шага «HOT»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/COLD.serviceMean",
+      "paramId": "COLD.serviceMean",
+      "text": "время шага «COLD»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/BAR.serviceMean",
+      "paramId": "BAR.serviceMean",
+      "text": "время шага «BAR»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/SERVE.serviceMean",
+      "paramId": "SERVE.serviceMean",
+      "text": "время шага «SERVE»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/EAT.serviceMean",
+      "paramId": "EAT.serviceMean",
+      "text": "время шага «EAT»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/BILL.serviceMean",
+      "paramId": "BILL.serviceMean",
+      "text": "время шага «BILL»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/CLEAN.serviceMean",
+      "paramId": "CLEAN.serviceMean",
+      "text": "время шага «CLEAN»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/PACK.serviceMean",
+      "paramId": "PACK.serviceMean",
+      "text": "время шага «PACK»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/RIDE.serviceMean",
+      "paramId": "RIDE.serviceMean",
+      "text": "время шага «RIDE»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/source.lambda",
+      "paramId": "source.lambda",
+      "text": "поток на входе: условно (при профиле прихода λ — масштаб профиля) — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/w1/staffing",
+      "text": "смены «Официант 1» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/w2/staffing",
+      "text": "смены «Официант 2» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/w3/staffing",
+      "text": "смены «Официант 3 (обед)» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/w4/staffing",
+      "text": "смены «Официант 4 (вечер)» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/bus/staffing",
+      "text": "смены «Помощник официанта» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/c1/staffing",
+      "text": "смены «Курьер 1» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/c2/staffing",
+      "text": "смены «Курьер 2» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/cook1/staffing",
+      "text": "смены «Повар горячего цеха 1» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/cook2/staffing",
+      "text": "смены «Повар горячего цеха 2» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/cook3/staffing",
+      "text": "смены «Повар горячего цеха 3» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    }
+  ],
+  "result": {
+    "confident": false,
+    "missing": [
+      {
+        "path": "HOST.serviceMean",
+        "why": "время шага «HOST»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "ORDER.serviceMean",
+        "why": "время шага «ORDER»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "HOT.serviceMean",
+        "why": "время шага «HOT»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "COLD.serviceMean",
+        "why": "время шага «COLD»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "BAR.serviceMean",
+        "why": "время шага «BAR»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "SERVE.serviceMean",
+        "why": "время шага «SERVE»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "EAT.serviceMean",
+        "why": "время шага «EAT»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "BILL.serviceMean",
+        "why": "время шага «BILL»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "CLEAN.serviceMean",
+        "why": "время шага «CLEAN»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "PACK.serviceMean",
+        "why": "время шага «PACK»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "RIDE.serviceMean",
+        "why": "время шага «RIDE»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "source.lambda",
+        "why": "поток на входе: условно (при профиле прихода λ — масштаб профиля) — нужен замер или журнал"
+      }
+    ],
+    "unchecked": [
+      {
+        "path": "/model/resources/w1/staffing",
+        "why": "смены «Официант 1» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/w2/staffing",
+        "why": "смены «Официант 2» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/w3/staffing",
+        "why": "смены «Официант 3 (обед)» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/w4/staffing",
+        "why": "смены «Официант 4 (вечер)» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/bus/staffing",
+        "why": "смены «Помощник официанта» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/c1/staffing",
+        "why": "смены «Курьер 1» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/c2/staffing",
+        "why": "смены «Курьер 2» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/cook1/staffing",
+        "why": "смены «Повар горячего цеха 1» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/cook2/staffing",
+        "why": "смены «Повар горячего цеха 2» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/cook3/staffing",
+        "why": "смены «Повар горячего цеха 3» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      }
+    ],
+    "index": 0,
+    "coreIndex": 0,
+    "counts": {
+      "measured": 0,
+      "interview": 0,
+      "assumed": 13,
+      "gap": 0,
+      "none": 16
+    },
+    "params": [
+      {
+        "path": "HOST.serviceMean",
+        "value": 0.03,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "HOST.serviceCv",
+        "value": 0.5,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "HOST.to.ORDER",
+        "value": 0.75,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "HOST.to.SPLIT",
+        "value": 0.25,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "ORDER.serviceMean",
+        "value": 0.08,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "ORDER.serviceCv",
+        "value": 0.5,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "HOT.serviceMean",
+        "value": 0.18,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "HOT.serviceCv",
+        "value": 0.5,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "COLD.serviceMean",
+        "value": 0.06,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "COLD.serviceCv",
+        "value": 0.5,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "BAR.serviceMean",
+        "value": 0.04,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "BAR.serviceCv",
+        "value": 0.5,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "SERVE.serviceMean",
+        "value": 0.05,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "SERVE.serviceCv",
+        "value": 0.5,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "EAT.serviceMean",
+        "value": 0.6,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "EAT.serviceCv",
+        "value": 0.4,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "EAT.servers",
+        "value": 40,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "BILL.serviceMean",
+        "value": 0.08,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "BILL.serviceCv",
+        "value": 0.6,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "CLEAN.serviceMean",
+        "value": 0.08,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "CLEAN.serviceCv",
+        "value": 0.4,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PACK.serviceMean",
+        "value": 0.04,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "PACK.serviceCv",
+        "value": 0.5,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "RIDE.serviceMean",
+        "value": 0.6,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "RIDE.serviceCv",
+        "value": 0.4,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "class.зал.share",
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "class.доставка.share",
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "costs.unitsPerWeek",
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "source.lambda",
+        "value": 9.64,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false,
+        "note": "при профиле прихода λ — масштаб профиля"
+      }
+    ],
+    "assumptions": [
+      {
+        "kind": "assumed",
+        "about": "source",
+        "text": "класс «зал» — вес типа (сейчас 0.75)"
+      },
+      {
+        "kind": "assumed",
+        "about": "HOST",
+        "text": "Хостес: встреча и посадка / приём заказа доставки — время (сейчас 0.03)"
+      },
+      {
+        "kind": "assumed",
+        "about": "ORDER",
+        "text": "Официант принимает заказ (стол занят) — время (сейчас 0.08)"
+      },
+      {
+        "kind": "assumed",
+        "about": "HOT",
+        "text": "Горячий цех — время (сейчас 0.18)"
+      },
+      {
+        "kind": "assumed",
+        "about": "COLD",
+        "text": "Холодный цех — время (сейчас 0.06)"
+      },
+      {
+        "kind": "assumed",
+        "about": "BAR",
+        "text": "Бар: напитки — время (сейчас 0.04)"
+      },
+      {
+        "kind": "assumed",
+        "about": "SERVE",
+        "text": "Подача блюд (стол) — время (сейчас 0.05)"
+      },
+      {
+        "kind": "assumed",
+        "about": "EAT",
+        "text": "Гости едят (стол занят; обход: шаг с 40 «приборами») — время (сейчас 0.6)"
+      },
+      {
+        "kind": "assumed",
+        "about": "BILL",
+        "text": "Счёт и оплата (стол) — время (сейчас 0.08)"
+      },
+      {
+        "kind": "assumed",
+        "about": "CLEAN",
+        "text": "Уборка и сервировка стола — время (сейчас 0.08)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PACK",
+        "text": "Упаковка доставки — время (сейчас 0.04)"
+      },
+      {
+        "kind": "assumed",
+        "about": "RIDE",
+        "text": "Курьер: рейс туда и обратно — время (сейчас 0.6)"
+      },
+      {
+        "kind": "unmarked",
+        "about": "HOST",
+        "text": "Хостес: встреча и посадка / приём заказа доставки — разброс, доля → Официант принимает заказ (стол занят), доля → SPLIT"
+      },
+      {
+        "kind": "unmarked",
+        "about": "ORDER",
+        "text": "Официант принимает заказ (стол занят) — разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "HOT",
+        "text": "Горячий цех — разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "COLD",
+        "text": "Холодный цех — разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "BAR",
+        "text": "Бар: напитки — разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "SERVE",
+        "text": "Подача блюд (стол) — разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "EAT",
+        "text": "Гости едят (стол занят; обход: шаг с 40 «приборами») — разброс, люди"
+      },
+      {
+        "kind": "unmarked",
+        "about": "BILL",
+        "text": "Счёт и оплата (стол) — разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "CLEAN",
+        "text": "Уборка и сервировка стола — разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "PACK",
+        "text": "Упаковка доставки — разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "RIDE",
+        "text": "Курьер: рейс туда и обратно — разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "source",
+        "text": "класс «доставка» — вес типа"
+      },
+      {
+        "kind": "unmarked",
+        "about": "*",
+        "text": "модель — единица времени"
+      },
+      {
+        "kind": "unmarked",
+        "about": "HOST",
+        "text": "Хостес: встреча и посадка / приём заказа доставки — смены (сколько людей по часам): пометить нельзя"
+      },
+      {
+        "kind": "unmarked",
+        "about": "COLD",
+        "text": "Холодный цех — смены (сколько людей по часам): пометить нельзя"
+      },
+      {
+        "kind": "unmarked",
+        "about": "BAR",
+        "text": "Бар: напитки — смены (сколько людей по часам): пометить нельзя"
+      },
+      {
+        "kind": "unmarked",
+        "about": "PACK",
+        "text": "Упаковка доставки — смены (сколько людей по часам): пометить нельзя"
+      },
+      {
+        "kind": "unmarked",
+        "about": "*",
+        "text": "люди пула (10): смены, присутствие — пометить нельзя; скорости по шагам — число «person.<id>.skill.<шаг>»"
+      },
+      {
+        "kind": "unmarked",
+        "about": "source",
+        "text": "вход — поток по часам (профиль): пометить нельзя (метка λ — о масштабе профиля)"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "Цены не заданы: все суммы посчитаны по учебным ценам тренажёра — это не деньги этого бизнеса. Задай свои цены («💰 Цены сети»)."
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "ставка не задана у 15 из 15 (шаги со своими людьми и люди пула) — ФОТ по учебной цене прибора 1"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "тип заявок «зал»: время и разброс — как у каждого шага (своих нет)"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "тип заявок «доставка»: время и разброс — как у каждого шага (своих нет)"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "терпение не задано — клиент ждёт сколько угодно, никто не уходит из очереди"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "форма разброса не выбрана (11: Хостес: встреча и посадка / приём заказа доставки, Официант принимает заказ (стол занят), Горячий цех, Холодный цех…) — длинный хвост (логнормаль); калькуляторы очередей (Эрланг) считают иначе: ожидание в очереди расходится на 5–25% (больше при большом разбросе)"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "очередь без предела у 11 из 11 шагов — места в очереди не задано"
+      }
+    ]
+  }
+}

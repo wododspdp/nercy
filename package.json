@@ -1,0 +1,23 @@
+{
+  "name": "nercy",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:perf": "vitest run --config vitest.perf.config.ts",
+    "test:slow": "vitest run --config vitest.slow.config.ts",
+    "test:full": "tsx scripts/test-full.ts",
+    "test:watch": "vitest",
+    "typecheck": "pnpm -r typecheck",
+    "ops": "tsx scripts/ops-run.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "4.23.1",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}

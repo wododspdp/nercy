@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+/**
+ * Снимает `tools/og-template.html` в `public/og.png` (1200×630) headless-браузером.
+ *
+ * Почему не библиотека-рендерер: демо держит НОЛЬ зависимостей сверх react —
+ * ради этого и заведён отдельный бандл. Браузер на машине уже есть.
+ *
+ * Скрипт ПАДАЕТ, если браузер не найден или файл не появился. Молчаливый успех
+ * при отсутствующей картинке — худший исход: og:image ведёт в 404, и ссылка в
+ * мессенджере выглядит битой, а сборка при этом «зелёная».
+ */
+import { existsSync, mkdirSync, statSync, unlinkSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const appRoot = join(here, '..');
+const template = join(here, 'og-template.html');
+const outDir = join(appRoot, 'public');
+const out = join(outDir, 'og.png');
+
+const CANDIDATES = [
+  process.env.CHROME_PATH,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+].filter(Boolean);
+
+const browser = CANDIDATES.find((p) => existsSync(p));
+if (!browser) {
+  console.error('✗ не найден Chrome/Edge. Укажи путь: CHROME_PATH=... pnpm --filter @ops/demo og');
+  process.exit(1);
+}
+
+mkdirSync(outDir, { recursive: true });
+if (existsSync(out)) unlinkSync(out); // иначе старый файл сойдёт за свежий снимок
+
+const res = spawnSync(
+  browser,
+  [
+    '--headless=new',
+    '--disable-gpu',
+    '--hide-scrollbars',
+    '--force-device-scale-factor=1',
+    '--window-size=1200,630',
+    `--screenshot=${out}`,
+    pathToFileURL(template).href,
+  ],
+  { stdio: 'inherit' },
+);
+
+if (res.error) {
+  console.error(`✗ браузер не запустился: ${res.error.message}`);
+  process.exit(1);
+}
+
+if (!existsSync(out)) {
+  console.error('✗ снимок не создан — og:image указывал бы в 404');
+  process.exit(1);
+}
+
+const { size } = statSync(out);
+// пустой или почти пустой PNG — признак того, что страница не отрисовалась
+if (size < 5000) {
+  console.error(`✗ снимок подозрительно мал (${size} Б): страница, похоже, не отрисовалась`);
+  process.exit(1);
+}
+
+console.log(`✓ ${resolve(out)} — ${Math.round(size / 1024)} КБ, 1200×630`);

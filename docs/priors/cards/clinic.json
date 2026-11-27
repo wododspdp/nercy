@@ -1,0 +1,19 @@
+{
+ "kind": "ops-architect/prior-case",
+ "version": 1,
+ "caseId": "case-clinic-multi",
+ "industry": "clinic",
+ "origin": "synthetic",
+ "model": "../../cases/clinic/model.json",
+ "stepTypes": {
+  "REG": "reception",
+  "THER": "gp-visit",
+  "CARD": "specialist-visit",
+  "US": "ultrasound",
+  "DRAW": "blood-draw",
+  "PAY": "checkout"
+ },
+ "routeTypes": {
+  "REG.to.SINK": "no-show"
+ }
+}

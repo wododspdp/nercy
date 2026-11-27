@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+
+    <!--
+      Мета для расшара. Значения НЕ вписаны руками: их подставляет плагин
+      `og-meta` из vite.config.ts, источник — COPY.og в src/config/copy.ts.
+      Иначе правка текста в конфиге тихо расходилась бы с тем, что видит
+      Telegram и WhatsApp при пересылке ссылки.
+    -->
+    <title>%OG_TITLE%</title>
+    <meta name="description" content="%OG_DESCRIPTION%" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="%OG_TITLE%" />
+    <meta property="og:description" content="%OG_DESCRIPTION%" />
+    <meta property="og:url" content="%OG_URL%" />
+    <meta property="og:image" content="%OG_IMAGE%" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content="ru_RU" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="%OG_TITLE%" />
+    <meta name="twitter:description" content="%OG_DESCRIPTION%" />
+    <meta name="twitter:image" content="%OG_IMAGE%" />
+
+    <!-- чёрный бренда: светлая полоса системной строки рвала бы кадр при съёмке -->
+    <meta name="theme-color" content="#0a0a0a" />
+
+    <!-- Шрифты бренда NERCY (Space Grotesk + Inter) — СО СВОЕГО ХОСТА:
+         src/fonts.css. Внешних запросов у страницы нет: ссылка на Google Fonts
+         отдавала бы Google IP и адрес каждого открывшего, а первый экран
+         обещает «ничего не отправляется». Замок — src/fonts.test.ts. -->
+
+    <!-- марка бренда: красный круг (дуги в фавиконе не читаются на 16px) -->
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a0a0a'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23F20D18'/%3E%3C/svg%3E"
+    />
+    <!--
+      Метрики воронки: плагин `analytics-tag` из vite.config.ts ставит сюда тег
+      скрипта ТОЛЬКО при заполненном src/config/analytics.ts. По умолчанию
+      конфиг пустой и строка ниже превращается в ничто.
+    -->
+    <!--%ANALYTICS%-->
+  </head>
+  <body>
+    <!--
+      КОНТРАКТ НАПРАВЛЕНИЯ (тёмный кинематографичный в палитре бренда NERCY).
+
+      THESIS: диагноз как приборный снимок в тёмной комнате. Отказ от
+      карточки-метрики и сетки одинаковых плиток: число живёт внутри фразы,
+      симптомы — строки аудита, потери — леджер.
+      OWN-WORLD: чёрный #0A0A0A и графит #171717 бренда, белый #F7F7F5, красный
+      #F20D18 ДОЗИРОВАН (число, кнопка, ступени боли — не более ~10% площади),
+      плёнка зерна, соты со свечением по ступени; Space Grotesk + Inter.
+      🔴 Синий из внутреннего тренажёра (apps/web) здесь запрещён: он не цвет
+      бренда, а цвет инструмента для одного человека.
+      STORY: отметил симптомы → назвал масштаб → прочитал приговор с числом →
+      развернул сомножители → увидел волну по карте → сравнил с «как может
+      быть» → нажал.
+      FIRST VIEWPORT: вопрос во весь экран, под ним строки симптомов, снизу
+      закреплённое действие со счётчиком.
+      FORM: карта-соты как приборная панель; каскад 0,55 с по уровню связей —
+      единственный авторский момент движения.
+    -->
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

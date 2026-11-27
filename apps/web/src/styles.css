@@ -1,0 +1,1140 @@
+/*
+ * Слой токенов. Роли, а не хексы: файл — единственное место, где живут цвет,
+ * шкала и ритм. Числа контраста в комментариях — замер (scratchpad/contrast.mjs,
+ * WCAG 2.1 relative luminance), а не подбор на глаз.
+ *
+ * Порог: текст ≥4.5:1, крупный ≥3:1. Статусный цвет НИКОГДА не единственный
+ * носитель смысла (WCAG 1.4.1) — рядом обязателен значок и подпись.
+ *
+ * Базовый кегль 15px и минимум 13px в интерфейсе — требование единственного
+ * пользователя (дислексия), а не вкус. 11px в продукте не остаётся нигде.
+ */
+
+:root {
+  /* ── поверхности ── */
+  --plane: #f4f5f2;          /* фон приложения */
+  --surface: #fcfcfb;        /* лист, панель */
+  --surface-sunken: #eeefea; /* вложенный блок, полоса-подложка */
+  --surface-raised: #ffffff;
+
+  /* ── чернила ── контраст против --surface */
+  --ink: #131313;            /* 18.10:1 */
+  --ink-2: #4a4a46;          /* 8.67:1 — вторичный текст */
+  --ink-3: #6e6c66;          /* 5.11:1 — приглушённый, всё ещё ≥4.5 */
+
+  /* ── линии ── */
+  --line: #dedcd4;           /* волосяная: разделитель, не носит смысла */
+  --line-strong: #b6b3a8;    /* граница поля ввода: 2.2:1, форма + фокус несут смысл */
+
+  /* ── акцент: ровно один ── */
+  --accent: #1c5cab;         /* 6.46:1 текстом, 6.63:1 белым по нему */
+  --accent-ink: #ffffff;
+  --accent-wash: #e8f0fb;    /* подложка выбранного */
+  --accent-line: #a9c6ea;
+
+  /* ── статус: текст (≥4.5:1) ── */
+  --good-text: #046904;      /* 6.76:1 */
+  --caution-text: #8a6d00;   /* 4.79:1 — ступень между «норма» и «предупреждение» */
+  --warn-text: #7a5a06;      /* 6.21:1 */
+  --serious-text: #9a4a10;   /* 6.09:1 */
+  --crit-text: #b02020;      /* 6.66:1 */
+
+  /* ── статус: марка/заливка (≥3:1, всегда со значком) ── */
+  --good-mark: #0ca30c;
+  --warn-mark: #d99400;
+  --serious-mark: #ec835a;
+  --crit-mark: #d03b3b;
+
+  /* ── статус: подложки плашек ── */
+  --good-wash: #eaf6ea;   --good-line: #b9dfb9;
+  --warn-wash: #fdf6e3;   --warn-line: #e8d49a;
+  --crit-wash: #fdeeee;   --crit-line: #efc0c0;
+  --info-wash: #eef1f6;   --info-line: #d3d9e4;
+
+  /* ── ряды данных: фиксированный порядок, без цикла ── */
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --s5: #e87ba4; --s6: #008300; --s7: #4a3aa7; --s8: #e34948;
+
+  /* ── шкала кегля ── */
+  --t-note: 13px;   /* минимум в продукте */
+  --t-body: 15px;
+  --t-lead: 17px;
+  --t-h3: 17px;
+  --t-h2: 22px;
+  --t-num: 26px;    /* число, ради которого экран существует */
+  --t-hero: 34px;
+
+  /* ── ритм ── */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+  /* Радиусы крупнее на ступень: 6/10/14 читались как «сетка 2015-го».
+     Шкала остаётся одной — никаких разовых значений в компонентах. */
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
+  --r-pill: 999px;
+
+  /* цель нажатия: минимум по DoD фазы 42 */
+  --tap: 34px;
+
+  /* Тень со СМЕЩЕНИЕМ и мягким размытием (ореол без смещения — украшение). */
+  --shadow-1: 0 1px 2px rgba(19, 19, 19, 0.05), 0 6px 16px rgba(19, 19, 19, 0.05);
+  --shadow-2: 0 2px 6px rgba(19, 19, 19, 0.06), 0 12px 32px rgba(19, 19, 19, 0.08);
+  --ring: 0 0 0 3px rgba(28, 92, 171, 0.22);   /* фокус: кольцо, а не прыжок рамки */
+
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: var(--t-body);
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--plane);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── типографика ────────────────────────────────────────────────── */
+
+h1, h2, h3, h4 { line-height: 1.25; margin: 0 0 var(--sp-2); font-weight: 650; }
+h2 { font-size: var(--t-h2); letter-spacing: -0.01em; }
+h3 { font-size: var(--t-h3); }
+p { margin: 0 0 var(--sp-2); }
+
+/* Пояснение к элементу. Мельче основного, но не мельче 13px. */
+.note { font-size: var(--t-note); line-height: 1.45; color: var(--ink-2); }
+.muted { color: var(--ink-3); }
+.lead { font-size: var(--t-lead); line-height: 1.5; color: var(--ink-2); max-width: 68ch; }
+.big { font-size: var(--t-num); font-weight: 700; letter-spacing: -0.02em; }
+/* Колонки чисел выравниваются по разряду — иначе сравнивать нечем. */
+.num { font-variant-numeric: tabular-nums; }
+
+/* Заголовок панели: обычный регистр. Капслок теряет форму слова и читается
+   медленнее — при дислексии это не мелочь. */
+.panel h3, .sec-title {
+  font-size: var(--t-note);
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: var(--ink-2);
+  margin: 0 0 var(--sp-2);
+  text-transform: none;
+}
+
+/* ── контролы ───────────────────────────────────────────────────── */
+
+button {
+  font: inherit;
+  font-size: var(--t-note);
+  font-weight: 560;
+  cursor: pointer;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  /* Вторичная кнопка — плоская: жёсткая рамка у каждой кнопки давала рябь из
+     прямоугольников. Граница осталась волосяной, вес держит фон. */
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  color: var(--ink);
+  transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 80ms ease;
+}
+button:hover:not(:disabled) { background: var(--surface-raised); border-color: var(--line-strong); box-shadow: var(--shadow-1); }
+button:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
+button:disabled { opacity: 0.42; cursor: not-allowed; }
+button:focus-visible,
+input:focus-visible, select:focus-visible, textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  box-shadow: var(--ring);
+}
+
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: var(--shadow-1); }
+button.primary:hover:not(:disabled) { background: #164a8c; border-color: #164a8c; }
+button.go { background: var(--good-text); color: #fff; border-color: var(--good-text); box-shadow: var(--shadow-1); }
+button.go:hover:not(:disabled) { background: #035303; border-color: #035303; }
+button.sel { background: var(--accent-wash); border-color: var(--accent); color: var(--accent); }
+/* Компактная кнопка внутри плотных строк — но не ниже цели нажатия. */
+button.tiny { min-height: 28px; padding: 0 8px; font-size: var(--t-note); }
+
+input, select, textarea {
+  font: inherit;
+  font-size: var(--t-note);
+  color: var(--ink);
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 6px 10px;
+  min-height: var(--tap);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+input:hover:not(:disabled), select:hover:not(:disabled) { border-color: var(--line-strong); }
+textarea { min-height: 0; line-height: 1.45; }
+input[type='file'] { padding: 4px; border: none; }
+input[type='range'] { min-height: 0; padding: 0; border: none; background: none; }
+input[type='checkbox'], input[type='radio'] { min-height: 0; width: 17px; height: 17px; accent-color: var(--accent); }
+input::placeholder, textarea::placeholder { color: var(--ink-3); }
+
+label { font-size: var(--t-note); }
+
+/* ── раскладка ──────────────────────────────────────────────────── */
+
+.app {
+  display: grid;
+  grid-template-columns: 268px 1fr 340px;
+  grid-template-rows: 1fr 156px;
+  height: 100%;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+}
+.left { grid-row: 1 / 3; overflow: auto; }
+.center { position: relative; background: var(--surface); border-radius: var(--r-md); border: 1px solid var(--line); overflow: hidden; }
+.right { overflow: auto; }
+.feed { grid-column: 2 / 4; background: var(--surface); border-radius: var(--r-md); border: 1px solid var(--line); padding: var(--sp-3); overflow: auto; }
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: var(--sp-3);
+  margin-bottom: var(--sp-2);
+  box-shadow: var(--shadow-1);
+}
+.row { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-1) 0; }
+.stack { display: flex; flex-direction: column; gap: var(--sp-2); }
+
+/* Лист документа: ширина чтения, не ширина колонки. */
+.sheet {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: var(--sp-5);
+  box-shadow: var(--shadow-1);
+}
+
+/* ── плашки: подложка + линия + значок, цвет никогда не один ─────── */
+
+.callout {
+  border-radius: var(--r-md);
+  border: 1px solid var(--info-line);
+  background: var(--info-wash);
+  padding: var(--sp-3);
+  font-size: var(--t-note);
+  line-height: 1.5;
+}
+.callout--good { border-color: var(--good-line); background: var(--good-wash); }
+.callout--warn { border-color: var(--warn-line); background: var(--warn-wash); }
+.callout--crit { border-color: var(--crit-line); background: var(--crit-wash); }
+
+.t-good { color: var(--good-text); }
+.t-warn { color: var(--warn-text); }
+.t-serious { color: var(--serious-text); }
+.t-crit { color: var(--crit-text); }
+
+.tag {
+  display: inline-block;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 9px;
+  margin: 1px;
+  font-size: var(--t-note);
+  color: var(--ink-2);
+}
+
+/* ── таблицы данных ─────────────────────────────────────────────── */
+
+table.data { width: 100%; border-collapse: collapse; font-size: var(--t-note); }
+table.data th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink-3);
+  font-size: var(--t-note);
+  padding: 0 var(--sp-2) var(--sp-1);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+table.data td { padding: 7px var(--sp-2); border-bottom: 1px solid var(--line); vertical-align: baseline; }
+table.data tr:last-child td { border-bottom: none; }
+table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+ul { margin: var(--sp-1) 0; padding-left: 20px; }
+li { margin: 3px 0; }
+
+/* ── узлы холста ────────────────────────────────────────────────── */
+
+.stnode { border: 2px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface-raised); min-width: 138px; padding: var(--sp-2) var(--sp-3); box-shadow: var(--shadow-1); }
+.stnode.sel { outline: 3px solid var(--accent); }
+.stnode .name { font-weight: 700; margin-bottom: var(--sp-1); }
+.stnode .m { font-size: var(--t-note); color: var(--ink-2); }
+.stepper { display: inline-flex; gap: var(--sp-1); align-items: center; }
+.stepper button { min-height: 28px; padding: 0 9px; }
+.io { padding: var(--sp-2) var(--sp-3); border-radius: 999px; background: var(--surface-sunken); border: 1px solid var(--line-strong); font-size: var(--t-note); }
+.status { font-weight: 600; }
+
+/* ── навигация приложения ───────────────────────────────────────── */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.navgroup { display: flex; align-items: center; gap: var(--sp-1); }
+/* Подпись группы вкладок — то, что делает ряд из 11 читаемым. */
+.navgroup > .navgroup-label {
+  font-size: var(--t-note);
+  color: var(--ink-3);
+  margin-right: var(--sp-1);
+  white-space: nowrap;
+}
+.navgroup + .navgroup { border-left: 1px solid var(--line); padding-left: var(--sp-4); }
+.navtab {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  border-radius: var(--r-sm);
+  padding: 0 10px;
+}
+.navtab:hover:not(:disabled) { background: var(--surface-sunken); border-color: transparent; }
+.navtab[aria-current='page'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  font-weight: 650;
+}
+
+/* И1б (06.11): слева — имя продукта (ведёт к схеме) и открытая сеть; вкладки рабочего окна нет. */
+.brand {
+  display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent;
+  padding: 0 6px; min-height: 32px; color: var(--ink); font-weight: 700; letter-spacing: -0.01em; cursor: pointer;
+}
+.brand:hover { background: var(--surface-sunken); }
+.brand__mark { color: var(--accent); font-size: 14px; }
+.brand__net {
+  color: var(--ink-3); font-size: var(--t-note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 40ch; padding-left: 10px; border-left: 1px solid var(--line);
+}
+.back-to-schema { color: var(--accent); font-weight: 600; }
+
+/* И1 (05.11): справа — подсказки и меню «📖 Справочник ▾»; одно рабочее окно слева. */
+.topbar__right { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); }
+.navmenu { position: relative; }
+.navmenu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 32px; white-space: nowrap; }
+.navmenu > summary::-webkit-details-marker { display: none; }
+.navmenu[open] > summary { background: var(--surface-sunken); }
+.navmenu__btn--active { color: var(--ink); font-weight: 650; box-shadow: inset 0 -2px 0 var(--accent); }
+.navmenu__body {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 50;
+  min-width: 240px; max-height: 70vh; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md);
+  box-shadow: var(--shadow-2); padding: var(--sp-2);
+}
+.navmenu__group + .navmenu__group { border-top: 1px solid var(--line); margin-top: var(--sp-1); padding-top: var(--sp-1); }
+.navmenu__label { font-size: 12px; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-3); padding: 4px 8px; }
+.navmenu__item {
+  display: block; width: 100%; text-align: left; border: 0; background: transparent;
+  color: var(--ink-2); border-radius: var(--r-sm); padding: 6px 8px; min-height: 32px;
+}
+.navmenu__item:hover { background: var(--surface-sunken); }
+.navmenu__item[aria-current='page'] { background: var(--accent); color: var(--accent-ink); font-weight: 650; }
+
+/* Проверка 17.09 (живой Chrome, 390px): переносясь по группам, меню занимало
+   ≈56 % первого экрана — до задачи надо было листать. На узком экране меню —
+   ОДНА строка с прокруткой ВНУТРИ себя; страница вбок не едет (min-width: 0 +
+   overflow-x на самом меню), подписи групп остаются. */
+@media (max-width: 640px) {
+  .topbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    min-width: 0;
+    max-width: 100vw;
+    gap: var(--sp-2);
+    padding: var(--sp-1) var(--sp-2);
+    scrollbar-width: thin;
+  }
+  .navgroup { flex: 0 0 auto; }
+  .navgroup + .navgroup { padding-left: var(--sp-2); }
+  .navtab { white-space: nowrap; }
+  /* И1: на телефоне шапка без длинных подписей — кнопка меню не уезжает за край */
+  .topbar__wide { display: none; }
+  .navmenu__body { position: fixed; top: 44px; right: 8px; left: auto; max-width: calc(100vw - 16px); }
+}
+
+/* ── раскладка Конструктора ─────────────────────────────────────────
+   Ревью Ф42 (MED-4): колонки были заданы инлайном фиксированными пикселями и
+   не имели ни одного брейкпоинта. При 768px на холст сети оставалось 116px —
+   конструктор физически нерабочий, а замер DoD этого не видел, потому что мерил
+   только 1280 и 1920. Раскладка вынесена сюда, чтобы точки перелома были одним
+   местом, а не свойством конкретного JSX. */
+
+.sandbox-grid {
+  display: grid;
+  /* Слева — что я настраиваю (задача, узлы, поля узла), справа — что получилось
+     (показатели и графики), по центру — схема. Раньше настройки и отчёты делили
+     одну правую колонку, и она была лентой из восемнадцати панелей. */
+  grid-template-columns: 300px minmax(0, 1fr) 392px;
+  /* Явные области вместо авто-потока: слева задача НАД настройками, схема и
+     показатели тянутся на обе строки. Авто-поток раскидывал бы их по порядку в
+     разметке, и любая новая панель сверху сдвигала бы всю сетку. */
+  grid-template-areas:
+    'bar bar bar'
+    'chal chal chal'
+    'extra extra extra'
+    'left canvas results';
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  height: 100%;
+  min-height: 0;
+}
+@media (max-width: 1240px) {
+  .sandbox-grid { grid-template-columns: 208px minmax(0, 1fr) 320px; }
+}
+/* Ниже этой ширины трёх колонок не бывает: холсту нужна ширина, а не остаток.
+   Панели уезжают под холст, страница начинает прокручиваться вертикально.
+   `grid-column: 1 / -1` обязателен: верхние панели заданы как `1 / 4`, и без
+   сброса они растягивают несуществующие колонки, схлопывая холст в 2px —
+   замер поймал ровно это. */
+
+/* ── интервал: геометрия, а не скобки ───────────────────────────── */
+
+.interval { display: inline-flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; }
+.interval-plot { display: block; flex: none; }
+
+/* ── слой пояснений ──────────────────────────────────────────────────
+   Владелец: «подсказки очень полезные, но если я понимаю как работает, это
+   мешает». Пояснение — отдельный СЛОЙ (`.hint`), который гасится целиком
+   переключателем в шапке. Гаснут только ОБЪЯСНЕНИЯ: предупреждения, ошибки и
+   оговорки к вердикту класс `hint` не носят и остаются на экране всегда. */
+:root[data-hints='off'] .hint { display: none; }
+.hints-toggle { margin-left: auto; }
+@media (max-width: 640px) { .hints-toggle { margin-left: var(--sp-2); } }
+
+/* ── вкладки показателей ─────────────────────────────────────────────
+   Правая колонка была лентой из 18 панелей: чтобы найти график, приходилось
+   прочитать всё. Вкладка — ориентир; панель вне активной вкладки не
+   монтируется, поэтому графики не считаются ради колонки, в которую не смотрят. */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;   /* уехавшая в прокрутку вкладка — потерянная вкладка (замер CDP: «Выгрузка» обрезана) */
+  gap: 2px;
+  scrollbar-width: thin;
+  padding: 3px;
+  margin-bottom: var(--sp-2);
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.tab {
+  flex: 0 0 auto;
+  min-height: var(--tap);   /* цель нажатия: 30px были ниже порога проекта */
+  padding: 0 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  border-radius: var(--r-sm);
+  white-space: nowrap;
+}
+.tab:hover:not(:disabled) { background: var(--surface-raised); border-color: transparent; }
+.tab--on {
+  background: var(--surface-raised);
+  color: var(--ink);
+  border-color: var(--line);
+  box-shadow: var(--shadow-1);
+  font-weight: 650;
+}
+
+/* ── строка настройки узла ───────────────────────────────────────────
+   Поле — это пара «что крутим» + «чем меряется», а не подпись из имени поля
+   объекта. Сетка держит колонку контролов ровной: числа под числами. */
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'label control' 'code control';
+  align-items: center;
+  gap: 2px var(--sp-3);
+  padding: var(--sp-1) 0;
+  border-bottom: 1px solid var(--line);
+}
+.field:last-of-type { border-bottom: 0; }
+.field__label { grid-area: label; display: flex; flex-direction: column; min-width: 0; }
+.field__name { font-size: var(--t-note); font-weight: 600; color: var(--ink); }
+.field__unit { font-size: var(--t-note); line-height: 1.35; color: var(--ink-3); }
+.field__control { grid-area: control; display: flex; align-items: center; gap: var(--sp-2); justify-self: end; }
+.field__code {
+  grid-area: code;
+  justify-self: start;
+  /* 12px ниже минимума продукта (13px, дислексия) — и это ИМЯ ПОЛЯ в выгрузке,
+     а не подпись для чтения: оно живёт в подсказке при наведении. */
+  font-size: var(--t-note);
+  color: var(--ink-3);
+  background: var(--surface-sunken);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+/* ── шапка задачи: цель и шаг ────────────────────────────────────────
+   Панель начиналась с выпадающего списка и текста условия: «что сейчас делать»
+   приходилось выводить самому. Заголовок, цель числами и шаг — первое, что
+   читается сверху. */
+.task-head { margin-top: var(--sp-3); }
+.task-head__title { font-size: var(--t-h3); line-height: 1.3; margin: 0 0 var(--sp-2); font-weight: 700; }
+.goal { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--t-note); color: var(--ink-2); }
+.goal__item { white-space: nowrap; }
+.goal__item b { color: var(--ink); }
+
+.steps {
+  margin: var(--sp-3) 0 var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-sunken);
+  border-radius: var(--r-md);
+}
+.steps__list { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); list-style: none; margin: 0; padding: 0; }
+.steps__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-note);
+  color: var(--ink-3);
+}
+.steps__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.steps__item--done { color: var(--ink-2); }
+.steps__item--done .steps__num { background: var(--surface-raised); border-color: var(--line-strong); }
+.steps__item--on { color: var(--ink); font-weight: 650; }
+.steps__item--on .steps__num { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.steps__hint { margin-top: var(--sp-2); font-size: var(--t-note); line-height: 1.45; color: var(--ink-2); }
+
+/* Условие задачи — текст на чтение: длина строки и межстрочный интервал как у прозы. */
+.task-narrative {
+  margin-top: var(--sp-3);
+  font-size: var(--t-body);
+  line-height: 1.55;
+  max-width: 62ch;
+  color: var(--ink);
+}
+
+/* Пустое состояние: говорит, ЧТО появится и ЧЕМ его вызвать. */
+.empty { border-style: dashed; background: var(--surface-sunken); }
+.empty b { font-size: var(--t-note); }
+
+/* Верхние полосы рабочего экрана: это инструмент, а не заголовок раздела —
+   до перекроя они съедали 200px первого экрана (замер CDP 1512×900). */
+.sandbox-grid > .panel { padding: var(--sp-2) var(--sp-3); }
+.sandbox-grid > .panel .row { margin: 0; }
+
+/* ── узкий экран: сначала ЗАДАЧА, потом схема, потом показатели ───────
+   Замер CDP 17.09 (390px): первым экраном шли seed/репликации и полоса
+   челленджа, а условие задачи и шаг уезжали под них. Порядок чтения на телефоне
+   задаётся не порядком в разметке (он подчинён сетке десктопа), а `order`. */
+/* Узкий экран: одна колонка. Два блока с этой же точкой перелома были слиты —
+   раздельные правила для одной ширины прятали друг друга (один задавал сетку,
+   другой порядок), и замок читал первый из них, не видя порядка. */
+@media (max-width: 1020px) {
+  .sandbox-grid {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    overflow-y: auto;
+  }
+  .sandbox-grid > .sandbox-side { overflow: visible; }
+  /* столбец распадается: его дети становятся элементами общего порядка */
+  .sandbox-grid > .sandbox-left { display: contents; }
+  .sandbox-grid > .sandbox-left > .sandbox-side--task { order: 1; }
+  .sandbox-grid > .center { order: 2; height: 58vh; }
+  /* Инструменты прогона стоят СРАЗУ ЗА СХЕМОЙ: ревью 17.09 замерило, что при
+     порядке «показатели раньше инструментов» кнопка «▶ Прогон схемы» уезжала
+     на 597px ниже схемы, а пустое состояние звало нажать её «вверху». */
+  .sandbox-grid > .work-bar { order: 3; }
+  .sandbox-grid > .sandbox-left > .sandbox-side--settings { order: 4; }
+  .sandbox-grid > .sandbox-side--results { order: 5; }
+  .sandbox-grid > .panel { order: 6; }
+  .sandbox-grid > .challenge-bar { order: 7; }
+  /* выключатель подсказок на телефоне был за правым краем прокрутки меню (x=1082 при экране 390) */
+  .hints-toggle { order: -1; }
+}
+
+/* Области сетки рабочего экрана (десктоп). Порядок в разметке больше ничего не
+   решает — решает роль блока. */
+@media (min-width: 1021px) {
+  .sandbox-grid > .work-bar { grid-area: bar; }
+  /* прочие полосы («чем оплачена сборка») — ИМЕНОВАННОЙ строкой над рабочей зоной.
+     Без неё авто-размещение уводило панель в неявную строку ПОД холст: замер
+     ревью 17.09 — assembly.top=844 при высоте окна 900, то есть у самого края. */
+  .sandbox-grid > .panel:not(.work-bar):not(.challenge-bar) { grid-area: extra; }
+  .sandbox-grid > .challenge-bar { grid-area: chal; }
+  /* Слева один прокручиваемый столбец: задача СВЕРХУ, настройки под ней.
+     Двумя строками сетки это ломалось — строка настроек схлопывалась в 0
+     (замер CDP: высота 0 при задаче 581px), потому что задача съедала `auto`. */
+  .sandbox-grid > .sandbox-left {
+    grid-area: left;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+  }
+  .sandbox-grid > .center { grid-area: canvas; }
+  .sandbox-grid > .sandbox-side--results { grid-area: results; }
+}
+
+/* Таблица в узкой колонке показателей: заголовки переносятся, отступы уже —
+   замер CDP: «Результат (DES | аналитика)» уезжала за край 392px. */
+.sandbox-side--results table.data th { padding: 4px var(--sp-1); white-space: normal; line-height: 1.25; }
+.sandbox-side--results table.data td { padding: 5px var(--sp-1); }
+/* Ячейка таблицы в слое подсказок гаснет как ячейка, а не как блок: `display:none`
+   на `td` схлопнул бы колонку целиком вместе с заголовком — это и нужно. */
+:root[data-hints='off'] td.hint, :root[data-hints='off'] th.hint { display: none; }
+
+/* ── шапка управления ────────────────────────────────────────────────
+   Один ряд органов вместо четырёх ярусов (замер CDP: 295px до содержимого).
+   Числа прогона стоят В РЯДУ, а не строкой ниже: раньше их читали отдельно от
+   кнопки, которая их родила. */
+.appbar { padding: var(--sp-2) var(--sp-3); }
+.appbar__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+/* Статус — ОДНА строка: длинное сообщение переносило ряд органов (замер
+   ревью 18.09: 34→76px, минус 111px рабочей высоты). Полный текст — в подсказке. */
+.appbar__status {
+  color: var(--ink-2);
+  font-weight: 600;
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* числа прогона — своей строкой во всю ширину шапки */
+.appbar__numbers { min-width: 0; margin-top: var(--sp-1); }
+.appbar__numbers > div { margin: 0; }
+.appbar__issues { margin-top: var(--sp-1); }
+.appbar__more {
+  display: inline;
+  cursor: pointer;
+  margin-left: var(--sp-2);
+  text-decoration: underline dotted;
+}
+
+/* Органы второго плана: тот же размер цели нажатия, меньше визуального веса. */
+button.icon { background: transparent; border-color: transparent; color: var(--ink-2); padding: 0 8px; }
+button.icon:hover:not(:disabled) { background: var(--surface-sunken); border-color: var(--line); box-shadow: none; }
+
+/* ── всплывающий блок настроек (details/summary, без библиотеки) ──────
+   Параметры прогона меняются редко: в ряду они занимали место постоянно, а
+   нужны раз в сессию. Открывается одним кликом и закрывается им же. */
+.pop { position: relative; }
+.pop__btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-sunken);
+  color: var(--ink);
+  font-size: var(--t-note);
+  font-weight: 560;
+  cursor: pointer;
+  list-style: none;
+}
+.pop__btn::-webkit-details-marker { display: none; }
+.pop__btn:hover { background: var(--surface-raised); border-color: var(--line-strong); }
+.pop[open] > .pop__btn { background: var(--accent-wash); border-color: var(--accent-line); color: var(--accent); }
+/* Раскрытие СДВИГАЕТ содержимое, а не накрывает его: всплывающий слой закрывал
+   вход в челлендж (297×34px) и строку чисел прогона — орган под ним становился
+   недоступен (замер ревью 18.09). */
+.pop[open] { flex: 1 1 100%; }
+.pop__body {
+  margin-top: var(--sp-2);
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.pop__field { display: flex; align-items: center; gap: var(--sp-2); white-space: nowrap; color: var(--ink-2); }
+
+/* ── меню разделов: тише и плотнее ─────────────────────────────────── */
+.topbar { padding: var(--sp-1) var(--sp-3); gap: var(--sp-3); }
+.navgroup > .navgroup-label { font-size: 12px; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-3); }
+.navtab { border-radius: var(--r-pill); }
+.navtab[aria-current='page'] { box-shadow: var(--shadow-1); }
+
+/* Полоса «в условиях задачи» — строка состояния, а не блок: в шапке она
+   занимала 64px из 178px (замер CDP). Текст и органы те же. */
+.bounds-bar {
+  margin: 0 0 var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-sm);
+}
+.bounds-bar .row { margin: 0; gap: var(--sp-2); flex-wrap: nowrap; }
+/* та же причина: полоса границ задачи росла на вторую строку */
+.bounds-bar .note, .bounds-bar > .row > span:not(:last-child) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.bounds-bar button { min-height: 28px; padding: 0 8px; }
+
+/* Числа прогона в шапке: плотная строка, перенос внутри себя. */
+.appbar__numbers { line-height: 1.35; }
+.appbar__numbers .row { margin: 0; gap: var(--sp-1) var(--sp-3); }
+
+/* Вход в челлендж — тонкая строка, пока он не запущен. */
+.challenge-bar:not([open]) { padding: var(--sp-1) var(--sp-3); }
+/* Вход в челлендж внутри шапки: своя панель ему там не нужна. */
+.appbar__row > .challenge-bar { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.appbar__row > .challenge-bar > summary { min-height: var(--tap); display: inline-flex; align-items: center; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-sunken); }
+.appbar__row > .challenge-bar[open] { display: block; flex: 1 1 100%; }
+
+/* Таблица показателей: заголовки не слипаются, строка подсвечивается под курсором. */
+.sandbox-side--results table.data th,
+.sandbox-side--results table td { padding-right: var(--sp-2); }
+.sandbox-side--results table tr:hover td { background: var(--surface-sunken); }
+.sandbox-side--results table td.n, .sandbox-side--results table td:not(:first-child) { white-space: nowrap; }
+
+/* Панель задачи: выбор и генерация — одной строкой, без лишнего воздуха. */
+.sandbox-side--task .panel > .row:first-of-type { margin-top: 0; }
+.task-pick { display: flex; gap: var(--sp-2); align-items: center; margin-top: var(--sp-2); }
+.task-pick select { flex: 1 1 auto; min-width: 0; }
+.task-pick button { flex: 0 0 auto; }
+
+/* Цели нажатия из замера ревью 18.09: 28px у «применить к задаче», 17px у «ещё N». */
+.bounds-bar button { min-height: 30px; }
+.appbar__more { display: inline-block; min-height: 24px; padding: 2px 4px; }
+
+/* ── Проектировщик (Ф-П1): четыре зоны на одном холсте ─────────────── */
+.designer {
+  position: relative;
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr) 380px;
+  grid-template-areas:
+    'bar bar bar'
+    'layers canvas insp';
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  height: 100%;
+  min-height: 0;
+}
+.designer-bar { grid-area: bar; min-width: 0; }
+.designer-bar__main { margin-bottom: 0; }
+.designer-tray { margin-top: var(--sp-2); max-height: 42vh; overflow: auto; }
+.designer-tray__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--sp-2); align-items: start; }
+.designer-layers { grid-area: layers; overflow: auto; min-height: 0; }
+.designer-canvas { grid-area: canvas; min-height: 0; }
+.designer-insp { grid-area: insp; overflow: auto; min-height: 0; }
+.designer-insp__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.designer-sidebtns { display: none; }
+.drawer {
+  position: absolute; top: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2);
+  width: min(720px, calc(100% - 2 * var(--sp-2)));
+  z-index: 20; display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+}
+.drawer__head { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
+.drawer__body { flex: 1; min-height: 0; overflow: auto; }
+.knowledge__tasks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
+@media (max-width: 1240px) {
+  .designer { grid-template-columns: 220px minmax(0, 1fr) 320px; }
+}
+/* Узкий экран: боковые зоны свёрнуты, холст на всю ширину; зона выезжает поверх по кнопке. */
+@media (max-width: 1020px) {
+  .designer { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'bar' 'sidebtns' 'canvas'; grid-template-rows: auto auto minmax(360px, 1fr); }
+  .designer-sidebtns { grid-area: sidebtns; display: flex; gap: var(--sp-2); justify-content: space-between; }
+  .designer-layers, .designer-insp { display: none; }
+  .designer--side-layers .designer-layers,
+  .designer--side-inspector .designer-insp {
+    display: block; position: absolute; z-index: 15; top: 0; bottom: 0; width: min(380px, 92%);
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg); padding: var(--sp-2);
+  }
+  .designer--side-layers .designer-layers { left: 0; }
+  .designer--side-inspector .designer-insp { right: 0; }
+}
+
+/* ── Проектировщик (Ф-П2): кольца слоёв и карточки ─────────────────── */
+/* ── И5: узел-линза Проектировщика ──────────────────────────────────
+   Фиксированная ширина (не растёт на соседа), акцент — полоса слева цветом зоны
+   активного слоя, а не рамка-кольцо; в «Сводке» — точки слоёв. */
+.lensnode {
+  width: 250px; box-sizing: border-box; position: relative;
+  background: var(--surface-raised); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: var(--shadow-1); padding: 8px 10px 8px 14px; cursor: pointer;
+  font-size: 12.5px; line-height: 1.35;
+}
+.lensnode::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+  border-radius: 10px 0 0 10px; background: var(--lens-accent, var(--line-strong));
+}
+.lensnode[data-zone='none']::before { background: var(--line-strong); }
+.lensnode:hover { border-color: var(--line-strong); }
+.lensnode.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lensnode--key { box-shadow: 0 0 0 2px var(--crit-text), var(--shadow-1); }
+.lensnode__head { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.lensnode__id { font-weight: 700; color: var(--ink); flex: none; }
+/* владелец 09.11: название шага видно целиком — переносится на строки, не режется многоточием
+   (высоту карточки с перенесённым названием учитывает разведение узлов, logic/canvas-spacing.ts) */
+.lensnode__title { color: var(--ink-2); white-space: normal; overflow-wrap: anywhere; min-width: 0; line-height: 1.25; }
+.lensnode__params { color: var(--ink-3); font-size: 11.5px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.lensnode__lines { margin: 6px 0 0; padding-top: 6px; border-top: 1px solid var(--line); display: grid; gap: 2px; }
+.lensnode__line { display: flex; justify-content: space-between; gap: 8px; }
+.lensnode__line dt { color: var(--ink-2); display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* аудит MED-1: длинное значение (причина «⛔ данные слоя») режется многоточием, а не выдавливает подпись в ноль;
+   подпись не сжимается (до 70% строки) — полное значение в подсказке (title) */
+.lensnode__line dt { flex: 0 0 auto; max-width: 70%; }
+.lensnode__line dd { margin: 0; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lensnode__dots { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.lensnode__dot { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-3); font-size: 11px; }
+.lensdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.layer-sec__peek { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; font-size: var(--t-note); color: var(--ink-2); font-weight: 400; }
+.node-layers { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 6px 0; }
+.node-layers__item { display: flex; align-items: center; gap: 6px; padding-left: 6px; border-left: 3px solid var(--line-strong); cursor: pointer; }
+.react-flow__edge.edge-bypass .react-flow__edge-text { fill: var(--ink-3); font-size: 11px; }
+.lensnode__sec { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.lensnode__sec .lensnode__lines { margin: 2px 0 0; padding-top: 0; border-top: 0; }
+.lensnode__sec-head { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 650; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.03em; }
+/* И5: боковой узел — пунктир цветом слоя, «вне физики» */
+.sidenode { width: 210px; box-sizing: border-box; background: var(--surface); border: 1.5px dashed var(--line-strong); border-radius: 10px; padding: 7px 10px; font-size: 12.5px; cursor: pointer; }
+.sidenode.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sidenode__kind { font-size: 10.5px; font-weight: 650; letter-spacing: 0.02em; }
+.sidenode__label { font-weight: 650; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sidenode__links { color: var(--ink-3); font-size: 11px; margin-top: 2px; }
+.side-editor { display: grid; gap: 8px; }
+.side-editor__field { display: grid; gap: 4px; font-size: var(--t-note); }
+.side-editor__links { display: grid; gap: 4px; }
+/* И5: «+» — добавить линзу к текущей */
+.dtab-wrap { position: relative; }
+.dtab__plus { position: absolute; right: 6px; top: 6px; z-index: 1; min-height: 22px; min-width: 22px; padding: 0 6px; border-radius: 999px; font-size: 12px; line-height: 1; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); }
+.dtab__plus[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.dtab-wrap--extra > .dtab { box-shadow: inset 3px 0 0 var(--accent); }
+.lensnode__loop { margin-top: 6px; color: var(--ink-2); font-size: 11.5px; }
+.node-layers__item--gone { color: var(--crit-text); }
+/* И6: связи — живые, кликабельные */
+.react-flow__edge.edge-flow { cursor: pointer; }
+.react-flow__edge.edge-flow:hover .react-flow__edge-path { filter: drop-shadow(0 0 2px rgba(37, 99, 235, 0.45)); }
+.react-flow__edge.edge-flow .react-flow__edge-textbg { stroke: var(--line); stroke-width: 1; }
+.edge-card { display: grid; gap: 6px; margin: 8px 0; }
+.edge-card > div { display: flex; justify-content: space-between; gap: 10px; font-size: var(--t-note); }
+.edge-card dt { color: var(--ink-2); }
+.edge-card dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+/* И6: компактная строка линзы у невыбранного узла */
+.lensnode__row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; min-height: 19px; }
+.lensnode__row:first-of-type { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.lensnode__row-name { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 650; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; }
+.lensnode__chips { display: inline-flex; gap: 4px; min-width: 0; overflow: hidden; }
+.lensnode__chip { font-size: 11px; font-weight: 650; color: var(--ink); background: var(--surface-sunken); border-radius: 999px; padding: 1px 7px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.react-flow__node.selected, .react-flow__node:has(.lensnode.sel) { z-index: 10 !important; }
+.lensnode__key { margin-top: 6px; color: var(--crit-text); font-weight: 650; font-size: 11.5px; }
+
+.ringnode { position: relative; }
+.layer-ring { position: absolute; inset: -8px; width: calc(100% + 16px); height: calc(100% + 16px); pointer-events: none; overflow: visible; }
+.ringnode--key > .stnode { box-shadow: 0 0 0 4px var(--crit-text); }
+.ringnode__key {
+  position: absolute; left: 0; top: -26px; white-space: nowrap;
+  font-size: var(--t-note); font-weight: 700; color: var(--crit-text);
+  background: var(--surface-raised); border: 1px solid var(--crit-text); border-radius: var(--r-pill); padding: 0 8px;
+}
+.layer-card__soon { font-size: var(--t-note); color: var(--ink-3); border: 1px dashed var(--line-strong); border-radius: var(--r-pill); padding: 0 8px; }
+.layer-secs { margin-top: var(--sp-2); }
+.layer-sec { border-left: 5px solid var(--line-strong); }
+.layer-sec > summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; gap: var(--sp-1); }
+.layer-sec__zone { font-weight: 700; margin: var(--sp-1) 0; }
+.layer-sec__table { width: 100%; }
+.layer-sec__field { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: var(--sp-1) 0; }
+.layer-sec__field > span { display: flex; flex-direction: column; }
+
+/* ── Проектировщик (фаза 3): переменные ───────────────────────────── */
+.vars-strict__group { margin-bottom: var(--sp-2); }
+.vars-strict__item { display: block; width: 100%; text-align: left; margin: 2px 0; }
+.vars-editor textarea, .vars-editor input:not([type='checkbox']) { width: 100%; max-width: 280px; }
+.vars-editor__err { margin: var(--sp-1) 0; }
+.vars-seed { justify-content: space-between; gap: var(--sp-2); font-size: var(--t-note); }
+.vars-seed__name { flex: 1; min-width: 0; }
+.vars-links { margin-top: var(--sp-2); }
+.vars-target__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; border-top: 1px solid var(--line); }
+.vars-target__name { flex: 0 0 140px; font-weight: 600; }
+.vars-input { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+.vars-input__range label { display: inline-flex; align-items: center; gap: 2px; margin-right: var(--sp-1); font-size: var(--t-note); }
+.vars-conf { font-size: var(--t-note); border-radius: var(--r-pill); padding: 0 8px; border: 1px solid var(--line-strong); }
+.vars-conf--confirmed { color: var(--good-text); border-color: var(--good-text); }
+.vars-conf--decided { color: var(--accent); border-color: var(--accent); }
+.vars-num { font-weight: 700; }
+.vars-why { flex: 1 0 100%; }
+.vars-inherited { font-size: var(--t-note); color: var(--ink-3); border: 1px dashed var(--line-strong); border-radius: var(--r-pill); padding: 0 8px; }
+
+/* ── Блок 2: раскладка Проектировщика (вкладки, панель инструментов, компактный инспектор) ── */
+.dtabs { display: flex; flex-direction: column; gap: var(--sp-2); }
+.dtabs__list { display: flex; flex-direction: column; gap: var(--sp-1); }
+.dtab {
+  display: block; width: 100%; text-align: left; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-left: 4px solid var(--line-strong); border-radius: var(--r-md);
+  padding: var(--sp-1) var(--sp-2); min-height: var(--tap); cursor: pointer; font: inherit;
+}
+.dtab:hover { border-color: var(--accent-line); }
+.dtab--active { background: var(--surface-raised); border-color: var(--accent-line); box-shadow: var(--shadow-1); }
+.dtab--active .dtab__name { color: var(--accent); }
+.dtab__name { font-weight: 700; }
+.dtab__figs { margin: 2px 0 0; display: grid; gap: 1px; font-size: var(--t-note); }
+.dtab__figs > div { display: flex; justify-content: space-between; gap: var(--sp-2); }
+.dtab__figs dt { color: var(--ink-2); }
+.dtab__figs dd { margin: 0; font-weight: 600; }
+.dtabs__soon { display: flex; flex-direction: column; gap: 2px; opacity: 0.6; }
+.dtab--soon { cursor: default; font-size: var(--t-note); padding: 2px var(--sp-2); min-height: 0; }
+.dbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.dbar__group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); padding-right: var(--sp-2); border-right: 1px solid var(--line); }
+.dbar__label { font-size: var(--t-note); color: var(--ink-2); font-weight: 700; }
+.dtool { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); }
+.dtool.sel { border-color: var(--accent-line); background: var(--surface-raised); }
+.dtool__icon { font-size: 1.05em; }
+.dinsp { display: flex; flex-direction: column; gap: var(--sp-1); }
+.dinsp .panel { margin: 0; }
+.dsec > summary, .dinsp .layer-sec > summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; gap: var(--sp-1); }
+.designer--v2 .layer-secs { display: flex; flex-direction: column; gap: var(--sp-1); }
+.drawer--bottom { top: auto; left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); width: auto; height: min(52vh, 560px); }
+@media (max-width: 1020px) { .drawer--bottom { height: 70vh; } }
+/* узкий экран: ряд кнопок «Слои / Инспектор» — поверх выезжающих панелей, иначе панель накрывала свою кнопку закрытия */
+@media (max-width: 1020px) {
+  .designer-sidebtns { position: relative; z-index: 16; }
+  /* панель ложится в ячейку холста (сетка), а не от верха раздела — не наезжает на инструменты */
+  .designer--v2.designer--side-layers .designer-layers,
+  .designer--v2.designer--side-inspector .designer-insp { grid-area: canvas; position: relative; top: auto; bottom: auto; overflow: auto; align-self: stretch; }
+  .designer--v2.designer--side-layers .designer-layers { justify-self: start; }
+  .designer--v2.designer--side-inspector .designer-insp { justify-self: end; }
+}
+
+/* ══ И6 (06.11): современный вид Проектировщика и шапки ══════════════════
+   Владелец: «интерфейс устаревший — сделать красивее древней программы»,
+   «некоторые места перегружены или корявые». Спокойное светлое полотно,
+   белые панели с тонкой рамкой, инструменты «как в Фотошопе» (иконка над
+   подписью, без рамок, группы через разделители), компактные вкладки слоёв,
+   холст шире. Только переопределения — прежние правила и замки не тронуты. */
+:root {
+  --canvas-bg: #f5f6f8;
+  --panel-line: #e4e7ec;
+  --soft-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 12px rgba(16, 24, 40, 0.05);
+  --tool-hover: #eef1f6;
+  --tool-active: #e3ebff;
+}
+body { background: var(--canvas-bg); }
+.topbar { background: #fff; border-bottom: 1px solid var(--panel-line); box-shadow: 0 1px 0 rgba(16, 24, 40, 0.02); }
+.brand__name { font-size: 14.5px; }
+
+.designer--v2 { grid-template-columns: 228px minmax(0, 1fr) 340px; gap: 10px; padding: 10px; background: var(--canvas-bg); }
+.designer--v2 .designer-bar__main { background: #fff; border: 1px solid var(--panel-line); border-radius: 12px; box-shadow: var(--soft-shadow); padding: 6px 10px; }
+.designer--v2 .appbar__row.dbar { flex-wrap: nowrap; gap: 6px; min-width: 0; }
+.designer--v2 .dbar__group { flex-wrap: nowrap; gap: 2px; padding-right: 8px; border-right: 1px solid var(--panel-line); }
+.designer--v2 .dbar__label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-3); margin: 0 4px; }
+.designer--v2 .dtool {
+  flex-direction: column; justify-content: center; gap: 1px; min-width: 64px; min-height: 46px; padding: 4px 8px;
+  border: 1px solid transparent; background: transparent; border-radius: 9px; color: var(--ink-2); box-shadow: none;
+}
+.designer--v2 .dtool:hover { background: var(--tool-hover); color: var(--ink); }
+.designer--v2 .dtool.sel { background: var(--tool-active); border-color: transparent; color: var(--accent); }
+.designer--v2 .dtool__icon { font-size: 17px; line-height: 1; }
+.designer--v2 .dtool__label { font-size: 11px; font-weight: 600; white-space: nowrap; }
+.designer--v2 .dbar button.go { border-radius: 999px; padding: 0 16px; min-height: 36px; font-weight: 700; box-shadow: 0 1px 2px rgba(22, 101, 52, 0.25); }
+.designer--v2 .dbar .pop__btn, .designer--v2 .dbar button.icon { border: 1px solid transparent; background: transparent; border-radius: 9px; }
+.designer--v2 .dbar .pop__btn:hover, .designer--v2 .dbar button.icon:hover:not(:disabled) { background: var(--tool-hover); }
+.designer--v2 .appbar__status { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--ink-2); }
+
+.designer--v2 .designer-layers { overflow-y: auto; padding-right: 2px; }
+.designer--v2 .dtab {
+  border: 1px solid var(--panel-line); border-left: 3px solid var(--line-strong); border-radius: 10px;
+  background: #fff; padding: 7px 10px; box-shadow: none;
+}
+.designer--v2 .dtab:hover { border-color: #c9d2e3; }
+.designer--v2 .dtab--active { background: #f4f7ff; border-color: #b9c8f0; box-shadow: var(--soft-shadow); }
+.designer--v2 .dtab__name { font-size: 13.5px; }
+.designer--v2 .dtab__figs { font-size: 11.5px; margin-top: 1px; }
+.designer--v2 .dtab__figs dt { color: var(--ink-3); }
+.designer--v2 .dtab__plus { top: 7px; min-height: 20px; min-width: 20px; font-size: 11px; }
+.designer--v2 .dtabs__soon .dtab--soon { border: 0; background: transparent; padding: 1px 10px; }
+
+.designer--v2 .designer-canvas { background: #fbfcfd; border: 1px solid var(--panel-line); border-radius: 12px; box-shadow: var(--soft-shadow); }
+.designer--v2 .designer-canvas .react-flow__background { opacity: 0.55; }
+.designer--v2 .designer-canvas .react-flow__controls { border-radius: 10px; overflow: hidden; box-shadow: var(--soft-shadow); border: 1px solid var(--panel-line); }
+
+.designer--v2 .designer-insp { background: #fff; border: 1px solid var(--panel-line); border-radius: 12px; box-shadow: var(--soft-shadow); padding: 10px 12px; overflow-y: auto; }
+.designer--v2 .dinsp .panel { border-color: var(--panel-line); border-radius: 10px; box-shadow: none; }
+.designer--v2 .sec-title { font-size: 13px; letter-spacing: 0.01em; }
+
+.lensnode { border-color: var(--panel-line); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 6px 16px rgba(16, 24, 40, 0.06); }
+.lensnode:hover { box-shadow: 0 2px 4px rgba(16, 24, 40, 0.06), 0 10px 24px rgba(16, 24, 40, 0.09); }
+.io { background: #fff; border-color: var(--panel-line); box-shadow: var(--soft-shadow); }
+
+/* ══ И7: варианты «как есть / как может быть» ══ */
+.designer--v2 .designer-canvas { display: flex; flex-direction: column; }
+.designer-canvas__flow { flex: 1 1 auto; min-height: 0; position: relative; }
+/* полоса — отдельной строкой над холстом, не поверх узлов (CDP 06.11: плашка закрывала верх схемы и съедала клики) */
+.variant-bar {
+  position: relative; margin: 8px 8px 0; align-self: flex-start; z-index: 5; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  max-width: calc(100% - 16px); background: #fff;
+  border: 1px solid var(--panel-line, #e4e7ec); border-radius: 999px; padding: 4px 6px; box-shadow: 0 2px 10px rgba(16, 24, 40, 0.06);
+}
+.variant-bar__hint { font-size: 12px; font-weight: 650; color: var(--ink-2); padding: 0 8px; }
+.variant-chip { display: inline-flex; align-items: center; border-radius: 999px; background: transparent; }
+.variant-chip__btn { border: 0; background: transparent; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 650; color: var(--ink-2); min-height: 28px; }
+.variant-chip__btn:hover { background: var(--tool-hover, #eef1f6); }
+.variant-chip--active .variant-chip__btn { background: var(--accent); color: var(--accent-ink); }
+.variant-chip--base .variant-chip__btn::before { content: '◉ '; }
+.variant-chip__x { border: 0; background: transparent; color: var(--ink-3); padding: 0 6px; min-height: 28px; border-radius: 999px; }
+.variant-chip__x:hover { color: var(--crit-text); }
+.variant-bar__add, .variant-bar__cmp { border: 1px dashed var(--line-strong); background: #fff; border-radius: 999px; padding: 3px 12px; font-size: 12px; font-weight: 600; min-height: 28px; color: var(--ink-2); }
+.variant-bar__cmp { border-style: solid; border-color: var(--accent); color: var(--accent); }
+.lensnode__diff { margin-left: auto; flex: none; font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 1px 7px; }
+.lensnode__diff--changed { background: #fff4e5; color: #b45309; }
+.lensnode__diff--new { background: #e8f5ee; color: #166534; }
+
+/* ══ У2: происхождение чисел ══ */
+.param-marks { display: grid; gap: 6px; margin: 6px 0; }
+/* П3: редакторы механизмов в окне «Схема» */
+.mech { border-top: 1px dashed var(--line); padding: 4px 0; display: grid; gap: 4px; }
+.mech__row { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: var(--t-note); }
+.mech__row > span:first-child { min-width: 96px; color: var(--muted, #64748b); }
+.mech__cell { display: inline-flex; gap: 4px; align-items: center; font-size: var(--t-note); }
+.mech__cell input, .mech__row > input { width: 72px; }
+.mech__row > input[aria-label='окна времени'], .mech__row > input[aria-label='порядок людей'] { width: 140px; }
+.mech textarea, .mech-net textarea { width: 100%; font-size: var(--t-note); box-sizing: border-box; }
+.mech-net { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.mech-net section { display: grid; gap: 6px; align-content: start; }
+.mech-net textarea.mono { font-family: ui-monospace, monospace; }
+.mech__err { color: #b91c1c; font-size: var(--t-note); }
+.mech__list { margin: 4px 0 4px 18px; padding: 0; font-size: var(--t-note); }
+.param-marks__row { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; font-size: var(--t-note); }
+.param-marks__row[data-tag='assumed'] .param-marks__name { color: #b45309; }
+.param-marks__range { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; }
+.param-marks__range input { width: 80px; }
+/* Б3: источники числа — вид, роль, дата, заметка */
+.param-marks__sources { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.param-marks__chip { display: inline-flex; gap: 4px; align-items: center; padding: 1px 6px; border: 1px solid var(--line); border-radius: 10px; }
+.param-marks__chip button { border: 0; background: none; cursor: pointer; padding: 0 2px; }
+.param-marks__add { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.param-marks__add input { width: 120px; }
+.param-marks__add input[type='date'] { width: 130px; }
+/* А1: «Ввести число» — строкой с переносом, как форма источников; выбор числа — во всю ширину */
+.enter-number { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.enter-number > label:first-child { flex-basis: 100%; }
+.enter-number > label:first-child { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.enter-number > label:first-child select { flex: 1; min-width: 0; max-width: 100%; }
+.enter-number input { width: 90px; }
+.enter-number input[aria-label='кто сказал (роль)'], .enter-number input[aria-label='заметка'] { width: 150px; }
+.enter-number input[type='date'] { width: 130px; }
+.enter-number input[type='checkbox'] { width: auto; }
+.enter-number .note, .enter-number .mech__err { flex-basis: 100%; }
+/* А2: утверждения — форма строкой с переносом, лента списком; фраза во всю ширину */
+.claims__form { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.claims__form .claims__text { flex-basis: 100%; }
+.claims__form select[aria-label='о каком числе'] { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+.claims__form input { width: 90px; }
+.claims__form input[aria-label='кто сказал'] { width: 150px; }
+.claims__form input[type='date'] { width: 130px; }
+.claims__form .mech__err { flex-basis: 100%; }
+.claims__list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.claims__list li { font-size: var(--t-note); line-height: 1.35; overflow-wrap: anywhere; }
+.claims__list li button { margin-left: 6px; }
+/* Д4: ФОТ — таблица в узкой колонке: числа вправо, поле ставки узкое */
+.payroll { width: 100%; border-collapse: collapse; font-size: var(--t-note); }
+.payroll th, .payroll td { padding: 2px 4px; text-align: left; vertical-align: middle; }
+.payroll td:nth-child(n+2), .payroll th:nth-child(n+2) { text-align: right; }
+.payroll input { width: 70px; }
+.payroll tr[data-rate='training'] td:last-child { color: var(--muted, #6b7280); }
+.assumptions__group > summary { font-size: var(--t-note); cursor: pointer; margin-top: 4px; }
+.claims__spreads { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; }
+.claims__spreads li { font-size: var(--t-note); line-height: 1.35; overflow-wrap: anywhere; }
+.claims__spreads li button { margin-left: 6px; }
+.claims__spreads .linklike, .claims__list .linklike { border: 0; background: none; padding: 0; margin: 0; color: var(--accent, #2563eb); cursor: pointer; text-decoration: underline; font: inherit; }
+
+/* Нижняя панель на десктопе — СТРОКА сетки, а не оверлей: холст ужимается и остаётся кликабельным
+   (раньше панель 520 px накрывала связи и обе колонки; кликнуть связь, пока она открыта, было нельзя). */
+@media (min-width: 1021px) {
+  .designer.designer--bottom-open {
+    grid-template-areas: 'bar bar bar' 'layers canvas insp' 'bottom bottom bottom';
+    /* ревью: строка панели minmax(0, auto) — берёт только оставшееся место (на 1280×720 раньше вылезала прокрутка страницы) */
+    grid-template-rows: auto minmax(240px, 1fr) minmax(0, auto);
+  }
+  .designer--bottom-open .drawer--bottom {
+    position: static; grid-area: bottom; width: auto; height: auto; min-height: 0; max-height: 46vh; box-shadow: none;
+  }
+  /* ревью: внутри панели лоток не прокручивается сам (было две прокрутки одна в другой) */
+  .designer--bottom-open .drawer--bottom .designer-tray { max-height: none; overflow: visible; }
+}
+
+/* С4 (06.11): ссылка из окна «Схема» в карточку Справочника — текст-ссылка, не кнопка */
+.reflink { all: unset; cursor: pointer; color: var(--accent); text-decoration: underline dotted; text-underline-offset: 2px; }
+.reflink:hover { text-decoration-style: solid; }
+.reflink:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 2px; }
+.reflink--icon { text-decoration: none; font-size: 0.9em; opacity: 0.75; padding: 0 2px; }
+.reflink--icon:hover { opacity: 1; }
+
+/* UX-аудит 06.11: шапка Проектировщика не прыгает. «Параметры» — поповер ПОВЕРХ холста (в Проектировщике под ним
+   только холст; в Конструкторе остаётся сдвиг — там всплывашка закрывала вход в челлендж, ревью 18.09). Органы шапки
+   не сжимаются и не переносят подписи: «▶ Прогон схемы» всегда в одну строку. */
+.designer--v2 .dbar .pop[open] { flex: none; }
+.designer--v2 .dbar .pop__body {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; margin-top: 0;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.14);
+}
+.designer--v2 .dbar .dtool, .designer--v2 .dbar .pop, .designer--v2 .dbar button.go, .designer--v2 .dbar button.icon { flex: none; }
+.designer--v2 .dbar button.go, .designer--v2 .dbar .pop__btn, .designer--v2 .dbar button.icon { white-space: nowrap; }
+
+/* UX-аудит 06.11: сводка по системе — главное словами, крупно; техническая строка свёрнута */
+.ssum { display: grid; gap: 8px; }
+.ssum--empty { font-size: 13px; padding: 4px 0; }
+.ssum__list { margin: 0; display: grid; gap: 6px; }
+.ssum__row { display: grid; gap: 1px; padding: 7px 10px; border-radius: 8px; background: var(--surface-sunken); border-left: 3px solid var(--line-strong); }
+.ssum__row[data-zone='red'] { border-left-color: var(--crit-text); }
+.ssum__row[data-zone='warn'] { border-left-color: var(--warn-text); }
+.ssum__row[data-zone='ok'] { border-left-color: var(--good-mark); }
+.ssum__row dt { font-size: 11.5px; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.03em; }
+.ssum__row dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.ssum__row dd b { font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ssum__note { font-size: 12.5px; color: var(--ink-2); }
+.ssum__unit { font-size: 12px; }
+.ssum__detail > summary { cursor: pointer; font-size: 12.5px; color: var(--ink-3); }
+.ssum__detail[open] > summary { margin-bottom: 6px; }
+
+/* UX-аудит 06.11: вывод сравнения одной фразой — крупно, до таблицы */
+.sc-headline { display: grid; gap: 6px; margin-top: 10px; }
+.sc-headline__row { font-size: 15px; font-weight: 650; padding: 8px 12px; border-radius: 8px; background: var(--surface-sunken); }
+.sc-headline__row--good { background: var(--good-wash); color: var(--good-text); }
+.sc-headline__row--bad { background: var(--warn-wash); color: var(--warn-text); }
+
+/* UX-аудит 06.11: имя шага — заголовок узла, код — подпись */
+.lensnode__head--named .lensnode__title { font-weight: 700; color: var(--ink); font-size: 13.5px; }
+.lensnode__head--named .lensnode__id { font-weight: 500; color: var(--ink-3); font-size: 11px; }
+
+/* UX-аудит 07.11: «＋ шаг после» у выбранного узла — шаг добавляется прямо на холсте */
+.lensnode__add { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 6px); white-space: nowrap; font-size: 11.5px; padding: 3px 8px; border-radius: 999px; border: 1px dashed var(--accent-line); background: var(--surface-raised); color: var(--accent); cursor: pointer; z-index: 2; }
+.lensnode__add:hover { border-style: solid; background: var(--accent-wash); }
+
+/* Д3: внедрение — статьи цены перехода к варианту */
+.rollout { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 10px; }
+.rollout__variant { border: 1px solid var(--line, #e3e3e3); border-radius: 8px; padding: 8px 10px; }
+.rollout__line { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-top: 4px; }
+.rollout__x { border: none; background: none; cursor: pointer; color: var(--muted, #888); padding: 0 4px; }
+.rollout__add { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.rollout__add input { width: 110px; }
+.rollout__add input[name="label"] { width: 200px; }
+
+/* Е2: момент записи прогона на узле Проектировщика */
+.lensnode__moment { font-size: 11px; margin-top: 4px; color: var(--ink-2, #444); }
+.lensnode__qbar { height: 4px; background: var(--line, #e3e3e3); border-radius: 2px; margin-top: 2px; overflow: hidden; }
+.lensnode__qbar i { display: block; height: 100%; }

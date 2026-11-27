@@ -1,0 +1,168 @@
+{
+  "kind": "ops-architect/model-package",
+  "contractVersion": "1.0.0",
+  "manifest": {
+    "packageId": "block-without-entry",
+    "createdAt": "2026-11-21T00:00:00Z",
+    "hashes": {
+      "model": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "parameters": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "model": {
+    "timeUnit": "hour",
+    "source": {
+      "lambda": 1,
+      "cv": 1,
+      "route": "S0"
+    },
+    "stations": [
+      {
+        "id": "S0",
+        "serviceMean": 0.3,
+        "serviceCv": 1,
+        "servers": 1,
+        "out": [
+          {
+            "to": "T1",
+            "prob": 1
+          }
+        ]
+      },
+      {
+        "id": "END",
+        "serviceMean": 0.4,
+        "serviceCv": 1,
+        "servers": 1,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1
+          }
+        ]
+      }
+    ],
+    "blockUses": [
+      {
+        "id": "T1",
+        "block": "triage",
+        "version": "1.0.0",
+        "out": [
+          {
+            "to": "T2",
+            "prob": 1
+          }
+        ]
+      },
+      {
+        "id": "T2",
+        "block": "triage",
+        "version": "1.1.0",
+        "out": [
+          {
+            "to": "END",
+            "prob": 0.6
+          },
+          {
+            "to": "SINK",
+            "prob": 0.4
+          }
+        ]
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "id": "triage",
+      "version": "1.0.0",
+      "label": "Разбор",
+      "nodes": [
+        {
+          "id": "A",
+          "serviceMean": 0.1,
+          "serviceCv": 1,
+          "servers": 1,
+          "out": [
+            {
+              "to": "B",
+              "prob": 0.7
+            },
+            {
+              "to": "@exit",
+              "prob": 0.3
+            }
+          ]
+        },
+        {
+          "id": "B",
+          "serviceMean": 0.2,
+          "serviceCv": 0.5,
+          "servers": 2,
+          "out": [
+            {
+              "to": "@exit",
+              "prob": 0.9
+            },
+            {
+              "to": "SINK",
+              "prob": 0.1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "triage",
+      "version": "1.1.0",
+      "label": "Разбор",
+      "entry": "A",
+      "nodes": [
+        {
+          "id": "A",
+          "serviceMean": 0.15,
+          "serviceCv": 1,
+          "servers": 1,
+          "out": [
+            {
+              "to": "B",
+              "prob": 0.7
+            },
+            {
+              "to": "@exit",
+              "prob": 0.3
+            }
+          ]
+        },
+        {
+          "id": "B",
+          "serviceMean": 0.2,
+          "serviceCv": 0.5,
+          "servers": 2,
+          "out": [
+            {
+              "to": "@exit",
+              "prob": 0.9
+            },
+            {
+              "to": "SINK",
+              "prob": 0.1
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "parameters": {
+    "T1/A.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.1
+      },
+      "source": "expert",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "мастер участка"
+    }
+  },
+  "assumptions": []
+}

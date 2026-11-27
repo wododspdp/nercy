@@ -1,0 +1,5 @@
+{
+  "_comment": "Example of the private stop-list. Copy to guard/stopwords.local.json (ignored by git) or point DEMO_GUARD_STOPWORDS at your file. stopwords: any length, searched case-insensitively in sources and dist; binarySafe: long markers (>= 8 chars, each also in stopwords) searched inside binary files.",
+  "stopwords": [],
+  "binarySafe": []
+}

@@ -1,0 +1,20 @@
+{
+  "_comment": "Автономный tsconfig для сборки ВНУТРИ образа. Обычный tsconfig.json наследует ../../tsconfig.base.json, а в docker-контекст (apps/demo) родительский файл не попадает — сборка падала бы на несуществующем extends. Держать в согласии с базовым вручную: расхождение поймает `pnpm typecheck` в монорепо, здесь же важны только флаги, влияющие на сборку.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "declaration": false,
+    "noEmit": true,
+    "types": ["node", "react", "react-dom", "vite/client"]
+  },
+  "include": ["src"]
+}

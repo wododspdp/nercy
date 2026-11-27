@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ops-architect.local/contract/project.schema.json",
+  "title": "Вход модуля «Проекты» (П7): ops project <файл>",
+  "description": "Портфель проектов на общих людях. Расписание раннее (ASAP), зависимости финиш→старт внутри проекта, без выравнивания под численность. Время — одна шкала для start, deadline, длительностей и bucket. Смысловые проверки (зависимость на существующую задачу, цикл → E_CYCLE, роль задана в people, a ≤ m ≤ b, дубли id) — в parseProject (apps/web/src/logic/project-sim.ts).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "version", "projects"],
+  "properties": {
+    "kind": { "const": "ops-architect/project" },
+    "version": { "const": 1 },
+    "replications": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "повторы Монте-Карло; по умолчанию 2000" },
+    "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "по умолчанию 1" },
+    "probabilities": { "type": "array", "minItems": 1, "items": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 }, "description": "p для «готово к дате с вероятностью p»; по умолчанию 0.5, 0.8, 0.95" },
+    "bucket": { "type": "number", "exclusiveMinimum": 0, "description": "ширина окна загрузки людей; по умолчанию 1" },
+    "people": {
+      "type": "array",
+      "items": { "type": "object", "additionalProperties": false, "required": ["role", "count"], "properties": { "role": { "$ref": "#/$defs/id" }, "count": { "type": "number", "exclusiveMinimum": 0 } } }
+    },
+    "projects": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "tasks"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "start": { "type": "number", "minimum": 0 },
+          "deadline": { "type": "number", "minimum": 0, "description": "срок — на той же шкале, что start (не от старта проекта)" },
+          "tasks": {
+            "type": "array", "minItems": 1,
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["id", "duration"],
+              "properties": {
+                "id": { "$ref": "#/$defs/id" },
+                "duration": { "$ref": "#/$defs/duration" },
+                "deps": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true },
+                "needs": {
+                  "type": "array",
+                  "items": { "type": "object", "additionalProperties": false, "required": ["role", "units"], "properties": { "role": { "$ref": "#/$defs/id" }, "units": { "type": "number", "exclusiveMinimum": 0 } } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "marks": { "type": "object", "description": "метки источников чисел {путь: метка} — проходят в результат без изменений" }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "amb": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "a", "m", "b"],
+      "properties": { "kind": { "enum": ["triangular", "pert"] }, "a": { "type": "number", "minimum": 0 }, "m": { "type": "number", "minimum": 0 }, "b": { "type": "number", "minimum": 0 } }
+    },
+    "duration": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["kind", "value"], "properties": { "kind": { "const": "const" }, "value": { "type": "number", "minimum": 0 } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "a", "b"], "properties": { "kind": { "const": "uniform" }, "a": { "type": "number", "minimum": 0 }, "b": { "type": "number", "minimum": 0 } } },
+        { "$ref": "#/$defs/amb" }
+      ]
+    }
+  }
+}

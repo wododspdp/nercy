@@ -1,0 +1,241 @@
+/*
+ * ПЛАТНАЯ СТУПЕНЬ, КНОПКА PDF И ПЕЧАТНАЯ ВЕРСИЯ ЭКРАНА РЕЗУЛЬТАТА.
+ *
+ * Решение владельца от 2026-09-24: PDF с картой собирается прямо в браузере.
+ * Здесь нет генератора — есть правила печати: браузерное «Сохранить как PDF»
+ * превращает экран в лист. Отдельным файлом, чтобы печать читалась целиком и
+ * не растворялась в тысяче строк экранных стилей.
+ */
+
+/* ── экран ──────────────────────────────────────────────────────────────── */
+
+/* строка платной ступени: под кнопкой разбора, волосяной линией, без заливки —
+   красный на странице один, и это кнопка разбора */
+.opsdx .close .offer {
+  margin: var(--sp-5) 0 0;
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--hair);
+  font-size: var(--t-note);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.opsdx .close .offer b { color: var(--ink); font-weight: 600; }
+.opsdx .close .offer a { color: var(--ink); text-underline-offset: 3px; }
+@media (min-width: 1040px) {
+  /* на десктопе блок — сетка с зазором строк: свой отступ поверх него дал бы
+     двойную пустоту над строкой (замер на 1280 px) */
+  .opsdx .close .offer { grid-column: 1 / -1; margin-top: 0; }
+}
+
+/* ссылка статьи: без своего цвета она брала браузерный (при тёмной схеме —
+   rgb(158,158,255), ≈2,3:1 на белом); теперь как ссылка в строке оффера */
+.opsdx .article-link {
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.opsdx .article-link:hover { text-decoration-thickness: 2px; }
+
+/* ХВОСТ ЭКРАНА: «Сохранить в PDF» и «Переслать» — две одинаковые вторичные
+   кнопки в одном ряду, подсказка под каждой. На телефоне колонки встают
+   друг под друга, кнопки — во всю ширину: перенос без рваного края. */
+.opsdx .tail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-5);
+  margin-top: var(--sp-6);
+}
+@media (min-width: 640px) {
+  /* колонки по ширине подсказки, а не половины экрана: иначе «Переслать»
+     уезжал к середине страницы и ряд читался как две разные строки */
+  .opsdx .tail { grid-template-columns: repeat(2, minmax(0, 34ch)); gap: var(--sp-6); }
+}
+.opsdx .tail .note { margin: var(--sp-2) 0 0; max-width: 46ch; }
+/* пустой статус не прячется (display:none глушит живую область для чтеца),
+   а только не занимает места */
+.opsdx .tail .share-status:empty { margin: 0; }
+.opsdx .pdf-go,
+.opsdx .share .opt {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 var(--sp-5);
+  font: inherit;
+  font-size: var(--t-body);
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--layer-1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+@media (min-width: 640px) {
+  .opsdx .pdf-go,
+  .opsdx .share .opt { width: auto; }
+}
+.opsdx .pdf-go:hover,
+.opsdx .share .opt:hover { background: var(--layer-3); }
+
+/* поле ручного копирования: светлое, как остальные поля страницы */
+.opsdx .share-url {
+  display: block;
+  width: 100%;
+  margin-top: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  font: inherit;
+  color: var(--ink);
+  background: var(--layer-1);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+}
+
+/* подпись с адресом живёт только на бумаге */
+.opsdx .print-only { display: none; }
+
+/* ── печать ─────────────────────────────────────────────────────────────── */
+
+@media print {
+  @page { size: A4; margin: 14mm 12mm; }
+
+  html,
+  body,
+  .opsdx {
+    background: #fff !important;
+  }
+  /* карта говорит цветом ступеней: без этого браузер печатает её серой */
+  .opsdx {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    overflow: visible !important;
+  }
+
+  /* 🔴 НА БУМАГЕ НЕ ОСТАЁТСЯ НИЧЕГО НАЖИМАЕМОГО: кнопка в PDF — обманка.
+     Нижняя панель, прогресс, переключатель режимов, правка ответов, кнопка
+     разбора и сама кнопка PDF уходят; текст предложений остаётся.
+     Строка канала автора («Читать канал») — тоже: это кнопка-ссылка, на
+     листе она не нажимается, а адрес разбора и так напечатан строкой. */
+  .opsdx .dock,
+  .opsdx .grain,
+  .opsdx .progress,
+  .opsdx .switch,
+  .opsdx .edit-row,
+  .opsdx .restart,
+  .opsdx .gap-fix,
+  .opsdx .cta,
+  .opsdx .lrow-cue,
+  .opsdx .refine,
+  .opsdx .refine-q,
+  .opsdx .tail,
+  .opsdx .pdf,
+  .opsdx .share,
+  .opsdx .channel,
+  .opsdx .no-print {
+    display: none !important;
+  }
+  .opsdx .print-only { display: block !important; }
+
+  /* 🔴 У ССЫЛОК НА БУМАГЕ — АДРЕС. «Что входит в карту» и заголовок статьи на
+     листе не нажимаются; без адреса рядом это текст, ведущий никуда. Только
+     эти две ссылки: у остальных адрес либо не нужен, либо уже напечатан
+     строкой (`print-contact`). */
+  .opsdx .offer a[href]::after,
+  .opsdx .article-link[href]::after {
+    content: " — " attr(href);
+    font-weight: 400;
+    color: var(--ink-2);
+    /* адрес рвётся только если не влезает в строку целиком: `break-all`
+       резал «ht|tps://» посреди свободной строки (замер PDF) */
+    overflow-wrap: anywhere;
+  }
+
+  /* шапка листа: дата и ответы — над приговором, мелко */
+  .opsdx .print-head {
+    margin: 0 0 var(--sp-4);
+    padding-bottom: var(--sp-2);
+    border-bottom: 1px solid var(--hair);
+    font-size: var(--t-note);
+    color: var(--ink-2);
+  }
+  /* куда нести лист: на месте спрятанной кнопки разбора */
+  .opsdx .close .print-contact {
+    margin: var(--sp-3) 0 0;
+    font-size: var(--t-body);
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .opsdx .stage,
+  .opsdx .topbar {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  /* разбор и карта друг под другом: в колонку A4 рядом они не помещаются;
+     липкая колонка на бумаге теряет смысл и ломает перенос */
+  .opsdx .result-grid { display: block !important; }
+  .opsdx .result-grid .map-col { position: static !important; }
+  .opsdx .block,
+  .opsdx .close { margin-top: var(--sp-5) !important; }
+  /* карта открывает свой лист: замер печати — заголовок «Что затронуто»
+     оставался внизу листа с разбором, а соты уезжали на следующий */
+  .opsdx .map-col { break-before: page; page-break-before: always; }
+  /* без кнопки сетка блока разбора оставляла пустую колонку и хвост рамки */
+  .opsdx .close { display: block !important; }
+
+  /* 🔴 СОТЫ НЕ РЕЖУТСЯ ПОПЕРЁК СТРАНИЦЫ: карта — единая картинка, её половина
+     на двух листах не читается как карта. Так же — строка разбора, шаг и
+     каждый смысловой блок. */
+  .opsdx .map,
+  .opsdx .verdict,
+  .opsdx .growth,
+  .opsdx .gap,
+  .opsdx .lrow,
+  .opsdx .steps li,
+  .opsdx .close,
+  .opsdx .article {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .opsdx .btitle { break-after: avoid; page-break-after: avoid; }
+  /* 🔴 ЗАГОЛОВОК НЕ ОСТАЁТСЯ ВНИЗУ ЛИСТА БЕЗ СВОЕГО СОДЕРЖИМОГО. Замер печати:
+     «Откуда это число» стоял последней строкой стр. 1, таблица — на стр. 2.
+     `break-after: avoid` на заголовке и каждой вводной строке по отдельности
+     Chromium НЕ удержал (замер: разорвал саму вводную строку посередине), —
+     поэтому заголовок с вводными собран в `bhead` и держится одним куском,
+     а разрыв после него запрещён: лист переносит блок целиком. */
+  .opsdx .bhead {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .opsdx .map {
+    max-width: 150mm;
+    margin: 0 auto !important;
+    box-shadow: none !important;
+  }
+  .opsdx .close { box-shadow: none !important; }
+
+  /* всё, что на экране въезжает анимацией, на бумаге стоит в конечном кадре:
+     лист снимается в момент печати, и недоигранный каскад дал бы бледные соты */
+  .opsdx .amount,
+  .opsdx .hx-in.cascade,
+  .opsdx .hx-in.cascade.lit,
+  .opsdx .edge.on,
+  .opsdx .why,
+  .opsdx .sheet {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+
+  .opsdx .print-source {
+    margin-top: var(--sp-5);
+    padding-top: var(--sp-3);
+    border-top: 1px solid var(--hair);
+    font-size: var(--t-note);
+    color: var(--ink-3);
+    text-align: left;
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops diff",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "files": [
+      "ws.json",
+      "ws3.json"
+    ]
+  },
+  "errors": [],
+  "warnings": [],
+  "result": {
+    "summary": "узлы ~1",
+    "empty": false,
+    "affectedNodes": [
+      "MAKE"
+    ],
+    "affectedMetrics": [
+      "leadMean",
+      "leadP95",
+      "throughput",
+      "wip",
+      "lossShare",
+      "profit"
+    ],
+    "metricsWhy": "изменился вход движка (netHash 79d6850de0607903 → 058dd72c034b1452): время, поток, потери и прибыль могут сдвинуться — насколько, покажет только прогон (ops compare)",
+    "netHash": [
+      "79d6850de0607903",
+      "058dd72c034b1452"
+    ],
+    "diff": {
+      "nodes": {
+        "added": [],
+        "removed": [],
+        "changed": [
+          {
+            "id": "MAKE",
+            "field": "servers",
+            "from": 2,
+            "to": 3
+          }
+        ]
+      },
+      "edges": {
+        "added": [],
+        "removed": [],
+        "changed": []
+      },
+      "source": [],
+      "people": {
+        "added": [],
+        "removed": [],
+        "changed": []
+      },
+      "other": [],
+      "variables": {
+        "added": [],
+        "removed": [],
+        "changed": []
+      },
+      "values": [],
+      "figures": [],
+      "empty": false
+    }
+  }
+}

@@ -1,0 +1,779 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops readiness",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "model.json",
+    "input": "package"
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/RECV.serviceMean",
+      "paramId": "RECV.serviceMean",
+      "text": "время шага «RECV»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/DIAG.serviceMean",
+      "paramId": "DIAG.serviceMean",
+      "text": "время шага «DIAG»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/LIFT_TO.serviceMean",
+      "paramId": "LIFT_TO.serviceMean",
+      "text": "время шага «LIFT_TO»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/LIFT_REP.serviceMean",
+      "paramId": "LIFT_REP.serviceMean",
+      "text": "время шага «LIFT_REP»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/TIRE.serviceMean",
+      "paramId": "TIRE.serviceMean",
+      "text": "время шага «TIRE»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/QC.serviceMean",
+      "paramId": "QC.serviceMean",
+      "text": "время шага «QC»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/WASH.serviceMean",
+      "paramId": "WASH.serviceMean",
+      "text": "время шага «WASH»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/APPROVE.meanTime",
+      "paramId": "APPROVE.meanTime",
+      "text": "время в пути «Клиент согласует смету по телефону»: без метки — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/PARTS.meanTime",
+      "paramId": "PARTS.meanTime",
+      "text": "время в пути «Ожидание запчастей от поставщика (машина на стоянке)»: без метки — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/PICKUP.meanTime",
+      "paramId": "PICKUP.meanTime",
+      "text": "время в пути «Машина готова, ждёт владельца»: без метки — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/source.lambda",
+      "paramId": "source.lambda",
+      "text": "поток на входе: условно (при профиле прихода λ — масштаб профиля) — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/adv/staffing",
+      "text": "смены «Мастер-приёмщик» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/foreman/staffing",
+      "text": "смены «Мастер цеха» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/mech1/staffing",
+      "text": "смены «Механик 1» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/mech2/staffing",
+      "text": "смены «Механик 2» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/mech3/staffing",
+      "text": "смены «Механик 3» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/elec/staffing",
+      "text": "смены «Автоэлектрик-диагност» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    }
+  ],
+  "result": {
+    "confident": false,
+    "missing": [
+      {
+        "path": "RECV.serviceMean",
+        "why": "время шага «RECV»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "DIAG.serviceMean",
+        "why": "время шага «DIAG»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "LIFT_TO.serviceMean",
+        "why": "время шага «LIFT_TO»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "LIFT_REP.serviceMean",
+        "why": "время шага «LIFT_REP»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "TIRE.serviceMean",
+        "why": "время шага «TIRE»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "QC.serviceMean",
+        "why": "время шага «QC»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "WASH.serviceMean",
+        "why": "время шага «WASH»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "APPROVE.meanTime",
+        "why": "время в пути «Клиент согласует смету по телефону»: без метки — нужен замер или журнал"
+      },
+      {
+        "path": "PARTS.meanTime",
+        "why": "время в пути «Ожидание запчастей от поставщика (машина на стоянке)»: без метки — нужен замер или журнал"
+      },
+      {
+        "path": "PICKUP.meanTime",
+        "why": "время в пути «Машина готова, ждёт владельца»: без метки — нужен замер или журнал"
+      },
+      {
+        "path": "source.lambda",
+        "why": "поток на входе: условно (при профиле прихода λ — масштаб профиля) — нужен замер или журнал"
+      }
+    ],
+    "unchecked": [
+      {
+        "path": "/model/resources/adv/staffing",
+        "why": "смены «Мастер-приёмщик» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/foreman/staffing",
+        "why": "смены «Мастер цеха» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/mech1/staffing",
+        "why": "смены «Механик 1» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/mech2/staffing",
+        "why": "смены «Механик 2» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/mech3/staffing",
+        "why": "смены «Механик 3» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/elec/staffing",
+        "why": "смены «Автоэлектрик-диагност» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      }
+    ],
+    "index": 0,
+    "coreIndex": 0,
+    "counts": {
+      "measured": 0,
+      "interview": 0,
+      "assumed": 10,
+      "gap": 0,
+      "none": 25
+    },
+    "params": [
+      {
+        "path": "RECV.serviceMean",
+        "value": 0.25,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "RECV.serviceCv",
+        "value": 0.6,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "RECV.to.LIFT_TO",
+        "value": 0.372,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "RECV.to.DIAG",
+        "value": 0.4185,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "RECV.to.TIRE",
+        "value": 0.1395,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "RECV.to.SINK",
+        "value": 0.07,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "DIAG.serviceMean",
+        "value": 0.75,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "DIAG.serviceCv",
+        "value": 0.6,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "DIAG.to.APPROVE",
+        "value": 0.85,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "DIAG.to.SINK",
+        "value": 0.15,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "LIFT_TO.serviceMean",
+        "value": 1.5,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "LIFT_TO.serviceCv",
+        "value": 0.4,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "LIFT_REP.serviceMean",
+        "value": 3.5,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "LIFT_REP.serviceCv",
+        "value": 0.9,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "TIRE.serviceMean",
+        "value": 0.75,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "TIRE.serviceCv",
+        "value": 0.4,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "QC.serviceMean",
+        "value": 0.25,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "QC.serviceCv",
+        "value": 0.5,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "QC.to.WASH",
+        "value": 0.9,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "QC.to.LIFT_REP",
+        "value": 0.1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "WASH.serviceMean",
+        "value": 0.5,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "WASH.serviceCv",
+        "value": 0.3,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "class.ТО.lateShift",
+        "value": 0,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "class.ТО.lateScale",
+        "value": 1,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "class.ТО.share",
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "class.ремонт.share",
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "class.шины.share",
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "costs.unitsPerWeek",
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "APPROVE.meanTime",
+        "value": 3,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "APPROVE.cv",
+        "value": 1,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PARTS.meanTime",
+        "value": 36,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "PARTS.cv",
+        "value": 0.6,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PICKUP.meanTime",
+        "value": 6,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "PICKUP.cv",
+        "value": 1,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "source.lambda",
+        "value": 0.94,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false,
+        "note": "при профиле прихода λ — масштаб профиля"
+      }
+    ],
+    "assumptions": [
+      {
+        "kind": "assumed",
+        "about": "RECV",
+        "text": "Приёмка: осмотр, заказ-наряд — время (сейчас 0.25)"
+      },
+      {
+        "kind": "assumed",
+        "about": "DIAG",
+        "text": "Диагностика на подъёмнике — время (сейчас 0.75)"
+      },
+      {
+        "kind": "assumed",
+        "about": "LIFT_TO",
+        "text": "ТО на подъёмнике — время (сейчас 1.5)"
+      },
+      {
+        "kind": "assumed",
+        "about": "LIFT_REP",
+        "text": "Ремонт на подъёмнике — время (сейчас 3.5)"
+      },
+      {
+        "kind": "assumed",
+        "about": "TIRE",
+        "text": "Шиномонтаж — время (сейчас 0.75)"
+      },
+      {
+        "kind": "assumed",
+        "about": "QC",
+        "text": "Контроль мастера, тест-драйв — время (сейчас 0.25)"
+      },
+      {
+        "kind": "assumed",
+        "about": "WASH",
+        "text": "Мойка (один пост) — время (сейчас 0.5)"
+      },
+      {
+        "kind": "assumed",
+        "about": "DIAG",
+        "text": "Диагностика на подъёмнике — доля → выход (сейчас 0.15)"
+      },
+      {
+        "kind": "assumed",
+        "about": "QC",
+        "text": "Контроль мастера, тест-драйв — доля → Ремонт на подъёмнике (сейчас 0.1)"
+      },
+      {
+        "kind": "unmarked",
+        "about": "RECV",
+        "text": "Приёмка: осмотр, заказ-наряд — разброс, доля → ТО на подъёмнике, доля → Диагностика на подъёмнике, доля → Шиномонтаж, доля → выход"
+      },
+      {
+        "kind": "unmarked",
+        "about": "DIAG",
+        "text": "Диагностика на подъёмнике — разброс, доля → APPROVE"
+      },
+      {
+        "kind": "unmarked",
+        "about": "LIFT_TO",
+        "text": "ТО на подъёмнике — разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "LIFT_REP",
+        "text": "Ремонт на подъёмнике — разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "TIRE",
+        "text": "Шиномонтаж — разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "QC",
+        "text": "Контроль мастера, тест-драйв — разброс, доля → Мойка (один пост)"
+      },
+      {
+        "kind": "unmarked",
+        "about": "WASH",
+        "text": "Мойка (один пост) — разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "source",
+        "text": "класс «ТО» — сдвиг клиента, растяжка опоздания, вес типа"
+      },
+      {
+        "kind": "unmarked",
+        "about": "source",
+        "text": "класс «ремонт» — вес типа"
+      },
+      {
+        "kind": "unmarked",
+        "about": "source",
+        "text": "класс «шины» — вес типа"
+      },
+      {
+        "kind": "unmarked",
+        "about": "*",
+        "text": "модель — единица времени"
+      },
+      {
+        "kind": "unmarked",
+        "about": "APPROVE",
+        "text": "дорога «Клиент согласует смету по телефону» — время в пути, разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "PARTS",
+        "text": "дорога «Ожидание запчастей от поставщика (машина на стоянке)» — время в пути, разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "PICKUP",
+        "text": "дорога «Машина готова, ждёт владельца» — время в пути, разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "TIRE",
+        "text": "Шиномонтаж — смены (сколько людей по часам): пометить нельзя"
+      },
+      {
+        "kind": "unmarked",
+        "about": "WASH",
+        "text": "Мойка (один пост) — смены (сколько людей по часам): пометить нельзя"
+      },
+      {
+        "kind": "assumed",
+        "about": "DIAG",
+        "text": "Диагностика на подъёмнике — в часы без людей очередь копится до смены, это норма: машины приезжают с 8, механики с 9 — утренняя очередь норма"
+      },
+      {
+        "kind": "assumed",
+        "about": "LIFT_TO",
+        "text": "ТО на подъёмнике — в часы без людей очередь копится до смены, это норма: машины приезжают с 8, механики с 9 — утренняя очередь норма"
+      },
+      {
+        "kind": "assumed",
+        "about": "LIFT_REP",
+        "text": "Ремонт на подъёмнике — в часы без людей очередь копится до смены, это норма: запчасти и согласования приходят в любое время — ремонт ждёт смены"
+      },
+      {
+        "kind": "assumed",
+        "about": "TIRE",
+        "text": "Шиномонтаж — в часы без людей очередь копится до смены, это норма: приезд с 8, шиномонтажник с 9"
+      },
+      {
+        "kind": "unmarked",
+        "about": "*",
+        "text": "люди пула (6): смены, присутствие — пометить нельзя; скорости по шагам — число «person.<id>.skill.<шаг>»"
+      },
+      {
+        "kind": "unmarked",
+        "about": "source",
+        "text": "вход — поток по часам (профиль): пометить нельзя (метка λ — о масштабе профиля)"
+      },
+      {
+        "kind": "unmarked",
+        "about": "source",
+        "text": "опоздание клиента к записи (тип «ТО»): распределение пометить нельзя"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "Цены не заданы: все суммы посчитаны по учебным ценам тренажёра — это не деньги этого бизнеса. Задай свои цены («💰 Цены сети»)."
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "ставка не задана у 8 из 8 (шаги со своими людьми и люди пула) — ФОТ по учебной цене прибора 1"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "тип заявок «ТО»: время и разброс — как у каждого шага (своих нет)"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "тип заявок «ремонт»: время и разброс — как у каждого шага (своих нет)"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "тип заявок «шины»: время и разброс — как у каждого шага (своих нет)"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "терпение не задано — клиент ждёт сколько угодно, никто не уходит из очереди"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "форма разброса не выбрана (10: Приёмка: осмотр, заказ-наряд, Диагностика на подъёмнике, ТО на подъёмнике, Ремонт на подъёмнике…) — длинный хвост (логнормаль); калькуляторы очередей (Эрланг) считают иначе: ожидание в очереди расходится на 5–25% (больше при большом разбросе)"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "очередь без предела у 6 из 7 шагов — места в очереди не задано"
+      }
+    ]
+  }
+}

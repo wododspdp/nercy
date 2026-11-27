@@ -1,0 +1,536 @@
+{
+  "kind": "ops-architect/sandbox-net",
+  "version": 1,
+  "net": {
+    "source": {
+      "lambda": 1.603582,
+      "cv": 1,
+      "route": "INBOX"
+    },
+    "stations": [
+      {
+        "id": "INBOX",
+        "serviceMean": 0.0932,
+        "serviceCv": 1,
+        "servers": 1,
+        "out": [
+          {
+            "to": "PROD",
+            "prob": 0.234863
+          },
+          {
+            "to": "SALES1",
+            "prob": 0.707716
+          },
+          {
+            "to": "LOST",
+            "prob": 0.057421
+          }
+        ],
+        "staffedBy": "pool"
+      },
+      {
+        "id": "SALES1",
+        "serviceMean": 0.2591,
+        "serviceCv": 1.2,
+        "servers": 1,
+        "out": [
+          {
+            "to": "PUSH1",
+            "prob": 0.531943
+          },
+          {
+            "to": "PROD",
+            "prob": 0.257693
+          },
+          {
+            "to": "LOST",
+            "prob": 0.169381
+          },
+          {
+            "to": "OPEN",
+            "prob": 0.040983
+          }
+        ],
+        "staffedBy": "pool"
+      },
+      {
+        "id": "PUSH1",
+        "serviceMean": 0.1528,
+        "serviceCv": 1.2,
+        "servers": 1,
+        "out": [
+          {
+            "to": "PUSH2",
+            "prob": 0.524162
+          },
+          {
+            "to": "PROD",
+            "prob": 0.234513
+          },
+          {
+            "to": "LOST",
+            "prob": 0.178428
+          },
+          {
+            "to": "OPEN",
+            "prob": 0.062897
+          }
+        ],
+        "staffedBy": "pool"
+      },
+      {
+        "id": "PUSH2",
+        "serviceMean": 0.1657,
+        "serviceCv": 1.2,
+        "servers": 1,
+        "out": [
+          {
+            "to": "PROD",
+            "prob": 0.161778
+          },
+          {
+            "to": "LOST",
+            "prob": 0.838222
+          }
+        ],
+        "staffedBy": "pool"
+      },
+      {
+        "id": "PROD",
+        "serviceMean": 0.5657,
+        "serviceCv": 1,
+        "servers": 1,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 0.951063
+          },
+          {
+            "to": "LOST",
+            "prob": 0.048937
+          }
+        ],
+        "staffedBy": "pool"
+      },
+      {
+        "id": "LOST",
+        "serviceMean": 0.02,
+        "serviceCv": 0,
+        "servers": 1,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1
+          }
+        ]
+      },
+      {
+        "id": "OPEN",
+        "serviceMean": 0.02,
+        "serviceCv": 0,
+        "servers": 1,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1
+          }
+        ]
+      }
+    ],
+    "resources": [
+      {
+        "id": "admin-1",
+        "skills": {
+          "SALES1": 1
+        },
+        "label": "admin-1",
+        "staffing": {
+          "steps": [
+            {
+              "until": 10,
+              "servers": 0
+            },
+            {
+              "until": 19,
+              "servers": 1
+            },
+            {
+              "until": 34,
+              "servers": 0
+            },
+            {
+              "until": 43,
+              "servers": 1
+            },
+            {
+              "until": 58,
+              "servers": 0
+            },
+            {
+              "until": 67,
+              "servers": 1
+            },
+            {
+              "until": 154,
+              "servers": 0
+            },
+            {
+              "until": 163,
+              "servers": 1
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ],
+          "period": 168
+        }
+      },
+      {
+        "id": "admin-2",
+        "skills": {
+          "INBOX": 1,
+          "SALES1": 1
+        },
+        "label": "admin-2",
+        "staffing": {
+          "steps": [
+            {
+              "until": 10,
+              "servers": 0
+            },
+            {
+              "until": 19,
+              "servers": 1
+            },
+            {
+              "until": 34,
+              "servers": 0
+            },
+            {
+              "until": 43,
+              "servers": 1
+            },
+            {
+              "until": 58,
+              "servers": 0
+            },
+            {
+              "until": 67,
+              "servers": 1
+            },
+            {
+              "until": 82,
+              "servers": 0
+            },
+            {
+              "until": 91,
+              "servers": 1
+            },
+            {
+              "until": 106,
+              "servers": 0
+            },
+            {
+              "until": 115,
+              "servers": 1
+            },
+            {
+              "until": 130,
+              "servers": 0
+            },
+            {
+              "until": 139,
+              "servers": 1
+            },
+            {
+              "until": 154,
+              "servers": 0
+            },
+            {
+              "until": 163,
+              "servers": 1
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ],
+          "period": 168
+        }
+      },
+      {
+        "id": "admin-3",
+        "skills": {
+          "INBOX": 0.7
+        },
+        "label": "admin-3",
+        "staffing": {
+          "steps": [
+            {
+              "until": 10,
+              "servers": 0
+            },
+            {
+              "until": 19,
+              "servers": 1
+            },
+            {
+              "until": 34,
+              "servers": 0
+            },
+            {
+              "until": 43,
+              "servers": 1
+            },
+            {
+              "until": 82,
+              "servers": 0
+            },
+            {
+              "until": 91,
+              "servers": 1
+            },
+            {
+              "until": 106,
+              "servers": 0
+            },
+            {
+              "until": 115,
+              "servers": 1
+            },
+            {
+              "until": 130,
+              "servers": 0
+            },
+            {
+              "until": 139,
+              "servers": 1
+            },
+            {
+              "until": 154,
+              "servers": 0
+            },
+            {
+              "until": 163,
+              "servers": 1
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ],
+          "period": 168
+        }
+      },
+      {
+        "id": "admin-4",
+        "skills": {
+          "INBOX": 0.7
+        },
+        "label": "admin-4",
+        "staffing": {
+          "steps": [
+            {
+              "until": 34,
+              "servers": 0
+            },
+            {
+              "until": 43,
+              "servers": 1
+            },
+            {
+              "until": 58,
+              "servers": 0
+            },
+            {
+              "until": 67,
+              "servers": 1
+            },
+            {
+              "until": 82,
+              "servers": 0
+            },
+            {
+              "until": 91,
+              "servers": 1
+            },
+            {
+              "until": 106,
+              "servers": 0
+            },
+            {
+              "until": 115,
+              "servers": 1
+            },
+            {
+              "until": 130,
+              "servers": 0
+            },
+            {
+              "until": 139,
+              "servers": 1
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ],
+          "period": 168
+        }
+      },
+      {
+        "id": "admin-5",
+        "skills": {
+          "PROD": 1
+        },
+        "label": "admin-5",
+        "staffing": {
+          "steps": [
+            {
+              "until": 10,
+              "servers": 0
+            },
+            {
+              "until": 19,
+              "servers": 1
+            },
+            {
+              "until": 34,
+              "servers": 0
+            },
+            {
+              "until": 43,
+              "servers": 1
+            },
+            {
+              "until": 106,
+              "servers": 0
+            },
+            {
+              "until": 115,
+              "servers": 1
+            },
+            {
+              "until": 130,
+              "servers": 0
+            },
+            {
+              "until": 139,
+              "servers": 1
+            },
+            {
+              "until": 154,
+              "servers": 0
+            },
+            {
+              "until": 163,
+              "servers": 1
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ],
+          "period": 168
+        }
+      },
+      {
+        "id": "admin-6",
+        "skills": {
+          "PUSH1": 0.7,
+          "PUSH2": 0.7
+        },
+        "label": "admin-6",
+        "staffing": {
+          "steps": [
+            {
+              "until": 11,
+              "servers": 0
+            },
+            {
+              "until": 17,
+              "servers": 1
+            },
+            {
+              "until": 35,
+              "servers": 0
+            },
+            {
+              "until": 41,
+              "servers": 1
+            },
+            {
+              "until": 59,
+              "servers": 0
+            },
+            {
+              "until": 65,
+              "servers": 1
+            },
+            {
+              "until": 83,
+              "servers": 0
+            },
+            {
+              "until": 89,
+              "servers": 1
+            },
+            {
+              "until": 107,
+              "servers": 0
+            },
+            {
+              "until": 113,
+              "servers": 1
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ],
+          "period": 168
+        }
+      }
+    ]
+  },
+  "positions": {
+    "SRC": {
+      "x": 40,
+      "y": 220
+    },
+    "INBOX": {
+      "x": 190,
+      "y": 220
+    },
+    "SALES1": {
+      "x": 360,
+      "y": 220
+    },
+    "PUSH1": {
+      "x": 530,
+      "y": 220
+    },
+    "PUSH2": {
+      "x": 700,
+      "y": 220
+    },
+    "PROD": {
+      "x": 870,
+      "y": 120
+    },
+    "LOST": {
+      "x": 870,
+      "y": 320
+    },
+    "OPEN": {
+      "x": 700,
+      "y": 420
+    },
+    "SINK": {
+      "x": 1040,
+      "y": 220
+    }
+  }
+}

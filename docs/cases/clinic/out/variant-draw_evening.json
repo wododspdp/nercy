@@ -1,0 +1,709 @@
+{
+  "kind": "ops-architect/model-package",
+  "contractVersion": "1.0.0",
+  "manifest": {
+    "packageId": "case-clinic-multi",
+    "title": "Кейс универсальности: многопрофильная поликлиника",
+    "createdAt": "2026-11-25T00:00:00Z",
+    "hashes": {
+      "model": "fnv64:583252c6df804b08",
+      "parameters": "fnv64:35891c6e3b7cb3d8"
+    },
+    "anonymized": true
+  },
+  "model": {
+    "timeUnit": "hour",
+    "source": {
+      "lambda": 4.5,
+      "cv": 0.6,
+      "route": "REG",
+      "profile": {
+        "kind": "piecewise",
+        "steps": [
+          {
+            "until": 8,
+            "rate": 0
+          },
+          {
+            "until": 11,
+            "rate": 7
+          },
+          {
+            "until": 17,
+            "rate": 4
+          },
+          {
+            "until": 20,
+            "rate": 3
+          },
+          {
+            "until": 24,
+            "rate": 0
+          }
+        ],
+        "after": "repeat"
+      },
+      "classes": [
+        {
+          "id": "запись",
+          "share": 0.75,
+          "priority": 2,
+          "appointment": {
+            "lateness": {
+              "kind": "empirical",
+              "points": [
+                [
+                  0,
+                  -0.25
+                ],
+                [
+                  0.5,
+                  0
+                ],
+                [
+                  0.9,
+                  0.25
+                ],
+                [
+                  1,
+                  0.5
+                ]
+              ]
+            },
+            "measureAt": {
+              "station": "THER",
+              "at": "start"
+            }
+          }
+        },
+        {
+          "id": "без записи",
+          "share": 0.15,
+          "priority": 2
+        },
+        {
+          "id": "острое",
+          "share": 0.1,
+          "priority": 1
+        }
+      ]
+    },
+    "stations": [
+      {
+        "id": "REG",
+        "serviceMean": 0.08,
+        "serviceCv": 0.8,
+        "servers": 1,
+        "out": [
+          {
+            "to": "THER",
+            "prob": 0.743,
+            "probByClass": {
+              "запись": 0.73,
+              "без записи": 0.77,
+              "острое": 0.8
+            }
+          },
+          {
+            "to": "CARD",
+            "prob": 0.112,
+            "probByClass": {
+              "запись": 0.12,
+              "без записи": 0.08,
+              "острое": 0.1
+            }
+          },
+          {
+            "to": "DRAW",
+            "prob": 0.1,
+            "probByClass": {
+              "запись": 0.08,
+              "без записи": 0.15,
+              "острое": 0.1
+            }
+          },
+          {
+            "to": "SINK",
+            "prob": 0.045,
+            "probByClass": {
+              "запись": 0.07,
+              "без записи": 0,
+              "острое": 0
+            },
+            "tag": "не пришёл / отменил запись"
+          }
+        ],
+        "label": "Регистратура: карта, договор, направление",
+        "department": "front",
+        "staffedBy": "pool"
+      },
+      {
+        "id": "THER",
+        "serviceMean": 0.33,
+        "serviceCv": 0.5,
+        "servers": 1,
+        "out": [
+          {
+            "to": "PAY",
+            "prob": 0.65,
+            "probByTag": {
+              "с результатами анализов": 1
+            }
+          },
+          {
+            "to": "DRAW",
+            "prob": 0.25,
+            "probByTag": {
+              "с результатами анализов": 0
+            }
+          },
+          {
+            "to": "US",
+            "prob": 0.1,
+            "probByTag": {
+              "с результатами анализов": 0
+            }
+          }
+        ],
+        "label": "Приём терапевта",
+        "department": "doctors",
+        "needs": [
+          "cab_ther"
+        ],
+        "staffedBy": "pool"
+      },
+      {
+        "id": "CARD",
+        "serviceMean": 0.5,
+        "serviceCv": 0.4,
+        "servers": 1,
+        "out": [
+          {
+            "to": "PAY",
+            "prob": 0.75
+          },
+          {
+            "to": "US",
+            "prob": 0.15
+          },
+          {
+            "to": "DRAW",
+            "prob": 0.1
+          }
+        ],
+        "label": "Приём кардиолога (ЭКГ в кабинете)",
+        "department": "doctors",
+        "queueUntilShift": "кардиолог принимает 10–16: пришедшие вечером в модели ждут утра (в жизни — уходят и приходят завтра, см. GAPS)",
+        "staffing": {
+          "steps": [
+            {
+              "until": 10,
+              "servers": 0
+            },
+            {
+              "until": 16,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24
+        }
+      },
+      {
+        "id": "US",
+        "serviceMean": 0.33,
+        "serviceCv": 0.3,
+        "servers": 1,
+        "out": [
+          {
+            "to": "PAY",
+            "prob": 1
+          }
+        ],
+        "label": "УЗИ",
+        "department": "doctors",
+        "queueUntilShift": "УЗИ 9–19: вечерние направления ждут утра",
+        "staffing": {
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 19,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24
+        },
+        "needs": [
+          "us_device"
+        ]
+      },
+      {
+        "id": "DRAW",
+        "serviceMean": 0.1,
+        "serviceCv": 0.5,
+        "servers": 1,
+        "out": [
+          {
+            "to": "LAB",
+            "prob": 1
+          }
+        ],
+        "label": "Процедурный кабинет: забор крови",
+        "department": "lab",
+        "queueUntilShift": "забор крови только утром 8–11: направленные днём в модели ждут утра (в жизни уходят домой, см. GAPS)",
+        "staffedBy": "pool"
+      },
+      {
+        "id": "PAY",
+        "serviceMean": 0.05,
+        "serviceCv": 0.8,
+        "servers": 1,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1
+          }
+        ],
+        "label": "Касса и запись на повтор",
+        "department": "front",
+        "staffedBy": "pool"
+      }
+    ],
+    "resources": [
+      {
+        "id": "adm1",
+        "skills": {
+          "REG": 1,
+          "PAY": 1
+        },
+        "label": "Администратор 1",
+        "department": "front",
+        "staffing": {
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 20,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24,
+          "breaks": [
+            {
+              "from": 13,
+              "to": 13.5
+            }
+          ]
+        }
+      },
+      {
+        "id": "adm2",
+        "skills": {
+          "REG": 1,
+          "PAY": 1
+        },
+        "label": "Администратор 2",
+        "department": "front",
+        "staffing": {
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 18,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24
+        }
+      },
+      {
+        "id": "ther1",
+        "skills": {
+          "THER": 1
+        },
+        "label": "Терапевт 1 (8–14)",
+        "department": "doctors",
+        "staffing": {
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 14,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24
+        }
+      },
+      {
+        "id": "ther2",
+        "skills": {
+          "THER": 1
+        },
+        "label": "Терапевт 2 (8–17)",
+        "department": "doctors",
+        "staffing": {
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 17,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24
+        }
+      },
+      {
+        "id": "ther3",
+        "skills": {
+          "THER": 1
+        },
+        "label": "Терапевт 3 (11–20)",
+        "department": "doctors",
+        "staffing": {
+          "steps": [
+            {
+              "until": 11,
+              "servers": 0
+            },
+            {
+              "until": 20,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24
+        }
+      },
+      {
+        "id": "nurse",
+        "skills": {
+          "DRAW": 1
+        },
+        "label": "Процедурная медсестра",
+        "department": "lab",
+        "staffing": {
+          "period": 24,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 11,
+              "servers": 1
+            },
+            {
+              "until": 16,
+              "servers": 0
+            },
+            {
+              "until": 19,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ]
+        }
+      }
+    ],
+    "assets": [
+      {
+        "id": "cab_ther",
+        "capacity": 2,
+        "schedule": {
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 20,
+              "servers": 2
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24
+        }
+      },
+      {
+        "id": "us_device",
+        "capacity": 1,
+        "schedule": {
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 19,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24
+        }
+      }
+    ],
+    "transits": [
+      {
+        "id": "LAB",
+        "meanTime": 24,
+        "cv": 0.2,
+        "out": [
+          {
+            "to": "THER",
+            "prob": 1,
+            "tag": "с результатами анализов"
+          }
+        ],
+        "external": {
+          "party": "внешняя лаборатория (договор)",
+          "contractTime": 30,
+          "risk": "срыв курьера — сдвиг на сутки"
+        },
+        "batch": {
+          "period": 24,
+          "offset": 12
+        },
+        "label": "Внешняя лаборатория: курьер в 12:00, результат через сутки",
+        "department": "lab"
+      }
+    ],
+    "departments": [
+      {
+        "id": "front",
+        "title": "Регистратура и касса"
+      },
+      {
+        "id": "doctors",
+        "title": "Врачи"
+      },
+      {
+        "id": "lab",
+        "title": "Процедурный кабинет и лаборатория"
+      }
+    ],
+    "costs": {
+      "currency": "RUB",
+      "unitsPerWeek": 168,
+      "waitPerHour": {
+        "*": 300,
+        "острое": 1500
+      },
+      "revenuePerUnit": 3500
+    },
+    "levers": [
+      {
+        "id": "draw_evening",
+        "label": "Забор крови ещё и 16–19",
+        "cost": 9000,
+        "ops": [
+          {
+            "resource": "nurse",
+            "hours": [
+              [
+                8,
+                11
+              ],
+              [
+                16,
+                19
+              ]
+            ],
+            "daily": true,
+            "mode": "present"
+          }
+        ]
+      },
+      {
+        "id": "hire_ther",
+        "label": "Четвёртый терапевт 9–18 (кабинетов всё равно два)",
+        "cost": 45000,
+        "ops": [
+          {
+            "hire": {
+              "id": "ther4",
+              "like": "ther2",
+              "hours": [
+                [
+                  9,
+                  18
+                ]
+              ],
+              "daily": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": {
+    "source.lambda": {
+      "value": {
+        "kind": "point",
+        "value": 4.5
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: ≈54 обращения за 12 ч (частная поликлиника: 3 терапевта, кардиолог, УЗИ); данных клиники нет; λ = средняя профиля за 8–20"
+    },
+    "source.cv": {
+      "value": {
+        "kind": "point",
+        "value": 0.6
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: запись ровнее случайного прихода"
+    },
+    "REG.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.08
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: ~5 мин на карту/договор (типичное значение)"
+    },
+    "THER.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.33
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: слот терапевта 20 мин (типичная сетка частной клиники)"
+    },
+    "CARD.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.5
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: слот кардиолога 30 мин с ЭКГ"
+    },
+    "US.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.33
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: УЗИ 20 мин"
+    },
+    "DRAW.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.1
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: забор крови 6 мин"
+    },
+    "PAY.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.05
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: касса 3 мин"
+    },
+    "THER.to.DRAW": {
+      "value": {
+        "kind": "point",
+        "value": 0.25
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: каждый четвёртый приём терапевта — направление на анализы"
+    }
+  },
+  "assumptions": [
+    {
+      "id": "c1",
+      "text": "ДОПУЩЕНИЕ: все числа — типичные отраслевые значения, данных реальной клиники нет; кейс проверяет выразимость, а не цифры",
+      "origin": "human"
+    },
+    {
+      "id": "c2",
+      "text": "ДОПУЩЕНИЕ: профиль прихода 8–20: утренний пик 8–11 — 7/ч, 11–17 — 4/ч, 17–20 — 3/ч (≈54 в день); без выходных; сетка записи подогнана вручную под смены врачей",
+      "paths": [
+        "source.lambda"
+      ],
+      "origin": "human"
+    },
+    {
+      "id": "c3",
+      "text": "ДОПУЩЕНИЕ: смены — терапевты 8–14 / 8–17 / 11–20 (кабинетов 2, поэтому 11–14 третий врач ждёт кабинет), кардиолог 10–16, УЗИ 9–19, медсестра 8–11, администраторы 8–20 и 9–18, обед админа 13:00–13:30",
+      "origin": "human"
+    },
+    {
+      "id": "c4",
+      "text": "ДОПУЩЕНИЕ: опоздания по записи — от −15 до +30 мин, медиана 0",
+      "origin": "human"
+    },
+    {
+      "id": "c5",
+      "text": "ДОПУЩЕНИЕ: средний чек 3500 ₽ на визит одинаков для всех услуг (в модели одна выручка на заявку)",
+      "origin": "human"
+    }
+  ]
+}

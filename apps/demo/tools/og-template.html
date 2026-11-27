@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      Шаблон картинки для расшара, ровно 1200×630. Снимается headless-браузером
+      (tools/make-og.mjs) в public/og.png. Текст ОБЩИЙ, без цифр: превью одно на
+      всех, а результат у каждого свой — сумма в превью была бы обещанием,
+      которого продукт не давал.
+
+      Цвета повторяют src/tokens.css. Дублируются намеренно: файл снимается
+      отдельным процессом и ничего не импортирует.
+    -->
+    <!--
+      🔴 НИКАКИХ ВНЕШНИХ ШРИФТОВ. Первая версия тянула Bricolage с Google Fonts
+      и `display=block`: headless снял кадр раньше, чем шрифт доехал, и главный
+      заголовок в картинке ПРОСТО ОТСУТСТВОВАЛ — при зелёном выводе скрипта.
+      Снимок обязан зависеть только от того, что уже лежит на машине.
+    -->
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      body {
+        width: 1200px;
+        height: 630px;
+        display: flex;
+        align-items: center;
+        gap: 56px;
+        padding: 68px 76px;
+        background: #f7f7f5;
+        background-image:
+          radial-gradient(90% 70% at 78% 12%, rgba(209, 15, 24, 0.06), transparent 62%),
+          radial-gradient(80% 65% at 8% 96%, rgba(10, 10, 10, 0.04), transparent 66%);
+        color: #0a0a0a;
+        font-family: 'Segoe UI', system-ui, sans-serif;
+        overflow: hidden;
+      }
+      .text { flex: 1; }
+      .brand {
+        font-size: 20px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #6b6a64;
+      }
+      h1 {
+        margin-top: 26px;
+        font-family: 'Segoe UI Black', 'Segoe UI', system-ui, sans-serif;
+        font-size: 84px;
+        font-weight: 900;
+        line-height: 1;
+        letter-spacing: -0.04em;
+      }
+      p {
+        margin-top: 28px;
+        font-size: 30px;
+        line-height: 1.3;
+        color: #45443f;
+        max-width: 22ch;
+      }
+      svg { flex: none; }
+    </style>
+  </head>
+  <body>
+    <div class="text">
+      <div class="brand">Диагност</div>
+      <h1>Где ваш<br />процесс теряет<br />деньги</h1>
+      <p>Отметьте симптомы — увидите сумму и карту зон</p>
+    </div>
+
+    <!-- те же соты, что на экране результата: превью и продукт узнаются как одно -->
+    <svg width="430" height="480" viewBox="-165 -165 330 330">
+      <g fill="none" stroke-width="2.4">
+        <path d="M 0 -112 Q 62 -76 96 -56" stroke="rgba(179,90,42,0.5)" stroke-width="1.4" />
+        <path d="M 96 56 Q 62 108 0 112" stroke="rgba(179,90,42,0.35)" stroke-width="1.4" />
+        <path d="M -96 -56 Q -128 0 -96 56" stroke="rgba(10,10,10,0.12)" stroke-width="1.4" />
+
+        <polygon points="0,-134 19,-123 19,-101 0,-90 -19,-101 -19,-123"
+          fill="rgba(193,39,45,0.12)" stroke="#c1272d" />
+        <polygon points="96,-78 115,-67 115,-45 96,-34 77,-45 77,-67"
+          fill="rgba(179,90,42,0.1)" stroke="#b35a2a" />
+        <polygon points="96,34 115,45 115,67 96,78 77,67 77,45"
+          fill="rgba(154,143,122,0.1)" stroke="#9a8f7a" />
+        <polygon points="0,90 19,101 19,123 0,134 -19,123 -19,101"
+          fill="rgba(138,138,134,0.08)" stroke="#8a8a86" />
+        <polygon points="-96,34 -77,45 -77,67 -96,78 -115,67 -115,45"
+          fill="rgba(10,10,10,0.02)" stroke="rgba(10,10,10,0.18)" />
+        <polygon points="-96,-78 -77,-67 -77,-45 -96,-34 -115,-45 -115,-67"
+          fill="rgba(179,90,42,0.1)" stroke="#b35a2a" />
+        <polygon points="0,-24 21,-12 21,12 0,24 -21,12 -21,-12"
+          fill="#ffffff" stroke="rgba(10,10,10,0.3)" stroke-width="1.8" />
+      </g>
+    </svg>
+  </body>
+</html>

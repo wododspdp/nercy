@@ -1,0 +1,331 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops funnel",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "funnel-agency.json",
+    "seed": 1,
+    "R": 3,
+    "warmup": 320,
+    "horizon": 6720
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "E_ASSUMED",
+      "level": "warn",
+      "path": "/",
+      "text": "чисел без метки источника: 15 — считаются «условно» (result.assumptions)"
+    }
+  ],
+  "result": {
+    "formula": {
+      "stages": [
+        {
+          "id": "QUAL",
+          "reach": 1,
+          "arrivalRate": 4,
+          "load": 0.2,
+          "sellers": 1,
+          "rho": 0.2,
+          "wq": 0.0125,
+          "time": 0.05
+        },
+        {
+          "id": "MEET",
+          "reach": 0.59,
+          "arrivalRate": 2.36,
+          "load": 0.59,
+          "sellers": 2,
+          "rho": 0.295,
+          "wq": 0.023830061064103607,
+          "time": 3.25
+        },
+        {
+          "id": "OFFER",
+          "reach": 0.402,
+          "arrivalRate": 1.608,
+          "load": 0.804,
+          "sellers": 1,
+          "rho": 0.804,
+          "wq": 2.051020408163266,
+          "time": 7.5
+        },
+        {
+          "id": "SIGN",
+          "reach": 0.2202,
+          "arrivalRate": 0.8808,
+          "load": 0.17616,
+          "sellers": 1,
+          "rho": 0.17616,
+          "wq": 0.04276558555059235,
+          "time": 5.2
+        }
+      ],
+      "classes": [
+        {
+          "id": "REFERRAL",
+          "share": 0.3,
+          "winProb": 0.3456000000000001,
+          "wonRate": 0.4147200000000001,
+          "revenueRate": 248832.00000000006
+        },
+        {
+          "id": "INBOUND",
+          "share": 0.7,
+          "winProb": 0.12,
+          "wonRate": 0.33599999999999997,
+          "revenueRate": 134400
+        }
+      ],
+      "wonRate": 0.75072,
+      "winProb": 0.18768,
+      "revenueRate": 383232.00000000006,
+      "poolRho": null,
+      "maxRho": 0.804,
+      "cycleNoQueue": 16,
+      "cycle": 18.13011605477796,
+      "leadTimeNoQueue": 6.12754,
+      "leadTime": 6.988026922047695,
+      "wipNoQueue": 24.51016,
+      "wip": 27.95210768819078,
+      "wqWhyNot": null
+    },
+    "sim": {
+      "run": {
+        "seed": 1,
+        "R": 3,
+        "warmup": 320,
+        "horizon": 6720
+      },
+      "wonRate": {
+        "mean": 0.7546875000000001,
+        "sd": 0.00502921154357222
+      },
+      "winShare": {
+        "mean": 0.1887361290642344,
+        "sd": 0.0012797828799123582
+      },
+      "revenueRate": {
+        "mean": 386458.3333333333,
+        "sd": 1729.323537061048
+      },
+      "cycle": {
+        "mean": 18.355717897407263,
+        "sd": 0.30167468711561896
+      },
+      "leadTime": {
+        "mean": 7.071662377591988,
+        "sd": 0.1951617810092082
+      },
+      "wip": {
+        "mean": 28.26504058493821,
+        "sd": 0.7319076159632013
+      },
+      "littleGap": 0.000394394315401333,
+      "classes": [
+        {
+          "id": "REFERRAL",
+          "wonRate": {
+            "mean": 0.42291666666666666,
+            "sd": 0.003678794455502137
+          },
+          "cycle": {
+            "mean": 18.349518830178102,
+            "sd": 0.19477442187527969
+          }
+        },
+        {
+          "id": "INBOUND",
+          "wonRate": {
+            "mean": 0.33177083333333335,
+            "sd": 0.00766793326267473
+          },
+          "cycle": {
+            "mean": 18.3652135837098,
+            "sd": 0.4418947085344473
+          }
+        }
+      ],
+      "stages": [
+        {
+          "id": "QUAL",
+          "arrivalRate": {
+            "mean": 3.9979687500000005,
+            "sd": 0.008120491537616476
+          },
+          "rho": {
+            "mean": 0.2015614855020965,
+            "sd": 0.001373477549206721
+          },
+          "wq": {
+            "mean": 0.012901754681143551,
+            "sd": 0.0003660431876909945
+          },
+          "wqP95": {
+            "mean": 0.08903033111006368,
+            "sd": 0.00240921916479212
+          },
+          "queue": {
+            "mean": 0.05158746493534174,
+            "sd": 0.001565024451464738
+          }
+        },
+        {
+          "id": "MEET",
+          "arrivalRate": {
+            "mean": 2.3652083333333334,
+            "sd": 0.020238044631852053
+          },
+          "rho": {
+            "mean": 0.2948873300836787,
+            "sd": 0.0028073382131339657
+          },
+          "wq": {
+            "mean": 0.023368083600984052,
+            "sd": 0.0008749110686385007
+          },
+          "wqP95": {
+            "mean": 0.17562827632407899,
+            "sd": 0.005407818930823546
+          },
+          "queue": {
+            "mean": 0.055282040552026845,
+            "sd": 0.002539845207614846
+          }
+        },
+        {
+          "id": "OFFER",
+          "arrivalRate": {
+            "mean": 1.6136458333333332,
+            "sd": 0.01391093086014853
+          },
+          "rho": {
+            "mean": 0.8058126240798423,
+            "sd": 0.015532371916491334
+          },
+          "wq": {
+            "mean": 2.10382822838468,
+            "sd": 0.3105620122430741
+          },
+          "wqP95": {
+            "mean": 7.31526921066818,
+            "sd": 1.08127040805394
+          },
+          "queue": {
+            "mean": 3.3965182475599307,
+            "sd": 0.5090770280296919
+          }
+        },
+        {
+          "id": "SIGN",
+          "arrivalRate": {
+            "mean": 0.8884895833333334,
+            "sd": 0.008300880820481225
+          },
+          "rho": {
+            "mean": 0.17866962672391232,
+            "sd": 0.0009586597533249102
+          },
+          "wq": {
+            "mean": 0.04387551837985451,
+            "sd": 0.0012088406044339821
+          },
+          "wqP95": {
+            "mean": 0.3119374156273503,
+            "sd": 0.005638138171793448
+          },
+          "queue": {
+            "mean": 0.03897052268687443,
+            "sd": 0.0008351896238049423
+          }
+        }
+      ],
+      "poolRho": null
+    },
+    "agreement": {
+      "wonRateGap": 0.005284926470588252,
+      "wonRateZ": 1.3663993887496058,
+      "cycleGap": 0.012443485852361547,
+      "littleGap": 0.000394394315401333
+    },
+    "marks": {
+      "/leads/rate": {
+        "status": "журнал",
+        "source": "CRM, 3 мес."
+      },
+      "/stages/0/conversion": {
+        "status": "журнал",
+        "source": "CRM, 3 мес."
+      },
+      "/classes": {
+        "status": "эксперт",
+        "source": "интервью с РОП"
+      }
+    },
+    "assumptions": [
+      {
+        "path": "/stages/0/work/mean",
+        "status": "условно"
+      },
+      {
+        "path": "/stages/0/sellers",
+        "status": "условно"
+      },
+      {
+        "path": "/stages/1/work/mean",
+        "status": "условно"
+      },
+      {
+        "path": "/stages/1/delay/mean",
+        "status": "условно"
+      },
+      {
+        "path": "/stages/1/conversion",
+        "status": "условно"
+      },
+      {
+        "path": "/stages/1/sellers",
+        "status": "условно"
+      },
+      {
+        "path": "/stages/2/work/mean",
+        "status": "условно"
+      },
+      {
+        "path": "/stages/2/delay/mean",
+        "status": "условно"
+      },
+      {
+        "path": "/stages/2/conversion",
+        "status": "условно"
+      },
+      {
+        "path": "/stages/2/sellers",
+        "status": "условно"
+      },
+      {
+        "path": "/stages/3/work/mean",
+        "status": "условно"
+      },
+      {
+        "path": "/stages/3/delay/mean",
+        "status": "условно"
+      },
+      {
+        "path": "/stages/3/conversion",
+        "status": "условно"
+      },
+      {
+        "path": "/stages/3/sellers",
+        "status": "условно"
+      },
+      {
+        "path": "/dealValue",
+        "status": "условно"
+      }
+    ]
+  }
+}

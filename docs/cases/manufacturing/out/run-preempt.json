@@ -1,0 +1,27 @@
+{
+  "status": "invalid",
+  "code": 1,
+  "meta": {
+    "tool": "ops run",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "net-preempt.json",
+    "seed": 1,
+    "replications": 5,
+    "warmup": 336,
+    "horizon": 2016,
+    "budgetParallel": 8,
+    "input": "package",
+    "importWarnings": [],
+    "netHash": "166eaca745db20bd"
+  },
+  "errors": [
+    {
+      "code": "E_MODEL",
+      "level": "error",
+      "path": "/",
+      "text": "Ошибка прогона: станция «CUT»: совместные ресурсы вместе с вытеснением (preemption) не поддержаны"
+    }
+  ],
+  "warnings": []
+}
