@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@xyflow/react/dist/style.css';
 import './styles.css';
@@ -8,6 +8,8 @@ import { WorkerRunner } from './logic/runner.js';
 import { WorkerPool, WorkerPoolExecutor } from './logic/rep-pool.js';
 import { setMcExecutorFactory } from './components/designer/vars-ui.js';
 import { setRepExecutorFactory } from './sandbox-store.js';
+import { useSandboxStore } from './sandbox-store.js';
+import { PictureApp, isPictureMode } from './components/PicturePanel.js';
 
 // DES in a Web Worker — Run without freezing the UI
 try {
@@ -30,8 +32,18 @@ setMcExecutorFactory(() => {
 });
 void useStore.getState().init();
 
+/**
+ * `?picture=1` (opened by `ops view`) — the founder's picture first; "Open in designer" hands the in-memory copy to
+ * the designer store and switches to the full app (the URL keeps the picture flag, a reload shows the picture again).
+ */
+function Root(): JSX.Element {
+  const [picture, setPicture] = useState(() => isPictureMode(window.location.search));
+  if (!picture) return <App />;
+  return <PictureApp onDesigner={(text) => { useSandboxStore.getState().importJson(text); setPicture(false); }} />;
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Root />
   </StrictMode>,
 );
