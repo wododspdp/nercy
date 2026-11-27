@@ -1,40 +1,41 @@
 /**
- * Б-52 — НЕОДНОРОДНОСТЬ: одна форма времени на шаг и один профиль прихода честны, только если внутри шага
- * (по типам заявок, исполнителям, часам суток) время работы одинаково, а приход по часам — ровный или уже задан
- * профилем. Иначе подбор «в целом по шагу» смешивает разные группы: форма выходит «тяжёлым хвостом», которого
- * у каждой группы нет, а рычаг «ускорить шаг» бьёт не по той группе.
+ * HETEROGENEITY: one time shape per step and one arrival profile are honest only if, within the step (across job
+ * classes, performers, hours of the day), the service time is the same and arrivals by hour are flat or already
+ * described by a profile. Otherwise a fit "over the whole step" mixes different groups: the shape comes out with a
+ * "heavy tail" that no single group has, and the lever "speed up the step" hits the wrong group.
  *
- * Числа — кодом:
- *  - время работы по группам: Краскел–Уоллис (ранговый — устойчив к хвостам времени), поправка на связи,
- *    p — по χ² с (k−1) степенями (χ²-CDF = P(df/2, H/2), регуляризованная неполная гамма);
- *  - приход по часам суток и дням недели: χ² согласия «интенсивность постоянна» с ОЖИДАНИЕМ по экспозиции окна
- *    (сколько часов каждый час суток был в окне, с долями на краях) — без неё неполные сутки по краям дали бы
- *    ложную «неоднородность»;
- *  - доли типов по часам: χ² независимости «тип × блок суток».
- * Вердикт «неоднородно» — только при p < `HET_ALPHA` И практической разнице (`HET_EFFECT` по медианам/интенсивностям):
- * на большом журнале значимо всё, а решение нужно там, где разница меняет вывод.
+ * The numbers are computed in code:
+ *  - service time by group: Kruskal–Wallis (rank-based — robust to time tails), tie correction,
+ *    p from χ² with (k−1) degrees of freedom (χ² CDF = P(df/2, H/2), the regularized incomplete gamma);
+ *  - arrivals by hour of day and day of week: a χ² goodness-of-fit test of "the rate is constant" with the EXPECTATION
+ *    based on window exposure (how many hours each hour of the day was inside the window, with fractions at the
+ *    edges) — without it the partial days at the edges would produce false "heterogeneity";
+ *  - class shares by hour: a χ² independence test "class × day block".
+ * The verdict "heterogeneous" requires both p < `HET_ALPHA` AND a practical difference (`HET_EFFECT` on
+ * medians/rates): on a large log everything is significant, while a decision is needed only where the difference
+ * changes the conclusion.
  */
 import type { LogRecord } from './import-log.js';
 import { gammaP, fitShapes, SHAPE_LABEL } from './fit-dist.js';
 import { caseStarts, hourOfWeek, windowExposure, type WeekClock } from './log-profile.js';
 
-/** порог значимости (три проверки на шаг — поэтому строже 0,05) */
+/** significance threshold (three tests per step — hence stricter than 0.05) */
 export const HET_ALPHA = 0.01;
-/** практическая разница: отношение крайних медиан (время) или интенсивностей (приход) */
+/** practical difference: ratio of the extreme medians (time) or rates (arrivals) */
 export const HET_EFFECT = 1.25;
-/** меньше наблюдений в группе — группа в проверку не идёт (сказано) */
+/** a group with fewer observations is left out of the test (and reported as such) */
 export const HET_MIN_GROUP = 10;
-/** блоки суток для «по часам» у времени работы и долей типов: [0,6) [6,10) [10,14) [14,18) [18,24) */
+/** day blocks for the "by hour" split of service time and class shares: [0,6) [6,10) [10,14) [14,18) [18,24) */
 export const DAY_BLOCKS: ReadonlyArray<readonly [number, number]> = [[0, 6], [6, 10], [10, 14], [14, 18], [18, 24]];
 const blockLabel = (b: readonly [number, number]): string => `${b[0]}–${b[1]} ч`;
 
-/** p-значение χ² с df степенями свободы: 1 − P(df/2, x/2) */
+/** p-value of χ² with df degrees of freedom: 1 − P(df/2, x/2) */
 export function chi2Sf(x: number, df: number): number {
   if (!(x > 0)) return 1;
   return Math.max(0, 1 - gammaP(df / 2, x / 2));
 }
 
-/** Краскел–Уоллис с поправкой на связи. Группы — непустые. */
+/** Kruskal–Wallis with tie correction. Groups must be non-empty. */
 export function kruskalWallis(groups: ReadonlyArray<readonly number[]>): { H: number; df: number; p: number } {
   const all: Array<{ x: number; g: number }> = [];
   groups.forEach((xs, g) => { for (const x of xs) all.push({ x, g }); });
@@ -45,7 +46,7 @@ export function kruskalWallis(groups: ReadonlyArray<readonly number[]>): { H: nu
   for (let i = 0; i < N;) {
     let j = i;
     while (j + 1 < N && all[j + 1]!.x === all[i]!.x) j++;
-    const r = (i + j) / 2 + 1; // средний ранг связки
+    const r = (i + j) / 2 + 1; // mean rank of the tie group
     for (let k = i; k <= j; k++) rankSum[all[k]!.g]! += r;
     const t = j - i + 1;
     ties += t * t * t - t;
@@ -69,17 +70,17 @@ const median = (xs: readonly number[]): number => {
 export interface GroupStat { group: string; n: number; median: number; mean: number; cv: number; shape?: string }
 export interface SplitTest {
   by: 'тип заявки' | 'исполнитель' | 'часы суток';
-  /** проверка не сделана — почему */
+  /** the test was not run — why */
   skipped?: string;
   groups?: GroupStat[];
-  /** группы, не вошедшие в проверку (меньше HET_MIN_GROUP наблюдений) */
+  /** groups left out of the test (fewer than HET_MIN_GROUP observations) */
   small?: string[];
-  /** наблюдений без метки группы (не вошли) */
+  /** observations without a group label (left out) */
   unlabeled?: number;
   H?: number;
   df?: number;
   p?: number;
-  /** отношение крайних медиан */
+  /** ratio of the extreme medians */
   effect?: number;
   heterogeneous?: boolean;
 }
@@ -93,7 +94,7 @@ function groupStat(group: string, xs: number[]): GroupStat {
   return { group, n, median: median(xs), mean, cv: mean > 0 ? sd / mean : 0, ...(shape !== undefined ? { shape } : {}) };
 }
 
-/** Проверка одного разбиения: метки → группы → Краскел–Уоллис + практическая разница. */
+/** Tests one split: labels → groups → Kruskal–Wallis + practical difference. */
 export function splitTest(by: SplitTest['by'], labelled: ReadonlyArray<{ x: number; g: string | undefined }>): SplitTest {
   const m = new Map<string, number[]>();
   let unlabeled = 0;
@@ -120,14 +121,14 @@ export function splitTest(by: SplitTest['by'], labelled: ReadonlyArray<{ x: numb
   };
 }
 
-/** Блок суток записи (по началу работы) — или undefined, если часа нет. */
+/** Day block of a record (by service start). */
 export function dayBlock(tSec: number, clock: WeekClock): string {
   const h = hourOfWeek(tSec, clock) % 24;
   const b = DAY_BLOCKS.find(([a, z]) => h >= a && h < z) ?? DAY_BLOCKS[DAY_BLOCKS.length - 1]!;
   return blockLabel(b);
 }
 
-/** Три разбиения времени работы шага: тип заявки, исполнитель, блок суток (по началу работы). */
+/** Three splits of a step's service time: job class, performer, day block (by service start). */
 export function serviceSplits(rs: readonly LogRecord[], unitSec: number, clock?: WeekClock): SplitTest[] {
   const done = rs.filter((r) => r.start !== undefined && r.end !== undefined && Number.isFinite((r.end - r.start) / unitSec));
   const xs = done.map((r) => ({ r, x: (r.end! - r.start!) / unitSec }));
@@ -140,7 +141,7 @@ export function serviceSplits(rs: readonly LogRecord[], unitSec: number, clock?:
   ];
 }
 
-/** Строка отчёта по разбиению (только для неоднородных — однородное молчит в консоли, но лежит в файле). */
+/** Report line for a split (heterogeneous ones only — a homogeneous split is silent in the console but stays in the file). */
 export function splitLine(step: string, s: SplitTest): string | undefined {
   if (s.heterogeneous !== true) return undefined;
   const gs = s.groups!.map((g) => `${g.group} ${+g.median.toPrecision(3)} ч (n=${g.n}${g.shape !== undefined ? `, ${g.shape}` : ''})`).join('; ');
@@ -155,7 +156,7 @@ export function splitLine(step: string, s: SplitTest): string | undefined {
 
 export const fmtP = (p: number): string => (p < 1e-6 ? '< 1e-6' : p < 0.001 ? p.toExponential(1) : p.toFixed(3));
 
-/* ── приход ─────────────────────────────────────────────────────────── */
+/* ── arrivals ───────────────────────────────────────────────────────── */
 
 export interface ArrivalTest {
   by: 'часы суток' | 'дни недели' | 'типы по часам';
@@ -163,17 +164,17 @@ export interface ArrivalTest {
   chi2?: number;
   df?: number;
   p?: number;
-  /** отношение крайних интенсивностей (часы/дни) или крайних долей типа (типы по часам) */
+  /** ratio of the extreme rates (hours/days) or of the extreme class shares (classes by hour) */
   effect?: number;
   heterogeneous?: boolean;
-  /** интенсивность (заявок в час) по корзинам — для часов и дней */
+  /** rate (jobs per hour) by bin — for hours and days */
   rates?: Array<{ bin: string; n: number; perHour: number }>;
 }
 
-/** χ²: минимальное ожидание в ячейке (правило Кохрена) — ниже вклад ячейки в χ² не подчиняется распределению χ². */
+/** χ²: minimum expected count per cell (Cochran's rule) — below it the cell's contribution does not follow the χ² distribution. */
 export const CHI2_MIN_EXPECTED = 5;
 
-/** Ревью слияния U1 (L2): соседние ячейки — вместе, пока ожидание < `CHI2_MIN_EXPECTED`; недобор хвоста — в последнюю. */
+/** Adjacent cells are merged while the expectation is < `CHI2_MIN_EXPECTED`; an undersized tail goes into the last cell. */
 function poolCells(cells: ReadonlyArray<{ n: number; x: number; e: number }>): Array<{ n: number; x: number; e: number }> {
   const out: Array<{ n: number; x: number; e: number }> = [];
   let cur = { n: 0, x: 0, e: 0 };
@@ -195,16 +196,16 @@ function chi2Gof(counts: number[], expo: number[], labels: string[], by: Arrival
   if (idx.length < 2 || N === 0) return { by, skipped: 'окно журнала не покрывает двух корзин' };
   const rates = idx.map((i) => ({ bin: labels[i]!, n: counts[i]!, perHour: counts[i]! / expo[i]! }));
   /*
-   * Ревью слияния U1 (L2): χ² врёт при ожидании < 5 в ячейке (одна-две заявки дают огромный вклад). Соседние корзины
-   * (по порядку часов/дней) объединяются, пока ожидание не станет ≥ 5; хвост — в последнюю. Меньше двух ячеек —
-   * «мало данных», вердикта нет. При обильных данных объединений нет — числа прежние.
+   * χ² is wrong when the expected count in a cell is < 5 (one or two jobs give a huge contribution). Adjacent bins
+   * (in hour/day order) are merged until the expectation reaches ≥ 5; the tail goes into the last one. Fewer than two
+   * cells means "too little data" and no verdict. With plentiful data nothing is merged and the numbers are unchanged.
    */
   const pools = poolCells(idx.map((i) => ({ n: counts[i]!, x: expo[i]!, e: (N * expo[i]!) / E })));
   if (pools.length < 2) return { by, skipped: `мало данных: заявок ${N} — ожидание в корзине < 5 даже после объединения соседних; вердикта нет`, rates };
   let chi2 = 0;
   for (const c of pools) chi2 += (c.n - c.e) ** 2 / c.e;
   const df = pools.length - 1;
-  // практическая разница — по ячейкам с ожиданием ≥ 5; пустая ячейка — поправка 0,5 заявки (отношение конечно, не ∞)
+  // practical difference — over cells with expectation ≥ 5; an empty cell gets a 0.5-job correction (the ratio stays finite, not ∞)
   const solid = pools.map((c) => Math.max(c.n, 0.5) / c.x);
   const effect = Math.max(...solid) / Math.min(...solid);
   const p = chi2Sf(chi2, df);
@@ -212,14 +213,15 @@ function chi2Gof(counts: number[], expo: number[], labels: string[], by: Arrival
 }
 
 /**
- * Приход по журналу (первое событие заявки): ровный ли он по часам суток и дням недели, и меняются ли доли типов
- * по часам. Окно экспозиции — [первый приход; последний приход]: после последнего прихода приходов нет по построению,
- * и хвост долгой заявки (её «готово» позже) добавлял бы пустые часы — ложный «провал» (ревью слияния U1, H1).
+ * Arrivals in the log (the first event of a job), see `arrivalTests` below: whether they are flat across hours of
+ * the day and days of the week, and whether class shares change by hour. The exposure window is [first arrival;
+ * last arrival]: there are no arrivals after the last one by construction, and the tail of a long job (its "done"
+ * comes later) would add empty hours — a false "dip".
  */
 /**
- * Ревью слияния U1 (L2): таблица «тип × блок суток» для χ² независимости с ожиданием ≥ `CHI2_MIN_EXPECTED` в каждой
- * ячейке. Сперва редкие типы (у которых в каком-то блоке ожидание мало) — в одну строку «прочие»; потом соседние
- * блоки — вместе, пока ожидание у самой малой строки не станет достаточным. Не вышло (строк или блоков < 2) — null.
+ * "Class × day block" table for the χ² independence test with expectation ≥ `CHI2_MIN_EXPECTED` in every cell.
+ * First, rare classes (with a small expectation in some block) are merged into one "other" row; then adjacent
+ * blocks are merged until the smallest row has enough expectation. If that fails (fewer than 2 rows or blocks) — null.
  */
 function poolContingency(tab: number[][]): { cells: number[][]; rowSum: number[]; colSum: number[]; N: number } | null {
   const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
@@ -227,12 +229,12 @@ function poolContingency(tab: number[][]): { cells: number[][]; rowSum: number[]
   if (N === 0) return null;
   const colSum0 = tab[0]!.map((_, j) => sum(tab.map((r) => r[j]!)));
   const minCol = Math.min(...colSum0);
-  // редкие типы: ожидание в самом малом блоке < порога
+  // rare classes: expectation in the smallest block is below the threshold
   const rare = tab.filter((r) => (sum(r) * minCol) / N < CHI2_MIN_EXPECTED);
   let rows = tab.filter((r) => (sum(r) * minCol) / N >= CHI2_MIN_EXPECTED);
   if (rare.length > 0) rows = [...rows, colSum0.map((_, j) => sum(rare.map((r) => r[j]!)))];
   const minRow = Math.min(...rows.map(sum));
-  // соседние блоки — вместе, пока ожидание у самой малой строки < порога; недобор хвоста — в последний
+  // merge adjacent blocks while the smallest row's expectation is below the threshold; an undersized tail goes into the last one
   const groups: number[][] = [];
   let cur: number[] = []; let acc = 0;
   colSum0.forEach((c, j) => {
@@ -243,7 +245,7 @@ function poolContingency(tab: number[][]): { cells: number[][]; rowSum: number[]
   const cells = rows.map((r) => groups.map((g) => sum(g.map((j) => r[j]!))));
   const rowSum = cells.map(sum);
   const colSum = groups.map((_, k) => sum(cells.map((r) => r[k]!)));
-  // каждый блок набран так, что ожидание самой малой строки ≥ порога, — значит и у всех ячеек
+  // every block is built so that the smallest row's expectation is ≥ the threshold — hence so is every cell's
   if (cells.length < 2 || colSum.length < 2) return null;
   return { cells, rowSum, colSum, N };
 }
@@ -253,18 +255,18 @@ export function arrivalTests(records: readonly LogRecord[], clock: WeekClock): A
   if (starts.length === 0) return [];
   let from = Infinity;
   let to = -Infinity;
-  // окно — от первого до последнего ПОСТУПЛЕНИЯ заявки (не прихода на любой шаг: в многошаговом журнале
-  // поздний шаг последней заявки растянул бы окно экспозицией без поступлений — ложный «провал» по дням)
+  // the window runs from the first to the last job ARRIVAL into the process (not an arrival at any step: in a
+  // multi-step log a late step of the last job would stretch the window with exposure that has no arrivals — a false "dip" by day)
   for (const s of starts) { from = Math.min(from, s.t); to = Math.max(to, s.t); }
   const { hours } = windowExposure({ from, to }, clock);
   const out: ArrivalTest[] = [];
-  // часы суток
+  // hours of the day
   const hc = new Array<number>(24).fill(0);
   const he = new Array<number>(24).fill(0);
   for (const s of starts) hc[Math.floor(hourOfWeek(s.t, clock)) % 24]!++;
   hours.forEach((h, i) => { he[i % 24]! += h; });
   out.push(chi2Gof(hc, he, hc.map((_, i) => `${i}–${i + 1} ч`), 'часы суток'));
-  // дни недели — только при ≥ 2 неделях (иначе день недели наблюдался один раз и путается с трендом)
+  // days of the week — only with ≥ 2 weeks (otherwise each weekday is observed once and is confounded with the trend)
   const weeks = (to - from) / (168 * 3600);
   if (weeks < 2) out.push({ by: 'дни недели', skipped: `окно ${weeks.toFixed(1)} нед. — нужно ≥ 2, чтобы день недели не путался с разовым днём` });
   else {
@@ -274,7 +276,7 @@ export function arrivalTests(records: readonly LogRecord[], clock: WeekClock): A
     hours.forEach((h, i) => { de[Math.floor(i / 24)]! += h; });
     out.push(chi2Gof(dc, de, ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'], 'дни недели'));
   }
-  // доли типов по блокам суток: χ² независимости
+  // class shares by day block: χ² independence test
   const cls = [...new Set(starts.map((s) => s.cls).filter((c): c is string => c !== undefined))].sort();
   if (cls.length < 2) out.push({ by: 'типы по часам', skipped: cls.length === 0 ? 'в журнале нет типа заявки' : 'тип заявки один' });
   else {
@@ -296,8 +298,8 @@ export function arrivalTests(records: readonly LogRecord[], clock: WeekClock): A
         let chi2 = 0;
         for (let i = 0; i < cells.length; i++) for (let j = 0; j < colSum.length; j++) { const e = (rowSum[i]! * colSum[j]!) / N; chi2 += (cells[i]![j]! - e) ** 2 / e; }
         const df = (cells.length - 1) * (colSum.length - 1);
-        // практическая разница: самое сильное отношение доли типа в блоке к его средней доле (блоки с ≥ 20 заявками);
-        // пустая ячейка — поправка 0,5 заявки (ревью L2: отношение конечно, не ∞)
+        // practical difference: the strongest ratio of a class's share in a block to its mean share (blocks with ≥ 20 jobs);
+        // an empty cell gets a 0.5-job correction (the ratio stays finite, not ∞)
         let effect = 1;
         for (let i = 0; i < cells.length; i++) {
           const share = rowSum[i]! / N;

@@ -1,44 +1,44 @@
 /**
- * ШАГ 4 СВЯЗКИ: ЧИСЛА ЗАМЕРА → МЕТРИКИ УЗЛА GPI.
+ * MEASURED NUMBERS → GPI NODE METRICS.
  *
- * До этого шага патч объявлял `metrics: 'not-exported'` — и это было честно, но
- * означало, что карта бизнеса красива и пуста по смыслу: тексты приезжают,
- * физика остаётся в конструкторе.
+ * Before this step the patch declared `metrics: 'not-exported'` — honest, but it
+ * meant the business map was pretty and empty in substance: texts arrived, the
+ * physics stayed in the builder.
  *
- * Три вещи заданы решениями владельца, а не выбраны здесь:
+ * Three things are product decisions, not choices made here:
  *
- *  1. **ВРЕМЯ = Wq + τ** (время прохода узла), а не одно обслуживание. У GPI
- *     метрика зовётся «Время / операция, мин» — для бизнеса это «сколько ждёт
- *     заявка на этом шаге», и ожидание в очереди из него выбрасывать нельзя.
- *  2. **ДЕНЬГИ НЕ ВЫГРУЖАЮТСЯ.** У GPI единица — ₾/мес, у модели ставки
- *     условные (Ф24 считает в «$» собственной шкалы). Пересчёт «условные в
- *     лари» был бы правдоподобной цифрой ни о чём, а GPI показывает её рядом с
- *     настоящими ценами постройки.
- *  3. **РУЧНЫЕ ЧАСЫ — ТОЛЬКО ПО ФЛАГУ УЗЛА** (`BusinessInfo.manual`). Прибор
- *     в модели — это и оператор, и бот; движок различить их не может.
+ *  1. **TIME = Wq + τ** (time to pass the node), not service alone. GPI calls the
+ *     metric "Time / operation, min" — for the business it is "how long a job
+ *     waits at this step", and queue waiting must not be dropped from it.
+ *  2. **MONEY IS NOT EXPORTED.** GPI's unit is ₾/month, the model's rates are
+ *     notional (in "$" of its own scale). Converting "notional to lari" would
+ *     produce a plausible number about nothing, shown by GPI next to real
+ *     build prices.
+ *  3. **MANUAL HOURS — ONLY BY THE NODE FLAG** (`BusinessInfo.manual`). A server
+ *     in the model is both an operator and a bot; the engine cannot tell them apart.
  *
- * 🔴 ГЛАВНОЕ, ЧЕГО ЗДЕСЬ НЕТ: КАЛИБРОВКИ ПО УМОЛЧАНИЮ. Время модели
- * БЕЗРАЗМЕРНО, и «1 единица = 1 минута» — не безобидное умолчание, а готовая
- * ложь на карте руководителя: тот же прогон при τ=6 даст «6 минут» и «36 минут»
- * при двух разных, равно правдоподобных калибровках. Поэтому без явно введённой
- * калибровки метрики НЕ СОБИРАЮТСЯ ВООБЩЕ (`buildGpiMetrics` бросает), а не
- * собираются «как есть».
+ * THE MAIN THING THAT IS ABSENT HERE: A DEFAULT CALIBRATION. Model time is
+ * DIMENSIONLESS, and "1 unit = 1 minute" is not a harmless default but a ready-made
+ * lie on a manager's map: the same run with τ=6 gives "6 minutes" and "36 minutes"
+ * under two different, equally plausible calibrations. So without an explicitly
+ * entered calibration the metrics are NOT BUILT AT ALL (`buildGpiMetrics` throws)
+ * rather than built "as is".
  *
- * Инвариант связки: GPI НЕ СЧИТАЕТ НИЧЕГО. Всё считается здесь и уезжает
- * готовым числом вместе с провенансом (сид, окно, репликации, версия движка,
- * отпечаток сети, сама калибровка) — иначе два расчёта на разных стеках дадут
- * расхождение, неотличимое от бага.
+ * Invariant of the link: GPI COMPUTES NOTHING. Everything is computed here and
+ * shipped as a final number together with its provenance (seed, window, replications,
+ * engine version, network fingerprint, the calibration itself) — otherwise two
+ * computations on different stacks would diverge in a way indistinguishable from a bug.
  *
- * Пустое поле ≠ нуль. У GPI ноль — это «потерь нет», «ручного труда нет», и
- * `dir: down` покрасит его зелёным. Поэтому ненаблюдаемая метрика уезжает
- * `null`, а причина — строкой в `notMeasured`, которую видит и человек, и GPI.
+ * An empty field ≠ zero. In GPI zero means "no losses", "no manual labour", and
+ * `dir: down` paints it green. So an unobservable metric is shipped as `null`,
+ * with the reason as a string in `notMeasured`, visible to both the human and GPI.
  */
 import { ENGINE_VERSION, hashNetwork, type RunResult } from '@ops/core';
 import { toNetworkCfg, type SandboxNet } from './sandbox.js';
 import { businessNodeIds } from './business-info.js';
 import type { RunExportMeta } from './export-run.js';
 
-/** Метрики GPI и их единицы — дословно из `app.js:3048` (METRIC_DEFS). */
+/** GPI metrics and their units — verbatim from GPI's METRIC_DEFS. */
 export const GPI_METRIC_UNITS = {
   time: 'мин / операция',
   volume: 'шт / мес',
@@ -48,23 +48,23 @@ export const GPI_METRIC_UNITS = {
 } as const;
 
 /**
- * Перевод модельного времени в календарь бизнеса. Оба числа вводит человек:
- * вывести их из модели НЕЛЬЗЯ (см. шапку файла).
+ * Conversion of model time into the business calendar. Both numbers are entered by a
+ * human: they CANNOT be derived from the model (see the file header).
  */
 export interface GpiCalibration {
-  /** сколько РЕАЛЬНЫХ минут в одной единице модельного времени */
+  /** how many REAL minutes there are in one unit of model time */
   minutesPerUnit: number;
-  /** сколько часов в месяце РАБОТАЕТ эта система (смена × дни), а не 720 календарных */
+  /** how many hours a month this system WORKS (shift × days), not the 720 calendar hours */
   hoursPerMonth: number;
 }
 
 /**
- * Подсказка для экрана, а НЕ значение по умолчанию: 8 часов × 21 рабочий день.
- * Живёт здесь, чтобы число на экране и число в тесте были одним числом.
+ * A hint for the screen, NOT a default value: 8 hours × 21 working days.
+ * It lives here so that the number on the screen and the number in the test are one number.
  */
 export const GPI_HOURS_PER_MONTH_HINT = 168;
 
-/** Слот GPI: «Было» (baseline) или «Стало» (current) — решение владельца, выбор в панели. */
+/** GPI slot: "Before" (baseline) or "After" (current) — chosen in the panel. */
 export type GpiMetricsSlot = 'baseline' | 'current';
 
 export const GPI_SLOT_LABEL: Readonly<Record<GpiMetricsSlot, string>> = {
@@ -72,13 +72,13 @@ export const GPI_SLOT_LABEL: Readonly<Record<GpiMetricsSlot, string>> = {
   current: 'Стало',
 };
 
-/** Числа ОДНОГО узла в единицах GPI. `null` — не измерено (причина в `notMeasured`). */
+/** Numbers of ONE node in GPI units. `null` — not measured (the reason is in `notMeasured`). */
 export interface GpiNodeMetrics {
   time: number | null;
   volume: number | null;
   lossPct: number | null;
   manualHours: number | null;
-  /** всегда `null`: решение владельца — деньги ведутся в GPI */
+  /** always `null`: money is kept in GPI */
   cost: null;
 }
 
@@ -86,51 +86,51 @@ export interface GpiMetricsProvenance {
   tool: 'ops-architect';
   engineVersion: string;
   /**
-   * Отпечаток ФИЗИКИ сети (`toNetworkCfg`), а не всей модели.
+   * Fingerprint of the network PHYSICS (`toNetworkCfg`), not of the whole model.
    *
-   * 🔴 Первая редакция хэшировала `SandboxNet` целиком — то есть ВМЕСТЕ с
-   * бизнес-описанием. Тогда правка одной буквы в названии узла меняла бы
-   * «отпечаток сети, на которой получены числа», хотя ни одно число не
-   * изменилось (описание намеренно не сбрасывает прогон — `setBusiness` идёт
-   * мимо инвалидации). Провенанс обязан называть то, что задаёт числа, иначе
-   * им нельзя пользоваться для сверки: он бы менялся сам собой.
+   * Hashing the whole `SandboxNet` would include the business description: editing one
+   * letter in a node title would change "the fingerprint of the network the numbers
+   * were obtained on" although no number changed (the description deliberately does
+   * not reset the run — `setBusiness` bypasses invalidation). Provenance must name
+   * what determines the numbers, or it cannot be used for reconciliation: it would
+   * change by itself.
    *
-   * Побочная выгода: значение совпадает с `netHash` выгрузки прогона (Ф22) —
-   * тот тоже считается по `NetworkCfg`, и два файла об одном замере теперь
-   * сверяются по одному полю.
+   * Side benefit: the value matches `netHash` of the run export — that one is also
+   * computed over `NetworkCfg`, so two files about one measurement are reconciled
+   * by one field.
    */
   netHash: string;
   seed: number;
   replications: number;
   warmup: number;
   horizon: number;
-  /** разрешение телеметрии: без него объём по ряду не повторить */
+  /** telemetry resolution: without it the volume cannot be reproduced from the series */
   telemetryBucket?: number;
-  /** откуда прогон (задача, челлендж, конструктор) */
+  /** where the run comes from (task, challenge, builder) */
   source?: string;
-  /** метка времени — ПЕРЕДАЁТСЯ СНАРУЖИ, модуль остаётся детерминированным */
+  /** timestamp — PASSED IN FROM OUTSIDE, the module stays deterministic */
   measuredAt?: string;
 }
 
 export interface GpiMetricsPayload {
   slot: GpiMetricsSlot;
   calibration: GpiCalibration & {
-    /** сколько единиц модельного времени укладывается в месяц — множитель для «/мес» */
+    /** how many units of model time fit into a month — the multiplier for "/month" */
     unitsPerMonth: number;
   };
   provenance: GpiMetricsProvenance;
   /**
-   * Готовая строка «каким прогоном получено» — той же функцией, что печатает экран конструктора.
+   * A ready "which run produced this" line — from the same function that prints it on the builder screen.
    *
-   * Зачем дублировать поля провенанса строкой: подпись под числами обязана звучать ОДИНАКОВО в
-   * двух продуктах. Собери GPI её сам из полей — и у него появилась бы своя версия правды о нашем
-   * замере, которая разошлась бы при первом же добавленном поле.
+   * Why duplicate the provenance fields as a string: the caption under the numbers must read THE SAME in
+   * both products. If GPI assembled it from the fields itself, it would get its own version of the truth
+   * about our measurement, which would diverge with the first added field.
    */
   provenanceLine: string;
   byNode: Record<string, GpiNodeMetrics>;
   /**
-   * Что НЕ измерено и почему. Уезжает в файл, а не остаётся на экране: иначе
-   * принимающая сторона увидит прочерк и решит, что инструмент сломался.
+   * What is NOT measured and why. Shipped in the file rather than left on the screen: otherwise
+   * the receiving side sees a dash and decides the tool is broken.
    */
   notMeasured: string[];
 }
@@ -139,15 +139,15 @@ export function unitsPerMonth(cal: GpiCalibration): number {
   return (cal.hoursPerMonth * 60) / cal.minutesPerUnit;
 }
 
-/** Калибровка годна, только если ОБА числа положительны и конечны. */
 /**
- * Границы калибровки — не вкус, а арифметика.
+ * A calibration is valid only if BOTH numbers are positive, finite and within bounds.
+ * The bounds are arithmetic, not taste.
  *
- * 🔴 РЕВЬЮ: «положительное и конечное» пропускало `1e308` (объём переполнялся в
- * `Infinity`, а время схлопывалось в РОВНЫЙ НОЛЬ — «операция мгновенная») и
- * `1e-320` (`unitsPerMonth = Infinity`, объём `null` без причины). Верхняя
- * граница часов — 744: больше часов в месяце не бывает даже у круглосуточной
- * системы, и число выше означает опечатку, а не режим работы.
+ * "Positive and finite" let through `1e308` (the volume overflowed to `Infinity` and
+ * the time collapsed to EXACT ZERO — "the operation is instant") and `1e-320`
+ * (`unitsPerMonth = Infinity`, volume `null` with no reason). The upper bound for
+ * hours is 744: a month has no more hours even for a round-the-clock system, and a
+ * larger number means a typo, not a working mode.
  */
 export const GPI_MINUTES_PER_UNIT_MAX = 1e6;
 export const GPI_HOURS_PER_MONTH_MAX = 744;
@@ -172,15 +172,15 @@ export function calibrationError(cal: GpiCalibration): string | null {
 }
 
 /**
- * Строгий разбор поля калибровки. `Number('0x10')` даёт 16, `Number('1e999')` —
- * `Infinity`: обычный ввод так не выглядит, а на карту уехало бы число, которого
- * человек не вводил. Принимаем только десятичную запись.
+ * Strict parsing of a calibration field. `Number('0x10')` gives 16, `Number('1e999')`
+ * gives `Infinity`: ordinary input does not look like that, and the map would receive a
+ * number the human never typed. Only decimal notation is accepted.
  */
 export function parseCalibrationField(raw: string): number {
   const t = raw.trim();
   if (!/^[0-9]*[.]?[0-9]+([eE][+-]?[0-9]+)?$/.test(t)) return NaN;
   const n = Number(t);
-  // «1e999» проходит по виду, но даёт Infinity — на карту уехало бы число, которого нет
+  // "1e999" looks valid but gives Infinity — the map would receive a number that does not exist
   return Number.isFinite(n) ? n : NaN;
 }
 
@@ -189,25 +189,25 @@ function mean(xs: number[]): number {
 }
 
 /**
- * Округление до 4 значащих цифр ПЕРЕД отправкой в GPI.
+ * Rounding to 4 significant digits BEFORE sending to GPI.
  *
- * 🔴 НАЙДЕНО ЖИВЫМ КРУГОМ: карточка узла GPI печатает число КАК ЕСТЬ, в поле ввода,
- * и на карте руководителя появлялось «14.78536228110174 мин / операция». Это не
- * точность, а шум: за пределами первых значащих цифр там разброс репликаций, а не
- * знание. Хуже того, такой вид приглашает читать число как измеренное до
- * фемтоминуты — и делает подпись «сид, окно, репликаций» бессмысленной.
+ * The GPI node card prints the number AS IS, in an input field, so the manager's map
+ * showed "14.78536228110174 min / operation". That is not precision but noise: beyond
+ * the first significant digits there is replication spread, not knowledge. Worse, such
+ * a look invites reading the number as measured to a femtominute — and makes the
+ * "seed, window, replications" caption meaningless.
  *
- * Округляем ЗДЕСЬ, а не в GPI: инвариант связки — числа приезжают готовыми, и
- * решение «сколько цифр значимо» принадлежит тому, кто считал.
+ * We round HERE, not in GPI: the invariant of the link is that numbers arrive final,
+ * and the decision "how many digits are significant" belongs to whoever computed them.
  */
 export function roundForGpi(x: number): number {
   if (!Number.isFinite(x) || x === 0) return x;
   /*
-   * 🔴 РЕВЬЮ: своя арифметика через `10 ** digits` врала в ОБЕ стороны — выше 10⁴
-   * `digits` становился нулём и число уезжало со всеми семью значащими
-   * («810467 шт / мес»), а ниже 5e-13 упиралось в `Math.min(digits, 12)` и
-   * схлопывалось в РОВНЫЙ НОЛЬ, который у GPI читается как «потерь нет».
-   * `toPrecision` считает значащие цифры по определению и обе ветки закрывает.
+   * Hand-rolled arithmetic via `10 ** digits` was wrong in BOTH directions — above 10⁴
+   * `digits` became zero and the number left with all seven significant digits
+   * ("810467 pcs / month"), and below 5e-13 it hit `Math.min(digits, 12)` and
+   * collapsed to EXACT ZERO, which GPI reads as "no losses".
+   * `toPrecision` counts significant digits by definition and covers both branches.
    */
   return Number(x.toPrecision(4));
 }
@@ -215,56 +215,54 @@ export function roundForGpi(x: number): number {
 const orNull = (x: number | null): number | null => (x === null ? null : roundForGpi(x));
 
 /**
- * Пропускная способность узла — по РЕАЛЬНОМУ ВЫХОДУ из ряда телеметрии (Ф21),
- * а не по `served`.
+ * Node throughput (see `nodeThroughput`) is taken from the ACTUAL OUTPUT in the
+ * telemetry series, not from `served`.
  *
- * Почему не `served`: у него семантика «взято в обслуживание» (`sim.ts:589`,
- * там же замер, как док-комментарий врал об этом Ф35). На узле, который
- * блокируется на выходе, «взято» и «ушло» — разные числа, и объём в месяц
- * обязан считаться по ушедшим: это то, что бизнес получил.
+ * Why not `served`: its semantics is "taken into service" (see `sim.ts`). At a node
+ * that blocks at its output "taken" and "left" are different numbers, and the monthly
+ * volume must be computed from those that left: that is what the business received.
  *
- * `null` — ряда нет (прогон без телеметрии): объём тогда НЕ выгружается.
+ * `null` — no series (a run without telemetry): the volume is then NOT exported.
  */
-/** Минимум наблюдений на УЗЕЛ: ниже него перцентили и средние узла не значат ничего (порог проекта). */
+/** Minimum observations per NODE: below it the node's percentiles and means mean nothing (project threshold). */
 export const GPI_NODE_MIN_OBSERVATIONS = 20;
 
 /**
- * Наблюдаемые величины УЗЛА — все из одного источника, ряда телеметрии (Ф21).
+ * Observable quantities of a NODE — all from one source, the telemetry series.
  *
- * 🔴 ПЕРЕПИСАНО ПО ДВУМ НЕЗАВИСИМЫМ РЕВЬЮ. Первая редакция брала время как
- * `Wq + station.serviceMean`, то есть ОЖИДАНИЕ ИЗ ЗАМЕРА ПЛЮС ОБСЛУЖИВАНИЕ ИЗ
- * КОНФИГА. Замеры ревьюеров (числа их прогонов):
- *   • смесь классов (τ 0.1 и 10 пополам при `serviceMean: 1`) — 117.7 против 142
- *     честных, а сама компонента обслуживания завышена впятеро;
- *   • пул с навыком ×2 — 6.595 против 3.578 (+84 %);
- *   • многозадачность c=4 — 1.228 против 2.281 (занижение ×1.86);
- *   • блокировка на выходе — 2.085 против 2.446 (−17.3 %, блокировки в формуле нет вовсе).
- * Во всех четырёх случаях число уезжало на карту с полным провенансом замера,
- * будучи наполовину входным параметром модели.
+ * An earlier version took the time as `Wq + station.serviceMean`, i.e. WAITING FROM
+ * THE MEASUREMENT PLUS SERVICE FROM THE CONFIG. Measured discrepancies:
+ *   • class mix (τ 0.1 and 10 half-and-half with `serviceMean: 1`) — 117.7 versus the
+ *     honest 142, with the service component itself overstated fivefold;
+ *   • a pool with skill ×2 — 6.595 versus 3.578 (+84 %);
+ *   • multitasking c=4 — 1.228 versus 2.281 (understated ×1.86);
+ *   • blocking at the output — 2.085 versus 2.446 (−17.3 %; the formula has no blocking at all).
+ * In all four cases the number went to the map with full measurement provenance
+ * while being half a model input parameter.
  *
- * Теперь время считается ЗАКОНОМ ЛИТТЛА по наблюдаемому: `W = L / λ`, где
- * `L = очередь + в обслуживании + заблокированные`, а `λ` — реальный выход узла.
- * Такой счёт не знает про классы, навыки и многозадачность — и именно поэтому
- * верен при всех четырёх.
+ * These quantities follow LITTLE'S LAW on what is observed: `W = L / λ`, where
+ * `L = queue + in service + blocked` and `λ` is the node's actual output.
+ * Such a computation knows nothing about classes, skills or multitasking — which is
+ * exactly why it holds in all four cases.
  *
- * ⚠ ГРАНИЦА, которую наследует и время: Литтл на КОНЕЧНОМ окне верен для
- * дренированной системы. При ρ→1 очередь не успевает разойтись, и `L/λ` показывает
- * реальное (растущее) время системы, а не стационарное — это честнее конфига, но
- * читать такое число как «столько будет всегда» нельзя.
+ * ⚠ LIMIT, inherited by the time as well: Little's law on a FINITE window holds for a
+ * drained system. As ρ→1 the queue has no time to dissipate, and `L/λ` shows the
+ * actual (growing) system time, not the stationary one — more honest than the config,
+ * but such a number must not be read as "it will always be like this".
  */
 export interface NodeObservables {
-  /** среднее число заявок В УЗЛЕ (очередь + обслуживание + блокировка), time-average */
+  /** mean number of jobs IN THE NODE (queue + service + blocking), time-average */
   inNode: number;
-  /** среднее число ЗАНЯТЫХ приборов, включая держащих готовую работу (блокировка) */
+  /** mean number of BUSY servers, including those holding finished work (blocking) */
   busyServers: number;
-  /** реальный выход узла за единицу модельного времени */
+  /** actual node output per unit of model time */
   throughput: number;
-  /** сколько заявок узел выпустил за окно — знаменатель доверия к числам узла */
+  /** how many jobs the node released over the window — the denominator of trust in the node's numbers */
   departures: number;
 }
 
 export function nodeObservables(reps: RunResult[], id: string): NodeObservables | null {
-  // тот же гард полноты, что у объёма: усреднять по ЧАСТИ реплик нельзя
+  // the same completeness guard as for the volume: averaging over a PART of the replications is not allowed
   if (reps.length === 0 || reps.some((r) => r.series === undefined)) return null;
   const per: NodeObservables[] = [];
   for (const r of reps) {
@@ -272,7 +270,7 @@ export function nodeObservables(reps: RunResult[], id: string): NodeObservables 
     for (const p of r.series!) {
       if (p.node !== id) continue;
       dt += p.dt;
-      // qLen/busy/blocked — СРЕДНИЕ за бакет, поэтому взвешиваем длиной бакета
+      // qLen/busy/blocked are bucket MEANS, so weight them by the bucket length
       qInt += p.qLen * p.dt;
       busyInt += p.busy * p.dt;
       blockedInt += p.blocked * p.dt;
@@ -295,22 +293,21 @@ export function nodeObservables(reps: RunResult[], id: string): NodeObservables 
 }
 
 /**
- * Разнороден ли набор реплик — то есть считались ли они на РАЗНОЙ физике.
+ * Whether the replication set is heterogeneous — i.e. computed on DIFFERENT physics.
  *
- * 🔴 АУДИТ (HIGH): гард полноты стоял только внутри формулы потерь, поэтому
- * `volume` и `manualHours` считались по несовместимому набору молча. Замер: сеть
- * с терпением дала объём 5883 и 97.13 ч/мес, та же без терпения — 9105 и 152.1;
- * смешанный набор (2+1) выдал 6957 и 115.5 — среднее двух разных физик, +18 % к
- * одной правде и −24 % ко второй, и НИ СЛОВА на экране.
+ * The completeness guard used to sit only inside the loss formula, so `volume` and
+ * `manualHours` were silently computed over an incompatible set. Measured: a network
+ * with patience gave a volume of 5883 and 97.13 h/month, the same one without patience
+ * 9105 and 152.1; a mixed set (2+1) produced 6957 and 115.5 — an average of two
+ * different physics, +18 % to one truth and −24 % to the other, with NOT A WORD on the screen.
  *
- * Признак: условное поле есть у ЧАСТИ реплик. Условия включения — ТОПОЛОГИЧЕСКИЕ
- * (терпение у источника; у `refusedIn` и `toDlq` — ещё и сама станция: цель
- * источника с конечным входом, своё ребро в мёртвую очередь, достижимый
- * предохранитель циркуляции). Ни одно из них не зависит от розыгрыша, поэтому
- * расхождение по репликам означает именно разную конфигурацию прогонов, а не
- * случайность. 🔴 Текст правился вместе с переходом флагов `refusedIn`/`toDlq` с
- * общесетевых на поштучные: оговорка, пережившая смену механизма, — это ложь на
- * ровном месте, и в этом проекте она уже стоила отдельного разбора.
+ * The sign: a conditional field is present in only PART of the replications. The
+ * conditions for its presence are TOPOLOGICAL (patience at the source; for `refusedIn`
+ * and `toDlq` also the station itself: a source target with a finite input, its own
+ * edge to the dead-letter queue, a reachable circulation breaker). None of them depends
+ * on the random draw, so a difference across replications means different run
+ * configurations, not chance. The `refusedIn`/`toDlq` flags are per station, not
+ * network-wide.
  */
 function repsInconsistent(reps: RunResult[]): string | null {
   if (reps.length < 2) return null;
@@ -335,13 +332,11 @@ function repsInconsistent(reps: RunResult[]): string | null {
 
 export function nodeThroughput(reps: RunResult[], id: string): number | null {
   /*
-   * 🔴 НАЙДЕНО МУТАЦИЕЙ: «return null» против «continue». Первая редакция
-   * отказывалась при первой же реплике без ряда, но её замок это не различал —
-   * набор БЕЗ телеметрии целиком давал `null` и так и так. А вот СМЕШАННЫЙ набор
-   * (часть реплик с рядом, часть без — так бывает, когда репликации собраны из
-   * двух прогонов) при `continue` дал бы среднее ПО ЧАСТИ реплик под видом
-   * среднего по всем. Это ровно «метрика по выжившим», восьмой рецидив в
-   * проекте, поэтому знаменатель проверяется явно.
+   * "return null" versus "continue" matters here. A set entirely WITHOUT telemetry
+   * gives `null` either way. But a MIXED set (some replications with a series, some
+   * without — it happens when replications are assembled from two runs) would, with
+   * `continue`, give an average over PART of the replications disguised as an
+   * average over all. That is a "survivor metric", so the denominator is checked explicitly.
    */
   const withSeries = reps.filter((r) => r.series !== undefined);
   if (withSeries.length !== reps.length) return null;
@@ -356,13 +351,12 @@ export function nodeThroughput(reps: RunResult[], id: string): number | null {
 }
 
 /**
- * Среднее по репликациям значение поля станции.
+ * Mean of a station field over the replications.
  *
- * 🔴 ГАРД ПОЛНОТЫ ЗНАМЕНАТЕЛЯ (ревью, обе оси). Раньше реплики без поля молча
- * пропускались — и в `nodeLossPct` числитель усреднялся по 2 репликам, а
- * знаменатель по 3. Замер ревьюера на таком наборе: 34.91 % против 32.96 %, и ни
- * строки об этом в файле. Тот самый дефект, который соседняя функция объявляла
- * закрытым: он жил этажом ниже. Теперь поле берётся, только если оно есть у ВСЕХ.
+ * DENOMINATOR COMPLETENESS GUARD. Replications without the field used to be silently
+ * skipped — and in `nodeLossPct` the numerator was averaged over 2 replications and
+ * the denominator over 3. Measured on such a set: 34.91 % versus 32.96 %, with not a
+ * line about it in the file. Now the field is used only if ALL replications have it.
  */
 function stationMean(reps: RunResult[], id: string, pick: (s: RunResult['stations'][number]) => number | undefined): number | null {
   if (reps.length === 0) return null;
@@ -371,14 +365,14 @@ function stationMean(reps: RunResult[], id: string, pick: (s: RunResult['station
     const st = r.stations.find((s) => s.id === id);
     const v = st === undefined ? undefined : pick(st);
     /*
-     * ЕДИНСТВЕННЫЙ гард полноты: реплика без величины — отказ для ВСЕГО набора.
+     * THE ONLY completeness guard: a replication without the value means refusal for the WHOLE set.
      *
-     * Проверок здесь было две, и мутационный прогон показал, что они делали друг
-     * друга неощутимыми: снятие любой ничего не меняло. Заодно снята и проверка
-     * `Number.isFinite`: все нынешние потребители — СЧЁТЧИКИ (`served`,
-     * `abandoned`), NaN они не производят, то есть защита стерегла недостижимое.
-     * Вернуть её надо ВМЕСТЕ с первым потребителем, который может дать NaN
-     * (например `rho` при общем пуле людей — там она не определена).
+     * There used to be two checks here, and a mutation run showed that they made each
+     * other undetectable: removing either changed nothing. The `Number.isFinite` check
+     * was removed as well: all current consumers are COUNTERS (`served`, `abandoned`),
+     * which do not produce NaN, so the guard protected the unreachable.
+     * Bring it back TOGETHER with the first consumer that can yield NaN
+     * (e.g. `rho` with a shared people pool — it is undefined there).
      */
     if (v === undefined) return null;
     xs.push(v);
@@ -387,33 +381,32 @@ function stationMean(reps: RunResult[], id: string, pick: (s: RunResult['station
 }
 
 /**
- * Доля потерь НА УЗЛЕ — то, что движок относит к узлу:
- *   • уходы по нетерпению (`abandoned`, поле есть лишь при заданном терпении);
- *   • Ф54: отказ приёма «мест нет» (`refusedIn`, поле есть лишь когда конечная
- *     вместимость стоит у узла, в который целится источник).
+ * Loss share AT THE NODE (see `nodeLossPct`) — what the engine attributes to the node:
+ *   • abandonment by impatience (`abandoned`, present only when patience is set);
+ *   • admission refusal "no room" (`refusedIn`, present only when the finite
+ *     capacity is at the node the source targets).
  *
- * Оба слагаемых УСЛОВНЫЕ и независимые: сеть может иметь одно, другое, оба или
- * ничего. Поэтому отсутствие поля — это «такого рода потерь в сети нет», а не
- * «данных нет»: если нет НИ ОДНОГО из двух, узловой процент не выгружается.
+ * Both terms are CONDITIONAL and independent: a network may have one, the other, both
+ * or none. So a missing field means "the network has no losses of this kind", not
+ * "no data": if NEITHER of the two is present, the node percentage is not exported.
  *
- * 🔴 ЧЕГО ЗДЕСЬ ПО-ПРЕЖНЕМУ НЕТ. Заявка, погибшая в DLQ, приписана узлу DLQ, а
- * не тому, с чьего ребра она ушла. Пока в прогоне есть такие потери, узловой
- * процент не выгружается вовсе (`unattributedLoss`): ноль вместо пустоты у GPI
- * идёт с `dir: 'down'` и красится ЗЕЛЁНЫМ как «потерь нет».
+ * WHAT IS STILL MISSING HERE. A job that died in the DLQ is attributed to the DLQ
+ * node, not to the node whose edge it left by. While the run has such losses, the node
+ * percentage is not exported at all (`unattributedLoss`): in GPI a zero instead of an
+ * empty field goes with `dir: 'down'` and is painted GREEN as "no losses".
  */
 /*
- * Слагаемое потерь, которого у сети может не быть ВОВСЕ.
+ * A loss term the network may not have AT ALL.
  *
- * 🔴 Три исхода, а не два, и путать их нельзя:
- *   'value'  — поле есть у ВСЕХ реплик, среднее осмысленно;
- *   'absent' — поля нет НИ У ОДНОЙ: потерь такого рода в сети не бывает, и это
- *              честный ноль, а не пропуск данных;
- *   'mixed'  — есть у части: набор неполон, считать по нему НЕЛЬЗЯ.
+ * Three outcomes, not two, and they must not be confused:
+ *   'value'  — ALL replications have the field, the mean is meaningful;
+ *   'absent' — NONE has it: the network has no losses of this kind, which is an
+ *              honest zero, not missing data;
+ *   'mixed'  — some have it: the set is incomplete and MUST NOT be used.
  *
- * Первая редакция писала `stationMean(...) ?? 0` и схлопывала 'mixed' в ноль —
- * то есть занижала потери на смешанном наборе молча. Это девятый рецидив
- * «метрики по неполному знаменателю» в проекте, и поймал его существующий тест
- * «набор из реплик с полем и без — отказ», а не рассуждение.
+ * Writing `stationMean(...) ?? 0` would collapse 'mixed' into zero — silently
+ * understating losses on a mixed set (a metric over an incomplete denominator).
+ * The test "a set of replications with and without the field is refused" guards this.
  */
 type Optional = { kind: 'value'; v: number } | { kind: 'absent' } | { kind: 'mixed' };
 
@@ -438,72 +431,71 @@ function nodeLossPct(reps: RunResult[], id: string): number | null {
   const refused = optionalStationMean(reps, id, (s) => s.refusedIn);
   const dlq = optionalStationMean(reps, id, (s) => s.toDlq);
   if (ab.kind === 'mixed' || refused.kind === 'mixed' || dlq.kind === 'mixed') return null;
-  // ни терпения, ни конечного входа, ни мёртвой очереди — потерь этого рода нет вовсе
+  // no patience, no finite input, no dead-letter queue — there are no losses of this kind at all
   if (ab.kind === 'absent' && refused.kind === 'absent' && dlq.kind === 'absent') return null;
   const served = stationMean(reps, id, (s) => s.served);
   if (served === null) return null;
   const val = (o: Optional): number => (o.kind === 'value' ? o.v : 0);
   /*
-   * 🔴 ЗНАМЕНАТЕЛЬ И ЧИСЛИТЕЛЬ РАЗНЫЕ, и это не описка.
+   * THE DENOMINATOR AND THE NUMERATOR DIFFER, and that is not a slip.
    *
-   * Предложено узлу = обслуженные + ушедшие не дождавшись + не принятые.
-   * Потеряно = ушедшие + не принятые + погибшие в DLQ. Погибшие в DLQ узел УЖЕ
-   * обслужил — они внутри `served`; сложи их ещё и в знаменатель, и одна и та же
-   * заявка сосчиталась бы дважды, а доля потерь занизилась бы тем сильнее, чем
-   * больше брака узел производит.
+   * Offered to the node = served + abandoned + refused.
+   * Lost = abandoned + refused + died in the DLQ. Those that died in the DLQ were
+   * ALREADY served by the node — they are inside `served`; adding them to the
+   * denominator too would count the same job twice, and the loss share would be
+   * understated the more, the more defects the node produces.
    */
   const offered = served + val(ab) + val(refused);
   const lost = val(ab) + val(refused) + val(dlq);
   if (offered <= 0) return null;
   /*
-   * 🔴 АУДИТ: доля потерь доезжала до карты значением 164.1 %. `toDlq <= served`
-   * НЕ инвариант: `served` растёт в момент СТАРТА обслуживания, `toDlq` — в момент
-   * гибели, и у каждого свой оконный гейт. Заявка, начатая до прогрева и погибшая
-   * в окне, попадает в числитель и не попадает в знаменатель. Дефект деградирует
-   * непрерывно (99.57 % в соседнем окне), то есть правдоподобные 90-99 % пошли бы
-   * незаметно.
+   * A loss share of 164.1 % once reached the map. `toDlq <= served` is NOT an
+   * invariant: `served` grows at the START of service, `toDlq` at the moment of death,
+   * and each has its own window gate. A job started before the warm-up and dead within
+   * the window gets into the numerator but not into the denominator. The defect
+   * degrades continuously (99.57 % in a neighbouring window), so a plausible 90–99 %
+   * would pass unnoticed.
    *
-   * Клэмп здесь был бы ложью: «100 %» читается как «потеряли всё», хотя на деле
-   * счётчики несопоставимы. Поэтому отказ с названной причиной — как везде в файле.
+   * Clamping here would be a lie: "100 %" reads as "lost everything" while in fact the
+   * counters are incomparable. Hence a refusal with a named reason — as everywhere in this file.
    */
   if (lost > offered) return null;
   return (lost / offered) * 100;
 }
 
 /**
- * 🔴 ПОТЕРИ, КОТОРЫХ ЭТА МЕТРИКА НЕ ВИДИТ (ревью, BLOCKER).
+ * LOSSES THIS METRIC DOES NOT SEE.
  *
- * `abandoned` появляется у ВСЕХ станций, стоит задать терпение где угодно в сети
- * (`sim.ts`, флаг общесетевой). Значит `lossPct` считался ЧИСЛОМ и уезжал на
- * карту, а предупреждение о неполноте печаталось только когда числа НЕТ. Замер
- * ревьюера: узел с `inputCap: 3` отдал `lossPct = 0.00056 %`, тогда как «мест
- * нет» получили 18 720 из 73 391 — **25.5 % спроса**; во второй сцене 35 % ушло в
- * DLQ при `lossPct = 0` у обоих узлов. У GPI `dir: 'down'`, и такой ноль красится
- * ЗЕЛЁНЫМ как «потерь нет».
+ * `abandoned` appears at ALL stations as soon as patience is set anywhere in the
+ * network (`sim.ts`, the flag is network-wide). So `lossPct` was computed as a NUMBER
+ * and went to the map, while the incompleteness warning was printed only when there
+ * was NO number. Measured: a node with `inputCap: 3` reported `lossPct = 0.00056 %`
+ * while 18,720 of 73,391 got "no room" — **25.5 % of demand**; in a second scene 35 %
+ * went to the DLQ with `lossPct = 0` at both nodes. GPI uses `dir: 'down'`, and such a
+ * zero is painted GREEN as "no losses".
  *
- * Поэтому: если прогон знает о потерях, которых движок не разложил по узлам
- * (отказ приёма, DLQ) — узловой процент НЕ ВЫГРУЖАЕТСЯ ВОВСЕ. Пустое поле с
- * названной причиной честнее правдоподобного нуля.
+ * Therefore: if the run knows of losses the engine did not attribute to nodes
+ * (admission refusal, DLQ), the node percentage is NOT EXPORTED AT ALL. An empty
+ * field with a named reason is more honest than a plausible zero.
  */
 function unattributedLoss(reps: RunResult[]): { dropped: number; dlq: number } | null {
   if (reps.length === 0) return null;
   /*
-   * Ф54: часть `dropped` теперь РАЗЛОЖЕНА по узлам (`refusedIn`), и вычитать её
-   * обязательно — иначе разложенная потеря продолжала бы запирать выгрузку у
-   * всех, и работа движка пропала бы впустую.
+   * Part of `dropped` is ATTRIBUTED to nodes (`refusedIn`) and must be subtracted —
+   * otherwise an attributed loss would keep locking the export for everyone.
    *
-   * Вычитаем ПОРЕПЛИКАЦИОННО, а не «среднее минус среднее»: набор, где часть
-   * реплик без поля, дал бы отрицательный остаток и молча открыл гейт.
-   * Отрицательный остаток невозможен по построению (сумма отказов по узлам —
-   * часть того же счётчика), но `Math.max` оставлен: если ЭТО равенство когда-то
-   * нарушится, честнее показать 0 неразложенного и упасть на замке равенства
-   * в `refused-in.test.ts`, чем уйти в минус и открыть гейт отрицательным числом.
+   * Subtract PER REPLICATION, not "mean minus mean": a set where some replications
+   * lack the field would give a negative remainder and silently open the gate.
+   * A negative remainder is impossible by construction (the sum of refusals over nodes
+   * is part of the same counter), but `Math.max` stays: if THAT equality is ever
+   * broken, it is more honest to show 0 unattributed and fail on the equality lock
+   * in `refused-in.test.ts` than to go negative and open the gate with a negative number.
    */
   const dropped = mean(reps.map((r) => {
     const attributed = r.stations.reduce((acc, s) => acc + (s.refusedIn ?? 0), 0);
     return Math.max(0, r.dropped - attributed);
   }));
-  // Ф54-Б2: то же и для мёртвой очереди — вычитаем то, что названо по узлу-источнику
+  // the same for the dead-letter queue — subtract what is named by its source node
   const dlq = mean(reps.map((r) => {
     const attributed = r.stations.reduce((acc, s) => acc + (s.toDlq ?? 0), 0);
     return Math.max(0, r.dlqCount - attributed);
@@ -512,13 +504,13 @@ function unattributedLoss(reps: RunResult[]): { dropped: number; dlq: number } |
 }
 
 /**
- * Календарь модели против календаря бизнеса.
+ * The model's calendar versus the business calendar.
  *
- * 🔴 РЕВЬЮ (BLOCKER, обе оси): `hoursPerMonth` документирован как «часы, когда
- * система РАБОТАЕТ», а знаменатель всех замеров — модельное окно. Если ночь и
- * выходные УЖЕ смоделированы (расписание смен Ф50-Б2 или профиль спроса), смена
- * учитывается дважды. Замеры ревьюеров совпали: занижение ×3 и ×4.286 (=720/168)
- * по объёму и по ручным часам, без единого слова на экране.
+ * `hoursPerMonth` is documented as "hours when the system WORKS", while the denominator
+ * of all measurements is the model window. If nights and weekends are ALREADY modelled
+ * (a shift schedule or a demand profile), the shift is counted twice. Measured:
+ * understatement ×3 and ×4.286 (=720/168) in volume and in manual hours, without a
+ * word on the screen.
  */
 function modelHasCalendar(net: SandboxNet): string[] {
   const withShift = net.stations.filter((s) => s.staffing !== undefined).map((s) => s.id);
@@ -532,21 +524,21 @@ function modelHasCalendar(net: SandboxNet): string[] {
 
 export interface BuildGpiMetricsArgs {
   net: SandboxNet;
-  /** сырые репликации ТОГО прогона, который показан на экране */
+  /** raw replications of THE run shown on the screen */
   reps: RunResult[];
   meta: RunExportMeta;
   cal: GpiCalibration;
   slot: GpiMetricsSlot;
-  /** метка времени замера; передаётся снаружи ради детерминизма модуля */
+  /** measurement timestamp; passed in from outside to keep the module deterministic */
   measuredAt?: string;
 }
 
 /**
- * Собрать метрики узлов для патча. Чистая функция: те же репликации и та же
- * калибровка — тот же файл (замок «бит-в-бит» в тестах).
+ * Builds node metrics for the patch. A pure function: the same replications and the
+ * same calibration give the same file (a bit-for-bit lock in the tests).
  *
- * Бросает при негодной калибровке и при пустом наборе репликаций: «собрать
- * метрики без замера» — это и есть тот самый правдоподобный экран.
+ * Throws on an invalid calibration and on an empty replication set: "building
+ * metrics without a measurement" is exactly that plausible-looking screen.
  */
 export function buildGpiMetrics(args: BuildGpiMetricsArgs): GpiMetricsPayload {
   const { net, reps, meta, cal, slot } = args;
@@ -559,7 +551,7 @@ export function buildGpiMetrics(args: BuildGpiMetricsArgs): GpiMetricsPayload {
   const byNode: Record<string, GpiNodeMetrics> = {};
   const notMeasured: string[] = [];
 
-  // Разнородный набор реплик отравляет ВСЕ величины, а не только потери
+  // A heterogeneous replication set poisons ALL quantities, not only losses
   const inconsistent = repsInconsistent(reps);
 
   const noVolume: string[] = [];
@@ -572,22 +564,21 @@ export function buildGpiMetrics(args: BuildGpiMetricsArgs): GpiMetricsPayload {
 
   const unattributed = unattributedLoss(reps);
   const calendar = modelHasCalendar(net);
-  // системный выход = сколько ЗАЯВОК бизнес пропускает; узловой объём считает ВИЗИТЫ
+  // system output = how many JOBS the business passes; the node volume counts VISITS
   const systemThroughput = mean(reps.map((r) => r.throughput));
 
   for (const id of ids) {
     const obs = nodeObservables(reps, id);
 
     /*
-     * 🔴 УЗЕЛ, ДО КОТОРОГО НЕ ДОШЛА НИ ОДНА ЗАЯВКА (ревью, BLOCKER). Прежний гард
-     * был мёртвым кодом: `Wq` нетронутой станции — это `meanOf([]) = 0`, а не
-     * `undefined`, поэтому «время» = 0 + τ из конфига. Замер ревьюера: узел без
-     * входящих рёбер уезжал на карту как «42 мин / операция» и «0 ч/мес ручного
-     * труда» — работа, которой не было ни разу, выглядела измеренной.
+     * A NODE NO JOB EVER REACHED. `Wq` of an untouched station is `meanOf([]) = 0`,
+     * not `undefined`, so the "time" would be 0 + τ from the config. Measured: a node
+     * without incoming edges went to the map as "42 min / operation" and "0 h/month of
+     * manual labour" — work that never happened looked measured.
      *
-     * Тот же порог закрывает и «редкую ветку»: 19 наблюдений — не замер, а
-     * анекдот, и глобальный признак «мерить не на чем» его не видит (он смотрит
-     * на поток в Sink целиком).
+     * The same threshold also covers a "rare branch": 19 observations are not a
+     * measurement but an anecdote, and the global "nothing to measure on" sign does not
+     * see it (it looks at the flow into the Sink as a whole).
      */
     if (inconsistent !== null) {
       byNode[id] = { time: null, volume: null, lossPct: null, manualHours: null, cost: null };
@@ -603,59 +594,54 @@ export function buildGpiMetrics(args: BuildGpiMetricsArgs): GpiMetricsPayload {
     }
 
     /*
-     * ВРЕМЯ = ВРЕМЯ УСПЕШНОЙ ОПЕРАЦИИ (решение владельца 2026-08-13 по итогам
-     * независимого аудита). Карточка GPI называется «Время / операция, мин», и
-     * отвечать она обязана именно на этот вопрос.
+     * TIME = TIME OF A SUCCESSFUL OPERATION. The GPI card is called "Time / operation,
+     * min", and that is exactly the question it must answer.
      *
-     * Формула: ожидание дождавшихся + фактическое время на приборе (включая
-     * блокировку на выходе — заявка всё ещё в узле). ОБА слагаемых из ЗАМЕРА:
-     * `Wq` — ряд ожиданий, обслуживание — интеграл занятости, делённый на число
-     * обслуженных. Конфига здесь нет ни в одном слагаемом: прежний дефект
-     * «полузамер» (BLOCKER-1 ревью шага 4м, время наполовину из настройки) не
-     * возвращается.
+     * Formula: waiting of those who were served + actual time on the server (including
+     * blocking at the output — the job is still in the node). BOTH terms come from the
+     * MEASUREMENT: `Wq` is the waiting series, service is the occupancy integral divided
+     * by the number served. No term uses the config, so the time is never "half measured".
      *
-     * 🔴 ПОЧЕМУ НЕ ЗАКОН ЛИТТЛА. Обе прежние редакции отвечали не на тот вопрос.
-     * Замер (сид 4242, окно 40 000, mu=1, эталон = Wq + фактическое обслуживание):
+     * WHY NOT LITTLE'S LAW. Both earlier versions answered the wrong question.
+     * Measured (seed 4242, window 40,000, mu=1, reference = Wq + actual service):
      *
-     *   лямбда/терпение | ушли  | операция | L/выход  | L/вошедшие
-     *   0.9 / 0.3       | 41 %  |  1.0402  | +18.4 %  |  -30.2 %
-     *   1.6 / 0.3       | 56 %  |  1.0722  | +32.7 %  |  -41.8 %
-     *   2.5 / 0.2       | 68 %  |  1.0534  | +38.7 %  |  -56.2 %
-     *   3.0 / 0.1       | 74 %  |  1.0213  | +26.2 %  |  -66.6 %
-     *   без терпения    |  0 %  | 15.0287  |  -0.0 %  |   -0.0 %
+     *   lambda/patience | left  | operation | L/output | L/entered
+     *   0.9 / 0.3       | 41 %  |  1.0402   | +18.4 %  |  -30.2 %
+     *   1.6 / 0.3       | 56 %  |  1.0722   | +32.7 %  |  -41.8 %
+     *   2.5 / 0.2       | 68 %  |  1.0534   | +38.7 %  |  -56.2 %
+     *   3.0 / 0.1       | 74 %  |  1.0213   | +26.2 %  |  -66.6 %
+     *   no patience     |  0 %  | 15.0287   |  -0.0 %  |   -0.0 %
      *
-     * `L/выход` смешивал популяции (числитель — все, знаменатель — выжившие) и
-     * завышал; `L/вошедшие` честен как величина, но ЗАНИЖАЛ до 66 %, то есть
-     * закрашивал узкое место — ошибка в опасную сторону. Без уходов все три
-     * формулы совпадают до знака.
+     * `L/output` mixed populations (numerator — everyone, denominator — survivors) and
+     * overstated; `L/entered` is honest as a quantity but UNDERSTATED by up to 66 %, i.e.
+     * it painted over the bottleneck — an error in the dangerous direction. Without
+     * abandonment all three formulas agree to the last digit.
      *
-     * ГРАНИЦА, названная вслух: это метрика ПО ДОЖДАВШИМСЯ. Тот, кто ушёл не
-     * дождавшись, в неё не входит, и при большом нетерпении узел выглядит
-     * быстрее, чем его переживает клиент. Строка об этом — в `notMeasured`.
+     * LIMIT, stated out loud: this is a metric OVER THOSE WHO WERE SERVED. Whoever left
+     * without being served is not in it, and under strong impatience the node looks
+     * faster than the client experiences it. A line about this goes to `notMeasured`.
      */
     const wq = stationMean(reps, id, (s) => s.Wq);
     const windowLen = mean(reps.map((r) => r.windowLen));
-    // фактическое обслуживание на ОДНУ обслуженную заявку; busyServers уже включает блокировку
-    /*
-     * 🔴 АУДИТ: у узла с `served = 0` на карту уезжало «10.3 мин / операция» —
-     * среднее ожидание тех, кто УШЁЛ, ни один из которых операции не получил.
-     * Порог наблюдений это пропускал: 55 ушедших — тоже наблюдения.
-     */
+    // actual service per ONE served job; busyServers already includes blocking.
+    // A node with `served = 0` used to send "10.3 min / operation" to the map — the mean
+    // waiting of those who LEFT, none of whom received the operation. The observation
+    // threshold let it through: 55 abandoned jobs are observations too.
     const svcPerServed = served > 0 ? (obs.busyServers * windowLen) / served : null;
     const time = wq === null || svcPerServed === null ? null : (wq + svcPerServed) * cal.minutesPerUnit;
     const volume = obs.throughput * upm;
-    // визиты против заявок: петля возврата делает узловой объём больше системного
+    // visits versus jobs: a rework loop makes the node volume larger than the system one
     if (systemThroughput > 0 && obs.throughput > systemThroughput * 1.02) revisited.push(id);
 
-    // потери: только там, где движок относит их к узлу И нет неразложенных потерь
+    // losses: only where the engine attributes them to the node AND there are no unattributed losses
     const lossPct = unattributed === null ? nodeLossPct(reps, id) : null;
     if (lossPct === null) noLoss.push(id);
 
     let manualHours: number | null = null;
     if (net.business?.[id]?.manual === true) {
-      // занятость включает БЛОКИРОВКУ: человек, держащий готовую работу перед закрытой
-      // дверью, занят. Раньше «свои приборы» её теряли, а пул — нет: замер ревьюера
-      // дал 105.6 против 168.0 ч/мес на одной и той же физике
+      // occupancy includes BLOCKING: a person holding finished work in front of a closed
+      // door is busy. Dedicated servers used to lose it while the pool did not: measured
+      // 105.6 versus 168.0 h/month on the very same physics
       manualHours = obs.busyServers * cal.hoursPerMonth;
     } else {
       notManual.push(id);
@@ -743,28 +729,27 @@ export function buildGpiMetrics(args: BuildGpiMetricsArgs): GpiMetricsPayload {
 }
 
 /**
- * ПОЧЕМУ ЧИСЕЛ НЕ БУДЕТ — чистой функцией, а не условием внутри JSX.
+ * WHY THERE WILL BE NO NUMBERS — as a pure function, not a condition inside JSX.
  *
- * 🔴 Урок Ф52, повторённый здесь до того, как он стоил дефекта: текст отказа,
- * живущий в разметке, не проверяется ничем — панель может печатать «числа
- * поедут» над файлом без чисел, и ни один тест не покраснеет.
+ * A refusal text living in the markup is checked by nothing — the panel could print
+ * "the numbers will be sent" over a file without numbers, and no test would go red.
  *
- * Три отказа, и каждый называет ПРИЧИНУ:
- *  • прогона нет (или сеть правилась — стор ставит `result: null`): числа о
- *    другой сети хуже отсутствия чисел;
- *  • калибровка не введена или негодна (умолчания нет — см. шапку файла);
- *  • «мерить не на чем» (`scarce`): выгрузить замер, о котором инструмент сам
- *    говорит «наблюдений мало», значит отправить шум на карту руководителя —
- *    а места под такую пометку у GPI нет.
+ * Three refusals, each naming its REASON:
+ *  • there is no run (or the network was edited — the store sets `result: null`):
+ *    numbers about another network are worse than no numbers;
+ *  • the calibration is not entered or invalid (there is no default — see the file header);
+ *  • "nothing to measure on" (`scarce`): exporting a measurement about which the tool
+ *    itself says "too few observations" means sending noise to a manager's map —
+ *    and GPI has no place for such a note.
  *
- * `null` — препятствий нет, числа можно собирать.
+ * `null` — no obstacles, the numbers can be built.
  */
 export function metricsBlockReason(args: {
-  /** есть ли свежий результат прогона (у стора `result !== null`) */
+  /** whether there is a fresh run result (`result !== null` in the store) */
   hasResult: boolean;
-  /** признак «мерить не на чем» из результата прогона */
+  /** the "nothing to measure on" sign from the run result */
   scarce: { observed: number; perReplication: number; threshold: number } | null;
-  /** сырые строки полей калибровки — пустая строка = поле не заполнено */
+  /** raw strings of the calibration fields — an empty string = the field is not filled in */
   raw: { minutesPerUnit: string; hoursPerMonth: string };
 }): string | null {
   if (!args.hasResult) return 'прогона нет или сеть правилась после него — нажмите ▶ Прогон';
@@ -783,9 +768,8 @@ export function metricsBlockReason(args: {
 }
 
 /**
- * Строка провенанса для человека — ОДНА функция на экран конструктора и на
- * подпись в GPI, чтобы «каким прогоном получено» звучало одинаково в двух
- * продуктах.
+ * Human-readable provenance line — ONE function for the builder screen and for the
+ * caption in GPI, so that "which run produced this" reads the same in both products.
  */
 export function provenanceLine(p: GpiMetricsProvenance, cal: GpiMetricsPayload['calibration']): string {
   const parts = [
