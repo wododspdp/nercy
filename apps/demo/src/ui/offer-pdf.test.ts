@@ -1,18 +1,20 @@
 /**
- * ЗАМКИ НА ПЛАТНУЮ СТУПЕНЬ И PDF-КАРТУ (решение владельца от 2026-09-24).
+ * REGRESSION TESTS FOR THE PAID TIER AND THE PDF MAP.
  *
- * Три инварианта, и у каждого своя цена провала:
- *  1. Пустая цена — строки НЕТ. Иначе на публичной странице появляется
- *     предложение без цены или с «—» вместо неё: обещание, которое некуда нести.
- *  2. Кнопка PDF есть и ЗОВЁТ ПЕЧАТЬ. Кнопка, которая ничего не делает, хуже
- *     отсутствия: человек нажимает и решает, что сломан весь расчёт.
- *  3. Печать прячет управление (в том числе `.dock`) и не режет карту — иначе
- *     в PDF уезжают мёртвые кнопки и половина сот на двух листах.
+ * Three invariants, each with its own cost of failure:
+ *  1. Empty price — NO line. Otherwise a public page shows an offer without a
+ *     price or with "—" in its place: a promise with nowhere to take it.
+ *  2. The PDF button exists and CALLS PRINT. A button that does nothing is
+ *     worse than none: the person clicks and decides the whole estimate is
+ *     broken.
+ *  3. Print hides the controls (including `.dock`) and does not cut the map —
+ *     otherwise the PDF gets dead buttons and half the cells across two sheets.
  *
- * Компоненты без хуков вызываются КАК ФУНКЦИИ — так замок видит не только
- * разметку, но и обработчик кнопки (как `GapFinding` в `ResultScreen.tsx`).
+ * Hook-free components are called AS FUNCTIONS — that way the test sees not
+ * only the markup but also the button handler (like `GapFinding` in
+ * `ResultScreen.tsx`).
  *
- * Файл `.test.ts`, а не `.tsx`: корневой vitest собирает только `.test.ts`.
+ * The file is `.test.ts`, not `.tsx`: the root vitest only collects `.test.ts`.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -30,8 +32,8 @@ import { ResultScreen } from './ResultScreen.js';
 const here = dirname(fileURLToPath(import.meta.url));
 
 /**
- * Срез комментариев — копия приёма из `guard.test.ts`, а не импорт: импорт
- * тестового файла регистрирует ВСЕ его тесты ещё раз внутри этого файла.
+ * Comment stripping — a copy of the technique from `guard.test.ts`, not an
+ * import: importing a test file registers ALL its tests again inside this file.
  */
 function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/.*$/gm, '$1');
@@ -52,7 +54,7 @@ function screen(): string {
   );
 }
 
-/** Все элементы дерева, для которых `pick` истинен, — обход без DOM. */
+/** All tree elements for which `pick` is true — a traversal without a DOM. */
 function findAll(node: ReactNode, pick: (el: ReactElement) => boolean): ReactElement[] {
   const out: ReactElement[] = [];
   const walk = (n: ReactNode): void => {
@@ -70,9 +72,10 @@ function findAll(node: ReactNode, pick: (el: ReactElement) => boolean): ReactEle
 
 describe('строка платной ступени', () => {
   /*
-   * 24.09 владелец вписал цену — сцена «пусто на экране» переехала в
-   * result-offer.test.ts (там конфиг подменён через vi.mock). Здесь пустота
-   * проверяется на уровне компонента, а экран — с БОЕВОЙ ценой.
+   * The production config now has a price, so the "nothing on screen" scenario
+   * lives in result-offer.test.ts (the config is replaced there via vi.mock).
+   * Here emptiness is checked at component level, and the screen — with the
+   * PRODUCTION price.
    */
   it('пустая цена — строки нет в компоненте', () => {
     expect(buildOffer({ price: '', url: '' })).toBeNull();
@@ -101,7 +104,7 @@ describe('строка платной ступени', () => {
     const html = renderToStaticMarkup(createElement(OfferLine, { config: { price: '$900', url: 'https://example.com/map' } }));
     expect(html).toMatch(/<a\b[^>]*href="https:\/\/example.com\/map"/);
     expect(html).toContain(COPY.offer.link);
-    // http — тот же контракт, что у кнопки разбора (`buildCtaTarget`)
+    // http — the same contract as the review button (`buildCtaTarget`)
     expect(buildOffer({ price: '$900', url: 'http://example.com/map' })?.href).toBe('http://example.com/map');
 
     for (const bad of ['javascript:alert(1)', 'example.com/map', 'ftp://example.com/map']) {
@@ -157,8 +160,9 @@ describe('кнопка PDF', () => {
 });
 
 /**
- * Разбор `@media print` без комментариев: замок читает КОД правил, а не
- * объяснение рядом (комментарий «прячем .dock» не прячет ничего).
+ * Parses `@media print` without comments: the test reads the CODE of the
+ * rules, not the explanation next to them (a comment "hide .dock" hides
+ * nothing).
  */
 function printRules(): Array<{ selectors: string[]; body: string }> {
   const css = stripComments(readFileSync(join(here, '..', 'print.css'), 'utf8'));

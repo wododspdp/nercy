@@ -1,13 +1,13 @@
 /**
- * ЗАМОК: ОБЕЩАНИЕ ПЕРВОГО ЭКРАНА СООТВЕТСТВУЕТ РЕЖИМУ МЕТРИК.
+ * REGRESSION TEST: THE FIRST-SCREEN PROMISE MATCHES THE ANALYTICS MODE.
  *
- * Метрики выключены — экран говорит «ничего не отправляется», и это правда:
- * `track` — no-op, тега скрипта нет. Метрики включены — уходят события, и
- * прежняя фраза становится ложью; экран обязан сказать, что именно уходит.
+ * Analytics off — the screen says "nothing is sent", and that is true: `track`
+ * is a no-op and there is no script tag. Analytics on — events are sent and
+ * the old phrase becomes a lie; the screen must say what exactly is sent.
  *
- * Проверяется РАЗМЕТКА экрана (`renderToStaticMarkup`), а не только тексты в
- * `copy.ts`: выбор ветки живёт в `SymptomsScreen`, и замок на копию его бы не
- * увидел.
+ * The screen MARKUP is checked (`renderToStaticMarkup`), not just the texts in
+ * `copy.ts`: the branch is chosen in `SymptomsScreen`, and a test on the copy
+ * alone would not see it.
  */
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -64,10 +64,11 @@ describe('обещание первого экрана по режиму мет�
   });
 
   /**
-   * 🔴 КАЖДОЕ, ЧТО УХОДИТ, НАЗВАНО. Прежний текст «видим только, сколько
-   * людей дошли до конца» молчал о просмотре и о кликах contact/pdf/share/offer,
-   * хотя они уходят. Таблица идёт ОТ списка событий `track.ts`: новое событие
-   * без фразы здесь краснеет, а не уезжает молча мимо обещания.
+   * 🔴 EVERYTHING THAT IS SENT IS NAMED. The earlier text ("we only see how
+   * many people reached the end") said nothing about the page view or the
+   * contact/pdf/share/offer clicks, although they are sent. The table is driven
+   * BY the event list in `track.ts`: a new event without a phrase fails here
+   * instead of silently slipping past the promise.
    */
   const ФРАЗА_СОБЫТИЯ: Record<FunnelEvent | 'pageview', string> = {
     pageview: 'открыли страницу',
@@ -86,7 +87,7 @@ describe('обещание первого экрана по режиму мет�
       expect(фраза, `событие «${event}» не описано в обещании`).toBeTruthy();
       expect(COPY.symptoms.hintCounted, `событие «${event}»`).toContain(фраза);
     }
-    // «до конца» — ровно та неточность, которую заменили
+    // "to the end" is exactly the inaccuracy that was replaced
     expect(COPY.symptoms.hintCounted).not.toMatch(/только, сколько людей дошли до конца/);
   });
 });

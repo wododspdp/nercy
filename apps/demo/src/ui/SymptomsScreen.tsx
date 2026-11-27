@@ -1,11 +1,12 @@
 /**
- * Экран 1: симптомы.
+ * Screen 1: symptoms.
  *
- * Строки во всю ширину, а не сетка плиток: человек проходит их сверху вниз как
- * чек-лист, и длина строки задаёт ритм чтения. Плитки заставляли бы прыгать
- * глазами и на телефоне выглядели бы как список товаров.
+ * Full-width rows rather than a tile grid: the person goes through them top to
+ * bottom like a checklist, and the row length sets the reading rhythm. Tiles
+ * would make the eye jump and would look like a product list on a phone.
  *
- * Ни одной видимой строки текста в этом файле — всё из `symptoms.ts` и `copy.ts`.
+ * There is not a single visible line of text in this file — everything comes
+ * from `symptoms.ts` and `copy.ts`.
  */
 import { analyticsEnabled } from '../config/analytics.js';
 import { COPY } from '../config/copy.js';
@@ -15,7 +16,7 @@ export interface SymptomsScreenProps {
   selected: readonly string[];
   onToggle: (id: string) => void;
   onNext: () => void;
-  /** короткий путь назад к уже посчитанному; `null` — расчёта ещё не было */
+  /** shortcut back to an already computed result; `null` — nothing computed yet */
   onResume?: (() => void) | null;
 }
 
@@ -27,14 +28,14 @@ export function SymptomsScreen({ selected, onToggle, onNext, onResume = null }: 
     <>
       <h1 className="display">{COPY.symptoms.title}</h1>
       {/*
-        ОБЕЩАНИЕ НАД СПИСКОМ, А НЕ ПОД НИМ. Замер ревью на телефоне 390×844:
-        строка с обещанием результата рендерилась на y=1446px — под всеми
-        четырнадцатью пунктами и под кнопкой. Человек в первом экране видел
-        голый чек-лист и не понимал, что получит взамен своих трёх минут.
+        THE PROMISE GOES ABOVE THE LIST, NOT BELOW IT. Measured on a 390×844
+        phone: the line promising the result rendered at y=1446px — below all
+        fourteen items and the button. On the first screen the person saw a bare
+        checklist and did not know what they would get for their three minutes.
       */}
       <p className="lede">{COPY.symptoms.lede}</p>
       <p className="promise">{COPY.symptoms.promise}</p>
-      {/* обещание честно по режиму: при включённых метриках «ничего не отправляется» было бы ложью */}
+      {/* the promise is honest per mode: with metrics enabled, "nothing is sent" would be a lie */}
       <p className="note muted">{analyticsEnabled() ? COPY.symptoms.hintCounted : COPY.symptoms.hint}</p>
 
       <ul className="rows">
@@ -43,7 +44,7 @@ export function SymptomsScreen({ selected, onToggle, onNext, onResume = null }: 
           return (
             <li key={s.id}>
               <button type="button" className={`row${on ? ' on' : ''}`} aria-pressed={on} onClick={() => onToggle(s.id)}>
-                {/* отметка меняет форму, а не только цвет: кольцо → залитая точка */}
+                {/* the mark changes shape, not just colour: a ring → a filled dot */}
                 <span className="dot" aria-hidden="true" />
                 <span>{s.title}</span>
               </button>
@@ -55,7 +56,7 @@ export function SymptomsScreen({ selected, onToggle, onNext, onResume = null }: 
       <div className="dock">
         <div className="dock-in stacked">
           <span className="counter">{canGo ? COPY.symptoms.counter(chosen.size) : COPY.symptoms.needOne}</span>
-          {/* возврат появляется только после первого расчёта: до него ему некуда вести */}
+          {/* the "back" shortcut appears only after the first estimate: before that it has nowhere to lead */}
           {onResume && canGo && (
             <button type="button" className="back" onClick={onResume}>
               {COPY.symptoms.backToResult}

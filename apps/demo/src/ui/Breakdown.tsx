@@ -1,13 +1,13 @@
 /**
- * РАЗБИВКА ПОТЕРЬ — леджер: строка, сумма справа, под ней сомножители.
+ * LOSS BREAKDOWN — a ledger: a row, its amount on the right, the factors below.
  *
- * Ради этого экран и делался: «$1,1–2,2k/мес» без раскладки — цифра из рекламы,
- * её оспаривают первым вопросом. «100 заявок × 12–22% × 20–35% × $1,2k»
- * директор пересчитывает в голове и либо соглашается, либо поправляет
- * сомножитель — оба исхода полезны.
+ * This is what the screen exists for: "$1.1–2.2k/mo" without a breakdown is an
+ * advertising number and is the first thing people challenge. "100 leads ×
+ * 12–22% × 20–35% × $1.2k" is something a director recomputes in their head and
+ * either accepts or corrects a factor — both outcomes are useful.
  *
- * Строки, поглощённые дедупликацией, не прячутся: человек отметил симптом и
- * обязан увидеть, что ответ учтён, но в сумму второй раз не пошёл.
+ * Rows absorbed by deduplication are not hidden: the person ticked the symptom
+ * and must see that the answer was counted but not added to the total twice.
  */
 import { COPY } from '../config/copy.js';
 import { REFINE_OPTIONS, type Currency } from '../config/estimates.js';
@@ -19,27 +19,27 @@ export interface BreakdownProps {
   currency: Currency;
   openId: string | null;
   onToggle: (symptomId: string) => void;
-  /** что уже уточнено человеком — чтобы показать выбранный вариант */
+  /** what the person has already refined — to show the chosen option */
   refinements: Refinements;
   onRefine: (symptomId: string, value: Refinement | null) => void;
   /**
-   * Открыт по пересланной ссылке: подписи множителей «на ваш поток», «предел
-   * вашей прибыли» говорят о ЧУЖОЙ компании — показываются вариантами из
-   * `COPY.received.factor` (аудит стыков: режим получателя не доходил до соседей).
+   * Opened via a forwarded link: factor labels such as "for your flow" or "the
+   * ceiling of your profit" would describe SOMEONE ELSE's company, so the
+   * `COPY.received.factor` variants are shown instead.
    */
   received?: boolean;
 }
 
-/** Подпись множителя для экрана: у получателя — о «этой» компании, не о «вашей». */
+/** Factor label for the screen: for a recipient it speaks of "this" company, not "yours". */
 export function factorLabel(label: string, received: boolean): string {
   if (!received) return label;
   return (COPY.received.factor as Readonly<Record<string, string>>)[label] ?? label;
 }
 
 /**
- * Варианты уточнения для канала строки. Человеку предлагаются не абстрактные
- * проценты, а формулировки, на которые у него есть ответ: «сколько заявок
- * теряется», «сколько часов в неделю», «сколько раз в год».
+ * Refinement options for the row's channel. The person is offered not abstract
+ * percentages but wordings they can actually answer: "how many leads are
+ * lost", "how many hours a week", "how many times a year".
  */
 function refineOptions(line: LossLine): Array<{ label: string; value: Refinement }> {
   if (line.channel === 'leak') {
@@ -80,14 +80,14 @@ export function Breakdown({ lines, currency, openId, onToggle, refinements, onRe
             className={`lrow${line.absorbed ? ' absorbed' : ''}${line.refined ? ' refined' : ''}`}
           >
             {/*
-              🔴 НАЖИМАЕТСЯ ВСЯ СТРОКА, А НЕ ОДИН ЗАГОЛОВОК. Замер на живой
-              странице: строка показывала курсор-палец и подсвечивалась по
-              наведению на всей площади, а клик ловил 27,6% — только полоску
-              «название + сумма» высотой 34 px. Клик в геометрический центр
-              строки (куда человек и целится, увидев палец) не делал НИЧЕГО, и
-              это читалось как «открывается после нескольких кликов».
-              Поэтому сомножители и пометка о поглощении лежат ВНУТРИ кнопки:
-              они не интерактивны сами по себе, вложенных кнопок здесь нет.
+              🔴 THE WHOLE ROW IS CLICKABLE, NOT JUST THE HEADING. Measured on the live
+              page: the row showed a pointer cursor and a hover highlight over its
+              full area, but only 27.6% of it caught the click — the 34 px "name +
+              amount" strip. A click in the geometric centre of the row (where a
+              person aims after seeing the pointer) did NOTHING, which read as
+              "opens after several clicks".
+              So the factors and the absorbed note live INSIDE the button: they are
+              not interactive on their own, and there are no nested buttons here.
             */}
             <button
               type="button"
@@ -97,10 +97,10 @@ export function Breakdown({ lines, currency, openId, onToggle, refinements, onRe
             >
               <span className="lrow-top">
                 <span className="lrow-t">{line.title}</span>
-                {/* «до $5» / «меньше $1», а не «$0–1» — см. `lineMoneyText` */}
+                {/* "up to $5" / "less than $1", not "$0–1" — see `lineMoneyText` */}
                 <span className="lrow-sum">{lineMoneyText(line.amount, currency)}</span>
-                {/* признак раскрытия: без него строка ничем не сообщала, что за
-                    ней есть разбор, и её просто не нажимали */}
+                {/* expand indicator: without it the row gave no hint that a
+                    breakdown sits behind it, and people simply did not click it */}
                 <span className="lrow-cue" aria-hidden="true">
                   {open ? '−' : '+'}
                 </span>
@@ -123,10 +123,10 @@ export function Breakdown({ lines, currency, openId, onToggle, refinements, onRe
                 <p style={{ margin: '0 0 var(--sp-3)' }}>{line.evidence}</p>
 
                 {/*
-                  УТОЧНЕНИЕ. Здесь типовой коэффициент заменяется на число
-                  человека — и вилка вокруг него становится заметно уже.
-                  Это и есть ответ на «безосновательную пугалку»: пока цифра
-                  наша, спорить будут с нами; как только она его — с собой.
+                  REFINEMENT. Here the typical coefficient is replaced by the
+                  person's own number — and the range around it becomes
+                  noticeably narrower. While the number is ours, people argue
+                  with us; once it is theirs, they argue with themselves.
                 */}
                 <p className="refine-q">{refineQuestion(line)}</p>
                 <div className="refine">

@@ -1,12 +1,13 @@
 /**
- * «ПОЧИТАТЬ ПРО ГЛАВНОЕ» — одна ссылка на статью по главному симптому.
+ * "READ ABOUT THE MAIN ISSUE" — a single link to the article for the top symptom.
  *
- * Без хуков намеренно: в репо нет DOM для тестов, а так замок вызывает
- * компонент как функцию / статическим рендером и проверяет, КУДА ведёт ссылка,
- * а не только наличие класса. Выбор статьи живёт в `logic/articles.ts`.
+ * Deliberately hook-free: the repo has no DOM for tests, so the regression test
+ * calls the component as a function / via static render and checks WHERE the
+ * link points, not just that a class is present. Article selection lives in
+ * `logic/articles.ts`.
  *
- * Нет статьи ни по одному посчитанному симптому — блока нет вовсе: пустой
- * заголовок «Почитать» без ссылки читается как недоделка.
+ * If no computed symptom has an article, the block is not rendered at all: an
+ * empty "Read" heading without a link looks unfinished.
  */
 import type { Article } from '../config/articles.js';
 import { COPY } from '../config/copy.js';
@@ -16,11 +17,11 @@ import type { Estimate } from '../logic/estimate.js';
 
 export interface ArticleLinkProps {
   est: Estimate;
-  /** точка подмены для тестов; по умолчанию — боевой `ARTICLES` */
+  /** test seam; defaults to the production `ARTICLES` */
   articles?: Readonly<Record<string, Article>>;
-  /** точка подмены для тестов; по умолчанию — боевой `ARTICLE_HOSTS` */
+  /** test seam; defaults to the production `ARTICLE_HOSTS` */
   hosts?: readonly string[];
-  /** открыт по пересланной ссылке: «в этом расчёте», а не «в вашем» */
+  /** opened via a forwarded link: "in this estimate", not "in yours" */
   received?: boolean;
 }
 
@@ -40,8 +41,8 @@ export function ArticleLink({ est, articles, hosts, received = false }: ArticleL
             ? COPY.article.leadMain(симптом)
             : COPY.article.leadNext(симптом)}
       </p>
-      {/* новая вкладка: расчёт живёт в памяти страницы и не должен теряться;
-          noreferrer — адрес диагноста несёт ответы (`?pain=`) */}
+      {/* new tab: the estimate lives in page memory and must not be lost;
+          noreferrer — the diagnostic URL carries the answers (`?pain=`) */}
       <a className="article-link" href={picked.href} target="_blank" rel="noopener noreferrer">
         {picked.title}
       </a>

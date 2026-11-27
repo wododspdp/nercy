@@ -1,34 +1,35 @@
 /**
- * ПЛАШКА ПОЛУЧАТЕЛЯ: «это расчёт, который вам переслали».
+ * RECIPIENT NOTE: "this is an estimate that was forwarded to you".
  *
- * Стоит над приговором, только когда результат открыт по ссылке и человек ещё
- * ничего не поправил сам (решает `Diagnostic`). Называет ответы отправителя
- * той же строкой, что печатная шапка (`answersText`): подписи пресетов с
- * экрана вопросов — штат, заявки, чек, маржа, — чтобы получатель сразу видел,
- * ЧЬИ это цифры и чем они отличаются от его.
+ * Shown above the verdict only when the result was opened via a link and the
+ * person has not changed anything yet (`Diagnostic` decides). It names the
+ * sender's answers with the same line as the print header (`answersText`):
+ * preset labels from the questions screen — headcount, leads, average bill,
+ * margin — so the recipient immediately sees WHOSE numbers these are and how
+ * they differ from their own.
  *
- * 🔴 СВОЙ КЛАСС, НЕ `.gap` (аудит стыков). Плашка носила класс блока
- * расхождения и выглядела как он — серая подложка «вопроса к ответам»; кнопка
- * «Пройти самому» унаследовала `.restart` и стояла по центру отдельной строкой.
- * Теперь `.received`: тонкая акцентная линия без подложки, кнопка — ссылкой в
- * строке текста.
+ * 🔴 ITS OWN CLASS, NOT `.gap`. The note used to carry the class of the
+ * discrepancy block and looked like it — a grey "question about the answers"
+ * backdrop; the "Do it yourself" button inherited `.restart` and sat centred
+ * on its own line. Now it is `.received`: a thin accent line without a
+ * backdrop, with the button as a link inline with the text.
  *
- * 🔴 НА БУМАГЕ — ТОЛЬКО ФАКТ. Хвост «Пройти со своими цифрами — три минуты» и
- * кнопка — `no-print`: на листе нажимать нечего, а приглашение без кнопки
- * повисает в воздухе.
+ * 🔴 ON PAPER — ONLY THE FACT. The tail "Run it with your own numbers — three
+ * minutes" and the button are `no-print`: there is nothing to click on a
+ * sheet, and an invitation without a button hangs in the air.
  *
- * Без хуков намеренно (образец — `GapFinding`, `ShareResultView`): DOM в репо
- * нет, замок вызывает компонент как функцию и проверяет, что на кнопке висит
- * именно `onStartOwn`.
+ * Deliberately hook-free (modelled on `GapFinding`, `ShareResultView`): the
+ * repo has no DOM, so the regression test calls the component as a function
+ * and checks that the button is wired to `onStartOwn`.
  */
 import { COPY } from '../config/copy.js';
 import type { ScaleAnswers } from '../logic/estimate.js';
 import { answersText } from '../logic/scale-answers.js';
 
 export interface ReceivedNoteProps {
-  /** тот же масштаб, с которым считается приговор: ответы отправителя, чек уже в валюте ссылки */
+  /** the same scale the verdict is computed with: the sender's answers, average bill already in the link's currency */
   scale: ScaleAnswers;
-  /** «Пройти самому»: к первому экрану, адрес чистый */
+  /** "Do it yourself": back to the first screen, with a clean URL */
   onStartOwn: () => void;
 }
 

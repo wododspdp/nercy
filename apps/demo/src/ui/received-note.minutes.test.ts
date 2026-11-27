@@ -1,7 +1,7 @@
 /**
- * ЗАМОК НА СТЫК ВЕТОК: время прохождения называется ОДНО на всей странице.
- * При слиянии плашка получателя принесла «две минуты», а первый экран и превью
- * ссылки уже говорили «три» — рядом стоящие обещания расходились.
+ * INTEGRATION TEST: the completion time is stated as ONE value across the page.
+ * After a merge the recipient note said "two minutes" while the first screen
+ * and the link preview already said "three" — adjacent promises disagreed.
  */
 import { describe, expect, it } from 'vitest';
 import { COPY } from '../config/copy.js';
@@ -14,7 +14,7 @@ function minutesIn(value: unknown, out: string[] = []): string[] {
     try {
       minutesIn((value as (...a: string[]) => unknown)('X', 'X', 'X', 'X'), out);
     } catch {
-      /* функция с нестроковыми аргументами — время прохождения в ней не называется */
+      /* a function with non-string arguments — it does not state the completion time */
     }
   } else if (value && typeof value === 'object') for (const v of Object.values(value)) minutesIn(v, out);
   return out;

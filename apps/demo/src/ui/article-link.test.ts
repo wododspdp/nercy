@@ -1,13 +1,15 @@
 /**
- * ЗАМОК НА РАЗМЕТКУ БЛОКА «ПОЧИТАТЬ ПРО ГЛАВНОЕ».
+ * REGRESSION TESTS FOR THE MARKUP OF THE "READ ABOUT THE MAIN ISSUE" BLOCK.
  *
- * Логику выбора стережёт `logic/articles.test.ts`; здесь — что в разметку
- * уходит ИМЕННО выбранная ссылка, с новой вкладкой и без Referer, и что при
- * пустом конфиге блока нет вовсе. Конфиг подменяется пропом `articles`.
+ * The selection logic is covered by `logic/articles.test.ts`; here we check
+ * that EXACTLY the picked link reaches the markup, in a new tab and without a
+ * Referer, and that an empty config renders no block at all. The config is
+ * replaced via the `articles` prop.
  *
- * Вставку в сам `ResultScreen` стережёт `result-article.test.ts` (там конфиг
- * подменён модулем — у экрана нет пропа для статей, и заводить его ради теста
- * значило бы менять контракт экрана).
+ * The insertion into `ResultScreen` itself is covered by
+ * `result-article.test.ts` (there the config is replaced as a module — the
+ * screen has no prop for articles, and adding one for a test would change the
+ * screen's contract).
  */
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';

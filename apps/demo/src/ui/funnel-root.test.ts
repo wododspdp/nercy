@@ -1,24 +1,24 @@
 /**
- * ЗАМКИ НА ВОРОНКУ ПО ПОВЕДЕНИЮ: что уходит в Plausible, когда человек
- * проходит диагност сам и когда открывает пересланную ссылку.
+ * BEHAVIOURAL TESTS FOR THE FUNNEL: what is sent to Plausible when a person
+ * goes through the diagnostic themselves and when they open a forwarded link.
  *
- * 🔴 ЗАВЕДЁН ПО АУДИТУ СТЫКОВ 24.09. Прежние замки (`track.test.ts`) были
- * регулярками по форме кода: «в эффекте шага стоит track('finish')». Ровно
- * этот вызов и был дефектом — он срабатывал при монтировании по ссылке, и
- * получатель давал ["pageview","finish"] без "start": дошедших больше, чем
- * начавших. После «Пройти самому» его собственный проход давал
- * ["pageview","finish","start"] — свой 'finish' съедала дедупликация.
- * Регулярка стерегла написание и не видела поведения.
+ * 🔴 The earlier tests (`track.test.ts`) were regexes over the shape of the
+ * code: "the step effect contains track('finish')". That very call was the
+ * defect — it fired on mount from a link, so a recipient produced
+ * ["pageview","finish"] without "start": more people finishing than starting.
+ * After "Do it yourself" their own run produced ["pageview","finish","start"]
+ * — their own 'finish' was swallowed by deduplication. The regex guarded the
+ * spelling and did not see the behaviour.
  *
- * Здесь корень `Diagnostic` крутится в крошечной среде хуков (приём
- * `share-wiring.test.ts`), замок нажимает НАСТОЯЩИЕ обработчики экранов, а
- * события читает из фейкового `window.plausible` через настоящий `track` —
- * с настоящей дедупликацией. Конфиг метрик включён подменой модуля: сам
- * `config/analytics.ts` в репозитории обязан оставаться пустым.
+ * Here the `Diagnostic` root runs in a tiny hooks environment (the technique
+ * from `share-wiring.test.ts`), the test invokes the REAL screen handlers and
+ * reads events from a fake `window.plausible` through the real `track` — with
+ * real deduplication. Analytics are enabled by mocking the module: the
+ * `config/analytics.ts` in the repository must stay empty.
  *
- * Здесь же — отклик «Теперь сходится» у кнопок экрана масштаба: он зависит
- * от состояния хука «подсказка уже была», и проверить его можно только
- * последовательностью рендеров, а не одной статической разметкой.
+ * Also here: the "Now it adds up" feedback near the buttons of the scale
+ * screen. It depends on the "hint was already shown" hook state and can only
+ * be checked by a sequence of renders, not by a single static markup.
  */
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -91,7 +91,7 @@ const { buildScale, currencyByCode, showsGap } = await import('../logic/scale-an
 const ORIGIN = 'https://diagnost.example.org';
 const LINK = `${ORIGIN}/#pain=chat-leads,manual-report&employees=mid&leads=many&check=l&margin=high&cur=GEL`;
 
-/** Подменный браузер: адрес, `replaceState`, журнал Plausible. */
+/** Fake browser: URL, `replaceState`, a Plausible log. */
 function installWindow(href: string): string[] {
   const loc = new URL(href);
   const sent: string[] = [];
@@ -116,7 +116,7 @@ function installWindow(href: string): string[] {
   return sent;
 }
 
-/** Один «рендер»: компонент → эффекты → повтор, пока состояние меняется. */
+/** One "render": component → effects → repeat while the state keeps changing. */
 function render<P>(component: (p: P) => ReactNode, props: P): ReactNode {
   let tree: ReactNode = null;
   for (let pass = 0; pass < 20; pass++) {
@@ -174,14 +174,14 @@ afterEach(() => {
   g.document = saved.document;
 });
 
-/** Новая вкладка по адресу: что ушло в Plausible и как дёргать экраны. */
+/** A new tab at the given URL: what went to Plausible and how to drive the screens. */
 function open(href: string): { sent: string[]; tree: () => ReactNode } {
   const sent = installWindow(href);
   render(Diagnostic, {});
   return { sent, tree: () => render(Diagnostic, {}) };
 }
 
-/** Инвариант воронки: 'finish' не раньше 'start', и не бывает без него. */
+/** Funnel invariant: 'finish' never comes before 'start', and never without it. */
 function finishAfterStart(sent: readonly string[]): void {
   const f = sent.indexOf('finish');
   if (f >= 0) expect(sent.indexOf('start'), `'finish' без 'start' раньше него: ${sent.join(',')}`).toBeGreaterThanOrEqual(0);
@@ -290,10 +290,11 @@ describe('воронка: кнопка разговора', () => {
 });
 
 /**
- * «ТЕПЕРЬ СХОДИТСЯ» ТАМ, ГДЕ НАЖАЛИ (аудит стыков). После «Поправить ответы»
- * подсказка стоит сверху, а правят обычно нижние вопросы — отклик уходил за
- * край экрана. Сцена: экран масштаба с подсказкой сверху, потом правка,
- * снявшая расхождение, — строка обязана появиться в нижней панели.
+ * "NOW IT ADDS UP" WHERE THE TAP HAPPENED. After "Fix the answers" the hint
+ * sits at the top, while the usual fix is in the lower questions — the
+ * feedback ended up off-screen. Scenario: the scale screen with the hint at
+ * the top, then a fix that removes the discrepancy — the line must appear in
+ * the bottom panel.
  */
 describe('отклик правки у кнопок экрана масштаба', () => {
   const BAD = { employees: 'xl', leads: 'few', check: 'xs', margin: 'thin' };

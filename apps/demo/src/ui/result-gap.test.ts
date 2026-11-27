@@ -1,22 +1,24 @@
 /**
- * ЗАМОК: РАСХОЖДЕНИЕ В ОТВЕТАХ НЕ ЗАКРЫВАЕТ ДИАГНОЗ.
+ * REGRESSION TESTS: A DISCREPANCY IN THE ANSWERS DOES NOT HIDE THE DIAGNOSIS.
  *
- * 🔴 ЗАВЕДЁН 24.09 ПОСЛЕ ЖАЛОБЫ ВЛАДЕЛЬЦА: «запрещающий диагност пугает и
- * фрустрирует, я бы с него ушёл не завершив». Экран результата при
- * противоречивых ответах показывал ТОЛЬКО «Ответы не сходятся между собой» —
- * без числа, без карты. Замер по всей сетке пресетов: 310 раскладов из 625,
- * у «больше 40 человек» — 99 из 125. Стену получал каждый второй.
+ * 🔴 ADDED AFTER THE FEEDBACK "a diagnostic that refuses is scary and
+ * frustrating; I would leave without finishing". With contradictory answers
+ * the result screen showed ONLY "The answers do not agree with each other" —
+ * no number, no map. Measured on the whole preset grid: 310 combinations of
+ * 625, and 99 of 125 for "more than 40 people". Every second person hit the
+ * wall.
  *
- * 🔴 ПЕРВАЯ РЕДАКЦИЯ ЗАМКА БЫЛА СЛЕПОЙ. Аудит прогнал 8 мутаций — выжили 7:
- * кнопка «поправить» вела на рестарт, число было пустым, суммы в блоке
- * переставлены, блок спрятан `hidden`, подсказка всегда в долларах, панель
- * кнопок `display:none`. Замок проверял наличие класса в разметке. Теперь он
- * проверяет СОДЕРЖИМОЕ, три валюты и обработчик кнопки.
+ * 🔴 THE FIRST VERSION OF THESE TESTS WAS BLIND. Of 8 mutations, 7 survived:
+ * the "fix" button led to a restart, the number was empty, the amounts in the
+ * block were swapped, the block was hidden with `hidden`, the hint was always
+ * in dollars, the button panel had `display:none`. The tests checked for a
+ * class in the markup. Now they check the CONTENT, three currencies and the
+ * button handler.
  *
- * 🔴 ВТОРОЙ АУДИТ (UX, 24.09): блок звучал приговором и занимал 568 px, у
- * одиночки «$22 валовой прибыли» читалось издёвкой, подсказка на экране
- * масштаба пряталась под нижней панелью, а в приговоре встречалось «$0–…».
- * Замки на каждое — ниже.
+ * 🔴 A LATER UX PASS: the block sounded like a verdict and took 568 px; for a
+ * solo operator "$22 of gross profit" read as mockery; the hint on the scale
+ * screen hid under the bottom panel; and the verdict could contain "$0–…".
+ * Tests for each are below.
  */
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -77,7 +79,7 @@ function scaleScreen(choice: PresetChoice, code: string, notePlacement: 'top' | 
   );
 }
 
-/** HTML-сущности обратно в текст: в разметке `&quot;` и `&#x27;` вместо кавычек */
+/** HTML entities back to text: the markup has `&quot;` and `&#x27;` instead of quotes */
 const text = (html: string): string =>
   html
     .replace(/<[^>]+>/g, '')
@@ -87,19 +89,19 @@ const text = (html: string): string =>
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>');
 
-/** содержимое элемента с классом — по первому совпадению */
+/** content of the element with the class — first match */
 function inner(html: string, cls: string, tag = '[a-z0-9]+'): string | null {
   const m = new RegExp(`<(${tag})\\b[^>]*class="${cls}"[^>]*>([\\s\\S]*?)</\\1>`).exec(html);
   return m ? m[2]! : null;
 }
 
-/** ничего не спрятано атрибутом или стилем — иначе «есть в разметке» ≠ «видно» */
+/** nothing is hidden by attribute or style — otherwise "in the markup" ≠ "visible" */
 const hiddenSomewhere = (html: string): boolean => /\shidden(=|\s|>)|display:\s*none|visibility:\s*hidden/.test(html);
 
 const BAD = GRID.filter((c) => !consistencyOf(buildScale(c, 'USD')).ok);
 const SOLO_ID = SCALE_QUESTIONS.find((q) => q.id === 'employees')!.presets[0]!.id;
 
-/** сумма приговора, собранная ЗДЕСЬ, независимо от `verdictMoney` */
+/** the verdict amount built HERE, independently of `verdictMoney` */
 function expectedHero(symptomIds: readonly string[], scale: ScaleAnswers): string {
   const est = estimate(symptomIds, scale);
   if (est.belowStep) return COPY.result.belowStep(formatMoney(est.currency.step, est.currency));
@@ -139,7 +141,7 @@ describe('расхождение в ответах — находка, а не �
           COPY.result.gapBody(formatMoney(cons.profitHigh, scale.currency), formatMoney(cons.payroll, scale.currency), scale.employees),
         );
         expect(t).toContain(COPY.result.gapHint(gapCulpritText(scale)));
-        // место для проверки названо всегда: вопрос или, если одна смена не чинит, «ответы о масштабе»
+        // a place to check is always named: a question or, if no single change fixes it, "the scale answers"
         expect(t).toContain(`проверьте ${gapCulpritText(scale) ?? 'ответы о масштабе'}.`);
         expect(t).toContain(COPY.result.gapBack);
         expect(html.indexOf('class="amount"'), 'блок обязан идти ПОСЛЕ числа').toBeLessThan(html.indexOf('class="gap"'));
@@ -148,11 +150,12 @@ describe('расхождение в ответах — находка, а не �
   });
 
   /**
-   * 🔴 ОДИНОЧКЕ БЛОКА НЕТ (UX-аудит 24.09). Для «1–2 человек» «команда» — это
-   * сам человек, а «фонд оплаты» — наша цена его часа; «заявки дают $22, а
-   * команда стоит $3,4k» читалось издёвкой. Замок проверяет, что расходящиеся
-   * расклады одиночки на сетке ЕСТЬ (иначе он ничего не стережёт) и что ни на
-   * экране результата, ни на экране масштаба, ни в сообщении команде разрыва нет.
+   * 🔴 NO BLOCK FOR A SOLO OPERATOR. For "1–2 people" the "team" is the person
+   * themselves and the "payroll" is our price of their hour; "leads bring $22
+   * while the team costs $3.4k" read as mockery. The test checks that diverging
+   * solo combinations EXIST on the grid (otherwise it guards nothing) and that
+   * the gap appears neither on the result screen, nor on the scale screen, nor
+   * in the message to the team.
    */
   it('одиночке разрыв не показывается нигде, хотя ответы расходятся', () => {
     const соло = GRID.filter((c) => c.employees === SOLO_ID && !consistencyOf(buildScale(c, 'USD')).ok);
@@ -169,9 +172,10 @@ describe('расхождение в ответах — находка, а не �
   });
 
   /**
-   * БЛОК — ПРИМЕЧАНИЕ, А НЕ СЕКЦИЯ. Заголовок не крупным `btitle`, два абзаца,
-   * одна кнопка, без отдельного абзаца «что это значит». Пиксели меряются в
-   * браузере; здесь — то, что держит блок коротким конструкцией.
+   * THE BLOCK IS A FOOTNOTE, NOT A SECTION. The heading is not a large
+   * `btitle`, two paragraphs, one button, no separate "what this means"
+   * paragraph. Pixels are measured in a browser; here is what keeps the block
+   * short by construction.
    */
   it('блок компактный: заголовок-вопрос, два абзаца, одна кнопка, без «приговора»', () => {
     const scale = buildScale(BAD.find((c) => c.employees !== SOLO_ID)!, 'USD');
@@ -212,9 +216,10 @@ describe('расхождение в ответах — находка, а не �
   });
 
   /**
-   * 🔴 РАЗВЁРНУТ 24.09. Рамку роста прятали при расхождении, потому что она
-   * спорила с абзацем «главный вопрос крупнее потерь выше». Абзац удалён, блок
-   * теперь говорит «тогда расчёт выше верен» — и рамка роста обязана стоять.
+   * 🔴 The growth frame used to be hidden on a discrepancy because it argued
+   * with the paragraph "the main question is bigger than the losses above".
+   * That paragraph is gone, the block now says "then the estimate above holds"
+   * — and the growth frame must be present.
    */
   it('при расхождении рамка роста на месте — блок ей больше не противоречит', () => {
     let проверено = 0;
@@ -232,9 +237,10 @@ describe('расхождение в ответах — находка, а не �
 
 describe('числа на расходящихся ответах не абсурдны', () => {
   /**
-   * Замер аудита на первой редакции: 68 раскладов с «$0–…», у 82 часы дороже
-   * денег втрое и больше, худший множитель «предел вашей прибыли» 0,006.
-   * Эталон — согласованные расклады: там худший предел 0,445, нулей нет.
+   * Measured on the first version: 68 combinations with "$0–…", in 82 the hours
+   * cost three or more times the money, and the worst "ceiling of your profit"
+   * factor was 0.006. The reference is the consistent combinations: the worst
+   * cap there is 0.445, with no zeros.
    */
   it('нет «0–…» в числе и нет среза «предел» глубже, чем на согласованных', () => {
     for (const set of [THREE, ALL]) {
@@ -254,10 +260,11 @@ describe('числа на расходящихся ответах не абсу�
 
 describe('«$0–…» в приговоре', () => {
   /**
-   * 🔴 ОБА АУДИТА 24.09: при нижней границе, округлившейся в ноль, приговор
-   * гласил «$0–200» — читается и как «может, ничего», и как сбой. Теперь «до
-   * $200». Прогон — вся сетка × 3 валюты × каждый симптом по одному (там ноль
-   * внизу и живёт); экран и сообщение команде обязаны сказать одно и то же.
+   * 🔴 With a lower bound that rounded to zero the verdict said "$0–200" —
+   * which reads both as "maybe nothing" and as a failure. Now it is "up to
+   * $200". The run covers the whole grid × 3 currencies × every symptom one at
+   * a time (that is where the zero lower bound lives); the screen and the
+   * message to the team must say the same thing.
    */
   it('нижний ноль не выходит на экран и в сообщение: «до X», одинаково в обоих местах', () => {
     const одиночные = SYMPTOM_TO_NODE.map((m) => [m.symptomId]);
@@ -307,7 +314,7 @@ describe('подсказка на экране масштаба', () => {
           expect(note !== null, `${code} ${JSON.stringify(c)} ${place}: gap=${gap}`).toBe(gap && place !== null);
           if (note !== null) {
             expect(text(note)).toBe(COPY.scale.gapNote(gapCulpritText(scale)));
-            // сверху — до первого вопроса, снизу — после последнего
+            // top — before the first question, bottom — after the last one
             const firstField = html.indexOf('class="field"');
             if (place === 'top') expect(html.indexOf('gap-note')).toBeLessThan(firstField);
             else expect(html.indexOf('gap-note')).toBeGreaterThan(html.lastIndexOf('class="field"'));
@@ -321,7 +328,7 @@ describe('подсказка на экране масштаба', () => {
     }
   });
 
-  /** две строки на телефоне: без сумм и без перечня причин — суть и одно место */
+  /** two lines on a phone: no amounts and no list of causes — the gist and one place to check */
   it('подсказка короткая: без сумм, одно место для проверки', () => {
     for (const culprit of [...Object.values(COPY.scale.culprit), null]) {
       const t = COPY.scale.gapNote(culprit);
@@ -340,7 +347,7 @@ describe('подсказка на экране масштаба', () => {
   });
 
   it('подсказка подводится над нижней панелью ровно настолько, насколько её закрывает', () => {
-    // замер аудита: видно 54 px, остальное под панелью
+    // as measured: 54 px visible, the rest under the panel
     expect(revealOffset(800, 844, 120, 12)).toBe(800 - (844 - 120 - 12));
     expect(revealOffset(700, 844, 120, 12)).toBe(0);
     expect(revealOffset(712, 844, 120, 12)).toBe(0);
@@ -350,14 +357,16 @@ describe('подсказка на экране масштаба', () => {
 
 describe('какой ответ проверить', () => {
   /**
-   * Подсказка называет ОДИН вопрос. Замок перебором, независимо от реализации:
-   * назван первый по порядку «заявки, чек, маржа, люди», чья ОДНА смена снимает
-   * расхождение; `null` — ровно когда такой смены нет ни у одного вопроса.
+   * The hint names ONE question. Tested by brute force, independently of the
+   * implementation: the first question in the order "leads, bill, margin,
+   * people" whose SINGLE change removes the discrepancy is named; `null` —
+   * exactly when no question has such a change.
    */
   /*
-   * 🔴 ТОЛЬКО СОСЕДНИЙ ПРЕСЕТ (аудит стыков). Прежде годился любой: «проверьте
-   * средний чек» стояло там, где разрыв чинил лишь крайний «≈$20k» при
-   * выбранном «≈$60». Замок — перебором соседей по индексу пресета, без кода.
+   * 🔴 ADJACENT PRESET ONLY. Any preset used to qualify: "check the average
+   * bill" was shown where only the extreme "≈$20k" fixed the gap while "≈$60"
+   * was selected. Tested by enumerating neighbours by preset index, without
+   * the code under test.
    */
   it('назван первый вопрос, смена которого на СОСЕДНИЙ пресет снимает расхождение; нет такого — null', () => {
     const порядок = ['leads', 'check', 'margin', 'employees'] as const;
@@ -376,14 +385,14 @@ describe('какой ответ проверить', () => {
         };
         const ждём = порядок.find(fixes) ?? null;
         if (ждём === null) безВиновника++;
-        // расклады, где чинит только ДАЛЬНИЙ пресет, — ровно то, что называть нельзя
+        // combinations where only a DISTANT preset fixes it — exactly what must not be named
         const дальний = порядок.find((q) => ids(q).some((id, i) => Math.abs(i - ids(q).indexOf(c[q])) > 1 && okWith(q, id)));
         if (дальний !== undefined && дальний !== ждём && !fixes(дальний)) дальнийСпасал++;
         if (ждём !== null && !okWith(ждём, ids(ждём)[ids(ждём).indexOf(c[ждём]) + 1])) внизСпасал++;
         expect(gapCulprit(scale), `${code} ${JSON.stringify(c)}`).toBe(ждём);
         expect(gapCulpritText(scale)).toBe(ждём === null ? null : COPY.scale.culprit[ждём]);
       }
-    // обе ветки обязаны встречаться, иначе одна из них не проверена
+    // both branches must occur, otherwise one of them is untested
     expect(безВиновника).toBeGreaterThan(0);
     expect(дальнийСпасал, 'на сетке нет раскладов, где чинит лишь дальний пресет — замок слеп').toBeGreaterThan(0);
     expect(внизСпасал, 'на сетке нет раскладов, где чинит шаг вниз — замок слеп к нижнему соседу').toBeGreaterThan(0);
@@ -408,12 +417,13 @@ describe('сообщение команде', () => {
 
 describe('провод «поправить» внутри экрана результата', () => {
   /**
-   * 🔴 ЗАМОК НА ИСХОДНИК — И ЭТО ОГРАНИЧЕНИЕ, А НЕ РЕШЕНИЕ. `GapFinding`
-   * проверен поведенчески (кнопка зовёт ровно `onFix`), но то, что экран
-   * передаёт в `onFix` именно `onBackToScale`, без DOM не проверить: экран на
-   * хуках, а DOM-библиотеки в репо нет. Мутация «onFix={onRestart}» пережила
-   * все поведенческие тесты — поэтому здесь сверка текста без комментариев.
-   * Переименование пропа уронит замок ложно; это цена, пока нет DOM.
+   * 🔴 A TEST ON THE SOURCE TEXT — A LIMITATION, NOT A SOLUTION. `GapFinding`
+   * is checked behaviourally (the button calls exactly `onFix`), but the fact
+   * that the screen passes `onBackToScale` into `onFix` cannot be checked
+   * without a DOM: the screen uses hooks and the repo has no DOM library. The
+   * mutation "onFix={onRestart}" survived all behavioural tests — hence the
+   * comparison against comment-stripped source here. Renaming the prop will
+   * fail this test falsely; that is the price until there is a DOM.
    */
   it('экран передаёт в блок onBackToScale, а не рестарт', async () => {
     const { readFileSync } = await import('node:fs');

@@ -1,16 +1,17 @@
 /**
- * КНОПКА «ПЕРЕСЛАТЬ РЕЗУЛЬТАТ».
+ * "FORWARD THE RESULT" BUTTON.
  *
- * 🔴 МЫ НИЧЕГО НЕ ОТПРАВЛЯЕМ. Кнопка либо открывает системное окно
- * «Поделиться» (`navigator.share`) — и дальше человек сам выбирает, кому и
- * куда, — либо кладёт ссылку в буфер обмена. Сети кнопка не касается.
+ * 🔴 WE SEND NOTHING. The button either opens the system "Share" sheet
+ * (`navigator.share`) — and the person then chooses whom to send it to and
+ * how — or puts the link on the clipboard. The button never touches the
+ * network.
  *
- * Устроено тремя слоями, чтобы замок видел каждое решение без DOM:
- *  - `pickShareChannel` — чистая функция: какой канал доступен;
- *  - `shareLink` — выполняет выбранный канал и говорит, чем кончилось;
- *  - `ShareResultView` — разметка БЕЗ ХУКОВ (образец — `GapFinding`), замок
- *    вызывает её как функцию и проверяет, что на кнопке висит именно `onShare`.
- * `ShareResult` — тонкая обёртка со статусом.
+ * Built in three layers so that tests can see each decision without a DOM:
+ *  - `pickShareChannel` — a pure function: which channel is available;
+ *  - `shareLink` — runs the chosen channel and reports the outcome;
+ *  - `ShareResultView` — HOOK-FREE markup (modelled on `GapFinding`); the test
+ *    calls it as a function and checks that the button is wired to `onShare`.
+ * `ShareResult` is a thin wrapper holding the status.
  */
 import { useState } from 'react';
 import { COPY } from '../config/copy.js';
@@ -19,7 +20,7 @@ import { track } from '../logic/track.js';
 export type ShareChannel = 'share' | 'clipboard' | 'manual';
 export type ShareStatus = 'idle' | 'shared' | 'copied' | 'manual';
 
-/** То, что нам нужно от `navigator`, — в форме, которую тест подменяет целиком. */
+/** What we need from `navigator` — in a shape a test can replace entirely. */
 export interface ShareNavigator {
   share?: (data: { title?: string; text?: string; url?: string }) => Promise<void>;
   clipboard?: { writeText?: (text: string) => Promise<void> };
@@ -42,15 +43,16 @@ async function copy(url: string, nav: ShareNavigator | undefined): Promise<Share
     await write.call(nav!.clipboard, url);
     return 'copied';
   } catch {
-    // буфер закрыт (не https, запрет браузера) — показываем ссылку глазами
+    // clipboard unavailable (not https, browser denial) — show the link for manual copying
     return 'manual';
   }
 }
 
 /**
- * Выполняет канал. Отказ человека в окне «Поделиться» (AbortError) — это его
- * решение, а не сбой: ничего не копируем и ничего не показываем. Любой другой
- * отказ `share` (нет жеста пользователя, запрет политики) — падаем на буфер.
+ * Runs the channel. The person dismissing the "Share" sheet (AbortError) is
+ * their decision, not a failure: we copy nothing and show nothing. Any other
+ * `share` rejection (no user gesture, policy denial) falls back to the
+ * clipboard.
  */
 export async function shareLink(url: string, nav: ShareNavigator | undefined): Promise<ShareStatus> {
   const channel = pickShareChannel(nav);
@@ -69,23 +71,23 @@ export async function shareLink(url: string, nav: ShareNavigator | undefined): P
 
 export interface ShareResultViewProps {
   status: ShareStatus;
-  /** ссылка, которую показать для ручного копирования в статусе `manual` */
+  /** the link to show for manual copying in the `manual` status */
   url: string;
   onShare: () => void;
 }
 
 export function ShareResultView({ status, url, onShare }: ShareResultViewProps): JSX.Element {
   return (
-    /* 🔴 БЕЗ ВИДИМОГО ЗАГОЛОВКА: «Переслать результат» над кнопкой «Переслать
-       результат» — одно и то же дважды (UX-аудит 2026-09-24). Имя блока
-       остаётся экранному чтецу через aria-label. Стоит в одном ряду с PDF,
-       на печати уходит целиком (`no-print`). */
+    /* 🔴 NO VISIBLE HEADING: "Forward the result" above a "Forward the result"
+       button says the same thing twice. The block name still reaches screen
+       readers via aria-label. Sits in the same row as PDF and is removed
+       entirely in print (`no-print`). */
     <section className="share no-print" aria-label={COPY.share.title}>
       <button type="button" className="opt" onClick={onShare}>
         {COPY.share.button}
       </button>
       <p className="note muted">{COPY.share.hint}</p>
-      {/* подтверждение обязано быть видно и слышно: без него кнопка «ничего не делает» */}
+      {/* the confirmation must be seen and heard: without it the button "does nothing" */}
       <p className="note share-status" role="status" aria-live="polite">
         {status === 'copied' && COPY.share.copied}
         {status === 'manual' && (
@@ -108,10 +110,10 @@ export function ShareResult(): JSX.Element {
   const onShare = (): void => {
     if (typeof window === 'undefined') return;
     track('share');
-    // адрес берётся В МОМЕНТ НАЖАТИЯ: его держит в актуальном виде `Diagnostic`.
-    // 🔴 ЦЕЛИКОМ, С `#`: во фрагменте лежит весь расчёт — галочки, масштаб,
-    // валюта, уточнения. `origin + pathname + search` переслал бы пустую страницу
-    // (замок — `share-wiring.test.ts`).
+    // the URL is read AT CLICK TIME: `Diagnostic` keeps it up to date.
+    // 🔴 IN FULL, INCLUDING `#`: the fragment holds the whole estimate — checkboxes,
+    // scale, currency, refinements. `origin + pathname + search` would forward an
+    // empty page (locked by `share-wiring.test.ts`).
     const href = window.location.href;
     setUrl(href);
     const nav = typeof navigator === 'undefined' ? undefined : (navigator as unknown as ShareNavigator);

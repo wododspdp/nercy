@@ -1,17 +1,19 @@
 /**
- * Экран 2: масштаб. Три вопроса пресетами плюс валюта.
+ * Screen 2: scale. Three preset questions plus the currency.
  *
- * Пресеты, а не поля ввода: ответы примерные по своей природе, и интерфейс
- * обязан говорить это формой, а не только подписью под вопросом.
+ * Presets rather than input fields: the answers are approximate by nature, and
+ * the interface must say so through its form, not only in a caption under the
+ * question.
  */
 import { useEffect, useRef, useState } from 'react';
 import { COPY } from '../config/copy.js';
 import { CURRENCIES, type Currency } from '../config/estimates.js';
 import { SCALE_QUESTIONS } from '../config/scale.js';
 import { formatMoney } from '../logic/format.js';
-// перевод чека живёт в одном месте с расчётом (`scale-answers.ts`): если экран
-// показывает одно число, а оценка считает другое, весь смысл «выводимой цифры»
-// исчезает — поэтому не копия, а импорт
+// the average-bill conversion lives in one place with the estimate
+// (`scale-answers.ts`): if the screen showed one number while the estimate used
+// another, the whole point of a "derivable number" would be lost — hence an
+// import, not a copy
 import { checkInCurrency, type PresetChoice } from '../logic/scale-answers.js';
 
 export type { PresetChoice };
@@ -20,19 +22,19 @@ export interface ScaleScreenProps {
   choice: PresetChoice;
   currency: Currency;
   /**
-   * Показывать ли разрыв (`showsGap`: ответы расходятся и это не одиночка) —
-   * подсказка, НЕ запрет: кнопка дальше открыта всегда.
+   * Whether to show the gap (`showsGap`: the answers disagree and this is not a
+   * solo operator) — a hint, NOT a block: the next button is always enabled.
    */
   gap: boolean;
-  /** какой ОДИН вопрос стоит проверить (`gapCulprit`) — уже человеческими словами */
+  /** which ONE question is worth checking (`gapCulprit`) — already in human wording */
   culprit: string | null;
   /**
-   * Где стоит подсказка о расхождении, и стоит ли вообще. `null` — пока
-   * человек не ответил на все четыре вопроса: нельзя говорить «ответы
-   * расходятся» про ответы, которых он не давал. `top` — после возврата с
-   * результата кнопкой «поправить»: экран открывается сверху, и подсказка у
-   * кнопок оказалась бы за краем. `bottom` — у кнопок, где взгляд после
-   * последнего ответа.
+   * Where the discrepancy hint sits, and whether it is shown at all. `null` —
+   * until the person has answered all four questions: we cannot say "the
+   * answers disagree" about answers they have not given. `top` — after
+   * returning from the result via the "fix" button: the screen opens at the
+   * top, and a hint near the buttons would be off-screen. `bottom` — near the
+   * buttons, where the eye is after the last answer.
    */
   notePlacement: 'top' | 'bottom' | null;
   onChoose: (question: keyof PresetChoice, presetId: string) => void;
@@ -42,12 +44,13 @@ export interface ScaleScreenProps {
 }
 
 /**
- * ЧТО СТОИТ НА МЕСТЕ ПОДСКАЗКИ. Чистая функция — замок проверяет её напрямую:
- * состояние «подсказка уже показывалась» живёт в хуке, а DOM для тестов в репо нет.
- *  - `gap` — ответы расходятся;
- *  - `fixed` — расходились в этом заходе на экран, а теперь сошлись: одна строка
- *    «Теперь сходится», чтобы было видно, что правка сработала;
- *  - `null` — сказать нечего.
+ * WHAT STANDS IN THE HINT SLOT. A pure function — the regression test checks
+ * it directly: the "hint has already been shown" state lives in a hook, and
+ * the repo has no DOM for tests.
+ *  - `gap` — the answers disagree;
+ *  - `fixed` — they disagreed during this visit to the screen and now agree: a
+ *    single line "Now it adds up", so that the fix is visibly acknowledged;
+ *  - `null` — nothing to say.
  */
 export function noteKind(gap: boolean, hadGap: boolean): 'gap' | 'fixed' | null {
   if (gap) return 'gap';
@@ -55,19 +58,21 @@ export function noteKind(gap: boolean, hadGap: boolean): 'gap' | 'fixed' | null 
 }
 
 /**
- * Сколько прокрутить, чтобы низ подсказки встал над нижней панелью. 0 — уже
- * видна. Чистая функция: геометрию браузера замок подставляет сам.
+ * How far to scroll so that the bottom of the hint sits above the bottom
+ * panel. 0 — already visible. A pure function: the test supplies the browser
+ * geometry itself.
  */
 /**
- * ОТКЛИК У КНОПОК: дублировать ли «Теперь сходится» строкой над нижней панелью.
+ * FEEDBACK NEAR THE BUTTONS: whether to repeat "Now it adds up" as a line
+ * above the bottom panel.
  *
- * 🔴 АУДИТ СТЫКОВ. После «Поправить ответы» подсказка стоит СВЕРХУ экрана, а
- * правят обычно чек или маржу — внизу. Подсказка честно менялась на «Теперь
- * сходится», но за верхним краем: человек нажимал пресет и не видел ничего
- * (замер аудита: 323/791). Подводка `revealOffset` работает только для
- * места «снизу». Поэтому при месте «сверху» отклик повторяется в нижней
- * панели — там, где палец и взгляд. При месте «снизу» подсказка и так у
- * кнопок: второй строки не нужно.
+ * 🔴 After "Fix the answers" the hint sits at the TOP of the screen, while
+ * the usual fix is the average bill or the margin — at the bottom. The hint
+ * did switch to "Now it adds up", but above the top edge: the person tapped a
+ * preset and saw nothing. The `revealOffset` scroll only works for the
+ * "bottom" placement. So with the "top" placement the feedback is repeated in
+ * the bottom panel — where the finger and the eye are. With the "bottom"
+ * placement the hint is already near the buttons: no second line is needed.
  */
 export function dockEcho(kind: 'gap' | 'fixed' | null, notePlacement: 'top' | 'bottom' | null): boolean {
   return kind === 'fixed' && notePlacement === 'top';
@@ -80,25 +85,27 @@ export function revealOffset(noteBottom: number, viewportHeight: number, dockHei
 
 export function ScaleScreen({ choice, currency, gap, culprit, notePlacement, onChoose, onCurrency, onBack, onNext }: ScaleScreenProps): JSX.Element {
   /*
-    Подсказка показывалась в этом заходе на экран? Производное состояние
-    обновляется прямо в рендере (штатный приём React): эффект дал бы кадр,
-    где строки нет, а потом она появляется, — то самое мигание.
+    Was the hint shown during this visit to the screen? Derived state is
+    updated right in render (a standard React technique): an effect would
+    produce a frame without the line and then show it — a visible flicker.
   */
   const [hadGap, setHadGap] = useState(gap && notePlacement !== null);
   if (gap && notePlacement !== null && !hadGap) setHadGap(true);
   const kind = notePlacement === null ? null : noteKind(gap, hadGap);
 
   /*
-    🔴 ПОДСКАЗКА ОБЯЗАНА БЫТЬ ВИДНА (UX-аудит 24.09). Снизу, после последнего
-    клика, из неё было видно 54 px — остальное закрывала фиксированная нижняя
-    панель. При появлении (и при смене на «Теперь сходится») низ подсказки
-    подводится к верху панели; высота панели меряется, а не угадывается.
+    🔴 THE HINT MUST BE VISIBLE. At the bottom, after the last click, only
+    54 px of it showed — the rest was covered by the fixed bottom panel. When
+    it appears (and when it switches to "Now it adds up") the bottom of the
+    hint is brought to the top of the panel; the panel height is measured,
+    not guessed.
 
-    🔴 СДВИГ МГНОВЕННЫЙ, НЕ `smooth`. Замер в браузере (390×844): плавная
-    прокрутка на 41 px не доезжала и через 2,5 с — подсказка оставалась под
-    панелью (видно 54 px, ровно дефект аудита); мгновенная ставит её целиком
-    над панелью. Сдвиг — десятки пикселей, рывка под пальцем нет; движения,
-    которое надо гасить при prefers-reduced-motion, тоже нет.
+    🔴 THE SHIFT IS INSTANT, NOT `smooth`. Measured in a browser (390×844): a
+    smooth 41 px scroll had not arrived even after 2.5 s — the hint stayed
+    under the panel (54 px visible, exactly the defect above); an instant one
+    puts it fully above the panel. The shift is tens of pixels, so there is no
+    jerk under the finger, and no motion that would need suppressing under
+    prefers-reduced-motion.
   */
   const noteRef = useRef<HTMLParagraphElement | null>(null);
   useEffect(() => {
@@ -111,9 +118,9 @@ export function ScaleScreen({ choice, currency, gap, culprit, notePlacement, onC
   }, [kind, notePlacement]);
 
   /*
-    Без aria-live намеренно: подсказка меняется на каждом клике, и диктор
-    перечитывал бы её целиком. Она стоит в порядке чтения перед кнопкой —
-    диктор до неё доходит сам.
+    Deliberately no aria-live: the hint changes on every click, and a screen
+    reader would re-read it in full. It sits in reading order before the
+    button — the screen reader reaches it on its own.
   */
   const note =
     kind === 'gap' ? (
@@ -176,8 +183,8 @@ export function ScaleScreen({ choice, currency, gap, culprit, notePlacement, onC
       {notePlacement === 'bottom' && note}
 
       <div className="dock">
-        {/* role="status": строка появляется один раз, на исправление, — диктор
-            должен её прочесть, как видит её глаз */}
+        {/* role="status": the line appears once, on a fix — a screen reader
+            must announce it, just as the eye sees it */}
         {dockEcho(kind, notePlacement) && (
           <p className="dock-note" role="status">
             {COPY.scale.gapFixed}

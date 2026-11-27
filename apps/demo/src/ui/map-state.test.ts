@@ -1,9 +1,9 @@
 /**
- * ЗАМКИ НА СОСТОЯНИЯ КАРТЫ — то, что ревью нашло глазами, а тестов не имело.
+ * REGRESSION TESTS FOR MAP STATES — things found by eye that had no tests.
  *
- * Все три дефекта ниже были видимыми и молчаливыми одновременно: разметка
- * валидна, ошибок нет, а на экране не то. Проверяется РАЗМЕТКА реального
- * компонента (SSR), потому что каждое из этих свойств выражается в ней.
+ * All three defects below were visible and silent at once: the markup is
+ * valid, there are no errors, yet the screen is wrong. The MARKUP of the real
+ * component (SSR) is checked, because each of these properties shows in it.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -27,9 +27,9 @@ function map(mode: MapMode, selected: string | null): string {
 
 describe('карта: роли и доступность', () => {
   /**
-   * 🔴 `role="img"` объявляет всех детей презентационными: соты остаются в
-   * табуляции, но их имена и состояние до вспомогательных технологий не
-   * доходят. Замер ревью: 18 табстопов, каждый озвучен как одна картинка.
+   * 🔴 `role="img"` makes all children presentational: the cells stay in the
+   * tab order, but their names and state do not reach assistive technology.
+   * Measured: 18 tab stops, each announced as a single picture.
    */
   it('карта — группа, а не картинка: имена сот доходят до вспомогательных технологий', () => {
     const html = map('sick', null);
@@ -42,7 +42,7 @@ describe('карта: роли и доступность', () => {
   it('у каждой соты есть доступное имя со ступенью состояния', () => {
     const html = map('sick', null);
     const labels = [...html.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]!);
-    // подпись карты плюс по одной на соту
+    // the map label plus one per cell
     expect(labels.length).toBeGreaterThanOrEqual(19);
     expect(labels.some((l) => l.includes('теряет больше всего'))).toBe(true);
     expect(labels.some((l) => l.includes('спокойно'))).toBe(true);
@@ -57,16 +57,16 @@ describe('карта: фокус ветки', () => {
   });
 
   /**
-   * 🔴 ЗАМЕР РЕВЬЮ: в «как может быть» с выбранным узлом одиннадцать участков
-   * из восемнадцати гасли до четверти яркости — ровно в том кадре, который
-   * показывает связную систему. Снять выбор там почти негде: чипы заменены
-   * текстом.
+   * 🔴 MEASURED: in "as it could be" with a node selected, eleven of eighteen
+   * nodes were dimmed to a quarter brightness — in the very frame that shows
+   * the connected system. There is almost nowhere to clear the selection there:
+   * the chips are replaced by text.
    */
   it('в «как может быть» фокуса НЕТ: кадр связной системы не разбирается', () => {
     const html = map('healthy', 'traffic');
     expect(html).not.toContain('class="focused"');
     expect(html).not.toContain('edge on');
-    // и подпись карты говорит про связное состояние, а не про счётчик
+    // and the map label speaks about the connected state, not about a counter
     expect(html).toContain('Карта процессов в связном состоянии');
   });
 
@@ -78,13 +78,13 @@ describe('карта: фокус ветки', () => {
 });
 
 /**
- * 🔴 ЗАМКИ ЗАВЕДЕНЫ ПО ЗАМЕЧАНИЮ ВЛАДЕЛЬЦА НА ЖИВОЙ СТРАНИЦЕ: «как может быть
- * вообще непонятно, как будто убирает всё». Кадр показывал ОТСУТСТВИЕ проблем —
- * восемнадцать одинаковых сот, обнулённые счётчики зон, вместо перечня участков
- * одна фраза. Отсутствие нечитаемо: сравнивать не с чем.
+ * 🔴 Added after feedback on the live page: "as it could be is unclear, as
+ * if it removes everything". The frame showed the ABSENCE of problems —
+ * eighteen identical cells, zeroed zone counters, a single phrase instead of
+ * the node list. Absence is unreadable: there is nothing to compare with.
  *
- * Свойство, которое здесь заперто: во втором кадре ВИДНО РОВНО ТО, ЧТО
- * МЕНЯЕТСЯ, и это то же самое множество участков, что в первом.
+ * The property locked here: the second frame shows EXACTLY WHAT CHANGES, and
+ * it is the same set of nodes as in the first.
  */
 describe('карта: «как может быть» показывает разницу, а не пустоту', () => {
   const html = map('healthy', null);
@@ -92,7 +92,7 @@ describe('карта: «как может быть» показывает раз
   it('меняющиеся участки выделены — их ровно столько же, сколько задето в «как есть»', () => {
     const mend = (html.match(/class="hx healthy mend"/g) ?? []).length;
     expect(mend).toBe(diag.affected);
-    // и это меньше, чем вся карта: иначе выделение ничего не отделяет
+    // and it is fewer than the whole map: otherwise the highlight separates nothing
     expect(mend).toBeLessThan(diag.total);
     expect(html).toContain('mending');
   });
@@ -105,14 +105,14 @@ describe('карта: «как может быть» показывает раз
 
   it('значок собранного участка отличается от значка «и так спокойно»', () => {
     expect((html.match(new RegExp(MEND_MARK, 'g')) ?? []).length).toBe(diag.affected);
-    // остальные участки остаются с прежним знаком покоя
+    // the remaining nodes keep their usual "calm" glyph
     expect((html.match(/>·</g) ?? []).length).toBe(diag.total - diag.affected);
   });
 
   /**
-   * Счётчик зоны в этом кадре означает «столько здесь меняется». Обнуление
-   * счётчиков и было половиной эффекта «карту выключили»: зоны переставали
-   * отличаться друг от друга.
+   * The zone counter in this frame means "this many change here". Zeroing the
+   * counters was half of the "map switched off" effect: zones stopped differing
+   * from one another.
    */
   it('счётчики зон не обнуляются во втором кадре', () => {
     expect(html).toContain('zone touched');
@@ -146,9 +146,9 @@ describe('список участков живёт в обоих кадрах', 
     renderToStaticMarkup(createElement(NodeLegend, { diagnosis: diag, selected: null, onSelect: () => {}, mode }));
 
   /**
-   * 🔴 Раньше в «как может быть» перечень заменялся одной фразой, и попасть в
-   * разбор участка можно было только тапом по соте 35×40 px. Кадр оказывался и
-   * нечитаемым, и без входа в подробности.
+   * 🔴 The list used to be replaced by a single phrase in "as it could be", and
+   * the only way into a node's details was tapping a 35×40 px cell. The frame
+   * was both unreadable and had no entry to the details.
    */
   it('в «как может быть» перечень участков на месте и ведёт в разбор', () => {
     const html = legend('healthy');
@@ -170,17 +170,17 @@ describe('список участков живёт в обоих кадрах', 
 });
 
 /**
- * Подпись второго кадра НЕ ЗАВОДИТ СВОИХ ЧИСЕЛ: она называет те же деньги и
- * часы, что стоят в приговоре. Отдельный маршрут к тому же числу — это второй
- * источник истины, и первое же расхождение форматирования читается как ошибка
- * расчёта (в этом продукте цена такой ошибки — вся страница).
+ * The caption of the second frame INTRODUCES NO NUMBERS OF ITS OWN: it names
+ * the same money and hours as the verdict. A separate route to the same number
+ * is a second source of truth, and the first formatting mismatch reads as a
+ * calculation error (in this product such an error costs the whole page).
  */
 describe('подпись «как может быть» говорит числами шапки', () => {
   /**
-   * 🔴 ЗАМОК ПО ЗАМЕРУ НА ЖИВОЙ СТРАНИЦЕ: подпись напечатала «38–65 в месяц».
-   * Диапазон часов приходит без единицы (слово «рабочих часов» в шапке —
-   * отдельный фрагмент), и голое число читалось как оборванная фраза. Единицу
-   * дописывает сама подпись, поэтому здесь она проверяется в результате.
+   * 🔴 Seen on the live page: the caption printed "38–65 per month". The hours
+   * range arrives without a unit (the words "working hours" in the header are a
+   * separate fragment), and the bare number read as a cut-off phrase. The
+   * caption appends the unit itself, so it is checked in the result here.
    */
   it('обе величины на месте — обе попадают в строку дословно и с единицей', () => {
     const worth = COPY.result.healthyWorth('$400–1,1k', '38–65');
@@ -197,7 +197,7 @@ describe('подпись «как может быть» говорит числ�
     expect(COPY.result.healthyWorth(null, '38–65')).toBe('38–65 рабочих часов в месяц');
   });
 
-  /** Ни одна величина не выходит на экран голым числом без единицы. */
+  /** No quantity reaches the screen as a bare number without a unit. */
   it('в строке нет числа без единицы измерения', () => {
     for (const worth of [
       COPY.result.healthyWorth('$400–1,1k', '38–65'),
@@ -208,8 +208,9 @@ describe('подпись «как может быть» говорит числ�
   });
 
   /**
-   * Ни денег, ни часов (всё мельче шага валюты) — тогда обещать нечего, и
-   * строка обязана остаться без числа, а не показать пустое «— это и есть цена».
+   * Neither money nor hours (everything is below the currency step) — then
+   * there is nothing to promise, and the line must stay without a number
+   * rather than show an empty "— that is the price".
    */
   it('нечего назвать — строка молчит о деньгах, а не печатает пустоту', () => {
     expect(COPY.result.healthyWorth(null, null)).toBeNull();
@@ -230,21 +231,22 @@ describe('карта: подпись активной зоны', () => {
   it('без выбора и наведения подписи зон на карте нет — их место под картой', () => {
     const html = map('sick', null);
     expect(html).not.toContain('zone-cap');
-    // зато список зон обычным текстом присутствует всегда
+    // but the zone list as plain text is always present
     expect(html).toContain('zone-legend');
   });
 });
 
 /**
- * НАХОДКИ ВЛАДЕЛЬЦА СО СКРИНШОТОВ (iPhone, Threads, 375 px, 24.09).
- * Каждая была видна на экране и не видна тестам: разметка валидна, а поверх
- * карты лежит чужое. Браузерный замер — `tools/demo-map-check.mjs` в корне репо; здесь
- * то, что выражается в разметке и стилях и потому ловится на каждом прогоне.
+ * FINDINGS FROM SCREENSHOTS (iPhone, in-app browser, 375 px).
+ * Each was visible on screen and invisible to tests: the markup is valid, yet
+ * something foreign lies on top of the map. The browser measurement is
+ * `tools/demo-map-check.mjs` in the repo root; here is what shows in markup
+ * and styles and is therefore caught on every run.
  */
 describe('карта: фокус, имя узла и подпись зоны не закрывают соты', () => {
   const css = readFileSync(join(here, '..', 'app.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ');
 
-  /** Тела правил, в списке селекторов которых стоит ровно этот селектор. */
+  /** Bodies of rules whose selector list contains exactly this selector. */
   function bodiesFor(selector: string): string[] {
     return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
       .filter((m) => m[1]!.split(',').map((s) => s.trim().replace(/\s+/g, ' ')).includes(selector))
@@ -252,10 +254,10 @@ describe('карта: фокус, имя узла и подпись зоны н�
   }
 
   /**
-   * 🔴 Тап по соте давал фокус, и браузер рисовал `outline: auto` — чёрный
-   * прямоугольник со скруглёнными углами поверх соседних сот. Снят для любого
-   * фокуса, включая `:focus-visible`: общее правило страницы рисует такой же
-   * прямоугольник с клавиатуры.
+   * 🔴 Tapping a cell gave it focus and the browser drew `outline: auto` — a
+   * black rounded rectangle on top of neighbouring cells. It is removed for any
+   * focus, including `:focus-visible`: the page's generic rule draws the same
+   * rectangle for the keyboard.
    */
   it('у соты нет прямоугольной рамки фокуса — ни от тапа, ни с клавиатуры', () => {
     for (const sel of ['.opsdx .hx:focus', '.opsdx .hx:focus-visible']) {
@@ -268,30 +270,30 @@ describe('карта: фокус, имя узла и подпись зоны н�
 
   it('фокус с клавиатуры виден контуром по форме соты, и только на :focus-visible', () => {
     const html = map('sick', null);
-    // контур у каждой из 18 сот, и это шестиугольник (6 вершин), а не прямоугольник
+    // every one of the 18 cells has an outline, and it is a hexagon (6 vertices), not a rectangle
     const rings = [...html.matchAll(/<polygon class="hx-focus" points="([^"]+)"/g)].map((m) => m[1]!);
     expect(rings).toHaveLength(18);
     for (const pts of rings) expect(pts.trim().split(/\s+/)).toHaveLength(6);
-    // в покое контур не рисуется — иначе тап оставлял бы его так же, как рамку
+    // at rest the outline is not drawn — otherwise a tap would leave it behind just like the frame
     expect(bodiesFor('.opsdx .hx-focus').some((b) => /(^|;)\s*stroke\s*:\s*none/.test(b))).toBe(true);
     const lit = bodiesFor('.opsdx .hx:focus-visible .hx-focus');
     expect(lit.some((b) => /(^|;)\s*stroke\s*:\s*var\(--ink\)/.test(b)), 'с клавиатуры контур не зажигается').toBe(true);
-    // и зажигается он НЕ на простом :focus — его даёт тап
+    // and it does NOT light up on plain :focus — a tap produces that
     expect(bodiesFor('.opsdx .hx:focus .hx-focus')).toHaveLength(0);
   });
 
   /**
-   * 🔴 Имя выбранного участка лежало строкой под сотой — на соседних сотах и
-   * на подписи зоны («Деньги и платежи» поверх «ФИНАНСЫ · 3/3»). Замер в
-   * Chromium: 15 из 18 участков. С карты оно снято: заголовок разбора с тем же
-   * именем стоит сразу под картой.
+   * 🔴 The selected node's name used to be a line under the cell — on top of
+   * neighbouring cells and the zone label. Measured in Chromium: 15 of 18
+   * nodes. It is removed from the map: the panel heading with the same name
+   * sits right below the map.
    */
   it('имя выбранного участка не рисуется на карте ни в одном режиме', () => {
     for (const mode of ['sick', 'healthy'] as const) {
       for (const id of ['cash', 'rules', 'traffic']) {
         const html = map(mode, id);
         const title = TREE_NODES.find((n) => n.id === id)!.title;
-        // имя живёт только во всплывающей подсказке <title> и в aria-label
+        // the name lives only in the <title> tooltip and in aria-label
         const texts = [...html.matchAll(/<text\b[^>]*>([^<]*)</g)].map((m) => m[1]!);
         expect(texts.some((t) => t.includes(title)), `«${title}» строкой на карте (${mode})`).toBe(false);
         expect(html).not.toContain('hx-name');
@@ -302,7 +304,7 @@ describe('карта: фокус, имя узла и подпись зоны н�
   it('подпись активной зоны прижата к краю со стороны своей зоны', () => {
     const anchor = (id: string): string | undefined =>
       /class="zone-cap"[^>]*text-anchor="(\w+)"/.exec(map('sick', id))?.[1];
-    // «Роли» — левая нижняя зона, «Сделка» — правая верхняя, «Деньги» — по центру снизу
+    // "roles" is the bottom-left zone, "deal" the top-right, "money" the bottom centre
     expect(anchor('roles')).toBe('start');
     expect(anchor('deal')).toBe('end');
     expect(anchor('cash')).toBe('middle');

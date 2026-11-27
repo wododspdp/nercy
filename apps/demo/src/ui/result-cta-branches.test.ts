@@ -1,16 +1,15 @@
 /**
- * ЗАМОК НА ОБЕ ВЕТКИ КНОПКИ — НЕЗАВИСИМО ОТ СЕГОДНЯШНЕЙ НАСТРОЙКИ.
+ * REGRESSION TEST FOR BOTH BUTTON BRANCHES — INDEPENDENT OF TODAY'S CONFIG.
  *
- * 🔴 ЗАВЕДЁН ПО ТРЕТЬЕМУ РЕВЬЮ. Замок в `result-cta.test.ts` ветвится по
- * `цель.kind` — и это правильно, но проверяет он ровно ту ветку, которая
- * настроена в `copy.ts` сейчас. В ветке «мессенджер» `цель.label` и
- * `COPY.cta.button` — одно и то же значение, поэтому подмена
- * `{cta.label}` → `{COPY.cta.button}` там поведенчески эквивалентна и
- * мутация выживает: в день, когда владелец впишет handle, главный замок файла
- * замолчит.
+ * 🔴 The test in `result-cta.test.ts` branches on `цель.kind` — correctly, but
+ * it checks only the branch currently configured in `copy.ts`. In the
+ * "messenger" branch `цель.label` and `COPY.cta.button` are the same value,
+ * so replacing `{cta.label}` → `{COPY.cta.button}` is behaviourally
+ * equivalent there and the mutation survives: on the day a handle is
+ * configured, the main test of that file goes silent.
  *
- * Здесь цель ПОДМЕНЯЕТСЯ, поэтому обе ветки проверяются всегда: разметка
- * обязана повторять то, что назвала логика, а не то, что зашито рядом.
+ * Here the target is MOCKED, so both branches are always checked: the markup
+ * must repeat what the logic named, not what is hard-coded nearby.
  */
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -85,8 +84,9 @@ describe('разметка повторяет цель в обеих ветка�
   });
 
   /**
-   * Разметка не имеет права «знать» подпись помимо цели: подстановка зашитой
-   * строки видна ровно здесь — цель называется иначе, чем константа рядом.
+   * The markup has no right to "know" the label other than from the target: a
+   * hard-coded string shows up exactly here — the target is named differently
+   * from the constant nearby.
    */
   it('подпись не подменяется зашитой строкой', async () => {
     состояние.цель = { ...САЙТ, label: 'Разобрать карту' };

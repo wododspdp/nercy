@@ -1,29 +1,30 @@
 /**
- * КАРТА-СОТЫ. Одно взаимодействие — тап по узлу, и оно делает ровно то же, что
- * на операционной карте платформы: подсвечивает ВЕТКУ узла в обе стороны (от
- * чего зависит и на что влияет), а остальную карту гасит. Постоянных стрелок
- * нет — тридцать линий на экране читаются как паутина.
+ * HONEYCOMB MAP. One interaction — tapping a node — and it does exactly what
+ * the platform's operations map does: highlights the node's BRANCH in both
+ * directions (what it depends on and what it affects) and dims the rest of the
+ * map. There are no permanent arrows — thirty lines on screen read as a web.
  *
- * Язык карты взят оттуда же: зона-подложка с подписью и счётчиком, сота из
- * кольца и тела, значок зоны штрихом внутри, ступень состояния — отдельным
- * значком в углу.
+ * The visual language comes from the same place: a zone backdrop with a label
+ * and a counter, a cell made of a ring and a body, the zone icon stroked
+ * inside, and the state level as a separate glyph in the corner.
  *
- * Три канала состояния (WCAG 1.4.1): цвет заливки, толщина обводки и ЗНАЧОК.
- * Цвет здесь никогда не единственный носитель смысла — карта читается и в
- * чёрно-белом кадре.
+ * Three state channels (WCAG 1.4.1): fill colour, stroke width and a GLYPH.
+ * Colour is never the only carrier of meaning here — the map also reads in a
+ * black-and-white frame.
  *
- * Имён узлов на карте нет вовсе: см. `MAP_PADDING_FACTOR` в honeycomb.ts — на
- * телефоне текст в соте выходит ~7 px. Полный список живёт в легенде под
- * картой, имя выбранного — заголовком разбора, который стоит сразу под картой,
- * имя под курсором — во всплывающей подсказке `<title>`.
+ * Node names are not on the map at all: see `MAP_PADDING_FACTOR` in
+ * honeycomb.ts — on a phone, text inside a cell comes out at ~7 px. The full
+ * list lives in the legend below the map, the selected node's name is the
+ * heading of the node panel right below the map, and the name under the cursor
+ * is in the `<title>` tooltip.
  *
- * 🔴 ИМЯ ВЫБРАННОГО УЗЛА С КАРТЫ СНЯТО (24.09). Строка под сотой ложилась на
- * соседние соты и на подпись зоны: замер в Chromium на 360/375/390 — 15 из 18
- * участков задевали соседа или подпись («Деньги и платежи» накрывала
- * «ФИНАНСЫ · 3/3»). Свободного места для строки шириной в треть карты рядом с
- * любой сотой нет, а заголовок разбора (`NodeSheet`) с тем же именем стоит
- * сразу под картой в той же колонке на любой ширине — второй экземпляр имени
- * ничего не добавлял, только закрывал карту.
+ * 🔴 THE SELECTED NODE'S NAME IS NOT DRAWN ON THE MAP. A line under the cell
+ * overlapped neighbouring cells and the zone label: measured in Chromium at
+ * 360/375/390 px, 15 of 18 nodes hit a neighbour or a label. There is no free
+ * room next to any cell for a line a third of the map wide, and the panel
+ * heading (`NodeSheet`) with the same name sits right below the map in the
+ * same column at any width — a second copy of the name added nothing and only
+ * covered the map.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { COPY } from '../config/copy.js';
@@ -37,9 +38,10 @@ import { edgePath, hexPoints, HEX_R, layoutTree } from '../logic/honeycomb.js';
 export type MapMode = 'sick' | 'healthy';
 
 /**
- * Значок участка, который в кадре «как может быть» меняется. Отдельный знак, а
- * не цвет: карта обязана читаться в чёрно-белом кадре (WCAG 1.4.1), и «стало
- * спокойно» должно отличаться от «и так было спокойно» без опоры на цвет.
+ * Glyph for a node that changes in the "as it could be" frame. A separate mark
+ * rather than a colour: the map must read in a black-and-white frame (WCAG
+ * 1.4.1), and "became calm" must differ from "was already calm" without
+ * relying on colour.
  */
 export const MEND_MARK = '✓';
 
@@ -48,11 +50,11 @@ export interface HoneycombTreeProps {
   mode: MapMode;
   selected: string | null;
   onSelect: (nodeId: string) => void;
-  /** меняется при перезапуске каскада — иначе CSS-анимация не проигрывается заново */
+  /** changes when the cascade restarts — otherwise the CSS animation does not replay */
   runKey: number;
 }
 
-/** Значок зоны в соте: сетка 24×24 переносится в единицы карты. */
+/** Zone icon inside a cell: the 24×24 grid is mapped to map units. */
 function ZoneGlyph({ zone, x, y }: { zone: Parameters<typeof zoneIcon>[0]; x: number; y: number }): JSX.Element {
   const scale = (HEX_R * 1.05) / 24;
   return (
@@ -76,14 +78,14 @@ export function HoneycombTree({ diagnosis, mode, selected, onSelect, runKey }: H
     return map;
   }, [diagnosis]);
 
-  /** наведение — только подпись; выбор ветки делает клик */
+  /** hover only affects the label; selecting a branch is done by click */
   const [hovered, setHovered] = useState<string | null>(null);
 
   /**
-   * 🔴 СБРОС НАВЕДЕНИЯ ПРИ ПЕРЕСБОРКЕ КАРТЫ. Группа сот пересоздаётся по ключу
-   * `runKey`/`mode`; сфокусированный элемент при этом удаляется, `focusout` не
-   * приходит, и `hovered` оставался жить: имя узла и подпись зоны висели на
-   * соте, которую никто не трогает, до следующего наведения.
+   * 🔴 RESET HOVER WHEN THE MAP IS REBUILT. The cell group is recreated by the
+   * `runKey`/`mode` key; the focused element is removed without a `focusout`,
+   * so `hovered` used to survive: the node name and zone label stayed on a cell
+   * nobody was touching until the next hover.
    */
   useEffect(() => {
     setHovered(null);
@@ -93,18 +95,18 @@ export function HoneycombTree({ diagnosis, mode, selected, onSelect, runKey }: H
   const coords = useMemo(() => new Map(layout.nodes.map((n) => [n.id, n])), [layout]);
 
   /**
-   * Ветка выбранного узла: чем гасить карту и какие связи показать.
+   * Branch of the selected node: what to dim and which links to show.
    *
-   * 🔴 В «как может быть» фокуса НЕТ. Ревью замерило: с выбранным узлом кадр
-   * связной системы показывался с одиннадцатью участками из восемнадцати,
-   * притушенными до четверти — ровно то, ради чего этот режим и существует,
-   * оказывалось разобранным. Снять выбор там было почти негде: легенда-чипы в
-   * этом режиме заменяется текстом.
+   * 🔴 NO FOCUS in "as it could be". With a node selected, the frame of the
+   * connected system was shown with eleven of eighteen nodes dimmed to a
+   * quarter — the very thing this mode exists to show came out taken apart.
+   * And there was almost nowhere to clear the selection: the chip legend is
+   * replaced by text in this mode.
    */
   const branch = useMemo(() => (selected && sick ? branchOf(selected) : null), [selected, sick]);
 
-  // правило живёт в logic и заперто тестом — в разметке его не проверить;
-  // имя узла на карту не выводится, по нему выбирается активная зона
+  // the rule lives in logic and is locked by a test — it cannot be checked in markup;
+  // the node name is not drawn on the map, it is used to pick the active zone
   const named = nameToShow(selected, hovered, branch !== null);
   const namedNode = named ? nodeById(named) : undefined;
 
@@ -115,15 +117,15 @@ export function HoneycombTree({ diagnosis, mode, selected, onSelect, runKey }: H
   }, [diagnosis]);
 
   /**
-   * 🔴 «КАК МОЖЕТ БЫТЬ» ПОКАЗЫВАЕТ РАЗНИЦУ, А НЕ ПУСТОТУ. Прежняя редакция
-   * гасила все различия: восемнадцать одинаковых сот со значком «спокойно» и
-   * зоны без счётчиков. Владелец на живой странице прочитал это как «убирает
-   * всё» — и был прав: кадр, где не на что смотреть, не сообщает ничего.
+   * 🔴 "AS IT COULD BE" SHOWS THE DIFFERENCE, NOT EMPTINESS. An earlier version
+   * erased all differences: eighteen identical cells with the "calm" glyph and
+   * zones without counters. On the live page this read as "it removes
+   * everything" — a frame with nothing to look at says nothing.
    *
-   * Теперь в этом режиме выделены РОВНО те участки, которые меняются (значок
-   * «стало спокойно» и спокойное кольцо), а те, что и сейчас в порядке, уходят
-   * на второй план. Множество то же самое, что в «как есть», — иначе два кадра
-   * говорили бы о разных картах.
+   * Now this mode highlights EXACTLY the nodes that change (the "became calm"
+   * glyph and a calm ring), while those that are already fine recede. The set
+   * is the same as in "as is" — otherwise the two frames would describe
+   * different maps.
    */
   const mending = !sick && diagnosis.nodes.length > 0;
 
@@ -139,11 +141,11 @@ export function HoneycombTree({ diagnosis, mode, selected, onSelect, runKey }: H
         viewBox={layout.viewBox}
         className={[branch ? 'focused' : '', mending ? 'mending' : ''].filter(Boolean).join(' ')}
         /*
-         * 🔴 НЕ `role="img"`. У этой роли дети объявляются презентационными:
-         * восемнадцать сот оставались в табуляции, но их имена, состояние и
-         * `aria-pressed` до вспомогательных технологий не доходили — человек
-         * проходил 18 остановок, каждая из которых звучала как одна картинка.
-         * `group` сохраняет и подпись карты, и доступность её содержимого.
+         * 🔴 NOT `role="img"`. That role makes children presentational: eighteen
+         * cells stayed in the tab order, but their names, state and `aria-pressed`
+         * never reached assistive technology — the user went through 18 stops, each
+         * announced as a single picture. `group` keeps both the map label and access
+         * to its content.
          */
         role="group"
         aria-label={
@@ -156,17 +158,17 @@ export function HoneycombTree({ diagnosis, mode, selected, onSelect, runKey }: H
         style={{ ['--sw' as string]: `${MOTION.compareSwitch}ms`, ['--ignite' as string]: `${MOTION.nodeIgnite}ms` }}
       >
         {/*
-          Зоны-подложки: группа читается как участок, а не как случайная тройка
-          сот. Подпись на карте — ТОЛЬКО у зоны, с которой человек сейчас
-          работает. Замер: шесть постоянных подписей вокруг круга ложатся на
-          соты соседних кластеров при любом кегле, который дотягивает до
-          читаемого; полный список зон живёт под картой обычным текстом.
+          Zone backdrops: a group reads as an area rather than a random trio of
+          cells. Only the zone the person is currently working with gets a label
+          on the map. Measured: six permanent labels around the circle overlap
+          cells of neighbouring clusters at any font size large enough to be
+          readable; the full zone list lives below the map as plain text.
         */}
         <g className="zones" aria-hidden="true">
           {layout.zones.map((z) => {
-            /* счётчик зоны живёт в обоих режимах: в «как есть» он говорит
-               «задето», в «как может быть» — «столько здесь меняется». Обнулять
-               его во втором кадре означало бы показывать другую карту. */
+            /* the zone counter lives in both modes: in "as is" it says "affected",
+               in "as it could be" — "this many change here". Zeroing it in the
+               second frame would mean showing a different map. */
             const hits = sick || mending ? zoneHits.get(z.id) ?? 0 : 0;
             const active = namedNode?.zone === z.id;
             return (
@@ -183,7 +185,7 @@ export function HoneycombTree({ diagnosis, mode, selected, onSelect, runKey }: H
           })}
         </g>
 
-        {/* связи первого порядка: линия и есть «тянет за собой» */}
+        {/* first-order links: the line itself means "drags along" */}
         <g key={`edges-${runKey}-${mode}`}>
           {layout.edges.map((e) => {
             const hot = sick && diagnosis.byId.has(e.from) && diagnosis.byId.has(e.to);
@@ -199,7 +201,7 @@ export function HoneycombTree({ diagnosis, mode, selected, onSelect, runKey }: H
           })}
         </g>
 
-        {/* ядро: подпись центра карты */}
+        {/* core: the label at the centre of the map */}
         <g className="core" aria-hidden="true">
           <polygon points={hexPoints(layout.core.x, layout.core.y, HEX_R * 0.82)} />
           <text x={layout.core.x} y={layout.core.y + 4} textAnchor="middle">
@@ -214,8 +216,8 @@ export function HoneycombTree({ diagnosis, mode, selected, onSelect, runKey }: H
             const hit = diagnosis.byId.get(node.id);
             const pain = sick && hit ? hit.pain : 0;
             const style = painStyle(pain);
-            /* участок, который в этом кадре именно МЕНЯЕТСЯ (был задет — станет
-               спокоен). Только он несёт смысл второго кадра. */
+            /* a node that actually CHANGES in this frame (was affected — becomes
+               calm). Only these carry the meaning of the second frame. */
             const mend = mending && Boolean(hit);
             const classes = [
               'hx',
@@ -236,8 +238,8 @@ export function HoneycombTree({ diagnosis, mode, selected, onSelect, runKey }: H
                 tabIndex={0}
                 aria-pressed={selected === node.id}
                 aria-label={`${node.title}: ${sick && hit ? style.label : mend ? COPY.result.nodeMendLabel : 'спокойно'}`}
-                /* повторный тап по выбранному узлу снимает выбор: иначе с карты
-                   нет выхода — фокус-режим залипал до перезапуска */
+                /* tapping the selected node again clears the selection: otherwise there
+                   is no way out of the map — focus mode stuck until a restart */
                 onClick={() => onSelect(selected === node.id ? '' : node.id)}
                 onMouseEnter={() => setHovered(node.id)}
                 onMouseLeave={() => setHovered((cur) => (cur === node.id ? null : cur))}
@@ -251,32 +253,33 @@ export function HoneycombTree({ diagnosis, mode, selected, onSelect, runKey }: H
                 }}
               >
                 {/*
-                  🔴 КАСКАД ЖИВЁТ НА ВНУТРЕННЕЙ ГРУППЕ, А ГАШЕНИЕ ВЕТКИ — НА
-                  САМОЙ СОТЕ. `animation: … both` держит своё значение opacity до
-                  конца жизни элемента и перебивает любое обычное правило: пока
-                  зажигание висело на `.hx`, режим фокуса просто не гасил
-                  задетые узлы, а перенос гашения в анимацию перезапускал бы
-                  волну при каждом клике. Два канала — две цели.
+                  🔴 THE CASCADE LIVES ON THE INNER GROUP, BRANCH DIMMING ON THE CELL
+                  ITSELF. `animation: … both` holds its opacity value for the element's
+                  lifetime and overrides any ordinary rule: while the ignition sat on
+                  `.hx`, focus mode simply did not dim affected nodes, and moving the
+                  dimming into the animation would restart the wave on every click.
+                  Two channels — two targets.
                 */}
                 <g
                   className={`hx-in${sick && hit ? ' cascade lit' : ''}`}
                   style={hit && sick ? { ['--delay' as string]: `${delays.get(node.id) ?? 0}ms` } : undefined}
                 >
-                  {/* кольцо несёт цвет состояния, тело — поверхность под значок */}
+                  {/* the ring carries the state colour, the body is the surface under the icon */}
                   <polygon className="hx-ring" points={hexPoints(at.x, at.y, HEX_R * 0.98)} />
                   <polygon className="hx-body" points={hexPoints(at.x, at.y, HEX_R * 0.84)} />
                   <ZoneGlyph zone={node.zone} x={at.x} y={at.y} />
                 {/*
-                  Ступень состояния — отдельным значком в углу соты, а не цветом
-                  значка зоны: значок зоны обязан оставаться узнаваемым, а
-                  ступень читаться без цвета. Цвет здесь стоит через токен: тут
-                  однажды стоял токен удалённой светлой палитры, невалидная
-                  переменная схлопнула fill в чёрный, и на чёрном фоне значки
-                  исчезли. Замок — в `tokens.test.ts`. Комментарий снаружи тега:
-                  внутри списка атрибутов он ломает сборку, а тесты этого не видят.
+                  The state level is a separate glyph in the cell's corner, not the
+                  colour of the zone icon: the zone icon must stay recognisable and
+                  the level must read without colour. The colour goes through a
+                  token: a token of a removed light palette once stood here, the
+                  invalid variable collapsed fill to black, and the glyphs vanished
+                  on the black background. Locked in `tokens.test.ts`. The comment
+                  sits outside the tag: inside the attribute list it breaks the
+                  build, and tests do not see that.
                 */}
-                {/* значок ступени сидит ВНУТРИ тела соты: на замере при выносе
-                    0,44·R его срезала граница кольца и от ромба оставался угол */}
+                {/* the level glyph sits INSIDE the cell body: measured at an offset of
+                    0.44·R, the ring edge clipped it and only a corner of the diamond remained */}
                 <text
                   className="mark"
                   x={at.x + HEX_R * 0.34}
@@ -288,15 +291,15 @@ export function HoneycombTree({ diagnosis, mode, selected, onSelect, runKey }: H
                 </text>
                 </g>
                 {/*
-                  🔴 ФОКУС С КЛАВИАТУРЫ — КОНТУРОМ САМОЙ СОТЫ, А НЕ ПРЯМОУГОЛЬНИКОМ.
-                  Замер на iPhone (Threads, 375 px) и в Chromium с тач-эмуляцией:
-                  после тапа сота получала фокус, и браузер рисовал вокруг неё
-                  штатный `outline: auto 5px` — чёрную рамку со скруглёнными
-                  углами по прямоугольнику группы, поверх соседних сот. Рамка
-                  снята в CSS для любого фокуса, а видимый индикатор для
-                  клавиатуры — этот контур, он зажигается только на
-                  `:focus-visible` (тап и мышь его не включают). Вне `.hx-in`:
-                  каскад держит там opacity 0 до своей очереди.
+                  🔴 KEYBOARD FOCUS IS THE CELL'S OWN OUTLINE, NOT A RECTANGLE.
+                  Measured on an iPhone (in-app browser, 375 px) and in Chromium with
+                  touch emulation: after a tap the cell received focus and the browser
+                  drew its default `outline: auto 5px` — a black rounded frame around
+                  the group's bounding box, on top of neighbouring cells. The frame is
+                  removed in CSS for any focus, and the visible keyboard indicator is
+                  this outline, lit only on `:focus-visible` (tap and mouse do not
+                  trigger it). It sits outside `.hx-in`: the cascade keeps opacity 0
+                  there until its turn.
                 */}
                 <polygon className="hx-focus" points={hexPoints(at.x, at.y, HEX_R * 1.04)} aria-hidden="true" />
                 <title>{node.title}</title>
@@ -306,19 +309,19 @@ export function HoneycombTree({ diagnosis, mode, selected, onSelect, runKey }: H
         </g>
       </svg>
       {/*
-        🔴 ПОДПИСИ ЗОН НА ТЕЛЕФОНЕ ЖИВУТ ПОД КАРТОЙ, А НЕ НА НЕЙ. Замер на
-        390 px: чтобы подпись дотянула до минимума продукта (13 px), её кегль в
-        единицах карты приходится держать таким, что строка ложится на соты
-        соседнего кластера — «ДАННЫЕ И УЧЁТ» шло прямо через воронку. Уменьшить
-        кегль нельзя (тот самый минимум), поэтому на узком экране список зон
-        уходит в обычный текст, где место есть, а на широком остаётся на карте.
-        Переключение — в CSS, разметка одна.
+        🔴 ON A PHONE, ZONE LABELS LIVE BELOW THE MAP, NOT ON IT. Measured at
+        390 px: for a label to reach the product minimum (13 px), its font size
+        in map units has to be so large that the line lands on cells of a
+        neighbouring cluster. The size cannot be reduced (that same minimum), so
+        on a narrow screen the zone list moves to plain text where there is
+        room, and on a wide screen it stays on the map. The switch is in CSS;
+        the markup is the same.
       */}
       <ul className="zone-legend">
         {layout.zones.map((z) => {
-          /* та же мера, что на самой карте: на узком экране этот список и есть
-             единственные подписи зон, и обнулять его во втором кадре — значит
-             гасить кадр ровно там, где смотрит человек с телефона */
+          /* the same measure as on the map itself: on a narrow screen this list is
+             the only zone labelling, and zeroing it in the second frame would blank
+             the frame exactly where a phone user is looking */
           const hits = sick || mending ? zoneHits.get(z.id) ?? 0 : 0;
           return (
             <li key={z.id} className={hits > 0 ? 'touched' : ''}>
@@ -339,7 +342,7 @@ export function HoneycombTree({ diagnosis, mode, selected, onSelect, runKey }: H
   );
 }
 
-/** Список узлов под картой: имена крупным кеглем и нормальные цели нажатия. */
+/** Node list below the map: names in a large font size and proper tap targets. */
 export function NodeLegend({
   diagnosis,
   selected,
@@ -350,24 +353,23 @@ export function NodeLegend({
   selected: string | null;
   onSelect: (nodeId: string) => void;
   /**
-   * 🔴 СПИСОК ЖИВЁТ В ОБОИХ РЕЖИМАХ. Раньше в «как может быть» он заменялся
-   * одной фразой, и попасть в разбор участка можно было только тапом по соте
-   * 35×40 px — то есть второй кадр оставался нечитаемым и без выхода. Здесь тот
-   * же перечень участков, но ступень названа как «станет спокойно»: печатать в
-   * кадре связной системы «теряет больше всего» было бы прямой ложью.
+   * 🔴 THE LIST LIVES IN BOTH MODES. It used to be replaced by a single phrase
+   * in "as it could be", and the only way into a node's details was tapping a
+   * 35×40 px cell — the second frame stayed unreadable and had no way out. Here
+   * it is the same node list, but the level is named "will become calm":
+   * printing "loses the most" in the frame of a connected system would be a lie.
    */
   mode?: MapMode;
 }): JSX.Element {
   const mend = mode === 'healthy';
   /**
-   * 🔴 РАСШИФРОВКА ЗНАКОВ. Ревью на живой странице: в SVG нет ни одной текстовой
-   * подписи, `aria-label` пуст, а на чипах стоят символы ◆ ▲ ▫ · , которые
-   * нигде не объяснены. Читатель видит паутину безымянных шестиугольников —
-   * ровно тот визуальный язык презентаций, которому он не верит. Метки в коде
-   * были всегда (`PAIN_STYLES.label`), но на экран не выходили.
+   * 🔴 GLYPH KEY. The SVG has no text labels, and the chips carry the symbols
+   * ◆ ▲ ▫ · which were explained nowhere. The reader saw a web of nameless
+   * hexagons. The labels always existed in code (`PAIN_STYLES.label`) but were
+   * never shown on screen.
    *
-   * Показываются только те степени, которые реально есть на карте: легенда из
-   * четырёх пунктов при двух задействованных — это шум.
+   * Only the levels actually present on the map are shown: a four-item legend
+   * when two are in use is noise.
    */
   const степени = [3, 2, 1, 0].filter((p) => diagnosis.nodes.some((d) => d.pain === p)) as Array<0 | 1 | 2 | 3>;
 

@@ -1,26 +1,27 @@
 /**
- * ЗАМОК НА РАЗМЕТКУ КНОПКИ ПОД РАСЧЁТОМ.
+ * REGRESSION TEST FOR THE MARKUP OF THE BUTTON BELOW THE ESTIMATE.
  *
- * 🔴 ЗАВЕДЁН ПО РЕВЬЮ, КОТОРОЕ СЛОМАЛО ЭКРАН, НЕ УРОНИВ НИ ОДНОГО ТЕСТА.
- * Логика выбора канала была заперта в `contact.ts`, а разметку не проверял
- * никто: подмена подписи на `COPY.cta.button` возвращала кнопку «Написать в
- * Telegram», открывающую форму на странице, — ровно тот дефект, ради которого
- * правка делалась, — и 242 теста оставались зелёными. То же с `href`.
+ * 🔴 ADDED AFTER A CHANGE BROKE THE SCREEN WITHOUT FAILING A SINGLE TEST. The
+ * channel selection logic was locked in `contact.ts`, but nobody checked the
+ * markup: replacing the label with `COPY.cta.button` brought back a "Write in
+ * Telegram" button that opens a form on a page — the very defect the change
+ * was meant to fix — and all tests stayed green. The same went for `href`.
  *
- * 🔴 ЗАМОК ВЕТВИТСЯ ПО КАНАЛУ, А НЕ ПО СЕГОДНЯШНЕЙ НАСТРОЙКЕ. Второе ревью
- * нашло мину: первая редакция считала свойством ЭКРАНА то, что верно только
- * для ветки «страница» — и в день, когда владелец впишет handle (а комментарий
- * в `copy.ts` прямо велит это сделать), сюита покраснела бы на исправном коде,
- * с сообщением, которое ещё и врёт: «кнопка обещает мессенджер, а открывает
- * страницу». В мессенджер расчёт едет НАМЕРЕННО — там текст стоит в поле ввода
- * и человек его видит; в адресную строку не едет ничего.
+ * 🔴 THE TEST BRANCHES BY CHANNEL, NOT BY TODAY'S CONFIG. A first version
+ * treated as a property of the SCREEN what holds only for the "page" branch —
+ * and on the day a handle is configured (which the comment in `copy.ts`
+ * explicitly asks for) the suite would fail on correct code, with a message
+ * that is also false: "the button promises a messenger but opens a page". The
+ * estimate goes into the messenger DELIBERATELY — the text sits in the input
+ * field and the person sees it; nothing goes into the address bar.
  *
- * Экран рендерится статически (`renderToStaticMarkup`): эффекты не нужны —
- * кнопка присутствует в первом же кадре, и именно её видит человек.
+ * The screen is rendered statically (`renderToStaticMarkup`): effects are not
+ * needed — the button is in the very first frame, and that is what the person
+ * sees.
  *
- * Файл назван `.test.ts`, а не `.tsx`, намеренно: корневой `vitest.config.ts`
- * собирает только файлы с окончанием `.test.ts`, и тест в `.tsx` не
- * запускался бы вовсе — молча, что для замка хуже его отсутствия.
+ * The file is deliberately `.test.ts`, not `.tsx`: the root
+ * `vitest.config.ts` only collects files ending in `.test.ts`, and a test in
+ * `.tsx` would not run at all — silently, which is worse than having no test.
  */
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -49,10 +50,11 @@ function markup(): string {
 }
 
 /**
- * Разбор кнопки-ссылки. Порядок атрибутов и вложенные теги внутри подписи —
- * безобидные правки разметки: ревью показало, что жёсткий шаблон валит все
- * проверки с ложным «кнопки нет в разметке вовсе». Имя атрибута берётся по
- * границе, иначе `data-href` поймался бы вместо `href`.
+ * Parses the link-button. Attribute order and nested tags inside the label
+ * are harmless markup changes: a rigid pattern failed every check with a
+ * false "the button is not in the markup at all". The attribute name is
+ * matched at a boundary, otherwise `data-href` would be caught instead of
+ * `href`.
  */
 function cta(html: string): { href: string; label: string; target: string; rel: string } {
   const anchor = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].find((m) =>
@@ -94,10 +96,11 @@ describe('кнопка под расчётом в разметке', () => {
   });
 
   /**
-   * Переход в том же окне стирает расчёт: состояние живёт в памяти, возврата
-   * к своим числам у человека нет. `noreferrer` назван отдельно и целиком:
-   * именно он не даёт утечь адресу диагноста в логи принимающей стороны, а
-   * проверка вхождением принимала и мусорное значение вроде `xnoopener-nope`.
+   * Navigating in the same window erases the estimate: the state lives in
+   * memory and the person has no way back to their numbers. `noreferrer` is
+   * checked separately and as a whole token: it is what keeps the diagnostic
+   * URL out of the receiving side's logs, and a substring check also accepted
+   * a junk value such as `xnoopener-nope`.
    */
   it('открывается в новой вкладке, без доступа к открывшей странице и без Referer', () => {
     const { target, rel } = cta(markup());
@@ -108,10 +111,11 @@ describe('кнопка под расчётом в разметке', () => {
   });
 
   /**
-   * Обещание первого экрана («ничего не отправляется — считает ваш браузер»)
-   * держится на выходе в DOM, а не только в логике. Для мессенджера обратное:
-   * текст расчёта уходит НАМЕРЕННО и обязан быть на месте — иначе разговор
-   * начнётся с «расскажите о себе».
+   * The first-screen promise ("nothing is sent — your browser does the
+   * computing") must hold at the DOM output, not only in logic. For the
+   * messenger it is the opposite: the estimate text is sent DELIBERATELY and
+   * must be in place — otherwise the conversation starts with "tell us about
+   * yourself".
    */
   it('в адресе из разметки расчёт есть ровно там, где задуман', () => {
     const открытым = decodeURIComponent(cta(markup()).href);

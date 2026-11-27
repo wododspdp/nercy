@@ -1,14 +1,15 @@
 /**
- * ЗАМОК НА ССЫЛКУ «КАНАЛ АВТОРА» ПОД РАСЧЁТОМ.
+ * REGRESSION TEST FOR THE "AUTHOR'S CHANNEL" LINK BELOW THE ESTIMATE.
  *
- * 🔴 АДРЕС СВЕРЯЕТСЯ С ЛИТЕРАЛОМ, А НЕ С `COPY.channel.url`. Сверка с той же
- * константой, из которой рисуется разметка, зеленела бы при любой её подмене:
- * источник и судья совпали бы. Литерал здесь — второе, независимое место, и
- * правка адреса обязана пройти через оба осознанно.
+ * 🔴 THE URL IS COMPARED WITH A LITERAL, NOT WITH `COPY.channel.url`.
+ * Comparing with the same constant the markup is rendered from would pass for
+ * any replacement of it: the source and the judge would coincide. The literal
+ * here is a second, independent place, and a URL change must go through both
+ * deliberately.
  *
- * Экран рендерится статически, как в `result-cta.test.ts`: ссылка есть в
- * первом же кадре, и именно её видит человек. Файл — `.test.ts`, а не `.tsx`:
- * корневой `vitest.config.ts` собирает только `.test.ts`.
+ * The screen is rendered statically, as in `result-cta.test.ts`: the link is
+ * in the very first frame, and that is what the person sees. The file is
+ * `.test.ts`, not `.tsx`: the root `vitest.config.ts` only collects `.test.ts`.
  */
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -18,7 +19,7 @@ import { CURRENCIES } from '../config/estimates.js';
 import type { ScaleAnswers } from '../logic/estimate.js';
 import { ResultScreen } from './ResultScreen.js';
 
-/** Именная ссылка-приглашение канала @example_channel под диагност — и только она. */
+/** The named invite link of the @example_channel channel for the diagnostic — and only that one. */
 const CHANNEL_URL = 'https://t.me/+INVITE_CODE';
 
 const USD = CURRENCIES[0]!;
@@ -44,11 +45,11 @@ interface Anchor {
   label: string;
   target: string;
   rel: string;
-  /** позиция в разметке — для проверки порядка */
+  /** position in the markup — to check the order */
   at: number;
 }
 
-/** Все ссылки экрана. Имя атрибута — по границе: `data-href` не примется за `href`. */
+/** All links on the screen. The attribute name is matched at a boundary: `data-href` is not taken for `href`. */
 function anchors(html: string): Anchor[] {
   return [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map((m) => {
     const attrs = m[1]!;
@@ -85,8 +86,9 @@ describe('ссылка на канал автора под расчётом', ()
   });
 
   /**
-   * Первый экран обещает «ничего не отправляется». Источник уже зашит в
-   * приглашение — дописанная метка или расчёт в адресе ушли бы в чужие логи.
+   * The first screen promises "nothing is sent". The source is already built
+   * into the invite — an appended tag or the estimate in the URL would end up
+   * in someone else's logs.
    */
   it('в адресе канала нет ни параметров, ни якоря', () => {
     const url = new URL(channel(markup()).href);
@@ -104,8 +106,9 @@ describe('ссылка на канал автора под расчётом', ()
   });
 
   /**
-   * Вторичность — свойство разметки, а не только стиля: класс основной кнопки
-   * красит ссылку красным, и два равных действия делят внимание пополам.
+   * Being secondary is a property of the markup, not only of style: the primary
+   * button class paints the link red, and two equal actions split attention in
+   * half.
    */
   it('ссылка вторична: не несёт класса основной кнопки и стоит после неё', () => {
     const html = markup();

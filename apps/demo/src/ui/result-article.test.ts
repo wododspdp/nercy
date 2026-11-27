@@ -1,11 +1,11 @@
 /**
- * ЗАМОК НА ВСТАВКУ СТАТЬИ В ЭКРАН РЕЗУЛЬТАТА.
+ * REGRESSION TEST FOR THE ARTICLE INSERTION INTO THE RESULT SCREEN.
  *
- * Конфиг статей подменяется МОДУЛЕМ (`vi.mock`) только в этом файле — боевой
- * `articles.ts` остаётся пустым. Без этого замка удаление `<ArticleLink>` из
- * `ResultScreen` не уронило бы ни одного теста: при пустом конфиге блока нет
- * и так. Сцена «пустой конфиг → блока нет» на самом экране — в
- * `result-article-empty.test.ts`.
+ * The article config is replaced as a MODULE (`vi.mock`) in this file only —
+ * the production `articles.ts` stays empty. Without this test, removing
+ * `<ArticleLink>` from `ResultScreen` would not fail a single test: with an
+ * empty config there is no block anyway. The "empty config → no block"
+ * scenario on the screen itself is in `result-article-empty.test.ts`.
  */
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';

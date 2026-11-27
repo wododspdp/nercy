@@ -1,16 +1,18 @@
 /**
- * ЗАМКИ НА МЕСТА ВЫЗОВА: корень `Diagnostic` и кнопка «Переслать» — в работе.
+ * REGRESSION TESTS FOR CALL SITES: the `Diagnostic` root and the "Forward"
+ * button in action.
  *
- * Аудит 24.09 оставил выжившие мутации ровно там, где чистые функции уже
- * заперты, а место их вызова — нет: `withResult: seenResult` → `true` и
- * `href` без `#` не краснили ничего (урок «замок на функцию ≠ замок на фичу»).
+ * Mutations survived exactly where the pure functions were already locked but
+ * their call site was not: `withResult: seenResult` → `true` and an `href`
+ * without `#` failed nothing (a test on a function is not a test on the
+ * feature).
  *
- * DOM в репо нет, поэтому здесь — крошечная среда хуков вместо React: те же
- * правила (состояние по порядку вызова, эффект по смене зависимостей), корень
- * вызывается как функция, а дочерние экраны остаются элементами, у которых
- * замок берёт НАСТОЯЩИЕ обработчики из props и нажимает их. Адрес пишет
- * подменный `history.replaceState`, который, как браузер, бросает
- * SecurityError при попытке увести адрес на чужой origin.
+ * The repo has no DOM, so a tiny hooks environment stands in for React: the
+ * same rules (state by call order, effects on dependency change), the root is
+ * called as a function, and child screens remain elements from whose props
+ * the test takes the REAL handlers and invokes them. The URL is written by a
+ * fake `history.replaceState` which, like a browser, throws SecurityError on
+ * an attempt to move the URL to a foreign origin.
  */
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -70,7 +72,7 @@ const { refineChoices } = await import('../logic/result-link.js');
 
 const ORIGIN = 'https://diagnost.example.com';
 
-/** Подменный браузер: адрес, `replaceState` с проверкой origin, журнал записей. */
+/** Fake browser: URL, `replaceState` with an origin check, a log of writes. */
 function installWindow(href: string): { writes: string[]; loc: URL } {
   const loc = new URL(href);
   const writes: string[] = [];
@@ -100,7 +102,7 @@ function installWindow(href: string): { writes: string[]; loc: URL } {
   return { writes, loc };
 }
 
-/** Один «рендер»: корень → эффекты → повтор, пока состояние меняется. */
+/** One "render": root → effects → repeat while the state keeps changing. */
 function render<P>(component: (p: P) => ReactNode, props: P): ReactNode {
   let tree: ReactNode = null;
   for (let pass = 0; pass < 20; pass++) {
@@ -165,12 +167,12 @@ afterEach(() => {
   Object.defineProperty(globalThis, 'navigator', { value: saved.navigator, configurable: true, writable: true });
 });
 
-/** Смонтировать корень заново (новая вкладка) по адресу. */
+/** Mount the root afresh (a new tab) at the given URL. */
 function mount(href: string): { tree: () => ReactNode; writes: string[]; loc: URL } {
   hooks.slots = [];
   hooks.effects = [];
   const w = installWindow(href);
-  // первый кадр и эффекты монтирования: здесь `?pain=` уезжает во фрагмент
+  // first frame and mount effects: this is where `?pain=` moves into the fragment
   render(Diagnostic, {});
   return {
     tree: () => render(Diagnostic, {}),
@@ -242,11 +244,11 @@ describe('режим получателя: место вызова в Diagnostic
     expect(findByType(tree, ResultScreen)).toBeNull();
     const s = propsOf<{ selected: string[] }>(tree, SymptomsScreen);
     expect(s.selected).toEqual([]);
-    // от нашего в адресе ничего; чужие метки и чужой якорь — при человеке
+    // nothing of ours is left in the URL; foreign tags and a foreign anchor stay with the person
     expect(m.loc.search).toBe('?utm_source=yt');
     expect(m.loc.hash).toBe('#x=1');
-    // и пройдя заново, он уже не «получатель» — даже не тронув ни одной
-    // галочки (галочка сама сняла бы режим и заслонила бы сброс в `restart`)
+    // and after going through again they are no longer a "recipient" — even without
+    // touching a single checkbox (a checkbox would clear the mode itself and mask the reset in `restart`)
     propsOf<SymptomsProps>(tree, SymptomsScreen).onNext();
     propsOf<ScaleProps>(m.tree(), ScaleScreen).onNext();
     expect(propsOf<ResultProps>(m.tree(), ResultScreen).received).toBeNull();

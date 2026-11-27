@@ -1,14 +1,14 @@
 /**
- * ПАНЕЛЬ УЗЛА: «что это значит для вас».
+ * NODE PANEL: "what this means for you".
  *
- * 🔴 ТЕКСТ СОБИРАЕТСЯ ИЗ ФОРМУЛИРОВОК ВЫБРАННЫХ СИМПТОМОВ, а не из описания
- * узла. Генерик вида «у вас проблемы с процессами» здесь невозможен
- * конструкцией: для зажжённого узла показывается `meaning` того симптома,
- * который его зажёг — словами человека, от второго лица.
+ * 🔴 THE TEXT IS BUILT FROM THE WORDING OF THE SELECTED SYMPTOMS, not from
+ * the node description. A generic "you have process problems" is impossible
+ * by construction: a lit node shows the `meaning` of the symptom that lit
+ * it — in the person's own words, in the second person.
  *
- * Три состояния узла — три разных текста: сам болит / подтянут каскадом /
- * спокоен. Смешивать нельзя: «подтянуто следом» это прогноз, а не жалоба, и
- * выдавать его за жалобу — врать.
+ * Three node states — three different texts: hurts itself / pulled in by the
+ * cascade / calm. They must not be mixed: "pulled in" is a forecast, not a
+ * complaint, and presenting it as a complaint would be a lie.
  */
 import { COPY } from '../config/copy.js';
 import { nodeById } from '../config/template-tree.js';
@@ -26,7 +26,7 @@ export function NodeSheet({ nodeId, diagnosis, mode }: NodeSheetProps): JSX.Elem
   if (!node) return null;
   const hit = diagnosis.byId.get(nodeId);
 
-  // здоровый режим и незадетые узлы говорят одно и то же: как выглядит норма
+  // healthy mode and unaffected nodes say the same thing: what normal looks like
   if (mode === 'healthy' || !hit) {
     return (
       <div className="sheet">
