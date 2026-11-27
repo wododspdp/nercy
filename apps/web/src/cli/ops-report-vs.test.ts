@@ -1,6 +1,6 @@
 /**
- * Б-40: `ops report --vs вариант.json` — отчёт на 1 стр. говорит «решение держится, если …»: вердикт и переворот вердикта
- * — те же, что у `ops compare <база> <вариант>` (тот же путь `opsCompare`, бит-в-бит), без --vs отчёт прежний.
+ * `ops report --vs variant.json` — the one-page report says "the decision holds if …": the verdict and its flip are
+ * the same as in `ops compare <base> <variant>` (same `opsCompare` path, bit for bit); without --vs the report is unchanged.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,8 +15,8 @@ import { opsMain, parseOpsArgs, type OpsRunArgs } from './ops-run.js';
 import { exportSandbox, SANDBOX_SINK, type SandboxNet } from '../logic/sandbox.js';
 
 /*
- * Сцена переворота (та же, что в robustness.test): база — один быстрый мастер (τ = 1), вариант — два медленных (τ = 1,7).
- * При малом потоке вариант ХУЖЕ, при большом — ЛУЧШЕ. Поток — допущение с вилкой 0,2…0,9: решение держится не везде.
+ * Flip scene (the same as in robustness.test): base — one fast worker (τ = 1), variant — two slow ones (τ = 1.7).
+ * At low flow the variant is WORSE, at high flow BETTER. The flow is an assumption with range 0.2…0.9: the decision does not hold everywhere.
  */
 const mm = (servers: number, tau: number): SandboxNet => ({
   source: { lambda: 0.3, cv: 1, route: 'S1' },
@@ -39,7 +39,7 @@ describe('Б-40: ops report --vs', () => {
     const d = doc.result!.decision!;
     const { metric: _m, ...rest } = RUN;
     const cmp = await opsCompare([{ text: BASE, file: 'base.json' }, { text: VAR, file: 'var.json' }], { ...rest, metric: 'leadMean' });
-    // бит-в-бит с ops compare: строка варианта, переворот, порог существенности
+    // bit-for-bit with ops compare: variant row, flip, materiality threshold
     expect(JSON.stringify(d)).toBe(JSON.stringify(reportDecisionOf(cmp.result!)));
     expect(d.row).toEqual(cmp.result!.rows[1]);
     expect(d.robustness).toEqual(cmp.result!.robustness);
@@ -48,18 +48,18 @@ describe('Б-40: ops report --vs', () => {
     expect(d.robustness.holds).toBe(false);
     expect(doc.meta).toMatchObject({ tool: 'ops report', vs: 'var.json', metric: 'leadMean' });
     const md = doc.result!.markdown;
-    // раздел «Решение» — вердикт сравнения словами (а не «карточка решения не собрана»)
+    // the decision section is the comparison verdict in words (not "decision card not built")
     expect(md).not.toContain('Карточка решения не собрана');
     expect(md).toContain('- Рекомендация: оставить «base.json» (вариант хуже).');
     expect(md).toMatch(/- «var\.json» против «base\.json» по метрике «[^»]+» \([^)]+\): хуже — база [\d.]+, вариант [\d.]+, разность [\d.]+ \(интервал разности [\d.]+…[\d.]+\); порог существенности 5 % от базы/);
-    // «держится, если …» — порог переворота по вилке потока
+    // "holds if …" — the flip threshold over the flow range
     const holds = doc.result!.sections.find((s) => s.title === 'На чём держится вывод')!.lines;
     expect(holds[0]).toBe(`${d.robustness.headline}.`);
     expect(holds[0]).toMatch(/^Вывод держится, если source\.lambda ≤ [\d.]+/);
     expect(holds[holds.length - 1]).toBe(`Итог модели (база без варианта): ${doc.result!.robustness!.headline}.`);
     const measure = doc.result!.sections.find((s) => s.title === 'Что измерить дальше')!.lines;
-    // U3-П1 (Б-700): было — эвристика Б-42 («1. source.lambda (условно, вилка 0.2…0.9): переворачивает вердикт»);
-    // стало — ценность информации по решению (как ops readiness --voi), первым мерить — то же число
+    // "what to measure next" uses value of information for the decision (as ops readiness --voi) rather than a
+    // swing heuristic; the number to measure first is the same
     expect(measure[0]).toBe('По решению (ценность информации, как ops readiness --voi):');
     expect(measure).toContain('Мерить первым: source.lambda');
     expect(check(asWritten(doc)), ajv.errorsText(check.errors)).toBe(true);

@@ -1,8 +1,8 @@
 /**
- * U2-П6 — `ops report --onepager` из настоящего прогона: тест-утечка по ВСЕМ кейсам docs/cases/* (внутренние id, имена
- * из модели, термины стоп-листа — ни в Markdown, ни в напечатанном HTML; фильтру не пришлось снимать ни одной строки),
- * варианты — тем же сравнением, что `ops compare` (вердикт бит-в-бит), прогнозы — из `ops forecast record`, обвязка CLI
- * (файлы, конверт по схеме, разбор аргументов).
+ * `ops report --onepager` from a real run: a leak test over ALL docs/cases/* cases (internal ids, names from the
+ * model, stop-list terms — neither in Markdown nor in the printed HTML; the filter did not have to drop a single
+ * line), variants — by the same comparison as `ops compare` (verdict bit for bit), forecasts — from `ops forecast
+ * record`, CLI plumbing (files, envelope per schema, argument parsing).
  */
 import { describe, it, expect } from 'vitest';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -24,7 +24,7 @@ const check = ajv.compile(JSON.parse(readFileSync(join(CONTRACT, 'output.schema.
 const W = { replications: 2, seed: 1, warmup: 100, horizon: 1500 };
 const args = (net: string, extra: Partial<OnePagerArgs> = {}): OnePagerArgs => ({ net, vs: [], out: '-', ...W, ...extra });
 
-/** модели кейсов: JSON в корне каталога кейса, если это пакет или сеть */
+/** case models: JSON in the root of the case directory if it is a package or a network */
 function caseModels(): Array<{ dir: string; file: string; text: string }> {
   const out: Array<{ dir: string; file: string; text: string }> = [];
   for (const dir of readdirSync(CASES, { withFileTypes: true })) {
@@ -33,7 +33,7 @@ function caseModels(): Array<{ dir: string; file: string; text: string }> {
       if (!f.endsWith('.json')) continue;
       const text = readFileSync(join(CASES, dir.name, f), 'utf8');
       const kind = (JSON.parse(text) as { kind?: string }).kind;
-      // Б-800: sales-team/net-wait — даже `ops run` (окно 120) не укладывается в минуты; модель кейса покрыта остальными сетями
+      // sales-team/net-wait — even `ops run` (window 120) does not finish within minutes; the case model is covered by the other networks
       if (dir.name === 'sales-team' && f === 'net-wait.json') continue;
       if (kind === 'ops-architect/model-package' || kind === 'ops-architect/sandbox-net') out.push({ dir: dir.name, file: join(CASES, dir.name, f), text });
     }
@@ -41,7 +41,7 @@ function caseModels(): Array<{ dir: string; file: string; text: string }> {
   return out;
 }
 
-/** Утечки страницы: Markdown (без экранирования разметки) и видимый текст HTML; имена из модели — ещё и подстрокой. */
+/** Page leaks: Markdown (without markup escaping) and visible HTML text; names from the model — also as a substring. */
 function pageLeaks(md: string, html: string, nets: SandboxNet[]): string[] {
   const ctx = leakContext(nets);
   const out: string[] = [];
@@ -60,9 +60,9 @@ describe('🔴 U2-П6: тест-утечка по всем кейсам', () => 
     const okDirs = new Set<string>();
     const problems: string[] = [];
     for (const m of models) {
-      // окно — не больше ~6000 приходов на повтор (net-wait of the sales-team case: 57 заявок за единицу времени — 85 тыс. за 1500)
+      // window — at most ~6000 arrivals per replication (net-wait of the sales-team case: 57 jobs per time unit — 85k per 1500)
       const lam = (() => { const l0 = loadNet(m.text); return Array.isArray(l0) ? 0 : Number(l0.net.source?.lambda ?? 0); })();
-      const horizon = lam > 4 ? Math.max(120, Math.round(6000 / lam)) : W.horizon; // наблюдать ≥ 100 единиц — иначе честный отказ E_ARGS
+      const horizon = lam > 4 ? Math.max(120, Math.round(6000 / lam)) : W.horizon; // observe ≥ 100 units — otherwise an honest E_ARGS refusal
       const doc = await opsOnePager({ text: m.text, file: m.file }, [], args(m.file, { horizon, warmup: Math.min(W.warmup, Math.round(horizon / 15)) }));
       if (doc.status !== 'ok') { problems.push(`${m.dir}/${m.file.split(/[\\/]/).pop()}: ${doc.status} ${doc.errors.map((e) => e.code).join(',')}`); continue; }
       okDirs.add(m.dir);
@@ -75,7 +75,7 @@ describe('🔴 U2-П6: тест-утечка по всем кейсам', () => 
       expect(r.sections.map((s) => s.title)).toEqual(['Что болит', 'Что предлагаем', 'На чём держится', 'Что проверим']);
       expect(check(JSON.parse(JSON.stringify(doc))), JSON.stringify(check.errors)).toBe(true);
     }
-    // отказ линтера (перегруз) — честный отказ, но у каждого кейса хотя бы одна модель даёт страницу
+    // a linter refusal (overload) is an honest refusal, but every case has at least one model that yields a page
     expect([...dirs].filter((d) => !okDirs.has(d)), problems.join('\n')).toEqual([]);
   }, 1_800_000);
 
@@ -88,13 +88,13 @@ describe('🔴 U2-П6: тест-утечка по всем кейсам', () => 
     for (const [b, vs] of sets) {
       const base = { text: readFileSync(join(CASES, b), 'utf8'), file: join(CASES, b) };
       const variants = vs.map((v) => ({ text: readFileSync(join(CASES, v), 'utf8'), file: join(CASES, v) }));
-      const doc = await opsOnePager(base, variants, args(base.file, { vs: variants.map((v) => ({ file: v.file })), voiBudget: 0 }) /* VOI — в ops-onepager-voi.test (здесь вердикты и утечки) */);
+      const doc = await opsOnePager(base, variants, args(base.file, { vs: variants.map((v) => ({ file: v.file })), voiBudget: 0 }) /* VOI is covered in ops-onepager-voi.test (verdicts and leaks here) */);
       expect(doc.status, `${b}: ${JSON.stringify(doc.errors)}`).toBe('ok');
       const r = doc.result!;
       const nets = [base, ...variants].map((x) => (loadNet(x.text) as { net: SandboxNet }).net);
       expect(r.dropped, JSON.stringify(r.dropped)).toEqual([]);
       expect(pageLeaks(r.markdown, r.html, nets), b).toEqual([]);
-      // тот же вердикт, что ops compare с теми же R, сидом, окном
+      // the same verdict as ops compare with the same R, seed, window
       const cmp = await opsCompare([base, ...variants], { net: base.file, out: '-', full: false, ...W, metric: 'leadP95' });
       expect(r.options.map((o) => o.verdict)).toEqual(cmp.result!.rows.slice(1).map((x) => x.verdict));
       const offer = r.sections.find((s) => s.title === 'Что предлагаем')!.lines;
@@ -104,7 +104,7 @@ describe('🔴 U2-П6: тест-утечка по всем кейсам', () => 
   }, 1_800_000);
 });
 
-/* ── маленькая модель: имена, деньги, прогнозы, обвязка ─────────────────── */
+/* ── small model: names, money, forecasts, plumbing ─────────────────────── */
 
 const SMALL: SandboxNet = {
   source: { lambda: 0.8, cv: 1, route: 'S1', patienceMean: 3 },
@@ -165,11 +165,11 @@ describe('U2-П6: страница из настоящего прогона', ()
       expect(readFileSync(md, 'utf8')).toBe(env.result.markdown);
       expect(readFileSync(html, 'utf8')).toBe(env.result.html);
       expect(readFileSync(html, 'utf8')).toMatch(/^<!doctype html>/);
-      // без флага — отчёт аналитика (другой инструмент в конверте)
+      // without the flag — the analyst report (another tool in the envelope)
       const out2 = join(dir, 'env2.json');
       expect(await opsMain(['report', f, '--out', out2, '--R', '2', '--seed', '3', '--warmup', '50', '--horizon', '1050'], () => {})).toBe(0);
       expect((JSON.parse(readFileSync(out2, 'utf8')) as { meta: { tool: string } }).meta.tool).toBe('ops report');
-      // ошибка аргументов — код 2, файлов страницы нет
+      // argument error — code 2, no page files
       const md3 = join(dir, 'x.md');
       expect(await opsMain(['report', f, '--onepager', '--names', '--md', md3], () => {}, () => {})).toBe(2);
       expect(existsSync(md3)).toBe(false);
@@ -198,7 +198,7 @@ describe('U2-П6: разбор аргументов и названия вари
     expect(variantName({}, pkg('Ночная смена'), 'База', 1)).toEqual({ name: 'Ночная смена', fromFile: true });
     expect(variantName({}, pkg('База', 'рычаг «hire» (Четвёртый механик 9–18), цена 1'), 'База', 1)).toEqual({ name: 'Четвёртый механик 9–18', fromFile: true });
     expect(variantName({}, pkg('База'), 'База', 3)).toEqual({ name: 'Вариант 3', fromFile: false });
-    // следа нет (рычаг смен) — id рычага базы словом в имени файла
+    // no trace (a shift lever) — the base lever id as a word in the file name
     const lv = [{ id: 'late_shift', label: 'Смена до 21:00' }, { id: 'shift', label: 'Другое' }];
     expect(variantName({ file: 'out/variant-late_shift.json' }, pkg('База'), 'База', 2, lv)).toEqual({ name: 'Смена до 21:00', fromFile: true });
     expect(variantName({ file: 'out/v.json' }, pkg('База'), 'База', 2, lv)).toEqual({ name: 'Вариант 2', fromFile: false });

@@ -1,9 +1,9 @@
 /**
- * U3-П3 (этап 8): `ops risks` — риски на узле, цена хаоса, риск-события. Вход — настоящие модели кейсов docs/cases
- * (клиника, автосервис, склад, производство) и M/G/1 конструктора (`defaultSandboxNet`) — сверка цены хаоса с
- * Поллачеком–Хинчиным (движок против теории, не код сам с собой).
+ * `ops risks` — risks per node, price of chaos, risk events. The input is real docs/cases models (clinic, car
+ * service, warehouse, manufacturing) and the designer's M/G/1 (`defaultSandboxNet`) — the price of chaos is checked
+ * against Pollaczek–Khinchine (engine versus theory, not code against itself).
  *
- * Запуск: npx vitest run apps/web/src/cli/ops-risks.test.ts --minWorkers=1 --maxWorkers=1
+ * Run: npx vitest run apps/web/src/cli/ops-risks.test.ts --minWorkers=1 --maxWorkers=1
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -39,7 +39,7 @@ describe('U3-П3: ops risks — клиника (профиль, цены ожи�
     expect(check(a.env), JSON.stringify(check.errors?.slice(0, 3))).toBe(true);
     expect(a.env.meta).toMatchObject({ tool: 'ops risks', seed: 1, replications: 4, samples: 4, worlds: 4 });
     expect(r.priced).toBe(true);
-    // вилок-меток нет — всё разыгранное — допущение ±25 %, и это сказано
+    // no range marks — everything sampled is a ±25 % assumption, and that is said
     expect(r.ranged.length).toBeGreaterThan(0);
     expect(r.ranged.every((x) => x.basis === 'default' && x.hi <= x.value * 1.25 + 1e-9)).toBe(true);
     expect(r.text.join('\n')).toMatch(/ДОПУЩЕНИЕ ±25 %/);
@@ -49,7 +49,7 @@ describe('U3-П3: ops risks — клиника (профиль, цены ожи�
     expect(steps.length).toBe(6);
     for (const s of steps) {
       const pool = s.id === 'REG' || s.id === 'THER' || s.id === 'DRAW' || s.id === 'PAY';
-      // у шага пула загрузки шага нет — она у людей (ниже)
+      // a pool step has no step utilisation — the people have it (below)
       if (pool) expect(s.metrics.util).toBeUndefined();
       for (const m of pool ? ['wait', 'queue', 'money'] as const : ['wait', 'queue', 'util', 'money'] as const) {
         const sc = s.metrics[m];
@@ -61,13 +61,13 @@ describe('U3-П3: ops risks — клиника (профиль, цены ожи�
         if (sc!.inputShare !== null) { expect(sc!.inputShare).toBeGreaterThanOrEqual(0); expect(sc!.inputShare).toBeLessThanOrEqual(1); }
       }
     }
-    // люди пула и кабинет — загрузка
+    // pool people and the room — utilisation
     expect(r.nodes.some((x) => x.kind === 'person' && x.metrics.util !== undefined)).toBe(true);
     expect(r.nodes.some((x) => x.kind === 'asset' && x.metrics.util !== undefined)).toBe(true);
   });
   it('цена хаоса — в деньгах, по убыванию выигрыша; cv узла и откуда он', () => {
     expect(r.chaos!.metric).toBe('money');
-    // значимый выигрыш — выше «в шуме»; внутри групп — по убыванию среднего
+    // a significant gain ranks above "within noise"; within groups — by descending mean
     const ok = r.chaos!.byNode.filter((x) => x.gain !== null);
     const sig = ok.map((x) => x.gain!.significant && x.gain!.lo > 0);
     expect(sig).toEqual([...sig].sort((x, y) => Number(y) - Number(x)));
@@ -113,7 +113,7 @@ describe('U3-П3: события и двойники на других кейс�
     const p = manu.env.result.events.find((e: any) => e.kind === 'peaks');
     expect(p.refused).toMatch(/совпал с моделью/);
     expect(manu.env.result.events.find((e: any) => e.kind === 'failure')).toBeDefined();
-    // --samples 0 — мир один: доли «от вилок» нет
+    // --samples 0 — one world: there is no "from ranges" share
     expect(manu.env.result.worlds).toBe(1);
     for (const n of manu.env.result.nodes) for (const m of Object.values(n.metrics) as any[]) expect(m.inputShare).toBeNull();
   });
@@ -135,9 +135,9 @@ describe('U3-П3: цена хаоса против теории (M/G/1, Полл
     expect(s.gainOwnWait!.mean).toBeGreaterThan(1.7);
     expect(s.gainOwnWait!.mean).toBeLessThan(2.3);
     expect(s.gainOwnWait!.significant).toBe(true);
-    // приход тоже узел хаоса (cv 1, без профиля)
+    // arrivals are a chaos node too (cv 1, no profile)
     expect(r.chaos!.byNode.map((x) => x.id).sort()).toEqual(['S1', 'source']);
-    // деньги не заданы — метрика — среднее время прохода
+    // no money set — the metric is mean lead time
     expect(r.chaos!.metric).toBe('leadMean');
   });
   it('уменьшить разброс вдвое (--cv-factor 0.5): выигрыш ≈ 1.5 (= 4 − 2.5)', () => {
@@ -168,7 +168,7 @@ describe('U3-П3: двойники и статистика — по кирпич
     expect(t.stations[0]!.serviceCv).toBe(0);
     expect(t.stations[0]!.shape).toBeUndefined();
     expect(t.source.cv).toBe(0);
-    expect(n.stations[0]!.serviceCv).toBe(0.7); // исходная сеть не тронута
+    expect(n.stations[0]!.serviceCv).toBe(0.7); // the source network is untouched
     const q: SandboxNet = { ...defaultSandboxNet(), stations: [{ ...defaultSandboxNet().stations[0]!, shape: 'quantiles', serviceQuantiles: [[0, 0.5], [1, 1.5]] }] };
     expect(lessChaos(q, chaosNodes(q), 0.5)).toMatch(/по квантилям/);
     const q0 = lessChaos(q, chaosNodes(q), 0) as SandboxNet;
@@ -202,7 +202,7 @@ describe('U3-П3: двойники и статистика — по кирпич
     expect(one.worst.value).toBeCloseTo(4.6, 10);
     const two = nodeScenario([[1, 1.1], [5, 5.1]], 1, 'x')!;
     expect(two.inputShare!).toBeGreaterThan(0.9);
-    // средние миров расходятся ровно на шум повторов (vb = σ²/n) — доля от вилок 0, а не vb/(vb + σ²) = 0,2
+    // world means differ exactly by replication noise (vb = σ²/n) — the share from ranges is 0, not vb/(vb + σ²) = 0.2
     expect(nodeScenario([[0, 2], [1, 3]], 1, 'x')!.inputShare).toBe(0);
   });
 });
@@ -222,12 +222,12 @@ describe('U3-П3: ревью — неявки со связностью, сво�
     expect(e.gain).not.toBeNull();
   });
   it('мир — свой сид: при почти нулевой вилке интервал худшего НЕ схлопывается (шум повторов переигран)', () => {
-    // вилка ±0,1 % — миры почти одинаковы; на общем сиде все миры дали бы одни и те же окна, и бутстрэп по мирам — точку
+    // a ±0.1 % range — worlds are almost identical; with a shared seed all worlds would give the same windows and a bootstrap over worlds — a point
     const r = nodeRisks(defaultSandboxNet(), { seed: 3, R: 4, warmup: 100, horizon: 1100, samples: 8, defaultRel: 0.001, chaos: false, events: false }) as NodeRisksReport;
     const w = r.nodes.find((x) => x.id === 'S1')!.metrics.wait!;
     expect(r.worlds).toBe(8);
     expect(num(w.worst.hi) - num(w.worst.lo)).toBeGreaterThan(0.05 * w.worst.value);
-    // шум повторов, а не вилки: доля «от вилок» мала
+    // replication noise, not ranges: the "from ranges" share is small
     expect(w.inputShare!).toBeLessThan(0.4);
   });
   it('flatProfile: after hold — null (ровный двойник поменял бы объём хвоста)', () => {

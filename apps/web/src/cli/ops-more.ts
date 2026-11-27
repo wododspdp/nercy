@@ -1,20 +1,20 @@
 /**
- * П1 шаг 1.5 — команды агента поверх готовой логики (план docs/plans/01-contract.md):
+ * Agent commands on top of existing logic:
  *
- *   ops explain   <net>            — затор, причины ожидания долями, сильнейший рычаг (числа «Сводки» и торнадо)
- *   ops compare   <база> <вариант>… — сравнение вариантов (`compare-auto`, как вкладка «Сравнение»)
- *   ops diff      <a> <b>          — что изменилось между моделями (`versions.semanticDiff`) и какие узлы задеты
- *   ops report    <net>            — отчёт на страницу (`onepager`) — Markdown внутри JSON
- *   ops readiness <net>            — готовность чисел и правило «минимум для уверенного ответа»
+ *   ops explain   <net>            — bottleneck, wait causes as shares, strongest lever (numbers of the summary and tornado)
+ *   ops compare   <base> <variant>… — variant comparison (`compare-auto`, like the comparison tab)
+ *   ops diff      <a> <b>          — what changed between models (`versions.semanticDiff`) and which nodes are affected
+ *   ops report    <net>            — one-page report (`onepager`) — Markdown inside JSON
+ *   ops readiness <net>            — readiness of numbers and the "minimum for a confident answer" rule
  *
- * Конверт у всех пяти один (Б-12): `{status, code, meta, errors[], warnings[], result?}`; `status` —
- * ok / invalid (вход отклонён: форма, линтер) / refused (вход годен, но посчитать нельзя) / error (аргументы, запись).
- * Код выхода = `code`: 0 ok, 1 invalid|refused, 2 аргументы, 3 не записан результат.
- * Логика не копируется: каждая команда зовёт те же функции, что экран.
+ * All five share one envelope: `{status, code, meta, errors[], warnings[], result?}`; `status` is
+ * ok / invalid (input rejected: shape, linter) / refused (input valid but cannot compute) / error (arguments, writing).
+ * Exit code = `code`: 0 ok, 1 invalid|refused, 2 arguments, 3 result not written.
+ * Logic is not duplicated: every command calls the same functions as the UI.
  */
 import { basename } from 'node:path';
 import { useSandboxStore, SANDBOX_DEFAULTS } from '../sandbox-store.js';
-import { cliRepExecutor } from '../logic/replicate-hook.js'; // U3-П12 (Б-845): было syncExecutor — тот же без пула
+import { cliRepExecutor } from '../logic/replicate-hook.js'; // same as a sync executor when there is no pool
 import { canonicalJson, hashNetwork } from '@ops/core';
 import { importSandbox, exportSandbox, sourceRoute, toNetworkCfg, estimateEventCount, SANDBOX_EXPORT_KIND, type SandboxNet } from '../logic/sandbox.js';
 import { runHeadline } from '../logic/run-headline.js';
@@ -22,7 +22,7 @@ import { waitSums, timeShares, type HeadlineLine, type TimeShare } from '../logi
 import { tornadoTop, tornadoRowText, type TornadoEntry } from '../logic/sensitivity.js';
 import { compareRobustness, numWord, robustnessLines, verdictFlips, verdictWord, type Robustness } from '../logic/robustness.js';
 import { autoCompare } from '../logic/compare-auto.js';
-import { compareCost, compareCostLine } from '../logic/compare-cost.js'; // U2-П8 (Б-840)
+import { compareCost, compareCostLine } from '../logic/compare-cost.js';
 import { directionVariants, directionVerdict, DIRECTION_LABEL, type DirectionId } from '../logic/directions.js';
 import { SCENARIO_METRICS, metricInCurrency, scenarioMetric, type CompareMetricId, type ScenarioSpec } from '../logic/scenarios.js';
 import { takeSnapshot, semanticDiff, diffSummary, type SemanticDiff } from '../logic/versions.js';
@@ -33,34 +33,33 @@ import { originOf } from '../logic/origin.js';
 import { COMPARE_MIN_EFFECT_PCT, materialVerdict } from '../logic/materiality.js';
 import type { MaterialVerdict } from '../logic/scenarios.js';
 import { TAG_LABEL, type ParamTag } from '../logic/param-marks.js';
-import { paramValue } from '../logic/param-marks.js'; // U3-П2
-import { tagOf } from '../logic/origin.js'; // U3-П2
+import { paramValue } from '../logic/param-marks.js';
+import { tagOf } from '../logic/origin.js';
 import { unmigrate, PACKAGE_KIND, type ModelPackage } from '../contract/migrate.js';
 import { lintPackage, lintHint, type LintIssue } from '../contract/lint.js';
 import { opsRunScene, opsOptimizeRun, type OpsRunArgs } from './ops-run.js';
 import type { LeverCard } from '../logic/lever-card.js';
 import { reportLeversSection } from '../logic/report-levers.js';
-// U2-П7 (Б-823)
 import { LOSS_MATERIAL_PP, isSurvivorMetric, lossWarning, verdictWithLosses, type LossDelta, type VerdictWithLosses } from '../logic/compare-losses.js';
-import { scenarioReport, parseTagMetric, netTags } from '../logic/scenarios.js'; // U3-П7 (Б-824): + метка выхода
+import { scenarioReport, parseTagMetric, netTags } from '../logic/scenarios.js'; // + exit tag
 import { visitLogCsvAll } from '../logic/org-view.js';
 import { departmentSections, departmentsAndMotivation, labelsSection, modelRobustnessOf, presenceGapRun, presenceGapSection, reportLabels, reportLabelsFor, reportWho, sectionMarkdown, type ReportLabel } from '../logic/report-sections.js';
-/** Б-20/Б-44/Б-205: метки, устойчивость, отделы и мотивация — в logic/report-sections.ts (общие с панелью «Отчёт»); прежний импорт отсюда работает */
+/** marks, robustness, departments and incentives live in logic/report-sections.ts (shared with the report panel); re-exported for existing imports */
 export { reportLabels, labelsSection, type ReportLabel };
-// U3-П1 (этап 7): деньги с интервалом и источником, «держится на одном допущении»
+// money with an interval and a source, "rests on a single assumption"
 import { singleOfCompare, type SingleAssumption } from '../logic/single-assumption.js';
 import { moneyTrust, moneyTrustLines, type MoneyTrust } from '../logic/money-trust.js';
 import { valueOfInformation, type VoiReport } from '../logic/voi.js';
-import { economicsOf } from '../logic/economics.js'; // U3-П1
+import { economicsOf } from '../logic/economics.js';
 import { hasDepartments, departmentsRun, type DepartmentsResult } from '../logic/departments.js';
 import { motivationFromDepartments, motivationWarnings, type MotivationResult, type PresenceGapResult } from '../logic/motivation.js';
 
-/* ── конверт (Б-12: вынесен в envelope.ts — общий со старыми командами) ── */
+/* ── envelope (lives in envelope.ts, shared with the older commands) ── */
 
 import { envelope, opsMeta, issue, warnIssue, fromRunRefusal, type OpsIssue, type OpsDoc } from './envelope.js';
 export { envelope, opsMeta, issue, fromRunRefusal, type OpsStatus, type OpsIssue, type OpsDoc } from './envelope.js';
 
-/** Сеть из файла: пакет 1.0 — через `unmigrate`, файл конструктора 0.x — как есть. Ошибка — L000 / E_MODEL. */
+/** Network from a file: a 1.0 package — via `unmigrate`, a 0.x designer file — as is. Error — L000 / E_MODEL. */
 export function loadNet(text: string): { net: SandboxNet; positions: Record<string, { x: number; y: number }>; input: 'package' | 'sandbox-net-0.x' } | OpsIssue[] {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return [issue('L000_SHAPE', 'это не JSON (синтаксическая ошибка разбора)')]; }
@@ -87,75 +86,76 @@ const runWant = (a: OpsRunArgs) => ({
 export interface ExplainLever {
   paramId: string;
   label: string;
-  /** безразмерная эластичность (Δитог/итог на Δпараметр/параметр) и её SE по парным разностям */
+  /** dimensionless elasticity (Δoutcome/outcome per Δparameter/parameter) and its SE from paired differences */
   elasticity: number;
   elasticitySe: number;
-  /** размах итога между плечами (единицы метрики) */
+  /** outcome swing between the arms (metric units) */
   swing: number;
   significant: boolean;
-  /** плечи — по вилке метки (а не ±10%) */
+  /** arms follow the mark's range (not ±10%) */
   byRange: boolean;
-  /** строка торнадо — тот же текст, что во вкладке «Чувствительность» */
+  /** tornado row — the same text as in the sensitivity tab */
   text: string;
 }
 
 export interface ExplainResult {
-  /** узкое место — то же, что «Затор» в «Сводке» (`agreement.bySeries`) */
+  /** bottleneck — the same as in the summary (`agreement.bySeries`) */
   bottleneck: { id: string; label: string | null; rho: number | null; sharedPool: boolean } | null;
-  /** доли причин во всём ожидании (вес — Lq шага), сумма = 1; null — причины не замерялись */
+  /** shares of causes in the total wait (weight — step Lq), sum = 1; null — causes were not measured */
   waitCauses: { offShift: number; busy: number; blocked: number; other: number; asset?: number } | null;
-  /** строки «Сводки» — дословно */
+  /** summary rows — verbatim */
   headline: HeadlineLine[];
   unitKnown: boolean;
-  /** сильнейший рычаг: первый ЗНАЧИМЫЙ в торнадо (`tornadoTop`); null — значимых нет или торнадо не считали */
+  /** strongest lever: the first SIGNIFICANT one in the tornado (`tornadoTop`); null — none significant or no tornado */
   lever: ExplainLever | null;
-  /** все рычаги торнадо по рангу (не больше 16) */
+  /** all tornado levers by rank (at most 16) */
   levers: ExplainLever[];
   tornado: { metric: string; shift: number; seed: number; R: number; runs: number; refusal?: string } | null;
   /**
-   * П3: «вывод держится, если …; измерить первым: …» — торнадо по вилкам + разброс входа (вложенный Монте-Карло);
-   * `measureFirst` — пути чисел как в `parameters[]` пакета (экспорт для Сборщика). null — торнадо не считали.
+   * "The conclusion holds if …; measure first: …" — tornado by ranges + input spread (nested Monte Carlo);
+   * `measureFirst` — number paths as in the package's `parameters[]`. null — the tornado was not computed.
    */
   robustness: Robustness | null;
-  /** П10: отделы и передачи между ними — поле есть только у модели с `departments` (без них выход бит-в-бит прежний) */
+  /** departments and hand-offs between them — present only for a model with `departments` (otherwise the output is bit-for-bit unchanged) */
   departments?: DepartmentsResult;
-  /** Б-175: мотивация ролей — только у модели с отделами, когда есть что сказать (доход задан или симптомы роли) */
+  /** role incentives — only for a model with departments when there is something to say (income set or role symptoms) */
   motivation?: MotivationResult;
-  /** Б-206: поле есть только в режиме `--anonymize` — id и подписи людей во всём конверте заменены на «Сотрудник N» */
+  /** present only in `--anonymize` mode — people ids and labels across the envelope are replaced by "Employee N" (in Russian) */
   anonymized?: true;
   /**
-   * U2-П7 (Б-820): куда уходит время ожидания и пути — очереди шагов по причинам, ожидание рейса, дороги и внешние
-   * участники в одной шкале (среднее число заявок; на заявку — по закону Литтла). Поле есть только у сети с дорогами.
+   * Where waiting and travel time goes — step queues by cause, waiting for a trip, roads and external participants on
+   * one scale (mean number of jobs; per job — by Little's law). Present only for a network with roads.
    */
   timeShares?: { total: number; parts: TimeShare[] };
   /**
-   * U2-П7 (Б-820, GAPS производства № 1): сильнейший рычаг торнадо — не на шаге-заторе. Затор ищется по очередям, а
-   * время прохода сильнее всего двигает число другого ШАГА (в кейсе — поставщик, заведённый шагом; дорог торнадо не
-   * видит — их называет строка «Главное» по времени). Поле есть только тогда.
+   * The strongest tornado lever is not at the bottleneck step. The bottleneck is found by queues, while lead time is
+   * moved most by a number of another STEP (e.g. a supplier modelled as a step; the tornado does not see roads — the
+   * "main" line by time names them). Present only in that case.
    */
   mainFactor?: { paramId: string; label: string; elasticity: number; elasticitySe: number; bottleneck: string; bottleneckElasticity: number | null; text: string };
 }
 
-/** U2-П7 (Б-820): шаг или дорога, к которой относится число торнадо (`CUT.serviceMean` → `CUT`); не узел — null. */
+/** Step or road a tornado number belongs to (`CUT.serviceMean` → `CUT`); not a node — null. */
 function nodeOfParam(net: SandboxNet, paramId: string): string | null {
   const ids = new Set([...net.stations.map((x) => x.id), ...(net.transits ?? []).map((x) => x.id)]);
   const head = paramId.split('.')[0] ?? '';
   return ids.has(head) ? head : null;
 }
 
-/** U2-П7 (Б-820): рычаг торнадо «главнее» затора, если его эластичность по модулю не меньше этой кратности (допущение). */
+/** A tornado lever is "more important" than the bottleneck if its |elasticity| is at least this many times larger (an assumption). */
 export const MAIN_FACTOR_RATIO = 2;
 
 /**
- * U2-П7 (Б-820): «главное по чувствительности» — первый значимый рычаг торнадо (`tornadoTop`), если он на другом узле,
- * чем затор, и сильнее любого числа затора минимум в MAIN_FACTOR_RATIO раз (у затора чисел в торнадо нет — тоже).
- * Строка «Главное» по времени (рейс / дорога) уже есть — null: торнадо дорог не видит, и два «главных» спорили бы.
+ * "Main by sensitivity" — the first significant tornado lever (`tornadoTop`) if it sits on a different node than the
+ * bottleneck and is at least MAIN_FACTOR_RATIO times stronger than any bottleneck number (also when the bottleneck
+ * has no numbers in the tornado). If a "main" line by time (trip / road) already exists — null: the tornado does not
+ * see roads, and two "main" lines would argue.
  */
 export function mainFactorOf(net: SandboxNet, bottleneckId: string | null, lever: ExplainLever | null, levers: readonly ExplainLever[], headline: readonly HeadlineLine[] = []): NonNullable<ExplainResult['mainFactor']> | null {
   if (lever === null || bottleneckId === null || headline.some((l) => l.key === 'main')) return null;
   const node = nodeOfParam(net, lever.paramId);
   if (node === null || node === bottleneckId) return null;
-  // ревью: мера — та же, по которой торнадо выбрал первого (`tornadoTop`): при вилках — размах итога, иначе |E|
+  // the measure is the one the tornado used to pick the first (`tornadoTop`): outcome swing with ranges, otherwise |E|
   const bySwing = levers.some((x) => x.byRange);
   const power = (x: ExplainLever): number => (bySwing ? Math.abs(x.swing) : Math.abs(x.elasticity));
   const bl = levers.filter((x) => nodeOfParam(net, x.paramId) === bottleneckId).sort((a, b) => power(b) - power(a))[0];
@@ -174,21 +174,22 @@ export function mainFactorOf(net: SandboxNet, bottleneckId: string | null, lever
   };
 }
 
-/** U2-П7 (Б-820): строка «Главное» из торнадо — в `explain.headline` и в отчёте (там, где торнадо посчитан). */
+/** The "main" line from the tornado — for `explain.headline` and the report (where the tornado is computed). */
 export function mainFactorLine(mf: NonNullable<ExplainResult['mainFactor']>): HeadlineLine {
   return { key: 'main', label: 'Главное', value: mf.text, note: 'по чувствительности (торнадо): «Затор» и «Почему ждут» — про очереди шагов, а это число двигает время прохода сильнее', zone: 'red' };
 }
 
 /**
- * Б-206: обезличивание конверта команды с прогоном — общий путь `ops report` (по умолчанию) и `ops explain --anonymize`.
- * Каждая строка конверта (`anonymizeDeep`): подписи и id людей пула → «Сотрудник N» по порядку в пуле; id, совпавшие с
- * шагом, отделом, правилом или узлом (fork/join/дорога), не трогаются. Ключи объектов — забота вызывающего.
+ * Anonymisation of the envelope of a command with a run — the shared path of `ops report` (default) and
+ * `ops explain --anonymize`. Every string of the envelope (`anonymizeDeep`): labels and ids of pool people →
+ * "Employee N" (in Russian) by pool order; ids that coincide with a step, department, rule or node (fork/join/road)
+ * are left alone. Object keys are the caller's concern.
  */
 export function anonymizeRunDoc<T>(net: SandboxNet, doc: T): T {
   return netAnonymizer(net)(doc);
 }
 
-/** Б-175: предупреждения мотивации — в конверт, с подсказкой линтера */
+/** incentive warnings — into the envelope, with the linter hint */
 const motivationIssues = (m: MotivationResult | null): OpsIssue[] =>
   m === null ? [] : motivationWarnings(m).map((w) => ({ code: w.code, level: 'warn' as const, path: w.path, text: w.text, hint: lintHint(w.code) }));
 
@@ -214,8 +215,8 @@ export async function opsExplain(text: string, file: string, a: OpsRunArgs, opts
   let lever: ExplainLever | null = null;
   let robustness: Robustness | null = null;
   if (opts.levers !== false) {
-    // те же настройки, что вкладка «Чувствительность» по умолчанию: метрика — среднее время прохода, ±10 %,
-    // вилки меток — плечи до краёв, R = max(2, поле R), сид и окно — прогона; П3 — слабые метки первыми под лимит
+    // the same settings as the sensitivity tab by default: metric — mean lead time, ±10 %, mark ranges — arms to the
+    // edges, R = max(2, field R), seed and window of the run; weak marks go first under the limit
     const m = modelRobustnessOf(net, runWant(a), st.replications);
     const rep = m.rep;
     robustness = m.robustness;
@@ -228,7 +229,7 @@ export async function opsExplain(text: string, file: string, a: OpsRunArgs, opts
     bottleneck: bst === undefined ? null : {
       id: bst.id, label: net.stations.find((s) => s.id === bst.id)?.label ?? null, rho: shared ? null : bst.rho, sharedPool: shared,
     },
-    // Б-680: `asset` (ждут место/прибор) — только у сетей с `needs`; без неё Σ долей ≠ 1
+    // `asset` (waiting for a place/device) exists only for networks with `needs`; without it Σ shares ≠ 1
     waitCauses: sums === null ? null : { offShift: sums.offShift / sums.total, busy: sums.busy / sums.total, blocked: sums.blocked / sums.total, other: sums.other / sums.total, ...(sums.asset !== undefined ? { asset: sums.asset / sums.total } : {}) },
     headline: h.lines,
     unitKnown: h.unitKnown,
@@ -237,7 +238,7 @@ export async function opsExplain(text: string, file: string, a: OpsRunArgs, opts
     tornado,
     robustness,
   };
-  // U2-П7 (Б-820): поля — только у сети с дорогами / когда рычаг торнадо не на заторе (иначе выход прежний)
+  // fields only for a network with roads / when the tornado lever is not at the bottleneck (otherwise the output is unchanged)
   const ts = timeShares(result, net);
   if (ts !== null) res.timeShares = ts;
   const mf = mainFactorOf(net, bnId, lever, levers, h.lines);
@@ -252,7 +253,7 @@ export async function opsExplain(text: string, file: string, a: OpsRunArgs, opts
   const warnings = [...(run.doc.warnings ?? []) as OpsIssue[], ...motivationIssues(mot)];
   if (tornado?.refusal !== undefined) warnings.push({ code: 'E_LEVERS', level: 'warn', path: '/', text: `рычаги не посчитаны: ${tornado.refusal}` });
   if (opts.anonymize !== true) return envelope('ok', meta, [], warnings, res);
-  // Б-206: тот же путь, что у обезличенного `ops report`; без флага — выход бит-в-бит прежний
+  // the same path as the anonymised `ops report`; without the flag the output is bit-for-bit unchanged
   return anonymizeRunDoc(net, envelope('ok', meta, [], warnings, { ...res, anonymized: true as const }));
 }
 
@@ -262,50 +263,50 @@ export interface CompareResult {
   metric: CompareMetricId;
   baseline: string;
   /**
-   * `verdict` — с учётом порога существенности: различимо, но сдвиг меньше порога → `immaterial`; `statVerdict` —
-   * статистический вердикт движка (по ДИ), `relDiff` — сдвиг в долях среднего базы (null — среднее базы 0).
+   * `verdict` — with the materiality threshold: distinguishable but the shift is below the threshold → `immaterial`;
+   * `statVerdict` — the engine's statistical verdict (by CI); `relDiff` — shift as a fraction of the base mean (null — base mean is 0).
    */
   rows: Array<{
     id: string; file: string; mean: number; diff: number; ciLo: number; ciHi: number; verdict: string; statVerdict: string; relDiff: number | null; lossShare: number;
-    /** U2-П7 (Б-823): только у метрик «по дождавшимся» — потери к базе (парные разности, ДИ) и вердикт с учётом ушедших */
+    /** only for "survivor" metrics — losses versus base (paired differences, CI) and the verdict that accounts for those who left */
     loss?: LossDelta; verdictWithLosses?: VerdictWithLosses;
   }>;
-  /** п.9 сквозной 24.11: порог существенности — % от среднего базы; словами для вывода */
+  /** materiality threshold — % of the base mean; in words for the output */
   materiality: { minEffectPct: number; text: string };
   precision: { reps: number; met: boolean; note: string; display: { R: number; value: Record<string, number> } };
   warnings: string[];
   /**
-   * Б-413: единица `mean` / `diff` / ДИ строк; у прибыли — в валюте модели базы (`costs.currency`, напр. «₾ за окно»;
-   * нет валюты — «$ за окно», как было). Числа те же.
+   * Unit of `mean` / `diff` / CI of the rows; for profit — in the base model currency (`costs.currency`, e.g. "₾ per
+   * window"; no currency — "$ per window"). The numbers are the same.
    */
   unit: string;
   /**
-   * П3: переворот вердикта по вилкам меток базы — каждое допущение на краю своей вилки (в базе и вариантах), те же
-   * R и сид, что у итога сравнения; «вывод держится, если …; измерить первым: …».
+   * Verdict flip over the ranges of base marks — every assumption at the edge of its range (in base and variants), the
+   * same R and seed as the comparison result; "the conclusion holds if …; measure first: …".
    */
   robustness: Robustness;
-  /** U3-П1 (этап 7): «вывод держится на одном допущении» — по переворотам `robustness.flips` (по одному), без нового счёта */
+  /** "the conclusion rests on a single assumption" — from the `robustness.flips` (one at a time), without new computation */
   single: SingleAssumption;
 }
 
-/** Б-30: + `appointment` — ожидание к записи (только у моделей с приходом по записи) */
+/** + `appointment` — wait for an appointment (only for models with arrivals by appointment) */
 export const COMPARE_METRICS: readonly CompareMetricId[] = [...SCENARIO_METRICS.map((m) => m.id), 'profit', 'appointment'];
 
-// ревью слияния W4: порог и materialVerdict — общие (logic/materiality.ts → logic/scenarios.ts)
+// the threshold and materialVerdict are shared (logic/materiality.ts → logic/scenarios.ts)
 export { COMPARE_MIN_EFFECT_PCT, materialVerdict };
 
 const hasAppointment = (n: SandboxNet): boolean => n.source.appointment !== undefined || (n.source.classes ?? []).some((c) => c.appointment !== undefined);
 
 /**
- * U2-П8 (Б-840): время фаз последнего `opsCompare`, мс — для замера (`scripts/bench-compare.ts`); в вывод не идёт.
+ * Phase timings of the last `opsCompare`, ms — for benchmarking (`scripts/bench-compare.ts`); not part of the output.
  */
 export const lastCompareTimings: { baseRun?: number; compare?: number; flips?: number } = {};
 
 /**
- * Как вкладка «Сравнение»: окно и сид — «Сводки»; без --R база сперва прогоняется, как кнопка ▶ (добор точности),
- * и сравнение стартует с её числа повторов и добирает; с --R — ровно R повторов на вариант.
+ * Like the comparison tab: window and seed of the summary; without --R the base is first run like the ▶ button
+ * (precision top-up) and the comparison starts from its replication count and tops up; with --R — exactly R per variant.
  */
-// U2-P6: `onReport` — сырьё сравнения (значения метрики по повторам) для страницы собственника; выход compare не меняется
+// `onReport` — raw comparison data (metric values per replication) for the owner page; compare output does not change
 export async function opsCompare(inputs: ReadonlyArray<{ text: string; file: string }>, a: Omit<OpsRunArgs, 'metric'> & { metric?: CompareMetricId }, log?: (s: string) => void, onReport?: (r: { run: { scenarios: ReadonlyArray<{ id: string; perRep: readonly number[] }> } }) => void): Promise<OpsDoc<CompareResult>> {
   const metric = a.metric ?? 'leadP95';
   const meta = opsMeta('compare', { files: inputs.map((x) => basename(x.file)), metric, ...runWant(a) });
@@ -317,7 +318,7 @@ export async function opsCompare(inputs: ReadonlyArray<{ text: string; file: str
     specs.push({ id: `v${i}`, label: basename(x.file), net: l.net, ...(i === 0 ? { baseline: true } : {}) });
   });
   if (errors.length > 0) return envelope('invalid', meta, errors);
-  // U3-П7 (Б-824): метка выхода — на рёбрах каждой модели; иначе поток 0 / время NaN выглядели бы числом
+  // exit tag — must be on the edges of every model; otherwise flow 0 / time NaN would look like a number
   const tm = parseTagMetric(metric);
   if (tm !== null) {
     const without = specs.filter((x) => !netTags(x.net).has(tm.tag)).map((x) => x.label);
@@ -332,14 +333,14 @@ export async function opsCompare(inputs: ReadonlyArray<{ text: string; file: str
       return envelope('refused', meta, [issue('E_COMPARE', `--metric appointment: в модели нет прихода по записи (source.appointment / classes[].appointment): ${without.join(', ')}`, '/', 'опишите запись и опоздания (contract/recipes.md «Опоздания») или сравните по leadP95')]);
     }
   }
-  // база — тем же путём, что ops run (линтер, хранилище, добор): её R — старт сравнения, как в UI
+  // base — along the same path as ops run (linter, store, top-up): its R is the comparison start, as in the UI
   const tBase = Date.now();
   const base = await opsRunScene(exportSandbox(specs[0]!.net), inputs[0]!.file, { ...a, full: false }, { lintGate: true });
   lastCompareTimings.baseRun = Date.now() - tBase;
   if (base.code !== 0) return fromRunRefusal('compare', base) as OpsDoc<CompareResult>;
   const st = useSandboxStore.getState();
   const explicit = a.replications !== undefined;
-  // U2-П8 (Б-840): оценка остального по скорости ЭТОЙ модели на прогоне базы — в лог, до долгой части; в вывод не идёт
+  // estimate of the rest from the speed of THIS model on the base run — to the log, before the long part; not in the output
   if (log !== undefined && st.result !== null && st.result !== undefined) {
     const w = runWant(a);
     const rate = estimateEventCount(specs[0]!.net, w.horizon, st.result.replications) / Math.max(1e-3, lastCompareTimings.baseRun / 1000);
@@ -351,13 +352,13 @@ export async function opsCompare(inputs: ReadonlyArray<{ text: string; file: str
     out = await autoCompare(specs, {
       ...runWant(a), metric, economics: st.economics,
       startR: explicit ? a.replications! : st.result!.replications, auto: !explicit,
-    }, cliRepExecutor()); // U3-П12
+    }, cliRepExecutor());
   } catch (e) {
     return envelope('refused', meta, [issue('E_COMPARE', e instanceof Error ? e.message : String(e))]);
   }
   lastCompareTimings.compare = Date.now() - tCmp;
   const r = out.report;
-  onReport?.(r); // U2-P6
+  onReport?.(r);
   const minEffectPct = a.minEffect ?? COMPARE_MIN_EFFECT_PCT;
   const baseMean = r.rows[0]!.mean;
   const rows: CompareResult['rows'] = r.rows.map((x) => {
@@ -371,9 +372,9 @@ export async function opsCompare(inputs: ReadonlyArray<{ text: string; file: str
   };
   const label = new Map(specs.map((x) => [x.id, x.label]));
   const warnings = r.warnings.map((w) => `${label.get(w.scenarioId) ?? w.scenarioId}: ${w.text}`);
-  // U2-П7 (Б-823): метрика «по дождавшимся» — рядом потери к базе на ТЕХ ЖЕ повторах (без нового прогона) и вердикт
-  // с учётом ушедших; расходится с вердиктом метрики — предупреждение. Поле `verdict` прежнее
-  if (isSurvivorMetric(metric)) { // U3-П7 (Б-824): + время по метке
+  // a "survivor" metric gets losses versus base on THE SAME replications (no new run) and a verdict that accounts for
+  // those who left; if it disagrees with the metric verdict — a warning. The `verdict` field is unchanged
+  if (isSurvivorMetric(metric)) { // includes time by tag
     const lr = scenarioReport(specs, { ...runWant(a), R: out.precision.reps, metric: 'lossShare', economics: st.economics }, out.reps);
     const metricLabel = scenarioMetric(metric).label;
     for (const row of rows) {
@@ -392,35 +393,35 @@ export async function opsCompare(inputs: ReadonlyArray<{ text: string; file: str
     }
   }
   meta['replications'] = out.precision.reps;
-  // Б1 (сквозная 24.11): пересчёт краёв — с тем же бюджетом событий, что основное сравнение (`autoCompare` бюджет
-  // главного потока не применяет); было — бюджет по умолчанию, и на большой модели после добора все сценарии
-  // отбраковывались → «нет ни одного пригодного сценария», команда падала стеком
+  // edge recount uses the same event budget as the main comparison (`autoCompare` does not apply the main-thread
+  // budget); with the default budget a large model after top-up had all scenarios rejected → "no usable scenario"
+  // and the command crashed with a stack trace
   const tFlips = Date.now();
-  const flips = verdictFlips(specs, { ...runWant(a), R: out.precision.reps, metric, economics: st.economics, eventBudget: Infinity, minEffectPct, main: r, ...(a.jointBudget !== undefined ? { jointEventBudget: a.jointBudget } : {}), ...(a.variantRanges === true ? { variantNumbers: true } : {}) }); // U3-П13 (Б-741)
+  const flips = verdictFlips(specs, { ...runWant(a), R: out.precision.reps, metric, economics: st.economics, eventBudget: Infinity, minEffectPct, main: r, ...(a.jointBudget !== undefined ? { jointEventBudget: a.jointBudget } : {}), ...(a.variantRanges === true ? { variantNumbers: true } : {}) });
   lastCompareTimings.flips = Date.now() - tFlips;
   const robustness = compareRobustness(specs[0]!.net, flips);
-  // ревью П1.5 (LOW): предупреждения линтера по базе — как у explain/report
+  // linter warnings for the base — as in explain/report
   const unit = metricInCurrency(scenarioMetric(metric), specs[0]!.net.costs?.currency).unit;
-  return envelope('ok', meta, [], (base.doc.warnings ?? []) as OpsIssue[], { metric, baseline: 'v0', rows, materiality, precision: out.precision, warnings, unit, robustness, single: singleOfCompare(robustness) /* U3-П1 */ });
+  return envelope('ok', meta, [], (base.doc.warnings ?? []) as OpsIssue[], { metric, baseline: 'v0', rows, materiality, precision: out.precision, warnings, unit, robustness, single: singleOfCompare(robustness) /* single */ });
 }
 
-/* ── directions (П3б.3) ───────────────────────────────────────────────── */
+/* ── directions ───────────────────────────────────────────────────────── */
 
 export interface DirectionsResult {
   metric: CompareMetricId;
-  /** база — «только люди»; строки в порядке люди / агенты / смешанно */
+  /** base — "people only"; rows in the order people / agents / mixed */
   rows: Array<CompareResult['rows'][number] & { direction: DirectionId; label: string }>;
   verdict: string;
   materiality: CompareResult['materiality'];
   precision: CompareResult['precision'];
   warnings: string[];
-  /** Б-425: единица `mean` / `diff` / ДИ строк — та же, что у `ops compare` (у прибыли — валюта модели). Числа те же */
+  /** unit of `mean` / `diff` / CI of the rows — same as `ops compare` (for profit — the model currency). The numbers are the same */
   unit: string;
 }
 
 /**
- * «Только люди / только агенты / смешанно» из одной модели со смешанным пулом (`directions.ts`) — тем же сравнением,
- * что `ops compare` (база — «только люди»), вывод в общем конверте. Нет агента пула — отказ словами.
+ * "People only / agents only / mixed" from one model with a mixed pool (`directions.ts`) — with the same comparison
+ * as `ops compare` (base — "people only"), output in the shared envelope. No pool agent — a refusal in words.
  */
 export async function opsDirections(text: string, file: string, a: Omit<OpsRunArgs, 'metric'> & { metric?: CompareMetricId }): Promise<OpsDoc<DirectionsResult>> {
   const metric = a.metric ?? 'leadP95';
@@ -444,41 +445,41 @@ export async function opsDirections(text: string, file: string, a: Omit<OpsRunAr
 export interface DiffResult {
   summary: string;
   empty: boolean;
-  /** узлы, которых коснулась правка: добавлены, убраны, изменены, их выходы или люди на них */
+  /** nodes touched by the edit: added, removed, changed, their outputs or the people on them */
   affectedNodes: string[];
   /**
-   * Б-16: метрики `ops compare`, которые правка МОЖЕТ сдвинуть, — без прогона, по входу движка: `netHash` (тот же, что
-   * `meta.netHash` у run) у версий разный — время, поток, потери и прибыль (+ `appointment` у модели с записью); тот же,
-   * но изменились ставки или затраты — только прибыль; иначе (подписи, отделы, метки, рычаги) — ни одной. Величину
-   * сдвига даёт только прогон (`ops compare`).
+   * `ops compare` metrics that the edit CAN move — without a run, from the engine input: if `netHash` (same as
+   * `meta.netHash` of run) differs between versions — time, flow, losses and profit (+ `appointment` for a model with
+   * appointments); if it is the same but rates or costs changed — profit only; otherwise (labels, departments, marks,
+   * levers) — none. Only a run (`ops compare`) gives the size of the shift.
    */
   affectedMetrics: CompareMetricId[];
-  /** Б-16: почему эти метрики — словами, с хэшами входа движка */
+  /** why these metrics — in words, with the engine input hashes */
   metricsWhy: string;
   netHash: [string, string];
   diff: SemanticDiff;
 }
 
-/** Б-16: деньги, не физика — вне входа движка, но в прибыли (ФОТ по ставкам, затраты) */
+/** money, not physics — outside the engine input but part of profit (payroll by rates, costs) */
 const MONEY_FIELDS: ReadonlySet<string> = new Set(['rate', 'costs']);
-/** Б-284: доход ролей и людей (раздел «Мотивация ролей») — только заданный, по id; порядок ключей не важен */
+/** income of roles and people (the role incentives section) — only when set, by id; key order does not matter */
 const incomeKey = (n: SandboxNet): string => canonicalJson({
   d: (n.departments ?? []).filter((x) => x.income !== undefined).map((x) => [x.id, x.income]),
   r: (n.resources ?? []).filter((x) => x.income !== undefined).map((x) => [x.id, x.income]),
 });
-/** Б-284: цена часа ожидания — деньги ожидания в разделах «Отделы» и «Мотивация ролей» */
+/** hourly wait price — wait money in the departments and role incentives sections */
 const waitPriceKey = (n: SandboxNet): string => canonicalJson(n.costs?.waitPerHour ?? null);
 /**
- * Б-293: единица времени (`costs.unitsPerWeek`) — «в неделю» / «в месяц» разделов «Отделы» и «Мотивация ролей»
- * (передачи, деньги ожидания, сдельная часть); прибыль за окно от неё не зависит (`evaluateRunEconomics` её не читает)
+ * Time unit (`costs.unitsPerWeek`) — "per week" / "per month" in the departments and role incentives sections
+ * (hand-offs, wait money, piece-rate part); profit per window does not depend on it (`evaluateRunEconomics` does not read it)
  */
 const unitsKey = (n: SandboxNet): string => canonicalJson(n.costs?.unitsPerWeek ?? null);
-/** Б-293: затраты без единицы времени — их правка сдвигает прибыль. Б-426: и без валюты — она только подпись */
+/** costs without the time unit — editing them moves profit. Also without the currency — it is only a label */
 const costsNoUnitsKey = (n: SandboxNet): string => {
   const { unitsPerWeek: _u, currency: _c, ...rest } = n.costs ?? {};
   return canonicalJson(rest);
 };
-/** Б-426: валюта таблицы цен (`costs.currency`) — подпись денег; числа прогона и прибыли от неё не зависят */
+/** currency of the price table (`costs.currency`) — a money label; run numbers and profit do not depend on it */
 const currencyOf = (n: SandboxNet): string | null => n.costs?.currency ?? null;
 
 export function opsDiff(a: { text: string; file: string }, b: { text: string; file: string }): OpsDoc<DiffResult> {
@@ -492,7 +493,7 @@ export function opsDiff(a: { text: string; file: string }, b: { text: string; fi
   if (Array.isArray(la) || Array.isArray(lb)) return envelope('invalid', meta, errors);
   const snap = (net: SandboxNet) => takeSnapshot({ net, variables: [], layerValues: {}, systemId: 'cli' });
   const d = semanticDiff(snap(la.net), snap(lb.net));
-  // ключ ребра — тот же, что у `semanticDiff` (`key` ребра или «откуда→куда#n»): хозяин ребра — задетый узел
+  // edge key — the same as in `semanticDiff` (edge `key` or "from→to#n"): the edge owner is the affected node
   const owner = new Map<string, string>();
   for (const n of [la.net, lb.net]) {
     for (const h of [...n.stations, ...(n.transits ?? []), ...(n.joins ?? [])]) {
@@ -504,7 +505,7 @@ export function opsDiff(a: { text: string; file: string }, b: { text: string; fi
       }
     }
   }
-  // ревью П1.5 (MED): люди → шаги их навыков (в обеих версиях), источник → входной шаг, метка числа → хозяин пути
+  // people → steps of their skills (in both versions), source → entry step, number mark → owner of the path
   const skillsOf = (n: SandboxNet, id: string): string[] => Object.keys(n.resources?.find((r) => r.id === id)?.skills ?? {});
   const people = [...d.people.added, ...d.people.removed, ...d.people.changed.map((c) => c.id)]
     .flatMap((id) => [...skillsOf(la.net, id), ...skillsOf(lb.net, id)]);
@@ -522,12 +523,12 @@ export function opsDiff(a: { text: string; file: string }, b: { text: string; fi
   const nodeIds = (n: SandboxNet): string[] => [...n.stations, ...(n.transits ?? []), ...(n.joins ?? []), ...(n.forks ?? [])].map((x) => x.id);
   const ids = new Set([...nodeIds(la.net), ...nodeIds(lb.net)]);
   const affectedNodes = [...touched].filter((x) => ids.has(x)).sort();
-  // Б-16: вход движка тот же — числа прогона (время, поток, потери) те же бит-в-бит при тех же сиде, R и окне
+  // same engine input — run numbers (time, flow, losses) are bit-for-bit the same with the same seed, R and window
   const netHash: [string, string] = [hashNetwork(toNetworkCfg(la.net)), hashNetwork(toNetworkCfg(lb.net))];
-  // Б-293: правка одной единицы времени (costs.unitsPerWeek) — не деньги прибыли
+  // editing only the time unit (costs.unitsPerWeek) is not profit money
   const money = [...d.nodes.changed, ...d.people.changed, ...d.other].some((c) => MONEY_FIELDS.has(c.field)
     && !(c.field === 'costs' && costsNoUnitsKey(la.net) === costsNoUnitsKey(lb.net)));
-  // Б-284: деньги разделов отчёта, которые не метрики compare: доход ролей, цена часа ожидания
+  // money of report sections that are not compare metrics: role income, hourly wait price
   const income = incomeKey(la.net) !== incomeKey(lb.net);
   const waitPrice = waitPriceKey(la.net) !== waitPriceKey(lb.net);
   const units = unitsKey(la.net) !== unitsKey(lb.net);
@@ -558,59 +559,60 @@ export function opsDiff(a: { text: string; file: string }, b: { text: string; fi
 
 export interface ReportResult {
   markdown: string; sections: OnePagerSection[]; anonymized: boolean; labels: Record<string, ReportLabel>;
-  /** П3/П9: то же, что `ops explain` `robustness` (разделы «На чём держится вывод», «Что измерить дальше»); null — торнадо отказано */
+  /** same as `ops explain` `robustness` (sections on what the conclusion rests on and what to measure next); null — the tornado was refused */
   robustness: Robustness | null;
-  /** П10: отделы и передачи между ними (раздел «Отделы и передачи между ними») — только у модели с `departments` */
+  /** departments and hand-offs between them (their report section) — only for a model with `departments` */
   departments?: DepartmentsResult;
-  /** Б-175: то же, что у explain (раздел «Мотивация ролей»); в обезличенном отчёте id и подписи людей — «Сотрудник N» */
+  /** same as in explain (role incentives section); in an anonymised report people ids and labels are "Employee N" (in Russian) */
   motivation?: MotivationResult;
-  /** Б-395: только с `--levers` — карточка «что изменить» из рычагов модели (та же, что у `ops optimize` с теми же флагами) */
+  /** only with `--levers` — the "what to change" card from the model levers (the same as `ops optimize` with the same flags) */
   leverCard?: LeverCard;
-  /** Б-394: только с `--presence-gap` — цена недобора присутствия ролей (второй прогон на роль; НОВОЕ число, прежние не меняются) */
+  /** only with `--presence-gap` — cost of the role presence shortfall (a second run per role; a NEW number, old ones do not change) */
   presenceGap?: PresenceGapResult;
   /**
-   * Б-40: только с `--vs вариант.json` — решение «вариант против базы» тем же сравнением, что `ops compare` (те же R,
-   * сид, окно, `--metric`, `--min-effect`), и на чём оно держится (переворот вердикта по вилкам меток базы). В отчёте —
-   * разделы «Решение» и «На чём держится вывод» / «Что измерить дальше» — о решении; итог модели — строкой там же.
+   * Only with `--vs variant.json` — the "variant versus base" decision by the same comparison as `ops compare` (same R,
+   * seed, window, `--metric`, `--min-effect`) and what it rests on (verdict flip over the ranges of base marks). In the
+   * report the decision, "what it rests on" and "what to measure next" sections are about the decision; the model
+   * summary is a line in the same place.
    */
   decision?: ReportDecision;
-  /** U3-П1 (этап 7): деньги прогона — интервал по повторам и по вилкам цен, источник каждой цены; только когда суммы печатаются */
+  /** run money — interval over replications and over price ranges, source of every price; only when amounts are printed */
   money?: MoneyTrust;
   /**
-   * U3-П1 (Б-700): только с --vs — ценность информации по решению (база против варианта), раздел «Что измерить
-   * дальше»; вне `decision`, чтобы `decision` оставался бит-в-бит тем же, что у `ops compare`
+   * Only with --vs — value of information for the decision (base versus variant), the "what to measure next" section;
+   * kept outside `decision` so that `decision` stays bit-for-bit the same as in `ops compare`
    */
   decisionVoi?: VoiReport;
-  /** U3-П1 (Б-700): почему ценность информации по решению не посчитана — тогда «что измерить» по размаху с пометкой */
+  /** why value of information for the decision was not computed — then "what to measure" goes by swing, with a note */
   decisionVoiFallback?: string;
 }
 
-/** Б-40: решение отчёта — вариант против базы (`ops report --vs`) */
+/** report decision — variant versus base (`ops report --vs`) */
 export interface ReportDecision {
-  /** файлы (имена) базы и варианта — подписи строк сравнения */
+  /** files (names) of the base and the variant — labels of the comparison rows */
   baseline: string;
   variant: string;
   metric: CompareMetricId;
   unit: string;
-  /** строка варианта — та же, что `ops compare` `rows[1]` (вердикт с порогом существенности) */
+  /** variant row — the same as `ops compare` `rows[1]` (verdict with the materiality threshold) */
   row: CompareResult['rows'][number];
   baseMean: number;
-  /** вывод словами — строка раздела «Решение» */
+  /** conclusion in words — the line of the decision section */
   text: string;
-  /** «лучше» — вариант; «хуже» — база; иначе (неразличимо, не существенно, не посчитано) — рекомендации нет */
+  /** "better" — the variant; "worse" — the base; otherwise (indistinguishable, immaterial, not computed) — no recommendation */
   recommended: string | null;
   materiality: CompareResult['materiality'];
   precision: CompareResult['precision'];
-  /** переворот вердикта (kind `compare`) — то же, что `ops compare` `robustness` */
+  /** verdict flip (kind `compare`) — the same as `ops compare` `robustness` */
   robustness: Robustness;
-  /** U3-П1: держится ли решение на одном допущении — то же, что `ops compare` `single` */
+  /** whether the decision rests on a single assumption — the same as `ops compare` `single` */
   single: SingleAssumption;
 }
 
 /**
- * U3-П1 (Б-700): ценность информации для решения отчёта `--vs` — `valueOfInformation` по [база, вариант] с теми же
- * сидом, R, окном, метрикой и порогом, что у сравнения; цена рычага варианта — в решении по прибыли (Б-702). Объём
- * сверху (`voiCost`) больше потолка страницы собственника — не считается (причина словами).
+ * Value of information for the `--vs` report decision — `valueOfInformation` over [base, variant] with the same seed,
+ * R, window, metric and threshold as the comparison; the variant's lever price enters a profit decision. If the upper
+ * bound of the workload (`voiCost`) exceeds the owner-page ceiling, it is not computed (reason in words).
  */
 async function reportVoiOf(net: SandboxNet, base: { text: string; file: string }, vs: { text: string; file: string }, d: ReportDecision, w: { seed: number; warmup: number; horizon: number }, R: number, minEffect: number | undefined): Promise<{ voi: VoiReport } | { fallback: string }> {
   const { voiCost, ONEPAGER_VOI_BUDGET } = await import('./ops-onepager.js');
@@ -621,14 +623,14 @@ async function reportVoiOf(net: SandboxNet, base: { text: string; file: string }
   const specs = [{ id: 'v0', label: basename(base.file), net, baseline: true }, { id: 'v1', label: basename(vs.file), net: l.net }];
   const v = valueOfInformation(specs, {
     seed: w.seed, R, warmup: w.warmup, horizon: w.horizon, metric: d.metric, economics: economicsOf(net), minEffectPct: d.materiality.minEffectPct, eventBudget: Infinity,
-    // ревью U3-П1 (M4): без цены рычага — раздел «Решение» отчёта (ops compare) её не вычитает, иначе два решения рядом
-    // расходятся; решение с ценой рычага — ops readiness --voi / страница собственника
+    // without the lever price — the report's decision section (ops compare) does not subtract it, otherwise two
+    // decisions side by side would disagree; a decision with the lever price is ops readiness --voi / the owner page
     minEffectFrom: minEffect !== undefined ? 'flag' : 'config',
   });
   return 'refused' in v ? { fallback: `отказ расчёта: ${v.refused}` } : { voi: v };
 }
 
-/** Б-40: «вариант против базы» словами — числа из `ops compare`, без нового счёта */
+/** "variant versus base" in words — numbers from `ops compare`, no new computation */
 export function reportDecisionOf(c: CompareResult): ReportDecision {
   const b = c.rows[0]!;
   const v = c.rows[1]!;
@@ -639,19 +641,19 @@ export function reportDecisionOf(c: CompareResult): ReportDecision {
   return { baseline: b.file, variant: v.file, metric: c.metric, unit: c.unit, row: v, baseMean: b.mean, text, recommended, materiality: c.materiality, precision: c.precision, robustness: c.robustness, single: c.single };
 }
 
-/** Отчёт на страницу — тот же вход, что панель «Отчёт» (`onePagerFromRun`); дата — только явная (выход бит-в-бит). */
+/** One-page report — the same input as the report panel (`onePagerFromRun`); the date is only explicit (bit-for-bit output). */
 export async function opsReport(text: string, file: string, a: OpsRunArgs & { date?: string; names?: boolean }, vs?: { text: string; file: string }): Promise<OpsDoc<ReportResult>> {
-  // Б-40: --metric — только с --vs (метрика сравнения); проверка до прогона
+  // --metric — only with --vs (the comparison metric); checked before the run
   if (vs !== undefined && a.metric !== undefined && !(COMPARE_METRICS as readonly string[]).includes(a.metric)) {
     return envelope('error', opsMeta('report', { file: basename(file) }), [issue('E_ARGS', `--metric: ${COMPARE_METRICS.join(' | ')}, получено «${a.metric}»`)]) as OpsDoc<ReportResult>;
   }
   const run = await opsRunScene(text, file, { ...a, full: false }, { lintGate: true, departmentsLog: true });
   if (run.code !== 0) return fromRunRefusal('report', run) as OpsDoc<ReportResult>;
-  // состояние прогона базы — снимок: сравнение ниже (Б-40) прогоняет базу ещё раз через хранилище
+  // state of the base run — a snapshot: the comparison below runs the base through the store once more
   const st = useSandboxStore.getState();
   const w = runWant(a);
-  // Б-40: решение «вариант против базы» — тем же `opsCompare`, что `ops compare <база> <вариант>`; отказ сравнения —
-  // отказ отчёта (с теми же находками: вариант не читается, не проходит линтер, метрика не к модели)
+  // the "variant versus base" decision — with the same `opsCompare` as `ops compare <base> <variant>`; a comparison
+  // refusal is a report refusal (with the same findings: variant unreadable, fails the linter, metric does not fit the model)
   let decision: ReportDecision | null = null;
   if (vs !== undefined) {
     const { metric, ...rest } = a;
@@ -664,28 +666,28 @@ export async function opsReport(text: string, file: string, a: OpsRunArgs & { da
     run: { seed: w.seed, replications: st.result!.replications, warmup: w.warmup, horizon: w.horizon },
     title: 'Отчёт по процессу', date: a.date ?? 'дата не указана', anonymize: a.names !== true,
   });
-  // U3-П1 (этап 7, критерий 3): деньги — с интервалом (повторы, вилки цен) и источником каждой цены; тем же повторам
+  // money — with an interval (replications, price ranges) and the source of every price; on the same replications
   const mt = input0.money !== null && st.result !== null ? moneyTrust(st.net, st.result.ctx.reps, w.warmup) : null;
   const meta = opsMeta('report', { ...run.doc.meta, tool: 'ops report', ...(decision !== null ? { vs: decision.variant, metric: decision.metric } : {}) });
-  // П3/П9: на чём держится вывод и что измерить (торнадо по вилкам + разброс входа) и воспроизводимость в подвале
+  // what the conclusion rests on and what to measure (tornado by ranges + input spread), and reproducibility in the footer
   const { robustness: rob0, rep: rep0 } = modelRobustnessOf(st.net, w, st.replications);
-  // U2-П7 (Б-820): «Главное» по чувствительности — то же правило, что у explain (рычаг торнадо сильнее затора)
+  // "main" by sensitivity — the same rule as in explain (a tornado lever stronger than the bottleneck)
   const top0 = tornadoTop(rep0);
   const mf0 = mainFactorOf(st.net, st.result!.agreement.bySeries ?? null, top0 === null ? null : leverOf(top0), rep0.entries.map(leverOf), input0.headline);
   if (mf0 !== null) {
     const hl = input0.headline;
     input0.headline = [...(hl[0]?.key === 'scarce' ? [hl[0]] : []), mainFactorLine(mf0), ...hl.filter((l, i) => !(i === 0 && l.key === 'scarce'))];
   }
-  // Б-40: с --vs раздел «Решение» — вердикт сравнения, «На чём держится вывод» / «Что измерить дальше» — о решении
-  // (переворот вердикта по вилкам); итог модели — последней строкой «держится». Без --vs — бит-в-бит прежний отчёт
+  // with --vs the decision section is the comparison verdict, "what it rests on" / "what to measure next" are about the
+  // decision (verdict flip over ranges); the model summary is the last "holds" line. Without --vs — the report is unchanged
   const decLines0 = decision === null ? null : robustnessLines(decision.robustness);
-  // U3-П1 (Б-700): «что измерить дальше» о решении — по ценности информации (тот же расчёт, что ops readiness --voi),
-  // под тем же потолком объёма, что у страницы собственника; дорого или отказ — прежний порядок по размаху с пометкой
+  // "what to measure next" about the decision — by value of information (same calculation as ops readiness --voi), under
+  // the same workload ceiling as the owner page; too expensive or refused — the old order by swing, with a note
   const voiR = decision === null || vs === undefined ? null : await reportVoiOf(st.net, { text, file }, vs, decision, w, st.result!.replications, a.minEffect);
   const decLines = decLines0 === null || voiR === null ? decLines0 : {
     holds: decLines0.holds,
-    // строка «держится на одном допущении» VOI (вилки ±25 % по умолчанию) — не здесь: о решении она уже сказана в «На чём
-    // держится вывод» по вилкам меток (ревью M4: две разные строки рядом противоречили бы)
+    // the VOI "rests on a single assumption" line (default ±25 % ranges) is not here: for the decision it is already said
+    // in "what it rests on" using mark ranges (two different lines side by side would contradict each other)
     measure: 'voi' in voiR ? ['По решению (ценность информации, как ops readiness --voi):', ...voiR.voi.text.slice(1).filter((x) => x !== voiR.voi.single?.text)]
       : [`По размаху (эвристика): ценность информации по решению не считалась — ${voiR.fallback}.`, ...decLines0.measure],
   };
@@ -696,16 +698,16 @@ export async function opsReport(text: string, file: string, a: OpsRunArgs & { da
       ? { robustness: { holds: [...decLines.holds, ...(rob0 !== null ? [`Итог модели (база без варианта): ${rob0.headline}.`] : [])], measure: decLines.measure } }
       : rob0 !== null ? { robustness: robustnessLines(rob0) } : {}),
     provenance: { engine: String(meta.engine), contract: String(meta.contract), modelHash: String(meta['netHash'] ?? '—') },
-    ...(mt !== null ? { moneyTrust: moneyTrustLines(mt) } : {}), // U3-П1
+    ...(mt !== null ? { moneyTrust: moneyTrustLines(mt) } : {}),
     ...(decision !== null ? { singleAssumption: `${decision.single.text}.` } : {}), // U3-П1
   };
-  // П1.6: метки — с сети, которую прочитал прогон (та же, что в отчёте); раздел — в конце, Markdown — тем же текстом
-  // обезличенный отчёт: те же замены имён, что в остальных разделах (в заметках источников бывают имена людей)
+  // marks come from the network the run read (the same as in the report); the section is at the end, Markdown uses the same text;
+  // anonymised report: the same name substitutions as in other sections (source notes may contain people names)
   const A = input.anonymize ? anonymizer(input.people, input.steps) : (t: string): string => t;
   const labels = reportLabelsFor(st.net, input);
   const sec = labelsSection(labels);
-  // П10: отделы — раздел перед «Откуда числа»; люди — под теми же псевдонимами, что в остальном отчёте
-  // Б-175: мотивация ролей — раздел после «Отделов» (только когда есть что сказать). Б-205: общий модуль с панелью
+  // departments — the section before "where the numbers come from"; people under the same pseudonyms as in the rest of
+  // the report. Role incentives — the section after departments (only when there is something to say); shared with the report panel
   const who = reportWho(st.net, input);
   const dm = departmentsAndMotivation(st.net, { ...w, replications: st.result!.replications });
   const dep0 = dm?.dep ?? null;
@@ -715,22 +717,22 @@ export async function opsReport(text: string, file: string, a: OpsRunArgs & { da
   const motSec: OnePagerSection | null = ds?.mot ?? null;
   const depMd = depSec === null ? [] : sectionMarkdown(depSec, false);
   const motMd = motSec === null ? [] : sectionMarkdown(motSec, true);
-  // Б-394: цена недобора присутствия ролей — только с --presence-gap (второй прогон на роль с недобором, те же сид,
-  // повторы, окно); раздел — после «Мотивации». Без флага отчёт бит-в-бит прежний; без отделов — раздел говорит это
+  // cost of the role presence shortfall — only with --presence-gap (a second run per role with a shortfall, same seed,
+  // replications, window); the section follows incentives. Without the flag the report is unchanged; without departments the section says so
   const pg0: PresenceGapResult | null = a.presenceGap !== true ? null : dm === null ? null : presenceGapRun(st.net, dm.dep, { ...w, replications: st.result!.replications });
   const pgSec: OnePagerSection | null = a.presenceGap !== true ? null : pg0 === null
     ? { title: 'Цена недобора присутствия ролей (второй прогон)', lines: ['Нет данных: отделов (ролей) в модели нет — net.departments; требования присутствия задаются в departments[].requires.presence'] }
     : presenceGapSection(pg0, who, A);
   const pgMd = pgSec === null ? [] : sectionMarkdown(pgSec, true);
-  // Б-395: «что изменить» из рычагов модели — только с --levers: тот же перебор и та же карточка, что `ops optimize`
-  // с теми же флагами (сид, R, окно); раздел — перед «Откуда числа». Без флага отчёт бит-в-бит прежний
+  // "what to change" from the model levers — only with --levers: the same search and the same card as `ops optimize`
+  // with the same flags (seed, R, window); the section precedes "where the numbers come from". Without the flag the report is unchanged
   const lv = a.reportLevers === true ? await reportLeversOf(text, file, a, st.net) : null;
-  // обезличивание (подписи рычагов с именами) — общим путём `anonymizeRunDoc` по всему конверту, ниже
+  // anonymisation (lever labels with names) — through the shared `anonymizeRunDoc` over the whole envelope, below
   const levSec: OnePagerSection | null = lv === null ? null : { title: lv.title, lines: lv.lines };
   const levMd = levSec === null ? [] : sectionMarkdown(levSec, false);
   const markdown = [onePagerMarkdown(input).replace(/\n+$/, ''), '', ...depMd, ...motMd, ...pgMd, ...levMd, ...sectionMarkdown(sec, true)].join('\n');
-  // обезличенный отчёт: те же замены имён и в JSON устойчивости (пути и тексты)
-  // (обход, а не JSON-круг: NaN «нет данных» должен дойти до конверта, а не стать null)
+  // anonymised report: the same name substitutions in the robustness JSON (paths and texts)
+  // (a walk, not a JSON round trip: a "no data" NaN must reach the envelope rather than become null)
   const mapStr = (x: unknown): unknown => (typeof x === 'string' ? A(x) : Array.isArray(x) ? x.map(mapStr)
     : x !== null && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, mapStr(v)])) : x);
   const robustness = rob0 === null ? null : mapStr(rob0) as Robustness;
@@ -750,21 +752,21 @@ export async function opsReport(text: string, file: string, a: OpsRunArgs & { da
     ...(lv?.card !== undefined ? { leverCard: lv.card } : {}),
     ...(pg0 !== null ? { presenceGap: mapStr(pg0) as PresenceGapResult } : {}),
     ...(decision !== null ? { decision: mapStr(decision) as ReportDecision } : {}),
-    ...(mt !== null ? { money: mapStr(mt) as MoneyTrust } : {}), // U3-П1
+    ...(mt !== null ? { money: mapStr(mt) as MoneyTrust } : {}),
     ...(voiR !== null ? ('voi' in voiR ? { decisionVoi: mapStr(voiR.voi) as VoiReport } : { decisionVoiFallback: voiR.fallback }) : {}), // U3-П1 (Б-700)
   });
-  // ревью П10/Б-175 (MEDIUM): обезличенный отчёт — каждая строка конверта (тексты линтера и прогона в warnings[]
-  // несли подпись человека), общим путём, а не по разделам
+  // anonymised report — every string of the envelope (linter and run texts in warnings[] carry people labels),
+  // through the shared path rather than per section
   if (!input.anonymize) return doc;
   return anonymizeRunDoc(st.net, doc);
 }
 
 /**
- * Б-395: раздел «Что изменить — рычаги модели» отчёта — карточка `leverCard` по перебору `opsOptimizeRun` (тот же, что
- * `ops optimize`). Рычагов нет или перебор отказан — раздел говорит это словами, плюс предупреждение в конверте.
+ * The "what to change — model levers" report section — the `leverCard` from the `opsOptimizeRun` search (same as
+ * `ops optimize`). No levers or a refused search — the section says so in words, plus a warning in the envelope.
  */
 async function reportLeversOf(text: string, file: string, a: OpsRunArgs, net: SandboxNet): Promise<{ title: string; lines: string[]; card?: LeverCard; warning?: OpsIssue }> {
-  // Б-450: одна сборка раздела с панелью «Отчёт» — `logic/report-levers.ts`; здесь только перебор и предупреждение
+  // the section is built in one place shared with the report panel — `logic/report-levers.ts`; here only the search and the warning
   const got = (net.levers ?? []).length === 0 ? null : await opsOptimizeRun(text, file, a);
   const r = reportLeversSection(net, got);
   return {
@@ -773,29 +775,30 @@ async function reportLeversOf(text: string, file: string, a: OpsRunArgs, net: Sa
   };
 }
 
-/* ── visits (Б-304) ───────────────────────────────────────────────────── */
+/* ── visits ───────────────────────────────────────────────────────────── */
 
 export interface VisitsResult {
-  /** CSV журнала — только при `--out -` (иначе он в файле `out`) */
+  /** journal CSV — only with `--out -` (otherwise it is in the `out` file) */
   csv?: string;
   out?: string;
-  /** повторов прогона (фактически посчитанных: добор, как у `ops run` / вкладки «Отделы») */
+  /** run replications (actually computed: top-up, as in `ops run` / the departments tab) */
   replications: number;
-  /** один повтор (с 1) — `--rep`; null — все повторы, колонка «повтор» первой */
+  /** one replication (from 1) — `--rep`; null — all replications, the replication column comes first */
   rep: number | null;
   columns: string[];
-  /** визитов: законченных в окне и не законченных к концу окна (по всем выгруженным повторам) */
+  /** visits: finished within the window and not finished by its end (over all exported replications) */
   visits: number;
   openAtEnd: number;
   anonymized: boolean;
 }
 
 /**
- * Б-304: журнал визитов МОДЕЛИ в CSV — то, что кнопка «⤓ Журнал визитов CSV» вкладки «Отделы», но из командной строки
- * и по ВСЕМ повторам прогона (`modelLogCsv { full }` каждого повтора, колонка «повтор» первой); `--rep k` — один повтор
- * в формате, который читают `ops log` / `ops backtest`. Повторы — те же, что у прогона схемы (тот же путь, что
- * `ops report`: линтер, добор точности; `--R` — ровно R). По умолчанию без имён (как отчёт), `--names` — с именами.
- * Метаданные (сид, окно, повторы, хэш модели) — в конверте; CSV — в файл `--out` (при `--out -` — в `result.csv`).
+ * MODEL visit journal as CSV — what the visit-journal CSV button of the departments tab gives, but from the command
+ * line and over ALL replications of the run (`modelLogCsv { full }` of every replication, replication column first);
+ * `--rep k` — one replication in the format read by `ops log` / `ops backtest`. Replications are those of the model
+ * run (same path as `ops report`: linter, precision top-up; `--R` — exactly R). No names by default (like the
+ * report), `--names` adds them. Metadata (seed, window, replications, model hash) is in the envelope; the CSV goes to
+ * the `--out` file (with `--out -` — to `result.csv`).
  */
 export async function opsVisits(text: string, file: string, a: OpsRunArgs & { names?: boolean; rep?: number }): Promise<OpsDoc<VisitsResult>> {
   const run = await opsRunScene(text, file, { ...a, full: false }, { lintGate: true });
@@ -826,48 +829,48 @@ export interface ReadinessParam {
   tag: ParamTag | null;
   tagLabel: string;
   confidence: string;
-  /** число из журнала (оценка журнала относится к этому числу) */
+  /** number from a journal (the journal's estimate refers to this number) */
   fromLog: boolean;
-  /** число входит в «минимум для уверенного ответа» (время шага или поток) */
+  /** the number is part of the "minimum for a confident answer" (step time or flow) */
   core: boolean;
-  /** core-число по замеру или журналу */
+  /** a core number backed by a measurement or a journal */
   ok: boolean;
   note?: string;
 }
 
 export interface ReadinessResult {
-  /** правило «минимум для уверенного ответа»: время каждого шага и поток — по замеру или журналу */
+  /** the "minimum for a confident answer" rule: every step time and the flow are measured or come from a journal */
   confident: boolean;
   missing: Array<{ path: string; why: string }>;
-  /** что влияет на ответ, но правилом не проверяется (дороги, профиль класса) — «уверенно» к этому не относится */
+  /** what affects the answer but is not checked by the rule (roads, class profile) — "confident" does not cover it */
   unchecked: Array<{ path: string; why: string }>;
-  /** доля чисел модели с меткой «замер» (в т. ч. из журнала), 0…1; по всем числам, которые модель читает */
+  /** share of model numbers with the "measured" mark (including journal), 0…1; over all numbers the model reads */
   index: number;
   coreIndex: number;
   counts: Record<'measured' | 'interview' | 'assumed' | 'gap' | 'none', number>;
   params: ReadinessParam[];
   assumptions: Assumption[];
   /**
-   * U3-П2 (Б-701): числа модели, которые движок НЕ читает (cv входа при профиле, люди шага пула/смен, доля типа со своим
-   * профилем), — с причиной и значением. Есть только когда такие числа есть (иначе вывод прежний до бита).
+   * Model numbers the engine does NOT read (entry cv with a profile, step people of a pool/shift step, share of a type
+   * with its own profile) — with a reason and the value. Present only when such numbers exist (otherwise the output is unchanged).
    */
   unread?: Array<{ path: string; value: number | undefined; why: string; tag: ParamTag | null }>;
 }
 
 /**
- * Ядро правила: поток на входе, время каждого шага и (ревью П1.5, HIGH) своё время класса заявок — движок берёт его
- * на ВСЕХ шагах вместо времени шага (`sandbox.ts` serviceMean класса), иначе «уверенно» при условном времени класса.
+ * Core of the rule: entry flow, every step time and the class's own service time — the engine uses it at ALL steps
+ * instead of the step time (class serviceMean in `sandbox.ts`), otherwise "confident" would hold with a conditional class time.
  */
-// W4b (М4): и присутствие человека в смене, где расписание его задаёт, — на private reference case «никого нет в смене» = 92 % ожидания
+// also a person's presence in a shift where the schedule sets it
 const isCore = (net: SandboxNet, p: string): boolean => p === 'source.lambda'
   || net.stations.some((s) => p === `${s.id}.serviceMean`)
   || /^person\.[^.]+\.presence$/.test(p)
   || (net.source.classes ?? []).some((c) => p === `class.${c.id}.serviceMean`)
-  // Б-17 (U1 П3): время в пути дороги и поток класса по своему профилю — та же роль, что время шага и поток входа
+  // road travel time and class flow by its own profile play the same role as step time and entry flow
   || (net.transits ?? []).some((t) => p === `${t.id}.meanTime`)
   || (net.source.classes ?? []).some((c) => c.profile !== undefined && p === `class.${c.id}.lambda`);
 
-/** Без прогона: метки и журнал (`originOf`) — те же, что значки «откуда число» на экране. */
+/** Without a run: marks and journal (`originOf`) — the same as the "where the number comes from" badges in the UI. */
 export function opsReadiness(text: string, file: string): OpsDoc<ReadinessResult> {
   const meta = opsMeta('readiness', { file: basename(file) });
   const l = loadNet(text);
@@ -875,7 +878,7 @@ export function opsReadiness(text: string, file: string): OpsDoc<ReadinessResult
   meta['input'] = l.input;
   const net = l.net;
   const paths = markablePaths(net);
-  // при профиле прихода λ движок не читает, но метка λ — о масштабе профиля: поток проверяется по ней
+  // with an arrival profile the engine does not read λ, but the λ mark is about the profile scale: the flow is checked by it
   if (net.source.profile !== undefined && !paths.includes('source.lambda')) paths.push('source.lambda');
   const params: ReadinessParam[] = paths.map((p) => {
     const o = originOf(net, p);
@@ -901,10 +904,10 @@ export function opsReadiness(text: string, file: string): OpsDoc<ReadinessResult
   const counts = { measured: 0, interview: 0, assumed: 0, gap: 0, none: 0 };
   for (const x of params) counts[x.tag ?? 'none']++;
   const core = params.filter((x) => x.core);
-  // ревью П1.5 (MED): что правило не проверяет — сказано, а не умолчано (иначе «уверенно» звучит и про это).
-  // Б-17 (U1 П3): время в пути дорог и поток класса по профилю теперь числа меток и входят в ядро правила
+  // what the rule does not check is stated, not passed over (otherwise "confident" would seem to cover it too).
+  // Road travel time and class flow by profile are marked numbers and belong to the core of the rule
   const unchecked = [
-    // W4b (М4): часы смен людей пула — метки у расписания нет; «никого нет в смене» прогон называет, а правило — нет
+    // shift hours of pool people — the schedule has no mark; the run names "nobody on shift", the rule does not
     ...(net.resources ?? []).filter((r) => r.staffing !== undefined).map((r) => ({ path: `/model/resources/${r.id}/staffing`, why: `смены «${personName(r.id)}» (часы по неделе) — метки у расписания нет, правило его не проверяет` })),
   ];
   const res: ReadinessResult = {
@@ -917,14 +920,13 @@ export function opsReadiness(text: string, file: string): OpsDoc<ReadinessResult
     params,
     assumptions: assumptionsOf(net, useSandboxStore.getState().economics),
   };
-  // U3-П2 (Б-701): мёртвые числа — сказать, а не молчать; помеченное мёртвое число — ещё и предупреждение (метку ставили
-  // в расчёте, что число действует)
+  // dead numbers are reported, not passed over; a marked dead number also gets a warning (the mark was set on the
+  // assumption that the number is in effect)
   const unread = unreadPaths(net).map((u) => ({ path: u.path, value: paramValue(net, u.path), why: u.why, tag: tagOf(net, u.path) ?? null }));
   if (unread.length > 0) res.unread = unread;
   const warnings: OpsIssue[] = [
     ...missing.map((m): OpsIssue => ({ code: 'R001_NOT_CONFIDENT', level: 'warn', path: `/parameters/${m.path}`, paramId: m.path, text: m.why, hint: 'замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод' })),
     ...unchecked.map((u): OpsIssue => ({ code: 'R002_NOT_CHECKED', level: 'warn', path: u.path, text: u.why, hint: 'сверьте это число с замером вручную' })),
-    // U3-П2 (Б-701)
     ...unread.filter((u) => u.tag !== null).map((u): OpsIssue => ({ code: 'R003_UNREAD_MARKED', level: 'warn', path: `/parameters/${u.path}`, paramId: u.path, text: `число «${u.path}» помечено, но ${u.why}`, hint: 'метка у мёртвого числа ни на что не влияет — снимите её или поменяйте модель так, чтобы число действовало' })),
   ];
   return envelope('ok', meta, [], warnings, res);

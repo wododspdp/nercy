@@ -1,8 +1,8 @@
 /**
- * U3-П9 (этап 12): отраслевые приоры — гейт ≥ 3 РЕАЛЬНЫХ кейса, приор < замер, VOI видит вилку приора.
- * Судьи — настоящие производители: модели кейсов `docs/cases/*` и карточки `docs/priors/cards/*`; варианты кейса — через
- * `withParam`/`setMark`/`migrate` (как их пишет инструмент); журнальные замеры — `ops discover` по журналу
- * `docs/cases/synthetic-log/events.csv`; вход CLI — `opsMain`.
+ * Industry priors — a gate of ≥ 3 REAL cases, prior < measurement, VOI sees the prior's range.
+ * Judges are real producers: case models `docs/cases/*` and cards `docs/priors/cards/*`; case variants via
+ * `withParam`/`setMark`/`migrate` (as the tool writes them); journal measurements — `ops discover` on the journal
+ * `docs/cases/synthetic-log/events.csv`; CLI entry — `opsMain`.
  */
 import { describe, it, expect } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -38,7 +38,7 @@ async function ops(argv: string[]): Promise<{ code: number; doc: { status: strin
 const clinicNet = (): SandboxNet => { const l = loadNet(CLINIC_TEXT); if (Array.isArray(l)) throw new Error('clinic'); return l.net; };
 const measured = { tag: 'measured' as const, sources: [{ kind: 'observation' as const, role: 'хронометраж администратора' }] };
 
-/** Вариант клиники: время терапевта и доля неявок — ЗАМЕР; пакет пишет `migrate`, единица — час. */
+/** Clinic variant: therapist time and no-show share are MEASURED; the package is written by `migrate`, unit — hour. */
 function clinicVariant(dir: string, name: string, therH: number, noShow: number): string {
   let net = withParam(withParam(clinicNet(), 'THER.serviceMean', therH), 'CARD.to.US', noShow);
   net = setMark(setMark(net, 'THER.serviceMean', { ...measured, at: therH }), 'CARD.to.US', { ...measured, at: noShow });
@@ -53,7 +53,7 @@ function card(dir: string, name: string, origin: 'real' | 'synthetic', model: st
   writeFileSync(f, JSON.stringify({ kind: 'ops-architect/prior-case', version: 1, caseId: `клиника-${name}`, industry: 'clinic', origin, model, stepTypes: { REG: 'reception', THER: 'gp-visit' }, routeTypes: { 'CARD.to.US': 'referral-us' } }));
   return f;
 }
-/** три кейса клиники: терапевт 18/20/22 мин (уже ±25 % вилки допущения), направление на УЗИ после кардиолога 5/15/30 % (шире) */
+/** three clinic cases: therapist 18/20/22 min (narrower than the ±25 % assumption range), ultrasound referral after the cardiologist 5/15/30 % (wider) */
 function threeCases(origin: Array<'real' | 'synthetic'>): { dir: string; cards: string[] } {
   const dir = mkdtempSync(join(tmpdir(), 'priors-'));
   const v: Array<[number, number]> = [[0.3, 0.05], [20 / 60, 0.15], [22 / 60, 0.3]];
@@ -70,7 +70,7 @@ describe('U3-П9: гейт на настоящих кейсах репозито
     expect(b.code).toBe(0);
     expect(b.doc.result.cases).toHaveLength(6);
     expect(b.doc.result.cases.every((c: { origin: string; points: number }) => c.origin === 'synthetic' && c.points > 0)).toBe(true);
-    // числа кейсов — допущения: замеров нет ни в одном кейсе
+    // case numbers are assumptions: no case has measurements
     expect(b.doc.result.cases.every((c: { measured: number }) => c.measured === 0)).toBe(true);
     expect(b.doc.result.gates).toHaveLength(6);
     for (const g of b.doc.result.gates) {
@@ -84,7 +84,7 @@ describe('U3-П9: гейт на настоящих кейсах репозито
     expect(a.doc.errors[0]!.code).toBe('E_PRIOR_GATE');
     expect(a.doc.errors[0]!.text).toMatch(/в отрасли «clinic» 0 кейсов из 3/);
     expect(existsSync(out)).toBe(false);
-    // даже со своей синтетикой: 1 кейс < 3
+    // even with own synthetic data: 1 case < 3
     const s = await ops(['priors', 'status', '--store', store, '--industry', 'clinic', '--allow-synthetic']);
     expect(s.doc.result.gates[0].ok).toBe(false);
     expect(s.doc.result.gates[0].why).toMatch(/1 кейсов из 3|0 кейсов из 3/);
@@ -106,7 +106,7 @@ describe('U3-П9: механизм на синтетических «3 кейс�
     const net = importSandbox(exportSandbox((loadNet(readFileSync(out, 'utf-8')) as { net: SandboxNet }).net)).net;
     expect(net.params!['THER.serviceMean']!.source).toMatch(/^приор отрасли «clinic», 3 кейсов \(СИНТЕТИКА — не замер\)/);
     expect(yes.log.join('\n')).toMatch(/⚠ СИНТЕТИКА/);
-    // ревью слияния U3 (M1, стык П9×П3): `ops risks --default-rel 0` разыгрывает вилку приора, а не выбрасывает её молча
+    // `ops risks --default-rel 0` samples the prior's range instead of silently dropping it
     const rk = await ops(['risks', out, '--R', '2', '--seed', '1', '--warmup', '20', '--horizon', '120', '--samples', '3', '--default-rel', '0', '--no-chaos', '--out', '-']);
     expect(rk.doc.status).toBe('ok');
     const pr = (rk.doc.result.ranged as Array<{ path: string; basis: string }>).filter((x) => x.basis === 'prior').map((x) => x.path);
@@ -125,15 +125,15 @@ describe('U3-П9: механизм на синтетических «3 кейс�
     const ther = items.find((x) => x.path === 'THER.serviceMean')!;
     expect(ther).toMatchObject({ status: 'applied', lo: 0.3, hi: 0.3667, n: 3 });
     expect(items.find((x) => x.path === 'CARD.to.US')).toMatchObject({ status: 'applied', lo: 0.05, hi: 0.3 });
-    // тип есть, а замера в кейсах нет — отказ по числу с причиной (допущения кейсов в приор не идут)
+    // the type exists but the cases have no measurement — refusal for that number with a reason (case assumptions do not enter a prior)
     expect(items.find((x) => x.path === 'REG.serviceMean')).toMatchObject({ status: 'refused', why: '«serviceMean:reception»: замер есть в 0 кейсах из 3 (ещё в 3 — допущение, в приор не идёт)' });
     const text = readFileSync(out, 'utf-8');
-    expect(text).not.toMatch(/клиника-c\d/); // имена кейсов в модель клиента не попадают
+    expect(text).not.toMatch(/клиника-c\d/); // case names never reach the client's model
     const pkg = JSON.parse(text);
     expect(pkg.parameters['THER.serviceMean'].note).toBe('приор отрасли «clinic», 3 кейсов: 0.3–0.3667, медиана 0.3333; следующий бизнес в вилке ≈ 50 %');
     expect(pkg.parameters['THER.serviceMean'].value).toEqual({ kind: 'range', min: 0.3, likely: 0.33, max: 0.3667 });
     expect(pkg.assumptions.some((a: { id: string }) => a.id === 'prior-THER.serviceMean')).toBe(true);
-    // прочие числа модели — как во входе
+    // other model numbers — as in the input
     const before = JSON.parse(CLINIC_TEXT);
     expect(pkg.parameters['CARD.serviceMean']).toEqual(before.parameters['CARD.serviceMean']);
     expect(pkg.model.stations).toEqual(before.model.stations);
@@ -171,7 +171,7 @@ describe('U3-П9: приор всегда слабее замера', () => {
     expect(d.code).toBe(0);
     const raw = JSON.parse(d.netText!);
     raw.net.business = { GATE: { stepType: 'gp-visit' } };
-    const net = importSandbox(JSON.stringify(raw)).net; // метка переживает импорт (allow-list)
+    const net = importSandbox(JSON.stringify(raw)).net; // the mark survives import (allow-list)
     expect(net.business!['GATE']!.stepType).toBe('gp-visit');
     const lb = labelsOf(net);
     expect(lb).toEqual({ steps: { GATE: 'gp-visit' }, routes: {} });
@@ -179,7 +179,7 @@ describe('U3-П9: приор всегда слабее замера', () => {
     const it0 = r.items.find((x) => x.path === 'GATE.serviceMean')!;
     expect(it0.status).toBe('measured');
     expect(paramValue(r.net, 'GATE.serviceMean')).toBe(paramValue(net, 'GATE.serviceMean'));
-    // круг через файл: stepType не теряется
+    // round trip through a file: stepType is not lost
     expect(importSandbox(exportSandbox(net)).net.business!['GATE']!.stepType).toBe('gp-visit');
   });
 
@@ -188,13 +188,13 @@ describe('U3-П9: приор всегда слабее замера', () => {
     const { net: n0 } = netFromEstimates(estimateFromLog(parseLog(csv).records, { seed: 3 }));
     const st = n0.stations.find((x) => x.id === 'GATE')!;
     expect(n0.provenance).toBeDefined();
-    // человек пометил «условно» — журнал (provenance) всё равно есть
+    // a human marked it "conditional" — the journal (provenance) is still there
     const net = setMark(n0, 'GATE.serviceMean', { tag: 'assumed' });
     expect(originOf(net, 'GATE.serviceMean').journal).toBeDefined();
     expect(originOf(net, 'GATE.serviceMean').tag).toBe('assumed');
     const lb = { steps: { [st.id]: 'gp-visit' }, routes: {} };
     expect(applyPriors(net, 'hour', lb, agg(), 'clinic', priorsCfg()).items.find((x) => x.path === 'GATE.serviceMean')!.status).toBe('measured');
-    // источник «журнал» у метки «условно» (provenance нет) — тоже замер
+    // a "journal" source on a "conditional" mark (no provenance) is also a measurement
     const d = opsDiscoverApply(csv, { net: 'events.csv', out: '-', full: false, unit: 'hour' });
     const dn = importSandbox(d.netText!).net;
     const m = dn.params!['GATE.serviceMean']!;
@@ -253,10 +253,10 @@ describe('U3-П9: приор всегда слабее замера', () => {
     const t1 = after.find((c) => c.path === 'THER.serviceMean')!;
     const s1 = after.find((c) => c.path === 'CARD.to.US')!;
     expect(t1).toMatchObject({ basis: 'prior', lo: 0.3, hi: 0.3667 });
-    expect(t1.hi - t1.lo).toBeLessThan(t0.hi - t0.lo); // сузил честно
+    expect(t1.hi - t1.lo).toBeLessThan(t0.hi - t0.lo); // narrowed honestly
     expect(s1).toMatchObject({ basis: 'prior', lo: 0.05, hi: 0.3 });
-    expect(s1.hi - s1.lo).toBeGreaterThan(s0.hi - s0.lo); // расширил честно
-    // прочие числа — по-прежнему допущение ±25 %
+    expect(s1.hi - s1.lo).toBeGreaterThan(s0.hi - s0.lo); // widened honestly
+    // other numbers are still a ±25 % assumption
     expect(after.find((c) => c.path === 'CARD.serviceMean')!.basis).toBe('default');
   });
 
@@ -266,7 +266,7 @@ describe('U3-П9: приор всегда слабее замера', () => {
     expect(r.gate.ok).toBe(false);
     expect(r.items.filter((x) => x.status === 'applied')).toEqual([]);
     expect(r.items.find((x) => x.path === 'THER.serviceMean')!.why).toBe('в отрасли «clinic» 3 кейсов из 4 — приор отрасли не применяю');
-    expect(r.net).toBe(n0); // сеть не менялась
+    expect(r.net).toBe(n0); // the network did not change
     expect(r.net.params?.['THER.serviceMean']?.source ?? '').not.toMatch(new RegExp(`^${PRIOR_NOTE_PREFIX}`));
   });
 });
@@ -286,12 +286,12 @@ describe('U3-П9: хранилище вне репозитория, конфиг
     expect(g.code).toBe(0);
     const t = readFileSync(inRepo, 'utf-8');
     expect(t).not.toMatch(/клиника-c|THER|REG\.to/);
-    // агрегат так же годен для apply
+    // an aggregate is equally valid for apply
     const out = join(dir, 'n.json');
     const a = await ops(['priors', 'apply', CLINIC, '--card', cards[0]!, '--store', inRepo, '--out', out]);
     expect(a.code).toBe(0);
     expect(a.doc.result.items.find((x: { path: string }) => x.path === 'THER.serviceMean')).toMatchObject({ status: 'applied', lo: 0.3, hi: 0.3667 });
-    // синтетика в репозиторий — можно (данных клиентов нет)
+    // synthetic data may go into the repository (no client data)
     const syn = threeCases(['synthetic', 'synthetic', 'synthetic']);
     expect((await ops(['priors', 'build', ...syn.cards, '--store', join(repo, 'syn.json')])).code).toBe(0);
   });
@@ -357,8 +357,8 @@ describe('U3-П9: правки ревью', () => {
     const n = clinicNet();
     const { costs: _c, ...noCosts } = n;
     const pkg = migrate({ kind: SANDBOX_EXPORT_KIND, version: SANDBOX_EXPORT_VERSION, net: noCosts as SandboxNet, positions: {} }, { packageId: 'x', createdAt: '2026-11-27T00:00:00Z' });
-    expect(pkg.model.timeUnit).toBe('hour'); // миграция пишет «час» наугад…
-    expect(unitOfModel(JSON.stringify(pkg), noCosts as SandboxNet)).toBeNull(); // …приоры это знанием не считают
+    expect(pkg.model.timeUnit).toBe('hour'); // migration writes "hour" as a guess…
+    expect(unitOfModel(JSON.stringify(pkg), noCosts as SandboxNet)).toBeNull(); // …priors do not treat that as knowledge
     expect(unitOfModel(CLINIC_TEXT, n)).toBe('hour');
   });
 
@@ -385,11 +385,11 @@ describe('U3-П9: правки ревью', () => {
     const pt = (vals: number[]) => vals.map((v) => ({ key: 'serviceMean:gp-visit', value: v, basis: 'measured' as const, path: 'x' }));
     const mk = (origin: 'real' | 'synthetic', vals: number[], i: number): StoreCase => ({ caseId: `k${i}`, industry: 'clinic', origin, points: pt(vals), skipped: [] });
     const lb = { steps: { THER: 'gp-visit' }, routes: {} };
-    // синтетический кейс с крайним числом: без --allow-synthetic в вилку не идёт
+    // a synthetic case with an extreme number: without --allow-synthetic it does not enter the range
     const a1 = aggregate([mk('real', [18], 0), mk('real', [20], 1), mk('real', [22], 2), mk('synthetic', [60], 3)]);
     expect(applyPriors(clinicNet(), 'hour', lb, a1, 'clinic', priorsCfg()).items.find((i) => i.path === 'THER.serviceMean')).toMatchObject({ status: 'applied', lo: 0.3, hi: 0.3667 });
     expect(applyPriors(clinicNet(), 'hour', lb, a1, 'clinic', priorsCfg({ allowSynthetic: true })).items.find((i) => i.path === 'THER.serviceMean')).toMatchObject({ status: 'applied', lo: 0.3, hi: 1 });
-    // кейс с двумя шагами одного типа (10 и 30 мин) — один голос 20, а не два числа 10 и 30
+    // a case with two steps of one type (10 and 30 min) is one vote of 20, not two numbers 10 and 30
     const a2 = aggregate([mk('real', [10, 30], 0), mk('real', [18], 1), mk('real', [22], 2)]);
     expect(a2['clinic']!.params['serviceMean:gp-visit']!.real).toEqual([18, 20, 22]);
   });

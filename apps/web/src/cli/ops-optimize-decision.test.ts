@@ -1,7 +1,7 @@
 /**
- * П4 через CLI (`ops optimize`): тот же прогон хранилища, что `ops run`.
- *  - без новых настроек — отчёт и сеть `--net-out` бит-в-бит как до П4 (sha сняты на fc7e24a, ДО правок);
- *  - SLO отсекает и называет причину; флаги — только у optimize и парой.
+ * Decision search through the CLI (`ops optimize`): the same store run as `ops run`.
+ *  - without the new settings the report and the `--net-out` network are bit-for-bit as before (pinned sha values);
+ *  - an SLO cuts candidates off and names the reason; the flags exist only for optimize and come as a pair.
  */
 import { describe, it, expect } from 'vitest';
 import { createHash } from 'node:crypto';
@@ -40,9 +40,9 @@ describe('П4: ops optimize — прежний вывод без новых на
 });
 
 /**
- * Настоящая модель (не подстроенная): M/G/1, ρ = 0,9, два рычага одной цены — «быстрее» (обслуживание ×0,9) и
- * «ровнее» (cv обслуживания 1 → 0,5). На сиде 2 при R=2 лидер первых прогонов — «ровнее»; на перепроверке (R=30,
- * новый сид) — «быстрее». Сид найден перебором 1…30 (5 из 30 сидов дают переворот лидера при R=2).
+ * A real (not rigged) model: M/G/1, ρ = 0.9, two levers of the same price — "faster" (service ×0.9) and "smoother"
+ * (service cv 1 → 0.5). On seed 2 at R=2 the leader of the first runs is "smoother"; on the recheck (R=30, new seed)
+ * it is "faster". The seed was found by scanning 1…30 (5 of 30 seeds flip the leader at R=2).
  */
 const flip: SandboxNet = {
   source: { lambda: 0.9, cv: 1 },
@@ -64,7 +64,7 @@ describe('П4.2: перепроверка через CLI на настоящей
     expect(rep.recheck!.changed).toBe(true);
     expect(rep.recheck!.verdict).toMatch(/^по первым прогонам \(R=2\) лучшим был «ровнее» \(\d+,\d\d\), после перепроверки на новом сиде — «быстрее» \(\d+,\d\d против \d+,\d\d у «ровнее», R=30\)$/);
     expect(rep.recheck!.candidates.every((c) => c.R === 30)).toBe(true);
-    // сеть итога: обслуживание ×0,9, cv не тронут
+    // resulting network: service ×0.9, cv untouched
     const st = (JSON.parse(r.netText!) as { net: SandboxNet }).net.stations[0]!;
     expect(st.serviceMean).toBeCloseTo(0.9, 12);
     expect(st.serviceCv).toBe(1);
@@ -82,11 +82,11 @@ describe('П4.2: перепроверка через CLI на настоящей
     const lines: string[] = [];
     const argv = ['optimize', join(dir, 'n.json'), '--out', join(dir, 't.json'), '--net-out', join(dir, 'best.json'), '--R', '2', '--seed', '2', '--warmup', '200', '--horizon', '3200', '--recheck', '2', '--recheck-R', '30'];
     expect(await opsMain(argv, (s) => lines.push(s))).toBe(0);
-    // Б-263: всегда конверт — поля отчёта в result, тот же порядок
+    // always an envelope — report fields are in result, same order
     const env = JSON.parse(readFileSync(join(dir, 't.json'), 'utf-8')) as { status: string; code: number; result: Record<string, unknown> & { final: { levers: string[] }; recheck: { changed: boolean; guaranteed: boolean } } };
     expect([env.status, env.code]).toEqual(['ok', 0]);
     const doc = env.result;
-    expect(Object.keys(doc)).toEqual(['objective', 'budget', 'base', 'rows', 'best', 'search', 'evals', 'notes', 'recheck', 'final', 'card']); // W4b (М5): + карточка словами модели
+    expect(Object.keys(doc)).toEqual(['objective', 'budget', 'base', 'rows', 'best', 'search', 'evals', 'notes', 'recheck', 'final', 'card']); // + the card in the model's words
     expect(doc.final.levers).toEqual(['быстрее']);
     expect(doc.recheck.changed && doc.recheck.guaranteed).toBe(true);
     const text = lines.join('\n');
@@ -123,9 +123,9 @@ describe('П4.2: перепроверка через CLI на настоящей
 });
 
 /**
- * Б-82: добор KN через CLI гоняет только новые повторы (с номера from) — отчёт тот же, что у прогона пачек с нуля
- * (кроме счёта прогнанных повторов), а повторов вдвое меньше. Модель «близнецы»: два рычага почти одного действия,
- * δ мала — KN доходит до потолка (раунды 10 → 20 → 40).
+ * The KN top-up through the CLI runs only the new replications (from number `from`) — the report is the same as for
+ * batches run from scratch (except the count of replications run), with half as many replications. "Twins" model:
+ * two levers of almost the same effect, δ is small — KN reaches the ceiling (rounds 10 → 20 → 40).
  */
 describe('Б-82: перепроверка через CLI — добор только новых повторов', () => {
   const twins: SandboxNet = {
@@ -143,9 +143,9 @@ describe('Б-82: перепроверка через CLI — добор толь
     const rc = inc.report!.recheck!;
     expect(rc.rounds.map((r) => r.R)).toEqual([10, 20, 40]);
     expect(rc.replications).toBe(80);
-    // последний прогон перепроверки (R = 40, добор с 20) прогнал в хранилище ровно 20 новых, а не 40
+    // the last recheck run (R = 40, top-up from 20) ran exactly 20 new replications in the store, not 40
     expect(useSandboxStore.getState().result!.replications).toBe(20);
-    // тот же поиск, но прогон, НЕ знающий from: каждая пачка — с нуля, через тот же opsRunScene
+    // the same search, but a run that does NOT know `from`: every batch from scratch, through the same opsRunScene
     const asked: number[] = [];
     const full = async (n: SandboxNet, o?: { seed: number; replications: number; from?: number }): Promise<RunResult[]> => {
       if (o !== undefined) asked.push(o.replications);
@@ -154,7 +154,7 @@ describe('Б-82: перепроверка через CLI — добор толь
     };
     const ref = await optimize(twins, full, F.horizon! - F.warmup!, { seed: F.seed!, recheck: { ...twins.optimize!.recheck!, top: 2 } });
     expect(asked).toEqual([10, 10, 20, 20, 40, 40]);
-    expect(ref.recheck!.replications).toBe(80); // счёт — новых (лишние отброшены), сами прогоны были 140
+    expect(ref.recheck!.replications).toBe(80); // the count is of new ones (extras discarded); the runs themselves were 140
     expect(JSON.stringify({ ...inc.report, card: undefined })).toBe(JSON.stringify({ ...ref, card: undefined }));
   });
 
@@ -172,7 +172,7 @@ describe('Б-82: перепроверка через CLI — добор толь
     const run0 = { seed: 2, replication: 0, warmup: 200, horizon: 3200 };
     const plain = (await syncExecutor.run(cfg, run0)).leadP95;
     const shifted = (await syncExecutor.run(cfg, { ...run0, replication: 5 })).leadP95;
-    expect(shifted).not.toBe(plain); // предпосылка: сдвиг виден по числу
+    expect(shifted).not.toBe(plain); // precondition: the shift is visible in the number
     const ok = await opsRunScene(exportSandbox(flip), 'n.json', { ...F, full: true, replications: 2 }, { firstReplication: 5 });
     expect(ok.code).toBe(0);
     expect((await currentRepExecutor().run(cfg, run0)).leadP95).toBe(plain);
@@ -192,7 +192,7 @@ describe('П4.1: SLO через CLI', () => {
     expect(rep.cut![0]!.reason).toMatch(/^доля в сроке ≤ 10,00: (5\d|6\d|7\d),\d% < 90,0% \(ДИ /);
     expect(rep.rows.find((r) => r.levers.join() === 'быстрее')!.slo!.share).toBeGreaterThan(0.9);
     const byFile = await opsOptimizeRun(exportSandbox({ ...net, optimize: { ...net.optimize!, slo: { within: 10, share: 0.9 } } }), 'n.json', A);
-    // отчёт тот же; сеть --net-out отличается только тем, что у файла в net.optimize лежит slo
+    // the report is the same; the --net-out network differs only in that the file variant has slo in net.optimize
     expect(JSON.stringify(byFile.report)).toBe(JSON.stringify(byFlag.report));
   });
 

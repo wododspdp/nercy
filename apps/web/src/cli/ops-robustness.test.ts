@@ -1,6 +1,6 @@
 /**
- * П3/П9 в командах агента: `ops compare` — переворот вердикта по вилкам, `ops explain` — «держится / измерить» и
- * разброс входа, `ops report` — разделы «На чём держится вывод», «Что измерить дальше» и версия движка + хэш модели.
+ * Robustness in the agent commands: `ops compare` — verdict flip over ranges, `ops explain` — "holds / measure" and
+ * input spread, `ops report` — the "what it rests on" and "what to measure next" sections plus engine version and model hash.
  */
 import { describe, it, expect } from 'vitest';
 import { opsExplain, opsCompare, opsReport } from './ops-more.js';
@@ -11,7 +11,7 @@ import { onePagerMarkdown, onePagerSections, type OnePagerInput } from '../logic
 
 const RUN: Omit<OpsRunArgs, 'metric'> = { net: 'n.json', out: '-', full: false, seed: 5, replications: 8, warmup: 300, horizon: 4000 };
 const workshop = (): SandboxNet => BUSINESS_TEMPLATES.find((t) => t.id === 'biz-workshop')!.make();
-// база — один быстрый мастер, вариант — два медленных: при потоке 0,3 вариант хуже, у верхнего края вилки 0,9 — лучше
+// base — one fast worker, variant — two slow ones: at flow 0.3 the variant is worse, at the upper range edge 0.9 — better
 const mm = (servers: number, tau: number, params?: SandboxNet['params']): SandboxNet => ({
   source: { lambda: 0.3, cv: 1, route: 'S1' },
   stations: [{ id: 'S1', label: 'Мастер', serviceMean: tau, serviceCv: 1, servers, out: [{ to: SANDBOX_SINK, prob: 1 }] }],

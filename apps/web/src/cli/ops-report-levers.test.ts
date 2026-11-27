@@ -1,7 +1,7 @@
 /**
- * Б-395 (решение владельца 24.11): `ops report --levers` — раздел «Что изменить — рычаги модели» в отчёте: та же
- * карточка и те же числа, что `ops optimize` с теми же флагами (сид, R, окно). Без флага отчёт бит-в-бит прежний.
- * Вход — настоящие команды (`opsReport`, `opsOptimizeRun`, `opsMain`), модель — шаблон склада с рычагами.
+ * `ops report --levers` — the "what to change — model levers" report section: the same card and the same numbers as
+ * `ops optimize` with the same flags (seed, R, window). Without the flag the report is bit-for-bit unchanged.
+ * The input is the real commands (`opsReport`, `opsOptimizeRun`, `opsMain`); the model is the warehouse template with levers.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ import { sectionMarkdown } from '../logic/report-sections.js';
 
 const RUN: Omit<OpsRunArgs, 'metric'> = { net: 'n.json', out: '-', full: false, seed: 1, replications: 2, warmup: 0, horizon: 400 };
 const TITLE = 'Что изменить — рычаги модели';
-/** склад с человеком «Анна Смирнова» и двумя рычагами; в подписи рычага — имя (обезличивание) */
+/** a warehouse with a named person and two levers; a lever label contains the name (anonymisation) */
 const warehouse = (): SandboxNet => {
   const tpl = BUSINESS_TEMPLATES.find((t) => t.id === 'biz-warehouse')!.make();
   const resources = tpl.resources!.map((r, i) => (i === 0 ? { ...r, id: 'anna', label: 'Анна Смирнова' } : r));
@@ -25,7 +25,7 @@ const warehouse = (): SandboxNet => {
     costs: { ...(tpl.costs ?? {}), currency: '₾' },
     levers: [
       { id: 'плюс', label: 'Анна Смирнова на первом шаге', cost: 300, ops: [{ hire: { id: 'anna2', like: 'anna' } }] },
-      // Б-681: был `set ${s0}.servers` — у шага из пула это поле физики не меняет (прогон бит-в-бит), теперь такой рычаг отклоняется; второй человек — найм
+      // not `set ${s0}.servers`: for a pool step that field does not change physics (the run is bit-for-bit the same) and such a lever is rejected; a second person is a hire
       { id: 'быстрее', label: 'Анна Смирнова быстрее', cost: 50, ops: [{ scale: `${s0}.serviceMean`, by: 0.8 }] },
     ],
   };
@@ -40,16 +40,16 @@ describe('Б-395: ops report --levers', () => {
     const opt = await opsOptimizeRun(text, 'n.json', { ...RUN, names: true });
     const card = opt.card!;
     expect(card.verdict).toMatch(/^(Сделать|Не существенно|Менять нечего)/);
-    // без флага — ни раздела, ни карточки
+    // without the flag — neither the section nor the card
     expect(plain.sections.map((s) => s.title)).not.toContain(TITLE);
     expect(plain.leverCard).toBeUndefined();
     expect(plain.markdown).not.toContain(TITLE);
-    // с флагом — та же карточка, слово в слово
+    // with the flag — the same card, word for word
     expect(lev.leverCard).toEqual(card);
     const i = lev.sections.findIndex((s) => s.title === TITLE);
     expect(lev.sections[i]!.lines).toEqual([card.verdict, ...card.lines]);
     expect(lev.sections[i + 1]!.title).toBe('Откуда числа (метки)');
-    // остальное — то же: без раздела рычагов отчёт совпадает с отчётом без флага (разделы и Markdown)
+    // the rest is the same: without the lever section the report equals the report without the flag (sections and Markdown)
     expect(lev.sections.filter((s) => s.title !== TITLE)).toEqual(plain.sections);
     const md = lev.markdown.split('\n');
     const from = md.indexOf(`## ${TITLE}`);
