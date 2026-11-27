@@ -1,21 +1,21 @@
 /**
- * Загрузка НА ПИКЕ профиля λ(t) — то, чего не видно по средней.
+ * Load AT THE PEAK of a profile λ(t) — what the mean does not show.
  *
- * Зачем отдельный модуль. Панель профиля сначала утверждала одно число («p95
- * различается в 3.7–6.8 раза») как результат для любой сети. Живой замер через
- * CDP дал ×120.5 (15.5 → 1867.7 при неизменной λ̄=0.8), и текст оказался
- * неправдой на экране. Причина не в шуме: дефолтный пик ×2.5 при ρ=0.79 уводит
- * пиковую загрузку на 1.98, то есть НА ПИКЕ МОЩНОСТИ НЕ ХВАТАЕТ. Тогда p95
- * определяется длиной пика (сколько успело накопиться), а не свойствами
- * системы, и это другой диагноз, а не «более сильная» версия того же.
+ * Why a separate module. The profile panel first claimed one number ("p95
+ * differs 3.7–6.8 times") as the result for any network. A live measurement in
+ * the browser gave ×120.5 (15.5 → 1867.7 at unchanged λ̄=0.8), so the on-screen
+ * text was false. The cause is not noise: the default peak ×2.5 at ρ=0.79 takes
+ * the peak load to 1.98, i.e. THERE IS NOT ENOUGH CAPACITY AT THE PEAK. Then p95
+ * is determined by the peak duration (how much had time to pile up), not by the
+ * properties of the system — a different diagnosis, not a "stronger" version of the same one.
  *
- * Поэтому режим считается, а не декларируется: ρ_peak < 1 → «средняя прячет
- * пик», ρ_peak ≥ 1 → «на пике перегрузка, смотри длительность пика».
+ * So the regime is computed, not declared: ρ_peak < 1 → "the mean hides the
+ * peak", ρ_peak ≥ 1 → "overload at the peak, look at the peak duration".
  *
- * Линейность маршрутизации: если интенсивность источника умножить на k, поток
- * через каждую станцию тоже умножается на k (visitRatios от λ не зависят).
- * Поэтому пиковую загрузку можно получить масштабированием стационарной, без
- * повторного решения потоковых уравнений.
+ * Routing linearity: if the source rate is multiplied by k, the flow through
+ * every station is multiplied by k too (visitRatios do not depend on λ).
+ * So the peak load can be obtained by scaling the stationary one, without
+ * solving the flow equations again.
  */
 import type { RateProfile } from '@ops/core';
 import { effectiveLambda, hasClassRoutes, type SandboxNet } from './sandbox.js';
@@ -23,31 +23,31 @@ import { effectiveLambda, hasClassRoutes, type SandboxNet } from './sandbox.js';
 export type PeakRegime = 'within' | 'over';
 
 export interface PeakLoad {
-  /** средняя интенсивность профиля (та, по которой считается аналитика) */
+  /** mean rate of the profile (the one the analytics is computed for) */
   mean: number;
-  /** максимальная интенсивность профиля */
+  /** maximum rate of the profile */
   peak: number;
-  /** peak / mean — во сколько раз пик выше средней */
+  /** peak / mean — how many times the peak exceeds the mean */
   ratio: number;
-  /** максимальная по станциям загрузка НА ПИКЕ */
+  /** maximum load across stations AT THE PEAK */
   peakRho: number;
-  /** станция, которая упирается первой */
+  /** the station that saturates first */
   bottleneck: string | null;
-  /** та же станция в стационарном режиме — для контраста «средняя спокойна» */
+  /** the same station in the stationary regime — for the "the mean is calm" contrast */
   meanRho: number;
   /**
-   * within — пика хватает мощности, эффект в хвосте;
-   * over — на пике ρ ≥ 1, очередь на пике не стабилизируется.
+   * within — capacity suffices at the peak, the effect is in the tail;
+   * over — ρ ≥ 1 at the peak, the queue does not stabilize during the peak.
    */
   regime: PeakRegime;
   /**
-   * Ф54-cls: почему диагноз пика НЕ СЧИТАЕТСЯ. Заполнено — числа выше смысла не
-   * имеют и показывать их нельзя.
+   * Why the peak diagnosis is NOT COMPUTED. When set, the numbers above are
+   * meaningless and must not be shown.
    */
   unavailable?: string;
 }
 
-/** Средняя интенсивность профиля: у ступеней — по площади, у синуса — base. */
+/** Mean rate of the profile: by area for steps, base for a sine. */
 export function profileMean(p: RateProfile): number {
   if (p.kind === 'sinusoid') return p.base;
   let prev = 0;
@@ -59,19 +59,19 @@ export function profileMean(p: RateProfile): number {
   return prev > 0 ? area / prev : 0;
 }
 
-/** Максимальная интенсивность профиля. */
+/** Maximum rate of the profile. */
 export function profilePeak(p: RateProfile): number {
   if (p.kind === 'sinusoid') return p.base + Math.abs(p.amp);
   return p.steps.reduce((m, st) => Math.max(m, st.rate), 0);
 }
 
 /**
- * Диагноз пика для конкретной сети.
+ * Peak diagnosis for a specific network.
  *
- * Стационарные λ станций берутся при net.source.lambda, затем масштабируются в
- * peak/λ_поля раз. Если поле λ разошлось со средней профиля, масштаб всё равно
- * считается от поля — именно оно кормит аналитический оверлей, и панель отдельно
- * ругается на расхождение.
+ * Stationary station λ values are taken at net.source.lambda, then scaled by
+ * peak/λ_field. If the λ field has diverged from the profile mean, the scale is
+ * still taken from the field — it is what feeds the analytic overlay, and the
+ * panel complains about the divergence separately.
  */
 export function peakLoad(net: SandboxNet, profile: RateProfile): PeakLoad {
   const mean = profileMean(profile);
@@ -101,14 +101,14 @@ export function peakLoad(net: SandboxNet, profile: RateProfile): PeakLoad {
     meanRho,
     regime: peakRho >= 1 ? 'over' : 'within',
     /**
-     * 🔴 Ф54-cls (HIGH, найдено независимым ревью): панель считает ρ из
-     * `effectiveLambda`, а та решает уравнения потока по `prob` и не знает, что
-     * ребро закрыто по классу. Замер ревьюера: панель называла узким местом
-     * FAST (ρ 0.99, «поднять поток можно до ×1.01»), тогда как замер даёт
-     * FAST ρ=0.10, SLOW ρ=0.90 — узкое место ДРУГОЕ, и запас втрое больше.
+     * The panel computes ρ from `effectiveLambda`, which solves the flow
+     * equations by `prob` and does not know that an edge is closed by class.
+     * Measured: the panel named FAST as the bottleneck (ρ 0.99, "the flow can
+     * be raised up to ×1.01"), while the measurement gives FAST ρ=0.10,
+     * SLOW ρ=0.90 — the bottleneck is a DIFFERENT one and the headroom is three times larger.
      *
-     * Вердикт с неверным узким местом хуже отсутствия вердикта: человек идёт
-     * расшивать не тот узел.
+     * A verdict with the wrong bottleneck is worse than no verdict: the person
+     * goes to debottleneck the wrong node.
      */
     ...(hasClassRoutes(net)
       ? {
@@ -122,8 +122,8 @@ export function peakLoad(net: SandboxNet, profile: RateProfile): PeakLoad {
 }
 
 /**
- * Кратность пика, при которой узкое место выходит на ρ = 1.
- * Это «сколько ещё держим» — число, которое можно предъявить бизнесу.
+ * The peak multiple at which the bottleneck reaches ρ = 1.
+ * This is "how much more we can take" — a number that can be shown to the business.
  */
 export function peakHeadroom(net: SandboxNet): number {
   const lam = effectiveLambda(net);

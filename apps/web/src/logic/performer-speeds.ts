@@ -1,97 +1,97 @@
 /**
- * U2-П2 (Б-505) — СКОРОСТЬ ПО ИСПОЛНИТЕЛЮ из журнала: у людей одного шага разная скорость — модель должна её знать,
- * но только когда журнал её ПОКАЗЫВАЕТ, а не шум.
+ * SPEED PER PERFORMER from the log: people on the same step work at different speeds — the model should know that,
+ * but only when the log SHOWS it rather than noise.
  *
- * Числа — кодом:
- *  - время работы — «конец − начало» (как у подбора формы, `step-fits.ts`), единица — часы;
- *  - исполнитель — колонка журнала (`LogRecord.resource`), имя сведено как в `staff-from-log.ts` (регистр, пробелы);
- *  - «различимы ли вообще» — Краскел–Уоллис по людям с ≥ `HET_MIN_GROUP` наблюдениями и практическая разница
- *    медиан (`splitTest`, те же пороги, что у проверки неоднородности Б-52: p < 0,01 И ≥ ×1,25). Не различимы —
- *    вердикт `indistinct`: скорость по людям в модель НЕ переносится, общая форма шага (отказ с причиной);
- *  - скорость человека = среднее шага (по всем вошедшим) ÷ его среднее: 2 — вдвое быстрее (то же, что `skills`);
- *  - интервал — стратифицированный бутстрэп (люди пересэмплируются порознь, база — из тех же пересэмплов), 95 %
- *    перцентильный; поток ГСЧ — от имени шага (`hashSeed`), прогон воспроизводим до бита;
- *  - человек, который держит в руках > 1,05 дела в среднем (`staffFromLog`), — отказ по нему: его «конец − начало»
- *    не время работы (внимание делится), в проверку и в базу он не входит.
- * Это НЕ рейтинг сотрудников: скорость смешана с составом заявок, который каждому достаётся (сказано в выводе).
+ * Numbers are computed in code:
+ *  - work time is "end − start" (as in shape fitting, `step-fits.ts`), the unit is hours;
+ *  - the performer is a log column (`LogRecord.resource`), the name is normalized as in `staff-from-log.ts` (case, spaces);
+ *  - "are they distinguishable at all" — Kruskal–Wallis over people with ≥ `HET_MIN_GROUP` observations plus a practical
+ *    difference of medians (`splitTest`, same thresholds as the heterogeneity check: p < 0.01 AND ≥ ×1.25). Not distinguishable —
+ *    verdict `indistinct`: per-person speed is NOT carried into the model, the step keeps a common shape (a refusal with a reason);
+ *  - a person's speed = step mean (over everyone included) ÷ their mean: 2 means twice as fast (same as `skills`);
+ *  - the interval is a stratified bootstrap (people are resampled separately, the base comes from the same resamples), 95 %
+ *    percentile; the RNG stream is derived from the step name (`hashSeed`), the run is reproducible to the bit;
+ *  - a person who holds > 1.05 jobs at once on average (`staffFromLog`) is refused: their "end − start"
+ *    is not work time (attention is split); they are excluded from the test and from the base.
+ * This is NOT an employee ranking: speed is confounded with the job mix each person gets (stated in the output).
  *
- * U3-П13 (Б-722) — ПОПРАВКА НА СОСТАВ ЗАЯВОК (тип × человек). Если у работ шага есть тип заявки (`cls`, ≥ 2 разных),
- * блок `mix`: время = тяжесть типа × медленность человека (мультипликативная модель, подгонка по ячейкам — `mixFit`),
- * скорость с поправкой = 1 ÷ медленность (средняя по работам — 1, как у сырой), «тяжесть» состава человека = средняя
- * тяжесть его типов ÷ среднее шага (> 1 — ему достаются тяжёлые). Различимость — тот же Краскел–Уоллис и те же
- * пороги на временах, делённых на тяжесть типа; интервал — бутстрэп своим потоком ГСЧ (сырые числа выше — бит-в-бит
- * прежние). «Медленный» на тяжёлых заявках с поправкой может оказаться обычным — это и проверяется. Тип, который
- * делает по сути один человек (≥ 95 % или прочим < 10 работ), не отделяет тип от человека: при доле таких работ > `MIX_CONFOUND_MAX` — отказ поправки.
+ * JOB-MIX ADJUSTMENT (type × person). If the step's jobs have a job type (`cls`, ≥ 2 distinct),
+ * the `mix` block: time = type heaviness × person slowness (multiplicative model, fitted on cells — `mixFit`),
+ * adjusted speed = 1 ÷ slowness (the mean over jobs is 1, as for the raw one), the "heaviness" of a person's mix = mean
+ * heaviness of their types ÷ step mean (> 1 — they get the heavy ones). Distinguishability — the same Kruskal–Wallis and the same
+ * thresholds on times divided by type heaviness; the interval is a bootstrap on its own RNG stream (the raw numbers above stay
+ * bit-identical). Someone "slow" on heavy jobs may turn out ordinary after adjustment — that is exactly what is checked. A type that
+ * is essentially done by one person (≥ 95 % or the others have < 10 jobs) does not separate type from person: when the share of such jobs is > `MIX_CONFOUND_MAX` the adjustment is refused.
  */
 import { hashSeed, mulberry32 } from '@ops/core';
 import type { LogRecord } from './import-log.js';
 import { splitTest, HET_MIN_GROUP, HET_ALPHA, HET_EFFECT, fmtP } from './heterogeneity.js';
 import { staffFromLog, MULTITASK_MIX_THRESHOLD } from './staff-from-log.js';
 
-/** повторов бутстрэпа (потолок; на больших журналах меньше — см. `bootReps`) */
+/** bootstrap repetitions (ceiling; fewer on large logs — see `bootReps`) */
 export const PERF_BOOT = 1000;
 const BOOT_BUDGET = 2e7;
 const bootReps = (n: number): number => Math.max(200, Math.min(PERF_BOOT, Math.floor(BOOT_BUDGET / Math.max(1, n))));
 
 export interface PerformerSpeed {
-  /** имя в журнале (самое частое написание) */
+  /** name in the log (the most frequent spelling) */
   id: string;
   n: number;
-  /** среднее и cv времени работы, ч */
+  /** mean and cv of work time, h */
   mean: number;
   cv: number;
-  /** скорость = среднее шага ÷ среднее человека; 95 % ДИ — бутстрэп */
+  /** speed = step mean ÷ person mean; 95 % CI — bootstrap */
   speed: number;
   lo: number;
   hi: number;
-  /** 95 % ДИ своего cv (бутстрэп) */
+  /** 95 % CI of the person's own cv (bootstrap) */
   cvLo: number;
   cvHi: number;
-  /** доля работ шага за этим человеком (среди вошедших) */
+  /** share of the step's jobs done by this person (among those included) */
   share: number;
 }
 
 export interface StepPerformers {
   step: string;
-  /** `distinct` — люди различимы, скорости можно переносить; `indistinct` — общая форма; `refused` — проверить нельзя */
+  /** `distinct` — people are distinguishable, speeds can be carried over; `indistinct` — common shape; `refused` — cannot be tested */
   verdict: 'distinct' | 'indistinct' | 'refused';
   why: string;
-  /** Краскел–Уоллис и отношение крайних медиан (есть при проверке) */
+  /** Kruskal–Wallis and the ratio of extreme medians (present when tested) */
   p?: number;
   effect?: number;
-  /** база: работ и среднее шага по вошедшим людям, ч */
+  /** base: number of jobs and step mean over the included people, h */
   base?: { n: number; mean: number };
   people?: PerformerSpeed[];
-  /** люди с < HET_MIN_GROUP наблюдениями — не вошли */
+  /** people with < HET_MIN_GROUP observations — not included */
   small?: string[];
-  /** люди с многозадачностью — не вошли, почему */
+  /** multitasking people — not included, and why */
   multitask?: Array<{ id: string; meanConcurrent: number }>;
-  /** работ без исполнителя (не вошли) */
+  /** jobs without a performer (not included) */
   unlabeled?: number;
-  /** повторов бутстрэпа */
+  /** bootstrap repetitions */
   boot?: number;
-  /** U3-П13 (Б-722): поправка на состав заявок — только если у работ шага ≥ 2 типа */
+  /** job-mix adjustment — only if the step's jobs have ≥ 2 types */
   mix?: PerformerMix;
 }
 
-/** U3-П13 (Б-722): доля работ шага в типах, которые делает один человек, выше которой тип от человека не отделить */
+/** share of the step's jobs in types done by a single person above which type cannot be separated from person */
 export const MIX_CONFOUND_MAX = 0.5;
 
 export interface PerformerMix {
-  /** `distinct` — с поправкой на тип различимы; `indistinct` — разница объясняется составом заявок; `refused` — поправить нельзя */
+  /** `distinct` — distinguishable after the type adjustment; `indistinct` — the difference is explained by the job mix; `refused` — cannot be adjusted */
   verdict: 'distinct' | 'indistinct' | 'refused';
   why: string;
   p?: number;
   effect?: number;
-  /** типы заявок шага: работ, среднее, ч; людей, которые этот тип делали */
+  /** job types of the step: jobs, mean, h; people who did this type */
   classes: Array<{ cls: string; n: number; mean: number; people: number }>;
-  /** доля работ в типах, которые делает один человек (тип и человек не отделимы) */
+  /** share of jobs in types done by a single person (type and person are inseparable) */
   confounded: number;
-  /** скорость с поправкой на тип (95 % ДИ — бутстрэп) и тяжесть состава (среднее его типов ÷ среднее шага) */
+  /** type-adjusted speed (95 % CI — bootstrap) and mix heaviness (mean of their types ÷ step mean) */
   people?: Array<{ id: string; speed: number; lo: number; hi: number; load: number }>;
 }
 
-/** Ключ человека — как в `staffFromLog`: регистр и пробелы не делают двух сотрудников. */
+/** Person key — as in `staffFromLog`: case and spaces do not make two employees. */
 export const personKey = (raw: string): string => raw.trim().toLowerCase().replace(/\s+/g, ' ');
 
 const q = (sorted: readonly number[], p: number): number => {
@@ -101,16 +101,16 @@ const q = (sorted: readonly number[], p: number): number => {
   return sorted[a]! + (sorted[b]! - sorted[a]!) * (h - a);
 };
 
-/** Есть ли в журнале колонка исполнителя хоть у одной записи. */
+/** Whether at least one log record has the performer column. */
 export const hasPerformers = (records: readonly LogRecord[]): boolean => records.some((r) => r.resource !== undefined && r.resource.trim() !== '');
 
 /**
- * Скорости по исполнителям для каждого шага журнала (шаги — по имени). Пустой список — в журнале нет исполнителя
- * (вызывающий тогда не пишет блок вовсе: выход без колонки исполнителя прежний до бита).
+ * Per-performer speeds for every step of the log (steps by name). An empty list — the log has no performer
+ * (the caller then writes no block at all: output without the performer column is bit-identical to before).
  */
 export function performerSpeeds(records: readonly LogRecord[], unitSec: number): StepPerformers[] {
   if (!hasPerformers(records)) return [];
-  // многозадачность — по всему журналу (человек делит внимание между шагами тоже)
+  // multitasking is assessed over the whole log (a person splits attention across steps too)
   const multi = new Map<string, number>();
   for (const m of staffFromLog(records).members) {
     if (Number.isFinite(m.meanConcurrentBusy) && m.meanConcurrentBusy > MULTITASK_MIX_THRESHOLD) multi.set(personKey(m.id), m.meanConcurrentBusy);
@@ -123,7 +123,7 @@ export function performerSpeeds(records: readonly LogRecord[], unitSec: number):
 
 function stepPerformers(step: string, rs: readonly LogRecord[], unitSec: number, multi: ReadonlyMap<string, number>): StepPerformers {
   const groups = new Map<string, number[]>();
-  const clsOf = new Map<string, string[]>(); // U3-П13 (Б-722): тип каждой работы, параллельно groups
+  const clsOf = new Map<string, string[]>(); // type of each job, parallel to groups
   const names = new Map<string, Map<string, number>>();
   let unlabeled = 0;
   for (const r of rs) {
@@ -171,7 +171,7 @@ function stepPerformers(step: string, rs: readonly LogRecord[], unitSec: number,
   if (!(base > 0) || means.some((m) => !(m > 0))) {
     return { step, verdict: 'refused', why: 'среднее время работы у кого-то из людей 0 — скорость (среднее шага ÷ среднее человека) не определена', ...sm, ...mt, ...extra };
   }
-  // бутстрэп: люди порознь, база — из тех же пересэмплов
+  // bootstrap: people separately, the base from the same resamples
   const B = bootReps(N);
   const rng = mulberry32(hashSeed(20261126, step, 'performer-boot'));
   const sp: number[][] = xs.map(() => []);
@@ -200,7 +200,7 @@ function stepPerformers(step: string, rs: readonly LogRecord[], unitSec: number,
       share: xs[i]!.length / N,
     };
   });
-  const mixB = mixOf(step, big.map(display), xs, big.map((k) => clsOf.get(k)!), base, B); // U3-П13 (Б-722)
+  const mixB = mixOf(step, big.map(display), xs, big.map((k) => clsOf.get(k)!), base, B); // job-mix adjustment
   const common = { p: t.p!, effect: t.effect!, base: { n: N, mean: base }, people, boot: B, ...sm, ...mt, ...extra, ...(mixB !== undefined ? { mix: mixB } : {}) };
   if (t.heterogeneous !== true) {
     return {
@@ -218,11 +218,11 @@ function stepPerformers(step: string, rs: readonly LogRecord[], unitSec: number,
 }
 
 /**
- * U3-П13 (Б-722): мультипликативная модель «время = тяжесть типа × медленность человека» (E[x] = m_c · θ_p) по суммам
- * ячеек человек × тип — поочерёдное уточнение (как пропорциональная подгонка): θ_p = Σ_c S_pc / Σ_c n_pc·m_c,
- * m_c = Σ_p S_pc / Σ_p n_pc·θ_p; масштаб — средняя медленность по работам = 1. Это оценка максимального
- * правдоподобия для экспоненты/гаммы с общей формой; простое «время ÷ среднее типа» смещено, когда тяжёлые
- * достаются быстрым (среднее типа само смешано с человеком).
+ * Multiplicative model "time = type heaviness × person slowness" (E[x] = m_c · θ_p) over the sums of
+ * person × type cells — alternating refinement (like proportional fitting): θ_p = Σ_c S_pc / Σ_c n_pc·m_c,
+ * m_c = Σ_p S_pc / Σ_p n_pc·θ_p; scale — mean slowness over jobs = 1. This is the maximum-likelihood
+ * estimate for exponential/gamma with a common shape; plain "time ÷ type mean" is biased when the heavy ones
+ * go to the fast people (the type mean is itself confounded with the person).
  */
 function mixFit(S: readonly (readonly number[])[], n: readonly (readonly number[])[], N: number): { theta: number[]; m: number[] } {
   const P = S.length;
@@ -254,8 +254,8 @@ function mixFit(S: readonly (readonly number[])[], n: readonly (readonly number[
 }
 
 /**
- * U3-П13 (Б-722): поправка скорости на состав заявок. undefined — типов < 2 (поправлять не на что: блока нет,
- * выход прежний до бита). Пустой тип (у части работ нет типа) — свой тип «(без типа)».
+ * Speed adjustment for the job mix. undefined — fewer than 2 types (nothing to adjust for: no block,
+ * output bit-identical to before). An empty type (some jobs have no type) is its own type «(без типа)».
  */
 function mixOf(step: string, ids: readonly string[], xs: readonly (readonly number[])[], cs: readonly (readonly string[])[], base: number, B: number): PerformerMix | undefined {
   const named = new Set<string>();
@@ -291,7 +291,7 @@ function mixOf(step: string, ids: readonly string[], xs: readonly (readonly numb
     for (let p = 0; p < P; p++) { s += S[p]![c]!; cnt += n[p]![c]!; if (n[p]![c]! > 0) people++; }
     return { cls: label(k), n: cnt, mean: s / cnt, people };
   });
-  // тип «одного человека»: у главного исполнителя типа ≥ 95 % его работ или у прочих вместе < HET_MIN_GROUP работ
+  // a "one-person" type: the type's main performer has ≥ 95 % of its jobs, or the others together have < HET_MIN_GROUP jobs
   let conf = 0;
   for (let c = 0; c < C; c++) {
     let tot = 0; let top = 0;
@@ -309,9 +309,9 @@ function mixOf(step: string, ids: readonly string[], xs: readonly (readonly numb
       ...head,
     };
   }
-  // ревью U3-П13 (M4): люди сравнимы только через общие типы — граф «человек — тип» (ребро: у человека ≥ HET_MIN_GROUP работ
-  // типа) должен быть связным. A и B — только тяжёлые, C и D — только лёгкие: ни один тип не «одного человека», но
-  // разница групп неотделима от разницы типов — отказ, а не «неразличимы»
+  // people are comparable only through shared types — the "person — type" graph (edge: the person has ≥ HET_MIN_GROUP jobs
+  // of the type) must be connected. A and B do only heavy ones, C and D only light ones: no type is "one-person", but
+  // the group difference is inseparable from the type difference — a refusal, not "indistinct"
   const root = Array.from({ length: P + C }, (_, i) => i);
   const find = (i: number): number => { while (root[i] !== i) { root[i] = root[root[i]!]!; i = root[i]!; } return i; };
   for (let p = 0; p < P; p++) for (let c = 0; c < C; c++) if (n[p]![c]! >= HET_MIN_GROUP) root[find(p)] = find(P + c);
@@ -328,7 +328,7 @@ function mixOf(step: string, ids: readonly string[], xs: readonly (readonly numb
   const rs = xs.map((g, p) => g.map((x, j) => x / fit.m[cidx[p]![j]!]!));
   const t = splitTest('исполнитель', rs.flatMap((g, p) => g.map((x) => ({ x, g: String(p).padStart(6, '0') }))));
   const load = cidx.map((c) => c.reduce((a, k) => a + fit.m[k]!, 0) / c.length / base);
-  // бутстрэп своим потоком: работы человека пересэмплируются (время вместе с типом), модель подгоняется заново
+  // bootstrap on its own stream: a person's jobs are resampled (time together with type), the model is refitted
   const rng = mulberry32(hashSeed(20261127, step, 'performer-mix-boot'));
   const sp: number[][] = xs.map(() => []);
   for (let b = 0; b < B; b++) {
@@ -358,7 +358,7 @@ function mixOf(step: string, ids: readonly string[], xs: readonly (readonly numb
   return { verdict: 'distinct', why: `с поправкой на тип заявки исполнители различимы (${kw})`, p: t.p, effect: t.effect!, ...head, people };
 }
 
-/** U3-П13 (Б-722): строка поправки на состав заявок (пусто — блока нет). */
+/** The job-mix adjustment line (empty — no block). */
 export function mixLine(s: StepPerformers): string {
   const m = s.mix;
   if (m === undefined) return '';
@@ -369,11 +369,11 @@ export function mixLine(s: StepPerformers): string {
 
 const r3 = (x: number): string => String(+x.toPrecision(3));
 
-/** Строка отчёта по шагу (для консоли discover и предупреждений apply-fit). */
+/** Report line for a step (for the discover console and apply-fit warnings). */
 export function performersLine(s: StepPerformers): string {
   if (s.verdict === 'refused') return `скорость по исполнителям «${s.step}»: не оценена — ${s.why}`;
   const ppl = (s.people ?? []).map((p) => `${p.id} ×${r3(p.speed)} [${r3(p.lo)}; ${r3(p.hi)}] (n=${p.n}, доля ${(p.share * 100).toFixed(0)}%)`).join('; ');
-  // U3-П13 (Б-722): при типе заявки решает поправка на состав (как и apply-fit --performers-mix adjust)
+  // with a job type, the mix adjustment decides (as does apply-fit --performers-mix adjust)
   const mv = s.mix !== undefined && s.mix.verdict !== 'refused' ? s.mix.verdict : undefined;
   const tail = mv === 'indistinct'
     ? (s.verdict === 'distinct' ? ' — НЕ переносить: разница — состав заявок (apply-fit --performers этот шаг не тронет)' : '')
@@ -382,6 +382,6 @@ export function performersLine(s: StepPerformers): string {
       : s.verdict === 'distinct'
         ? ' — перенести в модель: ops apply-fit … --performers speed (скорость смешана с составом заявок у каждого; не рейтинг людей)'
         : '';
-  const mx = mixLine(s); // U3-П13 (Б-722)
+  const mx = mixLine(s); // job-mix adjustment line
   return `скорость по исполнителям «${s.step}»: ${s.why}; ${ppl}${tail}${mx !== '' ? `; ${mx}` : ''}`;
 }

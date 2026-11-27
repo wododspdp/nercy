@@ -1,33 +1,33 @@
 /**
- * П6 шаг 6.2 — ВЕРОЯТНОСТЬ ОКУПИТЬСЯ за горизонт N. Было: окупаемость вилкой ±2·SE (`decision.ts`) — «≈12 ед.,
- * диапазон 8…40» без ответа на вопрос фаундера «какой шанс, что за полгода вернём деньги».
+ * PROBABILITY OF PAYING BACK within horizon N. Previously payback was a ±2·SE range (`decision.ts`) — "≈12 units,
+ * range 8…40" — with no answer to the founder's question "what is the chance we get the money back in six months".
  *
- * Считается по РЕПЛИКАЦИЯМ (CRN): Δ_i — парная разность прибыли варианта и базы в репликации i за окно наблюдения.
- * Репликация «окупилась», если Δ_i > 0 и Δ_i / окно · горизонт ≥ разовой цене. P = k / n — доля таких репликаций
- * (детерминирована: те же сиды → те же Δ → то же k). Рядом — 95% интервал Уилсона на эту долю: при n = 5
- * «5 из 5» — это не «100%», а «не меньше ~57%».
+ * Computed over REPLICATIONS (CRN): Δ_i is the paired profit difference between the variant and the base in replication i over the observation window.
+ * A replication "paid back" if Δ_i > 0 and Δ_i / window · horizon ≥ the one-off cost. P = k / n is the share of such replications
+ * (deterministic: same seeds → same Δ → same k). Next to it is the 95% Wilson interval for that share: at n = 5
+ * "5 of 5" is not "100%" but "at least ~57%".
  *
- * Чего здесь НЕТ (названо в отчёте): неопределённость параметров (сценарии) и дисконтирование — P говорит о шуме
- * прогона при заданных числах модели, а не о том, верны ли сами числа.
+ * What is NOT here (stated in the report): parameter uncertainty (scenarios) and discounting — P speaks about run
+ * noise for the given model numbers, not about whether the numbers themselves are right.
  */
 
 export interface PaybackProbability {
-  /** горизонт в единицах модельного времени */
+  /** horizon in model time units */
   horizon: number;
-  /** окупившихся репликаций */
+  /** replications that paid back */
   k: number;
-  /** всего репликаций */
+  /** total replications */
   n: number;
   /** k / n */
   p: number;
-  /** 95% интервал Уилсона на долю */
+  /** 95% Wilson interval for the share */
   lo: number;
   hi: number;
 }
 
 const Z = 1.959963984540054;
 
-/** 95% интервал Уилсона для доли k/n (n ≥ 1). */
+/** 95% Wilson interval for the share k/n (n ≥ 1). */
 export function wilson(k: number, n: number): { lo: number; hi: number } {
   const p = k / n;
   const z2 = Z * Z;
@@ -51,7 +51,7 @@ export function paybackProbability(capex: number, gainsPerWindow: readonly numbe
   return { horizon, k, n, p: k / n, ...wilson(k, n) };
 }
 
-/** Строка для отчёта: «вероятность окупиться за 720 ед.: 80% (8 из 10 повторов; 95% ДИ 49…94%)». */
+/** Report line (the UI prints it in Russian): «вероятность окупиться за 720 ед.: 80% (8 из 10 повторов; 95% ДИ 49…94%)». */
 export function paybackProbabilityText(x: PaybackProbability): string {
   const pct = (v: number): string => `${Math.round(v * 100)}%`;
   return `вероятность окупиться за ${x.horizon} ед. времени: ${pct(x.p)} (${x.k} из ${x.n} повторов; 95% ДИ ${pct(x.lo)}…${pct(x.hi)}) — по шуму прогона, без неопределённости параметров`;

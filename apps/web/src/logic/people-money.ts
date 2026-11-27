@@ -1,18 +1,18 @@
 /**
- * П6 шаг 6.3 — ПРОСТОЙ ЛЮДЕЙ И ПЕРЕРАБОТКИ В ДЕНЬГАХ. ФОТ (`payroll.ts`) говорит, сколько заплачено; этот модуль —
- * сколько из оплаченного ушло в простой и сколько работы сделано сверх плана смен.
+ * PEOPLE IDLE TIME AND OVERTIME IN MONEY. Payroll (`payroll.ts`) says how much was paid; this module says
+ * how much of the paid time went idle and how much work was done beyond the shift plan.
  *
- * По шагам со СВОИМИ людьми (не пул), по каждой репликации:
- *   план  = оплачиваемое время шага за окно (`payroll`: смены или servers × окно) — это ровно знаменатель ρ движка;
- *   факт  = ρ × план (числитель ρ — реально отработанное серверо-время);
- *   простой     = max(0, план − факт)  → деньги: простой × ставка;
- *   переработка = max(0, факт − план)  → деньги: переработка × ставка × коэффициент переработки (вход, по умолч. 1).
+ * For steps with their OWN people (not the pool), per replication:
+ *   plan   = paid time of the step over the window (`payroll`: shifts or servers × window) — exactly the engine's ρ denominator;
+ *   actual = ρ × plan (the ρ numerator — server time actually worked);
+ *   idle     = max(0, plan − actual)  → money: idle × rate;
+ *   overtime = max(0, actual − plan)  → money: overtime × rate × overtime multiplier (input, default 1).
  *
- * ⚠ Переработка — НИЖНЯЯ ГРАНИЦА: движок не разлагает ρ по сменам, поэтому простой утра и переработка вечера
- * одного окна взаимно гасятся. Это названо в `notes`, а не спрятано.
- * Не раскладываются (тоже в `notes`): шаги общего пула (ρ = NaN — нет знаменателя у станции), люди пула,
- * люди, добавленные контуром «+люди на шаг».
- * Числа — только из модели и прогона (LLM не считает).
+ * Overtime is a LOWER BOUND: the engine does not break ρ down by shift, so morning idle time and evening overtime
+ * of the same window cancel out. This is stated in `notes`, not hidden.
+ * Not broken down (also in `notes`): steps of the shared pool (ρ = NaN — the station has no denominator), pool people,
+ * people added by the "+people on a step" loop.
+ * Numbers come only from the model and the run (no LLM arithmetic).
  */
 import type { RunResult } from '@ops/core';
 import type { SandboxNet } from './sandbox.js';
@@ -21,9 +21,9 @@ import { payroll } from './payroll.js';
 export interface PeopleMoneyLine {
   id: string;
   label: string;
-  /** оплаченное время за окно (план) */
+  /** paid time over the window (plan) */
   paid: number;
-  /** отработанное время, среднее по репликациям */
+  /** time worked, mean across replications */
   busy: number;
   idle: number;
   overtime: number;

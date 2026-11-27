@@ -1,13 +1,13 @@
 /**
- * У2 — ПРОИСХОЖДЕНИЕ И ВИЛКИ ЧИСЕЛ (план universal-tools, механизм 8).
+ * PROVENANCE AND RANGES OF NUMBERS.
  *
- * У каждого числа сети — метка «замер / условно / из интервью», источник и вилка
- * (мин–макс). Метка — описание, не физика: в прогон не входит, прогон при правке
- * метки не сбрасывается. Импорт/экспорт переносят метки без потерь (private reference case:
- * `meta` с пометками импорт выбрасывал молча — здесь у меток своё место, `net.params`).
+ * Every number of the network carries a mark "measured / assumed / interview", a source and a range
+ * (min–max). A mark is a description, not physics: it does not enter the run, and editing a mark
+ * does not reset the run. Import/export carry marks losslessly (private reference case:
+ * import silently dropped a `meta` with notes — here marks have their own place, `net.params`).
  *
- * Вилки питают перебор (`sweepPlan`): каждый помеченный параметр по очереди на мин и
- * макс при прочих базовых — «при каких допущениях вывод ломается». Считает движок.
+ * Ranges feed the sweep (`sweepPlan`): each marked parameter in turn at min and
+ * max with the others at base — "under which assumptions the conclusion breaks". The engine does the computing.
  */
 import type { SandboxNet } from './sandbox.js';
 import { looksLikeSecret } from './secrets.js';
@@ -17,8 +17,8 @@ import type { Confidence } from './vars/types.js';
 import type { SourceKind, SourceTag } from './vars/types.js';
 
 /**
- * Честность (фокус 07.11): `gap` — «не задано». Число стоит только затем, чтобы модель считалась (новый шаг
- * 1/1/1 и т. п.), никто его не называл. Снимается, когда владелец вписывает своё число.
+ * Honesty: `gap` means "not set". The number is there only so the model can run (a new step
+ * 1/1/1 etc.); nobody stated it. Removed when the owner enters their own number.
  */
 export type ParamTag = 'measured' | 'assumed' | 'interview' | 'gap';
 export const PARAM_TAGS: readonly ParamTag[] = ['measured', 'assumed', 'interview', 'gap'];
@@ -26,32 +26,32 @@ export const TAG_LABEL: Record<ParamTag, string> = { measured: 'замер', ass
 
 export interface ParamMark {
   tag: ParamTag;
-  /** до Б1: свободный текст источника (вид неизвестен — в уверенность не идёт) */
+  /** legacy: free-text source (kind unknown — does not count toward confidence) */
   source?: string;
   lo?: number;
   hi?: number;
-  /** Б1: источники в формате паспорта переменных (вид, заметка, дата, роль) — из них считается уверенность */
+  /** sources in the variable-passport format (kind, note, date, role) — confidence is computed from them */
   sources?: SourceTag[];
-  /** Б4: «решено» ставит человек */
+  /** "decided" is set by a human */
   decided?: true;
-  /** число, к которому относятся источники «журнал» (поправили число — журнал о нём больше не говорит) */
+  /** the number the "log" sources refer to (once the number is edited, the log no longer speaks about it) */
   at?: number;
-  /** П1.6: след шагов цепочки (вариант / подгонка / оптимизация), менявших это число, — `mark-trail.ts` */
+  /** trail of chain steps (variant / fit / optimization) that changed this number — `mark-trail.ts` */
   trail?: TrailEntry[];
 }
 
 export const SOURCE_KINDS: readonly SourceKind[] = ['observation', 'interview', 'document', 'system', 'analytics', 'log'];
-/** подписи видов источника (те же, что у переменных) */
+/** labels of source kinds (same as for variables) */
 export const SOURCE_KIND_LABEL: Record<SourceKind, string> = {
   observation: 'наблюдение', interview: 'интервью', document: 'документ', system: 'система', analytics: 'аналитика', log: 'журнал',
 };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Проверка одного источника: null — годен, иначе — почему нет. Текст — до 200 символов и не похож на секрет. */
+/** Check of one source: null — valid, otherwise why not. Text is up to 200 characters and must not look like a secret. */
 export function sourceProblem(s: unknown): string | null {
   if (s === null || typeof s !== 'object' || Array.isArray(s)) return 'источник — объект {kind, note?, date?, role?}';
   const o = s as Record<string, unknown>;
-  // ревью b873162: значение вида не печатаем — в нём может прийти что угодно, в том числе секрет (уходит в предупреждения)
+  // the kind value is not printed — anything may arrive in it, including a secret (it goes into warnings)
   if (!SOURCE_KINDS.includes(o['kind'] as SourceKind)) return `вид источника неизвестен (можно: ${SOURCE_KINDS.join(', ')})`;
   for (const k of ['note', 'role'] as const) {
     const v = o[k];
@@ -61,25 +61,25 @@ export function sourceProblem(s: unknown): string | null {
     if (sec !== null) return `${k} похоже на секрет (${sec})`;
   }
   if (o['date'] !== undefined && !(typeof o['date'] === 'string' && DATE.test(o['date']))) return 'дата — ГГГГ-ММ-ДД';
-  // ревью 0a9bb7b: источник без «кто / откуда» (пусто, «.», «-») поднимал бы уверенность ничем — и руками, и из файла
+  // a source without "who / where from" (empty, ".", "-") would raise confidence with nothing — both by hand and from a file
   const word = (v: unknown): boolean => typeof v === 'string' && /\p{L}/u.test(v);
   if (o['kind'] !== 'log' && !word(o['role']) && !word(o['note'])) return 'назови роль или заметку — без «кто / откуда» источник ничего не подтверждает';
   return null;
 }
 
-/** Б3: виды источника, которые человек ставит руками; «журнал» пишет только импорт журнала. */
+/** Source kinds a human sets by hand; "log" is written only by the log import. */
 export const HAND_KINDS: readonly SourceKind[] = SOURCE_KINDS.filter((k) => k !== 'log');
 
 /**
- * Б3: источник, добавленный руками. Вид — не «журнал»; роль или заметка (с буквой) обязательны — это правило
- * `sourceProblem`, общее с файлом: источник без «кто / откуда» поднимал бы уверенность ничем. null — годен.
+ * A source added by hand. The kind is not "log"; a role or a note (with a letter) is required — this is the
+ * `sourceProblem` rule shared with the file: a source without "who / where from" would raise confidence with nothing. null — valid.
  */
 export function handSourceProblem(s: SourceTag): string | null {
   if (!HAND_KINDS.includes(s.kind)) return 'вид «журнал» ставит импорт журнала, руками — нельзя';
   return sourceProblem(s);
 }
 
-/** Б3: метка с добавленным источником (пробелы по краям сняты, пустые поля не пишутся). Негодный — ошибка. */
+/** The mark with a source added (edges trimmed, empty fields not written). An invalid one is an error. */
 export function addSource(mark: ParamMark, s: SourceTag): ParamMark {
   const t: SourceTag = {
     kind: s.kind,
@@ -89,13 +89,13 @@ export function addSource(mark: ParamMark, s: SourceTag): ParamMark {
   };
   const why = handSourceProblem(t);
   if (why !== null) throw new Error(`источник: ${why}`);
-  // А1 (браузер 11.11): повторное нажатие писало тот же источник второй раз — дубль не пишем, говорим почему
+  // a repeated click used to write the same source twice — a duplicate is not written, and we say why
   const key = (x: SourceTag): string => JSON.stringify([x.kind, (x.role ?? '').trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' '), (x.note ?? '').trim(), x.date ?? '']);
   if ((mark.sources ?? []).some((x) => key(x) === key(t))) throw new Error('источник: такой уже записан у этого числа');
   return { ...mark, sources: [...(mark.sources ?? []), t] };
 }
 
-/** Б3: метка без источника номер `i` (номер — в `mark.sources`). Журнал так не снимается: его пишет импорт. */
+/** The mark without source number `i` (index into `mark.sources`). A log source cannot be removed this way: import writes it. */
 export function removeSource(mark: ParamMark, i: number): ParamMark {
   const list = mark.sources ?? [];
   if (list[i] === undefined || list[i]!.kind === 'log') return mark;
@@ -104,32 +104,32 @@ export function removeSource(mark: ParamMark, i: number): ParamMark {
   return rest.length > 0 ? { ...base, sources: rest } : base;
 }
 
-/** Копия источника только с известными полями (лишнее из файла не протаскиваем). */
+/** A copy of the source with known fields only (extras from the file are not carried along). */
 function cleanSource(s: SourceTag): SourceTag {
   return { kind: s.kind, ...(s.note ? { note: s.note } : {}), ...(s.date ? { date: s.date } : {}), ...(s.role ? { role: s.role } : {}) };
 }
 
-/** Какие числа можно пометить: источник (λ, cv) и станции (время, разброс, приборы). */
+/** Which numbers can be marked: the source (λ, cv) and stations (time, variability, servers). */
 export const STATION_FIELDS = ['serviceMean', 'serviceCv', 'servers'] as const;
 export type StationField = (typeof STATION_FIELDS)[number];
 export const FIELD_LABEL: Record<StationField | 'lambda' | 'cv', string> = {
   serviceMean: 'время τ', serviceCv: 'разброс cv', servers: 'приборы c', lambda: 'поток λ', cv: 'разброс прихода cv',
 };
 
-// ревью У2: «source.servers» не путь (у источника только λ и cv); станция с id «source» не помечается
-// Б2 шаг 2: доля перехода — `S1.to.S2` (три звена; у чисел шага — два, спутать нельзя; id в путях без точки)
-// Пункт 1: сдвиг/растяжка клиента у прихода по записи — `source.lateShift|lateScale`, `class.<id>.lateShift|lateScale`
-// (три звена, как у доли; `class.to.lateShift` — класс «to», а не доля: доля такой путь исключает)
+// "source.servers" is not a path (the source has only λ and cv); a station with id "source" cannot be marked
+// transition share — `S1.to.S2` (three segments; step numbers have two, so no confusion; ids in paths contain no dot)
+// client lateness shift/scale for appointment arrivals — `source.lateShift|lateScale`, `class.<id>.lateShift|lateScale`
+// (three segments, like a share; `class.to.lateShift` is the class "to", not a share: the share pattern excludes that path)
 const APPT = /^(?:source|class\.([^.]+))\.(lateShift|lateScale)$/;
-// Б2/Б3 (вариант 1 владельца 11.11): ставка шага `S.rate`, ставка человека `person.P.rate`, время и доля класса
-// `class.C.serviceMean|share`, единица времени `costs.unitsPerWeek`. Ставка у шага — два звена, как у чисел шага;
-// у человека и класса — три (префикс), у единицы — два с префиксом `costs` (шаг «costs» помечается только ставкой и
-// его числами — у шага поля unitsPerWeek нет)
+// step rate `S.rate`, person rate `person.P.rate`, class time and share
+// `class.C.serviceMean|share`, time unit `costs.unitsPerWeek`. A step rate has two segments, like step numbers;
+// a person and a class have three (prefix), the unit has two with the `costs` prefix (a step named "costs" is marked only by its rate and
+// its own numbers — a step has no unitsPerWeek field)
 const PATH = /^(source\.(lambda|cv)|(?!source\.|costs\.unitsPerWeek$)[^.]+\.(serviceMean|serviceCv|servers|rate)|(?!source\.)[^.]+\.to\.[^.]+|(?:source|class\.[^.]+)\.(?:lateShift|lateScale)|person\.[^.]+\.(?:rate|presence)|class\.[^.]+\.(?:serviceMean|share)|costs\.unitsPerWeek)$/;
 const PERSON = /^person\.([^.]+)\.(rate|presence)$/;
 const CLASS = /^class\.([^.]+)\.(serviceMean|share)$/;
 const UNIT = 'costs.unitsPerWeek';
-/** Б2/Б3: число модели вне шагов — человек, класс, единица; null — путь шага/входа/доли/сдвига. */
+/** A model number outside the steps — person, class, unit; null — a step/source/share/lateness path. */
 function modelParamOf(path: string): { kind: 'person'; id: string; field: 'rate' | 'presence' } | { kind: 'class'; id: string; field: 'serviceMean' | 'share' } | { kind: 'unit' } | null {
   const p = PERSON.exec(path);
   if (p !== null) return { kind: 'person', id: p[1]!, field: p[2] as 'rate' | 'presence' };
@@ -140,14 +140,14 @@ function modelParamOf(path: string): { kind: 'person'; id: string; field: 'rate'
 const EDGE = /^(?!source\.)(?!class\.[^.]+\.(?:late(?:Shift|Scale)|serviceMean|share|lambda)$)(?!person\.[^.]+\.(?:rate|presence)$)([^.]+)\.to\.([^.]+)$/;
 
 /**
- * Б-17 / Б-95 / Б-141 / Б-26 (волна U1, П3): числа, о происхождении которых раньше сказать было нельзя.
- *   • агент шага:        `S.agent.speed|reworkShare|escalateShare|costPerCall` (три звена, середина «agent»);
- *   • подзадача агента:  `S.sub.<id>.fit` — доля случаев, где агент справляется (режим assist);
- *   • агент пула:        `person.P.agent.reworkShare|escalateShare|costPerCall`;
- *   • скорость в пуле:   `person.P.skill.S` — у агента пула это его скорость; у человека — тоже число (найм её копирует);
- *   • дорога:            `T.meanTime|cv` — время в пути и его разброс;
- *   • поток класса:      `class.C.lambda` — средняя интенсивность СВОЕГО профиля класса (метка — о масштабе профиля).
- * Значение по умолчанию (скорость 1, переделка 0, эскалация 0, пригодность 1) — то, что читает движок.
+ * Numbers whose provenance could not be stated before.
+ *   • step agent:        `S.agent.speed|reworkShare|escalateShare|costPerCall` (three segments, the middle one is "agent");
+ *   • agent subtask:     `S.sub.<id>.fit` — share of cases the agent copes with (assist mode);
+ *   • pool agent:        `person.P.agent.reworkShare|escalateShare|costPerCall`;
+ *   • speed in the pool: `person.P.skill.S` — for a pool agent this is its speed; for a human it is also a number (hiring copies it);
+ *   • transit:           `T.meanTime|cv` — travel time and its variability;
+ *   • class flow:        `class.C.lambda` — mean rate of the class's OWN profile (the mark is about the profile scale).
+ * The default value (speed 1, rework 0, escalation 0, fit 1) is what the engine reads.
  */
 export type ExtraParam =
   | { kind: 'stAgent'; id: string; field: 'speed' | 'reworkShare' | 'escalateShare' | 'costPerCall' }
@@ -157,41 +157,41 @@ export type ExtraParam =
   | { kind: 'transit'; id: string; field: 'meanTime' | 'cv' }
   | { kind: 'classFlow'; id: string }
   /**
-   * U2-П9 (Б-863, кейс автосервиса GAPS № 4): «4-й подъёмник» и «стоянка на 12» — рычаг и метка.
-   *   • место ресурса:     `asset.<id>.capacity` — ёмкость совместного ресурса (целое ≥ 1);
-   *   • место дороги:      `<дорога>.capacity` — вместимость дороги/стоянки (только если она задана);
-   *   • терпение:          `<шаг>.patienceMean` (своё терпение шага) и `source.patienceMean` — только если заданы (> 0).
+   * Car-service case: "a 4th lift" and "parking for 12" — a lever and a mark.
+   *   • asset slot:        `asset.<id>.capacity` — capacity of a shared asset (integer ≥ 1);
+   *   • transit slot:      `<transit>.capacity` — capacity of the transit/parking (only if it is set);
+   *   • patience:          `<step>.patienceMean` (the step's own patience) and `source.patienceMean` — only if set (> 0).
    */
   | { kind: 'assetCap'; id: string }
   | { kind: 'transitCap'; id: string }
   | { kind: 'patience'; id: string }
   /**
-   * U3-П1 (этап 7, критерий 3): деньги — откуда цена и её вилка (мин–макс). Только СВОИ цены файла (`net.costs`):
-   * учебной цены в файле нет — метить нечего. Движок их не читает (меняется только счёт денег по тем же повторам).
-   *   • цена таблицы:   `costs.<ключ>` — revenuePerUnit, costPerServer, costPerBufferSlot, costOfDelayPerUnitTime,
+   * Money — where a price and its range (min–max) come from. Only the file's OWN prices (`net.costs`):
+   * the training price is not in the file, so there is nothing to mark. The engine does not read them (only the money calculation over the same replications changes).
+   *   • table price:    `costs.<key>` — revenuePerUnit, costPerServer, costPerBufferSlot, costOfDelayPerUnitTime,
    *                     slaBreachPenalty, costPerVisit, lostPenalty, perLost, perPreemption;
-   *   • час ожидания:   `costs.waitPerHour.<класс|*>`;
-   *   • цена рычага:    `lever.<id>.cost` — в неделю (оценка заказчика).
+   *   • waiting hour:   `costs.waitPerHour.<class|*>`;
+   *   • lever price:    `lever.<id>.cost` — per week (the customer's estimate).
    */
   | { kind: 'price'; key: PriceKey }
   | { kind: 'waitPrice'; cls: string }
   | { kind: 'leverCost'; id: string };
-/** U3-П1: цены таблицы `net.costs`, которые можно пометить (не цена — `sloLeadTime`, `unitsPerWeek`, `currency`). */
+/** Prices of the `net.costs` table that can be marked (not prices: `sloLeadTime`, `unitsPerWeek`, `currency`). */
 export const PRICE_KEYS = ['revenuePerUnit', 'costPerServer', 'costPerBufferSlot', 'costOfDelayPerUnitTime', 'slaBreachPenalty', 'costPerVisit', 'lostPenalty', 'perLost', 'perPreemption'] as const;
 export type PriceKey = (typeof PRICE_KEYS)[number];
-const X_PRICE = new RegExp(`^costs[.](${PRICE_KEYS.join('|')})$`); // U3-П1
-const X_WAIT_PRICE = /^costs\.waitPerHour\.([^.]+)$/; // U3-П1
-const X_LEVER_COST = /^lever\.([^.]+)\.cost$/; // U3-П1
+const X_PRICE = new RegExp(`^costs[.](${PRICE_KEYS.join('|')})$`); // table price
+const X_WAIT_PRICE = /^costs\.waitPerHour\.([^.]+)$/; // waiting-hour price
+const X_LEVER_COST = /^lever\.([^.]+)\.cost$/; // lever cost
 const X_POOL = /^person\.([^.]+)\.agent\.(reworkShare|escalateShare|costPerCall)$/;
 const X_SKILL = /^person\.([^.]+)\.skill\.([^.]+)$/;
 const X_CLASS = /^class\.([^.]+)\.lambda$/;
 const X_SUB = /^([^.]+)\.sub\.([^.]+)\.fit$/;
 const X_AGENT = /^(?!source\.)([^.]+)\.agent\.(speed|reworkShare|escalateShare|costPerCall)$/;
 const X_TRANSIT = /^(?!source\.)([^.]+)\.(meanTime|cv)$/;
-const X_ASSET_CAP = /^asset\.([^.]+)\.capacity$/; // U2-П9 (Б-863)
-const X_TRANSIT_CAP = /^(?!source\.)([^.]+)\.capacity$/; // U2-П9 (Б-863)
-const X_PATIENCE = /^([^.]+)\.patienceMean$/; // U2-П9 (Б-863): `source` — терпение источника, иначе — своё у шага
-/** Новое число (агент, подзадача, скорость в пуле, дорога, поток класса); null — путь из прежних. */
+const X_ASSET_CAP = /^asset\.([^.]+)\.capacity$/; // shared asset capacity
+const X_TRANSIT_CAP = /^(?!source\.)([^.]+)\.capacity$/; // transit capacity
+const X_PATIENCE = /^([^.]+)\.patienceMean$/; // `source` — the source's patience, otherwise the step's own
+/** A newer number (agent, subtask, speed in the pool, transit, class flow); null — one of the earlier paths. */
 export function extraParamOf(path: string): ExtraParam | null {
   let m = X_POOL.exec(path);
   if (m !== null) return { kind: 'poolAgent', id: m[1]!, field: m[2] as 'reworkShare' | 'escalateShare' | 'costPerCall' };
@@ -211,7 +211,7 @@ export function extraParamOf(path: string): ExtraParam | null {
   if (m !== null) return { kind: 'transitCap', id: m[1]! };
   m = X_PATIENCE.exec(path);
   if (m !== null) return { kind: 'patience', id: m[1]! };
-  // U3-П1: цены и цена рычага
+  // prices and the lever cost
   m = X_PRICE.exec(path);
   if (m !== null) return { kind: 'price', key: m[1] as PriceKey };
   m = X_WAIT_PRICE.exec(path);
@@ -220,13 +220,13 @@ export function extraParamOf(path: string): ExtraParam | null {
   if (m !== null) return { kind: 'leverCost', id: m[1]! };
   return null;
 }
-/** U3-П1: цена словами (подписи меток и источников денег). */
+/** A price in words (labels of marks and money sources). */
 export const PRICE_WORD: Record<PriceKey, string> = {
   revenuePerUnit: 'выручка с заявки', costPerServer: 'цена человека без ставки', costPerBufferSlot: 'цена места в очереди',
   costOfDelayPerUnitTime: 'цена времени заявки в системе', slaBreachPenalty: 'штраф за опоздание', costPerVisit: 'цена визита на шаг',
   lostPenalty: 'штраф за потерю (сверх выручки)', perLost: 'цена потерянной заявки', perPreemption: 'цена прерывания',
 };
-/** Путь числа, которое можно пометить (прежние виды или новые). */
+/** Path of a number that can be marked (earlier kinds or newer ones). */
 const isPath = (path: string): boolean => PATH.test(path) || extraParamOf(path) !== null;
 const ownNum = (o: Record<string, number>, k: string): number | undefined => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
 
@@ -261,14 +261,14 @@ function extraValue(net: SandboxNet, x: ExtraParam): number | undefined {
       const v = x.id === 'source' ? net.source.patienceMean : net.stations.find((st) => st.id === x.id)?.patienceMean;
       return v !== undefined && v > 0 ? v : undefined;
     }
-    // U3-П1: своя цена файла (учебной в файле нет — числа нет)
+    // the file's own price (the training price is not in the file — no number)
     case 'price': { const v = net.costs?.[x.key]; return typeof v === 'number' ? v : undefined; }
     case 'waitPrice': { const w = net.costs?.waitPerHour; return w !== undefined && Object.prototype.hasOwnProperty.call(w, x.cls) ? w[x.cls] : undefined; }
     case 'leverCost': return net.levers?.find((l) => l.id === x.id)?.cost;
   }
 }
 
-/** Профиль с ставками × k (форма по часам та же). */
+/** The profile with rates × k (the hourly shape is the same). */
 function scaleProfile(pr: NonNullable<SandboxNet['source']['profile']>, k: number): NonNullable<SandboxNet['source']['profile']> {
   return pr.kind === 'piecewise' ? { ...pr, steps: pr.steps.map((st) => ({ ...st, rate: st.rate * k })) } : { ...pr, base: pr.base * k, amp: pr.amp * k };
 }
@@ -312,7 +312,7 @@ function withExtra(net: SandboxNet, path: string, x: ExtraParam, value: number):
       const a = net.assets?.find((y) => y.id === x.id);
       if (a === undefined) throw new Error(`${path}: ресурса-места «${x.id}» нет`);
       if (!Number.isInteger(value)) throw new Error(`${path}: ${value} — мест целое число`);
-      // как Б-681 у смен шага: при расписании ресурса доступно по часам из ступеней, ёмкость их не меняет — отказ с причиной
+      // as with step shifts: with an asset schedule, availability by hour comes from the schedule steps and capacity does not change them — refuse with a reason
       if (a.schedule !== undefined) {
         throw new Error(`${path}: не действует — у ресурса «${x.id}» расписание (schedule): доступно по часам из ступеней, а не из capacity; меняйте ступени расписания в модели`);
       }
@@ -338,7 +338,7 @@ function withExtra(net: SandboxNet, path: string, x: ExtraParam, value: number):
       if (!(m > 0)) throw new Error(`${path}: средняя профиля «${x.id}» — 0, масштабировать нечего`);
       return { ...net, source: { ...net.source, classes: net.source.classes!.map((y) => (y.id === x.id ? { ...y, profile: scaleProfile(y.profile!, value / m) } : y)) } };
     }
-    // U3-П1: цены — только своя цена файла (учебную двигать нельзя: её нет в файле)
+    // prices — only the file's own price (the training one cannot be moved: it is not in the file)
     case 'price': {
       if (typeof net.costs?.[x.key] !== 'number') throw new Error(`${path}: своей цены в файле нет (учебная) — двигать нечего; задайте costs.${x.key}`);
       return { ...net, costs: { ...net.costs!, [x.key]: value } };
@@ -355,16 +355,16 @@ function withExtra(net: SandboxNet, path: string, x: ExtraParam, value: number):
   }
 }
 
-/** Путь сдвига клиента: чей приход по записи (`cls` — id класса; нет — источник) и какое поле; null — не он. */
+/** Client lateness path: whose appointment arrivals (`cls` — class id; absent — the source) and which field; null — not such a path. */
 export function lateParamOf(path: string): { cls?: string; field: 'lateShift' | 'lateScale' } | null {
   const m = APPT.exec(path);
   if (m === null) return null;
   return { ...(m[1] !== undefined ? { cls: m[1] } : {}), field: m[2] as 'lateShift' | 'lateScale' };
 }
-/** Путь сдвига клиента у источника (`cls` нет) или класса. */
+/** Client lateness path for the source (no `cls`) or a class. */
 export function latePath(field: 'lateShift' | 'lateScale', cls?: string): string { return cls === undefined ? `source.${field}` : `class.${cls}.${field}`; }
 
-/** Приход по записи, к которому относится путь сдвига; undefined — его нет (класса нет / у него нет appointment). */
+/** The appointment arrivals the lateness path refers to; undefined — none (no such class / it has no appointment). */
 function apptAt(net: SandboxNet, a: { cls?: string }): NonNullable<SandboxNet['source']['appointment']> | undefined {
   if (a.cls === undefined) return net.source.appointment;
   return net.source.classes?.find((c) => c.id === a.cls)?.appointment;
@@ -372,20 +372,20 @@ function apptAt(net: SandboxNet, a: { cls?: string }): NonNullable<SandboxNet['s
 const apptOwnerWord = (a: { cls?: string }): string => (a.cls === undefined ? 'у источника' : `у класса «${a.cls}»`);
 
 /**
- * Б2 шаг 2: путь доли перехода «из шага `from` в `to`» (`to` — шаг, узел или SINK). Ребро называется концами, а не
- * ключом `e<n>`: ключа нет у сетей-литералов и старых выгрузок, а путь должен читаться в файле. Цена — у шага бывает
- * два ребра в одну цель (разные типы заявок, повтор, окна времени, метка пути: `mergeDuplicateEdges` их не склеивает);
- * такую долю путь не называет однозначно — пометить её нельзя (`edgeOf` говорит почему).
+ * Path of the transition share "from step `from` to `to`" (`to` is a step, a node or SINK). The edge is named by its ends, not
+ * by the key `e<n>`: literal networks and old exports have no key, and the path must be readable in the file. The price: a step may have
+ * two edges to the same target (different job types, a retry, time windows, a path label: `mergeDuplicateEdges` does not merge them);
+ * the path does not name such a share unambiguously — it cannot be marked (`edgeOf` says why).
  */
 export function edgePath(from: string, to: string): string { return `${from}.to.${to}`; }
-/** Концы ребра из пути доли; null — путь не доля. */
+/** Ends of the edge from a share path; null — the path is not a share. */
 export function edgePathOf(path: string): { from: string; to: string } | null {
   const m = EDGE.exec(path);
   return m === null ? null : { from: m[1]!, to: m[2]! };
 }
 const isShare = (path: string): boolean => EDGE.test(path);
 
-/** Ребро по пути доли: шаг и номер ребра в `out`, или почему его нет / оно не одно. */
+/** The edge for a share path: the step and the edge index in `out`, or why there is none / more than one. */
 export function edgeOf(net: SandboxNet, path: string): { from: string; to: string; idx: number } | { why: string } {
   const e = edgePathOf(path);
   if (e === null) return { why: `«${path}» — не путь доли (нужно «шаг.to.цель»)` };
@@ -401,11 +401,11 @@ const specialShare = (from: string, to: string): string =>
   `у выходов ${from} есть доли по типам заявок, метки пути или окна времени — долю ${from} → ${to} с перенормировкой не сдвинуть`;
 
 /**
- * Аудит 41217ee (MED-2): почему РЫЧАГ доли в торнадо нечестен (null — честен). Путь не называет одно ребро, или у
- * выходов шага доли по типам заявок / меткам пути / окна времени: выход разыгрывается по ним, а не по одному `prob`, —
- * сдвиг `prob` давал эластичность 0 и «неопределённость 0». Текст — тот же, что у отказа перебора (`shareMoveProblem`).
- * Рёбра, закрытые классам (`classes`), здесь не отказ: `prob` движок читает, а «у каждого класса один выход» торнадо
- * проверяет сам (Ф54-cls) — рычаг относительного сдвига честен, хоть абсолютную вилку к нему и не приложить.
+ * Why a share LEVER in the tornado is dishonest (null — honest). The path does not name a single edge, or the
+ * step's exits have shares by job type / path label / time windows: the exit is drawn by those, not by a single `prob` —
+ * shifting `prob` gave elasticity 0 and "uncertainty 0". The text is the same as the sweep refusal (`shareMoveProblem`).
+ * Edges closed to classes (`classes`) are not a refusal here: the engine reads `prob`, and "each class has one exit" is checked by the tornado
+ * itself — a relative-shift lever is honest, even though an absolute range cannot be applied to it.
  */
 export function shareLeverProblem(net: SandboxNet, path: string): string | null {
   const e = edgeOf(net, path);
@@ -416,9 +416,9 @@ export function shareLeverProblem(net: SandboxNet, path: string): string | null 
 }
 
 /**
- * Почему долю нельзя сдвинуть с перенормировкой (null — можно). Как у возврата и повтора (`placeEdge`): доли по
- * типам заявок / меткам пути, закрытые классам рёбра и окна времени перенормировка `prob` не учитывает — по классу
- * сумма перестала бы быть 1 или реальная доля была бы не та. Честный отказ.
+ * Why a share cannot be moved with renormalization (null — it can). As with return and retry (`placeEdge`): renormalizing `prob`
+ * does not account for shares by job type / path label, edges closed to classes and time windows — per class
+ * the sum would stop being 1 or the real share would be wrong. An honest refusal.
  */
 export function shareMoveProblem(net: SandboxNet, path: string): string | null {
   const lever = shareLeverProblem(net, path);
@@ -428,15 +428,15 @@ export function shareMoveProblem(net: SandboxNet, path: string): string | null {
   return null;
 }
 
-/** Допустимая граница вилки: число; λ, τ, приборы, растяжка клиента — > 0; cv — ≥ 0; доля — от 0 до 1; сдвиг клиента — любое. */
-// Б2/Б3: ставка — ≥ 0 (0 — бесплатно, честно); время типа, ВЕС типа и единица — > 0. Ревью 532ba06 (M1/M2):
-// «доля» типа — вес, движок нормирует веса (Σ ≠ 1 допустима), а ноль валидатор отвергает
+/** A valid range bound: a number; λ, τ, servers, client lateness scale — > 0; cv — ≥ 0; share — from 0 to 1; client lateness shift — any. */
+// a rate is ≥ 0 (0 means free, honestly); type time, type WEIGHT and the unit are > 0.
+// A type "share" is a weight: the engine normalizes weights (Σ ≠ 1 is allowed), and the validator rejects zero
 const isUnitShare = (path: string): boolean => isShare(path);
-const isNonNeg = (path: string): boolean => /\.(serviceCv|cv|rate|costPerCall)$/.test(path) || X_PRICE.test(path) || X_WAIT_PRICE.test(path) || X_LEVER_COST.test(path); // U3-П1: цены ≥ 0
-// Б-95/Б-141: доли исхода агента — [0; 1) (как у валидатора: 1 — дальше не уходит ничего); пригодность подзадачи — [0; 1]
+const isNonNeg = (path: string): boolean => /\.(serviceCv|cv|rate|costPerCall)$/.test(path) || X_PRICE.test(path) || X_WAIT_PRICE.test(path) || X_LEVER_COST.test(path); // prices ≥ 0
+// agent outcome shares — [0; 1) (as in the validator: at 1 nothing moves on); subtask fit — [0; 1]
 const isOutcomeShare = (path: string): boolean => /\.agent\.(reworkShare|escalateShare)$/.test(path);
 const isFit = (path: string): boolean => X_SUB.test(path);
-// W4b (М4): присутствие человека — вероятность «на месте» в (0; 1], как у ступени расписания (движок отвергает 0)
+// a person's presence — probability of "being there" in (0; 1], as in a schedule step (the engine rejects 0)
 export const isPresence = (path: string): boolean => /^person\.[^.]+\.presence$/.test(path);
 const okBound = (path: string, x: number): boolean => Number.isFinite(x)
   && (lateParamOf(path)?.field === 'lateShift' ? true
@@ -451,10 +451,10 @@ const boundWord = (path: string): string => (lateParamOf(path)?.field === 'lateS
 type Staffing = NonNullable<NonNullable<SandboxNet['resources']>[number]['staffing']>;
 
 /**
- * W4b (М4, сквозная проверка private reference case 24.11): число «присутствие человека» `person.<id>.presence` — средняя вероятность
- * «на месте» по часам его смен (ступени с servers > 0, вес — длина ступени; ступень без поля — 1). Только у тех, чьё
- * расписание задаёт `presence` хоть на одной ступени: иначе присутствие в модели не описано (человек всегда на месте),
- * и числа нет. undefined — числа нет.
+ * The "person presence" number `person.<id>.presence` — the mean probability of
+ * "being there" over the hours of their shifts (steps with servers > 0, weighted by step length; a step without the field counts as 1). Only for those whose
+ * schedule sets `presence` on at least one step: otherwise presence is not described in the model (the person is always there)
+ * and there is no number. undefined — no number.
  */
 export function presenceMean(staffing: Staffing | undefined): number | undefined {
   if (staffing === undefined || !staffing.steps.some((s) => s.presence !== undefined)) return undefined;
@@ -470,9 +470,9 @@ export function presenceMean(staffing: Staffing | undefined): number | undefined
 }
 
 /**
- * Расписание с другим средним присутствием `v` (форма по часам сохраняется): вниз — все вероятности × v/p̄; вверх —
- * отсутствие (1 − p) × (1 − v)/(1 − p̄). Обе ветки линейны — среднее ровно `v`, каждая вероятность остаётся в (0; 1].
- * v = p̄ — то же расписание бит-в-бит (ветка «вниз» с множителем 1). undefined — присутствия в расписании нет.
+ * The schedule with a different mean presence `v` (the hourly shape is kept): down — all probabilities × v/p̄; up —
+ * absence (1 − p) × (1 − v)/(1 − p̄). Both branches are linear — the mean is exactly `v`, every probability stays in (0; 1].
+ * v = p̄ — the same schedule bit for bit (the "down" branch with factor 1). undefined — the schedule has no presence.
  */
 export function withPresenceMean(staffing: Staffing | undefined, v: number): Staffing | undefined {
   const p = presenceMean(staffing);
@@ -485,27 +485,27 @@ export function withPresenceMean(staffing: Staffing | undefined, v: number): Sta
     steps: staffing.steps.map((s) => {
       if (!(s.servers > 0)) return s;
       const x = next(s.presence ?? 1);
-      // ступень без поля (на месте всегда) при подъёме так и остаётся без поля
+      // a step without the field (always there) stays without the field when raised
       return s.presence === undefined && x >= 1 ? s : { ...s, presence: Math.min(1, x) };
     }),
   };
 }
 
-/** А1: годится ли число для пути (то же правило, что у краёв вилки; люди — целые). null — годится. */
+/** Whether the number is valid for the path (same rule as for range bounds; people are integers). null — valid. */
 export function valueProblem(path: string, x: number): string | null {
   if (!okBound(path, x)) return `${x} — нужно число${boundWord(path)}`;
   if (/\.servers$/.test(path) && !isShare(path) && !Number.isInteger(x)) return `${x} — людей целое число`;
   return null;
 }
 
-/** Значение по пути в сети; undefined — пути нет (станцию удалили; у доли — ребра нет или их в ту цель несколько). */
+/** The value at the path in the network; undefined — no such path (the station was deleted; for a share — no edge or several to that target). */
 export function paramValue(net: SandboxNet, path: string): number | undefined {
   const x = extraParamOf(path);
   if (x !== null) return extraValue(net, x);
   if (!PATH.test(path)) return undefined;
   const late = lateParamOf(path);
   if (late !== null) {
-    // пункт 1: нет поля — по умолчанию (0 / 1); нет самого прихода по записи — пути нет
+    // no field — the default (0 / 1); no appointment arrivals at all — no path
     const a = apptAt(net, late);
     return a === undefined ? undefined : a[late.field] ?? (late.field === 'lateShift' ? 0 : 1);
   }
@@ -530,28 +530,28 @@ export function paramValue(net: SandboxNet, path: string): number | undefined {
   return st === undefined ? undefined : (st as unknown as Record<string, number>)[field];
 }
 
-/** Средняя интенсивность профиля λ(t) — как `profileMeanRate` в sandbox.ts (рантайм-импорт оттуда был бы циклом). */
+/** Mean rate of the profile λ(t) — like `profileMeanRate` in sandbox.ts (a runtime import from there would be a cycle). */
 function profileMean(p: NonNullable<SandboxNet['source']['profile']>): number {
   if (p.kind === 'sinusoid') return p.base;
   let prev = 0; let area = 0;
   for (const s of p.steps) { area += s.rate * Math.max(0, s.until - prev); prev = s.until; }
-  // 12 значащих: шум float (0.5000000000000001) в `at` и в «было … стало» не нужен
+  // 12 significant digits: float noise (0.5000000000000001) is not wanted in `at` or in "was … now"
   return prev > 0 ? Number((area / prev).toPrecision(12)) : 0;
 }
 
 /**
- * ДОП (б) аудита 41217ee: число, к которому относится метка (`at`), — то, что ДЕЙСТВУЕТ. При профиле λ(t) поток
- * рождает профиль, поле `lambda` — лишь ориентир: «замер» λ — это замер средней профиля. Сравнение поля не видело
- * правку профиля (ставки ×10 оставляли «замер»). Перебор λ при профиле масштабирует профиль — средняя меняется,
- * замер честно устаревает. В файлах кейсов поле λ = средняя профиля до 4 знаков (допуск 1e-3 тот же) — прежние
- * «замеры» λ не устаревают от смены правила.
+ * The number a mark refers to (`at`) is the one that is IN EFFECT. With a profile λ(t) the flow
+ * is generated by the profile and the `lambda` field is only a reference: a "measured" λ is a measurement of the profile mean. Comparing the field did not see
+ * a profile edit (rates ×10 left it "measured"). A λ sweep under a profile scales the profile — the mean changes and
+ * the measurement honestly goes stale. In case files the λ field equals the profile mean to 4 digits (the same 1e-3 tolerance) — earlier
+ * "measured" λ marks do not go stale from the rule change.
  */
 export function markedNumber(net: SandboxNet, path: string): number | undefined {
   if (path === 'source.lambda' && net.source.profile !== undefined) return profileMean(net.source.profile);
   return paramValue(net, path);
 }
 
-/** Сеть с одним числом, заменённым на `value` (для перебора). Приборы — целые ≥ 1. */
+/** The network with one number replaced by `value` (for the sweep). Servers are integers ≥ 1. */
 export function withParam(net: SandboxNet, path: string, value: number): SandboxNet {
   const x = extraParamOf(path);
   if (x !== null) return withExtra(net, path, x, value);
@@ -583,8 +583,8 @@ export function withParam(net: SandboxNet, path: string, value: number): Sandbox
   const v = field === 'servers' ? Math.max(1, Math.round(value)) : value;
   if (owner === 'source' && field === 'lambda' && net.source.profile !== undefined) {
     /*
-     * Замер на private reference case (06.11): при профиле λ(t) поле lambda — лишь ориентир, поток рождает
-     * профиль; перебор λ давал разброс ровно 0. «Поток × k» — масштаб всего профиля в том же отношении.
+     * Measured on the private reference case: with a profile λ(t) the lambda field is only a reference, the flow is generated by
+     * the profile; a λ sweep gave a spread of exactly 0. "Flow × k" scales the whole profile in the same ratio.
      */
     const k = net.source.lambda > 0 ? v / net.source.lambda : 1;
     const pr = net.source.profile;
@@ -598,9 +598,9 @@ export function withParam(net: SandboxNet, path: string, value: number): Sandbox
 }
 
 /**
- * Б2 шаг 2: доля ребра = `value` (0…1), остальные выходы шага делят 1 − value в ПРЕЖНЕЙ пропорции (Σ = 1) — как
- * возврат на доработку (`placeEdge`) и сдвиг доли в торнадо (`shiftParam`, вид route). В отличие от возврата, прежние
- * петли шага тоже ужимаются: перебор вилки двигает одно число, а не добавляет маршрут. Отказ — с причиной.
+ * The edge share = `value` (0…1), the step's other exits split 1 − value in the PREVIOUS proportion (Σ = 1) — like
+ * a return for rework (`placeEdge`) and a share shift in the tornado (`shiftParam`, kind route). Unlike a return, the step's existing
+ * loops shrink too: a range sweep moves one number rather than adding a route. A refusal comes with a reason.
  */
 function withShare(net: SandboxNet, path: string, value: number): SandboxNet {
   if (!(Number.isFinite(value) && value >= 0 && value <= 1)) throw new Error(`доля ${path}: ${value} — нужно число от 0 до 1`);
@@ -615,7 +615,7 @@ function withShare(net: SandboxNet, path: string, value: number): SandboxNet {
   return { ...net, stations: net.stations.map((s) => (s.id === e.from ? { ...s, out } : s)) };
 }
 
-/** Пункт 1: сдвиг/растяжка клиента = `value` в приходе по записи источника или класса. Отказ — с причиной. */
+/** Client lateness shift/scale = `value` in the appointment arrivals of the source or a class. A refusal comes with a reason. */
 function withLate(net: SandboxNet, path: string, late: { cls?: string; field: 'lateShift' | 'lateScale' }, value: number): SandboxNet {
   if (!okBound(path, value)) throw new Error(`${path}: ${value} — нужно число${boundWord(path)}`);
   const a = apptAt(net, late);
@@ -625,22 +625,22 @@ function withLate(net: SandboxNet, path: string, late: { cls?: string; field: 'l
   return { ...net, source: { ...net.source, classes: net.source.classes!.map((c) => (c.id === late.cls ? { ...c, appointment: next } : c)) } };
 }
 
-/** Записать/снять метку (чистая функция; хранилище — `setParamMark`). */
+/** Write/remove a mark (pure function; the store counterpart is `setParamMark`). */
 export function setMark(net: SandboxNet, path: string, mark: ParamMark | undefined): SandboxNet {
   if (!isPath(path)) {
-    // LOW аудита 41217ee: id шага с точкой путь не называет — назвать причину, а не общий отказ
+    // the path cannot name a step id that contains a dot — give the reason rather than a generic refusal
     const dotted = !path.startsWith('source.') && (/^[^.]+\.[^.]+.*\.(serviceMean|serviceCv|servers)$/.test(path) || /\.to\..*\./.test(path) || /^[^.]+\..+\.to\./.test(path));
     if (/^class\..+\..+\.(lateShift|lateScale)$/.test(path)) throw new Error(`«${path}»: в id класса точка, путь его не называет — переименуй класс без точки`);
     throw new Error(`пометить можно λ/cv источника, τ/cv/c станции, долю перехода («S1.to.S2») и сдвиг клиента прихода по записи («source.lateShift|lateScale», «class.<id>.lateShift|lateScale»), присутствие человека в смене («person.<id>.presence»), числа агента («S.agent.speed», «S.sub.<id>.fit», «person.<id>.agent.reworkShare»), скорость в пуле («person.<id>.skill.<шаг>»), дорогу («T.meanTime», «T.cv») и поток класса по профилю («class.<id>.lambda»), а не «${path}»${dotted ? ' — в id шага точка, путь его не называет; переименуй шаг без точки' : ''}`);
   }
-  // пункт 1: сдвиг клиента помечается только там, где есть приход по записи (иначе числа нет)
+  // client lateness can be marked only where appointment arrivals exist (otherwise there is no number)
   const late = lateParamOf(path);
   if (mark !== undefined && late !== null && apptAt(net, late) === undefined) {
     throw new Error(`${path}: ${apptOwnerWord(late)} нет прихода по записи (appointment) — сдвиг клиента не к чему относить, не сохраняю`);
   }
   if (mark !== undefined) {
     if (!PARAM_TAGS.includes(mark.tag)) throw new Error(`метка «${String(mark.tag)}»: замер, условно, из интервью или не задано`);
-    // Б2: доля помечается только у ребра, которое путь называет однозначно (иначе метка достанется не тому ребру)
+    // a share can be marked only on an edge the path names unambiguously (otherwise the mark would land on the wrong edge)
     if (isShare(path)) { const e = edgeOf(net, path); if ('why' in e) throw new Error(`доля ${path}: ${e.why} — не сохраняю`); }
     if (mark.lo !== undefined && mark.hi !== undefined && mark.lo > mark.hi) throw new Error(`вилка ${path}: мин ${mark.lo} больше макс ${mark.hi}`);
     for (const b of [mark.lo, mark.hi]) if (b !== undefined && !okBound(path, b)) throw new Error(`вилка ${path}: ${b} — нужно число${boundWord(path)}`);
@@ -664,7 +664,7 @@ export function setMark(net: SandboxNet, path: string, mark: ParamMark | undefin
     ...(mark.sources !== undefined && mark.sources.length > 0 ? { sources: mark.sources.map(cleanSource) } : {}),
     ...(mark.decided === true && mark.tag !== 'gap' ? { decided: true as const } : {}),
     ...(mark.at !== undefined && Number.isFinite(mark.at) ? { at: mark.at }
-      // ревью a5061b5: «замер» без числа замера — это замер ТЕКУЩЕГО числа (иначе правку потом не увидеть)
+      // "measured" without a measured number is a measurement of the CURRENT number (otherwise a later edit could not be seen)
       : pinned(mark) && markedNumber(net, path) !== undefined ? { at: markedNumber(net, path)! } : {}),
     ...(mark.trail !== undefined && mark.trail.length > 0 ? { trail: mark.trail } : {}),
   };
@@ -673,11 +673,11 @@ export function setMark(net: SandboxNet, path: string, mark: ParamMark | undefin
 }
 
 const TRAIL_STEPS = ['variant', 'calibration', 'lever'];
-/** П1.6: след шагов — список {step, note, from, to, was{tag}}; непустой */
+/** Step trail — a list of {step, note, from, to, was{tag}}; non-empty */
 function trailOk(t: unknown): boolean {
   if (!Array.isArray(t) || t.length === 0 || t.length > 20) return false;
-  // ревью П1.6 (MED-5): след из файла проверяется так же строго, как сама метка — текст не секрет, источники
-  // по `sourceProblem`, лишних полей нет (след уходит в отчёт и в result.labels как есть)
+  // a trail from a file is checked as strictly as the mark itself — the text is not a secret, sources go
+  // through `sourceProblem`, no extra fields (the trail goes into the report and into result.labels as is)
   const only = (o: Record<string, unknown>, keys: readonly string[]): boolean => Object.keys(o).every((k) => keys.includes(k));
   const text = (v: unknown): boolean => typeof v === 'string' && v.length <= 300 && looksLikeSecret(v) === null;
   const fin = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v);
@@ -698,7 +698,7 @@ function trailOk(t: unknown): boolean {
   });
 }
 
-/** Разбор `net.params` при импорте: битая запись отбрасывается и называется, остальные — сохраняются. */
+/** Parsing `net.params` on import: a broken entry is dropped and named, the rest are kept. */
 export function parseParams(raw: unknown, warnings: string[]): Record<string, ParamMark> | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw !== 'object' || Array.isArray(raw)) { warnings.push('net.params: ожидался объект { "S1.serviceMean": {tag, lo, hi} } — отброшено'); return undefined; }
@@ -712,7 +712,7 @@ export function parseParams(raw: unknown, warnings: string[]): Record<string, Pa
     }
     const lo = fin(m['lo']);
     const hi = fin(m['hi']);
-    // ревью У2: битая граница — назвать, а не молча превратить в «нет границы»
+    // a broken bound is named rather than silently turned into "no bound"
     for (const [k, raw0, v] of [['lo', m['lo'], lo], ['hi', m['hi'], hi]] as const) {
       if (raw0 !== undefined && (v === undefined || !okBound(path, v))) { warnings.push(`net.params["${path}"].${k}: ${JSON.stringify(raw0)} — не годная граница, отброшена`); }
     }
@@ -721,7 +721,7 @@ export function parseParams(raw: unknown, warnings: string[]): Record<string, Pa
     const src = typeof m['source'] === 'string' && m['source'] !== '' && m['source'].length <= 200 && looksLikeSecret(m['source']) === null ? m['source'] : undefined;
     if (typeof m['source'] === 'string' && m['source'] !== '' && src === undefined) warnings.push(`net.params["${path}"].source: длиннее 200 символов или похоже на секрет — отброшено`);
     if (loOk !== undefined && hiOk !== undefined && loOk > hiOk) { warnings.push(`net.params["${path}"]: мин ${loOk} > макс ${hiOk} — отброшено`); continue; }
-    // Б1: источники в формате паспорта; битый — назвать и отбросить один, остальные сохранить
+    // sources in the passport format; a broken one is named and dropped alone, the rest are kept
     const sources: SourceTag[] = [];
     if (m['sources'] !== undefined) {
       if (!Array.isArray(m['sources'])) warnings.push(`net.params["${path}"].sources: ожидался список — отброшено`);
@@ -737,14 +737,14 @@ export function parseParams(raw: unknown, warnings: string[]): Record<string, Pa
       ...(loOk !== undefined ? { lo: loOk } : {}),
       ...(hiOk !== undefined ? { hi: hiOk } : {}),
       ...(sources.length > 0 ? { sources } : {}),
-      // ревью 90383e1 (MED-2): «не задано» решённым не бывает — иначе смена метки молча делала число «решено»
+      // "not set" is never decided — otherwise changing the tag silently made the number "decided"
       ...(m['decided'] === true && m['tag'] !== 'gap' ? { decided: true as const } : {}),
       ...(typeof m['at'] === 'number' && Number.isFinite(m['at']) ? { at: m['at'] } : {}),
       ...(trailOk(m['trail']) ? { trail: m['trail'] as TrailEntry[] } : {}),
     };
-    // П1.6: битый след — назвать (метка остаётся, след отброшен)
+    // a broken trail is named (the mark stays, the trail is dropped)
     if (m['trail'] !== undefined && !trailOk(m['trail'])) warnings.push(`net.params["${path}"].trail: ожидался список шагов {step, note, from, to, was} — отброшено`);
-    // ревью a5061b5: битое «at» — назвать (метка станет привязана к числу файла при загрузке)
+    // a broken "at" is named (on load the mark becomes pinned to the file's number)
     if (m['at'] !== undefined && !(typeof m['at'] === 'number' && Number.isFinite(m['at']))) {
       warnings.push(`net.params["${path}"].at: ожидалось число замера — отброшено`);
     }
@@ -752,38 +752,38 @@ export function parseParams(raw: unknown, warnings: string[]): Record<string, Pa
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** Сколько чисел узла помечено «условно» (для метки на узле). */
+/** How many numbers of the node are marked "assumed" (for the badge on the node). */
 export function assumedCount(net: SandboxNet, nodeId: string): number {
-  // Б1 шаг 2: «замер», поправленный после замера, — уже «условно» (`tagOf`)
-  // LOW аудита 41217ee: мёртвая метка (ребра нет / в ту цель их два) — не число узла
+  // a "measured" number edited after the measurement is already "assumed" (`tagOf`)
+  // a dead mark (no edge / two edges to that target) is not a number of the node
   const ids = new Set(net.stations.map((s) => s.id));
   return Object.keys(net.params ?? {}).filter((p) => p.startsWith(`${nodeId}.`) && lateParamOf(p)?.cls === undefined && markLive(net, ids, p) && tagOf(net, p) === 'assumed').length;
 }
 
-/** Сколько чисел узла «не задано» (для метки на узле). */
+/** How many numbers of the node are "not set" (for the badge on the node). */
 export function gapCount(net: SandboxNet, nodeId: string): number {
   const ids = new Set(net.stations.map((s) => s.id));
   return Object.keys(net.params ?? {}).filter((p) => p.startsWith(`${nodeId}.`) && lateParamOf(p)?.cls === undefined && markLive(net, ids, p) && tagOf(net, p) === 'gap').length;
 }
 
 /**
- * Метка о числе, которое в сети есть. Б2: метка доли живёт, пока у шага ровно одно ребро в эту цель — ребро сняли
- * (или в ту же цель появилось второе) — метка ушла бы к другому ребру, ей не место.
+ * A mark about a number that exists in the network. A share mark lives while the step has exactly one edge to that target — once the edge is removed
+ * (or a second one to the same target appears) the mark would pass to another edge, so it has no place.
  */
 function markLive(net: SandboxNet, ids: ReadonlySet<string>, p: string): boolean {
-  // пункт 1: сдвиг клиента живёт, пока есть приход по записи его хозяина (класс удалён / поле снято — метка мусор)
+  // a client lateness mark lives while its owner's appointment arrivals exist (class deleted / field removed — the mark is garbage)
   const late = lateParamOf(p);
   if (late !== null) return apptAt(net, late) !== undefined;
-  // Б-17/Б-95/Б-141: новое число живёт, пока оно есть в сети (агента сняли, дорогу удалили — метка мусор)
+  // a newer number lives while it exists in the network (agent removed, transit deleted — the mark is garbage)
   if (extraParamOf(p) !== null) return paramValue(net, p) !== undefined;
   if (p.startsWith('source.')) return true;
-  // Б2/Б3: метка человека/класса живёт, пока он есть; единица — всегда (как у входа)
-  // ревью 532ba06 (L2): ставку сняли / своё время типа убрали / единицу стёрли — числа нет, метка о нём мусор
+  // a person/class mark lives while they exist; the unit — always (like the source)
+  // rate removed / own type time dropped / unit erased — no number, a mark about it is garbage
   const mp = modelParamOf(p);
   if (mp !== null) return paramValue(net, p) !== undefined;
   if (/\.rate$/.test(p)) return ids.has(p.slice(0, p.lastIndexOf('.'))) && paramValue(net, p) !== undefined;
-  // аудит a19dd77: пока к цели временно ведут ДВА ребра (добавили ребро, ↶ в такое состояние), путь неоднозначен,
-  // но переход жив — метку не снимать (её хозяина решает стор; неоднозначность называет edgeMarkProblems)
+  // while TWO edges temporarily lead to the target (an edge was added, undo into that state), the path is ambiguous
+  // but the transition is alive — do not drop the mark (the store decides its owner; edgeMarkProblems names the ambiguity)
   if (isShare(p)) {
     const e = edgePathOf(p);
     return e !== null && net.stations.some((s) => s.id === e.from && s.out.some((x) => x.to === e.to));
@@ -792,8 +792,8 @@ function markLive(net: SandboxNet, ids: ReadonlySet<string>, p: string): boolean
 }
 
 /**
- * Ревью cba0ad1: метки шага, которого больше нет, — мусор, и опасный: номер удалённого шага достаётся новому, и
- * тот наследовал чужой «замер» с вилкой. Метки источника остаются всегда.
+ * Marks of a step that no longer exists are garbage, and dangerous garbage: the deleted step's number goes to a new step, which
+ * would inherit someone else's "measured" mark with its range. Source marks always stay.
  */
 export function pruneMarks(net: SandboxNet): SandboxNet {
   if (net.params === undefined) return net;
@@ -805,24 +805,24 @@ export function pruneMarks(net: SandboxNet): SandboxNet {
 }
 
 /**
- * Метки после ↶ / ↷ (ревью cba0ad1). Метки правятся мимо истории, поэтому берутся текущие; но если откат
- * вернул ДРУГОЕ число, вместе с ним возвращается и метка, что была у этого числа (иначе заглушка 1 после ↶
- * стояла без «не задано»). Метки исчезнувших шагов — убираются.
+ * Marks after undo / redo. Marks are edited outside the history, so the current ones are taken; but if the rollback
+ * restored a DIFFERENT number, the mark that number had comes back with it (otherwise the placeholder 1 after undo
+ * would stand without "not set"). Marks of vanished steps are removed.
  */
 export function restoreMarks(restored: SandboxNet, snapshot: SandboxNet['params'], cur: SandboxNet): SandboxNet {
   const params: Record<string, ParamMark> = { ...(cur.params ?? {}) };
   const paths = [
     'source.lambda', 'source.cv',
     ...restored.stations.flatMap((s) => STATION_FIELDS.map((f) => `${s.id}.${f}`)),
-    // Б2: доли переходов — откат доли возвращает и её метку
+    // transition shares — rolling back a share restores its mark too
     ...restored.stations.flatMap((s) => [...new Set(s.out.map((e) => e.to))].map((to) => edgePath(s.id, to))),
-    // пункт 1: сдвиг клиента — откат числа возвращает и его метку
+    // client lateness — rolling back the number restores its mark too
     ...(['lateShift', 'lateScale'] as const).flatMap((f) => [latePath(f), ...(restored.source.classes ?? []).map((c) => latePath(f, c.id))]),
-    // Б2/Б3: классы и единица — откат числа возвращает и его метку. Ставки — нет: ставка вне истории
-    // (`keepDescriptions` держит текущую), и откат метки без числа терял бы источник (ревью 532ba06, M4)
+    // classes and the unit — rolling back the number restores its mark too. Rates do not: a rate is outside the history
+    // (`keepDescriptions` keeps the current one), and rolling back the mark without the number would lose the source
     ...(restored.source.classes ?? []).flatMap((c) => [`class.${c.id}.serviceMean`, `class.${c.id}.share`, `class.${c.id}.lambda`]),
     UNIT,
-    // Б-17/Б-95/Б-141: дороги, агент шага и его подзадачи, агент пула и скорости в пуле — откат числа возвращает и метку
+    // transits, the step agent and its subtasks, the pool agent and speeds in the pool — rolling back the number restores the mark too
     ...(restored.transits ?? []).flatMap((t) => [`${t.id}.meanTime`, `${t.id}.cv`]),
     ...restored.stations.flatMap((s) => [
       ...(['speed', 'reworkShare', 'escalateShare', 'costPerCall'] as const).map((f) => `${s.id}.agent.${f}`),
@@ -853,14 +853,14 @@ const FIELD_WORD: Record<string, string> = {
   rate: 'ставка', share: 'вес типа', unitsPerWeek: 'единица времени', presence: 'присутствие в смене',
 };
 
-/** Живые метки сети (мёртвые — ребра нет, класса нет — не числа модели). */
+/** Live marks of the network (dead ones — no edge, no class — are not model numbers). */
 export function liveMarks(net: SandboxNet): string[] {
   const ids = new Set(net.stations.map((s) => s.id));
   return Object.keys(net.params ?? {}).filter((p) => markLive(net, ids, p));
 }
 
-/** Метки словами по хозяину: «Выдача (время, люди); вход (поток)». */
-/** А7: чьё число и какое — словами: { owner: «Выдача» | «вход» | «класс «vip»», word: «время» | «доля → Приёмка» }. */
+/** Marks in words by owner (UI text is Russian): «Выдача (время, люди); вход (поток)». */
+/** Whose number and which one, in words: { owner: «Выдача» | «вход» | «класс «vip»», word: «время» | «доля → Приёмка» }. */
 export function markOwnerWord(net: SandboxNet, p: string): { owner: string; word: string } {
   const name = (id: string): string => (id === 'SINK' ? 'выход' : net.stations.find((s) => s.id === id)?.label?.trim() || id);
   const x = extraParamOf(p);
@@ -879,7 +879,7 @@ export function markOwnerWord(net: SandboxNet, p: string): { owner: string; word
       case 'assetCap': return { owner: `ресурс-место «${x.id}»`, word: 'мест (ёмкость)' };
       case 'transitCap': return { owner: `дорога «${net.transits?.find((t) => t.id === x.id)?.label?.trim() || x.id}»`, word: 'вместимость' };
       case 'patience': return { owner: x.id === 'source' ? 'вход' : name(x.id), word: 'терпение (среднее)' };
-      // U3-П1
+      // price
       case 'price': return { owner: 'цены', word: PRICE_WORD[x.key] };
       case 'waitPrice': return { owner: 'цены', word: x.cls === '*' ? 'час ожидания' : `час ожидания «${x.cls}»` };
       case 'leverCost': return { owner: `рычаг «${net.levers?.find((l) => l.id === x.id)?.label?.trim() || x.id}»`, word: 'цена в неделю' };
@@ -912,7 +912,7 @@ function groupMarks(net: SandboxNet, paths: readonly string[]): string[] {
 
 const listWords = (xs: string[]): string => (xs.length > 6 ? `${xs.slice(0, 6).join('; ')} и ещё ${xs.length - 6}` : xs.join('; '));
 
-/** Б4: галочка «решено» — ставит или снимает только `decided`; прочее в метке (вилка, источники, число замера) цело. */
+/** The "decided" checkbox — sets or clears only `decided`; the rest of the mark (range, sources, measured number) is intact. */
 export function withDecided(mark: ParamMark, on: boolean): ParamMark {
   const { decided: _d, ...rest } = mark;
   return on ? { ...rest, decided: true } : rest;
@@ -923,9 +923,9 @@ export const CONFIDENCE_LABEL: Record<Confidence, string> = { draft: 'черно
 export interface ConfidenceCounts { confirmed: number; decided: number; draft: number }
 
 /**
- * Б4: уверенность помеченных чисел узла (для строки на узле) — как её видит `originOf`: «решено» ставит человек,
- * «подтверждено» — журнал или два источника разного вида от разных ролей, остальное (и «не задано») — черновик.
- * Непомеченные числа сюда не входят, как и в счётчики «условно»/«не задано».
+ * Confidence of the node's marked numbers (for the line on the node) — as `originOf` sees it: "decided" is set by a human,
+ * "confirmed" — a log or two sources of different kinds from different roles, the rest (including "not set") — draft.
+ * Unmarked numbers are not included, just as in the "assumed"/"not set" counters.
  */
 export function confidenceCounts(net: SandboxNet, nodeId: string): ConfidenceCounts {
   const out: ConfidenceCounts = { confirmed: 0, decided: 0, draft: 0 };
@@ -937,8 +937,8 @@ export function confidenceCounts(net: SandboxNet, nodeId: string): ConfidenceCou
 }
 
 /**
- * Б4: строка для карточки решения и отчёта — уверенность каждого помеченного числа модели. null — меток нет.
- * Черновик назван первым: на нём вывод держится слабее всего.
+ * A line for the decision card and the report — confidence of every marked model number. null — no marks.
+ * Draft is named first: the conclusion rests on it most weakly.
  */
 export function confidenceNote(net: SandboxNet): string | null {
   const live = liveMarks(net);
@@ -952,12 +952,12 @@ export function confidenceNote(net: SandboxNet): string | null {
 }
 
 /**
- * Честность 07.11: «условно» и «не задано» доходят до отчёта. Строка для карточки решения — какие числа модели
- * держатся не на замере. null — таких меток нет (непомеченные числа сюда не входят: о них молчит и холст).
+ * Honesty: "assumed" and "not set" reach the report. A line for the decision card — which model numbers
+ * do not rest on a measurement. null — no such marks (unmarked numbers are not included: the canvas is silent about them too).
  */
 export function marksNote(net: SandboxNet): string | null {
   const live = liveMarks(net);
-  // Б1 шаг 2: метка — как её видит `originOf` (поправленный «замер» попадает в «условно»)
+  // the tag as `originOf` sees it (an edited "measured" falls under "assumed")
   const group = (tag: ParamTag): string[] => groupMarks(net, live.filter((p) => tagOf(net, p) === tag));
   const parts: string[] = [];
   const gap = group('gap');
@@ -971,20 +971,20 @@ export function marksNote(net: SandboxNet): string | null {
 }
 
 /**
- * То же ли число, к которому относится метка. Как `sameNumber` в uncertainty.ts (1e-3 отн.), но ревью a5061b5:
- * люди — целые, сравниваются точно (1000 → 1001 — уже не то число); ноль равен только нулю (cv 0 → 5e-7 — правка).
+ * Whether it is the same number the mark refers to. Like `sameNumber` in uncertainty.ts (1e-3 relative), except that
+ * people are integers and compared exactly (1000 → 1001 is already a different number); zero equals only zero (cv 0 → 5e-7 is an edit).
  */
 export function sameMarkedNumber(path: string, a: number, b: number): boolean {
   if (/\.servers$/.test(path) && !isShare(path)) return a === b;
-  // пункт 1: сдвиг клиента — часы любого знака; около нуля относительный допуск бессмыслен — абсолютный 1e-3 ч (3.6 с)
+  // client lateness shift — hours of any sign; near zero a relative tolerance is meaningless — absolute 1e-3 h (3.6 s)
   if (lateParamOf(path)?.field === 'lateShift' && Math.abs(a - b) <= 1e-3) return true;
-  // Б2: доля — абсолютный допуск суммы долей валидатора (1e-6): шум перенормировки — не правка; дальше — общее правило
+  // share — the validator's absolute tolerance for the share sum (1e-6): renormalization noise is not an edit; then the general rule
   if (isShare(path) && Math.abs(a - b) <= 1e-6) return true;
   const d = Math.max(Math.abs(a), Math.abs(b));
   return d < 1e-12 || Math.abs(a - b) / d <= 1e-3;
 }
 
-/** Метка записана при другом числе (его поправили после замера) — журнал/замер о новом числе не говорит. */
+/** The mark was recorded at a different number (it was edited after the measurement) — the log/measurement says nothing about the new number. */
 export function markStale(net: SandboxNet, path: string, mark: ParamMark | undefined = net.params?.[path]): boolean {
   if (mark?.at === undefined) return false;
   const v = markedNumber(net, path);
@@ -992,18 +992,18 @@ export function markStale(net: SandboxNet, path: string, mark: ParamMark | undef
 }
 
 /**
- * «Замер» и всё, у чего есть источник, относится к конкретному числу — его надо помнить (`at`). Ревью 0a9bb7b:
- * раньше — только журнал; «интервью · мастер» + «документ · регламент» оставались «подтверждено» и после правки
- * числа с 5 на 500.
+ * "Measured" and anything that has a source refers to a specific number — it must be remembered (`at`).
+ * Previously only the log was pinned; "interview · foreman" + "document · regulation" stayed "confirmed" even after the number
+ * was edited from 5 to 500.
  */
 function pinned(m: ParamMark): boolean {
-  // ревью 90383e1 (HIGH-1): «решено» — о конкретном числе; без `at` правка 5→500 его не снимала
+  // "decided" is about a specific number; without `at` an edit 5→500 did not clear it
   return m.tag === 'measured' || m.decided === true || (m.sources ?? []).length > 0;
 }
 
 /**
- * Метки «замер» и с источником «журнал» запоминают число, к которому относятся (`at`) — для сверки после правки.
- * Уже записанное `at` не трогается: перештамповка «узаконила» бы правку. `stamped` — какие пути получили `at`.
+ * "Measured" marks and marks with a "log" source remember the number they refer to (`at`) — for checking after an edit.
+ * An already recorded `at` is not touched: re-stamping would "legitimize" the edit. `stamped` — which paths received `at`.
  */
 export function stampLogMarks(net: SandboxNet, stamped?: string[]): SandboxNet {
   if (net.params === undefined) return net;
@@ -1018,16 +1018,16 @@ export function stampLogMarks(net: SandboxNet, stamped?: string[]): SandboxNet {
 }
 
 /**
- * Ревью a5061b5: человек выбрал метку в редакторе. Это его утверждение о ТЕКУЩЕМ числе: старое `at` снимается,
- * а если число правили после журнала — уходят и источники «журнал», их текст и «решено» (к новому числу они не
- * относятся). «Замер» затем привязывается к текущему числу.
+ * A human picked a tag in the editor. It is their statement about the CURRENT number: the old `at` is dropped,
+ * and if the number was edited after the log, the "log" sources, their text and "decided" go too (they do not
+ * refer to the new number). "Measured" is then pinned to the current number.
  */
 export function retagMark(net: SandboxNet, path: string, tag: ParamTag | undefined): SandboxNet {
   if (tag === undefined) return setMark(net, path, undefined);
   const m = net.params?.[path];
   const stale = markStale(net, path, m);
   const { at: _at, decided, sources, source, ...rest } = m ?? {};
-  // ревью 0a9bb7b: все источники поправленного числа — о прежнем числе (не только журнал)
+  // all sources of an edited number are about the previous number (not only the log)
   const kept = stale ? [] : (sources ?? []);
   const hadLog = (sources ?? []).some((s) => s.kind === 'log');
   const next: ParamMark = {
@@ -1037,11 +1037,11 @@ export function retagMark(net: SandboxNet, path: string, tag: ParamTag | undefin
     ...(kept.length > 0 ? { sources: kept } : {}),
     ...(decided === true && !stale ? { decided: true as const } : {}),
   };
-  // «замер» привязывается к текущему числу в `setMark` (старое `at` снято выше — иначе прилипло бы прежнее число)
+  // "measured" is pinned to the current number in `setMark` (the old `at` was dropped above — otherwise the previous number would stick)
   return setMark(net, path, next);
 }
 
-/** Пометить числа «не задано» — только те, у которых метки ещё нет (чужую метку не затираем). */
+/** Mark numbers as "not set" — only those that have no mark yet (someone else's mark is not overwritten). */
 export function markGaps(net: SandboxNet, paths: readonly string[]): SandboxNet {
   let out = net;
   for (const p of paths) if (out.params?.[p] === undefined) out = setMark(out, p, { tag: 'gap' });
@@ -1049,16 +1049,16 @@ export function markGaps(net: SandboxNet, paths: readonly string[]): SandboxNet 
 }
 
 /**
- * Владелец вписал своё число — «не задано» снимается. Вилку и источник, если их уже дали, не теряем: число
- * без названного источника при известной вилке — «условно».
+ * The owner entered their own number — "not set" is cleared. The range and source, if already given, are kept: a number
+ * without a named source but with a known range is "assumed".
  */
 export function dropGaps(net: SandboxNet, paths: readonly string[]): SandboxNet {
   let out = net;
   for (const p of paths) {
     const m = out.params?.[p];
     if (m?.tag !== 'gap') continue;
-    // ревью 4ab9b64: источник у «не задано» — причина заглушки («журнал: нет…»), к числу владельца он не относится
-    // ревью b873162: «решено» и источники заглушки к числу владельца тоже не относятся (он число вписал, а не решил)
+    // the source of a "not set" mark is the reason for the placeholder ("log: no…"); it does not refer to the owner's number
+    // "decided" and the placeholder's sources do not refer to the owner's number either (they entered the number, not decided it)
     const { source: _why, decided: _d, sources: _s, at: _at, ...range } = m;
     out = setMark(out, p, m.lo !== undefined || m.hi !== undefined ? { ...range, tag: 'assumed' } : undefined);
   }
@@ -1066,18 +1066,18 @@ export function dropGaps(net: SandboxNet, paths: readonly string[]): SandboxNet 
 }
 
 /**
- * Аудит 41217ee: почему вилку метки перебрать нельзя (null — можно или вилки нет). Один источник правды для
- * перебора (`sweepPlan`), торнадо (`paramRanges`), калибровки и предупреждения при импорте (`edgeMarkProblems`):
- *   • cv источника при профиле λ(t) — движок его не читает (NSPP задаёт разброс сам);
- *   • доля, которую путь не называет (ребра нет / в ту цель их два);
- *   • доля, которую не сдвинуть к краю вилки (доли по классам, окна; единственный выход / соседи нулевые).
+ * Why a mark's range cannot be swept (null — it can, or there is no range). A single source of truth for
+ * the sweep (`sweepPlan`), the tornado (`paramRanges`), calibration and the import warning (`edgeMarkProblems`):
+ *   • source cv under a profile λ(t) — the engine does not read it (NSPP sets the variability itself);
+ *   • a share the path does not name (no edge / two edges to that target);
+ *   • a share that cannot be moved to the range bound (shares by class, windows; a single exit / zero neighbours).
  */
-/** Ревью слияния U1 (M1): у шага с формой «по квантилям журнала» разброс задают точки — serviceCv в симуляции не действует. */
+/** For a step with the "log quantiles" shape the points set the variability — serviceCv has no effect in the simulation. */
 export const QUANTILES_CV_DEAD = 'форма «по квантилям журнала»: разброс задают точки (serviceQuantiles), serviceCv в симуляции не действует';
 
 /**
- * Ревью слияния U1 (M1), как Б-681 у приборов: `<шаг>.serviceCv` у шага с `shape: 'quantiles'` — мёртвое число.
- * Двигать его (торнадо, перебор, калибровка, рычаг) значит «проверить» то, что на итог не действует. Причина или null.
+ * As with servers under a schedule: `<step>.serviceCv` of a step with `shape: 'quantiles'` is a dead number.
+ * Moving it (tornado, sweep, calibration, lever) means "checking" something that does not affect the result. A reason or null.
  */
 export function deadCvProblem(net: SandboxNet, path: string): string | null {
   const m = /^(.+)\.serviceCv$/.exec(path);
@@ -1093,7 +1093,7 @@ export function rangeProblem(net: SandboxNet, path: string, mark: ParamMark): st
   }
   const deadCv = deadCvProblem(net, path);
   if (deadCv !== null) return `${deadCv} — вилка не перебирается`;
-  // пункт 1: сдвиг клиента — приход по записи есть, и вид сдвига позволяет края вилки (exponential/lognormal — только 0)
+  // client lateness — appointment arrivals exist and the lateness kind allows the range bounds (exponential/lognormal — only 0)
   const late = lateParamOf(path);
   if (late !== null) {
     const a = apptAt(net, late);
@@ -1105,14 +1105,14 @@ export function rangeProblem(net: SandboxNet, path: string, mark: ParamMark): st
     return null;
   }
   if (!isShare(path)) return null;
-  // ребра нет / их два в ту цель — `withParam` называет это сам («доля S1.to.S2: из S1 в S2 ведут 2 ребра…»)
+  // no edge / two edges to that target — `withParam` names it itself (its Russian message: «доля S1.to.S2: из S1 в S2 ведут 2 ребра…»)
   try { withParam(net, path, mark.lo); withParam(net, path, mark.hi); } catch (x) { return x instanceof Error ? x.message : String(x); }
   return null;
 }
 
 /**
- * Аудит 41217ee (MED-4): метки долей, с которыми что-то не так, — для предупреждения при импорте. Путь не называет
- * ребро (его нет / в ту цель их два: такую метку `pruneMarks` снимет), или вилку не перебрать. Чистая функция.
+ * Share marks that have something wrong with them — for the import warning. The path does not name
+ * an edge (none / two to that target: `pruneMarks` will remove such a mark), or the range cannot be swept. Pure function.
  */
 export function edgeMarkProblems(net: SandboxNet): Array<{ path: string; why: string }> {
   const out: Array<{ path: string; why: string }> = [];
@@ -1127,18 +1127,18 @@ export function edgeMarkProblems(net: SandboxNet): Array<{ path: string; why: st
 }
 
 /**
- * План перебора: каждый параметр с вилкой — две сети (мин, макс) при прочих базовых. Доля — с перенормировкой
- * остальных выходов шага (`withParam`); долю, которую так сдвинуть нельзя, план не берёт и называет в `refused`.
+ * Sweep plan: each parameter with a range gives two networks (min, max) with the others at base. A share is moved with renormalization
+ * of the step's other exits (`withParam`); a share that cannot be moved this way is skipped by the plan and named in `refused`.
  */
 export function sweepPlan(net: SandboxNet, refused?: string[]): Array<{ path: string; mark: ParamMark; base: number; lo: { value: number; net: SandboxNet }; hi: { value: number; net: SandboxNet } }> {
   const out = [];
   for (const [path, mark] of Object.entries(net.params ?? {})) {
     if (mark.lo === undefined || mark.hi === undefined) continue;
-    // аудит 41217ee (MED-4, ДОП а): неоднозначная доля, cv источника при профиле — отказ с причиной, не молчание
+    // an ambiguous share, source cv under a profile — a refusal with a reason, not silence
     const why = rangeProblem(net, path, mark);
     if (why !== null) { refused?.push(why); continue; }
-    // U3-П1: цены и цена рычага движок не читает (прибыль сценариев — по одной спеке цен базы): край по ним в прогоне —
-    // пустой пересчёт; их вилки считает `logic/money-trust.ts` по тем же повторам
+    // the engine does not read prices and the lever cost (scenario profit uses the base's single price spec): a bound on them in a run is
+    // an empty recomputation; their ranges are computed by `logic/money-trust.ts` over the same replications
     const xk = extraParamOf(path)?.kind;
     if (xk === 'price' || xk === 'waitPrice' || xk === 'leverCost') { refused?.push(`${path}: цена — прогон её не читает; вилка цены входит в интервал денег (по тем же повторам), не в перебор краёв`); continue; }
     const base = paramValue(net, path);
