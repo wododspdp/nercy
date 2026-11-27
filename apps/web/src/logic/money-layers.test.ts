@@ -1,6 +1,6 @@
 /**
- * U3-П4 (этап 8): обход (отслеживать vs запретить), ABC классов и маршрутов, цикл денег — движком.
- * Вход — настоящие модели кейсов (`docs/cases/*`) через настоящий загрузчик (`loadNet`), цены — добавлены тестом.
+ * Bypass (track vs forbid), ABC of classes and routes, the cash cycle — computed by the engine.
+ * The input is the real case models (`docs/cases/*`) through the real loader (`loadNet`); prices are added by the test.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -26,7 +26,7 @@ const W = CFG.horizon - CFG.warmup;
 const checkOut = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true })
   .compile(JSON.parse(readFileSync(join(ROOT, 'contract/output.schema.json'), 'utf-8')) as object);
 
-/** автосервис + обход: после подъёмника ТО машину отдают на мойку МИМО контроля (QC) в 20 % случаев */
+/** auto service + bypass: after the maintenance lift the car goes to the wash PAST quality control (QC) in 20 % of cases */
 function autoWithBypass(extra: Record<string, unknown> = {}): SandboxNet {
   const net = caseNet('docs/cases/autoservice/model.json');
   const lift = net.stations.find((s) => s.id === 'LIFT_TO')!;
@@ -53,7 +53,7 @@ describe('U3-П4 ядро: departedMix — только учёт', () => {
     for (const c of mixed.leadByClass!) expect(mix.filter((m) => m.cls === c.id).reduce((a, m) => a + m.n, 0)).toBe(c.n);
     const lead = mix.reduce((a, m) => a + m.leadSum, 0) / plain.departures;
     expect(lead).toBeCloseTo(plain.leadMean, 9);
-    // сочетание, а не сумма разрезов: «выиграно» есть и у SMB, и у ENT
+    // a combination, not a sum of slices: the "won" tag exists for both SMB and ENT
     expect(mix.filter((m) => m.tags.includes('выиграно')).map((m) => m.cls).sort()).toEqual(['ENT', 'SMB']);
   });
 });
@@ -93,7 +93,7 @@ describe('U3-П4 обход: запрет — перенос веса на ре�
     const out = b.stations.find((s) => s.id === 'LIFT_TO')!.out;
     expect(out.find((e) => e.to === 'QC')!.prob).toBeCloseTo(0.95, 12);
     expect(out.find((e) => e.tag === 'без контроля')!.prob).toBeCloseTo(0.05, 12);
-    // исходная модель не тронута
+    // the source model is untouched
     expect(net.stations.find((s) => s.id === 'LIFT_TO')!.out[1]!.prob).toBe(0.2);
   });
 
@@ -124,7 +124,7 @@ describe('U3-П4 обход: запрет — перенос веса на ре�
     expect(out.reduce((a, e) => a + (e.probByClass?.['ТО'] ?? e.prob), 0)).toBeCloseTo(1, 12);
     expect(out[2]!.prob).toBeCloseTo(0.15, 12);
     expect(out[2]!.probByClass!['ТО']).toBeCloseTo(0.1, 12);
-    // ТО: 0.1 перенесено на QC (0.6) и LIFT_REP (исходная 0.2) пропорционально
+    // maintenance class: 0.1 is moved to QC (0.6) and LIFT_REP (originally 0.2) proportionally
     expect(out[1]!.probByClass!['ТО']).toBeCloseTo(0.2 + 0.1 * 0.2 / 0.8, 12);
     expect(validateSandbox(b).filter((i) => i.severity === 'error')).toEqual([]);
   });
@@ -228,7 +228,7 @@ describe('U3-П4 ABC и цикл денег', () => {
     const wonEnt = reps.map((x) => x.departedMix!.filter((m) => m.cls === 'ENT' && m.tags.includes('выиграно')).reduce((a, m) => a + m.n, 0));
     expect(ent.revenue!.mean).toBeCloseTo(wonEnt.reduce((a, b) => a + b, 0) / reps.length / W * 168 * 50000, 6);
     const abcRev = ce.abc.find((a) => a.axis === 'revenue')!;
-    // строки по убыванию; группа — правило 80/95 по средним
+    // rows in descending order; the group follows the 80/95 rule on means
     const vals = abcRev.rows.map((x) => x.value.mean);
     expect(vals).toEqual([...vals].sort((a, b) => b - a));
     expect(abcRev.rows.map((x) => x.group)).toEqual(abcGroups(vals));
@@ -236,7 +236,7 @@ describe('U3-П4 ABC и цикл денег', () => {
     expect(abcRev.rows.every((x) => x.stable >= 0 && x.stable <= 1)).toBe(true);
     const abcLoad = ce.abc.find((a) => a.axis === 'load')!;
     expect(abcLoad.refused).toBeUndefined();
-    // цикл денег: ENT — проход + 480…720; SMB — половина предоплатой
+    // cash cycle: ENT — lead time + 480…720; SMB — half prepaid
     const cEnt = ce.cash.find((c) => c.id === 'ENT')!;
     expect(cEnt.cycle.mean).toBeCloseTo(cEnt.lead.mean + 600, 6);
     expect(cEnt.cycleRange.lo).toBeLessThan(cEnt.cycle.mean - 100);
@@ -245,7 +245,7 @@ describe('U3-П4 ABC и цикл денег', () => {
     expect(cSmb.cycle.mean).toBeCloseTo(0.5 * (cSmb.lead.mean + 168), 6);
     expect(cSmb.tied!.mean).toBeGreaterThan(0);
     expect(ce.routes.some((x) => x.tags.includes('выиграно') && x.group === 'A')).toBe(true);
-    // без ставок на шагах — маржа без труда, это сказано
+    // no rates on steps — margin excludes labour, and this is stated
     expect(ce.notes.join(' ')).toContain('нет ставки');
   });
 
@@ -296,7 +296,7 @@ describe('U3-П4 CLI ops money', () => {
       expect(checkOut(doc), JSON.stringify(checkOut.errors)).toBe(true);
       expect(doc.result.bypass[0].tag).toBe('без контроля');
       expect(logs.join('\n')).toContain('Запретить');
-      // ревью M3: файл конструктора 0.x — битая цена слоя названа (E_COSTS), а не молча пропала
+      // a 0.x builder file: a broken layer price is named (E_COSTS) instead of silently vanishing
       const net0 = caseNet('docs/cases/autoservice/model.json');
       const ex = JSON.parse(exportSandbox(net0));
       ex.net.costs = { ...(ex.net.costs ?? {}), bypass: { x: { risks: [{ p: 2, cost: 1 }] } } };

@@ -4,7 +4,7 @@ import { scoreM3Fit, scoreM3Design, generateM3Log, logHints, structuralHint, typ
 
 const rework = M3_TASKS.find((t) => t.id === 'm3-rework')!;
 
-// ВЕРНАЯ модель (совпадает с истинной структурой): PROC → QC(rework 20%) → SINK
+// The CORRECT model (matches the true structure): PROC → QC(rework 20%) → SINK
 const CORRECT: M3Model = {
   sourceRoute: 'PROC',
   stations: [
@@ -26,7 +26,7 @@ describe('M3 лог-подсказки: инференс параметров и
     expect(h.lambdaHat).toBeLessThan(0.6);
     const qc = h.stations.find((s) => s.id === 'QC')!;
     const backToQc = qc.routing.find((r) => r.to === 'QC')!.frac;
-    expect(backToQc).toBeGreaterThan(0.1); // петля наблюдаема
+    expect(backToQc).toBeGreaterThan(0.1); // the loop is observable
     expect(backToQc).toBeLessThan(0.3);
   });
 });
@@ -63,7 +63,7 @@ describe('M3 fit: верная модель проходит, кривая фе�
     expect(structuralHint(scoreM3Fit(CORRECT, rework), CORRECT, rework)).toContain('согласуется');
     const noLoop: M3Model = { ...CORRECT, edges: [{ from: 'PROC', to: 'QC', prob: 1 }, { from: 'QC', to: 'SINK', prob: 1 }] };
     const h = structuralHint(scoreM3Fit(noLoop, rework), noLoop, rework);
-    expect(h).toContain('CT ниже'); // потеряна петля → недооценка нагрузки
+    expect(h).toContain('CT ниже'); // loop lost → load underestimated
   });
 });
 
@@ -72,12 +72,12 @@ describe('M3 design: РЕШЕНИЕ (по наблюдаемым id) держи�
     const oneSrv = scoreM3Design({ QC: 1 }, rework);
     const two = scoreM3Design({ QC: 2 }, rework);
     expect(oneSrv.applied).toBe(1);
-    expect(two.p95).toBeLessThan(oneSrv.p95); // расшивка QC роняет p95
+    expect(two.p95).toBeLessThan(oneSrv.p95); // debottlenecking QC brings p95 down
     expect(two.pass).toBe(true);
-    expect(oneSrv.pass).toBe(false); // 1 сервер не держит SLO → нужно решение
+    expect(oneSrv.pass).toBe(false); // 1 server does not hold the SLO → a decision is needed
   });
   it('решение с НЕнаблюдаемым id → applied=0 (не применилось, ревью B)', () => {
     const r = scoreM3Design({ WRONGID: 5 }, rework);
-    expect(r.applied).toBe(0); // сигнал: используй наблюдаемые id станций
+    expect(r.applied).toBe(0); // signal: use the observed station ids
   });
 });

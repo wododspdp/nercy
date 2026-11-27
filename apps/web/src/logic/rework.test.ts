@@ -1,4 +1,4 @@
-/** Циклы, шаг 2: возврат на доработку одним действием — доли перенормируются, сумма = 1. */
+/** Loops: return for rework in one action — shares are renormalized, the sum = 1. */
 import { describe, it, expect } from 'vitest';
 import { withRework, parseShare, withRetryLoop, retryText, attemptsText, timesWord, readRetryForm } from './rework.js';
 
@@ -176,7 +176,7 @@ describe('циклы, шаг 3: повтор попытки словами', () 
   });
   it('повтор на выходе вперёд — своими словами', () => {
     const e = { to: 'API', prob: 1, retry: { maxAttempts: 4, backoff: { kind: 'expo' as const, base: 1, factor: 2, cap: 16 } } };
-    // ядро: первая доставка в другой узел без паузы, повторы ждут base·factor, base·factor² (ревью шага 3, Д2)
+    // core: the first delivery to another node has no pause, retries wait base·factor, base·factor²
     expect(retryText(e, 'GATE', 'мин', (x) => x)).toBe('→ API: не принят — повтор через 2, 4, … мин (не дольше 16), всего до 4 попыток доставки, потом — потерян');
   });
   it('стор: задать и снять повтор — доля возвращается выходам вперёд', async () => {
@@ -206,7 +206,7 @@ describe('повтор словами × движок: «всего N + 1 поп
         dlq += res.dlqCount ?? 0; arr += res.arrivals;
       }
       const expected = Math.pow(0.3, m + 1);
-      // если бы попыток было N (а не N + 1), доля была бы 0,3^N — в 3,3 раза больше
+      // if there were N attempts (not N + 1), the share would be 0.3^N — 3.3 times larger
       expect(Math.abs(dlq / arr - expected) / expected, `N=${m}`).toBeLessThan(0.2);
     }
   });

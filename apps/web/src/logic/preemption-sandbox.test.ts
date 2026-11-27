@@ -1,9 +1,9 @@
 /**
- * П2 шаг 2.4 — прерывание по приоритету в песочнице и пакете: `preemption` (resume | repeat),
- * `preemptionSetup` (цена временем), `costs.perPreemption` (цена деньгами).
+ * Priority preemption in the sandbox and the package: `preemption` (resume | repeat),
+ * `preemptionSetup` (cost in time), `costs.perPreemption` (cost in money).
  *
- * Физика сверена в ядре (`packages/core/src/preemption-repeat.test.ts`, `preemption.test.ts`); здесь —
- * что поле доходит по всем слоям: проверка, движок, бюджет событий, файл/пакет, деньги отчёта.
+ * The physics is verified in the core (`packages/core/src/preemption-repeat.test.ts`, `preemption.test.ts`); here we check
+ * that the field reaches every layer: validation, engine, event budget, file/package, report money.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -38,9 +38,9 @@ describe('П2.4 песочница: поле доходит до движка', 
     expect(res.preemptions).toBeGreaterThan(1_000);
     expect(res.preemptLost).toBeUndefined();
     expect(rep.preemptLost!).toBeGreaterThan(0);
-    // перезапуск переделывает работу — прибор занят дольше, чем при дозавершении
+    // repeat redoes the work — the server is busy longer than with resume
     expect(rep.rho).toBeGreaterThan(res.rho + 0.02);
-    // переналадка: ровно 0,3 за каждое прерывание (с точностью до краёв окна)
+    // setup: exactly 0.3 per preemption (up to window edge effects)
     expect(Math.abs(su.preemptLost! - 0.3 * su.preemptions!)).toBeLessThan(0.3 * 5);
   });
 });
@@ -63,7 +63,7 @@ describe('П2.4 бюджет событий знает о прерываниях
     const a = estimateEventCount(net(), 1000, 1);
     const b = estimateEventCount(net({ preemption: 'repeat' }), 1000, 1);
     expect(b - a).toBeCloseTo(0.5 * 1000 * 2, 6);
-    // верхняя граница: реальных событий-прерываний (×2) не больше слагаемого
+    // upper bound: real preemption events (×2) do not exceed the term
     const m = simulate(toNetworkCfg(net({ preemption: 'repeat' })), { seed: 1, warmup: 0, horizon: 1000 }).stations[0]!;
     expect(2 * m.preemptions!).toBeLessThanOrEqual(b - a);
   });

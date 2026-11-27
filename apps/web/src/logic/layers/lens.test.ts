@@ -1,6 +1,6 @@
 /**
- * И5 — линзы узла. Замок на главное требование владельца: в разных линзах узел
- * показывает РАЗНОЕ (свойства своего слоя), а «Сводка» — точки слоёв, не рамки.
+ * Node lenses. A lock on the main requirement: in different lenses a node
+ * shows DIFFERENT things (the properties of its layer), and "Summary" shows layer dots, not frames.
  */
 import { describe, it, expect } from 'vitest';
 import type { LayerInput, StationMetrics } from './types.js';
@@ -114,14 +114,14 @@ describe('И5: скорость линз и эквивалентность ус�
     const stations = Array.from({ length: N }, (_, i) => ({ id: `S${i}`, serviceMean: 1, serviceCv: 1, servers: 1,
       staffedBy: 'pool' as const, out: [{ to: i + 1 < N ? `S${i + 1}` : SANDBOX_SINK, prob: 1 }] }));
     const resources = Array.from({ length: P }, (_, k) => ({ id: `p${k}`, skills: Object.fromEntries(stations.filter((_, i) => i % P === k).map((s) => [s.id, 1])) }));
-    // ничьи нарочно: очереди и уходы из малого набора значений
+    // ties on purpose: queues and abandonments from a small set of values
     const run = stations.map((s) => ({ id: s.id, rho: 0.5, lq: [0, 1, 1, 2, 5][Math.floor(rnd() * 5)]!, wq: 1, served: 100, abandoned: [0, 0, 3, 3][Math.floor(rnd() * 4)]! }));
     return { systemId: 'draft', net: { source: { lambda: 0.5, cv: 1 }, stations, resources }, stations: run,
       resources: resources.map((r) => ({ id: r.id, utilization: 0.6 })), bottleneckId: 'S5', window: 1000,
       economics: DEFAULT_ECONOMICS, values: {}, config: DEFAULT_LAYERS_CONFIG };
   };
 
-  /** Судья — прежняя реализация перебором (до И5), независимо от кэша. */
+  /** The judge is the earlier brute-force implementation, independent of the cache. */
   function naiveFinanceZone(inp: LayerInput, id: string): string {
     const ids = inp.net.stations.map((s) => s.id).filter((x) => inp.stations!.some((m) => m.id === x));
     if (!ids.includes(id)) return 'none';
@@ -142,7 +142,7 @@ describe('И5: скорость линз и эквивалентность ус�
       const inp = big(60, 7, seed);
       const zones = inp.net.stations.map((s) => fin.zone(inp, s.id));
       expect(zones).toEqual(inp.net.stations.map((s) => naiveFinanceZone(inp, s.id)));
-      expect(new Set(zones).size).toBeGreaterThan(1); // сцена не вырожденная
+      expect(new Set(zones).size).toBeGreaterThan(1); // the scene is not degenerate
     }
   });
 
@@ -168,7 +168,7 @@ describe('И5: скорость линз и эквивалентность ус�
 describe('И5: свой набор слоёв у узла (владелец 06.11)', () => {
   const sys = 'draft';
   const off = (node: string, layer: string): Record<string, Record<string, boolean>> => ({ [layerKey(sys, 'lenses', node)]: { [layer]: false } });
-  // SRC → A → B → C → SINK, плюс A → C напрямую нет
+  // SRC → A → B → C → SINK, and no direct A → C
   const E = [
     { id: 'e0', source: 'SRC', target: 'A' }, { id: 'e1', source: 'A', target: 'B' },
     { id: 'e2', source: 'B', target: 'C' }, { id: 'e3', source: 'C', target: 'SINK' },
@@ -266,9 +266,9 @@ describe('И5: мастер-слой, боковые узлы, нескольк�
     expect(two.sections!.map((x) => x.layer)).toEqual(['flow', 'people']);
     expect(two.sections![0]!.lines).toEqual(lensView(inp, 'B', 'flow').lines);
     expect(two.accent).toBe(worstZone(two.sections!.map((x) => x.zone)));
-    // A не в «Деньгах» — блока «Деньги» у него нет
+    // A is not in "Money" — it has no "Money" block
     expect(lensStack(inp, 'A', ['flow', 'finance']).sections!.map((x) => x.layer)).toEqual(['flow']);
-    // одна линза — обычный вид без блоков
+    // a single lens — the plain view without blocks
     expect(lensStack(inp, 'B', ['people'])).toEqual(lensView(inp, 'B', 'people'));
   });
 

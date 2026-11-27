@@ -1,12 +1,12 @@
 /**
- * П3б (Б-90) — агент как исполнитель общего пула рядом с людьми: слои конструктора, деньги, контракт, направления.
+ * An agent as a performer of a shared pool next to people: builder layers, money, contract, directions.
  *
- * Известные ответы:
- *   • пул только из людей с новым кодом — тот же NetworkCfg, что без полей (прогон бит-в-бит);
- *   • агент без долей (только паспорт / цена) — физика как у человека той же скорости, бит-в-бит;
- *   • агент-единственный с эскалацией p ≡ шаг с ребром p на людей (бит-в-бит, через слой конструктора);
- *   • agentCost = c × served агента; ФОТ агента без ставки — 0;
- *   • круг через файл и пакет сохраняет поля; ошибки — L025.
+ * Known answers:
+ *   • a people-only pool with the new code — the same NetworkCfg as without the fields (run bit-for-bit);
+ *   • an agent without shares (passport / price only) — physics of a person of the same speed, bit-for-bit;
+ *   • a sole agent with escalation p ≡ a step with an edge p to people (bit-for-bit, through the builder layer);
+ *   • agentCost = c × jobs served by the agent; payroll of an agent without a rate is 0;
+ *   • the round trip through file and package keeps the fields; errors are L025.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -25,7 +25,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-/** первая линия L1 (пул) → выход; L2 — шаг людей (пул) для эскалаций */
+/** first line L1 (pool) → exit; L2 — a people step (pool) for escalations */
 const line = (resources: SandboxResource[], lambda = 2, l1Out: SandboxNet['stations'][number]['out'] = [{ to: SANDBOX_SINK, prob: 1 }]): SandboxNet => ({
   source: { lambda, cv: 1 },
   stations: [
@@ -46,7 +46,7 @@ describe('П3б.2 слои: бит-в-бит без исхода', () => {
     const n = line(ops2());
     const cfg = toNetworkCfg(n);
     expect(cfg.resources!.every((r) => !('agent' in r))).toBe(true);
-    // executorType "human" явно — тот же объект движка и прогон
+    // explicit executorType "human" — the same engine object and run
     const h = line(ops2().map((r) => ({ ...r, executorType: 'human' as const })));
     expect(toNetworkCfg(h)).toEqual(cfg);
     expect(run(h)).toEqual(run(n));
@@ -91,7 +91,7 @@ describe('П3б.2 смешанный пул: эскалация только о�
     expect(b.escalated! / b.served).toBeGreaterThan(p * 0.97);
     expect(b.escalated! / b.served).toBeLessThan(p * 1.03);
     expect(Math.abs(l2 - b.escalated!)).toBeLessThanOrEqual(3);
-    expect(l1 - b.served).toBeGreaterThan(500); // люди тоже брали L1 — и их проходы не эскалировали
+    expect(l1 - b.served).toBeGreaterThan(500); // people took L1 as well — and their passes did not escalate
   });
 });
 
@@ -105,9 +105,9 @@ describe('П3б.2 деньги', () => {
     const e0 = evaluateRunEconomics(plain, run(plain), DEFAULT_ECONOMICS);
     expect('agentCost' in e0).toBe(false);
     expect(e.totalCost).toBeCloseTo(e0.totalCost + e.agentCost!, 9);
-    // Б-142 (решение владельца 22.11.2026): агент пула без ставки — ФОТ 0 (подписку задают ставкой)
+    // a pool agent without a rate — payroll 0 (a subscription is set through the rate)
     expect(payroll(n, 100, 1).lines.find((l) => l.id === 'bot')).toMatchObject({ rate: 0, rateKnown: true, cost: 0 });
-    // человек пула без ставки — по-прежнему учебная цена; агент с явным executorType 'human' — тоже
+    // a pool person without a rate still gets the teaching price; so does an agent with explicit executorType 'human'
     expect(payroll({ ...n, resources: [...ops2(), { ...bot(), executorType: 'human' }] }, 100, 1).lines.find((l) => l.id === 'bot')).toMatchObject({ rate: 1, rateKnown: false });
     expect(payroll({ ...n, resources: [...ops2(), { ...bot(), rate: 0.2 }] }, 100, 1).lines.find((l) => l.id === 'bot')!.cost).toBeCloseTo(20, 9);
     expect(payroll(n, 100, 1).lines.find((l) => l.id === 'op1')).toMatchObject({ rate: 1, rateKnown: false });
@@ -126,7 +126,7 @@ describe('П3б.2 проверка, файл, контракт', () => {
     expect(poolAgentProblems(net({ escalateShare: 0.2, escalateTo: 'L1' })).join('|')).toMatch(/где работает сам агент/);
     expect(poolAgentProblems(net({ costPerCall: -1 })).join('|')).toMatch(/цена вызова/);
     expect(poolAgentProblems(line([{ id: 'op1', skills: { L1: 1, L2: 1 }, executorType: 'robot' as never }])).join('|')).toMatch(/тип исполнителя/);
-    // те же тексты — ошибки validateSandbox
+    // the same texts are validateSandbox errors
     expect(errors(net({ escalateShare: 0.2 })).some((t) => /^исполнитель-агент «bot»/.test(t))).toBe(true);
     expect(errors(net({ escalateShare: 0.2, escalateTo: 'L2' }))).toEqual([]);
   });
@@ -142,7 +142,7 @@ describe('П3б.2 проверка, файл, контракт', () => {
     expect(checkPackageShape(broken).ok).toBe(false);
     expect(() => importSandbox(exportSandbox({ ...n, resources: [{ ...bot(), executorType: 'robot' as never }] }))).toThrow(/executorType/);
     expect(() => importSandbox(exportSandbox({ ...n, resources: [bot({ reworkShare: 'x' as never })] }))).toThrow(/agent\.reworkShare/);
-    // клон глубокий: правка копии не трогает исходник
+    // the clone is deep: editing the copy does not touch the source
     const c = addStation(n, 'L2');
     expect(c.resources![3]!.agent).toEqual(n.resources![3]!.agent);
     expect(c.resources![3]!.agent).not.toBe(n.resources![3]!.agent);
@@ -153,7 +153,7 @@ describe('П3б.2 проверка, файл, контракт', () => {
     expect(r.issues.filter((i) => i.code === 'L025_POOL_AGENT_BROKEN').map((i) => i.level)).toEqual(['error']);
     const ok = lintPackage(pkgOf(line([...ops2(), bot({ escalateShare: 0.2, escalateTo: 'L2', version: '1' })])));
     expect(ok.issues.some((i) => i.code === 'L025_POOL_AGENT_BROKEN')).toBe(false);
-    // исход по исполнителю аналитикой не считается — загрузка честно «не проверена» (L014)
+    // the per-performer outcome is not computed analytically — the load is honestly "not checked" (L014)
     expect(ok.issues.find((i) => i.code === 'L014_LOAD_NOT_CHECKED')?.text).toMatch(/агент пула с эскалацией или переделкой/);
     const plain = lintPackage(pkgOf(line([...ops2(), bot({ costPerCall: 1, version: '1' })], 2, [{ to: 'L2', prob: 0.5 }, { to: SANDBOX_SINK, prob: 0.5 }])));
     expect(plain.issues.find((i) => i.code === 'L014_LOAD_NOT_CHECKED')?.text ?? '').not.toMatch(/агент пула/);
@@ -167,11 +167,11 @@ describe('П3б.3 направления: только люди / только �
     const v = directionVariants(n);
     if (typeof v === 'string') throw new Error(v);
     expect(v.mixed).toBe(n);
-    // без агента эскалаций нет — L2 недостижим и уходит; sr (только L2) уходит, op2 остаётся на L1
+    // without the agent there are no escalations — L2 is unreachable and goes away; sr (L2 only) goes away, op2 stays on L1
     expect(v.people.stations.map((s) => s.id)).toEqual(['L1']);
     expect(v.people.resources!.map((r) => [r.id, Object.keys(r.skills)])).toEqual([['op1', ['L1']], ['op2', ['L1']]]);
     expect(v.people.stations[0]!.dispatch).toEqual({ mode: 'priority', order: ['op1', 'op2'] });
-    // op1 умел только L1 — ушёл; op2 остался на L2; sr — на L2
+    // op1 only had the L1 skill — gone; op2 stays on L2; sr — on L2
     expect(v.agents.resources!.map((r) => [r.id, Object.keys(r.skills)])).toEqual([['op2', ['L2']], ['sr', ['L2']], ['bot', ['L1']]]);
     expect(v.agents.stations[0]!.dispatch).toEqual({ mode: 'priority', order: ['bot'] });
     expect(errors(v.people)).toEqual([]);
@@ -181,14 +181,14 @@ describe('П3б.3 направления: только люди / только �
   it('отказ словами: без агента; без людей рядом; шаг без исполнителя', () => {
     expect(directionVariants(line(ops2()))).toMatch(/нет исполнителя-агента/);
     expect(directionVariants(line([{ id: 'sr', skills: { L2: 1 } }, bot()]))).toMatch(/рядом с агентом нет людей/);
-    // L2 достижим обычным ребром; на нём работает только агент — в «только люди» шаг пуст
+    // L2 is reachable by an ordinary edge; only the agent works on it — in "people only" the step is empty
     const n = line([{ id: 'op1', skills: { L1: 1 } }, { id: 'bot', skills: { L1: 2, L2: 2 }, executorType: 'agent' }], 2, [{ to: 'L2', prob: 0.5 }, { to: SANDBOX_SINK, prob: 0.5 }]);
     expect(directionVariants(n)).toMatch(/«только люди»: на шаге «L2» не остаётся/);
   });
 
   it('вердикт: ни одно не лучше — «агент здесь не нужен»; иначе — лучшее', () => {
     expect(directionVerdict([{ direction: 'people', verdict: 'baseline', mean: 1 }, { direction: 'agents', verdict: 'worse', mean: 2 }, { direction: 'mixed', verdict: 'indistinguishable', mean: 1 }], 'leadMean', true)).toMatch(/^агент здесь не нужен/);
-    // ревью п.9: лучше, но меньше порога — названо; «не существенно» из «хуже» — прежний текст
+    // better, but below the threshold — this is stated; "not material" derived from "worse" keeps the previous text
     expect(directionVerdict([{ direction: 'people', verdict: 'indistinguishable', mean: 3 }, { direction: 'agents', verdict: 'immaterial', statVerdict: 'better', mean: 2.9 }, { direction: 'mixed', verdict: 'immaterial', statVerdict: 'better', mean: 2.95 }], 'leadMean', true)).toBe('агент здесь не нужен: «только агенты» и «смешанно» лучше «только люди» по leadMean, но не существенно (сдвиг меньше порога --min-effect)');
     expect(directionVerdict([{ direction: 'people', verdict: 'indistinguishable', mean: 3 }, { direction: 'agents', verdict: 'immaterial', statVerdict: 'worse', mean: 3.1 }, { direction: 'mixed', verdict: 'indistinguishable', mean: 3 }], 'leadMean', true)).toMatch(/^агент здесь не нужен: ни «только агенты»/);
     expect(directionVerdict([{ direction: 'people', verdict: 'indistinguishable', mean: 3 }, { direction: 'agents', verdict: 'better', mean: 2 }, { direction: 'mixed', verdict: 'immaterial', statVerdict: 'better', mean: 2.95 }], 'leadMean', true)).toMatch(/^лучше всего «только агенты»/);
@@ -206,7 +206,7 @@ describe('П3б.3 направления: только люди / только �
     expect(rows[0]!.label).toBe('только люди');
     expect(rows[2]!.mean).toBeLessThan(rows[0]!.mean);
     expect(doc.result!.verdict).toMatch(/^лучше всего/);
-    // п.9: порог существенности доходит до directions — 0 из аргументов, в выводе; 99 % — «лучше» снято, агент «не нужен»
+    // the materiality threshold reaches directions — 0 from the arguments, shown in the output; at 99 % "better" is withdrawn, the agent is "not needed"
     const zero = await opsDirections(exportSandbox(n), 'line.json', { net: 'line.json', out: '-', full: false, seed: 3, replications: 4, warmup: 100, horizon: 3000, metric: 'leadMean', minEffect: 0 });
     expect(zero.result!.materiality.minEffectPct).toBe(0);
     const hi = await opsDirections(exportSandbox(n), 'line.json', { net: 'line.json', out: '-', full: false, seed: 3, replications: 4, warmup: 100, horizon: 3000, metric: 'leadMean', minEffect: 99 });

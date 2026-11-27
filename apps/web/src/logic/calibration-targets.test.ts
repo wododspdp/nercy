@@ -1,8 +1,8 @@
 /**
- * У11+ — цели калибровки по ДОЛЯМ и КВАНТИЛЯМ (private reference case: «старший делает 15% выдач»,
- * «22% выдач позже плана на 3+ ч», «p95 задержки 6–11 ч»). Эталоны извлечения — ручной расчёт
- * на синтетическом результате; сходимость — на живом движке, замер снят с той же модели при
- * известном τ* на ДРУГИХ случайных числах (как в calibration.test.ts).
+ * Calibration targets as SHARES and QUANTILES (e.g. "the senior does N% of handovers",
+ * "M% of handovers are 3+ h later than planned", "p95 delay X–Y h"). Extraction references are computed by hand
+ * on a synthetic result; convergence is checked on the live engine, with the measurement taken from the same model at
+ * a known τ* on DIFFERENT random numbers (as in calibration.test.ts).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { simulate, type RunResult } from '@ops/core';
@@ -32,7 +32,7 @@ describe('У11+: имена целей — разбор и отказ битых
     expect(parseMetric('lead.выдача.over:3')).toEqual({ kind: 'leadOver', x: 3, cls: 'выдача' });
     expect(parseMetric('lag.выдача.early:1')).toEqual({ kind: 'lag', cls: 'выдача', stat: 'early', x: 1 });
     expect(parseMetric('S.выдача.wqP95')).toEqual({ kind: 'stationClass', station: 'S', cls: 'выдача' });
-    // станция по имени «share» без «@» — это станция, а не доля
+    // a station named "share" without "@" is a station, not a share
     expect(parseMetric('share.wq')).toEqual({ kind: 'station', station: 'share', field: 'wq' });
   });
 
@@ -69,7 +69,7 @@ describe('У11+: имена целей — разбор и отказ битых
     expect(w).toHaveLength(2);
     expect(parseCalibration([{ metric: 'lag.early:1', target: 15 }, { metric: 'share.R@A', target: -0.1 }, { metric: 'lag.p95', target: 15 }], w)).toEqual([{ metric: 'lag.p95', target: 15 }]);
     expect(w.slice(2)).toEqual([expect.stringMatching(/доля — от 0 до 1/), expect.stringMatching(/доля — от 0 до 1/)]);
-    // граница включительно: 0 и 1 — годные доли, допуск 1 — годный
+    // bounds are inclusive: 0 and 1 are valid shares, tolerance 1 is valid
     expect(parseCalibration([{ metric: 'share.R@A', target: 0, tol: 1 }, { metric: 'lead.over:2', target: 1 }], w)).toHaveLength(2);
     expect(w).toHaveLength(4);
     expect(parseCalibration([{ metric: 'lag.выдача.over:3', target: 22 }], w)).toBeUndefined();
@@ -103,9 +103,9 @@ describe('У11+: извлечение из результата (эталон �
     expect(metricOf(r, 'share.R2@A,B')).toBe(25 / 100);
     expect(metricOf(r, 'share.R2@A')).toBe(10 / 40);
     expect(metricOf(r, 'share.R1@A,B,C')).toBe(175 / 200);
-    expect(metricOf(r, 'share.R2@C')).toBe(0); // на шаге C не работал — 0, а не «нет показателя»
+    expect(metricOf(r, 'share.R2@C')).toBe(0); // did not work on step C — 0, not "no metric"
     const idle = rep({ stations: [{ id: 'A', served: 0 }], resources: [{ id: 'R', served: 0, servedByStation: [] }] });
-    expect(Number.isNaN(metricOf(idle, 'share.R@A'))).toBe(true); // никто не обслужен — не определено, не «0%»
+    expect(Number.isNaN(metricOf(idle, 'share.R@A'))).toBe(true); // nobody served — undefined, not "0%"
   });
 
   it('доля выше порога: строго «>», знаменатель — дошедшие за окно', () => {
@@ -123,7 +123,7 @@ describe('У11+: извлечение из результата (эталон �
     expect(metricRead(r, 'share.Петя@A')).toMatchObject({ why: expect.stringMatching(/человека «Петя» нет/) });
     expect(metricRead(r, 'share.R2@A,X')).toMatchObject({ why: expect.stringMatching(/шага «X» нет/) });
     expect(metricRead(rep({ stations: [{ id: 'A', served: 1 }] }), 'share.R2@A')).toMatchObject({ why: expect.stringMatching(/нет людей/) });
-    // приход по записи подключён: без него в сети — отказ с причиной (не «движок не отдаёт»)
+    // arrival by appointment is wired in: without it in the network — a refusal with a reason (not "the engine does not provide it")
     const lag = metricRead(r, 'lag.выдача.p95');
     expect(lag).toMatchObject({ why: expect.stringMatching(/нет прихода по записи/) });
     expect(lag).not.toHaveProperty('absent');
@@ -144,7 +144,7 @@ describe('У11+: извлечение из результата (эталон �
   });
 });
 
-/** Два шага от общего пула; R1 разбирает первым (равная скорость — порядок объявления), «старший» R2 — когда R1 занят. */
+/** Two steps fed by a shared pool; R1 picks first (equal speed — declaration order), the "senior" R2 only when R1 is busy. */
 function poolNet(tau: number, lo = 0.3, hi = 1.6): SandboxNet {
   return {
     source: { lambda: 0.5, cv: 1 },
@@ -185,7 +185,7 @@ describe('У11+: калибровка по доле человека', () => {
     const p = rep0.params[0]!;
     expect(Math.abs(p.fitted - TRUE_TAU)).toBeLessThan(0.15);
     const t = rep0.targets[0]!;
-    expect(Math.abs(t.base.mean - TARGET)).toBeGreaterThan(0.05); // при τ = 0.4 доля далеко от замера
+    expect(Math.abs(t.base.mean - TARGET)).toBeGreaterThan(0.05); // at τ = 0.4 the share is far from the measurement
     expect(Math.abs(t.fitted.mean - TARGET)).toBeLessThanOrEqual(Math.max(0.01, (t.fitted.hi - t.fitted.lo) / 2));
   });
 
@@ -195,12 +195,12 @@ describe('У11+: калибровка по доле человека', () => {
     expect(rep0.status).toBe('partial');
     expect(rep0.targets[0]!.matched).toBe(false);
     /*
-     * Не `atBound === 'hi'`: доля у верха вилки выходит на плато (зонд 09.11, сид 1: τ 1.3 → 0.403, 1.6 → 0.429),
-     * и шум репликаций делает край не лучше соседней точки — замок на «ровно край» держался бы на удаче сида.
+     * Not `atBound === 'hi'`: near the top of the range the share plateaus (seed 1: τ 1.3 → 0.403, 1.6 → 0.429),
+     * and replication noise makes the bound no better than the neighbouring point — a lock on "exactly the bound" would hold by seed luck.
      */
     expect(rep0.params[0]!.fitted).toBeGreaterThan(1.4);
     expect(rep0.params[0]!.fitted).toBeLessThanOrEqual(1.6);
-    expect(rep0.targets[0]!.fitted.mean).toBeLessThan(0.5); // отчёт показывает, сколько достижимо
+    expect(rep0.targets[0]!.fitted.mean).toBeLessThan(0.5); // the report shows how much is achievable
     expect(rep0.targets[0]!.fitted.mean).toBeGreaterThan(rep0.targets[0]!.base.mean + 0.1);
   });
 
@@ -255,7 +255,7 @@ describe('приход по записи: цель «опоздание к пл�
       const n = poolNet(tau);
       return { ...n, source: { ...n.source, appointment: { lateness: { kind: 'deterministic', mean: 0 }, measureAt: { station: 'выдача', at: 'end' }, thresholds: [-1, 3] } } };
     };
-    // цель снята на ДРУГИХ случайных числах при τ = 1.0
+    // the target is taken on DIFFERENT random numbers at τ = 1.0
     const cfg = toNetworkCfg(appt(1.0));
     const truth: RunResult[] = [];
     for (let i = 0; i < R; i++) truth.push(simulate(cfg, { seed: 777, replication: i, ...W }));
@@ -280,7 +280,7 @@ describe('ревью 5632899: выборка, шаг замера, имена', 
     expect(sampleWarnings([R1({ ...g0, n: 500, arrived: 500 })], 'lag.p95')).toEqual([]);
     expect(sampleWarnings([R1({ ...g0, n: 300, arrived: 500 })], 'lag.over:3').join(' ')).toMatch(/у 60% пришедших/);
     expect(sampleWarnings([R1({ ...g0, n: 480, arrived: 500 })], 'lag.over:3')).toEqual([]);
-    // p50 по малой выборке — не предупреждаем (почти не смещён)
+    // p50 on a small sample — no warning (almost unbiased)
     expect(sampleWarnings([R1({ ...g0, n: 50, arrived: 50 })], 'lag.p50')).toEqual([]);
   });
   it('имена: станция «lead»/«lag» — показатель станции; lag.over:0 — законно, lag.early:0 — нет', () => {

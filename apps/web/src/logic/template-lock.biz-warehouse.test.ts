@@ -1,6 +1,6 @@
 /**
- * Б-332 (w3-speed 24.11): замки заготовки «biz-warehouse» × 5 сидов — своим файлом (свой воркер в общем прогоне); тело —
- * `template-lock.helper.ts`, реестр «файл на каждую проверенную заготовку» — `template-lock.guard.test.ts`.
+ * Locks for the "biz-warehouse" template × 5 seeds — in its own file (its own worker in the full run); the body is in
+ * `template-lock.helper.ts`, the "one file per verified template" registry is `template-lock.guard.test.ts`.
  */
 import { templateLockSuite } from './template-lock.helper.js';
 

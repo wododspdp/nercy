@@ -1,4 +1,4 @@
-/** Фаза 9: карточки путей, статусы щупалец, тип ребра, хранение. */
+/** Path cards, tentacle statuses, edge type, storage. */
 import { describe, it, expect } from 'vitest';
 import { SANDBOX_SINK, type SandboxNet } from './sandbox.js';
 import type { LogMap } from './log-map.js';
@@ -57,7 +57,7 @@ describe('Ф9: карточки путей', () => {
     expect(pathsFromValues(v, 'net:A')).toEqual([c]);
     expect(() => putPath(v, 'net:A', { ...c, id: 'плохой id' })).toThrow(/латиница/);
     expect(() => putPath(v, 'net:A', { ...c, steps: [], rejoin: null })).toThrow(/нет шагов/);
-    expect(() => putPath(v, 'net:A', { ...c, steps: [] })).not.toThrow(); // чистая петля назад
+    expect(() => putPath(v, 'net:A', { ...c, steps: [] })).not.toThrow(); // a pure backward loop
     const key = layerKey('net:A', 'flow', '@system');
     expect(() => pathsFromValues({ [key]: { [`path:${c.id}`]: JSON.stringify({ ...c, status: 'готово' }) } }, 'net:A')).toThrow(/статус/);
     v = putPath(v, 'net:A', { id: c.id, delete: true });

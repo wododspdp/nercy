@@ -1,16 +1,16 @@
 /**
- * Ф54 — locks for the tasks on the synthetic sales-team case.
+ * Locks for the tasks on the synthetic sales-team case.
  *
- * Три независимых слоя проверки, и ни один не повторяет другой:
- *  1. ПРОВЕНАНС. Каждое число, помеченное `замер`, пересчитывается ЗДЕСЬ из
- *     первоисточника (`docs/cases/sales-team/*.json`).
- *     Разойдётся источник — покраснеет задача, а не «всплывёт в модели».
- *  2. ЭТАЛОН. Ответы сверяются с движком/аналитикой ВНЕШНИМ маршрутом:
- *     число в пути — против λ·E[S] (M/G/∞), нагрузка — против уравнений трафика,
- *     посчитанных в тесте отдельно от кода задачи.
- *  3. РЕШАЕМОСТЬ. По каждому вопросу два теста: верный ответ проходит, а
- *     соседний-правдоподобный НЕ проходит. Оракул, который принимает всё, —
- *     это не оракул (см. `feedback_test_oracle_false_solvability`).
+ * Three independent layers of checks, none repeating another:
+ *  1. PROVENANCE. Every number marked as measured (`замер`) is recomputed HERE from
+ *     the primary source (`docs/cases/sales-team/*.json`).
+ *     If the source drifts, the task goes red instead of the error surfacing "somewhere in the model".
+ *  2. REFERENCE. Answers are checked against the engine/analytics by an EXTERNAL route:
+ *     number in transit — against λ·E[S] (M/G/∞), load — against the traffic equations,
+ *     computed in the test separately from the task code.
+ *  3. SOLVABILITY. Two tests per question: the correct answer passes and a
+ *     plausible neighbouring one does NOT. An oracle that accepts everything
+ *     is not an oracle.
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -54,12 +54,12 @@ const spread = task('b2-leg-spread') as TransitTask;
 const unload = task('b3-unload-not-road') as TransitTask;
 const load = task('b4-sales-demand-vs-shifts') as LoadTask;
 
-/* ───────────────────── 1. ПРОВЕНАНС: числа против первоисточника ───────────── */
+/* ───────────────────── 1. PROVENANCE: numbers against the primary source ───────────── */
 
 describe('Ф54: каждое «замер» пересчитывается из первоисточника', () => {
   it('поток обращений = talk_created живого замера', () => {
     expect(SALES_TALKS_PER_WEEK).toBe(live.perWeek.talksCreated);
-    // и та же λ стоит в сети кейса — два файла обязаны сойтись между собой
+    // and the same λ is in the case network — the two files must agree with each other
     expect(netLive.net.source.lambda).toBeCloseTo(SALES_TALKS_PER_WEEK / 168, 4);
   });
 
@@ -68,7 +68,7 @@ describe('Ф54: каждое «замер» пересчитывается из 
       const st = netLive.net.stations.find((s) => s.id === node.id);
       expect(st, `узла ${node.id} нет в net-live.json`).toBeDefined();
       expect(node.tauHours).toBeCloseTo(st!.serviceMean, 6);
-      // pool=true ⇔ станция берёт людей из общего пула
+      // pool=true ⇔ the station takes people from the shared pool
       expect(node.pool).toBe(st!.staffedBy === 'pool');
       for (const e of node.out) {
         if (e.to === 'SINK') continue;
@@ -80,9 +80,9 @@ describe('Ф54: каждое «замер» пересчитывается из 
   });
 
   it('🔴 доля «в сток» у SALES1 и PUSH — это исходы LOST/OPEN кейса, а не округление', () => {
-    /* В кейсе LOST и OPEN — счётчики исходов с технической τ=0.02 ч; в учебной
-       сцене они схлопнуты в сток. Схлопывание обязано сохранять СУММУ долей,
-       иначе часть потока молча исчезнет и спрос выйдет ниже. */
+    /* In the case, LOST and OPEN are outcome counters with a technical τ=0.02 h; in the teaching
+       scene they are collapsed into the sink. The collapse must preserve the SUM of shares,
+       otherwise part of the flow silently disappears and demand comes out lower. */
     for (const id of ['SALES1', 'PUSH1', 'PUSH2']) {
       const node = SALES_FLOW.find((n) => n.id === id)!;
       const st = netLive.net.stations.find((s) => s.id === id)!;
@@ -121,7 +121,7 @@ describe('Ф54: каждое «замер» пересчитывается из 
       expect(days).toBe(row.daysPerWeek);
       expect(hours).toBeCloseTo(row.hoursPerDay * row.daysPerWeek, 6);
     }
-    // и никого не потеряли по дороге
+    // and nobody was lost along the way
     expect(SALES_SHIFTS.length).toBe(netLive.net.resources.length);
   });
 
@@ -131,7 +131,7 @@ describe('Ф54: каждое «замер» пересчитывается из 
   });
 });
 
-/* ─────────────── 2. ЭТАЛОН: внешний маршрут, а не пересказ кода ────────────── */
+/* ─────────────── 2. REFERENCE: an external route, not a retelling of the code ────────────── */
 
 describe('Ф54: спрос и мощность — независимый пересчёт', () => {
   it('мощность смен = 300 ч/нед и сходится с интегралом staffing', () => {
@@ -153,16 +153,16 @@ describe('Ф54: спрос и мощность — независимый пер
       0.22 * 0.249575
       + 0.22 * 0.540051 * 0.234513
       + 0.22 * 0.540051 * 0.524162 * 0.161778, 9);
-    // карточек в неделю из визитов = 330 карточек в продажных стадиях по фигурам кейса
+    // cards per week from visits = 330 cards in the sales stages by the case figures
     expect(v['SALES1']! * SALES_TALKS_PER_WEEK).toBeCloseTo(live.salesStageFlow.uniqueInSalesPerWeek, 0);
   });
 
   it('🔴 спрос на труд ЛЮДЕЙ и машинное время робота — разные числа', () => {
     const human = humanDemandHours(SALES_FLOW, 'INBOX', SALES_TALKS_PER_WEEK);
     const machine = machineHours(SALES_FLOW, 'INBOX', SALES_TALKS_PER_WEEK);
-    /* Задача спрашивает про ЛЮДЕЙ: 317.6 ч/нед. Вместе с машинным временем
-       робота выходит 324 ч/нед. Числа разные, оба верны, и путать их нельзя:
-       робот людей из пула не занимает. */
+    /* The task asks about PEOPLE: 317.6 h/week. Together with the bot's machine
+       time it is 324 h/week. The numbers differ, both are correct, and they must not be mixed up:
+       the bot does not occupy people from the pool. */
     expect(human).toBeGreaterThan(317);
     expect(human).toBeLessThan(318);
     expect(machine).toBeGreaterThan(6);
@@ -174,7 +174,7 @@ describe('Ф54: спрос и мощность — независимый пер
     const t = load.computeTruth();
     expect(t['rho']!.value).toBeGreaterThan(1);
     expect(t['rho']!.value).toBeCloseTo(t['demandHours']!.value / t['capacityHours']!.value, 12);
-    // и добавка выводит ровно на целевую загрузку, а не «примерно туда»
+    // and the addition brings utilization exactly to the target, not "roughly there"
     const after = t['demandHours']!.value / (t['capacityHours']!.value + t['addHours']!.value);
     expect(after).toBeCloseTo(load.targetRho, 12);
     expect(t['addHours']!.value).toBeGreaterThan(0);
@@ -183,7 +183,7 @@ describe('Ф54: спрос и мощность — независимый пер
   it('🔴 сеть кейса не подменена: robot НЕ в пуле, счётчики в спрос не входят', () => {
     expect(SALES_FLOW.find((n) => n.id === 'BOT')!.pool).toBe(false);
     expect(SALES_FLOW.some((n) => n.id === 'LOST' || n.id === 'OPEN')).toBe(false);
-    // если робота ошибочно записать в пул, спрос вырастет — значит замок не тавтология
+    // if the bot is wrongly put into the pool, demand grows — so the lock is not a tautology
     const wrong = humanDemandHours(SALES_FLOW.map((n) => (n.id === 'BOT' ? { ...n, pool: true } : n)), 'INBOX', SALES_TALKS_PER_WEEK);
     expect(wrong).toBeGreaterThan(humanDemandHours(SALES_FLOW, 'INBOX', SALES_TALKS_PER_WEEK) + 6);
   });
@@ -196,17 +196,17 @@ describe('Ф54: дорога — эталон M/G/∞ внешним маршр�
     const ref = mgInfinity(LEG_LAMBDA_PER_DAY, LEG_MEAN_DAYS);
     expect(truth['inTransit']!.value).toBeGreaterThan(ref.L * 0.95);
     expect(truth['inTransit']!.value).toBeLessThan(ref.L * 1.05);
-    expect(truth['inTransit']!.sd).toBeGreaterThan(0); // это ЗАМЕР прогона, а не подстановка
+    expect(truth['inTransit']!.sd).toBeGreaterThan(0); // this is MEASURED from a run, not substituted
   });
 
   it('🔴 «приборов, чтобы подделать станцией» = то же λ·E[S], и это выше потолка конструктора', () => {
     expect(truth['serversToFake']!.value).toBe(Math.ceil(mgInfinity(LEG_LAMBDA_PER_DAY, LEG_MEAN_DAYS).L));
-    expect(truth['serversToFake']!.value).toBeGreaterThan(16); // потолок приборов в конструкторе
+    expect(truth['serversToFake']!.value).toBeGreaterThan(16); // server cap in the builder
   });
 
   it('🔴 главный урок Ф53: дорога НЕ трогает загрузку станции — отношение ρ ровно 1', () => {
     expect(truth['rhoRatio']!.value).toBeCloseTo(1, 12);
-    // и сцена не вырождена: без дороги приёмка реально загружена
+    // and the scene is not degenerate: without the road, receiving is really loaded
     const noRoad = replicate(toNetworkCfg(leg.scenes['noRoad']!), { seed: 20_260_811, R: 8, warmup: 200, horizon: 2_000 });
     const rho = acrossReps(noRoad, (r) => r.stations[0]!.rho).mean;
     expect(rho).toBeGreaterThan(0.2);
@@ -217,20 +217,20 @@ describe('Ф54: дорога — эталон M/G/∞ внешним маршр�
     const t = spread.computeTruth();
     expect(t['inTransitRatio']!.value).toBeGreaterThan(0.97);
     expect(t['inTransitRatio']!.value).toBeLessThan(1.03);
-    expect(t['p95Ratio']!.value).toBeGreaterThan(1.8); // рваная дорога рвёт хвост
+    expect(t['p95Ratio']!.value).toBeGreaterThan(1.8); // an erratic road stretches the tail
   });
 
   it('🔴 копится не в дороге: в пути сотни, на разгрузке и в очереди — единицы', () => {
     const t = unload.computeTruth();
     expect(t['inTransit']!.value).toBeGreaterThan(200);
-    expect(t['blocked']!.value).toBeGreaterThan(0);   // сцена не вырождена
+    expect(t['blocked']!.value).toBeGreaterThan(0);   // the scene is not degenerate
     expect(t['blocked']!.value).toBeLessThan(20);
     expect(t['queue']!.value).toBeGreaterThan(0);
     expect(t['queue']!.value).toBeLessThan(20);
   });
 });
 
-/* ─────────────── 3. РЕШАЕМОСТЬ: верный проходит, соседний — нет ───────────── */
+/* ─────────────── 3. SOLVABILITY: the correct one passes, the neighbour does not ───────────── */
 
 describe('Ф54: оракул различает верный ответ и правдоподобно-неверный', () => {
   for (const t of BUSINESS_TASKS) {
@@ -244,13 +244,13 @@ describe('Ф54: оракул различает верный ответ и пр�
       const truth = t.computeTruth();
       for (const q of t.questions) {
         const tv = truth[q.id]!;
-        // сдвиг заведомо больше полосы: max(10 % эталона, 2·SD) с запасом ×3
+        // the shift is deliberately larger than the band: max(10 % of the reference, 2·SD) with a ×3 margin
         const off = Math.max(Math.abs(tv.value) * 0.1, 2 * tv.sd) * 3;
         const answers = Object.fromEntries(t.questions.map((x) => [x.id, truth[x.id]!.value]));
         answers[q.id] = tv.value + off;
         const bad = checkBusiness(t, answers).find((v) => v.question === q.id)!;
         expect(bad.ok, `${t.id}/${q.id}: сдвиг ${off} прошёл — полоса слишком широкая`).toBe(false);
-        // а остальные вопросы при этом остались зелёными (ошибка не размазывается)
+        // and the other questions stayed green (the error does not smear)
         for (const v of checkBusiness(t, answers)) if (v.question !== q.id) expect(v.ok).toBe(true);
       }
     });
@@ -261,7 +261,7 @@ describe('Ф54: оракул различает верный ответ и пр�
   }
 });
 
-/* ───────────────── дисциплина пакета: провенанс и границы ─────────────────── */
+/* ───────────────── package discipline: provenance and boundaries ─────────────────── */
 
 describe('Ф54: дисциплина пакета', () => {
   it('у каждой задачи есть вопросы, границы и источник у КАЖДОГО числа', () => {
@@ -275,16 +275,16 @@ describe('Ф54: дисциплина пакета', () => {
         expect(f.source.length, `${t.id}/${f.label}`).toBeGreaterThan(10);
         expect(Number.isFinite(f.value)).toBe(true);
       }
-      // эталон есть у КАЖДОГО вопроса — иначе checkBusiness бросит на ученике
+      // EVERY question has a reference — otherwise checkBusiness would throw on the learner
       const truth = t.computeTruth();
       for (const q of t.questions) expect(truth[q.id], `${t.id}/${q.id}`).toBeDefined();
     }
   });
 
   it('🔴 условное число названо условным в САМОЙ легенде, а не только в таблице', () => {
-    /* Ловушка, ради которой замок и стоит: пометка в служебном поле ученику не
-       видна — он читает легенду. Число без слова «условн» в тексте задачи
-       выглядит как данные бизнеса, и это худший исход всей работы. */
+    /* The trap this lock exists for: a mark in an internal field is not visible
+       to the learner — they read the legend. A number without the word «условн» (assumed) in the task text
+       looks like business data, and that is the worst outcome of the whole exercise. */
     for (const t of BUSINESS_TASKS) {
       if (!t.figures.some((f) => f.kind === 'условное')) continue;
       expect(t.narrative.toLowerCase(), t.id).toContain('условн');
@@ -292,8 +292,8 @@ describe('Ф54: дисциплина пакета', () => {
   });
 
   it('🔴 ни одна задача не строит сравнение RU против EU', () => {
-    /* Границы кейса (владелец, 2026-08-07): ветки нельзя сравнивать по скорости
-       и конверсии. Замок структурный: ищем ОБА имени в одном тексте задачи. */
+    /* Case boundaries: the branches must not be compared by speed
+       or conversion. The lock is structural: we look for BOTH names in one task text. */
     for (const t of BUSINESS_TASKS) {
       const text = `${t.title} ${t.narrative} ${t.lesson}`;
       const hasRu = /\bRU\b|Росси|русск/i.test(text);
@@ -326,7 +326,7 @@ describe('Ф54: дисциплина пакета', () => {
   });
 });
 
-/* ───────────────── M3-задача на живых данных: fit и design ───────────────── */
+/* ───────────────── M3 task on live data: fit and design ───────────────── */
 
 describe('Ф54: M3 по логу первой линии отдела продаж', () => {
   const t: M3Task = BUSINESS_M3_TASKS[0]!;
@@ -374,10 +374,10 @@ describe('Ф54: M3 по логу первой линии отдела прода
   });
 
   it('🔴 ДЕФОЛТ не проходит, ДОСТИЖИМОЕ решение проходит — SLO взят из своего замера', () => {
-    /* Без этой пары задача была бы «нажми кнопку»: у существующих M3-задач
-       истинная сеть держит SLO сама, и пустое решение сдаёт уровень. Здесь
-       порог 45 мин лежит МЕЖДУ двумя замерами: 50.1 (как есть) и 32.1 (со
-       вторым прибором на первый содержательный контакт). */
+    /* Without this pair the task would be "press the button": in the existing M3 tasks
+       the true network meets the SLO by itself, and an empty solution passes the level. Here
+       the 45 min threshold lies BETWEEN two measurements: 50.1 (as is) and 32.1 (with a
+       second server on the first substantive contact). */
     const asIs = scoreM3Design({}, t);
     expect(asIs.applied).toBe(0);
     expect(asIs.p95).toBeGreaterThan(SALES_M3_SLO_MIN);
@@ -390,8 +390,8 @@ describe('Ф54: M3 по логу первой линии отдела прода
   });
 
   it('🔴 лечится НЕ приёмкой: лишний прибор на первую линию SLO не спасает', () => {
-    /* Ровно тот вывод кейса, который ученик обязан получить числом: узкое место
-       не приём (робот там половину закрывает), а первый содержательный контакт. */
+    /* Exactly the conclusion of the case the learner must obtain as a number: the bottleneck
+       is not intake (the bot closes half of it there) but the first substantive contact. */
     const moreIntake = scoreM3Design({ INBOX: 5, CONSULT: 1, SALES1: 1 }, t);
     expect(moreIntake.pass).toBe(false);
     expect(moreIntake.p95).toBeGreaterThan(SALES_M3_SLO_MIN);

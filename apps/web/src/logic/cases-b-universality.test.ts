@@ -1,15 +1,15 @@
 /**
- * Замок кейсов универсальности (docs/cases/warehouse-delivery, manufacturing, b2b-sales): не-прокатные бизнесы.
+ * Lock for the universality cases (docs/cases/warehouse-delivery, manufacturing, b2b-sales): non-rental businesses.
  *
- * Что стережёт:
- *  1. модели кейсов (и сцены) проходят `ops validate` — без ошибок; варианты рычагов — тоже;
- *  2. ни одно число кейса не выдано за факт: каждая метка — «условно» (кроме единицы времени), заметка — «допущение»;
- *  3. прогон детерминирован на сиде: два прогона `ops run` подряд дают один и тот же результат, и он бит-в-бит равен
- *     закоммиченному `out/run.json` — числа README кейса нельзя тихо разойти с моделью;
- *  4. задокументированные пробелы, которые проверяются машиной (GAPS.md), держатся: preemption + ресурс — validate и
- *     run отказ (U2-П7, Б-821); без ухода лида сеть B2B сходится с `ops funnel`. Починят движок — тест покраснеет и назовёт пункт GAPS.
+ * What it guards:
+ *  1. the case models (and scenes) pass `ops validate` without errors; so do the lever variants;
+ *  2. no case number is presented as a fact: every mark is «условно» (assumed), except the time unit, and every note is «допущение» (assumption);
+ *  3. the run is deterministic on the seed: two consecutive `ops run` calls give the same result, and it is bit-for-bit equal to
+ *     the committed `out/run.json` — the README numbers of a case cannot silently drift from the model;
+ *  4. the documented machine-checkable gaps (GAPS.md) hold: preemption + resource — both validate and
+ *     run refuse; without lead abandonment the B2B network agrees with `ops funnel`. If the engine is fixed, the test goes red and names the GAPS item.
  *
- * Запуск (машина с малой памятью): pnpm vitest run apps/web/src/logic/cases-b-universality.test.ts --minWorkers=1 --maxWorkers=1
+ * Running (low-memory machine): pnpm vitest run apps/web/src/logic/cases-b-universality.test.ts --minWorkers=1 --maxWorkers=1
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ const CASES = fileURLToPath(new URL('../../../../docs/cases/', import.meta.url))
 const path = (c: string, f: string): string => `${CASES}${c}/${f}`;
 const readJson = (c: string, f: string): any => JSON.parse(readFileSync(path(c, f), 'utf8'));
 
-/** CLI в процессе: конверт из stdout (`--out -` или без `--out`), stderr — в тишину. */
+/** In-process CLI: the envelope from stdout (`--out -` or no `--out`), stderr is silenced. */
 async function ops(argv: string[]): Promise<{ code: number; env: any }> {
   let out = '';
   const code = await opsMain(argv, () => {}, (s) => { out += s; });
@@ -34,8 +34,8 @@ const DEFS: CaseDef[] = [
   { id: 'b2b-sales', window: ['--R', '5', '--seed', '1', '--warmup', '1344', '--horizon', '5712'], nets: ['net.json', 'net-nopatience.json', 'net-daily-meeting.json', 'net-ae4.json', 'net-sdr3.json', 'net-prop_tpl.json'] },
 ];
 
-/** U2-П7 (Б-822): варианты найма (`ops variant`) применённый рычаг убирают — проходят validate, как прочие */
-/** U2-П7 (Б-821): вытеснение на шаге со станком — validate отказывает так же, как run (проба движка) */
+/** hire variants (`ops variant`) drop the applied lever — they pass validate like the others */
+/** preemption on a step with a machine — validate refuses the same way run does (engine probe) */
 const ENGINE_REFUSED = new Set(['manufacturing/net-preempt.json']);
 
 describe('кейсы универсальности B: модели валидны', () => {
@@ -64,7 +64,7 @@ describe('кейсы универсальности B: числа — допущ
         expect({ p, source: m.source, status: m.status }).toEqual({ p, source: 'assumed', status: 'assumed' });
         expect(m.note, p).toMatch(/допущение|фиктивн|ребро с окном|не люди/);
       }
-      // всё, что пометить нельзя, перечислено словами
+      // everything that cannot be marked is listed in words
       expect(pkg.assumptions.length).toBeGreaterThanOrEqual(5);
     });
   }
@@ -87,7 +87,7 @@ describe('кейсы универсальности B: прогон детерм
 });
 
 describe('кейсы универсальности B: машинно проверяемые пункты GAPS.md', () => {
-  // U2-П7 (Б-821): было «validate ok, run отказ» — теперь validate отказывает тем же текстом движка
+  // validate refuses with the same engine text as run (it used to be "validate ok, run refuses")
   it('manufacturing GAPS № 2: срочный прерывает раскрой на станке — validate отказ L100, run отказ E_MODEL', async () => {
     const v = await ops(['validate', path('manufacturing', 'net-preempt.json')]);
     expect(v.env.status).toBe('invalid');
@@ -100,7 +100,7 @@ describe('кейсы универсальности B: машинно прове
     expect(r.env.errors[0].text).toMatch(/совместные ресурсы вместе с вытеснением/);
   });
 
-  // П3 волны U1 (Б-17): время дороги — число с меткой, путь `DELIV.meanTime` рычагу доступен; ресурс — по-прежнему нет
+  // road time is a marked number, so the `DELIV.meanTime` path is available to a lever; a resource still is not
   it('warehouse GAPS № 12: рычаг на ресурс — L022 «в сети нет пути»; на дорогу — работает (П3)', async () => {
     const pkg = readJson('warehouse-delivery', 'net.json');
     pkg.model.levers.push({ id: 'gate4', cost: 0, ops: [{ set: 'gate.capacity', value: 4 }] }, { id: 'van', cost: 0, ops: [{ set: 'DELIV.meanTime', value: 2.5 }] });

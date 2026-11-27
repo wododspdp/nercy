@@ -1,5 +1,5 @@
 /**
- * U2-П8 (Б-840): оценка цены `ops compare` до долгой части — события по частям, бюджет сочетаний, строка в лог.
+ * Cost estimate of `ops compare` before the long part — events per part, the combination budget, a log line.
  */
 import { describe, it, expect } from 'vitest';
 import { compareCost, compareCostLine } from './compare-cost.js';
@@ -19,19 +19,19 @@ describe('🔴 Б-840: оценка цены ops compare', () => {
     const nets = [mm(1, 1, P), mm(2, 1.7, P)];
     const ev = (R: number) => nets.reduce((t, n) => t + estimateEventCount(n, 4000, R), 0);
     const c = compareCost(nets, { horizon: 4000, R: 200 });
-    // вилка-точка (lo = hi) — не вилка
+    // a point range (lo = hi) is not a range
     expect(c.ranged).toBe(2);
     expect(c.events.compare).toBe(ev(200));
     expect(c.events.edges).toBe(5 * ev(30));
-    // 1 пара × 2 угла × 1 вариант + 16 наборов
+    // 1 pair × 2 corners × 1 variant + 16 sample sets
     expect(c.events.joint).toBe((2 + VERDICT_SAMPLES) * ev(30));
     expect(c.jointCut).toBe(false);
     const tight = compareCost(nets, { horizon: 4000, R: 200, jointBudget: ev(30) });
     expect(tight.events.joint).toBe(ev(30));
     expect(tight.jointCut).toBe(true);
-    // R меньше 30 — края на R
+    // R below 30 — the edges run on R
     expect(compareCost(nets, { horizon: 4000, R: 8 }).events.edges).toBe(5 * ev(8));
-    // без вилок — ни краёв, ни сочетаний
+    // no ranges — neither edges nor combinations
     expect(compareCost([mm(1, 1), mm(2, 1.7)], { horizon: 4000, R: 10 }).events).toMatchObject({ edges: 0, joint: 0 });
     expect(JOINT_EVENT_BUDGET).toBe(30_000_000);
   });

@@ -1,7 +1,7 @@
 /**
- * У11 — калибровка по замеру. Судья — ИЗВЕСТНАЯ истина: замер снят с той же модели при τ* = 1.0
- * на других случайных числах. Подгоняется допущение τ с вилкой; замер не трогается;
- * за вилку поиск не выходит — если в вилке совпадения нет, это ответ «расхождение, упёрлось в край».
+ * Calibration against a measurement. The judge is a KNOWN truth: the measurement is taken from the same model at τ* = 1.0
+ * on different random numbers. The assumption τ is fitted within its range; the measurement is not touched;
+ * the search never leaves the range — if nothing in the range matches, the answer is "mismatch, hit the bound".
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { simulate, type RunResult } from '@ops/core';
@@ -12,16 +12,16 @@ const R = 8;
 const run: RunReps = async (net) => {
   const cfg = toNetworkCfg(net);
   const reps: RunResult[] = [];
-  // одни и те же случайные числа на каждом шаге поиска: сид и номер репликации фиксированы
+  // the same random numbers at every search step: seed and replication number are fixed
   for (let r = 0; r < R; r++) reps.push(simulate(cfg, { seed: 20261106, replication: r, warmup: 500, horizon: 20500 }));
   return reps;
 };
 
 /*
- * «Замер» — та же модель при ИЗВЕСТНОМ τ* = 1.0, но на ДРУГИХ случайных числах (сид 999, как
- * независимый журнал). Формулу M/M/1 здесь брать нельзя: источник песочницы — логнормальный
- * поток (G/G/1), и «τ = 1.0 из формулы» совпадал бы с моделью лишь случайно (живой прогон
- * 06.11: модель при τ = 0.6 даёт Wq 0.17, а формула M/M/1 — 0.257).
+ * The "measurement" is the same model at a KNOWN τ* = 1.0 but on DIFFERENT random numbers (seed 999, like
+ * an independent log). The M/M/1 formula cannot be used here: the sandbox source is a lognormal
+ * stream (G/G/1), and "τ = 1.0 from the formula" would match the model only by chance (in a live run
+ * the model at τ = 0.6 gives Wq 0.17, while the M/M/1 formula gives 0.257).
  */
 const TRUE_TAU = 1.0;
 let TARGET = NaN;
@@ -50,7 +50,7 @@ describe('У11: калибровка по замеру', () => {
     expect(Math.abs(p.fitted - TRUE_TAU)).toBeLessThan(0.06);
     expect(p.atBound).toBeNull();
     const t = rep.targets[0]!;
-    expect(t.base.mean).toBeLessThan(TARGET / 2); // при τ = 0.6 модель далеко от замера
+    expect(t.base.mean).toBeLessThan(TARGET / 2); // at τ = 0.6 the model is far from the measurement
     expect(t.matched).toBe(true);
     expect(rep.net!.stations[0]!.serviceMean).toBe(p.fitted);
     expect(rep.net!.params!['S.serviceMean']!.source).toMatch(/подогнано калибровкой к S\.wq=/);
@@ -137,7 +137,7 @@ describe('У11: калибровка по замеру', () => {
   });
 
   it('ревью MED: совпавшая цель не теряется ради другой (сначала больше совпавших, потом ошибка)', async () => {
-    // детерминированная «модель»: p50 = 10τ, p95 = 50τ; p50 совпадает при τ ∈ [0.9; 1.1], p95 = 100 недостижим без потери p50
+    // a deterministic "model": p50 = 10τ, p95 = 50τ; p50 matches for τ ∈ [0.9; 1.1], p95 = 100 is unreachable without losing p50
     const fake: RunReps = async (n) => {
       const tau = n.stations[0]!.serviceMean;
       return Array.from({ length: 6 }, () => ({ leadP50: 10 * tau, leadP95: 50 * tau, throughput: 0, stations: [] }) as unknown as RunResult);

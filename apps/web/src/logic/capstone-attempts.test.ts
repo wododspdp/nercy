@@ -1,16 +1,16 @@
 /**
- * 🔴 КАПСТОУН БЫЛ ПЕРЕБОРНЫМ — ЗАМОК НА МЕХАНИКУ «ПОПЫТКА СТОИТ СЦЕНЫ».
+ * THE CAPSTONE USED TO BE BRUTE-FORCEABLE — A LOCK ON THE "AN ATTEMPT COSTS A SCENE" MECHANIC.
  *
- * Независимое ревью 15.09: после фикса «провал не запирает этап» неверный ответ
- * перестал что-либо стоить, а сценарий остался вшитым (seed 90210 у forensics,
- * 71755 у defense, единственная неделя у клиники). Вариантов ответа шесть —
- * значит ≤6 кликов ГАРАНТИРОВАННО закрывали этап, ничего не считая. Размен
- * «тупик → бесконечный оракул» нигде не был назван и ничем не заперт.
+ * Once "a failure does not lock the stage" was fixed, a wrong answer
+ * stopped costing anything while the scenario stayed hard-wired (seed 90210 for forensics,
+ * 71755 for defense, a single week for the clinic). There are six answer options —
+ * so ≤6 clicks were GUARANTEED to pass a stage without computing anything. The trade-off
+ * "dead end → infinite oracle" was neither named nor locked anywhere.
  *
- * Здесь заперта новая механика (capstone.ts): сцена сгорает с каждой попыткой,
- * сдача требует STAGE_STREAK верных подряд, ошибка обнуляет серию и НЕ запирает.
- * Каждый тест несёт КОНТРОЛЬ на старой механике — иначе «стало лучше» было бы
- * словом, а не замером.
+ * This file locks the new mechanic (capstone.ts): the scene is burnt with every attempt,
+ * passing requires STAGE_STREAK correct answers in a row, a mistake resets the streak and does NOT lock.
+ * Every test carries a CONTROL on the old mechanic — otherwise "it got better" would be
+ * a word, not a measurement.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -47,7 +47,7 @@ describe('сессия попыток: серия растёт, ошибка о�
     for (let i = 0; i < 50; i++) s = answerScene(s, false);
     expect(s.attempts).toBe(50);
     expect(s.passed).toBe(false);
-    // после полусотни провалов этап по-прежнему сдаётся
+    // after fifty failures the stage can still be passed
     s = answerScene(answerScene(s, true), true);
     expect(s.passed).toBe(true);
   });
@@ -79,7 +79,7 @@ describe('сцена сгорает: сид попытки меняет САМ �
     const liars = new Set<string>();
     for (let i = 0; i < 24; i++) liars.add(generateForensics(sceneSeed(90210, i)).injected);
     expect(liars.size, `врущих метрик на 24 сценах: ${[...liars].sort().join(', ')}`).toBeGreaterThanOrEqual(4);
-    // КОНТРОЛЬ: на старой механике (сид вшит) ответ ОДИН и тот же все 24 раза
+    // CONTROL: with the old mechanic (hard-wired seed) the answer is THE SAME all 24 times
     const fixed = new Set<string>();
     for (let i = 0; i < 24; i++) fixed.add(generateForensics(90210).injected);
     expect(fixed.size, 'контроль: вшитый сид давал один ответ').toBe(1);
@@ -96,14 +96,14 @@ describe('сцена сгорает: сид попытки меняет САМ �
 });
 
 /**
- * ГЛАВНЫЙ ЗАМОК: БОТ, КОТОРЫЙ НЕ СЧИТАЕТ, БОЛЬШЕ НЕ ЗАКРЫВАЕТ ЭТАП.
+ * THE MAIN LOCK: A BOT THAT DOES NOT COMPUTE NO LONGER PASSES THE STAGE.
  *
- * Бот перебирает варианты по кругу — ровно то, что делал живой игрок. Контроль
- * прогоняет ТОТ ЖЕ бот по СТАРОЙ механике (сцена вшита, сдача с первого верного)
- * и обязан дать 100 %: без этого «стало лучше» ничем не подтверждено.
+ * The bot cycles through the options — exactly what a real player did. The control
+ * runs THE SAME bot on the OLD mechanic (hard-wired scene, pass on the first correct answer)
+ * and must give 100 %: without it "it got better" is not backed by anything.
  */
 describe('🔴 перебор больше не сдаёт этап (с контролем на старой механике)', () => {
-  const BOT_CLICKS = DASH_METRICS.length; // столько кликов раньше ГАРАНТИРОВАЛИ сдачу
+  const BOT_CLICKS = DASH_METRICS.length; // this many clicks used to GUARANTEE a pass
 
   const botPasses = (base: number, rotating: boolean, streakNeeded: number, clicks: number): boolean => {
     let attempts = 0;
@@ -146,7 +146,7 @@ describe('🔴 перебор больше не сдаёт этап (с конт
   });
 
   it('defense: ведомость + булев шок — перебор десяти комбинаций больше не гарантия', () => {
-    const combos = WS_STEPS.length; // 5 шагов ведомости; шок — ещё ×2, но он не ротируется
+    const combos = WS_STEPS.length; // 5 worksheet steps; the shock is another ×2, but it is not rotated
     let won = 0;
     for (const base of BASES) {
       let attempts = 0;
@@ -161,18 +161,18 @@ describe('🔴 перебор больше не сдаёт этап (с конт
     }
     console.log(`[перебор defense] новая механика: ${won}/${BASES.length} = ${(won / BASES.length * 100).toFixed(1)} %`);
     expect(won / BASES.length, `перебор закрыл защиту ${won}/${BASES.length}`).toBeLessThan(0.3);
-    // КОНТРОЛЬ: со вшитым сидом тот же перебор попадал ВСЕГДА
+    // CONTROL: with a hard-wired seed the same brute force ALWAYS hit
     const fixedWon = BASES.filter((base) => WS_STEPS.some((st) => gradeSpot(generateSpot(base), st).correct)).length;
     expect(fixedWon, 'контроль: на вшитой сцене перебор всегда находил шаг').toBe(BASES.length);
   });
 });
 
 /**
- * ПРОХОДИМОСТЬ РОТИРУЕМОГО ПРОГНОЗА.
+ * PASSABILITY OF THE ROTATED FORECAST.
  *
- * Смена реализации спроса между попытками убивает подгонку под один ряд, но она
- * не имеет права сделать этап непроходимым. Замеряем достижимым игроком:
- * «сезонный наивный бейслайн + АНОНСИРОВАННЫЕ в легенде надбавки».
+ * Changing the demand realization between attempts kills fitting to a single series, but it
+ * must not make the stage impassable. Measured with a strategy a player can reach:
+ * "seasonal naive baseline + the uplifts ANNOUNCED in the legend".
  */
 describe('прогноз: ротация сцены не запирает этап', () => {
   const reasonablePlayer = (task: FTask, scene: number): boolean => {
@@ -206,12 +206,12 @@ describe('прогноз: ротация сцены не запирает эта
 });
 
 /**
- * 🔴 ШОК ЗАЩИТЫ РОТИРУЕТСЯ ПО СЦЕНЕ.
+ * THE DEFENSE SHOCK ROTATES WITH THE SCENE.
  *
- * Дефект, который коммит 34705cb объявил вылеченным: «ответ про шок не
- * ротировался». Механику он и правда починил, но НЕ ЗАПЕР: мутация
- * `capShock` → `shocks[0]` пережила полный прогон apps/web (2316 тестов, exit 0)
- * до этой правки. Здесь ротация заперта с контролем на старом поведении.
+ * The defect "the shock answer did not rotate" had been fixed
+ * in the mechanic but NOT LOCKED: the mutation
+ * `capShock` → `shocks[0]` survived the full apps/web test run
+ * before this test existed. Here the rotation is locked with a control on the old behaviour.
  */
 describe('🔴 hidden-шок защиты меняется вместе со сценой', () => {
   it('шок сцены n — n-й по кругу, и круг реально замыкается', () => {
@@ -220,7 +220,7 @@ describe('🔴 hidden-шок защиты меняется вместе со с�
     for (let scene = 0; scene < n * 3; scene++) {
       expect(capShock(CAP_SHOCKS, scene), `сцена ${scene}`).toEqual(CAP_SHOCKS[scene % n]);
     }
-    // отрицательный индекс не должен падать за границу массива
+    // a negative index must not fall outside the array
     expect(capShock(CAP_SHOCKS, -1)).toEqual(CAP_SHOCKS[n - 1]);
   });
 
@@ -231,25 +231,25 @@ describe('🔴 hidden-шок защиты меняется вместе со с�
     for (let i = 1; i < shown.length; i++) {
       expect(shown[i], `сцены ${i - 1} и ${i} не смеют совпадать`).not.toEqual(shown[i - 1]);
     }
-    // КОНТРОЛЬ: на старом поведении (вшитая пара) все сцены давали ОДИН шок
+    // CONTROL: with the old behaviour (hard-wired pair) all scenes gave THE SAME shock
     const fixed = new Set(CAP_SHOCKS.map(() => `${CAP_SHOCKS[0]!.stageIdx}:${CAP_SHOCKS[0]!.factor}`));
     expect(fixed.size, 'контроль: вшитый шок был один на все сцены').toBe(1);
   });
 });
 
 /**
- * 🔴 СЧЁТЧИК ПОПЫТОК ЖИВЁТ В ХРАНИЛИЩЕ, А НЕ В СОСТОЯНИИ ЭКРАНА.
+ * THE ATTEMPT COUNTER LIVES IN STORAGE, NOT IN SCREEN STATE.
  *
- * Независимое ревью 15.09 (третий круг): `useState<StageSession>(startSession)`
- * в под-эпизоде, а в Dexie уезжал только `CapProgress`. F5 или переход на
- * соседний под-эпизод → `attempts=0` → снова сцена 0. Это обходило ВСЮ
- * механику «попытка стоит сцены» сразу на всех шести этапах.
+ * Previously the sub-episode held `useState<StageSession>(startSession)`
+ * and only `CapProgress` went to Dexie. F5 or switching to a
+ * neighbouring sub-episode → `attempts=0` → scene 0 again. That bypassed the WHOLE
+ * "an attempt costs a scene" mechanic on all six stages at once.
  */
 describe('🔴 попытка едет в прогресс: F5 не откатывает сцену', () => {
   const ID = CAPSTONE_STAGES[0]!.id;
   const M3_ID = CAPSTONE_STAGES[1]!.id;
 
-  /** как это делает панель: каждая сдача кладёт в прогресс И исход, И сессию. */
+  /** as the panel does it: every submission stores BOTH the outcome AND the session in the progress. */
   const play = (outcomes: boolean[]): CapProgress => {
     let p = initialProgress(CAPSTONE_ID);
     let s = startSession();
@@ -263,7 +263,7 @@ describe('🔴 попытка едет в прогресс: F5 не откаты
   it('две неудачи → из хранилища поднимается попытка 3, а не первая', () => {
     const p = play([false, false]);
     expect(stageSession(p, ID)).toEqual({ attempts: 2, streak: 0, passed: false });
-    // «F5»: состояние компонента уничтожено, осталась ТОЛЬКО запись прогресса
+    // "F5": component state is destroyed, ONLY the progress record remains
     const scene = stageSession(p, ID).attempts;
     expect(sceneSeed(CAPSTONE_STAGES[0]!.seed!, scene), 'сцена после перезагрузки — своя')
       .not.toBe(sceneSeed(CAPSTONE_STAGES[0]!.seed!, 0));
@@ -297,36 +297,36 @@ describe('🔴 попытка едет в прогресс: F5 не откаты
     expect(sanitizeSession(null)).toEqual(startSession());
     expect(sanitizeSession('сорок два')).toEqual(startSession());
     expect(sanitizeSession({ attempts: -5, streak: 1.5, passed: 'да' })).toEqual(startSession());
-    // подложенная серия без сдачи не имеет права дотягивать до порога
+    // a planted streak without a pass must not reach the threshold
     expect(sanitizeSession({ attempts: 1, streak: 99, passed: false }).streak).toBe(STAGE_STREAK - 1);
-    // а сданная — оказаться ниже порога
+    // and a passed one must not end up below the threshold
     expect(sanitizeSession({ attempts: 9, streak: 0, passed: true })).toEqual({ attempts: 9, streak: STAGE_STREAK, passed: true });
   });
 });
 
 /**
- * ЗАМЕР ПЕРЕБОРА ПОСЛЕ ПОЧИНКИ — СТАТИСТИКА, А НЕ ДОКАЗАТЕЛЬСТВО.
+ * MEASURING BRUTE FORCE AFTER THE FIX — STATISTICS, NOT A PROOF.
  *
- * Бот ничего не считает, но ПОМНИТ свои пробы (как живой игрок): на каждой
- * сцене перебирает метрики, которых на ней ещё не пробовал. Две модели мира:
- *   · `remountResets = true`  — как было ДО правки: F5 возвращал attempts=0,
- *     то есть сцену 0, и бот мог долбить одну сцену, пока не выучит ответ;
- *   · `remountResets = false` — как стало: попытка лежит в прогрессе, и
- *     перезагрузка возвращает ТУ ЖЕ сцену, то есть не даёт ничего.
- * Числа ниже — среднее по 200 базам, а не утверждение о невозможности.
+ * The bot computes nothing but REMEMBERS its tries (like a real player): on each
+ * scene it cycles through the metrics it has not tried there yet. Two world models:
+ *   · `remountResets = true`  — as it was BEFORE the fix: F5 returned attempts=0,
+ *     i.e. scene 0, and the bot could hammer one scene until it learnt the answer;
+ *   · `remountResets = false` — as it is now: the attempt is stored in the progress, and
+ *     a reload returns THE SAME scene, i.e. gives nothing.
+ * The numbers below are a mean over 200 bases, not a claim of impossibility.
  */
 describe('замер перебора после починки (статистика на 200 базах)', () => {
   /**
-   * @param remountResets перезагрузка обнуляет счётчик попыток (старое поведение)
-   * @returns сколько ПОПЫТОК (сдач формы) бот потратил до серии STAGE_STREAK
+   * @param remountResets a reload resets the attempt counter (old behaviour)
+   * @returns how many ATTEMPTS (form submissions) the bot spent before a STAGE_STREAK streak
    */
   const botAttempts = (base: number, remountResets: boolean, cap = 400): number => {
     let ses = startSession();
-    /** что бот уже пробовал на каждой сцене (его собственная память) */
+    /** what the bot has already tried on each scene (its own memory) */
     const tried = new Map<number, Set<DashMetric>>();
-    /** выученные ответы сцен */
+    /** learnt scene answers */
     const known = new Map<number, DashMetric>();
-    let cursor = 0; // по кругу по вариантам — иначе «бот» тыкал бы одну метрику
+    let cursor = 0; // cycle through the options — otherwise the "bot" would keep poking one metric
     let spent = 0;
     while (!ses.passed && spent < cap) {
       const scene = ses.attempts;
@@ -346,9 +346,9 @@ describe('замер перебора после починки (статист�
       if (ok) known.set(scene, pick);
       ses = answerScene(ses, ok);
       spent += 1;
-      // «перезагрузка»: бот жмёт F5 после промаха, чтобы вернуться на сцену, ответ
-      // которой уже выучил. Смысл это имеет ТОЛЬКО если F5 сбрасывает счётчик —
-      // то есть ровно до этой правки.
+      // "reload": the bot presses F5 after a miss to get back to a scene whose answer
+      // it has already learnt. This makes sense ONLY if F5 resets the counter —
+      // i.e. exactly the behaviour before the fix.
       if (remountResets && !ok) ses = startSession();
     }
     return spent;
@@ -358,9 +358,9 @@ describe('замер перебора после починки (статист�
   const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
 
   it('🔴 перезагрузка была ДЕШЕВЛЕ честного прохода — замер обеих моделей мира', () => {
-    // до правки F5 сбрасывал attempts (модель remountResets=true);
-    // после правки попытка лежит в прогрессе, и F5 возвращает ТУ ЖЕ сцену —
-    // то есть поведение бота совпадает с честным проходом.
+    // before the fix F5 reset attempts (model remountResets=true);
+    // after the fix the attempt is stored in the progress and F5 returns THE SAME scene —
+    // i.e. the bot behaves exactly like an honest playthrough.
     const honest = BASES.map((b) => botAttempts(b, false));
     const reload = BASES.map((b) => botAttempts(b, true));
     console.log(
@@ -369,7 +369,7 @@ describe('замер перебора после починки (статист�
       + `| ПОСЛЕ правки перезагрузка даёт ту же сцену ⇒ ${mean(honest).toFixed(1)}. `
       + 'Это СТАТИСТИКА на 200 базах, а не доказательство невозможности.',
     );
-    // КОНТРОЛЬ: дыра была настоящей — на старой модели мира F5 экономил попытки
+    // CONTROL: the hole was real — in the old world model F5 saved attempts
     expect(mean(reload), 'контроль: без персистентности перезагрузка экономила').toBeLessThan(mean(honest));
   });
 
@@ -386,26 +386,26 @@ describe('замер перебора после починки (статист�
 });
 
 /*
- * 🔴 ПРОВЕРКА 17.09, ЖИВОЙ CHROME: «всегда жми W» закрыла дашборд ровно за 7 кликов.
+ * In a live browser, "always press W" passed the dashboard in exactly 7 clicks.
  *
- * Замок выше гонял бота по сотне РАЗНЫХ баз и мерил долю выигрышей — а в продукте
- * база ОДНА (`CAPSTONE_STAGES[0].seed`). Популяция по базам не описывает ни одного
- * реального игрока: у всех одна и та же последовательность сцен, и любая
- * фиксированная стратегия, выигравшая однажды, выигрывает у каждого.
- * Теперь популяция — по СОЛЯМ учеников на БОЕВОЙ базе этапа.
+ * The lock above ran the bot over a hundred DIFFERENT bases and measured the win share — but the product
+ * has ONE base (`CAPSTONE_STAGES[0].seed`). A population over bases describes no
+ * real player: everyone gets the same scene sequence, and any
+ * fixed strategy that won once wins for everybody.
+ * Now the population is over learner SALTS on the PRODUCTION base of the stage.
  */
 import { playerSceneSeed, withSalt, newSalt } from './capstone.js';
 
 const DASH_BASE = CAPSTONE_STAGES.find((s) => s.kind === 'forensics')!.seed!;
 const DEF_BASE = CAPSTONE_STAGES.find((s) => s.kind === 'defense')!.seed!;
 
-/** Соль, как её заводит панель: С ОТВЕТОМ, действует со следующей сцены. Детерминирована для замера. */
+/** The salt as the panel sets it: WITH THE ANSWER, effective from the next scene. Deterministic for the measurement. */
 function answerWithSalt(ses: StageSession, correct: boolean, salt: number): StageSession {
   const salted = ses.salt !== undefined ? ses : { ...ses, salt, saltFrom: ses.attempts + 1 };
   return answerScene(salted, correct);
 }
 
-/** Сколько кликов нужно стратегии «всегда `metric`» до сдачи (или null за `limit`). */
+/** How many clicks the "always `metric`" strategy needs to pass (or null beyond `limit`). */
 function alwaysClicks(metric: string, salt: number | undefined, limit: number): number | null {
   let ses = startSession();
   while (!ses.passed && ses.attempts < limit) {
@@ -425,7 +425,7 @@ describe('🔴 соль ученика: последовательность с�
     const quick = salts.filter((s) => alwaysClicks('w', s, 7) !== null).length;
     const share = quick / salts.length;
     console.log(`[всегда W ≤7 кликов] с солью: ${quick}/${salts.length} = ${(share * 100).toFixed(1)} % (без соли: 100 %)`);
-    // теория при равновероятных 6 вариантах: серия 2 за ≤7 попыток = 14 %
+    // theory with 6 equally likely options: a streak of 2 within ≤7 attempts = 14 %
     expect(share).toBeLessThan(0.25);
   });
 
@@ -441,7 +441,7 @@ describe('🔴 соль ученика: последовательность с�
     const fresh = startSession();
     expect(fresh.salt).toBeUndefined();
     expect(playerSceneSeed(DASH_BASE, 0, fresh)).toBe(sceneSeed(DASH_BASE, 0));
-    // старая запись без соли посреди попыток — текущая сцена та же, что до обновления
+    // an old record without a salt in the middle of the attempts — the current scene is the same as before the update
     const legacy = sanitizeSession({ attempts: 4, streak: 0, passed: false });
     expect(playerSceneSeed(DASH_BASE, 4, legacy)).toBe(sceneSeed(DASH_BASE, 4));
   });
@@ -520,9 +520,9 @@ describe('🔴 соль СМОНТИРОВАНА: этапы панели бер
 });
 
 /*
- * 🔴 Ревью 17.09: соль дошла не до всех механик. Клиника берёт расстановку по
- * кругу из 6, а ответ про шок в защите — по кругу из 4: порядок был одинаков у
- * всех, и «на попытке N — ответ X» передаётся шпаргалкой. Круг сдвигается солью.
+ * The salt did not reach every mechanic. The clinic picks the staffing from
+ * a cycle of 6 and the defense shock answer from a cycle of 4: the order was the same for
+ * everyone, so "on attempt N the answer is X" could be passed around as a cheat sheet. The salt now shifts the cycle.
  */
 import { playerSceneIndex, CAP_SHOCKS as SHOCKS } from './capstone.js';
 import { CLINIC_WEEK_VARIANTS, generateClinicWeek } from './capstone-clinic.js';
@@ -536,7 +536,7 @@ describe('🔴 круговые сцены сдвинуты солью учен�
     const a = seq(salted(1));
     const b = seq(salted(3));
     expect(a).not.toEqual(b);
-    // сцена — по-прежнему из того же круга: множество ответов не изменилось
+    // the scene still comes from the same cycle: the set of answers has not changed
     expect(new Set(a)).toEqual(new Set(b));
   });
 

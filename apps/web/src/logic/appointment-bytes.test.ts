@@ -1,7 +1,7 @@
 /**
- * «Приход по записи» — замок БАЙТ-В-БАЙТ: сети БЕЗ `appointment` дают тот же результат, что до
- * фичи. Эталоны sha256 сняты на коде ДО правки движка (ветка feat/universal-tools, 8fdddf3) и
- * вписаны числом: сверка «результат сам с собой» была бы тавтологией. The six `net-*.json` scenes are the
+ * "Arrival by appointment" — a BYTE-FOR-BYTE regression lock: networks WITHOUT `appointment` give the same result
+ * as before the feature. The sha256 references were taken on the code BEFORE the engine change and are
+ * hard-coded: comparing a result with itself would be a tautology. The six `net-*.json` scenes are the
  * synthetic sales-team case (docs/cases/sales-team); their hashes were taken on the public snapshot.
  */
 import { describe, it, expect } from 'vitest';
@@ -17,7 +17,7 @@ const RUN = { seed: 7, warmup: 50, horizon: 1500, telemetry: { bucket: 50, leadB
 const scene = (name: string): NetworkCfg =>
   toNetworkCfg(importSandbox(readFileSync(resolve(__dirname, '../../../../docs/cases/sales-team', name), 'utf8')).net);
 
-/** ядро: классы + терпение + верёвка (придержание запуска) — путь прихода, который правит фича */
+/** core: classes + patience + rope (release hold-back) — the arrival path the feature touches */
 const coreNet: NetworkCfg = {
   nodes: [
     { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 1.1 }, route: 'A',

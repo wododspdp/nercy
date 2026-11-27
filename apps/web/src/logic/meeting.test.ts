@@ -1,10 +1,10 @@
 /**
- * В7 — планёрка как окно решений. Замки:
- *  1. развёртка ≡ нарисованная руками «дорога»-партия по расписанию: побитово те же числа;
- *  2. независимый эталон: приход ровно раз в 1, планёрка раз в 24 в 10:00 → ждут в среднем ≈ 12 + решение,
- *     на одной планёрке ≈ 24 решения, планёрок = окно ÷ 24;
- *  3. доли делятся пропорционально; проверки до прогона словами; файл; стор; экран; имя скрытого узла;
- *  4. потребители видят и планёрки (развёртка общая `expandHidden`): ряды, бюджет событий, «параллельно» — запрет.
+ * A recurring meeting as a decision window. Locks:
+ *  1. the expansion ≡ a hand-drawn scheduled "road" batch: bitwise the same numbers;
+ *  2. an independent reference: arrivals exactly every 1, a meeting every 24 at 10:00 → mean wait ≈ 12 + decision,
+ *     ≈ 24 decisions per meeting, meetings = window ÷ 24;
+ *  3. shares split proportionally; pre-run checks in words; file; store; screen; hidden node name;
+ *  4. consumers see meetings too (shared `expandHidden` expansion): series, event budget, "in parallel" is forbidden.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createElement } from 'react';
@@ -21,7 +21,7 @@ import { MeetingEditorView, MeetingResultsView } from '../components/SandboxPane
 const RUN = { seed: 5, warmup: 240, horizon: 24 * 200 };
 const WINDOW = RUN.horizon - RUN.warmup;
 
-/** вход ровно раз в 1 → шаг B (почти мгновенный) → выход */
+/** arrivals exactly every 1 → step B (almost instant) → exit */
 function net(meeting?: Partial<SandboxMeeting>, opts: { cv?: number } = {}): SandboxNet {
   return {
     source: { lambda: 1, cv: opts.cv ?? 0 },
@@ -59,14 +59,14 @@ describe('🔴 В7: эталон ритма', () => {
     const n = net({});
     const r = simulate(toNetworkCfg(n), RUN);
     const s = meetingSummary(n, r)[0]!;
-    // приход в целые моменты, шаг 0.01: ожидание дискретно-равномерное → (P + 1)/2 − 0.01 + решение 0.5
+    // arrivals at integer moments, step 0.01: the wait is discrete uniform → (P + 1)/2 − 0.01 + decision 0.5
     expect(s.waitMean).toBeCloseTo((24 + 1) / 2 - 0.01 + 0.5, 2);
     expect(s.meetings).toBeCloseTo(WINDOW / 24, 9);
     expect(s.perMeeting).toBeGreaterThan(23);
     expect(s.perMeeting).toBeLessThan(25);
-    expect(s.leadShare).toBeGreaterThan(0.95); // шаг почти мгновенный — весь путь это ожидание планёрки
+    expect(s.leadShare).toBeGreaterThan(0.95); // the step is almost instant — the whole path is waiting for the meeting
     expect(s.leadShare).toBeLessThanOrEqual(1 + 1e-9);
-    // без планёрки — время прохода ≈ время шага
+    // without a meeting the lead time ≈ the step time
     expect(simulate(toNetworkCfg(net()), RUN).leadMean).toBeLessThan(0.05);
   });
   it('чаще планёрка — меньше ждут: раз в 8 → (8 + 1)/2 − 0.01 + 0.5', () => {
@@ -154,7 +154,7 @@ describe('В7: потребители видят планёрки', () => {
     n.stations[0]!.out = [{ to: 'C', prob: 1 }];
     n.stations.push({ id: 'C', serviceMean: 0.5, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] });
     const plain = { ...n, stations: n.stations.map(({ meeting: _m, ...st }) => st) };
-    // λ·H·(1 + ΣV) — то же; + λ·H·(доля·2) — вход/выход дороги; + H/период × рёбер — выпуски
+    // λ·H·(1 + ΣV) — the same; + λ·H·(share·2) — road entry/exit; + H/period × edges — releases
     expect(estimateEventCount(n, 1000, 1)).toBeCloseTo(estimateEventCount(plain, 1000, 1) + 1000 * 0.5 * 2 + 1000 / 24, 6);
   });
   it('🔴 ревью c45d6e4 (H1): формула шага ПОСЛЕ планёрки видит весь поток (ρ как без планёрки) и сказано «верь прогону»', async () => {

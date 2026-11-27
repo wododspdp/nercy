@@ -1,6 +1,6 @@
 /**
- * Ответы владельца 01.10 (docs/plans/rationale-owner-answers-1001.md): дубли id, CSV-время и многострочные поля,
- * безымянная колонка, секреты «Реестра»/«Систем», восстановление счётчика id, средние (реестр, кибер, OCEL-регистр).
+ * Import edge cases: duplicate ids, CSV time and multi-line fields,
+ * an unnamed column, secrets in the "Registry"/"Systems" sections, restoring the id counter, means (registry, cyber, OCEL register).
  */
 import { describe, it, expect } from 'vitest';
 import { parseOcel, parseOcelReport, parseOcelCsvReport, parseOcelCsv } from './ocel.js';
@@ -16,7 +16,7 @@ import { layerKey, type LayerInput } from './layers/types.js';
 import { cyberLayer } from './layers/cyber.js';
 import { importSandbox, exportSandbox, SANDBOX_SINK, type SandboxNet } from './sandbox.js';
 
-/* ───────────── общий разбор дублей ───────────── */
+/* ───────────── shared duplicate handling ───────────── */
 
 describe('дубли: канонический JSON и порог', () => {
   it('порядок ключей не важен; разные значения — разные', () => {
@@ -56,7 +56,7 @@ describe('OCEL JSON (режим «отчёт»): дубли id', () => {
   it('одинаковые объекты/события — схлопнуты, названы; модель — как без дубля', () => {
     const m = big(10);
     m.objects.push({ ...m.objects[3]! });
-    m.events.push({ ...m.events[4]!, relationships: [{ qualifier: '', objectId: 'o4' }] }); // порядок ключей другой — та же запись
+    m.events.push({ ...m.events[4]!, relationships: [{ qualifier: '', objectId: 'o4' }] }); // different key order — the same record
     const r = parseOcelReport(JSON.stringify(m));
     expect(r.ocel).toEqual(parseOcel(JSON.stringify(big(10))));
     expect(r.report.dropped).toEqual({ 'дубль id (объект) — одинаковые записи схлопнуты': 1, 'дубль id (событие) — одинаковые записи схлопнуты': 1 });
@@ -71,7 +71,7 @@ describe('OCEL JSON (режим «отчёт»): дубли id', () => {
     expect(r.ocel.objects).toHaveLength(199);
     expect(r.ocel.events.map((e) => e.id)).not.toContain('e9');
     expect(r.ocel.events).toHaveLength(199);
-    // в счёт — записи (обе версии), не id
+    // the count is in records (both versions), not ids
     expect(r.report.dropped['дубль id (объект) — записи различаются, отброшены все версии']).toBe(2);
     expect(r.report.dropped['дубль id (событие) — записи различаются, отброшены все версии']).toBe(2);
     expect(r.report.e2oDangling).toBe(1);
@@ -87,7 +87,7 @@ describe('OCEL JSON (режим «отчёт»): дубли id', () => {
       }
       return JSON.stringify(m);
     };
-    // 2 конфликта на 202 записи — ≤ 1 %; 3 на 203 — больше
+    // 2 conflicts per 202 records — ≤ 1 %; 3 per 203 — more
     expect(() => parseOcelReport(at(2, 'objects'))).not.toThrow();
     expect(() => parseOcelReport(at(3, 'objects'))).toThrow(/id повторяется с разными записями у 3 из 203 объектов \(больше порога\) — выгрузка битая/);
     expect(() => parseOcelReport(at(2, 'events'))).not.toThrow();
@@ -131,7 +131,7 @@ describe('OCEL CSV: повтор event_id', () => {
     expect(r.ocel.events.map((e) => e.id)).toEqual(['e0', 'e1', 'e2']);
     expect(r.rejected).toEqual([]);
     expect(r.warnings).toEqual(['OCEL CSV: событие «e1» повторяется одинаковыми строками — схлопнуто в одно']);
-    // строгий разбор — и одинаковый повтор громко
+    // strict parsing — an identical repeat is loud as well
     expect(() => parseOcelCsv([head, ...rows(3), rows(3)[1]!].join('\n'))).toThrow(/«e1» повторяется одинаковыми строками/);
   });
   it('разные строки под одним id — все в rejected с номерами строк; до порога остальное грузится', () => {
@@ -140,7 +140,7 @@ describe('OCEL CSV: повтор event_id', () => {
     expect(r.ocel.events).toHaveLength(199);
     expect(r.rejected.map((x) => x.line)).toEqual([7, 202]);
     expect(r.rejected[0]!.reason).toBe('OCEL CSV, строка 7: событие «e5» повторяется с разными строками — отброшены все версии');
-    // объект o5 упоминался только в отброшенных строках — его нет
+    // object o5 was mentioned only in dropped rows — it is gone
     expect(r.ocel.objects.map((o) => o.id)).not.toContain('o5');
   });
   it('конфликтов больше порога — отказ целиком', () => {
@@ -150,7 +150,7 @@ describe('OCEL CSV: повтор event_id', () => {
   });
 });
 
-/* ───────────── регламент ───────────── */
+/* ───────────── regulations ───────────── */
 
 const T = (id: string, cat: string, rate: number): unknown => ({ id, kind: 'tariff', statement: `тариф ${cat}`, ref: '1', params: { category: cat, rate_gel: rate, unit: 'кг' } });
 
@@ -193,7 +193,7 @@ describe('слияние с выгрузкой GPI: повтор id', () => {
   });
 });
 
-/* ───────────── CSV-лог ───────────── */
+/* ───────────── CSV log ───────────── */
 
 describe('CSV-лог: номер строки файла и многострочные поля', () => {
   it('lines — строка файла, где начинается запись; multiline — записи с многострочным полем', () => {
@@ -202,7 +202,7 @@ describe('CSV-лог: номер строки файла и многостроч
     expect(r.rows.map((x) => x[0])).toEqual(['id', '1', '2', '3']);
     expect(r.lines).toEqual([1, 2, 5, 6]);
     expect(r.multiline).toEqual([1, 3]);
-    // откат (незакрытая кавычка) — строка ФАЙЛА та, где началась запись, дальше счёт верный
+    // rollback (unclosed quote) — the FILE line is where the record started; counting stays correct afterwards
     const b = parseCsvReport('id,note,arrival\n1,"oops,10\n2,x,20\n3,y,30');
     expect(b.broken).toEqual([1]);
     expect(b.lines).toEqual([1, 2, 3, 4]);
@@ -242,8 +242,8 @@ describe('CSV-лог: форма времени — преобладающая �
     ]);
   });
   it('склейка строк кавычкой: в колонке времени — текст из чужой строки — запись отброшена, соседние целы', () => {
-    // незакрытая кавычка в комментарии «съела» строку и закрылась у разделителя ДАЛЬШЕ колонки времени: в колонку
-    // времени записи легло «после 12»
+    // an unclosed quote in the comment "ate" the line and closed at a delimiter BEYOND the time column: the time
+    // column of the record got the text "after 12"
     const csv = ['id,comment,arrival,note', '1,ок,2026-01-01T10:00:00Z,—', '2,"Перезвонить,2026-01-01T11:00:00Z,—',
       '3,ок,2026-01-01T12:00:00Z,сказал: да",после 12', '4,ок,2026-01-01T13:00:00Z,—', '5,ок,2026-01-01T14:00:00Z,—'].join('\n');
     const p = parseLog(csv);
@@ -273,7 +273,7 @@ describe('CSV-лог: колонка без заголовка', () => {
     expect(p.records.map((r) => r.id)).toEqual(['1', '2', '3', '4']);
     expect(p.unrecognized).toEqual([]);
     expect(p.warnings).toEqual(['справа от колонки «arrival» безымянная колонка: значения есть в большинстве строк — проигнорирована (или разделитель внутри поля в большинстве строк — проверьте)']);
-    // строка шире «заголовок + безымянные» — сдвиг
+    // a row wider than "header + unnamed columns" — a shift
     const q = parseLog('id,arrival\n1,10,a\n2,20,b\n3,30,c,d\n');
     expect(q.records.map((r) => r.id)).toEqual(['1', '2']);
     expect(q.unrecognized.map((u) => u.line)).toEqual([4]);
@@ -285,13 +285,13 @@ describe('CSV-лог: колонка без заголовка', () => {
     expect(p.unrecognized.map((u) => u.line)).toEqual([2]);
     expect(p.unrecognized[0]!.reason).toMatch(/колонки сдвинулись .*; или это колонка без заголовка, заполненная лишь в части строк — дайте ей заголовок$/);
     expect(p.warnings).toEqual([]);
-    // ревью 01.10 (2-й раунд): сдвинутая строка при хвостовых разделителях — не принимается с чужими id/исполнителем
+    // a shifted row with trailing delimiters is not accepted with someone else's id/performer
     const rows = ['created,operator,id', ...Array.from({ length: 10 }, (_, i) => `2024-01-01 10:${String(i).padStart(2, '0')},Сидоров,R${i},`), '2024-01-02 11:00,Иванов, Пётр,R11'];
     const q = parseLog(rows.join('\n'));
     expect(q.records).toHaveLength(10);
     expect(q.records.map((r) => r.id)).not.toContain('Пётр');
     expect(q.unrecognized.map((u) => u.line)).toEqual([12]);
-    // хвостовой разделитель во всех строках, значений нет — не колонка и не предупреждение
+    // a trailing delimiter in every row, no values — neither a column nor a warning
     const t = parseLog('id,arrival\nc1,10,\nc2,20,\n');
     expect(t.records).toHaveLength(2);
     expect(t.warnings).toEqual([]);
@@ -301,16 +301,16 @@ describe('CSV-лог: колонка без заголовка', () => {
     expect(p.records.map((r) => r.id)).toEqual(['2', '3', '4']);
     expect(p.unrecognized.map((u) => u.line)).toEqual([2]);
     expect(p.warnings).toEqual([]);
-    // спорно (вопрос владельцу, ревью 01.10, 3-й раунд): сдвинутая строка с пустой последней ячейкой в файле БЕЗ
-    // хвостового разделителя неотличима от хвоста — принимается (как прежде), исполнитель — из чужой ячейки
+    // debatable: a shifted row with an empty last cell in a file WITHOUT
+    // trailing delimiters is indistinguishable from a tail — accepted (as before), the performer comes from a foreign cell
     const rows = ['id,arrival,activity,resource', ...Array.from({ length: 9 }, (_, i) => `${i},2024-01-05 10:0${i},Приёмка,Иванов`), '99,2024-01-05 11:00,Приёмка, сверка,'];
     const q = parseLog(rows.join('\n'));
     expect(q.records.find((r) => r.id === '99')?.resource).toBe('сверка');
-    // хвостовой разделитель у всех строк (Excel): у сдвинутой — на ячейку больше, чем у большинства, — сдвиг
+    // trailing delimiter in every row (Excel): the shifted row has one cell more than the majority — a shift
     const qx = parseLog(rows.map((l, i) => (i === 0 ? l : `${l},`)).join('\n'));
     expect(qx.records.map((r) => r.id)).not.toContain('99');
     expect(qx.records).toHaveLength(9);
-    // все строки с хвостовым разделителем — не сдвиг
+    // all rows with a trailing delimiter — not a shift
     expect(parseLog('id,arrival\n1,10,\n2,20,\n3,30,\n').records).toHaveLength(3);
     const half = parseLog('id,arrival\n1,10,a\n2,20\n');
     expect(half.unrecognized.map((u) => u.line)).toEqual([2]);
@@ -320,14 +320,14 @@ describe('CSV-лог: колонка без заголовка', () => {
     const p = parseLog('id,arrival\n1,10,a,b\n2,20,c,d\n3,30,e,f\n4,40,g\n');
     expect(p.records).toHaveLength(4);
     expect(p.warnings[0]).toBe('справа от колонки «arrival» безымянные колонки (2): значения есть в большинстве строк — проигнорированы (или разделитель внутри поля в большинстве строк — проверьте)');
-    // вторая лишняя — в меньшинстве строк: безымянная одна, строки с двумя — сдвиг
+    // a second extra cell in a minority of rows: one unnamed column, rows with two are a shift
     const q = parseLog('id,arrival\n1,10,a\n2,20,b\n3,30,c\n4,40,d,e\n');
     expect(q.records.map((r) => r.id)).toEqual(['1', '2', '3']);
     expect(q.unrecognized.map((u) => u.line)).toEqual([5]);
   });
 });
 
-/* ───────────── секреты «Реестра» и «Систем» ───────────── */
+/* ───────────── secrets in "Registry" and "Systems" ───────────── */
 
 const tok = (): string => ['gh', 'p_', 'Q1w2E3r4T5y6U7i8O9p0A1s2D3f4G5h6'].join('');
 const F: Finding = {
@@ -350,12 +350,12 @@ describe('секреты в «Реестре» и «Системах» (влад
       expect(msg).not.toContain(tok());
       expect(msg).not.toContain('Qwerty12345');
     }
-    // id коммитов версий (16 hex, hashNetwork) — не секрет
+    // version commit ids (16 hex, hashNetwork) are not secrets
     const solved: Finding = { ...F, status: 'solved', plan: { owner: 'ИТ', control: 'к', due: '2026-10-31' }, resolution: { before: '0a1b2c3d4e5f6071', after: '8192a3b4c5d6e7f8', diffSummary: 'S2: время 5 → 3' } };
     expect(() => putFinding({}, 'net:A', solved)).not.toThrow();
-    // ревью 01.10: поля before/after не освобождены по имени — токен в них ловится
+    // before/after fields are not exempt by name — a token in them is caught
     expect(() => putFinding({}, 'net:A', { ...solved, resolution: { ...solved.resolution!, before: tok() } })).toThrow(/resolution\.before/);
-    // в описании дельты hex-ключ — секрет
+    // a hex key in the delta description is a secret
     const sha = 'a'.repeat(20) + '0123456789abcdef0123';
     expect(() => putFinding({}, 'net:A', { ...solved, resolution: { ...solved.resolution!, diffSummary: `ключ ${sha}` } })).toThrow(/resolution\.diffSummary/);
   });
@@ -365,14 +365,14 @@ describe('секреты в «Реестре» и «Системах» (влад
       const k = layerKey('net:A', 'registry', '@system');
       expect(() => exportLayers({ [k]: { [`finding:${id}`]: JSON.stringify({ ...F, id }) } }, 'net:A'), id).not.toThrow();
     }
-    // ревью 01.10 (2-й раунд): в «Системах» id и концы пишет человек — проверка полная (токен без префикса ловится)
+    // in "Systems" the id and endpoints are typed by a person — the check is full (a token without a prefix is caught)
     const raw40 = 'aZ9xQ2mL7pR4tY8wK3nB6vC1dF5gH0jS2kL4mN6p';
     expect(() => putSystemsItem({}, 'net:A', 'iface', { id: 'i1', from: raw40, to: 'b', method: 'api' })).toThrow(/поле «from»/);
     expect(() => importLayersReport({ systems: { '@system': { [`system:${raw40}`]: '{}' } } }, 'net:A')).toThrow(/импорт отклонён — слой «systems»/);
     expect(() => putSystemsItem({}, 'net:A', 'iface', { id: 'mail_to_crm', from: 'mail', to: 'crm', method: 'api' })).not.toThrow();
-    // токен точного шаблона в id — по-прежнему ловится
+    // a token of an exact pattern in the id is still caught
     expect(() => putFinding({}, 'net:A', { ...F, id: tok() })).toThrow(/поле «id»/);
-    // а «случайная строка» в свободном тексте — тоже
+    // and so is a "random string" in free text
     expect(() => putFinding({}, 'net:A', { ...F, title: 'aZ9xQ2mL7pR4tY8wK3nB6vC1' })).toThrow(/длинная случайная строка/);
   });
   it('ревью 01.10 (3-й раунд): id, собранные системой, в сообщениях названы, а не скрыты; токен — скрыт', async () => {
@@ -383,7 +383,7 @@ describe('секреты в «Реестре» и «Системах» (влад
     }
     expect(redactSecrets(`находка cyber-${tok()}`)).toBe('находка [скрыто]');
     expect(redactSecrets(`id ${tok()} рядом`)).toBe('id [скрыто] рядом');
-    // экспорт со старым секретом называет запись
+    // export with an old secret names the record
     const k = layerKey('net:A', 'registry', '@system');
     const id = 'cyber-shortPath_vpn1_crm2_db3_bk4';
     expect(() => exportLayers({ [k]: { [`finding:${id}`]: JSON.stringify({ ...F, id, plan: { owner: tok(), control: 'к', due: 'д' } }) } }, 'net:A'))
@@ -407,14 +407,14 @@ describe('секреты в «Реестре» и «Системах» (влад
     expect(msg).toMatch(/^импорт отклонён — слой «registry», запись «finding:f1», поле «title»: /);
     expect(msg).not.toContain(tok());
     expect(() => importLayersReport({ systems: { '@system': { 'system:x': JSON.stringify({ id: 'x', name: tok(), owner: 'o', criticality: 'low' }) } } }, 'net:A')).toThrow(/импорт отклонён — слой «systems»/);
-    // битый JSON с секретом — тоже
+    // broken JSON with a secret — as well
     expect(() => importLayersReport({ systems: { '@system': { 'system:x': `{${tok()}` } } }, 'net:A')).toThrow(/импорт отклонён/);
-    // имя поля — секрет: имя не показывается
+    // the field name is a secret: the name is not shown
     let m2 = '';
     try { importLayersReport({ registry: { '@system': { [`finding:${tok()}`]: '{}' } } }, 'net:A'); } catch (e) { m2 = (e as Error).message; }
     expect(m2).toMatch(/запись \(имя скрыто\)/);
     expect(m2).not.toContain(tok());
-    // другие слои этой проверкой не затронуты (у кибер-слоя — своя)
+    // other layers are not affected by this check (the cyber layer has its own)
     expect(() => importLayersReport({ finance: { S1: { note: `ключ ${'f'.repeat(40)}` } } }, 'net:A')).not.toThrow();
     const ok = importLayersReport({ registry: { '@system': { 'finding:f1': JSON.stringify(F) } } }, 'net:A');
     expect(Object.keys(ok.values)).toEqual([layerKey('net:A', 'registry', '@system')]);
@@ -426,7 +426,7 @@ describe('секреты в «Реестре» и «Системах» (влад
   });
 });
 
-/* ───────────── счётчик id ───────────── */
+/* ───────────── id counter ───────────── */
 
 describe('счётчик id с дефектом — восстановлен по наибольшему id в файле (владелец 01.10)', () => {
   const net: SandboxNet = {
@@ -445,7 +445,7 @@ describe('счётчик id с дефектом — восстановлен п�
       n['business'] = { S1: { title: 'бывший e12 и BUS77' } };
     }));
     expect(r.net.idSeq).toBe(9);
-    // ребру без ключа выдан СЛЕДУЮЩИЙ за упомянутым e12 — e13 (e12 не переиспользован)
+    // the edge without a key gets the one AFTER the mentioned e12 — e13 (e12 is not reused)
     expect(r.net.stations[0]!.out[0]!.key).toBe('e13');
     expect(r.net.edgeSeq).toBe(13);
     expect(r.net.personSeq).toBe(3);
@@ -462,7 +462,7 @@ describe('счётчик id с дефектом — восстановлен п�
   });
 });
 
-/* ───────────── средние ───────────── */
+/* ───────────── means ───────────── */
 
 describe('реестр при чтении: расхождение денег с оценкой FAIR — громко', () => {
   const r3 = (a: number, b: number, c: number) => ({ best: a, typical: b, worst: c });
@@ -477,7 +477,7 @@ describe('реестр при чтении: расхождение денег с
     expect(bad.recomputed).toHaveLength(1);
     expect(bad.recomputed[0]!.id).toBe('r1');
     expect(bad.recomputed[0]!.reason).toMatch(/^деньги в карточке \(1 \/ 2 \/ 3\) разошлись с оценкой FAIR — показано по оценке \(.+\)$/);
-    // находка без FAIR — не пересчитывается
+    // a finding without FAIR is not recomputed
     expect(findingsFromValuesReport({ [k]: { 'finding:f1': JSON.stringify(F) } }, 'net:A').recomputed).toEqual([]);
   });
 });
@@ -515,7 +515,7 @@ describe('добор замков (01.10)', () => {
 describe('ревью 01.10 — исправления', () => {
   it('регламент: версия с дефектом — тоже версия: конфликт отбрасывает обе (сравнение до разбора)', () => {
     const many = Array.from({ length: 200 }, (_, i) => T(`R${i}`, `c${i}`, 1));
-    const broken = { id: 'R5', kind: 'tariff', statement: 's', ref: '1' }; // нет params
+    const broken = { id: 'R5', kind: 'tariff', statement: 's', ref: '1' }; // no params
     const x = rulesFromReglament({ rules: [...many, broken] });
     expect(x.rules.map((r) => r.id)).not.toContain('R5');
     expect(x.rejected).toEqual([{ id: 'R5', reason: 'регламент: правило «R5» повторяется с разным содержанием — отброшены все версии' }]);
@@ -554,7 +554,7 @@ describe('ревью 01.10 — исправления', () => {
     const p = parseLog(rows.join('\n'));
     expect(p.unrecognized).toHaveLength(3);
     expect(p.warnings).toEqual(['по форме времени отброшено 3 из 9 строк — похоже, в файле смешаны форматы времени (например «T» и пробел); проверьте нераспознанные']);
-    // единичная склейка на большом файле — без общего предупреждения
+    // a single merged row in a large file — no overall warning
     const big2 = ['id,arrival', ...Array.from({ length: 40 }, (_, i) => `${i},2026-01-01T10:${String(i).padStart(2, '0')}:00Z`), '99,после 12'];
     expect(parseLog(big2.join('\n')).warnings).toEqual([]);
   });
@@ -585,7 +585,7 @@ describe('ревью 01.10 (4-й раунд)', () => {
     const b = parseLog('id,arrival\n2,20,,\n1,10,\n4,40,,\n3,30,\n');
     expect(a.records).toHaveLength(4);
     expect(b.records).toHaveLength(4);
-    // большинство (3 из 4) с хвостом — строка с ещё одной пустой ячейкой — сдвиг, причина называет норму файла
+    // the majority (3 of 4) have a trailing delimiter — a row with one more empty cell is a shift; the reason names the file's norm
     const c = parseLog('id,arrival\n1,10,\n2,20,\n3,30,\n4,40,,\n');
     expect(c.records.map((r) => r.id)).toEqual(['1', '2', '3']);
     expect(c.unrecognized[0]!.reason).toMatch(/\(у большинства строк ячеек 3; лишняя пуста — проверьте строку\)$/);
@@ -598,7 +598,7 @@ describe('ревью 01.10 (5-й раунд): одно правило для id 
     expect(() => importLayersReport({ registry: { '@system': { [`finding:${R37}`]: JSON.stringify({ id: R37, protocol: { where: ['node:a'] } }) } } }, 'net:A')).toThrow(/импорт отклонён — слой «registry», запись \(имя скрыто\)/);
     expect(() => putFinding({}, 'net:A', { ...F, id: R37 })).toThrow(/поле «id»/);
     expect(() => putFinding({}, 'net:A', { ...F, id: `cyber-attack_${R37}` })).toThrow(/поле «id»/);
-    // короткий ключ точного шаблона (20 знаков — короче порога «случайной строки») — ловится шаблоном по id целиком
+    // a short key of an exact pattern (20 chars — below the "random string" threshold) is caught by the pattern on the whole id
     expect(() => putFinding({}, 'net:A', { ...F, id: ['AKIA', 'IOSFODNN7EXAMPLE'].join('') })).toThrow(/поле «id»: ключ AWS/);
   });
   it('длинные человеческие id и UUID — названы, не скрыты, запись проходит', async () => {

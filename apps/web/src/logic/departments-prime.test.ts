@@ -1,7 +1,7 @@
 /**
- * Б-181: раздел «Отделы» берёт журнал визитов ОСНОВНОГО прогона (`opsRunScene` с `departmentsLog`), а не гоняет
- * те же повторы второй раз. Числа — бит-в-бит те же, что у отдельного прогона; чужой прогон (другая сеть, сид, R,
- * окно) — отдельный прогон, как было; выход `--full` без журнала (как было).
+ * The "Departments" section takes the visit log of the MAIN run (`opsRunScene` with `departmentsLog`) instead of running
+ * the same replications a second time. The numbers are bit-for-bit those of a separate run; a foreign run (different network, seed, R,
+ * window) still triggers a separate run; the `--full` output carries no log (unchanged).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { RENTAL_LIKE } from './motivation-rental.fixture.js';
@@ -17,7 +17,7 @@ const stats = (): { primed: number; simulated: number } => ({ ...departmentsRunS
 const delta = (a: { primed: number; simulated: number }): { primed: number; simulated: number } =>
   ({ primed: departmentsRunStats.primed - a.primed, simulated: departmentsRunStats.simulated - a.simulated });
 
-// ревью В3: счётчик обнуляется — каждый сценарий со своего нуля (замок не зависит от порядка сценариев)
+// the counter is reset — every scenario starts from zero (the lock does not depend on scenario order)
 beforeEach(() => { clearDepartmentsRun(); resetDepartmentsRunStats(); });
 
 describe('Б-181: «Отделы» из основного прогона', () => {
@@ -50,7 +50,7 @@ describe('Б-181: «Отделы» из основного прогона', () =
     for (const c of cases) {
       await opsExplain(exportSandbox(RENTAL_LIKE), 'geo.json', RUN, { levers: false });
       const net = useSandboxStore.getState().net;
-      // свой прогон с теми же параметрами — из памяти (иначе проверка ниже ничего не доказывает)
+      // own run with the same parameters — served from memory (otherwise the check below proves nothing)
       const s1 = stats();
       departmentsRun(net, { ...W, replications: 3 });
       expect(delta(s1)).toEqual({ primed: 1, simulated: 0 });
@@ -58,7 +58,7 @@ describe('Б-181: «Отделы» из основного прогона', () =
       const s0 = stats();
       const got = departmentsRun(n, r);
       expect(delta(s0)).toEqual({ primed: 0, simulated: 1 });
-      // и число — от своего прогона, а не от основного
+      // and the number comes from its own run, not from the main one
       clearDepartmentsRun();
       expect(toJson(got)).toBe(toJson(departmentsRun(n, r)));
     }
@@ -69,7 +69,7 @@ describe('Б-181: «Отделы» из основного прогона', () =
     const net0 = useSandboxStore.getState().net;
     const r = await opsRunScene(exportSandbox(RENTAL_LIKE), 'geo.json', { ...RUN, full: true });
     expect(r.code).toBe(0);
-    // --full: итоги повторов — прежнего вида (журнала в выходе нет)
+    // --full: replication totals keep their previous shape (no log in the output)
     for (const rep of r.doc.result!.reps!) { expect('eventLog' in rep).toBe(false); expect('eventLogOpen' in rep).toBe(false); }
     const s0 = stats();
     departmentsRun(useSandboxStore.getState().net, { ...W, replications: 3 });

@@ -1,5 +1,5 @@
 /**
- * Ф51-Б2 (ревью MED-7): отчёт, посчитанный на другом окне, обязан себя выдавать.
+ * A report computed on a different window must give itself away.
  */
 import { describe, it, expect } from 'vitest';
 import { isStaleWindow, staleWindowNote } from './window-freshness.js';
