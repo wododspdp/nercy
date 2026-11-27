@@ -1,19 +1,19 @@
 /**
- * Ф31 — механика «два уровня сервиса»: CSL и fill rate.
+ * The "two service levels" mechanic: CSL and fill rate.
  *
- * Взлом-аудит v5 забраковал первую редакцию: «две цели сразу» напряжения НЕ
- * создают, потому что обе монотонно растут по страховому запасу — `SS =
- * max(SS_CSL, SS_FR)` удовлетворяет обе, и «возьми побольше» решает задачу без
- * различения понятий.
+ * The first version was rejected by an exploit audit: "two targets at once" create NO
+ * tension, because both grow monotonically in safety stock — `SS =
+ * max(SS_CSL, SS_FR)` satisfies both, and "take more" solves the task without
+ * telling the concepts apart.
  *
- * Зажать бюджет сверху тоже недостаточно: если бюджет поставить чуть выше
- * минимально достаточной стоимости, политика «бери максимум, влезающий в
- * бюджет» ПРОЙДЁТ — все требования монотонны, а бюджет соблюдён по построению.
+ * Capping the budget from above is not enough either: if the budget is set slightly above
+ * the minimally sufficient cost, the policy "take the maximum that fits the
+ * budget" WILL PASS — all requirements are monotone and the budget holds by construction.
  *
- * Поэтому цель здесь — **минимальный** запас, удовлетворяющий ОБОИМ требованиям.
- * Тогда коридор двусторонний: мало — сервис не выполнен, много — перерасход. А
- * чтобы нельзя было считать только одно требование, генератор делает биндингом
- * то CSL, то fill rate — какое именно, заранее неизвестно.
+ * So the goal here is the **minimum** stock that satisfies BOTH requirements.
+ * Then the corridor is two-sided: too little — service is not met, too much — overspend. And
+ * to prevent computing only one requirement, the generator makes either CSL or
+ * fill rate binding — which one is not known in advance.
  */
 import {
   sigmaDDLT, safetyStock, safetyStockForFillRate, stdNormalLoss,
@@ -22,39 +22,39 @@ import {
 import { mulberry32 } from '@ops/core';
 
 export interface InventoryScenario {
-  /** средний спрос за период */
+  /** mean demand per period */
   demandMean: number;
   sigmaDemand: number;
   leadMean: number;
   sigmaLead: number;
-  /** размер партии */
+  /** lot size */
   orderQty: number;
-  /** цена хранения единицы за период */
+  /** holding price of a unit per period */
   holdingCost: number;
-  /** требуемая доля циклов без дефицита */
+  /** required share of cycles without a stockout */
   targetCsl: number;
-  /** требуемая доля спроса, отгруженная сразу */
+  /** required share of demand shipped at once */
   targetFillRate: number;
 }
 
 export interface InventoryTruth {
   sigmaDDLT: number;
-  /** минимальный SS под требование по циклам */
+  /** minimum SS for the cycle requirement */
   ssForCsl: number;
-  /** минимальный SS под требование по объёму */
+  /** minimum SS for the volume requirement */
   ssForFill: number;
-  /** ответ: максимум из двух (оба требования обязаны выполняться) */
+  /** the answer: the maximum of the two (both requirements must hold) */
   ssMin: number;
-  /** какое из требований оказалось связывающим */
+  /** which requirement turned out to be binding */
   binding: 'csl' | 'fill';
-  /** во сколько раз связывающее требование строже второго */
+  /** how much stricter the binding requirement is than the other one */
   bindingMargin: number;
   cost: number;
 }
 
 /**
- * Истина считается ДВУМЯ раздельными маршрутами и берётся максимум.
- * Именно этот максимум игрок и обязан воспроизвести — а для этого посчитать оба.
+ * The truth is computed by TWO separate routes and the maximum is taken.
+ * That maximum is exactly what the player must reproduce — which requires computing both.
  */
 export function inventoryTruth(sc: InventoryScenario): InventoryTruth {
   const sigma = sigmaDDLT(sc.leadMean, sc.sigmaDemand, sc.demandMean, sc.sigmaLead);
@@ -69,7 +69,7 @@ export function inventoryTruth(sc: InventoryScenario): InventoryTruth {
     ssForFill,
     ssMin,
     binding,
-    // насколько связывающее требование строже: 0 — совпали, 1 — второе не требует запаса вовсе
+    // how much stricter the binding requirement is: 0 — they coincide, 1 — the other one requires no stock at all
     bindingMargin: ssMin > 0 ? (ssMin - other) / ssMin : 0,
     cost: sc.holdingCost * ssMin,
   };
@@ -81,7 +81,7 @@ export interface InventoryVerdict {
   fill: number;
   cslOk: boolean;
   fillOk: boolean;
-  /** перерасход относительно минимально достаточного запаса */
+  /** overspend relative to the minimally sufficient stock */
   overshoot: number;
   overshootOk: boolean;
   truth: InventoryTruth;
@@ -89,8 +89,8 @@ export interface InventoryVerdict {
 }
 
 /**
- * Допуск перерасхода. Не ноль: попасть в минимум до последней единицы нельзя, да
- * и не нужно. Но и не «сколько угодно» — иначе задача решается ответом «побольше».
+ * Overspend tolerance. Not zero: hitting the minimum to the last unit is impossible and
+ * unnecessary. But not "anything goes" either — otherwise the task is solved by answering "more".
  */
 export const OVERSHOOT_TOLERANCE = 0.05;
 
@@ -104,8 +104,8 @@ export function gradeInventory(sc: InventoryScenario, ss: number): InventoryVerd
     orderQty: sc.orderQty,
     safetyStock: ss,
   });
-  // допуск на округление: требования проверяются с крошечным запасом вниз,
-  // иначе ответ, отличающийся в пятнадцатом знаке, считался бы провалом
+  // rounding tolerance: the requirements are checked with a tiny downward slack,
+  // otherwise an answer differing in the fifteenth digit would count as a failure
   const EPS = 1e-9;
   const cslOk = levels.cycleServiceLevel >= sc.targetCsl - EPS;
   const fillOk = levels.fillRate >= sc.targetFillRate - EPS;
@@ -145,13 +145,13 @@ export function gradeInventory(sc: InventoryScenario, ss: number): InventoryVerd
 }
 
 /**
- * Генератор инстансов.
+ * Instance generator.
  *
- * Ключевое свойство: связывающее требование МЕНЯЕТСЯ от сида. Управляет этим
- * размер партии — fill rate зависит от Q (дефицит размазывается по объёму), а CSL
- * не зависит вовсе. Маленькая партия делает биндингом объём, большая — циклы.
- * Игрок, считающий только одно требование, обязан проваливаться примерно на
- * половине инстансов.
+ * Key property: the binding requirement CHANGES with the seed. It is controlled by the
+ * lot size — fill rate depends on Q (the shortage is spread over the volume), while CSL
+ * does not depend on it at all. A small lot makes volume binding, a large one — cycles.
+ * A player computing only one requirement must fail on roughly
+ * half of the instances.
  */
 export function generateInventory(seed: number): InventoryScenario {
   const rng = mulberry32(seed);
@@ -165,12 +165,12 @@ export function generateInventory(seed: number): InventoryScenario {
   const targetFillRate = [0.97, 0.98, 0.99, 0.995][Math.floor(rng() * 4)]!;
 
   /**
-   * Q выбирается так, чтобы биндинг был то одним, то другим — и это ПРОВЕРЯЕТСЯ
-   * расчётом, а не подбирается на глаз. Требование по объёму слабеет с ростом Q,
-   * поэтому маленькая партия → биндинг fill, большая → биндинг csl.
+   * Q is chosen so that the binding requirement is sometimes one, sometimes the other — and
+   * this is VERIFIED by computation, not eyeballed. The volume requirement weakens as Q grows,
+   * so a small lot → fill is binding, a large lot → csl is binding.
    */
   const wantFillBinding = rng() < 0.5;
-  // Q, при котором требования сравниваются: из fillRate = 1 − σ·L(z)/Q при z от CSL
+  // the Q at which the requirements are equal: from fillRate = 1 − σ·L(z)/Q with z from the CSL
   const zCsl = zForCycleServiceLevel(targetCsl);
   const qEqual = (sigma * stdNormalLoss(zCsl)) / Math.max(1e-9, 1 - targetFillRate);
   const orderQty = Math.max(
@@ -190,32 +190,32 @@ export function generateInventory(seed: number): InventoryScenario {
   };
 }
 
-/* ─────────────────── второй тип задачи: назвать ОБА числа ─────────────────── */
+/* ─────────────────── second task type: name BOTH numbers ─────────────────── */
 
 export interface TwoNumbersScenario {
   policy: InventoryScenario & { safetyStock: number };
-  /** истинные значения (скрыты) */
+  /** true values (hidden) */
   truthCsl: number;
   truthFill: number;
 }
 
-/** Допуск на ответ: ±1 процентный пункт. */
+/** Answer tolerance: ±1 percentage point. */
 export const TWO_NUMBERS_TOLERANCE = 0.01;
 
 /**
- * Минимальный разрыв между CSL и fill rate в задаче — ВТРОЕ больше допуска.
+ * Minimum gap between CSL and fill rate in the task — THREE times the tolerance.
  *
- * 🔴 Найдено пруфом в живом браузере, а не тестами: на инстансе с разрывом
- * 1.3 п.п. ответ «99 и 99» прошёл — оба числа попали в допуск ±1 п.п.
- * Задача, где одно число сходит за оба, не проверяет РОВНО то, ради чего
- * написана. Мои тесты этого не ловили, потому что фильтровали инстансы по
- * разрыву >2 п.п. — то есть проверяли не то, что выдаёт генератор.
+ * Found in a live browser, not by tests: on an instance with a gap of
+ * 1.3 p.p. the answer "99 and 99" passed — both numbers fell within the ±1 p.p. tolerance.
+ * A task where one number passes for both does not check EXACTLY what it was
+ * written for. The tests missed it because they filtered instances by a
+ * gap >2 p.p. — i.e. they checked something other than what the generator produces.
  */
 export const TWO_NUMBERS_MIN_GAP = 3 * TWO_NUMBERS_TOLERANCE;
 
 /**
- * Задача «назови оба числа» — прямая проверка того, что игрок различает понятия.
- * Одно число можно угадать; два РАСХОДЯЩИХСЯ одновременно — нет.
+ * The "name both numbers" task — a direct check that the player tells the concepts apart.
+ * One number can be guessed; two DIVERGING ones at the same time cannot.
  */
 export function generateTwoNumbers(seed: number): TwoNumbersScenario {
   for (let k = 0; k < 500; k++) {
@@ -223,7 +223,7 @@ export function generateTwoNumbers(seed: number): TwoNumbersScenario {
     const truth = inventoryTruth(base);
     const ss = truth.ssMin * (0.8 + mulberry32(seed + k)() * 0.5);
     const levels = serviceLevels({ ...base, safetyStock: ss });
-    // числа обязаны РАСХОДИТЬСЯ: иначе «назови одно дважды» проходит честно
+    // the numbers must DIVERGE: otherwise "name one twice" passes honestly
     if (levels.fillRate - levels.cycleServiceLevel >= TWO_NUMBERS_MIN_GAP) {
       return {
         policy: { ...base, safetyStock: ss },
@@ -267,25 +267,24 @@ export function gradeTwoNumbers(sc: TwoNumbersScenario, answerCsl: number, answe
 }
 
 
-/* ─────────────── зачёт по НАБОРУ: одного инстанса недостаточно ─────────────── */
+/* ─────────────── graded on a SET: one instance is not enough ─────────────── */
 
 /**
- * Сколько инстансов в наборе сдачи и сколько из них обязаны связываться объёмом.
+ * How many instances are in the submission set and how many of them must be volume-bound.
  *
- * 🔴 Ревью показало, почему одного инстанса мало: на ~60% сидов связывающим
- * оказывается CSL, и политика «считаю только CSL» проходит их ЧЕСТНО — не как
- * чит, а потому что там это и есть верный ответ. Отличить «посчитал оба» от
- * «посчитал одно и повезло» на одном инстансе невозможно в принципе.
+ * Why one instance is not enough: on ~60% of seeds CSL is binding, and the policy
+ * "I compute only CSL" passes them HONESTLY — not as a cheat, but because that is
+ * the right answer there. Telling "computed both" from "computed one and got lucky"
+ * on a single instance is impossible in principle.
  *
- * Поэтому набор фиксированного состава: пока в нём гарантированно есть инстансы,
- * где связывает ОБЪЁМ, односторонняя политика обязана провалиться. Это тот же
- * приём, которым взлом-аудит чинил М33.3 («≥2 мульти-ограниченных В НАБОРЕ
- * СДАЧИ, а не в пуле»).
+ * So the set has a fixed composition: as long as it is guaranteed to contain instances
+ * where VOLUME is binding, a one-sided policy must fail. The requirement is on the
+ * SUBMISSION SET, not on the pool.
  */
 export const SET_SIZE = 5;
 export const SET_MIN_FILL_BINDING = 2;
 
-/** Набор гарантированного состава: перебираем сиды, пока не наберём нужный баланс. */
+/** A set of guaranteed composition: iterate over seeds until the required balance is collected. */
 export function generateInventorySet(seed: number, size = SET_SIZE): InventoryScenario[] {
   const out: InventoryScenario[] = [];
   let fillCount = 0;
@@ -296,7 +295,7 @@ export function generateInventorySet(seed: number, size = SET_SIZE): InventorySc
     const sc = generateInventory(seed * 131 + k * 7919 + 3);
     const binding = inventoryTruth(sc).binding;
     const slotsLeft = size - out.length;
-    // добираем недостающие типы, пока хватает мест
+    // fill the missing types while there is room
     if (binding === 'fill') {
       if (fillCount >= needFill && slotsLeft <= Math.max(0, needCsl - cslCount)) continue;
       fillCount++;
@@ -318,8 +317,8 @@ export interface SetVerdict {
 }
 
 /**
- * Зачёт — только за ВСЕ инстансы набора. Порог «4 из 5» здесь был бы дырой ровно
- * в размер доли инстансов, где односторонняя политика угадывает.
+ * A pass requires ALL instances of the set. A "4 out of 5" threshold would be a hole
+ * exactly the size of the share of instances where a one-sided policy guesses right.
  */
 export function gradeInventorySet(set: readonly InventoryScenario[], answers: readonly number[]): SetVerdict {
   const perInstance = set.map((sc, i) => gradeInventory(sc, answers[i] ?? 0));

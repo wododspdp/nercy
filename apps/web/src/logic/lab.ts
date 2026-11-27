@@ -1,18 +1,18 @@
 /**
- * U3-П11 (этап 14) — ЛАБОРАТОРИЯ ДЛЯ КЛИЕНТА: самодостаточная страница, где собственник бизнеса двигает 3–5 ручек
- * («сколько мастеров», «до скольки работаем», «поток клиентов», «доля записи», «мест на участке») и видит, как
- * меняется итог.
+ * CLIENT LAB: a self-contained page where the business owner moves 3–5 knobs ("how many technicians", "until what
+ * hour we work", "client flow", "share of appointments", "places at the station") and sees how the outcome changes.
  *
- * Методика не извлекается: на странице НЕТ модели, формул, параметров, симулятора и внутренних id. Владелец ЗАРАНЕЕ
- * прогоняет движком сетку значений ручек (`labGrid`, общий сид — разница между клетками от ручек, а не от шума), а
- * страница содержит только таблицу готовых текстов по клеткам сетки и ~30 строк показа. Между значениями ручек НЕ
- * интерполируем: очередь нелинейна (у предела загрузки время растёт скачком), линейная вставка между двумя точками
- * сетки выдумала бы число, которого движок не считал. Ручка — ползунок только по посчитанным значениям.
+ * The methodology cannot be extracted: the page contains NO model, formulas, parameters, simulator or internal ids.
+ * The analyst runs the engine IN ADVANCE over a grid of knob values (`labGrid`, common seed — the difference between
+ * cells comes from the knobs, not from noise), and the page holds only a table of ready-made texts per grid cell and
+ * ~30 lines of display code. There is NO interpolation between knob values: a queue is nonlinear (near the capacity
+ * limit time jumps), and a linear fill between two grid points would invent a number the engine never computed. A
+ * knob is a slider over computed values only.
  *
- * Каждое число — с 95 % пределами по повторам (`estText`, как страница собственника U2-П6); клетка с перегрузом,
- * с ручкой не «как сейчас» (допущение ручки) — с пометкой. Все тексты проходят обезличивание и фильтр утечек
- * страницы собственника (`roleAnonymizer`, `ownerLeaks`): строка с id, именем, термином методики — снимается
- * (называется аналитику в конверте), а не печатается.
+ * Every number comes with 95 % limits over replications (`estText`, as on the owner page); a cell with an overload or
+ * with a knob away from "as now" (the knob's assumption) is flagged. All texts pass anonymization and the owner-page
+ * leak filter (`roleAnonymizer`, `ownerLeaks`): a line with an id, a name or a methodology term is removed (and named
+ * to the analyst in the envelope) rather than printed.
  */
 import type { SandboxNet } from './sandbox.js';
 import { totalArrivalRate, validateSandbox } from './sandbox.js';
@@ -24,15 +24,15 @@ import { runScenarioSetAllMetrics, type ScenarioSpec } from './scenarios.js';
 import { edgeLoadErrors } from '../contract/lint.js';
 import { durationH, estOf, estText, leakContext, num, ownerLeaks, pathOwner, roleAliases, roleAnonymizer, type Leak, type LeakCtx } from './owner-page.js';
 
-/* ── ручки ────────────────────────────────────────────────────────────── */
+/* ── knobs ────────────────────────────────────────────────────────────── */
 
 export const LAB_KINDS = ['people', 'hours', 'flow', 'share', 'servers'] as const;
 export type LabKind = typeof LAB_KINDS[number];
 
-/** Ручка как её задал владелец: вид, цель (отдел/человек, тип обращений, шаг), уровни, подпись. */
+/** A knob as specified by the analyst: kind, target (department/person, class, step), levels, label. */
 export interface KnobSpec { kind: LabKind; target?: string; values: number[]; label?: string }
 
-/** Ручка, привязанная к модели: уровни (с «как сейчас»), подписи уровней, индекс «как сейчас». */
+/** A knob bound to the model: levels (including "as now"), level labels, index of "as now". */
 export interface LabKnob {
   kind: LabKind;
   target?: string;
@@ -40,22 +40,22 @@ export interface LabKnob {
   values: number[];
   levels: string[];
   now: number;
-  /** допущение, на котором держатся клетки с этой ручкой не «как сейчас» (выше нынешнего) */
+  /** the assumption behind cells where this knob is not "as now" (above the current value) */
   assumption: string;
-  /** то же ниже нынешнего (если отличается: «убрали людей» — не «добавили») */
+  /** the same below the current value (if different: "removed people" is not "added people") */
   assumptionDown?: string;
-  /** ревью п.1: люди ручки (people/hours) — зафиксированы при привязке по исходной модели, а не пересчитываются по клетке */
+  /** people of the knob (people/hours) — fixed at binding time from the source model, not recomputed per cell */
   ids?: string[];
 }
 
-/** Ограничения сетки: 1–5 ручек, 2–7 уровней у каждой, клеток не больше `LAB_MAX_CELLS`. */
+/** Grid limits: 1–5 knobs, 2–7 levels each, at most `LAB_MAX_CELLS` cells. */
 export const LAB_MAX_KNOBS = 5;
 export const LAB_MAX_LEVELS = 7;
 export const LAB_MAX_CELLS = 500;
-/** Объём счёта по умолчанию — приходов клиентов за все прогоны сетки (как потолок U2-П6: ≈ 3 мин). */
+/** Default computation budget — client arrivals over all grid runs (the same cap as the owner page: ≈ 3 min). */
 export const LAB_BUDGET = 20_000_000;
 
-/** «people:shop=2,3,4|Механики» → спецификация; ошибка — текст. */
+/** "people:shop=2,3,4|Механики" → spec; an error is returned as text. */
 export function parseKnob(s: string): KnobSpec | string {
   const bar = s.indexOf('|');
   const body = bar >= 0 ? s.slice(0, bar) : s;
@@ -90,8 +90,9 @@ const trim = (s: string | undefined): string => (s ?? '').trim();
 const skillsKey = (r: { skills?: Record<string, number> }): string => JSON.stringify(Object.keys(r.skills ?? {}).sort());
 
 /**
- * Группа людей ручки: цель — человек (люди его отдела с теми же навыками) или отдел (id или название; люди отдела с
- * самым частым набором навыков — механики цеха без мастера цеха). ИИ-помощники и подрядчики в группу не входят.
+ * The knob's group of people: the target is a person (people of their department with the same skills) or a
+ * department (id or title; people of the department with the most common skill set — shop mechanics without the shop
+ * foreman). AI assistants and contractors are not part of the group.
  */
 export function peopleGroup(net: SandboxNet, target: string): { ids: string[]; dept: string | null; whole: boolean } | string {
   const people = (net.resources ?? []).filter((p) => p.executorType !== 'agent' && p.agent === undefined && p.external === undefined);
@@ -120,8 +121,9 @@ type Steps = Array<{ until: number; servers: number; presence?: number; onCall?:
 type Breaks = Array<{ from: number; to: number; servers?: number }>;
 
 /**
- * Сдвиг конца рабочего дня суточной смены на `d` единиц времени: последняя ступень «на месте» кончается позже или
- * раньше (не позже конца суток); перерывы после нового конца снимаются. Смена не суточная или исчезает — причина.
+ * Shifts the end of the working day of a daily shift by `d` time units: the last "on site" step ends later or earlier
+ * (not later than the end of the day); breaks after the new end are removed. If the shift is not daily or vanishes,
+ * a reason is returned.
  */
 export function shiftDayEnd(staffing: { steps: Steps; period?: number; breaks?: Breaks } | undefined, d: number, day: number): { steps: Steps; period: number; breaks?: Breaks } | string {
   if (staffing === undefined) return 'нет расписания смены (на месте всегда) — конец дня двигать не у чего';
@@ -134,11 +136,11 @@ export function shiftDayEnd(staffing: { steps: Steps; period?: number; breaks?: 
   const start = j > 0 ? steps[j - 1]!.until : 0;
   const end = steps[j]!.until;
   const newEnd = end + d;
-  // ревью п.5: позже конца суток сдвигать некуда — уровень, равный «как сейчас», был бы ложной клеткой
+  // there is nowhere to shift beyond the end of the day — a level equal to "as now" would be a false cell
   if (newEnd > day + 1e-9) return `смена кончается в ${num(end * 24 / day)} ч — позже конца суток не сдвинуть`;
   if (newEnd <= start + 1e-9) return 'при таком сдвиге смена исчезает';
   const rest = steps.slice(j + 1);
-  // ревью п.6: снятые часы — «нет на месте», а не следующая ступень (она могла быть дежурством «на вызове»)
+  // removed hours become "not on site", not the next step (which could be an "on call" duty)
   const out: Steps = d >= 0
     ? [...steps.slice(0, j), { ...steps[j]!, until: newEnd }, ...rest.filter((s) => s.until > newEnd + 1e-9)]
     : [...steps.slice(0, j), { ...steps[j]!, until: newEnd }, { until: end, servers: 0 }, ...rest];
@@ -149,7 +151,7 @@ export function shiftDayEnd(staffing: { steps: Steps; period?: number; breaks?: 
 const classOf = (net: SandboxNet, target: string) => (net.source.classes ?? []).find((x) => x.id === target || trim((x as { label?: string }).label) === target);
 const stationOf = (net: SandboxNet, target: string) => net.stations.find((s) => s.id === target || trim(s.label) === target);
 
-/** Привязка ручки к модели: «как сейчас» добавлен к уровням, подписи словами собственника. Ошибка — текст. */
+/** Binds a knob to the model: "as now" is added to the levels, labels are in the owner's words. An error is returned as text. */
 export function bindKnob(net: SandboxNet, k: KnobSpec, unitsPerWeek: number | null): LabKnob | string {
   const name = `${k.kind}${k.target !== undefined ? `:${k.target}` : ''}`;
   const nowMark = (s: string, isNow: boolean): string => (isNow ? `${s} (сейчас)` : s);
@@ -165,7 +167,7 @@ export function bindKnob(net: SandboxNet, k: KnobSpec, unitsPerWeek: number | nu
       if (typeof g === 'string') return `ручка ${name}: ${g}`;
       now = g.ids.length;
       ids = g.ids;
-      // группа — не весь отдел (у остальных другие навыки): подпись говорит «основной специальности»
+      // the group is not the whole department (the others have different skills): the label says "основной специальности" (of the main trade)
       label = `${g.dept !== null ? `«${g.dept}»: с` : 'С'}колько людей${g.whole ? '' : ' основной специальности'}`;
       level = (v, n) => nowMark(num(v), n);
       assumption = 'добавленные люди работают как нынешние — с той же скоростью и в те же часы (допущение, не замер)';
@@ -176,7 +178,7 @@ export function bindKnob(net: SandboxNet, k: KnobSpec, unitsPerWeek: number | nu
       const g = peopleGroup(net, k.target!);
       if (typeof g === 'string') return `ручка ${name}: ${g}`;
       if (unitsPerWeek === null) return `ручка ${name}: в модели не сказано, в чём измеряется время (costs.unitsPerWeek) — часы не перевести`;
-      // ревью п.5: крайние уровни проверяются у каждого человека группы сразу, а не «молча обрезаются» в клетке
+      // the extreme levels are checked for every person of the group right away, not "silently clipped" in a cell
       const day = unitsPerWeek / 7;
       for (const id of g.ids) {
         for (const v of [0, Math.min(...k.values), Math.max(...k.values)]) {
@@ -203,11 +205,11 @@ export function bindKnob(net: SandboxNet, k: KnobSpec, unitsPerWeek: number | nu
       if (c === undefined) return `ручка ${name}: такого типа обращений нет (типы: ${cls.map((x) => x.id).join(', ') || '—'})`;
       if (cls.length < 2) return `ручка ${name}: тип обращений один — его доля всегда 100 %`;
       if (cls.some((x) => x.profile !== undefined)) return `ручка ${name}: у типов свои профили потока — доля задаётся ими, ручке двигать нечего`;
-      // ревью п.3: share в движке — вес (нормируется на сумму), доля = вес / Σ
+      // share in the engine is a weight (normalized by the sum): share = weight / Σ
       const total = cls.reduce((a, x) => a + x.share, 0);
       if (!(total > 0)) return `ручка ${name}: веса типов обращений в сумме не больше нуля`;
       now = Math.round((c.share / total) * 1e9) / 1e9;
-      // ревью п.4: без подписи на страницу ушёл бы внутренний id типа — подпись обязательна
+      // without a label the internal class id would end up on the page — a label is mandatory
       const cl = trim((c as { label?: string }).label);
       if (cl === '' && k.label === undefined) return `ручка ${name}: у типа обращений нет подписи — задайте её: --knob 'share:${k.target}=…|Доля …'`;
       label = `Доля «${cl}»`;
@@ -235,7 +237,7 @@ export function bindKnob(net: SandboxNet, k: KnobSpec, unitsPerWeek: number | nu
   return { kind: k.kind, ...(k.target !== undefined ? { target: k.target } : {}), label: k.label ?? label, values: vals, levels: vals.map((v, i) => level(v, i === nowIdx)), now: nowIdx, assumption, ...(assumptionDown !== undefined ? { assumptionDown } : {}), ...(ids !== undefined ? { ids } : {}) };
 }
 
-/** Люди ручки в сети клетки: зафиксированные при привязке (ещё не убранные) + нанятые по их образцу (`<id>-labN`). */
+/** People of the knob in a cell's network: those fixed at binding time (not yet removed) + those hired after their pattern (`<id>-labN`). */
 function groupNow(net: SandboxNet, k: LabKnob): string[] {
   const base = k.ids ?? [];
   const all = (net.resources ?? []).map((r) => r.id);
@@ -243,7 +245,7 @@ function groupNow(net: SandboxNet, k: LabKnob): string[] {
   return [...base.filter((id) => all.includes(id)), ...clones];
 }
 
-/** Сеть с ручкой на значении `v` (копия; ручка на «как сейчас» — та же сеть). Ошибка — исключение с причиной. */
+/** Network with the knob at value `v` (a copy; a knob at "as now" gives the same network). An error is an exception with a reason. */
 export function applyKnob(net: SandboxNet, k: LabKnob, v: number, unitsPerWeek: number | null): SandboxNet {
   if (v === k.values[k.now]) return net;
   switch (k.kind) {
@@ -251,7 +253,7 @@ export function applyKnob(net: SandboxNet, k: LabKnob, v: number, unitsPerWeek: 
       const group = groupNow(net, k);
       const c = group.length;
       if (v < c) {
-        // ревью п.9: убираем сперва тех, на кого нет ссылок (согласующий, правила), и никогда — саму цель ручки
+        // remove first those nobody refers to (approver, rules), and never the knob's target itself
         const refs = JSON.stringify({ ...net, resources: undefined, params: undefined });
         const referenced = (id: string): boolean => refs.includes(JSON.stringify(id));
         const order = [...group].reverse().sort((a, b) => Number(a === k.target) - Number(b === k.target) || Number(referenced(a)) - Number(referenced(b)));
@@ -279,7 +281,7 @@ export function applyKnob(net: SandboxNet, k: LabKnob, v: number, unitsPerWeek: 
       };
     }
     case 'flow': {
-      // ревью п.2: у типов со своим профилем поток задаёт профиль — масштабируем и его (иначе ручка молча ничего не делает)
+      // for classes with their own profile the flow is set by the profile — scale it too (otherwise the knob silently does nothing)
       let n = withParam(net, 'source.lambda', net.source.lambda * v);
       for (const c of net.source.classes ?? []) {
         if (c.profile === undefined) continue;
@@ -294,16 +296,16 @@ export function applyKnob(net: SandboxNet, k: LabKnob, v: number, unitsPerWeek: 
       const total = cls.reduce((a, x) => a + x.share, 0);
       const restOld = total - c.share;
       if (!(restOld > 0)) throw new Error('у остальных типов обращений веса нулевые — отдать остаток некому');
-      // доли: эта — v, остальные делят 1 − v в прежней пропорции (Σ = 1)
+      // shares: this one is v, the others split 1 − v in their previous proportion (Σ = 1)
       return { ...net, source: { ...net.source, classes: cls.map((x) => (x.id === c.id ? { ...x, share: v } : { ...x, share: (x.share / restOld) * (1 - v) })) } };
     }
     case 'servers': return withParam(net, `${stationOf(net, k.target!)!.id}.servers`, v);
   }
 }
 
-/* ── сетка ────────────────────────────────────────────────────────────── */
+/* ── grid ─────────────────────────────────────────────────────────────── */
 
-/** Клетка сетки — индексы уровней (по ручкам) в смешанной системе счисления: последняя ручка — младший разряд. */
+/** A grid cell is the level indices (per knob) in a mixed-radix system: the last knob is the least significant digit. */
 export function cellIndex(pos: readonly number[], knobs: readonly LabKnob[]): number {
   let i = 0;
   for (let j = 0; j < knobs.length; j++) i = i * knobs[j]!.values.length + pos[j]!;
@@ -316,17 +318,17 @@ export function cellPos(i: number, knobs: readonly LabKnob[]): number[] {
 }
 export const cellCount = (knobs: readonly LabKnob[]): number => knobs.reduce((p, k) => p * k.values.length, 1);
 
-/** Объём счёта сетки сверху — приходов клиентов за все прогоны (детерминирован, не по часам). */
+/** Upper bound of the grid's computation volume — client arrivals over all runs (deterministic, not wall-clock). */
 export function labCost(net: SandboxNet, knobs: readonly LabKnob[], R: number, warmup: number, horizon: number): number {
   const flowMax = Math.max(1, ...knobs.filter((k) => k.kind === 'flow').flatMap((k) => k.values));
-  // ревью п.8: поток, который реально порождает движок (общий источник + профили типов)
+  // the flow the engine actually generates (common source + class profiles)
   const lam = totalArrivalRate(net);
   return cellCount(knobs) * Math.max(1, R) * Math.max(lam, 0) * flowMax * (warmup + horizon);
 }
 
 export interface LabCellRaw {
   pos: number[];
-  /** сеть клетки не собралась / не прошла проверку — причина (аналитику, на страницу не идёт) */
+  /** the cell's network could not be built / failed validation — the reason (for the analyst, not for the page) */
   refused?: string;
   p95?: number[]; mean?: number[]; loss?: number[]; thr?: number[];
   overload: boolean;
@@ -336,14 +338,14 @@ export interface LabGrid { knobs: LabKnob[]; cells: LabCellRaw[]; R: number; bas
 
 const KIND_ORDER: readonly LabKind[] = ['people', 'hours', 'flow', 'share', 'servers'];
 
-/** Сеть клетки: виды ручек в фиксированном порядке — сперва люди, потом их часы (нанятые получают тот же сдвиг), потом поток и доли. */
+/** A cell's network: knob kinds in a fixed order — people first, then their hours (hired people get the same shift), then flow and shares. */
 export function cellNet(net: SandboxNet, knobs: readonly LabKnob[], pos: readonly number[], unitsPerWeek: number | null): SandboxNet {
   let n = net;
   for (const kind of KIND_ORDER) knobs.forEach((k, j) => { if (k.kind === kind) n = applyKnob(n, k, k.values[pos[j]!]!, unitsPerWeek); });
   return n;
 }
 
-/** Прогон всей сетки движком на общем сиде (CRN): по клетке — значения показателей по каждому повтору. */
+/** Runs the whole grid on a common seed (CRN): per cell — metric values for every replication. */
 export function labGrid(net: SandboxNet, knobs: LabKnob[], cfg: { seed: number; R: number; warmup: number; horizon: number }, unitsPerWeek: number | null): LabGrid {
   const cells: LabCellRaw[] = [];
   const nets: SandboxNet[] = [];
@@ -358,7 +360,7 @@ export function labGrid(net: SandboxNet, knobs: LabKnob[], cfg: { seed: number; 
     const run = runScenarioSetAllMetrics([spec], { seed: cfg.seed, R: cfg.R, warmup: cfg.warmup, horizon: cfg.horizon, metric: 'leadP95' });
     const sc = (m: 'leadP95' | 'leadMean' | 'throughput' | 'lossShare') => run.byMetric[m].scenarios[0]!;
     if (sc('leadP95').issues.length > 0) { cells.push({ pos, refused: sc('leadP95').issues.join('; '), overload: false }); continue; }
-    // ревью п.11: нет ни одного числа (никто не дошёл до конца) — клетка не посчитана, а не падение команды
+    // not a single number (nobody reached the end) — the cell is not computed, rather than the command crashing
     if (estOf(sc('leadP95').perRep) === null || estOf(sc('leadMean').perRep) === null || estOf(sc('lossShare').perRep) === null) { cells.push({ pos, refused: 'за окно расчёта ни один клиент не прошёл путь до конца', overload: false }); continue; }
     cells.push({ pos, overload: edgeLoadErrors(n).length > 0, p95: sc('leadP95').perRep, mean: sc('leadMean').perRep, thr: sc('throughput').perRep, loss: sc('lossShare').perRep });
   }
@@ -366,8 +368,8 @@ export function labGrid(net: SandboxNet, knobs: LabKnob[], cfg: { seed: number; 
 }
 
 /**
- * Должность, а не имя: слово с заглавной, за которым в подписи идёт номер, — в подписях двух и более людей («Механик 1»,
- * «Механик 2» → «Механик»). Однофамильцы и тёзки («Анна Петрова», «Анна Сидорова») — без номера: остаются именами (ревью п.10).
+ * A job title, not a name: a capitalized word followed by a number in the labels of two or more people («Механик 1»,
+ * «Механик 2» → «Механик»). Namesakes («Анна Петрова», «Анна Сидорова») have no number: they remain names.
  */
 export function roleWords(net: SandboxNet): string[] {
   const seen = new Map<string, number>();
@@ -377,7 +379,7 @@ export function roleWords(net: SandboxNet): string[] {
   return [...seen].filter(([, n]) => n >= 2).map(([w]) => w);
 }
 
-/* ── страница ─────────────────────────────────────────────────────────── */
+/* ── page ─────────────────────────────────────────────────────────────── */
 
 export interface LabPageCell { h: string; l: string[]; n: number[] }
 export interface LabPageData { knobs: Array<{ label: string; levels: string[]; now: number }>; cells: LabPageCell[]; notes: string[] }
@@ -388,20 +390,20 @@ const signed = (x: number, f: (v: number) => string): string => (x > 0 ? `+${f(x
 export const LAB_HIDDEN = 'Сведение скрыто: в нём были служебные обозначения или имена.';
 export const LAB_FOOT = 'Числа — из заранее посчитанной таблицы по вашему процессу: каждое сочетание значений ручек посчитано отдельно, между значениями ничего не дорисовано. В скобках — пределы, в которых число держится с вероятностью 95 %. Это оценки, а не гарантия; люди названы ролями, без имён.';
 
-/** Коды символов, которых на странице быть не должно (ломают встроенный скрипт; правило владельца). */
+/** Code points that must not appear on the page (they break the inline script). */
 export const LAB_INVISIBLE = [0x2028, 0x2029, 0x200b, 0xfeff, 0x00a0, 0x202f] as const;
 const cls = (codes: readonly number[]): RegExp => new RegExp(`[${codes.map((c) => String.fromCharCode(c)).join('')}]`, 'g');
 const SPACE_LIKE = cls([0x00a0, 0x202f, 0x2007, 0x2009, 0x2028, 0x2029]);
 const ZERO_WIDTH = cls([0x200b, 0xfeff]);
 
-/** Узкие и неразрывные пробелы (`toLocaleString('ru-RU')`) → обычный пробел; нулевой ширины — долой. */
+/** Narrow and non-breaking spaces (`toLocaleString('ru-RU')`) → a regular space; zero-width ones are removed. */
 export function plainSpaces(s: string): string {
   return s.replace(SPACE_LIKE, ' ').replace(ZERO_WIDTH, '');
 }
 
 const htmlEsc = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** Показ страницы — только выбор клетки по положению ползунков и вывод готовых строк (ни одного расчёта). */
+/** Page display code — only picks the cell by slider positions and prints ready-made lines (not a single computation). */
 export const LAB_SCRIPT = `(function () {
   var D = JSON.parse(document.getElementById('d').textContent);
   var K = D.knobs, pos = K.map(function (k) { return k.now; }), last = 0;
@@ -427,17 +429,18 @@ export const LAB_SCRIPT = `(function () {
 })();`;
 
 /**
- * Тексты клеток (словами собственника, с пределами) → обезличивание и фильтр утечек → страница. Утечки — по базе и
- * сетям клеток (`leakContext`); подписи ручек и уровней и заголовок — слова владельца (белый список).
+ * Cell texts (in the owner's words, with limits) → anonymization and the leak filter → page. Leaks are detected
+ * against the base network and the cell networks (`leakContext`); knob and level labels and the title are the
+ * analyst's own words (whitelist).
  */
 export function labPage(net: SandboxNet, grid: LabGrid, o: { title: string; date: string; unitsPerWeek: number | null }): LabPage {
   const upw = o.unitsPerWeek;
   const hpu = upw === null ? null : 168 / upw;
   const dur = (x: number): string => (hpu === null ? `${num(x)} (в часах не выражено)` : durationH(x * hpu));
   const knobs = grid.knobs;
-  // подписи ручек и уровней, заголовок — слова владельца: роли вместо имён внутри них не подставляются (иначе
-  // «Механики» превращались в «сотрудник 2 («Цех»)»), а фильтр имён не трогает слова, общие для подписей двух и
-  // более людей («Механик 1», «Механик 2» → «Механик» — должность, не имя); уникальное слово подписи («Петрова») — имя
+  // knob and level labels and the title are the analyst's own words: roles are not substituted for names inside them
+  // (otherwise «Механики» turned into «сотрудник 2 («Цех»)»), and the name filter leaves alone words shared by the labels
+  // of two or more people («Механик 1», «Механик 2» → «Механик» is a job title, not a name); a unique label word («Петрова») is a name
   const own = [o.title, ...knobs.flatMap((k) => [k.label, ...k.levels])].map(trim).filter((x) => x.length >= 2).sort((x, y) => y.length - x.length);
   const ctx0: LeakCtx = leakContext([net, ...grid.nets], own);
   const ctx: LeakCtx = { ...ctx0, common: [...(ctx0.common ?? []), ...roleWords(net)] };
@@ -468,7 +471,7 @@ export function labPage(net: SandboxNet, grid: LabGrid, o: { title: string; date
     if (upw !== null) lines.push(`Обслуживаем ${estText(estOf(c.thr!.map((x) => x * upw))!, num)} клиентов в неделю.`);
     if (i === grid.base) lines.push('Это нынешнее положение — от него считаются разницы.');
     else if (base.refused === undefined) {
-      // общий сид у всех клеток: разница по повторам — парная (от ручек, а не от шума)
+      // all cells share the seed: the per-replication difference is paired (it comes from the knobs, not from noise)
       const d = estOf(c.p95!.map((x, r) => x - base.p95![r]!))!;
       const rng = Number.isFinite(d.lo) && Number.isFinite(d.hi);
       if (rng && d.lo <= 0 && d.hi >= 0) lines.push('По времени (95 из 100) неотличимо от нынешнего: разница в пределах случайного разброса.');
@@ -482,11 +485,11 @@ export function labPage(net: SandboxNet, grid: LabGrid, o: { title: string; date
       n.push(noteId(`${q} не как сейчас: ${c.pos[j]! < k.now ? k.assumptionDown ?? k.assumption : k.assumption}.`));
     });
     if (grid.R < 2) n.push(noteId('Точность не оценена: расчёт сделан один раз.'));
-    // ревью п.7: и в сводке клетки — у каждого числа пределы
+    // the cell summary, too, shows limits for every number
     const h = `${estText(p95, dur)} (95 из 100); теряется ${loss.mean > 0 ? estText(loss, pct) : '0%'}${c.overload ? '; очередь растёт' : ''}`;
     return { h: clean(where, h), l: lines.map((l) => clean(where, l)), n };
   });
-  // на чём держатся все клетки: числа процесса без замера (словами собственника)
+  // what all cells rest on: process numbers without a measurement (in the owner's words)
   const alias = roleAliases(net);
   const assumed = markablePaths(net).filter((p) => !unreadNumber(net, p) && (sourceOf(net, p) === 'assumed' || sourceOf(net, p) === 'unset'));
   const words = [...new Set(assumed.map((p) => pathOwner(net, p, alias, hpu, upw).what))].filter((w) => w !== 'одно из чисел процесса');
@@ -496,11 +499,11 @@ export function labPage(net: SandboxNet, grid: LabGrid, o: { title: string; date
       'Если эти числа на деле другие — другими будут и все строки таблицы.'];
   const holdC = hold.map((l) => clean('на чём держится', l));
   const t0 = clean('заголовок', o.title);
-  // Б-805 (как у страницы собственника): дата — тоже через фильтр утечек
+  // the date goes through the leak filter as well (as on the owner page)
   const dateC = clean('дата', o.date);
   const title = t0 === LAB_HIDDEN ? 'Лаборатория: что будет, если…' : t0;
   const data: LabPageData = { knobs: knobs.map((k) => ({ label: clean('ручка', k.label), levels: k.levels.map((l) => clean('ручка', l)), now: k.now })), cells, notes };
-  // JSON в <script>: «<» экранирован — текст не закроет тег
+  // JSON inside <script>: "<" is escaped so that the text cannot close the tag
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
   const controls = data.knobs.map((k, j) => `<div class="knob"><label for="k${j}">${htmlEsc(k.label)}</label><input type="range" id="k${j}" min="0" max="${k.levels.length - 1}" step="1" value="${k.now}"><output id="v${j}">${htmlEsc(k.levels[k.now]!)}</output><div class="ends"><span>${htmlEsc(k.levels[0]!)}</span><span>${htmlEsc(k.levels[k.levels.length - 1]!)}</span></div></div>`).join('\n');
   const html = plainSpaces(`<!doctype html>

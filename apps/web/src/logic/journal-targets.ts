@@ -1,22 +1,25 @@
 /**
- * Б-53 / Б-509 / Б-502: ЖУРНАЛ → ЦЕЛИ КАЛИБРОВКИ. Раньше цели `ops calibrate` брались только из `net.calibration`
- * (вписанные руками); теперь — из общего журнала событий, кодом, у каждой — число наблюдений и допуск из выборки.
+ * JOURNAL → CALIBRATION TARGETS. The targets of `ops calibrate` used to come only from `net.calibration` (typed in by
+ * hand); now they are derived in code from the common event journal, each with its number of observations and a
+ * tolerance from the sample.
  *
- * Цели (в единицах модели; доля — от 0 до 1):
- *  - `<шаг>.wq` — среднее ожидание (взято − поступило) на шаге; допуск — 1,96·s/√n (95 % ДИ среднего);
- *  - `leadP50`, `leadP95` — время прохода завершённой заявки (первое поступление → последнее завершение); допуск —
- *    95 % ДИ квантиля без допущения о форме (порядковые статистики: ранги n·p ± 1,96·√(n·p·(1−p)));
- *  - `share.<человек>@<шаги>` (Б-502, по запросу) — доля взятых этим человеком визитов на этих шагах; допуск —
- *    95 % интервал Уилсона.
- * Восстановленные времена (Б-54) в цели не идут. Меньше MIN_OBS наблюдений — цели нет (с причиной).
- * ⚠ Соседние визиты очереди связаны (ожидание следующего ≈ ожидание предыдущего): формулы выше считают наблюдения
- * независимыми и при загрузке занижают ДИ в разы (замер: ρ = 0,75 — окна одной модели «не совпадали» между собой).
- * Поэтому допуск — не меньше полуширины ДИ по ПАЧКАМ (batch means, стандарт анализа выхода DES): наблюдения в порядке
- * времени — B = min(10, ⌊n/20⌋) пачек, показатель в каждой, t-ДИ по пачкам; B < 5 — пачек нет, ДИ занижен (сказано).
+ * Targets (in model units; a share is between 0 and 1):
+ *  - `<step>.wq` — mean waiting (start − arrival) at the step; tolerance — 1.96·s/√n (95 % CI of the mean);
+ *  - `leadP50`, `leadP95` — lead time of a completed job (first arrival → last completion); tolerance — a 95 % CI of
+ *    the quantile with no assumption about the shape (order statistics: ranks n·p ± 1.96·√(n·p·(1−p)));
+ *  - `share.<person>@<steps>` (on request) — the share of visits at these steps taken by this person; tolerance —
+ *    the 95 % Wilson interval.
+ * Restored times do not enter the targets. Fewer than MIN_OBS observations — no target (with the reason).
+ * ⚠ Neighbouring visits of a queue are correlated (the next one's waiting ≈ the previous one's): the formulas above
+ * treat observations as independent and under load understate the CI several-fold (measured: at ρ = 0.75 windows of
+ * one and the same model "did not match" each other). So the tolerance is at least the CI half-width by BATCHES
+ * (batch means, the standard of DES output analysis): observations in time order — B = min(10, ⌊n/20⌋) batches, the
+ * metric in each, a t-CI over batches; with B < 5 there are no batches and the CI is understated (this is reported).
  *
- * Б-509: одно окно бывает нетипичным (прокат: октябрь — > 3 ч 22,5 % против 12,8 % за год). Поэтому журнал режется
- * на окна по времени (заявка — в окне своего первого поступления); цели — ПУЛОМ обучающих окон, проверка — на
- * отложенных окнах, каждое отдельно; значения показателя по каждому окну — в отчёте (видно нетипичное окно).
+ * A single window may be atypical (one month's share of "> 3 h" can be far from the year's). So
+ * the journal is cut into time windows (a job belongs to the window of its first arrival); the targets come from the
+ * POOL of training windows, the check runs on hold-out windows, each separately; the metric values per window are in
+ * the report (an atypical window is visible).
  */
 import type { LogRecord } from './import-log.js';
 import type { SandboxNet } from './sandbox.js';
@@ -28,12 +31,12 @@ export interface JTarget extends CalTarget { n: number; tol: number }
 
 const norm = (s: string): string => s.trim().toLowerCase().replace(/ё/g, 'е');
 
-/** этап журнала → шаг модели (id или подпись) */
+/** journal stage → model step (id or label) */
 export function stationOf(net: SandboxNet, name: string): string | null {
   const k = norm(name);
   return net.stations.find((s) => norm(s.id) === k || (s.label !== undefined && norm(s.label) === k))?.id ?? null;
 }
-/** человек журнала → человек модели (id или подпись) */
+/** journal person → model person (id or label) */
 export function personOf(net: SandboxNet, name: string): string | null {
   const k = norm(name);
   return (net.resources ?? []).find((r) => norm(r.id) === k || (r.label !== undefined && norm(r.label) === k))?.id ?? null;
@@ -41,7 +44,7 @@ export function personOf(net: SandboxNet, name: string): string | null {
 
 const restoredOf = (r: LogRecord): Set<string> => new Set(r.restored !== undefined ? parseRestored(r.restored).fields : []);
 
-/** 95 % ДИ квантиля p по порядковым статистикам (без допущения о форме): полуширина — большая из сторон */
+/** 95 % CI of the quantile p by order statistics (no assumption about the shape): the half-width is the larger of the two sides */
 export function quantileTol(sorted: readonly number[], p: number): { q: number; tol: number } {
   const n = sorted.length;
   const at = (h: number): number => { const lo = Math.floor(h); return sorted[lo]! + (h - lo) * (sorted[Math.min(lo + 1, n - 1)]! - sorted[lo]!); };
@@ -52,7 +55,7 @@ export function quantileTol(sorted: readonly number[], p: number): { q: number; 
   return { q, tol: Math.max(q - lo, hi - q) };
 }
 
-/** 95 % интервал Уилсона доли k из n */
+/** 95 % Wilson interval half-width for a share of k out of n */
 export function wilsonHalf(k: number, n: number): number {
   const z = 1.96; const z2 = z * z; const p = k / n;
   const c = (p + z2 / (2 * n)) / (1 + z2 / n);
@@ -62,7 +65,7 @@ export function wilsonHalf(k: number, n: number): number {
 
 export interface ShareSpec { person: string; steps: string[] }
 
-/** «человек@шаг,шаг» → спецификация */
+/** "person@step,step" → spec */
 export function parseShareSpec(s: string): ShareSpec | string {
   const at = s.indexOf('@');
   if (at <= 0 || at === s.length - 1) return `--share: «человек@шаг[,шаг…]», получено «${s}»`;
@@ -73,11 +76,11 @@ export function parseShareSpec(s: string): ShareSpec | string {
 
 const r6 = (x: number): number => +x.toPrecision(6);
 
-/** t₀,₉₇₅ для 4…9 степеней свободы */
+/** t₀.₉₇₅ for 4…9 degrees of freedom */
 const T975: Record<number, number> = { 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262 };
 
 /**
- * Полуширина 95 % ДИ по пачкам: `xs` в порядке времени, `stat` — показатель пачки. null — пачек меньше 5.
+ * Half-width of the 95 % CI by batches: `xs` in time order, `stat` is the batch metric. null — fewer than 5 batches.
  */
 export function batchHalf<T>(xs: readonly T[], stat: (b: readonly T[]) => number): number | null {
   const B = Math.min(10, Math.floor(xs.length / 20));
@@ -93,19 +96,20 @@ const mean = (b: readonly number[]): number => b.reduce((a, x) => a + x, 0) / b.
 const qOf = (p: number) => (b: readonly number[]): number => quantileTol([...b].sort((x, y) => x - y), p).q;
 
 /**
- * Цели калибровки по записям журнала (время записей — секунды; `unitSec` — секунд в единице модели).
- * `notes` — почему какой-то цели нет.
+ * Calibration targets are built from journal records (record times are seconds; `unitSec` is seconds per model unit).
+ * `notes` explains why a target is missing.
  */
 export interface Censored { openVisits: number; openCases: number }
 
 export function journalTargets(records: readonly LogRecord[], net: SandboxNet, o: { unitSec: number; share?: readonly ShareSpec[]; source: string }): { targets: JTarget[]; notes: string[]; censored: Censored } {
   const targets: JTarget[] = []; const notes: string[] = [];
   const u = o.unitSec;
-  // 1. ожидание по шагам
+  // 1. waiting by step
   const byStep = new Map<string, Array<{ t: number; w: number }>>();
   const unmatched = new Set<string>();
-  // ревью U1P1 (MED): исключённое — с причиной и числом. Открытые к концу журнала визиты — самые долгие: без них
-  // ожидание окна у конца журнала занижено (цензура справа) — это видно, а не молча
+  // what is excluded is reported with a reason and a count. Visits still open at the end of the journal are the
+  // longest ones: without them the waiting of a window near the end of the journal is understated (right-censoring) —
+  // this is made visible rather than silent
   const noStart = new Map<string, { open: number; left: number }>();
   const negative = new Map<string, number>();
   let openVisits = 0;
@@ -138,9 +142,9 @@ export function journalTargets(records: readonly LogRecord[], net: SandboxNet, o
     targets.push({ metric: `${st.id}.wq`, target: r6(m), tol: r6(Math.max(1.96 * sd / Math.sqrt(xs.length), bh ?? 0)), n: xs.length, source: `${o.source}: ${xs.length} ожиданий` });
   }
   let openCases = 0;
-  // 2. время прохода (только завершённые заявки, без восстановленных времён)
+  // 2. lead time (completed jobs only, without restored times)
   if (records.some((r) => r.id !== undefined)) {
-    // ключ — как у casesOf (строка без номера — «#i»): восстановленная строка без номера не проскочит в цель
+    // the key is the same as in casesOf (a row without an id is "#i"): a restored row without an id cannot slip into a target
     const bad = new Set(records.flatMap((r, i) => (restoredOf(r).size > 0 ? [r.id ?? `#${i}`] : [])));
     const all = casesOf(records);
     const done = all.filter((c) => c.complete && Number.isFinite(c.t1) && !bad.has(c.id));
@@ -155,7 +159,7 @@ export function journalTargets(records: readonly LogRecord[], net: SandboxNet, o
       targets.push({ metric, target: r6(q), tol: r6(Math.max(tol, bh ?? 0)), n: lead.length, source: `${o.source}: ${lead.length} завершённых заявок` });
     }
   } else notes.push('в журнале нет номера заявки — время прохода не цель');
-  // 3. доля человека на шагах (Б-502)
+  // 3. a person's share at steps
   for (const sp of o.share ?? []) {
     const pid = personOf(net, sp.person);
     const sts = sp.steps.map((x) => stationOf(net, x));
@@ -185,7 +189,7 @@ export interface LogWindow { index: number; from: number; to: number; role: 'tra
 
 const caseKey = (r: LogRecord, i: number): string => (r.id !== undefined ? `id:${r.id}` : `#${i}`);
 
-/** Журнал → k окон равной длины по времени; заявка — в окне первого поступления. `test` — номера (с 1) отложенных окон. */
+/** Journal → k windows of equal time length; a job belongs to the window of its first arrival. `test` — numbers (from 1) of the hold-out windows. */
 export function splitWindows(records: readonly LogRecord[], k: number, test: readonly number[]): LogWindow[] | string {
   if (!(Number.isInteger(k) && k >= 2)) return `--windows: нужно целое ≥ 2, получено ${k}`;
   const bad = test.filter((t) => !(Number.isInteger(t) && t >= 1 && t <= k));

@@ -1,19 +1,20 @@
 /**
- * П7 «Запасы» — отдельный детерминированный симулятор в дискретном времени (период = день/неделя).
+ * Inventory — a separate deterministic discrete-time simulator (period = day/week).
  *
- * Ядро DES не трогается: модуль берёт из `@ops/core` только ГСЧ (`mulberry32`, `hashSeed`) — ни одна
- * существующая модель его не вызывает, поэтому их результаты сдвинуться не могут. Эталоны — `@ops/analytic`
- * (`deterministicRQ`, `exactSsPoissonL0`, `exactBaseStockPoisson`); сверка — в `inventory-sim.test.ts`.
+ * The DES core is untouched: the module takes only the RNG (`mulberry32`, `hashSeed`) from `@ops/core` — no existing
+ * model calls it, so their results cannot shift. References — `@ops/analytic` (`deterministicRQ`,
+ * `exactSsPoissonL0`, `exactBaseStockPoisson`); the reconciliation is in `inventory-sim.test.ts`.
  *
- * Порядок событий в периоде t (план `docs/plans/07-modules.md`):
- *   1) приход партий со сроком t (при ожидании сперва гасят отложенное);
- *   2) списание партий возраста ≥ shelfLife (возраст — от прихода);
- *   3) спрос с полки по FIFO, нехватка ждёт (`backorder`) или потеряна (`lost`);
- *   4) пересмотр (t кратно reviewEvery): IP = на руках + в пути − отложено; заказ уходит, приходит в начале t+1+L;
- *   5) учёт: хранение — по середине периода (среднее начала-после-прихода и конца).
+ * Order of events in period t:
+ *   1) arrival of lots due at t (with backordering they first clear the backlog);
+ *   2) write-off of lots aged ≥ shelfLife (age counts from arrival);
+ *   3) demand served from the shelf FIFO; a shortage waits (`backorder`) or is lost (`lost`);
+ *   4) review (t is a multiple of reviewEvery): IP = on hand + in transit − backordered; the order is placed and
+ *      arrives at the start of t+1+L;
+ *   5) accounting: holding is charged at mid-period (the mean of start-after-arrival and end).
  *
- * Спрос и срок — РАЗНЫЕ потоки ГСЧ одного повтора: у двух политик на одном сиде один и тот же путь спроса
- * (общие случайные числа), а срок с нулевым разбросом не сдвигает спрос.
+ * Demand and lead time use DIFFERENT RNG streams of one replication: two policies on the same seed see the same
+ * demand path (common random numbers), and a lead time with zero spread does not shift the demand.
  */
 import { mulberry32, hashSeed, type Rng } from '@ops/core';
 
@@ -28,17 +29,17 @@ export type InventoryPolicy =
   | { kind: 'RQ'; reorderPoint: number; orderQty: number };
 
 export interface InventoryMoney {
-  /** цена закупки единицы — капитал в запасе и стоимость закупки */
+  /** unit purchase price — capital tied up in stock and the purchase cost */
   unitCost: number;
-  /** хранение единицы за период */
+  /** holding of a unit per period */
   holdingPerUnitPeriod: number;
-  /** постоянная часть заказа (доставка, оформление) */
+  /** fixed part of an order (delivery, paperwork) */
   orderFixed: number;
-  /** штраф за единицу потерянной продажи */
+  /** penalty per unit of lost sales */
   lostPenalty: number;
-  /** штраф за единицу отложенного за период ожидания */
+  /** penalty per backordered unit per period of waiting */
   backorderPenaltyPerUnitPeriod: number;
-  /** списание единицы по сроку; по умолчанию = unitCost */
+  /** write-off of a unit past its shelf life; defaults to unitCost */
   writeOffCost: number;
 }
 
@@ -53,10 +54,10 @@ export interface InventoryInput {
   reviewEvery: number;
   shortage: 'backorder' | 'lost';
   initialStock: number;
-  /** срок годности в периодах (партия годна в периоды 0…shelfLife−1 от прихода); null — не портится */
+  /** shelf life in periods (a lot is good in periods 0…shelfLife−1 from arrival); null — does not perish */
   shelfLife: number | null;
   money: InventoryMoney;
-  /** метки источников чисел — проходят в результат без изменений (принцип «метка не теряется») */
+  /** provenance marks of the numbers — passed to the result unchanged (the "a mark is never lost" principle) */
   marks?: Record<string, unknown>;
 }
 
@@ -66,7 +67,7 @@ export interface InvIssue { code: string; level: 'error' | 'warn'; path: string;
 
 const err = (path: string, text: string): InvIssue => ({ code: 'E_INPUT', level: 'error', path, text });
 
-/* ── сэмплеры: одна равномерная на значение (обращение функции распределения) ── */
+/* ── samplers: one uniform per value (inversion of the distribution function) ── */
 
 export function sampleInt(d: IntDist, rng: Rng): number {
   switch (d.kind) {
@@ -83,7 +84,7 @@ export function sampleInt(d: IntDist, rng: Rng): number {
       let k = 0; let p = Math.exp(-d.mean); let F = p;
       while (u >= F) {
         k++; p *= d.mean / k; F += p;
-        if (p === 0 && k > d.mean) break; // хвост исчерпан в плавающей точке
+        if (p === 0 && k > d.mean) break; // the tail is exhausted in floating point
       }
       return k;
     }
@@ -99,7 +100,7 @@ export function distMean(d: IntDist): number {
   }
 }
 
-/* ── проверка входа (строгая: неизвестное поле — ошибка, умолчания — в допущения) ── */
+/* ── input validation (strict: an unknown field is an error, defaults go to assumptions) ── */
 
 const isObj = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x);
 const isInt = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x);
@@ -221,7 +222,7 @@ export function parseInventory(raw: unknown): InventoryParse {
   };
 }
 
-/* ── прогон ── */
+/* ── run ── */
 
 export interface InventoryRep {
   avgOnHandEnd: number;
@@ -230,11 +231,11 @@ export interface InventoryRep {
   ordersPerPeriod: number;
   unitsOrderedPerPeriod: number;
   demandPerPeriod: number;
-  /** доля спроса, отгруженная с полки сразу (null — спроса не было) */
+  /** share of demand shipped from the shelf at once (null — there was no demand) */
   fillRate: number | null;
-  /** доля периодов, в которых весь спрос отгружен сразу */
+  /** share of periods in which all demand was shipped at once */
   readyRate: number;
-  /** доля периодов, закончившихся без отложенных заказов */
+  /** share of periods that ended without backorders */
   noBacklogShare: number;
   lostPerPeriod: number;
   writeOffPerPeriod: number;
@@ -244,7 +245,7 @@ export interface InventoryRep {
   costWriteOff: number;
   costShortage: number;
   costTotal: number;
-  /** замороженный капитал: unitCost × средний запас (середина периода) */
+  /** tied-up capital: unitCost × mean stock (mid-period) */
   capital: number;
 }
 
@@ -273,7 +274,7 @@ export function runInventoryRep(inp: InventoryInput, rep: number): InventoryRep 
   let ready = 0; let noBack = 0; let lost = 0; let wo = 0;
   const lead = inp.leadTime;
   for (let t = 0; t < inp.periods; t++) {
-    // 1) приход
+    // 1) arrival
     for (let i = 0; i < pipe.length;) {
       const o = pipe[i]!;
       if (o.at !== t) { i++; continue; }
@@ -283,14 +284,14 @@ export function runInventoryRep(inp: InventoryInput, rep: number): InventoryRep 
       if (backlog > 0) { const use = Math.min(q, backlog); backlog -= use; q -= use; }
       if (q > 0) lots.push({ qty: q, at: t });
     }
-    // 2) списание по сроку
+    // 2) write-off by shelf life
     let woT = 0;
     if (inp.shelfLife !== null) {
       while (lots.length > 0 && t - lots[0]!.at >= inp.shelfLife) woT += lots.shift()!.qty;
     }
     let start = 0;
     for (const l of lots) start += l.qty;
-    // 3) спрос
+    // 3) demand
     const d = sampleInt(inp.demand, rngD);
     let need = d;
     while (need > 0 && lots.length > 0) {
@@ -302,7 +303,7 @@ export function runInventoryRep(inp: InventoryInput, rep: number): InventoryRep 
     const got = d - need;
     if (need > 0) { if (inp.shortage === 'backorder') backlog += need; else if (t >= inp.warmup) lost += need; }
     const end = start - got;
-    // 4) пересмотр
+    // 4) review
     let ordT = 0;
     if (t % inp.reviewEvery === 0) {
       const q = orderQty(inp.policy, end + pipeQty - backlog);
@@ -313,7 +314,7 @@ export function runInventoryRep(inp: InventoryInput, rep: number): InventoryRep 
         ordT = q;
       }
     }
-    // 5) учёт
+    // 5) accounting
     if (t >= inp.warmup) {
       n++; sEnd += end; sMid += (start + end) / 2; sBack += backlog; dem += d; served += got;
       if (need === 0) ready++;
@@ -341,7 +342,7 @@ export function runInventoryRep(inp: InventoryInput, rep: number): InventoryRep 
 
 export interface Est { mean: number | null; se: number | null }
 
-/** среднее и SE по повторам (SE = s/√R; при R < 2 — null); null-значения повтора пропускаются */
+/** mean and SE over replications (SE = s/√R; null when R < 2); null values of a replication are skipped */
 export function meanSe(xs: ReadonlyArray<number | null>): Est {
   const v = xs.filter((x): x is number => x !== null);
   if (v.length === 0) return { mean: null, se: null };
@@ -357,7 +358,7 @@ export interface InventoryResult {
   periodsCounted: number;
   replications: number;
   seed: number;
-  /** среднее спроса и срока по входу (не по прогону) */
+  /** mean demand and lead time from the input (not from the run) */
   demandMean: number;
   leadTimeMean: number;
   metrics: Record<keyof InventoryRep, Est>;
