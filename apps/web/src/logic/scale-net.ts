@@ -1,27 +1,27 @@
 /**
-  * "Scale 200+": generator of a REALISTIC network for measurements
-  * (branching, 3 classes, a pool of people with skills, retries). Deterministic
-  * in its parameters — the same measurement repeats bit for bit.
+ * "Scale 200+": generator of a REALISTIC network for measurements
+ * (branching, 3 classes, a pool of people with skills, retries). Deterministic
+ * in its parameters — the same measurement repeats bit for bit.
  *
-  * Shape: entry S1 splits into `lanes` lanes (kinds of work) of ~(n−1)/lanes steps each;
-  * a job goes through ONE lane (~20 steps at 200 nodes), not all nodes in a row —
-  * otherwise a 200-step route hits the event budget before it hits speed.
-  * Every 7th step has a retry; people have the skills for the steps of their lane.
+ * Shape: entry S1 splits into `lanes` lanes (kinds of work) of ~(n−1)/lanes steps each;
+ * a job goes through ONE lane (~20 steps at 200 nodes), not all nodes in a row —
+ * otherwise a 200-step route hits the event budget before it hits speed.
+ * Every 7th step has a retry; people have the skills for the steps of their lane.
  *
-  * Not for client models: this is a performance test bench.
+ * Not for client models: this is a performance test bench.
  */
 import { SANDBOX_SINK, type SandboxNet, type SandboxStation, type SandboxResource } from './sandbox.js';
 
 export interface ScaleNetOpts {
-    /** number of stations (≥ 2) */
+  /** number of stations (≥ 2) */
   stations: number;
-    /** people in the pool (0 — stations have their own servers) */
+  /** people in the pool (0 — stations have their own servers) */
   people: number;
-    /** arrival rate, jobs/h */
+  /** arrival rate, jobs/h */
   lambda: number;
-    /** job classes (default 3; 0 — no classes) */
+  /** job classes (default 3; 0 — no classes) */
   classes?: number;
-    /** lanes (default 10) */
+  /** lanes (default 10) */
   lanes?: number;
 }
 
@@ -39,7 +39,7 @@ export function scaleNet(o: ScaleNetOpts): SandboxNet {
   const perLaneLambda = o.lambda / lanes;
   const stations: SandboxStation[] = [{
     id: 'S1',
-      // entry: ~0.5 utilisation on its own servers (with a pool — like any step)
+    // entry: ~0.5 utilisation on its own servers (with a pool — like any step)
     serviceMean: pooled ? 0.1 / o.lambda : 0.5 / o.lambda,
     serviceCv: 1,
     servers: 1,
@@ -52,8 +52,8 @@ export function scaleNet(o: ScaleNetOpts): SandboxNet {
       const i = Number(id.slice(1));
       stations.push({
         id,
-          // step utilisation ~0.4–0.7 of its lane's flow; with a pool — such that the lane's people
-          // are ~70 % busy (otherwise the pool drowns and the measurement measures a jam, not the engine)
+        // step utilisation ~0.4–0.7 of its lane's flow; with a pool — such that the lane's people
+        // are ~70 % busy (otherwise the pool drowns and the measurement measures a jam, not the engine)
         serviceMean: pooled
           ? ((0.7 * (o.people / lanes)) / ids.length) * (0.85 + 0.1 * (i % 4)) / perLaneLambda
           : (0.4 + 0.1 * (i % 4)) / perLaneLambda,

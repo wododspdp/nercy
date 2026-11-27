@@ -1,6 +1,6 @@
 /**
-  * Secret detector: used by the cyber layer, by the import of ALL layers (a protective refusal
-  * before discarding) and by message texts (redaction). The value is never returned — only the kind of finding.
+ * Secret detector: used by the cyber layer, by the import of ALL layers (a protective refusal
+ * before discarding) and by message texts (redaction). The value is never returned — only the kind of finding.
  */
 const SECRET_PATTERNS: ReadonlyArray<[string, RegExp]> = [
   ['ключ OpenAI/Anthropic-подобный', /\bsk-[A-Za-z0-9_-]{16,}/],
@@ -15,14 +15,14 @@ const SECRET_PATTERNS: ReadonlyArray<[string, RegExp]> = [
   ['hex-ключ', /(?:^|[^0-9a-fA-F])[0-9a-fA-F]{32,}(?![0-9a-fA-F])/],
   ['JWT', /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/],
   ['строка подключения с паролем', /[a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:[^\s@/]+@/i],
-    // `\b` in JS without the `u` flag does not see a boundary next to Cyrillic — the boundary is given explicitly
-    // "=" is an assignment, any value; ":" — only if the value looks like a password (a digit or a symbol), otherwise it is just information
+  // `\b` in JS without the `u` flag does not see a boundary next to Cyrillic — the boundary is given explicitly
+  // "=" is an assignment, any value; ":" — only if the value looks like a password (a digit or a symbol), otherwise it is just information
   ['пароль в тексте', /(?:^|[^\p{L}\p{N}_])(?:pass(?:word)?|пароль|pwd|secret|token|api[_-]?key)\s*(?:=\s*\S{4,}|:\s*(?=\S*[\p{N}!@#$%^&*])\S{4,})/iu],
 ];
 
 /** A long "random" chunk: ≥ 24 characters from the token alphabet, with both letters and digits, high entropy. */
 function highEntropy(s: string): boolean {
-    // a token in brackets, in « » quotes, with a trailing dot or after "crm:" — strip the punctuation
+  // a token in brackets, in « » quotes, with a trailing dot or after "crm:" — strip the punctuation
   for (const w of s.split(/[^A-Za-z0-9+/=_-]+/)) {
     if (w.length < 24 || !/^[A-Za-z0-9+/=_-]+$/.test(w) || !/[0-9]/.test(w) || !/[A-Za-z]/.test(w)) continue;
     const c = new Map<string, number>();
@@ -50,11 +50,11 @@ export function looksLikeSecretByPattern(s: string): string | null {
 const ID_CHARS = /^[A-Za-z0-9_.:-]+$/;
 
 /**
-  * Secret in an id: finding ids are assembled by the system (`cyber-<rule>_<nodes>`), while system and node ids
-  * are written by a person — long, hyphenated, with digits ("warehouse-receiving-dock-2", UUID); the "random string" check on the whole id
-  * mistook them for a token. The check: exact patterns — on the whole id; "random string" — on each chunk between
-  * `_ . : -`. A token of 24+ characters without separators is caught anywhere in the id; a token cut by separators into
-  * chunks shorter than 24 is not (a residual risk).
+ * Secret in an id: finding ids are assembled by the system (`cyber-<rule>_<nodes>`), while system and node ids
+ * are written by a person — long, hyphenated, with digits ("warehouse-receiving-dock-2", UUID); the "random string" check on the whole id
+ * mistook them for a token. The check: exact patterns — on the whole id; "random string" — on each chunk between
+ * `_ . : -`. A token of 24+ characters without separators is caught anywhere in the id; a token cut by separators into
+ * chunks shorter than 24 is not (a residual risk).
  */
 export function looksLikeSecretInId(s: string): string | null {
   const p = looksLikeSecretByPattern(s);
@@ -67,8 +67,8 @@ export function looksLikeSecretInId(s: string): string | null {
 }
 
 /**
-  * Text shown to a person (message, summary, "discarded" reason): what looks like a secret becomes "[скрыто]" ("[redacted]"); a whole text
-  * matching the exact patterns (the "password: …" pattern spanning words) is redacted entirely. A word made of id characters follows the id rule.
+ * Text shown to a person (message, summary, "discarded" reason): what looks like a secret becomes "[скрыто]" ("[redacted]"); a whole text
+ * matching the exact patterns (the "password: …" pattern spanning words) is redacted entirely. A word made of id characters follows the id rule.
  */
 export function redactSecrets(text: string): string {
   const bad = (p: string): boolean => (ID_CHARS.test(p) ? looksLikeSecretInId(p) : looksLikeSecret(p)) !== null;
@@ -79,9 +79,9 @@ export function redactSecrets(text: string): string {
 }
 
 /**
-  * First secret-like place in a value (strings and object keys, recursively): path and kind, WITHOUT the value; none — null.
-  * `idLike(path)` — id paths: a value made of id characters follows the id rule. A secret key is not included in the path (the path
-  * goes into the refusal text) — the path stops at the parent.
+ * First secret-like place in a value (strings and object keys, recursively): path and kind, WITHOUT the value; none — null.
+ * `idLike(path)` — id paths: a value made of id characters follows the id rule. A secret key is not included in the path (the path
+ * goes into the refusal text) — the path stops at the parent.
  */
 export function findSecret(x: unknown, idLike: (path: string) => boolean = () => false, path = ''): { path: string; what: string } | null {
   if (typeof x === 'string') {
@@ -107,9 +107,9 @@ export function findSecret(x: unknown, idLike: (path: string) => boolean = () =>
 export const ID_PATHS: (path: string) => boolean = (p) => p === 'id' || p === 'from' || p === 'to' || p === 'node' || /^protocol\.where\[\d+\]$/.test(p);
 
 /**
-  * "Registry" and "Systems" layers (models go to git, and purging a secret from history is expensive): the value of a layer
-  * field (the record's JSON text or a primitive) → first secret-like place. The field name (`finding:<id>`, `system:<id>`) and
-  * id paths follow the id rule, everything else is checked in full.
+ * "Registry" and "Systems" layers (models go to git, and purging a secret from history is expensive): the value of a layer
+ * field (the record's JSON text or a primitive) → first secret-like place. The field name (`finding:<id>`, `system:<id>`) and
+ * id paths follow the id rule, everything else is checked in full.
  */
 // + "lenses": the name of a side node is free text that goes into export and git
 export const SECRET_GUARDED_NS = ['registry', 'systems', 'lenses'] as const;

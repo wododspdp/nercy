@@ -1,33 +1,33 @@
 /**
- * Ф51-Б2 (ревью MED-7): СВЕЖЕСТЬ ОТЧЁТА ОТНОСИТЕЛЬНО ОКНА ПРОГОНА.
+ * FRESHNESS OF A REPORT RELATIVE TO THE RUN WINDOW.
  *
- * Панели чувствительности и экспериментов держат свой результат в локальном
- * состоянии, а шапку печатают ЖИВЬЁМ из стора. До Ф51 расхождения быть не могло
- * — окно было неизменяемой константой. С появлением сеттера появилось: под
- * живой подписью «прогрев 2850, окно 9850» могли стоять числа, посчитанные на
- * 1000/8000, и отличить это было нечем.
+ * The sensitivity and experiment panels keep their result in local
+ * state but print the header LIVE from the store. While the window was an
+ * immutable constant there could be no mismatch. With a setter there can: under
+ * the live label "warm-up 2850, window 9850" there could be numbers computed on
+ * 1000/8000, with nothing to tell them apart.
  *
- * Решение вынесено из JSX намеренно: ревью показало, что четыре мутации по
- * разметке пережили весь набор тестов — то, что живёт в компоненте, не
- * проверяется ничем.
+ * The decision is deliberately moved out of JSX: four mutations of the
+ * markup survived the whole test suite — what lives in a component is
+ * checked by nothing.
  */
 export interface RunWindow {
   warmup: number;
   horizon: number;
 }
 
-/** Совпадают ли окна. `null` в снимке — отчёта ещё нет, сравнивать нечего. */
+/** Whether the windows differ. `null` snapshot — no report yet, nothing to compare. */
 export function isStaleWindow(snapshot: RunWindow | null, current: RunWindow): boolean {
   if (snapshot === null) return false;
   return snapshot.warmup !== current.warmup || snapshot.horizon !== current.horizon;
 }
 
 /**
- * Текст предупреждения — с ОБОИМИ окнами числами.
+ * Warning text — with the numbers of BOTH windows.
  *
- * «Устарело, пересчитай» без чисел не даёт человеку понять, что именно
- * изменилось и насколько это важно: разница в 50 единиц прогрева и разница в
- * четыре раза читаются одинаково.
+ * "Stale, recompute" without numbers does not let a person see what exactly
+ * changed and how much it matters: a difference of 50 warm-up units and a
+ * four-fold difference read the same.
  */
 export function staleWindowNote(snapshot: RunWindow | null, current: RunWindow): string | null {
   if (!isStaleWindow(snapshot, current)) return null;

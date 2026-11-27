@@ -3,67 +3,67 @@ import { GATE_BLOCKS } from '@ops/tasks';
 import { cmpCode } from './cmp.js';
 
 /**
- * ЭКРАН «СЕГОДНЯ» — планировщик занятия.
+ * THE "TODAY" SCREEN — session planner.
  *
- * Проблема, которую решает: девять вкладок = девять входов и ноль маршрутов.
- * Решение «с чего начать» каждый раз перекладывалось на игрока, причём заново.
- * Здесь система сама отвечает: что делать сейчас и ПОЧЕМУ именно это.
+ * The problem it solves: nine tabs = nine entry points and zero routes.
+ * The "where to start" decision was pushed onto the player every time, anew.
+ * Here the system itself answers: what to do now and WHY exactly this.
  *
- * Второе (важнее первого): тема, сданная однажды, считалась пройденной НАВСЕГДА.
- * Извлечение из памяти работает, только если повторяется с интервалами —
- * иначе через пару недель остаётся ощущение «я это проходил», а не навык.
- * Журнал уже хранит `ts` по каждой сдаче — планировщику больше ничего не нужно.
+ * Second (more important than the first): a topic passed once counted as done FOREVER.
+ * Retrieval from memory works only if repeated at intervals —
+ * otherwise in a couple of weeks only the feeling "I covered this" remains, not the skill.
+ * The journal already stores `ts` for every submission — the planner needs nothing else.
  *
- * Никакой новой физики: всё считается из существующего журнала.
+ * No new physics: everything is computed from the existing journal.
  */
 
 /**
- * Лестница интервалов (дни). Успешная сдача двигает тему на ступень вперёд,
- * провал — на ступень назад (не в самое начало: полный сброс демотивирует,
- * а тема, сданная трижды и проваленная раз, объективно не равна новой).
+ * Interval ladder (days). A successful submission moves the topic one step forward,
+ * a failure one step back (not to the very start: a full reset is demotivating,
+ * and a topic passed three times and failed once is objectively not a new one).
  */
 export const REVIEW_LADDER_DAYS = [1, 3, 7, 21, 60] as const;
 
 const DAY_MS = 86_400_000;
 
 /**
- * Сколько просроченных тем показывать за раз. Долг ревью, накопленный за паузу,
- * — известный сценарий бросания; вываливать все 11 тем разом нельзя.
+ * How many overdue topics to show at once. Review debt accumulated over a break
+ * is a known drop-out scenario; dumping all 11 topics at once is not acceptable.
  */
 export const MAX_DUE_SHOWN = 3;
 
 export interface TopicState {
-  /** тема = gate-блок (little, kingman, …) */
+  /** topic = gate block (little, kingman, …) */
   topic: string;
-  /** сколько успешных сдач подряд */
+  /** number of successful submissions in a row */
   streak: number;
-  /** ступень лестницы (индекс в REVIEW_LADDER_DAYS) */
+  /** ladder step (index into REVIEW_LADDER_DAYS) */
   step: number;
-  /** когда последний раз занимался темой */
+  /** when the topic was last practised */
   lastTs: number;
-  /** когда пора повторить */
+  /** when it is due for review */
   dueTs: number;
-  /** всего попыток / провалов — для «слабых мест» */
+  /** total attempts / failures — for "weak spots" */
   attempts: number;
   fails: number;
 }
 
-/** Тема эпизода: для гейта это блок, для остальных режимов — принцип-теги. */
+/** Topic of an episode: the block for a gate, principle tags for other modes. */
 function topicsOf(e: JournalEntry): string[] {
   if ((e.mode ?? 'design') === 'gate') return e.principleTags.slice(0, 1);
   return e.principleTags.filter((t) => (GATE_BLOCKS as readonly string[]).includes(t));
 }
 
 /**
- * ВЕС ЭПИЗОДА в лестнице повторений.
+ * WEIGHT OF AN EPISODE in the review ladder.
  *
- * Ревью планировщика: без него 10-секундная механика Пула двигала ступень темы
- * так же, как полная design-задача — тема уезжала на «повтор через 60 дней»
- * на дешёвых успехах. Это та же инфляция метрики, от которой в челленджах
- * защищались законом сохранения потока.
+ * Without it a 10-second Pool mechanic moved a topic's step
+ * just like a full design task — the topic drifted to "review in 60 days"
+ * on cheap successes. This is the same metric inflation the challenges
+ * guard against with the flow conservation law.
  *
- * Полноразмерный эпизод двигает ступень; лёгкие механики обновляют «последний
- * контакт» и закрывают слабое место, но НЕ продлевают интервал забывания.
+ * A full-size episode moves the step; light mechanics update the "last
+ * contact" and close a weak spot but do NOT extend the forgetting interval.
  */
 function advancesLadder(e: JournalEntry): boolean {
   const mode = e.mode ?? 'design';
@@ -71,8 +71,8 @@ function advancesLadder(e: JournalEntry): boolean {
 }
 
 /**
- * Состояние всех тем по журналу. Записи обходятся в ХРОНОЛОГИЧЕСКОМ порядке —
- * иначе streak и ступень посчитаются задом наперёд (журнал отдаётся свежими вперёд).
+ * State of all topics from the journal. Entries are walked in CHRONOLOGICAL order —
+ * otherwise streak and step are computed backwards (the journal is returned newest first).
  */
 export function topicStates(entries: JournalEntry[]): TopicState[] {
   const byTopic = new Map<string, TopicState>();
@@ -89,17 +89,17 @@ export function topicStates(entries: JournalEntry[]): TopicState[] {
       const heavy = advancesLadder(e);
       if (e.passed) {
         s.streak++;
-        // ступень двигает только полноразмерный эпизод (см. advancesLadder)
+        // only a full-size episode moves the step (see advancesLadder)
         if (heavy) s.step = Math.min(s.step + 1, REVIEW_LADDER_DAYS.length - 1);
       } else {
         s.streak = 0;
         s.fails++;
-        // провал возвращает назад в ЛЮБОМ режиме: не смог — значит не помнишь
+        // a failure moves back in ANY mode: could not do it — do not remember it
         s.step = Math.max(s.step - 1, 0);
       }
       s.lastTs = e.ts;
-      // срок повтора отсчитывается от последнего ПОЛНОГО контакта с темой,
-      // иначе лёгкая механика бесконечно отодвигала бы повторение
+      // the review date counts from the last FULL contact with the topic,
+      // otherwise a light mechanic would push the review back indefinitely
       if (heavy || !e.passed) s.dueTs = e.ts + REVIEW_LADDER_DAYS[s.step]! * DAY_MS;
     }
   }
@@ -107,24 +107,24 @@ export function topicStates(entries: JournalEntry[]): TopicState[] {
 }
 
 /**
- * Где именно спотыкается игрок — по телеметрии, а не по бинарному «сдал/не сдал».
+ * Where exactly the player stumbles — from telemetry, not from a binary "passed/failed".
  *
- * `predictFirstDivergent` (первый разошедшийся шаг расчёта: ρ → Wq → CT → L → p95)
- * писался в журнал с самого начала, но не читался НИКЕМ, кроме теста. Это
- * готовая карта пробелов: «провалил kingman» и «systematически спотыкается на
- * шаге Wq» — разные диагнозы, и второй указывает, что чинить.
+ * `predictFirstDivergent` (the first diverging calculation step: ρ → Wq → CT → L → p95)
+ * was written to the journal from the start but read by NOBODY except a test. It is
+ * a ready map of gaps: "failed kingman" and "systematically stumbles on the
+ * Wq step" are different diagnoses, and the second points at what to fix.
  */
 export interface StumbleStat {
   step: string;
   count: number;
 }
 
-/** Топ шагов, на которых расчёт впервые расходится с истиной. */
+/** Top steps where the calculation first diverges from the truth. */
 export function stumbleSteps(entries: JournalEntry[]): StumbleStat[] {
   const counts = new Map<string, number>();
   for (const e of entries) {
     const step = e.predictFirstDivergent;
-    if (!step) continue; // null = сошлось везде
+    if (!step) continue; // null = matched everywhere
     counts.set(step, (counts.get(step) ?? 0) + 1);
   }
   return [...counts.entries()]
@@ -132,7 +132,7 @@ export function stumbleSteps(entries: JournalEntry[]): StumbleStat[] {
     .sort((a, b) => b.count - a.count || cmpCode(a.step, b.step));
 }
 
-/** Человеческое имя шага расчёта (совпадает с worksheet predict-режима). */
+/** Human name of a calculation step (matches the worksheet of the predict mode). */
 const STEP_LABEL: Record<string, string> = {
   rho: 'загрузка ρ',
   wq: 'ожидание в очереди Wq',
@@ -143,27 +143,27 @@ const STEP_LABEL: Record<string, string> = {
 
 export type ActionKind = 'review' | 'drill' | 'new' | 'idle';
 
-/** Куда вести игрока: повторять надо не только теорию, но и навыки. */
+/** Where to send the player: not only theory but skills need review too. */
 export type ActionRoute = 'gates' | 'trainer' | 'm3' | 'f' | 'm5';
 
 export interface TodayAction {
   kind: ActionKind;
-  /** тема (gate-блок) или null для 'idle' */
+  /** topic (gate block) or null for 'idle' */
   topic: string | null;
-  /** человекочитаемое «почему именно это» — без него экран снова станет меню */
+  /** human-readable "why exactly this" — without it the screen becomes a menu again */
   reason: string;
-  /** насколько просрочено (дни), для сортировки и показа */
+  /** how overdue (days), for sorting and display */
   overdueDays?: number;
   /**
-   * Экран назначения. Ревью: планировщик вёл ВСЁ в гейты, поэтому навыки
-   * M3/F/M5 (построение модели по логу, прогноз, многоэтапный план) не имели
-   * пути повторения вообще — хотя ради них тренажёр и делался.
-   * Ведём туда, где тема последний раз практиковалась.
+   * Destination screen. If the planner sent EVERYTHING to the gates, the
+   * M3/F/M5 skills (building a model from a log, forecasting, multi-stage planning) would have
+   * no review path at all — although the trainer was built for them.
+   * We send the player where the topic was last practised.
    */
   route: ActionRoute;
 }
 
-/** В каком режиме тема практиковалась последний раз — туда и возвращаем. */
+/** The mode the topic was last practised in — that is where we return. */
 function lastRouteOf(entries: JournalEntry[], topic: string): ActionRoute {
   const chrono = [...entries].sort((a, b) => b.ts - a.ts);
   for (const e of chrono) {
@@ -188,9 +188,9 @@ function lastRouteOf(entries: JournalEntry[], topic: string): ActionRoute {
 
 export interface TodayPlan {
   primary: TodayAction;
-  /** очередь на потом — показываем 2-3 строкой, чтобы был виден горизонт */
+  /** queue for later — 2-3 are shown as a line so the horizon is visible */
   queue: TodayAction[];
-  /** сколько тем «в работе» и сколько ещё не начато — прогресс без баллов */
+  /** how many topics are "in progress" and how many not started — progress without scores */
   started: number;
   total: number;
 }
@@ -204,26 +204,26 @@ const plural = (n: number, one: string, few: string, many: string): string => {
 };
 
 /**
- * Что делать сейчас. Приоритет осознанный:
- *   1. ПРОСРОЧЕННОЕ повторение — знание утекает, это дороже всего;
- *   2. СЛАБОЕ место — тема, где провалов больше половины (ошибка обязана
- *      превращаться в работу, а не в запись журнала);
- *   3. НОВАЯ тема — только когда долги закрыты.
- * При равенстве — тема, просроченная сильнее (потом — та, где больше провалов),
- * чтобы порядок был детерминирован и не «прыгал» между заходами.
+ * What to do now. The priority is deliberate:
+ *   1. OVERDUE review — knowledge is leaking, this costs the most;
+ *   2. WEAK spot — a topic with more than half failures (a mistake must
+ *      turn into work, not into a journal entry);
+ *   3. NEW topic — only when the debts are closed.
+ * On ties — the more overdue topic (then the one with more failures),
+ * so the order is deterministic and does not "jump" between visits.
  */
 export function planToday(entries: JournalEntry[], now: number): TodayPlan {
   const states = topicStates(entries);
   const seen = new Set(states.map((s) => s.topic));
   const actions: TodayAction[] = [];
 
-  // 1. просроченные повторения
+  // 1. overdue reviews
   //
-  // ВАЖНО (ревью): счётчик вины демотивирует. После месяца паузы экран со
-  // стеной «просрочено на 30 дней» по всем темам — главный сценарий бросания,
-  // особенно при СДВГ. Поэтому: (а) формулировка нейтральная, без числа дней
-  // долга, (б) в план попадают не ВСЕ долги, а MAX_DUE_SHOWN самых старых —
-  // остальные ждут молча.
+  // IMPORTANT: a guilt counter is demotivating. After a month's break a screen with a
+  // wall of "30 days overdue" on every topic is the main drop-out scenario,
+  // especially with ADHD. So: (a) the wording is neutral, with no number of days
+  // of debt, (b) the plan includes not ALL debts but the MAX_DUE_SHOWN oldest —
+  // the rest wait silently.
   const due = states
     .filter((s) => s.dueTs <= now)
     .sort((a, b) => a.dueTs - b.dueTs || cmpCode(a.topic, b.topic))
@@ -240,11 +240,11 @@ export function planToday(entries: JournalEntry[], now: number): TodayPlan {
     });
   }
 
-  // 2. слабые места (провалов больше половины попыток)
+  // 2. weak spots (failures in more than half of the attempts)
   //
-  // Диагноз уточняется телеметрией: если известен шаг, на котором расчёт
-  // впервые расходится с истиной, называем именно его — «спотыкаешься на Wq»
-  // полезнее, чем «провалил тему».
+  // The diagnosis is refined by telemetry: if the step where the calculation
+  // first diverges from the truth is known, name exactly that — "you stumble on Wq"
+  // is more useful than "you failed the topic".
   const stumbles = stumbleSteps(entries);
   const topStumble = stumbles[0];
   const weak = states
@@ -259,7 +259,7 @@ export function planToday(entries: JournalEntry[], now: number): TodayPlan {
     actions.push({ kind: 'drill', topic: s.topic, route: lastRouteOf(entries, s.topic), reason: base + hint });
   }
 
-  // 3. новые темы
+  // 3. new topics
   for (const b of GATE_BLOCKS) {
     if (seen.has(b)) continue;
     actions.push({ kind: 'new', topic: b, route: 'gates', reason: `Новая тема: «${b}» — ещё не бралась.` });
@@ -280,7 +280,7 @@ export function planToday(entries: JournalEntry[], now: number): TodayPlan {
   };
 }
 
-/** Когда следующее повторение по теме (для показа «вернись через N дней»). */
+/** When the next review of a topic is due (to show "come back in N days"). */
 export function nextReviewIn(entries: JournalEntry[], topic: string, now: number): number | null {
   const s = topicStates(entries).find((x) => x.topic === topic);
   if (!s) return null;

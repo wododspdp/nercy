@@ -1,30 +1,30 @@
 /**
- * Ф41 — неопределённость ПАРАМЕТРОВ как набор сценариев.
+ * PARAMETER uncertainty as a set of scenarios.
  *
- * Разделение, ради которого модуль существует отдельно от прогонов: у ответа
- * «что менять» два независимых источника разброса, и смешивать их нельзя.
+ * The split this module exists for, separate from the runs: the answer to
+ * "what to change" has two independent sources of spread that must not be mixed.
  *
- * 1. **Шум прогона** — стохастика DES. Лечится репликациями, падает как 1/√R,
- *    считается парными разностями на общих сидах (CRN, механика Ф24).
- * 2. **Неопределённость параметров** — сколько данных было в логе. От числа
- *    репликаций НЕ зависит вообще: хоть тысяча прогонов при λ̂=0.72 не расскажет,
- *    что истинная λ могла быть 0.98. Лечится только новыми замерами.
+ * 1. **Run noise** — DES stochasticity. Cured by replications, falls as 1/√R,
+ *    computed by paired differences on common seeds (CRN).
+ * 2. **Parameter uncertainty** — how much data the log had. It does NOT depend on the number
+ *    of replications at all: even a thousand runs at λ̂=0.72 will not tell
+ *    that the true λ could have been 0.98. Cured only by new measurements.
  *
- * Если сложить их в одну «погрешность», пользователь сделает ровно неверный
- * вывод: добавит репликаций, увидит, как «погрешность» падает, и решит, что стало
- * точнее — хотя доминирующая часть разброса не сдвинулась ни на доллар.
+ * If they are added into one "error", the user draws exactly the wrong
+ * conclusion: adds replications, sees the "error" fall and decides it got
+ * more precise — although the dominant part of the spread did not move by a dollar.
  *
- * ЧТО ЭТО НЕ ЕСТЬ: доверительная область. Сценарии одно-параметрические (движется
- * один параметр, остальные в точке), а `worst-corner` — угол, совместная
- * уверенность которого НИЖЕ 95%. Слово «вероятность» здесь не употребляется.
+ * WHAT THIS IS NOT: a confidence region. Scenarios are one-parameter (one
+ * parameter moves, the rest stay at the point), and `worst-corner` is a corner whose joint
+ * confidence is BELOW 95%. The word "probability" is not used here.
  */
 import type { Estimate } from '@ops/analytic';
 import { sourceRoute, type SandboxNet, type SandboxProvenance, type StationProvenance } from './sandbox.js';
 import { sameJournalNumber } from './origin.js';
 
 /**
- * Б-422: число в подписи сдвига — не больше `d` знаков после запятой и без хвоста нулей («λ 2.4 → 3.4», а не «→ 3.4000»);
- * то же округление, что было у `toFixed(d)`, — меняется только запись.
+ * A number in a shift label — at most `d` decimals and no trailing zeros ("λ 2.4 → 3.4", not "→ 3.4000");
+ * the same rounding as `toFixed(d)` — only the notation changes.
  */
 export function shiftNum(x: number, d: number): string {
   return Number.isFinite(x) ? String(Number(x.toFixed(d))) : String(x);
@@ -40,36 +40,36 @@ export type ScenarioId =
 export interface Scenario {
   id: ScenarioId;
   label: string;
-  /** сеть с подставленными параметрами сценария (структура НЕ меняется) */
+  /** network with the scenario's parameters substituted (the structure does NOT change) */
   net: SandboxNet;
-  /** что именно сдвинуто — для отчёта, чтобы вердикт можно было оспорить */
+  /** what exactly was shifted — for the report, so the verdict can be challenged */
   shifts: string[];
 }
 
 export interface ScenarioSet {
-  /** всегда непустой: первый элемент — `base` (точечные оценки) */
+  /** always non-empty: the first element is `base` (point estimates) */
   scenarios: Scenario[];
-  /** известно ли вообще, откуда числа */
+  /** whether it is known at all where the numbers come from */
   hasProvenance: boolean;
   /**
-   * Почему сценариев меньше, чем могло быть. Пустой список при `hasProvenance=false`
-   * недопустим: «не знаю» обязано быть сказано вслух.
+   * Why there are fewer scenarios than there could be. An empty list with `hasProvenance=false`
+   * is not allowed: "I do not know" must be said out loud.
    */
   notes: string[];
 }
 
 /**
- * Допуск сверки «число в сети ↔ число в замере».
+ * Tolerance for the "number in the network ↔ number in the measurement" check.
  *
- * `netFromEstimates` кладёт в сеть `sig4(value)` (4 значащих цифры), а в провенанс —
- * сырую оценку, поэтому точного равенства не бывает никогда. 1e-3 с запасом
- * покрывает округление (относительная ошибка sig4 ≤ 5e-4) и при этом ловит любую
- * осмысленную ручную правку.
+ * `netFromEstimates` puts `sig4(value)` (4 significant digits) into the network and the raw
+ * estimate into provenance, so exact equality never happens. 1e-3 covers
+ * the rounding with a margin (relative error of sig4 ≤ 5e-4) and still catches any
+ * meaningful manual edit.
  */
-// Б1 шаг 2: правило «то же число» — одно, в origin.ts (раньше здесь была своя копия)
+// the "same number" rule is a single one, in origin.ts
 const sameNumber = sameJournalNumber;
 
-/** Интервал пригоден, если он конечен и не вырожден. */
+/** An interval is usable if it is finite and non-degenerate. */
 function usableCi<T extends Estimate>(e: T | undefined): e is T {
   return (
     e !== undefined &&
@@ -94,15 +94,15 @@ function withStations(net: SandboxNet, patch: (id: string) => Partial<{ serviceM
 }
 
 /**
- * Сценарии из провенанса. Чистая функция: прогонов не делает, только собирает
- * варианты сети.
+ * Scenarios from provenance. Pure function: makes no runs, only assembles
+ * network variants.
  *
- * ГЛАВНАЯ ЧЕСТНОСТЬ ЗДЕСЬ — проверка на ручную правку. Провенанс живёт в сети и
- * переживает копии, поэтому пользователь мог поправить τ узла руками, а интервал
- * остался бы от замера — и артефакт двигал бы параметр вокруг числа, которого в
- * сети уже нет. Сверяем значение в сети со значением замера в момент
- * использования; расходится — интервал к этому параметру больше не относится,
- * и об этом пишется отдельная строка.
+ * THE KEY HONESTY CHECK HERE is the manual-edit check. Provenance lives in the network and
+ * survives copies, so the user could have edited a node's τ by hand while the interval
+ * stayed from the measurement — and the artefact would move the parameter around a number that is no longer
+ * in the network. We compare the value in the network with the measured value at the moment
+ * of use; if they differ, the interval no longer applies to this parameter,
+ * and a separate note says so.
  */
 export function buildScenarios(net: SandboxNet): ScenarioSet {
   const base: Scenario = { id: 'base', label: 'база (точечные оценки)', net, shifts: [] };
@@ -122,7 +122,7 @@ export function buildScenarios(net: SandboxNet): ScenarioSet {
   const byId = new Map<string, StationProvenance>();
   for (const p of prov.stations) byId.set(p.id, p);
 
-  /* ── λ входа ── */
+  /* ── arrival λ ── */
   const headId = sourceRoute(net);
   const headProv = byId.get(headId);
   let lambdaCi: { lo: number; hi: number } | null = null;
@@ -139,10 +139,10 @@ export function buildScenarios(net: SandboxNet): ScenarioSet {
     );
   } else if (lamEst.ci.lo <= 0) {
     /**
-     * Раньше сюда подставлялась сама база — и получался сценарий «λ 2.4 → 2.4»:
-     * отчёт одновременно писал «пропущен» и печатал строку сдвига, а на дубликат
-     * уходило (1+F) прогонов DES (ревью Ф41, M-11). Теперь сторона действительно
-     * пропускается, и остаётся только верхняя.
+     * Do not substitute the baseline itself here — that gave a scenario "λ 2.4 → 2.4":
+     * the report wrote "skipped" and printed a shift line at once, and the duplicate
+     * cost (1+F) DES runs. The side is really
+     * skipped, and only the upper one remains.
      */
     notes.push('Нижняя граница λ не положительна — сценарий «спрос слабее» НЕ строится (нулевой поток не моделируется), считается только верхняя граница.');
     lambdaCi = { lo: Number.NaN, hi: lamEst.ci.hi };
@@ -150,7 +150,7 @@ export function buildScenarios(net: SandboxNet): ScenarioSet {
     lambdaCi = { lo: lamEst.ci.lo, hi: lamEst.ci.hi };
   }
 
-  /* ── τ станций ── */
+  /* ── station τ ── */
   const tauShifts: StationShift[] = [];
   let tauEdited = 0;
   for (const st of net.stations) {
@@ -166,7 +166,7 @@ export function buildScenarios(net: SandboxNet): ScenarioSet {
     notes.push(`τ правлено вручную у ${tauEdited} узл(ов) — их интервалы в сценарии не входят.`);
   }
 
-  /* ── cv (обслуживания и входа) ── */
+  /* ── cv (service and arrival) ── */
   const cvShifts: StationShift[] = [];
   let cvEdited = 0;
   for (const st of net.stations) {
@@ -214,10 +214,10 @@ export function buildScenarios(net: SandboxNet): ScenarioSet {
     return withStations(net, (id) => (m.has(id) ? { serviceMean: m.get(id)![side] } : {}));
   };
   /**
-   * Ревью Ф41 (M-10): при нескольких узлах «τ на верхней границе» двигает τ у ВСЕХ
-   * сразу, то есть это K-мерный угол с совместной уверенностью ≈0.95^K (для K=3
-   * это 0.86), а подпись обещала одно-параметрический сдвиг. Плодить сценарий на
-   * каждый узел — умножать прогоны на число узлов; честнее назвать вещи именами.
+   * With several nodes "τ at the upper bound" moves τ of ALL of them
+   * at once, i.e. it is a K-dimensional corner with joint confidence ≈0.95^K (0.86 for
+   * K=3), not a one-parameter shift, and the label must say so. Creating a scenario per
+   * node would multiply the runs by the number of nodes; it is more honest to call things by their names.
    */
   const jointNote = (k: number): string =>
     k > 1 ? ` · сдвинуты ${k} узла(ов) СРАЗУ, совместная уверенность ниже 95%` : '';
@@ -252,10 +252,10 @@ export function buildScenarios(net: SandboxNet): ScenarioSet {
   }
 
   /**
-   * Пессимистичный угол. СОВМЕСТНАЯ уверенность здесь НИЖЕ 95%: это произведение
-   * границ независимых интервалов, а не 95%-область. Он нужен как ответ на вопрос
-   * «а если не повезёт во всём сразу», и обязан быть подписан именно так.
-   * Строится только когда сдвигается минимум два параметра — иначе он дубль.
+   * Pessimistic corner. The JOINT confidence here is BELOW 95%: it is a product
+   * of bounds of independent intervals, not a 95% region. It answers the question
+   * "what if we are unlucky in everything at once" and must be labelled exactly so.
+   * Built only when at least two parameters are shifted — otherwise it is a duplicate.
    */
   const cornerDirections = [lambdaCi ? 1 : 0, tauShifts.length > 0 ? 1 : 0, cvShifts.length > 0 || srcCv ? 1 : 0].reduce(
     (a, b) => a + b,
@@ -296,8 +296,8 @@ export function buildScenarios(net: SandboxNet): ScenarioSet {
 }
 
 /**
- * Подпись про природу разброса. Выносится сюда, а не в компонент: формулировка
- * — часть смысла, и она обязана быть одинаковой на экране и в выгрузке.
+ * Label about the nature of the spread. Kept here, not in the component: the wording
+ * is part of the meaning and must be identical on screen and in the export.
  */
 export function spreadDisclaimer(set: ScenarioSet): string {
   if (!set.hasProvenance) {

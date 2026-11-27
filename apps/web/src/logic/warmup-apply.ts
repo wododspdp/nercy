@@ -1,34 +1,34 @@
 /**
- * Ф51-Б2 (ревью): РЕШЕНИЕ КНОПКИ «применить прогрев» — чистой функцией.
+ * THE DECISION OF THE "apply warm-up" BUTTON — as a pure function.
  *
- * 🔴 Зачем вынесено из компонента. Ревьюер прогнал четыре мутации прямо по
- * разметке панели — «кнопка не сохраняет окно наблюдения» (то есть подпись с
- * ценой становится ложью), «кнопка активна, когда прогрев уже стоит», «кнопка
- * рисуется при NaN-рекомендации», «подпись называет чужое окно» — и ВСЕ ЧЕТЫРЕ
- * пережили полный набор из 3218 тестов: `RunLengthPanel.tsx` не исполнялся
- * ни одним замком. Решение, живущее в JSX, проверить нечем.
+ * Why it is moved out of the component. Four mutations were applied directly to
+ * the panel markup — "the button does not preserve the observation window" (i.e. the cost
+ * label becomes a lie), "the button is active when the warm-up is already set", "the button
+ * is drawn for a NaN recommendation", "the label names a different window" — and ALL FOUR
+ * survived the full suite of 3218 tests: `RunLengthPanel.tsx` was not executed
+ * by any lock. A decision living in JSX cannot be checked.
  *
- * Здесь только арифметика и правила предложения; рисование остаётся в панели.
+ * Only the arithmetic and the offering rules are here; drawing stays in the panel.
  */
 import type { WarmupDiagnosis } from './run-length.js';
 
 export interface WarmupApplyPlan {
-  /** предлагать ли применение вообще */
+  /** whether to offer applying at all */
   offered: boolean;
-  /** почему не предлагаем (пусто, когда предлагаем) */
+  /** why we do not offer (empty when we do) */
   refusal?: string;
-  /** рекомендация уже стоит в прогоне */
+  /** the recommendation is already set in the run */
   already: boolean;
-  /** что применить */
+  /** what to apply */
   warmup: number;
   horizon: number;
-  /** окно наблюдения, которое обязано уцелеть */
+  /** the observation window that must survive */
   observedWindow: number;
 }
 
 /**
- * @param diag результат диагностики (null — её не запускали)
- * @param current окно, стоящее в прогоне сейчас
+ * @param diag diagnostics result (null — it was not run)
+ * @param current the window currently set in the run
  */
 export function planWarmupApply(
   diag: WarmupDiagnosis | null,
@@ -47,12 +47,12 @@ export function planWarmupApply(
   if (diag === null) return none();
 
   /**
-   * 🔴 РЕВЬЮ: КНОПКА ПРЕДЛАГАЛА ЗАГЛУШКУ. При вердикте «на режим не вышла»
-   * `recommendedWarmup` — это ГОРИЗОНТ ПИЛОТА (`run-length.ts`: сигнальное
-   * «разгон длиннее всего, что я видел»), а не измерение. Гард смотрел только
-   * на `Number.isFinite`, поэтому число проходило: замер на λ=1.02 давал
-   * рекомендацию 24 000 — прогрев ×24 к дефолту и прогон вчетверо длиннее по
-   * совету диагностики, которая только что сказала, что ответа у неё нет.
+   * Do not offer a PLACEHOLDER. With the "did not reach steady state" verdict
+   * `recommendedWarmup` is the PILOT HORIZON (`run-length.ts`: a signal value meaning
+   * "the ramp-up is longer than anything I saw"), not a measurement. A guard that only
+   * checks `Number.isFinite` lets it through: a measurement at λ=1.02 gave
+   * a recommendation of 24 000 — a warm-up ×24 the default and a run four times longer on the
+   * advice of a diagnostic that had just said it had no answer.
    */
   if (diag.verdict === 'not-reached') {
     return none('диагностика не нашла выхода на режим — применять нечего:'
@@ -72,13 +72,13 @@ export function planWarmupApply(
     offered: true,
     already: warmup === current.warmup,
     warmup,
-    // окно наблюдения сохраняется: прогрев не должен молча съедать точность
+    // the observation window is preserved: the warm-up must not silently eat precision
     horizon: warmup + observedWindow,
     observedWindow,
   };
 }
 
-/** Подпись цены — ровно то, что произойдёт по нажатию. */
+/** Cost label — exactly what will happen on click. */
 export function warmupApplyLabel(plan: WarmupApplyPlan, current: { horizon: number }): string {
   if (!plan.offered) return plan.refusal ?? '';
   if (plan.already) return 'уже стоит в прогоне';

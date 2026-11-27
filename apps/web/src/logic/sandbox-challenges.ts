@@ -1,19 +1,19 @@
 /**
-  * Builder challenges: fixed demand + prices + SLO + budget;
-  * the player assembles a network from the builder's free primitives. The verdict comes ONLY
-  * from DES (@ops/core): R=hiddenSeeds hidden replications with λ jitter (reusing
-  * the HIDDEN semantics from logic/profiles.ts); seeds are deterministic and do NOT match
-  * an ordinary builder run — the network cannot be fitted to the seeds.
+ * Builder challenges: fixed demand + prices + SLO + budget;
+ * the player assembles a network from the builder's free primitives. The verdict comes ONLY
+ * from DES (@ops/core): R=hiddenSeeds hidden replications with λ jitter (reusing
+ * the HIDDEN semantics from logic/profiles.ts); seeds are deterministic and do NOT match
+ * an ordinary builder run — the network cannot be fitted to the seeds.
  *
-  * Anti-gaming (lessons "gameable ranking" / "oracle in the test"):
-  *  - λ/cv of the source are locked by the challenge; the verdict is computed from the challenge's demand,
-  *    NOT from the network's source (replacing λ in the network does not help);
-  *  - serviceMean/serviceCv of stations must match the "process roles"
-  *    from the narrative — otherwise the SLO is gamed via serviceMean→0;
-  *  - every role must be covered by the flow (Σ visit ratios of the role ≥ 1) —
-  *    a process stage cannot be dropped or bypassed with 0.001% of the flow;
-  *  - the narrative's rework physics (defect return) is added BY THE ENGINE on submission —
-  *    the player does not build the loop, but λ_eff grows and capacity must have headroom.
+ * Anti-gaming (lessons "gameable ranking" / "oracle in the test"):
+ *  - λ/cv of the source are locked by the challenge; the verdict is computed from the challenge's demand,
+ *    NOT from the network's source (replacing λ in the network does not help);
+ *  - serviceMean/serviceCv of stations must match the "process roles"
+ *    from the narrative — otherwise the SLO is gamed via serviceMean→0;
+ *  - every role must be covered by the flow (Σ visit ratios of the role ≥ 1) —
+ *    a process stage cannot be dropped or bypassed with 0.001% of the flow;
+ *  - the narrative's rework physics (defect return) is added BY THE ENGINE on submission —
+ *    the player does not build the loop, but λ_eff grows and capacity must have headroom.
  */
 import { simulate, hashSeed, type RunResult } from '@ops/core';
 import {
@@ -40,42 +40,42 @@ export interface ChallengeRole {
 export interface SandboxChallenge {
   id: string;
   title: string;
-    /** narrative of ≤6 lines ('\n' separator) — rendered to the player in full */
+  /** narrative of ≤6 lines ('\n' separator) — rendered to the player in full */
   narrative: string;
-    /** FIXED — the player does NOT change the source (the UI locks it, the verdict forces it) */
+  /** FIXED — the player does NOT change the source (the UI locks it, the verdict forces it) */
   demand: { lambda: number; cv: number };
   costs: ChallengeCosts;
   sloP95: number;
-    /** share of hidden replications with leadP95 ≤ sloP95 required to pass (0.9) */
+  /** share of hidden replications with leadP95 ≤ sloP95 required to pass (0.9) */
   passRate: number;
   budget: number;
-    /** number of hidden replications (100) */
+  /** number of hidden replications (100) */
   hiddenSeeds: number;
-    /** λ jitter across replications (±10%) */
+  /** λ jitter across replications (±10%) */
   lambdaJitter: number;
   hint?: string;
-    /** principle tag for the journal/profile */
+  /** principle tag for the journal/profile */
   principleTag: string;
-    /** process roles: every station of the network must match one of them */
+  /** process roles: every station of the network must match one of them */
   roles: ChallengeRole[];
   /**
-     * Defect physics from the narrative: on submission the engine splits EVERY edge into SINK:
-     * (1−reworkP) → SINK, reworkP → back to the same station (rework).
-     * The player does not build the loop — but λ_eff grows by a factor of 1/(1−reworkP).
+   * Defect physics from the narrative: on submission the engine splits EVERY edge into SINK:
+   * (1−reworkP) → SINK, reworkP → back to the same station (rework).
+   * The player does not build the loop — but λ_eff grows by a factor of 1/(1−reworkP).
    */
   reworkP?: number;
-    /** starting network of the challenge (role-compatible; known to fail the verdict) */
+  /** starting network of the challenge (role-compatible; known to fail the verdict) */
   start: SandboxNet;
   /**
-     * Servers per station — at most this many (a rule of the task, not of the engine). Default 16: the tasks were designed with
-     * a cap of 16, and "even 16 are not enough" is their point; without the rule c2 would be solved by one station with 28 people.
+   * Servers per station — at most this many (a rule of the task, not of the engine). Default 16: the tasks were designed with
+   * a cap of 16, and "even 16 are not enough" is their point; without the rule c2 would be solved by one station with 28 people.
    */
   maxServers?: number;
 }
 
 export interface ChallengeVerdict {
   passed: boolean;
-    /** share of replications with leadP95 ≤ sloP95 */
+  /** share of replications with leadP95 ≤ sloP95 */
   passRate: number;
   repsOk: number;
   R: number;
@@ -87,40 +87,40 @@ export interface ChallengeVerdict {
 /* ───────────────────────── Run constants ───────────────────────── */
 
 /**
-  * Seed of the hidden challenge run: deterministic, equal neither to the builder's default seed
-  * (42, which is also editable) nor to the trainer's HIDDEN (8 675 309) —
-  * an ordinary run does not reveal the scoring replications.
+ * Seed of the hidden challenge run: deterministic, equal neither to the builder's default seed
+ * (42, which is also editable) nor to the trainer's HIDDEN (8 675 309) —
+ * an ordinary run does not reveal the scoring replications.
  */
 export const CHALLENGE_SEED = 73_939_133;
 /** Default cap on servers in tasks (the engine supports up to 1000). */
 export const CHALLENGE_MAX_SERVERS = 16;
 
 /**
-  * Challenge run window.
+ * Challenge run window.
  *
-  * ⚠ This is NOT the HIDDEN window of the trainer, although an earlier comment
-  * claimed so. That was true only until HIDDEN was moved to
-  * a long window (2 000/32 000): since then challenge submission and trainer submission
-  * are computed on DIFFERENT windows.
-  * The window is kept short DELIBERATELY: the challenge is calibrated on it (the thresholds of its
-  * tasks were measured here), and changing it is separate work with recalibration, not
-  * a one-line edit.
+ * ⚠ This is NOT the HIDDEN window of the trainer, although an earlier comment
+ * claimed so. That was true only until HIDDEN was moved to
+ * a long window (2 000/32 000): since then challenge submission and trainer submission
+ * are computed on DIFFERENT windows.
+ * The window is kept short DELIBERATELY: the challenge is calibrated on it (the thresholds of its
+ * tasks were measured here), and changing it is separate work with recalibration, not
+ * a one-line edit.
  */
 export const CHALLENGE_RUN = { warmup: 1_000, horizon: 8_000 } as const;
 
 /**
-  * Event cap for a submission (R=100): above SANDBOX_EVENT_BUDGET because a submission
-  * is chunked by replication (~λ·horizon·(1+Σv) ≈ tens of thousands of events per chunk —
-  * the tab stays responsive), but an overall limit is still needed against minute-long runs.
+ * Event cap for a submission (R=100): above SANDBOX_EVENT_BUDGET because a submission
+ * is chunked by replication (~λ·horizon·(1+Σv) ≈ tens of thousands of events per chunk —
+ * the tab stays responsive), but an overall limit is still needed against minute-long runs.
  */
 export const CHALLENGE_EVENT_BUDGET = 4_000_000;
 
 /* ───────────────────────── Network cost ───────────────────────── */
 
 /**
-  * Network cost: Σ stations·perStation + Σ servers·perServer +
-  * Σ inputCap·perBufferSlot. An infinite buffer (inputCap=undefined) has NO price
-  * (task convention: ∞ cap = 0 buffer cost).
+ * Network cost: Σ stations·perStation + Σ servers·perServer +
+ * Σ inputCap·perBufferSlot. An infinite buffer (inputCap=undefined) has NO price
+ * (task convention: ∞ cap = 0 buffer cost).
  */
 export function networkCost(net: SandboxNet, costs: ChallengeCosts): number {
   let total = 0;
@@ -141,12 +141,12 @@ function roleOf(ch: SandboxChallenge, st: SandboxStation): ChallengeRole | undef
 }
 
 /**
-  * Whether SINK is reachable from the source entry if the stations in blocked are impassable.
-  * Role coverage is a GRAPH criterion: "every SRC→SINK path
-  * passes through a station of the role", i.e. removing the role's stations must cut off
-  * SINK. The former criterion (Σ visitRatios of the role ≥ 0.999) was gamed with a self-loop:
-  * SORT→{PROC .5, SINK .5}, PROC→{PROC .5, SINK .5} gives v(PROC)=1.0 while
-  * 50% of jobs go to SINK bypassing "Processing".
+ * Whether SINK is reachable from the source entry if the stations in blocked are impassable.
+ * Role coverage is a GRAPH criterion: "every SRC→SINK path
+ * passes through a station of the role", i.e. removing the role's stations must cut off
+ * SINK. The former criterion (Σ visitRatios of the role ≥ 0.999) was gamed with a self-loop:
+ * SORT→{PROC .5, SINK .5}, PROC→{PROC .5, SINK .5} gives v(PROC)=1.0 while
+ * 50% of jobs go to SINK bypassing "Processing".
  */
 function sinkReachableAvoiding(net: SandboxNet, blocked: ReadonlySet<string>): boolean {
   const route = sourceRoute(net);
@@ -168,9 +168,9 @@ function sinkReachableAvoiding(net: SandboxNet, blocked: ReadonlySet<string>): b
 }
 
 /**
-  * Mismatches between the network and the challenge (empty — ready to submit). Structural
-  * validity (Σprob, reachability…) is checked by validateSandbox — only the
-  * challenge-specific part is here. All requirements are rendered to the player in the UI.
+ * Mismatches between the network and the challenge (empty — ready to submit). Structural
+ * validity (Σprob, reachability…) is checked by validateSandbox — only the
+ * challenge-specific part is here. All requirements are rendered to the player in the UI.
  */
 export function challengeIssues(net: SandboxNet, ch: SandboxChallenge): string[] {
   const out: string[] = [];
@@ -189,8 +189,8 @@ export function challengeIssues(net: SandboxNet, ch: SandboxChallenge): string[]
       );
     }
   }
-    // role coverage: graph criterion (see sinkReachableAvoiding); Σ visitRatios
-    // is NO longer the coverage criterion (a self-loop inflated v)
+  // role coverage: graph criterion (see sinkReachableAvoiding); Σ visitRatios
+  // is NO longer the coverage criterion (a self-loop inflated v)
   for (const role of ch.roles) {
     const roleIds = new Set(net.stations.filter((st) => roleOf(ch, st) === role).map((s) => s.id));
     if (sinkReachableAvoiding(net, roleIds)) {
@@ -205,25 +205,25 @@ export function challengeIssues(net: SandboxNet, ch: SandboxChallenge): string[]
 /* ───────────────────────── Rework physics ───────────────────────── */
 
 /**
-  * Injects the defect physics (narrative): every edge → SINK with prob p is replaced by
-  * {SINK: p·(1−rw)} + {same station: p·rw}. Pure function (the input is not mutated);
-  * Σprob of the station is preserved. reworkP not set → the same network (the same object).
+ * Injects the defect physics (narrative): every edge → SINK with prob p is replaced by
+ * {SINK: p·(1−rw)} + {same station: p·rw}. Pure function (the input is not mutated);
+ * Σprob of the station is preserved. reworkP not set → the same network (the same object).
  */
 export function applyChallengePhysics(net: SandboxNet, ch: SandboxChallenge): SandboxNet {
   const rw = ch.reworkP ?? 0;
   if (rw <= 0) return net;
   /*
-     * The WHOLE network is copied and only station edges change. An earlier
-     * version returned ONLY `{source, stations}` and rebuilt edges as `{to, prob}`, so a
-     * submission was scored on a network the player had not built: `classes` and
-     * `retry` were lost, and with them `forks`/`joins`/`transits`/`resources`/`rules`.
-     * Measured on `c3-rework-margin` (same seed, the only difference being
-     * the surviving classes): FAST served 3283 vs 1591, ρ 0.228 vs 0.111,
-     * p95 2.941 vs 3.181 — and the verdict is decided by p95.
+   * The WHOLE network is copied and only station edges change. An earlier
+   * version returned ONLY `{source, stations}` and rebuilt edges as `{to, prob}`, so a
+   * submission was scored on a network the player had not built: `classes` and
+   * `retry` were lost, and with them `forks`/`joins`/`transits`/`resources`/`rules`.
+   * Measured on `c3-rework-margin` (same seed, the only difference being
+   * the surviving classes): FAST served 3283 vs 1591, ρ 0.228 vs 0.111,
+   * p95 2.941 vs 3.181 — and the verdict is decided by p95.
    *
-     * The merge key is the pair
-     * (target, who it is open to): "for urgent" and "for regular" have different routes
-     * and must not be folded into one edge.
+   * The merge key is the pair
+   * (target, who it is open to): "for urgent" and "for regular" have different routes
+   * and must not be folded into one edge.
    */
   const key = (to: string, classes?: string[]): string =>
     `${to} ${classes === undefined ? '*' : [...classes].sort().join(',')}`;
@@ -241,7 +241,7 @@ export function applyChallengePhysics(net: SandboxNet, ch: SandboxChallenge): Sa
       for (const e of st.out) {
         if (e.to === SANDBOX_SINK) {
           add(SANDBOX_SINK, e.prob * (1 - rw), e.classes);
-            // the return for rework is available to the same classes the edge was available to
+          // the return for rework is available to the same classes the edge was available to
           add(st.id, e.prob * rw, e.classes);
         } else {
           add(e.to, e.prob, e.classes);
@@ -261,9 +261,9 @@ export function challengeJitterFactor(r: number, jitter: number): number {
 }
 
 /**
-  * One hidden replication: rework physics + λ from the CHALLENGE's demand (not from the network —
-  * replacing the source cannot game it) with jitter. Seeding is as in replicate:
-  * simulate(cfg, {seed, replication: r}).
+ * One hidden replication: rework physics + λ from the CHALLENGE's demand (not from the network —
+ * replacing the source cannot game it) with jitter. Seeding is as in replicate:
+ * simulate(cfg, {seed, replication: r}).
  */
 export function challengeRep(net: SandboxNet, ch: SandboxChallenge, r: number): RunResult {
   const phys = applyChallengePhysics(net, ch);
@@ -275,20 +275,20 @@ export function challengeRep(net: SandboxNet, ch: SandboxChallenge, r: number): 
 }
 
 /**
-  * Flow conservation law (against the DROP CHEAT): the minimal share of demand
-  * a replication must RELEASE into SINK to count. inputCap=0
-  * silently dropped jobs at the entry (lost ones do not reach leadTimes → the p95 of
-  * the "survivors" is tiny), and all 4 challenges could be passed by cutting the flow:
-  * c1 passRate=1.00 with 45% losses, c2 with 52%, c3 with 49%, c4 with 46% (R=100).
-  * Threshold calibration on honest solutions (R=100): min TH/λ_r = 0.9695 (c2),
-  * max dropped = 0 → 0.93 does not choke honest ones (margin ~4 pp), while cheats give
-  * TH/λ_r ≈ 0.48–0.59 — far below the threshold.
+ * Flow conservation law (against the DROP CHEAT): the minimal share of demand
+ * a replication must RELEASE into SINK to count. inputCap=0
+ * silently dropped jobs at the entry (lost ones do not reach leadTimes → the p95 of
+ * the "survivors" is tiny), and all 4 challenges could be passed by cutting the flow:
+ * c1 passRate=1.00 with 45% losses, c2 with 52%, c3 with 49%, c4 with 46% (R=100).
+ * Threshold calibration on honest solutions (R=100): min TH/λ_r = 0.9695 (c2),
+ * max dropped = 0 → 0.93 does not choke honest ones (margin ~4 pp), while cheats give
+ * TH/λ_r ≈ 0.48–0.59 — far below the threshold.
  */
 export const CHALLENGE_TH_MIN = 0.93;
 
 /**
-  * Whether replication r counts: SLO on p95 AND dropped=0 AND throughput ≥
-  * CHALLENGE_TH_MIN·λ_r (λ_r — the demand of THIS replication with its jitter).
+ * Whether replication r counts: SLO on p95 AND dropped=0 AND throughput ≥
+ * CHALLENGE_TH_MIN·λ_r (λ_r — the demand of THIS replication with its jitter).
  */
 export function challengeRepOk(rep: RunResult, ch: SandboxChallenge, r: number): boolean {
   const lambdaR = ch.demand.lambda * challengeJitterFactor(r, ch.lambdaJitter);
@@ -296,9 +296,9 @@ export function challengeRepOk(rep: RunResult, ch: SandboxChallenge, r: number):
 }
 
 /**
-  * Verdict from ready replications: passRate ≥ ch.passRate AND cost ≤ budget.
-  * A replication counts ONLY with no lost jobs (challengeRepOk) — replications
-  * come in the order r=0..R−1 (index = replication number for the λ jitter).
+ * Verdict from ready replications: passRate ≥ ch.passRate AND cost ≤ budget.
+ * A replication counts ONLY with no lost jobs (challengeRepOk) — replications
+ * come in the order r=0..R−1 (index = replication number for the λ jitter).
  */
 export function challengeVerdictFromReps(net: SandboxNet, ch: SandboxChallenge, reps: RunResult[]): ChallengeVerdict {
   const repsOk = reps.filter((rep, r) => challengeRepOk(rep, ch, r)).length;
@@ -310,8 +310,8 @@ export function challengeVerdictFromReps(net: SandboxNet, ch: SandboxChallenge, 
 }
 
 /**
-  * Synchronous evaluation (tests/cross-checks): R defaults to hiddenSeeds; tests
-  * may lower it (seeds 0..R−1 are a prefix of the full run, not a different sample).
+ * Synchronous evaluation (tests/cross-checks): R defaults to hiddenSeeds; tests
+ * may lower it (seeds 0..R−1 are a prefix of the full run, not a different sample).
  */
 export function evaluateChallenge(net: SandboxNet, ch: SandboxChallenge, opts?: { R?: number }): ChallengeVerdict {
   const R = opts?.R ?? ch.hiddenSeeds;
@@ -323,7 +323,7 @@ export function evaluateChallenge(net: SandboxNet, ch: SandboxChallenge, opts?: 
 /* ───────────────────────── Journal ───────────────────────── */
 
 /** Journal entry for a submission (the recordPool pattern from store.ts). Written via
-  *  upsertJournalByTaskId (like the capstone): resubmissions do NOT multiply entries. */
+ *  upsertJournalByTaskId (like the capstone): resubmissions do NOT multiply entries. */
 export function challengeJournalEntry(ch: SandboxChallenge, v: ChallengeVerdict, ts: number): JournalEntry {
   return {
     taskId: `sandbox-${ch.id}`,
@@ -334,8 +334,8 @@ export function challengeJournalEntry(ch: SandboxChallenge, v: ChallengeVerdict,
     cost: v.cost,
     passRate: v.passRate,
     fails: 0,
-      // a challenge has NO diagnosis: v.passed must not be written here — it would distort
-      // the diagnostics profile; a neutral true, as in the capstone
+    // a challenge has NO diagnosis: v.passed must not be written here — it would distort
+    // the diagnostics profile; a neutral true, as in the capstone
     diagnosisCorrect: true,
     ts,
     mode: 'sandbox-challenge',

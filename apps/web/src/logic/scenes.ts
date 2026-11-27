@@ -1,18 +1,18 @@
 /**
-  * SCENES FROM A TEMPLATE. private reference case: 12 scene files
-  * (3 cities × 2 seasons × as-is/to-be) were assembled by a custom script. Here — one template
-  * network and axes; each scene is a combination of axis values, and an axis value is a list of number edits.
+ * SCENES FROM A TEMPLATE. Private reference case: 12 scene files
+ * (3 cities × 2 seasons × as-is/to-be) were assembled by a custom script. Here — one template
+ * network and axes; each scene is a combination of axis values, and an axis value is a list of number edits.
  *
  *   { "kind": "ops-scenes", "version": 1,
  *     "axes": [
-  *       { "name": "season", "values": { "peak": [], "off-season": [{ "scale": "source.lambda", "by": 0.33 }] } },
-  *       { "name": "variant", "values": { "as-is": [], "to-be": [{ "set": "SENIOR.serviceMean", "value": 0.1 }] } } ] }
+ *       { "name": "season", "values": { "peak": [], "off-season": [{ "scale": "source.lambda", "by": 0.33 }] } },
+ *       { "name": "variant", "values": { "as-is": [], "to-be": [{ "set": "SENIOR.serviceMean", "value": 0.1 }] } } ] }
  *
-  * Edits use the same paths as parameter marks (`S1.serviceMean`, `source.lambda`…); with a profile, λ
-  * is scaled together with the profile (`withParam`). Scene order is the Cartesian product
-  * in the order of axes and values (deterministic).
-  * ⚠ The order of axis values is the key order of the JSON object: JavaScript puts integer keys ("2", "10")
-  * first, ascending. If you need your own order, give the values non-numeric names.
+ * Edits use the same paths as parameter marks (`S1.serviceMean`, `source.lambda`…); with a profile, λ
+ * is scaled together with the profile (`withParam`). Scene order is the Cartesian product
+ * in the order of axes and values (deterministic).
+ * ⚠ The order of axis values is the key order of the JSON object: JavaScript puts integer keys ("2", "10")
+ * first, ascending. If you need your own order, give the values non-numeric names.
  */
 
 /** Cap on the number of scenes (100×100×100 would be 10⁶ runs in a row). */
@@ -59,8 +59,8 @@ function parseOp(op: unknown, where: string): SceneOp {
 }
 
 /**
-  * Number paths of THIS network that can be set or scaled (so the hint is not the same "S1.serviceMean…"
-  * for every network). Only existing numbers (`paramValue` is defined); order — steps, source, people.
+ * Number paths of THIS network that can be set or scaled (so the hint is not the same "S1.serviceMean…"
+ * for every network). Only existing numbers (`paramValue` is defined); order — steps, source, people.
  */
 export function netPaths(net: SandboxNet): string[] {
   const out: string[] = [];
@@ -70,7 +70,7 @@ export function netPaths(net: SandboxNet): string[] {
   }
   out.push('source.lambda', 'source.cv');
   for (const r of net.resources ?? []) out.push(`person.${r.id}.rate`);
-    // routes, resource places, patience are lever numbers too (present in the network — present in the hint)
+  // routes, resource places, patience are lever numbers too (present in the network — present in the hint)
   for (const t of net.transits ?? []) out.push(`${t.id}.meanTime`, `${t.id}.capacity`);
   for (const a of net.assets ?? []) out.push(`asset.${a.id}.capacity`);
   out.push('source.patienceMean');
@@ -88,7 +88,7 @@ export function netPathsHint(net: SandboxNet): string {
 export function applyOps(net: SandboxNet, ops: readonly SceneOp[], where = ''): SandboxNet {
   let n = net;
   for (const op of ops) {
-      // `{set, to}` instead of `{set, value}` used to silently set undefined — now rejected with the expected form
+    // `{set, to}` instead of `{set, value}` used to silently set undefined — now rejected with the expected form
     if (!('set' in op && typeof op.value === 'number' && Number.isFinite(op.value)) && !('scale' in op && typeof op.by === 'number' && op.by > 0)) {
       throw new Error(`${where}: правка ${JSON.stringify(op)} — ожидалось { "set": путь, "value": число } или { "scale": путь, "by": число > 0 }`);
     }
@@ -102,7 +102,7 @@ export function applyOps(net: SandboxNet, ops: readonly SceneOp[], where = ''): 
 
 /** All scenes: Cartesian product of the axes. A scene name is the values joined with " · ". */
 export function expandScenes(template: SandboxNet, set: SceneSet): Scene[] {
-    // the cap is checked BEFORE building the combinations (otherwise 10⁶ objects would be built just to refuse)
+  // the cap is checked BEFORE building the combinations (otherwise 10⁶ objects would be built just to refuse)
   const total = set.axes.reduce((n, a) => n * a.values.length, 1);
   if (total > MAX_SCENES) throw new Error(`набор сцен: ${total} сочетаний — больше потолка ${MAX_SCENES}; уменьшите оси`);
   let acc: Array<{ coords: Record<string, string>; ops: Array<{ where: string; ops: SceneOp[] }> }> = [{ coords: {}, ops: [] }];
@@ -112,7 +112,7 @@ export function expandScenes(template: SandboxNet, set: SceneSet): Scene[] {
       ops: [...c.ops, { where: `${ax.name}=${v.name}`, ops: v.ops }],
     })));
   }
-    // names are joined with " · " — a name collision (values containing " · ") is a refusal, not two rows with the same name
+  // names are joined with " · " — a name collision (values containing " · ") is a refusal, not two rows with the same name
   const names = acc.map((c) => set.axes.map((a) => c.coords[a.name]).join(' · '));
   const dup = names.find((n, i) => names.indexOf(n) !== i);
   if (dup !== undefined) throw new Error(`набор сцен: имя сцены «${dup}» повторяется — уберите « · » из имён значений`);

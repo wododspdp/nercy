@@ -1,10 +1,10 @@
 /**
- * Фаза 5 «Рамка и версии» (§3б плана): снимок модели, тонкий граф коммитов,
- * смысловой диф. Решение владельца 22 — версии «минимум в приложении»: одна
- * ветка «Факт» (main) на систему, метки с периодом данных, откат новым коммитом.
- * Ветки-гипотезы и слияние — позже (фаза 11, «Факт/Гипотеза/План = версии»).
+ * "Frame and versions": model snapshot, thin commit graph,
+ * semantic diff. Versions are "minimal, in-app": one
+ * "Fact" branch (main) per system, marks with the data period, rollback by a new commit.
+ * Hypothesis branches and merging come later ("Fact/Hypothesis/Plan = versions").
  *
- * Всё здесь — чистые функции: запись в Dexie и стор — `db.ts`, `sandbox-store.ts`.
+ * Everything here is pure functions: writing to Dexie and the store is in `db.ts`, `sandbox-store.ts`.
  */
 import { canonicalJson, hashNetwork } from '@ops/core';
 import type { SandboxNet, SandboxEdge } from './sandbox.js';
@@ -14,13 +14,13 @@ import { valuesForSystem, parseKeyFor } from './layers/values.js';
 import type { VarDef } from './vars/types.js';
 import { buildModel, computeAll, inputsOf, displayOf } from './vars/engine.js';
 
-/** Нейтральная система внутри снимка: значения не привязаны к имени сети. */
+/** Neutral system inside a snapshot: values are not tied to the network's name. */
 export const SNAPSHOT_SYSTEM = '@snapshot';
 
 /**
- * Снимок модели v1: сеть (с ключами рёбер и счётчиками), каталог переменных,
- * значения системы (все пространства — слои и переменные), место под правила и
- * объекты (фаза 6/7). Раскладка холста — НЕ часть модели: живёт отдельно.
+ * Model snapshot v1: network (with edge keys and counters), variable catalogue,
+ * system values (all namespaces — layers and variables), room for rules and
+ * objects. Canvas layout is NOT part of the model: it lives separately.
  */
 export interface ModelSnapshot {
   v: 1;
@@ -37,22 +37,22 @@ export function takeSnapshot(s: {
   layerValues: LayerValues;
   systemId: string;
 }): ModelSnapshot {
-  // копия через JSON-круг НЕ годится: Infinity → null. structuredClone — без потерь
+  // a copy via a JSON round-trip will NOT do: Infinity → null. structuredClone is lossless
   const net = structuredClone(s.net);
   const variables = structuredClone([...s.variables]).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const values = rekeySystem(structuredClone(valuesForSystem(s.layerValues, s.systemId)), s.systemId, SNAPSHOT_SYSTEM);
   return { v: 1, net, variables, values, rules: [], objects: [] };
 }
 
-/** Значения снимка под именем системы `systemId`. */
+/** Snapshot values under the system name `systemId`. */
 export function snapshotValues(snap: ModelSnapshot, systemId: string): LayerValues {
   return rekeySystem(structuredClone(snap.values), SNAPSHOT_SYSTEM, systemId);
 }
 
 /**
- * Хэш снимка = адрес в хранилище. Числа, которые JSON не несёт (Infinity, NaN),
- * кодируются явно: иначе `canonicalJson` сделал бы из них null, и снимки с
- * «буфер ∞» и «буфер не задан» получили бы один адрес.
+ * Snapshot hash = address in storage. Numbers JSON cannot carry (Infinity, NaN)
+ * are encoded explicitly: otherwise `canonicalJson` would turn them into null, and snapshots with
+ * "buffer ∞" and "buffer not set" would get the same address.
  */
 export function snapshotHash(snap: ModelSnapshot): string {
   return hashNetwork(tagNonFinite(snap));
@@ -65,27 +65,27 @@ function tagNonFinite(x: unknown): unknown {
   return Object.fromEntries(Object.entries(x as Record<string, unknown>).map(([k, v]) => [k, tagNonFinite(v)]));
 }
 
-/** Канонический вид снимка — для сверки «снимок → восстановление → снимок». */
+/** Canonical form of a snapshot — for the "snapshot → restore → snapshot" check. */
 export function snapshotCanonical(snap: ModelSnapshot): string {
   return canonicalJson(tagNonFinite(snap));
 }
 
-/* ───────────────────────── граф коммитов ───────────────────────── */
+/* ───────────────────────── commit graph ───────────────────────── */
 
 export const MAIN_BRANCH = 'Факт';
 
 export interface VersionCommit {
-  /** хэш содержимого коммита (родители, снимок, система, зачем, время) */
+  /** hash of the commit's content (parents, snapshot, system, why, time) */
   id: string;
   systemId: string;
   parents: string[];
   snapshot: string;
-  /** «зачем» — пишет человек при «💾»; пусто — громко видно в журнале */
+  /** "why" — written by a person on "💾"; empty — loudly visible in the log */
   why: string;
-  /** «что» — короткая сводка смыслового дифа от родителя (считается при коммите) */
+  /** "what" — short summary of the semantic diff from the parent (computed at commit) */
   what: string;
   ts: number;
-  /** коммит-откат: к какому коммиту вернули */
+  /** revert commit: which commit was restored */
   revertOf?: string;
 }
 
@@ -96,7 +96,7 @@ export interface VersionRef {
   kind: 'branch' | 'tag';
   name: string;
   commit: string;
-  /** метка снимка: период данных, по которым он собран (ISO-даты) */
+  /** snapshot mark: the period of the data it was built from (ISO dates) */
   period?: { from: string; to: string };
   note?: string;
 }
@@ -107,7 +107,7 @@ export function makeCommit(c: Omit<VersionCommit, 'id'>): VersionCommit {
   return { ...c, id: hashNetwork({ ...c, parents: [...c.parents] }) };
 }
 
-/** Журнал ветки: от головы по первым родителям, новые сверху. Цикл/дыра — громкая ошибка. */
+/** Branch log: from the head along first parents, newest first. A cycle/gap is a loud error. */
 export function commitLog(commits: readonly VersionCommit[], head: string | undefined): VersionCommit[] {
   const r = commitLogReport(commits, head);
   if (r.broken !== null) throw new Error(r.broken);
@@ -115,8 +115,8 @@ export function commitLog(commits: readonly VersionCommit[], head: string | unde
 }
 
 /**
- * «Всё или ничего» → локально (01.10): журнал ДО дыры/цикла + причина обрыва (громко на экране), а не пустой экран
- * с ошибкой вместо всей истории.
+ * Not "all or nothing" but local: the log UP TO the gap/cycle + the reason it broke off (loud on screen), instead of an empty screen
+ * with an error in place of the whole history.
  */
 export function commitLogReport(commits: readonly VersionCommit[], head: string | undefined): { log: VersionCommit[]; broken: string | null } {
   const byId = new Map(commits.map((c) => [c.id, c]));
@@ -134,7 +134,7 @@ export function commitLogReport(commits: readonly VersionCommit[], head: string 
   return { log: out, broken: null };
 }
 
-/* ───────────────────────── смысловой диф ───────────────────────── */
+/* ───────────────────────── semantic diff ───────────────────────── */
 
 export interface FieldChange { id: string; field: string; from: unknown; to: unknown }
 
@@ -144,22 +144,22 @@ export interface SemanticDiff {
   source: FieldChange[];
   people: { added: string[]; removed: string[]; changed: FieldChange[] };
   /**
-   * Всё остальное в сети и снимке — правила «верёвки», происхождение, объекты
-   * ядра и любое будущее поле (ревью Ф5, HIGH-1: диф их не видел и писал «без
-   * изменений»). Новое поле попадает сюда само, без правки дифа.
+   * Everything else in the network and the snapshot — "rope" rules, provenance, core
+   * objects and any future field (otherwise the diff would not see them and would report "no
+   * changes"). A new field lands here by itself, without changing the diff.
    */
   other: FieldChange[];
   variables: { added: string[]; removed: string[]; changed: FieldChange[] };
   values: FieldChange[];
-  /** сдвиг вычисленных значений переменных (ключевые цифры модели), «переменная@цель» */
+  /** shift of computed variable values (the model's key figures), "variable@target" */
   figures: FieldChange[];
-  /** ничего, кроме служебных счётчиков, не изменилось */
+  /** nothing but service counters changed */
   empty: boolean;
 }
 
 type Holder = { id: string; out: SandboxEdge[] };
 
-/** id ребра в дифе: ключ, а у сети без ключей — «откуда→куда#n» (n — номер среди параллельных). */
+/** edge id in the diff: the key, or for a network without keys — "from→to#n" (n — index among parallel edges). */
 function edgesById(net: SandboxNet): Map<string, { from: string; e: SandboxEdge }> {
   const out = new Map<string, { from: string; e: SandboxEdge }>();
   const holders: Holder[] = [...net.stations, ...(net.transits ?? []), ...(net.joins ?? [])];
@@ -209,8 +209,8 @@ function computedFigures(snap: ModelSnapshot): Map<string, number | string> {
   const model = buildModel(snap.variables, snap.net);
   const res = computeAll(model, inputsOf(snap.values, SNAPSHOT_SYSTEM));
   const out = new Map<string, number | string>();
-  // ревью утра 29.09: цифры — в единице паспорта (displayOf), а не в каноне: 100 ₾/мес
-  // показывались как 0.136986301369863 (₾/ч с хвостом)
+  // figures are shown in the passport unit (displayOf), not the canonical one: otherwise 100 ₾/month
+  // would show as 0.136986301369863 (₾/h with a tail)
   for (const k of res.keys()) {
     const c = displayOf(model, k, res);
     out.set(k, c.ok ? c.value : `ошибка: ${c.error.code}`);
@@ -219,9 +219,9 @@ function computedFigures(snap: ModelSnapshot): Map<string, number | string> {
 }
 
 /**
- * Смысловой диф двух снимков: какие узлы, рёбра, люди, переменные, значения
- * изменились (было → стало) и как сдвинулись вычисленные цифры переменных.
- * Раскладка холста в снимок не входит — «сдвинул узел» дифа не даёт.
+ * Semantic diff of two snapshots: which nodes, edges, people, variables, values
+ * changed (was → now) and how the computed variable figures shifted.
+ * Canvas layout is not part of a snapshot — "moved a node" produces no diff.
  */
 export function semanticDiff(a: ModelSnapshot, b: ModelSnapshot): SemanticDiff {
   const nodes = mapDiff(nodesById(a.net), nodesById(b.net), (x) => x);
@@ -250,7 +250,7 @@ export function semanticDiff(a: ModelSnapshot, b: ModelSnapshot): SemanticDiff {
   for (const k of [...new Set([...ca.keys(), ...cb.keys()])].sort()) {
     if (!same(ca.get(k), cb.get(k))) figures.push({ id: k, field: 'значение', from: ca.get(k), to: cb.get(k) });
   }
-  // служебное и разобранное выше — мимо; прочее сравнивается целиком по полю
+  // service fields and those handled above are skipped; the rest is compared whole, field by field
   const HANDLED = ['stations', 'transits', 'forks', 'joins', 'resources', 'source', 'business', 'idSeq', 'edgeSeq', 'personSeq'];
   const rest = (n: SandboxNet): Record<string, unknown> =>
     Object.fromEntries(Object.entries(n).filter(([k]) => !HANDLED.includes(k)));
@@ -266,7 +266,7 @@ export function semanticDiff(a: ModelSnapshot, b: ModelSnapshot): SemanticDiff {
   return { nodes, edges, source, people, other, variables, values, figures, empty };
 }
 
-/** Одна строка «что изменилось» — для журнала. */
+/** One "what changed" line — for the log. */
 export function diffSummary(d: SemanticDiff): string {
   if (d.empty) return 'без изменений модели';
   const parts: string[] = [];

@@ -1,22 +1,22 @@
 /**
-  * VARIANT SEARCH WITH A GATE (`ops search`).
+ * VARIANT SEARCH WITH A GATE (`ops search`).
  *
-  * `ops optimize` enumerates lever combinations and names "the best"; it does not ask whether the model can be trusted. Here —
-  * the same enumeration (levers `net.levers`: hiring, shifts, dispatch rules, agent, standardisation — anything expressed as a lever),
-  * but the output is split into "recommended" and "hypothesis" by a GATE in code:
+ * `ops optimize` enumerates lever combinations and names "the best"; it does not ask whether the model can be trusted. Here —
+ * the same enumeration (levers `net.levers`: hiring, shifts, dispatch rules, agent, standardisation — anything expressed as a lever),
+ * but the output is split into "recommended" and "hypothesis" by a GATE in code:
  *
-  *   1. screening (`screenLevers`): every combination within budget — on ONE seed with the baseline (common random numbers); each gets
-  *      a paired difference from the baseline with its 95 % CI, loss share (jobs that left are a loss, not "fast service"), SLO; what does not fit
-  *      into the event budget is "not checked" with a reason;
-  *   2. finalists — rerun with an honest `ops compare` on a NEW seed (selecting by screening and evaluating on the same numbers would inflate
-  *      the gain — the winner's curse): materiality threshold, accounting for jobs that left, verdict flip over assumption ranges;
-  *   3. input influence (`influenceOf`): every live number of the model moved by ±`influenceRel` — how much the leader's gain
-  *      shifts (paired difference "leader − baseline"). Weight of a number = |shift|; measured share = Σ weights of measured / Σ weights;
-  *   4. gate (`searchGate`): backtest passed (share of matches ≥ threshold, on the hold-out part) AND measured share ≥ threshold
-  *      from the config (`contract/search-gate.json`). Otherwise — "hypotheses", without the word "recommended";
-  *   5. a variant whose verdict flips within the range of an unmeasured number is "on assumption X", not a recommendation.
+ *   1. screening (`screenLevers`): every combination within budget — on ONE seed with the baseline (common random numbers); each gets
+ *      a paired difference from the baseline with its 95 % CI, loss share (jobs that left are a loss, not "fast service"), SLO; what does not fit
+ *      into the event budget is "not checked" with a reason;
+ *   2. finalists — rerun with an honest `ops compare` on a NEW seed (selecting by screening and evaluating on the same numbers would inflate
+ *      the gain — the winner's curse): materiality threshold, accounting for jobs that left, verdict flip over assumption ranges;
+ *   3. input influence (`influenceOf`): every live number of the model moved by ±`influenceRel` — how much the leader's gain
+ *      shifts (paired difference "leader − baseline"). Weight of a number = |shift|; measured share = Σ weights of measured / Σ weights;
+ *   4. gate (`searchGate`): backtest passed (share of matches ≥ threshold, on the hold-out part) AND measured share ≥ threshold
+ *      from the config (`contract/search-gate.json`). Otherwise — "hypotheses", without the word "recommended";
+ *   5. a variant whose verdict flips within the range of an unmeasured number is "on assumption X", not a recommendation.
  *
-  * Everything is deterministic in the seed. No LLM computes anything here.
+ * Everything is deterministic in the seed. No LLM computes anything here.
  */
 import { confidenceIntervalT } from '@ops/analytic';
 import { replicate, type RunResult } from '@ops/core';
@@ -35,15 +35,15 @@ import { cmpCode } from './cmp.js'; // deterministic comparison
 /* ── gate config ──────────────────────────────────────────────────────── */
 
 export interface SearchGateConfig {
-    /** share of measured inputs (weighted by influence on the conclusion), 0…1 */
+  /** share of measured inputs (weighted by influence on the conclusion), 0…1 */
   minMeasuredShare: number;
-    /** minRows — a backtest with fewer checked indicators does not count (one match is not a model check) */
+  /** minRows — a backtest with fewer checked indicators does not count (one match is not a model check) */
   backtest: { minScore: number; minRows: number; requireHoldout: boolean };
-    /** relative shift of a number for the influence weight (shares stay within 0…1, people — ±1 and more) */
+  /** relative shift of a number for the influence weight (shares stay within 0…1, people — ±1 and more) */
   influenceRel: number;
   influenceR: number;
   screenR: number;
-    /** more combinations within budget than this — greedy search instead of full enumeration */
+  /** more combinations within budget than this — greedy search instead of full enumeration */
   maxFullCombos: number;
   finalists: number;
   eventBudget: { screen: number; influence: number };
@@ -65,7 +65,7 @@ export function parseGateConfig(raw: unknown): SearchGateConfig | { error: strin
   const bt = o['backtest'] as Record<string, unknown> | undefined;
   const eb = o['eventBudget'] as Record<string, unknown> | undefined;
   const bad: string[] = [];
-    // the threshold must not be below GATE_FLOOR — otherwise the gate is bypassed with a custom config (0 — always "recommended")
+  // the threshold must not be below GATE_FLOOR — otherwise the gate is bypassed with a custom config (0 — always "recommended")
   if (!(num01(o['minMeasuredShare']) && o['minMeasuredShare'] >= GATE_FLOOR)) bad.push(`minMeasuredShare (${GATE_FLOOR}…1)`);
   if (bt === undefined || !(num01(bt['minScore']) && bt['minScore'] >= GATE_FLOOR) || !posInt(bt['minRows']) || typeof bt['requireHoldout'] !== 'boolean') bad.push(`backtest.minScore (${GATE_FLOOR}…1), backtest.minRows (целое ≥ 1), backtest.requireHoldout (true/false)`);
   if (!(typeof o['influenceRel'] === 'number' && o['influenceRel'] > 0 && o['influenceRel'] < 1)) bad.push('influenceRel (0…1)');
@@ -117,12 +117,12 @@ export interface ScreenRow {
   levers: string[];
   cost: number;
   mean: number;
-    /** paired difference from the baseline (common seed), 95 % CI */
+  /** paired difference from the baseline (common seed), 95 % CI */
   diff: number; diffLo: number; diffHi: number;
-    /** gain in the "better" direction: −diff for time, +diff for flow/profit */
+  /** gain in the "better" direction: −diff for time, +diff for flow/profit */
   gain: number;
   deltaPct: number | null;
-    /** loss share (rejected + DLQ + left) and its difference from the baseline — jobs that left are visible next to the gain */
+  /** loss share (rejected + DLQ + left) and its difference from the baseline — jobs that left are visible next to the gain */
   lossShare: number; lossDiff: number; lossDiffLo: number; lossDiffHi: number;
   slo?: SloBand;
   pareto: boolean;
@@ -138,7 +138,7 @@ export interface ScreenReport {
   base: { mean: number; lo: number; hi: number; lossShare: number; slo?: SloBand };
   rows: ScreenRow[];
   search: 'полный перебор' | 'жадный';
-    /** combinations within budget (full enumeration) / computed */
+  /** combinations within budget (full enumeration) / computed */
   planned: number;
   evals: number;
   events: { budget: number; spent: number };
@@ -254,8 +254,8 @@ export function screenLevers(net: SandboxNet, cfg: ScreenCfg): ScreenReport | { 
 }
 
 /**
-  * Finalists: usable ones (SLO held, computed) with a screening gain > 0, best by gain (on ties — the cheaper one).
-  * A gain within screening noise also goes to the final: the honest comparison on a new seed decides.
+ * Finalists: usable ones (SLO held, computed) with a screening gain > 0, best by gain (on ties — the cheaper one).
+ * A gain within screening noise also goes to the final: the honest comparison on a new seed decides.
  */
 export function pickFinalists(rep: ScreenReport, k: number): ScreenRow[] {
   return rep.rows.filter((r) => (r.slo === undefined || r.slo.ok) && r.gain > 0)
@@ -270,17 +270,17 @@ export type InfluenceExcludeKind = 'dead' | 'structural' | 'metric' | 'unmovable
 export interface InfluenceItem {
   path: string;
   value: number;
-    /** a measurement, or confirmed by the journal */
+  /** a measurement, or confirmed by the journal */
   measured: boolean;
   tag: string | null;
   lo: number;
   hi: number;
-    /** the leader's gain (variant − baseline) at the edges */
+  /** the leader's gain (variant − baseline) at the edges */
   diffLo: number;
   diffHi: number;
-    /** |diffHi − diffLo| — how much the number moves the conclusion (metric units) */
+  /** |diffHi − diffLo| — how much the number moves the conclusion (metric units) */
   weight: number;
-    /** share of the weight in the total */
+  /** share of the weight in the total */
   share: number;
 }
 
@@ -291,9 +291,9 @@ export interface InfluenceReport {
   seed: number;
   items: InfluenceItem[];
   excluded: Array<{ path: string; kind: InfluenceExcludeKind; why: string; measured: boolean }>;
-    /** Σ weights of measured / Σ weights; null — no number moves the conclusion (or nothing was computed) */
+  /** Σ weights of measured / Σ weights; null — no number moves the conclusion (or nothing was computed) */
   measuredShare: number | null;
-    /** the event budget ran out: unmeasured numbers left uncomputed get the largest weight (a lower bound on the measured share) */
+  /** the event budget ran out: unmeasured numbers left uncomputed get the largest weight (a lower bound on the measured share) */
   partial?: { notCounted: number; assumedWeight: number };
   events: { budget: number; spent: number };
   method: string;
@@ -310,9 +310,9 @@ export const isMeasured = (net: SandboxNet, path: string): boolean => originOf(n
 export interface InfluenceCfg extends RunCfg { rel: number; eventBudget: number }
 
 /**
-  * Weight of a number = how much the leader's gain shifts when the number moves by ±rel (the same for measured and unmeasured: the weight is
-  * about influence on the conclusion, not about how well the number is known). Edges are set the same way as for the verdict flip (`applyEdge`):
-  * in the baseline — the number itself; in a variant that moved it on its own — relatively.
+ * Weight of a number = how much the leader's gain shifts when the number moves by ±rel (the same for measured and unmeasured: the weight is
+ * about influence on the conclusion, not about how well the number is known). Edges are set the same way as for the verdict flip (`applyEdge`):
+ * in the baseline — the number itself; in a variant that moved it on its own — relatively.
  */
 export function influenceOf(base: SandboxNet, leader: SandboxNet, leaderIds: string[], cfg: InfluenceCfg): InfluenceReport {
   const excluded: InfluenceReport['excluded'] = [];
@@ -358,8 +358,8 @@ export function influenceOf(base: SandboxNet, leader: SandboxNet, leaderIds: str
     raw.push({ path, value, measured, tag: originOf(base, path).tag ?? null, lo, hi, diffLo: diffs[0]!, diffHi: diffs[1]!, weight: Math.abs(diffs[1]! - diffs[0]!) });
   }
   const maxW = raw.reduce((a, x) => Math.max(a, x.weight), 0);
-    // an unmeasured number whose edge cannot be computed (0, edge failure, NaN) or that was not reached has unknown influence;
-    // it gets the largest weight (a lower bound on the measured share) instead of being dropped from the denominator
+  // an unmeasured number whose edge cannot be computed (0, edge failure, NaN) or that was not reached has unknown influence;
+  // it gets the largest weight (a lower bound on the measured share) instead of being dropped from the denominator
   for (const e of excluded) if (e.kind === 'unmovable' && !e.measured) skipped.push({ path: e.path, measured: false });
   const unmeasuredSkipped = skipped.filter((s) => !s.measured).length;
   const assumedWeight = unmeasuredSkipped * maxW;
@@ -381,12 +381,12 @@ export interface BacktestEvidence { verdict: string; score: number; matched: num
 
 export interface GateResult {
   passed: boolean;
-    /** why it did not pass (empty — passed) */
+  /** why it did not pass (empty — passed) */
   reasons: string[];
   threshold: { minMeasuredShare: number; minScore: number; requireHoldout: boolean } | null;
   backtest: (BacktestEvidence & { ok: boolean }) | null;
   measuredShare: number | null;
-    /** the heaviest unmeasured numbers — what to measure for the gate to open */
+  /** the heaviest unmeasured numbers — what to measure for the gate to open */
   heaviestUnmeasured: Array<{ path: string; share: number }>;
 }
 
@@ -430,16 +430,16 @@ export interface FinalInput {
   levers: string[];
   cost: number;
   label: string;
-    /** compare verdict with the materiality threshold and (for metrics over those who made it) accounting for jobs that left */
+  /** compare verdict with the materiality threshold and (for metrics over those who made it) accounting for jobs that left */
   verdict: string;
   mean: number; diff: number; ciLo: number; ciHi: number;
-    /** verdict flip of this variant over the ranges (one at a time and in pairs) */
+  /** verdict flip of this variant over the ranges (one at a time and in pairs) */
   flips: FinalFlip[];
-    /** all ranges at once: holds in `held` out of `valid` */
+  /** all ranges at once: holds in `held` out of `valid` */
   share?: { held: number; valid: number };
-    /** numbers of the flip set whose edge was not checked (with a reason) — robustness to them is not proven */
+  /** numbers of the flip set whose edge was not checked (with a reason) — robustness to them is not proven */
   notChecked?: string[];
-    /** what was checked, in words (for "holds") */
+  /** what was checked, in words (for "holds") */
   checked?: string;
 }
 
@@ -448,8 +448,8 @@ export interface FinalRow extends FinalInput { status: FinalStatus; why: string 
 const flipWord = (f: FinalFlip): string => (f.measured ? `на точности замера ${f.paths.join(' и ')}` : `на допущении ${f.paths.join(' и ')}`);
 
 /**
-  * `better` with no flip over the ranges is a candidate. Gate passed: the best candidate by gain is `recommended`, the others are
-  * `alternative`; not passed — all candidates are `hypothesis`. A flip within a range is `on-assumption` whatever the gate.
+ * `better` with no flip over the ranges is a candidate. Gate passed: the best candidate by gain is `recommended`, the others are
+ * `alternative`; not passed — all candidates are `hypothesis`. A flip within a range is `on-assumption` whatever the gate.
  */
 export function classifyFinal(rows: readonly FinalInput[], gatePassed: boolean, lowerIsBetter: boolean): FinalRow[] {
   const sign = lowerIsBetter ? -1 : 1;
