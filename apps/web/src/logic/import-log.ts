@@ -1,36 +1,36 @@
 /**
- * Ф40 — разбор ЧУЖОГО лога: CSV пользователя → записи о заявках.
+ * Parsing of a FOREIGN log: the user's CSV → job records.
  *
- * Чистые функции, без DOM (симметрично `export-run.ts`, который CSV пишет).
+ * Pure functions, no DOM (symmetric to `export-run.ts`, which writes CSV).
  *
- * Главное правило модуля куплено чужой кровью (реестр правил, a cash-reconciliation case):
- * НЕРАСПОЗНАННОЕ НЕ ОТБРАСЫВАЕТСЯ МОЛЧА. Там `continue` на строке без поля тихо
- * стирал ₾27 бухгалтера, а зелёный тест «мусор и шапки не считаются» документировал
- * эту потерю как правильное поведение. Здесь всё, что не разобралось, возвращается
- * вторым списком с номером строки и причиной, и сумма обязана сходиться:
- *   `records.length + unrecognized.length === всего строк данных`.
+ * The main rule of this module was learned the hard way (a cash-reconciliation case):
+ * WHAT IS NOT RECOGNIZED IS NEVER DROPPED SILENTLY. There a `continue` on a row without a
+ * field quietly erased ₾27 of an accountant's money, and a green test "junk and headers are
+ * not counted" documented that loss as correct behaviour. Here everything that failed to
+ * parse is returned as a second list with the row number and the reason, and the sum must add up:
+ *   `records.length + unrecognized.length === total data rows`.
  *
- * Второе правило оттуда же: НЕ ОБНУЛЯТЬ при неудачном парсе. `Number('27 ₾')` → NaN,
- * а NaN, приведённый к нулю, — хуже удаления: строка на месте, значение врёт, и
- * заметить это нельзя.
+ * The second rule from the same case: DO NOT ZERO OUT on a failed parse. `Number('27 ₾')` → NaN,
+ * and a NaN coerced to zero is worse than a deletion: the row is in place, the value lies, and
+ * nobody can notice.
  */
 
 /**
- * Больше — почти наверняка не лог обработки заявок, а что-то не то.
+ * Anything larger is almost certainly not a job-processing log but something else.
  *
- * ⚠ Имя говорит «байты», а `parseLog` меряет ДЛИНУ СТРОКИ (единицы UTF-16).
- * Для кириллицы это одно и то же число, для эмодзи — вдвое больше байт.
- * Точность здесь не нужна: это предохранитель от «уронил не тот файл», а не
- * учёт квоты. Важнее, что размер ФАЙЛА проверяется ДО чтения — см.
- * `checkFileSize`: лимит внутри `parseLog` срабатывает уже после того, как
- * файл целиком лежит в памяти, то есть после того, чего он должен не допустить.
+ * ⚠ The name says "bytes", but `parseLog` measures STRING LENGTH (UTF-16 units).
+ * For Cyrillic that is the same number, for emoji it is twice as many bytes.
+ * Precision is not needed here: this is a fuse against "dropped the wrong file", not
+ * quota accounting. What matters more is that the FILE size is checked BEFORE reading — see
+ * `checkFileSize`: the limit inside `parseLog` fires only after the whole file is in
+ * memory, i.e. after the very thing it is supposed to prevent.
  */
 export const MAX_INPUT_BYTES = 20 * 1024 * 1024;
 
 /**
- * Предварительная проверка ПЕРЕД чтением файла. Возвращает текст ошибки или null.
- * Вызывать до FileReader: иначе гигабайтный файл сначала окажется в памяти
- * вкладки и только потом будет отвергнут.
+ * Preliminary check BEFORE reading the file. Returns an error text or null.
+ * Call it before FileReader: otherwise a gigabyte file first lands in the tab's
+ * memory and only then gets rejected.
  */
 export function checkFileSize(sizeBytes: number): string | null {
   if (sizeBytes <= MAX_INPUT_BYTES) return null;
@@ -41,7 +41,7 @@ export function checkFileSize(sizeBytes: number): string | null {
   );
 }
 
-/** Единица времени в числовых метках: как их читать. */
+/** Time unit of numeric timestamps: how to read them. */
 export type TimeUnit = 'sec' | 'min' | 'hour' | 'ms';
 
 const UNIT_TO_SEC: Record<TimeUnit, number> = { ms: 0.001, sec: 1, min: 60, hour: 3600 };
@@ -49,18 +49,18 @@ const UNIT_TO_SEC: Record<TimeUnit, number> = { ms: 0.001, sec: 1, min: 60, hour
 /* ────────────────────────── CSV ────────────────────────── */
 
 /**
- * Разбор CSV с кавычками по RFC 4180: `""` внутри кавычек — экранированная кавычка,
- * перевод строки внутри кавычек не разрывает запись.
+ * CSV parsing with quotes per RFC 4180: `""` inside quotes is an escaped quote,
+ * a line break inside quotes does not split the record.
  *
- * Разделитель определяется по первой строке. Русский Excel сохраняет с `;` и
- * десятичной ЗАПЯТОЙ — самый частый способ получить «файл не читается».
+ * The delimiter is detected from the first line. Russian Excel saves with `;` and a
+ * decimal COMMA — the most common way to get "the file cannot be read".
  */
 export function detectDelimiter(firstLine: string): string {
   const candidates = [',', ';', '\t', '|'];
   let best = ',';
   let bestCount = -1;
   for (const d of candidates) {
-    // считаем только вне кавычек
+    // count only outside quotes
     let count = 0;
     let inQuotes = false;
     for (let i = 0; i < firstLine.length; i++) {
@@ -78,22 +78,22 @@ export function parseCsv(text: string, delimiter?: string): string[][] {
 }
 
 /**
- * Разбор CSV + номера строк, не разобранных из-за незакрытой кавычки («всё или ничего» → локально, 01.10): раньше
- * незакрытая кавычка склеивала ВЕСЬ остаток файла в одну ячейку — строки пропадали молча. Теперь строка, в которой
- * кавычка не закрылась до конца файла, остаётся одной ячейкой с её текстом и помечается, разбор идёт со следующей.
- * Закрытые многострочные поля в кавычках — как прежде.
+ * `parseCsvReport` (below) parses CSV and reports the rows it could not parse because of an unclosed quote. An
+ * unclosed quote used to glue the WHOLE rest of the file into one cell — rows vanished silently. Now the line where
+ * a quote did not close before the end of the file stays a single cell with its text and is flagged, and parsing
+ * resumes from the next line. Properly closed multi-line quoted fields work as before.
  */
-/** Предел многострочного поля (ревью 01.10, 4-й раунд): больше — незакрытая кавычка, откат сразу (разбор линейный). */
+/** Limit of a multi-line field: beyond it the quote is treated as unclosed and rolled back at once (parsing stays linear). */
 export const CSV_FIELD_MAX_LINES = 200;
 export const CSV_FIELD_MAX_CHARS = 64 * 1024;
 
 /**
- * Владелец 01.10 (docs/plans/rationale-owner-answers-1001.md): `lines[k]` — номер строки ФАЙЛА (1-based), где
- * начинается запись k (после многострочного поля номер записи и строки расходятся); `multiline` — индексы записей с
- * многострочным полем (аналитик смотрит их глазами: незакрытая кавычка, закрывшаяся у разделителя, неотличима от них).
+ * `lines[k]` is the FILE line number (1-based) where record k starts (after a multi-line field the record number and
+ * the line number diverge); `multiline` holds the indices of records with a multi-line field (the analyst inspects
+ * them by eye: an unclosed quote that happened to close at a delimiter is indistinguishable from them).
  */
 export function parseCsvReport(text: string, delimiter?: string): { rows: string[][]; broken: number[]; delimiter: string; lines: number[]; multiline: number[] } {
-  // BOM: наш собственный экспорт его ставит, чужие выгрузки — тоже
+  // BOM: our own export writes it, and so do foreign exports
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const firstBreak = src.search(/\r?\n/);
   const delim = delimiter ?? detectDelimiter(firstBreak === -1 ? src : src.slice(0, firstBreak));
@@ -102,22 +102,22 @@ export function parseCsvReport(text: string, delimiter?: string): { rows: string
   const broken: number[] = [];
   const lines: number[] = [];
   const multiline: number[] = [];
-  /** текущая строка файла и строка, где началась запись */
+  /** current file line and the line where the record started */
   let curLine = 1;
   let rowStartLine = 1;
-  /** в записи было закрытое многострочное поле */
+  /** the record contained a closed multi-line field */
   let rowMultiline = false;
   let row: string[] = [];
   let field = '';
   let inQuotes = false;
-  /** поле уже началось (не-пробел или закрытая кавычка) — новая кавычка в нём не открывает кавычки */
+  /** the field has already started (a non-space or a closed quote) — a new quote inside it does not open quoting */
   let fieldStarted = false;
   let i = 0;
   let rowStart = 0;
-  /** поле в кавычках захватило перевод строки (законно — многострочное поле; иначе — незакрытая кавычка) */
+  /** the quoted field swallowed a line break (legitimate for a multi-line field; otherwise an unclosed quote) */
   let quotedNewline = false;
   let quotedLines = 0;
-  /** строка, где началась запись, — одна «битая» ячейка с её текстом; разбор — со следующей физической строки */
+  /** the line where the record started becomes one "broken" cell with its text; parsing resumes from the next physical line */
   const rollback = (): void => {
     const nl = src.indexOf('\n', rowStart);
     const end = nl === -1 ? src.length : nl;
@@ -142,8 +142,8 @@ export function parseCsvReport(text: string, delimiter?: string): { rows: string
       if (inQuotes) {
         if (ch === '"') {
           if (src[i + 1] === '"') { field += '"'; i += 2; continue; }
-          // ревью 01.10 (3-й раунд): кавычка прошла через перевод строки и закрылась НЕ у разделителя/конца строки —
-          // это незакрытая кавычка, «съевшая» строки: откат к началу записи
+          // the quote passed through a line break and closed NOT at a delimiter/end of line —
+          // it is an unclosed quote that "ate" lines: roll back to the start of the record
           const next = src[i + 1];
           if (quotedNewline && next !== undefined && next !== delim && next !== '\r' && next !== '\n') { rollback(); continue; }
           if (quotedNewline) rowMultiline = true;
@@ -153,13 +153,13 @@ export function parseCsvReport(text: string, delimiter?: string): { rows: string
           quotedNewline = true;
           if (++quotedLines > CSV_FIELD_MAX_LINES) { rollback(); continue; }
         }
-        // предел длины — только для поля, прошедшего через перевод строки (длинное однострочное поле — как прежде)
+        // the length limit applies only to a field that passed through a line break (a long single-line field works as before)
         if (quotedNewline && field.length > CSV_FIELD_MAX_CHARS) { rollback(); continue; }
         if (ch === '\n') curLine++;
         field += ch; i++; continue;
       }
-      // RFC 4180 (ревью 01.10): кавычка открывает поле ТОЛЬКО в его начале; посреди поля («Труба 5" сталь») — символ
-      // ревью 01.10 (2-й раунд): пробелы ДО кавычки не делают её «серединой поля» (`1, 10, "Иванов, Петров"`)
+      // RFC 4180: a quote opens a field ONLY at its start; in the middle of a field («Труба 5" сталь») it is a plain character.
+      // Spaces BEFORE a quote do not make it "the middle of a field" (`1, 10, "Иванов, Петров"`)
       if (ch === '"' && !fieldStarted) { inQuotes = true; fieldStarted = true; field = ''; i++; continue; }
       if (ch === delim) { row.push(field); field = ''; fieldStarted = false; i++; continue; }
       if (ch === '\r') { i++; continue; }
@@ -167,23 +167,23 @@ export function parseCsvReport(text: string, delimiter?: string): { rows: string
       field += ch; if (ch !== ' ' && ch !== '\t') fieldStarted = true; i++;
     }
     if (!inQuotes) break;
-    // кавычка не закрылась до конца файла: строка, где началась запись, — одна ячейка с её текстом; дальше — заново
+    // the quote did not close before the end of the file: the line where the record started is one cell with its text; restart after it
     rollback();
   }
-  // хвост без завершающего перевода строки
+  // tail without a trailing line break
   if (field.length > 0 || row.length > 0) { row.push(field); pushRow(); }
   return { rows, broken, delimiter: delim, lines, multiline };
 }
 
-/* ────────────────────── сопоставление колонок ────────────────────── */
+/* ────────────────────── column matching ────────────────────── */
 
 export type FieldName = 'id' | 'arrival' | 'start' | 'end' | 'node' | 'duration' | 'resource' | 'cls' | 'restored' | 'outcome';
 
 /**
- * Синонимы заголовков. Список нарочно ЩЕДРЫЙ, но результат сопоставления
- * показывается пользователю на подтверждение — угадали мы или нет, решает он.
- * Молча применённое угадывание — это тот же белый список, только хуже: ошибка
- * не видна вообще.
+ * Header synonyms. The list is deliberately GENEROUS, but the matching result is
+ * shown to the user for confirmation — whether we guessed right is their call.
+ * A silently applied guess is the same whitelist, only worse: the error is
+ * not visible at all.
  */
 const SYNONYMS: Record<FieldName, readonly string[]> = {
   id: ['id', 'ид', 'номер', 'заявка', 'ticket', 'order', 'order_id', 'request_id', 'uid', 'key'],
@@ -201,10 +201,10 @@ const SYNONYMS: Record<FieldName, readonly string[]> = {
     'конец', 'завершение', 'завершена', 'завершено', 'закрыта', 'закрыто', 'выполнено', 'финиш',
   ],
   /**
-   * ⚠ Ф50-Б0: слово `resource` УБРАНО отсюда и отдано исполнителю. В event-log
-   * (XES) `org:resource` — это КТО сделал, а не ГДЕ сделано; пока синоним стоял
-   * у узла, колонка «resource» из выгрузки CRM превращала имена менеджеров в
-   * названия этапов, и вся сеть собиралась по людям вместо стадий процесса.
+   * ⚠ The word `resource` is deliberately NOT here; it belongs to the performer. In an event log
+   * (XES) `org:resource` is WHO did the work, not WHERE it was done; while the synonym sat
+   * with the node, a "resource" column of a CRM export turned manager names into
+   * stage names, and the whole network was assembled by people instead of process stages.
    */
   node: ['node', 'station', 'stage', 'step', 'queue', 'operation', 'узел', 'станция', 'этап', 'операция', 'участок'],
   duration: [
@@ -212,10 +212,10 @@ const SYNONYMS: Record<FieldName, readonly string[]> = {
     'длительность', 'время обработки', 'время обслуживания', 'затрачено',
   ],
   /**
-   * У10: тип заявки (класс). Без «type»: это слово слишком часто значит другое (тип события,
-   * тип поля), и колонка молча превратила бы журнал в разрез по чужому признаку.
+   * Job class. Without "type": that word too often means something else (event type,
+   * field type), and the column would silently turn the log into a split by a foreign attribute.
+   * For the same reason there is no «категория» ("category") — a common name of a foreign attribute.
    */
-  // ревью У10: без «категория» — частое имя чужого признака, молча ставший бы классом
   cls: ['class', 'case type', 'case_type', 'request type', 'класс', 'тип заявки', 'вид заявки'],
   resource: [
     'resource', 'org:resource', 'assignee', 'owner', 'agent', 'operator', 'performer', 'user',
@@ -223,13 +223,15 @@ const SYNONYMS: Record<FieldName, readonly string[]> = {
     'исполнитель', 'ответственный', 'менеджер', 'сотрудник', 'оператор', 'кто', 'автор',
   ],
   /**
-   * Б-54: какие времена строки ВОССТАНОВЛЕНЫ (вписаны задним числом, ручная отметка, неизвестное начало), а не замерены:
-   * «поступление», «взято», «завершено» через запятую или «да» — вся строка. Такие времена в замер не идут.
+   * Which times of the row are RESTORED (entered after the fact, a manual mark, an unknown start) rather than measured:
+   * «поступление», «взято», «завершено» (arrival, start, end) separated by commas, or «да» (yes) for the whole row.
+   * Such times do not enter measurements.
    */
   restored: ['restored', 'reconstructed', 'восстановлено'],
   /**
-   * У-2: исход визита — пусто / «выполнено» / done — работа сделана; иное (отказ, не выполнено, отмена) — визит
-   * закончился без работы: ожидание в счёт, работа нет. Без «status»/«статус» — частое имя чужого признака.
+   * Outcome of the visit — empty / «выполнено» / done means the work was done; anything else (refusal, not done,
+   * cancellation) means the visit ended without work: the waiting counts, the work does not. Without "status"/«статус» —
+   * a common name of a foreign attribute.
    */
   outcome: ['outcome', 'исход'],
 };
@@ -239,31 +241,31 @@ function norm(s: string): string {
 }
 
 export interface ColumnMapping {
-  /** поле → индекс колонки */
+  /** field → column index */
   fields: Partial<Record<FieldName, number>>;
-  /** колонки, которые ни к чему не привязались: показываются, а не выбрасываются */
+  /** columns that matched nothing: shown, not thrown away */
   unmapped: Array<{ index: number; title: string }>;
 }
 
 /**
- * Короткие синонимы («in», «out», «id») участвуют ТОЛЬКО в точном проходе.
- * Иначе `'finish time'.includes('in')` привяжет колонку завершения к полю
- * поступления — и весь импорт молча перевернётся с ног на голову.
+ * Short synonyms ("in", "out", "id") take part ONLY in the exact pass.
+ * Otherwise `'finish time'.includes('in')` would bind the end column to the
+ * arrival field — and the whole import would silently turn upside down.
  */
 const MIN_PARTIAL_LEN = 4;
 
 export function mapColumns(header: readonly string[]): ColumnMapping {
   const fields: Partial<Record<FieldName, number>> = {};
   const taken = new Set<number>();
-  // точное совпадение важнее вхождения: колонка «end» не должна утащить «weekend»
+  // an exact match beats a substring match: the "end" column must not grab "weekend"
   for (const pass of ['exact', 'partial'] as const) {
     for (const [field, syns] of Object.entries(SYNONYMS) as Array<[FieldName, readonly string[]]>) {
       if (fields[field] !== undefined) continue;
       for (let i = 0; i < header.length; i++) {
         if (taken.has(i)) continue;
         const h = norm(header[i] ?? '');
-        // синонимы нормализуем ТЕМ ЖЕ правилом, что и заголовок, иначе
-        // 'created_at' в списке никогда не совпадёт с 'created at' из файла
+        // synonyms are normalized by THE SAME rule as the header, otherwise
+        // 'created_at' in the list would never match 'created at' from the file
         const hit = pass === 'exact'
           ? syns.some((s) => h === norm(s))
           : syns.some((s) => norm(s).length >= MIN_PARTIAL_LEN && h.includes(norm(s)));
@@ -278,18 +280,18 @@ export function mapColumns(header: readonly string[]): ColumnMapping {
   return { fields, unmapped };
 }
 
-/* ────────────────────────── время ────────────────────────── */
+/* ────────────────────────── time ────────────────────────── */
 
 export type TimeMode = 'iso' | 'number';
 
 /**
- * Метка времени → секунды. Возвращает `null` при неудаче — НЕ ноль и не NaN,
- * чтобы вызывающий был обязан обработать провал явно, а не унаследовать молча
- * испорченное число.
+ * Timestamp → seconds. Returns `null` on failure — NOT zero and not NaN,
+ * so that the caller has to handle the failure explicitly instead of silently
+ * inheriting a corrupted number.
  *
- * Числовые метки: десятичная запятая допускается (русский Excel), пробелы-разделители
- * разрядов (в том числе неразрывный U+00A0 и узкий U+202F, которые вставляет
- * `toLocaleString`) вычищаются.
+ * Numeric timestamps: a decimal comma is allowed (Russian Excel); thousands-separator
+ * spaces (including the non-breaking U+00A0 and the narrow U+202F inserted by
+ * `toLocaleString`) are stripped.
  */
 export function parseTimeValue(raw: string, mode: TimeMode, unit: TimeUnit = 'sec'): number | null {
   const s = raw.trim();
@@ -305,7 +307,7 @@ export function parseTimeValue(raw: string, mode: TimeMode, unit: TimeUnit = 'se
   return v * UNIT_TO_SEC[unit];
 }
 
-/** Как читать метки в этом файле — определяем по данным, а не по вере. */
+/** How to read timestamps in this file — decided from the data, not on faith. */
 export function detectTimeMode(samples: readonly string[]): TimeMode | null {
   let iso = 0;
   let num = 0;
@@ -319,9 +321,9 @@ export function detectTimeMode(samples: readonly string[]): TimeMode | null {
   return iso > num ? 'iso' : 'number';
 }
 
-/* ────────────────────────── разбор лога ────────────────────────── */
+/* ────────────────────────── log parsing ────────────────────────── */
 
-/** Одна разобранная заявка. Времена — в секундах от общей нулевой точки файла. */
+/** One parsed job. Times are in seconds from the file's common zero point. */
 export interface LogRecord {
   id?: string;
   node: string;
@@ -329,36 +331,36 @@ export interface LogRecord {
   start?: number;
   end?: number;
   /**
-   * Время ОБСЛУЖИВАНИЯ τ: только из (end − start) или из колонки длительности.
-   * Из (end − arrival) его вывести НЕЛЬЗЯ — там сидит ещё и ожидание в очереди.
+   * SERVICE time τ: only from (end − start) or from a duration column.
+   * It CANNOT be derived from (end − arrival) — that also contains the queue waiting.
    */
   service?: number;
   /**
-   * Время В СИСТЕМЕ W = end − arrival (ожидание + обслуживание). Другая величина,
-   * и путать их нельзя: τ идёт в Кингмана, W — в закон Литтла. Файл вида
-   * `created_at,closed_at` даёт ТОЛЬКО W, и притвориться, что это τ, значит
-   * выкинуть всю очередь и занизить загрузку.
+   * Time IN SYSTEM W = end − arrival (waiting + service). A different quantity that
+   * must not be confused with τ: τ goes into Kingman, W into Little's law. A file like
+   * `created_at,closed_at` gives ONLY W, and pretending it is τ means
+   * throwing away the whole queue and understating the utilization.
    */
   lead?: number;
   /**
-   * Ф50-Б0: КТО обрабатывал. Пусто — значит в логе исполнителя нет; выдумывать
-   * «неизвестный сотрудник» нельзя: один безымянный на весь файл выглядел бы как
-   * человек с чудовищной многозадачностью и врал бы ровно там, ради чего поле и
-   * заводится.
+   * WHO processed the job. Empty means the log has no performer; inventing an
+   * "unknown employee" is not allowed: one nameless person for the whole file would look
+   * like someone with monstrous multitasking and would lie exactly where the field
+   * matters.
    */
   resource?: string;
-  /** У10: тип заявки (класс) — если в журнале есть такая колонка */
+  /** job class — if the log has such a column */
   cls?: string;
-  /** строка началась, но не завершилась в окне — цензурирование справа */
+  /** the row started but did not finish within the window — right-censoring */
   censored: boolean;
-  /** Б-54: колонка «восстановлено» — какие времена не замер (как в файле) */
+  /** the "restored" column — which times are not measurements (as in the file) */
   restored?: string;
-  /** У-2: колонка «исход» (как в файле) */
+  /** the "outcome" column (as in the file) */
   outcome?: string;
 }
 
 export interface RejectedRow {
-  /** номер строки в файле, 1-based, включая заголовок — чтобы пользователь её нашёл */
+  /** line number in the file, 1-based, including the header — so that the user can find it */
   line: number;
   reason: string;
   raw: string;
@@ -366,24 +368,25 @@ export interface RejectedRow {
 
 export interface ParseLogResult {
   records: LogRecord[];
-  /** всё, что не разобралось: показывается, а не выбрасывается */
+  /** everything that failed to parse: shown, not thrown away */
   unrecognized: RejectedRow[];
   mapping: ColumnMapping;
   header: string[];
   timeMode: TimeMode;
-  /** общее число строк данных (без заголовка); records + unrecognized обязаны дать его */
+  /** total number of data rows (without the header); records + unrecognized must add up to it */
   totalRows: number;
-  /** к какому абсолютному моменту привязан ноль (секунды эпохи, если время было ISO) */
+  /** the absolute moment the zero is tied to (epoch seconds, if the time was ISO) */
   originSec: number;
-  /** владелец 01.10: предупреждения разбора (безымянные колонки) — показываются, вход принят */
+  /** parsing warnings (unnamed columns) — shown, the input is still accepted */
   warnings: string[];
-  /** владелец 01.10: строки файла, где начинается запись с многострочным полем, — посмотреть глазами */
+  /** file lines where a record with a multi-line field starts — to be inspected by eye */
   multilineLines: number[];
 }
 
 /**
- * Форма метки времени (владелец 01.10): цифры → «9», слова из 2+ букв → «a»; дробь секунд и пояс в форму не входят
- * (их наличие в выгрузках «плавает»). Сверка — с формой, преобладающей в колонке этого файла, а не `Date.parse`.
+ * Shape of a timestamp: digits → "9", words of 2+ letters → "a"; fractional seconds and the zone are not part of
+ * the shape (their presence varies within exports). Values are checked against the shape that dominates the column
+ * of this file, not against `Date.parse`.
  */
 export function timeShape(raw: string): string {
   return raw.trim()
@@ -393,7 +396,7 @@ export function timeShape(raw: string): string {
     .replace(/\p{L}{2,}/gu, 'a');
 }
 
-/** Преобладающая форма среди значений (при равенстве — встреченная раньше); нет значений — undefined. */
+/** The dominant shape among the values (on a tie — the one seen first); no values — undefined. */
 function dominantShape(cells: readonly string[]): { shape: string; count: number; total: number } | undefined {
   const by = new Map<string, number>();
   for (const c of cells) { const sh = timeShape(c); by.set(sh, (by.get(sh) ?? 0) + 1); }
@@ -405,7 +408,7 @@ function dominantShape(cells: readonly string[]): { shape: string; count: number
 export interface ParseLogOptions {
   timeUnit?: TimeUnit;
   timeMode?: TimeMode;
-  /** ручное переопределение сопоставления колонок (пользователь поправил догадку) */
+  /** manual override of the column matching (the user corrected the guess) */
   fields?: Partial<Record<FieldName, number>>;
   delimiter?: string;
 }
@@ -413,7 +416,7 @@ export interface ParseLogOptions {
 export class ImportError extends Error {}
 
 export function parseLog(text: string, opts: ParseLogOptions = {}): ParseLogResult {
-  // лимит: иначе вкладка виснет молча, и пользователь думает, что сломался он
+  // limit: otherwise the tab hangs silently and the user thinks they broke something
   if (text.length > MAX_INPUT_BYTES) {
     throw new ImportError(
       `Файл больше ${Math.round(MAX_INPUT_BYTES / 1024 / 1024)} МБ. ` +
@@ -448,35 +451,35 @@ export function parseLog(text: string, opts: ParseLogOptions = {}): ParseLogResu
   const unrecognized: RejectedRow[] = [];
   const warnings: string[] = [];
 
-  // владелец 01.10: колонка справа от заголовка, ЗАПОЛНЕННАЯ в большинстве строк, — безымянная: её ячейки
-  // игнорируются, предупреждение. Значение там в отдельных строках — сдвиг: строка в нераспознанные (ревью 01.10, 2-й
-  // раунд: считать колонку по одному лишь разделителю — Excel и хвостовые «,» — значило принять сдвинутую строку с
-  // чужими id/исполнителем; громкий отказ строки лучше тихой порчи). Колонка-разделитель без значений — подсказка в причине.
+  // a column to the right of the header that is FILLED in most rows is unnamed: its cells are ignored, with a
+  // warning. A value there in isolated rows is a column shift: the row goes to unrecognized (counting a column by
+  // the delimiter alone — Excel and trailing "," — would accept a shifted row with someone else's id/performer; a loud
+  // row rejection beats silent corruption). A delimiter-only column without values gets a hint in the reason.
   const width = (r: readonly string[]): number => { let w = r.length; while (w > 0 && r[w - 1]!.trim() === '') w--; return w; };
   const live = dataRows.filter((r, idx) => !brokenRows.has(idx + 1) && !r.every((c) => c.trim() === ''));
   let k = 0;
   while (live.filter((r) => width(r) > header.length + k).length * 2 > live.length) k++;
   const allowed = header.length + k;
   if (k > 0) warnings.push(`справа от колонки «${header[header.length - 1] ?? ''}» безымянн${k === 1 ? 'ая колонка' : `ые колонки (${k})`}: значения есть в большинстве строк — проигнорирован${k === 1 ? 'а' : 'ы'} (или разделитель внутри поля в большинстве строк — проверьте)`);
-  /** колонка без заголовка физически есть в большинстве строк (Excel, хвостовой разделитель), но заполнена редко */
+  /** a column without a header physically exists in most rows (Excel, trailing delimiter) but is rarely filled */
   const sparseUnnamed = live.filter((r) => r.length > allowed).length * 2 > live.length;
-  // ревью 01.10 (3-й раунд): выгрузка, где у большинства строк ячеек физически больше заголовка (Excel пишет
-  // разделители всего диапазона), — строка, где ячеек ещё больше, — сдвиг, даже если лишняя ячейка пуста («Приёмка,
-  // сверка,»). В файле без такого хвоста пустая лишняя ячейка в отдельной строке — по-прежнему не сдвиг (спорно: прежнее
-  // ревью защищало хвостовой разделитель; вопрос владельцу)
+  // in an export where most rows physically have more cells than the header (Excel writes the delimiters of the
+  // whole range), a row with even more cells is a shift, even if the extra cell is empty («Приёмка, сверка,»).
+  // In a file without such a tail an empty extra cell in an isolated row is still not a shift (debatable:
+  // this protects a trailing delimiter)
   const physBy = new Map<number, number>();
   for (const r of live) physBy.set(r.length, (physBy.get(r.length) ?? 0) + 1);
-  // ревью 01.10 (4-й раунд): строгое большинство строк, а не самое частое (ничья — правило не включается)
+  // a strict majority of rows, not the most frequent count (on a tie the rule is not applied)
   let physMode = header.length;
   for (const [n, c] of physBy) if (c * 2 > live.length) physMode = n;
 
-  // владелец 01.10: форма времени — преобладающая в колонке этого файла (не Date.parse); числовой режим — одна форма
+  // the time shape is the one dominating the column of this file (not Date.parse); numeric mode has a single shape
   const timeCols = ([['arrival', 'поступления'], ['start', 'начала'], ['end', 'завершения']] as const)
     .flatMap(([f, name]) => (fields[f] === undefined ? [] : [{ col: fields[f]!, name }]));
   const shapes = new Map<number, { shape: string; count: number; total: number }>();
   if (timeMode === 'iso') {
     for (const { col } of timeCols) {
-      // ревью 01.10 (2-й раунд): голосуют только ячейки, которые читаются как время — заглушки («NULL», «—») форму не задают
+      // only cells that read as a time get a vote — placeholders ("NULL", "—") do not define the shape
       const d = dominantShape(live.map((r) => r[col] ?? '').filter((c) => c.trim() !== '' && parseTimeValue(c, 'iso') !== null));
       if (d !== undefined) shapes.set(col, d);
     }
@@ -485,23 +488,23 @@ export function parseLog(text: string, opts: ParseLogOptions = {}): ParseLogResu
   let shapeRejected = 0;
 
   const readTime = (r: readonly string[], col: number | undefined): number | null | undefined => {
-    if (col === undefined) return undefined; // колонки нет вовсе — это не ошибка строки
+    if (col === undefined) return undefined; // the column does not exist at all — not a row error
     const cell = r[col];
-    if (cell === undefined || cell.trim() === '') return null; // пусто — отсутствующее значение
+    if (cell === undefined || cell.trim() === '') return null; // empty — a missing value
     return parseTimeValue(cell, timeMode, unit);
   };
 
   dataRows.forEach((r, idx) => {
-    // строка ФАЙЛА, где начинается запись (владелец 01.10; после многострочного поля номер записи от неё отстаёт)
+    // the FILE line where the record starts (after a multi-line field the record number lags behind it)
     const line = lines[idx + 1] ?? idx + 2;
     const raw = r.join(' | ');
-    // полностью пустая строка — не данные и не потеря
+    // a completely empty row is neither data nor a loss
     if (r.every((c) => c.trim() === '')) return;
     if (brokenRows.has(idx + 1)) {
       unrecognized.push({ line, reason: 'незакрытая кавычка — строка не разобрана (остальные строки целы)', raw });
       return;
     }
-    // ревью 01.10 (3-й раунд): ячеек больше, чем колонок заголовка, и лишние не пусты — колонки сдвинулись
+    // more cells than header columns and the extra ones are not empty — the columns have shifted
     if (width(r) > allowed || (physMode > allowed && r.length > physMode)) {
       unrecognized.push({
         line,
@@ -529,7 +532,7 @@ export function parseLog(text: string, opts: ParseLogOptions = {}): ParseLogResu
 
     const start = readTime(r, fields.start);
     const end = readTime(r, fields.end);
-    // колонка есть, значение непустое, но не разобралось → это ПОТЕРЯ, а не «ну и ладно»
+    // the column exists and the value is non-empty but failed to parse → this is a LOSS, not "never mind"
     if (fields.start !== undefined && start === null && (r[fields.start] ?? '').trim() !== '') {
       unrecognized.push({ line, reason: `не разобралось время начала: «${r[fields.start]}»`, raw });
       return;
@@ -575,7 +578,7 @@ export function parseLog(text: string, opts: ParseLogOptions = {}): ParseLogResu
       ...(typeof end === 'number' ? { end } : {}),
       ...(service !== undefined ? { service } : {}),
       ...(typeof end === 'number' ? { lead: end - arrival } : {}),
-      // начата, но не завершена — цензурирование справа (см. checkCensoring)
+      // started but not finished — right-censoring (see checkCensoring)
       censored: typeof start === 'number' && typeof end !== 'number',
       ...(restCell === '' ? {} : { restored: restCell }),
       ...(outCell === '' ? {} : { outcome: outCell }),
@@ -584,12 +587,12 @@ export function parseLog(text: string, opts: ParseLogOptions = {}): ParseLogResu
 
   const totalRows = dataRows.filter((r) => !r.every((c) => c.trim() === '')).length;
 
-  // общий ноль: самое раннее поступление. Абсолютные метки эпохи неудобны и
-  // теряют точность в float, поэтому сдвигаем — но запоминаем куда.
-  // циклом, не через spread: `Math.min(...arr)` разворачивает массив в аргументы
-  // и на логе от ~120k строк падает RangeError «Maximum call stack size exceeded».
-  // Та же грабля уже ловилась в queues.ts:201 — здесь она опаснее, потому что
-  // настоящие выгрузки как раз бывают в сотни тысяч строк.
+  // common zero: the earliest arrival. Absolute epoch timestamps are inconvenient and
+  // lose precision in floats, so we shift — but remember by how much.
+  // A loop, not a spread: `Math.min(...arr)` expands the array into arguments
+  // and throws RangeError "Maximum call stack size exceeded" on a log of ~120k rows.
+  // The same trap was already hit in queues.ts — here it is more dangerous because
+  // real exports do run to hundreds of thousands of rows.
   let originSec = 0;
   if (records.length > 0) {
     originSec = records[0]!.arrival;
@@ -601,7 +604,7 @@ export function parseLog(text: string, opts: ParseLogOptions = {}): ParseLogResu
     if (rec.end !== undefined) rec.end -= originSec;
   }
 
-  // ревью 01.10: заметная доля отброшенных по форме — скорее смешанные форматы, чем склейка: громко, общим предупреждением
+  // a noticeable share of rows rejected by shape points to mixed formats rather than glued rows: say it loudly, in one general warning
   if (shapeRejected > 0 && shapeRejected > 0.05 * live.length) {
     warnings.push(`по форме времени отброшено ${shapeRejected} из ${live.length} строк — похоже, в файле смешаны форматы времени (например «T» и пробел); проверьте нераспознанные`);
   }

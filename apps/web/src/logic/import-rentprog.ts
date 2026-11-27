@@ -1,19 +1,21 @@
 /**
- * U2-П5: адаптер RentProg (система проката) → общий журнал событий.
+ * RentProg adapter (a rental management system) → the common event journal.
  *
- * Формат — по клиенту публичного API RentProg (OpenAPI
- * v1.4.0): `GET all_bookings` (а также active_/unactive_/archived_bookings) отдаёт МАССИВ броней Booking:
- *   id (целое), state (строка: «Подтверждена», «Активная», «Отъездила», «Отмена», «Отказ клиента», …),
- *   active / in_rent / ride (булевы: заявка → подтверждена → выдана → завершена),
- *   start_date / end_date («DD-MM-YYYY H:mm», без пояса: «офсет приводится к зоне сервера»),
+ * The format follows the client of the public RentProg API (OpenAPI
+ * v1.4.0): `GET all_bookings` (and active_/unactive_/archived_bookings) returns an ARRAY of Booking objects:
+ *   id (integer), state (a Russian string: "Подтверждена", "Активная", "Отъездила", "Отмена", "Отказ клиента", …),
+ *   active / in_rent / ride (booleans: request → confirmed → handed over → completed),
+ *   start_date / end_date ("DD-MM-YYYY H:mm", no zone: "the offset is aligned to the server zone"),
  *   car {id, number, code}, car_name, car_code, location_start/end, responsible_id, start_worker_id, end_worker_id, …
- *   и персональные данные клиента (first_name, last_name, client{…}) — в журнал НЕ идут: берутся только поля маппинга.
- * Страницы выгрузки можно склеить в один массив (или массив страниц); повтор брони на стыке страниц — полный дубль.
+ *   and the client's personal data (first_name, last_name, client{…}) — these do NOT go to the journal: only the
+ *   mapping fields are taken.
+ * Export pages may be concatenated into one array (or an array of pages); a booking repeated at a page boundary is a full duplicate.
  *
- * Процесс по умолчанию: заявка = бронь, один шаг «аренда» — машина занята с выдачи (start_date) до приёмки (end_date).
- * Отмена — исключение (не визит); не выдана (in_rent и ride ложны) — план, а не визит; выдана и не принята — визит
- * не закончен. ⚠ НЕ ПРОВЕРЕНО на живой выгрузке (образца нет): пояс дат, план это или факт, есть ли время создания —
- * вопросы в отчёт, своя схема — `--map`.
+ * Default process: job = booking, a single step "аренда" (rental) — the car is busy from handover (start_date) to
+ * return (end_date). A cancellation is an exclusion (not a visit); not handed over (in_rent and ride are false) is a
+ * plan, not a visit; handed over and not returned is an unfinished visit. ⚠ NOT VERIFIED on a live export (no sample
+ * available): the zone of the dates, whether they are plan or fact, whether a creation time exists — these go to the
+ * report as questions; a custom mapping is passed with `--map`.
  */
 import { ImportRefusal, type ImportMapping, type SourceTable } from './import-adapters.js';
 import { MAX_INPUT_BYTES } from './import-log.js';
@@ -45,7 +47,7 @@ export const RENTPROG_MAPPING: ImportMapping = {
   },
 };
 
-/** JSON выгрузки → строки: массив броней, массив страниц-массивов или {data: […]} / {bookings: […]}. */
+/** Export JSON → rows: an array of bookings, an array of page arrays, or {data: […]} / {bookings: […]}. */
 export function rentprogTable(text: string): SourceTable {
   if (text.length > MAX_INPUT_BYTES) throw new ImportRefusal([`файл больше ${MAX_INPUT_BYTES / 1024 / 1024} МБ — возьмите выгрузку за представительный период`]);
   let doc: unknown;

@@ -1,14 +1,15 @@
 /**
- * Настройки импорта (решение владельца 01.10, docs/plans/rationale-owner-answers-1001.md).
+ * Import settings.
  *
- * `duplicateConflictMax` — доля id с РАЗНЫМИ записями от числа записей этого вида во входе; больше — выгрузка битая,
- * отказ целиком. До порога: одинаковые записи под одним id схлопываются, разные — отбрасываются все версии id.
+ * `duplicateConflictMax` — the share of ids with DIFFERENT records relative to the number of records of that kind in
+ * the input; above it the export is considered broken and refused as a whole. Up to the threshold: identical records
+ * under one id are collapsed, different ones — all versions of the id are dropped.
  */
 export const IMPORT_CONFIG = {
   duplicateConflictMax: 0.01,
 } as const;
 
-/** Канонический JSON: порядок ключей объекта не важен (одинаковые записи — равные строки). */
+/** Canonical JSON: object key order does not matter (identical records give equal strings). */
 export function canonicalJson(x: unknown): string {
   if (Array.isArray(x)) return `[${x.map(canonicalJson).join(',')}]`;
   if (x !== null && typeof x === 'object') {
@@ -19,8 +20,9 @@ export function canonicalJson(x: unknown): string {
 }
 
 /**
- * Дубли id: индексы записей, которые оставить, схлопнутые и конфликтующие id. Запись без строкового id — не дубль
- * (её дефект ловит разбор). Порядок — первое вхождение. Порог — снаружи (`overThreshold`).
+ * Duplicate ids: indices of the records to keep, plus the collapsed and the conflicting ids. A record without a
+ * string id is not a duplicate (parsing catches that defect). Order is by first occurrence. The threshold is applied
+ * outside (`overThreshold`).
  */
 export function dedupeById<T>(list: readonly T[], idOf: (x: T) => string | undefined): {
   keep: Set<number>; collapsed: string[]; conflicts: string[];
@@ -50,7 +52,7 @@ export function dedupeById<T>(list: readonly T[], idOf: (x: T) => string | undef
   return { keep, collapsed, conflicts };
 }
 
-/** Конфликтов больше порога — выгрузка битая (сравнение строгое). */
+/** More conflicts than the threshold — the export is broken (strict comparison). */
 export function overThreshold(conflicts: number, records: number, max: number = IMPORT_CONFIG.duplicateConflictMax): boolean {
   return records > 0 && conflicts / records > max;
 }
