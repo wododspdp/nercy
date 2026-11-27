@@ -70,6 +70,7 @@
             "ops money",
             "ops risks",
             "ops search",
+            "ops agent-fit",
             "ops field-questions",
             "ops field-answers",
             "ops lab",
@@ -428,6 +429,11 @@
       "$comment": "U3-P3: риски на узле и цена хаоса (ops risks)",
       "if": { "required": ["result"], "properties": { "meta": { "properties": { "tool": { "const": "ops risks" } }, "type": "object" } }, "type": "object" },
       "then": { "properties": { "result": { "$ref": "#/$defs/nodeRisks" } }, "type": "object" }
+    },
+    {
+      "$comment": "куда ставить ИИ-агента (ops agent-fit)",
+      "if": { "required": ["result"], "properties": { "meta": { "properties": { "tool": { "const": "ops agent-fit" } }, "type": "object" } }, "type": "object" },
+      "then": { "properties": { "result": { "$ref": "#/$defs/agentFit" } }, "type": "object" }
     }
   ],
   "$defs": {
@@ -476,7 +482,7 @@
       "properties": {
         "code": {
           "type": "string",
-          "pattern": "^(L\\d{3}|E|R\\d{3})_[A-Z_]+$|^E_[A-Z]+$"
+          "pattern": "^(L\\d{3}|E|W|R\\d{3})_[A-Z_]+$|^E_[A-Z]+$"
         },
         "level": {
           "enum": [
@@ -3636,6 +3642,32 @@
       "type": "object",
       "required": ["value", "lo", "hi"],
       "properties": { "value": { "type": ["number", "string"] }, "lo": { "type": ["number", "string"] }, "hi": { "type": ["number", "string"] } }
+    },
+    "agentFit": {
+      "description": "ops agent-fit — каждому шагу класс (сначала оформить / хватит правила-скрипта / кандидат на агента / агент не окупится) с причинами и числами; шаг 0 «границы» (входы шагов и исключения) — перед классами. Пороги — contract/agent-fit.json (печатаются в thresholds). Числа агента — допущения с вилками.",
+      "type": "object",
+      "required": ["metric", "metricLabel", "seed", "R", "warmup", "horizon", "runs", "thresholds", "base", "topConstraint", "boundaries", "exceptions", "exceptionPrice", "exceptionPriceRefused", "steps", "notes", "text"],
+      "properties": {
+        "metric": { "enum": ["leadMean", "leadP95"] },
+        "thresholds": { "type": "object", "required": ["chaos", "boundary", "deterministic", "constraint", "volume", "formalize", "script", "agent", "overproduction", "gate", "run"] },
+        "base": { "type": "object", "required": ["throughput", "lead", "loss"] },
+        "topConstraint": { "type": ["string", "null"] },
+        "boundaries": { "type": "array", "items": { "type": "object", "required": ["id", "label", "flagged", "signs", "returnShare", "returnTo", "classMixShare", "gain", "agentOnRawInput", "vsAgent", "notes", "notInModel", "text"], "properties": { "flagged": { "type": "boolean" }, "gain": { "type": ["object", "null"], "required": ["verdict", "via", "throughput", "lead", "wip", "loss", "profit", "score"], "properties": { "verdict": { "enum": ["better", "worse", "same", "mixed"] }, "via": { "enum": ["throughput", "loss", "lead", null] } } }, "agentOnRawInput": { "type": ["object", "null"], "required": ["verdict", "via", "throughput", "lead", "wip", "loss", "profit", "score"], "properties": { "verdict": { "enum": ["better", "worse", "same", "mixed"] }, "via": { "enum": ["throughput", "loss", "lead", null] } } }, "vsAgent": { "type": ["object", "null"], "required": ["verdict", "via", "throughput", "lead", "wip", "loss", "profit", "score"], "properties": { "verdict": { "enum": ["better", "worse", "same", "mixed"] }, "via": { "enum": ["throughput", "loss", "lead", null] } } } } } },
+        "exceptions": { "type": "object", "required": ["scattered", "routes", "fromSteps", "noReason", "highEntropySteps", "recommendation", "notComputed", "notInModel", "text"], "properties": { "scattered": { "type": "boolean" }, "routes": { "type": "array", "items": { "type": "object", "required": ["from", "to", "share", "kind", "tag", "reason"], "properties": { "kind": { "enum": ["bypass", "small-branch"] } } } } } },
+        "steps": { "type": "array", "items": { "type": "object", "required": ["id", "label", "class", "classLabel", "hypothesis", "hypothesisWhy", "measure", "reasons", "signals", "chaos", "chaosSource", "load", "constraint", "action", "rank"], "properties": {
+          "class": { "enum": ["formalize-first", "rule-or-script", "agent-candidate", "no-gain"] },
+          "hypothesis": { "type": "boolean" },
+          "reasons": { "type": "array", "items": { "type": "string" } },
+          "chaos": { "type": "array", "items": { "enum": ["cv", "rework", "branching", "exceptions", "bypass", "class-mix", "input-returns"] } },
+          "chaosSource": { "enum": ["input", "inside", null] },
+          "measure": { "type": "array", "items": { "type": "object", "required": ["path", "what"] } },
+          "action": { "type": "object", "required": ["kind", "text", "gain", "notes"], "properties": { "kind": { "enum": ["input-standard", "formalize", "script", "agent", "none"] }, "gain": { "type": ["object", "null"], "required": ["verdict", "via", "throughput", "lead", "wip", "loss", "profit", "score"], "properties": { "verdict": { "enum": ["better", "worse", "same", "mixed"] }, "via": { "enum": ["throughput", "loss", "lead", null] } } } } },
+          "agent": { "type": "object", "required": ["numbers", "variants", "edges", "overproduction"] },
+          "rank": { "type": "integer", "minimum": 1 }
+        } } },
+        "notes": { "type": "array", "items": { "type": "string" } },
+        "text": { "type": "array", "items": { "type": "string" } }
+      }
     },
     "agentStep": {
       "description": "U2-П3: ops agent-step — «агент на шаг X» против базы: вердикт по времени и деньгам, числа агента со статусом (assumed — допущение, не измерено; measured — замер), допущения устройства варианта, цифры на заявку по формуле, края вилок чисел агента",

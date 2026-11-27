@@ -1,0 +1,39 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops validate",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "model.json",
+    "input": "sandbox-net-0.x"
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "L014_LOAD_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model",
+      "text": "загрузка не проверена: маршруты по классам / времени / меткам; терпение (уходящие разгружают очередь) — аналитическая ρ здесь неверна",
+      "hint": "аналитикой загрузку здесь не посчитать (причины — в тексте): её покажет только прогон (ops run)"
+    },
+    {
+      "code": "L011_MONEY_NO_TIME_UNIT",
+      "level": "warn",
+      "path": "/model/costs",
+      "text": "деньги есть, а сколько единиц модельного времени в неделе — не сказано",
+      "hint": "задай costs.unitsPerWeek (168 — часы, 10080 — минуты), иначе ставки в час не привязать к модели"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/source.cv",
+      "paramId": "source.cv",
+      "text": "у числа «source.cv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    }
+  ],
+  "result": {
+    "input": "sandbox-net-0.x"
+  }
+}

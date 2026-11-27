@@ -98,6 +98,7 @@ export const OPS_USAGE =
   + '       вывод всех команд — единый конверт {status, code, meta, errors[], warnings[], result?} (contract/output.schema.json);\n'
   + '       --legacy и --envelope убраны (Б-263): формат всегда конверт; --out - — в stdout у всех команд\n'
   + '       ops calibrate-journal <journal.jsonl|события.csv> --model <net.json> [--map вид=шаг[,…]] [--tz ч] [--with-restored] [--events-out f.csv] [--out f] [--net-out <net.json>] [--write]   (Б-495/У-2: журнал бота «Смена» или общий журнал событий)\n'
+  + '       ops agent-fit <модель.json> [--metric leadMean|leadP95] [--config пороги.json] [--exception класс] [--R n] [--seed n] [--warmup t] [--horizon t] [--out f]   (U4-A: каждому шагу — «сначала оформить процесс» / «хватит правила-скрипта» / «кандидат на агента» / «агент не окупится» с причинами и выигрышем всего процесса; перепроизводство у согласующего; пороги — contract/agent-fit.json)\n'
   + '       ops money <net.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--out f]   (U3-П4: обход — во что обходится и во что обойдётся запрет; ABC классов по выручке/марже/нагрузке; цикл денег)\n'
   + '       ops forecast record <net.json> --metric <wait|response>><порог><m|h|d>@<шаги|approval>|senior-response-30m --horizon-days n --forecasts <f.jsonl> [--step id] [--at ISO]  |  ops forecast check <f.jsonl> <journal.jsonl|события.csv> [--id k]\n'
   + '         forecast — реестр прогнозов (U2-П4): запись с хэшем цепочки, без --at — окно с момента записи, повтор окна — отказ; check → попадание в 80 % интервал, track record, критерий ≥ 10 и ≥ 70 %\n'
@@ -961,6 +962,8 @@ export async function opsMain(
   if (argv[0] === 'lab') return (await import('./ops-lab.js')).opsLabMain(argv, log, stdout);
   // variant search over levers with a recommendation gate — own argument parsing (ops-search.ts)
   if (argv[0] === 'search') return (await import('./ops-search.js')).opsSearchMain(argv, log, stdout);
+  // where to put an agent / a script / formalize the process first — own argument parsing (ops-agent-fit.ts)
+  if (argv[0] === 'agent-fit') return (await import('./ops-agent-fit.js')).opsAgentFitMain(argv, log, stdout);
   if (argv[0] === 'sweep') argv = ['run', ...argv.slice(1).filter((x) => x !== '--sweep'), '--sweep'];
   else if (argv[0] === 'check-history') argv = ['backtest', ...argv.slice(1)];
   // inventory and project modules — own argument parsing and input (not a network), same envelope
