@@ -1,21 +1,22 @@
 import { defineConfig } from 'vite';
 
 /**
- * СБОРКА СЕКЦИИ ДЛЯ ЛЕНДИНГА — ОТДЕЛЬНО ОТ ДИАГНОСТА.
+ * BUILD OF THE LANDING SECTION — SEPARATE FROM THE DIAGNOSTIC.
  *
- * Диагност собирается со своим index.html и React. Секции ни то, ни другое не
- * нужно: она обязана лечь в статический лендинг двумя файлами и весить столько,
- * чтобы её появление не было заметно на канале мобильного интернета.
+ * The diagnostic is built with its own index.html and React. The section needs
+ * neither: it must drop into a static landing page as two files and weigh
+ * little enough that its arrival is not noticeable on a mobile connection.
  *
- * IIFE, а не ES-модуль: страница подключает скрипт обычным <script src>, без
- * type="module" и без забот про порядок загрузки.
+ * IIFE, not an ES module: the page includes the script with a plain <script src>,
+ * without type="module" and without worrying about load order.
  */
 export default defineConfig({
   /**
-   * 🔴 PUBLIC НЕ КОПИРУЕТСЯ. По умолчанию vite кладёт в сборку весь `public/`
-   * диагноста — robots.txt, sitemap.xml, og.png. Эти файлы уезжают в лендинг
-   * вместе с секцией и молча затирают ЕГО robots.txt и карту сайта: чужая
-   * страница получает правила индексации лид-магнита.
+   * 🔴 PUBLIC IS NOT COPIED. By default vite puts the diagnostic's whole
+   * `public/` into the build — robots.txt, sitemap.xml, og.png. These files
+   * would ship to the landing page with the section and silently overwrite ITS
+   * robots.txt and sitemap: a foreign page would get the indexing rules of the
+   * lead magnet.
    */
   publicDir: false,
   build: {

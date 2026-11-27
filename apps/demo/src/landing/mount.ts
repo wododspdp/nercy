@@ -1,13 +1,15 @@
 /**
- * МОНТИРОВАНИЕ СЕКЦИИ В ЛЕНДИНГ.
+ * MOUNTING THE SECTION INTO THE LANDING PAGE.
  *
- * Единственный файл, знающий про DOM. Всё, что можно проверить без браузера,
- * живёт в `render.ts` строками; здесь — только события и подстановка разметки.
+ * The only file that knows about the DOM. Everything that can be checked
+ * without a browser lives in `render.ts` as strings; here — only events and
+ * markup substitution.
  *
- * Язык берётся у САМОЙ СТРАНИЦЫ (`<html lang>`) и переключается вместе с ней:
- * лендинг двуязычный, тумблер в шапке меняет `lang`, и секция обязана ехать за
- * ним, а не жить своей жизнью. Ловится это `MutationObserver`, потому что
- * события смены языка лендинг не рассылает.
+ * The language is taken from THE PAGE ITSELF (`<html lang>`) and switches
+ * with it: the landing page is multilingual, the header toggle changes
+ * `lang`, and the section must follow it instead of living its own life. A
+ * `MutationObserver` catches this because the landing page emits no
+ * language-change events.
  */
 import { buildDiagnostUrl, parseLink, selfQuery } from '../logic/deep-link.js';
 import { stateFromLink, toggleNode, togglePain } from './map-state.js';
@@ -26,9 +28,9 @@ import {
 } from './render.js';
 
 export interface MountOptions {
-  /** куда ведёт кнопка «полная диагностика» */
+  /** where the "full diagnostic" button leads */
   diagnostUrl?: string;
-  /** якорь раздела с формой на самом лендинге */
+  /** anchor of the contact-form section on the landing page itself */
   contactHref?: string;
 }
 
@@ -44,36 +46,36 @@ function langOf(root: Document): Lang {
   return 'ru';
 }
 
-/** Чем страница управляет смонтированной картой снаружи. */
+/** What the page uses to control the mounted map from outside. */
 export interface OpsMapController {
-  /** снять секцию и обработчики */
+  /** remove the section and its handlers */
   destroy(): void;
   /**
-   * Отметить симптом извне — этим карточки болей на странице зажигают свои
-   * участки. Повторный вызов с тем же пунктом снимает отметку, как и клик.
+   * Check a symptom from outside — this is how the pain cards on the page light
+   * up their nodes. A repeated call with the same item unchecks it, like a click.
    */
   toggleSymptom(id: string): void;
-  /** какие пункты отмечены сейчас */
+  /** which items are checked right now */
   picked(): readonly string[];
 }
 
 export function mountOpsMap(host: HTMLElement, options: MountOptions = {}): OpsMapController {
   const opts = { ...DEFAULTS, ...options };
   /*
-    🔴 СОСТОЯНИЕ ПРИХОДИТ ИЗ АДРЕСА И ТУДА ЖЕ ВОЗВРАЩАЕТСЯ. Человек приходит по
-    ссылке из видео (`?pain=chat-leads`) и обязан увидеть свою боль уже
-    отмеченной; всё, что он отметит дальше, обязано попасть в адрес — иначе
-    ссылку нельзя ни скопировать, ни прислать, а именно на это всё и рассчитано.
+    🔴 STATE COMES FROM THE ADDRESS AND GOES BACK THERE. A visitor arrives from
+    a video link (`?pain=chat-leads`) and must see that pain already checked;
+    everything they check afterwards must get into the address — otherwise the
+    link can be neither copied nor sent, which is the whole point.
 
-    Никакого `localStorage`: одна и та же ссылка должна открываться одинаково у
-    всех, а хранилище делает историю просмотра частью состояния.
+    No `localStorage`: the same link must open the same way for everyone, while
+    storage makes the browsing history part of the state.
   */
   const view = (): (Window & typeof globalThis) | null => host.ownerDocument.defaultView;
   const из = parseLink(view()?.location.search ?? '');
-  // всё, с чем человек пришёл (gclid, ref и прочее), остаётся при нём
+  // everything the visitor came with (gclid, ref and so on) stays with them
   let чужие = из.extra;
   let state: MapState = stateFromLink({ picked: [], focus: null, lang: langOf(host.ownerDocument) }, из);
-  // участок из ссылки: «смотри на этот» приходит вместе с болями
+  // a node from the link: "look at this one" arrives together with the pains
   state = { ...state, focus: из.node };
 
   host.classList.add('om-root');
@@ -89,11 +91,11 @@ export function mountOpsMap(host: HTMLElement, options: MountOptions = {}): OpsM
   const actions = host.querySelector<HTMLElement>('.om-actions')!;
 
   /**
-   * 🔴 ФОКУС ПЕРЕЖИВАЕТ ПЕРЕРИСОВКУ. Замер ревью: `draw()` переписывает разметку
-   * целиком, активный элемент уничтожается — и человек, дотабавшийся до соты и
-   * нажавший Enter, улетал в начало документа. Чтобы отметить второй пункт,
-   * надо было табаться через всю страницу заново. ARIA-разметка при этом
-   * безупречна, а пользоваться с клавиатуры нельзя.
+   * 🔴 FOCUS SURVIVES A REDRAW. `draw()` rewrites the markup entirely, the
+   * active element is destroyed — and a visitor who tabbed to a cell and
+   * pressed Enter was thrown to the start of the document. To check a second
+   * item they had to tab through the whole page again. The ARIA markup was
+   * flawless, yet the map was unusable from the keyboard.
    */
   function keepFocus(fn: () => void): void {
     const было = host.ownerDocument.activeElement as HTMLElement | null;
@@ -110,14 +112,15 @@ export function mountOpsMap(host: HTMLElement, options: MountOptions = {}): OpsM
   function draw(): void {
     const d = diagnose(state.picked);
     /*
-      Интро секции печатает САМА страница (`data-i18n="ops.intro"`) — она же
-      переводит его своим словарём. Бандл своё вступление не рисует: на живой
-      странице два абзаца об одном стояли друг под другом.
+      The section intro is printed by THE PAGE ITSELF (`data-i18n="ops.intro"`) —
+      and translated by its own dictionary. The bundle does not draw its own
+      intro: on the live page two paragraphs about the same thing stood one under
+      the other.
     */
     /*
-      Разметку собирают чистые функции: пока она жила здесь, её не проверял
-      никто — ревью подменило пять английских строк русскими, и вся сюита
-      осталась зелёной.
+      The markup is built by pure functions: while it lived here, nobody checked
+      it — replacing five English strings with Russian ones left the whole suite
+      green.
     */
     controls.innerHTML = renderControls(state);
     canvas.innerHTML =
@@ -132,13 +135,13 @@ export function mountOpsMap(host: HTMLElement, options: MountOptions = {}): OpsM
   }
 
   /**
-   * 🔴 КНОПКИ САМОЙ СТРАНИЦЫ ТОЖЕ ВЕДУТ С ВЫБОРОМ. Ревью замерило: главная
-   * кнопка героя «Пройти диагност» уходила голой — ни болей, ни меток
-   * источника, — то есть человек, пришедший по ссылке из видео и нажавший
-   * САМУЮ ЗАМЕТНУЮ кнопку, попадал на пустой диагност, а реклама теряла метку.
+   * 🔴 THE PAGE'S OWN BUTTONS CARRY THE SELECTION TOO. The main hero button
+   * "Take the diagnostic" used to leave bare — no pains, no source tags — so a
+   * visitor who came from a video link and pressed THE MOST PROMINENT button
+   * landed on an empty diagnostic, and the ad lost its tag.
    *
-   * Страница помечает такие ссылки атрибутом `data-diagnost`; если разметка о
-   * нём не знает, ничего не происходит.
+   * The page marks such links with the `data-diagnost` attribute; if the markup
+   * does not know about it, nothing happens.
    */
   function обновитьСсылкиСтраницы(): void {
     const адрес = buildDiagnostUrl(opts.diagnostUrl, state.picked, state.utm ?? [], state.lang);
@@ -149,19 +152,20 @@ export function mountOpsMap(host: HTMLElement, options: MountOptions = {}): OpsM
   }
 
   /**
-   * Адрес обновляется БЕЗ записи в историю: иначе «назад» у человека начинает
-   * отматывать его же клики по карте вместо возврата на предыдущую страницу.
+   * The address is updated WITHOUT a history entry: otherwise "back" starts
+   * rewinding the visitor's own clicks on the map instead of returning to the
+   * previous page.
    */
   function syncUrl(): void {
     const w = view();
     if (!w?.history?.replaceState) return;
     /*
-      Язык кладётся в ссылку вместе с выбором: ревью сделало кросс-проверку и
-      получило расхождение семи полей из девяти — у отправителя грузинский, у
-      получателя русский, потому что язык жил только в `localStorage`.
+      The language goes into the link together with the selection: a cross-check
+      showed seven of nine fields diverging — Georgian for the sender, Russian for
+      the recipient, because the language lived only in `localStorage`.
     */
     const q = selfQuery(state.picked, state.zone ?? null, чужие, state.lang, state.focus);
-    // хеш не наш — человек мог прийти по якорю, и стирать его мы не вправе
+    // the hash is not ours — the visitor may have come via an anchor, and we have no right to erase it
     const хеш = w.location.hash || '';
     w.history.replaceState(null, '', (q || w.location.pathname) + хеш);
   }
@@ -178,7 +182,7 @@ export function mountOpsMap(host: HTMLElement, options: MountOptions = {}): OpsM
     const зонаКнопка = target?.closest<HTMLElement>('[data-zone]');
     if (зонаКнопка) {
       const id = зонаКнопка.dataset.zone!;
-      // повторное нажатие снимает подсветку: человек закончил разглядывать
+      // a repeated tap clears the highlight: the visitor is done looking
       state = { ...state, zone: state.zone === id ? null : id, focus: null };
       keepFocus(draw);
       syncUrl();
@@ -203,11 +207,12 @@ export function mountOpsMap(host: HTMLElement, options: MountOptions = {}): OpsM
   }
 
   /*
-    🔴 «НАЗАД» ОБЯЗАН ВЕРНУТЬ И КАРТУ. Ревью показало расхождение: в адресной
-    строке одна боль, на экране и в кнопке — две. Причина в том, что мы пишем
-    состояние через `replaceState`, а возврат по истории (в том числе к
-    якорю `#pains`) — это same-document навигация: адрес меняется, а карта
-    остаётся прежней. Человек копирует ссылку и отправляет не то, что видит.
+    🔴 "BACK" MUST RESTORE THE MAP TOO. A mismatch was observed: one pain in the
+    address bar, two on screen and in the button. The reason is that we write
+    state via `replaceState`, while going back in history (including to the
+    `#pains` anchor) is a same-document navigation: the address changes, the map
+    stays the same. The visitor copies the link and sends something other than
+    what they see.
   */
   function onPop(): void {
     const снова = parseLink(view()?.location.search ?? '');
@@ -220,7 +225,7 @@ export function mountOpsMap(host: HTMLElement, options: MountOptions = {}): OpsM
   host.addEventListener('keydown', onKey);
   view()?.addEventListener('popstate', onPop);
 
-  // язык страницы меняется тумблером в шапке лендинга, события об этом нет
+  // the page language is changed by the toggle in the landing header; there is no event for it
   const observer = new MutationObserver(() => {
     const next = langOf(host.ownerDocument);
     if (next === state.lang) return;
@@ -240,8 +245,8 @@ export function mountOpsMap(host: HTMLElement, options: MountOptions = {}): OpsM
       host.innerHTML = '';
     },
     toggleSymptom(id: string) {
-      // неизвестный пункт молча игнорируется решением в `map-state`: страница и
-      // карта развиваются отдельно, и опечатка в разметке не роняет секцию
+      // an unknown item is silently ignored by the decision in `map-state`: the page and
+      // the map evolve separately, and a typo in the markup does not crash the section
       state = togglePain(state, id);
       draw();
       syncUrl();
@@ -252,19 +257,20 @@ export function mountOpsMap(host: HTMLElement, options: MountOptions = {}): OpsM
   };
 }
 
-/** Последняя смонтированная карта — через неё страница отмечает пункты. */
+/** The last mounted map — the page checks items through it. */
 let текущая: OpsMapController | null = null;
 
-/** Автозапуск: секция ставится там, где на странице стоит контейнер. */
+/** Auto-start: the section is mounted wherever the page has the container. */
 export function autoMount(): void {
   const host = document.getElementById('ops-map');
   if (host instanceof HTMLElement) текущая = mountOpsMap(host);
 }
 
 /**
- * Отметить пункт на смонтированной карте. Нужна карточкам болей на лендинге:
- * человек узнаёт свою боль в карточке, а карта тут же показывает, что она
- * тянет за собой. Без карты (скрипт не отработал) — тихо ничего.
+ * Check an item on the mounted map. Needed by the pain cards on the landing
+ * page: the visitor recognises their pain in a card, and the map immediately
+ * shows what it drags along. Without a map (the script did not run) — quietly
+ * nothing.
  */
 export function toggleSymptom(id: string): void {
   текущая?.toggleSymptom(id);

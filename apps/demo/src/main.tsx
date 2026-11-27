@@ -1,4 +1,4 @@
-/** Standalone-обёртка: единственная задача — примонтировать демо в страницу. */
+/** Standalone wrapper: its only job is to mount the demo into the page. */
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Diagnostic } from './Diagnostic.js';

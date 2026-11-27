@@ -1,11 +1,11 @@
 /**
- * ЗАМКИ НА СЕКЦИЮ ЛЕНДИНГА.
+ * LOCKS ON THE LANDING SECTION.
  *
- * Разметка проверяется строкой — той самой, что уйдёт в страницу. Браузер нужен
- * позже и для другого (что оно видно и кликается), а здесь стерегутся свойства,
- * которые ломаются молча: карта не потеряла узлы, отмеченное зажигает свой
- * участок, связи не висят постоянной паутиной, английская версия действительно
- * английская.
+ * The markup is checked as a string — the very one that goes into the page. A
+ * browser is needed later and for something else (that it is visible and
+ * clickable); here we guard properties that break silently: the map did not
+ * lose nodes, a checked item lights up its node, edges do not hang as a
+ * permanent web, the English version is really English.
  */
 import { describe, expect, it } from 'vitest';
 import { nodeById, TREE_NODES, TREE_ZONES } from '../config/template-tree.js';
@@ -44,9 +44,9 @@ describe('карта секции', () => {
   it('отмеченный пункт зажигает свой участок и тянет соседние', () => {
     const d = diagnose(['chat-leads']);
     const html = renderMap(d, { ...пусто, picked: ['chat-leads'] });
-    // источник горит сильнее всех
+    // the source is lit the strongest
     expect(html).toMatch(/class="om-hex pain-3[^"]*" data-node="traffic"/);
-    // каскад: подтянутые участки в разметке есть и болят слабее
+    // cascade: pulled-along nodes are in the markup and hurt less
     const подтянутые = d.nodes.filter((n) => n.level > 0);
     expect(подтянутые.length, 'каскад пуст — тянуть было бы нечего').toBeGreaterThan(0);
     for (const n of подтянутые) {
@@ -55,7 +55,7 @@ describe('карта секции', () => {
   });
 
   it('без выбранного участка связи не рисуются — иначе паутина', () => {
-    // контейнер `om-edges` в разметке есть всегда — считаем сами линии
+    // the `om-edges` container is always in the markup — count the lines themselves
     expect(renderMap(diagnose(['chat-leads']), выбрано)).not.toContain('<path class="om-edge');
   });
 
@@ -67,25 +67,25 @@ describe('карта секции', () => {
   });
 
   /**
-   * 🔴 ПОДПИСИ ЗОН НЕ ЛОЖАТСЯ ДРУГ НА ДРУГА, ПОТОМУ ЧТО ИХ НА КАРТЕ НЕТ.
-   * Дефект нашёл владелец глазами на телефоне: «наслаиваются друг на друга
-   * элементы». Шесть постоянных подписей ложатся на соседние кластеры при
-   * любом читаемом кегле, и вынос по лучу это не лечит: замок проверял ТОЧКУ
-   * привязки, а строка «Люди и правила» своей ШИРИНОЙ заезжала в чужой круг
-   * на 40 px (замер в браузере). Имена зон ушли списком под карту, на карте
-   * подписана ровно одна зона — та, чей участок выбран.
+   * 🔴 ZONE LABELS DO NOT OVERLAP BECAUSE THEY ARE NOT ON THE MAP. The defect
+   * was seen on a phone: elements overlapping each other. Six permanent labels
+   * land on neighbouring clusters at any readable font size, and moving them
+   * out along a ray does not cure it: the lock checked the anchor POINT, while
+   * the line «Люди и правила» ran 40 px into a foreign circle with its WIDTH
+   * (measured in the browser). Zone names moved to a list below the map; on the
+   * map exactly one zone is labelled — the one whose node is selected.
    */
   /**
-   * 🔴 НА КАРТЕ НЕТ ТЕКСТА ВООБЩЕ — ТРЕТЬЯ РЕДАКЦИЯ ПОСЛЕ ТРЁХ ЗАМЕРОВ.
-   * Сначала подписи были у всех зон и ложились на соседние кластеры; потом
-   * осталась одна, у активной зоны, — и ревью замерило на живой странице, что
-   * «Люди и правила» налезает на соту `debts` на 15×15 px при ширине 390.
+   * 🔴 THERE IS NO TEXT ON THE MAP AT ALL — THE THIRD REVISION AFTER THREE
+   * MEASUREMENTS. First all zones had labels and they landed on neighbouring
+   * clusters; then one remained, on the active zone — and on the live page
+   * «Люди и правила» overlapped the `debts` cell by 15×15 px at a width of 390.
    *
-   * Прежний замок этого не видел, потому что считал ширину по кеглю 9, зашитому
-   * ЧИСЛОМ, — а CSS на узком экране ставит 12 и 15. Проверять «влезает ли» при
-   * каждом кегле бессмысленно: места на карте больше не становится. Поэтому
-   * инвариант теперь простой и не зависящий от вёрстки — на карте не рисуется
-   * НИ ОДНОГО текстового элемента.
+   * The earlier lock did not see it because it computed the width for font size
+   * 9, hard-coded as a NUMBER — while the CSS sets 12 and 15 on a narrow
+   * screen. Checking "does it fit" at every font size is pointless: the map
+   * does not get any roomier. So the invariant is now simple and
+   * layout-independent — NOT A SINGLE text element is drawn on the map.
    */
   it('на карте нет подписей — только знаки состояния внутри сот', () => {
     for (const узел of [null, ...TREE_NODES.map((n) => n.id)]) {
@@ -93,34 +93,34 @@ describe('карта секции', () => {
       const классы = [...html.matchAll(/<text class="([^"]+)"/g)].map((m) => m[1]);
       const чужие = классы.filter((c) => c !== 'om-hex-mark');
       expect(чужие, `на карте появилась подпись при выборе ${узел ?? 'ничего'}`).toEqual([]);
-      // знак состояния — второй канал после цвета (WCAG 1.4.1), он обязан остаться
+      // the state glyph is the second channel after colour (WCAG 1.4.1); it must stay
       expect(классы.length, 'исчезли знаки состояния').toBe(TREE_NODES.length);
     }
   });
 
   /**
-   * 🔴 СПИСКИ РАЗВЕДЕНЫ ПО СОСТОЯНИЯМ. Пока ничего не отмечено, список зон —
-   * легенда карты («что вообще за пятна»); как только человек отметил боль,
-   * его место занимает перечень задетых участков. Три перечня подряд владелец
-   * дважды назвал кашей, и замер это подтвердил: 620 px мелкого текста.
+   * 🔴 THE LISTS ARE SPLIT BY STATE. While nothing is checked, the zone list is
+   * the map legend ("what are these blobs"); once the visitor checks a pain,
+   * the list of affected nodes takes its place. Three lists in a row read as a
+   * mess, and the measurement confirmed it: 620 px of small text.
    */
   it('зона выбранного участка подсвечена в СПИСКЕ под картой, и только она', () => {
     const d = diagnose([]);
     const html = renderZones(d, { ...пусто, focus: 'traffic' });
-    // имя зоны стало кнопкой: связь «пятно на карте ↔ имя» иначе не выводится
+    // the zone name became a button: otherwise the link "blob on the map ↔ name" cannot be inferred
     const активные = [...html.matchAll(/<li class="om-zone-item[^"]*\bon\b[^"]*"><button[^>]*data-zone="([^"]+)"/g)].map((m) => m[1]);
     expect(активные, 'подсвечена не одна зона').toEqual([nodeById('traffic')!.zone]);
-    // без выбранного участка подсветки нет вовсе
+    // without a selected node there is no highlight at all
     expect(renderZones(d, пусто)).not.toMatch(/om-zone-item[^"]*\bon\b/);
-    // а при отмеченной боли список уступает место перечню задетых участков
+    // and with a checked pain the list gives way to the list of affected nodes
     expect(renderZones(diagnose(['chat-leads']), { ...пусто, picked: ['chat-leads'] })).toBe('');
   });
 
   /**
-   * 🔴 ЛЕГЕНДА НЕ РАЗБУХАЕТ. Её докстринг обещает «только задетые: восемнадцать
-   * строк — это уже не легенда, а таблица», но заперт был лишь ранний выход
-   * «без выбора легенды нет». Ревью подмешало в неё все узлы дерева — 341 тест
-   * остался зелёным, а под картой встала таблица на 18 строк.
+   * 🔴 THE LEGEND DOES NOT BLOAT. Its docstring promises "affected only:
+   * eighteen rows is no longer a legend but a table", but only the early exit
+   * "no selection — no legend" was locked. Mixing all tree nodes into it left
+   * 341 tests green while an 18-row table appeared below the map.
    */
   it('в легенде ровно столько строк, сколько участков задето', () => {
     for (const набор of [['chat-leads'], ['chat-leads', 'manual-report'], [...LANDING_SYMPTOMS]]) {
@@ -133,9 +133,9 @@ describe('карта секции', () => {
   });
 
   /**
-   * 🔴 ПОРЯДОК ЛЕГЕНДЫ — ЭТО СМЫСЛ, А НЕ ОФОРМЛЕНИЕ. Сверху то, что болит
-   * сильнее: человек читает первые две строки, а не все шесть. Ревью
-   * перевернуло сортировку — ни один тест не заметил.
+   * 🔴 THE LEGEND ORDER IS MEANING, NOT DECORATION. What hurts most is on top:
+   * people read the first two rows, not all six. Reversing the sort went
+   * unnoticed by every test.
    */
   it('легенда идёт от самого больного к спокойному', () => {
     const набор = [...LANDING_SYMPTOMS];
@@ -157,9 +157,9 @@ describe('карта секции', () => {
   });
 
   /**
-   * 🔴 СЧЁТ В СПИСКЕ СВЕРЯЕТСЯ С РАЗМЕТКОЙ КАРТЫ, а не с функцией, которая его
-   * породила: тот же приём, что у расклада «кто чинит» — самореферентный оракул
-   * молчит ровно тогда, когда экран врёт.
+   * 🔴 THE COUNT IN THE LIST IS CHECKED AGAINST THE MAP MARKUP, not against the
+   * function that produced it: the same technique as for the "who fixes it"
+   * breakdown — a self-referential oracle is silent exactly when the screen lies.
    */
   it('счётчик зоны в списке сходится с горящими сотами на карте', () => {
     const d = diagnose(['chat-leads', 'unknown-margin']);
@@ -188,26 +188,26 @@ describe('карта секции', () => {
 
 describe('чипы симптомов', () => {
   /**
-   * 🔴 БОЛЬ ИЗ ССЫЛКИ ОБЯЗАНА ИМЕТЬ ОРГАН УПРАВЛЕНИЯ. На странице живут четыре
-   * пункта, а болей в диагносте четырнадцать: ревью замерило, что
-   * `?pain=unknown-margin` зажигает карту, но снять эту отметку нечем — ни
-   * чипа, ни карточки, только правка адреса руками.
+   * 🔴 A PAIN FROM THE LINK MUST HAVE A CONTROL. The page has four items, while
+   * the diagnostic has fourteen pains: `?pain=unknown-margin` lit up the map,
+   * but there was nothing to uncheck it with — no chip, no card, only editing
+   * the address by hand.
    */
   it('пришедшая по ссылке боль получает свой чип', () => {
     const state: MapState = { ...пусто, picked: ['unknown-margin'] };
     const html = renderChips(state);
     expect(html, 'чипа для пришедшей боли нет — снять её нечем').toContain('data-symptom="unknown-margin"');
     expect(html).toMatch(/class="om-chip on" data-symptom="unknown-margin"/);
-    // свои четыре при этом на месте
+    // its own four are still in place
     for (const id of LANDING_SYMPTOMS) expect(html).toContain(`data-symptom="${id}"`);
     expect((html.match(/om-chip/g) ?? []).length).toBe(LANDING_SYMPTOMS.length + 1);
   });
 
   /**
-   * 🔴 СНЯТИЕ НЕ УНОСИТ ОРГАН УПРАВЛЕНИЯ. Ревью замерило: пришедшая по ссылке
-   * боль получала чип, человек снимал отметку — и чип исчезал совсем, вернуть
-   * его было нечем (в истории записи нет, пишем через `replaceState`). Одна
-   * беда сменилась другой.
+   * 🔴 UNCHECKING DOES NOT TAKE THE CONTROL AWAY. A pain from the link got a
+   * chip, the visitor unchecked it — and the chip disappeared completely, with
+   * no way to bring it back (there is no history entry, we write via
+   * `replaceState`). One problem was replaced by another.
    */
   it('чип пришедшей боли остаётся и после снятия отметки', () => {
     const снято: MapState = { ...пусто, picked: [], fromLink: ['unknown-margin'] };
@@ -252,9 +252,9 @@ describe('расклад «кто чинит»', () => {
   });
 
   /**
-   * 🔴 СЧЁТ ЗАДЕТОГО НЕ ПОТЕРЯЛСЯ, А ПЕРЕЕХАЛ. Он стоял и в панели, и в сводке
-   * под картой — два голоса об одном. Остался один, у карты; проверяем, что он
-   * там есть и сходится с разметкой карты.
+   * 🔴 THE AFFECTED COUNT WAS NOT LOST, IT MOVED. It stood both in the panel
+   * and in the summary below the map — two voices about one thing. One
+   * remains, by the map; we check that it is there and matches the map markup.
    */
   it('счёт задетого стоит ровно в одном месте — в сводке под картой', () => {
     const state: MapState = { ...пусто, picked: ['chat-leads', 'unknown-margin'] };
@@ -268,21 +268,23 @@ describe('расклад «кто чинит»', () => {
 
 describe('английская версия', () => {
   /**
-   * 🔴 ЗАМОК НА НЕПЕРЕВЕДЁННОЕ. Лендинг двуязычный, диагност — русский, и самый
-   * вероятный исход небрежности: английская страница с русской секцией. Ловится
-   * не сверкой словарей, а простым фактом — в английской разметке не должно
-   * быть кириллицы.
+   * 🔴 LOCK ON UNTRANSLATED TEXT. The landing page is bilingual, the diagnostic
+   * is Russian, and the most likely result of carelessness is an English page
+   * with a Russian section. It is caught not by comparing dictionaries but by a
+   * simple fact — the English markup must contain no Cyrillic.
    */
   it('в английской разметке нет кириллицы — включая саму карту', () => {
     const state: MapState = { picked: ['chat-leads'], focus: 'traffic', lang: 'en' };
-    // 🔴 КАРТА ВХОДИТ В ПРОВЕРКУ. Первая редакция замка смотрела на чипы и
-    // расклад — и пропустила ровно то, что нашлось на живой странице: подписи
-    // зон и названия участков приходят из конфига диагноста, он одноязычен.
+    // 🔴 THE MAP IS PART OF THE CHECK. The first revision of the lock looked at
+    // the chips and the breakdown — and missed exactly what turned up on the live
+    // page: zone labels and node names come from the diagnostic's config, which
+    // is monolingual.
     /*
-      🔴 И СПИСОК ЗОН, И СТРОКА ПОД КАРТОЙ. Когда подписи ушли с карты в список,
-      перевод зон вышел из-под этого замка: мутация, снимающая английский
-      словарь зон, ВЫЖИЛА — единственная из 109. Проверка обязана покрывать все
-      поверхности, где текст показывается, а не ту, где он показывался раньше.
+      🔴 BOTH THE ZONE LIST AND THE LINE BELOW THE MAP. When the labels moved from
+      the map to the list, the zone translation fell out of this lock: the
+      mutation removing the English zone dictionary SURVIVED — the only one of
+      109. The check must cover every surface where text is shown, not the one
+      where it used to be shown.
     */
     const d = diagnose(state.picked);
     const html =
@@ -306,9 +308,10 @@ describe('английская версия', () => {
   });
 
   /**
-   * 🔴 СОСТОЯНИЕ В АНГЛИЙСКОЙ ПОДПИСИ ОБЯЗАНО СЛЕДОВАТЬ ЗА БОЛЬЮ. Ревью
-   * подменило `painLabel` на всегда-«calm»: замок на кириллицу этого не видел,
-   * и скринридер услышал бы «Incoming requests — calm» о самом красном узле.
+   * 🔴 THE STATE IN THE ENGLISH LABEL MUST FOLLOW THE PAIN. Replacing
+   * `painLabel` with an always-"calm" went unseen by the Cyrillic lock, and a
+   * screen reader would have heard "Incoming requests — calm" about the reddest
+   * node.
    */
   it('английская подпись участка называет его настоящее состояние', () => {
     const state: MapState = { picked: ['chat-leads'], focus: null, lang: 'en' };
@@ -336,9 +339,10 @@ describe('экранирование', () => {
 
 describe('доступность карты', () => {
   /**
-   * 🔴 ЗАМЕРЕНО НА ЖИВОЙ СТРАНИЦЕ. С `role="img"` дерево доступности показывало
-   * карту одной картинкой, а восемнадцать сот с `role="button"` внутри неё
-   * исчезали: мышью кликается, экранным диктором — нет.
+   * 🔴 MEASURED ON THE LIVE PAGE. With `role="img"` the accessibility tree
+   * showed the map as a single image, and the eighteen cells with
+   * `role="button"` inside it disappeared: clickable with a mouse, not with a
+   * screen reader.
    */
   it('карта не выдаёт себя за одну картинку, скрывая участки', () => {
     const html = renderMap(diagnose(['chat-leads']), пусто);
@@ -350,17 +354,18 @@ describe('доступность карты', () => {
     const html = renderMap(diagnose(['chat-leads']), пусто);
     expect((html.match(/role="button"/g) ?? []).length).toBe(TREE_NODES.length);
     expect((html.match(/tabindex="0"/g) ?? []).length).toBe(TREE_NODES.length);
-    // подпись несёт название участка и его состояние, а не идентификатор
+    // the label carries the node name and its state, not an identifier
     expect(html).toMatch(/aria-label="Поток заявок — теряет больше всего"/);
   });
 });
 
 describe('легенда и подпись — участки названы словами', () => {
   /**
-   * 🔴 ЗАВЕДЕНО ПО РЕВЬЮ. Замер на живой странице: в соте только значок зоны и
-   * знак состояния, название — лишь в `aria-label`. Абзац над секцией обещает
-   * «карта покажет, какие участки бизнеса это задевает», а зрячий человек
-   * видел цветные шестиугольники без имён; скринридер знал больше глаза.
+   * 🔴 Measured on the live page: a cell holds only the zone icon and the state
+   * glyph; the name is only in `aria-label`. The paragraph above the section
+   * promises "the map will show which areas of the business this affects",
+   * while a sighted visitor saw coloured hexagons without names; the screen
+   * reader knew more than the eye.
    */
   it('каждый задетый участок назван в легенде словами', () => {
     const d = diagnose(['chat-leads']);
@@ -403,10 +408,10 @@ describe('легенда и подпись — участки названы с�
   });
 
   /**
-   * Замок переписан вместе с моделью: гасить подписи зон больше не нужно —
-   * имя участка ушло под карту, а на самой карте подписана только активная
-   * зона. Прежний `has-name` гасил ЕЁ ЖЕ до opacity 0,18, то есть единственную
-   * оставшуюся подпись (видно на снимке боевой страницы).
+   * The lock was rewritten together with the model: dimming zone labels is no
+   * longer needed — the node name moved below the map, and on the map itself
+   * only the active zone is marked. The earlier `has-name` dimmed THAT VERY zone
+   * to opacity 0.18, i.e. the only remaining label.
    */
   it('подложка зоны выбранного участка выделена на карте', () => {
     const сВыбором = renderMap(diagnose(['chat-leads']), { ...пусто, focus: 'traffic' });
@@ -415,9 +420,10 @@ describe('легенда и подпись — участки названы с�
   });
 
   /**
-   * 🔴 ВЕТКА СИЛЬНЕЕ ЗОНЫ — состояние достижимо в бою: приход по `?zone=money`,
-   * затем клик по соте. Комментарий в коде это обещал, сцена «зона + фокус
-   * одновременно» не строилась нигде, и ревью переставило приоритет незаметно.
+   * 🔴 THE BRANCH BEATS THE ZONE — the state is reachable in production:
+   * arrival via `?zone=money`, then a click on a cell. A code comment promised
+   * this, but the scene "zone + focus at the same time" was built nowhere, and
+   * the priority could be swapped unnoticed.
    */
   it('при выбранном участке гасит ветка, а не зона', () => {
     const state: MapState = { ...пусто, focus: 'traffic', zone: 'money' };
@@ -439,11 +445,11 @@ describe('легенда и подпись — участки названы с�
 
 describe('расклад сходится с картой', () => {
   /**
-   * 🔴 НЕЗАВИСИМЫЙ ОРАКУЛ. Прежний замок сверял разметку расклада с той же
-   * функцией `fixMix`, которая её и породила: подмена `mix[node.fix]++` на
-   * `mix.self++` давала «18 сами / 0 / 0» рядом с трёхцветной картой, и тест
-   * молчал. Здесь числа считаются ПО РАЗМЕТКЕ КАРТЫ — по классам `fix-*` тех
-   * сот, которые на ней горят.
+   * 🔴 AN INDEPENDENT ORACLE. The earlier lock compared the breakdown markup
+   * with the same `fixMix` function that produced it: replacing
+   * `mix[node.fix]++` with `mix.self++` gave "18 self / 0 / 0" next to a
+   * three-colour map, and the test was silent. Here the numbers are counted
+   * FROM THE MAP MARKUP — by the `fix-*` classes of the cells lit on it.
    */
   it('числа в раскладе совпадают с тем, что нарисовано на карте', () => {
     const picked = ['chat-leads', 'unknown-margin'];
@@ -479,20 +485,20 @@ describe('расклад сходится с картой', () => {
     for (const kind of FIX_ORDER) {
       expect(html).toContain(`--share:${fixShare(mix, kind)}%`);
     }
-    // хотя бы одна доля обязана отличаться от сотни — иначе замок ничего не значит
+    // at least one share must differ from a hundred — otherwise the lock means nothing
     expect(FIX_ORDER.some((k) => fixShare(mix, k) < 100)).toBe(true);
   });
 });
 
 describe('панели секции', () => {
   /**
-   * Пунктов ровно четыре, и это ТЕ ЖЕ четыре, что стоят карточками болей на
-   * странице: карточка отмечает свой пункт на карте. Разъедутся списки —
-   * человек нажмёт боль, карта загорится, а в перечне ничего не отметится.
+   * Exactly four items, and they are THE SAME four that appear as pain cards on
+   * the page: a card checks its item on the map. If the lists diverge, the
+   * visitor taps a pain, the map lights up, and nothing gets checked in the list.
    */
   it('пунктов ровно четыре — секция не заменяет полный диагност', () => {
     expect(LANDING_SYMPTOMS.length, 'пунктов стало больше — это уже анкета').toBe(4);
-    // считаем сами чипы, а не контейнер `om-chips` рядом с ними
+    // count the chips themselves, not the `om-chips` container next to them
     expect((renderControls(пусто).match(/data-symptom="/g) ?? []).length).toBe(4);
     for (const id of ['chat-leads', 'manual-report', 'no-status', 'bus-factor']) {
       expect(LANDING_SYMPTOMS, `боль ${id} исчезла из карты`).toContain(id);
@@ -507,27 +513,27 @@ describe('панели секции', () => {
   });
 
   /**
-   * Проверяется не отсутствие подстроки, а то, что она осталась ТЕКСТОМ: после
-   * экранирования кавычки становятся `&quot;`, и `onmouseover` внутри значения
-   * атрибута ничего не исполняет. Замок ловит именно живой атрибут — сырую
-   * кавычку, закрывающую href.
+   * What is checked is not the absence of a substring but that it stayed TEXT:
+   * after escaping, quotes become `&quot;`, and `onmouseover` inside an
+   * attribute value executes nothing. The lock catches a live attribute — a raw
+   * quote closing the href.
    */
   /**
-   * 🔴 ЗАМОК РАЗВЕДЁН ПО ДВУМ ПУТЯМ, И ЭТО НЕ ПЕДАНТИЗМ. Адрес диагноста
-   * проходит через `new URL`, который кодирует кавычку САМ — проверка «в
-   * разметке есть &quot;» на этом пути слепнет и зеленеет всегда. Поэтому
-   * здесь проверяется свойство, которое важно на самом деле: в href не
-   * осталось сырой кавычки, способной закрыть атрибут.
+   * 🔴 THE LOCK IS SPLIT INTO TWO PATHS, AND THAT IS NOT PEDANTRY. The
+   * diagnostic address goes through `new URL`, which encodes the quote ITSELF —
+   * a check "the markup contains &quot;" goes blind on this path and is always
+   * green. So the property that really matters is checked here: no raw quote
+   * capable of closing the attribute remains in the href.
    */
   it('адрес с кавычкой не вставляет обработчик события', () => {
     const html = renderActions(пусто, 'https://diagnost.test/?q=" onmouseover="window.__PWN=1" x="', '#contact');
     expect(html, 'сырая кавычка закрыла href и открыла новый атрибут').not.toContain('" onmouseover="');
     /*
-      🔴 ИЗВЛЕКАТЬ href РЕГУЛЯРКОЙ `[^"]*` И ПРОВЕРЯТЬ В НЁМ КАВЫЧКУ — ТАВТОЛОГИЯ:
-      группа по определению не содержит кавычки, ассершен не мог упасть никогда
-      (находка ревью). Считаем иначе: сколько кавычек в куске разметки до конца
-      тега. У целой ссылки их ровно две на href и по две на остальные атрибуты;
-      сырая кавычка внутри адреса даёт лишнюю.
+      🔴 EXTRACTING href WITH THE REGEX `[^"]*` AND CHECKING IT FOR A QUOTE IS A
+      TAUTOLOGY: the group contains no quote by definition, so the assertion could
+      never fail. Count differently: how many quotes are in the markup fragment up
+      to the end of the tag. An intact link has exactly two for the href and two
+      for each other attribute; a raw quote inside the address adds an extra one.
     */
     const тег = /<a class="om-cta om-cta-main"[^>]*>/.exec(html)?.[0] ?? '';
     expect(тег, 'кнопка не нарисована').toContain('diagnost.test');
@@ -537,8 +543,9 @@ describe('панели секции', () => {
   });
 
   /**
-   * А вот запасная дорога уходит в разметку БЕЗ конструктора URL — здесь
-   * экранирование и есть единственная защита, и проверять надо именно его.
+   * The fallback route, however, goes into the markup WITHOUT the URL
+   * constructor — here escaping is the only protection, and that is what must
+   * be checked.
    */
   it('якорь запасной дороги экранируется', () => {
     const html = renderActions(пусто, 'https://diagnost.test/', '#contact" onmouseover="window.__PWN=1');
@@ -547,8 +554,9 @@ describe('панели секции', () => {
   });
 
   /**
-   * 🔴 ЧУЖАЯ СХЕМА НЕ СТАНОВИТСЯ КНОПКОЙ. `javascript:` — валидный адрес, и
-   * экранирование кавычек его пропускает: опасен не атрибут, а схема.
+   * 🔴 A FOREIGN SCHEME DOES NOT BECOME A BUTTON. `javascript:` is a valid
+   * address and quote escaping lets it through: the danger is the scheme, not
+   * the attribute.
    */
   it('адрес чужой схемы не превращается в кнопку', () => {
     const html = renderActions(пусто, 'javascript:alert(1)', '#contact');

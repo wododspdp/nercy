@@ -1,30 +1,31 @@
 /**
- * РЕШЕНИЯ КАРТЫ, ВЫНЕСЕННЫЕ ИЗ DOM.
+ * MAP DECISIONS, EXTRACTED FROM THE DOM.
  *
- * 🔴 ЗАВЕДЕНО ПО НАХОДКЕ РЕВЬЮ. Вся фича «ссылка как состояние» жила в
- * `mount.ts` — файле, который не импортировал ни один тест и не трогала ни одна
- * мутация. Ревью выключило её целиком (не читать `?pain`, не писать адрес, не
- * отвечать на внешний выбор) — 341 тест остался зелёным, `tsc` тоже. То есть
- * главное обещание коммита не стерёг никто.
+ * 🔴 The whole "link as state" feature used to live in `mount.ts` — a file no
+ * test imported and no mutation touched. Switching it off entirely (not
+ * reading `?pain`, not writing the address, not reacting to an external
+ * selection) left 341 tests and `tsc` green. Nobody guarded the main promise
+ * of the feature.
  *
- * Причина была не в лени, а в устройстве: `vitest` здесь работает в окружении
- * `node`, DOM-теста написать негде. Значит из DOM надо вынести то, что можно
- * проверить без него, — сами решения. В `mount.ts` остаются только события и
- * подстановка разметки.
+ * The cause was structural: `vitest` runs in the `node` environment here, so
+ * there is nowhere to write a DOM test. Hence whatever can be checked without
+ * the DOM — the decisions themselves — is extracted from it. `mount.ts` keeps
+ * only events and markup substitution.
  */
 import { SYMPTOMS } from '../config/symptoms.js';
 import type { MapState } from './render.js';
 
-/** Известен ли пункт вообще — чужой id не должен менять состояние. */
+/** Whether the item is known at all — a foreign id must not change the state. */
 export function знаемПункт(id: string): boolean {
   return SYMPTOMS.some((s) => s.id === id);
 }
 
 /**
- * Отметить или снять пункт.
+ * Check or uncheck an item.
  *
- * Возвращает НОВОЕ состояние; исходное не трогается — иначе разметку не с чем
- * сравнить в тесте, а на экране легко получить полуприменённый выбор.
+ * Returns a NEW state; the original is left untouched — otherwise a test has
+ * nothing to compare the markup with, and a half-applied selection can easily
+ * end up on screen.
  */
 export function togglePain(state: MapState, id: string): MapState {
   if (!знаемПункт(id)) return state;
@@ -33,25 +34,27 @@ export function togglePain(state: MapState, id: string): MapState {
     ...state,
     picked: было ? state.picked.filter((x) => x !== id) : [...state.picked, id],
     /*
-      Выбранный участок мог перестать гореть — фокус снимается, чтобы карта не
-      осталась притушенной вокруг узла, которого человек уже не выбирал.
-      Подсветка целой зоны из ссылки тоже уходит: человек начал выбирать сам.
+      The selected node may have stopped being lit — the focus is cleared so that
+      the map does not stay dimmed around a node the visitor no longer selects.
+      The whole-zone highlight from a link goes away too: the visitor started
+      choosing personally.
     */
     focus: null,
     zone: null,
   };
 }
 
-/** Нажатие на участок: повторное — снимает выбор. */
+/** Tap on a node: a repeated tap clears the selection. */
 export function toggleNode(state: MapState, id: string): MapState {
   return { ...state, focus: state.focus === id ? null : id };
 }
 
 /**
- * Состояние из разобранного адреса.
+ * State from the parsed address.
  *
- * Отдельная функция, потому что именно её выключение ревью и проверяло: без неё
- * приход по ссылке из видео молча превращается в пустую карту.
+ * A separate function because it is exactly what must not be switched off
+ * unnoticed: without it an arrival from a video link silently turns into an
+ * empty map.
  */
 export function stateFromLink(
   base: MapState,
@@ -62,12 +65,12 @@ export function stateFromLink(
     picked: link.pains,
     focus: null,
     zone: link.zone,
-    // с чем пришли — то и остаётся видимым, даже если человек снял отметку
+    // whatever the visitor came with stays visible, even after unchecking it
     fromLink: link.pains,
     /*
-      🔴 В ДИАГНОСТ ЕДУТ ВСЕ МЕТКИ, А НЕ ТОЛЬКО `utm_*`. Ревью замерило: `gclid`
-      бережно сохранялся на лендинге и терялся ровно на переходе — то есть там,
-      где считается конверсия. Автотегирование Google Ads ставит именно `gclid`.
+      🔴 ALL TAGS GO TO THE DIAGNOSTIC, NOT ONLY `utm_*`. `gclid` was carefully
+      preserved on the landing page and lost exactly on the transition — i.e.
+      where the conversion is counted. Google Ads auto-tagging sets `gclid`.
     */
     utm: link.extra,
   };

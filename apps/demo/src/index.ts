@@ -1,12 +1,13 @@
 /**
- * ТОЧКА ВСТРАИВАНИЯ. Демо живёт двумя способами, и оба заложены сразу:
+ * EMBEDDING ENTRY POINT. The demo lives in two ways, both supported from the start:
  *
- *  1. отдельная страница — `main.tsx` + `vite build` (см. docs/deploy.md);
- *  2. роут внутри другого приложения — импорт `<Diagnostic />` или вызов
- *     `mountDiagnostic(el)` из не-React кода.
+ *  1. a standalone page — `main.tsx` + `vite build`;
+ *  2. a route inside another application — import `<Diagnostic />` or call
+ *     `mountDiagnostic(el)` from non-React code.
  *
- * Стили тянутся самим компонентом (`Diagnostic.tsx` импортирует css) и живут
- * под классом `.opsdx`, поэтому вставка в чужой лендинг не красит его вёрстку.
+ * Styles are pulled in by the component itself (`Diagnostic.tsx` imports the
+ * css) and live under the `.opsdx` class, so embedding into a foreign landing
+ * page does not affect its layout.
  */
 export { Diagnostic } from './Diagnostic.js';
 
@@ -15,8 +16,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { Diagnostic } from './Diagnostic.js';
 
 /**
- * Монтирует демо в произвольный элемент. Возвращает функцию размонтирования —
- * без неё вставка в SPA-роутер оставляет висящий корень React.
+ * Mounts the demo into an arbitrary element. Returns an unmount function —
+ * without it, embedding into an SPA router leaves a dangling React root.
  */
 export function mountDiagnostic(el: HTMLElement): () => void {
   const root: Root = createRoot(el);

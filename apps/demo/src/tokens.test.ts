@@ -1,15 +1,17 @@
 /**
- * ЗАМОК НА CSS-ПЕРЕМЕННЫЕ: каждая используемая обязана быть объявлена.
+ * LOCK ON CSS VARIABLES: every variable in use must be declared.
  *
- * 🔴 ЗАВЕДЁН ПО ЖИВОМУ ДЕФЕКТУ. После перехода на палитру бренда токен
- * `--good-mark` исчез из `tokens.css`, но остался в разметке карты. Невалидный
- * `var()` без фолбэка схлопывает `fill` в чёрный — и на вкладке «Как может
- * быть» значки сот стали невидимы на чёрном фоне. Замер в браузере:
- * `fill: rgb(0, 0, 0)` при фоне `#0a0a0a`.
+ * 🔴 INTRODUCED AFTER A LIVE DEFECT. After the move to the brand palette the
+ * token `--good-mark` disappeared from `tokens.css` but stayed in the map
+ * markup. An invalid `var()` without a fallback collapses `fill` to black —
+ * and on the "As it could be" tab the cell glyphs became invisible on the
+ * black background. Measured in the browser: `fill: rgb(0, 0, 0)` on a
+ * `#0a0a0a` background.
  *
- * Ни один из 115 тестов и 24 мутаций этого не поймал: они проверяют логику и
- * тексты, а опечатка в имени переменной живёт в другом слое. Браузер тоже
- * молчит — невалидный var() не ошибка, а «значение по умолчанию».
+ * None of the 115 tests and 24 mutations caught it: they check logic and
+ * texts, while a typo in a variable name lives in a different layer. The
+ * browser is silent too — an invalid var() is not an error but "the default
+ * value".
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -29,18 +31,19 @@ function sourceFiles(dir: string): string[] {
 }
 
 /**
- * Объявления вида `--name:`.
+ * Declarations of the form `--name:`.
  *
- * БЕЗ якоря на начало строки: в токенах несколько объявлений стоят в одну
- * строку (`--sp-1: 4px; --sp-2: 8px;`), и якорь видел только первое — замок
- * тут же объявил 65 живых переменных «битыми». Двоеточие после имени и так
- * отличает объявление от использования: внутри `var(--x)` дальше идёт `)` или `,`.
+ * WITHOUT a start-of-line anchor: the tokens file has several declarations on
+ * one line (`--sp-1: 4px; --sp-2: 8px;`), and an anchor saw only the first —
+ * the lock immediately declared 65 live variables "broken". The colon after
+ * the name already tells a declaration from a use: inside `var(--x)` the next
+ * character is `)` or `,`.
  */
 function declaredTokens(css: string): Set<string> {
   return new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map((m) => m[1]!));
 }
 
-/** Использования вида `var(--name)`; фолбэк `var(--a, #fff)` считается безопасным. */
+/** Uses of the form `var(--name)`; a fallback `var(--a, #fff)` counts as safe. */
 function usedTokens(text: string): Array<{ name: string; hasFallback: boolean }> {
   return [...text.matchAll(/var\(\s*(--[a-z0-9-]+)\s*(,)?/gi)].map((m) => ({
     name: m[1]!,
@@ -62,22 +65,22 @@ describe('CSS-переменные', () => {
 
   it('каждая использованная переменная объявлена — в токенах или в своём же файле', () => {
     /*
-      🔴 «ОБЪЯВЛЕНА» ≠ «ОБЪЯВЛЕНА В tokens.css». Секция для лендинга (`landing/`)
-      уезжает на ЧУЖУЮ страницу отдельным файлом, где никакого `tokens.css` нет,
-      и обязана нести свои переменные с собой. Прежняя формулировка требовала
-      тащить её палитру в общие токены диагноста — то есть смешать две системы
-      ради формальности замка.
+      🔴 "DECLARED" ≠ "DECLARED IN tokens.css". The landing section (`landing/`)
+      ships to a FOREIGN page as a separate file, where there is no `tokens.css`,
+      and must carry its variables with it. The earlier wording required dragging
+      its palette into the shared tokens of the diagnostic — mixing two systems
+      for the sake of the lock's formality.
 
-      Суть замка при этом не меняется: невалидный `var()` схлопывает цвет в
-      чёрный молча, и выдуманное имя ловится по-прежнему — просто объявление
-      теперь ищется и рядом, в том же файле.
+      The point of the lock does not change: an invalid `var()` silently collapses
+      the colour to black, and a made-up name is still caught — the declaration is
+      now simply also looked for nearby, in the same file.
     */
     const битые: string[] = [];
     for (const file of files) {
       const text = readFileSync(file, 'utf8');
       const свои = declaredTokens(text);
       for (const { name, hasFallback } of usedTokens(text)) {
-        // локальные переменные компонентов приходят инлайном из JS
+        // local component variables arrive inline from JS
         if (['--delay', '--ignite', '--sw', '--rise', '--share'].includes(name)) continue;
         if (!declared.has(name) && !свои.has(name) && !hasFallback) битые.push(`${file}: var(${name})`);
       }
@@ -86,23 +89,23 @@ describe('CSS-переменные', () => {
   });
 
   /**
-   * Обратная сторона послабления: файл, который объявляет свои переменные, не
-   * получает права выдумывать. Проверяется на самой секции — единственном
-   * самодостаточном CSS в проекте.
+   * The flip side of the relaxation: a file that declares its own variables does
+   * not get the right to invent names. Checked on the section itself — the only
+   * self-contained CSS in the project.
    */
   it('самодостаточный файл секции объявляет всё, что использует', () => {
     const css = readFileSync(join(here, 'landing', 'ops-map.css'), 'utf8');
     const свои = declaredTokens(css);
     expect(свои.size, 'секция не объявляет ни одной переменной — проверять было бы нечего').toBeGreaterThan(3);
     for (const { name, hasFallback } of usedTokens(css)) {
-      if (name === '--share') continue; // приходит инлайном из разметки расклада
+      if (name === '--share') continue; // arrives inline from the breakdown markup
       expect(свои.has(name) || declared.has(name) || hasFallback, `секция ссылается на ${name}, но его не объявляет`).toBe(true);
     }
   });
 
   it('замок ловит подсадку несуществующего токена', () => {
-    // имя латиницей: CSS-идентификаторы в проекте только такие, и регулярка
-    // сознательно не ищет кириллицу — проверять надо тот же алфавит, что в коде
+    // a Latin name: CSS identifiers in the project are Latin only, and the regex
+    // deliberately does not match Cyrillic — the check must use the same alphabet as the code
     const [найдено] = usedTokens('color: var(--no-such-token);');
     expect(найдено?.name).toBe('--no-such-token');
     expect(найдено?.hasFallback).toBe(false);
@@ -115,7 +118,7 @@ describe('CSS-переменные', () => {
   });
 
   it('удалённый токен ловится: --good-mark из светлой палитры больше не существует', () => {
-    // именно эта переменная и утекла в разметку после ребрендинга
+    // exactly this variable leaked into the markup after the rebranding
     expect(declared.has('--good-mark')).toBe(false);
     for (const file of files) {
       expect(readFileSync(file, 'utf8'), `${file} всё ещё ссылается на удалённый токен`).not.toContain(

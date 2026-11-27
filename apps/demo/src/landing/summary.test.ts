@@ -1,10 +1,11 @@
 /**
- * ЗАМКИ НА ПРОДАЮЩУЮ СТРОКУ И КНОПКУ.
+ * LOCKS ON THE SALES LINE AND THE BUTTON.
  *
- * Строка под картой — то место, где человек решает, идти ли в диагност.
- * Поэтому проверяется не «строка непустая», а что её числа сходятся с тем, что
- * ОДНОВРЕМЕННО нарисовано на карте: расхождение здесь читается как враньё, и
- * заметит его именно тот, кого мы уговариваем.
+ * The line below the map is where the visitor decides whether to go to the
+ * diagnostic. So what is checked is not "the line is non-empty" but that its
+ * numbers match what is drawn on the map AT THE SAME TIME: a mismatch here
+ * reads as a lie, and it will be noticed by exactly the person we are trying
+ * to persuade.
  */
 import { describe, expect, it } from 'vitest';
 import { nodeById, TREE_ZONES } from '../config/template-tree.js';
@@ -16,7 +17,7 @@ import { renderActions, renderMap, renderSummary, type MapState } from './render
 const пусто: MapState = { picked: [], focus: null, lang: 'ru' };
 const БАЗА = 'https://diagnost.example.com/';
 
-/** Что реально горит на карте — считаем по разметке, а не по функции рядом. */
+/** What is really lit on the map — counted from the markup, not by the function next to it. */
 function поКарте(html: string): { узлов: number; зон: number } {
   const зоны = new Set<string>();
   let узлов = 0;
@@ -42,7 +43,7 @@ describe('сводка под картой', () => {
     expect(html).toContain('om-summary');
     expect(html).toContain('data-pain="chat-leads"');
     expect(html, 'боль не названа её собственными словами').toContain('Заявки живут в личных чатах');
-    // однострочник берётся из конфига диагноста, а не сочиняется здесь
+    // the one-liner is taken from the diagnostic's config, not made up here
     const начало = symptomById('chat-leads')!.meaning.slice(0, 40);
     expect(html).toContain(начало);
     expect(html, 'охват разошёлся с картой').toContain(
@@ -64,8 +65,9 @@ describe('сводка под картой', () => {
   });
 
   /**
-   * 🔴 СКЛОНЕНИЕ — НЕ УКРАШЕНИЕ. Строка стоит там, где человек решает, верить
-   * ли остальному; «задето 9 участок» подрывает ровно это.
+   * 🔴 PLURAL AGREEMENT IS NOT DECORATION. The line sits where the visitor
+   * decides whether to trust the rest; a wrong form after a number undermines
+   * exactly that.
    */
   it('русские формы согласованы с числом', () => {
     expect(plural(1, ['участок', 'участка', 'участков'])).toBe('участок');
@@ -73,16 +75,16 @@ describe('сводка под картой', () => {
     expect(plural(5, ['участок', 'участка', 'участков'])).toBe('участков');
     expect(plural(11, ['участок', 'участка', 'участков'])).toBe('участков');
     expect(plural(21, ['участок', 'участка', 'участков'])).toBe('участок');
-    // 112 — «сто двенадцать»: вторая сотня не отменяет правила для 11–19
+    // 112 — "one hundred and twelve": the second hundred does not cancel the rule for 11–19
     expect(plural(112, ['участок', 'участка', 'участков'])).toBe('участков');
     expect(plural(22, ['участок', 'участка', 'участков'])).toBe('участка');
     expect(plural(0, ['участок', 'участка', 'участков'])).toBe('участков');
   });
 
   /**
-   * 🔴 ЧИСЛО В СТРОКЕ ЗОНЫ СВЕРЯЕТСЯ С КАРТОЙ. Прежний замок проверял лишь
-   * НАЛИЧИЕ цифры: ревью подменило счёт на «все узлы дерева», и «Зона
-   * «Финансы» — 18 участков» (их три) прошло зелёным.
+   * 🔴 THE NUMBER IN THE ZONE LINE IS CHECKED AGAINST THE MAP. The earlier lock
+   * checked only the PRESENCE of a digit: replacing the count with "all tree
+   * nodes" let "the Finance zone — 18 nodes" (there are three) pass green.
    */
   it('зона из ссылки описывается своей строкой, и число сходится с картой', () => {
     for (const z of TREE_ZONES) {
@@ -90,7 +92,7 @@ describe('сводка под картой', () => {
       const html = renderSummary(diagnose([]), state);
       expect(html).toContain(`data-zone="${z.id}"`);
       expect(html).toContain(z.title);
-      // считаем соты этой зоны по РАЗМЕТКЕ карты, а не той же функцией
+      // count the cells of this zone from the map MARKUP, not with the same function
       const карта = renderMap(diagnose([]), state);
       const своих = [...карта.matchAll(/data-node="([^"]+)"/g)].filter(
         (m) => nodeById(m[1]!)?.zone === z.id,
@@ -106,7 +108,7 @@ describe('сводка под картой', () => {
     expect(свои).toBeGreaterThan(1);
     const тусклых = (html.match(/ dim/g) ?? []).length;
     expect(тусклых, 'карта вне зоны не притушена').toBeGreaterThan(0);
-    // участки самой зоны остаются яркими
+    // the zone's own nodes stay bright
     for (const n of ['cash', 'debts', 'margin']) {
       expect(html).toMatch(new RegExp(`class="om-hex pain-0 fix-[a-z]+" data-node="${n}"`));
     }

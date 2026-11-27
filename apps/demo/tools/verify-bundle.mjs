@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * ГАРД НА УТЕЧКУ В СОБРАННЫЙ БАНДЛ.
+ * GUARD AGAINST LEAKS INTO THE BUILT BUNDLE.
  *
- * Проверка исходников (`src/guard.test.ts`) отвечает на вопрос «что мы
- * написали», эта — на вопрос «что реально уехало на публичный домен». Вопросы
- * разные: строка попадает в бандл и через зависимость, и через inline-ассет, и
- * через случайно скопированный файл в public/.
+ * The source check (`src/guard.test.ts`) answers "what did we write"; this
+ * one answers "what actually shipped to the public domain". The questions
+ * differ: a string can get into the bundle through a dependency, through an
+ * inlined asset, or through a file accidentally copied into public/.
  *
- * Запуск: node tools/verify-bundle.mjs dist
- * Код возврата 1 — находка. Ставится в цепочку деплоя ПЕРЕД публикацией.
+ * Run: node tools/verify-bundle.mjs dist
+ * Exit code 1 — a finding. Goes into the deploy chain BEFORE publishing.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -36,13 +36,13 @@ if (existsSync(privateList)) {
 
 const target = resolve(process.argv[2] ?? 'dist');
 
-// пропавший список — это не «хостов нет», а выключенная проверка: падаем
+// a missing list is not "no hosts" but a disabled check: fail
 if (!Array.isArray(rules.externalHosts) || rules.externalHosts.length === 0) {
   console.error('✗ guard/forbidden.json: нет списка externalHosts — проверка внешних запросов выключена бы молча');
   process.exit(1);
 }
 
-/** Все файлы каталога рекурсивно. */
+/** All files of a directory, recursively. */
 function walk(dir) {
   const out = [];
   for (const entry of readdirSync(dir)) {
@@ -54,9 +54,9 @@ function walk(dir) {
 }
 
 /**
- * Поиск стоп-слов. Регистр игнорируется намеренно: «Client», «client» и
- * «CLIENT» — одна и та же утечка, а различать их значит ловить написание
- * вместо смысла.
+ * Stop-word search. Case is ignored on purpose: "Client", "client" and
+ * "CLIENT" are the same leak, and telling them apart would mean catching the
+ * spelling instead of the meaning.
  */
 export function findStopwords(text, stopwords) {
   const hay = text.toLowerCase();
@@ -77,27 +77,28 @@ if (files.length === 0) {
 }
 
 /**
- * Бинарный ли файл — РЕШАЕТ ТОЛЬКО СОДЕРЖИМОЕ.
+ * Whether a file is binary is DECIDED BY CONTENT ONLY.
  *
- * 🔴 РАСШИРЕНИЕ БОЛЬШЕ НЕ УЧАСТВУЕТ. Ревью доказало сборкой: текстовый файл,
- * названный `brand.woff2`, объявлялся бинарным по имени, проверялся сокращённым
- * списком — и уехал в `dist` со строками клиентских имён и `import "@ops/tasks"`
- * при вердикте «✓ бандл чист». Имя файла выбирает тот, кто файл кладёт; гард,
- * который верит имени, проверяет вежливость, а не содержимое.
+ * 🔴 THE EXTENSION NO LONGER COUNTS. Proven by a build: a text file named
+ * `brand.woff2` was declared binary by its name, checked with the shortened
+ * list — and shipped to `dist` with client names and `import "@ops/tasks"`
+ * under the verdict "bundle is clean". The file name is chosen by whoever
+ * adds the file; a guard that trusts the name checks politeness, not content.
  *
- * Нулевой байт — признак, которого в тексте не бывает.
+ * A zero byte is a sign that does not occur in text.
  */
 export function isBinary(head) {
   return head.includes(0);
 }
 
 /**
- * Вытаскивает содержимое data:-URI в base64.
+ * Extracts the contents of base64 data: URIs.
  *
- * 🔴 ЗАВЕДЕНО ПО ДОКАЗАННОЙ УТЕЧКЕ. Vite инлайнит мелкие ассеты (`assetsInlineLimit`)
- * прямо в JS как base64 — и подстрочный поиск по бандлу их не видит. Ревью
- * положило `src/assets/badge.svg` с именами клиентов, собрало, и оба гарда
- * ответили «чисто», хотя строка рендерится на публичной странице.
+ * 🔴 INTRODUCED AFTER A PROVEN LEAK. Vite inlines small assets
+ * (`assetsInlineLimit`) straight into JS as base64 — and a substring search
+ * over the bundle does not see them. A `src/assets/badge.svg` with client
+ * names was built in, and both guards answered "clean" although the string is
+ * rendered on the public page.
  */
 export function decodeInlinedAssets(text) {
   const out = [];
@@ -105,7 +106,7 @@ export function decodeInlinedAssets(text) {
     try {
       out.push(Buffer.from(m[1], 'base64').toString('utf8'));
     } catch {
-      // битый base64 — не наша забота, пропускаем
+      // broken base64 is not our concern — skip
     }
   }
   return out;
@@ -118,17 +119,17 @@ for (const file of files) {
   const binary = isBinary(raw.subarray(0, 8192));
   const text = raw.toString('utf8').replace(/�/g, '');
   /**
-   * 🔴 В БИНАРНИКАХ — ТОЛЬКО ДЛИННЫЕ МАРКЕРЫ. Замер: свежесобранная og.png
-   * совпала с трёхбуквенным стоп-словом — три байта в сжатом потоке встречаются
-   * случайно, и гард завалил публикацию чистой картинки. Ложная тревога здесь
-   * опаснее пропуска: гард, который врёт, отключают целиком.
+   * 🔴 IN BINARIES — LONG MARKERS ONLY. Measured: a freshly built og.png matched
+   * a three-letter stop word — three bytes in a compressed stream occur by
+   * chance, and the guard blocked publishing a clean image. A false alarm is
+   * more dangerous here than a miss: a guard that lies gets disabled entirely.
    */
   const list = binary ? rules.binarySafe : rules.stopwords;
   if (binary) binaryChecked++;
   const hits = findStopwords(text, list);
   /**
-   * Инлайненные ассеты декодируются и проверяются ПОЛНЫМ списком: внутри
-   * data:-URI лежит обычный текст, случайных совпадений там не бывает.
+   * Inlined assets are decoded and checked with the FULL list: a data: URI
+   * holds ordinary text, where chance matches do not occur.
    */
   const inlined = binary ? [] : decodeInlinedAssets(text);
   for (const payload of inlined) {
@@ -136,12 +137,12 @@ for (const file of files) {
       if (!hits.includes(w)) hits.push(`${w} (внутри инлайненного ассета)`);
     }
   }
-  // запрещённые зависимости ищутся ВЕЗДЕ: имя пакета — длинная строка, ложных
-  // совпадений в бинарных данных она не даёт
+  // forbidden dependencies are searched EVERYWHERE: a package name is a long
+  // string and gives no false matches in binary data
   const imports = rules.forbiddenImports.filter(
     (i) => text.includes(i) || inlined.some((p) => p.includes(i)),
   );
-  // внешние хосты (шрифты Google) — длинные строки, ищутся везде, как зависимости
+  // external hosts (Google fonts) are long strings, searched everywhere like the dependencies
   const hosts = rules.externalHosts.filter(
     (h) => text.toLowerCase().includes(h.toLowerCase()) || inlined.some((p) => p.toLowerCase().includes(h.toLowerCase())),
   );
@@ -164,8 +165,8 @@ console.log(
     `стоп-слов ${rules.stopwords.length}, запрещённых зависимостей ${rules.forbiddenImports.length}`,
 );
 if (binaryChecked > 0) {
-  // ослабление проверки объявляется ВСЛУХ: молчаливое сужение читалось бы как
-  // «проверено полностью»
+  // a relaxed check is announced OUT LOUD: a silent narrowing would read as
+  // "fully checked"
   console.log(
     `  ⚠ бинарные файлы (${binaryChecked}) проверены сокращённым списком из ${rules.binarySafe.length} длинных маркеров — короткие слова в сжатых данных совпадают случайно`,
   );
