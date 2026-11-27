@@ -1,4 +1,45 @@
-# Nercy trust manifesto
+# Nercy manifesto
+
+People and agents do not replace each other.  
+Every performer — a person, a rule, a script, an agent — has its place.
+
+People tire, feel shame, remember faces, and cannot be copied.  
+Scripts never tire and never bargain.  
+Agents never get saturated, quietly patch a dirty input,  
+and get copied — mistake included.  
+These are not strengths or weaknesses.  
+They are the properties the work rests on.
+
+When AI does not pay off, the cause is rarely the AI.  
+It is put in someone else's place.  
+A person's work is read as a list of tasks,  
+and no one sees what was resting on them.  
+The tasks moved to the agent. What was held quietly is gone.  
+From the outside everything works. The order is not there.
+
+As long as the beneficiary is a human,  
+the right place is not learned on its own. It is designed.
+
+First boundaries and exceptions.  
+Then the map of the work.  
+Then placement: each performer where its properties hold the order.  
+Among those that fit — the most verifiable.  
+Price decides last.
+
+Nercy makes these places visible.  
+Every number comes with its source. Every forecast is written down before.  
+What we do not know, we say.
+
+It is not jobs that disappear. It is places.  
+Whoever sees the places keeps what was resting on them.
+
+**Not replacement — placement.**
+
+*Russian version: [docs/ru/manifesto.md](docs/ru/manifesto.md). The method behind it: [docs/method/](docs/method/README.md).*
+
+---
+
+# The trust rules
 
 A simulator is only as useful as the trust you can put in its numbers. These are the rules Nercy holds itself to. Each rule below states what it is, why it exists, and where the code enforces it. A rule that only lives in a code review is a wish; we try to turn each one into a test that fails when the rule is broken.
 
