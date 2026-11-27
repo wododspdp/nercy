@@ -1,16 +1,16 @@
 /**
- * Слой «Финансы» (этап 2): во что узел обходится деньгами.
+ * The "Finance" layer: what a node costs in money.
  *
- * Строится ПОВЕРХ `economics.ts`: у сети уже есть глобальная `EconomicsSpec`,
- * слой лишь позволяет переопределить цены на конкретном узле. Не заданное на
- * узле поле наследуется из спеки:
+ * Built ON TOP of `economics.ts`: the network already has a global `EconomicsSpec`,
+ * and the layer only lets prices be overridden on a specific node. A field not set on
+ * the node is inherited from the spec:
  *   delayCostRate ← costOfDelayPerUnitTime
- *   failureCost   ← цена одной потерянной заявки из `losses.ts` (Б-2, ревью слияния w3-money): своя цена сети
- *                   `net.costs.perLost`, иначе выручка + цена потери (одно определение с экраном денег и отчётом)
+ *   failureCost   ← the price of one lost job from `losses.ts`: the network's own price `net.costs.perLost`,
+ *                   otherwise revenue + loss penalty (one definition shared with the money screen and the report)
  *   unitCost      ← costPerVisit
- * approvalLimit и sod глобального аналога не имеют → null, если не заданы.
+ * approvalLimit and sod have no global counterpart → null when not set.
  *
- * Поля хранятся в `input.values[layerKey(systemId, 'finance', stationId)]`.
+ * The fields are stored in `input.values[layerKey(systemId, 'finance', stationId)]`.
  */
 import { layerKey, type LayerDef, type LayerFigure, type LayerInput, type Zone } from './types.js';
 import { flowStation } from './flow.js';
@@ -19,17 +19,17 @@ import { lossPricesOf } from '../losses.js';
 import { perUnit } from '../plain-words.js';
 
 export interface FinanceFields {
-  /** цена единицы (визита) */
+  /** price of a unit (a visit) */
   unitCost: number;
-  /** цена задержки: за 1 заявку в очереди за единицу времени */
+  /** delay price: per 1 job in the queue per unit of time */
   delayCostRate: number;
-  /** цена сбоя: за 1 потерянную заявку */
+  /** failure price: per 1 lost job */
   failureCost: number;
-  /** лимит одобрения (деньги); null — не задан */
+  /** approval limit (money); null — not set */
   approvalLimit: number | null;
-  /** разделение обязанностей; null — не задано */
+  /** segregation of duties; null — not set */
   sod: boolean | null;
-  /** какие из наследуемых полей взяты из EconomicsSpec, а не с узла */
+  /** which of the inheritable fields come from EconomicsSpec rather than from the node */
   inherited: { unitCost: boolean; delayCostRate: boolean; failureCost: boolean };
 }
 
@@ -38,7 +38,7 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 export function financeFieldsFor(input: LayerInput, id: string): FinanceFields {
   const f = input.values[layerKey(input.systemId, 'finance', id)] ?? {};
   const e = input.economics;
-  // Фаза 10: переменная, привязанная к полю, главнее поля слоя (слой — «вид поверх переменных»)
+  // a variable bound to a field takes precedence over the layer field (a layer is "a view on top of variables")
   const b = input.bound?.finance[id] ?? {};
   const unit = b.unitCost ?? num(f.unitCost);
   const delay = b.delayCostRate ?? num(f.delayCostRate);
@@ -46,7 +46,7 @@ export function financeFieldsFor(input: LayerInput, id: string): FinanceFields {
   return {
     unitCost: unit ?? e.costPerVisit,
     delayCostRate: delay ?? e.costOfDelayPerUnitTime,
-    // Б-2: цена потерянной — та же, что у потерь экрана денег (losses.ts); свои цены без цены потери → 0 (не оценено)
+    // the price of a lost job is the same as in the losses of the money screen (losses.ts); own prices without a loss price → 0 (not priced)
     failureCost: fail ?? lossPricesOf(input.net, e).perLost ?? 0,
     approvalLimit: num(f.approvalLimit),
     sod: typeof f.sod === 'boolean' ? f.sod : null,
@@ -55,9 +55,9 @@ export function financeFieldsFor(input: LayerInput, id: string): FinanceFields {
 }
 
 /**
- * Цена задержки узла в единицу времени: delayCostRate × Lq (по Литтлу Lq —
- * среднее число заявок в очереди, значит это деньги «за единицу времени»).
- * null — прогона нет или узел не станция прогона.
+ * Delay price of a node per unit of time: delayCostRate × Lq (by Little's law Lq is the
+ * mean number of jobs in the queue, hence money "per unit of time").
+ * null — there is no run or the node is not a station of the run.
  */
 export function nodeDelayCost(input: LayerInput, id: string): number | null {
   const m = flowStation(input, id);
@@ -66,12 +66,12 @@ export function nodeDelayCost(input: LayerInput, id: string): number | null {
 }
 
 /**
- * Цена сбоев узла: failureCost × abandoned / window — в единицу времени.
- * Если `window` null или ≤ 0 (длительность окна неизвестна), делить не на что:
- * возвращается ПОЛНАЯ цена потерь за прогон (failureCost × abandoned) — единица
- * тогда «за прогон», а не «в единицу времени». Для ранжирования внутри одного
- * прогона это эквивалентно (окно у всех станций общее).
- * null — прогона нет или узел не станция прогона.
+ * Failure price of a node: failureCost × abandoned / window — per unit of time.
+ * If `window` is null or ≤ 0 (the window length is unknown) there is nothing to divide by:
+ * the FULL loss price over the run is returned (failureCost × abandoned) — the unit
+ * is then "per run", not "per unit of time". For ranking within one
+ * run this is equivalent (all stations share the window).
+ * null — there is no run or the node is not a station of the run.
  */
 export function nodeFailureCost(input: LayerInput, id: string): number | null {
   const m = flowStation(input, id);
@@ -81,30 +81,30 @@ export function nodeFailureCost(input: LayerInput, id: string): number | null {
   return w !== null && w > 0 ? total / w : total;
 }
 
-/** Станции сети, присутствующие в прогоне (порядок сети). */
+/** Stations of the network present in the run (in network order). */
 function runStationIds(input: LayerInput): string[] {
   return input.net.stations.map((s) => s.id).filter((id) => flowStation(input, id) !== null);
 }
 
-/** Не-число (NaN, ±∞ из битого прогона) — не «самый дорогой», а «нет данных» = 0. */
+/** A non-number (NaN, ±∞ from a broken run) is not "the most expensive" but "no data" = 0. */
 const finite = (x: number | null): number => (x !== null && Number.isFinite(x) ? x : 0);
 
 /**
- * Ранг узла по метрике (0 — самый дорогой) = сколько узлов СТРОГО дороже.
- * Ничьи делят ранг: одинаковые узлы получают одинаковую зону (ревью Ф-П2 —
- * при порядковом разрешении три одинаковые станции красились red/warn/ok).
+ * Rank of a node by a metric (0 — the most expensive) = how many nodes are STRICTLY more expensive.
+ * Ties share a rank: identical nodes get the same zone (with ordinal tie-breaking
+ * three identical stations were coloured red/warn/ok).
  *
- * И5 (замер 06.11: линза «Деньги» на 300 узлах — 354 мс): цены и их убывающие
- * списки считаются ОДИН раз на вход слоёв (как `peopleView`), ранг — двоичным
- * поиском по убывающему списку: число элементов строго больше v. Прежде каждый
- * узел заново пересчитывал цены всех узлов и перебирал их.
+ * Performance (the "Money" lens on 300 nodes took 354 ms): prices and their descending
+ * lists are computed ONCE per layer input (like `peopleView`), and the rank is a binary
+ * search in the descending list: the number of elements strictly greater than v. Previously
+ * every node recomputed the prices of all nodes and scanned them.
  */
 interface FinStats { ids: string[]; delay: Map<string, number>; fail: Map<string, number>; delayDesc: number[]; failDesc: number[]; refs: unknown[] }
 const finCache = new WeakMap<LayerInput, FinStats>();
 /**
- * Ревью И5 (LOW): вход слоёв в приложении неизменяем (buildLayerInput — новый объект на
- * каждое изменение), но тест/код мог бы подменить поле входа на месте. Кэш сверяет ссылки
- * полей, от которых считает; правка ВНУТРИ тех же объектов — нарушение контракта входа.
+ * The layer input is immutable in the app (buildLayerInput creates a new object on
+ * every change), but a test or code could replace an input field in place. The cache compares the
+ * references of the fields it computes from; an edit INSIDE the same objects violates the input contract.
  */
 const finRefs = (i: LayerInput): unknown[] => [i.net, i.stations, i.values, i.economics, i.config, i.bound, i.window];
 function finStats(input: LayerInput): FinStats {
@@ -119,7 +119,7 @@ function finStats(input: LayerInput): FinStats {
   finCache.set(input, st);
   return st;
 }
-/** Сколько элементов убывающего списка СТРОГО больше v. */
+/** How many elements of a descending list are STRICTLY greater than v. */
 function countGreater(desc: readonly number[], v: number): number {
   let lo = 0, hi = desc.length;
   while (lo < hi) { const mid = (lo + hi) >> 1; if (desc[mid]! > v) lo = mid + 1; else hi = mid; }
@@ -150,9 +150,9 @@ export const fmtMoney = (x: number): string => {
 
 export function financeSummary(input: LayerInput): LayerFigure[] {
   if (input.stations === null) return [{ label: 'Финансы', value: 'нет прогона' }];
-  // UX-аудит 07.11: учебные цены тренажёра показывались фаундеру как его деньги («$26,54» без единой заданной цены)
+  // the simulator's teaching prices were shown to a founder as their own money ("$26.54" without a single price set)
   const bindErr = input.bound?.errors ?? [];
-  // ревью 07.11: ошибка привязки переменной не прячется за «не заданы» (Фаза 10 — не молча)
+  // a variable binding error is not hidden behind "not set" (bindings never fail silently)
   const bindLine = bindErr.length > 0 ? [{ label: '⚠ Привязка переменных', value: bindErr.join('; ') }] : [];
   if (input.noPrices === true) return [{ label: 'Цены', value: 'не заданы' }, ...bindLine];
   const ids = runStationIds(input);
@@ -165,11 +165,11 @@ export function financeSummary(input: LayerInput): LayerFigure[] {
   }
   const red = ids.filter((id) => financeZone(input, id) === 'red').length;
   return [
-    // ревью-2: та же единица, что в линзе узла («/ч» или «в ед. времени»)
+    // the same unit as in the node lens ("/h" or "per time unit")
     { label: `Цена задержки${perUnit(input.net.costs?.unitsPerWeek)}`, value: fmtMoney(total) },
     { label: 'Самый дорогой узел', value: top === null || top.v <= 0 ? '—' : `${top.id} (${fmtMoney(top.v)})` },
     { label: 'В красной зоне', value: String(red) },
-    // Фаза 10: привязка переменной не взята — видно, почему (не молча откатились на поле слоя)
+    // a variable binding was not applied — show why (no silent fallback to the layer field)
     ...bindLine,
   ];
 }
@@ -186,10 +186,11 @@ export const financeLayer: LayerDef = {
 };
 
 /**
- * UX-аудит 07.11: заданы ли цены вообще. Без своих цен у узлов и при нетронутой учебной экономике (DEFAULT_ECONOMICS —
- * цены, подобранные под задачи тренажёра) суммы в «Деньгах» — не деньги этого бизнеса: показываем «цены не заданы».
+ * Whether any prices are set at all. Without own prices on nodes and with the untouched teaching economics
+ * (DEFAULT_ECONOMICS — prices tuned for the simulator's tasks) the amounts in "Money" are not this business's money:
+ * we show "prices not set".
  */
-// Б-2: цена потерянной = выручка + цена потери → выручка тоже цена слоя
+// the price of a lost job = revenue + loss penalty → revenue is a layer price too
 export const FINANCE_ECONOMICS_KEYS = ['costPerVisit', 'costOfDelayPerUnitTime', 'lostPenalty', 'revenuePerUnit'] as const;
 
 export function pricesSet(input: LayerInput): boolean {
@@ -200,8 +201,8 @@ export function pricesSet(input: LayerInput): boolean {
       || b.unitCost !== undefined || b.delayCostRate !== undefined || b.failureCost !== undefined;
   });
   if (own) return true;
-  // ревью 07.11: только цены, которые слой читает (financeFieldsFor); «обещание ≤», цена прибора — не они
+  // only the prices the layer reads (financeFieldsFor); the lead-time promise and the server price are not among them
   const e = input.economics;
-  // Б-2: своя цена потерянной в таблице цен сети — тоже цена слоя
+  // the network's own price of a lost job in its price table is a layer price too
   return input.net.costs?.perLost !== undefined || FINANCE_ECONOMICS_KEYS.some((k) => e[k] !== DEFAULT_ECONOMICS[k]);
 }

@@ -1,14 +1,13 @@
 /**
- * И5 — ЛИНЗЫ УЗЛА (владелец 05.11: «будто накладываются похожие карточки, а не
- * показываются свойства каждого элемента при своей линзе»).
+ * NODE LENSES — each lens shows the properties of an element that matter to that lens.
  *
- * Было: каждая вкладка рисовала ОДНУ и ту же карточку Конструктора и меняла только
- * цвет рамки-кольца; в «Сводке» пунктирные кольца всех слоёв лежали одно на другом.
- * Стало: у каждой линзы СВОЁ содержимое узла — строки «что важно этому слою про этот
- * узел»; «Сводка» — компактный узел с точками-метками слоёв вместо рамок.
+ * Before: every tab drew ONE and the same Builder card and changed only the colour of
+ * the ring border; in "Summary" the dashed rings of all layers lay on top of each other.
+ * Now: every lens has ITS OWN node content — lines "what matters to this layer about this
+ * node"; "Summary" is a compact node.
  *
- * Здесь только отбор и форматирование готовых чисел слоёв (flow/finance/people):
- * сами числа считают функции слоёв, LLM ничего не считает.
+ * This file only selects and formats ready-made layer numbers (flow/finance/people):
+ * the numbers themselves are computed by the layer functions, the LLM computes nothing.
  */
 import { layerKey, type LayerId, type LayerInput, type LayerValues, type Zone } from './types.js';
 import { LAYERS, layerById } from './registry.js';
@@ -17,17 +16,17 @@ import { nodeDelayCost, nodeFailureCost, financeFieldsFor, fmtMoney } from './fi
 import { peopleView, pct } from './people.js';
 import { perUnit } from '../plain-words.js';
 
-/** Линза = вкладка Проектировщика. Не-слоевые вкладки показывают узел как «Сводка». */
+/** Lens = a tab of the Designer. Non-layer tabs show the node as "Summary". */
 export type Lens = 'summary' | 'rules' | 'fact' | LayerId;
 
 export interface LensLine {
   label: string;
   value: string;
-  /** зона строки — цвет точки рядом; нет — строка нейтральная */
+  /** zone of the line — the colour of the dot next to it; absent — the line is neutral */
   zone?: Zone;
-  /** С4 (хвост, 06.11): карточка Справочника, которая объясняет строку (значение — ссылка в неё) */
+  /** the reference-book card that explains the line (the value links to it) */
   ref?: string;
-  /** полный текст значения — подсказка (на карточке значение может быть обрезано) */
+  /** full text of the value — a tooltip (the value may be clipped on the card) */
   title?: string;
 }
 
@@ -37,22 +36,22 @@ export interface LensDot {
   zone: Zone;
 }
 
-/** Узел в линзе: акцент (зона активного слоя), строки и — в «Сводке» — точки слоёв. */
+/** A node in a lens: accent (the zone of the active layer), lines and — in "Summary" — layer dots. */
 export interface LensView {
-  /** зона активного слоя на узле; в «Сводке» — худшая из слоёв с данными */
+  /** zone of the active layer at the node; in "Summary" — the worst among layers with data */
   accent: Zone;
   lines: LensLine[];
-  /** только «Сводка»: по точке на активный слой */
+  /** "Summary" only: one dot per active layer */
   dots: LensDot[];
   /**
-   * Несколько линз сразу (владелец 06.11: «информация у ноды расширяется по
-   * включённым линзам и уменьшается при отключении»): по блоку на линзу, в которой
-   * узел состоит. Нет поля — одна линза (`lines`).
+   * Several lenses at once (the node's information grows with the enabled lenses and
+   * shrinks when they are disabled): one block per lens the node belongs to.
+   * Field absent — a single lens (`lines`).
    */
   sections?: Array<{ layer: LayerId; name: string; zone: Zone; lines: LensLine[] }>;
 }
 
-/** 3 значащие цифры, большие — целиком (как `short` узла Конструктора) */
+/** 3 significant digits, large numbers in full (like `short` of the Builder node) */
 const num = (x: number): string => {
   if (!Number.isFinite(x)) return '—';
   return Math.abs(x) >= 1000 ? String(Math.round(x)) : String(Number(x.toPrecision(3)));
@@ -65,12 +64,12 @@ export function worstZone(zs: readonly Zone[]): Zone {
 
 const NO_RUN: LensLine = { label: 'прогон', value: 'нет — нажми ▶' };
 
-/** У3: подписи причин ожидания. */
+/** Labels of waiting causes. */
 export const WAIT_CAUSE_LABEL = { offShift: 'нет в смене', busy: 'все заняты', blocked: 'заблокировано', other: 'прочее', asset: 'ждут место/прибор' } as const;
 
 /**
- * У3: главная причина ожидания узла — если ожидание вообще есть. «Нет в смене» красится
- * (это не «мало людей», а «не те часы» — главный управленческий вывод), прочие — нейтрально.
+ * The main waiting cause of a node — if there is any waiting at all. "Off shift" is coloured
+ * (it is not "too few people" but "the wrong hours" — the main managerial conclusion), the others are neutral.
  */
 export function mainWaitCause(m: { wq: number; waitCause?: { offShift: number; busy: number; blocked: number; other: number; asset?: number } }): LensLine | null {
   const c = m.waitCause;
@@ -85,7 +84,7 @@ function flowLines(input: LayerInput, id: string): LensLine[] {
   if (m === null) return [NO_RUN];
   const zone = layerById('flow')!.zone(input, id);
   const lines: LensLine[] = [
-    // общий пул: ρ станции не определена (люди делят станции) — загрузка людей в линзе «Люди»
+    // shared pool: the station's ρ is undefined (people share stations) — people's load is shown in the "People" lens
     { label: 'загрузка ρ', value: Number.isFinite(m.rho) ? pct(m.rho) : 'общий пул → Люди', zone },
     { label: 'ожидание Wq', value: num(m.wq) },
     { label: 'очередь Lq', value: num(m.lq) },
@@ -97,13 +96,13 @@ function flowLines(input: LayerInput, id: string): LensLine[] {
 }
 
 function financeLines(input: LayerInput, id: string): LensLine[] {
-  // UX-аудит 07.11: без заданных цен — не учебные суммы, а «не заданы»
+  // without prices set — show "not set", not the teaching amounts
   if (input.noPrices === true) return [{ label: 'цены', value: 'не заданы' }];
   const f = financeFieldsFor(input, id);
   const zone = layerById('finance')!.zone(input, id);
   const delay = nodeDelayCost(input, id);
   const fail = nodeFailureCost(input, id);
-  // UX-аудит 07.11: «/ед.» читалось как «за штуку» — это в единицу времени
+  // "/unit" read as "per piece" — it is per unit of time
   const per = perUnit(input.net.costs?.unitsPerWeek);
   return [
     { label: 'цена задержки', value: delay === null ? 'нет прогона' : `${fmtMoney(delay)}${per}`, zone },
@@ -114,7 +113,7 @@ function financeLines(input: LayerInput, id: string): LensLine[] {
 }
 
 const ISSUE_MAX = 60;
-/** Обрезка по символам (не по UTF-16 половинкам) с «…». */
+/** Clips by characters (not by UTF-16 halves) and appends "…". */
 function clip(s: string, max: number): string {
   const cs = [...s];
   return cs.length <= max ? s : `${cs.slice(0, max).join('').trimEnd()}…`;
@@ -125,24 +124,24 @@ function peopleLines(input: LayerInput, id: string): LensLine[] {
   if (st === undefined) return [];
   const v = peopleView(input);
   /*
-   * Ревью 9e39c4f (LOW-4): при битых данных слоя (семья не текст, флаг не да/нет, штраф не 0..1) зона нейтральна,
-   * сводка слоя — «⛔ Данные слоя «Люди»»; линза — то же, без чисел по испорченному штрафу.
+   * With broken layer data (family is not text, a flag is not yes/no, a penalty is not within 0..1) the zone is
+   * neutral and the layer summary shows the data error; the lens does the same, without numbers based on a corrupted penalty.
    */
-  // аудит MED-1/LOW-3: причина на карточке — до ISSUE_MAX символов (таблица штрафа бывает на сотни) и «(+N)»
-  // при нескольких; все причины целиком — в подсказке
+  // the reason on the card is clipped to ISSUE_MAX characters (a penalty table can run to hundreds) with "(+N)"
+  // when there are several; all reasons in full go to the tooltip
   if (v.issues.length > 0) {
     return [{ label: '⛔ данные слоя', value: `${clip(v.issues[0]!, ISSUE_MAX)}${v.issues.length > 1 ? ` (+${v.issues.length - 1})` : ''}`, title: v.issues.join('; ') }];
   }
   const zone = layerById('people')!.zone(input, id);
   if (st.staffedBy !== 'pool') {
-    // UX-аудит 07.11: «приборы» — язык теории очередей; на холсте — люди шага
+    // "servers" is queueing-theory language; on the canvas these are the people of the step
     return [{ label: 'исполнители', value: `свои: ${st.servers}`, zone }];
   }
   const who = v.people.filter((p) => p.stations.includes(id));
   if (who.length === 0) return [{ label: 'исполнители', value: 'никто не умеет', zone: 'red' }];
   const lines: LensLine[] = who.slice(0, 4).map((p) => ({
     label: p.id,
-    // private reference case 09.11: «загрузка выше 100 %» при гораздо меньшей в прогоне — штраф переключения подписан «с переключениями»
+    // "load" above 100% next to a far lower load in the run was confusing — the switching penalty is labelled "с переключениями" (with switching)
     value: p.loadAfter === null ? `${p.processes} проц.` : p.penalty > 0 ? `с переключениями ${pct(p.loadAfter)}` : `загрузка ${pct(p.loadAfter)}`,
     zone: p.loadAfter === null ? 'none' : p.loadAfter >= input.config.people.loadRed ? 'red' : 'ok',
   }));
@@ -151,21 +150,22 @@ function peopleLines(input: LayerInput, id: string): LensLine[] {
   return lines;
 }
 
-/** Узел в слое? Нет записи или поля — в слое (поведение до И5); `false` — не в слое. */
+/** Is the node in the layer? No record or no field — it is in the layer (the default behaviour); `false` — not in the layer. */
 export function inLayer(values: LayerValues, systemId: string, nodeId: string, layer: LayerId): boolean {
-  // «Поток» — мастер-слой физики: в нём все физические шаги, всегда (владелец 06.11)
+  // "Flow" is the master layer of the physics: it contains all physical steps, always
   if (layer === 'flow') return true;
   return values[layerKey(systemId, 'lenses', nodeId)]?.[layer] !== false;
 }
 
-/** Слои узла (активные, в порядке реестра). */
+/** Layers of a node (active ones, in registry order). */
 export function nodeLayers(values: LayerValues, systemId: string, nodeId: string): LayerId[] {
   return LAYERS.filter((l) => l.status === 'active' && inLayer(values, systemId, nodeId, l.id)).map((l) => l.id);
 }
 
 /**
- * Ревью 9e39c4f (MED): цвет карточки «Люди» красный по оценке С ПЕРЕКЛЮЧЕНИЯМИ (`loadAfter ≥ loadRed`), а подпись —
- * загрузка из прогона. Если красное дала именно эта оценка, а в прогоне ниже порога — карточка называет причину.
+ * The "People" card is coloured red by the estimate WITH SWITCHING (`loadAfter ≥ loadRed`), while its label shows
+ * the load from the run. If it was that estimate that produced red while the run is below the threshold, the card
+ * names the reason.
  */
 function switchLine(input: LayerInput, id: string, busiest: { id: string; load: number } | null): LensLine[] {
   if (busiest === null || busiest.load >= input.config.people.loadRed) return [];
@@ -177,23 +177,23 @@ function switchLine(input: LayerInput, id: string, busiest: { id: string; load: 
   return worst === null ? [] : [{ label: `с переключениями ${worst.id}`, value: pct(worst.after), zone: 'red' }];
 }
 
-/** Содержимое узла в линзе. Деньги — тем же форматом, что сводка слоя «Деньги». */
+/** Content of a node in a lens. Money uses the same format as the "Money" layer summary. */
 export function lensView(input: LayerInput, id: string, lens: Lens): LensView {
   const active = LAYERS.filter((l) => l.status === 'active');
   if (lens === 'summary' || lens === 'rules' || lens === 'fact') {
     /*
-     * И6 (владелец 06.11): «Сводка — без линз, у ноды только самые важные параметры;
-     * поверхностный взгляд на процесс». Две строки (ожидание, загрузка) и «узкое место»;
-     * цвет — худшая зона по слоям, в которых узел состоит. Точек-слоёв больше нет.
+     * "Summary" is the view without lenses: the node shows only the most important parameters — a quick look at the
+     * process. Two lines (waiting, utilization) and "bottleneck"; the colour is the worst zone among the layers the
+     * node belongs to. There are no layer dots.
      */
     const zones = active.filter((l) => inLayer(input.values, input.systemId, id, l.id)).map((l) => l.zone(input, id));
     const m = flowStation(input, id);
     /*
-     * общий пул: загрузка шага не определена — показываем самого загруженного человека на нём. private reference case 09.11:
-     * здесь — загрузка ИЗ ПРОГОНА; оценка со штрафом переключения («с переключениями») — в линзе «Люди»
-     * (раньше на карточке стояло «загрузка line1 выше 100 %» при гораздо меньшей в прогоне).
+     * shared pool: the step's utilization is undefined — show the most loaded person at it. This is the load FROM THE
+     * RUN; the estimate with the switching penalty ("with switching") is in the "People" lens (the card used to show
+     * "load line1" above 100% next to a far lower load in the run).
      */
-    // аудит MED-5: при битых данных слоя «Люди» человека не называем — «загрузка: общий пул», как линза
+    // with broken "People" layer data no person is named — "load: shared pool", as in the lens
     const pv = peopleView(input);
     const busiest = Number.isFinite(m?.rho ?? NaN) || pv.issues.length > 0 ? null : pv.people
       .filter((p) => p.stations.includes(id) && p.load !== null)
@@ -218,18 +218,18 @@ export function lensView(input: LayerInput, id: string, lens: Lens): LensView {
 
 const ZONE_TEXT: Record<Zone, string> = { none: 'нет данных', ok: 'в норме', warn: 'внимание', red: 'красная зона' };
 
-/* ── видимость в линзе ──────────────────────────────────────────────────── */
+/* ── visibility in a lens ───────────────────────────────────────────────── */
 
 export interface LensEdge { id: string; source: string; target: string }
 export interface BypassEdge { source: string; target: string; via: number }
-/** Возврат (переделка) из узла в него же через скрытые — на холсте не ребро, а отметка на узле. */
+/** A return (rework) from a node into itself through hidden ones — on the canvas it is a mark on the node, not an edge. */
 export interface LoopMark { node: string; via: number }
 
 /**
- * Что видно в линзе: в линзе слоя — только станции слоя (не-станции: источник, сток,
- * развилки, сборки, дороги — всегда, это каркас); связи — между видимыми. Путь через
- * скрытые станции — одна связь-перемычка «через N» (кратчайший путь), чтобы схема
- * слоя не распадалась на куски. В «Сводке», «Правилах», «Факте» видно всё.
+ * What is visible in a lens: in a layer lens — only the stations of the layer (non-stations: source, sink,
+ * forks, joins, transits — always, they are the skeleton); edges — between visible nodes. A path through
+ * hidden stations becomes one bypass edge "via N" (the shortest path), so that the layer's scheme
+ * does not fall apart. In "Summary", "Rules" and "Fact" everything is visible.
  */
 export function lensVisibility(
   stationIds: readonly string[],
@@ -245,7 +245,7 @@ export function lensVisibility(
   return edgesAround(hidden, edges);
 }
 
-/** Ядро: при данных скрытых — какие связи остаются и какие перемычки «через N» нужны. */
+/** Core: given the hidden nodes — which edges remain and which "via N" bypass edges are needed. */
 export interface LensVis { hidden: Set<string>; keepEdges: Set<string>; bypass: BypassEdge[]; loops: LoopMark[] }
 
 export function edgesAround(hidden: Set<string>, edges: readonly LensEdge[]): LensVis {
@@ -258,7 +258,7 @@ export function edgesAround(hidden: Set<string>, edges: readonly LensEdge[]): Le
   const loops: LoopMark[] = [];
   const sources = [...new Set(edges.map((e) => e.source))].filter((s) => !hidden.has(s));
   for (const s of sources) {
-    // BFS только сквозь скрытые; первая видимая на пути — конец перемычки
+    // BFS only through hidden nodes; the first visible node on the way is the end of the bypass
     const best = new Map<string, number>();
     const seen = new Set<string>([s]);
     let frontier = (succ.get(s) ?? []).filter((t) => hidden.has(t));
@@ -271,7 +271,7 @@ export function edgesAround(hidden: Set<string>, edges: readonly LensEdge[]): Le
         for (const t of succ.get(h) ?? []) {
           if (hidden.has(t)) next.push(t);
           else if (t !== s && !best.has(t)) best.set(t, depth);
-          // ревью И5: возврат в сам узел через скрытые (переделка) не должен пропадать бесследно
+          // a return into the node itself through hidden ones (rework) must not vanish without a trace
           else if (t === s && !loops.some((l) => l.node === s)) loops.push({ node: s, via: depth });
         }
       }
@@ -284,8 +284,8 @@ export function edgesAround(hidden: Set<string>, edges: readonly LensEdge[]): Le
 }
 
 /**
- * Несколько линз сразу: блок на каждую включённую линзу, в которой узел состоит;
- * акцент — худшая зона по этим блокам. Одна линза — то же, что `lensView`.
+ * Several lenses at once: a block for every enabled lens the node belongs to;
+ * the accent is the worst zone among these blocks. A single lens is the same as `lensView`.
  */
 export function lensStack(input: LayerInput, id: string, lenses: readonly LayerId[]): LensView {
   if (lenses.length === 1) return lensView(input, id, lenses[0]!);
@@ -296,12 +296,12 @@ export function lensStack(input: LayerInput, id: string, lenses: readonly LayerI
   return { accent: worstZone(sections.map((x) => x.zone)), lines: [], dots: [], sections };
 }
 
-/** Видимость для набора линз: узел скрыт, только если не состоит НИ в одной из них. */
+/** Visibility for a set of lenses: a node is hidden only if it belongs to NONE of them. */
 export function lensSetVisibility(
   stationIds: readonly string[], edges: readonly LensEdge[], values: LayerValues, systemId: string, lenses: readonly Lens[],
 ): LensVis {
   if (lenses.length === 1) return lensVisibility(stationIds, edges, values, systemId, lenses[0]!);
-  // объединение: скрыт только тот, кто скрыт во ВСЕХ линзах набора
+  // union: hidden is only what is hidden in ALL lenses of the set
   const per = lenses.map((l) => lensVisibility(stationIds, [], values, systemId, l).hidden);
   return edgesAround(new Set(stationIds.filter((id) => per.every((h) => h.has(id)))), edges);
 }

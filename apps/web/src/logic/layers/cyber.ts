@@ -1,13 +1,13 @@
 /**
- * Блок 3: кибер-слой (docs/plans/block3-cyber.md, задание владельца 30.09).
+ * The cyber layer.
  *
- * Каркас — цепочка атаки: этап × рубеж защиты × узел/ребро карты. Модель клиента — значения системы
- * (пространство `cyber`, цель `@system`, поля `<вид>:<id>` = JSON); в код идут только обобщённые
- * правила и вопросы. Инструмент ничего не сканирует и не атакует.
+ * The framework is an attack chain: stage × line of defence × node/edge of the map. The client's model is stored as
+ * system values (namespace `cyber`, target `@system`, fields `<kind>:<id>` = JSON); only generalized rules and
+ * questions live in the code. The tool scans nothing and attacks nothing.
  *
- * Секреты — только сведения, никогда значения: у каждого вида белый список полей, а строку, похожую
- * на секрет, в любом текстовом поле инструмент громко отклоняет и не сохраняет.
- * Неизвестное (null, «не знаю») — открытый вопрос, не красная зона: догадок нет.
+ * Secrets are metadata only, never values: every kind has a whitelist of fields, and a string that looks like a
+ * secret in any text field is loudly rejected and not stored.
+ * Unknown (null, "don't know") is an open question, not a red zone: there is no guessing.
  */
 import { layerKey, type LayerDef, type LayerFigure, type LayerInput, type LayerValues, type Zone } from './types.js';
 import { SYSTEM_TARGET, NS_CLEAN } from './system.js';
@@ -15,7 +15,7 @@ import { parseKeyFor } from './values.js';
 import { checkRange3 } from '../vars/montecarlo.js';
 import { fairAnnual, fairMonthly, type FairInput, type FairSummary, type Finding } from '../registry.js';
 
-/* ───────────── каркас ───────────── */
+/* ───────────── framework ───────────── */
 
 export type Stage = 'recon' | 'access' | 'privesc' | 'lateral' | 'exfil';
 export const STAGES: ReadonlyArray<{ id: Stage; name: string }> = [
@@ -33,10 +33,10 @@ export const LINES: ReadonlyArray<{ id: Line; name: string }> = [
   { id: 'people', name: 'люди и процессы' },
 ];
 
-/** Где на карте: узел или ребро кибер-графа; `@system` — система целиком (организационные находки). */
+/** Where on the map: a node or an edge of the cyber graph; `@system` is the system as a whole (organizational findings). */
 export interface Where { kind: 'node' | 'edge'; id: string }
 
-/* ───────────── модель клиента ───────────── */
+/* ───────────── client model ───────────── */
 
 export type EntryKind = 'domain' | 'mail' | 'messenger' | 'vendor' | 'form';
 export type Valuable = 'pii' | 'payments' | 'cash' | 'admin';
@@ -49,32 +49,32 @@ export interface CyberNode {
   entry?: EntryKind;
   valuable?: Valuable[];
   critical?: boolean;
-  /** MFA на входе в этот узел (почта, админка): true / false / null — не знаем */
+  /** MFA at the entry to this node (mail, admin panel): true / false / null — unknown */
   mfa?: Tri;
-  /** это почта (правило «нет MFA на почте») */
+  /** this is mail (the "no MFA on mail" rule) */
   mail?: boolean;
-  /** домен: окружение, живой ли, забыт ли, владелец, обновляется ли */
+  /** domain: environment, whether it is live, forgotten, who owns it, whether it is updated */
   env?: 'prod' | 'test' | 'staging' | 'other';
   live?: Tri;
   forgotten?: Tri;
   owner?: string;
   updated?: Tri;
-  /** подрядчик: когда пересматривали его доступ (ISO-дата) или null — ни разу */
+  /** vendor: when its access was last reviewed (ISO date), or null — never */
   reviewed?: string | null;
-  /** узел процесса на холсте — зона слоя красит его */
+  /** process node on the canvas — the layer zone colours it */
   mapNode?: string;
 }
 export interface CyberEdge { id: string; from: string; to: string; via: 'access' | 'data'; mfa: Tri }
 export interface Server { id: string; name: string; provider?: string; owner?: string }
 export interface Repo { id: string; name: string; deps?: string[]; depsTracked?: Tri }
 export interface Access { id: string; role: string; system: string; level: 'read' | 'write' | 'admin'; mfa: Tri; shared: Tri }
-/** restoreTested: дата / null — ни разу / нет поля — не знаем (вопрос, не красное) */
+/** restoreTested: a date / null — never / field absent — unknown (a question, not red) */
 export interface Backup { id: string; system: string; location: string; isolated: Tri; restoreTested?: string | null }
 export type ExposedIn = 'git' | 'logs' | 'docs' | 'chats';
-/** Сведения о секрете. Поля для значения НЕТ — и белый список не пропустит его под другим именем. */
+/** Metadata about a secret. There is NO field for the value — and the whitelist will not let it through under another name. */
 export interface SecretMeta {
   id: string;
-  /** узел карты, где секрет действует */
+  /** map node where the secret is used */
   where: string;
   holders: string[];
   shared: Tri;
@@ -103,7 +103,7 @@ export interface CyberModel {
 
 export type Kind = 'node' | 'edge' | 'server' | 'repo' | 'access' | 'backup' | 'secret' | 'ops' | 'answer' | 'fair';
 
-/** Белые списки полей: лишнее поле (в т.ч. «password», «value», «token») — отказ. */
+/** Field whitelists: an extra field (including "password", "value", "token") is refused. */
 export const FIELDS: Record<Kind, readonly string[]> = {
   node: ['id', 'name', 'kind', 'entry', 'valuable', 'critical', 'mfa', 'mail', 'env', 'live', 'forgotten', 'owner', 'updated', 'reviewed', 'mapNode'],
   edge: ['id', 'from', 'to', 'via', 'mfa'],
@@ -117,13 +117,13 @@ export const FIELDS: Record<Kind, readonly string[]> = {
   fair: ['id', 'target', 'fair'],
 };
 
-/* ───────────── «похоже на секрет» ───────────── */
+/* ───────────── "looks like a secret" ───────────── */
 
-// детектор секретов — в logic/secrets.ts (ревью 01.10: им пользуются импорт всех слоёв и тексты сообщений)
+// the secret detector lives in logic/secrets.ts (it is used by the import of all layers and by message texts)
 export { looksLikeSecret } from '../secrets.js';
 import { looksLikeSecret, redactSecrets } from '../secrets.js';
 
-/** Громкий отказ: имя поля и вид находки, БЕЗ значения (иначе секрет уйдёт в сообщение и лог). */
+/** Loud refusal: the field name and the kind of finding, WITHOUT the value (otherwise the secret would leak into the message and the log). */
 export function assertNoSecrets(kind: Kind, x: unknown, path = ''): void {
   if (typeof x === 'string') {
     const what = looksLikeSecret(x);
@@ -132,13 +132,13 @@ export function assertNoSecrets(kind: Kind, x: unknown, path = ''): void {
   }
   if (Array.isArray(x)) { x.forEach((v, i) => assertNoSecrets(kind, v, `${path}[${i}]`)); return; }
   if (x !== null && typeof x === 'object') for (const [k, v] of Object.entries(x)) {
-    // ревью: ключ объекта — тоже текст (вложенные объекты ответа и FAIR)
+    // an object key is text too (nested objects of the answer and of FAIR)
     if (looksLikeSecret(k) !== null) throw new Error(`кибер: ${kind}${path === '' ? '' : ` поле «${path}»`} — ключ похож на секрет. Не сохранено.`);
     assertNoSecrets(kind, v, path === '' ? k : `${path}.${k}`);
   }
 }
 
-/* ───────────── проверка записей ───────────── */
+/* ───────────── record validation ───────────── */
 
 const ID = /^[A-Za-z0-9_.@-]+$/;
 const tri = (v: unknown): boolean => v === true || v === false || v === null;
@@ -147,7 +147,7 @@ const strs = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof 
 
 function checkRecord(kind: Kind, x: Record<string, unknown>): void {
   const id = String(x.id);
-  // ревью: секреты проверяем ПЕРВЫМИ — иначе значение уйдёт в сообщение про id или лишнее поле
+  // secrets are checked FIRST — otherwise the value would leak into a message about the id or an extra field
   assertNoSecrets(kind, x);
   if (typeof x.id !== 'string' || !ID.test(x.id)) throw new Error(`кибер: ${kind} — id: только латиница, цифры, _ . @ - (длина ${typeof x.id === 'string' ? x.id.length : 0})`);
   const extra = Object.keys(x).filter((k) => !FIELDS[kind].includes(k));
@@ -216,7 +216,7 @@ function checkRecord(kind: Kind, x: Record<string, unknown>): void {
   }
 }
 
-/* ───────────── хранение ───────────── */
+/* ───────────── storage ───────────── */
 
 const KINDS = Object.keys(FIELDS) as Kind[];
 
@@ -224,13 +224,14 @@ export function cyberFromValues(values: LayerValues, systemId: string): CyberMod
   return cyberFromValuesReport(values, systemId).model;
 }
 
-/** Секрет — защитный отказ ЦЕЛИКОМ (решение владельца 01.10): значение не должно жить в модели ни в каком виде. */
+/** A secret is a protective refusal of the WHOLE operation: the value must not live in the model in any form. */
 class CyberSecretError extends Error {}
 
 /**
- * Чтение модели кибер-слоя: «всё или ничего» → локально (01.10). Битая запись (JSON, поле, перечисление, id) или
- * висячая ссылка — отброшена ЭТА запись, остальная модель читается; отброшенное — в `dropped` (громко в слое и импорте).
- * Похожее на секрет (в записи или в поле неизвестного вида) — отказ целиком.
+ * Reads the cyber-layer model with local (not all-or-nothing) error handling. A broken record (JSON, field, enum, id)
+ * or a dangling reference drops THAT record, the rest of the model is read; what was dropped goes to `dropped`
+ * (shown loudly in the layer and in the import). Anything that looks like a secret (in a record or in a field of an
+ * unknown kind) refuses the whole read.
  */
 export function cyberFromValuesReport(values: LayerValues, systemId: string): { model: CyberModel; dropped: string[]; keptKeys: string[] } {
   const f = values[layerKey(systemId, 'cyber', SYSTEM_TARGET)] ?? {};
@@ -238,11 +239,11 @@ export function cyberFromValuesReport(values: LayerValues, systemId: string): { 
   const dropped: string[] = [];
   const keyOf = new Map<object, string>();
   for (const [k, v] of Object.entries(f)) {
-    // ревью 01.10: ключ записи идёт в тексты «отброшено» — сначала защитная проверка ключа и нестрокового значения
+    // the record key goes into the "dropped" texts — so first run the protective check of the key and of a non-string value
     if (looksLikeSecret(k) !== null || (typeof v !== 'string' && looksLikeSecret(JSON.stringify(v) ?? '') !== null)) throw new CyberSecretError('кибер: ключ или значение записи похожи на секрет — не сохранено');
     const kind = KINDS.find((x) => k.startsWith(`${x}:`));
     if (kind === undefined) {
-      // ревью: поле без известного вида могло нести значение секрета — защитная проверка, иначе отбросить
+      // a field of an unknown kind could carry a secret value — protective check, otherwise drop it
       if ((typeof v === 'string' && looksLikeSecret(v) !== null) || looksLikeSecret(k) !== null) throw new CyberSecretError('кибер: поле неизвестного вида похоже на секрет — не сохранено');
       dropped.push('кибер: поле неизвестного вида — отброшено');
       continue;
@@ -281,7 +282,7 @@ export function cyberFromValuesReport(values: LayerValues, systemId: string): { 
   return { model: m, dropped, keptKeys: kept.map((r) => keyOf.get(r as object)!).filter((k) => k !== undefined) };
 }
 
-/** Висячие ссылки (локально): запись, ссылающаяся на неописанный узел/ребро, отбрасывается — до неподвижной точки. */
+/** Dangling references (local): a record referring to an undescribed node/edge is dropped — until a fixed point is reached. */
 function dropDangling(m: CyberModel): string[] {
   const out: string[] = [];
   const nodes = new Set([...m.nodes.map((n) => n.id), SYSTEM_TARGET]);
@@ -312,15 +313,15 @@ export function putCyber(values: LayerValues, systemId: string, kind: Kind, x: R
   const next = { ...values };
   if (Object.keys(fields).length === 0) delete next[key];
   else next[key] = fields;
-  // ссылки проверяем на ИТОГЕ: запись, ломающая карту, не сохраняется. Чтение модели теперь локально отбрасывает
-  // битое (01.10) — поэтому отказ записи = ПОЯВИЛОСЬ новое отброшенное, которого до записи не было
+  // references are checked on the RESULT: a record that breaks the map is not saved. Reading the model drops broken
+  // records locally — so a refused write means a NEW dropped item APPEARED that was not there before the write
   const before = new Set(cyberFromValuesReport(values, systemId).dropped);
   const fresh = cyberFromValuesReport(next, systemId).dropped.filter((d) => !before.has(d));
   if (fresh.length > 0) throw new Error(fresh[0]!.replace(/ — отброшено$/, ''));
   return next;
 }
 
-/* ───────────── анкета (библиотека: только обобщённое) ───────────── */
+/* ───────────── questionnaire (library: generalized content only) ───────────── */
 
 export interface AttackQuestion {
   id: string;
@@ -329,7 +330,7 @@ export interface AttackQuestion {
   defense: string;
   stage: Stage;
   line: Line;
-  /** техническая уязвимость: инструмент её не проверяет */
+  /** a technical vulnerability: the tool does not check it */
   specialist: boolean;
 }
 
@@ -353,26 +354,26 @@ export const ATTACKS: readonly AttackQuestion[] = [
   { id: 'backdoor', name: 'Скрытые учётки и бэкдоры', question: 'Учётки регулярно пересматриваются, а неизвестные и лишние — удаляются?', defense: 'пересмотр учёток раз в квартал, журнал входов', stage: 'exfil', line: 'monitoring', specialist: false },
 ];
 
-/* ───────────── пути атаки ───────────── */
+/* ───────────── attack paths ───────────── */
 
 export interface AttackPath {
   id: string;
   nodes: string[];
   edges: string[];
-  /** слабейшее звено: ребро с самой низкой защитой */
+  /** weakest link: the edge with the lowest protection */
   weakest: string;
-  /** рёбер без подтверждённой MFA */
+  /** number of edges without confirmed MFA */
   noMfa: number;
   valuable: Valuable[];
-  /** годовые потери по FAIR (модель с числом событий: P50/P90, среднее, шанс события) или null — «нужна оценка FAIR» */
+  /** annual losses by FAIR (a model with an event count: P50/P90, mean, chance of an event), or null — "a FAIR estimate is needed" */
   ale: FairSummary | null;
 }
 
 export const MAX_PATH = 6;
-/** Слабость ребра: MFA нет — 3, не знаем — 2, есть — 0. */
+/** Edge weakness: no MFA — 3, unknown — 2, present — 0. */
 export const edgeWeakness = (e: CyberEdge): number => (e.mfa === false ? 3 : e.mfa === null ? 2 : 0);
 
-/** Простые пути от точек входа до ценного (≤ MAX_PATH рёбер). */
+/** Simple paths from entry points to valuables (≤ MAX_PATH edges). */
 export function attackPaths(m: CyberModel): AttackPath[] {
   const out: AttackPath[] = [];
   const node = new Map(m.nodes.map((n) => [n.id, n]));
@@ -394,7 +395,7 @@ export function attackPaths(m: CyberModel): AttackPath[] {
   return out.sort((a, b) => a.edges.length - b.edges.length || (a.id < b.id ? -1 : 1));
 }
 
-/* ───────────── находки и красная зона ───────────── */
+/* ───────────── findings and the red zone ───────────── */
 
 export type Severity = 'red' | 'warn' | 'question';
 export interface CyberFinding {
@@ -405,7 +406,7 @@ export interface CyberFinding {
   stage: Stage;
   line: Line;
   where: Where;
-  /** узел процесса на холсте, если узел карты с ним связан */
+  /** process node on the canvas, if the map node is linked to one */
   mapNode?: string;
   specialist?: boolean;
 }
@@ -435,18 +436,18 @@ export function cyberFindings(m: CyberModel): CyberFinding[] {
     push({ rule, title: `не знаем: ${title}`, severity: 'question', stage, line, ...at(id) }, key);
 
   for (const n of m.nodes) {
-    // 1. живой забытый тестовый поддомен
+    // 1. a live forgotten test subdomain
     if (n.entry === 'domain' && n.env === undefined && n.live === true && n.forgotten === true) unknown('forgottenSubdomain', `тестовый ли домен «${n.name}» (живой и забытый)`, 'recon', 'infra', n.id, n.id);
     if (n.entry === 'domain' && n.env !== undefined && n.env !== 'prod') {
       if (n.live === true && n.forgotten === true) push({ rule: 'forgottenSubdomain', title: `${RED_RULES.forgottenSubdomain}: «${n.name}»`, severity: 'red', stage: 'recon', line: 'infra', ...at(n.id) }, n.id);
       else if (n.live !== false && (n.live === null || n.forgotten === null || n.live === undefined || n.forgotten === undefined)) unknown('forgottenSubdomain', `живой ли и забыт ли «${n.name}»`, 'recon', 'infra', n.id, n.id);
     }
-    // 3. нет MFA на почте или админке
+    // 3. no MFA on mail or the admin panel
     if (n.mail === true || n.entry === 'mail' || (n.valuable ?? []).includes('admin')) {
       if (n.mfa === false) push({ rule: 'noMfaMailAdmin', title: `${RED_RULES.noMfaMailAdmin}: «${n.name}»`, severity: 'red', stage: 'access', line: 'infra', ...at(n.id) }, n.id);
       else if (n.mfa !== true) unknown('noMfaMailAdmin', `есть ли MFA на «${n.name}»`, 'access', 'infra', n.id, n.id);
     }
-    // 8. подрядчик с доступом без пересмотра
+    // 8. a vendor with access that was never reviewed
     if (n.entry === 'vendor' && m.edges.some((e) => e.from === n.id && e.via === 'access')) {
       if (n.reviewed === null) push({ rule: 'vendorNoReview', title: `${RED_RULES.vendorNoReview}: «${n.name}»`, severity: 'red', stage: 'access', line: 'people', ...at(n.id) }, n.id);
       else if (n.reviewed === undefined) unknown('vendorNoReview', `пересматривали ли доступ «${n.name}»`, 'access', 'people', n.id, n.id);
@@ -460,41 +461,41 @@ export function cyberFindings(m: CyberModel): CyberFinding[] {
   }
   for (const s of m.secrets) {
     const target = node.get(s.where);
-    // 2. общий пароль на критичной системе
+    // 2. a shared password on a critical system
     if (s.shared === true && target?.critical === true) push({ rule: 'sharedCritical', title: `${RED_RULES.sharedCritical}: «${target.name}»`, severity: 'red', stage: 'access', line: 'people', ...at(s.where) }, s.id);
     else if (s.shared === null && target?.critical === true) unknown('sharedCritical', `общий ли секрет «${s.id}» на «${target.name}»`, 'access', 'people', s.where, s.id);
-    // 4. засвеченный секрет — по месту, где засвечен
+    // 4. an exposed secret — by the place where it is exposed
     for (const x of s.exposed) push({ rule: 'exposedSecret', title: `${RED_RULES.exposedSecret}: секрет «${s.id}» — ${x}`, severity: 'red', stage: 'recon', line: EXPOSED_LINE[x], ...at(s.where) }, `${s.id}:${x}`);
   }
-  // 5. бэкапы
+  // 5. backups
   for (const b of m.backups) {
     if (b.restoreTested === undefined && b.isolated !== false) unknown('backup', `проверяли ли восстановление «${b.id}»`, 'exfil', 'infra', b.system, `${b.id}:restore`);
     if (b.isolated === false || b.restoreTested === null) push({ rule: 'backup', title: `${RED_RULES.backup}: «${b.id}» (${b.isolated === false ? 'не изолирован' : 'восстановление не проверяли'})`, severity: 'red', stage: 'exfil', line: 'infra', ...at(b.system) }, b.id);
     else if (b.isolated === null) unknown('backup', `изолирован ли бэкап «${b.id}»`, 'exfil', 'infra', b.system, b.id);
   }
-  // 6. короткий путь без MFA — на слабейшем звене
+  // 6. a short path without MFA — reported at the weakest link
   for (const p of attackPaths(m)) {
     if (p.edges.length <= 2 && p.noMfa === p.edges.length) {
       const route = p.nodes.map((id) => node.get(id)?.name ?? id).join(' → ');
       const pe = p.edges.map((id) => m.edges.find((e) => e.id === id)!);
       const w = pe.find((e) => e.id === p.weakest)!;
       const mapNode = node.get(w.to)?.mapNode ?? node.get(w.from)?.mapNode;
-      // ревью: красное — только если на ВСЕХ рёбрах MFA точно нет; где не знаем — вопрос
+      // red only if MFA is definitely absent on ALL edges; where it is unknown — a question
       const sure = pe.every((e) => e.mfa === false);
       push({ rule: 'shortPath', title: sure ? `${RED_RULES.shortPath}: ${route}` : `не знаем: есть ли MFA на пути ${route}`, severity: sure ? 'red' : 'question', stage: 'access', line: 'infra', where: { kind: 'edge', id: p.weakest }, ...(mapNode !== undefined ? { mapNode } : {}) }, p.id);
     }
   }
-  // 7. план реагирования — организационное: узел «система целиком»
+  // 7. incident response plan — organizational: the "system as a whole" node
   if (m.ops?.incidentPlan === false) push({ rule: 'noIncidentPlan', title: RED_RULES.noIncidentPlan, severity: 'red', stage: 'exfil', line: 'people', where: { kind: 'node', id: SYSTEM_TARGET } }, 'ops');
   else if (m.ops === null || m.ops.incidentPlan === null) push({ rule: 'noIncidentPlan', title: 'не знаем: есть ли план реагирования', severity: 'question', stage: 'exfil', line: 'people', where: { kind: 'node', id: SYSTEM_TARGET } }, 'ops');
-  // ревью: собранный инвентарь — в находки (предупреждения; организационное — на «система целиком»)
+  // the collected inventory goes into findings (warnings; organizational ones — on "system as a whole")
   const sysWhere: Where = { kind: 'node', id: SYSTEM_TARGET };
   if (m.ops?.logging === false) push({ rule: 'ops:logging', title: 'нет логирования — атаку не увидеть и не разобрать', severity: 'warn', stage: 'lateral', line: 'monitoring', where: sysWhere }, 'ops');
   if (m.ops?.alerts === false) push({ rule: 'ops:alerts', title: 'нет оповещений — о вторжении узнают последними', severity: 'warn', stage: 'exfil', line: 'monitoring', where: sysWhere }, 'ops');
   if (m.ops !== null && m.ops.phishingTraining === null) push({ rule: 'ops:phishing', title: 'обучение фишингу ни разу не проводили', severity: 'warn', stage: 'access', line: 'people', where: sysWhere }, 'ops');
   for (const s of m.secrets) if (s.inManager === false) push({ rule: 'secret:manager', title: `секрет «${s.id}» не в менеджере паролей`, severity: 'warn', stage: 'recon', line: 'people', ...at(s.where) }, s.id);
   for (const r of m.repos) if (r.depsTracked === false) push({ rule: 'repo:deps', title: `зависимости проекта «${r.name}» не проверяются на уязвимости`, severity: 'warn', stage: 'access', line: 'dev', where: sysWhere }, r.id);
-  // анкета: «нет» — предупреждение там, где указали; «не знаю» или без ответа — вопрос
+  // questionnaire: "no" is a warning at the indicated place; "don't know" or no answer is a question
   for (const q of ATTACKS) {
     const a = m.answers.find((x) => x.id === q.id);
     const tail = q.specialist ? `; ${SPECIALIST_NOTE}` : '';
@@ -504,11 +505,11 @@ export function cyberFindings(m: CyberModel): CyberFinding[] {
   return out;
 }
 
-/* ───────────── в реестр — только с FAIR ───────────── */
+/* ───────────── into the registry — only with FAIR ───────────── */
 
 export const NEEDS_FAIR = 'нужна оценка FAIR — в реестр не уходит, инструмент частоты и потери не угадывает';
 
-// кэш, показ и константы FAIR живут в registry.ts (ревью 01.10: проверка «показ = оценка» при записи находки)
+// the FAIR cache, display and constants live in registry.ts (the "display = estimate" check runs when a finding is recorded)
 export { FAIR_RUNS, FAIR_SEED, FAIR_CACHE_MAX, fairCacheStats, fairAnnual, fairMonthly, fairCardText, type FairSummary } from '../registry.js';
 
 export function toRegistry(m: CyberModel, findings: readonly CyberFinding[] = cyberFindings(m)): { ready: Finding[]; needsFair: CyberFinding[] } {
@@ -517,7 +518,7 @@ export function toRegistry(m: CyberModel, findings: readonly CyberFinding[] = cy
   const needsFair: CyberFinding[] = [];
   for (const cf of findings) {
     if (cf.severity === 'question') continue;
-    // ревью: оценку пути человек даёт у пути — находка «короткий путь» берёт её же
+    // a person gives the path estimate at the path — the "short path" finding uses the same one
     const f = fair.get(cf.id) ?? (cf.rule === 'shortPath' ? fair.get(cf.id.slice('shortPath:'.length)) : undefined);
     if (f === undefined) { needsFair.push(cf); continue; }
     const stage = STAGES.find((s) => s.id === cf.stage)!.name;
@@ -536,11 +537,11 @@ export function toRegistry(m: CyberModel, findings: readonly CyberFinding[] = cy
   return { ready, needsFair };
 }
 
-/* ───────────── импорт ───────────── */
+/* ───────────── import ───────────── */
 
 /**
- * Импорт: модель кибер-слоя — только цель `@system` и только проверенные записи. «Всё или ничего» → локально (01.10):
- * чужая цель и битые записи отброшены и названы; секрет — отказ импорта ЦЕЛИКОМ (защитный).
+ * Import: the cyber-layer model is only the `@system` target and only validated records. Error handling is local:
+ * a foreign target and broken records are dropped and named; a secret refuses the WHOLE import (protective).
  */
 export function cleanCyberImport(values: LayerValues, systemId: string): { values: LayerValues; dropped: string[] } {
   const next: LayerValues = { ...values };
@@ -548,7 +549,7 @@ export function cleanCyberImport(values: LayerValues, systemId: string): { value
   for (const k of Object.keys(next)) {
     const p = parseKeyFor(systemId, k);
     if (p !== null && p.layer === 'cyber' && p.targetId !== SYSTEM_TARGET) {
-      // защитная проверка: цель, ключи и значения отбрасываемого — до того, как цель попадёт в текст сообщения
+      // protective check of the target, keys and values of what is being dropped — before the target gets into a message text
       for (const [fk, v] of Object.entries(next[k]!)) {
         if (looksLikeSecret(fk) !== null || (typeof v === 'string' && looksLikeSecret(v) !== null)) throw new Error('импорт отклонён — кибер: значение похоже на секрет');
       }
@@ -570,15 +571,15 @@ export function cleanCyberImport(values: LayerValues, systemId: string): { value
   if (Object.keys(fields).length === 0) delete next[key]; else next[key] = fields;
   return { values: next, dropped: [...dropped, ...r.dropped] };
 }
-/** Совместимость: проверка без очистки — бросает только на защитном отказе. */
+/** Compatibility: a check without cleaning — throws only on a protective refusal. */
 export function checkCyberImport(values: LayerValues, systemId: string): void {
   cleanCyberImport(values, systemId);
 }
 NS_CLEAN.cyber = cleanCyberImport;
 
-/* ───────────── слой ───────────── */
+/* ───────────── layer ───────────── */
 
-/** Битые данные (импорт) не роняют экран — ошибка уходит в сводку слоя (как у «Систем»). */
+/** Broken data (import) does not crash the screen — the error goes to the layer summary (as in the "Systems" layer). */
 export function cyberSafe(input: LayerInput): { model: CyberModel | null; findings: CyberFinding[]; paths: AttackPath[]; error: string | null; dropped: string[] } {
   try {
     const { model, dropped } = cyberFromValuesReport(input.values, input.systemId);
@@ -588,17 +589,17 @@ export function cyberSafe(input: LayerInput): { model: CyberModel | null; findin
   }
 }
 
-/** Данные есть, если описан хоть один узел карты. Без них слой нейтральный: вопросы анкеты не красят холст. */
+/** There is data if at least one map node is described. Without it the layer is neutral: questionnaire questions do not colour the canvas. */
 export function cyberHasData(input: LayerInput): boolean {
   const s = cyberSafe(input);
   return s.error === null && (s.model?.nodes.length ?? 0) > 0;
 }
 
-/** Зона узла процесса: красная/предупреждение — если на связанном узле карты есть такая находка. */
+/** Zone of a process node: red/warning if the linked map node has such a finding. */
 export function cyberZone(input: LayerInput, id: string): Zone {
   const s = cyberSafe(input);
-  // владелец 01.10: отброшены ВСЕ узлы карты — не «нет данных», а «внимание» (узлы были, но не загрузились);
-  // ревью: только если в данных были записи узлов (отброшенный ответ анкеты карту не красит)
+  // if ALL map nodes were dropped, this is not "no data" but "attention" (the nodes existed but failed to load);
+  // only when the data contained node records (a dropped questionnaire answer does not colour the map)
   if (!cyberHasData(input)) {
     const hadNodes = Object.keys(input.values[layerKey(input.systemId, 'cyber', SYSTEM_TARGET)] ?? {}).some((k) => k.startsWith('node:'));
     return s.error === null && hadNodes && input.net.stations.some((st) => st.id === id) ? 'warn' : 'none';
@@ -606,7 +607,7 @@ export function cyberZone(input: LayerInput, id: string): Zone {
   const f = s.findings.filter((x) => x.mapNode === id);
   if (f.some((x) => x.severity === 'red')) return 'red';
   if (f.some((x) => x.severity === 'warn')) return 'warn';
-  // ревью 01.10: часть записей отброшена — «норма» не доказана (отброшенный узел мог дать красное)
+  // part of the records was dropped — "ok" is not proven (a dropped node could have produced red)
   if (!input.net.stations.some((st) => st.id === id)) return 'none';
   return s.dropped.length > 0 ? 'warn' : 'ok';
 }
