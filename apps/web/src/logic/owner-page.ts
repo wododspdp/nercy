@@ -1,19 +1,19 @@
 /**
- * U2-П6 — ОДНА СТРАНИЦА ДЛЯ СОБСТВЕННИКА бизнеса-клиента (`ops report --onepager`).
+ * ONE PAGE FOR THE OWNER of the client business (`ops report --onepager`).
  *
- * Не путать с панельным отчётом Е5 (`onepager.ts`): тот для аналитика (сид, контуры, коды, «Откуда числа»). Здесь —
- * язык собственника, инструмент — чёрный ящик: ни формул, ни имён распределений, ни параметров, ни сидов, ни
- * внутренних кодов и названий методик. Четыре вопроса:
- *   1. Что болит — где теряются клиенты, деньги, время (числа прогона, у каждого — пределы по повторам);
- *   2. Что предлагается — варианты с честным вердиктом «различимо / существенно», пределы разницы, деньги;
- *   3. На чём держится — какие числа допущения и что замерить первым (порядок `measureFirst`: сперва числа,
- *      переворачивающие вывод, — ценность информации; дальше по размаху торнадо × вес источника);
- *   4. Что проверим — прогноз на окно (на неделю), который сверяется с журналом следующего периода.
+ * Not to be confused with the panel report (`onepager.ts`): that one is for the analyst (seed, loops, codes, "where the numbers
+ * come from"). Here the language is the owner's and the tool is a black box: no formulas, no distribution names, no parameters,
+ * no seeds, no internal codes or method names. Four questions:
+ *   1. What hurts — where customers, money and time are lost (run numbers, each with limits over replications);
+ *   2. What is proposed — variants with an honest verdict "distinguishable / material", limits of the difference, money;
+ *   3. What it rests on — which numbers are assumptions and what to measure first (the `measureFirst` order: first the numbers
+ *      that flip the conclusion — value of information; then by tornado range × source weight);
+ *   4. What we will check — a forecast for the window (per week) that is compared with the log of the next period.
  *
- * Числа ТОЛЬКО из прогона/сравнения (LLM не считает). Интервал — 95 % t-ДИ по повторам; где его нет — сказано.
- * Люди → роли (`roleAliases`): «Менеджер 1», «Старший смены», «ИИ-помощник», «Подрядчик», иначе «Сотрудник N».
- * Перед выдачей каждая строка проходит фильтр утечек (`ownerLeaks`): строка с внутренним идентификатором, именем
- * из модели или термином стоп-листа СНИМАЕТСЯ со страницы (и называется аналитику в конверте), а не печатается.
+ * Numbers come ONLY from the run/comparison (the LLM computes nothing). The interval is a 95 % t-CI over replications; where there is none, this is said.
+ * People → roles (`roleAliases`): the department-based role, "AI assistant", "Contractor", otherwise "Employee N" (the output strings are Russian).
+ * Before output every line passes the leak filter (`ownerLeaks`): a line with an internal identifier, a name
+ * from the model or a stop-list term is REMOVED from the page (and reported to the analyst in the envelope), not printed.
  */
 import { confidenceIntervalT } from '@ops/analytic';
 import type { RunResult } from '@ops/core';
@@ -24,15 +24,15 @@ import { lostCount, lossMoneyOfRun, lossPricesOf, type EconomicsLossPriceSpec } 
 import { extraParamOf, edgePathOf, PRICE_WORD } from './param-marks.js';
 import type { Robustness } from './robustness.js';
 import type { VoiReport } from './voi.js';
-import type { SingleAssumption } from './single-assumption.js'; // U3-П1
+import type { SingleAssumption } from './single-assumption.js';
 import { namesMatcher, replaceNames, type NameEntry } from './owner-names.js';
 import type { MarkSource } from '../contract/migrate.js';
 import type { CompareMetricId, MaterialVerdict } from './scenarios.js';
 import { HEADLINE_WAIT_MIN_OBS } from './precision.js';
 
-/* ── оценка с пределами ───────────────────────────────────────────────── */
+/* ── an estimate with limits ──────────────────────────────────────────── */
 
-/** Среднее и 95 % пределы по повторам; `lo`/`hi` NaN — пределов нет (меньше двух повторов). */
+/** Mean and 95 % limits over replications; `lo`/`hi` NaN — no limits (fewer than two replications). */
 export interface Est { mean: number; lo: number; hi: number }
 
 export function estOf(xs: readonly number[]): Est | null {
@@ -44,14 +44,14 @@ export function estOf(xs: readonly number[]): Est | null {
   return { mean, lo: ci.lo, hi: ci.hi };
 }
 
-/* ── роли вместо имён ─────────────────────────────────────────────────── */
+/* ── roles instead of names ───────────────────────────────────────────── */
 
 const trim = (s: string | undefined): string => (s ?? '').trim();
 
 /**
- * Псевдоним каждого человека пула — его РОЛЬ: ИИ-агент → «ИИ-помощник», внешний исполнитель → «Подрядчик», человек
- * с отделом → «сотрудник «Отдел»» (если в названии отдела нет ничьего имени), иначе «Сотрудник N». Несколько людей
- * одного отдела нумеруются («сотрудник 1 («Цех»)», «сотрудник 2 («Цех»)»), ИИ-помощники и подрядчики — тоже. Порядок — как в пуле.
+ * The alias of every pool person is their ROLE: an AI agent → "AI assistant", an external performer → "Contractor", a person
+ * with a department → "employee of <department>" (if the department name contains nobody's name), otherwise "Employee N". Several people
+ * of one department are numbered, and so are AI assistants and contractors. The order is as in the pool.
  */
 export function roleAliases(net: SandboxNet): Map<string, string> {
   const people = net.resources ?? [];
@@ -72,7 +72,7 @@ export function roleAliases(net: SandboxNet): Map<string, string> {
     const b = base[i]!;
     const k = (seen.get(b) ?? 0) + 1;
     seen.set(b, k);
-    // отдел — не всегда роль («Цех»): с отделом — «сотрудник 2 («Цех»)», одиночка отдела — «сотрудник «Цех»»
+    // a department is not always a role: with several people — a numbered employee with the department in brackets, a single one — "employee of <department>"
     const isDept = b !== 'Сотрудник' && b !== 'ИИ-помощник' && b !== 'Подрядчик';
     const many = count.get(b)! > 1;
     out.set(p.id, isDept ? (many ? `сотрудник ${k} («${b}»)` : `сотрудник «${b}»`) : many || b === 'Сотрудник' ? `${b} ${k}` : b);
@@ -83,17 +83,17 @@ export function roleAliases(net: SandboxNet): Map<string, string> {
 const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const wordRe = (w: string, flags = 'gu'): RegExp => new RegExp(`(?<![\\p{L}\\p{N}_])${esc(w)}(?![\\p{L}\\p{N}_])`, flags);
 
-/** Подписи шагов (то, что собственник видит как названия) — имена людей, совпавшие с ними, не трогаем. */
+/** Step labels (what the owner sees as names) — people's names that coincide with them are not touched. */
 const stepLabels = (net: SandboxNet): Set<string> => new Set(net.stations.map((s) => trim(s.label)).filter((l) => l !== ''));
 
 /**
- * Текст → без имён: подпись и id каждого человека — его роль. Длинные подписи раньше коротких («Анна Петрова» до
- * «Анна»), целым словом. Подпись, совпавшая с названием шага, не трогается (это название, а не человек).
+ * Text → without names: the label and id of every person become their role. Long labels go before short ones (a full name
+ * before the first name), as a whole word. A label that coincides with a step name is not touched (it is a name of a step, not a person).
  */
-/** Слова бизнеса, которые сами по себе не имя: юридические формы контрагентов. */
+/** Business words that are not a name by themselves: legal forms of counterparties. */
 const LEGAL_FORMS = ['ООО', 'ИП', 'АО', 'ЗАО', 'ОАО', 'ПАО', 'НКО', 'LLC', 'Ltd', 'Inc', 'GmbH'];
 
-/** Люди пула → матчер имён (подпись + контрагент подрядчика); человек, чья подпись = название шага, — не имя. */
+/** Pool people → the name matcher (label + a contractor's counterparty); a person whose label equals a step name is not a name. */
 export function personEntries(net: SandboxNet): NameEntry[] {
   const steps = stepLabels(net);
   return (net.resources ?? []).flatMap((p): NameEntry[] => {
@@ -110,9 +110,9 @@ export function personMatcher(net: SandboxNet): ReturnType<typeof namesMatcher> 
 }
 
 /**
- * Текст → без имён: имя человека — по словам подписи (падежи, фамилия отдельно, инициалы, латиница, внутри названия;
- * `owner-names.ts`) и контрагент подрядчика → роль; id человека — целым словом. Подпись, совпавшая с названием шага,
- * не трогается (это название, а не человек).
+ * Text → without names: a person's name — by the words of the label (case forms, the surname alone, initials, Latin script, inside another name;
+ * `owner-names.ts`) and a contractor's counterparty → the role; a person's id — as a whole word. A label that coincides with a step name
+ * is not touched (it is a name of a step, not a person).
  */
 export function roleAnonymizer(net: SandboxNet): (t: string) => string {
   const alias = roleAliases(net);
@@ -121,7 +121,7 @@ export function roleAnonymizer(net: SandboxNet): (t: string) => string {
   const ids: Array<[RegExp, string, number]> = [];
   for (const p of net.resources ?? []) if (p.id.length >= 2 && !steps.has(p.id)) ids.push([wordRe(p.id), alias.get(p.id)!, p.id.length]);
   ids.sort((a, b) => b[2] - a[2]);
-  // ревью п.8: id, совпавший с обычным словом («мастер»), не заменяется внутри подписей бизнеса (шаги, отделы)
+  // an id that coincides with an ordinary word is not replaced inside business labels (steps, departments)
   const caps = [...steps, ...(net.departments ?? []).map((d) => trim(d.title))].filter((c) => c.length >= 2);
   const byIds = (s: string): string => ids.reduce((acc, [re, to]) => acc.replace(re, to), s);
   const outsideCaps = (s: string): string => {
@@ -131,7 +131,7 @@ export function roleAnonymizer(net: SandboxNet): (t: string) => string {
   return (t: string): string => outsideCaps(replaceNames(t, nm.spans(t), (k) => alias.get(k)!));
 }
 
-/** Часы рычага словами: суточные отрезки «12–21»; часы недели (без `daily`, > 24) — null (словами не свести). */
+/** Lever hours in words: daily spans like "12–21"; hours of the week (without `daily`, > 24) — null (cannot be put in words). */
 function leverHours(hours: ReadonlyArray<readonly [number, number]> | undefined, daily: boolean | undefined): string | null | undefined {
   if (hours === undefined || hours.length === 0) return undefined;
   if (daily !== true && hours.some(([a, b]) => a < 0 || b > 24)) return null;
@@ -139,11 +139,11 @@ function leverHours(hours: ReadonlyArray<readonly [number, number]> | undefined,
 }
 
 /**
- * U2-П6 (доделка): название варианта-рычага, когда в его подписи — человек («Механик 3 работает 12–21» → после
- * обезличивания «сотрудник 4 («Цех») работает 12–21», нечитаемо). Тогда название строится по ДЕЙСТВИЮ рычага:
- * смена → «Цех: смена 12–21», дежурство → «Цех: на вызове 12–21», найм → «Цех: ещё сотрудник 9–18»; группа — отдел
- * человека (если в названии отдела нет имён), иначе его роль. null — подпись без людей (оставить как есть) или действие
- * рычага словами не сводится (тогда — обезличенная подпись).
+ * The name of a lever variant when its label contains a person (after anonymization such a label
+ * becomes unreadable). The name is then built from the lever's ACTION:
+ * a shift → "<group>: смена 12–21", on-call duty → "<group>: на вызове 12–21", hiring → "<group>: ещё сотрудник 9–18"; the group is the person's
+ * department (if the department name contains no names), otherwise their role. null — the label has no people (leave as is) or the lever's
+ * action cannot be put in words (then — the anonymized label).
  */
 export function leverOwnerName(lever: { label?: string; ops?: ReadonlyArray<unknown> }, net: SandboxNet): string | null {
   const label = trim(lever.label);
@@ -176,20 +176,20 @@ export function leverOwnerName(lever: { label?: string; ops?: ReadonlyArray<unkn
   return parts.length > 0 ? parts.join('; ') : null;
 }
 
-/* ── фильтр утечек ────────────────────────────────────────────────────── */
+/* ── leak filter ──────────────────────────────────────────────────────── */
 
 export interface Leak { kind: 'term' | 'id' | 'name'; what: string; match: string }
 
 /**
- * Стоп-лист «внутренней кухни»: методика, распределения, параметры прогона, статистика, коды, пути чисел.
- * Регистр не важен (кроме кодов); порядок — для сообщения.
+ * The stop list of internals: method, distributions, run parameters, statistics, codes, number paths.
+ * Case does not matter (except for codes); the order is for the message.
  */
 export const OWNER_STOP: ReadonlyArray<readonly [string, RegExp]> = [
   ['сид', /(?<![\p{L}])(сид(а|е|у|ом|ы|ов)?|seed)(?![\p{L}])/iu],
   ['повторы прогона', /(?<![\p{L}])(реплик\p{L}*|replicat\p{L}*|повтор\p{L}*|прогон\p{L}*)/iu],
   ['окно прогона', /(?<![\p{L}])(прогрев\p{L}*|разгон\p{L}*|горизонт\p{L}*|warmup|horizon)/iu],
   ['методика', /(?<![\p{L}])(торнадо|tornado|VOI|EVPP?I|ценност\p{L}* информац|имитац|симуляц|монте.?карло|monte.?carlo|дискретно.?событ|теори\p{L}* очеред|литтл|кингман|kingman|M\/M)/iu],
-  // «распределение» само по себе — слово бизнеса («Распределение заказов»): ловим имена распределений
+  // "distribution" by itself is a business word (as in "order distribution"): distribution names are caught instead
   ['распределение', /(?<![\p{L}\p{N}])(логнорм|lognorm|гамма[- ]распред|gamma|вейбулл|weibull|эрланг|erlang|экспонен|пуассон|poisson|нормальн\p{L}* распределени|квантил|перцентил|p(50|90|95|99)(?![\p{L}\p{N}]))/iu],
   ['статистика', /(?<![\p{L}])(ДИ|t-ДИ|SE|CV)(?![\p{L}])|(?<![\p{L}])(доверительн|уилсон|wilson|бонферрони|стандартн\p{L}* отклон|дисперси|коэффициент\p{L}* вариаци)/iu],
   ['формула', /[λρμσΣ∫√∑]|(?<![<>!=])=(?!=)/u],
@@ -201,17 +201,17 @@ export const OWNER_STOP: ReadonlyArray<readonly [string, RegExp]> = [
 ];
 
 export interface LeakCtx {
-  /** имена людей и внешних исполнителей из модели */
+  /** names of people and external performers from the model */
   names: string[];
-  /** внутренние id (шагов, людей, правил, узлов, отделов, рычагов, типов, ресурсов) */
+  /** internal ids (of steps, people, rules, nodes, departments, levers, types, resources) */
   ids: string[];
-  /** U2-П6 (ревью п.3): подписи бизнеса (шаги, отделы, процесс, рычаги, варианты; и их обезличенный вид) — стоп-лист их не трогает */
+  /** business labels (steps, departments, the process, levers, variants; and their anonymized form) — the stop list does not touch them */
   shown?: string[];
-  /** слова бизнеса, которые в подписях людей сами по себе не имя (названия шагов, юр. формы) */
+  /** business words that are not a name by themselves in people's labels (step names, legal forms) */
   common?: string[];
 }
 
-/** Что считать утечкой для этих сетей (база + варианты). */
+/** What counts as a leak for these networks (the base + variants). */
 export function leakContext(nets: readonly SandboxNet[], extraShown: readonly string[] = []): LeakCtx {
   const shown = new Set<string>();
   const names = new Set<string>();
@@ -242,7 +242,7 @@ export function leakContext(nets: readonly SandboxNet[], extraShown: readonly st
     ];
     for (const { id } of idList) {
       const x = trim(id);
-      // число и одна буква кириллицей — не идентификатор; id, видимый в названии шага или отдела, — уже название
+      // a number and a single Cyrillic letter are not identifiers; an id visible in a step or department name is already a name
       if (x === '' || /^\d+$/.test(x) || /^[\p{Script=Cyrillic}]$/u.test(x)) continue;
       if (wordRe(x, 'u').test(shownText)) continue;
       ids.add(x);
@@ -251,8 +251,8 @@ export function leakContext(nets: readonly SandboxNet[], extraShown: readonly st
   return { names: [...names], ids: [...ids], shown: [...bizz].sort((a, b) => b.length - a.length), common: [...common] };
 }
 
-/** Все утечки строки: термины стоп-листа, внутренние id (целым словом), имена людей из модели. */
-/** Текст без подписей бизнеса (они — названия заказчика, стоп-листу не подлежат); длина и позиции сохранены. */
+/** All leaks of a line: stop-list terms, internal ids (as a whole word), names of people from the model. */
+/** Text without business labels (they are the customer's names, not subject to the stop list); length and positions are preserved. */
 export function maskShown(text: string, shown: readonly string[] = []): string {
   let t = text;
   for (const x of shown) if (x.length >= 2) t = t.split(x).join(' '.repeat(x.length));
@@ -261,7 +261,7 @@ export function maskShown(text: string, shown: readonly string[] = []): string {
 
 const matcherCache = new WeakMap<LeakCtx, ReturnType<typeof namesMatcher>>();
 
-/** Все утечки строки: термины стоп-листа и внутренние id (вне подписей бизнеса), имена людей (везде, по словам). */
+/** All leaks of a line: stop-list terms and internal ids (outside business labels), people's names (everywhere, by words). */
 export function ownerLeaks(text: string, ctx: LeakCtx): Leak[] {
   const out: Leak[] = [];
   const masked = maskShown(text, ctx.shown);
@@ -279,10 +279,10 @@ export function ownerLeaks(text: string, ctx: LeakCtx): Leak[] {
   return out;
 }
 
-/* ── слова собственника ───────────────────────────────────────────────── */
+/* ── the owner's words ────────────────────────────────────────────────── */
 
 const ru = (x: number, digits: number): string => x.toLocaleString('ru-RU', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
-/** число без хвостов: ≥ 10 — целое, ≥ 1 — десятые, меньше — сотые */
+/** a number without tails: ≥ 10 — an integer, ≥ 1 — tenths, smaller — hundredths */
 export function num(x: number): string {
   if (!Number.isFinite(x)) return 'нет данных';
   const a = Math.abs(x);
@@ -291,7 +291,7 @@ export function num(x: number): string {
 }
 const signed = (x: number, f: (v: number) => string): string => (x > 0 ? `+${f(x)}` : x < 0 ? `−${f(-x)}` : f(0));
 
-/** Длительность в часах → «25 мин» / «3,5 ч» / «2,1 дн». */
+/** A duration in hours → minutes / hours / days in words ("25 мин" / "3,5 ч" / "2,1 дн"). */
 export function durationH(h: number): string {
   if (!Number.isFinite(h)) return 'нет данных';
   const a = Math.abs(h);
@@ -300,7 +300,7 @@ export function durationH(h: number): string {
 }
 const pct = (x: number): string => `${num(x * 100)}%`;
 
-/** «≈ 25 мин (от 20 до 31 мин)»; без пределов — «≈ 25 мин (точность не оценена)»; пределы совпали — «≈ 25 мин». */
+/** "≈ 25 мин (от 20 до 31 мин)"; without limits — "≈ 25 мин (точность не оценена)"; the limits coincide — "≈ 25 мин". */
 export function estText(e: Est, f: (x: number) => string): string {
   const m = f(e.mean);
   if (!Number.isFinite(e.lo) || !Number.isFinite(e.hi)) return `≈ ${m} (точность не оценена)`;
@@ -322,7 +322,7 @@ const SOURCE_OWNER: Record<MarkSource, string> = {
   expert: 'оценка специалиста', assumed: 'допущение', unset: 'допущение, источник не указан',
 };
 
-/* ── данные страницы ──────────────────────────────────────────────────── */
+/* ── page data ────────────────────────────────────────────────────────── */
 
 export interface OwnerWait { where: string; wait: Est; cause: WaitCauseWord | null }
 
@@ -331,41 +331,41 @@ export interface OwnerOption {
   verdict: MaterialVerdict;
   base: number;
   diff: Est;
-  /** разница прибыли в неделю (за окно, если неделя неизвестна); null — в деньгах не оценено (`moneyWhy`) */
+  /** the profit difference per week (over the window if the week is unknown); null — not estimated in money (`moneyWhy`) */
   money: Est | null;
   moneyWhy?: string;
-  /** цена изменения в неделю — оценка заказчика (рычаг), если известна */
+  /** the price of the change per week — the customer's estimate (the lever), if known */
   costPerWeek?: number;
-  /** U3-П1 (ревью M1): ФОТ варианта выше базы — цена изменения уже в деньгах варианта, второй раз не вычитается */
+  /** the variant's payroll is above the base — the price of the change is already in the variant's money and is not subtracted a second time */
   costInModel?: boolean;
-  /** значение показателя сейчас и с изменением — с пределами по повторам (бэклог 5: ни одного числа без интервала) */
+  /** the value of the indicator now and with the change — with limits over replications (no number without an interval) */
   now?: Est | null;
   after?: Est | null;
 }
 
 export interface OwnerMeasure { what: string; range: string | null; source: MarkSource; flips: boolean }
 
-/** U2-П6 (доделка, Б-801): число, от которого зависит ВЫБОР варианта (ценность информации, `logic/voi.ts`), — словами. */
+/** A number the CHOICE of a variant depends on (value of information, `logic/voi.ts`) — in words. */
 export interface OwnerVoiItem {
   what: string;
-  /** нынешние пределы числа словами; null — единица неизвестна */
+  /** the current limits of the number in words; null — the unit is unknown */
   range: string | null;
-  /** пределов у числа нет — взяты нами (допущение) */
+  /** the number has no limits — we took them (an assumption) */
   assumed: boolean;
-  /** где выбор переключается: «больше ≈ X» / «меньше ≈ X» и на какой вариант */
+  /** where the choice switches: above ≈ X / below ≈ X and to which variant */
   flip: { side: 'больше' | 'меньше'; at: string | null; to: string } | null;
-  /** наблюдений хватит; null — см. `nNote` */
+  /** this many observations are enough; null — see `nNote` */
   n: number | null;
   unit: string;
   nNote: 'too-close' | 'unknown' | null;
 }
 
 export interface OwnerVoi {
-  /** что выгоднее при нынешних числах */
+  /** what is more profitable with the current numbers */
   decision: string;
-  /** стоп: «дальше мерить не окупается» и почему; null — мерить стоит (или не доказано) */
+  /** stop: "measuring further does not pay off" and why; null — measuring is worthwhile (or it is not proven) */
   stop: 'nothing-changes' | 'small-loss' | 'nothing-left' | null;
-  /** оговорка, если «не окупается» не доказано */
+  /** a caveat if "does not pay off" is not proven */
   caution: 'noisy' | 'capped' | 'joint-only' | null;
   items: OwnerVoiItem[];
 }
@@ -375,36 +375,36 @@ export interface OwnerForecast { what: string; expect: string; until: string | n
 export interface OwnerData {
   title: string;
   date: string;
-  /** часов в единице времени расчёта; null — неизвестно (длительности не переводятся) */
+  /** hours in the time unit of the computation; null — unknown (durations are not converted) */
   hoursPerUnit: number | null;
-  /** единиц времени в неделе; null — неизвестно */
+  /** time units in a week; null — unknown */
   unitsPerWeek: number | null;
   currency: string | null;
   arrivalsPerWeek: Est | null;
   lost: { share: Est; perWeek: Est | null; abandoned: Est | null; rejected: Est | null; failed: Est | null } | null;
   lead: { p50: Est; p95: Est } | null;
   waits: OwnerWait[];
-  /** общая причина ожидания по всем участкам (доля ≥ 50 %) */
+  /** the common cause of waiting over all places (a share ≥ 50 %) */
   mainCause: WaitCauseWord | null;
-  /** самый загруженный участок (подпись) — для гипотез, если вариантов нет */
+  /** the busiest place (label) — for hypotheses if there are no variants */
   busiest: string | null;
   lossMoney: { perWeek: Est; waitShare: Est; perWindow: boolean } | null;
   options: { metric: CompareMetricId; minEffectPct: number; base: string; rows: OwnerOption[]; precisionMet: boolean } | null;
   robustness: { holds: boolean; items: OwnerMeasure[]; unchecked: number; about: 'options' | 'pains' } | null;
   forecasts: OwnerForecast[];
-  /** прогноз на окно по этому же расчёту */
+  /** a forecast for the window from the same computation */
   window: { departures: Est | null; lost: Est | null; p95: Est | null; perWeek: boolean } | null;
-  /** U2-П6 (Б-801): что замерить — по РЕШЕНИЮ (ценность информации); null/нет — порядок по размаху (`robustness`) */
+  /** what to measure — by the DECISION (value of information); null/absent — the order by range (`robustness`) */
   voi?: OwnerVoi | null;
-  /** почему ценность информации не посчитана (словами собственника) — тогда честная пометка и порядок по размаху */
+  /** why the value of information was not computed (in the owner's words) — then an honest note and the order by range */
   voiFallback?: string;
-  /** длина расчётного окна (в единицах времени расчёта) — деньги варианта «в неделю» */
+  /** the length of the computation window (in the time units of the computation) — for the variant's money "per week" */
   windowLen?: number;
-  /** U3-П1 (этап 7): «держится на одном допущении» словами собственника (`ownerSingle`); нет — строки нет */
+  /** "rests on a single assumption" in the owner's words (`ownerSingle`); absent — no line */
   single?: string;
 }
 
-/** Метрика сравнения словами собственника и формат её значения. */
+/** The comparison metric in the owner's words and the format of its value. */
 export function metricOwner(m: CompareMetricId, d: Pick<OwnerData, 'hoursPerUnit' | 'unitsPerWeek' | 'currency'>, windowWeeks: number | null): { words: string; f: (x: number) => string; diffF: (x: number) => string } {
   const dur = (x: number): string => (d.hoursPerUnit === null ? `${num(x)} (в часах не выражено)` : durationH(x * d.hoursPerUnit));
   switch (m) {
@@ -423,7 +423,7 @@ export function metricOwner(m: CompareMetricId, d: Pick<OwnerData, 'hoursPerUnit
       return { words: 'прибыль', f, diffF: f };
     }
   }
-  // U3-П7 (Б-824): метрика по метке выхода — поток в неделю или время, как у потока/времени прохода
+  // a metric by exit tag — a flow per week or a time, as for throughput / lead time
   if (m.startsWith('tag:') && m.endsWith(':time')) return { words: `время до выхода с меткой «${m.slice(4, -5)}»`, f: dur, diffF: dur };
   const fTag = (x: number): string => (d.unitsPerWeek === null ? `${num(x)} за единицу времени` : `${num(x * d.unitsPerWeek)} в неделю`);
   return { words: `сколько выходит с меткой «${m.slice(4)}»`, f: fTag, diffF: fTag };
@@ -446,13 +446,13 @@ const HYPOTHESIS: Record<WaitCauseWord, (busiest: string | null) => string> = {
   asset: () => 'добавить место или оборудование, а не людей',
 };
 
-/** Содержание страницы: четыре вопроса собственника. Числа — из `d`; имена и утечки снимаются позже (`ownerPage`). */
+/** Page content: the owner's four questions. Numbers come from `d`; names and leaks are removed later (`ownerPage`). */
 export function ownerSections(d: OwnerData): OwnerSection[] {
   const S: OwnerSection[] = [];
   const dur = (h: number): string => durationH(h * (d.hoursPerUnit ?? NaN));
   const per = (perWeek: boolean): string => (perWeek ? 'в неделю' : 'за расчётный период');
 
-  // 1. Что болит
+  // 1. What hurts
   const pain: string[] = [];
   if (d.lost !== null) {
     if (d.lost.share.mean > 0) {
@@ -482,7 +482,7 @@ export function ownerSections(d: OwnerData): OwnerSection[] {
   if (d.waits.length === 0 && d.hoursPerUnit !== null) pain.push('Заметных очередей нет: клиенты почти не ждут.');
   S.push({ title: 'Что болит', lines: pain });
 
-  // 2. Что предлагается
+  // 2. What is proposed
   const offer: string[] = [];
   if (d.options === null) {
     offer.push('Варианты изменений не сравнивались — оценённых предложений пока нет.');
@@ -505,7 +505,7 @@ export function ownerSections(d: OwnerData): OwnerSection[] {
   }
   S.push({ title: 'Что предлагаем', lines: offer });
 
-  // 3. На чём держится
+  // 3. What it rests on
   const hold: string[] = [];
   if (d.robustness === null) {
     hold.push('Устойчивость вывода не проверена: для проверки не хватило данных о пределах чисел.');
@@ -514,8 +514,8 @@ export function ownerSections(d: OwnerData): OwnerSection[] {
     hold.push(d.robustness.holds
       ? `${about} не меняется, даже если допущения окажутся на краях названных пределов.`
       : `${about} зависит от допущений: часть из них в своих пределах может его изменить.`);
-    if (d.single !== undefined) hold.push(d.single); // U3-П1
-    const items = d.robustness.items.slice(0, 3); // при voi не печатаются (ветка ниже)
+    if (d.single !== undefined) hold.push(d.single);
+    const items = d.robustness.items.slice(0, 3); // not printed with voi (the branch below)
     if (d.voi != null) hold.push(...voiLines(d.voi));
     else if (items.length > 0) {
       hold.push(`Замерить первым: ${items[0]!.what}.`);
@@ -528,7 +528,7 @@ export function ownerSections(d: OwnerData): OwnerSection[] {
   }
   S.push({ title: 'На чём держится', lines: hold });
 
-  // 4. Что проверим
+  // 4. What we will check
   const check: string[] = [];
   if (d.window !== null) {
     const p = per(d.window.perWeek);
@@ -546,12 +546,12 @@ export function ownerSections(d: OwnerData): OwnerSection[] {
 }
 
 /**
- * U3-П1 (этап 7): окупаемость варианта словами — разница прибыли минус цена изменения, с пределами по повторам; цена —
- * оценка заказчика без пределов (допущение — так и сказано). Нет денег варианта или недели — строки нет.
+ * The payback of a variant in words — the profit difference minus the price of the change, with limits over replications; the price is
+ * the customer's estimate without limits (an assumption — and it is said so). No variant money or no week — no line.
  */
 function paybackOwner(o: OwnerOption, d: OwnerData): string {
   const ww = windowWeeksOf(d);
-  // деньги варианта хранятся за окно (печать `metricOwner(…).f` сама делит на недели окна) — цену в неделю × недель окна
+  // the variant's money is stored per window (printing via `metricOwner(…).f` divides by the weeks of the window itself) — hence the price per week × weeks of the window
   if (o.money === null || o.costPerWeek === undefined || ww === null) return '';
   if (o.costInModel === true) return ' Зарплата добавленных людей уже учтена в деньгах выше — цену второй раз не вычитаем.';
   const c = o.costPerWeek * ww;
@@ -562,30 +562,30 @@ function paybackOwner(o: OwnerOption, d: OwnerData): string {
   return ` За вычетом цены: ${signed(net.mean, mf)}${lim} — ${verdict}; цена изменения — ваша оценка без пределов, это допущение.`;
 }
 
-/** длина расчётного окна в неделях — для денег варианта «в неделю» (`windowLen` хранится в данных опций) */
+/** the length of the computation window in weeks — for the variant's money "per week" (`windowLen` is stored in the page data) */
 function windowWeeksOf(d: OwnerData): number | null {
   return d.unitsPerWeek !== null && d.windowLen !== undefined && d.windowLen > 0 ? d.windowLen / d.unitsPerWeek : null;
 }
 
-/* ── страница ─────────────────────────────────────────────────────────── */
+/* ── the page ─────────────────────────────────────────────────────────── */
 
 export interface OwnerPage {
   title: string;
   sections: OwnerSection[];
   markdown: string;
   html: string;
-  /** строки, снятые фильтром утечек (для аналитика; на страницу не попали) */
+  /** lines removed by the leak filter (for the analyst; they did not get onto the page) */
   dropped: Array<{ section: string; line: string; leaks: Leak[] }>;
 }
 
-/** Пометка раздела, из которого фильтр снял строку (служебные обозначения или имя). */
+/** The note for a section from which the filter removed a line (internal designations or a name). */
 export const HIDDEN_LINE = 'Часть сведений в этом разделе скрыта: в них были служебные обозначения или имена.';
 const FOOT = 'Расчёт по описанию процесса и данным, которые вы дали. Числа — оценки с пределами, а не гарантия. Люди названы ролями, без имён.';
 
 const mdEsc = (t: string): string => t.replace(/[\\`*_[\]<>#|]/g, (c) => `\\${c}`);
 const htmlEsc = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** Страница: роли вместо имён → фильтр утечек (строка с утечкой снимается) → Markdown и HTML на одну страницу A4. */
+/** The page: roles instead of names → the leak filter (a line with a leak is removed) → Markdown and HTML for one A4 page. */
 export function ownerPage(d: OwnerData, net: SandboxNet, ctx: LeakCtx): OwnerPage {
   const A = roleAnonymizer(net);
   const dropped: OwnerPage['dropped'] = [];
@@ -599,7 +599,7 @@ export function ownerPage(d: OwnerData, net: SandboxNet, ctx: LeakCtx): OwnerPag
       if (leaks.length > 0) dropped.push({ section: s.title, line: l, leaks });
       return leaks.length === 0;
     });
-    // ревью п.3: снятое — не молча; раздел не остаётся пустым
+    // what is removed is not removed silently; the section does not stay empty
     if (dropped.length > before) lines.push(HIDDEN_LINE);
     return { title: s.title, lines };
   });
@@ -629,14 +629,14 @@ ${body}
   return { title, sections, markdown: md.join('\n'), html, dropped };
 }
 
-/** Видимый текст HTML (без стиля и тегов) — для проверки утечек в напечатанном. */
+/** The visible text of the HTML (without style and tags) — for checking leaks in what is printed. */
 export function htmlVisibleText(html: string): string {
   return html.replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, '\n').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 }
 
-/* ── сбор данных из прогона ───────────────────────────────────────────── */
+/* ── collecting data from the run ─────────────────────────────────────── */
 
-/** Название места ожидания: шаг → «подпись» (или «шаг №N»), скрытый шаг согласования/планёрки → словами. */
+/** The name of a waiting place: a step → its label (or "step no. N"), a hidden approval/meeting step → in words. */
 export function placeName(net: SandboxNet, id: string, alias: ReadonlyMap<string, string>): string | null {
   const stepName = (sid: string): string => {
     const i = net.stations.findIndex((s) => s.id === sid);
@@ -655,7 +655,7 @@ export function placeName(net: SandboxNet, id: string, alias: ReadonlyMap<string
   return null;
 }
 
-/** Число модели словами собственника и формат его значения (`range` — пределы метки). */
+/** A model number in the owner's words and the format of its value (`range` — the limits of the mark). */
 export function pathOwner(net: SandboxNet, path: string, alias: ReadonlyMap<string, string>, hoursPerUnit: number | null, unitsPerWeek: number | null): { what: string; f: ((x: number) => string) | null } {
   const step = (sid: string): string => {
     if (sid === 'SINK') return 'выход';
@@ -684,7 +684,7 @@ export function pathOwner(net: SandboxNet, path: string, alias: ReadonlyMap<stri
         return { what: x.field === 'meanTime' ? `время в дороге${l !== '' ? ` «${l}»` : ''}` : `насколько непредсказуемо время в дороге${l !== '' ? ` «${l}»` : ''}`, f: x.field === 'meanTime' ? dur : null };
       }
       case 'classFlow': return { what: `сколько обращений типа ${cls(x.id)} приходит`, f: null };
-      // U3-П1: цены
+      // prices
       case 'price': return { what: `цена: ${PRICE_WORD[x.key]}`, f: null };
       case 'waitPrice': return { what: 'цена часа ожидания клиента', f: null };
       case 'leverCost': return { what: 'цена изменения в неделю', f: null };
@@ -722,7 +722,7 @@ const CAUTION_OWNER: Record<NonNullable<OwnerVoi['caution']>, string> = {
   'joint-only': 'По отдельности числа выбор не меняют, а вместе — могут: стоит уточнить те, что заметнее всего двигают итог.',
 };
 
-/** Строки «что замерить» по решению (ценность информации). */
+/** The "what to measure" lines by the decision (value of information). */
 export function voiLines(v: OwnerVoi): string[] {
   const L: string[] = [v.decision === 'как сейчас' ? 'При нынешних числах выгоднее оставить как есть.' : `При нынешних числах выгоднее «${v.decision}».`];
   if (v.stop !== null) L.push(STOP_OWNER[v.stop]);
@@ -741,7 +741,7 @@ export function voiLines(v: OwnerVoi): string[] {
   return L;
 }
 
-/** Что считать одним наблюдением — словами собственника (по смыслу числа, без служебных id). */
+/** What counts as one observation — in the owner's words (by the meaning of the number, without internal ids). */
 export function voiUnitOwner(path: string): string {
   if (/\.serviceMean$/.test(path)) return 'замеров (одно выполнение — один замер, разные заявки)';
   if (/\.meanTime$/.test(path)) return 'замеров поездок';
@@ -752,7 +752,7 @@ export function voiUnitOwner(path: string): string {
   return 'наблюдений';
 }
 
-/** Ценность информации (`valueOfInformation`) → «что замерить» словами собственника. `nameOf` — id варианта → название. */
+/** Value of information (`valueOfInformation`) → "what to measure" in the owner's words. `nameOf` — variant id → name. */
 export function ownerVoi(v: VoiReport, net: SandboxNet, alias: ReadonlyMap<string, string>, hoursPerUnit: number | null, unitsPerWeek: number | null, nameOf: (id: string) => string): OwnerVoi {
   const changing = v.items.filter((i) => i.switchShare > 0 || i.evppi > 0);
   const items: OwnerVoiItem[] = [];
@@ -767,7 +767,7 @@ export function ownerVoi(v: VoiReport, net: SandboxNet, alias: ReadonlyMap<strin
     items.push({
       what: p.what,
       range: p.f !== null ? `${p.f(x.lo)} до ${p.f(x.hi)}` : null,
-      assumed: x.rangeBasis === 'default' || x.rangeBasis === 'prior', // U3-P9 (ревью M3): вилка приора отрасли — не знание об этом бизнесе
+      assumed: x.rangeBasis === 'default' || x.rangeBasis === 'prior', // the range of an industry prior is not knowledge about this business
       flip: t === null ? null : { side: t.side === 'hi' ? 'больше' : 'меньше', at: p.f !== null ? p.f(t.at) : null, to: nameOf(t.beyond) },
       n: s.n, unit: voiUnitOwner(x.path),
       nNote: s.n !== null ? null : why.startsWith('нужно больше') || why.startsWith('порог выбора совпал') ? 'too-close' : 'unknown',
@@ -785,8 +785,8 @@ export function ownerVoi(v: VoiReport, net: SandboxNet, alias: ReadonlyMap<strin
 }
 
 /**
- * U3-П1 (этап 7): «держится на одном допущении» словами собственника: какое число, его пределы, где вывод меняется.
- * `nameOf` — подпись варианта по метке ценности информации (там подписи — названия страницы); без него — «вывод меняется».
+ * "Rests on a single assumption" in the owner's words: which number, its limits, where the conclusion changes.
+ * `nameOf` — the variant's label by the value-of-information tag (there the labels are the page's names); without it — "the conclusion changes".
  */
 export function ownerSingle(s: SingleAssumption, net: SandboxNet, alias: ReadonlyMap<string, string>, hoursPerUnit: number | null, unitsPerWeek: number | null): string | undefined {
   if (s.kind === 'robust') return `Ни одно неуверенное число по отдельности в своих пределах этот вывод не меняет (проверено ${num(s.checked)})${s.unchecked > 0 ? `; ещё ${num(s.unchecked)} чисел без пределов не проверены` : ''}.`;
@@ -800,7 +800,7 @@ export function ownerSingle(s: SingleAssumption, net: SandboxNet, alias: Readonl
   return `Вывод держится на одном неуверенном числе — ${p.what}${range}: если окажется ${x.side === 'hi' ? 'больше' : 'меньше'}${at}, ${then}. Его стоит подтвердить первым.`;
 }
 
-/** Устойчивость → строки «на чём держится» (порядок `measureFirst`: переворот вывода, затем размах × вес источника). */
+/** Robustness → the "what it rests on" lines (the `measureFirst` order: a flip of the conclusion, then range × source weight). */
 export function ownerRobustness(r: Robustness, net: SandboxNet, alias: ReadonlyMap<string, string>, hoursPerUnit: number | null, unitsPerWeek: number | null, about: 'options' | 'pains'): NonNullable<OwnerData['robustness']> {
   const ordered = [...r.measureFirst.filter((m) => m.personStep !== true), ...r.measureFirst.filter((m) => m.personStep === true)];
   const items: OwnerMeasure[] = [];
@@ -819,15 +819,15 @@ export function ownerRobustness(r: Robustness, net: SandboxNet, alias: ReadonlyM
 export interface OwnerRunInput {
   net: SandboxNet;
   reps: readonly RunResult[];
-  /** цены экрана денег (`EconomicsSpec`) — для денег потерь, если в модели нет своих цен потерь */
+  /** the prices of the money screen (`EconomicsSpec`) — for the money of losses if the model has no loss prices of its own */
   economics: EconomicsLossPriceSpec;
-  /** все цены — свои (не учебные): тогда деньги в отчёте собственника допустимы */
+  /** all prices are the customer's own (not teaching ones): then money is allowed in the owner's report */
   ownPrices: boolean;
   title: string;
   date: string;
 }
 
-/** Что болит и прогноз на окно — из повторов прогона базы. */
+/** What hurts and the forecast for the window — from the replications of the base run. */
 export function ownerDataOfRun(a: OwnerRunInput): OwnerData {
   const { net, reps } = a;
   const upw = net.costs?.unitsPerWeek;
@@ -848,7 +848,7 @@ export function ownerDataOfRun(a: OwnerRunInput): OwnerData {
   };
   const p50 = estOf(reps.map((r) => r.leadP50));
   const p95 = estOf(reps.map((r) => r.leadP95));
-  // где ждут: по местам (шаги и скрытые согласования/планёрки), число наблюдений — не меньше порога «Сводки»
+  // where people wait: by place (steps and hidden approvals/meetings); the number of observations is not below the summary threshold
   const byPlace = new Map<string, { wq: number[]; served: number; lq: number; cause: { offShift: number; busy: number; blocked: number; asset: number } }>();
   for (const r of reps) {
     for (const s of r.stations) {
@@ -880,13 +880,13 @@ export function ownerDataOfRun(a: OwnerRunInput): OwnerData {
   const tot = { offShift: 0, busy: 0, blocked: 0, asset: 0 };
   let lqAll = 0;
   for (const v of byPlace.values()) { lqAll += v.lq; for (const k of Object.keys(tot) as Array<keyof typeof tot>) tot[k] += v.cause[k]; }
-  // самый загруженный шаг (ρ по шагам; у шагов пула ρ не определена — пропуск)
+  // the busiest step (ρ by step; for pool steps ρ is undefined — skipped)
   let busiest: string | null = null; let rhoMax = -1;
   for (const st of net.stations) {
     const rho = estOf(reps.map((r) => r.stations.find((s) => s.id === st.id)?.rho ?? NaN));
     if (rho !== null && rho.mean > rhoMax) { rhoMax = rho.mean; busiest = placeName(net, st.id, alias); }
   }
-  // деньги потерь: только по своим ценам (цены потерь в модели или все цены экрана заданы)
+  // the money of losses: only at the customer's own prices (loss prices in the model, or all prices of the money screen are set)
   const prices = lossPricesOf(net, a.economics);
   let lossMoney: OwnerData['lossMoney'] = null;
   let currency: string | null = null;
