@@ -23,7 +23,7 @@ No shell? Use the MCP server in `apps/mcp`: `nercy_start`, `nercy_next`, `nercy_
    1. boundaries (inputs and outputs of each step);
    2. exceptions (one visible flow, each with a reason and an owner);
    3. map of work (who, when, how long, where it waits, who approves);
-   4. placement (rule → script → cheap agent → strong agent → human), with the shadow-property check;
+   4. placement by matching (what the step needs vs. what each performer has; then the most verifiable; price last), with the shadow-property check;
    5. control without attention.
    Use ignorance as a design tool: let the path to needed information run through the system that records the work.
 2. **Write** `model.json` using [contract/recipes.md](../../contract/recipes.md); label every number in `parameters` with its source; unknown = `status: "gap"`. Log the round in `journal.md`, each number in `sources.md`.
