@@ -18,8 +18,8 @@ describe('валидатор TaskDSL', () => {
   it('минимальная валидная задача парсится, mode default = design', () => {
     const r = validateTask(base);
     expect(r.ok, JSON.stringify(r.issues)).toBe(true);
-    expect(r.task!.mode).toBe('design'); // backward-compat: v1 без mode
-    expect(r.task!.stations[0]!.serviceCv).toBe(1); // default применён
+    expect(r.task!.mode).toBe('design'); // backward compatibility: v1 without mode
+    expect(r.task!.stations[0]!.serviceCv).toBe(1); // the default was applied
   });
 
   it('неизвестный principleTag → reject (контролируемый словарь)', () => {
@@ -64,18 +64,18 @@ describe('валидатор TaskDSL', () => {
   });
 
   /**
-   * 🔴 Ф53: текст задачи против порога, по которому судит гейт.
+   * The task text versus the threshold the gate judges by.
    *
-   * Пара тестов заведена нарочно ДВОЙНАЯ («по умолчанию FAIL» + «достижимый PASS»),
-   * иначе один reject-тест зеленел бы и у правила, которое запрещает вообще любой
-   * порог в тексте.
+   * The pair of tests is deliberately DOUBLE ("FAIL by default" + "achievable
+   * PASS"), otherwise a single reject test would also be green for a rule that
+   * forbids any threshold in the text at all.
    */
   it('текст обещает НЕ ТОТ порог, что судит гейт → reject с названным расхождением', () => {
     const r = validateTask({ ...base, narrative: 'Цель: p95 ≤ 18 в бюджете.' });
     expect(r.ok, 'расхождение текста и slo пропущено').toBe(false);
     const issue = r.issues.find((i) => i.path === 'narrative');
     expect(issue?.message).toContain('18');
-    expect(issue?.message).toContain('5'); // slo.p95LeadTime у base
+    expect(issue?.message).toContain('5'); // slo.p95LeadTime of base
   });
 
   it('тот же порог в тексте — задача валидна (правило не запрещает называть цель)', () => {
@@ -91,25 +91,26 @@ describe('валидатор TaskDSL', () => {
 
 describe('curated pack', () => {
   it('ровно 15 задач, домены покрыты', () => {
-    // Ф54: +3 задачи на физику, которой в банке не было (повтор с видимой
-    // потерей, узел-задержка, параллельная сборка). Число держится жёстко:
-    // молча выпавшая задача — это тихо потерянная тема.
+    // 3 tasks were added for physics the bank lacked (retry with visible loss,
+    // delay node, parallel assembly). The count is pinned exactly:
+    // a silently dropped task is a quietly lost topic.
     expect(CURATED).toHaveLength(15);
     const domains = new Set(CURATED.map((t) => t.domain));
     expect(domains).toEqual(new Set(['reconciliation', 'ticketing', 'agency', 'classic']));
-    // Ф54: +2 задачи первого тира (повтор, дорога) и +1 второго (сборка)
+    // includes 2 tier-one tasks (retry, transit); the assembly task is tier two
     expect(CURATED.filter((t) => t.tier === 1)).toHaveLength(8);
     expect(CURATED.filter((t) => t.tier === 2)).toHaveLength(7);
   });
 
   /**
-   * 🔴 Ф53. Тест выше НАЗЫВАЛСЯ «все валидны», но `validateTask` по банку не
-   * звал НИ РАЗУ — проверялись только длина, домены и тиры. Сам гейт есть:
-   * `loadPack()` в curated.ts валидирует КАЖДУЮ задачу при импорте и бросает.
-   * Здесь он перепроверяется явно — с той поправкой, что валидатор судит
-   * АВТОРСКУЮ форму, а `CURATED` уже несёт заполненный схемой `solutionExists`
-   * (его автору задавать запрещено). Поэтому поля solver'а снимаются, иначе
-   * «проверка» падала бы на собственном инварианте проекта и ничего не значила.
+   * The test above was NAMED as checking that all tasks are valid, but it NEVER
+   * called `validateTask` on the bank — only length, domains and tiers were
+   * checked. The gate itself exists: `loadPack()` in curated.ts validates EVERY
+   * task on import and throws. Here it is re-checked explicitly — with the
+   * caveat that the validator judges the AUTHOR form, while `CURATED` already
+   * carries `solutionExists` filled in by the schema (the author is forbidden to
+   * set it). So the solver fields are stripped, otherwise the "check" would fail
+   * on the project's own invariant and mean nothing.
    */
   it('🔴 КАЖДАЯ курированная задача проходит validateTask в авторской форме', () => {
     const bad = CURATED
@@ -123,16 +124,16 @@ describe('curated pack', () => {
   });
 
   /**
-   * Второй, НЕЗАВИСИМЫЙ от валидатора маршрут к тому же факту: сверка идёт не
-   * через код правила, а прямым сравнением видимого текста с полем slo. Если
-   * кто-то ослабит регэксп в validate.ts, этот замок всё равно покраснеет.
-   * ЗАМЕР на 2026-08-11: порог назван в 11 задачах из 12.
+   * A second route to the same fact, INDEPENDENT of the validator: the check
+   * does not go through the rule's code but compares the visible text directly
+   * with the slo field. If someone weakens the regex in validate.ts, this lock
+   * still turns red.
    */
   it('🔴 порог из текста задачи совпадает с slo.p95LeadTime (прямое сравнение)', () => {
     const withThreshold = CURATED
       .map((t) => ({ t, m: /p95\s*≤\s*(\d+(?:[.,]\d+)?)/.exec(t.narrative) }))
       .filter((x): x is { t: (typeof CURATED)[number]; m: RegExpExecArray } => x.m !== null);
-    // Ф54: 11 → 14, каждая из трёх новых задач называет порог в тексте
+    // each of the three newer tasks names the threshold in its text, 14 in total
     expect(withThreshold.length, 'порог перестали называть в тексте — сверять стало нечего').toBe(14);
     const mismatched = withThreshold
       .filter((x) => Number(x.m[1]!.replace(',', '.')) !== x.t.slo.p95LeadTime)
@@ -163,7 +164,7 @@ describe('хуки v3 (§1): зарезервированные точки ра�
 
   it('demand пока СТАЦИОНАРНЫЙ: DemandSpec-форма в demand отвергается (union — в Ф11)', () => {
     const r = validateTask({ ...base, demand: { kind: 'spec', trend: { base: 1, slope: 0.1 } } });
-    expect(r.ok).toBe(false); // demand=StationaryDemandSchema до Ф11
+    expect(r.ok).toBe(false); // demand used to be StationaryDemandSchema only
   });
 })
 

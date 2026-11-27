@@ -1,12 +1,12 @@
 import type { RefPrinciple } from './types.js';
 
 /**
- * Принципы и законы (раздел 4 корпуса docs/reference/corpus.md).
- * Данные СТРОГО из корпуса; цитаты — дословно (англ. не переводим).
- * Записи без источника в корпусе → sources: [] + verify: true.
+ * Principles and laws (section 4 of the corpus docs/reference/corpus.md).
+ * Data comes STRICTLY from the corpus; quotes are verbatim (English is not translated).
+ * Entries without a source in the corpus → sources: [] + verify: true.
  */
 export const REF_PRINCIPLES: RefPrinciple[] = [
-  // ── 4.1 Законы Factory Physics (Hopp & Spearman) ──────────────────────────
+  // ── 4.1 Factory Physics laws (Hopp & Spearman) ────────────────────────────
   {
     id: 'p-littles-law',
     en: "Little's Law",
@@ -38,9 +38,10 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     group: 'factory-physics',
     author: 'Hopp & Spearman',
     /*
-     * Ф52-аудит: содержание закона совпадает с книгой ПОЛНОСТЬЮ, поправлено только
-     * имя. В Factory Physics все законы даны формой `Law (X)`; «Variability Buffering
-     * Law» — обратный порядок слов из пересказов, а не заголовок первоисточника.
+     * The content of the law matches the book COMPLETELY; only the name was fixed.
+     * In Factory Physics every law is given as `Law (X)`; "Variability Buffering
+     * Law" is the reversed word order from retellings, not the heading of the
+     * primary source.
      */
     statement: 'Вариабельность буферизуется комбинацией инвентаря, мощности и времени.',
     meaning: 'От вариабельности нельзя избавиться бесплатно: она обязательно оплачивается запасом, резервом мощности или ожиданием.',
@@ -55,12 +56,13 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     group: 'factory-physics',
     author: 'Hopp & Spearman',
     /*
-     * Ф52-аудит атрибуций. Было: «При росте загрузки к 100% время цикла растёт
-     * нелинейно». Потеряны ТРИ вещи разом, и первая делает утверждение просто
-     * неверным: (1) оговорка ceteris paribus — станция, поднявшая загрузку и
-     * ОДНОВРЕМЕННО снизившая вариабельность, время цикла не раздувает; (2) WIP —
-     * канон говорит про «WIP and cycle time»; (3) субъект — station, а не «ресурс
-     * вообще». Условия «к 100%» в каноне нет.
+     * The statement used to say that cycle time grows nonlinearly as utilization
+     * approaches 100%. That lost THREE things at once, and the first makes the
+     * claim simply wrong: (1) the ceteris paribus clause — a station that raised
+     * utilization and SIMULTANEOUSLY reduced variability does not inflate cycle
+     * time; (2) WIP — the canon speaks of "WIP and cycle time"; (3) the subject —
+     * a station, not "a resource in general". The canon has no "towards 100%"
+     * condition.
      */
     statement: '«If a station increases utilization without making any other changes, average WIP and cycle time will increase in a highly nonlinear fashion» — при росте загрузки станции БЕЗ ДРУГИХ ИЗМЕНЕНИЙ и WIP, и время цикла растут резко нелинейно.',
     meaning: 'Гнать загрузку станции вверх, ничего больше не меняя, — значит взрывообразно раздувать и очередь, и время цикла. Оговорка «без других изменений» обязательна: одновременное снижение вариабельности вывод отменяет.',
@@ -74,11 +76,12 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     group: 'factory-physics',
     author: 'Hopp & Spearman',
     /*
-     * Ф52-аудит: канон — «all plants will RELEASE WORK at an average rate that is
-     * strictly less than the average capacity». Было «средний ВЫПУСК» — подмена
-     * смысловая, а не стилистическая: в тренажёре запуск и выпуск разведены
-     * (p-subordination-buys-inventory-not-output, f-rope-release), и правило про
-     * запуск читается как правило про выпуск с обратными выводами.
+     * The canon is "all plants will RELEASE WORK at an average rate that is
+     * strictly less than the average capacity". The statement used to say "average
+     * OUTPUT" — a substitution of meaning, not of style: the trainer separates
+     * release from output (p-subordination-buys-inventory-not-output,
+     * f-rope-release), and a rule about release read as a rule about output leads
+     * to the opposite conclusions.
      */
     statement: 'В устойчивом состоянии средний темп ЗАПУСКА работы в систему строго меньше средней мощности («all plants will release work at an average rate that is strictly less than the average capacity»).',
     meaning: 'Запускать работу в темпе, равном мощности, нельзя: устойчивая система всегда запускает медленнее, чем способна обработать. Речь именно о запуске (release), а не о выпуске.',
@@ -92,14 +95,15 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     group: 'factory-physics',
     author: 'Hopp & Spearman',
     /*
-     * 🔴 Ф52-аудит атрибуций, ИСПРАВЛЕНО. Было: «В стабильной системе вход = выход +
-     * накопление» — это общее уравнение материального баланса, а НЕ закон Hopp &
-     * Spearman. Канон: «In a stable system, over the long run, the rate out of a
-     * system will equal the rate in, less any yield loss, plus any parts production
-     * within the system». Разница принципиальна: закон утверждает РАВЕНСТВО темпов,
-     * а накопление есть признак НЕстабильной системы — прежняя редакция вписывала в
-     * закон ровно то, что закон исключает. Заодно были потеряны обе поправки
-     * (потери выхода и внутреннее производство).
+     * CORRECTED after the attribution audit. The statement used to be "in a stable
+     * system input = output + accumulation" — that is the general material balance
+     * equation, NOT a Hopp & Spearman law. The canon: "In a stable system, over
+     * the long run, the rate out of a system will equal the rate in, less any yield
+     * loss, plus any parts production within the system". The difference is
+     * fundamental: the law asserts EQUALITY of rates, while accumulation is a sign
+     * of an UNSTABLE system — the former wording wrote into the law exactly what
+     * the law excludes. Both corrections (yield loss and internal production) were
+     * lost as well.
      */
     statement: '«In a stable system, over the long run, the rate out of a system will equal the rate in, less any yield loss, plus any parts production within the system» — в стабильной системе темп выхода равен темпу входа за вычетом потерь выхода и плюс то, что произведено внутри.',
     meaning: 'Стабильность означает РАВЕНСТВО темпов входа и выхода с двумя поправками: брак/потери выхода вычитаются, внутреннее производство прибавляется. Накопление WIP — не член этого закона, а признак того, что система НЕ стабильна.',
@@ -113,26 +117,27 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     ru: 'Гора запасов ещё не доказывает узкое место',
     group: 'factory-physics',
     /*
-     * 🔴 Ф52-аудит атрибуций: АТРИБУЦИЯ СНЯТА. Записи «Law of Bottlenecks» у Hopp &
-     * Spearman не найдено: сводный перечень законов Factory Physics (проверены два
-     * полнотекстовых экземпляра, 2-е и 3-е изд.) содержит Little's Law, Best-Case /
+     * ATTRIBUTION REMOVED after the attribution audit. No "Law of Bottlenecks" was
+     * found in Hopp & Spearman: the consolidated list of Factory Physics laws (two
+     * full-text copies checked, 2nd and 3rd ed.) contains Little's Law, Best-Case /
      * Worst-Case Performance, Labor Capacity, CONWIP, Variability, Variability
      * Buffering, Capacity, Utilization, Process/Move Batching, Assembly Operations,
      * Rework, Lead Time, CONWIP Efficiency/Robustness, Self-Interest, Individuality,
-     * Advocacy, Burnout, Responsibility, Conservation of Material + следствия —
-     * Bottlenecks там НЕТ. Единственный носитель формулировки в сети — блог-пост
-     * 2010 г. (aleanjourney.com), который заодно выдумывает «Law of Corollary» и
-     * «Law of Inventory».
+     * Advocacy, Burnout, Responsibility, Conservation of Material + corollaries —
+     * Bottlenecks is NOT there. The only carrier of the wording on the web is a
+     * 2010 blog post (aleanjourney.com), which also invents a "Law of Corollary"
+     * and a "Law of Inventory".
      *
-     * ПОЧЕМУ ЗАПИСЬ НЕ УДАЛЕНА, а переатрибутирована. Само наблюдение верно, полезно
-     * и подпёрто движком: в тренажёре гора WIP перед ресурсом регулярно возникает не
-     * у ограничения (см. f-utilization-law, s-inventory-piles-up). Удаление снесло бы
-     * рабочую карточку и три живые ссылки на неё (symptoms.ts, hints.ts,
-     * formulas.ts) ради чужой ошибки в ярлыке. Поэтому: имя закона снято, автор —
-     * «практика ToC/Factory Physics», sources пуст, verify: true (долг назван, а не
-     * скрыт). Честная граница: строго это «не найдено в двух полнотекстовых
-     * источниках», а не «доказано отсутствие» — полный именной индекс 3-го изд.
-     * аудитору прочитать не удалось.
+     * WHY THE ENTRY IS RE-ATTRIBUTED RATHER THAN DELETED. The observation itself is
+     * true, useful and backed by the engine: in the trainer a pile of WIP in front
+     * of a resource regularly appears somewhere other than at the constraint (see
+     * f-utilization-law, s-inventory-piles-up). Deleting it would remove a working
+     * card and three live links to it (symptoms.ts, hints.ts, formulas.ts) because
+     * of someone else's labelling mistake. So: the law name is removed, the author
+     * is "ToC / Factory Physics practice", sources is empty, verify: true (the debt
+     * is named, not hidden). The honest boundary: strictly this is "not found in
+     * two full-text sources", not "absence proven" — the full name index of the
+     * 3rd ed. could not be read.
      */
     author: 'Практика ToC / Factory Physics (именованного закона у Hopp & Spearman НЕ найдено)',
     statement: 'Накопление инвентаря — не всегда признак узкого места.',
@@ -149,14 +154,14 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     ru: '5 фокусирующих шагов (POOGI)',
     group: 'goldratt',
     /*
-     * Ф52-аудит: датировка СПОРНА, и источники расходятся между собой, поэтому
-     * названы оба. Издатель (North River Press) публикует нумерованные шаги как
-     * ©1990 «What Is This Thing Called the Theory of Constraints»; Mabin et al.
-     * (1999): «Goldratt (1990b…) introduced a method called the five focusing
-     * steps». Против: Watson et al. (2007): «The Goal outlines the Five Focusing
-     * Steps». Прежняя редакция (year 1984 + только goldratt-goal) противоречила
-     * собственному goldratt-goal.verifiedClaim, где сказано «нумерованные пять
-     * шагов — издания 1990». Автор формально Goldratt & Cox.
+     * The dating is DISPUTED and the sources disagree with each other, so both are
+     * named. The publisher (North River Press) publishes the numbered steps as
+     * ©1990 "What Is This Thing Called the Theory of Constraints"; Mabin et al.
+     * (1999): "Goldratt (1990b…) introduced a method called the five focusing
+     * steps". Against: Watson et al. (2007): "The Goal outlines the Five Focusing
+     * Steps". The former version (year 1984 + only goldratt-goal) contradicted its
+     * own goldratt-goal.verifiedClaim, which says the numbered five steps come
+     * from the 1990 editions. The author is formally Goldratt & Cox.
      */
     author: 'Goldratt & Cox',
     year: 1990,
@@ -172,12 +177,13 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     ru: 'Барабан-буфер-верёвка',
     group: 'goldratt',
     /*
-     * 🔴 Ф52-аудит атрибуций, ИСПРАВЛЕНО. Было: year 1984, sources ['goldratt-goal'].
-     * Watson, Blackstone & Gardiner, J. Oper. Management 25 (2007), дословно:
-     * «drum-buffer-rope (DBR). This technique, which derives its name from metaphors
-     * developed in The Goal and spelled out in The Race, has been well defined in the
-     * literature (Goldratt and Fox, 1986…)». То есть из «Цели» — МЕТАФОРА, а
-     * именованный метод — из «The Race» (Goldratt & Fox, North River Press, 1986).
+     * CORRECTED after the attribution audit. It used to be: year 1984, sources
+     * ['goldratt-goal']. Watson, Blackstone & Gardiner, J. Oper. Management 25
+     * (2007), verbatim: "drum-buffer-rope (DBR). This technique, which derives its
+     * name from metaphors developed in The Goal and spelled out in The Race, has
+     * been well defined in the literature (Goldratt and Fox, 1986…)". So The Goal
+     * gives the METAPHOR, while the named method comes from "The Race" (Goldratt &
+     * Fox, North River Press, 1986).
      */
     author: 'Goldratt & Fox',
     year: 1986,
@@ -193,12 +199,12 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     ru: 'Учёт по проходу',
     group: 'goldratt',
     /*
-     * Ф52-аудит: атрибуция расщеплена на три части, раньше всё висело на
-     * Goldratt/1984/The Goal. (1) Меры T/I/OE — действительно «The Goal» 1984
-     * (Watson et al. 2007: «Goldratt and Cox (1984) introduce three plant level
+     * The attribution is split into three parts; it all used to hang on
+     * Goldratt/1984/The Goal. (1) The T/I/OE measures are indeed "The Goal" 1984
+     * (Watson et al. 2007: "Goldratt and Cox (1984) introduce three plant level
      * performance measurements: throughput (T), inventory (I), and operating expense
-     * (OE)»). (2) Формальная система учёта — «The Haystack Syndrome» (1990).
-     * (3) Сам ТЕРМИН «Throughput Accounting» — не Голдратта вовсе: Galloway &
+     * (OE)"). (2) The formal accounting system — "The Haystack Syndrome" (1990).
+     * (3) The TERM "Throughput Accounting" is not Goldratt's at all: Galloway &
      * Waldron, Management Accounting (CIMA), 1988–89.
      */
     author: 'Меры T/I/OE — Goldratt & Cox (1984); термин «Throughput Accounting» — Galloway & Waldron (1988–89)',
@@ -210,7 +216,7 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     sources: ['goldratt-goal', 'goldratt-haystack-1990', 'corbett-1998'],
   },
 
-  // ── 4.3 Reinertsen — 8 групп из 175 принципов (нумерация автора) ──────────
+  // ── 4.3 Reinertsen — 8 groups of the 175 principles (the author's numbering) ──
   {
     id: 'p-reinertsen-e',
     en: 'Reinertsen Group E — Economics',
@@ -331,10 +337,11 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     author: 'Deming',
     year: 1986,
     /*
-     * Ф52-аудит: 1986 (Out of the Crisis, pp. 23–24) верно, но это НЕ первая
-     * публикация — те же 14 пунктов вышли уже в Deming, «Quality, Productivity, and
-     * Competitive Position», MIT CAES, 1982. Предшественник назван в meaning, чтобы
-     * карточка не читалась как «14 пунктов появились в 1986».
+     * 1986 (Out of the Crisis, pp. 23–24) is correct, but it is NOT the first
+     * publication — the same 14 points already appeared in Deming, "Quality,
+     * Productivity, and Competitive Position", MIT CAES, 1982. The predecessor is
+     * named in meaning so that the card does not read as "the 14 points appeared
+     * in 1986".
      */
     statement: 'Кратко: постоянство цели; новая философия; отказ от массового контроля качества; не выбирать поставщика только по цене; постоянное улучшение системы; обучение на рабочем месте; лидерство; изгнание страха; разрушение межведомственных барьеров; отказ от лозунгов и призывов; отказ от числовых квот; право на гордость мастерством; программа образования и самосовершенствования; действие высшего руководства.',
     meaning: 'Программа трансформации менеджмента: качество строится в системе, а не выбивается из людей квотами и страхом. ⚠ «Out of the Crisis» (1986, pp. 23–24) — не первая публикация: те же 14 пунктов уже были в Deming, «Quality, Productivity, and Competitive Position» (MIT CAES, 1982).',
@@ -348,10 +355,11 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     group: 'deming',
     author: 'Deming',
     /*
-     * Ф52-аудит: карточка стояла с `sources: []` как «источника в корпусе нет» —
-     * источник ЕСТЬ: The New Economics, гл. 7 «The Red Beads». Диапазон страниц в
-     * Out of the Crisis подтвердить не удалось (скан под lending), поэтому локатор
-     * дан по The New Economics, а verify снят: источник теперь назван.
+     * The card used to have `sources: []` as "no source in the corpus" — but a
+     * source EXISTS: The New Economics, ch. 7 "The Red Beads". The page range in
+     * Out of the Crisis could not be confirmed (the scan is lending-only), so the
+     * locator is given by The New Economics and verify is removed: the source is
+     * now named.
      */
     statement: 'Вариация принадлежит системе; винить и ранжировать рабочих за неё бессмысленно.',
     meaning: 'Результаты работников в стабильной системе определяются системой — рейтинги и наказания за системную вариацию бессмысленны. Локатор: The New Economics, гл. 7 «The Red Beads».',
@@ -365,10 +373,10 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     group: 'deming',
     author: 'Deming',
     /*
-     * Ф52-аудит: как и у красных бусин, `sources: []` было не «источника нет», а
-     * «источник не искали». Локатор: The New Economics, гл. 9 «The Funnel». Для Out
-     * of the Crisis вторичка даёт pp. 327–332, но с оговоркой про издание 1982 QPCP —
-     * поэтому в карточку взят только надёжный локатор.
+     * As with the red beads, `sources: []` meant not "no source" but "nobody
+     * looked for one". Locator: The New Economics, ch. 9 "The Funnel". For Out of
+     * the Crisis secondary sources give pp. 327–332, but with a caveat about the
+     * 1982 QPCP edition — so only the reliable locator went into the card.
      */
     statement: 'Tampering (вмешательство в стабильную систему) ухудшает результат — иллюстрация реакции на общие причины как на особые.',
     meaning: 'Подстройка процесса после каждого отклонения (реакция на шум как на сигнал) увеличивает разброс, а не уменьшает его. Локатор: The New Economics, гл. 9 «The Funnel».',
@@ -377,32 +385,34 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     sources: ['deming-new-economics'],
   },
 
-  // ── 4.5 Правила детекции сигналов Western Electric ────────────────────────
+  // ── 4.5 Western Electric signal detection rules ───────────────────────────
   {
     id: 'p-wheeler-detection-rules',
     en: 'Western Electric Signal Detection Rules (run-tests)',
     ru: 'Правила детекции сигналов (XmR / Western Electric)',
     group: 'wheeler',
     /*
-     * 🔴 Ф52-аудит атрибуций, ИСПРАВЛЕНО. Было: author 'Wheeler', year 2000,
-     * sources ['wheeler-uv']. Правила — Western Electric, 1956; Уилер сам называет
-     * их чужими: «It was not until 1956 and the publication of the Western Electric
-     * Statistical Quality Control Handbook that we finally obtained a coherent set of
-     * run-tests… These are the Western Electric Zone Tests» и «Detection Rules Two,
-     * Three, and Four are the Western Electric run-tests»
+     * CORRECTED after the attribution audit. It used to be: author 'Wheeler', year
+     * 2000, sources ['wheeler-uv']. The rules are Western Electric, 1956; Wheeler
+     * himself calls them someone else's: "It was not until 1956 and the publication
+     * of the Western Electric Statistical Quality Control Handbook that we finally
+     * obtained a coherent set of run-tests… These are the Western Electric Zone
+     * Tests" and "Detection Rules Two, Three, and Four are the Western Electric
+     * run-tests"
      * (spcpress.com/pdf/DJW322.Oct.17.Using Extra Detection Rules.pdf,
      * spcpress.com/pdf/DJW255.pdf).
      *
-     * Плюс локатор `wheeler-uv` не подтверждается: официальное оглавление 2-го изд.
-     * «Understanding Variation» не содержит ни главы, ни приложения о правилах
-     * детекции (spcpress.com/book__data/toc_understanding_variation.pdf). Правильный
-     * источник `western-electric-1956` в корпусе УЖЕ БЫЛ — карточка просто на него
-     * не ссылалась. `wheeler-uv` оставлен вторым: Уилер — канал, по которому правила
-     * попали в проект, но не автор.
+     * In addition the `wheeler-uv` locator is not confirmed: the official table of
+     * contents of the 2nd ed. of "Understanding Variation" has neither a chapter
+     * nor an appendix on detection rules
+     * (spcpress.com/book__data/toc_understanding_variation.pdf). The right source,
+     * `western-electric-1956`, was ALREADY in the corpus — the card just did not
+     * reference it. `wheeler-uv` is kept as the second one: Wheeler is the channel
+     * through which the rules reached the project, not their author.
      *
-     * ТЕКСТ правила 2 («Две из трёх», а не «три из четырёх») починен ещё в Ф46 и
-     * заперт principles.test.ts; корпус нёс искажение до 2026-08-10 — теперь оно
-     * закрыто и в corpus.md §4.5, а расхождение корпус↔код держит corpus-sync.test.ts.
+     * The TEXT of rule 2 ("two of three", not "three of four") is locked by
+     * principles.test.ts; the corpus distortion is also fixed in corpus.md §4.5,
+     * and corpus↔code divergence is guarded by corpus-sync.test.ts.
      */
     author: 'Western Electric Co. (излагает Wheeler)',
     year: 1956,
@@ -422,19 +432,17 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     author: 'Ashby',
     year: 1956,
     /*
-     * 🔴 Ф46-долг, ИСПРАВЛЕНО по первоисточнику. Было: «Only variety can absorb
-     * variety» — этой фразы у Эшби НЕТ. Сверка 2026-07-30 по открытому PDF
-     * (pespmc1.vub.ac.be/books/IntroCyb.pdf), §11/7 с. 206: «This is the law of
+     * CORRECTED from the primary source. It used to be "Only variety can absorb
+     * variety" — Ashby has NO such phrase. Checked against the open PDF
+     * (pespmc1.vub.ac.be/books/IntroCyb.pdf), §11/7 p. 206: "This is the law of
      * Requisite Variety. To put it more picturesquely: only variety in R can force
-     * down the variety due to D; variety can destroy variety». Слово absorb в этом
-     * смысле в книге не встречается — «absorb variety» пришло из управленческих
-     * пересказов. Находка подтверждена независимо (Ф52-аудит): «absorb» в книге
-     * встречается три раза, все — «absorbing state».
+     * down the variety due to D; variety can destroy variety". The word absorb does
+     * not occur in the book in this sense — "absorb variety" came from management
+     * retellings. The finding was confirmed independently: "absorb" occurs in the
+     * book three times, all as "absorbing state".
      *
-     * ⚠ Ф52: комментарий здесь УСТАРЕЛ и вводил в заблуждение — он утверждал, что
-     * «корпус несёт старую формулировку», хотя corpus.md §4.6 давно исправлен.
-     * Устаревал именно комментарий, а не корпус. Уточнена и страница: §11/7
-     * начинается в конце с. 206, сама цитата — на с. 207.
+     * corpus.md §4.6 carries the corrected wording as well. The page is refined
+     * too: §11/7 starts at the end of p. 206, the quote itself is on p. 207.
      */
     statement: '«only variety in R can force down the variety due to D; variety can destroy variety» (§11/7, с. 207) — разнообразие регулятора должно быть не меньше разнообразия возмущений: V(R) ≥ V(D).',
     meaning: 'Управляющая система должна располагать не меньшим репертуаром реакций, чем разнообразие возмущений среды. Ходовой пересказ «only variety can absorb variety» — НЕ цитата Эшби.',
@@ -449,10 +457,10 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     author: 'Conant & Ashby',
     year: 1970,
     /*
-     * Ф52-аудит: цитата дословна, но это НАЗВАНИЕ статьи, а не формулировка теоремы.
-     * В теле работы: «Theorem: The simplest optimal regulator R of a reguland S
-     * produces events R which are related to the events S by a mapping h: S→R».
-     * Выходные данные 1(2):89–97 подтверждены.
+     * The quote is verbatim, but it is the TITLE of the paper, not the statement of
+     * the theorem. In the body: "Theorem: The simplest optimal regulator R of a
+     * reguland S produces events R which are related to the events S by a mapping
+     * h: S→R". The publication data 1(2):89–97 is confirmed.
      */
     statement: '«Every good regulator of a system must be a model of that system» (НАЗВАНИЕ статьи). Сама теорема в тексте: «The simplest optimal regulator R of a reguland S produces events R which are related to the events S by a mapping h: S→R».',
     meaning: 'Хорошо управлять системой можно, только имея (явную или неявную) модель этой системы. ⚠ Ходовая формула — заголовок статьи; формальная теорема сказана иначе и слабее.',
@@ -469,11 +477,12 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     author: 'Goodhart',
     year: 1975,
     /*
-     * Ф52-аудит: год и название верны, но ДОСЛОВНОСТЬ подтверждена только по
-     * переизданию 1984 (Monetary Theory and Practice, с. 96). В литературе гуляет
-     * вторая редакция — «…will tend to break down when pressure is applied to it for
-     * control purposes», и утверждается, что публикаций 1975 г. было ДВЕ.
-     * Первоисточник 1975 открыть не удалось.
+     * The year and the title are correct, but the VERBATIM wording is confirmed
+     * only from the 1984 reprint (Monetary Theory and Practice, p. 96). A second
+     * version circulates in the literature — "…will tend to break down when
+     * pressure is applied to it for control purposes" — and it is claimed that
+     * there were TWO publications in 1975. The 1975 primary source could not be
+     * opened.
      */
     statement: '«Any observed statistical regularity will tend to collapse once pressure is placed upon it for control purposes» (критика монетарной политики).',
     meaning: 'Статистическая закономерность разрушается, как только на неё начинают давить в целях управления. ⚠ Дословность сверена по переизданию 1984 (Monetary Theory and Practice, с. 96); в литературе ходит вторая редакция — «will tend to break down when pressure is applied to it».',
@@ -497,7 +506,7 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     en: "Campbell's Law",
     ru: 'Закон Кэмпбелла',
     group: 'goodhart-campbell',
-    author: 'Campbell (датировка корпуса: 1976/1979)', // аудит №13
+    author: 'Campbell (датировка корпуса: 1976/1979)', // the dating follows the corpus
     year: 1976,
     statement: '«The more any quantitative social indicator is used for social decision-making, the more subject it will be to corruption pressures and the more apt it will be to distort and corrupt the social processes it is intended to monitor».',
     meaning: 'Чем сильнее количественный индикатор используется для принятия решений, тем сильнее он подвержен искажениям и тем сильнее коррумпирует наблюдаемый процесс.',
@@ -524,12 +533,13 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     ru: 'Обратный манёвр Конвея',
     group: 'conway',
     /*
-     * Ф52-аудит: «в корпусе не атрибутирован» оказалось неверным описанием
-     * реальности — атрибуция ЕСТЬ, её просто никто не искал. Термин ввели Jonny
-     * LeRoy и Matt Simons, «Dealing with creaky legacy platforms», Cutter IT Journal,
-     * декабрь 2010: «In what could be termed an 'inverse Conway maneuver'…».
-     * Популяризирован ThoughtWorks Technology Radar (запись «Inverse Conway
-     * Maneuver», 08.07.2014). Skelton & Pais — НЕ авторы термина.
+     * "Not attributed in the corpus" turned out to be a wrong description of
+     * reality — an attribution EXISTS, nobody had looked for it. The term was
+     * introduced by Jonny LeRoy and Matt Simons, "Dealing with creaky legacy
+     * platforms", Cutter IT Journal, December 2010: "In what could be termed an
+     * 'inverse Conway maneuver'…". It was popularized by the ThoughtWorks
+     * Technology Radar (the "Inverse Conway Maneuver" entry, 2014-07-08).
+     * Skelton & Pais are NOT the authors of the term.
      */
     author: 'Jonny LeRoy & Matt Simons',
     year: 2010,
@@ -565,7 +575,7 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     sources: ['team-topologies-2019'],
   },
 
-  // ── 4.10 Meadows — 12 точек воздействия ───────────────────────────────────
+  // ── 4.10 Meadows — 12 leverage points ─────────────────────────────────────
   {
     id: 'p-meadows-leverage-points',
     en: 'Leverage Points: Places to Intervene in a System',
@@ -579,7 +589,7 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     sources: ['meadows-1999', 'donellameadows-org'],
   },
 
-  // ── 4.11 Прочие законы ────────────────────────────────────────────────────
+  // ── 4.11 Other laws ───────────────────────────────────────────────────────
   {
     id: 'p-brooks',
     en: "Brooks's Law",
@@ -587,8 +597,8 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     group: 'misc',
     author: 'Brooks',
     year: 1975,
-    // Ф52-аудит: год и первоисточник были не названы вовсе. The Mythical Man-Month
-    // (1975), дословно: «Adding manpower to a late software project makes it later».
+    // The year and the primary source used to be missing entirely. The Mythical Man-Month
+    // (1975), verbatim: "Adding manpower to a late software project makes it later".
     statement: '«Adding manpower to a late software project makes it later» — добавление людей в опаздывающий программный проект задерживает его ещё сильнее.',
     meaning: 'Новые люди в горящем проекте увеличивают коммуникационную нагрузку и время на онбординг быстрее, чем добавляют мощности. Первоисточник: Brooks, The Mythical Man-Month (1975).',
     sources: ['brooks-1975'],
@@ -601,10 +611,10 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     author: 'Parkinson',
     year: 1955,
     /*
-     * Ф52-аудит: ни года, ни источника не было. Первая публикация — эссе в
-     * The Economist, 19 ноября 1955 (дословно: «Work expands so as to fill the time
-     * available for its completion»); книга — John Murray, 1958. Год карточки — год
-     * ПЕРВОЙ публикации, а не книги.
+     * Neither year nor source used to be given. The first publication is an essay
+     * in The Economist, 19 November 1955 (verbatim: "Work expands so as to fill the
+     * time available for its completion"); the book — John Murray, 1958. The year
+     * of the card is the year of the FIRST publication, not of the book.
      */
     statement: '«Work expands so as to fill the time available for its completion» — работа заполняет всё отведённое на неё время.',
     meaning: 'Щедрые сроки не создают запас — работа растягивается на весь выделенный срок. Первая публикация — эссе в The Economist (ноябрь 1955); книга — John Murray, 1958.',
@@ -618,11 +628,11 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     author: 'Kingman (нотацию VUT ввели Hopp & Spearman)',
     year: 1961,
     /*
-     * Ф52-аудит: «Kingman's Insight» — название, которого в литературе нет
-     * (устоявшиеся — Kingman's formula / Kingman's approximation). Год 1961 верен,
-     * но САМА подача в виде V×U×T принадлежит Hopp & Spearman: в статье Кингмана
-     * этой нотации нет. Атрибуция расщеплена, чтобы карточка не приписывала
-     * Кингману чужую форму записи.
+     * "Kingman's Insight" is a name that does not exist in the literature (the
+     * established ones are Kingman's formula / Kingman's approximation). The year
+     * 1961 is correct, but the V×U×T presentation ITSELF belongs to Hopp &
+     * Spearman: Kingman's paper has no such notation. The attribution is split so
+     * that the card does not credit Kingman with someone else's notation.
      */
     statement: 'При ρ→1 задержка растёт нелинейно (обоснование VUT).',
     meaning: 'Математическое ядро закона загрузки: ожидание пропорционально вариабельности × загрузке × времени и взрывается при ρ→1. ⚠ Разложение в виде V × U × T — подача Hopp & Spearman; в работе Кингмана (1961) такой нотации нет, как нет и названия «Kingman\'s Insight» — в литературе принято «Kingman\'s formula».',
@@ -647,11 +657,12 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     ru: '7/8 видов муда (потерь)',
     group: 'misc',
     /*
-     * Ф52-аудит: атрибуции не было вовсе, а 8-я потеря стояла внутри той же строки,
-     * будто она из того же источника. СЕМЬ потерь — Taiichi Ohno, Toyota Production
-     * System (яп. 1978 / англ. 1988). ВОСЬМАЯ — НЕ Оно: «This is not part of Ohno's
-     * original framework», её добавили западные практики, единого автора нет.
-     * Поэтому автор расщеплён, а 8-я вынесена из перечисления в оговорку.
+     * There used to be no attribution at all, and the 8th waste stood in the same
+     * line as if from the same source. The SEVEN wastes are Taiichi Ohno, Toyota
+     * Production System (Japanese 1978 / English 1988). The EIGHTH is NOT Ohno's:
+     * "This is not part of Ohno's original framework", it was added by Western
+     * practitioners and has no single author. So the author is split, and the 8th
+     * is moved out of the list into a caveat.
      */
     author: 'Семь потерь — Taiichi Ohno (1978/1988); 8-я — добавка западных практиков, автора нет',
     year: 1978,
@@ -661,18 +672,20 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
   },
 
   /* ═══════════════════════════════════════════════════════════════════════
-   * Ф46 — раздел 6 корпуса (Ф30–Ф44).
+   * Corpus section 6.
    *
-   * Провенанс здесь двойной и помечен явно:
-   *  • записи с источником-литературой — формулировки авторов;
-   *  • записи с источником `ops-analytic` — свойства КОНКРЕТНЫХ моделей
-   *    проекта, подтверждённые замером счётного ядра. Это не законы природы,
-   *    и выдавать их за таковые нельзя; author у них назван честно.
-   * Ни один `statement` не несёт посчитанного числа — числовые якоря в
-   * corpus.md §6 и в тестах (иначе справка решает задачу за игрока).
+   * Provenance here is twofold and marked explicitly:
+   *  • entries with a literature source are the authors' formulations;
+   *  • entries with the `ops-analytic` source are properties of SPECIFIC
+   *    project models, confirmed by measurements of the computation core. They
+   *    are not laws of nature and must not be presented as such; their author
+   *    is stated honestly.
+   * No `statement` carries a computed number — numeric anchors are in
+   * corpus.md §6 and in tests (otherwise the reference solves the problem for
+   * the player).
    * ═══════════════════════════════════════════════════════════════════════ */
 
-  // ── SPC: способность, ARL, tampering ──────────────────────────────────
+  // ── SPC: capability, ARL, tampering ───────────────────────────────────
   {
     id: 'p-capability-requires-stability',
     en: 'Capability indices require a stable process',
@@ -680,10 +693,10 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     group: 'wheeler',
     author: 'Wheeler; Montgomery',
     /*
-     * ❓ Ф52-аудит: подтвердить внешне НЕ удалось — у обоих источников нет локатора
-     * (ни страницы, ни раздела), сверка в рамках SPC-батча не проводилась. Само
-     * утверждение общепринято, но «общеизвестно» ≠ «сверено»: долг помечен
-     * verify: true, чтобы карточка несла бейдж [verify] в UI, а не молчала.
+     * External confirmation was NOT obtained — neither source has a locator (no
+     * page, no section), and no check was done. The claim itself is generally
+     * accepted, but "well known" ≠ "verified": the debt is marked verify: true so
+     * that the card carries the [verify] badge in the UI instead of staying silent.
      */
     statement: 'Индекс способности, посчитанный на статистически неуправляемом процессе, описывает прошлое и ничего не обещает о будущем.',
     meaning: 'Cpk — прогноз доли годного, а прогноз возможен только там, где процесс предсказуем. Сначала стабильность по карте, потом способность. ⚠ Локатор ни у Уилера, ни у Монтгомери не назван — атрибуция не сверена (аудит Ф52 п.7).',
@@ -698,9 +711,9 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     ru: 'Короткая сигма не видит дрейф между подгруппами',
     group: 'wheeler',
     author: 'Montgomery',
-    // ❓ Ф52-аудит: у montgomery-sqc и aiag-spc-2005 локаторов нет, сверка не
-    // проводилась (тот же SPC-батч, что и p-capability-requires-stability).
-    // Долг помечен verify: true, а не оставлен молчаливым.
+    // montgomery-sqc and aiag-spc-2005 have no locators and no check was done
+    // (the same SPC batch as p-capability-requires-stability).
+    // The debt is marked verify: true rather than left silent.
     statement: 'Разрыв между способностью (по внутригрупповой сигме) и пригодностью (по общей) есть мера дрейфа процесса, а не расхождение методик.',
     meaning: 'Оценка сигмы по размахам смотрит только на соседние точки, поэтому медленное смещение среднего в неё не попадает — и способность выходит красивее пригодности. ⚠ Атрибуция к Монтгомери локатором не подтверждена (аудит Ф52 п.7).',
     application: 'Отчитывайся обоими индексами. Если они заметно расходятся — ищи не ошибку расчёта, а причину дрейфа.',
@@ -728,12 +741,12 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     group: 'deming',
     author: 'Deming',
     /*
-     * Ф52-аудит: прежняя формулировка «прицеливание С КОМПЕНСАЦИЕЙ последнего
-     * отклонения удваивает дисперсию» равно читалась и как правило 2, и как правило
-     * 3 — а правило 3 даёт НЕ удвоение, а расходящиеся колебания. Правила названы
-     * номерами и точкой отсчёта: правило 2 — сдвиг на −z от ПОСЛЕДНЕГО ПОЛОЖЕНИЯ
-     * ВОРОНКИ (дисперсия ×2); правило 3 — сдвиг от МИШЕНИ (взрывные колебания);
-     * правило 4 — воронка над последним ПОПАДАНИЕМ (случайное блуждание).
+     * The former wording — aiming WITH COMPENSATION of the last deviation doubles
+     * the variance — read equally as rule 2 and as rule 3, while rule 3 gives NOT a
+     * doubling but diverging oscillations. The rules are now named by number and
+     * reference point: rule 2 — shift by −z from the LAST POSITION OF THE FUNNEL
+     * (variance ×2); rule 3 — shift from the TARGET (explosive oscillations);
+     * rule 4 — the funnel over the last HIT (random walk).
      */
     statement: 'Правило 2 (сдвиг воронки на −z от её ПОСЛЕДНЕГО ПОЛОЖЕНИЯ) удваивает дисперсию; правило 3 (сдвиг на −z от МИШЕНИ) даёт расходящиеся колебания; правило 4 (воронка над последним ПОПАДАНИЕМ) превращает процесс в случайное блуждание, у которого разброс растёт без предела.',
     meaning: 'Формальная цена tampering: реакция на шум не просто бесполезна, она ухудшает результат тем сильнее, чем дольше её применяют. ⚠ Три правила подстройки дают ТРИ разных исхода — путать их нельзя: удвоение дисперсии (правило 2) ≠ расходящиеся колебания (правило 3) ≠ случайное блуждание (правило 4).',
@@ -742,7 +755,7 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     sources: ['deming-crisis', 'deming-new-economics', 'ops-analytic'],
   },
 
-  // ── Запасы ─────────────────────────────────────────────────────────────
+  // ── Inventory ──────────────────────────────────────────────────────────
   {
     id: 'p-service-level-is-ambiguous',
     en: 'Service level is ambiguous until you name which one',
@@ -761,12 +774,12 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     ru: 'Разброс срока поставки умножается на средний спрос',
     group: 'misc',
     /*
-     * Ф52-аудит: атрибуция была подвешена к Silver, Pyke & Thomas, а по тексту SPT
-     * формулу сверить не удалось (превью обрывается на оглавлении; тема есть —
-     * §6.10 «Variability in the Replenishment Lead Time Itself»). ПРОВЕРЕННЫЙ
-     * локатор — Goetschalckx, гл. 5, ур. (5.58)–(5.59):
-     * SI = k·√(LT·CVd² + VarLT)·d, пример Harvey Foods √(0.5·35.4² + 200²·0.125²) =
-     * 35.4. Первым в author и в sources стоит подтверждённый источник.
+     * The attribution used to hang on Silver, Pyke & Thomas, but the formula could
+     * not be checked against the SPT text (the preview stops at the table of
+     * contents; the topic is there — §6.10 "Variability in the Replenishment Lead
+     * Time Itself"). The VERIFIED locator is Goetschalckx, ch. 5, eq. (5.58)–(5.59):
+     * SI = k·√(LT·CVd² + VarLT)·d, the Harvey Foods example √(0.5·35.4² + 200²·0.125²) =
+     * 35.4. The confirmed source comes first in author and in sources.
      */
     author: 'Goetschalckx (конспект курса, гл. 5); тема — также Silver, Pyke & Thomas',
     statement: 'В разбросе спроса за срок поставки нестабильность срока входит помноженной на СРЕДНИЙ спрос, а нестабильность спроса — только на корень из среднего срока.',
@@ -776,26 +789,26 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     sources: ['goetschalckx-lsd', 'silver-pyke-thomas', 'ops-analytic'],
   },
 
-  // ── ЛП и двойственность ────────────────────────────────────────────────
+  // ── LP and duality ─────────────────────────────────────────────────────
   {
     id: 'p-lp-duality',
     en: 'Every allocation problem has a valuation twin',
     ru: 'У каждой задачи распределения есть задача оценки',
     group: 'lp-duality',
     /*
-     * 🔴 Ф52-аудит атрибуций, ИСПРАВЛЕНО. Было: author 'Dantzig (теория ЛП)'.
-     * Дантциг — автор СИМПЛЕКС-МЕТОДА (1947), двойственность не его: «George B.
-     * Dantzig, who devised the simplex method in 1947, and John von Neumann, who
-     * established the theory of duality that same year»; «The theory of linear
-     * programming duality is attributed to Von Neumann [vN63] and Gale, Kuhn and
-     * Tucker [GKT51]». Фон Нейман изложил двойственность устно (осень 1947),
-     * публикация — Collected Works (1963); первая публикация доказательства — Gale,
-     * Kuhn & Tucker, «Linear programming and the theory of games», в: Koopmans (ed.),
-     * Activity Analysis…, Cowles Commission Monograph 13, 1951 — ТОТ ЖЕ том, из
-     * которого репо уже цитирует главу Дантцига (pp. 339–347); GKT там же,
-     * pp. 317–329.
-     * ⚠ Страницы GKT в источниках расходятся (317–329 и 317–335) — в метке источника
-     * названы обе, канонизировать без бумаги нельзя.
+     * CORRECTED after the attribution audit. It used to be: author 'Dantzig (LP
+     * theory)'. Dantzig is the author of the SIMPLEX METHOD (1947); duality is not
+     * his: "George B. Dantzig, who devised the simplex method in 1947, and John
+     * von Neumann, who established the theory of duality that same year"; "The
+     * theory of linear programming duality is attributed to Von Neumann [vN63] and
+     * Gale, Kuhn and Tucker [GKT51]". Von Neumann presented duality orally (autumn
+     * 1947), published in the Collected Works (1963); the first published proof is
+     * Gale, Kuhn & Tucker, "Linear programming and the theory of games", in:
+     * Koopmans (ed.), Activity Analysis…, Cowles Commission Monograph 13, 1951 —
+     * THE SAME volume from which the repo already cites Dantzig's chapter
+     * (pp. 339–347); GKT is there too, pp. 317–329.
+     * The GKT pages differ between sources (317–329 and 317–335) — the source
+     * label names both; it cannot be settled without the printed volume.
      */
     author: 'von Neumann (1947); Gale, Kuhn & Tucker (1951)',
     year: 1951,
@@ -812,10 +825,10 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     group: 'lp-duality',
     author: 'Теория ЛП (учебная традиция)',
     /*
-     * Ф52-аудит: локатор через hillier-lieberman «гл. 3» ЛОЖНЫЙ. В 11-м изд.
-     * (McGraw-Hill, ©2021) гл. 3 — «Introduction to LP» (якорь Wyndor Glass, §3.1);
-     * двойственность — гл. 6 «Duality Theory», теневые цены и чувствительность —
-     * гл. 7. Само утверждение подтверждено дословно по MIT 15.053 Lecture 6.
+     * The locator via hillier-lieberman "ch. 3" was FALSE. In the 11th ed.
+     * (McGraw-Hill, ©2021) ch. 3 is "Introduction to LP" (the Wyndor Glass anchor,
+     * §3.1); duality is ch. 6 "Duality Theory", shadow prices and sensitivity —
+     * ch. 7. The claim itself is confirmed verbatim from MIT 15.053 Lecture 6.
      */
     statement: 'Теневая цена показывает прирост оптимума на единицу ресурса и действует только внутри диапазона, где базис не меняется; за его границей ставка становится другой, часто нулевой.',
     meaning: 'Цена локальна. «Ресурс стоит столько-то» верно про следующую единицу, а не про любую следующую партию.',
@@ -829,12 +842,13 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     ru: 'Либо запас, либо цена — но не оба сразу',
     group: 'lp-duality',
     /*
-     * Ф52-аудит: было безадресное «Теория ЛП (условия оптимальности)». Конкретный
-     * адрес: Gale, Kuhn & Tucker (1951) — там это «equilibrium theorem»; общий
-     * (нелинейный) случай — Karush (1939) / Kuhn–Tucker (1951) → KKT. ⚠ Сам текст
-     * GKT 1951 бесплатно не найден, связка взята из вторичных обзоров, поэтому
-     * gale-kuhn-tucker-1951 стоит `verified: 'secondary'`. Локатор Hillier &
-     * Lieberman исправлен: двойственность — гл. 6, чувствительность — гл. 7 (не 3).
+     * The author used to be an address-less "LP theory (optimality conditions)".
+     * The specific address: Gale, Kuhn & Tucker (1951) — there it is the
+     * "equilibrium theorem"; the general (nonlinear) case — Karush (1939) /
+     * Kuhn–Tucker (1951) → KKT. The GKT 1951 text itself was not found for free;
+     * the link comes from secondary surveys, so gale-kuhn-tucker-1951 has
+     * `verified: 'secondary'`. The Hillier & Lieberman locator is fixed: duality —
+     * ch. 6, sensitivity — ch. 7 (not 3).
      */
     author: 'Gale, Kuhn & Tucker (1951) — «equilibrium theorem»; общий случай — Karush (1939) / Kuhn–Tucker (1951)',
     year: 1951,
@@ -857,7 +871,7 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     sources: ['ops-analytic'],
   },
 
-  // ── ToC как процедура ──────────────────────────────────────────────────
+  // ── ToC as a procedure ─────────────────────────────────────────────────
   {
     id: 'p-toc-product-mix-ranking',
     en: 'Rank the mix by throughput per constraint unit',
@@ -924,7 +938,7 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     verify: true,
   },
 
-  // ── Учёт затрат (ABC / TDABC) ──────────────────────────────────────────
+  // ── Cost accounting (ABC / TDABC) ──────────────────────────────────────
   {
     id: 'p-rate-on-practical-capacity',
     en: 'Charge the rate on practical capacity',
@@ -964,7 +978,7 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     sources: ['ops-analytic'],
   },
 
-  // ── Оценка инвестиций ──────────────────────────────────────────────────
+  // ── Investment appraisal ───────────────────────────────────────────────
   {
     id: 'p-irr-multiple-roots',
     en: 'The IRR rule requires a unique root',
@@ -973,11 +987,11 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     author: 'Корпоративные финансы (учебная традиция)',
     statement: 'У денежного потока с несколькими сменами знака внутренних норм доходности может быть несколько или ни одной, и тогда правило «принять, если доходность выше барьера» неприменимо.',
     /*
-     * Ф52-аудит: сам тезис в BMA есть дословно («Multiple rates of return… several
-     * IRRs or no IRR at all», «Pitfall 2—Multiple Rates of Return»), а вот
-     * ОБОСНОВАНИЕ «правилом знаков Декарта» в главах 5–6 BMA ОТСУТСТВУЕТ — это
-     * добавка проекта. Разведено в meaning, чтобы учебнику не приписывался чужой
-     * аргумент.
+     * The thesis itself is in BMA verbatim ("Multiple rates of return… several
+     * IRRs or no IRR at all", "Pitfall 2—Multiple Rates of Return"), but the
+     * JUSTIFICATION by Descartes' rule of signs is ABSENT from BMA chapters 5–6 —
+     * it is the project's addition. This is separated out in meaning so that the
+     * textbook is not credited with someone else's argument.
      */
     meaning: 'Число корней ограничено числом смен знака (правило знаков Декарта — ⚠ это добавка проекта, в главах 5–6 Brealey–Myers–Allen такого обоснования НЕТ; у них ловушка названа «Pitfall 2—Multiple Rates of Return»). Один знакоперемен — правило работает; больше — «доходность проекта» перестаёт быть определённой величиной.',
     application: 'Перед применением правила IRR посчитай смены знака в потоке; при нескольких — переходи к приведённой стоимости.',
@@ -1021,7 +1035,7 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     sources: ['brealey-myers-allen', 'ops-analytic'],
   },
 
-  // ── Стыки дисциплин (замеры проекта) ───────────────────────────────────
+  // ── Cross-discipline joints (project measurements) ─────────────────────
   {
     id: 'p-variability-ratio-load-independent',
     en: 'The wait ratio is load-independent, the money is not',
@@ -1083,7 +1097,7 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     sources: ['ops-analytic'],
   },
 
-  // ── Ф52, раздел 7 корпуса ────────────────────────────────────────────
+  // ── Corpus section 7 ─────────────────────────────────────────────────
   {
     id: 'p-priority-creates-no-capacity',
     en: 'Priority does not create capacity',
@@ -1144,10 +1158,11 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     related: ['f-mginf-in-transit', 'f-kingman-vut', 'f-cv-scv', 't-insensitivity', 't-variability', 't-delay-node'],
     sources: ['takacs-1962', 'ops-analytic'],
   },
-  // ── С3 (06.11), раздел 10 корпуса: принципы работы / решение задач ────────
-  // Атрибуции сверены ТОЛЬКО по вторичным веб-источникам → у всех карточек
-  // verify: true, источники `secondary`. statement — ПЕРЕСКАЗ, не цитата:
-  // первоисточники не открывались. Каверзы — в meaning с пометкой «⚠ Каверза».
+  // ── Corpus section 10: work principles / problem solving ──────────────────
+  // The attributions were checked ONLY against secondary web sources → every card
+  // has verify: true and `secondary` sources. statement is a PARAPHRASE, not a
+  // quote: the primary sources were not opened. Pitfalls are in meaning, marked
+  // with a warning sign.
   {
     id: 'p-triz-contradictions',
     en: 'TRIZ: administrative, technical and physical contradictions',
@@ -1369,8 +1384,8 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     sources: ['kepner-tregoe-1965'],
     verify: true,
   },
-  // ── С2 (06.11): механизмы инструмента — раздел 9 корпуса. Каждый принцип — вывод из СЦЕНЫ
-  //    движка (packages/solver/src/reference-c2.test.ts), а не из литературы: автор — проект.
+  // ── Tool mechanisms — corpus section 9. Every principle is a conclusion from an engine
+  //    SCENE (packages/solver/src/reference-c2.test.ts), not from the literature: the author is the project.
   {
     id: 'p-speed-does-not-cure-staffing-gap',
     en: 'Speed does not cure a staffing gap',
@@ -1443,7 +1458,7 @@ export const REF_PRINCIPLES: RefPrinciple[] = [
     related: ['t-backtest', 't-calibration', 'p-connected-absence-waits-longer'],
     sources: ['ops-tool'],
   },
-  // П2 (шаг «справочник», 22.11) — раздел 11 корпуса: выводы из механик процесса П2, проверенные тестами ядра.
+  // Corpus section 11: conclusions from process mechanics, verified by core tests.
   {
     id: 'p-closed-day-drops-not-shifts',
     en: 'A holiday in the model removes demand, it does not move it',

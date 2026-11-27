@@ -1,12 +1,12 @@
 import type { RefSource } from './types.js';
 
 /**
- * Библиография (раздел 5 корпуса docs/reference/corpus.md + первоисточники
- * разделов 2 и 4). Данные СТРОГО из корпуса; url — только те, что корпус
- * даёт явно (домены не выдумываются).
+ * Bibliography (section 5 of the corpus docs/reference/corpus.md + the primary
+ * sources of sections 2 and 4). Data comes STRICTLY from the corpus; url — only
+ * those the corpus gives explicitly (domains are not invented).
  */
 export const REF_SOURCES: Record<string, RefSource> = {
-  // ── Канон (раздел 5) ────────────────────────────────────────────────
+  // ── Canon (section 5) ───────────────────────────────────────────────
   'factory-physics': {
     id: 'factory-physics',
     verified: 'secondary',
@@ -118,7 +118,7 @@ export const REF_SOURCES: Record<string, RefSource> = {
     access: 'open',
   },
 
-  // ── Дополнительно найдено и проверено (раздел 5) ────────────────────
+  // ── Additionally found and checked (section 5) ──────────────────────
   'ascm-dictionary': {
     id: 'ascm-dictionary',
     verified: 'unverified',
@@ -271,7 +271,7 @@ export const REF_SOURCES: Record<string, RefSource> = {
     access: 'open',
   },
 
-  // ── Первоисточники разделов 2 и 4 ──────────────────────────────────
+  // ── Primary sources of sections 2 and 4 ────────────────────────────
   'little-1961': {
     id: 'little-1961',
     verified: 'secondary',
@@ -425,7 +425,7 @@ export const REF_SOURCES: Record<string, RefSource> = {
     access: 'open',
   },
 
-  // ── Ф46: первоисточники раздела 6 корпуса (SPC / запасы / ЛП / ToC / финансы) ──
+  // ── Primary sources of corpus section 6 (SPC / inventory / LP / ToC / finance) ──
   'champ-woodall-1987': {
     id: 'champ-woodall-1987',
     verified: 'secondary',
@@ -599,7 +599,7 @@ export const REF_SOURCES: Record<string, RefSource> = {
     note: 'ВНУТРЕННИЙ источник, а не литература. Числа и формулы раздела 6 корпуса сверены с реализацией и закреплены тестами (packages/solver/src/reference-formulas.test.ts). Смысл ссылки: карточка обязана совпадать с движком, иначе игрок читает одно, а тренажёр проверяет другое. Замеры фаз — docs/plans/phase30-*, phase32-lp.md, phase33-toc.md, phase36-38-finance.md, phase44-*.md.',
     access: 'open',
   },
-  // 06.11 (блок С1): движок как источник — для карточек, чью формулу проверяет СИМУЛЯЦИЯ, а не analytic.
+  // The engine as a source — for cards whose formula is checked by SIMULATION, not by analytic.
   'ops-engine': {
     id: 'ops-engine',
     verified: 'primary',
@@ -609,7 +609,7 @@ export const REF_SOURCES: Record<string, RefSource> = {
     note: 'ВНУТРЕННИЙ источник, а не литература: карточка совпадает с тем, что считает движок, и это закреплено тестом ядра.',
     access: 'open',
   },
-  // 06.11 (блок С2): инструмент как источник — для правил, которые держит код окна и командной строки, а не движок.
+  // The tool as a source — for rules held by the window and command-line code, not by the engine.
   'ops-tool': {
     id: 'ops-tool',
     verified: 'primary',
@@ -619,7 +619,7 @@ export const REF_SOURCES: Record<string, RefSource> = {
     note: 'ВНУТРЕННИЙ источник, а не литература: карточка совпадает с тем, что делает инструмент, и это закреплено тестами логики приложения.',
     access: 'open',
   },
-  // Ф46-долг (реестр непроверенного): источник, сверенный ПЕРВОЙ РУКОЙ 2026-07-30.
+  // A source checked FIRST-HAND.
   'nist-ehandbook': {
     id: 'nist-ehandbook',
     label: 'NIST/SEMATECH e-Handbook of Statistical Methods, гл. 6 «Process or Product Monitoring and Control»',
@@ -631,10 +631,10 @@ export const REF_SOURCES: Record<string, RefSource> = {
       'Сверено 2026-07-30 по живой странице itl.nist.gov/div898/handbook/pmc/section3/pmc32.htm: дословно «false alarms» every 371 points on the average и «about once in every 91.75 points, on the average (see Champ and Woodall, 1987)». По локальной копии главы 6 сверено также «Note that 1.128 is the value of d2 for n = 2» и табличное значение D4 = 3.267 (n = 2).',
   },
 
-  // ── Ф52 п.7 (аудит атрибуций 2026-08-10): источники, которых не хватало ──
-  // Каждый заведён потому, что КОНКРЕТНАЯ карточка ссылалась не туда либо не
-  // ссылалась никуда. Ни один не поставлен `primary`: бумага не открывалась,
-  // сверка шла по вторичным каналам, названным в verifiedClaim поимённо.
+  // ── Sources that were missing (attribution audit) ───────────────────
+  // Each one was added because a SPECIFIC card pointed to the wrong place or
+  // nowhere. None is marked `primary`: the printed source was not opened, the
+  // check went through secondary channels named one by one in verifiedClaim.
   'goldratt-fox-race-1986': {
     id: 'goldratt-fox-race-1986',
     verified: 'secondary',
@@ -691,10 +691,11 @@ export const REF_SOURCES: Record<string, RefSource> = {
     access: 'paid',
   },
 
-  // ── Ф52, раздел 7 корпуса ───────────────────────────────────────────
-  // Граница доверия названа у КАЖДОГО: primary тут ровно один (страница открыта
-  // и процитирована дословно), остальные — secondary, потому что формулу
-  // подтвердил независимый пересчёт движка, а первоисточник НЕ читался.
+  // ── Corpus section 7 ────────────────────────────────────────────────
+  // The trust boundary is stated for EACH: exactly one is primary here (the page
+  // was opened and quoted verbatim), the rest are secondary, because the formula
+  // was confirmed by an independent engine recomputation while the primary source
+  // was NOT read.
   'aws-sqs-dlq': {
     id: 'aws-sqs-dlq',
     label: 'Amazon SQS Developer Guide, «Using dead-letter queues in Amazon SQS»',
@@ -753,13 +754,14 @@ export const REF_SOURCES: Record<string, RefSource> = {
       'НЕ ЧИТАЛОСЬ: книга бумажная, страница/уравнение НЕ сверялись. Сверена только БИБЛИОГРАФИЧЕСКАЯ ЗАПИСЬ (автор, название, Oxford University Press, 1962, серия, 268 с.) по каталогу Google Books 2026-08-11; существование издания подтверждено рецензией Rupert G. Miller Jr., Annals of Mathematical Statistics 35(1):450–453 (1964), DOI 10.1214/aoms/1177703777 (страница projecteuclid открыта). ⚠ ISBN 0313233578 в каталоге относится к позднейшему репринту, не к изданию 1962 г. САМИ утверждения подтверждены двумя независимыми маршрутами в проекте: вызовом mgInfinity() в packages/analytic/src/queues.ts и кросс-проверкой симуляцией в packages/core/src/transit.test.ts (первый момент — среднее число в пути, второй — дисперсия).',
   },
 
-  // ── С3 (06.11), раздел 10 корпуса: ТРИЗ и методы решения задач ─────────────
-  // url стоит ТОЛЬКО там, где ссылка ведёт на сам источник; если сверка шла по
-  // вторичной странице (Wikipedia), её адрес — в verifiedClaim, а не в url:
-  // ссылка «Shewhart 1939» на Википедию выдавала бы вторичку за первоисточник.
-  // ВСЕ записи ниже — `secondary`: атрибуции сверены по вторичным веб-источникам
-  // (ресёрч 06.11), ни один первоисточник не открывался. Ставить `primary` по
-  // веб-сводке значило бы заверять чтение, которого не было.
+  // ── Corpus section 10: TRIZ and problem-solving methods ────────────────────
+  // url is set ONLY where the link leads to the source itself; if the check went
+  // through a secondary page (Wikipedia), its address is in verifiedClaim, not in
+  // url: a "Shewhart 1939" link to Wikipedia would pass a secondary source off as
+  // the primary one.
+  // ALL entries below are `secondary`: the attributions were checked against
+  // secondary web sources, no primary source was opened. Marking `primary` from
+  // a web summary would certify a reading that never happened.
   'altshuller-shapiro-1956': {
     id: 'altshuller-shapiro-1956',
     label: 'Альтшуллер Г. С., Шапиро Р. Б., «О психологии изобретательского творчества», Вопросы психологии, 1956, №6',

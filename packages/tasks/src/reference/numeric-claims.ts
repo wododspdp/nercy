@@ -6,102 +6,107 @@ import { REF_TERMS } from './terms.js';
 import { REF_SYMPTOMS } from './symptoms.js';
 
 /**
- * Ф46-долг: РЕЕСТР ЧИСЛОВЫХ УТВЕРЖДЕНИЙ справочника.
+ * REGISTRY OF NUMERIC CLAIMS of the reference.
  *
- * Зачем: «источник указан» ≠ «источник проверен». Веб-сверка атрибуций 2026-07-29
- * проверила 43 утверждения и ОПРОВЕРГЛА 5 (пример TDABC был неверен впятеро), а
- * сверка первоисточника в Ф46 показала, что «утилизация 83%» — округление от
- * 82.657%. Пока «непроверенное» не названо, оно накапливается МОЛЧА.
+ * Why: "a source is given" ≠ "the source is verified". A web check of
+ * attributions covered 43 claims and DISPROVED 5 (the TDABC example was wrong
+ * by a factor of five), and a check against the primary source showed that
+ * "83% utilization" is a rounding of 82.657%. Until "unverified" is named, it
+ * accumulates SILENTLY.
  *
- * Механика в двух частях:
- *  1. `scanNumericTokens()` находит в карточках все КОНКРЕТНЫЕ числа;
- *  2. `REF_NUMERIC_CLAIMS` обязан покрывать КАЖДУЮ находку — маршрутом
- *     подтверждения и уликой. Замок в `numeric-claims.test.ts` роняет тест на
- *     любом числе без записи, поэтому новое число в карточке требует решения
- *     «чем это подтверждено», а не молчания.
+ * The mechanism has two parts:
+ *  1. `scanNumericTokens()` finds every CONCRETE number in the cards;
+ *  2. `REF_NUMERIC_CLAIMS` must cover EVERY hit — with a confirmation route and
+ *     evidence. The lock in `numeric-claims.test.ts` fails on any number without
+ *     an entry, so a new number in a card demands a decision "what confirms
+ *     this" rather than silence.
  *
- * Числа, выводимые из движка, подтверждаются ВЫЗОВОМ функции `@ops/analytic` —
- * набор `Ф46 справочник ↔ движок` (`packages/solver/src/reference-formulas.test.ts`)
- * держит по чекеру на каждое такое утверждение (иначе тест падает).
+ * Numbers derived from the engine are confirmed by CALLING an `@ops/analytic`
+ * function — the reference ↔ engine suite
+ * (`packages/solver/src/reference-formulas.test.ts`) keeps a checker for every
+ * such claim (otherwise the test fails).
  */
 
-// ── Сканер чисел ──────────────────────────────────────────────────────────
+// ── Number scanner ────────────────────────────────────────────────────────
 
 /**
- * Что считается «конкретным числом» карточки. Ловим то, что несёт ФАКТ:
- * деньги, проценты (в т.ч. диапазон «85–90%»), разряды через пробел
- * («66 807»), десятичные («1.128»), целые ≥ 3 знаков, а также малые числа с
- * единицей времени («43 мин», «26 сек»).
+ * What counts as a "concrete number" of a card. We catch what carries a FACT:
+ * money, percentages (incl. a range like "85–90%"), space-separated digit
+ * groups ("66 807"), decimals ("1.128"), integers with ≥ 3 digits, and small
+ * numbers with a time unit (e.g. "43 min", "26 s" as written in the cards).
  *
- * Сознательно НЕ ловим одиночные 1–2-значные целые без единицы: в формулах это
- * структура выражения (`2(1−ρ)`, `Σ_{k=0}^{c−1}`, `n=2`), и попытка их «сверять»
- * утопила бы реестр в шуме. Ограничение честное и названо в
- * docs/plans/phase46-sources-audit.md §6: числа вида «43» в «43 мин/мес»
- * попадают в реестр только благодаря правилу «малое число + единица».
+ * We deliberately do NOT catch lone 1–2-digit integers without a unit: in
+ * formulas they are expression structure (`2(1−ρ)`, `Σ_{k=0}^{c−1}`, `n=2`),
+ * and trying to "verify" them would drown the registry in noise. The
+ * limitation is honest: a number like the 43 in "43 min/month" enters the
+ * registry only thanks to the "small number + unit" rule.
  */
 export const NUMERIC_TOKEN_RE = new RegExp(
   [
-    '[$€₽]\\s?\\d[\\d\\u00A0 .,]*', // деньги
-    '\\d{1,3}(?:[.,]\\d+)?[–—-]\\d{1,3}(?:[.,]\\d+)?\\s?%', // диапазон процентов без пробелов: 85–90%
-    '\\d+(?:[.,]\\d+)?\\s?%', // проценты
-    '\\d{1,3}(?:[\\u00A0 ]\\d{3})+', // разряды через пробел: 66 807
-    '\\d+[.,]\\d+', // десятичные
-    '\\d{3,}', // целые ≥ 3 знаков
+    '[$€₽]\\s?\\d[\\d\\u00A0 .,]*', // money
+    '\\d{1,3}(?:[.,]\\d+)?[–—-]\\d{1,3}(?:[.,]\\d+)?\\s?%', // percentage range without spaces: 85–90%
+    '\\d+(?:[.,]\\d+)?\\s?%', // percentages
+    '\\d{1,3}(?:[\\u00A0 ]\\d{3})+', // space-separated digit groups: 66 807
+    '\\d+[.,]\\d+', // decimals
+    '\\d{3,}', // integers with ≥ 3 digits
     '\\d{1,2}\\s?(?:мин|сек|час|дней|дня|ч/)', // малое число с единицей времени
   ].join('|'),
   'g',
 );
 
 /**
- * 🔴 Ф53, НАЙДЕННАЯ ДЫРА СКАНЕРА. Замер: `m-ltv-cac` несёт бенчмарк
- * «часто целятся ≥3» — отраслевой таргет БЕЗ источника, — и `NUMERIC_TOKEN_RE`
- * не видел в нём НИ ОДНОГО токена (репро: прогнать регэксп по строке «часто
- * целятся ≥3» → пустой массив). Поэтому реестр записи не требовал, и число
- * жило вне учёта: ни маршрута, ни улики. Соседний `m-flow-efficiency` с
- * «часто <10%» был учтён — но только потому, что там случился знак процента.
+ * A SCANNER HOLE THAT WAS FOUND. Measurement: `m-ltv-cac` carries the benchmark
+ * "often target ≥3" — an industry target WITHOUT a source — and
+ * `NUMERIC_TOKEN_RE` saw NOT A SINGLE token in it (repro: run the regex over
+ * that benchmark string → empty array). So the registry required no entry and
+ * the number lived unaccounted: no route, no evidence. The neighbouring
+ * `m-flow-efficiency` with "often <10%" was accounted for — but only because
+ * it happened to have a percent sign.
  *
- * Почему добавка узкая, а не «ловить все целые». Прогон широкого варианта по
- * всему справочнику дал 21 совпадение, из которых 20 — СТРУКТУРА выражения
- * («ρ < 1», «x ≥ 0», «0 < α < 1», «rc_j ≤ 0», «ΔT − ΔOE > 0»). Утопить реестр
- * в них значило бы ровно то, от чего шапка `NUMERIC_TOKEN_RE` предостерегает.
- * Поэтому правило действует ТОЛЬКО в поле `benchmark.value`: там выражений не
- * бывает по определению поля — там стоит отраслевая цифра, и точка.
+ * Why the addition is narrow rather than "catch all integers". Running the
+ * broad variant over the whole reference gave 21 matches, 20 of them
+ * expression STRUCTURE ("ρ < 1", "x ≥ 0", "0 < α < 1", "rc_j ≤ 0",
+ * "ΔT − ΔOE > 0"). Drowning the registry in them is exactly what the
+ * `NUMERIC_TOKEN_RE` header warns against. So the rule applies ONLY in the
+ * `benchmark.value` field: by definition of the field it holds no expressions —
+ * only an industry figure.
  */
 const BENCHMARK_CMP_RE = /[<>≥≤]\s?\d+(?:[.,]\d+)?/g;
 const BENCHMARK_FIELD_RE = /(^|\.)benchmark\.value$/;
 
 /**
- * Распознаётся ли строка как ЧИСЛОВОЙ ТОКЕН этого реестра. Оракул один и тот же
- * и для сканера, и для замка «токен записи — действительно число»: иначе замок
- * охранял бы НАПИСАНИЕ (одну из двух форм), а не смысл.
+ * Whether a string is recognized as a NUMERIC TOKEN of this registry. The same
+ * oracle serves both the scanner and the lock "an entry's token really is a
+ * number": otherwise the lock would guard the NOTATION (one of two forms), not
+ * the meaning.
  */
 export const isNumericToken = (token: string): boolean =>
   new RegExp(`^(?:${NUMERIC_TOKEN_RE.source})$`).test(token)
   || new RegExp(`^(?:${BENCHMARK_CMP_RE.source})$`).test(token.replace(/\s+/g, ''));
 
-/** Годы отсекаются: «1956», «2024» в тексте карточки — датировка, не утверждение. */
+/** Years are cut off: "1956", "2024" in card text are dating, not a claim. */
 const YEAR_RE = /^(?:1[89]\d\d|20\d\d)$/;
 
-/** Поля, где цифры — идентификаторы и разметка, а не утверждения. */
+/** Fields where digits are identifiers and markup, not claims. */
 const SKIP_FIELD_RE = /\.(id|en|ru|related|sources|group|category|unit)(\[|$|\.)/;
 
 export interface NumericTokenHit {
   cardId: string;
-  /** путь поля внутри карточки: `conditions`, `benchmark.value`, `variables[2].meaning` */
+  /** field path inside the card: `conditions`, `benchmark.value`, `variables[2].meaning` */
   field: string;
   token: string;
-  /** окрестность токена — чтобы отчёт и падение теста были читаемы */
+  /** the surroundings of the token — so that the report and a test failure are readable */
   context: string;
 }
 
-/** Ключ утверждения: карточка + поле + дословный токен. */
+/** Claim key: card + field + verbatim token. */
 export const claimKey = (c: { cardId: string; field: string; token: string }): string =>
   `${c.cardId}|${c.field}|${c.token}`;
 
 /**
- * Сплошной обход всех строковых полей карточек справочника (метрики, формулы,
- * принципы, термины, симптомы) с поиском конкретных чисел. Дубли одного и того же
- * токена в одном поле сливаются в одну находку.
+ * A full walk over all string fields of the reference cards (metrics, formulas,
+ * principles, terms, symptoms) looking for concrete numbers. Duplicates of the
+ * same token within one field merge into one hit.
  */
 export function scanNumericTokens(): NumericTokenHit[] {
   const hits = new Map<string, NumericTokenHit>();
@@ -121,7 +126,7 @@ export function scanNumericTokens(): NumericTokenHit[] {
         if (!hits.has(key)) hits.set(key, hit);
       };
 
-      /** Интервалы, уже покрытые основным регэкспом, — чтобы не плодить дубли. */
+      /** Spans already covered by the main regex — to avoid duplicates. */
       const spans: Array<[number, number]> = [];
       for (const m of value.matchAll(NUMERIC_TOKEN_RE)) {
         const raw = m[0];
@@ -133,11 +138,12 @@ export function scanNumericTokens(): NumericTokenHit[] {
       }
 
       /*
-       * Добавка Ф53 (см. BENCHMARK_CMP_RE выше). Совпадение принимается ТОЛЬКО
-       * если оно не пересекается с уже найденным токеном: «<10%» и «Elite: <1 дня»
-       * основной регэксп уже учёл как «10%» и «1 дня», и вторая запись про то же
-       * число была бы шумом. Остаётся ровно то, что раньше проваливалось сквозь
-       * оба замка целиком, — голая отраслевая цифра вроде «≥3».
+       * The benchmark comparison rule (see BENCHMARK_CMP_RE above). A match is
+       * accepted ONLY if it does not overlap an already found token: "<10%" and an
+       * "Elite: <1 day" style value are already counted by the main regex (as the
+       * percentage and the number with its unit), and a second entry for the same
+       * number would be noise. What remains is exactly what used to fall through
+       * both locks entirely — a bare industry figure like "≥3".
        */
       if (BENCHMARK_FIELD_RE.test(field)) {
         for (const m of value.matchAll(BENCHMARK_CMP_RE)) {
@@ -165,7 +171,7 @@ export function scanNumericTokens(): NumericTokenHit[] {
   return [...hits.values()];
 }
 
-// ── Реестр ────────────────────────────────────────────────────────────────
+// ── Registry ──────────────────────────────────────────────────────────────
 
 export const REF_NUMERIC_CLAIMS: RefNumericClaim[] = [
   {
@@ -341,15 +347,17 @@ export const REF_NUMERIC_CLAIMS: RefNumericClaim[] = [
   },
   {
     /*
-     * 🔴 Ф53. Запись заведена НЕ «для полноты»: до Ф53 это число проваливалось
-     * сквозь ОБА замка справочника сразу и нигде не значилось.
-     *   • замок бенчмарков (metrics.test.ts) пропускал его по `contextDependent: true`;
-     *   • замок чисел не видел токена ВОВСЕ — «≥3» без единицы и без процента не
-     *     ловился регэкспом (репро в шапке BENCHMARK_CMP_RE).
-     * Сверка с корпусом: docs/reference/corpus.md §1.7 несёт ровно ту же строку
-     * «часто целятся ≥3; бенчмарк контекстно-зависим» и НИКОГО не цитирует, а в
-     * REF_SOURCES источника про LTV/CAC нет. То есть карточка корпусу верна, и
-     * чинить «подставить sourceId» нечем — чинится именно УЧЁТ долга.
+     * This entry is NOT here "for completeness": the number used to fall through
+     * BOTH reference locks at once and was recorded nowhere.
+     *   • the benchmark lock (metrics.test.ts) let it pass via `contextDependent: true`;
+     *   • the number lock did not see the token AT ALL — "≥3" without a unit and
+     *     without a percent sign was not caught by the regex (repro in the
+     *     BENCHMARK_CMP_RE header).
+     * Checked against the corpus: docs/reference/corpus.md §1.7 carries exactly the
+     * same line (target ≥3; the benchmark is context-dependent) and cites NOBODY,
+     * and REF_SOURCES has no source on LTV/CAC. So the card is true to the corpus,
+     * and there is no sourceId to "plug in" — what gets fixed is the ACCOUNTING of
+     * the debt.
      */
     cardId: 'm-ltv-cac', field: 'benchmark.value', token: '≥3',
     route: 'unverified',
@@ -797,11 +805,12 @@ export const REF_NUMERIC_CLAIMS: RefNumericClaim[] = [
       'На одних и тех же данных CSL = Φ(z) и fill rate = 1 − σ_DDLT·L(z)/Q расходятся: cycleServiceLevel() и fillRate() в reference-formulas.test.ts дают заметно разные числа при одном страховом запасе. Ловушка карточки ровно об этом.',
   },
   /*
-   * Ф52-аудит: записи «p-law-of-utilization|statement|100%» и «|meaning|100%»
-   * УДАЛЕНЫ вместе с самим числом. Канон закона — «If a station increases
-   * utilization without making any other changes, average WIP and cycle time will
-   * increase in a highly nonlinear fashion»; условия «к 100%» в нём нет, оно было
-   * добавкой пересказа. Число ушло из карточки — ушло и из реестра.
+   * The entries "p-law-of-utilization|statement|100%" and "|meaning|100%" were
+   * REMOVED together with the number itself. The canonical law reads "If a
+   * station increases utilization without making any other changes, average WIP
+   * and cycle time will increase in a highly nonlinear fashion"; it has no
+   * "towards 100%" condition, that was added in a retelling. The number left the
+   * card — and left the registry.
    */
   {
     cardId: 'p-requisite-variety', field: 'statement', token: '207',

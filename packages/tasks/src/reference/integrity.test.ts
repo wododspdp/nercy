@@ -9,13 +9,13 @@ import { METRIC_CATEGORIES, TERM_GROUPS, PRINCIPLE_GROUPS } from './types.js';
 import { GLOSSARY } from '../glossary.js';
 
 /**
- * Кросс-коллекционная целостность справочника (Ф17).
- * Волна агентов заполняла коллекции независимо и угадывала refs/related по
- * конвенции — этот тест ЭНФОРСИТ, что ни одна ссылка не висит, id глобально
- * уникальны, а строки не заражены невидимыми символами.
+ * Cross-collection integrity of the reference.
+ * The collections were filled in independently, with refs/related guessed by
+ * convention — this test ENFORCES that no link dangles, ids are globally
+ * unique, and strings carry no invisible characters.
  */
 
-// ── объединённые множества id ─────────────────────────────────────────────
+// ── combined id sets ──────────────────────────────────────────────────────
 const termIds = REF_TERMS.map((e) => e.id);
 const metricIds = REF_METRICS.map((e) => e.id);
 const formulaIds = REF_FORMULAS.map((e) => e.id);
@@ -24,13 +24,13 @@ const symptomIds = REF_SYMPTOMS.map((e) => e.id);
 const glossaryIds = GLOSSARY.map((e) => e.id);
 const sourceKeys = Object.keys(REF_SOURCES);
 
-/** Все id всех коллекций (включая ключи источников) — для глобальной уникальности. */
+/** All ids of all collections (including source keys) — for global uniqueness. */
 const ALL_IDS = [
   ...termIds, ...metricIds, ...formulaIds, ...principleIds, ...symptomIds,
   ...glossaryIds, ...sourceKeys,
 ];
 
-/** Множество, в которое обязаны резолвиться related/refs: t-/m-/f-/p-/GLOSSARY. */
+/** The set that related/refs must resolve into: t-/m-/f-/p-/GLOSSARY. */
 const LINKABLE = new Set([...termIds, ...metricIds, ...formulaIds, ...principleIds, ...glossaryIds]);
 
 describe('справочник: глобальная уникальность id', () => {
@@ -106,11 +106,11 @@ describe('справочник: источники (sources → REF_SOURCES)', (
 });
 
 describe('справочник: бенчмарки метрик', () => {
-  // Детальную проверку правила держит metrics.test.ts («бенчмарк: (year + sourceId)
-  // ИЛИ contextDependent ИЛИ verify») — здесь короткая кросс-сверка + резолв sourceId.
-  // Ф53: клауза `|| m.verify === true` снята и здесь — мутация показала, что на
-  // ней не держалась ни одна метрика из 104, а смысл флага («НЕ сверено») делал
-  // её приёмом «долг вместо источника». Подробности — в metrics.test.ts.
+  // The detailed check of the rule lives in metrics.test.ts (benchmark: (year + sourceId)
+  // OR contextDependent) — here is a short cross-check + sourceId resolution.
+  // The `|| m.verify === true` clause is removed here as well: mutation showed that
+  // not one of the 104 metrics depended on it, and since the flag means "NOT verified",
+  // it let a debt stand in for a source. Details are in metrics.test.ts.
   it('benchmark: (year+sourceId) ИЛИ contextDependent; sourceId резолвится', () => {
     for (const m of REF_METRICS) {
       const b = m.benchmark;
@@ -146,41 +146,43 @@ describe('справочник: покрытие групп/категорий �
 });
 
 /**
- * Счётчики-якоря. Числа — ЗАМЕР, а не план: до Ф46 корпус покрывал разделы 1–5
- * (95/79/28/38/10/46), Ф46 добавила раздел 6 (SPC, запасы, ЛП, ToC-процедура,
- * финансы операций, стыки дисциплин) и довела их до чисел ниже.
+ * Anchor counters. The numbers are a MEASUREMENT, not a plan: the corpus first
+ * covered sections 1–5 (95/79/28/38/10/46); section 6 (SPC, inventory, LP, the
+ * ToC procedure, operations finance, cross-discipline joints) and later
+ * sections brought them to the numbers below.
  */
 describe('справочник: счётчики-якоря (фактические числа корпуса)', () => {
   /*
-   * Ф53 (2026-08-11): +4 термина / +1 метрика / +1 формула / +2 принципа /
-   * +2 симптома / +1 источник — раздел 8 корпуса (узел-задержка). Прибавка
-   * заведена не «для полноты», а по ЗАМЕРУ: грепом по этой папке до Ф53 по
-   * узлу-задержке было 0 карточек всех пяти видов, при том что физика
-   * (`TransitCfg`/`TransitMetrics`, `mgInfinity`) уже стояла в движке.
+   * Corpus section 8 (delay node) added 4 terms / 1 metric / 1 formula /
+   * 2 principles / 2 symptoms / 1 source. It was added by MEASUREMENT, not "for
+   * completeness": this folder had 0 cards of all five kinds on the delay node,
+   * although the physics (`TransitCfg`/`TransitMetrics`, `mgInfinity`) was
+   * already in the engine.
    */
-  // С2 (06.11): +11 терминов / +3 формулы / +6 принципов / +7 симптомов / +1 источник (ops-tool) — раздел 9 корпуса (механизмы инструмента).
-  // П2 (22.11): +10 терминов / +4 формулы / +4 принципа / +5 симптомов — раздел 11 корпуса (механики процесса П2).
-  it('REF_TERMS === 207 (95 из §3 + 69 из §6 + 16 из §7 + 5 из §8 + 12 из §9 + 10 из §11)', () => { expect(REF_TERMS.length).toBe(207); }); // С4 (06.11): +t-findings-money
+  // Corpus section 9 (tool mechanisms): +11 terms / +3 formulas / +6 principles / +7 symptoms / +1 source (ops-tool).
+  // Corpus section 11 (process mechanics): +10 terms / +4 formulas / +4 principles / +5 symptoms.
+  it('REF_TERMS === 207 (95 из §3 + 69 из §6 + 16 из §7 + 5 из §8 + 12 из §9 + 10 из §11)', () => { expect(REF_TERMS.length).toBe(207); }); // includes t-findings-money
   it('REF_METRICS === 104 (79 из §1 + 24 из §6 + 1 из §8)', () => { expect(REF_METRICS.length).toBe(104); });
   it('REF_FORMULAS === 71 (28 из §2 + 27 из §6 + 7 из §7 + 2 из §8 + 3 из §9 + 4 из §11)', () => { expect(REF_FORMULAS.length).toBe(71); });
-  // С3 (06.11): +16 принципов / +5 симптомов / +18 источников — раздел 10 корпуса (ТРИЗ и методы решения задач).
+  // Corpus section 10 (TRIZ and problem-solving methods): +16 principles / +5 symptoms / +18 sources.
   it('REF_PRINCIPLES === 96 (38 из §4 + 27 из §6 + 3 из §7 + 2 из §8 + 6 из §9 + 16 из §10 + 4 из §11)', () => { expect(REF_PRINCIPLES.length).toBe(96); });
   it('REF_SYMPTOMS === 57 (10 из §«симптом→теория» + 22 из §6.9 + 6 из §7 + 2 из §8 + 7 из §9.10 + 5 из §10.8 + 5 из §11.6)', () => { expect(REF_SYMPTOMS.length).toBe(57); });
   /*
-   * Ф52 п.7 (2026-08-10): +6 источников по находкам аудита атрибуций. Каждый
-   * заведён не «для полноты», а потому что КОНКРЕТНАЯ карточка ссылалась не туда:
-   * goldratt-fox-race-1986 (DBR приписан «The Goal»), gale-kuhn-tucker-1951
-   * (двойственность ЛП приписана Дантцигу), leroy-simons-2010 (обратный манёвр
-   * Конвея стоял без автора), brooks-1975 / parkinson-1955 / ohno-tps (у трёх
-   * законов не было ни года, ни источника).
+   * Six sources were added from the findings of the attribution audit. Each one
+   * exists not "for completeness" but because a SPECIFIC card pointed to the
+   * wrong place: goldratt-fox-race-1986 (DBR was attributed to "The Goal"),
+   * gale-kuhn-tucker-1951 (LP duality was attributed to Dantzig),
+   * leroy-simons-2010 (Conway's inverse manoeuvre had no author),
+   * brooks-1975 / parkinson-1955 / ohno-tps (three laws had neither year nor source).
    */
   it('REF_SOURCES === 79 ключей (46 из §5 + 19 из §6.7 + nist-ehandbook из Ф46 + 5 из §7 + 6 из Ф52 п.7 + takacs-1962 из §8 + ops-engine из С1 + 18 из §10 + ops-tool из С2)', () => { expect(Object.keys(REF_SOURCES).length).toBe(98); });
 });
 
 /**
- * Ф46-долг: статус ПРОВЕРКИ источника ведётся явно. «Источник указан» ≠ «источник
- * проверен»: веб-сверка атрибуций 2026-07-29 опровергла 5 утверждений из 43.
- * Числа ниже — ЗАМЕР на 2026-07-30 (кто primary — см. verifiedClaim каждого).
+ * The VERIFICATION status of a source is tracked explicitly. "A source is
+ * given" ≠ "the source is verified": a web check of attributions disproved 5
+ * claims out of 43. The numbers below are a MEASUREMENT (who is primary — see
+ * each source's verifiedClaim).
  */
 describe('справочник: статусы проверки источников (Ф46)', () => {
   it('у КАЖДОГО источника есть verified и непустой verifiedClaim', () => {
@@ -191,31 +193,31 @@ describe('справочник: статусы проверки источник
   });
 
   /**
-   * Ф52 добавила 5 источников §7 и НЕ улучшила статистику даром: primary +1
-   * (`aws-sqs-dlq` — страница открыта, цитаты дословные), secondary +4
-   * (Cobham, Kleinrock, Nelson–Tantawi — платные и НЕ читались; Brooker —
-   * открыт, но псевдокод на нём картинками). Число unverified не изменилось:
-   * ни одна новая карточка не заведена «по памяти» без маршрута подтверждения.
+   * The five §7 sources did not improve the statistics for free: primary +1
+   * (`aws-sqs-dlq` — the page was opened, the quotes are verbatim), secondary +4
+   * (Cobham, Kleinrock, Nelson–Tantawi — paywalled and NOT read; Brooker — open,
+   * but its pseudocode is in images). The unverified count did not change: no
+   * new card was added "from memory" without a confirmation route.
    */
   /**
-   * ПЕРЕЗАМЕР 2026-08-10 (Ф52 п.7). Было 8 / 28 / 35, стало 8 / 40 / 29.
-   * primary НЕ вырос ни на одну запись — и это осознанно: аудит Ф52 читал
-   * веб-страницы, издательские аннотации и открытые PDF, а не бумагу, поэтому его
-   * находки дают ровно `secondary`. Ставить `primary` по чужому отчёту значило бы
-   * заверять чтение, которого этот прогон не делал.
-   * Сдвиг unverified 35 → 29 (шесть закрытых долгов) плюс шесть НОВЫХ источников,
-   * все заведены сразу как `secondary`.
+   * After the attribution audit the split went from 8 / 28 / 35 to 8 / 40 / 29.
+   * primary did NOT grow by a single entry, deliberately: the audit read web
+   * pages, publisher abstracts and open PDFs, not the printed sources, so its
+   * findings yield exactly `secondary`. Marking `primary` from someone else's
+   * report would certify a reading that was never done.
+   * unverified went 35 → 29 (six debts closed), plus six NEW sources, all added
+   * as `secondary` from the start.
    */
   /**
-   * ПЕРЕЗАМЕР 2026-08-11 (Ф53, раздел 8). Было 8 / 40 / 29, стало 8 / 41 / 29.
-   * Единственный новый источник `takacs-1962` заведён сразу `secondary`:
-   * бумажная книга не читалась, сверена только библиографическая запись по
-   * каталогу и рецензии. Ставить `primary` по каталожной карточке значило бы
-   * заверять чтение, которого этот прогон не делал.
+   * With section 8 the split went from 8 / 40 / 29 to 8 / 41 / 29.
+   * The only new source, `takacs-1962`, was added as `secondary`: the printed
+   * book was not read, only the bibliographic record was checked against a
+   * catalogue and reviews. Marking `primary` from a catalogue card would certify
+   * a reading that was never done.
    */
-  // С1 (06.11): +1 primary — `ops-engine` (внутренний: движок, сверка — тест ядра с независимым маршрутом)
-  // С3 (06.11): +18 secondary — источники раздела 10 сверены ТОЛЬКО по вторичным веб-источникам (первоисточники не открывались)
-  // С2 (06.11): +1 primary — `ops-tool` (внутренний: калибровка и проверка на прошлом, сверка — тесты логики приложения)
+  // +1 primary — `ops-engine` (internal: the engine; verified by a core test with an independent route)
+  // +18 secondary — section 10 sources were checked ONLY against secondary web sources (the primary sources were not opened)
+  // +1 primary — `ops-tool` (internal: calibration and backtest; verified by the application logic tests)
   it('замер: 10 primary / 59 secondary / 29 unverified', () => {
     const n = (v: string) => Object.values(REF_SOURCES).filter((s) => s.verified === v).length;
     expect({ primary: n('primary'), secondary: n('secondary'), unverified: n('unverified') })
@@ -223,7 +225,7 @@ describe('справочник: статусы проверки источник
   });
 
   it('primary обязан нести ЛОКАТОР (страница/раздел/уравнение/имя функции), а не «наверное верно»', () => {
-    // С2 (06.11): + apps/web/src/ — локатор внутреннего источника ops-tool (код инструмента лежит в приложении, не в packages/)
+    // apps/web/src/ is the locator of the internal ops-tool source (the tool code lives in the app, not in packages/)
     const LOCATOR = /(§|с\.\s?\d|pp?\.\s?\d|Appendix|Section|гл\.|уравн|packages\/|apps\/web\/src\/|\.htm|\.pdf|oee\.com|sre\.google)/;
     for (const s of Object.values(REF_SOURCES)) {
       if (s.verified !== 'primary') continue;
@@ -232,7 +234,7 @@ describe('справочник: статусы проверки источник
   });
 
   it('🔴 страж находки: цитата Эшби не должна вернуться к «absorb variety»', () => {
-    // Сверка 2026-07-30 по §11/7 с. 206: у Эшби «variety can destroy variety».
+    // Checked against §11/7 p. 206: Ashby has "variety can destroy variety".
     expect(REF_SOURCES['ashby-1956']!.note).toContain('variety can destroy variety');
     expect(REF_SOURCES['ashby-1956']!.verified).toBe('primary');
   });
@@ -241,7 +243,7 @@ describe('справочник: статусы проверки источник
 describe('справочник: нет невидимых символов (U+2028/2029/200B/FEFF)', () => {
   const INVISIBLE = /[\u2028\u2029\u200B\uFEFF]/;
 
-  /** Рекурсивно собирает все строковые значения объекта с путями. */
+  /** Recursively collects all string values of an object with their paths. */
   const collectStrings = (obj: unknown, path: string, out: Array<[string, string]>): void => {
     if (typeof obj === 'string') { out.push([path, obj]); return; }
     if (Array.isArray(obj)) { obj.forEach((v, i) => collectStrings(v, `${path}[${i}]`, out)); return; }

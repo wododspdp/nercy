@@ -12,8 +12,8 @@ import { REF_SOURCES } from './ref-sources.js';
 import { GLOSSARY } from '../glossary.js';
 
 /**
- * Тесты Obsidian-экспорта: счётчики, резолв КАЖДОГО wiki-link, frontmatter,
- * [verify]-разметка, дословность формул, уникальность имён, невидимые символы.
+ * Tests of the Obsidian export: counters, resolution of EVERY wiki-link,
+ * frontmatter, [verify] markup, verbatim formulas, unique names, invisible characters.
  */
 
 const vault = buildVault();
@@ -23,38 +23,38 @@ const baseSet = new Set(baseNames);
 
 describe('obsidian: счётчики файлов', () => {
   it('размеры коллекций соответствуют аудированному корпусу', () => {
-    // Ф46: корпус вырос на раздел 6 (SPC / запасы / ЛП / ToC / финансы / стыки).
-    // Ф53: раздел 8 (узел-задержка) — +4 термина, +1 метрика, +1 формула,
-    // +2 принципа, +2 симптома, +1 источник.
-    // С2 (06.11): раздел 9 (механизмы инструмента) — +11 терминов, +3 формулы, +6 принципов, +7 симптомов, +1 источник (ops-tool).
-    expect(REF_TERMS).toHaveLength(207); // С4 (06.11): +t-findings-money; П2 (22.11): +10 — раздел 11
+    // The corpus grew by section 6 (SPC / inventory / LP / ToC / finance / joints),
+    // section 8 (delay node: +4 terms, +1 metric, +1 formula, +2 principles,
+    // +2 symptoms, +1 source) and section 9 (tool mechanisms: +11 terms,
+    // +3 formulas, +6 principles, +7 symptoms, +1 source, ops-tool).
+    expect(REF_TERMS).toHaveLength(207); // includes t-findings-money and the 10 terms of section 11
     expect(REF_METRICS).toHaveLength(104);
-    expect(REF_FORMULAS).toHaveLength(71); // П2 (22.11): +4 — раздел 11
-    expect(REF_PRINCIPLES).toHaveLength(96); // П2 (22.11): +4 — раздел 11. С3 (06.11): +16 — раздел 10 корпуса (ТРИЗ и методы решения задач)
-    expect(Object.keys(REF_SOURCES)).toHaveLength(98); // С2 (06.11): +ops-tool. С3 (06.11): +18 источников раздела 10 (все secondary). Ф52: +5 источников §7 (primary только aws-sqs-dlq) и +6 по аудиту атрибуций Ф52 п.7; Ф53: +takacs-1962
+    expect(REF_FORMULAS).toHaveLength(71); // includes the 4 formulas of section 11
+    expect(REF_PRINCIPLES).toHaveLength(96); // includes 4 from section 11 and 16 from section 10 (TRIZ and problem-solving methods)
+    expect(Object.keys(REF_SOURCES)).toHaveLength(98); // includes ops-tool, 18 section 10 sources (all secondary), 5 §7 sources (only aws-sqs-dlq is primary), 6 from the attribution audit, takacs-1962
     expect(GLOSSARY).toHaveLength(35);
-    expect(REF_SYMPTOMS).toHaveLength(57); // П2 (22.11): +5 из §11.6. С3 (06.11): +5 из §10.8; С2 (06.11): +7 из §9.10
+    expect(REF_SYMPTOMS).toHaveLength(57); // includes 5 from §11.6, 5 from §10.8, 7 from §9.10
   });
 
   it('число файлов = все коллекции + GLOSSARY + карта + INDEX (точно 617)', () => {
     const expected =
       REF_TERMS.length + GLOSSARY.length + REF_METRICS.length +
       REF_FORMULAS.length + REF_PRINCIPLES.length + Object.keys(REF_SOURCES).length +
-      4 + // источники только-GLOSSARY (queueing-gh, law-sim, mit-6041, hayes-wheelwright) — фикс аудита
+      4 + // GLOSSARY-only sources (queueing-gh, law-sim, mit-6041, hayes-wheelwright)
       2; // maps/symptom-to-theory.md + INDEX.md
     expect(vault.size).toBe(expected);
-    expect(vault.size).toBe(617); // П2 (22.11): +10 терминов, +4 формулы, +4 принципа (раздел 11) = +18. С4 (06.11): +1 термин (деньги на находках). С2 (06.11): +11 терминов, +3 формулы, +6 принципов, +1 источник (раздел 9) = +21. Ф52: +16 терминов, +7 формул, +3 принципа, +5 источников §7; +6 источников по аудиту атрибуций Ф52 п.7. Ф53: +4 термина, +1 метрика, +1 формула, +2 принципа, +1 источник = +9 С1 (06.11): +1 термин (рейс), +1 формула (ожидание рейса), +1 источник (ops-engine) = +3. С3 (06.11): +16 принципов, +18 источников (раздел 10) = +34
+    expect(vault.size).toBe(617); // one file per card and per source across all corpus sections; any card added or removed changes this number
   });
 
   it('фиксы аудита: sourceId без year в бенчмарке, линк core-источников, дедуп alias', () => {
-    // m-oee: benchmark.sourceId без year — атрибуция НЕ теряется (мутант else-if дал бы строку без линка)
+    // m-oee: benchmark.sourceId without year — the attribution is NOT lost (an else-if mutant would give a line without a link)
     const oee = vault.get('metrics/flow/m-oee.md')!;
     expect(oee).toContain('[[oee-vorne]]');
-    // core-mm1: источник queueing-gh теперь wiki-link на файл, не плейн-текст
+    // core-mm1: the queueing-gh source is now a wiki-link to a file, not plain text
     const mm1 = vault.get('glossary/core-mm1.md')!;
     expect(mm1).toContain('[[queueing-gh]]');
     expect(vault.has('sources/queueing-gh.md')).toBe(true);
-    // t-sli-slo-sla: en===ru — alias один, без дубля
+    // t-sli-slo-sla: en===ru — a single alias, no duplicate
     const sli = vault.get('glossary/t-sli-slo-sla.md')!;
     const aliasCount = (sli.split('---')[1]!.match(/^  - /gm) ?? []).length;
     const tagCount = (sli.split('---')[1]!.match(/^  - (ops|type)\//gm) ?? []).length;
@@ -71,7 +71,7 @@ describe('obsidian: счётчики файлов', () => {
     expect(byDir.get('metrics')).toBe(REF_METRICS.length);
     expect(byDir.get('formulas')).toBe(REF_FORMULAS.length);
     expect(byDir.get('principles')).toBe(REF_PRINCIPLES.length);
-    expect(byDir.get('sources')).toBe(Object.keys(REF_SOURCES).length + 4); // +4 только-GLOSSARY источника (фикс аудита)
+    expect(byDir.get('sources')).toBe(Object.keys(REF_SOURCES).length + 4); // +4 GLOSSARY-only sources
     expect(byDir.get('maps')).toBe(1);
     expect(byDir.get('.')).toBe(1); // INDEX.md
   });
@@ -87,17 +87,17 @@ describe('obsidian: wiki-links (главный тест)', () => {
         checked += 1;
       }
     }
-    // sanity: ссылок реально много (related/refs/sources), а не «нечего проверять»
+    // sanity: there really are many links (related/refs/sources), not "nothing to check"
     expect(checked).toBeGreaterThan(300);
   });
 
   it('все related/refs/sources данных дали wiki-link в своих файлах', () => {
-    // выборочная сквозная проверка: каждый refs симптомов присутствует ссылкой в карте
+    // end-to-end spot check: every symptom ref is present as a link in the map
     const map = vault.get('maps/symptom-to-theory.md')!;
     for (const s of REF_SYMPTOMS) {
       expect(map).toContain(`## ${s.symptom}`);
       for (const rid of s.refs) {
-        // имя файла = id (REF_*) или core-<id> (GLOSSARY)
+        // file name = id (REF_*) or core-<id> (GLOSSARY)
         const ok = map.includes(`[[${rid}]]`) || map.includes(`[[core-${rid}]]`);
         expect(ok, `карта симптомов: нет ссылки на ${rid}`).toBe(true);
       }
@@ -117,7 +117,7 @@ describe('obsidian: frontmatter — валидный YAML (простой пар
 
       const title = fm.find((l) => l.startsWith('title: '));
       expect(title, `${rel}: нет title`).toBeTruthy();
-      // title: "..." — двойные кавычки, внутренние экранированы
+      // title: "..." — double quotes, inner ones escaped
       expect(title!, `${rel}: title не в кавычках`).toMatch(/^title: ".*"$/);
       const inner = title!.slice('title: "'.length, -1);
       expect(inner.replace(/\\["\\]/g, ''), `${rel}: неэкранированная кавычка в title`).not.toContain('"');
@@ -129,13 +129,13 @@ describe('obsidian: frontmatter — валидный YAML (простой пар
       const tagsIdx = fm.indexOf('tags:');
       expect(tagsIdx, `${rel}: нет tags`).toBeGreaterThanOrEqual(0);
       expect(fm[tagsIdx + 1], `${rel}: пустые tags`).toMatch(/^ {2}- \S/);
-      // С2 (06.11): новая группа без записи в *_GROUP_TAG давала тег «undefined» — tsx-экспорт типы не проверяет
+      // a new group without an entry in *_GROUP_TAG used to produce the tag "undefined" — the tsx export does not type-check
       for (const l of fm.slice(tagsIdx + 1)) {
         if (!l.startsWith('  - ')) break;
         expect(l, `${rel}: тег без маппинга группы`).toMatch(/^ {2}- [a-z][a-z0-9-]*(\/[a-z0-9-]+)+$/);
       }
 
-      // каждая строка frontmatter — ключ или элемент списка (никаких голых строк)
+      // every frontmatter line is a key or a list item (no bare lines)
       for (const l of fm) {
         expect(l, `${rel}: подозрительная строка frontmatter: "${l}"`).toMatch(/^([a-z]+:( .*)?|( {2})- .*)$/);
       }
@@ -219,21 +219,20 @@ describe('obsidian: гигиена файлов', () => {
 });
 
 /**
- * ЗАМОК «ВИТРИНА НА ДИСКЕ НЕ ОТСТАЁТ ОТ КАРТОЧЕК» (аудит 15.09, второй круг).
+ * LOCK: THE VAULT ON DISK DOES NOT LAG BEHIND THE CARDS.
  *
- * Замер, ради которого замок написан: на диске лежал 531 файл против 540 у
- * `buildVault()`, а СЕМЬ формул стояли в доправочной редакции — включая
- * «оптимум ЛП всегда в вершине» и короткую форму SE(CV), которые в карточках
- * уже были исправлены. Правки доезжали до кода и не доезжали до человека,
- * который читает vault.
+ * The measurement the lock was written for: the disk held 531 files against 540
+ * from `buildVault()`, and SEVEN formulas were in their pre-correction wording —
+ * including "the LP optimum is always at a vertex" and the short form of SE(CV),
+ * both already fixed in the cards. Fixes reached the code and did not reach the
+ * person who reads the vault.
  *
- * Почему прежние тесты этого не видели: все они гоняли `buildVault()` В ПАМЯТИ
- * и ни разу не смотрели на диск. Файл, забытый при пересборке, для них не
- * существовал.
+ * Why earlier tests missed it: they all ran `buildVault()` IN MEMORY and never
+ * looked at the disk. A file forgotten during a rebuild did not exist for them.
  *
- * Концы строк нормализуются намеренно: у репозитория `core.autocrlf=true` и нет
- * `.gitattributes`, поэтому после свежего чекаута файлы витрины приезжают с CRLF,
- * а генератор пишет LF. Замок стережёт СОДЕРЖАНИЕ, а не перевод строки.
+ * Line endings are normalized on purpose: the repository has `core.autocrlf=true`
+ * and no `.gitattributes`, so after a fresh checkout the vault files arrive with
+ * CRLF while the generator writes LF. The lock guards CONTENT, not line endings.
  */
 describe('obsidian: витрина на диске не отстаёт от карточек', () => {
   const dir = fileURLToPath(new URL('../../../../docs/reference/vault/', import.meta.url));

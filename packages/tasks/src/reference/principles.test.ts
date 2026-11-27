@@ -72,10 +72,10 @@ describe('REF_PRINCIPLES: дословные цитаты корпуса', () =>
 
   it('p-wheeler-detection-rules — ВСЕ ЧЕТЫРЕ правила дословно', () => {
     /**
-     * Раньше тест проверял только «Восемь точек» и «вне 3-сигма» — и ровно в
-     * непокрытой половине жил баг: правило «две из трёх за 2 сигма» было записано
-     * как «три из четырёх». Дословный тест обязан покрывать ВСЕ правила, иначе он
-     * охраняет только те, где ошибиться труднее всего.
+     * The test used to check only the "eight points" and "beyond 3 sigma" rules —
+     * and a bug lived in exactly the uncovered half: the rule "two of three beyond
+     * 2 sigma" was written as "three of four". A verbatim test must cover ALL the
+     * rules, otherwise it guards only those where a mistake is least likely.
      */
     const s = byId('p-wheeler-detection-rules').statement;
     expect(s).toContain('вне 3-сигма');
@@ -84,22 +84,23 @@ describe('REF_PRINCIPLES: дословные цитаты корпуса', () =>
     expect(s).toContain('Четыре из пяти подряд');
     expect(s).toContain('дальше 1 сигма');
     expect(s).toContain('Восемь точек');
-    // и страж на прежнюю ошибку: «три из четырёх» — не правило Western Electric
+    // and a guard against the former error: "three of four" is not a Western Electric rule
     expect(s).not.toContain('Три из четырёх');
   });
 
   /*
-   * Ф46-долг: тест ПЕРЕПИСАН вслед за находкой. Он пинил «Only variety can absorb
-   * variety» как цитату Эшби — этой фразы в «An Introduction to Cybernetics» нет
-   * (сверка по открытому PDF, §11/7 с. 206). Замок теперь двусторонний: дословная
-   * формулировка первоисточника ОБЯЗАНА быть, ходовой пересказ в цитате — ЗАПРЕЩЁН.
+   * This test was REWRITTEN after a finding. It used to pin "Only variety can
+   * absorb variety" as an Ashby quote — that phrase is not in "An Introduction to
+   * Cybernetics" (checked against the open PDF, §11/7 p. 206). The lock is now
+   * two-sided: the verbatim wording of the primary source MUST be present, the
+   * popular paraphrase inside the quote is FORBIDDEN.
    */
   it('p-requisite-variety — дословно по Ashby §11/7, а не ходовой пересказ', () => {
     const s = byId('p-requisite-variety').statement;
     expect(s).toContain('only variety in R can force down the variety due to D');
     expect(s).toContain('variety can destroy variety');
     expect(s).toContain('V(R) ≥ V(D)');
-    // страж на возврат мифа: «absorb» — не слово Эшби
+    // a guard against the myth coming back: "absorb" is not Ashby's word
     expect(s).not.toContain('absorb');
     expect(byId('p-requisite-variety').meaning).toContain('НЕ цитата Эшби');
   });
@@ -163,9 +164,9 @@ describe('REF_SYMPTOMS: индекс «симптом → теория»', () =>
 });
 
 /*
- * С3 (06.11): раздел 10 корпуса. Атрибуции сверены ТОЛЬКО по вторичным
- * веб-источникам — значит у карточек обязан стоять бейдж долга (verify),
- * источники не смеют выдавать себя за primary, а statement — пересказ, не цитата.
+ * Corpus section 10. The attributions were checked ONLY against secondary web
+ * sources — so the cards must carry the debt badge (verify), the sources must
+ * not pose as primary, and the statement is a paraphrase, not a quote.
  */
 describe('REF_PRINCIPLES: группа problem-solving (С3)', () => {
   const ps = REF_PRINCIPLES.filter((p) => p.group === 'problem-solving');
@@ -185,7 +186,7 @@ describe('REF_PRINCIPLES: группа problem-solving (С3)', () => {
       expect((p.application ?? '').length, `${p.id}: нет application`).toBeGreaterThan(40);
       expect(p.sources.length, `${p.id}: нет источника`).toBeGreaterThan(0);
       for (const s of p.sources) {
-        if (s === 'ohno-tps' || s === 'deming-new-economics') continue; // заведены до С3
+        if (s === 'ohno-tps' || s === 'deming-new-economics') continue; // added before section 10
         expect(REF_SOURCES[s]?.verified, `${p.id} → ${s}: не secondary`).toBe('secondary');
         const claim = REF_SOURCES[s]?.verifiedClaim ?? '';
         expect(claim.startsWith('Сверено по вторичным'), `${s}: verifiedClaim не называет вторичную сверку`).toBe(true);

@@ -5,7 +5,7 @@ import { detectRules, expectedFalseAlarmRate, arlShewhart } from '@ops/analytic'
 /**
  * THE "corpus ↔ engine" LINK.
  *
- * A bug found by an audit lived exactly in this gap: the reference taught the
+ * A bug once lived exactly in this gap: the reference taught the
  * rule "three of four beyond 2 sigma", while the implementation (once written)
  * counts "two of three" — and nothing cross-checked them. Text and code can
  * diverge indefinitely until something forces them to answer the same question.

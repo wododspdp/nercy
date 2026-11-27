@@ -4,7 +4,7 @@ import { METRIC_CATEGORIES } from './types.js';
 import { REF_NUMERIC_CLAIMS } from './numeric-claims.js';
 import { GLOSSARY } from '../glossary.js';
 
-/** Разрешённые id источников (задаёт ref-sources.ts / корпус, раздел 5). */
+/** Allowed source ids (defined by ref-sources.ts / corpus section 5). */
 const ALLOWED_SOURCE_IDS = new Set([
   'factory-physics', 'little-1961', 'kingman-1961', 'pk-mg1', 'goldratt-goal',
   'reinertsen-flow', 'deming-crisis', 'deming-new-economics', 'wheeler-uv',
@@ -17,17 +17,17 @@ const ALLOWED_SOURCE_IDS = new Set([
   'isixsigma', 'moresteam', 'oee-vorne', 'projectproduction',
   'donellameadows-org', 'dora-2024', 'forbes-otif-2024', 'gartner-otif',
   'buijs-2014', 'coskun-2020', 'bezos-2015', 'lpd2',
-  // Ф46 — раздел 6 корпуса. `ops-analytic` — ВНУТРЕННИЙ источник (счётное ядро
-  // проекта); он допущен намеренно и помечен в ref-sources.ts как не-литература:
-  // карточка обязана совпадать с движком, иначе игрок читает одно, а тренажёр
-  // проверяет другое.
+  // Corpus section 6. `ops-analytic` is an INTERNAL source (the project's
+  // computation core); it is allowed deliberately and marked in ref-sources.ts as
+  // non-literature: the card must match the engine, otherwise the player reads
+  // one thing while the trainer checks another.
   'champ-woodall-1987', 'hillier-lieberman', 'goldratt-toc-1990', 'corbett-1998',
   'luebbe-finch-1992', 'plenert-1993', 'kaplan-anderson-wp2004',
   'richards-laughlin-1980', 'harris-1913', 'dantzig-lp', 'ops-analytic',
   'western-electric-1956', 'nelson-1984', 'aiag-spc-2005', 'mit-15053',
   'goetschalckx-lsd', 'brealey-myers-allen', 'erlenkotter-1990', 'goldratt-haystack-1990',
-  // Ф53 — раздел 8 корпуса (узел-задержка): M/G/∞ и нечувствительность к форме
-  // распределения времени. Источник заведён `secondary` — книга не читалась.
+  // Corpus section 8 (delay node): M/G/∞ and insensitivity to the shape of the
+  // time distribution. The source is `secondary` — the book was not read.
   'takacs-1962',
 ]);
 
@@ -64,17 +64,17 @@ describe('справочник метрик (раздел 1 корпуса): с�
   });
 
   /**
-   * 🔴 Ф53: из правила УБРАНА клауза `|| verify === true`.
+   * The `|| verify === true` clause is REMOVED from the rule.
    *
-   * ЗАМЕР, а не вкусовщина. Мутационный прогон 2026-08-11 по обеим копиям правила
-   * (здесь и в integrity.test.ts):
-   *   • снять `|| e.verify === true`   → падает 0 метрик из 104;
-   *   • снять `|| contextDependent`    → падают 2 (m-oee, m-toil).
-   * То есть лазейка `verify` ничего не держала — она была ЛАТЕНТНОЙ дырой: поле
-   * `verify: true` в этом проекте означает «НЕ сверено» (types.ts), и разрешать
-   * им бенчмарк без года и источника значит принимать признание долга за его
-   * погашение. Цена снятия — ноль, поэтому оно снято до того, как кто-то
-   * воспользуется.
+   * A MEASUREMENT, not taste. A mutation run over both copies of the rule
+   * (here and in integrity.test.ts):
+   *   • drop `|| e.verify === true`   → 0 metrics out of 104 fail;
+   *   • drop `|| contextDependent`    → 2 fail (m-oee, m-toil).
+   * So the `verify` loophole held nothing — it was a LATENT hole: the field
+   * `verify: true` means "NOT verified" in this project (types.ts), and letting
+   * it permit a benchmark without year and source would accept an admission of
+   * debt as its repayment. Removing it cost nothing, so it was removed before
+   * anyone used it.
    */
   it('бенчмарк: (year + sourceId) ИЛИ явный contextDependent — «verify» больше не оправдание', () => {
     for (const e of REF_METRICS) {
@@ -88,11 +88,12 @@ describe('справочник метрик (раздел 1 корпуса): с�
   });
 
   /**
-   * Оборотная сторона: `contextDependent` — это ЗАЯВЛЕНИЕ «числу нельзя верить как
-   * отраслевому», и у каждого такого бенчмарка обязан быть учтён сам числовой
-   * токен. Именно на этом стыке Ф53 нашла дыру: `m-ltv-cac` («часто целятся ≥3»)
-   * проходил замок бенчмарков по contextDependent, а сканер чисел его не видел
-   * вовсе — число жило вне обоих учётов. Проверка сшивает два замка.
+   * The other side: `contextDependent` is a STATEMENT "this number cannot be
+   * trusted as an industry figure", and every such benchmark must have its
+   * numeric token accounted for. A hole was found exactly at this joint:
+   * `m-ltv-cac` ("often target ≥3") passed the benchmark lock via
+   * contextDependent while the number scanner did not see it at all — the number
+   * lived outside both ledgers. This check stitches the two locks together.
    */
   it('🔴 у каждого contextDependent-бенчмарка с числом есть запись в реестре чисел', () => {
     const registered = new Set(
@@ -152,10 +153,11 @@ describe('дословные строки корпуса (verbatim, docs/referen
   });
 
   /*
-   * Ф46-долг: клетка «99.99%» ИСПРАВЛЕНА по первоисточнику. Было 4.4 мин/мес —
-   * Google SRE, Appendix A. Availability Table даёт 4.32 мин на окно 30 дней, и
-   * 0.0001 × 43 200 = 4.32. Заодно в карточку добавлен БАЗИС окна: без него
-   * клетки таблицы неоднозначны (43 и 21.6 считались по 30 дням, а «4.4» — нет).
+   * The "99.99%" cell is CORRECTED from the primary source. It used to be
+   * 4.4 min/month — Google SRE, Appendix A, Availability Table gives 4.32 min for
+   * a 30-day window, and 0.0001 × 43 200 = 4.32. The card also gained the window
+   * BASIS: without it the table cells are ambiguous (43 and 21.6 were computed
+   * over 30 days, "4.4" was not).
    */
   it('Availability: 99.9% = 43 мин/мес, 99.99% = 4.32 (не 4.4), базис назван', () => {
     const d = byId('m-availability').definition;
@@ -225,10 +227,10 @@ describe('дословные строки корпуса (verbatim, docs/referen
 
   it('DORA 2024: Elite-пороги всех четырёх метрик с годом и источником', () => {
     /*
-     * Ф52-аудит п.7: порог change failure rate приведён к отчёту. В таблице
-     * «Performance levels» (с. 13 PDF DORA 2024) стоит ровно 5% — без «~».
-     * Прежний фрагмент теста пинил «~5%», то есть ЗАПИРАЛ приблизительность,
-     * которой в источнике нет.
+     * The change failure rate threshold is aligned with the report. The
+     * "Performance levels" table (p. 13 of the DORA 2024 PDF) has exactly 5% —
+     * without "~". The former test fragment pinned "~5%", i.e. LOCKED IN an
+     * approximation the source does not have.
      */
     const expected: Array<[string, string]> = [
       ['m-deployment-frequency', 'on-demand'],
@@ -246,21 +248,21 @@ describe('дословные строки корпуса (verbatim, docs/referen
   });
 
   /**
-   * 🔴 Ф52-аудит п.7, СТРАЖИ на снятые приписки. Каждое из этих чисел стояло в
-   * карточке со ссылкой на источник, в котором его НЕТ (не «не проверено», а
-   * опровергнуто полнотекстовым поиском / открытой страницей). Стражи держат их
-   * снятыми: возврат любого — красный тест.
+   * GUARDS on removed attributions. Each of these numbers used to stand in a
+   * card with a reference to a source that does NOT contain it (not "unverified"
+   * but disproved by full-text search / the opened page). The guards keep them
+   * removed: bringing any of them back turns the test red.
    */
   it('страж: снятые приписки не возвращаются в бенчмарки', () => {
-    // DORA 2024: подкластера «top 15% <4%» в отчёте нет (поиск по 120 страницам).
+    // DORA 2024: there is no "top 15% <4%" sub-cluster in the report (searched all 120 pages).
     expect(byId('m-change-failure-rate').benchmark?.value).not.toContain('top 15%');
     expect(byId('m-change-failure-rate').benchmark?.value).not.toContain('4%');
-    // OEE: на oee.com компоненты 90/95/99 → 84.6%; «99.9%» и «85.4%» там нет.
+    // OEE: oee.com has components 90/95/99 → 84.6%; "99.9%" and "85.4%" are not there.
     const oee = byId('m-oee').benchmark?.value ?? '';
     expect(oee).toContain('84.6%');
     expect(oee).not.toContain('99.9%');
     expect(oee).not.toContain('85.4%');
-    // OTIF: «3% COGS» и «prepaid» не принадлежат статье Forbes.
+    // OTIF: "3% COGS" and "prepaid" do not belong to the Forbes article.
     const otif = byId('m-otif').benchmark?.value ?? '';
     expect(otif).not.toContain('3% COGS');
     expect(otif).not.toContain('prepaid');

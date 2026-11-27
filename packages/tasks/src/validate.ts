@@ -12,12 +12,12 @@ export interface ValidationResult {
 }
 
 /**
- * Парсит и валидирует TaskDSL. Гарантии:
- *  - неизвестные ключи/теги → reject (zod .strict + enum);
- *  - v1-задачи без mode/runBudget/syllabusTags парсятся (дефолты);
- *  - narrative ≤ 6 строк;
- *  - все out.to и source.route ссылаются на существующие станции или сток;
- *  - min ≤ max в решениях (в схеме).
+ * Parses and validates TaskDSL. Guarantees:
+ *  - unknown keys/tags → reject (zod .strict + enum);
+ *  - v1 tasks without mode/runBudget/syllabusTags parse (defaults);
+ *  - narrative ≤ 6 lines;
+ *  - every out.to and source.route refers to an existing station or a sink;
+ *  - min ≤ max in decisions (in the schema).
  */
 export function validateTask(input: unknown): ValidationResult {
   const parsed = TaskDSL.safeParse(input);
@@ -30,8 +30,8 @@ export function validateTask(input: unknown): ValidationResult {
   const task = parsed.data;
   const issues: ValidationIssue[] = [];
 
-  // ИНВАРИАНТ «LLM/автор не считает»: frontier и solutionExists — прерогатива solver.
-  // Автор/генератор НЕ вправе их присылать (иначе можно подсунуть выдуманные числа).
+  // INVARIANT "the LLM/author does not compute": frontier and solutionExists belong to the solver.
+  // The author/generator may NOT send them (otherwise made-up numbers could be slipped in).
   const raw = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
   if (Array.isArray(raw['frontier']) && (raw['frontier'] as unknown[]).length > 0) {
     issues.push({ path: 'frontier', message: 'frontier считает solver — автор/LLM не задаёт' });
@@ -40,24 +40,25 @@ export function validateTask(input: unknown): ValidationResult {
     issues.push({ path: 'solutionExists', message: 'solutionExists определяет solver — автор не задаёт' });
   }
 
-  // narrative ≤ 6 строк (устойчиво к CRLF/висячему переводу)
+  // narrative ≤ 6 lines (robust to CRLF/a trailing newline)
   if (task.narrative.replace(/\r/g, '').replace(/\n+$/, '').split('\n').length > 6) {
     issues.push({ path: 'narrative', message: 'narrative > 6 строк' });
   }
 
   /*
-   * 🔴 ТЕКСТ ЗАДАЧИ НЕ ВПРАВЕ ОБЕЩАТЬ ДРУГОЙ ПОРОГ, ЧЕМ СУДИТ ГЕЙТ.
+   * THE TASK TEXT MUST NOT PROMISE A DIFFERENT THRESHOLD THAN THE GATE JUDGES BY.
    *
-   * ЗАМЕР 2026-08-11 по CURATED: из 11 задач, называющих порог в тексте,
-   * РАЗОШЛИСЬ ТРИ — t1-buffer-ward («p95 ≤ 12» при slo 11), t2-buffer-sizing
-   * («≤ 18» при slo 12), t2-two-streams («≤ 9» при slo 10). Игрок видит оба
-   * числа в ОДНОЙ панели (LeftPanel рисует narrative и рядом «SLO: p95 ≤ …»),
-   * и там, где текст мягче факта, он строит недостаточную систему, а где строже —
-   * переплачивает за запас, которого гейт не требует.
+   * MEASURED on CURATED: of 11 tasks naming a threshold in the text, THREE
+   * DIVERGED — t1-buffer-ward ("p95 ≤ 12" with slo 11), t2-buffer-sizing
+   * ("≤ 18" with slo 12), t2-two-streams ("≤ 9" with slo 10). The player sees
+   * both numbers in ONE panel (LeftPanel renders the narrative with "SLO: p95 ≤ …"
+   * next to it); where the text is softer than the fact they build an
+   * insufficient system, and where it is stricter they overpay for a margin the
+   * gate does not require.
    *
-   * Проверка стоит в ВАЛИДАТОРЕ, а не в тесте курированного банка, намеренно:
-   * тот же дефект возможен у сгенерированных задач, а гейт в одном месте
-   * означает, что мимо него читают все остальные входы.
+   * The check lives in the VALIDATOR, not in the curated bank test, on purpose:
+   * the same defect is possible in generated tasks, and a gate in one place
+   * means every other input passes through it.
    */
   const promised = /p95\s*[≤<]=?\s*(\d+(?:[.,]\d+)?)/.exec(task.narrative);
   if (promised && task.slo?.p95LeadTime !== undefined) {
@@ -70,13 +71,13 @@ export function validateTask(input: unknown): ValidationResult {
     }
   }
 
-  // ссылочная целостность: каждый out.to и source.route → станция или (неявный) сток
+  // referential integrity: every out.to and source.route → a station or an (implicit) sink
   const stationIds = new Set(task.stations.map((s) => s.id));
   /**
-   * Ф54-tr: узлы-задержки — такие же полноправные узлы, как станции. Если не
-   * считать их «известными», цель ребра в дорогу молча превратится в СТОК:
-   * `buildNetwork` создаст сток с этим id, заявки будут уходить из системы на
-   * въезде, а время цикла окажется коротким и правдоподобным.
+   * Delay nodes are full nodes just like stations. If they are not counted as
+   * "known", the target of an edge into a transit silently becomes a SINK:
+   * `buildNetwork` creates a sink with that id, requests leave the system on
+   * entry, and cycle time comes out short and plausible.
    */
   const transits = task.transits ?? [];
   const transitIds = new Set(transits.map((t) => t.id));
@@ -91,23 +92,23 @@ export function validateTask(input: unknown): ValidationResult {
   for (const f of forks) for (const b of f.branches) referenced.add(b);
   for (const j of joins) for (const e of j.out) referenced.add(e.to);
 
-  // источник должен указывать на станцию
+  // the source must point at a station
   if (!stationIds.has(task.source.route)) {
     issues.push({ path: 'source.route', message: `route "${task.source.route}" — не станция` });
   }
-  // хотя бы один выход должен вести в сток (не-станцию), иначе поток некуда девать
+  // at least one output must lead to a sink (a non-station), otherwise the flow has nowhere to go
   const hasSink = [...referenced].some((id) => !knownIds.has(id));
   if (!hasSink) {
     issues.push({ path: 'stations', message: 'нет выхода в сток (все out.to — станции)' });
   }
-  // сумма prob на каждой станции ≈ 1
+  // the sum of prob at every station ≈ 1
   for (const st of task.stations) {
     const sum = st.out.reduce((a, e) => a + e.prob, 0);
     if (Math.abs(sum - 1) > 1e-6) {
       issues.push({ path: `stations.${st.id}.out`, message: `Σprob=${sum.toFixed(3)} ≠ 1` });
     }
   }
-  // ── Ф54-tr: те же требования к дорогам ──
+  // ── the same requirements for transits ──
   for (const tr of transits) {
     const sum = tr.out.reduce((a, e) => a + e.prob, 0);
     if (Math.abs(sum - 1) > 1e-6) {
@@ -118,32 +119,34 @@ export function validateTask(input: unknown): ValidationResult {
     issues.push({ path: 'transits', message: 'дубликаты id дорог' });
   }
   /*
-   * Один id на станцию и дорогу — не «переопределение», а ДВА РАЗНЫХ узла с
-   * одним именем в одной сети: движок получил бы обоих, а ссылки разошлись бы
-   * молча (кто из них цель ребра — решал бы порядок в массиве).
+   * One id for a station and a transit is not an "override" but TWO DIFFERENT
+   * nodes with one name in one network: the engine would get both, and the
+   * references would diverge silently (which one an edge targets would depend on
+   * array order).
    */
   for (const id of transitIds) {
     if (stationIds.has(id)) {
       issues.push({ path: `transits.${id}`, message: `id "${id}" занят станцией` });
     }
   }
-  // дубликаты id станций
+  // duplicate station ids
   if (stationIds.size !== task.stations.length) {
     issues.push({ path: 'stations', message: 'дубликаты id станций' });
   }
   /**
-   * Ф54-rt — МЁРТВАЯ ОЧЕРЕДЬ. Проверяется ровно то, чем она отличается от
-   * обычного стока: потеря обязана быть ВИДИМОЙ и отдельной.
+   * DEAD-LETTER QUEUE. What is checked is exactly what distinguishes it from an
+   * ordinary sink: the loss must be VISIBLE and separate.
    *
-   * `dlq`, совпавший с именем станции или дороги, — это не «сложим потери туда»,
-   * а два разных узла с одним именем: движок получил бы и рабочий узел, и
-   * мёртвую очередь, а метрики потерь смешались бы с метриками работы.
+   * A `dlq` that matches the name of a station or transit is not "let's put the
+   * losses there" but two different nodes with one name: the engine would get
+   * both a working node and a dead-letter queue, and loss metrics would mix with
+   * work metrics.
    */
   /**
-   * Ф54-fj — РАСЩЕПЛЕНИЕ И СБОРКА. Ошибки здесь тихие особым образом: ветвь,
-   * которая не ведёт в барьер, не «падает» — родитель просто ЖДЁТ ЕЁ ВЕЧНО, и
-   * на метриках это выглядит как «система не справляется», а не как ошибка
-   * постановки. Поэтому всё проверяется до прогона.
+   * FORK AND JOIN. Errors here are silent in a special way: a branch that does
+   * not lead to the join barrier does not "fail" — the parent just WAITS FOR IT
+   * FOREVER, and in the metrics it looks like "the system cannot cope", not like
+   * a task-definition error. So everything is checked before the run.
    */
   for (const f of forks) {
     for (const b of f.branches) {
@@ -161,9 +164,9 @@ export function validateTask(input: unknown): ValidationResult {
       issues.push({ path: `joins.${j.id}.out`, message: `Σprob=${sum.toFixed(3)} ≠ 1` });
     }
     /*
-     * `require` больше числа ветвей = барьер, который не соберётся НИКОГДА:
-     * заявки копились бы в нём молча, а время цикла ушло бы в бесконечность
-     * без единого слова о причине.
+     * `require` larger than the number of branches = a barrier that will NEVER
+     * assemble: requests would pile up in it silently and cycle time would go to
+     * infinity without a word about the cause.
      */
     if (j.require !== undefined) {
       const maxBranches = Math.max(0, ...forks.map((f) => f.branches.length));
@@ -184,11 +187,11 @@ export function validateTask(input: unknown): ValidationResult {
       const r = (e as { retry?: { maxAttempts: number; dlq: string } }).retry;
       if (r === undefined) continue;
       /*
-       * 🔴 Найдено МУТАЦИЕЙ и проверено замером: движок исполняет повторы на
-       * рёбрах СТАНЦИЙ (Ф29), а выход дороги их не обрабатывает — заявка просто
-       * едет дальше. Замер: dlqCount = 0 при политике, которая должна была
-       * отправлять в возврат ~9 % потока. Молча принятое поле = «надёжность
-       * настроена», которой нет; поэтому отказ, а не выдуманная поддержка.
+       * Found by MUTATION and confirmed by measurement: the engine executes retries
+       * on STATION edges, while a transit exit does not process them — the request
+       * just travels on. Measured: dlqCount = 0 under a policy that should have sent
+       * ~9 % of the flow back. A silently accepted field = "reliability is
+       * configured" that does not exist; hence a rejection, not pretended support.
        */
       if (where.startsWith('transits.')) {
         issues.push({
@@ -202,25 +205,26 @@ export function validateTask(input: unknown): ValidationResult {
         issues.push({ path: where, message: `dlq "${r.dlq}" — уже узел сети; мёртвая очередь обязана быть отдельной` });
       }
       /**
-       * 🔴 HIGH-1 (найдено вторым независимым ревью, подтверждено замером):
-       * ПОВТОР В ДРУГОЙ УЗЕЛ ЗНАЧИТ НЕ ТО, ЧТО ЧИТАЕТ АВТОР.
+       * A RETRY INTO ANOTHER NODE DOES NOT MEAN WHAT THE AUTHOR READS INTO IT
+       * (confirmed by measurement).
        *
-       * В движке доставка в другой узел — это УСПЕХ (`sim.ts`, `clearAttempts`),
-       * и попытка засчитывается неудачной только когда цель НЕ ПРИНЯЛА, то есть
-       * при переполненном входном буфере. Если у цели буфер бесконечен, она
-       * принимает всегда — и политика не срабатывает НИ РАЗУ.
+       * In the engine, delivery to another node is a SUCCESS (`sim.ts`,
+       * `clearAttempts`), and an attempt counts as failed only when the target did
+       * NOT ACCEPT it, i.e. when its input buffer is full. If the target's buffer is
+       * infinite it always accepts — and the policy NEVER fires.
        *
-       * Замер (λ=0.9, maxAttempts=2, одна и та же политика):
-       *   буфер цели ∞ → dlqCount = 0,    throughput 0.895
-       *   буфер цели 0 → dlqCount = 6421, throughput 0.557
-       *   буфер цели 2 → dlqCount = 2797, throughput 0.748
+       * Measured (λ=0.9, maxAttempts=2, one and the same policy):
+       *   target buffer ∞ → dlqCount = 0,    throughput 0.895
+       *   target buffer 0 → dlqCount = 6421, throughput 0.557
+       *   target buffer 2 → dlqCount = 2797, throughput 0.748
        *
-       * Опасность именно учебная: «рекламация → ПЕРЕДЕЛКА → снова обработка,
-       * после N кругов в брак» — самая ходовая формулировка, и она молча даёт
-       * нули, подтверждая заблуждение «повторы бесплатны». Для дорог этот же
-       * случай уже отвергается явным текстом; здесь он принимался.
+       * The danger is specifically educational: "complaint → REWORK → processing
+       * again, scrap after N rounds" is the most common wording, and it silently
+       * yields zeros, confirming the misconception "retries are free". For transits
+       * this case is already rejected with an explicit message; here it used to be
+       * accepted.
        *
-       * Повтор «попытка обработки не удалась» моделируется САМО-ПЕТЛЁЙ.
+       * A retry meaning "the processing attempt failed" is modelled by a SELF-LOOP.
        */
       if (e.to !== nodeId) {
         const target = task.stations.find((s) => s.id === e.to);
@@ -235,8 +239,9 @@ export function validateTask(input: unknown): ValidationResult {
     }
   }
   /*
-   * DLQ, совпавшая со стоком, — та же беда с другой стороны: исчерпавшие
-   * попытки попали бы в общий выход и зачлись как благополучно обслуженные.
+   * A DLQ that coincides with a sink is the same trouble from the other side:
+   * requests that exhausted their attempts would land in the common exit and
+   * count as successfully served.
    */
   for (const id of dlqNames) {
     if (referenced.has(id) && !knownIds.has(id)) {
@@ -244,12 +249,12 @@ export function validateTask(input: unknown): ValidationResult {
     }
   }
 
-  // predict-режим: predictStationId (если задан) должен ссылаться на станцию
+  // predict mode: predictStationId (if set) must refer to a station
   if (task.predictStationId !== undefined && !stationIds.has(task.predictStationId)) {
     issues.push({ path: 'predictStationId', message: `"${task.predictStationId}" — не станция` });
   }
-  // predict/estimate: конфиг ФИКСИРОВАН (игрок предсказывает/оценивает, не строит) —
-  // servers.min==max и буфер не решается. Иначе setServers/setBuffer «подгонят» систему.
+  // predict/estimate: the config is FIXED (the player predicts/estimates, does not build) —
+  // servers.min==max and the buffer is not a decision. Otherwise setServers/setBuffer would "tune" the system.
   if (task.mode === 'predict' || task.mode === 'estimate') {
     for (const st of task.stations) {
       if (st.servers.min !== st.servers.max) {
@@ -261,19 +266,19 @@ export function validateTask(input: unknown): ValidationResult {
     }
   }
 
-  // достижимость стока из КАЖДОЙ станции (обратный BFS от стоков): иначе поток
-  // зациклится и утечёт только через предохранитель maxVisits.
+  // reachability of a sink from EVERY station (reverse BFS from the sinks): otherwise the flow
+  // would loop and leak out only through the maxVisits safety valve.
   const canReachSink = new Set<string>();
   let changed = true;
   /*
-   * Ф54-tr: путь до стока может идти ЧЕРЕЗ дорогу. Если её не учитывать,
-   * станция, отдающая поток в дорогу, объявлялась бы «не достигает стока» — та
-   * же ложная ошибка на каждой корректной сети, что уже ловили в конструкторе.
+   * The path to a sink may go THROUGH a transit. If that is ignored, a station
+   * feeding a transit would be declared "does not reach a sink" — the same false
+   * error on every correct network that was already caught in the builder.
    */
   const outOf = new Map<string, Array<{ to: string }>>([
     ...task.stations.map((s) => [s.id, s.out] as const),
     ...transits.map((t) => [t.id, t.out] as const),
-    // Ф54-fj: путь до стока идёт и через сборку; расщепитель «выходит» в свои ветви
+    // the path to a sink also goes through a join; a fork "exits" into its branches
     ...joins.map((j) => [j.id, j.out] as const),
     ...forks.map((f) => [f.id, f.branches.map((b) => ({ to: b }))] as const),
   ]);
@@ -301,12 +306,12 @@ export function validateTask(input: unknown): ValidationResult {
     }
   }
   /**
-   * Ф54-fj: КАЖДАЯ ветвь обязана дойти до барьера.
+   * EVERY branch must reach the join barrier.
    *
-   * Ветвь, уходящая мимо сборки, не даёт ошибки в прогоне: собранный родитель
-   * просто НИКОГДА не дождётся её. На метриках это неотличимо от перегрузки —
-   * время цикла растёт, заявки копятся, — и человек чинил бы мощность там, где
-   * сломана топология.
+   * A branch that bypasses the join gives no error in a run: the assembled parent
+   * simply NEVER gets it. In the metrics this is indistinguishable from
+   * overload — cycle time grows, requests pile up — and a person would fix
+   * capacity where the topology is broken.
    */
   if (joins.length > 0) {
     for (const f of forks) {

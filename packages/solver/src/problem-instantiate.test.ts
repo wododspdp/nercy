@@ -207,7 +207,7 @@ describe('весь банк остаётся валидным после вве�
 
 describe('АНТИ-УРОК: наивное заблуждение не должно проходить грейдер', () => {
   /**
-   * A content review found a blocker: g-little-5 teaches "λ_eff ≠ input λ", but
+   * g-little-5 teaches "λ_eff ≠ input λ", but
    * in 27.5% of instances the answer "input λ" (exactly that misconception) fell
    * within the ±10% tolerance — the problem credited the wrong understanding.
    *

@@ -1,16 +1,16 @@
 import type { RefTerm } from './types.js';
 
 /**
- * Глоссарий EN↔RU — раздел 3 корпуса docs/reference/corpus.md (источник истины).
- * Каждый термин перенесён ДОСЛОВНО (en | ru | definition = три колонки строки корпуса).
- * В §3 корпуса перечислено ровно 95 терминов — ничего не добавлено из памяти LLM.
- * Особые случаи:
- *  - «SLI / SLO / SLA | см. раздел 1.4» → один термин 't-sli-slo-sla' (ссылка на §1.4);
- *  - «DES … | Дискретно-событийное моделирование.» — в корпусе только две колонки,
- *    definition повторяет вторую колонку (не выдумано).
+ * EN↔RU glossary — section 3 of the corpus docs/reference/corpus.md (the source of truth).
+ * Every term is carried over VERBATIM (en | ru | definition = the three columns of a corpus row).
+ * §3 of the corpus lists exactly 95 terms — nothing is added from LLM memory.
+ * Special cases:
+ *  - the "SLI / SLO / SLA | see section 1.4" row → one term 't-sli-slo-sla' (a link to §1.4);
+ *  - the DES row has only two columns in the corpus, so definition repeats the
+ *    second column (not invented).
  */
 export const REF_TERMS: RefTerm[] = [
-  // ── Физика потока (Flow) ─────────────────────────────────────────────
+  // ── Flow physics (Flow) ──────────────────────────────────────────────
   {
     id: 't-bottleneck', en: 'Bottleneck', ru: 'Узкое место',
     definition: 'Ресурс с наименьшей мощностью, определяющий throughput.',
@@ -97,7 +97,7 @@ export const REF_TERMS: RefTerm[] = [
     group: 'flow', related: ['t-wip', 't-throughput', 't-cycle-time'],
   },
 
-  // ── Кибернетика / управление ─────────────────────────────────────────
+  // ── Cybernetics / control ────────────────────────────────────────────
   {
     id: 't-feedback-loop', en: 'Feedback loop', ru: 'Контур обратной связи',
     definition: 'Замкнутая петля управления.',
@@ -144,7 +144,7 @@ export const REF_TERMS: RefTerm[] = [
     group: 'cybernetics',
   },
 
-  // ── Экономика решений ────────────────────────────────────────────────
+  // ── Decision economics ───────────────────────────────────────────────
   {
     id: 't-cost-of-delay', en: 'Cost of delay', ru: 'Стоимость задержки',
     definition: 'Экономические потери от задержки.',
@@ -186,7 +186,7 @@ export const REF_TERMS: RefTerm[] = [
     group: 'decision-economics',
   },
 
-  // ── Люди и стимулы ───────────────────────────────────────────────────
+  // ── People and incentives ────────────────────────────────────────────
   {
     id: 't-goodharts-law', en: "Goodhart's law", ru: 'Закон Гудхарта',
     definition: 'Мера-цель перестаёт быть хорошей мерой.',
@@ -218,7 +218,7 @@ export const REF_TERMS: RefTerm[] = [
     group: 'people',
   },
 
-  // ── Структура организации ────────────────────────────────────────────
+  // ── Organization structure ───────────────────────────────────────────
   {
     id: 't-conways-law', en: "Conway's law", ru: 'Закон Конвея',
     definition: 'Дизайн копирует структуру коммуникаций.',
@@ -270,7 +270,7 @@ export const REF_TERMS: RefTerm[] = [
     group: 'org',
   },
 
-  // ── Языки описания процессов ─────────────────────────────────────────
+  // ── Process description languages ────────────────────────────────────
   {
     id: 't-sipoc', en: 'SIPOC', ru: 'СИПОК',
     definition: 'Supplier–Input–Process–Output–Customer.',
@@ -317,7 +317,7 @@ export const REF_TERMS: RefTerm[] = [
     group: 'process-language', related: ['t-bpmn-2-0'],
   },
 
-  // ── Измерение ────────────────────────────────────────────────────────
+  // ── Measurement ──────────────────────────────────────────────────────
   {
     id: 't-metric-tree', en: 'Metric tree', ru: 'Дерево метрик',
     definition: 'Иерархическая декомпозиция KPI.',
@@ -386,10 +386,10 @@ export const REF_TERMS: RefTerm[] = [
     group: 'process-mining',
   },
 
-  // ── Симуляция / статистика ───────────────────────────────────────────
+  // ── Simulation / statistics ──────────────────────────────────────────
   {
     id: 't-des', en: 'DES (Discrete-Event Simulation)', ru: 'Дискретно-событийное моделирование',
-    // В корпусе у этой строки только две колонки — definition повторяет RU-колонку.
+    // This row has only two columns in the corpus — definition repeats the RU column.
     definition: 'Дискретно-событийное моделирование.',
     group: 'simulation',
   },
@@ -491,7 +491,7 @@ export const REF_TERMS: RefTerm[] = [
     group: 'lean',
   },
 
-  // ── Надёжность / прочее ──────────────────────────────────────────────
+  // ── Reliability / other ──────────────────────────────────────────────
   {
     id: 't-nines', en: 'Nines', ru: 'Девятки',
     definition: 'Разряды доступности (99.9% = «три девятки»).',
@@ -509,14 +509,15 @@ export const REF_TERMS: RefTerm[] = [
   },
 
   /* ═══════════════════════════════════════════════════════════════════════
-   * Ф46 — раздел 6 корпуса. Новые группы (spc / inventory / optimization /
-   * toc / finance / crossdisc) заведены отдельно: распределение терминов §3
-   * по старым группам запинено тестом дословно, и дописывание туда ломало бы
-   * замок без пользы. Определения — БЕЗ посчитанных чисел (гард «справка не
-   * решает задачу»); числовые якоря живут в corpus.md §6 и в тестах.
+   * Corpus section 6. The new groups (spc / inventory / optimization /
+   * toc / finance / crossdisc) are kept separate: the distribution of §3 terms
+   * over the old groups is pinned verbatim by a test, and appending there would
+   * break the lock for no benefit. Definitions carry NO computed numbers (the
+   * guard "the reference does not solve the problem"); numeric anchors live in
+   * corpus.md §6 and in tests.
    * ═══════════════════════════════════════════════════════════════════════ */
 
-  // ── SPC / способность процесса ────────────────────────────────────────
+  // ── SPC / process capability ──────────────────────────────────────────
   {
     id: 't-specification-limits', en: 'Specification limits (USL/LSL)', ru: 'Границы допуска',
     definition: 'Требования клиента или конструктора к изделию. Задаются ИЗВНЕ процесса и не имеют отношения к его контрольным пределам.',
@@ -568,7 +569,7 @@ export const REF_TERMS: RefTerm[] = [
     group: 'spc', related: ['t-false-alarm', 't-signal-vs-noise'],
   },
 
-  // ── Запасы и пополнение ───────────────────────────────────────────────
+  // ── Inventory and replenishment ───────────────────────────────────────
   {
     id: 't-lead-time-demand', en: 'Lead time demand (DDLT)', ru: 'Спрос за срок поставки',
     definition: 'Суммарный спрос, который придётся закрыть из запаса, пока едет пополнение. Именно его разброс, а не разброс спроса за период, определяет страховой запас.',
@@ -630,7 +631,7 @@ export const REF_TERMS: RefTerm[] = [
     group: 'inventory', related: ['t-cycle-service-level-term', 't-fill-rate-term'],
   },
 
-  // ── Оптимизация / ЛП ──────────────────────────────────────────────────
+  // ── Optimization / LP ─────────────────────────────────────────────────
   {
     id: 't-simplex', en: 'Simplex method', ru: 'Симплекс-метод',
     definition: 'Алгоритм перебора вершин допустимого многогранника с улучшением цели на каждом шаге.',
@@ -717,7 +718,7 @@ export const REF_TERMS: RefTerm[] = [
     group: 'optimization', related: ['t-feasible-region', 't-vertex'],
   },
 
-  // ── Теория ограничений (процедура) ────────────────────────────────────
+  // ── Theory of Constraints (procedure) ─────────────────────────────────
   {
     id: 't-poogi', en: 'POOGI (process of ongoing improvement)', ru: 'Процесс непрерывного улучшения',
     definition: 'Пять фокусирующих шагов, замкнутых в цикл: найти ограничение, выжать, подчинить, расширить, вернуться к началу.',
@@ -779,7 +780,7 @@ export const REF_TERMS: RefTerm[] = [
     group: 'toc', related: ['t-truly-variable-costs', 't-product-mix'],
   },
 
-  // ── Финансы операций ──────────────────────────────────────────────────
+  // ── Operations finance ────────────────────────────────────────────────
   {
     id: 't-discounting', en: 'Discounting / time value of money', ru: 'Дисконтирование',
     definition: 'Приведение будущих денег к сегодняшним. Ставка отражает и альтернативу вложения, и риск.',
@@ -841,7 +842,7 @@ export const REF_TERMS: RefTerm[] = [
     group: 'finance', related: ['t-working-capital', 't-littles-law', 't-wip'],
   },
 
-  // ── Стыки дисциплин ───────────────────────────────────────────────────
+  // ── Cross-discipline joints ───────────────────────────────────────────
   {
     id: 't-lens', en: 'Disciplinary lens', ru: 'Оптика дисциплины',
     definition: 'Набор правил одной дисциплины, применённый к вопросу целиком. Каждая оптика видит часть и молчит об остальном.',
@@ -873,7 +874,7 @@ export const REF_TERMS: RefTerm[] = [
     group: 'crossdisc', related: ['t-capacity-vs-inventory', 't-cost-of-one-lens'],
   },
 
-  // ── Ф52, раздел 7 корпуса: дисциплина очереди и синхронизация ─────────
+  // ── Corpus section 7: queue discipline and synchronization ────────────
   {
     id: 't-job-class', en: 'Job class', ru: 'Класс заявок',
     definition: 'Подмножество заявок с общим приоритетом и, возможно, своим временем обслуживания. Классы делят один и тот же сервер, поэтому их загрузки складываются. Класс может идти и своим маршрутом: у связи бывает своя доля для типа заявки вместо общей (С4).',
@@ -920,7 +921,7 @@ export const REF_TERMS: RefTerm[] = [
     group: 'discipline', related: ['t-loss-system', 't-buffer'],
   },
 
-  // ── Ф52: распределённые системы (повторы и очереди сообщений) ─────────
+  // ── Distributed systems (retries and message queues) ──────────────────
   {
     id: 't-dead-letter-queue', en: 'Dead-letter queue (DLQ)', ru: 'Мёртвая очередь',
     definition: 'Отдельная очередь для сообщений, которые не удалось обработать за отведённое число попыток. Изолятор для разбора, а не мусорка.',
@@ -942,7 +943,7 @@ export const REF_TERMS: RefTerm[] = [
     group: 'distsys', related: ['t-retry-load', 't-variability'],
   },
 
-  // ── Ф52: случайные процессы ──────────────────────────────────────────
+  // ── Stochastic processes ─────────────────────────────────────────────
   {
     id: 't-markov-chain', en: 'Markov chain', ru: 'Цепь Маркова',
     definition: 'Процесс, у которого вероятность следующего состояния зависит только от текущего, а не от истории пути в него.',
@@ -959,7 +960,7 @@ export const REF_TERMS: RefTerm[] = [
     group: 'stochastic', related: ['t-markov-chain', 't-transition-matrix', 't-steady-state'],
   },
 
-  // ── Ф53: узлы-задержки и транзит (раздел 8 корпуса) ──────────────────
+  // ── Delay nodes and transit (corpus section 8) ───────────────────────
   {
     id: 't-delay-node', en: 'Delay node (transit)', ru: 'Узел-задержка (транзит)',
     definition: 'Узел, где заявка проводит время, но приборов ровно столько, сколько нужно: обслуживание начинается сразу. Очереди в нём нет, и загрузка не определена. Это верно без рейса и без вместимости места: с ними появляется ожидание отправления и отказы входу (см. «Рейс»).',
@@ -985,8 +986,8 @@ export const REF_TERMS: RefTerm[] = [
     definition: 'Заявки копятся у дороги, пока не наберётся партия, не выйдет срок от первой или не наступит отправление по расписанию; партия уходит целиком. Ожидание рейса — настоящее ожидание, которого у дороги без рейса нет.',
     group: 'delay', related: ['t-delay-node', 't-batching', 't-in-transit'],
   },
-  // ── С2 (06.11): механизмы инструмента — раздел 9 корпуса. Каждый термин — механизм движка
-  //    (якорь в engine-coverage.test.ts), а не пересказ учебника.
+  // ── Tool mechanisms — corpus section 9. Every term is an engine mechanism
+  //    (anchored in engine-coverage.test.ts), not a textbook retelling.
   {
     id: 't-wait-cause', en: 'Wait cause (off shift / all busy / blocked / asset / other)', ru: 'Причина ожидания',
     definition: 'Площадь очереди шага, разделённая по причине: «нет в смене» — никого с навыком сейчас нет в смене; «все заняты» — в смене есть, свободных рук нет; «заблокировано» — готовое некуда отдать (только у станции со своими приборами); «ждут место/прибор» — руки свободны, а совместного ресурса (кабинет, подъёмник, стол) нет (только у шага с needs: лекарство — ресурс, а не найм); «прочее» — руки свободны, а заявка ждёт (редко: миг раздачи). При «ждать своего» причина — по СВОЕМУ человеку: он вне смены — «нет в смене», занят — «все заняты», даже если соседи свободны. «Нет в смене» — это «не те часы», а не «мало людей».',
@@ -1042,13 +1043,13 @@ export const REF_TERMS: RefTerm[] = [
     definition: 'Подгонка модели к замеру, где двигаются ТОЛЬКО допущения (числа с меткой «условно»/«интервью» и вилкой), и только внутри вилки; замер не трогается. Нет совпадения в вилке — это ответ («осталось расхождение»), а не повод расширить вилку.',
     group: 'mechanisms', related: ['t-backtest'],
   },
-  // С4 (ревью 06.11): место «Деньги на находках» вело в одну фразу t-cost-of-delay — своя карточка по findings-money.ts
+  // "Money on findings" used to lead to a single phrase in t-cost-of-delay — it has its own card based on findings-money.ts
   {
     id: 't-findings-money', en: 'Money on findings', ru: 'Деньги на находках',
     definition: 'Цена того, что нашёл прогон, в неделю — по ценам, которые задал человек: ожидание (цена часа ожидания × среднее число ждущих, с разбивкой той же суммы по причинам ожидания), потерянные заявки (отброшены, в DLQ, ушли не дождавшись) × цена потери, заявки с меткой пропуска × цена метки. Сумма считается в каждой репликации — отсюда вилка [от; до] (95% ДИ); при одной репликации разброс неизвестен, вилки нет. Это цена находок при заданных ценах, а не прибыль бизнеса.',
     group: 'mechanisms', related: ['t-cost-of-delay', 't-wait-cause', 't-loss-vs-wait'],
   },
-  // П2 (шаг «справочник», 22.11) — раздел 11 корпуса: механики процесса П2. Группа ОТДЕЛЬНО по той же причине, что в Ф46/Ф52/Ф53/С2.
+  // Corpus section 11: process mechanics. A SEPARATE group for the same reason as the section 6–9 groups.
   {
     id: 't-service-pace', en: 'Service pace by time of day', ru: 'Темп шага по времени суток',
     definition: 'Множитель длительности работы по ступеням времени суток («к вечеру приём дольше»). Берётся по моменту НАЧАЛА работы; за последней ступенью темп обычный (а не ноль, как у смен). Продолженная после вытеснения заявка второй раз не умножается, перезапущенная — умножается заново.',
