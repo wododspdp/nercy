@@ -1,18 +1,18 @@
 /**
- * П7 — B2B-ВОРОНКА (план docs/plans/07-modules-b.md).
+ * B2B FUNNEL.
  *
- * Этапы продажи с конверсиями, временем на этапе (работа продавца + ожидание клиента), качеством лидов как
- * ТИПАМИ (классы со своими конверсиями и ценой сделки), нагрузкой продавцов и выручкой.
+ * Sales stages with conversions, time per stage (seller work + customer wait), lead quality as CLASSES (classes
+ * with their own conversions and deal value), seller load and revenue.
  *
- * Воронка собирается как СЕТЬ ЯДРА, а не отдельным счётчиком:
- *  • этап = шаг (работа продавца; `servers` — продавцы этапа, или общий пул, или «без ограничения» = дорога ∞);
- *  • ожидание клиента («думает над КП») = дорога (`transit`): приборов ∞, продавца не занимает;
- *  • конверсия = развилка: дальше с долей p, «отказ» — в выход с долей 1 − p;
- *  • тип лида = класс (`edge.classes` — у каждого класса свои рёбра с его конверсией);
- *  • выигрыш = ребро последнего этапа с меткой пути `won:<класс>` → `RunResult.tagged` даёт число и время цикла.
- * Очереди к продавцам считает движок; рядом — точные формулы (`funnelFormula`).
+ * The funnel is built as a CORE NETWORK, not as a separate calculator:
+ *  • stage = step (seller work; `servers` — the stage's sellers, or a shared pool, or "unlimited" = a transit with ∞ servers);
+ *  • customer wait ("thinking over the quote") = a transit (`transit`): ∞ servers, does not occupy a seller;
+ *  • conversion = a fork: onward with share p, "lost" — to the exit with share 1 − p;
+ *  • lead type = class (`edge.classes` — each class has its own edges with its own conversion);
+ *  • a win = the last stage's edge with path tag `won:<class>` → `RunResult.tagged` gives the count and the cycle time.
+ * Queues for sellers are computed by the engine; exact formulas sit alongside (`funnelFormula`).
  *
- * Детерминизм: ГСЧ — только у движка (сид прогона); формулы чистые.
+ * Determinism: only the engine has an RNG (the run seed); the formulas are pure.
  */
 import { simulate, type NetworkCfg, type NodeCfg, type Edge, type Dist, type RunResult } from '@ops/core';
 import { mmc } from '@ops/analytic';
@@ -23,39 +23,39 @@ export interface FunnelTime { mean: number; cv?: number }
 export interface FunnelStage {
   id: string;
   label?: string;
-  /** работа продавца на этапе (время его рук) */
+  /** seller work on the stage (hands-on time) */
   work: FunnelTime;
-  /** ожидание клиента после работы (продавца не занимает); нет поля — ожидания нет */
+  /** customer wait after the work (does not occupy a seller); absent — no wait */
   delay?: FunnelTime;
-  /** доля перешедших дальше (у последнего этапа — доля выигранных) */
+  /** share moving on (for the last stage — the share won) */
   conversion: number;
-  /** продавцов на этапе: целое ≥ 1 или 'unlimited'; при общем пуле (`sellers`) — не задаётся */
+  /** sellers on the stage: integer ≥ 1 or 'unlimited'; not set when a shared pool (`sellers`) is used */
   sellers?: number | 'unlimited';
 }
 export interface FunnelClass {
   id: string;
   share: number;
-  /** свои конверсии по этапам (длина = числу этапов); нет — как у этапов */
+  /** own conversions per stage (length = number of stages); absent — same as the stages */
   conversion?: number[];
-  /** выручка одной выигранной сделки; нет — `dealValue` воронки */
+  /** revenue of one won deal; absent — the funnel's `dealValue` */
   dealValue?: number;
 }
 export interface FunnelMark { status: 'замер' | 'условно' | 'эксперт' | 'журнал'; source?: string }
 export interface FunnelSpec {
   kind: typeof FUNNEL_KIND;
-  /** подпись единицы времени (день, неделя) — для чтения, в расчёт не идёт */
+  /** time unit label (day, week) — for reading only, not used in the calculation */
   timeUnit?: string;
   leads: { rate: number; cv?: number };
   stages: FunnelStage[];
-  /** общий пул продавцов на всех этапах (вместо `stages[].sellers`) */
+  /** shared seller pool across all stages (instead of `stages[].sellers`) */
   sellers?: { count: number };
   classes?: FunnelClass[];
   dealValue?: number;
-  /** метки источника чисел по пути («stages[0].conversion») — не теряются, едут в вывод */
+  /** provenance marks of numbers by path ("stages[0].conversion") — never dropped, carried into the output */
   marks?: Record<string, FunnelMark>;
 }
 
-/** находка входа: машинный код, путь (JSON Pointer), текст и подсказка */
+/** input finding: machine code, path (JSON Pointer), text and hint */
 export interface FunnelIssue { code: string; level: 'error'; path: string; text: string; hint?: string }
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -67,11 +67,11 @@ function checkTime(t: unknown, path: string, out: FunnelIssue[], allowZero: bool
   if (!isNum(t['mean']) || (allowZero ? t['mean'] < 0 : t['mean'] <= 0)) out.push(bad('E_FUNNEL_RANGE', `${path}/mean`, `среднее время должно быть ${allowZero ? '≥ 0' : '> 0'}`, 'время — в единицах воронки (timeUnit)'));
   if (t['cv'] !== undefined && (!isNum(t['cv']) || t['cv'] < 0)) out.push(bad('E_FUNNEL_RANGE', `${path}/cv`, 'разброс cv ≥ 0 (1 — случайно, 0 — ровно)'));
 }
-/** метка источника: {status: строка, source?: строка} — чисел в метке нет */
+/** provenance mark: {status: string, source?: string} — a mark holds no numbers */
 export const markOk = (m: unknown): boolean => isObj(m) && typeof m['status'] === 'string' && (m['source'] === undefined || typeof m['source'] === 'string');
 const isProb = (x: unknown): x is number => isNum(x) && x >= 0 && x <= 1;
 
-/** Проверка формы и смысла входа. Ничего не угадывает: недостающее — ошибка с подсказкой. */
+/** Validates the shape and meaning of the input. Guesses nothing: anything missing is an error with a hint. */
 export function validateFunnel(raw: unknown): { ok: true; spec: FunnelSpec } | { ok: false; issues: FunnelIssue[] } {
   const out: FunnelIssue[] = [];
   if (!isObj(raw)) return { ok: false, issues: [bad('E_FUNNEL_SHAPE', '/', 'вход — объект воронки')] };
@@ -139,7 +139,7 @@ export function validateFunnel(raw: unknown): { ok: true; spec: FunnelSpec } | {
   return out.length > 0 ? { ok: false, issues: out } : { ok: true, spec: raw as unknown as FunnelSpec };
 }
 
-/* ── формула ─────────────────────────────────────────────────────────── */
+/* ── formula ─────────────────────────────────────────────────────────── */
 
 interface Cls { id: string; share: number; conv: number[]; value: number }
 function classesOf(spec: FunnelSpec): Cls[] {
@@ -152,42 +152,42 @@ const prod = (xs: number[]): number => xs.reduce((a, b) => a * b, 1);
 
 export interface FunnelStageFormula {
   id: string;
-  /** доля лидов, дошедших до этапа */
+  /** share of leads reaching the stage */
   reach: number;
-  /** приход на этап в единицу времени */
+  /** arrivals to the stage per time unit */
   arrivalRate: number;
-  /** нагрузка продавцов: продавцо-времени в единицу времени (λ_i·w_i) */
+  /** seller load: seller-time per time unit (λ_i·w_i) */
   load: number;
   sellers: number | 'unlimited' | 'pool';
-  /** загрузка продавцов этапа; у пула и «без ограничения» — null (у пула — общая) */
+  /** utilisation of the stage's sellers; null for a pool and for "unlimited" (the pool has a shared one) */
   rho: number | null;
-  /** ожидание продавца — Эрланг C, только когда сеть Джексона точна; иначе null */
+  /** wait for a seller — Erlang C, only when the Jackson network is exact; otherwise null */
   wq: number | null;
-  /** время этапа без ожидания продавца: работа + ожидание клиента */
+  /** stage time without waiting for a seller: work + customer wait */
   time: number;
 }
 export interface FunnelFormula {
   stages: FunnelStageFormula[];
   classes: Array<{ id: string; share: number; winProb: number; wonRate: number; revenueRate: number }>;
-  /** поток выигранных сделок λ·Σ s_c·Π p */
+  /** flow of won deals λ·Σ s_c·Π p */
   wonRate: number;
   winProb: number;
   revenueRate: number;
-  /** загрузка общего пула (Σ нагрузок / N); без пула — null */
+  /** shared pool utilisation (Σ loads / N); null without a pool */
   poolRho: number | null;
-  /** самая высокая загрузка (этап или пул) */
+  /** the highest utilisation (stage or pool) */
   maxRho: number;
-  /** время цикла выигранной сделки при бесконечных продавцах: Σ (работа + ожидание клиента) */
+  /** cycle time of a won deal with infinite sellers: Σ (work + customer wait) */
   cycleNoQueue: number;
-  /** то же с ожиданием продавцов (Джексон); null — формулы нет */
+  /** the same including waits for sellers (Jackson); null — no formula */
   cycle: number | null;
-  /** среднее время лида в воронке (все исходы) без очередей / с очередями */
+  /** mean time of a lead in the funnel (all outcomes) without / with queues */
   leadTimeNoQueue: number;
   leadTime: number | null;
-  /** Литтл: лидов в работе = λ·время лида */
+  /** Little's law: leads in progress = λ·lead time */
   wipNoQueue: number;
   wip: number | null;
-  /** почему ожидания продавцов нет в формуле (null — оно есть) */
+  /** why the wait for sellers is missing from the formula (null — it is present) */
   wqWhyNot: string | null;
 }
 
@@ -237,7 +237,7 @@ export function funnelFormula(spec: FunnelSpec): FunnelFormula {
   };
 }
 
-/* ── сеть ядра ───────────────────────────────────────────────────────── */
+/* ── core network ────────────────────────────────────────────────────── */
 
 const distOf = (t: FunnelTime): Dist => {
   const cv = t.cv ?? 1;
@@ -248,7 +248,7 @@ const distOf = (t: FunnelTime): Dist => {
 export const FUNNEL_SINK = 'SINK';
 export const wonTag = (classId: string): string => `won:${classId}`;
 
-/** Воронка → сеть ядра. Этап: шаг `<id>` (или дорога, если продавцы не ограничены) + дорога `<id>_wait`. */
+/** Funnel → core network. A stage: step `<id>` (or a transit if sellers are unlimited) + transit `<id>_wait`. */
 export function funnelNetwork(spec: FunnelSpec): NetworkCfg {
   const cls = classesOf(spec);
   const withClasses = spec.classes !== undefined;
@@ -262,7 +262,7 @@ export function funnelNetwork(spec: FunnelSpec): NetworkCfg {
       const p = c.conv[i]!;
       const only = withClasses ? { classes: [c.id] } : {};
       const win = i + 1 === K ? { tag: wonTag(c.id) } : {};
-      // ребро с долей 0 не ставится: по нему никто не идёт, а нормировка ядра его и не требует
+      // an edge with share 0 is not added: nobody takes it, and the core's normalisation does not need it
       if (p > 0) edges.push({ to: next, prob: p, ...only, ...win });
       if (p < 1) edges.push({ to: FUNNEL_SINK, prob: 1 - p, ...only });
     }
@@ -293,7 +293,7 @@ export function funnelNetwork(spec: FunnelSpec): NetworkCfg {
   return net;
 }
 
-/* ── прогон ──────────────────────────────────────────────────────────── */
+/* ── run ─────────────────────────────────────────────────────────────── */
 
 export interface FunnelRunCfg { seed: number; R: number; warmup: number; horizon: number }
 export interface MeanSd { mean: number; sd: number }
@@ -302,17 +302,17 @@ export interface FunnelSim {
   wonRate: MeanSd;
   winShare: MeanSd;
   revenueRate: MeanSd;
-  /** время цикла выигранной сделки (от прихода лида до подписания) */
+  /** cycle time of a won deal (from lead arrival to signing) */
   cycle: MeanSd;
-  /** время лида в воронке — все исходы */
+  /** time of a lead in the funnel — all outcomes */
   leadTime: MeanSd;
-  /** лидов в работе (среднее по времени окна) */
+  /** leads in progress (time average over the window) */
   wip: MeanSd;
-  /** Литтл по выходу движка: |L − λ_вых·W| / L, среднее по репликациям */
+  /** Little's law on the engine output: |L − λ_out·W| / L, mean over replications */
   littleGap: number;
   classes: Array<{ id: string; wonRate: MeanSd; cycle: MeanSd }>;
   stages: Array<{ id: string; arrivalRate: MeanSd; rho: MeanSd | null; wq: MeanSd | null; wqP95: MeanSd | null; queue: MeanSd | null }>;
-  /** загрузка общего пула продавцов */
+  /** utilisation of the shared seller pool */
   poolRho: MeanSd | null;
 }
 
@@ -371,7 +371,7 @@ export function funnelSimulate(spec: FunnelSpec, cfg: FunnelRunCfg): FunnelSim {
   };
 }
 
-/** Длина прогона по умолчанию — от времени цикла: прогрев 20 циклов, окно 400 циклов (технический выбор, пишется в meta). */
+/** Default run length — derived from the cycle time: warm-up 20 cycles, window 400 cycles (a technical choice, recorded in meta). */
 export function funnelDefaultRun(spec: FunnelSpec): { warmup: number; horizon: number } {
   const f = funnelFormula(spec);
   const unit = Math.max(f.cycleNoQueue, 1 / spec.leads.rate);

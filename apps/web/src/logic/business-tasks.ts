@@ -1,29 +1,31 @@
 /**
- * Ф54 — tasks on business-shaped data (the synthetic sales-team case).
+ * Tasks on business-shaped data (the synthetic sales-team case).
  *
- * Зачем отдельный пакет. Замер по репозиторию на 2026-08-11: из 41 учебной
- * задачи 24 стоят на абстрактной легенде («станция S1», «узел A→B→C»), 12 — на
- * чужой отрасли (кофейня, клиника, банковская сверка), 5 окрашены логистикой,
- * и НИ ОДНА не стоит на замеренных числах владельца. Примитив транзита (Ф53),
- * ради которого фаза и делалась, в задачах не использован ни разу.
+ * Why a separate set. A count across the repository showed that of 41 tutorial
+ * tasks 24 used an abstract legend ("station S1", "node A→B→C"), 12 another
+ * industry (coffee shop, clinic, bank reconciliation), 5 were logistics-
+ * flavoured, and NONE stood on measured business numbers. The transit
+ * primitive was not used in a single task.
  *
- * Правило пакета: КАЖДОЕ число помечено — `замер` (взято из данных в этом
- * репозитории, и тест это проверяет пересчётом от первоисточника) или
- * `условное` (в репозитории такого замера нет; число задаёт порядок величины и
- * названо условным прямо в легенде). Смешивать их молча запрещено: выдуманное
- * число, поданное как «данные бизнеса», хуже отсутствия задачи.
+ * The rule of this set: EVERY number is labelled — `замер` (measured: taken
+ * from data in this repository, and a test verifies it by recomputing from the
+ * primary source) or `условное` (assumed: the repository has no such
+ * measurement; the number sets an order of magnitude and is called assumed
+ * right in the legend). Mixing them silently is forbidden: an invented number
+ * presented as "business data" is worse than no task.
  *
- * Эталон ответа НИГДЕ не пишется автором: транзитные сцены считает движок
- * (`replicate`) и `mgInfinity`, нагрузочную — уравнения трафика по сети кейса.
+ * The reference answer is NEVER written by the author: transit scenes are
+ * computed by the engine (`replicate`) and `mgInfinity`, the load scene — by
+ * the traffic equations over the case network.
  */
 import { replicate, acrossReps, type RunResult } from '@ops/core';
 import { mgInfinity, checkAnalytic, checkSim, type ToleranceResult } from '@ops/analytic';
 import { toNetworkCfg, SANDBOX_SINK, type SandboxNet } from './sandbox.js';
 import type { M3Task } from './m3.js';
 
-/* ─────────────────────────── общий каркас ─────────────────────────── */
+/* ─────────────────────────── common scaffolding ─────────────────────────── */
 
-/** Происхождение числа. Третьего варианта нет — «примерно помню» это `условное`. */
+/** Origin of a number. There is no third option — "I roughly remember" is `условное`. */
 export type FigureKind = 'замер' | 'условное';
 
 export interface BusinessFigure {
@@ -31,7 +33,7 @@ export interface BusinessFigure {
   value: number;
   unit: string;
   kind: FigureKind;
-  /** откуда: файл замера или причина, по которой число условно */
+  /** where from: the measurement file, or the reason the number is assumed */
   source: string;
 }
 
@@ -41,11 +43,11 @@ export interface BusinessQuestion {
   unit: string;
 }
 
-/** Эталонное значение вопроса + правило допуска (Прил.E: фикс-допуск запрещён). */
+/** Reference value of a question + the tolerance rule (a fixed tolerance is forbidden). */
 export interface TruthValue {
   value: number;
   rule: 'analytic' | 'sim';
-  /** SD между репликациями — только для `sim`; у `analytic` равен 0 */
+  /** SD across replications — only for `sim`; 0 for `analytic` */
   sd: number;
 }
 
@@ -57,21 +59,21 @@ export interface BusinessTaskBase {
   narrative: string;
   figures: BusinessFigure[];
   /**
-   * Границы кейса (владелец, 2026-08-07): что этими числами сравнивать НЕЛЬЗЯ.
-   * Пустой список запрещён — задача без названных границ провоцирует ровно те
-   * выводы, которые владелец уже отзывал.
+   * Boundaries of the case: what these numbers must NOT be used to compare.
+   * An empty list is forbidden — a task without stated boundaries invites
+   * exactly the conclusions the data cannot support.
    */
   boundaries: string[];
   questions: BusinessQuestion[];
-  /** чему учит сцена — печатается в разборе ПОСЛЕ ответа */
+  /** what the scene teaches — printed in the debrief AFTER the answer */
   lesson: string;
-  /** эталон: считает движок/аналитика, не автор задачи */
+  /** reference answer: computed by the engine/analytics, not by the task author */
   computeTruth: () => BusinessTruth;
 }
 
 export interface TransitTask extends BusinessTaskBase {
   kind: 'transit';
-  /** сцены прогона; ключ — имя сцены, значение — сеть конструктора */
+  /** run scenes; key — scene name, value — a builder network */
   scenes: Record<string, SandboxNet>;
 }
 
@@ -92,8 +94,9 @@ export interface BusinessVerdict extends ToleranceResult {
 }
 
 /**
- * Сверка ответа ученика с эталоном. Эталон приходит из `computeTruth` задачи —
- * то есть из движка или из уравнений трафика, а не из литерала рядом с текстом.
+ * Checks the learner's answer against the reference. The reference comes from
+ * the task's `computeTruth` — i.e. from the engine or the traffic equations,
+ * not from a literal next to the text.
  */
 export function checkBusiness(task: BusinessTask, answers: Record<string, number>): BusinessVerdict[] {
   const truth = task.computeTruth();
@@ -101,10 +104,10 @@ export function checkBusiness(task: BusinessTask, answers: Record<string, number
     const t = truth[q.id];
     if (t === undefined) throw new Error(`business-tasks: у вопроса ${q.id} нет эталона`);
     const a = answers[q.id];
-    /* Пропуск ответа даёт NaN, и NaN не проходит НИ ОДИН допуск: |NaN − x| ≤ band
-       ложно по правилам IEEE. Отдельного гарда «isFinite» здесь нет сознательно —
-       он был бы строкой, которую нечем сломать, а такую строку невозможно и
-       проверить: мутация её снятия выжила бы молча. */
+    /* A skipped answer yields NaN, and NaN passes NO tolerance: |NaN − x| ≤ band is
+     false under IEEE rules. There is deliberately no separate `isFinite` guard —
+     it would be a line that nothing can break, and such a line cannot be tested
+     either: a mutation removing it would survive silently. */
     const given = typeof a === 'number' ? a : NaN;
     const res = t.rule === 'sim'
       ? checkSim(given, t.value, t.sd)
@@ -113,20 +116,20 @@ export function checkBusiness(task: BusinessTask, answers: Record<string, number
   });
 }
 
-/* ─────────────────────── уравнения трафика (для LoadTask) ─────────────────── */
+/* ─────────────────────── traffic equations (for LoadTask) ─────────────────── */
 
-/** Узел потока: сколько ЧАСОВ работы съедает одна единица и куда уходит дальше. */
+/** Flow node: how many HOURS of work one unit consumes and where it goes next. */
 export interface FlowNode {
   id: string;
   label: string;
-  /** часы работы на одну единицу */
+  /** hours of work per unit */
   tauHours: number;
-  /** работу делают ЛЮДИ из общего пула (false = машина/робот) */
+  /** the work is done by PEOPLE from the shared pool (false = machine/robot) */
   pool: boolean;
   out: Array<{ to: string; prob: number }>;
 }
 
-/** Смена человека: сколько часов и сколько дней в неделю. */
+/** A person's shift: hours per day and days per week. */
 export interface ShiftRow {
   id: string;
   label: string;
@@ -135,11 +138,12 @@ export interface ShiftRow {
 }
 
 /**
- * Число визитов на одну входящую единицу: v = e + v·P.
+ * Visit counts per incoming unit: v = e + v·P.
  *
- * Решается итерацией, а не «правильным порядком узлов»: порядок легко задать
- * неверно, и тогда часть потока молча потеряется, а сумма всё равно выглядит
- * правдоподобно. Несходимость — исключение, а не тихий возврат приближения.
+ * Solved by iteration rather than by "the right node order": the order is easy
+ * to get wrong, and then part of the flow is silently lost while the sum still
+ * looks plausible. Non-convergence is an exception, not a quiet return of an
+ * approximation.
  */
 export function visitRatios(flow: FlowNode[], entry: string): Record<string, number> {
   const ids = new Set(flow.map((n) => n.id));
@@ -167,19 +171,19 @@ export function visitRatios(flow: FlowNode[], entry: string): Record<string, num
   throw new Error('visitRatios: поток не сошёлся — в сети петля без затухания?');
 }
 
-/** Спрос на ТРУД ЛЮДЕЙ, часов в неделю. Роботные узлы (pool=false) не считаются. */
+/** Demand for HUMAN LABOUR, hours per week. Robot nodes (pool=false) are not counted. */
 export function humanDemandHours(flow: FlowNode[], entry: string, arrivalsPerWeek: number): number {
   const v = visitRatios(flow, entry);
   return flow.reduce((a, n) => (n.pool ? a + (v[n.id] ?? 0) * arrivalsPerWeek * n.tauHours : a), 0);
 }
 
-/** Машинное время (робот) — считается отдельно, чтобы его нельзя было приписать людям. */
+/** Machine (robot) time — computed separately so it cannot be attributed to people. */
 export function machineHours(flow: FlowNode[], entry: string, arrivalsPerWeek: number): number {
   const v = visitRatios(flow, entry);
   return flow.reduce((a, n) => (n.pool ? a : a + (v[n.id] ?? 0) * arrivalsPerWeek * n.tauHours), 0);
 }
 
-/** Мощность смен, часов в неделю. */
+/** Shift capacity, hours per week. */
 export function shiftCapacityHours(shifts: ShiftRow[]): number {
   return shifts.reduce((a, s) => a + s.hoursPerDay * s.daysPerWeek, 0);
 }
@@ -229,7 +233,7 @@ const SALES_BOUNDARIES = [
   'Личная загрузка людей через CRM непроверяема: часть учёток — общие входы офисов и робот.',
 ];
 
-/* ─────────────────────────── ЗАДАЧА 1 — плечо доставки ───────────────────── */
+/* ─────────────────────────── TASK 1 — the delivery leg ───────────────────── */
 
 const TRANSIT_RUN = { seed: 20_260_811, R: 8, warmup: 200, horizon: 2_000 };
 
@@ -291,7 +295,7 @@ const LEG_TASK: TransitTask = {
     const withRoad = replicate(toNetworkCfg(legScene(true)), TRANSIT_RUN);
     const noRoad = replicate(toNetworkCfg(legScene(false)), TRANSIT_RUN);
     const inT = acrossReps(withRoad, (r) => transitOf(r, 'ROAD').inTransitMean);
-    // λ дороги — ЗАМЕР прогона, а не пересказ конфига источника
+    // the transit's λ is MEASURED from the run, not copied from the source config
     const lamRoad = acrossReps(withRoad, (r) => transitOf(r, 'ROAD').entered / (TRANSIT_RUN.horizon - TRANSIT_RUN.warmup));
     const rhoA = acrossReps(noRoad, (r) => stationOf(r, 'PRIEM').rho);
     const rhoB = acrossReps(withRoad, (r) => stationOf(r, 'PRIEM').rho);
@@ -303,13 +307,14 @@ const LEG_TASK: TransitTask = {
   }),
 };
 
-/* ────────────────── ЗАДАЧА 2 — разброс срока: что он меняет ───────────────── */
+/* ────────────────── TASK 2 — lead-time spread: what it changes ───────────────── */
 
 /**
- * ⚠ Приёмка здесь не для красоты: сеть БЕЗ станций конструктор не принимает
- * («нужна хотя бы одна станция»), и сцена-задача, которую нельзя открыть в
- * конструкторе, ученику бесполезна. На урок она не влияет — время приёмки
- * (0.02 суток) одинаково в обоих прогонах и в отношениях сокращается.
+ * ⚠ The receiving station is not decoration: the builder rejects a network
+ * WITHOUT stations ("at least one station is required"), and a task scene that
+ * cannot be opened in the builder is useless to the learner. It does not
+ * affect the lesson — the receiving time (0.02 days) is the same in both runs
+ * and cancels out in the ratios.
  */
 const roadOnly = (cv: number): SandboxNet => ({
   source: { lambda: LEG_LAMBDA_PER_DAY, cv: 1, route: 'PRIEM' },
@@ -355,7 +360,7 @@ const SPREAD_TASK: TransitTask = {
     const iHi = acrossReps(hi, (r) => transitOf(r, 'ROAD').inTransitMean);
     const pLo = acrossReps(lo, (r) => r.leadP95);
     const pHi = acrossReps(hi, (r) => r.leadP95);
-    // SD отношения — по правилу распространения ошибки для независимых прогонов
+    // SD of a ratio — by error propagation for independent runs
     const ratioSd = (a: { mean: number; sd: number }, b: { mean: number; sd: number }): number =>
       (a.mean / b.mean) * Math.sqrt((a.sd / a.mean) ** 2 + (b.sd / b.mean) ** 2);
     return {
@@ -365,7 +370,7 @@ const SPREAD_TASK: TransitTask = {
   }),
 };
 
-/* ─────────────── ЗАДАЧА 3 — копится не в дороге, а на разгрузке ───────────── */
+/* ─────────────── TASK 3 — the pile-up is at unloading, not on the road ───────────── */
 
 const UNLOAD_SCENE: SandboxNet = {
   source: { lambda: LEG_LAMBDA_PER_DAY, cv: 1, route: 'ROAD' },
@@ -520,13 +525,14 @@ export const BUSINESS_M3_TASKS: M3Task[] = [
   },
 ];
 
-/* ───────────────────────────── мелочи ────────────────────────────── */
+/* ───────────────────────────── misc ────────────────────────────── */
 
 /**
- * Эталон считается ОДИН раз на задачу. Сиды фиксированы, значит результат
- * детерминирован, а без кеша экран пересчитывал бы десятки репликаций на каждый
- * ввод числа. Кеш держит РЕЗУЛЬТАТ, а не «примерно то же»: если прогон изменится
- * (другая сцена, другой сид), изменится и объект задачи.
+ * The reference is computed ONCE per task. Seeds are fixed, so the result is
+ * deterministic, and without a cache the screen would recompute dozens of
+ * replications on every number entered. The cache holds THE result, not
+ * "roughly the same": if the run changes (another scene, another seed), the
+ * task object changes too.
  */
 function once<T>(f: () => T): () => T {
   let value: T;

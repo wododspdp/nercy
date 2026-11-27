@@ -1,14 +1,14 @@
 /**
- * Ж1 — бизнес-заготовки Проектировщика: «начни с похожего бизнеса». Восемь архетипов, у каждого — его характерная
- * механика (запись и неявки, уход из очереди, брак и переделка, волны отгрузки, параллельная сборка и курьеры,
- * длинные задержки и согласования, смены и присутствие, проверки и лимиты одобрения).
+ * Business templates for the Designer: "start from a similar business". Eight archetypes, each with its
+ * characteristic mechanics (appointments and no-shows, abandoning the queue, defects and rework, shipping waves,
+ * parallel assembly and couriers, long delays and approvals, shifts and presence, checks and approval limits).
  *
- * Время — в часах (единица задана: 168 ед. в неделе). Все числа — ПРИМЕР: каждое помечено «условно» с источником
- * «пример заготовки», чтобы «Список допущений» с первой минуты говорил, что подменять правдой. Цен нет — деньги
- * задаются для конкретного клиента.
+ * Time is in hours (the unit is set: 168 units per week). All numbers are EXAMPLES: each is marked "assumed" with
+ * the source "пример заготовки" (template example), so that the assumption list says from the first minute what
+ * to replace with real data. There are no prices — money is set per customer.
  *
- * Матрица «любой бизнес»: каждая заготовка проходит путь фаундера (тест `business-templates.test.ts`): проверка до
- * прогона → прогон → «почему ждут» → допущения → вариант → отчёт на страницу.
+ * Every template goes through the founder's path (test `business-templates.test.ts`): pre-run check → run →
+ * "why do they wait" → assumptions → variant → one-page report.
  */
 import type { RateProfile } from '@ops/core';
 import { SANDBOX_SINK, type SandboxNet, type SandboxStation } from './sandbox.js';
@@ -16,39 +16,40 @@ import { setMark, paramValue } from './param-marks.js';
 
 export interface BusinessTemplate {
   id: string;
-  /** название для человека: какой бизнес */
+  /** human-readable name: which business */
   label: string;
-  /** одной строкой: что в нём характерного и что смотреть */
+  /** one line: what is characteristic about it and what to look at */
   about: string;
-  /** П8: когда заготовка подходит — какой бизнес узнает в ней себя */
+  /** when the template fits — which business will recognise itself in it */
   whenFits: string;
-  /** П8: когда НЕ подходит — что в ней не смоделировано и чем это кончится, если взять её всё равно */
+  /** when it does NOT fit — what it does not model and what happens if it is used anyway */
   whenNot: string;
   /**
-   * П8: чем сверена ключевая механика (известный ответ). Обязательна у проверенных (`VERIFIED`); у черновика может
-   * быть (сверка есть, но не пройден другой замок — см. `DRAFT_WHY`). Тест `business-templates-p8.test.ts`.
+   * What the key mechanics were verified against (a known answer). Required for verified templates (`VERIFIED`);
+   * a draft may have it too (the verification exists, but another gate is not passed — see `DRAFT_WHY`).
+   * Test: `business-templates-p8.test.ts`.
    */
   checkedBy?: string;
   make: () => SandboxNet;
 }
 
-/** П8: подсказка к кнопке заготовки — «что это», «когда подходит», «когда нет» (и чем сверена, если сверена). */
+/** Hint for the template button — "what it is", "when it fits", "when it does not" (and what it was verified against, if it was). */
 export function templateHint(t: BusinessTemplate): string {
   return [t.about, `Подходит: ${t.whenFits}`, `Не подходит: ${t.whenNot}`, ...(t.checkedBy !== undefined ? [`Сверено: ${t.checkedBy}`] : [])].join('\n');
 }
 
-const H = 168; // часов в неделе
+const H = 168; // hours per week
 const day = (on: number, off: number, servers: number): { period: number; steps: Array<{ until: number; servers: number }> } => ({
   period: 24, steps: [{ until: on, servers: 0 }, { until: off, servers }, { until: 24, servers: 0 }],
 });
-/** Профиль прихода по часам суток (повтор каждые 24 ч): [до часа, заявок в час]. */
+/** Arrival profile by hour of day (repeats every 24 h): [until hour, requests per hour]. */
 const daily = (steps: Array<[number, number]>): RateProfile => ({ kind: 'piecewise', after: 'repeat', steps: steps.map(([until, rate]) => ({ until, rate })) });
 const st = (id: string, label: string, serviceMean: number, servers: number, out: SandboxStation['out'], extra: Partial<SandboxStation> = {}): SandboxStation => ({
   id, label, serviceMean, serviceCv: 1, servers, out, ...extra,
 });
 const to = (id: string, prob = 1, extra: Partial<SandboxStation['out'][number]> = {}): SandboxStation['out'][number] => ({ to: id, prob, ...extra });
 
-/** Все числа заготовки, которые можно пометить, — «условно», источник «пример заготовки». */
+/** Every markable number of the template gets the "assumed" mark with the source "пример заготовки". */
 function asExample(net: SandboxNet): SandboxNet {
   let n: SandboxNet = { ...net, costs: { ...(net.costs ?? {}), unitsPerWeek: H } };
   const paths: string[] = [];
@@ -79,7 +80,7 @@ const ALL_TEMPLATES: readonly BusinessTemplate[] = [
     make: () => asExample({
       source: {
         lambda: 2.5, cv: 0.5,
-        // запись — только в часы приёма (09–20); ночью плановых приходов нет
+        // appointments only during opening hours (09–20); no scheduled arrivals at night
         profile: daily([[9, 0], [20, 2.5], [24, 0]]),
         appointment: { lateness: { kind: 'empirical', points: [[0, -0.25], [0.5, 0], [0.9, 0.25], [1, 0.75]] } },
       },
@@ -134,7 +135,7 @@ const ALL_TEMPLATES: readonly BusinessTemplate[] = [
     make: () => asExample({
       source: { lambda: 7.5, cv: 1, profile: daily([[6, 1], [10, 8], [16, 15], [20, 10], [24, 3]]) },
       stations: [
-        // Б-354 (владелец «а», 24.11): ночью сборщиков нет, заказы ждут утра — норма склада, принятое допущение (L004 его называет)
+        // no pickers at night, orders wait for the morning — normal for a warehouse, an accepted assumption (L004 names it)
         st('PICK', 'Сборка заказа', 0.12, 1, [to('PACK')], { staffedBy: 'pool', queueUntilShift: 'ночью сборщиков нет — заказы ждут утренней смены, так работает склад' }),
         st('PACK', 'Упаковка', 0.05, 1, [to('TRUCK')], { staffedBy: 'pool' }),
       ],
@@ -196,18 +197,18 @@ const ALL_TEMPLATES: readonly BusinessTemplate[] = [
     checkedBy: 'маршрут по классам: доля заявок на ручной проверке = 0.7·0.4 + 0.3·1 = 0.58 — биномиальная сверка по прогону',
     make: () => asExample({
       source: {
-        // П8: было 6 в час круглосуточно при ручной проверке только 9–18 — очередь росла без конца (ρ по суткам ≈ 1,6)
+        // with 6 per hour round the clock and manual review only 9–18 the queue grew without bound (daily ρ ≈ 1.6)
         lambda: 2.5, cv: 1,
         classes: [{ id: 'простая', share: 0.7, priority: 2 }, { id: 'сложная', share: 0.3, priority: 1 }],
       },
       stations: [
-        // П8/Б-5: маршрут по классам — доли класса на ребре (`probByClass`), а не три ребра со списком классов (было
-        // Σprob = 2: два ребра на MANUAL с долями 0.4 и 1). Общая `prob` — смесь по долям классов (0.7·0.6 = 0.42).
+        // routing by class — class shares on the edge (`probByClass`), not three edges with class lists (which gave
+        // Σprob = 2: two edges to MANUAL with shares 0.4 and 1). The overall `prob` is the class-share mix (0.7·0.6 = 0.42).
         st('SCORE', 'Автоматический скоринг', 0.01, 20, [
           to(SANDBOX_SINK, 0.42, { probByClass: { 'простая': 0.6, 'сложная': 0 }, tag: 'одобрено автоматически' }),
           to('MANUAL', 0.58, { probByClass: { 'простая': 0.4, 'сложная': 1 } }),
         ]),
-        // Б-354 (владелец «а», 24.11): вечером и ночью аналитиков нет, заявки ждут утра — норма банка, принятое допущение
+        // no analysts in the evening and at night, requests wait for the morning — normal for a bank, an accepted assumption
         st('MANUAL', 'Ручная проверка', 0.5, 1, [to('DECIDE')], { staffedBy: 'pool', approval: { share: 0.3, by: 'chief', mean: 0.25 }, queueUntilShift: 'вечером и ночью аналитиков нет — заявки на ручную проверку ждут утра, так работает банк' }),
         st('DECIDE', 'Решение и уведомление', 0.05, 1, [to(SANDBOX_SINK, 0.8), to(SANDBOX_SINK, 0.2, { tag: 'отказ' })]),
       ],
@@ -224,9 +225,9 @@ const ALL_TEMPLATES: readonly BusinessTemplate[] = [
     about: 'машины по записи днём, диагностика решает маршрут, подъёмники — узкое место, после ремонта — мойка и выдача; машина может остаться на ночь',
     whenFits: 'машины приезжают днём, диагностика решает, нужен ли ремонт; ремонт — на подъёмнике; часть машин после ремонта перепроверяют; в конце — мойка и выдача',
     whenNot: 'не хватает именно ПАРЫ «мастер + подъёмник» (здесь подъёмник с мастером — один прибор шага; совместные ресурсы — П2.5); машина днями ждёт запчасти; кузовной цех с покраской и сушкой',
-    // ⚠ П2.5 (другой пакет): «ремонт на подъёмнике» требует ДВУХ ресурсов сразу — свободный подъёмник И свободный мастер.
-    // Пока совместных ресурсов нет, подъёмник с мастером — один прибор шага LIFT (servers = подъёмников). Когда П2.5
-    // появится — переложить LIFT на совместный ресурс и пересчитать замок хэша этой заготовки.
+    // ⚠ "Repair on the lift" needs TWO resources at once — a free lift AND a free mechanic. Joint resources are not
+    // supported yet, so a lift with its mechanic is one server of step LIFT (servers = number of lifts). Once joint
+    // resources exist, move LIFT onto one and recompute this template's hash lock.
     make: () => asExample({
       source: { lambda: 1.5, cv: 0.7, profile: daily([[8, 0], [19, 1.5], [24, 0]]) },
       stations: [
@@ -240,17 +241,18 @@ const ALL_TEMPLATES: readonly BusinessTemplate[] = [
 ];
 
 /**
- * Владелец 11.11: сначала три самых разных бизнеса — запись к специалисту, мастерская, склад. Они проходят матрицу и
- * видны на старте; остальные заготовки — после проверки (`DRAFT_TEMPLATES`, на экран не выводятся).
+ * The first three templates are the most dissimilar businesses — appointments with a specialist, a workshop, a
+ * warehouse. Verified templates are shown at start; the others wait for verification (`DRAFT_TEMPLATES`, not
+ * shown on screen).
  *
- * П8: «проверена» = сверка по известному ответу (`checkedBy`) + матрица «любой бизнес» + замок точности «5 сидов»
- * (`precision.test.ts`). Кафе прошло всё и переведено в проверенные. Банк (Б-320, решение владельца 24.11) — проверенный,
- * как мастерская: точность ±1% добирается при потолке замка (у банка — медленный замок 800 / 80 млн, `pnpm test:slow`,
- * Б-310; в замок «× 5 сидов» при потолке продукта 200 не входит). Колл-центр сверку прошёл, но замок точности — нет
- * (причина — в `DRAFT_WHY`), поэтому пока черновик.
+ * "Verified" = checked against a known answer (`checkedBy`) + the founder's-path test + the "5 seeds" precision
+ * lock (`precision.test.ts`). The cafe passed everything and is verified. The bank is verified like the workshop:
+ * ±1% precision is reached at the lock's ceiling (the bank uses the slow lock 800 / 80M, `pnpm test:slow`; it is
+ * not part of the "× 5 seeds" lock at the product ceiling of 200). The call centre passed verification but not
+ * the precision lock (reason in `DRAFT_WHY`), so it is still a draft.
  */
 const VERIFIED = ['biz-clinic', 'biz-workshop', 'biz-warehouse', 'biz-cafe', 'biz-bank'];
-/** П8: почему черновик ещё не проверен — одной строкой, для отчёта и следующего шага (бэклог Б-70…Б-75). */
+/** Why a draft is not verified yet — one line, for the report and the next step. */
 export const DRAFT_WHY: Readonly<Record<string, string>> = {
   'biz-callcenter': 'прогон стора по умолчанию отказывает по бюджету событий (~1,3 млн событий на повтор) — замок точности не запускается (Б-74)',
   'biz-b2b': 'нет сверки по известному ответу: согласования и планёрки без простой формулы (Б-73)',

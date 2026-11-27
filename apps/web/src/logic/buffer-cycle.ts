@@ -1,52 +1,56 @@
 /**
- * Б-189 / Б-171 (23.11.2026, умолчание: подсказка линтера, физика ядра не менялась): «буфер 0 в круге» — статически,
- * по структуре сети, без прогона.
+ * "Zero buffer in a cycle" — detected statically, from the network structure, without a run. This is a linter
+ * hint; the core physics is unchanged.
  *
- * Блокировка (ядро): шаг с конечным буфером (`inputCap: k`, чаще всего 0) при полном буфере принимает заявку только
- * на свободного исполнителя. Нет его — сделавший держит готовую заявку у себя (свои приборы шага-источника или человек
- * пула, Ф50-Б3) и ждёт. Кто кого ждёт:
- *  • цель — своя станция: ждут её приборы (они сами держат готовое — так замыкается круг). Смена не размыкает круг:
- *    приборов по расписанию не больше штата, и все они могут держать готовое (ядро так же, ревью fix-b189-lint: № 265);
- *  • цель — шаг пула: ждут всех людей с навыком на него. Держащий, у кого навык есть, продолжает сам (Ф50-Б3, Б-172)
- *    — он никого не ждёт (занятый кабинет здесь не в счёт: такой круг разрывает ядро, Б-185).
- * Тупик (Б-186) = набор держателей, каждый из которых может ждать только держателей этого же набора. Ищем его так же,
- * как детектор `stuckBlocked` в ядре, — наибольшей неподвижной точкой, но над структурой, а не над состоянием:
- * держатель остаётся, пока у него есть ожидание, все адресаты которого тоже остались. Круг в остатке — L030.
- * Подвижным (как в ядре) считается: цель без предела буфера, сети с правилами (`rules`
- * меняют приборы), шаг пула с раздачей «ждать своего» (`dispatch: owner`), буфер ≥ 1 при терпении (ушедший освобождает
- * место), дорога / барьер / сток.
+ * Blocking (core): a step with a finite buffer (`inputCap: k`, most often 0) whose buffer is full accepts a request
+ * only onto a free executor. If there is none, whoever finished the request keeps it (the source step's own
+ * servers, or a pool person) and waits. Who waits for whom:
+ *  • the target is a station with its own servers: its servers are waited for (they themselves may hold finished
+ *    work — this is how a cycle closes). A shift does not break the cycle: scheduled servers never exceed the
+ *    staff, and all of them can hold finished work (the core behaves the same);
+ *  • the target is a pool step: everyone with the skill for it is waited for. A holder who has the skill carries
+ *    on themselves — they wait for nobody (a busy room does not count here: the core breaks that cycle itself).
+ * A deadlock = a set of holders each of which can only wait for holders from the same set. It is found the same
+ * way as the core's `stuckBlocked` detector — as a greatest fixed point, but over the structure rather than the
+ * state: a holder stays while it has a wait whose every addressee also stays. A cycle in the remainder is L030.
+ * Treated as non-blocking (as in the core): a target without a buffer limit, networks with rules (`rules` change
+ * server counts), a pool step with "wait for the owner" dispatch (`dispatch: owner`), a buffer ≥ 1 with patience
+ * (a reneging request frees a place), a transit / barrier / sink.
  *
- * Это НЕОБХОДИМОЕ условие тупика, не достаточное: прогон встанет, только если все в круге разом держат готовое.
- * Поэтому — предупреждение, прогон оно не запирает. Замер на корпусе 900 сетей ревью 22.11 (сиды 1–10, окно 20 000 ч):
- * L030 на 30 сетях; все 9 тупиков детектора Б-186 на окне 1500 ч — среди них; на длинном окне встали 12 из 30, на
- * остальных 18 тупик за это окно не случился. Рычаг по замеру: снять предел буфера у ЛЮБОГО одного шага круга — тупика
- * нет ни на одной из 30; буфер +1 на всех шагах круга — тупик остался на 11 из 12 вставших (№ 27, 564, 760 — 10 сидов
- * из 10).
+ * This is a NECESSARY condition for a deadlock, not a sufficient one: a run stalls only if everyone in the cycle
+ * holds finished work at once. Hence a warning; it does not block the run. Measured on a corpus of 900 networks
+ * (seeds 1–10, window 20,000 h): L030 fires on 30 networks; all 9 deadlocks the core detector found on a 1,500 h
+ * window are among them; on the long window 12 of the 30 stalled, and on the other 18 no deadlock occurred within
+ * that window. The lever, as measured: removing the buffer limit on ANY one step of the cycle — no deadlock on any
+ * of the 30; buffer +1 on every step of the cycle — the deadlock remained on 11 of the 12 that stalled (three of
+ * them on 10 seeds out of 10).
  *
- * L031 (Б-171): шаг пула без буфера, куда ведёт шаг пула, у которого есть держатель без навыка на цель, а человек с
- * навыком на цель — общий с источником. Готовое у держателя ждёт этого человека за всей очередью источника (Б-161,
- * общая очередь по давности); со сменой за время вне смены копится очередь — поток почти не лечится. Не тупик:
- * физика буфера 0. Сеть Б-171 (бот + h со сменой 9–18): буфер B 0 → 1 → 2 → пусто — bot.served 2578 → 4488 → 5497 →
- * 6086, ожидание на A 7,26 → 3,54 → 1,68 → 0,03 (без смены у h: 5403 → 5468, ожидание 0,02 → 0,005).
- * Б-213: только при смене у общего человека — без смены эффект почти нулевой (см. цифры выше), находка была шумом.
+ * L031: a pool step without a buffer, fed by a pool step that has a holder without the skill for the target, while
+ * the person with the skill for the target is shared with the source. The holder's finished request waits for that
+ * person behind the whole queue of the source (shared queue ordered by age); with a shift, a queue builds up
+ * during off-shift time and the flow barely recovers. Not a deadlock: it is the physics of a zero buffer.
+ * Reference network (a bot + person h with a 9–18 shift): buffer of B 0 → 1 → 2 → unlimited — bot.served 2578 →
+ * 4488 → 5497 → 6086, wait at A 7.26 → 3.54 → 1.68 → 0.03 (without a shift for h: 5403 → 5468, wait 0.02 → 0.005).
+ * Reported only when the shared person has a shift — without one the effect is almost zero (see the figures
+ * above) and the finding was noise.
  */
 import { poolAgentCore } from './agent.js';
 import type { SandboxNet, SandboxStation, SandboxEdge } from './sandbox.js';
 
 export interface BufferProblem {
   code: 'L030_ZERO_BUFFER_CYCLE' | 'L031_POOL_ZERO_BUFFER_SHARED' | 'L032_FORK_ZERO_BUFFER_HANDS';
-  /** JSON Pointer в пакете — `inputCap` первого шага круга (L030), шага-цели (L031) или первой ветви без буфера (L032) */
+  /** JSON Pointer into the package — `inputCap` of the first step of the cycle (L030), of the target step (L031) or of the first branch without a buffer (L032) */
   path: string;
   text: string;
-  /** шаги с конечным буфером, где рычаг (L030 — любой один из них без предела; L031 — цель) */
+  /** steps with a finite buffer where the lever is (L030 — any one of them without a limit; L031 — the target) */
   steps: string[];
 }
 
-/** ребро может понести заявку: доля > 0 хоть у кого-то (общая, по классу, по метке) */
+/** the edge can carry a request: share > 0 for at least someone (overall, by class, by tag) */
 const live = (e: SandboxEdge): boolean =>
   e.prob > 0 || Object.values(e.probByClass ?? {}).some((p) => p > 0) || Object.values(e.probByTag ?? {}).some((p) => p > 0);
 
-/** ожидание держателя: ребро шага `from` → цель `to` (конечный буфер); `need` — держатели, ВСЕ занятые которыми его держат */
+/** a holder's wait: edge from step `from` → target `to` (finite buffer); `need` — the holders that block it when ALL of them are busy */
 interface Wait { from: string; to: string; need: string[] }
 
 const own = (id: string): string => `st:${id}`;
@@ -57,28 +61,28 @@ export function bufferProblems(net: SandboxNet): BufferProblem[] {
   const people = net.resources ?? [];
   const rules = (net.rules ?? []).length > 0;
   const patience = net.source.patienceMean !== undefined || (net.source.classes ?? []).some((c) => (c as { patienceMean?: unknown }).patienceMean !== undefined)
-    || net.stations.some((s) => (s.patienceMean ?? 0) > 0); // U2-П9 (Б-861)
+    || net.stations.some((s) => (s.patienceMean ?? 0) > 0);
   const skilled = (t: string): string[] => people.filter((r) => r.skills[t] !== undefined).map((r) => r.id);
-  // ревью слияния 23.11 (MEDIUM, утечка в обезличенном отчёте): в текстах — подпись человека, как в motivation.ts;
-  // id — только когда подписи нет (обезличивание `anonymizeDeep` заменяет и то и другое)
+  // texts use the person's label, as in motivation.ts; the id only when there is no label (this text can end up in
+  // an anonymised report, and `anonymizeDeep` replaces both)
   const nameOf = (id: string): string => { const r = people.find((q) => q.id === id); return r?.label?.trim() || id; };
 
-  /** кого ждёт заявка с шага `from` к цели `to`; undefined — не ждёт никого навсегда (подвижно) */
+  /** who a request from step `from` waits for at target `to`; undefined — it never waits forever (non-blocking) */
   const needOf = (to: string, holderSkills: Record<string, number> | undefined): string[] | undefined => {
     const t = byId.get(to)?.s;
     if (t === undefined || t.inputCap === undefined) return undefined;
-    // ушедший по нетерпению освобождает место в буфере ≥ 1 (при буфере 0 — нет), как в ядре
+    // a reneging request frees a place in a buffer ≥ 1 (not in a zero buffer), as in the core
     if (patience && t.inputCap > 0) return undefined;
     if (t.staffedBy === 'pool') {
       if (t.dispatch?.mode === 'owner') return undefined;
-      if (holderSkills !== undefined && holderSkills[to] !== undefined) return undefined; // продолжит сам
-      // никто не умеет цель — ждать вечно (это ещё и ошибка L009); кругу пустое ожидание рёбер не даёт
+      if (holderSkills !== undefined && holderSkills[to] !== undefined) return undefined; // will carry on themselves
+      // nobody has the skill for the target — the wait is forever (this is also error L009); an empty wait adds no edges to a cycle
       return skilled(to).map(person);
     }
     if (rules) return undefined;
     return [own(to)];
   };
-  /** куда уходит заявка с шага: рёбра + эскалация агента шага (эскалация агента пула — ниже, только его заявки) */
+  /** where a request goes from a step: edges + the step agent's escalation (a pool agent's escalation is handled below, for its requests only) */
   const targets = (s: SandboxStation): string[] => {
     const out = s.out.filter(live).map((e) => e.to);
     const a = s.agent;
@@ -91,7 +95,7 @@ export function bufferProblems(net: SandboxNet): BufferProblem[] {
   for (const s of net.stations) {
     if (s.staffedBy === 'pool') continue;
     for (const to of targets(s)) {
-      // возврат на себя (переделка) прибор берёт сам — ядро здесь не блокирует (замок «переделка на себя»)
+      // a return to itself (rework) is taken by the server itself — the core does not block here
       if (to === s.id) continue;
       const need = needOf(to, undefined);
       if (need !== undefined) add(own(s.id), { from: s.id, to, need });
@@ -108,7 +112,7 @@ export function bufferProblems(net: SandboxNet): BufferProblem[] {
     }
   }
 
-  // наибольшая неподвижная точка: держатель остаётся, пока есть ожидание, все адресаты которого остались
+  // greatest fixed point: a holder stays while it has a wait whose every addressee stays
   const alive = new Set(waits.keys());
   const ok = (w: Wait): boolean => w.need.every((n) => alive.has(n));
   for (let changed = true; changed;) {
@@ -117,7 +121,8 @@ export function bufferProblems(net: SandboxNet): BufferProblem[] {
   }
 
   const out: BufferProblem[] = [];
-  // круги: сильно связные компоненты остатка (держатель → его адресаты по годным ожиданиям); питающие круг — не круг
+  // cycles: strongly connected components of the remainder (holder → its addressees over valid waits); holders that
+  // merely feed a cycle are not a cycle
   const adj = (h: string): string[] => [...new Set((waits.get(h) ?? []).filter(ok).flatMap((w) => w.need))];
   const order = [...alive].sort();
   const reach = (from: string): Set<string> => {
@@ -155,11 +160,11 @@ export function bufferProblems(net: SandboxNet): BufferProblem[] {
     });
   }
 
-  // L031 (Б-171): ребро пул → пул без буфера, общий человек
+  // L031: a pool → pool edge without a buffer, with a shared person
   for (const s of net.stations) {
     if (s.staffedBy !== 'pool') continue;
     const viaOut = s.out.filter(live).map((e) => e.to);
-    const tos = new Map<string, string[]>(); // цель → держатели без навыка на неё
+    const tos = new Map<string, string[]>(); // target → holders without the skill for it
     for (const r of people) {
       if (r.skills[s.id] === undefined) continue;
       const esc = poolAgentCore(r)?.escalateTo;
@@ -172,8 +177,8 @@ export function bufferProblems(net: SandboxNet): BufferProblem[] {
     for (const [to, holders] of tos) {
       const shared = people.filter((r) => r.skills[s.id] !== undefined && r.skills[to] !== undefined);
       if (shared.length === 0) continue;
-      // Б-213 (рекомендация принята по умолчанию, 23.11): только когда у общего человека есть смена (`staffing`) —
-      // без смены эффект буфера почти нулевой (сеть Б-171 без смены: ожидание на A 0,02 → 0,005), находка — шум
+      // only when the shared person has a shift (`staffing`) — without a shift the buffer effect is almost zero
+      // (reference network without a shift: wait at A 0.02 → 0.005) and the finding is noise
       const shift = shared.filter((r) => r.staffing !== undefined).map((r) => `«${nameOf(r.id)}»`);
       if (shift.length === 0) continue;
       out.push({
@@ -187,11 +192,12 @@ export function bufferProblems(net: SandboxNet): BufferProblem[] {
     }
   }
 
-  // L032 (Б-240, ревью слияния 23.11): fork, который не расщепит никогда. Ядро (Б-230) расщепляет, только если каждая
-  // ветвь без буфера (`inputCap: 0`) сразу находит исполнителя: шагу пула — своего человека (руку при многозадачности),
-  // своей станции — свой прибор. Людей (рук), умеющих хоть одну из набора таких ветвей, меньше, чем ветвей в наборе
-  // (условие Холла), или у своей станции входов ветвей больше, чем приборов по расписанию, — расклада нет никогда.
-  // Тот же расчёт, что `forkNeverSplits` ядра (детектор тупика), — по структуре, без прогона.
+  // L032: a fork that will never split. The core splits only if every branch without a buffer (`inputCap: 0`)
+  // immediately finds an executor: a pool step — its own person (a hand, under multitasking), a station with its own
+  // servers — its own server. If the people (hands) able to do at least one of a set of such branches are fewer
+  // than the branches in the set (Hall's condition), or a station receives more branch entries than it has
+  // scheduled servers, no assignment ever exists. Same calculation as the core's `forkNeverSplits` (the deadlock
+  // detector) — from the structure, without a run.
   const forkById = new Map((net.forks ?? []).map((f) => [f.id, f] as const));
   for (const f of net.forks ?? []) {
     const leaves: SandboxStation[] = [];
@@ -203,7 +209,7 @@ export function bufferProblems(net: SandboxNet): BufferProblem[] {
     };
     const seen = new Set([f.id]);
     for (const b of f.branches) walk(b, seen);
-    const zero = leaves.filter((st) => st.inputCap === 0); // «ждать своего» с конечным буфером запрещён ядром
+    const zero = leaves.filter((st) => st.inputCap === 0); // "wait for the owner" with a finite buffer is forbidden by the core
     const zp = zero.filter((st) => st.staffedBy === 'pool');
     let why: string | null = null;
     let first: SandboxStation | undefined;

@@ -1,30 +1,31 @@
 /**
- * U3-П10 (этап 13): числа в тексте и в JSON — детерминированно, без LLM.
+ * Numbers in text and in JSON — deterministic, no LLM.
  *
- * Зачем: правило «LLM не считает и не подставляет числа» держит не просьба в промпте, а сверка после LLM:
- * каждое число в собранной команде должно буквально стоять в реплике владельца (или в модели / выводе прошлого
- * шага — по ссылке), каждое число в пересказе — в JSON-выводе команды (`ask-plan.ts`, `ask-retell.ts`).
+ * Why: the rule "the LLM neither computes nor substitutes numbers" is enforced not by a request in the prompt but
+ * by a check after the LLM: every number in an assembled command must literally appear in the owner's utterance
+ * (or in the model / a previous step's output — by reference), and every number in a retelling must appear in the
+ * command's JSON output (`ask-plan.ts`, `ask-retell.ts`).
  */
 
-/** число в тексте: как написано, значение, позиция; `pct` — сразу за ним «%» */
-/** `kind`: num — обычное число; date — часть «12.11.2026»; time — часть «9:00»; glued — цифры, слитые с латиницей/буквой («R100», «3x», «40min») */
+/** a number in text: as written, value, position; `pct` — immediately followed by "%" */
+/** `kind`: num — a plain number; date — part of "12.11.2026"; time — part of "9:00"; glued — digits fused with a letter ("R100", "3x", "40min") */
 export type TextNumberKind = 'num' | 'date' | 'time' | 'glued';
 export interface TextNumber { raw: string; value: number; decimals: number; signed: boolean; pct: boolean; index: number; end: number; kind: TextNumberKind }
 
-/** режим разбора: `source` — реплика владельца как источник (слитое с буквами — не число); `strict` — текст LLM (слитое — число, если слово не идентификатор из `idents`) */
+/** parse mode: `source` — the owner's utterance as the source (digits fused with letters are not a number); `strict` — LLM text (fused digits are a number unless the word is an identifier from `idents`) */
 export interface ExtractOpts { strict?: boolean; idents?: ReadonlySet<string> }
 
-/** пробелы-разделители тысяч: обычный, неразрывный (0xA0), узкий неразрывный (0x202F) — кодами, не литералом */
+/** thousands-separator spaces: regular, non-breaking (0xA0), narrow non-breaking (0x202F) — by code, not as literals */
 const SP = ' ' + String.fromCharCode(0xa0) + String.fromCharCode(0x202f);
 const NUM_RE = new RegExp(`(\\d{1,3}(?:[${SP}]\\d{3})+(?!\\d)|\\d+)(?:[.,](\\d+))?`, 'gu');
 const SP_RE = new RegExp(`[${SP}]`, 'gu');
 const PCT_RE = new RegExp(`^[${SP}]?%`, 'u');
 
 /**
- * Числа в тексте. Не число: цифры внутри идентификатора (`mech3`, `L005` — слева буква/цифра/подчёркивание).
- * Минус — знак, только если перед ним не цифра/буква (`12–21` — диапазон: 12 и 21, оба положительные).
- * Разделитель тысяч — пробел (в т. ч. неразрывный) и ровно 3 цифры (`1 200`); дробь — точка или запятая;
- * `12.11.2026` — три целых, не дробь.
+ * Numbers in text. Not a number: digits inside an identifier (`mech3`, `L005` — a letter/digit/underscore on the left).
+ * A minus is a sign only if not preceded by a digit/letter (`12–21` is a range: 12 and 21, both positive).
+ * Thousands separator — a space (incl. non-breaking) followed by exactly 3 digits (`1 200`); decimal mark — dot or
+ * comma; `12.11.2026` is three integers, not a decimal.
  */
 export function extractNumbers(text: string, opts: ExtractOpts = {}): TextNumber[] {
   const out: TextNumber[] = [];
@@ -42,14 +43,14 @@ export function extractNumbers(text: string, opts: ExtractOpts = {}): TextNumber
     const gluedLeft = /[\p{L}\p{N}_]/u.test(prev);
     const gluedRight = /^[A-Za-z_]/.test(text.slice(start + m[0].length, start + m[0].length + 1));
     if (gluedLeft || gluedRight) {
-      // хвост идентификатора (`mech3`, `L005`) или слитое с латиницей (`3x`, `40min`, `R100`)
+      // tail of an identifier (`mech3`, `L005`) or digits fused with Latin letters (`3x`, `40min`, `R100`)
       if (!opts.strict || /^[\p{N}]/u.test(prev) || /^[pP]\d{1,3}$/.test(word()) || (opts.idents?.has(word()) ?? false)) { if (gluedLeft) continue; else { re.lastIndex = start + m[0].length; continue; } }
       const digits = m[0].replace(SP_RE, '').replace(',', '.');
       const v = Number(digits);
       if (Number.isFinite(v)) out.push({ raw: m[0], value: v, decimals: m[2]?.length ?? 0, signed: false, pct: false, index: start, end: start + m[0].length, kind: 'glued' });
       continue;
     }
-    // дата / версия «12.11.2026»: каждая группа — отдельное целое
+    // date / version "12.11.2026": each group is a separate integer
     const dotted = /^\d+(?:\.\d+){2,}/.exec(text.slice(start));
     if (dotted) {
       let p = start;
@@ -63,7 +64,7 @@ export function extractNumbers(text: string, opts: ExtractOpts = {}): TextNumber
     const intPart = m[1]!;
     const frac = m[2];
     const end = start + m[0].length;
-    // время «9:00»: и часы, и минуты — части времени, не самостоятельные числа
+    // time "9:00": both hours and minutes are parts of a time, not standalone numbers
     const isTime = prev === ':' || (/^:\d\d/.test(text.slice(start + intPart.length, start + intPart.length + 3)) && frac === undefined);
     let signed = false;
     let s = start;
@@ -78,7 +79,7 @@ export function extractNumbers(text: string, opts: ExtractOpts = {}): TextNumber
   return out;
 }
 
-/** значение строки-аргумента как числа (точка или запятая; знак); не число — null */
+/** value of an argument string as a number (dot or comma; sign); not a number — null */
 export function parseArgNumber(s: string): number | null {
   const t = s.trim().replace('−', '-').replace(',', '.');
   if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
@@ -88,11 +89,11 @@ export function parseArgNumber(s: string): number | null {
 
 export const sameNumber = (a: number, b: number): boolean => a === b || Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b));
 
-/** лист JSON-документа: путь `a.b[2].c`, родитель и ключ (для поиска интервала рядом) */
+/** leaf of a JSON document: path `a.b[2].c`, parent and key (to look for an interval next to it) */
 export interface JsonLeaf { path: string; value: number; parent: Record<string, unknown> | unknown[]; key: string | number }
 export interface JsonTextLeaf { path: string; text: string }
 
-/** все числовые листы и все строки (строки — отдельно: числа в готовом тексте вывода, `markdown` отчёта и т. п.) */
+/** all numeric leaves and all strings (strings separately: numbers inside ready-made output text, a report's `markdown`, etc.) */
 export function jsonLeaves(doc: unknown): { nums: JsonLeaf[]; texts: JsonTextLeaf[] } {
   const nums: JsonLeaf[] = [];
   const texts: JsonTextLeaf[] = [];
@@ -114,7 +115,7 @@ export function jsonLeaves(doc: unknown): { nums: JsonLeaf[]; texts: JsonTextLea
 const PATH_RE = /^[\p{L}\p{N}_$-]+(?:\.[\p{L}\p{N}_$-]+|\[\d+\])*$/u;
 export const isJsonPath = (p: string): boolean => PATH_RE.test(p);
 
-/** значение по пути `a.b[2].c` (тот же синтаксис, что `jsonLeaves`); нет пути — undefined */
+/** value at path `a.b[2].c` (same syntax as `jsonLeaves`); no such path — undefined */
 export function getPath(doc: unknown, path: string): unknown {
   if (!PATH_RE.test(path)) return undefined;
   let cur: unknown = doc;
@@ -131,7 +132,7 @@ export function getPath(doc: unknown, path: string): unknown {
   return cur;
 }
 
-/** лист по пути — с родителем (для интервала); не число — null */
+/** leaf at a path — with its parent (for the interval); not a number — null */
 export function leafAt(doc: unknown, path: string): JsonLeaf | null {
   const v = getPath(doc, path);
   if (typeof v !== 'number' || !Number.isFinite(v)) return null;
@@ -143,7 +144,7 @@ export function leafAt(doc: unknown, path: string): JsonLeaf | null {
   return { path, value: v, parent: parent as Record<string, unknown>, key };
 }
 
-/** интервал рядом с числом в выводе: `{lo, hi}` или полуширина `±` */
+/** interval next to a number in the output: `{lo, hi}` or a half-width `±` */
 export type Interval = { lo: number; hi: number } | { pm: number; se?: boolean };
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -156,13 +157,13 @@ const ciObj = (v: unknown): { lo: number; hi: number } | null => {
   return null;
 };
 
-/** ключи, которые САМИ — границы интервала (их цитировать можно без пары) */
+/** keys that are THEMSELVES interval bounds (they may be quoted without their pair) */
 const BOUND_KEY = /^(lo|hi|ciLo|ciHi|low|high|hw)$|(Lo|Hi|Se|Hw|HalfWidth)$/;
 
 /**
- * Соглашения вывода ops об интервалах (contract/output.schema.json, кейсы docs/cases/*\/out):
- * `<x>Ci: {lo,hi}` (departments), `diff` + `ciLo/ciHi` (compare), `<x>Lo/<x>Hi`, `<x>Se` / `<x>Hw` — полуширина,
- * у `value`/`mean`/`estimate` — соседние `lo/hi`, `ci` или `hw`.
+ * Interval conventions of ops output (contract/output.schema.json, cases in docs/cases/*\/out):
+ * `<x>Ci: {lo,hi}` (departments), `diff` + `ciLo/ciHi` (compare), `<x>Lo/<x>Hi`, `<x>Se` / `<x>Hw` — half-width;
+ * for `value`/`mean`/`estimate` — sibling `lo/hi`, `ci` or `hw`.
  */
 export function intervalOf(leaf: JsonLeaf): Interval | null {
   if (Array.isArray(leaf.parent) || typeof leaf.key !== 'string') return null;
@@ -173,18 +174,18 @@ export function intervalOf(leaf: JsonLeaf): Interval | null {
   if (ci) return ci;
   if (num(p[`${k}Lo`]) && num(p[`${k}Hi`])) return { lo: p[`${k}Lo`] as number, hi: p[`${k}Hi`] as number };
   if (k === 'diff' && num(p['ciLo']) && num(p['ciHi'])) return { lo: p['ciLo'], hi: p['ciHi'] };
-  if (num(p[`${k}Se`])) return { pm: p[`${k}Se`] as number, se: true }; // стандартная ошибка — не 95 % полуширина, так и подписывается
+  if (num(p[`${k}Se`])) return { pm: p[`${k}Se`] as number, se: true }; // a standard error is not a 95% half-width, and it is labelled as such
   for (const pm of [`${k}Hw`, `${k}HalfWidth`]) if (num(p[pm])) return { pm: p[pm] as number };
   if (k === 'value' || k === 'mean' || k === 'estimate') {
     if (num(p['lo']) && num(p['hi'])) return { lo: p['lo'], hi: p['hi'] };
     if (num(p['hw'])) return { pm: p['hw'] };
   }
-  const c = ciObj(p['ci']); // `coverage` + `ci` и т. п.: общий интервал объекта — у любого его числа, кроме счётчиков
+  const c = ciObj(p['ci']); // `coverage` + `ci` and the like: the object's shared interval applies to any of its numbers except counters
   if (c && !/^(n|count|reps|replications|hits|total|windows)$/.test(k)) return c;
   return null;
 }
 
-/** граница интервала (`lo`/`hi`, `ciLo`/`ciHi`, `<x>Lo`/`<x>Hi`) → значение парной границы; не граница — null */
+/** interval bound (`lo`/`hi`, `ciLo`/`ciHi`, `<x>Lo`/`<x>Hi`) → value of the paired bound; not a bound — null */
 export function boundPartner(leaf: JsonLeaf): number | null {
   if (Array.isArray(leaf.parent) || typeof leaf.key !== 'string') return null;
   const p = leaf.parent;
@@ -195,22 +196,22 @@ export function boundPartner(leaf: JsonLeaf): number | null {
 }
 
 /**
- * Записанное число соответствует значению вывода, если это его округление до написанных знаков
- * (`61,99` ← 61.988…), знак — буквально (без минуса — только неотрицательное: «−2,08» ← −2.08, но «2,08» ← −2.08 — нет),
- * у «N %» — ещё и доля ×100 (`17 %` ← 0.1702).
+ * A written number matches an output value if it is that value rounded to the written precision
+ * (`61,99` ← 61.988…); the sign is literal (without a minus — non-negative only: "−2,08" ← −2.08, but "2,08" ← −2.08
+ * does not match); for "N %" a ×100 share also matches (`17 %` ← 0.1702).
  */
 export function writtenMatches(t: Pick<TextNumber, 'value' | 'decimals' | 'signed' | 'pct'>, v: number): boolean {
   const tol = 0.5 * 10 ** -t.decimals + 1e-9;
   const cands = t.pct ? [v, v * 100] : [v];
   for (const c of cands) {
-    // без явного минуса — только неотрицательное значение: «выросло на 2,08» при −2,08 не пройдёт (направление не перевернуть)
+    // without an explicit minus — non-negative values only: "grew by 2.08" will not pass for −2.08 (the direction cannot be flipped)
     if (!t.signed && c < -tol) continue;
     if (Math.abs(c - t.value) <= tol) return true;
   }
   return false;
 }
 
-/** формат числа для пересказа: детерминированно, по-русски (запятая, минус «−»), ≈ 3 значащие цифры */
+/** number format for the retelling: deterministic, Russian style (decimal comma, minus "−"), ≈ 3 significant digits */
 export function fmtNumber(v: number): string {
   const a = Math.abs(v);
   const d = a >= 100 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : a === 0 ? 0 : Math.min(6, 2 - Math.floor(Math.log10(a)));
@@ -219,9 +220,10 @@ export function fmtNumber(v: number): string {
 }
 
 /**
- * Числа, которые `extractNumbers` не видит: словами-множителями и долями («вдвое», «на треть», «в три раза»,
- * «половина»), цифрами не-ASCII («３０», «٣», «½»). В тексте LLM это — посчитанное или подставленное число,
- * сверить с выводом нельзя → текст отклоняется. Порядковые («третий курьер») — не числа.
+ * Numbers that `extractNumbers` does not see: multiplier and fraction words ("вдвое" — twice, "на треть" — by a
+ * third, "в три раза" — threefold, "половина" — half) and non-ASCII digits ("３０", "٣", "½"). In LLM text these
+ * are a computed or substituted number that cannot be checked against the output → the text is rejected.
+ * Ordinals ("третий курьер" — the third courier) are not numbers.
  */
 const NUMBER_WORDS = /(?<![\p{L}])(вдвое|втрое|вчетверо|впятеро|вшестеро|вдесятеро|полтора|полторы|половин\p{L}*|трет(?:ь|и|ью)|четверт(?:ь|и|ью)|(?:в|на)\s+(?:два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|сто)\s+раз\p{L}*|(?:одн[аиу]|две|три|четыре|пять)\s+(?:трет\p{L}*|четверт\p{L}*|пят\p{L}*|десят\p{L}*))(?![\p{L}])/giu;
 export function hiddenNumbers(text: string): string[] {

@@ -1,17 +1,18 @@
 /**
- * ПРОВЕРКА МОДЕЛИ НА ПРОШЛОМ (backtest). Калибровка подгоняет пару чисел; этот модуль отвечает на
- * вопрос раньше — «модель вообще похожа на этот бизнес?». Журнал за период даёт НАБЛЮДЁННОЕ, модель,
- * прогнанная на том же окне, — ПРЕДСКАЗАННОЕ; по каждому показателю — вердикт, в конце — доля совпавших.
+ * CHECKING THE MODEL AGAINST THE PAST (backtest). Calibration fits a couple of numbers; this module answers an
+ * earlier question — "does the model resemble this business at all?". A log for a period gives the OBSERVED,
+ * the model run over the same window gives the PREDICTED; each indicator gets a verdict, and the share of
+ * matches comes at the end.
  *
- * Показатели (из журнала кодом, не «на глаз»):
- *  - время прохода заявки (первое поступление → последнее завершение): p50, p95 — общее и по классам;
- *  - ожидание на шаге (взято в работу − поступило) и работа (завершено − взято), среднее по шагу;
- *  - поток: завершённых заявок в неделю.
- * Совпадение — |модель − журнал| ≤ max(допуск × |журнал|, ½ ширины 95% ДИ модели) (допуск 15% —
- * разброс, ниже которого фаундеру разница не меняет решения; задаётся). Заявки, не завершённые в окне,
- * в время прохода не входят (иначе хвост занижен) — их число названо.
- * Чего проверка НЕ доказывает: совпадение на прошлом не гарантирует прогноз изменений — только то,
- * что модель воспроизводит то, что уже было.
+ * Indicators (computed from the log by code, not by eye):
+ *  - request lead time (first arrival → last completion): p50, p95 — overall and per class;
+ *  - wait at a step (taken into work − arrived) and work (completed − taken), mean per step;
+ *  - throughput: completed requests per week.
+ * A match is |model − log| ≤ max(tolerance × |log|, ½ the width of the model's 95% CI) (tolerance 15% — a spread
+ * below which the difference does not change a founder's decision; configurable). Requests not completed within
+ * the window are excluded from lead time (otherwise the tail is understated) — their count is reported.
+ * What the check does NOT prove: a match on the past does not guarantee a forecast of changes — only that the
+ * model reproduces what has already happened.
  */
 import { confidenceIntervalT, quantileUnsorted } from '@ops/analytic';
 import type { RunResult } from '@ops/core';
@@ -20,17 +21,17 @@ import type { SandboxNet } from './sandbox.js';
 
 export interface BacktestRow {
   metric: string;
-  /** наблюдений журнала меньше MIN_OBS — строка показана, но в счёт «похоже» не идёт */
+  /** fewer than MIN_OBS log observations — the row is shown but does not count towards the match score */
   lowN?: boolean;
-  /** что это — для человека */
+  /** what it is — for a human */
   label: string;
   log: number;
-  /** число наблюдений журнала, на которых построено значение */
+  /** number of log observations the value is built on */
   n: number;
   model: number;
   lo: number;
   hi: number;
-  /** (модель / журнал − 1), % */
+  /** (model / log − 1), % */
   diffPct: number;
   match: boolean;
 }
@@ -39,10 +40,10 @@ export interface BacktestReport {
   rows: BacktestRow[];
   matched: number;
   total: number;
-  /** доля совпавших показателей — «похоже / не похоже» */
+  /** share of matching indicators — "resembles / does not resemble" */
   score: number;
   verdict: 'похоже' | 'частично' | 'не похоже' | 'нечего сверять';
-  /** заявки без завершения в окне — не в времени прохода */
+  /** requests not completed within the window — excluded from lead time */
   incompleteCases: number;
   notes: string[];
   tolPct: number;
@@ -50,7 +51,7 @@ export interface BacktestReport {
 
 interface CaseObs { id: string; t0: number; t1: number; cls?: string; complete: boolean }
 
-/** Заявки журнала: начало, конец, класс, завершена ли (все шаги закрыты). */
+/** Requests in the log: start, end, class, whether completed (all steps closed). */
 export function casesOf(records: readonly LogRecord[]): CaseObs[] {
   const m = new Map<string, CaseObs>();
   records.forEach((r, i) => {
@@ -78,12 +79,12 @@ const band = (xs: number[]) => {
 };
 
 export const MIN_OBS = 20;
-/** меньше репликаций — 95% ДИ модели слишком широк для сверки */
+/** with fewer replications the model's 95% CI is too wide for the comparison */
 export const MIN_REPS = 5;
 
 /**
- * Сравнить журнал с прогоном модели на том же окне. `unitSec` — секунд в единице модели (часы — 3600).
- * Модель обязана быть прогнана с тем же составом шагов (id станций = названия этапов журнала).
+ * Compares the log with a model run over the same window. `unitSec` — seconds per model unit (hours — 3600).
+ * The model must be run with the same set of steps (station ids = stage names in the log).
  */
 export function backtest(net: SandboxNet, records: readonly LogRecord[], reps: readonly RunResult[], opts: { unitSec: number; windowLen: number; tolPct?: number }): BacktestReport {
   const tol = (opts.tolPct ?? 15) / 100;
@@ -94,8 +95,8 @@ export function backtest(net: SandboxNet, records: readonly LogRecord[], reps: r
     if (!Number.isFinite(log) || n === 0) return;
     const b = band(modelXs);
     if (!Number.isFinite(b.mean)) { notes.push(`${label}: в модели нет этого показателя — не сравнивается`); return; }
-    // ревью П1 (MED): при R < 5 t-интервал так широк (R = 2: ×12,7), что «совпало» почти гарантировано —
-    // тогда совпадение только по допуску
+    // at R < 5 the t-interval is so wide (R = 2: ×12.7) that a "match" is almost guaranteed —
+    // in that case only the tolerance counts
     const half = Number.isFinite(b.hi) && reps.length >= MIN_REPS ? (b.hi - b.lo) / 2 : 0;
     const match = Math.abs(b.mean - log) <= Math.max(tol * Math.abs(log), half);
     const lowN = n < MIN_OBS;
@@ -104,11 +105,11 @@ export function backtest(net: SandboxNet, records: readonly LogRecord[], reps: r
   };
 
   if (reps.length < MIN_REPS) notes.push(`репликаций ${reps.length} < ${MIN_REPS}: ДИ модели не используется, совпадение — только по допуску ${opts.tolPct ?? 15}%`);
-  // ревью П1 (MED): без номера заявки шаги одной заявки не связать — время прохода и поток были бы ложью
+  // without a request id the steps of one request cannot be linked — lead time and throughput would be a lie
   const withId = records.some((r) => r.id !== undefined);
   if (!withId) notes.push('в журнале нет номера заявки — время прохода и поток не сверяются (каждая строка выглядела бы заявкой)');
   notes.push('журнал начинается без прогрева и обрезан справа: при сильной загрузке его ожидание в начале и p95 могут быть занижены относительно модели');
-  // 1. время прохода: общее и по классам (только завершённые заявки)
+  // 1. lead time: overall and per class (completed requests only)
   const cases = withId ? casesOf(records) : [];
   const done = cases.filter((c) => c.complete && Number.isFinite(c.t1));
   const incomplete = cases.length - done.length;
@@ -124,7 +125,7 @@ export function backtest(net: SandboxNet, records: readonly LogRecord[], reps: r
     push(`${k}.leadP95`, `время прохода класса «${k}», p95`, quantileUnsorted(xs, 0.95), xs.length, modelK);
   }
 
-  // 2. шаги: ожидание и работа
+  // 2. steps: wait and work
   const ids = new Set(net.stations.map((s) => s.id));
   const steps = [...new Set(records.map((r) => r.node))];
   for (const s of steps) {
@@ -135,16 +136,16 @@ export function backtest(net: SandboxNet, records: readonly LogRecord[], reps: r
       reps.map((r) => r.stations.find((x) => x.id === s)?.Wq ?? NaN));
     const work = rs.filter((r) => r.end !== undefined).map((r) => (r.end! - r.start!) / u);
     const st = net.stations.find((x) => x.id === s)!;
-    // ревью П1 (MED): у модели «работа» — параметр; при людях пула (скорость, многозадачность) или своём
-    // времени класса фактическая работа другая — сверка условна
+    // in the model "work" is a parameter; with pool people (speed, multitasking) or a class-specific time the
+    // actual work differs — the comparison is conditional
     if (st.staffedBy === 'pool' || (net.source.classes ?? []).some((c) => c.serviceMean !== undefined)) {
       notes.push(`работа на шаге «${s}»: у модели это заданный параметр, а шаг ведут люди пула или у класса своё время — сверка условна`);
     }
-    // время работы у модели — заданный параметр (одинаков во всех репликациях): ДИ нет, сверка по допуску
+    // work time in the model is a configured parameter (the same in every replication): no CI, compared by tolerance
     push(`${s}.service`, `работа на шаге «${s}», среднее`, work.length > 0 ? work.reduce((a, b) => a + b, 0) / work.length : NaN, work.length, reps.map(() => st.serviceMean));
   }
 
-  // 3. поток: завершённых заявок в неделю
+  // 3. throughput: completed requests per week
   const span = (Math.max(...records.map((r) => r.end ?? r.arrival)) - Math.min(...records.map((r) => r.arrival))) / u;
   const perWeekUnits = 168 * 3600 / u;
   if (span > 0 && withId) push('throughput', 'завершённых заявок в неделю', done.length / span * perWeekUnits, done.length, reps.map((r) => r.throughput * perWeekUnits));
@@ -152,14 +153,14 @@ export function backtest(net: SandboxNet, records: readonly LogRecord[], reps: r
   const counted = rows.filter((r) => !r.lowN);
   const matched = counted.filter((r) => r.match).length;
   const score = counted.length > 0 ? matched / counted.length : NaN;
-  // ревью П1 (MED): пустой счёт — не «не похоже», а «нечего сверять»
+  // an empty score is not "does not resemble" but "nothing to compare"
   const verdict = counted.length === 0 ? 'нечего сверять' : score >= 0.8 ? 'похоже' : score >= 0.5 ? 'частично' : 'не похоже';
   return { rows, matched, total: counted.length, score, verdict, incompleteCases: incomplete, notes, tolPct: tol * 100 };
 }
 
 /**
- * Журнал событий МОДЕЛИ (`telemetry.eventLog`) → записи журнала в формате разбора (секунды).
- * Эталон для проверки на прошлом и черновика схемы: журнал с известной истиной.
+ * The MODEL's event log (`telemetry.eventLog`) → log records in the parser's format (seconds).
+ * A reference for backtesting and for drafting a schema: a log with a known truth.
  */
 export function modelLogRecords(rep: RunResult, unitSec: number): LogRecord[] {
   return (rep.eventLog ?? []).map((e) => ({
@@ -169,14 +170,15 @@ export function modelLogRecords(rep: RunResult, unitSec: number): LogRecord[] {
   }));
 }
 
-/** Б-277: заголовок колонки «визит не закончен к концу окна» (разбор журнала её не привязывает — показывает как есть) */
+/** header of the "visit not finished by the end of the window" column (the log parser does not bind it — shows it as is) */
 export const OPEN_AT_END_COLUMN = 'незаконченный к концу окна';
 
 /**
- * Журнал модели → CSV в формате, который читает разбор журнала (время — числами в единицах модели).
- * Б-277: `full` — ещё исполнитель пула (`by`, Б-177) и визиты, НЕ законченные к концу окна (`eventLogOpen`, Б-176):
- * у них пусто «завершено» (и «взято в работу», если не начат) — разбор читает их как цензурированные справа.
- * Без `full` — прежний формат бит-в-бит (эталоны проверки на прошлом и разбора).
+ * Model log → CSV in the format the log parser reads (times as numbers in model units).
+ * `full` additionally writes the pool executor (`by`) and visits NOT finished by the end of the window
+ * (`eventLogOpen`): their "completed" is empty (and "taken into work" too, if not started) — the parser reads
+ * them as right-censored. Without `full` the format is bit-for-bit the previous one (backtest and parser
+ * references depend on it).
  */
 export function modelLogCsv(rep: RunResult, opts: { full?: boolean } = {}): string {
   if (opts.full !== true) {
@@ -190,14 +192,15 @@ export function modelLogCsv(rep: RunResult, opts: { full?: boolean } = {}): stri
   return rows.join('\n') + '\n';
 }
 
-/** Б-304: заголовок колонки номера повтора в журнале всех повторов */
+/** header of the replication number column in the all-replications log */
 export const REP_COLUMN = 'повтор';
 
 /**
- * Б-304: журнал модели ВСЕХ повторов прогона — строки `modelLogCsv(…, { full: true })` каждого повтора, первой колонкой
- * номер повтора (с 1). Номера заявок у повторов свои (у каждого с нуля) — заявку различает пара «повтор, заявка».
- * Для разбора (`ops log` / `ops backtest`) — журнал одного повтора: повторы идут параллельно, а не друг за другом,
- * и склейка в один журнал дала бы поток в R раз гуще.
+ * Model log of ALL replications of a run — the `modelLogCsv(…, { full: true })` rows of each replication, with the
+ * replication number (from 1) as the first column. Request ids are per replication (each starts from zero) — a
+ * request is identified by the pair (replication, request). For parsing (`ops log` / `ops backtest`) use the log
+ * of a single replication: replications run in parallel, not one after another, and gluing them into one log
+ * would make the flow R times denser.
  */
 export function modelLogCsvReps(reps: readonly RunResult[]): string {
   const rows: string[] = [];

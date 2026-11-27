@@ -1,16 +1,16 @@
 /**
- * U3-П10 (этап 13): ДЕТЕРМИНИРОВАННЫЙ валидатор плана, который LLM собрала из реплики владельца.
+ * DETERMINISTIC validator of the plan the LLM assembled from the owner's utterance.
  *
- * LLM отдаёт JSON-план (формат — `ASK_PLAN_FORMAT`); здесь, без LLM, проверяется:
- *   1. команда и флаги — только из белого списка (`ask-catalog.ts`), неизвестное — ОТКАЗ всего плана;
- *   2. каждое число в аргументах — со ссылкой на источник, и источник проверяется буквально:
- *      `utterance` — число стоит в реплике владельца (или в его ответе на вопрос),
- *      `model` — по пути в файле модели лежит ровно это число,
- *      `output` — по пути в выводе прошлого шага (сверяется перед запуском шага, `checkDeferred`);
- *      нет источника / не сошлось — число НЕ подставляется: флаг снимается, владельцу — вопрос;
- *   3. id шагов и рычагов — только из модели; файлы — только данные владельцем или сделанные прошлым шагом;
- *   4. пути вывода (`--out` и т. п.) назначает исполнитель — флаг вывода от LLM = отказ.
- * Тексты LLM (вопросы, причина отказа) показываются владельцу, только если в них нет чисел не из реплики.
+ * The LLM returns a JSON plan (format — `ASK_PLAN_FORMAT`); here, without the LLM, we check that:
+ *   1. the command and flags come only from the allowlist (`ask-catalog.ts`); anything unknown REJECTS the whole plan;
+ *   2. every number in the arguments carries a source reference, and the source is checked literally:
+ *      `utterance` — the number appears in the owner's utterance (or in their answer to a question),
+ *      `model` — exactly this number sits at the given path in the model file,
+ *      `output` — at the given path in a previous step's output (checked just before the step runs, `checkDeferred`);
+ *      no source / no match — the number is NOT substituted: the flag is dropped and the owner gets a question;
+ *   3. step and lever ids come only from the model; files — only those given by the owner or produced by a previous step;
+ *   4. output paths (`--out` etc.) are assigned by the executor — an output flag from the LLM is a rejection.
+ * LLM texts (questions, refusal reason) are shown to the owner only if they contain no numbers absent from the utterance.
  */
 import { ASK_CATALOG, ASK_MAX_STEPS, type AskCommandSpec, type AskFlagSpec } from './ask-catalog.js';
 import { extractNumbers, getPath, hiddenNumbers, isJsonPath, parseArgNumber, sameNumber, type TextNumber } from './ask-numbers.js';
@@ -26,28 +26,28 @@ export const ASK_PLAN_FORMAT = `{
   "refuse": "<почему ни одна команда не отвечает на вопрос>"
 }`;
 
-/** источник числа в аргументе */
+/** source of a number in an argument */
 export type AskSource = { kind: 'utterance'; raw: string } | { kind: 'model'; path: string } | { kind: 'output'; step: number; path: string };
 
 export interface AskFile { id: string; path: string; label: string }
 
-/** ответ владельца: строка (`--answer`, годен для любого флага — как реплика) или ответ на вопрос о конкретном флаге */
+/** the owner's answer: a string (`--answer`, valid for any flag — like the utterance) or an answer to a question about a specific flag */
 export type AskAnswer = string | { text: string; flag: string };
 const answerText = (a: AskAnswer): string => typeof a === 'string' ? a : a.text;
-/** тексты-источники чисел для флага: реплика, свободные ответы и ответы именно на вопрос об этом флаге */
+/** source texts of numbers for a flag: the utterance, free-form answers and answers to the question about this very flag */
 function sourceTexts(ctx: Pick<AskContext, 'utterance' | 'answers'>, flag?: string): string[] {
   return [ctx.utterance, ...(ctx.answers ?? []).filter((a) => typeof a === 'string' || flag === undefined || a.flag === flag).map(answerText)];
 }
-/** числа-источники: только самостоятельные (не части даты/времени, не хвосты идентификаторов) */
+/** source numbers: standalone ones only (not parts of a date/time, not identifier tails) */
 const sourceNumbers = (texts: readonly string[]): TextNumber[] => texts.flatMap((t) => extractNumbers(t)).filter((n) => n.kind === 'num');
 
 export interface AskContext {
   utterance: string;
-  /** ответы владельца на вопросы (тоже буквальный источник чисел) */
+  /** the owner's answers to questions (also a literal source of numbers) */
   answers?: readonly AskAnswer[];
-  /** файлы, данные владельцем: `@model` — модель, `@f1…` — прочие */
+  /** files given by the owner: `@model` — the model, `@f1…` — the others */
   files: readonly AskFile[];
-  /** разобранная модель (для `from.model` и id шагов/рычагов); нет модели — пусто */
+  /** the parsed model (for `from.model` and step/lever ids); no model — empty */
   model?: unknown;
   stations?: readonly string[];
   levers?: readonly string[];
@@ -61,36 +61,36 @@ export interface PlanCheck {
   status: 'ok' | 'needs-answer' | 'rejected';
   steps: PlanStep[];
   questions: AskQuestion[];
-  /** причины отказа (неизвестная команда/флаг, битый JSON, недопустимый файл…) */
+  /** rejection reasons (unknown command/flag, broken JSON, disallowed file…) */
   rejections: string[];
-  /** заметки о снятом: «число 30 у --R не из реплики — снято» */
+  /** notes about what was dropped, e.g. "number 30 for --R is not from the utterance — dropped" */
   notes: string[];
 }
 
 const FILE_REF = /^@(model|f\d+|s\d+)$/;
-/** флаги вывода у всех команд — их назначает исполнитель */
+/** output flags of all commands — assigned by the executor */
 const OUTPUT_FLAGS = new Set(['--out', '--net-out', '--variant-out', '--events-out', '--fit-out', '--plot', '--md', '--html', '--write']);
 
-/** JSON из ответа LLM: весь текст или первый {…} блок (LLM любит обёртку ```json) */
+/** JSON from the LLM answer: the whole text or the first {…} block (LLMs like to wrap it in ```json) */
 export function parsePlanJson(text: string): unknown {
   const t = text.trim();
-  try { return JSON.parse(t) as unknown; } catch { /* дальше */ }
+  try { return JSON.parse(t) as unknown; } catch { /* fall through */ }
   const a = t.indexOf('{');
   const b = t.lastIndexOf('}');
-  if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)) as unknown; } catch { /* нет */ } }
+  if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)) as unknown; } catch { /* none */ } }
   return undefined;
 }
 
-/** числа реплики и ответов владельца — буквальный источник */
+/** numbers from the utterance and the owner's answers — the literal source */
 export function utteranceNumbers(ctx: Pick<AskContext, 'utterance' | 'answers'>): number[] {
   return sourceNumbers(sourceTexts(ctx)).map((n) => n.value);
 }
 
-/** текст LLM без чисел не из реплики — можно показать; иначе null */
+/** LLM text without numbers absent from the utterance — safe to show; otherwise null */
 export function cleanText(s: unknown, ctx: AskContext): string | null {
   if (typeof s !== 'string' || s.trim() === '') return null;
   const ok = utteranceNumbers(ctx);
-  if (hiddenNumbers(s).length > 0) return null; // «вдвое», «３０» — число, которое не сверить
+  if (hiddenNumbers(s).length > 0) return null; // "вдвое" (twice), "３０" — a number that cannot be checked
   return extractNumbers(s, { strict: true }).every((n) => ok.some((v) => sameNumber(Math.abs(v), Math.abs(n.value)))) ? s.trim() : null;
 }
 
@@ -106,11 +106,11 @@ function fileRefError(ref: unknown, ctx: AskContext, stepN: number, steps: reado
   return ctx.files.some((f) => f.id === ref) ? null : `${ref}: такого файла владелец не давал`;
 }
 
-/** проверка числа с источником; null — принято, строка — почему снято */
+/** checks a number with its source; null — accepted, a string — why it was dropped */
 function numberProblem(v: number, from: unknown, ctx: AskContext, stepN: number, steps: readonly PlanStep[], flag: string): { source?: AskSource; problem?: string } {
   const f = (from ?? { kind: 'utterance' }) as Record<string, unknown>;
   if (f['kind'] === 'utterance') {
-    const hit = sourceNumbers(sourceTexts(ctx, flag)).find((n) => sameNumber(n.value, v)); // знак — тоже буквально: «5» не даёт «−5»
+    const hit = sourceNumbers(sourceTexts(ctx, flag)).find((n) => sameNumber(n.value, v)); // the sign is literal too: "5" does not yield "−5"
     return hit ? { source: { kind: 'utterance', raw: hit.raw } } : { problem: 'в вашей реплике этого числа нет' };
   }
   if (f['kind'] === 'model') {
@@ -125,7 +125,7 @@ function numberProblem(v: number, from: unknown, ctx: AskContext, stepN: number,
     const path = f['path'];
     if (typeof k !== 'number' || !Number.isInteger(k) || k < 1 || k >= stepN || !steps.some((s) => s.n === k)) return { problem: `ссылка на вывод шага ${String(k)} — такого шага до этого нет` };
     if (typeof path !== 'string' || !isJsonPath(path)) return { problem: 'ссылка на вывод без пути' };
-    return { source: { kind: 'output', step: k, path } }; // значение сверит checkDeferred перед запуском
+    return { source: { kind: 'output', step: k, path } }; // the value is checked by checkDeferred before the step runs
   }
   return { problem: 'источник числа не указан или неизвестен' };
 }
@@ -147,19 +147,19 @@ function checkValue(flag: string, spec: AskFlagSpec, raw: Record<string, unknown
     const e = fileRefError(s, ctx, stepN, steps);
     return e === null ? { ok: { flag, value: s } } : { reject: `${flag}: ${e}` };
   }
-  // int / num — только с источником
+  // int / num — only with a source
   const v = parseArgNumber(s);
   const ask = (why: string) => ({ question: `Шаг ${stepN}, ${flag} (${spec.what}): какое значение? Я не подставляю число сам — ${why}.`, note: `${flag} ${s} снят: ${why}` });
   if (v === null) return ask(`«${s}» — не число`);
   if (spec.kind === 'int' && !Number.isInteger(v)) return ask(`нужно целое, а «${s}» — нет`);
   const r = numberProblem(v, raw['from'], ctx, stepN, steps, flag);
   if (r.problem !== undefined) return ask(r.problem);
-  return { ok: { flag, value: String(v), source: r.source! } }; // каноническая запись: «007» → «7»
+  return { ok: { flag, value: String(v), source: r.source! } }; // canonical form: "007" → "7"
 }
 
 /**
- * Проверить план LLM. `dryParse` — настоящий разбор аргументов команды (хаб / свой у команды): argv с файлами-заглушками;
- * вернул ошибку — отказ шага с её текстом (белый список ⊂ того, что команда реально примет).
+ * Checks the LLM plan. `dryParse` is the command's real argument parser (the hub's / the command's own): argv with
+ * stub files; if it returns an error, the step is rejected with that text (the allowlist ⊂ what the command really accepts).
  */
 export function checkPlan(llmText: string, ctx: AskContext, dryParse?: (step: PlanStep) => string | null): PlanCheck {
   const res: PlanCheck = { status: 'ok', steps: [], questions: [], rejections: [], notes: [] };
@@ -171,7 +171,7 @@ export function checkPlan(llmText: string, ctx: AskContext, dryParse?: (step: Pl
     res.questions.push({ step: 0, text: t ?? 'LLM задала вопрос с числом не из вашей реплики — вопрос скрыт; уточните реплику.' });
   }
   const steps = p['steps'];
-  if (p['refuse'] !== undefined) { // отказ LLM вместе с шагами — тоже отказ: план, в котором LLM сама не уверена, не выполняется
+  if (p['refuse'] !== undefined) { // an LLM refusal alongside steps is still a refusal: a plan the LLM itself is unsure about is not executed
     return { ...res, status: 'rejected', rejections: [`LLM: ни одна команда не подходит${cleanText(p['refuse'], ctx) !== null ? ' — ' + cleanText(p['refuse'], ctx)! : ''}`] };
   }
   if (!Array.isArray(steps) || steps.length === 0) {
@@ -217,7 +217,7 @@ export function checkPlan(llmText: string, ctx: AskContext, dryParse?: (step: Pl
   });
   if (res.rejections.length === 0 && dryParse !== undefined) {
     for (const st of res.steps) {
-      if (res.questions.some((q) => q.step === st.n)) continue; // неполный шаг разбирать рано
+      if (res.questions.some((q) => q.step === st.n)) continue; // too early to parse an incomplete step
       const e = dryParse(st);
       if (e !== null) res.rejections.push(`шаг ${st.n} (${st.cmd}): команда не принимает аргументы — ${e}`);
     }
@@ -227,8 +227,8 @@ export function checkPlan(llmText: string, ctx: AskContext, dryParse?: (step: Pl
 }
 
 /**
- * Перед запуском шага: числа «из вывода шага k» сверяются с настоящим выводом. Не сошлось — шаг не запускается.
- * `outputs[k]` — конверт шага k.
+ * Before a step runs: numbers "from the output of step k" are checked against the real output. On a mismatch the
+ * step does not run. `outputs[k]` is the envelope of step k.
  */
 export function checkDeferred(step: PlanStep, outputs: ReadonlyMap<number, unknown>): string[] {
   const errs: string[] = [];
@@ -244,7 +244,7 @@ export function checkDeferred(step: PlanStep, outputs: ReadonlyMap<number, unkno
   return errs;
 }
 
-/** откуда число — словами для показа плана */
+/** where a number came from — in words, for showing the plan */
 export function sourceText(s: AskSource | undefined): string {
   if (s === undefined) return '';
   if (s.kind === 'utterance') return `из вашей реплики («${s.raw}»)`;
@@ -252,7 +252,7 @@ export function sourceText(s: AskSource | undefined): string {
   return `из вывода шага ${s.step}: ${s.path}`;
 }
 
-/** argv шага: файлы — по ссылкам, `--out` — путь исполнителя */
+/** argv of a step: files by reference, `--out` — the executor's path */
 export function stepArgv(step: PlanStep, resolveFile: (ref: string) => string, out: string): string[] {
   const argv = [step.cmd, ...step.args.map(resolveFile)];
   for (const f of step.flags) {

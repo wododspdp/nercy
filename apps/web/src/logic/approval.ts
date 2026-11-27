@@ -1,36 +1,36 @@
 /**
- * В8 — согласование как свойство шага, а не отдельный нарисованный шаг.
+ * Approval as a property of a step, not a separately drawn step.
  *
- * У шага задаётся: какой доле заявок после него нужно согласование, КТО согласует (человек пула — со своими
- * сменами, присутствием и основной работой) и сколько оно длится. Движок не меняется: перед прогоном сеть
- * РАЗВОРАЧИВАЕТСЯ в обычную — каждое ребро шага делится на «дальше напрямую» (доля × (1 − p)) и «через
- * согласование» (доля × p) со скрытым шагом согласования, который ведёт согласующий. Доли по типам заявок и меткам
- * масштабируются так же, поэтому все суммы долей сохраняются, а маршрут после согласования — тот же, что без него.
+ * The step declares: what share of requests needs approval after it, WHO approves (a pool person — with their own
+ * shifts, presence and main work) and how long it takes. The engine is unchanged: before a run the network is
+ * EXPANDED into an ordinary one — each edge of the step is split into "straight on" (share × (1 − p)) and "via
+ * approval" (share × p) with a hidden approval step run by the approver. Shares by request class and by tag are
+ * scaled the same way, so all share sums are preserved and the route after approval is the same as without it.
  *
- * Ограничение названо: у ребра с повторами (retry) согласование не ставится — повтор принадлежит шагу, и его
- * перенос через согласование менял бы смысл.
+ * A stated limitation: an edge with retries cannot carry an approval — the retry belongs to the step, and moving
+ * it across the approval would change its meaning.
  */
 import type { RunResult } from '@ops/core';
 import type { SandboxEdge, SandboxNet, SandboxStation } from './sandbox.js';
 import { expandAgents } from './agent.js';
 
 export interface SandboxApproval {
-  /** доля заявок, которым после шага нужно согласование, (0; 1] */
+  /** share of requests that need approval after the step, (0; 1] */
   share: number;
-  /** id человека пула, который согласует */
+  /** id of the pool person who approves */
   by: string;
-  /** среднее время самого согласования, ед. времени (> 0) */
+  /** mean duration of the approval itself, time units (> 0) */
   mean: number;
-  /** разброс времени согласования (cv ≥ 0); по умолчанию 1 */
+  /** spread of the approval time (cv ≥ 0); default 1 */
   cv?: number;
 }
 
 const MARK = '~согласование~';
 
-/** id скрытого шага согласования после шага `stationId` на его `i`-м ребре */
+/** id of the hidden approval step after step `stationId` on its `i`-th edge */
 export const approvalNodeId = (stationId: string, i: number): string => `${stationId}${MARK}${i}`;
 
-/** это скрытый шаг согласования? → id шага, после которого он стоит */
+/** is this a hidden approval step? → id of the step it follows */
 export function approvalOwner(nodeId: string): string | null {
   const at = nodeId.indexOf(MARK);
   return at < 0 ? null : nodeId.slice(0, at);
@@ -41,7 +41,7 @@ export const hasApprovals = (net: SandboxNet): boolean => net.stations.some((s) 
 const scale = (r: Record<string, number> | undefined, k: number): Record<string, number> | undefined =>
   (r === undefined ? undefined : Object.fromEntries(Object.entries(r).map(([c, v]) => [c, v * k])));
 
-/** Ребро с теми же условиями (типы, окна, метка), но с долями × k и другим адресатом. */
+/** An edge with the same conditions (classes, windows, tag) but with shares × k and a different target. */
 function splitEdge(e: SandboxEdge, k: number, to: string, keepKey: boolean): SandboxEdge {
   const pc = scale(e.probByClass, k);
   const pt = scale(e.probByTag, k);
@@ -58,12 +58,13 @@ function splitEdge(e: SandboxEdge, k: number, to: string, keepKey: boolean): San
 }
 
 /**
- * Развёртка: сеть без `approval` — та же сеть (тот же объект). Иначе — новая сеть со скрытыми шагами согласования
- * и навыками согласующего на них. Проверки (доля, человек, ретраи) — в `validateSandbox`; здесь — только сборка.
+ * Expansion: a network without `approval` is the same network (the same object). Otherwise — a new network with
+ * hidden approval steps and the approver's skills on them. Checks (share, person, retries) live in
+ * `validateSandbox`; this function only builds.
  */
 export function expandApprovals(net: SandboxNet): SandboxNet {
-  // П3а: агент на шаге разворачивается ПЕРВЫМ — все, кто видит развёрнутую сеть (движок, оценка событий, оверлей,
-  // ФОТ), видят и его; без агентов — тот же объект
+  // an agent on a step is expanded FIRST — everyone who sees the expanded network (engine, event estimate, overlay,
+  // payroll) sees it too; without agents it is the same object
   net = expandAgents(net);
   if (!hasApprovals(net)) return net;
   const extra: SandboxStation[] = [];
@@ -82,8 +83,8 @@ export function expandApprovals(net: SandboxNet): SandboxNet {
         label: `Согласование после «${st.label?.trim() || st.id}»`,
         serviceMean: a.mean,
         serviceCv: a.cv ?? 1,
-        // калькулятор 11.11 (ревью 192f5fe №2): форма разброса — та же, что у шага; иначе «гамма везде» молча
-        // оставляла согласование логнормальным, а список допущений его не видел
+        // the spread shape is the same as the step's; otherwise "gamma everywhere" would silently leave the approval
+        // lognormal and the assumption list would not see it
         ...(st.shape !== undefined ? { shape: st.shape } : {}),
         servers: 1,
         staffedBy: 'pool',
@@ -101,33 +102,33 @@ export function expandApprovals(net: SandboxNet): SandboxNet {
   return { ...net, stations: [...stations, ...extra], ...(net.resources !== undefined ? { resources } : {}) };
 }
 
-/** Итог согласования после одного шага (одна репликация или среднее по ним). */
+/** Approval summary after one step (a single replication or the mean over replications). */
 export interface ApprovalSummary {
   station: string;
   label: string;
-  /** кто согласует */
+  /** who approves */
   by: string;
   byLabel: string;
-  /** сколько заявок прошло согласование за окно */
+  /** how many requests passed approval within the window */
   approved: number;
-  /** среднее ожидание согласующего (до начала согласования) на согласуемую заявку */
+  /** mean wait for the approver (before the approval starts) per approved request */
   waitMean: number;
-  /** среднее время на согласовании целиком (ожидание + само согласование) */
+  /** mean total time in approval (wait + the approval itself) */
   timeMean: number;
-  /** доля всего времени заявок в системе, съеденная этим согласованием */
+  /** share of all request time in the system consumed by this approval */
   leadShare: number;
-  /** загрузка согласующего (все его работы, не только согласование); NaN — не определена */
+  /** approver utilisation (all of their work, not only approvals); NaN — undefined */
   approverUtil: number;
 }
 
 /**
- * Итоги согласований прогона. Числа — только из движка: ожидание и число согласованных — метрики скрытых шагов,
- * время самого согласования — заданное среднее (у согласующего скорость 1), загрузка — метрика человека.
- * Доля пути = Σ (согласованных × время на согласовании) ÷ (ушедших × среднее время прохода).
+ * Approval summaries of a run. Numbers come from the engine only: the wait and the approved count are metrics of
+ * the hidden steps, the approval time itself is the configured mean (the approver's speed is 1), utilisation is
+ * the person's metric. Share of the path = Σ (approved × time in approval) ÷ total request time in the system.
  */
 export function approvalSummary(net: SandboxNet, r: RunResult): ApprovalSummary[] {
   const out: ApprovalSummary[] = [];
-  // ревью c45d6e4 (H3, тот же класс): всё время заявок в системе за окно, а не «ушедшие × время прохода»
+  // all request time in the system over the window, not "departed × lead time"
   const totalTime = r.Lsystem * r.windowLen;
   for (const st of net.stations) {
     const a = st.approval;
@@ -153,7 +154,7 @@ export function approvalSummary(net: SandboxNet, r: RunResult): ApprovalSummary[
   return out;
 }
 
-/** Среднее итогов по репликациям (как остальные итоги прогона). */
+/** Mean of the summaries over replications (like the other run summaries). */
 export function approvalSummaryMean(net: SandboxNet, reps: readonly RunResult[]): ApprovalSummary[] {
   const each = reps.map((r) => approvalSummary(net, r));
   if (each.length === 0) return [];
@@ -172,11 +173,11 @@ export function approvalSummaryMean(net: SandboxNet, reps: readonly RunResult[])
 }
 
 /**
- * Ревью 9d7ca8a (H3): имя узла для людей — скрытый шаг называется «согласование после «…»», а не сырым id
- * `B~согласование~0`. Без сети — по id шага-владельца.
+ * Human-readable node name — a hidden step is titled "согласование после «…»" (approval after "…") instead of the
+ * raw id `B~согласование~0`. Without a network — derived from the owner step's id.
  */
 export function nodeTitle(id: string, net?: SandboxNet): string {
-  // В7: скрытая планёрка — тем же порядком
+  // a hidden meeting step — handled the same way
   const mAt = id.indexOf('~планёрка~');
   if (mAt >= 0) {
     const ms = net?.stations.find((s) => s.id === id.slice(0, mAt));

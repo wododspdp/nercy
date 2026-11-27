@@ -1,32 +1,34 @@
 /**
- * U2-П3 — «поставить агента на шаг X»: вариант модели, где шаг X делает ИИ-агент (бот, автоматизация), а люди шага
- * берут только то, что агент им передал. Сборка — чистая (без прогона, без LLM); считает потом `ops compare`.
+ * "Put an agent on step X": a model variant where step X is done by an AI agent (bot, automation) and the step's
+ * people take only what the agent hands over. The build is pure (no run, no LLM); `ops compare` does the maths later.
  *
- * Как строится вариант (база не меняется):
- *   • шаг X становится шагом агента (`station.agent`, режим replace — развёртка П3а): время людей шага ÷ `speed`;
- *     СВОЯ форма времени агента — `cv` (и `shape`), без них — как у людей шага; параллельность агента — `parallel`
- *     (сколько заявок ведёт одновременно; без неё — столько, сколько было людей на шаге); агент работает без смен
- *     (смены, доработка очереди, темп по часам, люди пула и правило раздачи с шага снимаются — это люди, не агент);
- *     слот агента в ФОТ — `slotRate` (подписка) или 0;
- *   • эскалация `escalateShare` (доля проходов) → новый шаг людей «X — люди» (копия прежнего шага: те же люди, смены,
- *     ставки, выходы), время человека на эскалированной заявке = прежнее время шага + `handoff` (передача: прочитать,
- *     что сделал агент, войти в заявку). Своих людей на нём — `people` (по умолчанию все прежние);
- *   • переделка `reworkShare` — ошибка агента, пойманная проверкой → агент делает заново (петля на шаг, П3а);
- *   • цена `costPerCall` — за проход (с переделками) — в прибыль (`agentCost`, существующая модель денег).
- * Люди пула, у которых шаг X был единственной работой и эскалаций нет, уходят из модели — их ФОТ снят; это названо.
+ * How the variant is built (the base is not modified):
+ *   • step X becomes an agent step (`station.agent`, replace mode — see the expansion in `agent.ts`): the people's
+ *     step time ÷ `speed`; the agent's OWN time shape is `cv` (and `shape`), defaulting to the step's; the agent's
+ *     concurrency is `parallel` (how many requests it handles at once; default — as many as there were people on the
+ *     step); the agent works without shifts (shifts, queue run-off, hourly pace, pool people and the dispatch rule
+ *     are removed from the step — those belong to people, not to the agent); the agent's slot in payroll is
+ *     `slotRate` (a subscription) or 0;
+ *   • escalation `escalateShare` (share of passes) → a new people step "X — люди" (a copy of the old step: same
+ *     people, shifts, rates, exits); human time on an escalated request = the old step time + `handoff` (the
+ *     handover: read what the agent did, get into the request). Its own headcount is `people` (default: everyone);
+ *   • rework `reworkShare` — an agent error caught by a check → the agent redoes it (a loop onto the step);
+ *   • price `costPerCall` — per pass (rework included) — goes into profit (`agentCost`, the existing money model).
+ * Pool people whose only work was step X, when there are no escalations, leave the model — their payroll is removed;
+ * this is stated explicitly.
  *
- * Числа агента — ДОПУЩЕНИЯ, пока не сказано обратное (`measured`): в вариант они едут с меткой «условно» (и вилкой,
- * если задана) — отчёт, готовность и список допущений варианта их видят.
- * Отказ — словами (шаг не найден, уже агент, согласование/планёрка, физический ресурс, неверные доли).
+ * The agent's numbers are ASSUMPTIONS unless stated otherwise (`measured`): they enter the variant with the
+ * "assumed" mark (and a range, if given) — the report, readiness and the variant's assumption list all see them.
+ * Refusal is in words (step not found, already an agent, approval/meeting step, physical resource, invalid shares).
  */
 import { validateSandbox, type DistShape, type SandboxNet, type SandboxResource, type SandboxStation } from './sandbox.js';
-import { quantilePointsMoments } from '@ops/core'; // U3-П13 (Б-745)
+import { quantilePointsMoments } from '@ops/core';
 import { isPoolAgent } from './agent.js';
 import type { ParamMark } from './param-marks.js';
 import type { MaterialVerdict } from './scenarios.js';
 
-/** числа агента, у которых бывает метка и вилка */
-export type AgentNumKey = 'speed' | 'cv' | 'parallel' | 'escalateShare' | 'handoff' | 'reworkShare' | 'costPerCall' | 'escalatedHarder'; // U3-П13: escalatedHarder
+/** agent numbers that can carry a mark and a range */
+export type AgentNumKey = 'speed' | 'cv' | 'parallel' | 'escalateShare' | 'handoff' | 'reworkShare' | 'costPerCall' | 'escalatedHarder';
 export const AGENT_NUM_KEYS: readonly AgentNumKey[] = ['speed', 'cv', 'parallel', 'escalateShare', 'handoff', 'reworkShare', 'costPerCall', 'escalatedHarder'];
 export const AGENT_NUM_LABEL: Record<AgentNumKey, string> = {
   speed: 'скорость агента (во сколько раз быстрее людей шага)',
@@ -36,47 +38,49 @@ export const AGENT_NUM_LABEL: Record<AgentNumKey, string> = {
   handoff: 'время человека на передачу эскалированной заявки',
   reworkShare: 'доля проходов с ошибкой агента → переделка',
   costPerCall: 'цена одного вызова агента',
-  escalatedHarder: 'во сколько раз переданная агентом заявка дольше средней у людей', // U3-П13 (Б-742)
+  escalatedHarder: 'во сколько раз переданная агентом заявка дольше средней у людей',
 };
 
 export interface AgentStepSpec {
   step: string;
-  /** во сколько раз агент быстрее людей шага, > 0 */
+  /** how many times faster the agent is than the step's people, > 0 */
   speed: number;
-  /** разброс времени агента (cv ≥ 0); нет — как у шага */
+  /** spread of the agent's time (cv ≥ 0); absent — same as the step */
   cv?: number;
   shape?: DistShape;
-  /** заявок одновременно, целое ≥ 1; нет — сколько было людей на шаге */
+  /** concurrent requests, integer ≥ 1; absent — as many as there were people on the step */
   parallel?: number;
-  /** доля проходов → людям, [0; 1) */
+  /** share of passes → to people, [0; 1) */
   escalateShare?: number;
-  /** доп. время человека на эскалированную заявку (ед. модели), ≥ 0 */
+  /** extra human time per escalated request (model units), ≥ 0 */
   handoff?: number;
-  /** доля проходов с пойманной ошибкой → переделка агентом, [0; 1) */
+  /** share of passes with a caught error → rework by the agent, [0; 1) */
   reworkShare?: number;
   costPerCall?: number;
-  /** ставка слота агента за ед. времени (подписка); нет — 0 */
+  /** agent slot rate per time unit (subscription); absent — 0 */
   slotRate?: number;
-  /** людей на шаге эскалаций (только шаг со своими людьми), целое ≥ 1 */
+  /** people on the escalation step (only for a step with its own people), integer ≥ 1 */
   people?: number;
   /**
-   * U3-П13 (Б-742): переданная агентом заявка сложнее средней — время человека на ней = k × время шага (+ передача).
-   * Нет — как средняя (k = 1, прежнее поведение бит-в-бит). k > 0 (k < 1 — агент отдаёт людям простые).
+   * A request handed over by the agent is harder than average — human time on it = k × step time (+ handoff).
+   * Absent — same as average (k = 1, bit-for-bit the previous behaviour). k > 0 (k < 1 — the agent hands the easy
+   * ones to people).
    */
   escalatedHarder?: number;
   /**
-   * U3-П13 (Б-743): часы работы агента. Нет — без смен (круглосуточно, прежнее). `[с, до)` — по суткам (период 24 ед.
-   * модели); `'step'` — в те же часы, что люди шага (по сменам шага: где людей > 0 — агент с параллельностью, иначе 0).
+   * The agent's working hours. Absent — no shifts (round the clock, the previous behaviour). `[from, to)` — per day
+   * (period of 24 model units); `'step'` — the same hours as the step's people (by the step's shifts: where
+   * people > 0 the agent runs at its concurrency, otherwise 0).
    */
   agentHours?: [number, number] | 'step';
   /**
-   * U3-П13 (Б-740): СМЕШАННАЯ раздача — агент встаёт РЯДОМ с людьми шага пула (исполнитель пула со своей скоростью и
-   * своим разбросом), а не вместо них. Нет — замена шага агентом (прежнее).
+   * MIXED dispatch — the agent stands NEXT TO the people of a pool step (a pool executor with its own speed and its
+   * own spread) instead of replacing them. Absent — the step is replaced by the agent (the previous behaviour).
    */
   mixed?: boolean;
-  /** какие числа агента ИЗМЕРЕНЫ (пилот) — остальные «допущение» */
+  /** which agent numbers are MEASURED (pilot) — the rest are assumptions */
   measured?: AgentNumKey[];
-  /** вилки чисел агента [мин, макс] — для «держится ли вердикт» */
+  /** ranges of the agent's numbers [min, max] — for "does the verdict hold" */
   ranges?: Partial<Record<AgentNumKey, [number, number]>>;
 }
 
@@ -84,46 +88,46 @@ export interface AgentNumber { key: AgentNumKey; label: string; value: number; s
 
 export interface AgentStepVariant {
   variant: SandboxNet;
-  /** id шага людей для эскалаций (нет эскалации — null) */
+  /** id of the people step for escalations (null when there is no escalation) */
   peopleStep: string | null;
-  /** люди пула, ушедшие из модели (их работой был только шаг X) */
+  /** pool people who left the model (step X was their only work) */
   removedPeople: string[];
-  /** сколько людей было на шаге (свои — servers, пул — людей с навыком) */
+  /** how many people were on the step (own — servers; pool — people with the skill) */
   humansBefore: number;
   numbers: AgentNumber[];
-  /** допущения устройства варианта — словами */
+  /** structural assumptions of the variant — in words */
   assumptions: string[];
-  /** на одну заявку, дошедшую до шага, — по формуле из долей (не прогон) */
+  /** per request reaching the step — from the share formula (not a run) */
   perRequest: AgentPerRequest;
 }
 
 export interface AgentPerRequest {
-  /** проходов агента на заявку: 1 / (1 − q) */
+  /** agent passes per request: 1 / (1 − q) */
   passes: number;
-  /** доля заявок, которые агент решает сам: (1 − q − p) / (1 − q) */
+  /** share of requests the agent resolves itself: (1 − q − p) / (1 − q) */
   selfShare: number;
-  /** доля заявок, переданных людям: p / (1 − q) */
+  /** share of requests handed over to people: p / (1 − q) */
   escalatedShare: number;
-  /** время агента на заявку: проходы × время людей ÷ скорость */
+  /** agent time per request: passes × people's time ÷ speed */
   agentTime: number;
-  /** время людей на заявку: было — время шага; стало — доля переданных × (время шага + передача) */
+  /** people's time per request: before — the step time; after — share handed over × (step time + handoff) */
   humanTimeBefore: number;
   humanTimeAfter: number;
-  /** цена вызовов на заявку: c × проходов; нет цены — null */
+  /** call cost per request: c × passes; no price — null */
   callCost: number | null;
   text: string;
 }
 
 const isInt = (x: number): boolean => Number.isInteger(x) && x >= 1;
 
-/** сколько людей на шаге: свои — максимум по сменам (или servers), пул — люди (не агенты) с навыком */
+/** people on the step: own — the maximum over shifts (or servers); pool — people (not agents) with the skill */
 export function humansOnStep(net: SandboxNet, st: SandboxStation): number {
   if (st.staffedBy === 'pool') return (net.resources ?? []).filter((r) => !isPoolAgent(r) && r.skills[st.id] !== undefined).length;
   const steps = st.staffing?.steps ?? [];
   return steps.length > 0 ? Math.max(st.servers, ...steps.map((s) => s.servers)) : st.servers;
 }
 
-/** Проверки спецификации словами (пусто — годна). */
+/** Spec checks in words (empty — the spec is valid). */
 export function agentStepProblems(net: SandboxNet, s: AgentStepSpec): string[] {
   const out: string[] = [];
   const st = net.stations.find((x) => x.id === s.step);
@@ -149,7 +153,6 @@ export function agentStepProblems(net: SandboxNet, s: AgentStepSpec): string[] {
     else if (st.staffedBy === 'pool') out.push('людей на эскалациях задают только у шага со своими людьми; у шага пула эскалации берут те же люди пула');
     else if (!(p > 0)) out.push('людей на эскалациях без эскалации — им нечего делать');
   }
-  // U3-П13 (Б-742, Б-743)
   if (s.escalatedHarder !== undefined) {
     if (!(Number.isFinite(s.escalatedHarder) && s.escalatedHarder > 0)) out.push('сложность переданных агентом (×) — число > 0');
     else if (!(p > 0)) out.push('сложность переданных без эскалации — передавать нечего (задайте долю эскалации)');
@@ -168,7 +171,7 @@ export function agentStepProblems(net: SandboxNet, s: AgentStepSpec): string[] {
   return out;
 }
 
-/** id без столкновения */
+/** a collision-free id */
 function freeId(net: SandboxNet, want: string): string {
   const used = new Set([...net.stations.map((s) => s.id), ...(net.transits ?? []).map((t) => t.id)]);
   if (!used.has(want)) return want;
@@ -178,11 +181,12 @@ function freeId(net: SandboxNet, want: string): string {
 const fmt = (x: number): string => (+x.toPrecision(4)).toLocaleString('ru-RU');
 
 /**
- * U3-П13 (Б-742, Б-745): время человека на переданной агентом заявке = k × t + h (t — время шага).
- * Параметрическая форма: среднее k·m + h, cv прежний (прежнее поведение при k = 1). Форма по квантилям: точки задают
- * ФОРМУ, а `serviceMean` — масштаб (время = x · m ÷ среднее точек) — поэтому «m + h» растягивал бы весь хвост.
- * Сдвиг на константу: точки x' = x + (h ÷ k) · M ÷ m (M — среднее точек), среднее m' = k·m + h ⇒ время = k·t + h
- * точно; cv шага — по новым точкам (его читают формулы). k = 1, h = 0 — шаг как был.
+ * Human time on a request handed over by the agent = k × t + h (t — the step time).
+ * Parametric shape: mean k·m + h, cv unchanged (the previous behaviour at k = 1). Quantile-defined shape: the points
+ * set the SHAPE and `serviceMean` sets the scale (time = x · m ÷ mean of points) — so "m + h" would stretch the
+ * whole tail. Shift by a constant instead: points x' = x + (h ÷ k) · M ÷ m (M — mean of the points), mean
+ * m' = k·m + h ⇒ time = k·t + h exactly; the step's cv is recomputed from the new points (formulas read it).
+ * k = 1, h = 0 — the step is unchanged.
  */
 export function escalatedTime(st: SandboxStation, k: number, h: number): Pick<SandboxStation, 'serviceMean'> & Partial<Pick<SandboxStation, 'serviceQuantiles' | 'serviceCv'>> {
   const m = st.serviceMean;
@@ -194,7 +198,7 @@ export function escalatedTime(st: SandboxStation, k: number, h: number): Pick<Sa
   return { serviceMean: mean, serviceQuantiles: pts, serviceCv: +quantilePointsMoments(pts).cv.toPrecision(6) };
 }
 
-/** U3-П13 (Б-743): смены станции агента по часам работы; undefined — без смен (круглосуточно). */
+/** Shifts of the agent station from its working hours; undefined — no shifts (round the clock). */
 export function agentHoursStaffing(hours: AgentStepSpec['agentHours'], stepStaffing: SandboxStation['staffing'], parallel: number): { staffing: NonNullable<SandboxStation['staffing']>; text: string } | undefined {
   if (hours === undefined) return undefined;
   if (hours === 'step') {
@@ -209,7 +213,7 @@ export function agentHoursStaffing(hours: AgentStepSpec['agentHours'], stepStaff
   return { staffing: { period: 24, steps }, text: `агент работает с ${fmt(a)} до ${fmt(b)} по суткам (период 24 ед. модели — модель в часах)` };
 }
 
-/** Цифры на заявку по формуле — условие: q + p < 1 (проверено в `agentStepProblems`). */
+/** Per-request figures from the formula — precondition: q + p < 1 (checked in `agentStepProblems`). */
 export function agentPerRequest(stepMean: number, s: AgentStepSpec): AgentPerRequest {
   const q = s.reworkShare ?? 0;
   const p = s.escalateShare ?? 0;
@@ -217,7 +221,7 @@ export function agentPerRequest(stepMean: number, s: AgentStepSpec): AgentPerReq
   const selfShare = (1 - q - p) / (1 - q);
   const escalatedShare = p / (1 - q);
   const agentTime = passes * stepMean / s.speed;
-  const humanTimeAfter = escalatedShare * (stepMean * (s.escalatedHarder ?? 1) + (s.handoff ?? 0)); // U3-П13 (Б-742)
+  const humanTimeAfter = escalatedShare * (stepMean * (s.escalatedHarder ?? 1) + (s.handoff ?? 0));
   const callCost = s.costPerCall === undefined ? null : s.costPerCall * passes;
   const text = `на одну заявку шага (по формуле из долей, не прогон): агент решает сам ${fmt(selfShare * 100)} %, людям уходит ${fmt(escalatedShare * 100)} %; `
     + `проходов агента ${fmt(passes)}; время людей ${fmt(stepMean)} → ${fmt(humanTimeAfter)} ед.`
@@ -225,11 +229,11 @@ export function agentPerRequest(stepMean: number, s: AgentStepSpec): AgentPerReq
   return { passes, selfShare, escalatedShare, agentTime, humanTimeBefore: stepMean, humanTimeAfter, callCost, text };
 }
 
-/** Вариант «агент на шаг X»; отказ — строка (все проблемы через «; »). */
+/** The "agent on step X" variant; a refusal is a string (all problems joined with "; "). */
 export function agentStepVariant(net: SandboxNet, s: AgentStepSpec): AgentStepVariant | string {
   const problems = agentStepProblems(net, s);
   if (problems.length > 0) return problems.join('; ');
-  if (s.mixed === true) return agentMixedVariant(net, s); // U3-П13 (Б-740)
+  if (s.mixed === true) return agentMixedVariant(net, s);
   const st = net.stations.find((x) => x.id === s.step)!;
   const p = s.escalateShare ?? 0;
   const q = s.reworkShare ?? 0;
@@ -239,7 +243,7 @@ export function agentStepVariant(net: SandboxNet, s: AgentStepSpec): AgentStepVa
   const label = st.label?.trim() || st.id;
   const assumptions: string[] = [];
 
-  // шаг агента: снимаем то, что принадлежит людям (смены, пул, раздача, темп усталости, ставка людей)
+  // agent step: strip what belongs to people (shifts, pool, dispatch, fatigue pace, people's rate)
   const {
     staffing, finishQueue: _fq, staffedBy, dispatch: _d, servicePace, rate: _rate, queueUntilShift: _qs,
     shape: stShape, serviceQuantiles, serviceCv, subtasks: _sub, agentFit: _fit, ...keep
@@ -262,7 +266,7 @@ export function agentStepVariant(net: SandboxNet, s: AgentStepSpec): AgentStepVa
     },
     out: st.out.map((e) => structuredClone(e)),
   };
-  // U3-П13 (Б-743): агент в рабочие часы — смены у станции агента (servers = параллельность в часы работы)
+  // agent with working hours — shifts on the agent station (servers = concurrency during working hours)
   const hours = agentHoursStaffing(s.agentHours, staffing, parallel);
   if (hours !== undefined) {
     agentSt.staffing = hours.staffing;
@@ -286,10 +290,10 @@ export function agentStepVariant(net: SandboxNet, s: AgentStepSpec): AgentStepVa
         ...structuredClone(st),
         id: peopleStep,
         label: `${label} — люди (эскалации агента)`,
-        ...escalatedTime(st, s.escalatedHarder ?? 1, s.handoff ?? 0), // U3-П13 (Б-742, Б-745)
+        ...escalatedTime(st, s.escalatedHarder ?? 1, s.handoff ?? 0),
         ...(s.people !== undefined ? { servers: s.people } : {}),
       };
-      // U3-П13 (Б-743): людей на эскалациях у шага со сменами — не больше n в каждой смене (смены прежние)
+      // escalation headcount on a step with shifts — at most n in every shift (the shifts stay as they were)
       if (s.people !== undefined && people.staffing !== undefined && people.staffing.steps.length > 0) {
         people.staffing = { ...people.staffing, steps: people.staffing.steps.map((x) => ({ ...x, servers: Math.min(x.servers, s.people!) })) };
         assumptions.push(`на эскалациях — не больше ${s.people} человек одновременно в каждой смене (часы смен прежние)`);
@@ -306,7 +310,7 @@ export function agentStepVariant(net: SandboxNet, s: AgentStepSpec): AgentStepVa
     }
   }
 
-  // люди пула: навык X уходит к шагу эскалаций (или снимается); без навыков — из модели
+  // pool people: skill X moves to the escalation step (or is removed); people left without skills leave the model
   let resources: SandboxResource[] | undefined = net.resources;
   const removedPeople: string[] = [];
   if (staffedBy === 'pool' && net.resources !== undefined) {
@@ -327,7 +331,7 @@ export function agentStepVariant(net: SandboxNet, s: AgentStepSpec): AgentStepVa
   } else {
     assumptions.push(`на эскалациях остаются все ${humansBefore} человек шага — ФОТ людей прежний (сократить — --people)`);
   }
-  // раздача других шагов и согласования ссылаются на ушедших — так нельзя
+  // dispatch rules of other steps and approvals reference the people who left — that is not allowed
   for (const x of stations) {
     const d = x.dispatch;
     if (d === undefined || removedPeople.length === 0) continue;
@@ -335,11 +339,12 @@ export function agentStepVariant(net: SandboxNet, s: AgentStepSpec): AgentStepVa
     if (ids.some((id) => removedPeople.includes(id))) return `правило раздачи шага «${x.id}» называет людей, уходящих из модели (${removedPeople.join(', ')})`;
   }
 
-  // метки: числа агента — «условно» (или «замер» по --measured), с вилкой; метки людей шага X едут и к шагу эскалаций
+  // marks: the agent's numbers are "assumed" (or "measured" via --measured), with a range; marks of step X's people
+  // travel to the escalation step too
   const params: Record<string, ParamMark> = { ...(net.params ?? {}) };
   if (peopleStep !== null) {
-    // U3-П13 (ревью, к Б-741/742/745): число шага людей сдвинуто (k·m + h; cv точек после сдвига) — вилка базы не про него:
-    // метка едет без lo/hi (иначе край вилки выбросил бы --harder/--handoff)
+    // the people step's number is shifted (k·m + h; cv of the points after the shift) — the base range no longer
+    // describes it: the mark travels without lo/hi (otherwise the range edge would discard --harder/--handoff)
     const kH = s.escalatedHarder ?? 1; const hH = s.handoff ?? 0;
     const moved = (tail: string): boolean => (tail === '.serviceMean' && (kH !== 1 || hH > 0)) || (tail === '.serviceCv' && st.shape === 'quantiles' && hH > 0);
     for (const [k, m] of Object.entries(net.params ?? {})) {
@@ -368,7 +373,7 @@ export function agentStepVariant(net: SandboxNet, s: AgentStepSpec): AgentStepVa
     if (v === undefined) continue;
     if (k === 'handoff' && !(p > 0)) continue;
     if (k === 'costPerCall' && !given) continue;
-    if (k === 'escalatedHarder' && !given) continue; // U3-П13: нет флага — числа нет (список прежний)
+    if (k === 'escalatedHarder' && !given) continue; // no flag — no number (the list stays as before)
     const status = measured.has(k) ? 'measured' as const : 'assumed' as const;
     const range = s.ranges?.[k];
     numbers.push({ key: k, label: AGENT_NUM_LABEL[k], value: v, status, given, ...(range !== undefined ? { range: [range[0], range[1]] } : {}) });
@@ -382,7 +387,8 @@ export function agentStepVariant(net: SandboxNet, s: AgentStepSpec): AgentStepVa
     }
   }
 
-  // ревью u2p3 п.2: вилка — вокруг заданного числа; число вне вилки или вилка у числа, которого нет, — отказ входа
+  // a range goes around the given number; a number outside its range, or a range for a number that is absent, is
+  // rejected as invalid input
   for (const [k, r] of Object.entries(s.ranges ?? {}) as Array<[AgentNumKey, [number, number]]>) {
     const n = numbers.find((x) => x.key === k);
     if (n === undefined) return `вилка «${k}» у числа, которого в варианте нет (${k === 'handoff' ? 'передача без эскалации' : k === 'escalatedHarder' ? 'сложность переданных не задана --harder' : 'цена вызова не задана --cost'})`;
@@ -395,12 +401,13 @@ export function agentStepVariant(net: SandboxNet, s: AgentStepSpec): AgentStepVa
 }
 
 /**
- * U3-П13 (Б-740): СМЕШАННАЯ раздача — агент и люди на одном шаге пула. Агент — исполнитель пула (`executorType:
- * 'agent'`, `parallel` слотов = столько исполнителей-агентов по одному делу), его скорость — `skills[шаг]`, СВОЯ форма
- * времени — `skillCv[шаг]` (ядро: время по исполнителю, U2-П2 `serviceAt`; форма — шага, cv — агента). Люди шага
- * остаются; кто берёт заявку — правило выбора шага (`dispatch`, по умолчанию «быстрые первыми»). Эскалация — на
- * шаг людей «X — люди» (копия шага: те же люди пула, время k·t + h); переделка — агент делает заново; цена — за проход.
- * Только у шага пула (у шага со своими людьми исполнителей по одному нет — сначала apply-fit --to-pool).
+ * MIXED dispatch — the agent and people on the same pool step. The agent is a pool executor (`executorType:
+ * 'agent'`; `parallel` slots = that many single-task agent executors), its speed is `skills[step]`, its OWN time
+ * spread is `skillCv[step]` (core: per-executor service time, `serviceAt`; the shape is the step's, the cv is the
+ * agent's). The step's people stay; who takes a request is decided by the step's dispatch rule (`dispatch`,
+ * "fastest first" by default). Escalation goes to the people step "X — люди" (a copy of the step: the same pool
+ * people, time k·t + h); rework — the agent redoes it; the price is per pass.
+ * Pool steps only (a step with its own people has no individual executors — run apply-fit --to-pool first).
  */
 function agentMixedVariant(net: SandboxNet, s: AgentStepSpec): AgentStepVariant | string {
   const st = net.stations.find((x) => x.id === s.step)!;
@@ -496,37 +503,40 @@ function agentMixedVariant(net: SandboxNet, s: AgentStepSpec): AgentStepVariant 
   return { variant, peopleStep, removedPeople: [], humansBefore, numbers, assumptions, perRequest };
 }
 
-/** Вариант с одним числом агента, сдвинутым на край вилки (остальное — как в спецификации). */
+/** A variant with one agent number moved to the edge of its range (everything else as in the spec). */
 export function withAgentNumber(s: AgentStepSpec, key: AgentNumKey, v: number): AgentStepSpec {
   return { ...s, [key]: key === 'parallel' ? Math.max(1, Math.round(v)) : v };
 }
 
-/** вердикт строки сравнения с порогом существенности (`materialVerdict`) */
+/** verdict of a comparison row against the materiality threshold (`materialVerdict`) */
 export type VerdictWord = MaterialVerdict;
 
 /**
- * Честный вердикт «ставить ли агента»: время (метрика compare) и деньги (прибыль; null — денег в модели нет), плюс
- * пометка о допущениях. Числа сюда приходят из сравнения; функция только складывает слова.
+ * An honest "should we deploy the agent" verdict: time (the compare metric) and money (profit; null — the model
+ * has no money), plus a note about assumptions. The numbers come from the comparison; this function only
+ * assembles the wording.
  *
- * Ревью u2p3 п.1: «разницы нет» бывает двух видов, и это РАЗНЫЕ выводы:
- *   • `indistinguishable` — интервал разности накрывает 0: разница НЕ ВИДНА при этой точности — не доказано ни
- *     «лучше», ни «хуже» (подсказка: больше --horizon / --R);
- *   • `immaterial` — разница различима (значимо), но меньше порога существенности: эффект доказанно мал.
- * «Агент здесь не нужен» — только когда ВСЕ сравнённые метрики `immaterial` (доказанно малый эффект при значимом
- * сравнении). Узкое место в другом шаге этим не доказывается — функция видит только сравнение, поэтому его не называет.
- * `not-run` (сценарий не посчитан) — отдельный текст: вывода нет вовсе.
+ * "No difference" comes in two kinds, and they are DIFFERENT conclusions:
+ *   • `indistinguishable` — the difference interval covers 0: the difference is NOT VISIBLE at this precision —
+ *     neither "better" nor "worse" is proven (hint: increase --horizon / --R);
+ *   • `immaterial` — the difference is distinguishable (significant) but below the materiality threshold: the
+ *     effect is provably small.
+ * "The agent is not needed here" is said only when ALL compared metrics are `immaterial` (a provably small effect
+ * in a significant comparison). That does not prove the bottleneck is in another step — the function sees only
+ * the comparison, so it does not name one. `not-run` (the scenario was not computed) gets its own text: there is
+ * no conclusion at all.
  */
 export function agentStepVerdict(time: { verdict: VerdictWord; metric: string }, money: { verdict: VerdictWord } | null, assumed: readonly string[], noMoneyWhy?: string): string {
-  // U3-П13 (Б-744): своя причина «без денег» (ставок людей нет); без неё — прежнее «в модели нет цен»
+  // a caller-supplied "no money" reason (people have no rates); without it — the default "the model has no prices"
   const NOMONEY = noMoneyWhy ?? 'по деньгам не сравнивалось (в модели нет цен)';
   const t = time.verdict;
-  // подпись метрики — в кавычках: «по «p95 времени прохода»» читается при любом падеже подписи
+  // the metric label goes in quotes, so the sentence reads correctly whatever grammatical case the label is in
   const metric = `«${time.metric}»`;
   const m = money?.verdict;
   const good = (v: VerdictWord | undefined): boolean => v === 'better';
   const bad = (v: VerdictWord | undefined): boolean => v === 'worse';
   const MORE = 'увеличьте --horizon или --R';
-  /** «по прибыли …» / «по «P95» …» для метрики без лучше/хуже (not-run сюда не доходит — выше «вывода нет») */
+  /** "по прибыли …" / "по «P95» …" wording for a metric with no better/worse (not-run never gets here — handled above as "no conclusion") */
   const flat = (v: VerdictWord | undefined, what: string): string => (v === 'immaterial' ? `по ${what} разница несущественна (меньше порога --min-effect)`
     : `по ${what} разница не видна при этой точности (не доказана)`);
   let head0: string | undefined;

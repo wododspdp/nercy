@@ -1,31 +1,33 @@
 /**
- * Ф51-Б4 — ВИТРИНА САМОДИАГНОСТИКИ: ТРИ ЗАКОНА об очереди + ОДНА структурная
- * самопроверка бухгалтерии, по которым модель обязана сойтись сама с собой.
+ * SELF-DIAGNOSTICS REPORT: THREE queueing LAWS + ONE structural bookkeeping
+ * self-check on which the model must agree with itself.
  *
- * ЗАЧЕМ. В движке поле `Lsystem` заведено с комментарием «для проверки Литтла»,
- * то есть проверка была ЗАДУМАНА — но человек её никогда не видел: балансы
- * нигде не сходились на экране. Модель могла противоречить себе молча.
+ * WHY. The engine field `Lsystem` was introduced with the comment "for checking
+ * Little's law", i.e. the check was INTENDED — but nobody ever saw it: the
+ * balances were never reconciled on screen. The model could silently contradict
+ * itself.
  *
- * ЧТО ЗДЕСЬ ПРОВЕРЯЕТСЯ:
- *   1. Литтл `L = λ·W` — по системе и по каждой станции (`Lq = λ_q·Wq`);
- *   2. Баланс потока `вошло = вышло + ушли + отказ + DLQ + Δочередь`;
- *   3. Закон сохранения по классам `Σ ρ_k·Wq_k = ρ·R/(1−ρ)` — он уже посчитан
- *      в `@ops/analytic` и жил ТОЛЬКО внутри блока классов; здесь он вынесен в
- *      общую витрину.
+ * WHAT IS CHECKED HERE:
+ *   1. Little's law `L = λ·W` — for the system and for each station (`Lq = λ_q·Wq`);
+ *   2. Flow balance `in = out + abandoned + rejected + DLQ + Δqueue`;
+ *   3. The conservation law across classes `Σ ρ_k·Wq_k = ρ·R/(1−ρ)` — already
+ *      computed in `@ops/analytic` and previously used ONLY inside the classes
+ *      block; here it is lifted into the common report.
  *
- * 🔴 ГЛАВНОЕ ПРАВИЛО МОДУЛЯ: закон, который на этой сцене НЕПРИМЕНИМ, обязан
- * сказать это словами и назвать ПРИЧИНУ. Зелёная галочка на сцене, где закон не
- * работает, — худший вид вранья: она подтверждает то, чего не проверяли.
- * Поэтому у каждой проверки есть поле `basis` — ЗНАМЕНАТЕЛЬ: по скольким
- * наблюдениям и по каким именно считалось число.
+ * 🔴 THE MAIN RULE OF THIS MODULE: a law that is NOT APPLICABLE to the scene
+ * must say so in words and name the REASON. A green tick on a scene where the
+ * law does not hold is the worst kind of lie: it confirms something that was
+ * never checked. Hence every check has a `basis` field — the DENOMINATOR: how
+ * many observations, and which ones, the number is computed from.
  *
- * 🔴 ЧИСЛА И ПОРОГИ — ИЗ ЗАМЕРА, НЕ ИЗ ВКУСА. Все пороги ниже подписаны
- * замером на 11 сценах × 3 сида (warmup 1000, горизонт 8000, конструкторские
- * настройки по умолчанию); замер воспроизводится тестом `balance.test.ts`.
+ * 🔴 NUMBERS AND THRESHOLDS COME FROM MEASUREMENT, NOT TASTE. Every threshold
+ * below is backed by a measurement over 11 scenes × 3 seeds (warmup 1000,
+ * horizon 8000, default builder settings); the measurement is reproduced by
+ * `balance.test.ts`.
  *
- * ⚠ Текст вердиктов живёт ЗДЕСЬ, а не в JSX: компонентных тестов в проекте нет
- * (`environment: 'node'`), и замок на разметку был бы декорацией. Панель обязана
- * печатать `text`/`basis` дословно.
+ * ⚠ The verdict text lives HERE, not in JSX: the project has no component tests
+ * (`environment: 'node'`), and a test on markup would be decoration. The UI
+ * panel must print `text`/`basis` verbatim.
  */
 import type { RunResult } from '@ops/core';
 import { expandHidden } from './meeting.js';
@@ -34,159 +36,169 @@ import {
   type SandboxNet,
 } from './sandbox.js';
 
-/* ─────────────────────────── Пороги ─────────────────────────── */
+/* ─────────────────────────── Thresholds ─────────────────────────── */
 
 /**
- * Допустимая невязка баланса потока — доля от ВОШЕДШИХ за окно.
+ * Allowed flow-balance residual — as a share of ARRIVALS within the window.
  *
- * ЗАМЕР (11 сцен × 3 сида): на дренированных сценах (ρ 0.25…0.98, тандем,
- * многосерверная, конечный буфер, retry+DLQ, fork/join, смены, классы) худшая
- * невязка **0.25%** (сцена со сменами, Δ=9 заявок при 3545 вошедших), типичная
- * ≤0.06%. На перегрузе ρ=1.15 невязка **12.34…12.58%** — там очередь реально
- * растёт. Порог 1% лежит между этими двумя полосами и не касается ни одной.
+ * MEASUREMENT (11 scenes × 3 seeds): on drained scenes (ρ 0.25…0.98, tandem,
+ * multi-server, finite buffer, retry+DLQ, fork/join, shifts, classes) the worst
+ * residual is **0.25%** (the scene with shifts, Δ=9 requests out of 3545
+ * arrivals), typically ≤0.06%. Under overload ρ=1.15 the residual is
+ * **12.34…12.58%** — the queue really grows there. The 1% threshold lies
+ * between these two bands and touches neither.
  */
 export const FLOW_TOL = 0.01;
 
 /**
- * Потолок ОТНОШЕНИЯ «подразумеваемый счётчиками сдвиг WIP» к «физически
- * возможному при замеренном среднем WIP».
+ * Cap on the RATIO of "the WIP shift implied by the counters" to "what is
+ * physically possible at the measured mean WIP".
  *
- * Физика: чтобы за окно накопить Δ заявок, среднее число в системе обязано быть
- * не меньше Δ/2 (быстрее, чем линейно от нуля, накопить нельзя). Значит
- * `|Δ| / (2·L) ≤ 1`. Это и есть НЕЗАВИСИМАЯ сверка счётчиков событий против
- * интеграла занятости: две величины считаются в движке разными путями.
+ * Physics: to accumulate Δ requests over the window, the mean number in the
+ * system must be at least Δ/2 (you cannot accumulate faster than linearly from
+ * zero). Hence `|Δ| / (2·L) ≤ 1`. This is an INDEPENDENT cross-check of event
+ * counters against the occupancy integral: the engine computes the two
+ * quantities along different paths.
  *
- * ЗАМЕР: законный перегруз ρ=1.15 даёт 0.67 (Δ=994 при L=747) — проходит.
- * Мутация «не считать ушедших по нетерпению» на сцене с терпением даёт ~760 —
- * не проходит с запасом в три порядка.
+ * MEASUREMENT: legitimate overload ρ=1.15 gives 0.67 (Δ=994 at L=747) — passes.
+ * The mutation "do not count requests that reneged" on a scene with patience
+ * gives ~760 — fails by three orders of magnitude.
  */
 export const WIP_COHERENCE_MAX = 1;
 
 /**
- * Допустимая невязка закона Литтла (и по системе, и по станции).
+ * Allowed residual of Little's law (both system-level and per station).
  *
- * ЗАМЕР: на дренированных сценах без потерь худшая невязка **1.14%** по системе
- * (сцена со сменами, малый L=0.72) и **1.99%** по станции (там же, Lq=0.21),
- * типичная ≤0.22%. Ломающие сцены: перегруз 11.7…12.6%, терпение 16.9…18.2%,
- * retry+DLQ 8.8…9.2%. Порог 3% — между полосами; он же стоит в замке ядра
- * `packages/core/src/little.test.ts`, то есть витрина не мягче движка.
+ * MEASUREMENT: on drained lossless scenes the worst residual is **1.14%** for
+ * the system (the scene with shifts, small L=0.72) and **1.99%** per station
+ * (same scene, Lq=0.21), typically ≤0.22%. Breaking scenes: overload
+ * 11.7…12.6%, patience 16.9…18.2%, retry+DLQ 8.8…9.2%. The 3% threshold lies
+ * between the bands; the same value is used by the core test
+ * `packages/core/src/little.test.ts`, so this report is no laxer than the engine.
  */
 export const LITTLE_TOL = 0.03;
 
 /**
- * Допустимая невязка закона РАЗМЕЩЕНИЯ WIP — СВОЙ порог, а не одолженный у Литтла.
+ * Allowed residual of the WIP PLACEMENT law — ITS OWN threshold, not borrowed
+ * from Little's law.
  *
- * 🔴 ЗАЧЕМ ОТДЕЛЬНОЕ ЧИСЛО. Сначала здесь стоял `LITTLE_TOL` (3%), взятый у
- * соседнего закона. Но 3% — это шум ЛИТТЛА (его честная полоса 1.14…1.99%), а у
- * закона размещения обе стороны равенства считаются из одного и того же
- * интеграла занятости, и его собственный шум на два порядка меньше. Чужой порог
- * оказался в СОРОК раз шире собственного шума, и в эту щель пролезала целая
- * порода ошибок: мутация движка «интеграл числа в системе завышен на 2.9%»
- * (`sim.ts`, `totalInSystemInt += totalInSystem * dt * 1.029`) давала здесь
- * ✅ 2.82% и шапку слово в слово как на исправном движке — при том что полный
- * набор тестов от неё краснел семью файлами. То есть DoD блока выполнялся
- * НАОБОРОТ: юнит-замки ловили раньше витрины.
+ * 🔴 WHY A SEPARATE NUMBER. `LITTLE_TOL` (3%) used to be reused here. But 3% is
+ * the noise of LITTLE'S LAW (its honest band is 1.14…1.99%), whereas both sides
+ * of the placement equality come from the same occupancy integral, and its own
+ * noise is two orders of magnitude smaller. The borrowed threshold was FORTY
+ * times wider than the law's own noise, and a whole breed of bugs slipped
+ * through: the engine mutation "the number-in-system integral is inflated by
+ * 2.9%" (`sim.ts`, `totalInSystemInt += totalInSystem * dt * 1.029`) produced
+ * ✅ 2.82% here and a headline identical to that of a healthy engine — while
+ * the full test suite went red in seven files. Unit tests were catching it
+ * before this report did, which is backwards.
  *
- * ЗАМЕР честной полосы (14 сцен × 6 сидов × 3 реплики; сцены: чистая, перегруз,
- * ρ=1, терпение, конечный буфер, retry+DLQ, классы, сборка, верёвка, тандем с
- * пустой очередью, блокировка `inputCap:0`, retry с паузой 5, расписание смен,
- * общий пул): максимум **0.0772%** (сцена retry с паузой 5 — краевой эффект
- * клампа `backoffTime` по горизонту), на остальных 13 сценах ≤ 1.9e-3 %,
- * типично ~1e-13 %.
- * ЛОМАЮЩАЯ полоса: завышение интеграла на 2.9% даёт 2.82%; фантомный WIP —
+ * MEASUREMENT of the honest band (14 scenes × 6 seeds × 3 replications; scenes:
+ * clean, overload, ρ=1, patience, finite buffer, retry+DLQ, classes, assembly,
+ * rope, tandem with an empty queue, `inputCap:0` blocking, retry with pause 5,
+ * shift schedule, shared pool): maximum **0.0772%** (the retry-with-pause-5
+ * scene — an edge effect of clamping `backoffTime` at the horizon), ≤ 1.9e-3 %
+ * on the other 13 scenes, typically ~1e-13 %.
+ * BREAKING band: inflating the integral by 2.9% gives 2.82%; phantom WIP gives
  * 99.7…99.9%.
- * Порог 0.5% лежит между полосами: в 6.5 раза выше худшего шума и в 5.6 раза
- * ниже самой слабой из ломающих. Запирается тестом `КАЛИБРОВКА размещения WIP`.
+ * The 0.5% threshold lies between the bands: 6.5× above the worst noise and
+ * 5.6× below the weakest breaking case. Locked by the test
+ * `КАЛИБРОВКА размещения WIP`.
  */
 export const WIP_PLACEMENT_TOL = 0.005;
 
 /**
- * Загрузка, выше которой станция ЗАВЕДОМО насыщена: очередь не стационарна, и
- * Литтл по ней рвётся не от ошибки, а от окна.
+ * Utilisation above which a station is CERTAINLY saturated: the queue is not
+ * stationary, and Little's law breaks on it because of the window, not a bug.
  *
- * 🔴 ПРЕЖНЯЯ ПОДПИСЬ ЭТОГО ПОРОГА БЫЛА ОПРОВЕРГНУТА ЗАМЕРОМ. Здесь стояло: «на
- * перегрузе ρ печатается ровно 1.000, на дренированных сценах максимум 0.978 —
- * порог 0.995 разделяет их, не касаясь ни одной». Полосу калибровали БЕЗ сцены
- * ρ=1: на λ=1.0 (τ=1, c=1, окно 7000) замеренная ρ по 18 прогонам (6 сидов × 3
- * реплики) лежит в **0.9643…1.0000** — то есть 0.995 проходит ПОСЕРЕДИНЕ этой
- * полосы. Следствие было видимым: на одной и той же сцене λ=1.0 вердикт скакал
- * от «Сошлось 3 из 4» (сид 7, ρ̂=0.9839 — гард не сработал) до «0 из 4» (сид
- * 777, ρ̂=1.0000). Порог решал сидом, а не физикой.
+ * 🔴 THIS THRESHOLD DOES NOT SEPARATE THE BANDS. It was once described as
+ * "under overload ρ prints exactly 1.000, on drained scenes the maximum is
+ * 0.978 — 0.995 separates them without touching either". That band was
+ * calibrated WITHOUT a ρ=1 scene: at λ=1.0 (τ=1, c=1, window 7000) the measured
+ * ρ over 18 runs (6 seeds × 3 replications) lies in **0.9643…1.0000** — so
+ * 0.995 cuts through the MIDDLE of that band. The consequence was visible: on
+ * the same λ=1.0 scene the verdict jumped from "Сошлось 3 из 4" (seed 7,
+ * ρ̂=0.9839 — the guard did not fire) to "0 из 4" (seed 777, ρ̂=1.0000). The
+ * seed decided, not the physics.
  *
- * Порог оставлен как есть, но теперь он значит только «ρ̂ прижалась к единице»
- * — верхний край, а не граница полос. Разделяет полосы `RHO_UNRELIABLE`.
+ * The threshold is kept, but it now only means "ρ̂ is pinned to one" — an upper
+ * edge, not a band boundary. The bands are separated by `RHO_UNRELIABLE`.
  */
 export const SATURATED_RHO = 0.995;
 
 /**
- * Загрузка, выше которой замер ρ на ОДНОМ конечном окне перестаёт отличать
- * устойчивую станцию от критической, и зелёная галочка становится удачей сида.
+ * Utilisation above which a ρ measurement on ONE finite window can no longer
+ * tell a stable station from a critical one, and a green tick becomes seed luck.
  *
- * Почему порог не может быть точнее: при ρ→1 стационарного распределения нет
- * вовсе, а время релаксации растёт как 1/(1−ρ)² — на окне 7000 оценка ρ̂ при
- * истинной ρ=1 гуляет по всей полосе 0.96…1.00. Отличить её от истинной ρ=0.98
- * этим окном НЕЛЬЗЯ; попытка сделать это одним числом и была прежним дефектом.
+ * Why the threshold cannot be sharper: as ρ→1 there is no stationary
+ * distribution at all, and the relaxation time grows as 1/(1−ρ)² — on a window
+ * of 7000 the estimate ρ̂ at a true ρ=1 wanders across the whole 0.96…1.00
+ * band. This window CANNOT distinguish it from a true ρ=0.98; trying to do so
+ * with a single number was the earlier defect.
  *
- * ЗАМЕР (6 сидов × 3 реплики, warmup 1000, горизонт 8000):
- *   • честные сцены (чистая ρ=0.8, конечный буфер, терпение, retry+DLQ, классы,
- *     сборка, верёвка, тандем с пустой очередью) — 234 значения ρ̂, максимум
+ * MEASUREMENT (6 seeds × 3 replications, warmup 1000, horizon 8000):
+ *   • honest scenes (clean ρ=0.8, finite buffer, patience, retry+DLQ, classes,
+ *     assembly, rope, tandem with an empty queue) — 234 values of ρ̂, maximum
  *     **0.9108**;
- *   • сцена λ=1.0 — 18 значений, минимум **0.9643**;
- *   • перегруз λ=1.15 — 18 значений, ρ̂ ровно 1.0000.
- * Порог 0.95 лежит в зазоре 0.9108…0.9643 и не касается ни одной полосы.
- * Проверяется замком `КАЛИБРОВКА ρ` в `balance.test.ts`.
+ *   • the λ=1.0 scene — 18 values, minimum **0.9643**;
+ *   • overload λ=1.15 — 18 values, ρ̂ exactly 1.0000.
+ * The 0.95 threshold lies in the 0.9108…0.9643 gap and touches neither band.
+ * Checked by the `КАЛИБРОВКА ρ` test in `balance.test.ts`.
  *
- * ⚠ Сознательно консервативно: станция с истинной ρ=0.96 тоже получит 🟡. Это
- * НЕ ложная тревога — Литтл по такой станции на окне 7000 действительно
- * непроверяем, и ✅ там был бы обещанием, которого замер не выдерживает.
+ * ⚠ Deliberately conservative: a station with a true ρ=0.96 also gets 🟡. This
+ * is NOT a false alarm — Little's law on such a station really is unverifiable
+ * on a window of 7000, and ✅ there would be a promise the measurement cannot
+ * keep.
  */
 export const RHO_UNRELIABLE = 0.95;
 
-/* ─────────────────────────── Типы ─────────────────────────── */
+/* ─────────────────────────── Types ─────────────────────────── */
 
 export type LawStatus = 'ok' | 'warn' | 'fail' | 'n/a';
 
 export interface LawCheck {
   id: string;
   title: string;
-  /** число В ДОЛЯХ (0.037 = 3.7%); NaN — данных нет либо закон неприменим */
+  /** a number AS A FRACTION (0.037 = 3.7%); NaN — no data, or the law is not applicable */
   gap: number;
   /**
-   * 🔴 КАК ЧИТАТЬ `gap` — ярлык обязателен, потому что под ним живут ДВЕ РАЗНЫЕ
-   * величины с противоположным знаком «хорошо».
+   * 🔴 HOW TO READ `gap` — the label is mandatory because TWO DIFFERENT
+   * quantities with opposite "good" directions live under it.
    *
-   * `невязка` — |a−b|/max(|a|,|b|), меньше = лучше, сравнивается с `threshold`.
-   * `запас` — (L−λW)/L у ОДНОСТОРОННЕЙ формы при потерях: больше = лучше, и
-   * порога сверху у неё нет вовсе (`threshold` = NaN).
+   * `невязка` (residual) — |a−b|/max(|a|,|b|), smaller is better, compared with
+   * `threshold`.
+   * `запас` (margin) — (L−λW)/L for the ONE-SIDED form under losses: larger is
+   * better, and it has no upper threshold at all (`threshold` = NaN).
    *
-   * Панель печатала обе как «невязка N%», а `threshold` при этом был NaN, из-за
-   * чего с экрана исчезал и «порог» — отличить «сошлось на 0.06%» от «запас
-   * 0.06%» было НЕЧЕМ, хотя это противоположные новости.
+   * The UI used to print both as "residual N%" while `threshold` was NaN, so the
+   * "threshold" vanished from the screen as well — there was NOTHING to tell
+   * "converged to 0.06%" from "margin 0.06%", although they are opposite news.
    */
   gapKind: 'невязка' | 'запас';
   /**
-   * 🔴 РОЛЬ ПРОВЕРКИ — от неё зависит ШАПКА, а не оформление.
+   * 🔴 THE ROLE OF A CHECK — it drives the HEADLINE, not the styling.
    *
-   * `закон` — утверждение об очереди на ЭТОЙ сцене (Литтл, баланс потока,
-   * сохранение по классам): именно они отвечают на вопрос «можно ли верить
-   * числам прогона».
-   * `структура` — самопроверка бухгалтерии модели (размещение WIP): она сходится
-   * почти всегда и почти точно, потому что обе её стороны берутся из одного
-   * интеграла.
+   * `закон` (law) — a statement about the queue on THIS scene (Little's law,
+   * flow balance, conservation across classes): these answer the question "can
+   * the run's numbers be trusted".
+   * `структура` (structure) — a self-check of the model's bookkeeping (WIP
+   * placement): it holds almost always and almost exactly, because both of its
+   * sides come from the same integral.
    *
-   * Зачем разделение: структурная строка зелена ~всегда, и в общем счёте она
-   * ГАСИЛА самое громкое предупреждение витрины. Замер, ρ=1.15, seed 42: было
-   * «⚠ Проверено: 0 из 4 — ни один закон не сработал в полной форме… Это НЕ
-   * „всё хорошо“», стало «Сошлось 1 из 5». На перегрузе — там, где числам верить
-   * меньше всего, — панель начинала со слова «Сошлось».
+   * Why the split: the structural row is green ~always, and in a combined count
+   * it MUTED the loudest warning of the report. Measured at ρ=1.15, seed 42: the
+   * headline "⚠ Проверено: 0 из 4 — ни один закон не сработал в полной форме…
+   * Это НЕ „всё хорошо“" (0 of 4 checked — no law held in full form) turned into
+   * "Сошлось 1 из 5" (1 of 5 converged). Under overload — where the numbers
+   * deserve the least trust — the panel opened with the word "converged".
    */
   role: 'закон' | 'структура';
-  /** порог, с которым сравнивалась невязка; NaN — сравнения не было */
+  /** the threshold the residual was compared with; NaN — no comparison was made */
   threshold: number;
   status: LawStatus;
-  /** вердикт словами — с числом и с причиной, если закон не работает */
+  /** the verdict in words — with the number, and with the reason if the law does not hold */
   text: string;
-  /** ЗНАМЕНАТЕЛЬ: по чему именно посчитано число (правило проекта) */
+  /** DENOMINATOR: what exactly the number is computed from (a project rule) */
   basis: string;
 }
 
@@ -196,46 +208,49 @@ export interface FlowTerms {
   abandoned: number;
   dropped: number;
   dlq: number;
-  /** Ф27: родители, чья сборка провалена гибелью ветви — тоже покидают систему */
+  /** parents whose assembly failed because a branch died — they leave the system too */
   abortedParents: number;
-  /** невязка баланса = подразумеваемый прирост незавершёнки за окно */
+  /** balance residual = implied growth of work in progress over the window */
   delta: number;
   Lsystem: number;
   windowLen: number;
-  /** Ф50-Б5: ждут входа СНАРУЖИ (верёвка) — в баланс не входят, но молчать нельзя */
+  /** waiting to enter OUTSIDE (rope) — not part of the balance, but must not go unmentioned */
   heldAtEnd: number;
   /**
-   * СРЕДНЕЕ число ждущих снаружи (time-average за окно). Именно оно, а не
-   * `heldAtEnd`, входит в Литтла: `heldAtEnd` — мгновенный срез на КОНЕЦ окна
-   * (замер на верёвке: 0…11 заявок), а за окно снаружи побывало 3797. Прежний
-   * замок стерёг ветку по `heldAtEnd`, которую движок почти не порождает.
+   * MEAN number waiting outside (time average over the window). It is this value,
+   * not `heldAtEnd`, that enters Little's law: `heldAtEnd` is an instantaneous
+   * snapshot at the END of the window (measured on the rope scene: 0…11
+   * requests), whereas 3797 requests passed through the outside wait during the
+   * window. An earlier test guarded the branch via `heldAtEnd`, which the engine
+   * almost never produces.
    */
   heldMean: number;
-  /** заявок ПРИДЕРЖАНО за окно — знаменатель для «верёвка вообще работала?» */
+  /** requests HELD during the window — the denominator for "did the rope work at all?" */
   held: number;
 }
 
-/** Факты сцены, от которых зависит применимость законов. */
+/** Scene facts that determine whether the laws are applicable. */
 export interface BalanceScene {
   hasFork: boolean;
   hasStaffing: boolean;
   sourceCv: number;
   hasClasses: boolean;
-  /** есть ли в сети механизмы потерь (терпение / буфер / retry) */
+  /** whether the network has loss mechanisms (patience / buffer / retry) */
   lossyNet: boolean;
-  /** люди из общего пула: «сколько приборов занято» станции не принадлежит */
+  /** people from a shared pool: "how many servers are busy" does not belong to the station */
   hasPool: boolean;
-  /** многозадачность: один человек тянет несколько дел, занятость ≠ числу заявок */
+  /** multitasking: one person carries several tasks, so occupancy ≠ number of requests */
   hasMultitask: boolean;
   /**
-   * Ф51-Б4 (ревью): в сети есть ПРАВИЛО-ВЕРЁВКА (DBR/CONWIP). Признак нужен
-   * структурно, из сети, а не по факту срабатывания: верёвка сдвигает
-   * ЗНАМЕНАТЕЛИ Литтла. `entry` заявки ставится в момент ПРИХОДА, а
-   * `totalInSystem++` — в момент ВПУСКА; значит `W` считает ожидание СНАРУЖИ, а
-   * `L` — нет, и полная форма `L = λ·W` неверна по построению, а не по ошибке.
+   * The network has a ROPE RULE (DBR/CONWIP). The flag must be structural, taken
+   * from the network rather than from whether the rule fired: a rope shifts the
+   * DENOMINATORS of Little's law. A request's `entry` is set at ARRIVAL, while
+   * `totalInSystem++` happens at ADMISSION; so `W` counts the wait OUTSIDE and
+   * `L` does not, and the full form `L = λ·W` is wrong by construction, not by
+   * a bug.
    */
   hasGate: boolean;
-  /** число приборов по станциям — знаменатель занятости (в результате его нет) */
+  /** server count per station — the occupancy denominator (the result does not carry it) */
   serversById: Record<string, number>;
 }
 
@@ -243,23 +258,24 @@ export interface BalanceReport {
   flow: LawCheck;
   little: LawCheck;
   /**
-   * Закон 2б «где стоит незавершёнка». Отдельным полем, а не внутри `stations`:
-   * это ЕДИНСТВЕННАЯ проверка витрины, которая ловит фантомный WIP на сцене с
-   * потерями — там полная форма Литтла подменяется односторонним `L ≥ λ·W`, а
-   * оно монотонно в неверную сторону и раздувание `L` не нарушит его никогда.
+   * Law 2b "where the work in progress sits". A separate field rather than part
+   * of `stations`: this is the ONLY check in the report that catches phantom WIP
+   * on a scene with losses — there the full form of Little's law is replaced by
+   * the one-sided `L ≥ λ·W`, which is monotone in the wrong direction and is
+   * never violated by an inflated `L`.
    */
   wip: LawCheck;
   stations: LawCheck[];
   conservation: LawCheck;
-  /** одной строкой: что со сходимостью в целом */
+  /** one line: the overall state of convergence */
   headline: string;
-  /** чего витрина НЕ проверяет на этой сцене — молчание читалось бы как «проверено» */
+  /** what the report does NOT check on this scene — silence would read as "checked" */
   andon: string[];
-  /** все проверки в порядке показа */
+  /** all checks in display order */
   all: LawCheck[];
 }
 
-/* ─────────────────────────── Утилиты ─────────────────────────── */
+/* ─────────────────────────── Utilities ─────────────────────────── */
 
 function pct(x: number): string {
   return Number.isFinite(x) ? `${(x * 100).toFixed(2)}%` : '—';
@@ -269,7 +285,7 @@ function num(x: number, d = 3): string {
   return Number.isFinite(x) ? x.toFixed(d) : '—';
 }
 
-/** относительная невязка двух величин; 0/0 → NaN («нет данных», а не «сошлось») */
+/** relative residual of two quantities; 0/0 → NaN ("no data", not "converged") */
 export function relGap(a: number, b: number): number {
   if (!Number.isFinite(a) || !Number.isFinite(b)) return NaN;
   const scale = Math.max(Math.abs(a), Math.abs(b));
@@ -298,15 +314,16 @@ export function flowTerms(r: RunResult): FlowTerms {
 }
 
 /**
- * Сцена — из сети, а не из результата: применимость закона задаёт КОНСТРУКЦИЯ.
+ * The scene is derived from the network, not from the result: applicability of
+ * a law is set by the CONSTRUCTION.
  *
- * ⚠ Признаки повторяют те, что панель классов собирает у себя (`SandboxPanel`);
- * общий помощник в `sandbox.ts` не заводится сознательно — этот файл его не
- * правит (зона другого блока). Расхождение ловится тестом на конкретной сети.
+ * ⚠ The flags repeat those the classes panel collects on its own
+ * (`SandboxPanel`); a shared helper in `sandbox.ts` is deliberately not
+ * introduced. Any divergence is caught by a test on a concrete network.
  */
 export function sceneOf(net: SandboxNet): BalanceScene {
   const serversById: Record<string, number> = {};
-  // В8: результат несёт и скрытые шаги согласования — их число приборов из развёрнутой сети
+  // the result also carries hidden approval steps — their server counts come from the expanded network
   for (const s of expandHidden(net).stations) serversById[s.id] = s.servers;
   return {
     hasFork: (net.forks?.length ?? 0) > 0 || (net.joins?.length ?? 0) > 0,
@@ -315,7 +332,7 @@ export function sceneOf(net: SandboxNet): BalanceScene {
     hasClasses: (net.source.classes?.length ?? 0) > 0,
     lossyNet: (net.source.patienceMean ?? 0) > 0
       || net.stations.some((s) => s.inputCap !== undefined || s.out.some((e) => e.retry !== undefined))
-      || net.stations.some((s) => (s.patienceMean ?? 0) > 0), // U2-П9 (Б-861)
+      || net.stations.some((s) => (s.patienceMean ?? 0) > 0),
     hasPool: net.stations.some((s) => s.staffedBy === 'pool') || (net.resources?.length ?? 0) > 0,
     hasMultitask: (net.resources ?? []).some((r) => (r.concurrency ?? 1) > 1),
     hasGate: (net.rules?.length ?? 0) > 0,
@@ -323,20 +340,20 @@ export function sceneOf(net: SandboxNet): BalanceScene {
   };
 }
 
-/* ─────────────────── Закон 2: баланс потока ─────────────────── */
+/* ─────────────────── Law 2: flow balance ─────────────────── */
 
 /**
- * ПРИШЛО = УШЛО + Δочередь + отвалилось + отброшено + DLQ.
+ * ARRIVED = DEPARTED + Δqueue + abandoned + rejected + DLQ.
  *
- * Невязка `Δ` — это подразумеваемый прирост незавершёнки за окно, и сам по себе
- * он НЕ ошибка: у недренированной системы очередь честно растёт. Отличить
- * «растёт» от «потерялось в бухгалтерии» позволяет вторая, НЕЗАВИСИМАЯ величина
- * — замеренный интеграл занятости `Lsystem`: накопить Δ при среднем меньше Δ/2
- * физически нельзя.
+ * The residual `Δ` is the implied growth of work in progress over the window,
+ * and by itself it is NOT an error: an undrained system honestly grows its
+ * queue. A second, INDEPENDENT quantity — the measured occupancy integral
+ * `Lsystem` — tells "growing" from "lost in the bookkeeping": accumulating Δ
+ * with a mean below Δ/2 is physically impossible.
  *
- * Считается ПО ХУДШЕЙ репликации, а не по сумме: сумма позволяет двум
- * репликациям с противоположными знаками погасить друг друга и показать ноль
- * там, где сходимости нет.
+ * Computed on the WORST replication, not on the sum: a sum lets two
+ * replications with opposite signs cancel out and show zero where there is no
+ * convergence.
  */
 export function flowCheck(reps: RunResult[], scene: BalanceScene): LawCheck {
   const title = 'Баланс потока: вошло = вышло + ушли + отказ + DLQ + Δочередь';
@@ -358,9 +375,10 @@ export function flowCheck(reps: RunResult[], scene: BalanceScene): LawCheck {
     };
   }
   /**
-   * 🔴 На сети со сборкой DLQ смешивает РОДИТЕЛЕЙ и ВЕТВИ: погибшая ветвь — это
-   * часть работы, а не заявка клиента, и вычитать её из потока заявок нельзя.
-   * Правдоподобное число здесь хуже отказа считать.
+   * 🔴 On a network with assembly the DLQ mixes PARENTS and BRANCHES: a dead
+   * branch is a part of the work, not a customer request, and must not be
+   * subtracted from the request flow. A plausible number here is worse than
+   * refusing to compute.
    */
   if (scene.hasFork && terms.some((t) => t.dlq > 0)) {
     return {
@@ -397,8 +415,8 @@ export function flowCheck(reps: RunResult[], scene: BalanceScene): LawCheck {
     };
   }
 
-  // невязка большая — но растущая очередь это объясняет ЗАКОННО. Проверяем вторым,
-  // независимым замером: интегралом занятости.
+  // the residual is large — but a growing queue explains it LEGITIMATELY. Verify with
+  // a second, independent measurement: the occupancy integral.
   const need = Math.abs(worst.delta) / 2;
   const coherence = worst.Lsystem > 0 ? need / worst.Lsystem : Infinity;
   if (coherence <= WIP_COHERENCE_MAX) {
@@ -421,24 +439,26 @@ export function flowCheck(reps: RunResult[], scene: BalanceScene): LawCheck {
   };
 }
 
-/* ─────────── Закон 2б: ГДЕ стоит незавершёнка ─────────── */
+/* ─────────── Law 2b: WHERE the work in progress sits ─────────── */
 
 /**
- * `L системы = Σ по станциям (очередь + занятые приборы + заблокированные) +
- * ожидание паузы повтора`.
+ * `L of the system = Σ over stations (queue + busy servers + blocked) +
+ * waiting out a retry pause`.
  *
- * Зачем отдельной строкой: счётчики событий и интеграл занятости в движке
- * считаются РАЗНЫМИ путями, и есть класс ошибок, который баланс потока не ловит
- * ПО ПОСТРОЕНИЮ — «фантомный WIP»: заявка ушла (счётчики сошлись), но из числа
- * находящихся в системе не вычтена. Тогда L растёт, а поток сходится. Здесь эта
- * ошибка становится видимой: сумма по местам, где заявка ФИЗИЧЕСКИ может
- * стоять, перестаёт сходиться с общим числом в системе.
+ * Why a separate row: the engine computes event counters and the occupancy
+ * integral along DIFFERENT paths, and there is a class of bugs that flow
+ * balance cannot catch BY CONSTRUCTION — "phantom WIP": a request has left
+ * (the counters agree) but was not subtracted from the number in the system.
+ * Then L grows while the flow balances. Here that bug becomes visible: the sum
+ * over the places where a request can PHYSICALLY sit stops matching the total
+ * number in the system.
  *
- * ⚠ Занятых приборов в результате нет — есть доля `rho`; число приборов берётся
- * из СЕТИ (или `serversMean` при расписании смен). Поэтому проверка отказывает
- * там, где знаменатель не принадлежит станции: общий пул людей и
- * многозадачность (там занятость человека ≠ числу заявок), а также сборка (ветви
- * стоят в станциях, но в `Lsystem` не входят — считать по ним значило бы завысить).
+ * ⚠ The result has no busy-server count — only the share `rho`; the server
+ * count is taken from the NETWORK (or `serversMean` under a shift schedule).
+ * So the check refuses where the denominator does not belong to the station: a
+ * shared people pool and multitasking (a person's occupancy ≠ number of
+ * requests), and also assembly (branches sit in stations but are not part of
+ * `Lsystem` — counting them would overstate).
  */
 export function wipPlacementCheck(reps: RunResult[], scene: BalanceScene): LawCheck {
   const title = 'Баланс WIP: L системы = Σ по станциям (очередь + в работе + блокировка) + на дорогах';
@@ -475,10 +495,11 @@ export function wipPlacementCheck(reps: RunResult[], scene: BalanceScene): LawCh
     const parts: string[] = [];
     for (const s of r.stations) {
       /**
-       * 🔴 КАЖДЫЙ КОНЪЮНКТ ЗДЕСЬ ЛОВИТ СВОЁ, и «непосчитанное» обязано быть
-       * ОТКАЗОМ, а не пропуском реплики: без явного `bad` реплика с NaN тихо
-       * выпадала из максимума, и закон печатал ✅ по остальным. Причина
-       * называется словами — по какой станции и какой именно величины нет.
+       * 🔴 EACH CONJUNCT HERE CATCHES SOMETHING OF ITS OWN, and "not computed" must
+       * be a REFUSAL, not a skipped replication: without an explicit `bad`, a
+       * replication with NaN silently dropped out of the maximum and the law printed
+       * ✅ on the rest. The reason is stated in words — which station and which
+       * quantity is missing.
        */
       const c = s.serversMean ?? scene.serversById[s.id] ?? NaN;
       if (!Number.isFinite(s.rho)) { bad = `у станции «${s.id}» не определена загрузка ρ`; break; }
@@ -504,9 +525,9 @@ export function wipPlacementCheck(reps: RunResult[], scene: BalanceScene): LawCh
     if (backoff > 0) parts.push(`пауза повтора ${num(backoff, 2)}`);
     sum += backoff;
     /*
-     * Матрица «любой бизнес» (11.11): заявки на «дорогах» (в пути, ждут рейса/партии, ждут разгрузки) — тоже стоят в
-     * конкретном месте. Без них мастерская с отгрузкой партиями давала 🔴 «фантомная незавершёнка 51%» на здоровой
-     * сцене: L=9.50 против Σ шагов 4.61, а разница — ровно заявки, ждущие партию.
+     * Requests on "transits" (in transit, waiting for a trip/batch, waiting to be unloaded) also sit in a specific
+     * place. Without them a workshop shipping in batches produced 🔴 "phantom WIP 51%" on a healthy scene: L=9.50
+     * against Σ over steps 4.61, the difference being exactly the requests waiting for a batch.
      */
     for (const t of r.transits ?? []) {
       const onRoad = t.inTransitMean + (t.heldMean ?? 0) + t.blockedMean;
@@ -528,10 +549,10 @@ export function wipPlacementCheck(reps: RunResult[], scene: BalanceScene): LawCh
     }
   }
   /**
-   * 🔴 ЗНАМЕНАТЕЛЬ СОБИРАЕТСЯ ПОСЛЕ ПРОВЕРКИ, что что-то вообще посчиталось.
-   * Прежде `basis` строился до неё и на ветке «нет данных» печатал
-   * «худшая из 3 реплик; слагаемые: » — пустой хвост, подпись без содержания.
-   * Замок `basis.length > 8` такое пропускал.
+   * 🔴 THE DENOMINATOR IS BUILT AFTER CHECKING that anything was computed at all.
+   * Previously `basis` was built before that and, on the "no data" branch,
+   * printed "худшая из 3 реплик; слагаемые: " — an empty tail, a caption with no
+   * content. A `basis.length > 8` test let that through.
    */
   if (!Number.isFinite(worstGap) || worstGap < 0 || wi < 0) {
     return {
@@ -544,11 +565,11 @@ export function wipPlacementCheck(reps: RunResult[], scene: BalanceScene): LawCh
   const basis = `худшая из ${reps.length} реплик (№${wi + 1}); слагаемые: ${wParts}`;
   const pair = `L=${num(wL)} против Σ=${num(wSum)}`;
   /**
-   * MED-7: на верёвке строка ниже говорит «снаружи ждут N заявок», и без этой
-   * оговорки ✅ читается как спор с соседней плашкой. Знаменатель у них разный:
-   * ждущие СНАРУЖИ в `totalInSystem` не входят, поэтому сумма по станциям права,
-   * что их не считает. Молчать об этом — повторять дефект «вердикт против
-   * собственной плашки», который в проекте уже чинили дважды.
+   * On a rope scene the row below says "N requests are waiting outside", and
+   * without this note ✅ reads as contradicting the neighbouring badge. Their
+   * denominators differ: those waiting OUTSIDE are not part of `totalInSystem`,
+   * so the per-station sum is right not to count them. Staying silent would
+   * recreate the "verdict contradicts its own badge" defect.
    */
   const heldOut = reps.reduce((a, r) => a + (r.hold ?? []).reduce((b, h) => b + h.heldMean, 0), 0) / reps.length;
   const gateNote = heldOut > 0
@@ -575,34 +596,36 @@ export function wipPlacementCheck(reps: RunResult[], scene: BalanceScene): LawCh
   };
 }
 
-/* ─────────────── Закон 1: Литтл по системе ─────────────── */
+/* ─────────────── Law 1: Little's law for the system ─────────────── */
 
 /**
- * `L = λ·W`. Тонкость, ради которой всё и затевалось: `W` (leadMean) замерен
- * ТОЛЬКО по дошедшим до выхода, а `L` считает ВСЕХ, кто был в системе. Поэтому:
+ * `L = λ·W`. The subtlety this whole module exists for: `W` (leadMean) is
+ * measured ONLY over requests that reached the exit, while `L` counts EVERYONE
+ * who was in the system. Therefore:
  *
- * • при потерях (терпение / отказ буфера / DLQ) равенство неверно ПО
- *   ПОСТРОЕНИЮ — знаменатели разные. Проверяется ослабленная форма `L ≥ λ·W`
- *   (потерянные добавляют времени, но выхода не дают).
- * • при недренированной системе (Литтл верен для стационарной) равенство рвётся
- *   на конечном окне: замер ρ=1.15 даёт 11.7…12.6%. Это ловили ещё в Ф23, где
- *   покрытие итогов оказалось 41%.
+ * • with losses (patience / buffer rejection / DLQ) the equality is wrong BY
+ *   CONSTRUCTION — the denominators differ. The weakened form `L ≥ λ·W` is
+ *   checked instead (lost requests add time but yield no departure).
+ * • for an undrained system (Little's law holds for a stationary one) the
+ *   equality breaks on a finite window: measured at ρ=1.15 — 11.7…12.6%.
  *
- * 🔴 ВЕРЁВКА: `L` СЧИТАЕТ НЕ ТЕХ, КОГО СЧИТАЕТ `W`. Движок ставит `entry` в
- * момент ПРИХОДА заявки, а `totalInSystem++` — в момент ВПУСКА. При правиле-
- * верёвке (DBR/CONWIP) между этими двумя моментами заявка ждёт СНАРУЖИ: её
- * ожидание попадает в `W` и не попадает в `L`. Замер на сцене
- * `S1 τ=1 c=1, λ=0.9, rope wip>5/<2`: L=3.122 против λ·W=10.415 — невязка
- * 58…70% на ШЕСТИ сидах подряд, и витрина печатала «🔴 МОДЕЛЬ ПРОТИВОРЕЧИТ
- * СЕБЕ… объяснить нечем» на СОВЕРШЕННО ИСПРАВНОМ движке, причём причина стояла
- * строкой выше на том же экране («снаружи, не войдя, ждут ещё 11 заявок»).
+ * 🔴 ROPE: `L` DOES NOT COUNT THE SAME REQUESTS AS `W`. The engine sets `entry`
+ * at the request's ARRIVAL and does `totalInSystem++` at ADMISSION. Under a
+ * rope rule (DBR/CONWIP) the request waits OUTSIDE between those two moments:
+ * its wait goes into `W` but not into `L`. Measured on the scene
+ * `S1 τ=1 c=1, λ=0.9, rope wip>5/<2`: L=3.122 against λ·W=10.415 — a residual
+ * of 58…70% on SIX seeds in a row, and the report printed "🔴 МОДЕЛЬ
+ * ПРОТИВОРЕЧИТ СЕБЕ… объяснить нечем" (the model contradicts itself, no
+ * explanation) on a PERFECTLY HEALTHY engine, with the reason shown one row
+ * above on the same screen ("11 more requests are waiting outside").
  *
- * Лечится не оговоркой, а ЧЕСТНЫМ ЗНАМЕНАТЕЛЕМ: снаружи ждут в среднем
- * `heldMean` заявок, и расширенная форма `L + ждут_снаружи = λ·W` — это ТОТ ЖЕ
- * закон, применённый к системе вместе с её приёмной. ЗАМЕР (6 сидов × 3
- * реплики = 18 прогонов той же сцены): невязка расширенной формы
- * 0.001…1.03%, то есть в 60 раз меньше порога и в 70 раз меньше прежней
- * «поломки». Закон при этом ОСТАЁТСЯ детектором: равенство двустороннее.
+ * The cure is not a disclaimer but an HONEST DENOMINATOR: on average
+ * `heldMean` requests wait outside, and the extended form
+ * `L + waiting_outside = λ·W` is THE SAME law applied to the system together
+ * with its waiting room. MEASUREMENT (6 seeds × 3 replications = 18 runs of the
+ * same scene): the residual of the extended form is 0.001…1.03%, i.e. 60× below
+ * the threshold and 70× below the former "failure". The law REMAINS a
+ * detector: the equality is two-sided.
  */
 export function littleSystemCheck(reps: RunResult[], flow: LawCheck, scene: BalanceScene): LawCheck {
   const title = 'Литтл по системе: L = λ·W';
@@ -626,15 +649,16 @@ export function littleSystemCheck(reps: RunResult[], flow: LawCheck, scene: Bala
   }
 
   /**
-   * 🔴 Худшая реплика — и ЗНАМЕНАТЕЛЬ ТОЖЕ ЕЁ. Прежде `basis` суммировал
-   * departures и потери по ВСЕМ репликам («по 18826 заявкам»), а `text` печатал
-   * пару чисел ОДНОЙ, худшей реплики. Подпись солидно подтверждала не то число,
-   * что стояло рядом, — ровно тот дефект, против которого поле `basis` и заведено.
+   * 🔴 The worst replication — and the DENOMINATOR IS ITS OWN too. Previously
+   * `basis` summed departures and losses over ALL replications ("по 18826
+   * заявкам") while `text` printed the pair of numbers of ONE, the worst
+   * replication. The caption solemnly confirmed a different number from the one
+   * next to it — exactly the defect the `basis` field exists to prevent.
    */
   let wi = -1; let wGap = -1; let wL = NaN; let wLW = NaN;
   for (let i = 0; i < reps.length; i++) {
     const r = reps[i]!;
-    // расширенная форма: приёмная верёвки — часть пути заявки, и W её уже считает
+    // extended form: the rope's waiting room is part of the request's path, and W already counts it
     const l = r.Lsystem + terms[i]!.heldMean;
     const lw = r.throughput * r.leadMean;
     const g = relGap(l, lw);
@@ -663,13 +687,14 @@ export function littleSystemCheck(reps: RunResult[], flow: LawCheck, scene: Bala
     : `L=${num(wL)} против λ·W=${num(wLW)}`;
 
   if (lost > 0) {
-    // ослабленная форма: потерянные добавляют времени, но не дают выхода
+    // weakened form: lost requests add time but yield no departure
     const ok = wL >= wLW * (1 - LITTLE_TOL);
     const excess = wL > 0 ? (wL - wLW) / wL : NaN;
     /**
-     * ⚠ Тонкость, без которой «запас 0.06%» читается как поломка: отказ НА ВХОДЕ
-     * (полный буфер первой станции) времени в системе не проводит вовсе, и тогда
-     * потери есть, а запас честно нулевой. Уход по нетерпению и DLQ — наоборот.
+     * ⚠ A subtlety without which "margin 0.06%" reads as a failure: a rejection AT
+     * THE ENTRY (the first station's buffer is full) spends no time in the system
+     * at all, so there are losses and yet the margin is honestly zero. Reneging
+     * and DLQ are the opposite.
      */
     const onlyRejects = terms.every((t) => t.abandoned + t.dlq + t.abortedParents === 0);
     const nuance = onlyRejects
@@ -677,23 +702,24 @@ export function littleSystemCheck(reps: RunResult[], flow: LawCheck, scene: Bala
         + 'поэтому запас может быть и нулевым — это не поломка.'
       : '';
     /**
-     * 🔴 ГЛАВНОЕ ПРИЗНАНИЕ ЭТОЙ ВЕТКИ, БЕЗ КОТОРОГО ОНА ВРЁТ САМИМ СВОИМ ВИДОМ.
+     * 🔴 THE KEY ADMISSION OF THIS BRANCH, WITHOUT WHICH ITS VERY LOOK MISLEADS.
      *
-     * Односторонняя форма `L ≥ λ·W` МОНОТОННА В НЕВЕРНУЮ СТОРОНУ: раздувание `L`
-     * не нарушит её НИКОГДА. Значит на любой сцене с потерями этот закон ловит
-     * ровно один класс ошибок (переворот, когда L оказывается МЕНЬШЕ) и слеп к
-     * противоположному — к фантомной незавершёнке.
+     * The one-sided form `L ≥ λ·W` is MONOTONE IN THE WRONG DIRECTION: inflating
+     * `L` NEVER violates it. So on any scene with losses this law catches exactly
+     * one class of bugs (a flip, where L turns out SMALLER) and is blind to the
+     * opposite one — phantom work in progress.
      *
-     * ЗАМЕР (мутация ДВИЖКА, не объекта результата): убрать `totalInSystem--` в
-     * `abandonEntity` — на сцене терпения L растёт с 1.219 до 1252.677 (×1027),
-     * а эта строка остаётся 🟡 с «запасом 99.9%», то есть выглядит ЛУЧШЕ, чем на
-     * исправном движке. Ровно так и обманулся автор блока.
+     * MEASUREMENT (a mutation of the ENGINE, not of the result object): removing
+     * `totalInSystem--` in `abandonEntity` — on the patience scene L grows from
+     * 1.219 to 1252.677 (×1027), while this row stays 🟡 with a "margin of
+     * 99.9%", i.e. it looks BETTER than on a healthy engine.
      *
-     * Полную форму здесь посчитать НЕЧЕМ: время в системе ушедших заявок движок
-     * не экспортирует (`RunResult` даёт `leadMean` только по дошедшим), а без
-     * него `λ_всех·W_всех` не составить. Поэтому вместо тихой галочки — прямой
-     * текст «в эту сторону закон НЕ детектор» и указание на строку, которая
-     * детектор: `wipPlacementCheck` (замер той же мутации — 🔴 99.90%).
+     * The full form CANNOT be computed here: the engine does not export the time in
+     * system of lost requests (`RunResult` gives `leadMean` only for those that
+     * reached the exit), and without it `λ_all·W_all` cannot be formed. So instead
+     * of a quiet tick there is plain text, "in this direction the law is NOT a
+     * detector", pointing to the row that is one: `wipPlacementCheck` (the same
+     * mutation measures 🔴 99.90% there).
      */
     const blind = ' ⚠ В ЭТУ СТОРОНУ ЗАКОН НЕ ДЕТЕКТОР: неравенство монотонно, и раздувание L его не нарушит '
       + 'НИКОГДА (замер: мутация движка «ушедший из числа в системе не вычтен» подняла L в 1027 раз, '
@@ -713,9 +739,10 @@ export function littleSystemCheck(reps: RunResult[], flow: LawCheck, scene: Bala
   }
 
   /**
-   * Верёвка есть, а данных о придержанных нет: правило в сети объявлено, но
-   * `hold` в результате пуст (старая выгрузка, движок без метрики). Молчать
-   * нельзя — иначе вернётся ровно тот же ложный 🔴 «объяснить нечем».
+   * There is a rope but no data on held requests: the rule is declared in the
+   * network, yet `hold` in the result is empty (an old export, an engine without
+   * the metric). This must not pass in silence — otherwise the same false 🔴
+   * "no explanation" comes back.
    */
   if (scene.hasGate && terms.every((t) => t.heldMean === 0 && t.held === 0) && wGap > LITTLE_TOL) {
     return {
@@ -759,16 +786,17 @@ export function littleSystemCheck(reps: RunResult[], flow: LawCheck, scene: Bala
   };
 }
 
-/* ─────────────── Закон 1б: Литтл по станциям ─────────────── */
+/* ─────────────── Law 1b: Little's law per station ─────────────── */
 
 /**
- * `Lq = λ_q·Wq` на каждой станции. Здесь тот же капкан, только злее: `Wq`
- * замерен ПО ДОЖДАВШИМСЯ (`served`), а `Lq` считает всех, кто стоял, включая
- * ушедших не дождавшись. ЗАМЕР на сцене с терпением: невязка 38…41% при
- * λ=served, 15…18% при λ=served+ушли — то есть чинить подстановкой знаменателя
- * нельзя, надо объявлять неприменимость.
+ * `Lq = λ_q·Wq` at each station. The same trap, only nastier: `Wq` is measured
+ * OVER THOSE WHO GOT SERVED (`served`), while `Lq` counts everyone who queued,
+ * including those who left before being served. MEASUREMENT on the patience
+ * scene: the residual is 38…41% with λ=served, 15…18% with λ=served+reneged —
+ * so it cannot be fixed by swapping the denominator; inapplicability must be
+ * declared.
  */
-/** Матрица «любой бизнес»: до какой невязки закрытые часы шага объясняют расхождение Литтла краевым эффектом. */
+/** Up to what residual a step's closed hours explain a Little's-law discrepancy as an edge effect. */
 export const CLOSURE_TOL = 0.15;
 
 export function littleStationChecks(reps: RunResult[], flow: LawCheck): LawCheck[] {
@@ -798,10 +826,11 @@ export function littleStationChecks(reps: RunResult[], flow: LawCheck): LawCheck
     }
 
     /**
-     * Худшая реплика — и знаменатель ЕЁ (M-2). Плюс λ каждой реплики берётся из
-     * ЕЁ окна (`r.windowLen`), а не из `reps[0]`: длины окон совпадают только
-     * пока никто не задал репликациям разный горизонт, и молчаливое допущение
-     * тут стоило бы неверной λ у всех реплик, кроме первой.
+     * The worst replication — and the denominator is ITS OWN. Also, each
+     * replication's λ uses ITS OWN window (`r.windowLen`), not that of `reps[0]`:
+     * window lengths coincide only as long as nobody gives replications different
+     * horizons, and that silent assumption would cost a wrong λ for every
+     * replication but the first.
      */
     let wi = -1; let wGap = -1; let wLq = NaN; let wLW = NaN;
     for (let i = 0; i < ms.length; i++) {
@@ -813,16 +842,17 @@ export function littleStationChecks(reps: RunResult[], flow: LawCheck): LawCheck
     }
 
     /**
-     * 🔴 ГАРД «НЕТ ДАННЫХ», КОТОРОГО ЗДЕСЬ НЕ БЫЛО, — а в `littleSystemCheck` был.
+     * 🔴 THE "NO DATA" GUARD (`littleSystemCheck` has the same one).
      *
-     * Если очередь станции пуста ВСЕГДА (`Lq=0`, `Wq=0`), `relGap(0,0)` даёт NaN
-     * на каждой реплике, `wGap` остаётся инициализирующим `-1`, спокойно проходит
-     * `wGap <= LITTLE_TOL` — и станция печатает
-     * «✅ сходится: Lq=— против λ·Wq=—, невязка -100.00% ≤ 3.00%».
-     * Репро — обычная сеть: `S1 τ=1,cv=1,c=1 → S2`, `S2 τ=0.01,cv=0,c=50`, λ=0.8.
-     * Рядом стояла солидная подпись «по 16791 заявкам» — знаменатель настоящий,
-     * а закон не считался вовсе. Это и есть «худший вид вранья» из шапки модуля:
-     * галочка подтверждает то, чего не проверяли.
+     * If a station's queue is ALWAYS empty (`Lq=0`, `Wq=0`), `relGap(0,0)` gives
+     * NaN on every replication, `wGap` keeps its initial `-1` and would calmly pass
+     * `wGap <= LITTLE_TOL` — the station would print
+     * "✅ сходится: Lq=— против λ·Wq=—, невязка -100.00% ≤ 3.00%".
+     * Repro — an ordinary network: `S1 τ=1,cv=1,c=1 → S2`, `S2 τ=0.01,cv=0,c=50`,
+     * λ=0.8. A solid-looking caption "по 16791 заявкам" stood next to it — the
+     * denominator was real, but the law was not evaluated at all. This is the
+     * "worst kind of lie" from the module header: a tick confirming something
+     * that was never checked.
      */
     if (wi < 0 || !Number.isFinite(wGap) || wGap < 0) {
       return {
@@ -859,8 +889,8 @@ export function littleStationChecks(reps: RunResult[], flow: LawCheck): LawCheck
     }
 
     if (rhoMax >= SATURATED_RHO || flow.status === 'warn') {
-      // матрица «любой бизнес» (11.11): причина — ЛИБО насыщение станции, ЛИБО недренированная система; текст называет
-      // верную (раньше на шаге с ρ=0.072 печаталось «насыщена (ρ=0.072 ≥ 0.995)» — сам себе противоречил)
+      // the reason is EITHER station saturation OR an undrained system; the text names the right one (otherwise a step
+      // with ρ=0.072 would print "насыщена (ρ=0.072 ≥ 0.995)", contradicting itself)
       const why = rhoMax >= SATURATED_RHO
         ? `станция насыщена (ρ=${num(rhoMax)} ≥ ${SATURATED_RHO}) — очередь не стационарна, и на конечном окне равенство рвётся`
         : 'система не опустела к концу окна (см. баланс потока) — часть заявок ещё в пути, и на конечном окне равенство рвётся';
@@ -871,11 +901,11 @@ export function littleStationChecks(reps: RunResult[], flow: LawCheck): LawCheck
       };
     }
     /**
-     * 🔴 ПОЛОСА, В КОТОРОЙ ОДНО ОКНО НИЧЕГО НЕ РЕШАЕТ. Прежде здесь стоял ровно
-     * один порог 0.995, подписанный замером БЕЗ сцены ρ=1; на λ=1.0 замеренная ρ̂
-     * ложится в 0.9643…1.0000, то есть по обе стороны порога, и вердикт
-     * переворачивался сидом: сид 7 (ρ̂=0.9839) давал ✅ и «Сошлось 3 из 4», сид
-     * 777 (ρ̂=1.0000) — 🟡 и «0 из 4». Зелёная галочка была удачей броска.
+     * 🔴 THE BAND WHERE A SINGLE WINDOW DECIDES NOTHING. With only the 0.995
+     * threshold (calibrated WITHOUT a ρ=1 scene), at λ=1.0 the measured ρ̂ falls in
+     * 0.9643…1.0000, i.e. on both sides of the threshold, and the seed flipped the
+     * verdict: seed 7 (ρ̂=0.9839) gave ✅ and "Сошлось 3 из 4", seed 777
+     * (ρ̂=1.0000) gave 🟡 and "0 из 4". The green tick was the luck of the draw.
      */
     if (rhoMax >= RHO_UNRELIABLE) {
       return {
@@ -894,9 +924,10 @@ export function littleStationChecks(reps: RunResult[], flow: LawCheck): LawCheck
       };
     }
     /*
-     * Матрица «любой бизнес» (11.11): шаг бывает ЗАКРЫТ (смена с 0 людей) — кто не успел до закрытия, ждёт утра, и эти
-     * долгие ожидания режут края окна. Замер на клинике: невязка 7,66% (6 нед) → 1,61% (30) → 0,40% (120) — падает
-     * ~1/окно, движок прав. Краевой эффект объясняет невязку до CLOSURE_TOL; больше — по-прежнему 🔴.
+     * A step can be CLOSED (a shift with 0 people) — whoever missed closing time waits until morning, and these long
+     * waits are cut off by the window edges. Measured on the clinic case: residual 7.66% (6 weeks) → 1.61% (30) →
+     * 0.40% (120) — it falls as ~1/window, so the engine is right. The edge effect explains a residual up to
+     * CLOSURE_TOL; anything larger is still 🔴.
      */
     const closed = ms.some((m) => (m!.waitCause?.offShift ?? 0) > 0.05);
     if (closed && wGap <= CLOSURE_TOL) {
@@ -915,12 +946,12 @@ export function littleStationChecks(reps: RunResult[], flow: LawCheck): LawCheck
   });
 }
 
-/* ─────────────── Закон 3: сохранение по классам ─────────────── */
+/* ─────────────── Law 3: conservation across classes ─────────────── */
 
 /**
- * Средний Wq класса по репликациям — усреднение ТОЛЬКО по репликациям С
- * ДАННЫМИ, и их число возвращается рядом: класс, не обслужившийся ни разу,
- * обязан дать NaN, а не ноль.
+ * Mean Wq of a class over replications — averaged ONLY over replications WITH
+ * DATA, and their count is returned alongside: a class that was never served
+ * must yield NaN, not zero.
  */
 export function measuredWqByClass(
   reps: RunResult[], stationId: string,
@@ -945,13 +976,15 @@ export function measuredWqByClass(
 }
 
 /**
- * Закон Клейнрока `Σ ρ_k·Wq_k = ρ·R/(1−ρ)` — вынесен в общую витрину.
+ * Kleinrock's conservation law `Σ ρ_k·Wq_k = ρ·R/(1−ρ)` — lifted into the common report.
  *
- * Границы закона НЕ переоткрываются: вердикт и список «что на этой сцене ломает
- * предпосылки» берутся из `sandbox.conservationVerdict` / `conservationBreakers`
- * (там они уже подписаны замером: логнормальный вход даёт ~14% против ~2% у
- * пуассоновского; при вытеснении ~3.8% — свойство дисциплины). Здесь добавлено
- * только то, чего в блоке классов не было: явный отказ, когда классов нет вовсе.
+ * The limits of the law are NOT rediscovered here: the verdict and the list of
+ * "what breaks the assumptions on this scene" come from
+ * `sandbox.conservationVerdict` / `conservationBreakers` (already backed by
+ * measurement there: lognormal arrivals give ~14% against ~2% for Poisson;
+ * with preemption ~3.8% — a property of the discipline). The only addition is
+ * what the classes block lacked: an explicit refusal when there are no classes
+ * at all.
  */
 export function conservationLawCheck(net: SandboxNet, reps: RunResult[]): LawCheck {
   const title = 'Сохранение по классам: Σ ρ_k·Wq_k = ρ·R/(1−ρ)';
@@ -961,7 +994,7 @@ export function conservationLawCheck(net: SandboxNet, reps: RunResult[]): LawChe
       basis: 'реплик: 0', text: 'Прогона нет — сверять нечего. Нажми ▶ Прогон.',
     };
   }
-  // У5 (ревью MED-1): закон сохранения выведен для стационарного входа одним потоком
+  // the conservation law is derived for stationary arrivals in a single stream
   if ((net.source.classes ?? []).some((c) => c.profile !== undefined)) {
     return {
       id: 'conservation', title, gap: NaN, role: 'закон', gapKind: 'невязка', threshold: NaN, status: 'n/a',
@@ -978,7 +1011,7 @@ export function conservationLawCheck(net: SandboxNet, reps: RunResult[]): LawChe
         + 'у источника (◍ SRC → «классы»), и закон станет проверяемым.',
     };
   }
-  // станции с разрезом по классам
+  // stations with a per-class breakdown
   const withClasses = (reps[0]?.stations ?? []).filter((s) => s.byClass !== undefined);
   if (withClasses.length === 0) {
     return {
@@ -989,14 +1022,15 @@ export function conservationLawCheck(net: SandboxNet, reps: RunResult[]): LawChe
     };
   }
   /**
-   * Берём ХУДШУЮ станцию, а не первую: урок Ф50-Б6 — на тандеме показывалась
-   * станция с невязкой 13.6%, а соседняя с 205% просто не рисовалась.
-   * Порядок «плохости»: разошёлся → неприменим → сошёлся; внутри — по невязке.
+   * Take the WORST station, not the first: on a tandem the UI once showed a
+   * station with a 13.6% residual while its neighbour with 205% was simply not
+   * drawn. Order of "badness": diverged → not applicable → converged; within a
+   * group — by residual.
    */
   interface Cand { st: string; gap: number; text: string; status: LawStatus; basis: string }
   const cands: Cand[] = [];
-  // сцена — свойство СЕТИ, а не станции: считать её внутри цикла значит гонять
-  // разбор всех станций и ресурсов заново на каждую станцию (L-3 ревью)
+  // the scene is a property of the NETWORK, not of a station: computing it inside the loop
+  // would re-parse all stations and resources for every station
   const scene = sceneOf(net);
   for (const st of withClasses) {
     const { wq, repsWithData, served } = measuredWqByClass(reps, st.id);
@@ -1022,7 +1056,7 @@ export function conservationLawCheck(net: SandboxNet, reps: RunResult[]): LawChe
     const atEntry = st.id === sourceRoute(net);
     const v = conservationVerdict(cons.gap, {
       atEntry,
-      lossesHere: ((net.source.patienceMean ?? 0) > 0 || net.stations.some((s) => (s.patienceMean ?? 0) > 0)) // U2-П9
+      lossesHere: ((net.source.patienceMean ?? 0) > 0 || net.stations.some((s) => (s.patienceMean ?? 0) > 0))
         && (st.byClass ?? []).some((c) => (c.abandonedCls ?? 0) > 0),
       lossesUpstream: scene.lossyNet && !atEntry,
       staffing: scene.hasStaffing,
@@ -1032,11 +1066,11 @@ export function conservationLawCheck(net: SandboxNet, reps: RunResult[]): LawChe
       st: st.id,
       gap: cons.gap,
       /**
-       * `conservationVerdict` различает ТРИ состояния, а не два: «сходится»
-       * (≤10%), «в ожидаемой полосе» (10–25%, цена логнормального входа — у него
-       * `ok = true`, но галочку он не заслуживает) и «расходится». Схлопывать
-       * второе в зелёное значило бы печатать ✅ там, где закон держится на
-       * оговорке. Порог 0.10 — тот же, что внутри самого вердикта.
+       * `conservationVerdict` distinguishes THREE states, not two: "converges"
+       * (≤10%), "within the expected band" (10–25%, the price of lognormal
+       * arrivals — it has `ok = true` but does not deserve a tick) and "diverges".
+       * Collapsing the second into green would print ✅ where the law holds only
+       * with a caveat. The 0.10 threshold is the same one used inside the verdict.
        */
       status: v.ok ? (cons.gap <= 0.10 ? 'ok' : 'warn') : 'fail',
       basis: `станция «${st.id}»: замер Σρ_k·Wq_k=${num(cons.weighted)} против инварианта ${num(cons.invariant)}; ${denom}`,
@@ -1056,7 +1090,7 @@ export function conservationLawCheck(net: SandboxNet, reps: RunResult[]): LawChe
   };
 }
 
-/* ─────────────────────────── Витрина ─────────────────────────── */
+/* ─────────────────────────── Report ─────────────────────────── */
 
 export function balanceHeadline(all: LawCheck[]): string {
   const fail = all.filter((c) => c.status === 'fail').length;
@@ -1068,12 +1102,12 @@ export function balanceHeadline(all: LawCheck[]): string {
       + 'пока расхождение не объяснено.';
   }
   /**
-   * 🔴 СЧИТАЕМ ПО ЗАКОНАМ, А НЕ ПО ВСЕМ СТРОКАМ. Структурная самопроверка
-   * (размещение WIP) сходится почти всегда и почти точно — обе её стороны из
-   * одного интеграла. В общем счёте она подменяла смысл: на перегрузе ρ=1.15
-   * шапка «⚠ Проверено: 0 из 4 — ни один закон не сработал… Это НЕ „всё
-   * хорошо“» превращалась в «Сошлось 1 из 5». Единственная зелёная строка была
-   * структурной, а человек читал её как «система в порядке».
+   * 🔴 COUNT LAWS, NOT ALL ROWS. The structural self-check (WIP placement) holds
+   * almost always and almost exactly — both of its sides come from the same
+   * integral. In a combined count it distorted the meaning: under overload
+   * ρ=1.15 the headline "⚠ Проверено: 0 из 4 — ни один закон не сработал… Это
+   * НЕ „всё хорошо“" became "Сошлось 1 из 5". The only green row was the
+   * structural one, yet a reader took it as "the system is fine".
    */
   const laws = all.filter((c) => c.role === 'закон');
   const lawsOk = laws.filter((c) => c.status === 'ok').length;
@@ -1089,13 +1123,14 @@ export function balanceHeadline(all: LawCheck[]): string {
     + 'Каждая строка называет свой знаменатель — числа без него не читать.';
 }
 
-/** Полный отчёт витрины: три закона + размещение WIP + разрез по станциям. */
+/** Full report: three laws + WIP placement + per-station breakdown. */
 /**
- * Калькулятор 12.11: законы — проверка УЧЁТА, а не точности, и судят по ХУДШЕЙ реплике с порогами, подобранными
- * под 3–5 реплик. Когда прогон сам добирает точность (до 200 реплик), худшая из 200 на коротком окне — крайний
- * случай (замер: мастерская, 6 недель — 🔴 «ошибка учёта» на реплике, где под конец окна станки копили очередь;
- * загрузка 0,961 у худшей при средней 0,826). Поэтому законы смотрят на ПЕРВЫЕ 5 реплик — ровно ту выборку, на
- * которой откалиброваны, — и это сказано в основании.
+ * The laws check the BOOKKEEPING, not precision, and they judge by the WORST replication with thresholds tuned
+ * for 3–5 replications. When a run adds replications to reach precision on its own (up to 200), the worst of 200
+ * on a short window is an extreme case (measured: a workshop, 6 weeks — 🔴 "bookkeeping error" on a replication
+ * where machines were building up a queue towards the end of the window; utilisation 0.961 for the worst against
+ * a mean of 0.826). So the laws look at the FIRST 5 replications — exactly the sample they were calibrated on —
+ * and the basis text says so.
  */
 export const LAW_REPS = 5;
 
@@ -1108,13 +1143,13 @@ export function balanceReport(net: SandboxNet, allReps: RunResult[]): BalanceRep
   const stations = littleStationChecks(reps, flow);
   const conservation = conservationLawCheck(net, reps);
   /**
-   * 🔴 Ф51 ревью: эта строка была написана, но НИ РАЗУ не вызвана — витрина
-   * собиралась без неё, и потому не работала детектором именно там, где обещала.
-   * Замер: мутация движка «заявка ушла по нетерпению, но из числа находящихся в
-   * системе не вычтена» давала L=1252.677 против честных 1.219 (×1027), а панель
-   * печатала «Сошлось 1 из 4» и хвалила запас 99.92 %. С этой проверкой в наборе
-   * та же сцена даёт 🔴. Ставится сразу после Литтла — она про то же L, но
-   * отвечает на вопрос «а ГДЕ эти заявки стоят».
+   * 🔴 This check must be part of the set: without it the report is not a
+   * detector exactly where it promises to be. Measured: the engine mutation "a
+   * request reneged but was not subtracted from the number in the system" gave
+   * L=1252.677 against the honest 1.219 (×1027), while the panel printed
+   * "Сошлось 1 из 4" and praised a 99.92 % margin. With this check included the
+   * same scene yields 🔴. It is placed right after Little's law — it concerns
+   * the same L but answers "WHERE do these requests sit".
    */
   const wip = wipPlacementCheck(reps, scene);
   const all0 = [flow, little, wip, ...stations, conservation];
@@ -1127,20 +1162,18 @@ export function balanceReport(net: SandboxNet, allReps: RunResult[]): BalanceRep
 }
 
 /**
- * 🟡 АНДОН ПОКРЫТИЯ: чего витрина НЕ проверяет — списком, на том же экране.
+ * 🟡 COVERAGE ANDON: what the report does NOT check — as a list, on the same screen.
  *
- * Правило проекта «закон, который неприменим, обязан сказать это словами»
- * оставляло дыру: механизм, для которого закона НЕТ ВОВСЕ, не порождает
- * строки — и о нём не сказано ничего. Молчание читается как «проверено».
+ * The project rule "a law that is not applicable must say so in words" left a
+ * gap: a mechanism for which there is NO LAW AT ALL produces no row — so
+ * nothing is said about it. Silence reads as "checked".
  *
- * ВЫТЕСНЕНИЕ (`preemption: 'resume'`) — именно такой случай: движок его умеет
- * (`sim.ts`, замок `preemption.test.ts`, невязка закона сохранения около 3.8%
- * против 1e-2…1e-3 без вытеснения), конструктор — ещё нет (поля `preemption` у
- * `SandboxStation` нет), а `conservationLawCheck` флаг вытеснения в
- * `conservationVerdict` не передаёт. В день, когда ручку выведут в конструктор,
- * витрина промолчит и подтвердит то, чего не проверяла. Строка гасится сама:
- * как только поле появится, `unknownKeys` перестанет быть пустым и текст
- * сменится на прямое «не покрыто».
+ * PREEMPTION (`preemption: 'resume'`) is exactly such a case: the engine
+ * supports it (`sim.ts`, test `preemption.test.ts`; conservation-law residual
+ * around 3.8% against 1e-2…1e-3 without preemption), and
+ * `conservationLawCheck` does not pass the preemption flag to
+ * `conservationVerdict`. So the report states explicitly that preemption is
+ * not covered rather than silently confirming something it never checked.
  */
 export function coverageAndon(net: SandboxNet): string[] {
   const out: string[] = [];
@@ -1153,7 +1186,7 @@ export function coverageAndon(net: SandboxNet): string[] {
       + 'вытеснение даёт невязку около 3.8% против 1e-2…1e-3 без него — это свойство дисциплины, '
       + 'а не ошибка, но вердикт о нём не знает. Числу сохранения на этой сцене не верить.');
   } else {
-    // П2.4: ручка `preemption` есть у шага (resume / repeat) — на этой сети она не включена
+    // the step has a `preemption` control (resume / repeat) — it is not enabled on this network
     out.push('Вытеснение (preemption) витриной не покрыто: в вердикт закона сохранения флаг вытеснения '
       + 'не передаётся. На этой сети прерываний нет; включите его на шаге — эта строка станет красной.');
   }

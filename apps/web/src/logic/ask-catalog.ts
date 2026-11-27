@@ -1,41 +1,42 @@
 /**
- * U3-П10 (этап 13, разговорный вход): БЕЛЫЙ СПИСОК команд и флагов, которые LLM может собрать из реплики владельца.
+ * Conversational input: the ALLOWLIST of commands and flags the LLM may assemble from the owner's utterance.
  *
- * Это не новая грамматика CLI, а подмножество существующей: каждая команда и каждый флаг здесь есть в справке хаба
- * (`OPS_USAGE` в `cli/ops-run.ts`) — замок `cli/ops-ask.test.ts`; перед запуском argv ещё раз проходит настоящий
- * разбор хаба (`parseOpsArgs` / `parseAgentStepArgs`). Неизвестное — отказ, а не «примерно похожее».
+ * This is not a new CLI grammar but a subset of the existing one: every command and flag here is in the hub's
+ * usage text (`OPS_USAGE` in `cli/ops-run.ts`) — locked by `cli/ops-ask.test.ts`; before execution argv goes
+ * through the hub's real parser once more (`parseOpsArgs` / `parseAgentStepArgs`). Anything unknown is refused,
+ * not matched to "something similar".
  *
- * Что сознательно НЕ входит: команды, которые пишут или переписывают файлы владельца (`calibrate --write`, `migrate`,
- * `import`, `apply-fit`, `forecast record` — дописывает реестр), и флаги с путём вывода (`--out`, `--net-out`,
- * `--variant-out`): пути вывода назначает исполнитель (`ops ask --work`), не LLM.
+ * Deliberately NOT included: commands that write or rewrite the owner's files (`calibrate --write`, `migrate`,
+ * `import`, `apply-fit`, `forecast record` — appends to the registry), and flags with an output path (`--out`,
+ * `--net-out`, `--variant-out`): output paths are assigned by the executor (`ops ask --work`), not by the LLM.
  */
 import { SCENARIO_METRICS } from './scenarios.js';
 
-/** вид значения флага: от него зависит проверка (число — только с источником, id — только из модели) */
+/** kind of flag value: it determines the check (a number — only with a source, an id — only from the model) */
 export type AskValueKind =
-  | 'bool'      // флаг без значения
-  | 'int'       // целое — только из реплики / модели / вывода прошлого шага (ask-plan.ts)
-  | 'num'       // число — то же
-  | 'enum'      // одно из `values`
-  | 'station'   // id шага модели
-  | 'levers'    // id рычагов модели через запятую
-  | 'file';     // ссылка на файл: @model, @f<N> (дан владельцем), @s<N> (файл шага N)
+  | 'bool'      // flag without a value
+  | 'int'       // integer — only from the utterance / the model / a previous step's output (ask-plan.ts)
+  | 'num'       // number — same rule
+  | 'enum'      // one of `values`
+  | 'station'   // id of a model step
+  | 'levers'    // comma-separated ids of model levers
+  | 'file';     // file reference: @model, @f<N> (given by the owner), @s<N> (file of step N)
 
 export interface AskFlagSpec { kind: AskValueKind; values?: readonly string[]; required?: boolean; what: string }
 
 export interface AskCommandSpec {
-  /** что делает — словами для владельца (показ плана) */
+  /** what it does — in words for the owner (shown in the plan) */
   what: string;
-  /** позиционные аргументы — только ссылки на файлы */
+  /** positional arguments — file references only */
   pos: { min: number; max: number; what: string };
   flags: Readonly<Record<string, AskFlagSpec>>;
-  /** `artifact`: `--out` — файл-вариант (его можно подать следующему шагу), конверт — в stdout; `envelope`: `--out` — конверт */
+  /** `artifact`: `--out` is a variant file (it can be fed to the next step), the envelope goes to stdout; `envelope`: `--out` is the envelope */
   produces: 'envelope' | 'artifact';
-  /** разбор аргументов: хаба (`parseOpsArgs`) или свой у команды */
+  /** argument parsing: the hub's (`parseOpsArgs`) or the command's own */
   parser: 'hub' | 'agent-step' | 'modules';
 }
 
-/** метрики сравнения — те же, что `COMPARE_METRICS` в ops-more.ts (замок в тесте) */
+/** comparison metrics — the same as `COMPARE_METRICS` in ops-more.ts (locked by a test) */
 export const ASK_METRICS: readonly string[] = [...SCENARIO_METRICS.map((m) => m.id), 'profit', 'appointment'];
 
 const RUN_FLAGS: Readonly<Record<string, AskFlagSpec>> = {
@@ -96,7 +97,7 @@ export const ASK_CATALOG: Readonly<Record<string, AskCommandSpec>> = {
       '--step': { kind: 'station', required: true, what: 'шаг модели' },
       '--speed': { kind: 'num', required: true, what: 'во сколько раз агент быстрее человека' },
       '--cv': { kind: 'num', what: 'разброс времени агента' }, '--parallel': { kind: 'int', what: 'слотов агента' },
-      '--cost': { kind: 'num', what: 'цена агента' }, '--metric': METRIC, ...RUN_FLAGS, // --min-effect у agent-step в справке хаба нет — не берём
+      '--cost': { kind: 'num', what: 'цена агента' }, '--metric': METRIC, ...RUN_FLAGS, // agent-step has no --min-effect in the hub's usage text — not included
     },
     produces: 'envelope', parser: 'agent-step',
   },
@@ -109,7 +110,7 @@ export const ASK_CATALOG: Readonly<Record<string, AskCommandSpec>> = {
 
 export const ASK_MAX_STEPS = 6;
 
-/** справка каталога для подсказки LLM — детерминированно из каталога (порядок ключей фиксирован) */
+/** catalog reference for the LLM prompt — deterministic, built from the catalog (key order is fixed) */
 export function catalogText(): string {
   const lines: string[] = [];
   for (const [cmd, s] of Object.entries(ASK_CATALOG)) {
