@@ -1,8 +1,8 @@
 /**
- * Блок 2 (раскладка, ночь 30.09; план docs/plans/block2-layout.md): вкладки слева — «Сводка» и слои.
+ * Tabs on the left — the summary and the layers.
  *
- * Чистая логика без DOM: какие вкладки, какие 2–3 цифры у каждой, какие слои видны на холсте.
- * Слои НЕ наслаиваются: во вкладке слоя на холсте — только он; сквозной вид — только «Сводка».
+ * Pure logic without DOM: which tabs, which 2–3 figures each has, which layers are visible on the canvas.
+ * Layers do NOT stack: in a layer tab the canvas shows only that layer; the cross-layer view is only in the summary.
  */
 import type { SandboxNet } from '../../logic/sandbox.js';
 import type { LayerFigure, LayerId, LayerInput } from '../../logic/layers/types.js';
@@ -13,7 +13,7 @@ export type DesignerTab = 'summary' | 'flow' | 'finance' | 'systems' | 'people' 
 export interface TabDef {
   id: DesignerTab;
   name: string;
-  /** слой, который вкладка показывает на холсте; у «Сводки», «Правил», «Факта» — нет */
+  /** the layer the tab shows on the canvas; the summary, rules and fact tabs have none */
   layer?: LayerId;
   color: string;
 }
@@ -29,10 +29,10 @@ export const DESIGNER_TABS: readonly TabDef[] = [
   { id: 'fact', name: 'Факт по данным', color: 'var(--ink-2)' },
 ];
 
-/** Слои «скоро» — в конце списка, неактивны. */
+/** "Coming soon" layers — at the end of the list, inactive. */
 export const SOON_LAYERS = LAYERS.filter((l) => l.status === 'soon');
 
-/** Какие слои включены на холсте для вкладки: слой — только он; «Сводка» — все активные; прочие — ни одного. */
+/** Which layers are enabled on the canvas for a tab: a layer — only itself; the summary — all active ones; others — none. */
 export function layersOnFor(tab: DesignerTab): Record<LayerId, boolean> {
   const on = Object.fromEntries(LAYERS.map((l) => [l.id, false])) as Record<LayerId, boolean>;
   const def = DESIGNER_TABS.find((t) => t.id === tab);
@@ -42,9 +42,9 @@ export function layersOnFor(tab: DesignerTab): Record<LayerId, boolean> {
 }
 
 /**
- * Что вкладка кладёт на холст (ревью блока 2, M5 — разводка вкладок стережётся тестом): слои колец, сквозной
- * вид (ключевые узлы), выделенный слой кольца, данные потока на узле (только «Поток» и «Сводка»).
- * Объекты — неизменные на вкладку (стабильны для useMemo).
+ * What a tab puts on the canvas (the tab wiring is guarded by a test): ring layers, the cross-layer
+ * view (key nodes), the highlighted ring layer, flow data on a node (only the flow and summary tabs).
+ * The objects are immutable per tab (stable for useMemo).
  */
 export interface CanvasArgs { on: Record<LayerId, boolean>; allLayers: boolean; active: LayerId | null; flowView: boolean }
 const ARGS = new Map<DesignerTab, CanvasArgs>();
@@ -58,7 +58,7 @@ export function canvasArgsFor(tab: DesignerTab): CanvasArgs {
   return a;
 }
 
-/** 2–3 ключевые цифры вкладки: у слоя — первые три из его сводки; у «Правил» и «Факта» — счётчики. */
+/** 2–3 key figures of a tab: for a layer — the first three of its summary; for the rules and fact tabs — counters. */
 export function tabFigures(tab: DesignerTab, input: LayerInput, net: SandboxNet, keyNodes: number, keyThreshold?: number): LayerFigure[] {
   const def = DESIGNER_TABS.find((t) => t.id === tab);
   if (def?.layer !== undefined) {
@@ -69,7 +69,7 @@ export function tabFigures(tab: DesignerTab, input: LayerInput, net: SandboxNet,
     return [
       { label: 'узлов', value: String(net.stations.length) },
       { label: 'ключевых узлов', value: String(keyNodes) },
-      // ревью L5: порог ключевого узла снова виден
+      // the key-node threshold is visible again
       ...(keyThreshold !== undefined ? [{ label: 'ключевой: в красной ≥', value: `${keyThreshold} слоёв` }] : []),
     ];
   }

@@ -1,7 +1,7 @@
 /**
- * UX-аудит 06.11: «Сводка по системе» — сначала главное словами бизнеса (где затор, где дольше всего ждут, сколько
- * идёт заявка, сколько выходит и теряется), а техническая строка прогона — в «Подробно (для проверки)».
- * Числа — из прогона; подача — `logic/system-headline.ts`.
+ * The system summary — first the main thing in business words (where the jam is, where the wait is longest, how long
+ * a request takes, how many leave and are lost), and the technical run line — under "details (for checking)".
+ * The numbers come from the run; the wording — from `logic/system-headline.ts`.
  */
 import type { JSX, ReactNode } from 'react';
 import { useSandboxStore } from '../../sandbox-store.js';

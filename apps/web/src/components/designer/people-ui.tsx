@@ -1,10 +1,10 @@
 /**
- * Слой «Люди» в окне шага (private reference case, 09.11): «семья» процесса и «критичный» у шага, «служебный» у человека.
- * Слой (logic/layers/people.ts) читал эти поля из значений слоя, но задать их в интерфейсе было негде: 8 шагов одной
- * работы менеджера считались 8 процессами → штраф переключения «148 %» при 37 % в прогоне.
+ * The people layer in the step window: the process "family" and "critical" for a step, "service" for a person.
+ * The layer (logic/layers/people.ts) read these fields from layer values, but there was nowhere to set them in the UI: 8 steps
+ * of one manager's work counted as 8 processes → a switching penalty above 100 % with a far lower load in the run.
  *
- * Вид — на пропсах (SSR-тест), запись — чистые функции над `layerValues` (тест без браузера), обёртка со стором —
- * как `SideNodeEditor` в layers-ui.tsx (`useSandboxStore.setState`).
+ * The view takes props (SSR test), writes are pure functions over `layerValues` (a test without a browser), the store
+ * wrapper is like `SideNodeEditor` in layers-ui.tsx (`useSandboxStore.setState`).
  */
 import { useState, type JSX } from 'react';
 import { useSandboxStore } from '../../sandbox-store.js';
@@ -13,7 +13,7 @@ import { layerKey, type LayerValues } from '../../logic/layers/types.js';
 import { setField } from '../../logic/layers/values.js';
 import { looksLikeSecret } from '../../logic/secrets.js';
 
-/** Текст поля «Семья процесса» → значение: пусто — снять; длиннее предела или похоже на секрет — отказ. */
+/** Text of the process family field → value: empty — clear; longer than the limit or looks like a secret — refusal. */
 export function readFamily(text: string): { value: string | undefined } | { error: string } {
   const t = text.trim();
   if (t === '') return { value: undefined };
@@ -23,24 +23,24 @@ export function readFamily(text: string): { value: string | undefined } | { erro
 }
 
 /*
- * Аудит a19dd77 (MED-4): снятое пишется ЯВНЫМ «нет» — пустая семья, `false`, — а не удалением поля. ↶ чужой правки
- * сливает снимок слоёв с текущими по записи цели (`{...snap.values, ...current}`): удалённая запись бралась из
- * снимка, и снятый флажок воскресал. Слой «Люди» читает '' как «без семьи» и false как «нет»; в файл сцены снятое
- * не идёт (`cleanPeople`).
+ * A cleared value is written as an EXPLICIT "no" — an empty family, `false` — not by deleting the field. An undo of
+ * another edit merges the layer snapshot with the current values per target record (`{...snap.values, ...current}`):
+ * a deleted record was taken from the snapshot, and the cleared flag came back. The people layer reads '' as "no
+ * family" and false as "no"; a cleared value does not go into the scene file (`cleanPeople`).
  */
-/** Семья шага: `undefined` — снята (пишется пустой). */
+/** Step family: `undefined` — cleared (written as empty). */
 export const writeFamily = (v: LayerValues, sys: string, stationId: string, family: string | undefined): LayerValues =>
   setField(v, sys, 'people', stationId, 'family', family ?? '');
-/** «Критичный»: снятый флажок — `false`. */
+/** "Critical": a cleared checkbox is `false`. */
 export const writeCritical = (v: LayerValues, sys: string, stationId: string, on: boolean): LayerValues =>
   setField(v, sys, 'people', stationId, 'critical', on);
-/** «Служебный аккаунт» у человека пула; снятый — `false`. */
+/** "Service account" for a pool person; cleared — `false`. */
 export const writeService = (v: LayerValues, sys: string, personId: string, on: boolean): LayerValues =>
   setField(v, sys, 'people', personId, 'service', on);
 
 /**
- * Уход из поля семьи: null — текст не менялся (после обрезки), писать нечего; иначе ошибка и что показать в поле —
- * при отказе прежнее значение (аудит a19dd77: отклонённый текст оставался в поле, будто записан).
+ * Leaving the family field: null — the text did not change (after trimming), nothing to write; otherwise the error and
+ * what to show in the field — on refusal the earlier value (a rejected text used to stay in the field as if saved).
  */
 export function blurFamily(text: string, family: string, onFamily: (text: string) => string | null): { err: string; shown: string } | null {
   if (text.trim() === family) return null;
@@ -52,11 +52,11 @@ export interface PeoplePerson { id: string; label?: string; service: boolean }
 
 export function StationFamilyView({ stationId, pool, family, critical, persons, onFamily, onCritical, onService }: {
   stationId: string;
-  /** шаг из общих людей — только такие шаги слой «Люди» считает */
+  /** a step staffed from shared people — the people layer counts only such steps */
   pool: boolean;
   family: string;
   critical: boolean;
-  /** люди пула, умеющие этот шаг */
+  /** pool people who can do this step */
   persons: PeoplePerson[];
   onFamily: (text: string) => string | null;
   onCritical: (on: boolean) => void;
@@ -108,7 +108,7 @@ export function StationPeopleFamily({ nodeId }: { nodeId: string }): JSX.Element
   }));
   const write = (f: (v: LayerValues, sys: string) => LayerValues): void =>
     useSandboxStore.setState((s) => ({ layerValues: f(s.layerValues, s.systemId) }));
-  // аудит a19dd77: key — ошибка поля (состояние вида) не переезжает на другой шаг при смене выбранного
+  // key — a field error (view state) does not move to another step when the selection changes
   return <StationFamilyView key={nodeId} stationId={nodeId} pool={st.staffedBy === 'pool'} family={family} critical={fields['critical'] === true} persons={persons}
     onFamily={(text) => {
       const r = readFamily(text);

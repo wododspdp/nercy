@@ -1,6 +1,6 @@
 /**
- * Д3 — «Внедрение»: статьи цены перехода к каждому варианту (название · от · до), сумма вилкой. У «Как есть» статей
- * нет — это база. Окупаемость считается в сравнении (колонка «окупаемость»), здесь — только цена.
+ * Rollout: the cost items of moving to each variant (name · from · to), the sum as a range. "As is" has no items —
+ * it is the base. Payback is computed in the comparison (the payback column), here — only the price.
  */
 import { useState } from 'react';
 import { useVariantsStore, type Variant } from '../../variants-store.js';
@@ -15,12 +15,12 @@ const rangeText = (r: { lo: number; hi: number }, cur?: string): string => (r.lo
 
 export function RolloutView({ variants, errors, onAdd, onRemove, currency }: {
   variants: ReadonlyArray<Pick<Variant, 'id' | 'name' | 'rollout'>>;
-  /** последний отказ ввода по варианту — причина словами */
+  /** the last input refusal per variant — the reason in words */
   errors: Readonly<Record<string, string>>;
-  /** true — статья принята (поля очищаются), false — отказ (поля остаются для правки) */
+  /** true — the item is accepted (fields are cleared), false — refusal (fields stay for editing) */
   onAdd: (id: string, label: string, lo: string, hi: string) => boolean;
   onRemove: (id: string, index: number) => void;
-  /** Б-379: валюта модели (`costs.currency`) — подпись цен внедрения; нет — «$», числа те же */
+  /** model currency (`costs.currency`) — the label of rollout prices; none — "$", the numbers are the same */
   currency?: string;
 }): JSX.Element {
   const curSign = currency !== undefined && currency.trim() !== '' ? currency : '$';
@@ -63,7 +63,7 @@ export function RolloutView({ variants, errors, onAdd, onRemove, currency }: {
 export function RolloutPanel(): JSX.Element {
   const variants = useVariantsStore((s) => s.variants);
   const setRollout = useVariantsStore((s) => s.setRollout);
-  // Б-379: цены внедрения — в валюте модели (та же таблица цен, что у прибыли в сравнении)
+  // rollout prices are in the model currency (the same price table as profit in the comparison)
   const currency = useSandboxStore((s) => s.net.costs?.currency);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const fail = (id: string, why: string | null): void => setErrors((e) => {
@@ -78,7 +78,7 @@ export function RolloutPanel(): JSX.Element {
       onAdd={(id, label, lo, hi) => {
         const r = parseRolloutLine(label, lo, hi);
         if ('error' in r) { fail(id, r.error); return false; }
-        // ревью Д3 (L5): свежее состояние, не замыкание рендера — два сабмита подряд не затирают статью
+        // fresh state, not the render closure — two submits in a row do not overwrite an item
         const cur = useVariantsStore.getState().variants.find((v) => v.id === id)?.rollout ?? [];
         const why = setRollout(id, [...cur, r.line]);
         fail(id, why);
@@ -93,21 +93,21 @@ export function RolloutPanel(): JSX.Element {
 }
 
 /**
- * Д3: нижняя панель «Сравнение вариантов» — цены внедрения сверху, сравнение деньгами с колонкой окупаемости.
- * Сети вариантов — снимок при открытии (как в И7); цены внедрения — живые: окупаемость пересчитывается без прогона.
+ * The variant comparison bottom panel — rollout prices on top, comparison in money with a payback column.
+ * Variant networks are a snapshot at opening; rollout prices are live: payback is recomputed without a run.
  */
 export function VariantsCompare(): JSX.Element {
   const variants = useVariantsStore((s) => s.variants);
   const epoch = useVariantsStore((s) => s.epoch);
   const rollout = Object.fromEntries(variants.map((v) => [v.id, rolloutTotal(v.rollout)]));
   const unitsPerWeek = variants[0]?.net.costs?.unitsPerWeek;
-  // сквозной прогон private reference case (11.11): без своих цен первое, что видел фаундер, — «прибыль −$118 962 → −$111 758» по
-  // учебным ценам. Без цен сравнение открывается на p95 времени прохода; прибыль — по выбору (с пометкой цен)
+  // without own prices the first thing a founder saw was a profit of about −$119k → −$112k at
+  // training prices. Without prices the comparison opens on p95 of the pass time; profit — by choice (with a prices mark)
   const economics = useSandboxStore((s) => s.economics);
   const defaultMetric = compareDefaultMetric(economics);
   return (
     <>
-      {/* ревью Д3 (H2): новый набор вариантов — новая панель (снимок сетей и цены — одного набора) */}
+      {/* a new set of variants — a new panel (the network snapshot and the prices belong to one set) */}
       <RolloutPanel key={`r${epoch}`} />
       <ScenarioCompare key={`c${epoch}`} autoRun compactIntro defaultMetric={defaultMetric} rollout={rollout}
         {...(unitsPerWeek !== undefined ? { unitsPerWeek } : {})}
@@ -116,7 +116,7 @@ export function VariantsCompare(): JSX.Element {
   );
 }
 
-/** Без своих цен — p95 времени прохода; со своими — прибыль (Д2). */
+/** Without own prices — p95 of the pass time; with them — profit. */
 export function compareDefaultMetric(economics: EconomicsSpec): CompareMetricId {
   return trainingPricesNote(economics)?.startsWith('Цены не заданы') === true ? 'leadP95' : 'profit';
 }

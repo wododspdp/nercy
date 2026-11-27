@@ -1,7 +1,7 @@
 /**
- * Фаза 5 «Рамка и версии» — DoD стора на настоящем Dexie (fake-indexeddb):
- * «💾»×3 → журнал из 3 → откат ко 2-й → диф совпадает с ручной сверкой;
- * перезагрузка — история на месте.
+ * Frame and versions — store acceptance on a real Dexie (fake-indexeddb):
+ * save ×3 → a journal of 3 → rollback to the 2nd → the diff matches a manual check;
+ * after a reload the history is in place.
  */
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -50,7 +50,7 @@ describe('версии в сторе', () => {
     expect(l3[1]!.what).toMatch(/^узлы \+1/);
     expect(l3[0]!.what).toBe('значения ~1, цифры ~2');
 
-    // диф 2 → 3 сверяем руками: изменён только ввод S1 (2 → 5), формула 20 → 50
+    // the 2 → 3 diff is checked by hand: only the input of S1 changed (2 → 5), the formula 20 → 50
     const d = await S().diffVersions(l3[1]!.id, l3[0]!.id);
     expect(d.nodes).toEqual({ added: [], removed: [], changed: [] });
     expect(d.values.map((x) => `${x.id}.${x.field}`)).toEqual(['vars|S1.step_time']);
@@ -116,7 +116,7 @@ describe('версии в сторе', () => {
     expect(l.map((c) => c.why)).toEqual(['новая']);
     expect(l[0]!.parents).toEqual([]);
     expect(S().history!.refs.some((r) => r.kind === 'tag' && r.name.startsWith('удалена '))).toBe(true);
-    expect(await db.commits.count()).toBe(3); // коммиты не удалены
+    expect(await db.commits.count()).toBe(3); // the commits are not deleted
   });
 
   it('ревью MED-4: откат снимает вводы, которых не было в версии, — и говорит об этом', async () => {

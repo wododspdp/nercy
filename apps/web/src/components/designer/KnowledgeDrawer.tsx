@@ -1,16 +1,16 @@
 /**
- * «Знания» — справочник как есть и входы в задачи.
+ * Knowledge — the reference as is and entries into tasks.
  *
- * Справочник — тот же `GlossaryPanel`, без копии: контент живёт в `@ops/tasks`.
- * Задачи пока открываются в своих разделах; «задача на графе Проектировщика»
- * (через `taskToSandboxNet`) — фаза Ф-П6 плана `docs/plans/designer-layers.md`.
+ * The reference is the same `GlossaryPanel`, not a copy: the content lives in `@ops/tasks`.
+ * Tasks open in their own sections for now; "a task on the designer graph"
+ * (through `taskToSandboxNet`) is not implemented yet.
  */
 import { useStore, type View } from '../../store.js';
 import { SCREEN_META } from '../../screens-meta.js';
 import { GlossaryPanel } from '../GlossaryPanel.js';
 
-/** Разделы с задачами — куда ведут ссылки из «Знаний». */
-// ревью 07.11: задачи Конструктора (T1/T2, журнал) после чистки меню были почти недостижимы — вход здесь
+/** Sections with tasks — where the links from the knowledge panel lead. */
+// sandbox tasks (T1/T2, the journal) were almost unreachable after the menu clean-up — the entry is here
 export const TASK_VIEWS: readonly View[] = ['today', 'pool', 'capstone', 'gates', 'm3', 'f', 'm5', 'sandbox'];
 
 export function TaskLinks({ onGo }: { onGo: (v: View) => void }): JSX.Element {
@@ -34,7 +34,7 @@ export function KnowledgeContent(): JSX.Element {
   );
 }
 
-/** Блок 2: раздел навигации «Обучение» — справочник и входы в задачи (из Проектировщика убрано). */
+/** The learning navigation section — the reference and entries into tasks (removed from the designer). */
 export function LearnPanel(): JSX.Element {
   return (
     <div className="learn panel" style={{ height: '100%', overflow: 'auto' }}>

@@ -1,27 +1,27 @@
 /**
- * УПЛОТНЕНИЕ 2026-08-11: ЧТО УШЛО ПОД ⓘ, А ЧТО ОБЯЗАНО ОСТАТЬСЯ НА ВИДУ.
+ * COMPACTION: WHAT WENT UNDER ⓘ AND WHAT MUST STAY IN VIEW.
  *
- * ЗАМЕР ЖИВЬЁМ (CDP, окно 1536×914, правая колонка Конструктора после прогона).
- * Свёрнутой прозы в колонке было 1386 px на 15 блоков. Свернули три самых
- * дорогих, у которых ПОД прозой не лежит ни числа, ни вердикта:
+ * MEASURED LIVE (a 1536×914 window, the sandbox's right column after a run).
+ * The column had 1386 px of collapsible prose in 15 blocks. The three most
+ * expensive ones, with NO number or verdict under the prose, were collapsed:
  *
- *   • подпись про два p95 в итогах прогона — 176 px, самый крупный блок колонки;
- *   • пустой «Пул людей» — 76 px про то, чего в сети нет;
- *   • пустые «Правила запуска» — 94 px про то же.
+ *   • the caption about the two p95 in the run summary — 176 px, the largest block of the column;
+ *   • the empty people pool — 76 px about what the network does not have;
+ *   • the empty launch rules — 94 px about the same.
  *
- * Итог замера: колонка 6413 → 6193 px, панель итогов 396 → 261 px, прокрутка до
- * полного показа итогов 533 → 312 px.
+ * Result: the column 6413 → 6193 px, the summary panel 396 → 261 px, the scroll
+ * to a full view of the summary 533 → 312 px.
  *
- * 🔴 ГРАНИЦА, КОТОРУЮ СТЕРЕЖЁТ ЭТОТ ФАЙЛ. Сворачивать разрешено только
- * ОБЪЯСНЕНИЕ. Числа, вердикты, предупреждения и знаменатели — на виду всегда.
- * Здесь это проверяется `visibleText` (разметка БЕЗ содержимого `<details>` и
- * без атрибутов): `toContain` по полной разметке к разнице слеп по построению —
- * `<details>` держит спрятанное в DOM, а `title` держит текст, которого человек
- * не видит.
+ * THE BOUNDARY THIS FILE GUARDS. Only an EXPLANATION may be collapsed. Numbers,
+ * verdicts, warnings and denominators are always in view. Here this is checked
+ * with `visibleText` (markup WITHOUT `<details>` content and without
+ * attributes): `toContain` on the full markup is blind to the difference by
+ * construction — `<details>` keeps hidden things in the DOM, and `title` keeps
+ * text a person does not see.
  *
- * Каждый случай заперт С ОБЕИХ сторон: что осталось видимым И что реально
- * свернулось. Односторонний замок зеленел бы и на «ничего не сворачивали», и на
- * «свернули всё вместе с числами».
+ * Each case is locked FROM BOTH sides: what stayed visible AND what really
+ * collapsed. A one-sided lock would be green both on "nothing was collapsed" and
+ * on "everything was collapsed together with the numbers".
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { createElement } from 'react';
@@ -51,7 +51,7 @@ describe('итоги прогона: оба p95 с ИМЕНАМИ на виду,
   });
 
   it('сцена не вырождена: прогон реальный и два p95 РАЗОШЛИСЬ', () => {
-    // если бы числа совпадали, вся возня с двумя именами была бы ни о чём
+    // if the numbers coincided, all the fuss about two names would be about nothing
     expect(full.leadDist.p95).toBeGreaterThan(0);
     expect(fmtMetric(full.leadP95, 1)).not.toBe(fmtMetric(full.leadDist.p95, 1));
   });
@@ -62,22 +62,22 @@ describe('итоги прогона: оба p95 с ИМЕНАМИ на виду,
   });
 
   /**
-   * 🔴 ПОДПИСЬ `<summary>` — НЕ ЭКРАН. Первая версия правки несла этот факт в
-   * подписи ⓘ, и замок покраснел: `visibleText` режет `<summary>` вместе с
-   * содержимым. Оракул прав — у треугольника читается «тут что-то свёрнуто», а
-   * не строка экрана, — поэтому факт вынесен ОТДЕЛЬНОЙ видимой строкой.
+   * A `<summary>` LABEL IS NOT THE SCREEN. The first version of the change carried
+   * this fact in the ⓘ label, and the lock failed: `visibleText` cuts `<summary>`
+   * together with its content. The oracle is right — next to the triangle one reads
+   * "something is collapsed here", not a screen line — so the fact is a SEPARATE visible line.
    */
   it('🔴 ФАКТ «величины разные и какая решает» — ВИДИМОЙ строкой, вне ⓘ', () => {
-    // именно это спасает от «одно слово p95 на два разных числа»; спрятать
-    // ЭТО за клик значило бы вернуть дефект, ради которого имена и разводили
+    // exactly this saves from "one word p95 for two different numbers"; hiding
+    // THIS behind a click would bring back the defect the names were separated for
     expect(vis).toContain('РАЗНЫЕ величины');
     expect(vis).toContain('вердикт SLO');
     expect(vis).toContain('ОБЪЕДИНЁННОЙ выборке');
   });
 
   it('🔴 а РАЗБОР (390 символов) действительно свернулся, а не остался лежать', () => {
-    expect(html).toContain('ранжировать');          // из разметки не удалён — один клик
-    expect(vis).not.toContain('ранжировать');       // но не занимает экран
+    expect(html).toContain('ранжировать');          // not removed from the markup — one click away
+    expect(vis).not.toContain('ранжировать');       // but does not take up the screen
     expect(vis).not.toContain('квантиль всех наблюдений сразу');
     expect(vis.length).toBeLessThan(visibleText(html.replace(/<\/?details[^>]*>|<\/?summary[^>]*>/g, '')).length);
   });
@@ -88,7 +88,7 @@ describe('итоги прогона: оба p95 с ИМЕНАМИ на виду,
   });
 
   it('текст подписи целиком по-прежнему приходит из SANDBOX_P95_NOTE', () => {
-    // мутация «печатать вместо подписи что-нибудь своё» иначе выживет
+    // otherwise the mutation "print something else instead of the caption" survives
     expect(html).toContain(SANDBOX_P95_NOTE.slice(-40));
   });
 });
@@ -108,10 +108,10 @@ describe('пустой «Пул людей»: факт на виду, обуче
     expect(vis).not.toContain('у каждого своя скорость');
   });
 
-  /* Подпись ⓘ проверяется по ПОЛНОЙ разметке намеренно: `visibleText` режет
-     `<summary>`, и «видимой» она по правилам проекта не считается. Требование
-     к ней другое — она обязана существовать и называть содержимое, иначе клик
-     делается наугад. */
+  /* The ⓘ label is deliberately checked on the FULL markup: `visibleText` cuts
+     `<summary>`, and by the project rules it does not count as "visible". The
+     requirement for it is different — it must exist and name the content,
+     otherwise the click is made blindly. */
   it('подпись ⓘ называет, что там лежит — иначе клик наугад', () => {
     expect(html).toContain('что даст общий пул');
   });

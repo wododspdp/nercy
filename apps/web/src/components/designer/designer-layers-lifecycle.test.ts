@@ -1,9 +1,9 @@
 /**
- * ЖИЗНЕННЫЙ ЦИКЛ ЗНАЧЕНИЙ СЛОЁВ — регрессия находок независимого ревью Ф-П2.
+ * LIFE CYCLE OF LAYER VALUES — regression tests.
  *
- * Каждый тест — репро ревьюера, превращённое в замок: до правки он падал.
- * Dexie — настоящий (fake-indexeddb), потому что две находки жили именно
- * в хранилище: удалённая сеть воскрешала свои значения, черновик писался на диск.
+ * Each test is a reproduction turned into a lock: it failed before the fix.
+ * Dexie is real (fake-indexeddb), because two findings lived in storage
+ * itself: a deleted network resurrected its values, and a draft was written to disk.
  */
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
@@ -25,7 +25,7 @@ import { fullConfig } from '@ops/solver';
 const S = () => useSandboxStore.getState();
 const fin = () => projectToCanvas(S().layerValues, S().systemId, 'finance');
 const ids = () => S().net.stations.map((s) => s.id);
-/** Дать уйти микрозадачам записи в Dexie (запись идёт без ожидания). */
+/** Let the Dexie write microtasks finish (the write is not awaited). */
 const settle = async (): Promise<void> => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 5)); };
 const rows = async (systemId: string): Promise<string[]> =>
   (await db.layerValues.where('systemId').equals(systemId).toArray()).map((r) => `${r.targetId}=${JSON.stringify(r.fields)}`).sort();
@@ -47,10 +47,10 @@ describe('значения не садятся на новый узел с те�
     S().setLayerField('finance', 'S2', 'unitCost', 777);
     S().removeStation('S2');
     S().setSource({ lambda: 0.9 });
-    S().undo(); // откатили только λ — S2 по-прежнему удалён
+    S().undo(); // only λ was undone — S2 is still removed
     expect(ids()).not.toContain('S2');
     expect(fin()['S2']).toBeUndefined();
-    S().addStation(null); // Ф4 (R1): удалённый id не переиспользуется — новая S4
+    S().addStation(null); // a removed id is not reused — the new station is S4
     expect(ids()).not.toContain('S2');
     expect(ids()).toContain('S4');
     expect(fin()['S2']).toBeUndefined();
@@ -64,7 +64,7 @@ describe('значения не садятся на новый узел с те�
     expect(ids()).toEqual(['S1']);
     expect(fin()['S2']).toBeUndefined();
     S().addStation(null);
-    // Ф4 (ревью MED-2): «↶» не откатывает счётчик — новая станция S3, не S2
+    // undo does not roll back the counter — the new station is S3, not S2
     expect(ids()).toEqual(['S1', 'S3']);
     expect(fin()['S2']).toBeUndefined();
     expect(fin()['S3']).toBeUndefined();
@@ -99,7 +99,7 @@ describe('значения не садятся на новый узел с те�
     S().removeStation('S2');
     S().setSource({ lambda: 0.45 });
     S().undo(); // λ
-    S().undo(); // удаление
+    S().undo(); // removal
     expect(ids()).toContain('S2');
     expect(fin()).toEqual({ S2: { unitCost: 5 } });
   });
@@ -182,7 +182,7 @@ describe('хранилище: Dexie v5', () => {
   it('удаление ТЕКУЩЕЙ сохранённой сети оставляет значения на холсте черновиком', async () => {
     S().setLayerField('finance', 'S1', 'unitCost', 4);
     await S().saveNet('Д');
-    S().setLayerField('finance', 'S1', 'unitCost', 6); // правка уже в системе «Д»
+    S().setLayerField('finance', 'S1', 'unitCost', 6); // the edit is already in the saved system
     await S().deleteNet('Д');
     expect(S().systemId).toBe('draft');
     expect(fin()).toEqual({ S1: { unitCost: 6 } });
@@ -195,7 +195,7 @@ describe('хранилище: Dexie v5', () => {
     S().setLayerField('finance', 'S2', 'unitCost', 2);
     await S().saveNet('B');
     await settle();
-    S().reset(); // черновик, значений нет
+    S().reset(); // a draft, no values
     S().setLayerField('finance', 'S1', 'unitCost', 7);
     await S().saveNet('B');
     await settle();
@@ -207,7 +207,7 @@ describe('хранилище: Dexie v5', () => {
     await S().saveNet('C');
     await settle();
     S().reset();
-    useSandboxStore.setState({ layerValues: {} }); // «после перезагрузки»: памяти нет
+    useSandboxStore.setState({ layerValues: {} }); // "after a reload": no memory
     await S().loadNet('C');
     await settle();
     expect(S().systemId).toBe('net:C');
@@ -241,7 +241,7 @@ describe('слои: логика, закреплённая ревью', () => {
   it('I: одинаковые узлы — одинаковая зона Финансов', () => {
     const i = inp([m('S1', 0.5, 1), m('S2', 0.5, 1), m('S3', 0.5, 1)]);
     const z = ['S1', 'S2', 'S3'].map((id) => layerById('finance')!.zone(i, id));
-    // равные — и все САМЫЕ дорогие: красные все, а не «одинаково не красные»
+    // equal — and all the MOST expensive: all are red, not "equally not red"
     expect(z).toEqual(['red', 'red', 'red']);
   });
 
@@ -286,7 +286,7 @@ describe('повторное ревью Ф-П2: значения ведут се
 
   it('R1: несохранённые правки на диск не пишутся — после загрузки у нового узла нет чужих цен', async () => {
     await S().saveNet('A'); // S1
-    S().addStation(null); // S2 — сеть не пересохранена
+    S().addStation(null); // S2 — the network is not re-saved
     S().setLayerField('finance', 'S2', 'unitCost', 222);
     await settle();
     expect(await rows('net:A')).toEqual([]);
@@ -301,7 +301,7 @@ describe('повторное ревью Ф-П2: значения ведут се
   it('R1: значения на диске для узлов, которых нет в сохранённой сети, при загрузке отсекаются', async () => {
     await S().saveNet('A');
     await db.layerValues.put({ key: 'net%3AA|finance|S9', systemId: 'net:A', layerId: 'finance', targetId: 'S9', fields: { unitCost: 9 }, ts: 1 });
-    S().reset(); // загрузка из ДРУГОЙ системы: отсекать обязана сама загрузка, а не подписка
+    S().reset(); // loading from ANOTHER system: the load itself must cut values off, not the subscription
     await S().loadNet('A');
     expect(fin()).toEqual({});
   });
@@ -326,7 +326,7 @@ describe('повторное ревью Ф-П2: значения ведут се
     expect(S().systemId).toBe('draft');
     expect(ids()).toEqual(['S1']);
     expect(await rows('net:A')).toEqual(['S3={"unitCost":333}']);
-    S().setLayerField('finance', 'S1', 'unitCost', 1); // правка черновика — не в чужую систему
+    S().setLayerField('finance', 'S1', 'unitCost', 1); // an edit of the draft does not go into another system
     await settle();
     expect(await rows('net:A')).toEqual(['S3={"unitCost":333}']);
   });
@@ -344,10 +344,10 @@ describe('повторное ревью Ф-П2: значения ведут се
   });
 
   it('«↶» чужой правки сети не отменяет правки слоёв, сделанные после неё', () => {
-    S().setLayerField('finance', 'S1', 'unitCost', 3); // это значение попадёт в снимок
+    S().setLayerField('finance', 'S1', 'unitCost', 3); // this value will get into the snapshot
     S().setSource({ lambda: 0.4 });
     S().setLayerField('finance', 'S1', 'unitCost', 8);
-    S().undo(); // откат λ — снимок знает 3, но живой узел сохраняет 8
+    S().undo(); // undo of λ — the snapshot knows 3, but the live node keeps 8
     expect(fin()).toEqual({ S1: { unitCost: 8 } });
   });
 
@@ -370,8 +370,8 @@ describe('повторное ревью Ф-П2: значения ведут се
     const added = ids().find((x) => !before.includes(x))!;
     S().setLayerField('finance', added, 'unitCost', 77);
     S().setLayerField('finance', before[0]!, 'unitCost', 5);
-    S().reset(); // ушли в черновик: при возврате отсекать обязана сама загрузка задачи
-    S().loadFromTask(task, fullConfig(task)); // та же задача заново: добавленного узла нет
+    S().reset(); // left for the draft: on return the task load itself must cut values off
+    S().loadFromTask(task, fullConfig(task)); // the same task again: the added node is gone
     expect(fin()).toEqual({ [before[0]!]: { unitCost: 5 } });
     S().addStation(null);
     expect(fin()[added]).toBeUndefined();
@@ -448,7 +448,7 @@ describe('третье ревью Ф-П2: границы новой сети и 
 
   it('M9: 📂 сбрасывает несохранённые значения узлов, у которых нет записи на диске', async () => {
     await S().saveNet('A');
-    S().setLayerField('finance', 'S1', 'unitCost', 3); // не сохранено
+    S().setLayerField('finance', 'S1', 'unitCost', 3); // not saved
     await S().loadNet('A');
     expect(fin()).toEqual({});
   });
@@ -457,7 +457,7 @@ describe('третье ревью Ф-П2: границы новой сети и 
     S().setLayerField('finance', 'S1', 'unitCost', 1);
     S().addStation(null);
     S().setLayerField('finance', 'S2', 'unitCost', 2);
-    await S().saveNet('A'); // значения переехали в net:A
+    await S().saveNet('A'); // the values moved to net:A
     useSandboxStore.setState({ layerValues: { ...S().layerValues, 'draft|finance|S2': { unitCost: 666 } } });
     S().setLayerField('finance', 'S2', 'unitCost', undefined);
     await S().deleteNet('A');
@@ -494,7 +494,7 @@ describe('финальное ревью Ф-П2: стык с диском', () =>
     await S().loadNet('A');
     expect(spy).toHaveBeenCalled();
     expect(S().message).toContain('не удалась');
-    expect(S().systemId).toBe('draft'); // сеть «A» не открыта — значит, и перезаписать её пустым нечем
+    expect(S().systemId).toBe('draft'); // network "A" is not open — so there is nothing to overwrite it with an empty one
     await settle();
     expect(await rows('net:A')).toEqual(['S1={"unitCost":42}']);
   });

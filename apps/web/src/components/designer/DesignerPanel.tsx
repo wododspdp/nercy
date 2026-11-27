@@ -1,18 +1,18 @@
 /**
- * РАЗДЕЛ «ПРОЕКТИРОВЩИК» — раскладка блока 2 (ночь 30.09; план docs/plans/block2-layout.md).
+ * THE DESIGNER SECTION — layout.
  *
- *   слева  — вертикальные вкладки: «Сводка» и слои (Поток, Деньги, Системы, Люди, Правила,
- *            Факт по данным), у каждой 2–3 цифры; клик — активная вкладка;
- *   центр  — тот же `NetworkCanvas`, узлы на тех же местах; во вкладке слоя — ТОЛЬКО он
- *            (слои не наслаиваются), сквозной вид — только «Сводка»;
- *   сверху — панель инструментов: общие группы с иконками и подписями + инструменты вкладки;
- *   справа — только компактный инспектор: секции сворачиваются, раскрыта секция активного слоя;
- *            без выбора — короткая сводка;
- *   снизу  — выдвижная панель для длинного (узлы, версии, импорт/экспорт, переменные, показатели,
- *            инструменты слоя) — правая колонка не растягивается.
- * Обучение («Знания») — отдельный раздел навигации «Обучение», из Проектировщика убрано.
+ *   left   — vertical tabs: the summary and the layers (flow, money, systems, people, rules,
+ *            fact from data), each with 2–3 figures; a click makes the tab active;
+ *   centre — the same `NetworkCanvas`, nodes in the same places; in a layer tab — ONLY that layer
+ *            (layers do not stack), the cross-layer view is only in the summary;
+ *   top    — the toolbar: shared groups with icons and labels + the tab's tools;
+ *   right  — only a compact inspector: sections collapse, the active layer's section is expanded;
+ *            with nothing selected — a short summary;
+ *   bottom — a pull-out panel for long content (nodes, versions, import/export, variables, indicators,
+ *            layer tools) — the right column does not stretch.
+ * Learning (the knowledge base) is a separate navigation section and is removed from the designer.
  *
- * Живой экземпляр системы — `useSandboxStore` (тот же, что у Конструктора).
+ * The live system instance is `useSandboxStore` (the same as the sandbox's).
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
@@ -40,12 +40,12 @@ import { edgeLooks, type EdgeLook } from '../../logic/layers/edges.js';
 import { MarkerType } from '@xyflow/react';
 import { SANDBOX_SINK, SANDBOX_SRC, type XY } from '../../logic/sandbox.js';
 
-/** И5: шаг авто-раскладки Проектировщика — узел-линза 250 px, зазор под стрелки. */
+/** Auto-layout step of the designer — a 250 px lens node plus a gap for arrows. */
 export const DESIGNER_LAYOUT_STEP: Readonly<XY> = { x: 300, y: 170 };
 /**
- * Прирост высоты узла на каждую следующую линзу. И6: невыбранный узел — компактная строка
- * на линзу (замер CDP: ≈ +23 px); полные блоки (≈ +105 px) только у выбранного — он ложится
- * поверх соседей, как раскрытая карточка.
+ * Node height increment per each additional lens. An unselected node is a compact row
+ * per lens (measured: ≈ +23 px); full blocks (≈ +105 px) only for the selected one — it lies
+ * over its neighbours like an expanded card.
  */
 export const LENS_BLOCK_H = 28;
 export function designerStep(lenses: number): XY {
@@ -62,10 +62,10 @@ import { saveDesignerUi, designerUiOnEnter } from './ui-memo.js';
 import { DESIGNER_TABS, canvasArgsFor, tabFigures, type DesignerTab } from './designer-tabs.js';
 import type { LayerFigure, LayerId } from '../../logic/layers/types.js';
 
-/** Что открыто в нижней панели. */
+/** What is open in the bottom panel. */
 export type BottomPanel = 'net' | 'versions' | 'io' | 'vars' | 'results' | 'tab' | 'variants' | 'mech';
 
-/** Содержимое нижней панели (ревью В2: вынесено, чтобы стеречь сопоставление «кнопка → содержимое» поведенчески). */
+/** Bottom panel content (extracted so that the "button → content" mapping can be guarded behaviourally). */
 export function BottomContent({ bottom, tab }: { bottom: BottomPanel; tab: DesignerTab }): JSX.Element | null {
   const tabLayer = DESIGNER_TABS.find((t) => t.id === tab)?.layer ?? null;
   switch (bottom) {
@@ -74,22 +74,22 @@ export function BottomContent({ bottom, tab }: { bottom: BottomPanel; tab: Desig
     case 'io': return <div className="designer-tray__cols"><ExportImportPanel /><ImportPanel /></div>;
     case 'vars': return <DesignerErrorBoundary><VarsTray /></DesignerErrorBoundary>;
     case 'results': return <ResultsTabs />;
-    // П3: цели калибровки, цены находок, рычаги и итоги прогона (деньги, время по типам)
+    // calibration targets, finding prices, levers and run totals (money, time by type)
     case 'mech': return <DesignerErrorBoundary><NetMechanisms /></DesignerErrorBoundary>;
-    // И7: сравнение вариантов — существующий ScenarioCompare, заполненный вариантами («Как есть» — база)
-    // UX-аудит 07.11: варианты уже есть — сравнение сразу, абзац «как считается» свёрнут
+    // variant comparison — the existing ScenarioCompare filled with variants ("as is" is the base);
+    // the variants already exist — compare at once, the "how it is computed" paragraph is collapsed
     case 'variants': return <VariantsCompare />;
     case 'tab': return tab === 'rules' ? <RulesEditor /> : tab === 'fact' ? <ImportPanel /> : tabLayer !== null ? <LayerTools layer={tabLayer} /> : null;
   }
 }
 
-/* ── слева: вкладки ────────────────────────────────────────────────────── */
+/* ── left: tabs ────────────────────────────────────────────────────── */
 
 export function DesignerTabsView({ active, figures, onSelect, extra, onToggleExtra }: {
   active: DesignerTab;
   figures: Partial<Record<DesignerTab, LayerFigure[]>>;
   onSelect: (t: DesignerTab) => void;
-  /** И5: линзы, добавленные к текущей кнопкой «+» */
+  /** lenses added to the current one with the "+" button */
   extra?: readonly LayerId[];
   onToggleExtra?: (l: LayerId) => void;
 }): JSX.Element {
@@ -118,12 +118,12 @@ export function DesignerTabsView({ active, figures, onSelect, extra, onToggleExt
           </div>
         ))}
       </div>
-      {/* владелец 07.11 (3а): заглушки «скоро» из рабочей колонки убраны — слои остаются в плане */}
+      {/* "coming soon" stubs are removed from the working column — the layers stay in the plan */}
     </nav>
   );
 }
 
-/* ── сверху: инструменты ───────────────────────────────────────────────── */
+/* ── top: tools ───────────────────────────────────────────────── */
 
 const TAB_TOOL_LABEL: Partial<Record<DesignerTab, string>> = {
   ...(LAYER_TOOL_LABEL as Partial<Record<DesignerTab, string>>),
@@ -139,7 +139,7 @@ export function DesignerTopBarView({ tab, bottom, onBottom, onSelectTool, messag
   message: ReactNode;
   numbers: ReactNode;
   issues: ReactNode;
-  /** И5: «＋ Боковой узел» — только во вкладке слоя, где боковые узлы бывают (не «Поток») */
+  /** "add side node" — only in a layer tab where side nodes exist (not the flow tab) */
   onAddSide?: () => void;
 }): JSX.Element {
   const tabTool = TAB_TOOL_LABEL[tab] ?? null;
@@ -165,7 +165,7 @@ export function DesignerTopBarView({ tab, bottom, onBottom, onSelectTool, messag
           <div className="dbar__group" role="group" aria-label={`Инструменты вкладки «${tabName}»`}>
             <span className="dbar__label">{tabName}:</span>
             {tabTool !== null && (() => {
-              // значок уже в названии («🌊 Пороги потока») — он и становится иконкой, без второго «🛠»
+              // the icon is already in the name — it becomes the icon, without a second one
               const m = /^(\S+)\s+(.+)$/u.exec(tabTool);
               return m !== null && !/[\p{L}\p{N}]/u.test(m[1]!) ? btn('tab', m[1]!, m[2]!, `инструменты вкладки «${tabName}»`) : btn('tab', '🛠', tabTool, `инструменты вкладки «${tabName}»`);
             })()}
@@ -178,10 +178,10 @@ export function DesignerTopBarView({ tab, bottom, onBottom, onSelectTool, messag
             {btn('results', '📊', 'Показатели', 'полные показатели прогона схемы')}
             {btn('mech', '🎯', 'Цели и цены', 'цели калибровки, цены находок, рычаги оптимизации и деньги по находкам')}
           </div>
-          {/* UX-аудит 06.11: статус обрезается многоточием — полный текст во всплывающей подсказке */}
+          {/* the status is truncated with an ellipsis — the full text is in the tooltip */}
           <span className="status appbar__status" title={typeof message === 'string' ? message : undefined}>{message}</span>
         </div>
-        {/* И6 (вёрстка 06.11): числа прогона — в инспекторе («Сводка по системе»); здесь были дублем в три этажа */}
+        {/* run numbers are in the inspector (the system summary); here they were a three-storey duplicate */}
         {numbers !== null && <div className="appbar__numbers dbar__numbers-hidden" hidden>{numbers}</div>}
         {issues}
       </div>
@@ -189,21 +189,21 @@ export function DesignerTopBarView({ tab, bottom, onBottom, onSelectTool, messag
   );
 }
 
-/* ── справа: инспектор ─────────────────────────────────────────────────── */
+/* ── right: inspector ─────────────────────────────────────────────────── */
 
 /**
- * Инспектор — чистый вид с пропсами. Узел выбран: секции сворачиваются, раскрыта только секция
- * активного слоя (параметры узла и переменные — свёрнуты). Ничего не выбрано — короткая сводка.
+ * The inspector is a pure view with props. A node is selected: sections collapse, only the
+ * active layer's section is expanded (node parameters and variables are collapsed). Nothing selected — a short summary.
  */
 export function DesignerInspectorView({ selectedId, onClear, layerSections = null, nodeVars = null, summary = null, onFull = () => {}, nodeOpen = false }: {
   selectedId: string | null;
   onClear: () => void;
   layerSections?: ReactNode;
   nodeVars?: ReactNode;
-  /** короткая сводка без выбора (ключевые числа) */
+  /** short summary with nothing selected (key numbers) */
   summary?: ReactNode;
   onFull?: () => void;
-  /** И5: во вкладке без слоя («Сводка», «Правила», «Факт») параметры узла раскрыты — иначе инспектор был столбиком пустых заголовков */
+  /** in a tab without a layer (summary, rules, fact) node parameters are expanded — otherwise the inspector was a column of empty headings */
   nodeOpen?: boolean;
 }): JSX.Element {
   if (selectedId === null) {
@@ -269,12 +269,12 @@ function DesignerInspector({ activeLayer, onFull }: { activeLayer: LayerId | nul
   );
 }
 
-/* ── И6: раскладка концов ───────────────────────────────────────────────── */
+/* ── layout of the ends ───────────────────────────────────────────────── */
 
 /**
- * Сток и источник — по вертикальному центру соседей (входов стока, выходов источника), если
- * человек не ставил их сам (`positions`). Авто-раскладка кладёт их в верхнюю строку столбца —
- * отсюда длинные диагонали через всю схему (скриншот владельца 06.11).
+ * The sink and the source go to the vertical centre of their neighbours (the sink's inputs, the
+ * source's outputs) unless the person placed them (`positions`). Auto-layout puts them in the top
+ * row of the column — hence long diagonals across the whole diagram.
  */
 export function centerEnds<L extends { nodes: Array<{ id: string; position: { x: number; y: number } }>; edges: Array<{ source: string; target: string }> }>(
   layout: L, saved: Record<string, XY>,
@@ -297,9 +297,9 @@ export function centerEnds<L extends { nodes: Array<{ id: string; position: { x:
   return { ...layout, nodes: layout.nodes.map((n) => (fix.has(n.id) ? { ...n, position: fix.get(n.id)! } : n)) };
 }
 
-/* ── И6: связь в инспекторе ───────────────────────────────────────────── */
+/* ── edge in the inspector ───────────────────────────────────────────── */
 
-/** Цвет связи по зоне получателя: норма — спокойный графит, внимание — янтарь, красная — красный. */
+/** Edge colour by the receiver's zone: normal — calm graphite, attention — amber, red — red. */
 export const EDGE_COLOR: Record<EdgeLook['zone'], string> = {
   none: 'var(--edge-calm, #8a94a6)', ok: 'var(--edge-ok, #5b6b82)', warn: 'var(--warn-text, #b45309)', red: 'var(--crit-text, #b91c1c)',
 };
@@ -322,19 +322,19 @@ export function EdgeInspectorView({ edge, look, onClose }: {
         <div data-zone={look.zone}><dt>у получателя {edge.target}</dt><dd style={{ color: EDGE_COLOR[look.zone] }}>{ZONE_WORD[look.zone]}</dd></div>
       </dl>
       <div className="muted hint" style={{ fontSize: 'var(--t-note)' }}>Толщина линии — поток, цвет — ожидание на входе получателя. Долю меняют в параметрах узла {edge.source}.</div>
-      {/* П3: своя доля у типа заявки, окна времени, метка пути и её последствие */}
+      {/* a request type's own share, time windows, the path mark and its consequence */}
       <EdgeMechanisms from={edge.source} to={edge.target} />
     </div>
   );
 }
 
-/* ── целиком ───────────────────────────────────────────────────────────── */
+/* ── whole ───────────────────────────────────────────────────────────── */
 
 function DesignerInner(): JSX.Element {
   const net = useSandboxStore((s) => s.net);
-  // ревью UX (С5): ключ вписывания — шаги СЕТИ, а не узлы текущей линзы (смена линзы вид не сбивает)
-  // ревью шага 2: метка системы в ключе сбивала вид при СОХРАНЕНИИ сети (draft → net:X); загрузку другой сети
-  // ловит правило «ни одного шага в кадре» (noneInView)
+  // the fit key is the steps of the NETWORK, not the nodes of the current lens (a lens change does not reset the view).
+  // The system label in the key used to reset the view on SAVING the network (draft → net:X); loading another network
+  // is caught by the "no step in frame" rule (noneInView)
   const fitKey = useMemo(() => [...net.stations.map((x) => x.id), ...(net.transits ?? []).map((x) => x.id)], [net.stations, net.transits]);
   const selectedId = useSandboxStore((s) => s.selectedId);
   const positions = useSandboxStore((s) => s.positions);
@@ -344,13 +344,13 @@ function DesignerInner(): JSX.Element {
   const setActiveLayer = useSandboxStore((s) => s.setActiveLayer);
   const message = useSandboxStore((s) => s.message);
   const issues = useSandboxStore((s) => s.issues);
-  // С4, ревью: при возврате «← назад» из Справочника — тот же экран (вкладка, линзы, панели, связь)
+  // on returning "back" from the reference — the same screen (tab, lenses, panels, edge)
   const [back0] = useState(() => designerUiOnEnter<DesignerTab, LayerId, BottomPanel>(useStore.getState().refBack));
   const [tab, setTab] = useState<DesignerTab>(back0?.tab ?? 'summary');
-  /** И5: линзы, добавленные к текущей («+» на вкладке); клик по вкладке — снова одна линза */
+  /** lenses added to the current one ("+" on a tab); a click on a tab — one lens again */
   const [extra, setExtra] = useState<LayerId[]>(back0?.extra ?? []);
   const [bottom, setBottom] = useState<BottomPanel | null>(back0?.bottom ?? null);
-  /** узкий экран: боковые зоны свёрнуты, открываются кнопками (как было до блока 2) */
+  /** narrow screen: side zones are collapsed and opened by buttons */
   const [side, setSide] = useState<'layers' | 'inspector' | null>(back0?.side ?? null);
   const closeBottom = useCallback(() => setBottom(null), []);
   const toggleBottom = useCallback((p: BottomPanel) => setBottom((b) => (b === p ? null : p)), []);
@@ -360,46 +360,46 @@ function DesignerInner(): JSX.Element {
   const selectTab = useCallback((t: DesignerTab) => {
     setTab(t);
     setExtra([]);
-    setSide((cur) => (cur === 'layers' ? null : cur)); // узкий экран: выбрал вкладку — панель закрылась
+    setSide((cur) => (cur === 'layers' ? null : cur)); // narrow screen: a tab is chosen — the panel closes
     const l = DESIGNER_TABS.find((d) => d.id === t)?.layer;
     if (l !== undefined) setActiveLayer(l);
   }, [setActiveLayer]);
 
   const toggleExtra = useCallback((l: LayerId) => {
-    // из «Сводки»/«Правил»/«Факта» «+» просто открывает линзу
+    // from the summary/rules/fact tabs "+" simply opens the lens
     if (tabLayer === null) { selectTab(DESIGNER_TABS.find((t) => t.layer === l)!.id); return; }
     setExtra((xs) => (xs.includes(l) ? xs.filter((x) => x !== l) : [...xs, l]));
   }, [tabLayer, selectTab]);
 
-  // И5 (владелец 06.11): несколько линз сразу — текущая + добавленные «+», в порядке реестра
+  // several lenses at once — the current one + those added with "+", in registry order
   const activeLenses = useMemo<LayerId[]>(() => (tabLayer === null ? [] : DESIGNER_TABS
     .map((t) => t.layer).filter((l): l is LayerId => l !== undefined && (l === tabLayer || extra.includes(l)))), [tabLayer, extra]);
-  // узел стоит на том же месте в любой вкладке: раскладка общая, слой — только кольцо в data
-  // И5: несколько линз — узлы выше, шаг по вертикали растёт (сохранённые драгом позиции не трогаются)
+  // a node stays in the same place in any tab: the layout is shared, a layer is only a ring in data.
+  // Several lenses — nodes are taller, the vertical step grows (positions saved by dragging are untouched)
   const step = useMemo(() => designerStep(activeLenses.length), [activeLenses.length]);
-  // И6 (владелец 06.11: «запутанные направления читаются тяжело»): сток и источник — по центру соседей
+  // tangled directions are hard to read: the sink and the source go to the centre of their neighbours
   const layout = useMemo(() => centerEnds(sandboxLayout(net, selectedId, positions, step), positions), [net, selectedId, positions, step]);
   const args = canvasArgsFor(tab);
   const layerData = useMemo(() => canvasLayerData(layerInput, args.on, args.allLayers), [layerInput, args.on, args.allLayers]);
-  // содержимое линз — раз на кадр для всех узлов (не в каждом узле: peopleView кэшируется по входу)
+  // lens content — once per frame for all nodes (not in each node: peopleView is cached by input)
   const lensViews = useMemo(() => Object.fromEntries(net.stations.map((st) => [st.id,
     activeLenses.length > 0 ? lensStack(layerInput, st.id, activeLenses) : lensView(layerInput, st.id, tab)])), [layerInput, net, tab, activeLenses]);
-  // владелец 09.11: карточки из файла сцены слипались — разводим по реальной высоте линзы (только отрисовка)
+  // cards from a scene file used to stick together — spread them by the real lens height (rendering only)
   const spacedNodes = useMemo(() => {
     const labels = new Map(net.stations.map((s) => [s.id, s.label]));
     return spaceLayoutNodes(layout.nodes, (id) => lensLineCount(lensViews[id]), (id) => labels.get(id));
   }, [layout.nodes, lensViews, net]);
   const nodes = useMemo(() => decorateNodes(spacedNodes, layerData, args.active, args.flowView)
     .map((n) => (n.type === 'sand' ? { ...n, data: { ...n.data, lens: lensViews[n.id] } } : n)), [spacedNodes, layerData, args.active, args.flowView, lensViews]);
-  // И5 (владелец 06.11): в линзе слоя — только узлы слоя и связи между ними; путь через скрытые — перемычка «через N»
+  // in a layer lens — only the layer's nodes and edges between them; a path through hidden ones is a "via N" bridge
   const vis = useMemo(() => lensSetVisibility(net.stations.map((s) => s.id), layout.edges, layerInput.values, layerInput.systemId,
     activeLenses.length > 0 ? activeLenses : [tab]), [net, layout.edges, layerInput.values, layerInput.systemId, tab, activeLenses]);
-  // И5: боковые узлы включённых линз — не физика, только на своей линзе
+  // side nodes of the enabled lenses are not physics, they show only on their lens
   const stationIds = useMemo(() => new Set(net.stations.map((s) => s.id)), [net]);
-  // И6: в линзах — свой слой и слои влияния; в «Сводке» и прочих без линз — связанные с процессом
+  // in lenses — own layer and influence layers; in the summary and other tabs without lenses — those linked to the process
   const sides = useMemo(() => sideNodes(layerInput.values, layerInput.systemId).filter((n) => sideVisible(n, activeLenses, stationIds)),
     [layerInput.values, layerInput.systemId, activeLenses, stationIds]);
-  // И7: что в показанном варианте отличается от «Как есть» — метка «Δ» на узле
+  // what differs from "as is" in the shown variant — the "Δ" mark on a node
   const variants = useVariantsStore((s) => s.variants);
   const activeVariant = useVariantsStore((s) => s.active);
   const vdiff = useMemo(() => (variants.length > 0 && activeVariant !== null && activeVariant !== 'v0'
@@ -409,7 +409,7 @@ function DesignerInner(): JSX.Element {
     ...nodes.filter((n) => !vis.hidden.has(n.id)).map((n) => {
       const loop = vis.loops.find((l) => l.node === n.id);
       const d = vdiff[n.id];
-      // решение владельца 07.11 (2а): вход и выход словами («Вход: 0,8 заявки в ч», «Выход»), обозначения — в «Эксперте»
+      // input and output in words, notation — in expert mode
       const tr = expert ? undefined : (net.transits ?? []).find((t) => t.id === n.id);
       const io = expert ? null : n.id === SANDBOX_SRC ? sourceLabel(net.source.lambda, net.costs?.unitsPerWeek, net.source.profile !== undefined) : n.id === SANDBOX_SINK ? SINK_LABEL
         : tr !== undefined ? transitLabel(tr, net.costs?.unitsPerWeek) : null;
@@ -417,10 +417,10 @@ function DesignerInner(): JSX.Element {
       return loop === undefined && d === undefined ? n2
         : { ...n2, data: { ...n2.data, ...(loop !== undefined ? { loopVia: loop.via } : {}), ...(d !== undefined ? { diff: d } : {}) } };
     }),
-    // связь с удалённым шагом на холсте не показывается (в редакторе — «шаг удалён», снимается)
+    // an edge to a removed step is not shown on the canvas (in the editor — "step removed", can be cleared)
     ...sides.map((n) => ({ id: n.id, type: 'side', position: { x: n.x, y: n.y }, data: { side: { ...n, links: n.links.filter((t) => stationIds.has(t)) }, selected: n.id === selectedId } })),
   ], [nodes, vis, sides, selectedId, stationIds, vdiff, expert, net.source.lambda, net.source.profile, net.costs?.unitsPerWeek, net.transits]);
-  // И6: связи — толщина по потоку, цвет по ожиданию получателя, подпись «доля · поток»
+  // edges — width by flow, colour by the receiver's waiting, label "share · flow"
   const looks = useMemo(() => edgeLooks(layerInput, layout.edges), [layerInput, layout.edges]);
   const [selEdge, setSelEdge] = useState<string | null>(back0?.selEdge ?? null);
   useEffect(() => { saveDesignerUi({ tab, extra, bottom, side, selEdge }); }, [tab, extra, bottom, side, selEdge]);
@@ -431,20 +431,20 @@ function DesignerInner(): JSX.Element {
     }))),
     ...layout.edges.filter((e) => vis.keepEdges.has(e.id)).map((e) => {
       const lk = looks[e.id];
-      if (lk === undefined || (e.style as { stroke?: string } | undefined)?.stroke !== undefined) return e; // DLQ и пр. — свой вид
+      if (lk === undefined || (e.style as { stroke?: string } | undefined)?.stroke !== undefined) return e; // DLQ etc. have their own look
       const color = EDGE_COLOR[lk.zone];
-      // подпись тише: обычно — только доля; «доля · поток» — у красной и выбранной связи
+      // a quieter label: normally the share only; "share · flow" — for a red and a selected edge
       const loud = lk.zone === 'red' || selEdge === e.id;
       const label = loud ? lk.label : lk.share !== null && lk.share < 1 ? `${Math.round(lk.share * 100)}%` : undefined;
       return {
         ...e,
-        // ортогональные линии со скруглением: меньше «спагетти» из пересекающихся дуг
-        // циклы 07.11: петля «в себя» и возврат назад — свои дуги (smoothstep клал их поверх связи вперёд)
+        // orthogonal lines with rounding: less "spaghetti" of crossing arcs.
+        // Cycles: a self-loop and a return back have their own arcs (smoothstep put them over the forward edge)
         ...(e.type === 'selfLoop' || e.type === 'backLoop' ? { type: e.type } : { type: 'smoothstep', pathOptions: { borderRadius: 14, offset: 22 } }),
         className: `edge-flow edge-flow--${lk.zone}${selEdge === e.id ? ' edge-flow--sel' : ''}`,
         animated: lk.zone === 'red',
         style: { stroke: color, strokeWidth: selEdge === e.id ? lk.width + 2 : lk.width },
-        // наконечник — фиксированного размера (по умолчанию он растёт с толщиной линии и на толстых связях раздувался)
+        // the arrowhead has a fixed size (by default it grows with line width and bloated on thick edges)
         markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14, markerUnits: 'userSpaceOnUse' },
         ...(label !== undefined ? { label } : {}),
         labelStyle: { fill: 'var(--ink)', fontWeight: 600, fontSize: 11 },
@@ -459,8 +459,8 @@ function DesignerInner(): JSX.Element {
     })),
   ], [layout.edges, vis, sides, stationIds, looks, selEdge]);
   /**
-   * И5: «＋ Боковой узел» — в текущей линзе слоя; рядом с выбранным шагом и связан с ним,
-   * без выбора — под схемой. В сеть (физику) не входит.
+   * "Add side node" — in the current layer lens; next to the selected step and linked to it,
+   * with nothing selected — under the diagram. It is not part of the network (physics).
    */
   const addSide = useCallback(() => {
     if (tabLayer === null || !sideLayers().includes(tabLayer)) return;
@@ -478,12 +478,12 @@ function DesignerInner(): JSX.Element {
     select(id);
   }, [tabLayer, spacedNodes, select]);
 
-  // сквозной вид — один раз на вход слоёв (ревью L1: раньше считался на каждом рендере)
+  // the cross-layer view — once per layer input (it used to be computed on every render)
   const summaryData = useMemo(() => { const s = canvasArgsFor('summary'); return canvasLayerData(layerInput, s.on, s.allLayers); }, [layerInput]);
   const figures = useMemo(() => Object.fromEntries(DESIGNER_TABS.map((t) => [t.id, tabFigures(t.id, layerInput, net, Object.keys(summaryData.key).length, summaryData.threshold)])), [layerInput, net, summaryData]);
 
-  // ревью M3: вход в раздел — без выбранного узла, чтобы была видна короткая сводка;
-  // С4: кроме возврата «← назад» из карточки Справочника — там человек продолжает с того же узла
+  // entering the section — without a selected node, so that the short summary is visible;
+  // except a return "back" from a reference card — there the person continues from the same node
   useEffect(() => { if (!useStore.getState().refBack) select(null); }, [select]);
 
   const bottomTitle: Record<BottomPanel, string> = {

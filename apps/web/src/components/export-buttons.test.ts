@@ -1,13 +1,13 @@
 /**
- * Ф51 (ревью-2, LOW-12): ПРОВОДКА КНОПОК ВЫГРУЗКИ.
+ * WIRING OF THE EXPORT BUTTONS.
  *
- * Обещание коммита про предел размера: «человек узнаёт цену ДО клика». Пока это
- * обещание жило в JSX, оно держалось на честном слове — ревьюер вставил `throw`
- * в тело `RunExportPanel`, и набор из 3260 тестов не заметил.
+ * The promise about the size limit: "a person learns the price BEFORE the click". While that
+ * promise lived in JSX it rested on trust — a `throw` inserted into the body of
+ * `RunExportPanel` went unnoticed by the whole suite.
  *
- * Здесь рендерится чистая `ExportButtons` (`renderToStaticMarkup`, окружение
- * `node`, без новых зависимостей) — тот же приём, что у `BalanceView`,
- * `DistributionView` и `WarmupDiagnosisView`.
+ * Here the pure `ExportButtons` is rendered (`renderToStaticMarkup`, the `node`
+ * environment, no new dependencies) — the same technique as `BalanceView`,
+ * `DistributionView` and `WarmupDiagnosisView`.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -20,9 +20,9 @@ const render = (files: Array<{ name: string; rows?: number; bytes?: number }>): 
   renderToStaticMarkup(createElement(ExportButtons, { files, onPick: () => undefined }));
 
 describe('🔴 Ф52 п.4: файл, который меряется ВЕСОМ, называет вес, а не строки', () => {
-  /* У JSON строк нет. Кнопка печатала «1010 строк» при 21 957 физических
-     строках в файле — число не про этот файл вовсе, и гейт в тех же единицах
-     давал отказ только на ~450 МБ при пороге, который ставился ради 31 МБ. */
+  /* JSON has no rows. The button used to print "1010 rows" for 21 957 physical
+     lines in the file — a number not about this file at all, and the gate in the same units
+     refused only at ~450 MB with a threshold that was set for 31 MB. */
   it('под пределом: вес видимым текстом в мегабайтах', () => {
     const vis = visibleMarkup(render([{ name: 'run.json', bytes: 3 * 1024 * 1024 }]));
     expect(vis).toContain('run.json');
@@ -35,9 +35,9 @@ describe('🔴 Ф52 п.4: файл, который меряется ВЕСОМ, 
     const vis = visibleMarkup(render([{ name: 'run.json', bytes: heavy }]));
     expect(vis).toContain('⛔');
     expect(vis).toContain('не выгрузится');
-    /* ⚠ «содержит МБ» — НЕ проверка: мутация «печатать ~0.0 МБ» её пережила
-       (ревью Ф52). Тот же рецидив уже чинили в export-review.test.ts — здесь он
-       остался. Кнопка обязана назвать РАЗМЕР. */
+    /* ⚠ "contains MB" is NOT a check: the mutation "print ~0.0 MB" survived it.
+       The same relapse was once fixed in export-review.test.ts — it remained
+       here. The button must state the SIZE. */
     expect(vis).toMatch(/~\d+\.\d+ МБ/);
     expect(vis).toContain(`~${(heavy / 1048576).toFixed(1)} МБ`);
   });
@@ -50,7 +50,7 @@ describe('🔴 Ф52 п.4: файл, который меряется ВЕСОМ, 
 
 describe('проводка: цена выгрузки видна ДО клика', () => {
   it('🔴 число строк — ВИДИМЫМ текстом, а не только в подсказке', () => {
-    // ревью-3: цена жила в `title`, то есть открывалась наведением мыши
+    // the price used to live in `title`, i.e. it opened on mouse hover
     const vis = visibleMarkup(render([{ name: 'series.csv', rows: 25_000 }]));
     expect(vis).toContain('series.csv');
     expect(vis).toContain('25');
@@ -64,8 +64,8 @@ describe('проводка: цена выгрузки видна ДО клика
   });
 
   it('🔴 СЛЕПАЯ ПОЛОСА закрыта: 900 000 строк тоже кричит видимо', () => {
-    // раньше видимая плашка зажигалась по лимиту Excel (1 048 576), а отказ
-    // наступал на 800 000 — в промежутке кнопка выглядела обычной
+    // earlier the visible banner lit up at the Excel limit (1 048 576), while the refusal
+    // came at 800 000 — in between the button looked ordinary
     const vis = visibleMarkup(render([{ name: 'lead-times.csv', rows: 900_000 }]));
     expect(vis).toContain('⛔');
     expect(vis).toContain('900');

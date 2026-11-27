@@ -1,8 +1,8 @@
 /**
- * А1: «Ввести число» — одной формой и одним нажатием: какое число, значение, вилка, кто сказал / откуда, дата,
- * заметка, «решено». Метку человек не выбирает: она выводится из вида источника (`TAG_BY_KIND`) и видна до записи.
- * После записи вид, роль и дата остаются (в интервью один человек называет несколько чисел подряд), число, вилка
- * и заметка — очищаются. Отказ — причина под формой, набранное остаётся.
+ * "Enter a number" — one form and one click: which number, the value, the range, who said it / where from, the date,
+ * a note, "decided". The person does not choose the mark: it is derived from the source kind (`TAG_BY_KIND`) and shown before saving.
+ * After saving, the kind, role and date stay (one person names several numbers in a row in an interview), the number,
+ * range and note are cleared. On refusal the reason is under the form and the typed input stays.
  */
 import { useState } from 'react';
 import { HAND_KINDS, SOURCE_KIND_LABEL, TAG_LABEL, sameMarkedNumber } from '../../logic/param-marks.js';
@@ -16,7 +16,7 @@ const num = (s: string): number | undefined => {
   return t === '' ? undefined : Number(t);
 };
 
-/** Что сказать после записи: при «том же числе» (с допуском) в модели остаётся прежнее — его и называем. */
+/** What to say after saving: for "the same number" (within tolerance) the model keeps the earlier one — that is what we name. */
 export function doneText(field: EnterField, v: number): string {
   return field.value !== undefined && sameMarkedNumber(field.path, field.value, v)
     ? `записано: ${field.label} = ${field.value} (то же, что в модели) — источник добавлен`
@@ -27,7 +27,7 @@ export function EnterNumberForm({ fields, onEnter, title = 'Ввести чис�
   fields: EnterField[];
   onEnter: (path: string, input: EnterInput) => string | null;
   title?: string;
-  /** вид источника при открытии формы */
+  /** source kind when the form opens */
   defaultKind?: SourceKind;
 }): JSX.Element | null {
   const [path, setPath] = useState(fields[0]?.path ?? '');
@@ -48,12 +48,12 @@ export function EnterNumberForm({ fields, onEnter, title = 'Ввести чис�
     const v = num(value);
     const l = num(lo);
     const h = num(hi);
-    // пусто = пусто: без числа не записываем (не подставляем текущее молча)
+    // empty = empty: nothing is saved without a number (the current one is not silently substituted)
     if (v === undefined || Number.isNaN(v)) { setErr('впиши число'); return; }
     if (Number.isNaN(l) || Number.isNaN(h)) { setErr('мин и макс — числа или пусто'); return; }
     const why = onEnter(field.path, { value: v, lo: l, hi: h, kind, role, date, note, decided });
     if (why !== null) { setErr(why); return; }
-    // ревью b62ebf0 (LOW-1): «то же число» с допуском — в модели остаётся прежнее; говорим, что лежит в модели
+    // "the same number" within tolerance — the model keeps the earlier one; we say what is in the model
     setDone(doneText(field, v));
     setValue(''); setLo(''); setHi(''); setNote(''); setDecided(false); setErr(null);
   };

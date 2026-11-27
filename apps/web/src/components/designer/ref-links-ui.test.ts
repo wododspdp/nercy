@@ -1,7 +1,7 @@
 /**
- * С4 (06.11): из окна «Схема» — в карточку Справочника. Виды несут ссылки на СВОИ карточки;
- * стор открывает Справочник на карточке и возвращает назад; Справочник показывает открытую карточку.
- * Живой клик — CDP-пруф отдельно.
+ * From the diagram window — into a reference card. Views carry links to THEIR cards;
+ * the store opens the reference on the card and returns back; the reference shows the opened card.
+ * A live click is proven in the browser separately.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as React from 'react';
@@ -36,7 +36,7 @@ describe('С4: ссылки в окне «Схема»', () => {
       expect(refs(h), id).toContain(id);
     }
     expect(h).toMatch(/data-ref="t-on-call"[^>]*>«по звонку»<\/button>/);
-    // ревью С4: выключатель подсказок прячет .hint — ссылки смен/«на месте»/«по звонку» живут вне неё
+    // the hints switch hides .hint — the links for shifts / "present" / "on call" live outside it
     const refsRow = h.slice(h.indexOf('data-mech="refs"'));
     for (const id of ['t-staffing-schedule', 't-presence-probability', 't-on-call']) expect(refsRow.slice(0, refsRow.indexOf('</div>')), id).toContain(`data-ref="${id}"`);
     const hintBlock = h.slice(h.indexOf('class="note muted hint"'));
@@ -58,7 +58,7 @@ describe('С4: ссылки в окне «Схема»', () => {
     expect(h).toMatch(/>все заняты<\/button> 3/);
     for (const id of ['t-findings-money', 't-cost-of-delay', 't-loss-vs-wait', 't-percentile', 't-calibration']) expect(r, id).toContain(id);
     expect(h, 'ревью С4: «Деньги на находках» — своя карточка').toMatch(/Деньги на находках <button[^>]*data-ref="t-findings-money"/);
-    // ревью С4: кнопка внутри <label> стала бы его управляемым элементом — клик по подписи открыл бы Справочник
+    // a button inside <label> would become its labelled control — a click on the label would open the reference
     for (const lab of h.match(/<label[\s\S]*?<\/label>/g) ?? []) expect(lab).not.toContain('data-ref=');
   });
 
@@ -71,18 +71,18 @@ describe('С4: ссылки в окне «Схема»', () => {
     expect(h).toContain('data-row="wait-cause"');
     expect(h).toMatch(/>нет в смене<\/button> 62%.*>все заняты<\/button> 38%/);
     expect(h).not.toContain('заблокировано');
-    // мутация М4 выжила: в данных выше порядок ключей уже по убыванию — здесь главная причина не первая по ключу
+    // a mutation survived: in the data above the key order is already descending — here the main cause is not first by key
     const busyFirst = { ...input, stations: [{ id: 'S', rho: 0.7, lq: 1, wq: 2, waitCause: { offShift: 0.1, busy: 0.2, blocked: 0, other: 0.7 } }] };
     expect(html(React.createElement(FlowSectionView, { input: busyFirst as never, nodeId: 'S' }))).toMatch(/>прочее<\/button> 70%.*>все заняты<\/button> 20%.*>нет в смене<\/button> 10%/);
     const quiet ={ ...input, stations: [{ id: 'S', rho: 0.7, lq: 0, wq: 0, waitCause: { offShift: 0, busy: 0, blocked: 0, other: 0 } }] };
     expect(html(React.createElement(FlowSectionView, { input: quiet as never, nodeId: 'S' }))).not.toContain('data-row="wait-cause"');
-    // ревью С4: wq > 0, но доли нулевые (очередь до прогрева) — не пустая строка «ждут, потому что:»
+    // wq > 0 but the shares are zero (a queue before the warm-up) — no empty "waiting because:" line
     const zeroShares = { ...input, stations: [{ id: 'S', rho: 0.7, lq: 1, wq: 2, waitCause: { offShift: 0, busy: 0, blocked: 0, other: 0 } }] };
     expect(html(React.createElement(FlowSectionView, { input: zeroShares as never, nodeId: 'S' }))).not.toContain('data-row="wait-cause"');
-    // нет телеметрии причин — нет строки
+    // no cause telemetry — no line
     const noTele = { ...input, stations: [{ id: 'S', rho: 0.7, lq: 1, wq: 2 }] };
     expect(html(React.createElement(FlowSectionView, { input: noTele as never, nodeId: 'S' }))).not.toContain('data-row="wait-cause"');
-    // малая доля — «<1%», а не «0%»
+    // a small share is "<1%", not "0%"
     const tiny = { ...input, stations: [{ id: 'S', rho: 0.7, lq: 1, wq: 2, waitCause: { offShift: 0.997, busy: 0.003, blocked: 0, other: 0 } }] };
     expect(html(React.createElement(FlowSectionView, { input: tiny as never, nodeId: 'S' }))).toMatch(/>все заняты<\/button> &lt;1%/);
   });
@@ -106,7 +106,7 @@ describe('С4: стор и Справочник', () => {
     useStore.getState().setView('gloss');
     expect(useStore.getState().refBack).toBe(false);
     useStore.getState().openRef('t-on-call');
-    useStore.getState().closeRef(false); // «✕» — остаёмся в Справочнике, это не возврат
+    useStore.getState().closeRef(false); // the close button — we stay in the reference, this is not a return
     expect(useStore.getState().refBack).toBe(false);
   });
 
@@ -143,7 +143,7 @@ describe('С4: стор и Справочник', () => {
     expect(h).toContain('нет в смене');
     expect(html(React.createElement(RefFocusView, { id: 't-wait-cause', canBack: false, onBack: noop, onClose: noop }))).not.toContain('← назад');
     expect(html(React.createElement(RefFocusView, { id: 't-нет', canBack: false, onBack: noop, onClose: noop }))).toContain('в Справочнике нет');
-    // хранилище в SSR — исходное состояние (фокуса нет): блока нет
+    // the store in SSR is in its initial state (no focus): no block
     expect(html(React.createElement(GlossaryPanel))).not.toContain('data-focus');
   });
 });

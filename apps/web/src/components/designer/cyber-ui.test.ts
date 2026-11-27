@@ -1,4 +1,4 @@
-/** Блок 3, шаг 2: слой «Кибер» на экране — вкладка, зона, сводка, секция инспектора, инструменты, форма, запись в стор. */
+/** The cyber layer on screen — tab, zone, summary, inspector section, tools, form, write to the store. */
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createElement } from 'react';
@@ -16,7 +16,7 @@ import { visibleText } from '../Why.js';
 
 const flat = (el: ReturnType<typeof createElement>): string => visibleText(renderToStaticMarkup(el)).replace(/\s+/g, ' ');
 const st = () => useSandboxStore.getState();
-/** инструменты живут в <details> (visibleText их вырезает целиком) — сырой текст разметки */
+/** the tools live in <details> (visibleText cuts them out whole) — the raw markup text */
 const raw = (el: ReturnType<typeof createElement>): string => renderToStaticMarkup(el).replace(/<[^>]+>/g, ' ').replace(/&gt;/g, '>').replace(/\s+/g, ' ');
 
 function inputWith(values: LayerValues): LayerInput {
@@ -24,7 +24,7 @@ function inputWith(values: LayerValues): LayerInput {
   return buildLayerInput({ systemId: s.systemId, net: s.net, result: null, warmup: s.warmup, horizon: s.horizon, economics: s.economics, layerValues: values, layersConfig: s.layersConfig, bound: { finance: {}, errors: [] } } as never);
 }
 
-/** почта без MFA (красное), CRM критичная с ПДн на узле процесса S1, путь почта → CRM без MFA */
+/** mail without MFA (red), a critical CRM with personal data on process node S1, a mail → CRM path without MFA */
 function redModel(): LayerValues {
   const sys = st().systemId;
   let v: LayerValues = {};
@@ -62,7 +62,7 @@ describe('слой в реестре и во вкладках', () => {
     expect(cyberLayer.hasData!(inp)).toBe(true);
     expect(cyberLayer.zone(inp, id)).toBe('red');
     const s = Object.fromEntries(cyberLayer.summary(inp).map((f) => [f.label, f.value]));
-    expect(Number(s['Красная зона'])).toBeGreaterThanOrEqual(3); // почта без MFA, общий пароль, короткий путь
+    expect(Number(s['Красная зона'])).toBeGreaterThanOrEqual(3); // mail without MFA, a shared password, a short path
     expect(s['Путей к ценному']).toBe('1');
   });
 
@@ -130,7 +130,7 @@ describe('форма записи', () => {
   });
 
   it('даты: «ни разу» — null; у необязательной «не знаем» — не пишется; списки и множества', () => {
-    expect(recordFromForm('backup', { id: 'b', system: 'crm', location: 's3', isolated: 'yes' })).not.toHaveProperty('restoreTested'); // не знаем
+    expect(recordFromForm('backup', { id: 'b', system: 'crm', location: 's3', isolated: 'yes' })).not.toHaveProperty('restoreTested'); // unknown
     expect(recordFromForm('backup', { id: 'b', system: 'crm', location: 's3', isolated: 'yes', restoreTested: 'never' })).toMatchObject({ restoreTested: null, isolated: true });
     expect(recordFromForm('node', { id: 'v', name: 'V', kind: 'entry', entry: 'vendor' })).not.toHaveProperty('reviewed');
     expect(recordFromForm('node', { id: 'v', name: 'V', kind: 'entry', entry: 'vendor', reviewed: 'never' })).toMatchObject({ reviewed: null });
@@ -170,21 +170,21 @@ describe('ревью блока 3: экран', () => {
     expect(st().sendCyberToRegistry()).toBe(1);
     const f = findingsFromValues(st().layerValues, sys);
     expect(f.map((x) => x.id)).toEqual(['cyber-noIncidentPlan_ops']);
-    expect(st().message).toMatch(/В реестр: 1\. Без оценки FAIR не ушло: 1\./); // «обучение ни разу» — без FAIR
+    expect(st().message).toMatch(/В реестр: 1\. Без оценки FAIR не ушло: 1\./); // "never trained" — without FAIR
     useSandboxStore.setState({ layerValues: putFinding(st().layerValues, sys, { ...f[0]!, status: 'planned', plan: { owner: 'ИТ', control: 'план', due: '2026-10-31' } }) });
     st().sendCyberToRegistry();
     expect(findingsFromValues(st().layerValues, sys)[0]).toMatchObject({ status: 'planned', plan: { owner: 'ИТ' } });
-    // ревью FAIR: повторная отправка не теряет стоимость решения (иначе приоритет обнулится)
+    // a repeated send does not lose the decision cost (otherwise the priority would be zeroed)
     useSandboxStore.setState({ layerValues: putFinding(st().layerValues, sys, { ...findingsFromValues(st().layerValues, sys)[0]!, fixCost: 5000 }) });
     st().sendCyberToRegistry();
     expect(findingsFromValues(st().layerValues, sys)[0]).toMatchObject({ status: 'planned', fixCost: 5000 });
-    // «всё или ничего» → локально (01.10): битая находка в реестре не валит отправку — она не тронута и названа
+    // "all or nothing" → local: a broken finding in the registry does not fail the send — it is untouched and named
     const regKey = Object.keys(st().layerValues).find((k) => k.includes('registry'))!;
     useSandboxStore.setState({ layerValues: { ...st().layerValues, [regKey]: { ...st().layerValues[regKey], 'finding:cyber-noIncidentPlan_ops': '{' } } });
     expect(st().sendCyberToRegistry()).toBe(0);
     expect(st().layerValues[regKey]!['finding:cyber-noIncidentPlan_ops']).toBe('{');
     expect(st().message).toMatch(/🛡 В реестр: 0\..*⚠ В реестре битые находки \(не тронуты, не обновлены: cyber-noIncidentPlan_ops\): cyber-noIncidentPlan_ops — .*битый JSON/);
-    // ревью 01.10: id битой находки из файла, похожий на секрет, — в сообщении скрыт
+    // the id of a broken finding from a file that looks like a secret is hidden in the message
     const tok = ['gh', 'p_', 'M1n2B3v4C5x6Z7l8K9j0H1g2F3d4S5a6'].join('');
     useSandboxStore.setState({ layerValues: { ...st().layerValues, [regKey]: { ...st().layerValues[regKey], [`finding:${tok}`]: '{' } } });
     st().sendCyberToRegistry();
@@ -239,20 +239,20 @@ describe('отправка в реестр — владелец 01.10: отбр�
     useSandboxStore.setState({ layerValues: v });
     expect(st().sendCyberToRegistry()).toBe(1);
     expect(st().message).toMatch(/🛡 В реестр: 1\..* ⚠ Кибер-слой: не загружено записей 1 — в реестр не ушли: кибер: node «bad» — вид: entry \| system \| data\./);
-    // чистый кибер-слой — строки нет
+    // a clean cyber layer — no line
     useSandboxStore.setState({ layerValues: { ...st().layerValues, [ck]: Object.fromEntries(Object.entries(st().layerValues[ck]!).filter(([k]) => k !== 'node:bad')) } });
     st().sendCyberToRegistry();
     expect(st().message).not.toMatch(/Кибер-слой: не загружено/);
     expect(st().message).not.toMatch(/разошлись/);
-    // деньги находки в реестре подменены — при отправке названо
+    // the money of a finding in the registry was tampered with — named on send
     const regKey = Object.keys(st().layerValues).find((k) => k.includes('registry'))!;
     const f = findingsFromValues(st().layerValues, sys)[0]!;
     useSandboxStore.setState({ layerValues: { ...st().layerValues, [regKey]: { ...st().layerValues[regKey], [`finding:${f.id}`]: JSON.stringify({ ...f, lossPerMonth: r(1, 2, 3) }) } } });
-    // отправленная сейчас — перезаписана свежими деньгами: не названа
+    // the one sent now is overwritten with fresh money: not named
     st().sendCyberToRegistry();
     expect(st().message).not.toMatch(/разошлись/);
     expect(findingsFromValues(st().layerValues, sys)[0]!.lossPerMonth).not.toEqual(r(1, 2, 3));
-    // находка, которую эта отправка не обновит (не из кибер-слоя), — названа
+    // a finding this send will not update (not from the cyber layer) is named
     const other = { ...f, id: 'manual-1' };
     useSandboxStore.setState({ layerValues: { ...st().layerValues, [regKey]: { ...st().layerValues[regKey], 'finding:manual-1': JSON.stringify({ ...other, lossPerMonth: r(1, 2, 3) }) } } });
     st().sendCyberToRegistry();
@@ -287,7 +287,7 @@ describe('отправка в реестр — ревью 01.10 (2-й раунд
     const regKey = Object.keys(st().layerValues).find((k) => k.includes('registry'))!;
     const f = findingsFromValues(st().layerValues, sys)[0]!;
     const tok = ['gh', 'p_', 'L0k9J8h7G6f5D4s3A2q1W0e9R8t7Y6u5'].join('');
-    // записано «до проверки» — напрямую в значения слоя
+    // written "before the check" — directly into the layer values
     useSandboxStore.setState({ layerValues: { ...st().layerValues, [regKey]: { ...st().layerValues[regKey], [`finding:${f.id}`]: JSON.stringify({ ...f, status: 'planned', plan: { owner: tok, control: 'к', due: '2026-10-31' } }) } } });
     expect(st().sendCyberToRegistry()).toBe(0);
     expect(st().message).toMatch(new RegExp(`⚠ Не обновлены \\(отказ записи\\): ${f.id} — реестр: находка «${f.id}» — поле «plan\\.owner»`));

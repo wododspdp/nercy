@@ -1,7 +1,7 @@
 /**
- * А7: «Список допущений» в сводке — на чём модель держится, но что никто не назвал или не измерил. По видам
- * (заглушки, условно, без метки, правила инструмента), каждый вид свёрнут со счётчиком; клик по шагу — к шагу.
- * Пусто — так и сказано («допущений нет»): отсутствие списка не должно читаться как «всё проверено» молча.
+ * The assumptions list in the summary — what the model rests on but nobody named or measured. By kind
+ * (placeholders, conditional, no mark, tool rules), each kind collapsed with a counter; a click on a step goes to the step.
+ * Empty — and that is said ("no assumptions"): a missing list must not silently read as "everything is checked".
  */
 import { useSandboxStore } from '../../sandbox-store.js';
 import { assumptionsOf, assumptionCounts, ASSUMPTION_KIND_LABEL, type Assumption, type AssumptionKind } from '../../logic/assumptions.js';

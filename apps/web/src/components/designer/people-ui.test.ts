@@ -1,6 +1,6 @@
 /**
- * Окно шага, секция «Люди шага: семья и критичность» (private reference case): вид — SSR, запись — чистые функции над
- * значениями слоя (обёртка со стором зовёт ровно их), и слой «Люди» видит записанное.
+ * Step window, the "step people: family and criticality" section: the view — SSR, writes — pure functions over
+ * layer values (the store wrapper calls exactly them), and the people layer sees what was written.
  */
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -72,9 +72,9 @@ describe('запись в значения слоя', () => {
     const pv = peopleView(input(v));
     expect(pv.people.map((p) => [p.id, p.processes])).toEqual([['M1', 1]]);
     expect(pv.service).toEqual(['BOT']);
-    // S1 умеет один человек (BOT — служебный) и шаг критичный → красный
+    // one person can do S1 (BOT is a service account) and the step is critical → red
     expect(peopleZone(input(v), 'S1')).toBe('red');
-    // аудит a19dd77 (MED-4): снятое пишется явным «нет» (false / пустая семья) — иначе ↶ чужой правки его воскрешал
+    // a cleared value is written as an explicit "no" (false / empty family) — otherwise an undo of another edit resurrected it
     const off = writeCritical(writeFamily(v, 'sys', 'S2', undefined), 'sys', 'S1', false);
     expect(off[layerKey('sys', 'people', 'S1')]).toEqual({ family: 'выдача', critical: false });
     expect(off[layerKey('sys', 'people', 'S2')]).toEqual({ family: '' });
@@ -92,7 +92,7 @@ describe('запись в значения слоя', () => {
     expect(blurFamily('я'.repeat(61), 'выдача', () => 'семья — до 60 символов')).toEqual({ err: 'семья — до 60 символов', shown: 'выдача' });
     expect(blurFamily(' приём ', 'выдача', ok)).toEqual({ err: '', shown: ' приём ' });
     expect(seen).toEqual([' приём ']);
-    // без изменений (после обрезки) — не пишем
+    // unchanged (after trimming) — nothing is written
     expect(blurFamily(' выдача ', 'выдача', ok)).toBeNull();
     expect(seen).toHaveLength(1);
   });

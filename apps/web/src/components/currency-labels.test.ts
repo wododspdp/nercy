@@ -1,7 +1,7 @@
 /**
- * Б-379 / Б-386 (24.11.2026): подписи денег — в валюте модели (`net.costs.currency`), а не жёстким «$»:
- * ФОТ (payroll), цены внедрения (rollout), сравнение сценариев (прибыль за окно), цена задержки узла, поле разовой
- * цены вкладки «Решение». Только подписи: числа те же (сравниваем цифры с «$»-версией). Нет валюты — «$», как было.
+ * Money labels use the model currency (`net.costs.currency`), not a hard-coded "$":
+ * payroll, rollout prices, scenario comparison (profit over the window), node delay cost, the one-off price
+ * field of the decision tab. Labels only: the numbers are the same (digits are compared with the "$" version). No currency — "$", as before.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';

@@ -1,15 +1,15 @@
 /**
- * Б2/Б3 шаг 2 (поток): происхождение чисел ВХОДА — λ и разброс прихода cv. Та же работа, что у шага
- * (`ParamMarksEditorView` в layers-ui.tsx): метка через `retagParamMark` (старое число замера и журнал к новому
- * числу не прилипают), вилка мин–макс (λ > 0, cv ≥ 0 — правило в `setMark`, ошибка уходит в сообщение стора),
- * источники через `MarkSources`, причина «правлено после замера» из `originOf`. До этого метку потока ставили
- * только в файле схемы.
+ * Provenance of the SOURCE numbers — λ and the arrival spread cv. The same job as for a step
+ * (`ParamMarksEditorView` in layers-ui.tsx): the mark through `retagParamMark` (the old measured number and the journal do
+ * not stick to the new number), a min–max range (λ > 0, cv ≥ 0 — the rule is in `setMark`, the error goes to the store message),
+ * sources through `MarkSources`, the "edited after measurement" reason from `originOf`. Before this the flow mark
+ * could be set only in the diagram file.
  *
- * Аудит da31bc0: при профиле λ(t) (`net.source.profile`) движок поле λ не берёт — поток рождает профиль, а λ лишь
- * ориентир (ревью 07.11 убрало это число с холста, plain-words.ts `sourceLabel`); разброс прихода cv при профиле
- * не действует вовсе (SourceProfile.tsx). Поэтому при профиле: строка λ не печатает λ как «поток», а говорит
- * «профиль по часам» и показывает вилку как МАСШТАБ профиля (так её применяет `withParam`: все часы × край/λ);
- * строка cv — с пометкой «не действует», без полей вилки (метка остаётся описанием).
+ * With a λ(t) profile (`net.source.profile`) the engine does not take the λ field — the profile generates the flow, and λ is
+ * only a reference (it is not shown on the canvas, plain-words.ts `sourceLabel`); the arrival spread cv has no effect at all
+ * with a profile (SourceProfile.tsx). So with a profile: the λ row does not print λ as "the flow" but says
+ * "hourly profile" and shows the range as a SCALE of the profile (as `withParam` applies it: all hours × edge/λ);
+ * the cv row is marked "no effect", without range fields (the mark stays a description).
  */
 import { useSandboxStore } from '../../sandbox-store.js';
 import { FIELD_LABEL, TAG_LABEL, PARAM_TAGS, type ParamMark, type ParamTag } from '../../logic/param-marks.js';
@@ -19,7 +19,7 @@ import { EnterNumberForm } from './enter-number-ui.js';
 import { ClaimsEditor } from './claims-ui.js';
 import { sourceEnterFields, modelEnterFields } from '../../logic/enter-number.js';
 
-/** Пути меток потока — те же, что в `net.params` файла схемы. */
+/** Flow mark paths — the same as in `net.params` of the diagram file. */
 export const SOURCE_MARK_FIELDS = ['lambda', 'cv'] as const;
 export type SourceMarkField = (typeof SOURCE_MARK_FIELDS)[number];
 export const sourceMarkPath = (f: SourceMarkField): string => `source.${f}`;
@@ -28,17 +28,17 @@ const STALE_PICK = '__stale';
 const fmt = (x: number): string => String(Math.round(x * 100) / 100);
 
 /**
- * Масштаб профиля, который даст край вилки λ: `withParam` (param-marks.ts) при профиле умножает ВСЕ ступени
- * (или base и amp синусоиды) на край / λ; при λ ≤ 0 — на 1. Здесь та же формула — только для подписи.
+ * The profile scale that an edge of the λ range gives: with a profile `withParam` (param-marks.ts) multiplies ALL steps
+ * (or base and amp of a sine) by edge / λ; for λ ≤ 0 — by 1. The same formula here — only for the label.
  */
 export const profileScale = (edge: number, lambda: number): number => (lambda > 0 ? edge / lambda : 1);
 
 export function SourceMarksEditorView({ values, marks, origins, profile, onMark, onRetag }: {
   values: Record<SourceMarkField, number>;
   marks: Record<string, ParamMark>;
-  /** метка и причина — как их видит `originOf` (поправленный «замер» — «условно», с причиной) */
+  /** the mark and reason as `originOf` sees them (a corrected "measured" is "conditional", with a reason) */
   origins: Record<string, MarkOrigin>;
-  /** задан профиль λ(t): средняя интенсивность профиля; нет профиля — undefined */
+  /** a λ(t) profile is set: the mean rate of the profile; no profile — undefined */
   profile?: { mean: number } | undefined;
   onMark: (path: string, mark: ParamMark | undefined) => void;
   onRetag: (path: string, tag: ParamTag | undefined) => void;
@@ -57,7 +57,7 @@ export function SourceMarksEditorView({ values, marks, origins, profile, onMark,
           const m = marks[path];
           const tag = m === undefined ? undefined : origins[path]?.tag ?? m.tag;
           const stale = m === undefined ? undefined : origins[path]?.staleNote;
-          // при профиле cv движком не используется — вилка ему не нужна, метка остаётся описанием
+          // with a profile the engine does not use cv — it needs no range, the mark stays a description
           const inert = profiled && f === 'cv';
           const scaled = profiled && f === 'lambda';
           return (
@@ -67,7 +67,7 @@ export function SourceMarksEditorView({ values, marks, origins, profile, onMark,
                   ? <>поток: профиль по часам <span className="muted">(в среднем ≈ {fmt(profile.mean)}; поле λ {values.lambda} — ориентир для масштаба)</span></>
                   : <>{label} <b>{values[f]}</b></>}
               </span>
-              {/* как у шага: у поправленного «замера» показан «условно» — пункт-подсказка, любой выбор — новое утверждение */}
+              {/* as for a step: a corrected "measured" is shown as "conditional" — a hint option, any choice is a new claim */}
               <select value={stale !== undefined ? STALE_PICK : tag ?? ''} aria-label={`метка: ${label}`}
                 onChange={(e) => onRetag(path, e.target.value === '' ? undefined : e.target.value as ParamTag)}>
                 {stale !== undefined && <option value={STALE_PICK} disabled>условно — правлено после замера, выбери метку</option>}
@@ -91,7 +91,7 @@ export function SourceMarksEditorView({ values, marks, origins, profile, onMark,
                       {' '}= профиль ×{m.lo !== undefined ? fmt(profileScale(m.lo, values.lambda)) : '?'} … ×{m.hi !== undefined ? fmt(profileScale(m.hi, values.lambda)) : '?'}
                     </span>
                   )}
-                  {/* старый текст источника без вида (из файла) — виден и правится, пока его не перенесли в источники */}
+                  {/* an old source text without a kind (from a file) is visible and editable until it is moved into the sources */}
                   {m.source !== undefined && (
                     <input className="param-marks__src" aria-label={`источник: ${label}`} placeholder="кто / откуда, когда" maxLength={200}
                       title="текст без вида источника — перенеси в источник ниже (вид, роль, дата) и сотри здесь"
@@ -120,7 +120,7 @@ export function SourceMarksEditorView({ values, marks, origins, profile, onMark,
   );
 }
 
-/** Данные вью из сети (чистая, для проверки без стора): числа входа, метки только `source.*`, их происхождение и профиль. */
+/** View data from the network (pure, checkable without the store): source numbers, only `source.*` marks, their provenance and the profile. */
 export function sourceMarksProps(net: SandboxNet): Pick<Parameters<typeof SourceMarksEditorView>[0], 'values' | 'marks' | 'origins' | 'profile'> {
   const marks = Object.fromEntries(Object.entries(net.params ?? {}).filter(([p]) => p.startsWith('source.')));
   return {
@@ -132,23 +132,23 @@ export function sourceMarksProps(net: SandboxNet): Pick<Parameters<typeof Source
 }
 
 type SandboxStoreState = ReturnType<typeof useSandboxStore.getState>;
-/** Хук-селектор стора; параметр — чтобы проводку обёртки можно было проверить вызовом без React (тест). */
+/** Store selector hook; a parameter so that the wrapper wiring can be checked by a call without React (test). */
 export type SourceMarksStoreHook = <T>(sel: (s: SandboxStoreState) => T) => T;
 
 /*
- * Под челленджем редактор НЕ запирается (в отличие от полей λ/cv в инспекторе): метка, вилка и источники —
- * описание числа, а не физика (стор: `setParamMark` идёт мимо withNet; diagnosis-lock.test.ts держит
- * setParamMark в косметике — «физику не меняет»). Сам поток челлендж держит неизменным.
+ * Under a challenge the editor is NOT locked (unlike the λ/cv fields in the inspector): the mark, range and sources
+ * describe the number, they are not physics (store: `setParamMark` bypasses withNet; diagnosis-lock.test.ts keeps
+ * setParamMark among cosmetic actions — "does not change physics"). The challenge keeps the flow itself unchanged.
  */
 export function SourceMarksEditor({ useStore = useSandboxStore }: { useStore?: SourceMarksStoreHook } = {}): JSX.Element {
   const net = useStore((s) => s.net);
   const setParamMark = useStore((s) => s.setParamMark);
   const retagParamMark = useStore((s) => s.retagParamMark);
   const enter = useStore((s) => s.enterParamNumber);
-  // А1: ввод числа входа одним действием (при профиле λ(t) полей нет — форма не показывается)
-  // ревью a69554e (M3): утверждения о входе — здесь же (раньше записать их можно было только файлом)
+  // entering a source number in one action (with a λ(t) profile there are no fields — the form is not shown);
+  // claims about the source are here too (earlier they could be recorded only through a file)
   return <><EnterNumberForm fields={sourceEnterFields(net)} onEnter={enter} title="Ввести число потока" /><SourceMarksEditorView {...sourceMarksProps(net)} onMark={setParamMark} onRetag={retagParamMark} />
-    {/* Б2/Б3: ставки людей, типы заявок, единица времени — тоже с источником */}
+    {/* people's rates, request types, the time unit — also with a source */}
     <EnterNumberForm fields={modelEnterFields(net)} onEnter={enter} title="Ввести число модели (ставки, типы, единица)" />
     <ClaimsEditor about="source" /></>;
 }

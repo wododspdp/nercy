@@ -1,7 +1,7 @@
 /**
- * Д4: «ФОТ» в сводке — строка на каждый шаг со своими людьми и на каждого человека пула: сколько в среднем
- * оплачивается по сменам, ставка (поле), сумма. Итог — за неделю, если единица времени задана, иначе — за 100 ед.
- * времени (без выдуманных часов). Ставка не задана — строка помечена, считается по учебной цене прибора.
+ * Payroll in the summary — a row for each step with its own people and for each pool person: how much is paid
+ * on average by shifts, the rate (a field), the sum. The total is per week if the time unit is set, otherwise per 100
+ * time units (no invented hours). Rate not set — the row is marked and computed at the training server price.
  */
 import { useSandboxStore } from '../../sandbox-store.js';
 import { payroll, type Payroll } from '../../logic/payroll.js';
@@ -10,20 +10,20 @@ import { money } from '../../logic/economics.js';
 
 const num = (x: number): string => String(Number(x.toPrecision(4)));
 
-/** Окно для показа: неделя, если единица задана; иначе 100 ед. времени. */
+/** Display window: a week if the unit is set; otherwise 100 time units. */
 export function payrollWindow(unitsPerWeek: number | undefined): { len: number; word: string } {
   const u = timeUnit(unitsPerWeek);
   return u.known && unitsPerWeek !== undefined ? { len: unitsPerWeek, word: 'за неделю' } : { len: 100, word: 'за 100 ед. времени (единица не задана)' };
 }
 
 export function PayrollView({ pay, unit, window, onRate, currency }: {
-  /** ФОТ за окно показа */
+  /** payroll over the display window */
   pay: Payroll;
-  /** подпись единицы времени («ч», «ед. времени») */
+  /** time unit label (hours or generic time units) */
   unit: string;
   window: { len: number; word: string };
   onRate: (kind: 'station' | 'person', id: string, rate: number | undefined) => string | null;
-  /** Б-379: валюта модели (`costs.currency`) — подпись ФОТ; нет — «$», числа те же */
+  /** model currency (`costs.currency`) — the payroll label; none — "$", the numbers are the same */
   currency?: string;
 }): JSX.Element | null {
   if (pay.lines.length === 0) return null;
@@ -44,7 +44,7 @@ export function PayrollView({ pay, unit, window, onRate, currency }: {
                     const t = e.target.value.trim().replace(',', '.');
                     const v = t === '' ? undefined : Number(t);
                     if (v === (l.rateKnown ? l.rate : undefined)) return;
-                    // ревью 340b150: отказ (не число, < 0) — вернуть прежнее и подсветить, а не оставлять мусор «принятым»
+                    // on refusal (not a number, < 0) restore the earlier value and highlight, rather than leave garbage looking "accepted"
                     const why = onRate(l.kind, l.id, v);
                     e.target.title = why ?? '';
                     e.target.setAttribute('aria-invalid', why !== null ? 'true' : 'false');

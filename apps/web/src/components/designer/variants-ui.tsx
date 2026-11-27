@@ -1,5 +1,5 @@
 /**
- * И7 — полоса вариантов над холстом: «Как есть» · «Вариант 1» · … · «＋ вариант» · «⇔ Сравнить».
+ * The variants strip above the canvas: "as is" · "variant 1" · … · "add variant" · "compare".
  */
 import { useVariantsStore, type Variant } from '../../variants-store.js';
 

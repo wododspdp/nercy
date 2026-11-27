@@ -1,18 +1,18 @@
 /**
- * Ф51-Б1 ревью — ПРУФ ЭКРАНА: панель распределения РЕАЛЬНО печатает те числа,
- * о которых говорит, и НЕ печатает громкую плашку там, где показывать нечего.
+ * SCREEN PROOF: the distribution panel REALLY prints the numbers it talks about
+ * and does NOT print a loud banner where there is nothing to show.
  *
- * ⚠ ЗОНД, ОБЪЯСНЯЮЩИЙ ФОРМУ ЭТОГО ФАЙЛА. `DistributionPanel` читает zustand, а
- * на серверном рендере (`renderToStaticMarkup`, окружение тестов `node`) стор
- * отдаёт НАЧАЛЬНОЕ состояние. Замер: после `useSandboxStore.getState().run()` в
- * сторе лежит настоящий результат (`leadDist.p95 = 15.7503`), а разметка панели
- * содержит «Сначала ▶ Прогон — формы пока нет» и НИ ОДНОГО числа — ни строки
- * `dist-p95`. Поэтому рендерится чистая `DistributionView`, которой числа
- * передают параметром (тот же приём, что у `BalanceView` в Ф51-Б4).
+ * ⚠ THE PROBE THAT EXPLAINS THE SHAPE OF THIS FILE. `DistributionPanel` reads zustand, and
+ * on a server render (`renderToStaticMarkup`, test environment `node`) the store
+ * returns the INITIAL state. Measured: after `useSandboxStore.getState().run()` the
+ * store holds a real result (`leadDist.p95 = 15.7503`), while the panel markup
+ * contains the "run first — no shape yet" text and NOT A SINGLE number — no
+ * `dist-p95` line. So the pure `DistributionView` is rendered, which gets the
+ * numbers as a parameter (the same technique as `BalanceView`).
  *
- * JSX тут не пишется намеренно: раннер собирает только `*.test.ts`
- * (`vitest.config.ts`), и файл с `.tsx` просто не запустился бы — «пруф»
- * существовал бы, ни разу не исполнившись.
+ * JSX is not written here on purpose: the runner collects only `*.test.ts`
+ * (`vitest.config.ts`), and a `.tsx` file would simply not run — the "proof"
+ * would exist without ever being executed.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -49,9 +49,9 @@ const би = pooledLeadDist(reps(bimodalScene(), 20), distCfgFor(20));
 const бли = pooledLeadDist(reps(unimodalTwinScene(), 20), distCfgFor(20));
 
 /**
- * 🔴 САМ ЗОНД ЗАПЕРТ. Иначе будущая правка вернула бы замок на `DistributionPanel`,
- * он снова рисовал бы «Прогона нет» и снова ничего не проверял — а красный тест
- * покажет, что разметку опять нельзя запирать через стор.
+ * THE PROBE ITSELF IS LOCKED. Otherwise a future edit would move the lock back onto `DistributionPanel`,
+ * it would again draw "no run" and again check nothing — while a red test
+ * shows that the markup still cannot be locked through the store.
  */
 describe('Ф51-Б1 ревью: почему замок рендерит View, а не Panel', () => {
   it('панель на серверном рендере отдаёт НАЧАЛЬНОЕ состояние — числа туда не доезжают', () => {
@@ -68,20 +68,20 @@ describe('Ф51-Б1 ревью: почему замок рендерит View, а
 });
 
 /**
- * 🔴 HIGH-2: НА ОДНОМ ЭКРАНЕ БЫЛО ДВА РАЗНЫХ p95 ПОД ОДНИМ ИМЕНЕМ.
- * Итоги прогона печатали `mean(reps.map(r => r.leadP95))` словом «p95», а эта
- * панель прямо под ними — квантиль объединённой выборки, тоже словом «p95».
+ * ONE SCREEN HAD TWO DIFFERENT p95 UNDER ONE NAME.
+ * The run summary printed `mean(reps.map(r => r.leadP95))` as "p95", and this
+ * panel right under it — the quantile of the pooled sample, also as "p95".
  */
 describe('Ф51-Б1 ревью: p95 панели НАЗВАН объединённой выборкой', () => {
   const html = view(би, 20);
 
   it('имя величины стоит рядом с числом, а не подразумевается', () => {
     expect(html).toContain('По p95 объединённой выборки');
-    // и это ИМЕННО квантиль пула, а не среднее по репликациям
+    // and it is EXACTLY the pool quantile, not the mean over replications
     const среднееРеплик = reps(bimodalScene(), 20).reduce((a, r) => a + r.leadP95, 0) / SANDBOX_DEFAULTS.replications;
     expect(html).toContain(би.p95.toFixed(3));
     expect(html).not.toContain(среднееРеплик.toFixed(3));
-    // ⚠ сцена не вырождена: два числа РАЗЛИЧАЮТСЯ (замер: 7.7701 против 7.4493)
+    // ⚠ the scene is not degenerate: the two numbers DIFFER (measured: 7.7701 versus 7.4493)
     expect(Math.abs(среднееРеплик - би.p95) / би.p95).toBeGreaterThan(0.02);
   });
 
@@ -92,9 +92,9 @@ describe('Ф51-Б1 ревью: p95 панели НАЗВАН объединён�
 });
 
 /**
- * 🔴 MED-1: ПЛАШКА «ВЫВОДЫ РАЗНЫЕ» ГОРЕЛА И НА ОДНОГОРБОЙ СЦЕНЕ.
- * Живой пруф прежнего дефекта — на близнеце при SLO 20 она кричала про
- * «8 наблюдений, 0.036 %». Здесь проверяется САМА РАЗМЕТКА, а не только флаг.
+ * THE "CONCLUSIONS DIFFER" BANNER USED TO FIRE ON A UNIMODAL SCENE TOO.
+ * Live proof of the earlier defect — on the twin with SLO 20 it shouted about
+ * "8 observations, 0.036 %". Here the MARKUP ITSELF is checked, not only the flag.
  */
 describe('Ф51-Б1 ревью: громкая плашка появляется только по существу', () => {
   it('на бимодальной сцене плашка ЕСТЬ и несёт числа', () => {
@@ -107,13 +107,13 @@ describe('Ф51-Б1 ревью: громкая плашка появляется 
 
   it('на одногорбой сцене плашки НЕТ — но числа с экрана не пропали', () => {
     const html = view(бли, 20);
-    // прежде здесь было «ВЫВОДЫ РАЗНЫЕ» при 0.036 % за порогом
+    // the loud banner used to be here with 0.036 % beyond the threshold
     expect(html).not.toContain('ВЫВОДЫ РАЗНЫЕ');
-    // …и молчания тоже нет: тихая строка называет и число, и почему это не крик
+    // …and there is no silence either: a quiet line names both the number and why it is not a shout
     expect(html).toContain('dist-disagree-minor');
     expect(html).toContain('НЕсущественно');
     expect(html).toContain(`${бли.slo[0]!.over} шт.`);
-    // сцена реально та самая: за порогом кто-то есть, но мало и недалеко
+    // the scene is really that one: someone is beyond the threshold, but few and not far
     expect(бли.slo[0]!.over).toBeGreaterThan(0);
     expect(бли.slo[0]!.overAmongCompleted).toBeLessThan(DISAGREE_MIN_SHARE);
     expect(бли.max / 20).toBeLessThan(DISAGREE_MIN_WORST);

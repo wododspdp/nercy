@@ -1,14 +1,13 @@
 /**
- * ЭКРАННЫЙ ЗАМОК НА ТРЕБОВАНИЕ ГЕЙТА (аудит 15.09).
+ * SCREEN LOCK ON THE GATE REQUIREMENT.
  *
- * Экран обещал «порог сдачи ≥80 %», а в шести блоках из четырнадцати это
- * означает пройти без единой ошибки: при трёх задачах 80 % достигается только
- * на 3/3. Обещание расходилось с правдой, и человек узнавал об этом после сдачи.
+ * The screen promised "pass threshold ≥80 %", while in six blocks of fourteen that
+ * means passing without a single mistake: with three tasks 80 % is reached only
+ * at 3/3. The promise diverged from the truth, and a person learned that after submitting.
  *
- * Замок стоит на ВИДИМОМ тексте, а не на функции `gateNeeded`: она была бы
- * зелёной и в том случае, если бы панель продолжала печатать процент. Ровно так
- * этот проект уже держал зелёным `task-graph::layout`, пока звавший его
- * компонент лежал несмонтированным.
+ * The lock is on the VISIBLE text, not on the `gateNeeded` function: it would be
+ * green even if the panel kept printing the percent. That is how this project
+ * once kept `task-graph::layout` green while the component calling it lay unmounted.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -50,22 +49,22 @@ describe('требование гейта названо числом', () => {
 });
 
 /**
- * НАПЕЧАТАННОЕ ЧИСЛО ↔ ВЕРДИКТ ДВИЖКА (независимое ревью 15.09).
+ * THE PRINTED NUMBER ↔ THE ENGINE VERDICT.
  *
- * Тест «число на экране совпадает с тем, по которому считается сдача» был
- * ЦИРКУЛЯРЕН: он рендерил компонент, который зовёт `gateNeeded`, и сверял
- * напечатанное с `gateNeeded(total)` — то есть функцию с самой собой. Живыми
- * замками оставались три вписанные константы (3 → «3 из 3», 7 → «6 из 7»,
- * 2 → «2 из 2»), и мутация `gateNeeded` = `total === 5 ? 5 : ceil(...)` пережила
- * ВЕСЬ набор из 4544 тестов: экран напечатал бы «нужно 5 из 5 — без единой
- * ошибки», хотя `gradeGate` при 4 верных из 5 СДАЁТ.
+ * The test "the number on screen equals the one the pass is computed by" was
+ * CIRCULAR: it rendered a component that calls `gateNeeded` and compared the
+ * printed value with `gateNeeded(total)` — a function with itself. The only live
+ * locks were three hard-coded constants (3 → "3 of 3", 7 → "6 of 7",
+ * 2 → "2 of 2"), and the mutation `gateNeeded` = `total === 5 ? 5 : ceil(...)` survived
+ * THE WHOLE suite: the screen would print "5 of 5 needed — without a single
+ * mistake", although `gradeGate` PASSES at 4 correct of 5.
  *
- * Здесь число ВЫЧИТЫВАЕТСЯ ИЗ ЭКРАНА регуляркой и проверяется ЧУЖИМ маршрутом —
- * настоящим `gradeGate` на настоящих задачах банка: при K−1 верных сдачи быть не
- * должно, при K — должна. Ни одна сторона не пересказывает формулу другой.
+ * Here the number is READ FROM THE SCREEN by a regex and checked by ANOTHER route —
+ * the real `gradeGate` on real bank tasks: with K−1 correct there must be no pass,
+ * with K — there must. Neither side restates the other's formula.
  */
 describe('экран не врёт: напечатанное K проверено вердиктом gradeGate', () => {
-  /** K, ПРОЧИТАННОЕ С ЭКРАНА (а не посчитанное заново). */
+  /** K READ FROM THE SCREEN (not recomputed). */
   const printedNeed = (total: number): number => {
     const m = /нужно (\d+) из (\d+)/.exec(screen(total));
     expect(m, `экран блока из ${total} не назвал требование числом`).not.toBeNull();
@@ -112,11 +111,11 @@ describe('экран не врёт: напечатанное K проверен�
   });
 
   /**
-   * ПУСТОЙ БЛОК. Ветка `total <= 0` печатала «порог сдачи ≥80 %» — тот самый
-   * голый процент, ради снятия которого компонент и писался, и вдобавок ложный:
-   * `gradeGate([], {})` не сдаётся никогда. Прежний замок «ни один блок не
-   * показывает голый процент» перебирал только блоки банка (total > 0) и в эту
-   * ветку не заглядывал ни разу.
+   * AN EMPTY BLOCK. The `total <= 0` branch printed "pass threshold ≥80 %" — the very
+   * bare percent the component was written to remove, and a false one too:
+   * `gradeGate([], {})` never passes. The earlier lock "no block shows a bare
+   * percent" iterated only over bank blocks (total > 0) and never looked into
+   * this branch.
    */
   it('пустой блок: ни процента, ни обещания сдачи', () => {
     const t = screen(0);

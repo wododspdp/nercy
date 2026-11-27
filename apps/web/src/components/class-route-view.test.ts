@@ -1,15 +1,15 @@
 /**
- * Ф54-cls — МАРШРУТ ПО ТИПУ ЗАЯВКИ НА ЭКРАНЕ, в конфиге движка и в диагнозе.
+ * ROUTING BY REQUEST TYPE ON SCREEN, in the engine config and in the diagnosis.
  *
- * Почему замок стоит на экране, а не слоем ниже. Физику маршрута по классу
- * закрывает `packages/core/src/class-routes.test.ts` — там замер состава потока.
- * Здесь проверяется другое: что человек ВИДИТ, кому открыто ребро, что его
- * ошибку называют до кнопки «Прогон», и что аналитический эталон честно
- * отказывается, вместо того чтобы посчитать по неверным λ.
+ * Why the lock is on the screen and not a layer below. The physics of routing by
+ * class is covered by `packages/core/src/class-routes.test.ts` — it measures the
+ * flow composition. Here something else is checked: that a person SEES whom an
+ * edge is open to, that their mistake is named before the run button, and that
+ * the analytic reference honestly refuses instead of computing from wrong λ.
  *
- * Видимость проверяется `visibleText` — срезом тегов, а не `toContain` по
- * разметке: текст, живущий в `title` или под `<details>`, для человека,
- * читающего экран, не существует, а замок по разметке этого не различает.
+ * Visibility is checked with `visibleText` — tag stripping, not `toContain` on
+ * the markup: text living in `title` or under `<details>` does not exist for a
+ * person reading the screen, and a lock on the markup does not tell the difference.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -24,7 +24,7 @@ import { CHALLENGES, applyChallengePhysics } from '../logic/sandbox-challenges.j
 import { EdgeClassToggles } from './SandboxPanel.js';
 import { visibleText } from './Why.js';
 
-/** Приём с развилкой: срочные — своей веткой, обычные — своей. */
+/** Intake with a fork: urgent requests take their own branch, ordinary ones theirs. */
 function routedNet(fast?: string[], slow?: string[]): SandboxNet {
   return {
     source: {
@@ -53,12 +53,12 @@ function routedNet(fast?: string[], slow?: string[]): SandboxNet {
 }
 
 /**
- * Видимый текст блока «кому открыто ребро» для станции сети.
+ * Visible text of the "whom the edge is open to" block for a station of the network.
  *
- * ⚠ Компонент рендерится ПРОПСАМИ, а не через стор. Замер, стоивший этой сессии
- * получаса: `renderToStaticMarkup` в SSR читает у zustand НАЧАЛЬНОЕ состояние,
- * поэтому замок, который ставит сеть через `setState`, проверял бы дефолтную
- * сеть S1 → SINK и зеленел бы при любой разметке.
+ * ⚠ The component is rendered by PROPS, not through the store.
+ * `renderToStaticMarkup` in SSR reads the INITIAL state from zustand, so a lock
+ * that sets the network through `setState` would check the default network
+ * S1 → SINK and stay green on any markup.
  */
 function togglesText(net: SandboxNet, stationId: string): string {
   const st = net.stations.find((s) => s.id === stationId)!;
@@ -74,10 +74,10 @@ describe('Ф54-cls на экране: кому открыто ребро', () =>
   it('состояние ребра названо СЛОВАМИ, а не только подсветкой кнопки', () => {
     const text = togglesText(routedNet(['срочный'], undefined), 'ПРИЁМ');
     /*
-     * Подсветка и `title` — не ответ: человек, читающий экран, обязан прочесть,
-     * КОМУ открыто ребро. Проверяется видимый текст обеих строк сразу, потому
-     * что «только: срочный» без соседнего «всем» не отличает закрытое ребро от
-     * общего.
+     * Highlighting and `title` are not an answer: a person reading the screen must
+     * be able to read WHOM the edge is open to. The visible text of both rows is
+     * checked at once, because an "only: urgent" label without the neighbouring
+     * "everyone" does not tell a closed edge from a shared one.
      */
     expect(text).toContain('Кому открыто ребро');
     expect(text).toContain('только: срочный');
@@ -86,17 +86,17 @@ describe('Ф54-cls на экране: кому открыто ребро', () =>
 
   it('🔴 подпись стоит В СВОЕЙ строке, а не где-то в блоке', () => {
     /*
-     * Найдено независимым ревью: замок сканировал ВЕСЬ блок через `toContain`,
-     * и перестановка подписей между строками была ему невидима — на экране
-     * закрытой объявлялась НЕ ТА ветка. Проверяется порядок появления: подпись
-     * «только: срочный» обязана стоять между «→ FAST» и следующей строкой.
+     * The lock used to scan the WHOLE block with `toContain`, and a swap of the
+     * labels between the rows was invisible to it — the WRONG branch was declared
+     * closed on screen. The order of appearance is checked: the "only: urgent"
+     * label must stand between "→ FAST" and the next row.
      */
     const text = togglesText(routedNet(['срочный'], ['обычный']), 'ПРИЁМ');
     const iFast = text.indexOf('→ FAST');
     const iSlow = text.indexOf('→ SLOW');
     const iOnlyFast = text.indexOf('только: срочный');
     const iOnlySlow = text.indexOf('только: обычный');
-    // сцена не вырождена: обе строки и обе подписи реально есть
+    // the scene is not degenerate: both rows and both labels are really there
     expect(Math.min(iFast, iSlow, iOnlyFast, iOnlySlow)).toBeGreaterThan(-1);
     expect(iFast).toBeLessThan(iOnlyFast);
     expect(iOnlyFast).toBeLessThan(iSlow);
@@ -116,14 +116,14 @@ describe('Ф54-cls на экране: кому открыто ребро', () =>
 
   it('закрытый класс остаётся кнопкой В СВОЕЙ строке — иначе его не вернуть', () => {
     /*
-     * 🔴 Замок переписан после МУТАЦИИ «показывать только открытые классы»: она
-     * пережила прежнюю версию, потому что сцена имела ДВА ребра — «срочный» был
-     * виден в строке FAST, «обычный» в строке SLOW, и `toContain` по всему
-     * блоку находил оба слова при полностью сломанном экране.
+     * The lock was rewritten after the MUTATION "show only open classes": it
+     * survived the earlier version because the scene had TWO edges — the urgent
+     * class was visible in the FAST row, the ordinary one in the SLOW row, and
+     * `toContain` over the whole block found both words on a fully broken screen.
      *
-     * Теперь сцена — ОДНА строка ребра, закрытого для «срочный». Имя «обычный»
-     * обязано быть в ней: без кнопки класс не вернуть, и состояние выглядит
-     * необратимым.
+     * Now the scene is ONE edge row, closed to the urgent class. The name of the
+     * ordinary class must be in it: without a button the class cannot be brought
+     * back, and the state looks irreversible.
      */
     const net = routedNet(['срочный'], ['обычный']);
     net.stations[0]!.out = [{ to: 'FAST', prob: 1, classes: ['срочный'] }];
@@ -143,15 +143,15 @@ describe('Ф54-cls: маршрут доезжает до движка, а не �
 
   it('маршрут ПЕРЕЖИВАЕТ сохранение и загрузку сети', () => {
     /*
-     * 🔴 Найдено НЕ мутацией и не тестом, а вопросом «что с жизненным циклом
-     * файла»: парсер импорта работает по allow-list, и `classes` в нём не было —
-     * сохранённая сеть возвращалась бы с ОБЩИМИ рёбрами. Сеть выглядит той же,
-     * физика другая; ровно этот дефект в файле уже ловили на `retry`.
+     * Found NOT by a mutation or a test but by the question "what about the file
+     * life cycle": the import parser works by an allow-list, and `classes` was not
+     * in it — a saved network would come back with SHARED edges. The network looks
+     * the same, the physics differs; exactly this defect was once caught in the file on `retry`.
      */
     const net = routedNet(['срочный'], ['обычный']);
     const back = importSandbox(JSON.stringify({ net, positions: {} })).net;
     expect(back.stations[0]!.out.map((e) => e.classes)).toEqual([['срочный'], ['обычный']]);
-    // и общее ребро возвращается общим, а не «списком всех»
+    // and a shared edge comes back shared, not as "a list of everyone"
     const mixed = importSandbox(JSON.stringify({ net: routedNet(['срочный'], undefined), positions: {} })).net;
     expect(mixed.stations[0]!.out[1]!.classes).toBeUndefined();
   });
@@ -189,9 +189,9 @@ describe('Ф54-cls: диагноз ДО кнопки «Прогон»', () => {
   });
 
   it('пустой список классов на ребре назван ошибкой', () => {
-    // найдено МУТАЦИЕЙ: экранная подпись «никому — ребро мёртвое» была, а
-    // диагноза перед прогоном не было — человек видел бы предупреждение и
-    // спокойно жал «Прогон»
+    // found by a MUTATION: the on-screen label "nobody — the edge is dead" existed, but
+    // there was no diagnosis before the run — a person would see the warning and
+    // calmly press the run button
     expect(texts(routedNet([], ['обычный'])).join(' ')).toContain('список классов пуст');
   });
 
@@ -203,11 +203,11 @@ describe('Ф54-cls: диагноз ДО кнопки «Прогон»', () => {
 
   it('🔴 ребро с prob=0, единственное доступное классу, НЕ делает станцию недостижимой', () => {
     /*
-     * Найдено ЖИВЫМ ЗАМЕРОМ в браузере (CDP), а не тестом: «+ ребро» создаёт
-     * ребро с prob = 0, и сеть «срочные → FAST, обычные → SLOW» немедленно
-     * получала «⛔ SLOW станция недостижима от источника», хотя движок по этому
-     * ребру заявки пускает — при единственном доступном классу выходе `prob`
-     * не разыгрывается вовсе.
+     * Found by a LIVE MEASUREMENT in the browser, not by a test: "+ edge" creates an
+     * edge with prob = 0, and the network "urgent → FAST, ordinary → SLOW" at once
+     * got "SLOW station is unreachable from the source", although the engine does
+     * send requests along this edge — with a single exit available to a class
+     * `prob` is not drawn at all.
      */
     const net = routedNet(['срочный'], ['обычный']);
     net.stations[0]!.out = [
@@ -218,7 +218,7 @@ describe('Ф54-cls: диагноз ДО кнопки «Прогон»', () => {
   });
 
   it('но БЕЗ классов ребро с prob=0 по-прежнему не путь', () => {
-    // защита от «пропускаем всё»: обычная сеть с нулевой веткой — ошибка, как и была
+    // guard against "let everything through": an ordinary network with a zero branch is an error, as before
     const plain = routedNet();
     plain.stations[0]!.out = [{ to: 'FAST', prob: 1 }, { to: 'SLOW', prob: 0 }];
     expect(validateSandbox(plain).map((i) => i.text).join(' ')).toContain('недостижима');
@@ -226,8 +226,8 @@ describe('Ф54-cls: диагноз ДО кнопки «Прогон»', () => {
 
   it('исправная сеть с маршрутами по классу ошибок НЕ даёт', () => {
     /*
-     * Обратная сторона замка: проверка, которая ругается всегда, «ловит» любую
-     * сцену и не значит ничего.
+     * The reverse side of the lock: a check that always complains "catches" any
+     * scene and means nothing.
      */
     expect(validateSandbox(routedNet(['срочный'], ['обычный']))).toEqual([]);
   });
@@ -242,9 +242,9 @@ describe('Ф54-cls: аналитический эталон ОТКАЗЫВАЕТ
 
   it('без маршрутов по классу эталон по-прежнему СЧИТАЕТСЯ (отказ не проглатывает всё)', () => {
     /*
-     * Замок против отказа-заглушки: «не показываем никогда» прошло бы верхний
-     * тест и убило бы фичу Ф50-Б6 целиком. Сцена — одна станция с одним прибором,
-     * где предпосылки Cobham выполнены.
+     * A lock against a stub refusal: "never show" would pass the test above and
+     * kill the whole priority-classes feature. The scene is one station with one
+     * server, where the Cobham preconditions hold.
      */
     const net: SandboxNet = {
       source: {
@@ -264,19 +264,19 @@ describe('Ф54-cls: аналитический эталон ОТКАЗЫВАЕТ
 });
 
 /**
- * Ф54-cls — находки НЕЗАВИСИМОГО РЕВЬЮ по оси «жизненный цикл конфигурации».
+ * Findings along the "configuration life cycle" axis.
  *
- * Класс всех дефектов ниже один: поле `classes` живёт в модели, а операции
- * конструктора пересобирают рёбра как `{to, prob}` и МОЛЧА его теряют. Сеть
- * выглядит той же, физика другая, ошибок нет. Поэтому каждый замок проверяет не
- * «функция отработала», а что маршрут ДОЖИЛ до конца операции.
+ * All defects below are of one class: the `classes` field lives in the model, while
+ * sandbox operations rebuild edges as `{to, prob}` and SILENTLY lose it. The
+ * network looks the same, the physics differs, there are no errors. So each lock
+ * checks not "the function ran" but that the route SURVIVED to the end of the operation.
  */
 describe('Ф54-cls: операции конструктора не теряют маршрут', () => {
   const clsOf = (net: SandboxNet, id = 'ПРИЁМ'): Array<string[] | undefined> =>
     net.stations.find((s) => s.id === id)!.out.map((e) => e.classes);
 
   it('«+ ветка» сохраняет «кому открыто» и у родителя, и у копии', () => {
-    // замер ревьюера ДО починки: [["FAST",null],["SLOW",null],["S1",null]]
+    // measured BEFORE the fix: [["FAST",null],["SLOW",null],["S1",null]]
     const after = addBranch(routedNet(['срочный'], ['обычный']), 'ПРИЁМ');
     expect(clsOf(after)).toEqual([['срочный'], ['обычный'], undefined]);
     const copy = after.stations.find((s) => s.id !== 'ПРИЁМ' && s.out.length === 2)!;
@@ -285,9 +285,9 @@ describe('Ф54-cls: операции конструктора не теряют 
 
   it('удаление станции склеивает пути через ПЕРЕСЕЧЕНИЕ доступностей', () => {
     /*
-     * Замер ревьюера ДО починки: удаление FAST давало
-     * [["ВЫДАЧА",null],["SLOW",["обычный"]]] — «срочный» терял выделенный путь,
-     * а ребро открывалось всем без единой ошибки.
+     * Measured BEFORE the fix: removing FAST gave
+     * [[hand-out station, null], ["SLOW", [ordinary]]] — the urgent class lost its dedicated
+     * path, and the edge opened to everyone without a single error.
      */
     const net = routedNet(['срочный'], ['обычный']);
     net.stations.push({ id: 'ВЫДАЧА', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] });
@@ -297,8 +297,8 @@ describe('Ф54-cls: операции конструктора не теряют 
   });
 
   it('склейка несовместимых половин НЕ создаёт мёртвого ребра', () => {
-    // вход «только срочные» × выход «только обычные» = путь, которым не идёт
-    // никто; такое ребро не должно появляться вовсе
+    // an "urgent only" entry × an "ordinary only" exit = a path nobody takes;
+    // such an edge must not appear at all
     const net = routedNet(['срочный'], ['обычный']);
     net.stations.push({ id: 'ВЫДАЧА', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] });
     net.stations.find((s) => s.id === 'FAST')!.out = [{ to: 'ВЫДАЧА', prob: 1, classes: ['обычный'] }];
@@ -308,12 +308,12 @@ describe('Ф54-cls: операции конструктора не теряют 
 });
 
 describe('Ф54-cls: барьер (fork/join) — маршрут доезжает и проверяется', () => {
-  /** Барьер с рёбрами, размеченными по классу (так их оставляет «⑂ параллельно»). */
+  /** A join with edges marked by class (as the "parallel" operation leaves them). */
   const joinNet = (): SandboxNet => {
     const base = routedNet(['срочный'], ['обычный']);
     return {
       ...base,
-      // ветви обязаны сходиться в барьер, иначе родитель не дождётся сборки
+      // the branches must converge at the join, otherwise the parent will not wait for assembly
       stations: base.stations.map((s) => (s.id === 'ПРИЁМ'
         ? { ...s, out: [{ to: 'F1', prob: 1 }] }
         : { ...s, out: [{ to: 'J1', prob: 1 }] })),
@@ -327,9 +327,9 @@ describe('Ф54-cls: барьер (fork/join) — маршрут доезжает
 
   it('classes рёбер барьера доезжают до движка (BLOCKER ревью)', () => {
     /*
-     * Замер ревьюера ДО починки: в сети `joins[0].out` имел classes, в конфиге
-     * движка — `[{to:'FAST',prob:0.5},{to:'SLOW',prob:0.5}]`, валидация пуста.
-     * Человек нажимал «⑂ параллельно+сборка» — ограничение исчезало молча.
+     * Measured BEFORE the fix: in the network `joins[0].out` had classes, in the
+     * engine config — `[{to:'FAST',prob:0.5},{to:'SLOW',prob:0.5}]`, validation empty.
+     * A person pressed "parallel + join" — and the restriction vanished silently.
      */
     const cfg = toNetworkCfg(joinNet());
     const jn = cfg.nodes.find((n) => n.kind === 'join') as { out: Array<{ classes?: string[] }> };
@@ -358,11 +358,11 @@ describe('Ф54-cls: сдача челленджа считает ТУ ЖЕ си�
   const rework = CHALLENGES.find((c) => (c.reworkP ?? 0) > 0)!;
 
   /**
-   * Сцена бьёт в ТУ ветку, которую физика брака и переписывает: ребро → SINK.
+   * The scene hits THE branch that the defect physics rewrites: an edge → SINK.
    *
-   * 🔴 Первая версия замка мутации ПЕРЕЖИЛИ: она смотрела на «ПРИЁМ», чьи рёбра
-   * ведут в FAST/SLOW, то есть ветка `e.to === SANDBOX_SINK` в ней не
-   * исполнялась вовсе. Замок стоял рядом с дефектом, а не на нём.
+   * Mutations SURVIVED the first version of the lock: it looked at the intake
+   * station, whose edges lead to FAST/SLOW, i.e. the `e.to === SANDBOX_SINK`
+   * branch was not executed in it at all. The lock stood next to the defect, not on it.
    */
   const sinkRouted = (): SandboxNet => {
     const net = routedNet(['срочный'], ['обычный']);
@@ -375,12 +375,12 @@ describe('Ф54-cls: сдача челленджа считает ТУ ЖЕ си�
 
   it('физика брака не стирает маршрут по классу (BLOCKER ревью)', () => {
     /*
-     * Замер ревьюера ДО починки на `c3-rework-margin`: FAST served 3283 против
-     * 1591, ρ 0.228 против 0.111, p95 2.941 против 3.181 — вердикт выставляется
-     * по p95, то есть за систему, которой игрок не строил.
+     * Measured BEFORE the fix on `c3-rework-margin`: FAST served 3283 versus
+     * 1591, ρ 0.228 versus 0.111, p95 2.941 versus 3.181 — the verdict is set
+     * by p95, i.e. for a system the player did not build.
      */
     const fast = applyChallengePhysics(sinkRouted(), rework).stations.find((s) => s.id === 'FAST')!;
-    // и ребро в сток, и ребро возврата на доработку сохраняют «кому открыто»
+    // both the edge to the sink and the rework return edge keep "whom it is open to"
     const toSink = fast.out.filter((e) => e.to === SANDBOX_SINK).map((e) => e.classes);
     const back = fast.out.filter((e) => e.to === 'FAST').map((e) => e.classes);
     expect(toSink).toEqual([['срочный'], ['обычный']]);
@@ -388,14 +388,14 @@ describe('Ф54-cls: сдача челленджа считает ТУ ЖЕ си�
   });
 
   it('рёбра с РАЗНЫМИ классами не сливаются в одно при пересчёте', () => {
-    // ключ слияния — пара (цель, кому открыто); иначе «для срочных 0.5» и «для
-    // обычных 0.5» схлопнулись бы в одно ребро «для всех 1.0»
+    // the merge key is the pair (target, whom it is open to); otherwise "0.5 for urgent" and
+    // "0.5 for ordinary" would collapse into one edge "1.0 for everyone"
     const fast = applyChallengePhysics(sinkRouted(), rework).stations.find((s) => s.id === 'FAST')!;
     expect(fast.out.filter((e) => e.to === SANDBOX_SINK)).toHaveLength(2);
   });
 
   it('физика брака не выбрасывает остальные части сети', () => {
-    // вместе с classes терялись forks/joins/transits/resources/rules
+    // forks/joins/transits/resources/rules used to be lost together with classes
     const net: SandboxNet = {
       ...routedNet(['срочный'], ['обычный']),
       rules: [{ id: 'верёвка', watch: { kind: 'queue', station: 'FAST' }, above: 5 }],
@@ -413,9 +413,9 @@ describe('Ф54-cls: сдача челленджа считает ТУ ЖЕ си�
 describe('Ф54-cls: аналитика и рычаги при маршрутах по классу', () => {
   it('оверлей ОТКАЗЫВАЕТСЯ, а не показывает запас на стоящей станции (HIGH ревью)', () => {
     /*
-     * Замер ревьюера ДО починки: уравнения потока дали λ 0.8/0.8 при истинных
-     * 0.4/1.2, оверлей печатал `SLOW ρ=0.800 Wq=4.000`, а замер DES — `ρ=1.000,
-     * Lq=6289`. На экране «запас есть» там, где система стоит.
+     * Measured BEFORE the fix: the flow equations gave λ 0.8/0.8 with the true
+     * 0.4/1.2, the overlay printed `SLOW ρ=0.800 Wq=4.000`, while the DES measured
+     * `ρ=1.000, Lq=6289`. The screen said "there is a margin" where the system is stuck.
      */
     const ov = analyticOverlay(routedNet(['срочный'], ['обычный']));
     expect(ov.unavailable).toContain('НЕ знают, что часть заявок этим путём не идёт');
@@ -429,14 +429,14 @@ describe('Ф54-cls: аналитика и рычаги при маршрутах
   });
 
   it('рычаг доли на мёртвой развилке ЗАБЛОКИРОВАН с причиной (MEDIUM ревью)', () => {
-    // замер ревьюера: сдвиг доли 0.5→0.7 давал бит-в-бит тот же прогон
+    // measured: a share shift 0.5→0.7 gave a bit-identical run
     const route = listSensitivityParams(routedNet(['срочный'], ['обычный']))
       .find((p) => p.id === 'ПРИЁМ>FAST.route')!;
     expect(route.blocked).toContain('каждому типу здесь доступен ровно один выход');
   });
 
   it('рычаг доли ЖИВ, когда класс реально выбирает между двумя рёбрами', () => {
-    // защита от «блокируем всегда»: у обычных два доступных выхода — доля работает
+    // guard against "always block": the ordinary class has two available exits — the share works
     const route = listSensitivityParams(routedNet(['срочный'], undefined))
       .find((p) => p.id === 'ПРИЁМ>FAST.route')!;
     expect(route.blocked).toBeUndefined();
@@ -444,15 +444,15 @@ describe('Ф54-cls: аналитика и рычаги при маршрутах
 });
 
 /**
- * Ф54-cls — находки ВТОРОГО независимого ревью (ось «честность экрана»).
+ * Findings along the "screen honesty" axis.
  *
- * Общий класс: инструмент ОТКАЗЫВАЛСЯ считать в одной панели и уверенно
- * утверждал в другой — из того же самого неверного числа. Отказ, который не
- * распространён на все панели, кормящиеся от одной λ, хуже отсутствия отказа:
- * он создаёт впечатление, что оставшиеся числа проверены.
+ * The common class: the tool REFUSED to compute in one panel and confidently
+ * asserted in another — from the very same wrong number. A refusal not spread
+ * to all panels fed by one λ is worse than no refusal: it gives the impression
+ * that the remaining numbers are checked.
  */
 describe('Ф54-cls: панели, кормящиеся от λ уравнений потока, замолкают вместе', () => {
-  /** Сцена ревьюера: 10 % срочных едут «широким» ребром, 90 % обычных — «узким». */
+  /** The scene: 10 % urgent requests take the "wide" edge, 90 % ordinary ones the "narrow" edge. */
   const skewed = (): SandboxNet => ({
     source: {
       lambda: 1,
@@ -480,17 +480,17 @@ describe('Ф54-cls: панели, кормящиеся от λ уравнени�
 
   it('предупреждение о загрузке МОЛЧИТ вместо ложной тревоги на пустом узле', () => {
     /*
-     * Замер ревьюера ДО починки: «[warn] FAST: аналитическая ρ=0.99 ≥ 0.95 —
-     * узел на грани насыщения» при замере FAST ρ=0.10, и ни слова про SLOW с
-     * ρ=0.90 и Wq=8.7. Ложная тревога на одном узле плюс молчание про
-     * настоящий — хуже, чем молчание про оба.
+     * Measured BEFORE the fix: "[warn] FAST: analytic ρ=0.99 ≥ 0.95 — the node is
+     * on the verge of saturation" with FAST measured at ρ=0.10, and not a word about
+     * SLOW with ρ=0.90 and Wq=8.7. A false alarm on one node plus silence about the
+     * real one is worse than silence about both.
      */
     const warns = validateSandbox(skewed()).filter((i) => i.severity === 'warn').map((i) => i.text);
     expect(warns.join(' ')).not.toContain('насыщения');
   });
 
   it('но БЕЗ маршрутов по классу предупреждение по-прежнему приходит', () => {
-    // защита от «замолчали навсегда»: тот же перегруженный узел без разметки
+    // guard against "silent forever": the same overloaded node without class marking
     const plain = skewed();
     plain.stations[0]!.out = [{ to: 'FAST', prob: 1 }];
     plain.stations[1]!.serviceMean = 20;
@@ -501,9 +501,9 @@ describe('Ф54-cls: панели, кормящиеся от λ уравнени�
 
   it('диагноз пика ОТКАЗЫВАЕТСЯ называть узкое место и запас', () => {
     /*
-     * Замер ревьюера ДО починки: панель называла узким местом FAST
-     * (ρ 0.99, «поток можно поднять до ×1.01»), тогда как замер даёт FAST 0.10 и
-     * SLOW 0.90 — узел другой, запас втрое больше.
+     * Measured BEFORE the fix: the panel named FAST as the bottleneck
+     * (ρ 0.99, "the flow can be raised to ×1.01"), while the measurement gives FAST 0.10 and
+     * SLOW 0.90 — another node, a margin three times larger.
      */
     const diag = peakLoad(skewed(), { kind: 'sinusoid', base: 1, amp: 0.5, period: 100 });
     expect(diag.unavailable).toContain('Узкое место и запас были бы названы');
@@ -518,8 +518,8 @@ describe('Ф54-cls: панели, кормящиеся от λ уравнени�
 
 describe('Ф54-cls: ноль обслуженных объясняется ПРАВИЛЬНОЙ причиной', () => {
   it('класс, который сюда не ходит, — это маршрут, а не мощность', () => {
-    // замер ревьюера: экран печатал «до них не доходит мощность» там, где
-    // человек сам закрыл ребро, и отправлял чинить приборы
+    // measured: the screen printed "capacity does not reach them" where the
+    // person had closed the edge themselves, and sent them to fix servers
     expect(zeroServedReason(routedNet(['срочный'], ['обычный']), 'FAST', 'обычный')).toBe('no-route');
   });
 

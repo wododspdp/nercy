@@ -1,9 +1,9 @@
 /**
- * СИСТЕМА ПЕРЕМЕННЫХ НА ЭКРАНЕ (фаза 3): строгий список, редактор паспорта,
- * справочник → переменные, ввод значений у цели и «почему такое число».
+ * THE VARIABLE SYSTEM ON SCREEN: a strict list, the passport editor,
+ * reference → variables, value entry at the target and "why this number".
  *
- * Логика — `logic/vars/*`. Здесь вид; у каждого куска есть чистый `*View` с
- * пропсами (при серверном рендере zustand отдаёт начальное состояние стора).
+ * The logic is in `logic/vars/*`. Here is the view; every piece has a pure `*View` with
+ * props (on a server render zustand returns the initial store state).
  */
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSandboxStore } from '../../sandbox-store.js';
@@ -23,19 +23,19 @@ import { targetsOfScope } from '../../logic/vars/relations.js';
 import { NumInput } from '../SandboxPanel.js';
 import { cmpCode } from '../../logic/cmp.js';
 
-/* ── движок из стора: модель + значения, пересчёт только зависимых ──────── */
+/* ── engine from the store: model + values, only dependents are recomputed ──────── */
 
 export interface VarEngine {
   model: VarModel;
   inputs: Map<string, InputRecord>;
   vals: Map<string, Val>;
-  /** Ф5а: из чего построена модель — для Монте-Карло в воркерах (модель там строится заново) */
+  /** what the model is built from — for Monte Carlo in workers (the model is rebuilt there) */
   src?: { defs: VarDef[]; net: SandboxNet };
 }
 
 /**
- * Ф5а: исполнитель кусков Монте-Карло. По умолчанию — главный поток (тесты);
- * main.tsx ставит фабрику пула воркеров.
+ * Executor of Monte Carlo chunks. By default — the main thread (tests);
+ * main.tsx installs the worker pool factory.
  */
 let mcFactory: (() => McExecutor) | null = null;
 let mcExec: McExecutor | null = null;
@@ -58,7 +58,7 @@ export function useVarEngine(): VarEngine {
   const last = useRef<{ model: VarModel; inputs: Map<string, InputRecord>; vals: Map<string, Val> } | null>(null);
   const vals = useMemo(() => {
     const prev = last.current;
-    // та же модель — пересчитываются только зависимые от изменившихся вводов
+    // the same model — only values depending on the changed inputs are recomputed
     const v = prev !== null && prev.model === model
       ? computeAll(model, inputs, { prev: prev.vals, changed: changedInputs(prev.inputs, inputs) })
       : computeAll(model, inputs);
@@ -68,7 +68,7 @@ export function useVarEngine(): VarEngine {
   return useMemo(() => ({ model, inputs, vals, src: { defs: variables, net } }), [model, inputs, vals, variables, net]);
 }
 
-/* ── формат ────────────────────────────────────────────────────────────── */
+/* ── format ────────────────────────────────────────────────────────────── */
 
 const SCOPE_LABEL: Record<VarScope, string> = {
   node: 'узел', edge: 'ребро', person: 'человек', system: 'система', period: 'период',
@@ -79,11 +79,11 @@ const SOURCE_LABEL: Record<SourceKind, string> = {
 const CONF_LABEL = { draft: 'черновик', confirmed: 'подтверждено', decided: 'решено' } as const;
 
 /**
- * Процент — формат показа доли (решение 30.09): хранится 0.2, на экране «20 %».
- * Для «%» ввод и показ умножаются на 100, внутри — доля. «%» бывает только всей
- * единицей: parseUnit отвергает «%/год» и «5[%]» — других случаев ×100 нет.
+ * Percent is a display format of a share: 0.2 is stored, "20 %" is shown.
+ * For "%" input and display are multiplied by 100, inside it is a share. "%" occurs only as the whole
+ * unit: parseUnit rejects "%/year" and "5[%]" — there are no other ×100 cases.
  */
-/** Ф5: чистая ставка «1/время» (T⁻¹) — хранится в долях, на экране и во вводе в %. «1/шт» — не ставка. */
+/** A pure "1/time" rate (T⁻¹) — stored as a share, shown and entered in %. A "1/piece" unit is not a rate. */
 export function rateTime(unit: string): string | null {
   const rate = /^1\s*\/\s*(\S+)$/.exec(unit.trim());
   if (rate === null) return null;
@@ -92,7 +92,7 @@ export function rateTime(unit: string): string | null {
   return ok ? rate[1]! : null;
 }
 
-// ревью Ф5 MED-5: ввод в тех же единицах, что показ — иначе «5» у ставки стало бы 500 %/год
+// input is in the same units as display — otherwise "5" for a rate would become 500 %/year
 export const shownScale = (unit: string): number => (unit.trim() === '%' || rateTime(unit) !== null ? 100 : 1);
 export const shownUnit = (unit: string): string => {
   const t = rateTime(unit);
@@ -101,16 +101,16 @@ export const shownUnit = (unit: string): string => {
 export function showNum(v: number, unit: string): string {
   const u = unit.trim();
   if (u === '%') return `${fmt(v * 100)} %`;
-  // Ф5: ставка хранится в долях «1/год» (0.05) — на экране «5 %/год»
+  // a rate is stored as a share per year (0.05) — shown as "5 %/year"
   const t = rateTime(u);
   if (t !== null) return `${fmt(v * 100)} %/${t}`;
   return `${fmt(v)} ${unit}`;
 }
 
 /**
- * Ревью утра 29.09 (решение 29): прежний формат съедал копейки от 1000 (1234.56 → «1 235») и
- * округлял до 3 знаков (0.0045 ₾/шт → «0.005»). Теперь — 15 значащих цифр (снимает двоичный
- * хвост 0.049999999999999996 → 0.05, но не значение), разряды целой части — пробелом.
+ * The earlier format ate the fraction from 1000 up (1234.56 → "1 235") and
+ * rounded to 3 decimals (0.0045 per piece → "0.005"). Now — 15 significant digits (removes the binary
+ * tail 0.049999999999999996 → 0.05, but not the value), thousands of the integer part are separated by a space.
  */
 function fmt(x: number): string {
   if (!Number.isFinite(x)) return String(x);
@@ -121,7 +121,7 @@ function fmt(x: number): string {
   return Number(int).toLocaleString('ru-RU') + (dot < 0 ? '' : s.slice(dot));
 }
 
-/* ── строгий список ────────────────────────────────────────────────────── */
+/* ── strict list ────────────────────────────────────────────────────── */
 
 export function StrictListView({ model, selected, onSelect }: {
   model: VarModel;
@@ -156,15 +156,15 @@ export function StrictListView({ model, selected, onSelect }: {
   );
 }
 
-/* ── редактор паспорта ─────────────────────────────────────────────────── */
+/* ── passport editor ─────────────────────────────────────────────────── */
 
 const EMPTY: VarDef = { id: '', name: '', meaning: '', unit: '', scope: 'node', kind: 'input' };
 const ID_RE = /^[a-z_][a-z0-9_]*$/;
 
-/** Проверка паспорта на лету — той же сборкой модели, что и в работе. */
+/** On-the-fly passport check — by the same model build as in real work. */
 export function checkDraft(draft: VarDef, others: VarDef[], net: SandboxNet, isNew = false): string | null {
   if (!ID_RE.test(draft.id)) return 'id: латиница в нижнем регистре, цифры и «_», не с цифры';
-  // новая переменная с занятым id молча затирала чужой паспорт (аудит фазы 3)
+  // a new variable with a taken id used to silently overwrite another passport
   if (isNew && others.some((v) => v.id === draft.id)) return `id «${draft.id}» уже занят — выбери другой`;
   if (draft.name.trim() === '') return 'нужно название';
   const m = buildModel([...others.filter((v) => v.id !== draft.id), draft], net);
@@ -178,9 +178,9 @@ export function VarEditorView({ initial, others, net, onSave, onDelete, isNew = 
   net: SandboxNet;
   onSave: (d: VarDef) => void;
   onDelete?: () => void;
-  /** новая переменная: занятый id — ошибка */
+  /** a new variable: a taken id is an error */
   isNew?: boolean;
-  /** сколько вводов в памяти уже висит на этом id (от удалённой переменной) */
+  /** how many inputs in memory already hang on this id (from a removed variable) */
   leftovers?: (id: string) => number;
   onWipe?: (id: string) => void;
 }): JSX.Element {
@@ -253,7 +253,7 @@ export function VarEditorView({ initial, others, net, onSave, onDelete, isNew = 
   );
 }
 
-/* ── справочник → переменные ───────────────────────────────────────────── */
+/* ── reference → variables ───────────────────────────────────────────── */
 
 export function ReferenceSeedsView({ existing, onAdopt, query, onQuery }: {
   existing: Set<string>;
@@ -281,7 +281,7 @@ export function ReferenceSeedsView({ existing, onAdopt, query, onQuery }: {
   );
 }
 
-/* ── связи переменной ──────────────────────────────────────────────────── */
+/* ── variable links ──────────────────────────────────────────────────── */
 
 export function VarLinksView({ model, id }: { model: VarModel; id: string }): JSX.Element {
   const from = varDependencies(model, id);
@@ -297,22 +297,22 @@ export function VarLinksView({ model, id }: { model: VarModel; id: string }): JS
   );
 }
 
-/* ── ввод значения ─────────────────────────────────────────────────────── */
+/* ── value entry ─────────────────────────────────────────────────────── */
 
 export function InputEditorView({ def, rec: stored, onChange }: {
   def: VarDef;
   rec: InputRecord | undefined;
   onChange: (rec: InputRecord | undefined) => void;
 }): JSX.Element {
-  // запись показывается и правится В ЕДИНИЦЕ ПАСПОРТА: введённое в «мин» при паспорте
-  // «ч» переводится целиком, и правка одной точки не трогает смысл соседних
+  // a record is shown and edited IN THE PASSPORT UNIT: a value entered in minutes with an hours
+  // passport is converted as a whole, and editing one point does not change the meaning of its neighbours
   const converted = stored === undefined ? undefined : recordInUnit(stored, def.unit);
-  const foreign = stored !== undefined && converted === null; // другое измерение — не перевести
+  const foreign = stored !== undefined && converted === null; // another dimension — cannot be converted
   const rec = converted ?? undefined;
   const kind = rec?.value.kind ?? 'number';
   const sources = rec?.sources ?? [];
   const put = (value: VarValue): void => onChange(withValue(rec, def.unit, value));
-  const k = shownScale(def.unit); // «%»: вводят 20 — хранится 0.2
+  const k = shownScale(def.unit); // "%": 20 is entered — 0.2 is stored
   const conf = confidenceOf(sources, rec?.decided);
   const rangeErr = rec?.value.kind === 'range' ? checkRange3(rec.value.range) : null;
   const unitStale = false;
@@ -380,7 +380,7 @@ function SnapshotAdd({ onAdd }: { onAdd: (date: string, value: number) => void }
   );
 }
 
-/* ── переменные цели: в инспекторе ─────────────────────────────────────── */
+/* ── target variables: in the inspector ─────────────────────────────────────── */
 
 export function TargetVarsView({ engine, scope, target, onInput }: {
   engine: VarEngine;
@@ -417,20 +417,20 @@ export function TargetVarsView({ engine, scope, target, onInput }: {
   );
 }
 
-/** Число формулы кликается: выражение, входы, P50/P90 по трём точкам. */
+/** A formula's number is clickable: the expression, the inputs, P50/P90 by three points. */
 export function FormulaRowView({ engine, def, instance, computed, initialOpen = false }: {
   engine: VarEngine;
   def: VarDef;
   instance: string;
   computed: ReturnType<typeof displayOf>;
-  /** раскрыть «почему» сразу (тесты: серверный рендер клик не выполняет) */
+  /** expand "why" at once (tests: a server render does not perform a click) */
   initialOpen?: boolean;
 }): JSX.Element {
   const [open, setOpen] = useState(initialOpen);
   const [mcOn, setMcOn] = useState(false);
-  // Монте-Карло — только по кнопке и один раз на набор вводов, а не на каждый рендер (аудит фазы 3)
-  // Ф5а: при модели из стора — кусками в воркерах (400 узлов: 39 с в главном потоке);
-  // без источника модели (собранный руками движок) — синхронно, как было
+  // Monte Carlo runs only on a button and once per set of inputs, not on every render.
+  // With a model from the store — in chunks in workers (400 nodes: 39 s on the main thread);
+  // without a model source (a hand-built engine) — synchronously, as before
   const mcSync = useMemo(
     () => (mcOn && engine.src === undefined ? monteCarloFor(engine.model, engine.inputs, instance, { n: 2000, seed: 1 }) : null),
     [mcOn, engine, instance],
@@ -439,7 +439,7 @@ export function FormulaRowView({ engine, def, instance, computed, initialOpen = 
   useEffect(() => {
     if (!mcOn || engine.src === undefined) { setMcAsync(null); return undefined; }
     let alive = true;
-    // ревью 5а (LOW-1): правка вводов посреди расчёта отменяет ещё не начатые куски — очередь пула не копится
+    // an input edit in the middle of a computation cancels chunks not yet started — the pool queue does not pile up
     const ctl = new AbortController();
     setMcAsync('busy');
     monteCarloParallel(engine.src.defs, engine.src.net, engine.inputs, instance, { n: 2000, seed: 1 }, mcExecutor(), ctl.signal)
@@ -486,8 +486,8 @@ export function FormulaRowView({ engine, def, instance, computed, initialOpen = 
 }
 
 /**
- * ЗНАЧЕНИЯ ПО УМОЛЧАНИЮ: вводы узлов, рёбер, людей, заданные ОДИН раз у системы,
- * действуют для всех целей, где нет своего значения (решение владельца 29.09).
+ * DEFAULT VALUES: inputs of nodes, edges and people set ONCE at the system level
+ * apply to all targets that have no value of their own.
  */
 export function DefaultsView({ engine, onInput }: {
   engine: VarEngine;
@@ -523,8 +523,8 @@ export function TargetVars({ scope, target }: { scope: VarScope; target: string 
 }
 
 /**
- * Ввод у ЛЮБОЙ цели: человек, ребро, период, дорога — на холсте их не выбрать,
- * а переменные этих областей есть (аудит фазы 3: `performer.rate` нечем было заполнить).
+ * Input at ANY target: a person, an edge, a period, a road — they cannot be selected on the canvas,
+ * yet variables of these scopes exist (there used to be no way to fill `performer.rate`).
  */
 export function TargetPicker(): JSX.Element {
   const net = useSandboxStore((s) => s.net);
@@ -552,7 +552,7 @@ export function TargetPicker(): JSX.Element {
   );
 }
 
-/** Граница ошибок: сбой одного куска Проектировщика не снимает весь экран. */
+/** Error boundary: a failure of one piece of the designer does not take down the whole screen. */
 export class DesignerErrorBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
   override state: { error: string | null } = { error: null };
   static getDerivedStateFromError(e: unknown): { error: string } {
@@ -572,14 +572,14 @@ export class DesignerErrorBoundary extends Component<{ children: ReactNode }, { 
   }
 }
 
-/** Сколько вводов с этим id лежит в памяти (во всех системах). */
+/** How many inputs with this id are in memory (in all systems). */
 export function countLeftovers(values: Record<string, Record<string, unknown>>, id: string): number {
   let n = 0;
   for (const [k, fields] of Object.entries(values)) if (k.includes('|vars|') && Object.prototype.hasOwnProperty.call(fields, id)) n++;
   return n;
 }
 
-/* ── лоток «🧮 Переменные» ────────────────────────────────────────────── */
+/* ── the variables tray ────────────────────────────────────────────── */
 
 export function VarsTray(): JSX.Element {
   const engine = useVarEngine();
@@ -612,7 +612,7 @@ export function VarsTray(): JSX.Element {
           onSave={(d) => { upsert(d); setSelected(d.id); }}
           {...(current !== null ? {
             onDelete: () => {
-              // значения НЕ стираются: пересоздай паспорт с тем же id — вернутся
+              // the values are NOT erased: recreate the passport with the same id — they come back
               if (typeof window === 'undefined' || window.confirm(`Удалить паспорт «${current.name}»? Значения останутся и вернутся, если завести переменную с тем же id.`)) {
                 remove(current.id);
                 setSelected(null);
