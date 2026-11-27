@@ -1,11 +1,11 @@
 /**
- * П2 шаг 2.3 — календарь (праздники/закрытые дни), обед одной записью, «доработать очередь» (Б-29), по слоям
- * песочницы: проверка, в движок, копия, файл, пакет контракта, ФОТ. Физику стережёт замок ядра
- * (`packages/core/src/calendar.test.ts`); здесь — что поле доезжает и известные ответы на песочной сети:
- *   • обед `breaks` = ручные ступени смен — весь результат прогона бит-в-бит (toEqual);
- *   • день-праздник: в эти часы ни одного прихода и ни одного начала работы;
- *   • без новых полей — тот же конфиг движка и тот же прогон;
- *   • «доработать очередь»: хвост ожидания — часы, а не ночь.
+ * The calendar (holidays/closed days), lunch as one entry, "finish the queue", across the sandbox
+ * layers: check, into the engine, copy, file, contract bundle, payroll. The physics is guarded by the core lock
+ * (`packages/core/src/calendar.test.ts`); here — that the field arrives, and known answers on a sandbox network:
+ *   • lunch `breaks` = manual shift steps — the whole run result is bit for bit (toEqual);
+ *   • a holiday: in those hours not a single arrival and not a single start of work;
+ *   • without the new fields — the same engine config and the same run;
+ *   • "finish the queue": the waiting tail is hours, not a night.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -66,7 +66,7 @@ describe('П2.3: календарь — день-праздник', () => {
     const cfg = toNetworkCfg(n);
     expect('calendar' in cfg).toBe(false);
     expect('finishQueue' in cfg.nodes.find((x) => x.id === 'S')!).toBe(false);
-    // finishQueue: false — как без поля
+    // finishQueue: false — as without the field
     expect(toNetworkCfg(one({ staffing: SHIFT, finishQueue: false }))).toEqual(cfg);
     expect(run(one({ staffing: SHIFT, finishQueue: false }))).toEqual(run(n));
   });
@@ -82,11 +82,11 @@ describe('П2.3: календарь — день-праздник', () => {
     expect(cfg.resources![0]!.staffing!.breaks).toEqual([{ from: 12, to: 13 }]);
     const log = run(n, { telemetry: { bucket: 24, eventLog: true } }).eventLog!;
     expect(log.filter((e) => inHol(e.start))).toEqual([]);
-    // ФОТ человека: обед без людей не оплачивается (20 ч − 1 ч обеда)
+    // a person's payroll: lunch without people is not paid (20 h − 1 h of lunch)
     expect(payroll(n, 24 * 7, 10).lines.find((l) => l.id === 'a')!.paid).toBe(19 * 7);
-    // круг через файл: обед человека не теряется
+    // a round trip through the file: the person's lunch is not lost
     expect(importSandbox(exportSandbox(n)).net.resources![0]!.staffing!.breaks).toEqual([{ from: 12, to: 13 }]);
-    // перерыв человека — 0 или 1
+    // a person's break — 0 or 1
     const bad = structuredClone(n);
     bad.resources![0]!.staffing!.breaks![0]!.servers = 2;
     expect(errors(bad).join()).toMatch(/перерыв 1/);

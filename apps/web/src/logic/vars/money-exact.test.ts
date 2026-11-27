@@ -1,9 +1,9 @@
 /**
- * ДЕНЬГИ СЧИТАЮТСЯ ТОЧНО (решение владельца 30.09, вопрос 29: варианты 3 и 2).
+ * MONEY IS COMPUTED EXACTLY.
  *
- * Каждый класс ±1, найденный независимыми ревью (eeb4dc7, ff6ab64, 17f4c8e), — замок: репро из
- * ревью + популяция, у которой точный результат лежит РОВНО на краю округления (там ceil/floor
- * ошибаются на единицу). Точный ответ — в целых копейках (BigInt), не через float.
+ * Every class of ±1 errors found by independent reviews is a lock: the repro
+ * + a population whose exact result lies EXACTLY on the rounding edge (where ceil/floor
+ * err by one). The exact answer is in integer minor units (BigInt), not through float.
  */
 import { describe, it, expect } from 'vitest';
 import type { SandboxNet } from '../sandbox.js';
@@ -33,7 +33,7 @@ function values(inputs: Record<string, number>): LayerValues {
   return out;
 }
 
-/** Значение формулы `f@@system` (в единице паспорта). */
+/** The value of the formula `f@@system` (in the passport unit). */
 function calc(vars: VarDef[], inputs: Record<string, number>, stations = 2): number | string {
   const m = buildModel(vars, netOf(stations));
   const e = m.defErrors.get('f');
@@ -42,7 +42,7 @@ function calc(vars: VarDef[], inputs: Record<string, number>, stations = 2): num
   return r.ok ? r.value : `${r.error.code}: ${r.error.message}`;
 }
 
-/* детерминированный генератор; деньги — целые копейки → число по десятичной записи */
+/* a deterministic generator; money is integer minor units → a number from the decimal notation */
 function prng(seed: number): () => number {
   let s = seed;
   return () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648);
@@ -61,7 +61,7 @@ const FL = v({ id: 'fl', unit: 'доля', scope: 'system', kind: 'input' });
 const f = (expr: string): VarDef => v({ id: 'f', unit: 'доля', scope: 'system', kind: 'formula', expr });
 const net1 = v({ id: 'net', unit: 'деньги', scope: 'system', kind: 'formula', expr: 'a + b - c' });
 
-/** a + b − c = target ровно (в копейках): c подбирается под край. */
+/** a + b − c = target exactly (in minor units): c is chosen to hit the edge. */
 function edgeTriple(r: () => number, scale: number, target: bigint): { a: number; b: number; c: number } {
   const a = kop(r, scale);
   const b = kop(r, scale);
@@ -106,9 +106,9 @@ describe('деньги точно: репро ±1 из ревью', () => {
 });
 
 /**
- * Решение 29, замки по одному механизму (утро 29.09): каждая сцена такова, что
- * её держит ровно ОДИН механизм — без floor/ceil (их допуск перекрывал
- * выравнивание) и без денежной точности формулы (она перекрывала + − ×).
+ * Locks one per mechanism: every scene is such that
+ * exactly ONE mechanism holds it — without floor/ceil (their tolerance covered
+ * the alignment) and without the formula's money precision (it covered + − ×).
  */
 describe('деньги точно: каждый механизм решения 29 — своим замком', () => {
   const fu = (unit: string, expr: string, extra: Partial<VarDef> = {}): VarDef => v({ id: 'f', unit, scope: 'system', kind: 'formula', expr, ...extra });
@@ -150,16 +150,16 @@ describe('деньги точно: каждый механизм решения 
   });
 
   it('операнд вне 10 знаков (результат деления) не выравнивается: складывается как есть', () => {
-    // 42424.77672440665 — 11 знаков: «десятичная запись» такого числа — шум деления, не копейки
+    // 42424.77672440665 — 11 digits: the "decimal notation" of such a number is division noise, not minor units
     const b = -42424.77672440665;
     expect(calc([H('a'), H('b'), fu('ч', 'a + b')], { 'a@@system': 42402, 'b@@system': b })).toBe(42402 + b);
   });
 
   it('показ: хвост пересчёта снимается, честное число — нет (ставки и вводы без точности не квантуются)', () => {
-    // цена за штуку: 0.010000000001 — не «копейка с хвостом», а честная ставка
+    // a price per unit: 0.010000000001 is not "a minor unit with a tail" but an honest rate
     const K = v({ id: 'k', unit: 'деньги/шт', scope: 'system', kind: 'input' });
     expect(calc([K, fu('деньги/шт', 'k')], { 'k@@system': 0.010000000001 })).toBe(0.010000000001);
-    // денежный ввод без объявленной точности показывается как введён
+    // a money input without a declared precision is shown as entered
     const m = buildModel([A], netOf(2));
     const r = displayOf(m, 'a@@system', computeAll(m, inputsOf(values({ 'a@@system': 0.010000000001 }), 'sys')));
     expect(r.ok && r.value).toBe(0.010000000001);
@@ -217,12 +217,12 @@ describe('деньги точно: каждый механизм решения 
       if (JSON.stringify(got) !== '[0,1,0,1,0]') miss.push(`k=${rub(c)}: ${JSON.stringify(got)}`);
     }
     expect(miss.slice(0, 5)).toEqual([]);
-    // сокращение в НЕвыбранном аргументе max не делает 49.99 равным 50
+    // cancellation in the NON-selected argument of max does not make 49.99 equal to 50
     expect(calc([A, B, money('fee'), f('max(a - b, fee) >= 50[деньги] ? 1 : 0')], { 'a@@system': 1e8, 'b@@system': 99999999.99, 'fee@@system': 49.99 })).toBe(0);
-    // счётчики: без сокращения допуск — 16 ulp (n и n+1 различимы до ~2.8e14)
+    // counters: without cancellation the tolerance is 16 ulp (n and n+1 are distinguishable up to ~2.8e14)
     expect(calc([N, f('n == 1000000000000100[шт] ? 1 : 0')], { 'n@@system': 1e15 })).toBe(0);
     expect(calc([N, f('n < 10000000000001[шт] ? 1 : 0')], { 'n@@system': 1e13 })).toBe(1);
-    // третье ревью (LOW): при 256 ulp n == n + 1 было «да» уже с 1.8e13
+    // at 256 ulp n == n + 1 was "yes" already from 1.8e13
     const cnt = prng(5);
     const merged: number[] = [];
     for (let i = 0; i < 200; i++) {
@@ -241,22 +241,22 @@ describe('деньги точно: каждый механизм решения 
       const big = kop(r, 1e9); const t = BigInt(Math.floor(r() * 2000) - 1000) * 4n;
       const ins = { 'k@@system': rub(big + t), 'k2@@system': rub(-big), 'k3@@system': rub(big) };
       const got = [
-        // сокращение через «+» (второе слагаемое отрицательное)
+        // cancellation through "+" (the second term is negative)
         calc([K('k'), K('k2'), f(`k + k2 == ${rub(t)}[деньги/мес] ? 1 : 0`)], ins),
-        // погрешность разности переносится через × и ÷
+        // the error of a difference is carried through × and ÷
         calc([K('k'), K('k3'), f(`(k - k3) * 3 == ${rub(t * 3n)}[деньги/мес] ? 1 : 0`)], ins),
         calc([K('k'), K('k3'), f(`(k - k3) / 4 == ${rub(t / 4n)}[деньги/мес] ? 1 : 0`)], ins),
-        // сокращение внутри sum по связи
+        // cancellation inside a sum over a link
         calc([X, f(`sum(nodes.x) == ${rub(t)}[деньги/год] ? 1 : 0`)], { 'x@S1': rub(big + t), 'x@S2': rub(-big) }, 2),
       ];
       if (JSON.stringify(got) !== '[1,1,1,1]') miss.push(`big=${rub(big)} t=${rub(t)}: ${JSON.stringify(got)}`);
     }
-    // пересчёт единиц без арифметики: k ₾/мес и 12·k ₾/год — одно и то же (базовый допуск, не 1 ulp)
+    // unit conversion without arithmetic: k per month and 12·k per year are the same (the base tolerance, not 1 ulp)
     for (let c = 1n; c <= 3000n; c += 1n) {
       const got = calc([K('k'), K('g', 'деньги/год'), f('k == g ? 1 : 0')], { 'k@@system': rub(c * 997n), 'g@@system': rub(c * 997n * 12n) });
       if (got !== 1) { miss.push(`${rub(c * 997n)} ₾/мес vs ×12 ₾/год: ${got}`); break; }
     }
-    // шум внутри floor наружу не идёт: округлённый 0 + 49.99 — не 50
+    // noise inside floor does not go outside: a rounded 0 + 49.99 is not 50
     expect(calc([A, B, money('fee'), f('floor((a - b) / 1[деньги]) * 1[деньги] + fee >= 50[деньги] ? 1 : 0')], { 'a@@system': 1e14, 'b@@system': 1e14, 'fee@@system': 49.99 })).toBe(0);
     expect(miss.slice(0, 5)).toEqual([]);
   });
@@ -276,8 +276,8 @@ describe('деньги точно: каждый механизм решения 
   });
 
   it('Монте-Карло — выборки по тому же правилу, что показ: формула «₾/год, 0.01» — на сетке копеек', () => {
-    // квантиль потом интерполирует между выборками (середина двух копеек — честная статистика);
-    // здесь стережётся хвост пересчёта КАЖДОЙ выборки (было 30.960000000000004 при показе 30.96)
+    // the quantile then interpolates between samples (the midpoint of two minor units is honest statistics);
+    // what is guarded here is the conversion tail of EVERY sample (it was 30.960000000000004 while 30.96 was shown)
     const K = v({ id: 'k', unit: 'деньги/мес', scope: 'system', kind: 'input' });
     const G = fu('деньги/год', 'k', { precision: 0.01 });
     const rec: InputRecord = { value: { kind: 'range', range: { best: 1, typical: 20.37, worst: 90.91 } }, sources: [{ kind: 'interview' }] };
@@ -293,12 +293,12 @@ describe('деньги точно: каждый механизм решения 
     expect(calc([K, fu('деньги/мес', 'k / 3')], { 'k@@system': 100 })).toBe(33.33);
     expect(calc([K, fu('деньги/год', 'k')], { 'k@@system': 6721.85 })).toBe(80662.2);
     expect(calc([K, fu('деньги/день', 'k / 7')], { 'k@@system': 100 })).toBe(0.47);
-    // объявленная у переменной точность главнее умолчания: «до целых» — 10 / 3 = 3, не 3.33
+    // a precision declared on the variable overrides the default: "to integers" — 10 / 3 = 3, not 3.33
     expect(calc([A, fu('деньги', 'a / 3', { precision: 1 })], { 'a@@system': 10 })).toBe(3);
     expect(calc([K, fu('деньги/год', 'k / 7', { precision: 1 })], { 'k@@system': 100 })).toBe(171); // 1200 / 7 = 171.43
-    // вход в середине цепочки не округляется: 0.004 ₾/мес × 1000 = 4, а не 0 × 1000
+    // an input in the middle of a chain is not rounded: 0.004 per month × 1000 = 4, not 0 × 1000
     expect(calc([K, fu('деньги/мес', 'k * 1000')], { 'k@@system': 0.004 })).toBe(4);
-    // цена за штуку — ставка, не сумма за период: не квантуется
+    // a price per unit is a rate, not a sum per period: it is not quantized
     const P = v({ id: 'p', unit: 'деньги/шт', scope: 'system', kind: 'input' });
     const got = calc([P, fu('деньги/шт', 'p / 3')], { 'p@@system': 100 });
     expect(Math.abs((got as number) - 100 / 3)).toBeLessThan(1e-9);
@@ -309,7 +309,7 @@ describe('деньги точно: каждый механизм решения 
     for (let c = 1n; c <= 400n; c += 2n) {
       const pos = calc([A, fu('деньги', 'a / 2')], { 'a@@system': rub(c) });
       const neg = calc([A, fu('деньги', 'a / 2')], { 'a@@system': rub(-c) });
-      const want = rub((c + 1n) / 2n); // x.5 копейки → вверх по модулю
+      const want = rub((c + 1n) / 2n); // x.5 of a minor unit → away from zero
       if (pos !== want || neg !== -want) miss.push(`${rub(c)} / 2 → ${pos}, ${neg}; надо ±${want}`);
     }
     expect(miss.slice(0, 5)).toEqual([]);
@@ -322,7 +322,7 @@ describe('деньги точно: каждый механизм решения 
     const r = prng(9);
     const miss: string[] = [];
     for (let i = 0; i < 300; i++) {
-      const big = kop(r, 1e6); const d = BigInt(Math.floor(r() * 200) - 100) * 100n; // целая разность в лари
+      const big = kop(r, 1e6); const d = BigInt(Math.floor(r() * 200) - 100) * 100n; // an integer difference in major units
       const ins = { 'k@@system': rub(big + d), 'k3@@system': rub(big) };
       const zero = calc([K('k'), K('k3'), f('mod(k - k3, 1[деньги/мес]) == 0[деньги/мес] ? 1 : 0')], ins);
       const off = calc([K('k'), K('k3'), f('mod(k - k3 + 0.37[деньги/мес], 1[деньги/мес]) >= 0.37[деньги/мес] ? 1 : 0')], ins);
@@ -333,17 +333,17 @@ describe('деньги точно: каждый механизм решения 
     expect(calc([f('mod(-7, 3)')], {})).toBe(2);
     expect(calc([f('mod(0.3, 0.1)')], {})).toBe(0);
     expect(calc([f('mod(0.35, 0.1)')], {})).toBeCloseTo(0.05, 12);
-    // честный малый остаток не обнуляется «шумом»
+    // an honest small remainder is not zeroed as "noise"
     expect(calc([f('mod(1000.0005, 1)')], {})).toBeCloseTo(0.0005, 9);
     expect(calc([f('mod(1000.0005, 1)')], {})).not.toBe(0);
-    // ревью: результат в [0, y); большие частные не обнуляются; малый x при большом y — сам x
+    // the result is in [0, y); large quotients are not zeroed; a small x at a large y is x itself
     expect(calc([f('mod(0.9999999999999, 1)')], {})).toBeCloseTo(0.9999999999999, 15);
     expect(calc([N, f('mod(n, 7[шт]) / 1[шт]')], { 'n@@system': 1e15 + 3 })).toBe(2);
     expect(calc([f('mod(0.001, 1000000000000)')], {})).toBe(0.001);
     expect(calc([f('mod(0.5, 100000000000000)')], {})).toBe(0.5);
-    // шум остатка — от |x|, не от |y|: малый x при огромном y — сам x
+    // the noise of the remainder comes from |x|, not from |y|: a small x at a huge y is x itself
     expect(calc([f('mod(0.0001, 1000000000000)')], {})).toBe(0.0001);
-    // хвост частного честно вывел остаток ниже нуля (x чуть меньше 4, но не на уровне шума) — чинится в [0, 1)
+    // the tail of the quotient honestly took the remainder below zero (x slightly below 4, but not at the noise level) — repaired into [0, 1)
     const r4 = calc([FL, f('mod(fl, 1)')], { 'fl@@system': 4 * (1 - 6 * Number.EPSILON) }) as number;
     expect(r4).toBeGreaterThan(0.99);
     expect(r4).toBeLessThan(1);

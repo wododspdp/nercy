@@ -1,4 +1,4 @@
-/** Честность 07.11: «условно» / «не задано» / «из интервью» доходят до карточки решения и отчёта — до вердикта. */
+/** "assumed" / "not set" / "from an interview" reach the decision card and the report — before the verdict. */
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
@@ -75,7 +75,6 @@ describe('карточка решения и отчёт', () => {
   });
 });
 
-// ревью 4ab9b64
 describe('строка «не на замере» — ревью', () => {
   it('шаг называется по имени, не по id', () => {
     const net: SandboxNet = { ...base, stations: base.stations.map((s) => (s.id === 'S1' ? { ...s, label: 'Склад' } : s)), params: { 'S1.servers': { tag: 'gap' } } };
@@ -102,7 +101,7 @@ describe('строка «не на замере» — ревью', () => {
   });
 });
 
-// Б4: уверенность чисел — в артефакте, отчёте (до вердикта), на листе и в краткой карточке; правка метки обновляет
+// confidence of the numbers — in the artifact, the report (before the verdict), on the sheet and in the short card; editing a mark updates it
 describe('Б4: уверенность чисел в карточке решения', () => {
   const R = { seed: 7, R: 2, warmup: 50, horizon: 400 };
   const build = (net: SandboxNet) => buildDecision({

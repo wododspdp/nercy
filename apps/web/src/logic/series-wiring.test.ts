@@ -1,11 +1,11 @@
 /**
- * Ф51-Б5 — ПРОВОДКА: разрезы обязаны доезжать до экрана через РЕАЛЬНЫЙ прогон
- * конструктора, а не только через прямой вызов `simulate` в тесте.
+ * WIRING: breakdowns must reach the screen through a REAL run
+ * of the builder, not only through a direct `simulate` call in a test.
  *
- * Зачем отдельный файл: «функция считает разрез» и «человек видит разрез» —
- * разные утверждения. Между ними стоит `sandbox-store.run()`, который сам решает
- * бакет и флаги телеметрии; ровно там фича и могла остаться невключённой.
- * Здесь дёргается ТА ЖЕ кнопка «▶ Прогон», что и в интерфейсе.
+ * Why a separate file: "the function computes a breakdown" and "the person sees a breakdown" are
+ * different statements. Between them stands `sandbox-store.run()`, which itself decides
+ * the bucket and the telemetry flags; exactly there the feature could stay switched off.
+ * THE SAME "▶ Run" button as in the interface is pressed here.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useSandboxStore } from '../sandbox-store.js';
@@ -13,7 +13,7 @@ import { analyzeSeries } from './series-analysis.js';
 
 const S = () => useSandboxStore.getState();
 
-/** Числа приборов по узлам — так же, как это делает панель. */
+/** Server counts per node — the same way the panel does it. */
 function serversOf(): Record<string, number> {
   const out: Record<string, number> = {};
   for (const st of S().net.stations) out[st.id] = st.servers;
@@ -23,8 +23,8 @@ function serversOf(): Record<string, number> {
 describe('Ф51-Б5: прогон конструктора доносит разрезы до панели', () => {
   beforeEach(() => {
     S().reset();
-    // добор точности — не предмет файла (его стерегут precision/rep-pool/compare-auto/ops-run): с ним файл
-    // 20 с вместо 0,8 с, под нагрузкой полного прогона — за порог 15 с (замер 16.11)
+    // adding replications for precision is not the subject of this file (precision/rep-pool/compare-auto/ops-run guard it): with it the file takes
+    // 20 s instead of 0.8 s, and under the load of the full run exceeds the 15 s limit
     useSandboxStore.setState({ autoPrecision: false });
   });
 
@@ -37,7 +37,7 @@ describe('Ф51-Б5: прогон конструктора доносит раз�
     const rows = analyzeSeries(rep, serversOf());
     expect(rows.length).toBeGreaterThan(0);
     expect(rows[0]!.byClass).toBeUndefined();
-    // но транзиентная часть работает и без разрезов
+    // but the transient part works without breakdowns too
     expect(Number.isFinite(rows[0]!.overload.share)).toBe(true);
     expect(rows[0]!.queueAcf.n).toBeGreaterThan(10);
   });
@@ -50,9 +50,9 @@ describe('Ф51-Б5: прогон конструктора доносит раз�
     const rows = analyzeSeries(rep, serversOf());
     const cls = rows[0]!.byClass!;
     expect(cls.map((c) => c.id)).toEqual(['важный', 'обычный']);
-    // доли потока сошлись с объявленными 0.3/0.7 (внешний параметр модели)
+    // the flow shares matched the declared 0.3/0.7 (an external model parameter)
     expect(cls[0]!.arrivalShare).toBeCloseTo(0.3, 1);
-    // и разрез складывается в общую очередь узла
+    // and the breakdown adds up to the node's overall queue
     expect(cls.reduce((a, c) => a + c.meanQueue, 0)).toBeCloseTo(rows[0]!.meanQueue, 9);
   });
 
@@ -64,7 +64,7 @@ describe('Ф51-Б5: прогон конструктора доносит раз�
     const rows = analyzeSeries(rep, serversOf());
     const pooled = rows.find((r) => r.byResource !== undefined)!;
     expect(pooled.byResource![0]!.id).toBe('R1');
-    // ∫ по ряду = utilization человека из агрегатов — сверка ДРУГИМ маршрутом
+    // ∫ over the series = the person's utilization from the aggregates — a reconciliation by ANOTHER route
     expect(pooled.byResource![0]!.meanBusy).toBeCloseTo(rep.resources![0]!.utilization, 9);
   });
 

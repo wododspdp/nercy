@@ -29,13 +29,13 @@ const distinctSets = (exclusions: boolean) =>
 
 describe('справочник: вход', () => {
   it('513 записей, id уникальны; длины совпадают с замками obsidian.test.ts', () => {
-    // те же числа, что в packages/tasks/src/reference/obsidian.test.ts (замок «размеры коллекций»)
-    expect(REF_TERMS).toHaveLength(207); // П2 (22.11): +10 (раздел 11: механики процесса). С4 (06.11): +t-findings-money; С1 (06.11): +рейс; С2 (06.11): +11 (раздел 9: механизмы инструмента)
+    // the same numbers as in packages/tasks/src/reference/obsidian.test.ts (the "collection sizes" lock)
+    expect(REF_TERMS).toHaveLength(207); // includes +10 (section 11: process mechanics), +t-findings-money, +the trip term, +11 (section 9: tool mechanisms)
     expect(REF_METRICS).toHaveLength(104);
-    expect(REF_FORMULAS).toHaveLength(71); // П2 (22.11): +4. С1: +ожидание рейса; С2: +f-psa, f-erlang-a, f-ps-sojourn
-    expect(REF_PRINCIPLES).toHaveLength(96); // П2 (22.11): +4. С3 (06.11): +16 (раздел 10: ТРИЗ и методы); С2 (06.11): +6 (раздел 9)
+    expect(REF_FORMULAS).toHaveLength(71); // includes +4 (section 11), +trip waiting, +f-psa, f-erlang-a, f-ps-sojourn
+    expect(REF_PRINCIPLES).toHaveLength(96); // includes +4 (section 11), +16 (section 10: TRIZ and methods), +6 (section 9)
     expect(GLOSSARY).toHaveLength(35);
-    expect(REF_RECORDS).toHaveLength(513); // П2 (22.11): 495 + 10 + 4 + 4. С4: +1 (деньги на находках); С3: 458 + 16; С2: 474 + 11 + 3 + 6
+    expect(REF_RECORDS).toHaveLength(513); // 495 + 10 + 4 + 4; earlier: +1 (money on findings), 458 + 16, 474 + 11 + 3 + 6
     expect(ALL_IDS.size).toBe(513);
   });
 });
@@ -58,20 +58,20 @@ describe('число групп: сверка с аудитом §4.4 (61)', () 
   });
 
   it('ФАКТ после union-find: 50 групп (61 → 50 — транзитивное слияние; исключения число не меняют)', () => {
-    // Расхождение с 61: аудит считал каждое РАЗЛИЧНОЕ множество записей с общим именем.
-    // Одна величина даёт несколько множеств разного состава (по EN и по RU):
-    // {t-arl,m-arl} и {t-arl,m-arl,f-arl-shewhart}; {t-allowable-range,m-allowable-range}
-    // и {t-allowable-range,f-rhs-range} и т. п. union-find сливает их: 50.
-    // Исключения: GENERIC_KEYS снимает множество «law» (61 → 60 множеств), а группа из
-    // 5 записей (4 закона + f-utilization-law) превращается в {f-utilization-law,
-    // p-law-of-utilization} — групп по-прежнему 50; KEY_EXCLUSIONS выводит
-    // m-throughput-money из группы TH, не меняя число групп.
+    // The divergence from 61: the audit counted every DISTINCT set of records with a common name.
+    // One quantity gives several sets of different composition (by EN and by RU):
+    // {t-arl,m-arl} and {t-arl,m-arl,f-arl-shewhart}; {t-allowable-range,m-allowable-range}
+    // and {t-allowable-range,f-rhs-range} etc. Union-find merges them: 50.
+    // Exclusions: GENERIC_KEYS removes the "law" set (61 → 60 sets), and the group of
+    // 5 records (4 laws + f-utilization-law) turns into {f-utilization-law,
+    // p-law-of-utilization} — still 50 groups; KEY_EXCLUSIONS takes
+    // m-throughput-money out of the TH group without changing the number of groups.
     expect(groupIds({ exclusions: false })).toHaveLength(50);
     expect(distinctSets(true)).toBe(60);
     expect(REFERENCE_GROUPS).toHaveLength(50);
     expect(REFERENCE_GROUPS.filter((g) => g.kind === 'variable')).toHaveLength(43);
     expect(REFERENCE_GROUPS.filter((g) => g.kind === 'concept')).toHaveLength(7);
-    // 119 записей в группах без исключений − 3 закона − m-throughput-money = 115
+    // 119 records in groups without exclusions − 3 laws − m-throughput-money = 115
     expect(groupIds({ exclusions: false }).flat()).toHaveLength(119);
     expect(REFERENCE_GROUPS.flatMap((g) => [g.canonical, ...g.aliases])).toHaveLength(115);
   });
@@ -187,7 +187,7 @@ describe('исключения против ложной склейки', () => 
     const laws = ['p-variability-buffering-law', 'p-law-of-capacity', 'p-law-of-conservation-of-material'];
     for (const id of laws) expect(canonicalOf(id)).toBe(id);
     expect(members('p-law-of-utilization')).toEqual(['f-utilization-law', 'p-law-of-utilization']);
-    // без исключений они слиплись бы в одну группу
+    // without exclusions they would stick together into one group
     const raw = groupIds({ exclusions: false }).find((g) => g.includes('p-law-of-capacity'))!;
     expect(raw).toEqual(expect.arrayContaining([...laws, 'p-law-of-utilization', 'f-utilization-law']));
   });
@@ -203,7 +203,7 @@ describe('REFERENCE_VARIABLE_SEEDS', () => {
   const rec = (id: string) => REF_RECORDS.find((r) => r.id === id)!;
 
   it('счётчики: 164 паспорта, у 97 есть единица', () => {
-    expect(seeds).toHaveLength(164); // П2 (22.11): +4 формулы раздела 11 (без единицы). С1: +f-batch-trip-wait; С2: +f-psa, f-erlang-a, f-ps-sojourn (формулы без единицы)
+    expect(seeds).toHaveLength(164); // includes +4 formulas of section 11 (unitless), +f-batch-trip-wait, +f-psa, f-erlang-a, f-ps-sojourn (unitless formulas)
     expect(seeds.filter((s) => s.unit !== '')).toHaveLength(97);
   });
 

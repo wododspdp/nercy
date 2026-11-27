@@ -1,7 +1,7 @@
 /**
- * Е5 — отчёт на одну страницу. Замки: без имён — ни одно имя человека не просачивается (ни в Markdown, ни в HTML,
- * ни в предпросмотре); условности стоят ПЕРВЫМИ; числа — из прогона (те же, что экономика и итоги); HTML
- * самодостаточен и экранирован; без прогона / без карточки — сказано словами.
+ * The one-page report. Locks: without names — no person's name leaks (neither into Markdown, nor HTML,
+ * nor the preview); the caveats come FIRST; the numbers are from the run (the same as the economics and the totals); the HTML
+ * is self-contained and escaped; without a run / without a card — said in words.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -122,13 +122,13 @@ describe('🔴 Е5: вход из настоящего прогона — те �
     await useSandboxStore.getState().run();
     const st = useSandboxStore.getState();
     expect(st.result).not.toBeNull();
-    // без своих цен — сумм нет вовсе (сквозной прогон private reference case: «прибыль» по учебным ценам), сказано словами
+    // without own prices — no sums at all (an end-to-end check showed a "profit" at training prices), said in words
     const inp = onePagerFromRun({ net, result: st.result, economics: DEFAULT_ECONOMICS, decision: null, run: { seed: st.seed, replications: 2, warmup: 50, horizon: 1050 }, title: 'т', date: 'д', anonymize: true });
     expect(inp.money).toBeNull();
     expect(inp.moneyHidden).toBe(true);
     expect(onePagerMarkdown(inp)).toContain('Свои цены не заданы — сумм в отчёте нет');
     expect(onePagerMarkdown(inp)).not.toMatch(/прибыль [−-]?\$/);
-    // свои цены — суммы те же, что у экономики прогона
+    // own prices — the sums are the same as in the run's economics
     const own = Object.fromEntries(Object.entries(DEFAULT_ECONOMICS).map(([k, v]) => [k, v + 1])) as typeof DEFAULT_ECONOMICS;
     const withPrices = onePagerFromRun({ net, result: st.result, economics: own, decision: null, run: { seed: st.seed, replications: 2, warmup: 50, horizon: 1050 }, title: 'т', date: 'д', anonymize: true });
     const e = evaluateEconomics(net, st.result!.ctx.reps, own, 50);

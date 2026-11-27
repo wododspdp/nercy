@@ -1,7 +1,7 @@
 /**
- * «Приход по записи» в Проектировщике: поле `appointment` у источника и у класса переживает круг
- * JSON (экспорт → импорт), битое ловит валидатор ДО прогона (с причиной), а `toNetworkCfg` везёт
- * его в движок — и прогон даёт показатель «опоздание к плану». Плюс CLI `ops run` выводит его.
+ * "Arrival by appointment" in the Designer: the `appointment` field of the source and of a class survives a JSON
+ * round trip (export → import), a broken one is caught by the validator BEFORE the run (with a reason), and `toNetworkCfg` carries
+ * it into the engine — and the run gives the measure "lateness against the plan". Plus the CLI `ops run` prints it.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -79,10 +79,10 @@ describe('приход по записи: Проектировщик', () => {
     expect(src.classes![1]!.appointment).toBeDefined();
     const r = simulate(cfg, { seed: 2, warmup: 50, horizon: 3000 }).appointment!;
     expect(r.map((x) => x.id)).toEqual(['выдача', 'приёмка']);
-    // приёмка: L = +0.5, at:start, трое на входе при λ=0.5 → ожидание мало, опоздание ≥ 0.5
+    // intake: L = +0.5, at:start, three at the entry at λ=0.5 → the wait is small, lateness ≥ 0.5
     expect(r[1]!.min).toBeGreaterThanOrEqual(0.5 - 1e-9);
     expect(r[1]!.shares.map((s) => s.threshold)).toEqual([-1, 3]);
-    // выдача: по умолчанию — конец шага входа, пороги [−1, 3, 12]; доля «раньше >1 ч» около 2% (сдвиг) — без очереди
+    // handover: by default — the end of the entry step, thresholds [−1, 3, 12]; the share "earlier by >1 h" is about 2% (shift) — no queue
     expect(r[0]!.station).toBe('S1');
     expect(r[0]!.at).toBe('end');
   });

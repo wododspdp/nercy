@@ -1,16 +1,16 @@
 /**
- * «Калькулятор»: механики трёх проверенных заготовок против ТОЧНЫХ формул (независимый эталон, не сам движок).
- * Путь — как у фаундера: сеть Проектировщика → toNetworkCfg → движок.
- *  А. переделка брака (мастерская): сеть Джексона — обратная связь Бернулли, у каждого шага M/M/c;
- *  Б. общий пул людей (склад): шаг, который ведут 3 одинаковых человека пула = M/M/3 (Эрланг C);
- *  В. партия «по 10» (отгрузка мастерской): пуассоновский приход, заявка ждёт добора — в среднем (N−1)/(2λ);
- *  Г. машина по расписанию (склад): рейс раз в T — заявка ждёт в среднем T/2.
- * Допуск задан по длинному окну и двум сидам — не подгонка под один прогон.
+ * "Calculator": the mechanics of three checked templates against EXACT formulas (an independent reference, not the engine itself).
+ * The path is the user's: Designer network → toNetworkCfg → engine.
+ *  A. rework of defects (workshop): a Jackson network — Bernoulli feedback, every step is M/M/c;
+ *  B. a shared people pool (warehouse): a step run by 3 identical pool people = M/M/3 (Erlang C);
+ *  C. a batch "of 10" (workshop shipping): Poisson arrivals, a job waits for the batch to fill — on average (N−1)/(2λ);
+ *  D. a scheduled vehicle (warehouse): a trip every T — a job waits T/2 on average.
+ * The tolerance is set on a long window and two seeds — not fitted to one run.
  *
- * Форма разброса по умолчанию — ЛОГНОРМАЛЬ; формулы M/M точны только для экспоненты. В А и Б у прихода и шагов
- * выбрана форма «как в калькуляторах очередей» (`shape: 'gamma'`, при cv = 1 — ровно экспонента) — тем же полем,
- * что переключатель в инспекторе. Замер 11.11: на логнормали M/M/3 расходится на 12% (Wq 0.599 vs 0.678, Б2),
- * а пул совпал с обычной станцией на 3 исполнителя тик в тик — расхождение от формы, не от пула.
+ * The default spread shape is LOGNORMAL; M/M formulas are exact only for the exponential. In A and B the arrivals and steps
+ * use the shape "as in queueing calculators" (`shape: 'gamma'`, at cv = 1 — exactly the exponential) — through the same field
+ * as the switch in the inspector. Measured: on the lognormal M/M/3 diverges by 12% (Wq 0.599 vs 0.678),
+ * while the pool matched an ordinary 3-server station tick for tick — the divergence comes from the shape, not from the pool.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -33,7 +33,7 @@ describe('🔴 калькулятор против точных формул: м
         { id: 'QC', serviceMean: 0.2, serviceCv: 1, shape: 'gamma', servers: 1, out: [exit(1 - back), { to: 'MAKE', prob: back }] },
       ],
     };
-    const lEff = lambda / (1 - back); // MAKE и QC проходят в среднем 1/(1−p) раз
+    const lEff = lambda / (1 - back); // MAKE and QC are passed 1/(1−p) times on average
     const L = mmc(lambda, 1 / 0.1, 1).L + mmc(lEff, 1 / 2, 2).L + mmc(lEff, 1 / 0.2, 1).L;
     const W = L / lambda;
     for (const r of run(net, 400_000)) {
@@ -66,7 +66,7 @@ describe('🔴 калькулятор против точных формул: м
     };
     const th = mmc(2.2, 1, 3);
     const gaps = run(net, 300_000).map((r) => rel(r.stations[0]!.Wq, th.Wq));
-    // замок, что переключатель в А/Б не пустой: без него сверка с Эрлангом НЕ проходила бы
+    // a lock that the switch in A/B is not empty: without it the reconciliation with Erlang would NOT pass
     expect(Math.min(...gaps)).toBeGreaterThan(0.06);
   }, 120_000);
 
@@ -77,7 +77,7 @@ describe('🔴 калькулятор против точных формул: м
       stations: [{ id: 'PACK', serviceMean: 0.001, serviceCv: 1, servers: 16, out: [{ to: 'SHIP', prob: 1 }] }],
       transits: [{ id: 'SHIP', meanTime: road, cv: 0.3, batch: { size: N, timeout: 1e6 }, out: [exit()] }],
     };
-    const W = 0.001 + (N - 1) / (2 * lambda) + road; // 7,43 ч
+    const W = 0.001 + (N - 1) / (2 * lambda) + road; // 7.43 h
     for (const r of run(net, 200_000)) expect(rel(r.leadMean, W), `lead ${r.leadMean.toFixed(3)} vs ${W.toFixed(3)}`).toBeLessThan(0.03);
   }, 120_000);
 
@@ -124,7 +124,7 @@ describe('калькулятор 11.11: переключатель формы р
     expect([back.source.shape, back.stations[0]!.shape, back.transits![0]!.shape]).toEqual(['gamma', 'gamma', 'lognormal']);
     expect(importSandbox(exportSandbox(base())).net.stations[0]!.shape).toBeUndefined();
     const bad = JSON.parse(exportSandbox(net));
-    bad.net.stations[0].shape = 'beta'; // Б-51: weibull теперь законная форма
+    bad.net.stations[0].shape = 'beta'; // weibull is now a legitimate shape
     expect(() => importSandbox(JSON.stringify(bad))).toThrow(/форма разброса «beta»/);
     const badSrc = JSON.parse(exportSandbox(net));
     badSrc.net.source.shape = 'exp';
@@ -139,7 +139,7 @@ describe('калькулятор 11.11: переключатель формы р
     const w = validateSandbox(prof).filter((i) => i.severity === 'warn').map((i) => i.text);
     expect(w.some((t) => t.includes('форма разброса прихода не действует'))).toBe(true);
     expect(validateSandbox(base()).some((i) => i.text.includes('форма разброса'))).toBe(false);
-    // профиль без выбранной формы — предупреждать не о чем
+    // a profile without a chosen shape — nothing to warn about
     const profBare: SandboxNet = { ...prof, source: { lambda: 1, cv: 1, profile: prof.source.profile! } };
     expect(validateSandbox(profBare).some((i) => i.text.includes('форма разброса'))).toBe(false);
   });

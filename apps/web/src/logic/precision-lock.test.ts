@@ -1,11 +1,11 @@
 /**
- * Б-3 / Б-75 (решение владельца 24.11): замки точности с потолком добора 400 повторов (и событий — в той же
- * пропорции, 40 млн), ТОЛЬКО в тестах. Цель не тронута (±1%, хвост ±2%), умолчания продукта (200 повторов,
- * 20 млн событий) — тоже: их стережёт замок «одна запись × 5 сидов» в `template-lock.<id>.test.ts` (Б-332).
+ * Precision locks with a ceiling of 400 added replications (and events — in the same
+ * proportion, 40 M), ONLY in tests. The target is untouched (±1%, tail ±2%), and so are the product defaults (200 replications,
+ * 20 M events): they are guarded by the lock "one record × 5 seeds" in `template-lock.<id>.test.ts`.
  *
- * Замер 24.11 (потолок 400): мастерская дотягивает на всех 13 сидах — 156…400 повторов, 6–17 с на сид (сиды 6 и 13 —
- * ровно на потолке). При 200 не дотягивала на 7 из 13 (Б-3). Весь набор ~2,5 мин — поэтому по одному тесту на сид
- * (каждый < 60 с), файл отдельный: идёт в общем прогоне своим воркером.
+ * Measured (ceiling 400): the workshop reaches the target on all 13 seeds — 156…400 replications, 6–17 s per seed (seeds 6 and 13 —
+ * exactly at the ceiling). At 200 it fell short on 7 of 13. The whole set takes ~2.5 min — hence one test per seed
+ * (each < 60 s), in a separate file: it runs in the common run in its own worker.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { PRECISION_LOCK_MAX_REPS, PRECISION_LOCK_EVENT_CAP, PRECISION_MAX_REPS, PRECISION_EVENT_CAP, roundingUnit, displayHw } from './precision.js';
@@ -16,7 +16,7 @@ import { estimateEventCount } from './sandbox.js';
 const nums = (t: string): Array<{ v: number; d: number }> => (t.match(/\d+(?:,\d+)?/g) ?? [])
   .map((x) => ({ v: Number(x.replace(',', '.')), d: x.includes(',') ? x.split(',')[1]!.length : 0 }));
 
-/** прогон заготовки на сиде с потолками замка; возвращает строки «Сводки» и шаги округления */
+/** a run of a template on a seed with the lock ceilings; returns the "Summary" lines and the rounding steps */
 async function runLocked(load: () => void, seed: number) {
   const st = useSandboxStore.getState();
   st.reset(); load();

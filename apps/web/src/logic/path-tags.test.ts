@@ -1,8 +1,8 @@
 /**
- * У9 (приложение): метки и последствия пути — перевод в движок, импорт/экспорт без потерь,
- * мусор — громко, проверка до кнопки (та же, что в движке, + сумма долей помеченных = 1),
- * склейка не съедает метку, ветка делит доли, удаление остановлено, аналитика отказывает,
- * прогон видит последствие и итог по помеченным.
+ * Path marks and consequences: translation into the engine, lossless import/export,
+ * junk — loudly, a check before the button (the same as in the engine, + the sum of shares of the marked = 1),
+ * merging does not eat a mark, a branch splits the shares, removal is stopped, the analytics refuses,
+ * the run sees the consequence and the total over the marked.
  */
 import { describe, it, expect } from 'vitest';
 import {

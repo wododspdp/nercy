@@ -1,11 +1,11 @@
 /**
- * Б-375 (решение владельца 24.11.2026): ОДНА таблица цен — в файле сети (`net.costs`). Цены экрана денег живут там
- * же под именами `EconomicsSpec`. Замки:
- *  1. ОБРАТНАЯ СОВМЕСТИМОСТЬ: старый файл без этих ключей читается как раньше — спека = учебные цены до бита,
- *     прежние цены находок разбираются в тот же объект, отчёт по-прежнему прячет суммы;
- *  2. новый файл: цены из файла становятся ценами экрана денег (и `ops report` впервые показывает прибыль);
- *  3. правка цены на экране уходит в файл: выгрузил → загрузил → те же цены; прогон правкой цены не сбрасывается;
- *  4. битые цены названы и отброшены (взята учебная).
+ * ONE price table — in the network file (`net.costs`). The prices of the money screen live there
+ * too under the names of `EconomicsSpec`. Locks:
+ *  1. BACKWARD COMPATIBILITY: an old file without these keys reads as before — the spec = training prices to the bit,
+ *     the previous finding prices parse into the same object, the report still hides the sums;
+ *  2. a new file: prices from the file become the prices of the money screen (and `ops report` shows profit for the first time);
+ *  3. a price edit on screen goes into the file: exported → imported → the same prices; a price edit does not reset the run;
+ *  4. broken prices are named and discarded (the training one is taken).
  */
 import { describe, it, expect } from 'vitest';
 import { economicsOf, DEFAULT_ECONOMICS, evaluateEconomics } from './economics.js';
@@ -71,10 +71,10 @@ describe('Б-375: одна таблица цен в файле сети', () => 
     expect(st.result).not.toBeNull();
     st.setEconomics({ revenuePerUnit: 33, sloLeadTime: 4 });
     const s1 = useSandboxStore.getState();
-    expect(s1.result).not.toBeNull(); // цены не физика — прогон не сброшен
+    expect(s1.result).not.toBeNull(); // prices are not physics — the run is not reset
     expect(s1.net.costs).toMatchObject({ revenuePerUnit: 33, sloLeadTime: 4 });
     const text = exportSandbox(s1.net);
-    useSandboxStore.getState().importJson(exportSandbox(base())); // чужой файл — цены учебные
+    useSandboxStore.getState().importJson(exportSandbox(base())); // a foreign file — training prices
     expect(useSandboxStore.getState().economics).toEqual(DEFAULT_ECONOMICS);
     useSandboxStore.getState().importJson(text);
     expect(useSandboxStore.getState().economics).toEqual({ ...DEFAULT_ECONOMICS, revenuePerUnit: 33, sloLeadTime: 4 });

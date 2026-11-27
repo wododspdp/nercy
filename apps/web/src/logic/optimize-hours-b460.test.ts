@@ -1,7 +1,7 @@
 /**
- * Б-460: рычаг часов правит смену по ЦЕЛЫМ часам (`toHours`). Ступень с дробной границей (`until: 8.5`) после правки
- * сдвигалась к целому часу — и в нетронутых часах (молча другая смена). Теперь — честный отказ рычага словами.
- * Целые границы и дробные перерывы — как было.
+ * The hours lever edits a shift in WHOLE hours (`toHours`). A step with a fractional boundary (`until: 8.5`) was shifted
+ * to a whole hour after an edit — in untouched hours too (silently another shift). Now — an honest refusal of the lever in words.
+ * Whole boundaries and fractional breaks — as before.
  */
 import { describe, it, expect } from 'vitest';
 import { applyLever, leverOpProblem, leverProblems, type Lever } from './optimize.js';

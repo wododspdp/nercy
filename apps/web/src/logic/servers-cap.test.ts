@@ -1,13 +1,13 @@
 /**
- * П2 шаг 2.1 — потолок 16 исполнителей снят (до MAX_SERVERS = 1000).
+ * The ceiling of 16 performers is removed (up to MAX_SERVERS = 1000).
  *
- * Проверка по принципу 4 (известный ответ): M/M/c при c = 200 против Эрланга C. Допуск АБСОЛЮТНО-относительный
- * по среднему трёх сидов: при больших c очередь — редкое событие, разброс между сидами ~15% (замер 21.11:
- * ρ=0,9 → 0,0041/0,0043/0,0048 против 0,0047; ρ=0,95 → 0,0345/0,0336/0,0380 против 0,0365). Экспонента — `shape:
- * 'gamma'` (cv = 1 по умолчанию — не экспонента: без формы смещение −15%, и это не вина c).
- * Пул из 200 людей (линейный проход по людям) — тот же ответ, что станция на 200 приборов (бюджет времени этого
- * прогона — `servers-cap.slow.test.ts`, Б-415).
- * Задачи (челленджи) держат 16 правилом задачи — их суть «даже 16 не спасают».
+ * A known-answer check: M/M/c at c = 200 against Erlang C. The tolerance is ABSOLUTE-relative
+ * on the mean of three seeds: at large c a queue is a rare event, the spread between seeds is ~15% (measured:
+ * ρ=0.9 → 0.0041/0.0043/0.0048 against 0.0047; ρ=0.95 → 0.0345/0.0336/0.0380 against 0.0365). The exponential is `shape:
+ * 'gamma'` (cv = 1 by default is not the exponential: without the shape the bias is −15%, and that is not the fault of c).
+ * A pool of 200 people (a linear pass over people) gives the same answer as a station with 200 servers (the time budget of this
+ * run is in `servers-cap.slow.test.ts`).
+ * Tasks (challenges) keep 16 as a task rule — their point is "even 16 do not save".
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -55,8 +55,8 @@ describe('П2.1: потолок исполнителей', () => {
     }
   }, 300_000);
 
-  // Б-415: бюджет ВРЕМЕНИ этого прогона — в медленном наборе (`servers-cap.slow.test.ts`, `pnpm test:slow`): под
-  // нагрузкой общего прогона 60 с дрожали 55–71 с на одном коммите. Здесь — только корректность (Эрланг C).
+  // the TIME budget of this run is in the slow set (`servers-cap.slow.test.ts`, `pnpm test:slow`): under
+  // the load of the common run 60 s jittered at 55–71 s on one commit. Here — only correctness (Erlang C).
   it('пул из 200 людей = станция на 200 приборов (Эрланг C)', () => {
     const th = mmc(190, 1, 200).Wq;
     const des = meanWq(mm(200, 190, true), 8000);

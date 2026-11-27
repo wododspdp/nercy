@@ -1,5 +1,5 @@
 /**
- * П3 — чистые функции редакторов: окна времени, расписание человека из правил, сводка.
+ * Pure functions of the editors: time windows, a person's schedule from rules, the summary.
  */
 import { describe, it, expect } from 'vitest';
 import { formatWindows, parseWindows, rulesToStaffing, staffingSummary } from './mechanisms-edit.js';
@@ -9,7 +9,7 @@ describe('окна времени связи', () => {
   it('«22-6, 9-12» → [[22,6],[9,12]] и обратно; запятая-дробь; ошибки — с местом', () => {
     expect(parseWindows('22-6, 9-12', 24)).toEqual([[22, 6], [9, 12]]);
     expect(formatWindows([[22, 6], [9, 12]])).toBe('22-6, 9-12');
-    expect(parseWindows('8.5-17', 24)).toEqual([[8.5, 17]]); // запятая разделяет окна — дробь через точку
+    expect(parseWindows('8.5-17', 24)).toEqual([[8.5, 17]]); // a comma separates windows — the fraction uses a dot
     expect(parseWindows('120-168', 168)).toEqual([[120, 168]]);
     expect(() => parseWindows('22-30', 24)).toThrow(/«22-30»: вне цикла 0–24/);
     expect(() => parseWindows('утро', 24)).toThrow(/нужно «с-до»/);
@@ -26,9 +26,9 @@ describe('расписание человека из правил', () => {
       { days: 'weekdays', from: 9, to: 18, mode: 'present', presence: 0.8 },
       { days: 'weekdays', from: 18, to: 23, mode: 'onCall', response: 0.5 },
     ]);
-    expect(cellAt(st, 1 * 24 + 10)).toEqual({ servers: 1, presence: 0.8 });   // вторник 10:00
+    expect(cellAt(st, 1 * 24 + 10)).toEqual({ servers: 1, presence: 0.8 });   // Tuesday 10:00
     expect(cellAt(st, 1 * 24 + 20)).toEqual({ servers: 0, onCall: { kind: 'deterministic', mean: 0.5 } });
-    expect(cellAt(st, 5 * 24 + 10)).toEqual({ servers: 0 });                  // суббота
+    expect(cellAt(st, 5 * 24 + 10)).toEqual({ servers: 0 });                  // Saturday
     expect(cellAt(st, 1 * 24 + 3)).toEqual({ servers: 0 });
   });
   it('ночь через полночь 23–9 и перекрытие (позднее правило главнее)', () => {
@@ -37,10 +37,10 @@ describe('расписание человека из правил', () => {
       { days: 'all', from: 2, to: 4, mode: 'off' },
     ]);
     expect(cellAt(st, 23).servers).toBe(1);
-    expect(cellAt(st, 24 + 5).servers).toBe(1);   // вторник 05:00 — продолжение ночи понедельника
-    expect(cellAt(st, 24 + 3).servers).toBe(0);   // перекрыто «нет»
+    expect(cellAt(st, 24 + 5).servers).toBe(1);   // Tuesday 05:00 — the continuation of Monday night
+    expect(cellAt(st, 24 + 3).servers).toBe(0);   // overridden by "no"
     expect(cellAt(st, 6 * 24 + 23).servers).toBe(1);
-    expect(cellAt(st, 0 + 5).servers).toBe(1);     // понедельник 05:00 — ночь воскресенья через конец недели
+    expect(cellAt(st, 0 + 5).servers).toBe(1);     // Monday 05:00 — Sunday night across the end of the week
   });
   it('ошибки ввода — громко', () => {
     expect(() => rulesToStaffing([{ days: 'all', from: 9, to: 9, mode: 'present' }])).toThrow(/начало ≠ конец/);
@@ -155,12 +155,12 @@ describe('ревью-2 П3', () => {
     expect(changePeriod([[9, 24]], 24, 168)[6]).toEqual([153, 0]);
     expect(changePeriod([[9, 12]], 24, 24)).toEqual([[9, 12]]);
     expect(() => changePeriod([[100, 120]], 168, 24)).toThrow(/разные по дням/);
-    // ревью-3: обратный путь после своего же перевода открыт — туда-обратно даёт исходные окна
+    // the way back after one's own conversion is open — there and back gives the original windows
     for (const ws of [[[22, 6]], [[9, 12], [13, 18]], [[9, 24]], [[0, 24]], [[0, 6], [22, 24]]] as Array<Array<[number, number]>>) {
       expect(changePeriod(changePeriod(ws, 24, 168), 168, 24)).toEqual(ws);
     }
     const wk = changePeriod([[9, 12]], 24, 168);
-    expect(() => changePeriod(wk.slice(0, 6), 168, 24)).toThrow(/разные по дням/); // без воскресенья — не «каждый день»
+    expect(() => changePeriod(wk.slice(0, 6), 168, 24)).toThrow(/разные по дням/); // without Sunday — not "every day"
     expect(() => changePeriod([[1, 2]], 12, 168)).toThrow(/цикла 12 ч нельзя перевести в цикл 168 ч/);
   });
 

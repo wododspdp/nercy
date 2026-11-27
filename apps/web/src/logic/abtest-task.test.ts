@@ -1,17 +1,17 @@
 /**
- * Ф47 — тесты механики «Читаем A/B-тест».
+ * Tests of the "Reading an A/B test" mechanic.
  *
- * Главное здесь не «функция вернула объект», а два замера:
+ * The main thing here is not "the function returned an object" but two measurements:
  *
- *  1. АНТИ-ЧИТ. Механика бессмысленна, если её проходит стратегия, не понимающая
- *     предмета. Проверка идёт на 200 сидах, а не на одном удобном: одиночный
- *     инстанс скрывает везение (в Ф31 стратегия «называть только CSL» давала 71%
- *     и упала до 0% только на наборе с гарантированным составом).
- *  2. ЗАМОК НА ФИЗИКУ. Все остальные тесты механики согласованы сами с собой:
- *     генератор проверяет род ситуации замером и подстраивается, поэтому при
- *     сломанном ядре он просто найдёт другие параметры. Поэтому внизу файла
- *     стоят ПРИБИТЫЕ числа ядра и независимая проверка симуляцией — они ломаются
- *     от любого сдвига `@ops/analytic`, в отличие от всех прочих.
+ *  1. ANTI-CHEAT. The mechanic is pointless if a strategy that does not understand
+ *     the subject passes it. The check runs on 200 seeds, not on one convenient seed: a single
+ *     instance hides luck (in an earlier mechanic the strategy "always name CSL" scored 71%
+ *     and dropped to 0% only on a set with a guaranteed composition).
+ *  2. A LOCK ON THE PHYSICS. All other tests of the mechanic are consistent only with themselves:
+ *     the generator checks the kind of situation by measurement and adapts, so with
+ *     a broken core it would simply find other parameters. So at the bottom of the file
+ *     stand PINNED core numbers and an independent check by simulation — they break
+ *     on any shift of `@ops/analytic`, unlike all the others.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -19,8 +19,8 @@ import {
   PASS_THRESHOLD, ANSWER_TOLERANCE, ALPHA,
   type AbSituation, type AbAnswer, type AbDecision,
 } from './abtest-task.js';
-// ядро импортируется НАПРЯМУЮ: замок на физику обязан ломаться от сдвига ядра,
-// а не проверять механику её же собственными глазами
+// the core is imported DIRECTLY: the lock on the physics must break on a shift of the core,
+// not check the mechanic through its own eyes
 import {
   sampleSizePerArmProportion, powerProportion, familywiseErrorRate, peekingTypeIRate,
   simulatePowerProportion, simulatePeeking, binomialSample, proportionZTest,
@@ -31,7 +31,7 @@ import { mulberry32 } from '@ops/core';
 const SEEDS = 200;
 const SET_SIZE = 7;
 
-/** Наборы генерируются ОДИН раз и переиспользуются: генерация 200 наборов ≈7 с. */
+/** The sets are generated ONCE and reused: generating 200 sets takes ≈7 s. */
 const SETS: AbSituation[][] = [];
 for (let seed = 1; seed <= SEEDS; seed++) SETS.push(generateAbSet(seed, SET_SIZE));
 
@@ -50,10 +50,10 @@ function runStrategy(strategy: (s: AbSituation) => AbAnswer): {
   return { passRate: passed / SEEDS, meanScore: sum / SEEDS, meanDecisionScore: dec / SEEDS };
 }
 
-/** Эталонный игрок: знает и решение, и число. */
+/** The reference player: knows both the decision and the number. */
 const perfect = (s: AbSituation): AbAnswer => ({ decision: s.truthDecision, value: s.truthValue });
 
-/* ═══════════════════ состав набора ═══════════════════ */
+/* ═══════════════════ set composition ═══════════════════ */
 
 describe('генерация: состав гарантирован, а не случаен', () => {
   it('во всех наборах представлены ВСЕ ПЯТЬ решений', () => {
@@ -73,7 +73,7 @@ describe('генерация: состав гарантирован, а не с�
       expect(c.kinds.peeking).toBeGreaterThan(0);
       expect(c.kinds.multiplicity).toBeGreaterThan(0);
       expect(c.kinds.tail).toBeGreaterThan(0);
-      expect(c.kinds.economics).toBeGreaterThan(1); // и «катим», и «не окупается»
+      expect(c.kinds.economics).toBeGreaterThan(1); // both "ship" and "not worth it"
     }
   });
 
@@ -83,13 +83,13 @@ describe('генерация: состав гарантирован, а не с�
   });
 
   /**
-   * ЗАМОК против чита, который замер поймал в Ф45: при жёстком порядке
-   * последовательность верных решений одна и та же на всех сидах, её можно
-   * выучить и сдавать набор, ничего не считая.
+   * A LOCK against a cheat a measurement once caught: with a fixed order
+   * the sequence of correct decisions is the same on all seeds, it can be
+   * memorized and the set passed without computing anything.
    */
   it('ЗАМОК: последовательность верных решений НЕ одинакова на разных сидах', () => {
     const patterns = new Set(SETS.map((s) => s.map((x) => x.truthDecision).join(',')));
-    // замер: 198 различных последовательностей из 200
+    // measured: 198 distinct sequences out of 200
     expect(patterns.size).toBeGreaterThan(150);
   });
 
@@ -102,7 +102,7 @@ describe('генерация: состав гарантирован, а не с�
         if (s.readout.survivesCorrection) survives++; else noise++;
       }
     }
-    // иначе эвристика «увидел много метрик → шум» была бы верной всегда
+    // otherwise the heuristic "saw many metrics → noise" would always be right
     expect(survives).toBeGreaterThan(50);
     expect(noise).toBeGreaterThan(50);
   });
@@ -111,22 +111,22 @@ describe('генерация: состав гарантирован, а не с�
     for (const set of SETS.slice(0, 60)) {
       for (const s of set) {
         if (s.kind === 'multiplicity') {
-          // выживает поправку ⇔ p ниже порога Бонферрони — и это же задаёт решение
+          // survives the correction ⇔ p is below the Bonferroni threshold — and the same sets the decision
           expect(s.readout.survivesCorrection)
             .toBe(s.readout.winnerPValue < bonferroniAlpha(s.readout.metrics, ALPHA));
           expect(s.truthDecision).toBe(s.readout.survivesCorrection ? 'ship' : 'false-alarm');
         }
         if (s.kind === 'power') {
-          expect(s.readout.pValue).toBeGreaterThanOrEqual(ALPHA); // отчёт «не значим»
-          expect(s.readout.actualPower).toBeLessThan(0.5); // и дизайн действительно слеп
+          expect(s.readout.pValue).toBeGreaterThanOrEqual(ALPHA); // the report says "not significant"
+          expect(s.readout.actualPower).toBeLessThan(0.5); // and the design is really blind
         }
         if (s.kind === 'peeking') {
-          expect(s.readout.pValue).toBeLessThan(ALPHA); // «значимо»…
-          expect(s.readout.stoppedAtLook).toBeLessThanOrEqual(s.readout.looks); // …но подсмотрено
+          expect(s.readout.pValue).toBeLessThan(ALPHA); // "significant"…
+          expect(s.readout.stoppedAtLook).toBeLessThanOrEqual(s.readout.looks); // …but peeked at
         }
         if (s.kind === 'tail') {
-          expect(s.readout.meanPValue).toBeGreaterThanOrEqual(ALPHA); // среднее молчит
-          expect(s.readout.p95RatioCiLo).toBeGreaterThan(1); // хвост говорит
+          expect(s.readout.meanPValue).toBeGreaterThanOrEqual(ALPHA); // the mean is silent
+          expect(s.readout.p95RatioCiLo).toBeGreaterThan(1); // the tail speaks
         }
         if (s.kind === 'economics') {
           expect(s.readout.pValue).toBeLessThan(ALPHA);
@@ -140,8 +140,8 @@ describe('генерация: состав гарантирован, а не с�
     for (const set of SETS.slice(0, 50)) {
       for (const s of set) {
         const q = s.question;
-        // явные числа-ответы не печатаются: ни требуемый размер, ни доля ложных,
-        // ни NPV, ни отношение p95
+        // explicit answer numbers are not printed: neither the required size, nor the false-positive share,
+        // nor NPV, nor the p95 ratio
         const answerStr = Math.round(Math.abs(s.truthValue)).toString();
         if (answerStr.length >= 3) expect(q.includes(answerStr)).toBe(false);
         expect(q).not.toContain(decisionLabel(s.truthDecision));
@@ -150,7 +150,7 @@ describe('генерация: состав гарантирован, а не с�
   });
 });
 
-/* ═══════════════════ анти-чит ═══════════════════ */
+/* ═══════════════════ anti-cheat ═══════════════════ */
 
 describe('АНТИ-ЧИТ: стратегии без понимания предмета проваливаются (200 сидов)', () => {
   it('эталонный игрок сдаёт всегда — иначе набор нерешаем в принципе', () => {
@@ -160,17 +160,17 @@ describe('АНТИ-ЧИТ: стратегии без понимания пред
   });
 
   /*
-   * ЗАМЕРЫ на 200 сидах (доля сданных наборов / средний балл):
-   *   «всегда катим»            0.0% / 25.4%
-   *   «всегда мало данных»      0.0% / 16.3%
-   *   «всегда ложная тревога»   0.0% / 25.6%
-   *   «всегда по хвосту»        0.0% / 16.1%
-   *   «всегда не окупается»     0.0% / 16.6%
-   *   «p<0.05 → катим»          0.0% / 41.7%
-   *   «привычные неверные формулы» 0.0% / 16.4% (решения все верны!)
-   *   «много метрик → шум»      94.5% / 90.9% — не тупая, а с ОДНИМ пробелом:
-   *      порог сдачи прощает одну ошибку из семи, но ошибается она в 58% наборов
-   * Числа не приписаны — они получаются прогоном ровно этих стратегий ниже.
+   * MEASUREMENTS on 200 seeds (share of passed sets / mean score):
+   *   "always ship"                 0.0% / 25.4%
+   *   "always too little data"      0.0% / 16.3%
+   *   "always a false alarm"        0.0% / 25.6%
+   *   "always by the tail"          0.0% / 16.1%
+   *   "always not worth it"         0.0% / 16.6%
+   *   "p<0.05 → ship"               0.0% / 41.7%
+   *   "habitual wrong formulas"     0.0% / 16.4% (all decisions are correct!)
+   *   "many metrics → noise"        94.5% / 90.9% — not dumb, but with ONE gap:
+   *      the pass threshold forgives one error out of seven, yet it errs in 58% of sets
+   * The numbers are not asserted by hand — they come from running exactly these strategies below.
    */
   const ALWAYS: AbDecision[] = ['ship', 'need-more-data', 'false-alarm', 'tail-not-mean', 'not-worth-it'];
   for (const d of ALWAYS) {
@@ -178,7 +178,7 @@ describe('АНТИ-ЧИТ: стратегии без понимания пред
       const r = runStrategy((s) => ({ decision: d, value: s.truthValue }));
       expect(r.passRate).toBe(0);
       expect(r.meanScore).toBeLessThan(0.30);
-      // и это не потому, что числа мимо: числа тут все верные
+      // and this is not because the numbers are off: the numbers here are all correct
       expect(r.meanScore).toBe(r.meanDecisionScore);
     });
   }
@@ -191,7 +191,7 @@ describe('АНТИ-ЧИТ: стратегии без понимания пред
       return { decision: sig ? 'ship' : 'need-more-data', value: s.truthValue };
     });
     expect(r.passRate).toBe(0);
-    expect(r.meanScore).toBeLessThan(0.5); // замер: 41.7%
+    expect(r.meanScore).toBeLessThan(0.5); // measured: 41.7%
   });
 
   it('«решение верное, числа не считаю» — 0% сданных при 100% верных решений', () => {
@@ -202,10 +202,10 @@ describe('АНТИ-ЧИТ: стратегии без понимания пред
   });
 
   /**
-   * Стратегия «числа считаю привычным неверным способом»: решение угадано, но
-   * каждое число получено ходовой ошибкой — номинальные 5% вместо фактической
-   * доли ложных, сумма m·α вместо 1−(1−α)^m, отношение СРЕДНИХ вместо p95,
-   * недисконтированная сумма вместо NPV, размер выборки для 50% мощности.
+   * The strategy "I compute the numbers in the habitual wrong way": the decision is guessed, but
+   * every number comes from a common mistake — the nominal 5% instead of the actual
+   * false-positive share, the sum m·α instead of 1−(1−α)^m, the ratio of MEANS instead of p95,
+   * an undiscounted sum instead of NPV, the sample size for 50% power.
    */
   it('«привычные неверные формулы» — 0% сданных', () => {
     const r = runStrategy((s): AbAnswer => {
@@ -232,8 +232,8 @@ describe('АНТИ-ЧИТ: стратегии без понимания пред
         }
       }
     });
-    expect(r.meanDecisionScore).toBe(1); // решения все верны
-    expect(r.passRate).toBe(0); // и набор всё равно не сдан
+    expect(r.meanDecisionScore).toBe(1); // all decisions are correct
+    expect(r.passRate).toBe(0); // and the set is still not passed
     expect(r.meanScore).toBeLessThan(0.5);
   });
 
@@ -242,8 +242,8 @@ describe('АНТИ-ЧИТ: стратегии без понимания пред
       decision: s.kind === 'multiplicity' ? 'false-alarm' : s.truthDecision,
       value: s.truthValue,
     }));
-    // это не «тупая» стратегия — она верна везде, кроме одного места, и потому
-    // порог сдачи (одна ошибка из семи) переживает. Но предмет она НЕ знает:
+    // this is not a "dumb" strategy — it is right everywhere except one place, and so
+    // it survives the pass threshold (one error out of seven). But it does NOT know the subject:
     expect(r.meanScore).toBeLessThan(1);
     let wrongOnMultiplicity = 0;
     for (const set of SETS) {
@@ -251,7 +251,7 @@ describe('АНТИ-ЧИТ: стратегии без понимания пред
         wrongOnMultiplicity++;
       }
     }
-    // замер: в 58% наборов эта эвристика даёт заведомо неверный ответ
+    // measured: in 58% of sets this heuristic gives a knowingly wrong answer
     expect(wrongOnMultiplicity / SEEDS).toBeGreaterThan(0.4);
   });
 
@@ -262,7 +262,7 @@ describe('АНТИ-ЧИТ: стратегии без понимания пред
   });
 });
 
-/* ═══════════════════ вердикт ═══════════════════ */
+/* ═══════════════════ the verdict ═══════════════════ */
 
 describe('вердикт различает ДВЕ разные ошибки', () => {
   const set = SETS[10]!;
@@ -317,16 +317,16 @@ describe('вердикт различает ДВЕ разные ошибки', (
   });
 });
 
-/* ═══════════════════ ЗАМОК НА ФИЗИКУ ═══════════════════ */
+/* ═══════════════════ A LOCK ON THE PHYSICS ═══════════════════ */
 
 /**
- * ЗАМОК. Всё, что выше, механика проверяет собственными глазами: генератор
- * подтверждает род ситуации замером и при сломанном ядре просто подберёт другие
- * параметры — тесты останутся зелёными на оторванной от физики механике.
+ * A LOCK. Everything above the mechanic checks through its own eyes: the generator
+ * confirms the kind of situation by measurement and with a broken core would simply pick other
+ * parameters — the tests would stay green on a mechanic detached from the physics.
  *
- * Здесь числа ПРИБИТЫ, а истина подтверждается ВТОРЫМ маршрутом (симуляцией на
- * честных бросках либо другой закрытой формой). Мутация любого из задействованных
- * ядер ломает этот блок.
+ * Here the numbers are PINNED, and the truth is confirmed by a SECOND route (a simulation on
+ * honest draws or another closed form). A mutation of any of the cores involved
+ * breaks this block.
  */
 describe('ЗАМОК: механика привязана к ядру, а не только к себе', () => {
   it('прибитые константы ядра', () => {
@@ -335,26 +335,26 @@ describe('ЗАМОК: механика привязана к ядру, а не �
     expect(familywiseErrorRate(20, 0.05)).toBeCloseTo(0.6415140776, 8);
     expect(peekingTypeIRate(30)).toBeCloseTo(0.2813, 4);
     expect(bonferroniAlpha(20, 0.05)).toBeCloseTo(0.0025, 12);
-    // (1 − 1.01^−12)/0.01 — аннуитетный фактор, на котором стоит вся экономика
+    // (1 − 1.01^−12)/0.01 — the annuity factor the whole economics stands on
     expect(annuityFactor(0.01, 12)).toBeCloseTo(11.255077, 5);
-    // (1 − 0.08·6)/0.92 — множитель тела в компенсированном сценарии хвоста
+    // (1 − 0.08·6)/0.92 — the body factor in the compensated tail scenario
     expect(compensatedTailScenario(0.08, 5, 1).bodyFactor).toBeCloseTo(0.5652174, 6);
   });
 
   it('прибитый размер выборки подтверждён СИМУЛЯЦИЕЙ на честных бросках', () => {
-    // n=1094 ≤ 2000 ⇒ binomialSample бросает каждого посетителя отдельно,
-    // то есть симуляция НЕ разделяет нормальное приближение с формулой
+    // n=1094 ≤ 2000 ⇒ binomialSample draws every visitor separately,
+    // i.e. the simulation does NOT share the normal approximation with the formula
     const at = simulatePowerProportion(0.20, 0.25, 1094, 12000, mulberry32(4711));
     expect(at).toBeGreaterThan(0.77);
     expect(at).toBeLessThan(0.83);
-    // и на втрое меньшей выборке мощности заведомо нет
+    // and on a sample three times smaller there is clearly no power
     const short = simulatePowerProportion(0.20, 0.25, 365, 12000, mulberry32(4712));
     expect(short).toBeLessThan(0.45);
   }, 180000);
 
   it('число в ситуации «мощность» согласовано ДРУГОЙ формулой ядра', () => {
-    // truthValue получен из sampleSizePerArmProportion; проверяем его
-    // НЕЗАВИСИМОЙ powerProportion — при этом n формула должна давать ровно 80%
+    // truthValue comes from sampleSizePerArmProportion; we check it with
+    // the INDEPENDENT powerProportion — at this n the formula must give exactly 80%
     let checked = 0;
     for (const set of SETS.slice(0, 30)) {
       for (const s of set) {
@@ -373,7 +373,7 @@ describe('ЗАМОК: механика привязана к ядру, а не �
     const s = SETS.map((x) => x.find((y) => y.kind === 'peeking')).find(Boolean)!;
     const measured = simulatePeeking(s.readout.looks, 30000, mulberry32(999), ALPHA);
     expect(Math.abs(measured * 100 - s.truthValue)).toBeLessThan(1.2);
-    // и это заведомо больше объявленных 5%
+    // and this is clearly more than the declared 5%
     expect(s.truthValue).toBeGreaterThan(15);
   }, 180000);
 
@@ -418,9 +418,9 @@ describe('ЗАМОК: механика привязана к ядру, а не �
       for (const s of set) {
         if (s.kind !== 'tail') continue;
         expect(s.truthValue).toBeCloseTo(s.readout.p95Treatment / s.readout.p95Control, 9);
-        // и среднее при этом действительно почти не сдвинулось…
+        // and the mean indeed barely moved…
         expect(Math.abs(s.readout.meanTreatment / s.readout.meanControl - 1)).toBeLessThan(0.15);
-        // …а хвост сдвинулся заметно сильнее — иначе «расхождение» было бы словом
+        // …while the tail moved noticeably more — otherwise "divergence" would be just a word
         expect(Math.abs(s.truthValue - 1))
           .toBeGreaterThan(Math.abs(s.readout.meanTreatment / s.readout.meanControl - 1));
         checked++;
@@ -431,11 +431,11 @@ describe('ЗАМОК: механика привязана к ядру, а не �
 });
 
 /**
- * Живой проход UI показал, что ключ readout без подписи вылезает в таблицу
- * техническим именем (`actualPower`). Замок держит полноту: новый вид ситуации
- * с новым полем обязан уронить тест, а не показаться пользователю как есть.
- * Список подписей живёт в компоненте, поэтому здесь фиксируется НАБОР КЛЮЧЕЙ —
- * он и есть контракт между логикой и представлением.
+ * A live pass through the UI showed that a readout key without a label surfaces in the table
+ * under its technical name (`actualPower`). The lock keeps completeness: a new kind of situation
+ * with a new field must fail the test rather than be shown to the user as is.
+ * The list of labels lives in the component, so what is pinned here is the SET OF KEYS —
+ * it is the contract between the logic and the presentation.
  */
 describe('ЗАМОК: набор ключей readout зафиксирован', () => {
   it('во всех видах ситуаций встречаются только известные ключи', () => {
@@ -446,8 +446,8 @@ describe('ЗАМОК: набор ключей readout зафиксирован',
       'meanControl', 'meanTreatment', 'medianControl', 'medianTreatment', 'meanPValue',
       'liftPoint', 'liftLo', 'liftHi', 'npvPoint', 'npvLo', 'npvHi',
       'p95Control', 'p95Treatment', 'p95RatioCiLo', 'p95RatioCiHi',
-      // вложенный объект экономики: в UI он РАЗВОРАЧИВАЕТСЯ, поэтому здесь
-      // допустим и сам ключ, и имена его полей
+      // the nested economics object: in the UI it is EXPANDED, so both
+      // the key itself and the names of its fields are allowed here
       'econ', 'visitorsPerPeriod', 'revenuePerConversion', 'implementationCost',
       'costPerPeriod', 'horizonPeriods', 'discountRate',
     ]);
@@ -459,7 +459,7 @@ describe('ЗАМОК: набор ключей readout зафиксирован',
     }
     const unknown = [...seen].filter((k) => !known.has(k));
     expect(unknown, `ключи без подписи в UI: ${unknown.join(', ')}`).toEqual([]);
-    // и наоборот: словарь не должен разрастаться мёртвыми ключами
+    // and conversely: the dictionary must not grow dead keys
     expect(seen.size, 'встреченных ключей меньше, чем в словаре — есть мёртвые').toBeGreaterThan(10);
   });
 });

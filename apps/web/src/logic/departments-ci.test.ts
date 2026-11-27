@@ -1,11 +1,11 @@
 /**
- * Б-176, Б-177, Б-179, Б-182, Б-183, Б-203, Б-204: отчёт поверх журнала — замки (ответ посчитан руками).
- *  • ДИ по повторам у чисел «Отделов» и место стыка в топе с учётом шума (Б-182);
- *  • деньги ожидания на стыке по классам (Б-183) и у роли (Б-204); пусто = пусто;
- *  • визиты, не законченные к концу окна, — отдельно (Б-176);
- *  • предшественник при параллельных ветках — по схеме (Б-179);
- *  • работа в чужом отделе — по исполнителю из журнала (Б-177);
- *  • ДИ дохода и парная проверка «беднее» (Б-203).
+ * A report on top of the log — locks (the answer is computed by hand).
+ *  • CIs over replications for the "Departments" numbers and a handoff's place in the top with noise taken into account;
+ *  • money of waiting at a handoff by class and for a role; empty = empty;
+ *  • visits not finished by the end of the window — separately;
+ *  • the predecessor with parallel branches — by the diagram;
+ *  • work in a foreign department — by the performer from the log;
+ *  • the CI of income and the paired check "poorer".
  */
 import { describe, it, expect } from 'vitest';
 import type { RunResult } from '@ops/core';
@@ -33,7 +33,7 @@ const CHAIN: SandboxNet = {
   ],
   costs: { unitsPerWeek: 168, currency: '₾' },
 };
-/** заявка 1: S1 [0;0;1], S2 [1; 1+e2; 2+e2], S3 [2+e2; 2+e2+e3; 3+e2+e3] */
+/** job 1: S1 [0;0;1], S2 [1; 1+e2; 2+e2], S3 [2+e2; 2+e2+e3; 3+e2+e3] */
 const chainRep = (e2: number, e3: number, cls?: string): RunResult => rep([
   { id: 1, ...(cls !== undefined ? { cls } : {}), node: 'S1', arrival: 0, start: 0, end: 1 },
   { id: 1, ...(cls !== undefined ? { cls } : {}), node: 'S2', arrival: 1, start: 1 + e2, end: 2 + e2 },
@@ -52,16 +52,16 @@ describe('Б-182: ДИ по повторам у чисел «Отделов»', 
   it('время в отделе, ожидание, передачи и потери — ДИ на рядах тех же средних', () => {
     const x = departmentsFromReps(CHAIN, [chainRep(2, 0), chainRep(0, 0)], W100);
     const b = x.departments.find((d) => d.id === 'b')!;
-    // склад: 3 и 1 на проход → 2 ± t·1; Б-283: время неотрицательно — низ 2 − 12,7 обрезан нулём
+    // warehouse: 3 and 1 per pass → 2 ± t·1; time is non-negative — the lower bound 2 − 12.7 is clipped at zero
     expect(b.timePerPass).toBeCloseTo(2, 12);
     expect(b.timePerPassCi!.lo).toBe(0);
     expect(b.timePerPassCi!.hi).toBeCloseTo(2 + T1, 4);
     expect(b.waitPerPassCi!.lo).toBe(0);
     expect(b.waitPerPassCi!.hi).toBeCloseTo(1 + T1, 4);
-    // приём: 1 и 1 — разброса нет, ДИ нулевой (строка его не печатает)
+    // intake: 1 and 1 — no spread, the CI is zero (the row does not print it)
     expect(x.departments.find((d) => d.id === 'a')!.timePerPassCi).toEqual({ lo: 1, hi: 1 });
     const ab = x.handoffs.find((h) => h.from === 'a' && h.to === 'b')!;
-    // потери: (2 + 0)/100 и 0 → 0,01 ± t·0,01; это и есть lossPerUnit; Б-283: низ обрезан нулём
+    // losses: (2 + 0)/100 and 0 → 0.01 ± t·0.01; this is lossPerUnit; the lower bound is clipped at zero
     expect(ab.lossPerUnit).toBeCloseTo(0.01, 12);
     expect(ab.lossPerUnitCi!.lo).toBe(0);
     expect(ab.lossPerUnitCi!.hi).toBeCloseTo(0.01 + T1 * 0.01, 6);
@@ -70,7 +70,7 @@ describe('Б-182: ДИ по повторам у чисел «Отделов»', 
     expect(L[1]!.startsWith('Отдел «Склад»: 2 ч на проход [95% ДИ ')).toBe(true);
     expect(L[0]!.startsWith('Отдел «Приём»: 1 ч на проход (ожидание')).toBe(true);
     expect(L.some((l) => sp(l).includes('потери 1,7 заявко-ч ожидания в неделю [95% ДИ 0–23]'))).toBe(true);
-    // Б-283: ни одного «ДИ -…» — низ неотрицательных величин не уходит в минус ни в JSON, ни в тексте
+    // not a single negative CI bound — the lower bound of non-negative quantities does not go below zero in either the JSON or the text
     expect(L.some((l) => /ДИ [-−]/.test(l))).toBe(false);
     expect(sp(L[1]!)).toContain('Отдел «Склад»: 2 ч на проход [95% ДИ 0–14,71]');
     expect(x.method.some((m) => m.startsWith('ДИ — 95 % t-интервал'))).toBe(true);
@@ -88,12 +88,12 @@ describe('Б-182: ДИ по повторам у чисел «Отделов»', 
     const sure = departmentsFromReps(CHAIN, [chainRep(3, 1), chainRep(4, 2)], W100);
     expect(sure.handoffs.map((h) => [h.from, h.to, h.top, h.aheadOfNext])).toEqual([['a', 'b', true, true], ['b', 'c', true, null]]);
     const noisy = departmentsFromReps(CHAIN, [chainRep(3, 1), chainRep(1, 3)], W100);
-    // средние равны (2 и 2) — порядок по имени; парная разница 2 и −2 — в пределах шума
+    // the means are equal (2 and 2) — order by name; the paired difference 2 and −2 — within the noise
     expect(noisy.handoffs.map((h) => [h.from, h.to, h.top, h.aheadOfNext])).toEqual([['a', 'b', true, false], ['b', 'c', true, null]]);
     const L = departmentsLines(CHAIN, noisy);
     expect(L.some((l) => l.startsWith('⚠ стык №1 по потерям (от следующего не отличим — в пределах шума повторов) — Передача «Приём» → «Склад»'))).toBe(true);
     expect(departmentsLines(CHAIN, sure).some((l) => l.startsWith('⚠ стык №1 по потерям — Передача «Приём» → «Склад»'))).toBe(true);
-    // разница в одну сторону, но шумная: 3−1 = 2 и 2,5−2 = 0,5 → ДИ 1,25 ± t·0,75 накрывает 0
+    // a difference in one direction but noisy: 3−1 = 2 and 2.5−2 = 0.5 → the CI 1.25 ± t·0.75 covers 0
     const wide = departmentsFromReps(CHAIN, [chainRep(3, 1), chainRep(2.5, 2)], W100);
     expect(wide.handoffs[0]!.aheadOfNext).toBe(false);
   });
@@ -106,7 +106,7 @@ describe('Б-182: ДИ по повторам у чисел «Отделов»', 
 
 describe('Б-183 / Б-204: деньги ожидания по классам; пусто = пусто', () => {
   const priced = (waitPerHour: Record<string, number> | undefined): SandboxNet => ({ ...CHAIN, costs: { ...CHAIN.costs!, ...(waitPerHour !== undefined ? { waitPerHour } : {}) } });
-  /** повтор: заявка VIP ждёт на входе склада 2, заявка без класса — 3 */
+  /** a replication: the VIP job waits 2 at the warehouse entry, the job without a class — 3 */
   const two = (): RunResult => rep([
     { id: 1, cls: 'VIP', node: 'S1', arrival: 0, start: 0, end: 1 }, { id: 1, cls: 'VIP', node: 'S2', arrival: 1, start: 3, end: 4 },
     { id: 2, node: 'S1', arrival: 10, start: 10, end: 11 }, { id: 2, node: 'S2', arrival: 11, start: 14, end: 15 },
@@ -168,8 +168,8 @@ describe('Б-176: визиты, не законченные к концу окн
     { id: 3, node: 'S1', arrival: 88, start: 88, end: 90 }, { id: 4, node: 'S1', arrival: 93, start: 93, end: 95 },
   ];
   const open = [
-    { id: 3, node: 'S2', arrival: 90 }, // ждёт с 90
-    { id: 4, node: 'S2', arrival: 95, start: 97 }, // ждал 2, в работе
+    { id: 3, node: 'S2', arrival: 90 }, // waiting since 90
+    { id: 4, node: 'S2', arrival: 95, start: 97 }, // waited 2, in service
     { id: 5, node: 'S1', arrival: 99 }, // вход: предшественника нет — у отдела, не у передачи
   ];
 
@@ -178,12 +178,12 @@ describe('Б-176: визиты, не законченные к концу окн
     const y = departmentsFromReps(CHAIN, [rep(base()), rep(base())], W100);
     expect(x.departments.map((d) => [d.id, d.openAtEnd])).toEqual([['a', 0.5], ['b', 1], ['c', 0]]);
     const ab = x.handoffs[0]!;
-    expect([ab.openAtEnd, ab.openWaitSoFar]).toEqual([1, 6]); // (10 + 2) / 2 на повтор с открытыми; в среднем 2/2
-    // числа по законченным — те же, что без журнала открытых
+    expect([ab.openAtEnd, ab.openWaitSoFar]).toEqual([1, 6]); // (10 + 2) / 2 per replication with open ones; 2/2 on average
+    // the numbers over the finished ones are the same as without the log of open ones
     const strip = (r: typeof x) => r.handoffs.map(({ openAtEnd: _a, openWaitSoFar: _b, ...h }) => h);
     expect(strip(x)).toEqual(strip(y));
     expect(x.departments.map(({ openAtEnd: _o, ...d }) => d)).toEqual(y.departments);
-    // без журнала открытых — полей нет, метод говорит о занижении
+    // without the log of open ones — no fields, the method speaks of an understatement
     expect(y.departments.some((d) => 'openAtEnd' in d) || y.handoffs.some((h) => 'openAtEnd' in h)).toBe(false);
     expect(y.method.some((m) => m.includes('не видны — при растущей очереди ожидание занижено'))).toBe(true);
     expect(x.method.some((m) => m.includes('не законченные к концу окна показаны отдельно'))).toBe(true);
@@ -220,7 +220,7 @@ describe('Б-179: предшественник при параллельных �
     forks: [{ id: 'F', branches: ['B0', 'B1'] }],
     joins: [{ id: 'J', out: [{ to: 'C', prob: 1 }] }],
   };
-  /** B1 закончен в 3 — между концом B0 (2) и приездом в B0b (4): прежнее правило назвало бы его предшественником B0b */
+  /** B1 ended at 3 — between the end of B0 (2) and the arrival at B0b (4): the previous rule would name it the predecessor of B0b */
   const log: Ev[] = [
     { id: 1, node: 'S0', arrival: 0, start: 0, end: 1 },
     { id: 1, node: 'B0', arrival: 1, start: 1, end: 2 },
@@ -278,24 +278,24 @@ describe('Б-177: работа в чужом отделе — по исполн�
   it('исполнитель в журнале: время человека — Σ его визитов (S2 у Анны 3 из 8 — она медленнее в чужом)', () => {
     const x = departmentsFromReps(NET, [rep(log(true), { departures: 2, leadMean: 6, resources })], W100);
     const ann = x.people.find((p) => p.id === 'ann')!;
-    // S1 2 + 2, S2 3, S3 1 → чужое 3 из 8
+    // S1 2 + 2, S2 3, S3 1 → foreign work 3 of 8
     expect(ann.foreignShare).toBeCloseTo(3 / 8, 12);
     expect(ann.timeBasis).toBe('log');
-    expect(ann.bySteps.find((s) => s.step === 'S2')!.served).toBe(1); // взято — по счётчику движка, как было
+    expect(ann.bySteps.find((s) => s.step === 'S2')!.served).toBe(1); // taken — by the engine counter, as before
     expect(x.method.some((m) => m.startsWith('работа в чужом отделе — по журналу'))).toBe(true);
   });
 
   it('журнал без исполнителя — прежняя оценка (взято × среднее время × поправка на скорость)', () => {
     const x = departmentsFromReps(NET, [rep(log(false), { departures: 2, leadMean: 6, resources })], W100);
     const ann = x.people.find((p) => p.id === 'ann')!;
-    // S1: 2 × 2 = 4; S3: 1 × 1 = 1; S2: 1 × 2 (среднее (3+1)/2) / 2 / 0,75 = 4/3 → 4/3 из 19/3
+    // S1: 2 × 2 = 4; S3: 1 × 1 = 1; S2: 1 × 2 (mean (3+1)/2) / 2 / 0.75 = 4/3 → 4/3 of 19/3
     expect(ann.foreignShare).toBeCloseTo(4 / 19, 12);
     expect(ann.timeBasis).toBe('estimate');
   });
 });
 
 describe('Б-203: ДИ дохода по повторам и парная проверка «беднее»', () => {
-  const MONTH_H = 168 * 52 / 12; // окно = месяц: взято за окно = взято за месяц
+  const MONTH_H = 168 * 52 / 12; // the window = a month: taken per window = taken per month
   const NET: SandboxNet = {
     source: { lambda: 0.5, cv: 1, route: 'SELL' },
     departments: [
@@ -331,7 +331,7 @@ describe('Б-203: ДИ дохода по повторам и парная про
     expect(m.people.find((p) => p.id === 's')!.totalCi).toEqual({ lo: 1000, hi: 1000 });
     const role = m.roles[0]!;
     expect(role.sourceIncomeCi).toEqual(a.totalCi);
-    // роль 1000 против 1010…1012: разница −10, −11, −12 → ДИ −11 ± 2,48 — ниже нуля, «беднее» надёжно
+    // the role 1000 against 1010…1012: difference −10, −11, −12 → CI −11 ± 2.48 — below zero, "poorer" reliably
     expect(role.verdict).toBe('poorer');
     expect(role.gapCi!.hi).toBeLessThan(0);
     expect(role.gapSure).toBe(true);
@@ -343,11 +343,11 @@ describe('Б-203: ДИ дохода по повторам и парная про
   });
 
   it('Б-271: разница в пределах шума — вердикт «не различимо»: без L041 и рычагов, сказано, что нужно больше повторов', () => {
-    const net = withBonus(1.05); // 1010,5 против 1010…1012
+    const net = withBonus(1.05); // 1010.5 against 1010…1012
     const dep = departmentsFromReps(net, [r(10), r(11), r(12)], W);
     const m = motivationFromDepartments(net, dep)!;
     const role = m.roles[0]!;
-    expect(role.roleIncome!).toBeLessThan(role.sourceIncome!); // по среднему беднее
+    expect(role.roleIncome!).toBeLessThan(role.sourceIncome!); // poorer by the mean
     expect(role.gapSure).toBe(false);
     expect(role.verdict).toBe('indistinct');
     expect(role.levers).toEqual([]);
@@ -356,21 +356,21 @@ describe('Б-203: ДИ дохода по повторам и парная про
     expect(L).toContain('«Старший» и «Филиал»: по доходу не различимы — 1 011 ₾ против 1 011 ₾ [95% ДИ 1 009–1 013 ₾] в месяц (0 % по среднему); разница в пределах шума повторов — «беднее» не доказано, нужно больше повторов. Ожидание у роли');
     expect(L.includes('беднее «Филиал»')).toBe(false);
     expect(m.method.some((t) => t.endsWith('в пределах шума — «не различимо»'))).toBe(true);
-    // разница сверх шума (та же модель, надбавка 0) — прежний «беднее» с L041
+    // a difference beyond the noise (the same model, bonus 0) — the previous "poorer" with L041
     const sure = motivationFromDepartments(NET, departmentsFromReps(NET, [r(10), r(11), r(12)], W))!;
     expect(sure.roles[0]!.verdict).toBe('poorer');
     expect(motivationWarnings(sure).map((w) => w.code)).toEqual(['L041_ROLE_POORER']);
-    // один повтор — разницу не проверить (gapSure null): вердикт по среднему, как было
+    // one replication — the difference cannot be checked (gapSure null): the verdict is by the mean, as before
     const one = motivationFromDepartments(net, departmentsFromReps(net, [r(11)], W))!;
     expect([one.roles[0]!.gapSure, one.roles[0]!.verdict]).toEqual([null, 'poorer']);
   });
 
   it('Б-292: «не беднее» по среднему, но в пределах шума — тоже «не различимо» («не беднее» не доказано); без L041 и рычагов', () => {
-    const net = withBonus(1.15); // 1011,5 против 1010…1012: разница +1,5 / +0,5 / −0,5 — ДИ накрывает 0
+    const net = withBonus(1.15); // 1011.5 against 1010…1012: difference +1.5 / +0.5 / −0.5 — the CI covers 0
     const dep = departmentsFromReps(net, [r(10), r(11), r(12)], W);
     const m = motivationFromDepartments(net, dep)!;
     const role = m.roles[0]!;
-    expect(role.roleIncome!).toBeGreaterThan(role.sourceIncome!); // по среднему не беднее
+    expect(role.roleIncome!).toBeGreaterThan(role.sourceIncome!); // not poorer by the mean
     expect(role.gapSure).toBe(false);
     expect(role.verdict).toBe('indistinct');
     expect(role.levers).toEqual([]);
@@ -379,15 +379,15 @@ describe('Б-203: ДИ дохода по повторам и парная про
     expect(L).toContain('«Старший» и «Филиал»: по доходу не различимы — 1 012 ₾ против 1 011 ₾ [95% ДИ 1 009–1 013 ₾] в месяц (0 % по среднему); разница в пределах шума повторов — «не беднее» не доказано, нужно больше повторов. Ожидание у роли');
     expect(L.includes('не беднее «Филиал»')).toBe(false);
     expect(L.includes('вывод ненадёжен')).toBe(false);
-    // разница сверх шума в плюс (надбавка 2 %: 1020 против 1010…1012) — «не беднее», как было
+    // a positive difference beyond the noise (bonus 2 %: 1020 against 1010…1012) — "not poorer", as before
     const up = motivationFromDepartments(withBonus(2), departmentsFromReps(withBonus(2), [r(10), r(11), r(12)], W))!;
     expect([up.roles[0]!.gapSure, up.roles[0]!.verdict]).toEqual([true, 'ok']);
-    // доходы равны в КАЖДОМ повторе (ДИ разницы нулевой ширины в нуле) — не шум: «не беднее»
-    const eq = withBonus(0); // продаж нет ни в одном повторе: 1000 против 1000, 1000, 1000
+    // incomes are equal in EVERY replication (the CI of the difference has zero width at zero) — not noise: "not poorer"
+    const eq = withBonus(0); // no sales in any replication: 1000 against 1000, 1000, 1000
     const flat = motivationFromDepartments(eq, departmentsFromReps(eq, [r(0), r(0), r(0)], W))!;
     expect(flat.roles[0]!.gapCi).toEqual({ lo: 0, hi: 0 });
     expect(flat.roles[0]!.verdict).toBe('ok');
-    // один повтор — разницу не проверить (gapSure null): вердикт по среднему, как было
+    // one replication — the difference cannot be checked (gapSure null): the verdict is by the mean, as before
     const one = motivationFromDepartments(net, departmentsFromReps(net, [r(11)], W))!;
     expect([one.roles[0]!.gapSure, one.roles[0]!.verdict]).toEqual([null, 'ok']);
   });
@@ -412,7 +412,7 @@ describe('Б-203: ДИ дохода по повторам и парная про
   });
 
   it('Б-283: доход неотрицателен — низ ДИ дохода человека, роли и источника обрезан нулём; ДИ разницы — нет', () => {
-    // филиал: оклада нет, только сдельная — 0 и 10 продаж → 5 ± t·5, низ ушёл бы в −58,5
+    // the branch: no salary, only piece rate — 0 and 10 sales → 5 ± t·5, the lower bound would go to −58.5
     const net: SandboxNet = {
       ...NET,
       departments: [
@@ -430,12 +430,12 @@ describe('Б-203: ДИ дохода по повторам и парная про
     const senior = m.roles.find((x) => x.role === 'senior')!;
     expect(branch.roleIncomeCi!.lo).toBe(0);
     expect(senior.sourceIncomeCi!.lo).toBe(0);
-    // разница «роль − источник» может быть отрицательной — её ДИ не обрезается
+    // the difference "role − source" can be negative — its CI is not clipped
     expect(branch.gapCi!.lo).toBeLessThan(-1000);
     const L = sp(motivationLines(m, dep, (id) => id).join('\n'));
     expect(L).toContain('a («Филиал»): доход 5 ₾ [95% ДИ 0–69 ₾] в месяц');
     expect(/ДИ [-−]/.test(L)).toBe(false);
-    // num мотивации — по модулю, как в «Отделах» (собрано руками: отрицательное ≥ 100 — без дроби)
+    // the motivation number format is by absolute value, as in "Departments" (assembled by hand: a negative ≥ 100 — without a fraction)
     const hand = { ...m, roles: m.roles.map((x) => ({ ...x, entryLossPerWeek: -123.45 })) };
     expect(sp(motivationLines(hand, dep, (id) => id).join('\n'))).toContain('-123 заявко-ч ожидания на входе в неделю');
   });
@@ -448,7 +448,7 @@ describe('Б-283: низ ДИ неотрицательных величин «О
     costs: { ...CHAIN.costs!, waitPerHour: { '*': 10 } },
   };
   const res = (u: number) => [{ id: 'ann', utilization: u, served: 0, switches: 0, availableShare: 1, servedByStation: [] }];
-  /** повтор с двумя передачами a → b (ожидание 2 и 3) и пустой повтор */
+  /** a replication with two handoffs a → b (waits 2 and 3) and an empty replication */
   const busy = (): RunResult => rep([
     { id: 1, node: 'S1', arrival: 0, start: 0, end: 1 }, { id: 1, node: 'S2', arrival: 1, start: 3, end: 4 },
     { id: 2, node: 'S1', arrival: 10, start: 10, end: 11 }, { id: 2, node: 'S2', arrival: 11, start: 14, end: 15 },
@@ -494,8 +494,8 @@ describe('модель «как в прокате» (обезличена): вс
     expect(senior.openAtEnd!).toBeGreaterThan(0);
     const into = d.handoffs.find((h) => h.from === 'branch' && h.to === 'senior')!;
     expect(into.top).toBe(true);
-    expect(into.aheadOfNext).toBe(true); // ожидание у старшего — главный стык сверх шума
-    expect(into.money!.perWeek!).toBeCloseTo(into.entryWait * into.perWeek! * 2, 6); // одна цена «*» = 2
+    expect(into.aheadOfNext).toBe(true); // the wait at the senior is the main handoff beyond the noise
+    expect(into.money!.perWeek!).toBeCloseTo(into.entryWait * into.perWeek! * 2, 6); // one price "*" = 2
     expect(d.people.every((p) => p.timeBasis === 'log')).toBe(true);
     const r = doc.result!.motivation!.roles[0]!;
     expect(r.gapSure).toBe(true);
@@ -521,7 +521,7 @@ describe('Б-270: симптом мотивации засчитывается �
     resources: [{ id: 'a', skills: { SELL: 1 }, department: 'branch' }, { id: 's', skills: { DEP: 1 }, department: 'senior' }],
     costs: { unitsPerWeek: 168, currency: '₾' },
   });
-  /** повтор: ожидание у филиала wb, у старшего ws (одна заявка, один уход); присутствие старшего av */
+  /** a replication: the wait at the branch wb, at the senior ws (one job, one departure); the senior's presence av */
   const r = (wb: number, ws: number, av: number): RunResult => rep([
     { id: 1, node: 'SELL', arrival: 0, start: wb, end: wb + 1 },
     { id: 1, node: 'DEP', arrival: wb + 1, start: wb + 1 + ws, end: wb + 2 + ws },
@@ -540,7 +540,7 @@ describe('Б-270: симптом мотивации засчитывается �
   });
 
   it('самое долгое ожидание по среднему, но парная разница со следующим накрывает 0 — не засчитано, названо', () => {
-    // старший 3, 0, 3,3 против филиала 1, 1, 1: среднее 2,1 > 1, разница 2, −1, 2,3 — в пределах шума
+    // the senior 3, 0, 3.3 against the branch 1, 1, 1: mean 2.1 > 1, difference 2, −1, 2.3 — within the noise
     const n = net(1);
     const reps = [r(1, 3, 0.3), r(1, 0, 0.3), r(1, 3.3, 0.3)];
     const x = roleOf(n, reps);
@@ -551,20 +551,20 @@ describe('Б-270: симптом мотивации засчитывается �
     const L = sp(motivationLines(m, departmentsFromReps(n, reps, W100), (id) => id).join('\n'));
     expect(L).toContain('; симптомы: присутствие роли ниже нужного; в пределах шума повторов (не засчитано): у роли самое долгое ожидание среди отделов');
     expect(m.method.some((t) => t.includes('симптом засчитан только сверх шума повторов'))).toBe(true);
-    // разница в одну сторону и устойчивая (3 − 1 каждый раз) — засчитано
+    // a difference in one direction and stable (3 − 1 every time) — counted
     expect(roleOf(n, [r(1, 3, 0.3), r(1, 3, 0.3), r(1, 3, 0.3)]).symptoms).toEqual(['lowPresence', 'longestWait']);
-    // единственный отдел с ожиданием (у филиала 0) — сравнение с нулём
+    // the only department with waiting (the branch has 0) — a comparison with zero
     expect(roleOf(n, [r(0, 3, 0.3), r(0, 0, 0.3), r(0, 3.3, 0.3)]).noisySymptoms).toEqual(['longestWait']);
-    // ничья в каждом повторе (2 и 2) — разница 0, не «сверх шума»
+    // a tie in every replication (2 and 2) — difference 0, not "beyond the noise"
     expect(roleOf(n, [r(2, 2, 0.3), r(2, 2, 0.3), r(2, 2, 0.3)]).noisySymptoms).toEqual(['longestWait']);
   });
 
   it('сравнение — со СЛЕДУЮЩИМ по длине ожидания отделом, а не с любым; другого отдела нет — с нулём', () => {
-    // третий отдел без шагов (ожидание 0): против него старший 3, 2,6, 3 — сверх шума, а против филиала 1, 2,7, 1 — нет
+    // a third department without steps (wait 0): against it the senior 3, 2.6, 3 — beyond the noise, while against the branch 1, 2.7, 1 — not
     const three: SandboxNet = { ...net(1), departments: [...net(1).departments!, { id: 'hq', title: 'Офис' }] };
     const x = roleOf(three, [r(1, 3, 0.3), r(2.7, 2.6, 0.3), r(1, 3, 0.3)]);
     expect(x.noisySymptoms).toEqual(['longestWait']);
-    // отдел один (шаг продажи без отдела): 3, 0, 3,3 против нуля — в пределах шума
+    // one department (the sale step has no department): 3, 0, 3.3 against zero — within the noise
     const solo: SandboxNet = {
       ...net(1),
       departments: [{ id: 'senior', title: 'Старший', requires: { presence: 1 }, income: { base: 900 } }],
@@ -577,20 +577,20 @@ describe('Б-270: симптом мотивации засчитывается �
   });
 
   it('присутствие ниже порога по среднему, но верх ДИ выше — не засчитано', () => {
-    // требование 0,5: присутствие 0,1, 0,9, 0,35 → среднее 0,45, ДИ накрывает 0,5
+    // requirement 0.5: presence 0.1, 0.9, 0.35 → mean 0.45, the CI covers 0.5
     const x = roleOf(net(0.5), [r(0.1, 3, 0.1), r(0.1, 3.2, 0.9), r(0.1, 3.1, 0.35)]);
     expect(x.presence).toBeCloseTo(0.45, 12);
     expect(x.symptoms).toEqual(['longestWait']);
     expect(x.noisySymptoms).toEqual(['lowPresence']);
-    // постоянное присутствие (смены одинаковы во всех повторах) — ДИ нулевой, засчитано как по среднему
+    // constant presence (shifts are the same in all replications) — the CI is zero, counted as by the mean
     expect(roleOf(net(0.5), [r(0.1, 3, 0.45), r(0.1, 3.2, 0.45), r(0.1, 3.1, 0.45)]).symptoms).toEqual(['lowPresence', 'longestWait']);
   });
 
   it('гипотеза без дохода: симптом в пределах шума не в счёт — двух симптомов нет, гипотезы нет', () => {
     const n = net(1, false);
-    // присутствие 0,3 (ниже 50 %) сверх шума, ожидание — в пределах шума: один симптом из двух нужных
+    // presence 0.3 (below 50 %) beyond the noise, waiting — within the noise: one symptom of the two required
     expect(motivationFromDepartments(n, departmentsFromReps(n, [r(1, 3, 0.3), r(1, 0, 0.31), r(1, 3.3, 0.29)], W100))).toBeNull();
-    // ожидание устойчиво длиннее — два симптома, гипотеза есть
+    // waiting is stably longer — two symptoms, the hypothesis exists
     const ok = motivationFromDepartments(n, departmentsFromReps(n, [r(1, 3, 0.3), r(1, 3.1, 0.31), r(1, 3.2, 0.29)], W100))!;
     expect(ok.roles.map((x) => [x.role, x.verdict, x.symptoms])).toEqual([['senior', 'hypothesis', ['lowPresence', 'longestWait']]]);
   });

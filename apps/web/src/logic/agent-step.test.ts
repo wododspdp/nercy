@@ -1,13 +1,13 @@
 /**
- * U2-П3 — «поставить агента на шаг X» (`agent-step.ts`, `ops agent-step`). Известные ответы:
- *   • агент со скоростью 1, без долей, той же параллельности и формы — прогон БИТ-В-БИТ как у базы;
- *   • скорость k (+ свой cv) ≡ шаг с serviceMean / k (и этим cv), бит-в-бит;
- *   • эскалация p + передача t + людей n ≡ ручная сеть «шаг агента → p на шаг людей (время + t, n человек)», бит-в-бит;
- *   • потоки: проходов агента λ/(1 − q), людям p·λ/(1 − q) (±3 %); формула на заявку — точно;
- *   • ФОТ: люди шага сняты → 0; слот агента по ставке; людей на эскалациях n → n × ставка; agentCost = c × проходов;
- *   • кейсы клиника (регистратура пула), B2B (квалификация SDR), автосервис (приёмка): вариант собирается, отказы —
- *     словами (физический ресурс, согласование, не тот шаг), числа агента — метки «условно» / «замер» с вилкой;
- *   • база не меняется (тот же объект и то же содержимое).
+ * "Put an agent on step X" (`agent-step.ts`, `ops agent-step`). Known answers:
+ *   • an agent with speed 1, no shares, the same parallelism and shape — the run is BIT FOR BIT that of the base;
+ *   • speed k (+ its own cv) ≡ a step with serviceMean / k (and that cv), bit for bit;
+ *   • escalation p + handoff t + n people ≡ the manual network "agent step → p to the people step (time + t, n people)", bit for bit;
+ *   • flows: agent passes λ/(1 − q), to people p·λ/(1 − q) (±3 %); the per-job formula — exactly;
+ *   • payroll: the step's people removed → 0; the agent slot at its rate; n people on escalations → n × rate; agentCost = c × passes;
+ *   • the cases clinic (pool reception), B2B (SDR qualification), car service (intake): the variant is assembled, refusals are
+ *     in words (a physical resource, an approval, the wrong step), the agent's numbers are marked "assumed" / "measured" with a range;
+ *   • the base does not change (the same object and the same content).
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -34,7 +34,7 @@ const RUN = { seed: 7, warmup: 50, horizon: 4_000 };
 const run = (n: SandboxNet) => simulate(toNetworkCfg(n), RUN);
 const ok = (r: AgentStepVariant | string): AgentStepVariant => { if (typeof r === 'string') throw new Error(r); return r; };
 
-/** одна линия: шаг S со своими людьми (2 человека, ставка 3) → выход */
+/** one line: step S with its own people (2 people, rate 3) → exit */
 const line = (st: Partial<SandboxStation> = {}, lambda = 3): SandboxNet => ({
   source: { lambda, cv: 1 },
   stations: [{ id: 'S', label: 'Ответ клиенту', serviceMean: 0.5, serviceCv: 0.7, servers: 2, rate: 3, out: [{ to: SANDBOX_SINK, prob: 1 }], ...st }],
@@ -140,7 +140,7 @@ describe('агент на шаг: кейсы', () => {
     const reg = v.variant.stations.find((s) => s.id === 'REG')!;
     expect([reg.staffedBy, reg.servers, reg.serviceCv, reg.agent?.escalateTo]).toEqual([undefined, 2, 0.3, 'REG_people']);
     expect(v.variant.stations.find((s) => s.id === 'REG_people')!.serviceMean).toBeCloseTo(0.11, 12);
-    // метки: всё агентское — «условно», вилка — где задана
+    // marks: everything about the agent is "assumed", a range — where given
     expect(v.variant.params!['REG.agent.speed']!.tag).toBe('assumed');
     expect(v.variant.params!['REG.agent.escalateShare']!.tag).toBe('assumed');
     expect(v.numbers.every((x) => x.status === 'assumed')).toBe(true);
@@ -156,7 +156,7 @@ describe('агент на шаг: кейсы', () => {
     expect(kept.removedPeople).toEqual([]);
     expect(kept.variant.params!['QUAL.agent.speed']!.tag).toBe('measured');
     expect(kept.variant.params!['QUAL.agent.escalateShare']).toMatchObject({ tag: 'assumed', lo: 0.2, hi: 0.6 });
-    // эскалации к людям: у SDR навык на шаге людей
+    // escalations to people: the SDR has the skill on the people step
     expect(kept.variant.resources!.find((r) => r.id === 'sdr1')!.skills).toEqual({ QUAL_people: 1 });
   });
 
@@ -179,14 +179,14 @@ describe('агент на шаг: кейсы', () => {
     expect(why(line(), { step: 'S', speed: 2, shape: 'quantiles' })).toMatch(/по квантилям/);
     expect(why(line(), { step: 'S', speed: 2, ranges: { speed: [3, 1] } })).toMatch(/мин ≤ макс/);
     expect(why(line(), { step: 'S', speed: 2, escalateShare: 0.2, handoff: 0.1, people: 2 })).toBe('');
-    // ревью u2p3 п.2: заданное число вне своей вилки, вилка у числа, которого нет — отказ входа
+    // a given number outside its own range, a range for a number that is absent — the input is refused
     expect(agentStepVariant(line(), { step: 'S', speed: 2, ranges: { speed: [1, 3] } })).not.toBeTypeOf('string');
     expect(agentStepVariant(line(), { step: 'S', speed: 2, ranges: { speed: [3, 4] } })).toMatch(/вилка «speed» 3..4 не содержит заданного значения 2/);
     expect(agentStepVariant(line(), { step: 'S', speed: 2, ranges: { speed: [1, 1.5] } })).toMatch(/не содержит заданного значения 2/);
     expect(agentStepVariant(line(), { step: 'S', speed: 2, ranges: { reworkShare: [0.1, 0.3] } })).toMatch(/вилка «reworkShare» 0.1..0.3 не содержит заданного значения 0/);
     expect(agentStepVariant(line(), { step: 'S', speed: 2, ranges: { costPerCall: [1, 2] } })).toMatch(/вилка «costPerCall» у числа, которого в варианте нет/);
     expect(agentStepVariant(line(), { step: 'S', speed: 2, ranges: { handoff: [0, 1] } })).toMatch(/вилка «handoff» у числа, которого в варианте нет \(передача без эскалации\)/);
-    // агент уже стоит — второй раз нельзя
+    // the agent is already there — a second time is not allowed
     const twice = ok(agentStepVariant(line(), { step: 'S', speed: 2 })).variant;
     expect(why(twice, { step: 'S', speed: 2 })).toMatch(/агент уже стоит/);
     expect(agentStepVariant(clinic, { step: 'THER', speed: 2 })).toMatch(/физический ресурс/);
@@ -208,7 +208,7 @@ describe('агент на шаг: вердикт словами', () => {
     expect(agentStepVerdict({ verdict: 'worse', metric: T }, { verdict: 'worse' }, [])).toMatch(/^не ставить: агент хуже и по/);
     expect(agentStepVerdict({ verdict: 'better', metric: T }, { verdict: 'worse' }, [])).toMatch(/^размен: агент лучше по «P95», но прибыль ниже/);
     expect(agentStepVerdict({ verdict: 'worse', metric: T }, { verdict: 'better' }, [])).toMatch(/^размен: прибыль выше, но по «P95» хуже/);
-    // ревью u2p3 п.1: «не видно» ≠ «не нужен»; «не нужен» — только доказанно малый эффект по всем метрикам
+    // "not visible" ≠ "not needed"; "not needed" — only a provably small effect on all metrics
     expect(agentStepVerdict({ verdict: 'indistinguishable', metric: T }, { verdict: 'immaterial' }, [])).toMatch(/^не доказано ни «лучше», ни «хуже»: по «P95» разница не видна при этой точности \(не доказана\), по прибыли разница несущественна .* увеличьте --horizon или --R/);
     expect(agentStepVerdict({ verdict: 'indistinguishable', metric: T }, { verdict: 'indistinguishable' }, [])).toMatch(/^не доказано ни «лучше», ни «хуже»/);
     expect(agentStepVerdict({ verdict: 'immaterial', metric: T }, { verdict: 'immaterial' }, [])).toMatch(/^агент здесь не нужен: и по «P95», и по прибыли разница различима, но несущественна/);
@@ -252,8 +252,8 @@ describe('ops agent-step (CLI)', () => {
       expect(res.assumptions.some((x: string) => /ставки людей шага не заданы/.test(x))).toBe(true);
       expect(res.money).not.toBeNull();
       expect(res.time.rows).toHaveLength(2);
-      // ревью u2p3 п.4: конкретный исход (сид 5, R 3, горизонт 400): разница не видна ни в центре, ни на краях —
-      // регистратура не узкое место клиники; вердикт — «не доказано», а не «не нужен» (п.1)
+      // a specific outcome (seed 5, R 3, horizon 400): the difference is visible neither at the centre nor at the edges —
+      // reception is not the clinic's bottleneck; the verdict is "not proven", not "not needed"
       expect([res.time.rows[1].verdict, res.money.rows[1].verdict]).toEqual(['indistinguishable', 'indistinguishable']);
       expect(res.verdict).toMatch(/^не доказано ни «лучше», ни «хуже»:.*увеличьте --horizon или --R/);
       expect(res.edges.map((e: any) => [e.key, e.side, e.value, e.time, e.money])).toEqual([
@@ -261,7 +261,7 @@ describe('ops agent-step (CLI)', () => {
       expect(res.edgesNote).toBe('вердикт держится на краях всех вилок: доля проходов, переданных людям (эскалация) 0.1..0.5');
       expect(res.perRequest.selfShare).toBe(0.75);
       expect(r.log.some((s) => /вердикт — /.test(s))).toBe(true);
-      // сохранённый вариант читается и снова даёт отказ «агент уже стоит»
+      // the saved variant is read and again gives the refusal "the agent is already there"
       const saved = importSandbox(readFileSync(vOut, "utf8")).net;
       expect(saved.stations.find((s) => s.id === 'REG')!.agent?.speed).toBe(3);
       const again = await cli(['agent-step', vOut, '--step', 'REG', '--speed', '3']);
@@ -287,18 +287,18 @@ describe('ops agent-step (CLI)', () => {
       expect(res.edges.map((e: any) => [e.key, e.side, e.value, e.time, e.money])).toEqual([
         ['escalateShare', 'lo', 0.05, 'better', 'better'], ['escalateShare', 'hi', 0.6, 'worse', 'worse'],
         ['reworkShare', 'lo', 0, 'better', 'better'], ['reworkShare', 'hi', 0.9, 'refused', 'refused']]);
-      // несобираемый край — не смена вердикта и не «измерить первым»
+      // an edge that cannot be assembled is neither a verdict change nor "measure first"
       expect(res.edgesNote).toBe('вердикт меняется: доля проходов, переданных людям (эскалация) = 0.6 → время «хуже», деньги «хуже» — измерить первым: --escalate'
         + '; края не проверены: доля проходов с ошибкой агента → переделка = 0.9 (эскалация + переделка ≥ 100% — агент не решает ни одной заявки)');
-      // только несобираемый край у вилки — «держится на проверенных краях», а не «меняется»
+      // only the edge that cannot be assembled in the range — "holds on the checked edges", not "changes"
       const r2 = await cli(['agent-step', f, '--step', 'S', '--speed', '3', '--escalate', '0.2', '--cost', '0.5', '--range', 'rework=0..0.9', '--R', '5', '--seed', '5', '--warmup', '20', '--horizon', '1500']);
       expect(r2.doc.result.edgesNote).toMatch(/^вердикт держится на проверенных краях: доля проходов с ошибкой агента → переделка 0..0.9; края не проверены: .* = 0.9/);
-      // оба края единственной вилки не собираются (доля < 0 и сумма ≥ 100 %) — «не проверено», вердикт основной
+      // both edges of the only range cannot be assembled (share < 0 and sum ≥ 100 %) — "not checked", the verdict is the main one
       const r4 = await cli(['agent-step', f, '--step', 'S', '--speed', '3', '--escalate', '0.05', '--rework', '0.1', '--range', 'rework=-0.1..0.99', '--R', '3', '--seed', '5', '--warmup', '20', '--horizon', '300']);
       expect(r4.code, JSON.stringify(r4.doc.errors)).toBe(0);
       expect(r4.doc.result.edges.map((e: any) => e.time)).toEqual(['refused', 'refused']);
       expect(r4.doc.result.edgesNote).toMatch(/^не проверено: ни один край вилок не собирается; края не проверены: .* = -0.1 \(доля переделки — от 0 до 1/);
-      // число вне своей вилки — отказ входа
+      // a number outside its own range — the input is refused
       const r3 = await cli(['agent-step', f, '--step', 'S', '--speed', '3', '--range', 'speed=4..6', '--R', '3', '--horizon', '300']);
       expect([r3.code, r3.doc.status]).toEqual([1, 'refused']);
       expect(r3.doc.errors[0].text).toMatch(/вилка «speed» 4..6 не содержит заданного значения 3/);

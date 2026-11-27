@@ -1,7 +1,7 @@
 /**
- * Б2 шаг 2 (доли): метки и вилки у ДОЛЕЙ ПЕРЕХОДОВ — путь `S1.to.S2`. Доля читается и пишется, правка доли
- * перенормирует остальные выходы шага (Σ = 1, прежние пропорции), вилка доли идёт в плечи торнадо и в перебор,
- * «замер» доли не калибруется, удалённое ребро снимает метку, правка доли после замера — «условно».
+ * Marks and ranges on TRANSITION SHARES — the path `S1.to.S2`. A share is read and written, editing a share
+ * renormalizes the other outputs of the step (Σ = 1, the previous proportions), the range of a share goes into the tornado arms and the enumeration,
+ * a "measured" share is not calibrated, a deleted edge removes the mark, editing a share after a measurement makes it "assumed".
  */
 import { describe, it, expect } from 'vitest';
 import { edgeMarkProblems,
@@ -13,7 +13,7 @@ import { freeParams } from './calibration.js';
 import { exportSandbox, importSandbox, removeStation, SANDBOX_SINK, type SandboxNet } from './sandbox.js';
 import { opsRunScene } from '../cli/ops-run.js';
 
-// S1: вперёд 0.7, переделка на месте 0.2, отказ (выход) 0.1 — доли асимметричны, пропорции видны
+// S1: forward 0.7, rework in place 0.2, refusal (exit) 0.1 — the shares are asymmetric, the proportions are visible
 const net = (params?: SandboxNet['params']): SandboxNet => ({
   source: { lambda: 0.5, cv: 1, route: 'S1' },
   stations: [
@@ -34,7 +34,7 @@ describe('Б2: путь доли перехода', () => {
     expect(paramValue(net(), 'S9.to.S2')).toBeUndefined();
     expect(paramValue(net(), 'source.to.S1')).toBeUndefined();
     expect(paramValue(net(), 'S1.go.S2')).toBeUndefined();
-    // числа шага по-прежнему читаются
+    // the step's numbers are still readable
     expect(paramValue(net(), 'S1.serviceMean')).toBe(0.5);
   });
 
@@ -45,10 +45,10 @@ describe('Б2: путь доли перехода', () => {
     expect(sum(n)).toBeCloseTo(1, 12);
     expect(fwd! / sink!).toBeCloseTo(7, 12);
     expect(fwd).toBeCloseTo(0.7 * 0.7 / 0.8, 12);
-    // чужие шаги и исходная сеть не тронуты
+    // foreign steps and the original network are untouched
     expect(outOf(n, 'S2')).toEqual(outOf(net(), 'S2'));
     expect(outOf(net()).map((e) => e.prob)).toEqual([0.7, 0.2, 0.1]);
-    // доля 1 — остальные в ноль; 0 — её доля ушла остальным
+    // share 1 — the rest go to zero; 0 — its share went to the rest
     expect(outOf(withParam(net(), 'S1.to.S2', 1)).map((e) => e.prob)).toEqual([1, 0, 0]);
     const z = withParam(net(), 'S1.to.S2', 0);
     expect(outOf(z).map((e) => e.prob)[1]).toBeCloseTo(2 / 3, 12);
@@ -62,11 +62,11 @@ describe('Б2: путь доли перехода', () => {
     const cls: SandboxNet = { ...net(), stations: net().stations.map((s) => (s.id === 'S1' ? { ...s, out: s.out.map((e, i) => (i === 0 ? { ...e, probByClass: { R: 1 } } : e)) } : s)) };
     expect(() => withParam(cls, 'S1.to.S2', 0.5)).toThrow(/доли по типам заявок/);
     expect(() => withParam(net(), 'S1.to.S9', 0.5)).toThrow(/перехода S1 → S9 нет/);
-    // каждый вид «особой» доли — отказ (метка пути, закрытое классу ребро)
+    // every kind of "special" share is a refusal (a path mark, an edge closed to a class)
     const patch = (p: Record<string, unknown>): SandboxNet => ({ ...net(), stations: net().stations.map((s) => (s.id === 'S1' ? { ...s, out: s.out.map((e, i) => (i === 2 ? { ...e, ...p } : e)) } : s)) });
     expect(() => withParam(patch({ probByTag: { x: 0.5 } }), 'S1.to.S2', 0.5)).toThrow(/доли по типам заявок/);
     expect(() => withParam(patch({ classes: ['A'] }), 'S1.to.S2', 0.5)).toThrow(/доли по типам заявок/);
-    // доля 1 при нулевых соседях — можно (соседи остаются 0, не NaN)
+    // share 1 with zero neighbours — allowed (the neighbours stay 0, not NaN)
     const zero: SandboxNet = { ...net(), stations: net().stations.map((s) => (s.id === 'S1' ? { ...s, out: [{ to: 'S2', prob: 1 }, { to: SANDBOX_SINK, prob: 0 }] } : s)) };
     expect(outOf(withParam(zero, 'S1.to.S2', 1)).map((e) => e.prob)).toEqual([1, 0]);
   });
@@ -84,13 +84,13 @@ describe('Б2: метка доли', () => {
   it('битая доля и битый путь отклоняются с причиной', () => {
     expect(() => setMark(net(), 'S1.to.S1', { tag: 'assumed', lo: 0.1, hi: 1.5 })).toThrow(/1\.5 — нужно число от 0 до 1/);
     expect(() => setMark(net(), 'S1.to.S1', { tag: 'assumed', lo: -0.1, hi: 0.5 })).toThrow(/-0\.1 — нужно число от 0 до 1/);
-    // граница 0 и 1 — годны (у τ 0 — нет)
+    // the bounds 0 and 1 are valid (for τ, 0 is not)
     expect(setMark(net(), 'S1.to.S1', { tag: 'assumed', lo: 0, hi: 1 }).params!['S1.to.S1']).toMatchObject({ lo: 0, hi: 1 });
     expect(() => setMark(net(), 'S1.serviceMean', { tag: 'assumed', lo: 0, hi: 1 })).toThrow(/> 0/);
     expect(() => setMark(net(), 'S1.go.S2', { tag: 'assumed' })).toThrow(/долю перехода/);
     expect(() => setMark(net(), 'source.to.S1', { tag: 'assumed' })).toThrow(/пометить можно/);
     expect(() => setMark(net(), 'S1.to.S9', { tag: 'assumed' })).toThrow(/перехода S1 → S9 нет — не сохраняю/);
-    // два ребра в одну цель (разные классы) — путь не называет одно из них
+    // two edges into one target (different classes) — the path does not name one of them
     const dup: SandboxNet = { ...net(), stations: net().stations.map((s) => (s.id === 'S1' ? { ...s, out: [{ to: 'S2', prob: 0.4, classes: ['A'] }, { to: 'S2', prob: 0.3, classes: ['B'] }, ...s.out.slice(1)] } : s)) };
     expect(() => setMark(dup, 'S1.to.S2', { tag: 'assumed' })).toThrow(/ведут 2 ребра/);
     expect(paramValue(dup, 'S1.to.S2')).toBeUndefined();
@@ -109,13 +109,13 @@ describe('Б2: метка доли', () => {
     const n = setMark(setMark(net(), 'S1.to.SINK', { tag: 'assumed' }), 'S1.to.S2', { tag: 'assumed' });
     const noSink: SandboxNet = { ...n, stations: n.stations.map((s) => (s.id === 'S1' ? { ...s, out: [{ to: 'S2', prob: 0.8 }, { to: 'S1', prob: 0.2 }] } : s)) };
     expect(Object.keys(pruneMarks(noSink).params!)).toEqual(['S1.to.S2']);
-    // реальный редьюсер удаления шага: S1 → S2 склеивается в S1 → SINK — ребра S1 → S2 больше нет
+    // the real step-removal reducer: S1 → S2 is merged into S1 → SINK — the edge S1 → S2 no longer exists
     const m = setMark(setMark(net(), 'S1.to.S2', { tag: 'assumed' }), 'S2.to.SINK', { tag: 'assumed' });
     const gone = removeStation(m, 'S2');
     expect(gone.stations.map((s) => s.id)).toEqual(['S1']);
     expect(gone.params).toBeUndefined();
-    // аудит a19dd77: второе ребро в ту же цель (временно) — переход жив, метка остаётся; неоднозначность называет
-    // edgeMarkProblems (импорт), хозяина метки решает стор
+    // a second edge into the same target (temporarily) — the transition is alive, the mark stays; the ambiguity is named by
+    // edgeMarkProblems (import), the mark's owner is decided by the store
     const dup: SandboxNet = { ...n, stations: n.stations.map((s) => (s.id === 'S1' ? { ...s, out: [...s.out, { to: SANDBOX_SINK, prob: 0, classes: ['A'] }] } : s)) };
     expect(Object.keys(pruneMarks(dup).params!).sort()).toEqual(['S1.to.S2', 'S1.to.SINK']);
     expect(edgeMarkProblems(dup).map((x) => x.path)).toContain('S1.to.SINK');
@@ -125,12 +125,12 @@ describe('Б2: метка доли', () => {
     const n = setMark(net(), 'S1.to.S2', { tag: 'measured', source: 'выгрузка CRM' });
     expect(n.params!['S1.to.S2']!.at).toBe(0.7);
     expect(tagOf(n, 'S1.to.S2')).toBe('measured');
-    // та же доля, переписанная тем же числом (шум перенормировки) — всё ещё замер
+    // the same share rewritten with the same number (renormalization noise) — still measured
     expect(tagOf(withParam(n, 'S1.to.S2', 0.7), 'S1.to.S2')).toBe('measured');
     const edited = withParam(n, 'S1.to.S2', 0.6);
     expect(tagOf(edited, 'S1.to.S2')).toBe('assumed');
     expect(originOf(edited, 'S1.to.S2').staleNote).toMatch(/было 0\.7, стало 0\.6/);
-    // правка СОСЕДНЕЙ доли перенормирует эту — число уже не то, что меряли
+    // editing a NEIGHBOURING share renormalizes this one — the number is no longer what was measured
     expect(tagOf(withParam(n, 'S1.to.S1', 0.4), 'S1.to.S2')).toBe('assumed');
   });
 
@@ -140,7 +140,7 @@ describe('Б2: метка доли', () => {
     expect(sameMarkedNumber('S1.serviceCv', 0, 5e-7)).toBe(false);
     expect(sameMarkedNumber('S1.to.S2', 0.3, 0.30001)).toBe(true);
     expect(sameMarkedNumber('S1.to.S2', 0.3, 0.31)).toBe(false);
-    // ребро в шаг с id «servers» — доля, а не люди (целые сравниваются точно)
+    // an edge into a step with the id "servers" is a share, not people (integers are compared exactly)
     expect(sameMarkedNumber('S1.to.servers', 0.3, 0.30001)).toBe(true);
   });
 
@@ -171,7 +171,7 @@ describe('Б2: доля в торнадо, переборе и калибров�
     expect(e.range).toEqual({ lo: 0.05, hi: 0.5, tag: 'interview' });
     expect(e.relDown).toBeCloseTo(0.05 / 0.2 - 1, 9);
     expect(e.relUp).toBeCloseTo(0.5 / 0.2 - 1, 9);
-    // больше переделки — дольше в системе
+    // more rework — longer in the system
     expect(e.yUp).toBeGreaterThan(e.yDown * 1.2);
   });
 
@@ -208,7 +208,7 @@ describe('Б2: доля в торнадо, переборе и калибров�
     const both = net({ 'S1.to.S1': { tag: 'assumed', lo: 0.1, hi: 0.4 }, 'S1.to.SINK': { tag: 'interview', lo: 0.05, hi: 0.2 } });
     expect(freeParams(both, two).map((p) => p.path)).toEqual(['S1.to.S1']);
     expect(two.join('\n')).toMatch(/S1\.to\.SINK: у шага S1 уже подгоняется другая доля/);
-    // доля к шагу с id «servers» — не люди: вилка 0.1…0.4 не сжимается до целых
+    // a share into a step with the id "servers" is not people: the range 0.1…0.4 is not squeezed to integers
     const srv: SandboxNet = {
       source: { lambda: 0.5, cv: 1, route: 'S1' },
       stations: [
@@ -218,7 +218,7 @@ describe('Б2: доля в торнадо, переборе и калибров�
       params: { 'S1.to.servers': { tag: 'assumed', lo: 0.1, hi: 0.4 } },
     };
     expect(freeParams(srv).map((p) => [p.path, p.lo, p.hi])).toEqual([['S1.to.servers', 0.1, 0.4]]);
-    // долю с метками пути у выходов подгонять нельзя — сказано
+    // a share with path marks on the outputs cannot be fitted — this is said
     const tagged: string[] = [];
     const t = net({ 'S1.to.S1': { tag: 'assumed', lo: 0.1, hi: 0.4 } });
     t.stations[0]!.out[0] = { ...t.stations[0]!.out[0]!, probByTag: { x: 1 } };

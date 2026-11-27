@@ -1,12 +1,12 @@
 /**
- * П2 шаг 2.2 — время шага от времени суток (`servicePace`).
+ * Step time depending on the time of day (`servicePace`).
  *
- * Известные ответы (принцип 4):
- *   • темп 1 круглые сутки — прогон бит-в-бит тот же, что без поля (x·1 === x, ГСЧ не тянется);
- *   • темп f круглые сутки при ровном времени (cv = 0) — бит-в-бит то же, что serviceMean·f (0,1·2 === 0,2 в IEEE);
- *   • при почти пустой системе время в системе ≈ средний темп, взвешенный приходами: ступени 1 и 2 по 12 ч при ровном
- *     потоке → 0,1·1,5 = 0,15.
- * Возобновлённая после вытеснения заявка второй раз не умножается — замок в ядре (preemption) остаётся зелёным.
+ * Known answers:
+ *   • pace 1 around the clock — the run is bit for bit the same as without the field (x·1 === x, the RNG is not drawn);
+ *   • pace f around the clock at a constant time (cv = 0) — bit for bit the same as serviceMean·f (0.1·2 === 0.2 in IEEE);
+ *   • in an almost empty system the time in the system ≈ the mean pace weighted by arrivals: steps 1 and 2 of 12 h each at a steady
+ *     flow → 0.1·1.5 = 0.15.
+ * A job resumed after preemption is not multiplied a second time — the core lock (preemption) stays green.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, paceAt } from '@ops/core';
@@ -40,7 +40,7 @@ describe('П2.2: темп шага по времени суток', () => {
       const lead = simulate(toNetworkCfg(n), { seed, warmup: 100, horizon: 400_000 }).leadMean;
       expect(Math.abs(lead - 0.15) / 0.15, `lead ${lead.toFixed(4)}`).toBeLessThan(0.03);
     }
-    // контроль: та же сеть без темпа — 0,1 (замок видит разницу, а не шум)
+    // control: the same network without the pace — 0.1 (the lock sees the difference, not noise)
     const flat = simulate(toNetworkCfg(one({ serviceCv: 0, shape: undefined }, 0.05)), { seed: 3, warmup: 100, horizon: 400_000 }).leadMean;
     expect(Math.abs(flat - 0.1) / 0.1).toBeLessThan(0.03);
   }, 120_000);

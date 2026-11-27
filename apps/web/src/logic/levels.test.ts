@@ -1,4 +1,4 @@
-/** Фаза 6: уровни — развёрнутая карта даёт тот же прогон, что плоская ручная. */
+/** Levels — the expanded map gives the same run as the flat hand-made one. */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
 import { SANDBOX_SINK, toNetworkCfg, validateSandbox, type SandboxNet } from './sandbox.js';
@@ -7,7 +7,7 @@ import { flattenLevels, LEVEL_OUT, APQC_ATTRIBUTION, type LeveledNet } from './l
 const st = (id: string, mean: number, out: Array<{ to: string; prob: number }>, servers = 1) =>
   ({ id, serviceMean: mean, serviceCv: 1, servers, out });
 
-/** Приём → [Обработка = проверка → (сборка | доработка→сборка)] → Выдача */
+/** Intake → [Processing = check → (assembly | rework→assembly)] → Handover */
 const leveled: LeveledNet = {
   source: { lambda: 0.5, cv: 1, route: 'Приём' },
   stations: [
@@ -25,7 +25,7 @@ const leveled: LeveledNet = {
         st('сборка', 0.6, [{ to: LEVEL_OUT, prob: 1 }], 2),
       ],
       subnets: {
-        // уровнем ниже: сборка = комплектация → упаковка
+        // one level down: assembly = picking → packing
         сборка: {
           entry: 'комплектация',
           stations: [
@@ -38,7 +38,7 @@ const leveled: LeveledNet = {
   },
 };
 
-/** То же руками, плоско. */
+/** The same by hand, flat. */
 const flatByHand: SandboxNet = {
   source: { lambda: 0.5, cv: 1, route: 'Приём' },
   stations: [
@@ -55,7 +55,7 @@ describe('Ф6: уровни', () => {
   it('развёрнутая двухуровневая карта = плоская ручная: граф и прогон DES бит-в-бит', () => {
     const flat = flattenLevels(leveled);
     const norm = (n: SandboxNet) => n.stations.map((s) => ({ id: s.id, m: s.serviceMean, out: s.out.map((e) => [e.to, e.prob]) }));
-    // сборка на 2 приборах развёрнута в свои шаги (приборы у шагов свои — как в ручной)
+    // the assembly on 2 servers is expanded into its own steps (the steps have their own servers — as in the hand-made one)
     expect(norm(flat)).toEqual(norm(flatByHand));
     expect(validateSandbox(flat).filter((i) => i.severity === 'error')).toEqual([]);
     const run = (n: SandboxNet) => simulate(toNetworkCfg(n), { seed: 9, warmup: 50, horizon: 1500 });
@@ -107,7 +107,7 @@ describe('Ф6: уровни', () => {
       .toThrow(/выходит в @out частью потока/);
     const ok = flattenLevels(base({ entry: 'x', stations: [st('x', 1, [{ to: 'y', prob: 1 }]), st('y', 1, [{ to: LEVEL_OUT, prob: 1 }])] }));
     expect(ok.stations.find((s) => s.id === 'P/y')!.out).toEqual(parentOut);
-    // @out только для «a», выход родителя только для «b» — пути нет вовсе (не ребро «ни для кого»)
+    // @out only for "a", the parent's output only for "b" — there is no path at all (not an edge "for nobody")
     const none = flattenLevels(base({ entry: 'x', stations: [st('x', 1, [{ to: LEVEL_OUT, prob: 1, classes: ['a'] } as never])] }));
     expect(none.stations.find((s) => s.id === 'P/x')!.out).toEqual([{ to: 'A', prob: 0.5, classes: ['a'] }]);
   });
