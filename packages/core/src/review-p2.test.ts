@@ -1,7 +1,7 @@
 /**
- * Ревью ядра П2 (свежий агент-опровергатель, 22.11.2026) — замки на подтверждённые находки взаимодействия фич,
- * написанных независимо от fc7e24a (темп 2.2, календарь/доработка 2.3, перезапуск 2.4, ресурсы 2.5–2.6).
- * Каждый тест краснеет на коде до починки (репро ревьюера).
+ * Regression tests for confirmed interactions between features written independently of each other
+ * (pace, calendar/finishing the queue, restart on preemption, shared assets).
+ * Every test fails on the code before the corresponding fix.
  */
 import { describe, it, expect } from 'vitest';
 import { isDeepStrictEqual } from 'node:util';
@@ -50,8 +50,8 @@ describe('ревью П2: взаимодействия фич ядра', () => {
   });
 
   it('«доработать очередь» + узкий кабинет: свободный, но без кабинета сверхурочный уходит (freeOwn, не freeServers)', () => {
-    // 2 человека, кабинет на одного: после разбора очереди второй (без кабинета) не должен «сидеть» до утра.
-    // Замер на починке: serversMean 1,3997; до починки (по freeServers) — 1,4448. Порог посередине.
+    // 2 people, a room for one: after the queue is cleared the second (without a room) must not "sit" until morning.
+    // Measured with the fix: serversMean 1.3997; before the fix (by freeServers) — 1.4448. The threshold is in between.
     const net = {
       nodes: [
         { id: 'SRC', kind: 'source', interarrival: EXP(1 / 1.2), route: 'S' },
@@ -80,7 +80,7 @@ describe('ревью П2: взаимодействия фич ядра', () => {
   });
 
   it('Б-2.3/5 (решение владельца 22.11.2026): обед соблюдается и при «доработать очередь» — стартов в обед нет', () => {
-    // смена 8–20, обед 12–13 (людей 0), λ = 1,8 при двух по 1 ч — очередь к обеду есть всегда
+    // shift 8–20, lunch 12–13 (0 people), λ = 1.8 with two at 1 h each — there is always a queue by lunch
     const net = (finishQueue: boolean): NetworkCfg => ({
       nodes: [
         { id: 'SRC', kind: 'source', interarrival: EXP(1 / 1.8), route: 'S' },
@@ -97,7 +97,7 @@ describe('ревью П2: взаимодействия фич ядра', () => {
     const r = simulate(net(true), run);
     expect(lunchStarts(r)).toBe(0);
     expect(lunchStarts(simulate(net(false), run))).toBe(0);
-    // а конец смены «доработать очередь» по-прежнему продлевает: после 20:00 старты есть
+    // while the end of the shift is still extended by "finish the queue": there are starts after 20:00
     expect(r.eventLog!.filter((e) => e.node === 'S' && (e.start % 24) >= 20).length).toBeGreaterThan(0);
   });
 

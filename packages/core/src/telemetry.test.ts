@@ -3,11 +3,11 @@ import { simulate, type NetworkCfg, type RunResult, type SeriesPoint } from './s
 import { tandemNet, mm1Net } from './builders.js';
 
 /**
- * Ф21 — телеметрия движка (риск-гейт).
+ * Engine telemetry.
  *
- * Главный инвариант: серии — это НАБЛЮДЕНИЕ. При одном seed прогон с телеметрией и
- * без обязан давать побитово равные агрегаты, иначе сломан детерминизм, на котором
- * стоит весь набор тестов проекта.
+ * The main invariant: series are OBSERVATION. For the same seed a run with telemetry and one
+ * without must give bitwise-equal aggregates; otherwise the determinism that the project's
+ * whole test suite rests on is broken.
  */
 
 const net20 = (): NetworkCfg =>
@@ -16,7 +16,7 @@ const net20 = (): NetworkCfg =>
     Array.from({ length: 4 }, () => ({ kind: 'lognormal' as const, mean: 0.8, cv: 0.5 })),
   );
 
-/** Всё, кроме самого ряда: то, что обязано совпасть побитово. */
+/** Everything except the series itself: what must match bitwise. */
 function withoutSeries(r: RunResult): Omit<RunResult, 'series'> {
   const { series: _series, ...rest } = r;
   return rest;
@@ -46,8 +46,8 @@ describe('Ф21: телеметрия не меняет физику (БЛОКИ�
 
 describe('Ф21 (ревью): вырожденный bucket отбивается, а не вешает прогон', () => {
   it('bucket меньше разрешения времени — ошибка, а не вечный цикл', () => {
-    // ревью-1 (HIGH): bucket=1e-14 на окне [1000,1010] крутил синхронный цикл вечно —
-    // 208 с CPU и рост; testTimeout такой цикл не прерывает
+    // bucket=1e-14 on the window [1000,1010] spun a synchronous loop forever —
+    // 208 s of CPU and growing; testTimeout does not interrupt such a loop
     expect(() =>
       simulate(net20(), { seed: 1, warmup: 1_000, horizon: 1_010, telemetry: { bucket: 1e-14 } }),
     ).toThrow(/разрешения времени/);
@@ -60,7 +60,7 @@ describe('Ф21 (ревью): вырожденный bucket отбивается,
   });
 
   it('слишком мелкий bucket отбивается по потолку точек, а не съедает память', () => {
-    // 8 000 000 точек на окне конструктора — ~880 МБ JSON за секунду
+    // 8 000 000 points on a typical window — ~880 MB of JSON in a second
     expect(() =>
       simulate(net20(), { seed: 1, warmup: 0, horizon: 8_000, telemetry: { bucket: 0.001 } }),
     ).toThrow(/потолок/);
@@ -68,39 +68,39 @@ describe('Ф21 (ревью): вырожденный bucket отбивается,
 });
 
 describe('Ф21 (ревью): многосерверные узлы и события на самом горизонте', () => {
-  /** c=5, детерминированные времена: события ложатся ровно на границы. */
+  /** c=5, deterministic times: events land exactly on the boundaries. */
   const multi: NetworkCfg = {
     nodes: [
       { id: 'SRC', kind: 'source', interarrival: { kind: 'deterministic', mean: 1 }, route: 'A' },
-      // λ=1, τ=4, c=5 → ρ=0.8: узел реально загружен, а времена ложатся на целые точки
+      // λ=1, τ=4, c=5 → ρ=0.8: the node is really loaded, and times land on integer points
       { id: 'A', kind: 'station', servers: 5, service: { kind: 'deterministic', mean: 4 }, out: [{ to: 'SINK', prob: 1 }] },
       { id: 'SINK', kind: 'sink' },
     ],
   };
 
   it('busy/c сходится с rho при c>1 (мутант «делить на servers» больше не проходит)', () => {
-    // раньше тест делил на литерал 1 «c=1 в тандеме» — любая ошибка, пропорциональная
-    // числу серверов, была невидима
+    // the test used to divide by the literal 1 ("c=1 in the tandem") — any error proportional
+    // to the number of servers was invisible
     const r = simulate(multi, { seed: 3, warmup: 0, horizon: 600, telemetry: { bucket: 25 } });
     const pts = r.series!.filter((p) => p.node === 'A');
     const tot = pts.reduce((a, p) => a + p.dt, 0);
     const busyAvg = pts.reduce((a, p) => a + p.busy * p.dt, 0) / tot;
     expect(busyAvg / 5).toBeCloseTo(r.stations[0]!.rho, 9);
-    expect(r.stations[0]!.rho).toBeGreaterThan(0.5); // узел действительно загружен
+    expect(r.stations[0]!.rho).toBeGreaterThan(0.5); // the node is indeed loaded
   });
 
   it('события ровно в момент горизонта не исчезают из ряда', () => {
-    // ревью-7: при c=5 терялось 5 завершений — ровно по одному на сервер
+    // with c=5, 5 completions used to be lost — exactly one per server
     const r = simulate(multi, { seed: 3, warmup: 0, horizon: 505, telemetry: { bucket: 5 } });
     const pts = r.series!.filter((p) => p.node === 'A');
     const sumDep = pts.reduce((a, p) => a + p.departures, 0);
     const sumArr = pts.reduce((a, p) => a + p.arrivals, 0);
-    expect(sumDep).toBe(r.departures); // всё, что ушло в SINK, есть в ряду
+    expect(sumDep).toBe(r.departures); // everything that went to SINK is in the series
     expect(sumArr).toBe(r.arrivals);
   });
 
   it('departures ряда = уходам, а не завершениям обслуживания при блокировке', () => {
-    // ревью-13: заблокированная сущность узел ещё не покинула
+    // a blocked entity has not left the node yet
     const blocked: NetworkCfg = {
       nodes: [
         { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 1 }, route: 'A' },
@@ -112,8 +112,8 @@ describe('Ф21 (ревью): многосерверные узлы и событ
     const r = simulate(blocked, { seed: 11, warmup: 500, horizon: 20_000, telemetry: { bucket: 100 } });
     const sum = (node: string, pick: (p: SeriesPoint) => number): number =>
       r.series!.filter((p) => p.node === node).reduce((a, p) => a + pick(p), 0);
-    expect(r.stations.find((s) => s.id === 'A')!.blockedShare).toBeGreaterThan(0.1); // блокировка реально есть
-    // уходы A == приходы B: поток между узлами не расходится ни на одну сущность
+    expect(r.stations.find((s) => s.id === 'A')!.blockedShare).toBeGreaterThan(0.1); // blocking really occurs
+    // departures of A == arrivals of B: the flow between nodes does not differ by a single entity
     expect(sum('A', (p) => p.departures)).toBe(sum('B', (p) => p.arrivals));
   });
 });
@@ -123,7 +123,7 @@ describe('Ф21: ряд сходится с агрегатами — Литтл �
   const r = simulate(net20(), cfg);
 
   const forNode = (id: string): SeriesPoint[] => r.series!.filter((p) => p.node === id);
-  /** Взвешенное по длительности бакета среднее — точное среднее по окну. */
+  /** Average weighted by bucket duration — the exact window mean. */
   const timeAvg = (pts: SeriesPoint[], pick: (p: SeriesPoint) => number): number => {
     const tot = pts.reduce((a, p) => a + p.dt, 0);
     return pts.reduce((a, p) => a + pick(p) * p.dt, 0) / tot;
@@ -139,15 +139,15 @@ describe('Ф21: ряд сходится с агрегатами — Литтл �
 
   it('среднее busy / c = агрегатное rho', () => {
     for (const st of r.stations) {
-      expect(timeAvg(forNode(st.id), (p) => p.busy) / 1).toBeCloseTo(st.rho, 9); // c=1 в тандеме
+      expect(timeAvg(forNode(st.id), (p) => p.busy) / 1).toBeCloseTo(st.rho, 9); // c=1 in the tandem
     }
   });
 
   it('сумма departures по ряду = числу обслуживаний узла за окно', () => {
     for (const st of r.stations) {
       const sum = forNode(st.id).reduce((a, p) => a + p.departures, 0);
-      // served считает НАЧАТЫЕ обслуживания, departures ряда — завершённые: расходятся
-      // ровно на те, что были в работе на момент горизонта (по одному на сервер)
+      // served counts STARTED services, the series' departures count completed ones: they differ
+      // by exactly those in progress at the horizon (one per server)
       expect(sum).toBeGreaterThan(0);
       expect(st.served - sum).toBeGreaterThanOrEqual(0);
       expect(st.served - sum).toBeLessThanOrEqual(1);
@@ -156,7 +156,7 @@ describe('Ф21: ряд сходится с агрегатами — Литтл �
 
   it('окно покрыто бакетами без дыр и без нахлёста', () => {
     const pts = forNode(r.stations[0]!.id);
-    expect(pts[0]!.t).toBe(1_000); // ряд начинается на warmup, а не в нуле
+    expect(pts[0]!.t).toBe(1_000); // the series starts at warmup, not at zero
     expect(pts.reduce((a, p) => a + p.dt, 0)).toBeCloseTo(r.windowLen, 9);
     for (let i = 1; i < pts.length; i++) {
       expect(pts[i]!.t).toBeCloseTo(pts[i - 1]!.t + pts[i - 1]!.dt, 9);
@@ -164,7 +164,7 @@ describe('Ф21: ряд сходится с агрегатами — Литтл �
   });
 
   it('хвост окна короче бакета не теряется', () => {
-    // 60000 − 1000 = 59000 не делится на 900 нацело: последний бакет обязан быть короче
+    // 60000 − 1000 = 59000 is not a multiple of 900: the last bucket must be shorter
     const rr = simulate(net20(), { seed: 5, warmup: 1_000, horizon: 60_000, telemetry: { bucket: 900 } });
     const pts = rr.series!.filter((p) => p.node === rr.stations[0]!.id);
     const last = pts[pts.length - 1]!;
@@ -174,7 +174,7 @@ describe('Ф21: ряд сходится с агрегатами — Литтл �
   });
 
   it('ряд видит затор там же, где его называют агрегаты', () => {
-    // узкое место — станция с наибольшей загрузкой; в ряду у неё же максимум средней очереди
+    // the bottleneck is the station with the highest load; in the series it also has the maximum mean queue
     const worstByAggregate = [...r.stations].sort((a, b) => b.Lq - a.Lq)[0]!.id;
     const bySeries = r.stations
       .map((st) => ({ id: st.id, q: timeAvg(forNode(st.id), (p) => p.qLen) }))

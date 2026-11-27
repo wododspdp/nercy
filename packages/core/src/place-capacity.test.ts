@@ -1,9 +1,9 @@
 /**
- * Фаза 8: место с вместимостью («ячейка забита») — режим дороги `capacity`.
- * DoD: «при заполнении — блокировка/отказ ровно по вместимости». Всё
- * детерминировано; ожидания посчитаны руками (соглашение о равном времени —
- * события одного момента в порядке постановки: груз, заведённый раньше, уходит
- * раньше, чем новый пытается войти).
+ * A place with a capacity ("the cell is full") — the transit `capacity` mode.
+ * Acceptance: "when full — blocking/refusal exactly at capacity". Everything is
+ * deterministic; expectations are computed by hand (equal-time convention —
+ * events of the same instant run in scheduling order: a load scheduled earlier
+ * leaves before a new one tries to enter).
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg } from './sim.js';
@@ -18,11 +18,11 @@ describe('Ф8: место с вместимостью', () => {
       ],
     } as NetworkCfg;
     const r = simulate(net, { seed: 1, warmup: 0, horizon: 40 });
-    // входят 1,2,3 → место полно до 11; в 11 уходит первая и входит пришедшая в 11 … — 12 приняты из 40
+    // 1,2,3 enter → the place is full until 11; at 11 the first leaves and the one arriving at 11 enters … — 12 accepted out of 40
     expect(r.transits![0]!.entered).toBe(12);
     expect(r.transits![0]!.refusedIn).toBe(28);
     expect(r.dropped).toBe(28);
-    expect(r.leadTimes).toEqual([10, 10, 10, 10, 10, 10, 10, 10, 10]); // ушли к 40: вошедшие в 1..3, 11..13, 21..23
+    expect(r.leadTimes).toEqual([10, 10, 10, 10, 10, 10, 10, 10, 10]); // left by 40: those that entered at 1..3, 11..13, 21..23
     expect(r.transits![0]!.inTransitMean).toBeLessThanOrEqual(3);
   });
 
@@ -36,12 +36,12 @@ describe('Ф8: место с вместимостью', () => {
       ],
     } as NetworkCfg;
     const r = simulate(net, { seed: 1, warmup: 0, horizon: 24 });
-    // руками: 1→место в 2 (уйдёт 7), 2→3 (8); 3-я готова в 4 — место полно, шаг держит её до 7;
-    // 4-я 7→8 входит в 8 … время в системе парами: 6,6,9,9,12,12,15,15
+    // by hand: 1→place at 2 (leaves at 7), 2→3 (8); the 3rd is ready at 4 — the place is full, the step holds it until 7;
+    // the 4th 7→8 enters at 8 … time in system in pairs: 6,6,9,9,12,12,15,15
     expect(r.leadTimes).toEqual([6, 6, 9, 9, 12, 12, 15, 15]);
-    // шаг стоит заблокированным 4–7, 9–12, 14–17, 19–22: 12 из 24 — ровно половина
+    // the step stays blocked over 4–7, 9–12, 14–17, 19–22: 12 out of 24 — exactly half
     expect(r.stations.find((s) => s.id === 'A')!.blockedShare).toBe(0.5);
-    expect(r.transits![0]!.refusedIn).toBe(0); // внутри сети — блокировка, не отказ
+    expect(r.transits![0]!.refusedIn).toBe(0); // inside the network — blocking, not refusal
   });
 
   it('ждущий разгрузки груз занимает ячейку: место → занятый шаг без буфера', () => {
@@ -53,8 +53,8 @@ describe('Ф8: место с вместимостью', () => {
         { id: 'SINK', kind: 'sink' },
       ],
     } as NetworkCfg;
-    // руками: 1 → B (занят до 7); 2 и 3 доехали, но B занят — ждут разгрузки В ячейках;
-    // приходы 4, 5, 6 — место полно (2 ждут разгрузки) → отказ; 7 — B освободился, 2 ушла, 7 входит
+    // by hand: 1 → B (busy until 7); 2 and 3 have arrived, but B is busy — they wait for unloading IN the cells;
+    // arrivals 4, 5, 6 — the place is full (2 waiting for unloading) → refusal; 7 — B is free, 2 has left, 7 enters
     const r = simulate(net, { seed: 1, warmup: 0, horizon: 7 });
     expect(r.transits![0]!.refusedIn).toBe(3);
   });

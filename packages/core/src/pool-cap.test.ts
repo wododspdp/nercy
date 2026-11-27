@@ -1,20 +1,20 @@
 /**
- * Б-165 (ревью П2.7, HIGH) — у шага ИЗ ПУЛА с конечным `inputCap` живая очередь не превышает буфер НИКОГДА.
+ * At a POOL step with a finite `inputCap` the live queue NEVER exceeds the buffer.
  *
- * Дыра: ветки «примет после отдачи» — `wouldAcceptAfterAssetRelease` (П2.7, отдаётся кабинет) и
- * `wouldAcceptAfterRelease` (Ф50-Б3, освобождается человек) — клали заявку в очередь цели сверх буфера в
- * расчёте, что освобождённое достанется ей. Глобальный FIFO пула отдавал его более старой заявке соседа W,
- * пришедшая оставалась ждать при `inputCap: 0` (замер ревьюера: до 11 ждущих, B.Lq ≈ 0.55).
+ * The hole: the "will accept after release" branches — `wouldAcceptAfterAssetRelease` (a room is released) and
+ * `wouldAcceptAfterRelease` (a person becomes free) — put the item into the target's queue beyond the buffer,
+ * assuming the released capacity would go to it. The pool's global FIFO gave it to an older item of the neighbour W,
+ * and the newcomer was left waiting at `inputCap: 0` (measured: up to 11 waiting, B.Lq ≈ 0.55).
  *
- * Свойство меряется по журналу визитов (`telemetry.eventLog`): ждущий = пришёл, но ещё не начат. Сети —
- * ревьюера: (1) с кабинетом, источник со своим прибором; (2) без ресурсов, всё из пула; плюс буфер 1.
+ * The property is measured from the visit log (`telemetry.eventLog`): waiting = arrived but not yet started. The
+ * networks: (1) with a room, the source step has its own server; (2) no assets, everything from the pool; plus buffer 1.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type RunResult } from './index.js';
 
 const E = (mean: number) => ({ kind: 'exponential' as const, mean });
 
-/** A (свой прибор, кабинет) → B (пул, кабинет, буфер cap); W (пул, кабинет) — свой поток; один человек, один кабинет */
+/** A (own server, room) → B (pool, room, buffer cap); W (pool, room) — its own flow; one person, one room */
 const withRoom = (cap: number): NetworkCfg => ({
   nodes: [
     { id: 'S1', kind: 'source', interarrival: E(1.5), route: 'A' },
@@ -28,7 +28,7 @@ const withRoom = (cap: number): NetworkCfg => ({
   assets: [{ id: 'room', capacity: 1 }],
 } as NetworkCfg);
 
-/** A (пул) → B (пул, буфер cap); W (пул) — свой поток; один человек на всё, ресурсов нет (путь Ф50-Б3) */
+/** A (pool) → B (pool, buffer cap); W (pool) — its own flow; one person for everything, no assets (the pool handoff path) */
 const poolOnly = (cap: number): NetworkCfg => ({
   nodes: [
     { id: 'S1', kind: 'source', interarrival: E(1.5), route: 'A' },
@@ -41,7 +41,7 @@ const poolOnly = (cap: number): NetworkCfg => ({
   resources: [{ id: 'p', skills: { A: 1, B: 1, W: 1 } }],
 } as NetworkCfg);
 
-/** максимум одновременно ЖДУЩИХ на узле по журналу: +1 в момент прихода, −1 в момент начала */
+/** maximum number simultaneously WAITING at a node per the log: +1 at arrival, −1 at start */
 function maxWaiting(r: RunResult, node: string): number {
   const ev: Array<[number, number]> = [];
   for (const v of r.eventLog!) {
@@ -50,7 +50,7 @@ function maxWaiting(r: RunResult, node: string): number {
       ev.push([v.start, -1]);
     }
   }
-  // ничья по времени: сначала начало, потом приход — мгновенная передача очередь не раздувает
+  // tie in time: start first, then arrival — an instant handoff does not inflate the queue
   ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   let q = 0;
   let mx = 0;
@@ -74,7 +74,7 @@ describe('Б-165: живая очередь шага из пула ≤ inputCap'
           expect(maxWaiting(r, 'B'), `seed ${seed}`).toBeLessThanOrEqual(cap);
           const B = r.stations.find((s) => s.id === 'B')!;
           if (cap === 0) expect(B.Lq, `seed ${seed}: B.Lq при буфере 0`).toBe(0);
-          // не вернулся тупик, который чинила П2.7 (там было 0 уходов): поток через систему ≈ приходам
+          // the deadlock fixed earlier has not returned (there were 0 departures then): flow through the system ≈ arrivals
           const arrivals = 3000 / 1.5 + 3000 / 2;
           expect(r.departures, `seed ${seed}`).toBeGreaterThan(0.85 * arrivals);
           expect(B.served, `seed ${seed}`).toBeGreaterThan(0.85 * (3000 / 1.5));

@@ -10,15 +10,15 @@ const sdOf = (xs: number[]): number => {
 };
 
 /**
- * Ф29 — DLQ и политика повторов.
+ * DLQ and retry policy.
  *
- * Эталон здесь — замкнутые формы `@ops/analytic/retry` (геометрия числа попыток),
- * DES приходит к тем же числам совершенно другим маршрутом. Соответствие семантики:
- * в петле отказов `A → A` первичное обслуживание ребро НЕ проходит, поэтому
- * число попыток обработки = `maxAttempts + 1`.
+ * The reference here is the closed forms of `@ops/analytic/retry` (geometry of the number of attempts);
+ * the DES arrives at the same numbers by a completely different route. Semantics mapping:
+ * in a failure loop `A → A` the initial service does NOT traverse the edge, so
+ * the number of processing attempts = `maxAttempts + 1`.
  */
 
-/** SRC → A(μ=1); с вероятностью p обслуживание неудачно → повтор по ребру A→A. */
+/** SRC → A(μ=1); with probability p the service fails → retry along the edge A→A. */
 function retryLoopNet(lambda: number, pFail: number, policy: RetryPolicy, servers = 1): NetworkCfg {
   return {
     nodes: [
@@ -42,13 +42,13 @@ function retryLoopNet(lambda: number, pFail: number, policy: RetryPolicy, server
 describe('Ф29: сохранение потока — ничего не теряется тихо', () => {
   it('вход = выход + DLQ (закрытый прогон, ни одной пропавшей сущности)', () => {
     const net = retryLoopNet(0.6, 0.4, { maxAttempts: 2, dlq: 'DLQ' });
-    // limit + длинный горизонт: к концу окна система пуста, баланс должен сойтись ТОЧНО
+    // limit + a long horizon: by the end of the window the system is empty, the balance must hold EXACTLY
     (net.nodes[0] as { limit?: number }).limit = 500;
     const r = simulate(net, { seed: 7, warmup: 0, horizon: 200_000 });
     expect(r.arrivals).toBe(500);
     expect(r.dropped).toBe(0);
     expect(r.departures + r.dlqCount).toBe(500);
-    expect(r.dlqCount).toBeGreaterThan(0); // ловушка «DLQ мёртв» — при p=0.4, 3 попытках это ~6.4%
+    expect(r.dlqCount).toBeGreaterThan(0); // "dead DLQ" trap — at p=0.4 and 3 attempts this is ~6.4%
     expect(r.dlq).toEqual([{ id: 'DLQ', count: r.dlqCount }]);
   });
 
@@ -59,7 +59,7 @@ describe('Ф29: сохранение потока — ничего не теря
       seed: 11, warmup: 0, horizon: 200_000, maxVisits: 5, dlqOnMaxVisits: 'DLQ',
     });
     const silent = simulate(net, { seed: 11, warmup: 0, horizon: 200_000, maxVisits: 5 });
-    expect(silent.dropped).toBeGreaterThan(0); // старое поведение: тихая потеря
+    expect(silent.dropped).toBeGreaterThan(0); // old behaviour: silent loss
     expect(withDlq.dropped).toBe(0);
     expect(withDlq.dlqCount).toBe(silent.dropped + silent.dlqCount);
   });
@@ -67,10 +67,10 @@ describe('Ф29: сохранение потока — ничего не теря
 
 describe('Ф29 (ревью): счётчик считает неудачи ПОДРЯД, а не за всю жизнь', () => {
   /**
-   * Находка ревью-1. `SRC → A`, ребро `A → B` с политикой (B физически не может
-   * отказать: 4 сервера, буфер ∞), из B половина уходит на доработку обратно в A.
-   * Пока счётчик копился за всю жизнь, заявка после maxAttempts успешных доставок
-   * улетала в DLQ, не встретив НИ ОДНОГО отказа.
+   * `SRC → A`, an edge `A → B` with a policy (B physically cannot refuse:
+   * 4 servers, buffer ∞); from B half goes back to A for rework.
+   * While the counter accumulated over the whole lifetime, an item went to the DLQ
+   * after maxAttempts successful deliveries without meeting A SINGLE refusal.
    */
   const reworkNet: NetworkCfg = {
     nodes: [
@@ -90,14 +90,14 @@ describe('Ф29 (ревью): счётчик считает неудачи ПОД
 
   it('без единого отказа приёма в DLQ не попадает никто', () => {
     const r = simulate(reworkNet, { seed: 909, warmup: 0, horizon: 500_000 });
-    expect(r.retry.rejected).toBe(0); // отказать физически некому
-    expect(r.dlqCount).toBe(0); // ← до фикса здесь было 26.3% заявок
+    expect(r.retry.rejected).toBe(0); // physically nobody can refuse
+    expect(r.dlqCount).toBe(0); // ← before the fix 26.3% of items ended up here
     expect(r.departures).toBe(2000);
   });
 
   it('успех прерывает серию: доставка в другой узел обнуляет счётчик', () => {
     const r = simulate(reworkNet, { seed: 909, warmup: 0, horizon: 500_000 });
-    // все попытки успешны и все — первые: серия ни разу не дожила до второй
+    // all attempts succeed and all are first ones: the streak never lived to a second attempt
     expect(r.retry.succeeded).toBe(r.retry.attempts);
     expect(r.retry.successByAttempt[1] ?? 0).toBe(0);
     expect(r.retry.exhausted).toBe(0);
@@ -120,8 +120,8 @@ describe('Ф29 (ревью): тождество метрик и честност
 
   it('attempts = succeeded + rejected ТОЧНО: исчерпание проходом не является', () => {
     const r = simulate(stormish, { seed: 31337, warmup: 2_000, horizon: 40_000 });
-    // ревью-7: раньше сюда же попадал несостоявшийся проход, и «попыток на заявку»
-    // в UI было завышено ровно на долю DLQ
+    // a pass that never happened used to be counted here too, and "attempts per item"
+    // in the UI was overstated by exactly the DLQ share
     expect(r.retry.attempts).toBe(r.retry.succeeded + r.retry.rejected);
     expect(r.retry.exhausted).toBe(r.dlqCount);
     expect(r.retry.exhausted).toBeGreaterThan(0);
@@ -133,8 +133,8 @@ describe('Ф29 (ревью): тождество метрик и честност
   });
 
   it('ребро прямо в DLQ работает без политики, а с политикой отбивается как бессмыслица', () => {
-    // ревью-9: такая пара рвала тождество исходов. Осознанный сброс в DLQ законен —
-    // но повторять на ребре, которое И ТАК ведёт в мёртвую очередь, нечего
+    // such a pair broke the outcome identity. A deliberate drop to the DLQ is legitimate —
+    // but there is nothing to retry on an edge that leads to the dead-letter queue ANYWAY
     const mk = (withRetry: boolean): NetworkCfg => ({
       nodes: [
         { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 2 }, route: 'A', limit: 500 },
@@ -159,21 +159,21 @@ describe('Ф29 (ревью): тождество метрик и честност
   });
 
   it('фиксированная пауза реально удерживает заявку ровно на своё время', () => {
-    // мутация «const-пауза игнорируется» проходила незамеченной (ревью-8, M2):
-    // теперь backoffTime пинится ЧИСЛОМ через замкнутую форму
+    // the mutation "the const delay is ignored" used to go unnoticed:
+    // backoffTime is now pinned as a NUMBER via the closed form
     const p = 0.4;
     const m = 3;
     const delay = 0.7;
     const net = retryLoopNet(0.3, p, { maxAttempts: m, dlq: 'DLQ', backoff: { kind: 'const', delay } });
     const r = simulate(net, { seed: 4040, warmup: 0, horizon: 300_000 });
-    // в петле паузу платит каждый проход: E[Σdelay] на заявку = delay·E[проходов]
+    // in a loop every pass pays the delay: E[Σdelay] per item = delay·E[passes]
     const perEntity = r.retry.backoffTime / r.arrivals;
     const expected = delay * (expectedAttempts(p, m + 1) - (1 - dlqShare(p, m + 1)));
     expect(Math.abs(perEntity - expected) / expected).toBeLessThan(0.05);
   });
 
   it('джиттер реально случайный: паузы различаются, а не равны половине потолка', () => {
-    // мутация «jitter → capped·0.5» сохраняла среднее и проходила незамеченной (ревью-8, M3)
+    // the mutation "jitter → capped·0.5" preserved the mean and went unnoticed
     const mk = (jitter: 'none' | 'full'): number[] => {
       const net = retryLoopNet(0.5, 0.5, {
         maxAttempts: 1, dlq: 'DLQ', backoff: { kind: 'expo', base: 2, factor: 1, jitter },
@@ -182,17 +182,17 @@ describe('Ф29 (ревью): тождество метрик и честност
     };
     const noJitter = mk('none');
     const full = mk('full');
-    // без джиттера пауза детерминирована: ровно база у каждой репликации
+    // without jitter the delay is deterministic: exactly the base in every replication
     expect(Math.abs(mean(noJitter) - 2)).toBeLessThan(0.02);
     expect(sdOf(noJitter)).toBeLessThan(0.01);
-    // с полным джиттером среднее ≈ половина базы — но, в отличие от подмены «capped·0.5»,
-    // отдельные паузы РАЗБРОСАНЫ: разброс между репликациями на порядок выше
+    // with full jitter the mean ≈ half the base — but, unlike the "capped·0.5" substitution,
+    // individual delays are SPREAD: the spread across replications is an order of magnitude higher
     expect(Math.abs(mean(full) - 1)).toBeLessThan(0.1);
     expect(sdOf(full)).toBeGreaterThan(10 * sdOf(noJitter));
   });
 
   it('первичная доставка в другой узел паузу не платит, само-петля — платит', () => {
-    // ревью-6: тариф на happy path. Цель не может отказать → повторов нет вовсе
+    // a charge on the happy path. The target cannot refuse → there are no retries at all
     const direct: NetworkCfg = {
       nodes: [
         { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 2 }, route: 'A', limit: 300 },
@@ -207,12 +207,12 @@ describe('Ф29 (ревью): тождество метрик и честност
     };
     const r = simulate(direct, { seed: 5150, warmup: 0, horizon: 200_000 });
     expect(r.retry.rejected).toBe(0);
-    expect(r.retry.backoffTime).toBe(0); // ← раньше 100% трафика платило +5 к lead time
+    expect(r.retry.backoffTime).toBe(0); // ← previously 100% of traffic paid +5 to lead time
     const loop = simulate(
       retryLoopNet(0.3, 0.4, { maxAttempts: 3, dlq: 'DLQ', backoff: { kind: 'const', delay: 5 } }),
       { seed: 5150, warmup: 0, horizon: 60_000 },
     );
-    expect(loop.retry.backoffTime).toBeGreaterThan(0); // в петле любой проход — уже повтор
+    expect(loop.retry.backoffTime).toBeGreaterThan(0); // in a loop any pass is already a retry
   });
 });
 
@@ -245,7 +245,7 @@ describe('Ф29 (ревью): битая конфигурация падает г
       ],
     });
     expect(() => simulate(bad('NO_SUCH_NODE'), { seed: 1, warmup: 0, horizon: 5_000 })).toThrow(/kind:'dlq'/);
-    expect(() => simulate(bad('A'), { seed: 1, warmup: 0, horizon: 5_000 })).toThrow(/kind:'dlq'/); // станция не мёртвая очередь
+    expect(() => simulate(bad('A'), { seed: 1, warmup: 0, horizon: 5_000 })).toThrow(/kind:'dlq'/); // a station is not a dead-letter queue
     expect(() => simulate(bad('DLQ'), { seed: 1, warmup: 0, horizon: 5_000 })).not.toThrow();
   });
 });
@@ -253,14 +253,14 @@ describe('Ф29 (ревью): битая конфигурация падает г
 describe('Ф29: DES сходится с замкнутой формой повторов', () => {
   const lambda = 0.4;
   const pFail = 0.3;
-  const maxAttempts = 3; // → 4 попытки обработки
+  const maxAttempts = 3; // → 4 processing attempts
 
   const results = replicate(retryLoopNet(lambda, pFail, { maxAttempts, dlq: 'DLQ' }), {
     seed: 20260728, R: 8, warmup: 2_000, horizon: 60_000,
   });
 
   it('добавочная нагрузка от повторов λ_эфф/λ_ном = E[N]', () => {
-    // визитов на станцию (served) на одну вошедшую сущность — это и есть visit ratio
+    // visits to the station (served) per entered entity — that is the visit ratio
     const per = results.map((r) => r.stations[0]!.served / r.arrivals);
     const m = mean(per);
     const expected = expectedAttempts(pFail, maxAttempts + 1);
@@ -273,14 +273,14 @@ describe('Ф29: DES сходится с замкнутой формой повт
       results.reduce((a, r) => a + r.dlqCount, 0) / results.reduce((a, r) => a + r.arrivals, 0);
     const expected = dlqShare(pFail, maxAttempts + 1); // 0.3^4 = 0.0081
     expect(expected).toBeCloseTo(0.0081, 6);
-    // редкое событие: полоса по SE биномиальной доли на суммарной выборке
+    // a rare event: the band is the SE of a binomial share on the pooled sample
     const n = results.reduce((a, r) => a + r.arrivals, 0);
     const se = Math.sqrt((expected * (1 - expected)) / n);
     expect(Math.abs(share - expected)).toBeLessThan(3 * se);
   });
 
   it('счётчик попыток движка = ожидаемое число проходов по ребру', () => {
-    // проходов на сущность = E[обслуживаний] − 1 при успехе … суммарно E[N] − P(успел)
+    // passes per entity = E[services] − 1 on success … in total E[N] − P(succeeded)
     const attemptsPer =
       results.reduce((a, r) => a + r.retry.attempts, 0) / results.reduce((a, r) => a + r.arrivals, 0);
     const expected = expectedAttempts(pFail, maxAttempts + 1) - (1 - dlqShare(pFail, maxAttempts + 1));
@@ -290,25 +290,25 @@ describe('Ф29: DES сходится с замкнутой формой повт
 
 describe('Ф29: наивный расчёт по номинальной λ врёт', () => {
   it('система уходит в перегрузку там, где наивная λ обещает 25% запаса', () => {
-    // наивно: ρ = λ/μ = 0.75 — «запас есть». Фактически при 25% отказов ρ_эфф → 1.0
+    // naively: ρ = λ/μ = 0.75 — "there is slack". In fact, at 25% failures ρ_eff → 1.0
     const naiveRho = 0.75;
     const pFail = 0.25;
     const net = retryLoopNet(naiveRho, pFail, { maxAttempts: 40, dlq: 'DLQ' });
     const r = simulate(net, { seed: 4242, warmup: 5_000, horizon: 120_000 });
     const rho = r.stations[0]!.rho;
-    expect(rho).toBeGreaterThan(0.95); // движок показывает насыщение, а не 0.75
-    expect(rho / naiveRho).toBeGreaterThan(1.25); // занижение более чем на четверть
-    // и очередь ведёт себя как перегруженная: Lq на порядок выше наивного M/M/1 при ρ=0.75 (=2.25)
+    expect(rho).toBeGreaterThan(0.95); // the engine shows saturation, not 0.75
+    expect(rho / naiveRho).toBeGreaterThan(1.25); // understated by more than a quarter
+    // and the queue behaves as overloaded: Lq is an order of magnitude above the naive M/M/1 at ρ=0.75 (=2.25)
     expect(r.stations[0]!.Lq).toBeGreaterThan(20);
   });
 });
 
 describe('Ф29: retry storm — backoff рвёт петлю самоусиления', () => {
   /**
-   * Стенд «n8n → AMO»: узкое место с КОНЕЧНЫМ буфером (лимит внешнего API).
-   * Отказ = «занято» (429). Без паузы все попытки сгорают в один момент времени,
-   * система сама себя добивает; с экспоненциальным backoff + full jitter попытки
-   * размазаны, и к следующей место освобождается.
+   * Test bench "integration → external API": a bottleneck with a FINITE buffer (the external API limit).
+   * A refusal = "busy" (429). Without a delay all attempts burn out at the same instant,
+   * and the system finishes itself off; with exponential backoff + full jitter the attempts
+   * are spread out, and by the next one a place has freed up.
    */
   function stormNet(backoff: Backoff | undefined): NetworkCfg {
     const policy: RetryPolicy = { maxAttempts: 4, dlq: 'DLQ' };
@@ -328,7 +328,7 @@ describe('Ф29: retry storm — backoff рвёт петлю самоусилен
           kind: 'station',
           servers: 1,
           service: { kind: 'exponential', mean: 1 },
-          inputCap: 2, // жёсткий лимит очереди на внешней стороне
+          inputCap: 2, // hard queue limit on the external side
           out: [{ to: 'SINK', prob: 1 }],
         },
         { id: 'SINK', kind: 'sink' },
@@ -348,16 +348,16 @@ describe('Ф29: retry storm — backoff рвёт петлю самоусилен
   const dlqShareOf = (rs: typeof noBackoff): number[] => rs.map((r) => r.dlqCount / r.arrivals);
 
   it('без паузы повторы сгорают мгновенно и заявка гибнет в DLQ', () => {
-    expect(mean(dlqShareOf(noBackoff))).toBeGreaterThan(0.15); // лавина, а не единичные потери
+    expect(mean(dlqShareOf(noBackoff))).toBeGreaterThan(0.15); // an avalanche, not isolated losses
   });
 
   it('backoff с джиттером снижает потери — различие значимо по репликациям, не на одном сиде', () => {
     const a = dlqShareOf(noBackoff);
     const b = dlqShareOf(withBackoff);
-    const diff = a.map((x, i) => x - b[i]!); // парные репликации: общий seed = CRN
+    const diff = a.map((x, i) => x - b[i]!); // paired replications: shared seed = CRN
     const se = sdOf(diff) / Math.sqrt(diff.length);
-    expect(mean(diff)).toBeGreaterThan(0); // потерь без backoff больше
-    expect(mean(diff) - 2 * se).toBeGreaterThan(0); // и CI разницы не накрывает ноль
+    expect(mean(diff)).toBeGreaterThan(0); // more losses without backoff
+    expect(mean(diff) - 2 * se).toBeGreaterThan(0); // and the CI of the difference does not cover zero
   });
 
   it('пропускная способность с backoff не ниже: заявки доходят, а не теряются', () => {
@@ -366,9 +366,9 @@ describe('Ф29: retry storm — backoff рвёт петлю самоусилен
   });
 
   it('ЛОВУШКА: p95 по выжившим хвалит худшую конфигурацию', () => {
-    // без backoff p95 НИЖЕ — но лишь потому, что 21% заявок не дожили до Sink и в p95 не попали.
-    // Тот же дефект, что в Ф20 (метрика по выжившим геймится отбрасыванием): судить только
-    // по p95, не глядя на DLQ и throughput, — значит выбрать конфигурацию, которая теряет заявки.
+    // without backoff p95 is LOWER — but only because 21% of items never reached the sink and are not in p95.
+    // The same defect as elsewhere (a survivor metric is gamed by discarding): judging only
+    // by p95, without looking at the DLQ and throughput, means choosing the configuration that loses items.
     const p95 = (rs: typeof noBackoff): number => mean(rs.map((r) => r.leadP95));
     expect(p95(noBackoff)).toBeLessThan(p95(withBackoff));
     expect(mean(dlqShareOf(noBackoff))).toBeGreaterThan(2 * mean(dlqShareOf(withBackoff)));
@@ -380,7 +380,7 @@ describe('Ф29: retry storm — backoff рвёт петлю самоусилен
       return acc;
     }, []);
     expect(hist[0]!).toBeGreaterThan(0);
-    expect(hist.slice(1).reduce((a, b) => a + b, 0)).toBeGreaterThan(0); // повторы реально спасают заявки
+    expect(hist.slice(1).reduce((a, b) => a + b, 0)).toBeGreaterThan(0); // retries really do save items
     expect(withBackoff.every((r) => r.retry.backoffTime > 0)).toBe(true);
   });
 });
@@ -411,7 +411,7 @@ describe('Ф29: детерминизм не сломан', () => {
     expect(r.dlqCount).toBe(0);
     expect(r.retry.attempts).toBe(0);
     expect(r.arrivals).toBeGreaterThan(0);
-    // якорь M/M/1 ρ=0.7: Wq = ρ/(μ−λ) = 2.333 (эталон вне DES)
+    // anchor M/M/1 at ρ=0.7: Wq = ρ/(μ−λ) = 2.333 (a reference outside the DES)
     expect(Math.abs(r.stations[0]!.Wq - 2.3333) / 2.3333).toBeLessThan(0.12);
   });
 });

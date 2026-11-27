@@ -1,18 +1,18 @@
 /**
- * Фаза 8: порядок очереди «старое — первым» (`order: 'oldest'`).
+ * Queue order "oldest first" (`order: 'oldest'`).
  *
- * DoD: «срочное → документы → старое» — порядок обслуживания совпадает с РУЧНОЙ
- * трассой. Сеть полностью детерминирована: источники с постоянным интервалом,
- * дорога с постоянным временем, шаг с постоянным обслуживанием и одним прибором.
- * Ручная трасса — независимый расчёт очереди здесь же (без движка); сверяется
- * время в системе каждой ушедшей заявки в порядке ухода.
+ * Acceptance: "urgent → documents → old" — the service order matches a HAND
+ * trace. The network is fully deterministic: sources with a constant interval,
+ * a transit with a constant time, a step with constant service and one server.
+ * The hand trace is an independent computation of the queue right here (without
+ * the engine); the time in system of every departed item is compared in order of departure.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg } from './sim.js';
 
 interface Arr { born: number; at: number; prio: number }
 
-/** Ручная трасса одного прибора: берём самого важного класса, внутри — по правилу. */
+/** Hand trace of a single server: take the most important class; within it — by the rule. */
 function handTrace(arrivals: Arr[], service: number, rule: 'fifo' | 'oldest', horizon: number): number[] {
   const q: Arr[] = [];
   const pending = [...arrivals].sort((a, b) => a.at - b.at || a.born - b.born);
@@ -21,7 +21,7 @@ function handTrace(arrivals: Arr[], service: number, rule: 'fifo' | 'oldest', ho
   const leads: number[] = [];
   let i = 0;
   while (true) {
-    // все приходы до освобождения прибора — в очередь
+    // all arrivals up to the moment the server frees up go into the queue
     const free = Math.max(t, busyUntil);
     while (i < pending.length && pending[i]!.at <= free) q.push(pending[i++]!);
     if (q.length === 0) {
@@ -42,8 +42,8 @@ function handTrace(arrivals: Arr[], service: number, rule: 'fifo' | 'oldest', ho
 }
 
 /**
- * A: каждые 2 ед., идёт через дорогу 7 (приходит «старым»); B: каждые 2 ед.,
- * прямо на шаг M. Обслуживание 3 — очередь копится, порядок решает правило.
+ * A: every 2 time units, goes through a transit of 7 (arrives "old"); B: every 2 units,
+ * straight to step M. Service is 3 — the queue builds up, and the rule decides the order.
  */
 function net(order: 'fifo' | 'oldest' | undefined, classes: boolean): NetworkCfg {
   const cls = (id: string, priority: number) => (classes ? { classes: [{ id, share: 1, priority }] } : {});
@@ -77,15 +77,15 @@ describe('Ф8: порядок очереди «старое — первым»',
   it('без поля и fifo — как ручная FIFO-трасса; oldest — как ручная трасса «по возрасту»', () => {
     const fifo = handTrace(arrivals(H, false), 3, 'fifo', H);
     const oldest = handTrace(arrivals(H, false), 3, 'oldest', H);
-    expect(fifo).not.toEqual(oldest); // сцена различает правила
+    expect(fifo).not.toEqual(oldest); // the scene tells the rules apart
     expect(run(net(undefined, false))).toEqual(fifo);
     expect(run(net('fifo', false))).toEqual(fifo);
     expect(run(net('oldest', false))).toEqual(oldest);
   });
 
   it('«срочное → документы → старое»: класс важнее возраста, внутри класса — по возрасту', () => {
-    // срочное — каждые 6 прямо; документы — каждые 2 через дорогу 7; обычное — каждые 2 прямо
-    // И каждые 4 через дорогу 9 (внутри класса «обычное» приход ≠ возраст — правило различимо)
+    // urgent — every 6, direct; documents — every 2 through a transit of 7; regular — every 2 direct
+    // AND every 4 through a transit of 9 (within the "regular" class arrival ≠ age — the rule is distinguishable)
     const n4 = (order: 'fifo' | 'oldest'): NetworkCfg => ({
       nodes: [
         { id: 'U', kind: 'source', interarrival: { kind: 'deterministic', mean: 6 }, route: 'M', classes: [{ id: 'срочное', share: 1, priority: 0 }] },
@@ -104,7 +104,7 @@ describe('Ф8: порядок очереди «старое — первым»',
     for (let k = 1; 4 * k <= H; k++) arr.push({ born: 4 * k, at: 4 * k + 9, prio: 2 });
     const handOld = handTrace(arr, 1.1, 'oldest', H);
     const handFifo = handTrace(arr, 1.1, 'fifo', H);
-    expect(handOld).not.toEqual(handFifo); // внутри класса правило различимо
+    expect(handOld).not.toEqual(handFifo); // within a class the rule is distinguishable
     expect(run(n4('oldest'))).toEqual(handOld);
     expect(run(n4('fifo'))).toEqual(handFifo);
   });

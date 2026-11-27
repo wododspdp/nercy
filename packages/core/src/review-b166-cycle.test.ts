@@ -1,14 +1,15 @@
 /**
- * Ревью 7a6d8d8 (Б-161/Б-166) — замки на три починки:
+ * Regression tests for three fixes around the pool handoff and step buffers:
  *
- *  Б-185 (HIGH) → круг «держащий ↔ кабинет цели». Б-166 оставлял заявку в руках у сделавшего, пока кабинет цели
- *    занят. Сеть: S → O (свои приборы, кабинет) → U (пул, буфер 0) → P (пул, кабинет, буфер 0) → K, один человек
- *    на U и P. Человек держит готовую Y к P (кабинет занят), кабинет держит готовая X на O, ждущая входа в U — то есть
- *    его же. Поток вставал навсегда (20/20 сидов). Решение владельца «как в жизни»: человек кладёт заявку в очередь
- *    шага рядом (как до Б-166) — только когда круг доказан; без круга Б-166 в силе.
- *  Б-186 → настоящий тупик (ничем не разрешимый) не молчит: в результате поле `deadlock` и строка в `warnings`.
- *  Б-188 (LOW) → эскалация агента в шаг параллельных веток с шага вне их — отказ конфигурации словами (раньше прогон
- *    падал посреди окна: «заявка пришла на барьер, не пройдя через fork»).
+ *  1) The cycle "holder ↔ target's room". The buffer fix left an item in the hands of whoever did it while the
+ *    target's room is busy. Network: S → O (own servers, room) → U (pool, buffer 0) → P (pool, room, buffer 0) → K,
+ *    one person for U and P. The person holds a finished Y bound for P (the room is busy), and the room is held by a
+ *    finished X at O waiting to enter U — i.e. waiting for that same person. The flow stopped forever (20/20 seeds).
+ *    Design decision "as in real life": the person puts the item into the queue of the next step (as before the
+ *    buffer fix) — only when the cycle is proven; without a cycle the buffer rule stays in force.
+ *  2) A real deadlock (not resolvable by anything) is not silent: the result gets a `deadlock` field and a line in `warnings`.
+ *  3) Agent escalation into a parallel-branch step from a step outside the branches — the configuration is rejected
+ *    in words (the run used to crash mid-window: "an item arrived at the barrier without passing through a fork").
  */
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
@@ -16,7 +17,7 @@ import { simulate, type NetworkCfg } from './index.js';
 
 const E = (mean: number) => ({ kind: 'exponential' as const, mean });
 
-/** сеть ревьюера: `people` человек на U и P, `rooms` кабинетов, у O `oServers` своих приборов */
+/** the cycle network: `people` persons for U and P, `rooms` rooms, O has `oServers` own servers */
 function cycleNet(people: number, rooms: number, oServers: number, ia: number): NetworkCfg {
   return {
     nodes: [
@@ -43,8 +44,8 @@ describe('Б-185: круг «держащий ↔ кабинет цели» ра
   }
 
   it('с терпением: заявка, положенная сверх буфера 0, своим уходом места не даёт — круг всё равно разрывается', () => {
-    // корпус 22.11, сеть 458: после разрыва в очереди P лежит заявка сверх буфера 0; «уйдёт по нетерпению — место
-    // освободится» здесь неправда (буфер 0), и круг, замкнувшийся снова, иначе стоял бы до конца окна
+    // corpus network 458: after the cycle is broken, P's queue holds an item beyond buffer 0; "it will abandon and
+    // free a place" is not true here (buffer 0), and the cycle, once closed again, would otherwise stand until the end of the window
     for (let seed = 1; seed <= 5; seed++) {
       const net = cycleNet(1, 1, 1, 2);
       (net.nodes[0] as { patience?: unknown }).patience = E(30);
@@ -65,7 +66,7 @@ describe('Б-185: круг «держащий ↔ кабинет цели» ра
   });
 
   it('без круга (у O свой кабинет) Б-166 в силе: буфер P не превышен', () => {
-    // тот же поток, но X на O держит не кабинет P — круга нет, разрыв не нужен, и сверх буфера ничего не кладётся
+    // the same flow, but X at O does not hold P's room — no cycle, no break needed, and nothing is put beyond the buffer
     const net = cycleNet(1, 1, 1, 2);
     (net.nodes[1] as { needs?: string[] }).needs = ['desk'];
     net.assets = [{ id: 'room', capacity: 1 }, { id: 'desk', capacity: 1 }];
@@ -76,7 +77,7 @@ describe('Б-185: круг «держащий ↔ кабинет цели» ра
   });
 });
 
-/** Человек пула держит готовую заявку к своей станции без места, а её приборы ждут его же (корпус 22.11, сеть 243). */
+/** A pool person holds a finished item bound for their own station, which has no place, while its servers wait for that same person (corpus network 243). */
 function personOwnDeadlock(): NetworkCfg {
   return {
     nodes: [
@@ -90,7 +91,7 @@ function personOwnDeadlock(): NetworkCfg {
   } as NetworkCfg;
 }
 
-/** Классический тупик двух своих станций без буфера с возвратом друг к другу. */
+/** The classic deadlock of two own-server stations without buffers that return items to each other. */
 function ownPairDeadlock(): NetworkCfg {
   return {
     nodes: [
@@ -117,12 +118,12 @@ describe('Б-186: детектор тупика', () => {
       expect(d.at).toBeGreaterThan(0);
       expect(d.at).toBeLessThan(2000);
       expect(r.warnings?.some((w) => w.startsWith(`тупик в момент ${d.at.toFixed(2)}:`))).toBe(true);
-      // после момента тупика на застрявших шагах ни один визит не закончился
+      // after the deadlock moment not a single visit finished at the stuck steps
       const after = r.eventLog!.filter((v) => d.steps.includes(v.node) && v.end > d.at + 1e-9);
       expect(after).toEqual([]);
-      // и последняя блокировка встала ровно тогда: визит, закончившийся в момент `at`, есть
+      // and the last blocking set in exactly then: there is a visit that finished at moment `at`
       expect(r.eventLog!.some((v) => d.steps.includes(v.node) && Math.abs(v.end - d.at) < 1e-9)).toBe(true);
-      // тупик навсегда: на окне втрое длиннее — тот же момент и те же уходы
+      // the deadlock is permanent: on a window three times longer — the same moment and the same departures
       const r2 = simulate(mk(), { ...run, horizon: 6000 });
       expect(r2.deadlock?.at).toBe(d.at);
       expect(r2.departures).toBe(r.departures);
@@ -140,7 +141,7 @@ describe('Б-186: детектор тупика', () => {
   });
 });
 
-/** fork после N0: ветви N1 и N2 (пул) → барьер J → N3 (пул) → K; агент `ag` на шаге `agentAt`, эскалация в `to` */
+/** fork after N0: branches N1 and N2 (pool) → barrier J → N3 (pool) → K; agent `ag` on step `agentAt`, escalating to `to` */
 function forkNet(agentAt: string, to: string): NetworkCfg {
   return {
     nodes: [
@@ -164,7 +165,7 @@ describe('Б-188: эскалация агента в шаг параллельн
   const run = { seed: 1, warmup: 0, horizon: 500 };
   it('с шага до fork в ветвь — отказ конфигурации словами, а не падение посреди прогона', () => {
     expect(() => simulate(forkNet('N0', 'N1'), run)).toThrow(/эскалация «N1» — этот шаг ведёт на барьер «J».*«N0» через fork не проходила/);
-    // с шага после барьера — так же
+    // from a step after the barrier — the same
     expect(() => simulate(forkNet('N3', 'N2'), run)).toThrow(/барьер «J».*«N3»/);
   });
   it('агент внутри тех же веток или эскалация вне веток — принимается и считается', () => {
@@ -174,13 +175,13 @@ describe('Б-188: эскалация агента в шаг параллельн
 });
 
 /**
- * Сети корпуса ревью 22.11 (генератор `corpus.ts`, сид прогона 1 + номер, окно 1500 ч). Числа — замер на этой ветке;
- * у № 27, 208, 265 они те же, что на 0c17e21 (до бита), у № 458 — после разрыва круга (на 0c17e21: 624 ушедших).
- * Каждая стережёт своё условие `stuckBlocked`, которое замки выше не различают (мутации выжили на них, убил корпус):
- *  № 458 — круг с терпением: заявка, положенная сверх буфера 0, уходом места не даёт («cap > 0» в правиле терпения);
- *  № 208 — человек с навыком шага не застрял (в работе/свободен) — круга нет, Б-166 в силе (ложный разрыв менял поток);
- *  № 265 — своя станция со сменой: тупик НАСТОЯЩИЙ (по расписанию приборов не больше, чем застрявших; ревью fix-b189-lint);
- *  № 27  — настоящий тупик, где держащий без навыка на шаг цели: продолжить сам он не может (детектор его видит).
+ * Networks from a generated corpus (run seed = 1 + number, window 1500 h). The numbers are measurements; for
+ * No. 27, 208, 265 they are bit-for-bit the same as before the fixes, for No. 458 — after the cycle break (before: 624 departures).
+ * Each guards its own `stuckBlocked` condition that the tests above do not distinguish (mutations survived them; the corpus killed them):
+ *  No. 458 — a cycle with patience: an item put beyond buffer 0 frees no place by abandoning ("cap > 0" in the patience rule);
+ *  No. 208 — a person with the step's skill is not stuck (working/free) — no cycle, the buffer rule holds (a false break changed the flow);
+ *  No. 265 — an own-server station with a shift: the deadlock is REAL (the schedule gives no more servers than there are stuck items);
+ *  No. 27  — a real deadlock where the holder has no skill for the target step: they cannot continue themselves (the detector sees it).
  */
 const CORPUS = JSON.parse(readFileSync(new URL('./__fixtures__/b166-corpus.json', import.meta.url), 'utf-8')) as Record<string, NetworkCfg>;
 describe('Б-185/Б-186: сети корпуса — разрыв только в круге, тупик только настоящий', () => {
@@ -196,8 +197,8 @@ describe('Б-185/Б-186: сети корпуса — разрыв только �
     expect('deadlock' in r).toBe(false);
   });
   it('№ 265: своя станция со сменой — настоящий тупик (675 из 854 и на окне 6000 ч), детектор его теперь видит', () => {
-    // ревью fix-b189-lint: прежний замок считал, что «приборы смены вернутся», — но у N2 по расписанию максимум 2 прибора,
-    // и оба держат готовое к N1 без буфера; уходов не прибавляется ни на 3000, ни на 6000 ч (замер 23.11)
+    // an earlier test assumed "the shift's servers will come back" — but N2 has at most 2 servers per schedule,
+    // and both hold items finished for N1, which has no buffer; departures do not grow at either 3000 or 6000 h (measured)
     const r = run(265);
     expect([r.arrivals, r.departures]).toEqual([854, 675]);
     expect(r.deadlock?.steps).toEqual(['N0', 'N1', 'N2']);
@@ -214,10 +215,11 @@ describe('Б-185/Б-186: сети корпуса — разрыв только �
 });
 
 /**
- * Ревью ветки fix-b189-lint (HIGH): детектор Б-186 пропускал тупики (фаззер ревьюера: 31 из 1439 сетей вставали без
- * `deadlock`). A — кабинет цели проверялся только на ветке «держащий сам продолжит»: свободный человек пула кабинет,
- * который держит застрявшая, не откроет. B — любая смена у цели считалась «сдвинется», хотя прибор по расписанию
- * один и он же держит готовое. Числа прогонов не меняются (детектор — на конце окна; разрыв круга — по-прежнему).
+ * The deadlock detector used to miss deadlocks (fuzzing: 31 of 1439 networks stalled without `deadlock`).
+ * A — the target's room was checked only on the "holder continues" branch: a free pool person will not open a room
+ * held by a stuck item. B — any shift at the target counted as "will move", although the schedule gives a single
+ * server and it is the one holding the finished item. Run numbers do not change (the detector runs at the end of the
+ * window; the cycle break works as before).
  */
 function roomPair(room: boolean): NetworkCfg {
   return {
@@ -264,7 +266,7 @@ describe('ревью fix-b189-lint: детектор видит тупик че�
       expect('deadlock' in a, `A seed ${seed}`).toBe(false);
       expect(a.departures, `A seed ${seed}`).toBeGreaterThan(0.8 * a.arrivals);
     }
-    // B на двоих: тупик возможен (оба прибора застрянут), но где детектор его не назвал — уходы растут
+    // B with two: a deadlock is possible (both servers get stuck), but where the detector did not report one — departures grow
     for (let seed = 1; seed <= 5; seed++) {
       const r = simulate(shiftPair(2), { seed, warmup: 0, horizon: 1500 });
       const r2 = simulate(shiftPair(2), { seed, warmup: 0, horizon: 3000 });
@@ -281,7 +283,7 @@ describe('ревью fix-b189-lint: детектор видит тупик че�
     }
   });
   it('своя цель с кабинетом: свободный второй прибор O не начнёт — кабинет держит застрявшая на O; детектор видит', () => {
-    // P (пул, буфер 0, r0) ↔ O (свои ×2, кабинет 1 шт., буфер 0): прибор O держит готовое к P (и кабинет), r0 — готовое к O
+    // P (pool, buffer 0, r0) ↔ O (own ×2, 1 room, buffer 0): O's server holds an item finished for P (and the room), r0 — one finished for O
     const net = {
       nodes: [
         { id: 'S', kind: 'source', interarrival: E(1.2), route: 'P' },
@@ -302,7 +304,7 @@ describe('ревью fix-b189-lint: детектор видит тупик че�
     expect(seen).toBeGreaterThan(0);
   });
   it('кабинет цели держит НЕ застрявший (идёт обслуживание) — не тупик: тот закончит и отпустит (фаззер ревью: № 43, 370)', () => {
-    // r0 умеет только N0 и держит готовое к N1 (пул, буфер 0, кабинет 1 шт.); кабинет — у r1, который ведёт N1 прямо сейчас
+    // r0 can only do N0 and holds an item finished for N1 (pool, buffer 0, 1 room); the room is with r1, who is serving N1 right now
     const net = {
       nodes: [
         { id: 'S', kind: 'source', interarrival: E(1.85), route: 'N0' },
@@ -313,7 +315,7 @@ describe('ревью fix-b189-lint: детектор видит тупик че�
       resources: [{ id: 'r0', skills: { N0: 1 } }, { id: 'r1', skills: { N0: 1, N1: 1 } }],
       assets: [{ id: 'room', capacity: 1 }],
     } as NetworkCfg;
-    // сиды 107…540 — те, где окно кончается в такой момент (мутант «кабинет занят — значит застрял» на них лжёт)
+    // seeds 107…540 are those where the window ends at such a moment (the mutant "room busy means stuck" lies on them)
     for (const seed of [1, 2, 3, 107, 172, 256, 270, 410, 540]) {
       const r = simulate(structuredClone(net), { seed, warmup: 0, horizon: 1500 });
       expect('deadlock' in r, `seed ${seed}`).toBe(false);
@@ -321,8 +323,8 @@ describe('ревью fix-b189-lint: детектор видит тупик че�
     }
   });
   it('разрыв круга (breakHeldCycles) — по прежним правилам: сеть фаззера № 352 стоит на 43 ушедших, как до правки детектора', () => {
-    // Физику ветка не меняет. Если распространить проверку кабинета и на разрыв круга, эта сеть поедет (43 → 707) —
-    // это решение физики (Б-211), не детектора; замок ловит такую подмену молча
+    // The detector fix does not change the physics. Extending the room check to the cycle break as well would make this
+    // network flow (43 → 707) — that is a physics decision, not a detector one; the test catches such a silent substitution
     const net = {
       nodes: [
         { id: 'S', kind: 'source', interarrival: E(1.4019568629562855), route: 'N0' },
@@ -343,7 +345,7 @@ describe('ревью fix-b189-lint: детектор видит тупик че�
     expect([r.arrivals, r.departures]).toEqual([1142, 43]);
   });
   it('перерыв с БОЛЬШИМ числом приборов, чем у ступени, — детектор его видит (ревью: ложный тупик на сидах 1, 3)', () => {
-    // смена A: весь день 1 прибор, в перерыв 12–13 — 2; движок разворачивает перерывы (expandBreaks) — детектор тоже
+    // shift A: 1 server all day, 2 during the 12–13 break; the engine expands breaks (expandBreaks) — so does the detector
     const mk = (viaBreaks: boolean): NetworkCfg => {
       const net = ownPairDeadlock();
       const a = net.nodes[1] as { servers: number; staffing?: unknown };

@@ -1,9 +1,9 @@
 /**
- * Б-51 / Б-507: Вейбулл по mean+cv и эмпирическая форма по квантилям — против ТОЧНЫХ свойств, а не самих себя.
- *  - Вейбулл: cv(k) по закрытой формуле Γ; при k = 2 cv = √(4/π − 1); медиана = λ·(ln 2)^(1/k); cv = 1 — экспонента;
- *  - квантили: моменты кусочно-линейной обратной функции — закрытой формулой; выборка сходится к точкам;
- *  - оба вида — РОВНО один розыгрыш ГСЧ на значение (поток соседей не сдвигается);
- *  - старые виды — тот же поток, что до правки (отпечаток первых значений).
+ * Weibull by mean+cv and the empirical shape by quantiles — against EXACT properties, not against themselves.
+ *  - Weibull: cv(k) by the closed Γ formula; at k = 2 cv = √(4/π − 1); median = λ·(ln 2)^(1/k); cv = 1 — the exponential;
+ *  - quantiles: moments of the piecewise-linear inverse CDF — by a closed formula; the sample converges to the points;
+ *  - both kinds — EXACTLY one RNG draw per value (neighbouring streams do not shift);
+ *  - the old kinds — the same stream as before the change (a fingerprint of the first values).
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -96,7 +96,7 @@ describe('Б-507: эмпирическая форма по квантилям', 
     expect(Math.abs(stats(xs).m / base - 1)).toBeLessThan(0.01);
     expect(xs[0]!).toBeGreaterThanOrEqual(0.5);
     expect(xs[xs.length - 1]!).toBeLessThanOrEqual(20);
-    // доля за порогом: P(X > 10) = 1 − 0,99 = 1% — хвост журнала сохранён
+    // share beyond the threshold: P(X > 10) = 1 − 0.99 = 1% — the log's tail is preserved
     expect(Math.abs(xs.filter((x) => x > 10).length / xs.length - 0.01)).toBeLessThan(0.001);
     const ys = draw({ kind: 'quantiles', mean: 2 * base, points: pts }, 1000);
     const zs = draw({ kind: 'quantiles', mean: base, points: pts }, 1000);
@@ -140,7 +140,7 @@ describe('Б-507: эмпирическая форма по квантилям', 
 describe('старые виды — поток ГСЧ бит-в-бит', () => {
   it('отпечаток первых значений логнормали/гаммы/экспоненты (seed 42) не сдвинулся', () => {
     const fp = (d: Dist) => draw(d, 5, 42).map((x) => x.toPrecision(15)).join(',');
-    // зафиксировано на 596b902 (до Б-51/Б-507)
+    // pinned before the Weibull and quantile kinds were added
     expect(fp({ kind: 'lognormal', mean: 2, cv: 0.8 })).toBe(FP_LOGNORMAL);
     expect(fp({ kind: 'gamma', mean: 2, cv: 0.8 })).toBe(FP_GAMMA);
     expect(fp({ kind: 'exponential', mean: 2 })).toBe(FP_EXP);

@@ -1,14 +1,15 @@
 /**
- * U2-П9 (Б-860) — УДЕРЖАНИЕ РЕСУРСА НА ОТРЕЗКЕ ПУТИ (`keep` / `release` у шага). Принцип 4: по известному ответу.
+ * HOLDING AN ASSET ACROSS A PATH SEGMENT (a step's `keep` / `release`). Verified against known answers.
  *
- *  - Erlang B нечувствителен к форме времени удержания: место берётся на A (буфер 0 — нет места, отказ), держится
- *    через ДОРОГУ (логнормаль, cv 1,5) и отдаётся на C. Доля отказов = B(c, λ·E[удержания]), занятость = a·(1 − B).
- *    Без удержания (место отдано на выходе A) отказов почти нет — замок падает.
- *  - Erlang C: удержание ≈ exp(1) через дорогу, ожидание места на A — M/M/c (Wq по формуле).
- *  - уход из системы с удержанным (без шага отдачи, по нетерпению) отдаёт место: поток не встаёт, занято ≤ ёмкости.
- *  - проверки до прогона: keep ⊄ needs, release без keep, захват на отрезке, расщепление с удержанным,
- *    шаг с конечным буфером сразу после отдачи — отказ с причиной (`heldSpanProblem`).
- *  - пустые `keep: []` / `release: []` — прежний прогон до бита.
+ *  - Erlang B is insensitive to the shape of the holding time: the place is taken at A (buffer 0 — no place means
+ *    refusal), held through a TRANSIT (lognormal, cv 1.5) and released at C. Refusal share = B(c, λ·E[holding]),
+ *    occupancy = a·(1 − B). Without holding (the place released at A's exit) there are almost no refusals — the test fails.
+ *  - Erlang C: holding ≈ exp(1) through the transit, waiting for a place at A is M/M/c (Wq by the formula).
+ *  - leaving the system while holding (without a release step, by abandonment) releases the place: the flow does
+ *    not stop, in use ≤ capacity.
+ *  - pre-run checks: keep ⊄ needs, release without keep, a seize within the segment, a fork while holding,
+ *    a finite-buffer step right after the release — rejected with a reason (`heldSpanProblem`).
+ *  - empty `keep: []` / `release: []` — the previous run, bit-for-bit.
  */
 import { describe, it, expect } from 'vitest';
 import { isDeepStrictEqual } from 'node:util';
@@ -18,7 +19,7 @@ import { erlangB, mmc } from '@ops/analytic';
 const EXP = (mean: number) => ({ kind: 'exponential' as const, mean });
 const DET = (mean: number) => ({ kind: 'deterministic' as const, mean });
 
-/** SRC → A (берёт X, держит) → T (дорога) → C (отдаёт X) → OUT */
+/** SRC → A (takes X, keeps it) → T (transit) → C (releases X) → OUT */
 const span = (o: {
   lam: number; c: number; capA?: number; hold: { kind: 'exponential'; mean: number } | { kind: 'lognormal'; mean: number; cv: number };
   keep?: boolean; svcA?: number;
@@ -92,7 +93,7 @@ describe('U2-П9 (Б-860): уход с удержанным отдаёт мес�
     const r = simulate(net, { ...RUN, seed: 3 });
     expect(r.throughput / (r.arrivals / r.windowLen)).toBeGreaterThan(0.97);
     expect(r.assets![0]!.usedMax).toBeLessThanOrEqual(2);
-    // занятость = λ·E[удержания] (обе ветви держат одно и то же время дороги) — как будто отдают все на C
+    // occupancy = λ·E[holding] (both branches hold for the same transit time) — as if all released at C
     expect(Math.abs(r.assets![0]!.usedMean - 1 * 1) / 1).toBeLessThan(0.1);
   });
 
@@ -101,7 +102,7 @@ describe('U2-П9 (Б-860): уход с удержанным отдаёт мес�
       nodes: [
         { id: 'SRC', kind: 'source', interarrival: EXP(1 / 0.9), route: 'A' },
         { id: 'A', kind: 'station', servers: 50, service: DET(1e-6), needs: ['X'], keep: ['X'], out: [{ to: 'B', prob: 1 }] },
-        // B медленнее потока: без ухода очередь росла бы бесконечно; уходящие обязаны отдавать X
+        // B is slower than the flow: without abandonment the queue would grow without bound; those abandoning must release X
         { id: 'B', kind: 'station', servers: 1, service: EXP(1.5), patience: EXP(2), out: [{ to: 'C', prob: 1 }] },
         { id: 'C', kind: 'station', servers: 50, service: DET(1e-6), release: ['X'], out: [{ to: 'OUT', prob: 1 }] },
         { id: 'OUT', kind: 'sink' },
@@ -111,7 +112,7 @@ describe('U2-П9 (Б-860): уход с удержанным отдаёт мес�
     const r = simulate(net, { ...RUN, horizon: 42_000, seed: 9 });
     const B = r.stations.find((s) => s.id === 'B')!;
     expect(B.abandoned).toBeGreaterThan(1000);
-    // в системе не больше мест, чем есть, и приходы не копятся без конца: ушли + обслужены ≈ пришли
+    // no more places in use than exist, and arrivals do not pile up endlessly: abandoned + served ≈ arrived
     expect(r.assets![0]!.usedMax).toBeLessThanOrEqual(6);
     expect(Math.abs(r.departures + (r.abandoned ?? 0) - r.arrivals) / r.arrivals).toBeLessThan(0.01);
   });
@@ -119,13 +120,13 @@ describe('U2-П9 (Б-860): уход с удержанным отдаёт мес�
 
 describe('U2-П9 (Б-860): шаг отдачи отдаёт место, хотя путь продолжается', () => {
   it('после C (release) — долгая оплата PAY без места: занято = λ·E[удержания], а не до конца пути (Литтл)', () => {
-    // λ=1, удержание exp(2) через дорогу, место — 50 (ожидания нет); после C ещё PAY exp(5) — место уже свободно
+    // λ=1, holding exp(2) through the transit, 50 places (no waiting); after C there is also PAY exp(5) — the place is already free
     const n = span({ lam: 1, c: 50, hold: EXP(2) });
     const c = n.nodes.find((x) => x.id === 'C') as StationCfg;
     c.out = [{ to: 'PAY', prob: 1 }];
     n.nodes.push({ id: 'PAY', kind: 'station', servers: 200, service: EXP(5), out: [{ to: 'OUT', prob: 1 }] } as StationCfg);
     const r = simulate(n, { seed: 9, warmup: 500, horizon: 40_500 });
-    expect(Math.abs(r.assets![0]!.usedMean - 2) / 2).toBeLessThan(0.04); // держали бы до выхода — было бы ≈ 7
+    expect(Math.abs(r.assets![0]!.usedMean - 2) / 2).toBeLessThan(0.04); // holding until the exit would give ≈ 7
   });
 });
 
@@ -138,7 +139,7 @@ describe('U2-П9 (Б-860): проверки до прогона (heldSpanProblem
   it('держать можно только взятое на шаге', () => {
     const net = span({ lam: 1, c: 2, hold: EXP(1) });
     (net.nodes[1] as StationCfg).needs = undefined;
-    (net.nodes[3] as StationCfg).needs = ['X']; // ресурс нужен хоть кому-то
+    (net.nodes[3] as StationCfg).needs = ['X']; // at least someone needs the asset
     expect(() => simulate(net, RUN1)).toThrow(/держать \(keep\) «X» можно только то, что шаг берёт/);
   });
   it('отдать то, чего никто не держит', () => {
@@ -178,7 +179,7 @@ describe('U2-П9 (Б-860): проверки до прогона (heldSpanProblem
     net.nodes.splice(4, 0, { id: 'D', kind: 'station', servers: 1, service: EXP(0.1), needs: ['X'], inputCap: 0, out: [{ to: 'OUT', prob: 1 }] } as StationCfg);
     (net.nodes[3] as StationCfg).out = [{ to: 'D', prob: 1 }];
     throwsWith(net, /станция «D» \(буфер 0\) сразу после отдачи «X» на «C» снова требует «X»/);
-    // с бесконечным буфером — законно (заявка отдаёт и встаёт в очередь)
+    // with an infinite buffer — legitimate (the item releases and joins the queue)
     delete (net.nodes[4] as StationCfg).inputCap;
     expect(heldSpanProblem(net)).toBeNull();
     expect(simulate(net, { ...RUN, horizon: 12_000, seed: 2 }).deadlock).toBeUndefined();
@@ -187,7 +188,7 @@ describe('U2-П9 (Б-860): проверки до прогона (heldSpanProblem
 
 describe('U2-П9 ревью: дыры проверки удержания — отказ до прогона', () => {
   const RUN1 = { seed: 1, warmup: 0, horizon: 10 };
-  /** SRC → K (пул, берёт и держит chair) → M → R (отдаёт) → OUT; H — шаг людей с креслом (эскалация) */
+  /** SRC → K (pool, takes and keeps chair) → M → R (releases) → OUT; H — the people's step with a chair (escalation) */
   const pooled = (agent: { reworkShare?: number; escalateShare?: number; escalateTo?: string }, hNeeds = false): NetworkCfg => ({
     nodes: [
       { id: 'SRC', kind: 'source', interarrival: EXP(1), route: 'K' },
@@ -208,7 +209,7 @@ describe('U2-П9 ревью: дыры проверки удержания — о
   });
   it('HIGH-1: эскалация агента на шаг с креслом — «держу одно, жду другое»', () => {
     expect(heldSpanProblem(pooled({ escalateShare: 0.2, escalateTo: 'H' }, true)) ?? '').toMatch(/станция «H» берёт «chair»/);
-    expect(heldSpanProblem(pooled({ escalateShare: 0.2, escalateTo: 'H' }, false))).toBeNull(); // без кресла на H — законно
+    expect(heldSpanProblem(pooled({ escalateShare: 0.2, escalateTo: 'H' }, false))).toBeNull(); // without a chair at H — legitimate
   });
   it('HIGH-2: дорога-партия без таймаута на отрезке — отказ; с таймаутом — законно', () => {
     const n = span({ lam: 1, c: 2, hold: EXP(1) });

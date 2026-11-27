@@ -1,18 +1,18 @@
 /**
- * Б-868 / Б-800 — движок ВИС на расписании с дробными границами после первого цикла (sales-team case, `net-wait`:
- * сутки — единица времени, период 7, смена с 0,4167 сут = 10:00).
+ * The engine HUNG on a schedule with fractional boundaries after the first cycle (the sales-team case, `net-wait`:
+ * a day is the time unit, period 7, a shift from 0.4167 day = 10:00).
  *
- * Корень: 7,4167 mod 7 = 0,41669999…96 < 0,4167 — в момент пересменки фаза ложилась под границу ступени, ступень бралась
- * прежняя (человек «не вышел»), а следующая пересменка выходила ТЕМ ЖЕ моментом: событие смены планировало само себя
- * в один миг бесконечно. Здесь — минимальное расписание, а не модель кейса.
+ * Root cause: 7.4167 mod 7 = 0.41669999…96 < 0.4167 — at the moment of the shift change the phase fell just below the
+ * step boundary, the previous step was picked (the person "did not come in"), and the next shift change came out as THE
+ * SAME moment: the shift event rescheduled itself at one instant endlessly. Here — a minimal schedule, not the case model.
  *
- * Сторож: движок никогда не крутит события в одном моменте без конца — громкий отказ с причиной.
+ * Watchdog: the engine never spins events at a single moment without end — it fails loudly with the reason.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, nextChange, serversAt, SAME_TIME_EVENT_LIMIT, type NetworkCfg, type StaffingSchedule } from './index.js';
 
 const EXP = (mean: number) => ({ kind: 'exponential' as const, mean });
-/** период 7 сут, каждый день с 0,4167 по 0,7917 — на месте */
+/** period 7 days, on site every day from 0.4167 to 0.7917 */
 const week: StaffingSchedule = {
   period: 7,
   steps: Array.from({ length: 7 }, (_, d) => [{ until: d + 0.4167, servers: 0 }, { until: d + 0.7917, servers: 1 }]).flat().concat([{ until: 7, servers: 0 }]),
@@ -21,10 +21,10 @@ const week: StaffingSchedule = {
 describe('Б-868: пересменка на втором цикле при дробных границах', () => {
   it('следующая пересменка строго позже момента и ступень в момент пересменки — новая', () => {
     const t = 7 + 0.4167;
-    expect(t % 7).toBeLessThan(0.4167); // то самое округление (предусловие репро)
+    expect(t % 7).toBeLessThan(0.4167); // that very rounding (a precondition of the reproduction)
     expect(nextChange(week, t)).toBeGreaterThan(t);
     expect(nextChange(week, t)).toBeCloseTo(7.7917, 9);
-    expect(serversAt(week, t)).toBe(1); // смена началась, а не «ещё нет»
+    expect(serversAt(week, t)).toBe(1); // the shift has started, not "not yet"
     expect(serversAt(week, 7 + 0.4)).toBe(0);
   });
 
@@ -39,7 +39,7 @@ describe('Б-868: пересменка на втором цикле при др�
     } as NetworkCfg;
     const r7 = simulate(net, { seed: 1, warmup: 0, horizon: 7.3 });
     const r8 = simulate(net, { seed: 1, warmup: 0, horizon: 7.79 });
-    expect(r8.departures).toBeGreaterThan(r7.departures + 3); // в смене 7,4167–7,79 обслуживал
+    expect(r8.departures).toBeGreaterThan(r7.departures + 3); // served during the shift 7.4167–7.79
   });
 
   it('станция со сменой — то же', () => {

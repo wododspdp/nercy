@@ -1,13 +1,13 @@
 /**
- * Ф51-Б5 — замки на РАЗРЕЗЫ РЯДА (классы, исполнители) и на бюджет.
+ * Tests for SERIES BREAKDOWNS (by class, by performer) and for the point budget.
  *
- * Три уровня, как принято в этом файле-семействе:
- *  1. НЕПРИКОСНОВЕННОСТЬ: без опции результат обязан быть тем же ДО БАЙТА —
- *     ни нового ключа, ни другого sha256 (отпечатки Ф21/Ф27);
- *  2. СХОДИМОСТЬ: сумма разрезов = общий ряд, и она же = агрегаты;
- *  3. НЕЗАВИСИМЫЙ МАРШРУТ: величина разреза сверяется с ВНЕШНЕЙ теоремой
- *     (закон загрузки ρ_k = λ_k·τ_k, закон Литтла по классу, занятость
- *     исполнителя из `resources`), а не сама с собой.
+ * Three levels:
+ *  1. NON-INTERFERENCE: without the option the result must be the same TO THE BYTE —
+ *     no new key, no different sha256 (determinism fingerprints);
+ *  2. CONSISTENCY: the sum of the breakdowns = the overall series, which in turn = the aggregates;
+ *  3. INDEPENDENT ROUTE: a breakdown value is checked against an EXTERNAL theorem
+ *     (the utilization law ρ_k = λ_k·τ_k, Little's law per class, performer
+ *     utilization from `resources`), not against itself.
  */
 import { describe, it, expect } from 'vitest';
 import { createHash } from 'node:crypto';
@@ -22,7 +22,7 @@ const tandem = (): NetworkCfg =>
     Array.from({ length: 4 }, () => ({ kind: 'lognormal' as const, mean: 0.8, cv: 0.5 })),
   );
 
-/** τ_VIP = 0.6, τ_MASS = 1.2 — РАЗНЫЕ, иначе разрез нечем отличить от общего. */
+/** τ_VIP = 0.6, τ_MASS = 1.2 — DIFFERENT, otherwise the breakdown cannot be told from the total. */
 const TAU = { VIP: 0.6, MASS: 1.2 };
 const SHARE = { VIP: 0.3, MASS: 0.7 };
 
@@ -47,12 +47,12 @@ function poolNet(): NetworkCfg {
   return net;
 }
 
-/* ─────────────────── 1. Отпечатки: без опции ничего не изменилось ─────────────────── */
+/* ─────────────────── 1. Fingerprints: without the option nothing changed ─────────────────── */
 
 describe('Ф51-Б5 (БЛОКИРУЮЩИЙ): без разрезов — тот же байт и тот же sha256', () => {
   /**
-   * Эталоны сняты на коде ДО Ф51-Б5 (коммит b06289a) тем же скриптом. Это не
-   * «сверка функции с собой»: слева — хеш, посчитанный ДРУГОЙ версией движка.
+   * The references were taken on the code BEFORE breakdowns were added, with the same script. This is
+   * not "a function checked against itself": the left side is a hash computed by ANOTHER engine version.
    */
   const BASELINE: Record<string, string> = {
     'tandem-plain': 'd8faef51c8127aaf02504b7f4f8a9151a354f772a5f1a1d180dd4ac40e6789b6',
@@ -104,7 +104,7 @@ describe('Ф51-Б5 (БЛОКИРУЮЩИЙ): без разрезов — тот 
     const plain = simulate(classesNet(), { ...clsCfg, telemetry: { bucket: 50 } });
     const cut = simulate(classesNet(), { ...clsCfg, telemetry: { bucket: 50, byClass: true } });
     expect(JSON.stringify(strip(cut))).toBe(JSON.stringify(strip(plain)));
-    // и сам ряд в общих полях тоже
+    // and the series itself in the shared fields too
     for (let i = 0; i < plain.series!.length; i++) {
       const a = plain.series![i]!;
       const b = cut.series![i]!;
@@ -124,7 +124,7 @@ describe('Ф51-Б5 (БЛОКИРУЮЩИЙ): без разрезов — тот 
   });
 });
 
-/* ─────────────────── 2. Сходимость разрезов ─────────────────── */
+/* ─────────────────── 2. Consistency of the breakdowns ─────────────────── */
 
 describe('Ф51-Б5: сумма разрезов = общий ряд (до 9 знаков)', () => {
   const r = simulate(classesNet(), { seed: 777, warmup: 500, horizon: 40_000, telemetry: { bucket: 50, byClass: true } });
@@ -148,7 +148,7 @@ describe('Ф51-Б5: сумма разрезов = общий ряд (до 9 зн
       worstQ = Math.max(worstQ, Math.abs(sum(p.qLenByClass!) - p.qLen));
       worstB = Math.max(worstB, Math.abs(sum(p.busyByClass!) - p.busy));
     }
-    // ЧИСЛА: худшее расхождение по всему ряду
+    // NUMBERS: the worst discrepancy over the whole series
     expect(worstQ).toBeLessThan(1e-9);
     expect(worstB).toBeLessThan(1e-9);
   });
@@ -167,21 +167,21 @@ describe('Ф51-Б5: сумма разрезов = общий ряд (до 9 зн
   it('разрез сходится с АГРЕГАТАМИ: Σ_k приходов класса = общему числу приходов', () => {
     const arr = [0, 0];
     for (const p of pts) for (let k = 0; k < 2; k++) arr[k]! += p.arrivalsByClass![k]!;
-    // на единственной станции всё, что пришло в сеть в окне, прошло через неё
+    // at a single station everything that arrived into the network within the window went through it
     expect(arr[0]! + arr[1]!).toBe(r.arrivals);
-    // доли классов сошлись с объявленными 0.3/0.7 (внешний параметр, не наш счёт)
+    // class shares match the declared 0.3/0.7 (an external parameter, not our computation)
     const total = arr[0]! + arr[1]!;
     expect(arr[0]! / total).toBeCloseTo(SHARE.VIP, 2);
   });
 });
 
-/* ── 2b. Сцены, без которых разрез только ВЫГЛЯДЕЛ проверенным (мутационный прогон) ── */
+/* ── 2b. Scenes without which the breakdown only LOOKED verified (found by mutation testing) ── */
 
 describe('Ф51-Б5: УХОДЫ по классу — поток каждого класса сходится сам с собой', () => {
   /**
-   * 🔴 Мутация «все уходы записывать в класс 0» ПРОШЛА первую версию замка:
-   * сумма `Σ departuresByClass === departures` к перекладыванию между классами
-   * слепа. Нужен поклассовый баланс, а не общий.
+   * 🔴 The mutation "record all departures into class 0" PASSED the first version of the test:
+   * the sum `Σ departuresByClass === departures` is blind to shuffling between classes.
+   * A per-class balance is needed, not a total one.
    */
   const r = simulate(classesNet(), { seed: 31337, warmup: 2_000, horizon: 80_000, telemetry: { bucket: 100, byClass: true } });
   const pts = r.series!;
@@ -190,10 +190,10 @@ describe('Ф51-Б5: УХОДЫ по классу — поток каждого �
 
   it('уходы класса = приходам класса (расходятся только на границы окна)', () => {
     /**
-     * Строгого `dep ≤ arr` тут НЕТ, и это не небрежность: заявка, пришедшая ДО
-     * warmup, уходит внутри окна и попадает в уходы, не попав в приходы. Замер:
-     * VIP 28 123 ухода против 28 122 приходов — ровно одна такая. Требовать
-     * неравенство значило бы записать в замок неверную теорему.
+     * There is NO strict `dep ≤ arr` here, and that is not carelessness: an item that arrived BEFORE
+     * warmup departs within the window and is counted in departures but not in arrivals. Measured:
+     * VIP 28 123 departures versus 28 122 arrivals — exactly one such item. Requiring the
+     * inequality would write a false theorem into the test.
      */
     for (let k = 0; k < 2; k++) {
       const arr = per('arrivalsByClass', k);
@@ -213,9 +213,9 @@ describe('Ф51-Б5: УХОДЫ по классу — поток каждого �
 
 describe('Ф51-Б5: ТЕРПЕНИЕ — ушедший класс перестаёт стоять в ряду', () => {
   /**
-   * 🔴 Мутация «не снимать qDeadCls» ПРОШЛА все прежние замки: в сценах без
-   * терпения мёртвых записей не бывает вовсе, и весь поклассовый учёт ушедших
-   * не исполнялся ни разу. Здесь очередь реально тает от нетерпения.
+   * 🔴 The mutation "do not decrement qDeadCls" PASSED all earlier tests: in scenes without
+   * patience there are no dead entries at all, and the whole per-class accounting of abandoned
+   * items was never executed. Here the queue really melts from impatience.
    */
   function patienceNet(pooled: boolean): NetworkCfg {
     const net = singleStationNet({ kind: 'exponential', mean: 1 / 1.7 }, { kind: 'exponential', mean: 1 }, 2);
@@ -239,7 +239,7 @@ describe('Ф51-Б5: ТЕРПЕНИЕ — ушедший класс перест�
     it(`${label}: уходы по нетерпению реально есть`, () => {
       expect(r.abandoned!).toBeGreaterThan(500);
       const cls = r.stations[0]!.byClass!;
-      expect(cls[1]!.abandonedCls!).toBeGreaterThan(cls[0]!.abandonedCls!); // страдает низший
+      expect(cls[1]!.abandonedCls!).toBeGreaterThan(cls[0]!.abandonedCls!); // the lower class suffers
     });
 
     it(`${label}: Σ qLenByClass = qLen (мёртвые сняты со СВОЕЙ полки)`, () => {
@@ -255,7 +255,7 @@ describe('Ф51-Б5: ТЕРПЕНИЕ — ушедший класс перест�
     it(`${label}: очередь в ряду НЕ распухает — она сходится с Lq агрегата`, () => {
       const lq = r.series!.reduce((a, p) => a + p.qLen * p.dt, 0) / r.windowLen;
       expect(lq).toBeCloseTo(r.stations[0]!.Lq, 9);
-      // и поклассовая сумма — та же величина
+      // and the per-class sum is the same quantity
       const lqCls = r.series!.reduce(
         (a, p) => a + p.qLenByClass!.reduce((x, v) => x + v, 0) * p.dt, 0,
       ) / r.windowLen;
@@ -266,9 +266,9 @@ describe('Ф51-Б5: ТЕРПЕНИЕ — ушедший класс перест�
 
 describe('Ф51-Б5: ВЫТЕСНЕНИЕ — прибор возвращается своему классу', () => {
   /**
-   * 🔴 Мутация «не уменьшать svcNCls при вытеснении» ПРОШЛА прежние замки:
-   * сцен с вытеснением среди них не было, и половина учёта приборов по классам
-   * не исполнялась.
+   * 🔴 The mutation "do not decrement svcNCls on preemption" PASSED the earlier tests:
+   * none of them had a preemption scene, and half of the per-class server accounting
+   * was never executed.
    */
   function preemptNet(): NetworkCfg {
     const net = singleStationNet({ kind: 'exponential', mean: 1 / 0.8 }, { kind: 'exponential', mean: 1 }, 1);
@@ -292,7 +292,7 @@ describe('Ф51-Б5: ВЫТЕСНЕНИЕ — прибор возвращаетс
       const s = p.busyByClass!.reduce((a, b) => a + b, 0);
       worst = Math.max(worst, Math.abs(s - p.busy));
       for (const v of p.busyByClass!) expect(v).toBeGreaterThanOrEqual(0);
-      expect(s).toBeLessThanOrEqual(1 + 1e-9); // c = 1: больше одного прибора взяться неоткуда
+      expect(s).toBeLessThanOrEqual(1 + 1e-9); // c = 1: there is nowhere to get more than one server
     }
     expect(worst).toBeLessThan(1e-9);
   });
@@ -305,7 +305,7 @@ describe('Ф51-Б5: ВЫТЕСНЕНИЕ — прибор возвращаетс
   });
 });
 
-/* ─────────────────── 3. Независимый маршрут: внешние теоремы ─────────────────── */
+/* ─────────────────── 3. Independent route: external theorems ─────────────────── */
 
 describe('Ф51-Б5: разрез по классам проверен ВНЕШНЕЙ теоремой', () => {
   const cfg = { seed: 20260805, warmup: 2_000, horizon: 200_000, telemetry: { bucket: 100, byClass: true } };
@@ -314,7 +314,7 @@ describe('Ф51-Б5: разрез по классам проверен ВНЕШН
   const win = r.windowLen;
   const tot = (pick: (p: SeriesPoint) => number): number => pts.reduce((a, p) => a + pick(p), 0);
 
-  /** ∫(величина класса k)dt / окно */
+  /** ∫(value of class k)dt / window */
   const avgCls = (field: 'qLenByClass' | 'busyByClass', k: number): number =>
     pts.reduce((a, p) => a + p[field]![k]! * p.dt, 0) / win;
 
@@ -323,12 +323,12 @@ describe('Ф51-Б5: разрез по классам проверен ВНЕШН
     const lamMass = tot((p) => p.arrivalsByClass![1]!) / win;
     const busyVip = avgCls('busyByClass', 0);
     const busyMass = avgCls('busyByClass', 1);
-    // теория: занятые приборы класса = λ_k · E[S_k] (E[S] задан конфигом, не измерен)
+    // theory: busy servers of a class = λ_k · E[S_k] (E[S] is set by the config, not measured)
     expect(busyVip).toBeCloseTo(lamVip * TAU.VIP, 1);
     expect(busyMass).toBeCloseTo(lamMass * TAU.MASS, 1);
     expect(Math.abs(busyVip / (lamVip * TAU.VIP) - 1)).toBeLessThan(0.03);
     expect(Math.abs(busyMass / (lamMass * TAU.MASS) - 1)).toBeLessThan(0.03);
-    // и разрез РАЗЛИЧАЕТ классы: массовый занимает приборы в разы дольше
+    // and the breakdown DISTINGUISHES the classes: the mass class occupies servers several times longer
     expect(busyMass / busyVip).toBeGreaterThan(3);
   });
 
@@ -338,8 +338,8 @@ describe('Ф51-Б5: разрез по классам проверен ВНЕШН
       const lam = tot((p) => p.arrivalsByClass![k]!) / win;
       const lqSeries = avgCls('qLenByClass', k);
       const lqLittle = lam * byCls[k]!.Wq;
-      // Wq агрегата — по ДОЖДАВШИМСЯ, ряд считает всех стоящих; на устойчивой
-      // сцене (ρ≈0.72) расхождение обязано быть процентами, а не разами
+      // the aggregate Wq is over those WHO GOT SERVED, the series counts everyone standing in the queue;
+      // on a stable scene (ρ≈0.72) the discrepancy must be percent, not multiples
       expect(Math.abs(lqSeries / lqLittle - 1)).toBeLessThan(0.05);
     }
   });
@@ -348,7 +348,7 @@ describe('Ф51-Б5: разрез по классам проверен ВНЕШН
     const qVip = avgCls('qLenByClass', 0);
     const qMass = avgCls('qLenByClass', 1);
     expect(qMass).toBeGreaterThan(qVip * 3);
-    // и общий ряд этого не показывает: он один на обоих
+    // and the overall series does not show this: it is one for both
     const qAll = pts.reduce((a, p) => a + p.qLen * p.dt, 0) / win;
     expect(qAll).toBeCloseTo(qVip + qMass, 9);
   });
@@ -377,10 +377,10 @@ describe('Ф51-Б5: разрез по людям проверен занятос
 
   it('СМЕШАННАЯ сеть: разрез есть у пулевой станции и отсутствует у станции со своими приборами', () => {
     /**
-     * 🔴 Найдено при разборе, а не тестом: сначала поле выдавалось ВСЕМ
-     * станциям, и у узла со своими приборами это был массив нулей рядом с
-     * ненулевым `busy` — то есть «работу не сделал никто». Инвариант
-     * `Σ busyByResource = busy + blocked` там не выполнялся вовсе.
+     * 🔴 Found by inspection, not by a test: at first the field was emitted for ALL
+     * stations, and for a node with its own servers it was an array of zeros next to
+     * a non-zero `busy` — i.e. "nobody did the work". The invariant
+     * `Σ busyByResource = busy + blocked` did not hold there at all.
      */
     const mixed: NetworkCfg = {
       nodes: [
@@ -396,7 +396,7 @@ describe('Ф51-Б5: разрез по людям проверен занятос
     const pooled = mr.series!.filter((p) => p.node === 'POOL');
     expect(own.length).toBeGreaterThan(50);
     for (const p of own) expect(p.busyByResource).toBeUndefined();
-    // и у своей станции работа ЕСТЬ — то есть поле убрано не потому, что узел пуст
+    // and the own-server station DOES have work — i.e. the field is absent not because the node is empty
     expect(own.reduce((a, p) => a + p.busy * p.dt, 0)).toBeGreaterThan(0);
     for (const p of pooled) {
       expect(p.busyByResource).toHaveLength(2);
@@ -406,25 +406,25 @@ describe('Ф51-Б5: разрез по людям проверен занятос
 
   it('разрез РАЗЛИЧАЕТ людей: диспетчер грузит быстрого, и это видно', () => {
     /**
-     * ЗАМЕР, а не ожидание «по здравому смыслу». Первая версия замка требовала
-     * «быстрый занят МЕНЬШЕ» — оказалось наоборот: `rankResourcesForStation`
-     * ставит быстрого первым, и он получает и больше заявок, и больше времени.
-     * Измерено (seed 4242, окно 119 000): R1 (скорость 1.0) — 0.4334,
-     * R2 (скорость 1.4) — 0.5512, при том что каждую заявку R2 делает быстрее.
-     * Средняя загрузка станции 0.492 не показывает ни одного из этих чисел.
+     * A MEASUREMENT, not a "common sense" expectation. The first version of the test required
+     * "the fast one is busy LESS" — it turned out the opposite: `rankResourcesForStation`
+     * puts the fast one first, and they get both more items and more time.
+     * Measured (seed 4242, window 119 000): R1 (speed 1.0) — 0.4334,
+     * R2 (speed 1.4) — 0.5512, even though R2 does each item faster.
+     * The station's mean utilization of 0.492 shows neither of these numbers.
      */
     const u = r.resources!.map((x) => x.utilization);
     expect(r.resources![1]!.served).toBeGreaterThan(r.resources![0]!.served);
     expect(u[1]!).toBeGreaterThan(u[0]!);
     expect(u[1]! - u[0]!).toBeGreaterThan(0.1);
-    // и ряд сходится с этим же перекосом (разрез, а не агрегат)
+    // and the series agrees with the same skew (a breakdown, not an aggregate)
     const share = (i: number): number =>
       pts.reduce((a, p) => a + p.busyByResource![i]! * p.dt, 0) / r.windowLen;
     expect(share(1)).toBeGreaterThan(share(0));
   });
 });
 
-/* ─────────────────── 4. Jidoka и бюджет ─────────────────── */
+/* ─────────────────── 4. Jidoka and the budget ─────────────────── */
 
 describe('Ф51-Б5: отказ ГРОМКИЙ, а не тихий ряд без разреза', () => {
   const cfg = { seed: 1, warmup: 0, horizon: 2_000 };
@@ -441,7 +441,7 @@ describe('Ф51-Б5: отказ ГРОМКИЙ, а не тихий ряд без 
 });
 
 describe('Ф51-Б5: бюджет считает ВЕС точки, а не штуки', () => {
-  /** 16 классов на одной станции: точка весит 1 + 4·16 = 65 чисел. */
+  /** 16 classes at one station: a point weighs 1 + 4·16 = 65 numbers. */
   function manyClasses(): NetworkCfg {
     const net = singleStationNet({ kind: 'exponential', mean: 1 / 1.2 }, { kind: 'exponential', mean: 1 }, 2);
     const src = net.nodes.find((n) => n.kind === 'source') as { classes?: unknown };
@@ -450,7 +450,7 @@ describe('Ф51-Б5: бюджет считает ВЕС точки, а не шт�
   }
 
   it('бакет, который БЕЗ разреза проходит, С разрезом отбивается по потолку', () => {
-    // 300 000 точек: под потолком 500 000 без разреза, 19.5 млн значений с ним
+    // 300 000 points: under the 500 000 limit without the breakdown, 19.5 million values with it
     const run = { seed: 1, warmup: 0, horizon: 300_000 };
     expect(() => simulate(manyClasses(), { ...run, telemetry: { bucket: 1 } })).not.toThrow();
     expect(() => simulate(manyClasses(), { ...run, telemetry: { bucket: 1, byClass: true } }))

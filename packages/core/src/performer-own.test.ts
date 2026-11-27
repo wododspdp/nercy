@@ -1,11 +1,11 @@
 /**
- * U2-П2 (Б-505) — СКОРОСТЬ И ФОРМА ВРЕМЕНИ ПО ИСПОЛНИТЕЛЮ, правило выбора свободного «дольше всех без работы».
- * Судьи — внешние формулы:
- *  - один человек со СВОЕЙ формой «ровно 0,5» на станции exp(1) при λ = 1: M/D/1, Поллачек–Хинчин
- *    Wq = λ·E[S²]/(2(1−ρ)) = 1·0,25/(2·0,5) = 0,25; без своей формы при навыке 2 — M/M/1: Wq = ρ/(μ−λ) = 0,5;
- *  - «дольше всех без работы» при равных скоростях — та же M/M/2 (Эрланг C): Wq = 0,675 (выбор среди одинаковых
- *    людей очередь не меняет);
- *  - при лёгкой нагрузке «быстрые первыми» отдаёт почти всё быстрому, «дольше всех без работы» — поровну.
+ * SPEED AND SERVICE-TIME SHAPE PER PERFORMER, and the "idle the longest" rule for picking a free performer.
+ * The judges are external formulas:
+ *  - one person with their OWN shape "exactly 0.5" at a station with exp(1) and λ = 1: M/D/1, Pollaczek–Khinchine
+ *    Wq = λ·E[S²]/(2(1−ρ)) = 1·0.25/(2·0.5) = 0.25; without an own shape, at skill 2 — M/M/1: Wq = ρ/(μ−λ) = 0.5;
+ *  - "idle the longest" at equal speeds is the same M/M/2 (Erlang C): Wq = 0.675 (choosing among identical
+ *    people does not change the queue);
+ *  - under light load "fastest first" gives almost everything to the fast one, "idle the longest" splits evenly.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type RunResult, type ResourceCfg } from './sim.js';
@@ -52,7 +52,7 @@ describe('U2-П2: своя форма времени человека (serviceAt
     const pace = { steps: [{ until: 24, factor: 2 }], period: 24 };
     const paced = simulate(one({ id: 'P', skills: { S: 2 }, serviceAt: { S: { kind: 'deterministic', mean: 0.5 } } }, 2, { servicePace: pace }), LONG);
     const ref = simulate(one({ id: 'P', skills: { S: 2 }, serviceAt: { S: { kind: 'deterministic', mean: 1 } } }, 2), LONG);
-    // одинаковая физика: длительность 1 у обеих (0,5 × темп 2 и 1 без темпа) — Wq = 0,5·1/(2·0,5) = 0,5
+    // identical physics: duration 1 in both (0.5 × pace 2, and 1 without pace) — Wq = 0.5·1/(2·0.5) = 0.5
     expect(Math.abs(paced.stations[0]!.Wq - ref.stations[0]!.Wq)).toBeLessThan(1e-9);
     expect(Math.abs(ref.stations[0]!.Wq - 0.5)).toBeLessThan(0.04);
   });
@@ -98,18 +98,18 @@ describe('U2-П2: раздача «дольше всех без работы» (
     const idle = simulate(two({ mode: 'idle' }, 3, 5), LONG);
     const shareB = (r: RunResult) => served(r, 'B') / (served(r, 'A') + served(r, 'B'));
     expect(shareB(def)).toBeGreaterThan(0.85);
-    // не ровно 0,5: когда заняты оба, работу берёт освободившийся первым, а быстрый освобождается раньше (замер 0,536)
+    // not exactly 0.5: when both are busy the work goes to whoever frees up first, and the fast one frees up sooner (measured 0.536)
     expect(Math.abs(shareB(idle) - 0.5)).toBeLessThan(0.06);
   });
 
   it('по очереди: при лёгкой нагрузке следующую работу берёт ДРУГОЙ (дольше без работы), а не только что освободившийся', () => {
-    // равные люди, λ = 0,2 (оба почти всегда свободны): «дольше всех без работы» чередует A, B, A…; доля «тот же, что
-    // в прошлый раз» — только когда второй занят (≈ ρ ≈ 0,24). Без правила («быстрые первыми» при равенстве — ранг) — почти всегда тот же
+    // equal people, λ = 0.2 (both almost always free): "idle the longest" alternates A, B, A…; the share of "same as
+    // last time" occurs only when the other is busy (≈ ρ ≈ 0.24). Without the rule ("fastest first" at a tie — rank) — almost always the same one
     const by = (d?: Record<string, unknown>) => simulate(two(d, 1, 5), { ...LONG, horizon: 52000, telemetry: { bucket: 50000, eventLog: true } })
       .eventLog!.filter((e) => e.node === 'S').sort((a, b) => a.start - b.start).map((e) => e.by);
     const same = (xs: Array<string | undefined>) => xs.slice(1).filter((x, i) => x === xs[i]).length / (xs.length - 1);
     expect(same(by({ mode: 'idle' }))).toBeLessThan(0.35);
-    expect(same(by())).toBeGreaterThan(0.6); // замер 0,69
+    expect(same(by())).toBeGreaterThan(0.6); // measured 0.69
   });
 
   it('несколько дел в руках — отказ до прогона', () => {

@@ -1,10 +1,10 @@
 /**
- * У5 — своя доля ребра у класса (`Edge.probByClass`).
+ * A class's own share on an edge (`Edge.probByClass`).
  *
- * Сцена: один поток, два класса поровну; развилка GATE → SENIOR / LINE. Выдачи (P) идут
- * к старшему в 20% случаев, возвраты (R) — в 70%. Общая `prob` — 50/50: если движок
- * проигнорирует поле, оба класса разойдутся поровну, и замок это увидит по СОСТАВУ
- * (сколько заявок каждого класса обслужил SENIOR), а не по «числа разошлись».
+ * Scene: one flow, two classes split evenly; a branch point GATE → SENIOR / LINE. Pickups (P) go
+ * to the senior in 20% of cases, returns (R) — in 70%. The shared `prob` is 50/50: if the engine
+ * ignores the field, both classes split evenly, and the test sees that from the COMPOSITION
+ * (how many items of each class SENIOR served), not from "the numbers diverged".
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type RunCfg } from './sim.js';
@@ -41,7 +41,7 @@ describe('У5: своя доля ребра у класса', () => {
   it('выдачи к старшему 20%, возвраты 70% — состав SENIOR по классам отвечает долям', () => {
     const atSenior = servedAt(net({ P: 0.2, R: 0.7 }, { P: 0.8, R: 0.3 }), 'SENIOR');
     const atLine = servedAt(net({ P: 0.2, R: 0.7 }, { P: 0.8, R: 0.3 }), 'LINE');
-    // по 20 000 заявок каждого класса за окно 40 000 при λ=1 и долях 0.5
+    // 20 000 items of each class over a window of 40 000 at λ=1 and shares 0.5
     const shareP = atSenior['P']! / (atSenior['P']! + atLine['P']!);
     const shareR = atSenior['R']! / (atSenior['R']! + atLine['R']!);
     expect(shareP).toBeGreaterThan(0.18); expect(shareP).toBeLessThan(0.22);
@@ -62,7 +62,7 @@ describe('У5: своя доля ребра у класса', () => {
   });
 
   it('без поля — тот же прогон бит-в-бит, что с полем, повторяющим prob', () => {
-    // поле, совпадающее с prob, включает путь с нормировкой — числа обязаны совпасть с путём без поля
+    // a field equal to prob turns on the normalizing path — the numbers must match the path without the field
     const a = simulate(net(), RUN);
     const b = simulate(net({ P: 0.5, R: 0.5 }, { P: 0.5, R: 0.5 }), RUN);
     expect(b.stations.map((s) => s.served)).toEqual(a.stations.map((s) => s.served));
