@@ -4,6 +4,8 @@
 
 A **shadow property** is a side property of the current performer that silently holds an order in place.
 
+In plain words we call the place where work rests on a shadow property a **root**. Tasks move to a new performer; roots do not move with them.
+
 "Shadow" here does **not** mean "unsanctioned", as it does in "shadow AI" or "shadow IT". It means that the property is in nobody's job description and nobody performs it as an action. Published near-synonyms: *latent function* (Merton), *latent structural constraint* (Surden), *accidental safety property* (Tallam, 2026).
 
 A clerk who tires by evening ends an argument that would otherwise never end. A reviewer who is one person cannot approve the same thing in two places at once. A manager who walks through the workshop sees what nobody assigned them to see. Replace the performer with one that lacks the property and the declared work goes on. The undeclared part disappears, and no indicator moves, because it was never in the plan.
