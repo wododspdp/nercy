@@ -1,43 +1,42 @@
-# Словарь сущностей контракта 1.0.0
+# Dictionary of contract 1.0.0 entities
 
-Общий для движка и Сборщика: «своих не изобретать». Имя поля в схеме — в скобках.
+Shared by the engine and every tool that builds packages: do not invent your own. The field name in the schema is given in brackets.
 
-## Пакет
-- **Пакет модели** (`kind: ops-architect/model-package`) — модель + метки параметров + журнал (опц.) + доказательства + допущения + манифест.
-- **Манифест** (`manifest`) — id, дата, генератор, версия движка, хэши частей (`sha256:`), откуда мигрирован, период данных (`period`, срез до/после), обезличен ли (`anonymized`).
+## Package
+- **Model package** (`kind: ops-architect/model-package`) — the model + parameter labels + a journal (optional) + evidence + assumptions + a manifest.
+- **Manifest** (`manifest`) — id, date, generator, engine version, hashes of the parts (`sha256:`), what it was migrated from, the data period (`period`, before/after cut), whether it is anonymized (`anonymized`).
 
-## Модель (`model`)
-- **Единица времени** (`timeUnit`: minute / hour / day) — обязательна; от неё зависят деньги.
-- **Вход** (`source`) — поток заявок: интенсивность `lambda`, разброс `cv`, форма, маршрут, терпение, типы заявок (`classes`).
-- **Шаг** (`stations[]`) — время обслуживания (`serviceMean`, `serviceCv`, форма), число исполнителей (`servers`) или общий пул (`staffedBy: pool`), выходы (`out`).
-  - **ИИ-агент на шаге** (`agent`, П3а) — замена (`replace`: время ÷ скорость) или усиление (`assist`: агент берёт подзадачи); цена вызова, доля переделки, доля эскалации и шаг людей для неё.
-  - **Подзадача** (`subtasks[]`) — доля времени шага (Σ = 1), вид, кто может делать (человек / агент / любой), `fit` — доля случаев, где агент справляется.
-  - **Пригодность для агента** (`agentFit`) — вид входа, цена ошибки, есть ли правила, доля обхода (`bypassShare` действует в режиме assist; прочее — П3б).
-- **Ребро** (`edge`) — куда (`to`, `SINK` = выход), доля (`prob`), повторы, доли по типам и меткам.
-- **Исполнитель** (`resources[]`) — навыки со скоростью; тип `human` / `agent` (резерв); у агента — блок `agent` с версией.
-- **Отдел** (`departments[]`, П10) — орг-единица процесса, список задаёт пользователь: `id`, `title`; шаг — `stations[].department`, человек — домашний отдел `resources[].department`. Не физика. Не путать с направлением `business[].branch` (домен карты GPI).
-- **Доход роли** (`departments[].income`, `resources[].income`, Б-175) — оклад за месяц `base`, надбавка за роль `roleBonusPct` (проценты), сдельная часть `piece[]` от действия на шаге. **Роль-источник** (`drawnFrom`) — отдел, из которого берут людей на роль. Не физика: только отчёт, explain и линтер.
-- **Развилка / сборка / дорога** (`forks`, `joins`, `transits`) — параллельные ветки, их сборка, время в пути (партии, рейсы).
-- **Деньги** (`costs`), **рычаги** (`levers`), **цели подбора** (`calibration`), **оптимизация** (`optimize`), **утверждения** (`claims`).
+## Model (`model`)
+- **Time unit** (`timeUnit`: minute / hour / day) — required; money depends on it.
+- **Source** (`source`) — the flow of requests: rate `lambda`, spread `cv`, shape, route, patience, request types (`classes`).
+- **Step** (`stations[]`) — service time (`serviceMean`, `serviceCv`, shape), the number of performers (`servers`) or a shared pool (`staffedBy: pool`), exits (`out`).
+  - **AI agent on a step** (`agent`) — replacement (`replace`: time ÷ speed) or assistance (`assist`: the agent takes subtasks); price per call, rework share, escalation share and the human step it escalates to.
+  - **Subtask** (`subtasks[]`) — a share of the step's time (Σ = 1), its kind, who can do it (human / agent / either), `fit` — the share of cases the agent handles.
+  - **Agent fit** (`agentFit`) — kind of input, cost of an error, whether rules exist, bypass share (`bypassShare` acts in assist mode; the rest is reserved).
+- **Edge** (`edge`) — where to (`to`, `SINK` = exit), share (`prob`), repeats, shares by type and tag.
+- **Performer** (`resources[]`) — skills with speeds; type `human` / `agent` (reserved); an agent has an `agent` block with a version.
+- **Department** (`departments[]`) — an organisational unit of the process; the list is set by the user: `id`, `title`; a step's department is `stations[].department`, a person's home department `resources[].department`. Not physics. Not to be confused with the direction `business[].branch` (a domain of the business map).
+- **Role income** (`departments[].income`, `resources[].income`) — monthly salary `base`, role bonus `roleBonusPct` (percent), piece-rate part `piece[]` per action on a step. **Source role** (`drawnFrom`) — the department people are taken from for the role. Not physics: report, explain and linter only.
+- **Fork / join / transit** (`forks`, `joins`, `transits`) — parallel branches, their join, travel time (batches, trips).
+- **Money** (`costs`), **levers** (`levers`), **calibration targets** (`calibration`), **optimization** (`optimize`), **claims** (`claims`).
 
-## Метка параметра (`parameters[путь]`)
-Путь — тот же, что в файле конструктора: `source.lambda`, `S1.serviceMean`, `S1.to.S2`. Путь и есть стабильный id параметра.
-- **Значение** (`value`): точка / «от–вероятно–до» (`range`) / распределение (`dist`); `null` — только у пробела.
-- **Источник** (`source`): замер (`measurement`), журнал (`log`), интервью, документ, оценка эксперта (`expert`), условно (`assumed`), обещание вендора (`vendor_promise`, нужен `vendor`), восстановлено (`reconstructed`), не задано (`unset`).
-- **Статус** (`status`): подтверждён (`confirmed`) / противоречие (`conflict` — нужны `statements` или `resolution`) / пробел (`gap` — значение `null`, вопрос `question` и адресат `askWhom`) / условно (`assumed`).
-- **Уверенность** (`confidence`): черновик / подтверждено / решено.
-- **Тип утверждения** (`claimType`): сказал / видно в данных / замерено / документ. **Размер выборки** (`sampleSize`).
-- **Дата** (`date`), **срок годности** (`expiresAt`), **версия агента** (`agentVersion` — требует `date` и `expiresAt`).
-- **Доказательства** (`evidence[]` — id из `evidence` пакета), **кто подтвердил** (`confirmedBy`).
-- **Составной блок** (`blocks[]`, П1.7) — узел из примитивов движка без кода: `{id, version, entry, nodes: station[]}`; рёбра узлов — к узлам блока, `SINK` или `@exit`. Вызов — `model.blockUses[]`: `{id, block, version, out}`, на вызов ссылаются, как на шаг. До проверок и прогона блок раскрывается: узел → шаг `вызов/узел` (в конце `stations`), ребро на `@exit` с долей p → выходы вызова с долями p·q, ссылки на вызов → на `вызов/entry`. Метки — обычные пути `вызов/узел.serviceMean`. Коды: `L018_BLOCK_UNKNOWN` (нет блока/версии), `L019_BLOCK_BROKEN` (вход, рёбра, @exit, дубли, Σ выходов), `L020_BLOCK_ID_CLASH` (имя занято). Файл конструктора 0.x блоков не знает — получает раскрытую модель.
-- **След** (`trail[]`, П1.6) — шаги цепочки, менявшие число: `step` (`variant` / `calibration` / `lever`), `note` (что сделано), `from` → `to`, `was` — метка ДО шага (вид, источники, вилка, «решено»). Изменённое число — «условно», без «решено» и без источников прежнего числа (они в `was`); нетронутые числа шаг не меняет.
-- **Утверждения** (`statements[]`, резерв) — несколько версий числа: формально / на практике; **разрешение** (`resolution`) — кто, почему.
+## Parameter label (`parameters[path]`)
+The path is the same as in the constructor file: `source.lambda`, `S1.serviceMean`, `S1.to.S2`. The path is the stable id of the parameter.
+- **Value** (`value`): a point / "min–likely–max" (`range`) / a distribution (`dist`); `null` only for a gap.
+- **Source** (`source`): measurement (`measurement`), log (`log`), interview, document, expert estimate (`expert`), assumed (`assumed`), vendor promise (`vendor_promise`, needs `vendor`), reconstructed (`reconstructed`), unset (`unset`).
+- **Status** (`status`): confirmed (`confirmed`) / conflict (`conflict` — needs `statements` or `resolution`) / gap (`gap` — value `null`, a `question` and whom to ask, `askWhom`) / assumed (`assumed`).
+- **Confidence** (`confidence`): draft / confirmed / decided.
+- **Claim type** (`claimType`): said / seen in data / measured / document. **Sample size** (`sampleSize`).
+- **Date** (`date`), **expiry** (`expiresAt`), **agent version** (`agentVersion` — requires `date` and `expiresAt`).
+- **Evidence** (`evidence[]` — ids from the package's `evidence`), **confirmed by** (`confirmedBy`).
+- **Composite block** (`blocks[]`) — a node built from engine primitives without code: `{id, version, entry, nodes: station[]}`; node edges go to nodes of the block, `SINK` or `@exit`. A use — `model.blockUses[]`: `{id, block, version, out}`; the use is referenced like a step. Before checks and runs a block is expanded: node → step `use/node` (at the end of `stations`), an edge to `@exit` with share p → the use's exits with shares p·q, references to the use → `use/entry`. Labels are ordinary paths `use/node.serviceMean`. Codes: `L018_BLOCK_UNKNOWN` (no such block/version), `L019_BLOCK_BROKEN` (entry, edges, @exit, duplicates, Σ of exits), `L020_BLOCK_ID_CLASH` (name taken). A 0.x constructor file knows no blocks — it receives the expanded model.
+- **Trail** (`trail[]`) — the steps of a chain that changed a number: `step` (`variant` / `calibration` / `lever`), `note` (what was done), `from` → `to`, `was` — the label BEFORE the step (kind, sources, range, "decided"). A changed number is "assumed", without "decided" and without the old number's sources (they are in `was`); untouched numbers are not changed by a step.
+- **Statements** (`statements[]`, reserved) — several versions of a number: formally / in practice; **resolution** (`resolution`) — who, why.
 
-## Прочее
-- **Журнал** (`eventLog`) — OCEL 2.0 ссылкой или целиком; качество: записан / восстановлен.
-- **Доказательство** (`evidence[]`) — id из Сборщика, вид, дата, хэш. Сырьё остаётся в Сборщике.
-- **Допущение** (`assumptions[]`) — текст, к каким путям относится, кто ввёл (импорт журнала / миграция / человек / агент).
-- **Неформальный путь** (`informalPaths[]`, резерв) — как работают в обход процесса и решение: оформить / отрезать / риск.
-- **Составной блок** (`blocks[]`, резерв) — узел из примитивов движка, с версией.
-- **Отчёт** (`report.solutionSeller`, резерв) — кто продаёт решение и его связь с автором модели.
-- **Вид** (`view`) — раскладка и слой «Люди»; в хэш модели не входит.
+## Other
+- **Journal** (`eventLog`) — OCEL 2.0 by reference or inline; quality: recorded / reconstructed.
+- **Evidence** (`evidence[]`) — id from the collecting tool, kind, date, hash. The raw material stays in that tool.
+- **Assumption** (`assumptions[]`) — text, which paths it concerns, who introduced it (log import / migration / person / agent).
+- **Informal path** (`informalPaths[]`, reserved) — how people work around the process, and the decision: formalize / cut off / accept the risk.
+- **Report** (`report.solutionSeller`, reserved) — who sells the solution and how they relate to the model's author.
+- **View** (`view`) — layout and the "People" layer; not part of the model hash.
