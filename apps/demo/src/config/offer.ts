@@ -1,26 +1,27 @@
 /**
- * ПЛАТНАЯ СТУПЕНЬ ПОД БЕСПЛАТНЫМ РАЗБОРОМ — решение владельца от 2026-09-24:
- * «бесплатный разбор + под ним полная карта за X».
+ * THE PAID TIER BELOW THE FREE REVIEW — product decision: a free review with
+ * the full map for a stated price below it.
  *
- * 🔴 ОБА ПОЛЯ ПО УМОЛЧАНИЮ ПУСТЫЕ, И ЭТО НЕ НЕДОДЕЛКА. Пустая цена — строки о
- * платной карте на экране НЕТ ВОВСЕ. Ровно тот же контракт, что у
- * `COPY.cta.telegram`: предложение без цены или цена-заглушка («от …»,
- * «по запросу») хуже его отсутствия — человек, дочитавший расчёт, видит
- * обещание, которое некуда нести. Цену не выдумывает никто, кроме владельца:
- * число на публичной странице — это обязательство.
+ * 🔴 AN EMPTY FIELD IS NOT AN UNFINISHED ONE. An empty price means there is NO
+ * line about the paid map on screen AT ALL. The same contract as
+ * `COPY.cta.telegram`: an offer without a price or with a placeholder price
+ * ("on request") is worse than no offer — a person who has read the estimate
+ * sees a promise with nowhere to take it. Nobody but the owner makes up the
+ * price: a number on a public page is a commitment.
  *
- * ⚠ ЗАПОЛНЯЕТ ВЛАДЕЛЕЦ:
- *  - `price` — готовая строка так, как её надо прочесть: «$900», «₾2 500».
- *    Строка, а не число: валюта и запись суммы — решение про позиционирование,
- *    а не форматирование, и угадывать его функцией нельзя.
- *  - `url` — куда ведёт строка (страница с описанием карты или форма). Пусто —
- *    строка рисуется текстом без ссылки: путь к разговору уже стоит выше, в
- *    кнопке бесплатного разбора. Адрес без схемы `http(s)` не рисуется ссылкой
- *    вовсе (см. `buildOffer`).
+ * ⚠ FILLED IN BY THE OWNER:
+ *  - `price` — a ready string exactly as it should read: «$900», «₾2 500».
+ *    A string, not a number: the currency and the notation of the amount are a
+ *    positioning decision, not formatting, and a function must not guess it.
+ *  - `url` — where the line leads (a page describing the map, or a form).
+ *    Empty — the line is rendered as text without a link: the way to a
+ *    conversation is already above, in the free review button. An address
+ *    without an `http(s)` scheme is not rendered as a link at all (see
+ *    `buildOffer`).
  *
- * 🔴 В АДРЕС НИЧЕГО ИЗ РАСЧЁТА НЕ КЛАДЁТСЯ — по той же причине, что у кнопки
- * разбора (`logic/contact.ts`): первый экран обещает «ничего не отправляется»,
- * а GET-строка ложится в чужие логи молча.
+ * 🔴 NOTHING FROM THE ESTIMATE GOES INTO THE ADDRESS — for the same reason as
+ * with the review button (`logic/contact.ts`): the first screen promises
+ * "nothing is sent", and a GET string silently lands in other people's logs.
  */
 export interface OfferConfig {
   price: string;
@@ -28,7 +29,7 @@ export interface OfferConfig {
 }
 
 export const OFFER: OfferConfig = {
-  /** 24.09 владелец: «анализ бизнеса + построение — минимум $300». «от» здесь не заглушка, а правда: объём зависит от бизнеса */
+  /** Owner's pricing: business analysis + map building start at $300. «от» ("from") is not a placeholder here but the truth: the scope depends on the business */
   price: 'от $300',
   url: '',
 };

@@ -1,10 +1,11 @@
 /**
- * ВСЕ ТЕКСТЫ ИНТЕРФЕЙСА. Правится владельцем.
+ * ALL INTERFACE TEXTS. Edited by the site owner.
  *
- * В компонентах не должно остаться ни одной видимой человеку строки: текст
- * меняется чаще кода, и правка формулировки не обязана быть правкой React.
- * Исключение ровно одно — текст ДИАГНОЗА: он собирается из `meaning` выбранных
- * симптомов (`symptoms.ts`), потому что обязан звучать словами человека.
+ * No human-visible string should remain in the components: text changes more
+ * often than code, and editing a wording must not require editing React.
+ * There is exactly one exception — the DIAGNOSIS text: it is assembled from
+ * the `meaning` of the selected symptoms (`symptoms.ts`), because it has to
+ * sound in the person's own words.
  */
 
 export const COPY = {
@@ -16,32 +17,33 @@ export const COPY = {
   symptoms: {
     title: 'Что из этого про вас?',
     /**
-     * 🔴 ОБЕЩАНИЕ ПОДНЯТО НАД СПИСКОМ. Замер ревью на телефоне 390×844: строка
-     * с обещанием результата стояла в подвале на y=1446px при высоте экрана
-     * 844 — то есть ниже всех четырнадцати пунктов и ниже кнопки. В первом
-     * экране человек видел голый чек-лист и не видел, что он за него получит.
+     * 🔴 THE PROMISE IS PLACED ABOVE THE LIST. Measured on a 390×844 phone: the
+     * line promising the result sat in the footer at y=1446px with a screen
+     * height of 844 — below all fourteen items and below the button. On the first
+     * screen the person saw a bare checklist and not what they get for it.
      *
-     * Здесь же снимается главный вопрос скептика — откуда коэффициенты. Он
-     * ищет это глазами в первые десять секунд, и молчание читается как ответ.
+     * It also answers the sceptic's main question — where the coefficients come
+     * from. They look for it in the first ten seconds, and silence reads as an answer.
      */
     /**
-     * 🔴 ОДНО ЧИСЛО МИНУТ НА ВСЕХ ЭКРАНАХ. Было «две» здесь и «три» в описании
-     * для соцсетей. Четырнадцать пунктов по 5–8 секунд на прочтение, четыре
-     * вопроса и валюта — это 2–2,5 минуты до результата без чтения самого
-     * результата. «Три» — честнее: обещание, которое сбывается с запасом.
+     * 🔴 ONE NUMBER OF MINUTES ON ALL SCREENS. It used to be "two" here and
+     * "three" in the social description. Fourteen items at 5–8 seconds each to
+     * read, four questions and the currency make 2–2.5 minutes to the result,
+     * not counting reading the result itself. "Three" is more honest: a promise
+     * that is kept with a margin.
      */
     lede: 'Четырнадцать галочек и четыре вопроса. Три минуты.',
     promise:
       'На выходе — сколько беспорядок стоит вам в месяц: в деньгах и в часах, с раскладкой на множители. Каждую строку можно перемножить и проверить, а любой коэффициент — заменить своим.',
     /**
-     * 🔴 ОБЕЩАНИЕ ЗАВИСИТ ОТ РЕЖИМА МЕТРИК (`config/analytics.ts`). Выключены —
-     * `hint`, дословно прежний. Включены — `hintCounted`: «ничего не
-     * отправляется» становится неправдой в тот момент, когда уходит хоть одно
-     * событие, поэтому текст говорит ровно то, что уходит: просмотр, начало,
-     * расчёт и нажатия кнопок (`FUNNEL_EVENTS` в `logic/track.ts`) — без
-     * ответов и без cookie. Прежняя редакция «видим только, сколько дошли до
-     * конца» умалчивала о просмотре и кликах. Выбор — в `SymptomsScreen`,
-     * замок (каждое событие названо в тексте) — в `promise-mode.test.ts`.
+     * 🔴 THE PROMISE DEPENDS ON THE METRICS MODE (`config/analytics.ts`). Off —
+     * `hint`. On — `hintCounted`: "nothing is sent" becomes untrue the moment a
+     * single event leaves, so the text says exactly what leaves: the view, the
+     * start, the estimate and button presses (`FUNNEL_EVENTS` in
+     * `logic/track.ts`) — without answers and without cookies. An earlier wording
+     * "we only see how many reached the end" kept silent about the view and the
+     * clicks. The choice is made in `SymptomsScreen`; the lock (every event is
+     * named in the text) is in `promise-mode.test.ts`.
      */
     hint: 'Отметьте то, что узнаёте. Регистрации нет, ничего не отправляется и не сохраняется — считает ваш браузер.',
     hintCounted:
@@ -50,9 +52,9 @@ export const COPY = {
     next: 'Дальше',
     needOne: 'Отметьте хотя бы один пункт',
     /**
-     * Возврат к уже посчитанному. Показывается только тем, кто расчёт видел:
-     * человек пришёл поправить одну галочку и не должен ради этого заново
-     * проходить вопросы масштаба.
+     * Return to an already computed result. Shown only to those who have seen the
+     * estimate: a person who came to fix one tick should not have to go through
+     * the scale questions again for that.
      */
     backToResult: 'К расчёту',
   },
@@ -64,27 +66,28 @@ export const COPY = {
     next: 'Показать диагноз',
     back: 'Назад',
     /**
-     * Подсказка, а не приговор. Не запрещает и не перекрывает кнопку.
+     * A hint, not a verdict. It does not forbid anything and does not cover the button.
      *
-     * 🔴 ПОЯВЛЯЕТСЯ, КОГДА ОТВЕЧЕНЫ ВСЕ ЧЕТЫРЕ ВОПРОСА. Аудит 24.09: первый же
-     * клик «6–15 человек» при стартовых остальных включал «ответы расходятся» —
-     * про ответы, которых человек ещё не давал. Формулировка — гипотеза с
-     * конкретным местом для проверки, а не «вы ошиблись».
+     * 🔴 APPEARS ONLY WHEN ALL FOUR QUESTIONS ARE ANSWERED. Otherwise the very
+     * first click on "6–15 people", with the other answers at their defaults,
+     * triggered "the answers disagree" — about answers the person had not given
+     * yet. The wording is a hypothesis with a specific place to check, not "you
+     * made a mistake".
      *
-     * 🔴 ДВЕ СТРОКИ, БЕЗ СУММ (UX-аудит 24.09). Прежний абзац с двумя суммами и
-     * списком причин занимал пять строк; после последнего клика из него было
-     * видно 54 px — остальное закрывала нижняя панель. Суммы остались в блоке
-     * на экране результата, здесь — только суть и одно место для проверки.
+     * 🔴 TWO LINES, NO AMOUNTS. An earlier paragraph with two amounts and a list
+     * of reasons took five lines; after the last click only 54 px of it were
+     * visible — the bottom panel covered the rest. The amounts stay in the block
+     * on the result screen; here — only the point and one place to check.
      */
     gapNote: (culprit: string | null): string =>
       `Похоже, доход идёт не только из заявок — тогда всё верно. Если нет, проверьте ${culprit ?? 'ответы о масштабе'}.`,
     /**
-     * Ответы сошлись после правки. Одна спокойная строка на месте подсказки, не
-     * всплывающее уведомление: человек должен увидеть, что правка сработала, а
-     * не отвлечься на мигание.
+     * The answers agree after an edit. One calm line in place of the hint, not a
+     * pop-up notification: the person should see that the edit worked without
+     * being distracted by a flash.
      */
     gapFixed: 'Теперь сходится.',
-    /** Как назвать вопрос в подсказке «стоит проверить …». Винительный падеж. */
+    /** How to name the question in the "worth checking …" hint. Russian accusative case. */
     culprit: {
       leads: 'число заявок',
       check: 'средний чек',
@@ -95,127 +98,130 @@ export const COPY = {
 
   result: {
     /**
-     * Приговор — ФРАЗА, внутри которой стоит число, а не карточка-метрика с
-     * подписью. Человек должен прочитать предложение и понять смысл суммы, а не
-     * расшифровывать плашку.
+     * The verdict is a SENTENCE with the number inside it, not a metric card with
+     * a caption. The person should read a sentence and understand what the amount
+     * means, not decode a tile.
      */
     /**
-     * 🔴 КОНСТАТАЦИЯ, А НЕ ОБВИНЕНИЕ. Было «Ваш хаос стоит $X» — формулировка
-     * тыкает пальцем и ставит читателя в позицию виноватого; ровно так пишут
-     * страницы, которые продают курсы. Эксперт говорит спокойнее: вот оценка,
-     * вот из чего она сложилась, дальше решайте сами.
+     * 🔴 A STATEMENT, NOT AN ACCUSATION. It used to be «Ваш хаос стоит $X» — a
+     * wording that points a finger and puts the reader in the position of the
+     * guilty one; that is how pages selling courses write. An expert speaks more
+     * calmly: here is the estimate, here is what it is made of, the decision is yours.
      */
     verdictLead: 'По вашим ответам процесс не доносит',
     verdictTail: 'прибыли в месяц',
     /**
-     * 🔴 «ПРИБЫЛИ», А НЕ ПРОСТО «ТЕРЯЕТ». Ревью поймало главный контраргумент
-     * опытного владельца: страница считала недополученную ВЫРУЧКУ и называла её
-     * потерями. Он переводит в прибыль мгновенно — «то есть реально тысяч пять,
-     * а вы мне пишете тридцать» — и дальше не читает. Теперь и модель, и слово
-     * на экране говорят одно и то же.
+     * 🔴 "OF PROFIT", NOT JUST "LOSES". The main counter-argument of an
+     * experienced owner: the page counted missed REVENUE and called it losses.
+     * They convert it into profit instantly — "so really about five thousand, and
+     * you write thirty" — and stop reading. Now both the model and the word on
+     * screen say the same thing.
      */
     /**
-     * Фраза разрезана надвое, потому что диапазон обязан остаться НЕРАЗРЫВНЫМ.
-     * Замер на телефоне: «и забирает 25–» уезжало на одну строку, «44 рабочих
-     * часов» на следующую — браузер переносит после короткого тире, и число
-     * читалось как «25».
+     * The phrase is split in two because the range must stay UNBREAKABLE.
+     * Measured on a phone: «и забирает 25–» went on one line and «44 рабочих
+     * часов» on the next — the browser breaks after the en dash, and the number
+     * read as "25".
      */
     hoursLead: 'и занимает',
     /**
-     * 🔴 СОГЛАСОВАНИЕ ПО ВЕРХНЕЙ ГРАНИЦЕ. Было «12–22 рабочих часов» — читается
-     * как опечатка. Теперь «12–22 рабочих часа», «8–21 рабочий час», «25–45
-     * рабочих часов». Принимает тот же диапазон, что стоит на экране, — число и
-     * слово не могут разойтись.
+     * 🔴 AGREEMENT WITH THE UPPER BOUND. It used to be «12–22 рабочих часов» —
+     * which reads like a typo. Now «12–22 рабочих часа», «8–21 рабочий час»,
+     * «25–45 рабочих часов». It takes the same range that is shown on screen, so
+     * the number and the word cannot diverge.
      */
     hoursTail: (range: string): string => hoursWord(range),
     /**
-     * 🔴 ДВА ЧИСЛА, А НЕ ОДНО. Было «Оценка по 10 вашим ответам» при семи
-     * отмеченных галочках: семь симптомов плюс три вопроса масштаба. Арифметика
-     * верная, но нигде не объяснена — и читается как накрутка ровно в том месте,
-     * где страница просит доверия.
+     * 🔴 TWO NUMBERS, NOT ONE. It used to be «Оценка по 10 вашим ответам» with
+     * seven ticked boxes: seven symptoms plus three scale questions. The
+     * arithmetic is right but explained nowhere — and it reads as padding exactly
+     * where the page asks for trust.
      */
     disclaimer: (symptoms: number, questions: number): string =>
       `Считаем по ${symptoms} ${plural(symptoms, 'отмеченному пункту', 'отмеченным пунктам', 'отмеченным пунктам')} и ${questions} ${plural(questions, 'ответу', 'ответам', 'ответам')} о масштабе. Всё, что ниже, разложено на множители — их можно перемножить и проверить.`,
     /**
-     * Показывается, когда сумма симптомов упёрлась в размер самой компании.
-     * Молчать нельзя: срезанная оценка — другое утверждение, чем «столько
-     * посчиталось», и человек имеет право видеть, что верх ограничен.
+     * Shown when the sum of the symptoms hit the size of the company itself.
+     * Staying silent is not an option: a capped estimate is a different statement
+     * from "this is what was computed", and the person has the right to see that
+     * the top is limited.
      */
     cappedNote: 'Сумма упёрлась в размер вашей компании: больше рабочего времени и больше собственной прибыли потерять нельзя. Предел стоит отдельным множителем в каждой строке — видно, насколько срезано.',
     /**
-     * РАСХОЖДЕНИЕ В ОТВЕТАХ — НАХОДКА, А НЕ ОТКАЗ.
+     * A MISMATCH IN THE ANSWERS IS A FINDING, NOT A REFUSAL.
      *
-     * 🔴 БЫЛ ЭКРАН ОТКАЗА СЧИТАТЬ, И ОН ВЫГОНЯЛ. Замер 24.09 по всей сетке
-     * пресетов: отказ получали 310 раскладов из 625, у «больше 40 человек» —
-     * 99 из 125. Человек проходил три минуты вопросов и вместо диагноза видел
-     * «ответы не сходятся» — владелец: «я бы с него ушёл не завершив».
+     * 🔴 THERE USED TO BE A "REFUSE TO COMPUTE" SCREEN, AND IT DROVE PEOPLE AWAY.
+     * Measured over the whole preset grid: 310 combinations out of 625 got the
+     * refusal, and 99 out of 125 for "more than 40 people". A person spent three
+     * minutes on the questions and saw "the answers do not add up" instead of a
+     * diagnosis — and would leave without finishing.
      *
-     * Теперь число показывается всегда, а расхождение стоит рядом отдельным
-     * блоком. Это не ошибка формы: у фаундера команда, которая стоит больше,
-     * чем приносят заявки, — частая правда (инвестиции, доход мимо заявок).
+     * Now the number is always shown, and the mismatch stands next to it as a
+     * separate block. It is not a form error: a founder's team that costs more
+     * than the leads bring in is a common truth (investment, income outside leads).
      *
-     * 🔴 ГИПОТЕЗА, А НЕ ФАКТ. Аудит: прибыль здесь — наш вывод из пресетов и
-     * НАШЕЙ типовой конверсии, человек отвечал про заявки, а не про заказы.
-     * Утверждать «команда стоит больше» как факт о чужих финансах нельзя —
-     * поэтому названо допущение и перечислены честные объяснения разрыва.
+     * 🔴 A HYPOTHESIS, NOT A FACT. The profit here is our inference from the
+     * presets and OUR typical conversion; the person answered about leads, not
+     * orders. Stating "the team costs more" as a fact about someone else's
+     * finances is not acceptable — so the assumption is named and honest
+     * explanations of the gap are listed.
      *
-     * 🔴 ВОПРОС, А НЕ ПРИГОВОР (UX-аудит 24.09). Блок видели 310 раскладов из
-     * 625, у «больше 40» — 99 из 125, он занимал 568 px и звучал как «вы
-     * ошиблись». Заголовок теперь — вопрос, тело сначала называет нормальное
-     * объяснение («тогда всё в порядке, и расчёт выше верен»), и только потом —
-     * что проверить, если объяснение не подходит. Одиночке блок не показывается
-     * вовсе (`showsGap` в logic/scale-answers.ts).
+     * 🔴 A QUESTION, NOT A VERDICT. The block was seen by 310 combinations out of
+     * 625 (99 of 125 for "more than 40"), took 568 px and sounded like "you made
+     * a mistake". The title is now a question, the body first names the normal
+     * explanation ("then everything is fine, and the estimate above is right"),
+     * and only then what to check if the explanation does not fit. A solo
+     * founder does not see the block at all (`showsGap` in logic/scale-answers.ts).
      */
     gapTitle: 'Команду кормят не только новые заявки?',
     gapBody: gapBodyBy('вашим'),
-    /** `culprit` — ОДИН вопрос (`gapCulprit`) словами; `null` — одна смена ничего не чинит */
+    /** `culprit` — ONE question (`gapCulprit`) in words; `null` — no single change fixes it */
     gapHint: (culprit: string | null): string =>
       `Если почти весь доход — из новых заявок, проверьте ${culprit ?? 'ответы о масштабе'}.`,
-    /** строка для сообщения команде: разрыв не должен теряться по дороге */
+    /** line for the message to the team: the gap must not get lost on the way */
     gapContact: (profit: string, payroll: string): string =>
       ` По ответам заявки дают до ${profit} в месяц при команде от ${payroll} — хочу понять, где разрыв.`,
     gapBack: 'Поправить ответы',
     /**
-     * РАМКА РОСТА — то, ради чего фаундер вообще дочитывает до конца.
+     * THE GROWTH FRAME — the reason a founder reads to the end at all.
      *
-     * «Вы теряете $2k в месяц» для основателя слабый довод: он мыслит ростом, а
-     * не экономией, и операционку считает скучной именно поэтому. Работает
-     * другое: показать, что беспорядок масштабируется ВМЕСТЕ с оборотом — то
-     * есть съедает ровно тот рост, ради которого всё и затевается.
+     * "You lose $2k a month" is a weak argument for a founder: they think in
+     * growth, not savings, and find operations boring for exactly that reason.
+     * What works is showing that the mess scales TOGETHER with turnover — i.e. it
+     * eats exactly the growth everything is being done for.
      *
-     * Число удвоения не заявляется, а СЧИТАЕТСЯ тем же расчётом с удвоенным
-     * потоком — его можно проверить, вернувшись и выбрав другой пресет заявок.
+     * The doubling figure is not claimed but COMPUTED by the same estimate with a
+     * doubled flow — it can be checked by going back and picking another leads preset.
      */
     growthTitle: 'Что будет, когда вырастете',
     growthYear: (year: string): string => `За двенадцать месяцев — ${year}.`,
     growthDouble: (value: string): string =>
       `Если поток заявок удвоится, потери станут ${value} в месяц. Потерянные заявки и ручная работа растут вместе с оборотом: рост не рассасывает беспорядок, а умножает его.`,
     growthHire: (fte: string): string =>
-      `Ручные часы — это ${fte} на полной занятости. Столько вы сейчас платите за то, чтобы система оставалась несобранной.`,    /** Когда посчитанное мельче шага валюты: честнее сказать «меньше», чем округлить вверх. */
+      `Ручные часы — это ${fte} на полной занятости. Столько вы сейчас платите за то, чтобы система оставалась несобранной.`,    /** When the computed value is smaller than the currency step: saying "less than" is more honest than rounding up. */
     belowStep: (step: string): string => `меньше ${step}`,
     /**
-     * Нижняя граница округлилась в ноль. 🔴 «$0–200» В ПРИГОВОРЕ читалось как
-     * «может, и ничего» и как сбой калькулятора одновременно (оба аудита 24.09).
-     * Ноль внизу вилки ничего не сообщает — называем только верх.
+     * The lower bound rounded to zero. 🔴 «$0–200» IN THE VERDICT read both as
+     * "maybe nothing at all" and as a calculator glitch. A zero at the bottom of
+     * the range says nothing — only the top is named.
      */
     upTo: (high: string): string => `до ${high}`,
     refineReset: 'вернуть типовое',
     /**
-     * Строка точности.
+     * The precision line.
      *
-     * 🔴 БОЛЬШЕ НЕ ОБЕЩАЕТ СУЖЕНИЕ ВИЛКИ. Прежний текст утверждал «чем больше
-     * уточнил, тем уже разброс», и это опровергнуто замером на живом коде:
-     * уточнение всех четырнадцати строк меняло разброс с ×2,27 на ×2,11 — семь
-     * процентов, а в отдельных раскладах вилка становилась ШИРЕ. Причина
-     * структурная: человек заменяет один сомножитель из четырёх, а самые широкие
-     * — конверсия и ставка часа — остаются нашими.
+     * 🔴 IT NO LONGER PROMISES A NARROWER RANGE. An earlier text claimed "the more
+     * you refine, the narrower the spread", and a measurement on the live code
+     * refuted it: refining all fourteen rows changed the spread from ×2.27 to
+     * ×2.11 — seven percent — and in some combinations the range became WIDER.
+     * The reason is structural: the person replaces one factor out of four, while
+     * the widest ones — conversion and the hourly rate — remain ours.
      *
-     * Обещание заменено на то, которое выполняется: число становится ЕГО. Пока
-     * коэффициент наш, спорить будут с нами; как только его — с собственной
-     * памятью, и это совсем другой разговор.
+     * The promise is replaced by one that holds: the number becomes THEIRS. While
+     * the coefficient is ours, people argue with us; once it is theirs — with
+     * their own memory, and that is a very different conversation.
      */
     /*
-     * 🔴 ЧИСЛО СТРОК СКЛОНЯЕТСЯ (аудит стыков): было «Все 2 строк посчитаны».
+     * 🔴 THE NUMBER OF ROWS IS DECLINED: it used to read «Все 2 строк посчитаны».
      */
     precision: (refined: number, total: number, spread: string): string =>
       refined === 0
@@ -224,11 +230,11 @@ export const COPY = {
           ? `Ваши цифры в ${refined} из ${total} ${plural(total, 'строки', 'строк', 'строк')}, разброс ${spread}. Каждая замена делает расчёт вашим, а не нашим.`
           : `${allLines(total)} по вашим цифрам, разброс ${spread}. Это уже не наша прикидка, а ваш расчёт — с нашей стороны здесь остались только конверсия и ставка часа.`,
     /**
-     * 🔴 ПОДСКАЗКИ «НАЖМИТЕ…» — ОТДЕЛЬНЫМИ СТРОКАМИ, А НЕ ХВОСТОМ СМЫСЛОВОЙ ФРАЗЫ.
-     * Замер печати (UX-аудит 2026-09-24): на бумаге «Нажмите на строку»
-     * обращается к листу, который не нажимается. Экранные призывы живут в
-     * своих строках и уходят с печати классом `no-print`, а смысловая часть
-     * (разброс, «пересчитать самому») остаётся и на экране, и на листе.
+     * 🔴 "TAP…" HINTS ARE SEPARATE LINES, NOT THE TAIL OF A MEANINGFUL SENTENCE.
+     * Measured in print: on paper "tap a row" addresses a sheet that cannot be
+     * tapped. On-screen calls to action live in their own lines and leave the
+     * printout through the `no-print` class, while the meaningful part (the
+     * spread, "recompute it yourself") stays both on screen and on paper.
      */
     precisionTap: 'Нажмите любую строку — там видно, откуда взят коэффициент, и можно поставить своё число вместо нашего.',
     breakdownTitle: 'Откуда это число',
@@ -238,43 +244,44 @@ export const COPY = {
     mapTitle: 'Что затронуто',
     mapHint: 'Что задето напрямую и что тянется следом.',
     mapTap: 'Нажмите на участок — карта покажет его связи в обе стороны: от чего он зависит и на что влияет. Повторное нажатие снимает выделение.',
-    /** возврат к ответам прямо с расчёта: цифра поправляется, а не проходится заново */
+    /** back to the answers straight from the estimate: the figure is corrected, not redone from scratch */
     editSymptoms: 'Изменить симптомы',
     editScale: 'Изменить масштаб',
     compareSick: 'Как есть',
     compareHealthy: 'Как может быть',
     /**
-     * 🔴 РЕЖИМ ОБЯЗАН ПОКАЗЫВАТЬ КОНТРАСТ, А НЕ ПУСТОТУ. Замечание владельца на
-     * живой странице: «как может быть вообще непонятно, как будто убирает всё».
-     * Замер подтвердил: все восемнадцать участков получали значок «спокойно»,
-     * счётчики зон обнулялись, чипы заменялись одной фразой — экран читался как
-     * «карту выключили», а не как «вот что меняется».
+     * 🔴 THE MODE MUST SHOW A CONTRAST, NOT EMPTINESS. Feedback on the live page:
+     * "as it could be" was unclear, as if it removed everything. A measurement
+     * confirmed it: all eighteen nodes got the "calm" glyph, the zone counters
+     * went to zero, the chips were replaced by a single phrase — the screen read
+     * as "the map was switched off", not as "here is what changes".
      *
-     * Отсутствие проблем нечитаемо в принципе: глазу нужен предмет сравнения.
-     * Поэтому здесь называются ТЕ ЖЕ числа, что стоят в шапке страницы, — не
-     * новое обещание, а перенос уже посчитанного: цена того, что эти участки
-     * сейчас не собраны. Обещания «вы вернёте столько» тут нет и быть не может.
+     * The absence of problems is unreadable in principle: the eye needs something
+     * to compare with. So THE SAME numbers as in the page header are named here —
+     * not a new promise but a carry-over of what is already computed: the cost of
+     * these nodes not being in order now. There is no promise "you will get this
+     * much back" here, and there cannot be.
      */
     healthyNote: (affected: number, total: number, worth: string | null): string =>
       worth === null
         ? `Эти ${affected} участков из ${total} перестают терять. Остальные и сейчас спокойны — на них ничего не меняется.`
         : `Эти ${affected} участков из ${total} перестают терять. ${worth} — это и есть цена того, что они сейчас не соединены между собой.`,
-    /** экранный призыв к подписи выше — отдельной строкой, чтобы уйти с печати */
+    /** on-screen call to action for the caption above — a separate line so that it leaves the printout */
     healthyTap: 'Нажмите участок: там сказано, как он выглядит собранным.',
     /**
-     * Числа для строки выше собираются из тех же величин, что стоят в шапке.
+     * The numbers for the line above are built from the same values as in the header.
      *
-     * 🔴 ЕДИНИЦА ИЗМЕРЕНИЯ ПРИШИТА ЗДЕСЬ, А НЕ У ВЫЗЫВАЮЩЕГО. Первая редакция
-     * принимала готовую строку часов — и на живой странице выдала «38–65 в
-     * месяц»: слово «рабочих часов» живёт отдельным фрагментом шапки и в
-     * подпись не попало. Пока часы приходят голым диапазоном, а единицу
-     * добавляет эта функция, число без единицы невозможно построить.
+     * 🔴 THE UNIT IS ATTACHED HERE, NOT BY THE CALLER. The first version took a
+     * ready hours string — and on the live page produced «38–65 в месяц»: the
+     * words «рабочих часов» live in a separate header fragment and did not get
+     * into the caption. As long as hours arrive as a bare range and this function
+     * adds the unit, a number without a unit cannot be built.
      */
     healthyWorth: (money: string | null, hoursRange: string | null): string | null => {
       const hours = hoursRange === null ? null : `${hoursRange} ${hoursWord(hoursRange)}`;
       return money && hours ? `${money} и ${hours} в месяц` : money ? `${money} в месяц` : hours ? `${hours} в месяц` : null;
     },
-    /** Ступень на карте в режиме «как может быть»: не «спокойно», а «станет спокойно». */
+    /** Level label on the map in the "as it could be" mode: not "calm" but "will become calm". */
     nodeMendLabel: 'станет спокойно',
     stepsTitle: 'С чего обычно начинают',
     stepsHint: 'Направление первых шагов по самым дорогим зонам. Порядок и детали внедрения зависят от того, как устроен именно ваш процесс.',
@@ -286,114 +293,115 @@ export const COPY = {
 
   cta: {
     /**
-     * 🔴 ЗАГОЛОВОК БЕСПЛАТНОГО БЛОКА НАЗЫВАЕТ ТО, ЧТО В НЁМ ЛЕЖИТ. UX-аудит
-     * 2026-09-24: прежний «Полная карта строится под ваш бизнес» стоял над
-     * бесплатным разговором, а строкой ниже шла «Полная карта процессов — $900»:
-     * бесплатный блок читался как реклама платного. Теперь заголовок называет
-     * сам разговор, а платная карта — только в строке `offer.line`.
-     * «Бесплатно» здесь — условие, а не штамп: единственное место, где слово
-     * пропускает замок тона (`consistency.test.ts`).
+     * 🔴 THE TITLE OF THE FREE BLOCK NAMES WHAT IS IN IT. An earlier title
+     * «Полная карта строится под ваш бизнес» stood above the free conversation,
+     * and one line below came «Полная карта процессов — $900»: the free block
+     * read as an ad for the paid one. The title now names the conversation
+     * itself, and the paid map appears only in the `offer.line` line.
+     * «Бесплатно» ("free") is a condition here, not a cliché: the only place
+     * where the tone lock lets the word through (`consistency.test.ts`).
      */
     title: 'Разбор на 30 минут — бесплатно',
     /**
-     * Тон: что мы делаем и чем это отличается от страницы, а не «оставьте
-     * заявку прямо сейчас». Никаких обещаний результата, сроков и процентов —
-     * ровно они и превращают экспертную страницу в рекламу инфокурса.
-     * Описания полной карты здесь нет намеренно: оно живёт в `offer.line`, и
-     * два описания подряд читались как повтор (тот же аудит).
+     * Tone: what we do and how it differs from the page, not "leave a request
+     * right now". No promises of results, deadlines or percentages — those are
+     * exactly what turns an expert page into an ad for an online course.
+     * The full map is deliberately not described here: that lives in
+     * `offer.line`, and two descriptions in a row read as a repeat.
      */
     text: 'Эта страница считает по типовым коэффициентам — они одинаковые для всех. На разговоре разбираем три-четыре самых дорогих участка по этой оценке уже на ваших цифрах, и я говорю, что из них правится своими силами, а что нет. Если правится своими — так и скажу.',
     button: 'Написать в Telegram',
     /**
-     * 🔴 КУДА ВЕДЁТ КНОПКА — РЕШЕНИЕ ВЛАДЕЛЬЦА ОТ 2026-08-13.
+     * 🔴 WHERE THE BUTTON LEADS IS THE OWNER'S DECISION.
      *
-     * Было: `https://example.com`. Ревью проверило загрузкой и поймало худший
-     * дефект страницы: это англоязычный SaaS про продажу билетов на
-     * мероприятия. Совпадений со словами «процесс / карта процессов /
-     * автоматизация» — ноль, формы нет, поля ввода отсутствуют. Человек,
-     * дочитавший расчёт до конца, терялся гарантированно: конверсия не «низкая»,
-     * а нулевая, и этот один адрес обесценивал всю остальную работу.
+     * It used to be `https://example.com`. Loading it revealed the worst defect
+     * of the page: an unrelated English-language SaaS. Zero matches for "process
+     * / process map / automation", no form, no input fields. A person who had
+     * read the estimate to the end was guaranteed to be lost: the conversion was
+     * not "low" but zero, and this one address devalued all the other work.
      *
-     * ⚠ HANDLE ЗАПОЛНЯЕТ ВЛАДЕЛЕЦ. Пока он пуст, кнопка НЕ РИСУЕТСЯ вовсе —
-     * ссылка в никуда хуже отсутствия кнопки, а подставлять чужой контакт
-     * наугад нельзя. Это единственное место, где адрес живёт.
+     * ⚠ THE HANDLE IS FILLED IN BY THE OWNER. While it is empty, the button is
+     * NOT RENDERED at all — a link to nowhere is worse than no button, and
+     * substituting someone else's contact at random is not acceptable. This is
+     * the only place where the address lives.
      *
-     * 24.09 владелец вписал личку: кнопка «Обсудить задачу» вела на страницу
-     * команды, где лендинг ещё не готов. Теперь — чат с владельцем, расчёт уже
-     * стоит в поле ввода (человек видит его и может стереть).
+     * It currently points to a direct chat with the owner: the "discuss the task"
+     * button used to lead to the team page before its landing was ready. The
+     * estimate is already in the input field (the person sees it and can erase it).
      */
     telegram: 'example_handle',
     /**
-     * 🔴 ВТОРОЙ АДРЕС — СТРАНИЦА КОМАНДЫ. Заведён 2026-08-21.
+     * 🔴 THE SECOND ADDRESS — THE TEAM PAGE.
      *
-     * Прежнее решение «нет handle — нет кнопки» было верным для своего дня:
-     * `example.com` тогда отдавал англоязычный SaaS про билеты, и вести туда
-     * человека было хуже, чем не вести никуда. С тех пор домен занят нашей
-     * страницей: раздел «Обсудить задачу» с формой (имя / способ связи /
-     * задача), она постит на `/api/lead` — роут живой, GET отвечает 405.
+     * The earlier decision "no handle — no button" was right for its time:
+     * `example.com` then served an unrelated SaaS, and sending a person there
+     * was worse than sending them nowhere. Since then the domain hosts our own
+     * page: a "discuss the task" section with a form (name / contact method /
+     * task) that posts to `/api/lead` — the route is live, GET answers 405.
      *
-     * Поэтому пустой handle больше не означает тупик: разговор просто
-     * начинается формой, а не мессенджером. Мессенджер остаётся первым, когда
-     * задан, — там разговор короче.
+     * So an empty handle no longer means a dead end: the conversation simply
+     * starts with a form instead of a messenger. The messenger stays first when
+     * it is set — the conversation is shorter there.
      *
-     * ⚠ Якорь `#contact` обязателен: без него человек приземляется в начало
-     * длинной страницы и ищет форму сам. Пустая строка здесь снова означает
-     * «кнопки нет вовсе» — молчание честнее ссылки в никуда.
+     * ⚠ The `#contact` anchor is mandatory: without it the person lands at the
+     * top of a long page and has to look for the form. An empty string here again
+     * means "no button at all" — silence is more honest than a link to nowhere.
      */
     siteUrl: 'https://example.com/#contact',
-    /** Подпись кнопки, ведущей на страницу: тем же словом, что раздел на ней. */
+    /** Label of the button that leads to the page: the same word as the section on it. */
     siteButton: 'Обсудить задачу',
     /**
-     * Текст, который уже стоит в поле ввода, когда открывается чат.
+     * The text that is already in the input field when the chat opens.
      *
-     * Смысл: снять с человека пересказ. Он только что двадцать минут разбирался
-     * в собственных цифрах — заставлять его излагать это заново значит терять
-     * половину тех, кто нажал. Плюс разговор начинается с фактов, а не с
-     * «здравствуйте, расскажите о себе».
+     * The point: spare the person the retelling. They have just spent time
+     * working through their own figures — making them state it all again means
+     * losing half of those who pressed the button. Besides, the conversation
+     * starts with facts, not with "hello, tell us about yourself".
      */
     /*
-     * 🔴 АУДИТ СТЫКОВ: «…12–22 часов» — без согласования; «0–1 часов», когда
-     * приговор часов не показывает вовсе; «Прошёл диагност» у получателя,
-     * который ничего не проходил. Теперь часы согласованы по верхней границе
-     * и пропадают вместе с часами приговора (`null` — тот же `verdictHours`),
-     * а получатель пишет «Посмотрел расчёт диагноста».
+     * 🔴 Earlier defects: «…12–22 часов» without grammatical agreement; «0–1
+     * часов» when the verdict shows no hours at all; «Прошёл диагност» ("I took
+     * the diagnostic") for a recipient who took nothing. Now the hours agree with
+     * the upper bound and disappear together with the verdict hours (`null` —
+     * the same `verdictHours`), and a recipient writes «Посмотрел расчёт диагноста».
      */
     telegramText: (сумма: string, часы: string | null, симптомы: readonly string[], людей: number, получатель = false): string =>
       `${получатель ? 'Посмотрел расчёт диагноста' : 'Прошёл диагност'}. Вышло ${сумма} в месяц${часы === null ? '' : ` и ${часы} ${hourWord(часы)} ручной работы`}. Отмечено: ${симптомы.join('; ')}. В компании ${людей} ${plural(людей, 'человек', 'человека', 'человек')}. Хочу разобрать карту процессов.`,
-    /** Показывается вместо кнопки, пока не задан НИ мессенджер, НИ адрес страницы. */
+    /** Shown instead of the button while NEITHER the messenger NOR the page address is set. */
     noContact: 'Контакт для разбора появится здесь.',
   },
 
   /**
-   * Блок «Почитать про главное» под кнопкой разговора. Тон — спокойный: не
-   * «узнайте, как перестать терять деньги», а «про это есть разбор». Блок
-   * появляется только когда в `articles.ts` есть статья хотя бы по одному из
-   * посчитанных симптомов.
+   * The "read about the main issue" block below the conversation button. The
+   * tone is calm: not "learn how to stop losing money" but "there is a write-up
+   * about this". The block appears only when `articles.ts` has an article for
+   * at least one of the computed symptoms.
    */
   article: {
     title: 'Почитать про главное',
-    /** статья — про самый дорогой симптом */
+    /** the article is about the most expensive symptom */
     leadMain: (симптом: string): string => `Дороже всего в вашем расчёте — «${симптом}». Про это есть разбор:`,
-    /** статьи про самый дорогой нет — берётся следующий по дороговизне */
+    /** there is no article about the most expensive one — the next most expensive is taken */
     leadNext: (симптом: string): string => `Одно из самых дорогих мест в вашем расчёте — «${симптом}». Про это есть разбор:`,
   },
 
   /**
-   * ПЛАТНАЯ СТУПЕНЬ И PDF — решение владельца от 2026-09-24. Цена и адрес живут
-   * в `config/offer.ts`; здесь только слова.
+   * THE PAID TIER AND THE PDF. The price and the address live in
+   * `config/offer.ts`; only the words are here.
    */
   offer: {
     /**
-     * 🔴 ОДНА СПОКОЙНАЯ СТРОКА, А НЕ ВТОРОЙ ПРИЗЫВ. Под кнопкой бесплатного
-     * разбора второй красный блок спорил бы с ней за внимание, и страница
-     * превратилась бы в воронку «сначала бесплатно, потом купи». Цена названа
-     * прямо, без «всего», «от» и зачёркнутых сумм: эксперт называет цену, а не
-     * уговаривает на неё. Ни сроков, ни обещаний результата.
+     * 🔴 ONE CALM LINE, NOT A SECOND CALL TO ACTION. Below the free review button
+     * a second red block would compete with it for attention, and the page would
+     * turn into a "free first, then buy" funnel. The price is named directly,
+     * without "only", "from" or crossed-out amounts: an expert names a price
+     * rather than talking you into it. No deadlines, no promises of results.
      */
     /**
-     * «Дальше, если нужно» — ступень после разговора, а не альтернатива ему.
-     * Отдельной фразы «что входит» больше нет: она пересказывала `cta.text`
-     * (UX-аудит 2026-09-24), а «по вашим данным» уже отличает карту от страницы.
+     * «Дальше, если нужно» ("next, if needed") is a step after the conversation,
+     * not an alternative to it. There is no separate "what is included" phrase
+     * any more: it retold `cta.text`, and «по вашим данным» ("on your data")
+     * already distinguishes the map from the page.
      */
     line: (price: string): string => `Дальше, если нужно: полная карта процессов по вашим данным — ${price}.`,
     link: 'Что входит в карту',
@@ -401,48 +409,52 @@ export const COPY = {
 
   pdf: {
     /**
-     * 🔴 ПОДПИСЬ ОБЕЩАЕТ ФАЙЛ — ПОДСКАЗКА ЧЕСТНО ГОВОРИТ, КАК ОН ПОЛУЧАЕТСЯ.
-     * PDF собирает окно печати браузера («Сохранить как PDF»), а не сервер:
-     * первый экран обещает «ничего не отправляется», и генератор на бэкенде это
-     * обещание нарушил бы. Без подсказки нажатие, открывшее диалог печати,
-     * читалось бы как «кнопка сломана».
+     * 🔴 THE LABEL PROMISES A FILE — THE HINT HONESTLY SAYS HOW IT IS PRODUCED.
+     * The PDF is made by the browser's print dialog ("Save as PDF"), not by a
+     * server: the first screen promises "nothing is sent", and a backend
+     * generator would break that promise. Without the hint, a press that opened
+     * the print dialog would read as "the button is broken".
      */
     button: 'Сохранить в PDF',
     hint: 'Откроется окно печати — выберите «Сохранить как PDF». Файл собирает ваш браузер, никуда ничего не отправляется.',
     /**
-     * Подпись внизу печатного листа: откуда расчёт и на чём он стоит. На экране её нет.
+     * Caption at the bottom of the printed sheet: where the estimate comes from
+     * and what it rests on. It is not shown on screen.
      *
-     * 🔴 ГОВОРИТ ТОЛЬКО ТО, ЧТО НА ЛИСТЕ ЕСТЬ. Прежняя редакция обещала
-     * «основание каждой строки видно в разборе выше», а на бумаге строки
-     * свёрнуты: видны множители, но не основания коэффициентов.
+     * 🔴 IT SAYS ONLY WHAT IS ON THE SHEET. An earlier version promised "the
+     * basis of each row is visible in the breakdown above", but on paper the rows
+     * are collapsed: the multipliers are visible, the bases of the coefficients
+     * are not.
      */
     source: (site: string): string =>
       `Диагност операционного хаоса · ${site}. Расчёт по типовым коэффициентам, собран в браузере: каждая строка разбора — произведение множителей под ней, её можно пересчитать вручную. Откуда взят каждый коэффициент — в разборе на странице.`,
     /**
-     * Куда нести лист: на бумаге кнопки разбора нет (печать прячет всё
-     * нажимаемое), и без этой строки PDF, пересланный партнёру, не вёл никуда.
-     * Адрес — из той же цели, что у кнопки (`ctaAddress` в `logic/contact.ts`).
+     * Where to take the sheet: on paper there is no review button (print hides
+     * everything clickable), and without this line a PDF forwarded to a partner
+     * led nowhere. The address comes from the same target as the button
+     * (`ctaAddress` in `logic/contact.ts`).
      */
     contact: (address: string): string => `Записаться на разбор: ${address}`,
     /**
-     * Печатная шапка: дата и ответы, на которых стоит расчёт. Лист без них не
-     * сверить — через неделю никто не помнит, для скольких людей и заявок он
-     * считался. Дата — из браузера в момент печати; ни сети, ни хранения.
+     * Print header: the date and the answers the estimate rests on. Without them
+     * the sheet cannot be checked — a week later nobody remembers for how many
+     * people and leads it was computed. The date comes from the browser at print
+     * time; no network, no storage.
      */
     /*
-     * 🔴 ОПИСАНИЕ ОТВЕТОВ — ТО ЖЕ, ЧТО НА ПЛАШКЕ ПОЛУЧАТЕЛЯ (аудит стыков). На
-     * одном листе стояли два описания одних ответов: шапка значениями («60
-     * человек · 12 заявок · маржа 10%»), плашка подписями пресетов («штат
-     * больше 40, заявок до 20») и без маржи. Теперь обе строки собирает
-     * `answersText` (logic/scale-answers.ts) — на подписях, с маржой.
+     * 🔴 THE DESCRIPTION OF THE ANSWERS IS THE SAME AS ON THE RECIPIENT NOTE. One
+     * sheet used to carry two descriptions of the same answers: the header in
+     * values ("60 people · 12 leads · margin 10%") and the note in preset labels
+     * ("staff over 40, leads up to 20") without the margin. Both lines are now
+     * built by `answersText` (logic/scale-answers.ts) — from labels, with the margin.
      */
     head: (date: string, answers: string): string => `Расчёт от ${date} · ${answers}`,
   },
 
   /**
-   * Ответы масштаба словами — ОДНА строка для печатной шапки и плашки
-   * получателя. Подписи — те же, что на кнопках экрана вопросов: человек узнаёт
-   * свой выбор, а не пересчитанное из него число.
+   * The scale answers in words — ONE line for the print header and the
+   * recipient note. The labels are the same as on the buttons of the questions
+   * screen: the person recognises their choice, not a number recomputed from it.
    */
   answers: {
     line: (people: string, leads: string, check: string, margin: string): string =>
@@ -450,17 +462,18 @@ export const COPY = {
   },
 
   /**
-   * ПЕРЕСЛАТЬ РЕЗУЛЬТАТ. Ссылку отправляет сам человек — своим мессенджером или
-   * почтой; мы ничего никуда не шлём. В ссылке только отмеченные пункты и
-   * выбранные варианты ответов, без сумм: число пересчитывается у получателя.
-   * Поэтому в тексте для системного «Поделиться» тоже нет ни одной цифры.
+   * FORWARD THE RESULT. The person sends the link themselves — through their
+   * messenger or email; we send nothing anywhere. The link holds only the
+   * ticked items and the selected answer options, without amounts: the number
+   * is recomputed on the recipient's side. So the text for the system "Share"
+   * sheet has no figures either.
    */
   share: {
-    /** имя блока для экранного чтеца и поля копирования; видимого заголовка нет — он повторял кнопку */
+    /** block name for screen readers and the copy field; there is no visible title — it repeated the button */
     title: 'Переслать результат',
     hint: 'Ссылка откроет этот же расчёт — например, у партнёра или директора. В ней только отмеченные пункты и выбранные варианты, без сумм. Отправляете её вы сами.',
     button: 'Переслать результат',
-    /** заголовок и текст для системного окна «Поделиться» — без чисел */
+    /** title and text for the system "Share" sheet — without numbers */
     shareTitle: 'Диагност операционного хаоса',
     shareText: 'Посмотри расчёт: где процесс теряет деньги и часы.',
     copied: 'Ссылка скопирована — вставьте её в письмо или мессенджер.',
@@ -468,36 +481,38 @@ export const COPY = {
   },
 
   /**
-   * РЕЖИМ ПОЛУЧАТЕЛЯ: результат открыт по пересланной ссылке, а не пройден в
-   * этой вкладке. 🔴 Аудит 24.09: получатель видел «По ВАШИМ ответам…» и не
-   * понимал, что расчёт чужой — принимал число отправителя за своё. Поэтому
-   * над приговором — плашка с ответами отправителя, а в самом приговоре
-   * «вашим» заменено на «этим».
+   * RECIPIENT MODE: the result was opened from a forwarded link, not produced
+   * in this tab. 🔴 A recipient saw «По ВАШИМ ответам…» ("by YOUR answers"),
+   * did not realise the estimate was someone else's and took the sender's
+   * number for their own. So above the verdict there is a note with the
+   * sender's answers, and in the verdict itself «вашим» ("your") is replaced
+   * by «этим» ("these").
    *
-   * Штат подаётся «штат 3–5», а не «3–5 человек»: подписи пресетов — диапазоны
-   * («1–2», «больше 40»), и склонять «человек» под каждый — лишний способ
-   * ошибиться («1–2 человек»).
+   * Staff is given as «штат 3–5», not «3–5 человек»: preset labels are ranges
+   * («1–2», «больше 40»), and declining «человек» for each is one more way to
+   * get it wrong («1–2 человек»).
    */
   received: {
-    /** `answers` — `COPY.answers.line`, та же строка, что в печатной шапке */
+    /** `answers` — `COPY.answers.line`, the same line as in the print header */
     note: (answers: string): string => `Это расчёт, который вам переслали: ${answers}.`,
-    /** хвост-приглашение: только на экране — на бумаге кнопки рядом нет */
+    /** invitation tail: on screen only — on paper there is no button next to it */
     tail: 'Пройти со своими цифрами — три минуты.',
     button: 'Пройти самому',
     label: 'Пересланный расчёт',
     verdictLead: 'По этим ответам процесс не доносит',
     /*
-     * 🔴 РЕЖИМ ДОХОДИТ ДО СОСЕДЕЙ ПРИГОВОРА (аудит стыков). Под «По этим
-     * ответам…» стояли «по вашим ответам», «вы сейчас платите», «ваш расчёт»,
-     * «вашей компании», «в вашем расчёте» — получатель снова читал чужие цифры
-     * как свои. Здесь — те же фразы о ЭТОМ расчёте; выбирает `ResultScreen`
-     * (и `GapFinding`, `ArticleLink`) по флагу получателя.
+     * 🔴 THE MODE REACHES THE VERDICT'S NEIGHBOURS. Under «По этим ответам…»
+     * there used to be «по вашим ответам», «вы сейчас платите», «ваш расчёт»,
+     * «вашей компании», «в вашем расчёте» — the recipient again read someone
+     * else's figures as their own. Here are the same phrases about THIS
+     * estimate; `ResultScreen` (and `GapFinding`, `ArticleLink`) picks them by
+     * the recipient flag.
      */
     gapBody: gapBodyBy('этим'),
     growthTitle: 'Что будет при росте',
     growthHire: (fte: string): string =>
       `Ручные часы — это ${fte} на полной занятости. Столько компания по этим ответам платит за то, чтобы система оставалась несобранной.`,
-    /** уточнения пришли в ссылке (`ref=`) — это цифры отправителя, а не читателя */
+    /** the refinements came in the link (`ref=`) — they are the sender's figures, not the reader's */
     precision: (refined: number, total: number, spread: string): string =>
       refined === 0
         ? `Пока все коэффициенты типовые, разброс ${spread}.`
@@ -509,9 +524,10 @@ export const COPY = {
     articleLeadMain: (симптом: string): string => `Дороже всего в этом расчёте — «${симптом}». Про это есть разбор:`,
     articleLeadNext: (симптом: string): string => `Одно из самых дорогих мест в этом расчёте — «${симптом}». Про это есть разбор:`,
     /**
-     * Подписи множителей разбора, говорящие о «вашей» компании (`logic/estimate.ts`),
-     * — у получателя о «этой». Ключ — подпись как есть; чего нет в таблице,
-     * показывается без замены (замок по экрану получателя поймает пропуск).
+     * Labels of the breakdown factors that speak about "your" company
+     * (`logic/estimate.ts`) speak about "this" one for a recipient. The key is
+     * the label as is; whatever is missing from the table is shown unchanged (the
+     * lock on the recipient screen will catch an omission).
      */
     factor: {
       'на ваш поток заказов': 'на этот поток заказов',
@@ -520,18 +536,19 @@ export const COPY = {
   },
 
   /**
-   * ВТОРИЧНАЯ ССЫЛКА ПОД РАСЧЁТОМ — КАНАЛ АВТОРА. Заведена 2026-09-24.
+   * SECONDARY LINK BELOW THE ESTIMATE — THE AUTHOR'S CHANNEL.
    *
-   * Для тех, кто к разговору ещё не готов: не терять человека совсем, а дать
-   * ему читать. Поэтому она тихая и стоит ПОСЛЕ основной кнопки — два
-   * одинаково громких действия подряд делят внимание пополам, и проигрывает
-   * разговор.
+   * For those not yet ready for a conversation: instead of losing the person
+   * altogether, give them something to read. So it is quiet and placed AFTER
+   * the main button — two equally loud actions in a row split attention in
+   * half, and the conversation loses.
    *
-   * 🔴 АДРЕС — ИМЕННАЯ ССЫЛКА-ПРИГЛАШЕНИЕ канала @example_channel, выпущенная под
-   * диагност: по ней владелец видит, сколько человек пришло ОТСЮДА. Публичный
-   * `t.me/example_channel` здесь неверен — переходы сольются с остальными. Параметры
-   * к адресу не дописываются: ни метки, ни тем более расчёта — первый экран
-   * обещает «ничего не отправляется», а источник уже зашит в саму ссылку.
+   * 🔴 THE ADDRESS IS A NAMED INVITE LINK to the channel @example_channel,
+   * issued for the diagnostic: through it the owner sees how many people came
+   * FROM HERE. The public `t.me/example_channel` is wrong here — the visits
+   * would merge with all the others. No parameters are appended to the
+   * address: no tags, and certainly not the estimate — the first screen
+   * promises "nothing is sent", and the source is already built into the link.
    */
   channel: {
     lead: 'Разборы воронок и процессов — в моём Telegram-канале.',
@@ -539,17 +556,17 @@ export const COPY = {
     url: 'https://t.me/+INVITE_CODE',
   },
 
-  /** Мета для расшара экрана результата. Картинка собирается `tools/make-og.mjs`. */
+  /** Meta for sharing the result screen. The image is built by `tools/make-og.mjs`. */
   og: {
     title: 'Диагност операционного хаоса',
     description: 'Оценка потерь по типовым коэффициентам и карта затронутых процессов. Три минуты, без регистрации, данные не сохраняются.',
-    /** ⚠ абсолютный URL обязателен: соцсети не понимают относительных путей */
+    /** ⚠ an absolute URL is required: social networks do not understand relative paths */
     siteUrl: 'https://diagnost.example.com',
     imagePath: '/og.png',
   },
 } as const;
 
-/** Русская форма множественного числа: 1 ответ / 2 ответа / 5 ответов. */
+/** Russian plural form: 1 ответ / 2 ответа / 5 ответов. */
 export function plural(n: number, one: string, few: string, many: string): string {
   const mod100 = Math.abs(n) % 100;
   const mod10 = mod100 % 10;
@@ -559,31 +576,31 @@ export function plural(n: number, one: string, few: string, many: string): strin
   return many;
 }
 
-/** «а», «а или б», «а, б или в»; пустой список — `null`, чтобы текст выбрал общий вариант. */
+/** "a", "a or b", "a, b or c"; an empty list gives `null` so that the text picks the generic variant. */
 /**
- * «рабочий час / рабочих часа / рабочих часов» по ВЕРХНЕЙ границе диапазона
- * «12–22» (последнее число строки).
+ * «рабочий час / рабочих часа / рабочих часов» by the UPPER bound of a range
+ * like «12–22» (the last number in the string).
  */
 export function hoursWord(range: string): string {
   const high = Number(/(\d+)\s*$/.exec(range)?.[1] ?? '0');
   return plural(high, 'рабочий час', 'рабочих часа', 'рабочих часов');
 }
 
-/** «час / часа / часов» по верхней границе — для сообщения команде («12–22 часа ручной работы»). */
+/** «час / часа / часов» by the upper bound — for the message to the team («12–22 часа ручной работы»). */
 export function hourWord(range: string): string {
   const high = Number(/(\d+)\s*$/.exec(range)?.[1] ?? '0');
   return plural(high, 'час', 'часа', 'часов');
 }
 
-/** «Все 2 строки посчитаны» / «Все 5 строк посчитаны»; одна строка — без «все». */
+/** «Все 2 строки посчитаны» / «Все 5 строк посчитаны»; a single row — without «все». */
 function allLines(total: number): string {
   return total === 1 ? 'Единственная строка посчитана' : `Все ${total} ${plural(total, 'строка', 'строки', 'строк')} посчитаны`;
 }
 
 /**
- * Тело блока расхождения. Чьи ответы — параметр: «по вашим» у того, кто
- * прошёл сам, «по этим» у получателя ссылки. Одна фраза, чтобы варианты не
- * разъехались правкой одного из них.
+ * Body of the mismatch block. Whose answers is a parameter: «по вашим» for
+ * the person who went through it themselves, «по этим» for a link recipient.
+ * One phrase, so that the variants cannot drift apart when one is edited.
  */
 function gapBodyBy(whose: string): (profit: string, payroll: string, employees: number) => string {
   return (profit, payroll, employees) =>

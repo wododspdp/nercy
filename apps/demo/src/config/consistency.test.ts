@@ -1,8 +1,9 @@
 /**
- * ЗАМОК НА КОНФИГИ. Всё редактируемое лежит отдельными файлами — значит правка
- * одного файла способна тихо рассогласовать другой: симптом без узла, узел без
- * связи, зона без первого шага. Ни одно из этих расхождений не роняет сборку и
- * не видно на экране: симптом просто перестаёт считаться.
+ * LOCK ON THE CONFIGS. Everything editable lives in separate files — so an
+ * edit in one file can silently desynchronise another: a symptom without a
+ * node, a node without a link, a zone without a first step. None of these
+ * mismatches fails the build or shows on screen: the symptom simply stops
+ * being counted.
  */
 import { describe, expect, it } from 'vitest';
 import { COPY, plural } from './copy.js';
@@ -39,10 +40,10 @@ describe('симптомы', () => {
   });
 
   /**
-   * 🔴 ЗАМОК ПЕРЕПИСАН. Раньше он ТРЕБОВАЛ зачина «Вы отметили…» в каждом
-   * диагнозе — и получилось четырнадцать одинаковых начал подряд, которые
-   * читаются как автоответчик. Требование развернулось: теперь запрещено
-   * механическое повторение, а разбор обязан говорить о следствии.
+   * 🔴 An earlier version of this lock REQUIRED every diagnosis to open with
+   * «Вы отметили…» — which produced fourteen identical openings in a row that
+   * read like an answering machine. The requirement is now reversed: mechanical
+   * repetition is forbidden, and the diagnosis must talk about the consequence.
    */
   it('диагнозы не начинаются одинаково — иначе это автоответчик, а не разбор', () => {
     const зачины = SYMPTOMS.map((s) => s.meaning.split(' ').slice(0, 2).join(' ').toLowerCase());
@@ -61,9 +62,9 @@ describe('симптомы', () => {
   });
 
   /**
-   * «Откуда число» обязано объяснять ПРОИСХОЖДЕНИЕ коэффициента, а не
-   * пересказывать множители, которые и так видны строкой выше. Признак
-   * пересказа — знак умножения внутри объяснения.
+   * "Where the number comes from" must explain the ORIGIN of the coefficient,
+   * not retell the multipliers already visible one line above. The sign of a
+   * retelling is a multiplication sign inside the explanation.
    */
   it('«откуда число» объясняет коэффициент, а не повторяет формулу', () => {
     for (const s of SYMPTOMS) {
@@ -181,23 +182,24 @@ describe('масштаб', () => {
 
 describe('тексты', () => {
   /**
-   * Кнопка обязана куда-то вести. Якорь `#` — это кнопка, которая ничего не
-   * делает: на лид-магните такая ошибка стоит ровно всех лидов и при этом
-   * выглядит как рабочая страница.
+   * The button must lead somewhere. A `#` anchor is a button that does nothing:
+   * on a lead magnet such a mistake costs exactly all the leads while the page
+   * still looks like it works.
    */
   /**
-   * 🔴 ЗАМОК ПЕРЕПИСАН ПО РЕВЬЮ. Прежний требовал лишь «адрес абсолютный» — и
-   * `https://example.com` его проходил, хотя вёл на англоязычный SaaS про продажу
-   * билетов: ни слова «процесс», ни формы. Формально кнопка работала, фактически
-   * теряла всех до одного. Проверять надо не форму адреса, а то, что контакт
-   * ЗАДАН осознанно, и что при незаданном кнопки нет вовсе.
+   * 🔴 An earlier lock only required "the address is absolute" — and
+   * `https://example.com` passed it although it led to an unrelated
+   * English-language SaaS: not a word about processes, no form. Formally the
+   * button worked; in practice it lost every single visitor. What must be
+   * checked is not the shape of the address but that the contact is SET
+   * deliberately, and that with no contact there is no button at all.
    */
   /**
-   * ⚠ ТЕСТ БЕЗ ЕДИНОГО АССЕРШЕНА — ЭТО НЕ ТЕСТ. Прежняя редакция при пустом
-   * handle не проверяла ничего и всё равно считалась зелёной, попадая в общий
-   * счёт: ревью назвало это декорацией. Теперь утверждение есть в обеих
-   * ветках — либо handle осмыслен, либо канал закрыт СОЗНАТЕЛЬНО и человеку
-   * есть куда идти помимо него.
+   * ⚠ A TEST WITHOUT A SINGLE ASSERTION IS NOT A TEST. An earlier version
+   * checked nothing when the handle was empty and still counted as green. Now
+   * there is an assertion in both branches — either the handle is meaningful,
+   * or the channel is closed DELIBERATELY and the person has somewhere else
+   * to go.
    */
   it('контакт либо задан осознанно, либо канал закрыт и есть чем его заменить', () => {
     const handle = COPY.cta.telegram.trim();
@@ -213,38 +215,41 @@ describe('тексты', () => {
   });
 
   /**
-   * Заглушка живёт в ветке «не задано ни одного адреса». Пока хоть один задан,
-   * ветка недостижима и строка ничем не защищена: ревью стёрло её в пустую и
-   * ни один тест не покраснел. Проверяется всегда, а не только в своей ветке.
-   * Что она ещё и ВЫВОДИТСЯ на экран — стережёт `ui/result-cta-empty.test.ts`.
+   * The fallback text lives in the "no address is set at all" branch. While at
+   * least one is set, the branch is unreachable and the string is not protected
+   * by anything: it could be blanked without any test turning red. So it is
+   * checked always, not only in its own branch. That it is also RENDERED on
+   * screen is guarded by `ui/result-cta-empty.test.ts`.
    */
   it('заглушка на случай, когда не останется ни одного адреса, не пуста', () => {
     expect(COPY.cta.noContact.trim().length, 'строка-заглушка пуста').toBeGreaterThan(10);
   });
 
   /**
-   * 🔴 ЗАМОК НА АДРЕС СТРАНИЦЫ. Проверять форму адреса мало — ровно так прежний
-   * `https://example.com` и проехал в бой, будучи чужим SaaS про билеты. Здесь
-   * проверяется НАЗНАЧЕНИЕ, насколько его вообще можно проверить без сети:
-   * адрес ведёт на наш домен по https и несёт якорь — то есть на конкретный
-   * раздел с формой, а не в начало длинной страницы.
+   * 🔴 LOCK ON THE PAGE ADDRESS. Checking the shape of the address is not
+   * enough — that is exactly how an earlier `https://example.com`, an unrelated
+   * SaaS, made it to production. Here the DESTINATION is checked, as far as it
+   * can be without a network: the address leads to our domain over https and
+   * carries an anchor — i.e. to a specific section with a form, not to the top
+   * of a long page.
    *
-   * ⚠ Чего этот замок НЕ доказывает: что раздел на месте и форма принимает.
-   * Это проверяется загрузкой страницы перед выкладкой, а не юнит-тестом.
+   * ⚠ What this lock does NOT prove: that the section is in place and the form
+   * accepts input. That is checked by loading the page before a deploy, not by
+   * a unit test.
    */
   it('адрес страницы ведёт на наш домен и в конкретный раздел', () => {
     const site = COPY.cta.siteUrl.trim();
     if (site === '') return;
     const url = new URL(site);
     expect(url.protocol, 'только https: по http браузер ругается на смешанное содержимое').toBe('https:');
-    // 🔴 СУФФИКС НЕ ГОДИТСЯ: `endsWith('example.com')` пропускает `evilexample.com` —
-    // регистрируемый чужой домен. Ревью убило прежний замок ровно этим.
+    // 🔴 A SUFFIX CHECK IS NOT ENOUGH: `endsWith('example.com')` lets through
+    // `evilexample.com` — a foreign domain anyone can register.
     const свой = url.hostname === 'example.com' || url.hostname.endsWith('.example.com');
     expect(свой, `чужой домен в кнопке: ${url.hostname}`).toBe(true);
-    // 🔴 ДЛИНА ЯКОРЯ НИЧЕГО НЕ СТЕРЕЖЁТ: `#zzz` её проходил, а человек всё равно
-    // приземлялся в начало длинной страницы. Раздел называется поимённо.
-    // ⚠ Что раздел существует, проверяется загрузкой страницы перед выкладкой —
-    // юнит-тест без сети этого доказать не может.
+    // 🔴 THE ANCHOR LENGTH GUARDS NOTHING: `#zzz` passed a length check while the
+    // person still landed at the top of a long page. The section is named explicitly.
+    // ⚠ That the section exists is checked by loading the page before a deploy —
+    // a unit test without a network cannot prove it.
     expect(url.hash, 'якорь обязан называть раздел с формой').toBe('#contact');
     expect(COPY.cta.siteButton.trim().length, 'кнопка без подписи').toBeGreaterThan(3);
   });
@@ -258,10 +263,10 @@ describe('тексты', () => {
   });
 
   /**
-   * 🔴 ПОД ИТОГОМ НАЗЫВАЮТСЯ ОБА ЧИСЛА. Ревью поймало на живом экране: человек
-   * отметил семь галочек и прочитал «Оценка по 10 вашим ответам» — семь
-   * симптомов плюс три вопроса масштаба. Сложение верное, но необъяснённое, и
-   * читается как накрутка ровно там, где страница просит доверия.
+   * 🔴 BOTH NUMBERS ARE NAMED UNDER THE TOTAL. Seen on the live screen: a
+   * person ticked seven boxes and read «Оценка по 10 вашим ответам» — seven
+   * symptoms plus three scale questions. The sum is right but unexplained, and
+   * it reads as padding exactly where the page asks for trust.
    */
   it('под итогом называются и отмеченные пункты, и ответы о масштабе', () => {
     const line = COPY.result.disclaimer(7, 4);
@@ -280,8 +285,9 @@ describe('тексты', () => {
   });
 
   /**
-   * Фраза про часы обязана оставаться разрезанной: если её снова слепят в одну
-   * строку с диапазоном внутри, на телефоне вернётся перенос «25–» / «44».
+   * The phrase about hours must stay split in two: if it is glued back into a
+   * single string with the range inside, the line break «25–» / «44» returns on
+   * a phone.
    */
   it('фраза про часы состоит из двух частей — диапазон между ними неразрывен', () => {
     expect(COPY.result.hoursLead.length).toBeGreaterThan(3);
@@ -291,7 +297,7 @@ describe('тексты', () => {
     }
   });
 
-  /** «12–22 рабочих часов» читалось как опечатка: слово согласуется с верхней границей */
+  /** «12–22 рабочих часов» read like a typo: the word agrees with the upper bound */
   it('«час» согласован с верхней границей диапазона', () => {
     const ждём: Array<[string, string]> = [
       ['0–1', 'рабочий час'],
@@ -311,10 +317,11 @@ describe('тексты', () => {
   });
 
   /**
-   * ЗАМОК НА ТОН. Страница должна звучать как разбор от людей, которые этим
-   * занимаются, а не как реклама курса: без обещаний результата, срочности и
-   * восклицаний. Проверка грубая (список штампов), но она ловит именно тот
-   * дрейф, из-за которого владелец забраковал первую редакцию текстов.
+   * LOCK ON THE TONE. The page must sound like an analysis from people who do
+   * this for a living, not like an ad for a course: no promises of results, no
+   * urgency, no exclamation marks. The check is crude (a list of clichés), but
+   * it catches exactly the drift that got the first version of the texts
+   * rejected.
    */
   it('в текстах нет продающих штампов и обещаний результата', () => {
     const тексты = [
@@ -350,10 +357,10 @@ describe('тексты', () => {
     for (const текст of тексты) {
       for (const штамп of штампы) {
         /*
-         * Единственное исключение — «бесплатно» в заголовке блока разбора
-         * (UX-аудит 2026-09-24): там это условие, а не приманка, и без него
-         * бесплатный разговор путался с платной картой строкой ниже. Все
-         * остальные штампы к заголовку применяются, а слово — ко всем прочим.
+         * The only exception is «бесплатно» ("free") in the title of the review
+         * block: there it is a condition, not bait, and without it the free
+         * conversation was confused with the paid map one line below. All other
+         * clichés apply to the title, and the word applies to everything else.
          */
         if (текст === COPY.cta.title && штамп.source === 'бесплатн') continue;
         expect(текст, `«${текст}» звучит как реклама, а не как разбор`).not.toMatch(штамп);
@@ -362,10 +369,10 @@ describe('тексты', () => {
   });
 
   /**
-   * БЕСПЛАТНЫЙ БЛОК НЕ ПРОДАЁТ ПЛАТНОЕ. Прежний заголовок «Полная карта
-   * строится под ваш бизнес» стоял над бесплатным разговором, а строкой ниже
-   * шла «Полная карта процессов — $900»: человек читал бесплатный блок как
-   * рекламу платного, а описание карты повторялось дважды.
+   * THE FREE BLOCK DOES NOT SELL THE PAID ONE. An earlier title «Полная карта
+   * строится под ваш бизнес» stood above the free conversation, and one line
+   * below came «Полная карта процессов — $900»: the person read the free block
+   * as an ad for the paid one, and the map description was repeated twice.
    */
   it('заголовок и текст бесплатного блока — про разговор, а не про платную карту', () => {
     expect(COPY.cta.title).toMatch(/бесплатно/i);
@@ -373,14 +380,14 @@ describe('тексты', () => {
     expect(COPY.cta.text, 'текст бесплатного блока описывает платную карту').not.toMatch(/карт[аыу]? (строится|процессов)/i);
     expect(COPY.offer.line('$900')).toMatch(/карт/i);
     expect(COPY.offer.line('$900')).toContain('$900');
-    // «30 минут» в заголовке и «тридцать минут» в тексте — повтор; длительность одна
+    // «30 минут» in the title and «тридцать минут» in the text would be a repeat; the duration is stated once
     expect(COPY.cta.text).not.toMatch(/тридцать минут|30 минут/i);
   });
 
   /**
-   * ЗАМОК НА ЯЗЫК. Владелец автосервиса не обязан знать теорию графов и
-   * маркетинговый словарь; непонятное слово он читает как понты, а не как
-   * экспертизу. Список — ровно те термины, которые нашло ревью тона.
+   * LOCK ON THE LANGUAGE. The owner of a car service does not have to know
+   * graph theory or marketing vocabulary; an unfamiliar word reads as showing
+   * off, not as expertise. The list is exactly the terms a tone review found.
    */
   it('на экране нет профессионального жаргона', () => {
     const тексты = [
@@ -414,17 +421,18 @@ describe('тексты', () => {
 });
 
 /**
- * 🔴 ЗАМОК ГИБКОСТИ МОДЕЛИ: у каждой зоны дерева обязан быть свой значок.
- * Значок ищется по идентификатору зоны, а на неизвестной зоне стоит фолбэк-точка
- * — то есть добавленная владельцем зона выехала бы на карту немой, и заметить
- * это можно было бы только глазом на готовой странице.
+ * 🔴 LOCK ON MODEL FLEXIBILITY: every zone of the tree must have its own icon.
+ * The icon is looked up by zone id, and an unknown zone gets a fallback dot —
+ * so a zone added by the owner would appear on the map mute, and that could
+ * only be noticed by eye on the finished page.
  */
 describe('значки зон', () => {
   /**
-   * 🔴 СПРАШИВАЕМ ФУНКЦИЮ, А НЕ ТАБЛИЦУ. Прежний замок читал `ZONE_ICONS`
-   * напрямую, а карта зовёт `zoneIcon()`: мутация «функция всегда возвращает
-   * фолбэк-точку» переживала прогон — все шесть зон становились немыми, тест
-   * оставался зелёным. Спрашивать надо тем же входом, что и экран.
+   * 🔴 ASK THE FUNCTION, NOT THE TABLE. An earlier lock read `ZONE_ICONS`
+   * directly while the map calls `zoneIcon()`: the mutation "the function always
+   * returns the fallback dot" survived the run — all six zones went mute and
+   * the test stayed green. The lock must ask through the same entry point as
+   * the screen.
    */
   it('каждая зона конфига названа своим значком, фолбэк не задействован', () => {
     const fallback = JSON.stringify(zoneIcon('нет-такой-зоны' as never));
@@ -448,15 +456,15 @@ describe('значки зон', () => {
   });
 
   /**
-   * Числа считаются вместе с относительными смещениями дуг (в них знак минус
-   * законен), поэтому границы берутся по модулю сетки: замок ловит значок,
-   * нарисованный в чужой системе координат (сетка 100 вместо 24), а не спорит
-   * с синтаксисом путей.
+   * Numbers are collected together with relative arc offsets (where a minus
+   * sign is legitimate), so the bounds are taken by the grid size in absolute
+   * value: the lock catches an icon drawn in a foreign coordinate system (a
+   * grid of 100 instead of 24) rather than arguing with path syntax.
    */
   it('значки нарисованы в своей сетке 24×24 и не уезжают за неё', () => {
-    // проверяются АБСОЛЮТНЫЕ точки (`M`/`L`/`V`/`H`): в относительных сегментах
-    // и во флагах дуг («a3 3 0 100-6») числа не координаты, и разбирать их
-    // регуляркой значит спорить с синтаксисом путей вместо проверки инварианта
+    // ABSOLUTE points are checked (`M`/`L`/`V`/`H`): in relative segments and in
+    // arc flags ("a3 3 0 100-6") the numbers are not coordinates, and parsing them
+    // with a regex would mean arguing with path syntax instead of checking the invariant
     const абс = /[MLVH]\s*(-?\d+(?:\.\d+)?)(?:[ ,]+(-?\d+(?:\.\d+)?))?/g;
     for (const paths of Object.values(ZONE_ICONS)) {
       for (const d of paths) {

@@ -1,20 +1,20 @@
 /**
- * СИМПТОМЫ — ФОРМУЛИРОВКИ ГЛАЗАМИ ВЛАДЕЛЬЦА. Правится владельцем.
+ * SYMPTOMS — WORDED THROUGH THE BUSINESS OWNER'S EYES. Edited by the site owner.
  *
- * Первые три — от владельца дословно, они эталон тона: жалоба, а не термин.
- * Остальные написаны по этому эталону.
+ * The first three are the reference for the tone: a complaint, not a term.
+ * The rest are written to match that reference.
  *
- * Поля:
- *  - `title`   — то, что человек читает на карточке;
- *  - `meaning` — «что это значит для вас», показывается при нажатии на участок.
- *    🔴 БЕЗ ШАБЛОННОГО ЗАЧИНА. Раньше все четырнадцать начинались с «Вы
- *    отметили, что…» — при переходе по трём участкам подряд это читалось как
- *    автоответчик, а механическое повторение и есть главный признак генератора,
- *    а не разбора. Теперь текст сразу говорит о следствии, повторяя саму
- *    формулировку симптома внутри фразы;
- *  - `evidence` — ОТКУДА ВЗЯТ КОЭФФИЦИЕНТ, а не пересказ формулы. Строка уже
- *    показывает множители над этим текстом; повторять их словами — значит не
- *    выполнить обещание «нажмите, чтобы увидеть основание».
+ * Fields:
+ *  - `title`   — what the person reads on the card;
+ *  - `meaning` — "what this means for you", shown when a node is tapped.
+ *    🔴 NO TEMPLATE OPENING. All fourteen used to start with «Вы отметили,
+ *    что…» — going through three nodes in a row it read like an answering
+ *    machine, and mechanical repetition is the main sign of a generator rather
+ *    than an analysis. The text now goes straight to the consequence,
+ *    repeating the symptom wording inside the sentence;
+ *  - `evidence` — WHERE THE COEFFICIENT COMES FROM, not a retelling of the
+ *    formula. The row already shows the multipliers above this text; repeating
+ *    them in words would break the promise "tap to see the basis".
  */
 
 export interface Symptom {
@@ -22,12 +22,12 @@ export interface Symptom {
   title: string;
   meaning: string;
   evidence: string;
-  /** true — текст-заглушка, ждёт формулировки владельца */
+  /** true — placeholder text, waiting for the owner's wording */
   draft?: boolean;
 }
 
 export const SYMPTOMS: readonly Symptom[] = [
-  // ── от владельца, эталон тона ───────────────────────────────────────────
+  // ── the reference for the tone ──────────────────────────────────────────
   {
     id: 'chat-leads',
     title: 'Заявки живут в личных чатах',
@@ -53,7 +53,7 @@ export const SYMPTOMS: readonly Symptom[] = [
       'Частота — по случаям, когда ключевой человек выпадает больше чем на неделю: отпуск, болезнь, увольнение. Цена события — доля месячного результата, которую участок не выдаёт, пока идёт восстановление.',
   },
 
-  // ── остальные: тон выдержан по трём эталонам выше ───────────────────────
+  // ── the rest: the tone follows the three references above ───────────────
   {
     id: 'slow-first-reply',
     title: 'Клиент ждёт ответа полдня',

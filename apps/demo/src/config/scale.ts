@@ -1,14 +1,15 @@
 /**
- * ВОПРОСЫ О МАСШТАБЕ. Правится владельцем.
+ * SCALE QUESTIONS. Edited by the site owner.
  *
- * Три вопроса плюс валюта — потолок для флоу на три минуты. Ответы ПРИМЕРНЫЕ и
- * подписаны как примерные: пресетами, а не полем ввода. Пресет честнее слайдера
- * ещё и потому, что не создаёт иллюзию точности («47 заявок» человек всё равно
- * называет по памяти).
+ * Three questions plus the currency is the ceiling for a three-minute flow.
+ * The answers are APPROXIMATE and labelled as such: presets, not an input
+ * field. A preset is also more honest than a slider because it creates no
+ * illusion of precision (a person names "47 leads" from memory anyway).
  *
- * `value` — то, с чем считает `logic/estimate.ts`: середина диапазона пресета.
- * Чек задан в БАЗОВОЙ валюте (USD) и пересчитывается под выбранную — иначе
- * пришлось бы держать три набора пресетов и синхронизировать их руками.
+ * `value` is what `logic/estimate.ts` computes with: the midpoint of the
+ * preset range. The average check is given in the BASE currency (USD) and
+ * converted to the selected one — otherwise three sets of presets would have
+ * to be kept and synchronised by hand.
  */
 
 export interface Preset {
@@ -21,7 +22,7 @@ export interface ScaleQuestion {
   id: 'employees' | 'leads' | 'check' | 'margin';
   title: string;
   hint: string;
-  /** чек задаётся в базовой валюте и переводится на экране */
+  /** the check is given in the base currency and converted on screen */
   inBaseCurrency?: boolean;
   presets: readonly Preset[];
 }
@@ -65,16 +66,17 @@ export const SCALE_QUESTIONS: readonly ScaleQuestion[] = [
     ],
   },
   /**
-   * 🔴 ЧЕТВЁРТЫЙ ВОПРОС ЗАВЕДЁН ПО РЕВЬЮ, И ОН ДОРОЖЕ ОСТАЛЬНЫХ ТРЁХ.
+   * 🔴 THE FOURTH QUESTION MATTERS MORE THAN THE OTHER THREE.
    *
-   * Без него страница считала потерянные заявки ПО ВЫРУЧКЕ: сорванная сделка на
-   * $1 200 шла в потери как $1 200. Человек, который пятнадцать лет в деле,
-   * переводит это в прибыль мгновенно — «то есть реально тысяч пять, а вы мне
-   * пишете тридцать» — и после этого не читает страницу дальше. Завышение в
-   * три-десять раз стоило дороже, чем стоит четвёртый экранный вопрос.
+   * Without it the page counted lost leads BY REVENUE: a lost deal of $1 200
+   * went into the losses as $1 200. A person with fifteen years in business
+   * converts that into profit instantly — "so really about five thousand, and
+   * you write thirty" — and stops reading. An overstatement by a factor of
+   * three to ten cost more than a fourth on-screen question does.
    *
-   * Спрашивается ВАЛОВАЯ маржа (после прямых затрат на заказ), а не чистая:
-   * её владелец знает по памяти, чистую — только с бухгалтером.
+   * The question asks for the GROSS margin (after direct order costs), not the
+   * net one: an owner knows the former by heart and the latter only with an
+   * accountant.
    */
   {
     id: 'margin',
@@ -90,7 +92,7 @@ export const SCALE_QUESTIONS: readonly ScaleQuestion[] = [
   },
 ];
 
-/** Что выбрано по умолчанию — экран открывается уже осмысленным. */
+/** What is selected by default — the screen opens already meaningful. */
 export const SCALE_DEFAULTS: Record<'employees' | 'leads' | 'check' | 'margin', string> = {
   employees: 'small',
   leads: 'some',
