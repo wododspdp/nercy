@@ -1,21 +1,21 @@
 /**
- * У4 — СЦЕНЫ ПО ШАБЛОНУ (план universal-tools, механизм 10). private reference case: 12 файлов сцен
- * (3 города × 2 сезона × как есть/как надо) собирались своим скриптом. Здесь — одна сеть-
- * шаблон и оси; каждая сцена — сочетание значений осей, значение оси — правки чисел.
+  * SCENES FROM A TEMPLATE. private reference case: 12 scene files
+  * (3 cities × 2 seasons × as-is/to-be) were assembled by a custom script. Here — one template
+  * network and axes; each scene is a combination of axis values, and an axis value is a list of number edits.
  *
  *   { "kind": "ops-scenes", "version": 1,
  *     "axes": [
- *       { "name": "сезон", "values": { "пик": [], "межсезонье": [{ "scale": "source.lambda", "by": 0.33 }] } },
- *       { "name": "вариант", "values": { "как есть": [], "как надо": [{ "set": "SENIOR.serviceMean", "value": 0.1 }] } } ] }
+  *       { "name": "season", "values": { "peak": [], "off-season": [{ "scale": "source.lambda", "by": 0.33 }] } },
+  *       { "name": "variant", "values": { "as-is": [], "to-be": [{ "set": "SENIOR.serviceMean", "value": 0.1 }] } } ] }
  *
- * Правки — те же пути, что метки У2 (`S1.serviceMean`, `source.lambda`…); λ при профиле
- * масштабируется вместе с профилем (`withParam`). Порядок сцен — декартово произведение
- * в порядке осей и значений (детерминирован).
- * ⚠ Порядок значений оси — порядок ключей JSON-объекта: ключи-целые («2», «10») JavaScript
- * ставит первыми по возрастанию. Нужен свой порядок — давайте значениям нечисловые имена.
+  * Edits use the same paths as parameter marks (`S1.serviceMean`, `source.lambda`…); with a profile, λ
+  * is scaled together with the profile (`withParam`). Scene order is the Cartesian product
+  * in the order of axes and values (deterministic).
+  * ⚠ The order of axis values is the key order of the JSON object: JavaScript puts integer keys ("2", "10")
+  * first, ascending. If you need your own order, give the values non-numeric names.
  */
 
-/** Потолок числа сцен (ревью У4: 100×100×100 = 10⁶ прогонов подряд). */
+/** Cap on the number of scenes (100×100×100 would be 10⁶ runs in a row). */
 export const MAX_SCENES = 500;
 import type { SandboxNet } from './sandbox.js';
 import { paramValue, withParam } from './param-marks.js';
@@ -25,7 +25,7 @@ export interface SceneAxis { name: string; values: Array<{ name: string; ops: Sc
 export interface SceneSet { axes: SceneAxis[] }
 export interface Scene { name: string; coords: Record<string, string>; net: SandboxNet }
 
-/** Разбор набора; ошибка — громко, с местом (набор сцен — вход пакетного прогона, тихий пропуск недопустим). */
+/** Parses a scene set; errors are loud and located (a scene set is the input of a batch run, silent skipping is unacceptable). */
 export function parseSceneSet(text: string): SceneSet {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { throw new Error('набор сцен: это не JSON'); }
@@ -59,8 +59,8 @@ function parseOp(op: unknown, where: string): SceneOp {
 }
 
 /**
- * Б-24: пути чисел ЭТОЙ сети, которые можно поставить или умножить (было — одна и та же подсказка «S1.serviceMean…»
- * для любой сети). Только существующие числа (`paramValue` определён); порядок — шаги, источник, люди.
+  * Number paths of THIS network that can be set or scaled (so the hint is not the same "S1.serviceMean…"
+  * for every network). Only existing numbers (`paramValue` is defined); order — steps, source, people.
  */
 export function netPaths(net: SandboxNet): string[] {
   const out: string[] = [];
@@ -70,7 +70,7 @@ export function netPaths(net: SandboxNet): string[] {
   }
   out.push('source.lambda', 'source.cv');
   for (const r of net.resources ?? []) out.push(`person.${r.id}.rate`);
-  // U2-П9 (Б-863): дороги, места ресурсов, терпение — тоже числа рычага (есть в сети — есть в подсказке)
+    // routes, resource places, patience are lever numbers too (present in the network — present in the hint)
   for (const t of net.transits ?? []) out.push(`${t.id}.meanTime`, `${t.id}.capacity`);
   for (const a of net.assets ?? []) out.push(`asset.${a.id}.capacity`);
   out.push('source.patienceMean');
@@ -78,17 +78,17 @@ export function netPaths(net: SandboxNet): string[] {
   return [...new Set(out)].filter((p) => paramValue(net, p) !== undefined);
 }
 
-/** Строка «пути этой сети: …» для ошибки — не больше 12 путей. */
+/** The "paths of this network: …" line for an error — at most 12 paths. */
 export function netPathsHint(net: SandboxNet): string {
   const ps = netPaths(net);
   return `пути этой сети: ${ps.slice(0, 12).join(', ')}${ps.length > 12 ? `, … (всего ${ps.length})` : ''}`;
 }
 
-/** Применить правки; путь, которого нет в сети, — ошибка (опечатка не должна молча дать «ту же» сцену). */
+/** Applies edits; a path missing from the network is an error (a typo must not silently yield "the same" scene). */
 export function applyOps(net: SandboxNet, ops: readonly SceneOp[], where = ''): SandboxNet {
   let n = net;
   for (const op of ops) {
-    // Б-24: `{set, to}` вместо `{set, value}` молча ставил undefined — теперь отказ с формой
+      // `{set, to}` instead of `{set, value}` used to silently set undefined — now rejected with the expected form
     if (!('set' in op && typeof op.value === 'number' && Number.isFinite(op.value)) && !('scale' in op && typeof op.by === 'number' && op.by > 0)) {
       throw new Error(`${where}: правка ${JSON.stringify(op)} — ожидалось { "set": путь, "value": число } или { "scale": путь, "by": число > 0 }`);
     }
@@ -100,9 +100,9 @@ export function applyOps(net: SandboxNet, ops: readonly SceneOp[], where = ''): 
   return n;
 }
 
-/** Все сцены: декартово произведение осей. Имя сцены — значения через « · ». */
+/** All scenes: Cartesian product of the axes. A scene name is the values joined with " · ". */
 export function expandScenes(template: SandboxNet, set: SceneSet): Scene[] {
-  // потолок — ДО построения сочетаний (иначе 10⁶ объектов строились бы ради отказа)
+    // the cap is checked BEFORE building the combinations (otherwise 10⁶ objects would be built just to refuse)
   const total = set.axes.reduce((n, a) => n * a.values.length, 1);
   if (total > MAX_SCENES) throw new Error(`набор сцен: ${total} сочетаний — больше потолка ${MAX_SCENES}; уменьшите оси`);
   let acc: Array<{ coords: Record<string, string>; ops: Array<{ where: string; ops: SceneOp[] }> }> = [{ coords: {}, ops: [] }];
@@ -112,7 +112,7 @@ export function expandScenes(template: SandboxNet, set: SceneSet): Scene[] {
       ops: [...c.ops, { where: `${ax.name}=${v.name}`, ops: v.ops }],
     })));
   }
-  // ревью У4: имена склеиваются через « · » — совпадение имён (значения с « · » внутри) — отказ, а не две строки с одним именем
+    // names are joined with " · " — a name collision (values containing " · ") is a refusal, not two rows with the same name
   const names = acc.map((c) => set.axes.map((a) => c.coords[a.name]).join(' · '));
   const dup = names.find((n, i) => names.indexOf(n) !== i);
   if (dup !== undefined) throw new Error(`набор сцен: имя сцены «${dup}» повторяется — уберите « · » из имён значений`);

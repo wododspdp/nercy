@@ -1,6 +1,6 @@
 /**
- * Детектор секретов (перенесён из кибер-слоя 01.10): им пользуются кибер-слой, импорт ВСЕХ слоёв (защитный отказ
- * перед отбрасыванием) и тексты сообщений (скрытие). Значение не возвращается — только вид находки.
+  * Secret detector: used by the cyber layer, by the import of ALL layers (a protective refusal
+  * before discarding) and by message texts (redaction). The value is never returned — only the kind of finding.
  */
 const SECRET_PATTERNS: ReadonlyArray<[string, RegExp]> = [
   ['ключ OpenAI/Anthropic-подобный', /\bsk-[A-Za-z0-9_-]{16,}/],
@@ -15,14 +15,14 @@ const SECRET_PATTERNS: ReadonlyArray<[string, RegExp]> = [
   ['hex-ключ', /(?:^|[^0-9a-fA-F])[0-9a-fA-F]{32,}(?![0-9a-fA-F])/],
   ['JWT', /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/],
   ['строка подключения с паролем', /[a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:[^\s@/]+@/i],
-  // `\b` в JS без флага `u` не видит границу у кириллицы — граница задана явно
-  // «=» — присваивание, значение любое; «:» — только если значение похоже на пароль (цифра или знак), иначе это сведения
+    // `\b` in JS without the `u` flag does not see a boundary next to Cyrillic — the boundary is given explicitly
+    // "=" is an assignment, any value; ":" — only if the value looks like a password (a digit or a symbol), otherwise it is just information
   ['пароль в тексте', /(?:^|[^\p{L}\p{N}_])(?:pass(?:word)?|пароль|pwd|secret|token|api[_-]?key)\s*(?:=\s*\S{4,}|:\s*(?=\S*[\p{N}!@#$%^&*])\S{4,})/iu],
 ];
 
-/** Длинный «случайный» кусок: ≥ 24 символа из алфавита токенов, есть и буквы, и цифры, высокая энтропия. */
+/** A long "random" chunk: ≥ 24 characters from the token alphabet, with both letters and digits, high entropy. */
 function highEntropy(s: string): boolean {
-  // ревью: токен в скобках, «ёлочках», с точкой в конце или после «crm:» — отделяем пунктуацию
+    // a token in brackets, in « » quotes, with a trailing dot or after "crm:" — strip the punctuation
   for (const w of s.split(/[^A-Za-z0-9+/=_-]+/)) {
     if (w.length < 24 || !/^[A-Za-z0-9+/=_-]+$/.test(w) || !/[0-9]/.test(w) || !/[A-Za-z]/.test(w)) continue;
     const c = new Map<string, number>();
@@ -34,27 +34,27 @@ function highEntropy(s: string): boolean {
   return false;
 }
 
-/** Что именно в строке похоже на секрет (null — не похоже). Значение не возвращается — только вид. */
+/** What exactly in the string looks like a secret (null — nothing). The value is never returned — only the kind. */
 export function looksLikeSecret(s: string): string | null {
   for (const [what, re] of SECRET_PATTERNS) if (re.test(s)) return what;
   return highEntropy(s) ? 'длинная случайная строка (похоже на токен или ключ)' : null;
 }
 
-/** Только точные шаблоны (без «длинной случайной строки»). */
+/** Exact patterns only (without the "long random string"). */
 export function looksLikeSecretByPattern(s: string): string | null {
   for (const [what, re] of SECRET_PATTERNS) if (re.test(s)) return what;
   return null;
 }
 
-/** Строка из символов id: латиница, цифры, `_ . : -`. */
+/** A string of id characters: Latin letters, digits, `_ . : -`. */
 const ID_CHARS = /^[A-Za-z0-9_.:-]+$/;
 
 /**
- * Секрет в id (ревью 01.10, раунды 1–5): id находок собирает система (`cyber-<правило>_<узлы>`), id систем и узлов
- * пишет человек — длинные, через дефис, с цифрами («warehouse-receiving-dock-2», UUID); «случайная строка» по id целиком
- * ложно принимала их за токен. Проверка: точные шаблоны — по id целиком, «случайная строка» — по каждому куску между
- * `_ . : -`. Токен длиной от 24 знаков без разделителей ловится в любом месте id; токен, разрезанный разделителями на
- * куски короче 24, — нет (остаточный риск, docs/plans/rationale-owner-answers-1001.md).
+  * Secret in an id: finding ids are assembled by the system (`cyber-<rule>_<nodes>`), while system and node ids
+  * are written by a person — long, hyphenated, with digits ("warehouse-receiving-dock-2", UUID); the "random string" check on the whole id
+  * mistook them for a token. The check: exact patterns — on the whole id; "random string" — on each chunk between
+  * `_ . : -`. A token of 24+ characters without separators is caught anywhere in the id; a token cut by separators into
+  * chunks shorter than 24 is not (a residual risk).
  */
 export function looksLikeSecretInId(s: string): string | null {
   const p = looksLikeSecretByPattern(s);
@@ -67,8 +67,8 @@ export function looksLikeSecretInId(s: string): string | null {
 }
 
 /**
- * Текст для показа человеку (сообщение, сводка, причина «отброшено»): похожее на секрет — «[скрыто]»; текст целиком —
- * по точным шаблонам (шаблон «пароль: …» на стыке слов) — скрыт целиком. Слово из символов id — по правилу id.
+  * Text shown to a person (message, summary, "discarded" reason): what looks like a secret becomes "[скрыто]" ("[redacted]"); a whole text
+  * matching the exact patterns (the "password: …" pattern spanning words) is redacted entirely. A word made of id characters follows the id rule.
  */
 export function redactSecrets(text: string): string {
   const bad = (p: string): boolean => (ID_CHARS.test(p) ? looksLikeSecretInId(p) : looksLikeSecret(p)) !== null;
@@ -79,9 +79,9 @@ export function redactSecrets(text: string): string {
 }
 
 /**
- * Первое похожее на секрет место в значении (строки и ключи объектов, вглубь): путь и вид, БЕЗ значения; нет — null.
- * `idLike(path)` — пути id: значение из символов id — по правилу id. Ключ-секрет не входит в путь (ревью 01.10: путь
- * шёл в текст отказа) — путь до родителя.
+  * First secret-like place in a value (strings and object keys, recursively): path and kind, WITHOUT the value; none — null.
+  * `idLike(path)` — id paths: a value made of id characters follows the id rule. A secret key is not included in the path (the path
+  * goes into the refusal text) — the path stops at the parent.
  */
 export function findSecret(x: unknown, idLike: (path: string) => boolean = () => false, path = ''): { path: string; what: string } | null {
   if (typeof x === 'string') {
@@ -103,15 +103,15 @@ export function findSecret(x: unknown, idLike: (path: string) => boolean = () =>
   return null;
 }
 
-/** Пути id у записей «Реестра» и «Систем»: id находки и её места, id системы/интерфейса, концы и узел интерфейса. */
+/** Id paths of "Registry" and "Systems" records: id of a finding and of its place, system/interface id, interface ends and node. */
 export const ID_PATHS: (path: string) => boolean = (p) => p === 'id' || p === 'from' || p === 'to' || p === 'node' || /^protocol\.where\[\d+\]$/.test(p);
 
 /**
- * Слои «Реестр» и «Системы» (владелец 01.10: модели уходят в git, секрет в истории вычищать дорого): значение поля
- * слоя (JSON-текст записи или примитив) → первое похожее на секрет место. Имя поля (`finding:<id>`, `system:<id>`) и
- * пути id — по правилу id, остальное — полностью.
+  * "Registry" and "Systems" layers (models go to git, and purging a secret from history is expensive): the value of a layer
+  * field (the record's JSON text or a primitive) → first secret-like place. The field name (`finding:<id>`, `system:<id>`) and
+  * id paths follow the id rule, everything else is checked in full.
  */
-// И5 (ревью MED): + «lenses» — название бокового узла это свободный текст, он уходит в экспорт и git
+// + "lenses": the name of a side node is free text that goes into export and git
 export const SECRET_GUARDED_NS = ['registry', 'systems', 'lenses'] as const;
 export function layerFieldSecret(field: string, v: unknown): { path: string; what: string } | null {
   const kw = ID_CHARS.test(field) ? looksLikeSecretInId(field) : looksLikeSecret(field);

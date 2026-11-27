@@ -1,19 +1,19 @@
 /**
- * Ф48 — выход за границы задачи: сообщать, а не запрещать.
+  * Leaving the task's bounds: report, do not forbid.
  *
- * Решение владельца: Тренажёр и Конструктор сливаются ПОЛНОСТЬЮ, то есть в
- * задаче тоже можно менять топологию, а не только серверы и буфер в заданных
- * пределах.
+  * Product decision: the Trainer and the Builder merge COMPLETELY, i.e. in a
+  * task the topology can be changed too, not only servers and buffer within
+  * the given limits.
  *
- * Названный риск: «уложись в бюджет при ЗАДАННОЙ сети» перестаёт быть
- * ограничением, если сеть можно дорисовать. Задача, решаемая добавлением
- * станции, перестаёт учить тому, ради чего написана, а mastery-лестница теряет
- * опору — она считает сданными задачи, которые были решены обходом условия.
+  * The named risk: "fit the budget on the GIVEN network" stops being a
+  * constraint if the network can be extended. A task solved by adding a
+  * station stops teaching what it was written for, and the mastery ladder loses
+  * its footing — it counts as passed tasks that were solved by bypassing the condition.
  *
- * Компромисс внутри решения владельца: свобода полная, но **факт выхода за
- * исходные границы считается и показывается**. Тогда игрок волен строить что
- * угодно, а журнал знает, решена ли задача в её собственных условиях. Молчать
- * об этом нельзя — иначе продукт учит, что ограничения можно не замечать.
+  * The compromise within that decision: freedom is complete, but **the fact of leaving the
+  * original bounds is computed and shown**. The player is free to build
+  * anything, and the journal knows whether the task was solved under its own conditions. Staying
+  * silent is not an option — otherwise the product teaches that constraints can be ignored.
  */
 import type { Task, Config } from '@ops/tasks';
 import { taskToSandboxNet, type SandboxNet } from './sandbox.js';
@@ -32,21 +32,21 @@ export type BoundsBreach =
   | { kind: 'over-budget'; spent: number; budget: number };
 
 export interface BoundsReport {
-  /** решение осталось в условиях задачи */
+    /** the solution stayed within the task's conditions */
   withinTask: boolean;
   breaches: BoundsBreach[];
-  /** человекочитаемо, для журнала и вердикта */
+    /** human-readable, for the journal and the verdict */
   summary: string;
 }
 
 const EPS = 1e-9;
 
-/** Стоимость решения по прайсу задачи (серверы + буфер, как в скрытой сдаче). */
+/** Cost of the solution by the task's price list (servers + buffer, as in the hidden submission). */
 export function taskSpend(task: Task, net: SandboxNet): number {
   let total = 0;
   for (const st of net.stations) {
     const decision = task.stations.find((s) => s.id === st.id);
-    if (decision === undefined) continue; // станция, которой в задаче не было
+    if (decision === undefined) continue; // a station the task did not have
     total += st.servers * (decision.servers?.costPerServer ?? 0);
     const cap = st.inputCap;
     if (cap !== undefined && decision.buffer !== undefined) {
@@ -57,13 +57,13 @@ export function taskSpend(task: Task, net: SandboxNet): number {
 }
 
 /**
- * Сверяет фактическую сеть с условиями задачи.
+  * Checks the actual network against the task's conditions.
  *
- * Возвращает ВСЕ нарушения, а не первое: игрок, дорисовавший станцию и
- * вышедший за бюджет, должен видеть обе причины — иначе, починив одну, он
- * решит, что решение стало законным.
+  * Returns ALL breaches, not the first: a player who added a station and
+  * went over budget must see both reasons — otherwise, having fixed one, they
+  * would think the solution became legitimate.
  */
-/** Маршрут станции словами: цель, доля, попытки — в стабильном порядке. */
+/** A station's routing in words: target, share, attempts — in a stable order. */
 function routingKey(out: SandboxNet['stations'][number]['out']): string {
   return out
     .map((e) => `${e.to} ${(e.prob * 100).toFixed(1)}%${e.retry !== undefined ? ` ×${e.retry.maxAttempts}` : ''}`)
@@ -98,32 +98,32 @@ export function checkTaskBounds(task: Task, net: SandboxNet, config: Config): Bo
     if (decision.buffer !== undefined) {
       const { min, max } = decision.buffer;
       /*
-       * 🔴 Ревью 17.09: стёртый на схеме буфер (∞) проходил молча — сверка
-       * смотрела только заданный. Бесконечная очередь вместо буфера задачи —
-       * выход за диапазон, а не «совпадает».
+         * A buffer erased on the diagram (∞) must not pass silently — checking
+         * only a set value would miss it. An infinite queue instead of the task's buffer is
+         * out of range, not "matches".
        */
       const cap = st.inputCap ?? Infinity;
       if (cap < min || cap > max) {
         breaches.push({ kind: 'buffer-out-of-range', station: st.id, value: cap, min, max });
       }
     } else if (st.inputCap !== undefined) {
-      // буфера в задаче нет — конечная ёмкость на схеме меняет саму систему
+        // the task has no buffer — a finite capacity on the diagram changes the system itself
       breaches.push({ kind: 'buffer-added', station: st.id });
     }
     /*
-     * Время обслуживания и интенсивность источника задачей НЕ решаются: они
-     * описывают систему, а не решение. Их правка — не «дорогое решение», а
-     * подмена условия, поэтому проверяются отдельно от диапазонов.
+       * Service time and source rate are NOT decided by the task: they
+       * describe the system, not the solution. Editing them is not an "expensive solution" but
+       * a substitution of the condition, so they are checked separately from the ranges.
      */
     if (Math.abs(st.serviceMean - decision.serviceMean) > EPS) {
       breaches.push({ kind: 'service-changed', station: st.id, from: decision.serviceMean, to: st.serviceMean });
     }
     /*
-     * 🔴 Ревью 17.09: CV обслуживания и маршрутизация (доли сплита, попытки
-     * повтора) тоже УСЛОВИЕ, но не сверялись — сплит 95/5 при задаче 60/40
-     * давал «совпадает», и ученик гонял на холсте одну сеть, а сдавал другую.
-     * Эталон рёбер — та же задача, перенесённая в конструктор (`taskToSandboxNet`):
-     * одинаковые переименования и слияние рёбер с обеих сторон.
+       * Service CV and routing (split shares, retry
+       * attempts) are also a CONDITION: without this check a 95/5 split on a 60/40 task
+       * gave "matches", and a learner ran one network on the canvas and submitted another.
+       * The reference for edges is the same task transferred to the builder (`taskToSandboxNet`):
+       * the same renames and edge merging on both sides.
      */
     if (Math.abs(st.serviceCv - decision.serviceCv) > EPS) {
       breaches.push({ kind: 'service-cv-changed', station: st.id, from: decision.serviceCv, to: st.serviceCv });
@@ -139,8 +139,8 @@ export function checkTaskBounds(task: Task, net: SandboxNet, config: Config): Bo
     breaches.push({ kind: 'source-cv-changed', from: task.demand.cv, to: net.source.cv });
   }
 
-  // интенсивность спроса живёт в task.demand (источник задачи описывает маршрут),
-  // и это УСЛОВИЕ, а не решение: её правка меняет саму задачу
+    // the demand rate lives in task.demand (the task's source describes the route),
+    // and it is a CONDITION, not a decision: editing it changes the task itself
   if (Math.abs(net.source.lambda - task.demand.lambda) > EPS) {
     breaches.push({ kind: 'source-changed', from: task.demand.lambda, to: net.source.lambda });
   }
@@ -159,18 +159,18 @@ export function checkTaskBounds(task: Task, net: SandboxNet, config: Config): Bo
 }
 
 /**
- * Обратный перенос: решение, собранное в Конструкторе → `Config` задачи.
+  * Reverse transfer: a solution assembled in the Builder → the task's `Config`.
  *
- * Почему перенос вообще нужен и почему он частичный. Сдача идёт через
- * `runner.run({ task, config })`: раннер строит сеть сам из задачи и решения,
- * поэтому произвольную топологию журнал физически принять не может. Значит
- * слияние работает в обе стороны только для того, что задача умеет оценивать —
- * приборы и буфер. Всё остальное (дорисованная станция, изменённое τ или λ)
- * переносу не подлежит, и притворяться тут нельзя: вернуть половину решения и
- * назвать это сдачей задачи — то же вранье, что молча срезать ограничения.
+  * Why the transfer is needed at all and why it is partial. Submission goes through
+  * `runner.run({ task, config })`: the runner builds the network itself from the task and the decision,
+  * so the journal physically cannot accept an arbitrary topology. Hence
+  * the merge works both ways only for what the task can score —
+  * servers and buffer. Everything else (an added station, a changed τ or λ)
+  * cannot be transferred, and there is no pretending here: returning half a solution and
+  * calling it a task submission is the same lie as silently trimming the constraints.
  *
- * Возвращает `null`, если сеть уже не про эту задачу; тогда интерфейс обязан
- * сказать, что именно мешает, а не просто заблокировать кнопку.
+  * Returns `null` if the network is no longer about this task; the UI must then
+  * say what exactly is in the way, not just disable the button.
  */
 export function configFromNet(task: Task, net: SandboxNet): Config | null {
   const severity = breachSeverity(checkTaskBounds(task, net, { servers: {}, buffer: {} }).breaches);
@@ -218,8 +218,8 @@ export function describeBreaches(breaches: BoundsBreach[]): string {
 }
 
 /**
- * Разделение важно для журнала: «дороже, чем разрешено» и «решал другую задачу»
- * — разные вещи. Первое ещё сравнимо с другими решениями, второе нет.
+  * The split matters for the journal: "more expensive than allowed" and "solved a different task"
+  * are different things. The first is still comparable with other solutions, the second is not.
  */
 export function breachSeverity(breaches: BoundsBreach[]): 'none' | 'over-budget' | 'changed-problem' {
   if (breaches.length === 0) return 'none';
@@ -232,25 +232,25 @@ export function breachSeverity(breaches: BoundsBreach[]): 'none' | 'over-budget'
 }
 
 /**
- * 🔴 Проверка 17.09 (живой Chrome): СДАЁТСЯ НЕ ТО, ЧТО НА СХЕМЕ. Конструктор и
- * задача — два стора; «🏁 Сдать» берёт решение задачи, а правка на холсте туда
- * попадает только по «↩ применить к задаче» в полосе над схемой. Воспроизведено:
- * на холсте ВЫДАЧА c=1 (потрачено 270), а сдача засчитала прежние c=2 (360).
- * Об этом нигде не говорилось рядом с кнопкой сдачи.
+  * WHAT IS SUBMITTED IS NOT WHAT IS ON THE DIAGRAM. The Builder and
+  * the task are two stores; the "🏁 Submit" button takes the task's decision, and a canvas edit gets
+  * there only via "↩ apply to task" in the strip above the diagram. Reproduced:
+  * the canvas had the hand-over station at c=1 (spent 270), but the submission counted the previous c=2 (360),
+  * and nothing near the submit button said so.
  *
- * Функция отвечает ровно на вопрос «совпадает ли схема с тем, что уйдёт в сдачу»
- * и перечисляет расхождения словами. Сравнение — по значению, которое реально
- * получит раннер (`config[id] ?? min`), а не по наличию ключа.
+  * The function answers exactly "does the diagram match what will be submitted"
+  * and lists the mismatches in words. The comparison is by the value the runner will actually
+  * get (`config[id] ?? min`), not by the presence of a key.
  */
 export type CanvasTaskDiff =
   | { kind: 'same' }
   | { kind: 'changed-problem' }
   /**
-   * 🔴 Ревью 17.09, живой Chrome: задача выбрана, а на холсте ЧУЖАЯ сеть
-   * (свободная песочница после перезагрузки). Игрок правил приборы с 1 до 16 —
-   * вердикт не менялся байт-в-байт, потому что сдача считает сеть по условию
-   * задачи, а узла с холста в ней нет вовсе. Экран об этом молчал: расхождение
-   * считалось только когда схема ИЗ этой задачи.
+     * The task is selected but the canvas holds a FOREIGN network
+     * (a free sandbox after a reload). A player changed servers from 1 to 16 —
+     * the verdict did not change by a byte, because the submission computes the network from the task's
+     * conditions and the canvas node is not in it at all. The mismatch
+     * used to be computed only when the diagram came FROM this task, so the screen stayed silent.
    */
   | { kind: 'not-loaded' }
   | { kind: 'differs'; diffs: string[] };
@@ -268,7 +268,7 @@ export function canvasTaskDiff(task: Task, net: SandboxNet, config: Config): Can
       const sent = config.buffer[st.id] ?? st.buffer.min;
       const onCanvas = net.stations.find((x) => x.id === st.id);
       if (onCanvas !== undefined && onCanvas.inputCap === undefined) {
-        // буфер стёрт на схеме: там очередь без ограничения, а в сдачу уйдёт конечная
+          // the buffer is erased on the diagram: the queue there is unbounded, but a finite one will be submitted
         diffs.push(`буфер ${st.id}: на схеме без ограничения, сдаётся ${sent}`);
       } else if (fromNet.buffer[st.id] !== undefined && fromNet.buffer[st.id] !== sent) {
         diffs.push(`буфер ${st.id}: на схеме ${fromNet.buffer[st.id]}, сдаётся ${sent}`);

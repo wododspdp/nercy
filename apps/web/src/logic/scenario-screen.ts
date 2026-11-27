@@ -1,26 +1,26 @@
 /**
- * Ф52 п.1 — РЕШЕНИЯ ЭКРАНА «Сравнение сценариев», вынесенные из JSX.
+  * DECISIONS OF THE "Scenario comparison" SCREEN, moved out of JSX.
  *
- * Замер, с которого начата фаза: ревьюер вставил `throw new Error('МУТАНТ')` в
- * тела шести панелей и прогнал весь набор — упала ровно одна. `ScenarioCompare`
- * мутанта ПЕРЕЖИЛ: компонент не исполнялся ни одним тестом, а значит всё, что
- * решалось внутри его разметки, не проверялось ничем.
+  * The measurement that started this: `throw new Error(...)` was inserted into
+  * the bodies of six panels and the whole suite was run — exactly one failed. `ScenarioCompare`
+  * SURVIVED the mutant: the component was not executed by any test, so everything
+  * decided inside its markup was checked by nothing.
  *
- * Поэтому решения живут здесь, а не в компоненте:
+  * So the decisions live here, not in the component:
  *
- * 1. **Своё окно называется числами ОБОИХ окон.** Панель считает на СВОЁМ окне
- *    (шире дефолтного: различить два сценария труднее, чем померить один). До
- *    Ф51 окно Конструктора было константой и совпадение/расхождение было
- *    вопросом без смысла. Теперь окно меняется сеттером, и «Окно своё: 2000 /
- *    22000» в одиночку не даёт человеку понять, ЧЕМУ оно не равно.
- * 2. **Подпись отчёта берётся из ОТЧЁТА, а не из живого стора.** Панель держала
- *    отчёт в локальном состоянии, а сид печатала живой (`сид {seed}` из стора).
- *    `setSeed` локальное состояние панели не трогает — значит после смены сида
- *    под живой подписью стояли числа, посчитанные на другом сиде, и отличить это
- *    было нечем. Тот же класс дефекта, что MED-7 у соседей, только по сиду.
- * 3. **Отчёт принадлежит НАБОРУ снимков.** Кнопка «очистить» сносила снимки и
- *    отчёт по одной метрике, а отчёт «по ВСЕМ метрикам» оставляла на экране —
- *    таблица сравнивала сценарии, которых на экране больше нет.
+  * 1. **The panel's own window is stated with the numbers of BOTH windows.** The panel computes on ITS OWN window
+  *    (wider than the default: distinguishing two scenarios is harder than measuring one).
+  *    The Builder window used to be a constant, so match/mismatch was a
+  *    meaningless question. Now the window is changed by a setter, and "Own window: 2000 /
+  *    22000" alone does not tell a person WHAT it differs from.
+  * 2. **The report label comes from the REPORT, not from the live store.** The panel kept
+  *    the report in local state but printed the live seed (from the store).
+  *    `setSeed` does not touch the panel's local state — so after a seed change
+  *    the live label sat above numbers computed on another seed, with nothing to tell
+  *    them apart.
+  * 3. **The report belongs to a SET of snapshots.** The "clear" button removed the snapshots and
+  *    the single-metric report but left the "ALL metrics" report on screen —
+  *    the table compared scenarios that were no longer on screen.
  */
 import { isStaleWindow, staleWindowNote, type RunWindow } from './window-freshness.js';
 import type {
@@ -32,24 +32,24 @@ import { DEFAULT_ECONOMICS, trainingPricesNote } from './economics.js';
 import { payroll } from './payroll.js';
 
 /**
- * СОБСТВЕННОЕ ОКНО СРАВНЕНИЯ — шире дефолтного окна Конструктора.
+  * OWN COMPARISON WINDOW — wider than the Builder's default window.
  *
- * Окно своё сознательно: на коротком окне разница двух сценариев тонет в шуме
- * прогона и панель честно отвечает «различить нельзя». Но раз оно своё, оно
- * обязано быть НАПИСАНО на экране, а не жить в исходнике.
+  * Having its own window is deliberate: on a short window the difference of two scenarios drowns in run
+  * noise and the panel honestly answers "cannot distinguish". But since it is its own, it
+  * must be WRITTEN on screen, not live in the source.
  */
 export const SCENARIO_RUN: RunWindow = { warmup: 2_000, horizon: 22_000 };
 
 /**
- * Строка своего окна: числа СВОЕГО окна и числа окна Конструктора рядом.
+  * The own-window line: the numbers of the OWN window and of the Builder window side by side.
  *
- * `isStaleWindow` — та же функция, которой сравнивают окна соседние панели:
- * второй предикат «а равны ли окна» рядом с первым однажды разошёлся бы с ним.
+  * `isStaleWindow` is the same function neighbouring panels compare windows with:
+  * a second "are the windows equal" predicate next to the first would diverge from it one day.
  */
 export function ownWindowLine(own: RunWindow, current: RunWindow): string {
   const head = `Окно этой панели СВОЁ: прогрев ${own.warmup}, горизонт ${own.horizon}.`;
   if (!isStaleWindow(own, current)) {
-    // калькулятор 12.11: сравнение считает в окне прогона — «СВОЁ» при совпавших окнах вводило бы в заблуждение
+      // the comparison computes in the run window — "OWN" with matching windows would be misleading
     return `Окно — как у прогона схемы: прогрев ${current.warmup}, горизонт ${current.horizon}; «как есть» здесь — то же число, что в «Сводке».`;
   }
   return `${head} В Конструкторе сейчас прогрев ${current.warmup}, горизонт ${current.horizon} —`
@@ -57,23 +57,23 @@ export function ownWindowLine(own: RunWindow, current: RunWindow): string {
 }
 
 /**
- * Окно, на котором отчёт РЕАЛЬНО посчитан, против окна панели.
+  * The window the report was ACTUALLY computed on versus the panel's window.
  *
- * Текст берётся у `staleWindowNote` — той же, что у панелей чувствительности и
- * экспериментов: одинаковое расхождение обязано читаться одинаково.
+  * The text comes from `staleWindowNote` — the same one used by the sensitivity and
+  * experiment panels: the same mismatch must read the same way.
  */
 export function reportWindowNote(reportWindow: RunWindow | null, own: RunWindow): string | null {
   return staleWindowNote(reportWindow, own);
 }
 
-/** Сид, на котором отчёт посчитан, против живого сида прогона. */
+/** The seed the report was computed on versus the live run seed. */
 export function seedDriftNote(reportSeed: number | null, currentSeed: number): string | null {
   if (reportSeed === null || reportSeed === currentSeed) return null;
   return `Отчёт посчитан на сиде ${reportSeed}, а в прогоне сейчас сид ${currentSeed}. `
     + 'Сравнение опирается на общие случайные числа — на другом сиде это другие числа, пересчитай.';
 }
 
-/** Набор снимков, по которому отчёт посчитан, против набора на экране. */
+/** The snapshot set the report was computed on versus the set on screen. */
 export function setDriftNote(reportIds: readonly string[], slotIds: readonly string[]): string | null {
   const onScreen = new Set(slotIds);
   const inReport = new Set(reportIds);
@@ -87,29 +87,29 @@ export function setDriftNote(reportIds: readonly string[], slotIds: readonly str
 }
 
 /**
- * Отчёт ОСИРОТЕЛ: он посчитан по снимкам, которых на экране больше нет.
+  * The report is ORPHANED: it was computed on snapshots that are no longer on screen.
  *
- * Тут мало предупредить: числа относятся к сценариям, которые человек уже
- * удалил, и читать их не по чему. Поэтому таблица не рисуется вовсе — остаётся
- * причина словами.
+  * A warning is not enough here: the numbers belong to scenarios the person has already
+  * deleted, and there is nothing to read them against. So the table is not drawn at all — only
+  * the reason in words remains.
  */
 export function reportIsOrphan(reportIds: readonly string[], slotIds: readonly string[]): boolean {
   return setDriftNote(reportIds, slotIds) !== null;
 }
 
-/** Id сценариев, реально вошедших в отчёт по одной метрике. */
+/** Ids of the scenarios that actually entered the single-metric report. */
 export function reportScenarioIds(report: ScenarioReport): string[] {
   return report.run.scenarios.map((s) => s.id);
 }
 
-/** Id сценариев, реально вошедших в отчёт по всем метрикам. */
+/** Ids of the scenarios that actually entered the all-metrics report. */
 export function multiScenarioIds(multi: MultiMetricReport): string[] {
   return multi.run.byMetric.leadMean.scenarios.map((s) => s.id);
 }
 
 /**
- * Все расхождения «подпись против чисел» одним списком — чтобы экран не мог
- * показать одно и промолчать о другом.
+  * All "label versus numbers" mismatches in one list — so the screen cannot
+  * show one and keep silent about another.
  */
 export function driftNotes(
   snapshot: { window: RunWindow; seed: number; ids: readonly string[] },
@@ -122,7 +122,7 @@ export function driftNotes(
   ].filter((x): x is string => x !== null);
 }
 
-/* ── подписи вердиктов: слово, а не только цвет ── */
+/* ── verdict labels: a word, not just a colour ── */
 
 export const VERDICT_LABEL: Record<string, string> = {
   better: 'лучше базы',
@@ -131,7 +131,7 @@ export const VERDICT_LABEL: Record<string, string> = {
   baseline: 'база',
 };
 
-/** словами, без «стало на 7% лучше» без цены деления */
+/** in words; no "7% better" without a scale */
 export const METRIC_VERDICT_LABEL: Record<string, string> = {
   better: 'лучше значимо',
   worse: 'хуже значимо',
@@ -142,16 +142,16 @@ export const METRIC_VERDICT_LABEL: Record<string, string> = {
 export const verdictClass = (v: string): string =>
   (v === 'better' ? 't-good' : v === 'worse' ? 't-crit' : v === 'indistinguishable' ? 't-warn' : 'muted');
 
-/** «нет данных» — это подпись, а не ноль и не пустая ячейка */
+/** "no data" is a label, not zero and not an empty cell */
 export const fmt = (x: number, d = 4): string => (Number.isFinite(x) ? x.toFixed(d) : 'не измерено');
 
 /**
- * Хвост вердикта «различить нельзя» в таблице по одной метрике.
+  * Tail of the "cannot distinguish" verdict in the single-metric table.
  *
- * `replicationsNeeded` бывает `Infinity` (разность ровно ноль на каждой
- * репликации), и панель печатала это дословно: «нужно R≈Infinity». Читается как
- * «нужно очень много», хотя означает ровно обратное — добавлять репликации
- * бессмысленно, различать нечего.
+  * `replicationsNeeded` can be `Infinity` (the difference is exactly zero on every
+  * replication), and the panel used to print it verbatim: "R≈Infinity needed". It reads as
+  * "a lot is needed" although it means the opposite — adding replications
+  * is pointless, there is nothing to distinguish.
  */
 export function neededLabel(replicationsNeeded: number | null): string {
   if (replicationsNeeded === null) return '';
@@ -160,8 +160,8 @@ export function neededLabel(replicationsNeeded: number | null): string {
 }
 
 /**
- * Бюджет репликаций словами. Три случая РАЗНЫЕ и путать их нельзя: различили
- * (хватило), разница ровно ноль (не лечится никаким R), разброс не измерен.
+  * Replication budget in words. Three DIFFERENT cases that must not be confused: distinguished
+  * (enough), difference exactly zero (no R cures it), spread not measured.
  */
 export const fmtBudget = (v: MetricPairVerdict): string => {
   if (v.verdict !== 'indistinguishable') return `хватило ≈${v.replicationsForEffect}`;
@@ -171,8 +171,8 @@ export const fmtBudget = (v: MetricPairVerdict): string => {
 };
 
 /**
- * Д2: условия прогона сравнения — сид и R из Конструктора, окно своё, ЦЕНЫ из Конструктора. Без цен денежная
- * метрика молча считала бы по учебным, а экран под ней говорил бы о ценах, которых не было.
+  * Conditions of a comparison run — seed and R from the Builder, own window, PRICES from the Builder. Without prices the money
+  * metric would silently use the tutorial ones while the screen below talked about prices that were never there.
  */
 export function compareRunCfg(
   live: { seed: number; replications: number; economics: EconomicsSpec },
@@ -182,9 +182,9 @@ export function compareRunCfg(
 }
 
 /**
- * Д2: деньги в сравнении вариантов — что в них УСЛОВНО, до чисел. Цены — из отчёта (на чём посчитано), ставки —
- * у каждого варианта свои: вариант, где ставка не задана, платит людям учебную цену прибора, и разница «вариант −
- * база» по деньгам тогда отчасти выдумана. Пусто — денежная метрика не выбрана или всё задано.
+  * Money in a variant comparison — what is CONDITIONAL about it, before the numbers. Prices come from the report (what it was computed with);
+  * rates are per variant: a variant with no rate set pays people the tutorial server price, and the "variant −
+  * baseline" money difference is then partly made up. Empty — the money metric is not selected or everything is set.
  */
 export function moneyNotes(
   report: ScenarioReport | null,
@@ -204,7 +204,7 @@ export function moneyNotes(
     .filter((x) => x.pay.unknownRates > 0)
     .map((x) => `${x.label} — у ${x.pay.unknownRates} из ${x.pay.lines.length}`);
   if (noRate.length > 0) out.push(`Ставка не задана (ФОТ по цене прибора ${spec.costPerServer}): ${noRate.join('; ')}.`);
-  // ревью 8e6fa8e (MED-2): окно сравнения своё — сумма «за окно» в разы больше сводки Конструктора на той же сети
+    // the comparison has its own window — the "per window" sum is several times larger than the Builder summary on the same network
   if (current !== undefined && (current.warmup !== report.run.warmup || current.horizon !== report.run.horizon)) {
     out.push(`Суммы — за окно сравнения ${window} ед. времени (прогрев ${report.run.warmup}, горизонт ${report.run.horizon}); `
       + `сводка Конструктора считает за ${current.horizon - current.warmup} — с её суммами напрямую не сравнивать.`);
