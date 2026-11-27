@@ -1,16 +1,16 @@
 /**
- * П3 — устойчивость вывода (план `docs/plans/03-sensitivity.md`, шаги 3.2–3.4). Всё считает движок на общих
- * случайных числах (CRN) и детерминированный код: тот же сид → тот же вывод бит-в-бит. LLM здесь ничего не считает.
+ * Robustness of the conclusion. Everything is computed by the engine on common
+ * random numbers (CRN) and deterministic code: same seed → the same conclusion bit for bit. No LLM computes anything here.
  *
- *   • `verdictFlips`   — переворот вердикта сравнения: какое допущение в пределах СВОЕЙ вилки (мин–макс метки) меняет
- *                        вердикт пары «вариант против базы», на каком краю, на сколько, и где порог (бисекция по вердикту).
- *   • `inputSpread`    — неопределённость входа: числа с вилками разыгрываются целиком (вложенный Монте-Карло, не
- *                        линеаризация); интервал «от входа» и «от случайности» — раздельно.
- *   • `compareRobustness` / `modelRobustness` — «вывод держится, если X в пределах …; измерить первым: …» и список
- *                        «что измерить» по ценности информации (путь числа — как в `parameters[]` пакета: экспорт
- *                        для Сборщика).
+ *   • `verdictFlips`   — comparison verdict flip: which assumption, within ITS OWN range (the mark's min–max), changes
+ *                        the verdict of the pair "variant vs base", at which bound, by how much, and where the threshold is (bisection on the verdict).
+ *   • `inputSpread`    — input uncertainty: numbers with ranges are sampled jointly (nested Monte Carlo, not
+ *                        linearization); the interval "from input" and "from randomness" are kept separate.
+ *   • `compareRobustness` / `modelRobustness` — "the conclusion holds if X is within …; measure first: …" and the
+ *                        "what to measure" list by value of information (the number's path is as in the package's `parameters[]`: export
+ *                        for the Assembler).
  */
-import { replicateReps } from './replicate-hook.js'; // U3-П12 (Б-845): пул повторов CLI, числа те же
+import { replicateReps } from './replicate-hook.js'; // CLI replication pool, same numbers
 import { estimateEventCount, toNetworkCfg, validateSandbox, type SandboxNet } from './sandbox.js';
 import { edgePathOf, isPresence, paramValue, sweepPlan, withParam } from './param-marks.js';
 import { meaningOf, type MarkSource } from '../contract/migrate.js';
@@ -20,49 +20,49 @@ import { money, type EconomicsSpec } from './economics.js';
 import { markablePaths } from './assumptions.js';
 import type { DecisionArtifact } from './decision.js';
 
-/* ── общее ────────────────────────────────────────────────────────────── */
+/* ── common ───────────────────────────────────────────────────────────── */
 
-/** Сколько чисел с вилкой проверяет переворот (дальше — названы в `notChecked`). */
+/** How many numbers with a range the flip check covers (the rest are named in `notChecked`). */
 export const FLIP_MAX_PARAMS = 8;
 /**
- * Б-381 (решение владельца «а», 24.11): повторов на краях вилок, в бисекции порога и на «как есть», с которым края
- * сравниваются, — не больше этого (основное сравнение — со своим R, его числа не трогаются). private reference case: R = 200 → края
- * по 30, переворот в разы быстрее и грубее (шире ДИ → чаще «неразличимо»). Сиды повторов — по номеру: эти 30 — первые
- * 30 повторов основного сравнения.
+ * Replications at range bounds, in the threshold bisection and for the "as is" run the bounds are
+ * compared with — at most this many (the main comparison keeps its own R and its numbers are untouched). Private reference case: R = 200 → bounds
+ * at 30, the flip check is several times faster and coarser (wider CI → "indistinguishable" more often). Replication seeds go by number: these 30 are the first
+ * 30 replications of the main comparison.
  */
 export const FLIP_EDGE_R = 30;
 /**
- * Б-41: пары краёв — сколько первых по очереди чисел (слабее известные и шире вилка — раньше) сочетаются попарно:
- * 6 → 15 пар, у пары — один угол «оба края в сторону переворота» (у «неразличимо» — два: обе стороны).
+ * Bound pairs — how many of the first numbers in the queue (less known and wider range come earlier) are combined pairwise:
+ * 6 → 15 pairs; a pair has one corner "both bounds toward the flip" ("indistinguishable" has two: both sides).
  */
 export const FLIP_PAIR_MAX_PARAMS = 6;
-/** Б-41: наборов входа (все вилки сразу) для доли, где вердикт держится. */
+/** Input sets (all ranges at once) for the share where the verdict holds. */
 export const VERDICT_SAMPLES = 16;
 /**
- * U2-П8 (Б-41, замер 26.11): бюджет сочетаний — событий DES (`estimateEventCount` по всем сценариям угла/набора на R
- * краёв) на пары краёв и наборы входа вместе. Детерминирован (не время): тот же сид — те же байты. Замер на большой
- * модели (private reference case, 14 шагов, 15 вилок, R 200 → края 30): без бюджета сочетания — 100 млн событий, +224 с к 239 с
- * остального `ops compare` (итого 7 мин 43 с). 30 млн ≈ +70 с там же (замер после: 311 с). Влезла целиком — числа бит-в-бит
- * как без бюджета: проверено тестом только на M/M/1 (`robustness-budget.test.ts`). Обычная модель с вилками и краями по
- * 30 (заготовки, private reference case) по оценке НЕ влезает (65–400 млн) — обрезка там норма.
- * Пары берут не больше половины (поровну между вариантами), остаток — наборам входа. Не влезло — названо
- * «не проверено» в строке вывода (с именем варианта), а не молча.
+ * Budget of joint checks — DES events (`estimateEventCount` over all scenarios of a corner/set at the bounds' R)
+ * for bound pairs and input sets together. Deterministic (not time): same seed — same bytes. Measured on a large
+ * model (private reference case, 14 steps, 15 ranges, R 200 → bounds 30): without a budget joint checks cost 100M events, +224 s on top of 239 s
+ * for the rest of `ops compare` (7 min 43 s in total). 30M ≈ +70 s there (measured after: 311 s). If everything fits, the numbers are bit-identical
+ * to the no-budget case: checked by a test on M/M/1 only (`robustness-budget.test.ts`). An ordinary model with ranges and bounds at
+ * 30 (templates, private reference case) is estimated NOT to fit (65–400M) — truncation is the norm there.
+ * Pairs take at most half (split evenly between variants), the rest goes to input sets. What did not fit is named
+ * "not checked" in the output line (with the variant name), not dropped silently.
  */
 export const JOINT_EVENT_BUDGET = 30_000_000;
-/** Шагов бисекции порога переворота: вилка сужается в 2⁴ = 16 раз. */
+/** Bisection steps for the flip threshold: the range narrows 2⁴ = 16 times. */
 export const FLIP_BISECT_STEPS = 4;
-/** Наборов входа во вложенном Монте-Карло по умолчанию. */
+/** Default number of input sets in the nested Monte Carlo. */
 export const INPUT_SAMPLES = 16;
-/** «Вывод модели держится» = итог в пределах вилок меняется не больше чем на эту долю. */
+/** "The model conclusion holds" = the result within the ranges changes by no more than this share. */
 export const HOLD_REL = 0.1;
-/** Квантили интервала «от входа» (90 %). */
+/** Quantiles of the "from input" interval (90 %). */
 export const INPUT_Q = [0.05, 0.95] as const;
-/** z для 90 % интервала окна «от случайности» (нормальное приближение). */
+/** z for the 90 % interval of the "from randomness" window (normal approximation). */
 const Z90 = 1.6448536269514722;
 
 /**
- * Вес источника в ценности информации: что слабее знаем — то ценнее измерить. Замер / журнал уже измерены (вилка у
- * них — точность замера), документ и интервью — со слов, «условно», «эксперт», «не задано» — допущение.
+ * Source weight in the value of information: the less we know something, the more valuable it is to measure. Measured / log values are already measured (their
+ * range is the measurement precision), document and interview are hearsay, "assumed", "expert", "not set" are assumptions.
  */
 export const SOURCE_WEIGHT: Record<MarkSource, number> = {
   measurement: 0.25, log: 0.25, document: 0.75, interview: 0.75, expert: 1, assumed: 1, unset: 1,
@@ -71,7 +71,7 @@ export const SOURCE_WEIGHT: Record<MarkSource, number> = {
 const VERDICT_WORD: Record<MaterialVerdict, string> = { better: 'лучше', worse: 'хуже', indistinguishable: 'неразличимо', 'not-run': 'не посчитано', immaterial: 'не существенно' };
 export const verdictWord = (v: MaterialVerdict): string => VERDICT_WORD[v];
 
-/** Число словами: до 4 значащих цифр, без хвоста float (детерминированно). */
+/** A number in words: up to 4 significant digits, no float tail (deterministic). */
 export function numWord(x: number): string {
   if (!Number.isFinite(x)) return '—';
   return String(Number(x.toPrecision(4)));
@@ -85,7 +85,7 @@ const sdOf = (xs: readonly number[]): number => {
   const m = mean(xs);
   return Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1));
 };
-/** Квантиль type 7 (как R/NumPy по умолчанию). */
+/** Type 7 quantile (the R/NumPy default). */
 export function quantile(xs: readonly number[], q: number): number {
   const s = [...xs].sort((a, b) => a - b);
   if (s.length === 0) return NaN;
@@ -95,17 +95,17 @@ export function quantile(xs: readonly number[], q: number): number {
   return s[lo]! + (h - lo) * (s[hi]! - s[lo]!);
 }
 
-/** Источник числа так, как его видит пакет (`parameters[].source`). */
+/** The source of a number as the package sees it (`parameters[].source`). */
 export function sourceOf(net: SandboxNet, path: string): MarkSource {
   return meaningOf(net, path).source;
 }
 
-/** Числа с вилкой (мин < макс), которые перебор умеет поставить на край — тот же отбор, что `sweepPlan`. */
+/** Numbers with a range (min < max) that the sweep can put at a bound — the same selection as `sweepPlan`. */
 interface RangedNumber { path: string; base: number; lo: number; hi: number; source: MarkSource }
 function rangedNumbers(net: SandboxNet, refused: Array<{ path: string; why: string }>): RangedNumber[] {
   const why: string[] = [];
   const plan = sweepPlan(net, why);
-  // sweepPlan отдаёт причины строкой; путь в них назван в начале или внутри — соотносим по вхождению
+  // sweepPlan returns reasons as strings; the path is named at the start or inside — matched by occurrence
   for (const [path, m] of Object.entries(net.params ?? {})) {
     if (m.lo === undefined || m.hi === undefined) continue;
     if (plan.some((p) => p.path === path)) continue;
@@ -117,7 +117,7 @@ function rangedNumbers(net: SandboxNet, refused: Array<{ path: string; why: stri
     .map((p) => ({ path: p.path, base: p.base, lo: p.lo.value, hi: p.hi.value, source: sourceOf(net, p.path) }));
 }
 
-/** Очередь проверки: слабые источники раньше, потом шире вилка (относительно числа), путь — ключ на равных. */
+/** Check queue: weak sources first, then the wider range (relative to the number), the path breaks ties. */
 function byPriority(a: RangedNumber, b: RangedNumber): number {
   const w = SOURCE_WEIGHT[b.source] - SOURCE_WEIGHT[a.source];
   if (w !== 0) return w;
@@ -127,7 +127,7 @@ function byPriority(a: RangedNumber, b: RangedNumber): number {
   return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
 }
 
-/* ── 3.2 переворот вердикта ───────────────────────────────────────────── */
+/* ── 3.2 verdict flip ─────────────────────────────────────────────────── */
 
 export interface FlipCfg {
   seed: number;
@@ -136,73 +136,73 @@ export interface FlipCfg {
   horizon: number;
   metric: CompareMetricId;
   economics?: EconomicsSpec;
-  /** лимит чисел; дефолт `FLIP_MAX_PARAMS` */
+  /** limit of numbers; default `FLIP_MAX_PARAMS` */
   maxParams?: number;
-  /** Б-381: повторов на краях (и на «как есть» для них); дефолт `FLIP_EDGE_R`, больше `R` не бывает */
+  /** replications at the bounds (and for their "as is" run); default `FLIP_EDGE_R`, never more than `R` */
   edgeR?: number;
-  /** Б1: бюджет событий пересчётов — тот же, что у основного сравнения (`ScenarioRunCfg.eventBudget`) */
+  /** event budget for recomputations — the same as for the main comparison (`ScenarioRunCfg.eventBudget`) */
   eventBudget?: number;
   /**
-   * п.9: порог существенности, % от среднего базы — вердикт краёв тот же, что печатает compare (`materialVerdict`);
-   * без поля — статистический вердикт движка
+   * materiality threshold, % of the base mean — the bounds' verdict is the one compare prints (`materialVerdict`);
+   * without the field — the engine's statistical verdict
    */
   minEffectPct?: number;
   /**
-   * ревью волны 2 (Б-381): отчёт основного сравнения на `R` (тот же `scenarioReport`, что видит пользователь) —
-   * с ним сверяется вердикт «как есть» на `edgeR`; без поля — считается заново
+   * the report of the main comparison at `R` (the same `scenarioReport` the user sees) —
+   * the "as is" verdict at `edgeR` is checked against it; without the field — computed anew
    */
   main?: ScenarioReport;
   /**
-   * Б-41: сочетания допущений — пары краёв и доля наборов входа (все вилки сразу), где вердикт держится; дефолт — да.
-   * false — только по одному допущению (как до Б-41)
+   * joint assumptions — bound pairs and the share of input sets (all ranges at once) where the verdict holds; default — yes.
+   * false — one assumption at a time only
    */
   joint?: boolean;
-  /** Б-41: наборов входа; дефолт `VERDICT_SAMPLES` */
+  /** input sets; default `VERDICT_SAMPLES` */
   samples?: number;
-  /** U2-П8: бюджет событий сочетаний; дефолт `JOINT_EVENT_BUDGET`, `Infinity` — без бюджета */
+  /** event budget for joint checks; default `JOINT_EVENT_BUDGET`, `Infinity` — no budget */
   jointEventBudget?: number;
   /**
-   * U3-П13 (Б-741): проверять и числа С ВИЛКОЙ, которых в базе нет (их ввёл вариант — например, числа агента
-   * `ops agent-step --variant-out`): край ставится только этому варианту, база и прочие — как есть; в сочетания не
-   * входят. Нет поля — как раньше (только числа базы).
+   * also check numbers WITH A RANGE that the base does not have (introduced by the variant — e.g. agent numbers from
+   * `ops agent-step --variant-out`): the bound is applied to that variant only, the base and the others stay as is; they do not
+   * take part in joint checks. Without the field — as before (base numbers only).
    */
   variantNumbers?: boolean;
 }
 
-/** Б-41: два допущения на краях вместе переворачивают вердикт, хотя каждое по одному — нет */
+/** Two assumptions at their bounds together flip the verdict although neither does alone */
 export interface PairFlip {
   paths: [string, string];
-  /** значения чисел в базе на этом углу (края вилок) */
+  /** values of the numbers in the base at this corner (range bounds) */
   values: [number, number];
   variantId: string;
   variantLabel: string;
   nominal: MaterialVerdict;
   verdict: MaterialVerdict;
-  /** парная разность «вариант − база» на углу */
+  /** paired difference "variant − base" at the corner */
   diff: number;
 }
 
-/** Б-41: вердикт пары при всех вилках сразу — доля наборов входа, где он тот же, что «как есть» */
+/** Verdict of a pair with all ranges at once — the share of input sets where it is the same as "as is" */
 export interface VerdictShare {
   variantId: string;
   variantLabel: string;
   nominal: MaterialVerdict;
-  /** наборов разыграно / посчитано (не прошедшие проверку сети — вне счёта) / с прежним вердиктом */
+  /** sets sampled / computed (those failing network validation are not counted) / with the unchanged verdict */
   samples: number;
   valid: number;
   held: number;
-  /** held / valid; NaN — ни одного посчитанного */
+  /** held / valid; NaN — none computed */
   share: number;
-  /** сколько наборов дали какой вердикт */
+  /** how many sets gave which verdict */
   verdicts: Partial<Record<MaterialVerdict, number>>;
 }
 
 export interface FlipEdge {
   side: 'lo' | 'hi';
-  /** значение числа в базе на этом краю */
+  /** value of the number in the base at this bound */
   value: number;
   verdict: MaterialVerdict;
-  /** парная разность «вариант − база» на краю (единицы метрики) */
+  /** paired difference "variant − base" at the bound (metric units) */
   diff: number;
   flips: boolean;
 }
@@ -219,44 +219,44 @@ export interface FlipCheck {
   edges: FlipEdge[];
   flips: boolean;
   /**
-   * Порог переворота (бисекция по вердикту между числом и краем, где вердикт сменился): `holdsUpTo` — последнее
-   * проверенное значение с прежним вердиктом, `flipsAt` — первое с другим; переворот лежит между ними.
-   * null — переворота нет (или нет на этом краю).
+   * Flip threshold (bisection on the verdict between the number and the bound where the verdict changed): `holdsUpTo` — the last
+   * checked value with the unchanged verdict, `flipsAt` — the first with a different one; the flip lies between them.
+   * null — no flip (or none at this bound).
    */
   threshold: { side: 'lo' | 'hi'; holdsUpTo: number; flipsAt: number; verdictBeyond: MaterialVerdict } | null;
-  /** доля пути от числа до края, на которой вердикт ещё держится (0…1); меньше — хрупче; null — переворота нет */
+  /** share of the way from the number to the bound over which the verdict still holds (0…1); smaller — more fragile; null — no flip */
   fragility: number | null;
-  /** вариант двигал это число сам — допущение перенесено относительно (×доля у дробных, +разность у целых) */
+  /** the variant moved this number itself — the assumption is carried over relatively (×ratio for fractional, +difference for integers) */
   relative?: true;
-  /** U3-П13 (Б-741): числа нет в базе — его ввёл вариант, край поставлен только ему */
+  /** the number is absent from the base — the variant introduced it, the bound is applied to it only */
   variantOnly?: true;
 }
 
 export interface FlipReport {
   metric: CompareMetricId;
-  /** Б-381: повторов, на которых проверены края (≤ `fullR`) */
+  /** replications the bounds were checked on (≤ `fullR`) */
   R: number;
-  /** Б-381: повторов основного сравнения (`FlipCfg.R`); больше `R` — края проверены грубее, это сказано в выводе */
+  /** replications of the main comparison (`FlipCfg.R`); greater than `R` — the bounds were checked more coarsely, and the output says so */
   fullR?: number;
   /**
-   * ревью волны 2 (Б-381): на стольких повторах вердикт «как есть» не совпал с основным сравнением — поэтому края
-   * проверены на всех `fullR` повторах (`R = fullR`); без поля — совпал (или края и так на полном R)
+   * at this many replications the "as is" verdict did not match the main comparison — so the bounds
+   * were checked on all `fullR` replications (`R = fullR`); without the field — it matched (or the bounds are at full R anyway)
    */
   edgeMismatchR?: number;
   seed: number;
   checks: FlipCheck[];
-  /** числа с вилкой, которые проверить не удалось или не дошла очередь — с причиной */
+  /** numbers with a range that could not be checked or were not reached in the queue — with the reason */
   notChecked: Array<{ path: string; why: string }>;
-  /** Б-41: пары краёв — сколько углов посчитано и какие переворачивают вердикт (только с `joint`, от двух чисел) */
-  pairs?: { checked: number; flips: PairFlip[]; /** U2-П8: углов не посчитано — бюджет событий сочетаний */ skipped?: number;
-    /** U2-П8 (ревью): те же пропуски по вариантам (у каждого — своя доля бюджета пар) */ skippedBy?: Array<{ variantId: string; variantLabel: string; skipped: number }> };
-  /** Б-41: все вилки сразу — доля наборов входа, где вердикт держится (только с `joint`) */
-  input?: { samples: number; params: string[]; method: string; byVariant: VerdictShare[]; /** U2-П8: задумано наборов (больше `samples` — бюджет) */ planned?: number };
-  /** U2-П8: сочетания упёрлись в бюджет событий (`JOINT_EVENT_BUDGET`): бюджет и потрачено; без поля — посчитаны целиком */
+  /** bound pairs — how many corners were computed and which flip the verdict (only with `joint`, from two numbers up) */
+  pairs?: { checked: number; flips: PairFlip[]; /** corners not computed — event budget of joint checks */ skipped?: number;
+    /** the same skips per variant (each has its own share of the pair budget) */ skippedBy?: Array<{ variantId: string; variantLabel: string; skipped: number }> };
+  /** all ranges at once — the share of input sets where the verdict holds (only with `joint`) */
+  input?: { samples: number; params: string[]; method: string; byVariant: VerdictShare[]; /** sets planned (more than `samples` — the budget cut in) */ planned?: number };
+  /** joint checks hit the event budget (`JOINT_EVENT_BUDGET`): budget and spent; without the field — computed in full */
   jointBudget?: { events: number; spent: number };
 }
 
-/** Число варианта на «краю» базы: то же число — край; вариант его двигал — относительно (×доля / +разность у целых). */
+/** A variant's number at a base "bound": the same number — the bound itself; the variant moved it — relatively (×ratio / +difference for integers). */
 export function applyEdge(specNet: SandboxNet, baseNet: SandboxNet, path: string, v: number): SandboxNet {
   const b0 = paramValue(baseNet, path)!;
   const c = paramValue(specNet, path);
@@ -264,18 +264,18 @@ export function applyEdge(specNet: SandboxNet, baseNet: SandboxNet, path: string
   if (near(c, b0)) return withParam(specNet, path, v);
   let t = isIntegerPath(path) ? c + (v - b0) : b0 !== 0 ? c * (v / b0) : c + (v - b0);
   if (isIntegerPath(path)) t = Math.max(1, Math.round(t));
-  // ревью слияния W4: вариант поднял присутствие — относительный край выходит за 1 (вероятность «на месте»);
-  // упор в 1 (человек всегда на месте), иначе withParam бросал и число уходило в «не проверено»
+  // the variant raised presence — the relative bound exceeds 1 (the probability of "being there");
+  // clamp at 1 (the person is always there), otherwise withParam threw and the number went to "not checked"
   if (isPresence(path)) t = Math.min(1, t);
-  // Б-400: то же у доли перехода (`S1.to.S2`) — вариант поднял долю, относительный край > 1; упор в 1
-  // (ниже 0 относительный край не уходит: c·v/b0 и c + v − b0 при b0 = 0 — оба ≥ 0)
+  // same for a transition share (`S1.to.S2`) — the variant raised the share, the relative bound is > 1; clamp at 1
+  // (the relative bound never goes below 0: c·v/b0 and c + v − b0 at b0 = 0 are both ≥ 0)
   if (edgePathOf(path) !== null) t = Math.min(1, t);
   return withParam(specNet, path, t);
 }
 
 /**
- * Переворот вердикта сравнения. База — `specs[0]` (с `baseline`). Номинал считается заново тем же `scenarioReport` на
- * тех же R и сиде, что и края: вердикты сопоставимы ровно (общие случайные числа, одни повторы).
+ * Comparison verdict flip. The base is `specs[0]` (with `baseline`). The nominal is recomputed by the same `scenarioReport` on
+ * the same R and seed as the bounds: verdicts are exactly comparable (common random numbers, same replications).
  */
 export function verdictFlips(specs: readonly ScenarioSpec[], cfg: FlipCfg): FlipReport {
   const base = specs.find((s) => s.baseline === true) ?? specs[0]!;
@@ -287,16 +287,16 @@ export function verdictFlips(specs: readonly ScenarioSpec[], cfg: FlipCfg): Flip
   for (const x of all.slice(cap)) notChecked.push({ path: x.path, why: `лимит ${cap} чисел: проверены слабее известные и с более широкой вилкой` });
   const queue = all.slice(0, cap);
   const rowOf = (r: ScenarioReport, id: string) => r.rows.find((x) => x.id === id)!;
-  // п.9: вердикт — с тем же порогом, что печатает compare (база — среднее базы ЭТОГО прогона: на краю она своя)
+  // the verdict uses the same threshold compare prints (the base is the base mean of THIS run: at a bound it has its own)
   const verdictOf = (r: ScenarioReport, id: string): MaterialVerdict => {
     const row = rowOf(r, id);
     return cfg.minEffectPct === undefined ? row.verdict : materialVerdict(row.verdict, row.diff, rowOf(r, base.id).mean, cfg.minEffectPct).verdict;
   };
   const others = specs.filter((s) => s.id !== base.id);
-  // ревью волны 2 (Б-381): «как есть» на edgeR повторах может дать другой вердикт, чем основное сравнение на R, —
-  // тогда «держится» говорило бы о вердикте, которого пользователь не видел. Такой случай — края на полном R (как до Б-381)
-  // U3-П13 (Б-741): числа с вилкой, которых нет среди вилок базы (ввёл вариант), — край только этому варианту. Считаются
-  // ДО «как есть»: база без вилок тоже проходит сверку Б-381 (иначе вердикт на edgeR мог бы не совпасть с основным)
+  // "as is" at edgeR replications may give a different verdict than the main comparison at R —
+  // then "holds" would speak about a verdict the user never saw. In that case the bounds run at full R
+  // numbers with a range that are not among the base's ranges (introduced by the variant) — the bound goes to that variant only. They are collected
+  // BEFORE "as is": a base without ranges also goes through this check (otherwise the verdict at edgeR might not match the main one)
   const basePaths = new Set(all.map((x) => x.path));
   const variantOwn = new Map<string, RangedNumber[]>();
   if (cfg.variantNumbers === true) {
@@ -304,7 +304,7 @@ export function verdictFlips(specs: readonly ScenarioSpec[], cfg: FlipCfg): Flip
       const refusedHere: Array<{ path: string; why: string }> = [];
       const own: RangedNumber[] = [];
       for (const x of rangedNumbers(s.net, refusedHere).filter((y) => !basePaths.has(y.path)).sort(byPriority)) {
-        // вилка, не содержащая числа варианта (метка скопирована, а число вариант сдвинул), — край был бы ложным
+        // a range that does not contain the variant's number (the mark was copied but the variant shifted the number) — the bound would be false
         if (x.base < x.lo || x.base > x.hi) notChecked.push({ path: x.path, why: `вариант «${s.label}»: число ${x.base} вне своей вилки ${x.lo}..${x.hi} — вилка не про это число, край не ставится` });
         else own.push(x);
       }
@@ -313,7 +313,7 @@ export function verdictFlips(specs: readonly ScenarioSpec[], cfg: FlipCfg): Flip
     }
   }
   let R = edgeR;
-  let nominal = queue.length === 0 && variantOwn.size === 0 ? null : scenarioReport(specs, runCfgAt(edgeR)); // U3-П13: + числа варианта
+  let nominal = queue.length === 0 && variantOwn.size === 0 ? null : scenarioReport(specs, runCfgAt(edgeR)); // + the variant's own numbers
   let edgeMismatchR: number | undefined;
   if (nominal !== null && edgeR < cfg.R) {
     const main = cfg.main ?? scenarioReport(specs, runCfgAt(cfg.R));
@@ -326,11 +326,11 @@ export function verdictFlips(specs: readonly ScenarioSpec[], cfg: FlipCfg): Flip
   const runCfg = runCfgAt(R);
   const report = (ss: readonly ScenarioSpec[]): ScenarioReport => scenarioReport(ss, runCfg);
   const checks: FlipCheck[] = [];
-  // Б-41: края каждого проверенного числа — для пар
+  // bounds of every checked number — for the pairs
   const edgesOf = new Map<string, Array<{ side: 'lo' | 'hi'; value: number; rep: ScenarioReport }>>();
   for (const x of queue) {
     const cache = new Map<number, ScenarioReport>();
-    // вариант, двинувший это число сам, получает допущение относительно (`applyEdge`) — это сказано в проверке
+    // a variant that moved this number itself gets the assumption relatively (`applyEdge`) — the check says so
     const relative = new Set(others.filter((s) => { const c = paramValue(s.net, x.path); return c !== undefined && !near(c, x.base); }).map((s) => s.id));
     let failed: string | null = null;
     const at = (v: number): ScenarioReport | null => {
@@ -367,7 +367,7 @@ export function verdictFlips(specs: readonly ScenarioSpec[], cfg: FlipCfg): Flip
         const counted = v !== 'not-run' && nomV !== 'not-run';
         return { side: e.side, value: e.value, verdict: v, diff: r.diff, flips: counted && v !== nomV };
       });
-      // порог — у ближайшего к числу края, где вердикт сменился (хрупче — он); на равных — нижний
+      // the threshold is at the bound nearest to the number where the verdict changed (that one is more fragile); on a tie — the lower
       let threshold: FlipCheck['threshold'] = null;
       let fragility: number | null = null;
       for (const e of edges.filter((d) => d.flips)) {
@@ -396,7 +396,7 @@ export function verdictFlips(specs: readonly ScenarioSpec[], cfg: FlipCfg): Flip
       });
     }
   }
-  const hadNominal = queue.length > 0; // U3-П13: сочетания — только по числам базы, как раньше
+  const hadNominal = queue.length > 0; // joint checks — over base numbers only, as before
   if (variantOwn.size > 0 && nominal !== null) {
     for (const s of others) {
       const own = variantOwn.get(s.id);
@@ -455,7 +455,7 @@ export function verdictFlips(specs: readonly ScenarioSpec[], cfg: FlipCfg): Flip
   };
 }
 
-/** Сеть каждого сценария с числами базы `vals` (база — как есть, вариант — `applyEdge`: двинутое им — относительно). */
+/** The network of every scenario with base numbers `vals` (the base — as is, a variant — `applyEdge`: what it moved is relative). */
 export function specsAt(specs: readonly ScenarioSpec[], base: ScenarioSpec, vals: ReadonlyArray<readonly [string, number]>): ScenarioSpec[] {
   return specs.map((s) => {
     let n = s.net;
@@ -465,11 +465,11 @@ export function specsAt(specs: readonly ScenarioSpec[], base: ScenarioSpec, vals
 }
 
 /**
- * Б-41: сочетания допущений. (1) Пары краёв: первые `FLIP_PAIR_MAX_PARAMS` чисел очереди попарно, только те, что
- * поодиночке вердикт пары «вариант против базы» не переворачивают; угол — каждое число на том краю, что сильнее двигает
- * разность к перевороту («лучше»/«хуже» — к нулю и за него; «неразличимо»/«не существенно» — от нуля, обе стороны).
- * (2) Все вилки сразу: `samples` наборов входа (треугольное мин/вероятное/макс, как `inputSpread`; сид — сравнения),
- * на тех же повторах, что края, — доля наборов с прежним вердиктом. Тот же сид — те же байты.
+ * Joint assumptions. (1) Bound pairs: the first `FLIP_PAIR_MAX_PARAMS` numbers of the queue pairwise, only those that
+ * alone do not flip the verdict of the pair "variant vs base"; the corner — each number at the bound that moves the
+ * difference more toward the flip ("better"/"worse" — toward zero and past it; "indistinguishable"/"not material" — away from zero, both sides).
+ * (2) All ranges at once: `samples` input sets (triangular min/likely/max, as in `inputSpread`; the seed is the comparison's),
+ * on the same replications as the bounds — the share of sets with the unchanged verdict. Same seed — same bytes.
  */
 function jointChecks(
   specs: readonly ScenarioSpec[], base: ScenarioSpec, others: readonly ScenarioSpec[], all: readonly RangedNumber[], queue: readonly RangedNumber[],
@@ -478,13 +478,13 @@ function jointChecks(
   report: (ss: readonly ScenarioSpec[]) => ScenarioReport, cfg: FlipCfg, R: number,
 ): { pairs?: NonNullable<FlipReport['pairs']>; input: NonNullable<FlipReport['input']>; budget?: NonNullable<FlipReport['jointBudget']> } {
   const rowDiff = (r: ScenarioReport, id: string): number => r.rows.find((x) => x.id === id)!.diff;
-  // U2-П8: бюджет событий сочетаний (пары — до половины, остаток — наборам входа); стоимость — до прогона, по оценке
+  // event budget for joint checks (pairs — up to half, the rest goes to input sets); cost is estimated before the run
   const budget = cfg.jointEventBudget ?? JOINT_EVENT_BUDGET;
   let spent = 0;
   let cut = false;
   const costOf = (ss: readonly ScenarioSpec[]): number => ss.reduce((t, x) => t + estimateEventCount(x.net, cfg.horizon, R), 0);
   const cache = new Map<string, ScenarioReport | null>();
-  // room — сколько событий ещё можно потратить на этот угол; посчитанный ранее угол (кэш) бесплатен и не «пропущен»
+  // room — how many more events may be spent on this corner; a corner computed earlier (cache) is free and not "skipped"
   const at = (vals: ReadonlyArray<readonly [string, number]>, room: number): ScenarioReport | null | 'budget' => {
     const key = vals.map(([p, v]) => `${p}=${v}`).join('|');
     if (cache.has(key)) return cache.get(key)!;
@@ -499,7 +499,7 @@ function jointChecks(
     cache.set(key, r);
     return r;
   };
-  /* ── пары краёв ── */
+  /* ── bound pairs ── */
   const cand = queue.filter((x) => edgesOf.has(x.path)).slice(0, FLIP_PAIR_MAX_PARAMS);
   let pairs: NonNullable<FlipReport['pairs']> | undefined;
   if (cand.length >= 2) {
@@ -507,8 +507,8 @@ function jointChecks(
     let checkedN = 0;
     let skipped = 0;
     const skippedBy: Array<{ variantId: string; variantLabel: string; skipped: number }> = [];
-    // ревью u2p8: бюджет пар (половина) — поровну между вариантами; недобранное вариантом переходит следующим
-    // (доля = остаток / оставшихся вариантов), а не «первый вариант забирает всё»
+    // the pair budget (half) is split evenly between variants; what a variant leaves unused passes to the next ones
+    // (share = remainder / remaining variants), instead of "the first variant takes it all"
     const pairCap = budget / 2;
     const live = others.filter((s) => nominalOf(s.id) !== 'not-run');
     let pairSpent = 0;
@@ -520,7 +520,7 @@ function jointChecks(
       let pairsCut = false;
       const alone = new Set(checks.filter((c) => c.variantId === s.id && c.flips).map((c) => c.path));
       const xs = cand.filter((x) => !alone.has(x.path));
-      // направление к перевороту: «лучше»/«хуже» — разность к нулю (знак номинала), иначе — от нуля в обе стороны
+      // direction toward the flip: "better"/"worse" — the difference toward zero (sign of the nominal), otherwise — away from zero both ways
       const nomDiff = checks.find((c) => c.variantId === s.id)?.nominal.diff ?? NaN;
       const dirs: number[] = nomV === 'better' || nomV === 'worse' ? [Number.isFinite(nomDiff) && nomDiff < 0 ? 1 : -1] : [1, -1];
       for (let i = 0; i < xs.length; i++) {
@@ -533,7 +533,7 @@ function jointChecks(
             const key = `${ea.value}|${eb.value}`;
             if (seen.has(key)) continue;
             seen.add(key);
-            // после упора варианта в долю — только углы из кэша (посчитанные другим вариантом), новых не считаем
+            // once a variant has used up its share — only corners from the cache (computed by another variant), no new ones
             const r = at([[xs[i]!.path, ea.value], [xs[j]!.path, eb.value]], pairsCut ? -1 : share - (spent - startSpent));
             if (r === 'budget') { pairsCut = true; vSkipped++; continue; }
             if (r === null) continue;
@@ -552,7 +552,7 @@ function jointChecks(
     pairs = { checked: checkedN, flips, ...(skipped > 0 ? { skipped, skippedBy } : {}) };
     if (skipped > 0) cut = true;
   }
-  /* ── все вилки сразу ── */
+  /* ── all ranges at once ── */
   const nums = [...all].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
     .filter((x) => !isIntegerPath(x.path) || Math.floor(x.hi) >= Math.max(1, Math.ceil(x.lo)));
   const N = Math.max(2, Math.trunc(cfg.samples ?? VERDICT_SAMPLES));
@@ -602,7 +602,7 @@ function jointChecks(
   };
 }
 
-/* ── 3.3 неопределённость входа ───────────────────────────────────────── */
+/* ── 3.3 input uncertainty ────────────────────────────────────────────── */
 
 export interface InputSpreadCfg {
   seed: number;
@@ -610,7 +610,7 @@ export interface InputSpreadCfg {
   warmup: number;
   horizon: number;
   metric: SensMetricId;
-  /** наборов входа; дефолт `INPUT_SAMPLES` */
+  /** input sets; default `INPUT_SAMPLES` */
   samples?: number;
 }
 
@@ -620,25 +620,25 @@ export interface InputSpread {
   samples: number;
   R: number;
   seed: number;
-  /** числа, разыгранные из вилок (пути меток) */
+  /** numbers sampled from ranges (mark paths) */
   params: string[];
-  /** итог на номинале (все числа — как в модели) и SE его среднего */
+  /** the result at the nominal (all numbers as in the model) and the SE of its mean */
   base: number;
   baseSe: number;
-  /** разброс ОТ ВХОДА: 5–95 % средних по наборам (общие сиды — шум прогона общий для всех наборов) */
+  /** spread FROM INPUT: 5–95 % of the means across sets (common seeds — run noise is shared by all sets) */
   fromInput: { lo: number; hi: number; sd: number };
-  /** разброс ОТ СЛУЧАЙНОСТИ: одно окно прогона на номинале, ±1,645·sd повторов (90 %) */
+  /** spread FROM RANDOMNESS: one run window at the nominal, ±1.645·sd of replications (90 %) */
   fromNoise: { lo: number; hi: number; sd: number };
-  /** доля входа в дисперсии итога одного окна: sdВх² / (sdВх² + sdСл²) */
+  /** input share in the variance of a single-window result: sdIn² / (sdIn² + sdNoise²) */
   inputShare: number;
-  /** средние по наборам — в порядке розыгрыша (сырьё; детерминировано сидом) */
+  /** means across sets — in sampling order (raw data; determined by the seed) */
   perSample: number[];
-  /** наборы, которые не прошли проверку сети или не дали числа */
+  /** sets that failed network validation or produced no number */
   skipped: number;
   method: string;
 }
 
-/** mulberry32 — маленький ГПСЧ с сидом: розыгрыш входа детерминирован и не трогает потоки движка. */
+/** mulberry32 — a small seeded PRNG: input sampling is deterministic and does not touch the engine's streams. */
 export function rng(seed: number): () => number {
   let a = (Math.imul(seed >>> 0, 2654435761) ^ 0x5bd1e995) >>> 0;
   return () => {
@@ -650,7 +650,7 @@ export function rng(seed: number): () => number {
   };
 }
 
-/** Треугольное (мин / вероятное / макс); вероятное вне вилки прижимается к краю. */
+/** Triangular (min / likely / max); a likely value outside the range is clamped to the bound. */
 export function triangular(u: number, lo: number, likely: number, hi: number): number {
   const c = Math.min(hi, Math.max(lo, likely));
   const w = hi - lo;
@@ -660,13 +660,13 @@ export function triangular(u: number, lo: number, likely: number, hi: number): n
 }
 
 /**
- * Вложенный Монте-Карло: N наборов чисел из вилок, каждый — R повторов на ОБЩИХ сидах (как база). Без вилок —
- * `null` и причина. Линеаризации нет: у насыщения (ρ → 1 на краю) интервал входа несимметричен ровно как в движке.
+ * Nested Monte Carlo: N sets of numbers from the ranges, each with R replications on COMMON seeds (like the base). No ranges —
+ * `null` and a reason. There is no linearization: near saturation (ρ → 1 at a bound) the input interval is asymmetric exactly as in the engine.
  */
 export function inputSpread(net: SandboxNet, cfg: InputSpreadCfg): { spread: InputSpread | null; why?: string; notUsed: Array<{ path: string; why: string }> } {
   const notUsed: Array<{ path: string; why: string }> = [];
   const nums = rangedNumbers(net, notUsed).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  // у целых — только целые внутри вилки; нет ни одного — число не разыгрывается
+  // for integers — only integers inside the range; none — the number is not sampled
   const usable = nums.filter((x) => !isIntegerPath(x.path) || Math.floor(x.hi) >= Math.max(1, Math.ceil(x.lo)));
   for (const x of nums) if (!usable.includes(x)) notUsed.push({ path: x.path, why: 'в вилке нет ни одного целого — не разыгрывается' });
   if (usable.length === 0) return { spread: null, why: 'у чисел модели нет вилок (мин–макс) — разыгрывать вход нечем', notUsed };
@@ -707,77 +707,77 @@ export function inputSpread(net: SandboxNet, cfg: InputSpreadCfg): { spread: Inp
   };
 }
 
-/* ── 3.4 «держится» и «что измерить» ──────────────────────────────────── */
+/* ── 3.4 "holds" and "what to measure" ────────────────────────────────── */
 
 export interface MeasureItem {
-  /** путь числа — тот же, что ключ `parameters[]` пакета (экспорт для Сборщика) */
+  /** the number's path — the same as the key of the package's `parameters[]` (export for the Assembler) */
   path: string;
   value: number | null;
   lo: number | null;
   hi: number | null;
   source: MarkSource;
   weight: number;
-  /** ценность информации: переворот → 1 + (1 − хрупкость); иначе — размах итога × вес источника (единицы метрики) */
+  /** value of information: a flip → 1 + (1 − fragility); otherwise — result swing × source weight (metric units) */
   score: number;
-  /** число переворачивает вердикт в пределах своей вилки */
+  /** the number flips the verdict within its own range */
   flips: boolean;
   why: string;
   /**
-   * Б-43: люди шага без вилки — торнадо двигает их на ±1 человека (2 → 1 — это −50 %, а не ±10 %): размах с числами
-   * «±10 %» несравним. Такие строки идут в «что измерить» отдельно, после остальных, и в «измерить первым» не попадают.
+   * a step's people without a range — the tornado moves them by ±1 person (2 → 1 is −50 %, not ±10 %): the swing is not comparable
+   * with "±10 %" numbers. Such rows go into "what to measure" separately, after the rest, and never into "measure first".
    */
   personStep?: true;
 }
 
 export interface Robustness {
   kind: 'compare' | 'model';
-  /** вывод держится при каждом допущении в пределах своей вилки */
+  /** the conclusion holds under every assumption within its range */
   holds: boolean;
-  /** первая половина `text`: на чём держится (без «измерить первым») */
+  /** the first half of `text`: what it rests on (without "measure first") */
   headline: string;
-  /** «вывод держится, если X в пределах …; измерить первым: …» — одна строка для сводки и отчёта */
+  /** "the conclusion holds if X is within …; measure first: …" — one line for the summary and the report */
   text: string;
-  /** условия — по строке на число с вилкой */
+  /** conditions — one line per number with a range */
   holdsIf: string[];
-  /** что измерить, по убыванию ценности информации */
+  /** what to measure, in descending value of information */
   measureFirst: MeasureItem[];
-  /** числа с вилкой, которые проверены */
+  /** numbers with a range that were checked */
   checked: string[];
   /**
-   * чего не проверили — с причиной (слабые числа без вилки, лимит, отказ края); Б-45: `unmarked` — число модели вовсе
-   * без метки (в конце списка, по размаху торнадо)
+   * what was not checked — with the reason (weak numbers without a range, the limit, a refused bound); `unmarked` — a model number with
+   * no mark at all (at the end of the list, ordered by tornado swing)
    */
   notChecked: Array<{ path: string; why: string; unmarked?: true }>;
   flips?: FlipCheck[];
   input?: InputSpread | null;
-  /** Б-41: только compare — пары краёв, переворачивающие вердикт вместе (каждое по одному — нет) */
+  /** compare only — bound pairs that flip the verdict together (neither does alone) */
   pairFlips?: PairFlip[];
-  /** Б-41: только compare — доля наборов входа (все вилки сразу), где вердикт пары держится */
+  /** compare only — the share of input sets (all ranges at once) where the pair's verdict holds */
   verdictShare?: VerdictShare[];
-  /** Б-41: только compare — держится и по одному, и парами краёв, и во всех наборах входа */
+  /** compare only — holds one at a time, in bound pairs and in all input sets */
   jointHolds?: boolean;
-  /** U2-П8: только compare — сочетания упёрлись в бюджет событий: часть углов/наборов НЕ проверена (сказано в тексте) */
+  /** compare only — joint checks hit the event budget: some corners/sets were NOT checked (stated in the text) */
   jointBudget?: { events: number; spent: number; pairsSkipped: number; samples: number; planned: number };
 }
 
 const byMeasure = (a: MeasureItem, b: MeasureItem): number =>
   Number(b.flips) - Number(a.flips) || b.score - a.score || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
-/** Б-45: почему число без метки не проверено — текст строки «Не проверено» */
+/** Why a number without a mark was not checked — the text of the "Not checked" line */
 export const UNMARKED_WHY = 'число без метки (откуда — не сказано) и без вилки: устойчивость к нему не проверить — поставьте метку с вилкой (мин–макс)';
 
 /**
- * Неподтверждённые числа без вилки (`status` ≠ confirmed): о разбросе ничего не известно — проверить нельзя, назвать надо.
- * Сперва числа с меткой (по пути), потом (Б-45) числа модели вовсе без метки — те, что модель читает (`markablePaths`),
- * а метки (`net.params`) у них нет и журнал их не подтверждает. Порядок без метки — по размаху торнадо `swing`
- * (сильнее двигает итог — раньше; так первые строки «Не проверено» в отчёте — важные), дальше по пути.
+ * Unconfirmed numbers without a range (`status` ≠ confirmed): nothing is known about their spread — they cannot be checked but must be named.
+ * First numbers with a mark (by path), then model numbers with no mark at all — those the model reads (`markablePaths`)
+ * but that have no mark (`net.params`) and are not confirmed by the log. Unmarked ones are ordered by tornado `swing`
+ * (the stronger the effect on the result, the earlier; so the first "Not checked" lines in the report are the important ones), then by path.
  */
 function unrangedWeak(net: SandboxNet, swing?: ReadonlyMap<string, number>): Array<{ path: string; why: string; unmarked?: true }> {
   const out: Array<{ path: string; why: string; unmarked?: true }> = [];
   for (const [path, m] of Object.entries(net.params ?? {})) {
-    // мутация показала: «уже проверено» отдельно не нужно — проверенное число всегда с мин–макс
+    // mutation testing showed a separate "already checked" test is not needed — a checked number always has min–max
     if (m.lo !== undefined && m.hi !== undefined) continue;
-    // единица времени — не число процесса; подтверждённый замер — не допущение
+    // the time unit is not a process number; a confirmed measurement is not an assumption
     if (path === 'costs.unitsPerWeek' || meaningOf(net, path).status === 'confirmed') continue;
     if (paramValue(net, path) === undefined) continue;
     out.push({ path, why: 'допущение без вилки (мин–макс): устойчивость к нему не проверить — задайте вилку' });
@@ -786,7 +786,7 @@ function unrangedWeak(net: SandboxNet, swing?: ReadonlyMap<string, number>): Arr
   const unmarked: string[] = [];
   for (const path of markablePaths(net)) {
     if (net.params?.[path] !== undefined || path === 'costs.unitsPerWeek') continue;
-    // число из журнала (замер) — подтверждено и без метки
+    // a number from the log (a measurement) is confirmed even without a mark
     if (meaningOf(net, path).status === 'confirmed') continue;
     if (paramValue(net, path) === undefined) continue;
     unmarked.push(path);
@@ -803,7 +803,7 @@ const measureLine = (xs: readonly MeasureItem[]): string => {
   return people.length === 0 ? head : `${head}; отдельно — люди ±1 человек: ${people.slice(0, 3).map((x) => x.path).join(', ')}`;
 };
 
-/** Сравнение: держится ли вердикт каждой пары при каждом допущении в его вилке. */
+/** Comparison: whether the verdict of every pair holds under every assumption within its range. */
 export function compareRobustness(base: SandboxNet, rep: FlipReport): Robustness {
   const holdsIf: string[] = [];
   const byPath = new Map<string, FlipCheck[]>();
@@ -838,12 +838,12 @@ export function compareRobustness(base: SandboxNet, rep: FlipReport): Robustness
       ? 'Вывод держится: у допущений нет вилок — переворачивать нечем (это не проверка чисел: задайте вилки допущениям)'
       : `Вывод держится: каждое допущение в пределах своей вилки вердикт не меняет (${checked.join(', ')})`)
     : `Вывод держится, если ${holdsIf.map((h) => h.replace(/^.*?держится, если /, '').replace(/;.*$/, '')).join(' и ')}`;
-  // Б-381: края проверены на меньшем числе повторов — сказано прямо (вердикты краёв грубее основного сравнения)
+  // the bounds were checked on fewer replications — stated plainly (bound verdicts are coarser than the main comparison)
   const coarse = rep.fullR !== undefined && rep.R < rep.fullR && checked.length > 0
     ? ` (края вилок — по ${rep.R} повторов из ${rep.fullR} основного сравнения: проверка грубее, «как есть» для краёв — на тех же ${rep.R})`
     : rep.edgeMismatchR !== undefined && checked.length > 0
       ? ` (края проверены на всех ${rep.R} повторах: на ${rep.edgeMismatchR} повторах вывод «как есть» другой)` : '';
-  // Б-41: сочетания — пары краёв и все вилки сразу (доля наборов входа с прежним вердиктом)
+  // joint checks — bound pairs and all ranges at once (share of input sets with the unchanged verdict)
   const pf = rep.pairs?.flips ?? [];
   for (const p of pf) {
     holdsIf.push(`«${p.variantLabel}: ${verdictWord(p.nominal)}» не держится, если вместе ${p.paths[0]} = ${numWord(p.values[0])} и ${p.paths[1]} = ${numWord(p.values[1])} (края вилок; по одному вердикт держится): там «${verdictWord(p.verdict)}», разность ${numWord(p.diff)}`);
@@ -855,7 +855,7 @@ export function compareRobustness(base: SandboxNet, rep: FlipReport): Robustness
   }
   const pairLine = pf.length === 0 ? (rep.pairs !== undefined && rep.pairs.checked > 0 ? `; пары краёв (${rep.pairs.checked}) вердикт не меняют` : '')
     : `; два края вместе переворачивают: ${pf.slice(0, 2).map((p) => `${p.paths[0]} = ${numWord(p.values[0])} и ${p.paths[1]} = ${numWord(p.values[1])} → «${p.variantLabel}: ${verdictWord(p.verdict)}»`).join('; ')}${pf.length > 2 ? ` и ещё ${pf.length - 2}` : ''}`;
-  // U2-П8: сочетания упёрлись в бюджет событий — сколько НЕ проверено, прямо в строке
+  // joint checks hit the event budget — how much was NOT checked goes right into the line
   const skipped = rep.pairs?.skipped ?? 0;
   const byV = rep.pairs?.skippedBy ?? [];
   const pairCut = skipped > 0 ? `; пары краёв: не проверено ${skipped} из ${skipped + (rep.pairs?.checked ?? 0)}${byV.length > 0 ? ` (${byV.map((x) => `«${x.variantLabel}» — ${x.skipped}`).join(', ')})` : ''} — бюджет событий сочетаний` : '';
@@ -868,19 +868,19 @@ export function compareRobustness(base: SandboxNet, rep: FlipReport): Robustness
   const budgetCut = rep.jointBudget !== undefined;
   const jointHolds = holds && pf.length === 0 && vs.every((v) => v.valid > 0 && v.held === v.valid) && !budgetCut;
   /*
-   * Ревью слияния U1 (L1): holds — «по одному», jointHolds — «и в сочетании». Раньше при holds && !jointHolds строка
-   * начиналась «Вывод держится: …», а «в сочетании — нет» терялось в хвосте. Теперь итог говорит это первым.
+   * holds — "one at a time", jointHolds — "and jointly". Previously with holds && !jointHolds the line
+   * began with "The conclusion holds: …" and "jointly — no" was lost in the tail. Now the summary says it first.
    */
   const jointBroken = pf.length > 0 || vs.some((v) => v.valid > 0 && v.held < v.valid);
   const each = checked.length > 0 ? ` (${checked.join(', ')})` : '';
   const jointHead = !holds ? head
     : jointBroken ? `Вывод держится по одному, в сочетании — нет: каждое допущение в пределах своей вилки вердикт не меняет${each}, а вместе — меняют`
-      // ревью u2p8: бюджет не дал посчитать НИ одной пары и ни одного набора — это «не проверено», не «не полностью»
+      // the budget did not allow a SINGLE pair or set to be computed — that is "not checked", not "not fully checked"
       : budgetCut && (rep.pairs?.checked ?? 0) === 0 && vs.length === 0 ? `Вывод держится по одному, в сочетании — не проверено (бюджет событий сочетаний): каждое допущение в пределах своей вилки вердикт не меняет${each}`
       : budgetCut && vs.every((v) => v.valid > 0 && v.held === v.valid) ? `Вывод держится по одному, в сочетании — проверено не полностью (бюджет событий сочетаний): каждое допущение в пределах своей вилки вердикт не меняет${each}`
         : !jointHolds ? `Вывод держится по одному, в сочетании — не проверено: каждое допущение в пределах своей вилки вердикт не меняет${each}, наборы «все вилки сразу» не посчитаны`
           : head;
-  // оговорка о числе повторов краёв — в конце: она и о парах, и о наборах входа (те же повторы)
+  // the caveat about the bounds' replication count goes last: it concerns both the pairs and the input sets (same replications)
   const headline = `${jointHead}${pairLine}${pairCut}${shareLine}${sampleCut}${coarse}`;
   return {
     kind: 'compare', holds, headline, text: `${headline}; ${measureLine(items)}`, holdsIf, measureFirst: items, checked, notChecked, flips: rep.checks,
@@ -890,22 +890,22 @@ export function compareRobustness(base: SandboxNet, rep: FlipReport): Robustness
   };
 }
 
-/** W4b (М4): дороги — больше этой доли среднего времени прохода → «держится» меряется по работе без дорог. */
+/** Transits: above this share of the mean flow time, "holds" is measured on work without transits. */
 export const ROAD_DOMINANT = 0.5;
 
 export interface RoadShare {
-  /** время в дорогах на ушедшую заявку (среднее по повторам: Σ доехавших × их среднее время ÷ ушедших) */
+  /** time in transits per departed job (mean across replications: Σ arrived × their mean time ÷ departed) */
   perJob: number;
-  /** доля среднего времени прохода */
+  /** share of the mean flow time */
   share: number;
-  /** самая тяжёлая дорога */
+  /** the heaviest transit */
   top: { id: string; label: string; meanTime: number; perJob: number } | null;
 }
 
 /**
- * W4b (М4, сквозная проверка private reference case 24.11): сколько среднего времени прохода — дороги (транзиты). На private reference case
- * «поздний штраф» 198 ч у 3,7 % заявок — это 82 % среднего; «держится в пределах 10 %» по такому среднему говорит о
- * дороге, а не о работе людей. Считается по базовым повторам торнадо (без нового прогона). null — дорог нет.
+ * How much of the mean flow time is transits. In the private reference case
+ * the "late fine" of 198 h for 3.7 % of jobs makes up 82 % of the mean; "holds within 10 %" on such a mean speaks about
+ * the transit, not about people's work. Computed from the tornado's base replications (no new run). null — no transits.
  */
 export function roadShareOf(net: SandboxNet, reps: ReadonlyArray<{ departures: number; leadMean: number; transits?: ReadonlyArray<{ id: string; exited: number; meanTime: number }> }>): RoadShare | null {
   if ((net.transits ?? []).length === 0 || reps.length === 0) return null;
@@ -931,18 +931,18 @@ export function roadShareOf(net: SandboxNet, reps: ReadonlyArray<{ departures: n
   };
 }
 
-/** Модель (`explain`, `report`): итог при допущениях в вилках и что измерить — из торнадо по вилкам и разброса входа. */
+/** Model (`explain`, `report`): the result under assumptions within ranges and what to measure — from the range tornado and the input spread. */
 export function modelRobustness(net: SandboxNet, tornado: TornadoReport | null, input: InputSpread | null, inputNotUsed: ReadonlyArray<{ path: string; why: string }> = []): Robustness {
   const items: MeasureItem[] = [];
   const holdsIf: string[] = [];
   const checked: string[] = [];
   const base = tornado?.baseMean ?? NaN;
-  // W4b (М4): дороги — большая часть среднего → отклонение меряется от работы без дорог (дороги вилками не двигаются)
+  // transits are most of the mean → the deviation is measured on work without transits (ranges do not move transits)
   const roads = tornado !== null && tornado.metric === 'leadMean' ? roadShareOf(net, tornado.baseReps) : null;
   const byWork = roads !== null && roads.share >= ROAD_DOMINANT && base - roads.perJob > 0;
   const denom = byWork ? base - roads!.perJob : base;
   let worst = 0;
-  // Б-45: размах торнадо по пути — порядок чисел без метки в «Не проверено»
+  // tornado swing by path — the order of unmarked numbers in "Not checked"
   const swingByPath = new Map<string, number>();
   for (const e of tornado?.entries ?? []) {
     const p = originPathOf(e.param);
@@ -964,7 +964,7 @@ export function modelRobustness(net: SandboxNet, tornado: TornadoReport | null, 
     }
     if (!e.significant && r === undefined) continue;
     const meaning = meaningOf(net, path);
-    // Б-43: люди без вилки — сдвиг ±1 человек (округление ±10 % до соседнего целого), называем как есть
+    // people without a range — a shift of ±1 person (±10 % rounded to the neighbouring integer), named as is
     const person = r === undefined && e.param.kind === 'servers';
     const v = e.param.value;
     const arm = (rel: number): string => (Number.isFinite(rel) ? String(Math.round(v * (1 + rel))) : '—');
@@ -980,7 +980,7 @@ export function modelRobustness(net: SandboxNet, tornado: TornadoReport | null, 
     });
   }
   items.sort(byMeasure);
-  // Б-43: люди ±1 — после остальных (порядок внутри групп прежний)
+  // people ±1 — after the rest (the order within groups is unchanged)
   items.sort((a, b) => Number(a.personStep === true) - Number(b.personStep === true));
   if (input !== null && Math.abs(input.base) > 0) {
     const d = byWork ? input.base - roads!.perJob : input.base;
@@ -995,7 +995,7 @@ export function modelRobustness(net: SandboxNet, tornado: TornadoReport | null, 
   ];
   const inputLine = input === null ? '' : `; все вилки сразу (${input.samples} наборов) — итог ${numWord(input.fromInput.lo)}…${numWord(input.fromInput.hi)} от входа, ±${numWord(Z90 * input.fromNoise.sd)} от случайности окна`;
   const metric0 = tornado?.metricLabel ?? 'итог';
-  // W4b (М4): по чему мерили — по среднему целиком или по работе без дорог; крупная дорога названа
+  // what was measured — the whole mean or work without transits; a large transit is named
   const metric = byWork ? `${metric0} без дорог` : metric0;
   const roadLine = roads === null || roads.top === null || !(roads.share >= 0.1) ? ''
     : `; из среднего ${numWord(base)} дороги — ${numWord(roads.perJob)} (${Math.round(roads.share * 100)} %), больше всех «${roads.top.label}» (${numWord(roads.top.meanTime)} в пути, ${numWord(roads.top.perJob)} на заявку)${byWork ? `: «держится» меряется по работе без дорог ${numWord(denom)}` : ''}`;
@@ -1007,21 +1007,21 @@ export function modelRobustness(net: SandboxNet, tornado: TornadoReport | null, 
   return { kind: 'model', holds, headline: head, text: `${head}; ${measureLine(items)}`, holdsIf, measureFirst: items, checked, notChecked, input };
 }
 
-/* ── Б-302: карточка решения ──────────────────────────────────────────── */
+/* ── decision card ────────────────────────────────────────────────────── */
 
-/** Сценарий карточки, сдвигающий ВСЕ числа сразу: в нём переворот есть, а «какое число виновато» — нет. */
+/** The card scenario that shifts ALL numbers at once: it has a flip but no "which number is to blame". */
 const ALL_AT_ONCE = 'worst-corner';
 
 /**
- * Б-302 (мандат владельца 24.11): «держится / что измерить» карточки решения — тем же видом `Robustness` (kind
- * `compare`) и теми же строками (`robustnessLines`), что `ops compare` и «Отчёт», но БЕЗ второго тяжёлого расчёта:
- * из уже посчитанного артефакта — выгода рекомендации (или лучшего финалиста) в каждом сценарии интервалов замера
- * (`perScenario`), её исчезновение (`flips`) и смена лидера (`leaderChanges`). Какие числа сдвинул сценарий — по
- * значениям его сети против базы (`markablePaths` / `paramValue`), а не по тексту подписи.
- *  • держится — выгода > 0 и лидер тот же в каждом посчитанном сценарии;
- *  • «что измерить» — числа сценариев, где решение не держится, первыми; дальше — по сдвигу выгоды × вес источника.
- *    Сценарий «все сразу» (худший угол) числу не приписывается: в нём сдвинуто всё.
- * null — сценариев нет (числа без интервалов замера) или финалистов не проверяли: проверять нечем.
+ * "Holds / what to measure" of the decision card — the same `Robustness` shape (kind
+ * `compare`) and the same lines (`robustnessLines`) as `ops compare` and the Report, but WITHOUT a second heavy computation:
+ * from the already computed artifact — the gain of the recommendation (or the best finalist) in each scenario of measurement intervals
+ * (`perScenario`), its disappearance (`flips`) and the change of leader (`leaderChanges`). Which numbers a scenario shifted is found from
+ * the values of its network against the base (`markablePaths` / `paramValue`), not from the label text.
+ *  • holds — the gain is > 0 and the leader is the same in every computed scenario;
+ *  • "what to measure" — numbers of the scenarios where the decision does not hold come first; then by gain shift × source weight.
+ *    The "all at once" scenario (worst corner) is not attributed to a number: everything is shifted in it.
+ * null — no scenarios (numbers without measurement intervals) or finalists were not checked: nothing to check with.
  */
 export function decisionRobustness(a: Pick<DecisionArtifact, 'recommended' | 'ranked' | 'scenarios'>): Robustness | null {
   const ev = a.recommended ?? a.ranked.find((e) => e.robustnessChecked) ?? null;
@@ -1088,15 +1088,15 @@ export function decisionRobustness(a: Pick<DecisionArtifact, 'recommended' | 'ra
 
 const SOURCE_WORD: Record<MarkSource, string> = { measurement: 'замер', log: 'журнал', interview: 'интервью', document: 'документ', expert: 'эксперт', assumed: 'условно', unset: 'не задано' };
 
-/** «1 число / 2 числа / 5 чисел» */
+/** Russian plural of "number": «1 число / 2 числа / 5 чисел» */
 const numbersWord = (n: number): string => {
   const d = n % 10; const h = n % 100;
   return d === 1 && h !== 11 ? 'число' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? 'числа' : 'чисел';
 };
 
-/** П9: строки отчёта на 1 стр. — «на чём держится вывод» и «что измерить дальше» (первые 5, причина — у каждого). */
+/** One-page report lines — "what the conclusion rests on" and "what to measure next" (the first 5, each with a reason). */
 export function robustnessLines(r: Robustness): { holds: string[]; measure: string[] } {
-  // Б-45: числа без метки — одной строкой после остальных (их бывает десятки; иначе их скрывало «И ещё не проверено: N»)
+  // unmarked numbers — in one line after the rest (there can be dozens; otherwise they were hidden behind "N more not checked")
   const named = r.notChecked.filter((x) => x.unmarked !== true);
   const unmarked = r.notChecked.filter((x) => x.unmarked === true);
   const holds = [
@@ -1106,7 +1106,7 @@ export function robustnessLines(r: Robustness): { holds: string[]; measure: stri
     ...(named.length > 3 ? [`И ещё не проверено: ${named.length - 3}.`] : []),
     ...(unmarked.length > 0 ? [`Не проверено — ${unmarked.length} ${numbersWord(unmarked.length)} без метки (откуда — не сказано, вилки нет): ${unmarked.slice(0, 5).map((x) => x.path).join(', ')}${unmarked.length > 5 ? ` и ещё ${unmarked.length - 5}` : ''}${r.kind === 'model' ? ' (сильнее двигают итог — первыми)' : ''}.`] : []),
   ];
-  // Б-43: люди ±1 человек — не в нумерованном списке (размах несравним), а одной строкой после него
+  // people ±1 person — not in the numbered list (the swing is not comparable) but in one line after it
   const people = r.measureFirst.filter((m) => m.personStep === true);
   const measure = [
     ...r.measureFirst.filter((m) => m.personStep !== true).slice(0, 5).map((m, i) => `${i + 1}. ${m.path} (${SOURCE_WORD[m.source]}${m.lo !== null && m.hi !== null ? `, вилка ${numWord(m.lo)}…${numWord(m.hi)}` : ''}): ${m.why}.`),

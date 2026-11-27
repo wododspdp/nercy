@@ -13,7 +13,7 @@ export interface SimRunner {
   dispose(): void;
 }
 
-/** Синхронный раннер (тесты/фолбэк без воркера). */
+/** Synchronous runner (tests / fallback without a worker). */
 export class SyncRunner implements SimRunner {
   async run(req: RunRequest): Promise<RunResult[]> {
     return simulateTask(req.task, req.config, req.opts);
@@ -23,7 +23,7 @@ export class SyncRunner implements SimRunner {
   }
 }
 
-/** Раннер поверх Web Worker (прод): DES вне UI-потока (Run ≤2 c без фриза). */
+/** Runner on top of a Web Worker (production): DES off the UI thread (Run ≤2 s without freezing). */
 export class WorkerRunner implements SimRunner {
   private worker: Worker;
   private seq = 0;

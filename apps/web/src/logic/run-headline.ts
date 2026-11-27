@@ -1,7 +1,7 @@
 /**
- * П1 шаг 1.5: «Сводка» прогона — ОДНА функция для экрана («Сводка»), отчёта на страницу и `ops explain`. Было: тот же
- * расчёт циклов и узкого места скопирован в `SystemSummary.tsx` и `onepager-run.ts`; третья копия в CLI могла бы
- * разойтись с экраном молча.
+ * The run Summary — ONE function for the screen (Summary), the one-page report and `ops explain`. Previously the same
+ * computation of loops and the bottleneck was copied in `SystemSummary.tsx` and `onepager-run.ts`; a third copy in the CLI could have
+ * silently diverged from the screen.
  */
 import type { SandboxNet } from './sandbox.js';
 import { systemHeadline, type HeadlineInput, type HeadlineLine } from './system-headline.js';
