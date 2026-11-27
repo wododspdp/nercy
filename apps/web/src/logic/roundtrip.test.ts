@@ -1,18 +1,18 @@
 /**
- * КРУГ «СОХРАНИЛ → ЗАГРУЗИЛ» НИЧЕГО НЕ ТЕРЯЕТ.
+ * THE "SAVE → LOAD" ROUND TRIP LOSES NOTHING.
  *
- * Это фундамент обмена файлами с GPI: пока собственный формат теряет части
- * сети, любой внешний обмен испорчен по построению.
+ * This is the foundation of file exchange with external systems: while our own format loses parts
+ * of the network, any external exchange is broken by construction.
  *
- * Замер до починки (найдено независимым ревью, подтверждено прогоном):
- * `exportSandbox` пишет сеть целиком, а `importSandbox` про `transits` не знал —
- * сеть с плечом доставки не загружалась вовсе и падала каскадом
- * «ребро в несуществующий узел „ROAD"» → «S2 недостижима» → «из S1 недостижим
- * SINK». Три ошибки топологии, ни одна из которых не называет причину.
+ * Measured before the fix:
+ * `exportSandbox` writes the whole network, while `importSandbox` did not know about `transits` —
+ * a network with a delivery leg did not load at all and failed with the cascade
+ * "edge to a non-existent node ROAD" → "S2 is unreachable" → "SINK is unreachable
+ * from S1". Three topology errors, none naming the cause.
  *
- * Замок проверяет РАВЕНСТВО сети до и после, а не «импорт не упал»: молча
- * пропущенное поле — тихая потеря, и в этом файле она уже дважды стоила
- * дефектов (профиль λ(t), политика повторов).
+ * The lock checks EQUALITY of the network before and after, not "import did not fail": a silently
+ * skipped field is a quiet loss, and in this file it has already caused
+ * defects twice (the λ(t) profile, the retry policy).
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -21,7 +21,7 @@ import {
   SANDBOX_SINK, type SandboxNet,
 } from './sandbox.js';
 
-/** Сеть, задействующая ВСЕ виды узлов и надстроек разом. */
+/** A network using ALL kinds of nodes and add-ons at once. */
 function richNet(): SandboxNet {
   return {
     source: {
@@ -48,8 +48,8 @@ function richNet(): SandboxNet {
       },
       { id: 'ВЫДАЧА', serviceMean: 1, serviceCv: 1, servers: 2, out: [{ to: SANDBOX_SINK, prob: 1 }] },
     ],
-    // у ребра дороги НАМЕРЕННО есть класс: без него потеря `classes` при
-    // импорте не проверялась бы ничем (мутация её снятия выживала)
+    // the road edge has a class ON PURPOSE: without it the loss of `classes` on
+    // import would not be checked by anything (the mutation removing it survived)
     transits: [{ id: 'ПУТЬ', label: 'плечо', meanTime: 5, cv: 0.5, out: [{ to: 'ВЫДАЧА', prob: 1, classes: ['срочный', 'обычный'] }] }],
     resources: [{ id: 'Ч1', label: 'Аня', skills: { ВЫДАЧА: 1.5 } }],
     rules: [{ id: 'R1', watch: { kind: 'wip' }, above: 7, below: 3 }],
@@ -59,7 +59,7 @@ function richNet(): SandboxNet {
 describe('круг экспорт → импорт', () => {
   it('🔴 сеть со ВСЕМИ видами узлов возвращается БЕЗ ПОТЕРЬ', () => {
     const before = richNet();
-    // станция «ВЫДАЧА» работает от пула — иначе навык человека объявят недействующим
+    // the handover station is staffed from the pool — otherwise the person's skill would be reported as ineffective
     before.stations.find((s) => s.id === 'ВЫДАЧА')!.staffedBy = 'pool';
     const back = importSandbox(exportSandbox(before, { ПРИЁМ: { x: 10, y: 20 } })).net;
     expect(back).toEqual(before);
@@ -86,7 +86,7 @@ describe('круг экспорт → импорт', () => {
   });
 
   it('повторы на выходе дороги отклоняются и при импорте', () => {
-    // движок их не исполняет; принять молча значило бы вернуть настройку без эффекта
+    // the engine does not execute them; accepting them silently would mean returning a setting with no effect
     const raw = JSON.parse(exportSandbox(richNet(), {})) as { net: { transits: Array<{ out: Array<Record<string, unknown>> }> } };
     raw.net.transits[0]!.out[0]!['retry'] = { maxAttempts: 2 };
     expect(() => importSandbox(JSON.stringify(raw))).toThrow(/повторы на выходе дороги/);
@@ -95,12 +95,12 @@ describe('круг экспорт → импорт', () => {
 
 describe('🔴 правка сети не стирает то, что не трогали', () => {
   /*
-   * Замер до починки: `addStation` возвращал сеть, где `transits` стал
-   * `undefined` — любая правка конструктора (добавить станцию, ветку, человека)
-   * МОЛЧА стирала плечо доставки. Заметить это можно было только по тому, что
-   * время цикла вдруг падало втрое.
+   * Measured before the fix: `addStation` returned a network where `transits` became
+   * `undefined` — any builder edit (adding a station, a branch, a person)
+   * SILENTLY erased the delivery leg. The only way to notice was that
+   * the lead time suddenly dropped threefold.
    *
-   * Это опаснее потери при импорте: там сеть хотя бы падала с ошибкой.
+   * This is more dangerous than a loss on import: there the network at least failed with an error.
    */
   const withRoad = (): SandboxNet => {
     const net = richNet();
@@ -123,8 +123,8 @@ describe('🔴 правка сети не стирает то, что не тр�
   });
 
   it('копия НЕЗАВИСИМА: правка копии не трогает оригинал', () => {
-    // иначе «скопировали» означало бы «переиспользовали тот же объект», и правка
-    // в одной версии сети меняла бы историю undo
+    // otherwise "copied" would mean "reused the same object", and an edit
+    // in one version of the network would change the undo history
     const before = withRoad();
     const after = addStation(before, null);
     after.transits![0]!.meanTime = 999;
@@ -150,10 +150,10 @@ describe('🔴 правка сети не стирает то, что не тр�
 
 describe('🔴 вид и версия файла проверяются', () => {
   /*
-   * До обмена файлами это было не важно; теперь файл поедет во внешнюю систему
-   * и вернётся. `exportSandbox` писал `kind`/`version`, а импорт их не читал:
-   * чужой JSON разбирался бы как сеть — часть полей подошла бы, часть молча
-   * пропала, и человек получил бы «загрузилось» вместо «это не тот файл».
+   * Before file exchange this did not matter; now the file goes to an external system
+   * and comes back. `exportSandbox` wrote `kind`/`version` while import did not read them:
+   * a foreign JSON would be parsed as a network — some fields would fit, some would silently
+   * vanish, and the person would get "loaded" instead of "this is the wrong file".
    */
   const net = (): SandboxNet => {
     const n = richNet();
@@ -174,7 +174,7 @@ describe('🔴 вид и версия файла проверяются', () => 
   });
 
   it('файл БЕЗ пометки принимается: так выглядят сети, собранные руками', () => {
-    // обратная сторона: строгость не имеет права ломать существующий путь
+    // the other side: strictness must not break the existing path
     const raw = JSON.parse(exportSandbox(net(), {})) as Record<string, unknown>;
     delete raw['kind'];
     delete raw['version'];
@@ -182,14 +182,14 @@ describe('🔴 вид и версия файла проверяются', () => 
   });
 
   it('свой собственный экспорт всегда проходит свою же проверку', () => {
-    // разошедшаяся пара «пишем/проверяем» = файл, который инструмент сам записал
-    // и сам же отверг
+    // a diverged "write/check" pair = a file the tool wrote itself
+    // and then rejected itself
     expect(() => importSandbox(exportSandbox(net(), {}))).not.toThrow();
   });
 
   it('версия НЕ ЧИСЛОМ — тоже ошибка формата', () => {
-    // мутация «не проверять тип version» выжила: сцены со строкой не было, а
-    // строка «99» прошла бы сравнение как «не больше» и файл разобрался бы
+    // the mutation "do not check the type of version" survived: there was no scene with a string, and
+    // the string "99" would pass the "not greater" comparison and the file would be parsed
     const raw = JSON.parse(exportSandbox(net(), {})) as Record<string, unknown>;
     raw['version'] = '99';
     expect(() => importSandbox(JSON.stringify(raw))).toThrow(/version должно быть числом/);
@@ -212,9 +212,9 @@ describe('🔴 находки независимого ревью обмена',
 
   it('🔴 удаление станции перенаправляет рёбра ДОРОГ, а не ломает сеть', () => {
     /*
-     * Замер ревьюера: удаление станции за плечом давало «дорога „ПУТЬ": ребро в
-     * несуществующий узел» и «из ПРИЁМ недостижим SINK», причём операция была
-     * РАЗРЕШЕНА. Правила и навыки чистились ещё с Ф50 — дороги нет.
+     * Measured: removing the station behind the leg gave "road: edge to a
+     * non-existent node" and "SINK is unreachable from the intake station", while the operation was
+     * ALLOWED. Rules and skills were already cleaned up on removal — roads were not.
      */
     const net = full();
     net.stations.find((s) => s.id === 'ВЫДАЧА')!.out = [{ to: SANDBOX_SINK, prob: 1 }];
@@ -224,19 +224,19 @@ describe('🔴 находки независимого ревью обмена',
   });
 
   it('🔴 удаление станции убирает её описание: призрак уехал бы в файл', () => {
-    // контракт с GPI — слияние по id, осиротевшая запись удержала бы на
-    // дашборде узел, которого в модели нет
+    // the contract with the external system is a merge by id; an orphaned record would keep on the
+    // dashboard a node that is not in the model
     const net = full();
     net.stations.find((s) => s.id === 'ВЫДАЧА')!.out = [{ to: SANDBOX_SINK, prob: 1 }];
     const after = removeStation(net, 'ВЫДАЧА');
     expect(after.business?.['ВЫДАЧА']).toBeUndefined();
-    expect(after.business?.['ПРИЁМ']?.title).toBe('Приёмка'); // соседа не тронули
+    expect(after.business?.['ПРИЁМ']?.title).toBe('Приёмка'); // the neighbour is untouched
   });
 
   it('🔴 диагноз «autocorrelated» ПЕРЕЖИВАЕТ круг: иначе артефакт молчит о недоверии', () => {
     /*
-     * Замер: до круга [autocorrelated, thin], после — [thin]. Список кодов в
-     * парсере отстал от типа, и стоп-диагноз исчезал молча.
+     * Measured: before the round trip [autocorrelated, thin], after — [thin]. The list of codes in
+     * the parser lagged behind the type, and the stop diagnosis vanished silently.
      */
     const net = full();
     net.provenance = {
@@ -282,9 +282,9 @@ describe('🔴 находки независимого ревью обмена',
 
   it('🔴 копия независима на ВЛОЖЕННЫХ объектах, а не только на скалярах', () => {
     /*
-     * Прежний замок щупал только `meanTime` и `business.title` — мутации
-     * «копировать поверхностно» его пережили. Здесь правится РАСПИСАНИЕ СМЕН
-     * копии: замер ревьюера показывал, что оно менялось и в исходной сети.
+     * The earlier lock probed only `meanTime` and `business.title` — the "copy
+     * shallowly" mutations survived it. Here the SHIFT SCHEDULE of the copy
+     * is edited: a measurement showed it also changed in the source network.
      */
     const before = full();
     const after = addStation(before, null);
@@ -294,9 +294,9 @@ describe('🔴 находки независимого ревью обмена',
 
   it('🔴 классы и профиль КОПИРУЮТСЯ, а не разделяются с оригиналом', () => {
     /*
-     * Мутации «clone не копирует classes/profile» пережили замок на РАВЕНСТВО:
-     * спред `{...net.source}` переносит ссылку, поэтому значения совпадают, а
-     * объект общий. Ловится только правкой копии.
+     * The "clone does not copy classes/profile" mutations survived a lock on EQUALITY:
+     * the spread `{...net.source}` carries the reference over, so the values match while
+     * the object is shared. Only editing the copy catches it.
      */
     const before = full();
     const after = addStation(before, null);
@@ -308,24 +308,24 @@ describe('🔴 находки независимого ревью обмена',
 
   it('🔴 вставка шага «перед стоком» перехватывает и рёбра ДОРОГ', () => {
     /*
-     * Замер ревьюера: цикл шёл только по станциям, поэтому новый шаг вставлялся
-     * в ЧАСТЬ потока — сеть с дорогой давала «ВЫДАЧА недостижима от источника».
-     * А там, где достижимость случайно уцелела, шаг молча применялся не ко всем.
+     * Measured: the loop went over stations only, so the new step was inserted
+     * into PART of the flow — a network with a road gave "the handover station is unreachable from the source".
+     * And where reachability survived by chance, the step was silently applied not to everything.
      */
     const net = full();
-    // сцена: ПРИЁМ → ПУТЬ → сток. Дорога ведёт ПРЯМО в сток — именно её ребро и
-    // надо перехватить; лишних станций нет, чтобы ошибка не пришла из сцены
+    // scene: intake → road → sink. The road leads STRAIGHT to the sink — it is its edge that
+    // must be intercepted; there are no extra stations so that the error cannot come from the scene
     net.stations = net.stations.filter((s) => s.id === 'ПРИЁМ');
     net.stations[0]!.out = [{ to: 'ПУТЬ', prob: 1 }];
     delete net.stations[0]!.inputCap;
     delete net.business!['ВЫДАЧА'];
-    delete net.resources; // человек умел на убранной станции — это была бы ошибка СЦЕНЫ
+    delete net.resources; // the person had a skill on the removed station — that would be an error of the SCENE
     net.transits![0]!.out = [{ to: SANDBOX_SINK, prob: 1 }];
     const after = addStation(net, null);
     expect(after.transits![0]!.out[0]!.to).not.toBe(SANDBOX_SINK);
 
-    // и то же для БАРЬЕРА: без этой сцены мутация «не перехватывать joins»
-    // выживала — проверялись только дороги
+    // and the same for the BARRIER: without this scene the "do not intercept joins" mutation
+    // survived — only roads were checked
     const сСборкой = full();
     сСборкой.stations = сСборкой.stations.filter((s) => s.id === 'ПРИЁМ');
     сСборкой.stations[0]!.out = [{ to: 'J1', prob: 1 }];
@@ -341,9 +341,9 @@ describe('🔴 находки независимого ревью обмена',
 
   it('🔴 разбор сборки убирает ссылки на исчезнувшие ветви', () => {
     /*
-     * Замер ревьюера: после `unmakeParallel` правила и навыки продолжали
-     * указывать на копии («ПРИЁМ_2»), сеть становилась НЕВАЛИДНОЙ и прогон
-     * блокировался — инструмент ломал модель сам.
+     * Measured: after `unmakeParallel` rules and skills kept
+     * pointing to the copies (ids with the `_2` suffix), the network became INVALID and the run
+     * was blocked — the tool broke the model by itself.
      */
     const base = full();
     base.stations.find((s) => s.id === 'ПРИЁМ')!.out = [{ to: 'ВЫДАЧА', prob: 1 }];
@@ -351,8 +351,8 @@ describe('🔴 находки независимого ревью обмена',
     const par = makeParallel(base, 'ПРИЁМ', 2);
     const copyId = par.stations.map((s) => s.id).find((id) => id !== 'ПРИЁМ' && id !== 'ВЫДАЧА')!;
     par.rules = [{ id: 'R2', watch: { kind: 'queue', station: copyId }, above: 5 }];
-    // у человека есть навык и на ОСТАЮЩЕЙСЯ станции: иначе после чистки пул
-    // опустеет и ошибка придёт из сцены, а не из проверяемого кода
+    // the person also has a skill on the REMAINING station: otherwise after the cleanup the pool
+    // would be empty and the error would come from the scene, not from the code under test
     par.resources = [{ id: 'Ч2', skills: { [copyId]: 1, ВЫДАЧА: 1 } }];
     par.business = { ...par.business, [copyId]: { title: 'копия' } };
     const after = unmakeParallel(par);
@@ -361,8 +361,8 @@ describe('🔴 находки независимого ревью обмена',
   });
 
   it('правка сети сохраняет профиль λ(t), классы и провенанс', () => {
-    // мутации «clone не копирует profile/classes/provenance» выживали:
-    // сцена правок не содержала ни того, ни другого
+    // the "clone does not copy profile/classes/provenance" mutations survived:
+    // the edit scene contained neither
     const before = full();
     before.provenance = {
       kind: 'log-import', records: 7, window: { from: 0, to: 5 },

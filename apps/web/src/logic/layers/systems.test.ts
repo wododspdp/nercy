@@ -1,4 +1,4 @@
-/** Фаза 10: слой «Системы» — DoD «ручной перенос между критичными системами — находка». */
+/** The "Systems" layer: a manual transfer between critical systems is a finding. */
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_LAYERS_CONFIG } from './config.js';
 import { DEFAULT_ECONOMICS } from '../economics.js';
@@ -84,7 +84,7 @@ describe('ревью Ф10: битые данные «Систем» не рон�
   });
 });
 
-/** «Всё или ничего» → локально (01.10, docs/plans/rationale-local-refusals.md). */
+/** Local refusal instead of "all or nothing". */
 describe('импорт слоёв и слой «Системы»: битая запись — отброшена она, остальное читается', () => {
   it('importLayersReport: неизвестный слой, не-объект узлов/полей, не-примитив — отброшены и названы; остальное принято', () => {
     const r = importLayersReport({
@@ -102,7 +102,7 @@ describe('импорт слоёв и слой «Системы»: битая з�
       '«systems/S2»: ожидался объект полей',
     ]);
     expect(importLayers({ people: { S1: { note: 'ok', bad: null as unknown as string } } }, 'sys')).toEqual({ [layerKey('sys', 'people', 'S1')]: { note: 'ok' } });
-    // нечитаемая структура — отказ целиком
+    // an unreadable structure — refused as a whole
     expect(() => importLayersReport([1, 2], 'sys')).toThrow(/ожидался объект/);
     expect(importLayersReport(undefined, 'sys')).toEqual({ values: {}, dropped: [] });
   });

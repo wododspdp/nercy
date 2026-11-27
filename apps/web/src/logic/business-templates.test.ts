@@ -1,7 +1,7 @@
 /**
- * Матрица «любой бизнес»: каждая бизнес-заготовка проходит путь фаундера в Проектировщике — проверка до прогона,
- * прогон стора, итог словами, допущения, оценка по формуле, вариант (сравнение), отчёт на страницу. Строка на бизнес
- * печатается; любая поломка — красный тест с именем бизнеса и шагом.
+ * The "any business" matrix: every business template goes through the founder's path in the Designer — pre-run validation,
+ * a store run, the summary in words, assumptions, the formula estimate, a variant (comparison), a one-page report. One line per business
+ * is printed; any breakage is a red test naming the business and the step.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { BUSINESS_TEMPLATES } from './business-templates.js';
@@ -20,7 +20,7 @@ import { balanceReport } from './balance.js';
 
 const RUN = { warmup: 168, horizon: 168 * 6, replications: 3 };
 
-/** Вариант «на одного человека / прибор больше» на самом загруженном шаге со своими людьми; у пула — человек-копия. */
+/** The "one more person / server" variant on the busiest step with its own people; for a pool — a copy of a person. */
 function plusOne(net: SandboxNet): SandboxNet {
   const own = net.stations.filter((s) => s.staffedBy !== 'pool');
   const pool = net.resources ?? [];
@@ -45,43 +45,43 @@ describe('🔴 матрица «любой бизнес»: путь фаунде
   for (const t of BUSINESS_TEMPLATES) {
     it(`${t.label}`, async () => {
       const net = t.make();
-      // 1. проверка до прогона
+      // 1. pre-run validation
       const errors = validateSandbox(net, { horizon: RUN.horizon, replications: RUN.replications }).filter((i) => i.severity === 'error').map((i) => i.text);
       expect(errors, `${t.id}: ошибки до прогона`).toEqual([]);
-      // файл: экспорт → импорт — та же сеть
+      // file: export → import — the same network
       expect(importSandbox(exportSandbox(net)).net.stations.length).toBe(net.stations.length);
-      // 2. прогон стора
+      // 2. store run
       useSandboxStore.setState({ net, ...RUN });
       await useSandboxStore.getState().run();
       const s = useSandboxStore.getState();
       expect(s.result, `${t.id}: прогон не дал результата: ${s.message}`).not.toBeNull();
       const r = s.result!;
       expect(r.ctx.reps.every((x) => x.departures > 0), `${t.id}: никто не дошёл до выхода`).toBe(true);
-      // 2а. КАЛЬКУЛЯТОРНАЯ ПРОВЕРКА: законы, верные при любых вводных (поток, Литтл системы и шагов, размещение
-      // незавершёнки, сохранение по классам). Ни одного 🔴; поток и Литтл системы — сработали, а не «неприменимо»
+      // 2a. CALCULATOR CHECK: laws that hold for any inputs (flow, Little's law for the system and the steps, WIP
+      // placement, per-class conservation). No 🔴 at all; flow and system Little's law actually fired, not "not applicable"
       const bal = balanceReport(net, r.ctx.reps);
       const failed = bal.all.filter((c) => c.status === 'fail').map((c) => `${c.title}: ${c.text}`);
       expect(failed, `${t.id}: нарушен закон`).toEqual([]);
       expect(bal.flow.status, `${t.id}: закон потока не сработал — ${bal.flow.text}`).not.toBe('n/a');
       expect(bal.little.status, `${t.id}: Литтл системы не сработал — ${bal.little.text}`).not.toBe('n/a');
       const lawsOk = bal.all.filter((c) => c.status === 'ok').length;
-      // 3. итог словами
+      // 3. summary in words
       const h = systemHeadline(r, net, r.agreement.bySeries ?? null);
       expect(h.unitKnown, `${t.id}: единица времени`).toBe(true);
       expect(h.lines.length).toBeGreaterThanOrEqual(3);
       const why = whyWait(r.perStation);
-      // 4. допущения: числа заготовки названы примерными
+      // 4. assumptions: the template numbers are called approximate
       const counts = assumptionCounts(assumptionsOf(net, DEFAULT_ECONOMICS));
       expect(counts.assumed, `${t.id}: числа заготовки не помечены`).toBeGreaterThan(0);
-      // 5. оценка по формуле — не падает (может честно отказаться)
+      // 5. the formula estimate does not throw (it may honestly refuse)
       expect(() => analyticOverlay(net)).not.toThrow();
-      // 6. вариант «+1»: сравнение считается
+      // 6. the "+1" variant: the comparison is computed
       const rep = scenarioReport(
         [{ id: 'a', label: 'Как есть', net, baseline: true }, { id: 'b', label: '+1', net: plusOne(net) }],
         { seed: 7, R: 3, ...RUN, metric: 'leadP95' },
       );
       expect(rep.rows.find((x) => x.id === 'b')!.verdict, `${t.id}: вариант не прогнан`).not.toBe('not-run');
-      // 7. отчёт на страницу: без цен сумм нет, условности первыми
+      // 7. one-page report: without prices there are no sums, caveats come first
       const md = onePagerMarkdown(onePagerFromRun({ net, result: r, economics: DEFAULT_ECONOMICS, decision: null, run: { seed: s.seed, ...RUN }, title: t.label, date: 'д', anonymize: true }));
       expect(md).toContain('Свои цены не заданы');
       expect(md.indexOf('Что в цифрах условно')).toBeLessThan(md.indexOf('Главное'));
@@ -112,18 +112,18 @@ describe('Ж1: заготовка загружается как пресет', (
     const before = useSandboxStore.getState().net;
     useSandboxStore.getState().applyPreset(DRAFT_TEMPLATES[0]!.id);
     expect(useSandboxStore.getState().net).toBe(before);
-    // Б-322: не молча — отказ с причиной черновика (сообщение стора — в шапке UI, `appbar__status`)
+    // not silently — a refusal with the draft's reason (the store message goes to the UI header, `appbar__status`)
     const { DRAFT_WHY } = await import('./business-templates.js');
     expect(useSandboxStore.getState().message).toBe(`⛔ Заготовка «${DRAFT_TEMPLATES[0]!.id}» — черновик, не загружена: ${DRAFT_WHY[DRAFT_TEMPLATES[0]!.id]}.`);
     useSandboxStore.getState().applyPreset('нет-такой');
     expect(useSandboxStore.getState().net).toBe(before);
     expect(useSandboxStore.getState().message).toBe('⛔ Заготовки или пресета «нет-такой» нет — ничего не загружено.');
-    // учебный пресет по-прежнему грузится (отказ — только по неизвестному id)
+    // the teaching preset still loads (the refusal is only for an unknown id)
     useSandboxStore.getState().applyPreset(SANDBOX_PRESETS[0]!.id);
     expect(useSandboxStore.getState().message).toBe(`⚙ Пресет «${SANDBOX_PRESETS[0]!.label}» загружен.`);
     const panel = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'components', 'SandboxPanel.tsx'), 'utf-8');
     expect(panel).toContain('<span className="status appbar__status">{message}</span>');
-    // П8: кафе сверено по известному ответу и прошло замок точности (`business-templates-p8.test.ts`) — в проверенных; банк — с Б-320
+    // the cafe is checked against a known answer and passed the accuracy lock (`business-templates-p8.test.ts`), so it is among the verified ones
     expect(BUSINESS_TEMPLATES.map((t) => t.id)).toEqual(['biz-clinic', 'biz-workshop', 'biz-warehouse', 'biz-cafe', 'biz-bank']);
   });
 });

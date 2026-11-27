@@ -1,19 +1,19 @@
 /**
- * Ф51-Б2 (ревью): решение кнопки «применить прогрев».
+ * The decision behind the "apply warm-up" button.
  *
- * Ревьюер прогнал четыре мутации ПО РАЗМЕТКЕ панели, и все четыре пережили
- * полный набор из 3218 тестов — компонент не исполнялся ни одним замком:
- *   P1 кнопка не сохраняет окно наблюдения (подпись с ценой становится ложью);
- *   P2 кнопка активна, когда прогрев уже стоит;
- *   P3 кнопка рисуется при NaN-рекомендации;
- *   P4 подпись называет чужое окно наблюдения.
- * Здесь каждая закрыта на чистой функции.
+ * Four mutations of the panel MARKUP all survived
+ * the full test suite — no lock executed the component:
+ *   P1 the button does not keep the observation window (the caption with the price becomes a lie);
+ *   P2 the button is active when the warm-up is already set;
+ *   P3 the button is drawn for a NaN recommendation;
+ *   P4 the caption names a foreign observation window.
+ * Each is closed here on a pure function.
  */
 import { describe, it, expect } from 'vitest';
 import { planWarmupApply, warmupApplyLabel } from './warmup-apply.js';
 import type { WarmupDiagnosis } from './run-length.js';
 
-/** Минимальный диагноз нужной формы: нас интересует только решение по нему. */
+/** A minimal diagnosis of the required shape: only the decision made from it matters. */
 function diag(patch: Partial<WarmupDiagnosis>): WarmupDiagnosis {
   return {
     verdict: 'warmup-found',
@@ -42,7 +42,7 @@ describe('Ф51-Б2 ревью P1: окно наблюдения сохраняе
   it('🔴 подпись называет ТО ЖЕ окно и ТОТ ЖЕ горизонт, что применятся', () => {
     const p = planWarmupApply(diag({}), CURRENT);
     const label = warmupApplyLabel(p, CURRENT);
-    // мутация «подпись про чужое окно» переживала набор: цену никто не сверял
+    // the "caption about a foreign window" mutation survived the suite: nobody checked the price
     expect(label).toContain(String(p.observedWindow));
     expect(label).toContain(String(p.horizon));
     expect(label).toContain(String(CURRENT.horizon));
@@ -72,11 +72,11 @@ describe('Ф51-Б2 ревью P2: «уже стоит» — не повод ри
 
 describe('Ф51-Б2 ревью P3/MED-4: не предлагать то, что не измерено', () => {
   it('🔴 «на режим не вышла» — число это ДЛИНА ПИЛОТА, а не разгон', () => {
-    // замер ревью: λ=1.02, пилот 24 000 → recommendedWarmup = 24 000,
-    // Number.isFinite → true, и клик ставил прогрев ×24 к дефолту
+    // measured: λ=1.02, pilot 24 000 → recommendedWarmup = 24 000,
+    // Number.isFinite → true, and a click set the warm-up to ×24 of the default
     const p = planWarmupApply(diag({ verdict: 'not-reached', recommendedWarmup: 24_000 }), CURRENT);
     expect(p.offered).toBe(false);
-    expect(p.warmup).toBe(CURRENT.warmup); // ничего не меняем
+    expect(p.warmup).toBe(CURRENT.warmup); // nothing changes
     expect(p.refusal).toMatch(/длина пилота|не нашла/);
   });
 

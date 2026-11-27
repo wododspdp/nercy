@@ -1,12 +1,12 @@
 /**
- * Замки на границы задачи при полном слиянии Тренажёра и Конструктора.
+ * Locks for task bounds under the full merge of the Trainer and the Builder.
  *
- * Риск, названный владельцу при выборе «полное слияние без ограничений»: если
- * сеть можно дорисовать, «уложись в бюджет при заданной сети» перестаёт быть
- * ограничением, и mastery-лестница начнёт считать сданными задачи, решённые
- * обходом условия. Свобода оставлена полной — значит защита переносится на
- * УЧЁТ: факт выхода за границы обязан считаться, различаться по классу и
- * блокировать обратный перенос там, где задача уже другая.
+ * The risk of "a full merge without restrictions": if
+ * the network can be extended, "fit the budget for the given network" stops being
+ * a constraint, and the mastery ladder would count as passed tasks solved
+ * by sidestepping the condition. Freedom is kept full — so the protection moves to
+ * ACCOUNTING: leaving the bounds must be counted, distinguished by class, and
+ * must block the transfer back where the task is already a different one.
  */
 import { describe, it, expect } from 'vitest';
 import { checkTaskBounds, taskSpend, breachSeverity, configFromNet, describeBreaches } from './task-bounds.js';
@@ -15,7 +15,7 @@ import type { Task, Config } from '@ops/tasks';
 
 const EMPTY: Config = { servers: {}, buffer: {} };
 
-/** Задача с двумя станциями: приборы решаются на обеих, буфер — только на S2. */
+/** A task with two stations: servers are decided on both, the buffer only on S2. */
 const TASK = {
   id: 'bounds-fixture',
   tier: 1,
@@ -65,7 +65,7 @@ describe('загруженная задача сама по себе в гран
   });
 
   it('стоимость считается по прайсу задачи, а не по числу узлов', () => {
-    // S1: 2 прибора × 100 = 200; S2: 2 × 50 = 100; буфер 4 × 5 = 20 → 320
+    // S1: 2 servers × 100 = 200; S2: 2 × 50 = 100; buffer 4 × 5 = 20 → 320
     expect(taskSpend(TASK, loaded())).toBeCloseTo(320, 9);
   });
 });
@@ -109,8 +109,8 @@ describe('класс отклонения различается', () => {
 
 describe('замки на дыры, найденные ревью (мутации выживали)', () => {
   it('УДАЛЁННАЯ станция задачи — подмена условия, а не «дороже»', () => {
-    // мутация «убрать topology-removed из breachSeverity» проходила 16/16:
-    // решение с выброшенной станцией стало бы переносимым в журнал
+    // the mutation "remove topology-removed from breachSeverity" used to survive:
+    // a solution with a station thrown out would become transferable to the journal
     const net = loaded();
     const cut: SandboxNet = { ...net, stations: [net.stations[0]!] };
     expect(breachSeverity(checkTaskBounds(TASK, cut, CONFIG).breaches)).toBe('changed-problem');
@@ -118,21 +118,21 @@ describe('замки на дыры, найденные ревью (мутаци�
   });
 
   it('приборов МЕНЬШЕ минимума — тоже вне диапазона (не только «больше максимума»)', () => {
-    // мутация «убрать st.servers < min» проходила 16/16
+    // the mutation "remove st.servers < min" used to survive
     const net = withStation(loaded(), 'S1', { servers: 0 });
     const r = checkTaskBounds(TASK, net, CONFIG);
     expect(r.breaches).toContainEqual({ kind: 'servers-out-of-range', station: 'S1', value: 0, min: 1, max: 4 });
   });
 
   it('буфер вне диапазона порождает нарушение — обе границы', () => {
-    // ветка buffer-out-of-range не порождалась НИ ОДНИМ тестом: обе половины
-    // проверки можно было удалить безнаказанно, а текст в describeBreaches был мёртв
+    // the buffer-out-of-range branch was not produced by ANY test: both halves
+    // of the check could be removed with impunity, and the text in describeBreaches was dead
     const over = withStation(loaded(), 'S2', { inputCap: 99 });
     const rOver = checkTaskBounds(TASK, over, CONFIG);
     expect(rOver.breaches).toContainEqual({ kind: 'buffer-out-of-range', station: 'S2', value: 99, min: 0, max: 10 });
     expect(rOver.summary).toMatch(/буфер на «S2»: 99 вне диапазона 0…10/);
 
-    // и нижняя граница: задача разрешает от 0, поставим −1
+    // and the lower bound: the task allows from 0, set −1
     const under = withStation(loaded(), 'S2', { inputCap: -1 });
     expect(checkTaskBounds(TASK, under, CONFIG).breaches
       .some((b) => b.kind === 'buffer-out-of-range')).toBe(true);
@@ -163,7 +163,7 @@ describe('сообщается ВСЁ, а не первое', () => {
 
 describe('граница бюджета', () => {
   it('ровно в бюджет — не нарушение, на копейку выше — нарушение', () => {
-    // S1=4 (400) + S2=1 (50) + буфер 10 (50) = 500 — ровно бюджет
+    // S1=4 (400) + S2=1 (50) + buffer 10 (50) = 500 — exactly the budget
     let net = withStation(loaded(), 'S1', { servers: 4 });
     net = withStation(net, 'S2', { servers: 1, inputCap: 10 });
     expect(taskSpend(TASK, net)).toBeCloseTo(500, 9);
@@ -190,8 +190,8 @@ describe('обратный перенос в задачу', () => {
   });
 
   it('перерасход бюджета переносу НЕ мешает: задача та же, решение просто дорогое', () => {
-    // это не поблажка: сдача считает стоимость сама и завалит по бюджету —
-    // блокировать перенос значило бы прятать провал вместо того, чтобы его показать
+    // this is not leniency: the submission computes the cost itself and fails on budget —
+    // blocking the transfer would hide the failure instead of showing it
     const net = withStation(loaded(), 'S1', { servers: 4 });
     const cfg = configFromNet(TASK, withStation(net, 'S2', { servers: 3, inputCap: 10 }));
     expect(cfg).not.toBeNull();
@@ -199,14 +199,14 @@ describe('обратный перенос в задачу', () => {
   });
 
   it('не выдумывает ключи для станций, у которых задача решения не спрашивала', () => {
-    // буфер решается только на S2 — в перенос S1 попасть не должен
+    // the buffer is decided only on S2 — S1 must not get into the transfer
     const cfg = configFromNet(TASK, withStation(loaded(), 'S2', { inputCap: 7 }));
     expect(cfg).not.toBeNull();
     expect(Object.keys(cfg!.buffer)).toEqual(['S2']);
   });
 
   it('🔴 буфер на станции, где задача его не решает, — подмена условия, а не молчаливый пропуск (ревью 17.09)', () => {
-    // раньше перенос шёл, а сдача считала бесконечную очередь там, где на схеме конечная
+    // previously the transfer went through while the submission assumed an infinite queue where the diagram has a finite one
     const net = withStation(loaded(), 'S1', { inputCap: 5 });
     expect(configFromNet(TASK, net)).toBeNull();
     expect(checkTaskBounds(TASK, net, CONFIG).breaches).toContainEqual({ kind: 'buffer-added', station: 'S1' });
@@ -220,7 +220,7 @@ describe('обратный перенос в задачу', () => {
 
 describe('пустой config не подменяет проверку', () => {
   it('checkTaskBounds судит по СЕТИ, а не по переданному config', () => {
-    // если бы проверка смотрела в config, с пустым она бы «не нашла» нарушений
+    // if the check looked into config, with an empty one it would "find no" breaches
     const net = withStation(loaded(), 'S1', { servers: 9 });
     expect(checkTaskBounds(TASK, net, EMPTY).withinTask).toBe(false);
   });

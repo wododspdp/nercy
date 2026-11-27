@@ -1,6 +1,6 @@
 /**
- * Вычислитель переменных — сквозные сцены на настоящей сети `SandboxNet`:
- * связи, единицы, пересчёт по графу, круги, три точки, «от чего зависит».
+ * The variable evaluator — end-to-end scenes on a real `SandboxNet`:
+ * links, units, recomputation along the graph, cycles, three points, "what it depends on".
  */
 import { describe, it, expect } from 'vitest';
 import type { SandboxNet } from '../sandbox.js';
@@ -18,7 +18,7 @@ import { instKey } from './graph.js';
 import { inferUnit } from './expr.js';
 import { triangularQuantile } from './montecarlo.js';
 
-/** Две станции подряд; пул: R1 умеет S1, R2 умеет S1 и S2. */
+/** Two stations in a row; pool: R1 has the skill for S1, R2 for S1 and S2. */
 function net(): SandboxNet {
   return {
     source: { lambda: 0.5, cv: 1 },
@@ -58,7 +58,7 @@ function values(inputs: Record<string, InputRecord>): LayerValues {
 }
 
 const BASE = {
-  'step_time@S1': num(30), // 30 мин = 0.5 ч
+  'step_time@S1': num(30), // 30 min = 0.5 h
   'step_time@S2': num(60),
   'rate@R1': num(100),
   'rate@R2': num(300),
@@ -76,7 +76,7 @@ function run(vars: VarDef[], inputs: Record<string, InputRecord>) {
 describe('формулы ходят по связям модели', () => {
   it('«время шага × исполнитель.ставка»: минуты в часы, среднее по исполнителям, системная переменная без префикса', () => {
     const { get } = run(VARS, BASE);
-    // S1: 0.5 ч × avg(100, 300) + 5 = 105; S2: 1 ч × 300 + 5 = 305
+    // S1: 0.5 h × avg(100, 300) + 5 = 105; S2: 1 h × 300 + 5 = 305
     expect(get('step_cost', 'S1')).toEqual({ ok: true, value: 105 });
     expect(get('step_cost', 'S2')).toEqual({ ok: true, value: 305 });
   });
@@ -92,10 +92,10 @@ describe('формулы ходят по связям модели', () => {
     const s1 = get('step_cost', 'S1');
     expect(s1.ok).toBe(false);
     if (!s1.ok) expect(s1.error.code).toBe('ambiguous-relation');
-    // подсказка называет существующие агрегаты (раньше — «max», который агрегатом не является: петля)
+    // the hint names existing aggregates (it used to say "max", which is not an aggregate: a loop)
     if (!s1.ok) expect(s1.error.message).toContain('sum(performer.rate)');
     if (!s1.ok) expect(s1.error.message).not.toMatch(/max/);
-    expect(get('step_cost', 'S2')).toEqual({ ok: true, value: 300 }); // один исполнитель — однозначно
+    expect(get('step_cost', 'S2')).toEqual({ ok: true, value: 300 }); // a single performer — unambiguous
   });
 
   it('нет значения на входе — ошибка течёт вниз, а не ноль', () => {
@@ -233,7 +233,7 @@ describe('аудит фазы 3: найденное и закреплённое'
     const inHours = [v({ id: 'step_time', unit: 'ч', scope: 'node', kind: 'input' }), ...VARS.slice(1, 4)];
     const after = run(inHours, { ...BASE, 'step_time@S2': rec });
     expect(after.get('step_cost', 'S2')).toEqual(before.get('step_cost', 'S2'));
-    // другое измерение — честная ошибка, а не число
+    // a different dimension is an honest error, not a number
     const wrong = run([v({ id: 'step_time', unit: 'деньги', scope: 'node', kind: 'input' }), ...VARS.slice(1, 3)], { 'step_time@S2': rec });
     const w = wrong.get('step_time', 'S2');
     expect(w.ok).toBe(false);
@@ -243,7 +243,7 @@ describe('аудит фазы 3: найденное и закреплённое'
   it('значение формулы показывается в единице паспорта, а не в канонической (мин, не ч)', () => {
     const vars = [...VARS.slice(0, 3), v({ id: 'double_time', unit: 'мин', scope: 'node', kind: 'formula', expr: 'step_time * 2' })];
     const { get } = run(vars, BASE);
-    expect(get('double_time', 'S1')).toEqual({ ok: true, value: 60 }); // 30 мин × 2
+    expect(get('double_time', 'S1')).toEqual({ ok: true, value: 60 }); // 30 min × 2
   });
 
   it('удалённый ввод — изменение: «только зависимые» не оставляют старое число', () => {
@@ -257,7 +257,7 @@ describe('аудит фазы 3: найденное и закреплённое'
   });
 
   it('поля чужого слоя вводами переменных не считаются; «решено» переживает разбор', () => {
-    // в чужом слое лежит ВАЛИДНАЯ строка ввода — отбросить её обязан именно фильтр по пространству
+    // a foreign layer holds a VALID input string — it is the filter by namespace that must drop it
     const vals = { ...values(BASE), [layerKey('sys', 'finance', 'S1')]: { step_time: encodeInput(num(999)) } };
     expect(inputsOf(vals, 'sys').get('step_time@S1')?.value).toEqual({ kind: 'number', value: 30 });
     expect(decodeInput(encodeInput({ ...num(1), decided: true }))?.decided).toBe(true);
@@ -368,11 +368,11 @@ describe('умолчания и жизненный цикл вводов (29.09,
     delete (base as Record<string, unknown>)['step_time@S2'];
     const withDefault = { ...base, 'step_time@@system': num(60), 'step_time@S2': num(30) };
     const a = run(VARS, withDefault);
-    expect(a.get('step_time', 'S1')).toEqual({ ok: true, value: 60 }); // по умолчанию
-    expect(a.get('step_time', 'S2')).toEqual({ ok: true, value: 30 }); // своё
+    expect(a.get('step_time', 'S1')).toEqual({ ok: true, value: 60 }); // the default
+    expect(a.get('step_time', 'S2')).toEqual({ ok: true, value: 30 }); // its own
     expect(isInherited(a.m, a.ins, 'step_time@S1')).toBe(true);
     expect(isInherited(a.m, a.ins, 'step_time@S2')).toBe(false);
-    // поменяли умолчание — «только зависимые» дают тот же ответ, что полный пересчёт
+    // the default changed — "dependents only" gives the same answer as a full recomputation
     const next = inputsOf(values({ ...withDefault, 'step_time@@system': num(120) }), 'sys');
     const ch = changedInputs(a.ins, next);
     const partial = computeAll(a.m, next, { prev: a.vals, changed: ch });
@@ -420,7 +420,7 @@ describe('умолчания и жизненный цикл вводов (29.09,
     const a = run(vars, { 'st@@system': num(1) });
     const sinkEdge = a.m.instances.find((k) => k.startsWith('tot@') && k.endsWith('>SINK'))!;
     const sink = displayOf(a.m, sinkEdge, a.vals);
-    expect(sink.ok).toBe(false); // у стока нет переменной узла
+    expect(sink.ok).toBe(false); // the sink has no node variable
     for (const d of [2, 0.5, 7]) {
       const next = inputsOf(values({ 'st@@system': num(d), 'st@S1': num(3) }), 'sys');
       const partial = computeAll(a.m, next, { prev: a.vals, changed: changedInputs(a.ins, next) });
@@ -440,7 +440,7 @@ describe('умолчания и жизненный цикл вводов (29.09,
     const { m, ins } = run(vars, { 'x@@system': range });
     const r = monteCarloFor(m, ins, 'pair@S1>S2', { n: 2000, seed: 9 });
     if ('code' in r) throw new Error(r.message);
-    expect(r.p50).toBeCloseTo(0, 12); // одно и то же значение у обоих концов — разность всегда 0
+    expect(r.p50).toBeCloseTo(0, 12); // the same value at both ends — the difference is always 0
     expect(r.p90).toBeCloseTo(0, 12);
   });
 
@@ -479,7 +479,7 @@ describe('решения владельца 30.09: голое число без�
   it('1) рост с процентами: x × (1 + p) при p = 20 % — это x × 1.2, без исключений', () => {
     expect(res('x * (1 + p)', 'ч')).toBeCloseTo(2.4, 9);
     expect(res('rate * x * (1 + p)', 'деньги')).toBeCloseTo(240, 9);
-    expect(res('1 - p', '%')).toBeCloseTo(0.8, 9); // хранится доля; показ «80 %» — дело экрана
+    expect(res('1 - p', '%')).toBeCloseTo(0.8, 9); // a fraction is stored; showing "80 %" is the screen's job
   });
 
   it('1) «20%» в формуле — просто число 0.2; «100 + 3%» = 100.03, не калькуляторные 103; остаток — только mod()', () => {
@@ -489,13 +489,13 @@ describe('решения владельца 30.09: голое число без�
     expect(typeof bad).toBe('object');
     if (typeof bad === 'object') expect(bad.message).toContain('mod(');
     expect(res('mod(7, 3)', 'доля')).toBeCloseTo(1, 9);
-    expect(res('mod(-7, 3)', 'доля')).toBeCloseTo(2, 9); // математический остаток, не «-1» как у % в JS
+    expect(res('mod(-7, 3)', 'доля')).toBeCloseTo(2, 9); // the mathematical remainder, not "-1" as with % in JS
   });
 
   it('2) очереди: c — в исполнителях, μ — шт/ч на исполнителя, λ/(c·μ) безразмерно само', () => {
     expect(res('lam / (c * mu)', 'доля')).toBeCloseTo(0.75, 9);
     expect(res('utilization(lam, mu, c)', 'доля')).toBeCloseTo(0.75, 9);
-    // серверы как «просто штуки» — проверка ловит: отношение не безразмерно
+    // servers as "just pieces" — the check catches it: the ratio is not dimensionless
     const wrongMu = [...ALL.filter((x) => x.id !== 'mu'), v({ id: 'mu', unit: 'шт/ч', scope: 'system', kind: 'input' })];
     const m = buildModel([...wrongMu, v({ id: 'f', unit: 'доля', scope: 'system', kind: 'formula', expr: 'lam / (c * mu)' })], net());
     expect(m.defErrors.get('f')?.code).toBe('unit-mismatch');
@@ -523,11 +523,11 @@ describe('решения владельца 30.09: голое число без�
       expect(bad.message).toContain('«5[деньги/ч]»');
       expect(bad.message).toContain('переменную');
     }
-    // число слева — подсказка тоже есть
+    // a number on the left — the hint is there too
     const left = res('5 + rate * 2', 'деньги/ч');
     expect(typeof left === 'object' && left.message).toContain('«5[деньги/ч]»');
     expect(res('rate * 2 + 5[деньги/ч]', 'деньги/ч')).toBeCloseTo(205, 9);
-    expect(res('rate * 2 + bonus', 'деньги/ч')).toBeCloseTo(205, 9); // предпочтительно: надбавка — переменная с источником
+    expect(res('rate * 2 + bonus', 'деньги/ч')).toBeCloseTo(205, 9); // preferred: the bonus is a variable with a source
   });
 
   it('голое число всегда безразмерное — везде, где рядом размерная величина, ошибка громкая', () => {
@@ -535,7 +535,7 @@ describe('решения владельца 30.09: голое число без�
       const r = res(f, 'мин');
       expect(typeof r, f).toBe('object');
     }
-    // а в умножении/делении/степени и среди безразмерных — просто число
+    // whereas in multiplication/division/power and among dimensionless values it is just a number
     expect(res('t * 2', 'мин')).toBeCloseTo(60, 9);
     expect(res('2 * 3', 'доля')).toBeCloseTo(6, 9);
     expect(res('t + 5[мин]', 'мин')).toBeCloseTo(35, 9);
@@ -569,7 +569,7 @@ describe('решения владельца 30.09: голое число без�
     for (const u of ['%/год', 'деньги*%', '1/%']) {
       const m = buildModel([v({ id: 'r', unit: u, scope: 'system', kind: 'input' })], net());
       expect(m.defErrors.get('r')?.code, u).toBe('parse');
-      // ставка — совет в ТОМ ЖЕ периоде; прочие составные — отдельная переменная-доля
+      // a rate — the advice is in THE SAME period; other compound units — a separate fraction variable
       expect(m.defErrors.get('r')?.message, u).toContain(u === '%/год' ? '«1/год»' : 'отдельную переменную');
     }
     const ok = buildModel([P], net());
@@ -586,7 +586,7 @@ describe('решения владельца 30.09: голое число без�
     expect(m2.defErrors.get('f')).toBeUndefined();
     const bad = res('erlang_c(lam / mu, 2)', 'доля');
     expect(typeof bad === 'object' && bad.code).toBe('unit-mismatch');
-    // c во времени — не исполнители, даже если a/c безразмерно
+    // c in time units is not performers, even if a/c is dimensionless
     const time = res('erlang_c(t, t)', 'доля');
     expect(typeof time === 'object' && time.message).toContain('аргумент 2');
   });
@@ -603,7 +603,7 @@ describe('решения владельца 30.09: голое число без�
       expect(typeof bad, f).toBe('object');
       if (typeof bad === 'object') {
         expect(bad.code, f).toBe('unit-mismatch');
-        expect(bad.message, f).toMatch(/«(0|7)\[мин\]»/); // единица соседа, не канон «ч»
+        expect(bad.message, f).toMatch(/«(0|7)\[мин\]»/); // the neighbour's unit, not the canonical hours
         expect(bad.message, f).toContain('» — время — у числа');
       }
     }
@@ -627,24 +627,24 @@ describe('решения владельца 30.09: голое число без�
       expect(typeof r, f).toBe('object');
       return typeof r === 'object' ? r.message : '';
     };
-    // вычитание — «(1 - 5%)», двойной минус — «(1 + 5%)»
+    // subtraction — "(1 - 5%)", a double minus — "(1 + 5%)"
     expect(msg('x - 5%', 'ч')).toContain('«x * (1 - 5%)»');
     expect(msg('x - -5%', 'ч')).toContain('«x * (1 + 5%)»');
     expect(msg('x + -5%', 'ч')).toContain('«x * (1 - 5%)»');
-    // единица подсказки — как у соседа: деньги/мес, мин (канон тихо ошибался в 730 и 60 раз)
+    // the hint's unit matches the neighbour's: money per month, minutes (the canonical unit was silently off by ×730 and ×60)
     const M = v({ id: 'm', unit: 'деньги/мес', scope: 'system', kind: 'input' });
     const mm = buildModel([M, v({ id: 'f', unit: 'деньги/мес', scope: 'system', kind: 'formula', expr: 'm + 100' })], net());
     expect(mm.defErrors.get('f')?.message).toContain('«100[деньги/мес]»');
     expect(msg('t + 5', 'мин')).toContain('«5[мин]»');
-    // сосед — сумма, тернарник, число с явной единицей: единица доходит до подсказки
+    // the neighbour is a sum, a ternary, a number with an explicit unit: the unit reaches the hint
     expect(msg('t + t + 5', 'мин')).toContain('«5[мин]»');
     expect(msg('(x > 0[ч] ? t : t) + 5', 'мин')).toContain('«5[мин]»');
     expect(msg('5[мин] + 3', 'мин')).toContain('«3[мин]»');
-    // «5% − x»: процент слева от минуса — не «прибавить/вычесть», а «множителем»
+    // "5% − x": a percent to the left of the minus is not "add/subtract" but "as a multiplier"
     const left = msg('5% - x', 'ч');
     expect(left).toContain('множителем');
     expect(left).not.toContain('(1 ');
-    // процент вне сложения: без «прибавить», без невалидного «5%[ч]»
+    // a percent outside addition: no "add", no invalid percent-with-unit literal
     for (const f of ['max(t, 5%)', 't > 5% ? 1 : 0', 'x == 5%', 'x > 0[ч] ? x : 5%']) {
       const m2 = msg(f, f.startsWith('max') || f.startsWith('x >') ? 'ч' : 'доля');
       expect(m2, f).toContain('множителем');
@@ -679,11 +679,11 @@ describe('решения владельца 30.09: голое число без�
 });
 
 /*
- * ТРЕТИЙ ЗАХОД РЕВЬЮ 30.09 — поведенческий замок на класс «подсказка ведёт к тихой ошибке».
- * Каждая строка: формула с ошибкой → подсказка (точный текст в «…») → ту же формулу
- * переписываем ДОСЛОВНО по подсказке → считаем → сверяем с числом, посчитанным вручную.
- * Проверка «текст содержит …» без подстановки пропускала ×60 / ×730 / ×12 — поэтому здесь
- * судья — значение после подстановки.
+ * A behavioural lock on the class "the hint leads to a silent error".
+ * Each row: a formula with an error → the hint (the exact text in «…») → the same formula
+ * rewritten VERBATIM per the hint → evaluate → compare with a number computed by hand.
+ * A "text contains …" check without substitution let ×60 / ×730 / ×12 through — so here
+ * the judge is the value after substitution.
  */
 describe('ревью 30.09, третий заход: подсказка, подставленная дословно, даёт верное число', () => {
   const T = v({ id: 't', unit: 'мин', scope: 'system', kind: 'input' });
@@ -710,9 +710,9 @@ describe('ревью 30.09, третий заход: подсказка, под�
     return typeof r === 'object' ? r.message : '';
   };
 
-  // [формула, единица формулы, текст в подсказке, формула после подсказки, ожидаемое число, t]
+  // [formula, formula unit, text in the hint, formula after the hint, expected number, t]
   const CASES: [string, string, string, string, number, number?][] = [
-    // п.1: единица соседа сквозь «*», «/», вызов (было «5[ч]» → 360 вместо 65)
+    // the neighbour's unit through "*", "/" and a call (an hours literal used to be suggested → 360 instead of 65)
     ['t * 2 + 5', 'мин', '«5[мин]»', 't * 2 + 5[мин]', 65],
     ['2 * t + 5', 'мин', '«5[мин]»', '2 * t + 5[мин]', 65],
     ['t / 2 + 5', 'мин', '«5[мин]»', 't / 2 + 5[мин]', 20],
@@ -722,24 +722,24 @@ describe('ревью 30.09, третий заход: подсказка, под�
     ['ok > 0 ? t * 2 : 5', 'мин', '«5[мин]»', 'ok > 0 ? t * 2 : 5[мин]', 60],
     ['m * 1.2 + 100', 'деньги/мес', '«100[деньги/мес]»', 'm * 1.2 + 100[деньги/мес]', 1300],
     ['t ^ 2 + 5', 'мин^2', '«5[(мин)^2]»', 't ^ 2 + 5[(мин)^2]', 905],
-    // константа-выражение без единицы — тоже с подсказкой
+    // a constant expression without a unit gets a hint too
     ['t + 2 * 5', 'мин', '«2 * 5 * 1[мин]»', 't + 2 * 5 * 1[мин]', 40],
     ['t - (5 + 2)', 'мин', '«(5 + 2) * 1[мин]»', 't - (5 + 2) * 1[мин]', 23],
-    // п.2: округление — в единице АРГУМЕНТА, с самим аргументом и числом знаков (было 0 вместо 20)
+    // rounding — in the ARGUMENT's unit, with the argument itself and the number of digits (it used to give 0 instead of 20)
     ['round(t)', 'мин', '«round(t / 1[мин]) * 1[мин]»', 'round(t / 1[мин]) * 1[мин]', 20, 20],
     ['round(m)', 'деньги/мес', '«round(m / 1[деньги/мес]) * 1[деньги/мес]»', 'round(m / 1[деньги/мес]) * 1[деньги/мес]', 1000],
     ['ceil(m)', 'деньги/мес', '«ceil(m / 1[деньги/мес]) * 1[деньги/мес]»', 'ceil(m / 1[деньги/мес]) * 1[деньги/мес]', 1000],
     ['floor(lm)', 'шт/мес', '«floor(lm / 1[шт/мес]) * 1[шт/мес]»', 'floor(lm / 1[шт/мес]) * 1[шт/мес]', 1000],
     ['round(t, 1)', 'мин', '«round(t / 1[мин], 1) * 1[мин]»', 'round(t / 1[мин], 1) * 1[мин]', 20.3, 20.25],
     ['round(x)', 'ч', '«round(x / 1[ч]) * 1[ч]»', 'round(x / 1[ч]) * 1[ч]', 2],
-    // погрешность пересчёта через канон не решает край: 15.5 мин → 15.499999999999998, 31 мин → 30.999999999999996
+    // conversion error through the canonical unit must not decide the edge: 15.5 min → 15.499999999999998, 31 min → 30.999999999999996
     ['round(t)', 'мин', '«round(t / 1[мин]) * 1[мин]»', 'round(t / 1[мин]) * 1[мин]', 16, 15.5],
     ['floor(t)', 'мин', '«floor(t / 1[мин]) * 1[мин]»', 'floor(t / 1[мин]) * 1[мин]', 31, 31],
     ['ceil(t)', 'мин', '«ceil(t / 1[мин]) * 1[мин]»', 'ceil(t / 1[мин]) * 1[мин]', 125, 125], // 125.00000000000001
-    // п.3: процент рядом со ставкой в сравнении/max — не «множителем от соседа», а величина ставки
+    // a percent next to a rate in a comparison/max is not "a multiplier of the neighbour" but a rate value
     ['max(g, 5%)', '1/год', '«0.05[1/год]»', 'max(g, 0.05[1/год])', 0.05],
     ['g > 5% ? 1 : 0', 'доля', '«0.05[1/год]»', 'g > 0.05[1/год] ? 1 : 0', 0],
-    // ставка ± процент: оба смысла названы, «пункты» дают пункты
+    // rate ± percent: both meanings are named, "points" give points
     ['g + 2%', '1/год', '«0.02[1/год]»', 'g + 0.02[1/год]', 0.05],
     ['g + 2%', '1/год', '«g * (1 + 2%)»', 'g * (1 + 2%)', 0.0306],
   ];
@@ -754,7 +754,7 @@ describe('ревью 30.09, третий заход: подсказка, под�
   it('max(g, 5%): старая подсказка «g * 5%» больше не выдаётся (она молча теряла «пол» ставки)', () => {
     const m2 = msg('max(g, 5%)', '1/год');
     expect(m2).not.toContain('«g * 5%»');
-    expect(m2).toContain('«<база> * 5%»'); // заглушка <база> не разбирается — скопировать молча нельзя
+    expect(m2).toContain('«<база> * 5%»'); // the base placeholder does not parse — it cannot be copied blindly
     expect(typeof res('max(g, <база> * 5%)', '1/год')).toBe('object');
   });
 
@@ -780,7 +780,7 @@ describe('ревью 30.09, третий заход: подсказка, под�
     const r = msg('round(hm * t)', 'деньги');
     expect(r).not.toMatch(/\)·\(/);
     expect(r).toContain('раздели на единицу');
-    expect(res('hm * t + 5[деньги]', 'деньги')).toBeCloseTo(30, 9); // человек пишет свою единицу — число верное
+    expect(res('hm * t + 5[деньги]', 'деньги')).toBeCloseTo(30, 9); // the person writes their own unit — the number is correct
   });
 
   it('свежая проверка 55176ae: процент в max/сравнении у НЕ ставки — без «0.05[ед]» (пол в 5 копеек / 3 секунды)', () => {
@@ -799,14 +799,14 @@ describe('ревью 30.09, третий заход: подсказка, под�
     expect(b('round(big)', 1234567890123.4)).toBe(1234567890123);
     expect(b('floor(big)', 123456789012.9)).toBe(123456789012);
     expect(b('round(big, 2)', 12345678901.235)).toBeCloseTo(12345678901.24, 6);
-    // хвост пересчёта не доживает до вычитания: 999.9999999999999 − 1000 не даёт −1 у floor
+    // the conversion tail does not survive until the subtraction: 999.9999999999999 − 1000 does not give −1 under floor
     expect(b('floor(lm / 1[шт/мес] - 1000)', 0)).toBe(0);
     expect(b('floor(t / 1[мин] - 31)', 0)).toBe(0);
-    // хвост рождается и в умножении: 123 / 60 × 60 = 122.99999999999999
+    // a tail also arises in multiplication: 123 / 60 × 60 = 122.99999999999999
     expect(b('floor(big / 60 * 60)', 123)).toBe(123);
-    // и внутри round: 1.005 × 100 = 100.49999999999999
+    // and inside round: 1.005 × 100 = 100.49999999999999
     expect(b('round(big, 2)', 1.005)).toBe(1.01);
-    // хвосты «+» и «−» (свежая проверка df413ee)
+    // tails of "+" and "−"
     expect(b('floor(big + 0.2 + 0.1)', 0.7)).toBe(1);
     expect(b('floor(big - 0.35)', 4.35)).toBe(4);
     expect(b('ceil(big - 0.35)', 4.35)).toBe(4);
@@ -817,7 +817,7 @@ describe('ревью 30.09, третий заход: подсказка, под�
     for (const d of [3, 7, 12, 13, 60, 365, 730]) {
       const mf = buildModel([...ALL, v({ id: 'f', unit: 'доля', scope: 'system', kind: 'formula', expr: `floor(big / ${d} * ${d})` })], net());
       const mc = buildModel([...ALL, v({ id: 'f', unit: 'доля', scope: 'system', kind: 'formula', expr: `ceil(big / ${d} * ${d})` })], net());
-      // малые k — хвост у малых чисел (абсолютная часть допуска), 1e6+ — у больших (относительная)
+      // small k — the tail of small numbers (absolute part of the tolerance), 1e6+ — of large ones (relative part)
       for (const k of [...Array.from({ length: 100 }, (_, i) => i + 1), ...Array.from({ length: 30 }, (_, i) => 1000000 + i)]) {
         const ins = inputsOf(values({ ...base, 't@@system': num(31), 'big@@system': num(k) }), 'sys');
         for (const [name, m] of [['floor', mf], ['ceil', mc]] as const) {
@@ -858,7 +858,7 @@ describe('ревью 30.09, третий заход: подсказка, под�
     const e = buildModel([v({ id: 'r', unit: '%/мес', scope: 'system', kind: 'input' })], net()).defErrors.get('r');
     expect(e?.message).toContain('«1/мес»');
     expect(e?.message).not.toContain('1/год');
-    // 5 %/мес → 0.05 в 1/мес = 0.6 в 1/год
+    // 5 % per month → 0.05 in 1/month = 0.6 in 1/year
     const r = run([v({ id: 'r', unit: '1/мес', scope: 'system', kind: 'input' }), v({ id: 'y', unit: '1/год', scope: 'system', kind: 'formula', expr: 'r' })], { 'r@@system': num(0.05) }).get('y', '@system');
     expect(r.ok && Math.abs(r.value - 0.6) < 1e-9).toBe(true);
   });
@@ -869,12 +869,12 @@ describe('ревью 30.09, третий заход: подсказка, под�
       expect(typeof r === 'object' && r.code, f).toBe('parse');
       expect(typeof r === 'object' && r.message, f).toContain('через точку');
     }
-    expect(res('max(ok, 1, 5)', 'доля')).toBeCloseTo(5, 9); // запятая с пробелом — аргументы, как было
+    expect(res('max(ok, 1, 5)', 'доля')).toBeCloseTo(5, 9); // a comma with a space separates arguments, as before
   });
 
   it('п.6–8: подсказки не ведут в новую ошибку — агрегаты названы верно, пример связи существует', () => {
     expect(msg('sum(t * 2)', 'мин')).not.toContain('worker');
-    expect(msg('sum(t * 2)', 'мин')).not.toContain('performer.rate'); // в области system такой связи нет
+    expect(msg('sum(t * 2)', 'мин')).not.toContain('performer.rate'); // there is no such link in the system scope
     expect(msg('sum(t * 2)', 'мин')).toContain('связь.переменная');
   });
 
@@ -896,17 +896,17 @@ describe('ревью 30.09, третий заход: подсказка, под�
 });
 
 /*
- * РЕШЕНИЯ ВЛАДЕЛЬЦА 30.09 (после третьего захода): объявленная точность, «доля ± %», 15 цифр,
- * «1,5». Судья — число после вычисления, не текст.
+ * Declared precision, "fraction ± %", 15 digits, the decimal comma ("1,5").
+ * The judge is the number after evaluation, not the text.
  */
 describe('решения 30.09: точность, «доля ± %», 15 цифр, «1,5»', () => {
   const A = v({ id: 'a', unit: 'деньги', scope: 'system', kind: 'input' });
   const B = v({ id: 'b', unit: 'деньги', scope: 'system', kind: 'input' });
   const C = v({ id: 'c', unit: 'деньги', scope: 'system', kind: 'input' });
-  const W = v({ id: 'w', unit: 'доля', scope: 'system', kind: 'input', precision: 0.1 }); // «вес до 0.1»
+  const W = v({ id: 'w', unit: 'доля', scope: 'system', kind: 'input', precision: 0.1 }); // "weight to 0.1"
   const P = v({ id: 'p', unit: '%', scope: 'system', kind: 'input' });
   const T = v({ id: 't', unit: 'мин', scope: 'system', kind: 'input' });
-  const D = v({ id: 'd', unit: 'деньги', scope: 'system', kind: 'input', precision: 0.01 }); // объявлено явно
+  const D = v({ id: 'd', unit: 'деньги', scope: 'system', kind: 'input', precision: 0.01 }); // declared explicitly
   const Q = v({ id: 'q', unit: 'шт', scope: 'system', kind: 'input' });
   const ALL = [A, B, C, W, P, T, D, Q];
   const base = { 'd@@system': num(1), 'q@@system': num(3), 'a@@system': num(449.06), 'b@@system': num(5901.39), 'c@@system': num(6314.45), 'w@@system': num(2.3), 'p@@system': num(0.2), 't@@system': num(30) };
@@ -924,7 +924,7 @@ describe('решения 30.09: точность, «доля ± %», 15 цифр
   };
 
   it('пример владельца: ceil(449.06 + 5901.39 − 6314.45) = 36 (в памяти 36.00000000000091)', () => {
-    expect(449.06 + 5901.39 - 6314.45).not.toBe(36); // хвост действительно есть
+    expect(449.06 + 5901.39 - 6314.45).not.toBe(36); // the tail really is there
     expect(res('ceil(449.06 + 5901.39 - 6314.45)', 'доля')).toBe(36);
     expect(res('floor(449.06 + 5901.39 - 6314.45)', 'доля')).toBe(36);
     expect(res('round(449.06 + 5901.39 - 6314.45)', 'доля')).toBe(36);
@@ -936,22 +936,22 @@ describe('решения 30.09: точность, «доля ± %», 15 цифр
   });
 
   it('округление итога до 50 и вес вверх до целого — на объявленной точности', () => {
-    // 36.00000000000091 / 50 → 0.72 ровно → ceil 1 → 50; без хвоста было бы то же, проверяем «ровно 50»
+    // 36.00000000000091 / 50 → exactly 0.72 → ceil 1 → 50; without the tail it would be the same, we check "exactly 50"
     expect(res('ceil((a + b - c) / 50[деньги]) * 50[деньги]', 'деньги')).toBe(50);
-    // вес 2.3 (точность 0.1): 2.3 / 0.1 = 22.999999999999996 → ceil 23, а не 24
+    // weight 2.3 (precision 0.1): 2.3 / 0.1 = 22.999999999999996 → ceil 23, not 24
     expect(2.3 / 0.1).not.toBe(23);
     expect(res('ceil(w / 0.1)', 'доля')).toBe(23);
   });
 
   it('ввод приводится к ОБЪЯВЛЕННОЙ точности: 36.004 ₾ → 36; вес 2.36 → 2.4; умолчание единицы ввод не трогает', () => {
     expect(res('d', 'деньги', { 'd@@system': num(36.004) })).toBe(36);
-    // умолчание «деньги — до сотых» ВВОД не трогает: 0.0045 ₾ за штуку не обнуляется (вопрос 28)
+    // the default "money to hundredths" does not touch INPUT: a price of 0.0045 per piece is not zeroed
     const mIn = buildModel(ALL, net());
     const inVal = displayOf(mIn, 'a@@system', computeAll(mIn, inputsOf(values({ ...base, 'a@@system': num(0.0045) }), 'sys')));
     expect(inVal.ok && inVal.value).toBe(0.0045);
     expect(res('a * q / 1[шт]', 'деньги', { 'a@@system': num(0.0045), 'q@@system': num(100000) })).toBeCloseTo(450, 9);
     expect(res('w', 'доля', { 'w@@system': num(2.36) })).toBeCloseTo(2.4, 12);
-    expect(res('t', 'мин', { 't@@system': num(30.123456) })).toBeCloseTo(30.123456, 9); // у минут точности нет — не трогаем
+    expect(res('t', 'мин', { 't@@system': num(30.123456) })).toBeCloseTo(30.123456, 9); // minutes have no precision — left untouched
   });
 
   it('ввод на сетке ровно: 0.35004 ₾ → 0.35 (не 0.35000000000000003); −0.001 ₾ → 0, не −0', () => {
@@ -978,64 +978,64 @@ describe('решения 30.09: точность, «доля ± %», 15 цифр
     const m = buildModel([...ALL, X], net());
     const old: InputRecord = { value: { kind: 'number', value: 3 }, sources: [{ kind: 'interview' }], unit: 'мин' };
     const r = displayOf(m, 'x@@system', computeAll(m, inputsOf(values({ ...base, 'x@@system': old }), 'sys')));
-    expect(r.ok && r.value * 60).toBeCloseTo(3, 9); // 3 мин, а не 6 (0.05 ч → 0.1 ч)
+    expect(r.ok && r.value * 60).toBeCloseTo(3, 9); // 3 min, not 6 (0.05 h → 0.1 h)
     const rng: InputRecord = { value: { kind: 'range', range: { best: 1.996, typical: 2.004, worst: 2.004 } }, sources: [{ kind: 'interview' }] };
     const mR = buildModel(ALL, net());
     const rv = displayOf(mR, 'd@@system', computeAll(mR, inputsOf(values({ ...base, 'd@@system': rng }), 'sys')));
-    expect(rv.ok && rv.value).toBe(2.004); // точка = тому, что разыгрывает Монте-Карло
+    expect(rv.ok && rv.value).toBe(2.004); // the point = what Monte Carlo draws
   });
 
   it('независимое ревью eeb4dc7: крупные суммы с сокращением, цепочка через количество, деление не подменяет', () => {
-    // 1e7–1e8: 15525975.82 + 14626556.63 − 30152496.45 = 36.00 ровно, в памяти 36.00000000372529
+    // 1e7–1e8: 15525975.82 + 14626556.63 − 30152496.45 = exactly 36.00, in memory 36.00000000372529
     const big = { 'a@@system': num(15525975.82), 'b@@system': num(14626556.63), 'c@@system': num(30152496.45) };
     expect(15525975.82 + 14626556.63 - 30152496.45).not.toBe(36);
     expect(res('ceil((a + b - c) / 1[деньги])', 'доля', big)).toBe(36);
     expect(res('floor((c - a - b) / 1[деньги])', 'доля', big)).toBe(-36);
-    // 1e8: хвост 1.49e-8 больше миллионной доли цента — держит только шум слагаемых
+    // 1e8: the tail 1.49e-8 exceeds a millionth of a cent — only the noise of the terms bounds it
     const bigger = { 'a@@system': num(40878152.84), 'b@@system': num(54425287.24), 'c@@system': num(95303404.08) };
     expect(40878152.84 + 54425287.24 - 95303404.08 - 36).toBeGreaterThan(1e-8);
     expect(res('ceil((a + b - c) / 1[деньги])', 'доля', bigger)).toBe(36);
-    // только «+»: 40878152.84 + 54425287.24 + (−95303404.08); только «−»: 90349268.91 − 20397543.9 − 69951689.01
+    // "+" only: 40878152.84 + 54425287.24 + (−95303404.08); "−" only: 90349268.91 − 20397543.9 − 69951689.01
     expect(res('ceil((a + b + c) / 1[деньги])', 'доля', { ...bigger, 'c@@system': num(-95303404.08) })).toBe(36);
     expect(res('floor((a - b - c) / 1[деньги])', 'доля', { 'a@@system': num(90349268.91), 'b@@system': num(20397543.9), 'c@@system': num(69951689.01) })).toBe(36);
-    // сокращение через «+»: 16412.83 + (−16376.83) = 36.00000000000182
+    // cancellation through "+": 16412.83 + (−16376.83) = 36.00000000000182
     expect(res('ceil((a + b) / 1[деньги])', 'доля', { 'a@@system': num(16412.83), 'b@@system': num(-16376.83) })).toBe(36);
-    // минуты с объявленной точностью (канон — часы): 80041 + 77762 − 157798 = 5 мин, в памяти 5.000000000009095
+    // minutes with declared precision (canonical unit is hours): 80041 + 77762 − 157798 = 5 min, in memory 5.000000000009095
     const M1 = v({ id: 'm1', unit: 'мин', scope: 'system', kind: 'input', precision: 1 });
     const M2 = v({ id: 'm2', unit: 'мин', scope: 'system', kind: 'input', precision: 1 });
     const M3 = v({ id: 'm3', unit: 'мин', scope: 'system', kind: 'input', precision: 1 });
     const mm = buildModel([...ALL, M1, M2, M3, v({ id: 'f', unit: 'доля', scope: 'system', kind: 'formula', expr: 'ceil((m1 + m2 - m3) / 1[мин])' })], net());
     const rr = displayOf(mm, 'f@@system', computeAll(mm, inputsOf(values({ ...base, 'm1@@system': num(80041), 'm2@@system': num(77762), 'm3@@system': num(157798) }), 'sys')));
     expect(rr.ok && rr.value).toBe(5);
-    // (1224.81 + 2888.46 − 3954.27) · 3 = 477 ровно; количество — переменная без объявленной точности
+    // (1224.81 + 2888.46 − 3954.27) · 3 = exactly 477; the quantity is a variable without declared precision
     expect(res('ceil((a + b - c) * q / 1[деньги] / 1[шт])', 'доля', { 'a@@system': num(1224.81), 'b@@system': num(2888.46), 'c@@system': num(3954.27) })).toBe(477);
-    // деление на большое: у денег 1e-9 ₾ меньше миллионной доли точности — это 0.00 по объявленной
-    // точности (решение 30.09); при точности, объявленной мельче, — честное число
+    // division by a large number: for money 1e-9 is below a millionth of the precision — that is 0.00 at the declared
+    // precision; with a finer declared precision it is an honest number
     expect(res('ceil(a * 1.00000001 / 1[деньги])', 'доля', { 'a@@system': num(5) })).toBe(6);
   });
 
   it('ревью ff6ab64: цепочка через формулу, sum по связи, секунды, ₾/мес, множитель 1000 и 766', () => {
-    // формула-итог, потом округление: 5558.64 + 9650.67 − 14624.31 = 585.00
+    // a formula total, then rounding: 5558.64 + 9650.67 − 14624.31 = 585.00
     const NET = v({ id: 'net', unit: 'деньги', scope: 'system', kind: 'formula', expr: 'a + b - c' });
     const m1 = buildModel([...ALL, NET, v({ id: 'f', unit: 'доля', scope: 'system', kind: 'formula', expr: 'ceil(net / 1[деньги])' })], net());
     const r1 = displayOf(m1, 'f@@system', computeAll(m1, inputsOf(values({ ...base, 'a@@system': num(5558.64), 'b@@system': num(9650.67), 'c@@system': num(14624.31) }), 'sys')));
     expect(r1.ok && r1.value).toBe(585);
-    // sum по связи: 16412.83 + (−16376.83) на двух узлах = 36.00
+    // sum over a link: 16412.83 + (−16376.83) on two nodes = 36.00
     const X = v({ id: 'x', unit: 'деньги', scope: 'node', kind: 'input' });
     const m2 = buildModel([...ALL, X, v({ id: 'f', unit: 'доля', scope: 'system', kind: 'formula', expr: 'ceil(sum(nodes.x) / 1[деньги])' })], net());
     const r2 = displayOf(m2, 'f@@system', computeAll(m2, inputsOf(values({ ...base, 'x@S1': num(16412.83), 'x@S2': num(-16376.83) }), 'sys')));
     expect(r2.ok && r2.value).toBe(36);
-    // секунды с точностью 1: 35589 + 43708 − 79285 = 12 с
+    // seconds with precision 1: 35589 + 43708 − 79285 = 12 s
     const secs = ['s1', 's2', 's3'].map((id) => v({ id, unit: 'с', scope: 'system', kind: 'input', precision: 1 }));
     const m3 = buildModel([...ALL, ...secs, v({ id: 'f', unit: 'доля', scope: 'system', kind: 'formula', expr: 'ceil((s1 + s2 - s3) / 1[с])' })], net());
     const r3 = displayOf(m3, 'f@@system', computeAll(m3, inputsOf(values({ ...base, 's1@@system': num(35589), 's2@@system': num(43708), 's3@@system': num(79285) }), 'sys')));
     expect(r3.ok && r3.value).toBe(12);
-    // ₾/мес с точностью 0.01: 1389.45 + 2354.03 − 3869.48 = −126.00
+    // money per month with precision 0.01: 1389.45 + 2354.03 − 3869.48 = −126.00
     const mons = ['k1', 'k2', 'k3'].map((id) => v({ id, unit: 'деньги/мес', scope: 'system', kind: 'input', precision: 0.01 }));
     const m4 = buildModel([...ALL, ...mons, v({ id: 'f', unit: 'доля', scope: 'system', kind: 'formula', expr: 'ceil((k1 + k2 - k3) / 1[деньги/мес])' })], net());
     const r4 = displayOf(m4, 'f@@system', computeAll(m4, inputsOf(values({ ...base, 'k1@@system': num(1389.45), 'k2@@system': num(2354.03), 'k3@@system': num(3869.48) }), 'sys')));
     expect(r4.ok && r4.value).toBe(-126);
-    // множитель после сокращения: (16.17 − 16.89) · 1000 = −720; (9447.59 + 5323.88 − 14538.47) · 766 = 178478
+    // a multiplier after cancellation: (16.17 − 16.89) · 1000 = −720; (9447.59 + 5323.88 − 14538.47) · 766 = 178478
     expect(res('ceil((a - b) * 1000 / 1[деньги])', 'доля', { 'a@@system': num(16.17), 'b@@system': num(16.89) })).toBe(-720);
     expect(res('ceil((a + b - c) * q / 1[деньги] / 1[шт])', 'доля', { 'a@@system': num(9447.59), 'b@@system': num(5323.88), 'c@@system': num(14538.47), 'q@@system': num(766) })).toBe(178478);
   });
@@ -1048,13 +1048,13 @@ describe('решения 30.09: точность, «доля ± %», 15 цифр
   });
 
   it('хвост дальше миллионной доли шага не притягивается: неверно выведенная точность не подменяет число', () => {
-    // 36.004 — литерал с точностью 0.001: ceil даёт 37, а не 36
+    // 36.004 is a literal with precision 0.001: ceil gives 37, not 36
     expect(res('ceil(36.004)', 'доля')).toBe(37);
     expect(res('ceil(a / 1[деньги] + 0.004)', 'доля')).toBe(450);
   });
 
   it('точность проходит сквозь abs/max/«? :»/«*»/целую степень и запись литерала с экспонентой', () => {
-    // c − a − b = −36.00000000000091: floor дал бы −37
+    // c − a − b = −36.00000000000091: floor would give −37
     expect(res('floor((c - a - b) / 1[деньги])', 'доля')).toBe(-36);
     expect(res('ceil(abs(c - a - b) / 1[деньги])', 'доля')).toBe(36);
     expect(res('floor(max(c - a - b, -100[деньги]) / 1[деньги])', 'доля')).toBe(-36);
@@ -1069,11 +1069,11 @@ describe('решения 30.09: точность, «доля ± %», 15 цифр
     const m = buildModel([...ALL, v({ id: 'f', unit: 'доля', scope: 'system', kind: 'formula', expr: 'ceil((a + b - c) / 1[деньги])' })], net());
     const vals = computeAll(m, inputsOf(values(base), 'sys'), { overrides: new Map([['a@@system', 449.0634]]) });
     const r = displayOf(m, 'f@@system', vals);
-    expect(r.ok && r.value).toBe(37); // 36.0034 → ceil 37; «приведение» к сотым дало бы 36
-    // и близко к сетке, но не хвост: 36.0005 (полшага сотых) — тоже не приводится
+    expect(r.ok && r.value).toBe(37); // 36.0034 → ceil 37; "snapping" to hundredths would give 36
+    // and close to the grid but not a tail: 36.0005 (half a hundredth step) is not snapped either
     const near = displayOf(m, 'f@@system', computeAll(m, inputsOf(values(base), 'sys'), { overrides: new Map([['a@@system', 449.0605]]) }));
     expect(near.ok && near.value).toBe(37);
-    // десятитысячная от цента — всё ещё честное значение выборки, не шум слагаемых (~4e-10)
+    // a ten-thousandth of a cent is still an honest sample value, not the noise of the terms (~4e-10)
     const nearer = displayOf(m, 'f@@system', computeAll(m, inputsOf(values(base), 'sys'), { overrides: new Map([['a@@system', 449.0601]]) }));
     expect(nearer.ok && nearer.value).toBe(37);
   });
@@ -1094,9 +1094,9 @@ describe('решения 30.09: точность, «доля ± %», 15 цифр
     expect(m2).toContain('«p * (1 - 5%)»');
     expect(msg('p + -5%', '%')).toContain('«p - 5[п.п.]»');
     expect(msg('5% - p', '%')).toContain('«5[п.п.] - p»');
-    // процент-константа любой формы: сумма процентов, процент со множителем
+    // a percent constant of any form: a sum of percents, a percent with a multiplier
     for (const f of ['5% + 3% + p', 'p + 0.5 * 5%', 'p + 5% * 2']) expect(typeof res(f, '%'), f).toBe('object');
-    // множитель и числа — законно, как было
+    // a multiplier and numbers — legitimate, as before
     expect(res('1 + 5%', 'доля')).toBeCloseTo(1.05, 12);
     expect(res('100 + 3%', 'доля')).toBeCloseTo(100.03, 12);
     expect(res('t * (1 + 5%)', 'мин')).toBeCloseTo(31.5, 12);
@@ -1105,12 +1105,12 @@ describe('решения 30.09: точность, «доля ± %», 15 цифр
   it('больше 15 значащих цифр в формуле — громкая ошибка; 15 и меньше — законно', () => {
     const bad = res('1234567890.1234567 * 1', 'доля');
     expect(typeof bad === 'object' && bad.message).toContain('15 значащих цифр');
-    expect(res('12345678901.2345', 'доля')).toBe(12345678901.2345); // 15 цифр
-    expect(typeof res('1234567890.123456', 'доля')).toBe('object'); // 16 цифр — уже ошибка
-    expect(res('0.000000000000000123', 'доля')).toBe(1.23e-16); // ведущие нули не значащие
-    expect(res('1000000000000000000', 'доля')).toBe(1e18); // хвостовые нули целого не значащие
-    expect(res('1.000000000000000', 'доля')).toBe(1); // и нули дроби: хранится точно
-    expect(typeof res('0.1e-400', 'доля')).toBe('object'); // исчезающе малое — громко, как и 1e400
+    expect(res('12345678901.2345', 'доля')).toBe(12345678901.2345); // 15 digits
+    expect(typeof res('1234567890.123456', 'доля')).toBe('object'); // 16 digits — already an error
+    expect(res('0.000000000000000123', 'доля')).toBe(1.23e-16); // leading zeros are not significant
+    expect(res('1000000000000000000', 'доля')).toBe(1e18); // trailing zeros of an integer are not significant
+    expect(res('1.000000000000000', 'доля')).toBe(1); // and zeros of the fraction: stored exactly
+    expect(typeof res('0.1e-400', 'доля')).toBe('object'); // vanishingly small — loud, like 1e400
   });
 
   it('«max(1,5)» — громкая ошибка, в подсказке оба прочтения', () => {

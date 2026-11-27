@@ -1,4 +1,4 @@
-/** UX-аудит 07.11: Проектировщик не показывает учебные цены тренажёра как деньги бизнеса («$26,54» без единой цены). */
+/** The Designer does not show the trainer's teaching prices as business money ("$26.54" without a single price set). */
 import { describe, it, expect } from 'vitest';
 import { pricesSet, financeSummary, financeZone } from './finance.js';
 import { buildLayerInput } from './view.js';

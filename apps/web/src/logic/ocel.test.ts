@@ -1,8 +1,8 @@
-/** Фаза 7: OCEL 2.0 — DoD на синтетической фикстуре (данные sales-team case ночью не трогались). */
+/** OCEL 2.0 — acceptance checks on a synthetic fixture. */
 import { describe, it, expect } from 'vitest';
 import { parseOcel, parseOcelReport, exportOcel, rollup, twoLevelZones, routesOf, objAttr, isIsoTime, ms, actorValue, type Ocel } from './ocel.js';
 
-/** Две консоли, пять сделок; у D5 ТНВТ не известен. */
+/** Two consolidations, five deals; the lead-time attribute of D5 is unknown. */
 const fixture: Ocel = {
   objectTypes: [
     { name: 'консоль', attributes: [], flow: 'work' },
@@ -18,7 +18,7 @@ const fixture: Ocel = {
     { id: 'C2', type: 'консоль', attributes: [], relationships: [] },
     { id: 'D1', type: 'сделка', attributes: [{ name: 'ТНВТ', value: 40, time: '2026-09-01T00:00:00Z' }, { name: 'ТНВТ', value: 45, time: '2026-09-02T00:00:00Z' }], relationships: [] },
     { id: 'D2', type: 'сделка', attributes: [{ name: 'ТНВТ', value: 50 }], relationships: [] },
-    // связь «со стороны сделки»: сделка → консоль
+    // a relationship "from the deal side": deal → consolidation
     { id: 'D3', type: 'сделка', attributes: [{ name: 'ТНВТ', value: 30 }], relationships: [{ objectId: 'C2', qualifier: 'в консоли' }] },
     { id: 'D4', type: 'сделка', attributes: [{ name: 'ТНВТ', value: 35 }], relationships: [{ objectId: 'C2', qualifier: 'в консоли' }] },
     { id: 'D5', type: 'сделка', attributes: [], relationships: [] },
@@ -57,7 +57,7 @@ describe('Ф7: OCEL 2.0', () => {
 
   it('DoD: «ТНВТ консоли = Σ ТНВТ сделок» = ручной подсчёт; последнее значение атрибута по времени; связь с обеих сторон', () => {
     const rows = rollup(fixture, { parent: 'консоль', child: 'сделка', attr: 'ТНВТ', agg: 'sum' });
-    // руками: C1 = D1 (последнее 45) + D2 (50) = 95; C2 = D3 30 + D4 35 = 65
+    // by hand: C1 = D1 (latest 45) + D2 (50) = 95; C2 = D3 30 + D4 35 = 65
     expect(rows).toEqual([
       { parentId: 'C1', value: 95, children: ['D1', 'D2'], missing: [] },
       { parentId: 'C2', value: 65, children: ['D3', 'D4'], missing: [] },
@@ -75,7 +75,7 @@ describe('Ф7: OCEL 2.0', () => {
 
   it('DoD: порог консоли краснеет независимо от порогов сделок', () => {
     const z = twoLevelZones(fixture, { parent: 'консоль', child: 'сделка', attr: 'ТНВТ', agg: 'sum' }, { max: 60 }, { max: 90 });
-    // все сделки ≤ 60 — в норме; C1 = 95 > 90 — красная; C2 = 65 — норма; D5 без данных — неизвестно
+    // all deals ≤ 60 — ok; C1 = 95 > 90 — red; C2 = 65 — ok; D5 has no data — unknown
     expect(z.children).toEqual({ D1: 'ok', D2: 'ok', D3: 'ok', D4: 'ok', D5: 'unknown' });
     expect(z.parents).toEqual({ C1: 'red', C2: 'ok' });
   });
@@ -102,10 +102,10 @@ describe('Ф7: OCEL 2.0', () => {
     const m = structuredClone(fixture);
     m.events[0]!.relationships.push({ objectId: 'НЕТ-1', qualifier: '' });
     m.objects[0]!.relationships.push({ objectId: 'НЕТ-2', qualifier: '' });
-    (m.events[1]!.attributes[0] as { value: unknown }).value = null; // взвешивание.кг = null
-    (m.objects[3]!.attributes[0] as { value: unknown }).value = ''; // сделка.ТНВТ (float) = ''
+    (m.events[1]!.attributes[0] as { value: unknown }).value = null; // the weighing event's kg attribute = null
+    (m.objects[3]!.attributes[0] as { value: unknown }).value = ''; // the deal's float attribute = ''
     m.objectTypes[2]!.attributes.push({ name: 'номер', type: 'string' });
-    m.objects[7]!.attributes.push({ name: 'номер', value: '' }); // пустая строка у строкового — это значение
+    m.objects[7]!.attributes.push({ name: 'номер', value: '' }); // an empty string for a string attribute is a value
     const text = JSON.stringify(m);
     const { ocel, report } = parseOcelReport(text);
     const e2o = fixture.events.reduce((a, e) => a + e.relationships.length, 0) + 1;
@@ -113,15 +113,15 @@ describe('Ф7: OCEL 2.0', () => {
     expect(report).toMatchObject({ e2o, o2o, e2oDangling: 1, o2oDangling: 1 });
     expect(report.danglingExamples).toEqual(['объект «C1» → НЕТ-2', 'событие «e1» → НЕТ-1']);
     expect({ ...report.missingValues }).toEqual({ 'взвешивание.кг': 1, 'сделка.ТНВТ': 1 });
-    // модель — без битых ссылок и без незаписанных значений; строковое '' осталось
+    // the model has no broken references and no unwritten values; the string '' stays
     expect(ocel.events[0]!.relationships.map((r) => r.objectId)).toEqual(['D1', 'D2']);
     expect(ocel.objects[0]!.relationships.map((r) => r.objectId)).toEqual(['D1', 'D2']);
     expect(ocel.events[1]!.attributes).toEqual([]);
     expect(ocel.objects[3]!.attributes).toEqual([]);
     expect(ocel.objects[7]!.attributes).toEqual([{ name: 'номер', value: '' }]);
-    // строгий режим по умолчанию — громко, как раньше
+    // strict mode by default — loud, as before
     expect(() => parseOcel(text)).toThrow(/несуществующий|значение|не подходит/);
-    // на чистом файле отчёт пуст, модель та же, что у строгого
+    // on a clean file the report is empty and the model equals the strict one
     const clean = parseOcelReport(JSON.stringify(fixture));
     expect(clean.report).toMatchObject({ e2oDangling: 0, o2oDangling: 0, missingValues: {} });
     expect(clean.ocel).toEqual(parseOcel(JSON.stringify(fixture)));
@@ -139,8 +139,8 @@ describe('Ф7: OCEL 2.0', () => {
 });
 
 /**
- * Замок ФИНАЛА-3 (docs/exam/rationale-import-type-mismatch.md): значение атрибута — число, тип объявлен string.
- * Строгая сверка отвергала весь лог (0.000 дважды). Режим «отчёт»: без потерь → строка; иначе — отброшено; всё посчитано.
+ * An attribute value is a number while its type is declared string.
+ * Strict checking rejected the whole log. In "report" mode: lossless → converted to string; otherwise dropped; everything is counted.
  */
 describe('импорт: значение не того типа не роняет лог (режим «отчёт»)', () => {
   const withTypes = (): Ocel => {
@@ -232,7 +232,7 @@ describe('Ф7: OCEL из CSV', () => {
     const m = parseOcelCsv(csv);
     expect(m.objects.map((o) => `${o.type}:${o.id}`)).toEqual(['сделка:D1', 'сделка:D2', 'консоль:C1']);
     expect(routesOf(m, 'сделка').routes).toEqual({ D1: ['приём', 'отправка'], D2: ['приём', 'отправка'] });
-    // круг через JSON — без потерь
+    // JSON round trip — lossless
     expect(parseOcel(exportOcel(m))).toEqual(m);
   });
 
@@ -250,7 +250,7 @@ describe('Ф7: маршрут не зависит от порядка событ
     const m: Ocel = structuredClone(fixture);
     m.events.reverse();
     expect(routesOf(m, 'сделка').routes['D2']).toEqual(['приём', 'взвешивание', 'доработка', 'отправка']);
-    // A0 — один редкий маршрут, но его id сортируется первым
+    // A0 has one rare route, but its id sorts first
     m.objects.push({ id: 'A0', type: 'сделка', attributes: [], relationships: [] });
     m.events.push({ id: 'z1', type: 'доработка', time: '2026-09-03T00:00:00Z', attributes: [], relationships: [{ objectId: 'A0', qualifier: '' }] });
     const v = routesOf(m, 'сделка').variants;
@@ -312,7 +312,7 @@ describe('ревью Ф7: время моментом, типы атрибуто
     const m = parseOcelCsv('event_id;activity;timestamp;object: сделка\ne1;приём;2026-09-01T09:00:00Z;D1|D2');
     expect(m.objectTypes.map((t) => t.name)).toEqual(['сделка']);
     expect(m.events[0]!.relationships.map((r) => r.objectId)).toEqual(['D1', 'D2']);
-    // «;» в файле с разделителем «;» без кавычек — ячейки разъехались бы: громко
+    // a ";" inside a file with the ";" delimiter and no quotes — cells would shift: loud
     expect(() => parseOcelCsv('event_id;activity;timestamp;object:сделка\ne1;приём;2026-09-01T09:00:00Z;D1;D2')).toThrow(/ячеек 5 при 4 колонках/);
     expect(() => parseOcelCsv('event_id,activity,timestamp,object:x,object:x\ne1,a,2026-01-01T00:00:00Z,o,')).toThrow(/повторяется/);
     expect(() => parseOcelCsv('event_id,activity,timestamp,object:\ne1,a,2026-01-01T00:00:00Z,o')).toThrow(/без типа/);
@@ -363,7 +363,7 @@ describe('повторное ревью ФИНАЛА-3: время без поя
     (m.objects[2]!.attributes[0] as { time?: string }).time = '2026-09-01T00:00';
     const { report } = parseOcelReport(JSON.stringify(m));
     expect(report.timesWithoutZone).toBe(2);
-    // дата без часов — UTC по ISO/ECMAScript, «без пояса» не считается
+    // a date without hours is UTC per ISO/ECMAScript and does not count as "no time zone"
     const d = structuredClone(fixture);
     d.events[0]!.time = '2026-09-01';
     expect(parseOcelReport(JSON.stringify(d)).report.timesWithoutZone).toBe(0);
@@ -381,9 +381,9 @@ describe('повторное ревью ФИНАЛА-3: время без поя
 });
 
 /**
- * «Всё или ничего» → локально (решение владельца 01.10, docs/plans/rationale-local-refusals.md): в режиме «отчёт»
- * дефект одной записи отбрасывает ЭТУ запись или поле, вход принят, всё посчитано; строгий режим — громко, как раньше;
- * дубль id/типа — по-прежнему отказ целиком (спорный класс — вопрос владельцу).
+ * Local refusal instead of "all or nothing": in "report" mode
+ * a defect in one record drops THAT record or field, the input is accepted, everything is counted; strict mode is loud, as before;
+ * a duplicate id/type is still a refusal of the whole input (a debatable class).
  */
 describe('импорт OCEL: локальный дефект — локальный отказ (режим «отчёт»)', () => {
   type Raw = Record<string, unknown> & { objects: Array<Record<string, unknown>>; events: Array<Record<string, unknown>>; objectTypes: Array<Record<string, unknown>>; eventTypes: Array<Record<string, unknown>> };
@@ -485,15 +485,15 @@ describe('импорт OCEL: локальный дефект — локальн�
     expect(parseOcelReport(JSON.stringify(m2)).ocel.events).toHaveLength(raw().events.length);
     const m3 = raw(); m3.objectTypes.push({ ...m3.objectTypes[0]! });
     expect(parseOcelReport(JSON.stringify(m3)).ocel.objectTypes).toHaveLength(raw().objectTypes.length);
-    // разные объявления одного типа — спорно (снять объявление = сменить приведение во всём логе): целиком
+    // different declarations of one type — debatable (dropping a declaration = changing the cast across the whole log): refuse as a whole
     const m4 = raw(); m4.objectTypes.push({ ...m4.objectTypes[0]!, attributes: [{ name: 'zz', type: 'string' }] });
     expect(() => parseOcelReport(JSON.stringify(m4))).toThrow(/тип «.+» повторяется/);
-    // маленький файл: один конфликт > 1 % — выгрузка битая
+    // a small file: one conflict > 1 % — the export is broken
     const m5 = raw(); m5.objects.push({ ...m5.objects[0]!, attributes: [{ name: 'zz', value: 'другая версия' }] });
     expect(() => parseOcelReport(JSON.stringify(m5))).toThrow(/id повторяется с разными записями у 1 из \d+ объектов \(больше порога\)/);
-    // строгий режим — без изменений: любой дубль громко
+    // strict mode is unchanged: any duplicate is loud
     expect(() => parseOcel(JSON.stringify(m1))).toThrow(/повторяется/);
-    // нечитаемый вход — целиком
+    // unreadable input — refused as a whole
     expect(() => parseOcelReport('{')).toThrow(/не JSON/);
     expect(() => parseOcelReport('{"objects": 1, "events": []}')).toThrow();
   });

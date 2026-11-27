@@ -1,4 +1,4 @@
-/** Честность 07.11: вилки «мин–макс» из интерфейса идут в анализ «шум прогона против неточности чисел» («Идти МЕРЯТЬ»). */
+/** "Min–max" ranges from the interface feed the "run noise versus imprecise numbers" analysis ("go MEASURE"). */
 import { describe, it, expect } from 'vitest';
 import { runTornado, splitUncertainty, uncertaintyVerdict, paramRelSe, listSensitivityParams, rangeNote } from './sensitivity.js';
 import { uncertaintyView } from './sensitivity-view.js';
@@ -40,7 +40,7 @@ describe('неточность числа из вилки', () => {
     const n0 = net({ 'S1.servers': { tag: 'assumed', lo: 1, hi: 3 } });
     const n: SandboxNet = { ...n0, stations: n0.stations.map((st) => (st.id === 'S1' ? { ...st, servers: 2 } : st)) };
     const r = paramRelSe(n, param(n, 'S1.servers'));
-    // люди — целые: дискретная равномерная на {1,2,3}: SD = √((3²−1)/12)
+    // people are integers: discrete uniform on {1,2,3}: SD = √((3²−1)/12)
     expect(r.relSe).toBeCloseTo(Math.sqrt(8 / 12) / 2, 12);
     expect(r.basis?.kind).toBe('range');
   });
@@ -84,7 +84,6 @@ describe('анализ «Идти МЕРЯТЬ» с вилками, без жу�
   });
 });
 
-// ревью d2f0933
 describe('вилки в анализе — ревью', () => {
   it('число на краю вилки (оценка снизу «s…s+2») — сдвиг, а не разброс: в сумму не идёт, причина названа', () => {
     const n = net({ 'S1.servers': { tag: 'assumed', lo: 1, hi: 3 }, 'S2.serviceMean': { tag: 'assumed', lo: 5, hi: 5.01 } });
@@ -141,7 +140,7 @@ describe('вилки в анализе — ревью', () => {
     expect(u.paramNote).toMatch(/неточность не известна/);
   }, 120_000);
 
-  // мутации: верхний край, «на замере» с годной вилкой, заблокированный рычаг с одной вилкой
+  // mutations: the upper bound, "at the measured value" with a valid range, a blocked lever with a single range
   it('число ровно на верхнем краю вилки — тоже сдвиг, не разброс', () => {
     const n = net({ 'S2.serviceMean': { tag: 'assumed', lo: 0.3, hi: 0.6 } });
     expect(Number.isNaN(paramRelSe(n, param(n, 'S2.tau')).relSe)).toBe(true);
@@ -163,7 +162,6 @@ describe('вилки в анализе — ревью', () => {
   }, 120_000);
 });
 
-// ревью dd3ed54
 describe('вилки в анализе — повторное ревью', () => {
   const withServers = (params: SandboxNet['params']): SandboxNet => net(params);
   it('лимит отдаёт место вилке вокруг числа, а не вилке «на краю»', () => {
@@ -198,7 +196,6 @@ describe('вилки в анализе — повторное ревью', () =>
   }, 120_000);
 });
 
-// ревью 9038832
 describe('вилки в анализе — третье ревью', () => {
   const srv = (v: number, params: SandboxNet['params']): SandboxNet => {
     const n0 = net(params);
@@ -221,7 +218,7 @@ describe('вилки в анализе — третье ревью', () => {
     expect(paramRelSe(n, param(n, 'S1.servers')).relSe).toBeCloseTo(Math.sqrt(8 / 12) / 2, 12);
   });
   it('очередь под лимит — по разбросу (у людей дискретному), а не по ширине вилки', () => {
-    // ширина: τ S2 1.35/1 > люди 2/2 → по ширине первым шёл бы τ; разброс: люди √(8/12)/2 = 0.408 > τ 1.35/√12 = 0.390
+    // width: τ S2 1.35/1 > people 2/2 → by width τ would come first; spread: people √(8/12)/2 = 0.408 > τ 1.35/√12 = 0.390
     const n0 = srv(2, { 'S1.servers': { tag: 'assumed', lo: 1, hi: 3 }, 'S2.serviceMean': { tag: 'assumed', lo: 0.3, hi: 1.65 } });
     const n: SandboxNet = { ...n0, stations: n0.stations.map((st) => (st.id === 'S2' ? { ...st, serviceMean: 1 } : st)) };
     expect(planTornado(n, { ...cfg, maxParams: 1 }).params.map((p) => p.id)).toEqual(['S1.servers']);
@@ -244,7 +241,6 @@ describe('вилки в анализе — третье ревью', () => {
   }, 120_000);
 });
 
-// ревью 05edf2f
 describe('вилки в анализе — четвёртое ревью', () => {
   const srv = (v: number, params: SandboxNet['params']): SandboxNet => {
     const n0 = net(params);
@@ -274,7 +270,7 @@ describe('вилки в анализе — четвёртое ревью', () =>
     expect(v).not.toMatch(/лечится репликациями/);
     expect(v).not.toMatch(/нужно R=/);
     expect(v).toMatch(/сумма НЕПОЛНАЯ/);
-    // ревью 1e5f9b1: причина неполноты бывает «отрезан лимитом» — общих ложных подсказок нет
+    // the reason for incompleteness can be "cut off by the limit" — no generic false hints
     expect(v).not.toMatch(/их размах — в торнадо/);
     expect(v).not.toMatch(/сначала дай им неточность/);
     expect(v).toMatch(/Параметры не менее ±/);
@@ -309,7 +305,6 @@ describe('вилки в анализе — четвёртое ревью', () =>
   }, 120_000);
 });
 
-// ревью 1e5f9b1
 describe('вилки в анализе — пятое ревью', () => {
   const srv = (v: number, params: SandboxNet['params']): SandboxNet => {
     const n0 = net(params);

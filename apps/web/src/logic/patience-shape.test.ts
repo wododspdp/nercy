@@ -1,10 +1,10 @@
 /**
- * U3-П13 (Б-867, Б-64): форма терпения (логнормаль / гамма / Вейбулл) у шага и у источника. Известные ответы:
- *   • без поля — экспонента, бит-в-бит как раньше (тот же конфиг движка);
- *   • форма едет в движок распределением с тем же средним и cv;
- *   • «порог» (Вейбулл cv 0,3) при коротких ожиданиях теряет клиентов НАМНОГО меньше экспоненты того же среднего —
- *     у экспоненты много очень нетерпеливых (плотность в нуле максимальна), у Вейбулла с k > 1 их почти нет;
- *   • эталон Erlang A — отказ (выведен для экспоненты); проверка формы; файл и пакет переживают круг.
+ * Patience shape (lognormal / gamma / Weibull) for a step and for the source. Known answers:
+ *   • without the field — exponential, bit-for-bit as before (same engine config);
+ *   • the shape reaches the engine as a distribution with the same mean and cv;
+ *   • a "threshold" shape (Weibull cv 0.3) at short waits loses FAR fewer customers than an exponential of the same mean —
+ *     the exponential has many very impatient ones (density is highest at zero), a Weibull with k > 1 has almost none;
+ *   • the Erlang A reference refuses (it is derived for the exponential); shape validation; file and package survive a round trip.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type StationCfg } from '@ops/core';
@@ -36,7 +36,7 @@ describe('U3-П13 (Б-867): форма терпения', () => {
     const wb = run(one({ patienceShape: 'weibull', patienceCv: 0.3 }));
     const ab = (r: ReturnType<typeof run>) => r.stations.find((s) => s.id === 'S')!.abandoned!;
     expect(ab(ex)).toBeGreaterThan(50);
-    // сид 2: 3214 против 11114 (≈ 0,29) — очередь при Вейбулле длиннее (уходят реже), поэтому не «в разы по P(T < w)»
+    // seed 2: 3214 against 11114 (≈ 0.29) — the queue under Weibull is longer (fewer leave), hence not "several-fold by P(T < w)"
     expect(ab(wb)).toBeLessThan(ab(ex) * 0.4);
   }, 60_000);
 

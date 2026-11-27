@@ -1,35 +1,35 @@
 /**
- * ДОВЕРИТЕЛЬНЫЙ ИНТЕРВАЛ НА ГЛАВНОМ ЧИСЛЕ (аудит 15.09 + независимое ревью).
+ * THE CONFIDENCE INTERVAL ON THE MAIN NUMBER.
  *
- * ── Что здесь было не так до этой правки ─────────────────────────────────────
+ * ── What was wrong here before ───────────────────────────────────────────────
  *
- * Прежняя редакция файла ПЕРЕПИСЫВАЛА формулу интервала внутри теста (сама
- * считала sd, сама умножала на 2.093) и не звала ни `confidenceIntervalT`, ни
- * `summarize`. Замер ревьюера: мутация в ТОЧКЕ ПРИМЕНЕНИЯ (`summary.ts`) —
- * подмена интервала константой `p95 ± 3/√n`, вообще не смотрящей на данные, —
- * пережила 139 файлов и 2894 теста, exit 0. На сцене коммита (ρ=0.85, cv=1.5,
- * R=20) настоящая полуширина 5.59, мутантная 0.67: в 8.3 раза у́же, и ни один
- * замок этого не заметил, потому что ни один не смотрел на МАСШТАБ.
+ * An earlier version of this file REWROTE the interval formula inside the test (it
+ * computed sd itself and multiplied by 2.093) and called neither `confidenceIntervalT` nor
+ * `summarize`. A mutation at the POINT OF USE (`summary.ts`) —
+ * replacing the interval with the constant `p95 ± 3/√n`, which ignores the data entirely —
+ * survived the whole suite. On a reference scene (ρ=0.85, cv=1.5,
+ * R=20) the real half-width is 5.59, the mutant's 0.67: 8.3 times narrower, and no
+ * lock noticed, because none looked at the SCALE.
  *
- * Поэтому здесь три замка на масштаб, и все три зовут ПОСТАВЛЯЕМЫЙ код
+ * So there are three locks on the scale here, and all three call the SHIPPED code
  * (`summarize` / `p95Estimate`):
- *   · равенство полуширины независимо пересчитанной по ТЕМ ЖЕ данным;
- *   · реакция на разброс: у сцены с бо́льшим разбросом интервал шире, и ровно во
- *     столько раз, во сколько больше разброс;
- *   · ПОКРЫТИЕ, измеренное числом, а не заявленное словом.
+ *   · the half-width equals one recomputed independently from THE SAME data;
+ *   · reaction to spread: a scene with a larger spread has a wider interval, wider by exactly
+ *     the ratio of the spreads;
+ *   · COVERAGE, measured as a number rather than asserted in words.
  *
- * ── Чем этот интервал НЕ является ────────────────────────────────────────────
+ * ── What this interval is NOT ────────────────────────────────────────────────
  *
- * Его мишень — μ_R, среднее p95 репликации ТАКОЙ ЖЕ длины, а не стационарный p95.
- * Это не формальность: на тяжёлом хвосте короткое окно систематически ЗАНИЖАЕТ
- * оценку, и покрытие по истине падает С РОСТОМ R. Собственный замер (200 наборов
- * на сцену, окно продукта warmup 1 000 / horizon 8 000, сцена cv=4 ρ=0.8):
- * 79.0 % при R=5, 76.0 % при R=20, 70.5 % при R=100 — а R=100 это боевой профиль
- * HIDDEN. У ревьюера на его оценке истины вышло жёстче (75.8 / 69.2 / 60.0 %),
- * направление и вывод те же. На сценах без тяжёлого хвоста покрытие честное:
- * экспоненциальная ρ=0.6 → 95.5 % при R=100, ρ=0.85 cv=1.5 → 94.0 %.
- * Смещение заперто отдельным замком («короткое окно занижает»), а на экране рядом
- * с интервалом стоит оговорка (замок — `p95-line-view.test.ts`).
+ * Its target is μ_R, the mean p95 of a replication of THE SAME length, not the stationary p95.
+ * This is not a formality: on a heavy tail a short window systematically UNDERESTIMATES,
+ * and coverage of the truth falls AS R GROWS. Measured (200 sets
+ * per scene, product window warmup 1 000 / horizon 8 000, scene cv=4 ρ=0.8):
+ * 79.0 % at R=5, 76.0 % at R=20, 70.5 % at R=100.
+ * With a different estimate of the truth it came out harsher (75.8 / 69.2 / 60.0 %);
+ * the direction and the conclusion are the same. On scenes without a heavy tail coverage is honest:
+ * exponential ρ=0.6 → 95.5 % at R=100, ρ=0.85 cv=1.5 → 94.0 %.
+ * The bias is locked separately ("a short window underestimates"), and on screen a caveat
+ * stands next to the interval (lock — `p95-line-view.test.ts`).
  */
 import { describe, it, expect } from 'vitest';
 import { replicate, type NetworkCfg } from '@ops/core';
@@ -50,7 +50,7 @@ const runReps = (task: Task, R: number, seed: number): ReturnType<typeof replica
 const runSummary = (task: Task, R: number, seed: number): ReturnType<typeof summarize> =>
   summarize(task, cfgOf(task), runReps(task, R, seed), 'visible');
 
-/** Одна станция: λ задаёт ρ (mean обслуживания = 1), cv — форму хвоста. */
+/** One station: λ sets ρ (service mean = 1), cv sets the tail shape. */
 function station(lambda: number, cv: number): NetworkCfg {
   const service = cv === 1
     ? { kind: 'exponential' as const, mean: 1 }
@@ -80,7 +80,7 @@ describe('p95 приходит с доверительным интервало�
     expect(s.p95Ci.lo).toBeLessThanOrEqual(s.p95);
     expect(s.p95Ci.hi).toBeGreaterThanOrEqual(s.p95);
     expect(s.p95Ci.hi).toBeGreaterThan(s.p95Ci.lo);
-    expect(s.p95Weak).toBeUndefined(); // восьми репликаций хватает: оговорки быть не должно
+    expect(s.p95Weak).toBeUndefined(); // eight replications are enough: there must be no caveat
   });
 
   it('🔴 интервал СУЖАЕТСЯ с ростом числа репликаций — иначе он декоративен', () => {
@@ -91,11 +91,11 @@ describe('p95 приходит с доверительным интервало�
   });
 
   /*
-   * ЗАМОК НА МАСШТАБ №1. Полуширина, которую отдал `summarize`, пересчитывается
-   * ЗДЕСЬ по тем же самым пер-репликационным числам — через таблицу Стьюдента
-   * (`tCritical95`, у неё свой внешний якорь в `textbook-tables.test.ts`), а не
-   * через ту же функцию интервала. Любая подмена в точке применения — константа,
-   * другой множитель, чужие данные — разводит два числа.
+   * SCALE LOCK 1. The half-width returned by `summarize` is recomputed
+   * HERE from the very same per-replication numbers — through the Student table
+   * (`tCritical95`, which has its own external anchor in `textbook-tables.test.ts`), not
+   * through the same interval function. Any substitution at the point of use — a constant,
+   * another multiplier, foreign data — drives the two numbers apart.
    */
   it('🔴 полуширина РАВНА пересчитанной по тем же данным (t·s/√n), а не «какому-то» числу', () => {
     for (const R of [6, 20]) {
@@ -110,10 +110,10 @@ describe('p95 приходит с доверительным интервало�
   });
 
   /*
-   * ЗАМОК НА МАСШТАБ №2. Интервал обязан РЕАГИРОВАТЬ на данные. Две сцены с
-   * одинаковым R и РАЗНЫМ разбросом между репликациями: отношение полуширин
-   * обязано совпасть с отношением SD. Интервал-константа даёт отношение 1 при
-   * настоящем отношении в разы — и умирает именно здесь.
+   * SCALE LOCK 2. The interval must REACT to the data. Two scenes with
+   * the same R and DIFFERENT spread between replications: the ratio of half-widths
+   * must match the ratio of the SDs. A constant interval gives a ratio of 1 where
+   * the real ratio is several-fold — and dies right here.
    */
   it('🔴 ширина интервала следует за РАЗБРОСОМ данных, а не живёт своей жизнью', () => {
     const R = 16;
@@ -125,17 +125,17 @@ describe('p95 приходит с доверительным интервало�
     };
     const calm = measure(1);
     const wild = measure(4);
-    // сцены выбраны так, чтобы разброс отличался в разы — иначе замок ничего не стережёт
+    // the scenes are chosen so that the spread differs several-fold — otherwise the lock guards nothing
     expect(wild.sd / calm.sd).toBeGreaterThan(3);
     expect(wild.half / calm.half).toBeCloseTo(wild.sd / calm.sd, 6);
   });
 
   it('🔴 интервал НАКРЫВАЕТ истину на сцене с ЗАКРЫТОЙ ФОРМОЙ (зовётся поставляемый код)', () => {
     /*
-     * Истина берётся не из нашего же прогона, а из свойства модели: у M/M/1
-     * время в системе распределено экспоненциально со средним W, поэтому
-     * p95 = W·ln(20). Считает интервал ПОСТАВЛЯЕМЫЙ `p95Estimate`, а не формула,
-     * переписанная здесь же: иначе тест сторожил бы сам себя.
+     * The truth is taken not from our own run but from a property of the model: in M/M/1
+     * the time in system is exponential with mean W, so
+     * p95 = W·ln(20). The interval is computed by the SHIPPED `p95Estimate`, not by a formula
+     * rewritten here: otherwise the test would be guarding itself.
      */
     const lambda = 0.6;
     const truth = (1 / (1 - lambda)) * Math.log(20);
@@ -151,24 +151,24 @@ describe('p95 приходит с доверительным интервало�
 });
 
 /*
- * ═══ ПОКРЫТИЕ — ЧИСЛОМ, А НЕ СЛОВОМ ═════════════════════════════════════════
+ * ═══ COVERAGE — AS A NUMBER, NOT IN WORDS ═══════════════════════════════════
  *
- * Ярлык «95 %» на экране — заявление о частоте. Здесь оно проверяется частотой:
- * сцена с тяжёлым хвостом, цель (μ_R) оценивается по БОЛЬШОМУ независимому
- * набору репликаций того же окна, потом гоняются T независимых наборов по R
- * репликаций и считается доля накрытий.
+ * The "95 %" label on screen is a claim about frequency. Here it is checked by frequency:
+ * a heavy-tail scene, the target (μ_R) is estimated from a LARGE independent
+ * set of replications of the same window, then T independent sets of R
+ * replications are run and the share of covering intervals is counted.
  *
- * Коридор двусторонний НАРОЧНО: нижняя граница ловит сжатие интервала (мутация
- * «константа 3/√n» даёт покрытие около нуля), верхняя — раздувание (×2 по
- * ширине выводит покрытие за 96 %). Односторонний «покрытие не меньше» не ловил
- * бы вторую половину мутаций вовсе.
+ * The corridor is two-sided ON PURPOSE: the lower bound catches a shrunken interval (the
+ * "constant 3/√n" mutation gives coverage near zero), the upper one catches inflation (×2 in
+ * width pushes coverage above 96 %). A one-sided "coverage at least" would not catch
+ * the second half of the mutations at all.
  */
 describe('покрытие интервала измерено, а не заявлено', () => {
-  const NET = station(0.8, 4); // тяжёлый хвост — худший случай для t-интервала
+  const NET = station(0.8, 4); // heavy tail — the worst case for the t-interval
   const W = 500;
   const H = 5_000;
 
-  /** μ_R: среднее p95 репликации ЭТОГО окна, по 800 независимым репликациям */
+  /** μ_R: the mean p95 of a replication of THIS window, over 800 independent replications */
   const targetMu = (): number => {
     const xs: number[] = [];
     for (let k = 0; k < 20; k++) {
@@ -192,26 +192,26 @@ describe('покрытие интервала измерено, а не заяв
     // eslint-disable-next-line no-console
     console.log(`   [p95ci] покрытие μ_R при R=8 на cv=4: ${(cov * 100).toFixed(1)}% (T=${T}, μ_R=${mu.toFixed(2)})`);
     /*
-     * Коридор назван по ЗАМЕРУ, а не по номиналу: на тяжёлом хвосте
-     * пер-репликационный p95 сильно скошен вправо, и t-интервал недобирает до 95 %
-     * честно. Замеры: здесь (R=8, T=100) — 86.0 %; на окне продукта по 200 наборам —
-     * 83.5 % (R=5), 84.5 % (R=20), 87.5 % (R=100). Это и есть причина, по которой на
-     * экране стоит «номинальные 95 %» и оговорка, а не голое «95 %».
+     * The corridor is set by MEASUREMENT, not by the nominal value: on a heavy tail
+     * the per-replication p95 is strongly right-skewed, and the t-interval honestly falls
+     * short of 95 %. Measured: here (R=8, T=100) — 86.0 %; on the product window over 200 sets —
+     * 83.5 % (R=5), 84.5 % (R=20), 87.5 % (R=100). That is why the screen
+     * says "nominal 95 %" with a caveat rather than a bare "95 %".
      */
     expect(cov).toBeGreaterThanOrEqual(0.78);
     expect(cov).toBeLessThanOrEqual(0.96);
   }, 60_000);
 
   /*
-   * СМЕЩЕНИЕ КОРОТКОГО ОКНА — то самое, что интервал НЕ лечит и о чём написано на
-   * экране. Замок держит сам ФАКТ и его порядок величины: удлинение окна в 20 раз
-   * поднимает оценку заметно, то есть короткое окно систематически занижает.
+   * SHORT-WINDOW BIAS — the thing the interval does NOT cure and which is stated on
+   * screen. The lock holds the FACT and its order of magnitude: lengthening the window 20-fold
+   * raises the estimate noticeably, i.e. a short window systematically underestimates.
    *
-   * Границы коридора широкие НАРОЧНО — величина смещения на тяжёлом хвосте сама по
-   * себе шумная. Замер по трём сидам (короткое R=100 против длинного R=60,
-   * H=5 000 против H=60 000): −36.0 %, −34.6 %, −12.3 %. Направление одинаково у
-   * всех, модуль гуляет втрое. Запирать модуль числом значило бы завести флейк;
-   * запирается ЗНАК и то, что смещение не тонет в шуме.
+   * The corridor bounds are wide ON PURPOSE — the size of the bias on a heavy tail is itself
+   * noisy. Measured on three seeds (short R=100 vs long R=60,
+   * H=5 000 vs H=60 000): −36.0 %, −34.6 %, −12.3 %. The direction is the same for
+   * all, the magnitude varies threefold. Pinning the magnitude would create a flaky test;
+   * what is pinned is the SIGN and that the bias does not drown in noise.
    */
   it('🔴 короткое окно ЗАНИЖАЕТ p95 — репликациями это не лечится', () => {
     const shortRun: number[] = [];
@@ -231,8 +231,8 @@ describe('покрытие интервала измерено, а не заяв
 });
 
 /*
- * ═══ ДЕГРАДАЦИИ ═════════════════════════════════════════════════════════════
- * Все три воспроизведены ревьюером рендером, и все три доезжали до экрана молча.
+ * ═══ DEGRADATIONS ═══════════════════════════════════════════════════════════
+ * All three were reproduced by rendering, and all three used to reach the screen silently.
  */
 describe('мало данных названо, а не подсунуто числом', () => {
   const task = CURATED[0]!;
@@ -246,7 +246,7 @@ describe('мало данных названо, а не подсунуто чи�
   });
 
   it('🔴 нижняя граница НЕ уходит в минус: времени меньше нуля не бывает', () => {
-    const e = p95Estimate([1, 2, 100]); // t(2)=4.3027 · s/√3 ≫ среднего
+    const e = p95Estimate([1, 2, 100]); // t(2)=4.3027 · s/√3 ≫ the mean
     expect(e.ci.lo).toBe(0);
     expect(e.clampedAtZero).toBe(true);
     expect(e.ci.hi).toBeGreaterThan(e.p95);
@@ -271,15 +271,15 @@ describe('мало данных названо, а не подсунуто чи�
 });
 
 /*
- * ═══ ОГОВОРКА О НЕРАЗЛИЧИМОСТИ СИММЕТРИЧНА ══════════════════════════════════
- * 🔴 Прежнее условие `hi > slo && p95 <= slo` выдавало оговорку ТОЛЬКО прошедшим.
- * Сцена «точка выше SLO, интервал накрывает SLO» молчала, хотя «не прошли» там
- * ровно так же не доказано.
+ * ═══ THE "INDISTINGUISHABLE" CAVEAT IS SYMMETRIC ════════════════════════════
+ * The earlier condition `hi > slo && p95 <= slo` gave the caveat ONLY to those who passed.
+ * The scene "point above the SLO, interval covers the SLO" was silent, although "did not pass"
+ * is just as unproven there.
  */
 describe('неразличимость с SLO — с обеих сторон', () => {
   it('SLO внутри интервала → не доказано, с какой бы стороны ни лежала точка', () => {
-    expect(undecidedAgainstSlo({ lo: 8.1, hi: 11.2 }, 10)).toBe(true);  // точка ниже SLO
-    expect(undecidedAgainstSlo({ lo: 9.0, hi: 14.0 }, 10)).toBe(true);  // точка ВЫШЕ SLO
+    expect(undecidedAgainstSlo({ lo: 8.1, hi: 11.2 }, 10)).toBe(true);  // point below the SLO
+    expect(undecidedAgainstSlo({ lo: 9.0, hi: 14.0 }, 10)).toBe(true);  // point ABOVE the SLO
   });
 
   it('интервал целиком по одну сторону → решено, оговорки нет', () => {

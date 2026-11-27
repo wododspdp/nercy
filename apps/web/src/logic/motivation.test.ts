@@ -1,5 +1,5 @@
 /**
- * Б-175: мотивация ролей — замки на оба режима (ответ руками), на «прогон тот же» и на обезличенную модель «как в прокате».
+ * Role motivation — locks for both modes (answer computed by hand), for "the run is unchanged" and for the anonymized rental-like model.
  */
 import { describe, it, expect } from 'vitest';
 import { motivationFromDepartments, motivationWarnings, motivationLines, incomeProblems, hasIncome } from './motivation.js';
@@ -11,11 +11,11 @@ import { opsReport, opsExplain } from '../cli/ops-more.js';
 import { opsRunScene, type OpsRunArgs } from '../cli/ops-run.js';
 import { RENTAL_LIKE, RENTAL_LIKE_NO_INCOME } from './motivation-rental.fixture.js';
 
-/** разделители разрядов ru-RU (NBSP / узкий NBSP) → пробел */
+/** ru-RU digit group separators (NBSP / narrow NBSP) → space */
 const SEP = new RegExp('[' + String.fromCharCode(0xa0, 0x202f) + ']', 'g');
 const sp = (t: string): string => t.replace(SEP, ' ');
 
-/** окно = ровно месяц в часах: взято за окно = взято за месяц */
+/** window = exactly a month in hours: earned per window = earned per month */
 const MONTH_H = 168 * 52 / 12;
 
 const NET: SandboxNet = {
@@ -42,7 +42,7 @@ const person = (id: string, home: string | null, availableShare: number, bySteps
   bySteps: bySteps.map(([step, served]) => ({ step, department: null, served, timeShare: 0 })),
 });
 
-/** раздел «Отделы» руками: старший ждёт 3 ч из 5 на проход, входят 0,1 заявки в час с ожиданием на входе 3 ч */
+/** the "Departments" section by hand: the senior waits 3 h out of a 5 h pass, 0.1 jobs per hour enter with an entry wait of 3 h */
 const DEP: DepartmentsResult = {
   departments: [
     { id: 'branch', title: 'Филиал', steps: ['SELL', 'RET'], people: ['a', 'b'], timePerPass: 1, waitPerPass: 0.2, workPerPass: 0.8, leadShare: 0.2, peopleLoad: 0.5 },
@@ -81,7 +81,7 @@ describe('Б-175: режим 1 — доход задан (ответ рукам�
     expect(r.roleIncome).toBeCloseTo(1050, 9);
     expect(r.sourceIncome).toBeCloseTo(1100, 9);
     expect(r.gapShare).toBeCloseTo(-50 / 1100, 12);
-    expect(r.lostSales).toBeCloseTo(100, 9); // среднее (150, 50)
+    expect(r.lostSales).toBeCloseTo(100, 9); // mean of (150, 50)
     expect(r.bonusNeededPct).toBeCloseTo(10, 9); // 1000 × 1,10 = 1100
     expect(r.bonusNowPct).toBe(5);
     expect(r.verdict).toBe('poorer');
@@ -90,7 +90,7 @@ describe('Б-175: режим 1 — доход задан (ответ рукам�
   it('цена ожидания у роли: заявко-часы на входе, деньги, доля времени прохода; присутствие против требования', () => {
     expect(r.waitPerPass).toBe(3);
     expect(r.waitShare).toBeCloseTo(0.6, 12); // 3 / (4 / 0,8)
-    expect(r.entryLossPerUnit).toBeCloseTo(0.3, 12); // только передачи В роль
+    expect(r.entryLossPerUnit).toBeCloseTo(0.3, 12); // only handoffs INTO the role
     expect(r.entryLossPerWeek).toBeCloseTo(50.4, 9);
     expect(r.waitMoneyPerWeek).toBeCloseTo(100.8, 9);
     expect(r.presence).toBeCloseTo(0.3, 12);
@@ -119,7 +119,7 @@ describe('Б-175: режим 1 — доход задан (ответ рукам�
       expect(x.roles[0]!.levers).toEqual([]);
       expect(motivationWarnings(x)).toEqual([]);
     }
-    // на волосок ниже — беднее
+    // a hair below — poorer
     expect(motivationFromDepartments(withSenior({ income: { base: 1000, roleBonusPct: 9.99 } }), DEP)!.roles[0]!.verdict).toBe('poorer');
   });
 
@@ -132,7 +132,7 @@ describe('Б-175: режим 1 — доход задан (ответ рукам�
     const x = motivationFromDepartments(net, DEP)!;
     expect(x.people.map((p) => [p.id, p.total, p.from])).toEqual([['a', 960, 'role'], ['b', 2000, 'person'], ['s', 1050, 'role']]);
     expect(x.roles[0]!.sourceIncome).toBeCloseTo(1480, 9);
-    // потерянные продажи — сдельная на снятых шагах только у тех, у кого она есть: a 60, b 0
+    // lost sales — the piece-rate on removed steps, only for those who have one: a 60, b 0
     expect(x.roles[0]!.lostSales).toBeCloseTo(30, 9);
   });
 
@@ -149,7 +149,7 @@ describe('Б-175: режим 1 — доход задан (ответ рукам�
     expect(r2.source).toBe('branch');
     expect(r2.sourceInferred).toBe(true);
     expect(r2.symptoms).toContain('noAssignment');
-    expect(r2.presence).toBeNull(); // людей роли нет — присутствие не выдумано
+    expect(r2.presence).toBeNull(); // the role has no people — presence is not invented
   });
 
   it('пусто = пусто: без costs.unitsPerWeek сдельную не перевести — доход и вердикт «не сравнить»', () => {
@@ -186,7 +186,7 @@ describe('Б-175: режим 1 — доход задан (ответ рукам�
 
   it('W4b М3: ожидание на входе передачи в роль — среднее по передачам с весом «передач за единицу»', () => {
     const two: DepartmentsResult = { ...DEP, handoffs: [...DEP.handoffs, { from: null, to: 'senior', perUnit: 0.3, perWeek: 50.4, entryWait: 1, gap: 0, lossPerUnit: 0.3, top: false }] };
-    // (3 × 0,1 + 1 × 0,3) / 0,4 = 1,5 (без веса было бы 2); передача из самой роли не в счёт
+    // (3 × 0.1 + 1 × 0.3) / 0.4 = 1.5 (unweighted it would be 2); a handoff from the role itself does not count
     expect(motivationFromDepartments(NET, two)!.roles[0]!.entryWait).toBeCloseTo(1.5, 12);
     const self: DepartmentsResult = { ...DEP, handoffs: [...DEP.handoffs, { from: 'senior', to: 'senior', perUnit: 1, perWeek: 168, entryWait: 100, gap: 0, lossPerUnit: 100, top: false }] };
     expect(motivationFromDepartments(NET, self)!.roles[0]!.entryWait).toBeCloseTo(3, 12);
@@ -200,7 +200,7 @@ describe('Б-175: режим 1 — доход задан (ответ рукам�
     };
     const x = motivationFromDepartments(NET, calm)!;
     expect(x.roles.map((r) => [r.role, r.verdict, r.symptoms.length])).toEqual([['senior', 'poorer', 0]]);
-    // присутствие 70 %: выше умолчания 50 %, но ниже требования роли 100 % — низкое
+    // presence 70 %: above the default 50 % but below the role requirement of 100 % — low
     const p70: DepartmentsResult = { ...calm, people: [...DEP.people.slice(0, 2), person('s', 'senior', 0.7, [['DEP', 40]])] };
     expect(motivationFromDepartments(NET, p70)!.roles[0]!.symptoms).toEqual(['lowPresence']);
   });
@@ -211,7 +211,7 @@ describe('Б-175: режим 2 — дохода нет, гипотеза по с
 
   it('≥ 2 симптомов — ГИПОТЕЗА с ценой ожидания и рычагами словами, L042', () => {
     expect(hasIncome(bare)).toBe(false);
-    const m = motivationFromDepartments(bare, DEP)!; // присутствие 30 % < 50 % и самое долгое ожидание
+    const m = motivationFromDepartments(bare, DEP)!; // presence 30 % < 50 % and the longest wait
     expect(m.mode).toBe('hypothesis');
     expect(m.people).toEqual([]);
     const r = m.roles[0]!;
@@ -239,10 +239,10 @@ describe('Б-175: режим 2 — дохода нет, гипотеза по с
   it('один симптом — гипотезы нет (сказать нечего: null)', () => {
     const dep: DepartmentsResult = { ...DEP, people: [...DEP.people.slice(0, 2), person('s', 'senior', 0.9, [['DEP', 40]])] };
     expect(motivationFromDepartments(bare, dep)).toBeNull();
-    // и присутствие на пороге 50 % — ещё не низкое
+    // and presence at the 50 % threshold is not low yet
     const dep2: DepartmentsResult = { ...DEP, people: [...DEP.people.slice(0, 2), person('s', 'senior', 0.5, [['DEP', 40]])] };
     expect(motivationFromDepartments(bare, dep2)).toBeNull();
-    // ожидание у роли не самое долгое — тоже один симптом
+    // the role's wait is not the longest — also a single symptom
     const dep3: DepartmentsResult = { ...DEP, departments: DEP.departments.map((d) => (d.id === 'branch' ? { ...d, waitPerPass: 5 } : d)) };
     expect(motivationFromDepartments(bare, dep3)).toBeNull();
   });
@@ -254,7 +254,7 @@ describe('Б-175: режим 2 — дохода нет, гипотеза по с
 
   it('шаги роли делают её же люди — «без назначения» не срабатывает', () => {
     const dep: DepartmentsResult = { ...DEP, departments: DEP.departments.map((d) => (d.id === 'senior' ? { ...d, people: [] } : d)), people: DEP.people.slice(0, 2) };
-    expect(motivationFromDepartments(bare, dep)).toBeNull(); // только «самое долгое ожидание»
+    expect(motivationFromDepartments(bare, dep)).toBeNull(); // only "the longest wait"
   });
 });
 
@@ -328,19 +328,19 @@ describe('Б-175: модель «как в прокате» (обезличен�
     const m = doc.result!.motivation!;
     const r = m.roles[0]!;
     expect([r.role, r.source, r.verdict]).toEqual(['senior', 'branch', 'poorer']);
-    expect(r.roleIncome).toBe(1150); // 1000 × 1,15 — сдельной у старшего нет
-    // менеджер: оклад + продажи страховки на выдаче ≈ +40 % (поток 0,3/ч × 168 × 52/12 × 55 × 20 % × 0,5 ÷ 3 ≈ 400)
+    expect(r.roleIncome).toBe(1150); // 1000 × 1.15 — the senior has no piece-rate
+    // manager: salary + insurance sales at handover ≈ +40 % (flow 0.3/h × 168 × 52/12 × 55 × 20 % × 0.5 ÷ 3 ≈ 400)
     expect(r.sourceIncome!).toBeGreaterThan(1300);
     expect(r.sourceIncome!).toBeLessThan(1500);
-    // потерянные продажи — ровно сдельная часть менеджера (она только на выдаче)
+    // lost sales — exactly the manager's piece-rate part (it exists only at handover)
     expect(r.lostSales!).toBeCloseTo(r.sourceIncome! - 1000, 9);
     expect(r.presence!).toBeCloseTo(7 / 24, 1);
     expect(r.presenceRequired).toBe(1);
     expect(r.symptoms).toEqual(['lowPresence', 'longestWait']);
-    expect(r.waitShare).toBeGreaterThan(0.5); // ожидание у старшего — больше половины времени прохода
+    expect(r.waitShare).toBeGreaterThan(0.5); // the senior's wait is more than half of the lead time
     expect(r.bonusNeededPct!).toBeGreaterThan(30);
     expect(r.waitMoneyPerWeek!).toBeCloseTo(r.entryLossPerWeek! * 2, 9);
-    // раздел после «Отделов», перед «Откуда числа»; людей — под псевдонимами
+    // the section goes after "Departments" and before "Where the numbers come from"; people appear under pseudonyms
     const titles = doc.result!.sections.map((s) => s.title);
     expect(titles.indexOf('Мотивация ролей')).toBe(titles.indexOf('Отделы и передачи между ними') + 1);
     const md = doc.result!.markdown;
@@ -398,24 +398,24 @@ describe('ревью П10/Б-175: обезличенный ops report — ни �
     const net: SandboxNet = {
       ...RENTAL_LIKE,
       resources: [
-        { id: 'm1', label: 'Иван Петров', skills: { ISSUE: 1, RETURN: 1 } }, // без отдела → L026 с подписью
-        { id: 'Ольга', skills: { ISSUE: 1, RETURN: 1 } }, // без подписи, id — имя, без отдела → L026 с id
+        { id: 'm1', label: 'Иван Петров', skills: { ISSUE: 1, RETURN: 1 } }, // no department → L026 with the label
+        { id: 'Ольга', skills: { ISSUE: 1, RETURN: 1 } }, // no label, the id is a name, no department → L026 with the id
         { id: 'm3', label: 'Менеджер В', skills: { ISSUE: 1, RETURN: 1 }, department: 'branch' },
-        // навык на снятом шаге → L040 с подписью
+        // a skill on a removed step → L040 with the label
         { id: 's1', label: 'Мария Сидорова', skills: { DEPOSIT: 1, ACT: 1, ISSUE: 0.1 }, department: 'senior', staffing: RENTAL_LIKE.resources![3]!.staffing! },
       ],
     };
     const doc = await opsReport(exportSandbox(net), 'geo.json', RUN);
     expect(doc.status).toBe('ok');
     expect(doc.result!.anonymized).toBe(true);
-    // имена действительно были в текстах до обезличивания (иначе замок пустой)
+    // the names really were in the texts before anonymization (otherwise the lock is empty)
     const named = await opsReport(exportSandbox(net), 'geo.json', { ...RUN, names: true });
     const rawAll = JSON.stringify(named);
     for (const n of NAMES) expect(rawAll.includes(n), n).toBe(true);
     expect(named.warnings.some((w) => w.code === 'L026_DEPARTMENT' && w.text.includes('Иван Петров'))).toBe(true);
     expect(named.warnings.some((w) => w.code === 'L040_INCOME' && w.text.includes('Мария Сидорова'))).toBe(true);
     expect(named.warnings.some((w) => w.code === 'L026_DEPARTMENT' && w.text.includes('«Ольга»'))).toBe(true);
-    // каждая строка конверта — без имён
+    // every string of the envelope is free of names
     const strings: string[] = [];
     const walk = (x: unknown): void => {
       if (typeof x === 'string') strings.push(x);
@@ -424,11 +424,11 @@ describe('ревью П10/Б-175: обезличенный ops report — ни �
     };
     walk(doc);
     for (const n of NAMES) expect(strings.filter((s) => s.includes(n)), n).toEqual([]);
-    // псевдонимы на месте имён, тексты предупреждений целы
+    // pseudonyms in place of names, warning texts intact
     expect(doc.warnings.some((w) => w.code === 'L026_DEPARTMENT' && w.text.includes('у человека «Сотрудник 1» не указан домашний отдел'))).toBe(true);
     expect(doc.warnings.some((w) => w.code === 'L040_INCOME' && w.text.includes('у «Сотрудник 4» навык'))).toBe(true);
     expect(doc.warnings.some((w) => w.code === 'L026_DEPARTMENT' && w.text.includes('у человека «Сотрудник 2» не указан домашний отдел'))).toBe(true);
-    // технические id и названия отделов/шагов не тронуты
+    // technical ids and department/step names are untouched
     expect(JSON.stringify(doc.result!.motivation).includes('Старший')).toBe(true);
     expect(doc.result!.motivation!.roles[0]!.role).toBe('senior');
   }, 120_000);

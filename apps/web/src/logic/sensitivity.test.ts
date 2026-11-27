@@ -1,11 +1,11 @@
 /**
- * Ф51-Б3 — замки на «откуда неопределённость».
+ * Locks for "where the uncertainty comes from".
  *
- * Главная болезнь проекта — ВЫРОЖДЕННАЯ СЦЕНА: утверждение выполняется
- * случайно. Для торнадо это особенно опасно — на сети, где все станции
- * одинаковы, «торнадо работает» неотличимо от «торнадо вернуло первый узел».
- * Поэтому основная сцена (`divergentScene`) построена так, что три вопроса
- * дают ТРИ РАЗНЫХ узла, и это проверяется числами, а не на глаз.
+ * The main disease is a DEGENERATE SCENE: a claim holds
+ * by accident. For the tornado this is especially dangerous — on a network where all stations are
+ * identical, "the tornado works" is indistinguishable from "the tornado returned the first node".
+ * So the main scene (`divergentScene`) is built so that three questions
+ * give THREE DIFFERENT nodes, and this is checked with numbers, not by eye.
  */
 import { describe, it, expect } from 'vitest';
 import { replicate, type RunResult } from '@ops/core';
@@ -26,7 +26,7 @@ import {
 const leadsOf = (net: SandboxNet, cfg: SensRunCfg, seed = cfg.seed): number[] =>
   replicate(toNetworkCfg(net), { seed, R: cfg.R, warmup: cfg.warmup, horizon: cfg.horizon }).map((r) => r.leadMean);
 
-/* ═══════════ 1. рычаги: заблокированные ВИДНЫ, а не выброшены ═══════════ */
+/* ═══════════ 1. levers: blocked ones are VISIBLE, not dropped ═══════════ */
 
 describe('Ф51-Б3 рычаги сети', () => {
   it('перечисляет рычаги источника и каждой станции', () => {
@@ -40,7 +40,7 @@ describe('Ф51-Б3 рычаги сети', () => {
       expect(ids).toContain(`${st}.servers`);
       expect(ids).toContain(`${st}.buffer`);
     }
-    // развилка есть только там, где рёбер ≥ 2
+    // a routing split exists only where there are ≥ 2 edges
     expect(ids).toContain('FRAGILE>RARE.route');
     expect(ids).toContain(`FRAGILE>${SANDBOX_SINK}.route`);
     expect(ids.some((i) => i.startsWith('SLOW>'))).toBe(false);
@@ -59,7 +59,7 @@ describe('Ф51-Б3 рычаги сети', () => {
     const ps = listSensitivityParams(det);
     expect(ps.find((p) => p.id === `${SANDBOX_SRC}.cv`)!.blocked).toContain('cv = 0');
     expect(ps.find((p) => p.id === 'A.cv')!.blocked).toContain('cv = 0');
-    // а вот τ и λ у этой же сети — подвижны: блокируется ИМЕННО нулевой параметр
+    // whereas τ and λ of the same network are movable: it is EXACTLY the zero parameter that is blocked
     expect(ps.find((p) => p.id === 'A.tau')!.blocked).toBeUndefined();
     expect(ps.find((p) => p.id === `${SANDBOX_SRC}.lambda`)!.blocked).toBeUndefined();
   });
@@ -90,7 +90,7 @@ describe('Ф51-Б3 рычаги сети', () => {
   });
 });
 
-/* ═══════════ 2. сдвиг параметра ═══════════ */
+/* ═══════════ 2. parameter shift ═══════════ */
 
 describe('Ф51-Б3 сдвиг параметра', () => {
   it('непрерывный рычаг двигается РОВНО на запрошенный процент', () => {
@@ -101,7 +101,7 @@ describe('Ф51-Б3 сдвиг параметра', () => {
     expect(up.actualRel).toBeCloseTo(0.1, 12);
     expect(up.rounded).toBe(false);
     expect(up.net.stations.find((s) => s.id === 'SLOW')!.serviceMean).toBeCloseTo(0.858, 12);
-    // соседи НЕ тронуты: иначе отклик был бы смесью двух сдвигов
+    // neighbours are NOT touched: otherwise the response would be a mix of two shifts
     expect(up.net.stations.find((s) => s.id === 'FRAGILE')!.serviceMean).toBe(9.36);
     expect(up.net.source.lambda).toBe(1);
   });
@@ -112,7 +112,7 @@ describe('Ф51-Б3 сдвиг параметра', () => {
     const dn = shiftParam(net, 'FRAGILE.servers', -0.1);
     expect(up.ok && dn.ok).toBe(true);
     if (!up.ok || !dn.ok) return;
-    // 12 приборов, ±10 % → 13 и 11, то есть ±1/12 = ±8.33 %, а не ±10 %
+    // 12 servers, ±10 % → 13 and 11, i.e. ±1/12 = ±8.33 %, not ±10 %
     expect(up.net.stations.find((s) => s.id === 'FRAGILE')!.servers).toBe(13);
     expect(dn.net.stations.find((s) => s.id === 'FRAGILE')!.servers).toBe(11);
     expect(up.actualRel).toBeCloseTo(1 / 12, 12);
@@ -150,7 +150,7 @@ describe('Ф51-Б3 сдвиг параметра', () => {
     const p = (to: string): number => out.find((e) => e.to === to)!.prob;
     expect(p('B')).toBeCloseTo(0.3, 12);
     expect(out.reduce((a, e) => a + e.prob, 0)).toBeCloseTo(1, 12);
-    // C и SINK ужаты в одинаковое число раз (0.7/0.8), их отношение не изменилось
+    // C and SINK are shrunk by the same factor (0.7/0.8), their ratio is unchanged
     expect(p('C') / p(SANDBOX_SINK)).toBeCloseTo(0.3 / 0.5, 12);
     expect(p('C')).toBeCloseTo(0.3 * 0.7 / 0.8, 12);
     expect(r.actualRel).toBeCloseTo(0.5, 12);
@@ -161,7 +161,7 @@ describe('Ф51-Б3 сдвиг параметра', () => {
     const r = shiftParam(net, `FRAGILE>${SANDBOX_SINK}.route`, +0.1);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    // 0.995 · 1.1 = 1.0945 > 1 → упирается в 1−1e-6, фактический сдвиг ≈ +0.5 %
+    // 0.995 · 1.1 = 1.0945 > 1 → clamped at 1−1e-6, the actual shift is ≈ +0.5 %
     expect(r.actualRel).toBeGreaterThan(0);
     expect(r.actualRel).toBeLessThan(MIN_ARM_FRACTION * 0.1);
     expect(r.rounded).toBe(true);
@@ -180,17 +180,17 @@ describe('Ф51-Б3 сдвиг параметра', () => {
   });
 });
 
-/* ═══════════ 3. сопоставимость рычагов разной размерности ═══════════ */
+/* ═══════════ 3. comparability of levers with different dimensions ═══════════ */
 
 describe('Ф51-Б3 эластичность БЕЗРАЗМЕРНА', () => {
   /**
-   * Сильнейший замок на сопоставимость: если растянуть ЕДИНИЦУ ВРЕМЕНИ всей
-   * сети вдвое (τ×2, λ/2, окно×2), метрика удваивается, а ВСЕ эластичности
-   * обязаны остаться теми же ДО ПОСЛЕДНЕГО ЗНАКА. Числа с разной размерностью
-   * (1/время, время, безразмерный cv, штуки приборов) складываются в один
-   * рейтинг только при этом свойстве.
+   * The strongest lock on comparability: if the TIME UNIT of the whole
+   * network is stretched twofold (τ×2, λ/2, window×2), the metric doubles while ALL elasticities
+   * must stay the same TO THE LAST DIGIT. Numbers of different dimensions
+   * (1/time, time, dimensionless cv, server counts) can be put into one
+   * ranking only under this property.
    *
-   * ЗАМЕР: расхождение эластичностей 0 (побитово), метрика ×2.000000.
+   * MEASURED: elasticity difference 0 (bitwise), metric ×2.000000.
    */
   it('растяжение единицы времени ×2 не меняет НИ ОДНУ эластичность', () => {
     const base = divergentScene();
@@ -212,7 +212,7 @@ describe('Ф51-Б3 эластичность БЕЗРАЗМЕРНА', () => {
       expect(m, e.param.id).toBeDefined();
       expect(m!.elasticity, e.param.id).toBeCloseTo(e.elasticity, 9);
     }
-    // и сцена не вырождена: рычаги отличаются друг от друга на порядки
+    // and the scene is not degenerate: the levers differ from each other by orders of magnitude
     const mags = a.entries.map((e) => Math.abs(e.elasticity)).filter((x) => Number.isFinite(x));
     expect(Math.max(...mags) / Math.min(...mags)).toBeGreaterThan(100);
   }, 300_000);
@@ -226,7 +226,7 @@ describe('Ф51-Б3 эластичность БЕЗРАЗМЕРНА', () => {
       expect(e.relDown, e.param.id).toBeCloseTo(-TORNADO_DEFAULT_SHIFT, 12);
       expect(e.rounded).toBe(false);
     }
-    // а у целочисленных сдвиг ДРУГОЙ и это помечено
+    // while integer ones have a DIFFERENT shift, and this is marked
     const srv = rep.entries.find((e) => e.param.id === 'FRAGILE.servers')!;
     expect(srv.rounded).toBe(true);
     expect(Math.abs(srv.relUp)).toBeCloseTo(1 / 12, 12);
@@ -245,15 +245,15 @@ describe('Ф51-Б3 общие случайные числа', () => {
     const a = replicate(toNetworkCfg(net), { seed: cfg.seed, R: cfg.R, warmup: cfg.warmup, horizon: cfg.horizon });
     const b = replicate(toNetworkCfg(up.net), { seed: cfg.seed, R: cfg.R, warmup: cfg.warmup, horizon: cfg.horizon });
     expect(b.map((r) => r.arrivals)).toEqual(a.map((r) => r.arrivals));
-    // но САМА метрика при этом изменилась — иначе замок ничего не проверял бы
+    // but the metric ITSELF did change — otherwise the lock would check nothing
     expect(b[0]!.leadMean).not.toBe(a[0]!.leadMean);
   }, 300_000);
 
   /**
-   * ЗАМЕР (divergentScene, R=10, seed=42, рычаг FRAGILE.tau): SE эластичности
-   * на общих сидах 0.0644 против 0.1686 на независимых — CRN точнее в 2.62 раза.
-   * Порог 1.8 взят с запасом ниже замера: одна реализация независимой схемы сама
-   * шумная, и замок не должен падать от её везения.
+   * MEASURED (divergentScene, R=10, seed=42, lever FRAGILE.tau): the SE of the elasticity
+   * is 0.0644 on common seeds against 0.1686 on independent ones — CRN is 2.62 times more precise.
+   * The threshold 1.8 is set with margin below the measurement: a single realization of the independent scheme is itself
+   * noisy, and the lock must not fail because of its luck.
    */
   it('парная схема на общих сидах точнее независимой — в 2.62 раза (порог 1.8)', () => {
     const net = divergentScene();
@@ -268,14 +268,14 @@ describe('Ф51-Б3 общие случайные числа', () => {
     const ind = pairedElasticity(leadsOf(up.net, cfg, cfg.seed), leadsOf(dn.net, cfg, cfg.seed + 500_003), mean, 0.2);
     expect(crn.elasticitySe).toBeGreaterThan(0);
     expect(ind.elasticitySe / crn.elasticitySe).toBeGreaterThan(1.8);
-    // и обе схемы всё же меряют ОДНО И ТО ЖЕ — расхождение внутри интервала
+    // and both schemes still measure THE SAME THING — the difference is within the interval
     expect(Math.abs(crn.elasticity - ind.elasticity)).toBeLessThan(3 * ind.elasticitySe);
 
     /*
-     * И ТА ЖЕ ВЕЛИЧИНА — ВНУТРИВЫБОРОЧНОЙ ОЦЕНКОЙ, БЕЗ ВТОРОГО НАБОРА ПРОГОНОВ.
-     * Именно на ней стоит `crnGain` в отчёте: платить ещё R·2P симуляциями за
-     * подпись нельзя (это выход за событийный бюджет).
-     * ЗАМЕР: внутривыборочная ×2.91 против ×2.62 перепрогоном (расхождение 11 %).
+     * AND THE SAME QUANTITY AS AN IN-SAMPLE ESTIMATE, WITHOUT A SECOND SET OF RUNS.
+     * This is what `crnGain` in the report is based on: paying another R·2P simulations for
+     * a caption is not acceptable (it exceeds the event budget).
+     * MEASURED: in-sample ×2.91 against ×2.62 by re-running (an 11 % difference).
      */
     expect(crn.crnGain).toBeGreaterThan(1.8);
     expect(crn.crnGain / (ind.elasticitySe / crn.elasticitySe)).toBeGreaterThan(0.7);
@@ -283,43 +283,43 @@ describe('Ф51-Б3 общие случайные числа', () => {
   }, 300_000);
 
   /**
-   * 🔴 ЗАМОК НА H-4: ВЫИГРЫШ CRN — ЗАМЕР, А НЕ ВИД РЫЧАГА.
+   * THE CRN GAIN IS A MEASUREMENT, NOT A LEVER KIND.
    *
-   * Удалённая `crnStrengthOf` объявляла «weak» всё, что меняет порядок
-   * обслуживания (приборы, буфер, доли), и «strong» всё остальное (τ, cv, λ).
-   * Замер на этой же сцене (seed=42, R=10) ставит подпись с ног на голову:
+   * The removed `crnStrengthOf` declared "weak" everything that changes the service
+   * order (servers, buffer, shares) and "strong" everything else (τ, cv, λ).
+   * A measurement on this very scene (seed=42, R=10) turns the label upside down:
    *
-   *   «weak»   SLOW.servers      ×7.92
-   *   «weak»   FRAGILE.servers   ×3.38
-   *   «strong» FRAGILE.tau       ×2.91   ← «сильный» ХУЖЕ обоих «слабых»
-   *   «strong» SRC.lambda        ×1.60
-   *   «weak»   FRAGILE>SINK.route ×0.98  ← не «слабый», а ВРЕДНЫЙ
+   *   "weak"   SLOW.servers      ×7.92
+   *   "weak"   FRAGILE.servers   ×3.38
+   *   "strong" FRAGILE.tau       ×2.91   ← the "strong" one is WORSE than both "weak" ones
+   *   "strong" SRC.lambda        ×1.60
+   *   "weak"   FRAGILE>SINK.route ×0.98  ← not "weak" but HARMFUL
    *
-   * Замок держит именно ту пару, которая ломает таксономию, и требует, чтобы
-   * подпись пришла ИЗ ЧИСЛА. Мутация: вернуть метку по виду — и «servers выше
-   * tau» станет недостижимым.
+   * The lock holds exactly the pair that breaks the taxonomy and requires
+   * the caption to come FROM THE NUMBER. Mutation: bring back the label by kind — and "servers above
+   * tau" becomes unreachable.
    */
   it('выигрыш CRN ИЗМЕРЕН: «weak»-приборы обгоняют «strong»-τ', () => {
     const rep = runTornado(divergentScene(), DIVERGENT_CFG);
     const by = (id: string) => rep.entries.find((e) => e.param.id === id)!;
     const servers = by('FRAGILE.servers');
     const tau = by('FRAGILE.tau');
-    // старая метка: servers = weak, tau = strong. Замер говорит обратное.
+    // the old label: servers = weak, tau = strong. The measurement says the opposite.
     expect(servers.crnGain).toBeGreaterThan(tau.crnGain);
     expect(by('SLOW.servers').crnGain).toBeGreaterThan(tau.crnGain);
-    // и разброс выигрыша по сети — ПОРЯДОК величины, а не две градации
+    // and the spread of the gain across the network is an ORDER of magnitude, not two grades
     const gains = rep.entries.map((e) => e.crnGain).filter((g) => Number.isFinite(g));
     expect(gains.length).toBeGreaterThanOrEqual(12);
     expect(Math.max(...gains) / Math.min(...gains)).toBeGreaterThan(10);
-    // подпись строки печатает ЧИСЛО, а не слово «слабый»
+    // the row caption prints a NUMBER, not the word "weak"
     expect(tornadoRowText(servers)).toMatch(/CRN сузил SE в \d+\.\d+ раза/);
     expect(tornadoRowText(servers)).not.toContain('CRN слабый');
   }, 300_000);
 
   /**
-   * Выигрыш < 1 — это НЕ «слабый CRN», это ВРЕДНЫЙ: парность на таком рычаге
-   * даёт интервал ШИРЕ независимых сидов. Старая метка их не различала.
-   * ЗАМЕР: `FRAGILE>SINK.route` даёт ×0.98 (перепрогоном на старой сцене ×0.66).
+   * A gain < 1 is NOT "weak CRN", it is HARMFUL: pairing on such a lever
+   * gives an interval WIDER than independent seeds. The old label did not tell them apart.
+   * MEASURED: `FRAGILE>SINK.route` gives ×0.98 (×0.66 by re-running on the old scene).
    */
   it('вредная парность названа вредной, а не «слабой»', () => {
     const rep = runTornado(divergentScene(), DIVERGENT_CFG);
@@ -329,53 +329,53 @@ describe('Ф51-Б3 общие случайные числа', () => {
   }, 300_000);
 
   /**
-   * Оценка выигрыша обязана быть ТОЖДЕСТВОМ, а не подгонкой: на искусственных
-   * рядах ответ известен точно. Замок ловит замену формулы на «похожую».
+   * The gain estimate must be an IDENTITY, not a fit: on artificial
+   * series the answer is known exactly. The lock catches replacing the formula with a "similar" one.
    */
   it('оценка выигрыша считается из тождества Var(hi−lo) = Var(hi)+Var(lo)−2Cov', () => {
-    // ИДЕАЛЬНАЯ синхронизация: hi = lo + const ⇒ разность постоянна, SD=0 ⇒ ×∞…
-    // но SD(hi)=SD(lo)>0, значит числитель конечен, знаменатель 0 → NaN, а не ложь
+    // PERFECT synchronization: hi = lo + const ⇒ the difference is constant, SD=0 ⇒ ×∞…
+    // but SD(hi)=SD(lo)>0, so the numerator is finite and the denominator is 0 → NaN, not a lie
     expect(Number.isNaN(crnGainOf([1, 2, 3, 4], [0, 1, 2, 3]))).toBe(true);
-    // ПОЛНАЯ независимость подделать нельзя, а вот АНТИкорреляцию — можно:
-    // hi и lo зеркальны ⇒ разность вдвое шумнее каждого ⇒ выигрыш < 1
+    // FULL independence cannot be faked, but ANTI-correlation can:
+    // hi and lo are mirrored ⇒ the difference is twice as noisy as each ⇒ gain < 1
     const anti = crnGainOf([1, 2, 3, 4], [4, 3, 2, 1]);
     expect(anti).toBeCloseTo(Math.hypot(1, 1) / 2, 12);
     expect(anti).toBeLessThan(1);
-    // мёртвый рычаг (побитово те же прогоны): разностей нет — NaN, а не «×∞»
+    // a dead lever (bitwise identical runs): there are no differences — NaN, not "×∞"
     expect(Number.isNaN(crnGainOf([1, 2, 3], [1, 2, 3]))).toBe(true);
-    // меньше двух пар мерить не из чего
+    // with fewer than two pairs there is nothing to measure from
     expect(Number.isNaN(crnGainOf([1], [2]))).toBe(true);
   });
 });
 
-/* ═══════════ 5. DoD: три вопроса — три РАЗНЫХ узла ═══════════ */
+/* ═══════════ 5. Acceptance: three questions — three DIFFERENT nodes ═══════════ */
 
 /**
- * 🔴 ЗАМОК НА H-1: DoD ДЕРЖИТСЯ НА N СИДАХ, А НЕ НА ОДНОМ.
+ * THE ACCEPTANCE CRITERION HOLDS ON N SEEDS, NOT ON ONE.
  *
- * ЧТО БЫЛО. Ревью поменяло ОДИН сид 42 → 11 — и этот блок упал: `ГДЕ ДОЛГО`
- * дал `RARE` вместо `SLOW`, три узла схлопнулись в два. Свип по 16 сидам на
- * прежней сцене (ρ SLOW = 0.70, окно 12 000): три разных узла лишь на 11 из 16;
- * на сидах 2, 5, 11, 64 уровень ожидания RARE ПЕРЕГОНЯЛ SLOW (отношение падало
- * до 0.72 при докблоке, обещавшем «втрое больше»), на сиде 8 источником
- * разброса оказывался FRAGILE. То есть DoD был артефактом сида — дефект,
- * который в этом проекте уже случался и записан как урок.
+ * BEFORE. Changing ONE seed 42 → 11 made this block fail: "where is it slow"
+ * gave `RARE` instead of `SLOW`, three nodes collapsed into two. A sweep over 16 seeds on
+ * the earlier scene (ρ SLOW = 0.70, window 12 000): three different nodes on only 11 of 16;
+ * on seeds 2, 5, 11, 64 the waiting level of RARE OVERTOOK SLOW (the ratio dropped
+ * to 0.72 while the doc block promised "three times more"), on seed 8 the source of
+ * variance turned out to be FRAGILE. So the criterion was an artifact of the seed.
  *
- * ЧТО СТАЛО. Сцена усилена ПО ФИЗИКЕ (окно 12 000 → 20 000 даёт RARE ≈90 визитов
- * вместо ≈50 и режет разброс его УРОВНЯ; ρ SLOW 0.70 → 0.78 поднимает уровень
- * узкого места с ≈14 700 до ≈46 000) — обоснование в докблоке `divergentScene`.
- * Замок гоняет ВСЕ 12 сидов `DIVERGENT_SEEDS`, и среди них ВСЕ ПЯТЬ, ломавших
- * прежнюю сцену. Утверждение, которое ломается сменой сида, здесь больше не
- * пройдёт: оно упадёт на замке, а не у человека.
  *
- * ЗАМЕР ПОСЛЕ ПОЧИНКИ (12 сидов, R=10, warmup=2000, horizon=20000, leadMean):
- *   три разных узла — 12 из 12;
- *   уровень SLOW/RARE ∈ [1.21, 4.47], SLOW/FRAGILE ≥ 2.11;
- *   доля дисперсии RARE ∈ [0.437, 0.992], SLOW ≤ 0.345;
- *   min (доля RARE − доля FRAGILE) = 0.211.
- * На штатном сиде 42: delayContribution SLOW 46 230 > RARE 22 896 > FRAGILE
- * 19 608; доли RARE 99.2 % ≫ FRAGILE −2.1 % ≈ SLOW −4.5 %; верх торнадо — доля
- * FRAGILE→SINK, E = −59.9 ± 4.4 (узел FRAGILE).
+ * NOW. The scene is strengthened BY PHYSICS (window 12 000 → 20 000 gives RARE ≈90 visits
+ * instead of ≈50 and cuts the spread of its LEVEL; ρ SLOW 0.70 → 0.78 raises the bottleneck
+ * level from ≈14 700 to ≈46 000) — the rationale is in the `divergentScene` doc block.
+ * The lock runs ALL 12 seeds of `DIVERGENT_SEEDS`, including ALL FIVE that broke
+ * the earlier scene. A claim that breaks on a seed change no longer
+ * gets through: it fails on the lock, not in front of a person.
+ *
+ * MEASURED AFTER THE FIX (12 seeds, R=10, warmup=2000, horizon=20000, leadMean):
+ *   three different nodes — 12 of 12;
+ *   level SLOW/RARE ∈ [1.21, 4.47], SLOW/FRAGILE ≥ 2.11;
+ *   variance share of RARE ∈ [0.437, 0.992], SLOW ≤ 0.345;
+ *   min (share RARE − share FRAGILE) = 0.211.
+ * On the default seed 42: delayContribution SLOW 46 230 > RARE 22 896 > FRAGILE
+ * 19 608; shares RARE 99.2 % ≫ FRAGILE −2.1 % ≈ SLOW −4.5 %; the top of the tornado is the share
+ * FRAGILE→SINK, E = −59.9 ± 4.4 (node FRAGILE).
  */
 describe('Ф51-Б3 DoD: узкое место, источник разброса и рычаг — РАЗНЫЕ узлы', () => {
   const rep = runTornado(divergentScene(), DIVERGENT_CFG);
@@ -387,13 +387,13 @@ describe('Ф51-Б3 DoD: узкое место, источник разброса
   });
 
   /**
-   * ГЛАВНЫЙ ЗАМОК ФАЗЫ. Уровень и разброс — на КАЖДОМ из 12 сидов. Здесь хватает
-   * `replicate` (R прогонов), торнадо не нужно: «где долго» и «кто источник
-   * разброса» считаются из базового набора.
+   * THE MAIN LOCK. Level and variance — on EACH of the 12 seeds. `replicate`
+   * (R runs) is enough here, no tornado needed: "where is it slow" and "who is the source of
+   * variance" are computed from the baseline set.
    */
   it('на ВСЕХ 12 сидах: ГДЕ ДОЛГО — SLOW, ИСТОЧНИК РАЗБРОСА — RARE', () => {
     expect(DIVERGENT_SEEDS.length).toBeGreaterThanOrEqual(10);
-    // сиды, ломавшие прежнюю сцену, обязаны быть в наборе — иначе замок декоративен
+    // the seeds that broke the earlier scene must be in the set — otherwise the lock is decorative
     for (const broke of [2, 5, 8, 11, 64]) expect(DIVERGENT_SEEDS).toContain(broke);
 
     const ratios: number[] = [];
@@ -406,7 +406,7 @@ describe('Ф51-Б3 DoD: узкое место, источник разброса
       const g = (id: string): (typeof v.shares)[number] => v.shares.find((s) => s.nodeId === id)!;
       expect(v.bottleneckNodeId, `сид ${seed}: ГДЕ ДОЛГО`).toBe('SLOW');
       expect(v.topVarianceNodeId, `сид ${seed}: ИСТОЧНИК РАЗБРОСА`).toBe('RARE');
-      // и это не «на волосок»: уровень узкого места с запасом, доля разброса с отрывом
+      // and not by a hair: the bottleneck level with margin, the variance share with a gap
       expect(g('SLOW').delayContribution / g('RARE').delayContribution, `сид ${seed}: SLOW/RARE`).toBeGreaterThan(1.15);
       expect(g('SLOW').delayContribution / g('FRAGILE').delayContribution, `сид ${seed}: SLOW/FRAGILE`).toBeGreaterThan(1.8);
       expect(g('RARE').share - g('FRAGILE').share, `сид ${seed}: отрыв RARE от FRAGILE`).toBeGreaterThan(0.15);
@@ -414,8 +414,8 @@ describe('Ф51-Б3 DoD: узкое место, источник разброса
       ratios.push(g('SLOW').delayContribution / g('RARE').delayContribution);
       rareShares.push(g('RARE').share);
     }
-    // сцена НЕ вырождена в другую сторону: на разных сидах числа реально разные,
-    // иначе «держится на 12 сидах» означало бы «сид ни на что не влияет»
+    // the scene is NOT degenerate the other way: on different seeds the numbers really differ,
+    // otherwise "holds on 12 seeds" would mean "the seed affects nothing"
     expect(Math.max(...ratios) / Math.min(...ratios)).toBeGreaterThan(2);
     expect(Math.min(...rareShares)).toBeGreaterThan(0.4);
   }, 900_000);
@@ -435,7 +435,7 @@ describe('Ф51-Б3 DoD: узкое место, источник разброса
     const slow = vd.shares.find((s) => s.nodeId === 'SLOW')!;
     expect(rare.share).toBeGreaterThan(0.5);
     expect(slow.share).toBeLessThan(0.25);
-    // и при этом уровень ожидания у RARE МЕНЬШЕ: «где долго» и «где трясёт» разошлись
+    // and yet the waiting level of RARE is LOWER: "where it is slow" and "where it shakes" diverged
     expect(rare.delayContribution).toBeLessThan(slow.delayContribution);
   });
 
@@ -446,28 +446,28 @@ describe('Ф51-Б3 DoD: узкое место, источник разброса
     expect(top!.param.nodeId).not.toBe(vd.bottleneckNodeId);
     expect(top!.param.nodeId).not.toBe(vd.topVarianceNodeId);
     expect(Math.abs(top!.elasticity)).toBeGreaterThan(20);
-    // и лучший рычаг на самом узком месте ЗАМЕТНО слабее верхнего
+    // and the best lever on the bottleneck itself is NOTICEABLY weaker than the top one
     const bestOnSlow = Math.max(...rep.entries.filter((e) => e.param.nodeId === 'SLOW').map((e) => Math.abs(e.elasticity)));
     expect(bestOnSlow).toBeLessThan(Math.abs(top!.elasticity) / 10);
-    // три ответа — ровно три разных узла
+    // three answers — exactly three different nodes
     expect(new Set([vd.bottleneckNodeId, vd.topVarianceNodeId, top!.param.nodeId]).size).toBe(3);
   });
 
   /**
-   * ⚠ ЗАМОК ПЕРЕПИСАН ПО ЗАМЕРУ, А НЕ ПОДОГНАН. На прежней сцене верхним
-   * рычагом без развилок был `FRAGILE.tau`. На усиленной верх забирает
-   * `SRC.lambda` (E = 2.06 против 1.48) — и это ФИЗИКА, а не поломка: λ
-   * двигает загрузку ВСЕХ узлов сразу, и вблизи ρ→1 её эластичность обязана
-   * быть наибольшей. Утверждение поэтому разделено на два честных:
-   *   • верх без развилок — внешний спрос, а не узел сети;
-   *   • верх среди рычагов САМИХ УЗЛОВ — по-прежнему FRAGILE, не узкое место.
-   * ЗАМЕР (seed=42): SRC.lambda 2.06 > FRAGILE.tau 1.48 > SLOW.tau 1.13.
+   * ⚠ THE LOCK WAS REWRITTEN FROM A MEASUREMENT, NOT TUNED. On the earlier scene the top
+   * lever without routing splits was `FRAGILE.tau`. On the strengthened one the top is taken by
+   * `SRC.lambda` (E = 2.06 against 1.48) — and this is PHYSICS, not a breakage: λ
+   * moves the load of ALL nodes at once, and near ρ→1 its elasticity must
+   * be the largest. So the claim is split into two honest ones:
+   *   • the top without routing splits is external demand, not a network node;
+   *   • the top among the levers of the NODES THEMSELVES is still FRAGILE, not the bottleneck.
+   * MEASURED (seed=42): SRC.lambda 2.06 > FRAGILE.tau 1.48 > SLOW.tau 1.13.
    */
   it('и без развилки верх торнадо всё равно НЕ на узком месте', () => {
     const noRoute = rep.entries.filter((e) => e.param.kind !== 'route' && e.significant);
     expect(noRoute[0]!.param.id).toBe(`${SANDBOX_SRC}.lambda`);
     expect(noRoute[0]!.param.nodeId).not.toBe(vd.bottleneckNodeId);
-    // среди рычагов самих СТАНЦИЙ верх — на FRAGILE, а не на узком месте
+    // among the levers of the STATIONS themselves the top is on FRAGILE, not on the bottleneck
     const onStations = noRoute.filter((e) => e.param.nodeId !== SANDBOX_SRC);
     expect(onStations[0]!.param.id).toBe('FRAGILE.tau');
     expect(onStations[0]!.param.nodeId).not.toBe(vd.bottleneckNodeId);
@@ -475,7 +475,7 @@ describe('Ф51-Б3 DoD: узкое место, источник разброса
   });
 }, 900_000);
 
-/* ═══════════ 6. разложение дисперсии — ТОЧНОЕ тождество ═══════════ */
+/* ═══════════ 6. variance decomposition — an EXACT identity ═══════════ */
 
 describe('Ф51-Б3 разложение дисперсии', () => {
   it('доли складываются в 1 РОВНО (это тождество, а не эвристика)', () => {
@@ -487,10 +487,10 @@ describe('Ф51-Б3 разложение дисперсии', () => {
     const sum = vd.shares.reduce((a, s) => a + s.share, 0);
     expect(Math.abs(sum - 1)).toBeLessThan(1e-9);
     expect(vd.shares.some((s) => s.nodeId === VARIANCE_RESIDUAL_ID)).toBe(true);
-    // остаток НЕ выдаётся за узел и не участвует в выборе виновника
+    // the residual is NOT presented as a node and does not take part in choosing the culprit
     expect(vd.topVarianceNodeId).not.toBe(VARIANCE_RESIDUAL_ID);
     expect(vd.bottleneckNodeId).not.toBe(VARIANCE_RESIDUAL_ID);
-    // и разложение действительно РАЗЛИЧАЕТ узлы, а не размазывает поровну
+    // and the decomposition really DISTINGUISHES nodes instead of smearing evenly
     const st = vd.shares.filter((s) => s.nodeId !== VARIANCE_RESIDUAL_ID).map((s) => s.share);
     expect(Math.max(...st)).toBeGreaterThan(4 * Math.max(...st.filter((x) => x !== Math.max(...st))));
   }, 300_000);
@@ -524,50 +524,50 @@ describe('Ф51-Б3 разложение дисперсии', () => {
   });
 
   /**
-   * 🔴 ЗАМОК НА M-4: NaN У ПЕРВОГО УЗЛА НЕ ДЕЛАЕТ ЕГО «ТОПОМ».
+   * A NaN AT THE FIRST NODE DOES NOT MAKE IT THE "TOP".
    *
-   * Прежний `reduce` сравнивал `s.share > best.share`. Любое сравнение с NaN
-   * ложно, значит узел с NaN, попавший первым, оставался победителем НАВСЕГДА:
-   * ни один настоящий кандидат не мог его сместить.
+   * The earlier `reduce` compared `s.share > best.share`. Any comparison with NaN
+   * is false, so a NaN node that came first stayed the winner FOREVER:
+   * no real candidate could displace it.
    *
-   * РЕПРО (замер до починки): узел A с NaN-вкладом в одной репликации и здоровый
-   * узел B → `topVarianceNodeId = A`, `bottleneckNodeId = A`. Человеку
-   * печаталось «источник разброса: A (— % дисперсии)» при живом B рядом.
-   * Порядок узлов в списке задаёт `reps[0].stations`, то есть движок, — и
-   * ответ зависел от него, а не от чисел.
+   * REPRO (measured before the fix): node A with a NaN contribution in one replication and a healthy
+   * node B → `topVarianceNodeId = A`, `bottleneckNodeId = A`. The person
+   * saw "source of variance: A (— % of variance)" with a live B next to it.
+   * The node order in the list is set by `reps[0].stations`, i.e. by the engine — and
+   * the answer depended on it rather than on the numbers.
    */
   it('узел с NaN не побеждает здоровый — ни по доле, ни по уровню', () => {
     const mk = (a: number, b: number, lead: number): RunResult => ({
       departures: 10, leadMean: lead,
       stations: [{ id: 'A', delayContribution: a }, { id: 'B', delayContribution: b }],
     } as unknown as RunResult);
-    // A стоит ПЕРВЫМ и даёт NaN — ровно та ловушка, что была
+    // A comes FIRST and gives NaN — exactly the trap that existed
     const vd = decomposeVariance([mk(NaN, 1, 3), mk(2, 5, 4), mk(3, 9, 6)]);
     expect(Number.isNaN(vd.shares.find((s) => s.nodeId === 'A')!.share)).toBe(true);
     expect(vd.topVarianceNodeId).toBe('B');
     expect(vd.bottleneckNodeId).toBe('B');
-    // и когда НИ ОДИН узел не посчитан — ответ null, а не первый попавшийся
+    // and when NO node is computed the answer is null, not the first one found
     const allNaN = decomposeVariance([mk(NaN, NaN, 3), mk(NaN, NaN, 4), mk(NaN, NaN, 6)]);
     expect(allNaN.topVarianceNodeId).toBeNull();
     expect(allNaN.bottleneckNodeId).toBeNull();
   });
 
   /**
-   * 🔴 ЗАМОК НА M-3: ДОЛЯ БОЛЬШЕ 100 % ОБЯЗАНА БЫТЬ ОБЪЯСНЕНА.
+   * A SHARE ABOVE 100 % MUST BE EXPLAINED.
    *
-   * Тождество это допускает: отрицательные ковариации у узлов, которые итог
-   * СТАБИЛИЗИРУЮТ, перебрасывают вес на остальных. Но человеку печаталось голое
-   * «КТО ИСТОЧНИК РАЗБРОСА: RARE (110 % дисперсии итога)» — арифметическая
-   * нелепость без единого слова.
-   * ЗАМЕР: seed=7, R=6 на этой сцене даёт RARE 111 % при SLOW −7 %, FRAGILE −8 %.
+   * The identity allows it: negative covariances of nodes that STABILIZE the
+   * result shift weight onto the others. But the person saw a bare
+   * "SOURCE OF VARIANCE: RARE (110 % of the result's variance)" — an arithmetic
+   * absurdity without a word of explanation.
+   * MEASURED: seed=7, R=6 on this scene gives RARE 111 % with SLOW −7 %, FRAGILE −8 %.
    */
   /*
-   * Основной замок — ДЕТЕРМИНИРОВАННЫЙ: доли заданы арифметикой, а не удачей
-   * сида. Ловушка «>100 % бывает только на некоторых сидах» иначе сделала бы
-   * замок сам себе артефактом — ровно тем, что чинили в H-1.
+   * The main lock is DETERMINISTIC: the shares are set by arithmetic, not by seed
+   * luck. Otherwise the trap ">100 % happens only on some seeds" would make
+   * the lock itself a seed artifact.
    * A: dc = [1, 2.5, 4], B: dc = [3, 2, 1], y = [1, 2, 3] ⇒
-   *   Var(y) = 1; Cov(y,A) = 1.5; Cov(y,B) = −1; Cov(y,остаток) = 0.5;
-   *   сумма долей 1.5 − 1 + 0.5 = 1 РОВНО, а верхняя доля = 150 %.
+   *   Var(y) = 1; Cov(y,A) = 1.5; Cov(y,B) = −1; Cov(y,residual) = 0.5;
+   *   the shares sum to 1.5 − 1 + 0.5 = 1 EXACTLY, and the top share = 150 %.
    */
   it('доля > 100 % названа объяснением, а не оставлена нелепостью', () => {
     const mk = (a: number, b: number, y: number): RunResult => ({
@@ -584,13 +584,13 @@ describe('Ф51-Б3 разложение дисперсии', () => {
     expect(t).toContain('150 % дисперсии итога');
     expect(t).toContain('Больше 100 %');
     expect(t).toContain('ОТРИЦАТЕЛЕН');
-    // назван КОНКРЕТНЫЙ узел, ушедший в минус, а не «где-то есть минус»
+    // the SPECIFIC node that went negative is named, not "there is a negative somewhere"
     expect(t).toContain('B -100 %');
-    // а когда доля в норме — приписки НЕТ (иначе она стала бы фоновым шумом)
+    // and when the share is normal there is NO note (otherwise it would become background noise)
     expect(overHundredNote(vd, 0.7)).toBe('');
 
-    // ЗАМЕР НА ЖИВОЙ СЦЕНЕ: seed=42, R=6 даёт RARE 111 % при SLOW −7 %,
-    // FRAGILE −8 % — то есть >100 % это не только теоретическая возможность.
+    // MEASURED ON A LIVE SCENE: seed=42, R=6 gives RARE 111 % with SLOW −7 %,
+    // FRAGILE −8 % — so >100 % is not just a theoretical possibility.
     const rep6 = runTornado(divergentScene(), { ...DIVERGENT_CFG, R: 6 });
     const vd6 = decomposeVariance(rep6.baseReps);
     const top6 = vd6.shares.find((s) => s.nodeId === vd6.topVarianceNodeId)!;
@@ -599,13 +599,13 @@ describe('Ф51-Б3 разложение дисперсии', () => {
   }, 300_000);
 });
 
-/* ═══════════ 7. ложные срабатывания ═══════════ */
+/* ═══════════ 7. false positives ═══════════ */
 
 describe('Ф51-Б3 ложные срабатывания', () => {
   /**
-   * МЁРТВЫЙ РЫЧАГ. Буфер 100 000 на станции с ρ≈0.5 не связывает НИКОГДА:
-   * прогоны со сдвинутым буфером совпадают с базой ПОБИТОВО. Торнадо обязан
-   * вернуть ровно 0 и НЕ объявить эффект.
+   * A DEAD LEVER. A buffer of 100 000 on a station with ρ≈0.5 NEVER binds:
+   * runs with a shifted buffer match the baseline BITWISE. The tornado must
+   * return exactly 0 and NOT declare an effect.
    */
   it('параметр без влияния: E = 0 ровно, значимости НЕТ', () => {
     const net: SandboxNet = {
@@ -631,14 +631,14 @@ describe('Ф51-Б3 ложные срабатывания', () => {
   }, 300_000);
 
   /**
-   * А это уже проверка САМОГО ГЕЙТА, а не сети. Контраст ПУСТОЙ по построению:
-   * одна и та же сеть, но два плеча сняты на РАЗНЫХ сидах, поэтому истинная
-   * разность ноль, а наблюдаемая — чистый шум. Доля срабатываний обязана быть
-   * около номинальных 5 %.
+   * This one checks the GATE ITSELF, not the network. The contrast is EMPTY by construction:
+   * the same network, but the two arms are run on DIFFERENT seeds, so the true
+   * difference is zero and the observed one is pure noise. The share of positives must be
+   * around the nominal 5 %.
    *
-   * ЗАМЕР: 100 повторов, R=8 → 5 ложных, то есть 5.0 %. Полоса замка 0–15 %
-   * учитывает биномиальный разброс: при истинных 5 % и n=100 верхняя граница
-   * 95 % интервала ≈ 10 %, взято с запасом.
+   * MEASURED: 100 repetitions, R=8 → 5 false positives, i.e. 5.0 %. The lock band 0–15 %
+   * accounts for binomial spread: with a true 5 % and n=100 the upper bound
+   * of the 95 % interval is ≈ 10 %, taken with margin.
    */
   it('пустой контраст: доля ложных срабатываний ≈ 5 % (полоса 0–15 %)', () => {
     const net: SandboxNet = {
@@ -655,7 +655,7 @@ describe('Ф51-Б3 ложные срабатывания', () => {
       if (pairedElasticity(a, b, mean, 0.2).significant) fp++;
     }
     expect(fp / N).toBeLessThanOrEqual(0.15);
-    // и гейт не «всегда молчит»: на РЕАЛЬНОМ эффекте он обязан сработать
+    // and the gate is not "always silent": on a REAL effect it must fire
     const up = shiftParam(net, 'A.tau', +0.1);
     const dn = shiftParam(net, 'A.tau', -0.1);
     expect(up.ok && dn.ok).toBe(true);
@@ -674,14 +674,14 @@ describe('Ф51-Б3 ложные срабатывания', () => {
   }, 300_000);
 });
 
-/* ═══════════ 8. бюджет прогонов ═══════════ */
+/* ═══════════ 8. run budget ═══════════ */
 
 describe('Ф51-Б3 бюджет', () => {
   /**
-   * ЗАМЕР скорости на этой машине: торнадо на `divergentScene` (270 прогонов,
-   * ~9.74 млн событий) занимает 5.3 с → ≈1.84 млн событий/с. Бюджет 20 млн
-   * событий = ≈11 с непрерывного счёта: верхняя граница ожидания, после которой
-   * вкладка читается как зависшая.
+   * Speed MEASURED on the development machine: the tornado on `divergentScene` (270 runs,
+   * ~9.74 M events) takes 5.3 s → ≈1.84 M events/s. A budget of 20 M
+   * events = ≈11 s of continuous computation: the upper limit of waiting beyond which
+   * the tab reads as frozen.
    */
   it('бюджет назван ЧИСЛОМ и основная сцена в него влезает', () => {
     expect(TORNADO_EVENT_BUDGET).toBe(20_000_000);
@@ -718,10 +718,10 @@ describe('Ф51-Б3 бюджет', () => {
 
   it('невалидная база — отказ с текстом валидатора, а не пустое торнадо', () => {
     /*
-     * ⚠ СЦЕНА ПОПРАВЛЕНА: прежняя брала ρ=5.00 и считала её «невалидной». Это
-     * неверно — валидатор на перегрузку даёт ПРЕДУПРЕЖДЕНИЕ, а не ошибку, и
-     * отказа тут не должно быть по построению. Тест проверял не то, что заявлял.
-     * Настоящая невалидность — висячее ребро в несуществующий узел.
+     * ⚠ THE SCENE WAS CORRECTED: the earlier one took ρ=5.00 and considered it "invalid". That is
+     * wrong — the validator gives a WARNING on overload, not an error, and
+     * there should be no refusal here by construction. The test did not check what it claimed.
+     * Real invalidity is a dangling edge to a non-existent node.
      */
     const bad: SandboxNet = {
       source: { lambda: 1, cv: 1 },
@@ -733,7 +733,7 @@ describe('Ф51-Б3 бюджет', () => {
   });
 });
 
-/* ═══════════ 9. два источника неопределённости ═══════════ */
+/* ═══════════ 9. two sources of uncertainty ═══════════ */
 
 const provScene = (): SandboxNet => ({
   ...divergentScene(),
@@ -782,10 +782,10 @@ describe('Ф51-Б3 шум прогона против неопределённо
   }, 300_000);
 
   /**
-   * ЗАМЕР (провенанс выше, R=8): шум прогона ±0.28, неопределённость параметров
-   * ±1.43 — на параметры приходится 96 % дисперсии. Вердикт обязан сказать
-   * «репликации не помогут» и назвать, ЧТО мерить (τ FRAGILE — у него и
-   * эластичность высокая, и замер грубый).
+   * MEASURED (provenance above, R=8): run noise ±0.28, parameter uncertainty
+   * ±1.43 — parameters account for 96 % of the variance. The verdict must say
+   * "replications will not help" and name WHAT to measure (τ of FRAGILE — it has both
+   * a high elasticity and a coarse measurement).
    */
   it('сеть С грубым замером: разброс от ПАРАМЕТРОВ, «добавь прогонов» — ложь', () => {
     const net = provScene();
@@ -795,7 +795,7 @@ describe('Ф51-Б3 шум прогона против неопределённо
     expect(u.paramSd).toBeGreaterThan(u.runSe);
     expect(u.paramShare).toBeGreaterThan(UNCERTAINTY_DOMINANCE);
     expect(u.totalSd).toBeCloseTo(Math.hypot(u.runSe, u.paramSd), 12);
-    // цель ±2 % репликациями недостижима — и это НЕ null «по забывчивости»
+    // the ±2 % target is unreachable by replications — and this is NOT a null "by oversight"
     expect(u.target).toBeCloseTo(Math.abs(u.mean) * 0.02, 9);
     expect(u.repsForTarget).toBeNull();
     const v = uncertaintyVerdict(u);
@@ -805,7 +805,7 @@ describe('Ф51-Б3 шум прогона против неопределённо
 
   it('когда параметры точны — вердикт называет ЧИСЛО репликаций, а не «добавь ещё»', () => {
     const net = provScene();
-    // сузим интервалы в 100 раз: замер точный, остаётся только шум прогона
+    // narrow the intervals 100-fold: the measurement is precise, only run noise remains
     const tight: SandboxNet = {
       ...net,
       provenance: {
@@ -832,7 +832,7 @@ describe('Ф51-Б3 шум прогона против неопределённо
     expect(u.paramShare).toBeLessThan(UNCERTAINTY_NEGLIGIBLE);
     expect(u.repsForTarget).not.toBeNull();
     expect(u.repsForTarget!).toBeGreaterThan(u.R);
-    // R' = R·(SE/цель)² — формула, а не «на глаз»
+    // R' = R·(SE/target)² — a formula, not "by eye"
     expect(u.repsForTarget!).toBe(Math.ceil(u.R * (u.runSe / u.target) ** 2));
     const v = uncertaintyVerdict(u);
     expect(v).toContain('ШУМ ПРОГОНА');
@@ -840,21 +840,21 @@ describe('Ф51-Б3 шум прогона против неопределённо
   }, 300_000);
 
   /**
-   * 🔴 ЗАМОК НА H-3: ОТСЕЧЁННЫЙ ИЗМЕРЕННЫЙ РЫЧАГ ОБЯЗАН БЫТЬ НАЗВАН.
+   * A MEASURED LEVER CUT OFF BY THE LIMIT MUST BE NAMED.
    *
-   * ЧТО БЫЛО. `terms` строился ТОЛЬКО из `rep.entries`, а `plan.dropped` —
-   * рычаги, отрезанные лимитом `TORNADO_MAX_PARAMS` — не попадали в отчёт
-   * вообще. `paramNote` ставился, лишь когда измеренных ноль. Поэтому на сети,
-   * где лимит что-то отрезал, вердикт печатал «⛔ РЕПЛИКАЦИИ НЕ ПОМОГУТ: даже
-   * при R=∞ останется ±3.59. Идти МЕРЯТЬ: τ S5» — число, посчитанное на
-   * УРЕЗАННОМ наборе, поданное как ПОЛНАЯ параметрическая неопределённость.
+   * BEFORE. `terms` was built ONLY from `rep.entries`, and `plan.dropped` —
+   * the levers cut off by the `TORNADO_MAX_PARAMS` limit — did not get into the report
+   * at all. `paramNote` was set only when zero levers were measured. So on a network
+   * where the limit cut something off, the verdict printed "⛔ REPLICATIONS WILL NOT HELP: even
+   * at R=∞ ±3.59 remains. Go MEASURE: τ S5" — a number computed on a
+   * TRUNCATED set, presented as the FULL parameter uncertainty.
    *
-   * РЕПРО (замер до починки): 6 станций, у всех провенанс `serviceMean`; из 20
-   * подвижных рычагов лимит 16 отрезал четыре, среди них ИЗМЕРЕННЫЙ `S6.tau`
-   * с relSe = 0.20. В вердикте про отсечение не было НИ СЛОВА.
+   * REPRO (measured before the fix): 6 stations, all with `serviceMean` provenance; of 20
+   * movable levers the limit of 16 cut off four, among them the MEASURED `S6.tau`
+   * with relSe = 0.20. The verdict said NOTHING about the cut.
    *
-   * Правило проекта: молчаливых отсечений не бывает — что отброшено, обязано
-   * быть названо, иначе «покрыли всё» читается там, где покрыли часть.
+   * The rule: there are no silent cut-offs — whatever is dropped must
+   * be named, otherwise "everything is covered" is read where only a part was.
    */
   it('измеренный рычаг, отрезанный лимитом, НАЗВАН, а ±X объявлен нижней границей', () => {
     const ids = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6'];
@@ -879,8 +879,8 @@ describe('Ф51-Б3 шум прогона против неопределённо
     };
     const cfg: SensRunCfg = { seed: 42, R: 6, warmup: 500, horizon: 4_000, metric: 'leadMean' };
 
-    // ПРЕДУСЛОВИЕ: лимит действительно что-то отрезал, и среди отрезанного —
-    // ИЗМЕРЕННЫЙ рычаг. Без этой проверки тест зеленел бы на пустом множестве.
+    // PRECONDITION: the limit really cut something off, and a MEASURED lever is among
+    // what was cut. Without this check the test would be green on an empty set.
     const plan = planTornado(many, cfg);
     expect(plan.params.length).toBe(TORNADO_MAX_PARAMS);
     const droppedMeasured = plan.dropped.filter((p) => Number.isFinite(paramRelSe(many, p).relSe));
@@ -890,14 +890,14 @@ describe('Ф51-Б3 шум прогона против неопределённо
     const rep = runTornado(many, cfg);
     const u = splitUncertainty(many, rep);
 
-    // 1. отсечённое ПОПАЛО В ОТЧЁТ как данные, а не потерялось
+    // 1. the cut-off lever GOT INTO THE REPORT as data instead of being lost
     expect(u.omitted.map((o) => o.paramId)).toContain('S6.tau');
     expect(u.omitted.find((o) => o.paramId === 'S6.tau')!.relSe).toBeCloseTo(0.2, 9);
     expect(u.omitted.find((o) => o.paramId === 'S6.tau')!.reason).toContain('лимит');
     expect(u.paramSdIsLowerBound).toBe(true);
     expect(u.counted).toBeGreaterThan(0);
 
-    // 2. и в ТЕКСТЕ, который человек читает, — с названием рычага и с оговоркой
+    // 2. and into the TEXT a person reads — with the lever's name and a caveat
     const v = uncertaintyVerdict(u);
     expect(v).toContain('УЧТЕНО НЕ ВСЁ');
     expect(v).toContain('НИЖНЯЯ ГРАНИЦА');
@@ -905,7 +905,7 @@ describe('Ф51-Б3 шум прогона против неопределённо
     expect(v).toContain('не менее');
     expect(omissionNote(u)).not.toBe('');
 
-    // 3. а когда отсекать НЕЧЕГО — приписки нет: она не должна стать фоном
+    // 3. and when there is NOTHING to cut off there is no note: it must not become background
     const clean = splitUncertainty(provScene(), runTornado(provScene(), { ...DIVERGENT_CFG, R: 4 }));
     expect(clean.omitted).toEqual([]);
     expect(clean.paramSdIsLowerBound).toBe(false);
@@ -914,12 +914,12 @@ describe('Ф51-Б3 шум прогона против неопределённо
   }, 900_000);
 
   /**
-   * 🔴 ЗАМОК НА L-5: λ БЕРЁТСЯ У ВХОДНОГО УЗЛА, А НЕ У ПЕРВОГО ВСТРЕЧНОГО.
+   * λ IS TAKEN FROM THE ENTRY NODE, NOT FROM THE FIRST ONE FOUND.
    *
-   * Прежний код искал `prov.stations.find((s) => s.lambda !== undefined)` —
-   * первую станцию с непустой λ, чья бы она ни была. Сцена ниже подобрана так,
-   * что боковой узел стоит в провенансе ПЕРВЫМ и имеет λ, измеренную грубо
-   * (n=5), а входной — точно (n=100). Разные числа обязаны различаться.
+   * The earlier code looked for `prov.stations.find((s) => s.lambda !== undefined)` —
+   * the first station with a non-empty λ, whoever it belonged to. The scene below is set up so
+   * that a side node comes FIRST in the provenance and has a coarsely measured λ
+   * (n=5), while the entry one is precise (n=100). The different numbers must be told apart.
    */
   it('relSe для λ приходит от ВХОДНОЙ станции', () => {
     const withSide: SandboxNet = {
@@ -938,11 +938,11 @@ describe('Ф51-Б3 шум прогона против неопределённо
       },
     };
     const p = listSensitivityParams(withSide).find((x) => x.id === `${SANDBOX_SRC}.lambda`)!;
-    // ENTRY: SE = (1.02−0.98)/4 = 0.01 → relSe = 0.01. SIDE дал бы (0.036−0.004)/4 = 0.008.
+    // ENTRY: SE = (1.02−0.98)/4 = 0.01 → relSe = 0.01. SIDE would give (0.036−0.004)/4 = 0.008.
     expect(paramRelSe(withSide, p).relSe).toBeCloseTo(0.01, 12);
     expect(paramRelSe(withSide, p).relSe).not.toBeCloseTo(0.008, 6);
 
-    // а если ВХОДНОЙ станции в логе нет — это «допущено», а не «взять соседнюю»
+    // and if the ENTRY station is not in the log, it is "assumed", not "take a neighbouring one"
     const noEntry: SandboxNet = {
       ...withSide,
       provenance: { ...withSide.provenance!, stations: [withSide.provenance!.stations[0]!] },
@@ -953,14 +953,14 @@ describe('Ф51-Б3 шум прогона против неопределённо
   });
 
   it('пороги доминирования названы числами и обоснованы', () => {
-    // 0.2 доли дисперсии = 1−√0.8 = 10.6 % суммарного СКО: меньше десятой части
+    // 0.2 of the variance share = 1−√0.8 = 10.6 % of the total SD: less than a tenth
     expect(UNCERTAINTY_NEGLIGIBLE).toBe(0.2);
     expect(UNCERTAINTY_DOMINANCE).toBe(0.8);
     expect(1 - Math.sqrt(1 - UNCERTAINTY_NEGLIGIBLE)).toBeCloseTo(0.1056, 4);
   });
 });
 
-/* ═══════════ 10. тексты — ЧИСТЫЕ функции (компонентных тестов в проекте нет) ═══════════ */
+/* ═══════════ 10. texts — PURE functions (the project has no component tests) ═══════════ */
 
 describe('Ф51-Б3 тексты', () => {
   const rep = runTornado(divergentScene(), { ...DIVERGENT_CFG, R: 6 });
@@ -1004,7 +1004,7 @@ describe('Ф51-Б3 тексты', () => {
     const s = tornadoRowText(srv);
     expect(s).toContain('E =');
     expect(s).toContain('сдвиг округлён');
-    // выигрыш CRN — ЧИСЛОМ из замера; слова «слабый» по виду рычага больше нет
+    // the CRN gain is a NUMBER from the measurement; the word "weak" by lever kind is gone
     expect(s).toMatch(/CRN сузил SE в \d+\.\d+ раза/);
     expect(s).not.toContain('CRN слабый');
     const one = rep.entries.find((e) => e.param.id === 'SLOW.servers')!;
@@ -1015,31 +1015,31 @@ describe('Ф51-Б3 тексты', () => {
   }, 300_000);
 
   /**
-   * 🔴 ЗАМОК НА L-4: ПОЛОСА ПРОГРЕССА ДОХОДИТ ДО КОНЦА.
+   * THE PROGRESS BAR REACHES THE END.
    *
-   * `done` рос только на УДАВШИХСЯ плечах, а знаменатель всегда равен 2P+1.
-   * На этой сцене три плеча отказные по построению (упёршаяся доля
-   * FRAGILE→SINK и два одноприборных узла, которым некуда вниз), поэтому
-   * прогресс замирал на 23/27 и не дочитывался НИКОГДА.
-   * ЗАМЕР до починки: {done: 23, total: 27}. После: {27, 27}.
+   * `done` grew only on SUCCESSFUL arms, while the denominator is always 2P+1.
+   * On this scene three arms are refused by construction (the clamped share
+   * FRAGILE→SINK and two single-server nodes with nowhere to go down), so
+   * progress froze at 23/27 and NEVER completed.
+   * MEASURED before the fix: {done: 23, total: 27}. After: {27, 27}.
    */
   it('прогресс доходит до 100 %, даже когда часть плеч отказная', () => {
     const seen: Array<{ done: number; total: number }> = [];
     const r = runTornado(divergentScene(), { ...DIVERGENT_CFG, R: 2 }, (done, total) => {
       seen.push({ done, total });
     });
-    // ПРЕДУСЛОВИЕ: отказные плечи на сцене действительно есть, иначе замок пуст
+    // PRECONDITION: the scene really has refused arms, otherwise the lock is empty
     expect(r.entries.some((e) => e.downNote !== undefined || e.upNote !== undefined)).toBe(true);
     const total = 2 * r.entries.length + 1;
     const last = seen[seen.length - 1]!;
     expect(last.total).toBe(total);
     expect(last.done).toBe(total);
     /*
-     * ⚠ «Последнее событие = total» ОДНОГО МАЛО: закрывающий вызов
-     * `onProgress(total, total)` вернул бы это и при полностью замершем
-     * счётчике. Поэтому замок на ВСЮ последовательность: ровно total+1 событий
-     * (ноль, по одному на каждое плечо, закрывающее), и k-е несёт done = k.
-     * Мутация «не считать отказные плечи» рвёт именно её.
+     * ⚠ "The last event = total" ALONE IS NOT ENOUGH: a closing call
+     * `onProgress(total, total)` would give that even with a completely frozen
+     * counter. So the lock is on the WHOLE sequence: exactly total+1 events
+     * (zero, one per arm, the closing one), and the k-th carries done = k.
+     * The "do not count refused arms" mutation breaks exactly this.
      */
     expect(seen.length).toBe(total + 1);
     seen.forEach((s, i) => {

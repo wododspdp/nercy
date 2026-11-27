@@ -23,7 +23,7 @@ describe('analyticTruth: эталон из @ops/analytic (M/M/1 ρ=0.8)', () => 
   });
 });
 
-// фейковая сводка DES: p95=6, SD=0.5 (sim-допуск: max(±10%, 2·0.5=1.0) → полоса ±1.0)
+// a fake DES summary: p95=6, SD=0.5 (sim tolerance: max(±10%, 2·0.5=1.0) → band ±1.0)
 function fakeSummary(p95: number, sd: number): RunSummary {
   return {
     kind: 'visible', pass: true, passRate: 1, p95, p95Sd: sd, p95Ci: { lo: p95 - sd, hi: p95 + sd }, replications: 5, slo: 20,
@@ -83,7 +83,7 @@ describe('нестабильная система (ρ≥1): нефинитный
     const unstable = { station: 'X', rho: 1.2, wq: Infinity, ct: Infinity, l: Infinity };
     const pred: Worksheet = { rho: 1.2, wq: 100, ct: 100, l: 100, p95: 100 };
     const chk = checkWorksheet(pred, unstable, 100, 5);
-    // rho конечен и точен → ok; wq/ct/l = ∞ → НЕ ok (не ложный проход ∞≤∞)
+    // rho is finite and exact → ok; wq/ct/l = ∞ → NOT ok (no false pass via ∞≤∞)
     expect(chk.verdicts.find((v) => v.step === 'rho')!.ok).toBe(true);
     expect(chk.verdicts.find((v) => v.step === 'wq')!.ok).toBe(false);
     expect(chk.verdicts.find((v) => v.step === 'ct')!.ok).toBe(false);

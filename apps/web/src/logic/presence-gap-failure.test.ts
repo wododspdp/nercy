@@ -1,7 +1,7 @@
 /**
- * Ревью волны 2: второй прогон «цены недобора присутствия» одной роли упал — это причина у ЭТОЙ роли, а не отказ всего
- * `ops report --presence-gap`. Отказ — настоящий текст движка (`simulate`: предел журнала событий `EVENT_LOG_MAX`);
- * подменён только момент отказа (второй прогон), основной прогон и план — настоящий производитель.
+ * The second run of the "cost of a presence shortfall" for one role failed — that is a reason attached to THAT role, not a refusal of the whole
+ * `ops report --presence-gap`. The refusal is the real engine text (`simulate`: the event log limit `EVENT_LOG_MAX`);
+ * only the moment of the refusal is substituted (the second run); the main run and the plan come from the real producer.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { EVENT_LOG_MAX } from '@ops/core';
@@ -25,7 +25,7 @@ const { presenceGapRun } = await import('./report-sections.js');
 const { presenceGapLines } = await import('./motivation.js');
 const { RENTAL_LIKE } = await import('./motivation-rental.fixture.js');
 
-/** как в `motivation-presence-gap.test.ts`: старший 7 ч из 24, на месте в смене с вероятностью 0,5; нужно 25 %; филиалу — 50 % (недобора нет) */
+/** as in `motivation-presence-gap.test.ts`: the senior works 7 h out of 24 and is present during the shift with probability 0.5; 25 % is required; the branch needs 50 % (no shortfall) */
 const PRES: SandboxNet = {
   ...RENTAL_LIKE,
   departments: RENTAL_LIKE.departments!.map((d) => (d.id === 'senior' ? { ...d, requires: { ...d.requires, presence: 0.25 } } : d.id === 'branch' ? { ...d, requires: { presence: 0.5 } } : d)),
@@ -37,11 +37,11 @@ describe('цена недобора: второй прогон роли упал
   beforeEach(() => { fail.calls = 0; fail.failOn.clear(); });
 
   it('отказ второго прогона → reason у роли «второй прогон не удался: …», чисел «после» нет; другие роли на месте', () => {
-    const dep = departmentsRun(PRES, RUNW); // вызов 0 — основной прогон
-    const ok = presenceGapRun(PRES, dep, RUNW); // вызов 1 — второй прогон старшего
+    const dep = departmentsRun(PRES, RUNW); // call 0 — the main run
+    const ok = presenceGapRun(PRES, dep, RUNW); // call 1 — the senior's second run
     expect(ok.roles[0]!.reason).toBeNull();
     fail.failOn.add(2);
-    const r = presenceGapRun(PRES, dep, RUNW); // вызов 2 — отказ
+    const r = presenceGapRun(PRES, dep, RUNW); // call 2 — the refusal
     expect(r.roles).toHaveLength(1);
     const g = r.roles[0]!;
     expect(g.role).toBe('senior');

@@ -1,12 +1,12 @@
 /**
- * Замки на параллельные ветки со сборкой в Конструкторе (Ф27, слой песочницы).
+ * Locks for parallel branches with a join in the Builder (sandbox layer).
  *
- * Самый важный из них — не про топологию, а про молчание: `visitRatios` решает
- * уравнения потока по станциям и о барьере не знает, поэтому на сети с fork
- * ветви получили бы v = 0, то есть ρ = 0 и Wq = 0 БЕЗ ошибки. Пустой
- * аналитический эталон рядом с честным замером DES читается как «аналитика
- * говорит, что всё хорошо» — правдоподобное враньё худшего сорта. Поэтому
- * оверлей обязан объявлять себя недоступным, а не показывать нули.
+ * The most important one is not about topology but about silence: `visitRatios` solves
+ * the flow equations over stations and knows nothing about the barrier, so on a network with a fork
+ * the branches would get v = 0, i.e. ρ = 0 and Wq = 0 WITHOUT an error. An empty
+ * analytic reference next to an honest DES measurement reads as "the analytics
+ * says all is well" — a plausible lie of the worst kind. So
+ * the overlay must declare itself unavailable instead of showing zeros.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -30,11 +30,11 @@ describe('превращение шага в параллельные ветки
   it('вход и выход шага сохраняются: правка меняет СХЕМУ, а не задачу', () => {
     const net = makeParallel(threeStations(), 'S2', 2);
     expect(hasForkJoin(net)).toBe(true);
-    // тот, кто вёл в S2, теперь ведёт в расщепитель
+    // whoever led to S2 now leads to the splitter
     expect(net.stations.find((s) => s.id === 'S1')!.out).toEqual([{ to: 'FS2', prob: 1 }]);
-    // выход шага перешёл на барьер
+    // the step's output moved to the barrier
     expect(net.joins![0]!.out).toEqual([{ to: 'S3', prob: 1 }]);
-    // обе ветви уходят в барьер
+    // both branches go to the barrier
     expect(net.forks![0]!.branches).toEqual(['S2', 'S2_2']);
     for (const b of net.forks![0]!.branches) {
       expect(net.stations.find((s) => s.id === b)!.out).toEqual([{ to: 'JS2', prob: 1 }]);
@@ -58,9 +58,9 @@ describe('превращение шага в параллельные ветки
   });
 
   it('вход переезжает и когда он НЕ задан явно — подразумеваемый вход тоже вход', () => {
-    // ровно этот случай ломался живьём: у сети без route проверка поля молчала,
-    // расщепитель оставался в стороне, и ветви объявлялись недостижимыми
-    const implicit = defaultSandboxNet(); // route не задан, вход = первая станция
+    // exactly this case broke live: for a network without route the field check was silent,
+    // the splitter stayed aside, and the branches were declared unreachable
+    const implicit = defaultSandboxNet(); // route is not set, the entry = the first station
     expect(implicit.source.route).toBeUndefined();
     const net = makeParallel(implicit, implicit.stations[0]!.id, 2);
     expect(net.source.route).toBe(`F${implicit.stations[0]!.id}`);
@@ -79,16 +79,16 @@ describe('превращение шага в параллельные ветки
 
   it('вторая сборка не создаётся поверх первой — вложенность не поддержана и молчать нельзя', () => {
     const once = makeParallel(threeStations(), 'S2', 2);
-    expect(makeParallel(once, 'S3', 2)).toBe(once); // ссылка та же — правки не было
+    expect(makeParallel(once, 'S3', 2)).toBe(once); // same reference — no edit happened
   });
 
   it('копия сети не делит ветви с оригиналом', () => {
     const net = makeParallel(threeStations(), 'S2', 2);
-    const copy = makeParallel(net, 'S3', 2); // отказ вернёт тот же объект
+    const copy = makeParallel(net, 'S3', 2); // a refusal returns the same object
     expect(copy).toBe(net);
-    // а вот cloneNet внутри редьюсеров обязан быть глубоким:
+    // whereas cloneNet inside reducers must be deep:
     const other = unmakeParallel(net);
-    expect(net.forks![0]!.branches).toEqual(['S2', 'S2_2']); // исходник не тронут
+    expect(net.forks![0]!.branches).toEqual(['S2', 'S2_2']); // the source is untouched
     expect(other.forks).toBeUndefined();
   });
 });
@@ -102,9 +102,9 @@ describe('аналитический эталон на сети с барьер�
   });
 
   it('НЕДОСТУПЕН и при половине сборки — каждый признак ловится сам по себе', () => {
-    // мутация выжила ровно здесь: редьюсер всегда кладёт fork и join вместе,
-    // поэтому проверка «есть join» одна маскировала пропажу проверки «есть fork».
-    // Такая сеть невалидна, но overlay зовут ДО валидации — соврать нулями успеет.
+    // a mutation survived exactly here: the reducer always adds fork and join together,
+    // so the "has join" check alone masked the missing "has fork" check.
+    // Such a network is invalid, but the overlay is called BEFORE validation — it has time to lie with zeros.
     const full = makeParallel(threeStations(), 'S2', 2);
     const forkOnly: SandboxNet = { ...full, joins: [] };
     const joinOnly: SandboxNet = { ...full, forks: [] };
@@ -175,7 +175,7 @@ describe('круг «экспорт → импорт» ничего не тер�
   });
 
   it('профиль λ(t) переживает JSON — раньше исчезал МОЛЧА', () => {
-    // самый опасный вид потери: сеть «выглядит той же», но поток ровный вместо пика
+    // the most dangerous kind of loss: the network "looks the same" but the flow is flat instead of peaked
     const base = threeStations();
     const withProfile: SandboxNet = {
       ...base,
@@ -227,8 +227,8 @@ describe('замки на дыры валидации (ревью: мутаци�
   });
 
   it('rework-петля родителя переезжает на РАСЩЕПИТЕЛЬ, а не остаётся в выходе барьера', () => {
-    // ревью: барьер отдавал собранного родителя обратно в ветвь мимо fork —
-    // валидация молчала, движок падал уже на прогоне
+    // the barrier used to send the assembled parent back into a branch past the fork —
+    // validation was silent, the engine crashed only at run time
     const base = threeStations();
     const withLoop: SandboxNet = {
       ...base,
@@ -238,7 +238,7 @@ describe('замки на дыры валидации (ревью: мутаци�
     const net = makeParallel(withLoop, 'S2', 2);
     expect(net.joins![0]!.out).toEqual([{ to: 'FS2', prob: 0.2 }, { to: 'S3', prob: 0.8 }]);
     expect(errorsOf(net)).toEqual([]);
-    // и главное — движок такую сеть принимает
+    // and above all — the engine accepts such a network
     expect(() => simulate(toNetworkCfg(net), { seed: 5, replication: 0, warmup: 200, horizon: 3000 })).not.toThrow();
   });
 
@@ -260,8 +260,8 @@ describe('замки по находкам верификатора', () => {
     validateSandbox(net).filter((i) => i.severity === 'error').map((i) => i.text);
 
   it('H1: круг «сделать сборку → разобрать» на сети с rework-петлёй даёт ВАЛИДНУЮ сеть', () => {
-    // предыдущая починка перенесла петлю на fork, а разбор копировал выход
-    // барьера дословно → висячее ребро в удалённый FS1 и потеря петли
+    // an earlier fix moved the loop onto the fork, while un-parallelizing copied the barrier's
+    // output verbatim → a dangling edge into the removed FS1 and a lost loop
     const base = threeStations();
     const withLoop: SandboxNet = {
       ...base,
@@ -271,7 +271,7 @@ describe('замки по находкам верификатора', () => {
     const back = unmakeParallel(makeParallel(withLoop, 'S2', 2));
     expect(hasForkJoin(back)).toBe(false);
     expect(errorsOf(back)).toEqual([]);
-    // петля восстановлена на саму станцию, а не потеряна и не оставлена на FS2
+    // the loop is restored onto the station itself, neither lost nor left on FS2
     expect(back.stations.find((s) => s.id === 'S2')!.out)
       .toEqual([{ to: 'S2', prob: 0.25 }, { to: 'S3', prob: 0.75 }]);
     const dangling = back.stations.flatMap((st) => st.out).filter((e) => e.to.startsWith('F') || e.to.startsWith('J'));
@@ -279,7 +279,7 @@ describe('замки по находкам верификатора', () => {
   });
 
   it('H2: ветвь ЧЕРЕЗ промежуточную станцию — законна, а не ошибка', () => {
-    // «⑂ параллельно+сборка», затем «+ станция» на ветви: S1_2 → S2 → JS1
+    // "⑂ parallel + join", then "+ station" on a branch: S1_2 → S2 → JS1
     const net = makeParallel(threeStations(), 'S2', 2);
     const chained: SandboxNet = {
       ...net,
@@ -309,8 +309,8 @@ describe('замки по находкам верификатора', () => {
   });
 
   it('M4: require сверяется с КОРМЯЩИМ расщепителем при ДВУХ расщепителях', () => {
-    // мутация «максимум по всем forks вместо минимума по кормящим» проходила
-    // 29/29: ни один тест не строил сеть с двумя расщепителями
+    // the mutation "max over all forks instead of min over the feeding ones" used to survive:
+    // no test built a network with two splitters
     const net = makeParallel(threeStations(), 'S2', 2);
     const twoForks: SandboxNet = {
       ...net,
@@ -329,7 +329,7 @@ describe('замки по находкам верификатора', () => {
       ...twoForks,
       joins: [...twoForks.joins!, { id: 'JX', out: [{ to: SANDBOX_SINK, prob: 1 }] }],
     };
-    // барьер JS2 кормится двухветвевым FS2, значит require=3 недостижим
+    // barrier JS2 is fed by the two-branch FS2, so require=3 is unreachable
     expect(errorsOf(withJx).join(' ')).toMatch(/ждёт 3 ветвей, а кормящий расщепитель даёт 2/);
   });
 });
@@ -352,9 +352,9 @@ describe('сеть доезжает до движка и барьер РАБОТ
     const res = simulate(cfg, { seed: 11, replication: 0, warmup: 200, horizon: 6000 });
     const j = res.joins![0]!;
     const slowest = Math.max(...j.branchSojournMean);
-    // сборка ждёт максимум по ветвям: она не может быть быстрее самой медленной
+    // the join waits for the maximum over branches: it cannot be faster than the slowest one
     expect(j.assemblyMean).toBeGreaterThanOrEqual(slowest * 0.999);
-    // и не хуже суммы — вторая половина границы max ≤ W_join ≤ Σ
+    // and no worse than the sum — the other half of the bound max ≤ W_join ≤ Σ
     expect(j.assemblyMean).toBeLessThanOrEqual(j.branchSojournMean.reduce((a, b) => a + b, 0) * 1.001);
   });
 
@@ -363,7 +363,7 @@ describe('сеть доезжает до движка и барьер РАБОТ
     const res = simulate(cfg, { seed: 11, replication: 0, warmup: 200, horizon: 6000 });
     const j = res.joins![0]!;
     const meanBranch = j.branchSojournMean.reduce((a, b) => a + b, 0) / j.branchSojournMean.length;
-    // интуиция «две ветви = вдвое быстрее» ломается здесь: ждём максимум, а не среднее
+    // the intuition "two branches = twice as fast" breaks here: we wait for the maximum, not the mean
     expect(j.assemblyMean).toBeGreaterThan(meanBranch);
   });
 });

@@ -1,25 +1,25 @@
 /**
- * ЗАМОК НА ОКНО ВЕРДИКТА: длина прогона против числа репликаций.
+ * A LOCK ON THE VERDICT WINDOW: run length versus number of replications.
  *
- * Замер, ради которого замок написан (ревью 15.09, второй круг). Вердикт «Сдать»
- * считался по R=100 репликациям окна 1 000/8 000, и на тяжёлом хвосте он врал:
- * пер-репликационный p95 короткого прогона СМЕЩЁН ВНИЗ, а репликации смещение не
- * лечат — они давят шум. Сто коротких прогонов сужают интервал вокруг смещённой
- * точки, и покрытие ПАДАЕТ С РОСТОМ R (замер: 79 → 76 → 53 % при R=5/20/100).
+ * The measurement this lock was written for. The "Submit" verdict
+ * was computed on R=100 replications of a 1 000/8 000 window, and on a heavy tail it lied:
+ * the per-replication p95 of a short run is BIASED DOWNWARD, and replications do not cure
+ * bias — they suppress noise. A hundred short runs narrow the interval around a biased
+ * point, and coverage FALLS AS R GROWS (measured: 79 → 76 → 53 % at R=5/20/100).
  *
- * Лечится не оценщиком, а ДЛИНОЙ ОКНА, и размен бесплатен: 25 длинных прогонов
- * стоят столько же, сколько 100 коротких (604 против 685 мс на набор), а
- * покрытие возвращается в номинал.
+ * The cure is not the estimator but the WINDOW LENGTH, and the trade is free: 25 long runs
+ * cost as much as 100 short ones (604 vs 685 ms per set), while
+ * coverage returns to nominal.
  *
- * Замок СРАВНИТЕЛЬНЫЙ: он не сверяет покрытие с выдуманным порогом, а требует,
- * чтобы окно вердикта было ЛУЧШЕ прежнего и по смещению, и по покрытию. Порог,
- * выведенный из собственного замера, не стерёг бы ничего — а разрыв здесь
- * (53 % против 95 %) шире любого шума на этом числе наборов.
+ * The lock is COMPARATIVE: it does not check coverage against an invented threshold but requires
+ * the verdict window to be BETTER than the previous one in both bias and coverage. A threshold
+ * derived from its own measurement would guard nothing — and the gap here
+ * (53 % vs 95 %) is wider than any noise at this number of sets.
  *
- * ⚠ Чего замок НЕ доказывает: он гоняет ОДНУ сцену (одна станция, lognormal
- * cv=4, ρ=0.8) и T=20 наборов — это статистика, а не теорема. Сцена выбрана как
- * худший случай из трёх замеренных; на лёгких сценах размен тоже не вредит
- * (ρ=0.85 cv=1.5: 100 % → 95 %, экспоненциальная ρ=0.6: 85 % → 93 %).
+ * ⚠ What the lock does NOT prove: it runs ONE scene (one station, lognormal
+ * cv=4, ρ=0.8) and T=20 sets — statistics, not a theorem. The scene is chosen as
+ * the worst of three measured; on light scenes the trade does not hurt either
+ * (ρ=0.85 cv=1.5: 100 % → 95 %, exponential ρ=0.6: 85 % → 93 %).
  */
 import { describe, it, expect } from 'vitest';
 import { replicate, type NetworkCfg } from '@ops/core';
@@ -42,10 +42,10 @@ const NET = station(0.8, 4);
 const T = 20;
 
 /**
- * Покрытие истины, смещение точки и СРЕДНЯЯ ПОЛУШИРИНА для заданного окна.
+ * Coverage of the truth, point bias and MEAN HALF-WIDTH for a given window.
  *
- * Сиды НЕ зависят от R (прежняя редакция подмешивала R в сид, и две ветки
- * сравнения шли на разных наборах — находка ревью). Теперь сравнение парное.
+ * Seeds do NOT depend on R (mixing R into the seed would put the two branches
+ * of the comparison on different sets). The comparison is paired.
  */
 function measure(R: number, warmup: number, horizon: number, truth: number): { cov: number; bias: number; half: number } {
   const pts: number[] = [];
@@ -64,7 +64,7 @@ function measure(R: number, warmup: number, horizon: number, truth: number): { c
 
 describe('окно вердикта: длина прогона важнее числа репликаций', () => {
   it('🔴 окно HIDDEN бьёт прежнее (R=100, 1 000/8 000) и по смещению, и по покрытию', () => {
-    // истина — пул наблюдений очень длинного прогона (независимый маршрут)
+    // the truth is a pool of observations from a very long run (an independent route)
     const long = replicate(NET, { seed: 777, R: 3, warmup: 20_000, horizon: 400_000 });
     const all = long.flatMap((r) => r.leadTimes).sort((a, b) => a - b);
     const truth = all[Math.floor((all.length - 1) * 0.95)]!;
@@ -78,14 +78,14 @@ describe('окно вердикта: длина прогона важнее чи
     expect(now.cov, 'покрытие окна вердикта обязано быть выше прежнего').toBeGreaterThan(before.cov);
 
     /*
-     * 🔴 ДЫРА ПЕРВОЙ РЕДАКЦИИ, найденная независимым ревью. Критерий покрытия
-     * МОНОТОНЕН ПО ШИРИНЕ: интервал всегда можно «накрыть истину» раздув. Мутация
-     * `R: 20 → 2` проходила этот замок с покрытием 100 % — при полуширине 465.8
-     * против 22.2 у прежнего профиля. R=2 уехал бы в прод.
-     * Поэтому покрытие покупается ТОЛЬКО в паре с ценой: интервал вердикта не
-     * имеет права раздуваться против прежнего больше чем втрое. Замер даёт ×2.06
-     * на этой сцене (и ×1.75 в среднем по банку), вырожденный R=2 — ×21: порог
-     * стоит между ними, на порядок ниже вырождения.
+     * A HOLE IN THE FIRST VERSION. The coverage criterion
+     * is MONOTONE IN WIDTH: an interval can always "cover the truth" by inflating. The mutation
+     * `R: 20 → 2` passed this lock with 100 % coverage — at a half-width of 465.8
+     * against 22.2 for the previous profile. R=2 would have shipped.
+     * So coverage is accepted ONLY together with its price: the verdict interval must
+     * not inflate more than threefold against the previous one. The measurement gives ×2.06
+     * on this scene (and ×1.75 on average over the bank), the degenerate R=2 gives ×21: the threshold
+     * sits between them, an order of magnitude below the degenerate case.
      */
     expect(now.half / before.half, 'интервал вердикта раздулся против прежнего больше чем втрое').toBeLessThan(3);
     expect(HIDDEN.R, 't-интервал по двум точкам — не интервал; репликаций должно быть не меньше десяти').toBeGreaterThanOrEqual(10);

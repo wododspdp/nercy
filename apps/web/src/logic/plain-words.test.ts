@@ -1,4 +1,4 @@
-/** Решение владельца 07.11 (2а): на холсте по умолчанию слова, обозначения — в режиме «Эксперт». */
+/** By default the canvas shows words; notation appears in "Expert" mode. */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -65,12 +65,12 @@ describe('UX-аудит 07.11: узел-дорога словами', () => {
   it('имя, время в пути с единицей, разброс словами — без «cv=»', () => {
     expect(transitLabel({ id: 'T1', label: 'Доставка', meanTime: 2, cv: 0.3 }, 168)).toBe('🛣 Доставка · в пути 2 ч · малый разброс');
     expect(transitLabel({ id: 'T1', meanTime: 1.5, cv: 1 }, undefined)).toBe('🛣 T1 · в пути 1,5 ед. времени · обычный разброс');
-    // ревью-3: пустое имя и пробелы — id
+    // an empty name or whitespace only — fall back to the id
     expect(transitLabel({ id: 'T1', label: '  ', meanTime: 2, cv: 1 }, 168)).toBe('🛣 T1 · в пути 2 ч · обычный разброс');
     expect(transitLabel({ id: 'T1', label: '', meanTime: 2, cv: 1 }, 168)).toBe('🛣 T1 · в пути 2 ч · обычный разброс');
-    // партия — видно, что ждут рейса
+    // a batch — it is visible that jobs wait for a departure
     expect(transitLabel({ id: 'T1', meanTime: 2, cv: 1, batch: { size: 10, period: 24 } }, 168)).toBe('🛣 T1 · в пути 2 ч · обычный разброс · партиями: уходит, когда набралось 10 или рейс (раз в 24 ч) (+ ждут отправки)');
-    // ревью-4: таймаут виден; условия — «или» (движок отпускает по первому)
+    // the timeout is visible; the conditions are joined by "or" (the engine releases on the first one met)
     expect(transitLabel({ id: 'T1', meanTime: 2, cv: 1, batch: { timeout: 4 } }, 168)).toBe('🛣 T1 · в пути 2 ч · обычный разброс · партиями: уходит, когда прошло 4 ч с первой (+ ждут отправки)');
     expect(transitLabel({ id: 'T1', meanTime: 2, cv: 1, batch: {} }, 168)).toBe('🛣 T1 · в пути 2 ч · обычный разброс · партиями (+ ждут отправки)');
   });

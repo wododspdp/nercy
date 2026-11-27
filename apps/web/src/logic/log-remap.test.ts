@@ -1,4 +1,4 @@
-/** Фаза 9, R8: значения переезжают только по подтверждению. */
+/** Values move to a new log's nodes only on confirmation. */
 import { describe, it, expect } from 'vitest';
 import { estimateFromLog, netFromEstimates } from './estimate-from-log.js';
 import type { LogRecord } from './import-log.js';
@@ -22,7 +22,7 @@ const netOf = (nodes: Array<{ node: string; n: number }>) => netFromEstimates(es
 
 describe('Ф9 R8: повторный импорт лога — сопоставление', () => {
   const old = netOf([{ node: 'Приёмка', n: 40 }, { node: 'Сборка', n: 30 }, { node: 'Упаковка', n: 20 }]);
-  // в новом логе «Сборка» переименована, «Выдача» добавлена
+  // in the new log the assembly step is renamed and a handover step is added
   const neu = netOf([{ node: 'Приёмка', n: 40 }, { node: 'Сборка изделий', n: 30 }, { node: 'Упаковка', n: 20 }, { node: 'Выдача', n: 10 }]);
   const sys = 'net:Цех';
   const values = {
@@ -39,12 +39,12 @@ describe('Ф9 R8: повторный импорт лога — сопостав�
   });
 
   it('DoD: значения переезжают только по подтверждению; неподтверждённое — сирота', () => {
-    // человек подтвердил только «Сборка → Сборка изделий»
+    // the person confirmed only the assembly-step rename
     const moved = applyRemap(values, sys, [{ from: 'Сборка', to: 'Сборка изделий' }], neu);
     const kept = keepNetTargets(moved, sys, neu);
     expect(kept[layerKey(sys, 'finance', 'Сборка изделий')]).toEqual({ unitCost: 2 });
     expect(kept[layerKey(sys, 'finance', 'Сборка')]).toBeUndefined();
-    // без подтверждения ничего не переехало
+    // without confirmation nothing moved
     const none = keepNetTargets(applyRemap(values, sys, [], neu), sys, neu);
     expect(none[layerKey(sys, 'finance', 'Сборка изделий')]).toBeUndefined();
   });

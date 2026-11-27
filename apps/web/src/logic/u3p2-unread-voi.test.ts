@@ -1,11 +1,11 @@
 /**
- * U3-П2:
- *   • Б-701 — числа модели, которые движок не читает (люди шага пула, cv входа при профиле, доля типа со своим профилем),
- *     `ops readiness` называет в `unread` с причиной; помеченное мёртвое число — ещё и предупреждение R003. Вход —
- *     модели кейсов docs/cases (клиника: шаги пула).
- *   • Б-703 — `--voi-interior k`: пробы внутри вилки ловят немонотонное переключение выбора при одинаковых краях.
- *     Поверхность решения здесь подменена (vi.mock `scenarioReport`): немонотонный отклик настоящий симулятор на кейсе
- *     не гарантирует; код VOI (отсев, сетка, порог) — настоящий. Без флага — поведение прежнее (числа те же).
+ * Two features:
+ *   • model numbers the engine does not read (people of a pool step, input cv under a profile, the share of a type with its own profile) —
+ *     `ops readiness` names them in `unread` with a reason; a marked dead number additionally gets the R003 warning. The input is
+ *     the case models in docs/cases (clinic: pool steps).
+ *   • `--voi-interior k`: probes inside the range catch a non-monotone switch of the choice when the bounds agree.
+ *     The decision surface is mocked here (vi.mock `scenarioReport`): the real simulator does not guarantee a non-monotone
+ *     response on a case; the VOI code (screening, grid, threshold) is real. Without the flag the behaviour is unchanged (same numbers).
  */
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -21,7 +21,7 @@ const CASES = fileURLToPath(new URL('../../../../docs/cases/', import.meta.url))
 const clinicText = readFileSync(join(CASES, 'clinic', 'model.json'), 'utf8');
 const clinic = (): SandboxNet => { const l = loadNet(clinicText); if (Array.isArray(l)) throw new Error('clinic'); return l.net; };
 
-/* ── подмена поверхности решения (только для Б-703) ── */
+/* ── mocking the decision surface (only for --voi-interior) ── */
 const SURF = vi.hoisted(() => ({ path: '', lo: 0, hi: 0 }));
 vi.mock('./scenarios.js', async (orig) => {
   const actual = await orig<typeof import('./scenarios.js')>();
@@ -31,7 +31,7 @@ vi.mock('./scenarios.js', async (orig) => {
     scenarioReport: (specs: Array<{ id: string; net: SandboxNet; baseline?: boolean }>) => {
       if (SURF.path === '') throw new Error('поверхность не задана');
       const v = pv(specs[0]!.net, SURF.path) ?? NaN;
-      const win = v > SURF.lo && v < SURF.hi; // вариант лучше базы ТОЛЬКО внутри узкого окна вилки
+      const win = v > SURF.lo && v < SURF.hi; // the variant beats the baseline ONLY inside a narrow window of the range
       const base = [100, 100.2, 99.8, 100.1];
       const rows = specs.map((s, i) => {
         const per = i === 0 ? base : base.map((x) => (win ? x - 20 : x + 0.5));
@@ -59,9 +59,9 @@ describe('U3-П2 Б-701: мёртвые числа — сказать, а не �
     expect(doc.status).toBe('ok');
     expect(doc.result!.unread!.map((x) => x.path)).toEqual(u.map((x) => x.path));
     expect(doc.result!.unread![0]!.value).toBe(paramValue(net, u[0]!.path));
-    expect(doc.result!.params.some((p) => pools.includes(p.path))).toBe(false); // экран «откуда число» их не перечисляет — теперь сказано отдельно
-    // находка на настоящем кейсе: у клиники приход — профиль по часам, а cv входа помечен — метка мёртвого числа → R003;
-    // люди шагов пула не помечены — им только строка в unread
+    expect(doc.result!.params.some((p) => pools.includes(p.path))).toBe(false); // the "where the number comes from" screen does not list them — now this is stated separately
+    // a finding on a real case: the clinic's arrivals are an hourly profile while the input cv is marked — a mark on a dead number → R003;
+    // the people of pool steps are not marked — they only get a line in unread
     const marked = doc.result!.unread!.filter((x) => x.tag !== null).map((x) => x.path);
     expect(marked).toContain('source.cv');
     expect(doc.warnings.filter((w) => w.code === 'R003_UNREAD_MARKED').map((w) => w.paramId)).toEqual(marked);
@@ -78,7 +78,7 @@ describe('U3-П2 Б-701: мёртвые числа — сказать, а не �
     expect(doc.result!.unread!.find((x) => x.path === p)!.tag).toBe('measured');
   });
   it('модель без мёртвых чисел — поля unread нет (вывод прежний до бита)', () => {
-    // synthetic-log без пула: люди шага — число servers (действует), профиля прихода нет
+    // synthetic-log has no pool: a step's people are the servers number (effective), and there is no arrival profile
     const l = loadNet(readFileSync(join(CASES, 'synthetic-log', 'net.json'), 'utf8'));
     if (Array.isArray(l)) throw new Error('synthetic-log');
     expect(unreadPaths(l.net).map((x) => x.path)).toEqual(['GATE.servers']);
@@ -104,8 +104,8 @@ describe('U3-П2 Б-703: --voi-interior', () => {
     const net = clinic();
     const path = net.stations.find((s) => s.staffedBy !== 'pool')!.id + '.serviceMean';
     const v = paramValue(net, path)!;
-    // вилка ±25 % (допущение без вилки): края v·0.75 и v·1.25; проба k=1 — v·1.125 — внутри окна (v·1.11; v·1.13);
-    // сетка (q 0.1…0.9 треугольного) — ≈v·0.862, 0.944, 1, 1.056, 1.138 — проходит МИМО окна (ревью п.3)
+    // range ±25 % (an assumption without a range): bounds v·0.75 and v·1.25; the k=1 probe — v·1.125 — is inside the window (v·1.11; v·1.13);
+    // the grid (q 0.1…0.9 of the triangular) — ≈v·0.862, 0.944, 1, 1.056, 1.138 — MISSES the window
     Object.assign(SURF, { path, lo: v * 1.11, hi: v * 1.13 });
     const specs = [{ id: 'base', label: 'база', net, baseline: true }, { id: 'v1', label: 'вариант', net }];
     const cfg = { seed: 1, R: 4, warmup: 10, horizon: 100, metric: 'leadMean' as const, minEffectPct: 5 };
@@ -126,13 +126,13 @@ describe('U3-П2 Б-703: --voi-interior', () => {
     expect(it1.why).toMatch(/немонотонное/);
     expect(on.interior).toBe(1);
     expect(on.measureFirst).toBe(path);
-    // сетка мимо окна: потеря по сетке 0, но это не «не окупается» — сказано, что занижено
+    // the grid misses the window: the loss by the grid is 0, but that is not "does not pay off" — it is stated as underestimated
     expect(it1.switchShare).toBe(0);
     expect(it1.why).toMatch(/прошла мимо/);
     expect(on.stop.stop).toBe(false);
     expect(on.stop.why).toMatch(/не доказано «не окупается».*прошла мимо/);
     expect(on.runs).toBeGreaterThan(off.runs);
-    // прочие числа: пробы есть, переключения нет — их строки те же, что без проб
+    // other numbers: probes exist but there is no switch — their rows are the same as without probes
     for (const x of off.items.filter((y) => y.path !== path)) expect(on.items.find((y) => y.path === x.path)!).toEqual(x);
   }, 120_000);
 });
