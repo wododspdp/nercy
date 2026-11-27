@@ -1,19 +1,19 @@
-﻿# Запуск тренажёра «Операционный архитектор» одним действием.
+﻿# Starts the "Operations Architect" trainer in one action.
 #
-# Поднимает два процесса и открывает браузер:
-#   - apps/proxy  (127.0.0.1:8790) — /api/llm для генерации задач и разборов;
-#   - apps/web    (localhost:5180) — само приложение.
+# Starts two processes and opens the browser:
+#   - apps/proxy  (127.0.0.1:8790) — /api/llm for task generation and explanations;
+#   - apps/web    (localhost:5180) — the application itself.
 #
-# Почему именно так:
-#   * фронт обращается к прокси по АБСОЛЮТНОМУ адресу 127.0.0.1:8790
-#     (apps/web/src/logic/llm-client.ts), в vite.config прокси-роутов нет — значит
-#     без второго процесса приложение работает, но генерация задач молча отваливается;
-#   * браузер открывается на localhost, а НЕ на 127.0.0.1: в этом проекте адреса не
-#     взаимозаменяемы (vite слушает localhost, ранее на этом уже спотыкались);
-#   * если порт уже занят — процесс НЕ поднимается второй раз, просто открывается
-#     браузер: двойной клик по ярлыку не должен плодить серверы;
-#   * остановка — строго по сохранённым PID. Убивать по маске имени нельзя: `node`
-#     на этой машине принадлежит и другим задачам.
+# Why exactly this way:
+#   * the frontend calls the proxy by an ABSOLUTE address 127.0.0.1:8790
+#     (apps/web/src/logic/llm-client.ts) and vite.config has no proxy routes — so
+#     without the second process the app works, but task generation silently fails;
+#   * the browser opens localhost, NOT 127.0.0.1: in this project the addresses are
+#     not interchangeable (vite listens on localhost);
+#   * if the port is already taken, the process is NOT started a second time, only
+#     the browser opens: a double click on the shortcut must not multiply servers;
+#   * stopping is strictly by the saved PIDs. Killing by name mask is not allowed:
+#     `node` on the machine may belong to other tasks as well.
 param(
   [switch]$NoBrowser,
   [int]$WebPort = 5180,
@@ -29,15 +29,15 @@ if (-not (Test-Path $pnpm)) {
   $pnpm = $cmd.Source
 }
 
-# ── Привязка дочерних процессов к Job Object.
+# ── Binding child processes to a Job Object.
 #
-# ЗАМЕР показал, что блока finally НЕДОСТАТОЧНО: закрытие окна крестиком оставило
-# оба сервера сиротами (порты 5180 и 8790 остались заняты процессами node), а
-# CloseMainWindow вернул False — окно не успевает отработать завершение.
+# MEASUREMENT showed that the finally block is NOT ENOUGH: closing the window with
+# the X button left both servers orphaned (ports 5180 and 8790 stayed held by node
+# processes), and CloseMainWindow returned False — the window has no time to shut down.
 #
-# Job с флагом KILL_ON_JOB_CLOSE решает это на уровне ОС: когда процесс-владелец
-# исчезает по ЛЮБОЙ причине (крестик, taskkill /F, падение), ядро закрывает job и
-# убивает всё, что в него назначено. finally остаётся как быстрый путь.
+# A job with the KILL_ON_JOB_CLOSE flag solves this at the OS level: when the owner
+# process disappears for ANY reason (X button, taskkill /F, crash), the kernel closes
+# the job and kills everything assigned to it. finally stays as the fast path.
 Add-Type -ErrorAction SilentlyContinue @'
 using System;
 using System.Runtime.InteropServices;
@@ -111,9 +111,9 @@ function Test-Port { param([int]$Port)
 }
 
 <#
-  Занятый порт ещё не значит «наше приложение уже работает»: там может сидеть
-  чужой процесс, и тогда браузер откроется на него. Спрашиваем сам порт: наш vite
-  отдаёт HTML со ссылкой на исходники приложения.
+  A taken port does not yet mean "our app is already running": a foreign process
+  may sit there, and the browser would open it. So we ask the port itself: our vite
+  serves HTML with a link to the application sources.
 #>
 function Test-OursOnPort { param([int]$Port, [string]$Marker)
   try {
@@ -146,16 +146,16 @@ try {
     Write-Host "  [=] прокси уже слушает :$ProxyPort — не поднимаю второй" -ForegroundColor DarkYellow
   }
   elseif (-not (Test-Path "$repo\apps\proxy\.env")) {
-    # Отсутствие ключа — не ошибка: приложение считает и рисует без LLM. Но молчать
-    # об этом нельзя, иначе «генерация задач не работает» выглядит как поломка.
+    # A missing key is not an error: the app computes and renders without the LLM. But
+    # it must not be silent, otherwise "task generation does not work" looks like a bug.
     Write-Host '  [!] apps/proxy/.env отсутствует — генерация задач и разборы будут недоступны' -ForegroundColor Yellow
   }
   else {
-    # Лог обязателен: без него «НЕ поднялся» — это 60 секунд тишины без причины.
+    # The log is mandatory: without it "did NOT start" is 60 seconds of silence with no reason.
     $proxyLog = Join-Path $env:TEMP 'ops-architect-proxy.log'
     Write-Host "  [>] поднимаю прокси на :$ProxyPort ..." -NoNewline
-    # Путь берём в кавычки: пробел в пути репозитория разбивал аргумент на части
-    # (`--dir C:\path with space\…` доезжало как три отдельных аргумента).
+    # The path is quoted: a space in the repository path used to split the argument
+    # (`--dir C:\path with space\…` arrived as three separate arguments).
     $p = Start-Process -FilePath $pnpm -ArgumentList @('--dir', "`"$repo\apps\proxy`"", 'start') `
                        -WorkingDirectory $repo -PassThru -WindowStyle Hidden `
                        -RedirectStandardError $proxyLog
@@ -213,8 +213,8 @@ try {
   }
 }
 catch {
-  # Без этого окно, запущенное ярлыком (-File без -NoExit), закрывалось мгновенно,
-  # и человек видел лишь моргнувший экран вместо причины отказа.
+  # Without this a window started from the shortcut (-File without -NoExit) closed
+  # instantly, and the user saw only a flash instead of the reason for the failure.
   Write-Host ''
   Write-Host "  ⛔ Не удалось запустить: $($_.Exception.Message)" -ForegroundColor Red
   Write-Host '  Окно останется открытым — нажмите Enter, чтобы закрыть.' -ForegroundColor DarkGray
@@ -223,8 +223,8 @@ catch {
 finally {
   foreach ($proc in $started) {
     if ($null -ne $proc -and -not $proc.HasExited) {
-      # /T — вместе с деревом: pnpm запускает node дочерним, иначе останется сирота,
-      # держащая порт, и следующий запуск решит, что «уже слушает».
+      # /T — with the whole tree: pnpm starts node as a child; otherwise an orphan
+      # keeps the port and the next start decides it is "already listening".
       & taskkill.exe /PID $proc.Id /T /F 2>$null | Out-Null
     }
   }

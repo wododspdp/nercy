@@ -1,6 +1,6 @@
-# Сборка model.json кейса «ресторан» (все числа — ДОПУЩЕНИЯ, см. README и assumptions[]).
-# python build-model.py model.json                      — модель
-# python build-model.py out/variant-patience.json patience — вариант с терпением гостя (GAPS № 2)
+# Builds model.json of the "restaurant" case (all numbers are ASSUMPTIONS, see README and assumptions[]).
+# python build-model.py model.json                      — the model
+# python build-model.py out/variant-patience.json patience — the variant with guest patience (GAPS item 2)
 import json, os, sys
 out = sys.argv[1]
 def sh(a, b, n=1): return {"period": 24, "steps": [{"until": a, "servers": 0}, {"until": b, "servers": n}] + ([{"until": 24, "servers": 0}] if b < 24 else [])}
@@ -22,8 +22,8 @@ m = {
    "out": [{"to": "ORDER", "prob": 0.75, "probByClass": {HALL: 1, DEL: 0}}, {"to": "SPLIT", "prob": 0.25, "probByClass": {HALL: 0, DEL: 1}}]},
   {"id": "ORDER", "label": "Официант принимает заказ (стол занят)", "department": "hall", "serviceMean": 0.08, "serviceCv": 0.5, "servers": 1, "staffedBy": "pool", "needs": ["table"],
    "out": [{"to": "SPLIT", "prob": 1}]},
-  # Б-681 (u1int): повара горячего цеха — люди пула (cook1–3), а не ступени смены шага: «ещё один повар» выражается
-  # наймом по образцу (рычаг cook4), а `set HOT.servers` у шага со сменой физики не меняет (L022)
+  # hot-kitchen cooks are pool people (cook1–3), not shift levels of the step: "one more cook" is expressed by
+  # hiring by template (lever cook4), while `set HOT.servers` on a step with a shift does not change the physics (L022)
   {"id": "HOT", "label": "Горячий цех", "department": "kitchen", "serviceMean": 0.18, "serviceCv": 0.5, "servers": 1, "staffedBy": "pool",
    "out": [{"to": "JOIN", "prob": 1}]},
   {"id": "COLD", "label": "Холодный цех", "department": "kitchen", "serviceMean": 0.06, "serviceCv": 0.5, "servers": 1, "staffing": sh(OPEN, CLOSE),
@@ -90,7 +90,7 @@ d = {"kind": "ops-architect/model-package", "contractVersion": "1.0.0",
   {"id": "r6", "text": "ДОПУЩЕНИЕ: смены — официанты 11–24, 11–23, 11–17, 17–24, помощник 12–24, курьеры 11–24 и 12–22, кухня и бар 11–23 (три повара горячего цеха — люди пула cook1–3, 11–23)", "origin": "human"},
   {"id": "r7", "text": "ДОПУЩЕНИЕ: средний чек 3200 ₽ на компанию одинаков для зала и доставки; ушедший без стола — потеря чека", "origin": "human"}]}
 if len(sys.argv) > 2 and sys.argv[2] == "patience":
-    # вариант-демонстрация GAPS № 2: терпение гостя — одно на весь путь, не только на ожидание стола
+    # demo variant for GAPS item 2: guest patience is one budget for the whole path, not only for waiting for a table
     m["source"]["patienceMean"] = 0.33
     params["source.patienceMean"] = pt(0.33, "гость ждёт свободный стол в среднем 20 мин и уходит")
     d["manifest"]["packageId"] = "case-restaurant-patience"

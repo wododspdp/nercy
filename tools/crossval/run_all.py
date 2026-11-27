@@ -1,26 +1,26 @@
 # -*- coding: utf-8 -*-
 """
-Ф35 — весь харнесс кросс-валидации ОДНОЙ командой.
+The whole cross-validation harness in ONE command.
 
     tools/crossval/.venv/Scripts/python.exe tools/crossval/run_all.py
 
-Порядок шагов не произвольный — каждый следующий имеет смысл только если предыдущий прошёл:
-  1. самопроверка статистики      — тест Уэлча/TOST против опубликованных квантилей Стьюдента;
-  2. самопроверка интерпретатора  — универсальный SimPy-интерпретатор против каноничной M/M/1;
-  3. прогон TS-движка             — packages/core/src/sim.ts как есть;
-  4. прогон SimPy;
-  5. сравнение + калибровка       — out/report.md;
-  6. мутационный пруф             — доказательство, что зелёный вердикт шага 5 не слепота;
-  7. сборка якорей                — crossval-anchors.json, тот самый коммитимый артефакт.
+The order of steps is not arbitrary — each next step makes sense only if the previous one passed:
+  1. statistics self-test         — Welch/TOST against published Student quantiles;
+  2. interpreter self-test        — the generic SimPy interpreter against a canonical M/M/1;
+  3. TS engine run                — packages/core/src/sim.ts as is;
+  4. SimPy run;
+  5. comparison + calibration     — out/report.md;
+  6. mutation proof               — evidence that the green verdict of step 5 is not blindness;
+  7. anchor build                 — crossval-anchors.json, the committed artifact.
 
-🔴 Шага 7 здесь ДОЛГО НЕ БЫЛО, и это молча ломало всю схему. Правило проекта гласит:
-«якоря обновляют только осознанным перепрогоном run_all.py» — но run_all.py якорей не
-писал. Сценарий добавляли в scenarios.json, прогон зеленел, а якорь для него не
-появлялся; TS-замок перебирает ЯКОРЯ, поэтому новый сценарий оказывался НЕ ЗАЛОЧЕН —
-и это выглядело как «всё зелено». Так разъехались F1–F4 (в спеке 12 сценариев, в
-якорях 8). Отсюда же гард `--check-anchors`: расхождение состава теперь громкое.
+Step 7 was MISSING here for a long time, and that silently broke the whole scheme. The project rule
+says "anchors are updated only by a deliberate re-run of run_all.py" — but run_all.py did not
+write anchors. A scenario was added to scenarios.json, the run went green, and no anchor
+appeared for it; the TS lock iterates over ANCHORS, so the new scenario was NOT LOCKED —
+and it looked like "all green". That is how F1–F4 drifted apart (12 scenarios in the spec, 8 in
+the anchors). Hence the `--check-anchors` guard: a mismatch in the set is now loud.
 
-Коды возврата: 0 — всё сошлось; 1 — есть провал (см. вывод шага).
+Exit codes: 0 — everything agreed; 1 — there is a failure (see the output of the step).
 """
 from __future__ import annotations
 
@@ -49,13 +49,13 @@ def step(name: str, cmd: list[str], allow_fail: bool = False) -> bool:
 
 
 def check_anchor_coverage() -> bool:
-    """Гард состава: КАЖДЫЙ сценарий спека обязан иметь якорь.
+    """Set guard: EVERY scenario of the spec must have an anchor.
 
-    TS-замок (`packages/core/src/crossval.test.ts`) перебирает якоря, а не спек.
-    Поэтому сценарий, попавший в `scenarios.json`, но не в якоря, просто НЕ
-    ПРОВЕРЯЕТСЯ — и молчит зелёным. Ровно это и случилось с F1–F4. Проверка
-    состава стоит здесь, а не в vitest, потому что vitest якорей не строит и о
-    существовании спека не знает.
+    The TS lock (`packages/core/src/crossval.test.ts`) iterates over anchors, not the spec.
+    So a scenario that got into `scenarios.json` but not into the anchors is simply NOT
+    CHECKED — and stays silently green. Exactly that happened with F1–F4. The set check
+    lives here and not in vitest because vitest does not build anchors and does not
+    know the spec exists.
     """
     import json
     spec = json.loads((HERE / "scenarios.json").read_text(encoding="utf-8"))

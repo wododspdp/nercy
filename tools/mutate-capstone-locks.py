@@ -1,27 +1,27 @@
 # -*- coding: utf-8 -*-
 """
-Мутационный прогон замков капстоуна (починка дыр ревью 15.09, второй круг).
+Mutation run for the capstone locks.
 
-Уроки, зашитые в харнесс (те же, что в tools/mutate-gpi.py, плюс новые):
-  * файлы правятся В БАЙТАХ: дерево в CRLF, а многострочный шаблон с '\\n'
-    молча не находится — и харнесс отрапортовал бы «убита» по НЕИЗМЕНЁННОМУ коду;
-  * шаблон обязан встречаться РОВНО ОДИН раз, иначе SKIPPED (не «убита»);
-  * судья — exit code процесса, снятый отдельно, и ОТДЕЛЬНЫЙ подсчёт строк
-    "FAIL " в логе: `grep -c` при нуле совпадений возвращает 1 и, дописанный
-    в цепочку, подменил бы статус всей строки;
-  * прогон идёт ТЕМ ЖЕ раннером и на ТОЙ ЖЕ области, что и базовый (apps/web
-    целиком): мутации, «убитые» на одном файле, на полном наборе выживали;
-  * оригинал возвращается в finally — падение харнесса не оставляет дерево битым.
+Lessons built into the harness (the same as in tools/mutate-gpi.py, plus new ones):
+  * files are edited IN BYTES: the tree is in CRLF, and a multi-line pattern with '\\n'
+    is silently not found — the harness would report "killed" on UNCHANGED code;
+  * the pattern must occur EXACTLY ONCE, otherwise SKIPPED (not "killed");
+  * the judge is the process exit code, taken separately, plus a SEPARATE count of
+    "FAIL " lines in the log: `grep -c` returns 1 on zero matches and, appended
+    to a chain, would replace the status of the whole line;
+  * the run uses THE SAME runner and THE SAME scope as the baseline (all of apps/web):
+    mutations "killed" on a single file survived on the full suite;
+  * the original is restored in finally — a harness crash does not leave the tree broken.
 
-Запуск:  python tools/mutate-capstone-locks.py [id ...]
+Run:  python tools/mutate-capstone-locks.py [id ...]
 """
 import subprocess, sys, os, json, time, re
 
-# 🔴 stdout на Windows — cp1251: печать имени упавшего замка («× …») роняла харнесс
-# UnicodeEncodeError ПОСЛЕ прогона, и результат терялся вместе с вердиктом.
+# stdout on Windows is cp1251: printing the name of a failed lock ("× …") crashed the harness
+# with UnicodeEncodeError AFTER the run, and the result was lost together with the verdict.
 try:
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-except Exception:  # noqa: BLE001 — на старом Python просто печатаем как получится
+except Exception:  # noqa: BLE001 — on an old Python just print as best we can
     pass
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -33,7 +33,7 @@ M5 = 'apps/web/src/logic/m5.ts'
 CAP = 'apps/web/src/logic/capstone.ts'
 PANEL = 'apps/web/src/components/CapstonePanel.tsx'
 
-# (id, что ломаем, файл, шаблон, замена)
+# (id, what is broken, file, pattern, replacement)
 MUTANTS = [
     ('A1', 'm3: бюджет постов не действует (withinBudget всегда true)', M3,
      'const withinBudget = total <= budget;',
@@ -65,7 +65,7 @@ MUTANTS = [
 
 
 def run(logpath):
-    # shell=True: pnpm на Windows — .cmd-шим, напрямую CreateProcess его не видит
+    # shell=True: pnpm on Windows is a .cmd shim, CreateProcess cannot see it directly
     cmd = 'pnpm exec vitest run %s' % SCOPE
     t0 = time.time()
     with open(logpath, 'wb') as f:
@@ -98,14 +98,14 @@ def main():
         finally:
             open(path, 'wb').write(orig)
         txt = open(log, 'rb').read().decode('utf-8', 'replace')
-        # 🔴 ANSI снимаем ДО разбора, а "FAIL" ищем ТОЛЬКО в начале строки.
-        # Подстрочный греп по "FAIL " врал: он ловит ИМЕНА ЗЕЛЁНЫХ тестов
-        # («… ДЕФОЛТНАЯ стартовая сеть FAIL») и давал 4-6 «падений» на прогоне,
-        # где 2316 тестов прошли и rc=0.
+        # ANSI is stripped BEFORE parsing, and "FAIL" is matched ONLY at the start of a line.
+        # A substring grep for "FAIL " lied: it catches the NAMES OF GREEN tests
+        # ("… ДЕФОЛТНАЯ стартовая сеть FAIL") and gave 4-6 "failures" on a run
+        # where 2316 tests passed and rc=0.
         clean = [re.sub(r'\x1b\[[0-9;]*m', '', l).strip() for l in txt.splitlines()]
         fail_lines = [l for l in clean if l.startswith('FAIL ')]
         summary = [l for l in clean if l.startswith('Tests ') or l.startswith('Test Files ')]
-        # имена упавших замков — из строк вида "× <suite> > <test>"
+        # names of the failed locks — from lines of the form "× <suite> > <test>"
         broken = [l for l in clean if l.startswith('×')]
         verdict = 'KILLED' if rc != 0 else 'SURVIVED'
         print('%s %s rc=%s FAIL-files=%d broken-locks=%d %.0fs | %s'

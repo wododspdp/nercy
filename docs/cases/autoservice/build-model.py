@@ -1,6 +1,6 @@
-# Сборка model.json кейса «автосервис» (числа — допущения, см. README).
-# python build-model.py model.json            — модель
-# python build-model.py out/variant-faster_parts-manual.json v — вариант «поставщик за сутки» (рычагом не выразить, GAPS № 4)
+# Builds model.json of the "car service" case (the numbers are assumptions, see README).
+# python build-model.py model.json            — the model
+# python build-model.py out/variant-faster_parts-manual.json v — the variant "supplier within a day" (cannot be expressed by a lever, GAPS item 4)
 import json, os, sys
 out = sys.argv[1]
 def sh(a, b, n=1): return {"period": 24, "steps": [{"until": a, "servers": 0}, {"until": b, "servers": n}, {"until": 24, "servers": 0}]}

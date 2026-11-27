@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """
-Мутационный прогон замков связки с GPI (шаги 4-5).
+Mutation run for the locks of the GPI integration.
 
-Уроки, зашитые в харнесс:
-  * файлы читаются как есть (newline=''), шаблон ищется В ТОМ ЖЕ виде — CRLF уже
-    молча отменял мутацию и харнесс писал «убита» по неизменённому коду;
-  * три счётчика: killed / survived / SKIPPED (шаблон не найден = НЕ «убита»);
-  * базовый прогон внутри цикла до и восстановление из .bak после каждой;
-  * тот же раннер, что у базы (npx vitest run <те же файлы>).
+Lessons built into the harness:
+  * files are read as is (newline=''), the pattern is searched IN THE SAME form — CRLF once
+    silently cancelled a mutation and the harness reported "killed" on unchanged code;
+  * three counters: killed / survived / SKIPPED (pattern not found = NOT "killed");
+  * a baseline run inside the loop before, and a restore from .bak after each mutation;
+  * the same runner as for the baseline (npx vitest run <the same files>).
 """
 import io, subprocess, sys, os
 

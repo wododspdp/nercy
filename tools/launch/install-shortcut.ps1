@@ -1,11 +1,12 @@
-﻿# Создаёт ярлык «Операционный архитектор» на рабочем столе (иконка — шестерёнка)
-# и пытается закрепить его на панели задач.
+﻿# Creates the «Операционный архитектор» shortcut on the desktop (gear icon)
+# and tries to pin it to the taskbar.
 #
-# Про закрепление честно: начиная с Windows 10 Microsoft убрал глагол «Pin to
-# taskbar» из программно доступных, поэтому попытка может не сработать. Скрипт
-# ПРОВЕРЯЕТ факт закрепления (наличие ярлыка в папке Taskband\Favorites) и говорит
-# правду, а не «должно работать». Реестр Taskband и перезапуск explorer НЕ трогаем:
-# это ломает открытые окна пользователя ради косметики.
+# About pinning, honestly: starting with Windows 10 Microsoft removed the "Pin to
+# taskbar" verb from the programmatically available ones, so the attempt may fail.
+# The script CHECKS whether pinning happened (the shortcut is present in the
+# Taskband\Favorites folder) and tells the truth instead of "should work". The
+# Taskband registry and an explorer restart are NOT touched: that breaks the user's
+# open windows for the sake of cosmetics.
 param(
   [switch]$NoPin
 )
@@ -22,23 +23,23 @@ $desktop = [Environment]::GetFolderPath('Desktop')
 $lnk = Join-Path $desktop 'Операционный архитектор.lnk'
 
 <#
-  Выбор хоста. Порядок продиктован замером, а не вкусом.
+  Choosing the host. The order comes from measurement, not taste.
 
-  `Get-Command pwsh` на этой машине возвращает путь ВНУТРИ версионированной папки
-  (…\WindowsApps\Microsoft.PowerShell_7.6.4.0_x64__…\pwsh.exe). Файл настоящий
-  (301 КБ, не заглушка — верификатор ошибся, считая его нулевым), но при
-  обновлении PowerShell номер версии в пути сменится и ярлык укажет в пустоту.
-  Поэтому сначала ищем версионно-НЕЗАВИСИМЫЕ пути:
-    1) MSI-установка %ProgramFiles%\PowerShell\7\pwsh.exe;
-    2) app-execution alias %LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe — он
-       нулевого размера, но как цель ярлыка РАБОТАЕТ: проверено запуском, ярлык
-       на него выполнил команду (PSVersion 7.6.4);
-    3) то, что нашёл Get-Command — версионированный путь, лучше чем ничего;
-    4) powershell.exe 5.1 — гарантированный фолбэк; кириллица в нём читается
-       верно, потому что скрипты сохранены с BOM.
+  `Get-Command pwsh` may return a path INSIDE a versioned folder
+  (…\WindowsApps\Microsoft.PowerShell_7.6.4.0_x64__…\pwsh.exe). The file is real
+  (301 KB, not a stub), but when PowerShell is updated the version number in the
+  path changes and the shortcut points nowhere.
+  So version-INDEPENDENT paths are tried first:
+    1) the MSI install %ProgramFiles%\PowerShell\7\pwsh.exe;
+    2) the app-execution alias %LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe — it
+       has zero size but WORKS as a shortcut target: verified by running it, a
+       shortcut to it executed a command (PSVersion 7.6.4);
+    3) whatever Get-Command found — a versioned path, better than nothing;
+    4) powershell.exe 5.1 — the guaranteed fallback; it reads Cyrillic correctly
+       because the scripts are saved with a BOM.
 
-  Оператор `?.` здесь недопустим: он из PowerShell 7, а под 5.1 это ошибка
-  РАЗБОРА — ветка деградации не смогла бы даже запуститься.
+  The `?.` operator is not allowed here: it is from PowerShell 7, and under 5.1 it
+  is a PARSE error — the fallback branch could not even start.
 #>
 $candidates = @(
   (Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'),
@@ -71,7 +72,7 @@ Write-Output "  иконка: $ico"
 
 if ($NoPin) { return }
 
-# ── попытка закрепления на панели задач
+# ── attempt to pin to the taskbar
 $pinDir = "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
 $pinnedBefore = @(Get-ChildItem -LiteralPath $pinDir -Filter '*.lnk' -ErrorAction SilentlyContinue).Count
 
@@ -80,7 +81,7 @@ try {
   $shellApp = New-Object -ComObject Shell.Application
   $folder = $shellApp.Namespace($desktop)
   $item = $folder.ParseName([IO.Path]::GetFileName($lnk))
-  # Имя глагола локализовано, поэтому ищем по обеим формам, а не по индексу.
+  # The verb name is localised, so it is matched in both forms, not by index.
   foreach ($v in $item.Verbs()) {
     $n = $v.Name -replace '&', ''
     if ($n -match 'панел[иь] задач' -or $n -match 'taskbar') { $verbUsed = $n; $v.DoIt(); break }

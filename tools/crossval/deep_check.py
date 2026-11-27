@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-Углублённая проверка ОДНОГО сценария: большое R + НЕЗАВИСИМАЯ пара сидов.
+In-depth check of ONE scenario: a large R + an INDEPENDENT pair of seeds.
 
-Зачем отдельный шаг. При 60 метриках и α=0.05 несколько «значимых» разностей появятся
-просто по множественности, а метрика с большой относительной дисперсией (например, медиана
-величины, у которой в нуле сидит атом вероятности) на R=200 вообще не разрешается.
-Различить «нашли сдвиг» и «поймали шум» можно только повторением на других сидах:
-настоящий сдвиг воспроизводится с тем же знаком, шум — нет.
+Why a separate step. With 60 metrics and α=0.05 a few "significant" differences will appear
+by multiplicity alone, and a metric with a large relative variance (for example, the median
+of a quantity with a probability atom at zero) is not resolved at R=200 at all.
+The only way to tell "found a shift" from "caught noise" is to repeat on other seeds:
+a real shift reproduces with the same sign, noise does not.
 
-Запуск:
+Run:
   tools/crossval/.venv/Scripts/python.exe tools/crossval/deep_check.py N2_rework_lognormal --R 4000
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ sys.path.insert(0, str(HERE))
 from simpy_engine import run_once  # noqa: E402
 from stats_util import Welch  # noqa: E402
 
-SEED_PAIRS = [(20260729, 987654321), (777333, 424242)]   # прогон 1 и независимый прогон 2
+SEED_PAIRS = [(20260729, 987654321), (777333, 424242)]   # run 1 and the independent run 2
 
 
 def _rep(args):

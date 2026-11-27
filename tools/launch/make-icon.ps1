@@ -1,11 +1,11 @@
-﻿# Рисует иконку-шестерёнку в .ico (кадры 16/32/48/64/128/256).
+﻿# Draws the gear icon into an .ico (frames 16/32/48/64/128/256).
 #
-# Иконка генерируется, а не берётся из shell32.dll/imageres.dll: индексы системных
-# иконок различаются между сборками Windows, и ярлык на чужой сборке показал бы
-# случайную картинку.
+# The icon is generated, not taken from shell32.dll/imageres.dll: system icon
+# indexes differ between Windows builds, and on another build the shortcut would
+# show a random picture.
 #
-# ICO собирается вручную из PNG-кадров: заголовок ICONDIR + записи ICONDIRENTRY +
-# сами PNG. PNG внутри ICO поддерживается начиная с Vista.
+# The ICO is assembled by hand from PNG frames: the ICONDIR header + ICONDIRENTRY
+# records + the PNGs themselves. PNG inside ICO is supported since Vista.
 param(
   [string]$OutIco = "$PSScriptRoot\gear.ico",
   [string]$OutPng = "$PSScriptRoot\gear-preview.png"
@@ -14,7 +14,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
-# Цвета из токенов приложения (apps/web/src/styles.css): акцент и тёмные чернила.
+# Colours from the application tokens (apps/web/src/styles.css): the accent and the dark ink.
 $accent = [System.Drawing.ColorTranslator]::FromHtml('#1c5cab')
 $ink    = [System.Drawing.ColorTranslator]::FromHtml('#131313')
 
@@ -28,14 +28,14 @@ function New-GearBitmap {
 
   $c = $Size / 2.0
   $teeth = 8
-  $rOut = $Size * 0.47   # вершина зуба
-  $rIn  = $Size * 0.37   # основание зуба (тело шестерёнки)
-  $rHole = $Size * 0.15  # отверстие
+  $rOut = $Size * 0.47   # tooth tip
+  $rIn  = $Size * 0.37   # tooth root (gear body)
+  $rHole = $Size * 0.15  # hole
 
-  # Зубчатый контур: на каждый зуб 4 точки (подъём, вершина, вершина, спуск).
+  # Toothed outline: 4 points per tooth (rise, tip, tip, fall).
   $pts = New-Object 'System.Collections.Generic.List[System.Drawing.PointF]'
   $step = [Math]::PI * 2 / $teeth
-  $toothHalf = $step * 0.26   # угловая полуширина вершины зуба
+  $toothHalf = $step * 0.26   # angular half-width of the tooth tip
   for ($i = 0; $i -lt $teeth; $i++) {
     $a = $i * $step
     foreach ($p in @(
@@ -50,8 +50,8 @@ function New-GearBitmap {
     }
   }
 
-  # FillMode.Alternate: отверстие внутри контура остаётся ПРОЗРАЧНЫМ, а не залитым
-  # цветом фона — иначе иконка на тёмной панели задач выглядит как круг с пятном.
+  # FillMode.Alternate: the hole inside the outline stays TRANSPARENT instead of being
+  # filled with the background colour — otherwise the icon on a dark taskbar looks like a disc with a blot.
   $path = New-Object System.Drawing.Drawing2D.GraphicsPath
   $path.FillMode = [System.Drawing.Drawing2D.FillMode]::Alternate
   $path.AddPolygon($pts.ToArray())
@@ -60,7 +60,7 @@ function New-GearBitmap {
   $brush = New-Object System.Drawing.SolidBrush($accent)
   $g.FillPath($brush, $path)
 
-  # Тонкая тёмная обводка — на светлом фоне синий на белом иначе «плывёт».
+  # A thin dark stroke — otherwise blue on white "bleeds" on a light background.
   if ($Size -ge 32) {
     $pen = New-Object System.Drawing.Pen($ink, [float]([Math]::Max(1, $Size / 64)))
     $g.DrawPath($pen, $path)
@@ -89,25 +89,25 @@ foreach ($s in $sizes) {
   $bmp.Dispose()
 }
 
-# Сборка в память и одна атомарная запись: первая версия писала через BinaryWriter
-# по частям и оставила файл из ОДНИХ заголовков (108 байт вместо 13.6 КБ), при этом
-# напечатав «готово». Отсюда же самопроверка ниже — скрипт не имеет права сообщать
-# об успехе, если размер не сходится с суммой кадров.
+# Built in memory and written atomically in one go: the first version wrote through
+# BinaryWriter piece by piece and left a file of headers ONLY (108 bytes instead of
+# 13.6 KB) while printing "done". Hence the self-check below — the script must not
+# report success if the size does not match the sum of the frames.
 $ms = New-Object System.IO.MemoryStream
 $bw = New-Object System.IO.BinaryWriter($ms)
 $bw.Write([UInt16]0)                 # reserved
 $bw.Write([UInt16]1)                 # type: 1 = icon
 $bw.Write([UInt16]$frames.Count)
 
-$offset = 6 + 16 * $frames.Count     # заголовок + записи
+$offset = 6 + 16 * $frames.Count     # header + records
 foreach ($f in $frames) {
-  $dim = if ($f.size -ge 256) { 0 } else { $f.size }   # 256 кодируется нулём
+  $dim = if ($f.size -ge 256) { 0 } else { $f.size }   # 256 is encoded as zero
   $bw.Write([Byte]$dim)
   $bw.Write([Byte]$dim)
-  $bw.Write([Byte]0)                 # палитра не используется
+  $bw.Write([Byte]0)                 # no palette
   $bw.Write([Byte]0)                 # reserved
   $bw.Write([UInt16]1)               # planes
-  $bw.Write([UInt16]32)              # бит на пиксель
+  $bw.Write([UInt16]32)              # bits per pixel
   $bw.Write([UInt32]$f.bytes.Length)
   $bw.Write([UInt32]$offset)
   $offset += $f.bytes.Length

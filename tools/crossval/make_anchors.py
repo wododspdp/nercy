@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-Сборка `crossval-anchors.json` — того самого артефакта из §2.1 дополнения v5:
-результат SimPy-прогона (mean, SD, R, сид, версия) фиксируется в JSON и коммитится,
-а обычный vitest потом сверяет с ним TS-движок в допуске max(±10%, 2·SD).
-Python в CI при этом не появляется.
+Builds `crossval-anchors.json`: the result of a SimPy run (mean, SD, R, seed, version)
+is fixed in JSON and committed, and ordinary vitest then checks the TS engine against it
+within the tolerance max(±10%, 2·SD).
+Python does not appear in CI.
 
-Запуск: tools/crossval/.venv/Scripts/python.exe tools/crossval/make_anchors.py
+Run: tools/crossval/.venv/Scripts/python.exe tools/crossval/make_anchors.py
 """
 from __future__ import annotations
 

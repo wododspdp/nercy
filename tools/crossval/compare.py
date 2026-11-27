@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-Сравнение TS-движка и SimPy + калибровка обоих по закрытым формам. Пишет out/report.md
-и out/verdict.json, возвращает ненулевой код при провале.
+Compares the TS engine with SimPy and calibrates both against closed forms. Writes out/report.md
+and out/verdict.json; returns a non-zero exit code on failure.
 
-Три маршрута, которые здесь сводятся:
-  маршрут 0  — формулы @ops/analytic  ПРОТИВ  независимых формул closed_form.py (точное равенство);
-  калибровка — SimPy и TS по отдельности ПРОТИВ закрытых форм (допуск Прил. E: ±10%);
-  кросс-вал  — TS ПРОТИВ SimPy по репликациям (Уэлч + TOST), там где закрытых форм нет.
+Three routes are brought together here:
+  route 0     — @ops/analytic formulas VERSUS the independent formulas of closed_form.py (exact equality);
+  calibration — SimPy and TS, each separately, VERSUS closed forms (tolerance ±10%);
+  cross-val   — TS VERSUS SimPy over replications (Welch + TOST), where no closed forms exist.
 """
 from __future__ import annotations
 
@@ -21,16 +21,16 @@ sys.path.insert(0, str(HERE))
 import closed_form  # noqa: E402
 from stats_util import POWER_K, Welch, mean_sd, t_ppf  # noqa: E402
 
-TOL_ANALYTIC = 0.10          # Прил. E: допуск сверки с аналитикой
-ROUTE0_TOL = 1e-9            # формулы обязаны совпадать численно, а не «примерно»
+TOL_ANALYTIC = 0.10          # tolerance of the check against analytics
+ROUTE0_TOL = 1e-9            # the formulas must match numerically, not "approximately"
 
-# НАХОДКА Ф35 (см. docs/plans/phase35-crossval.md §5.1): в @ops/analytic `mmck().rho`
-# — это ПРЕДЛОЖЕННАЯ нагрузка на сервер a/c (при потерях она может быть ≥ 1), а
-# `StationMetrics.rho` из движка — РЕАЛИЗОВАННАЯ загрузка busy/(c·окно) = λ_eff/(cμ).
-# Одно имя, две величины: на сценарии C3 они расходятся в 1.36 раза. Сверять надо
-# одноимённое по СМЫСЛУ, поэтому здесь явный алиас, а не молчаливое совпадение имён.
+# FINDING: in @ops/analytic `mmck().rho` is the OFFERED load per server a/c (with
+# losses it can be ≥ 1), while `StationMetrics.rho` from the engine is the REALISED
+# utilisation busy/(c·window) = λ_eff/(cμ). One name, two quantities: on scenario C3
+# they differ by a factor of 1.36. What must be compared is the same quantity by
+# MEANING, hence an explicit alias here instead of a silent name match.
 ROUTE0_ALIAS = {"mmck": {"rho": "rhoOffered"},
-                # `cobhamWq` называет остаточную работу residual, closed_form.py — W0
+                # `cobhamWq` calls the residual work residual, closed_form.py calls it W0
                 "priority_np": {"residual": "W0"}}
 
 
@@ -66,7 +66,7 @@ def main() -> int:
              "сравниваются распределения оценок по репликациям, а не отдельные прогоны.")
     L.append("")
 
-    # ───────────────── маршрут 0: формулы против формул ─────────────────
+    # ───────────────── route 0: formulas versus formulas ─────────────────
     L.append("## 0. Формулы @ops/analytic против независимых формул на Python")
     L.append("")
     L.append("Если бы эталон брался из `@ops/analytic`, калибровка проверяла бы SimPy нашим же кодом. "
@@ -105,7 +105,7 @@ def main() -> int:
                  "закрытая форма у обоих маршрутов одна и та же.**")
     L.append("")
 
-    # ───────────────── калибровка харнесса ─────────────────
+    # ───────────────── harness calibration ─────────────────
     L.append("## 1. Калибровка: обе реализации против закрытых форм")
     L.append("")
     L.append("Смысл шага: если SimPy разойдётся с Erlang-C / P–K, сломан харнесс, а не наш движок. "
@@ -151,7 +151,7 @@ def main() -> int:
         L.append(f"**✓ все {cal_n} сверок в допуске ±{TOL_ANALYTIC:.0%} — харнесс откалиброван.**")
     L.append("")
 
-    # ───────────────── кросс-валидация ─────────────────
+    # ───────────────── cross-validation ─────────────────
     L.append("## 2. Кросс-валидация: TS-движок против SimPy")
     L.append("")
     L.append("`Δ` — разность средних (TS − SimPy) в долях от среднего; `p` — двусторонний тест Уэлча; "
@@ -168,9 +168,9 @@ def main() -> int:
         for m in sc["metrics"]:
             w = Welch(ts["results"][sc["id"]][m], py["results"][sc["id"]][m], TOL_ANALYTIC)
             v = w.verdict()
-            # РАСХОЖДЕНИЕ — провал. НЕ РАЗРЕШЕНО — не провал и не успех: у схемы не хватает
-            # разрешения на этой метрике (MDE > границы эквивалентности). Это ОГРАНИЧЕНИЕ,
-            # и оно печатается отдельным блоком с числом, а не растворяется в «всё сошлось».
+            # РАСХОЖДЕНИЕ (discrepancy) is a failure. НЕ РАЗРЕШЕНО (unresolved) is neither a failure nor
+            # a success: the scheme lacks resolution on this metric (MDE > the equivalence bound). It is a
+            # LIMITATION, printed as a separate block with a number instead of dissolving in "everything matched".
             if v == "РАСХОЖДЕНИЕ":
                 failures.append(f"{sc['id']}/{m}: РАСХОЖДЕНИЕ (Δ={w.rel:+.2%}, p={w.p:.3g})")
             elif v == "НЕ РАЗРЕШЕНО":
@@ -190,7 +190,7 @@ def main() -> int:
             })
         L.append("")
 
-    # ───────────────── мощность ─────────────────
+    # ───────────────── power ─────────────────
     all_mde.sort()
     med = all_mde[len(all_mde) // 2]
     verdict["power"] = {"R": R, "k": POWER_K, "mde_rel_min": all_mde[0],
@@ -210,7 +210,7 @@ def main() -> int:
              "(для доказательства служит TOST).")
     L.append("")
 
-    # ───────────────── итог ─────────────────
+    # ───────────────── summary ─────────────────
     L.append("## 4. Итог")
     L.append("")
     if failures:
