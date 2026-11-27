@@ -1,24 +1,25 @@
 /**
- * U3-П3 (этап 8 роудмапа «доверие», слои на узле) — РИСКИ НА УЗЛЕ и ЦЕНА ХАОСА. Всё считает движок (DES), формул
- * «на глаз» нет; LLM здесь ничего не считает.
+ * RISKS AT A NODE and THE PRICE OF CHAOS. Everything is computed by the engine (DES); there are no
+ * rule-of-thumb formulas, and the LLM computes nothing here.
  *
- *  1. Сценарии узла «лучший / средний / худший». Мир = набор неизмеренных чисел модели из их вилок (метка мин–макс;
- *     нет вилки — ДОПУЩЕНИЕ ±`defaultRel`, как у `readiness --voi`; кандидаты — `voiCandidates`, измеренные и мёртвые
- *     числа вне розыгрыша). `samples` миров × R повторов на общих сидах. Наблюдение — одно окно (horizon − warmup)
- *     одного повтора одного мира. Лучший = P10 окон, средний = среднее, худший = P90 (для всех метрик узла «меньше —
- *     легче»: ожидание, очередь, загрузка, деньги ожидания, время в пути). Интервал каждого — кластерный бутстрэп по
- *     мирам (`RISK_BOOT` повторов выборки, сид — детерминирован). Нет ни одного числа для розыгрыша — мир один
- *     (как в модели), кластеры — повторы, и это сказано. Доля разброса «от вилок входа» — межмировая компонента дисперсии (за вычетом шума повторов). У мира свой сид.
- *  2. Цена хаоса. Двойник узла: тот же узел, те же средние, разброс × `cvFactor` (0 — ровно, детерминированно), прочее
- *     как в модели; парные повторы на общих сидах (CRN) против базы «как в модели». Выигрыш = база − двойник, 95 %
- *     t-интервал парных разностей. Ранжирование — по выигрышу в деньгах (ожидание + потери в неделю, если в модели есть
- *     цены), иначе по среднему времени прохода. «Вся система ровно» — все узлы сразу (детерминированный двойник).
- *  3. Риск-события, которые модель уже выражает: поломки ресурса (`assets[].failure`), неявки людей
- *     (`resources[].staffing.steps[].presence` < 1), неравномерность потока по часам (профиль λ(t)). Вклад — тем же
- *     парным прогоном против двойника без события (поломок нет / все выходят / тот же поток ровно в те же открытые
- *     часы). Чего модель не выражает — `notExpressed` (бэклог Б-940…).
+ *  1. Node scenarios "best / average / worst". A world = a set of the model's unmeasured numbers drawn from their ranges
+ *     (the min–max mark; no range — an ASSUMPTION of ±`defaultRel`, as in `readiness --voi`; the candidates are
+ *     `voiCandidates`, measured and dead numbers are not drawn). `samples` worlds × R replications on common seeds. An
+ *     observation is one window (horizon − warmup) of one replication of one world. Best = P10 of the windows, average =
+ *     the mean, worst = P90 (for all node metrics "less is easier": waiting, queue, utilization, money of waiting, lead
+ *     time). The interval of each is a cluster bootstrap over worlds (`RISK_BOOT` resamples, the seed is deterministic).
+ *     With no number to draw there is one world (as in the model), the clusters are replications, and this is stated.
+ *     The share of spread "from input ranges" is the between-world variance component (minus replication noise). Every world has its own seed.
+ *  2. The price of chaos. A twin of a node: the same node, the same means, the spread × `cvFactor` (0 — even, deterministic),
+ *     the rest as in the model; paired replications on common seeds (CRN) against the baseline "as in the model". Gain =
+ *     baseline − twin, a 95 % t-interval of the paired differences. Ranking — by the gain in money (waiting + losses per week,
+ *     if the model has prices), otherwise by mean lead time. "The whole system even" — all nodes at once (a deterministic twin).
+ *  3. Risk events the model already expresses: resource failures (`assets[].failure`), people's no-shows
+ *     (`resources[].staffing.steps[].presence` < 1), uneven flow by hour (the λ(t) profile). The contribution is measured by
+ *     the same paired run against a twin without the event (no failures / everyone shows up / the same flow spread evenly
+ *     over the same open hours). What the model does not express is listed in `notExpressed`.
  *
- * Новое поведение — только в этой команде: существующие прогоны и числа не трогаются (двойники — копии сети).
+ * The new behaviour lives only in this command: existing runs and numbers are not touched (twins are copies of the network).
  */
 import { confidenceIntervalT } from '@ops/analytic';
 import { replicate, type RunResult } from '@ops/core';
@@ -30,31 +31,31 @@ import { lossMoneyOfRun } from './losses.js';
 import { numWord, quantile, rng, triangular } from './robustness.js';
 import { voiCandidates, VOI_DEFAULT_REL, type VoiExcluded } from './voi.js';
 
-/* ── константы метода ─────────────────────────────────────────────────── */
+/* ── method constants ─────────────────────────────────────────────────── */
 
-/** Повторов на мир по умолчанию. */
+/** Default replications per world. */
 export const RISK_R = 10;
-/** Миров (наборов входа из вилок) по умолчанию. */
+/** Default number of worlds (input sets drawn from ranges). */
 export const RISK_SAMPLES = 12;
-/** Повторов кластерного бутстрэпа интервалов сценариев. */
+/** Resamples of the cluster bootstrap for scenario intervals. */
 export const RISK_BOOT = 200;
-/** Сдвиг сида мира k: seed + stride·(k + 1) (база — на seed; двойники — на seed, парно с базой). */
+/** Seed shift of world k: seed + stride·(k + 1) (the baseline runs on seed; twins run on seed, paired with the baseline). */
 export const RISK_WORLD_SEED_STRIDE = 1_000_003;
-/** Квантили «лучший» / «худший» по окнам. */
+/** The "best" / "worst" quantiles over windows. */
 export const RISK_Q = [0.1, 0.9] as const;
 
-/* ── типы ─────────────────────────────────────────────────────────────── */
+/* ── types ─────────────────────────────────────────────────────────────── */
 
 export interface Band { value: number; lo: number; hi: number }
 
-/** Сценарии одной метрики узла: P10 / среднее / P90 окон, каждый с 95 % интервалом (кластерный бутстрэп). */
+/** Scenarios of one node metric: P10 / mean / P90 of the windows, each with a 95 % interval (cluster bootstrap). */
 export interface NodeScenario {
   best: Band;
   mid: Band;
   worst: Band;
-  /** доля дисперсии окон, которая идёт от вилок входа (межмировая); null — мир один */
+  /** share of the window variance that comes from input ranges (between worlds); null — there is one world */
   inputShare: number | null;
-  /** окон в выборке (миров × повторов) */
+  /** windows in the sample (worlds × replications) */
   n: number;
 }
 
@@ -69,11 +70,11 @@ export interface NodeRisk {
 }
 
 export interface Gain {
-  /** база − двойник, среднее парных разностей (> 0 — двойник лучше, «выиграем») */
+  /** baseline − twin, the mean of paired differences (> 0 — the twin is better, "we gain") */
   mean: number;
   lo: number;
   hi: number;
-  /** интервал не задевает 0 */
+  /** the interval does not touch 0 */
   significant: boolean;
 }
 
@@ -83,16 +84,16 @@ export interface ChaosItem {
   id: string;
   kind: 'step' | 'road' | 'arrivals' | 'system';
   label: string;
-  /** cv узла в модели и в двойнике */
+  /** cv of the node in the model and in the twin */
   cv: number;
   cvTwin: number;
-  /** откуда cv: замер / из интервью / допущение / не задано */
+  /** where the cv comes from: measurement / interview / assumption / not set */
   cvOrigin: string;
-  /** выигрыш по главной метрике (`ChaosReport.metric`) */
+  /** gain in the main metric (`ChaosReport.metric`) */
   gain: Gain | null;
-  /** выигрыш по p95 времени прохода (ед. времени) */
+  /** gain in p95 lead time (time units) */
   gainP95: Gain | null;
-  /** у шага — выигрыш по ожиданию на нём самом */
+  /** for a step — the gain in waiting at the step itself */
   gainOwnWait?: Gain | null;
   refused?: string;
 }
@@ -103,7 +104,7 @@ export interface ChaosReport {
   unit: string;
   cvFactor: number;
   system: ChaosItem;
-  /** по убыванию выигрыша; отказы — в конце */
+  /** in descending order of gain; refusals at the end */
   byNode: ChaosItem[];
   notes: string[];
 }
@@ -112,12 +113,12 @@ export interface RiskEvent {
   id: string;
   kind: 'failure' | 'absence' | 'peaks';
   label: string;
-  /** что убрано в двойнике */
+  /** what is removed in the twin */
   twin: string;
-  /** цена события по главной метрике (база − двойник без события) */
+  /** price of the event in the main metric (baseline − twin without the event) */
   gain: Gain | null;
   gainP95: Gain | null;
-  /** шаг, где событие сильнее всего двигает ожидание (Δ среднего ожидания база − двойник) */
+  /** the step where the event moves waiting the most (Δ of mean waiting, baseline − twin) */
   topNode: { id: string; dWait: number } | null;
   refused?: string;
 }
@@ -129,15 +130,15 @@ export interface NodeRisksReport {
   horizon: number;
   window: number;
   samples: number;
-  /** миров посчитано (без отказавших проверку сети) */
+  /** worlds computed (without those that failed network validation) */
   worlds: number;
   worldsSkipped: number;
   defaultRel: number;
-  /** что разыграно: путь, вилка, откуда вилка */
-  ranged: Array<{ path: string; value: number; lo: number; hi: number; basis: 'mark' | 'default' | 'prior' /* U3-П9×П3: вилка из отраслевого приора */ }>;
+  /** what was drawn: path, range, where the range comes from */
+  ranged: Array<{ path: string; value: number; lo: number; hi: number; basis: 'mark' | 'default' | 'prior' /* 'prior' — the range comes from an industry prior */ }>;
   excluded: VoiExcluded[];
   currency: string;
-  /** есть цены ожидания/потери — деньги узла и цена хаоса в деньгах */
+  /** there are waiting/loss prices — node money and the price of chaos in money */
   priced: boolean;
   nodes: NodeRisk[];
   chaos: ChaosReport | null;
@@ -155,13 +156,13 @@ export interface NodeRisksCfg {
   horizon: number;
   samples?: number;
   defaultRel?: number;
-  /** множитель разброса у двойника цены хаоса: 0 — ровно (по умолчанию), 0.5 — вдвое меньше */
+  /** spread multiplier of the price-of-chaos twin: 0 — even (default), 0.5 — half the spread */
   cvFactor?: number;
   chaos?: boolean;
   events?: boolean;
 }
 
-/* ── прогон ───────────────────────────────────────────────────────────── */
+/* ── run ───────────────────────────────────────────────────────────── */
 
 const clone = (n: SandboxNet): SandboxNet => structuredClone(n);
 const avg = (xs: readonly number[]): number => (xs.length === 0 ? NaN : xs.reduce((a, b) => a + b, 0) / xs.length);
@@ -178,11 +179,11 @@ function runReps(net: SandboxNet, c: { seed: number; R: number; warmup: number; 
   return replicate(toNetworkCfg(net), { seed: c.seed, R: c.R, warmup: c.warmup, horizon: c.horizon });
 }
 
-/** Сводка одного повтора: всё, что нужно узлам, хаосу и событиям. */
+/** Summary of one replication: everything nodes, chaos and events need. */
 interface RepView {
   leadMean: number;
   leadP95: number;
-  /** ожидание + потери в неделю (null — цен нет) */
+  /** waiting + losses per week (null — no prices) */
   money: number | null;
   st: Map<string, { wait: number; waitP95: number; queue: number; util: number; money: number | null }>;
   person: Map<string, number>;
@@ -214,9 +215,9 @@ function viewOf(net: SandboxNet, r: RunResult, window: number): RepView {
   return { leadMean: r.leadMean, leadP95: r.leadP95, money: lm !== null ? lm.total * p!.perWeek : null, st, person, asset, road };
 }
 
-/* ── статистика ───────────────────────────────────────────────────────── */
+/* ── statistics ───────────────────────────────────────────────────────── */
 
-/** fnv-1a — сид бутстрэпа из имени узла и метрики (порядок узлов не двигает интервалы соседей). */
+/** fnv-1a — the bootstrap seed from the node name and the metric (node order does not move the neighbours' intervals). */
 function fnv(s: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
@@ -224,8 +225,8 @@ function fnv(s: string): number {
 }
 
 /**
- * Сценарии метрики по окнам `obs[мир][повтор]`. Интервалы — кластерный бутстрэп по мирам (мир — единица выборки:
- * повторы одного мира делят его числа). Мир один — кластеры = повторы.
+ * Scenarios of a metric over windows `obs[world][replication]`. The intervals are a cluster bootstrap over worlds (a world
+ * is the sampling unit: replications of one world share its numbers). One world — clusters = replications.
  */
 export function nodeScenario(obs: ReadonlyArray<readonly number[]>, seed: number, key: string, boot = RISK_BOOT): NodeScenario | null {
   const clean = obs.map((w) => w.filter(fin)).filter((w) => w.length > 0);
@@ -245,8 +246,8 @@ export function nodeScenario(obs: ReadonlyArray<readonly number[]>, seed: number
   const band = (i: number): Band => ({ value: point[i]!, lo: quantile(bs[i]!, 0.025), hi: quantile(bs[i]!, 0.975) });
   let inputShare: number | null = null;
   if (clean.length > 1) {
-    // дисперсионный анализ (оценка компонент): дисперсия средних миров включает шум повторов σ²_внутри / n —
-    // его вычитаем, иначе «доля от вилок» ≈ 1/R даже при пустых вилках (миры на своих сидах)
+    // analysis of variance (component estimation): the variance of world means includes the replication noise σ²_within / n —
+    // it is subtracted, otherwise the "share from ranges" ≈ 1/R even with empty ranges (worlds run on their own seeds)
     const vb = varOf(clean.map(avg));
     const within = clean.filter((w) => w.length > 1);
     const vw = within.length > 0 ? avg(within.map(varOf)) : NaN;
@@ -257,7 +258,7 @@ export function nodeScenario(obs: ReadonlyArray<readonly number[]>, seed: number
   return { best: band(0), mid: band(1), worst: band(2), inputShare, n: pooled.length };
 }
 
-/** Парный выигрыш база − двойник (общие сиды): среднее и 95 % t-интервал. */
+/** Paired gain baseline − twin (common seeds): the mean and a 95 % t-interval. */
 export function pairedGain(base: readonly number[], twin: readonly number[]): Gain | null {
   const n = Math.min(base.length, twin.length);
   const d: number[] = [];
@@ -269,7 +270,7 @@ export function pairedGain(base: readonly number[], twin: readonly number[]): Ga
   return { mean: m, lo, hi, significant: lo > 0 || hi < 0 };
 }
 
-/* ── миры из вилок ────────────────────────────────────────────────────── */
+/* ── worlds from ranges ────────────────────────────────────────────────── */
 
 const isIntPath = (p: string): boolean => /\.servers$/.test(p);
 
@@ -288,18 +289,18 @@ function worldsOf(net: SandboxNet, cands: ReturnType<typeof voiCandidates>, K: n
   return out;
 }
 
-/* ── двойники ─────────────────────────────────────────────────────────── */
+/* ── twins ─────────────────────────────────────────────────────────── */
 
 interface ChaosNode { id: string; kind: 'step' | 'road' | 'arrivals'; label: string; cv: number; cvPath: string }
 
-/** Узлы с разбросом, который можно убрать: шаги (cv шага, свой cv людей на шаге, cv типов на входе), дороги, приход. */
+/** Nodes with a spread that can be removed: steps (the step cv, people's own cv at the step, the cv of classes at the entry), roads, arrivals. */
 export function chaosNodes(net: SandboxNet): ChaosNode[] {
   const out: ChaosNode[] = [];
   const entry = sourceRoute(net);
   for (const s of net.stations) {
     const own = (net.resources ?? []).some((r) => (r.skillCv?.[s.id] ?? 0) > 0);
     const cls = s.id === entry && (net.source.classes ?? []).some((c) => (c.serviceCv ?? 0) > 0);
-    // ревью U3-П3 (LOW): показываем наибольший cv из действующих на шаге (свой у людей, у типов на входе), а не «cv 0»
+    // show the largest cv acting at the step (people's own, that of classes at the entry), not "cv 0"
     const cvMax = Math.max(s.serviceCv, ...(net.resources ?? []).map((r) => r.skillCv?.[s.id] ?? 0),
       ...(s.id === entry ? (net.source.classes ?? []).map((c) => c.serviceCv ?? 0) : []));
     if (s.serviceCv > 0 || s.shape === 'quantiles' || own || cls) out.push({ id: s.id, kind: 'step', label: s.label ?? s.id, cv: cvMax, cvPath: `${s.id}.serviceCv` });
@@ -310,7 +311,7 @@ export function chaosNodes(net: SandboxNet): ChaosNode[] {
   return out;
 }
 
-/** Двойник: разброс узла × f при тех же средних. Строка — отказ с причиной. */
+/** A twin: the node's spread × f with the same means. A string is a refusal with a reason. */
 export function lessChaos(net: SandboxNet, nodes: readonly ChaosNode[], f: number): SandboxNet | string {
   const n = clone(net);
   const entry = sourceRoute(net);
@@ -338,8 +339,8 @@ export function lessChaos(net: SandboxNet, nodes: readonly ChaosNode[], f: numbe
 }
 
 /**
- * Тот же поток в те же открытые часы, но ровно: ступени с λ > 0 → средняя по ним (площадь и нули сохранены).
- * `after: 'hold'` — null: за последней ступенью держится её λ, ровный двойник поменял бы объём хвоста (ревью U3-П3).
+ * The same flow in the same open hours, but even: steps with λ > 0 → their mean (the area and the zeros are preserved).
+ * `after: 'hold'` — null: the last step's λ is held beyond it, and an even twin would change the volume of the tail.
  */
 export function flatProfile(p: RateProfile): RateProfile | null {
   if (p.kind === 'piecewise' && p.after === 'hold') return null;
@@ -347,22 +348,22 @@ export function flatProfile(p: RateProfile): RateProfile | null {
   let prev = 0; let area = 0; let open = 0;
   for (const s of p.steps) { const d = Math.max(0, s.until - prev); area += s.rate * d; if (s.rate > 0) open += d; prev = s.until; }
   const m = open > 0 ? area / open : 0;
-  // уже ровно в открытые часы — тот же профиль (иначе плавающая точка рождает «двойника» с выигрышем 1e-14)
+  // already even in the open hours — the same profile (otherwise floating point produces a "twin" with a gain of 1e-14)
   if (p.steps.every((s) => s.rate === 0 || Math.abs(s.rate - m) <= 1e-12 * m)) return p;
   return { ...p, steps: p.steps.map((s) => ({ ...s, rate: s.rate > 0 ? m : 0 })) };
 }
 
-/** Порядок цены хаоса: посчитанные выше отказов; значимый выигрыш выше «в шуме»; внутри — по убыванию выигрыша. */
+/** Order of the price of chaos: computed items above refusals; a significant gain above one "in the noise"; within — by descending gain. */
 export function chaosOrder(a: Pick<ChaosItem, 'id' | 'gain'>, b: Pick<ChaosItem, 'id' | 'gain'>): number {
   if ((a.gain === null) !== (b.gain === null)) return a.gain === null ? 1 : -1;
-  // ревью U3-П3 (LOW): значимый выигрыш — выше выигрыша «в шуме» (окупаемость стандартизации — только по значимому)
+  // a significant gain ranks above a gain "in the noise" (the payback of standardization is judged only by a significant one)
   const sa = a.gain !== null && a.gain.significant && a.gain.lo > 0; const sb = b.gain !== null && b.gain.significant && b.gain.lo > 0;
   if (sa !== sb) return sa ? -1 : 1;
   const d = (b.gain?.mean ?? 0) - (a.gain?.mean ?? 0);
   return d !== 0 ? d : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-/* ── тексты ───────────────────────────────────────────────────────────── */
+/* ── texts ───────────────────────────────────────────────────────────── */
 
 const ORIGIN_WORD: Record<string, string> = { measured: 'замер', interview: 'из интервью', assumed: 'допущение', gap: 'не задано' };
 const originWord = (net: SandboxNet, path: string): string => ORIGIN_WORD[originOf(net, path).tag ?? ''] ?? 'без метки (допущение)';
@@ -377,7 +378,7 @@ const gainWord = (g: Gain | null, unit: string, money: boolean): string => {
   return g.hi < 0 ? `${s} — двойник ХУЖЕ` : s;
 };
 
-/* ── главный расчёт ───────────────────────────────────────────────────── */
+/* ── main computation ───────────────────────────────────────────────────── */
 
 export function nodeRisks(net: SandboxNet, cfg: NodeRisksCfg): NodeRisksReport | { refused: string } {
   const R = Math.max(2, Math.trunc(cfg.R ?? RISK_R));
@@ -399,23 +400,23 @@ export function nodeRisks(net: SandboxNet, cfg: NodeRisksCfg): NodeRisksReport |
   const priced = price !== null;
   const currency = net.costs?.currency ?? '';
 
-  /* 1. миры */
+  /* 1. worlds */
   const excluded: VoiExcluded[] = [];
   const cands = rel > 0 || Object.keys(net.params ?? {}).length > 0
-    ? voiCandidates(net, priced ? 'profit' : 'leadP95', rel, excluded).filter((x) => rel > 0 || x.basis !== 'default') /* ревью слияния U3 (M1): вилка приора — тоже вилка, при rel 0 не выбрасывать */
+    ? voiCandidates(net, priced ? 'profit' : 'leadP95', rel, excluded).filter((x) => rel > 0 || x.basis !== 'default') /* a prior's range is a range too: it is not thrown away at rel 0 */
     : [];
   let worldV: RepView[][] = [];
   let skipped = 0;
   if (cands.length > 0 && K > 0) {
-    // ревью U3-П3 (HIGH): у мира СВОЙ сид — иначе шум R повторов общий для всех миров, и бутстрэп по мирам
-    // (единица выборки — мир) его не переигрывает: интервал P10/P90 сжимается к нулю при слабых вилках
+    // every world has ITS OWN seed — otherwise the noise of the R replications is common to all worlds, and the bootstrap over
+    // worlds (the sampling unit is a world) does not resample it: the P10/P90 interval shrinks to zero with weak ranges
     for (const [k, w] of worldsOf(net, cands, K, cfg.seed).entries()) {
       const r = go(w, RISK_WORLD_SEED_STRIDE * (k + 1));
       if (typeof r === 'string') { skipped++; continue; }
       worldV.push(r.map((x) => viewOf(w, x, window)));
     }
   }
-  // меньше двух годных миров — межмирового разброса нет: мир один — модель как есть (а не случайный уцелевший набор)
+  // fewer than two valid worlds — there is no between-world spread: one world — the model as is (not a random surviving set)
   if (worldV.length < 2) { skipped += worldV.length; worldV = [baseV]; }
 
   const nodes: NodeRisk[] = [];
@@ -429,7 +430,7 @@ export function nodeRisks(net: SandboxNet, cfg: NodeRisksCfg): NodeRisksReport |
     put(nr, 'wait', scen(s.id, 'wait', (v) => v.st.get(s.id)?.wait));
     put(nr, 'waitP95', scen(s.id, 'waitP95', (v) => v.st.get(s.id)?.waitP95));
     put(nr, 'queue', scen(s.id, 'queue', (v) => v.st.get(s.id)?.queue));
-    // у шага пула ρ станции — не загрузка людей (движок делит их время между шагами): загрузка — у людей (kind person)
+    // for a pool step the station ρ is not people's load (the engine splits their time between steps): the load is on people (kind person)
     if (s.staffedBy !== 'pool') put(nr, 'util', scen(s.id, 'util', (v) => v.st.get(s.id)?.util));
     if (priced) put(nr, 'money', scen(s.id, 'money', (v) => v.st.get(s.id)?.money));
     nodes.push(nr);
@@ -450,14 +451,14 @@ export function nodeRisks(net: SandboxNet, cfg: NodeRisksCfg): NodeRisksReport |
     if (Object.keys(nr.metrics).length > 0) nodes.push(nr);
   }
 
-  /* общий парный прогон двойника против базы */
+  /* the common paired run of a twin against the baseline */
   const metric: ChaosMetricId = priced ? 'money' : 'leadMean';
   const primary = (v: RepView): number => (metric === 'money' ? v.money ?? NaN : v.leadMean);
   const unit = metric === 'money' ? `${currency !== '' ? currency : 'ден.'}/нед` : 'ед. времени (среднее время прохода)';
   const baseCfg = JSON.stringify(toNetworkCfg(net));
   const twinRun = (twin: SandboxNet | string): { views: RepView[] } | { refused: string } => {
     if (typeof twin === 'string') return { refused: twin };
-    // двойник, который движку ничем не отличается от модели, — не «выигрыш 0», а «убирать нечего» (без счёта)
+    // a twin the engine cannot tell from the model is not "gain 0" but "nothing to remove" (not computed)
     if (JSON.stringify(toNetworkCfg(twin)) === baseCfg) return { refused: 'двойник совпал с моделью для движка — убирать нечего (разброс/событие на прогон не действует)' };
     const r = go(twin);
     if (typeof r === 'string') return { refused: `двойник не проходит проверку: ${r}` };
@@ -468,7 +469,7 @@ export function nodeRisks(net: SandboxNet, cfg: NodeRisksCfg): NodeRisksReport |
     gainP95: pairedGain(baseV.map((v) => v.leadP95), tv.map((v) => v.leadP95)),
   });
 
-  /* 2. цена хаоса */
+  /* 2. the price of chaos */
   let chaos: ChaosReport | null = null;
   if (cfg.chaos !== false) {
     const cn = chaosNodes(net);
@@ -480,7 +481,7 @@ export function nodeRisks(net: SandboxNet, cfg: NodeRisksCfg): NodeRisksReport |
       notes.push('поломки и неявки в двойниках хаоса остаются как в модели — их цена отдельно, в риск-событиях');
     }
     if ((net.source.patienceMean ?? 0) > 0 || net.stations.some((s) => (s.patienceMean ?? 0) > 0)) notes.push('терпение клиентов (уход из очереди) остаётся случайным — это поведение клиента, а не разброс узла');
-    // ревью U3-П3 (MEDIUM): чей разброс двойник НЕ трогает — назвать, иначе «вся система ровно» читается как полная
+    // name whose spread the twin does NOT touch, otherwise "the whole system even" reads as complete
     const untouched = [
       ...(net.stations.some((s) => s.approval !== undefined) ? ['время согласований'] : []),
       ...(net.stations.some((s) => s.meeting !== undefined) ? ['ожидание планёрок'] : []),
@@ -507,7 +508,7 @@ export function nodeRisks(net: SandboxNet, cfg: NodeRisksCfg): NodeRisksReport |
     chaos = { metric, metricLabel: metric === 'money' ? 'деньги: ожидание + потери в неделю' : 'среднее время прохода', unit, cvFactor: f, system, byNode, notes };
   }
 
-  /* 3. риск-события */
+  /* 3. risk events */
   const events: RiskEvent[] = [];
   if (cfg.events !== false) {
     const ev = (id: string, kind: RiskEvent['kind'], label: string, twinWord: string, make: (n: SandboxNet) => string | void): void => {
@@ -533,7 +534,7 @@ export function nodeRisks(net: SandboxNet, cfg: NodeRisksCfg): NodeRisksReport |
       ev(`absence:${r.id}`, 'absence', `неявки «${r.label ?? r.id}» (на месте с вероятностью ${ps.map((x) => numWord(x.presence!)).join('/')})`, 'выходит всегда', (n) => {
         const who = n.resources!.find((y) => y.id === r.id)!;
         for (const x of who.staffing!.steps) delete x.presence;
-        // ревью U3-П3 (HIGH): связность присутствия без вероятностей — ошибка проверки; у «выходит всегда» её нет
+        // a presence block length without probabilities is a validation error; "always shows up" has none
         delete who.presenceBlock;
       });
     }
@@ -558,15 +559,15 @@ export function nodeRisks(net: SandboxNet, cfg: NodeRisksCfg): NodeRisksReport |
     'цена хаоса — при числах «как в модели»; устойчивость порядка узлов по мирам из вилок не проверена (Б-942)',
   ];
 
-  /* текст */
+  /* text */
   const text: string[] = [];
   const cur = currency !== '' ? ` ${currency}` : '';
   text.push(`Сценарии узлов: лучший = P10 окон, средний = среднее, худший = P90; окно ${fmt(window)} ед.; ${worldV.length > 1 ? `миров из вилок: ${worldV.length} × ${R} повторов` : `${R} повторов (мир один — числа как в модели${cands.length === 0 ? ': разыгрывать нечего' : ''})`}; интервалы 95 % — бутстрэп по ${worldV.length > 1 ? 'мирам' : 'повторам'}.`);
-  // ревью U3-П3: отброшенные миры усекают вилки (края реже) — сказать; деньги в неделю без единицы — допущение «час»
+  // dropped worlds truncate the ranges (the bounds are sampled less) — say so; money per week without a unit assumes "hour"
   if (skipped > 0) text.push(`Миров не прошло проверку сети: ${skipped} — отброшены; края вилок представлены слабее, сценарии могут быть уже реальных.`);
   if (priced && net.costs?.unitsPerWeek === undefined) text.push('Единица модели принята за час (неделя = 168): модель в минутах или днях — задайте costs.unitsPerWeek, иначе деньги «в неделю» неверны.');
   if (cands.some((x) => x.basis === 'default')) text.push(`Вилки без метки — ДОПУЩЕНИЕ ±${Math.round(rel * 100)} % (чисел: ${cands.filter((x) => x.basis === 'default').length}); с вилкой из метки — ${cands.filter((x) => x.basis === 'mark').length}${cands.some((x) => x.basis === 'prior') ? `; из приора отрасли — ${cands.filter((x) => x.basis === 'prior').length}` : ''}.`);
-  else if (cands.some((x) => x.basis === 'prior')) text.push(`Вилки: из метки — ${cands.filter((x) => x.basis === 'mark').length}; из приора отрасли — ${cands.filter((x) => x.basis === 'prior').length} (приор — не замер).`); // ревью слияния U3 (M1)
+  else if (cands.some((x) => x.basis === 'prior')) text.push(`Вилки: из метки — ${cands.filter((x) => x.basis === 'mark').length}; из приора отрасли — ${cands.filter((x) => x.basis === 'prior').length} (приор — не замер).`);
   const steps = nodes.filter((x) => x.kind === 'step' && x.metrics.wait !== undefined)
     .sort((a, b) => (b.metrics.wait!.worst.value - a.metrics.wait!.worst.value));
   for (const nr of steps.slice(0, 5)) {
@@ -586,7 +587,7 @@ export function nodeRisks(net: SandboxNet, cfg: NodeRisksCfg): NodeRisksReport |
     }
   }
   for (const e of events) {
-    // цена < 0 значимо: без события хуже — у пиков это «смены подогнаны под пики», ровный поток с ними не совпадает
+    // a price < 0 that is significant: it is worse without the event — for peaks this means "shifts are fitted to the peaks", and an even flow does not match them
     const neg = e.gain !== null && e.gain.significant && e.gain.hi < 0
       ? (e.kind === 'peaks' ? ' — ровный поток ХУЖЕ: люди/смены подогнаны под пики, а не наоборот' : ' — без события хуже (проверьте модель: так обычно не бывает)') : '';
     text.push(e.refused !== undefined ? `Риск «${e.label}»: не посчитано — ${e.refused}` : `Риск «${e.label}»: цена ${gainWord(e.gain, unit, metric === 'money')} (двойник: ${e.twin})${neg}${e.topNode !== null ? `; сильнее всего на «${e.topNode.id}» (ожидание база − двойник ${e.topNode.dWait >= 0 ? '+' : ''}${fmt(e.topNode.dWait)})` : ''}`);

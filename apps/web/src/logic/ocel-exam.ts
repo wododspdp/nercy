@@ -1,12 +1,12 @@
 /**
- * Сборка выхода экзамена (docs/exam/output-schema.md) из разбора OCEL.
+ * Assembles the exam output from the OCEL analysis.
  *
- * В1/В4 (решение владельца 30.09): главный тип, типы-ресурсы и «не случай» — РЕШЕНИЯ АНАЛИТИКА
- * (`docs/exam/analyst-decisions.md`). Инструмент предлагает кандидатов с доводами; всё, что зависит от
- * этих решений, до подтверждения НЕ считается и громко об этом говорит (`requires_confirmation`).
- * С подтверждением — считается строго по нему, эвристики «кто ресурс / что не случай» не участвуют.
+ * The main type, the resource types and "not a case" are DECISIONS OF THE ANALYST.
+ * The tool proposes candidates with arguments; everything that depends on
+ * these decisions is NOT computed until they are confirmed, and says so loudly (`requires_confirmation`).
+ * Once confirmed, everything is computed strictly by the decisions; the heuristics "who is a resource / what is not a case" take no part.
  *
- * Правила честности (criteria.md §10): на вход — только лог и решения аналитика; имя лога — лишь в поле `log`.
+ * Honesty rule: the input is only the log and the analyst's decisions; the log name appears only in the `log` field.
  */
 import type { Ocel, OcelImportReport } from './ocel.js';
 import { actorValue } from './ocel.js';
@@ -21,7 +21,7 @@ export const FIT_FRACTION = 0.7;
 export const SEEDS = [1, 2, 3, 4, 5];
 export const SAMPLE_SEED = 6;
 
-/** Решения аналитика — как в файле `analyst.json`. */
+/** The analyst's decisions — as in the `analyst.json` file. */
 export interface AnalystInput {
   main_object_type: string;
   resource_types?: readonly string[];
@@ -29,27 +29,27 @@ export interface AnalystInput {
   service_accounts?: readonly string[];
 }
 
-/** Проверенные решения (строгая проверка — для библиотеки и тестов): любая ошибка контракта — исключение. */
+/** Validated decisions (the strict check — for the library and tests): any contract error is an exception. */
 export interface Analyst { main: string; resources: string[]; nonCase: string[]; service: string[] }
 
 const KEYS = ['main_object_type', 'resource_types', 'non_case_types', 'service_accounts'];
 
 /**
- * Контракт входа (docs/exam/rationale-input-contract.md, решение владельца после ФИНАЛА-3): проблемы решений
- * разбиты по тому, ЧТО от них зависит — главный тип (уровни 1–2), наборы ресурсов/«не случая» (уровень 2),
- * служебные учётки (разделы, где они учитываются). Несовпадение с логом — предупреждение И отказ зависимого.
- * Исключений нет.
+ * Input contract: problems in the decisions are
+ * split by WHAT depends on them — the main type (levels 1–2), the resource/"not a case" sets (level 2),
+ * service accounts (the sections that take them into account). A mismatch with the log is a warning AND a refusal of
+ * whatever depends on it. There are no exceptions.
  */
 export interface AnalystCheck {
-  /** none — файла решений нет; ok — всё прочитано и совпало с логом; partial — что-то отказывает */
+  /** none — there is no decisions file; ok — everything was read and matched the log; partial — something is refused */
   status: 'none' | 'ok' | 'partial';
-  /** главный тип; null — уровни 1–2 отказывают */
+  /** the main type; null — levels 1–2 are refused */
   main: string | null;
-  /** ресурсы и «не случай»; null — уровень 2 отказывает */
+  /** resources and "not a case"; null — level 2 is refused */
   sets: { resources: string[]; nonCase: string[] } | null;
-  /** служебные учётки; null — разделы со служебными отказывают */
+  /** service accounts; null — the sections with service accounts are refused */
   service: string[] | null;
-  /** причины по категориям — у каждого раздела только своя */
+  /** reasons by category — every section gets only its own */
   issues: { main: string[]; sets: string[]; service: string[] };
   errors: string[];
   warnings: string[];
@@ -61,7 +61,7 @@ export function checkAnalyst(m: Ocel, raw: unknown, ix: LogIndex = indexLog(m)):
   const errors: string[] = [];
   const warnings: string[] = [];
   const issues = { main: [] as string[], sets: [] as string[], service: [] as string[] };
-  /** ошибка/предупреждение, отключающие категорию */
+  /** an error/warning that disables a category */
   const err = (cat: keyof typeof issues, msg: string): void => { errors.push(msg); issues[cat].push(msg); };
   const warnOff = (cat: keyof typeof issues, msg: string): void => { warnings.push(msg); issues[cat].push(msg); };
   if (raw === undefined) return { status: 'none', main: null, sets: null, service: [], issues, errors, warnings };
@@ -74,7 +74,7 @@ export function checkAnalyst(m: Ocel, raw: unknown, ix: LogIndex = indexLog(m)):
   if (extra.length > 0) {
     const msg = `решения аналитика: неизвестный ключ «${extra.join('», «')}» (допустимы: ${KEYS.join(', ')}) — какие решения имелись в виду, неизвестно`;
     err('sets', msg);
-    issues.service.push(msg); // ревью: опечатка «service_acounts» не должна дать «служебных нет»
+    issues.service.push(msg); // a typo such as "service_acounts" must not yield "there are no service accounts"
   }
   const known = new Set(m.objectTypes.map((t) => t.name));
   let main: string | null = null;
@@ -83,7 +83,7 @@ export function checkAnalyst(m: Ocel, raw: unknown, ix: LogIndex = indexLog(m)):
   else if (!known.has(mv)) err('main', `решения аналитика: главный тип «${mv}» — в логе нет такого типа объектов`);
   else if (!ix.withEvents.has(mv)) err('main', `решения аналитика: главный тип «${mv}» — у типа нет объектов с событиями`);
   else main = mv;
-  /** список: null — не прочитан, иначе — чистый список без повторов */
+  /** a list: null — not read, otherwise — a clean list without duplicates */
   const list = (name: 'resource_types' | 'non_case_types' | 'service_accounts', cat: 'sets' | 'service'): string[] | null => {
     const v = a[name];
     if (v === undefined) return [];
@@ -100,7 +100,7 @@ export function checkAnalyst(m: Ocel, raw: unknown, ix: LogIndex = indexLog(m)):
   for (const [name, xs] of [['resource_types', resources], ['non_case_types', nonCase]] as const) {
     for (const t of xs ?? []) {
       if (t === mv) err('sets', `решения аналитика: ${name} — «${t}» это главный тип (поток случаев)`);
-      // решение владельца: несовпадение с логом — предупреждение И отказ зависимого (опечатка молча делала ресурс случаем)
+      // a mismatch with the log is a warning AND a refusal of the dependent part (a typo silently turned a resource into a case)
       else if (!known.has(t)) warnOff('sets', `решения аналитика: ${name} — в логе нет типа «${t}» (зависящее от ресурсов и «не случая» не считается)`);
       else if (!ix.withEvents.has(t)) warnOff('sets', `решения аналитика: ${name} — у типа «${t}» нет объектов с событиями (зависящее от ресурсов и «не случая» не считается)`);
     }
@@ -109,7 +109,7 @@ export function checkAnalyst(m: Ocel, raw: unknown, ix: LogIndex = indexLog(m)):
   if (both.length > 0) err('sets', `решения аналитика: «${both.join('», «')}» — одновременно ресурс и «не случай»`);
   const service = list('service_accounts', 'service');
   if (service !== null) {
-    // исполнители — значения атрибута resource и объекты подтверждённых типов-ресурсов (A9 и люди принимают оба)
+    // performers — values of the resource attribute and objects of the confirmed resource types (both are accepted)
     const actors = new Set(m.events.flatMap((e) => e.attributes.filter((x) => x.name === 'resource').map((x) => actorValue(x.value)).filter((x) => x !== '')));
     for (const t of resources ?? []) for (const id of ix.withEvents.get(t) ?? []) actors.add(id);
     const missing = service.filter((x) => !actors.has(x));
@@ -127,7 +127,7 @@ export function checkAnalyst(m: Ocel, raw: unknown, ix: LogIndex = indexLog(m)):
   };
 }
 
-/** Строгая проверка: любая ошибка ИЛИ предупреждение контракта — исключение (библиотека, тесты). */
+/** The strict check: any contract error OR warning is an exception (library, tests). */
 export function validateAnalyst(m: Ocel, a: AnalystInput, ix: LogIndex = indexLog(m)): Analyst {
   const c = checkAnalyst(m, a, ix);
   const first = [...c.errors, ...c.warnings][0];
@@ -135,7 +135,7 @@ export function validateAnalyst(m: Ocel, a: AnalystInput, ix: LogIndex = indexLo
   return { main: c.main!, resources: c.sets!.resources, nonCase: c.sets!.nonCase, service: c.service! };
 }
 
-/** Раздел в защитной обёртке: внутренняя ошибка обнуляет ТОЛЬКО его, причина — в input_check. */
+/** A section in a protective wrapper: an internal error nulls ONLY that section; the reason goes to input_check. */
 export function safeSection<T>(name: string, refused: Array<{ section: string; reason: string }>, fn: () => T): T | null {
   try {
     return fn();
@@ -148,7 +148,7 @@ export function safeSection<T>(name: string, refused: Array<{ section: string; r
 const hasActorAttr = (ix: LogIndex): boolean => ix.m.events.some((e) => e.attributes.some((x) => x.name === 'resource' && actorValue(x.value) !== ''));
 
 const st = (xs: number[]) => ({ mean: xs.reduce((a, b) => a + b, 0) / xs.length, p50: percentile(xs, 0.5), p90: percentile(xs, 0.9) });
-/** ревью: имена вроде «constructor», «__proto__» — без прототипа */
+/** names like "constructor", "__proto__" — an object without a prototype */
 const count = (keys: string[]): Record<string, number> => { const c = Object.create(null) as Record<string, number>; for (const k of keys) c[k] = (c[k] ?? 0) + 1; return c; };
 
 function runOf(m: Ocel, ix: LogIndex, a: Analyst, nonCase: ReadonlySet<string>, seed: number, fraction: number, loopsFull: readonly LoopOut[]) {
@@ -166,14 +166,14 @@ function runOf(m: Ocel, ix: LogIndex, a: Analyst, nonCase: ReadonlySet<string>, 
   };
 }
 
-/** Раздел, который нельзя посчитать без решений аналитика — громко, с перечнем. */
+/** A section that cannot be computed without the analyst's decisions — loudly, with a list. */
 export const NEEDS = {
   requires_confirmation: ['main_object_type', 'resource_types', 'non_case_types'],
   reason: 'нет решений аналитика (analyst.json): раздел зависит от главного типа, ресурсов и «не случая» — до подтверждения не считается',
 } as const;
 
-/** Уровни зависимости разделов (rationale-input-contract.md): 0 — лог, 1 — главный тип, 2 — + ресурсы и «не случай»; служебные — отдельно. */
-/** Предупреждения импорта (ФИНАЛ-3): приведённые, отброшенные и необъявленные значения — громко, не отказ. */
+/** Dependency levels of sections: 0 — the log, 1 — the main type, 2 — + resources and "not a case"; service accounts — separately. */
+/** Import warnings: coerced, dropped and undeclared values — loud, not a refusal. */
 export function importWarnings(report: OcelImportReport): string[] {
   const sum = (r: Record<string, number>): number => Object.values(r).reduce((a, b) => a + b, 0);
   const keys = (r: Record<string, number>): string => Object.keys(r).sort().join(', ');
@@ -183,7 +183,7 @@ export function importWarnings(report: OcelImportReport): string[] {
   const u = sum(report.undeclaredAttributes);
   if (c > 0) out.push(`импорт: ${c} значений (число/да-нет) у атрибутов, объявленных string, взяты строкой: ${keys(report.coercedValues)}`);
   if (t > 0) out.push(`импорт: ${t} значений не подошли к объявленному типу и отброшены: ${keys(report.typeMismatchValues)}`);
-  // «всё или ничего» → локально (docs/plans/rationale-local-refusals.md): отброшенное и неявные типы — громко
+  // refusals are local rather than "all or nothing": dropped values and implicit types are reported loudly
   const d = sum(report.dropped);
   if (d > 0) out.push(`импорт: ${d} записей/полей с дефектом отброшено или пропущено (вход принят): ${keys(report.dropped)}`);
   if (report.implicitTypes.length > 0) out.push(`импорт: типы не объявлены в файле — объявлены неявно: ${report.implicitTypes.join(', ')}`);
@@ -194,15 +194,15 @@ export function importWarnings(report: OcelImportReport): string[] {
 }
 
 /**
- * Режим --check-input (регламент §10.8): только чтение лога и решений, без анализа. `passed` — лог прочитан, ошибок нет,
- * решения подтверждены полностью и без предупреждений о несовпадении с логом (иначе в прогоне часть разделов отказала бы).
- * Предупреждения импорта `passed` не роняют — анализ идёт, они видны.
+ * The --check-input mode: only reads the log and the decisions, no analysis. `passed` — the log was read, there are no errors,
+ * the decisions are confirmed in full and without warnings about a mismatch with the log (otherwise some sections would be refused in a run).
+ * Import warnings do not fail `passed` — the analysis runs and they are visible.
  */
 export function checkInputOnly(m: Ocel, report: OcelImportReport, analystIn: unknown, inputErrors: readonly string[] = []) {
   const chk = checkAnalyst(m, analystIn);
   const errors = [...inputErrors, ...chk.errors];
   const status = inputErrors.length > 0 ? 'partial' : chk.status;
-  // ok ⇔ нет ни ошибок, ни несовпадений с логом (ошибка чтения файла решений — partial); повторы в списке — безвредны
+  // ok ⇔ there are neither errors nor mismatches with the log (an error reading the decisions file is partial); duplicates in a list are harmless
   const passed = status === 'ok';
   return { check_only: true as const, passed, analyst_status: status, errors, warnings: chk.warnings, import_warnings: importWarnings(report), refused: [] as Array<{ section: string; reason: string }> };
 }
@@ -214,7 +214,7 @@ export function examOutput(m: Ocel, report: OcelImportReport, meta: { log: strin
   const errors = [...inputErrors, ...chk.errors];
   const main = chk.main;
   const sets = chk.sets;
-  // ревью: файл решений не прочитан — служебные не подтверждены (а не «пустой список»)
+  // the decisions file was not read — service accounts are not confirmed (rather than "an empty list")
   const serviceOk = chk.service !== null && inputErrors.length === 0;
   const service = chk.service ?? [];
   const noFile = chk.status === 'none' && inputErrors.length === 0;
@@ -223,14 +223,14 @@ export function examOutput(m: Ocel, report: OcelImportReport, meta: { log: strin
   const whySets = main === null ? whyMain : `ресурсы и «не случай» не подтверждены: ${chk.issues.sets.join('; ')}`;
   const whyService = `служебные учётки не подтверждены: ${[...inputErrors, ...chk.issues.service].join('; ')}`;
   const need = (reason: string, names: string[]): void => { for (const n of names) refused.push({ section: n, reason }); };
-  // уровень 0 — тоже в обёртке: пустой лог или сбой не роняют файл
+  // level 0 is wrapped too: an empty log or a failure does not break the output file
   const acts = safeSection('2_map', refused, () => activitiesPerType(ix)) ?? new Map<string, string[]>();
   const types = [...acts.keys()].sort();
   const cutoffRaw = safeSection('3_params.fit_window', refused, () => cutoffOf(ix, FIT_FRACTION));
   const cutoff = cutoffRaw !== null && Number.isFinite(cutoffRaw) ? cutoffRaw : null;
   if (cutoffRaw !== null && cutoff === null) refused.push({ section: '3_params.fit_window', reason: 'граница окна не определена: в логе нет событий с временем' });
   const cal = cutoff === null ? null : safeSection('3_params.calendar', refused, () => calendar(ix, cutoff));
-  // кандидаты — ВСЕГДА (подсказка человеку; на экзамене — отдельная строка «качество автоподсказки»)
+  // candidates — ALWAYS (a hint for the human; in the exam it is a separate line "quality of the automatic hint")
   const mainCands = safeSection('2_map.main_object_type_candidates', refused, () => mainTypeCandidates(ix)) ?? [];
   const refMain = main ?? mainCands[0]?.type;
   const resCands = safeSection('8_people.resource_type_candidates', refused, () => (refMain === undefined ? [] : resourceTypes(ix, refMain))) ?? [];
@@ -246,7 +246,7 @@ export function examOutput(m: Ocel, report: OcelImportReport, meta: { log: strin
   const a: Analyst | null = main !== null && sets !== null ? { main, resources: sets.resources, nonCase: sets.nonCase, service } : null;
   const aSvc = a !== null && serviceOk ? a : null;
 
-  // уровень 1
+  // level 1
   if (main === null) need(whyMain, ['2_map.main_object_type', '4_bottlenecks', '7_stability']);
   if (main !== null && cutoff === null) need('граница окна подбора не определена (в логе нет событий с временем)', ['4_bottlenecks', '3_params.arrival', '3_params.activities']);
   else if (a !== null && cal === null) need('календарь не посчитан', ['3_params.arrival', '3_params.activities']);
@@ -254,12 +254,12 @@ export function examOutput(m: Ocel, report: OcelImportReport, meta: { log: strin
     rank: i + 1, activity: b.activity, object_type: main, resource: null, kind: 'wait', load: b.load,
     evidence: `${(b.load * 100).toFixed(1)} % суммарного ожидания «${main}» (${b.totalH.toFixed(0)} ч, ${b.n} событий) до границы окна подбора`,
   })));
-  // уровень 2 (+ служебные)
+  // level 2 (+ service accounts)
   if (a === null) need(whySets, ['3_params.arrival', '3_params.activities', '3_params.capacities', '5_anomalies', '5_system_findings', '8_loops', '8_loops_unstable', ...(main !== null ? ['7_stability.loops'] : [])]);
   else if (!serviceOk) need(whyService, ['5_anomalies', '5_system_findings', '8_loops', '8_loops_unstable', '7_stability.loops']);
   const loopsPart = aSvc === null ? null : safeSection('8_loops', refused, () => {
     const lscan = loopScan(ix, aSvc.main, aSvc.resources, nonCase, aSvc.service);
-    // ревью (обоснование 3.1): находка обязана повториться в НЕЗАВИСИМОМ прогоне на 80 % (seed 6)
+    // a finding must repeat in an INDEPENDENT run on 80 % (seed 6)
     const run80 = runOf(m, ix, aSvc, nonCase, SAMPLE_SEED, 0.8, []);
     return { final: requireIn80(lscan.loops, lscan.unstable, run80.loops), run80 };
   });
@@ -274,7 +274,7 @@ export function examOutput(m: Ocel, report: OcelImportReport, meta: { log: strin
     object_type: t, activity, wait_before_h: st(xs.map((x) => x.h)), distribution: distributionCal(xs, cal),
   }))));
   const capacities = a === null ? null : safeSection('3_params.capacities', refused, () => a.resources.map((t) => ({ resource: t, count: ix.withEvents.get(t)!.length })));
-  // 7_stability: показатели — уровень 1, петли в выводах — уровень 2 + служебные
+  // 7_stability: the indicators are level 1; loops in the conclusions are level 2 + service accounts
   const stability = main === null ? null : safeSection('7_stability', refused, () => {
     const one = (seed: number, fraction: number) => {
       const six = fraction === 1 ? ix : indexLog(sampleLog(m, main, fraction, seed));
@@ -285,7 +285,7 @@ export function examOutput(m: Ocel, report: OcelImportReport, meta: { log: strin
     if (loopsPart !== null && aSvc !== null) return { runs: [...SEEDS.map((s) => runOf(m, ix, aSvc, nonCase, s, 1, loopsPart.final.loops).run), loopsPart.run80.run] };
     return { runs: [...SEEDS.map((s) => one(s, 1)), one(SAMPLE_SEED, 0.8)] };
   });
-  // люди: по атрибуту resource — уровень 0 (служебные — если подтверждены); объекты-исполнители — уровень 2
+  // people: by the resource attribute — level 0 (service accounts — if confirmed); performer objects — level 2
   const peopleOut = safeSection('8_people', refused, () => {
     const cands = { resource_type_candidates: resCands, non_case_type_candidates: ncCands };
     if (hasActorAttr(ix)) {
@@ -312,7 +312,7 @@ export function examOutput(m: Ocel, report: OcelImportReport, meta: { log: strin
     case_clash_types: report.caseClashTypes,
   }));
   const needsBlock = a === null ? { ...NEEDS, ...(noFile ? {} : { reason: main === null ? whyMain : whySets }) } : {};
-  // ревью: analyst_status — ТОЛЬКО про решения; внутренний сбой раздела — в refused, статус не меняет
+  // analyst_status is ONLY about the decisions; an internal failure of a section goes to refused and does not change the status
   const status = inputErrors.length > 0 ? 'partial' : chk.status;
   return {
     schema_version: '1.1', log: meta.log,
