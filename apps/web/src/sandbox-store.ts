@@ -1,7 +1,7 @@
 /**
- * Отдельный store вкладки «🛠 Конструктор». Числа-истина — только DES
- * (@ops/core.simulate, сидирование как у replicate) + аналитический оверлей
- * (sandbox.analyticOverlay). Любая правка сети инвалидирует прошлый результат.
+ * The separate store of the "🛠 Constructor" tab. The source-of-truth numbers are DES only
+ * (@ops/core.simulate, seeded like replicate) + the analytic overlay
+ * (sandbox.analyticOverlay). Any network edit invalidates the previous result.
  */
 import { enterNumber, type EnterInput, type EnterResult } from './logic/enter-number.js';
 import { addClaim as addClaimTo, removeClaim as removeClaimFrom, acceptClaim as acceptClaimIn, takeClaimRange as takeClaimRangeIn, type ClaimInput } from './logic/claims.js';
@@ -79,160 +79,160 @@ import { expandHidden, meetingSummaryMean, type MeetingSummary } from './logic/m
 import { whyWait } from './logic/system-headline.js';
 import { BUSINESS_TEMPLATES, DRAFT_WHY } from './logic/business-templates.js';
 
-/* Дефолты прогона — как VISIBLE в logic/profiles.ts (warmup 1000, horizon 8000). */
+/* Run defaults — as VISIBLE in logic/profiles.ts (warmup 1000, horizon 8000). */
 export const SANDBOX_DEFAULTS = { ...RUN_DEFAULTS };
 
 /**
- * Ф51-Б2: сколько времени обязано остаться на НАБЛЮДЕНИЕ после прогрева.
- * Не «красивое» число, а граница смысла: на пустом окне движок вернёт метрики,
- * посчитанные по нулю наблюдений, и они будут выглядеть как результат.
+ * How much time must remain for OBSERVATION after the warm-up.
+ * Not a "nice" number but a boundary of meaning: on an empty window the engine returns metrics
+ * computed from zero observations, and they would look like a result.
  */
 export const MIN_OBSERVED_WINDOW = 100;
 
 /**
- * Ф51-Б2 (ревью HIGH-4): сколько ДОШЕДШИХ заявок на репликацию нужно, чтобы
- * вердикт вообще имел право называться результатом.
+ * How many items must GET THROUGH per replication for the
+ * verdict to have any right to be called a result.
  *
- * Три — не вкус, а граница определённости: по одному наблюдению выборочная
- * дисперсия не определена (делится на n−1 = 0), по двум определена, но интервал
- * шире любого решения. Это НЕ порог достаточной точности (её меряет диагностика
- * длины прогона), а порог «есть ли что показывать вообще».
+ * Three is not taste but a boundary of definedness: with one observation the sample
+ * variance is undefined (division by n−1 = 0), with two it is defined but the interval
+ * is wider than any decision. This is NOT a threshold of sufficient precision (the run-length
+ * diagnosis measures that) but a threshold of "is there anything to show at all".
  */
 export const MIN_OBSERVATIONS = 3;
 
 /**
- * Ф51 (ревью-3): СКОЛЬКО НАБЛЮДЕНИЙ НУЖНО СТАНЦИИ, чтобы её хвост что-то значил.
+ * HOW MANY OBSERVATIONS A STATION NEEDS for its tail to mean anything.
  *
- * 🔴 Почему НЕ `MIN_OBSERVATIONS`. Тот порог — про прогон целиком и про средние
- * ПО РЕПЛИКАМ; станцию он не охраняет. Замер (ветка с долей маршрута, дефолты
- * конструктора): доля 0.001 → 7.4 обслуженных, 0.005 → 28.2, 0.02 → 108.4,
- * 0.1 → 553.4. С порогом 3 пометка не загоралась НИ НА ОДНОЙ из этих сцен —
- * то есть охраняла пустоту.
+ * 🔴 Why NOT `MIN_OBSERVATIONS`. That threshold is about the run as a whole and about means
+ * OVER REPLICATIONS; it does not guard a station. Measured (a branch with a route share, constructor
+ * defaults): share 0.001 → 7.4 served, 0.005 → 28.2, 0.02 → 108.4,
+ * 0.1 → 553.4. With a threshold of 3 the mark did not light up IN ANY of these scenes —
+ * i.e. it guarded nothing.
  *
- * Порог 20 — не вкус, а граница определённости перцентиля: чтобы p95 отсекал
- * сверху хотя бы одно наблюдение, нужно n > 1/(1−0.95) = 20. Ниже этого p95
- * СОВПАДАЕТ С МАКСИМУМОМ выборки и про хвост не говорит ничего, а `WqP95`
- * станции печатается и на экране, и в `stations.csv`.
+ * The threshold of 20 is not taste but the boundary of definedness of a percentile: for p95 to cut
+ * off at least one observation from above, n > 1/(1−0.95) = 20 is needed. Below that p95
+ * COINCIDES WITH THE MAXIMUM of the sample and says nothing about the tail, while the station's
+ * `WqP95` is printed both on screen and in `stations.csv`.
  *
- * Само `Wq = 0` при этом честно (на редком маршруте очереди правда нет) —
- * пометка предупреждает не о нуле, а о том, что по такой горстке нельзя судить
- * ни о хвосте, ни о среднем.
+ * `Wq = 0` itself is honest here (a rare route really has no queue) —
+ * the mark warns not about the zero but about the fact that such a handful supports no judgement
+ * about either the tail or the mean.
  */
 export const STATION_TAIL_MIN = 20;
 
-/** Глубина undo-стека (Ф20-полировка г). */
+/** The depth of the undo stack. */
 export const UNDO_MAX = 20;
-/** Ф21: точки ряда на прогон — константа живёт рядом с проверкой потолка ряда (logic/sandbox.ts). */
+/** Series points per run — the constant lives next to the check of the series cap (logic/sandbox.ts). */
 export { SANDBOX_TELEMETRY_POINTS } from './logic/sandbox.js';
 import { headlinePrecision, worstOf, nextReps, maxRepsByEvents, precisionNote, precisionVerdict, PRECISION_MAX_REPS, PRECISION_EVENT_CAP, type RunPrecision } from './logic/precision.js';
-/** Ф41: потолок числа интервенций в артефакте — защита от взрыва прогонов. */
+/** The cap on the number of interventions in the artifact — a guard against an explosion of runs. */
 export const MAX_DECISION_CANDIDATES = 12;
 
 export interface SandboxStationResult {
-  /** У3: доли площади очереди по причинам (среднее по репликациям); Б-680: `asset` — у шага с `needs` (ждут место/прибор) */
+  /** shares of the queue area by cause (mean over replications); `asset` — for a step with `needs` (waiting for a place/server) */
   waitCause?: WaitCause;
-  /** У3: доля прибывших, когда в смене никого */
+  /** the share of arrivals when nobody is on shift */
   arrivedOffShift?: number;
   id: string;
-  /** DES (усреднение по репликациям) */
+  /** DES (averaged over replications) */
   rho: number;
   wq: number;
   lq: number;
   blockedShare: number;
   /**
-   * 🔴 РЕВЬЮ-2 (MED): ЗНАМЕНАТЕЛЬ СТАНЦИИ. Замер ревьюера: узел `RARE` с долей
-   * маршрута 0.001 печатал `Wq=0, WqP50=0, WqP95=0` — полный набор перцентилей
-   * ПО 17 НАБЛЮДЕНИЯМ, и ничто на экране этого не называло. Глобальный признак
-   * «мерить не на чем» смотрит на прогон целиком и такую станцию не видит.
+   * 🔴 THE STATION'S DENOMINATOR. Measured: the node `RARE` with a route
+   * share of 0.001 printed `Wq=0, WqP50=0, WqP95=0` — a full set of percentiles
+   * FROM 17 OBSERVATIONS, and nothing on screen said so. The global
+   * "nothing to measure on" flag looks at the run as a whole and does not see such a station.
    */
   served: number;
-  /** аналитический оверлей */
+  /** the analytic overlay */
   rhoAn: number;
   wqAn: number;
   /**
-   * Ф50-Б2: среднее число приборов В СМЕНЕ за окно (∫c dt / окно). Есть только
-   * у станций с расписанием — рядом со «штатом» это и есть та разница, которую
-   * модель «servers = одно число» выразить не могла.
+   * The mean number of servers ON SHIFT over the window (∫c dt / window). Present only
+   * for stations with a schedule — next to the "staff" this is exactly the difference
+   * the "servers = one number" model could not express.
    */
   serversMean?: number;
-  /** Ф50-Б3: среднее число людей, занятых этой станцией (есть только при пуле) */
+  /** the mean number of people busy with this station (present only with a pool) */
   poolLoad?: number;
-  /** Ф50-Б3: ρ не определена — люди делятся между станциями (подпись к прочерку) */
+  /** ρ is undefined — people are shared between stations (the label for the dash) */
   rhoUndefined?: 'shared-pool';
-  /** Ф50-Б6: ожидание по классам (среднее по репликациям) */
+  /** waiting by class (mean over replications) */
   byClass?: Array<{
     id: string; priority: number; Wq: number; WqP95: number; served: number;
     abandonedCls?: number;
-    /** в скольких репликациях класс вообще обслуживался (знаменатель к Wq/p95) */
+    /** in how many replications the class was served at all (the denominator for Wq/p95) */
     replicationsWithData: number;
     replications: number;
   }>;
   /**
-   * Ф50-Б1 (находка ревью, HIGH-2): ушедшие С ЭТОГО узла. Без колонки Wq узла
-   * читается как «столько ждут все», хотя он посчитан ПО ДОЖДАВШИМСЯ, и понять,
-   * на каком именно узле сгорели лиды, было нечем. Седьмой раз в проекте — тот
-   * же дефект «метрика по выжившим».
+   * Those who left FROM THIS node. Without the column the node's Wq
+   * reads as "everyone waits this long", although it is computed OVER THOSE WHO WAITED IT OUT, and there was no way
+   * to tell at which node the leads were lost. The same "metric over survivors"
+   * defect, seen in the project several times.
    */
   abandoned?: number;
 }
 
 /**
- * Ф50-Б3 — итог по одному человеку за прогон (среднее по репликациям).
- * ⚠ Не рейтинг сотрудников: загрузка смешана с тем, какие направления ему
- * достались и насколько они нагружены.
+ * The outcome for one person over a run (mean over replications).
+ * ⚠ Not a ranking of employees: utilisation is mixed with which directions the person
+ * got and how loaded they are.
  */
 export interface SandboxResourceResult {
   id: string;
-  /** доля СМЕННОГО времени в работе */
+  /** the share of SHIFT time at work */
   utilization: number;
   served: number;
   switches: number;
-  /** доля окна, когда человек был в смене (только при расписании) */
+  /** the share of the window when the person was on shift (only with a schedule) */
   availableShare?: number;
-  /** Ф50-Б4: среднее число дел в руках, пока занят (только при многозадачности) */
+  /** the mean number of items in hand while busy (only with multitasking) */
   concurrentMean?: number;
-  /** Ф50-Б4: доля окна, когда дел было больше одного */
+  /** the share of the window with more than one item in hand */
   multiShare?: number;
-  /** Ф50-Б4: сколько времени съели подхваты */
+  /** how much time the switches consumed */
   switchLost?: number;
-  /** У6: вызовов «по звонку» за окно и суммарный отклик (только у дежурящего) */
+  /** "on call" calls over the window and the total response (only for a person on duty) */
   calls?: number;
   callTime?: number;
   byStation: Array<{ station: string; served: number }>;
 }
 
-/** Ф50-Б5: что сделало правило за прогон (среднее по репликациям). */
+/** What a rule did over a run (mean over replications). */
 /**
- * Ф53 — итоги узла-задержки, среднее по репликациям.
+ * The outcome of a delay node, mean over replications.
  *
- * Здесь НЕТ ни очереди, ни загрузки: их у дороги не существует, и печатать их
- * нулями значило бы врать молчанием. Зато есть «сколько в среднем в пути» —
- * величина, которой у станции нет.
+ * There is NEITHER a queue nor utilisation here: a road has none, and printing them
+ * as zeros would be lying by silence. But there is "how many are in transit on average" —
+ * a quantity a station does not have.
  */
 export interface SandboxTransitResult {
   id: string;
   label?: string;
-  /** среднее число В ПУТИ (M/G/∞: должно сходиться с λ·E[S]) */
+  /** the mean number IN TRANSIT (M/G/∞: must converge to λ·E[S]) */
   inTransitMean: number;
-  /** дисперсия числа в пути — при пуассоновском входе равна среднему */
+  /** the variance of the number in transit — equal to the mean under Poisson input */
   inTransitVar: number;
-  /** фактическое среднее время в пути по доехавшим */
+  /** the actual mean travel time over those who arrived */
   meanTime: number;
   entered: number;
   exited: number;
-  /** доехали, но следующий узел не принял — это уже НЕ дорога */
+  /** arrived, but the next node did not accept — that is NOT the road any more */
   blockedMean: number;
-  /** Фаза 8 (ревью): только у партии — в среднем ждут рейса, рейсов за окно, средний размер */
+  /** only for a batch — waiting for a trip on average, trips over the window, the mean size */
   heldMean?: number;
   batches?: number;
   meanBatch?: number;
-  /** Фаза 8 (ревью): только у места с вместимостью — отказов источнику за окно */
+  /** only for a place with a capacity — refusals to the source over the window */
   refusedIn?: number;
 }
 
 /**
- * Сквозной прогон private reference case (11.11): если больше половины ожидания — «никого нет в смене», карточка решения обязана
- * сказать, что её рычаги не про эту причину (лекарство — смены, проверка — вариантами).
+ * If more than half of the waiting is "nobody on shift", the decision card must
+ * say that its levers are not about this cause (the cure is shifts, the check is variants).
  */
 export function causeNoteOf(perStation: Parameters<typeof whyWait>[0]): string | undefined {
   const w = whyWait(perStation);
@@ -241,7 +241,7 @@ export function causeNoteOf(perStation: Parameters<typeof whyWait>[0]): string |
     + 'лекарство по этой причине — смены и присутствие людей (проверяйте вариантами в «⇔ Сравнить»).';
 }
 
-/** Ревью 532ba06 (H1): снять метки хозяина, которого больше нет (тип заявок, человек), — по префиксу пути. */
+/** Drops the marks of an owner that no longer exists (an item class, a person) — by path prefix. */
 export function dropMarksOf(net: SandboxNet, prefix: string): SandboxNet {
   if (net.params === undefined) return net;
   const kept = Object.entries(net.params).filter(([p]) => !p.startsWith(prefix));
@@ -254,83 +254,83 @@ export interface SandboxRuleResult {
   id: string;
   fired: number;
   activeShare: number;
-  /** В4: тревог снято до реакции (только у правил с задержкой) */
+  /** alarms cancelled before the reaction (only for rules with a delay) */
   cancelled?: number;
-  /** В4: добавлено человеко-времени за окно (только у «+люди») */
+  /** person-time added over the window (only for "+people") */
   addedTime?: number;
 }
 
 /**
- * Ф50-Б5 (ревью): удержание принадлежит ИСТОЧНИКУ — очередь ждущих входа общая
- * для всех правил, которые его держат.
+ * The hold belongs to the SOURCE — the queue of those waiting to enter is shared
+ * by all rules that hold it.
  */
 export interface SandboxHoldResult {
   source: string;
-  /** пришло всего за окно — знаменатель «сколько спроса не вошло» */
+  /** arrived in total over the window — the denominator of "how much demand did not enter" */
   offered: number;
   held: number;
   heldMean: number;
   heldTime: number;
   heldAtEnd: number;
-  /** терпение задержанных не тратится — допущение, которое надо показать */
+  /** the patience of held items is not spent — an assumption that must be shown */
   patienceIgnored?: true;
 }
 
 export interface SandboxRunResult {
   /**
-   * Калькулятор 12.11: точность главных чисел по повторам и сколько их понадобилось (добор до ±1%).
-   * Нет поля — прогон без добора (выключен или старый результат).
+   * The precision of the main numbers over replications and how many were needed (topping up to ±1%).
+   * No field — a run without topping up (switched off, or an old result).
    */
   precision?: RunPrecision;
-  /** У5: время прохода по классам — p50/p95 среднее по репликациям, n — среднее ушедших/реп */
+  /** lead time by class — p50/p95 as a mean over replications, n — the mean departed per replication */
   leadByClass?: Array<{ id: string; n: number; p50: number; p95: number }>;
-  /** У12: деньги на находках (только если у сети заданы цены `net.costs`) — в неделю, с 95% ДИ */
+  /** money on findings (only if the network has prices `net.costs`) — per week, with a 95% CI */
   money?: MoneyReport;
-  /** У9: по меткам пути — ушло с меткой (ср./реп), среднее и p95 их времени прохода (ср. по репликациям) */
+  /** by path tags — departed with the tag (mean per replication), the mean and p95 of their lead time (mean over replications) */
   tagged?: Array<{ tag: string; departed: number; leadMean: number; leadP95: number }>;
   perStation: SandboxStationResult[];
-  /** Ф50-Б5: итоги правил; пустой массив, если правил нет */
+  /** rule outcomes; an empty array if there are no rules */
   perRule: SandboxRuleResult[];
-  /** В8: согласования после шагов — среднее по репликациям; пусто — согласований нет */
+  /** approvals after steps — mean over replications; empty — no approvals */
   perApproval: ApprovalSummary[];
-  /** В7: планёрки после шагов — среднее по репликациям; пусто — планёрок нет */
+  /** stand-up meetings after steps — mean over replications; empty — no meetings */
   perMeeting: MeetingSummary[];
-  /** Ф53: узлы-задержки; пустой массив у сетей без дороги */
+  /** delay nodes; an empty array for networks without a road */
   perTransit: SandboxTransitResult[];
-  /** Ф50-Б5: удержание запуска по источникам */
+  /** the start hold by source */
   perHold: SandboxHoldResult[];
-  /** Ф50-Б3: по людям; пустой массив, если пула нет */
+  /** by person; an empty array if there is no pool */
   perResource: SandboxResourceResult[];
   overlay: SandboxOverlay;
   leadP50: number;
   leadP95: number;
   throughput: number;
-  /** СРЕДНЕЕ по репликациям (в UI подписывается «dropped/реп»), не сумма */
+  /** the MEAN over replications (labelled "dropped/rep" in the UI), not a sum */
   dropped: number;
-  /** Ф29: попало в мёртвую очередь, среднее/реп */
+  /** got into the dead-letter queue, mean per replication */
   dlq: number;
-  /** Ф29: доля вошедших заявок, погибших в DLQ (Σdlq / Σarrivals) */
+  /** the share of entered items lost in the DLQ (Σdlq / Σarrivals) */
   dlqShare: number;
   /**
-   * Ф50-Б1: ушли из очереди, не дождавшись (среднее/реп). ОТДЕЛЬНО от `dropped`:
-   * отказ на входе лечится буфером, уход по нетерпению — скоростью ответа.
+   * Left the queue without waiting it out (mean per replication). SEPARATE from `dropped`:
+   * a refusal at the entry is cured by a buffer, leaving out of impatience — by response speed.
    */
   abandoned: number;
-  /** Ф50-Б1: доля вошедших, ушедших не дождавшись */
+  /** the share of entered items that left without waiting it out */
   abandonedShare: number;
-  /** Ф29: добавочная нагрузка от повторов — попыток на одну вошедшую заявку */
+  /** the extra load from retries — attempts per entered item */
   retryAttemptsPerEntity: number;
-  /** Ф29: успехи по номеру попытки (суммарно по репликациям) */
+  /** successes by attempt number (summed over replications) */
   successByAttempt: number[];
   replications: number;
   /**
-   * Ф27: сводка сборки, СРЕДНЯЯ по репликациям; отсутствует, если барьеров нет.
-   * Здесь и живёт урок фазы: `assemblyMean` сравнивается не со средним по ветвям,
-   * а с максимумом — параллельность оплачивается ожиданием самой медленной ветви.
+   * The join summary, a MEAN over replications; absent if there are no barriers.
+   * The key lesson lives here: `assemblyMean` is compared not with the mean over branches
+   * but with the maximum — parallelism is paid for by waiting for the slowest branch.
    */
   joins?: Array<{
     id: string;
-    /** собранных родителей суммарно по репликациям (0 → времена = NaN, «нет данных») */
+    /** assembled parents in total over replications (0 → times = NaN, "no data") */
     assembled: number;
     assemblyMean: number;
     assemblyP95: number;
@@ -339,82 +339,82 @@ export interface SandboxRunResult {
     lateBranches: number;
     orphanBranches: number;
   }>;
-  /** Ф27: сколько родителей не собралось из-за погибшей ветви (фантомный WIP) */
+  /** how many parents were not assembled because of a lost branch (phantom WIP) */
   abortedParents?: number;
   /**
-   * Число репликаций с leadP95 ≤ SLO задачи-источника (origin); null — origin
-   * не задан. СПРАВОЧНО: НЕ критерий сдачи (сдача = passRate≥0.9 на R=100 с
-   * λ-джиттером + бюджет — в Тренажёре).
+   * The number of replications with leadP95 ≤ the SLO of the source task (origin); null — origin
+   * is not set. FOR REFERENCE: NOT the pass criterion (passing = passRate≥0.9 at R=100 with
+   * λ jitter + the budget — in the Trainer).
    */
   sloRepsOk: number | null;
   /**
-   * Ф51-Б1: форма времени прохода ПО ВСЕМ репликациям сразу — гистограмма, CDF,
-   * P99, максимум, асимметрия, P99/P50 и доли за порогом. Считает `@ops/core`
-   * (`leadDistribution`), а не панель: числа на экране и в выгрузке обязаны
-   * приходить из одного кода.
+   * The shape of the lead time OVER ALL replications at once — histogram, CDF,
+   * P99, maximum, skewness, P99/P50 and the shares over the threshold. Computed by `@ops/core`
+   * (`leadDistribution`), not by the panel: the numbers on screen and in the export must
+   * come from one code.
    */
   leadDist: LeadDistribution;
-  /** Ф22: сырые результаты репликаций (с сериями) — сырьё для выгрузки «как есть» */
+  /** raw replication results (with series) — the raw material for the "as is" export */
   reps: RunResult[];
-  /** Ф22: всё, что нужно, чтобы повторить прогон снаружи */
+  /** everything needed to repeat the run outside */
   meta: RunExportMeta;
   /**
-   * 🔴 РЕВЬЮ-2 (MED): «МЕРИТЬ НЕ НА ЧЕМ» ЖИЛО В `message` И СТИРАЛОСЬ.
+   * 🔴 "NOTHING TO MEASURE ON" LIVED IN `message` AND WAS WIPED.
    *
-   * Предупреждение печаталось только строкой статуса, а `result` ложился в стор
-   * без пометки. Замер: один клик по соседней кнопке («💰 Кривая») перетирал
-   * сообщение своим, мусорный прогон оставался и питал кривую, артефакт и
-   * выгрузку, а `meta.csv` был неотличим от честного.
+   * The warning was printed only in the status line, while `result` went into the store
+   * without a flag. Measured: one click on a neighbouring button (the cost curve) overwrote
+   * the message with its own, the garbage run stayed and fed the curve, the artifact and
+   * the export, and `meta.csv` was indistinguishable from an honest one.
    *
-   * Поэтому признак едет ВМЕСТЕ С РЕЗУЛЬТАТОМ: он переживает любой следующий
-   * клик, его видят все потребители, и он попадает в выгрузку.
+   * So the flag travels TOGETHER WITH THE RESULT: it survives any next
+   * click, all consumers see it, and it gets into the export.
    */
   scarce: {
-    /** дошло всего за прогон — это знаменатель ОБЪЕДИНЁННОЙ выборки */
+    /** got through in total over the run — the denominator of the POOLED sample */
     observed: number;
-    /** на репликацию — знаменатель средних ПО РЕПЛИКАМ */
+    /** per replication — the denominator of the means OVER REPLICATIONS */
     perReplication: number;
-    /** порог, с которым сравнивали (на репликацию) */
+    /** the threshold compared against (per replication) */
     threshold: number;
     /**
-     * 🔴 РЕВЬЮ-2 (MED): ЗНАМЕНАТЕЛЬ ГЕЙТА НЕ СОВПАДАЛ СО ЗНАМЕНАТЕЛЕМ ТОГО,
-     * ЧТО ОН ОХРАНЯЕТ. Гейт делит на реплики, а панель распределения строит
-     * форму по ОБЪЕДИНЁННОЙ выборке (`pooledLeadDist`). Замер ревьюера: λ=0.02,
-     * R=50, окно 110 → 101 наблюдение (2.02 на реплику) — для средних по
-     * репликам это горстка, а для формы 101 значение нормальны, и панель
-     * честно считала p95 = 2.563.
+     * 🔴 THE GATE'S DENOMINATOR DID NOT MATCH THE DENOMINATOR OF WHAT
+     * IT GUARDS. The gate divides by replications, while the distribution panel builds
+     * the shape from the POOLED sample (`pooledLeadDist`). Measured: λ=0.02,
+     * R=50, window 110 → 101 observations (2.02 per replication) — for means over
+     * replications that is a handful, while for the shape 101 values are fine, and the panel
+     * honestly computed p95 = 2.563.
      *
-     * Поэтому признак называет ОБА числа и говорит, какие метрики затронуты, а
-     * не выносит один приговор всему экрану. Второго порога здесь нет намеренно:
-     * выдуманная константа для пула была бы ровно тем, за что этот проект уже
-     * платил («порог не из своего замера»).
+     * So the flag names BOTH numbers and says which metrics are affected,
+     * rather than passing one verdict on the whole screen. There is deliberately no second threshold here:
+     * an invented constant for the pool would be exactly what this project has already
+     * paid for ("a threshold not from its own measurement").
      */
     affects: 'per-replication' | 'both';
   } | null;
-  /** Ф23: запись первой репликации по бакетам — кадры тепловой карты */
+  /** the recording of the first replication by buckets — heat map frames */
   timeline: HeatFrame[];
-  /** Ф23: сверка вердиктов записи и агрегатов (совпадать они НЕ обязаны) */
+  /** the cross-check of the verdicts of the recording and of the aggregates (they need NOT match) */
   agreement: BottleneckAgreement;
-  /** Ф23: сколько раз затор переезжал на другой узел */
+  /** how many times the congestion moved to another node */
   migrations: number;
-  /** Ф23: максимум очереди по записи — масштаб индикатора */
+  /** the queue maximum over the recording — the indicator scale */
   maxQueue: number;
-  /** этап 2 слияния: тот же контекст разбора, что у Тренажёра */
+  /** the same analysis context as in the Trainer */
   ctx: RunContext;
 }
 
 type StationPatch = Partial<Pick<SandboxStation, 'label' | 'serviceMean' | 'serviceCv' | 'shape' | 'servers' | 'inputCap' | 'approval' | 'meeting' | 'staffing' | 'dispatch'>>;
 
-/** Откуда загружена сеть («🛠 В конструктор» из тренажёра) — справочный контекст. */
+/** Where the network was loaded from ("🛠 to the constructor" from the trainer) — reference context. */
 export interface SandboxOrigin {
   taskId: string;
   title: string;
   sloP95: number;
   budget: number;
   /**
-   * true — сеть после загрузки структурно/параметрически правилась (аудит-5):
-   * сравнение с SLO задачи лишь ориентировочно. label/позиции — косметика,
-   * modified НЕ ставят.
+   * true — the network was edited structurally/parametrically after loading:
+   * a comparison with the task SLO is only indicative. label/positions are cosmetic
+   * and do NOT set modified.
    */
   modified: boolean;
 }
@@ -423,91 +423,91 @@ interface SandboxState {
   net: SandboxNet;
   seed: number;
   replications: number;
-  /** калькулятор 12.11: прогон сам добирает повторы до ±1% по главным числам (по умолчанию — да) */
+  /** the run itself tops up replications to ±1% on the main numbers (on by default) */
   autoPrecision: boolean;
   /**
-   * Б-3/Б-75: потолок добора повторов. В UI/CLI не выведен (умолчание — PRECISION_MAX_REPS = 200); замки точности
-   * ставят PRECISION_LOCK_MAX_REPS (400) через setState. «↺ Сброс» возвращает умолчание.
+   * The cap on topping up replications. Not exposed in the UI/CLI (the default is PRECISION_MAX_REPS = 200); precision locks
+   * set PRECISION_LOCK_MAX_REPS (400) through setState. "↺ reset" restores the default.
    */
   precisionMaxReps: number;
-  /** Б-75: потолок событий добора — как `precisionMaxReps`: в UI/CLI не выведен, умолчание PRECISION_EVENT_CAP */
+  /** the event cap of the top-up — like `precisionMaxReps`: not exposed in the UI/CLI, the default is PRECISION_EVENT_CAP */
   precisionEventCap: number;
   warmup: number;
   horizon: number;
-  /** id станции или 'SRC' */
+  /** a station id or 'SRC' */
   selectedId: string | null;
-  /** сохранённые (драгом) позиции нод; нет ключа = автолэйаут. КОСМЕТИКА: не влияет на числа */
+  /** saved (dragged) node positions; no key = auto-layout. COSMETIC: does not affect numbers */
   positions: Record<string, XY>;
-  /** задан после loadFromTask; сбрасывается «↺ Сброс» */
+  /** set after loadFromTask; cleared by "↺ reset" */
   origin: SandboxOrigin | null;
   issues: SandboxIssue[];
   result: SandboxRunResult | null;
   running: boolean;
   message: string;
-  /** активный челлендж (Ф20): источник залочен, сдача через submitChallenge */
+  /** the active challenge: the source is locked, submission through submitChallenge */
   challenge: SandboxChallenge | null;
-  /** вердикт последней сдачи; правка сети его сбрасывает (иначе ложь) */
+  /** the verdict of the last submission; a network edit clears it (otherwise it would lie) */
   challengeResult: ChallengeVerdict | null;
-  /** список сохранённых сетей (имя+ts) для панели «💾 Мои сети» */
+  /** the list of saved networks (name+ts) for the "💾 my networks" panel */
   savedNets: Array<{ name: string; ts: number }>;
   /**
-   * Справочник направлений ТЕНАНТА, вычитанный из выгрузки GPI. `null` — выгрузку
-   * не давали, действует дефолтная шестёрка веток.
+   * The TENANT's directory of directions, read from a GPI export. `null` — no export
+   * was given, the default six branches are in effect.
    *
-   * 🔴 Зачем в сторе, а не в панели: выбирается направление в ИНСПЕКТОРЕ узла, а
-   * файл тенанта загружается в панели выгрузки — если бы справочник жил в панели,
-   * инспектор продолжал бы предлагать чужой дефолт, и узлы уезжали бы в «system»,
-   * которого у тенанта может не быть вовсе (тогда редактор доменов в GPI отвечает
-   * 409 и чинить приходится уже не там).
+   * 🔴 Why in the store and not in the panel: a direction is chosen in the node INSPECTOR, while
+   * the tenant file is loaded in the export panel — if the directory lived in the panel,
+   * the inspector would keep offering a foreign default, and nodes would go to "system",
+   * which the tenant may not have at all (then the GPI domain editor answers
+   * 409 and the fix has to be made elsewhere).
    */
   gpiDomains: GpiDomain[] | null;
-  /** имя файла, из которого взят справочник — чтобы на экране было видно, чей он */
+  /** the name of the file the directory was taken from — so that the screen shows whose it is */
   gpiDomainsSource: string | null;
-  /** undo-стек: до UNDO_MAX прошлых сетей (позиции НЕ откатываются — косметика) */
+  /** the undo stack: up to UNDO_MAX earlier networks (positions are NOT rolled back — cosmetic) */
   undoStack: SandboxNet[];
 
-  /** Ф23: номер кадра записи; null — показывать агрегаты прогона, а не момент */
+  /** the recording frame number; null — show the run aggregates, not a moment */
   frame: number | null;
   setFrame: (i: number | null) => void;
 
-  /* ── Ф51-Б1: распределение времени прохода ── */
+  /* ── the lead time distribution ── */
   /**
-   * Порог SLO для доли за порогом. `null` — порога НЕТ, и доля не показывается
-   * вовсе: порог про бизнес, и выдумать его инструмент не вправе (то же правило,
-   * что в `DistributionCfg.slo` у движка).
+   * The SLO threshold for the share over the threshold. `null` — there is NO threshold, and the share is not shown
+   * at all: the threshold is about the business, and the tool has no right to invent it (the same rule
+   * as in the engine's `DistributionCfg.slo`).
    */
   sloThreshold: number | null;
   /**
-   * Смена порога НЕ требует прогона: физика от него не зависит. Но пересчитать
-   * обязана ВСЁ — и экран, и `meta`, и `leadDist` каждой репликации, — иначе
-   * выгрузка осталась бы со старым порогом при новом числе на экране.
+   * Changing the threshold does NOT require a run: the physics does not depend on it. But EVERYTHING
+   * must be recomputed — the screen, `meta` and the `leadDist` of every replication — otherwise
+   * the export would stay with the old threshold under a new number on screen.
    */
   setSloThreshold: (v: number | undefined) => void;
-  /** Ф51-Б1: загрузить сцену сравнения (бимодальная / одногорбый близнец) */
+  /** loads a comparison scene (bimodal / its single-peak twin) */
   loadDistScene: (id: string) => void;
 
-  /* ── Ф24: юнит-экономика ── */
+  /* ── unit economics ── */
   economics: EconomicsSpec;
   setEconomics: (patch: Partial<EconomicsSpec>) => void;
-  /** U-кривая по числу серверов выбранной станции */
+  /** the U-curve over the number of servers of the selected station */
   curve: CostCurve | null;
   curveRunning: boolean;
   buildCurve: (stationId: string) => Promise<void>;
 
-  /* ── Ф41: артефакт решения ── */
+  /* ── the decision artifact ── */
   decision: DecisionArtifact | null;
   decisionRunning: boolean;
-  /** разовые цены интервенций (вводит пользователь; не задана ≠ ноль) */
+  /** one-off prices of interventions (entered by the user; not set ≠ zero) */
   capex: Partial<Record<LeverKind, number>>;
   setCapex: (kind: LeverKind, value: number | undefined) => void;
-  /** перебор интервенций × сценариев параметров; требует свежего прогона (нужен след затора) */
+  /** a search over interventions × parameter scenarios; requires a fresh run (the congestion trace is needed) */
   buildDecisionArtifact: () => Promise<void>;
-  /** W4b (М5): перебор рычагов МОДЕЛИ (`net.levers`) — те же числа, что `ops optimize`; `net` — для какой сети */
+  /** a search over the MODEL's levers (`net.levers`) — the same numbers as `ops optimize`; `net` — for which network */
   leverCard: { net: SandboxNet; run: LeverRun; report: OptReport; card: LeverCard } | null;
   /**
-   * Б-451: отказ перебора рычагов (ошибка `optimize`) — для какой сети и прогона и почему. Панель «Отчёт» показывает
-   * его разделом «Нет данных: перебор рычагов отказан: …» (как `ops report --levers`), а не только строкой сообщений.
-   * Новый перебор сбрасывает; карточка и отказ вместе не живут.
+   * A refusal of the lever search (an `optimize` error) — for which network and run, and why. The report panel shows
+   * it as a "no data: the lever search refused: …" section (like `ops report --levers`), not only in the message line.
+   * A new search clears it; a card and a refusal do not coexist.
    */
   leverCardError: { net: SandboxNet; run: LeverRun; error: string } | null;
   buildLeverCard: () => Promise<void>;
@@ -515,46 +515,46 @@ interface SandboxState {
   select: (id: string | null) => void;
   setSeed: (n: number) => void;
   setReplications: (n: number) => void;
-  /** калькулятор 12.11: добор точности вкл/выкл (поле R выключает его само; здесь — вернуть) */
+  /** precision top-up on/off (the R field switches it off by itself; this brings it back) */
   setAutoPrecision: (on: boolean) => void;
-  /** Ф51-Б2: прогрев и горизонт вместе — окно наблюдения не должно схлопнуться. */
+  /** Warm-up and horizon together — the observation window must not collapse. */
   setRunWindow: (warmup: number, horizon: number) => void;
   /**
-   * Ф25: помимо λ и cv источник принимает ПРОФИЛЬ λ(t). `profile: undefined`
-   * — это осмысленное значение «вернуть постоянный поток», поэтому патч
-   * различает «поле не передано» и «передано undefined».
+   * Besides λ and cv the source accepts a λ(t) PROFILE. `profile: undefined`
+   * is a meaningful value "return to a constant flow", so the patch
+   * distinguishes "field not passed" from "undefined passed".
    */
   setSource: (patch: Partial<{ lambda: number; cv: number; shape: SandboxStation['shape']; profile: RateProfile | undefined; patienceMean: number | undefined }>) => void;
   updateStation: (id: string, patch: StationPatch) => void;
-  /** П3: связность присутствия человека (блок, ч); undefined — «каждая ступень заново» */
+  /** the linkage of a person's presence (block, h); undefined — "every step anew" */
   setResourceBlock: (resourceId: string, block: number | undefined) => void;
-  /** П3: поля схемы вне физики — цели калибровки, цены находок, рычаги, цель оптимизации */
+  /** schema fields outside physics — calibration targets, finding prices, levers, the optimisation goal */
   setNetExtras: (patch: Partial<Pick<SandboxNet, 'calibration' | 'costs' | 'levers' | 'optimize'>>) => void;
-  /** правка label — косметика: НЕ инвалидирует прогон (мимо withNet-сброса) */
+  /** a label edit is cosmetic: does NOT invalidate the run (bypasses the withNet reset) */
   setLabel: (id: string, label: string) => void;
   /**
-   * Шаг 4 связки с GPI: бизнес-описание узла (название, направление, результат,
-   * что сдаётся, приёмка, видимость клиенту). Тексты — НЕ физика: ни одно число
-   * не меняется, поэтому прогон НЕ инвалидируется (как у `setLabel`).
-   * Правка по несуществующему узлу — отказ с причиной в `message`, а не тихий
-   * призрак в `business` (он уехал бы в файл и удержал узел на карте GPI).
+   * The business description of a node for the GPI link (name, direction, result,
+   * what is handed over, acceptance, visibility to the customer). Texts are NOT physics: no number
+   * changes, so the run is NOT invalidated (as with `setLabel`).
+   * An edit of a non-existing node is a refusal with the reason in `message`, not a silent
+   * ghost in `business` (it would go into the file and keep the node on the GPI map).
    */
   setBusiness: (id: string, patch: BusinessPatch) => void;
   /**
-   * П10: отдел шага (название или id; пусто — снять; новый — заводится). Орг-структура, не физика: прогон жив.
-   * Б-300: в СТОП-фазе диагноза — только заведённый отдел (новое имя — отказ с сообщением замка).
+   * The step's department (a name or id; empty — clear; a new one is created). Org structure, not physics: the run stays alive.
+   * In the STOP phase of a diagnosis — only an existing department (a new name is a refusal with the lock message).
    */
   setDepartment: (id: string, name: string) => void;
   /**
-   * Б-412: допущение шага «очередь до смены — норма, потому что…» (`stations[].queueUntilShift`) — поставить или
-   * снять руками. Пусто — снять. Физику не меняет (прогон жив), но меняет смысл находки L004 — в СТОП-фазе закрыто.
+   * The step assumption "a queue until the shift is normal because…" (`stations[].queueUntilShift`) — set or
+   * cleared by hand. Empty — clear. It does not change the physics (the run stays alive) but changes the meaning of finding L004 — closed in the STOP phase.
    */
   setQueueUntilShift: (id: string, why: string) => void;
   /**
-   * Б-281 (24.11): правка отделов, дохода ролей и людей — ИМЕНОВАННЫМИ экшенами (`logic/motivation-edit.ts`), а не
-   * функцией: по имени видно, косметика это или смысл. Не физика — прогон, кривая и вердикт живы, — но правка входит
-   * в историю ↶/↷ и ставит «сцена изменена». Смысловые (доход, требования, роль-источник, состав отделов, отдел и
-   * доход человека) в СТОП-фазе диагноза заперты, как прочие правки; подпись отдела — косметика (как имя шага).
+   * Edits of departments and of the income of roles and people go through NAMED actions (`logic/motivation-edit.ts`), not
+   * a function: the name shows whether it is cosmetic or semantic. Not physics — the run, the curve and the verdict stay alive — but the edit goes
+   * into the ↶/↷ history and sets "scene changed". Semantic ones (income, requirements, source role, department membership, a person's department and
+   * income) are locked in the STOP phase of a diagnosis like other edits; a department label is cosmetic (like a step name).
    */
   orgRenameDepartment: (id: string, title: string) => void;
   orgAddDepartment: (title: string) => void;
@@ -562,177 +562,177 @@ interface SandboxState {
   orgUpdateRole: (id: string, patch: Partial<Pick<DepartmentDef, 'income' | 'requires' | 'drawnFrom'>>) => void;
   orgSetPersonDepartment: (personId: string, depId: string | undefined) => void;
   orgSetPersonIncome: (personId: string, income: RoleIncome | undefined) => void;
-  /** У2: метка/вилка числа («S1.serviceMean»); undefined — снять. Описание, не физика: прогон жив. */
+  /** the mark/range of a number ("S1.serviceMean"); undefined — clear. A description, not physics: the run stays alive. */
   setParamMark: (path: string, mark: ParamMark | undefined) => void;
-  /** ревью a5061b5: человек выбрал метку (замер/условно/…) — утверждение о ТЕКУЩЕМ числе (`retagMark`) */
+  /** a person chose a mark (measurement/conditional/…) — a claim about the CURRENT number (`retagMark`) */
   retagParamMark: (path: string, tag: ParamTag | undefined) => void;
-  /** А1: число одним действием — значение, вилка, источник, «решено» (`enterNumber`). Возвращает причину отказа или null. */
+  /** a number in one action — value, range, source, "decided" (`enterNumber`). Returns the refusal reason or null. */
   enterParamNumber: (path: string, input: EnterInput) => string | null;
-  /** А2: записать утверждение в ленту (не физика: прогон жив). Возвращает причину отказа или null. */
+  /** records a claim in the feed (not physics: the run stays alive). Returns the refusal reason or null. */
   addClaim: (input: ClaimInput) => string | null;
-  /** А2: убрать утверждение из ленты */
+  /** removes a claim from the feed */
   removeClaim: (id: string) => void;
-  /** А2: принять число утверждения в модель (`acceptClaim` → `enterNumber`). Причина отказа или null. */
+  /** accepts a claim's number into the model (`acceptClaim` → `enterNumber`). The refusal reason or null. */
   acceptClaim: (id: string) => string | null;
-  /** А3: вилка из утверждений → метка числа (мин–макс). Не физика: прогон жив. Причина отказа или null. */
+  /** a range from claims → the mark of the number (min–max). Not physics: the run stays alive. The refusal reason or null. */
   takeClaimRange: (path: string) => string | null;
   setGpiDomains: (domains: GpiDomain[] | null, source: string | null) => void;
   setEdge: (id: string, index: number, patch: Partial<SandboxEdge>) => void;
   addEdge: (id: string) => void;
-  /** Циклы, шаг 2: возврат на доработку одним действием — доля p, остальные выходы делят 1 − p в прежней пропорции */
+  /** a return for rework in one action — share p, the other exits split 1 − p in the earlier proportion */
   addRework: (id: string, to: string, p: number) => void;
-  /** Циклы, шаг 3: повтор попытки словами — «не получилось p → повтор через паузу, до N раз, потом — потерян» */
+  /** a retry of the attempt in words — "failed with p → retry after a pause, up to N times, then lost" */
   setRetryLoop: (id: string, p: number, repeats: number, pause: number | null) => void;
-  /** снять повтор попытки шага: доля петли-повтора возвращается выходам вперёд */
+  /** removes the step's retry: the share of the retry loop returns to the forward exits */
   removeRetryLoop: (id: string) => void;
   removeEdge: (id: string, index: number) => void;
   addStation: (afterId: string | null) => void;
-  /** У3: при конфликте повторов входа и выхода — `choice` обязателен (без него — громкий отказ) */
+  /** on a conflict between entry and exit retries `choice` is required (without it — a loud refusal) */
   removeStation: (id: string, choice?: RetryConflictChoice) => void;
-  /* ── Ф50-Б3: пул людей ── */
-  /** переключить станцию между «свои приборы» и «люди из пула» */
+  /* ── the people pool ── */
+  /** switches a station between "its own servers" and "people from the pool" */
   setStationPooled: (id: string, pooled: boolean) => void;
-  /** добавить человека (по умолчанию — навык на все пулевые станции со скоростью 1) */
+  /** adds a person (by default — a skill for all pool stations with speed 1) */
   addResource: () => void;
   removeResource: (id: string) => void;
-  /** навык: скорость > 0 — есть, undefined — убрать навык */
+  /** a skill: speed > 0 — present, undefined — remove the skill */
   setSkill: (resourceId: string, stationId: string, speed: number | undefined) => void;
   setResourceLabel: (resourceId: string, label: string) => void;
-  /** Д4: ставка шага (свои люди) или человека пула за единицу времени; undefined — снять (учебная цена прибора) */
+  /** the rate of a step (its own people) or of a pool person per time unit; undefined — clear (the training server price) */
   setRate: (kind: 'station' | 'person', id: string, rate: number | undefined) => string | null;
-  /** смена человека: undefined — доступен всегда */
-  /** `dropBlock` — снять связность в той же правке (ревью-2 П3: одна запись отмены, откат не даёт невалидную сеть) */
+  /** a person's shift: undefined — always available */
+  /** `dropBlock` — drop the linkage in the same edit (one undo entry, undo does not produce an invalid network) */
   setResourceShift: (resourceId: string, shift: SandboxResource['staffing'], dropBlock?: boolean) => void;
-  /** Ф50-Б4: сколько дел в руках и во что обходится подхват нового */
+  /** how many items in hand and what picking up a new one costs */
   setMultitask: (resourceId: string, patch: { concurrency?: number; switchCost?: number }) => void;
-  /* ── Ф50-Б6: классы заявок ── */
+  /* ── item classes ── */
   addClass: () => void;
   removeClass: (id: string) => void;
   updateClass: (id: string, patch: Partial<Omit<SandboxClass, 'id'>>) => void;
-  /* ── Ф50-Б5: правила «ЕСЛИ … ТО придержать запуск» ── */
+  /* ── "IF … THEN hold the start" rules ── */
   addRule: () => void;
   removeRule: (id: string) => void;
   updateRule: (id: string, patch: Partial<Omit<SandboxRule, 'id'>>) => void;
-  /** «+ ветка»: параллельная станция 50/50 от родителя (logic/sandbox.addBranch) */
+  /** "+ branch": a parallel station 50/50 from the parent (logic/sandbox.addBranch) */
   addBranch: (parentId: string) => void;
   /**
-   * Ф27: превратить шаг в параллельные ветки со сборкой (или разобрать обратно).
-   * Отличие от addBranch принципиальное: там XOR (заявка уходит в одну из ветвей),
-   * здесь AND (уходит во все и ждёт сборки).
+   * Turns a step into parallel branches with a join (or takes them apart again).
+   * The difference from addBranch is fundamental: there it is XOR (an item goes to one of the branches),
+   * here AND (it goes to all and waits for the join).
    */
   makeParallel: (stationId: string, k: number) => void;
   unmakeParallel: () => void;
-  /** позиция ноды после драга — косметика: НЕ инвалидирует result */
+  /** the node position after a drag — cosmetic: does NOT invalidate result */
   setPosition: (id: string, pos: XY) => void;
-  /** «🛠 В конструктор»: сеть из задачи + фактического решения игрока */
-  /** `confirmed` — вызывающий уже спросил (док задач: вопрос ДО смены задачи); иначе спрашивает гард. */
+  /** "🛠 to the constructor": a network from the task + the player's actual solution */
+  /** `confirmed` — the caller has already asked (the task dock: the question comes BEFORE the task change); otherwise the guard asks. */
   loadFromTask: (task: Task, config: Config, confirmed?: boolean) => void;
-  /** async: репликации чанками по макротику (вкладка дышит, running отрисовывается) */
+  /** async: replications in chunks per macrotask (the tab stays responsive, running gets rendered) */
   run: () => Promise<void>;
   reset: () => void;
 
-  /* ── Ф20: челленджи ── */
+  /* ── challenges ── */
   startChallenge: (id: string) => void;
   exitChallenge: () => void;
-  /** сдача: R=hiddenSeeds скрытых реплик с λ-джиттером, чанками; вердикт+журнал */
+  /** submission: R=hiddenSeeds hidden replications with λ jitter, in chunks; verdict + journal */
   submitChallenge: () => Promise<void>;
 
-  /* ── Ф20: полировка ── */
+  /* ── polish ── */
   applyPreset: (id: string) => void;
-  /** Ф5: «💾» = коммит в ветку «Факт» с «зачем»; `revertOf` — коммит-откат */
+  /** "💾" = a commit to the "fact" branch with a "why"; `revertOf` — a revert commit */
   saveNet: (name: string, why?: string, revertOf?: string) => Promise<boolean>;
-  /** Ф5: история текущей системы (только сохранённая сеть; у черновика и задачи — null) */
+  /** the history of the current system (a saved network only; null for a draft and a task) */
   history: { systemId: string; commits: VersionCommit[]; refs: VersionRef[] } | null;
   refreshHistory: () => Promise<void>;
-  /** Ф5: откат = новый коммит со снимком выбранной версии (история не переписывается) */
+  /** a rollback = a new commit with the snapshot of the chosen version (history is not rewritten) */
   rollbackTo: (commitId: string) => Promise<void>;
-  /** Ф5: метка версии (с периодом данных) */
+  /** a version tag (with the data period) */
   tagVersion: (commitId: string, name: string, period?: { from: string; to: string }) => Promise<void>;
-  /** Ф5: смысловой диф двух версий (a → b) */
+  /** the semantic diff of two versions (a → b) */
   diffVersions: (a: string, b: string) => Promise<SemanticDiff>;
   loadNet: (name: string) => Promise<void>;
   deleteNet: (name: string) => Promise<void>;
   refreshNets: () => Promise<void>;
   exportJson: () => string;
-  /** импорт JSON: парс+validateSandbox; битый JSON → message, не крэш */
+  /** JSON import: parse + validateSandbox; broken JSON → message, not a crash */
   importJson: (text: string) => void;
-  /** Ф40: принять сеть, собранную по замерам пользователя (вкладка «Данные»). */
+  /** Accepts a network built from the user's measurements (the data tab). */
   adoptNet: (net: SandboxNet, note: string) => void;
   /**
-   * И7: показать вариант («как есть» / «как может быть»). Сеть и позиции варианта
-   * подменяют холст тем же путём, что импорт (`withNet`: ключи рёбер, проверка, сброс
-   * прогона), но откат (↶) переключение не пишет — у варианта своя история.
-   * Значения слоёв и система — общие для вариантов. false — отказ (замок диагноза).
+   * Shows a variant ("as is" / "as it could be"). The variant's network and positions
+   * replace the canvas by the same path as an import (`withNet`: edge keys, validation, run
+   * reset), but switching writes no undo (↶) — a variant has its own history.
+   * Layer values and the system are shared by the variants. false — a refusal (the diagnosis lock).
    */
   loadVariantNet: (net: SandboxNet, positions: Record<string, XY>, note: string) => boolean;
-  /** ↶: откат к предыдущей сети из undo-стека (инвалидирует result) */
+  /** ↶: a rollback to the previous network from the undo stack (invalidates result) */
   undo: () => void;
   /**
-   * UX-аудит 07.11: стек повтора отменённого. «↶» кладёт сюда снятую сеть со значениями слоёв её системы;
-   * «↷» возвращает. Любая НОВАЯ правка сети (или замена сети целиком) стек очищает — ветка истории ушла.
+   * The redo stack. "↶" puts the removed network here with the layer values of its system;
+   * "↷" brings it back. Any NEW network edit (or replacing the whole network) clears the stack — that history branch is gone.
    */
   redoStack: RedoEntry[];
-  /** ↷: повтор последнего отменённого (инвалидирует result, как любая правка) */
+  /** ↷: redoes the last undone step (invalidates result, like any edit) */
   redo: () => void;
 
-  /* ── Проектировщик, Ф-П2: слои рядом с графом ── */
-  /** какая система на холсте — часть ключа значений слоёв (см. logic/layers/system.ts) */
+  /* ── the Designer: layers next to the graph ── */
+  /** which system is on the canvas — part of the key of layer values (see logic/layers/system.ts) */
   systemId: string;
-  /** значения слоёв ВСЕХ загруженных систем: ключ «система|слой|цель» → поля */
+  /** the layer values of ALL loaded systems: key "system|layer|target" → fields */
   layerValues: LayerValues;
-  /** какие слои включены (кольца, карточки, «Все слои»); `soon`-слои включить нельзя */
+  /** which layers are on (rings, cards, "all layers"); `soon` layers cannot be turned on */
   layersOn: Record<LayerId, boolean>;
-  /** активный слой: его секция инспектора раскрыта, его инструменты в полосе */
+  /** the active layer: its inspector section is expanded, its tools are in the strip */
   activeLayer: LayerId;
   layersConfig: LayersConfig;
   /**
-   * СНИМКИ СЛОЁВ РЯДОМ СО СТЕКОМ ОТКАТА: `layerUndo[i]` — система и её значения
-   * в момент, когда на холсте была сеть `undoStack[i]`. «↶» возвращает сеть И
-   * слои вместе, в том числе через смену системы (пресет, загрузка сети).
-   * Ведётся одной подпиской (ниже), а не в каждом действии.
+   * LAYER SNAPSHOTS NEXT TO THE UNDO STACK: `layerUndo[i]` — the system and its values
+   * at the moment the canvas held the network `undoStack[i]`. "↶" brings back the network AND
+   * the layers together, including across a system change (preset, network load).
+   * Maintained by one subscription (below), not in every action.
    */
   layerUndo: LayerSnapshot[];
-  /** служебный: текущая замена сети — граница «новой сети» (см. LayerSnapshot.boundary) */
+  /** internal: the current network replacement is a "new network" boundary (see LayerSnapshot.boundary) */
   layerBoundary: boolean;
   setLayerField: (layer: ValueNs, targetId: string, field: string, value: number | string | boolean | null | undefined) => void;
 
-  /* ── Проектировщик, фаза 3: система переменных ── */
+  /* ── the Designer: the variable system ── */
   /**
-   * Каталог паспортов переменных. ГЛОБАЛЬНЫЙ (не по системам): «время шага» —
-   * одна величина для всех моделей; значения — у каждой системы свои
-   * (layerValues, пространство 'vars'). Пишется в Dexie сразу (как настройка),
-   * в откат сети не входит.
+   * The catalogue of variable passports. GLOBAL (not per system): "step time" is
+   * one quantity for all models; values are each system's own
+   * (layerValues, the 'vars' space). Written to Dexie at once (like a setting),
+   * not part of the network undo.
    */
   variables: VarDef[];
-  /** добавить или заменить паспорт по id */
+  /** adds or replaces a passport by id */
   upsertVariable: (def: VarDef) => void;
   removeVariable: (id: string) => void;
-  /** стереть вводы с этим id во всех системах в памяти (явно, из редактора) */
+  /** erases inputs with this id in all systems in memory (explicitly, from the editor) */
   wipeVarInputs: (id: string) => void;
-  /** ввод переменной у цели (узел, ребро «откуда>куда», человек, @system, @period); undefined — стереть */
+  /** a variable input at a target (a node, an edge "from>to", a person, @system, @period); undefined — erase */
   setVarInput: (varId: string, target: string, rec: InputRecord | undefined) => void;
-  /** Блок 3: запись модели кибер-слоя; отказ (секрет, лишнее поле, битая ссылка) — громкое сообщение, ничего не сохранено. */
+  /** Writes a cyber-layer model record; a refusal (a secret, an extra field, a broken reference) is a loud message, nothing is saved. */
   putCyberItem: (kind: CyberKind, x: Record<string, unknown> | { id: string; delete: true }) => boolean;
-  /** Блок 3, ревью: находки с оценкой FAIR — в реестр (статус и план уже заведённых сохраняются). Возвращает, сколько записано. */
+  /** Findings with a FAIR estimate go to the registry (the status and plan of existing ones are kept). Returns how many were written. */
   sendCyberToRegistry: () => number;
   toggleLayer: (id: LayerId) => void;
   setActiveLayer: (id: LayerId) => void;
   setLayersConfig: (patch: Partial<LayersConfig>) => void;
 }
 
-/** Слой включается только если он активен (не «скоро»). */
+/** A layer is turned on only if it is active (not "soon"). */
 const LAYER_ACTIVE: Record<LayerId, boolean> = Object.fromEntries(
-  // решение владельца 29.09: все активные слои по умолчанию ВКЛ. Слой без данных нейтрален
-  // (key-nodes.ts, countedLayers) — выключение «Систем» по умолчанию (ревью Ф10) прятало баг порога
+  // the owner's decision: all active layers are ON by default. A layer without data is neutral
+  // (key-nodes.ts, countedLayers) — turning "Systems" off by default used to hide a threshold bug
   LAYERS.map((l) => [l.id, l.status === 'active']),
 ) as Record<LayerId, boolean>;
 
 /**
- * ЗНАЧЕНИЯ СЛОЁВ ВЕДУТ СЕБЯ КАК СЕТЬ (повторное ревью Ф-П2): на диск — только
- * по «💾 Сохранить», целиком, вместе с сетью; с диска — только при «📂»,
- * одним шагом с сетью. Запись «на каждую правку» расходилась с сетью, которая
- * пишется лишь по кнопке: на диске оказывались значения узлов, которых нет в
- * сохранённой сети, и откат стирал сохранённое.
+ * LAYER VALUES BEHAVE LIKE THE NETWORK: to disk — only
+ * on "💾 Save", as a whole, together with the network; from disk — only on "📂",
+ * in one step with the network. Writing "on every edit" diverged from the network, which
+ * is written only by the button: the disk ended up holding values of nodes that are not in
+ * the saved network, and a rollback erased what was saved.
  */
 function layerRecords(values: LayerValues, systemId: string): SavedLayerValue[] {
   const ts = Date.now();
@@ -745,15 +745,15 @@ function layerRecords(values: LayerValues, systemId: string): SavedLayerValue[] 
 }
 
 /**
- * Очередь «💾»: сохранения выполняются строго по одному, в порядке нажатия.
- * Параллельные транзакции одного имени перемежались и оставляли на диске
- * объединение двух снимков (финальное ревью Ф-П2, находка 3).
+ * The "💾" queue: saves run strictly one at a time, in click order.
+ * Parallel transactions of one name interleaved and left on disk
+ * the union of two snapshots.
  */
 let saveQueue: Promise<void> = Promise.resolve();
 
 /**
- * Ф5а: исполнитель реплик прогона. По умолчанию — главный поток (тесты, среда без
- * Worker); main.tsx ставит фабрику пула воркеров — пул создаётся при первом ▶.
+ * The executor of run replications. By default — the main thread (tests, an environment without
+ * Worker); main.tsx installs a worker pool factory — the pool is created on the first ▶.
  */
 let repExecFactory: (() => RepExecutor) | null = null;
 let repExec: RepExecutor | null = null;
@@ -765,14 +765,14 @@ export function setRepExecutorFactory(f: (() => RepExecutor) | null, parallel = 
 }
 
 /**
- * Ф5а: бюджет событий защищал ГЛАВНЫЙ поток от заморозки. В пуле воркеров
- * реплики идут одновременно и вкладку не держат — бюджет считается на волну
- * параллельных реплик (как если бы R было ⌈R / воркеров⌉). Без пула — как было.
+ * The event budget protected the MAIN thread from freezing. In a worker pool
+ * replications run simultaneously and do not hold the tab — the budget is computed per wave
+ * of parallel replications (as if R were ⌈R / workers⌉). Without a pool — as before.
  */
 function runBudget(replications: number): number {
   return SANDBOX_EVENT_BUDGET * Math.max(1, Math.min(repParallel, replications));
 }
-/** калькулятор 12.11: тот же исполнитель (воркеры), что у кнопки ▶, — для сравнения вариантов с добором */
+/** the same executor (workers) as the ▶ button uses — for comparing variants with precision top-up */
 export function currentRepExecutor(): RepExecutor {
   return repExecutor();
 }
@@ -782,9 +782,9 @@ function repExecutor(): RepExecutor {
 }
 
 /**
- * Ф4 (ревью MED-2) / Ф5: сеть из прошлого (↶, откат версии) возвращается со
- * СВОИМИ счётчиками id — берём максимум с текущими, иначе удалённые id
- * выдались бы снова.
+ * A network from the past (↶, a version rollback) comes back with ITS
+ * OWN id counters — take the maximum with the current ones, otherwise deleted ids
+ * would be issued again.
  */
 function seqsForward(back: SandboxNet, cur: SandboxNet): SandboxNet {
   const seq = (a: number | undefined, b: number | undefined): number | undefined =>
@@ -801,8 +801,8 @@ function seqsForward(back: SandboxNet, cur: SandboxNet): SandboxNet {
 }
 
 /**
- * Ф5: записать версию системы — коммит в «Факт» от текущей головы; «что» —
- * смысловой диф от снимка родителя. Голова ушла вперёд — громкий отказ (db.ts).
+ * Writes a version of the system — a commit to "Fact" from the current head; the "what" is
+ * the semantic diff from the parent's snapshot. The head has moved ahead — a loud refusal (db.ts).
  */
 async function writeVersion(systemId: string, snap: ModelSnapshot, why: string, revertOf?: string): Promise<VersionCommit> {
   const { commits, refs } = await loadHistory(systemId);
@@ -824,21 +824,21 @@ async function writeVersion(systemId: string, snap: ModelSnapshot, why: string, 
 }
 
 /**
- * Поколение сети на холсте: растёт на каждой «новой сети» (пресет, импорт,
- * 📂, задача, сброс). «💾» переименовывает систему, только если за время
- * записи на холсте не появилась другая сеть (находка 4: импорт во время
- * «💾» получал имя сохранённой сети).
+ * The generation of the network on the canvas: grows on every "new network" (preset, import,
+ * 📂, task, reset). "💾" renames the system only if no other network appeared on
+ * the canvas during the write (an import during
+ * "💾" used to get the name of the saved network).
  */
 let netGeneration = 0;
-/** UX-аудит 07.11: идёт «↷» — рост стека отката от него не считается новой правкой (не чистит стек повтора) */
+/** "↷" is in progress — the growth of the undo stack caused by it does not count as a new edit (does not clear the redo stack) */
 let redoing = false;
 
-/** ревью-2 07.11: сохранение/удаление сети переименовывает систему — записи повтора следуют за ней (как layerUndo) */
+/** saving/deleting a network renames the system — redo entries follow it (like layerUndo) */
 function rekeyRedo(stack: readonly RedoEntry[], from: string, to: string): RedoEntry[] {
   return stack.map((r) => (r.systemId === from ? { ...r, systemId: to, values: rekeySystem(r.values, from, to) } : r));
 }
 
-/** Цены экрана денег (ключи `ECONOMICS_COST_KEYS`) — из `cur`, прочие цены (находок) — из `next`. Пусто — undefined. */
+/** The prices of the money screen (keys `ECONOMICS_COST_KEYS`) — from `cur`, other prices (of findings) — from `next`. Empty — undefined. */
 function carryPriceKeys(next: SandboxNet['costs'], cur: SandboxNet['costs']): SandboxNet['costs'] {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(next ?? {})) if (!(ECONOMICS_COST_KEYS as readonly string[]).includes(k)) out[k] = v;
@@ -846,18 +846,18 @@ function carryPriceKeys(next: SandboxNet['costs'], cur: SandboxNet['costs']): Sa
   return Object.keys(out).length > 0 ? out as NonNullable<SandboxNet['costs']> : undefined;
 }
 
-/** имена шагов и людей, бизнес-описание — из текущей сети у узлов, что есть в обеих; лента утверждений — текущая (тексты не физика, в историю не пишутся) */
+/** step and people names, the business description — from the current network for nodes present in both; the claim feed — the current one (texts are not physics and are not written to history) */
 function keepDescriptions(next: SandboxNet, cur: SandboxNet): SandboxNet {
-  // Д4: ставка — деньги, не физика (как имя): правится мимо истории, ↶/↷ её не откатывают
+  // a rate is money, not physics (like a name): it is edited bypassing history, ↶/↷ do not roll it back
   const stations = next.stations.map((s) => {
     const c = cur.stations.find((x) => x.id === s.id);
     if (c === undefined) return s;
     const { label: _l, rate: _r, ...rest } = s;
     return { ...rest, ...(c.label !== undefined ? { label: c.label } : {}), ...(c.rate !== undefined ? { rate: c.rate } : {}) };
   });
-  // ревью-3/4: описание узла, который есть сейчас и уходит этим шагом, — не переносим (иначе «призрак» в экспорте);
-  // узел есть в обеих — текущее (в том числе «снято»); вернувшийся — из записи; прочие ключи (развилки, описания
-  // из файла без узла) инструмент сам не трогает — текущие
+  // the description of a node that exists now and leaves with this step is not carried over (otherwise a "ghost" in the export);
+  // a node present in both — the current one (including "cleared"); a returned one — from the entry; other keys (forks, descriptions
+  // from a file without a node) the tool does not touch — the current ones
   const nodeIds = (n: SandboxNet) => new Set([...n.stations, ...(n.transits ?? []), ...(n.joins ?? []), ...(n.forks ?? [])].map((x) => x.id));
   const curIds = nodeIds(cur);
   const nextIds = nodeIds(next);
@@ -867,23 +867,23 @@ function keepDescriptions(next: SandboxNet, cur: SandboxNet): SandboxNet {
     const v = nextIds.has(k) && !curIds.has(k) ? next.business?.[k] : cur.business?.[k] ?? (curIds.has(k) ? undefined : next.business?.[k]);
     if (v !== undefined) business[k] = v;
   }
-  // ревью-3: имя человека пула тоже правится мимо истории (setResourceLabel)
+  // the name of a pool person is also edited bypassing history (setResourceLabel)
   const resources = next.resources?.map((r) => {
     const c = cur.resources?.find((x) => x.id === r.id);
     if (c === undefined) return r;
     const { label: _l, rate: _r, ...rest } = r;
     return { ...rest, ...(c.label !== undefined ? { label: c.label } : {}), ...(c.rate !== undefined ? { rate: c.rate } : {}) };
   });
-  // ревью a69554e (H1): лента утверждений — запись разговора, не физика: ↶/↷ правки числа её не откатывают
-  // Б-281: подпись отдела — как имя шага (orgRenameDepartment мимо истории): у отдела, который есть сейчас, — текущая
+  // the claim feed is a record of a conversation, not physics: ↶/↷ of a number edit do not roll it back
+  // a department label is like a step name (orgRenameDepartment bypasses history): for a department that exists now — the current one
   const departments = next.departments?.map((d) => {
     const c = cur.departments?.find((x) => x.id === d.id);
     if (c === undefined) return d;
     const { title: _t, ...rest } = d;
     return c.title !== undefined ? { ...rest, title: c.title } : rest;
   });
-  // ревью слияния w3-money №2: цены экрана денег (`net.costs`, ключи EconomicsSpec) — деньги, не физика, как ставка:
-  // правятся мимо истории, ↶/↷ правки внутри сети их не откатывают — берутся текущие (экран == net.costs всегда)
+  // the prices of the money screen (`net.costs`, EconomicsSpec keys) are money, not physics, like a rate:
+  // they are edited bypassing history, ↶/↷ of an edit inside a network do not roll them back — the current ones are taken (the screen == net.costs always)
   const costs = carryPriceKeys(next.costs, cur.costs);
   const { business: _b, resources: _r, claims: _c, departments: _d, costs: _co, ...base } = next;
   return {
@@ -895,18 +895,18 @@ function keepDescriptions(next: SandboxNet, cur: SandboxNet): SandboxNet {
     ...(cur.claims !== undefined ? { claims: cur.claims } : {}),
   };
 }
-/** снятая «↶» сеть и значения слоёв её системы на тот момент */
+/** the network removed by "↶" and the layer values of its system at that moment */
 export interface RedoEntry {
   net: SandboxNet; systemId: string; values: LayerValues;
-  /** ревью-5: отменённым шагом была замена сети целиком — повтор возвращает её как есть, с её именами */
+  /** the undone step was a replacement of the whole network — redo returns it as is, with its names */
   boundary?: boolean;
 }
 
 /**
- * Чтение значений системы с диска. IndexedDB нет ВОВСЕ (`MissingAPIError`:
- * тесты, закрытые режимы браузера) — значит, сохранённых значений быть не
- * может: пусто. Любой ДРУГОЙ сбой чтения пробрасывается — «📂» тогда не
- * открывает сеть, а не выдаёт сбой за «значений нет».
+ * Reads the system's values from disk. There is NO IndexedDB AT ALL (`MissingAPIError`:
+ * tests, restricted browser modes) — then there can be no saved
+ * values: empty. Any OTHER read failure is rethrown — "📂" then does not
+ * open the network instead of passing the failure off as "no values".
  */
 async function readLayerValues(systemId: string): Promise<SavedLayerValue[]> {
   try {
@@ -917,14 +917,14 @@ async function readLayerValues(systemId: string): Promise<SavedLayerValue[]> {
   }
 }
 
-/** Новая сеть в черновике — патч в ТОТ ЖЕ `set`, что и сама сеть (снимок отката берёт прежнее). */
+/** A new network in the draft — a patch into THE SAME `set` as the network itself (the undo snapshot takes the previous state). */
 function draftPatch(values: LayerValues): Pick<SandboxState, 'systemId' | 'layerValues' | 'layerBoundary'> {
   return { systemId: DRAFT_SYSTEM, layerValues: dropSystem(values, DRAFT_SYSTEM), layerBoundary: true };
 }
 
 /**
- * private reference case: значения слоя «Люди» системы → поле `people` файла сцены (семья/критичный у шага, служебный у
- * человека). Отбор полей и id сети — в `exportSandbox` (cleanPeople).
+ * private reference case: the values of the system's "People" layer → the `people` field of the scene file (family/critical for a step, on-duty for
+ * a person). The selection of fields and network ids is in `exportSandbox` (cleanPeople).
  */
 export function peopleForExport(values: LayerValues, systemId: string): PeopleExport {
   const out: PeopleExport = {};
@@ -940,7 +940,7 @@ export function peopleForExport(values: LayerValues, systemId: string): PeopleEx
   return out;
 }
 
-/** Поля файла `people` (семья/критичный/служебный) — прочь из значений слоя «Люди» системы; прочие поля слоя целы. */
+/** The fields of the `people` file field (family/critical/on-duty) — removed from the values of the system's "People" layer; other layer fields are intact. */
 function withoutPeopleFields(values: LayerValues, systemId: string): LayerValues {
   let next = values;
   for (const k of Object.keys(values)) {
@@ -951,7 +951,7 @@ function withoutPeopleFields(values: LayerValues, systemId: string): LayerValues
   return next;
 }
 
-/** Поле `people` файла → значения слоя «Люди» системы (поверх того, что пришло в `layers`: поле за полем). */
+/** The `people` field of the file → the values of the system's "People" layer (over what came in `layers`: field by field). */
 export function peopleIntoValues(values: LayerValues, systemId: string, people: PeopleExport): LayerValues {
   let next = values;
   for (const [id, f] of Object.entries(people)) {
@@ -965,12 +965,12 @@ export function peopleIntoValues(values: LayerValues, systemId: string, people: 
 const mean = (xs: number[]): number => (xs.length === 0 ? 0 : xs.reduce((a, b) => a + b, 0) / xs.length);
 
 /**
- * Ф54-cls — применить правку ко ВСЕМ рёбрам сети: станции, транзиты, барьеры.
+ * Applies an edit to ALL edges of the network: stations, transits, barriers.
  *
- * Одно место вместо трёх обходов: маршрут по классу живёт на любом узле с
- * развилкой, и правка классов, забытая в одном из списков, оставляет сеть,
- * которая ссылается на несуществующий класс — ровно то, что независимое ревью
- * нашло у `removeClass`.
+ * One place instead of three traversals: a route by class lives on any node with
+ * a fork, and a class edit forgotten in one of the lists leaves a network
+ * that refers to a non-existing class — exactly what was once
+ * found in `removeClass`.
  */
 function mapNetEdges(net: SandboxNet, f: (e: SandboxEdge) => SandboxEdge): SandboxNet {
   return {
@@ -982,17 +982,17 @@ function mapNetEdges(net: SandboxNet, f: (e: SandboxEdge) => SandboxEdge): Sandb
 }
 
 /**
- * 🔴 Третье ревью (MEDIUM): среднее по репликациям С ДАННЫМИ, а не по всем.
+ * 🔴 The mean over replications WITH DATA, not over all of them.
  *
- * Обычный `mean` не игнорирует NaN, поэтому ОДНА репликация, в которой класс не
- * обслужился ни разу, стирала результат остальных. Замер ревьюера (λ=1.02,
- * классы 0.995/0.005, R=10): `served` изгоя по репликациям
- * `[37,0,0,28,20,0,7,0,0,0]` — в ЧЕТЫРЁХ из десяти класс обслуживался, среднее
- * ожидание по ним ≈1959, а таблица печатала самопротиворечивую строку
- * «обслужено 11 · Wq — · p95 —».
+ * A plain `mean` does not ignore NaN, so ONE replication in which the class was not
+ * served even once erased the result of the others. Measured (λ=1.02,
+ * classes 0.995/0.005, R=10): the `served` of the outlier by replication
+ * `[37,0,0,28,20,0,7,0,0,0]` — in FOUR of ten the class was served, the mean
+ * wait over them ≈1959, while the table printed a self-contradictory row:
+ * served 11, Wq a dash, p95 a dash.
  *
- * Возвращается ещё и СКОЛЬКО репликаций дали данные: прочерк без этого числа
- * читается как «нет данных вообще», а это разные вещи.
+ * It also returns HOW MANY replications gave data: a dash without this number
+ * reads as "no data at all", and these are different things.
  */
 export const meanDefined = (xs: number[]): { value: number; n: number } => {
   const ok = xs.filter((x) => Number.isFinite(x));
@@ -1000,20 +1000,20 @@ export const meanDefined = (xs: number[]): { value: number; n: number } => {
 };
 
 /**
- * Каждая структурная/параметрическая правка сети → пересчёт валидации (включая
- * бюджет событий по текущим horizon/replications) + сброс устаревшего
- * результата (и обычного, и челлендж-вердикта) + origin.modified=true (аудит-5)
- * + push прежней сети в undo-стек (Ф20-полировка г).
+ * Every structural/parametric edit of the network → validation is recomputed (including
+ * the event budget for the current horizon/replications) + the stale
+ * result is reset (both the ordinary one and the challenge verdict) + origin.modified=true
+ * + the previous network is pushed to the undo stack.
  */
 /**
- * Ф4 (R3): правка ребра; сменилась цель — это другое ребро, ключ снимается
- * (новый выдаст `withNet`), иначе значения ребра S1→S2 уехали бы на S1→S3.
+ * An edge edit; the target changed — it is another edge, the key is removed
+ * (`withNet` will issue a new one), otherwise the values of edge S1→S2 would move to S1→S3.
  */
 /**
- * Аудит a19dd77 (HIGH-1, MED-5): чьё ребро несёт метку доли `шаг.to.цель`, когда в цель ведут два ребра (временно:
- * «+ ребро» даёт {SINK, 0}). Метку ставят только на однозначный путь (`setMark`), а ребро, пришедшее в цель позже
- * («+ ребро», смена цели), получает НОВЫЙ, бóльший ключ — значит хозяин тот, что ведёт в цель дольше: меньший ключ
- * (сеть без ключей, литерал теста — первое по порядку). Индекс хозяина в `out`; -1 — в цель рёбер нет.
+ * Whose edge carries the share mark `step.to.target` when two edges lead to the target (temporarily:
+ * "+ edge" gives {SINK, 0}). A mark is set only on an unambiguous path (`setMark`), and an edge that came to the target later
+ * ("+ edge", a target change) gets a NEW, larger key — so the owner is the one that has led to the target longer: the smaller key
+ * (a network without keys, a test literal — the first in order). The owner's index in `out`; -1 — no edges lead to the target.
  */
 function markOwner(st: SandboxStation, to: string): number {
   const num = (e: SandboxEdge): number => (e.key !== undefined && /^e\d+$/.test(e.key) ? Number(e.key.slice(1)) : Infinity);
@@ -1026,9 +1026,9 @@ function markOwner(st: SandboxStation, to: string): number {
 }
 
 /**
- * Метка доли ребра `index` шага `id` — снять, если это ребро её хозяин (`markOwner`), а оно уходит из цели (смена
- * цели, удаление). Раньше тут был `pruneMarks` по всей сети: он снимал и метку ЖИВОГО ребра, пока путь временно
- * неоднозначен, а при уходе хозяина оставлял метку новому ребру с долей 0.
+ * The share mark of edge `index` of step `id` — remove it if this edge is its owner (`markOwner`) and it leaves the target (a target
+ * change, a deletion). There used to be a `pruneMarks` over the whole network here: it also removed the mark of a LIVE edge while the path was temporarily
+ * ambiguous, and when the owner left it handed the mark to the new edge with share 0.
  */
 function dropLeavingMark(net: SandboxNet, id: string, index: number): SandboxNet {
   const st = net.stations.find((s) => s.id === id);
@@ -1057,33 +1057,33 @@ function withNet(
     undoStack: SandboxNet[];
   },
 ): Pick<SandboxState, 'net' | 'issues' | 'result' | 'frame' | 'curve' | 'decision' | 'origin' | 'challengeResult' | 'undoStack' | 'economics'> {
-  // Ф4 (R3, R4): любая правка и любая загрузка сети проходят здесь — рёбра без
-  // ключа (addEdge, старые сети) получают ключ. Сравнивать с прежней сетью здесь
-  // НЕЛЬЗЯ: при загрузке это чужая сеть, и её e1 не то же ребро. Смена концов
-  // ребра снимает ключ в самом действии (`updateEdge`) и в чистых редьюсерах.
-  // Копия — правка делит объекты рёбер с прежней сетью (история отмены)
+  // any edit and any load of a network pass through here — edges without
+  // a key (addEdge, old networks) get a key. Comparing with the previous network here
+  // is NOT ALLOWED: on a load it is a foreign network, and its e1 is not the same edge. A change of an edge's
+  // ends removes the key in the action itself (`updateEdge`) and in the pure reducers.
+  // A copy — an edit shares edge objects with the previous network (the undo history)
   net = ensureEdgeKeys(structuredClone(net));
   return {
     net,
     issues: validateSandbox(net, { horizon: s.horizon, replications: s.replications, eventBudget: runBudget(s.replications) }),
     result: null,
-    // Ф23: кадр записи умирает вместе с записью — иначе плеер показывает момент
-    // из прогона, которого больше нет
+    // the recording frame dies together with the recording — otherwise the player shows a moment
+    // from a run that no longer exists
     frame: null,
-    curve: null, // Ф24: кривая была про другую сеть
-    decision: null, // Ф41: вердикт был про другую сеть — и это не «устарел», а «врёт»
+    curve: null, // the curve was about another network
+    decision: null, // the verdict was about another network — and that is not "stale" but "lying"
     challengeResult: null,
     origin: s.origin === null ? null : { ...s.origin, modified: true },
     undoStack: [...s.undoStack.slice(-(UNDO_MAX - 1)), s.net],
-    // Б-375: цены экрана денег — из таблицы цен сети (`net.costs`); нет ключей — учебные, как у старых файлов
+    // the prices of the money screen — from the network's price table (`net.costs`); no keys — the training ones, as in old files
     economics: economicsOf(net),
   };
 }
 
 /**
- * Б-281: правка ОРГ-СТРУКТУРЫ (отделы, доход ролей и людей, отдел шага) — не физика: прогон, кривая и вердикт живы
- * (в движок и в хэш не идёт, `hashableNet`), но сеть другая — прежняя уходит в стек отката (↶/↷ её возвращают),
- * сцена — «изменена». Правка без изменений (то же значение) историю не засоряет.
+ * An edit of the ORG STRUCTURE (departments, the income of roles and people, a step's department) is not physics: the run, the curve and the verdict stay alive
+ * (it does not go into the engine or the hash, `hashableNet`), but the network is different — the previous one goes to the undo stack (↶/↷ bring it back),
+ * the scene is "changed". An edit without changes (the same value) does not litter the history.
  */
 function withOrgNet(
   next: SandboxNet,
@@ -1098,7 +1098,7 @@ function withOrgNet(
   };
 }
 
-/** Сеть без орг-структуры (отделы, отдел шага/дороги/человека, доход человека) — для «отличаются только оргом». */
+/** The network without the org structure (departments, the department of a step/road/person, a person's income) — for "differ only by org". */
 function orgFree(n: SandboxNet): unknown {
   const { departments: _d, ...rest } = n;
   return {
@@ -1108,38 +1108,38 @@ function orgFree(n: SandboxNet): unknown {
     ...(n.transits !== undefined ? { transits: n.transits.map(({ department: _x, ...t }) => t) } : {}),
   };
 }
-/** JSON с ключами по алфавиту: порядок ключей (откат пересобирает объекты) не делает сети «разными». */
+/** JSON with keys in alphabetical order: key order (a rollback rebuilds objects) does not make networks "different". */
 const canonJson = (x: unknown): string => JSON.stringify(x, (_k, v: unknown) => (v !== null && typeof v === 'object' && !Array.isArray(v)
   ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
   : v));
-/** Б-281: две сети отличаются ТОЛЬКО орг-структурой — откат/повтор такой правки прогон не снимает. */
+/** Two networks differ ONLY by org structure — an undo/redo of such an edit does not drop the run. */
 export function onlyOrgDiffers(a: SandboxNet, b: SandboxNet): boolean {
   return canonJson(orgFree(a)) === canonJson(orgFree(b));
 }
 
 /**
- * Ф49 — СТОП-фаза диагноза лочит правку сети.
+ * The STOP phase of a diagnosis locks network edits.
  *
- * Замок стоит в СТОРЕ, а не в `disabled` на инпутах: UI-блокировка обходится
- * пресетами, «+ станция», импортом JSON и драгом нод, то есть не является
- * замком вообще. Точка отказа одна — мутирующий экшен.
+ * The lock is in the STORE, not in `disabled` on the inputs: a UI block is bypassed
+ * by presets, "+ station", JSON import and node dragging, i.e. it is not
+ * a lock at all. There is one point of refusal — the mutating action.
  *
- * Смысл фазы: Конструктор позволяет крутить любые ручки, поэтому без замка
- * провал лечился бы наугад, а разбор «почему не сошлось» терял бы предмет.
- * Косметика (метка, позиция ноды) не блокируется — она не меняет физику.
+ * The meaning of the phase: the Constructor lets you turn any knob, so without the lock
+ * a failure would be cured at random, and the "why it did not converge" analysis would lose its subject.
+ * Cosmetics (a label, a node position) are not blocked — they do not change the physics.
  */
 const DROPPABLE = [['result', 'прогон'], ['curve', 'кривая затрат'], ['decision', 'артефакт решения'], ['challengeResult', 'вердикт челленджа']] as const;
 type Droppable = { [K in (typeof DROPPABLE)[number][0]]: unknown };
-/** ревью-4: что из результатов сейчас есть (и будет снято правкой параметров прогона) — по именам. */
+/** which of the results exist now (and will be dropped by an edit of run parameters) — by name. */
 const heldResults = (s: Droppable, keys: ReadonlyArray<(typeof DROPPABLE)[number][0]> = ['result', 'curve', 'decision']): string[] =>
   DROPPABLE.filter(([k]) => keys.includes(k) && s[k] !== null).map(([, name]) => name);
 const hadResults = (s: { result: unknown; curve: unknown; decision: unknown }): boolean => s.result !== null || s.curve !== null || s.decision !== null;
 
 /**
- * А1/А2: применить ввод числа (`enterNumber`, `acceptClaim`). Число другое — прогон и решение были про прежнюю сеть
- * (как любая правка числа); то же — только метка: прогон жив, строки карточки решения пересчитать.
- * Ревью b62ebf0 (MED-2): прежний отказ снимаем ОТДЕЛЬНО, а сеть ставим, не трогая сообщение, — иначе подписчик
- * «Изменение сняло: прогон…» видит смену сообщения и молчит (частый путь «ошибся → исправил»).
+ * Applies a number entry (`enterNumber`, `acceptClaim`). The number differs — the run and the decision were about the previous network
+ * (like any number edit); the same number — only the mark: the run stays alive, the rows of the decision card are recomputed.
+ * The previous refusal is cleared SEPARATELY, and the network is set without touching the message — otherwise the subscriber that
+ * reports what the change dropped sees a message change and stays silent (the frequent "made a mistake → fixed it" path).
  */
 function applyEnter(r: EnterResult): void {
   const st = useSandboxStore.getState();
@@ -1156,24 +1156,24 @@ function netEditBlocked(): boolean {
   try {
     return useStore.getState().phase === 'diagnosing';
   } catch {
-    return false; // главный стор недоступен (изолированный тест) — не мешаем
+    return false; // the main store is unavailable (an isolated test) — do not interfere
   }
 }
 
 /**
- * В3 (ревью): ЕДИНЫЙ гард замены сети целиком. Раньше перечень потерь спрашивал только док задач, а сброс,
- * пресет, челлендж, импорт, загрузка, откат версии, сцена и «сеть по замерам» стирали прогон молча.
- * Терять нечего — не спрашиваем; отказ — сеть и работа целы, сообщение говорит об отмене.
- * Подтверждение — `window.confirm`; вне браузера (тесты) — подменяется `setReplaceConfirm`.
+ * The SINGLE guard of replacing the whole network. Earlier only the task dock asked about the list of losses, while reset,
+ * preset, challenge, import, load, version rollback, scene and "network from measurements" erased the run silently.
+ * Nothing to lose — no question; a refusal — the network and the work are intact, the message says it was cancelled.
+ * The confirmation is `window.confirm`; outside a browser (tests) it is replaced through `setReplaceConfirm`.
  */
 const browserConfirm = (text: string): boolean => (typeof window !== 'undefined' && typeof window.confirm === 'function' ? window.confirm(text) : true);
 let replaceConfirm: (text: string) => boolean = browserConfirm;
 export function setReplaceConfirm(fn: ((text: string) => boolean) | null): void { replaceConfirm = fn ?? browserConfirm; }
 export const REPLACE_CANCELLED = 'Замена сети отменена — текущая сеть и результаты сохранены.';
 /**
- * И7 (ревью MED): кому сказать «сеть холста заменяется целиком» (импорт, пресет, загрузка,
- * сброс, челлендж, задача) — варианты «как есть / как может быть» после этого не про эту сеть.
- * Переключение вариантов (`loadVariantNet`) сюда не ходит.
+ * Who to tell that "the canvas network is being replaced as a whole" (import, preset, load,
+ * reset, challenge, task) — the "as is / as it could be" variants are not about this network after that.
+ * Switching variants (`loadVariantNet`) does not go through here.
  */
 const netReplacedListeners = new Set<() => void>();
 export function onNetReplaced(fn: () => void): () => void {
@@ -1185,9 +1185,9 @@ export function guardReplace(what: string, scope: ReplaceScope = FULL_REPLACE): 
   const text = replaceConfirmText(useSandboxStore.getState(), what, scope);
   if (text === null || replaceConfirm(text)) {
     for (const fn of netReplacedListeners) fn();
-    // ревью В3 (Б-451): карточка рычагов и отказ перебора — про прежнюю сеть; после загрузки другой модели панель
-    // писала «устарело» про перебор, которого для этой модели не было. Правка той же модели сюда не ходит — там
-    // «модель изменилась после перебора» остаётся.
+    // the lever card and the refusal of the search are about the previous network; after loading another model the panel
+    // used to say "stale" about a search that never ran for this model. An edit of the same model does not go through here — there
+    // "the model changed after the search" stays.
     useSandboxStore.setState({ leverCard: null, leverCardError: null });
     return true;
   }
@@ -1195,7 +1195,7 @@ export function guardReplace(what: string, scope: ReplaceScope = FULL_REPLACE): 
   return false;
 }
 
-/** Что стирает каждое действие (по коду действия: withNet кладёт прежнюю сеть в ↶; reset/startChallenge стек чистят). */
+/** What each action erases (by action code: withNet puts the previous network into ↶; reset/startChallenge clear the stack). */
 const UNDOABLE: ReplaceScope = { keepsUndo: true, closesChallenge: false, resetsRun: false, resetsPositions: true, dropsTaskLink: true };
 export const REPLACE_SCOPES = {
   scene: UNDOABLE,
@@ -1209,14 +1209,14 @@ export const REPLACE_SCOPES = {
   reset: FULL_REPLACE,
 } satisfies Record<string, ReplaceScope>;
 
-/** Отпечаток работы: если за время долгой операции (чтение диска, генерация задачи) он сменился — спросить заново. */
+/** The fingerprint of the work: if it changed during a long operation (a disk read, task generation) — ask again. */
 type Work = Pick<SandboxState, 'net' | 'result' | 'curve' | 'decision' | 'challenge' | 'challengeResult' | 'layerValues' | 'capex' | 'positions'>;
 const workOf = (s: Work): Work => ({ net: s.net, result: s.result, curve: s.curve, decision: s.decision, challenge: s.challenge, challengeResult: s.challengeResult, layerValues: s.layerValues, capex: s.capex, positions: s.positions });
 const sameWork = (a: Work, b: Work): boolean => (Object.keys(a) as Array<keyof Work>).every((k) => a[k] === b[k]);
 
 /**
- * Ревью В3 (В1, В2): вопрос → долгая операция → замена. `work` вернула null (задача не сменилась, генерация
- * не удалась) — ничего не грузим. Работа изменилась за время операции — `apply(…, false)`: гард спросит снова.
+ * Question → long operation → replacement. `work` returned null (the task did not change, generation
+ * failed) — nothing is loaded. The work changed during the operation — `apply(…, false)`: the guard will ask again.
  */
 export async function guardedReplaceAfter<T>(what: string, scope: ReplaceScope, work: () => Promise<T | null>, apply: (t: T, confirmed: boolean) => void): Promise<void> {
   if (!guardReplace(what, scope)) return;
@@ -1279,8 +1279,8 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       set({ sloThreshold: threshold });
       return;
     }
-    // тот же cfg уходит и в reps, и в шапку выгрузки: расхождение экрана и
-    // `slo.csv` — это ровно тот дефект «шапка врёт», от которого стоит metaCsv
+    // the same cfg goes both into reps and into the export header: a divergence between the screen and
+    // `slo.csv` is exactly the "header lies" defect that metaCsv guards against
     const cfg = distCfgFor(threshold);
     const reps = repsWithLeadDist(r.reps, cfg);
     const meta: RunExportMeta = { ...r.meta, distribution: cfg };
@@ -1303,7 +1303,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     if (!guardReplace(`сцена «${scene.id}»`, REPLACE_SCOPES.scene)) return;
     const net = scene.make();
     const ch = get().challenge;
-    // как в applyPreset: при челлендже источник залочен и остаётся из demand
+    // as in applyPreset: under a challenge the source is locked and stays from demand
     if (ch !== null) net.source = { lambda: ch.demand.lambda, cv: ch.demand.cv };
     set({
       ...draftPatch(get().layerValues),
@@ -1316,15 +1316,15 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   },
 
   setEconomics: (patch) => {
-    // Б-375 + полный прогон после слияния: цены теперь в сети (`net.costs`) и решают деньги/сдачу — в СТОП-фазе
-    // диагноза правка закрыта, как у остальных экшенов сети (не косметика)
+    // prices now live in the network (`net.costs`) and decide the money/the submission — in the STOP phase
+    // of a diagnosis the edit is closed, as for the other network actions (not cosmetic)
     if (netEditBlocked()) { set({ message: DIAGNOSIS_LOCK_MESSAGE }); return; }
-    // цены меняют ВЫВОД, а не физику: прогон остаётся валидным, кривая — нет.
-    // Ф41: артефакт решения тем более — весь его вердикт построен на этих ценах
-    // Б-375: одна таблица цен — правка цены пишется в `net.costs` (уезжает в файл сети); физика не меняется
-    // (`costs` не входит в хэш сети), поэтому прогон жив
-    // ревью слияния №3: та же проверка, что при разборе файла — битая цена не принимается (иначе после
-    // выгрузки/загрузки она молча стала бы учебной)
+    // prices change the CONCLUSION, not the physics: the run stays valid, the curve does not.
+    // The decision artifact even more so — its whole verdict is built on these prices
+    // one price table — a price edit is written to `net.costs` (travels into the network file); the physics does not change
+    // (`costs` is not part of the network hash), so the run stays alive
+    // the same check as when parsing a file — a broken price is not accepted (otherwise after
+    // an export/load it would silently become a training one)
     const bad = (Object.keys(patch) as Array<keyof EconomicsSpec>).filter((k) => !economicsCostOk(k, patch[k]));
     if (bad.length > 0) {
       set({ message: `⛔ Цена не принята: ${bad.map((k) => `${k} = ${String(patch[k])}`).join(', ')} — нужна ${bad.includes('sloLeadTime') ? 'длительность > 0 / ' : ''}цена ≥ 0.` });
@@ -1332,31 +1332,31 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     }
     const net = get().net;
     const nx: SandboxNet = { ...net, costs: { ...(net.costs ?? {}), ...patch } };
-    // ревью слияния №5: правка цены — правка сцены (как ставка): замена сети спросит, не потерять ли её
+    // a price edit is a scene edit (like a rate): replacing the network will ask whether to lose it
     const origin = get().origin;
     set({ net: nx, economics: economicsOf(nx), curve: null, decision: null, ...(origin !== null ? { origin: { ...origin, modified: true } } : {}) });
   },
 
   setCapex: (kind, value) => {
     const capex = { ...get().capex };
-    // undefined — это «не задана», и оно ОТЛИЧАЕТСЯ от нуля: ноль означал бы
-    // «окупается сразу», то есть выдавал бы незнание за хорошую новость
+    // undefined means "not set", and it DIFFERS from zero: zero would mean
+    // "pays off at once", i.e. it would pass ignorance off as good news
     if (value === undefined || !Number.isFinite(value) || value < 0) delete capex[kind];
     else capex[kind] = value;
     set({ capex, decision: null });
   },
 
   /**
-   * Ф41: артефакт решения. Гоняется чанками с теми же гардами, что и U-кривая:
-   * бюджет событий на ОДНУ конфигурацию, отмена при смене сети или цен.
+   * The decision artifact. Runs in chunks with the same guards as the U-curve:
+   * the event budget per ONE configuration, cancellation when the network or prices change.
    *
-   * Требует свежего прогона: кандидаты берутся из СЛЕДА затора (Ф23), а не из
-   * средней загрузки — без записи неизвестно, где рождается затор и переезжает ли он.
+   * Requires a fresh run: candidates are taken from the congestion TRACE, not from
+   * mean utilisation — without a recording it is unknown where congestion is born and whether it moves.
    */
   buildDecisionArtifact: async () => {
     const { net, seed, replications, warmup, horizon, economics, result, capex } = get();
-    // ревью волны 1 (3в): симметрично `buildLeverCard` (Б-399) — занято, второй не стартует (иначе первый, закончив,
-    // снял бы флаг под идущим вторым, а вторая кнопка на вкладке снова ожила бы посреди расчёта)
+    // symmetric to `buildLeverCard` — busy, a second one does not start (otherwise the first, on finishing,
+    // would clear the flag under the running second, and the second button on the tab would come alive again mid-calculation)
     if (get().decisionRunning) {
       set({ message: '⏳ Уже считается (перебор рычагов или артефакт решения) — дождитесь конца.' });
       return;
@@ -1372,17 +1372,17 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     }
     const focus = focusFromTimeline(result.timeline);
     /**
-     * Потолок числа кандидатов ЗАДАН явно: без него на сети из десяти узлов
-     * получалось ~60 интервенций и под сотню конфигураций × R — параметр `max`
-     * существует ровно для этого (ревью Ф41, M-17).
+     * The cap on the number of candidates is SET explicitly: without it a network of ten nodes
+     * produced ~60 interventions and about a hundred configurations × R — the `max` parameter
+     * exists exactly for this.
      */
     const candidates = candidateInterventions(net, { focus, capex, max: MAX_DECISION_CANDIDATES });
     const scenarios = buildScenarios(net);
 
     /**
-     * Бюджет событий проверяется по САМОЙ ТЯЖЁЛОЙ конфигурации, а не по базовой:
-     * сценарий «λ на верхней границе» гоняется с интенсивностью выше замеренной
-     * (на тонком логе Garwood даёт кратный запас), и гейт по базе его не видел.
+     * The event budget is checked against the HEAVIEST configuration, not the base one:
+     * the "λ at the upper bound" scenario runs with an intensity above the measured one
+     * (on a thin log Garwood gives a several-fold margin), and a gate on the base did not see it.
      */
     let heaviest = net;
     let perConfig = estimateEventCount(net, horizon, replications);
@@ -1416,8 +1416,8 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
           const cfg = toNetworkCfg(variant);
           const reps: RunResult[] = [];
           for (let r = 0; r < replications; r++) {
-            // тик перед КАЖДОЙ репликацией — как в run()/buildCurve: иначе блокировка
-            // event-loop растёт линейно по R и вкладка перестаёт дышать
+            // a tick before EVERY replication — as in run()/buildCurve: otherwise the event-loop
+            // block grows linearly in R and the tab stops responding
             await new Promise((resolve) => setTimeout(resolve, 0));
             reps.push(simulate(cfg, { seed, replication: r, warmup, horizon }));
           }
@@ -1428,8 +1428,8 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
         },
       });
       const fresh = get();
-      // те же два гарда, что у кривой (ревью Ф24): сеть и цены могли смениться прямо
-      // во время расчёта, и вердикт лёг бы в стор про другую систему
+      // the same two guards as for the curve: the network and the prices could change right
+      // during the calculation, and the verdict would land in the store about another system
       if (fresh.net !== net) {
         set({ message: '⚠ Сеть изменилась во время расчёта — артефакт отброшен.' });
         return;
@@ -1443,7 +1443,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
         set({ message: '⚠ Окно прогона изменилось во время расчёта — артефакт отброшен, запусти заново.' });
         return;
       }
-      // ревью-5: в сообщении тоже — иначе «Выгода $6 278» без оговорки читается как деньги бизнеса
+      // in the message too — otherwise "Benefit $6 278" without the caveat reads as the business's money
       set({ decision: artifact, message: `📄 ${artifact.pricesNote ? `⚠ ${artifact.pricesNote} ` : ''}${artifact.verdict.text}` });
     } catch (e) {
       set({ message: `Ошибка расчёта артефакта: ${e instanceof Error ? e.message : String(e)}` });
@@ -1453,11 +1453,11 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   },
 
   /**
-   * W4b (М5): карточка «что изменить» из рычагов модели. Тот же перебор `optimize`, что у `ops optimize`
-   * (сид, повторы, окно — прогона схемы; каждый вариант — `simulate` на тех же сидах). Флаг занятости — общий с
-   * артефактом решения (одна вкладка, один расчёт за раз).
-   * Б-399: занято (перебор или артефакт уже идёт) — второй не стартует (иначе первый, закончив, снял бы флаг под
-   * идущим вторым); сеть или окно прогона сменились во время перебора — карточка отброшена (её числа — про другое).
+   * The "what to change" card from the model's levers. The same `optimize` search as in `ops optimize`
+   * (seed, replications, window — of the schema run; each variant is a `simulate` on the same seeds). The busy flag is shared with
+   * the decision artifact (one tab, one calculation at a time).
+   * Busy (a search or an artifact is already running) — a second one does not start (otherwise the first, on finishing, would clear the flag under
+   * the running second); the network or the run window changed during the search — the card is discarded (its numbers are about something else).
    */
   buildLeverCard: async () => {
     const { net, seed, replications, warmup, horizon } = get();
@@ -1495,7 +1495,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       set({ leverCard: { net, run, report, card }, message: `📄 ${card.verdict}` });
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
-      // Б-451: отказ — в стор с сетью и прогоном (панель «Отчёт» показывает его разделом), а не только сообщением
+      // a refusal goes into the store with the network and the run (the "Report" panel shows it as a section), not only as a message
       set({ leverCardError: { net, run: { seed, replications, warmup, horizon }, error }, message: `Ошибка перебора рычагов: ${error}` });
     } finally {
       set({ decisionRunning: false });
@@ -1503,10 +1503,10 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   },
 
   /**
-   * Ф24: перебор числа серверов на станции с подсчётом денег.
-   * Чанками по точкам (как run: аудит-1 про фриз вкладки) и с ТЕМ ЖЕ бюджетом
-   * событий, что у обычного прогона — ревью Ф23 показало, как отдельная кнопка
-   * обходит гейт и морозит вкладку на 8 секунд.
+   * A sweep over the number of servers at a station with a money calculation.
+   * In chunks by point (like run: a synchronous loop froze the tab) and with THE SAME event
+   * budget as an ordinary run — otherwise a separate button
+   * bypasses the gate and freezes the tab for 8 seconds.
    */
   buildCurve: async (stationId) => {
     const { net, seed, replications, warmup, horizon, economics } = get();
@@ -1521,12 +1521,12 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       return;
     }
     /**
-     * 🔴 Ревью-Б3 (HIGH): у станции из пула `servers` не действует — движок
-     * переписывает его числом людей с навыком. Кривая перебирала эту ручку и
-     * получала ОДИНАКОВУЮ физику при растущей цене (замер ревьюера: ρ=0.8161 и
-     * p95=10.652 на всех c от 1 до 6, cost 31325 → 40325), после чего честно
-     * объявляла «выгоднее всего c=1». Совет, купленный на ручке, которая ничего
-     * не делает, хуже отсутствия совета.
+     * 🔴 For a pool station `servers` has no effect — the engine
+     * overwrites it with the number of people with the skill. The curve swept this knob and
+     * got IDENTICAL physics at a growing price (measured: ρ=0.8161 and
+     * p95=10.652 at every c from 1 to 6, cost 31325 → 40325), after which it honestly
+     * declared "c=1 is the most profitable". Advice bought on a knob that does
+     * nothing is worse than no advice.
      */
     if (st.staffedBy === 'pool') {
       set({
@@ -1536,13 +1536,13 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       });
       return;
     }
-    // диапазон вокруг текущего значения: минимум 1, максимум +5 к текущему
+    // the range around the current value: minimum 1, maximum +5 to the current one
     const range: number[] = [];
     for (let c = Math.max(1, st.servers - 2); c <= st.servers + 4 && c <= MAX_SERVERS; c++) range.push(c);
-    // ревью Ф24 (M-7): бюджет защищает от ФРИЗА одного синхронного куска, а кривая
-    // идёт чанками — сравнивать всю серию с тем же потолком значило требовать от
-    // пользователя менять физику задачи ради её же экономики. Гейт — на одну
-    // конфигурацию, про длительность серии просто предупреждаем
+    // the budget protects against a FREEZE of one synchronous chunk, while the curve
+    // runs in chunks — comparing the whole series with the same cap would mean demanding that
+    // the user change the physics of the task for the sake of its own economics. The gate is per
+    // configuration; about the duration of the series we only warn
     const perConfig = estimateEventCount(net, horizon, replications);
     if (perConfig > SANDBOX_EVENT_BUDGET) {
       set({ message: `⛔ Кривая невозможна: одна конфигурация даёт ~${Math.round(perConfig)} событий (бюджет ${SANDBOX_EVENT_BUDGET}); снизь λ/horizon/репликации` });
@@ -1556,8 +1556,8 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       message: `Считаю кривую по ${stationId} (${range.length} конфигураций, ~${Math.round(totalEvents / 1000)}k событий)…`,
     });
     try {
-      // связь по ЗНАЧЕНИЮ, а не по порядку итерации (ревью Ф24, L-3): раньше колбэк
-      // игнорировал переданный вариант и отдавал прогоны по счётчику
+      // linked by VALUE, not by iteration order: earlier the callback
+      // ignored the passed variant and returned runs by a counter
       const byServers = new Map<number, RunResult[]>();
       for (let i = 0; i < range.length; i++) {
         const c = range[i]!;
@@ -1569,8 +1569,8 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
         const cfg = toNetworkCfg(variant);
         const reps: RunResult[] = [];
         for (let r = 0; r < replications; r++) {
-          // тик перед КАЖДОЙ репликацией, как в run() (ревью Ф24, M-8: раньше
-          // блокировка event-loop росла линейно по R — замер 187 мс против 57 мс)
+          // a tick before EVERY replication, as in run() (earlier
+          // the event-loop block grew linearly in R — measured 187 ms against 57 ms)
           await new Promise((resolve) => setTimeout(resolve, 0));
           reps.push(simulate(cfg, { seed, replication: r, warmup, horizon }));
         }
@@ -1581,8 +1581,8 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
         set({ message: '⚠ Сеть изменилась во время расчёта — кривая отброшена.' });
         return;
       }
-      // ревью Ф24 (H-4): цены могли смениться прямо во время расчёта, и кривая
-      // ложилась в стор со СТАРЫМ прайсом при новых числах в панели
+      // the prices could change right during the calculation, and the curve
+      // landed in the store with the OLD price list under new numbers in the panel
       if (fresh.economics !== economics) {
         set({ message: '⚠ Цены изменились во время расчёта — кривая отброшена, запусти заново.' });
         return;
@@ -1591,8 +1591,8 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
         const c = variant.stations.find((s) => s.id === stationId)!.servers;
         return byServers.get(c)!;
       }, warmup);
-      // ревью-2: окно — такой же параметр расчёта, как сеть и цены. Проверка
-      // здесь ловит и будущие пути, которые забудут выставить свой флаг
+      // the window is the same kind of calculation parameter as the network and the prices. The check
+      // here also catches future paths that forget to set their own flag
       if (fresh.warmup !== warmup || fresh.horizon !== horizon
         || fresh.seed !== seed || fresh.replications !== replications) {
         set({ message: '⚠ Окно прогона изменилось во время расчёта — кривая отброшена, запусти заново.' });
@@ -1619,18 +1619,18 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   setSeed: (n) => {
     if (!Number.isFinite(n)) return;
     /**
-     * 🔴 РЕВЬЮ-3 (MED): ГАРД БЫЛ ПРИШИТ К ОДНОМУ ПАРАМЕТРУ. Окно защитили, а
-     * сид и репликации — нет: `buildCurve` → `setSeed(7)` обнуляет кривую, и
-     * концом расчёта она ВОСКРЕСАЕТ в стор, посчитанная на сиде 42. Тот же
-     * дефект, что чинили для окна, — просто другой конъюнкт.
+     * 🔴 THE GUARD WAS TIED TO ONE PARAMETER. The window was protected, while
+     * the seed and the replications were not: `buildCurve` → `setSeed(7)` nulls the curve, and
+     * at the end of the calculation it is RESURRECTED in the store, computed on seed 42. The same
+     * defect that was fixed for the window — just another conjunct.
      */
     const busy = get();
     if (busy.running || busy.curveRunning || busy.decisionRunning) {
       set({ message: '⏳ Идёт расчёт — сид менять нельзя: результат будет про другой прогон.' });
       return;
     }
-    // В3 (ревью L2): результат обнулён — «✅ Прогон готов» не должен оставаться на экране
-    // В3 (ревью): сказать, когда снято ХОТЬ что-то — прогон, кривая или решение
+    // the result is nulled — the "run ready" status must not stay on screen
+    // say so when ANYTHING was dropped — the run, the curve or the decision
     set({ seed: Math.trunc(n), result: null, frame: null, curve: null, decision: null, ...(hadResults(get()) ? { message: `Сид изменён — сняты: ${heldResults(get()).join(', ')}. Нажми ▶ Прогон схемы.` } : {}) });
   },
   setAutoPrecision: (on) => {
@@ -1645,63 +1645,63 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       set({ message: '⏳ Идёт расчёт — число репликаций менять нельзя: результат будет про другой прогон.' });
       return;
     }
-    // ревью 87ba3fb №2: потолок — как у добора (200): иначе прогон с добором по шапке не повторить
+    // the cap is the same as for the top-up (200): otherwise a run with a top-up cannot be repeated from the header
     const replications = Math.max(1, Math.min(PRECISION_MAX_REPS, Math.trunc(n)));
-    // ревью 87ba3fb №1: то же число, что уже стоит, — не выбор, добор не выключаем
+    // the same number that is already set is not a choice — the top-up is not switched off
     if (replications === busyR.replications) return;
-    // R входит в бюджет событий → issues пересчитываем; origin.modified НЕ трогаем
-    // (R — параметр прогона, не правка сети)
+    // R is part of the event budget → issues are recomputed; origin.modified is NOT touched
+    // (R is a run parameter, not a network edit)
     set({
       replications,
-      // калькулятор 12.11: явно заданное R — осознанный выбор (поле эксперта, `--R` в CLI): добор точности выключен;
-      // «↺ Сброс» возвращает его
+      // an explicitly set R is a conscious choice (the expert field, `--R` in the CLI): the precision top-up is switched off;
+      // "↺ Reset" brings it back
       autoPrecision: false,
-      // В3 (ревью L2): прежний прогон снят — сказать об этом, а не оставлять «✅ Прогон готов»
+      // the previous run is dropped — say so instead of leaving the "run ready" status
       ...(hadResults(get()) ? { message: `Число репликаций изменено — сняты: ${heldResults(get()).join(', ')}. Нажми ▶ Прогон схемы.` } : {}),
       result: null,
       frame: null,
-      curve: null, // кривая считалась на другом R
-      decision: null, // и артефакт тоже: R входит в оценку шума прогона
+      curve: null, // the curve was computed at another R
+      decision: null, // and the artifact too: R is part of the estimate of run noise
       issues: validateSandbox(get().net, { horizon: get().horizon, replications, eventBudget: runBudget(replications) }),
     });
   },
 
   /**
-   * ОКНО ПРОГОНА — прогрев и горизонт ОДНИМ действием (долг Ф51-Б2).
+   * THE RUN WINDOW — warm-up and horizon in ONE action.
    *
-   * 🔴 Зачем сеттер вообще: диагностика выхода на режим меряет, что при ρ=0.95
-   * дефолтного прогрева 1000 не хватает и нужно ~2850 (2.9×), — и до сих пор
-   * применить это было НЕЧЕМ: прогрев жил константой, сеттера не существовало.
-   * Диагноз, который нельзя исполнить, по правилу проекта не существует.
+   * 🔴 Why a setter at all: the steady-state diagnosis measures that at ρ=0.95
+   * the default warm-up of 1000 is not enough and ~2850 (2.9×) is needed — and until now
+   * there was NOTHING to apply this with: the warm-up lived as a constant, there was no setter.
+   * A diagnosis that cannot be acted on does not exist by the project's rule.
    *
-   * ⚠ Почему одним сеттером, а не двумя. Наблюдение идёт на окне
-   * `horizon − warmup`: подняв один прогрев, человек молча УКОРАЧИВАЕТ окно и
-   * платит за честный старт потерей точности — ровно тем, ради чего Б2 и
-   * делался. Поэтому оба числа задаются вместе, а вызывающий явно решает,
-   * сохранить ли окно (кнопка панели говорит это словами на себе).
+   * ⚠ Why one setter and not two. Observation runs on the window
+   * `horizon − warmup`: by raising the warm-up alone a person silently SHORTENS the window and
+   * pays for an honest start with a loss of precision — exactly what the setter was
+   * made to avoid. So both numbers are set together, and the caller explicitly decides
+   * whether to keep the window (the panel button says so in words on itself).
    *
-   * Кламп физический: окно обязано остаться положительным, иначе прогон
-   * посчитает ноль наблюдений и выдаст пустые метрики как результат.
+   * The clamp is physical: the window must stay positive, otherwise the run
+   * will count zero observations and present empty metrics as a result.
    */
   setRunWindow: (warmupRaw, horizonRaw) => {
     if (!Number.isFinite(warmupRaw) || !Number.isFinite(horizonRaw)) return;
     /**
-     * 🔴 РЕВЬЮ (HIGH-3): ГОНКА С ЧАНКОВАННЫМ ПРОГОНОМ. `run()` идёт репликациями
-     * через макротик, и окно можно было сменить ПОСРЕДИ него. Замер: стор
-     * 3000/10000, шапка результата 1000/8000, а на экране «✅ Прогон готов» —
-     * `result: null`, поставленный этим сеттером, ВОСКРЕСАЛ концом прогона, и
-     * предупреждение «Запусти ▶ заново» затирала зелёная галочка.
+     * 🔴 A RACE WITH THE CHUNKED RUN. `run()` goes by replications
+     * through a macrotask, and the window could be changed IN THE MIDDLE of it. Measured: the store
+     * 3000/10000, the result header 1000/8000, and the "run ready" status on screen —
+     * `result: null`, set by this setter, was RESURRECTED by the end of the run, and
+     * the "start ▶ again" warning was overwritten by the green tick.
      *
-     * Пересчитать, как с порогом SLO, здесь НЕЛЬЗЯ: от окна зависит сама физика
-     * (что считать разгоном и сколько наблюдать), а не доли поверх готовой
-     * выборки. Поэтому — честный отказ: окно меняют между прогонами.
+     * Recomputing, as with the SLO threshold, is NOT POSSIBLE here: the physics itself depends on the window
+     * (what counts as warm-up and how long to observe), not shares on top of a ready
+     * sample. So — an honest refusal: the window is changed between runs.
      */
     /**
-     * 🔴 РЕВЬЮ-2 (BLOCKER): ГАРД БЫЛ ПРИШИТ К ОДНОМУ ВЫЗЫВАЮЩЕМУ. Он смотрел
-     * только на `running`, а долгих операций три: `buildCurve` ставит
-     * `curveRunning`, `buildDecisionArtifact` — `decisionRunning`. Замер: окно
-     * менялось прямо во время кривой, и обнулённая было `curve` ВОСКРЕСАЛА
-     * концом расчёта — ровно то, против чего гард и написан.
+     * 🔴 THE GUARD WAS TIED TO ONE CALLER. It looked
+     * only at `running`, while there are three long operations: `buildCurve` sets
+     * `curveRunning`, `buildDecisionArtifact` — `decisionRunning`. Measured: the window
+     * was changed right during the curve, and the just-nulled `curve` was RESURRECTED
+     * by the end of the calculation — exactly what the guard was written against.
      */
     const st = get();
     if (st.running || st.curveRunning || st.decisionRunning) {
@@ -1711,17 +1711,17 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const warmup = Math.max(0, Math.trunc(warmupRaw));
     const horizon = Math.max(warmup + MIN_OBSERVED_WINDOW, Math.trunc(horizonRaw));
     const clamped = horizon !== Math.trunc(horizonRaw);
-    const held = heldResults(get()); // ревью-4: назвать, что снимет смена окна
+    const held = heldResults(get()); // name what a window change will drop
     set({
       warmup,
       horizon,
-      // всё, что посчитано на ДРУГОМ окне, обязано умереть: и запись, и кривая,
-      // и артефакт решения — иначе на экране числа двух разных прогонов
+      // everything computed on ANOTHER window must die: the recording, the curve
+      // and the decision artifact — otherwise the screen shows numbers of two different runs
       result: null,
       frame: null,
       curve: null,
       decision: null,
-      // горизонт входит в бюджет событий — как и в setReplications
+      // the horizon is part of the event budget — as in setReplications
       issues: validateSandbox(get().net, { horizon, replications: get().replications, eventBudget: runBudget(get().replications) }),
       message: clamped
         ? `Окно: прогрев ${warmup}, горизонт поднят до ${horizon} — наблюдать нужно хотя бы ${MIN_OBSERVED_WINDOW} единиц времени.`
@@ -1732,21 +1732,21 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   setSource: (patch) => {
     if (netEditBlocked()) { set({ message: DIAGNOSIS_LOCK_MESSAGE }); return; }
     if (get().challenge !== null) {
-      // Ф20: при активном челлендже источник залочен (demand фиксирован)
+      // under an active challenge the source is locked (demand is fixed)
       set({ message: `🔒 λ/cv источника залочены челленджем «${get().challenge!.title}» — «✕ выйти», чтобы разлочить.` });
       return;
     }
     const net = get().net;
     const source = { ...net.source, ...patch };
-    // `profile: undefined` в патче с КЛЮЧОМ означает «убрать профиль», а не
-    // «оставить как было»: спред такое не различает, поэтому поле удаляется явно
+    // `profile: undefined` in a patch WITH THE KEY means "remove the profile", not
+    // "leave as is": a spread does not distinguish these, so the field is deleted explicitly
     if ('profile' in patch && patch.profile === undefined) delete source.profile;
-    // Ф50-Б1: то же для терпения — «убрать» значит «ждёт сколько угодно», и это
-    // должно отличаться от «оставить как было» (иначе поле не выключить)
-    if ('patienceMean' in patch && patch.patienceMean === undefined) { delete source.patienceMean; delete source.patienceShape; delete source.patienceCv; } // U3-П13 (Б-867): форма без среднего — ошибка проверки
-    // калькулятор 11.11: форма «по умолчанию» = поля нет (сеть без выбора идёт прежним путём бит-в-бит)
+    // the same for patience — "remove" means "waits as long as needed", and that
+    // must differ from "leave as is" (otherwise the field cannot be switched off)
+    if ('patienceMean' in patch && patch.patienceMean === undefined) { delete source.patienceMean; delete source.patienceShape; delete source.patienceCv; } // a shape without a mean is a validation error
+    // the "default" shape = no field (a network without a choice takes the previous path bit for bit)
     if ('shape' in patch && patch.shape === undefined) delete source.shape;
-    // честность 07.11: вписал своё число — «не задано» снимается
+    // typed in your own number — "not set" is cleared
     const typed = (['lambda', 'cv'] as const).filter((f) => f in patch && patch[f] !== net.source[f]).map((f) => `source.${f}`);
     set(withNet(dropGaps({ ...net, source, stations: net.stations }, typed), get()));
   },
@@ -1757,21 +1757,21 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const stations = net.stations.map((s) => {
       if (s.id !== id) return s;
       const nx = { ...s, ...patch };
-      // inputCap: undefined в patch с ключом = «стереть» (∞)
+      // inputCap: undefined in a patch with the key = "erase" (∞)
       if ('inputCap' in patch && patch.inputCap === undefined) delete nx.inputCap;
-      // Ф50-Б2: то же для расписания смен — «убрать» значит «круглосуточно»
+      // the same for the shift schedule — "remove" means "round the clock"
       if ('staffing' in patch && patch.staffing === undefined) delete nx.staffing;
-      // П3: режим раздачи — «убрать» значит «любой свободный»
+      // the dispatch mode — "remove" means "any free one"
       if ('dispatch' in patch && patch.dispatch === undefined) delete nx.dispatch;
-      // В8: «убрать согласование»
+      // "remove the approval"
       if ('approval' in patch && patch.approval === undefined) delete nx.approval;
-      // В7: «убрать планёрку»
+      // "remove the stand-up meeting"
       if ('meeting' in patch && patch.meeting === undefined) delete nx.meeting;
-      // калькулятор 11.11: форма «по умолчанию» = поля нет
+      // the "default" shape = no field
       if ('shape' in patch && patch.shape === undefined) delete nx.shape;
       return nx;
     });
-    // честность 07.11: вписал своё число — «не задано» снимается
+    // typed in your own number — "not set" is cleared
     const old = net.stations.find((s) => s.id === id);
     const typed = STATION_FIELDS.filter((f) => f in patch && old !== undefined && patch[f] !== old[f]).map((f) => `${id}.${f}`);
     set(withNet(dropGaps({ ...net, stations }, typed), get()));
@@ -1792,7 +1792,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   setNetExtras: (patch) => {
     if (netEditBlocked()) { set({ message: DIAGNOSIS_LOCK_MESSAGE }); return; }
     const nx: SandboxNet = { ...get().net };
-    // П3: цели калибровки, цены находок, рычаги, цель оптимизации — undefined с ключом = «убрать»
+    // calibration targets, finding prices, levers, the optimisation goal — undefined with the key = "remove"
     for (const k of ['calibration', 'costs', 'levers', 'optimize'] as const) {
       if (!(k in patch)) continue;
       if (patch[k] === undefined) delete nx[k]; else (nx as unknown as Record<string, unknown>)[k] = patch[k];
@@ -1803,8 +1803,8 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   setLabel: (id, label) => {
     const net = get().net;
     const stations = net.stations.map((s) => (s.id === id ? { ...s, label } : s));
-    // label не влияет ни на валидацию, ни на числа — result сохраняем
-    // ревью 4ab9b64: строка «не на замере» называет шаги по имени — пересчитать
+    // a label affects neither validation nor numbers — result is kept
+    // the "not on a measurement" row names steps by name — recompute it
     const next = { ...net, stations };
     const d = get().decision;
     set({ net: next, ...(d !== null ? { decision: { ...d, marksNote: marksNote(next), confidenceNote: confidenceNote(next) } } : {}) });
@@ -1814,7 +1814,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
 
   setBusiness: (id, patch) => {
     try {
-      // тексты не меняют физику → мимо withNet: прогон, кривая и вердикт живы
+      // texts do not change the physics → bypassing withNet: the run, the curve and the verdict stay alive
       set({ net: setBusinessInfo(get().net, id, patch), message: '' });
     } catch (e) {
       set({ message: `⛔ ${e instanceof Error ? e.message : String(e)}` });
@@ -1823,10 +1823,10 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
 
   setDepartment: (id, name) => {
     try {
-      // отдел не меняет физику → мимо withNet (как setBusiness): прогон, кривая и вердикт живы
-      // Б-281: но в историю ↶/↷ и «сцена изменена» — через withOrgNet; в СТОП-фазе разрешён (П10, косметика)
-      // Б-300 (владелец 24.11): в СТОП-фазе — только заведённый отдел (или снять): новое имя завело бы отдел, а
-      // состав отделов в СТОП заперт (orgAddDepartment)
+      // a department does not change the physics → bypassing withNet (like setBusiness): the run, the curve and the verdict stay alive
+      // but it goes into the ↶/↷ history and "scene changed" — through withOrgNet; allowed in the STOP phase (cosmetic)
+      // in the STOP phase — only an existing department (or clear it): a new name would create a department, and
+      // the set of departments is locked in STOP (orgAddDepartment)
       if (netEditBlocked() && name.trim() !== '' && findDepartment(get().net, name) === undefined) {
         set({ message: `${DIAGNOSIS_LOCK_MESSAGE} Отдел шага сейчас — только из заведённых: «${name.trim()}» нет.` });
         return;
@@ -1838,10 +1838,10 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   },
 
   setQueueUntilShift: (id, why) => {
-    // Б-412: в СТОП-фазе — нет: «принятое допущение» меняет смысл находки L004, а находки сейчас и разбирают
+    // not in the STOP phase: an "accepted assumption" changes the meaning of finding L004, and findings are what is being analysed now
     if (netEditBlocked()) { set({ message: DIAGNOSIS_LOCK_MESSAGE }); return; }
     const t = why.trim();
-    // та же граница, что у разбора файла (importSandbox): непустая строка до 300 символов
+    // the same bound as in file parsing (importSandbox): a non-empty string of up to 300 characters
     if (t.length > QUEUE_UNTIL_SHIFT_MAX) {
       set({ message: `⛔ Допущение не принято: ${t.length} символов — нужно до ${QUEUE_UNTIL_SHIFT_MAX} (почему очередь до смены — норма).` });
       return;
@@ -1853,14 +1853,14 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       const { queueUntilShift: _q, ...rest } = s;
       return t === '' ? rest : { ...rest, queueUntilShift: t };
     });
-    // не физика → мимо withNet (как отдел шага): прогон жив; в историю ↶/↷ и «сцена изменена» — через withOrgNet
+    // not physics → bypassing withNet (like a step's department): the run stays alive; into the ↶/↷ history and "scene changed" — through withOrgNet
     set(withOrgNet({ ...net, stations }, get()));
   },
 
   orgRenameDepartment: (id, title) => {
     try {
-      // Б-281: подпись отдела — как имя шага (setLabel): косметика, мимо истории (↶/↷ её не откатывают —
-      // keepDescriptions), сцену не меняет; правится по букве — история на каждую букву была бы мусором
+      // a department label is like a step name (setLabel): cosmetic, bypassing history (↶/↷ do not roll it back —
+      // keepDescriptions), does not change the scene; it is edited letter by letter — a history entry per letter would be garbage
       set({ net: updateDepartment(get().net, id, { title }), message: '' });
     } catch (e) {
       set({ message: `⛔ ${e instanceof Error ? e.message : String(e)}` });
@@ -1887,8 +1887,8 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   },
 
   orgSetPersonDepartment: (personId, depId) => {
-    // Б-326 (владелец 24.11): в СТОП-фазе — как у шага (Б-300): выбрать заведённый отдел или снять можно, нового —
-    // нет (состав отделов в СТОП заперт, orgAddDepartment)
+    // in the STOP phase — as for a step: choosing an existing department or clearing it is allowed, a new one is
+    // not (the set of departments is locked in STOP, orgAddDepartment)
     if (netEditBlocked() && depId !== undefined && !(get().net.departments ?? []).some((d) => d.id === depId)) {
       set({ message: `${DIAGNOSIS_LOCK_MESSAGE} Отдел человека сейчас — только из заведённых: «${depId}» нет.` });
       return;
@@ -1911,8 +1911,8 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
 
   setParamMark: (path, mark) => {
     try {
-      // метка не меняет физику → мимо withNet (как setBusiness): прогон, кривая и вердикт живы
-      // ревью 4ab9b64: …но строка «не на замере» в карточке решения — про метки, её пересчитать
+      // a mark does not change the physics → bypassing withNet (like setBusiness): the run, the curve and the verdict stay alive
+      // …but the "not on a measurement" row in the decision card is about marks, so recompute it
       const net = setMark(get().net, path, mark);
       const d = get().decision;
       set({ net, message: '', ...(d !== null ? { decision: { ...d, marksNote: marksNote(net), confidenceNote: confidenceNote(net) } } : {}) });
@@ -1938,7 +1938,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   addClaim: (input) => {
     try {
       if (netEditBlocked()) throw new Error(DIAGNOSIS_LOCK_MESSAGE);
-      // утверждение — запись, не физика: прогон и решение живы (в модель число идёт только принятием)
+      // a claim is a record, not physics: the run and the decision stay alive (a number gets into the model only by acceptance)
       set({ net: addClaimTo(get().net, input), message: '' });
       return null;
     } catch (e) {
@@ -1951,10 +1951,10 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   takeClaimRange: (path) => {
     try {
       if (netEditBlocked()) throw new Error(DIAGNOSIS_LOCK_MESSAGE);
-      // ревью d8de4bb (L4): метки чисел входа под челленджем — как у ввода числа
+      // marks of entry numbers under a challenge — as for a number entry
       const ch = get().challenge;
       if (ch !== null && path.startsWith('source.')) throw new Error(`λ/cv источника залочены челленджем «${ch.title}» — «✕ выйти», чтобы разлочить`);
-      // вилка — метка числа (описание, не физика): как setParamMark — прогон жив, строки карточки решения пересчитать
+      // a range is a mark of a number (a description, not physics): like setParamMark — the run stays alive, the rows of the decision card are recomputed
       const net = takeClaimRangeIn(get().net, path);
       const d = get().decision;
       set({ net, message: '', ...(d !== null ? { decision: { ...d, marksNote: marksNote(net), confidenceNote: confidenceNote(net) } } : {}) });
@@ -2000,7 +2000,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     if (netEditBlocked()) { set({ message: DIAGNOSIS_LOCK_MESSAGE }); return; }
     const cur = get().net;
     const old = cur.stations.find((s) => s.id === id)?.out[index];
-    // Б2: метка доли ребра, у которого сменилась цель, — о прежнем переходе (снимается, если ребро — её хозяин)
+    // the share mark of an edge whose target changed is about the previous transition (removed if the edge is its owner)
     const net = old !== undefined && patch.to !== undefined && patch.to !== old.to ? dropLeavingMark(cur, id, index) : cur;
     const stations = net.stations.map((s) =>
       s.id === id ? { ...s, out: s.out.map((e, i) => (i === index ? retarget(e, patch) : e)) } : s,
@@ -2023,7 +2023,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const st = net.stations.find((s) => s.id === id);
     if (st === undefined) return;
     let out: SandboxEdge[];
-    // прежние возвраты шага (и самопетля) не ужимаются — остаток делят выходы вперёд
+    // the step's earlier returns (and the self-loop) are not squeezed — the remainder is split among the forward exits
     const keep = new Set(loopEdges(net).filter((e) => e.from === id).map((e) => e.to));
     try { out = withRework(st.out, to, p, keep); } catch (e) { set({ message: `⛔ Возврат: ${e instanceof Error ? e.message : String(e)}` }); return; }
     const stations = net.stations.map((s) => (s.id === id ? { ...s, out } : s));
@@ -2058,7 +2058,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const k = (rest + p) / rest;
     const out = st.out.filter((_, j) => j !== i).map((e) => (keep.has(e.to) ? e : { ...e, prob: e.prob * k }));
     const stations = net.stations.map((s) => (s.id === id ? { ...s, out } : s));
-    // Б2: метка доли снятой самопетли (если петля — её хозяин)
+    // the share mark of the removed self-loop (if the loop is its owner)
     set({ ...withNet({ ...dropLeavingMark(net, id, i), stations }, get()), message: `🔁 Повтор попытки у «${st.label?.trim() || id}» снят — его доля вернулась выходам вперёд.` });
   },
 
@@ -2068,18 +2068,18 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const stations = net.stations.map((s) =>
       s.id === id ? { ...s, out: s.out.filter((_, i) => i !== index) } : s,
     );
-    // Б2: метка доли удалённого ребра не висит (если ребро — её хозяин; метка соседа в ту же цель цела)
+    // the share mark of a deleted edge does not linger (if the edge is its owner; a neighbour's mark to the same target is intact)
     set(withNet({ ...dropLeavingMark(net, id, index), stations }, get()));
   },
 
   addStation: (afterId) => {
     if (netEditBlocked()) { set({ message: DIAGNOSIS_LOCK_MESSAGE }); return; }
-    // ревью 07.11: петли узла (переделка на месте, возврат) остаются у него — те же, что холст рисует дугой
+    // the node's loops (rework in place, a return) stay with it — the same ones the canvas draws as an arc
     const loopTo = afterId === null ? undefined : new Set(loopEdges(get().net).filter((l) => l.from === afterId).map((l) => l.to));
     const note = addStationRetryNote(get().net, afterId, loopTo);
     const raw = addStationPure(get().net, afterId, loopTo);
     const added = raw.stations.find((s) => !get().net.stations.some((p) => p.id === s.id));
-    // честность 07.11: 1/1/1 нового шага — заглушка, а не данные бизнеса
+    // the 1/1/1 of a new step is a placeholder, not business data
     const next = added === undefined ? raw : markGaps(raw, STATION_FIELDS.map((f) => `${added.id}.${f}`));
     set({ ...withNet(next, get()), selectedId: added?.id ?? get().selectedId, ...(note !== null ? { message: `⚠ ${note}.` } : {}) });
   },
@@ -2094,16 +2094,16 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const next = removeStationPure(get().net, id, choice);
     if (next === get().net) return;
     const sel = get().selectedId;
-    // позиция удалённой ноды больше не нужна (id может быть переиспользован freshId)
+    // the position of the deleted node is no longer needed (the id may be reused by freshId)
     const positions = { ...get().positions };
     delete positions[id];
     set({ ...withNet(next, get()), positions, selectedId: sel === id ? next.stations[0]?.id ?? null : sel });
-    // значения слоёв удалённого узла уходят в осиротевшие — сверкой после смены сети (ниже, subscribe)
+    // the layer values of the deleted node become orphaned — by the reconciliation after a network change (below, subscribe)
   },
 
-  /* ── Ф50-Б3: пул людей ──
-     Правки пула идут через withNet: любой из них меняет физику прогона, значит
-     прошлый результат больше не относится к этой сети и обязан быть сброшен. */
+  /* ── the people pool ──
+     Pool edits go through withNet: any of them changes the physics of the run, so
+     the previous result no longer applies to this network and must be reset. */
 
   setStationPooled: (id, pooled) => {
     if (netEditBlocked()) { set({ message: DIAGNOSIS_LOCK_MESSAGE }); return; }
@@ -2113,19 +2113,19 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       const nx = { ...s };
       if (pooled) {
         nx.staffedBy = 'pool';
-        // смены станции при пуле запрещены: они принадлежат человеку
+        // station shifts are forbidden with a pool: they belong to the person
         delete nx.staffing;
       } else {
         delete nx.staffedBy;
-        // У7 (ревью LOW): режим раздачи есть только у станции из пула — иначе висел бы ошибкой без способа убрать
+        // only a pool station has a dispatch mode — otherwise it would hang as an error with no way to remove it
         delete nx.dispatch;
       }
       return nx;
     });
     /**
-     * Переводя станцию на свои приборы, снимаем навыки на неё: иначе остался бы
-     * «мёртвый» навык, который валидация объявит ошибкой, а человек не поймёт,
-     * откуда она взялась — он-то переключал станцию, а не людей.
+     * When a station is moved to its own servers, the skills for it are removed: otherwise
+     * a "dead" skill would remain, which validation declares an error, and the person would not understand
+     * where it came from — they switched the station, not the people.
      */
     const stripped = pooled
       ? net.resources
@@ -2134,16 +2134,16 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
         delete skills[id];
         return { ...r, skills };
       });
-    // человек без единого навыка не может остаться в модели (это ошибка
-    // валидации), поэтому он выбывает — но МОЛЧА выбывать не имеет права
+    // a person without a single skill cannot stay in the model (that is a validation
+    // error), so they drop out — but they must not drop out SILENTLY
     const resources = stripped?.filter((r) => Object.keys(r.skills).length > 0);
     const lost = (stripped ?? []).length - (resources ?? []).length;
     set({
       ...withNet({ ...net, stations, ...(resources ? { resources } : {}) }, get()),
       /**
-       * 🔴 Ревью-Б3 (MEDIUM): вместе с навыком исчезали имя и смена человека, и
-       * об этом не говорилось ни слова. Пропажа данных обязана быть названной —
-       * тогда видно, что откатить её можно кнопкой ↶.
+       * 🔴 Together with the skill the person's name and shift disappeared, and
+       * not a word was said about it. A loss of data must be named —
+       * then it is visible that it can be rolled back with the ↶ button.
        */
       ...(lost > 0
         ? { message: `⚠ «${id}» вернулась на свои приборы; ${lost} чел. без других навыков убрано из пула (↶ вернёт).` }
@@ -2153,17 +2153,17 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
 
   addResource: () => {
     if (netEditBlocked()) { set({ message: DIAGNOSIS_LOCK_MESSAGE }); return; }
-    // Ф4 (R10): монотонный счётчик — удалённый R2 не отдаёт свои значения новому человеку
+    // a monotonic counter — a deleted R2 does not hand its values to a new person
     const net = { ...get().net };
     const pid = freshPersonId(net);
     const pooled = net.stations.filter((s) => s.staffedBy === 'pool').map((s) => s.id);
-    // если пулевых станций ещё нет, первой станции сети включается пул: человек
-    // без единого навыка бесполезен, а молча создать его — значит создать ошибку
+    // if there are no pool stations yet, the pool is turned on for a station of the network: a person
+    // without a single skill is useless, and creating one silently means creating an error
     /**
-     * 🔴 Ревью-Б3 (MEDIUM): пул включался всегда у ПЕРВОЙ станции, а не у
-     * выбранной, и не снимал её смены — «+ человек» на станции с расписанием
-     * сам создавал невалидную модель («смены станции и пул одновременно»),
-     * которую человек не создавал.
+     * 🔴 The pool used to be turned on always for the FIRST station, not
+     * the selected one, and did not remove its shifts — "+ person" on a station with a schedule
+     * created an invalid model by itself ("station shifts and a pool at the same time"),
+     * which the person did not create.
      */
     const seed = get().selectedId ?? net.stations[0]?.id;
     const targets = pooled.length > 0 ? pooled : (seed !== undefined ? [seed] : []);
@@ -2172,7 +2172,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       : net.stations.map((s) => {
         if (s.id !== seed) return s;
         const nx = { ...s, staffedBy: 'pool' as const };
-        delete nx.staffing; // смены при пуле принадлежат человеку
+        delete nx.staffing; // with a pool the shifts belong to the person
         return nx;
       });
     const skills: Record<string, number> = {};
@@ -2185,12 +2185,12 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     if (netEditBlocked()) { set({ message: DIAGNOSIS_LOCK_MESSAGE }); return; }
     const net = get().net;
     const resources = (net.resources ?? []).filter((r) => r.id !== id);
-    // В8: человек согласовывал — согласование снимается и это НАЗВАНО (иначе сеть стала бы невалидной сама)
+    // the person was an approver — the approval is removed and this is NAMED (otherwise the network would become invalid by itself)
     const lost = net.stations.filter((s) => s.approval?.by === id);
     const stations = lost.length === 0 ? net.stations
       : net.stations.map((s) => (s.approval?.by === id ? (({ approval: _a, ...rest }) => rest)(s) : s));
     set({
-      // ревью 532ba06 (H1): метка ставки удалённого человека — мусор
+      // the rate mark of a deleted person is garbage
       ...withNet(dropMarksOf({ ...net, resources, stations }, `person.${id}.`), get()),
       ...(lost.length > 0 ? { message: `Снято согласование после: ${lost.map((s) => `«${s.label?.trim() || s.id}»`).join(', ')} — согласующего больше нет.` } : {}),
     });
@@ -2210,7 +2210,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   },
 
   setRate: (kind, id, rate) => {
-    // ставка меняет денежный вывод — на время диагноза заперта, как правка сети
+    // a rate changes the money conclusion — locked for the duration of a diagnosis, like a network edit
     if (netEditBlocked()) { set({ message: DIAGNOSIS_LOCK_MESSAGE }); return DIAGNOSIS_LOCK_MESSAGE; }
     if (rate !== undefined && !(Number.isFinite(rate) && rate >= 0)) {
       const why = 'ставка — число ≥ 0 (пусто — учебная цена прибора)';
@@ -2226,7 +2226,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const next = kind === 'station'
       ? { ...net, stations: net.stations.map(put) }
       : { ...net, resources: (net.resources ?? []).map(put) };
-    // ставка — деньги, не физика: прогон валиден (как цены), кривая затрат и решение — нет; сцена — изменена
+    // a rate is money, not physics: the run is valid (like prices), the cost curve and the decision are not; the scene is changed
     const origin = get().origin;
     set({ net: next, curve: null, decision: null, message: '', ...(origin !== null ? { origin: { ...origin, modified: true } } : {}) });
     return null;
@@ -2234,7 +2234,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
 
   setResourceLabel: (resourceId, label) => {
     const net = get().net;
-    // как и у станции, имя — косметика: результат прогона остаётся валидным
+    // as with a station, a name is cosmetic: the run result stays valid
     const resources = (net.resources ?? []).map((r) => (r.id === resourceId ? { ...r, label } : r));
     set({ net: { ...net, resources } });
   },
@@ -2262,7 +2262,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       if ('concurrency' in patch) {
         if (patch.concurrency === undefined || patch.concurrency === 1) delete nx.concurrency;
         else nx.concurrency = patch.concurrency;
-        // одно дело в руках — переключаться не с чего, цена теряет смысл
+        // one item in hand — nothing to switch from, the price loses its meaning
         if ((nx.concurrency ?? 1) === 1) delete nx.switchCost;
       }
       if ('switchCost' in patch) {
@@ -2279,20 +2279,20 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const net = get().net;
     const cur = net.source.classes ?? [];
     /**
-     * Первый вызов создаёт СРАЗУ ДВА класса: один класс — это отсутствие
-     * классов, и человек, нажавший кнопку, получил бы модель, которая ничего не
-     * меняет, но выглядит настроенной. Приоритеты обязаны различаться, поэтому
-     * второй получает следующий номер.
+     * The first call creates TWO classes AT ONCE: one class is the absence of
+     * classes, and a person who pressed the button would get a model that changes
+     * nothing but looks configured. Priorities must differ, so
+     * the second gets the next number.
      */
     const add: SandboxClass[] = cur.length === 0
       ? [{ id: 'важный', share: 0.3, priority: 1 }, { id: 'обычный', share: 0.7, priority: 2 }]
       : [{ id: `класс ${cur.length + 1}`, share: 0.2, priority: Math.max(...cur.map((c) => c.priority)) + 1 }];
     /*
-     * 🔴 Ф54-cls (найдено независимым ревью): новому классу не открыто ни одно
-     * ограниченное ребро, и сеть сразу становится невалидной — кнопка «Прогон»
-     * гаснет, а чинить надо каждое ребро руками. Инструмент не имеет права
-     * ломать модель сам: новый тип получает доступ ко всем рёбрам, у которых
-     * список задан явно. Сузить — решение человека, и оно видно словами.
+     * 🔴 A new class is not admitted to any
+     * restricted edge, and the network at once becomes invalid — the run button
+     * goes dark, and every edge has to be fixed by hand. The tool has no right
+     * to break the model itself: the new type gets access to all edges whose
+     * list is set explicitly. Narrowing is the person's decision, and it is visible in words.
      */
     const opened = mapNetEdges(net, (e) =>
       e.classes === undefined ? e : { ...e, classes: [...e.classes, ...add.map((c) => c.id)] });
@@ -2303,20 +2303,20 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     if (netEditBlocked()) { set({ message: DIAGNOSIS_LOCK_MESSAGE }); return; }
     const net = get().net;
     const rest = (net.source.classes ?? []).filter((c) => c.id !== id);
-    // один класс — это то же самое, что классов нет: убираем поле целиком,
-    // иначе модель осталась бы «настроенной» без единого следствия
+    // one class is the same as no classes: the field is removed entirely,
+    // otherwise the model would stay "configured" without a single consequence
     const source = { ...net.source };
     if (rest.length <= 1) delete source.classes;
     else source.classes = rest;
     /*
-     * 🔴 Ф54-cls (найдено независимым ревью): рёбра продолжали ссылаться на
-     * удалённый класс, и сеть становилась невалидной («класса «срочный» у
-     * источника нет»). Прецедент рядом: `removeStation` чистит правила и навыки
-     * ровно затем, чтобы инструмент не ломал модель сам.
+     * 🔴 Edges kept referring to
+     * the deleted class, and the network became invalid (the source no longer has
+     * that class). The precedent nearby: `removeStation` cleans rules and skills
+     * exactly so that the tool does not break the model itself.
      *
-     * Ребро, потерявшее последний свой класс, становится ОБЩИМ, а не мёртвым:
-     * «ребро, которым не идёт никто» — это ошибка, и создавать её удалением
-     * класса нельзя.
+     * An edge that lost its last class becomes SHARED, not dead:
+     * "an edge nobody travels" is an error, and creating it by deleting
+     * a class is not allowed.
      */
     const alive = new Set((source.classes ?? []).map((c) => c.id));
     const cleaned = mapNetEdges(net, (e) => {
@@ -2328,9 +2328,9 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       }
       return { ...e, classes: kept };
     });
-    // ревью 532ba06 (H1): метки удалённого типа — мусор, и опасный: addClass выдаёт тот же id («обычный»), и новый
-    // тип молча наследовал чужой «замер»
-    // при одном оставшемся типе поле классов снимается целиком — тогда мусор и метки ОСТАВШЕГОСЯ: чистим всех ушедших
+    // marks of a deleted type are garbage, and dangerous garbage: addClass issues the same id, and the new
+    // type silently inherited someone else's "measurement" mark
+    // with one remaining type the class field is removed entirely — then the marks of the REMAINING one are garbage too: clean all that left
     const gone = (net.source.classes ?? []).map((c) => c.id).filter((c) => !alive.has(c));
     set(withNet(gone.reduce((n, c) => dropMarksOf(n, `class.${c}.`), { ...cleaned, source } as SandboxNet), get()));
   },
@@ -2346,10 +2346,10 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       return nx;
     });
     /*
-     * Ф54-cls: переименовывать класс `updateClass` не умеет по типу
-     * (`Partial<Omit<SandboxClass, 'id'>>`), поэтому рёбра трогать не нужно —
-     * ссылка по id остаётся валидной. Если id когда-нибудь станет изменяемым,
-     * маршруты придётся переписывать здесь же, иначе они укажут в пустоту.
+     * `updateClass` cannot rename a class by its type
+     * (`Partial<Omit<SandboxClass, 'id'>>`), so edges need not be touched —
+     * a reference by id stays valid. If the id ever becomes mutable,
+     * routes will have to be rewritten right here, otherwise they will point nowhere.
      */
     set(withNet({ ...net, source: { ...net.source, classes } }, get()));
   },
@@ -2360,8 +2360,8 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const used = new Set((net.rules ?? []).map((r) => r.id));
     let n = used.size + 1;
     while (used.has(`R${n}`)) n++;
-    // по умолчанию следим за узким местом — станцией с самой длинной очередью по
-    // аналитике; если её нет, за последней. Пороги 8/4 дают заметный гистерезис
+    // by default we watch the bottleneck — the station with the longest queue by
+    // the analytics; if there is none, the last one. Thresholds 8/4 give a noticeable hysteresis
     const target = net.stations[net.stations.length - 1]?.id;
     const rule: SandboxRule = {
       id: `R${n}`,
@@ -2381,7 +2381,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   updateRule: (id, patch) => {
     if (netEditBlocked()) { set({ message: DIAGNOSIS_LOCK_MESSAGE }); return; }
     const net = get().net;
-    // В4: undefined в правке = снять поле (реакция «+люди» → обратно «придержать вход», задержка → мгновенно)
+    // undefined in the patch = remove the field (reaction "+people" → back to "hold the entry", a delay → instant)
     const drop = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
     const rules = (net.rules ?? []).map((r) => (r.id === id ? drop({ ...r, ...patch }) : r));
     set(withNet({ ...net, rules }, get()));
@@ -2427,9 +2427,9 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   },
 
   setPosition: (id, pos) => {
-    // косметика (как label): мимо withNet — прогон остаётся валидным.
-    // гард (аудит-7): незнакомый id → игнор, ghost-ключи не копим
-    // ('SRC'/'SINK' — легитимные ноды графа, их позиции тоже двигаются)
+    // cosmetic (like label): bypassing withNet — the run stays valid.
+    // a guard: an unknown id → ignored, ghost keys are not accumulated
+    // ('SRC'/'SINK' are legitimate graph nodes, their positions move too)
     const known =
       id === SANDBOX_SRC || id === SANDBOX_SINK || get().net.stations.some((s) => s.id === id);
     if (!known) return;
@@ -2442,17 +2442,17 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const net = taskToSandboxNet(task, config);
     const taskSys = systemIdForTask(task.id);
     set({
-      // система задачи живёт в памяти сессии (сеть задачи строится из условия, на диск не пишется);
-      // значения узлов, которых в пересобранной сети нет, отсекаются
+      // the task's system lives in session memory (the task network is built from the statement and is not written to disk);
+      // values of nodes absent from the rebuilt network are cut off
       systemId: taskSys,
       layerBoundary: true,
       layerValues: keepNetTargets(get().layerValues, taskSys, net),
       ...withNet(net, get()),
       positions: {},
       selectedId: net.stations[0]?.id ?? null,
-      // свежая загрузка: modified=false (перекрывает withNet-овский modified)
+      // a fresh load: modified=false (overrides the modified set by withNet)
       origin: { taskId: task.id, title: task.title, sloP95: task.slo.p95LeadTime, budget: task.budget, modified: false },
-      // загрузка из задачи закрывает активный челлендж (иначе лок источника лжёт)
+      // loading from a task closes the active challenge (otherwise the source lock lies)
       challenge: null,
       challengeResult: null,
       message: `🔗 Загружено из задачи «${task.title}» (servers/buffer — твоё текущее решение). Экспериментируй: журнал не пишется.`,
@@ -2460,9 +2460,9 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   },
 
   /**
-   * Прогон: R репликаций @ops/core.simulate — ЧАНКАМИ по одной репликации на
-   * макротик (аудит-1: синхронный цикл фризил вкладку, running не отрисовывался).
-   * Сидирование бит-в-бит как у replicate: simulate(cfg, {seed, replication: r}).
+   * A run: R replications of @ops/core.simulate — IN CHUNKS of one replication per
+   * macrotask (a synchronous loop froze the tab, running was not rendered).
+   * Seeded bit for bit like replicate: simulate(cfg, {seed, replication: r}).
    */
   run: async () => {
     const { net, seed, replications, warmup, horizon } = get();
@@ -2474,14 +2474,14 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     set({ running: true, message: `Прогон DES (R=${replications}, seed=${seed})…` });
     try {
       const cfg = toNetworkCfg(net);
-      // Ф21: телеметрия включена всегда — цена ×1.00 (замер perf.test), а без рядов
-      // нечего выгружать и не на чем показывать, как рождается затор
+      // telemetry is always on — the cost is ×1.00 (measured by perf.test), and without series
+      // there is nothing to export and nothing to show how congestion is born on
       /**
-       * Ф51-Б5: разрезы ряда просим ТОЛЬКО когда в сети есть, на что резать —
-       * движок на лишний флаг отвечает исключением (jidoka), и просить их
-       * «на всякий случай» значило бы уронить прогон обычной сети.
-       * Ф5а: и только пока ряд влезает в потолок ядра — иначе план урезает
-       * разрезы/точки и прогон называет это (validateSandbox — предупреждение).
+       * Series breakdowns are requested ONLY when the network has something to break down by —
+       * the engine answers an extra flag with an exception (jidoka), and requesting them
+       * "just in case" would mean crashing the run of an ordinary network.
+       * And only while the series fits the kernel cap — otherwise the plan trims
+       * breakdowns/points and the run says so (validateSandbox — a warning).
        */
       const plan = sandboxTelemetryPlan(net);
       if ('error' in plan) throw new Error(plan.error);
@@ -2490,24 +2490,24 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       const cutByResource = plan.byResource && usesPool(cfg);
       const telemetry = {
         bucket,
-        // У3: причины ожидания — только учёт (физика и прежние метрики бит-в-бит, замок ядра wait-cause.test.ts)
+        // wait causes — accounting only (the physics and the earlier metrics are bit for bit, the kernel lock wait-cause.test.ts)
         waitCause: true as const,
-        // У5: время прохода по классам — только учёт (замок ядра lead-by-class.test.ts)
+        // lead time by class — accounting only (the kernel lock lead-by-class.test.ts)
         leadByClass: true as const,
         ...(cutByClass ? { byClass: true as const } : {}),
         ...(cutByResource ? { byResource: true as const } : {}),
       };
       /**
-       * Ф51-Б1: наблюдение за распределением включено ВСЕГДА. Физику оно не
-       * трогает (замок ядра `lead-dist.test.ts`: leadTimes поэлементно те же,
-       * резервуар берёт свой поток ГСЧ), а без него панель снова показывала бы
-       * два числа и прятала вторую горку. Порог SLO — единственная часть
-       * настройки, которую задаёт человек.
+       * Observation of the distribution is ALWAYS on. It does not touch
+       * the physics (the kernel lock `lead-dist.test.ts`: leadTimes are element-wise the same,
+       * the reservoir takes its own RNG stream), and without it the panel would again show
+       * two numbers and hide the second peak. The SLO threshold is the only part of
+       * the setting a person sets.
        */
       const порогНаСтарте = get().sloThreshold;
       const cfgНаСтарте = distCfgFor(порогНаСтарте);
-      // Ф5а: реплики независимы (свой поток ГСЧ по номеру) — считаются параллельно в воркерах,
-      // числа те же, порядок тот же; без Worker (тесты) — по одной с макротиком, как было
+      // replications are independent (their own RNG stream by number) — they are computed in parallel in workers,
+      // the numbers are the same, the order is the same; without Worker (tests) — one at a time with a macrotask, as before
       const exec = repExecutor();
       const runs = Array.from({ length: replications }, (_, r) => ({
         seed, replication: r, warmup, horizon, telemetry, distribution: cfgНаСтарте,
@@ -2518,9 +2518,9 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
         set({ message: `Прогон DES: ${d}/${t} реплик (seed=${seed})…${cutNote}` });
       });
       /**
-       * Калькулятор 12.11 («стабильно и безальтернативно»): главные числа не должны зависеть от сида. Добираем
-       * повторы с ПРОДОЛЖЕНИЕМ номеров (тот же сид → те же повторы → повтор по шапке тот же), пока самая неточная
-       * величина «Сводки» не уложится в ±1% — до потолка повторов и событий. Не дотянули — сказано в итоге.
+       * The main numbers must not depend on the seed. Replications are topped up
+       * with CONTINUED numbering (the same seed → the same replications → a repeat from the header is the same) until the least precise
+       * quantity of the "Summary" fits within ±1% — up to the cap on replications and events. Not reached — the outcome says so.
        */
       let precision: RunPrecision | undefined;
       if (get().autoPrecision) {
@@ -2546,36 +2546,36 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       }
       const repCount = reps.length;
       if (get().net !== net) {
-        // сеть правили во время чанкованного прогона — результат про СТАРУЮ сеть
+        // the network was edited during the chunked run — the result is about the OLD network
         set({ message: '⚠ Сеть изменилась во время прогона — результат отброшен, запусти ▶ заново.' });
         return;
       }
       /**
-       * 🔴 РЕВЬЮ (LOW-7): ГОНКА ПОРОГА. Прогон чанкованный, между репликациями
-       * стоит макротик — и человек успевает изменить порог SLO прямо во время
-       * прогона. `setSloThreshold` при этом правит СТАРЫЙ `result` (нового ещё
-       * нет), а сюда мы приходили с `cfg`, снятым ДО цикла: в стор ложился
-       * результат со СТАРЫМ порогом при новом `sloThreshold`.
+       * 🔴 A THRESHOLD RACE. The run is chunked, there is a macrotask between
+       * replications — and a person has time to change the SLO threshold right during
+       * the run. `setSloThreshold` then edits the OLD `result` (there is no new one
+       * yet), while we used to arrive here with the `cfg` taken BEFORE the loop: the store received
+       * a result with the OLD threshold under a new `sloThreshold`.
        *
-       * Экран деградировал честно (`sloVerdict` не находил порога и печатал
-       * «Порог изменился…»), а вот ВЫГРУЗКА молча уносила старый порог в
-       * `meta.distribution` и в `slo.csv` — то есть «шапка врёт», ровно тот
-       * дефект, против которого написан `metaCsv`.
+       * The screen degraded honestly (`sloVerdict` did not find the threshold and printed
+       * a "threshold changed" note), but the EXPORT silently carried the old threshold into
+       * `meta.distribution` and into `slo.csv` — i.e. "the header lies", exactly the
+       * defect `metaCsv` was written against.
        *
-       * Пересчёт ДЁШЕВ и физику не трогает: от порога зависят только доли
-       * (`repsWithLeadDist`), а форма и выборка ожиданий — нет. Поэтому здесь не
-       * «отбросить результат», как с сетью, а честно досчитать под текущий порог.
+       * The recomputation is CHEAP and does not touch the physics: only the shares depend on the threshold
+       * (`repsWithLeadDist`), while the shape and the sample of waits do not. So here it is not
+       * "discard the result", as with the network, but honestly recompute for the current threshold.
        */
       const порогСейчас = get().sloThreshold;
       const distCfg = порогСейчас === порогНаСтарте ? cfgНаСтарте : distCfgFor(порогСейчас);
       if (порогСейчас !== порогНаСтарте) {
-        // ⚠ именно ЗДЕСЬ, до сборки result: ниже `distCfg` уходит и в leadDist,
-        // и в meta, и в ctx — все три обязаны быть про ОДИН порог
+        // ⚠ exactly HERE, before result is assembled: below `distCfg` goes into leadDist,
+        // into meta and into ctx — all three must be about ONE threshold
         reps.splice(0, reps.length, ...repsWithLeadDist(reps, distCfg));
       }
       const overlay = analyticOverlay(net);
       const serversById: Record<string, number> = {};
-      // В8: в рядах движка есть и скрытые шаги согласования — их мощность из развёрнутой сети
+      // the engine's series also contain the hidden approval steps — their capacity comes from the expanded network
       for (const st of expandHidden(net).stations) serversById[st.id] = st.servers;
       const timeline = buildTimeline(reps[0]!, serversById);
       const perStation: SandboxStationResult[] = net.stations.map((st) => {
@@ -2592,14 +2592,14 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
           blockedShare: mean(ms.map((m) => m.blockedShare)),
           served: mean(ms.map((m) => m.served)),
           /**
-           * Ф50-Б3 (находка ЖИВОГО замера): когда оверлей объявил себя
-           * недоступным (`unavailable`), чисел у него НЕТ. Подставлять ноль —
-           * значит печатать «ρ ан. 0.00 · Wq≈King 0.00» рядом с замером 2.40,
-           * то есть ровно то правдоподобное враньё, против которого написан
-           * сам механизм `unavailable`. Нет данных — это NaN и прочерк.
+           * When the overlay has declared itself
+           * unavailable (`unavailable`), it has NO numbers. Substituting zero
+           * means printing "ρ an. 0.00 · Wq≈King 0.00" next to a measurement of 2.40,
+           * i.e. exactly the plausible lie the `unavailable` mechanism
+           * itself was written against. No data means NaN and a dash.
            */
           rhoAn: overlay.stations[st.id]?.rho ?? NaN,
-          // У3: причины ожидания — среднее долей по репликациям; доля прибывших вне смены — среднее
+          // wait causes — the mean of the shares over replications; the share arrived outside the shift — a mean
           ...(ms.some((m) => m.waitCause !== undefined)
             ? {
               waitCause: {
@@ -2607,7 +2607,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
                 busy: mean(ms.map((m) => m.waitCause?.busy ?? 0)),
                 blocked: mean(ms.map((m) => m.waitCause?.blocked ?? 0)),
                 other: mean(ms.map((m) => m.waitCause?.other ?? 0)),
-                // Б-680: «ждут место/прибор» (шаг с `needs`) — без неё доли не сходились к 1 (кейсы: автосервис −42 %, ресторан −60 %)
+                // "waiting for a place/server" (a step with `needs`) — without it the shares did not sum to 1 (cases: car service −42 %, restaurant −60 %)
                 ...(ms.some((m) => m.waitCause?.asset !== undefined) ? { asset: mean(ms.map((m) => m.waitCause?.asset ?? 0)) } : {}),
               },
               arrivedOffShift: meanDefined(ms.map((m) => m.arrivedOffShift ?? NaN)).value,
@@ -2618,8 +2618,8 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
             ? { serversMean: mean(ms.map((m) => m.serversMean ?? NaN)) }
             : {}),
           ...(ms.some((m) => m.abandoned !== undefined) ? { abandoned: mean(ms.map((m) => m.abandoned ?? 0)) } : {}),
-          // Ф50-Б3: «сколько людей съедала станция» — величина, которая есть
-          // всегда, в отличие от ρ при разделяемом пуле
+          // "how many people the station consumed" — a quantity that always
+          // exists, unlike ρ with a shared pool
           ...(ms.some((m) => m.poolLoad !== undefined) ? { poolLoad: mean(ms.map((m) => m.poolLoad ?? NaN)) } : {}),
           ...(ms.some((m) => m.rhoUndefined !== undefined) ? { rhoUndefined: 'shared-pool' as const } : {}),
           ...(ms[0]?.byClass !== undefined
@@ -2627,14 +2627,14 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
               byClass: ms[0].byClass.map((c0, k) => ({
                 id: c0.id,
                 priority: c0.priority,
-                // среднее по репликациям С ДАННЫМИ + сколько их было (см. meanDefined)
+                // the mean over replications WITH DATA + how many there were (see meanDefined)
                 Wq: meanDefined(ms.map((m) => m.byClass?.[k]?.Wq ?? NaN)).value,
                 WqP95: meanDefined(ms.map((m) => m.byClass?.[k]?.WqP95 ?? NaN)).value,
                 replicationsWithData: meanDefined(ms.map((m) => m.byClass?.[k]?.Wq ?? NaN)).n,
                 replications: ms.length,
                 served: mean(ms.map((m) => m.byClass?.[k]?.served ?? NaN)),
-                // Ф50-Б6: поле условное — есть только при терпении (иначе знаменатель
-                // \«ушли\» на экране был бы нулём там, где уходов не бывает вовсе)
+                // the field is conditional — present only with patience (otherwise the denominator
+                // of those who left would be zero on screen where nobody ever leaves)
                 ...(c0.abandonedCls !== undefined
                   ? { abandonedCls: mean(ms.map((m) => m.byClass?.[k]?.abandonedCls ?? NaN)) }
                   : {}),
@@ -2644,9 +2644,9 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
         };
       });
       /**
-       * Ф50-Б3: итог по ЛЮДЯМ. Порядок — как в пуле, чтобы таблица не прыгала
-       * между прогонами. Плашка «это не рейтинг» рисуется в панели: скорость
-       * здесь смешана с тем, какие станции человеку достались (урок Б0).
+       * The outcome by PEOPLE. The order is as in the pool, so that the table does not jump
+       * between runs. The "this is not a ranking" badge is drawn in the panel: speed
+       * is mixed here with which stations the person got.
        */
       const perResource = (net.resources ?? []).map((r) => {
         const ms = reps.map((rep) => rep.resources?.find((x) => x.id === r.id)).filter((x) => x !== undefined);
@@ -2674,23 +2674,23 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
           })),
         };
       });
-      /** Ф50-Б5: итоги правил, среднее по репликациям. */
+      /** Rule outcomes, mean over replications. */
       const perRule = (net.rules ?? []).map((cfg) => {
         const ms = reps.map((rep) => rep.rules?.find((x) => x.id === cfg.id)).filter((x) => x !== undefined);
         return {
           id: cfg.id,
           fired: mean(ms.map((m) => m!.fired)),
           activeShare: mean(ms.map((m) => m!.activeShare)),
-          // В4: ключи — только у правил, где движок их вернул
+          // the keys exist only for rules where the engine returned them
           ...(cfg.delay !== undefined ? { cancelled: mean(ms.map((m) => m!.cancelled ?? 0)) } : {}),
           ...(cfg.react !== undefined ? { addedTime: mean(ms.map((m) => m!.addedTime ?? 0)) } : {}),
         };
       });
-      /** В8: итоги согласований (скрытые шаги развёртки), среднее по репликациям. */
+      /** Approval outcomes (hidden steps of the expansion), mean over replications. */
       const perApproval = approvalSummaryMean(net, reps);
-      /** В7: итоги планёрок (скрытые партии развёртки), среднее по репликациям. */
+      /** Stand-up meeting outcomes (hidden batches of the expansion), mean over replications. */
       const perMeeting = meetingSummaryMean(net, reps);
-      /** Ф53: итоги дорог, среднее по репликациям. */
+      /** Road outcomes, mean over replications. */
       const perTransit = (net.transits ?? []).map((cfg) => {
         const ms = reps.map((rep) => rep.transits?.find((x) => x.id === cfg.id)).filter((x) => x !== undefined);
         return {
@@ -2712,7 +2712,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
           ...(cfg.capacity !== undefined ? { refusedIn: mean(ms.map((m) => m!.refusedIn ?? NaN)) } : {}),
         };
       });
-      /** Ф50-Б5: удержание запуска — по ИСТОЧНИКУ, очередь общая для правил. */
+      /** The start hold — by SOURCE, the queue is shared by the rules. */
       const perHold = (reps[0]?.hold ?? []).map((h0) => {
         const ms = reps.map((rep) => rep.hold?.find((x) => x.source === h0.source)).filter((x) => x !== undefined);
         return {
@@ -2726,7 +2726,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
         };
       });
       const result: SandboxRunResult = {
-        // заполняется ниже, когда посчитаны наблюдения: тут ещё нечем
+        // filled in below, once the observations are counted: nothing to fill with yet
         scarce: null,
         perStation,
         perRule,
@@ -2738,7 +2738,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
         overlay,
         leadP50: mean(reps.map((r) => r.leadP50)),
         leadP95: mean(reps.map((r) => r.leadP95)),
-        // У5: время прохода по классам — среднее по репликациям (как leadP95 «ср. по репликациям»)
+        // lead time by class — a mean over replications (like leadP95, a mean over replications)
         ...(reps[0]?.leadByClass !== undefined
           ? {
             leadByClass: reps[0].leadByClass.map((c0, k) => ({
@@ -2749,12 +2749,12 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
             })),
           }
           : {}),
-        // У12: деньги на находках — свёртка метрик КАЖДОЙ репликации кодом (не LLM), окно = horizon − warmup
+        // money on findings — a fold of the metrics of EVERY replication done by code (not an LLM), window = horizon − warmup
         ...((): { money?: MoneyReport } => {
           const money = net.costs !== undefined ? moneyOfFindings(net, reps, horizon - warmup) : undefined;
           return money !== undefined ? { money } : {};
         })(),
-        // У9: память пути — среднее по репликациям
+        // path memory — a mean over replications
         ...(reps[0]?.tagged !== undefined
           ? {
             tagged: reps[0].tagged.map((t0, k) => ({
@@ -2766,7 +2766,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
           }
           : {}),
         throughput: mean(reps.map((r) => r.throughput)),
-        dropped: mean(reps.map((r) => r.dropped)), // среднее/реп, как остальные метрики
+        dropped: mean(reps.map((r) => r.dropped)), // mean per replication, like the other metrics
         dlq: mean(reps.map((r) => r.dlqCount)),
         abandoned: mean(reps.map((r) => r.abandoned ?? 0)),
         abandonedShare:
@@ -2788,52 +2788,52 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
         replications: repCount,
         ...(precision !== undefined ? { precision } : {}),
         /*
-         * Ф27: агрегат сборки по репликациям.
+         * The join aggregate over replications.
          *
-         * 🔴 Первая версия обещала в комментарии усреднение «по своим», а делала
-         * иное — и ревью поймало это живым замером. Репликация, не собравшая в
-         * окне НИ ОДНОЙ заявки, отдаёт assemblyMean = 0 и попадала в среднее
-         * наравне с остальными, тогда как время ветвей усреднялось только по
-         * дошедшим. Итог на экране: сборка 2542 против медленнейшей ветви 2689,
-         * то есть панель ставила своё число ВНЕ собственной рамки и печатала
-         * «в 0.97× дольше» — сборка выглядела БЫСТРЕЕ ветви, ровно наоборот
-         * уроку фазы. Занижение доходило до −80% (5528 → 1106).
+         * 🔴 The first version promised in a comment to average "over its own", but did
+         * something else — and a live measurement caught it. A replication that assembled
+         * NOT A SINGLE item in the window returns assemblyMean = 0 and entered the mean
+         * on a par with the others, while the branch time was averaged only over
+         * those that arrived. The outcome on screen: join 2542 against the slowest branch 2689,
+         * i.e. the panel put its number OUTSIDE its own envelope and printed
+         * "0.97× longer" — the join looked FASTER than a branch, exactly the opposite
+         * of the lesson. The understatement reached −80% (5528 → 1106).
          *
-         * Теперь: время сборки взвешивается по числу СОБРАННЫХ родителей
-         * (`assembled`) — репликация без сборок не имеет права голоса, потому что
-         * ей нечего сказать о времени сборки. Время ветви усредняется по своим
-         * наблюдениям (`branchSojournCount`). Число ветвей берётся МАКСИМУМОМ по
-         * репликациям, а не из нулевой: иначе «0 ветви» и рамка «∞ ≤ сборка ≤ 0».
+         * Now: the join time is weighted by the number of ASSEMBLED parents
+         * (`assembled`) — a replication without joins has no vote, because
+         * it has nothing to say about the join time. The branch time is averaged over its own
+         * observations (`branchSojournCount`). The number of branches is taken as the MAXIMUM over
+         * replications, not from the zeroth one: otherwise "0 branches" and the envelope "∞ ≤ join ≤ 0".
          */
         ...(reps.some((r) => r.joins !== undefined && r.joins.length > 0)
           ? {
-            // Ф27: агрегат — в logic/assembly-aggregate.ts, чтобы замки проверяли
-            // ТОТ ЖЕ код, а не свою копию формулы (см. комментарий модуля)
+            // the aggregate lives in logic/assembly-aggregate.ts so that the lock tests check
+            // THE SAME code, not their own copy of the formula (see the module comment)
             joins: aggregateJoins(reps),
             abortedParents: mean(reps.map((r) => r.forkJoin?.abortedParents ?? 0)),
           }
           : {}),
-        // аудит-4: per-replication счёт против SLO задачи-источника (справочно,
-        // НЕ критерий сдачи — сдача: passRate≥0.9, R=100, джиттер λ, бюджет)
+        // the per-replication count against the SLO of the source task (for reference,
+        // NOT the pass criterion — passing: passRate≥0.9, R=100, λ jitter, the budget)
         sloRepsOk:
           get().origin === null ? null : reps.filter((r) => r.leadP95 <= get().origin!.sloP95).length,
-        // Ф51-Б1: форма по ОБЪЕДИНЁННОЙ выборке всех репликаций — см. pooledLeadDist
+        // the shape over the POOLED sample of all replications — see pooledLeadDist
         leadDist: pooledLeadDist(reps, distCfg),
         reps,
-        // telemetryBucket в шапке обязателен: без него повтор по выгрузке даст
-        // прогон БЕЗ рядов, то есть не тот же самый результат (ревью-2).
-        // distribution — по той же причине (Ф51-Б1): без него повтор даст прогон
-        // без гистограммы и долей за порогом при той же шапке
+        // telemetryBucket is mandatory in the header: without it a repeat from the export gives
+        // a run WITHOUT series, i.e. not the same result.
+        // distribution — for the same reason: without it a repeat gives a run
+        // without the histogram and the shares over the threshold under the same header
         meta: {
           seed, replications: repCount, warmup, horizon, telemetryBucket: bucket,
           distribution: distCfg, source: get().origin?.taskId ?? 'конструктор',
         },
-        // Ф23: запись строится по ПЕРВОЙ репликации — играть среднее по репликациям
-        // нельзя, усреднение убивает ровно то, что мы показываем (рождение затора)
+        // the recording is built from the FIRST replication — playing a mean over replications
+        // is not possible, averaging kills exactly what we show (the birth of congestion)
         timeline,
         agreement: compareBottleneck(timeline, reps[0]!.stations),
-        // тот же RunContext, что строит Тренажёр: узлы, панели и выгрузка
-        // читают ОДИН тип данных независимо от вкладки
+        // the same RunContext the Trainer builds: nodes, panels and the export
+        // read ONE data type regardless of the tab
         ctx: buildRunContext({
           source: 'sandbox',
           title: get().origin?.title ?? 'свободная сеть',
@@ -2848,17 +2848,17 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
         maxQueue: maxQueueOf(timeline),
       };
       /**
-       * 🔴 РЕВЬЮ (HIGH-4): «✅ ПРОГОН ГОТОВ» ПО НУЛЮ НАБЛЮДЕНИЙ.
+       * 🔴 A "RUN READY" STATUS ON ZERO OBSERVATIONS.
        *
-       * Порог окна (`MIN_OBSERVED_WINDOW`) задан в ЕДИНИЦАХ ВРЕМЕНИ, а охранять
-       * должен ЧИСЛО НАБЛЮДЕНИЙ — связи между ними нет: на разрешённом окне 100
-       * при λ=0.001 движок честно возвращает `TH=0.000, p95=NaN` по НУЛЮ
-       * дошедших заявок, и это печаталось как успех (замер ревью, воспроизведён).
+       * The window threshold (`MIN_OBSERVED_WINDOW`) is set in TIME UNITS, while what it
+       * must guard is the NUMBER OF OBSERVATIONS — there is no link between them: on the allowed window 100
+       * at λ=0.001 the engine honestly returns `TH=0.000, p95=NaN` from ZERO
+       * items that got through, and this was printed as a success (measured, reproduced).
        *
-       * Поэтому вердикт смотрит на то, что охраняет, — на сами наблюдения. Порог
-       * не «красивое число»: интервал доверия к среднему по одному наблюдению не
-       * определён вовсе, по двум — не имеет смысла. Ниже трёх система обязана
-       * говорить «мерить не на чем», а не показывать метрики.
+       * So the verdict looks at what it guards — at the observations themselves. The threshold
+       * is not a "nice number": a confidence interval for the mean from one observation is not
+       * defined at all, from two it is meaningless. Below three the system must
+       * say "nothing to measure on" instead of showing metrics.
        */
       const observed = reps.reduce((a, r) => a + r.leadTimes.length, 0);
       const perRep = observed / Math.max(1, reps.length);
@@ -2867,21 +2867,21 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
           observed,
           perReplication: perRep,
           threshold: MIN_OBSERVATIONS,
-          // объединённая выборка может быть достаточной, даже когда на реплику мало
+          // the pooled sample can be sufficient even when there is little per replication
           affects: observed < MIN_OBSERVATIONS ? ('both' as const) : ('per-replication' as const),
         }
         : null;
       set({
-        /* 🔴 Ф52 п.3: признак едет И В ШАПКУ ВЫГРУЗКИ. Прежде обещание «попадает
-           в выгрузку» держалось на честном слове: `meta.csv` мусорного прогона
-           был неотличим от честного.
+        /* 🔴 The flag travels INTO THE EXPORT HEADER TOO. Earlier the promise "gets into
+           the export" rested on trust: the `meta.csv` of a garbage run
+           was indistinguishable from an honest one.
 
-           🔴 РЕВЬЮ Ф52 (HIGH-3): и этого было мало. `ctx` собирается ВЫШЕ, до
-           того как признак посчитан, а выгрузка Тренажёра (`ExportTool`) читает
-           именно `ctx.meta` — там `scarce` оставался `undefined`, и шапка снова
-           писала «нет». Хуже: `setSloThreshold` чинил `ctx` задним числом, так
-           что ОДИН И ТОТ ЖЕ прогон давал две разные шапки в зависимости от
-           того, трогали ли ползунок. Признак кладётся В ОБА места сразу. */
+           🔴 And that was not enough. `ctx` is assembled ABOVE, before
+           the flag is computed, while the Trainer's export (`ExportTool`) reads
+           exactly `ctx.meta` — there `scarce` stayed `undefined`, and the header again
+           wrote "no". Worse: `setSloThreshold` fixed `ctx` after the fact, so
+           ONE AND THE SAME run gave two different headers depending on
+           whether the slider was touched. The flag is put INTO BOTH places at once. */
         result: {
           ...result,
           scarce,
@@ -2894,22 +2894,22 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
             + ` (${perRep.toFixed(1)} на реплику). Числа на экране посчитаны по этой горстке —`
             + ` увеличь окно наблюдения (горизонт − прогрев) или интенсивность.`
           /**
-           * 🔴 ЗАМЕР ЖИВЬЁМ (CDP, окно 1536×914, дефолтная сеть, 2026-08-11):
-           * здесь печаталось `lead p95=15.5` — БЕЗ ИМЕНИ. Это `mean(reps.p95)`,
-           * среднее квантилей по репликациям. А вердикт SLO и доля за порогом
-           * считаются по ОБЪЕДИНЁННОЙ выборке, и в ТОМ ЖЕ прогоне она даёт
-           * 15.8 (расхождение 1.9 %). То есть у кнопки стояло НЕ ТО число, по
-           * которому судят, да ещё и безымянным.
+           * 🔴 MEASURED LIVE (CDP, window 1536×914, the default network):
+           * `lead p95=15.5` was printed here — WITHOUT A NAME. That is `mean(reps.p95)`,
+           * the mean of quantiles over replications. But the SLO verdict and the share over the threshold
+           * are computed over the POOLED sample, and in THE SAME run it gives
+           * 15.8 (a 1.9 % divergence). I.e. next to the button stood NOT THE number
+           * the verdict is passed on, and unnamed at that.
            *
-           * Это ровно тот дефект «два p95 под одним именем», который проект уже
-           * чинил ВНУТРИ панели «Результат» (см. `SANDBOX_P95_NOTE`), — у
-           * кнопки он остался жив.
+           * This is exactly the "two p95 under one name" defect that the project had already
+           * fixed INSIDE the result panel (see `SANDBOX_P95_NOTE`) — next to
+           * the button it stayed alive.
            *
-           * Числа переехали в полосу под кнопкой (`RunSummaryView`), где у
-           * каждого своё ИМЯ и прямо сказано, по какому выносится вердикт.
-           * Статус-строка несёт ИСХОД, а не безымянную метрику: голое `p95` без
-           * имени вернуло бы дефект, а дубль обоих чисел рядом с полосой
-           * означал бы одно и то же число в двух форматах на одном экране.
+           * The numbers moved into the strip under the button (`RunSummaryView`), where
+           * each has its own NAME and it is said outright which one the verdict is passed on.
+           * The status line carries the OUTCOME, not an unnamed metric: a bare `p95` without
+           * a name would bring the defect back, and a duplicate of both numbers next to the strip
+           * would mean one and the same number in two formats on one screen.
            */
           : `✅ Прогон готов${precision !== undefined ? ` · ${precisionNote(precision)}` : ''}${overlay.approx ? ' · оверлей ≈ (петли: 1 итерация)' : ''}`,
       });
@@ -2927,27 +2927,27 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       ...draftPatch(get().layerValues),
       ...withNet(defaultSandboxNet(), get()),
       selectedId: 'S1',
-      positions: {}, // сброс и позиций (драг), и origin (связь с задачей)
+      positions: {}, // resets both positions (drag) and origin (the link to the task)
       origin: null,
       challenge: null,
       challengeResult: null,
-      undoStack: [], // свежая сессия конструктора — откатывать нечего
+      undoStack: [], // a fresh constructor session — nothing to roll back
       seed: SANDBOX_DEFAULTS.seed,
       replications: SANDBOX_DEFAULTS.replications,
       autoPrecision: true,
       precisionMaxReps: PRECISION_MAX_REPS,
       precisionEventCap: PRECISION_EVENT_CAP,
-      // 🔴 РЕВЬЮ (MED-6): окно прогона до Ф51 было неизменяемым, и сброс о нём не
-      // знал. С появлением сеттера «↺ Сброс» оставлял чужой прогрев: человек
-      // «сбросил всё» и продолжал мерить на своём окне, не зная об этом.
+      // 🔴 the run window used to be immutable, and reset did not
+      // know about it. Once the setter appeared, "↺ Reset" left someone else's warm-up: a person
+      // "reset everything" and kept measuring on their own window without knowing it.
       warmup: SANDBOX_DEFAULTS.warmup,
       horizon: SANDBOX_DEFAULTS.horizon,
-      capex: {}, // Ф41: разовые цены были про прошлую систему
+      capex: {}, // the one-off prices were about the previous system
       message: 'Сеть сброшена к стартовой.',
     });
   },
 
-  /* ── Ф20: челленджи ─────────────────────────────────────────────────── */
+  /* ── challenges ─────────────────────────────────────────────────── */
 
   startChallenge: (id) => {
     if (netEditBlocked()) { set({ message: DIAGNOSIS_LOCK_MESSAGE }); return; }
@@ -2960,10 +2960,10 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       ...withNet(net, get()),
       challenge: ch,
       challengeResult: null,
-      origin: null, // челлендж и origin-задача — взаимоисключающие контексты
+      origin: null, // a challenge and an origin task are mutually exclusive contexts
       positions: {},
-      // взлом-аудит-3: undo к сети ДО startChallenge обходил лок источника
-      // (λ=3.33 в стейте при 🔒) — стек очищается, откатывать досье нечего
+      // an undo to the network BEFORE startChallenge bypassed the source lock
+      // (λ=3.33 in the state under 🔒) — the stack is cleared, there is nothing of the dossier to roll back
       undoStack: [],
       selectedId: net.stations[0]?.id ?? null,
       message: `🎯 Челлендж «${ch.title}»: источник залочен (λ=${ch.demand.lambda}, cv=${ch.demand.cv}). Собери сеть и жми 🏁 Сдать сборку.`,
@@ -2989,16 +2989,16 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       return;
     }
     /**
-     * Бюджет событий сдачи: физика rework увеличивает Σv → считаем по ней.
+     * The event budget of a submission: the rework physics increases Σv → compute by it.
      *
-     * 🔴 РЕВЬЮ (HIGH-2): ГЕЙТ МЕРИЛ НЕ ТО ОКНО. Здесь стоял `get().horizon`, и
-     * это совпадало с правдой СЛУЧАЙНО — пока горизонт был неизменяемой
-     * константой 8000. Сдача же всегда идёт на СВОЁМ окне (`CHALLENGE_RUN`),
-     * поэтому с появлением сеттера гейт разъехался с реальностью в обе стороны:
-     * при окне 30 000 — «⛔ слишком тяжёлая, ~4 800 000 событий» на сдаче,
-     * которая укладывается в бюджет втрое (замер: 1 280 000); при окне 100 —
-     * недооценка в 80 раз, то есть защита от фриза вкладки снималась одним
-     * полем в соседней панели.
+     * 🔴 THE GATE MEASURED THE WRONG WINDOW. `get().horizon` stood here, and
+     * that matched the truth BY ACCIDENT — while the horizon was an immutable
+     * constant 8000. A submission always runs on ITS OWN window (`CHALLENGE_RUN`),
+     * so once the setter appeared the gate diverged from reality in both directions:
+     * with a window of 30 000 — "⛔ too heavy, ~4 800 000 events" on a submission
+     * that fits the budget three times over (measured: 1 280 000); with a window of 100 —
+     * an 80-fold underestimate, i.e. the protection against a tab freeze was removed by one
+     * field in a neighbouring panel.
      */
     try {
       const events = estimateEventCount(applyChallengePhysics(net, ch), CHALLENGE_RUN.horizon, ch.hiddenSeeds);
@@ -3015,7 +3015,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       const reps: RunResult[] = [];
       for (let r = 0; r < ch.hiddenSeeds; r++) {
         set({ message: `🏁 Скрытый прогон: реплика ${r + 1}/${ch.hiddenSeeds} (λ-джиттер ±${ch.lambdaJitter * 100}%)…` });
-        // макротик: вкладка дышит; гард — сеть/челлендж могли смениться между чанками
+        // a macrotask: the tab stays responsive; a guard — the network/challenge could change between chunks
         await new Promise((resolve) => setTimeout(resolve, 0));
         if (get().net !== net || get().challenge !== ch) {
           set({ message: '⚠ Сеть или челлендж изменились во время сдачи — вердикт отброшен, сдай заново.' });
@@ -3035,13 +3035,13 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
           : `❌ НЕ СДАНО: passRate=${verdict.passRate.toFixed(2)} (${verdict.repsOk}/${verdict.R}, нужно ≥ ${ch.passRate})` +
             `${verdict.withinBudget ? '' : ` · cost=${verdict.cost} > бюджета ${ch.budget}`}`,
       });
-      // журнал: идемпотентно по taskId (как капстоун) — пересдачи челленджа
-      // НЕ плодят записи и не искажают профиль (взлом-аудит-6)
+      // the journal: idempotent by taskId (like the capstone) — resubmissions of a challenge
+      // do NOT multiply entries and do not distort the profile
       try {
         await upsertJournalByTaskId(challengeJournalEntry(ch, verdict, Date.now()));
         useStore.setState({ journalEntries: await listJournal() });
       } catch {
-        /* нет IndexedDB (тест) */
+        /* no IndexedDB (a test) */
       }
     } catch (e) {
       set({ message: `Ошибка сдачи: ${e instanceof Error ? e.message : String(e)}` });
@@ -3050,15 +3050,15 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     }
   },
 
-  /* ── Ф20: полировка ─────────────────────────────────────────────────── */
+  /* ── polish ─────────────────────────────────────────────────── */
 
   applyPreset: (id) => {
     if (netEditBlocked()) { set({ message: DIAGNOSIS_LOCK_MESSAGE }); return; }
-    // Ж1: бизнес-заготовка — тот же путь, что учебный пресет; числа помечены «условно · пример заготовки»
+    // a business template takes the same path as a training preset; its numbers are marked as conditional template examples
     const biz = BUSINESS_TEMPLATES.find((x) => x.id === id);
     const p = biz ?? SANDBOX_PRESETS.find((x) => x.id === id);
     if (!p) {
-      // Б-322: черновик или неизвестный id — явный отказ, а не молчание (сеть та же; сообщение видно в шапке)
+      // a draft or an unknown id — an explicit refusal, not silence (the network is the same; the message is visible in the header)
       const why = DRAFT_WHY[id];
       set({ message: why !== undefined
         ? `⛔ Заготовка «${id}» — черновик, не загружена: ${why}.`
@@ -3069,7 +3069,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const net = p.make();
     const ch = get().challenge;
     if (ch !== null && biz === undefined) {
-      // при челлендже источник залочен: пресет кладём с demand челленджа
+      // under a challenge the source is locked: the preset is applied with the challenge's demand
       net.source = { lambda: ch.demand.lambda, cv: ch.demand.cv };
     }
     set({
@@ -3091,32 +3091,32 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       return false;
     }
     try {
-      // значения слоёв снимаются ВМЕСТЕ с сетью, до первого await: правка во время записи
-      // не должна уехать на диск с сетью, в которой её узла нет (третье ревью Ф-П2, Н5)
+      // layer values are captured TOGETHER with the network, before the first await: an edit during the write
+      // must not go to disk with a network that does not contain its node
       const net = get().net;
       const from = get().systemId;
       const to = systemIdForNet(nm);
       const gen = netGeneration;
       const records = layerRecords(copySystem(valuesForSystem(get().layerValues, from), from, to), to);
-      // Ф5: снимок версии — в тот же момент, что сеть и значения (до первого await)
+      // the version snapshot — at the same moment as the network and the values (before the first await)
       const snap = takeSnapshot({ net, variables: get().variables, layerValues: get().layerValues, systemId: from });
       const rec = { name: nm, net, positions: get().positions, ts: Date.now() };
-      // атомарно (сеть + значения одной транзакцией) и по очереди; ошибка — в сообщение, не в тишину
+      // atomically (network + values in one transaction) and in turn; an error goes into the message, not into silence
       const job = saveQueue.then(() => saveNetWithLayers(rec, to, records));
       saveQueue = job.catch(() => {});
       await job;
       await get().refreshNets();
-      // сохранённая сеть — своя система; но только если на холсте всё ещё ТА ЖЕ сеть
+      // a saved network is its own system; but only if the canvas still holds THE SAME network
       if (netGeneration === gen && get().systemId === from && from !== to) {
-        // Ф4: черновик СТАНОВИТСЯ сохранённой сетью — значения переезжают. Копия
-        // сохранённой сети или задачи («💾» под другим именем) — значения КОПИРУЮТСЯ:
-        // у исходной системы они остаются (у задачи они живут только в памяти)
+        // a draft BECOMES a saved network — the values move. A copy of
+        // a saved network or a task ("💾" under another name) — the values are COPIED:
+        // the source system keeps them (a task's values live only in memory)
         const values = from === DRAFT_SYSTEM
           ? rekeySystem(get().layerValues, from, to)
           : copySystem(dropSystem(get().layerValues, to), from, to);
         set({ layerValues: values, systemId: to, layerUndo: rekeySnapshots(get().layerUndo, from, to), redoStack: rekeyRedo(get().redoStack, from, to) });
       }
-      // Ф5: «💾» = коммит. Сеть уже на диске; версия не записалась — громко, не молча
+      // "💾" = a commit. The network is already on disk; the version was not written — loudly, not silently
       try {
         const vjob = saveQueue.then(() => writeVersion(to, snap, why, revertOf));
         saveQueue = vjob.then(() => {}, () => {});
@@ -3155,15 +3155,15 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       set({ message: `⚠ Откат: снимок версии ${c.id} не найден — история повреждена.` });
       return;
     }
-    // ревью-3 (Н3): за время чтения открыли другую сеть — снимок этой на неё не кладём
+    // another network was opened during the read — this one's snapshot is not applied to it
     if (get().systemId !== sys) { set({ message: '⚠ Откат отменён: пока читалась версия, открыта другая сеть.' }); return; }
-    // каталог переменных общий для всех систем — откат одной сети его не трогает (решение ночи Н12)
+    // the variable catalogue is shared by all systems — a rollback of one network does not touch it
     const back = snapshotValues(snap, sys);
-    // ревью Ф5 MED-4: вводы, которых в версии не было, снимаются — это называется, не молча
+    // inputs that did not exist in the version are removed — this is named, not silent
     const dropped = Object.entries(valuesForSystem(get().layerValues, sys))
       .reduce((n, [k, f]) => n + Object.keys(f).filter((fld) => back[k]?.[fld] === undefined).length, 0);
-    // ревью В3 (Н1, В2): спрашиваем, когда версия найдена и прочитана, — и без await до замены;
-    // ревью-3 (С2): снимаемые значения слоёв — в вопросе, а не после
+    // ask once the version is found and read — and with no await before the replacement;
+    // the layer values being removed are in the question, not after it
     const when0 = new Date(c.ts).toLocaleString('ru-RU');
     if (!guardReplace(`версия от ${when0}${dropped > 0 ? ` (снимет ${dropped} значений слоёв, которых нет в той версии)` : ''}`, REPLACE_SCOPES.rollback)) return;
     set({
@@ -3182,7 +3182,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const nm = name.trim();
     if (!sys.startsWith('net:') || nm === '') { set({ message: '⚠ Метка: нужна сохранённая сеть и имя метки.' }); return; }
     if (period !== undefined && !(period.from <= period.to)) { set({ message: '⚠ Метка: период данных «с» позже «по».' }); return; }
-    // ревью Ф5 LOW-7: занятое имя метки не перезаписывается молча
+    // a taken tag name is not overwritten silently
     const taken = get().history?.refs.find((r) => r.key === refKey(sys, 'tag', nm));
     if (taken !== undefined && taken.commit !== commitId) { set({ message: `⚠ Метка «${nm}» уже стоит на другой версии — выбери другое имя.` }); return; }
     await putRef({
@@ -3213,21 +3213,21 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
         set({ message: `⚠ Сеть «${name}» не найдена.` });
         return;
       }
-      // взлом-аудит-4: loadNet не сбрасывал челлендж и не форсил источник —
-      // λ из сохранённой сети подменяла demand при 🔒. Как loadFromTask:
-      // загрузка своей сети ЗАКРЫВАЕТ челлендж (лок источника не лжёт).
+      // loadNet did not reset the challenge and did not force the source —
+      // λ from the saved network replaced demand under 🔒. As in loadFromTask:
+      // loading one's own network CLOSES the challenge (the source lock does not lie).
       const hadChallenge = get().challenge !== null;
-      // значения — с диска ОДНИМ шагом с сетью (без гонки с правками) и только для её узлов
+      // values — from disk in ONE step with the network (no race with edits) and only for its nodes
       const sys = systemIdForNet(name);
       const loaded: LayerValues = {};
-      // сбой чтения — НЕ «значений нет»: сеть не загружается, иначе следующее «💾» стёрло бы
-      // сохранённое пустым (финальное ревью Ф-П2, находка 1). Ошибка уходит в catch ниже.
+      // a read failure is NOT "no values": the network is not loaded, otherwise the next "💾" would overwrite
+      // what was saved with empty. The error goes to the catch below.
       for (const r of await readLayerValues(sys)) loaded[r.key] = r.fields;
-      // ревью В3 (Н1, В2): спрашиваем, когда сеть найдена и прочитана, — и без await до замены
+      // ask once the network is found and read — and with no await before the replacement
       if (!guardReplace(`сохранённая сеть «${name}»`, REPLACE_SCOPES.loadNet)) return;
-      // Ф4 (ревью MED-1): цели сверяются с сетью ПОСЛЕ выдачи ключей — у старой сети
-      // с параллельными рёбрами цель «S1>SINK» стала «S1>SINK>e1»; сверка с сырой
-      // сетью оставляла в памяти призрак, который «💾» писал обратно
+      // targets are reconciled with the network AFTER keys are issued — in an old network
+      // with parallel edges the target "S1>SINK" became "S1>SINK>e1"; reconciling with the raw
+      // network left a ghost in memory, which "💾" wrote back
       const w = withNet(rec.net, get());
       const kept = keepNetTargets(loaded, sys, w.net);
       const lost = Object.keys(loaded).length - Object.keys(kept).length;
@@ -3255,17 +3255,17 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     try {
       await deleteSandboxNet(name);
       await get().refreshNets();
-      // значения слоёв удалённой сети — прочь, иначе новая сеть с тем же именем их воскресит (ревью Ф-П2)
+      // the layer values of the deleted network are removed, otherwise a new network with the same name would resurrect them
       const sys = systemIdForNet(name);
       void deleteLayerSystem(sys).catch(() => {});
-      // ревью Ф5 MED-3: история удалённой сети — в архивную метку, новая сеть с тем же именем начнёт с нуля
+      // the history of the deleted network goes to an archive tag; a new network with the same name starts from scratch
       await archiveBranch(sys, refKey(sys, 'branch', MAIN_BRANCH));
       if (get().systemId === sys) {
-        // сеть на холсте остаётся — её значения живут дальше черновиком (в памяти)
+        // the network on the canvas stays — its values live on as a draft (in memory)
         set({ layerValues: rekeySystem(get().layerValues, sys, DRAFT_SYSTEM), systemId: DRAFT_SYSTEM, layerUndo: rekeySnapshots(get().layerUndo, sys, DRAFT_SYSTEM), redoStack: rekeyRedo(get().redoStack, sys, DRAFT_SYSTEM) });
       } else {
-        // ревью-3 07.11: повтор, ведущий в удалённую сеть, воскресил бы её систему — такой повтор снимается
-        // ревью-4: снимаются записи до самой верхней записи удалённой сети включительно; те, что выше, к ней не ведут
+        // a redo leading into the deleted network would resurrect its system — such a redo is removed
+        // entries are removed up to and including the topmost entry of the deleted network; those above do not lead to it
         const rs = get().redoStack;
         let top = -1;
         rs.forEach((r, i) => { if (r.systemId === sys) top = i; });
@@ -3282,21 +3282,21 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       const all = await listSandboxNets();
       set({ savedNets: all.map((r) => ({ name: r.name, ts: r.ts })) });
     } catch {
-      /* нет IndexedDB (тест) — панель просто пуста */
+      /* no IndexedDB (a test) — the panel is simply empty */
     }
   },
 
-  /* Ф-П2 (R6 плана): значения слоёв едут в той же выгрузке полем `layers` (формат сети не меняется: `importSandbox`
-     поле `layers` не читает, его читает `importJson`). Поля «Людей» (семья/критичный/служебный) пишутся ДВАЖДЫ — в
-     `layers.people` и в поле `people` для чтения руками; при импорте поле `people`, если оно есть, главнее целиком. */
+  /* Layer values travel in the same export in the `layers` field (the network format does not change: `importSandbox`
+     does not read the `layers` field, `importJson` reads it). The "People" fields (family/critical/on-duty) are written TWICE — into
+     `layers.people` and into the `people` field for reading by hand; on import the `people` field, if present, takes precedence as a whole. */
   exportJson: () => {
-    // private reference case: «Люди» (семья/критичный/служебный) — ещё и полем `people` сцены, читаемым руками
+    // private reference case: "People" (family/critical/on-duty) — also as the scene's `people` field, readable by hand
     const text = exportSandbox(get().net, get().positions, peopleForExport(get().layerValues, get().systemId));
     let layers: ReturnType<typeof exportLayers>;
     try {
       layers = exportLayers(get().layerValues, get().systemId);
     } catch (e) {
-      // владелец 01.10: секрет в «Реестре»/«Системах» — экспорт не отдаём (файл уйдёт в git); пусто = экспорта нет
+      // a secret in "Registry"/"Systems" — the export is not given out (the file will go to git); empty = no export
       set({ message: `⛔ ${redactSecrets(e instanceof Error ? e.message : String(e))}` });
       return '';
     }
@@ -3309,34 +3309,34 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     if (!guardReplace('сеть из JSON', REPLACE_SCOPES.importJson)) return;
     try {
       const { net, positions, warnings: netWarnings, people, peopleWarnings } = importSandbox(text);
-      // слои проверяются ДО подмены сети; «всё или ничего» → локально (01.10): битое поле/запись — отброшены и
-      // названы, сеть принимается; отказ целиком — только нечитаемая структура слоёв и секрет (защитный)
+      // layers are checked BEFORE the network is replaced; failures are local, not "all or nothing": a broken field/record is discarded and
+      // named, the network is accepted; a refusal of the whole — only for an unreadable layer structure and a secret (protective)
       const rawFile = JSON.parse(text) as Record<string, unknown>;
       const rawLayers = rawFile['layers'];
       const { values: importedLayers, dropped: droppedLayers } = importLayersReport(rawLayers, DRAFT_SYSTEM);
       const ch = get().challenge;
       if (ch !== null) {
-        // источник залочен челленджем: импортированная сеть его не перекрывает
+        // the source is locked by the challenge: the imported network does not override it
         net.source = { ...net.source, lambda: ch.demand.lambda, cv: ch.demand.cv };
       }
       /*
-       * Верификатор: сообщение утверждало «и валидна» БЕЗУСЛОВНО — в том числе
-       * когда лок челленджа подменил источник и сеть перестала сходиться. Слово
-       * «валидна» имеет право появиться только после проверки.
+       * The message used to claim "and valid" UNCONDITIONALLY — including
+       * when the challenge lock replaced the source and the network stopped converging. The word
+       * "valid" has the right to appear only after the check.
        */
       const next = withNet(net, get());
       const errs = next.issues.filter((i) => i.severity === 'error');
-      // аудит a19dd77 (MED-2): потери считаются на ОДНОМ множестве — записях `layers` (записи `people` уже сверены
-      // с сетью в `cleanPeople`, и прибавленные после сверки они глушили бы предупреждение о потерянных)
+      // losses are counted on ONE set — the `layers` records (the `people` records are already reconciled
+      // with the network in `cleanPeople`, and added after the reconciliation they would mute the warning about lost ones)
       const keptLayers = keepNetTargets(importedLayers, DRAFT_SYSTEM, next.net);
       const lostImp = Object.keys(importedLayers).length - Object.keys(keptLayers).length;
-      // поле `people` сцены (объект) ПОЛНОСТЬЮ заменяет поля «Людей» из `layers` (MED-3: стёр руками в `people` — снято);
-      // поля нет (старый файл) или оно не объект (предупреждение уже есть) — «Люди» из `layers`, как раньше
+      // the scene's `people` field (an object) FULLY replaces the "People" fields from `layers` (erased by hand in `people` — removed);
+      // no field (an old file) or it is not an object (a warning already exists) — "People" from `layers`, as before
       const peopleRaw = rawFile['people'];
       const peopleOwns = typeof peopleRaw === 'object' && peopleRaw !== null && !Array.isArray(peopleRaw);
       const keptImp = peopleIntoValues(peopleOwns ? withoutPeopleFields(keptLayers, DRAFT_SYSTEM) : keptLayers, DRAFT_SYSTEM, people);
       set({
-        // импорт — новая сеть: черновик, в нём только значения из файла (ревью Ф-П2)
+        // an import is a new network: a draft holding only the values from the file
         systemId: DRAFT_SYSTEM,
         layerBoundary: true,
         layerValues: { ...dropSystem(get().layerValues, DRAFT_SYSTEM), ...keptImp },
@@ -3353,15 +3353,15 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
           + (netWarnings.length > 0 ? ` ⚠ Сеть: не загружено ${netWarnings.length} — ${redactSecrets(netWarnings.slice(0, 3).join('; '))}${netWarnings.length > 3 ? ' …' : ''}` : ''),
       });
     } catch (e) {
-      // ревью 01.10: текст отказа может нести значение из файла — через скрытие
+      // the refusal text may carry a value from the file — pass it through redaction
       set({ message: `⛔ Импорт отклонён: ${redactSecrets(e instanceof Error ? e.message : String(e))}` });
     }
   },
 
   /**
-   * Ф40 — сеть, собранная из ЗАМЕРОВ пользователя. Ведёт себя как importJson:
-   * сбрасывает происхождение из задачи, а при активном челлендже НЕ перекрывает
-   * залоченный источник (иначе импорт стал бы обходом анти-чита).
+   * A network built from the user's MEASUREMENTS. Behaves like importJson:
+   * resets the task origin, and under an active challenge does NOT override
+   * the locked source (otherwise an import would become a bypass of the anti-cheat).
    */
   adoptNet: (net, note) => {
     if (netEditBlocked()) { set({ message: DIAGNOSIS_LOCK_MESSAGE }); return; }
@@ -3395,43 +3395,43 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       set({ message: '↶ Откатывать нечего.' });
       return;
     }
-    // страховка (взлом-аудит-3, поверх очистки стека в startChallenge): при
-    // активном челлендже источник форсится из demand (как importJson) — undo
-    // не может разлочить λ/cv и завести UI в тупик «🔒 при чужой λ»
+    // a safety net (on top of clearing the stack in startChallenge): under
+    // an active challenge the source is forced from demand (like importJson) — undo
+    // cannot unlock λ/cv and lead the UI into the dead end "🔒 with a foreign λ"
     const ch = get().challenge;
     const back: SandboxNet =
       ch === null ? prev : { ...prev, source: { ...prev.source, lambda: ch.demand.lambda, cv: ch.demand.cv } };
-    // Ф4 (ревью MED-2): откат возвращает сеть, но НЕ счётчики id — иначе «+ станция»
-    // после «↶» снова выдала бы S2/e2/R1, уже ушедшие наружу (GPI, выгрузки)
+    // undo returns the network but NOT the id counters — otherwise "+ station"
+    // after "↶" would again issue S2/e2/R1, which have already gone outside (GPI, exports)
     const restoredRaw = seqsForward(back, get().net);
-    // ревью У2: метки чисел — описание, правились мимо истории; откат физики их не уносит
+    // marks of numbers are a description, edited bypassing history; an undo of physics does not take them away
     const restoredBase = restoreMarks(restoredRaw, restoredRaw.params, get().net);
-    // ревью-4: имена шагов и людей, бизнес-описание правятся мимо истории — откат их не стирает (как и повтор)
-    // ревью-5: откат ЗАМЕНЫ сети целиком (импорт, пресет, 📂, сеть по замерам) возвращает прежнюю сеть с её именами —
-    // беречь текущие тексты можно только при откате правки внутри одной сети (граница — снимок слоёв)
+    // step and people names and the business description are edited bypassing history — undo does not erase them (nor does redo)
+    // an undo of a REPLACEMENT of the whole network (import, preset, 📂, network from measurements) returns the previous network with its names —
+    // current texts can be kept only when undoing an edit inside one network (the boundary is the layer snapshot)
     const boundary = get().layerUndo[get().layerUndo.length - 1]?.boundary === true;
     const restored: SandboxNet = boundary ? restoredRaw : keepDescriptions(restoredBase, get().net);
-    // значения вернувшегося узла возвращает сверка после смены сети (subscribe ниже)
+    // the values of a returned node are restored by the reconciliation after a network change (subscribe below)
     const sel = get().selectedId;
     const st0 = get();
     const redoEntry: RedoEntry = { net: st0.net, systemId: st0.systemId, values: valuesForSystem(st0.layerValues, st0.systemId), ...(boundary ? { boundary: true } : {}) };
-    // Б-281: откат правки отделов/дохода (сети различаются только оргом) — прогон, кривая и вердикт те же, не снимаем
+    // an undo of an edit of departments/income (the networks differ only by org) — the run, the curve and the verdict are the same, not dropped
     const orgOnly = onlyOrgDiffers(restored, st0.net);
     set({
       redoStack: [...st0.redoStack.slice(-(UNDO_MAX - 1)), redoEntry],
       net: restored,
       issues: validateSandbox(restored, { horizon: get().horizon, replications: get().replications, eventBudget: runBudget(get().replications) }),
       ...(orgOnly ? {} : {
-        result: null, // прогон был про другую сеть → инвалидация
-        frame: null, // ревью-L1: кадр обязан умирать вместе с записью и на этом пути
-        curve: null, // ревью Ф24 (B-2): кривая была про ДРУГУЮ сеть
+        result: null, // the run was about another network → invalidation
+        frame: null, // the frame must die together with the recording on this path too
+        curve: null, // the curve was about ANOTHER network
         challengeResult: null,
-        decision: null, // В3 (ревью): вердикт решения был про другую сеть — как в withNet
+        decision: null, // the decision verdict was about another network — as in withNet
       }),
       undoStack: stack.slice(0, -1),
-      // ревью слияния w3-money №2: цены экрана — из вернувшейся сети (замена сети откатывает и её цены)
+      // the screen prices — from the returned network (replacing a network rolls back its prices too)
       economics: economicsOf(restored),
-      // positions НЕ откатываются (косметика); origin.modified не «размодифицируется»
+      // positions are NOT rolled back (cosmetic); origin.modified is not "unmodified"
       selectedId:
         sel !== null && sel !== SANDBOX_SRC && !restored.stations.some((st) => st.id === sel)
           ? restored.stations[0]?.id ?? null
@@ -3445,19 +3445,19 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const stack = get().redoStack;
     const entry = stack[stack.length - 1];
     if (entry === undefined) { set({ message: '↷ Повторять нечего.' }); return; }
-    // как в undo: при челлендже источник из demand; счётчики id только вперёд; метки чисел — текущие
+    // as in undo: under a challenge the source comes from demand; id counters only go forward; marks of numbers — the current ones
     const ch = get().challenge;
     const fwd: SandboxNet = ch === null ? entry.net : { ...entry.net, source: { ...entry.net.source, lambda: ch.demand.lambda, cv: ch.demand.cv } };
     const raw = seqsForward(fwd, get().net);
-    // ревью-2 07.11: имя шага и бизнес-описание правятся мимо истории — повтор не стирает сделанное после «↶»
-    // ревью cba0ad1: метки — текущие, но вернувшееся число приносит свою метку
+    // a step name and the business description are edited bypassing history — redo does not erase what was done after "↶"
+    // marks are the current ones, but a returned number brings its own mark
     const withParams: SandboxNet = restoreMarks(raw, raw.params, get().net);
     const next: SandboxNet = entry.boundary === true ? raw : keepDescriptions(withParams, get().net);
     const sel = get().selectedId;
     redoing = true;
     try {
-      // через withNet: прежняя сеть уходит в стек отката (и снимок слоёв — подпиской), прогон снимается
-      // Б-281: повтор правки отделов/дохода — через withOrgNet: в стек отката, прогон жив
+      // through withNet: the previous network goes to the undo stack (and the layer snapshot — by the subscription), the run is dropped
+      // a redo of an edit of departments/income — through withOrgNet: into the undo stack, the run stays alive
       set({
         ...(onlyOrgDiffers(next, get().net) ? withOrgNet(next, get()) : withNet(next, get())),
         redoStack: stack.slice(0, -1),
@@ -3467,7 +3467,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     } finally {
       redoing = false;
     }
-    // значения слоёв вернувшихся узлов: из записи; у живых узлов текущие главнее (как при «↶»)
+    // the layer values of returned nodes: from the entry; for live nodes the current ones take precedence (as with "↶")
     const s = get();
     if (entry.systemId === s.systemId) {
       const merged = keepNetTargets({ ...entry.values, ...valuesForSystem(s.layerValues, s.systemId) }, s.systemId, s.net);
@@ -3477,15 +3477,15 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     }
   },
 
-  /* ── Проектировщик, Ф-П2: слои ── */
+  /* ── the Designer: layers ── */
   upsertVariable: (def) => {
     set({ variables: [...get().variables.filter((v) => v.id !== def.id), def] });
-    void putVariable(def).catch(() => { /* нет IndexedDB (тест) — каталог живёт в памяти */ });
+    void putVariable(def).catch(() => { /* no IndexedDB (a test) — the catalogue lives in memory */ });
   },
   removeVariable: (id) => {
-    // Удаляется ПАСПОРТ, значения остаются: удаление обратимо (пересоздал с тем же id —
-    // числа вернулись). Новая переменная на занятом значениями id предупреждает в редакторе
-    // и стирает их только явно (wipeVarInputs) — повторный аудит фазы 3, В3.
+    // The PASSPORT is deleted, the values stay: the deletion is reversible (recreate with the same id —
+    // the numbers are back). A new variable on an id occupied by values warns in the editor
+    // and erases them only explicitly (wipeVarInputs).
     set({ variables: get().variables.filter((v) => v.id !== id) });
     void deleteVariable(id).catch(() => {});
   },
@@ -3519,10 +3519,10 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   sendCyberToRegistry: () => {
     const sys = get().systemId;
     try {
-      // владелец 01.10: отброшенные записи кибер-слоя — назвать (в реестр не ушли)
+      // discarded cyber-layer records — name them (they did not go to the registry)
       const cy = cyberFromValuesReport(get().layerValues, sys);
       const { ready, needsFair } = toRegistry(cy.model);
-      // «всё или ничего» → локально (01.10): битая находка в реестре не валит отправку всех — её не перезаписываем
+      // failures are local, not "all or nothing": a broken finding in the registry does not fail the sending of all — it is not overwritten
       const stored = findingsFromValuesReport(get().layerValues, sys);
       const have = new Map(stored.findings.map((f) => [f.id, f]));
       const broken = new Set(stored.rejected.map((r) => r.id));
@@ -3534,8 +3534,8 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       for (const f of ready) {
         if (broken.has(f.id)) { skipped.push(f.id); continue; }
         const old = have.get(f.id);
-        // ревью 01.10 (2-й раунд): находка, чьи прежние план/решение несут секрет (записаны до проверки), не валит
-        // отправку остальных — не обновлена и названа
+        // a finding whose earlier plan/decision carries a secret (written before the check) does not fail
+        // the sending of the others — it is not updated and is named
         try {
           v = putFinding(v, sys, old === undefined ? f : { ...f, status: old.status, ...(old.plan !== undefined ? { plan: old.plan } : {}), ...(old.resolution !== undefined ? { resolution: old.resolution } : {}), ...(old.fixCost !== undefined ? { fixCost: old.fixCost } : {}) });
         } catch (e) {
@@ -3548,7 +3548,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       const bad = (stored.rejected.length > 0 ? redactSecrets(` ⚠ В реестре битые находки (не тронуты${skipped.length > 0 ? `, не обновлены: ${skipped.join(', ')}` : ''}): ${stored.rejected.map((r) => `${r.id} — ${r.reason}`).slice(0, 3).join('; ')}.`) : '')
         + (refused.length > 0 ? redactSecrets(` ⚠ Не обновлены (отказ записи): ${refused.slice(0, 3).join('; ')}${refused.length > 3 ? ' …' : ''}.`) : '');
       const lost = cy.dropped.length > 0 ? redactSecrets(` ⚠ Кибер-слой: не загружено записей ${cy.dropped.length} — в реестр не ушли: ${cy.dropped.slice(0, 3).join('; ')}${cy.dropped.length > 3 ? ' …' : ''}.`) : '';
-      // ревью 01.10: отправленные сейчас — перезаписаны свежими деньгами; назвать остальные (их отправка не исправит)
+      // those sent now are overwritten with fresh money; name the others (sending will not fix them)
       const stale = stored.recomputed.filter((x) => !sentIds.has(x.id));
       const recomp = stale.length > 0 ? redactSecrets(` ⚠ В реестре деньги разошлись с оценкой FAIR — показано по оценке, проверьте карточку: ${stale.map((x) => x.id).slice(0, 5).join(', ')}${stale.length > 5 ? ' …' : ''}.`) : '';
       set({ layerValues: v, message: `🛡 В реестр: ${sent}.${needsFair.length > 0 ? ` Без оценки FAIR не ушло: ${needsFair.length}.` : ''}${lost}${bad}${recomp}` });
@@ -3559,7 +3559,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     }
   },
   toggleLayer: (id) => {
-    if (!LAYER_ACTIVE[id]) return; // «скоро» не включается
+    if (!LAYER_ACTIVE[id]) return; // a "soon" layer is not turned on
     set({ layersOn: { ...get().layersOn, [id]: !get().layersOn[id] } });
   },
   setActiveLayer: (id) => set({ activeLayer: id }),
@@ -3567,42 +3567,42 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
 }));
 
 /**
- * СЛОИ СЛЕДУЮТ ЗА СЕТЬЮ — одна подписка на все пути (ревью Ф-П2).
+ * LAYERS FOLLOW THE NETWORK — one subscription for all paths.
  *
- *  1. Стек отката вырос → снимок слоёв ПРЕЖНЕГО состояния кладётся рядом.
- *  2. Стек отката укоротился на один (↶) → система возвращается к снимку;
- *     значения живых узлов берутся текущие (правки слоёв после той правки
- *     сети не теряются), а вернувшимся узлам — из снимка.
- *  3. Стек очищен (сброс, челлендж) → снимков нет.
- *  4. Сеть сменилась в той же системе → значения узлов, которых в сети больше
- *     нет, отсекаются: новая станция с тем же id их не получит. Вернуть их
- *     может только «↶» — из снимка.
+ *  1. The undo stack grew → a layer snapshot of the PREVIOUS state is put next to it.
+ *  2. The undo stack shrank by one (↶) → the system returns to the snapshot;
+ *     the values of live nodes are taken as current (layer edits made after that network
+ *     edit are not lost), and returned nodes get theirs from the snapshot.
+ *  3. The stack was cleared (reset, challenge) → no snapshots.
+ *  4. The network changed within the same system → values of nodes no longer in the
+ *     network are cut off: a new station with the same id will not get them. Only
+ *     "↶" can bring them back — from the snapshot.
  */
 /*
- * Каталог переменных — с диска при старте. Сбой в ЛЮБОМ виде (нет IndexedDB,
- * отказ чтения, модуль хранилища подменён без этой функции) не роняет создание
- * стора: каталог тогда пустой и живёт в памяти. Синхронный бросок ловится тоже —
- * найдено полным прогоном: тест журнала экспериментов подменяет db.js целиком.
+ * The variable catalogue — from disk at start. A failure of ANY kind (no IndexedDB,
+ * a read refusal, the storage module replaced without this function) does not break the creation
+ * of the store: the catalogue is then empty and lives in memory. A synchronous throw is caught too —
+ * found by a full run: the experiment journal test replaces db.js entirely.
  */
 try {
   void listVariables().then((vs) => {
     if (vs.length === 0) return;
-    // правки, сделанные до ответа диска, главнее (по id)
+    // edits made before the disk answered take precedence (by id)
     const mine = new Map(useSandboxStore.getState().variables.map((v) => [v.id, v]));
     useSandboxStore.setState({ variables: [...vs.filter((v) => !mine.has(v.id)), ...mine.values()] });
   }).catch(() => {});
-} catch { /* каталог в памяти */ }
+} catch { /* the catalogue is in memory */ }
 
 /**
- * Ревью В3 (С5): любая правка сети или цен снимает прогон, кривую и решение (они про другую сеть). Если действие
- * само об этом не сказало (сообщение не сменилось) — говорим, иначе на экране остаётся «✅ Прогон готов».
+ * Any edit of the network or prices drops the run, the curve and the decision (they are about another network). If the action
+ * did not say so itself (the message did not change) — we say it, otherwise the "run ready" status stays on screen.
  */
-/** Б-399: на чём посчитана карточка рычагов — сид, повторы, окно (сменились — карточка про другое). */
+/** What the lever card was computed on — seed, replications, window (they changed — the card is about something else). */
 export interface LeverRun { seed: number; replications: number; warmup: number; horizon: number }
 export const sameLeverRun = (a: LeverRun, b: LeverRun): boolean =>
   a.seed === b.seed && a.replications === b.replications && a.warmup === b.warmup && a.horizon === b.horizon;
 
-/** ревью-3 (В2, В3): называем ИМЕННО снятое — и при частичном сносе (цена сняла решение, прогон цел). */
+/** names EXACTLY what was dropped — also on a partial drop (a price dropped the decision, the run is intact). */
 export const droppedText = (names: readonly string[]): string => `Изменение сняло: ${names.join(', ')} (посчитано для прежней сети или цен). Пересчитай.`;
 useSandboxStore.subscribe((s, prev) => {
   if (s.message !== prev.message) return;
@@ -3615,14 +3615,14 @@ useSandboxStore.subscribe((s, prev) => {
     const n = s.undoStack.length;
     const pn = prev.undoStack.length;
     const popped = n === pn - 1 && s.undoStack.every((x, i) => x === prev.undoStack[i]);
-    // «↶» до пустого стека — тоже откат, а не очистка: проверяется ПЕРВЫМ
+    // "↶" down to an empty stack is still an undo, not a clear: checked FIRST
     if (popped) {
       const snap = prev.layerUndo[prev.layerUndo.length - 1];
       const rest = prev.layerUndo.slice(0, -1);
       if (snap === undefined) {
         useSandboxStore.setState({ layerUndo: rest, layerValues: keepNetTargets(s.layerValues, s.systemId, s.net) });
       } else {
-        // граница новой сети — снимок как есть; иначе живые узлы сохраняют поздние правки
+        // the boundary of a new network — the snapshot as is; otherwise live nodes keep their later edits
         const current = !snap.boundary && snap.systemId === s.systemId ? valuesForSystem(s.layerValues, s.systemId) : {};
         const merged = keepNetTargets({ ...snap.values, ...current }, snap.systemId, s.net);
         useSandboxStore.setState({
@@ -3634,12 +3634,12 @@ useSandboxStore.subscribe((s, prev) => {
       return;
     } else if (n === 0) {
       if (s.layerUndo.length > 0) useSandboxStore.setState({ layerUndo: [] });
-      // замена сети целиком (сброс, вариант, черновик, задача) — повторять отменённое уже не к чему
+      // a replacement of the whole network (reset, variant, draft, task) — nothing left to redo
       if (s.redoStack.length > 0) useSandboxStore.setState({ redoStack: [] });
     } else if (s.undoStack[n - 1] === prev.net) {
       const snap: LayerSnapshot = { systemId: prev.systemId, values: valuesForSystem(prev.layerValues, prev.systemId), boundary: s.layerBoundary };
       useSandboxStore.setState({ layerUndo: [...prev.layerUndo, snap].slice(-n) });
-      // новая правка после «↶» — ветка истории ушла, повтор отменённого снят (кроме самого «↷»)
+      // a new edit after "↶" — the history branch is gone, the redo of the undone is removed (except "↷" itself)
       if (!redoing && s.redoStack.length > 0) useSandboxStore.setState({ redoStack: [] });
     } else if (s.layerUndo.length > n) {
       useSandboxStore.setState({ layerUndo: s.layerUndo.slice(-n) });
@@ -3656,13 +3656,13 @@ useSandboxStore.subscribe((s, prev) => {
   }
 });
 
-/* ── UX-аудит 06.11: автосохранение черновика ───────────────────────────────────────────────────────────
- * Без него перезагрузка/закрытая вкладка стирали собранную сеть. Пишем, когда меняются сеть, раскладка или
- * значения слоёв (не прогон и не выбор) и нет челленджа (его сеть восстанавливается из задачи). Запись — тем же
- * экспортом, что «Импорт/экспорт»: секрет в слоях → экспорт отказывает → черновик НЕ пишется (секрет не уходит
- * в localStorage). */
+/* ── draft autosave ───────────────────────────────────────────────────────────
+ * Without it a reload/closed tab erased the built network. Written when the network, the layout or
+ * the layer values change (not the run and not the selection) and there is no challenge (its network is restored from the task). The write uses the same
+ * export as "Import/export": a secret in layers → the export refuses → the draft is NOT written (the secret does not go
+ * into localStorage). */
 
-/** Текст черновика или null (секрет в слоях — не сохранять). */
+/** The draft text or null (a secret in layers — do not save). */
 export function draftText(s: Pick<SandboxState, 'net' | 'positions' | 'layerValues' | 'systemId'>): string | null {
   try {
     const text = exportSandbox(s.net, s.positions);
@@ -3674,14 +3674,14 @@ export function draftText(s: Pick<SandboxState, 'net' | 'positions' | 'layerValu
 }
 
 /**
- * Ревью UX (С1): черновик — только у СВОБОДНОЙ сети (черновик, без задачи и челленджа). Сохранённая сеть хранится в
- * «Моих сетях», задача — в банке; восстанавливать их как безымянный черновик значило терять имя, SLO и бюджет.
+ * A draft exists only for a FREE network (a draft, without a task or a challenge). A saved network is stored in
+ * "My networks", a task — in the bank; restoring them as a nameless draft would mean losing the name, the SLO and the budget.
  */
 export function draftEligible(s: Pick<SandboxState, 'systemId' | 'origin' | 'challenge'>): boolean {
   return s.systemId === DRAFT_SYSTEM && s.origin === null && s.challenge === null;
 }
 
-/** Ревью UX (С2): секрет в слоях — запись невозможна; прежний черновик стирается (иначе вернётся устаревший). */
+/** A secret in layers — writing is impossible; the previous draft is erased (otherwise a stale one would come back). */
 export const DRAFT_SECRET_MESSAGE = '⚠ Автосохранение черновика остановлено: в слоях есть похожее на секрет. Прежний черновик стёрт, чтобы при перезагрузке не вернулась устаревшая сеть.';
 let draftSecretWarned = false;
 
@@ -3690,12 +3690,12 @@ function writeDraftNow(store: DraftStorage, now: () => Date): void {
   if (!draftEligible(s)) return;
   const text = draftText(s);
   if (text === null) {
-    try { store.removeItem(DRAFT_KEY); } catch { /* приватный режим */ }
+    try { store.removeItem(DRAFT_KEY); } catch { /* private mode */ }
     if (!draftSecretWarned) { draftSecretWarned = true; useSandboxStore.setState({ message: DRAFT_SECRET_MESSAGE }); }
     return;
   }
   draftSecretWarned = false;
-  try { store.setItem(DRAFT_KEY, packDraft(text, now())); } catch { /* квота / приватный режим — молча, это удобство */ }
+  try { store.setItem(DRAFT_KEY, packDraft(text, now())); } catch { /* quota / private mode — silently, this is a convenience */ }
 }
 
 let draftTimer: ReturnType<typeof setTimeout> | null = null;
@@ -3707,7 +3707,7 @@ export function scheduleDraftSave(store: DraftStorage | null = draftStorage(), n
   draftTimer = setTimeout(() => { draftTimer = null; const f = draftPending; draftPending = null; f?.(); }, DRAFT_DEBOUNCE_MS);
 }
 
-/** Ревью UX (мелкое): правка в последние 0,6 с перед закрытием вкладки — дописать сразу. */
+/** An edit in the last 0.6 s before the tab closes — write it out at once. */
 export function flushDraftSave(): void {
   if (draftTimer !== null) { clearTimeout(draftTimer); draftTimer = null; }
   const f = draftPending; draftPending = null; f?.();
@@ -3720,17 +3720,17 @@ useSandboxStore.subscribe((s, prev) => {
 });
 
 /**
- * Восстановить черновик при старте (один раз, из App). Только поверх нетронутого состояния: стек отмены пуст и
- * нет челленджа — иначе человек уже работает, и подменять его сеть нельзя. Отмена до пустой сети не нужна —
- * стек после восстановления чистый.
+ * Restores the draft at start (once, from App). Only over an untouched state: the undo stack is empty and
+ * there is no challenge — otherwise the person is already working, and replacing their network is not allowed. An undo down to an empty network is not needed —
+ * the stack is clean after the restore.
  */
 let draftRestoreTried = false;
-/** для тестов: разрешить ещё одну попытку восстановления */
+/** for tests: allow one more restore attempt */
 export function resetDraftRestoreForTest(): void { draftRestoreTried = false; }
 export function restoreDraft(store: DraftStorage | null = draftStorage()): boolean {
   if (store === null) return false;
-  // ревью UX (С3): StrictMode зовёт эффект дважды — второй вызов шёл в importJson поверх восстановленного и
-  // спрашивал «заменить сеть?» на каждой перезагрузке. Восстановление — одно на запуск приложения.
+  // StrictMode calls the effect twice — the second call went into importJson over the restored state and
+  // asked "replace the network?" on every reload. The restore happens once per app start.
   if (draftRestoreTried) return false;
   draftRestoreTried = true;
   const s = useSandboxStore.getState();
@@ -3741,7 +3741,7 @@ export function restoreDraft(store: DraftStorage | null = draftStorage()): boole
   if (rec === null) return false;
   s.importJson(rec.text);
   const after = useSandboxStore.getState();
-  // отказ импорта или отмена замены — не «восстановлено»
+  // an import refusal or a cancelled replacement is not "restored"
   if (after.message.startsWith('⛔') || after.message === REPLACE_CANCELLED) return false;
   useSandboxStore.setState({ undoStack: [], layerUndo: [], message: `↺ Восстановлен черновик от ${draftTime(rec.at)} (автосохранение). ${after.message.replace(/^📥 Импорт: /, '')}` });
   return true;
