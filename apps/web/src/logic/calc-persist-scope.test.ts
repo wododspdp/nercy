@@ -1,11 +1,11 @@
 /**
- * Б-378: хэш посчитанного — по тому, что реально читает каждый расчёт.
- *  • «Отделы и мотивация» читают из `net.costs` только цену часа ожидания, валюту и единиц в неделе: правка цены на
- *    экране денег (`setEconomics` → `net.costs`) их не сбрасывает; правка любой из трёх — сбрасывает;
- *  • «Отчёт» (деньги — от всех цен) — сбрасывается от любой цены;
- *  • без лишних цен хэш «Отделов» = прежнему (сохранённые до правки записи не теряются);
- *  • белый список сверен с исходниками расчёта: новый `costs.X` в них без записи в `ORG_COST_KEYS` — красный тест
- *    (иначе «свежо» на ценах, от которых числа зависят).
+ * The hash of computed results covers what each calculation really reads.
+ *  • "Departments and motivation" read from `net.costs` only the hourly waiting price, the currency and units per week: a price edit on
+ *    the money screen (`setEconomics` → `net.costs`) does not reset them; editing any of the three does;
+ *  • "Report" (money depends on all prices) is reset by any price;
+ *  • without extra prices the "Departments" hash equals the previous one (records saved before the change are not lost);
+ *  • the whitelist is reconciled with the calculation sources: a new `costs.X` in them without an entry in `ORG_COST_KEYS` is a red test
+ *    (otherwise results would read "fresh" on prices the numbers depend on).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -30,12 +30,12 @@ const RES = { replications: REPS };
 let dm: OrgDm;
 beforeAll(() => { dm = departmentsAndMotivation(RENTAL_LIKE, { ...W, replications: REPS }); });
 
-/** Правка цены настоящим производителем — экшеном экрана денег; возвращает сеть после правки. */
+/** A price edit by the real producer — the money screen's action; returns the network after the edit. */
 function editPrice(net: SandboxNet, patch: Parameters<ReturnType<typeof useSandboxStore.getState>['setEconomics']>[0]): SandboxNet {
   useSandboxStore.setState({ net });
   useSandboxStore.getState().setEconomics(patch);
   const nx = useSandboxStore.getState().net;
-  expect(nx).not.toBe(net); // правка принята (не СТОП-фаза, цена годная)
+  expect(nx).not.toBe(net); // the edit is accepted (not the stop phase, the price is valid)
   return nx;
 }
 
@@ -68,7 +68,7 @@ describe('Б-378: правка цены не сбрасывает «Отделы
     ]) {
       expect(orgCalcFor(org.getState(), { ...RENTAL_LIKE, costs }, W, RES).state).toBe('stale');
     }
-    // цен нет вовсе — тоже другая модель
+    // no prices at all is another model too
     const { costs: _c, ...bare } = RENTAL_LIKE;
     expect(calcModelHash(bare as SandboxNet, 'org')).not.toBe(calcModelHash(RENTAL_LIKE, 'org'));
   });
@@ -81,8 +81,8 @@ describe('Б-378: правка цены не сбрасывает «Отделы
   });
 
   it('рендер «Отделов» после правки цены на экране денег — «посчитано для текущей модели», не «устарело»', () => {
-    // контейнер читает стор (в браузере; SSR zustand отдаёт начальное состояние) — здесь та же проводка, что в OrgPanel:
-    // orgCalcFor над стором → orgView над сетью рендера → OrgView
+    // the container reads the store (in the browser; SSR zustand returns the initial state) — here is the same wiring as in OrgPanel:
+    // orgCalcFor over the store → orgView over the render network → OrgView
     const render = (net: SandboxNet): string => {
       const got = orgCalcFor(useOrgStore.getState(), net, W, RES);
       const view = got.dm == null || got.net === null ? null : orgView(got.net, got.dm.dep, got.dm.mot, { anonymize: true });
@@ -96,7 +96,7 @@ describe('Б-378: правка цены не сбрасывает «Отделы
     expect(html).toContain('посчитано для текущей модели и прогона');
     expect(html).toContain('data-org-tables');
     expect(html).not.toContain('opacity');
-    // а правка цены часа ожидания — «устарело»
+    // while editing the hourly waiting price gives "stale"
     const html2 = render({ ...nx, costs: { ...nx.costs!, waitPerHour: { '*': 9 } } });
     expect(html2).toContain('data-org-state="stale"');
     expect(html2).toContain('модель или прогон изменились');

@@ -1,6 +1,6 @@
 /**
- * Честность (фокус 07.11): тихие значения → пробелы с пометкой «не задано».
- * Новый шаг (1/1/1) и новая ветка помечены; вписал своё число — пометка снимается; вилка не теряется.
+ * Honesty: silent values → gaps marked "not set".
+ * A new step (1/1/1) and a new branch are marked; entering your own number removes the mark; the range is not lost.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useSandboxStore } from '../sandbox-store.js';
@@ -75,7 +75,7 @@ describe('пометка «не задано»', () => {
     const withRange = setMark(net0, `${id}.serviceMean`, { tag: 'gap', lo: 0.5, hi: 3 });
     const out = dropGaps(withRange, [`${id}.serviceMean`]);
     expect(out.params?.[`${id}.serviceMean`]).toEqual({ tag: 'assumed', lo: 0.5, hi: 3 });
-    // метка не «не задано» — dropGaps её не трогает
+    // a mark other than "not set" — dropGaps does not touch it
     const meas = setMark(net0, `${id}.serviceMean`, { tag: 'measured' });
     expect(dropGaps(meas, [`${id}.serviceMean`]).params?.[`${id}.serviceMean`]?.tag).toBe('measured');
   });
@@ -103,7 +103,6 @@ describe('пометка «не задано»', () => {
   });
 });
 
-// ревью cba0ad1 — сценарии ревьюера
 describe('«не задано» — ревью', () => {
   beforeEach(() => {
     useSandboxStore.setState({ net: defaultSandboxNet(), selectedId: 'S1', undoStack: [], redoStack: [] } as never);
@@ -120,7 +119,7 @@ describe('«не задано» — ревью', () => {
     useSandboxStore.getState().addStation(removed.stations[0]!.id);
     const st = useSandboxStore.getState();
     const nova = st.selectedId!;
-    expect(nova).toBe(s2); // номер переиспользован — это и есть сцена
+    expect(nova).toBe(s2); // the index is reused — that is the scene
     for (const p of fields(nova)) expect(st.net.params?.[p]).toEqual({ tag: 'gap' });
   });
 
@@ -165,7 +164,7 @@ describe('«не задано» — ревью', () => {
     const marked = markGaps(setMark(base, `${id}.servers`, { tag: 'measured', lo: 1, hi: 2 }), fields(id));
     const par = makeParallel(marked, id, 2);
     const copy = par.forks![0]!.branches[1]!;
-    // ревью a5061b5: «замер» помнит своё число (at); у копии число то же
+    // a "measured" mark remembers its number (at); the copy has the same number
     expect(par.params?.[`${copy}.servers`]).toEqual({ tag: 'measured', lo: 1, hi: 2, at: base.stations[0]!.servers });
     expect(par.params?.[`${copy}.serviceMean`]).toEqual({ tag: 'gap' });
     const un = unmakeParallel(par);

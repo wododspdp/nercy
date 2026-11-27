@@ -1,22 +1,22 @@
 /**
- * Ф51-Б4 — замки витрины сходимости.
+ * Locks of the balance (convergence) panel.
  *
- * ЧТО ЗДЕСЬ ЗАПЕРТО (и почему именно так):
+ * WHAT IS LOCKED HERE (and why this way):
  *
- * 1. ПОРОГИ — ЧИСЛАМИ, и не «на вкус», а замером: тест `калибровка` гоняет
- *    настоящий движок на РАЗЛИЧАЮЩИХСЯ сценах и требует, чтобы честные сцены
- *    лежали НИЖЕ порога, а ломающие — ВЫШЕ. Порог обязан стоять между полосами,
- *    иначе он ничего не разделяет.
- * 2. ТЕКСТ, а не только число: панель компонентными тестами не покрыта
- *    (`environment: 'node'`), поэтому вердикт — чистая функция, и запирается
- *    ЕЁ текст. Формулировка «неприменим + причина» — часть контракта, а не
- *    оформление.
- * 3. КАЖДЫЙ КОНЪЮНКТ ветвления — своей сценой: `fork && dlq` проверяется в трёх
- *    комбинациях, потому что мутация одной половины `A && B` даёт зелёный пруф
- *    при голой второй.
- * 4. ВИТРИНА КАК ДЕТЕКТОР: тест `детектор` берёт НАСТОЯЩИЙ прогон и портит в
- *    нём один счётчик — ровно так, как это сделала бы ошибка в движке, — и
- *    требует, чтобы баланс покраснел. Это исполняемая версия DoD блока.
+ * 1. THRESHOLDS — AS NUMBERS, and not "by taste" but by measurement: the calibration test runs
+ *    the real engine on DISTINGUISHING scenes and requires honest scenes
+ *    to lie BELOW the threshold and breaking ones ABOVE. The threshold must stand between the bands,
+ *    otherwise it separates nothing.
+ * 2. THE TEXT, not only the number: the panel is not covered by component tests
+ *    (`environment: 'node'`), so the verdict is a pure function, and ITS text
+ *    is locked. The wording "not applicable + reason" is part of the contract, not
+ *    decoration.
+ * 3. EVERY CONJUNCT of a branch — by its own scene: `fork && dlq` is checked in three
+ *    combinations, because mutating one half of `A && B` gives a green proof
+ *    when the other half is bare.
+ * 4. THE PANEL AS A DETECTOR: the detector test takes a REAL run and corrupts
+ *    one counter in it — exactly as an engine bug would — and
+ *    requires the balance to go red. This is the executable form of the requirement.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type RunResult, type StationMetrics } from '@ops/core';
@@ -27,7 +27,7 @@ import {
   conservationLawCheck, balanceReport, balanceHeadline, measuredWqByClass,
 } from './balance.js';
 
-/* ─────────────── сцены и прогон ─────────────── */
+/* ─────────────── scenes and the run ─────────────── */
 
 const WARMUP = 1_000;
 const HORIZON = 8_000;
@@ -43,22 +43,22 @@ function reps(net: SandboxNet, r = 3): RunResult[] {
   return out;
 }
 
-/** ρ≈0.8, одна станция: дренированная стационарная сцена без потерь. */
+/** ρ≈0.8, one station: a drained stationary scene without losses. */
 const NET_CLEAN: SandboxNet = {
   source: { lambda: 0.8, cv: 1 },
   stations: [{ id: 'S1', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: 'SINK', prob: 1 }] }],
 };
-/** ρ=1.15: система НЕ дренирована, очередь растёт весь прогон. */
+/** ρ=1.15: the system is NOT drained, the queue grows for the whole run. */
 const NET_OVERLOAD: SandboxNet = {
   source: { lambda: 1.15, cv: 1 },
   stations: [{ id: 'S1', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: 'SINK', prob: 1 }] }],
 };
-/** терпение: часть заявок уходит не дождавшись — Wq по ДОЖДАВШИМСЯ. */
+/** patience: some jobs leave without being served — Wq is over those SERVED. */
 const NET_PATIENCE: SandboxNet = {
   source: { lambda: 0.95, cv: 1, patienceMean: 2 },
   stations: [{ id: 'S1', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: 'SINK', prob: 1 }] }],
 };
-/** тандем с двумя классами: величины различаются по КАЖДОЙ оси (τ, cv, доля, приоритет, станция). */
+/** a tandem with two classes: the quantities differ along EVERY axis (τ, cv, share, priority, station). */
 const NET_CLASSES: SandboxNet = {
   source: {
     lambda: 0.55, cv: 1,
@@ -72,7 +72,7 @@ const NET_CLASSES: SandboxNet = {
     { id: 'S2', serviceMean: 0.8, serviceCv: 1, servers: 1, out: [{ to: 'SINK', prob: 1 }] },
   ],
 };
-/** сборка: ветви с РАЗНЫМ временем, чтобы барьер ждал не симметрично. */
+/** assembly: branches with DIFFERENT times so that the barrier does not wait symmetrically. */
 const NET_FORK: SandboxNet = {
   source: { lambda: 0.5, cv: 1, route: 'S1' },
   stations: [
@@ -83,7 +83,7 @@ const NET_FORK: SandboxNet = {
   forks: [{ id: 'F1', branches: ['B1', 'B2'] }],
   joins: [{ id: 'J1', out: [{ to: 'SINK', prob: 1 }] }],
 };
-/** retry + DLQ на конечный буфер: потери есть, сборки нет. */
+/** retry + DLQ onto a finite buffer: there are losses, there is no assembly. */
 const NET_DLQ: SandboxNet = {
   source: { lambda: 0.9, cv: 1 },
   stations: [
@@ -92,7 +92,7 @@ const NET_DLQ: SandboxNet = {
   ],
 };
 
-/* ─────────────── синтетика для веток, которых честный движок не даёт ─────────────── */
+/* ─────────────── synthetic data for branches the honest engine does not produce ─────────────── */
 
 function mkStation(p: Partial<StationMetrics> & { id: string }): StationMetrics {
   return {
@@ -114,7 +114,7 @@ function mkRun(p: Partial<RunResult> = {}): RunResult {
 
 const SCENE_PLAIN = sceneOf(NET_CLEAN);
 
-/* ─────────────────────────── ПОРОГИ ─────────────────────────── */
+/* ─────────────────────────── THRESHOLDS ─────────────────────────── */
 
 describe('Ф51-Б4 пороги названы числом', () => {
   it('значения порогов зафиксированы (менять — только вместе с замером)', () => {
@@ -122,29 +122,29 @@ describe('Ф51-Б4 пороги названы числом', () => {
     expect(LITTLE_TOL).toBe(0.03);
     expect(WIP_COHERENCE_MAX).toBe(1);
     expect(SATURATED_RHO).toBe(0.995);
-    // Ф51-Б4 ревью: у закона размещения СВОЙ порог, не одолженный у Литтла,
-    // и полоса неопределённости ρ — отдельным числом
+    // the placement law has ITS OWN threshold, not one borrowed from Little,
+    // and the ρ uncertainty band is a separate number
     expect(WIP_PLACEMENT_TOL).toBe(0.005);
     expect(RHO_UNRELIABLE).toBe(0.95);
   });
 
   it('КАЛИБРОВКА: честные сцены НИЖЕ порога, ломающие — ВЫШЕ (порог между полосами)', () => {
-    // честная сцена: дренирована, потерь нет
+    // an honest scene: drained, no losses
     const clean = balanceReport(NET_CLEAN, reps(NET_CLEAN));
     expect(clean.flow.gap).toBeLessThan(FLOW_TOL);
     expect(clean.little.gap).toBeLessThan(LITTLE_TOL);
     expect(clean.flow.status).toBe('ok');
     expect(clean.little.status).toBe('ok');
     expect(clean.stations[0]!.status).toBe('ok');
-    // и она НЕ вырождена: числа заметно отличны от нуля
+    // and it is NOT degenerate: the numbers are noticeably non-zero
     expect(flowTerms(reps(NET_CLEAN)[0]!).arrivals).toBeGreaterThan(4_000);
     expect(clean.stations[0]!.gap).toBeLessThan(LITTLE_TOL);
 
-    // ломающая сцена: та же топология, но ρ=1.15 — невязка на порядок выше порога
+    // a breaking scene: the same topology but ρ=1.15 — the residual is an order of magnitude above the threshold
     const over = balanceReport(NET_OVERLOAD, reps(NET_OVERLOAD));
     expect(over.flow.gap).toBeGreaterThan(0.10);
     expect(over.little.gap).toBeGreaterThan(0.10);
-    // между полосами лежит ровно порог
+    // exactly the threshold lies between the bands
     expect(clean.flow.gap).toBeLessThan(over.flow.gap / 10);
     expect(clean.little.gap).toBeLessThan(over.little.gap / 10);
   });
@@ -152,13 +152,13 @@ describe('Ф51-Б4 пороги названы числом', () => {
   it('КАЛИБРОВКА: сцена с уходами даёт невязку Литтла в десятки процентов', () => {
     const r = reps(NET_PATIENCE);
     const worst = Math.max(...r.map((x) => relGap(x.Lsystem, x.throughput * x.leadMean)));
-    // замер: 16.9…18.2% — на порядок выше порога 3%
+    // measured: 16.9…18.2% — an order of magnitude above the 3% threshold
     expect(worst).toBeGreaterThan(0.10);
     expect(worst).toBeLessThan(0.40);
   });
 });
 
-/* ─────────────────────────── БАЛАНС ПОТОКА ─────────────────────────── */
+/* ─────────────────────────── FLOW BALANCE ─────────────────────────── */
 
 describe('Ф51-Б4 баланс потока', () => {
   it('на честной сцене сходится и печатает СЛАГАЕМЫЕ, а не только вердикт', () => {
@@ -166,14 +166,14 @@ describe('Ф51-Б4 баланс потока', () => {
     expect(c.status).toBe('ok');
     expect(c.text).toContain('✅ сходится');
     expect(c.text).toMatch(/\d+ = \d+ \+ 0 \+ 0 \+ 0 \+ Δ/);
-    // знаменатель назван: сколько заявок и сколько реплик стоит за числом
+    // the denominator is named: how many jobs and how many replications stand behind the number
     expect(c.basis).toContain('худшая из 3 реплик');
     expect(c.basis).toContain('вошло');
     expect(c.basis).toContain('среднее число в системе');
   });
 
   it('невязка считается по ХУДШЕЙ реплике, а не по сумме (иначе знаки гасят друг друга)', () => {
-    // две реплики с противоположными Δ: сумма дала бы 0, худшая — 20%
+    // two replications with opposite Δ: the sum would give 0, the worst — 20%
     const плюс = mkRun({ arrivals: 1_000, departures: 800, Lsystem: 500 });
     const минус = mkRun({ arrivals: 1_000, departures: 1_200, Lsystem: 500 });
     const c = flowCheck([плюс, минус], SCENE_PLAIN);
@@ -186,13 +186,13 @@ describe('Ф51-Б4 баланс потока', () => {
     expect(c.status).toBe('warn');
     expect(c.text).toContain('НЕ дренирована');
     expect(c.text).toContain('НЕ ошибка учёта');
-    // названы обе стороны сверки: сколько осело и какое среднее для этого нужно
+    // both sides of the reconciliation are named: how many settled and what mean is needed for that
     expect(c.text).toMatch(/осело \d+ заявок/);
     expect(c.text).toMatch(/обязано быть ≥ \d/);
   });
 
   it('🔴 когда счётчики противоречат ЗАМЕРУ WIP: Δ большое при крошечном L', () => {
-    // 500 заявок «осело» при среднем в системе 1.0 — накопить их было негде
+    // 500 jobs "settled" at a mean in system of 1.0 — there was nowhere to accumulate them
     const r = mkRun({ arrivals: 5_000, departures: 4_500, Lsystem: 1.0 });
     const c = flowCheck([r], SCENE_PLAIN);
     expect(c.status).toBe('fail');
@@ -202,10 +202,10 @@ describe('Ф51-Б4 баланс потока', () => {
   });
 
   it('граница когерентности проходит ровно по |Δ|/(2·L) = 1 (порог, а не вкус)', () => {
-    // Δ = 400, L = 200 → нужно ровно 200 = замерено 200 → ещё не ошибка
+    // Δ = 400, L = 200 → exactly 200 needed = 200 measured → not yet an error
     const наГранице = flowCheck([mkRun({ arrivals: 5_000, departures: 4_600, Lsystem: 200 })], SCENE_PLAIN);
     expect(наГранице.status).toBe('warn');
-    // тот же Δ при L на процент меньше — уже ошибка
+    // the same Δ with L one percent smaller — already an error
     const заГранью = flowCheck([mkRun({ arrivals: 5_000, departures: 4_600, Lsystem: 198 })], SCENE_PLAIN);
     expect(заГранью.status).toBe('fail');
   });
@@ -220,7 +220,7 @@ describe('Ф51-Б4 баланс потока', () => {
     expect(t.dropped).toBe(150);
     expect(t.dlq).toBe(100);
     expect(t.abortedParents).toBe(50);
-    // мутация «забыть слагаемое» обязана рвать баланс: убираем ушедших
+    // the mutation "forget a term" must break the balance: we remove those who left
     const без = flowTerms(mkRun({ arrivals: 1_000, departures: 500, dropped: 150, dlqCount: 100 }));
     expect(без.delta).toBe(250);
   });
@@ -271,7 +271,7 @@ describe('Ф51-Б4 баланс потока', () => {
   });
 });
 
-/* ─────────────────────────── ЛИТТЛ ─────────────────────────── */
+/* ─────────────────────────── LITTLE ─────────────────────────── */
 
 describe('Ф51-Б4 Литтл по системе', () => {
   it('сходится на дренированной сцене без потерь — и называет ОБА числа', () => {
@@ -290,7 +290,7 @@ describe('Ф51-Б4 Литтл по системе', () => {
     expect(c.text).toContain('знаменатели разные');
     expect(c.text).toContain('L ≥ λ·W');
     expect(c.basis).toContain('мимо W прошли');
-    // запас положительный: потерянные добавляют времени, но не дают выхода
+    // the margin is positive: lost jobs add time but give no output
     expect(c.gap).toBeGreaterThan(0.10);
   });
 
@@ -350,7 +350,7 @@ describe('Ф51-Б4 Литтл по станциям', () => {
     const cs = littleStationChecks(r, flowCheck(r, sceneOf(NET_CLASSES)));
     expect(cs.map((c) => c.id)).toEqual(['little-station-S1', 'little-station-S2']);
     expect(cs.every((c) => c.status === 'ok')).toBe(true);
-    // сцена НЕ вырождена: у станций разные Lq
+    // the scene is NOT degenerate: the stations have different Lq
     const lq = r[0]!.stations.map((s) => s.Lq);
     expect(Math.abs(lq[0]! - lq[1]!)).toBeGreaterThan(0.01);
   });
@@ -374,14 +374,14 @@ describe('Ф51-Б4 Литтл по станциям', () => {
   });
 
   /**
-   * ТРИ полосы, а не две. Прежний замок держал один порог 0.995 и утверждал, что
-   * ρ=0.99 «считается» — на сцене λ=1.0 это и оказалось дырой: замеренная ρ̂ там
-   * лежит в 0.9643…1.0000, то есть по обе стороны 0.995, и вердикт переворачивался
-   * сидом. Теперь между «считаем» и «насыщена» стоит явная полоса неопределённости.
+   * THREE bands, not two. The earlier lock held a single threshold 0.995 and claimed that
+   * ρ=0.99 "is computed" — on the λ=1.0 scene this turned out to be the hole: the measured ρ̂ there
+   * lies in 0.9643…1.0000, i.e. on both sides of 0.995, and the verdict flipped
+   * with the seed. Now an explicit uncertainty band stands between "computed" and "saturated".
    */
   it('полосы ρ разделяются ТРЕМЯ порогами: 0.90 считается, 0.96 — не проверяем, 0.999 — насыщена', () => {
-    // λ = served/окно = 0.1; Lq = λ·Wq = 0.1·10 = 1 — равенство выполняется ТОЧНО,
-    // так что различает сцены ровно ρ, а не подгонка чисел
+    // λ = served/window = 0.1; Lq = λ·Wq = 0.1·10 = 1 — the equality holds EXACTLY,
+    // so the scenes are distinguished by ρ alone, not by fitted numbers
     const mk = (rho: number) => mkRun({
       stations: [mkStation({ id: 'S1', rho, Lq: 1, Wq: 10, served: 100 })], windowLen: 1_000,
     });
@@ -398,12 +398,12 @@ describe('Ф51-Б4 Литтл по станциям', () => {
     expect(hi.status).toBe('warn');
     expect(hi.text).toContain('насыщена');
 
-    // и полосы РАЗНЫЕ: пороги стоят в объявленном порядке
+    // and the bands are DIFFERENT: the thresholds stand in the declared order
     expect(RHO_UNRELIABLE).toBeLessThan(SATURATED_RHO);
   });
 
   it('🔴 расхождение на станции без уходов и без насыщения', () => {
-    // λ·Wq = 0.1·10 = 1 против Lq = 2 → невязка ровно 50%
+    // λ·Wq = 0.1·10 = 1 against Lq = 2 → a residual of exactly 50%
     const r = mkRun({ stations: [mkStation({ id: 'S1', rho: 0.5, Lq: 2, Wq: 10, served: 100 })], windowLen: 1_000 });
     const c = littleStationChecks([r], flowCheck([r], SCENE_PLAIN))[0]!;
     expect(c.status).toBe('fail');
@@ -420,7 +420,7 @@ describe('Ф51-Б4 Литтл по станциям', () => {
   });
 });
 
-/* ─────────────────────── СОХРАНЕНИЕ ПО КЛАССАМ ─────────────────────── */
+/* ─────────────────────── CONSERVATION BY CLASS ─────────────────────── */
 
 describe('Ф51-Б4 закон сохранения вынесен в общую витрину', () => {
   it('на двух классах считается и печатает ОБЕ стороны равенства', () => {
@@ -475,7 +475,7 @@ describe('Ф51-Б4 закон сохранения вынесен в общую 
     expect(Object.keys(m.wq).sort()).toEqual(['vip', 'обычный'].sort());
     expect(m.repsWithData['vip']).toBe(3);
     expect(m.served['обычный']).toBeGreaterThan(m.served['vip']!);
-    // класс без данных → NaN, а не ноль
+    // a class without data → NaN, not zero
     const пусто = measuredWqByClass([mkRun({
       stations: [mkStation({ id: 'S1', byClass: [{ id: 'x', priority: 1, Wq: NaN, WqP95: NaN, served: 0 }] })],
     })], 'S1');
@@ -484,7 +484,7 @@ describe('Ф51-Б4 закон сохранения вынесен в общую 
   });
 });
 
-/* ─────────────────────── ВИТРИНА ЦЕЛИКОМ ─────────────────────── */
+/* ─────────────────────── THE WHOLE PANEL ─────────────────────── */
 
 describe('Ф51-Б4 витрина целиком', () => {
   it('шапка не выдаёт «неприменимо» за «всё хорошо»', () => {
@@ -512,9 +512,9 @@ describe('Ф51-Б4 витрина целиком', () => {
 
   it('отчёт собирает четыре закона + строку на каждую станцию, у КАЖДОЙ есть знаменатель', () => {
     const rep = balanceReport(NET_CLASSES, reps(NET_CLASSES));
-    // 4 = поток + Литтл по системе + РАЗМЕЩЕНИЕ WIP + сохранение по классам.
-    // Размещение WIP добавлено починкой по ревью: закон был написан, но не позван,
-    // и витрина из-за этого не краснела на фантомной незавершёнке (см. balance-wip.test.ts).
+    // 4 = flow + Little over the system + WIP PLACEMENT + conservation by class.
+    // WIP placement was added later: the law had been written but not called,
+    // so the panel did not go red on phantom work in progress (see balance-wip.test.ts).
     expect(rep.all).toHaveLength(3 + rep.stations.length + 1);
     expect(rep.all.map((c) => c.id)).toContain('wip-placement');
     expect(rep.stations).toHaveLength(2);
@@ -552,13 +552,13 @@ describe('Ф51-Б4 витрина целиком', () => {
   });
 });
 
-/* ─────────────────────── ДЕТЕКТОР (DoD блока) ─────────────────────── */
+/* ─────────────────────── DETECTOR ─────────────────────── */
 
 describe('Ф51-Б4 витрина как ДЕТЕКТОР ошибок учёта', () => {
   /**
-   * Берём НАСТОЯЩИЙ прогон и портим в нём ровно один счётчик — так, как это
-   * сделала бы ошибка в движке. Витрина обязана покраснеть. Это исполняемая
-   * часть DoD: «мутация ломает баланс раньше, чем юнит-замок».
+   * We take a REAL run and corrupt exactly one counter in it — the way
+   * an engine bug would. The panel must go red. This is the executable
+   * requirement: "a mutation breaks the balance before a unit lock does".
    */
   it('ушедшие по нетерпению перестали считаться → баланс краснеет', () => {
     const честно = reps(NET_PATIENCE);
@@ -567,7 +567,7 @@ describe('Ф51-Б4 витрина как ДЕТЕКТОР ошибок учёт�
     const c = flowCheck(порча, sceneOf(NET_PATIENCE));
     expect(c.status).toBe('fail');
     expect(c.text).toContain('ошибка УЧЁТА');
-    // и невязка не «на грани», а в разы: осело ~1800 при L≈1.2
+    // and the residual is not "on the edge" but several-fold: ~1800 settled at L≈1.2
     expect(c.gap).toBeGreaterThan(0.2);
   });
 
@@ -581,7 +581,7 @@ describe('Ф51-Б4 витрина как ДЕТЕКТОР ошибок учёт�
   it('интеграл числа в системе занижен на 10% → Литтл краснеет, баланс остаётся зелёным', () => {
     const порча = reps(NET_CLEAN).map((r) => ({ ...r, Lsystem: r.Lsystem * 0.9 }));
     const flow = flowCheck(порча, SCENE_PLAIN);
-    expect(flow.status).toBe('ok'); // счётчики целы — их закон и не должен ловить
+    expect(flow.status).toBe('ok'); // the counters are intact — their law is not supposed to catch this
     const c = littleSystemCheck(порча, flow, SCENE_PLAIN);
     expect(c.status).toBe('fail');
     expect(c.text).toContain('Объяснить нечем');

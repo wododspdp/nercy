@@ -11,10 +11,10 @@ describe('gradeProblem: value (допуск Прил.E) и choice (индекс)
     expect(gradeProblem(p, { value: 9 })).toBe(true);
     expect(gradeProblem(p, { value: 8.5 })).toBe(true); // ~5.6% < 10%
     expect(gradeProblem(p, { value: 7 })).toBe(false); // ~22%
-    expect(gradeProblem(p, {})).toBe(false); // нет ответа
+    expect(gradeProblem(p, {})).toBe(false); // no answer
   });
   it('choice (ловушка): верный индекс ok, иначе нет', () => {
-    const t = byId('t-kingman-1'); // answer.choice=2 (неприменимо)
+    const t = byId('t-kingman-1'); // answer.choice=2 (not applicable)
     expect(gradeProblem(t, { choice: 2 })).toBe(true);
     expect(gradeProblem(t, { choice: 0 })).toBe(false);
     expect(gradeProblem(t, {})).toBe(false);
@@ -22,7 +22,7 @@ describe('gradeProblem: value (допуск Прил.E) и choice (индекс)
 });
 
 describe('gradeGate: порог ≥80%', () => {
-  // размер блока меняется при доборе шаблонов — тесты считают ОТ НЕГО, а не от 5
+  // the block size changes when templates are added — the tests count FROM IT, not from 5
   const problems = problemsOfBlock('kingman');
   const N = problems.length;
 
@@ -38,8 +38,8 @@ describe('gradeGate: порог ≥80%', () => {
   });
 
   /*
-   * Название честное: сцена НЕ граничная. `Math.round(N*0.2)` при N=7 даёт одну
-   * ошибку, то есть 85.7 %, — саму границу 0.8 проверяет отдельный блок ниже.
+   * An honest name: the scene is NOT a boundary one. `Math.round(N*0.2)` at N=7 gives one
+   * mistake, i.e. 85.7 % — the 0.8 boundary itself is checked by a separate block below.
    */
   it(`одна ошибка из ${N} (85.7%) → passed`, () => {
     const answers: Record<string, GateAnswer> = {};
@@ -67,18 +67,18 @@ describe('gradeGate: порог ≥80%', () => {
 });
 
 /**
- * ГРАНИЦА ПОРОГА (аудит 15.09).
+ * THE THRESHOLD BOUNDARY.
  *
- * Тест выше называется «ровно порог 80%», но сцену выводит из самого порога:
- * `wrong = Math.round(N * 0.2)` при N = 7 даёт 1, то есть 6/7 = 85.7 %. Граница
- * не проверялась ни разу, и мутация `score >= GATE_PASS` → `score > GATE_PASS`
- * (студент с ровно 80 % получает «не сдал») пережила ВЕСЬ набор из 4460 тестов.
- * Рядом стоял `expect(GATE_PASS).toBe(0.8)` — он стережёт константу, но не
- * оператор сравнения.
+ * The test above was called "exactly the 80% threshold" but derives the scene from the threshold itself:
+ * `wrong = Math.round(N * 0.2)` at N = 7 gives 1, i.e. 6/7 = 85.7 %. The boundary
+ * was never checked, and the mutation `score >= GATE_PASS` → `score > GATE_PASS`
+ * (a student with exactly 80 % gets "failed") survived the WHOLE suite.
+ * Next to it stood `expect(GATE_PASS).toBe(0.8)` — it guards the constant but not
+ * the comparison operator.
  *
- * Поэтому сцены здесь заданы РАЗМЕРОМ НАБОРА, а не арифметикой от порога:
- * 4 из 5 — это ровно 0.8 при любом значении константы, 3 из 4 — ближайшее
- * значение снизу. Ни одна из них не пересчитывается, если порог поменяют.
+ * So the scenes here are given by SET SIZE, not by arithmetic from the threshold:
+ * 4 of 5 is exactly 0.8 for any value of the constant, 3 of 4 is the nearest
+ * value below. Neither is recomputed if the threshold is changed.
  */
 describe('граница гейта: ровно 80% сдано, чуть ниже — нет', () => {
   const bank = problemsOfBlock('kingman');
@@ -93,7 +93,7 @@ describe('граница гейта: ровно 80% сдано, чуть ниж�
 
   it('4 из 5 = ровно 0.8 → СДАНО (граница включительна)', () => {
     const ps = bank.slice(0, 5);
-    expect(ps).toHaveLength(5); // сцена обязана существовать, а не молча выродиться
+    expect(ps).toHaveLength(5); // the scene must exist, not silently degenerate
     const r = gradeGate(ps, answersFor(ps, 1));
     expect(r.score).toBe(0.8);
     expect(r.passed).toBe(true);
@@ -110,29 +110,29 @@ describe('граница гейта: ровно 80% сдано, чуть ниж�
 });
 
 /**
- * ТРЕБОВАНИЕ БЛОКА — ПОВЕДЕНИЕМ, А НЕ РАВЕНСТВОМ С СОБОЙ (независимое ревью 15.09).
+ * THE BLOCK REQUIREMENT — BY BEHAVIOUR, NOT BY EQUALITY WITH ITSELF.
  *
- * Тест «фактическое требование блока названо числом», стоявший здесь, не стерёг
- * ничего:
- *   • `exact` он САМ определял как `need(n) === n`, а потом проверял
- *     `expect(t.exact).toBe(t.need === t.n)` — то есть X === X;
- *   • `maxAllOrNothing < minForgiving` арифметически вынуждено при любом пороге
- *     (ceil монотонен), то есть зелено и у сломанной реализации;
- *   • `need` он переписывал ЛОКАЛЬНО и НЕ импортировал `gateNeeded` — `gate.ts`
- *     этим файлом не был заперт вообще.
- * Цена: мутация `gateNeeded` = `total === 5 ? 5 : ceil(...)` пережила весь набор.
+ * The test "the actual block requirement is named as a number" that stood here guarded
+ * nothing:
+ *   • it defined `exact` ITSELF as `need(n) === n` and then checked
+ *     `expect(t.exact).toBe(t.need === t.n)` — i.e. X === X;
+ *   • `maxAllOrNothing < minForgiving` is arithmetically forced for any threshold
+ *     (ceil is monotone), i.e. green for a broken implementation as well;
+ *   • it rewrote `need` LOCALLY and did NOT import `gateNeeded` — `gate.ts`
+ *     was not locked by this file at all.
+ * The price: the mutation `gateNeeded` = `total === 5 ? 5 : ceil(...)` survived the whole suite.
  *
- * Здесь замок сверяет ДВА НЕЗАВИСИМЫХ МАРШРУТА: число, которое НАЗЫВАЕТ
- * `gateNeeded`, и вердикт, который ВЫНОСИТ `gradeGate` на настоящих задачах с
- * настоящими ответами. K верных обязано сдаваться, K−1 — нет. Формула нигде не
- * переписана: разойдутся — падает этот тест.
+ * Here the lock compares TWO INDEPENDENT ROUTES: the number that `gateNeeded`
+ * NAMES and the verdict that `gradeGate` DELIVERS on real tasks with
+ * real answers. K correct must pass, K−1 must not. The formula is not
+ * rewritten anywhere: if they diverge, this test fails.
  */
 describe('gateNeeded ↔ gradeGate: названное число совпадает с вердиктом', () => {
   const correctFor = (p: Problem): GateAnswer =>
     p.ask.kind === 'value' ? { value: p.answer!.value! }
       : p.ask.kind === 'order' ? { order: [...p.answer!.order!] }
         : { choice: p.answer!.choice! };
-  /** заведомо неверно для ЛЮБОГО вида задачи (значение, индекс, перестановка) */
+  /** certainly wrong for ANY kind of task (value, index, permutation) */
   const WRONG: GateAnswer = { value: -1e9, choice: 9_999, order: [] };
 
   const verdictWithCorrect = (ps: Problem[], k: number): GateResult => {
@@ -167,7 +167,7 @@ describe('gateNeeded ↔ gradeGate: названное число совпада
     const allOrNothing: string[] = [];
     for (const block of blocks()) {
       const ps = problemsOfBlock(block);
-      // слева — заявление gateNeeded, справа — поведение gradeGate при ОДНОЙ ошибке
+      // on the left — the claim of gateNeeded, on the right — the behaviour of gradeGate with ONE mistake
       const claimsNoMistakes = gateNeeded(ps.length) === ps.length;
       const oneMistakePasses = verdictWithCorrect(ps, ps.length - 1).passed;
       expect(claimsNoMistakes, `${block} (${ps.length} задач)`).toBe(!oneMistakePasses);
@@ -187,12 +187,12 @@ describe('gateNeeded ↔ gradeGate: названное число совпада
 });
 
 /**
- * ДЫРЫ, НАЙДЕННЫЕ ОППОНЕНТОМ (аудит 15.09, второй круг).
+ * HOLES FOUND BY AN ADVERSARIAL AUDIT.
  *
- * Три мутации `gate.ts` пережили весь набор из 2136 тестов: «пустой блок сдан»,
- * «order-задачи всегда верны» и «exact молча смягчён до ±10 %». Первые две —
- * про вердикт над человеком, третья — про то, чем этот вердикт считается.
- * Ни одна не была закрыта, потому что тесты проверяли только value и choice.
+ * Three mutations of `gate.ts` survived the whole suite: "an empty block is passed",
+ * "order tasks are always correct" and "exact silently relaxed to ±10 %". The first two are
+ * about the verdict on a person, the third — about what that verdict is computed from.
+ * None was covered, because the tests checked only value and choice.
  */
 describe('гейт: вердикт над человеком заперт целиком', () => {
   it('🔴 пустой блок НЕ считается сданным (ноль задач — нечего сдавать)', () => {
@@ -203,24 +203,24 @@ describe('гейт: вердикт над человеком заперт цел
   });
 
   it('🔴 order: неверный порядок шагов — не зачёт', () => {
-    const p = byId('s-dv-1'); // «расставь шаги вывода L=λ·W»
+    const p = byId('s-dv-1'); // "order the steps of deriving L=λ·W"
     const truth = p.answer!.order!;
     expect(gradeProblem(p, { order: [...truth] })).toBe(true);
-    // перестановка двух соседних шагов — уже другой вывод
+    // swapping two adjacent steps is already a different derivation
     const swapped = [...truth];
     [swapped[0], swapped[1]] = [swapped[1]!, swapped[0]!];
     expect(gradeProblem(p, { order: swapped })).toBe(false);
-    // короче/длиннее и пустой ответ — тоже не зачёт
+    // shorter/longer and an empty answer do not pass either
     expect(gradeProblem(p, { order: truth.slice(0, -1) })).toBe(false);
     expect(gradeProblem(p, {})).toBe(false);
   });
 
   /*
-   * Ветка `exact` для value в банке НЕ ВСТРЕЧАЕТСЯ: все 50 value-задач идут с
-   * правилом 'analytic' (осознанная поблажка под ручной счёт, см. шапку gate.ts),
-   * а 'exact' стоит только у choice и order. Поэтому сцена собрана руками — иначе
-   * мутация «exact → analytic» останется невидимой просто потому, что в данных
-   * нет входа в эту ветку. Тест на данных стерёг бы данные, а не код.
+   * The `exact` branch for value does NOT OCCUR in the bank: all 50 value tasks use
+   * the 'analytic' rule (a deliberate allowance for hand calculation, see the header of gate.ts),
+   * and 'exact' is only on choice and order. So the scene is built by hand — otherwise
+   * the mutation "exact → analytic" would stay invisible simply because the data
+   * has no entry into this branch. A test on the data would guard the data, not the code.
    */
   it('🔴 toleranceRule exact не смягчается до аналитического допуска', () => {
     const base = byId('g-kingman-1');
@@ -229,13 +229,13 @@ describe('гейт: вердикт над человеком заперт цел
     const analytic = { ...base, answer: { ...base.answer!, toleranceRule: 'analytic' as const } };
 
     expect(gradeProblem(exact, { value: truth }), 'точный ответ').toBe(true);
-    // 5 % мимо: внутри ±10 % (analytic) — и это КОНТРОЛЬ, что сцена вообще живая
+    // 5 % off: inside ±10 % (analytic) — the CONTROL that the scene is alive at all
     expect(gradeProblem(analytic, { value: truth * 1.05 }), 'analytic: 5% прощает').toBe(true);
     expect(gradeProblem(exact, { value: truth * 1.05 }), 'exact: 5% не прощает').toBe(false);
   });
 
   it('в банке сегодня НЕТ value-задач с exact — если появятся, поблажка ±10% к ним не применится', () => {
-    // наблюдение, а не требование: оно объясняет, почему сцена выше синтетическая
+    // an observation, not a requirement: it explains why the scene above is synthetic
     const exactValues = PROBLEM_BANK.filter((q) => q.ask.kind === 'value' && q.answer?.toleranceRule === 'exact');
     expect(exactValues.map((q) => q.id)).toEqual([]);
   });

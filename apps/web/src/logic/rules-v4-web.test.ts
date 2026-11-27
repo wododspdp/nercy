@@ -1,6 +1,6 @@
 /**
- * В4 (веб-слой): реакция «+люди» и задержка у правил сети — передача в движок, проверка до прогона, файл,
- * правка в сторе, итоги прогона и деньги (добавленные люди — в ФОТ).
+ * Web layer: the "+people" reaction and the delay of network rules — passing into the engine, validation before the run, the file,
+ * editing in the store, run totals and money (added people go into payroll).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { simulate } from '@ops/core';
@@ -79,7 +79,7 @@ describe('В4: стор', () => {
     expect('addedTime' in r2).toBe(false);
     expect('cancelled' in r2).toBe(false);
   }, 60_000);
-  // редактор правил — проверка в браузере (статический рендер zustand видит начальное состояние стора)
+  // the rules editor is checked in the browser (a static render of zustand sees the store's initial state)
 });
 
 describe('🔴 В4: добавленные люди — в деньгах', () => {
@@ -90,7 +90,7 @@ describe('🔴 В4: добавленные люди — в деньгах', () =
       const added = r.rules![0]!.addedTime!;
       expect(added).toBeGreaterThan(0);
       expect(boostCost(n, r, 2)).toBeCloseTo(added * (rate ?? 2), 9);
-      // и это сидит в ФОТ экономики: разница с той же сетью без цены добавленных = boostCost
+      // and this sits in the economics payroll: the difference from the same network without the price of added people = boostCost
       const withRule = evaluateRunEconomics(n, r, { ...DEFAULT_ECONOMICS, costPerServer: 2 }, 200).serverCost;
       const plain = evaluateRunEconomics({ ...n, rules: [] }, r, { ...DEFAULT_ECONOMICS, costPerServer: 2 }, 200).serverCost;
       expect(withRule - plain).toBeCloseTo(added * (rate ?? 2), 6);

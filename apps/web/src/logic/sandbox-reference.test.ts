@@ -1,17 +1,17 @@
 /**
- * Ф50-Б7 — замки на ДВА долга фазы, оба про «инструмент врёт человеку молча».
+ * Locks on TWO defects, both about "the tool silently lies to the person".
  *
- * 1. `erlangA` / `psaSchedule` / `capacityIntegral` посчитаны верно и НЕ были
- *    подключены к интерфейсу: рядом с замером стоял Кингман, про которого мы
- *    сами пишем, что при терпении он даёт ∞ вместо потерь, а при сменах
- *    ошибается по ожиданию в 51 раз.
- * 2. Законная при сменах ρ>1 (ПЕРЕРАБОТКА) красилась тем же алармом, что и
- *    настоящее насыщение.
+ * 1. `erlangA` / `psaSchedule` / `capacityIntegral` were computed correctly and NOT
+ *    wired into the interface: next to the measurement stood Kingman, of which we
+ *    ourselves write that with patience it gives ∞ instead of losses, and with shifts
+ *    it is off by a factor of 51 in waiting.
+ * 2. A ρ>1 that is legitimate with shifts (OVERTIME) was coloured with the same alarm as
+ *    real saturation.
  *
- * Замки стоят на ВИДИМЫХ СТРОКАХ (`ReferenceCard.lines/note/reason`,
- * `RhoVerdict.text/tone`, текст warn'а валидации), а не на фактах «флаг
- * выставлен»: компонентных тестов в проекте нет вовсе (`environment: 'node'`),
- * и чистая функция — последняя точка, где величина ещё проверяема.
+ * The locks stand on VISIBLE STRINGS (`ReferenceCard.lines/note/reason`,
+ * `RhoVerdict.text/tone`, the text of the validation warning), not on the facts "a flag
+ * is set": the project has no component tests at all (`environment: 'node'`),
+ * and a pure function is the last point where the quantity is still checkable.
  */
 import { describe, it, expect } from 'vitest';
 import { replicate, capacityIntegral, type NetworkCfg, type StaffingSchedule } from '@ops/core';
@@ -26,9 +26,9 @@ import {
   type SandboxNet, type SandboxStation, type ReferenceCard,
 } from './sandbox.js';
 
-/* ─────────────────────────── сцены ─────────────────────────── */
+/* ─────────────────────────── scenes ─────────────────────────── */
 
-/** Одна станция с терпением: ровно та система, которую описывает M/M/c+M. */
+/** One station with patience: exactly the system M/M/c+M describes. */
 function patienceNet(lambda = 1.2, patience = 5, over: Partial<SandboxStation> = {}): SandboxNet {
   return {
     source: { lambda, cv: 1, patienceMean: patience },
@@ -39,9 +39,9 @@ function patienceNet(lambda = 1.2, patience = 5, over: Partial<SandboxStation> =
   };
 }
 
-/** Две ДЛИННЫЕ смены без перегрузки — режим, где PSA обязана работать. */
+/** Two LONG shifts without overload — the regime where PSA must work. */
 const LONG: StaffingSchedule = { period: 100, steps: [{ until: 50, servers: 3 }, { until: 100, servers: 2 }] };
-/** Сутки с ночью без людей — режим, где стационарной оценки НЕТ. */
+/** A day with a night without people — the regime where there is NO stationary estimate. */
 const NIGHT: StaffingSchedule = {
   period: 24,
   steps: [{ until: 8, servers: 0 }, { until: 18, servers: 3 }, { until: 24, servers: 1 }],
@@ -58,7 +58,7 @@ function shiftNet(sched: StaffingSchedule | undefined, lambda = 1.5, over: Parti
 
 const valuesOf = (c: ReferenceCard): string => c.lines.map((l) => `${l.label}=${l.value}`).join(' | ');
 
-/* ════════ 1. Erlang A: там, где Кингман говорит ∞, эталон говорит «теряете 30%» ════════ */
+/* ════════ 1. Erlang A: where Kingman says ∞, the reference says "you lose 30%" ════════ */
 
 describe('Ф50-Б7 Erlang A подключён и говорит ДРУГОЕ, чем Кингман', () => {
   it('ρ=1.2: Кингман даёт ∞, Erlang A — конечную очередь и 29.8% ушедших', () => {
@@ -66,15 +66,15 @@ describe('Ф50-Б7 Erlang A подключён и говорит ДРУГОЕ, �
     expect(card.applicable).toBe(true);
     expect(card.title).toBe(ERLANG_A_TITLE);
     const shown = valuesOf(card);
-    // видимые строки, а не поля: именно их читает человек
+    // visible strings, not fields: that is what a person reads
     expect(shown).toContain('ушли, не дождавшись=29.8%');
     expect(shown).toContain('фактический поток (обслужено за единицу времени)=0.842');
     expect(shown).toContain('в очереди в среднем (Lq)=1.79');
-    // Кингман на ТОЙ ЖЕ сцене — бесконечность; это и есть цена молчания
+    // Kingman on THE SAME scene is infinity; that is the price of silence
     expect(shown).toContain('Кингман, Wq (то же, что в колонке «Wq≈King»)=∞');
     expect(card.note).toContain('29.8%');
     expect(card.note).toContain('Wq=∞');
-    // и оверлей, который стоит рядом в таблице, действительно даёт ∞
+    // and the overlay standing next to it in the table really gives ∞
     expect(analyticOverlay(patienceNet(1.2, 5)).stations['S1']!.wq).toBe(Number.POSITIVE_INFINITY);
   });
 
@@ -82,7 +82,7 @@ describe('Ф50-Б7 Erlang A подключён и говорит ДРУГОЕ, �
     const r = erlangA(1.2, 1, 1, 1 / 5);
     expect(r.pAbandon).toBeCloseTo(0.2981, 3);
     expect(r.throughput).toBeCloseTo(0.8424, 3);
-    // поток обслуженных МЕНЬШЕ входного: перегрузка оплачена потерей, а не ожиданием
+    // the served flow is LESS than the input: overload is paid for by loss, not by waiting
     expect(r.throughput).toBeLessThan(1.2);
     expect(Number.isFinite(r.Lq)).toBe(true);
   });
@@ -93,7 +93,7 @@ describe('Ф50-Б7 Erlang A подключён и говорит ДРУГОЕ, �
     const king = analyticOverlay(patienceNet(0.8, 5)).stations['S1']!.wq;
     const ea = erlangA(0.8, 1, 1, 1 / 5);
     expect(Number.isFinite(king)).toBe(true);
-    // Кингман считает, что дожидаются ВСЕ → его ожидание ВЫШЕ
+    // Kingman assumes EVERYONE waits to be served → its wait is HIGHER
     expect(king).toBeGreaterThan(ea.Wq);
     expect(ea.pAbandon).toBeGreaterThan(0);
     expect(card.note).toContain('верхняя граница');
@@ -101,10 +101,10 @@ describe('Ф50-Б7 Erlang A подключён и говорит ДРУГОЕ, �
   });
 
   /**
-   * 🔴 НАЙДЕНО МУТАЦИЕЙ (M51 выжила): во всех сценах стояло τ=1 и c=1, поэтому
-   * `μ = 1/τ` можно было заменить на `μ = τ`, а `c` — на что угодно, и ни один
-   * замок не краснел. Седьмой раз за фазу: сцена решает, что можно различить.
-   * Здесь все четыре аргумента эталона РАЗНЫЕ по значению (λ=1.6, μ=2, c=2, θ=1/3).
+   * FOUND BY MUTATION (a mutant survived): all scenes had τ=1 and c=1, so
+   * `μ = 1/τ` could be replaced by `μ = τ`, and `c` by anything, and no
+   * lock went red. The scene decides what can be distinguished.
+   * Here all four arguments of the reference are DIFFERENT in value (λ=1.6, μ=2, c=2, θ=1/3).
    */
   it('проводка λ/μ/c/θ заперта сценой, где все четыре различимы', () => {
     const net: SandboxNet = {
@@ -117,8 +117,8 @@ describe('Ф50-Б7 Erlang A подключён и говорит ДРУГОЕ, �
     expect(shown).toContain('в очереди в среднем (Lq)=0.11');
     expect(shown).toContain('ρ по ФАКТИЧЕСКИ обслуженным=0.39');
     /*
-     * Контрольные значения при ПЕРЕПУТАННЫХ аргументах — чтобы «2.4%» нельзя
-     * было получить случайно: μ=τ даёт 42.4%, c=1 → 16.7%, θ=патience → 8.6%.
+     * Control values with CONFUSED arguments — so that "2.4%" cannot
+     * be obtained by chance: μ=τ gives 42.4%, c=1 → 16.7%, θ=patience → 8.6%.
      */
     expect(erlangA(1.6, 0.5, 2, 1 / 3).pAbandon).toBeCloseTo(0.424, 2);
     expect(erlangA(1.6, 2, 1, 1 / 3).pAbandon).toBeCloseTo(0.167, 2);
@@ -131,7 +131,7 @@ describe('Ф50-Б7 Erlang A подключён и говорит ДРУГОЕ, �
     delete net.source.patienceMean;
     expect(patienceReference(net)).toBeNull();
     expect(analyticReferences(net)).toEqual([]);
-    // и терпение 0 — это «ждёт сколько угодно», а не «мгновенно уходит»
+    // and patience 0 means "waits as long as it takes", not "leaves instantly"
     expect(patienceReference({ ...net, source: { ...net.source, patienceMean: 0 } })).toBeNull();
   });
 
@@ -142,7 +142,7 @@ describe('Ф50-Б7 Erlang A подключён и говорит ДРУГОЕ, �
   });
 });
 
-/* ── по замку на КАЖДЫЙ конъюнкт отказа: снятие любого делает карточку числом ── */
+/* ── a lock on EVERY conjunct of the refusal: removing any makes the card a number ── */
 
 describe('Ф50-Б7 Erlang A отказывается там, где описывает ЧУЖУЮ систему', () => {
   const scenes: Array<{ what: string; net: SandboxNet; says: string }> = [
@@ -240,7 +240,7 @@ describe('Ф50-Б7 Erlang A отказывается там, где описыв
       const card = patienceReference(s.net)!;
       expect(card).not.toBeNull();
       expect(card.applicable).toBe(false);
-      expect(card.lines).toEqual([]);          // правдоподобное число рядом с отказом запрещено
+      expect(card.lines).toEqual([]);          // a plausible number next to a refusal is forbidden
       expect(card.reason).toBeTruthy();
       expect(card.reason!).toContain(s.says);
       expect(erlangARefusal(s.net)).not.toBeNull();
@@ -277,7 +277,7 @@ describe('Ф50-Б7 Erlang A отказывается там, где описыв
   });
 });
 
-/* ════════ 2. PSA: поступенчатая оценка вместо «мощность постоянна» ════════ */
+/* ════════ 2. PSA: a stepwise estimate instead of "capacity is constant" ════════ */
 
 describe('Ф50-Б7 PSA подключена и показывает то, чего Кингман не видит', () => {
   it('длинные смены: ступени, ∫c dt и разрыв с Кингманом — числами', () => {
@@ -285,10 +285,10 @@ describe('Ф50-Б7 PSA подключена и показывает то, чег
     expect(card.applicable).toBe(true);
     expect(card.title).toContain(PSA_TITLE_PREFIX);
     const shown = valuesOf(card);
-    // ∫c dt/период = (3·50 + 2·50)/100 = 2.5 — а Кингман берёт ШТАТ 3
+    // ∫c dt/period = (3·50 + 2·50)/100 = 2.5 — while Kingman takes the STAFF of 3
     expect(shown).toContain('в смене в среднем (∫c dt / период)=2.50');
     expect(shown).toContain('штат станции (его и берёт Кингман)=3');
-    // ступени РАЗНЫЕ по обеим осям (c и ρ) — сцена не вырождена
+    // the steps are DIFFERENT along both axes (c and ρ) — the scene is not degenerate
     expect(shown).toContain('ступень 1: 50.0 ед. времени · c=3=ρ=0.50 · Lq=0.24');
     expect(shown).toContain('ступень 2: 50.0 ед. времени · c=2=ρ=0.75 · Lq=1.93');
     expect(shown).toContain('Lq по PSA (взвешено по ВРЕМЕНИ ступеней)=1.08');
@@ -301,14 +301,14 @@ describe('Ф50-Б7 PSA подключена и показывает то, чег
     const wqPsa = psa.Lq / 1.5;
     expect(king).toBeCloseTo(0.187, 2);
     expect(wqPsa).toBeCloseTo(0.722, 2);
-    expect(wqPsa / king).toBeGreaterThan(3.5); // именно это и пряталось за колонкой «Wq≈King»
+    expect(wqPsa / king).toBeGreaterThan(3.5); // exactly what was hiding behind the "Wq≈King" column
     expect(valuesOf(staffingReferences(net)[0]!)).toContain('Wq по PSA (Литтл: Lq/λ)=0.72');
   });
 
   it('ловушка усреднения названа числом: 4.57 раза', () => {
     const trap = averagingTrapChecked(LONG, 1.5, 1);
     expect(trap.applicable).toBe(true);
-    expect(trap.naiveServers).toBe(3);      // ⌈2.5⌉ — наивной модели дана ФОРА
+    expect(trap.naiveServers).toBe(3);      // ⌈2.5⌉ — the naive model is given a HEAD START
     expect(trap.naiveLq).toBeCloseTo(0.237, 2);
     expect(trap.ratio).toBeCloseTo(4.57, 1);
     expect(valuesOf(staffingReferences(shiftNet(LONG))[0]!)).toContain('во сколько раз усреднение ЗАНИЖАЕТ очередь=4.57');
@@ -339,7 +339,7 @@ describe('Ф50-Б7 PSA подключена и показывает то, чег
     const des = reps.reduce((a, r) => a + r.stations[0]!.Lq, 0) / reps.length;
     expect(psa.Lq).toBeCloseTo(1.083, 2);
     expect(des).toBeCloseTo(0.960, 2);
-    // ЗАВЫШАЕТ (знак!), и ровно на столько, сколько написано на экране
+    // OVERESTIMATES (the sign!), and by exactly as much as the screen says
     expect(psa.Lq).toBeGreaterThan(des);
     expect((psa.Lq - des) / psa.Lq).toBeCloseTo(0.114, 2);
     const note = staffingReferences(shiftNet(LONG))[0]!.note;
@@ -353,13 +353,13 @@ describe('Ф50-Б7 PSA подключена и показывает то, чег
     expect(card.applicable).toBe(false);
     expect(card.lines).toEqual([]);
     expect(card.reason!).toContain('ρ ≥ 1');
-    // усреднение показало бы СПОКОЙНОЕ число — оно и есть ловушка
+    // averaging would show a CALM number — that is the trap
     expect(card.reason!).toContain('Усреднение мощности (постоянные c=2) показало бы Lq=1.93');
     const trap = averagingTrapChecked(NIGHT, 1.5, 1);
     expect(trap.applicable).toBe(false);
     expect(Number.isNaN(trap.psaLq)).toBe(true);
     expect(Number.isNaN(trap.ratio)).toBe(true);
-    expect(trap.reason).toBeTruthy();          // молчаливый NaN — дефект
+    expect(trap.reason).toBeTruthy();          // a silent NaN is a defect
     expect(Number.isFinite(trap.naiveLq)).toBe(true);
   });
 
@@ -402,7 +402,7 @@ describe('Ф50-Б7 PSA подключена и показывает то, чег
     };
     const cards = staffingReferences(net);
     expect(cards.map((c) => c.id)).toEqual(['psa:S1', 'psa:S2']);
-    // λ(S2) = 2·0.25 = 0.5 против λ(S1) = 2 — если эталон возьмёт чужую λ, числа поедут
+    // λ(S2) = 2·0.25 = 0.5 against λ(S1) = 2 — if the reference takes a foreign λ, the numbers shift
     const s2 = psaScheduleChecked(LONG, 0.5, 1);
     expect(cards[1]!.applicable).toBe(true);
     expect(valuesOf(cards[1]!)).toContain(`Lq по PSA (взвешено по ВРЕМЕНИ ступеней)=${s2.Lq.toFixed(2)}`);
@@ -410,7 +410,7 @@ describe('Ф50-Б7 PSA подключена и показывает то, чег
   });
 });
 
-/* ── по замку на КАЖДЫЙ конъюнкт отказа PSA ── */
+/* ── a lock on EVERY conjunct of the PSA refusal ── */
 
 describe('Ф50-Б7 PSA отказывается там, где ступень — уже не M/M/c', () => {
   const scenes: Array<{ what: string; net: SandboxNet; says: string }> = [
@@ -455,11 +455,11 @@ describe('Ф50-Б7 PSA отказывается там, где ступень �
   }
 
   /**
-   * 🔴 НАЙДЕНО МУТАЦИЕЙ (M16b выжила): сцены «пул + станция СО СВОИМИ приборами
-   * и сменами» не было ни одной, поэтому конъюнкт «в сети есть пул» в
-   * `psaNetRefusal` можно было снять безнаказанно. А снимать его нельзя: λ такой
-   * станции приходит через сеть, где узкое место — общие люди, и стационарная
-   * M/M/c ступени этого не видит вовсе. Шестой раз за фазу — вырожденная сцена.
+   * FOUND BY MUTATION (a mutant survived): there was no scene "a pool + a station WITH ITS OWN servers
+   * and shifts", so the conjunct "the network has a pool" in
+   * `psaNetRefusal` could be removed with impunity. And it must not be removed: the λ of such
+   * a station comes through a network whose bottleneck is shared people, and the stationary
+   * M/M/c of a step does not see that at all. A degenerate scene once again.
    */
   it('пул в сети + станция со своими приборами и сменами → отказ (дыра из мутации)', () => {
     const net: SandboxNet = {
@@ -475,9 +475,9 @@ describe('Ф50-Б7 PSA отказывается там, где ступень �
     expect(card.lines).toEqual([]);
     expect(card.reason ?? '').toContain('общем пуле людей');
     /*
-     * ⚠ И это НЕ дубликат отказа оверлея: здесь пул не разделяемый (у человека
-     * один навык), поэтому оверлей числа как раз даёт. Отказ PSA стоит на своей
-     * причине — мощность и поток зависят от того, кто в смене.
+     * ⚠ And this is NOT a duplicate of the overlay refusal: here the pool is not shared (a person has
+     * one skill), so the overlay does give numbers. The PSA refusal rests on its own
+     * reason — capacity and flow depend on who is on shift.
      */
     expect(analyticOverlay(net).unavailable).toBeUndefined();
   });
@@ -490,9 +490,9 @@ describe('Ф50-Б7 PSA отказывается там, где ступень �
   });
 
   /**
-   * 🔴 Обе ветки ниже найдены МУТАЦИЯМИ (M44/M47 выжили): их не проходила ни
-   * одна сцена. За ними стоит не «шапка», а класс дефекта из Б3/Б6 — исключение
-   * из рендера панели (белый экран поверх честного замера).
+   * Both branches below were found by MUTATIONS (mutants survived): no
+   * scene went through them. Behind them is not "a headline" but a class of defect — an exception
+   * from the panel render (a white screen over an honest measurement).
    */
   it('барьер + смены: карточка отказывает СВОЕЙ причиной и НЕ бросает', () => {
     const net: SandboxNet = {
@@ -504,12 +504,12 @@ describe('Ф50-Б7 PSA отказывается там, где ступень �
       forks: [{ id: 'F', branches: ['S1', 'S2'] }],
       joins: [{ id: 'J', out: [{ to: SANDBOX_SINK, prob: 1 }] }],
     };
-    // сама λ на этой сети не считается вовсе — это и роняло рендер в Б6
+    // λ itself cannot be computed on this network at all — that is what crashed the render
     expect(() => analyticReferences(net)).not.toThrow();
     const card = staffingReferences(net)[0]!;
     expect(card.applicable).toBe(false);
     expect(card.headline).toBe(HEADLINE_NONE);
-    expect(card.reason ?? '').toContain('барьер');   // причина СВОЯ, а не «уравнения не составляются»
+    expect(card.reason ?? '').toContain('барьер');   // ITS OWN reason, not "the equations cannot be formed"
   });
 
   it('сеть на полпути правки (петля без выхода): строка, а не исключение', () => {
@@ -522,7 +522,7 @@ describe('Ф50-Б7 PSA отказывается там, где ступень �
   });
 
   it('эталон Erlang A может ОТКАЗАТЬСЯ считать — и это строка, а не NaN', () => {
-    // терпение 1e7 → θ=1e-7: ряд не сходится за 100 000 состояний (это уже Erlang C)
+    // patience 1e7 → θ=1e-7: the series does not converge within 100 000 states (this is already Erlang C)
     const card = patienceReference(patienceNet(1.2, 1e7))!;
     expect(card.applicable).toBe(false);
     expect(card.headline).toBe(HEADLINE_NONE);
@@ -533,7 +533,7 @@ describe('Ф50-Б7 PSA отказывается там, где ступень �
 
   it('PSA названа ПРИБЛИЖЕНИЕМ, а Erlang A — точным: разные слова в шапке', () => {
     const psa = staffingReferences(shiftNet(LONG))[0]!;
-    // Б-72: «точное» — только когда форма при cv = 1 и есть экспонента (gamma); без формы шапка называет другую форму
+    // "exact" — only when the shape at cv = 1 is the exponential (gamma); without a shape the headline names another shape
     const pn = patienceNet(1.2, 5, { shape: 'gamma' });
     const ea = patienceReference({ ...pn, source: { ...pn.source, shape: 'gamma' } })!;
     expect(psa.headline).toBe(HEADLINE_APPROX);
@@ -542,21 +542,21 @@ describe('Ф50-Б7 PSA отказывается там, где ступень �
     expect(ea.headline).toBe(HEADLINE_EXACT);
     expect(ea.headline).toContain('ТОЧНОЕ');
     expect(psa.headline).not.toBe(ea.headline);
-    // а там, где чисел нет, шапка не имеет права обещать значение
+    // and where there are no numbers the headline has no right to promise a value
     expect(staffingReferences(shiftNet(NIGHT))[0]!.headline).toBe(HEADLINE_NONE);
     expect(patienceReference(patienceNet(1.2, 5, { inputCap: 2 }))!.headline).toBe(HEADLINE_NONE);
   });
 });
 
-/* ── валидация входа, которой у psaSchedule не было ── */
+/* ── input validation that psaSchedule lacked ── */
 
 describe('Ф50-Б7 psaScheduleChecked проверяет вход (у соседей проверка есть, у неё не было)', () => {
   /**
-   * ⚠ Замок обязан проверять ПРИЧИНУ, а не только флаг: почти на каждом
-   * испорченном расписании `psaSchedule` и без проверки вернула бы
-   * `applicable: false` — но со словами «на ступени не хватает мощности».
-   * То есть человек чинил бы штат вместо опечатки в расписании, а замок на
-   * голом флаге этого не отличал бы вовсе (проверено мутацией).
+   * ⚠ The lock must check the REASON, not only the flag: on almost every
+   * corrupted schedule `psaSchedule` would return
+   * `applicable: false` even without validation — but with the words "a step lacks capacity".
+   * That is, a person would fix the staffing instead of a typo in the schedule, and a lock on
+   * the bare flag would not tell the difference at all (verified by mutation).
    */
   const bad: Array<{ what: string; s: StaffingSchedule; lambda?: number; mu?: number; says: string }> = [
     { what: 'пустой список ступеней', s: { period: 24, steps: [] }, says: 'нет ни одной ступени' },
@@ -576,7 +576,7 @@ describe('Ф50-Б7 psaScheduleChecked проверяет вход (у сосед
       const r = psaScheduleChecked(b.s, b.lambda ?? 1.5, b.mu ?? 1);
       expect(r.applicable).toBe(false);
       expect(r.reason ?? '').toContain(b.says);
-      // причина именно про ввод: слово про мощность здесь было бы ложным следом
+      // the reason is exactly about the input: a word about capacity here would be a false lead
       expect(r.reason ?? '').not.toContain('мощности не хватает');
       expect(Number.isNaN(r.Lq)).toBe(true);
       expect(scheduleInputProblem(b.s, b.lambda ?? 1.5, b.mu ?? 1)).not.toBeNull();
@@ -589,7 +589,7 @@ describe('Ф50-Б7 psaScheduleChecked проверяет вход (у сосед
   });
 });
 
-/* ════════ 3. ПЕРЕРАБОТКА ≠ ПЕРЕГРУЗКА ════════ */
+/* ════════ 3. OVERTIME ≠ OVERLOAD ════════ */
 
 describe('Ф50-Б7 законная ρ>1 при сменах названа СВОИМ словом', () => {
   it('одно и то же число 1.05 читается по-разному: со сменами и без', () => {
@@ -601,7 +601,7 @@ describe('Ф50-Б7 законная ρ>1 при сменах названа СВ
     expect(without.kind).toBe('saturated');
     expect(without.text).toBe('1.05 🔴 перегрузка');
     expect(without.tone).toBe('crit');
-    // разные СЛОВА и разный ТОН при одном числе — в этом весь долг
+    // different WORDS and a different TONE for the same number — that is the whole point
     expect(withShifts.text).not.toBe(without.text);
     expect(withShifts.tone).not.toBe(without.tone);
     expect(withShifts.title).toContain('ПЛАН смен');
@@ -612,7 +612,7 @@ describe('Ф50-Б7 законная ρ>1 при сменах названа СВ
     const one = rhoVerdict(1, { scheduled: true });
     expect(one.kind).toBe('saturated');
     expect(one.text).toContain('перегрузка');
-    expect(one.title).toContain('под завязку');   // но объяснение ДРУГОЕ, чем без смен
+    expect(one.title).toContain('под завязку');   // but the explanation is DIFFERENT from the one without shifts
     expect(rhoVerdict(1.0001, { scheduled: true }).kind).toBe('overtime');
   });
 
@@ -620,7 +620,7 @@ describe('Ф50-Б7 законная ρ>1 при сменах названа СВ
     expect(RHO_SATURATED).toBe(0.98);
     expect(rhoVerdict(RHO_SATURATED - 0.001, {}).kind).toBe('load');
     expect(rhoVerdict(RHO_SATURATED, {}).kind).toBe('saturated');
-    expect(rhoVerdict(0.97, {}).text).toBe('0.97');            // без слова — просто число
+    expect(rhoVerdict(0.97, {}).text).toBe('0.97');            // without a word — just the number
     expect(rhoVerdict(0.99, {}).text).toContain('перегрузка');
   });
 
@@ -648,18 +648,18 @@ describe('Ф50-Б7 законная ρ>1 при сменах названа СВ
   });
 });
 
-/* ── пред-прогонное предупреждение: у станции со сменами загрузок ДВЕ ── */
+/* ── the pre-run warning: a station with shifts has TWO utilizations ── */
 
 describe('Ф50-Б7 предупреждение о загрузке называет ОБЕ загрузки станции со сменами', () => {
   it('смена не покрывает поток: раньше валидатор молчал (ρ по штату 0.50)', () => {
-    const net = shiftNet(NIGHT);              // ∫c dt/24 = 1.5, λ·τ = 1.5 → ρ_ср = 1.00
+    const net = shiftNet(NIGHT);              // ∫c dt/24 = 1.5, λ·τ = 1.5 → mean ρ = 1.00
     const warn = validateSandbox(net).filter((i) => i.severity === 'warn');
     expect(warn).toHaveLength(1);
     expect(warn[0]!.where).toBe('S1');
     expect(warn[0]!.text).toContain('по СРЕДНЕЙ мощности смен ρ=1.00');
     expect(warn[0]!.text).toContain('в смене в среднем 1.50 приборов, а не 3 по штату');
     expect(warn[0]!.text).toContain('При ПОЛНОЙ смене ρ=0.50');
-    // положительный контроль: та же станция БЕЗ расписания молчит законно
+    // positive control: the same station WITHOUT a schedule is legitimately silent
     expect(validateSandbox(shiftNet(undefined)).filter((i) => i.severity === 'warn')).toEqual([]);
   });
 
@@ -668,7 +668,7 @@ describe('Ф50-Б7 предупреждение о загрузке называ
   });
 
   it('штат УЖЕ средней смены: предупреждение о полной смене называет и среднюю', () => {
-    // штат 1, а в смене по расписанию 3 — ρ по штату 0.96, по средней мощности 0.32
+    // staff 1 while the schedule has 3 on shift — ρ by staff 0.96, by mean capacity 0.32
     const net = shiftNet({ period: 100, steps: [{ until: 100, servers: 3 }] }, 0.96, { servers: 1 });
     const text = stationLoadWarning(net, net.stations[0]!, 0.96)!;
     expect(text).toContain('при ПОЛНОЙ смене');
@@ -683,22 +683,22 @@ describe('Ф50-Б7 предупреждение о загрузке называ
 });
 
 /**
- * 🔴 АНДОН, оставленный агентом вытеснения (долг B): МИНА НА БУДУЩЕЕ.
+ * AN ANDON left for preemption: A MINE FOR THE FUTURE.
  *
- * `estimateEventCount` — гейт против фриза вкладки: он оценивает, сколько
- * событий породит прогон, и не пускает заведомо неподъёмную сеть. Про
- * ВЫТЕСНЕНИЕ он не знает, а оно даёт **≈0.34 лишнего события на заявку**
- * (прерывание + возобновление + версионированное событие конца).
+ * `estimateEventCount` is the gate against a tab freeze: it estimates how many
+ * events a run will generate and does not admit a network that is clearly too heavy. It knows nothing about
+ * PREEMPTION, which gives **≈0.34 extra events per job**
+ * (interruption + resumption + a versioned end event).
  *
- * Сегодня это безопасно ровно по одной причине: у `SandboxNet` поля
- * `preemption` НЕТ, значит из конструктора вытеснение не включить. Как только
- * его выведут в интерфейс, бюджет обязан получить своё слагаемое — иначе
- * повторится Ф29, где такое занижение стоило **×13.3** и грозило заморозкой
- * вкладки.
+ * Today this is safe for exactly one reason: `SandboxNet` has NO
+ * `preemption` field, so preemption cannot be switched on from the builder. As soon as
+ * it is exposed in the interface, the budget must get its own term — otherwise
+ * an earlier incident repeats, where such an underestimate cost **×13.3** and threatened to freeze
+ * the tab.
  *
- * Этот замок — не проверка поведения, а СТОП-КРАН: он падает в тот момент,
- * когда поле появится, и заставляет разобраться с бюджетом ОСОЗНАННО, а не
- * обнаружить фриз у владельца на экране.
+ * This lock is not a behaviour check but an EMERGENCY BRAKE: it fails the moment
+ * the field appears and forces dealing with the budget DELIBERATELY instead of
+ * discovering a freeze on the user's screen.
  */
 describe('андон: вытеснение и бюджет событий', () => {
   it('пока `preemption` не выведен в конструктор — бюджет трогать не нужно', () => {
@@ -711,22 +711,22 @@ describe('андон: вытеснение и бюджет событий', () =
       + 'потом снимай этот замок. В Ф29 занижение бюджета стоило ×13.3.',
     ).toBe(false);
 
-    // и в движок из конструктора вытеснение сейчас не уезжает
+    // and preemption currently does not travel from the builder into the engine
     const cfg = toNetworkCfg(net).nodes.find((n) => n.kind === 'station') as unknown as Record<string, unknown>;
     expect('preemption' in cfg).toBe(false);
   });
 });
 
 /**
- * 🔴 АУДИТ 4 (ось «живой экран»): ПОДПИСЬ СПОРИЛА С ЧИСЛОМ НА ТОМ ЖЕ ЭКРАНЕ.
+ * THE CAPTION ARGUED WITH THE NUMBER ON THE SAME SCREEN.
  *
- * Текст «Кингман … поэтому он ЗАНИЖАЕТ загрузку и очередь» был СТАТИЧЕСКИМ, а
- * рядом в колонке «Wq≈King» стояло ∞ — максимальное ЗАВЫШЕНИЕ: у той станции
- * штат был 1 при средней смене 2.50. Одна подпись на оба случая — враньё в
- * половине сцен.
+ * The text "Kingman … so it UNDERSTATES utilization and the queue" was STATIC, while
+ * next to it the "Wq≈King" column showed ∞ — the maximal OVERSTATEMENT: that station
+ * had a staff of 1 with a mean shift of 2.50. One caption for both cases is a lie in
+ * half of the scenes.
  *
- * Замок парный по построению: одна сцена с завышением, вторая с занижением.
- * Односторонний не отличал бы «направление выводится» от «подпись угадала».
+ * The lock is paired by construction: one scene with overstatement, the other with understatement.
+ * A one-sided lock would not tell "the direction is derived" from "the caption guessed right".
  */
 describe('аудит 4: направление ошибки Кингмана выводится из СЕТИ', () => {
   const withStaffing = (staff: number, steps: Array<{ until: number; servers: number }>): SandboxNet => {
@@ -740,7 +740,7 @@ describe('аудит 4: направление ошибки Кингмана в�
   };
 
   it('штат БОЛЬШЕ средней смены — Кингман занижает; МЕНЬШЕ — завышает', () => {
-    // средняя мощность = (50·3 + 50·2)/100 = 2.5
+    // mean capacity = (50·3 + 50·2)/100 = 2.5
     const шаги = [{ until: 50, servers: 3 }, { until: 100, servers: 2 }];
 
     const штат3 = staffingReferences(withStaffing(3, шаги))[0]!;
@@ -755,10 +755,10 @@ describe('аудит 4: направление ошибки Кингмана в�
 
   it('числа ЧУЖОГО замера помечены как чужие, а не выданы за свойство сети', () => {
     const карточка = staffingReferences(withStaffing(3, [{ until: 50, servers: 3 }, { until: 100, servers: 2 }]))[0]!;
-    // число осталось (правило проекта «аппроксимацию пинить ЧИСЛОМ»), но сказано, чьё оно
+    // the number stays (an approximation is pinned by a NUMBER), but it says whose number it is
     expect(карточка.note).toContain('11.4%');
     expect(карточка.note).toContain('НА ЭТАЛОННОЙ СЦЕНЕ ПРОЕКТА');
-    // и вшитого замера ЧУЖОЙ сцены рядом с живыми числами больше нет
+    // and the hard-wired measurement of a FOREIGN scene is no longer next to the live numbers
     expect(карточка.note).not.toContain('мимо в 51 раз');
     expect(карточка.note).not.toContain('0.84 / 5.13');
   });
@@ -767,7 +767,7 @@ describe('аудит 4: направление ошибки Кингмана в�
     const карточка = staffingReferences(withStaffing(3, [{ until: 50, servers: 3 }, { until: 100, servers: 2 }]))[0]!;
     const строка = карточка.lines.find((l) => l.label.includes('усреднение мощности'))!;
     expect(строка.label).toContain('округлено вверх');
-    // ceil(2.5) = 3 — это ровно лучшая ступень, и контраст был бы льстивым молча
+    // ceil(2.5) = 3 — exactly the best step, and the contrast would be silently flattering
     expect(строка.label).toContain('МАКСИМУМ расписания');
   });
 });

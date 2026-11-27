@@ -1,7 +1,7 @@
 /**
- * Сквозной прогон private reference case (11.11): главный вывод кейса — «ждут не потому, что заняты, а потому, что никого нет в
- * смене» — обязан звучать в итоге словами. Замки: доли причин взвешены площадью очереди; порог «больше половины»;
- * без замера причин — строки нет; на настоящей сцене с дырой в сменах — «никого нет в смене».
+ * An end-to-end run of the private reference case: the main conclusion of the case — "they wait not because people are busy but because nobody is
+ * on shift" — must be stated in words in the summary. Locks: the cause shares are weighted by queue area; the "more than half" threshold;
+ * without a measurement of causes there is no line; on a real scene with a gap in shifts — "nobody is on shift".
  */
 import { describe, it, expect } from 'vitest';
 import { whyWait } from './system-headline.js';

@@ -1,25 +1,25 @@
 /**
- * КАРТОЧКА СПРАВОЧНИКА ПРОТИВ ДВИЖКА.
+ * A REFERENCE CARD AGAINST THE ENGINE.
  *
- * Функция потерь была починена в движке — и осталась неверной в карточке,
- * которую игрок читает рядом с задачей, в выгрузке vault и в `corpus.md`,
- * откуда карточки пересобирают. Починка «в коде» ничего не изменила бы для
- * человека, а следующая пересборка вернула бы ошибку и в код-справку.
+ * The loss function was fixed in the engine — and stayed wrong in the card
+ * the player reads next to the task, in the vault export and in the corpus source
+ * the cards are rebuilt from. A fix "in the code" would change nothing for
+ * a person, and the next rebuild would bring the error back into the code reference too.
  *
- * Здесь сходятся текст справочника и поведение движка: `@ops/tasks` не зависит
- * от `@ops/analytic`. (Числовые сверки карточек с движком есть и в
- * `packages/solver`, который тянет оба пакета; здесь — те, что про ТЕКСТ.)
+ * Here the reference text and the engine behaviour meet: `@ops/tasks` does not depend
+ * on `@ops/analytic`. (Numeric checks of cards against the engine also exist in
+ * `packages/solver`, which pulls both packages; here are those about the TEXT.)
  *
- * ПЕРЕПИСАН ПО НЕЗАВИСИМОМУ РЕВЬЮ 15.09. Прежняя редакция держала ряд
- * ПЕРЕПИСАННЫМ ОТ РУКИ внутри теста и сверяла с движком эту копию, а от карточки
- * требовала лишь наличия подстроки. Мутация «поменять знаки ряда в карточке»
- * такой замок переживала. Теперь ряд разбирается ИЗ ТЕКСТА карточки.
+ * An earlier version kept the series
+ * REWRITTEN BY HAND inside the test and compared that copy with the engine, while requiring of the card
+ * only the presence of a substring. The mutation "flip the signs of the series in the card"
+ * survived such a lock. Now the series is parsed FROM THE TEXT of the card.
  *
- * Второе: «движок против карточки» нельзя рассудить их взаимным допуском — при
- * усечении ряда движок становится РАВЕН карточке, и допуск зеленеет ровно тогда,
- * когда движок стал хуже. Судья — НЕЗАВИСИМЫЙ маршрут: квадратура
- * L(z) = phi(z)*Integral(u*exp(-z*u-u^2/2) du), без вычитания близких величин
- * (сверена с erfc-эталоном: z=6 даёт 1.5635698e-10).
+ * Second: "engine against card" cannot be judged by their mutual tolerance — when
+ * the series is truncated the engine becomes EQUAL to the card, and the tolerance goes green exactly
+ * when the engine got worse. The judge is an INDEPENDENT route: the quadrature
+ * L(z) = phi(z)*Integral(u*exp(-z*u-u^2/2) du), without subtracting close quantities
+ * (verified against the erfc reference: z=6 gives 1.5635698e-10).
  */
 import { describe, it, expect } from 'vitest';
 import { REF_FORMULAS } from '@ops/tasks';
@@ -35,7 +35,7 @@ const SUP: Readonly<Record<string, number>> = { '²': 2, '³': 3, '⁴': 4, '⁵
 
 interface Term { coef: number; power: number }
 
-/** Достаёт члены ряда из записи вида `φ(z)·(1/z² − 3/z⁴ + 15/z⁶ − 105/z⁸)`. */
+/** Extracts the series terms from a notation like `φ(z)·(1/z² − 3/z⁴ + 15/z⁶ − 105/z⁸)`. */
 const termsFromCard = (text: string): Term[] => {
   const inside = /φ\(z\)·\(([^)]*)\)/.exec(text);
   if (!inside) throw new Error('в карточке f-loss-function нет ряда вида φ(z)·(…)');
@@ -53,7 +53,7 @@ const seriesFromCard = (z: number): number =>
   normPdf(z) * termsFromCard(card('f-loss-function').onViolation ?? '')
     .reduce((s, t) => s + t.coef / z ** t.power, 0);
 
-/** Независимый маршрут: квадратура Симпсона, без вычитания близких величин. */
+/** An independent route: Simpson quadrature, without subtracting close quantities. */
 const lossByQuadrature = (z: number): number => {
   const n = 200_000;
   const h = 60 / z / n;

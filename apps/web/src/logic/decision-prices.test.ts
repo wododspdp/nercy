@@ -1,4 +1,4 @@
-/** Аудит этапа 0 (07.11): карточка решения не выдаёт учебные цены тренажёра за деньги бизнеса. */
+/** The decision card does not pass off the trainer's training prices as the business's money. */
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_ECONOMICS, trainingPricesNote } from './economics.js';
 import { buildDecision, renderDecisionMarkdown } from './decision.js';

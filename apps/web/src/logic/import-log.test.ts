@@ -4,7 +4,7 @@ import {
   parseLog, checkFileSize, ImportError, MAX_INPUT_BYTES,
 } from './import-log.js';
 
-/* ─────────────────────── CSV как таковой ─────────────────────── */
+/* ─────────────────────── CSV as such ─────────────────────── */
 
 describe('разбор CSV', () => {
   it('кавычки, экранированные кавычки и разделитель внутри поля', () => {
@@ -37,7 +37,7 @@ describe('разбор CSV', () => {
   });
 });
 
-/* ─────────────────────── сопоставление колонок ─────────────────────── */
+/* ─────────────────────── column mapping ─────────────────────── */
 
 describe('сопоставление колонок', () => {
   it('находит поля по синонимам, в том числе русским', () => {
@@ -60,23 +60,23 @@ describe('сопоставление колонок', () => {
   });
 
   it('короткий синоним «in» НЕ утаскивает finish_time в поле поступления', () => {
-    // регресс: 'finish time'.includes('in') === true
+    // regression: 'finish time'.includes('in') === true
     const m = mapColumns(['finish_time', 'arrival']);
     expect(m.fields.arrival).toBe(1);
     expect(m.fields.end).toBe(0);
   });
 
   it('несопоставленные колонки ПОКАЗЫВАЮТСЯ, а не выбрасываются', () => {
-    // ⚠ Ф50-Б0 изменил ожидание НАМЕРЕННО: «менеджер» теперь узнаётся как исполнитель
-    // (поле `resource`), потому что появился блок «Люди». Раньше колонка просто
-    // игнорировалась. Незнакомая «сумма» по-прежнему обязана быть показана.
+    // ⚠ the expectation was changed DELIBERATELY: a "manager" column is now recognized as the performer
+    // (the `resource` field), because the "People" block appeared. The column used to be simply
+    // ignored. An unfamiliar "amount" column must still be shown.
     const m = mapColumns(['arrival', 'менеджер', 'сумма']);
     expect(m.unmapped.map((u) => u.title)).toEqual(['сумма']);
     expect(m.fields.resource).toBe(1);
   });
 });
 
-/* ─────────────────────── время ─────────────────────── */
+/* ─────────────────────── time ─────────────────────── */
 
 describe('разбор времени', () => {
   it('ISO-метка переводится в секунды эпохи', () => {
@@ -96,7 +96,7 @@ describe('разбор времени', () => {
   });
 
   it('мусор даёт null, а НЕ ноль', () => {
-    // «27 ₾» → Number() → NaN → округление → 0: строка на месте, значение врёт
+    // "27 ₾" → Number() → NaN → rounding → 0: the row is in place, the value lies
     expect(parseTimeValue('27 ₾', 'number')).toBeNull();
     expect(parseTimeValue('вчера', 'number')).toBeNull();
     expect(parseTimeValue('', 'number')).toBeNull();
@@ -110,7 +110,7 @@ describe('разбор времени', () => {
   });
 });
 
-/* ─────────────────────── разбор лога: тесты ОТ ЛИЦА ПОТЕРИ ─────────────────────── */
+/* ─────────────────────── log parsing: tests FROM THE VIEWPOINT OF LOSS ─────────────────────── */
 
 describe('разбор лога — ничего не теряется молча', () => {
   const good = [
@@ -133,10 +133,10 @@ describe('разбор лога — ничего не теряется молч�
     const dirty = [
       'id,arrival,start,end',
       '1,0,1,3',
-      '2,вчера,3,6',      // битое поступление
-      '3,5,6,ой',          // битое завершение
-      '4,7,,',             // нет начала и конца — но поступление валидно
-      '',                  // пустая строка — не данные
+      '2,вчера,3,6',      // a broken arrival
+      '3,5,6,ой',          // a broken completion
+      '4,7,,',             // no start and end — but the arrival is valid
+      '',                  // an empty line is not data
       '5,9,10,«скоро»',    // снова битое завершение
     ].join('\n');
     const r = parseLog(dirty);
@@ -145,8 +145,8 @@ describe('разбор лога — ничего не теряется молч�
   });
 
   it('строка с ВАЛИДНЫМ поступлением, но битым вторым полем обязана попасть в unrecognized', () => {
-    // формулировка теста намеренно от лица ПОТЕРИ: «обязана попасть», а не
-    // «мусор игнорируется» — вторая закрепила бы потерю как норму
+    // the test is deliberately worded from the viewpoint of LOSS: "must be included", not
+    // "garbage is ignored" — the latter would cement the loss as the norm
     const r = parseLog(['arrival,end', '0,3', '5,27 ₾'].join('\n'));
     expect(r.unrecognized).toHaveLength(1);
     expect(r.unrecognized[0]!.line).toBe(3);
@@ -156,7 +156,7 @@ describe('разбор лога — ничего не теряется молч�
 
   it('битое значение НЕ превращается в ноль внутри записи', () => {
     const r = parseLog(['arrival,end', '0,3', '5,мусор'].join('\n'));
-    // единственная выжившая запись — первая; вторая не пролезла с end=0
+    // the only surviving record is the first; the second did not slip through with end=0
     expect(r.records.map((x) => x.end)).toEqual([3]);
     expect(r.records.some((x) => x.end === 0)).toBe(false);
   });
@@ -215,8 +215,8 @@ describe('разбор лога — ничего не теряется молч�
   });
 
   it('created→closed даёт ВРЕМЯ В СИСТЕМЕ, а не время обслуживания', () => {
-    // ключевое различение физики: в (closed − created) сидит и ожидание в очереди.
-    // Выдать это за τ — значит стереть очередь и занизить загрузку.
+    // the key physical distinction: (closed − created) also contains waiting in the queue.
+    // Passing it off as τ means erasing the queue and understating utilization.
     const r = parseLog([
       'created_at,closed_at',
       '2026-07-28T10:00:00Z,2026-07-28T10:00:30Z',
@@ -227,7 +227,7 @@ describe('разбор лога — ничего не теряется молч�
   });
 
   it('когда есть момент взятия в работу, τ и W считаются ОБА и различаются', () => {
-    // заявка пришла в 0, взяли в 4, закончили в 6: ждала 4, обслуживалась 2
+    // the job arrived at 0, was taken at 4, finished at 6: waited 4, was served 2
     const r = parseLog(['arrival,start,end', '0,4,6'].join('\n'));
     expect(r.records[0]!.service).toBe(2);
     expect(r.records[0]!.lead).toBe(6);
@@ -235,7 +235,7 @@ describe('разбор лога — ничего не теряется молч�
 
   it('содержимое файла — данные, а не команды', () => {
     const r = parseLog(['arrival,node', '0,=SUM(A1:A9)', '1,"<script>alert(1)</script>"'].join('\n'));
-    // попадает в поле как обычный текст, ничего не интерпретируется
+    // goes into the field as ordinary text, nothing is interpreted
     expect(r.records[0]!.node).toBe('=SUM(A1:A9)');
     expect(r.records[1]!.node).toBe('<script>alert(1)</script>');
   });
@@ -256,8 +256,8 @@ describe('отказы импорта внятны', () => {
   });
 
   it('размер проверяется ДО чтения файла, а не после', () => {
-    // защита, стоящая ЗА тем местом, которое должна защищать, не защищает:
-    // FileReader к моменту parseLog уже держит весь файл в памяти
+    // a guard standing BEHIND the place it is supposed to protect does not protect:
+    // by the time of parseLog FileReader already holds the whole file in memory
     expect(checkFileSize(1024)).toBeNull();
     expect(checkFileSize(MAX_INPUT_BYTES)).toBeNull();
     const msg = checkFileSize(MAX_INPUT_BYTES + 1);
@@ -277,18 +277,18 @@ describe('отказы импорта внятны', () => {
   });
 });
 
-/** «Всё или ничего» → локально (01.10): незакрытая кавычка раньше МОЛЧА съедала весь остаток файла. */
+/** "All or nothing" → local: an unclosed quote used to SILENTLY swallow the whole rest of the file. */
 describe('CSV: незакрытая кавычка — отказ одной строки, не остатка файла', () => {
   it('разбор: строка с незакрытой кавычкой — одна ячейка с её текстом, следующие строки целы', async () => {
     const { parseCsvReport } = await import('./import-log.js');
     const r = parseCsvReport('id,arrival\n1,"x\n2,10\n3,20\n');
     expect(r.broken).toEqual([1]);
     expect(r.rows).toEqual([['id', 'arrival'], ['1,"x'], ['2', '10'], ['3', '20']]);
-    // закрытое многострочное поле — как прежде, не «битое»
+    // a closed multi-line field — as before, not "broken"
     const ok = parseCsvReport('id,note\n1,"a\nb"\n2,c\n');
     expect(ok.broken).toEqual([]);
     expect(ok.rows).toEqual([['id', 'note'], ['1', 'a\nb'], ['2', 'c']]);
-    // кавычка в последней строке без перевода строки
+    // a quote in the last line without a newline
     expect(parseCsvReport('id,arrival\n1,10\n2,"x').broken).toEqual([2]);
     // CRLF
     expect(parseCsvReport('id,arrival\r\n1,"x\r\n2,10\r\n').rows).toEqual([['id', 'arrival'], ['1,"x'], ['2', '10']]);
@@ -313,7 +313,7 @@ describe('CSV: кавычка посреди поля — символ (RFC 4180
     const res = parseLog(text);
     expect(res.records).toHaveLength(4);
     expect(res.totalRows).toBe(4);
-    // поле в кавычках с начала — по-прежнему кавычки (разделитель внутри, удвоенная кавычка)
+    // a field quoted from its start is still quoted (a separator inside, a doubled quote)
     expect(parseCsvReport('a,b\n"x,y","он сказал ""да"""\n').rows).toEqual([['a', 'b'], ['x,y', 'он сказал "да"']]);
   });
 });
@@ -324,7 +324,7 @@ describe('CSV: кавычка после пробелов в начале пол
     const r = parseCsvReport('id,arr,node,res\n1, 10, "Иванов, Петров", R1\n');
     expect(r.rows[1]).toEqual(['1', ' 10', 'Иванов, Петров', ' R1']);
     expect(r.broken).toEqual([]);
-    // кавычка после текста — по-прежнему символ
+    // a quote after text is still a character
     expect(parseCsvReport('a,b\nx 5" y,2\n').rows[1]).toEqual(['x 5" y', '2']);
   });
 });
@@ -336,7 +336,7 @@ describe('CSV, третий раунд ревью: сдвиг колонок и 
     expect(res.unrecognized).toHaveLength(1);
     expect(res.unrecognized[0]!.reason).toBe('6 ячеек при 4 колонках — колонки сдвинулись (кавычка или разделитель внутри поля?)');
     expect(res.records.length + res.unrecognized.length).toBe(res.totalRows);
-    // хвостовой разделитель (пустая лишняя ячейка) — не сдвиг
+    // a trailing separator (an empty extra cell) is not a shift
     expect(parseLog('id,arrival\n1,10,\n2,20\n').records).toHaveLength(2);
   });
   it('незакрытая кавычка при другой кавычке ниже — строка «битая», следующие строки целы', async () => {
@@ -348,12 +348,12 @@ describe('CSV, третий раунд ревью: сдвиг колонок и 
     const res = parseLog(text);
     expect(res.records.map((x) => x.id)).toEqual(['2', '3']);
     expect(res.unrecognized.map((x) => x.line)).toEqual([2]);
-    // законное многострочное поле — как прежде
+    // a legitimate multi-line field — as before
     expect(parseCsvReport('id,note\n1,"a\nb",x\n2,c,y\n').rows).toEqual([['id', 'note'], ['1', 'a\nb', 'x'], ['2', 'c', 'y']]);
   });
 });
 
-/** Шестой раунд ревью: эвристика «поле поглотило запись» снята (вопрос владельцу) — годные файлы не отказывают. */
+/** The heuristic "a field swallowed a record" was removed — valid files are not refused. */
 describe('CSV: годные многострочные поля — без ложных отказов; линейное время на злом файле', () => {
   it('выгрузка CRM: многострочный комментарий с числами и датами — обе записи', () => {
     const res = parseLog('created_at,closed_at,comment\n2024-01-05 10:00,2024-01-05 11:00,"Комментарий:\nПерезвонить после 12"\n2024-01-06 10:00,2024-01-06 12:00,ок\n');

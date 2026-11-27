@@ -1,13 +1,13 @@
 /**
- * П3а — ИИ-агент как исполнитель шага (`agent.ts`).
+ * An AI agent as the performer of a step (`agent.ts`).
  *
- * Известные ответы (принцип 4):
- *   • сеть без агента — тот же объект после развёртки (прогон бит-в-бит);
- *   • агент со скоростью k без переделки и эскалации = шаг с serviceMean / k бит-в-бит (та же операция IEEE);
- *   • эскалация доли p → поток на шаг людей p·λ (точно по visitRatios; DES ±3%);
- *   • переделка q → поток на шаг λ / (1 − q) (точно; DES ±3%); вместе с эскалацией — на людей p·λ / (1 − q);
- *   • усиление: время × (1 − Σ share·fit·(1 − 1/speed)), обход b: b + (1 − b)·m; нейтральное — бит-в-бит;
- *   • цена вызова c → agentCost = c × проходов шага (бит-в-бит); без цены — ключа нет.
+ * Known answers:
+ *   • a network without an agent is the same object after expansion (the run is bit for bit);
+ *   • an agent with speed k without rework and escalation = a step with serviceMean / k bit for bit (the same IEEE operation);
+ *   • escalation of share p → a flow of p·λ to the people step (exact by visitRatios; DES ±3%);
+ *   • rework q → a flow of λ / (1 − q) to the step (exact; DES ±3%); together with escalation — p·λ / (1 − q) to people;
+ *   • assist: time × (1 − Σ share·fit·(1 − 1/speed)), bypass b: b + (1 − b)·m; a neutral one — bit for bit;
+ *   • call price c → agentCost = c × step visits (bit for bit); without a price there is no key.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -25,7 +25,7 @@ const one = (over: St = {}, lambda = 0.5): SandboxNet => ({
   source: { lambda, cv: 1 },
   stations: [{ id: 'S', serviceMean: 0.1, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }], ...over }],
 });
-/** шаг агента A → выход; эскалация — на шаг людей H */
+/** agent step A → exit; escalation — to the people step H */
 const withHuman = (agent: SandboxStation['agent'], lambda = 1): SandboxNet => ({
   source: { lambda, cv: 1 },
   stations: [
@@ -49,9 +49,9 @@ describe('П3а.1: агент на шаге (замена)', () => {
       const b = run(one({ serviceMean: 0.1 / k }));
       expect(a).toEqual(b);
     }
-    // контроль: скорость действительно меняет прогон (замок видит разницу)
+    // control: speed really changes the run (the lock sees the difference)
     expect(run(one({ agent: { speed: 2 } }))).not.toEqual(run(one()));
-    // speed 1 / без скорости — как без агента
+    // speed 1 / no speed — as without an agent
     expect(run(one({ agent: {} }))).toEqual(run(one()));
   });
 
@@ -75,7 +75,7 @@ describe('П3а.1: агент на шаге (замена)', () => {
     const lam = effectiveLambda(expandAgents(n));
     expect(lam['A']).toBeCloseTo(1 / (1 - q), 12);
     expect(lam['H']).toBeCloseTo(p / (1 - q), 12);
-    // одна переделка, без эскалации — та же формула
+    // one rework, no escalation — the same formula
     expect(effectiveLambda(expandAgents(one({ agent: { reworkShare: q } })))['S']).toBeCloseTo(0.5 / (1 - q), 12);
     const r = run(n, 5, 60_000);
     const a = r.stations.find((s) => s.id === 'A')!.served / r.windowLen;
@@ -114,7 +114,7 @@ describe('П3а.1: агент на шаге (замена)', () => {
     expect(bad({ reworkShare: 0.1 }, { out: [{ to: SANDBOX_SINK, prob: 1, retry: { maxAttempts: 2 } }] })).toMatch(/повторами на ребре/);
     expect(bad({ mode: 'assist' })).toMatch(/assist без подзадач/);
     expect(bad({ speed: 2, escalateShare: 0.1, escalateTo: 'H' })).toBe('');
-    // вместе с согласованием / планёркой, на шаге пула, на входе при своём времени классов — отказ словами
+    // together with approval / a stand-up meeting, on a pool step, at the entry with per-class times — a refusal in words
     const people = [{ id: 'P', skills: { A: 1 } }];
     expect(errors({ ...withHuman({ speed: 2, escalateShare: 0.1, escalateTo: 'H' }), resources: people, stations: [{ ...withHuman({ speed: 2, escalateShare: 0.1, escalateTo: 'H' }).stations[0]!, approval: { share: 0.5, by: 'P', mean: 0.1 } }, withHuman(undefined).stations[1]!] }).join()).toMatch(/согласованием или планёркой/);
     expect(errors({ ...withHuman({ speed: 2, escalateShare: 0.1, escalateTo: 'H' }), resources: people, stations: [{ ...withHuman({ speed: 2, escalateShare: 0.1, escalateTo: 'H' }).stations[0]!, staffedBy: 'pool' }, withHuman(undefined).stations[1]!] }).join()).toMatch(/пула людей не поддержан/);
@@ -157,7 +157,7 @@ describe('П3а.2: усиление — подзадачи и пригоднос
     const b = run(one({ serviceMean: 0.1 * (1 - 0.6 * 0.5 * (1 - 1 / 4)) }));
     expect(a).toEqual(b);
     expect(assistFactor(one({ agent: { mode: 'assist', speed: 4 }, subtasks }).stations[0]!)).toBeCloseTo(0.775, 12);
-    // either тоже берёт агент; human — нет
+    // the agent takes either as well; human — no
     expect(assistFactor(one({ agent: { mode: 'assist', speed: 2 }, subtasks: [{ id: 'x', timeShare: 1, executor: 'either' }] }).stations[0]!)).toBe(0.5);
     expect(assistFactor(one({ agent: { mode: 'assist', speed: 2 }, subtasks: [{ id: 'x', timeShare: 1 }] }).stations[0]!)).toBe(1);
   });
@@ -192,7 +192,7 @@ describe('П3а: линтер, файл, схема', () => {
   it('L024: битый агент — ошибка; загрузка шага агента — по развёрнутой сети', () => {
     const r = lintPackage(pkgOf(withHuman({ escalateShare: 0.2 })));
     expect(r.issues.filter((i) => i.code === 'L024_AGENT_BROKEN').map((i) => i.level)).toEqual(['error']);
-    // λ 9,6 на шаге 0,2 при 2 местах: людьми ρ = 0,96 (на грани), агентом ×3 — ρ = 0,32: предупреждения нет
+    // λ 9.6 on a 0.2 step with 2 seats: with people ρ = 0.96 (on the edge), with an agent ×3 — ρ = 0.32: no warning
     const slow = lintPackage(pkgOf({ ...withHuman(undefined, 9.6), stations: [withHuman(undefined, 9.6).stations[0]!] }));
     expect(slow.issues.some((i) => i.code === 'L006_OVERLOAD')).toBe(true);
     const fast = lintPackage(pkgOf({ ...withHuman({ speed: 3 }, 9.6), stations: [withHuman({ speed: 3 }, 9.6).stations[0]!] }));
@@ -225,9 +225,9 @@ describe('П3а.3: деньги и сравнение', () => {
     const plain = withHuman({ speed: 2, reworkShare: 0.2 });
     const e0 = evaluateRunEconomics(plain, run(plain, 3, 5_000), DEFAULT_ECONOMICS);
     expect('agentCost' in e0).toBe(false);
-    // та же физика: затраты с ценой = без цены + agentCost
+    // the same physics: costs with the price = without the price + agentCost
     expect(e.totalCost).toBeCloseTo(e0.totalCost + e.agentCost!, 9);
-    // среднее по повторам — тоже с ценой вызовов; без цены — без ключа
+    // the mean over replications also includes the call price; without a price — no key
     const reps = [run(n, 3, 5_000), run(n, 4, 5_000)];
     const avg = evaluateEconomics(n, reps, DEFAULT_ECONOMICS);
     expect(avg.agentCost).toBeCloseTo((0.05 * reps[0]!.stations[0]!.served + 0.05 * reps[1]!.stations[0]!.served) / 2, 9);
@@ -244,7 +244,7 @@ describe('П3а.3: деньги и сравнение', () => {
   });
 
   it('ops compare: люди / агент / гибрид — три строки, агент быстрее людей', async () => {
-    // люди: один шаг, 2 человека по 0,2 ч, λ 3 → ρ = 0,3; шаг людей H без эскалации недостижим — его нет
+    // people: one step, 2 people at 0.2 h, λ 3 → ρ = 0.3; the people step H is unreachable without escalation — it is absent
     const people: SandboxNet = { ...withHuman(undefined, 3), stations: [withHuman(undefined, 3).stations[0]!] };
     const agent = structuredClone(people);
     agent.stations[0]!.agent = { speed: 4, costPerCall: 0.02 };
@@ -256,9 +256,9 @@ describe('П3а.3: деньги и сравнение', () => {
     expect(rows.map((x) => x.file)).toEqual(['people.json', 'agent.json', 'hybrid.json']);
     expect(rows[1]!.verdict).toBe('better');
     expect(rows[1]!.mean).toBeLessThan(rows[0]!.mean);
-    // гибрид: 20% уходит к людям (0,5 ч) — дольше чистого агента
+    // hybrid: 20% goes to people (0.5 h) — longer than the pure agent
     expect(rows[2]!.mean).toBeGreaterThan(rows[1]!.mean);
-    // деньги: та же физика, вызов дороже на 1 → прибыль ниже ровно на 1 × проходов шага (≈ λ·окно), вердикт «хуже»
+    // money: the same physics, a call costs 1 more → profit is lower by exactly 1 × step visits (≈ λ·window), the verdict is "worse"
     const pricey = structuredClone(agent);
     pricey.stations[0]!.agent!.costPerCall = 1.02;
     const money = await opsCompare([{ file: 'agent.json', text: exportSandbox(agent) }, { file: 'pricey.json', text: exportSandbox(pricey) }], { net: 'agent.json', out: '-', full: false, seed: 3, replications: 4, warmup: 100, horizon: 3000, metric: 'profit' });

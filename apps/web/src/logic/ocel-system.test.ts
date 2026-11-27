@@ -1,7 +1,7 @@
 /**
- * Решение владельца 30.09 (docs/exam/rationale-system-findings-unstable-loops.md):
- *  1) находка у большинства (≥ 50 % объектов типа) не пропадает — уходит в системные с пометкой класса детектора;
- *  2) неустойчивая связь/петля — не находка, а запись с пометкой «нестабильно» и доводом «в k из N».
+ * System findings and unstable loops:
+ *  1) a finding shared by the majority (≥ 50 % of objects of a type) is not dropped — it goes to system findings with a note of the detector class;
+ *  2) an unstable link/loop is not a finding but a record marked "unstable" with the argument "in k of N".
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -29,7 +29,7 @@ function mk(type: string, lives: Record<string, Array<[string, number]>>): Ocel 
     events,
   };
 }
-/** n объектов каждого варианта; время объекта сдвинуто, шаги по порядку */
+/** n objects of each variant; the object time is shifted, steps go in order */
 function variants(spec: Array<[number, string[]]>): Record<string, Array<[string, number]>> {
   const lives: Record<string, Array<[string, number]>> = {};
   let k = 0;
@@ -75,7 +75,7 @@ describe('системные находки: у большинства — не 
     expect(s.kind).toBe('так устроен процесс');
     expect(s.norm).toBeUndefined();
     expect(s.share).toBe(0.5);
-    expect(r.anomalies.some((a) => a.label === 'пропущен «А», процесс пошёл дальше')).toBe(false); // ровно 50 % — не аномалия
+    expect(r.anomalies.some((a) => a.label === 'пропущен «А», процесс пошёл дальше')).toBe(false); // exactly 50 % — not an anomaly
   });
 
   it('обёртка anomalies() передаёт служебные учётки (разделение обязанностей без робота)', () => {
@@ -88,7 +88,7 @@ describe('системные находки: у большинства — не 
     }
     const ix = indexLog(m);
     const sod = (xs: ReturnType<typeof anomalies>) => xs.filter((a) => a.label.startsWith('один исполнитель'));
-    expect(sod(anomalies(ix, 'заказ', [], new Set())).flatMap((a) => a.object_ids)).toEqual(['o7']); // контроль
+    expect(sod(anomalies(ix, 'заказ', [], new Set())).flatMap((a) => a.object_ids)).toEqual(['o7']); // control
     expect(sod(anomalies(ix, 'заказ', [], new Set(), ['robot']))).toEqual([]);
   });
 
@@ -97,7 +97,7 @@ describe('системные находки: у большинства — не 
     const s = r.system.find((a) => a.label === 'щупальце: «В» вне главного маршрута')!;
     expect(s.kind).toBe('так устроен процесс');
     expect(s.count).toBe(18);
-    expect(r.anomalies.some((a) => a.label === 'щупальце: «Г» вне главного маршрута')).toBe(true); // 9 из 28 — аномалия
+    expect(r.anomalies.some((a) => a.label === 'щупальце: «Г» вне главного маршрута')).toBe(true); // 9 of 28 — an anomaly
   });
 
   it('не дошёл до финала у большинства — системная «так устроен процесс»', () => {
@@ -259,7 +259,7 @@ describe('нестабильные связи и петли — не наход�
     const r = requireIn80([link, loop], [], [{ ...link, sign: -1 }, { ...loop, loop_type: 'reinforcing' }]);
     expect(r.loops).toEqual([]);
     expect(r.unstable.map((u) => u.id)).toEqual(['link:x->y', 'кандидат:x→y']);
-    expect(requireIn80([link, loop], [], [{ ...link, sign: 0.3 }, loop]).loops).toHaveLength(2); // знак, а не величина
+    expect(requireIn80([link, loop], [], [{ ...link, sign: 0.3 }, loop]).loops).toHaveLength(2); // the sign, not the magnitude
   });
 
   it('5.1: петля с перевёрнутыми ОБОИМИ звеньями (тип тот же) — не повтор', () => {
@@ -303,8 +303,8 @@ describe('нестабильные связи и петли — не наход�
 });
 
 /**
- * Решение владельца 01.10 (rationale §6): «правило не соблюдается» — только по внешней норме из слоя «Правила»
- * (регламент, договор, интервью), совпавшей с находкой по предмету и по месту. Иначе — «так устроен процесс».
+ * "A rule is not followed" — only against an external norm from the "Rules" layer
+ * (regulations, contract, interview) that matches the finding by subject and by place. Otherwise — "this is how the process works".
  */
 describe('системные находки: внешняя норма', () => {
   const rule = (o: Partial<CoreRule> = {}): CoreRule => ({
@@ -366,13 +366,13 @@ describe('системные находки: внешняя норма', () => {
     expect(kindOf([rule({ where: [{ kind: 'object', id: 'заказ' }] })]).kind).toBe('так устроен процесс');
     expect(kindOf([rule({ where: [] })]).kind).toBe('так устроен процесс');
     expect(kindOf([rule({ where: [{ kind: 'node', id: 'А' }] })]).kind).toBe('правило не соблюдается');
-    // ревью норм: правило на всю систему само по себе не помечает — кандидат «сверить вручную»
+    // a rule for the whole system does not flag by itself — a "check manually" candidate
     const sys = kindOf([rule({ where: [{ kind: 'system', id: '@system' }] })]);
     expect(sys.kind).toBe('так устроен процесс');
     expect(sys.norm).toBeUndefined();
     expect(sys.norm_candidates).toEqual([{ rule: 'r1', source: 'регламент п. 3', reason: 'вся система' }]);
     expect(sys.note).toContain('правила той же категории для ручной сверки: «сначала «А», потом «Б»» (вся система)');
-    // кандидат — только своей категории; при совпадении по месту кандидатов нет
+    // a candidate only of its own category; with a match by place there are no candidates
     expect(kindOf([rule({ category: 'sod', where: [{ kind: 'system', id: '@system' }] })]).norm_candidates).toBeUndefined();
     const both = kindOf([rule({ id: 's', where: [{ kind: 'system', id: '@system' }] }), rule()]);
     expect(both.kind).toBe('правило не соблюдается');
@@ -403,7 +403,7 @@ describe('системные находки: внешняя норма', () => {
 
   it('экзамен: правил на входе нет — все системные находки «так устроен процесс»', () => {
     const src = readFileSync(new URL('./ocel-exam.ts', import.meta.url), 'utf8');
-    expect(src).not.toMatch(/anomalyScan\([^)]*,[^)]*,[^)]*,[^)]*,[^)]*,/); // шестой аргумент (нормы) не передаётся
+    expect(src).not.toMatch(/anomalyScan\([^)]*,[^)]*,[^)]*,[^)]*,[^)]*,/); // the sixth argument (norms) is not passed
   });
 });
 
@@ -428,7 +428,7 @@ describe('внешняя норма — по ревью: рекомендаци�
     const senior = (where: CoreRule['where']) => rule({ id: 'r9', precedence: 5, category: 'tariff', where, requirement: { kind: 'text', text: 'иначе' } });
     expect(scan([rule(), senior([{ kind: 'case-kind', id: 'заказ' }])]).kind).toBe('так устроен процесс');
     expect(scan([rule(), senior([{ kind: 'case-kind', id: 'счёт' }])]).kind).toBe('правило не соблюдается');
-    // на шаге: перебито на шаге «А» — по шагу не засчитывается
+    // on a step: overridden on the first step — not credited for the step
     const onStep = rule({ where: [{ kind: 'node', id: 'А' }] });
     expect(scan([onStep, senior([{ kind: 'node', id: 'А' }])]).kind).toBe('так устроен процесс');
     expect(scan([onStep]).kind).toBe('правило не соблюдается');
@@ -439,7 +439,7 @@ describe('внешняя норма — по ревью: рекомендаци�
     const s = scan([rule({ where: [{ kind: 'node', id: name }] })], [name, 'Б']);
     expect(s.label).toBe(`пропущен «${name}», процесс пошёл дальше`);
     expect(s.kind).toBe('правило не соблюдается');
-    expect(stepsOf(s)).toEqual([name]); // §9: только пропущенный; последующие — смежные
+    expect(stepsOf(s)).toEqual([name]); // only the skipped one; the subsequent ones are adjacent
     expect(scan([rule({ where: [{ kind: 'node', id: 'Согласовать «срочно' }] })], [name, 'Б']).kind).toBe('так устроен процесс');
   });
 });
@@ -451,23 +451,23 @@ describe('внешняя норма — второе ревью: места на
     precedence: 1, subject: 'порядок шагов', requirement: { kind: 'text', text: 'А до Б' },
     category: 'order', written: true, enforced: 'unknown', ...o,
   });
-  // пропуск «А»: места находки — вид случая «заказ», шаги «А» (пропущенный) и «Б» (последующий)
+  // a skip of the first step: the finding's places are the order case kind, the first step (skipped) and the second (subsequent)
   const sys = (norms: CoreRule[]) => anomalyScan(indexLog(mk('заказ', variants([[20, ['А', 'Б']], [20, ['Б']]]))), undefined, [], undefined, [], norms).system[0]!;
   const senior = (o: Partial<CoreRule>) => rule({ id: 'H', precedence: 5, requirement: { kind: 'text', text: 'иначе' }, ...o });
 
   it('перебито старшим на ШАГЕ находки — не норма и через вторую цель «вид случая» (сценарий ревью)', () => {
     const L = rule({ where: [{ kind: 'case-kind', id: 'заказ' }, { kind: 'node', id: 'А' }] });
-    // старший — той же категории: норма — он (старший), а не перебитый L
+    // the senior rule is of the same category: the norm is the senior one, not the overridden L
     expect(sys([L, senior({ where: [{ kind: 'node', id: 'А' }] })]).norm?.rule).toBe('H');
-    // старший — другой категории (не норма для пропуска): L всё равно не засчитывается
+    // the senior rule is of another category (not a norm for a skip): L is still not credited
     const lost = sys([L, senior({ category: 'tariff', where: [{ kind: 'node', id: 'А' }] })]);
     expect(lost.kind).toBe('так устроен процесс');
-    // §9: след не теряется — перебитое правило в кандидатах с причиной
+    // the trail is not lost — the overridden rule is among the candidates with a reason
     expect(lost.norm_candidates).toEqual([{ rule: 'L', source: 'регламент п. 3', reason: 'перебито «сначала «А», потом «Б»»' }]);
-    // §9: последующий шаг «Б» — НЕ место находки: перебитое там не мешает норме по виду случая
+    // the subsequent second step is NOT a place of the finding: an override there does not block the norm by case kind
     const Lb = rule({ where: [{ kind: 'case-kind', id: 'заказ' }, { kind: 'node', id: 'Б' }] });
     expect(sys([Lb, senior({ category: 'tariff', where: [{ kind: 'node', id: 'Б' }] })]).norm?.rule).toBe('L');
-    // перебито на шаге ВНЕ находки — не мешает
+    // overridden on a step OUTSIDE the finding — does not interfere
     const Lv = rule({ where: [{ kind: 'case-kind', id: 'заказ' }, { kind: 'node', id: 'В' }] });
     expect(sys([Lv, senior({ category: 'tariff', where: [{ kind: 'node', id: 'В' }] })]).norm?.rule).toBe('L');
   });
@@ -490,12 +490,12 @@ describe('внешняя норма — второе ревью: места на
   it('кандидат «на всю систему» — не перебитый на местах находки; при норме кандидатов нет (normMatch напрямую)', () => {
     const S = rule({ id: 'S', where: [{ kind: 'system', id: '@system' }] });
     expect(sys([S]).norm_candidates).toEqual([{ rule: 'S', source: 'регламент п. 3', reason: 'вся система' }]);
-    // перебитое на месте находки системное правило — тоже не теряется: кандидат «перебито»
+    // a system rule overridden at the finding's place is not lost either: an "overridden" candidate
     expect(sys([S, senior({ category: 'tariff', where: [{ kind: 'case-kind', id: 'заказ' }] })]).norm_candidates).toEqual([{ rule: 'S', source: 'регламент п. 3', reason: 'перебито «сначала «А», потом «Б»»' }]);
     const f = sys([]);
     expect(normMatch(f, 'skip', [S, rule()])).toEqual({ norm: rule(), candidates: [] });
     expect(normMatch(f, 'skip', [S]).candidates.map((c) => c.rule.id)).toEqual(['S']);
-    // копия-системная находка наследует детектор и шаги
+    // the system copy of a finding inherits the detector and the steps
     expect(detectorOf(f)).toBe('skip');
     expect(stepsOf(f)).toEqual(['А']);
   });
@@ -515,14 +515,14 @@ describe('внешняя норма — финальное ревью (§9): п�
     expect(s.label).toBe('пропущен «А», процесс пошёл дальше');
     expect(s.kind).toBe('так устроен процесс');
     expect(s.norm_candidates).toEqual([{ rule: 'R', source: 'регламент п. 9', reason: 'последующий шаг «Б»' }]);
-    // то же правило на самом пропущенном шаге — норма
+    // the same rule on the skipped step itself — a norm
     expect(sys([rule({ where: [{ kind: 'node', id: 'А' }] })]).norm?.rule).toBe('R');
-    // перебитое на последующем шаге — не кандидат «последующий шаг»
+    // overridden on the subsequent step — not a "subsequent step" candidate
     const H = rule({ id: 'H', precedence: 5, category: 'tariff', requirement: { kind: 'text', text: 'иначе' } });
     expect(sys([rule(), H]).norm_candidates).toBeUndefined();
-    // правило на чужом шаге — ни норма, ни кандидат
+    // a rule on a foreign step is neither a norm nor a candidate
     expect(sys([rule({ where: [{ kind: 'node', id: 'В' }] })]).norm_candidates).toBeUndefined();
-    // копия-системная находка несёт смежные шаги: сверка по ней видит последующий шаг
+    // the system copy of a finding carries the adjacent steps: reconciliation against it sees the subsequent step
     expect(normMatch(sys([]), 'skip', [rule()]).candidates.map((c) => c.reason)).toEqual(['последующий шаг «Б»']);
   });
 });
@@ -534,7 +534,7 @@ describe('нормы — владелец 01.10: кандидаты по ста�
     precedence: 1, subject: 'кто закрывает', requirement: { kind: 'text', text: 'бухгалтер' },
     category: 'routing', written: true, enforced: 'unknown', ...o,
   });
-  // пропуск «А», последующие шаги — «Б» и «В»
+  // a skip of the first step, the subsequent steps are the second and third
   const sys = (norms: CoreRule[]) => anomalyScan(indexLog(mk('заказ', variants([[20, ['А', 'Б', 'В']], [20, ['Б', 'В']]]))), undefined, [], undefined, [], norms).system[0]!;
 
   it('кандидаты — старшее первым, при равном — по id; порядок списка правил не важен', () => {
@@ -549,7 +549,7 @@ describe('нормы — владелец 01.10: кандидаты по ста�
   it('правило на нескольких последующих шагах — в причине все, не только первый совпавший', () => {
     expect(sys([rule({ where: [{ kind: 'node', id: 'В' }, { kind: 'node', id: 'Б' }] })]).norm_candidates)
       .toEqual([{ rule: 'R', source: 'регламент п. 9', reason: 'последующий шаг «Б», «В»' }]);
-    // перебито на одном из шагов — этот шаг не назван, правило остаётся кандидатом по другому
+    // overridden on one of the steps — that step is not named, the rule stays a candidate by the other
     const H = rule({ id: 'H', precedence: 5, category: 'tariff', where: [{ kind: 'node', id: 'Б' }], requirement: { kind: 'text', text: 'иначе' } });
     expect(sys([rule({ where: [{ kind: 'node', id: 'Б' }, { kind: 'node', id: 'В' }] }), H]).norm_candidates)
       .toEqual([{ rule: 'R', source: 'регламент п. 9', reason: 'последующий шаг «В»' }]);

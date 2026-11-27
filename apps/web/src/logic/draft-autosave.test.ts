@@ -1,6 +1,6 @@
 /**
- * UX-аудит 06.11: черновик сети переживает перезагрузку. Живая перезагрузка — CDP-пруф отдельно (5 узлов и имя шага
- * вернулись, стек отмены чистый); здесь — запись, разбор, условия восстановления и отказ при секрете.
+ * The network draft survives a reload. A live reload is proven separately in the browser (5 nodes and the step name
+ * came back, the undo stack is clean); here — writing, parsing, restore conditions and the refusal on a secret.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { DRAFT_KEY, DRAFT_DEBOUNCE_MS, packDraft, unpackDraft, draftTime, type DraftStorage } from './draft-autosave.js';

@@ -1,18 +1,18 @@
 /**
- * СИНТЕТИЧЕСКИЕ СЦЕНЫ ПЕРЕНОСА (аудит 15.09, второй круг — по разбору оппонента).
+ * SYNTHETIC TRANSFER SCENES.
  *
- * Первый замок (`sandbox-task-transfer.test.ts`) сверял только ПЕРЕПИСЬ узлов по
- * видам. Оппонент показал, что этого мало: десять мутаций переносчика пережили
- * весь набор — среди них `require → 1` у барьера (время цикла 3680 → 2.31) и
- * `maxAttempts → 1` (мёртвая очередь 79 → 1214). Перепись у таких сетей
- * одинакова, а системы разные.
+ * The first lock (`sandbox-task-transfer.test.ts`) compared only the CENSUS of nodes by
+ * kind. That is not enough: ten mutations of the transfer code survived
+ * the whole suite — among them `require → 1` at a barrier (cycle time 3680 → 2.31) and
+ * `maxAttempts → 1` (dead-letter queue 79 → 1214). Such networks have the same
+ * census but are different systems.
  *
- * Второе: банк беден. Одна задача с дорогой, одна с барьером, одна с повторами,
- * ни одной с зарезервированным id. Замок, стоящий только на банке, слеп ровно
- * там, где ошибиться легче всего, — поэтому сцены здесь строятся руками.
+ * Second: the bank is poor. One task with a road, one with a barrier, one with retries,
+ * none with a reserved id. A lock standing only on the bank is blind exactly
+ * where mistakes are easiest — so the scenes here are built by hand.
  *
- * Оба пути сравниваются ЧИСЛАМИ прогона, а не структурой: расхождение физики
- * видно в метриках, даже когда перепись узлов совпадает.
+ * Both paths are compared by run NUMBERS, not by structure: a divergence in physics
+ * shows in the metrics even when the node census matches.
  */
 import { describe, it, expect } from 'vitest';
 import { replicate, acrossReps, type NetworkCfg } from '@ops/core';
@@ -24,7 +24,7 @@ import {
 
 const OPTS = { seed: 42, R: 3, warmup: 1_000, horizon: 12_000 } as const;
 
-/** Метрики прогона — то, по чему игрок судит систему. */
+/** Run metrics — what the player judges the system by. */
 function metrics(cfg: NetworkCfg): { lead: number; p95: number; thr: number } {
   const reps = replicate(cfg, OPTS);
   return {
@@ -39,7 +39,7 @@ const cfgOf = (t: Task): Config => ({
   buffer: Object.fromEntries(t.stations.filter((s) => s.buffer).map((s) => [s.id, s.buffer!.min])),
 });
 
-/** Заготовка валидной задачи: поля, которых требует DSL, но которые здесь не важны. */
+/** A valid task stub: fields the DSL requires but that do not matter here. */
 function taskOf(patch: Partial<Task> & Pick<Task, 'stations' | 'source'>): Task {
   return {
     id: 'synth-1',
@@ -63,7 +63,7 @@ const station = (id: string, out: Task['stations'][number]['out'], servers = 2):
   out,
 } as Task['stations'][number]);
 
-/** Обе стороны моста на одной задаче. */
+/** Both sides of the bridge on one task. */
 function bothWays(task: Task): { solver: NetworkCfg; screen: NetworkCfg } {
   const config = cfgOf(task);
   return { solver: buildNetwork(task, config), screen: toNetworkCfg(taskToSandboxNet(task, config)) };
@@ -141,12 +141,12 @@ describe('перенос: числа обеих сетей совпадают, �
 
 describe('перенос: зарезервированные id конструктора', () => {
   /*
-   * В конструкторе заняты три имени: SRC, SINK и DLQ (sandbox.ts:22-25). Задача
-   * вправе назвать станцию любым из них — `validateTask` это пропускает. Первый
-   * круг правки переименовывал только SRC и SINK, а DLQ забыл: станция «DLQ» с
-   * повторами давала В ОДНОЙ сети два узла с этим id (станция и мёртвая
-   * очередь), и движок падал. Раньше поломка была недостижима лишь потому, что
-   * повторы не переносились вовсе, — то есть её внесла сама починка.
+   * The builder reserves three names: SRC, SINK and DLQ (sandbox.ts). A task
+   * may name a station any of them — `validateTask` lets it through. The first
+   * version of the fix renamed only SRC and SINK and forgot DLQ: a station "DLQ" with
+   * retries gave two nodes with this id IN ONE network (the station and the dead-letter
+   * queue), and the engine crashed. The breakage used to be unreachable only because
+   * retries were not transferred at all — i.e. the fix itself introduced it.
    */
   const withDlqStation = taskOf({
     id: 'synth-dlq',
@@ -182,11 +182,11 @@ describe('перенос: зарезервированные id конструк
 
 describe('перенос: повторы кладутся только туда, где движок их исполняет', () => {
   /*
-   * Движок исполняет политику повторов ТОЛЬКО на рёбрах станций: на выходе
-   * дороги и барьера `toNetworkCfg` её не передаёт, а `validateSandbox` прямо
-   * называет ошибкой. Первый круг правки клал поле на все рёбра подряд — сеть
-   * выглядела собранной с повторами, считалась без них, и экран показывал
-   * правдоподобные, но чужие числа (найдено независимым ревью).
+   * The engine executes a retry policy ONLY on station edges: on the output
+   * of a road or a barrier `toNetworkCfg` does not pass it, and `validateSandbox` explicitly
+   * calls it an error. The first version of the fix put the field on all edges — the network
+   * looked assembled with retries, was computed without them, and the screen showed
+   * plausible but foreign numbers.
    */
   const retryOnJoin = taskOf({
     id: 'synth-retry-join',
@@ -226,8 +226,8 @@ describe('перенос: повторы кладутся только туда,
   });
 
   it('повторы на ПЕРВОМ ребре станции тоже переносятся (ловушка .map(fn) с индексом)', () => {
-    // `out.map(edgeOf)` передал бы индекс вторым аргументом: у ребра №0 он равен 0,
-    // то есть «повторы запрещены» — и первое ребро молча теряло бы политику
+    // `out.map(edgeOf)` would pass the index as the second argument: for edge #0 it equals 0,
+    // i.e. "retries forbidden" — and the first edge would silently lose its policy
     const t = taskOf({
       id: 'synth-retry-first-edge',
       source: { id: 'SRC', route: 'ПРИЁМ' },
@@ -246,10 +246,10 @@ describe('перенос: повторы кладутся только туда,
 
 describe('конструктор: удаление станции не снимает повторы молча', () => {
   /*
-   * `removeStation` склеивает рёбра «в удаляемую» с её выходами и пересобирал их
-   * как {to, prob, classes} — политика повторов исчезала. Доля потерь на экране
-   * падала без единой правки игрока: он удалил станцию, а изменилась надёжность
-   * маршрута (найдено независимым ревью).
+   * `removeStation` merges edges "into the removed one" with its outputs and used to rebuild them
+   * as {to, prob, classes} — the retry policy vanished. The loss share on screen
+   * dropped without a single edit by the player: they removed a station, and the reliability
+   * of the route changed.
    */
   it('политика повторов наследуется склеенным ребром', () => {
     const net: SandboxNet = {
@@ -271,18 +271,18 @@ describe('конструктор: удаление станции не сним�
 
 describe('ИЗВЕСТНОЕ ОГРАНИЧЕНИЕ: переименование узла сдвигает случайность', () => {
   /*
-   * Поток псевдослучайных чисел привязан к ИМЕНИ узла (`sim.ts`: сид считается
-   * от id). Значит переименование, которое конструктор вынужден делать для
-   * зарезервированных имён, меняет конкретные значения при том же сиде: сети
-   * остаются одной и той же СИСТЕМОЙ, но не дают побитово одинаковых чисел.
+   * The pseudo-random stream is tied to the node's NAME (`sim.ts`: the seed is derived
+   * from the id). So a rename the builder is forced to make for
+   * reserved names changes the specific values at the same seed: the networks
+   * remain one and the same SYSTEM but do not give bitwise identical numbers.
    *
-   * Это ограничение, а не дефект переноса, — но молчать о нём нельзя: замок
-   * эквивалентности сравнивает числа, и на такой задаче он обязан ослабнуть
-   * осознанно, а не «случайно пройти». Тест фиксирует и сам факт расхождения,
-   * и его порядок: расходится ШУМ ОДНОЙ СИСТЕМЫ, а не физика.
+   * This is a limitation, not a transfer defect — but it must not be passed over in silence: the equivalence
+   * lock compares numbers, and on such a task it must weaken
+   * deliberately rather than "pass by chance". The test pins both the fact of the divergence
+   * and its order: what diverges is the NOISE OF ONE SYSTEM, not the physics.
    *
-   * В банке таких задач нет; если появятся — этот тест объяснит, почему экран и
-   * сдача показывают чуть разные числа, вместо того чтобы искать поломку.
+   * The bank has no such tasks; if they appear, this test explains why the screen and
+   * the submission show slightly different numbers, instead of a hunt for a breakage.
    */
   const withReservedId = taskOf({
     id: 'synth-reserved',
@@ -306,30 +306,30 @@ describe('ИЗВЕСТНОЕ ОГРАНИЧЕНИЕ: переименовани�
     const { solver, screen } = bothWays(withReservedId);
     const a = metrics(solver);
     const b = metrics(screen);
-    // поток на входе один и тот же — расхождения по пропускной способности быть не должно
+    // the input flow is the same — there must be no divergence in throughput
     expect(b.thr).toBeCloseTo(a.thr, 2);
-    // а время цикла гуляет: другой поток случайных чисел на переименованном узле
+    // while the cycle time wanders: another random stream on the renamed node
     const rel = Math.abs(b.lead - a.lead) / a.lead;
     expect(rel, `lead solver=${a.lead.toFixed(4)} screen=${b.lead.toFixed(4)}`).toBeLessThan(0.2);
   });
 });
 
-/** Ошибки конструктора на собранной переносом сети. */
+/** Builder errors on a network assembled by the transfer. */
 const errorsOfNet = (net: SandboxNet): string[] =>
   validateSandbox(net).filter((i) => i.severity === 'error').map((i) => i.text);
 
 /**
- * ЗАПРЕТНЫЕ ИМЕНА JS — ВТОРОЙ, ЗАБЫТЫЙ НАБОР (независимое ревью 15.09).
+ * FORBIDDEN JS NAMES — THE SECOND, FORGOTTEN SET.
  *
- * Переименование чинило только SRC/SINK/DLQ, а конструктор запрещает ещё 16
- * служебных имён объекта (`FORBIDDEN_IDS`). `validateTask` их пропускает, и
- * задачи пишет LLM — значит вход достижим без единой правки руками.
+ * The rename fixed only SRC/SINK/DLQ, while the builder forbids 16 more
+ * built-in object names (`FORBIDDEN_IDS`). `validateTask` lets them through, and
+ * tasks are written by an LLM — so the input is reachable without a single manual edit.
  *
- * ЗАМЕР НА ЧИСТОМ КОДЕ (до починки): задача со станцией «constructor» давала
- * `validateTask` issues = [], `taskToSandboxNet` оставлял id как есть, а
- * `validateSandbox` отвечал «id «constructor» запрещён (служебное имя
- * JS-объекта ломает хранилища)». Задача открывалась и запиралась насмерть:
- * прогон заблокирован, а править нечего — имя пришло из задачи.
+ * MEASURED ON CLEAN CODE (before the fix): a task with a station "constructor" gave
+ * `validateTask` issues = [], `taskToSandboxNet` left the id as is, and
+ * `validateSandbox` answered that the id "constructor" is forbidden (a built-in name of
+ * a JS object breaks the stores). The task opened and was locked for good:
+ * the run is blocked and there is nothing to edit — the name came from the task.
  */
 describe('перенос: служебные имена JS переименовываются наравне с резервом сети', () => {
   const FORBIDDEN_SAMPLE = ['constructor', '__proto__', 'prototype', 'toString', 'hasOwnProperty', 'valueOf'];
@@ -351,38 +351,38 @@ describe('перенос: служебные имена JS переименов�
       const net = taskToSandboxNet(task, cfgOf(task));
       expect(net.stations.map((s) => s.id), 'служебное имя не должно доехать до сети').toEqual(['ПРИЁМ', `${bad}_1`]);
       expect(errorsOfNet(net), 'вечный тупик «id запрещён»').toEqual([]);
-      // ребро соседа переписано на новое имя, а не потеряно в стоке
+      // the neighbour's edge is rewritten to the new name, not lost in the sink
       expect(net.stations[0]!.out).toEqual([{ to: `${bad}_1`, prob: 1 }]);
-      // подпись обязана объяснить человеку, откуда взялось незнакомое имя
+      // the label must explain to the person where the unfamiliar name came from
       expect(net.stations[1]!.label ?? '').toContain('из задачи');
-      // и сеть обязана считаться, а не падать исключением движка
+      // and the network must compute instead of failing with an engine exception
       expect(() => metrics(toNetworkCfg(net))).not.toThrow();
     });
   }
 });
 
 /**
- * ЧЕТЫРЕ МУТАЦИИ ПЕРЕИМЕНОВАНИЯ, ПЕРЕЖИВШИЕ ВЕСЬ НАБОР (независимое ревью 15.09).
+ * FOUR RENAME MUTATIONS THAT SURVIVED THE WHOLE SUITE.
  *
- * Переименование зарезервированного имени — четыре отдельных решения, и три из
- * них не стерёг никто: контрольный прогон показал, что мутации
- * «снять конъюнкт `id !== SANDBOX_SRC`», «убрать поиск свободного суффикса
- * (`while`)» и «`branches: f.branches.map(mapId)` → `[...f.branches]`»
- * оставляли ВЕСЬ набор зелёным (221 файл, 4544 теста, exit 0).
+ * Renaming a reserved name is four separate decisions, and three of
+ * them were guarded by nobody: a control run showed that the mutations
+ * "remove the conjunct `id !== SANDBOX_SRC`", "remove the search for a free suffix
+ * (`while`)" and "`branches: f.branches.map(mapId)` → `[...f.branches]`"
+ * left the WHOLE suite green.
  *
- * Причина у всех одна: в банке CURATED нет задач с зарезервированными именами,
- * а синтетические сцены были только для SINK и DLQ у СТАНЦИИ. Ниже — по сцене
- * на каждое решение, и каждая названа тем, что стережёт.
+ * One cause for all: the CURATED bank has no tasks with reserved names,
+ * and synthetic scenes existed only for SINK and DLQ on a STATION. Below is a scene
+ * for each decision, each named after what it guards.
  */
 describe('перенос: каждое решение переименования стережётся своей сценой', () => {
-  /** Плоский список id узлов сети движка — на нём видно дубли. */
+  /** A flat list of engine network node ids — duplicates are visible on it. */
   const nodeIds = (net: SandboxNet): string[] => toNetworkCfg(net).nodes.map((n) => n.id);
 
   /*
-   * СЦЕНА 1 — станция с именем SRC. Источник в конструкторе всегда зовётся
-   * SANDBOX_SRC, поэтому станция «SRC» из задачи обязана переименоваться, иначе
-   * в сети движка окажутся ДВА узла «SRC»: источник и станция. Задача вправе
-   * так назвать станцию — id источника задачи свой («ИСТОЧНИК»).
+   * SCENE 1 — a station named SRC. The source in the builder is always called
+   * SANDBOX_SRC, so a station "SRC" from a task must be renamed, otherwise
+   * the engine network gets TWO "SRC" nodes: the source and the station. A task may
+   * name a station so — the task's source has its own id.
    */
   const withSrcStation = taskOf({
     id: 'synth-src-station',
@@ -405,9 +405,9 @@ describe('перенос: каждое решение переименовани
   });
 
   /*
-   * СЦЕНА 2 — станции SINK и SINK_1 в одной задаче. Первое свободное имя для
-   * «SINK» — уже НЕ «SINK_1»: его занимает другая станция. Без поиска
-   * свободного суффикса переименование само создаёт дубль.
+   * SCENE 2 — stations SINK and SINK_1 in one task. The first free name for
+   * "SINK" is NOT "SINK_1": another station holds it. Without the search for
+   * a free suffix the rename itself creates a duplicate.
    */
   const withSinkCollision = taskOf({
     id: 'synth-sink-collision',
@@ -430,15 +430,15 @@ describe('перенос: каждое решение переименовани
     const ids = nodeIds(net);
     expect(new Set(ids).size, `дубли id: ${ids.join(', ')}`).toBe(ids.length);
     expect(errorsOfNet(net)).toEqual([]);
-    // ребро соседа ведёт на НОВОЕ имя, а не на чужую станцию SINK_1
+    // the neighbour's edge leads to the NEW name, not to the foreign station SINK_1
     expect(net.stations[0]!.out).toEqual([{ to: 'SINK_2', prob: 1 }]);
   });
 
   /*
-   * СЦЕНА 3 — ветвь расщепителя на переименованной станции. Ветви — отдельный
-   * список ССЫЛОК, а не рёбра: их переписывают отдельной строкой, и забыть её
-   * значит оставить расщепитель указывающим на исчезнувшее имя (в сети движка
-   * это имя занято стоком — заявка ушла бы из системы вместо ветви).
+   * SCENE 3 — a fork branch on a renamed station. Branches are a separate
+   * list of REFERENCES, not edges: they are rewritten by a separate line, and forgetting it
+   * leaves the fork pointing at a vanished name (in the engine network
+   * that name belongs to the sink — the job would leave the system instead of the branch).
    */
   const forkBranchReserved = taskOf({
     id: 'synth-fork-branch-reserved',
@@ -468,11 +468,11 @@ describe('перенос: каждое решение переименовани
   });
 
   /*
-   * СЦЕНА 4 — ДОРОГА с зарезервированным именем. Набор «известных» целей —
-   * общий и для переименования, и для распознавания стока. Сузить его до
-   * станций значит сразу две поломки: дорога «SINK» не переименуется (дубль с
-   * узлом-стоком), а ребро в неё переклеится в сток — заявка выйдет из системы
-   * на въезде.
+   * SCENE 4 — a ROAD with a reserved name. The set of "known" targets is
+   * shared by renaming and by sink recognition. Narrowing it to
+   * stations means two breakages at once: a road "SINK" is not renamed (a duplicate of
+   * the sink node), and an edge into it is re-attached to the sink — the job leaves the system
+   * at the road entry.
    */
   const transitReserved = taskOf({
     id: 'synth-transit-reserved',

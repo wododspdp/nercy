@@ -1,9 +1,9 @@
 /**
- * W4b (М3, сквозная проверка private reference case 24.11): гипотеза мотивации без дохода молчала — у старшего ожидание на проход
- * 0,003 ч (к нему идёт малая доля заявок), а передачи к нему ждут на входе 4,48 ч. Симптом «самое долгое ожидание»
- * теперь и по ожиданию на входе в отдел (одна мера у всех отделов: приход или передача из другого отдела);
- * заданная роль без гипотезы — «проверено — гипотезы нет», а не молчание.
- * Вход — журнал визитов в формате движка (`eventLog`), как в departments-ci.test.ts.
+ * End-to-end check of the private reference case: the motivation hypothesis without income stayed silent — the senior's wait per pass was
+ * 0.003 h (a small share of jobs goes to them), while handoffs to them waited 4.48 h at the entry. The "longest wait" symptom
+ * now also uses the wait at the department entry (one measure for all departments: an arrival or a handoff from another department);
+ * a set role without a hypothesis gives "checked — no hypothesis", not silence.
+ * The input is a visit log in the engine format (`eventLog`), as in departments-ci.test.ts.
  */
 import { describe, it, expect } from 'vitest';
 import type { RunResult } from '@ops/core';
@@ -29,7 +29,7 @@ const net = (explicit: boolean): SandboxNet => ({
   costs: { unitsPerWeek: 168 },
 });
 
-/** повтор: 10 заявок у филиала (ожидание wb), одна из них — к старшему (ожидание на входе ws); присутствие старшего av */
+/** a replication: 10 jobs at the branch (wait wb), one of them goes to the senior (entry wait ws); the senior's presence is av */
 const rep = (wb: number, ws: number, av: number): RunResult => {
   const log: Array<{ id: number; node: string; arrival: number; start: number; end: number }> = [];
   for (let i = 0; i < 10; i++) {
@@ -56,7 +56,7 @@ describe('W4b М3: мотивация без дохода — ожидание �
     expect(s.entry.get('senior')).toEqual([5, 5.2, 4.9].map((x) => expect.closeTo(x, 12)));
     const senior = dep.departments.find((d) => d.id === 'senior')!;
     const branch = dep.departments.find((d) => d.id === 'branch')!;
-    expect(senior.waitPerPass).toBeLessThan(branch.waitPerPass); // по проходу симптома не видно
+    expect(senior.waitPerPass).toBeLessThan(branch.waitPerPass); // the symptom is not visible per pass
   });
 
   it('по входу передачи — второй симптом: гипотеза есть; в строке — ожидание на входе передачи в роль', () => {
@@ -88,10 +88,10 @@ describe('W4b М3: мотивация без дохода — ожидание �
     expect(noisy.cleared).toEqual([{ role: 'senior', title: 'Старший', symptoms: [], noisySymptoms: ['longestWait'] }]);
     expect(sp(motivationLines(noisy, departmentsFromReps(n, [rep(1, 5, 1), rep(1, 0, 1), rep(1, 6, 1)], W), (id) => id).join('\n')))
       .toContain('симптомов 0 из 3; в пределах шума повторов (не засчитано): у роли самое долгое ожидание');
-    // ничья (на входе 2 и 2 в каждом повторе): разница 0 — не сверх шума
+    // a tie (2 and 2 at the entry in every replication): difference 0 — not beyond the noise
     const tie = motivationFromDepartments(n, departmentsFromReps(n, [rep(2, 2, 0.3), rep(2, 2, 0.3), rep(2, 2, 0.3)], W))!;
     expect(tie.cleared![0]!.noisySymptoms).toEqual(['longestWait']);
-    // старший ждёт меньше филиала — не самое долгое вовсе
+    // the senior waits less than the branch — not the longest at all
     const less = motivationFromDepartments(n, departmentsFromReps(n, [rep(3, 2, 1), rep(3, 2.1, 1), rep(3, 1.9, 1)], W))!;
     expect(less.cleared).toEqual([{ role: 'senior', title: 'Старший', symptoms: [], noisySymptoms: [] }]);
   });
@@ -110,7 +110,7 @@ describe('W4b М3: мотивация без дохода — ожидание �
   });
 });
 
-/** произвольный журнал (формат движка): ev — [заявка, узел, поступление, начало, конец] */
+/** an arbitrary log (engine format): ev — [job, node, arrival, start, end] */
 type Ev = [number, string, number, number, number];
 const logRep = (ev: Ev[], av = 1): RunResult => ({
   departures: 10, leadMean: 3,
@@ -120,7 +120,7 @@ const logRep = (ev: Ev[], av = 1): RunResult => ({
     { id: 's', utilization: 0.1, served: 1, switches: 0, availableShare: av, servedByStation: [{ station: 'DEP', served: 1 }] },
   ],
 }) as unknown as RunResult;
-/** 10 приходов в филиал с ожиданием 1 (заявки 0–9, шаг 20) */
+/** 10 arrivals at the branch with wait 1 (jobs 0–9, step 20) */
 const sells = (wb = 1): Ev[] => Array.from({ length: 10 }, (_, i): Ev => [i, 'SELL', i * 20, i * 20 + wb, i * 20 + wb + 1]);
 const THREE: SandboxNet = {
   ...net(true),
@@ -147,19 +147,19 @@ describe('W4b М3: мера «ожидание на входе» — края', 
     const dep = departmentsFromReps(n, [logRep(withDep(5)), logRep(sells()), logRep(withDep(5.1))], W);
     expect(departmentsSeries(dep)!.entry.get('senior')![1]).toBeNaN();
     expect(motivationFromDepartments(n, dep)!.cleared).toEqual([{ role: 'senior', title: 'Старший', symptoms: ['longestWait'], noisySymptoms: [] }]);
-    // повтор без входов не выбрасывается молча: по двум оставшимся (4 и −1) было бы «в пределах шума»
+    // a replication without entries is not silently discarded: on the two remaining ones (4 and −1) it would be "within the noise"
     const dep2 = departmentsFromReps(n, [logRep(withDep(5)), logRep(sells()), logRep(withDep(0))], W);
     expect(motivationFromDepartments(n, dep2)!.cleared![0]!.symptoms).toEqual(['longestWait']);
   });
 
   it('сравнение — со СЛЕДУЮЩИМ по длине ожидания на входе отделом; входов у отдела нет — он не в сравнении', () => {
-    // сервис почти как старший (в пределах шума), филиал далеко ниже: со следующим (сервис) — не сверх шума
+    // service is almost like the senior (within the noise), the branch is far below: against the next one (service) — not beyond the noise
     const ev = (ws: number, wv: number): Ev[] => [...sells(), [0, 'DEP', 2, 2 + ws, 3 + ws], [1, 'SVC', 22, 22 + wv, 23 + wv]];
     const m = motivationFromDepartments(THREE, departmentsFromReps(THREE, [logRep(ev(5, 4.9)), logRep(ev(5.2, 5.3)), logRep(ev(4.9, 4.8))], W))!;
     expect(m.cleared!.find((c) => c.role === 'senior')!.noisySymptoms).toEqual(['longestWait']);
-    // у сервиса входов нет (шаг без визитов): мера — null, не 0
+    // service has no entries (a step without visits): the measure is null, not 0
     expect(departmentsSeries(departmentsFromReps(THREE, [logRep(sells())], W))!.entryMean.get('svc')).toBeNull();
-    // продажа без отдела: у филиала входов нет — старшего сравнить не с кем, сравнение с нулём
+    // a sale without a department: the branch has no entries — nobody to compare the senior with, a comparison with zero
     const SOLO: SandboxNet = { ...net(true), stations: net(true).stations.map((x) => (x.id === 'SELL' ? { ...x, department: undefined } : x)) };
     const dep = (ws: number[]): ReturnType<typeof departmentsFromReps> => departmentsFromReps(SOLO, ws.map((w) => logRep([...sells(), [0, 'DEP', 2, 2 + w, 3 + w]])), W);
     expect(motivationFromDepartments(SOLO, dep([5, 5.2, 4.9]))!.cleared![0]!.symptoms).toEqual(['longestWait']);

@@ -1,6 +1,6 @@
 /**
- * А3: два и больше утверждения об одном числе → вилка (мин–макс крайних); расхождение больше порога (20 %) —
- * конфликт, виден в окне шага и в ленте. «Взять вилку» — метка числа, не физика.
+ * Two or more claims about one number → a range (min–max of the extremes); a discrepancy above the threshold (20 %) is
+ * a conflict, visible in the step window and in the feed. "Take the range" is a mark on the number, not physics.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -83,7 +83,7 @@ describe('А3: показ', () => {
     expect(conflictWho(sp)).toBe('приёмщик 0.4 ↔ старший 0.6');
     const ok = claimSpreads(say(say(net0(), 0.45, 'а'), 0.5, 'б'))[0]!;
     expect(spreadLine(ok, 'время τ')).toBe('время τ: 2 утвержд. → 0.45–0.5 · сходятся (разброс 10%)');
-    // шум плавающей точки в показе не виден (хранится как есть)
+    // floating-point noise is not visible in the display (stored as is)
     const ugly = claimSpreads(say(say(net0(), 0.03, 'а'), 0.05 * 1.6, 'б'))[0]!;
     expect(ugly.max).toBe(0.08000000000000002);
     expect(spreadLine(ugly, 'время τ')).toContain('→ 0.03–0.08 ·');

@@ -1,9 +1,9 @@
 /**
- * П6 шаг 6.4 — сверка с бухгалтерией. Судьи:
- *  - модель приводится к периоду факта (значение / окно × период) — ручной пересчёт;
- *  - расхождение больше допуска НАЗВАНО (занижает / завышает, на сколько), в допуске — «сходится»;
- *  - деньги модели — тем же evaluateEconomics, что экран (ФОТ = serverCost, выручка = revenue);
- *  - битый ввод назван и отброшен.
+ * Reconciliation with accounting. The judges:
+ *  - the model is brought to the period of the actuals (value / window × period) — a manual recount;
+ *  - a discrepancy beyond tolerance is NAMED (understates / overstates, by how much), within tolerance — "matches";
+ *  - the model's money comes from the same evaluateEconomics as the screen (payroll = serverCost, revenue = revenue);
+ *  - broken input is named and discarded.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -12,7 +12,7 @@ import { evaluateEconomics, DEFAULT_ECONOMICS } from './economics.js';
 import { toNetworkCfg, SANDBOX_SINK, type SandboxNet } from './sandbox.js';
 
 describe('П6 6.4: сверка с бухгалтерией', () => {
-  const model = { payroll: 1000, revenue: 5000, window: 100 }; // за неделю (168): ФОТ 1680, выручка 8400
+  const model = { payroll: 1000, revenue: 5000, window: 100 }; // per week (168): payroll 1680, revenue 8400
 
   it('приведение к периоду и вердикт: ФОТ занижен на 30% — назван; выручка в допуске — сходится', () => {
     const r = reconcileWithAccounting(model, { period: 168, payroll: 2400, revenue: 8000, label: 'неделю 45', currency: '₾' });
@@ -80,7 +80,7 @@ describe('П6 6.4: сверка с бухгалтерией', () => {
     expect(parseAccounting({ period: 168 }, w2)).toBeUndefined();
     expect(w2.length).toBe(4);
     expect(w2[0]).toMatch(/не объект/);
-    // массив с «полями» — всё равно не объект факта
+    // an array with "fields" is still not an actuals object
     expect(parseAccounting(Object.assign([], { period: 168, payroll: 1 }), [])).toBeUndefined();
 
     const w3: string[] = [];

@@ -1,9 +1,9 @@
 /**
- * П6 шаг 6.2 — вероятность окупиться. Судьи:
- *  - P = доля репликаций, ручной пересчёт по парным Δприбыли (тот же runner, те же сиды) даёт то же k;
- *  - детерминирована: два построения артефакта → одно и то же P;
- *  - без горизонта артефакт прежний до бита (нового поля нет);
- *  - границы: «ровно окупилась» считается, нулевая выгода при нулевой цене — нет; интервал Уилсона сверен.
+ * The probability of paying back. The judges:
+ *  - P = the share of replications; a manual recount over paired Δprofit (the same runner, the same seeds) gives the same k;
+ *  - deterministic: two builds of the artifact → the same P;
+ *  - without a horizon the artifact is bit for bit as before (no new field);
+ *  - boundaries: "paid back exactly" counts, a zero benefit at a zero price does not; the Wilson interval is verified.
  */
 import { describe, it, expect } from 'vitest';
 import { replicate } from '@ops/core';
@@ -16,7 +16,7 @@ import { paybackProbability, paybackProbabilityText, wilson } from './payback-pr
 
 describe('П6 6.2: paybackProbability — чистая функция', () => {
   it('k — репликации с Δ > 0 и Δ/окно·горизонт ≥ цены; «ровно» считается', () => {
-    // окно 10, горизонт 100 → репликация окупает цену 50 при Δ ≥ 5
+    // window 10, horizon 100 → a replication pays back a price of 50 at Δ ≥ 5
     const x = paybackProbability(50, [5, 4.999, 10, -3, 0], 10, 100);
     expect(x).toMatchObject({ k: 2, n: 5, p: 0.4, horizon: 100 });
   });
@@ -33,7 +33,7 @@ describe('П6 6.2: paybackProbability — чистая функция', () => {
     expect(wilson(0, 5).lo).toBe(0);
   });
   it('Уилсон не выходит за [0; 1] из-за округления (16 из 16 → hi ровно 1; 0 из 27 → lo ровно 0)', () => {
-    // без зажима в плавающей точке hi(16,16) = 1.0000000000000002, lo(0,27) < 0 — «вероятность» вне [0; 1]
+    // without clamping, in floating point hi(16,16) = 1.0000000000000002 and lo(0,27) < 0 — a "probability" outside [0; 1]
     expect(wilson(16, 16).hi).toBe(1);
     expect(wilson(0, 27).lo).toBe(0);
   });
@@ -53,7 +53,7 @@ describe('П6 6.2: вероятность окупиться в артефакт
   const RUN = { seed: 20261121, R: 5, warmup: 300, horizon: 3_000 };
   const runner = async (n: SandboxNet) => replicate(toNetworkCfg(n), RUN);
   const meta = { seed: RUN.seed, replications: RUN.R, warmup: RUN.warmup, horizon: RUN.horizon, source: 'тест' };
-  // c=3, ρ=0.8: «+1 прибор» выгоден; без провенанса — только базовый сценарий (дёшево)
+  // c=3, ρ=0.8: "+1 server" is profitable; without provenance — the base scenario only (cheap)
   const net: SandboxNet = {
     source: { lambda: 2.4, cv: 1, route: 'S1' },
     stations: [{ id: 'S1', serviceMean: 1, serviceCv: 1, servers: 3, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
@@ -66,7 +66,7 @@ describe('П6 6.2: вероятность окупиться в артефакт
   });
 
   it('P = доля репликаций (ручной пересчёт), детерминирована, без горизонта — артефакт прежний', async () => {
-    // ручной пересчёт парных Δ тем же runner
+    // a manual recount of the paired Δ by the same runner
     const add = candidates.find((c) => c.kind === 'add-server')!;
     const base = await runner(net);
     const variantNet = applyIntervention(net, add);
@@ -75,7 +75,7 @@ describe('П6 6.2: вероятность окупиться в артефакт
       - evaluateRunEconomics(net, base[i]!, DEFAULT_ECONOMICS, RUN.warmup).profit);
     expect(diffs.every((d) => d > 0)).toBe(true);
     const win = base[0]!.windowLen;
-    // горизонт — ровно на третьей по величине выгоде: окупают три репликации из пяти
+    // the horizon is exactly at the third largest benefit: three replications of five pay back
     const sorted = [...diffs].sort((a, b) => b - a);
     expect(new Set(sorted).size).toBe(5);
     const horizon = (CAPEX * win) / sorted[2]!;
@@ -89,15 +89,15 @@ describe('П6 6.2: вероятность окупиться в артефакт
     expect(ev.paybackProb!.p).toBe(manualK / 5);
     expect(manualK).toBe(3);
 
-    // детерминирована
+    // deterministic
     const again = await build(horizon);
     expect(again.ranked.find((e) => e.intervention.kind === 'add-server')!.paybackProb).toEqual(ev.paybackProb);
 
-    // в отчёте — у рекомендованного
+    // in the report — on the recommended one
     expect(a.recommended?.intervention.kind).toBe('add-server');
     expect(renderDecisionMarkdown(a)).toMatch(/Шанс окупиться:.*3 из 5 повторов/);
 
-    // без горизонта: поля нет, и артефакт тот же до бита, что с горизонтом минус новое поле
+    // without a horizon: no field, and the artifact is bit for bit the one with a horizon minus the new field
     const plain = await build();
     expect(plain.ranked.every((e) => e.paybackProb === undefined)).toBe(true);
     const strip = (x: unknown): string => JSON.stringify(x, (k, v) => (k === 'paybackProb' ? undefined : v));

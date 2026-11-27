@@ -1,10 +1,10 @@
 /**
- * Ф50-Б1 (интерфейс) — замки на путь «терпение из Конструктора в движок».
+ * Locks on the path "patience from the Builder into the engine".
  *
- * Урок Ф25/Ф27, записанный в память проекта: готовое ядро без входа в UI для
- * человека НЕ СУЩЕСТВУЕТ. Здесь проверяется именно стык: поле сети → конфиг
- * движка → обратно через экспорт/импорт, плюс то, что оверлей объявляет себя
- * верхней границей.
+ * A lesson learned: a finished core without an entry in the UI does NOT EXIST for
+ * a person. Here exactly the interface is checked: network field → engine
+ * config → back through export/import, plus the overlay declaring itself
+ * an upper bound.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -65,7 +65,7 @@ describe('Ф50-Б1 круг через JSON: терпение не исчеза�
   });
 });
 
-/* ─────────────────────────── Ф50-Б2: смены ─────────────────────────── */
+/* ─────────────────────────── shifts ─────────────────────────── */
 
 import { validateSandbox } from './sandbox.js';
 

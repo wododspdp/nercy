@@ -1,9 +1,9 @@
 /**
- * Б-46: выжившие мутанты П3 (переворот вердикта и вложенный Монте-Карло), для которых сцены на движке не нашлось.
- * Здесь движок для сравнения подменён: `scenarioReport` отдаёт вердикт как функцию числа на краю — края и бисекция
- * становятся детерминированными, и каждая ветка логики `verdictFlips` проверяется прямо. Для `inputSpread` числа,
- * которые ставятся в модель, записываются (`withParam` — настоящий, только с журналом), и форма розыгрыша видна на
- * сотнях наборов, а не на 8–16.
+ * Surviving mutants of the verdict flip and the nested Monte Carlo for which no scene on the engine was found.
+ * Here the comparison engine is substituted: `scenarioReport` returns the verdict as a function of the number at the edge — the edges and bisection
+ * become deterministic, and each branch of the `verdictFlips` logic is checked directly. For `inputSpread` the numbers
+ * put into the model are recorded (`withParam` is the real one, only with a log), and the shape of the draw is visible on
+ * hundreds of sets, not on 8–16.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { SANDBOX_SINK, type SandboxNet } from './sandbox.js';
@@ -81,7 +81,7 @@ describe('Б-46: переворот вердикта — ветки, котор�
     expect(h.calls.every((v) => Number.isInteger(v))).toBe(true);
   });
 
-  // переворот на ОБОИХ краях: хрупкость — у ближнего (в долях пути до края); оба порядка, чтобы «первый»/«последний» не прошли
+  // a flip at BOTH edges: fragility belongs to the nearer one (as a fraction of the way to the edge); both orders, so that "first"/"last" do not pass
   for (const [label, lo, hi, side] of [['нижний хрупче', 0.95, 1.2, 'lo'], ['верхний хрупче', 0.6, 1.05, 'hi']] as const) {
     it(`переворот на обоих краях, ${label} — порог и хрупкость от него`, () => {
       h.path = 'S1.serviceMean';
@@ -105,10 +105,10 @@ describe('Б-46: вход разыгрывается ТРЕУГОЛЬНЫМ (м�
     const vs = h.set.filter((x) => x.path === 'S1.serviceMean').map((x) => x.v);
     expect(vs.length).toBe(400);
     expect(vs.every((v) => v >= 0.5 && v <= 1.5)).toBe(true);
-    // треугольное (0,5; 0,6; 1,5): P(v < 1) = 1 − 0,25/0,9 ≈ 0,72; равномерное — 0,5
+    // triangular (0.5; 0.6; 1.5): P(v < 1) = 1 − 0.25/0.9 ≈ 0.72; uniform — 0.5
     const below = vs.filter((v) => v < 1).length / vs.length;
     expect(below).toBeGreaterThan(0.64);
     const mean = vs.reduce((a, b) => a + b, 0) / vs.length;
-    expect(Math.abs(mean - (0.5 + 0.6 + 1.5) / 3)).toBeLessThan(0.04); // равномерное дало бы 1,0
+    expect(Math.abs(mean - (0.5 + 0.6 + 1.5) / 3)).toBeLessThan(0.04); // uniform would give 1.0
   }, 60_000);
 });

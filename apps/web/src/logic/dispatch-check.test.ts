@@ -1,7 +1,7 @@
 /**
- * U3-П13 (Б-723): сверка правила выбора свободного (any / idle) с долями журнала. Журнал — визиты ДВИЖКА истинной
- * модели пула (правило известно), файл подбора — настоящий `ops discover --fit-out`, перенос — `ops apply-fit
- * --performers speed --performers-dispatch check|auto`. Истина: правило, которым журнал рождён.
+ * Reconciling the idle-performer selection rule (any / idle) with the log shares. The log is ENGINE visits of the true
+ * pool model (the rule is known), the fit file is a real `ops discover --fit-out`, the transfer is `ops apply-fit
+ * --performers speed --performers-dispatch check|auto`. The truth: the rule the log was born with.
  */
 import { describe, it, expect } from 'vitest';
 import { opsDiscoverApply } from '../cli/ops-run.js';
@@ -12,7 +12,7 @@ import { poolNet, journalOf } from './__fixtures__/performer-journal.js';
 const fitsOf = (truth: SandboxNet): string => JSON.stringify(opsDiscoverApply(journalOf(truth), { net: 'l.csv', out: '-', full: false, unit: 'hour', fitOut: 'f.json' }).fits!.doc);
 const speeds = { A: 1, B: 2, C: 0.5 };
 const anyNet = (lambda: number): SandboxNet => { const n = poolNet(speeds, { lambda }); delete n.stations[0]!.dispatch; return n; };
-const blank = exportSandbox(anyNet(0.6)); // модель: правило по умолчанию (any), навыки 1 — скорости перенесёт apply-fit
+const blank = exportSandbox(anyNet(0.6)); // the model: the default rule (any), skills 1 — apply-fit will transfer the speeds
 const blankModel = (): string => { const n = anyNet(0.6); n.resources = n.resources!.map((r) => ({ ...r, skills: { S: 1 } })); return exportSandbox(n); };
 
 describe('U3-П13 (Б-723): правило выбора свободного против журнала', () => {
