@@ -1,8 +1,9 @@
 /**
- * Конструктор (sandbox): свободное строительство сети поверх @ops/core.
- * ЧИСТЫЕ функции, без React. Инвариант проекта: числа-истина — только DES
- * (@ops/core) и закрытые формы (@ops/analytic); здесь — валидация, потоковая
- * алгебра (visit ratios) и аналитический оверлей (Кингман) как ЭТАЛОН-приближение.
+ * Sandbox (model builder): free-form network construction on top of @ops/core.
+ * PURE functions, no React. Project invariant: the numbers of record come only
+ * from the DES (@ops/core) and closed forms (@ops/analytic); this module does
+ * validation, flow algebra (visit ratios) and an analytic overlay (Kingman) as a
+ * REFERENCE approximation.
  */
 import { parseParams, pruneMarks, stampLogMarks, edgeMarkProblems, type ParamMark } from './param-marks.js';
 import { parseCalibration, type CalTarget } from './calibration.js';
@@ -22,13 +23,13 @@ import {
   timeDistProblem, quantilePointsProblem, quantilePointsMoments,
 } from '@ops/core';
 
-/** Ф21: сколько точек ряда на прогон — ~100 бакетов читаемо и на графике, и в таблице. */
+/** Series points per run: ~100 buckets stay readable both on a chart and in a table. */
 export const SANDBOX_TELEMETRY_POINTS = 100;
 
 /**
- * Сколько значений ряда наблюдения запросит прогон песочницы: точки × станции × (1 + 4·классы +
- * люди пула) — ровно как считает ядро (`sim.ts`, SERIES_POINT_BUDGET), горизонт сокращается:
- * шаг ряда = окно / SANDBOX_TELEMETRY_POINTS. Разрезы включаются только когда есть классы / пул.
+ * How many observation-series values a sandbox run will request: points × stations × (1 + 4·classes +
+ * pool people) — exactly as the core counts it (`sim.ts`, SERIES_POINT_BUDGET). The horizon cancels out:
+ * series step = window / SANDBOX_TELEMETRY_POINTS. Breakdowns are on only when classes / a pool exist.
  */
 export function sandboxSeriesValues(net: SandboxNet): { values: number; stations: number; classes: number; people: number } {
   const classes = net.source.classes?.length ?? 0;
@@ -37,25 +38,25 @@ export function sandboxSeriesValues(net: SandboxNet): { values: number; stations
   return { values: SANDBOX_TELEMETRY_POINTS * stations * (1 + 4 * classes + people), stations, classes, people };
 }
 /**
- * Фаза 5а: план ряда наблюдения под потолок ядра. Было: сеть 202 узла / 100
- * людей не запускалась вовсе («модель не запустится»). Теперь прогон берёт
- * самый богатый ряд, который влезает, и НАЗЫВАЕТ, что урезал: сперва разрез по
- * людям (100 рядов на станцию), потом по классам, потом реже точки (не меньше
- * 10). Не влезает и так — громкий отказ.
+ * Observation-series plan that fits the core's budget. A large network (about
+ * 200 nodes / 100 people) used to be refused outright. Now the run takes the
+ * richest series that fits and NAMES what it cut: first the per-person breakdown
+ * (100 series per station), then the per-class one, then fewer points (no fewer
+ * than 10). If even that does not fit, it fails loudly.
  */
 export interface TelemetryPlan {
   points: number;
   byClass: boolean;
   byResource: boolean;
   values: number;
-  /** что урезано — для сообщения; пусто — ряд полный */
+  /** what was cut, for the message; empty means the series is complete */
   cut: string[];
 }
 
 export const SANDBOX_TELEMETRY_MIN_POINTS = 10;
 
 export function sandboxTelemetryPlan(net: SandboxNet): TelemetryPlan | { error: string } {
-  // В8 (ревью 9d7ca8a): движок крутит РАЗВЁРНУТУЮ сеть — оценка обязана видеть и скрытые шаги согласования
+  // The engine runs the EXPANDED network, so the estimate must also count the hidden approval steps
   net = expandHidden(net);
   const t = sandboxSeriesValues(net);
   const values = (points: number, cls: boolean, res: boolean): number =>
@@ -89,12 +90,12 @@ export function sandboxTelemetryPlan(net: SandboxNet): TelemetryPlan | { error: 
 }
 
 /**
- * Шаг ряда под план (ревью 5а, MED-2): ядро считает точки как `окно / шаг` во
- * float — ровно на потолке выходило 100.00000000000001 и прогон падал, хотя план
- * «влезал». Шаг чуть увеличивается, пока ядро не насчитает не больше плана.
+ * Series step for a plan: the core counts points as `window / step` in floating
+ * point, so exactly at the budget it got 100.00000000000001 and the run failed
+ * although the plan "fit". The step is nudged up until the core counts no more than the plan.
  */
 export function telemetryBucket(window: number, plan: TelemetryPlan, net: SandboxNet): number {
-  // В8 (ревью 9d7ca8a): движок крутит РАЗВЁРНУТУЮ сеть — оценка обязана видеть и скрытые шаги согласования
+  // The engine runs the EXPANDED network, so the estimate must also count the hidden approval steps
   net = expandHidden(net);
   const t = sandboxSeriesValues(net);
   const per = t.stations * (1 + (plan.byClass ? 4 * t.classes : 0) + (plan.byResource ? t.people : 0));
@@ -112,68 +113,68 @@ import {
   type ErlangAResult, type SchedulePsaResult, type ScheduleShape,
 } from '@ops/analytic';
 
-/* ───────────────────────── Типы ───────────────────────── */
+/* ───────────────────────── Types ───────────────────────── */
 
 export const SANDBOX_SINK = 'SINK';
 export const SANDBOX_SRC = 'SRC';
-/** Ф29: мёртвая очередь. Узел появляется в сети, как только есть ребро с политикой повторов. */
+/** Dead-letter queue. The node appears in the network as soon as some edge has a retry policy. */
 export const SANDBOX_DLQ = 'DLQ';
 
-/** Пауза перед повтором: без паузы повтор при отказе «занято» бесполезен (см. Ф29). */
+/** Pause before a retry: without it, retrying after a "busy" rejection is pointless. */
 export type SandboxBackoff =
   | { kind: 'const'; delay: number }
   | { kind: 'expo'; base: number; factor?: number; cap?: number; jitter?: 'none' | 'full' };
 
-/** Политика повторов на ребре: сколько раз пробуем и с какой паузой; исчерпали — в DLQ. */
+/** Retry policy of an edge: how many attempts and with what pause; when exhausted, the entity goes to the DLQ. */
 export interface SandboxRetry {
   maxAttempts: number;
   backoff?: SandboxBackoff;
 }
 
 export interface SandboxEdge {
-  /** id станции или 'SINK' */
+  /** station id or 'SINK' */
   to: string;
   prob: number;
-  /** Ф29: проход по ребру = попытка; исчерпание попыток уводит сущность в DLQ */
+  /** Traversing the edge is one attempt; running out of attempts sends the entity to the DLQ */
   retry?: SandboxRetry;
   /**
-   * Ф54-cls: КОМУ доступно это ребро — список id классов. Без поля ребро общее.
+   * WHO may use this edge: a list of class ids. Without the field the edge is shared.
    *
-   * `prob` отвечает на вопрос «какая ДОЛЯ пойдёт сюда», и до этой фазы другого
-   * ветвления не было: «срочные обслуживаются отдельной бригадой, обычные —
-   * общей» собрать было нечем. Доли считаются по рёбрам, ОСТАВШИМСЯ доступными
-   * классу, — закрытое ребро не съедает свою долю в пустоту.
+   * `prob` answers "what SHARE goes here", and that alone cannot express "urgent
+   * requests are served by a dedicated crew, regular ones by the common crew".
+   * Shares are computed over the edges that REMAIN open to the class, so a closed
+   * edge does not swallow its share into nothing.
    */
   classes?: string[];
   /**
-   * У5: своя доля ребра у класса — `{ "R": 0.6 }`: заявки класса R идут сюда с долей 0.6
-   * вместо общей `prob`. У каждого упомянутого класса доли по открытым ему рёбрам узла
-   * в сумме — 1 (как Σprob). Ноль — ребро классу закрыто. Едет в движок как есть.
+   * Per-class share of the edge — `{ "R": 0.6 }`: requests of class R go here with share 0.6
+   * instead of the common `prob`. For every class mentioned, the shares over the node's edges
+   * open to it sum to 1 (like Σprob). Zero closes the edge for the class. Passed to the engine as is.
    */
   probByClass?: Record<string, number>;
   /**
-   * У8: окна времени — ребро открыто только в `windows` внутри цикла `period` (сутки 24,
-   * неделя 168; `[20, 8]` — через полночь). Едет в движок как есть; проверка — та же.
+   * Time windows: the edge is open only within `windows` inside the `period` cycle (day 24,
+   * week 168; `[20, 8]` wraps past midnight). Passed to the engine as is; same validation.
    */
   when?: TimeWindows;
-  /** У9: проход по ребру ставит заявке метку пути («выдал без акта») */
+  /** Traversing the edge puts a path tag on the request (e.g. "released without a certificate") */
   tag?: string;
   /**
-   * У9: вес ребра для заявки с меткой вместо `prob` («без акта — разбор в 40%»). Первая
-   * подходящая метка; сильнее доли класса. У каждой упомянутой метки доли выходов узла — 1.
+   * Edge weight for a tagged request instead of `prob` ("without a certificate: review in 40%"). The first
+   * matching tag wins; it overrides the class share. For every tag mentioned, the node's exit shares sum to 1.
    */
   probByTag?: Record<string, number>;
   /**
-   * Ф4 (R3): собственный ключ ребра `e<n>` — с монотонного счётчика сети
-   * (`SandboxNet.edgeSeq`), не переиспользуется. Живёт, пока у ребра те же
-   * концы: сменились «откуда» или «куда», склеились дубли — ребро новое, ключ
-   * новый (`settleEdgeKeys`). Движку не передаётся (`toNetworkCfg`), в хэши
-   * сети не входит (`physicsNet`).
+   * The edge's own key `e<n>`, taken from the network's monotonic counter
+   * (`SandboxNet.edgeSeq`) and never reused. It lives while the edge keeps the
+   * same endpoints: if "from" or "to" changes, or duplicates are merged, it is a
+   * new edge with a new key (`settleEdgeKeys`). Not passed to the engine
+   * (`toNetworkCfg`) and not part of the network hashes (`physicsNet`).
    */
   key?: string;
 }
 
-/** Б-354/Б-412: длина текста допущения «очередь до смены — норма» — одна граница у разбора файла и у поля в UI. */
+/** Max length of the "queue until the shift starts is normal" assumption text — one limit for file parsing and the UI field. */
 export const QUEUE_UNTIL_SHIFT_MAX = 300;
 
 export interface SandboxStation {
@@ -182,214 +183,216 @@ export interface SandboxStation {
   serviceMean: number;
   serviceCv: number;
   /**
-   * Калькулятор 11.11: ФОРМА разброса при той же паре «среднее + cv». Без поля — 'lognormal' (как было:
-   * длинный хвост, меньше коротких). 'gamma' — как в калькуляторах очередей: при cv = 1 ровно экспонента
-   * (Эрланг совпадает), при cv < 1 — Эрланг-k. Форма меняет ожидание (M/M/3 ρ=0.73: −12% у логнормали).
-   * Б-51: 'weibull' — Вейбулл по той же паре. Б-507: 'quantiles' — эмпирическая форма по `serviceQuantiles`.
+   * SHAPE of the spread for the same "mean + cv" pair. Without the field it is 'lognormal' (long tail,
+   * fewer short values). 'gamma' matches queueing calculators: at cv = 1 it is exactly exponential
+   * (agrees with Erlang), at cv < 1 it is Erlang-k. The shape changes the wait (M/M/3 ρ=0.73: −12% for lognormal).
+   * 'weibull' is a Weibull for the same pair. 'quantiles' is an empirical shape given by `serviceQuantiles`.
    */
   shape?: DistShape;
   /**
-   * Б-507: ЭМПИРИЧЕСКАЯ форма времени работы — точки `[q, x]` (q от 0 до 1, x в единицах модели), обычно из
-   * журнала (`ops apply-fit`). Действует только при `shape: 'quantiles'`. Точки задают ФОРМУ, `serviceMean` —
-   * масштаб: время = x · serviceMean / (среднее точек). Поменяли serviceMean — квантили растянулись пропорционально.
-   * Разброс задают сами точки; `serviceCv` держится равным их cv (его читают формулы — Кингман, Эрланг).
+   * EMPIRICAL shape of the service time — points `[q, x]` (q from 0 to 1, x in model units), usually taken from
+   * an event log (`ops apply-fit`). Used only with `shape: 'quantiles'`. The points set the SHAPE, `serviceMean`
+   * the scale: time = x · serviceMean / (mean of the points). Changing serviceMean stretches the quantiles proportionally.
+   * The spread comes from the points themselves; `serviceCv` is kept equal to their cv (the formulas — Kingman, Erlang — read it).
    */
   serviceQuantiles?: Array<[number, number]>;
   servers: number;
   /**
-   * Ф50-Б2: РАСПИСАНИЕ СМЕН. Без него `servers` работает круглосуточно — модель,
-   * в которой «7 человек в штате» и «7 человек в смене» одно и то же.
+   * SHIFT SCHEDULE. Without it `servers` work around the clock — a model where
+   * "7 people on staff" and "7 people on shift" are the same thing.
    *
-   * Ступень действует ДО момента `until`; при `period` расписание циклическое
-   * (сутки/неделя). За последней ступенью приборов НЕТ — молчаливое продление
-   * смены превратило бы ночь в рабочее время.
+   * A step is in effect UNTIL the moment `until`; with `period` the schedule is
+   * cyclic (day/week). After the last step there are NO servers: silently
+   * extending the shift would turn the night into working time.
    */
   staffing?: { steps: Array<{ until: number; servers: number }>; period?: number; breaks?: StaffingBreak[] };
   /**
-   * П2.3 / Б-29: ДОРАБОТАТЬ ОЧЕРЕДЬ после конца смены — уходящие остаются, пока в очереди есть ждущие; разобрав,
-   * уходят. Без поля — пришедший к концу смены ждёт утра. Только у шага со своими людьми и сменами (или календарём).
+   * FINISH THE QUEUE after the shift ends: those leaving stay while someone is waiting in the queue, then leave
+   * once it is cleared. Without the field, whoever arrives at the end of the shift waits until morning. Only for
+   * a step with its own people and shifts (or a calendar).
    */
   finishQueue?: boolean;
   /**
-   * П2.2: ТЕМП шага по времени суток — множитель длительности по моменту начала работы (`factor` до `until`, по
-   * циклу `period`; за последней ступенью — 1). «К вечеру приём на 20% дольше» = `{ until: 17, factor: 1 }, { until: 21, factor: 1.2 }`.
+   * Step PACE by time of day: a duration multiplier chosen by the moment work starts (`factor` until `until`, over
+   * the `period` cycle; 1 after the last step). "Intake is 20% slower by evening" = `{ until: 17, factor: 1 }, { until: 21, factor: 1.2 }`.
    */
   servicePace?: { steps: Array<{ until: number; factor: number }>; period?: number };
   /**
-   * П2.4: ПРЕРЫВАНИЕ ПО ПРИОРИТЕТУ. Нет поля — «срочная ждёт» (невытесняющий приоритет классов).
-   * `resume` — срочная прерывает, прерванная потом ДОДЕЛЫВАЕТ остаток; `repeat` — прерванная начинает
-   * ТУ ЖЕ работу ЗАНОВО (сделанное выброшено). Нужны классы с разными приоритетами; на пуле людей — нет.
+   * PRIORITY PREEMPTION. No field: "the urgent one waits" (non-preemptive class priority).
+   * `resume`: the urgent request interrupts, and the interrupted one later FINISHES the remainder; `repeat`: the
+   * interrupted one starts THE SAME work OVER (work done is discarded). Needs classes with different priorities; not available on a people pool.
    */
   preemption?: 'resume' | 'repeat';
-  /** П2.4: цена прерывания временем — переналадка при каждом возврате прерванной заявки на шаг (ч, ≥ 0) */
+  /** Time cost of preemption: a setup on every return of an interrupted request to the step (hours, ≥ 0) */
   preemptionSetup?: number;
   /**
-   * П2.5: НАБОР шага — id совместных ресурсов (`SandboxNet.assets`: кабинет / станок / подъёмник), по единице
-   * каждого. Работа начинается, только когда свободны и исполнитель, и все ресурсы набора (захват сразу).
+   * The step's resource SET — ids of shared resources (`SandboxNet.assets`: room / machine / lift), one unit of
+   * each. Work starts only when both the performer and all resources of the set are free (seized at once).
    */
   needs?: string[];
   /**
-   * U2-П9 (Б-860): УДЕРЖАНИЕ НА ОТРЕЗКЕ ПУТИ — ресурсы из `needs`, которые заявка уносит с шага и держит, пока не
-   * пройдёт шаг с `release` (или не покинет систему): кресло стоматолога, бокс автосервиса, стол ресторана. Пока
-   * держит, шаги по пути ничего не захватывают (проверка — та же, что у движка, `heldSpanProblem`). Нет поля — как было.
+   * HOLDING ALONG A PATH SEGMENT — resources from `needs` that the request carries away from the step and holds
+   * until it passes a step with `release` (or leaves the system): a dentist's chair, a repair bay, a restaurant table.
+   * While it holds them, steps along the path seize nothing (same check as the engine's, `heldSpanProblem`). No field: nothing is held.
    */
   keep?: string[];
-  /** U2-П9 (Б-860): отдать удерживаемые ресурсы (`keep` шага выше), уходя с этого шага. Нет поля — ничего не отдаётся */
+  /** Give back the held resources (`keep` of an earlier step) when leaving this step. No field: nothing is released */
   release?: string[];
   /**
-   * U2-П9 (Б-861): СВОЁ ТЕРПЕНИЕ ШАГА — среднее (экспонента, как у источника): сколько клиент готов ждать в очереди
-   * ИМЕННО этого шага («у стойки — 10 мин», «мастера — 2 дня»). Ожидание здесь общий бюджет `source.patienceMean`
-   * не тратит. Нет поля (или ≤ 0) — очередь шага по общему бюджету, как было.
+   * The STEP'S OWN PATIENCE — a mean (exponential, like the source's): how long a customer is willing to wait in
+   * the queue of THIS step ("10 min at the desk", "2 days for a mechanic"). Waiting here does not spend the shared
+   * `source.patienceMean` budget. No field (or ≤ 0): the step's queue uses the shared budget.
    */
   patienceMean?: number;
   /**
-   * U3-П13 (Б-867, Б-64): ФОРМА ТЕРПЕНИЯ — вместо экспоненты (нет поля — экспонента, прежнее бит-в-бит): 'lognormal' |
-   * 'gamma' | 'weibull' со средним `patienceMean` и разбросом `patienceCv` (оба обязательны). Реальное терпение редко
-   * «без памяти»: в колл-центрах и на стойках уходят не сразу, а после порога (Вейбулл с cv < 1) или с длинным хвостом
-   * терпеливых (логнормаль). Эталон Erlang A — только для экспоненты: при форме — отказ эталона.
+   * PATIENCE SHAPE instead of exponential (no field: exponential, bit-for-bit the previous behaviour): 'lognormal' |
+   * 'gamma' | 'weibull' with mean `patienceMean` and spread `patienceCv` (both required). Real patience is rarely
+   * memoryless: in call centres and at desks people leave not at once but after a threshold (Weibull with cv < 1) or
+   * there is a long tail of patient ones (lognormal). The Erlang A reference holds only for exponential: with a shape the reference is refused.
    */
   patienceShape?: PatienceShape;
   patienceCv?: number;
   /**
-   * Ф50-Б3: станция не имеет своих приборов, а берёт людей из общего пула
-   * (`SandboxNet.resources`). Тогда `servers` не действует, а смены принадлежат
-   * ЧЕЛОВЕКУ, а не станции.
+   * The station has no servers of its own and takes people from the shared pool
+   * (`SandboxNet.resources`). Then `servers` has no effect and shifts belong to
+   * the PERSON, not the station.
    */
   staffedBy?: 'pool';
-  /** ёмкость входного буфера; undefined = ∞ */
+  /** input buffer capacity; undefined = ∞ */
   inputCap?: number;
-  /** Д4: ставка одного человека шага за единицу модельного времени (ФОТ; не физика — вне хэша сценария) */
+  /** Rate of one person of the step per unit of model time (payroll; not physics — outside the scenario hash) */
   rate?: number;
   /**
-   * Фаза 8: порядок очереди — `oldest`: «старое (дольше в системе) — первым»;
-   * с классами — внутри класса («срочное → документы → старое»). Нет поля — FIFO.
+   * Queue order — `oldest`: "the oldest (longest in the system) goes first";
+   * with classes it applies within a class ("urgent → documents → oldest"). No field: FIFO.
    */
   order?: 'oldest';
   /**
-   * У7: как работа станции пула делится между людьми — `priority` (порядок людей) или
-   * `owner` (заявка закреплена за человеком по долям и ждёт именно его). Нет поля — любой
-   * свободный, быстрые первыми. Едет в движок как есть; проверка — та же, что в движке.
+   * How a pool station's work is split between people — `priority` (order of people) or
+   * `owner` (the request is assigned to a person by shares and waits for that person). No field: any
+   * free person, fastest first. Passed to the engine as is; same validation as in the engine.
    */
   dispatch?: StationCfg['dispatch'];
   /**
-   * Фаза 11: шаг — КОНТРОЛЬ находки (предотвращает / обнаруживает / исправляет).
-   * Физика — обычной станции: цену контроля (время, очередь, P95) считает DES.
+   * The step is a CONTROL for a finding (prevents / detects / corrects).
+   * Its physics is that of an ordinary station: the DES computes the cost of the control (time, queue, P95).
    */
   control?: { findingId: string; kind: 'prevent' | 'detect' | 'correct' };
-  /** В8: после шага части заявок нужно согласование (кто, сколько, какой доле) — см. `approval.ts` */
+  /** After the step some requests need an approval (who, how long, what share) — see `approval.ts` */
   approval?: SandboxApproval;
-  /** В7: после шага части заявок нужно решение планёрки (ритм, время, доля) — см. `meeting.ts` */
+  /** After the step some requests need a meeting decision (cadence, duration, share) — see `meeting.ts` */
   meeting?: SandboxMeeting;
-  /** П3а: шаг делает (или помогает делать) ИИ-агент — скорость, цена вызова, переделка, эскалация (`agent.ts`) */
+  /** The step is done (or assisted) by an AI agent — speed, call cost, rework, escalation (`agent.ts`) */
   agent?: SandboxAgent;
-  /** П3а: подзадачи шага с долями времени (Σ timeShare = 1 — L023); в режиме агента assist агент берёт свои */
+  /** Subtasks of the step with time shares (Σ timeShare = 1 — L023); in the agent's assist mode the agent takes its own */
   subtasks?: SandboxSubtask[];
-  /** П3а/П3б: пригодность шага для агента; физику меняет только `bypassShare` (режим assist) */
+  /** Fitness of the step for an agent; only `bypassShare` (assist mode) changes the physics */
   agentFit?: SandboxAgentFit;
-  /** П10: отдел шага — id из `SandboxNet.departments` (орг-структура, не физика: в движок и в хэш не идёт) */
+  /** Department of the step — an id from `SandboxNet.departments` (org structure, not physics: not passed to the engine or the hash) */
   department?: string;
   /**
-   * Б-354 (решение владельца «а», 24.11): ПРИНЯТОЕ ДОПУЩЕНИЕ — в часы, когда у шага людей 0, а заявки приходят,
-   * очередь копится до начала смены, и это НОРМА (склад, банк: ночью копится до утра). Текст — почему. Не физика:
-   * в движок и в хэш сценария не идёт; L004 не исчезает, а говорит «принятое допущение», список допущений его
-   * называет. Нет поля — L004 как раньше.
+   * ACCEPTED ASSUMPTION: in hours when the step has 0 people but requests keep arriving, the queue builds up
+   * until the shift starts, and that is NORMAL (a warehouse, a bank: it piles up overnight until morning). The
+   * text says why. Not physics: not passed to the engine or the scenario hash; L004 does not disappear but says
+   * "accepted assumption", and the assumptions list names it. No field: L004 as usual.
    */
   queueUntilShift?: string;
   out: SandboxEdge[];
 }
 
 /**
- * Ф50-Б3 — ЧЕЛОВЕК в модели. Не «прибор станции», а сущность, которую станции
- * делят между собой: один сотрудник сидит на нескольких направлениях и на
- * каждом работает со своей скоростью.
+ * A PERSON in the model. Not a "station server" but an entity that stations
+ * share: one employee covers several lines of work and works at a different
+ * speed on each.
  */
 export interface SandboxResource {
   id: string;
   label?: string;
-  /** станция → относительная скорость (1 — как задано у станции, 2 — вдвое быстрее) */
+  /** station → relative speed (1 — as set on the station, 2 — twice as fast) */
   skills: Record<string, number>;
   /**
-   * U2-П2 (Б-505): СВОЙ РАЗБРОС человека на шаге — станция → cv (≥ 0). Время человека — та же форма, что у шага,
-   * со средним `serviceMean ÷ скорость` и ЭТИМ cv (обычно из журнала: `ops apply-fit --performers speed+cv`).
-   * Нет поля (или шага в нём) — время шага ÷ скорость, как прежде, бит-в-бит. У шага с формой по квантилям — отказ.
+   * The person's OWN SPREAD on a step — station → cv (≥ 0). The person's time has the same shape as the step's,
+   * with mean `serviceMean ÷ speed` and THIS cv (usually from an event log: `ops apply-fit --performers speed+cv`).
+   * No field (or no entry for the step): step time ÷ speed, bit-for-bit as before. Refused for a step with a quantile shape.
    */
   skillCv?: Record<string, number>;
   /**
-   * смена ЧЕЛОВЕКА: ступени со значением 1 (в смене) или 0 (нет).
-   * У6: `presence` — вероятность выйти на эту ступень (0; 1]; `onCall` — вне смены (0)
-   * человек «по звонку»: берёт работу с задержкой отклика (распределение времени).
+   * The PERSON's shift: steps with value 1 (on shift) or 0 (off).
+   * `presence` is the probability of showing up for that step, in (0; 1]; `onCall` means that off shift (0)
+   * the person is "on call": takes work after a response delay (a time distribution).
    */
   staffing?: {
     steps: Array<{ until: number; servers: number; presence?: number; onCall?: Dist }>;
     period?: number;
-    /** П2.3: перерыв (обед) одной записью — на `[from, to)` в смене `servers` (0 или 1; по умолчанию 0) */
+    /** A break (lunch) as a single entry — on `[from, to)` the shift has `servers` (0 or 1; default 0) */
     breaks?: StaffingBreak[];
   };
   /**
-   * Ф50-Б4: сколько дел человек ведёт ОДНОВРЕМЕННО (1 — по одному). Дела делят
-   * его скорость: пять диалогов — каждому пятая часть внимания.
+   * How many cases the person handles AT ONCE (1 — one at a time). The cases share
+   * the person's speed: five chats get a fifth of the attention each.
    */
   concurrency?: number;
-  /** Д4: ставка человека за единицу модельного времени (ФОТ; не физика — вне хэша сценария) */
+  /** The person's rate per unit of model time (payroll; not physics — outside the scenario hash) */
   rate?: number;
-  /** связность присутствия: одно случайное число на блок этой длины (сутки — 24) — «не вышел сегодня», а не «мигает» каждый час */
+  /** presence coherence: one random number per block of this length (a day is 24) — "did not show up today" rather than "flickers" every hour */
   presenceBlock?: number;
-  /** Ф50-Б4: цена подхвата нового дела, когда руки уже заняты (в единицах времени) */
+  /** Cost of picking up a new case while the hands are already busy (in time units) */
   switchCost?: number;
   /**
-   * Фаза 6 (§3в.5): исполнитель ВНЕШНИЙ — работает на наших шагах (перевозчик
-   * сам раскладывает, взвешивает, сканирует); доступность задаётся сменой, как
-   * у своих. Паспорт физику не меняет.
+   * The performer is EXTERNAL — works on our steps (a carrier that sorts, weighs
+   * and scans by itself); availability is set by a shift, like for our own
+   * people. The passport does not change the physics.
    */
   external?: ExternalParty;
-  /** П3б (Б-90): исполнитель — ИИ-агент (нет поля — человек); скорость — `skills` */
+  /** The performer is an AI agent (no field: a human); speed comes from `skills` */
   executorType?: 'human' | 'agent';
-  /** П3б: исход прохода агента (переделка, эскалация), цена вызова, паспорт — `agent.ts` */
+  /** Outcome of an agent pass (rework, escalation), call cost, passport — `agent.ts` */
   agent?: SandboxPoolAgent;
-  /** П10: домашний отдел человека — id из `SandboxNet.departments` (не физика: в движок и в хэш не идёт) */
+  /** The person's home department — an id from `SandboxNet.departments` (not physics: not passed to the engine or the hash) */
   department?: string;
-  /** Б-175: доход человека (перекрывает доход его роли `departments[].income`); не физика — вне хэша и движка */
+  /** The person's income (overrides the income of their role, `departments[].income`); not physics — outside the hash and the engine */
   income?: RoleIncome;
 }
 
 /**
- * Ф50-Б5 — правило «ЕСЛИ … ТО придержать запуск».
+ * An "IF … THEN hold the release" rule.
  *
- * `above` — при каком значении включиться, `below` — при каком отпустить. Два
- * порога, а не один: с одним правило дребезжит на каждой заявке.
+ * `above` is the value at which it switches on, `below` the one at which it lets
+ * go. Two thresholds rather than one: with a single one the rule chatters on every request.
  */
 export interface SandboxRule {
   id: string;
-  /** за чем следим: очередь станции или незавершёнка целиком (CONWIP) */
+  /** what is watched: a station's queue or the total work in progress (CONWIP) */
   watch: { kind: 'queue'; station: string } | { kind: 'wip' };
   above: number;
   below?: number;
   /**
-   * В4: реакция. Нет поля — «придержать вход» (верёвка, как было). `staff` — пока правило включено, на шаге
-   * `station` на `add` человек больше (только шаг со своими людьми, не пула).
+   * The reaction. No field: "hold the input" (the rope). `staff`: while the rule is on, the step
+   * `station` has `add` more people (only a step with its own people, not a pool one).
    */
   react?: { kind: 'staff'; station: string; add: number };
-  /** В4: задержка реакции, ед. времени (заметили → позвонили → вышли). Нет поля — мгновенно. */
+  /** Reaction delay, in time units (noticed → called → came in). No field: instant. */
   delay?: number;
 }
 
 /**
- * Пункт 1 (калибровка сдвига клиента): приход по записи Проектировщика = запись движка + два КАЛИБРУЕМЫХ числа.
- * L' = lateShift + lateScale · L — сдвиг и растяжка распределения опоздания клиента к плану. Числа — свои поля, а не
- * правка точек: у них есть метка и вилка (`source.lateShift`, `class.<id>.lateScale`), их перебирает перебор и
- * подгоняет калибровка, а форма распределения (точки замера) остаётся как записана. В движок не едут: `toNetworkCfg`
- * применяет их к `lateness` (`engineAppointment`).
+ * Customer-lateness calibration: a sandbox appointment = the engine's appointment record + two CALIBRATABLE numbers.
+ * L' = lateShift + lateScale · L — a shift and a stretch of the distribution of the customer's lateness against the
+ * plan. The numbers are separate fields rather than edits of the points: they have a mark and a range
+ * (`source.lateShift`, `class.<id>.lateScale`), the search iterates over them and calibration fits them, while the
+ * shape of the distribution (the measured points) stays as recorded. They are not passed to the engine: `toNetworkCfg`
+ * applies them to `lateness` (`engineAppointment`).
  */
 export interface SandboxAppointment extends AppointmentCfg {
-  /** сдвиг, ч, любой знак; по умолчанию 0 */
+  /** shift, hours, any sign; default 0 */
   lateShift?: number;
-  /** растяжка, > 0; по умолчанию 1 */
+  /** stretch, > 0; default 1 */
   lateScale?: number;
 }
 
 /**
- * Почему сдвиг/растяжку нельзя приложить (null — можно). exponential/lognormal — носитель ≥ 0, сдвиг вывел бы его
- * за ноль: такой формы в движке нет — сдвиг у них только 0 (растяжка — честно: mean·k, cv тот же).
+ * Why the shift/stretch cannot be applied (null — it can). exponential/lognormal have support ≥ 0 and a shift would
+ * move it past zero: the engine has no such shape, so their shift can only be 0 (a stretch is fine: mean·k, same cv).
  */
 export function lateTransformProblem(a: SandboxAppointment): string | null {
   if (a.lateShift !== undefined && !(typeof a.lateShift === 'number' && Number.isFinite(a.lateShift))) return `lateShift: ${String(a.lateShift)} — нужно конечное число (часы, любой знак)`;
@@ -398,7 +401,7 @@ export function lateTransformProblem(a: SandboxAppointment): string | null {
   if ((a.lateShift ?? 0) !== 0 && (k === 'exponential' || k === 'lognormal')) {
     return `lateShift ${a.lateShift} при сдвиге ${k}: носитель ${k} ≥ 0, сдвиг такой формы не выразить — задайте lateness как empirical (точки квантилей) или deterministic`;
   }
-  // ревью e276393 L2: после преобразования числа могут уйти в бесконечность (lateScale 1e307) — диагноз до прогона
+  // After the transform the numbers may overflow to infinity (lateScale 1e307) — diagnose before the run
   if (a.lateShift !== undefined || a.lateScale !== undefined) {
     const b = a.lateShift ?? 0;
     const k = a.lateScale ?? 1;
@@ -412,7 +415,7 @@ export function lateTransformProblem(a: SandboxAppointment): string | null {
   return null;
 }
 
-/** Запись для движка: без полей — копия как есть (байт-в-байт прежнее); с полями — преобразованный `lateness`. */
+/** The record for the engine: without the fields — a copy as is (byte-for-byte as before); with them — a transformed `lateness`. */
 export function engineAppointment(a: SandboxAppointment): AppointmentCfg {
   if (a.lateShift === undefined && a.lateScale === undefined) return structuredClone(a);
   const why = lateTransformProblem(a);
@@ -424,32 +427,32 @@ export function engineAppointment(a: SandboxAppointment): AppointmentCfg {
   const lateness: ShiftDist = d.kind === 'empirical'
     ? { kind: 'empirical', points: d.points.map(([q, x]) => [q, b + k * x] as [number, number]) }
     : d.kind === 'deterministic' ? { kind: 'deterministic', mean: b + k * d.mean }
-      // exponential / lognormal: сдвиг здесь 0 (`lateTransformProblem`), растяжка — mean·k, cv не меняется
+      // exponential / lognormal: the shift is 0 here (`lateTransformProblem`), the stretch is mean·k, cv unchanged
       : { ...d, mean: k * d.mean };
   return { ...rest, lateness };
 }
 
-/** Калькулятор 11.11: форма разброса по «среднее + cv» — см. `shape` у источника, шага и дороги. */
+/** Shape of the spread for a "mean + cv" pair — see `shape` on the source, the step and the travel leg. */
 export type DistShape = 'lognormal' | 'gamma' | 'weibull' | 'quantiles';
-/** U3-П13 (Б-867): форма терпения (без поля — экспонента) */
+/** Patience shape (no field: exponential) */
 export type PatienceShape = 'lognormal' | 'gamma' | 'weibull';
 export const PATIENCE_SHAPES: readonly PatienceShape[] = ['lognormal', 'gamma', 'weibull'];
-/** U3-П13 (Б-867): распределение терпения — экспонента (прежнее) или форма со средним и cv */
+/** Patience distribution: exponential (the default) or a shape with a mean and a cv */
 export function patienceDist(mean: number, shape: PatienceShape | undefined, cv: number | undefined): Dist {
   if (shape === undefined || cv === undefined) return { kind: 'exponential', mean };
   return shapedDist(shape, mean, cv);
 }
 export const DIST_SHAPES: readonly DistShape[] = ['lognormal', 'gamma', 'weibull', 'quantiles'];
-/** Б-507: форма по квантилям — только у времени работы шага (у прихода и дороги точек нет) */
+/** The quantile shape is only for a step's service time (arrivals and travel have no points) */
 export const MEAN_CV_SHAPES: readonly DistShape[] = ['lognormal', 'gamma', 'weibull'];
-/** человеческое имя формы — для отчётов и предупреждений */
+/** human-readable shape name, for reports and warnings */
 export const SHAPE_WORD: Readonly<Record<DistShape, string>> = {
   lognormal: 'логнормаль', gamma: 'гамма', weibull: 'Вейбулл', quantiles: 'по квантилям журнала',
 };
 /**
- * Распределение по среднему и cv в выбранной форме; без формы — логнормаль (прежнее поведение бит-в-бит).
- * Б-507: 'quantiles' с точками — эмпирическая форма, масштаб `mean`; без точек (кривой файл) — валидация не
- * пропустит, здесь — громкий отказ, а не тихая логнормаль.
+ * A distribution by mean and cv in the chosen shape; without a shape it is lognormal (bit-for-bit the previous behaviour).
+ * 'quantiles' with points is an empirical shape scaled by `mean`; without points (a broken file) validation rejects
+ * it, and here it is a loud failure rather than a silent lognormal.
  */
 export function shapedDist(shape: DistShape | undefined, mean: number, cv: number, points?: Array<[number, number]>): Dist {
   if (shape === 'gamma') return { kind: 'gamma', mean, cv };
@@ -460,74 +463,74 @@ export function shapedDist(shape: DistShape | undefined, mean: number, cv: numbe
   }
   return { kind: 'lognormal', mean, cv };
 }
-/** Б-72: при cv = 1 форма — ровно экспонента? (gamma и Вейбулл — да; логнормаль и квантили — нет) */
+/** Is the shape exactly exponential at cv = 1? (gamma and Weibull — yes; lognormal and quantiles — no) */
 export function isExpAtCv1(shape: DistShape | undefined): boolean {
   return shape === 'gamma' || shape === 'weibull';
 }
 
 export interface SandboxSource {
   /**
-   * Средняя интенсивность. При заданном `profile` остаётся ОРИЕНТИРОМ для
-   * аналитических оценок и валидации, но поток порождается профилем: смешивать
-   * их нельзя, иначе «средняя загрузка» и фактическая расходятся молча.
+   * Mean arrival rate. With a `profile` set it remains a REFERENCE for the
+   * analytic estimates and validation, but the flow is generated by the profile:
+   * the two must not be mixed, or the "mean load" and the actual one diverge silently.
    */
   lambda: number;
   cv: number;
   /**
-   * Калькулятор 11.11: ФОРМА разброса при той же паре «среднее + cv». Без поля — 'lognormal' (как было:
-   * длинный хвост, меньше коротких). 'gamma' — как в калькуляторах очередей: при cv = 1 ровно экспонента
-   * (Эрланг совпадает), при cv < 1 — Эрланг-k. Форма меняет ожидание (M/M/3 ρ=0.73: −12% у логнормали).
+   * SHAPE of the spread for the same "mean + cv" pair. Without the field it is 'lognormal' (long tail,
+   * fewer short values). 'gamma' matches queueing calculators: at cv = 1 it is exactly exponential
+   * (agrees with Erlang), at cv < 1 it is Erlang-k. The shape changes the wait (M/M/3 ρ=0.73: −12% for lognormal).
    */
   shape?: DistShape;
-  /** явный вход; по умолчанию — первая станция */
+  /** explicit entry point; default — the first station */
   route?: string;
   /**
-   * Ф25: нестационарный спрос. Без него вопрос «выдержим ли утренний пик» задать
-   * нельзя в принципе — движок считал только постоянную λ.
+   * Non-stationary demand. Without it the question "will we survive the morning
+   * peak" cannot be asked at all — the engine would only see a constant λ.
    *
-   * ⚠ Замер Ф25: средняя интенсивность ПРЯЧЕТ пик. При одинаковой λ̄ ровный поток
-   * и поток с трёхкратным пиком дают p95 ожидания, различающийся в 3.7–6.8 раза,
-   * а средняя загрузка отличается меньше чем на 3%. Поэтому при заданном профиле
-   * ρ и throughput перестают быть индикаторами здоровья.
+   * ⚠ Measured: the mean rate HIDES the peak. With the same λ̄, a flat flow and a
+   * flow with a threefold peak give a p95 wait that differs by a factor of 3.7–6.8,
+   * while the mean load differs by less than 3%. So with a profile set,
+   * ρ and throughput stop being health indicators.
    */
   profile?: RateProfile;
   /**
-   * Ф50-Б1: СРЕДНЕЕ ТЕРПЕНИЕ клиента — сколько он готов прождать в очередях,
-   * прежде чем уйти не обслуженным. Не задано (или ≤0) = ждёт сколько угодно,
-   * то есть сегодняшнее поведение.
+   * MEAN PATIENCE of a customer: how long they are willing to wait in queues
+   * before leaving unserved. Not set (or ≤0) = waits indefinitely.
    *
-   * Терпение экспоненциально (модель Erlang A): это и допущение классики, и
-   * единственный вид, для которого у нас есть ТОЧНЫЙ эталон. Разброс терпения
-   * отдельным полем не задаётся — иначе оверлей молча остался бы без эталона.
+   * Patience is exponential (the Erlang A model): this is both the classical
+   * assumption and the only form for which we have an EXACT reference. The spread
+   * of patience is not a separate field here — otherwise the overlay would
+   * silently lose its reference.
    *
-   * ⚠ Почему это меняет диагноз: без терпения перегрузка (ρ≥1) выглядит как
-   * «очередь растёт до бесконечности», и лечится буфером. С терпением та же
-   * перегрузка — это ПОТЕРЯ клиентов при конечной очереди, и буфер тут не
-   * помогает вовсе. Разные болезни с одинаковым ρ.
+   * ⚠ Why this changes the diagnosis: without patience an overload (ρ≥1) looks
+   * like "the queue grows to infinity" and is treated with a buffer. With
+   * patience the same overload is a LOSS of customers at a finite queue, and a
+   * buffer does not help at all. Different diseases with the same ρ.
    */
   patienceMean?: number;
   /**
-   * U3-П13 (Б-867, Б-64): ФОРМА ТЕРПЕНИЯ — вместо экспоненты (нет поля — экспонента, прежнее бит-в-бит): 'lognormal' |
-   * 'gamma' | 'weibull' со средним `patienceMean` и разбросом `patienceCv` (оба обязательны). Реальное терпение редко
-   * «без памяти»: в колл-центрах и на стойках уходят не сразу, а после порога (Вейбулл с cv < 1) или с длинным хвостом
-   * терпеливых (логнормаль). Эталон Erlang A — только для экспоненты: при форме — отказ эталона.
+   * PATIENCE SHAPE instead of exponential (no field: exponential, bit-for-bit the previous behaviour): 'lognormal' |
+   * 'gamma' | 'weibull' with mean `patienceMean` and spread `patienceCv` (both required). Real patience is rarely
+   * memoryless: in call centres and at desks people leave not at once but after a threshold (Weibull with cv < 1) or
+   * there is a long tail of patient ones (lognormal). The Erlang A reference holds only for exponential: with a shape the reference is refused.
    */
   patienceShape?: PatienceShape;
   patienceCv?: number;
   /**
-   * Ф50-Б6: КЛАССЫ заявок. Отсутствие поля = все заявки одинаковы.
-   * `share` — доля потока (нормируется), `priority` — меньше значит важнее,
-   * `serviceMean` — своё время обслуживания (без него берётся τ станции).
+   * Request CLASSES. No field = all requests are alike.
+   * `share` is the share of the flow (normalised), `priority` — lower means more
+   * important, `serviceMean` — the class's own service time (without it the station's τ is used).
    *
-   * ⚠ Приоритет не создаёт мощность: он перекладывает ожидание между классами,
-   * и взвешенная сумма фиксирована законом сохранения Клейнрока.
+   * ⚠ Priority does not create capacity: it shifts waiting between classes,
+   * and the weighted sum is fixed by Kleinrock's conservation law.
    */
   classes?: SandboxClass[];
   /**
-   * ПРИХОД ПО ЗАПИСИ (private reference case): поток (λ / профиль) порождает ПЛАНОВЫЕ времена T, фактический
-   * приход A = max(0, T + L), L ~ `lateness` (может быть < 0). Прогон меряет «опоздание к плану» =
-   * момент `measureAt` − T (по умолчанию — конец шага входа). Нет поля — поток как раньше.
-   * У класса — своё поле перекрывает это.
+   * ARRIVAL BY APPOINTMENT (e.g. car rental): the flow (λ / profile) generates PLANNED times T, the actual
+   * arrival is A = max(0, T + L), L ~ `lateness` (may be < 0). The run measures "lateness against the plan" =
+   * the moment `measureAt` − T (by default the end of the entry step). No field: an ordinary flow.
+   * A class's own field overrides this one.
    */
   appointment?: SandboxAppointment;
 }
@@ -536,259 +539,262 @@ export interface SandboxClass {
   id: string;
   share: number;
   priority: number;
-  /** своё среднее время обслуживания; без него — как у станции */
+  /** own mean service time; without it — the station's */
   serviceMean?: number;
   /**
-   * Ревью Б6 (MEDIUM, найдено Codex): свой РАЗБРОС обслуживания. Без него класс
-   * вынужденно наследовал cv станции, а в законе сохранения второй момент
-   * `E[S²] = mean²(cv²+1)` — половина формулы: «инцидент дольше и НЕПРЕДСКАЗУЕМЕЕ
-   * плановой заявки» выразить было нечем.
+   * The class's own service SPREAD. Without it a class had to inherit the
+   * station's cv, yet in the conservation law the second moment
+   * `E[S²] = mean²(cv²+1)` is half of the formula: "an incident takes longer and
+   * is LESS PREDICTABLE than a planned request" could not be expressed.
    */
   serviceCv?: number;
   /**
-   * У5 (план universal-tools, механизм 3; private reference case): СВОЙ ПРОФИЛЬ ПРИХОДА класса по
-   * часам (λ(t)). Класс с профилем идёт в движок отдельным источником (`SRC_<id>`) —
-   * так выдачи и возвраты приходят каждый в своё время, а не одной смесью с постоянными
-   * долями (на кейсе смесь сдвигала p95 до 6%). Нет поля — класс в общем потоке, как было.
-   * При профиле `share` не действует: интенсивность класса задаёт профиль.
+   * The class's OWN hourly ARRIVAL PROFILE (λ(t)), e.g. in car rental. A class with a profile
+   * goes to the engine as a separate source (`SRC_<id>`), so pick-ups and returns each arrive
+   * at their own time rather than as one mix with constant shares (in that case the mix shifted
+   * p95 by up to 6%). No field: the class stays in the common flow.
+   * With a profile `share` has no effect: the profile sets the class's rate.
    */
   profile?: RateProfile;
-  /** ПРИХОД ПО ЗАПИСИ у класса (выдачи и приёмки опаздывают по-разному); см. `SandboxSource.appointment` */
+  /** ARRIVAL BY APPOINTMENT for a class (pick-ups and returns are late in different ways); see `SandboxSource.appointment` */
   appointment?: SandboxAppointment;
 }
 
 /**
- * Ф41: откуда взялось число узла. Оценки блока A приходят ТРОЙКАМИ
- * (значение, интервал, n), а сеть хранит одну точку — без этого поля вся
- * неопределённость замера умирает на границе `netFromEstimates`, и артефакт
- * решения звучит увереннее, чем данные позволяют.
+ * Where a node's number came from. Log-based estimates come as TRIPLES
+ * (value, interval, n) while the network stores a single point — without this
+ * field all measurement uncertainty dies at the `netFromEstimates` boundary, and
+ * the decision artifact sounds more confident than the data allow.
  */
 export interface StationProvenance {
-  /** id станции в сети (после обрезки имени узла лога до 24 символов) */
+  /** station id in the network (after the log node name is cut to 24 characters) */
   id: string;
-  /** исходное имя узла в логе */
+  /** original node name in the log */
   logNode: string;
   records: number;
   serviceMean?: Estimate;
   serviceCv?: Estimate;
-  /** λ узла — у входной станции совпадает с λ источника сети */
+  /** λ of the node — for the entry station it equals the λ of the network's source */
   lambda?: RateEstimate;
   arrivalCv?: Estimate;
-  /** наблюдённый максимум одновременности: оценка числа приборов СНИЗУ */
+  /** observed maximum concurrency: a LOWER bound on the number of servers */
   observedConcurrency?: number;
 }
 
 /**
- * U3-П5 (Б-50): разбиение журнала, записанное В СЕТИ. Раньше discover/log --holdout и backtest --holdout были согласованы
- * только одинаковой долей: при разных долях (или backtest без флага) сверка шла и по тем заявкам, по которым строилась
- * схема, — «строил и сверял на одном» не ловилось. Описание, не физика: в движок и в хэш сценария не входит.
+ * The log split, recorded IN THE NETWORK. Otherwise discover/log --holdout and backtest --holdout agree only by
+ * using the same share: with different shares (or backtest without the flag) the comparison would also cover the
+ * cases the model was built from, and "built and checked on the same data" would go unnoticed. A description, not
+ * physics: not part of the engine input or the scenario hash.
  */
 export interface SandboxLogSplit {
-  /** доля поздней (отложенной) части */
+  /** share of the late (held-out) part */
   holdout: number;
-  /** момент среза — секунды АБСОЛЮТНО: эпоха Unix у ISO-журнала, метки как есть у числового */
+  /** cut moment — ABSOLUTE seconds: Unix epoch for an ISO log, raw timestamps for a numeric one */
   cut: number;
-  /** вид меток журнала: срез ISO-журнала с числовым журналом не сравнивается */
+  /** kind of log timestamps: a cut of an ISO log is not comparable with a numeric log */
   iso: boolean;
-  /** единица числового журнала (--unit; нет — секунды): срез в другой единице не сравнивается */
+  /** unit of a numeric log (--unit; none — seconds): a cut in another unit is not comparable */
   unit?: string;
   trainCases: number;
   testCases: number;
-  /** срез словами (ISO-метка или «N с») */
+  /** the cut in words (an ISO timestamp, or the number of seconds for a numeric log) */
   label: string;
 }
 
 export interface SandboxProvenance {
   kind: 'log-import';
-  /** сколько записей лога участвовало */
+  /** how many log records took part */
   records: number;
   window: { from: number; to: number };
   stations: StationProvenance[];
-  /** что ДОПУЩЕНО, а не измерено (топология, число приборов, cv по умолчанию) */
+  /** what is ASSUMED rather than measured (topology, number of servers, default cv) */
   assumptions: string[];
-  /** диагнозы честности блока A — «stop» обязан подниматься в шапку артефакта */
+  /** honesty diagnoses of the log estimates — a "stop" must be raised to the artifact header */
   diagnoses: Diagnosis[];
 }
 
 /**
- * Ф27 — расщепитель: заявка уходит по ВСЕМ ветвям сразу. Отличие от `out` с
- * вероятностями принципиальное: там XOR (одна из), здесь AND (все).
+ * Fork: the request goes down ALL branches at once. The difference from `out`
+ * with probabilities is fundamental: that is XOR (one of), this is AND (all).
  */
 export interface SandboxFork {
   id: string;
   label?: string;
-  /** станции-ветви; порядок = индекс ветви в метриках барьера */
+  /** branch stations; order = branch index in the join metrics */
   branches: string[];
 }
 
 /**
- * Ф53 — УЗЕЛ-ЗАДЕРЖКА: дорога, доставка, выдержка. Единица едет своё время и
- * уходит дальше; очереди там нет, приборов бесконечно много.
+ * DELAY NODE: travel, delivery, curing. An item spends its time here and moves
+ * on; there is no queue and the number of servers is infinite.
  *
- * Отдельный вид узла, а не станция с большим `servers`: у станции загрузка и
- * очередь есть по определению, и пока плечо доставки моделировали ею, модель
- * приписывала дороге узкое место, которого в ней не бывает.
+ * A separate node kind rather than a station with a large `servers`: a station
+ * has utilisation and a queue by definition, and modelling a delivery leg as a
+ * station makes the model attribute a bottleneck to the road that cannot exist there.
  */
 export interface SandboxTransit {
   id: string;
   label?: string;
-  /** среднее время в пути */
+  /** mean travel time */
   meanTime: number;
-  /** коэффициент вариации времени в пути; 0 — ровно `meanTime` */
+  /** coefficient of variation of the travel time; 0 — exactly `meanTime` */
   cv: number;
   /**
-   * Калькулятор 11.11: ФОРМА разброса при той же паре «среднее + cv». Без поля — 'lognormal' (как было:
-   * длинный хвост, меньше коротких). 'gamma' — как в калькуляторах очередей: при cv = 1 ровно экспонента
-   * (Эрланг совпадает), при cv < 1 — Эрланг-k. Форма меняет ожидание (M/M/3 ρ=0.73: −12% у логнормали).
+   * SHAPE of the spread for the same "mean + cv" pair. Without the field it is 'lognormal' (long tail,
+   * fewer short values). 'gamma' matches queueing calculators: at cv = 1 it is exactly exponential
+   * (agrees with Erlang), at cv < 1 it is Erlang-k. The shape changes the wait (M/M/3 ρ=0.73: −12% for lognormal).
    */
   shape?: DistShape;
   out: SandboxEdge[];
   /**
-   * Фаза 6 (§3в.5): ВНЕШНИЙ участник — «чёрный ящик» (перевозчик, банк, госорган):
-   * срок с разбросом (это и есть дорога), договор и риск; внутренностей нет.
-   * Паспорт физику не меняет — движку не передаётся.
+   * An EXTERNAL party — a "black box" (carrier, bank, government agency):
+   * a lead time with spread (which is the travel itself), a contract and a risk; no internals.
+   * The passport does not change the physics and is not passed to the engine.
    */
   external?: ExternalParty;
   /**
-   * Фаза 8 — ПАРТИЯ (рейс): копить до `size`, до `timeout` от первой или до
-   * отправления по расписанию (`period`, первое в `offset`); уходит целиком.
+   * BATCH (a trip): accumulate up to `size`, up to `timeout` since the first item, or until
+   * the scheduled departure (`period`, the first one at `offset`); it leaves as a whole.
    */
   batch?: { size?: number; timeout?: number; period?: number; offset?: number };
-  /** Фаза 8 — МЕСТО: вместимость (в пути + ждут рейса + ждут разгрузки); полное блокирует/отказывает */
+  /** SPACE: capacity (in transit + waiting for a trip + waiting to unload); when full it blocks/rejects */
   capacity?: number;
   /**
-   * Б-178: отдел дороги — id из `SandboxNet.departments` (не физика: в движок и в хэш не идёт). Время в пути идёт в
-   * отдел дороги, когда путь шаг → дорога → шаг однозначен; без поля — «на стыке» / «вне шагов», как было.
+   * Department of the travel leg — an id from `SandboxNet.departments` (not physics: not passed to the engine or
+   * the hash). Travel time is attributed to this department when the path step → transit → step is unambiguous;
+   * without the field it is reported as "at the handoff" / "outside steps".
    */
   department?: string;
 }
 
-/** Паспорт внешнего участника: кто, договор, риск. */
+/** Passport of an external party: who, contract, risk. */
 export interface ExternalParty {
-  /** кто (роль/компания; без персональных данных) */
+  /** who (role/company; no personal data) */
   party: string;
-  /** договорный срок, в тех же единицах времени, что сеть; undefined — договора о сроке нет */
+  /** contractual lead time, in the network's time units; undefined — no lead-time agreement */
   contractTime?: number;
-  /** договор: номер/пункт/ссылка — текстом */
+  /** contract: number/clause/link, as text */
   contract?: string;
-  /** риск словами (срыв, штраф, зависимость от одного поставщика) */
+  /** risk in words (failure to deliver, penalty, single-supplier dependency) */
   risk?: string;
 }
 
-/** Ф27 — барьер: ждёт ветви одного родителя и выпускает ОДНУ заявку дальше. */
+/** Join: waits for the branches of one parent and releases ONE request onward. */
 export interface SandboxJoin {
   id: string;
   label?: string;
-  /** сколько ветвей дождаться («m из k»); undefined = все */
+  /** how many branches to wait for ("m of k"); undefined = all */
   require?: number;
   out: SandboxEdge[];
 }
 
 /**
- * БИЗНЕС-ОПИСАНИЕ УЗЛА — язык, на котором процесс читает не инженер.
+ * BUSINESS DESCRIPTION OF A NODE — the language in which a non-engineer reads the process.
  *
- * Зачем отдельной секцией, а не полями станции. Физика (`serviceMean`, `servers`,
- * `out`) описывает, КАК течёт поток; здесь — ЧТО это за работа и как понять, что
- * она сделана. Смешать их в одном объекте значит потерять границу: правка
- * названия начнёт выглядеть правкой модели, а diff двух версий перестанет
- * отвечать на вопрос «изменилась физика или только формулировки».
+ * Why a separate section rather than station fields. The physics (`serviceMean`,
+ * `servers`, `out`) describes HOW the flow moves; this describes WHAT the work is
+ * and how to tell that it is done. Mixing them in one object loses the boundary:
+ * renaming would look like a model change, and a diff of two versions would no
+ * longer answer "did the physics change or only the wording".
  *
- * Появилось ради связки с GPI: у его узла 20 полей, и 14 из них модель
- * конструктора не заполняла вовсе. Пустые поля GPI молча подставляет («Новая
- * функция», stage 0, cost 0) — карта отрисовывается и оказывается пустой по
- * смыслу, а это ровно тот класс вранья, против которого стоит весь инструмент.
+ * It exists for the GPI integration: a GPI node has 20 fields, and 14 of them
+ * were not filled by the sandbox model at all. GPI silently substitutes empty
+ * fields (a placeholder title, stage 0, cost 0) — the map renders and is empty in
+ * meaning, which is exactly the kind of lie the whole tool stands against.
  *
- * ⚠ ЧЕГО ЗДЕСЬ НЕТ И НЕ БУДЕТ: стоимости и срока ПОСТРОЙКИ функции. Решение
- * владельца — они ведутся в GPI и обязаны пережить загрузку модели. Значит
- * выгрузка из конструктора — СЛИЯНИЕ по id, а не замена узла целиком.
+ * ⚠ WHAT IS NOT HERE AND NEVER WILL BE: the cost and time to BUILD the function.
+ * By design they are maintained in GPI and must survive a model load. So the
+ * export from the sandbox is a MERGE by id, not a whole-node replacement.
  */
 export interface BusinessInfo {
-  /** человеческое название: «Приёмка заявок», а не «S1» */
+  /** human-readable name: "Request intake" rather than "S1" */
   title?: string;
-  /** домен/ветка бизнеса — группировка, которой в физике нет */
+  /** business domain/branch — a grouping that the physics does not have */
   branch?: string;
-  /** что появляется на выходе этой работы */
+  /** what this work produces */
   outcome?: string;
-  /** что именно сдаётся дальше по цепочке */
+  /** what exactly is handed down the chain */
   deliverable?: string;
-  /** как понять, что работа принята (критерий, а не пожелание) */
+  /** how to tell that the work is accepted (a criterion, not a wish) */
   acceptance?: string;
-  /** видит ли это клиент снаружи */
+  /** whether the customer sees this from outside */
   clientVisible?: boolean;
   /**
-   * Шаг 4 связки: работу на этом узле делают ЛЮДИ.
+   * The work at this node is done by PEOPLE.
    *
-   * Флаг нужен ровно для одной метрики GPI — «Ручной труд, ч/мес». Физика
-   * приборов у бота и у оператора одинакова, и различить их движок не может:
-   * `rho × servers` — это «сколько приборов занято в среднем», а вопрос бизнеса
-   * «сколько человеко-часов освободит автоматизация». Без флага ручные часы
-   * пришлось бы либо выдумывать всем узлам (тогда агрегат GPI «освобождено
-   * ч/мес» врёт на автоматических шагах), либо не выгружать вовсе.
+   * The flag is needed for exactly one GPI metric — "Manual labour, h/month". The
+   * server physics of a bot and of an operator is the same and the engine cannot
+   * tell them apart: `rho × servers` is "how many servers are busy on average",
+   * while the business question is "how many person-hours automation will free".
+   * Without the flag manual hours would either have to be invented for all nodes
+   * (then the GPI aggregate "hours freed per month" lies on automatic steps) or
+   * not exported at all.
    *
-   * Отсутствие флага = «не сказано», и метрика уезжает ПУСТОЙ, а не нулём:
-   * ноль у GPI читается как «ручного труда нет».
+   * No flag = "not stated", and the metric is exported EMPTY rather than as zero:
+   * GPI reads zero as "no manual labour".
    */
   manual?: boolean;
   /**
-   * U3-P9 (этап 12): ТИП ШАГА для отраслевых приоров — явная метка человека («приём-врача», «мойка»), не догадка LLM.
-   * Не физика (вне движка). Нет поля — шаг в приоры не идёт.
+   * STEP TYPE for industry priors — an explicit label set by a person (e.g. "doctor-visit", "car-wash"), not an LLM guess.
+   * Not physics (outside the engine). No field: the step does not feed the priors.
    */
   stepType?: string;
-  /** U3-P9: тип выхода шага по id цели («SINK» → «неявка») — доля этого выхода идёт в приор маршрута */
+  /** Type of a step's exit by target id (e.g. "SINK" → "no-show") — the share of that exit feeds the route prior */
   routeTypes?: Record<string, string>;
 }
 
 /**
- * П2.3: ПЕРЕРЫВ внутри смены одной записью (обед): на `[from, to)` внутри цикла смены в смене `servers` (по
- * умолчанию 0). Ровно то же, что ручные ступени «до обеда / обед / после».
+ * A BREAK within a shift as a single entry (lunch): on `[from, to)` inside the shift cycle the shift has `servers`
+ * (default 0). Exactly the same as manual steps "before lunch / lunch / after".
  */
 export interface StaffingBreak { from: number; to: number; servers?: number }
 
 /**
- * П10: ОТДЕЛ. Сейчас — id и название. Открыт для расширения (цели/KPI, структура дохода ролей, требования роли):
- * новые ключи ложатся сюда, привязка к шагам и людям — по их id (`stations[].department`, `resources[].department`).
+ * DEPARTMENT. For now an id and a title. Open for extension (goals/KPIs, role income structure, role requirements):
+ * new keys go here, and steps and people are bound by their ids (`stations[].department`, `resources[].department`).
  */
 export interface DepartmentDef {
   id: string;
   title?: string;
-  /** Б-175: доход роли (оклад, надбавка за роль, сдельная часть шагов) — у людей отдела, если у человека нет своего */
+  /** Role income (base pay, role bonus, piece-rate part of steps) — for the department's people unless a person has their own */
   income?: RoleIncome;
-  /** Б-175: что роль требует: присутствие (доля окна прогона, Б-441) и/или снятие с шагов (обычно продающих) */
+  /** What the role requires: presence (a share of the run window) and/or removal from steps (usually the selling ones) */
   requires?: RoleRequires;
-  /** Б-175: роль-источник — отдел, из которого берут людей на эту роль (сравнение дохода «нужная роль против источника») */
+  /** Source role — the department people are drawn from for this role (income comparison "target role vs source") */
   drawnFrom?: string;
 }
 
 /**
- * Б-175 (умолчание, подтвердить владельцу): ДОХОД роли или человека за МЕСЯЦ. Не физика — только отчёт/explain/линтер.
- * Итог = base × (1 + roleBonusPct/100) + Σ сдельных частей; сдельная часть шага за месяц = взято заявок на шаге
- * (журнал прогона) × (perItem | value × pctOfValue/100) × share. Месяц = неделя × 52/12 (нужен `costs.unitsPerWeek`).
+ * MONTHLY INCOME of a role or a person. Not physics — report/explain/linter only.
+ * Total = base × (1 + roleBonusPct/100) + Σ piece-rate parts; a step's piece-rate part per month = requests taken at the step
+ * (run log) × (perItem | value × pctOfValue/100) × share. Month = week × 52/12 (needs `costs.unitsPerWeek`).
  */
 export interface RoleIncome {
-  /** оклад за месяц */
+  /** base pay per month */
   base?: number;
-  /** надбавка за роль, ПРОЦЕНТЫ оклада (15 — «+15 %») */
+  /** role bonus, PERCENT of base pay (15 means "+15 %") */
   roleBonusPct?: number;
-  /** сдельная часть: от действия на шаге */
+  /** piece-rate part: paid for an action at a step */
   piece?: RolePiece[];
 }
 
 export interface RolePiece {
   step: string;
-  /** деньги за одну заявку шага */
+  /** money per one request of the step */
   perItem?: number;
-  /** процент от стоимости продажи на шаге (10 — 10 %); стоимость одной продажи — `value` */
+  /** percent of the sale value at the step (10 means 10 %); the value of one sale is `value` */
   pctOfValue?: number;
   value?: number;
-  /** доля заявок шага, на которых действие случается (продажа страховки не на каждой выдаче); по умолчанию 1 */
+  /** share of the step's requests where the action happens (insurance is not sold at every pick-up); default 1 */
   share?: number;
 }
 
 export interface RoleRequires {
-  /** доля ВСЕГО окна прогона (не доля смены), которую человек роли обязан быть на месте (1 — всегда в офисе);
-   *  факт считается так же — доля окна, поэтому 1 недостижима без часов смены на всё окно (Б-441, вариант 1) */
+  /** share of the WHOLE run window (not of the shift) during which a person of the role must be present (1 — always in the office);
+   *  the actual figure is counted the same way — a share of the window, so 1 is unreachable without shift hours covering the whole window */
   presence?: number;
-  /** шаги, с которых роль снята (обычно продающие) — их сдельная часть роли не достаётся */
+  /** steps the role is removed from (usually the selling ones) — the role does not get their piece-rate part */
   offSteps?: string[];
 }
 
@@ -796,64 +802,64 @@ export interface SandboxNet {
   source: SandboxSource;
   stations: SandboxStation[];
   /**
-   * П2.3: КАЛЕНДАРЬ — праздники и закрытые дни поверх недельного профиля: `closedDays` (номер суток от старта,
-   * 0 — первые; длина суток `day`, по умолчанию 24) и/или интервалы `closed` [from, to) от старта. В закрытое
-   * время приходов нет и людей нет ни на одном шаге. Физика — в хэше. Без поля — прогон бит-в-бит.
+   * CALENDAR — holidays and closed days on top of the weekly profile: `closedDays` (day number from the start,
+   * 0 is the first; day length `day`, default 24) and/or `closed` intervals [from, to) from the start. In closed
+   * time there are no arrivals and no people at any step. It is physics and is part of the hash. Without the field the run is bit-for-bit unchanged.
    */
   calendar?: CalendarCfg;
-  /** Ф50-Б3: общий пул людей; отсутствие поля = у каждой станции свои приборы */
+  /** shared pool of people; no field = each station has its own servers */
   resources?: SandboxResource[];
-  /** П2.5: совместные ресурсы (кабинет / станок / машина / подъёмник) — ёмкость и своё расписание; нет поля — их нет */
+  /** shared resources (room / machine / vehicle / lift) — capacity and their own schedule; no field: there are none */
   assets?: AssetCfg[];
   /**
-   * Ф50-Б5: правила «ЕСЛИ очередь выросла — ТО придержать запуск» («верёвка»
-   * DBR/CONWIP). Поле условное: без него сеть идёт как прежде.
+   * Rules "IF the queue has grown THEN hold the release" (the DBR/CONWIP "rope").
+   * The field is optional: without it the network runs as before.
    */
   rules?: SandboxRule[];
-  /** Ф27: параллельные ветки со сборкой; отсутствие поля = обычная сеть */
+  /** parallel branches with a join; no field = an ordinary network */
   forks?: SandboxFork[];
   joins?: SandboxJoin[];
   /**
-   * Бизнес-описание узлов по id. Отсутствие поля = сеть чисто физическая, как
-   * раньше: ни один существующий прогон не меняется.
+   * Business description of nodes by id. No field = a purely physical network:
+   * no existing run changes.
    */
   business?: Record<string, BusinessInfo>;
   /**
-   * П10: ОТДЕЛЫ — список задаёт пользователь (встроенного нет). Шаг ссылается `stations[].department`, человек —
-   * `resources[].department` («домашний отдел»). Не физика: в движок и в хэш сценария не идёт. Нет поля — как раньше.
-   * Отдельно от `business[].branch`: ветка — домен карты GPI (неизвестную GPI подменяет на «system»).
+   * DEPARTMENTS — the list is defined by the user (there is no built-in one). A step refers to it via
+   * `stations[].department`, a person via `resources[].department` (the "home department"). Not physics: not passed
+   * to the engine or the scenario hash. Separate from `business[].branch`: a branch is a GPI map domain (GPI replaces an unknown one with "system").
    */
   departments?: DepartmentDef[];
-  /** Ф53: узлы-задержки (дорога); отсутствие поля = сеть считается как прежде */
+  /** delay nodes (travel); no field = the network is computed as before */
   transits?: SandboxTransit[];
   /**
-   * Ф41: происхождение параметров. ОТСУТСТВИЕ поля — отдельное состояние
-   * («откуда числа, неизвестно»), а НЕ нулевая неопределённость: сеть, собранная
-   * руками, не точнее сети, собранной по логу, — про неё просто ничего не известно.
+   * Provenance of the parameters. The ABSENCE of the field is a state of its own
+   * ("unknown where the numbers came from"), NOT zero uncertainty: a network built
+   * by hand is no more accurate than one built from a log — nothing is known about it.
    */
   provenance?: SandboxProvenance;
-  /** U3-П5 (Б-50): срез журнала, по ранней части которого построены числа (discover/log --holdout); backtest сверяет */
+  /** Log cut: the numbers are built from the early part (discover/log --holdout); backtest checks against it */
   logSplit?: SandboxLogSplit;
   /**
-   * У2: метки чисел «замер / условно / из интервью», источник и вилка (мин–макс) по пути
-   * («S1.serviceMean», «source.lambda»). Описание, не физика: в движок не идёт, в хэш
-   * сценария не входит. Нет поля — про происхождение ничего не сказано.
+   * Marks of numbers ("measured / assumed / from an interview"), their source and range (min–max), keyed by path
+   * ("S1.serviceMean", "source.lambda"). A description, not physics: not passed to the engine and not part of
+   * the scenario hash. No field: nothing is said about provenance.
    */
   params?: Record<string, ParamMark>;
-  /** У11: цели калибровки — замеры, к которым подгоняются допущения с вилкой (не физика, вне хэша) */
+  /** Calibration targets — measurements that ranged assumptions are fitted to (not physics, outside the hash) */
   calibration?: CalTarget[];
-  /** А2: лента утверждений — сырые «кто что сказал» (не физика, вне хэша; в модель — только принятием) */
+  /** Claims feed — raw "who said what" (not physics, outside the hash; enters the model only by acceptance) */
   claims?: Claim[];
-  /** У12: цены находок — час ожидания по классу, пропуск шага (метка), потеря (не физика, вне хэша) */
+  /** Finding prices — an hour of waiting per class, a skipped step (tag), a loss (not physics, outside the hash) */
   costs?: CostsSpec;
-  /** рычаги оптимизации — правки с ценой в неделю (не физика, вне хэша) */
+  /** optimisation levers — changes with a weekly price (not physics, outside the hash) */
   levers?: Lever[];
-  /** цель и бюджет оптимизации */
+  /** optimisation goal and budget */
   optimize?: OptimizeSpec;
   /**
-   * Ф4 (R1, R3, R10): монотонные счётчики id — удалённый id не переиспользуется
-   * (значения переменных и слоёв, узел GPI удалённого S2 не достаются новому).
-   * Отсутствие поля = счёт от наибольшего номера, который есть в сети.
+   * Monotonic id counters — a deleted id is never reused (variable and layer
+   * values or the GPI node of a deleted S2 must not pass to a new one).
+   * No field = counting continues from the largest number present in the network.
    */
   idSeq?: number;
   edgeSeq?: number;
@@ -862,12 +868,12 @@ export interface SandboxNet {
 
 export interface SandboxIssue {
   severity: 'error' | 'warn';
-  /** id узла, к которому относится (или undefined — общесистемное) */
+  /** id of the node it relates to (or undefined — system-wide) */
   where?: string;
   text: string;
 }
 
-/** Стартовая сеть: SRC(λ=0.8, cv=1) → S1(mean=1, cv=1, c=1) → SINK. */
+/** Initial network: SRC(λ=0.8, cv=1) → S1(mean=1, cv=1, c=1) → SINK. */
 export function defaultSandboxNet(): SandboxNet {
   return {
     source: { lambda: 0.8, cv: 1 },
@@ -877,7 +883,7 @@ export function defaultSandboxNet(): SandboxNet {
   };
 }
 
-/** Вход источника: явный route или первая станция. */
+/** Source entry point: the explicit route or the first station. */
 export function sourceRoute(net: SandboxNet): string {
   return net.source.route ?? net.stations[0]?.id ?? '';
 }
@@ -888,23 +894,23 @@ function cloneNet(net: SandboxNet): SandboxNet {
       ...net.source,
       ...(net.source.profile ? { profile: JSON.parse(JSON.stringify(net.source.profile)) as RateProfile } : {}),
       ...(net.source.classes ? { classes: net.source.classes.map((c) => ({ ...c, ...(c.appointment ? { appointment: structuredClone(c.appointment) } : {}) })) } : {}),
-      // приход по записи: точки сдвига и пороги — массивы, копия обязана быть глубокой
+      // appointment arrivals: lateness points and thresholds are arrays, so the copy must be deep
       ...(net.source.appointment ? { appointment: structuredClone(net.source.appointment) } : {}),
     },
     /*
-     * 🔴 КОПИЯ ГЛУБОКАЯ (найдено независимым ревью): `{ ...s }` не копирует
-     * `staffing`, поэтому расписание смен оставалось ОБЩИМ у копии, оригинала и
-     * исходной сети. Замер: правка смены копии меняла смену в сети ДО правки —
-     * то есть история отмены делила объекты с текущей моделью.
-     * То же с `classes` ребра и с `retry`/`backoff`.
+     * 🔴 THE COPY IS DEEP: `{ ...s }` does not copy `staffing`, so the shift
+     * schedule stayed SHARED between the copy, the original and the source
+     * network. Measured: editing a shift in the copy changed the shift in the
+     * network BEFORE the edit — i.e. the undo history shared objects with the
+     * current model. Same for an edge's `classes` and for `retry`/`backoff`.
      */
     stations: net.stations.map((s) => ({
       ...s,
       ...(s.staffing ? { staffing: { ...s.staffing, steps: s.staffing.steps.map((x) => ({ ...x })), ...(s.staffing.breaks ? { breaks: s.staffing.breaks.map((b) => ({ ...b })) } : {}) } } : {}),
       ...(s.servicePace ? { servicePace: { ...s.servicePace, steps: s.servicePace.steps.map((x) => ({ ...x })) } } : {}),
       ...(s.needs ? { needs: [...s.needs] } : {}),
-      ...(s.keep ? { keep: [...s.keep] } : {}), // U2-П9
-      ...(s.release ? { release: [...s.release] } : {}), // U2-П9
+      ...(s.keep ? { keep: [...s.keep] } : {}),
+      ...(s.release ? { release: [...s.release] } : {}),
       ...(s.dispatch ? { dispatch: structuredClone(s.dispatch) } : {}),
       ...(s.approval ? { approval: { ...s.approval } } : {}),
       ...(s.meeting ? { meeting: { ...s.meeting } } : {}),
@@ -925,7 +931,7 @@ function cloneNet(net: SandboxNet): SandboxNet {
         resources: net.resources.map((r) => ({
           ...r,
           skills: { ...r.skills },
-          ...(r.skillCv ? { skillCv: { ...r.skillCv } } : {}), // U2-П2
+          ...(r.skillCv ? { skillCv: { ...r.skillCv } } : {}),
           ...(r.external ? { external: { ...r.external } } : {}),
           ...(r.agent ? { agent: { ...r.agent } } : {}),
           ...(r.staffing ? { staffing: { ...r.staffing, steps: r.staffing.steps.map((x) => ({ ...x, ...(x.onCall ? { onCall: { ...x.onCall } } : {}) })), ...(r.staffing.breaks ? { breaks: r.staffing.breaks.map((b) => ({ ...b })) } : {}) } } : {}),
@@ -934,30 +940,30 @@ function cloneNet(net: SandboxNet): SandboxNet {
       : {}),
     ...(net.assets ? { assets: net.assets.map((a) => structuredClone(a)) } : {}),
     ...(net.rules ? { rules: net.rules.map((r) => ({ ...r, watch: { ...r.watch }, ...(r.react ? { react: { ...r.react } } : {}) })) } : {}),
-    // П2.3: календарь — массивы внутри, копия глубокая
+    // calendar: arrays inside, so the copy is deep
     ...(net.calendar ? { calendar: structuredClone(net.calendar) } : {}),
     ...(net.forks ? { forks: net.forks.map((f) => ({ ...f, branches: [...f.branches] })) } : {}),
     ...(net.joins ? { joins: net.joins.map((j) => ({ ...j, out: j.out.map((e) => ({ ...e, ...(e.classes ? { classes: [...e.classes] } : {}), ...(e.probByClass ? { probByClass: { ...e.probByClass } } : {}), ...(e.when ? { when: structuredClone(e.when) } : {}), ...(e.probByTag ? { probByTag: { ...e.probByTag } } : {}) })) })) } : {}),
     /*
-     * 🔴 ДОРОГИ И БИЗНЕС-ОПИСАНИЕ КОПИРУЮТСЯ ЗДЕСЬ, и это не формальность.
-     * Замер: без этих строк `addStation` возвращал сеть, где `transits` стал
-     * `undefined` — то есть ЛЮБАЯ правка конструктора (добавить станцию, ветку,
-     * человека) молча стирала плечо доставки. Заметить это можно было только по
-     * тому, что время цикла вдруг падало втрое.
+     * 🔴 TRANSITS AND THE BUSINESS DESCRIPTION ARE COPIED HERE, and this is not a formality.
+     * Measured: without these lines `addStation` returned a network where `transits`
+     * became `undefined` — i.e. ANY sandbox edit (adding a station, a branch, a
+     * person) silently erased the delivery leg. The only visible symptom was the
+     * cycle time suddenly dropping threefold.
      */
     ...(net.transits ? { transits: net.transits.map((t) => ({ ...t, ...(t.external ? { external: { ...t.external } } : {}), ...(t.batch ? { batch: { ...t.batch } } : {}), out: t.out.map((e) => ({ ...e, ...(e.classes ? { classes: [...e.classes] } : {}), ...(e.probByClass ? { probByClass: { ...e.probByClass } } : {}), ...(e.when ? { when: structuredClone(e.when) } : {}), ...(e.probByTag ? { probByTag: { ...e.probByTag } } : {}) })) })) } : {}),
     ...(net.business
       ? { business: Object.fromEntries(Object.entries(net.business).map(([id, b]) => [id, { ...b }])) }
       : {}),
-    // провенанс переносится, а НЕ теряется при копии: устаревание ловится сверкой
-    // значений в момент использования (`logic/uncertainty.ts`), а не удалением поля —
-    // иначе любая безобидная правка (позиция, метка) стирала бы честную часть отчёта
+    // provenance is carried over, NOT lost on copy: staleness is caught by comparing
+    // values at the moment of use (`logic/uncertainty.ts`), not by dropping the field —
+    // otherwise any harmless edit (position, label) would erase the honest part of the report
     ...(net.provenance ? { provenance: net.provenance } : {}),
-    ...(net.logSplit ? { logSplit: { ...net.logSplit } } : {}), // U3-П5 (Б-50)
+    ...(net.logSplit ? { logSplit: { ...net.logSplit } } : {}),
     /*
-     * 🔴 Честность 07.11 (замер): без этих строк «＋ шаг», «＋ ветка», удаление шага и сборка молча стирали
-     * метки чисел (замер / условно / вилки), цены и единицу времени, рычаги, цели подгонки и оптимизатора —
-     * у сети после `addStation` оставались только source, stations, idSeq.
+     * 🔴 Measured: without these lines "+ step", "+ branch", deleting a step and assembly silently erased
+     * the marks of numbers (measured / assumed / ranges), prices and the time unit, levers, calibration and
+     * optimiser targets — after `addStation` the network kept only source, stations, idSeq.
      */
     ...(net.params ? { params: structuredClone(net.params) } : {}),
     ...(net.calibration ? { calibration: structuredClone(net.calibration) } : {}),
@@ -974,26 +980,26 @@ function cloneNet(net: SandboxNet): SandboxNet {
 const EPS_PROB = 1e-6;
 
 /**
- * П2 шаг 2.1: потолок исполнителей на шаге. Был 16 — только обвязка (ядро без потолка; замер 16.11: цена события
- * от c не зависит, Wq DES против Эрланга C ≤ 1,3% до c = 200). 1000 — предел здравого смысла для одного шага; выше
- * `MANY_SERVERS` разброс между прогонами велик (при c = 200, ρ = 0,8 — 18% между сидами) — линтер предупреждает.
+ * Cap on performers at a step. The core has no cap (measured: the cost of an event does not depend on c, and the
+ * DES Wq against Erlang C stays within 1.3% up to c = 200). 1000 is the common-sense limit for a single step; above
+ * `MANY_SERVERS` the spread between runs is large (at c = 200, ρ = 0.8 — 18% between seeds) and the linter warns.
  */
 export const MAX_SERVERS = 1000;
 export const MANY_SERVERS = 200;
-const P_MIN = 1e-12; // ребро «есть» для достижимости
+const P_MIN = 1e-12; // an edge "exists" for reachability purposes
 
 /**
- * Взлом-аудит-5: id '__proto__' проходил валидацию, а Record-хранилища
- * (visitRatios/positions) на plain-объекте молча подменяли прототип →
- * NaN в числах без ошибки. Запрещаем служебные имена JS-прототипа явно.
+ * The id '__proto__' used to pass validation, and Record stores
+ * (visitRatios/positions) on a plain object silently replaced the prototype →
+ * NaN in the numbers with no error. JS prototype service names are forbidden explicitly.
  */
 /**
- * Ревью Ф50-Б3 (HIGH): к трём именам прототипа добавлены методы Object —
- * `skills['toString']` возвращает УНАСЛЕДОВАННУЮ функцию, а не undefined, и
- * станция с таким id проходила проверку «есть ли кому здесь работать»,
- * получала несуществующего исполнителя и NaN вместо длительности (замер:
- * TH = 0 при 1003 «обслуженных» и без единого исключения). В ядре тот же класс
- * закрыт `skillOf` (hasOwnProperty), здесь — запретом на сами имена.
+ * Besides the three prototype names, Object methods are forbidden too:
+ * `skills['toString']` returns an INHERITED function rather than undefined, so a
+ * station with such an id passed the "is there anyone to work here" check,
+ * got a non-existent performer and NaN instead of a duration (measured:
+ * TH = 0 with 1003 "served" and not a single exception). The core closes the same
+ * class of bug with `skillOf` (hasOwnProperty); here the names themselves are banned.
  */
 const FORBIDDEN_IDS = new Set([
   '__proto__', 'constructor', 'prototype',
@@ -1001,20 +1007,20 @@ const FORBIDDEN_IDS = new Set([
   'toLocaleString', '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__',
 ]);
 
-/** Максимум попыток: выше — прогон превращается в перемалывание повторов. */
+/** Maximum attempts: above this a run degenerates into grinding through retries. */
 const MAX_RETRY_ATTEMPTS = 50;
 
 /**
- * Ф29: у САМО-ПЕТЛИ отказов конечное число попыток даёт МЕНЬШЕ визитов, чем
- * бесконечная петля. Точный visit ratio при m проходах: `Σ_{k=0..m} p^k = (1−p^(m+1))/(1−p)`.
- * Линейная система visitRatios умеет только «бесконечную» вероятность возврата,
- * поэтому подставляем эквивалентную `p_eff`, дающую тот же ряд:
- * `1/(1−p_eff) = (1−p^(m+1))/(1−p)`. Разница `p − p_eff` и есть утечка в DLQ.
+ * For a rejection SELF-LOOP a finite number of attempts gives FEWER visits than
+ * an infinite loop. The exact visit ratio for m passes: `Σ_{k=0..m} p^k = (1−p^(m+1))/(1−p)`.
+ * The linear system in visitRatios only knows an "infinite" return probability,
+ * so we substitute an equivalent `p_eff` that yields the same series:
+ * `1/(1−p_eff) = (1−p^(m+1))/(1−p)`. The difference `p − p_eff` is the leak into the DLQ.
  *
- * ⚠ Применяется ТОЛЬКО к ребру «в себя» (ревью-2). На прямом ребре `A → B` `prob` —
- * вероятность МАРШРУТИЗАЦИИ, а не отказа: заявка уходит в B с вероятностью prob и
- * в DLQ не течёт вовсе (пока B принимает). Подстановка p_eff туда занижала λ и ρ
- * downstream до 47%.
+ * ⚠ Applied ONLY to a self-edge. On a forward edge `A → B`, `prob` is a ROUTING
+ * probability, not a rejection one: the request goes to B with probability prob
+ * and does not leak into the DLQ at all (while B accepts). Substituting p_eff
+ * there underestimated the downstream λ and ρ by up to 47%.
  */
 export function effectiveRetryProb(prob: number, maxAttempts: number): number {
   if (!(prob > 0) || prob >= 1) return prob;
@@ -1022,39 +1028,41 @@ export function effectiveRetryProb(prob: number, maxAttempts: number): number {
   return 1 - 1 / series;
 }
 
-/* ───────────────────────── Бюджет событий (аудит-1) ───────────────────────── */
+/* ───────────────────────── Event budget ───────────────────────── */
 
 /**
- * Потолок событий одного прогона: выше — синхронный DES фризит вкладку
- * (замер аудита: λ=100 → 16.5 с при R=5/horizon 8000).
+ * Cap on the events of one run: above it the synchronous DES freezes the browser tab
+ * (measured: λ=100 → 16.5 s at R=5/horizon 8000).
  */
 export const SANDBOX_EVENT_BUDGET = 2_000_000;
 
 /**
- * Грубая оценка числа событий прогона: λ·horizon приходов, каждый проходит
- * Σv_i станций (visit ratios учитывают rework-петли), ~по событию на приход
- * источника и на визит станции → λ·horizon·(1+Σv_i)·R.
- * Для M/M/1 (Σv=1): λ·horizon·2·R.
- * Бросает, если visitRatios вырождена (замкнутая p=1 петля).
+ * Rough estimate of the number of events in a run: λ·horizon arrivals, each passing
+ * Σv_i stations (visit ratios account for rework loops), roughly one event per source
+ * arrival and per station visit → λ·horizon·(1+Σv_i)·R.
+ * For M/M/1 (Σv=1): λ·horizon·2·R.
+ * Throws if visitRatios is degenerate (a closed p=1 loop).
  */
 /**
- * U3-П12 (Б-864): `throughTransits` — визиты считаются и ЧЕРЕЗ дороги (шаги за дорогой были нулевыми — гейт фриза
- * занижал, Ф29: обязан переоценивать). Включено только у гейта прогона (`validateSandbox`). Без опции — прежний счёт: на нём стоят потолки повторов добора точности, бюджет сочетаний и бюджет
- * замков — их переключение сменит числа моделей с дорогами (заготовка склад: потолок добора 108 → 81) — Б-1120.
+ * `throughTransits`: visits are also counted THROUGH transits (otherwise steps behind a transit get zero visits and
+ * the freeze gate underestimates, while it must overestimate). Enabled only for the run gate (`validateSandbox`).
+ * Without the option the old count is used: the caps on precision top-up repeats, the combination budget and the
+ * lock budget rest on it, and switching them would change the numbers of models with transits (warehouse template:
+ * top-up cap 108 → 81).
  */
 export function estimateEventCount(net: SandboxNet, horizon: number, replications: number, opts: { throughTransits?: boolean } = {}): number {
-  // В8 (ревью 9d7ca8a): скрытые шаги согласования — станции, их визиты считаются как у всех
-  // В7 (ревью c45d6e4, M1): планёрки — дороги, `visitRatios` их не видит: их события добавлены ниже явно
+  // Hidden approval steps are stations; their visits are counted like everyone else's.
+  // Meetings are transits and `visitRatios` does not see them: their events are added explicitly below
   const meetingSteps = net.stations.filter((s) => s.meeting !== undefined);
   net = expandApprovals(net);
-  // U3-П12 (Б-864): через дороги — шаги за дорогой получают свои визиты; визит дороги — тоже события (вход/выход)
+  // Through transits: steps behind a transit get their visits; a transit visit is events too (enter/leave)
   const through = opts.throughTransits === true;
   const v = visitRatios(net, { throughTransits: through });
   const sumV = net.stations.reduce((a, s) => a + (v[s.id] ?? 0), 0) + (through ? (net.transits ?? []).reduce((a, t) => a + (v[t.id] ?? 0), 0) : 0);
-  // Ф29 (ревью-3): повторы порождают СВОИ события и легко превосходят обслуживания
-  // на порядок (замер: 7.58 млн попыток против 205 тыс. обслуживаний). Считаем их
-  // консервативно — по потолку maxAttempts: гейт против фриза вкладки обязан
-  // переоценивать, а не недооценивать.
+  // Retries produce THEIR OWN events and easily exceed services by an order of
+  // magnitude (measured: 7.58M attempts against 205K services). They are counted
+  // conservatively, by the maxAttempts cap: the gate against a tab freeze must
+  // overestimate, not underestimate.
   let retryEvents = 0;
   for (const st of net.stations) {
     for (const e of st.out) {
@@ -1063,19 +1071,19 @@ export function estimateEventCount(net: SandboxNet, horizon: number, replication
     }
   }
   /*
-   * Ф50-Б1: терпение добавляет по событию на КАЖДУЮ постановку в очередь. Считаем
-   * по верхней границе — как будто в очередь встают все визиты: недооценка бюджета
-   * уже приводила к риску фриза вкладки (Ф29, занижение в 13.3 раза).
+   * Patience adds one event for EVERY enqueue. Counted by the upper bound, as if
+   * every visit joins a queue: underestimating the budget has already led to a
+   * tab-freeze risk (retries were once underestimated by a factor of 13.3).
    */
-  // U2-П9 (Б-861): своё терпение шага — по событию на постановку в ЕГО очередь (верхняя граница — все визиты шага)
+  // A step's own patience: one event per enqueue into ITS queue (upper bound — all visits of the step)
   const patienceEvents = net.source.patienceMean !== undefined && net.source.patienceMean > 0 ? sumV
     : net.stations.reduce((a, st) => a + ((st.patienceMean ?? 0) > 0 ? v[st.id] ?? 0 : 0), 0);
-  // U2-П9 (Б-860): отдача удерживаемого — событие раздачи на каждый визит шага отдачи
+  // Releasing held resources: a dispatch event on every visit to the releasing step
   const spanEvents = net.stations.reduce((a, st) => a + ((st.release?.length ?? 0) > 0 ? v[st.id] ?? 0 : 0), 0);
   /*
-   * Ф50-Б2: пересменки — события, и их число НЕ зависит от λ. Считаем их отдельным
-   * слагаемым (иначе при малой λ они бы «растворились», а при суточном расписании
-   * на длинном горизонте их десятки тысяч).
+   * Shift changes are events, and their number does NOT depend on λ. They are a
+   * separate term (otherwise they would "dissolve" at a small λ, while a daily
+   * schedule over a long horizon has tens of thousands of them).
    */
   let shiftEvents = 0;
   const countShifts = (sc: SandboxStation['staffing']): void => {
@@ -1085,15 +1093,15 @@ export function estimateEventCount(net: SandboxNet, horizon: number, replication
   };
   for (const st of net.stations) countShifts(st.staffing);
   /**
-   * 🔴 Ревью-Б3 (MEDIUM): пересменки ЛЮДЕЙ в бюджет не входили вовсе, а у
-   * пулевых станций своего расписания быть не может — то есть на сети «пул +
-   * суточные смены» гейт против фриза вкладки был занижен ровно на все эти
-   * события (в Ф29 такое занижение стоило ×13.3).
+   * 🔴 Shift changes of PEOPLE were not in the budget at all, and pool stations
+   * cannot have a schedule of their own — so on a "pool + daily shifts" network
+   * the gate against a tab freeze was low by exactly all those events
+   * (for retries such an underestimate was ×13.3).
    */
   for (const r of net.resources ?? []) countShifts(r.staffing);
   /*
-   * П2.5/П2.6: события совместных ресурсов не зависят от λ — ступени расписания, поломка + ремонт на каждый цикл
-   * (плюс по перепланированному завершению на каждое занятое место) и две границы на каждое окно обслуживания.
+   * Events of shared resources do not depend on λ: schedule steps, a failure + repair per cycle (plus one
+   * rescheduled completion per occupied unit) and two boundaries per maintenance window.
    */
   for (const a of net.assets ?? []) {
     countShifts(a.schedule);
@@ -1104,7 +1112,7 @@ export function estimateEventCount(net: SandboxNet, horizon: number, replication
     const m = a.maintenance;
     if (m !== undefined && m.period > 0) shiftEvents += (horizon / m.period) * 2 * m.windows.length * replications;
   }
-  // В7: каждая заявка через планёрку — вход и выход дороги; каждая планёрка — выпуск партии на каждом ребре шага
+  // Every request through a meeting is a transit enter and leave; every meeting releases a batch on each edge of the step
   let meetingVisits = 0;
   let meetingDeparts = 0;
   for (const st of meetingSteps) {
@@ -1112,19 +1120,19 @@ export function estimateEventCount(net: SandboxNet, horizon: number, replication
     if (st.meeting!.period > 0) meetingDeparts += (horizon / st.meeting!.period) * st.out.length * replications;
   }
   /*
-   * П2.4: прерывание = устаревшее завершение в куче + новое при возврате (2 события). Прерывает только
-   * ПРИШЕДШАЯ заявка и не больше одной жертвы, значит прерываний ≤ визитов в шаг — верхняя граница,
-   * как велит докстринг `StationCfg.preemption` (и при repeat тоже: каждый перезапуск — от своего прихода).
+   * A preemption = a stale completion in the heap + a new one on return (2 events). Only an ARRIVING request
+   * preempts, and at most one victim, so preemptions ≤ visits to the step — an upper bound, as the
+   * `StationCfg.preemption` docstring requires (for repeat too: every restart comes from its own arrival).
    */
   let preemptEvents = 0;
   for (const st of net.stations) if (st.preemption !== undefined) preemptEvents += 2 * (v[st.id] ?? 0);
   return totalArrivalRate(net) * horizon * (1 + sumV + retryEvents + patienceEvents + spanEvents + meetingVisits + preemptEvents) * replications + shiftEvents + meetingDeparts;
 }
 
-/** У5: у какого-нибудь класса свой профиль прихода (тогда `source.lambda` — поток только классов без профиля). */
+/** Some class has its own arrival profile (then `source.lambda` is the flow of only the classes without a profile). */
 export const hasClassProfile = (net: SandboxNet): boolean => (net.source.classes ?? []).some((c) => c.profile !== undefined);
 
-/** Средняя интенсивность профиля: ступени — средневзвешенная по длительности, синусоида — основание. */
+/** Mean rate of a profile: for steps — the duration-weighted mean, for a sinusoid — the base. */
 export function profileMeanRate(p: RateProfile): number {
   if (p.kind === 'sinusoid') return p.base;
   let prev = 0; let area = 0;
@@ -1133,9 +1141,9 @@ export function profileMeanRate(p: RateProfile): number {
 }
 
 /**
- * Поток, который реально порождает движок: λ общего источника (если в нём остались классы
- * без профиля или классов нет) + средние интенсивности профилей классов (У5, ревью MED-3:
- * бюджет событий считал только `source.lambda`).
+ * The flow the engine actually generates: λ of the common source (if it still has classes
+ * without a profile, or there are no classes) + the mean rates of the class profiles
+ * (the event budget must not count `source.lambda` alone).
  */
 export function totalArrivalRate(net: SandboxNet): number {
   const cls = net.source.classes ?? [];
@@ -1144,14 +1152,14 @@ export function totalArrivalRate(net: SandboxNet): number {
   return (mainOn ? net.source.lambda : 0) + own.reduce((a, c) => a + profileMeanRate(c.profile!), 0);
 }
 
-/* ───────────────────────── Валидация ───────────────────────── */
+/* ───────────────────────── Validation ───────────────────────── */
 
 /**
- * run (опционально): параметры прогона для проверки бюджета событий —
- * сеть, которую нельзя прогнать без фриза вкладки, получает error и
- * блокируется до снижения λ/horizon/репликаций.
+ * run (optional): run parameters for the event-budget check — a network that
+ * cannot be run without freezing the tab gets an error and is blocked until
+ * λ/horizon/replications are reduced.
  */
-/** U2-П9 (Б-861): есть ли в сети терпение — у источника или своё у шага (уходы из очереди возможны) */
+/** Whether the network has patience — at the source or a step's own (queue abandonment is possible) */
 export function hasAnyPatience(net: SandboxNet): boolean {
   return (net.source.patienceMean ?? 0) > 0 || net.stations.some((st) => (st.patienceMean ?? 0) > 0);
 }
@@ -1159,11 +1167,11 @@ export function hasAnyPatience(net: SandboxNet): boolean {
 export function validateSandbox(
   net: SandboxNet,
   /**
-   * `eventBudget` — 🔴 находка ревью Ф52: гейт кнопки сдачи мерил сеть против
-   * бюджета КОНСТРУКТОРА (2 000 000), а сама сдача идёт против своего
-   * (4 000 000). Замер: три кассы подряд → «сеть слишком тяжёлая: ~2 560 000
-   * (бюджет 2 000 000)», кнопка погашена, а сдача укладывалась с запасом ×1.56.
-   * Ф52 починила ОКНО гейта и не заметила, что рядом стоит ещё и чужой бюджет.
+   * `eventBudget`: the gate of the exam submit button used to measure the network
+   * against the SANDBOX budget (2 000 000), while the submission itself runs against
+   * its own (4 000 000). Measured: three checkouts in a row → "network too heavy:
+   * ~2 560 000 (budget 2 000 000)", the button disabled, although the submission fit
+   * with a ×1.56 margin. The caller must be able to pass the budget it will actually use.
    */
   run?: { horizon: number; replications: number; eventBudget?: number },
 ): SandboxIssue[] {
@@ -1171,7 +1179,7 @@ export function validateSandbox(
   const err = (text: string, where?: string): void => {
     issues.push({ severity: 'error', text, ...(where !== undefined ? { where } : {}) });
   };
-  // П2.3: календарь проверяет та же арифметика, что движок (громко, до прогона)
+  // The calendar is checked by the same arithmetic as the engine (loudly, before the run)
   if (net.calendar !== undefined) {
     try { calendarClosed(net.calendar); } catch (e) { err(e instanceof Error ? e.message : String(e)); }
   }
@@ -1181,11 +1189,11 @@ export function validateSandbox(
     return issues;
   }
 
-  // источник
+  // source
   if (!(Number.isFinite(net.source.lambda) && net.source.lambda > 0)) err('λ источника должна быть > 0', SANDBOX_SRC);
   if (!(Number.isFinite(net.source.cv) && net.source.cv >= 0)) err('CV источника должен быть ≥ 0', SANDBOX_SRC);
-  // калькулятор 11.11: форма — только из списка; при профиле приход пуассоновский, форма не действует — сказать
-  // Б-51/Б-507: у прихода и дороги — формы по «среднее + cv» (lognormal/gamma/weibull); у шага ещё «по квантилям»
+  // The shape must be from the list; with a profile arrivals are Poisson and the shape has no effect — say so.
+  // Arrivals and transits take "mean + cv" shapes (lognormal/gamma/weibull); a step also takes "quantiles"
   const badShape = (x: unknown, allowed: readonly DistShape[]): boolean => x !== undefined && !allowed.includes(x as DistShape);
   const shapeHint = (allowed: readonly DistShape[]): string => `нужна ${allowed.join(', ')}`;
   if (badShape(net.source.shape, MEAN_CV_SHAPES)) {
@@ -1194,20 +1202,20 @@ export function validateSandbox(
   if (net.source.shape !== undefined && net.source.profile !== undefined) {
     issues.push({ severity: 'warn', where: SANDBOX_SRC, text: 'форма разброса прихода не действует: при профиле по часам приход пуассоновский (разброс задаёт сам профиль)' });
   }
-  // Б-51: cv Вейбулла вне диапазона формы — отказ на входе, а не исключение посреди прогона
+  // A Weibull cv outside the shape's range is rejected at input rather than thrown mid-run
   const weibullBad = (mean: number, cv: number): string | undefined => (cv > 0 && Number.isFinite(cv) ? timeDistProblem({ kind: 'weibull', mean: Math.max(mean, 1), cv }) : undefined);
   if (net.source.shape === 'weibull') { const w = weibullBad(1, net.source.cv); if (w !== undefined) err(`приход, форма Вейбулл: ${w}`, SANDBOX_SRC); }
-  for (const t of patienceShapeProblems(net.source)) err(`терпение клиента: ${t}`, SANDBOX_SRC); // U3-П13 (Б-867)
+  for (const t of patienceShapeProblems(net.source)) err(`терпение клиента: ${t}`, SANDBOX_SRC);
   for (const s of net.stations) {
     if (badShape(s.shape, DIST_SHAPES)) { err(`форма разброса «${String(s.shape)}» — ${shapeHint(DIST_SHAPES)}`, s.id); continue; }
     if (s.shape === 'weibull') { const w = weibullBad(1, s.serviceCv); if (w !== undefined) err(`форма Вейбулл: ${w}`, s.id); }
-    // Б-507: форма по квантилям — точки обязательны и проверены; без формы точки не действуют — сказать
+    // Quantile shape: points are required and validated; without the shape the points have no effect — say so
     if (s.shape === 'quantiles') {
       const why = s.serviceQuantiles === undefined ? 'нет точек serviceQuantiles' : quantilePointsProblem(s.serviceQuantiles);
       if (why !== undefined) err(`форма «по квантилям»: ${why}`, s.id);
       else {
         const m = quantilePointsMoments(s.serviceQuantiles!);
-        // разброс задают точки; serviceCv читают формулы (Кингман, Эрланг) — расхождение > 2% назвать
+        // the points set the spread; the formulas (Kingman, Erlang) read serviceCv — report a mismatch > 2%
         if (Number.isFinite(s.serviceCv) && Math.abs(s.serviceCv - m.cv) > 0.02 * Math.max(m.cv, 1e-9)) {
           issues.push({ severity: 'warn', where: s.id, text: `разброс задают точки формы (cv ${+m.cv.toFixed(3)}), а serviceCv = ${s.serviceCv} — симуляция возьмёт точки, формулы (Кингман, Эрланг) — serviceCv; поставьте serviceCv = ${+m.cv.toFixed(3)}` });
         }
@@ -1221,7 +1229,7 @@ export function validateSandbox(
     else if (t.shape === 'weibull') { const w = weibullBad(1, t.cv); if (w !== undefined) err(`форма Вейбулл: ${w}`, t.id); }
   }
 
-  // id: непустые, уникальные, не зарезервированные
+  // ids: non-empty, unique, not reserved
   const seen = new Set<string>();
   for (const st of net.stations) {
     if (!st.id || st.id.trim() === '') err('пустой id станции');
@@ -1232,11 +1240,11 @@ export function validateSandbox(
   }
 
   /*
-   * Ф25 (ревью): профиль λ(t) проверяем ЗДЕСЬ, а не только в движке. Пока
-   * проверки не было, панель диагноза печатала числа для невозможного профиля
-   * («λ̄ = 0.800, на пике 0.160 (×1.80)» при отрицательной амплитуде), ошибок
-   * было 0, и падение приходило лишь на «▶ Прогон». Диагноз о несуществующей
-   * системе хуже отказа: он выглядит как результат.
+   * The λ(t) profile is validated HERE, not only in the engine. Without this
+   * check the diagnosis panel printed numbers for an impossible profile
+   * ("λ̄ = 0.800, at the peak 0.160 (×1.80)" with a negative amplitude), with
+   * 0 errors, and the failure came only on Run. A diagnosis of a
+   * non-existent system is worse than a refusal: it looks like a result.
    */
   if (net.source.profile !== undefined) {
     try {
@@ -1246,15 +1254,15 @@ export function validateSandbox(
     }
   }
   /*
-   * Приход по записи: та же проверка, что в движке (`appointmentProblem` — один источник правды),
-   * но ДО прогона — иначе битая запись прилетала бы исключением на «▶ Прогон».
+   * Arrival by appointment: the same check as in the engine (`appointmentProblem` — a single source of truth),
+   * but BEFORE the run — otherwise a broken record would surface as an exception on Run.
    */
   {
     const route = sourceRoute(net);
     const isStation = (id: string): boolean => net.stations.some((st) => st.id === id);
     /*
-     * Ревью 5632899 (HIGH/MED): шаг замера внутри ветви расщепителя — ветвь-заявка плана не несёт, опоздание не
-     * мерилось (n = 0) молча. Шаги, достижимые из ветвей до барьера, — отказ с причиной.
+     * A measurement step inside a fork branch: a branch request carries no plan, so lateness would silently
+     * not be measured (n = 0). Steps reachable from branches before the join are rejected with a reason.
      */
     const inBranch = new Set<string>();
     {
@@ -1262,8 +1270,8 @@ export function validateSandbox(
       while (stack.length > 0) {
         const id = stack.pop()!;
         if (inBranch.has(id)) continue;
-        // барьер (join) и прочие не-станции — конец ветви: обход дальше не идёт
-        // U2-П9 (Б-862): дорога внутри ветви — проходной узел, за ней ветвь продолжается
+        // a join and other non-stations end the branch: the traversal goes no further
+        // a transit inside a branch is a pass-through node; the branch continues behind it
         const outs = net.stations.find((x) => x.id === id)?.out ?? (net.transits ?? []).find((x) => x.id === id)?.out;
         if (outs === undefined) continue;
         inBranch.add(id);
@@ -1284,7 +1292,7 @@ export function validateSandbox(
       if (bad !== null) err(`класс «${c.id}», приход по записи: ${bad}`, SANDBOX_SRC);
     }
   }
-  // У5 (ревью MED-2): профиль КЛАССА — та же проверка до прогона, что у профиля источника
+  // A CLASS profile gets the same pre-run check as the source profile
   for (const c of net.source.classes ?? []) {
     if (c.profile === undefined) continue;
     try {
@@ -1294,20 +1302,20 @@ export function validateSandbox(
     }
   }
 
-  /* ── Ф50-Б3: пул людей ──
-     Проверки живут ЗДЕСЬ, а не только в движке: панель диагноза обязана сказать
-     «станция без людей» до прогона. Ошибка, приходящая исключением на «▶ Прогон»,
-     выглядит как поломка инструмента, а не как незаполненная модель. */
+  /* ── People pool ──
+     The checks live HERE, not only in the engine: the diagnosis panel must say
+     "a station without people" before the run. An error that arrives as an
+     exception on Run looks like a broken tool rather than an incomplete model. */
   {
     const pooledStations = net.stations.filter((s) => s.staffedBy === 'pool');
     const people = net.resources ?? [];
     /*
-     * ⚠ ЗДЕСЬ БЫЛ `stationById` — набор ТОЛЬКО станций, по которому и шла
-     * проверка «id занят узлом» до починки HIGH Ф50-Б3. Человек с id «SINK» её
-     * проходил и падал исключением движка на «▶ Прогон» — ошибка модели,
-     * прилетевшая как поломка инструмента. Заменён на `allNodeIds` ниже
-     * (станции + форки + джойны + служебные узлы); мёртвый набор убран, чтобы
-     * никто не начал сверяться с ним снова.
+     * ⚠ There used to be a `stationById` set here — stations ONLY — and the
+     * "id is taken by a node" check ran against it. A person with id "SINK"
+     * passed it and failed with an engine exception on Run — a model error
+     * arriving as a tool failure. It was replaced by `allNodeIds` below
+     * (stations + forks + joins + service nodes); the dead set was removed so
+     * that nobody starts checking against it again.
      */
     for (const st of pooledStations) {
       if (st.staffing !== undefined) {
@@ -1318,13 +1326,13 @@ export function validateSandbox(
       }
     }
     /**
-     * 🔴 Ревью-Б3 (HIGH): проверка шла только по станциям, а ядро сверяет со
-     * ВСЕМИ узлами. Человек с id «SINK» проходил валидацию UI и падал
-     * исключением движка на «▶ Прогон» — ошибка модели, прилетевшая как поломка
-     * инструмента (инвариант «диагноз ДО прогона»).
+     * 🔴 The check used to cover stations only, while the core checks against
+     * ALL nodes. A person with id "SINK" passed UI validation and failed with
+     * an engine exception on Run — a model error arriving as a tool failure
+     * (invariant: "diagnosis BEFORE the run").
      */
-    /* У7: режим раздачи — ТА ЖЕ проверка, что в движке (один источник правды): опечатка в
-       человеке, человек без навыка, границы «ждать своего» — до кнопки, у станции. */
+    /* Dispatch mode: THE SAME check as in the engine (single source of truth): a typo in a
+       person, a person without the skill, the bounds of "wait for the owner" — before the Run button, at the station. */
     for (const s of net.stations) {
       if (s.dispatch === undefined) continue;
       try {
@@ -1333,14 +1341,14 @@ export function validateSandbox(
             { id: SANDBOX_SRC, kind: 'source', interarrival: { kind: 'exponential', mean: 1 }, route: s.id, ...(net.source.classes ? { classes: net.source.classes.map((c) => ({ id: c.id, share: c.share, priority: c.priority })) } : {}) },
             { id: s.id, kind: 'station', servers: 1, service: { kind: 'exponential', mean: 1 }, out: [], ...(s.staffedBy ? { staffedBy: s.staffedBy } : {}), ...(s.inputCap !== undefined ? { inputCap: s.inputCap } : {}), dispatch: s.dispatch },
           ],
-          ...(net.resources ? { resources: net.resources.map((r) => ({ id: r.id, skills: r.skills, ...(s.dispatch?.mode === 'idle' && r.concurrency !== undefined ? { concurrency: r.concurrency } : {}) })) } : {}), // U2-П2: idle × многозадачность
+          ...(net.resources ? { resources: net.resources.map((r) => ({ id: r.id, skills: r.skills, ...(s.dispatch?.mode === 'idle' && r.concurrency !== undefined ? { concurrency: r.concurrency } : {}) })) } : {}), // idle × multitasking
         } as NetworkCfg);
       } catch (e) {
         err(e instanceof Error ? e.message : String(e), s.id);
       }
     }
-    /* У8: окна времени — ТА ЖЕ проверка, что в движке: дыра во времени (классу некуда
-       идти в какой-то час), разные циклы на развилке, кривые окна — до кнопки, у узла. */
+    /* Time windows: THE SAME check as in the engine: a gap in time (a class has nowhere to
+       go at some hour), different cycles at one branching, malformed windows — before the Run button, at the node. */
     const hasTags = [...net.stations.flatMap((s) => s.out), ...(net.transits ?? []).flatMap((t) => t.out), ...(net.joins ?? []).flatMap((j) => j.out)]
       .some((e) => e.tag !== undefined || e.probByTag !== undefined);
     if (hasTimeRoutes(net) || hasTags) {
@@ -1361,10 +1369,10 @@ export function validateSandbox(
         }
       };
       if (hasTimeRoutes(net)) check(() => validateTimeRoutes(shape, new Set((net.source.classes ?? []).map((c) => c.id))));
-      // У9: память пути — ТА ЖЕ проверка, что в движке (опечатка в метке, минус, застревание)
+      // Path memory (tags): THE SAME check as in the engine (a typo in a tag, a negative value, getting stuck)
       if (hasTags) check(() => validateTags(shape, new Set((net.source.classes ?? []).map((c) => c.id))));
-      // У9: доли помеченных на узле — в сумме 1 (как Σprob), иначе движок молча перенормирует.
-      // Ревью LOW/MED: по рёбрам, ОТКРЫТЫМ классу (как у probByClass), и с тем же весом, что движок
+      // Shares of tagged requests at a node must sum to 1 (like Σprob), otherwise the engine silently renormalises.
+      // Summed over the edges OPEN to the class (as for probByClass) and with the same weight the engine uses
       const clsIds: Array<string | undefined> = (net.source.classes ?? []).length > 0 ? net.source.classes!.map((c) => c.id) : [undefined];
       for (const node of [...net.stations, ...(net.transits ?? []), ...(net.joins ?? [])]) {
         const tagsHere = new Set(node.out.flatMap((e) => Object.keys(e.probByTag ?? {})));
@@ -1388,7 +1396,7 @@ export function validateSandbox(
       ...(net.joins ?? []).map((j) => j.id),
       SANDBOX_SRC, SANDBOX_SINK, SANDBOX_DLQ,
     ]);
-    // П3б (Б-90): агент — исполнитель пула (тексты «исполнитель-агент …» — линтер L025)
+    // An agent as a pool performer (these messages correspond to linter rule L025)
     if (people.some((r) => r.agent !== undefined || r.executorType !== undefined)) for (const t of poolAgentProblems(net)) err(t);
     const seenRes = new Set<string>();
     for (const r of people) {
@@ -1398,7 +1406,7 @@ export function validateSandbox(
       else if (allNodeIds.has(r.id)) err(`id «${r.id}» занят узлом сети — человек это не узел`);
       seenRes.add(r.id);
       const skills = Object.keys(r.skills);
-      // В8: согласование — тоже работа: человек, который только согласует, навыков на шагах может не иметь
+      // Approving is work too: a person who only approves may have no skills on steps
       if (skills.length === 0 && !net.stations.some((s) => s.approval?.by === r.id)) err(`у «${r.id}» нет ни одного навыка — он никогда не получит работу`);
       for (const sid of skills) {
         const target = net.stations.find((s) => s.id === sid);
@@ -1411,10 +1419,10 @@ export function validateSandbox(
           err(`у «${r.id}» скорость на «${sid}» должна быть числом > 0`);
         }
       }
-      // U2-П2 (Б-505): свой разброс — только на шагах навыка, cv ≥ 0, не у формы по квантилям, не с временем типа
+      // Own spread: only on steps the person has a skill for, cv ≥ 0, not with a quantile shape, not with per-class service times
       for (const [sid, cv] of Object.entries(r.skillCv ?? {})) {
         const target = net.stations.find((s) => s.id === sid);
-        // ревью U2-П2 (MED): без навыка — мёртвое поле (шаг удалён / навык снят правкой), как мёртвый навык: не отказ, движок его не видит
+        // without the skill it is a dead field (step deleted / skill removed by an edit), like a dead skill: not an error, the engine does not see it
         if (!Object.hasOwn(r.skills, sid)) continue;
         if (!(typeof cv === 'number' && Number.isFinite(cv) && cv >= 0)) err(`у «${r.id}» свой разброс на «${sid}»: ${String(cv)} — нужно cv ≥ 0`);
         else if (target?.shape === 'quantiles') err(`у «${r.id}» свой разброс на «${sid}», а форма шага — по квантилям журнала: разброс задают точки, свой cv не применить`, sid);
@@ -1431,10 +1439,10 @@ export function validateSandbox(
         }
       }
       /**
-       * 🔴 Ревью-Б3 (HIGH): у СТАНЦИИ расписание проверялось полной арифметикой
-       * (`validateStaffing`), у ЧЕЛОВЕКА — только значением ступени. Убывающие
-       * моменты, пустой список ступеней и «в смене НИКОГДА» проходили UI и
-       * падали исключением движка на прогоне.
+       * 🔴 A STATION's schedule was checked with full arithmetic
+       * (`validateStaffing`), a PERSON's only by the step value. Decreasing
+       * moments, an empty step list and "NEVER on shift" passed the UI and
+       * failed with an engine exception during the run.
        */
       if (r.staffing !== undefined) {
         try {
@@ -1443,17 +1451,17 @@ export function validateSandbox(
           err(`расписание «${r.id}»: ${e instanceof Error ? e.message : String(e)}`);
         }
       }
-      // связность присутствия — та же проверка, что в движке, до кнопки
+      // presence coherence — the same check as in the engine, before the Run button
       if (r.presenceBlock !== undefined) {
         if (!(Number.isFinite(r.presenceBlock) && r.presenceBlock > 0)) err(`у «${r.id}» связность присутствия ${r.presenceBlock} — нужна длина блока > 0 (сутки — 24)`);
         else if (!(r.staffing?.steps.some((x) => x.presence !== undefined) ?? false)) err(`у «${r.id}» связность присутствия задана, а вероятности «на месте» в расписании нет — поле ничего не значило бы`);
       }
-      // У6: дежурство с несколькими делами в руках движок не принимает — сказать до кнопки
+      // The engine does not accept on-call duty together with several cases in hand — say so before the Run button
       if (r.staffing?.steps.some((x) => x.onCall !== undefined) && ((r.concurrency ?? 1) > 1 || (r.switchCost ?? 0) > 0)) {
         err(`у «${r.id}» «по звонку» вместе с несколькими делами в руках не поддержан — отклик делился бы между делами`);
       }
-      /* Ф50-Б4: многозадачность. Диагноз ДО прогона — тот же принцип, что и
-         с расписанием: ошибка модели не имеет права прилетать из движка. */
+      /* Multitasking. Diagnosis BEFORE the run — the same principle as with the
+         schedule: a model error must never arrive from the engine. */
       if (r.rate !== undefined && !(Number.isFinite(r.rate) && r.rate >= 0)) err(`у «${r.id}» ставка «${r.rate}» — нужно число ≥ 0 (или пусто = учебная цена прибора)`);
       if (r.concurrency !== undefined && !(Number.isInteger(r.concurrency) && r.concurrency >= 1)) {
         err(`у «${r.id}» дел одновременно «${r.concurrency}» — нужно целое ≥ 1 (1 = по одному делу)`);
@@ -1467,17 +1475,17 @@ export function validateSandbox(
       }
     }
     /**
-     * 🔴 Ревью-Б3 (MEDIUM): эта ветка была НЕДОСТИЖИМА на валидной сети —
-     * человек без пулевых станций всегда получал error («нет навыков» или
-     * «навык не действует»), поэтому warn никто никогда не видел, а тест на
-     * него создавал впечатление покрытой фичи. Теперь предупреждение говорит о
-     * том, что реально бывает: человек, у которого НИ ОДИН навык не ведёт на
-     * пулевую станцию, — это ошибка, а вот пул, в котором есть люди, но выбранная
-     * станция их не берёт, — законное состояние на полпути правки.
+     * 🔴 This branch used to be UNREACHABLE on a valid network: a person
+     * without pool stations always got an error ("no skills" or "the skill has
+     * no effect"), so nobody ever saw the warn, and the test for it gave the
+     * impression of a covered feature. Now the warning describes what really
+     * happens: a person with NO skill leading to a pool station is an error,
+     * whereas a pool that has people while the selected station does not take
+     * them is a legitimate state halfway through an edit.
      */
-    /* Ф50-Б6: классы. Ошибки тихие: класс с нулевой долей никогда не появится,
-       а два класса с одним приоритетом дают дисциплину, зависящую от порядка
-       в списке, — и это выглядит выводом о системе, а не испорченным вводом. */
+    /* Classes. These errors are silent: a class with a zero share never appears,
+       and two classes with the same priority give a discipline that depends on the
+       order in the list — which looks like a conclusion about the system, not bad input. */
     const cls = net.source.classes;
     if (cls !== undefined) {
       if (cls.length === 0) err('классы заданы пустым списком — либо убери поле, либо добавь класс', SANDBOX_SRC);
@@ -1490,9 +1498,9 @@ export function validateSandbox(
         if (!(Number.isFinite(c.share) && c.share > 0)) {
           err(`класс «${c.id}»: доля должна быть числом > 0`, SANDBOX_SRC);
         }
-        // У5: равные приоритеты разрешены — движок (В5) ставит такие классы на один уровень,
-        // очередь между ними — по времени прихода («вид случая» без обгонов). Прежний запрет
-        // писал «порядок решает порядок в списке» — для движка после В5 это неправда.
+        // Equal priorities are allowed: the engine puts such classes on one level and
+        // queues them by arrival time (a "case kind" without overtaking). An earlier ban
+        // claimed "the order in the list decides" — that is no longer true for the engine.
         if (!Number.isFinite(c.priority)) err(`класс «${c.id}»: приоритет должен быть числом`, SANDBOX_SRC);
         prios.add(c.priority);
         if (c.serviceMean !== undefined && !(Number.isFinite(c.serviceMean) && c.serviceMean > 0)) {
@@ -1501,22 +1509,22 @@ export function validateSandbox(
         if (c.serviceCv !== undefined && !(Number.isFinite(c.serviceCv) && c.serviceCv >= 0)) {
           err(`класс «${c.id}»: свой разброс cv должен быть числом ≥ 0`, SANDBOX_SRC);
         }
-        // Б-507: у входного шага форма по квантилям — разброс задают точки, свой cv класса не действует (время — масштаб)
+        // The entry step has a quantile shape: the points set the spread, so the class's own cv has no effect (its time is a scale)
         if (c.serviceCv !== undefined && net.stations.find((s) => s.id === sourceRoute(net))?.shape === 'quantiles') {
           issues.push({ severity: 'warn', where: SANDBOX_SRC, text: `класс «${c.id}»: свой разброс cv не действует — у входного шага форма по квантилям журнала (разброс задают точки, своё время класса растягивает их)` });
         }
       }
     }
 
-    /* Ф54-cls: маршруты по классу. Движок за эти же ошибки бросает исключение,
-       но человеку в конструкторе нужен диагноз ДО кнопки, рядом с узлом: опечатка
-       в id класса даёт ребро, закрытое для ВСЕХ, — а выглядит это как обычная
-       развилка, у которой почему-то пустая ветка. */
+    /* Per-class routes. The engine throws for the same errors, but a person in
+       the sandbox needs the diagnosis BEFORE the Run button, next to the node: a typo
+       in a class id gives an edge closed for EVERYONE — and it looks like an
+       ordinary branching that for some reason has an empty branch. */
     const knownCls = new Set((net.source.classes ?? []).map((c) => c.id));
     /*
-     * 🔴 Барьеры сюда добавлены после независимого ревью: их рёбра проверкой не
-     * охватывались вовсе, а маршрут по классу на них попадает автоматически —
-     * `makeParallel` переносит `out` родителя на барьер.
+     * 🔴 Joins are included here: their edges were once not covered by the check
+     * at all, yet a per-class route lands on them automatically —
+     * `makeParallel` moves the parent's `out` onto the join.
      */
     const edgesOf: Array<{ id: string; out: SandboxEdge[] }> = [
       ...net.stations.map((s) => ({ id: s.id, out: s.out })),
@@ -1541,18 +1549,18 @@ export function validateSandbox(
       }
     }
     /*
-     * 🔴 Переписано после независимого ревью (HIGH, ложный отказ): выход
-     * требовался от каждого класса на каждом размеченном узле, и вторую ступень
-     * маршрута собрать было нельзя — «срочные → FAST, обычные → SLOW, а SLOW
-     * делит свой поток надвое» блокировало прогон словами «класс „срочный" на
-     * SLOW застрял бы», хотя срочные туда не приходят никогда.
+     * 🔴 Fixes a false rejection: an exit used to be required from every class at
+     * every node with class routing, so a second routing stage could not be
+     * built — "urgent → FAST, regular → SLOW, and SLOW splits its flow in two"
+     * blocked the run with "class 'urgent' would get stuck at SLOW", although
+     * urgent requests never get there.
      *
-     * Требование осталось ровно там, где класс ДОХОДИТ до узла; достижимость
-     * считается обходом по доступным ему рёбрам — тем же, что в движке.
+     * The requirement now holds exactly where the class REACHES the node; reachability
+     * is computed by traversing the edges open to it — the same traversal as in the engine.
      */
-    /* У5: своя доля ребра у класса. Ошибки тихие: опечатка в id — доля не применится;
-       доля для класса, которому ребро закрыто списком, — противоречие; доли класса на узле
-       не в сумме 1 — движок молча перенормирует, и «60%» на экране станет другим числом. */
+    /* Per-class edge share. These errors are silent: a typo in an id — the share is not applied;
+       a share for a class the edge is closed to by its list — a contradiction; a class's shares at a node
+       not summing to 1 — the engine silently renormalises and the "60%" on screen becomes a different number. */
     for (const node of edgesOf) {
       if (!node.out.some((e) => e.probByClass !== undefined)) continue;
       const mentioned = new Set<string>();
@@ -1583,8 +1591,8 @@ export function validateSandbox(
       }
     }
 
-    /* В8: согласование — громко и ДО прогона; разделение обязанностей — предупреждение */
-    /* В7: планёрка — громко и ДО прогона */
+    /* Approval: loud and BEFORE the run; segregation of duties is a warning */
+    /* Meeting: loud and BEFORE the run */
     for (const st of net.stations) {
       if (meetingOwner(st.id) !== null) err('id шага не может содержать «~планёрка~» — так называются скрытые узлы планёрок', st.id);
       const m = st.meeting;
@@ -1596,7 +1604,7 @@ export function validateSandbox(
       if (st.out.some((e) => e.retry !== undefined)) err('планёрка не ставится на шаг с повторами на выходе (повтор принадлежит шагу)', st.id);
       if (st.out.length === 0) err('планёрка после шага без выхода — заявкам некуда идти после неё', st.id);
       if (st.approval !== undefined) err('у шага и согласование, и планёрка — оставь одно (порядок «сначала что» не задан)', st.id);
-      // ревью c45d6e4 (H2): планёрки в прогоне нет — ждущие решения застревают, а остальные «быстрее»: тихий выигрыш
+      // No meeting happens within the run: requests awaiting a decision get stuck while the rest look "faster" — a silent gain
       if (run !== undefined && Number.isFinite(m.at) && m.at > run.horizon) {
         err(`планёрка: первая в ${m.at} — позже конца прогона ${run.horizon}; ждущие решения не дождутся, итоги были бы ложью`, st.id);
       }
@@ -1618,7 +1626,7 @@ export function validateSandbox(
       if (who === undefined) err(`согласует «${a.by}», а такого человека в пуле нет`, st.id);
       if (st.out.some((e) => e.retry !== undefined)) err('согласование не ставится на шаг с повторами на выходе (повтор принадлежит шагу)', st.id);
       if (st.out.length === 0) err('согласование после шага без выхода — заявкам некуда идти после него', st.id);
-      // ревью 9d7ca8a (M7): окно маршрута решается на выходе шага; после согласования заявка идёт выбранным путём
+      // A route window is resolved at the step's exit; after the approval the request follows the path already chosen
       if (st.out.some((e) => e.when !== undefined)) {
         issues.push({ severity: 'warn', where: st.id, text: 'окна на выходе шага решают маршрут ДО согласования: согласованная после закрытия окна заявка всё равно идёт выбранным путём' });
       }
@@ -1635,8 +1643,8 @@ export function validateSandbox(
       }
     }
 
-    /* Ф50-Б5: правила. Диагноз ДО прогона — ошибка правила тихая: оно просто
-       никогда не сработает, и это читается как «верёвка не помогает». */
+    /* Rules. Diagnosis BEFORE the run — a rule error is silent: the rule simply
+       never fires, and that reads as "the rope does not help". */
     const seenRule = new Set<string>();
     for (const r of net.rules ?? []) {
       if (!r.id || r.id.trim() === '') err('пустой id правила');
@@ -1656,7 +1664,7 @@ export function validateSandbox(
           err(`правило «${r.id}»: порог отпускания (${r.below}) выше порога срабатывания (${r.above}) — не отпустит никогда`);
         }
       }
-      // В4: реакция «+люди» и задержка — ошибки громко и ДО прогона
+      // The "+people" reaction and the delay: errors are loud and BEFORE the run
       const react = r.react;
       if (react !== undefined) {
         const st = net.stations.find((s) => s.id === react.station);
@@ -1692,39 +1700,39 @@ export function validateSandbox(
     }
   }
 
-  // Ф27: рёбра могут вести в fork/join, поэтому «существующий узел» — это не
-  // только станция. Без этого ребро в барьер объявлялось бы ошибкой.
+  // Edges may lead to a fork/join, so an "existing node" is not only a
+  // station. Without this an edge into a join would be reported as an error.
   const forks = net.forks ?? [];
   const joins = net.joins ?? [];
-  /* Ф53: узел-задержка — тоже законный приёмник ребра. Без этой строки любое
-     ребро в дорогу объявлялось бы «ребром в несуществующий узел», и фича была
-     бы недостижима при формально живом коде. */
+  /* A delay node is a legitimate edge target too. Without this line any edge
+     into a transit would be reported as "an edge to a non-existent node", and
+     the feature would be unreachable while the code formally lives. */
   const transits = net.transits ?? [];
   const ids = new Set([...net.stations.map((s) => s.id), ...forks.map((f) => f.id), ...joins.map((j) => j.id),
     ...transits.map((t) => t.id)]);
 
-  // ── Ф27: барьеры. Неправильно собранная сборка обязана падать громко:
-  // ветвь, ушедшая мимо барьера, оставляет родителя ждать навсегда, и это
-  // выглядит как «система медленная», а не как ошибка модели.
+  // ── Joins. A wrongly assembled join must fail loudly: a branch that
+  // bypasses the join leaves the parent waiting forever, and that looks
+  // like "the system is slow" rather than a model error.
   const stationIds = new Set(net.stations.map((s) => s.id));
 
   /**
-   * 🔴 РЕЗЕРВ ИМЁН ПРОВЕРЯЛСЯ ТОЛЬКО У СТАНЦИЙ (независимое ревью 15.09).
+   * 🔴 NAME RESERVATION MUST COVER ALL NODE KINDS, NOT ONLY STATIONS.
    *
-   * Дорога, расщепитель и барьер — такие же узлы сети движка, и их id ложится
-   * в тот же ПЛОСКИЙ список `nodes`. Проверка «id зарезервирован/запрещён»
-   * стояла в цикле по станциям, а на остальные виды узлов её не было вовсе.
+   * A transit, a fork and a join are engine network nodes as well, and their id
+   * goes into the same FLAT `nodes` list. The "id is reserved/forbidden" check
+   * used to sit in the loop over stations and did not exist for the other kinds.
    *
-   * ЗАМЕР НА ЧИСТОМ КОДЕ: сеть со станцией «ЦЕХ» и дорогой с id «SINK» давала
-   * 0 ошибок валидации, а `toNetworkCfg` — узлы
-   * `SRC:source | ЦЕХ:station | SINK:transit | SINK:sink`: ДВА узла с одним id.
-   * Прогон тихо считал не ту сеть, и ровно тот же JSON молча принимал
-   * `importSandbox` — то есть вход достижим руками, через импорт файла.
-   * Расщепитель с id «SRC» и барьер с id «DLQ» проходили так же.
+   * MEASURED: a network with station "SHOP" and a transit with id "SINK" gave
+   * 0 validation errors, while `toNetworkCfg` produced the nodes
+   * `SRC:source | SHOP:station | SINK:transit | SINK:sink`: TWO nodes with one id.
+   * The run silently computed the wrong network, and exactly the same JSON was
+   * silently accepted by `importSandbox` — i.e. the input is reachable by hand,
+   * via a file import. A fork with id "SRC" and a join with id "DLQ" passed too.
    *
-   * Служебные имена JS здесь по той же причине, что и у станций: id узла —
-   * ключ в Record-хранилищах (visitRatios/positions), и `toString` вернул бы
-   * из них УНАСЛЕДОВАННУЮ функцию вместо undefined.
+   * JS service names are here for the same reason as for stations: a node id is
+   * a key in Record stores (visitRatios/positions), and `toString` would return
+   * an INHERITED function from them instead of undefined.
    */
   const reservableNodes: Array<{ id: string; what: string }> = [
     ...transits.map((t) => ({ id: t.id, what: 'дороги' })),
@@ -1732,7 +1740,7 @@ export function validateSandbox(
     ...joins.map((j) => ({ id: j.id, what: 'барьера' })),
   ];
   for (const node of reservableNodes) {
-    if (!node.id || node.id.trim() === '') continue; // пустой id ловится проверками своего вида узла
+    if (!node.id || node.id.trim() === '') continue; // an empty id is caught by the checks of the node's own kind
     if (node.id === SANDBOX_SINK || node.id === SANDBOX_SRC || node.id === SANDBOX_DLQ) {
       err(`id ${node.what} «${node.id}» зарезервирован`, node.id);
     } else if (FORBIDDEN_IDS.has(node.id)) {
@@ -1741,10 +1749,10 @@ export function validateSandbox(
   }
 
   /*
-   * Ф53 — проверки дороги. Молчаливо принять кривой транзит нельзя: узел без
-   * выхода проглатывает поток целиком (заявки уезжают и не возвращаются
-   * никогда), и на экране это выглядит как «система теряет заявки», а не как
-   * ошибка модели.
+   * Transit checks. A malformed transit must not be accepted silently: a node
+   * without an exit swallows the whole flow (requests leave and never come
+   * back), and on screen that looks like "the system loses requests" rather
+   * than a model error.
    */
   const seenTransit = new Set<string>();
   for (const tr of transits) {
@@ -1772,30 +1780,31 @@ export function validateSandbox(
     if (f.branches.length < 2) err(`расщепитель «${f.id}»: ветвей меньше двух — это не параллельность`, f.id);
     if (new Set(f.branches).size !== f.branches.length) err(`расщепитель «${f.id}»: одна ветвь указана дважды`, f.id);
     for (const b of f.branches) {
-      // U2-П9 (Б-862): ветвь может начинаться дорогой («параллельно ждём поставщика 72 ч») — у движка это законно
+      // A branch may start with a transit ("in parallel we wait 72 h for a supplier") — the engine allows it
       if (!stationIds.has(b) && !transits.some((t) => t.id === b)) {
         err(`расщепитель «${f.id}»: ветвь «${b}» не станция и не дорога — ветвь без работы смысла не имеет`, f.id);
       }
     }
   }
   /*
-   * Ревью: комментарий обещал ловить «ветвь мимо барьера», а проверки такой не
-   * было — ветвь, перенаправленная прямо в SINK, проходила валидацию, и падал
-   * только движок на прогоне. Родитель в этом случае не соберётся никогда.
+   * A branch that bypasses the join must be caught here: a branch redirected
+   * straight to SINK used to pass validation, and only the engine failed
+   * during the run. In that case the parent is never assembled.
    */
   const joinIds = new Set(joins.map((j) => j.id));
   /*
-   * Ветвь обязана ДОСТИГАТЬ барьера, но не обязана вести в него напрямую.
+   * A branch must REACH a join but need not lead into it directly.
    *
-   * 🔴 Верификатор: первая версия требовала прямого ребра и отвергала
-   * совершенно законный сценарий — «⑂ параллельно+сборка», затем «+ станция» на
-   * ветви: цепочка `S1_2 → S2 → JS1` объявлялась ошибкой, и прогон блокировался.
-   * Плюс проверка игнорировала вероятность, поэтому ребро в барьер с prob = 0
-   * («ветвь туда никогда не пойдёт») считалось достижением.
+   * 🔴 The first version required a direct edge and rejected a perfectly
+   * legitimate scenario — "parallel + join", then "+ station" on a branch:
+   * the chain `S1_2 → S2 → JS1` was reported as an error and the run was blocked.
+   * The check also ignored probability, so an edge into the join with prob = 0
+   * ("the branch never goes there") counted as reaching it.
    */
   /*
-   * U2-П9 (Б-862, кейс производства GAPS № 7): обход шёл только по станциям, и ветвь «закупка → дорога поставщика →
-   * сборка» объявлялась «мимо барьера». Дорога — такой же проходной узел ветви (у движка ветвь через дорогу законна).
+   * The traversal used to follow stations only, so a branch "purchase → supplier transit → assembly" was reported
+   * as "bypassing the join" (manufacturing case). A transit is a pass-through node of a branch just the same (the
+   * engine allows a branch through a transit).
    */
   const outOfBranchNode = (id: string): SandboxEdge[] | undefined =>
     net.stations.find((x) => x.id === id)?.out ?? transits.find((x) => x.id === id)?.out;
@@ -1807,7 +1816,7 @@ export function validateSandbox(
       const outs = outOfBranchNode(cur);
       if (outs === undefined) continue;
       for (const e of outs) {
-        if (e.prob <= P_MIN) continue; // ребро с нулевой вероятностью — не путь
+        if (e.prob <= P_MIN) continue; // a zero-probability edge is not a path
         if (joinIds.has(e.to)) return true;
         if (!seen.has(e.to)) { seen.add(e.to); stack.push(e.to); }
       }
@@ -1816,7 +1825,7 @@ export function validateSandbox(
   };
   for (const f of forks) {
     for (const b of f.branches) {
-      if (outOfBranchNode(b) === undefined) continue; // сказано выше
+      if (outOfBranchNode(b) === undefined) continue; // reported above
       if (!reachesAnyJoin(b)) {
         err(`ветвь «${b}» уходит мимо барьера — собранный родитель не дождётся её никогда`, b);
       }
@@ -1831,11 +1840,11 @@ export function validateSandbox(
     }
     if (j.require !== undefined) {
       /*
-       * Ревью: сверка шла с МАКСИМУМОМ по всем расщепителям, поэтому барьер с
-       * require=3, который кормится двухветвевым fork'ом, проходил. Сверяем со
-       * своим: свой — тот, чьи ветви ведут именно в этот барьер.
+       * The comparison used to be against the MAXIMUM over all forks, so a join
+       * with require=3 fed by a two-branch fork passed. We compare with its own
+       * fork: the one whose branches lead into this very join.
        */
-      // U2-П9 (Б-862): ветвь-дорога кормит барьер так же, как ветвь-станция
+      // a transit branch feeds the join just like a station branch
       const feeding = forks.filter((f) =>
         f.branches.some((b) => outOfBranchNode(b)?.some((e) => e.to === j.id) === true));
       const k = feeding.length > 0 ? Math.min(...feeding.map((f) => f.branches.length)) : 0;
@@ -1852,19 +1861,19 @@ export function validateSandbox(
     err('есть барьер, но нет расщепителя: собирать нечего');
   }
 
-  // параметры станций
+  // station parameters
   for (const st of net.stations) {
     /*
-     * Ошибка называет поле ТАК ЖЕ, как подписано на экране: ревью 18.09 читало
-     * «[BAR] serviceMean должен быть > 0» рядом с полем «Время обслуживания» —
-     * человеку приходилось догадываться, что чинить. Имя поля из выгрузки
-     * осталось в скобках, чтобы сообщение сходилось с файлом сети.
+     * The error names the field THE SAME WAY it is labelled on screen: a user used
+     * to read "[BAR] serviceMean must be > 0" next to the field labelled
+     * "service time" and had to guess what to fix. The field name from
+     * the export stays in parentheses so that the message matches the network file.
      */
     if (!(Number.isFinite(st.serviceMean) && st.serviceMean > 0)) err('«Время обслуживания» (serviceMean) должно быть > 0', st.id);
     if (!(Number.isFinite(st.serviceCv) && st.serviceCv >= 0)) err('«Разброс времени» (serviceCv) должен быть ≥ 0', st.id);
-    // U2-П9 (Б-861): своё терпение шага — среднее ≥ 0 (0 — нет своего)
+    // A step's own patience: mean ≥ 0 (0 — none of its own)
     if (st.patienceMean !== undefined && !(Number.isFinite(st.patienceMean) && st.patienceMean >= 0)) err('«Терпение на шаге» (patienceMean) — число ≥ 0', st.id);
-    for (const t of patienceShapeProblems(st)) err(`терпение на шаге: ${t}`, st.id); // U3-П13 (Б-867)
+    for (const t of patienceShapeProblems(st)) err(`терпение на шаге: ${t}`, st.id);
     if (!(Number.isInteger(st.servers) && st.servers >= 1 && st.servers <= MAX_SERVERS)) err(`«Исполнителей» (servers) — целое от 1 до ${MAX_SERVERS}`, st.id);
     if (st.staffing !== undefined) {
       try {
@@ -1879,7 +1888,7 @@ export function validateSandbox(
         err(e instanceof Error ? e.message : String(e), st.id);
       }
     }
-    // П2.3 / Б-29: «доработать очередь» — те же отказы, что у движка, но до прогона и с адресом шага
+    // "Finish the queue": the same rejections as the engine's, but before the run and with the step's address
     if (st.finishQueue !== undefined) {
       if (typeof st.finishQueue !== 'boolean') err('«доработать очередь» — да/нет', st.id);
       else if (st.finishQueue) {
@@ -1891,7 +1900,7 @@ export function validateSandbox(
     if (st.servicePace !== undefined) {
       try { validateServicePace(st.servicePace); } catch (e) { err(e instanceof Error ? e.message : String(e), st.id); }
     }
-    // П2.4: те же границы, что у движка, — но словами на шаге, а не исключением прогона
+    // The same bounds as the engine's, but in words at the step rather than as a run exception
     if (st.preemption !== undefined) {
       if (st.preemption !== 'resume' && st.preemption !== 'repeat') err(`прерывание — resume или repeat, а не «${String(st.preemption)}»`, st.id);
       if ((net.source.classes ?? []).length === 0) err('прерывание по приоритету без классов заявок — прерывать некому: задайте классы с приоритетами', st.id);
@@ -1901,13 +1910,13 @@ export function validateSandbox(
       if (st.preemption === undefined) err('переналадка за прерывание без режима прерывания — платить некому', st.id);
       if (!(Number.isFinite(st.preemptionSetup) && st.preemptionSetup >= 0)) err('переналадка за прерывание — время ≥ 0', st.id);
     }
-    // П3а: агент, подзадачи, пригодность — словами на шаге
+    // Agent, subtasks, fitness — in words at the step
     if (st.agent !== undefined || st.subtasks !== undefined || st.agentFit !== undefined) for (const t of agentProblems(net, st)) err(t, st.id);
     if (st.rate !== undefined && !(Number.isFinite(st.rate) && st.rate >= 0)) err('ставка — число ≥ 0 (или пусто = учебная цена прибора)', st.id);
     if (st.inputCap !== undefined && !(Number.isInteger(st.inputCap) && st.inputCap >= 0)) {
       err('inputCap — целое ≥ 0 (или пусто = ∞)', st.id);
     }
-    // рёбра
+    // edges
     if (st.out.length === 0) {
       err('нет исходящих рёбер', st.id);
     } else {
@@ -1942,8 +1951,8 @@ export function validateSandbox(
               text: `повторы → ${e.to} без паузы: при отказе «занято» все попытки сгорают в один момент — задай backoff`,
             });
           }
-          // ревью-2: на прямом ребре утечка в DLQ возможна только через отказ приёма,
-          // а его аналитический оверлей не моделирует вовсе — предупреждаем явно
+          // On a forward edge a leak into the DLQ is possible only through an admission rejection,
+          // which the analytic overlay does not model at all — warn explicitly
           const targetCap = net.stations.find((s) => s.id === e.to)?.inputCap;
           if (e.to !== st.id && targetCap !== undefined) {
             issues.push({
@@ -1957,10 +1966,10 @@ export function validateSandbox(
       if (Math.abs(sum - 1) > EPS_PROB) err(`Σprob = ${sum.toFixed(4)} ≠ 1`, st.id);
     }
   }
-  // П2.5: совместные ресурсы и наборы шагов — той же проверкой, что у движка (одна правда)
+  // Shared resources and step resource sets: validated by the same check as the engine (single source of truth)
   if ((net.assets?.length ?? 0) > 0 || net.stations.some((s) => (s.needs?.length ?? 0) > 0 || (s.keep?.length ?? 0) > 0 || (s.release?.length ?? 0) > 0)) {
     try {
-      // U2-П9 (Б-860): удержание на отрезке — проверке нужен граф (вход, рёбра, буфер, дороги, fork/join); без него — как было
+      // Holding along a path segment: the check needs the graph (entry, edges, buffer, transits, fork/join); otherwise a flat node list is enough
       const spanNet = net.stations.some((x) => x.keep !== undefined || x.release !== undefined);
       const flow = (out: SandboxEdge[]): Array<{ to: string; prob: number }> => (spanNet ? out.map((e) => ({ to: e.to, prob: e.prob })) : []);
       validateAssets({
@@ -1987,30 +1996,29 @@ export function validateSandbox(
     }
   }
 
-  // route источника существует
+  // the source route exists
   const route = sourceRoute(net);
   if (!ids.has(route)) err(`вход источника «${route}» не существует`, SANDBOX_SRC);
 
   /**
-   * Ф54-cls — ПРОХОДИМО ЛИ РЕБРО для графа достижимости.
+   * WHETHER AN EDGE IS PASSABLE for the reachability graph.
    *
-   * 🔴 Найдено ЖИВЫМ ЗАМЕРОМ в браузере, а не тестом: новое ребро создаётся с
-   * `prob = 0`, и сеть «срочные → S2, обычные → S3» сразу объявлялась ошибкой
-   * «S3 недостижима от источника» — при том что движок по этому ребру заявки
-   * пускает. Причина: когда классу доступно РОВНО ОДНО ребро, `pickEdge`
-   * возвращает его не разыгрывая, и `prob` не значит ничего. Достижимость,
-   * считающая только по `prob`, блокировала сборку двухступенчатых маршрутов
-   * (то же самое ревью отметило как «prob не влияет НИ НА ЧТО»).
+   * 🔴 Found by a LIVE MEASUREMENT in the browser, not by a test: a new edge is
+   * created with `prob = 0`, and the network "urgent → S2, regular → S3" was at once
+   * reported as "S3 is unreachable from the source" — although the engine does
+   * send requests along that edge. The reason: when a class has EXACTLY ONE edge
+   * open to it, `pickEdge` returns it without a draw and `prob` means nothing.
+   * Reachability computed from `prob` alone blocked building two-stage routes.
    *
-   * Поэтому ребро проходимо, если у него есть вероятность ИЛИ оно единственный
-   * доступный выход для какого-нибудь класса.
+   * So an edge is passable if it has a probability OR it is the only open exit
+   * for some class.
    */
   const knownClsIds = (net.source.classes ?? []).map((c) => c.id);
   const passable = (out: SandboxEdge[], e: SandboxEdge): boolean => {
     /*
-     * У5 (ревью MED): при своих долях классов проходимость решает доля КЛАССА, а не общая
-     * `prob`: «prob 0, но классу P — 1» — ребро живое (ложное «недостижима»), «prob 1, но
-     * всем классам 0» — мёртвое. Класс без ключа идёт по `prob`.
+     * With per-class shares, passability is decided by the CLASS share, not the common
+     * `prob`: "prob 0 but 1 for class P" is a live edge (else a false "unreachable"), "prob 1 but
+     * 0 for all classes" is a dead one. A class without a key uses `prob`.
      */
     if (e.probByClass !== undefined && knownClsIds.length > 0) {
       const pbc = e.probByClass;
@@ -2018,7 +2026,7 @@ export function validateSandbox(
         if (e.classes !== undefined && !e.classes.includes(cid)) return false;
         const w = Object.hasOwn(pbc, cid) ? pbc[cid]! : e.prob;
         if (w > P_MIN) return true;
-        // единственный открытый выход класса (явный ноль из открытых исключён — поэтому и сам e)
+        // the class's only open exit (an explicit zero is excluded from the open ones — hence e itself)
         const open = out.filter((x) => (x.classes === undefined || x.classes.includes(cid)) && !zeroForClass(x, cid));
         return open.length === 1 && open[0] === e;
       });
@@ -2030,17 +2038,17 @@ export function validateSandbox(
       return open.length === 1 && open[0] === e;
     });
   };
-  // достижимость: каждая станция от источника; SINK из каждой станции
+  // reachability: every station from the source; SINK from every station
   const adj = new Map<string, string[]>();
   for (const st of net.stations) {
     adj.set(
       st.id,
       st.out.filter((e) => passable(st.out, e) && (e.to === SANDBOX_SINK || ids.has(e.to))).map((e) => e.to),
     );
-    // П3а: эскалация агента — ветка маршрута на шаг людей (ребро появляется при развёртке)
+    // Agent escalation is a route branch to a human step (the edge appears on expansion)
     const a = st.agent;
     if (a?.escalateTo !== undefined && (a.escalateShare ?? 0) > 0 && ids.has(a.escalateTo)) adj.get(st.id)!.push(a.escalateTo);
-    // П3б: эскалация агента пула — ветка с каждого шага, где работает агент
+    // Pool-agent escalation: a branch from every step where the agent works
     if (st.staffedBy === 'pool') {
       for (const r of net.resources ?? []) {
         const to = poolAgentCore(r)?.escalateTo;
@@ -2048,21 +2056,21 @@ export function validateSandbox(
       }
     }
   }
-  /* Ф53: дорога — тоже полноправный узел графа достижимости. Без этой строки
-     станция, отдающая поток в дорогу, объявлялась бы «из станции недостижим
-     SINK»: путь до стока идёт ЧЕРЕЗ дорогу, а её в графе не было. Дефект нашёлся
-     собственным замком «честная сеть — ошибок нет» и был бы ложной ошибкой на
-     КАЖДОЙ корректной сети с плечом доставки. */
+  /* A transit is a full node of the reachability graph too. Without this block
+     a station feeding a transit would be reported as "SINK is unreachable from
+     the station": the path to the sink goes THROUGH the transit, which was not
+     in the graph. That would be a false error on EVERY valid network with a
+     delivery leg (caught by the regression test "a valid network has no errors"). */
   for (const tr of transits) {
     adj.set(
       tr.id,
       tr.out.filter((e) => passable(tr.out, e) && (e.to === SANDBOX_SINK || ids.has(e.to))).map((e) => e.to),
     );
   }
-  // Ф27: барьеры — полноправные узлы графа достижимости. Без них ветви считались
-  // бы недостижимыми от источника (путь идёт через расщепитель), а из ветвей —
-  // недостижимым SINK (выход идёт через барьер): две ложные ошибки на КАЖДОЙ
-  // корректной сборке.
+  // Forks and joins are full nodes of the reachability graph. Without them branches
+  // would count as unreachable from the source (the path goes through the fork), and
+  // SINK as unreachable from the branches (the exit goes through the join): two false
+  // errors on EVERY valid parallel block.
   for (const f of forks) adj.set(f.id, [...f.branches]);
   for (const j of joins) {
     adj.set(j.id, j.out.filter((e) => passable(j.out, e) && (e.to === SANDBOX_SINK || ids.has(e.to))).map((e) => e.to));
@@ -2083,7 +2091,7 @@ export function validateSandbox(
       if (!fromSrc.has(st.id)) err('станция недостижима от источника', st.id);
     }
   }
-  // SINK из каждой: обратный обход от SINK по транспонированному графу
+  // SINK from every station: a reverse traversal from SINK over the transposed graph
   const canReachSink = new Set<string>();
   {
     const rev = new Map<string, string[]>();
@@ -2110,7 +2118,7 @@ export function validateSandbox(
     if (!canReachSink.has(st.id)) err('из станции недостижим SINK', st.id);
   }
 
-  // предупреждение (не блокирует): конечный inputCap — оверлей не моделирует потери
+  // warning (non-blocking): a finite inputCap — the overlay does not model losses
   for (const st of net.stations) {
     if (st.inputCap !== undefined && Number.isInteger(st.inputCap) && st.inputCap >= 0) {
       issues.push({
@@ -2121,44 +2129,44 @@ export function validateSandbox(
     }
   }
 
-  // бюджет событий (аудит-1): тяжёлый прогон фризит вкладку → error, прогон блокируется
+  // event budget: a heavy run freezes the tab → error, the run is blocked
   if (run !== undefined && issues.filter((i) => i.severity === 'error').length === 0) {
     try {
       const budget = run.eventBudget ?? SANDBOX_EVENT_BUDGET;
-      const n = estimateEventCount(net, run.horizon, run.replications, { throughTransits: true }); // U3-П12 (Б-864)
+      const n = estimateEventCount(net, run.horizon, run.replications, { throughTransits: true });
       if (n > budget) {
         err(`сеть слишком тяжёлая для прогона: ~${Math.round(n)} событий (бюджет ${budget}); снизь λ/horizon/репликации`);
       }
     } catch {
-      /* вырожденная visitRatios — рёберные ошибки уже пойманы выше */
+      /* degenerate visitRatios — the edge errors are already caught above */
     }
   }
 
-  // предупреждения (не блокируют): аналитическая ρ ≥ 0.95
+  // warnings (non-blocking): analytic ρ ≥ 0.95
   if (issues.filter((i) => i.severity === 'error').length === 0) {
     try {
-      // П3а: загрузка шага с агентом — по развёрнутой сети (время ÷ скорость, петля переделки, ветка эскалации)
+      // Load of a step with an agent is computed on the expanded network (time ÷ speed, rework loop, escalation branch)
       const an = expandAgents(net);
       const lam = effectiveLambda(an);
       for (const st of an.stations) {
         /**
-         * Ф50-Б3: у пулевой станции своих приборов нет, и `servers` не действует —
-         * делить на него значило бы пугать алармом по числу, которого в модели
-         * не существует. Загрузка ОБЩЕГО пула считается ниже, одним числом.
+         * A pool station has no servers of its own and `servers` has no effect —
+         * dividing by it would raise an alarm about a number that does not exist
+         * in the model. The load of the SHARED pool is computed below, as one number.
          */
         if (st.staffedBy === 'pool') continue;
         /**
-         * 🔴 Ф50-Б6 (HIGH второго ревью): порог считался по τ СТАНЦИИ, а при
-         * классах станция обслуживает смесь. На сцене {0.25 @ τ=0.2} + {0.75 @ τ=2}
-         * настоящая работа 1.55 против 1 у станции: DES стоял намертво (ρ=1.000),
-         * а предупреждения не было ВООБЩЕ — проверка смотрела мимо физики.
+         * 🔴 The threshold used to be computed from the STATION's τ, while with
+         * classes the station serves a mix. For {0.25 @ τ=0.2} + {0.75 @ τ=2}
+         * the real work is 1.55 against the station's 1: the DES was jammed (ρ=1.000)
+         * with NO warning at all — the check was looking past the physics.
          */
         /**
-         * Ф50-Б7: у станции со СМЕНАМИ загрузок две — при полной смене (её и
-         * берёт оверлей) и по средней мощности за период. Раньше называлась
-         * только первая, то есть заниженная: замер фазы — ρ=0.40 при фактических
-         * 0.84. Текст вынесен в `stationLoadWarning`, чтобы замок стоял на
-         * ВИДИМОЙ строке, а не на факте «предупреждение появилось».
+         * A station with SHIFTS has two loads — at full shift (the one the overlay
+         * uses) and by mean capacity over the period. Reporting only the first one
+         * understates it: measured ρ=0.40 against an actual 0.84. The text lives in
+         * `stationLoadWarning` so that the regression test pins the VISIBLE line
+         * rather than the mere fact that "a warning appeared".
          */
         const warnText = stationLoadWarning(an, st, lam[st.id] ?? 0);
         if (warnText !== null) {
@@ -2166,10 +2174,10 @@ export function validateSandbox(
         }
       }
       /**
-       * Ф50-Б3: загрузка ПУЛА — единственная осмысленная «ρ», когда людей делят.
-       * Спрос считается в человеко-часах (время работы делится на квалификацию),
-       * мощность — в людях с поправкой на смены. Это ОЦЕНКА: кто именно возьмёт
-       * заявку, знает только замер, поэтому берётся средняя скорость умеющих.
+       * POOL load — the only meaningful "ρ" when people are shared.
+       * Demand is counted in person-hours (work time divided by skill speed),
+       * capacity in people adjusted for shifts. This is an ESTIMATE: who exactly
+       * takes a request is known only from a run, so the mean speed of those able is used.
        */
       const people = net.resources ?? [];
       if (usesResourcePool(net) && people.length > 0) {
@@ -2193,14 +2201,14 @@ export function validateSandbox(
         }
       }
     } catch {
-      /* вырожденная система (p=1-петля) — рёберные ошибки уже пойманы выше */
+      /* degenerate system (a p=1 loop) — the edge errors are already caught above */
     }
   }
 
-  // потолок ряда наблюдения ядра: раньше модель проходила проверку и падала только после ▶
-  // («Ошибка прогона: telemetry… потолок 500000», замер 30.09 на 202 узлах с пулом) — тихо до
-  // запуска, а совет «увеличь bucket» в интерфейсе невыполним. Теперь — сразу и с причиной
-  // Фаза 8: партия и место — проверка правила до прогона (как в движке) и «верь DES»
+  // Core observation-series budget: a model used to pass validation and fail only after Run
+  // (a telemetry budget error of 500000, measured on 202 nodes with a pool) — silent before
+  // the launch, and the "increase bucket" advice cannot be followed in the UI. Now it is reported at once, with a reason.
+  // Batch and space: the rule is checked before the run (as in the engine), with a "trust the DES" warning
   for (const tr of net.transits ?? []) {
     const b = tr.batch;
     if (b !== undefined) {
@@ -2213,7 +2221,7 @@ export function validateSandbox(
     if (b?.size !== undefined && tr.capacity !== undefined && b.size > tr.capacity && b.timeout === undefined && b.period === undefined) {
       err(`партия: N = ${b.size} больше вместимости ${tr.capacity}, а таймаута и рейса нет — место встанет навсегда`, tr.id);
     }
-    // ревью Ф8 (LOW): первый рейс позже конца прогона — всё молча осталось бы ждать рейса
+    // the first trip is later than the end of the run — everything would silently keep waiting for the trip
     const firstTrip = b?.period === undefined ? undefined : (b.offset ?? b.period);
     if (run !== undefined && firstTrip !== undefined && firstTrip > run.horizon) {
       issues.push({ severity: 'warn', where: tr.id, text: `партия: первый рейс в ${firstTrip} — позже конца прогона ${run.horizon}; все единицы останутся ждать рейса` });
@@ -2227,7 +2235,7 @@ export function validateSandbox(
     }
   }
 
-  // Фаза 6: внешний участник в среднем дольше договорного срока — находка, не тишина
+  // An external party that is on average slower than the contractual lead time is a finding, not silence
   for (const tr of net.transits ?? []) {
     const c = tr.external?.contractTime;
     if (c !== undefined && tr.meanTime > c) {
@@ -2239,8 +2247,8 @@ export function validateSandbox(
     }
   }
 
-  // Ф5а: полный ряд не влезает — прогон урезает разрезы сам и называет что (предупреждение);
-  // отказ — только когда не влезает даже минимальный ряд
+  // The full series does not fit: the run cuts the breakdowns itself and names what was cut (a warning);
+  // an error only when even the minimal series does not fit
   const tel = sandboxTelemetryPlan(net);
   if ('error' in tel) err(tel.error);
   else if (tel.cut.length > 0) {
@@ -2257,25 +2265,25 @@ export function validateSandbox(
 /* ───────────────────────── Visit ratios ───────────────────────── */
 
 /**
- * Эффективные коэффициенты посещений: v_j = e_j + Σ_i v_i·p_ij,
- * e — единичный вход от источника. Петли rework допустимы.
- * Решение (I − Pᵀ)·v = e маленьким Гауссом с частичным выбором ведущего.
+ * Effective visit ratios: v_j = e_j + Σ_i v_i·p_ij,
+ * where e is the unit inflow from the source. Rework loops are allowed.
+ * Solves (I − Pᵀ)·v = e with a small Gaussian elimination with partial pivoting.
  */
 /**
- * Ф54-cls: есть ли в сети хоть одно ребро, закрытое по классу заявки.
+ * Whether the net has at least one edge closed to some job class.
  *
- * Предикат ОДИН на всех, кто обязан отказаться: уравнения потока (`analyticOverlay`),
- * эталон по классам (`classFrameRefusal`), рычаги чувствительности. Три копии
- * условия разъехались бы — одну забыли бы, и ровно там инструмент начал бы
- * считать по неверным λ, не сказав ни слова.
+ * ONE predicate for everyone who must refuse: the flow equations (`analyticOverlay`),
+ * the per-class reference (`classFrameRefusal`), the sensitivity levers. Three copies
+ * of the condition would drift apart — one would be forgotten, and exactly there the
+ * tool would start computing with wrong λ without saying a word.
  */
 /**
- * Ф54-cls — узлы конструктора, куда РЕАЛЬНО доходят заявки класса.
+ * Builder nodes that jobs of the class ACTUALLY reach.
  *
- * Экранный близнец `reachableFor` из движка: обход от входа источника по
- * рёбрам, доступным этому классу, с раскрытием расщепителей. Один и тот же
- * расчёт в двух местах — цена того, что конструктор обязан назвать ошибку до
- * кнопки, а движок не имеет права пустить в прогон сеть с тупиком по типу.
+ * The UI-side twin of the engine's `reachableFor`: a traversal from the source entry
+ * over the edges open to this class, expanding forks. The same computation lives in
+ * two places — the price of the builder having to name the error before the run
+ * button, while the engine must never let a net with a per-class dead end into a run.
  */
 export function reachableForClass(net: SandboxNet, cid: string): Set<string> {
   const outOf = new Map<string, SandboxEdge[]>([
@@ -2297,7 +2305,7 @@ export function reachableForClass(net: SandboxNet, cid: string): Set<string> {
     }
     for (const e of outOf.get(id) ?? []) {
       if (e.classes !== undefined && !e.classes.includes(cid)) continue;
-      if (zeroForClass(e, cid)) continue; // У5: явный ноль своей доли закрывает ребро классу
+      if (zeroForClass(e, cid)) continue; // an explicit zero share for the class closes the edge to that class
       queue.push(e.to);
     }
   }
@@ -2305,31 +2313,30 @@ export function reachableForClass(net: SandboxNet, cid: string): Set<string> {
 }
 
 /**
- * Ф54-cls — почему класс не обслужился на узле НИ РАЗУ.
+ * Why a class was NEVER served at a node.
  *
- * 🔴 Найдено независимым ревью (MEDIUM): экран объяснял ноль обслуженных одной
- * причиной — «до них не доходит мощность» — и отправлял человека чинить
- * приоритеты и приборы. При маршруте по классу причина другая и она РЕШЕНИЕ
- * САМОГО ЧЕЛОВЕКА: заявки этого типа сюда не ходят. Разные болезни с одинаковым
- * нулём в колонке.
+ * The UI used to explain zero served jobs with a single reason — "capacity does not
+ * reach them" — and sent the user off to fix priorities and servers. With per-class
+ * routing the reason is different, and it is the USER'S OWN DECISION: jobs of this
+ * type do not go here. Different diseases behind the same zero in the column.
  */
 export function zeroServedReason(net: SandboxNet, stationId: string, classId: string): 'no-route' | 'starved' {
   return reachableForClass(net, classId).has(stationId) ? 'starved' : 'no-route';
 }
 
-/** Ф54-cls + У5: маршрут зависит от класса — список «кому открыто» или своя доля класса. */
+/** The route depends on the class: an "open to" list or a per-class share. */
 const classRouted = (e: SandboxEdge): boolean => e.classes !== undefined || e.probByClass !== undefined;
-/** У5: ребро закрыто классу явным нулём своей доли. */
+/** The edge is closed to the class by an explicit zero in its own share. */
 const zeroForClass = (e: SandboxEdge, cid: string): boolean => (
   e.probByClass !== undefined && Object.hasOwn(e.probByClass, cid) && e.probByClass[cid] === 0
 );
-/** У9: есть ли последствия меток пути (доля зависит от истории заявки — аналитика не знает). */
+/** Whether any edge has path-tag consequences (the share depends on the job's history — the analytics cannot know it). */
 export function hasTagRoutes(net: SandboxNet): boolean {
   const t = (e: SandboxEdge): boolean => e.probByTag !== undefined;
   return net.stations.some((s) => s.out.some(t)) || (net.transits ?? []).some((x) => x.out.some(t)) || (net.joins ?? []).some((j) => j.out.some(t));
 }
 const TAG_ROUTES_MSG = 'В сети есть последствия пропуска шага (доля ребра зависит от пути заявки): уравнения потока считают постоянные доли `prob` и не помнят, где заявка была. Судить по замеру DES.';
-/** У8: есть ли рёбра с окнами времени (аналитика их не знает — отказывает). */
+/** Whether any edge has time windows (the analytics does not know them and refuses). */
 export function hasTimeRoutes(net: SandboxNet): boolean {
   const t = (e: SandboxEdge): boolean => e.when !== undefined;
   return net.stations.some((s) => s.out.some(t)) || (net.transits ?? []).some((x) => x.out.some(t)) || (net.joins ?? []).some((j) => j.out.some(t));
@@ -2342,9 +2349,9 @@ export function hasClassRoutes(net: SandboxNet): boolean {
 }
 
 /**
- * U3-П12 (Б-864): `throughTransits` — дороги (транзиты) тоже узлы системы: поток через дорогу доходит до шагов ЗА ней
- * (без этого их визиты нулевые, и бюджет событий занижен). В выходе — и визиты дорог (по их id). Без опции — как было
- * (только шаги; этим пользуются ρ / петли — их числа не меняются).
+ * `throughTransits` — roads (transits) are nodes of the system too: flow through a road reaches the steps BEHIND it
+ * (without this their visits are zero and the event budget is underestimated). The output then also holds road visits
+ * (by road id). Without the option the behaviour is the old one (steps only; ρ / loops rely on it — their numbers do not change).
  */
 export function visitRatios(net: SandboxNet, opts: { throughTransits?: boolean } = {}): Record<string, number> {
   const nodes: ReadonlyArray<{ id: string; out: readonly SandboxEdge[] }> = opts.throughTransits === true ? [...net.stations, ...(net.transits ?? [])] : net.stations;
@@ -2360,8 +2367,8 @@ export function visitRatios(net: SandboxNet, opts: { throughTransits?: boolean }
     const i = idx.get(st.id)!;
     for (const e of st.out) {
       const j = idx.get(e.to);
-      // Ф29: у САМО-ПЕТЛИ с политикой повторов часть потока уходит в DLQ — берём p_eff;
-      // на прямом ребре prob — вероятность маршрутизации, коррекция там врёт (ревью-2)
+      // On a SELF-LOOP with a retry policy part of the flow leaves to the DLQ — use p_eff;
+      // on a forward edge prob is a routing probability and the correction would be wrong
       const isSelfLoop = e.to === st.id;
       if (j !== undefined) {
         A[j]![i]! -= e.retry && isSelfLoop ? effectiveRetryProb(e.prob, e.retry.maxAttempts) : e.prob;
@@ -2373,7 +2380,7 @@ export function visitRatios(net: SandboxNet, opts: { throughTransits?: boolean }
   if (r === undefined) throw new Error('visitRatios: вход источника не найден среди станций');
   b[r] = 1;
 
-  // Гаусс с частичным выбором ведущего
+  // Gaussian elimination with partial pivoting
   for (let col = 0; col < n; col++) {
     let piv = col;
     for (let row = col + 1; row < n; row++) {
@@ -2400,8 +2407,8 @@ export function visitRatios(net: SandboxNet, opts: { throughTransits?: boolean }
     x[row] = s / A[row]![row]!;
   }
 
-  // Object.create(null) — глубинная защита (взлом-аудит-5): id '__proto__' на
-  // plain-объекте подменял бы прототип вместо записи числа (NaN без ошибки)
+  // Object.create(null) is defence in depth: an id '__proto__' on a plain object
+  // would replace the prototype instead of storing a number (NaN without an error)
   const out: Record<string, number> = Object.create(null) as Record<string, number>;
   ids.forEach((id, i) => {
     out[id] = x[i]!;
@@ -2409,7 +2416,7 @@ export function visitRatios(net: SandboxNet, opts: { throughTransits?: boolean }
   return out;
 }
 
-/** Эффективная интенсивность входа на станцию: λ·v_i. */
+/** Effective arrival rate at a station: λ·v_i. */
 export function effectiveLambda(net: SandboxNet): Record<string, number> {
   const v = visitRatios(net);
   const out: Record<string, number> = Object.create(null) as Record<string, number>;
@@ -2417,77 +2424,78 @@ export function effectiveLambda(net: SandboxNet): Record<string, number> {
   return out;
 }
 
-/* ───────────────────────── Аналитический оверлей ───────────────────────── */
+/* ───────────────────────── Analytic overlay ───────────────────────── */
 
 export interface OverlayStation {
-  /** эффективная λ на узле */
+  /** effective λ at the node */
   lambda: number;
   rho: number;
-  /** SCV входного потока (после декомпозиции, со сплит-коррекцией Уитта) */
+  /** SCV of the arrival flow (after decomposition, with Whitt's splitting correction) */
   ca2: number;
-  /** SCV потока уходов (Whitt): Cd² = 1 + (1−ρ²)(Ca²−1) + (ρ²/√c)(Cs²−1) */
+  /** SCV of the departure flow (Whitt): Cd² = 1 + (1−ρ²)(Ca²−1) + (ρ²/√c)(Cs²−1) */
   cd2: number;
-  /** Wq по Кингману—Sakasegawa (kingmanWqMultiServer, как predict/estimate); ρ≥1 → Infinity */
+  /** Wq by Kingman–Sakasegawa (kingmanWqMultiServer, same as predict/estimate); ρ≥1 → Infinity */
   wq: number;
-  /** true — у станции конечный inputCap: оверлей не учитывает потери/блокировку (верь DES) */
+  /** true — the station has a finite inputCap: the overlay ignores losses/blocking (trust the DES) */
   capApprox: boolean;
 }
 
 export interface SandboxOverlay {
   stations: Record<string, OverlayStation>;
-  /** true — в сети петли: декомпозиция одной итерацией фиксированной точки */
+  /** true — the net has loops: decomposition by a single fixed-point iteration */
   approx: boolean;
   /**
-   * Ф27: причина, по которой аналитического эталона НЕТ (undefined — есть).
+   * The reason why there is NO analytic reference (undefined — there is one).
    *
-   * Молчать здесь нельзя. `visitRatios` решает уравнения потока по станциям и о
-   * fork/join не знает: ребро в fork указывает на узел, которого нет среди
-   * станций, поэтому ветви оказываются недостижимы и получают v = 0 — то есть
-   * ρ = 0 и Wq = 0 БЕЗ единой ошибки. Пустой оверлей рядом с замером DES
-   * читается как «аналитика говорит, что всё хорошо», и это худший вид вранья:
-   * правдоподобный.
+   * Staying silent here is not an option. `visitRatios` solves the flow equations
+   * over stations and knows nothing about fork/join: an edge into a fork points to
+   * a node that is not among the stations, so the branches come out unreachable
+   * and get v = 0 — that is ρ = 0 and Wq = 0 WITHOUT a single error. An empty
+   * overlay next to a DES measurement reads as "the analytics says all is well",
+   * and that is the worst kind of lie: a plausible one.
    *
-   * Закрытых форм для сетей с барьером в общем случае нет; вместо них есть
-   * границы `max_i W_i ≤ W_join ≤ Σ_i W_i` (см. `@ops/analytic/forkjoin`).
+   * There are no closed forms for nets with a join barrier in general; instead
+   * there are the bounds `max_i W_i ≤ W_join ≤ Σ_i W_i` (see `@ops/analytic/forkjoin`).
    */
   unavailable?: string;
   /**
-   * Ф50-Б1: в сети задано терпение, а оверлей (Кингман/Сакасегава) о нём не знает.
+   * The net defines patience, and the overlay (Kingman/Sakasegawa) knows nothing about it.
    *
-   * Молчать нельзя по той же причине, что и в fork/join, только здесь враньё
-   * ОДНОСТОРОННЕЕ и оттого правдоподобнее: формула считает, что все дожидаются,
-   * поэтому ЗАВЫШАЕТ очередь и ожидание, а при ρ≥1 выдаёт бесконечность там, где
-   * живая система просто теряет клиентов. Точный эталон для одноузловой
-   * M/M/c+M — `erlangA` в @ops/analytic; для сети закрытых форм нет, поэтому
-   * оверлей остаётся, но объявлен ВЕРХНЕЙ ГРАНИЦЕЙ, а не оценкой.
+   * Silence is ruled out for the same reason as with fork/join, only here the lie
+   * is ONE-SIDED and therefore more plausible: the formula assumes everyone waits
+   * to the end, so it OVERSTATES the queue and the wait, and at ρ≥1 it yields
+   * infinity where the real system simply loses customers. The exact reference for
+   * a single-node M/M/c+M is `erlangA` in @ops/analytic; a network has no closed
+   * forms, so the overlay stays but is declared an UPPER BOUND, not an estimate.
    */
   ignoresPatience?: boolean;
   /**
-   * Ф50-Б2: в сети есть расписание смен, а оверлей считает мощность постоянной.
+   * The net has a shift schedule, and the overlay treats capacity as constant.
    *
-   * Он берёт `servers` (штат), поэтому в часы, когда в смене меньше, он занижает
-   * загрузку и очередь; а «усреднить мощность» — это ровно та ловушка, ради
-   * которой блок и делался: средняя мощность прячет провал. Число остаётся, но
-   * объявлено ОРИЕНТИРОМ ПРИ ПОЛНОЙ СМЕНЕ.
+   * It takes `servers` (the headcount), so in the hours when fewer people are on
+   * shift it understates utilization and the queue; and "averaging the capacity"
+   * is exactly the trap shift schedules exist to expose: average capacity hides
+   * the dip. The number stays but is declared a FULL-SHIFT GUIDE VALUE.
    */
   ignoresStaffing?: boolean;
   /**
-   * Ф50-Б6: в сети есть КЛАССЫ, а оверлей считает один агрегированный поток.
+   * The net has CLASSES, and the overlay computes one aggregated flow.
    *
-   * Он прав «в среднем» — и именно поэтому опасен: рядом с таблицей классов
-   * его Wq читается как ожидание КАЖДОГО класса, тогда как перестановка
-   * приоритетов не меняет агрегат вовсе (закон сохранения), а ожидание классов
-   * меняет в разы. Тот же дефект, что был с барьером: правдоподобное число.
+   * It is right "on average" — and that is exactly why it is dangerous: next to
+   * the class table its Wq reads as the wait of EACH class, whereas reordering
+   * priorities does not change the aggregate at all (conservation law) but changes
+   * the per-class waits several-fold. The same defect as with the join barrier:
+   * a plausible number.
    */
   aggregatesClasses?: boolean;
 }
 
-/** Ф27: есть ли в сети параллельные ветки со сборкой. */
+/** Whether the net has parallel branches with a join. */
 export function hasForkJoin(net: SandboxNet): boolean {
   return (net.forks?.length ?? 0) > 0 || (net.joins?.length ?? 0) > 0;
 }
 
-/** Топологический порядок станций (Kahn); null — есть цикл. */
+/** Topological order of the stations (Kahn); null — there is a cycle. */
 function topoOrder(net: SandboxNet): string[] | null {
   const ids = net.stations.map((s) => s.id);
   const idSet = new Set(ids);
@@ -2514,11 +2522,11 @@ function topoOrder(net: SandboxNet): string[] | null {
 }
 
 /**
- * Детерминированный порядок обхода станций для декомпозиции, НЕ зависящий от
- * порядка вставки нод в массив: Kahn с выбором минимального id из готовых;
- * при цикле (нет узлов с indeg=0) — минимальный id из оставшихся (петлевая
- * компонента обходится в лексикографическом порядке). Для ациклической сети —
- * валидный топологический порядок.
+ * A deterministic station traversal order for the decomposition that does NOT
+ * depend on the insertion order of nodes in the array: Kahn picking the smallest
+ * id among the ready ones; on a cycle (no nodes with indeg=0) — the smallest id
+ * among the remaining ones (a loop component is traversed in lexicographic
+ * order). For an acyclic net this is a valid topological order.
  */
 function iterationOrder(net: SandboxNet): string[] {
   const ids = [...net.stations.map((s) => s.id)].sort();
@@ -2540,7 +2548,7 @@ function iterationOrder(net: SandboxNet): string[] {
     let cur = ready.shift();
     while (cur !== undefined && !remaining.has(cur)) cur = ready.shift();
     if (cur === undefined) {
-      // цикл: берём минимальный id из оставшихся
+      // cycle: take the smallest id among the remaining ones
       cur = [...remaining].sort()[0]!;
     }
     remaining.delete(cur);
@@ -2556,12 +2564,13 @@ function iterationOrder(net: SandboxNet): string[] {
 }
 
 /**
- * Плашка «📐 Оверлей знает НЕ ВСЁ про эту сеть» — СПИСКОМ, а не версткой.
+ * The "📐 the overlay does NOT know everything about this net" banner — as a
+ * LIST, not as markup.
  *
- * 🔴 Ф50-Б6 (HIGH второго ревью): пока текст жил прямо в JSX, поле
- * `aggregatesClasses` не читалось НИГДЕ, а тест на него был декоративен —
- * проверял, что флаг выставляется, но не что человек его видит. Здесь текст
- * стал величиной, и замок ловит именно ВИДИМУЮ строку.
+ * While the text lived right in the JSX, the `aggregatesClasses` field was not
+ * read ANYWHERE, and its test was decorative — it checked that the flag gets set,
+ * not that the user sees it. Here the text became a value, and the regression
+ * test catches the VISIBLE string.
  */
 export function overlayCaveats(ov: SandboxOverlay): string[] {
   const out: string[] = [];
@@ -2591,22 +2600,24 @@ export function overlayCaveats(ov: SandboxOverlay): string[] {
 }
 
 /**
- * 🔴 Ф50-Б6 (HIGH второго ревью): при классах станция обслуживает СМЕСЬ.
+ * With classes a station serves a MIXTURE.
  *
- * Оверлей брал τ станции и игнорировал собственное время классов. Замер лжи:
- * классы {доля 0.25, τ=0.2} и {доля 0.75, τ=2} при λ=0.8 дают реальную работу
- * 0.25·0.2 + 0.75·2 = 1.55, то есть ρ=1.24 — система СТОИТ (DES: ρ=1.000,
- * Wq=2984.8). Экран показывал ρ=0.80 и Wq=4.00, и валидатор молчал.
+ * The overlay used to take the station's τ and ignore the classes' own service
+ * time. Measured size of the lie: classes {share 0.25, τ=0.2} and {share 0.75, τ=2}
+ * at λ=0.8 give real work 0.25·0.2 + 0.75·2 = 1.55, i.e. ρ=1.24 — the system is
+ * STUCK (DES: ρ=1.000, Wq=2984.8). The screen showed ρ=0.80 and Wq=4.00, and the
+ * validator stayed silent.
  *
- * Правило соответствия движку (`toNetworkCfg`): класс со СВОИМ временем несёт
- * его на ВСЕ станции маршрута, класс без своего — обслуживается временем той
- * станции, где стоит. Смесь считается по моментам, а не по средним:
+ * Rule of correspondence with the engine (`toNetworkCfg`): a class with its OWN
+ * time carries it to ALL stations of the route; a class without one is served
+ * with the time of the station it is at. The mixture is computed from moments,
+ * not from means:
  *
- *     τ_см = Σ p_k·τ_k,   E[S²]_см = Σ p_k·τ_k²(cv_k²+1),   cv²_см = E[S²]/τ² − 1
+ *     τ_mix = Σ p_k·τ_k,   E[S²]_mix = Σ p_k·τ_k²(cv_k²+1),   cv²_mix = E[S²]/τ² − 1
  *
- * Складывать cv напрямую было бы неверно: разброс живёт во ВТОРОМ моменте, и
- * смесь двух почти-детерминированных классов с разными τ сама по себе даёт
- * большой cv (это и есть бимодальность, которую формула обязана увидеть).
+ * Adding the cv values directly would be wrong: the spread lives in the SECOND
+ * moment, and a mixture of two near-deterministic classes with different τ by
+ * itself yields a large cv (that is the bimodality the formula must see).
  */
 export function classMixtureAt(
   net: SandboxNet,
@@ -2621,7 +2632,7 @@ export function classMixtureAt(
   let m2 = 0;
   for (const c of cls) {
     const p = c.share / total;
-    // ровно тот же признак, что в toNetworkCfg: есть ли у класса своё время
+    // exactly the same criterion as in toNetworkCfg: whether the class has its own time
     const own = c.serviceMean !== undefined || c.serviceCv !== undefined;
     const mean = own ? (c.serviceMean ?? entry?.serviceMean ?? 1) : st.serviceMean;
     const cv = own ? (c.serviceCv ?? entry?.serviceCv ?? 1) : st.serviceCv;
@@ -2633,8 +2644,8 @@ export function classMixtureAt(
 }
 
 /**
- * U3-П13 (Б-720): cv времени каждого человека пула на шаге — свой (`skillCv`, если движок его возьмёт: навык есть,
- * форма не по квантилям) или cv шага. undefined — ни у кого своего нет (аналитика прежняя бит-в-бит).
+ * The service-time cv of each pool person at the step — their own (`skillCv`, when the engine would use it: the skill
+ * exists and the shape is not quantile-based) or the step's cv. undefined — nobody has their own (analytics unchanged bit for bit).
  */
 export function poolPersonCvs(net: SandboxNet, st: SandboxStation, mine?: readonly SandboxResource[]): number[] | undefined {
   if (st.staffedBy !== 'pool' || st.shape === 'quantiles') return undefined;
@@ -2644,25 +2655,25 @@ export function poolPersonCvs(net: SandboxNet, st: SandboxStation, mine?: readon
 }
 
 export function analyticOverlay(net: SandboxNet): SandboxOverlay {
-  // В8 (ревью 9d7ca8a): скрытые шаги согласования — станции, формула их видит.
-  // В7 (ревью c45d6e4, H1): планёрку НЕ разворачиваем — `visitRatios` не умеет дороги и терял бы её долю потока
-  // у следующих шагов (ρ 0.45 вместо 0.9); ожидание планёрки формула не знает — это сказано в проверке до прогона
+  // Hidden approval steps are stations, so the formula sees them.
+  // The meeting is NOT expanded — `visitRatios` cannot handle roads and would lose the meeting's share of flow
+  // at the following steps (ρ 0.45 instead of 0.9); the formula does not know the meeting wait — the pre-run check says so
   net = expandApprovals(net);
   /**
-   * Ф50-Б3: люди, поделённые между станциями. Кингман считает `servers`
-   * приборами станции — при общем пуле это ЛОЖЬ в обе стороны: он не знает ни
-   * что человек уходит помогать соседям, ни что соседи приходят помогать сюда.
-   * Закрытой формы для skill-based маршрутизации нет; вместо числа — рамка
-   * (`poolFrame`), которую панель показывает отдельным блоком.
+   * People shared between stations. Kingman treats `servers` as the station's
+   * own servers — with a shared pool that is FALSE in both directions: it knows
+   * neither that a person leaves to help the neighbours nor that the neighbours
+   * come here to help. There is no closed form for skill-based routing; instead
+   * of a number there is a frame (`poolFrame`) that the panel shows as a separate block.
    */
   /**
-   * Ф50-Б5: сеть с правилами УПРАВЛЯЕТСЯ во времени — её мощность и поток
-   * зависят от собственного состояния. Закрытых форм для таких систем нет
-   * вовсе, а Кингман считал бы стационарный режим, которого здесь не
-   * существует: он не знает ни про удержание запуска, ни про то, что часть
-   * заявок ждёт ВНЕ системы.
+   * A net with rules is CONTROLLED over time — its capacity and flow depend on
+   * its own state. There are no closed forms for such systems at all, and
+   * Kingman would compute a steady state that does not exist here: it knows
+   * neither about holding back the release nor that part of the jobs wait
+   * OUTSIDE the system.
    */
-  // У5 (ревью MED-1): у класса свой профиль — Кингман знает одну постоянную λ; число было бы ложным эталоном
+  // A class has its own profile — Kingman knows one constant λ; the number would be a false reference
   if (hasClassProfile(net)) {
     return { stations: {}, approx: false, unavailable: 'у класса свой профиль λ(t): вход нестационарный и несколько потоков, а формула выведена для одной постоянной λ. Судить по замеру DES.' };
   }
@@ -2677,12 +2688,12 @@ export function analyticOverlay(net: SandboxNet): SandboxOverlay {
     };
   }
   /**
-   * 🔴 Ревью Б4 (HIGH): Кингман описывает FCFS — «один прибор, одна заявка,
-   * остальные ждут». При многозадачности это ДРУГАЯ дисциплина (processor
-   * sharing): никто не ждёт в очереди, зато каждое дело идёт медленнее. Замер
-   * ревьюера: при пяти делах в руках формула давала Wq ≈ 2.3 там, где замер
-   * даёт ≈ 0 — и молчала об этом. Точный якорь для PS есть (`mg1ps`), но он
-   * описывает предел k → ∞ без штрафа, то есть НЕ ту систему, что задал человек.
+   * Kingman describes FCFS — "one server, one job, the rest wait". Multitasking
+   * is a DIFFERENT discipline (processor sharing): nobody waits in a queue, but
+   * every job progresses more slowly. Measured: with five jobs in hand the
+   * formula gave Wq ≈ 2.3 where the measurement gives ≈ 0 — and said nothing
+   * about it. An exact anchor for PS exists (`mg1ps`), but it describes the limit
+   * k → ∞ with no penalty, i.e. NOT the system the user specified.
    */
   if ((net.resources ?? []).some((r) => (r.concurrency ?? 1) > 1)) {
     return {
@@ -2715,18 +2726,18 @@ export function analyticOverlay(net: SandboxNet): SandboxOverlay {
     };
   }
   /**
-   * 🔴 Ф54-cls (HIGH, найдено независимым ревью): уравнения потока
-   * (`visitRatios` → `effectiveLambda`) знают только `prob` и не знают, что
-   * ребро закрыто по классу. При маршруте по типу заявки они делят поток
-   * поровну там, где он не делится вовсе.
+   * The flow equations (`visitRatios` → `effectiveLambda`) know only `prob` and
+   * do not know that an edge is closed to a class. With routing by job type they
+   * split the flow evenly where it does not split at all.
    *
-   * Замер ревьюера: сеть, где срочные (25 %) идут в FAST, обычные (75 %) — в
-   * SLOW. Уравнения дают λ 0.8 и 0.8 при истинных 0.4 и 1.2; оверлей печатает
-   * `SLOW ρ=0.800 Wq=4.000`, а замер DES даёт `ρ=1.000, Lq=6289` — система
-   * стоит, на экране «запас есть», предупреждение о загрузке молчит.
+   * Measured: a net where urgent jobs (25 %) go to FAST and regular ones (75 %)
+   * to SLOW. The equations give λ 0.8 and 0.8 against the true 0.4 and 1.2; the
+   * overlay prints `SLOW ρ=0.800 Wq=4.000`, while the DES measures
+   * `ρ=1.000, Lq=6289` — the system is stuck, the screen says "there is slack",
+   * and the utilization warning is silent.
    *
-   * Считать честно — значит решать уравнения потока ПО КЛАССАМ. Их в модели
-   * нет, поэтому вместо неверного числа — отказ с причиной.
+   * Computing honestly means solving the flow equations PER CLASS. The model
+   * does not have them, so instead of a wrong number — a refusal with a reason.
    */
   if (hasTimeRoutes(net)) return { stations: {}, approx: false, unavailable: TIME_ROUTES_MSG };
   if (hasTagRoutes(net)) return { stations: {}, approx: false, unavailable: TAG_ROUTES_MSG };
@@ -2746,21 +2757,21 @@ export function analyticOverlay(net: SandboxNet): SandboxOverlay {
   const byId = new Map(net.stations.map((s) => [s.id, s] as const));
   const cv02 = net.source.cv * net.source.cv;
 
-  // Ф50-Б6: при классах обслуживание станции — СМЕСЬ (см. classMixtureAt).
-  // Считается один раз на станцию: величина от прогона не зависит.
+  // With classes the station's service is a MIXTURE (see classMixtureAt).
+  // Computed once per station: the value does not depend on the run.
   const mixes = new Map<string, { mean: number; cv: number } | null>(
     net.stations.map((s) => [s.id, classMixtureAt(net, s)] as const),
   );
   const svcMean = (st: SandboxStation): number => mixes.get(st.id)?.mean ?? st.serviceMean;
-  // U3-П13 (Б-720): у людей пула свой разброс (`skillCv`) — формула берёт ЕГО, а не cv шага (DES берёт его же)
+  // Pool people have their own spread (`skillCv`) — the formula uses IT rather than the step's cv (so does the DES)
   const effCv = new Map<string, number>();
   const svcCv = (st: SandboxStation): number => effCv.get(st.id) ?? mixes.get(st.id)?.cv ?? st.serviceCv;
 
   /**
-   * Ф50-Б3: у станции с ВЫДЕЛЕННЫМИ людьми мощность — это её люди, а не поле
-   * `servers` (оно при пуле не действует), а их квалификация делит время
-   * обслуживания. Разные скорости внутри одной станции закрытой формы не имеют:
-   * Кингман знает один прибор одной скорости — тогда честнее отказаться.
+   * For a station with DEDICATED people the capacity is its people, not the
+   * `servers` field (which has no effect with a pool), and their skill level
+   * divides the service time. Different speeds inside one station have no closed
+   * form: Kingman knows a single server of a single speed — so it is more honest to refuse.
    */
   const effC = new Map<string, number>();
   const effMean = new Map<string, number>();
@@ -2780,7 +2791,7 @@ export function analyticOverlay(net: SandboxNet): SandboxOverlay {
       }
       effC.set(st.id, speeds.length);
       effMean.set(st.id, svcMean(st) / speeds[0]!);
-      // U3-П13 (Б-720): свой разброс людей — одинаковый у всех → он и есть cv приборов; разный — формы нет
+      // People's own spread: the same for everyone → it is the servers' cv; different → there is no closed form
       const own = poolPersonCvs(net, st, mine);
       if (own !== undefined) {
         if (own.some((c) => c !== own[0])) {
@@ -2808,16 +2819,16 @@ export function analyticOverlay(net: SandboxNet): SandboxOverlay {
     const r = Math.min(rho.get(id) ?? 0, 1);
     const cs2 = svcCv(st) * svcCv(st);
     const a = ca2.get(id) ?? cv02;
-    // Whitt linking equation с фактическим c (ρ²/√c); при c=1 ≡ (1−ρ²)·Ca² + ρ²·Cs²
-    // Ф50-Б3 (ревью, MEDIUM): `cOf`, а не сырое `servers` — у пулевой станции
-    // это поле не действует, но через cd² оно молча уезжало ВНИЗ по потоку
-    // (замер ревьюера: Wq соседа менялся на −37% от «несуществующего» числа)
+    // Whitt linking equation with the actual c (ρ²/√c); at c=1 ≡ (1−ρ²)·Ca² + ρ²·Cs²
+    // `cOf`, not the raw `servers` — on a pool station that field has no effect,
+    // yet through cd² it silently leaked DOWNSTREAM
+    // (measured: a neighbour's Wq changed by −37% because of a "non-existent" number)
     return departureScv(r, a, cs2, cOf(st));
   };
   /**
-   * ca² узла j = взвешенное по λ входов среднее SCV входящих потоков.
-   * Сплит-коррекция Уитта: ветка с вероятностью p из узла i несёт НЕ cd²(i)
-   * целиком, а 1 + p·(cd²(i)−1) (случайное прореживание сглаживает поток).
+   * ca² of node j = the λ-weighted mean of the SCVs of its incoming flows.
+   * Whitt's splitting correction: a branch with probability p out of node i
+   * carries NOT the whole cd²(i) but 1 + p·(cd²(i)−1) (random thinning smooths the flow).
    */
   const mergeCa2 = (j: string): number => {
     let wSum = 0;
@@ -2839,17 +2850,17 @@ export function analyticOverlay(net: SandboxNet): SandboxOverlay {
   };
 
   const approx = topoOrder(net) === null;
-  // детерминированный порядок: топологический для ацикла, лексикографический
-  // внутри петлевой компоненты — числа НЕ зависят от порядка вставки нод
+  // deterministic order: topological for an acyclic net, lexicographic inside
+  // a loop component — the numbers do NOT depend on node insertion order
   const order = iterationOrder(net);
   if (!approx) {
-    // ацикл: строго в топологическом порядке (входы уже посчитаны)
+    // acyclic: strictly in topological order (inputs are already computed)
     for (const id of order) {
       ca2.set(id, mergeCa2(id));
       cd2.set(id, cd2Of(id));
     }
   } else {
-    // петли: старт ca²=cv₀², одна итерация фиксированной точки
+    // loops: start with ca²=cv₀², one fixed-point iteration
     for (const id of order) {
       ca2.set(id, cv02);
       cd2.set(id, cd2Of(id));
@@ -2865,7 +2876,7 @@ export function analyticOverlay(net: SandboxNet): SandboxOverlay {
     const r = rho.get(st.id) ?? 0;
     const a2 = ca2.get(st.id) ?? cv02;
     const cs2 = svcCv(st) * svcCv(st);
-    // конвенция проекта (predict.ts / estimate.ts): многосерверный Кингман—Sakasegawa
+    // project convention (predict.ts / estimate.ts): multi-server Kingman–Sakasegawa
     const wq = r >= 1
       ? Number.POSITIVE_INFINITY
       : kingmanWqMultiServer(r, a2, cs2, meanOfSt(st), cOf(st));
@@ -2881,13 +2892,13 @@ export function analyticOverlay(net: SandboxNet): SandboxOverlay {
   return {
     stations,
     approx,
-    // объявляем СЕБЯ верхней границей: формула считает, что дожидаются все
-    ...(hasAnyPatience(net) ? { ignoresPatience: true } : {}), // U2-П9: и своё терпение шага
+    // declare OURSELVES an upper bound: the formula assumes everyone waits to the end
+    ...(hasAnyPatience(net) ? { ignoresPatience: true } : {}), // the step's own patience counts too
     /**
-     * 🔴 Ревью-Б3 (HIGH): флаг смотрел только на расписания СТАНЦИЙ. При пуле
-     * смены принадлежат ЧЕЛОВЕКУ, а `effC` считает всех доступными круглосуточно —
-     * замер ревьюера: оверлей показывал ρ=0.40 там, где средняя мощность 0.83
-     * человека даёт ρ≈0.96 (занижение в 2.4 раза), и молчал об этом.
+     * The flag used to look only at STATION schedules. With a pool the shifts
+     * belong to the PERSON, while `effC` counts everyone as available around the
+     * clock — measured: the overlay showed ρ=0.40 where the average capacity of
+     * 0.83 person gives ρ≈0.96 (understated 2.4×), and said nothing about it.
      */
     ...(net.stations.some((st) => st.staffing !== undefined)
       || (net.resources ?? []).some((r) => r.staffing !== undefined)
@@ -2898,62 +2909,63 @@ export function analyticOverlay(net: SandboxNet): SandboxOverlay {
 }
 
 /**
- * Ф50-Б6 — эталон по КЛАССАМ и проверка закона сохранения.
+ * The per-CLASS reference and the conservation-law check.
  *
- * Возвращает null, когда классов нет. Иначе — ожидания по Кобхэму и невязку
- * закона Клейнрока, посчитанную по ОСТАТОЧНОЙ РАБОТЕ (а не подстановкой
- * формулы в себя), чтобы её можно было сверять с замером.
+ * `classFrame` returns null when there are no classes. Otherwise — the Cobham
+ * waits and the residual of Kleinrock's law computed from the RESIDUAL WORK (not
+ * by substituting the formula into itself), so that it can be checked against a measurement.
  */
 export type ClassFrame =
   | { cobham: PriorityResult; conservation: ConservationResult; unavailable?: undefined }
   | { cobham?: undefined; conservation?: undefined; unavailable: string };
 
 /**
- * 🔴 Ф50-Б6 (BLOCKER второго ревью): почему отказ — ОТДЕЛЬНАЯ величина, а не null.
+ * Why a refusal is a SEPARATE value and not null.
  *
- * `null` здесь означает «классов нет», и панель на нём молчит законно. Но на
- * форк-сети формула не то что неточна — уравнения потока по станциям для неё не
- * составляются вовсе: `visitRatios` не находит вход источника среди станций и
- * БРОСАЕТ. Бросок происходил прямо в рендере `ClassResults` → белый экран.
- * `analyticOverlay` этот случай гардит, `classFrame` — нет.
+ * `null` here means "no classes", and the panel legitimately stays silent on it.
+ * But on a fork net the formula is not merely inaccurate — the per-station flow
+ * equations cannot be written for it at all: `visitRatios` does not find the
+ * source entry among the stations and THROWS. The throw happened right in the
+ * `ClassResults` render → a blank screen. `analyticOverlay` guards this case,
+ * `classFrame` did not.
  *
- * Правило, которое здесь закрепляется: где отказался оверлей, эталон по классам
- * обязан отказаться ТОЙ ЖЕ причиной. Иначе рядом с недоступной аналитикой сети
- * стоит уверенное число по классам той же сети — худший вид молчания.
+ * The rule fixed here: where the overlay refused, the per-class reference must
+ * refuse for THE SAME reason. Otherwise a confident per-class number stands next
+ * to the unavailable analytics of the same net — the worst kind of silence.
  */
 function classFrameRefusal(net: SandboxNet, stationId?: string): string | null {
   /**
-   * 🔴 BLOCKER ТРЕТЬЕГО РЕВЬЮ: Cobham — формула для ОДНОГО прибора (M/G/1), а
-   * отказ смотрел только на то, отказался ли ОВЕРЛЕЙ. `servers > 1` в его список
-   * не входит, и эталон молча считался по однопприборной формуле.
+   * Cobham is a formula for ONE server (M/G/1), yet the refusal used to look
+   * only at whether the OVERLAY refused. `servers > 1` is not on the overlay's
+   * list, so the reference was silently computed with the single-server formula.
    *
-   * Замер (τ=1, cv=1, классы 0.25/0.75, λ=0.6·c, сид 5150, окно 220000):
-   *   c=1 — Cobham ρ=0.60, DES ρ=0.605, низший класс 1.765 против 1.585 ✔
-   *   c=2 — Cobham ρ=**1.20**, DES ρ=0.603; экран печатал «ГОЛОДАЕТ» на классе,
-   *         который движок обслужил **180 557** раз со средним ожиданием 0.564;
-   *   c=4 — Cobham ρ=**2.40**, DES ρ=0.602, то же «ГОЛОДАЕТ» при 360 836.
-   * Плюс красная плашка «мощности до него не доходит» и «загрузка ≥ 1» — три
-   * ложных утверждения на живой системе, и `validateSandbox` при этом пуст.
+   * Measured (τ=1, cv=1, classes 0.25/0.75, λ=0.6·c, seed 5150, window 220000):
+   *   c=1 — Cobham ρ=0.60, DES ρ=0.605, lowest class 1.765 vs 1.585 ✔
+   *   c=2 — Cobham ρ=**1.20**, DES ρ=0.603; the screen printed "STARVING" on a class
+   *         the engine served **180 557** times with a mean wait of 0.564;
+   *   c=4 — Cobham ρ=**2.40**, DES ρ=0.602, the same "STARVING" at 360 836.
+   * Plus the red "capacity does not reach it" banner and "utilization ≥ 1" —
+   * three false statements about a live system, with `validateSandbox` empty.
    *
-   * Почему не поймали замки: ВО ВСЕХ сценах с классами стояло `servers = 1`.
-   * Вырожденная сцена, четвёртый раз за фазу.
+   * Why the regression tests missed it: EVERY scene with classes had
+   * `servers = 1` — a degenerate scene.
    *
-   * Расписание смен (`staffing`) — тот же класс: мощность там меняется во
-   * времени, а Cobham знает одно постоянное c.
+   * A shift schedule (`staffing`) is the same kind of case: capacity changes
+   * over time there, and Cobham knows one constant c.
    */
   const at = stationId ?? sourceRoute(net);
   const st = net.stations.find((s) => s.id === at);
   /**
-   * Ф54-cls: МАРШРУТ ПО КЛАССУ ломает предпосылку, на которой стоит весь этот
-   * оверлей. `buildPriorityClasses` берёт λ класса как «доля источника × λ» —
-   * это верно, пока все классы идут одним путём. Как только часть рёбер закрыта
-   * по типу, состав потока НА УЗЛЕ определяется маршрутизацией: на станцию для
-   * срочных обычные не приходят вовсе, и их λ там ноль, а не «своя доля».
+   * ROUTING BY CLASS breaks the premise this whole reference stands on.
+   * `buildPriorityClasses` takes a class's λ as "source share × λ" — that holds
+   * while all classes take the same path. Once some edges are closed by type, the
+   * flow mix AT A NODE is determined by routing: regular jobs never arrive at the
+   * station for urgent ones, so their λ there is zero, not "their share".
    *
-   * Считать честно значило бы решать уравнения потока ПО КЛАССАМ. Пока их нет,
-   * формула не показывается — ровно тот же принцип, что у `servers > 1`:
-   * молчаливый пересчёт по неверным λ дал бы правдоподобные числа о системе,
-   * которой нет.
+   * Computing honestly would mean solving the flow equations PER CLASS. Until
+   * they exist the formula is not shown — exactly the same principle as with
+   * `servers > 1`: a silent computation with wrong λ would produce plausible
+   * numbers about a system that does not exist.
    */
   if (hasTimeRoutes(net)) return TIME_ROUTES_MSG;
   if (hasTagRoutes(net)) return TAG_ROUTES_MSG;
@@ -2964,11 +2976,11 @@ function classFrameRefusal(net: SandboxNet, stationId?: string): string | null {
       + 'показывается. Судить по замеру DES.';
   }
   /**
-   * 🔴 ЧЕТВЁРТОЕ РЕВЬЮ: конъюнкт `staffedBy !== 'pool'` не был покрыт сценой, и
-   * за ним пряталась НАСТОЯЩАЯ дыра: у пулевой станции поле `servers` не
-   * действует, поэтому проверка по нему пропускала станцию, на которой РАБОТАЮТ
-   * ДВОЕ. Мощность там та же многосерверная, и M/G/1 так же неприменим.
-   * Считать надо по числу умеющих людей, а не по неработающему полю.
+   * The `staffedBy !== 'pool'` conjunct used to be uncovered by any scene, and a
+   * REAL hole hid behind it: on a pool station the `servers` field has no effect,
+   * so a check based on it let through a station where TWO PEOPLE WORK. The
+   * capacity there is just as multi-server, and M/G/1 is just as inapplicable.
+   * Count the people who have the skill, not the inactive field.
    */
   if (st !== undefined && st.staffedBy === 'pool') {
     const умеют = (net.resources ?? []).filter((r) => r.skills[st.id] !== undefined).length;
@@ -2995,8 +3007,8 @@ function classFrameRefusal(net: SandboxNet, stationId?: string): string | null {
 }
 
 export function classFrame(net: SandboxNet, stationId?: string): ClassFrame | null {
-  // порядок важен: «классов нет» проверяется ДО построения — сам `buildPriorityClasses`
-  // зовёт `effectiveLambda`, а тот на форк-сети бросает
+  // order matters: "no classes" is checked BEFORE building — `buildPriorityClasses` itself
+  // calls `effectiveLambda`, which throws on a fork net
   if ((net.source.classes?.length ?? 0) === 0) return null;
   const refusal = classFrameRefusal(net, stationId);
   if (refusal !== null) return { unavailable: refusal };
@@ -3009,11 +3021,11 @@ export function classFrame(net: SandboxNet, stationId?: string): ClassFrame | nu
 }
 
 /**
- * Ф50-Б6: закон сохранения на ЗАМЕРЕННЫХ ожиданиях.
+ * The conservation law on MEASURED waits.
  *
- * Именно эта проверка показывает урок фазы: подставляем Wq из DES и видим, что
- * взвешенная сумма совпадает с инвариантом, посчитанным по остаточной работе —
- * то есть движок ничего не выдумал, а приоритет ничего не создал.
+ * This is the check that makes the point: plug in Wq from the DES and see that
+ * the weighted sum matches the invariant computed from the residual work — i.e.
+ * the engine invented nothing and the priority created nothing.
  */
 export function classConservationOfMeasured(
   net: SandboxNet,
@@ -3021,8 +3033,8 @@ export function classConservationOfMeasured(
   stationId?: string,
 ): ConservationResult | null {
   if ((net.source.classes?.length ?? 0) === 0) return null;
-  // тот же гард, что в `classFrame`: без стационарного потока инвариант не с чем сравнивать,
-  // а на форк-сети уравнения потока вообще не составляются (бросок в рендер)
+  // the same guard as in `classFrame`: without a stationary flow there is nothing to compare the invariant with,
+  // and on a fork net the flow equations cannot be written at all (a throw inside render)
   const refusal = classFrameRefusal(net, stationId);
   if (refusal !== null) {
     return { weighted: NaN, invariant: NaN, gap: NaN, applicable: false, reason: refusal };
@@ -3032,48 +3044,50 @@ export function classConservationOfMeasured(
 }
 
 /**
- * Ф50-Б6 — ВЕРДИКТ по невязке закона сохранения, а не голое число.
+ * A VERDICT on the conservation-law residual, not a bare number.
  *
- * 🔴 Порог назван, потому что «13.6%» и «205%» печатались ОДНИМ текстом
- * «правая часть не зависит от дисциплины»: читалось как подтверждение теории
- * ровно там, где её опровергают вдвое.
+ * The threshold is named because "13.6%" and "205%" used to be printed with THE
+ * SAME text, "the right-hand side does not depend on the discipline": it read as
+ * a confirmation of the theory exactly where the theory was off by a factor of two.
  *
- * 🔴 ГЛАВНОЕ, ЧТО ВЫЯСНИЛ ЗАМЕР (и что закрывает пункт «DoD ≤1% не выполнен»):
- * оставшаяся невязка — НЕ шум окна и НЕ ошибка реализации, а НАРУШЕННАЯ
- * ПРЕДПОСЫЛКА. Закон Клейнрока выведен для ПУАССОНОВСКОГО входа (через PASTA),
- * а конструктор строит межприход ЛОГНОРМАЛЬНЫМ (конвенция проекта: все
- * распределения — lognormal по mean+cv, `toNetworkCfg` / `build-network.ts`).
+ * THE MAIN FINDING OF THE MEASUREMENTS (and the reason a ≤1% residual is not
+ * achievable here): the remaining residual is NOT window noise and NOT an
+ * implementation error but a VIOLATED PREMISE. Kleinrock's law is derived for
+ * POISSON arrivals (via PASTA), while the builder makes interarrival times
+ * LOGNORMAL (project convention: all distributions are lognormal by mean+cv,
+ * `toNetworkCfg` / `build-network.ts`).
  *
- * Замер при ПРОЧИХ РАВНЫХ (одна станция, два класса, λ=0.6, τ=1, cv=1,
- * warmup 5000, окно 405000, три сида):
- *   вход exponential — невязка **2.00% / 0.23% / 2.23%**;
- *   вход lognormal   — невязка **11.61% / 15.09% / 14.22%**.
- * И она НЕ уходит с окном: на тандеме при увеличении окна вчетверо S1 даёт
- * 9.3→13.7%, S2 держит ~20% (то есть это смещение, а не разброс).
+ * Measured ALL ELSE EQUAL (one station, two classes, λ=0.6, τ=1, cv=1,
+ * warm-up 5000, window 405000, three seeds):
+ *   exponential arrivals — residual **2.00% / 0.23% / 2.23%**;
+ *   lognormal arrivals   — residual **11.61% / 15.09% / 14.22%**.
+ * And it does NOT go away with the window: on a tandem, quadrupling the window
+ * moves S1 from 9.3 to 13.7% and S2 stays at ~20% (so it is a bias, not scatter).
  *
- * Поэтому «на грани» здесь НЕ называется шумом: у величины есть ИМЯ. Полоса
- * 10–25% — это ожидаемая цена непуассоновского входа; выше — уже другое.
+ * That is why "borderline" is NOT called noise here: the quantity has a NAME.
+ * The 10–25% band is the expected price of non-Poisson arrivals; above it is
+ * something else.
  *
- * У неголовной станции вход — поток УХОДОВ предыдущей (никогда не пуассоновский
- * даже при пуассоновском источнике), поэтому её полоса шире по построению.
+ * A non-entry station is fed by the DEPARTURE flow of the previous one (never
+ * Poisson even with a Poisson source), so its band is wider by construction.
  */
 export interface ConservationScene {
-  /** станция — вход источника, выше по течению нет НИЧЕГО */
+  /** the station is the source entry, there is NOTHING upstream */
   atEntry?: boolean;
-  /** на ЭТОЙ станции уходят не дождавшись → замеренный Wq считается по дождавшимся */
+  /** jobs abandon at THIS station → the measured Wq is over those who waited to the end */
   lossesHere?: boolean;
-  /** поток теряется ВЫШЕ по течению именно этой станции → её λ завышена */
+  /** flow is lost UPSTREAM of this very station → its λ is overstated */
   lossesUpstream?: boolean;
-  /** расписание смен на пути → мощность непостоянна */
+  /** a shift schedule on the path → capacity is not constant */
   staffing?: boolean;
-  /** cv межприхода источника: закон требует пуассоновского входа */
+  /** cv of the source interarrival time: the law requires Poisson arrivals */
   sourceCv?: number;
 }
 
 /**
- * Что на ЭТОЙ сцене заведомо ломает предпосылки закона — списком, а не одной
- * догадкой. Пустой список означает «объяснить нечем», и только тогда вердикт
- * имеет право так сказать.
+ * What in THIS scene is known to break the premises of the law — as a list, not
+ * as a single guess. An empty list means "nothing explains it", and only then
+ * may the verdict say so.
  */
 export function conservationBreakers(scene: ConservationScene): string[] {
   const out: string[] = [];
@@ -3109,43 +3123,45 @@ export function conservationVerdict(
   }
   const pct = `${(gap * 100).toFixed(1)}%`;
   /**
-   * 🔴 ТРЕТЬЕ РЕВЬЮ, ДВЕ НАХОДКИ В ЭТОЙ ФУНКЦИИ — обе про то, что она УВЕРЕННО
-   * называла причину, которой не было:
+   * Two past defects of this function — both about CONFIDENTLY naming a cause
+   * that was not there:
    *
-   * (1) «этого не объяснить ни входом, ни окном» — ложь как минимум в трёх
-   *     воспроизводимых случаях: расписание смен (невязка 1087% при плашке
-   *     «смены он не учитывает» абзацем выше), cv источника ≠ 1 (при 0.2 и 2.5
-   *     невязка 50–166%), и потери на самой станции.
-   * (2) `lossyUpstream` был флагом ВСЕЙ СЕТИ, а текст говорил «выше по течению
-   *     ЭТОЙ станции». На единственной станции, которая сама и есть вход,
-   *     экран отправлял чинить несуществующий апстрим, хотя настоящая причина
-   *     («Wq по дождавшимся») стояла строкой ниже на том же экране.
+   * (1) "neither arrivals nor the window can explain this" — false in at least
+   *     three reproducible cases: a shift schedule (residual 1087% with the
+   *     "it ignores shifts" banner one paragraph above), source cv ≠ 1 (at 0.2
+   *     and 2.5 the residual is 50–166%), and losses at the station itself.
+   * (2) `lossyUpstream` was a WHOLE-NET flag, while the text said "upstream of
+   *     THIS station". On a single station that is itself the entry, the screen
+   *     sent the user to fix a non-existent upstream, although the real cause
+   *     ("Wq over those who waited") stood one line below on the same screen.
    *
-   * Лечение — не новая догадка, а СПИСОК: что на этой сцене заведомо ломает
-   * предпосылки. Пустой список — единственное основание сказать «объяснить нечем».
+   * The cure is not a new guess but a LIST: what in this scene is known to break
+   * the premises. An empty list is the only ground for saying "nothing explains it".
    */
   const breakers = conservationBreakers(opts);
   /**
-   * 🔴 НАЙДЕНО ЖИВЫМ ЗАМЕРОМ (а не тестами) — вердикт спорил с собственной
-   * плашкой. На тандеме с терпением и перегруженной S1 экран показывал по S2
-   * «РАСХОДИТСЯ 72.5%, этого не объяснить ни входом, ни окном», а объяснение
-   * стояло абзацем выше: оверлей считает, что ДОХОДЯТ ВСЕ, тогда как S1 теряла
-   * клиентов. λ второй станции завышена, а с ней инвариант (0.60 против
-   * замеренных 0.17). Два честных сообщения, противоречащих друг другу, хуже
-   * одного молчания: человек чинит не то.
+   * Found by a live measurement (not by tests): the verdict argued with its own
+   * banner. On a tandem with patience and an overloaded S1 the screen showed for
+   * S2 "DIVERGES 72.5%, neither arrivals nor the window can explain this", while
+   * the explanation stood one paragraph above: the overlay assumes EVERYONE
+   * ARRIVES, whereas S1 was losing customers. The λ of the second station is
+   * overstated, and the invariant with it (0.60 vs the measured 0.17). Two honest
+   * messages contradicting each other are worse than one silence: the user fixes
+   * the wrong thing.
    */
   if (gap <= 0.10) return { ok: true, text: `✅ сходится (невязка ${pct} ≤ 10%)` };
 
   /**
-   * Базовая цена конструктора: межприход тут ЛОГНОРМАЛЬНЫЙ, а закон выведен для
-   * пуассоновского входа. Замер при прочих равных (λ=0.6, τ=1, cv=1, окно
-   * 205000, три сида): exponential 1.73/1.10/3.62% против lognormal
-   * 9.35/15.20/13.16%. Полосы не пересекаются, и окно ×4 их не сближает.
+   * The builder's baseline price: interarrival times here are LOGNORMAL, while
+   * the law is derived for Poisson arrivals. Measured all else equal (λ=0.6, τ=1,
+   * cv=1, window 205000, three seeds): exponential 1.73/1.10/3.62% vs lognormal
+   * 9.35/15.20/13.16%. The bands do not overlap, and a ×4 window does not bring
+   * them closer.
    *
-   * ⚠ Но НАЗЫВАТЬ это «не шумом прогона» нельзя: на пуассоновском входе с
-   * классом cv=3 восемь сидов дают 1.3…12.9% (находка третьего ревью). Поэтому
-   * формулировка — «складывается из ЦЕНЫ ВХОДА и разброса сидов», а не
-   * «это точно не шум».
+   * ⚠ But it must NOT be called "not run noise": with Poisson arrivals and a
+   * class with cv=3, eight seeds give 1.3…12.9%. Hence the wording is "made up
+   * of the PRICE OF THE ARRIVAL PROCESS and seed scatter", not "this is
+   * definitely not noise".
    */
   const base = 'межприход в конструкторе логнормальный, а закон выведен для пуассоновского входа '
     + '(замер при прочих равных: ~2% против ~14%); плюс разброс по сидам, который на классах с '
@@ -3173,18 +3189,18 @@ export function conservationVerdict(
 }
 
 /**
- * Классы UI → классы аналитики ДЛЯ КОНКРЕТНОЙ СТАНЦИИ.
+ * UI classes → analytics classes FOR A SPECIFIC STATION.
  *
- * 🔴 Ф50-Б6 (MEDIUM второго ревью): раньше здесь была зашита станция ВХОДА, а
- * панель молча применяла получившийся эталон к любой станции с классами. На
- * тандеме это давало невязку закона сохранения 205% на второй станции — и
- * читалось как «закон не выполняется», хотя не выполнялось СРАВНЕНИЕ: у S2
- * другая λ (коэффициент посещений) и другое τ, то есть эталон был построен для
- * чужого узла.
+ * The ENTRY station used to be hard-wired here, and the panel silently applied
+ * the resulting reference to any station with classes. On a tandem this gave a
+ * conservation-law residual of 205% at the second station — and read as "the law
+ * does not hold", although it was the COMPARISON that did not hold: S2 has a
+ * different λ (visit ratio) and a different τ, i.e. the reference had been built
+ * for another node.
  *
- * Правило соответствия движку то же, что в `classMixtureAt`: класс со своим
- * временем несёт его на все станции, класс без своего обслуживается временем
- * ТОЙ станции, где стоит.
+ * The rule of correspondence with the engine is the same as in `classMixtureAt`:
+ * a class with its own time carries it to all stations; a class without one is
+ * served with the time of THE station it is at.
  */
 function buildPriorityClasses(net: SandboxNet, stationId?: string): PriorityClass[] | null {
   const cls = net.source.classes;
@@ -3201,46 +3217,46 @@ function buildPriorityClasses(net: SandboxNet, stationId?: string): PriorityClas
       id: c.id,
       lambda: ((lam[at] ?? 0) * c.share) / total,
       meanService: own ? (c.serviceMean ?? entry?.serviceMean ?? 1) : st.serviceMean,
-      // свой разброс класса, иначе аналитика и движок считают РАЗНУЮ физику
+      // the class's own spread — otherwise the analytics and the engine compute DIFFERENT physics
       cv: own ? (c.serviceCv ?? entry?.serviceCv ?? 1) : st.serviceCv,
       priority: c.priority,
     };
   });
 }
 
-/* ───────────────────────── Мост в @ops/core ───────────────────────── */
+/* ───────────────────────── Bridge to @ops/core ───────────────────────── */
 
 /**
- * SandboxNet → NetworkCfg. Распределения — как во всём проекте
- * (solver/build-network.ts): lognormal по mean+cv для межприхода и сервиса.
+ * SandboxNet → NetworkCfg. Distributions follow the project-wide convention
+ * (solver/build-network.ts): lognormal by mean+cv for interarrival and service times.
  */
 export function toNetworkCfg(net: SandboxNet): NetworkCfg {
-  // В8: согласование — свойство шага; в движок едет развёрнутая сеть со скрытыми шагами согласования
-  // П3а: агент на шаге — та же развёртка (её вход — `expandApprovals`); поле снимается, рекурсия кончается
+  // Approval is a property of a step; the engine gets the expanded net with hidden approval steps.
+  // An agent on a step is the same expansion (its entry point is `expandApprovals`); the field is stripped, so the recursion ends
   if (hasApprovals(net) || hasMeetings(net) || hasAgents(net)) return toNetworkCfg(expandHidden(net));
-  // станция, в которую входит поток: её τ и cv наследует класс без своих
+  // the station the flow enters: a class without its own τ and cv inherits them from it
   const entryStation = net.stations.find((s) => s.id === sourceRoute(net));
   const nodes: NodeCfg[] = [
     {
       id: SANDBOX_SRC,
       kind: 'source',
       /*
-       * При профиле источник становится неоднородным пуассоновским потоком, и
-       * `cv` к нему НЕ применяется: у NSPP разброс задаётся самим λ(t), а не
-       * отдельным коэффициентом. Молча игнорировать cv было бы ложью, поэтому
-       * интерфейс обязан показать, что при профиле поле cv не действует.
+       * With a profile the source becomes a non-homogeneous Poisson process, and
+       * `cv` does NOT apply to it: for an NSPP the spread is set by λ(t) itself,
+       * not by a separate coefficient. Silently ignoring cv would be a lie, so
+       * the UI must show that the cv field has no effect when a profile is set.
        */
       interarrival: net.source.profile !== undefined
         ? { kind: 'nspp', profile: net.source.profile }
         : shapedDist(net.source.shape, 1 / net.source.lambda, net.source.cv),
-      // Ф50-Б1: терпение экспоненциально — ровно модель Erlang A, для которой у
-      // нас есть точный эталон (`erlangA` в @ops/analytic)
+      // Patience is exponential — exactly the Erlang A model, for which we
+      // have an exact reference (`erlangA` in @ops/analytic)
       ...(net.source.patienceMean !== undefined && net.source.patienceMean > 0
-        ? { patience: patienceDist(net.source.patienceMean, net.source.patienceShape, net.source.patienceCv) } // U3-П13 (Б-867)
+        ? { patience: patienceDist(net.source.patienceMean, net.source.patienceShape, net.source.patienceCv) }
         : {}),
-      // Ф50-Б6: классы едут в движок как есть; своё τ становится распределением
-      // той же формы, что у станции (lognormal по mean+cv) — форма разброса
-      // принадлежит работе, а класс задаёт только её длительность
+      // Classes go to the engine as is; a class's own τ becomes a distribution
+      // of the same shape as the station's (lognormal by mean+cv) — the shape of
+      // the spread belongs to the work, the class only sets its duration
       ...(( net.source.classes?.length ?? 0) > 0
         ? {
           classes: net.source.classes!.map((c) => ({
@@ -3248,33 +3264,33 @@ export function toNetworkCfg(net: SandboxNet): NetworkCfg {
             share: c.share,
             priority: c.priority,
             /**
-             * 🔴 Ревью Б6 (HIGH, найдено Codex): cv брался у ПЕРВОЙ станции
-             * массива, а не у станции МАРШРУТА источника. На сети, где вход не
-             * в `stations[0]`, движок получал чужой разброс (замер ревьюера:
-             * E[S²] = 5 вместо 1), а аналитика считала по правильному — и
-             * расхождение читалось как «шум замера», хотя это была проводка.
+             * cv used to be taken from the FIRST station of the array rather than
+             * from the station of the source ROUTE. On a net whose entry is not
+             * `stations[0]` the engine got a foreign spread (measured:
+             * E[S²] = 5 instead of 1) while the analytics used the right one — and
+             * the mismatch read as "measurement noise" although it was a wiring bug.
              */
             ...(c.serviceMean !== undefined || c.serviceCv !== undefined
               ? {
-                // форма — у работы входного шага (как и разброс по умолчанию)
+                // the shape comes from the entry step's work (as does the default spread)
                 service: shapedDist(entryStation?.shape, c.serviceMean ?? entryStation?.serviceMean ?? 1, c.serviceCv ?? entryStation?.serviceCv ?? 1, entryStation?.serviceQuantiles),
               }
               : {}),
-            // пункт 1: сдвиг/растяжка клиента применяются здесь; без полей — копия как есть
+            // the client's shift/stretch are applied here; without the fields — a copy as is
             ...(c.appointment !== undefined ? { appointment: engineAppointment(c.appointment) } : {}),
           })),
         }
         : {}),
       route: sourceRoute(net),
-      // приход по записи — в движок как есть (проверка — validateSandbox и движок); без поля ключа нет
+      // arrivals by appointment go to the engine as is (checked by validateSandbox and the engine); no field — no key
       ...(net.source.appointment !== undefined ? { appointment: engineAppointment(net.source.appointment) } : {}),
     },
   ];
   /*
-   * У5: класс со своим профилем — отдельный источник `SRC_<id>` (NSPP по профилю, один класс,
-   * тот же вход и терпение). Общий источник остаётся для классов БЕЗ профиля; если таких нет —
-   * его нет. Порядок: сначала источники классов (как в точном харнессе private reference case), затем общий.
-   * Без профилей у классов — сеть движка ровно прежняя.
+   * A class with its own profile is a separate source `SRC_<id>` (NSPP by the profile, a single class,
+   * the same entry and patience). The shared source remains for the classes WITHOUT a profile; if there
+   * are none, it is dropped. Order: class sources first (as in the exact private reference case harness), then
+   * the shared one. Without class profiles the engine net is exactly the old one.
    */
   const own = (net.source.classes ?? []).filter((c) => c.profile !== undefined);
   if (own.length > 0) {
@@ -3296,15 +3312,15 @@ export function toNetworkCfg(net: SandboxNet): NetworkCfg {
       servers: st.servers,
       service: shapedDist(st.shape, st.serviceMean, st.serviceCv, st.serviceQuantiles),
       out: st.out.map((e) => {
-        // Ф54-cls: маршрут по классу едет в движок как есть; пустой список — не «все»,
-        // а ошибка, и её ловит валидация, а не молчаливое выбрасывание поля
+        // Per-class routing goes to the engine as is; an empty list is not "everyone"
+        // but an error, caught by validation rather than by silently dropping the field
         const cls = {
           ...(e.classes !== undefined ? { classes: [...e.classes] } : {}),
-          // У5: своя доля класса — в движок как есть (проверка — validateSandbox и движок)
+          // the class's own share goes to the engine as is (checked by validateSandbox and the engine)
           ...(e.probByClass !== undefined ? { probByClass: { ...e.probByClass } } : {}),
-          // У8: окна времени — в движок как есть
+          // time windows go to the engine as is
           ...(e.when !== undefined ? { when: structuredClone(e.when) } : {}),
-          // У9: память пути — в движок как есть
+          // path memory goes to the engine as is
           ...(e.tag !== undefined ? { tag: e.tag } : {}),
           ...(e.probByTag !== undefined ? { probByTag: { ...e.probByTag } } : {}),
         };
@@ -3317,26 +3333,26 @@ export function toNetworkCfg(net: SandboxNet): NetworkCfg {
     };
     if (st.inputCap !== undefined) (node as { inputCap?: number }).inputCap = st.inputCap;
     if (st.order === 'oldest') (node as { order?: 'oldest' }).order = 'oldest';
-    // У7: режим раздачи — в движок как есть (копия: правка сети не трогает уже собранный конфиг)
+    // the dispatch mode goes to the engine as is (a copy: editing the net does not touch an already built config)
     if (st.dispatch !== undefined) (node as { dispatch?: StationCfg['dispatch'] }).dispatch = structuredClone(st.dispatch);
-    // Ф50-Б2: расписание едет в движок как есть (формы совпадают структурно)
+    // the schedule goes to the engine as is (the shapes match structurally)
     if (st.staffing !== undefined) {
       (node as { staffing?: SandboxStation['staffing'] }).staffing = st.staffing;
     }
-    // П2.2: темп шага — в движок как есть (формы совпадают)
+    // the step pace goes to the engine as is (the shapes match)
     if (st.servicePace !== undefined) (node as { servicePace?: SandboxStation['servicePace'] }).servicePace = st.servicePace;
-    // П2.3 / Б-29: «доработать очередь» — только «да» (false = как без поля, в движок не едет)
+    // "finish the queue" — only on `true` (false = same as no field, not sent to the engine)
     if (st.finishQueue === true) (node as { finishQueue?: boolean }).finishQueue = true;
-    // П2.4: режим прерывания и его цена временем — в движок как есть
+    // the preemption mode and its time cost go to the engine as is
     if (st.preemption !== undefined) (node as StationCfg).preemption = st.preemption;
     if (st.preemptionSetup !== undefined) (node as StationCfg).preemptionSetup = st.preemptionSetup;
-    // П2.5: набор шага — в движок как есть; пустой не едет (бит-в-бит с сетью без поля)
+    // the step's resource set goes to the engine as is; an empty one is not sent (bit-for-bit with a net without the field)
     if (st.needs !== undefined && st.needs.length > 0) (node as { needs?: string[] }).needs = [...st.needs];
-    // U2-П9 (Б-860/Б-861): удержание на отрезке и своё терпение шага — в движок; пустые / ≤ 0 не едут (бит-в-бит)
+    // holding over a segment and the step's own patience go to the engine; empty / ≤ 0 are not sent (bit-for-bit)
     if (st.keep !== undefined && st.keep.length > 0) (node as StationCfg).keep = [...st.keep];
     if (st.release !== undefined && st.release.length > 0) (node as StationCfg).release = [...st.release];
-    if (st.patienceMean !== undefined && st.patienceMean > 0) (node as StationCfg).patience = patienceDist(st.patienceMean, st.patienceShape, st.patienceCv); // U3-П13 (Б-867): форма
-    // Ф50-Б3: признак «людей берём из пула»
+    if (st.patienceMean !== undefined && st.patienceMean > 0) (node as StationCfg).patience = patienceDist(st.patienceMean, st.patienceShape, st.patienceCv); // shape
+    // the "take people from the pool" flag
     if (st.staffedBy === 'pool') (node as { staffedBy?: 'pool' }).staffedBy = 'pool';
     nodes.push(node);
   }
@@ -3344,10 +3360,11 @@ export function toNetworkCfg(net: SandboxNet): NetworkCfg {
     nodes.push({ id: f.id, kind: 'fork', branches: [...f.branches] });
   }
   for (const tr of net.transits ?? []) {
-    /* Форма времени берётся ТЕМ ЖЕ семейством, что у станции (лог-нормаль по
-       среднему и cv), чтобы `cv` значил во всей модели одно и то же. Для
-       среднего числа в пути форма не важна вовсе (свойство M/G/∞), но на p95
-       времени прохода она влияет — молча подменить её было бы неправдой. */
+    /* The time shape uses THE SAME family as a station (lognormal by mean and
+       cv), so that `cv` means the same thing across the whole model. For the mean
+       number in transit the shape does not matter at all (an M/G/∞ property),
+       but it does affect the p95 of the passage time — silently swapping it
+       would be untrue. */
     nodes.push({
       id: tr.id,
       kind: 'transit',
@@ -3361,20 +3378,20 @@ export function toNetworkCfg(net: SandboxNet): NetworkCfg {
         ...(e.tag !== undefined ? { tag: e.tag } : {}),
         ...(e.probByTag !== undefined ? { probByTag: { ...e.probByTag } } : {}),
       })),
-      // Фаза 8: партия и вместимость места — движку (проверка чисел — там же, громко)
+      // batch and place capacity go to the engine (numbers are checked there too, loudly)
       ...(tr.batch !== undefined ? { batch: { ...tr.batch } } : {}),
       ...(tr.capacity !== undefined ? { capacity: tr.capacity } : {}),
     });
   }
   for (const j of net.joins ?? []) {
     /*
-     * 🔴 Ф54-cls (BLOCKER, найдено независимым ревью): рёбра барьера ехали в
-     * движок как `{to, prob}` — без `classes`. При этом `makeParallel` переносит
-     * маршрут родителя НА барьер, а движок его исполнять умеет. Замер ревьюера:
-     * в сети `joins[0].out = [{to:'FAST',classes:['срочный']}, …]`, в конфиге
-     * движка — те же рёбра БЕЗ поля, `validateSandbox` пуст. Человек нажимал
-     * «⑂ параллельно+сборка», ограничение исчезало, числа оставались
-     * правдоподобными.
+     * The join's edges used to go to the engine as `{to, prob}` — without
+     * `classes`. Yet `makeParallel` moves the parent's route ONTO the join, and
+     * the engine can execute it. Measured: the net had
+     * `joins[0].out = [{to:'FAST',classes:['urgent']}, …]`, the engine config
+     * had the same edges WITHOUT the field, and `validateSandbox` was empty. The
+     * user pressed "⑂ parallel + join", the restriction vanished, and the numbers
+     * stayed plausible.
      */
     const node: NodeCfg = {
       id: j.id,
@@ -3395,25 +3412,25 @@ export function toNetworkCfg(net: SandboxNet): NetworkCfg {
   nodes.push({ id: SANDBOX_SINK, kind: 'sink' });
   if (hasRetry) nodes.push({ id: SANDBOX_DLQ, kind: 'dlq' });
   /**
-   * Ф50-Б3: пул едет в движок только если им кто-то пользуется. Иначе поле
-   * `resources` появилось бы у сетей, где пула нет, и включило бы в результате
-   * блок метрик по людям — а вместе с ним изменился бы байт выгрузки.
+   * The pool goes to the engine only when somebody uses it. Otherwise the
+   * `resources` field would appear on nets without a pool and switch on the
+   * per-person metrics block in the result — changing the export byte-for-byte.
    */
-  // Ф50-Б5: правила едут в движок как есть; поле условное
+  // Rules go to the engine as is; the field is conditional
   const rulesCfg = (net.rules ?? []).map((r) => ({
     id: r.id,
     when: r.watch.kind === 'wip'
       ? { kind: 'wip' as const, above: r.above, ...(r.below !== undefined ? { below: r.below } : {}) }
       : { kind: 'queue' as const, station: r.watch.station, above: r.above, ...(r.below !== undefined ? { below: r.below } : {}) },
-    // В4: реакция «+люди на шаг» или (по умолчанию) «придержать вход»; задержка — только если задана
+    // the reaction is "+people on a step" or (by default) "hold the entry"; a delay only when set
     then: r.react !== undefined
       ? { kind: 'staff' as const, station: r.react.station, add: r.react.add }
       : { kind: 'hold' as const, source: SANDBOX_SRC },
     ...(r.delay !== undefined ? { delay: r.delay } : {}),
   }));
-  // П2.3: календарь — в движок как есть (формы совпадают); поле условное
+  // the calendar goes to the engine as is (the shapes match); the field is conditional
   const calCfg = net.calendar !== undefined ? { calendar: structuredClone(net.calendar) } : {};
-  // П2.5: совместные ресурсы — в движок, только если они есть (иначе поле `assets` в результате сменило бы байт выгрузки)
+  // shared assets go to the engine only when present (otherwise the `assets` field in the result would change the export bytes)
   const assetsCfg = (net.assets?.length ?? 0) > 0 ? { assets: net.assets!.map((a) => structuredClone(a)) } : {};
   const pooled = net.stations.some((s) => s.staffedBy === 'pool');
   if (pooled && (net.resources?.length ?? 0) > 0) {
@@ -3426,32 +3443,32 @@ export function toNetworkCfg(net: SandboxNet): NetworkCfg {
         id: r.id,
         skills: { ...r.skills },
         ...(r.staffing !== undefined ? { staffing: r.staffing } : {}),
-        // Ф50-Б4: многозадачность едет только если задана — поле условное, и
-        // сеть без него идёт прежним путём бит-в-бит
+        // multitasking is sent only when set — the field is conditional, and
+        // a net without it takes the old path bit for bit
         ...(r.concurrency !== undefined && r.concurrency !== 1 ? { concurrency: r.concurrency } : {}),
         ...(r.switchCost !== undefined && r.switchCost > 0 ? { switchCost: r.switchCost } : {}),
         ...(r.presenceBlock !== undefined ? { presenceBlock: r.presenceBlock } : {}),
-        // П3б: исход прохода агента — только доли > 0 (иначе движок идёт прежним путём бит-в-бит)
+        // the outcome of an agent pass — only shares > 0 (otherwise the engine takes the old path bit for bit)
         ...((ag) => (ag !== undefined ? { agent: ag } : {}))(poolAgentCore(r)),
-        // U2-П2 (Б-505): свой разброс человека → своя форма времени в движке (форма шага, среднее ÷ скорость)
+        // a person's own spread → their own time distribution in the engine (the step's shape, mean ÷ speed)
         ...ownServiceCfg(net, r),
       })),
     };
   }
   /**
-   * 🔴 Находка ЖИВОГО замера: правила возвращались ТОЛЬКО из ветки с пулом, и
-   * в обычной сети верёвка молча пропадала — на экране «срабатываний 0» при
-   * очереди, вдвое перекрывающей порог. Тест этого не поймал, потому что его
-   * фикстура была сетью С пулом: замок, построенный на сцене, где дефект не
-   * проявляется, ничего не проверяет.
+   * Found by a LIVE measurement: rules used to be returned ONLY from the pool
+   * branch, so in an ordinary net the rule (the "rope") silently vanished — the
+   * screen showed "0 firings" with a queue twice above the threshold. The test
+   * did not catch it because its fixture was a net WITH a pool: a regression
+   * test built on a scene where the defect does not show checks nothing.
    */
   return { nodes, ...(rulesCfg.length > 0 ? { rules: rulesCfg } : {}), ...calCfg, ...assetsCfg };
 }
 
 /**
- * U2-П2 (Б-505): `skillCv` человека → `serviceAt` движка: на каждом шаге из поля — форма шага (`shape`), среднее
- * `serviceMean ÷ скорость`, cv человека. Шаг без навыка или с формой по квантилям в движок не идёт (отказ —
- * `validateSandbox`). Нет поля — пустой объект: ключа `serviceAt` нет, прогон прежний бит-в-бит.
+ * A person's `skillCv` → the engine's `serviceAt`: for every step listed in the field — the step's shape (`shape`),
+ * the mean `serviceMean ÷ speed`, the person's cv. A step without the skill or with a quantile-based shape is not sent
+ * to the engine (`validateSandbox` refuses it). No field — an empty object: no `serviceAt` key, the run is the old one bit for bit.
  */
 export function ownServiceCfg(net: SandboxNet, r: SandboxResource): { serviceAt?: Record<string, Dist> } {
   if (r.skillCv === undefined) return {};
@@ -3466,9 +3483,9 @@ export function ownServiceCfg(net: SandboxNet, r: SandboxResource): { serviceAt?
 }
 
 /**
- * Ф50-Б3: доля времени, которую человек проводит в смене (1 — без расписания).
- * Отдельная функция, потому что число входит в знаменатель загрузки пула, и
- * ошибка здесь превращает «людей не хватает» в «запас есть».
+ * The share of time a person spends on shift (1 — no schedule).
+ * A separate function because the number goes into the denominator of the pool
+ * utilization, and an error here turns "not enough people" into "there is slack".
  */
 export function shiftShare(sched: SandboxResource['staffing']): number {
   if (sched === undefined || sched.steps.length === 0) return 1;
@@ -3477,8 +3494,8 @@ export function shiftShare(sched: SandboxResource['staffing']): number {
   let prev = 0;
   let acc = 0;
   for (const s of sched.steps) {
-    // У6 (ревью MED): вероятность «на месте» уменьшает ожидаемую мощность; дежурство «по
-    // звонку» — мощность есть (человек берёт работу), её цена — отклик, а не отсутствие
+    // the probability of being present reduces the expected capacity; an on-call duty
+    // does provide capacity (the person takes the work) — its price is the response time, not absence
     const on = s.servers > 0 ? s.servers : s.onCall !== undefined ? 1 : 0;
     acc += on * (s.presence ?? 1) * Math.max(0, s.until - prev);
     prev = s.until;
@@ -3487,9 +3504,9 @@ export function shiftShare(sched: SandboxResource['staffing']): number {
 }
 
 /**
- * Ф50-Б3: достижима ли станция `to` из станции `from` по рёбрам с ненулевой
- * вероятностью. Нужна, чтобы отличить НЕЗАВИСИМЫЕ направления от ЭТАПОВ одной
- * заявки: рамка пула верна только для первых.
+ * Whether station `to` is reachable from station `from` over edges with a
+ * non-zero probability. Needed to tell INDEPENDENT lines from STAGES of a single
+ * job: the pool frame is valid only for the former.
  */
 function reachable(net: SandboxNet, from: string, to: string): boolean {
   const seen = new Set<string>([from]);
@@ -3502,10 +3519,10 @@ function reachable(net: SandboxNet, from: string, to: string): boolean {
       for (const e of st.out) if (e.prob > P_MIN) next.push(e.to);
     } else {
       /**
-       * 🔴 Ревью-Б3 (MEDIUM): обход шёл ТОЛЬКО по станциям и обрывался на
-       * fork/join — две пулевые станции, разделённые барьером, объявлялись
-       * независимыми линиями, хотя это этапы одной заявки. От неверного числа
-       * спасала случайность (λ=0 на ветвях), а не эта проверка.
+       * The traversal used to walk ONLY over stations and stopped at fork/join —
+       * two pool stations separated by a join were declared independent lines
+       * although they are stages of one job. What saved it from a wrong number
+       * was luck (λ=0 on the branches), not this check.
        */
       const f = (net.forks ?? []).find((x) => x.id === cur);
       if (f !== undefined) next.push(...f.branches);
@@ -3523,27 +3540,28 @@ function reachable(net: SandboxNet, from: string, to: string): boolean {
   return false;
 }
 
-/** Ф50-Б3: пользуется ли сеть общим пулом людей. */
+/** Whether the net uses a shared pool of people. */
 export function usesResourcePool(net: SandboxNet): boolean {
   return net.stations.some((s) => s.staffedBy === 'pool');
 }
 
 /**
- * Ф50-Б3: делят ли люди себя между станциями. От этого зависит, существует ли
- * загрузка станции как величина: у разделяемого пула знаменатель принадлежит
- * нескольким узлам сразу.
+ * Whether people split themselves between stations. This decides whether a
+ * station's utilization exists as a quantity at all: with a shared pool the
+ * denominator belongs to several nodes at once.
  */
 export function poolIsShared(net: SandboxNet): boolean {
   return (net.resources ?? []).some((r) => Object.keys(r.skills).length > 1);
 }
 
 /**
- * Ф50-Б3: РАМКА для пула — то, что показывается вместо отсутствующего числа.
+ * The pool FRAME — what is shown instead of the missing number.
  *
- * Возвращает null, когда пула нет вовсе (тогда работает обычный оверлей).
- * Во всех остальных случаях возвращает вердикт: либо точку, либо границы, либо
- * честное «не выводится, потому что…». Смены здесь НЕ учитываются — про это
- * сказано в самом вердикте, иначе рамка молча считала бы людей круглосуточными.
+ * Returns null when there is no pool at all (the ordinary overlay works then).
+ * In all other cases it returns a verdict: a point, bounds, or an honest
+ * "cannot be derived because…". Shifts are NOT taken into account here — the
+ * verdict itself says so, otherwise the frame would silently treat people as
+ * available around the clock.
  */
 export function poolFrame(net: SandboxNet): PoolingVerdict | null {
   if (!usesResourcePool(net)) return null;
@@ -3551,14 +3569,14 @@ export function poolFrame(net: SandboxNet): PoolingVerdict | null {
     return poolFrameInner(net);
   } catch (e) {
     /**
-     * 🔴 Ревью-Б3 (BLOCKER): исключение отсюда роняло ВЕСЬ рендер панели —
-     * `ErrorBoundary` в приложении нет, поэтому падало дерево React целиком.
-     * Репро ревьюера: «+ человек» → «⑂ параллельно+сборка» → навык на ветвь →
-     * «▶ Прогон» проходит (TH=0.505), а отрисовка результата убивает вкладку,
-     * потому что `effectiveLambda` бросает на источнике, ведущем в fork.
+     * An exception from here used to bring down the WHOLE panel render — the
+     * app has no `ErrorBoundary`, so the entire React tree crashed. Repro:
+     * "+ person" → "⑂ parallel + join" → a skill on a branch → "▶ Run" passes
+     * (TH=0.505), and rendering the result kills the tab, because
+     * `effectiveLambda` throws on a source that leads into a fork.
      *
-     * Рамка — вспомогательная величина: её отсутствие обязано быть строкой
-     * «числа нет, потому что…», а не белым экраном поверх честного замера.
+     * The frame is an auxiliary value: its absence must be a line saying
+     * "no number because…", not a blank screen on top of an honest measurement.
      */
     return {
       applicable: false,
@@ -3575,17 +3593,17 @@ function poolFrameInner(net: SandboxNet): PoolingVerdict {
   const lam = effectiveLambda(net);
   const pooledIds = net.stations.filter((s) => s.staffedBy === 'pool').map((s) => s.id);
   /**
-   * 🔴 Ревью-Б3 (BLOCKER): рамка выведена для M/M/c — пуассоновский вход и
-   * ЭКСПОНЕНЦИАЛЬНОЕ обслуживание. `serviceCv`/`source.cv` в неё не входят, и
-   * при cv=3 панель печатала «Wq = 1.08, значение ТОЧНОЕ» рядом с Кингманом
-   * 5.54: расхождение ×5.1, причём врало именно то число, что помечено точным.
-   * Разброс — первая причина очередей в этом проекте (Ф27), молчать о нём здесь
-   * значит повторить ошибку тандема в другой одежде.
+   * The frame is derived for M/M/c — Poisson arrivals and EXPONENTIAL service.
+   * `serviceCv`/`source.cv` are not part of it, and at cv=3 the panel printed
+   * "Wq = 1.08, the value is EXACT" next to Kingman's 5.54: a ×5.1 mismatch,
+   * and the lying number was the one marked exact. Variability is the first
+   * cause of queues in this project; staying silent about it here would repeat
+   * the tandem mistake in different clothes.
    */
   const cvOff = net.stations
     .filter((s) => s.staffedBy === 'pool')
     .filter((s) => s.serviceCv !== 1);
-  // U3-П13 (Б-720): свой разброс людей пула (skillCv ≠ 1) — тоже не экспонента; DES его видит, рамка обязана
+  // Pool people's own spread (skillCv ≠ 1) is not exponential either; the DES sees it, so the frame must too
   const ownOff = cvOff.length > 0 ? [] : net.stations
     .filter((s) => s.staffedBy === 'pool')
     .flatMap((s) => (poolPersonCvs(net, s) ?? []).some((c) => c !== 1) ? [`${s.id} (${poolPersonCvs(net, s)!.join('/')})`] : []);
@@ -3607,10 +3625,11 @@ function poolFrameInner(net: SandboxNet): PoolingVerdict {
     };
   }
   /**
-   * 🔴 Находка ЖИВОГО замера: рамка выведена для НЕЗАВИСИМЫХ линий (m потоков
-   * по λ каждый). Если пулевые станции стоят на одном пути — это ЭТАПЫ одной
-   * заявки, и та же формула объявляла «Wq = 1.78, значение ТОЧНОЕ» рядом с
-   * замером 2.40. Правдоподобное число хуже прочерка, поэтому здесь отказ.
+   * Found by a LIVE measurement: the frame is derived for INDEPENDENT lines (m
+   * flows of λ each). If pool stations sit on one path they are STAGES of a
+   * single job, and the same formula declared "Wq = 1.78, the value is EXACT"
+   * next to a measured 2.40. A plausible number is worse than a dash, hence the
+   * refusal here.
    */
   if (pooledIds.some((from) => pooledIds.some((to) => from !== to && reachable(net, from, to)))) {
     return {
@@ -3624,7 +3643,7 @@ function poolFrameInner(net: SandboxNet): PoolingVerdict {
         + 'Рамка выведена для параллельных линий и здесь неприменима — судить по замеру DES.',
     };
   }
-  // разброс едет в модуль ЯВНО: он сам решает, применима ли форма (ревью-Б3)
+  // the spread is passed to the module EXPLICITLY: the module itself decides whether the shape is applicable
   const lines = net.stations
     .filter((s) => s.staffedBy === 'pool')
     .map((s) => ({
@@ -3641,11 +3660,11 @@ function poolFrameInner(net: SandboxNet): PoolingVerdict {
     notes.push('⚠ Смены людей рамка НЕ учитывает — она считает всех доступными постоянно.');
   }
   /**
-   * 🔴 Ревью-Б3 (MEDIUM): конечный буфер ломает саму посылку «пул не хуже
-   * раздельных» — общие люди блокируются на выходе и мешают друг другу
-   * (замер ревьюера на цепочке с буфером 1: TH пула 0.4532 против 0.5690 у
-   * выделенных). Рамка построена для сети без блокировки, и об этом надо
-   * сказать там же, где она показана.
+   * A finite buffer breaks the very premise "a pool is no worse than dedicated
+   * people" — shared people get blocked at the output and get in each other's way
+   * (measured on a chain with buffer 1: pool TH 0.4532 vs 0.5690 for dedicated
+   * people). The frame is built for a net without blocking, and that must be
+   * said right where the frame is shown.
    */
   if (net.stations.some((s) => s.inputCap !== undefined)) {
     notes.push(
@@ -3656,70 +3675,72 @@ function poolFrameInner(net: SandboxNet): PoolingVerdict {
   return notes.length > 0 ? { ...v, reason: `${v.reason} ${notes.join(' ')}` } : v;
 }
 
-/* ═════ Ф50-Б7: ТОЧНЫЕ эталоны там, где Кингман врёт (Erlang A / PSA) ═════ */
+/* ═════ EXACT references where Kingman lies (Erlang A / PSA) ═════ */
 
 /**
- * Долг фазы, названный в хендоффе дословно: «`erlangA`, `psaSchedule`,
- * `capacityIntegral` НЕ подключены к интерфейсу: рядом с замером показывается
- * Кингман, про которого сами пишем, что он врёт при терпении и при сменах».
+ * `erlangA`, `psaSchedule` and `capacityIntegral` used to be unconnected to the
+ * UI: Kingman was shown next to the measurement, although Kingman is known to
+ * lie under patience and under shifts.
  *
- * Цена молчания ЗАМЕРЕНА, а не предположена:
- *  • ТЕРПЕНИЕ. При ρ=1.2 Кингман даёт Wq=∞ («очередь растёт без предела»), а
- *    система с терпением очередь не копит — она теряет ~30% клиентов. Это разные
- *    болезни с одинаковым ρ: первая лечится буфером, вторая — скоростью ответа.
- *  • СМЕНЫ. Оверлей с постоянной мощностью показал ρ=0.40 / Wq=0.10 против
- *    фактических 0.84 / 5.13 — мимо в 51 раз по ожиданию.
+ * The price of that silence is MEASURED, not assumed:
+ *  • PATIENCE. At ρ=1.2 Kingman gives Wq=∞ ("the queue grows without bound"),
+ *    while a system with patience does not build a queue — it loses ~30% of its
+ *    customers. These are different diseases with the same ρ: the first is cured
+ *    by a buffer, the second by response speed.
+ *  • SHIFTS. The constant-capacity overlay showed ρ=0.40 / Wq=0.10 against the
+ *    actual 0.84 / 5.13 — off by a factor of 51 in the wait.
  *
- * Форма ответа — КАРТОЧКА: либо числа, либо честный отказ с причиной. Инвариант
- * (заперт замком): `applicable === false` ⇒ `lines` ПУСТ и `reason` не пуст.
- * Карточка с числами рядом с отказом читалась бы как «всё-таки посчиталось» —
- * тот же худший вид вранья, из-за которого в оверлее появилось `unavailable`.
+ * The answer takes the form of a CARD: either numbers or an honest refusal with
+ * a reason. Invariant (locked by a regression test): `applicable === false` ⇒
+ * `lines` is EMPTY and `reason` is non-empty. A card with numbers next to a
+ * refusal would read as "it was computed after all" — the same worst kind of
+ * lie that brought `unavailable` into the overlay.
  */
 export interface ReferenceLine {
   label: string;
-  /** уже отформатированное значение; '—' = нет данных (никогда не ноль) */
+  /** an already formatted value; '—' = no data (never a zero) */
   value: string;
 }
 
 export interface ReferenceCard {
-  /** стабильный ключ (React + замки) */
+  /** a stable key (React + regression tests) */
   id: string;
   title: string;
   /**
-   * Что это за число — ОДНОЙ строкой рядом с заголовком. Erlang A ТОЧЕН, PSA —
-   * ПРИБЛИЖЕНИЕ, и назвать их одним словом «эталон» значило бы соврать ровно в
-   * той же манере, в какой врал Кингман рядом с замером.
+   * What kind of number this is — in ONE line next to the title. Erlang A is
+   * EXACT, PSA is an APPROXIMATION, and calling both "reference" would be lying
+   * in exactly the manner Kingman lied next to the measurement.
    */
   headline: string;
-  /** true — в `lines` числа; false — чисел НЕТ, и `reason` обязателен */
+  /** true — `lines` holds numbers; false — there are NO numbers and `reason` is required */
   applicable: boolean;
   lines: ReferenceLine[];
-  /** что этот эталон говорит про ЭТУ сеть и чем он отличается от Кингмана */
+  /** what this reference says about THIS net and how it differs from Kingman */
   note: string;
   reason?: string;
 }
 
-/** Заголовки вынесены в константы: по ним стоят замки и ищет глаз на экране. */
+/** The titles are constants: regression tests key on them and the eye looks for them on screen. */
 export const ERLANG_A_TITLE = '📐 Эталон при терпении — Erlang A (M/M/c+M)';
 export const PSA_TITLE_PREFIX = '📐 Эталон при сменах — PSA';
 
-/** Что за число показано: точное, приближение или его нет вовсе. */
+/** What kind of number is shown: exact, an approximation, or none at all. */
 export const HEADLINE_EXACT = 'ТОЧНОЕ значение (M/M/c+M), а не приближение';
 export const HEADLINE_APPROX = 'ПРИБЛИЖЕНИЕ, а не эталон: на замере ЗАВЫШАЕТ очередь на 11.4%';
 export const HEADLINE_NONE = 'числа НЕТ';
-/** Б-72: формула точна для экспоненты, а форма разброса в модели — другая (логнормаль при cv = 1 — не экспонента) */
+/** The formula is exact for the exponential, while the model's spread has another shape (a lognormal with cv = 1 is not exponential) */
 export const HEADLINE_OTHER_FORM = 'ТОЧНОЕ для экспоненты (M/M/c+M) — у вас другая форма разброса, замер разойдётся';
 
 /**
- * Почему точного эталона по терпению НЕТ на этой сети (null — есть).
+ * Why there is NO exact patience reference for this net (null — there is one).
  *
- * Erlang A описывает ОДНУ очередь M/M/c+M: пуассоновский вход, экспоненциальное
- * обслуживание, постоянное число приборов, экспоненциальное терпение. Каждая
- * проверка — отдельная предпосылка, и снятие любой превращает эталон в чужую
- * систему. Терпение в движке — бюджет на ВСЮ жизнь заявки, поэтому «одна
- * станция» здесь не придирка: на тандеме уходят с обоих узлов сразу.
+ * Erlang A describes ONE M/M/c+M queue: Poisson arrivals, exponential service,
+ * a constant number of servers, exponential patience. Every check is a separate
+ * premise, and dropping any one turns the reference into a different system.
+ * Patience in the engine is a budget for the job's WHOLE life, so "one station"
+ * is not nitpicking here: on a tandem jobs abandon at both nodes at once.
  */
-/** U3-П13 (Б-867): проверка формы терпения (пусто — годна или формы нет) */
+/** Patience shape check (empty — valid, or no shape set) */
 export function patienceShapeProblems(x: { patienceMean?: number; patienceShape?: PatienceShape; patienceCv?: number }): string[] {
   const out: string[] = [];
   if (x.patienceShape === undefined && x.patienceCv === undefined) return out;
@@ -3732,7 +3753,7 @@ export function patienceShapeProblems(x: { patienceMean?: number; patienceShape?
 }
 
 export function erlangARefusal(net: SandboxNet): string | null {
-  // U3-П13 (Б-867): Erlang A выведен для экспоненциального терпения
+  // Erlang A is derived for exponential patience
   const shaped = [net.source, ...net.stations].some((x) => x.patienceShape !== undefined);
   if (shaped) {
     return 'терпение задано формой (логнормаль / гамма / Вейбулл), а Erlang A выведен для ЭКСПОНЕНЦИАЛЬНОГО терпения '
@@ -3792,11 +3813,12 @@ export function erlangARefusal(net: SandboxNet): string | null {
 }
 
 /**
- * Карточка «Erlang A». null — терпения в сети нет вовсе (и карточке неоткуда
- * взяться), а НЕ «не посчиталось»: отказ — это `applicable: false` с причиной.
+ * The "Erlang A" card. null means the net has no patience at all (so there is
+ * nothing to build a card from), NOT "could not compute": a refusal is
+ * `applicable: false` with a reason.
  */
 export function patienceReference(net: SandboxNet): ReferenceCard | null {
-  // U2-П9 (Б-861): у единственного шага своё терпение — оно и правит его очередью (общий бюджет там не тратится)
+  // a single step with its own patience: that patience governs its queue (the shared budget is not spent there)
   const own = net.stations.length === 1 ? net.stations[0]!.patienceMean : undefined;
   const patience = own !== undefined && own > 0 ? own : net.source.patienceMean;
   if (patience === undefined || !(patience > 0)) return null;
@@ -3837,8 +3859,9 @@ export function patienceReference(net: SandboxNet): ReferenceCard | null {
     { label: 'Кингман, Wq (то же, что в колонке «Wq≈King»)', value: fmtMetric(king) },
   ];
   /*
-   * Два числа рядом — и подпись, КТО из них о чём. Просто заменить Кингмана было
-   * бы полдела: человек обязан видеть, что расходятся не «точности», а вопросы.
+   * Two numbers side by side — and a caption saying WHICH one answers what.
+   * Merely replacing Kingman would be half the job: the user must see that it is
+   * the questions that differ, not the "accuracy".
    */
   const note = rho >= 1
     ? `Номинальная ρ=${rho.toFixed(2)} ≥ 1, и Кингман даёт Wq=∞ — «очередь растёт без предела». `
@@ -3849,9 +3872,9 @@ export function patienceReference(net: SandboxNet): ReferenceCard | null {
       + `Erlang A на той же сцене: Wq=${fmtMetric(r.Wq)} по всем пришедшим при ${lost} ушедших. `
       + 'Разница — не «точность формулы», а другой вопрос: сколько клиентов вы теряете, пока они ждут.';
   /*
-   * Б-72: cv = 1 ещё не экспонента. Без формы (логнормаль) и у формы по квантилям при cv = 1 обслуживание/приход — НЕ
-   * экспоненциальные, и DES считает соседнюю систему: колл-центр заготовки даёт ~12% ушедших против 13,3% по формуле.
-   * Числа формулы честные (это M/M/c+M), но «точное» — про другую систему; шапка и подпись это называют.
+   * cv = 1 is not yet exponential. With no shape set (lognormal) and with a quantile-based shape, service/arrivals at cv = 1
+   * are NOT exponential, and the DES simulates a neighbouring system: the call-center preset gives ~12% abandoned vs 13.3% by
+   * the formula. The formula's numbers are honest (it is M/M/c+M), but "exact" refers to another system; the headline and the note say so.
    */
   const offForm = [
     ...(isExpAtCv1(st.shape) ? [] : [`работы — ${st.shape === undefined ? 'логнормаль (форма не выбрана)' : SHAPE_WORD[st.shape]}`]),
@@ -3868,11 +3891,11 @@ export function patienceReference(net: SandboxNet): ReferenceCard | null {
 }
 
 /**
- * `psaSchedule` НЕ ВАЛИДИРУЕТ вход — в отличие от соседей (`validateStaffing`,
- * `poolingBounds`). На испорченном расписании (ступени не растут, отрицательные
- * приборы, пустой список) она молча считала бы арифметику по мусору. Проверка
- * стоит здесь, на границе с интерфейсом: `@ops/analytic` в этой фазе — только
- * для чтения, а молчаливый NaN на экране от этого не становится законным.
+ * `psaSchedule` does NOT VALIDATE its input — unlike its neighbours
+ * (`validateStaffing`, `poolingBounds`). On a broken schedule (steps not
+ * increasing, negative servers, an empty list) it would silently do arithmetic
+ * on garbage. The check lives here, at the UI boundary: `@ops/analytic` is
+ * treated as read-only here, and that does not make a silent NaN on screen legitimate.
  */
 export function scheduleInputProblem(s: ScheduleShape, lambda: number, mu: number): string | null {
   try {
@@ -3885,7 +3908,7 @@ export function scheduleInputProblem(s: ScheduleShape, lambda: number, mu: numbe
   return null;
 }
 
-/** `psaSchedule` с проверкой входа: мусор отдаёт ОТКАЗ С ПРИЧИНОЙ, а не арифметику. */
+/** `psaSchedule` with input validation: garbage yields a REFUSAL WITH A REASON, not arithmetic. */
 export function psaScheduleChecked(s: ScheduleShape, lambda: number, mu: number): SchedulePsaResult {
   const bad = scheduleInputProblem(s, lambda, mu);
   if (bad !== null) {
@@ -3895,20 +3918,20 @@ export function psaScheduleChecked(s: ScheduleShape, lambda: number, mu: number)
 }
 
 /**
- * Ловушка усреднения с ПРОБРОШЕННЫМ отказом.
+ * The averaging trap with the refusal PASSED THROUGH.
  *
- * `averagingTrap` в `@ops/analytic` возвращает `psaLq`/`ratio` = NaN, когда PSA
- * неприменима, и НЕ говорит почему — молчаливый NaN, который в этом проекте
- * считается дефектом. Здесь причина едет вместе с числами; при этом `naiveLq`
- * сохраняется и в отказе: именно он — то спокойное число, которое усреднение
- * показало бы вместо отсутствующей оценки.
+ * `averagingTrap` in `@ops/analytic` returns `psaLq`/`ratio` = NaN when PSA is
+ * not applicable and does NOT say why — a silent NaN, which this project treats
+ * as a defect. Here the reason travels with the numbers; `naiveLq` is kept even
+ * in a refusal: it is exactly the reassuring number that averaging would have
+ * shown in place of the missing estimate.
  */
 export interface AveragingTrapChecked {
   applicable: boolean;
   psaLq: number;
   naiveLq: number;
   naiveServers: number;
-  /** во сколько раз усреднение мощности ЗАНИЖАЕТ очередь; NaN — оценки нет */
+  /** by what factor averaging the capacity UNDERSTATES the queue; NaN — no estimate */
   ratio: number;
   reason?: string;
 }
@@ -3933,9 +3956,9 @@ export function averagingTrapChecked(s: ScheduleShape, lambda: number, mu: numbe
 }
 
 /**
- * Почему PSA неприменима к сети в целом (null — применима). Отдельно от
- * `psaSchedule`: та смотрит на расписание, а это — на всё остальное, что делает
- * стационарную M/M/c ступени чужой системой.
+ * Why PSA is not applicable to the net as a whole (null — applicable). Separate
+ * from `psaSchedule`: that one looks at the schedule, this one at everything
+ * else that turns the stationary M/M/c of a schedule step into a different system.
  */
 export function psaNetRefusal(net: SandboxNet): string | null {
   if (hasForkJoin(net)) {
@@ -3947,17 +3970,18 @@ export function psaNetRefusal(net: SandboxNet): string | null {
   }
   if (usesResourcePool(net)) {
     /**
-     * 🔴 Найдено МУТАЦИЕЙ (конъюнкт не был покрыт ни одной сценой): отказ нужен
-     * не только пулевой станции. В сети с пулом и мощность, и поток зависят от
-     * того, кто из людей сейчас в смене, — а PSA видит только расписание САМОЙ
-     * станции. То есть даже у соседа со своими приборами вход перестаёт быть
-     * стационарным, и стационарная M/M/c ступени считает не ту систему.
+     * Found by MUTATION testing (the conjunct was not covered by any scene): the
+     * refusal is needed not only for the pool station. In a net with a pool both
+     * capacity and flow depend on which people are on shift right now — and PSA
+     * sees only the schedule of the station ITSELF. So even for a neighbour with
+     * its own servers the arrivals stop being stationary, and the stationary
+     * M/M/c of a schedule step computes the wrong system.
      */
     return 'в сети есть станции на общем пуле людей: смены принадлежат ЧЕЛОВЕКУ, а не станции, поэтому '
       + 'и мощность, и поток зависят от того, кто сейчас в смене, — расписание станции этого не '
       + 'описывает. Судить по замеру DES и таблице «👥 Люди».';
   }
-  if (hasAnyPatience(net)) { // U2-П9: и своё терпение шага
+  if (hasAnyPatience(net)) { // the step's own patience counts too
     return 'задано терпение: на ступени с нехваткой мощности клиенты уходят, а M/M/c ступени считает, '
       + 'что дожидаются все. Совместной закрытой формы «смены + терпение» нет. Судить по замеру DES.';
   }
@@ -3976,34 +4000,37 @@ export function psaNetRefusal(net: SandboxNet): string | null {
 }
 
 /**
- * Карточки PSA — ПО СТАНЦИИ (у каждой своя λ, своё τ и своё расписание).
+ * PSA cards — PER STATION (each has its own λ, its own τ and its own schedule).
  *
- * Здесь же подключён `capacityIntegral` из `@ops/core`: средняя мощность за
- * период считается ВТОРЫМ, независимым маршрутом (аналитический интеграл по
- * ступеням) и сверяется с тем, что насчитала `psaSchedule`. Разошлись — значит
- * неверен ровно один, и знать это надо ДО того, как число уедет на экран.
+ * `capacityIntegral` from `@ops/core` is wired in here as well: the mean
+ * capacity over the period is computed by a SECOND, independent route (the
+ * analytic integral over the schedule steps) and checked against what
+ * `psaSchedule` computed. If they differ, exactly one is wrong, and that must be
+ * known BEFORE the number reaches the screen.
  */
 export function staffingReferences(net: SandboxNet): ReferenceCard[] {
   const staffed = net.stations.filter((s) => s.staffing !== undefined);
   const poolShifts = (net.resources ?? []).some((r) => r.staffing !== undefined);
   if (staffed.length === 0 && !poolShifts) return [];
   /**
-   * 🔴 АУДИТ 4 (живой экран): ЭТА ПОДПИСЬ СПОРИЛА С ЧИСЛОМ НА ТОМ ЖЕ ЭКРАНЕ.
+   * THIS NOTE USED TO ARGUE WITH A NUMBER ON THE SAME SCREEN.
    *
-   * Стояло: «поэтому он ЗАНИЖАЕТ загрузку и очередь» — статической строкой, без
-   * оглядки на сеть. А в колонке «Wq≈King» рядом стояло **∞**, то есть
-   * максимальное ЗАВЫШЕНИЕ: у той станции штат был 1 при средней смене 2.50,
-   * и Кингман видел мощность МЕНЬШЕ фактической.
+   * It said "so it UNDERSTATES utilization and the queue" — as a static string,
+   * regardless of the net. Meanwhile the "Wq≈King" column next to it showed
+   * **∞**, i.e. the maximum OVERSTATEMENT: that station had a headcount of 1
+   * with a mean shift of 2.50, and Kingman saw LESS capacity than the actual.
    *
-   * Направление ошибки выводится из сети: Кингман считает по ШТАТУ, PSA — по
-   * средней мощности смен. Штат больше — Кингман занижает очередь, меньше —
-   * завышает. Одна и та же подпись для обоих случаев была бы враньём в половине.
+   * The direction of the error is derived from the net: Kingman uses the
+   * HEADCOUNT, PSA the mean shift capacity. Headcount larger — Kingman
+   * understates the queue; smaller — overstates. One and the same note for both
+   * cases would be a lie in half of them.
    *
-   * 🔴 Вторая находка того же аудита: сюда были ВШИТЫ ЧИСЛА ЧУЖОГО ЗАМЕРА
-   * («ρ=0.40 / Wq=0.10 против 0.84 / 5.13, мимо в 51 раз») и печатались рядом с
-   * живыми — дословно одинаково на двух РАЗНЫХ сетях. Человек читал их как
-   * свойство своей. Убраны: контраст на этом экране и так считается по ЖИВОЙ
-   * сети строкой «во сколько раз усреднение занижает очередь».
+   * A second defect found at the same time: NUMBERS FROM A FOREIGN MEASUREMENT
+   * were hard-coded here ("ρ=0.40 / Wq=0.10 vs 0.84 / 5.13, off by a factor of
+   * 51") and printed next to the live ones — word for word the same on two
+   * DIFFERENT nets. The user read them as a property of their own net. Removed:
+   * the contrast on this screen is computed from the LIVE net anyway, by the
+   * "by what factor averaging understates the queue" line.
    */
   const noteFor = (station?: SandboxStation): string => {
     const shape = station?.staffing;
@@ -4030,10 +4057,11 @@ export function staffingReferences(net: SandboxNet): ReferenceCard[] {
     }];
   }
   /*
-   * Порядок важен: сетевой отказ проверяется ДО уравнений потока. Иначе на
-   * форк-сети человек читал бы «уравнения не составляются» вместо «в сети
-   * барьер» — техническую причину вместо своей, а `effectiveLambda` на такой
-   * сети ещё и БРОСАЕТ (в Б6 такой бросок из рендера давал белый экран).
+   * Order matters: the net-level refusal is checked BEFORE the flow equations.
+   * Otherwise on a fork net the user would read "the equations cannot be
+   * written" instead of "the net has a join barrier" — a technical reason
+   * instead of their own, and on such a net `effectiveLambda` also THROWS (such
+   * a throw from render once produced a blank screen).
    */
   const refuseAll = (reason: string): ReferenceCard[] => staffed.map((st) => ({
     id: `psa:${st.id}`, title: `${PSA_TITLE_PREFIX} · ${st.id}`, headline: HEADLINE_NONE,
@@ -4044,7 +4072,7 @@ export function staffingReferences(net: SandboxNet): ReferenceCard[] {
   try {
     lam = effectiveLambda(net);
   } catch (e) {
-    // сеть на полпути правки (замкнутая петля без выхода) — строка, а не исключение
+    // a net in the middle of editing (a closed loop without an exit) — a string, not an exception
     return refuseAll(`уравнения потока не составляются: ${e instanceof Error ? e.message : String(e)}`);
   }
   return staffed.map((st) => {
@@ -4069,9 +4097,9 @@ export function staffingReferences(net: SandboxNet): ReferenceCard[] {
     const psa = psaScheduleChecked(sched, lambda, mu);
     if (!psa.applicable) {
       /*
-       * Наивное число НЕ печатается строкой-метрикой (иначе оно читается как
-       * оценка) — оно живёт внутри причины как контрпример: «усреднение показало
-       * бы вот столько, а оценки здесь нет вовсе».
+       * The naive number is NOT printed as a metric line (it would read as an
+       * estimate) — it lives inside the reason as a counterexample: "averaging
+       * would have shown this much, and there is no estimate here at all".
        */
       const naive = Number.isFinite(trap.naiveLq)
         ? `Усреднение мощности (постоянные c=${trap.naiveServers}) показало бы Lq=${fmtMetric(trap.naiveLq)} — `
@@ -4079,7 +4107,7 @@ export function staffingReferences(net: SandboxNet): ReferenceCard[] {
         : `Даже усреднённая модель (постоянные c=${trap.naiveServers}) не сходится — мощности не хватает и в среднем.`;
       return { id, title, headline: HEADLINE_NONE, applicable: false, lines: [], note: noteOff, reason: `${psa.reason ?? ''} ${naive}`.trim() };
     }
-    /* ВТОРОЙ маршрут к средней мощности: аналитический ∫c(t)dt по ступеням. */
+    /* The SECOND route to the mean capacity: the analytic ∫c(t)dt over the schedule steps. */
     const period = sched.period ?? (sched.steps[sched.steps.length - 1]?.until ?? 0);
     const meanCap = period > 0 ? capacityIntegral(sched, 0, period) / period : NaN;
     if (!(Math.abs(meanCap - psa.meanServers) < 1e-9)) {
@@ -4098,15 +4126,15 @@ export function staffingReferences(net: SandboxNet): ReferenceCard[] {
         value: `ρ=${fmtMetric(s.rho)} · Lq=${fmtMetric(s.Lq)}`,
       })),
       { label: 'Lq по PSA (взвешено по ВРЕМЕНИ ступеней)', value: fmtMetric(psa.Lq) },
-      /* like-for-like с колонкой «Wq≈King»: там ожидание, а не длина очереди */
+      /* like-for-like with the "Wq≈King" column: that one is a wait, not a queue length */
       { label: 'Wq по PSA (Литтл: Lq/λ)', value: fmtMetric(lambda > 0 ? psa.Lq / lambda : NaN) },
       { label: 'Кингман, Wq (то же, что в колонке «Wq≈King»)', value: king === undefined ? '—' : fmtMetric(king) },
       /*
-       * 🔴 АУДИТ 4: `naiveServers = ceil(средней)`, и при средней 2.50 это 3 —
-       * ровно ЛУЧШАЯ ступень расписания. Контраст «усреднение занижает в 4.57
-       * раза» выходил льстивым: сравнивали не со средним, а с максимумом.
-       * Округление теперь названо на экране, а совпадение с максимумом —
-       * помечено отдельно.
+       * `naiveServers = ceil(mean)`, and with a mean of 2.50 that is 3 — exactly
+       * the BEST step of the schedule. The contrast "averaging understates by a
+       * factor of 4.57" came out flattering: the comparison was against the
+       * maximum, not the mean. The rounding is now named on screen, and a
+       * coincidence with the maximum is flagged separately.
        */
       {
         label: `усреднение мощности (округлено вверх до c=${trap.naiveServers} из ${fmtMetric(meanCap)}`
@@ -4116,17 +4144,18 @@ export function staffingReferences(net: SandboxNet): ReferenceCard[] {
       { label: 'во сколько раз усреднение ЗАНИЖАЕТ очередь', value: fmtMetric(trap.ratio) },
     ];
     /*
-     * Аппроксимация пиньётся ЧИСЛОМ, и число названо однозначно: «11.4%» — это
-     * разрыв в долях самой PSA (так он посчитан в замке `staffing.test.ts`),
-     * а сверх замера он же составляет 12.8%. Без этой оговорки один и тот же
-     * замер печатался бы двумя разными процентами.
+     * The approximation is pinned with a NUMBER, and the number is named
+     * unambiguously: "11.4%" is the gap as a fraction of the PSA value itself
+     * (that is how the regression test in `staffing.test.ts` computes it), while
+     * relative to the measurement the same gap is 12.8%. Without this caveat one
+     * and the same measurement would be printed as two different percentages.
      */
     /*
-     * 🔴 АУДИТ 4: числа «PSA Lq=1.083 против DES 0.960» — с ЭТАЛОННОЙ сцены
-     * проекта, а не с этой сети, и раньше они печатались так, что человек читал
-     * их как свойство СВОЕЙ сети (дословно одинаково на разных сетях). Правило
-     * проекта «аппроксимацию пинить ЧИСЛОМ» никуда не делось — число осталось,
-     * но теперь сказано, ЧЬЁ оно.
+     * The numbers "PSA Lq=1.083 vs DES 0.960" come from the project's REFERENCE
+     * scene, not from this net, and they used to be printed so that the user
+     * read them as a property of THEIR OWN net (word for word the same on
+     * different nets). The project rule "pin an approximation with a NUMBER"
+     * still stands — the number stayed, but now it says WHOSE it is.
      */
     const note = `${noteFor(st)} PSA — приближение, а не эталон: на длинных сменах без перегрузки она `
       + 'ЗАВЫШАЕТ очередь. НА ЭТАЛОННОЙ СЦЕНЕ ПРОЕКТА (не на вашей сети) это 11.4% от собственной '
@@ -4138,7 +4167,7 @@ export function staffingReferences(net: SandboxNet): ReferenceCard[] {
   });
 }
 
-/** Все карточки эталонов для этой сети (пустой массив — ни терпения, ни смен). */
+/** All reference cards for this network (empty array: neither patience nor shifts). */
 export function analyticReferences(net: SandboxNet): ReferenceCard[] {
   const out: ReferenceCard[] = [];
   const p = patienceReference(net);
@@ -4147,34 +4176,34 @@ export function analyticReferences(net: SandboxNet): ReferenceCard[] {
   return out;
 }
 
-/* ───── Ф50-Б7: ПЕРЕРАБОТКА ≠ ПЕРЕГРУЗКА (законная ρ>1 при сменах) ───── */
+/* ───── OVERTIME ≠ OVERLOAD (legitimate ρ>1 under shifts) ───── */
 
 /**
- * Урок фазы числом: при сменах **ρ > 1 ЗАКОННА** (замер 1.05). Знаменатель там
- * ПЛАН (∫c dt по расписанию), числитель — ФАКТ отработанного серверо-времени:
- * заявка, взятая до конца смены, доигрывается после неё. Прятать это делением
- * на max(план, факт) значило бы стереть операционный факт.
+ * Under shifts **ρ > 1 is LEGITIMATE** (measured: 1.05). The denominator is the
+ * PLAN (∫c dt over the schedule), the numerator is the server-time ACTUALLY
+ * worked: a job taken before the shift ends is finished after it. Hiding this by
+ * dividing by max(plan, actual) would erase an operational fact.
  *
- * До этой функции такая ρ красилась ТЕМ ЖЕ алармом, что и настоящее насыщение,
- * — то есть две разные вещи назывались одним словом и одним цветом. Здесь у них
- * РАЗНЫЕ слова, разный тон и разная подсказка.
+ * Before this function such a ρ got THE SAME alarm as real saturation, i.e. two
+ * different things shared one word and one colour. Here they get DIFFERENT
+ * words, a different tone and a different hint.
  *
- * Текст — величина, а не вёрстка: компонентных тестов в проекте нет вовсе
- * (`environment: 'node'`), поэтому запирать можно только чистую функцию.
+ * The text is a value, not markup: the project has no component tests at all
+ * (`environment: 'node'`), so only a pure function can be locked by a test.
  */
 export type RhoKind = 'shared-pool' | 'no-data' | 'overtime' | 'saturated' | 'load';
 
 export interface RhoVerdict {
   kind: RhoKind;
-  /** ВИДИМАЯ строка в ячейке ρ */
+  /** VISIBLE string in the ρ cell */
   text: string;
-  /** тон для цвета; 'none' — цвета нет (прочерк не имеет права быть зелёным) */
+  /** tone for the colour; 'none' means no colour (a dash must never be green) */
   tone: 'crit' | 'warn' | 'caution' | 'good' | 'none';
-  /** подсказка (title): почему именно это слово */
+  /** hint (title): why exactly this word */
   title: string;
 }
 
-/** Порог насыщения при ПОСТОЯННОЙ мощности: приборы заняты практически всегда. */
+/** Saturation threshold at CONSTANT capacity: the servers are busy practically all the time. */
 export const RHO_SATURATED = 0.98;
 
 export function rhoVerdict(
@@ -4234,24 +4263,24 @@ export function rhoVerdict(
 }
 
 /**
- * Предупреждение о загрузке ДО прогона (в панели диагноза).
+ * Load warning BEFORE the run (in the diagnosis panel).
  *
- * У станции со сменами таких загрузок ДВЕ, и раньше называлась только одна:
- * оверлей берёт ШТАТ (ориентир при полной смене), а средняя мощность за период
- * может быть втрое меньше. Замер фазы: оверлей ρ=0.40 там, где по средней
- * мощности ρ≈0.96. Молчать об этом — то же самое, что красить переработку
- * алармом: величина одна, а вопросов два.
+ * A station with shifts has TWO such loads, and only one used to be named:
+ * the overlay uses the HEADCOUNT (a reference for a full shift), while the mean
+ * capacity over the period can be three times lower. Measured: overlay ρ=0.40
+ * where ρ≈0.96 by mean capacity. Staying silent about it is the same as
+ * painting overtime with an alarm: one value, two questions.
  */
 export function stationLoadWarning(net: SandboxNet, st: SandboxStation, lambdaAt: number): string | null {
   /**
-   * 🔴 Ф54-cls (HIGH, найдено независимым ревью): предупреждение считалось из
-   * той самой λ, которая не знает про маршруты по классу. Замер ревьюера
-   * (λ=1, срочные 10 % идут в FAST с prob 0.99, обычные 90 % — в SLOW с 0.01):
-   * экран печатал «FAST: аналитическая ρ=0.99 ≥ 0.95 — узел на грани
-   * насыщения» при замере ρ=0.10, и НИ СЛОВА про SLOW с ρ=0.90 и Wq=8.7.
+   * The warning used to be computed from the very λ that knows nothing about
+   * class-based routes. Measured case (λ=1; 10% urgent go to FAST with prob 0.99,
+   * 90% regular go to SLOW with 0.01): the screen printed "FAST: analytic ρ=0.99
+   * ≥ 0.95 — the node is on the edge of saturation" at a measured ρ=0.10, and
+   * NOT A WORD about SLOW with ρ=0.90 and Wq=8.7.
    *
-   * Инструмент не имеет права отказываться в одной панели (оверлей уже
-   * отказывается) и уверенно утверждать в другой из того же неверного числа.
+   * The tool must not refuse in one panel (the overlay already refuses) and
+   * confidently assert in another from the same wrong number.
    */
   if (hasClassRoutes(net) || hasTimeRoutes(net) || hasTagRoutes(net)) return null;
   const mean = classMixtureAt(net, st)?.mean ?? st.serviceMean;
@@ -4277,9 +4306,9 @@ export function stationLoadWarning(net: SandboxNet, st: SandboxStation, lambdaAt
     : null;
 }
 
-/* ───────────────────────── Редьюсеры add/remove ───────────────────────── */
+/* ───────────────────────── add/remove reducers ───────────────────────── */
 
-/** Наибольший номер `<prefix><n>` среди строк (0 — нет ни одного). */
+/** Largest number `<prefix><n>` among the strings (0 if there is none). */
 function maxNumbered(ids: Iterable<string>, prefix: string): number {
   let max = 0;
   for (const id of ids) {
@@ -4289,7 +4318,7 @@ function maxNumbered(ids: Iterable<string>, prefix: string): number {
   return max;
 }
 
-/** id всех узлов сети: станции, дороги, расщепители, барьеры. */
+/** Ids of all network nodes: stations, transits, forks, joins. */
 function allNodeIds(net: SandboxNet): string[] {
   return [
     ...net.stations.map((s) => s.id),
@@ -4300,37 +4329,37 @@ function allNodeIds(net: SandboxNet): string[] {
 }
 
 /**
- * Новый id вида S<n> — Ф4 (R1): номер больше счётчика `idSeq` И больше любого
- * `S<n>` среди ВСЕХ видов узлов, поэтому удалённый id не переиспользуется и не
- * совпадает с id дороги. Счётчик сети сдвигается (мутирует `net` — вызывать на копии).
+ * A new id of the form S<n>: the number is greater than the `idSeq` counter AND
+ * greater than any `S<n>` among ALL node kinds, so a deleted id is never reused and
+ * never collides with a transit id. Advances the network counter (mutates `net` — call on a copy).
  */
 function freshId(net: SandboxNet): string {
-  // ревью a69554e (H2): id удалённого шага, о котором есть утверждения, новому шагу не выдаём — иначе слова о
-  // прежнем шаге «приклеились» бы к новому (в сетях без idSeq — все файлы private reference case — удалённый id шёл повторно)
+  // The id of a deleted step that claims refer to is not given to a new step — otherwise statements about the
+  // old step would "stick" to the new one (in networks without idSeq — all private reference case files — a deleted id was reused)
   const said = (net.claims ?? []).map((c) => c.about);
   const n = Math.max(net.idSeq ?? 0, maxNumbered([...allNodeIds(net), ...said], 'S')) + 1;
   net.idSeq = n;
   return `S${n}`;
 }
 
-/** Новый id человека пула R<n> — Ф4 (R10), тот же принцип, что у `freshId`. Мутирует `net`. */
+/** A new pool person id R<n>; same principle as `freshId`. Mutates `net`. */
 export function freshPersonId(net: SandboxNet): string {
   const n = Math.max(net.personSeq ?? 0, maxNumbered((net.resources ?? []).map((r) => r.id), 'R')) + 1;
   net.personSeq = n;
   return `R${n}`;
 }
 
-/** Держатели рёбер со своим `out`: станции, дороги, барьеры (порядок детерминирован). */
+/** Edge holders with their own `out`: stations, transits, joins (deterministic order). */
 function edgeHolders(net: SandboxNet): Array<{ id: string; out: SandboxEdge[] }> {
   return [...net.stations, ...(net.transits ?? []), ...(net.joins ?? [])];
 }
 
 /**
- * Ф4 (R4): ключи всем рёбрам без ключа и повторно выданным — детерминированно
- * по порядку (станции, дороги, барьеры; внутри — по индексу), с `edgeSeq`.
- * Мутирует `net` (вызывать на копии или на только что собранной сети).
- * Две загрузки одной сети без ключей дают одни и те же ключи; сеть, где у
- * всех рёбер свои ключи, не меняется.
+ * Assigns keys to all edges without a key or with a duplicated one — deterministically,
+ * in order (stations, transits, joins; by index inside each), using `edgeSeq`.
+ * Mutates `net` (call on a copy or on a freshly built network).
+ * Two loads of the same keyless network yield the same keys; a network where
+ * every edge has its own key is left unchanged.
  */
 export function ensureEdgeKeys(net: SandboxNet): SandboxNet {
   const holders = edgeHolders(net);
@@ -4353,10 +4382,10 @@ export function ensureEdgeKeys(net: SandboxNet): SandboxNet {
 }
 
 /**
- * Ф4 (R3): ключ ребра живёт, пока у ребра ТЕ ЖЕ концы. Ребро, чей ключ в
- * `prev` вёл из другого узла или в другой узел, — новое (склейка в
- * `removeStation`, перенос выходов в `addStation`, смена цели): ключ
- * снимается и выдаётся новый. Мутирует `next` (копию).
+ * An edge key lives as long as the edge has THE SAME endpoints. An edge whose key in
+ * `prev` led from a different node or to a different node is a new edge (splicing in
+ * `removeStation`, moving outputs in `addStation`, a target change): the key
+ * is dropped and a new one is issued. Mutates `next` (a copy).
  */
 export function settleEdgeKeys(prev: SandboxNet, next: SandboxNet): SandboxNet {
   const was = new Map<string, string>();
@@ -4368,21 +4397,21 @@ export function settleEdgeKeys(prev: SandboxNet, next: SandboxNet): SandboxNet {
     const ends = was.get(e.key);
     if (ends !== undefined && ends !== `${JSON.stringify([h.id, e.to])}`) delete e.key;
   }
-  // счётчик не откатывается: ключи, выданные в prev, не выдаются повторно
+  // the counter never rolls back: keys issued in prev are not issued again
   if ((prev.edgeSeq ?? 0) > (next.edgeSeq ?? 0)) next.edgeSeq = prev.edgeSeq;
   return ensureEdgeKeys(next);
 }
 
 /**
- * Ф4 (R5): сеть для хэша — без служебных id (ключи рёбер, счётчики): сеть с
- * ключами и та же сеть без них — один `netHash`/`planId`, журнал экспериментов
- * не рвётся. `descriptive` снимает и описание (бизнес, происхождение) — для
- * хэша сценария, где важна только физика. `planId` описание НЕ снимает: иначе
- * сменились бы id уже записанных планов.
+ * The network for hashing — without service ids (edge keys, counters): a network with
+ * keys and the same network without them share one `netHash`/`planId`, so the experiment
+ * log does not break. `descriptive` also strips the description (business, provenance) — for
+ * the scenario hash, where only the physics matters. `planId` does NOT strip the description:
+ * otherwise the ids of already recorded plans would change.
  */
 /**
- * U3-P9: описание узлов для хэша — без меток типов приоров (`stepType`, `routeTypes`): разметка не меняет planId.
- * Сеть без меток — тот же объект (planId прежний бит-в-бит); запись, где были только метки, — как будто её нет.
+ * Node descriptions for hashing — without prior type labels (`stepType`, `routeTypes`): labelling does not change planId.
+ * A network without labels yields the same object (planId stays bit-for-bit); an entry that held only labels is treated as absent.
  */
 function businessForHash(business: Record<string, BusinessInfo>): { business?: Record<string, BusinessInfo> } {
   if (!Object.values(business).some((b) => b.stepType !== undefined || b.routeTypes !== undefined)) return { business };
@@ -4396,48 +4425,48 @@ function businessForHash(business: Record<string, BusinessInfo>): { business?: R
 
 export function hashableNet(net: SandboxNet, opts: { descriptive?: boolean } = {}): SandboxNet {
   const strip = (out: SandboxEdge[]): SandboxEdge[] => out.map(({ key: _k, ...e }) => e);
-  // У2 (ревью MED): метки чисел (`params`) в хэш не входят НИКОГДА — правка метки не должна менять
-  // planId и рвать журнал эксперимента; у старых сетей меток нет, их id прежние
-  const { idSeq: _i, edgeSeq: _e, personSeq: _p, logSplit: _ls /* U3-П5 (Б-50): описание, не физика */, business, provenance, params: _params, calibration: _cal, claims: _claims, costs: _costs, levers: _lev, optimize: _opt, departments: _dep, ...rest } = net;
+  // Number marks (`params`) are NEVER part of the hash — editing a mark must not change
+  // planId and break the experiment log; old networks have no marks, so their ids stay the same
+  const { idSeq: _i, edgeSeq: _e, personSeq: _p, logSplit: _ls /* description, not physics */, business, provenance, params: _params, calibration: _cal, claims: _claims, costs: _costs, levers: _lev, optimize: _opt, departments: _dep, ...rest } = net;
   return {
     ...rest,
-    // Д4: ставка — деньги, не физика: правка ставки не меняет planId и не рвёт журнал эксперимента
-    // П10: отдел — орг-структура, не физика: разметка отделов не меняет planId
-    // Б-354: принятое допущение «очередь до смены — норма» — текст, не физика: planId не меняет
+    // the rate is money, not physics: editing a rate does not change planId or break the experiment log
+    // the department is org structure, not physics: department labelling does not change planId
+    // the accepted assumption "a queue before the shift is normal" is text, not physics: it does not change planId
     stations: net.stations.map(({ rate: _r, department: _d, queueUntilShift: _q, ...s }) => ({ ...s, out: strip(s.out) })),
     ...(net.resources ? { resources: net.resources.map(({ rate: _r, department: _d, income: _inc, ...r }) => r) } : {}),
     ...(net.transits ? { transits: net.transits.map(({ department: _d, ...t }) => ({ ...t, out: strip(t.out) })) } : {}),
     ...(net.joins ? { joins: net.joins.map((j) => ({ ...j, out: strip(j.out) })) } : {}),
-    // U3-P9: метки типов для приоров (stepType/routeTypes) — описание, planId не меняют; у сетей без них — тот же объект
+    // type labels for priors (stepType/routeTypes) are description and do not change planId; networks without them yield the same object
     ...(!opts.descriptive && business !== undefined ? businessForHash(business) : {}),
     ...(!opts.descriptive && provenance !== undefined ? { provenance } : {}),
   };
 }
 
-/** Сеть уже живёт с ключами рёбер (есть ключ или счётчик). */
+/** The network already lives with edge keys (it has a key or the counter). */
 export function hasEdgeKeys(net: SandboxNet): boolean {
   return net.edgeSeq !== undefined || edgeHolders(net).some((h) => h.out.some((e) => e.key !== undefined));
 }
 
 /**
- * Редьюсер + ключи рёбер. Отказ (та же сеть) не трогает исходную. Сеть без
- * ключей остаётся без ключей (чистые функции на литералах, старые выгрузки) —
- * ключи ей выдаёт стор при загрузке (`withNet` → `ensureEdgeKeys`), и дальше
- * каждая правка идёт по ключёванной сети.
+ * Reducer + edge keys. A refusal (the same network) leaves the original untouched. A network
+ * without keys stays without keys (pure functions on literals, old exports) —
+ * the store gives it keys on load (`withNet` → `ensureEdgeKeys`), and from then on
+ * every edit works on a keyed network.
  */
 const keyed = (net: SandboxNet, next: SandboxNet): SandboxNet =>
-  // ревью cba0ad1: метки удалённых шагов не висят (номер переиспользуется — метка досталась бы новому шагу)
+  // marks of deleted steps must not linger (if the number is reused, the mark would pass to the new step)
   pruneMarks(next === net || !hasEdgeKeys(net) ? next : settleEdgeKeys(net, next));
 
 /**
- * `loopTo` — цели рёбер-петель `afterId` (переделка на месте, возврат назад), которые остаются у него; их
- * определяет вызывающий тем же правилом, что рисует холст (`loopEdges`). Без него весь выход переезжает в
- * новый шаг (поведение до 07.11; рабочий код всегда передаёт список).
+ * `loopTo` — targets of the loop edges of `afterId` (rework in place, return back) that stay with it; the
+ * caller determines them by the same rule the canvas draws with (`loopEdges`). Without it the whole output moves
+ * to the new step (legacy behaviour; production code always passes the list).
  */
 export function addStation(net: SandboxNet, afterId: string | null, loopTo?: ReadonlySet<string>): SandboxNet {
   return keyed(net, addStationRaw(net, afterId, loopTo));
 }
-/** Чью политику повторов оставить на склеенном пути, когда у входа и выхода они разные (У3). */
+/** Whose retry policy to keep on the spliced path when the incoming and outgoing ones differ. */
 export type RetryConflictChoice = 'incoming' | 'outgoing';
 
 export function removeStation(net: SandboxNet, id: string, choice?: RetryConflictChoice): SandboxNet {
@@ -4454,16 +4483,16 @@ export function unmakeParallel(net: SandboxNet): SandboxNet {
 }
 
 /**
- * Добавить станцию с дефолтами (mean=1, cv=1, c=1), встроенную в цепочку:
- * afterId — его out переносится новой, afterId.out = [{to: new, prob: 1}];
- * null — «перед SINK»: все рёбра в SINK перенаправляются на новую.
+ * Add a station with defaults (mean=1, cv=1, c=1) inserted into the chain:
+ * afterId — its out moves to the new one, afterId.out = [{to: new, prob: 1}];
+ * null — "before SINK": all edges into SINK are redirected to the new one.
  */
-/** У5: у выходов `afterId` несколько РАЗНЫХ политик повторов — вставка оставит их на выходах новой станции. */
+/** The outputs of `afterId` carry several DIFFERENT retry policies — the insertion leaves them on the new station's outputs. */
 export function addStationRetryNote(net: SandboxNet, afterId: string | null, loopTo?: ReadonlySet<string>): string | null {
   const after = afterId === null ? undefined : net.stations.find((s) => s.id === afterId);
   if (after === undefined) return null;
-  // ревью 07.11: петли, оставшиеся у узла, — не «выходы новой станции»
-  // ревью-4: при маршруте по классам/часам вставка переносит весь выход (петли тоже) — тогда и подсказка о них
+  // loops that stay with the node are not "outputs of the new station"
+  // with class/time-of-day routing the insertion moves the whole output (loops too) — then the hint covers them as well
   const routed = after.out.some((e) => e.classes !== undefined || e.probByClass !== undefined || e.when !== undefined);
   const outs = after.out.filter((e) => e.to !== after.id && (routed || !(loopTo?.has(e.to) ?? false)));
   const withR = outs.filter((e) => e.retry !== undefined);
@@ -4487,16 +4516,16 @@ function addStationRaw(net: SandboxNet, afterId: string | null, loopTo?: Readonl
   const after = afterId !== null ? next.stations.find((s) => s.id === afterId) : undefined;
   if (after) {
     /*
-     * Ревью 07.11 (кнопка «＋ шаг после»): петли `after` — переделка на месте (ребро в себя) и возврат
-     * назад (ребро в узел, из которого `after` снова достижим) — решение САМОГО `after`. Раньше они уезжали
-     * в новый шаг: «S1 переделывает 20%» становилось «новый шаг возвращает в S1». Теперь петли остаются,
-     * в новый шаг идёт только поток вперёд. Рёбра с маршрутом по классам/часам — как раньше (их доли
-     * не складываются в одно ребро).
+     * "+ step after" button: the loops of `after` — rework in place (an edge to itself) and a return back
+     * (an edge to a node from which `after` is reachable again) — are a decision of `after` ITSELF. They used to
+     * move to the new step: "S1 reworks 20%" became "the new step returns to S1". Now the loops stay and
+     * only the forward flow goes to the new step. Edges with class/time-of-day routing behave as before (their
+     * shares cannot be folded into one edge).
      */
     const routed = after.out.some((e) => e.classes !== undefined || e.probByClass !== undefined || e.when !== undefined);
-    // ревью-2 07.11: «из цели достижим after» ловило и поток ВПЕРЁД (следующий шаг сам возвращает в after) —
-    // петля только та, что рисует холст (обход от входа), её передаёт вызывающий
-    // ревью-3: переделка на месте — всегда петля (холст не видит шаг, до которого доходит только доля класса)
+    // "after is reachable from the target" also caught FORWARD flow (the next step itself returns to after) —
+    // a loop is only what the canvas draws (traversal from the entry); the caller passes it in
+    // rework in place is always a loop (the canvas does not see a step reached only by a share of one class)
     const keep = routed || loopTo === undefined ? [] : after.out.filter((e) => e.to === after.id || loopTo.has(e.to));
     const fwd = keep.length === 0 ? after.out : after.out.filter((e) => !keep.includes(e));
     if (keep.length > 0 && fwd.length > 0) {
@@ -4516,15 +4545,15 @@ function addStationRaw(net: SandboxNet, afterId: string | null, loopTo?: Readonl
     nova.out = after.out;
     after.out = [{ to: id, prob: 1 }];
     /*
-     * У5 (владелец 29.09): повторы — политика ПОПЫТКИ передать дальше, и попытку делает
-     * `after`. Одна политика на выходах — она остаётся на after→новая, а у новой станции
-     * снимается (раньше уезжала на новая→S3: смысл сдвигался на чужой шаг). Несколько РАЗНЫХ
-     * политик в одно ребро не сводятся — остаются на выходах новой (см. addStationRetryNote).
+     * Retries are a policy of the ATTEMPT to hand the job on, and the attempt is made by
+     * `after`. A single policy on the outputs stays on after→new and is removed from the new
+     * station (it used to move to new→S3: the meaning shifted to someone else's step). Several DIFFERENT
+     * policies cannot be reduced to one edge — they stay on the new station's outputs (see addStationRetryNote).
      */
     const outs = nova.out.filter((e) => e.to !== after.id);
     const rs = outs.filter((e) => e.retry !== undefined).map((e) => e.retry!);
     const distinct = new Set(rs.map((r) => JSON.stringify(r)));
-    // ревью: у части выходов повторов нет — перенос на after→новая распространил бы их на ЧУЖОЙ поток
+    // some outputs have no retries — moving the policy to after→new would extend it to SOMEONE ELSE's flow
     if (distinct.size === 1 && rs.length === outs.length) {
       after.out[0]!.retry = { ...rs[0]!, ...(rs[0]!.backoff ? { backoff: { ...rs[0]!.backoff } } : {}) };
       nova.out = nova.out.map((e) => {
@@ -4537,12 +4566,12 @@ function addStationRaw(net: SandboxNet, afterId: string | null, loopTo?: Readonl
     next.stations.splice(i + 1, 0, nova);
   } else {
     /*
-     * Перед SINK: перехватываем все рёбра в сток — И У ДОРОГ, И У БАРЬЕРОВ.
+     * Before SINK: intercept all edges into the sink — ON TRANSITS AND ON JOINS TOO.
      *
-     * 🔴 Найдено независимым ревью: цикл шёл только по станциям, поэтому новый
-     * шаг встраивался в ЧАСТЬ потока. Замер: сеть с дорогой после вставки дала
-     * «ВЫДАЧА недостижима от источника» и «S1 недостижима» — а там, где
-     * достижимость случайно уцелела, шаг молча применялся не ко всем заявкам.
+     * The loop used to cover stations only, so the new step was inserted into only
+     * PART of the flow. Measured: after insertion a network with a transit reported
+     * "<station> is unreachable from the source" and "S1 is unreachable" — and where
+     * reachability happened to survive, the step silently applied to only some jobs.
      */
     for (const st of next.stations) {
       for (const e of st.out) if (e.to === SANDBOX_SINK) e.to = id;
@@ -4561,28 +4590,28 @@ function addStationRaw(net: SandboxNet, afterId: string | null, loopTo?: Readonl
 }
 
 /**
- * Слить дубли рёбер по одному target (суммируя prob).
+ * Merge duplicate edges with the same target (summing prob).
  *
- * 🔴 Ф54-cls (найдено независимым ревью, HIGH): раньше ключом был ОДИН `to`, и
- * функция пересобирала весь `out`, теряя `classes` — «срочные едут этой веткой»
- * молча превращалось в «едут все», без единой ошибки. Ключ теперь пара
- * (цель, кому открыто): сливать «для срочных 0.3» с «для обычных 0.2» в одно
- * ребро 0.5 нельзя — это разные маршруты, а не дубль.
+ * The key used to be `to` ALONE, and the function rebuilt the whole `out`,
+ * losing `classes` — "urgent jobs take this branch" silently became "everyone
+ * takes it", without a single error. The key is now the pair (target, who it is
+ * open to): merging "0.3 for urgent" with "0.2 for regular" into one 0.5 edge
+ * is wrong — these are different routes, not a duplicate.
  */
 function mergeDuplicateEdges(holder: { out: SandboxEdge[] }): void {
   /*
-   * Политика повторов входит в КЛЮЧ, а не теряется при слиянии: два ребра в один
-   * и тот же сток с РАЗНЫМИ maxAttempts — это разные правила, складывать их доли
-   * нельзя. Раньше поле `retry` не переносилось вовсе, и слияние дублей молча
-   * снимало повторы (до аудита 15.09 сюда не попадало ни одного ребра с retry).
+   * The retry policy is part of the KEY and is not lost on merge: two edges into the
+   * same sink with DIFFERENT maxAttempts are different rules, and their shares must
+   * not be summed. Previously the `retry` field was not carried over at all, and merging
+   * duplicates silently dropped retries.
    */
   const key = (e: SandboxEdge): string =>
     `${e.to} ${e.classes === undefined ? '*' : [...e.classes].sort().join(',')} ${e.retry === undefined ? '-' : JSON.stringify(e.retry)}`
-    // У5: рёбра со своими долями классов не склеиваются (сумма долей по классу — не сумма prob)
+    // edges with their own per-class shares are not merged (a sum of per-class shares is not a sum of prob)
     + (e.probByClass === undefined ? '' : ` pbc#${holder.out.indexOf(e)}`)
-    // У8: рёбра с окнами времени не склеиваются (сумма долей с разными окнами — другой маршрут)
+    // edges with time windows are not merged (a sum of shares with different windows is a different route)
     + (e.when === undefined ? '' : ` when#${holder.out.indexOf(e)}`)
-    // У9: метка входит в ключ (иначе склейка с ребром без метки её съела бы); последствия не склеиваются
+    // the tag is part of the key (otherwise merging with an untagged edge would swallow it); consequence edges are not merged
     + (e.tag === undefined ? '' : ` tag=${e.tag}`)
     + (e.probByTag === undefined ? '' : ` pbt#${holder.out.indexOf(e)}`);
   const acc = new Map<string, { edge: SandboxEdge; prob: number; n: number }>();
@@ -4597,34 +4626,34 @@ function mergeDuplicateEdges(holder: { out: SandboxEdge[] }): void {
       to: edge.to,
       prob,
       ...(edge.classes !== undefined ? { classes: [...edge.classes] } : {}),
-      // У5 (ревью HIGH): пересборка теряла доли классов у НЕсклеенных соседей — физика менялась молча
+      // the rebuild used to lose per-class shares of NON-merged neighbours — the physics changed silently
       ...(edge.probByClass !== undefined ? { probByClass: { ...edge.probByClass } } : {}),
       ...(edge.when !== undefined ? { when: structuredClone(edge.when) } : {}),
       ...(edge.tag !== undefined ? { tag: edge.tag } : {}),
       ...(edge.probByTag !== undefined ? { probByTag: { ...edge.probByTag } } : {}),
       ...(edge.retry !== undefined ? { retry: { ...edge.retry } } : {}),
-      // Ф4 (R3): не склеенное ребро сохраняет ключ; склеенное — новое ребро, ключ новый
+      // an edge that was not merged keeps its key; a merged one is a new edge with a new key
       ...(n === 1 && edge.key !== undefined ? { key: edge.key } : {}),
     }));
   }
 }
 
 /**
- * Эффективный out-набор станции ГЛАЗАМИ ВНЕШНЕГО ВХОДА: self-петли выкинуты,
- * вероятности перенормированы (поток, покинувший станцию, распределяется по
- * остальным целям пропорционально). Пусто/вырождено → [{SINK, 1}].
+ * The effective out-set of a station AS SEEN FROM AN EXTERNAL INPUT: self-loops are dropped,
+ * probabilities are renormalised (the flow that leaves the station is split among the
+ * remaining targets proportionally). Empty/degenerate → [{SINK, 1}].
  */
 function effectiveOut(victim: SandboxStation): SandboxEdge[] {
   const rest = victim.out.filter((e) => e.to !== victim.id && e.prob > 0);
   const sum = rest.reduce((a, e) => a + e.prob, 0);
   if (rest.length === 0 || sum <= 0) return [{ to: SANDBOX_SINK, prob: 1 }];
-  // Ф54-cls: «кому открыто» — часть маршрута, а не оформление: пересборка обязана
-  // его сохранить, иначе удаление соседней станции молча открывает ветку всем
+  // "who it is open to" is part of the route, not decoration: the rebuild must keep it,
+  // otherwise removing a neighbouring station silently opens the branch to everyone
   return rest.map((e) => ({
     to: e.to,
     prob: e.prob / sum,
     ...(e.classes !== undefined ? { classes: [...e.classes] } : {}),
-    // У3 (владелец 29.09): повторы ВЫХОДА удаляемой станции едут дальше (раньше терялись молча)
+    // retries on the OUTPUT of the removed station travel on (they used to be lost silently)
     ...(e.retry !== undefined ? { retry: e.retry } : {}),
   }));
 }
@@ -4633,13 +4662,13 @@ const retryText = (r: SandboxRetry): string =>
   `${r.maxAttempts} попыт.${r.backoff ? `, пауза ${r.backoff.kind === 'const' ? r.backoff.delay : `${r.backoff.base}×${r.backoff.factor ?? 2}`}` : ''}`;
 const sameRetry = (a: SandboxRetry, b: SandboxRetry): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/** Что станет с политиками повторов при удалении станции — показать ДО удаления (У3). */
+/** What happens to retry policies when a station is removed — to be shown BEFORE the removal. */
 export interface RemoveStationPlan {
-  /** переносится на склеенный путь: «S1→S3: 3 попыт. (выход S2)» */
+  /** carried over to the spliced path, e.g. "S1→S3: 3 attempts (output of S2)" */
   carried: string[];
-  /** теряется вместе с удаляемой: её self-петли, пути, которыми никто не идёт */
+  /** lost together with the removed station: its self-loops, paths nobody takes */
   lost: string[];
-  /** у входа и выхода РАЗНЫЕ повторы — нужен выбор человека */
+  /** the input and the output have DIFFERENT retries — a human choice is needed */
   conflicts: Array<{ from: string; to: string; incoming: string; outgoing: string }>;
 }
 
@@ -4651,7 +4680,7 @@ export function removeStationPlan(net: SandboxNet, id: string): RemoveStationPla
     if (e.to === id && e.retry !== undefined) plan.lost.push(`${id}→${id}: ${retryText(e.retry)} (петля удаляемой станции)`);
   }
   const out = effectiveOut(victim);
-  // вход не станция: источник, дорога, барьер — повторов не держат, повторы выхода ТЕРЯЮТСЯ (ревью)
+  // the input is not a station: source, transit, join — they hold no retries, so the output's retries are LOST
   const holders: Array<{ who: string; what: string }> = [];
   if (sourceRoute(net) === id) holders.push({ who: 'источник', what: 'у источника повторов нет' });
   for (const tr of net.transits ?? []) if (tr.out.some((e) => e.to === id)) holders.push({ who: tr.id, what: 'у дороги повторов нет' });
@@ -4685,22 +4714,22 @@ export function removeStationPlan(net: SandboxNet, id: string): RemoveStationPla
 }
 
 /**
- * Почему удаление станции запрещено (null — можно удалять):
- *  - последняя станция (сеть без станций невалидна);
- *  - источник указывает на станцию с НЕСКОЛЬКИМИ выходами: source.route один,
- *    ветвить его нельзя — молча взять первую ветку значило бы терять остальные.
+ * Why removing the station is forbidden (null — removal is allowed):
+ *  - it is the last station (a network without stations is invalid);
+ *  - the source points to a station with SEVERAL outputs: source.route is single and
+ *    cannot branch — silently taking the first branch would lose the others.
  */
 export function removeStationBlockReason(net: SandboxNet, id: string): string | null {
   const victim = net.stations.find((s) => s.id === id);
   if (!victim) return null;
   if (net.stations.length <= 1) return 'последнюю станцию удалить нельзя (сеть без станций невалидна)';
-  // У5: склейка «вход × выход» умножает общие prob, а доли классов нормируются по-своему — честно не пересчитать
+  // splicing "input × output" multiplies the common prob, while per-class shares normalise their own way — no honest recomputation
   const intoVictim = [...net.stations.flatMap((s) => s.out), ...(net.transits ?? []).flatMap((t) => t.out), ...(net.joins ?? []).flatMap((j) => j.out)].filter((e) => e.to === id);
   if ([...victim.out, ...intoVictim].some((e) => e.probByClass !== undefined)) {
     return `у рёбер «${id}» заданы свои доли классов — после склейки они стали бы другими; сначала уберите доли классов у входов и выходов «${id}»`;
   }
-  // У8: склейка «вход × выход» с окнами времени дала бы пересечение окон — честно не пересчитать
-  // У9: склейка теряла бы метки и последствия пути
+  // splicing "input × output" with time windows would yield an intersection of windows — no honest recomputation
+  // splicing would lose the tags and the consequences of the path
   if ([...victim.out, ...intoVictim].some((e) => e.tag !== undefined || e.probByTag !== undefined)) {
     return `у рёбер «${id}» есть метки или последствия пропуска шага — после склейки память пути стала бы другой; сначала уберите их у входов и выходов «${id}»`;
   }
@@ -4713,7 +4742,7 @@ export function removeStationBlockReason(net: SandboxNet, id: string): string | 
   return null;
 }
 
-/** Конфликт повторов без выбора человека — удаление громко остановлено (У3). */
+/** A retry conflict without a human choice — the removal is stopped loudly. */
 export function removeStationRetryBlock(net: SandboxNet, id: string, choice?: RetryConflictChoice): string | null {
   const c = removeStationPlan(net, id).conflicts;
   if (c.length === 0 || choice !== undefined) return null;
@@ -4721,12 +4750,12 @@ export function removeStationRetryBlock(net: SandboxNet, id: string, choice?: Re
 }
 
 /**
- * Удалить станцию потоко-сохраняюще: каждое входящее ребро (p) заменяется на
- * ПОЛНЫЙ out-набор удаляемой с перемножением вероятностей (p × {S3:.5, S4:.5}
- * → два ребра p·0.5), дубли мержатся. Никакие ветки не теряются (раньше всё
- * шло на первый target — сироты). Источник указывал на неё → route на её
- * единственный эффективный target; несколько выходов → удаление запрещено
- * (см. removeStationBlockReason) — возврат без изменений.
+ * Remove a station while preserving flow: every incoming edge (p) is replaced by the
+ * FULL out-set of the removed station with probabilities multiplied (p × {S3:.5, S4:.5}
+ * → two edges p·0.5), duplicates are merged. No branch is lost (previously everything
+ * went to the first target, leaving orphans). If the source pointed to it → route goes to its
+ * single effective target; several outputs → removal is forbidden
+ * (see removeStationBlockReason) — returns unchanged.
  */
 function removeStationRaw(net: SandboxNet, id: string, choice?: RetryConflictChoice): SandboxNet {
   const victim = net.stations.find((s) => s.id === id);
@@ -4748,12 +4777,12 @@ function removeStationRaw(net: SandboxNet, id: string, choice?: RetryConflictCho
         continue;
       }
       /*
-       * Вход p × out-набор удаляемой — перемножение вероятностей.
+       * Input p × out-set of the removed station — probabilities are multiplied.
        *
-       * Ф54-cls: доступность склеенного пути — ПЕРЕСЕЧЕНИЕ доступностей его
-       * половин. Ребро «сюда идут срочные» плюс выход «отсюда идут обычные»
-       * даёт путь, которым не идёт никто, и такое ребро не создаётся вовсе:
-       * иначе в сети появился бы мёртвый маршрут, неотличимый от живого.
+       * The availability of a spliced path is the INTERSECTION of the availabilities of
+       * its halves. An edge "urgent jobs come here" plus an output "regular jobs leave here"
+       * gives a path nobody takes, and such an edge is not created at all:
+       * otherwise the network would get a dead route indistinguishable from a live one.
        */
       for (const o of out) {
         const cls = e.classes === undefined
@@ -4763,10 +4792,10 @@ function removeStationRaw(net: SandboxNet, id: string, choice?: RetryConflictCho
             : e.classes.filter((c) => o.classes!.includes(c));
         if (cls !== undefined && cls.length === 0) continue;
         /*
-         * Политика повторов пути: есть только у входа или только у выхода — едет она
-         * (У3: раньше повторы выхода удаляемой станции терялись молча); у обоих
-         * одинаковая — она же; разные — выбор человека (`choice`), без выбора
-         * удаление остановлено выше (removeStationRetryBlock).
+         * Retry policy of the path: if only the input or only the output has one, it travels
+         * on (the output retries of the removed station used to be lost silently); if both have
+         * the same one, that one; if they differ — a human choice (`choice`); without a choice
+         * the removal is stopped above (removeStationRetryBlock).
          */
         const r = e.retry !== undefined && o.retry !== undefined
           ? (choice === 'outgoing' ? o.retry : e.retry)
@@ -4784,7 +4813,7 @@ function removeStationRaw(net: SandboxNet, id: string, choice?: RetryConflictCho
   }
 
   if (routeBefore === id) {
-    // блок-гейт выше гарантирует: здесь ровно один эффективный target
+    // the block gate above guarantees exactly one effective target here
     const only = out[0]!.to;
     const stationIds = new Set(next.stations.map((s) => s.id));
     next.source.route = stationIds.has(only) ? only : next.stations[0]!.id;
@@ -4793,22 +4822,22 @@ function removeStationRaw(net: SandboxNet, id: string, choice?: RetryConflictCho
   }
 
   /**
-   * 🔴 Ревью Б5 (MEDIUM): правила, следившие за удалённой станцией, оставались
-   * висеть — и `validateSandbox` объявлял сеть НЕВАЛИДНОЙ, блокируя прогон.
-   * Инструмент делал модель сломанной сам, а чинить её приходилось человеку.
-   * Тот же принцип уже применён в Б3 к навыкам (`setStationPooled` снимает
-   * навыки на станцию, вернувшуюся на свои приборы).
+   * Rules that watched the removed station used to be left dangling — and
+   * `validateSandbox` declared the network INVALID, blocking the run.
+   * The tool broke the model itself, and a human had to repair it.
+   * The same principle already applies to skills (`setStationPooled` drops the
+   * skills for a station that went back to its own servers).
    */
   if (next.rules !== undefined) {
-    // В4 (ревью 6aef862, M1): и правило, которое добавляет людей на удалённый шаг, — иначе сеть невалидна
+    // also a rule that adds people to the removed step — otherwise the network is invalid
     next.rules = next.rules.filter((r) => !(r.watch.kind === 'queue' && r.watch.station === id) && r.react?.station !== id);
     if (next.rules.length === 0) delete next.rules;
   }
   /**
-   * И НАВЫКИ на удалённую станцию — тот же класс, найденный собственным замком:
-   * ревью Б5 указало на правила, а «у «R1» навык на несуществующую станцию»
-   * висело рядом ровно по той же причине. Человек, оставшийся вовсе без
-   * навыков, выбывает: пустой набор — ошибка валидации.
+   * And the SKILLS for the removed station — the same class of defect: next to the
+   * dangling rules, "R1 has a skill for a non-existent station" was left for exactly
+   * the same reason. A person left without any skills at all drops out: an empty
+   * set is a validation error.
    */
   if (next.resources !== undefined) {
     next.resources = next.resources
@@ -4821,21 +4850,21 @@ function removeStationRaw(net: SandboxNet, id: string, choice?: RetryConflictCho
     if (next.resources.length === 0) delete next.resources;
   }
   /**
-   * 🔴 BLOCKER (найдено независимым ревью): рёбра ДОРОГ и БАРЬЕРОВ не
-   * перенаправлялись вовсе. Замер: удаление станции за плечом доставки давало
-   * «дорога „ПУТЬ": ребро в несуществующий узел „ВЫДАЧА"» и «из ПРИЁМ недостижим
-   * SINK» — прогон заблокирован, и ни одна ошибка не называет причину («ты
-   * удалил цель дороги»). При этом `removeStationBlockReason` операцию РАЗРЕШАЛ.
+   * Edges of TRANSITS and JOINS used to be not rerouted at all. Measured: removing
+   * a station behind a delivery leg gave "transit X: edge to a non-existent node Y"
+   * and "SINK is unreachable from Z" — the run was blocked, and no error named the
+   * cause ("you removed the transit's target"). Meanwhile
+   * `removeStationBlockReason` ALLOWED the operation.
    *
-   * Правила и навыки чистились ещё с Ф50 — это тот же класс, просто на других
-   * коллекциях: удаляя узел, надо убрать ссылки на него ВЕЗДЕ, а не там, где
-   * вспомнили.
+   * Rules and skills were already being cleaned — this is the same class of defect,
+   * just on other collections: when a node is removed, references to it must be
+   * removed EVERYWHERE, not only where someone remembered.
    */
   const rerouteEdges = (edges: SandboxEdge[]): SandboxEdge[] => {
     const next2: SandboxEdge[] = [];
     for (const e of edges) {
       if (e.to !== id) { next2.push(e); continue; }
-      // тот же принцип, что у станций: вход × out-набор удаляемой
+      // same principle as for stations: input × out-set of the removed station
       for (const o of out) {
         next2.push({
           to: o.to,
@@ -4853,9 +4882,9 @@ function removeStationRaw(net: SandboxNet, id: string, choice?: RetryConflictCho
     next.joins = next.joins.map((j) => ({ ...j, out: rerouteEdges(j.out) }));
   }
   /*
-   * И описание удалённого узла: «призрак» в `business` не ловится валидацией
-   * ничем и уезжает в файл. Контракт с GPI — СЛИЯНИЕ по id, поэтому осиротевшая
-   * запись удержала бы на дашборде узел, которого в модели нет.
+   * And the description of the removed node: a "ghost" in `business` is not caught by
+   * validation at all and ends up in the file. The contract with GPI is a MERGE by id, so an
+   * orphaned entry would keep a node on the dashboard that does not exist in the model.
    */
   if (next.business !== undefined) {
     const { [id]: _gone, ...rest } = next.business;
@@ -4865,7 +4894,7 @@ function removeStationRaw(net: SandboxNet, id: string, choice?: RetryConflictCho
   return next;
 }
 
-/* ───────────── Ф19: позиции (драг), ветвление, мост из тренажёра ───────────── */
+/* ───────────── positions (drag), branching, bridge from the trainer ───────────── */
 
 export interface XY {
   x: number;
@@ -4873,26 +4902,26 @@ export interface XY {
 }
 
 /**
- * Позиции ВСЕХ нод графа (SRC, станции, SINK) для React Flow.
- * Авто-лэйаут по топологической глубине (те же формулы, что раньше жили в
- * SandboxPanel.sandboxLayout) — ТОЛЬКО для нод без сохранённой позиции;
- * saved (драг пользователя) всегда приоритетнее. Авто-слоты потребляются
- * независимо от saved: раскладка остальных нод не «переезжает» от того,
- * что одну ноду перетащили. Чистая функция — тестируется без DOM.
+ * Positions of ALL graph nodes (SRC, stations, SINK) for React Flow.
+ * Auto-layout by topological depth (the same formulas that used to live in
+ * SandboxPanel.sandboxLayout) — ONLY for nodes without a saved position;
+ * saved (the user's drag) always wins. Auto slots are consumed
+ * regardless of saved: the layout of the other nodes does not "move" because
+ * one node was dragged. A pure function — testable without a DOM.
  */
-/** Шаг авто-раскладки по умолчанию (Конструктор). И5: Проектировщик — шире, узлы-линзы крупнее. */
+/** Default auto-layout step (Constructor). The Designer uses a wider one: its lens nodes are larger. */
 export const LAYOUT_STEP: Readonly<XY> = { x: 210, y: 120 };
 
 export function sandboxLayoutPositions(net: SandboxNet, saved: Record<string, XY> = {}, step: Readonly<XY> = LAYOUT_STEP): Record<string, XY> {
   const route = sourceRoute(net);
-  // Ф27: барьеры участвуют в раскладке наравне со станциями — иначе ветви
-  // «висят» без слоя, а сам барьер вообще не получает координат и не рисуется.
+  // joins take part in the layout on a par with stations — otherwise the branches
+  // "hang" without a layer, and the join itself gets no coordinates and is not drawn.
   const forks = net.forks ?? [];
   const joins = net.joins ?? [];
   /*
-   * Ф53/аудит 15.09: дороги раскладываются наравне со станциями. Узел без
-   * координат не рисуется вовсе, а цепочка за ним теряет слой — на схеме
-   * выходило, что станция ведёт «в никуда», хотя в прогоне заявка ехала.
+   * Transits are laid out on a par with stations. A node without coordinates
+   * is not drawn at all, and the chain behind it loses its layer — the diagram
+   * showed a station leading "nowhere" although in the run the job did travel.
    */
   const transits = net.transits ?? [];
   const ids = new Set([
@@ -4916,7 +4945,7 @@ export function sandboxLayoutPositions(net: SandboxNet, saved: Record<string, XY
       const l = layer.get(id);
       if (l === undefined) continue;
       for (const to of succ.get(id) ?? []) {
-        // назад-рёбра (rework) не углубляют слой — иначе BFS зациклится
+        // back edges (rework) do not deepen the layer — otherwise the BFS would loop forever
         if (ids.has(to) && layer.get(to) === undefined) {
           layer.set(to, l + 1);
           changed = true;
@@ -4924,10 +4953,10 @@ export function sandboxLayoutPositions(net: SandboxNet, saved: Record<string, XY
       }
     }
   }
-  // отвязанные станции (невалидная сеть) — в слой 0, чтобы были видимы.
-  // СТРОГО ПОСЛЕ фикспойнта BFS (аудит-2): внутри while ветка срабатывала до
-  // того, как волна дошла до станции (порядок массива [C,B,A]), и C падала в
-  // слой 0 вместо своего честного слоя по цепочке.
+  // detached stations (invalid network) go to layer 0 so that they stay visible.
+  // STRICTLY AFTER the BFS fixpoint: inside the while loop this branch fired before
+  // the wave reached the station (array order [C,B,A]), and C fell into
+  // layer 0 instead of its proper layer along the chain.
   for (const id of ids) {
     if (layer.get(id) === undefined) layer.set(id, 0);
   }
@@ -4939,14 +4968,14 @@ export function sandboxLayoutPositions(net: SandboxNet, saved: Record<string, XY
     return { x: 40 + l * step.x, y: 40 + idx * step.y };
   };
 
-  // null-прототип: ключи-позиции не могут подменить прототип (взлом-аудит-5);
-  // чтение saved — ТОЛЬКО собственные ключи (saved['__proto__'] на plain-объекте
-  // вернул бы Object.prototype вместо XY)
+  // null prototype: position keys cannot replace the prototype (prototype pollution);
+  // saved is read by OWN keys ONLY (saved['__proto__'] on a plain object
+  // would return Object.prototype instead of an XY)
   const savedOf = (id: string): XY | undefined => (Object.hasOwn(saved, id) ? saved[id] : undefined);
   const out: Record<string, XY> = Object.create(null) as Record<string, XY>;
   out[SANDBOX_SRC] = savedOf(SANDBOX_SRC) ?? { x: 40, y: 40 };
   for (const st of net.stations) {
-    const a = auto((layer.get(st.id) ?? 0) + 1); // слот потребляется всегда — детерминизм
+    const a = auto((layer.get(st.id) ?? 0) + 1); // the slot is always consumed — determinism
     out[st.id] = savedOf(st.id) ?? a;
   }
   for (const f of forks) {
@@ -4964,9 +4993,9 @@ export function sandboxLayoutPositions(net: SandboxNet, saved: Record<string, XY
   const aSink = auto(maxLayer + 2);
   out[SANDBOX_SINK] = savedOf(SANDBOX_SINK) ?? aSink;
   /*
-   * Мёртвая очередь авто-слота не потребляет (панель кладёт её под сток), но
-   * перетащенную игроком позицию обязана пережить: узел, который молча
-   * возвращается на место, читается как сломанный холст.
+   * The dead-letter queue does not consume an auto slot (the panel puts it under the sink), but
+   * a position dragged by the player must survive: a node that silently
+   * snaps back reads as a broken canvas.
    */
   const savedDlq = savedOf(SANDBOX_DLQ);
   if (savedDlq !== undefined) out[SANDBOX_DLQ] = savedDlq;
@@ -4974,11 +5003,11 @@ export function sandboxLayoutPositions(net: SandboxNet, saved: Record<string, XY
 }
 
 /**
- * «+ ветка»: новая станция ПАРАЛЛЕЛЬНО родителю. Родительский поток делится
- * 50/50: прежние рёбра родителя × 0.5 + новое ребро → новая станция (prob 0.5);
- * новая станция копирует ПРЕЖНИЙ out-набор родителя целиком (несколько целей /
- * rework-петля — как есть). Дефолты новой — как в addStation (mean=1, cv=1, c=1).
- * Валидная сеть остаётся валидной: Σprob = 0.5·Σстарых + 0.5 = 1.
+ * "+ branch": a new station IN PARALLEL with the parent. The parent's flow is split
+ * 50/50: the parent's former edges × 0.5 + a new edge → the new station (prob 0.5);
+ * the new station copies the parent's FORMER out-set as a whole (several targets /
+ * a rework loop — as is). Defaults of the new one are as in addStation (mean=1, cv=1, c=1).
+ * A valid network stays valid: Σprob = 0.5·Σold + 0.5 = 1.
  */
 function addBranchRaw(net: SandboxNet, parentId: string): SandboxNet {
   if (!net.stations.some((s) => s.id === parentId)) return net;
@@ -4990,11 +5019,11 @@ function addBranchRaw(net: SandboxNet, parentId: string): SandboxNet {
     serviceMean: 1,
     serviceCv: 1,
     servers: 1,
-    // прежний набор родителя; self-петля родителя (S1→S1) у «параллельной
-    // копии» должна крутиться на НЕЁ САМУ (S2→S2), а не на родителя (аудит-8)
-    // Ф54-cls: «кому открыто» едет вместе с ребром — и у копии, и у родителя
-    // В2 (утро 29.09): политика повторов едет с ребром (раньше молча терялась у обоих),
-    // копия — глубокая, как в cloneNet: правка повторов копии не трогает родителя
+    // the parent's former set; the parent's self-loop (S1→S1) in the "parallel
+    // copy" must loop on THE COPY ITSELF (S2→S2), not on the parent
+    // "who it is open to" travels with the edge — both for the copy and for the parent
+    // the retry policy travels with the edge (it used to be lost silently on both);
+    // the copy is deep, as in cloneNet: editing the copy's retries does not touch the parent
     out: parent.out.map((e) => ({
       to: e.to === parentId ? id : e.to,
       prob: e.prob,
@@ -5011,14 +5040,14 @@ function addBranchRaw(net: SandboxNet, parentId: string): SandboxNet {
       to: e.to,
       prob: e.prob * 0.5,
       ...(e.classes !== undefined ? { classes: [...e.classes] } : {}),
-      // У5: половина потока уходит в копию у КАЖДОГО класса — его доли делятся так же, как общая
+      // half of the flow of EVERY class goes to the copy — its shares are split the same way as the common one
       ...(e.probByClass !== undefined ? { probByClass: Object.fromEntries(Object.entries(e.probByClass).map(([c, v]) => [c, v * 0.5])) } : {}),
       ...(e.when !== undefined ? { when: structuredClone(e.when) } : {}),
       ...(e.tag !== undefined ? { tag: e.tag } : {}),
-      // У9: половина потока помеченных уходит в копию — их доли делятся так же
+      // half of the tagged flow goes to the copy — their shares are split the same way
       ...(e.probByTag !== undefined ? { probByTag: Object.fromEntries(Object.entries(e.probByTag).map(([c, v]) => [c, v * 0.5])) } : {}),
       ...(e.retry ? { retry: e.retry } : {}),
-      // Ф4 (R3): концы те же — ребро то же, ключ остаётся (у копии ключей нет — новые)
+      // same endpoints — same edge, the key stays (the copy's edges have no keys — they get new ones)
       ...(e.key !== undefined ? { key: e.key } : {}),
     })),
     { to: id, prob: 0.5 },
@@ -5028,31 +5057,31 @@ function addBranchRaw(net: SandboxNet, parentId: string): SandboxNet {
 }
 
 /**
- * Ф27 — превратить один шаг в ПАРАЛЛЕЛЬНЫЕ ветки со сборкой.
+ * Turn one step into PARALLEL branches with a join.
  *
- * Родитель перестаёт работать сам и становится расщепителем: его прежняя работа
- * уходит в первую ветвь, остальные ветви — её копии, а выход родителя переходит
- * на барьер. Так сохраняется главное свойство разбора: до правки и после неё
- * система делает ту же работу, и разница в результате — это разница СХЕМЫ, а не
- * подмена задачи.
+ * The parent stops working itself and becomes a fork: its former work
+ * goes to the first branch, the other branches are copies of it, and the parent's output moves
+ * to the join. This keeps the main property of the analysis: before and after the edit
+ * the system does the same work, so a difference in the result is a difference of the LAYOUT,
+ * not a substitution of the task.
  *
- * Ветви — именно копии, а не разные времена: урок фазы («ждём самую медленную»)
- * должен быть виден на РОВНЫХ ветвях, где интуиция обещает ускорение в k раз.
- * Разброс между ветвями человек добавит сам и увидит, как сборка проседает.
+ * The branches are deliberately copies, not different times: the lesson ("we wait for the slowest")
+ * must be visible on EQUAL branches, where intuition promises a k-fold speed-up.
+ * The user will add spread between branches themselves and see the join degrade.
  */
 /**
- * У4 (владелец 29.09): почему «параллельно + сборка» нельзя (null — можно). Выход станции
- * переезжает на барьер, а повторы на выходе барьера запрещены — раньше модель ломалась сама
- * и валидатор ругался уже после правки; теперь кнопка заблокирована заранее, с объяснением.
+ * Why "parallel + join" is not allowed (null — allowed). The station's output
+ * moves to the join, and retries on a join's output are forbidden — previously the model broke itself
+ * and the validator complained only after the edit; now the button is blocked in advance, with an explanation.
  */
 export function makeParallelBlockReason(net: SandboxNet, stationId: string): string | null {
   const src = net.stations.find((s) => s.id === stationId);
   if (src === undefined) return null;
   if (src.meeting !== undefined) return 'у шага планёрка — сначала сними её, иначе каждая параллельная копия ждала бы своей';
-  // В8 (ревью 9d7ca8a): копии унаследовали бы согласование — заявка согласовывалась бы дважды (1.40 на заявку)
+  // the copies would inherit the approval — the job would be approved twice (1.40 per job)
   if (src.approval !== undefined) return 'у шага согласование — сначала сними его, иначе каждая параллельная копия согласовывала бы ещё раз';
   if (hasForkJoin(net)) return 'сборка уже есть: вложенные барьеры не поддержаны — сначала «разобрать сборку»';
-  // и петля на себя (переделка): при сборке она тоже уходит на барьер (ревью)
+  // and the self-loop (rework): on a join it also moves to the join
   const r = src.out.filter((e) => e.retry !== undefined).map((e) => `${stationId}→${e.to}`);
   if (r.length > 0) return `у выхода станции есть повторы (${r.join(', ')}) — после сборки выход переезжает на барьер, а повторы на выходе барьера запрещены; сначала сними повторы или перенеси их на следующий шаг`;
   return null;
@@ -5062,7 +5091,7 @@ function makeParallelRaw(net: SandboxNet, stationId: string, k = 2): SandboxNet 
   const src = net.stations.find((s) => s.id === stationId);
   if (src === undefined || k < 2) return net;
   if (makeParallelBlockReason(net, stationId) !== null) return net;
-  // вложенность барьеров не поддержана: сначала одна сборка, потом разговор
+  // nested joins are not supported: one join first, then we talk
   if (hasForkJoin(net)) return net;
 
   const next = cloneNet(net);
@@ -5071,7 +5100,7 @@ function makeParallelRaw(net: SandboxNet, stationId: string, k = 2): SandboxNet 
   const joinId = `J${stationId}`;
   if (next.stations.some((s) => s.id === forkId || s.id === joinId)) return net;
 
-  // ветви: сама станция + (k-1) её копий; все уходят в барьер
+  // branches: the station itself + (k-1) copies of it; all of them lead to the join
   const branches: string[] = [parent.id];
   const used = new Set(next.stations.map((s) => s.id));
   for (let i = 1; i < k; i++) {
@@ -5084,37 +5113,37 @@ function makeParallelRaw(net: SandboxNet, stationId: string, k = 2): SandboxNet 
       id,
       label: undefined,
       out: [{ to: joinId, prob: 1 }],
-      // У7 (ревью LOW): своя копия режима раздачи — правка одной станции не меняет другую
+      // its own copy of the dispatch mode — editing one station does not change another
       ...(parent.dispatch !== undefined ? { dispatch: structuredClone(parent.dispatch) } : {}),
     });
-    // ревью cba0ad1: копия — те же числа, значит и те же метки (иначе «не задано» и «замер» терялись на копии)
+    // a copy has the same numbers, hence the same marks (otherwise "not set" and "measured" were lost on the copy)
     for (const f of ['serviceMean', 'serviceCv', 'servers'] as const) {
       const m = next.params?.[`${parent.id}.${f}`];
       if (m !== undefined) next.params = { ...next.params, [`${id}.${f}`]: structuredClone(m) };
     }
   }
   /*
-   * Ревью: rework-петля родителя (`S1 → S1`) переносилась в выход барьера
-   * дословно, и барьер отдавал собранного родителя ОБРАТНО в ветвь, минуя
-   * расщепитель. Валидация молчала, а движок падал уже на «▶ Прогон»:
-   * «заявка пришла на барьер, не пройдя через fork».
+   * The parent's rework loop (`S1 → S1`) used to be moved to the join's output
+   * verbatim, so the join handed the assembled parent BACK into a branch, bypassing
+   * the fork. Validation was silent, and the engine crashed only on "Run":
+   * "the job arrived at the join without passing through a fork".
    *
-   * Правильный адресат доработки после сборки — расщепитель: заявка должна
-   * пройти ветви заново, а не влезть в одну из них с середины.
+   * The right addressee of rework after a join is the fork: the job must
+   * pass the branches again, not squeeze into one of them midway.
    */
   const parentOut = parent.out.map((e) => (e.to === parent.id ? { ...e, to: forkId } : { ...e }));
   parent.out = [{ to: joinId, prob: 1 }];
 
-  // кто вёл в родителя — теперь ведёт в расщепитель
+  // whoever led to the parent now leads to the fork
   for (const st of next.stations) {
     if (branches.includes(st.id)) continue;
     st.out = st.out.map((e) => (e.to === parent.id ? { ...e, to: forkId } : e));
   }
   /*
-   * Вход источника сравниваем через `sourceRoute`, а НЕ через поле `route`: у
-   * сети без явного входа поле undefined, а вход подразумевается первой
-   * станцией. Проверка поля пропускала ровно этот — самый частый — случай, и
-   * ветви оказывались недостижимы от источника.
+   * The source's entry is compared via `sourceRoute`, NOT via the `route` field: in
+   * a network without an explicit entry the field is undefined, and the entry is implied
+   * to be the first station. Checking the field missed exactly this — the most common —
+   * case, and the branches became unreachable from the source.
    */
   if (sourceRoute(net) === parent.id) next.source.route = forkId;
 
@@ -5123,7 +5152,7 @@ function makeParallelRaw(net: SandboxNet, stationId: string, k = 2): SandboxNet 
   return next;
 }
 
-/** Ф27 — разобрать сборку: барьер и расщепитель убираются, остаётся первая ветвь. */
+/** Dissolve the join: the join and the fork are removed, the first branch stays. */
 function unmakeParallelRaw(net: SandboxNet): SandboxNet {
   if (!hasForkJoin(net)) return net;
   const fork = (net.forks ?? [])[0];
@@ -5137,12 +5166,12 @@ function unmakeParallelRaw(net: SandboxNet): SandboxNet {
   for (const st of next.stations) {
     if (st.id === keep) {
       /*
-       * 🔴 Верификатор нашёл дефект, порождённый предыдущей починкой: выход
-       * барьера копировался ДОСЛОВНО, а после переноса rework-петли на fork в
-       * нём лежит ребро `→ FS1`. Расщепитель тут же удаляется, и сеть получает
-       * висячее ребро в несуществующий узел — плюс молча теряется сама петля
-       * доработок. Ребро в расщепитель означает «вернуть на этот шаг», а шаг
-       * после разбора — это `keep`.
+       * A defect produced by the previous fix: the join's output was copied
+       * VERBATIM, and after the rework loop was moved to the fork it contains
+       * an edge `→ FS1`. The fork is removed right here, so the network would get
+       * a dangling edge to a non-existent node — and the rework loop itself would be
+       * silently lost. An edge to the fork means "return to this step", and the step
+       * after dissolving is `keep`.
        */
       st.out = join.out.map((e) => (e.to === fork.id ? { ...e, to: keep } : { ...e }));
     } else {
@@ -5153,13 +5182,13 @@ function unmakeParallelRaw(net: SandboxNet): SandboxNet {
   delete next.forks;
   delete next.joins;
   /**
-   * 🔴 ССЫЛКИ НА УДАЛЁННЫЕ ВЕТВИ (найдено независимым ревью): правила, навыки и
-   * бизнес-описание продолжали указывать на исчезнувшие копии, и сеть
-   * становилась НЕВАЛИДНОЙ — прогон блокировался словами «у „Ч2" навык на
-   * несуществующую станцию „ПРИЁМ_2"». Инструмент ломал модель сам.
+   * REFERENCES TO REMOVED BRANCHES: rules, skills and the business description
+   * kept pointing to the vanished copies, and the network became INVALID —
+   * the run was blocked with "X has a skill for a non-existent station Y_2".
+   * The tool broke the model itself.
    *
-   * Асимметрия с `removeStation`, который это чистит с Ф50, — тот же класс
-   * дефекта: удаляя узел, надо убрать ссылки на него ВЕЗДЕ.
+   * The asymmetry with `removeStation`, which already cleans these, is the same
+   * class of defect: when a node is removed, references to it must be removed EVERYWHERE.
    */
   if (next.rules !== undefined) {
     next.rules = next.rules.filter((r) => !(r.watch.kind === 'queue' && drop.has(r.watch.station))
@@ -5185,28 +5214,28 @@ function unmakeParallelRaw(net: SandboxNet): SandboxNet {
 }
 
 /**
- * Мост тренажёр → конструктор: Task + фактическое решение игрока (Config) →
- * SandboxNet. λ/cv — из task.demand, route — из task.source.route.
- * Конвенция стока — как в solver/build-network: любой out.to, НЕ являющийся id
- * станции (в curated это 'OUT'), — сток; здесь маппится в SANDBOX_SINK
- * (в песочнице сток ровно один). buffer задачи → inputCap станции (значение из
- * config.buffer, дефолт buffer.min); станция без buffer — без cap (∞).
+ * Bridge trainer → constructor: Task + the player's actual solution (Config) →
+ * SandboxNet. λ/cv come from task.demand, route from task.source.route.
+ * The sink convention is as in solver/build-network: any out.to that is NOT a station
+ * id (in curated tasks it is 'OUT') is a sink; here it maps to SANDBOX_SINK
+ * (the sandbox has exactly one sink). The task's buffer → the station's inputCap (the value from
+ * config.buffer, default buffer.min); a station without a buffer has no cap (∞).
  */
 export function taskToSandboxNet(task: Task, config: Config): SandboxNet {
   const transits = task.transits ?? [];
   const forks = task.forks ?? [];
   const joins = task.joins ?? [];
   /**
-   * 🔴 Аудит 15.09 (BLOCKER): перенос читал ТОЛЬКО `task.stations`. Дорога,
-   * расщепление, барьер и повторы в конструкторе исчезали, а рёбра в них молча
-   * переклеивались в сток (`stationIds.has(e.to) ? … : SINK`) — то есть заявка
-   * уходила из системы на въезде. Игрок диагностировал ОДНУ сеть, а сдавал
-   * ДРУГУЮ: сдача идёт через `buildNetwork`, который читает все виды узлов.
-   * У `t1-transit-leadtime` вся суть задачи — доля времени цикла в дороге,
-   * которой на экране не было вовсе.
+   * The transfer used to read ONLY `task.stations`. Transits, forks, joins
+   * and retries vanished in the constructor, and edges to them were silently
+   * rewired to the sink (`stationIds.has(e.to) ? … : SINK`) — i.e. the job
+   * left the system on entry. The player diagnosed ONE network and submitted
+   * ANOTHER: submission goes through `buildNetwork`, which reads all node kinds.
+   * In `t1-transit-leadtime` the whole point of the task is the share of cycle time
+   * spent in transit, which was not on the screen at all.
    *
-   * Набор «известных» целей обязан совпадать с `buildNetwork` (solver), иначе
-   * расхождение вернётся тихо. На это стоит замок эквивалентности в
+   * The set of "known" targets must match `buildNetwork` (solver), otherwise
+   * the divergence will come back quietly. An equivalence test in
    * `sandbox-task-transfer.test.ts`.
    */
   const knownIds = new Set<string>([
@@ -5216,28 +5245,28 @@ export function taskToSandboxNet(task: Task, config: Config): SandboxNet {
     ...joins.map((j) => j.id),
   ]);
   /*
-   * Узел задачи с зарезервированным id валиден для validateTask, но в
-   * конструкторе давал вечное «id зарезервирован» без выхода (аудит-3) —
-   * переименовываем ('SINK' → 'SINK_1'), рёбра/route переписываем.
+   * A task node with a reserved id is valid for validateTask, but in the
+   * constructor it gave an eternal "id is reserved" with no way out —
+   * so we rename it ('SINK' → 'SINK_1') and rewrite edges/route.
    *
-   * Зарезервированы ТРИ имени, а не два: SRC, SINK и DLQ (см. константы выше).
-   * DLQ был забыт, и станция с таким именем вместе с повторами давала в одной
-   * сети ДВА узла `DLQ` — станцию и мёртвую очередь, которую `toNetworkCfg`
-   * добавляет сам; движок падал на дубле. До переноса повторов поломка была
-   * недостижима, то есть её внёс сам перенос (найдено независимым ревью).
+   * THREE names are reserved, not two: SRC, SINK and DLQ (see the constants above).
+   * DLQ was once forgotten, and a station with that name together with retries gave
+   * TWO `DLQ` nodes in one network — the station and the dead-letter queue that
+   * `toNetworkCfg` adds itself; the engine crashed on the duplicate. Before retries were
+   * transferred the failure was unreachable, i.e. the transfer itself introduced it.
    *
-   * 🔴 ЗАПРЕТНЫХ ИМЁН НЕ ТРИ, А ДЕВЯТНАДЦАТЬ (независимое ревью 15.09). Кроме
-   * SRC/SINK/DLQ конструктор запрещает 16 служебных имён JS-объекта
+   * THE FORBIDDEN NAMES ARE NOT THREE BUT NINETEEN. Besides
+   * SRC/SINK/DLQ the constructor forbids 16 built-in JS object names
    * (`FORBIDDEN_IDS`: `__proto__`, `constructor`, `prototype`, `toString`, …),
-   * а `validateTask` их пропускает — и задачи пишет LLM, а не человек.
-   * ЗАМЕР НА ЧИСТОМ КОДЕ: задача со станцией «constructor» проходит
-   * `validateTask` с пустыми issues, НЕ переименовывается, и `validateSandbox`
-   * отвечает «id «constructor» запрещён» — тот же вечный тупик без выхода,
-   * ради которого переименование и появилось, только на другом наборе имён
-   * (то же воспроизведено для `__proto__`, `toString`, `hasOwnProperty`).
+   * while `validateTask` lets them through — and tasks are written by an LLM, not a human.
+   * MEASURED ON CLEAN CODE: a task with a station "constructor" passes
+   * `validateTask` with empty issues, is NOT renamed, and `validateSandbox`
+   * answers that the id "constructor" is forbidden — the same eternal dead end
+   * that renaming was introduced for, only on another set of names
+   * (also reproduced for `__proto__`, `toString`, `hasOwnProperty`).
    *
-   * Поэтому набор «надо переименовать» один на оба запрета: резерв узлов сети и
-   * запрет служебных имён. Разводить их в два списка значит снова забыть один.
+   * So the "must rename" set is one for both bans: the reserved network nodes and
+   * the forbidden built-in names. Splitting them into two lists means forgetting one again.
    */
   const needsRename = (id: string): boolean =>
     id === SANDBOX_SINK || id === SANDBOX_SRC || id === SANDBOX_DLQ || FORBIDDEN_IDS.has(id);
@@ -5251,23 +5280,23 @@ export function taskToSandboxNet(task: Task, config: Config): SandboxNet {
   const mapId = (id: string): string => rename.get(id) ?? id;
 
   /**
-   * Ребро задачи → ребро конструктора. Цель, которой нет среди узлов, — это
-   * внешний сток задачи (так же считает `buildNetwork`).
+   * Task edge → constructor edge. A target that is not among the nodes is the
+   * task's external sink (`buildNetwork` treats it the same way).
    *
-   * Повторы переносятся ФАКТОМ: в задаче у каждого ребра своя именованная
-   * мёртвая очередь, в конструкторе она одна на сеть (`SANDBOX_DLQ`, см.
-   * `toNetworkCfg`). Имя не переносится, физика «исчерпал попытки — выбыл» —
-   * переносится; без этого правка ёмкости в конструкторе не показывала бы рост
-   * потерь, ради которого задача с повторами и написана.
+   * Retries are transferred AS A FACT: in a task every edge has its own named
+   * dead-letter queue, in the constructor there is one per network (`SANDBOX_DLQ`, see
+   * `toNetworkCfg`). The name is not transferred; the physics "attempts exhausted — dropped out"
+   * is. Without it, editing capacity in the constructor would not show the growth
+   * of losses that a task with retries is written for.
    */
   const edgeOf = (
     e: { to: string; prob: number; retry?: { maxAttempts: number; backoffMean: number; dlq: string } },
     /*
-     * Повторы исполняются движком ТОЛЬКО на рёбрах станций: на выходе дороги и
-     * барьера `toNetworkCfg` их не передаёт, а `validateSandbox` прямо называет
-     * ошибкой. Класть поле туда — обманывать себя: сеть выглядела бы собранной с
-     * повторами, а считалась бы без них, и экран показывал бы правдоподобные, но
-     * чужие числа (найдено независимым ревью).
+     * The engine executes retries ONLY on station edges: on the output of a transit or a
+     * join `toNetworkCfg` does not pass them on, and `validateSandbox` explicitly calls it
+     * an error. Putting the field there would be self-deception: the network would look built with
+     * retries but be computed without them, and the screen would show plausible but
+     * wrong numbers.
      */
     allowRetry = true,
   ): SandboxEdge => {
@@ -5283,7 +5312,7 @@ export function taskToSandboxNet(task: Task, config: Config): SandboxNet {
   const stations: SandboxStation[] = task.stations.map((st) => {
     const s: SandboxStation = {
       id: mapId(st.id),
-      // config.* остаются по ОРИГИНАЛЬНОМУ id задачи
+      // config.* stay keyed by the ORIGINAL task id
       serviceMean: st.serviceMean,
       serviceCv: st.serviceCv,
       servers: config.servers[st.id] ?? st.servers.min,
@@ -5291,7 +5320,7 @@ export function taskToSandboxNet(task: Task, config: Config): SandboxNet {
     };
     if (rename.has(st.id)) s.label = `${st.id} (из задачи)`;
     if (st.buffer) s.inputCap = config.buffer[st.id] ?? st.buffer.min;
-    mergeDuplicateEdges(s); // два разных «внешних» стока задачи слились бы в один SINK
+    mergeDuplicateEdges(s); // two different "external" sinks of the task would merge into one SINK
     return s;
   });
 
@@ -5299,7 +5328,7 @@ export function taskToSandboxNet(task: Task, config: Config): SandboxNet {
     source: { lambda: task.demand.lambda, cv: task.demand.cv, route: mapId(task.source.route) },
     stations,
   };
-  // условные поля: сеть без дороги/сборки обязана остаться побитово прежней
+  // conditional fields: a network without transits/joins must stay bit-for-bit the same
   if (transits.length > 0) {
     net.transits = transits.map((tr) => {
       const t: SandboxTransit = { id: mapId(tr.id), meanTime: tr.meanTime, cv: tr.cv, out: tr.out.map((e) => edgeOf(e, false)) };
@@ -5324,19 +5353,19 @@ export function taskToSandboxNet(task: Task, config: Config): SandboxNet {
       return node;
     });
   }
-  // Ф4 (R4): ключи рёбер выдаёт стор при загрузке (`withNet`) — детерминированно,
-  // та же задача даёт те же ключи
+  // edge keys are issued by the store on load (`withNet`) — deterministically:
+  // the same task yields the same keys
   return net;
 }
 
-/** Формат метрики для UI: NaN → '—' (нет данных), ±Infinity → '∞'. */
+/** Metric format for the UI: NaN → '—' (no data), ±Infinity → '∞'. */
 export function fmtMetric(x: number, digits = 2): string {
   if (Number.isNaN(x)) return '—';
   if (!Number.isFinite(x)) return '∞';
   return x.toFixed(digits);
 }
 
-/* ───────────────────────── Ф20-полировка: пресеты ───────────────────────── */
+/* ───────────────────────── presets ───────────────────────── */
 
 export interface SandboxPreset {
   id: string;
@@ -5344,7 +5373,7 @@ export interface SandboxPreset {
   make: () => SandboxNet;
 }
 
-/** Готовые сети-заготовки. Детерминированные id нод; каждая валидна (тест). */
+/** Ready-made starter networks. Deterministic node ids; each is valid (covered by a test). */
 export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
   {
     id: 'preset-tandem3',
@@ -5382,9 +5411,9 @@ export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
     }),
   },
   {
-    // Ф29: стенд «n8n → внешний API с лимитом». Повторы БЕЗ паузы: все попытки
-    // сгорают в один момент времени, заявки сыплются в DLQ. Лечится backoff'ом
-    // с джиттером на ребре GATE→API — сравнение и есть урок фазы.
+    // Stand "n8n → external API with a rate limit". Retries WITHOUT a pause: all attempts
+    // burn at the same instant, and jobs pour into the DLQ. The cure is backoff
+    // with jitter on the GATE→API edge — the comparison is the lesson.
     id: 'preset-retry-storm',
     label: 'Retry storm →DLQ',
     make: () => ({
@@ -5414,19 +5443,19 @@ export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
 ];
 
 /**
- * Коды диагнозов честности — ОДИН список на весь файл.
+ * Honesty diagnosis codes — ONE list for the whole file.
  *
- * Сверен с `Diagnosis['code']` (packages/analytic). Разъехавшийся список —
- * это диагноз, который инструмент выдаёт, но не может прочитать обратно.
+ * Kept in sync with `Diagnosis['code']` (packages/analytic). A diverged list is
+ * a diagnosis the tool emits but cannot read back.
  */
 const DIAGNOSIS_CODES = ['nonstationary', 'bursty', 'censored', 'thin', 'autocorrelated'] as const;
 
-/* ─────────────────── Ф20-полировка: экспорт/импорт JSON ─────────────────── */
+/* ─────────────────── JSON export/import ─────────────────── */
 
 /**
- * Пометка формата. Вынесена в константы, чтобы экспорт и проверка при импорте
- * не могли разъехаться: разошедшаяся пара — это файл, который инструмент сам
- * записал и сам же отверг.
+ * Format marker. Kept in constants so that export and the import check
+ * cannot diverge: a diverged pair is a file the tool wrote itself
+ * and then rejected itself.
  */
 export const SANDBOX_EXPORT_KIND = 'ops-architect/sandbox-net';
 export const SANDBOX_EXPORT_VERSION = 1;
@@ -5436,25 +5465,25 @@ export interface SandboxExport {
   version: typeof SANDBOX_EXPORT_VERSION;
   net: SandboxNet;
   positions: Record<string, XY>;
-  /** Слой «Люди» (private reference case): семья/критичность шага и «служебный» у человека — см. `PeopleFields`. */
+  /** "People" layer (private reference case): family/criticality of a step and the "service" flag of a person — see `PeopleFields`. */
   people?: PeopleExport;
 }
 
 /**
- * Поля слоя «Люди», которые едут в файле сцены (logic/layers/people.ts): у станции — `family` (семья похожих
- * процессов: переключение внутри неё не штрафуется) и `critical`; у человека пула — `service` (служебный аккаунт).
+ * Fields of the "People" layer that travel in the scene file (logic/layers/people.ts): for a station — `family` (a family of similar
+ * processes: switching inside it is not penalised) and `critical`; for a pool person — `service` (a service account).
  */
 export interface PeopleFields { family?: string; critical?: boolean; service?: boolean }
-/** id станции/человека сети → поля. */
+/** network station/person id → fields. */
 export type PeopleExport = Record<string, PeopleFields>;
-/** Предел длины «семьи» — общий для поля интерфейса и импорта. */
+/** Length limit of a "family" — shared by the UI field and the import. */
 export const PEOPLE_FAMILY_MAX = 60;
 const STATION_PEOPLE_FIELDS = ['family', 'critical'] as const;
 const PERSON_PEOPLE_FIELDS = ['service'] as const;
 
 /**
- * Проверка «Людей» сцены по сети: только id станций/людей сети, только их поля, family — строка ≤ 60 без похожего
- * на секрет, critical/service — да/нет. Плохое — отброшено и названо (значение в предупреждение не идёт).
+ * Checks the scene's "People" against the network: only ids of the network's stations/people, only their fields; family is a string ≤ 60
+ * that does not look like a secret; critical/service are booleans. Bad entries are dropped and named (the value never goes into the warning).
  */
 export function cleanPeople(raw: unknown, net: SandboxNet): { people: PeopleExport; warnings: string[] } {
   const people: PeopleExport = {};
@@ -5470,7 +5499,7 @@ export function cleanPeople(raw: unknown, net: SandboxNet): { people: PeopleExpo
       ...(persons.has(id) ? PERSON_PEOPLE_FIELDS : []),
     ];
     if (allowed.length === 0) { warnings.push(`«Люди»: ${name(id)} — нет такого шага или человека в сети, отброшено`); continue; }
-    // аудит a19dd77: один id и у шага, и у человека — чьё поле, не понять (значения слоя у них общие)
+    // one id for both a step and a person — whose field it is cannot be told (they share the layer values)
     if (stations.has(id) && persons.has(id)) { warnings.push(`«Люди»: ${name(id)} — это id и шаг, и человек сети, отброшено`); continue; }
     if (!isObj(fields)) { warnings.push(`«Люди»: ${name(id)} — ожидался объект полей, отброшено`); continue; }
     const clean: PeopleFields = {};
@@ -5478,7 +5507,7 @@ export function cleanPeople(raw: unknown, net: SandboxNet): { people: PeopleExpo
       if (!allowed.includes(f)) { warnings.push(`«Люди»: ${name(id)}.${name(f)} — поле не для ${stations.has(id) ? 'шага' : 'человека'}, отброшено`); continue; }
       if (f === 'family') {
         if (typeof v !== 'string') { warnings.push(`«Люди»: ${name(id)}.family — семья процесса только текст, отброшено`); continue; }
-        // аудит a19dd77: длина — после обрезки (поле интерфейса обрезает так же); пусто — снятая семья, не запись
+        // the length is checked after trimming (the UI field trims the same way); empty means a cleared family, not an entry
         const t = v.trim();
         if (t.length > PEOPLE_FAMILY_MAX) { warnings.push(`«Люди»: ${name(id)}.family — длиннее ${PEOPLE_FAMILY_MAX} символов, отброшено`); continue; }
         if (looksLikeSecret(t) !== null) { warnings.push(`«Люди»: ${name(id)}.family — похоже на секрет, отброшено (значение не показано)`); continue; }
@@ -5486,7 +5515,7 @@ export function cleanPeople(raw: unknown, net: SandboxNet): { people: PeopleExpo
         continue;
       }
       if (typeof v !== 'boolean') { warnings.push(`«Люди»: ${name(id)}.${f} — только да/нет, отброшено`); continue; }
-      // аудит a19dd77: `false` — снятый флажок (интерфейс пишет его, чтобы ↶ чужой правки не воскрешал) — не запись
+      // `false` is a cleared checkbox (the UI writes it so that undoing someone else's edit does not resurrect it) — not an entry
       if (!v) continue;
       if (f === 'critical') clean.critical = true; else clean.service = true;
     }
@@ -5496,8 +5525,8 @@ export function cleanPeople(raw: unknown, net: SandboxNet): { people: PeopleExpo
 }
 
 /**
- * Сериализация {net, positions} в JSON (для textarea/клипборда). `people` — значения слоя «Люди» текущей системы;
- * в файл идёт только прошедшее `cleanPeople` (файл, который импорт сам отверг бы, не пишем); пусто — поля нет.
+ * Serialises {net, positions} to JSON (for a textarea/clipboard). `people` — the "People" layer values of the current system;
+ * only what passes `cleanPeople` goes into the file (we do not write a file the import itself would reject); empty — no field.
  */
 export function exportSandbox(net: SandboxNet, positions: Record<string, XY> = {}, people?: PeopleExport): string {
   const payload: SandboxExport = { kind: SANDBOX_EXPORT_KIND, version: SANDBOX_EXPORT_VERSION, net, positions };
@@ -5509,15 +5538,15 @@ export function exportSandbox(net: SandboxNet, positions: Record<string, XY> = {
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
-/** Калькулятор 11.11: форма разброса из файла — allow-list; мусор громко (иначе молча логнормаль вместо гаммы). */
+/** Spread shape from a file — an allow-list; garbage fails loudly (otherwise a lognormal silently replaces a gamma). */
 function readShape(x: unknown, where: string): DistShape | undefined {
   if (x === undefined || x === null) return undefined;
   if (typeof x === 'string' && (DIST_SHAPES as readonly string[]).includes(x)) return x as DistShape;
   throw new Error(`${where}: форма разброса «${String(x)}» — нужна ${DIST_SHAPES.join(', ')}`);
 }
 /**
- * Б-507: точки эмпирической формы из файла — пары конечных чисел; содержательная проверка (q от 0 до 1, x не убывает)
- * — в `validateSandbox`, чтобы кривой файл открывался с причиной на шаге, а не падал целиком. Не массив пар — отказ.
+ * Points of an empirical shape from a file — pairs of finite numbers; the semantic check (q from 0 to 1, x non-decreasing)
+ * lives in `validateSandbox`, so that a bad file opens with a reason on the step instead of failing as a whole. Not an array of pairs — rejected.
  */
 function readQuantiles(x: unknown, where: string): Array<[number, number]> | undefined {
   if (x === undefined || x === null) return undefined;
@@ -5528,9 +5557,9 @@ function readQuantiles(x: unknown, where: string): Array<[number, number]> | und
 const asNum = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
 
 /**
- * Приход по записи из файла. Разбор СТРУКТУРНЫЙ и громкий (битое — отказ импорта с причиной,
- * а не тихая потеря поля); смысл (возрастание квантилей, шаг замера — станция) проверяет
- * `validateSandbox` той же функцией, что движок.
+ * Arrivals by appointment from a file. Parsing is STRUCTURAL and loud (a broken value rejects the import with a reason
+ * instead of silently losing the field); the meaning (increasing quantiles, the measurement step is a station) is checked by
+ * `validateSandbox` with the same function the engine uses.
  */
 function parseAppointment(raw: unknown, where: string): SandboxAppointment {
   if (!isObj(raw)) throw new Error(`${where}: ожидался объект { lateness, measureAt?, thresholds? }`);
@@ -5570,7 +5599,7 @@ function parseAppointment(raw: unknown, where: string): SandboxAppointment {
     if (!Array.isArray(t) || t.some((x) => typeof x !== 'number')) throw new Error(`${where}.thresholds: ожидался список чисел`);
     thresholds = [...(t as number[])];
   }
-  // пункт 1: калибруемые сдвиг/растяжка клиента — структурно (число); смысл (> 0, вид сдвига) — `validateSandbox`
+  // the client's calibratable shift/stretch — structural check (a number); the meaning (> 0, kind of shift) is checked by `validateSandbox`
   const late: { lateShift?: number; lateScale?: number } = {};
   for (const k of ['lateShift', 'lateScale'] as const) {
     if (raw[k] === undefined) continue;
@@ -5581,13 +5610,13 @@ function parseAppointment(raw: unknown, where: string): SandboxAppointment {
 }
 
 /**
- * Ф41: провенанс по тому же allow-list, что и остальное.
+ * Provenance goes through the same allow-list as everything else.
  *
- * Молча потерять его нельзя по той же причине, по которой в Ф29 в список вносили
- * политику повторов: после круга через JSON сеть выглядела бы «той же самой», но
- * утверждения о её точности стали бы другими — интервалы исчезли бы, и артефакт
- * решения перестал бы показывать риск. Битый провенанс — ошибка, а не повод
- * тихо продолжить без него.
+ * It must not be lost silently, for the same reason the retry policy was added to
+ * the list: after a round trip through JSON the network would look "the same", but
+ * the claims about its accuracy would differ — the intervals would vanish, and the decision
+ * artifact would stop showing the risk. Broken provenance is an error, not a reason
+ * to continue quietly without it.
  */
 function parseEstimate(x: unknown, what: string): Estimate {
   if (!isObj(x)) throw new Error(`provenance.${what}: ожидался объект {value, ci, n}`);
@@ -5597,8 +5626,8 @@ function parseEstimate(x: unknown, what: string): Estimate {
   if (value === undefined || n === undefined || !isObj(ciRaw)) {
     throw new Error(`provenance.${what}: нужны числа value, n и объект ci {lo, hi}`);
   }
-  // ±∞ у границы интервала — законный исход (Garwood при нулевом счёте), поэтому
-  // тут проверка мягче, чем asNum: запрещён только NaN и не-число
+  // ±∞ at an interval bound is a legitimate outcome (Garwood at a zero count), so
+  // the check here is softer than asNum: only NaN and non-numbers are forbidden
   const num = (v: unknown): number => (typeof v === 'number' && !Number.isNaN(v) ? v : NaN);
   const lo = num(ciRaw['lo']);
   const hi = num(ciRaw['hi']);
@@ -5606,7 +5635,7 @@ function parseEstimate(x: unknown, what: string): Estimate {
   return { value, ci: { lo, hi }, n };
 }
 
-/** U3-П5 (Б-50): срез журнала из файла; битый — ошибка (soft: предупреждение, поле отброшено) */
+/** Log split from a file; a broken one is an error (soft mode: a warning, the field is dropped) */
 function parseLogSplit(raw: unknown): SandboxLogSplit | undefined {
   if (raw === undefined) return undefined;
   if (!isObj(raw)) throw new Error('logSplit должен быть объектом');
@@ -5655,16 +5684,16 @@ function parseProvenance(raw: unknown): SandboxProvenance | undefined {
     ? raw['assumptions'].filter((a): a is string => typeof a === 'string')
     : [];
   /**
-   * 🔴 BLOCKER (найдено независимым ревью): СПИСОК КОДОВ ОТСТАЛ ОТ ТИПА.
+   * THE CODE LIST USED TO LAG BEHIND THE TYPE.
    *
-   * В `Diagnosis.code` есть `autocorrelated` (его ставит `checkAutocorrelation`
-   * с уровнем `stop`), а здесь его не было — диагноз МОЛЧА исчезал при загрузке
-   * файла. Замер: до круга [autocorrelated, thin], после — [thin]. Артефакт
-   * решения строит стоп-шапку именно из этих диагнозов, то есть после обмена
-   * файлом инструмент переставал говорить «данным нельзя верить».
+   * `Diagnosis.code` has `autocorrelated` (set by `checkAutocorrelation`
+   * with level `stop`), but it was missing here — the diagnosis SILENTLY vanished when
+   * a file was loaded. Measured: [autocorrelated, thin] before the round trip, [thin] after. The decision
+   * artifact builds its stop header from exactly these diagnoses, i.e. after a file
+   * exchange the tool stopped saying "the data cannot be trusted".
    *
-   * Плюс `flatMap(... return [])` ГЛОТАЛ битые записи вопреки правилу «битый
-   * провенанс — ошибка»: замер ревьюера с `message: 42` не бросал, оставлял [].
+   * Also, `flatMap(... return [])` SWALLOWED broken entries against the rule "broken
+   * provenance is an error": a case with `message: 42` did not throw and left [].
    */
   const diagRaw = Array.isArray(raw['diagnoses']) ? raw['diagnoses'] : [];
   const diagnoses: Diagnosis[] = diagRaw.map((d, i) => {
@@ -5693,14 +5722,14 @@ function parseProvenance(raw: unknown): SandboxProvenance | undefined {
 }
 
 /**
- * Импорт JSON: парс + пересборка ТОЛЬКО известных полей (чужие поля/прототипы
- * отбрасываются, никакого eval) + ОБЯЗАТЕЛЬНЫЙ validateSandbox. Битый или
- * чужой JSON → Error с понятным текстом (не крэш). Принимает и обёртку
- * SandboxExport, и голый SandboxNet.
+ * JSON import: parse + rebuild from known fields ONLY (foreign fields/prototypes
+ * are dropped, no eval) + MANDATORY validateSandbox. Broken or
+ * foreign JSON → an Error with a clear text (not a crash). Accepts both the
+ * SandboxExport wrapper and a bare SandboxNet.
  */
 /**
- * Ф25: профиль λ(t) из JSON. Молча вернуть undefined при «похожем на профиль, но
- * битом» нельзя — это и есть тихая потеря; поэтому мусор = ошибка.
+ * λ(t) profile from JSON. Silently returning undefined for something "profile-like but
+ * broken" is not allowed — that is exactly a silent loss; so garbage = error.
  */
 function parseRateProfile(raw: unknown): RateProfile | undefined {
   if (raw === undefined || raw === null) return undefined;
@@ -5715,9 +5744,9 @@ function parseRateProfile(raw: unknown): RateProfile | undefined {
       throw new Error('source.profile (sinusoid): нужны числа base, amp, period');
     }
     /*
-     * 🔴 ФАЗА (найдено независимым ревью): `phase` не читалась, и после круга
-     * через файл ПИК СПРОСА СЪЕЗЖАЛ ВО ВРЕМЕНИ — сеть «выглядела той же».
-     * Замер: {phase: 1.7} → на выходе профиль без фазы.
+     * `phase` used to be not read, and after a round trip
+     * through a file THE DEMAND PEAK SHIFTED IN TIME — the network "looked the same".
+     * Measured: {phase: 1.7} → a profile without phase on output.
      */
     const phase = num(o['phase']);
     return { kind: 'sinusoid', base, amp, period, ...(phase !== undefined ? { phase } : {}) };
@@ -5741,7 +5770,7 @@ function parseRateProfile(raw: unknown): RateProfile | undefined {
   throw new Error("source.profile.kind должен быть 'piecewise' или 'sinusoid'");
 }
 
-/** Ф27: расщепители из JSON. */
+/** Forks from JSON. */
 function parseForks(raw: unknown): SandboxFork[] | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (!Array.isArray(raw)) throw new Error('net.forks должен быть массивом');
@@ -5759,25 +5788,25 @@ function parseForks(raw: unknown): SandboxFork[] | undefined {
   });
 }
 
-/** Ф27: барьеры из JSON (рёбра выхода — как у станций, но без политики повторов). */
+/** Joins from JSON (output edges as for stations, but without a retry policy). */
 /**
- * 🔴 Ф54 — ПАРСЕР ДОРОГ. Его не было, и это ломало круг «сохранил → загрузил»:
- * `exportSandbox` пишет сеть целиком, а импорт про `transits` не знал, поэтому
- * сеть с плечом доставки не загружалась вовсе.
+ * TRANSIT PARSER. It used to be missing, which broke the "save → load" round trip:
+ * `exportSandbox` writes the whole network, while the import knew nothing about `transits`, so
+ * a network with a delivery leg did not load at all.
  *
- * Замер до починки: экспорт содержит «ROAD», импорт падает каскадом —
- * «ребро в несуществующий узел „ROAD"», «S2 недостижима от источника»,
- * «из S1 недостижим SINK». Человек видит три ошибки топологии и ни одной,
- * называющей настоящую причину.
+ * Measured before the fix: the export contains "ROAD", the import fails in a cascade —
+ * "edge to a non-existent node ROAD", "S2 is unreachable from the source",
+ * "SINK is unreachable from S1". The user sees three topology errors and none
+ * naming the real cause.
  *
- * Разбор по ALLOW-LIST, как у станций и барьеров: молча пропущенное поле —
- * это тихая потеря данных, а она в этом файле уже дважды стоила дефектов
- * (профиль λ(t), политика повторов).
+ * Parsing is by ALLOW-LIST, as for stations and joins: a silently skipped field
+ * is a silent data loss, and in this file that has already cost defects twice
+ * (the λ(t) profile, the retry policy).
  */
 /**
- * Разбор бизнес-описания. По allow-list, как всё остальное: молча пропущенное
- * поле — тихая потеря, а здесь теряется не число, а СМЫСЛ узла, и заметить это
- * на карте невозможно (GPI подставит заглушку).
+ * Parses the business description. By allow-list, like everything else: a silently skipped
+ * field is a silent loss, and here what is lost is not a number but the MEANING of a node, and it cannot
+ * be noticed on the map (GPI substitutes a placeholder).
  */
 function parseBusiness(
   raw: unknown,
@@ -5802,10 +5831,10 @@ function parseBusiness(
       info.clientVisible = v['clientVisible'];
     }
     /*
-     * `manual` в ALLOW-LIST. Шестой раз в проекте: поле, забытое в разборе
-     * импорта, ИСЧЕЗАЕТ МОЛЧА при круге через собственный файл, и сеть «на вид
-     * та же» перестаёт выгружать ручные часы — то есть главный аргумент
-     * автоматизации пропадает без единого сообщения.
+     * `manual` is in the ALLOW-LIST. A recurring defect in this project: a field forgotten in import
+     * parsing VANISHES SILENTLY on a round trip through the tool's own file, and a network that
+     * "looks the same" stops exporting manual hours — i.e. the main argument for
+     * automation disappears without a single message.
      */
     if (v['manual'] !== undefined) {
       if (typeof v['manual'] !== 'boolean') {
@@ -5813,7 +5842,7 @@ function parseBusiness(
       }
       info.manual = v['manual'];
     }
-    // U3-P9: метки приоров — в allow-list (иначе исчезают молча при круге через файл, как `manual`)
+    // prior labels are in the allow-list (otherwise they vanish silently on a round trip through a file, like `manual`)
     if (v['stepType'] !== undefined) {
       if (typeof v['stepType'] !== 'string') throw new Error(`business["${id}"].stepType: ожидалась строка`);
       info.stepType = v['stepType'];
@@ -5829,10 +5858,10 @@ function parseBusiness(
 }
 
 /**
- * Ф4 (R6): ключ ребра — в allow-list импорта; мусор вместо ключа — громкая
- * ошибка (тихий сброс выдал бы ребру новый ключ, и его значения осиротели бы).
+ * The edge key is in the import allow-list; garbage instead of a key is a loud
+ * error (a silent reset would give the edge a new key, and its values would be orphaned).
  */
-/** У9: метка и последствия пути — по allow-list; мусор — громко. */
+/** The tag and the consequences of the path — by allow-list; garbage fails loudly. */
 function readTag(e: Record<string, unknown>, where: string): { tag?: string; probByTag?: Record<string, number> } {
   const out: { tag?: string; probByTag?: Record<string, number> } = {};
   const t = e['tag'];
@@ -5852,7 +5881,7 @@ function readTag(e: Record<string, unknown>, where: string): { tag?: string; pro
   return out;
 }
 
-/** У8: окна времени — по allow-list; форма здесь, смысл (цикл, дыры) — валидацией. */
+/** Time windows — by allow-list; the shape is checked here, the meaning (cycle, gaps) by validation. */
 function readWhen(e: Record<string, unknown>, where: string): { when?: TimeWindows } {
   const raw = e['when'];
   if (raw === undefined || raw === null) return {};
@@ -5864,7 +5893,7 @@ function readWhen(e: Record<string, unknown>, where: string): { when?: TimeWindo
   return { when: { period, windows: (wins as Array<[number, number]>).map(([a, b]) => [a, b]) } };
 }
 
-/** У5: своя доля ребра у класса — по allow-list; мусор — громко (иначе импорт молча вернул бы «общую долю»). */
+/** A class's own share of an edge — by allow-list; garbage fails loudly (otherwise the import would silently return the "common share"). */
 function readProbByClass(e: Record<string, unknown>, where: string): { probByClass?: Record<string, number> } {
   const raw = e['probByClass'];
   if (raw === undefined || raw === null) return {};
@@ -5880,12 +5909,12 @@ function readProbByClass(e: Record<string, unknown>, where: string): { probByCla
 function readEdgeKey(e: Record<string, unknown>, where: string): { key?: string } {
   const k = e['key'];
   if (k === undefined || k === null) return {};
-  // только вид `e<n>`: чужая строка («src-S1», «S1-br0») совпала бы с id другого ребра холста (ревью Ф4, LOW-2)
+  // only the form `e<n>`: a foreign string ("src-S1", "S1-br0") would collide with the id of another canvas edge
   if (typeof k !== 'string' || !/^e[1-9][0-9]*$/.test(k)) throw new Error(`${where}.key должен иметь вид e<номер>`);
   return { key: k };
 }
 
-/** Фаза 6: паспорт внешнего участника из файла — allow-list; мусор громко. */
+/** Passport of an external party from a file — allow-list; garbage fails loudly. */
 function readExternal(raw: unknown, where: string): { external?: ExternalParty } {
   if (raw === undefined || raw === null) return {};
   if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`${where}.external — ожидался объект`);
@@ -5906,7 +5935,7 @@ function readExternal(raw: unknown, where: string): { external?: ExternalParty }
   return { external: ext };
 }
 
-/** Ф4 (R6): счётчик id из файла — целое ≥ 0 или ничего; мусор — громкая ошибка. */
+/** Id counter from a file — an integer ≥ 0 or nothing; garbage is a loud error. */
 function readSeq(netRaw: Record<string, unknown>, name: 'idSeq' | 'edgeSeq' | 'personSeq'): Partial<Record<typeof name, number>> {
   const v = netRaw[name];
   if (v === undefined || v === null) return {};
@@ -5915,10 +5944,10 @@ function readSeq(netRaw: Record<string, unknown>, name: 'idSeq' | 'edgeSeq' | 'p
 }
 
 /**
- * Владелец 01.10 (docs/plans/rationale-owner-answers-1001.md): счётчик id с дефектом не отбрасывается, а
- * ВОССТАНАВЛИВАЕТСЯ — наибольший номер среди всех упоминаний `S<n>`/`e<n>`/`R<n>` в тексте файла целиком (слои,
- * описания, происхождение) и числа в самом поле (вверх). Иначе удалённый id выдавался повторно и склеивался со
- * ссылками на него.
+ * A defective id counter is not dropped but
+ * RECOVERED — the largest number among all mentions of `S<n>`/`e<n>`/`R<n>` in the whole file text (layers,
+ * descriptions, provenance) and the number in the field itself (rounded up). Otherwise a deleted id would be issued
+ * again and get glued to the references to it.
  */
 function recoverSeq(netRaw: Record<string, unknown>, name: 'idSeq' | 'edgeSeq' | 'personSeq', text: string, warnings: string[]): Partial<Record<typeof name, number>> {
   try {
@@ -5926,7 +5955,7 @@ function recoverSeq(netRaw: Record<string, unknown>, name: 'idSeq' | 'edgeSeq' |
   } catch (e) {
     const prefix = name === 'idSeq' ? 'S' : name === 'edgeSeq' ? 'e' : 'R';
     let max = 0;
-    // ревью 01.10: экранированный перевод строки в JSON-строке («…\nS7») — не буква перед id
+    // an escaped line break inside a JSON string ("…\nS7") is not a letter before the id
     for (const m of text.replace(/\\[nrtbf]/g, ' ').matchAll(new RegExp(`(?<![A-Za-z0-9_])${prefix}(\\d{1,9})(?![0-9])`, 'g'))) max = Math.max(max, Number(m[1]));
     const v = netRaw[name];
     const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
@@ -5961,8 +5990,8 @@ function parseTransits(
       if (typeof to !== 'string' || prob === undefined) {
         throw new Error(`transits[${i}] (${id}): out[${k}] нужны to (строка) и prob (число)`);
       }
-      /* Повторы на выходе дороги движок не исполняет — принять их молча значило
-         бы вернуть «настройку без эффекта», которую уже ловили в задачах. */
+      /* The engine does not execute retries on a transit's output — accepting them silently
+         would bring back a "setting without effect", already caught once in tasks. */
       if (e['retry'] !== undefined && e['retry'] !== null) {
         throw new Error(`transits[${i}] (${id}): out[${k}] — повторы на выходе дороги не поддержаны`);
       }
@@ -5977,7 +6006,7 @@ function parseTransits(
     const tr: SandboxTransit = { id, meanTime, cv, out, ...readExternal(x['external'], `transits[${i}] (${id})`) };
     const trShape = readShape(x['shape'], `transits[${i}] (${id}).shape`);
     if (trShape !== undefined) tr.shape = trShape;
-    // Фаза 8: партия и вместимость — в allow-list; мусор — громко
+    // batch and capacity are in the allow-list; garbage fails loudly
     const bRaw = x['batch'];
     if (bRaw !== undefined && bRaw !== null) {
       if (!isObjFn(bRaw)) throw new Error(`transits[${i}] (${id}).batch — объект`);
@@ -6027,18 +6056,18 @@ function parseJoins(
         throw new Error(`joins[${i}] (${id}): out[${k}] нужны to (строка) и prob (число)`);
       }
       /*
-       * 🔴 Верификатор: `retry` на выходе барьера молча выбрасывался. Валидация
-       * его запрещает, но никогда бы не увидела — а пользователь считал бы, что
-       * политика повторов сохранена. Тихо терять данные нельзя: это ошибка.
+       * `retry` on a join's output used to be silently dropped. Validation
+       * forbids it but would never have seen it — and the user would believe the
+       * retry policy was kept. Losing data quietly is not allowed: this is an error.
        */
       if (e['retry'] !== undefined && e['retry'] !== null) {
         throw new Error(`joins[${i}] (${id}): out[${k}] — политика повторов на выходе барьера запрещена`);
       }
       /*
-       * 🔴 Ф54-cls (HIGH, найдено независимым ревью): `classes` здесь молча
-       * выбрасывались — ровно тот дефект, ради которого строкой выше стоит
-       * громкий отказ по `retry`. Экспорт их пишет, импорт возвращал «ребро для
-       * всех»: сеть выглядит той же, физика другая.
+       * `classes` used to be silently dropped here — exactly the defect
+       * for which the loud `retry` refusal stands a line above.
+       * The export writes them, the import returned an "edge for
+       * everyone": the network looks the same, the physics differs.
        */
       const clsRaw = e['classes'];
       const pbc = { ...readProbByClass(e, `joins[${i}] (${id}): out[${k}]`), ...readWhen(e, `joins[${i}] (${id}): out[${k}]`), ...readTag(e, `joins[${i}] (${id}): out[${k}]`) };
@@ -6056,7 +6085,7 @@ function parseJoins(
   });
 }
 
-/** П2.3: перерывы смены из файла — числа from/to (и servers), мусор громко. */
+/** Shift breaks from a file — numbers from/to (and servers); garbage fails loudly. */
 function parseBreaks(raw: unknown, where: string): StaffingBreak[] | undefined {
   if (raw === undefined) return undefined;
   if (!Array.isArray(raw)) throw new Error(`${where}: staffing.breaks — список { from, to, servers? }`);
@@ -6071,7 +6100,7 @@ function parseBreaks(raw: unknown, where: string): StaffingBreak[] | undefined {
   });
 }
 
-/** П2.3: календарь из файла — закрытые дни (целые) и интервалы [from, to]; мусор громко. */
+/** Calendar from a file — closed days (integers) and [from, to] intervals; garbage fails loudly. */
 function parseCalendar(raw: unknown): CalendarCfg | undefined {
   if (raw === undefined) return undefined;
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('net.calendar — { closedDays?, day?, closed? }');
@@ -6092,11 +6121,11 @@ function parseCalendar(raw: unknown): CalendarCfg | undefined {
     }
     out.closed = (c as Array<[number, number]>).map(([a, b]) => [a, b]);
   }
-  calendarClosed(out); // те же отказы, что у движка — на импорте, а не на прогоне
+  calendarClosed(out); // the same refusals as in the engine — at import time, not at run time
   return out;
 }
 
-/** П10: `net.departments` — массив {id, title?}; id непустые; прочие ключи (будущие цели/KPI) сохраняются как есть. */
+/** `net.departments` — an array of {id, title?}; ids are non-empty; other keys (future goals/KPIs) are kept as is. */
 function parseDepartments(raw: unknown): DepartmentDef[] | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (!Array.isArray(raw)) throw new Error('ожидался массив отделов [{id, title}]');
@@ -6109,10 +6138,10 @@ function parseDepartments(raw: unknown): DepartmentDef[] | undefined {
 
 export function importSandbox(text: string): { net: SandboxNet; positions: Record<string, XY>; warnings: string[]; people: PeopleExport; peopleWarnings: string[] } {
   /*
-   * «Всё или ничего» → локально (решение владельца 01.10, docs/plans/rationale-local-refusals.md): описательные и
-   * вспомогательные части (описания узлов, происхождение, контроль находки, внешний участник
-   * ресурса, счётчики id) — без них сеть считается: дефект отбрасывает ЭТУ часть, импорт громко называет её.
-   * Ядро сети (источник, станции, рёбра, классы, ресурсы, профиль, смены, правила запуска…) — отказ целиком (вопрос).
+   * "All or nothing" → local refusals: descriptive and
+   * auxiliary parts (node descriptions, provenance, finding control, the external party of a
+   * resource, id counters) — the network computes without them: a defect drops THAT part, and the import names it loudly.
+   * The network core (source, stations, edges, classes, resources, profile, shifts, start rules…) — a refusal of the whole file.
    */
   const warnings: string[] = [];
   const soft = <T>(what: string, fn: () => T, fallback: T): T => {
@@ -6131,18 +6160,18 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
   }
   if (!isObj(raw)) throw new Error('ожидался JSON-объект {net, positions} или {source, stations}');
   /**
-   * 🔴 ВЕРСИЯ И ВИД ФОРМАТА ПРОВЕРЯЮТСЯ — до обмена файлами это было не важно,
-   * теперь важно: файл поедет во внешнюю систему и вернётся обратно.
+   * THE FORMAT VERSION AND KIND ARE CHECKED — it did not matter before file exchange,
+   * now it does: the file travels to an external system and comes back.
    *
-   * `exportSandbox` пишет `kind` и `version`, а импорт их не читал вовсе. Значит
-   * чужой JSON (или файл будущей версии) разбирался бы как сеть: часть полей
-   * подошла бы, часть молча пропала, и человек получил бы «загрузилось» вместо
-   * «это не тот файл». Ошибка формата обязана называться форматом, а не
-   * каскадом «ребро в несуществующий узел».
+   * `exportSandbox` writes `kind` and `version`, but the import did not read them at all. So
+   * a foreign JSON (or a file of a future version) would be parsed as a network: some fields
+   * would fit, some would silently vanish, and the user would get "loaded" instead of
+   * "this is the wrong file". A format error must be called a format error, not
+   * a cascade of "edge to a non-existent node".
    *
-   * Файл БЕЗ пометки принимается: так выглядят сети, собранные руками и старые
-   * выгрузки. Запрещать их значило бы сломать существующий рабочий путь ради
-   * строгости.
+   * A file WITHOUT the marker is accepted: this is what hand-built networks and old
+   * exports look like. Forbidding them would break an existing working path for the sake of
+   * strictness.
    */
   const kind = raw['kind'];
   if (kind !== undefined && kind !== SANDBOX_EXPORT_KIND) {
@@ -6189,13 +6218,13 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
       }
       const edge: SandboxEdge = { to: e['to'], prob: e['prob'] as number, ...readEdgeKey(e, `${id}: out[${j}]`) };
       /*
-       * Ф54-cls: маршрут по классу — по тому же allow-list и по той же причине,
-       * что `retry` ниже. Без этой ветки импорт МОЛЧА возвращал бы «ребро для
-       * всех» вместо «ребро для срочных»: сеть выглядела бы той же самой, а
-       * физика была бы другой — ровно тот дефект, который здесь уже ловили.
+       * Class-based routing — by the same allow-list and for the same reason
+       * as `retry` below. Without this branch the import would SILENTLY return an "edge for
+       * everyone" instead of an "edge for urgent jobs": the network would look the same while
+       * the physics would differ — exactly the defect already caught here.
        *
-       * Пустой список сохраняется как есть: «ребро закрыто для всех» — ошибка
-       * ввода, и её обязана назвать валидация, а не съесть импорт.
+       * An empty list is kept as is: "the edge is closed to everyone" is an input
+       * error, and validation must name it rather than the import swallowing it.
        */
       const clsRaw = e['classes'];
       if (clsRaw !== undefined && clsRaw !== null) {
@@ -6207,8 +6236,8 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
       Object.assign(edge, readProbByClass(e, `stations[${i}] (${id}): out[${j}]`));
       Object.assign(edge, readWhen(e, `stations[${i}] (${id}): out[${j}]`));
       Object.assign(edge, readTag(e, `stations[${i}] (${id}): out[${j}]`));
-      // Ф29: политику повторов тоже переносим по allow-list — иначе импорт молча
-      // терял бы её, а сеть выглядела бы той же самой при другой физике
+      // the retry policy is also carried over by allow-list — otherwise the import would silently
+      // lose it, and the network would look the same with different physics
       const rRaw = e['retry'];
       if (isObj(rRaw)) {
         const maxAttempts = asNum(rRaw['maxAttempts']);
@@ -6246,12 +6275,12 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
     const stQ = readQuantiles(s['serviceQuantiles'], `stations[${i}] (${id}).serviceQuantiles`);
     if (stQ !== undefined) st.serviceQuantiles = stQ;
     if (typeof s['label'] === 'string') st.label = s['label'];
-    // П10: отдел шага — в allow-list (иначе круг через файл молча терял бы разметку); не строка — громко
+    // the step's department is in the allow-list (otherwise a round trip through a file would silently lose the labelling); a non-string fails loudly
     if (s['department'] !== undefined && s['department'] !== null) {
       if (typeof s['department'] !== 'string' || s['department'] === '') throw new Error(`stations[${i}] (${id}): отдел — непустая строка (id из net.departments)`);
       st.department = s['department'];
     }
-    // Б-354: принятое допущение «очередь до смены — норма» — в allow-list (иначе круг через файл терял бы пометку)
+    // the accepted assumption "a queue before the shift is normal" is in the allow-list (otherwise a round trip through a file would lose the note)
     if (s['queueUntilShift'] !== undefined && s['queueUntilShift'] !== null) {
       if (typeof s['queueUntilShift'] !== 'string' || s['queueUntilShift'].trim() === '' || s['queueUntilShift'].length > QUEUE_UNTIL_SHIFT_MAX) {
         throw new Error(`stations[${i}] (${id}): queueUntilShift — непустая строка до 300 символов (почему очередь до смены — норма)`);
@@ -6260,38 +6289,38 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
     }
     const cap = asNum(s['inputCap']);
     if (cap !== undefined) st.inputCap = cap;
-    // Д4: ставка — в allow-list (иначе круг через файл молча терял бы ФОТ)
-    // ревью 340b150 (M5): ставка не числом («15», Infinity) — громко, а не молча в учебную цену
+    // the rate is in the allow-list (otherwise a round trip through a file would silently lose the payroll)
+    // a non-numeric rate ("15", Infinity) fails loudly instead of silently falling back to the training price
     if (s['rate'] !== undefined && s['rate'] !== null) {
       const srate = asNum(s['rate']);
       if (srate === undefined) throw new Error(`stations[${i}] (${id}): ставка «${String(s['rate'])}» — нужно число ≥ 0`);
       st.rate = srate;
     }
-    // Фаза 8: порядок очереди в allow-list; мусор — громко
+    // queue order is in the allow-list; garbage fails loudly
     const order = s['order'];
     if (order !== undefined && order !== null) {
       if (order !== 'oldest') throw new Error(`stations[${i}] (${id}): order — только «oldest» (или нет поля = FIFO)`);
       st.order = 'oldest';
     }
-    // У7: режим раздачи в allow-list — форма проверяется здесь, смысл (люди, навыки) — валидацией
+    // the dispatch mode is in the allow-list — the shape is checked here, the meaning (people, skills) by validation
     const dsp = s['dispatch'];
     if (dsp !== undefined && dsp !== null) {
       const mode = isObj(dsp) ? dsp['mode'] : undefined;
       if (mode === 'any') st.dispatch = { mode: 'any' };
-      else if (mode === 'idle') st.dispatch = { mode: 'idle' }; // U2-П2 (Б-505): дольше всех без работы
+      else if (mode === 'idle') st.dispatch = { mode: 'idle' }; // idle the longest
       else if (mode === 'priority' && isObj(dsp) && Array.isArray(dsp['order']) && (dsp['order'] as unknown[]).every((x) => typeof x === 'string')) {
         st.dispatch = { mode: 'priority', order: [...(dsp['order'] as string[])] };
       } else if (mode === 'owner' && isObj(dsp) && isObj(dsp['shares']) && Object.values(dsp['shares']).every((v) => typeof v === 'number')) {
         st.dispatch = { mode: 'owner', shares: { ...(dsp['shares'] as Record<string, number>) } };
       } else if (mode === 'weighted' && isObj(dsp) && isObj(dsp['weights']) && Object.values(dsp['weights']).every((v) => typeof v === 'number')
         && (dsp['order'] === undefined || (Array.isArray(dsp['order']) && (dsp['order'] as unknown[]).every((x) => typeof x === 'string')))) {
-        // Б-273: случайный свободный по весам (смысл — валидацией движка)
+        // a random free person by weights (the meaning is checked by the engine's validation)
         st.dispatch = { mode: 'weighted', weights: { ...(dsp['weights'] as Record<string, number>) }, ...(dsp['order'] !== undefined ? { order: [...(dsp['order'] as string[])] } : {}) };
       } else {
         throw new Error(`stations[${i}] (${id}): dispatch — {mode:'any'} | {mode:'priority', order:[id…]} | {mode:'owner', shares:{id: доля}} | {mode:'weighted', weights:{id: вес}, order?:[id…]}`);
       }
     }
-    // В7: планёрка управляет симуляцией — битое громко, отказ импорта
+    // the meeting drives the simulation — a broken one fails loudly, the import is refused
     const mtg = s['meeting'];
     if (mtg !== undefined && mtg !== null) {
       const nums = isObj(mtg) ? (['share', 'period', 'at', 'mean'] as const).map((k) => asNum(mtg[k])) : [];
@@ -6300,7 +6329,7 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
       }
       st.meeting = { share: nums[0]!, period: nums[1]!, at: nums[2]!, mean: nums[3]! };
     }
-    // В8: согласование управляет симуляцией — битое громко, отказ импорта
+    // the approval drives the simulation — a broken one fails loudly, the import is refused
     const apr = s['approval'];
     if (apr !== undefined && apr !== null) {
       const share = isObj(apr) ? asNum(apr['share']) : undefined;
@@ -6312,7 +6341,7 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
       }
       st.approval = { share, by, mean, ...(cvA !== undefined ? { cv: cvA } : {}) };
     }
-    // Фаза 11: контроль находки в allow-list; мусор — громко
+    // finding control is in the allow-list; garbage is dropped with a warning
     const ctl = s['control'];
     if (ctl !== undefined && ctl !== null) {
       if (!isObj(ctl) || typeof ctl['findingId'] !== 'string' || !['prevent', 'detect', 'correct'].includes(ctl['kind'] as string)) {
@@ -6321,8 +6350,8 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
         st.control = { findingId: ctl['findingId'], kind: ctl['kind'] as 'prevent' | 'detect' | 'correct' };
       }
     }
-    // Ф50-Б2: расписание смен в allow-list. Без этого импорт СВОЕГО ЖЕ экспорта
-    // терял бы смены молча — ровно то, что уже случалось с профилем λ(t) (Ф49).
+    // The shift schedule is in the allow-list. Without it, importing the tool's OWN export
+    // would silently lose the shifts — exactly what already happened to the λ(t) profile.
     const sched = s['staffing'];
     if (isObj(sched) && Array.isArray(sched['steps'])) {
       const steps: Array<{ until: number; servers: number }> = [];
@@ -6331,7 +6360,7 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
         const until = asNum(raw['until']);
         const servers = asNum(raw['servers']);
         if (until === undefined || servers === undefined) throw new Error('staffing.steps: нужны числа until и servers');
-        // У6: у станции своих людей нет — молча выбросить поле значило бы потерять смысл файла
+        // a station has no people of its own — silently dropping the field would lose the meaning of the file
         if (raw['presence'] !== undefined || raw['onCall'] !== undefined) {
           throw new Error(`stations[${i}] (${id}): вероятность «на месте» и «по звонку» задаются человеку из пула, а не расписанию станции`);
         }
@@ -6341,13 +6370,13 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
       const breaks = parseBreaks(sched['breaks'], `stations[${i}] (${id})`);
       st.staffing = { steps, ...(period !== undefined ? { period } : {}), ...(breaks !== undefined ? { breaks } : {}) };
     }
-    // П2.3 / Б-29: «доработать очередь» — в allow-list (иначе круг через файл молча возвращал бы ожидание до утра)
+    // "finish the queue" is in the allow-list (otherwise a round trip through a file would silently bring back waiting until morning)
     const fq = s['finishQueue'];
     if (fq !== undefined) {
       if (typeof fq !== 'boolean') throw new Error(`stations[${i}] (${id}): finishQueue — true или false`);
       st.finishQueue = fq;
     }
-    // П2.2: темп шага — в allow-list (иначе круг через файл молча возвращал бы обычный темп)
+    // the step's pace is in the allow-list (otherwise a round trip through a file would silently bring back the normal pace)
     const pace = s['servicePace'];
     if (pace !== undefined) {
       if (!isObj(pace) || !Array.isArray(pace['steps'])) throw new Error(`stations[${i}] (${id}): servicePace — { steps: [{until, factor}], period? }`);
@@ -6361,7 +6390,7 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
       const period = asNum(pace['period']);
       st.servicePace = { steps, ...(period !== undefined ? { period } : {}) };
     }
-    // П2.4: режим прерывания и переналадка — в allow-list (иначе после круга через файл «срочная ждёт» молча)
+    // preemption mode and setup time are in the allow-list (otherwise after a round trip through a file "the urgent job waits" silently)
     const pre = s['preemption'];
     if (pre !== undefined) {
       if (pre !== 'resume' && pre !== 'repeat') throw new Error(`stations[${i}] (${id}): preemption — 'resume' или 'repeat'`);
@@ -6372,13 +6401,13 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
       if (su === undefined) throw new Error(`stations[${i}] (${id}): preemptionSetup — число (время переналадки)`);
       st.preemptionSetup = su;
     }
-    // П2.5: набор шага — в allow-list (иначе после круга через файл шаг молча перестал бы ждать кабинет)
+    // the step's resource set is in the allow-list (otherwise after a round trip through a file the step would silently stop waiting for the room)
     const needs = s['needs'];
     if (needs !== undefined) {
       if (!Array.isArray(needs) || needs.some((x) => typeof x !== 'string')) throw new Error(`stations[${i}] (${id}): needs — список id ресурсов`);
       st.needs = [...(needs as string[])];
     }
-    // U2-П9 (Б-860/Б-861): удержание на отрезке и своё терпение шага — в allow-list (смысл проверяет `validateSandbox`)
+    // holding over a segment and the step's own patience are in the allow-list (the meaning is checked by `validateSandbox`)
     for (const k of ['keep', 'release'] as const) {
       const v = s[k];
       if (v === undefined) continue;
@@ -6390,11 +6419,11 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
       if (pm === undefined) throw new Error(`stations[${i}] (${id}): patienceMean — число (среднее терпение на шаге)`);
       st.patienceMean = pm;
     }
-    // U3-П13 (Б-867): форма терпения шага — в allow-list (иначе круг через файл молча возвращал экспоненту)
+    // the step's patience shape is in the allow-list (otherwise a round trip through a file silently brought back the exponential)
     if (s['patienceShape'] !== undefined) st.patienceShape = String(s['patienceShape']) as PatienceShape;
     if (s['patienceCv'] !== undefined) { const pc = asNum(s['patienceCv']); if (pc === undefined) throw new Error(`stations[${i}] (${id}): patienceCv — число`); st.patienceCv = pc; }
-    // П3а: агент, подзадачи, пригодность — в allow-list (иначе после круга через файл шаг молча снова делали бы люди).
-    // Форма — здесь (поле и тип), смысл (доли, режим, шаг эскалации) — `validateSandbox`
+    // agent, subtasks, suitability are in the allow-list (otherwise after a round trip through a file people would silently do the step again).
+    // The shape (field and type) is checked here, the meaning (shares, mode, escalation step) by `validateSandbox`
     const ag = s['agent'];
     if (ag !== undefined) {
       if (!isObj(ag)) throw new Error(`stations[${i}] (${id}): agent — объект { speed?, costPerCall?, reworkShare?, escalateShare?, escalateTo?, mode? }`);
@@ -6462,19 +6491,19 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
       if (typeof fit['bypassReason'] === 'string') f.bypassReason = fit['bypassReason'];
       st.agentFit = f;
     }
-    // Ф50-Б3: признак «люди из пула» — та же история, что со сменами и профилем
-    // λ(t): без allow-list сеть после круга через JSON выглядела бы ТОЙ ЖЕ, а
-    // физика стала бы другой (станция молча вернула бы себе `servers`)
+    // The "people from the pool" flag — the same story as with shifts and the λ(t)
+    // profile: without the allow-list the network after a JSON round trip would look THE SAME while
+    // the physics would differ (the station would silently get its `servers` back)
     if (s['staffedBy'] === 'pool') st.staffedBy = 'pool';
     return st;
   });
 
   /**
-   * Ф50-Б3: пул людей. Читается ПОСЛЕ станций и проверяется общей валидацией
-   * ниже: битый пул обязан падать на импорте, а не превращаться в «сеть без
-   * людей», которая молча считает совсем другую систему.
+   * The people pool. It is read AFTER the stations and checked by the common validation
+   * below: a broken pool must fail at import instead of turning into a "network without
+   * people" that silently computes a completely different system.
    */
-  // П2.5: совместные ресурсы — allow-list полей; смысл проверяет общая валидация ниже
+  // shared resources — an allow-list of fields; the meaning is checked by the common validation below
   const assetsRaw = netRaw['assets'];
   let assets: AssetCfg[] | undefined;
   if (assetsRaw !== undefined) {
@@ -6499,7 +6528,7 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
         const period = asNum(sch['period']);
         a.schedule = { steps, ...(period !== undefined ? { period } : {}) };
       }
-      // П2.6: поломки и окна обслуживания — тоже в allow-list (иначе круг через файл «чинил» бы станок)
+      // failures and maintenance windows are in the allow-list too (otherwise a round trip through a file would "repair" the machine)
       const readDist = (x: unknown, what: string): Dist => {
         const mean = isObj(x) ? asNum(x['mean']) : undefined;
         if (!isObj(x) || typeof x['kind'] !== 'string' || mean === undefined) throw new Error(`assets[${i}] (${aid}): ${what} — {kind, mean[, cv]}`);
@@ -6527,8 +6556,8 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
   }
   const resourcesRaw = netRaw['resources'];
   let resources: SandboxResource[] | undefined;
-  // Ревью-Б3 (LOW): битый `resources` игнорировался МОЛЧА — в отличие от
-  // profile/joins, где мусор падает. Тихая потеря людей = другая физика
+  // A broken `resources` used to be ignored SILENTLY — unlike
+  // profile/joins, where garbage fails. A silent loss of people = different physics
   if (resourcesRaw !== undefined && !Array.isArray(resourcesRaw)) {
     throw new Error('net.resources: ожидался массив людей [{id, skills}]');
   }
@@ -6547,13 +6576,13 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
       }
       const r: SandboxResource = { id: rid, skills, ...soft(`resources[${i}] (${rid}): внешний участник`, () => readExternal(raw['external'], `resources[${i}] (${rid})`), {}) };
       if (typeof raw['label'] === 'string') r.label = raw['label'];
-      // П10: домашний отдел человека — в allow-list; не строка — громко
+      // the person's home department is in the allow-list; a non-string fails loudly
       if (raw['department'] !== undefined && raw['department'] !== null) {
         if (typeof raw['department'] !== 'string' || raw['department'] === '') throw new Error(`resources[${i}] (${rid}): отдел — непустая строка (id из net.departments)`);
         r.department = raw['department'];
       }
-      // Б-175: доход человека — описание, не физика: в allow-list (иначе круг через файл терял бы его); не объект —
-      // отброшен и назван (прогон считается и без него); содержимое проверяет линтер (L040_INCOME)
+      // the person's income is description, not physics: in the allow-list (otherwise a round trip through a file would lose it); a non-object is
+      // dropped and named (the run computes without it); the contents are checked by the linter (L040_INCOME)
       if (raw['income'] !== undefined && raw['income'] !== null) {
         const inc = soft(`resources[${i}] (${rid}).income`, () => {
           if (!isObj(raw['income'])) throw new Error('ожидался объект {base, roleBonusPct, piece}');
@@ -6561,8 +6590,8 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
         }, undefined);
         if (inc !== undefined) r.income = inc;
       }
-      // Ф50-Б4 в allow-list: без этого круг через JSON молча делал бы
-      // многозадачного человека однозадачным — другая физика при том же виде
+      // Concurrency is in the allow-list: without it a JSON round trip would silently turn
+      // a multitasking person into a single-tasking one — different physics with the same look
       const conc = asNum(raw['concurrency']);
       if (conc !== undefined) r.concurrency = conc;
       if (raw['rate'] !== undefined && raw['rate'] !== null) {
@@ -6572,7 +6601,7 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
       }
       const sc = asNum(raw['switchCost']);
       if (sc !== undefined) r.switchCost = sc;
-      // U2-П2 (Б-505): свой разброс человека в allow-list — иначе после круга через файл он молча пропадал бы
+      // the person's own spread is in the allow-list — otherwise it would silently vanish after a round trip through a file
       const scv = raw['skillCv'];
       if (scv !== undefined) {
         if (!isObj(scv) || !Object.values(scv).every((v) => typeof v === 'number')) throw new Error(`resources[${i}] (${rid}): skillCv — объект «шаг → cv (число)»`);
@@ -6580,7 +6609,7 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
       }
       const pb = asNum(raw['presenceBlock']);
       if (pb !== undefined) r.presenceBlock = pb;
-      // П3б: агент пула в allow-list — иначе после круга через файл агент молча становился бы человеком
+      // a pool agent is in the allow-list — otherwise after a round trip through a file the agent would silently become a human
       const et = raw['executorType'];
       if (et !== undefined) {
         if (et !== 'human' && et !== 'agent') throw new Error(`resources[${i}] (${rid}): executorType — 'human' или 'agent'`);
@@ -6614,7 +6643,7 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
             throw new Error(`resources[${i}] (${rid}): в ступени нужны числа until и servers`);
           }
           const step: (typeof steps)[number] = { until, servers };
-          // У6: вероятность «на месте» и дежурство — по allow-list; мусор — громко
+          // the "present" probability and on-call duty — by allow-list; garbage fails loudly
           if (stp['presence'] !== undefined) {
             const p = asNum(stp['presence']);
             if (p === undefined) throw new Error(`resources[${i}] (${rid}): presence должен быть числом`);
@@ -6641,13 +6670,13 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
   }
 
   /**
-   * Ф50-Б5 в allow-list. Без этого круг через JSON превращал бы управляемую
-   * систему в неуправляемую, оставляя её «на вид той же» — ровно история
-   * профиля λ(t) (Ф49), смен (Б2), пула (Б3) и многозадачности (Б4).
+   * Rules are in the allow-list. Without it a JSON round trip would turn a controlled
+   * system into an uncontrolled one while leaving it "looking the same" — exactly the story
+   * of the λ(t) profile, shifts, the pool and multitasking.
    */
   const rulesRaw = netRaw['rules'];
   let rules: SandboxRule[] | undefined;
-  // правила запуска управляют симуляцией (ядро модели, 01.10) — отказ импорта целиком, как прежде
+  // start rules drive the simulation (the model core) — the whole import is refused
   if (rulesRaw !== undefined && !Array.isArray(rulesRaw)) {
     throw new Error('net.rules: ожидался массив правил');
   }
@@ -6664,7 +6693,7 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
       const watch = w['kind'] === 'wip'
         ? { kind: 'wip' as const }
         : { kind: 'queue' as const, station: String(w['station'] ?? '') };
-      // В4: реакция и задержка — битые громко (правило управляет симуляцией), отсутствующие — как было
+      // reaction and delay: broken ones fail loudly (the rule drives the simulation), absent ones behave as before
       const reactRaw = raw['react'];
       let react: SandboxRule['react'];
       if (reactRaw !== undefined) {
@@ -6684,47 +6713,47 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
   }
 
   const provenance = soft('net.provenance (происхождение из лога)', () => parseProvenance(netRaw['provenance']), undefined);
-  const logSplit = soft('net.logSplit (срез журнала)', () => parseLogSplit(netRaw['logSplit']), undefined); // U3-П5 (Б-50)
-  // У2: метки и вилки чисел — битые отбрасываются и называются, годные остаются
+  const logSplit = soft('net.logSplit (срез журнала)', () => parseLogSplit(netRaw['logSplit']), undefined);
+  // marks and ranges of numbers — broken ones are dropped and named, valid ones stay
   const params = parseParams(netRaw['params'], warnings);
-  // У11: цели калибровки — битые называются и отбрасываются
+  // calibration targets — broken ones are named and dropped
   const calibration = parseCalibration(netRaw['calibration'], warnings);
-  // А2: лента утверждений — битые названы и отброшены, утверждения об удалённом шаге остаются
+  // the claims feed — broken ones are named and dropped; claims about a deleted step stay
   const claims = parseClaims(netRaw['claims'], warnings);
-  // У12: цены находок — битые названы и отброшены
+  // finding costs — broken ones are named and dropped
   const costs = parseCosts(netRaw['costs'], warnings);
   const levers = parseLevers(netRaw['levers'], warnings);
   const optimizeSpec = parseOptimize(netRaw['optimize'], warnings);
 
   /*
-   * Ф25/Ф27 (ревью): allow-list не знал ни `profile`, ни `forks`/`joins`, хотя
-   * экспорт пишет сеть целиком. Последствия были разные, но одинаково плохие:
-   * профиль λ(t) ИСЧЕЗАЛ МОЛЧА — сеть «выглядела той же» при постоянной λ вместо
-   * пика; сборка ломала импорт своего же экспорта («ребро в несуществующий узел
-   * JS1»). Оба — потеря данных пользователя, поэтому читаем и то, и другое.
+   * The allow-list used to know neither `profile` nor `forks`/`joins`, although
+   * the export writes the whole network. The consequences differed but were equally bad:
+   * the λ(t) profile VANISHED SILENTLY — the network "looked the same" with a constant λ instead of
+   * a peak; a join broke the import of the tool's own export ("edge to a non-existent node
+   * JS1"). Both are a loss of user data, so we read both.
    */
   const profile = parseRateProfile(srcRaw['profile']);
   const forks = parseForks(netRaw['forks']);
   const joins = parseJoins(netRaw['joins'], asNum, isObj);
   const transits = parseTransits(netRaw['transits'], asNum, isObj);
-  // описание узлов — по одному: битое описание отбрасывается, остальные остаются
+  // node descriptions — one by one: a broken description is dropped, the rest stay
   const businessRaw = netRaw['business'];
   const business = businessRaw !== undefined && businessRaw !== null && isObj(businessRaw)
     ? Object.entries(businessRaw).reduce<Record<string, BusinessInfo>>((acc, [bid, v]) => ({ ...acc, ...soft(`business["${bid}"]`, () => parseBusiness({ [bid]: v }, isObj) ?? {}, {}) }), {})
     : soft('net.business', () => parseBusiness(businessRaw, isObj), undefined);
 
-  // П10: список отделов — описание, не физика: битый отбрасывается и называется (сеть считается и без него)
+  // the department list is description, not physics: a broken one is dropped and named (the network computes without it)
   const departments = soft('net.departments', () => parseDepartments(netRaw['departments']), undefined);
 
-  // Ф50-Б1: терпение тоже в allow-list — иначе повторилась бы история профиля,
-  // который ИСЧЕЗАЛ МОЛЧА при импорте своего же экспорта
+  // Patience is in the allow-list too — otherwise the story of the profile would repeat,
+  // which VANISHED SILENTLY when the tool imported its own export
   const patienceMean = asNum(srcRaw['patienceMean']);
-  // U3-П13 (Б-867): форма терпения источника — в allow-list
+  // the source's patience shape is in the allow-list
   const patienceShapeSrc = srcRaw['patienceShape'] !== undefined ? String(srcRaw['patienceShape']) as PatienceShape : undefined;
   const patienceCvSrc = asNum(srcRaw['patienceCv']);
   /**
-   * Ф50-Б6 в allow-list. Пятый раз в фазе: без этого круг через JSON превращал
-   * бы систему с приоритетами в систему без них — «на вид ту же».
+   * Classes are in the allow-list. Without it a JSON round trip would turn
+   * a system with priorities into one without them — "looking the same".
    */
   const classesRaw = srcRaw['classes'];
   let classes: SandboxClass[] | undefined;
@@ -6742,7 +6771,7 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
       if (priority === undefined) throw new Error(`classes[${i}] («${cid}»): приоритет не число`);
       const sm = asNum(raw['serviceMean']);
       const scv = asNum(raw['serviceCv']);
-      // У5: свой профиль класса — в allow-list, иначе исчез бы молча (как когда-то профиль источника)
+      // the class's own profile is in the allow-list, otherwise it would vanish silently (as the source profile once did)
       const cprof = raw['profile'] !== undefined ? parseRateProfile(raw['profile']) : undefined;
       const cappt = raw['appointment'] !== undefined ? parseAppointment(raw['appointment'], `classes[${i}] («${cid}»).appointment`) : undefined;
       return {
@@ -6755,9 +6784,9 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
     });
   }
 
-  // приход по записи — в allow-list (иначе исчез бы молча, как когда-то профиль)
+  // arrivals by appointment are in the allow-list (otherwise they would vanish silently, as the profile once did)
   const appointment = srcRaw['appointment'] !== undefined ? parseAppointment(srcRaw['appointment'], 'source.appointment') : undefined;
-  // П2.3: календарь — в allow-list; мусор громко (праздник, пропавший молча, — другая физика при том же виде)
+  // the calendar is in the allow-list; garbage fails loudly (a holiday that silently vanished means different physics with the same look)
   const calendar = parseCalendar(netRaw['calendar']);
 
   const parsedNet: SandboxNet = {
@@ -6767,7 +6796,7 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
       ...(route !== undefined ? { route } : {}),
       ...(profile !== undefined ? { profile } : {}),
       ...(patienceMean !== undefined ? { patienceMean } : {}),
-      ...(patienceShapeSrc !== undefined ? { patienceShape: patienceShapeSrc } : {}), // U3-П13 (Б-867)
+      ...(patienceShapeSrc !== undefined ? { patienceShape: patienceShapeSrc } : {}),
       ...(patienceCvSrc !== undefined ? { patienceCv: patienceCvSrc } : {}),
       ...(classes !== undefined ? { classes } : {}),
       ...(appointment !== undefined ? { appointment } : {}),
@@ -6783,7 +6812,7 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
     ...(business !== undefined ? { business } : {}),
     ...(departments !== undefined ? { departments } : {}),
     ...(provenance ? { provenance } : {}),
-    ...(logSplit ? { logSplit } : {}), // U3-П5 (Б-50)
+    ...(logSplit ? { logSplit } : {}),
     ...(params ? { params } : {}),
     ...(calibration ? { calibration } : {}),
     ...(claims ? { claims } : {}),
@@ -6795,35 +6824,35 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
     ...recoverSeq(netRaw, 'personSeq', text, warnings),
   };
   /*
-   * Ревью a5061b5: «замер» без числа замера (`at`) — старый файл или собранный руками. Правку числа после замера
-   * без `at` не увидеть, поэтому метка привязывается к числу файла — и это называется, а не делается молча.
+   * A "measured" mark without the measured number (`at`) — an old file or a hand-built one. An edit of the number after the measurement
+   * cannot be seen without `at`, so the mark is bound to the number in the file — and this is reported, not done silently.
    */
   const stamped: string[] = [];
   const net = stampLogMarks(parsedNet, stamped);
-  // аудит 41217ee (MED-4): метка доли, которая не называет одно ребро или вилку которой не перебрать, — названа, не молча
+  // a share mark that does not name a single edge, or whose range cannot be enumerated, is reported, not swallowed
   const edgeIssues = edgeMarkProblems(net);
   if (edgeIssues.length > 0) warnings.push(`метки долей переходов: ${edgeIssues.map((x) => `${x.path} — ${x.why}`).join('; ')}`);
   if (stamped.length > 0) {
-    // private reference case 09.11 (после ревью 0a9bb7b число помнят и метки с источником, не только «замер»)
+    // marks with a source remember the number too, not only "measured" ones
     warnings.push(`метки без своего числа (${stamped.join(', ')}): «замер» и названные источники привязаны к числам файла — если число правили после замера или источника, поставь метку заново`);
   }
-  // Ф4 (R6): два ребра с одним ключом — файл испорчен; молча перевыдать ключ =
-  // отдать значения одного ребра другому
+  // two edges with the same key mean the file is corrupted; silently reissuing a key =
+  // giving the values of one edge to another
   const seenKeys = new Set<string>();
   for (const h of edgeHolders(net)) for (const e of h.out) {
     if (e.key === undefined) continue;
     if (seenKeys.has(e.key)) throw new Error(`ключ ребра «${e.key}» повторяется (${h.id} → ${e.to})`);
     seenKeys.add(e.key);
   }
-  // R4: файл без ключей остаётся без ключей — выдаст стор при загрузке (детерминированно)
+  // a file without keys stays without keys — the store issues them on load (deterministically)
   if (hasEdgeKeys(net)) ensureEdgeKeys(net);
   const errs = validateSandbox(net).filter((i) => i.severity === 'error');
   if (errs.length > 0) {
     throw new Error(`сеть невалидна: ${errs.map((e) => (e.where ? `[${e.where}] ` : '') + e.text).join('; ')}`);
   }
 
-  // null-прототип (взлом-аудит-5): JSON-ключ '__proto__' в positions на
-  // plain-объекте загрязнял бы прототип вместо записи координат
+  // null prototype: a JSON key '__proto__' in positions on a
+  // plain object would pollute the prototype instead of storing coordinates
   const positions: Record<string, XY> = Object.create(null) as Record<string, XY>;
   const posRaw = isObj(raw['positions']) ? raw['positions'] : {};
   for (const [k, v] of Object.entries(posRaw)) {
@@ -6833,12 +6862,12 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
       if (x !== undefined && y !== undefined) positions[k] = { x, y };
     }
   }
-  // У2 (private reference case): поля файла, которых импорт не знает, — называются, а не теряются молча
+  // file fields the import does not know are named, not lost silently
   if (isObj(raw)) {
     const extra = Object.keys(raw).filter((k) => !['kind', 'version', 'net', 'positions', 'layers', 'people'].includes(k));
     if (extra.length > 0) warnings.push(`поля файла не загружены: ${extra.join(', ')} (пометки и вилки чисел — в net.params)`);
   }
-  // слой «Люди» сцены: старый файл без поля — пусто и без предупреждений
+  // the scene's "People" layer: an old file without the field gives an empty result and no warnings
   const { people, warnings: peopleWarnings } = cleanPeople(isObj(raw) ? raw['people'] : undefined, net);
   return { net, positions, warnings, people, peopleWarnings };
 }
