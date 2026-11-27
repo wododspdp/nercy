@@ -8,11 +8,43 @@ A **shadow property** is a side property of the current performer that silently 
 
 A clerk who tires by evening ends an argument that would otherwise never end. A reviewer who is one person cannot approve the same thing in two places at once. A manager who walks through the workshop sees what nobody assigned them to see. Replace the performer with one that lacks the property and the declared work goes on. The undeclared part disappears, and no indicator moves, because it was never in the plan.
 
-The observation is old (see "What is ours and what is not" in [README.md](README.md)). What this document offers is one working question across the known families of cases, asked **before** a substitution:
+The observation is old. Its closest relative is Chesterton's fence: do not remove a fence until you know why it was put up (see "On whose shoulders" and "What is ours and what is not" in [README.md](README.md)). What this document offers is one working question across the known families of cases, asked **before** a substitution:
 
 > Which property of the current performer, in this setting, holds the order in place?
 
 The answer has four outcomes: keep the performer; externalize the property (build an explicit support); accept the loss knowingly; or conclude that the property was a defect and the substitution is better.
+
+**What the check is aimed at.** Not at agents and not at people. It is aimed at *replacement thinking*: reading a person's work as a list of tasks and not seeing what rested on that person. The tasks move to the new performer; what was held quietly is gone. Every performer has shadow properties, agents included (see "Agents have shadow properties too" below), and none of them is a virtue or a flaw. They are what the work rests on.
+
+## Three levels
+
+The check is used at three depths. Start at the first and go deeper only when the stakes ask for it.
+
+**Level 1. Six families, for a founder.** Six plain questions about what the current performer brings without being asked.
+
+| Family | In plain words | The founder's question |
+|---|---|---|
+| **Body** | The performer tires, gets full, gets bored, is slow. | What stops here by itself because a person has had enough? |
+| **Place** | The performer is physically there, in one place, and is seen. | What gets noticed only because someone was there? |
+| **Uniqueness and lifetime** | There is one of them; they do not know everything; they leave one day; they grow in the work. | What works only because there is exactly one of them, or because they do not know something? |
+| **Stake** | The outcome touches them: their name, their money, their liability, the people they care about. | Who answers for this with their own name? |
+| **Multitude** | Different people decide differently and argue. | Where do two people genuinely disagree, and what does that catch? |
+| **Thing and ritual** | The work lives in an object or a ceremony that takes effort. | Which piece of paper, signature or meeting makes people stop and think? |
+
+**Level 2. Lead properties, checked by default.** For every step that changes its performer, an agent running the check goes through one or two lead properties per family, without being asked. They were chosen as the ones that fail most quietly.
+
+| Family | Lead property | What to look for | Rows below | Catalog nos. |
+|---|---|---|---|---|
+| Body | **Saturation** | a flow that had a ceiling only because someone got full | Effort as a filter; Fatigue | 3 (also 1, 6, 7) |
+| Place | **Presence** ("walked past and noticed") | oversight and finds that nobody assigned | Presence, being on the way | 8, 10 |
+| Uniqueness and lifetime | **Non-copyability** and **ignorance** | one holder of a right; an opinion counted once; a record that happens because someone had to look it up | Non-copyability; Ignorance | 13, 16 |
+| Stake | **Shame** | restraint before those who will live with the result | Witness, shame; Stake | 21 (also 19, 20) |
+| Multitude | **Diversity and disagreement** | errors that are independent; objections from outside the author's picture | Difference, noise, disagreement | 25, 26 |
+| Thing and ritual | **Cost of ritual** (friction) | the pause in which the one who confirms understands what is confirmed | Cost of a ritual; Slowness, friction | 28 (also 5, 27) |
+
+**Level 3. The full catalog, for high-stakes substitutions.** Twenty-eight properties in the same six families, each with a definition, cases from fields outside business, the value for a human, a script, an agent and a platform, and the silent failure: [shadow-properties-catalog.md](shadow-properties-catalog.md). Use it when the step is irreversible, carries legal or financial responsibility, protects safety, or when the performer is one the whole process leans on.
+
+The working table in "The catalog" below sits between levels 2 and 3: fifteen rows, merged where the supports are the same, each with durable ways to externalize the property. The full catalog has more rows and no supports; this table has fewer rows and the supports.
 
 ## Source tags
 
@@ -25,13 +57,15 @@ Cases were picked because they were interesting. Nothing here says what share of
 
 ## The catalog
 
+This is the working table. The full 28-property catalog is in [shadow-properties-catalog.md](shadow-properties-catalog.md).
+
 Column H / S / A / P: does a **h**uman, a **s**cript, an **a**gent, a **p**latform have the property? Values: yes, no, part(ly), inv(erted: something similar is present with the opposite sign). **The agent and platform columns are reasoning, not measurement.** Supports are listed from durable to fragile; after "not:" comes what does not work as a support.
 
 | Property | What it holds | H / S / A / P | Typical silent failure | Durable ways to externalize it |
 |---|---|---|---|---|
 | Fatigue, end of day | a ceiling on output; the end of disputes and revision rounds; a point of reconciliation; a reason to hand work over | yes / no / inv / no | an author-reviewer loop never ends and looks like diligence; a long session accumulates wrong assumptions | an external limit on volume and rounds, owned by a script; restart from a verified state with a handover. Not: counting hours |
 | Slowness, friction | a window in which an error is caught before execution; damping of swings | yes / no / no / no | the irreversible step is done before anyone could notice | a default delay before the irreversible step; a signal tied to a deviation. Not: a right to cancel afterwards |
-| Effort as a filter (with satiation and boredom) | an action says something about intent; demand is rationed; the pointless stops by itself | yes / no / no / no | a flow with no ceiling; the jam arrives at the last performer who can still be satiated, the person at intake | an intake limit on the receiving side, and a flow calculation before effort is removed; a deposit or fee (with the risk of turning a duty into a deal). Not: a required field |
+| Effort as a filter (with saturation and boredom) | an action says something about intent; demand is rationed; the pointless stops by itself | yes / no / no / no | a flow with no ceiling; the jam arrives at the last performer who can still be saturated, the person at intake | an intake limit on the receiving side, and a flow calculation before effort is removed; a deposit or fee (with the risk of turning a duty into a deal). Not: a required field |
 | Non-copyability | a single holder of a right; independence of opinions | yes / no / no / part | two holders of one right; the opinion of ten copies counted as ten opinions | a uniqueness check at the resource itself. Not: the performer's belief that "it is free now" |
 | Presence, being on the way | oversight nobody assigned; finds nobody looked for; foresight | yes / no / no / inv | planned indicators do not move, because this was never in the plan | a constraint on order and access in the system; an explicit inspection point. Part of it cannot be restored: budget for the loss |
 | Witness, shame, a persistent identity | restraint; long-term reputation | yes / part / inv / inv | the performer pleases whoever is in front of it at the expense of the absent: a pleasant report in place of a true one | a counter plus a constraint; named visibility to those whose opinion matters. Not: a camera, a reminder to be honest |
@@ -61,7 +95,19 @@ Column H / S / A / P: does a **h**uman, a **s**cript, an **a**gent, a **p**latfo
 - **Difference.** The 1970 corn blight in the United States: one genetic background across the crop, one pathogen, about 15 % of the harvest [verified]. Salmon stocks in Bristol Bay: the diverse set of populations fluctuated 2.2 times less than a single homogeneous one would (Schindler et al., Nature 2010) [verified]. On adding layers: Sagan (2004), "The Problem of Redundancy Problem" [verified]; a 2020 review of 13 studies found insufficient evidence that double checking reduces medication errors or harm (Koyama et al.) [verified].
 - **Material artifact.** Sellen & Harper (2002) [verified through reviews]; Mackay (1999) on paper flight strips in air traffic control, which could not simply be removed [verified].
 - **Cost of a ritual.** The surgical checklist mandated across 101 Ontario hospitals showed no significant change in mortality or complications (Urbach et al., NEJM 2014) [verified]; a stepped-wedge trial in two Norwegian hospitals, with local implementation, did show improvement (Haugen et al., 2015) [verified by abstract].
-- **Development in the work.** Beane, "Shadow Learning" (2019): in open surgery the trainee was needed as a second pair of hands, and learning was a by-product of that need; the robot removed the need and practice fell several-fold [verified]. The author's decision for this row: do not try to hold the skill with the old means. Skill development is moved out of the flow of work into a separate setting, on other material. How to do that well is open.
+- **Development in the work.** Beane, "Shadow Learning" (2019): in open surgery the trainee was needed as a second pair of hands, and learning was a by-product of that need; the robot removed the need and practice fell several-fold [verified]. The author's decision for this row: do not try to hold the skill with the old means. The master used to grow on the apprentice's rough work; once that work has another performer, the skill must be trained on other material and in other settings, outside the flow of work. How to do that well is open.
+
+## Agents have shadow properties too
+
+The check is usually told as "a person had a property and the agent lacks it". That is half of it. An agent brings properties of its own that a process starts resting on, or tripping over, without anyone deciding so. They are stated here in the same tone as a person's fatigue or shame: not flaws, properties. The same property is the reason an agent is valuable in the right place.
+
+| Agent property | What follows | What to build |
+|---|---|---|
+| **Copied together with its mistake.** | Copies fail together. A check of one copy by another is not an independent check, and ten copies agreeing is one opinion. | Diversify the task across performers in time: a checker of a different origin, a handover to a different owner, a checkpoint between long stretches. |
+| **Never saturated.** | Output has no ceiling of its own. The queue moves to whoever accepts the work: overproduction. | Size the accepting step first; set an intake limit on the receiving side; put the stop condition outside the performer. |
+| **Quietly patches a dirty input.** | It proceeds confidently on a bad input and produces a plausible result. The input problem disappears from view, and nobody is asked. | Every silent input fix is logged into the single exception flow. A growing counter means: fix the input. |
+
+People patch inputs silently too, and a team of like-minded people shares its mistakes. The difference is one of degree and speed, and of what the process was sized for. This table is [Nercy reasoning]; the supporting cases for the first row are under "Difference" above (the 1970 corn blight, the Bristol Bay salmon), for the second under "Effort as a filter", and for the third the closest verified analogue is fire suppression storing up a large fire (see P14 in [principles.md](principles.md)).
 
 ## Three kinds of carriers
 
@@ -73,7 +119,7 @@ The verdict of a substitution follows the kind.
 
 This classification was derived from a single domain and is of medium strength [Nercy reasoning].
 
-One asymmetry is worth stating, as a speculation: a script is honest and an agent is deceptive in this respect. A script plainly lacks the property, and everyone knows it in advance. An agent often has something similar in its place with the opposite sign (eagerness to finish, eagerness to agree), so a substitution looks successful for longer. This is a statement about placement, not a complaint about agents: the same eagerness is exactly what makes an agent valuable in the right place.
+One asymmetry is worth stating, as a speculation: with a script the absence is plain, and with an agent it is harder to see. A script plainly lacks the property, and everyone knows it in advance. An agent often has something similar in its place with the opposite sign (eagerness to finish, eagerness to agree), so a substitution looks successful for longer. This is a statement about placement, not a complaint about agents: the same eagerness is exactly what makes an agent valuable in the right place.
 
 ## Rules for durable externalization
 
@@ -118,6 +164,8 @@ Column "From a log": **yes** means computable from an event log in principle; **
 
 **What a log cannot see:** shame (7), the indisputability of an artifact in a dispute (10), attachment to a case (9), oversight on the way (6), and foresight, "noticing that this is needed at all". A tool must list these as open items, never as "no risks found".
 
+This is the tool's own shadow property: it sees only what is recorded and does not see work done around the system. How the method deals with that is in "The tool is a performer too" in [README.md](README.md).
+
 ### The output of the check
 
 One line per step that changes its performer:
@@ -136,3 +184,4 @@ No owner, or no outcome to verify by: the step is not ready for substitution.
 - **Granularity.** Rows are split where they fail separately. Whether that is enough to keep the catalog from becoming an arbitrary list is open.
 - **Where do masters come from** once agents take the rough work? The decision is to build a separate path to the skill. The research gives no tested design for it.
 - **The agent and platform columns** are estimates. The "inverted" entries in particular should be read as hypotheses.
+- **The choice of lead properties** for level 2 is the author's decision, not a measured ranking. It should be revised against the first live cases: a lead property that never fires, or a catalog row that fires often, changes the list.

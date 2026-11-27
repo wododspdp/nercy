@@ -2,20 +2,25 @@
 
 *By Dmitry Nercy. Status: a method and a partial implementation in the open project Nercy. It has been exercised on synthetic cases only and has not been validated on a live business (see "Limits").*
 
-People and agents do not replace each other. Every performer (a person, a rule, a script, an agent) has properties the work quietly rests on. People tire, feel shame, remember faces and cannot be copied. Scripts never tire and never bargain. Agents are fast, tireless and never satiated. These are not virtues or flaws. They are places in a system.
+People and agents do not replace each other. Every performer (a person, a rule, a script, an agent) has its place. People tire, feel shame, remember faces and cannot be copied. Scripts never tire and never bargain. Agents never get saturated, quietly patch a dirty input, and get copied, mistake included. These are not strengths or weaknesses. They are the properties the work rests on.
 
-AI often fails to pay off not because it is weak, but because it is put in someone else's place: into a mess that was held together by human properties nobody had written down.
+When AI does not pay off, the cause is rarely the AI. It is put in someone else's place. A person's work is read as a list of tasks, and no one sees what was resting on them. The tasks move to the agent; what was held quietly is gone. From the outside everything works. The order is not there.
 
-The method makes those places visible. Boundaries and exceptions come first, then the map of work, then placement: each performer where its properties hold the order instead of breaking it.
+The method makes those places visible. Boundaries and exceptions come first, then the map of work, then placement: each performer where its properties hold the order. Among those that fit, the most verifiable. Price decides last.
 
-As long as the beneficiary is a human, the right place is not learned. It is designed.
+As long as the beneficiary is a human, the right place is not learned on its own. It is designed.
+
+This text is the working-out of the [Nercy manifesto](../../MANIFESTO.md): not replacement, placement.
+
+**What the method is against.** Not agents and not people. Its opponent is *replacement thinking*: reading a person's work as a list of tasks and not seeing what rested on that person. Replacement thinking fails in both directions. It puts an agent where a human property was holding the order, and it keeps a person where a rule would carry the step better.
 
 **This is a method in favour of agents.** An agent dropped into an undefined process fails for reasons that have nothing to do with the agent, and the failure is then counted against agents in general. The failures described here are placement failures. Placing agents where they pay protects their reputation and the reputation of the people who build them.
 
 Companion documents:
 
-- [shadow-properties.md](shadow-properties.md): the catalog of shadow properties, the rules for externalizing them, the interview.
-- [principles.md](principles.md): the principles, each with its strength and source.
+- [shadow-properties.md](shadow-properties.md): shadow properties in three levels, the working table, the rules for externalizing them, the interview.
+- [shadow-properties-catalog.md](shadow-properties-catalog.md): the full catalog of 28 properties, for high-stakes substitutions.
+- [principles.md](principles.md): the principles, each with its strength and source. The engineering detail lives there.
 - [../methodology.md](../methodology.md): when a simulation tool may call a result a recommendation. This method inherits those rules.
 
 ## How to read this document
@@ -30,11 +35,18 @@ Everything `ops agent-fit` prints is subject to the gate from [../methodology.md
 
 ## The procedure
 
-Five steps, in this order. The order is the method: process before technology, the outside of a step before its inside, and the cheapest performer before the most expensive one.
+Five steps. The order is the method: process before technology, the outside of a step before its inside, and the fit of a performer before its price.
+
+**Steps 2 and 3 are a loop, not a sequence.** Exceptions change the map of work, and the map shows new exceptions. Go round (exceptions ⇄ map of work) until the price of the exceptions stops changing from one pass to the next. Then move on to placement.
+
+```
+1 boundaries → [ 2 exceptions ⇄ 3 map of work ] → 4 placement → 5 control
+                 until the exception price stops changing
+```
 
 ### Step 1. Boundaries: inputs and outputs first
 
-**Purpose.** A step with a dirty input looks chaotic, or looks like an agent candidate, until the input is fixed. A person who receives a bad input usually notices and asks. An agent usually proceeds and produces a plausible output, faster and in parallel. So the standard of what enters and what leaves each step is set before anyone looks inside the step.
+**Purpose.** A step with a dirty input looks chaotic, or looks like an agent candidate, until the input is fixed. A person who receives a bad input usually notices and asks. An agent usually patches it quietly and produces a plausible output, faster and in parallel, so the input problem disappears from view. That is a property of the performer, not a fault, and the process has to be built for it. So the standard of what enters and what leaves each step is set before anyone looks inside the step.
 
 **Questions.**
 
@@ -66,11 +78,15 @@ Every exception has a price. A special order adds variability to shared queues, 
 
 **Interview.** The reason for each exception and who sold it to the customer. Exceptions settled "in words" that never reach the log.
 
+**Back to this step from step 3.** After the map of work is drawn, the exception list is read again: the map usually shows routes nobody had called exceptions, and pricing an exception usually changes where the constraint sits. The loop ends when another pass leaves the exception price within its interval. Today this loop is run by hand, by rerunning the command; the stopping rule is a convention of the method and is not computed.
+
 ### Step 3. Map of work
 
-**Purpose.** Agents produce in parallel; people approve in sequence. If the two are not sized against each other, the result is overproduction: drafts, replies and proposals pile up in front of the person who has to accept them, age while they wait, and get redone or dropped. Approval is therefore a separate step with its own capacity.
+**Purpose.** Agents produce in parallel; people approve in sequence. An agent is never saturated: it has no "enough" of its own, so its output has no ceiling, and the queue moves to whoever accepts the work. If the two are not sized against each other, the result is overproduction: drafts, replies and proposals pile up in front of the person who has to accept them, age while they wait, and get redone or dropped. Approval is therefore a separate step with its own capacity.
 
-The share of work that cannot be parallelized limits what any number of performers can add. With serial share `s` and `n` performers the speed-up cannot exceed `1 / (s + (1 − s) / n)` (Amdahl, 1967; Brooks made the organizational version of the argument in 1975; both are standard references that we did not re-open). Kyle Mathews applied this to AI agents in February 2026 ("Amdahl's Law for AI Agents"): the speed-up is bounded by `1/H`, where `H` is the share of work that needs human judgment, and the reviewing human is a single server in a queue. We use his formulation with credit. What we add is the application to approvals in a business process and the intent to compute `s` from the process model.
+The share of work that cannot be parallelized limits what any number of performers can add. The sequential share is `s = critical path / total work`: the work that has to happen one thing after another, divided by all the work. With `n` performers the speed-up cannot exceed `1 / (s + (1 − s) / n)`, and however many performers are added it never passes `1 / s` (Amdahl, 1967; Brooks made the organizational version of the argument in 1975; both are standard references that we did not re-open).
+
+The rule that follows: **if parallel work cannot give even ×2, use one performer or a checkpoint.** A ceiling of `1 / s` that does not exceed ×2 means `s ≥ 0.5`: half the work or more is sequential. In that case adding performers buys little and costs coordination, so the step is given to one performer, or a checkpoint is inserted to cut the sequential chain. ×2 is the default and is configurable: a required speed-up of `k` gives the threshold `s ≥ 1 / k`. Kyle Mathews applied this to AI agents in February 2026 ("Amdahl's Law for AI Agents"): the speed-up is bounded by `1/H`, where `H` is the share of work that needs human judgment, and the reviewing human is a single server in a queue. We use his formulation with credit. What we add is the application to approvals in a business process and the intent to compute `s` from the process model.
 
 **Questions.**
 
@@ -89,17 +105,23 @@ The share of work that cannot be parallelized limits what any number of performe
 
 And the **overproduction check**: the agent's possible output rate against the capacity of the approving step, the queue in front of the approver before and after, the share of produced work that goes stale, and a WIP-limit variant.
 
-**Planned.** The serial share `s = critical path / all work`, the speed-up ceiling, and the rule "if `s > 0.5`, use one performer or insert a checkpoint".
+**Planned.** The sequential share `s = critical path / total work`, the speed-up ceiling `1 / (s + (1 − s) / n)` with its limit `1 / s`, and the ×2 rule above with a configurable target. None of this is computed today.
 
 **Interview.** Telling judgment from a missing rule.
 
 ### Step 4. Placement
 
-**Purpose.** Choose the simplest performer that can carry the step, in this order:
+**Purpose.** Match each step with a performer. Placement is a matching, in three moves, in this order:
 
-**rule → script → cheap agent → strong agent → human.**
+1. **Properties.** The properties the step needs are matched with the properties of the performer. A step that needs someone to answer for it by name needs punishability. A step that must give the same answer every time needs a rule. A step that must not see a fact needs a performer that can be kept ignorant of it.
+2. **Verifiability.** Among the performers that fit, take the most verifiable: the one whose work is easiest to check by its outcome. A rule or a script is usually more verifiable than an agent, and that is the only reason it often comes first.
+3. **Price.** Price decides last, among performers that fit and can be checked.
 
-Value moves from having the resource to knowing where to apply it. "Start with the simplest thing that works" is a consensus among practitioners; the ladder is our wording of it, not a discovery.
+A human is not "the last and most expensive resort". A human is the performer whose properties the step needs. The same holds for an agent: it belongs where its properties (speed, patience with volume, being held in ignorance by construction) are what the step needs.
+
+Value moves from having the resource to knowing where to apply it.
+
+"Start with the simplest thing that works" is a consensus among practitioners. Here it lives inside move 2, as a rule of thumb: simpler performers are usually more verifiable. It is not the ordering principle, because an order by price puts the human at the end as a cost.
 
 **The shadow-property check is part of this step.** The map of work answers "what is done at this step". It does not see what nobody did as an action: the performer got tired, was the only one, walked past, cared about their own name, went on holiday. Replace the performer and the declared work continues, while that part disappears without a signal. We call such a side property a *shadow property* (defined in [shadow-properties.md](shadow-properties.md); it does not mean "unsanctioned", as in "shadow AI").
 
@@ -112,9 +134,26 @@ Before any substitution, for each step that changes its performer, ask: **which 
 
 The check can cancel the substitution. A step with no owner for the explicit support, or no outcome by which to verify it, is not ready.
 
+**The check has three levels**, so that it costs as much as the decision is worth:
+
+- **Six families, for the founder.** *Body* (the performer tires and gets full), *Place* (they are physically there), *Uniqueness and lifetime* (there is one of them; they do not know everything; they grow in the work), *Stake* (the outcome touches them), *Multitude* (different people decide differently), *Thing and ritual* (the work lives in an object or a ceremony). One plain question per family.
+- **Lead properties, checked by default.** One or two per family, which the agent running the check goes through without being asked: saturation; presence ("walked past and noticed"); non-copyability and ignorance; shame; diversity and disagreement; the cost of ritual (friction).
+- **The full catalog of 28 properties**, for high-stakes substitutions: [shadow-properties-catalog.md](shadow-properties-catalog.md).
+
+The families, the questions and the lead properties are set out in [shadow-properties.md](shadow-properties.md).
+
+**Agents have shadow properties too.** The check runs in both directions: what the old performer took away, and what the new one brings. Three properties of an agent that a process starts resting on without anyone deciding so:
+
+- **It is copied together with its mistake.** Copies fail together, so a check of one copy by another is not an independent check. Diversify the task across performers in time: a checker of a different origin, a handover, a checkpoint.
+- **It is never saturated.** Output has no ceiling, and the queue moves to whoever accepts the work. This is the overproduction of step 3.
+- **It quietly patches a dirty input.** It proceeds confidently, and the input problem disappears from view. Every silent input fix must be logged into the single exception flow of step 2; a growing counter means "fix the input".
+
+These are stated in the same tone as a person's fatigue or shame. They are not flaws. In the right place each of them is what makes an agent worth having.
+
 **Questions.**
 
-- What is the simplest performer that carries this step together with its explicit supports?
+- Which properties does this step need, and which performer has them?
+- Among the performers that fit, whose work is easiest to verify by its outcome?
 - Does the performer have capabilities this step does not need? (Removing a capability is stronger than guarding it.)
 - Who owns the stop condition? It should live outside the performer.
 - Do the performer and its checker differ in origin?
@@ -122,6 +161,8 @@ The check can cancel the substitution. A step with no owner for the explicit sup
 **Computed today.** The comparison of placements on the same random seeds: an agent on a step against the base, a script against an agent, with the agent's numbers as labelled assumptions with ranges, and a statement of whether the verdict holds at each end of each range.
 
 **Planned / proposed.** A shadow-property report per step: candidates from the log (working pauses, shift curves, who initiates returns, implicit uniqueness of a resource, worn approvals) and an explicit list of what the log cannot see. None of this is implemented. Today the check is a checklist and an interview.
+
+**Not computed.** The matching itself. Today the tool compares placements that a person proposes; it does not derive the needed properties of a step or rank performers by verifiability.
 
 **Interview.** The twelve questions in [shadow-properties.md](shadow-properties.md). People do not name shadow properties; to them it is "how it has always been". The questions are therefore about absences, delays and awkwardness, each answered with an example from the last month.
 
@@ -132,8 +173,8 @@ The check can cancel the substitution. A step with no owner for the explicit sup
 Five constructions:
 
 1. **Provenance.** Every number carries an interval and a source, enforced by a test-time guard.
-2. **Gated recommendation.** The tool is an impartial judge: the word "recommend" appears only when the model has passed a backtest on held-out data and rests mostly on measured inputs. Otherwise the output is a hypothesis.
-3. **Diverse checks.** A second checker of the same origin repeats the first one's error. Prefer a different mechanism over more of the same one.
+2. **Gated recommendation.** The tool judges forecasts, not people: the word "recommend" appears only when the model has passed a backtest on held-out data and rests mostly on measured inputs. Otherwise the output is a hypothesis. The tool has a blind spot of its own; see "The tool is a performer too" below.
+3. **Diverse checks.** A second checker of the same origin repeats the first one's error, and copies of one agent fail together. Prefer a different mechanism over more of the same one.
 4. **Built-in misunderstanding signals.** Not trained into people or agents, but built into the system: an input that fails its schema stops the step and the system asks a question; a statement without a source is marked as an assumption; zero questions where questions are normal triggers a sample check; people who do not complain are surveyed and compared with those who do.
 5. **The number of attempts is part of the result.** "Passed on the seventh attempt" and "passed" are different statements. A check should be repeatable, so that a rerun without a change of approach gives the same refusal.
 
@@ -174,6 +215,21 @@ A WIP limit of 3 in front of the approver brings the approver's queue to 2.598 [
 
 **Classes.** First-line answers: agent candidate. Claims: formalize first. Approval: agent candidate, but the verdict flips to "indistinguishable from base" if the escalation share is 0.4, so that number is the first thing for a pilot to measure. Sorting: a rule or script is enough, and an agent gives the process no more than a script. Documents: no gain.
 
+## The tool is a performer too
+
+The tool that runs this method is itself a performer, and it has a shadow property of its own: **it sees only what is recorded.** Work done around the system (a phone call, a favour, a fix made in passing) does not exist for it. A tool that forgets this will report "no problems found" about exactly the work it cannot see.
+
+The method answers in four parts.
+
+1. **The judge judges forecasts, not people.** The tool's verdicts are about a model and a prediction: this change, in this process, is expected to give this result. It does not rate performers.
+2. **The judge of the judge is reality.** Every forecast goes into the forecast registry (`ops forecast record` / `ops forecast check`): written down **before** the change, checked against what happened **after**. The registry is an append-only, hash-chained file, so a forecast cannot be quietly adjusted once the outcome is known.
+3. **The blind spot is reduced by design.** Ignorance as a design tool (next section) routes the path to the needed information through the system, so that more of the work leaves a record. Bypasses are allowed, but they are formalized and visible: they enter the record as exceptions, with a reason and an owner (step 2).
+4. **What stays invisible is stated as a gap.** The tool lists what it could not see as open items, never as "no risks found".
+
+In one line: **impartial about what it sees, honest about what it does not, checked by reality through the forecast registry.**
+
+The registry and the gate exist in code today. No live forecast about an agent placement has been registered yet (see "Limits").
+
 ## Ignorance as a design tool
 
 Information can be routed so that the visible path to it runs through the system that records the work.
@@ -184,7 +240,17 @@ The principle: **the path to the needed information passes through the system th
 
 This fits with "show only what is needed" from step 5: the question in both cases is what a performer should see, and the answer is designed, not left to chance. It applies to agents directly, and often more easily than to people, because an agent's access to information can be set by construction. An instruction to "disregard" a fact does not work as isolation, for people or for agents; a wall does.
 
-Nearest relatives, which we credit and do not claim to improve on: **blind receiving** and blind counts in warehouse and audit practice (the receiver is not shown the expected quantity, so the count is really made); **forcing functions** (Norman); **poka-yoke** (Shingo). These last two are cited from memory and were not re-opened for this text. In blind receiving the aim is an independent count; here the aim is to make the recording system the only path to the information. In our review of 28 Nov 2026 we did not find this used as a design principle for processes with agents.
+Nearest relatives, which we credit and do not claim to improve on: **blind receiving** and blind counts in warehouse and audit practice (the receiver is not shown the expected quantity, so the count is really made); **forcing functions** (Norman, cited from memory); **poka-yoke** (Shingo; see "On whose shoulders"). In blind receiving the aim is an independent count; here the aim is to make the recording system the only path to the information. In our review of 28 Nov 2026 we did not find this used as a design principle for processes with agents.
+
+## Where masters come from
+
+A master used to grow on the apprentice's rough work: the trainee was needed as a second pair of hands, and learning was a by-product of that need. When the rough work goes to a performer that does it better than a novice, the result improves at once and the supply of masters stops, with a delay equal to the length of an apprenticeship (Beane, 2019; see "Development in the work" in [shadow-properties.md](shadow-properties.md)).
+
+The method's position is not to hold the skill by the old means, by keeping rough work with people for the sake of training. **The skill must be trained on other material and in other settings**, outside the flow of work. How to do that well is open; the research we found documents the problem and gives no tested design.
+
+## It is not jobs that disappear, it is places
+
+A job is a bundle of places: points in a process where a particular property of a performer holds the order. When a new performer arrives, some of those places move and some stay, and the job is redrawn along that line. Take the accountant. The postings go to the machine: they are deterministic, and a rule carries them better. The place "sign and answer to the tax authority" stays with a person, because it rests on punishability (the Stake family): a penalty that lands on this particular person and cannot be passed on. The forecast registry checks places inside concrete processes: this step, this performer, this predicted result, written before and checked after. Any claim about the labour market as a whole is an inference from that data and is stated as an inference. Today the registry holds no live placements, so the accountant is an illustration of the reasoning, not a finding.
 
 ## Why not let the model figure it out
 
@@ -200,15 +266,30 @@ So as long as the beneficiary is a human, the boundaries of the process are set 
 
 **The honest boundary.** Where the beneficiary is not a human, machine to machine with a verifiable reward, Mollick may be right, and the design effort there can be lighter. This is the author's position, not an experimental result. Of the references in this section we read Mollick's essay in full; the others are standard and were not re-opened.
 
+## On whose shoulders
+
+Four debts are large enough to name before anything else.
+
+- **Lisanne Bainbridge, "Ironies of Automation"** (*Automatica*, vol. 19, no. 6, 1983, pp. 775–779). Automating a process can expand the problems of the human operator instead of removing them: the person is left with the tasks the designer could not automate, and with monitoring, which people do poorly. Step 5 ("the human is hardly watching") and the point about atrophying skill stand on this paper.
+- **Shigeo Shingo, poka-yoke** (*Zero Quality Control: Source Inspection and the Poka-Yoke System*, English edition 1986). Make the error impossible or immediately visible at its source, by the construction of the work and not by asking for attention. Step 1 (control at the entry) and the rule "what acts on the world holds; what acts on attention wears out" are in this line.
+- **Lean and the Theory of Constraints.** From Lean (Ohno and the Toyota Production System; Womack & Jones): overproduction is a waste, work in progress is limited, and a problem is made visible instead of being absorbed. From Goldratt (*The Goal*, 1984): the throughput of the whole is set by its constraint, and an improvement anywhere else changes nothing. Step 3 is these two ideas applied to agents and approvers.
+- **Chesterton's fence** (G. K. Chesterton, *The Thing*, 1929, the chapter "The Drift from Domesticity"). A reformer finds a fence or gate across a road, sees no use for it and wants it cleared away; the answer is that he may clear it away only once he can say what its use is. **This is the closest relative of shadow properties, and the shadow-property check is the same principle.** What Nercy adds is narrow and practical:
+  1. a **systematic check before a substitution**: one question per step that changes its performer, with a catalog of the fences that are usually there and an interview for finding them, including the ones nobody built on purpose;
+  2. the **price of an exception**: a number for what an arrangement brings and what it costs everyone else, so that "keep the fence" and "remove it" can be compared;
+  3. making both a **tool output**, with provenance and a gate on its own wording, so the check does not depend on someone remembering to ask.
+
+Bainbridge's and Shingo's publication details and the source of Chesterton's passage were confirmed by search on 28 Nov 2026; the full texts were not re-read for this document, and the summaries above are ours. The Lean and Goldratt references are standard and were not re-opened.
+
 ## What is ours and what is not
 
 Almost every ingredient is established. The list of ancestors is long, and we would rather name them before a reader does.
 
 **Ancestors.**
 
+- Chesterton (1929): the fence. See above.
 - Merton (1949): mechanisms have latent functions nobody intended or acknowledges.
 - Woods and colleagues (Sarter, Woods & Billings 1997; Dekker & Woods 2002): the "substitution myth". Putting a machine in a person's place does not leave the rest of the system unchanged.
-- Bainbridge (1983): the ironies of automation.
+- Bainbridge (1983): the ironies of automation. See above.
 - Surden (2007): latent structural constraints. Protections that rested on cost vanish silently when technology removes the cost, and should be identified and replaced explicitly.
 - Sellen & Harper (2002): practices rest on the properties of paper; a replacement must reproduce the properties, not the look.
 - Latour (1988, 1992): norms delegated to things, such as the door-closer and the speed bump.
@@ -217,7 +298,7 @@ Almost every ingredient is established. The list of ancestors is long, and we wo
 - Hammer (1990): do not automate a broken process. Goldratt: throughput is set by the constraint.
 - Wilson & Perumal (2009): complexity costs, on which the price of an exception builds.
 
-Our research notes opened HSE CHIS7 in full; Merton, Woods, Surden, Sellen & Harper and Latour were checked through abstracts or reliable secondary accounts; Bainbridge and Hollnagel are cited from memory. Hammer, Goldratt and Wilson & Perumal are carried over from the project's existing methodology documents.
+Our research notes opened HSE CHIS7 in full; Merton, Woods, Surden, Sellen & Harper and Latour were checked through abstracts or reliable secondary accounts; Bainbridge's publication details were confirmed by search; Hollnagel is cited from memory. Hammer, Goldratt and Wilson & Perumal are carried over from the project's existing methodology documents.
 
 **Recent neighbours (2025–2026).**
 
@@ -225,7 +306,7 @@ Our research notes opened HSE CHIS7 in full; Merton, Woods, Surden, Sellen & Har
 - Jansen, Lean Enterprise Institute (2026): jidoka, poka-yoke and review-debt limits for coding agents. Steps 3 and 5 in Lean language, for software.
 - adyog WebPulse, "AI Agents Are Testing Limits Built on Human Slowness" (2026), and Tallam in CIO.com (2026), who calls the same thing an "accidental safety property". Both describe controls that silently rested on human slowness, boredom and fatigue. The first even gives a four-step method for friction. This is the closest prior statement of the shadow-property idea for agents.
 - Winter (2026): six questions about decision rights before an agent acts.
-- "Automation Auditor" (aicompetence.org, 2026): a six-step procedure with a "standardize first" outcome, close in form to our steps 1, 2 and the ladder.
+- "Automation Auditor" (aicompetence.org, 2026): a six-step procedure with a "standardize first" outcome, close in form to our steps 1, 2 and 4.
 - Microsoft's "Core business process transformation pattern" (2026): redesign before you automate.
 - Calvanese, Dumas and colleagues, "Agentic BPM: A Research Manifesto" (2026), and Yang and colleagues on agentic process mining (2026): the academic umbrella, read by abstract only.
 - Garicano, Li & Wu (2026): jobs as bundles of tasks that are costly to separate; read by abstract only.
@@ -233,18 +314,21 @@ Our research notes opened HSE CHIS7 in full; Merton, Woods, Surden, Sellen & Har
 **What we claim.** In our review of 28 Nov 2026 we did not find these assembled elsewhere:
 
 1. **The assembly** of known ideas into one ordered procedure for placing AI agents in a business process.
-2. **The extended catalog of shadow properties.** Slowness, fatigue, boredom and friction were already described for agents in 2026. Shame and the witness, non-copyability, physical presence, the fresh look, turnover, satiation and ignorance we did not find as one working list, nor applied to replacing a performer inside a business process.
+2. **The extended catalog of shadow properties.** The principle is Chesterton's fence, and slowness, fatigue, boredom and friction were already described for agents in 2026. Shame and the witness, non-copyability, physical presence, the fresh look, turnover, saturation and ignorance we did not find as one working list, nor applied to replacing a performer inside a business process.
 3. **Ignorance as routing**, as a general design device for processes with agents. The mechanism itself is known from blind receiving.
 4. **The price of an exception** as a number assigned to each exception before the decision.
 5. **An executable tool** that computes part of this from a process model and event logs, with provenance and a gate on its own wording.
 
-That review was targeted, not systematic. It ran in English-language search, did not reach paid reports or books, and found no German or Japanese sources on Lean and AI, which is a gap in the search and not evidence of absence. The field is converging from several sides right now. If any of the five turns out to be described elsewhere, the claim should be withdrawn and the reference added.
+That review was targeted, not systematic. It ran in English-language search, did not reach paid reports or books, and found no German or Japanese sources on Lean and AI, which is a gap in the search and not evidence of absence. The field is converging from several sides right now. If any of the five turns out to be described elsewhere, the claim should be withdrawn and the reference added. None of this is a claim to a new science; it is an assembly and a tool.
 
 ## Limits
 
 - **No live validation.** No registered live forecasts for agent placements exist. Everything here is a working hypothesis and a procedure.
 - **No prospective case.** "This mechanism had a carrier" is always confirmable in hindsight. To be more than a vocabulary, the method needs at least one case where the question, asked before a substitution, predicted a loss that an ordinary task mapping missed. The forecast registry exists for recording such a prediction beforehand.
-- **Steps 4 and 5 are mostly checklist today.** Boundaries, exceptions, exception price, overproduction and the four classes are computed. The shadow-property check, the serial share and the misunderstanding signals are not.
+- **Steps 4 and 5 are mostly checklist today.** Boundaries, exceptions, exception price, overproduction and the four classes are computed. The matching of step 4, the shadow-property check at all three levels, the sequential share with the ×2 rule, the stopping rule of the exceptions ⇄ map loop, and the misunderstanding signals are not.
+- **The tool sees only what is recorded.** Its verdicts cover the recorded part of the work. The registry checks its forecasts; nothing checks what never entered a record, except the interview.
+- **The agent's own shadow properties are reasoning,** drawn from how agents are built and from analogies in other fields, not from measurements on live processes.
+- **The labour-market paragraph is an inference** with no registry data behind it yet.
 - **Thresholds are conventions** until calibrated on real logs.
 - **A property belongs to a performer in a setting.** Shame, presence and irreplaceability are relations between a performer and its surroundings (Latour's objection). The question is useful; as an ontology it is exposed.
 - **The catalog could decay into an arbitrary list** of "people are better at X" (the objection of Dekker and Woods to such lists). Our answer so far: rows are split where they fail separately.
