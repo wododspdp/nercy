@@ -1,22 +1,22 @@
 /**
- * У10 — ЖУРНАЛ СОБЫТИЙ → РИТМ НЕДЕЛИ, ПРИСУТСТВИЕ ЛЮДЕЙ, ДОЛИ ПЕРЕХОДОВ.
+ * EVENT LOG → WEEKLY RHYTHM, PEOPLE PRESENCE, TRANSITION SHARES.
  *
- * Чего не хватало импорту Ф40: он оценивал λ одним числом на весь журнал, а реальный
- * поток «днём густо, ночью пусто, в субботу пик» — это профиль по 168 часам недели.
- * Люди «работают 9–18 в будни, но в 20% дней отсутствуют» — тоже по часам. Доли переходов
- * между шагами — из последовательности событий одной заявки.
+ * What the basic log import lacked: it estimated λ as one number for the whole log, while a real
+ * flow — "dense by day, empty at night, a peak on Saturday" — is a profile over the 168 hours of a week.
+ * People "work 9–18 on weekdays but are absent on 20% of days" — also by hour. Transition shares
+ * between steps come from the sequence of events of one job.
  *
- * Границы, названные вслух (наследуются из Ф40, docs/plans/phase40-import.md §7):
- *  - ТОПОЛОГИЯ НЕ ВЫВОДИТСЯ. Доли переходов считаются только для узлов, которые человек уже
- *    нарисовал; переход, которого на схеме нет, возвращается списком «в журнале есть, на схеме
- *    нет» — в сеть он не добавляется молча.
- *  - ПРИСУТСТВИЕ — ПО АКТИВНОСТИ. «Нет событий в этот час» ≠ «человека не было»: в тихий час
- *    присутствующий человек не оставляет следа. Поэтому присутствие — оценка СНИЗУ, и это
- *    допущение возвращается в `assumptions`, а метка числа — «условно», а не «замер».
- *  - ЧАСОВОЙ ПОЯС. ISO-метки переводятся в час недели по смещению `tzOffsetH` (по умолчанию 0 =
- *    UTC); числовые метки считаются от понедельника 00:00 (смещение `weekStartH`).
- *  - СЕЗОН. Профиль — средний по окну журнала; для пика и межсезонья журнал режут по датам
- *    и строят профиль на каждом окне отдельно (сцены У4).
+ * Limits stated out loud:
+ *  - TOPOLOGY IS NOT INFERRED. Transition shares are computed only for nodes a human has already
+ *    drawn; a transition missing from the scheme is returned in the list "in the log, not on the
+ *    scheme" — it is never added to the network silently.
+ *  - PRESENCE IS BY ACTIVITY. "No events in this hour" ≠ "the person was absent": in a quiet hour
+ *    a present person leaves no trace. So presence is a LOWER bound; this
+ *    assumption is returned in `assumptions`, and the number is marked "assumed", not "measured".
+ *  - TIME ZONE. ISO timestamps are converted to hour of week using the offset `tzOffsetH` (0 = UTC by
+ *    default); numeric timestamps are counted from Monday 00:00 (offset `weekStartH`).
+ *  - SEASON. The profile is the average over the log window; for a peak and an off-season the log is cut by dates
+ *    and a profile is built for each window separately (scenes).
  */
 import type { RateProfile } from '@ops/core';
 import type { LogRecord } from './import-log.js';
@@ -27,44 +27,44 @@ import { cmpCode } from './cmp.js';
 export const WEEK_H = 168;
 
 export interface WeekClock {
-  /** секунд в единице времени модели (часы — 3600) */
+  /** seconds in a model time unit (hours — 3600) */
   unitSec: number;
-  /** ISO: смещение часового пояса от UTC, ч; числовые: где понедельник 00:00 (ч от нуля журнала) */
+  /** ISO: time zone offset from UTC, h; numeric: where Monday 00:00 is (h from the log zero) */
   tzOffsetH?: number;
   weekStartH?: number;
-  /** метки ISO (эпоха 1970-01-01 — четверг) или числовые */
+  /** ISO timestamps (the epoch 1970-01-01 is a Thursday) or numeric ones */
   iso: boolean;
   /**
-   * разбор журнала сдвигает время к нулю журнала (`ParseLogResult.originSec`) — без возврата
-   * этого сдвига час недели у ISO-меток считался бы от первой записи, а не от календаря
+   * log parsing shifts time to the log zero (`ParseLogResult.originSec`) — without adding this
+   * shift back, the hour of week of ISO timestamps would be counted from the first record, not from the calendar
    */
   originSec?: number;
 }
 
 /**
- * Абсолютный час от понедельника 00:00 некой недели (без свёртки): из него и час недели, и
- * номер недели — ОДНОЙ формулой (ревью: номер недели присутствия и знаменатель профиля
- * считались по-разному, и рассогласование пряталось обрезкой доли до 1).
+ * Absolute hour from Monday 00:00 of some week (without wrapping): both the hour of week and
+ * the week number come from it — by ONE formula (the presence week number and the profile denominator
+ * used to be computed differently, and the mismatch was hidden by clipping the share to 1).
  */
 function absHour(tSec: number, c: WeekClock): number {
-  // эпоха Unix — четверг 00:00 UTC: от понедельника до четверга 72 ч
+  // the Unix epoch is Thursday 00:00 UTC: 72 h from Monday to Thursday
   const shift = c.iso ? 72 + (c.tzOffsetH ?? 0) : -(c.weekStartH ?? 0);
   return (tSec + (c.originSec ?? 0)) / 3600 + shift;
 }
 const mod = (x: number, m: number): number => ((x % m) + m) % m;
 
-/** Час недели [0; 168) с понедельника 00:00. */
+/** Hour of week [0; 168) from Monday 00:00. */
 export function hourOfWeek(tSec: number, c: WeekClock): number {
   return mod(absHour(tSec, c), WEEK_H);
 }
 
-/** Не больше пяти лет почасового обхода — предохранитель от «миллисекунд, принятых за секунды». */
+/** At most five years of hour-by-hour traversal — a guard against "milliseconds taken for seconds". */
 const MAX_WINDOW_H = 24 * 366 * 5;
 
 /**
- * Часовое покрытие окна: сколько часов (с долями на краях) каждый час недели был в окне и
- * какие его наступления («неделя:час») наблюдались. Ревью У10: целые вхождения часа теряли
- * неполные часы по краям окна — приход в неполном часу попадал в числитель, но не в знаменатель.
+ * Hourly coverage of the window: how many hours (with fractions at the edges) each hour of week was in the window
+ * and which of its occurrences ("week:hour") were observed. Counting whole occurrences of an hour lost
+ * the partial hours at the window edges — an arrival in a partial hour entered the numerator but not the denominator.
  */
 export function windowExposure(window: { from: number; to: number }, c: WeekClock): { hours: number[]; seen: Set<string> } {
   const hours = new Array<number>(WEEK_H).fill(0);
@@ -83,18 +83,18 @@ export function windowExposure(window: { from: number; to: number }, c: WeekCloc
 }
 
 export interface ArrivalProfileResult {
-  /** профиль λ(t) в единицах модели: 168 часовых ступеней, цикл неделя */
+  /** λ(t) profile in model units: 168 hourly steps, the cycle is a week */
   profile: RateProfile;
-  /** средняя интенсивность по неделе */
+  /** mean rate over the week */
   mean: number;
-  /** заявок в журнале (по первому событию заявки) */
+  /** jobs in the log (by the first event of a job) */
   cases: number;
-  /** сколько полных недель покрывает окно — меньше 2 даёт профиль на одном наблюдении часа */
+  /** how many full weeks the window covers — fewer than 2 gives a profile with one observation per hour */
   weeks: number;
   warnings: string[];
 }
 
-/** Первое событие каждой заявки (по id; без id — каждая запись своя заявка). */
+/** First event of every job (by id; without an id every record is its own job). */
 export function caseStarts(records: readonly LogRecord[]): Array<{ id: string; t: number; cls?: string }> {
   const first = new Map<string, { t: number; cls?: string }>();
   records.forEach((r, i) => {
@@ -107,9 +107,9 @@ export function caseStarts(records: readonly LogRecord[]): Array<{ id: string; t
 }
 
 /**
- * Профиль прихода по часам недели: λ(час) = заявок, пришедших в этот час недели / сколько раз
- * этот час был в окне журнала. Окно — [первое событие; последнее событие] журнала (по всем
- * записям), а не по приходам: иначе хвост без приходов выпал бы из знаменателя.
+ * Arrival profile by hour of week: λ(hour) = jobs that arrived in this hour of week / how many times
+ * this hour was in the log window. The window is [first event; last event] of the log (over all
+ * records), not of arrivals: otherwise a tail without arrivals would fall out of the denominator.
  */
 export function arrivalProfile(
   starts: ReadonlyArray<{ t: number }>, window: { from: number; to: number }, c: WeekClock,
@@ -119,9 +119,9 @@ export function arrivalProfile(
   for (const s of starts) counts[Math.floor(hourOfWeek(s.t, c))]!++;
   const weeks = (window.to - window.from) / (WEEK_H * 3600);
   if (weeks < 2) warnings.push(`журнал покрывает ${weeks.toFixed(1)} нед. — каждый час недели наблюдался ≤ 2 раз, профиль шумный; нужен журнал за 4+ недели (или проверьте единицы времени)`);
-  const perUnit = c.unitSec / 3600; // заявок в час → в единицу модели
+  const perUnit = c.unitSec / 3600; // jobs per hour → per model unit
   const { hours } = windowExposure(window, c);
-  // λ часа недели = приходы / наблюдённые часы этого часа недели (с долями на краях окна)
+  // λ of an hour of week = arrivals / observed hours of that hour of week (with fractions at the window edges)
   const rates = counts.map((n, bin) => (hours[bin]! > 0 ? (n / hours[bin]!) * perUnit : 0));
   const hToUnit = 3600 / c.unitSec;
   const steps = rates.map((rate, bin) => ({ until: (bin + 1) * hToUnit, rate }));
@@ -132,16 +132,16 @@ export function arrivalProfile(
 
 export interface PresenceResult {
   resource: string;
-  /** расписание человека в единицах модели: ступени по часам недели, servers 0/1, presence — доля недель */
+  /** the person's schedule in model units: steps by hour of week, servers 0/1, presence — the share of weeks */
   staffing: { period: number; steps: Array<{ until: number; servers: number; presence?: number }> };
-  /** часов недели, где человек хоть раз был активен */
+  /** hours of week in which the person was active at least once */
   activeHours: number;
 }
 
 /**
- * Присутствие по часам недели: в какую долю недель у человека была активность в этот час
- * (событие начала, завершения или поступления с его именем). Доля 0 → не в смене; доля p > 0
- * → в смене с вероятностью «на месте» p (У6). Соседние часы с той же долей склеиваются.
+ * Presence by hour of week: in what share of weeks the person had activity in this hour
+ * (a start, completion or arrival event with their name). Share 0 → off shift; share p > 0
+ * → on shift with probability p of being "on site". Neighbouring hours with the same share are merged.
  */
 export function presenceFromLog(
   records: readonly LogRecord[], window: { from: number; to: number }, c: WeekClock,
@@ -149,7 +149,7 @@ export function presenceFromLog(
   const { seen } = windowExposure(window, c);
   const occ = new Array<number>(WEEK_H).fill(0);
   for (const k of seen) occ[Number(k.split(':')[1])]!++;
-  const byRes = new Map<string, Set<string>>(); // человек → «неделя:час» — тем же ключом, что окно
+  const byRes = new Map<string, Set<string>>(); // person → "week:hour" — the same key as the window uses
   for (const r of records) {
     if (r.resource === undefined) continue;
     const set = byRes.get(r.resource) ?? new Set<string>();
@@ -157,7 +157,7 @@ export function presenceFromLog(
       if (t === undefined) continue;
       const h = Math.floor(absHour(t, c));
       const key = `${Math.floor(h / WEEK_H)}:${mod(h, WEEK_H)}`;
-      // событие ровно на правой границе окна — вне наблюдённых наступлений, не считается
+      // an event exactly on the right edge of the window is outside the observed occurrences and is not counted
       if (seen.has(key)) set.add(key);
     }
     byRes.set(r.resource, set);
@@ -167,9 +167,9 @@ export function presenceFromLog(
   for (const [resource, set] of byRes) {
     const hits = new Array<number>(WEEK_H).fill(0);
     for (const k of set) hits[Number(k.split(':')[1])]!++;
-    // доля ≤ 1 по построению (ключи активности ⊂ наблюдённых наступлений) — без обрезки, прятавшей бы ошибку
+    // the share is ≤ 1 by construction (activity keys ⊂ observed occurrences) — no clipping that would hide an error
     const share = hits.map((n, bin) => (occ[bin]! > 0 ? n / occ[bin]! : 0));
-    // округление до 0.05: оценка по ~10 неделям не имеет больше знаков, а склейка ступеней — читаемость
+    // rounding to 0.05: an estimate from ~10 weeks has no more digits, and merged steps are easier to read
     const q = share.map((p) => Math.round(p * 20) / 20);
     const steps: Array<{ until: number; servers: number; presence?: number }> = [];
     for (let bin = 0; bin < WEEK_H; bin++) {
@@ -186,17 +186,17 @@ export function presenceFromLog(
 }
 
 export interface RouteShares {
-  /** узел → (следующий узел → число переходов); последний шаг заявки ведёт в SINK */
+  /** node → (next node → number of transitions); the last step of a job leads to SINK */
   counts: Record<string, Record<string, number>>;
-  /** переходы из журнала между узлами, которых НЕТ на схеме, — не добавляются молча */
+  /** transitions from the log between nodes that are NOT on the scheme — never added silently */
   missingOnNet: Array<{ from: string; to: string; n: number }>;
-  /** доли по узлам схемы: узел → цель → доля (по рёбрам, которые на схеме есть) */
+  /** shares by scheme node: node → target → share (over the edges that exist on the scheme) */
   shares: Record<string, Record<string, number>>;
-  /** то же по классам заявок (если в журнале есть тип заявки) */
+  /** the same by job class (if the log has a job type) */
   sharesByClass?: Record<string, Record<string, Record<string, number>>>;
 }
 
-/** Доли переходов из последовательностей заявок, сверенные со схемой (топология — от человека). */
+/** Transition shares from job sequences, checked against the scheme (the topology comes from a human). */
 export function routeShares(records: readonly LogRecord[], net: SandboxNet): RouteShares {
   const byCase = new Map<string, LogRecord[]>();
   records.forEach((r, i) => {
@@ -216,7 +216,7 @@ export function routeShares(records: readonly LogRecord[], net: SandboxNet): Rou
     for (let k = 0; k < seq.length; k++) {
       const from = seq[k]!.node;
       const to = k + 1 < seq.length ? seq[k + 1]!.node : SANDBOX_SINK;
-      // заявка без завершения последнего шага — ещё в работе: её «уход в SINK» не наблюдён
+      // a job whose last step has no completion is still in progress: its "exit to SINK" was not observed
       if (k + 1 === seq.length && seq[k]!.censored) continue;
       bump(counts, from, to);
       if (cls !== undefined) bump((clsCounts[cls] ??= {}), from, to);
@@ -228,7 +228,7 @@ export function routeShares(records: readonly LogRecord[], net: SandboxNet): Rou
     const res: Record<string, Record<string, number>> = {};
     for (const [from, tos] of Object.entries(m)) {
       const edges = onNet.get(from);
-      if (edges === undefined) continue; // узла нет на схеме — его не трогаем
+      if (edges === undefined) continue; // the node is not on the scheme — leave it alone
       let total = 0;
       for (const [to, n] of Object.entries(tos)) {
         if (edges.has(to)) total += n;
@@ -252,18 +252,18 @@ export function routeShares(records: readonly LogRecord[], net: SandboxNet): Rou
 
 export interface ApplyLogResult {
   net: SandboxNet;
-  /** что изменено — показать человеку до применения */
+  /** what was changed — shown to the human before applying */
   changes: string[];
-  /** что ДОПУЩЕНО, а не измерено */
+  /** what is ASSUMED rather than measured */
   assumptions: string[];
   warnings: string[];
   missingOnNet: RouteShares['missingOnNet'];
 }
 
 /**
- * Применить журнал к схеме: профиль прихода (по классам — доли и свои профили), доли рёбер
- * существующих узлов, расписания существующих людей. Ничего не создаёт и не удаляет:
- * узлы, рёбра, люди — от человека; журнал даёт только числа.
+ * Applies a log to a scheme: the arrival profile (by class — shares and own profiles), edge shares
+ * of existing nodes, schedules of existing people. It creates and deletes nothing:
+ * nodes, edges and people come from a human; the log supplies only numbers.
  */
 export function applyLogToNet(net: SandboxNet, records: readonly LogRecord[], c: WeekClock): ApplyLogResult {
   if (records.length === 0) throw new Error('журнал пуст — применять нечего (пустая выгрузка не затирает схему)');
@@ -277,15 +277,15 @@ export function applyLogToNet(net: SandboxNet, records: readonly LogRecord[], c:
   const from = Math.min(...records.map((r) => r.arrival));
   const to = Math.max(...records.map((r) => Math.max(r.arrival, r.start ?? -Infinity, r.end ?? -Infinity)));
   const window = { from, to };
-  /* ревью У10 (HIGH): ритм НЕДЕЛИ по журналу короче суток — не оценка, а выдумка. Типичная
-     причина — единицы: часы, прочитанные как секунды, сжимают 4 недели в 11 минут, и поток
-     выходит в тысячи раз больше. Отказ с подсказкой, а не схема с безумными числами. */
+  /* a WEEKLY rhythm from a log shorter than a day is not an estimate but an invention. The typical
+  cause is units: hours read as seconds squeeze 4 weeks into 11 minutes, and the flow
+  comes out thousands of times larger. A refusal with a hint, not a scheme with insane numbers. */
   if (to - from < 24 * 3600) {
     throw new Error(`журнал покрывает ${((to - from) / 3600).toFixed(2)} ч — для ритма недели нужно хотя бы неделя; если время записано числами, проверьте единицы (--unit hour|min|sec|ms)`);
   }
   const starts = caseStarts(records);
 
-  // 1. приход: общий профиль, а при типах заявок — доли и профиль каждого класса
+  // 1. arrivals: the overall profile and, with job types, the shares and the profile of each class
   const all = arrivalProfile(starts, window, c);
   warnings.push(...all.warnings);
   const known = new Set((next.source.classes ?? []).map((x) => x.id));
@@ -303,9 +303,9 @@ export function applyLogToNet(net: SandboxNet, records: readonly LogRecord[], c:
     next.source.profile = all.profile;
     next.source.lambda = all.mean;
     /*
-     * Б1 шаг 2: λ теперь из журнала — метка о прежнем числе к нему не относится. «Замер · журнал» с числом замера.
-     * Ревью 28b58b8 (MED): вилка — абсолютные края про ПРЕЖНЕЕ λ (0.6–0.9 при новом 2.0 перебиралась как «замер»),
-     * она снимается и это названо.
+     * λ now comes from the log — the mark about the previous number no longer applies to it. It becomes a
+     * measurement from the log with the measured number. The range held absolute bounds for the PREVIOUS λ
+     * (0.6–0.9 with a new 2.0 was swept as a "measurement"), so it is removed and this is reported.
      */
     const old = next.params?.['source.lambda'];
     if (old?.lo !== undefined || old?.hi !== undefined) {
@@ -315,12 +315,12 @@ export function applyLogToNet(net: SandboxNet, records: readonly LogRecord[], c:
     changes.push(`приход: профиль по 168 ч недели, в среднем ${all.mean.toFixed(3)}/ед. (${all.cases} заявок, ${all.weeks.toFixed(1)} нед.)`);
   }
 
-  // 2. доли рёбер — только у рёбер, которые на схеме есть, и только если заявку можно проследить
+  // 2. edge shares — only for edges that exist on the scheme, and only if a job can be traced
   const withId = records.some((r) => r.id !== undefined);
   const nodesInLog = new Set(records.map((r) => r.node)).size;
   const rs = withId ? routeShares(records, next) : { counts: {}, missingOnNet: [], shares: {} } as RouteShares;
-  // ревью У10 (MED): без номера заявки шаги одной заявки не связать — каждая строка выглядела бы
-  // «заявкой из одного шага» с уходом в SINK, и доли рёбер стали бы 100% «выход»
+  // without a job id the steps of one job cannot be linked — every row would look like
+  // a "one-step job" exiting to SINK, and edge shares would become 100% "exit"
   if (!withId && nodesInLog > 1) {
     warnings.push('в журнале нет номера заявки — шаги одной заявки не связать: доли переходов НЕ применены, а профиль прихода считает строки (шаги), а не заявки');
   }
@@ -330,9 +330,9 @@ export function applyLogToNet(net: SandboxNet, records: readonly LogRecord[], c:
     st.out = st.out.map((e) => ({ ...e, prob: sh[e.to] ?? 0 }));
     changes.push(`«${st.id}»: доли выходов из журнала — ${st.out.map((e) => `${e.to} ${(e.prob * 100).toFixed(0)}%`).join(', ')}`);
     if (rs.sharesByClass !== undefined && known.size > 0) {
-      /* ревью У10 (HIGH): доля класса пишется только на рёбра, ОТКРЫТЫЕ этому классу (`classes`),
-         и нормируется по ним — иначе схема получала долю класса на закрытом ему ребре и сама
-         себя отвергала («доля для класса R, но ребро ему закрыто»). */
+      /* a class share is written only to edges OPEN to that class (`classes`)
+      and is normalized over them — otherwise the scheme received a class share on an edge closed to it and rejected
+      itself ("a share for class R, but the edge is closed to it"). */
       for (const [cl, m] of Object.entries(rs.sharesByClass)) {
         if (!known.has(cl) || m[st.id] === undefined) continue;
         const open = st.out.filter((e) => e.classes === undefined || e.classes.includes(cl));
@@ -348,7 +348,7 @@ export function applyLogToNet(net: SandboxNet, records: readonly LogRecord[], c:
     warnings.push(`в журнале есть переходы, которых нет на схеме (не добавлены): ${rs.missingOnNet.slice(0, 5).map((m) => `${m.from}→${m.to} ×${m.n}`).join(', ')}${rs.missingOnNet.length > 5 ? '…' : ''}`);
   }
 
-  // 3. люди: расписание по часам недели — только тем, кто на схеме есть
+  // 3. people: a schedule by hour of week — only for those who exist on the scheme
   const pres = presenceFromLog(records, window, c);
   const people = new Set((next.resources ?? []).map((r) => r.id));
   for (const p of pres) {

@@ -1,27 +1,27 @@
 /**
- * Фаза 9 «Карта и базовая линия из лога» (§6 плана).
+ * Map and baseline from a log.
  *
- * Из маршрутов случаев (OCEL: `routesOf`) — магистраль и щупальца:
- *  • магистраль — самый частый вариант пути (при равенстве — короче, затем по
- *    алфавиту); ГЛАВНАЯ ЦИФРА — доля случаев, прошедших ровно по ней;
- *  • возвраты — шаг, встретившийся в случае повторно;
- *  • пропуски — шаги магистрали, которых в случае нет;
- *  • случаи без финала — не дошли до последнего шага магистрали;
- *  • тёмное время — промежутки между соседними событиями случая длиннее порога
- *    (в логе ничего не происходило — ожидание, которое никто не записал).
- * Порог существенности щупальца — в конфиге (`minShare`).
+ * From case routes (OCEL: `routesOf`) — the mainline and the tentacles:
+ *  • the mainline is the most frequent path variant (ties: the shorter one, then
+ *    alphabetically); THE MAIN FIGURE is the share of cases that followed exactly it;
+ *  • returns — a step that occurred in a case more than once;
+ *  • skips — mainline steps missing from a case;
+ *  • cases without a final — did not reach the last step of the mainline;
+ *  • dark time — gaps between neighbouring events of a case longer than a threshold
+ *    (nothing happened in the log — waiting that nobody recorded).
+ * The materiality threshold of a tentacle is in the config (`minShare`).
  *
- * Плюс автоподбор распределения времени (для estimate-from-log): экспонента,
- * логнормаль, константа — по максимуму правдоподобия, выбор по статистике
- * Колмогорова–Смирнова (меньше — лучше).
+ * Plus automatic fitting of a time distribution (for estimate-from-log): exponential,
+ * lognormal, constant — by maximum likelihood, chosen by the
+ * Kolmogorov–Smirnov statistic (smaller is better).
  */
 import type { Ocel, OcelEvent } from './ocel.js';
 import { routesOf, ms } from './ocel.js';
 
 /**
- * Какие события строят МАРШРУТ (У6, владелец 29.09): остальные — атрибуты случая (счётчики по
- * типам). `all` — каждый тип события = шаг; `types` — явный список; `family` — «семья» типов
- * вида «<префикс>: …» (смены статуса/этапа) плюс явно добавленные типы.
+ * Which events build the ROUTE: the rest are case attributes (counters by
+ * type). `all` — every event type = a step; `types` — an explicit list; `family` — a "family" of types
+ * of the form "<prefix>: …" (status/stage changes) plus explicitly added types.
  */
 export type RouteSelection =
   | { kind: 'all' }
@@ -29,12 +29,12 @@ export type RouteSelection =
   | { kind: 'family'; prefix: string; include?: string[] };
 
 /**
- * Подсказка выбора: если в логе есть «семья» типов «X: …» с ≥ 3 вариантами — это смены
- * статуса (этапа), маршрут строится по ней; иначе тип события = активность, берутся все.
- * Общее правило, не отраслевое: имя семьи берётся из самого лога.
+ * Selection hint: if the log has a "family" of types "X: …" with ≥ 3 variants, these are status
+ * (stage) changes and the route is built from it; otherwise event type = activity and all are taken.
+ * A general rule, not an industry-specific one: the family name comes from the log itself.
  */
 export function suggestRouteSelection(m: Ocel, caseType?: string): RouteSelection {
-  // ревью: только события этого типа случая (семья «Item: …» не должна решать за «order»)
+  // only events of this case type (the family "Item: …" must not decide for "order")
   const want = caseType === undefined ? null : new Set(m.objects.filter((o) => o.type === caseType).map((o) => o.id));
   const fam = new Map<string, { types: Set<string>; events: number; cases: Set<string> }>();
   for (const e of m.events) {
@@ -48,8 +48,8 @@ export function suggestRouteSelection(m: Ocel, caseType?: string): RouteSelectio
     for (const c of cs) f.cases.add(c);
     fam.set(e.type.slice(0, i), f);
   }
-  // смена статуса — ≥ 3 вариантов И повторяется в жизни случая (в среднем ≥ 2 события семьи на
-  // случай): «Create: order/invoice/memo» бывает раз на случай — это активность, а не статус
+  // a status change — ≥ 3 variants AND it repeats within a case's life (on average ≥ 2 family events per
+  // case): "Create: order/invoice/memo" happens once per case — that is an activity, not a status
   const best = [...fam.entries()]
     .filter(([, f]) => f.types.size >= 3 && (want === null || f.events / f.cases.size >= 2))
     .sort((a, b) => b[1].types.size - a[1].types.size || (a[0] < b[0] ? -1 : 1))[0];
@@ -64,11 +64,11 @@ export function routePredicate(sel: RouteSelection): (e: OcelEvent) => boolean {
 }
 
 export interface LogMapCfg {
-  /** события маршрута; не задано — `suggestRouteSelection` (что взято — в результате) */
+  /** route events; not set — `suggestRouteSelection` (what was taken is in the result) */
   route?: RouteSelection;
-  /** щупальце существенно, если его доля случаев ≥ minShare (по умолчанию 0.05) */
+  /** a tentacle is material if its share of cases ≥ minShare (0.05 by default) */
   minShare?: number;
-  /** тёмное время: промежуток длиннее (мс) — по умолчанию 24 ч */
+  /** dark time: a gap longer than this (ms) — 24 h by default */
   darkGapMs?: number;
 }
 
@@ -76,33 +76,33 @@ export interface Tentacle {
   route: string[];
   count: number;
   share: number;
-  /** где ответвляется от магистрали (индекс первого расхождения) и какой шаг там вместо */
+  /** where it branches off the mainline (index of the first divergence) and which step is there instead */
   divergeAt: number;
   significant: boolean;
 }
 
 export interface LogMap {
-  /** по каким событиям построен маршрут (подсказка или выбор человека) */
+  /** which events the route was built from (the hint or a human's choice) */
   route: RouteSelection;
-  /** атрибуты случая: события вне маршрута — счётчики по типам (случай → тип → сколько) */
+  /** case attributes: events outside the route — counters by type (case → type → count) */
   caseAttributes: Record<string, Record<string, number>>;
-  /** случаев С событиями — знаменатель всех долей */
+  /** cases WITH events — the denominator of all shares */
   cases: number;
-  /** случаи без единого события (ревью Ф9: не щупальце и не «без финала» — данных нет) */
+  /** cases without a single event (not a tentacle and not "without a final" — there is no data) */
   noEvents: string[];
-  /** случаи с событиями, но без шагов маршрута (всё — атрибуты случая) */
+  /** cases with events but without route steps (everything is case attributes) */
   noRoute: string[];
   mainline: string[];
-  /** доля случаев ровно по магистрали — главная цифра */
+  /** share of cases exactly on the mainline — the main figure */
   mainlineShare: number;
   tentacles: Tentacle[];
-  /** случаи с повтором шага: id → повторённые шаги */
+  /** cases with a repeated step: id → repeated steps */
   returns: Record<string, string[]>;
-  /** случаи с пропуском шагов магистрали: id → пропущенные */
+  /** cases that skipped mainline steps: id → skipped ones */
   skips: Record<string, string[]>;
-  /** случаи без финала магистрали */
+  /** cases without the mainline final */
   unfinished: string[];
-  /** тёмное время: id → промежутки (мс) длиннее порога */
+  /** dark time: id → gaps (ms) longer than the threshold */
   dark: Record<string, number[]>;
 }
 
@@ -119,8 +119,8 @@ export function logMap(m: Ocel, caseType: string, cfg: LogMapCfg = {}): LogMap {
   const inRoute = routePredicate(route);
   const { routes, variants } = routesOf(m, caseType, inRoute);
   if (Object.keys(routes).length === 0) throw new Error(`карта лога: случаев типа «${caseType}» нет`);
-  // ревью: «без событий» — только у кого нет НИ ОДНОГО события; с событиями, но без шагов
-  // маршрута — отдельный список (не «данных нет», а «маршрут не про них»)
+  // "without events" — only those with NOT A SINGLE event; cases with events but without route
+  // steps form a separate list (not "no data" but "the route is not about them")
   const anyEvent = new Set<string>();
   for (const e of m.events) for (const r of e.relationships) anyEvent.add(r.objectId);
   const noEvents = Object.keys(routes).filter((id) => routes[id]!.length === 0 && !anyEvent.has(id)).sort();
@@ -154,12 +154,12 @@ export function logMap(m: Ocel, caseType: string, cfg: LogMapCfg = {}): LogMap {
     if (rep.length > 0) returns[id] = rep;
     const miss = mainline.filter((s) => !seen.has(s));
     if (miss.length > 0) skips[id] = miss;
-    // «без финала» — так и не дошёл до последнего шага магистрали (шаги ПОСЛЕ финала — щупальце, не обрыв)
+    // "without a final" — never reached the last step of the mainline (steps AFTER the final are a tentacle, not a break)
     if (!seen.has(final!)) unfinished.push(id);
   }
 
-  // тёмное время — по ВСЕМ событиям случая (и вне маршрута: это тоже работа по случаю), в порядке
-  // моментов; события вне маршрута — атрибуты случая
+  // dark time — over ALL events of a case (those outside the route too: that is also work on the case), in
+  // time order; events outside the route are case attributes
   const dark: Record<string, number[]> = {};
   const byCase = new Map<string, number[]>();
   const caseAttributes: Record<string, Record<string, number>> = {};
@@ -187,24 +187,24 @@ export function logMap(m: Ocel, caseType: string, cfg: LogMapCfg = {}): LogMap {
   return { route, caseAttributes, cases, noEvents, noRoute, mainline, mainlineShare: best.count / cases, tentacles, returns, skips, unfinished: unfinished.sort(), dark };
 }
 
-/* ───────────── автоподбор распределения ───────────── */
+/* ───────────── automatic distribution fitting ───────────── */
 
 export type FitKind = 'exponential' | 'lognormal' | 'deterministic';
 
 export interface Fit {
   kind: FitKind;
   mean: number;
-  /** коэффициент вариации (логнормаль); у экспоненты 1, у константы 0 */
+  /** coefficient of variation (lognormal); 1 for the exponential, 0 for the constant */
   cv: number;
-  /** статистика Колмогорова–Смирнова: max |F_эмп − F_модели| */
+  /** Kolmogorov–Smirnov statistic: max |F_empirical − F_model| */
   ks: number;
   n: number;
-  /** ревью Ф9: KS меньше критического (α = 0.05) — модель не отвергается; лучший не значит подходящий */
+  /** KS is below the critical value (α = 0.05) — the model is not rejected; the best one does not mean a fitting one */
   fits: boolean;
 }
 
 function erf(x: number): number {
-  // Абрамовиц–Стеган 7.1.26, погрешность < 1.5e-7
+  // Abramowitz–Stegun 7.1.26, error < 1.5e-7
   const s = Math.sign(x);
   const a = Math.abs(x);
   const t = 1 / (1 + 0.3275911 * a);
@@ -223,9 +223,9 @@ function ksStat(sorted: number[], cdf: (x: number) => number): number {
 }
 
 /**
- * Подбор по выборке времён (> 0). Меньше 20 наблюдений — громкий отказ (KS на
- * малой выборке ничего не различает). Возвращает все кандидаты по возрастанию KS;
- * первый — выбранный.
+ * Fit to a sample of times (> 0). Fewer than 20 observations — a loud refusal (KS on
+ * a small sample distinguishes nothing). Returns all candidates in ascending KS order;
+ * the first one is the chosen one.
  */
 export function fitDistribution(xs: readonly number[]): Fit[] {
   const v = xs.filter((x) => Number.isFinite(x));
@@ -235,7 +235,7 @@ export function fitDistribution(xs: readonly number[]): Fit[] {
   const sorted = [...v].sort((a, b) => a - b);
   const mean = v.reduce((a, b) => a + b, 0) / n;
   const out: Fit[] = [];
-  // почти постоянные (разброс в 1e-9 от среднего) — константа, не логнормаль с cv ≈ 0
+  // almost constant (a spread within 1e-9 of the mean) — a constant, not a lognormal with cv ≈ 0
   const allSame = sorted[n - 1]! - sorted[0]! <= 1e-9 * Math.max(1, Math.abs(mean));
   const crit = ksCritical(n);
   const fit = (kind: FitKind, fmean: number, cv: number, ks: number): Fit => ({ kind, mean: fmean, cv, ks, n, fits: ks < crit });
@@ -252,5 +252,5 @@ export function fitDistribution(xs: readonly number[]): Fit[] {
   return out.sort((a, b) => a.ks - b.ks);
 }
 
-/** Критическое значение KS (α = 0.05, большие n): 1.358 / √n. */
+/** Critical KS value (α = 0.05, large n): 1.358 / √n. */
 export const ksCritical = (n: number): number => 1.358 / Math.sqrt(n);

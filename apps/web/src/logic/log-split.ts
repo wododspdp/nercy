@@ -1,26 +1,29 @@
 /**
- * U3-П5 (Б-50): срез журнала, записанный в сети, и проверка утечки «строил и сверял на одном».
+ * The log split recorded in the network, and the check for the leak "built and validated on the same data".
  *
- * discover/log --holdout пишут в сеть `logSplit` (доля, момент среза абсолютно, вид меток). backtest по сети со срезом:
- *  - без --holdout — сверяет ТОЛЬКО заявки, начавшиеся не раньше среза сети (срез берётся из сети, а не угадывается долей);
- *  - с --holdout — если его отложенная часть начинается раньше среза сети, часть заявок сверки — те, по которым строилась
- *    схема: отказ с причиной (утечка), а не тихое «похоже»;
- *  - журнал другого вида меток (ISO против чисел) — срез не сравнить: сказано, сверка как прежде.
- * Заявка относится к части по ПЕРВОМУ поступлению (как `splitLogByTime`): номер, без номера — строка.
+ * discover/log --holdout write `logSplit` into the network (the share, the absolute cut moment, the timestamp kind).
+ * backtest on a network with a split:
+ *  - without --holdout — validates ONLY the jobs that started no earlier than the network's cut (the cut is taken from
+ *    the network, not guessed from a share);
+ *  - with --holdout — if its hold-out part starts earlier than the network's cut, some of the validation jobs are the
+ *    ones the scheme was built from: a refusal with a reason (a leak), not a silent "looks similar";
+ *  - a log with another timestamp kind (ISO versus numbers) — the cut cannot be compared: this is reported and validation
+ *    runs as before.
+ * A job belongs to a part by its FIRST arrival (as in `splitLogByTime`): by id, or without an id — by row.
  */
 import type { LogRecord } from './import-log.js';
 import type { LogSplit } from './holdout.js';
 import type { SandboxLogSplit } from './sandbox.js';
 
-/** Срез для записи в сеть. `originSec` — сдвиг меток разбора (ISO: эпоха), `label` — срез словами. */
+/** The split to write into the network. `originSec` — the timestamp shift from parsing (ISO: the epoch), `label` — the cut in words. */
 export function splitMark(sp: LogSplit, iso: boolean, originSec: number, label: string, unit?: string): SandboxLogSplit {
-  // ревью: без округления — заявка в пределах миллисекунды от среза не должна давать ложную «утечку»
+  // no rounding — a job within a millisecond of the cut must not produce a false "leak"
   return { holdout: sp.holdout, cut: originSec + sp.cut, iso, ...(!iso ? { unit: unit ?? 'sec' } : {}), trainCases: sp.trainCases, testCases: sp.testCases, label };
 }
 
 const caseKey = (r: LogRecord, i: number): string => (r.id !== undefined ? `id:${r.id}` : `#${i}`);
 
-/** Первое поступление каждой заявки, абсолютно (секунды). */
+/** First arrival of every job, absolute (seconds). */
 function firstArrival(records: readonly LogRecord[], originSec: number): Map<string, number> {
   const t0 = new Map<string, number>();
   records.forEach((r, i) => { const k = caseKey(r, i); const v = t0.get(k); const t = originSec + r.arrival; if (v === undefined || t < v) t0.set(k, t); });
@@ -36,13 +39,14 @@ export type SplitGuard =
   | { kind: 'unit'; error: string };
 
 /**
- * Что делать backtest с журналом при срезе в сети. `testRecords` — сверяемые записи после своего --holdout (или весь
- * журнал без флага), `all` — весь журнал (для отбора по срезу сети), `holdout` — доля флага (undefined — флага нет).
+ * What backtest should do with a log when the network has a split. `testRecords` — the records to validate after the
+ * command's own --holdout (or the whole log without the flag), `all` — the whole log (for selection by the network's cut),
+ * `holdout` — the share from the flag (undefined — no flag).
  */
 export function guardSplit(s: SandboxLogSplit | undefined, all: readonly LogRecord[], testRecords: readonly LogRecord[], o: { iso: boolean; originSec: number; holdout?: number; unit?: string }): SplitGuard {
   if (s === undefined) return { kind: 'none' };
   if (s.iso !== o.iso) return { kind: 'mismatch', note: `в сети записан срез журнала (${s.label}, доля ${s.holdout}), но метки этого журнала ${o.iso ? 'ISO' : 'числовые'}, а у журнала постройки — ${s.iso ? 'ISO' : 'числовые'}: срез не сравнить, утечка не проверена` };
-  // ревью: числовой журнал в другой единице (--unit) — моменты не сравнимы; сравнить молча — принять обучающие заявки за отложенные
+  // a numeric log in another unit (--unit) — the moments are not comparable; comparing silently would take training jobs for hold-out ones
   if (!o.iso && (s.unit ?? 'sec') !== (o.unit ?? 'sec')) return { kind: 'unit', error: `срез сети записан для числового журнала в единице «${s.unit ?? 'sec'}», а журнал сверки прочитан в «${o.unit ?? 'sec'}» — моменты не сравнимы; укажите --unit ${s.unit ?? 'sec'}` };
   if (o.holdout === undefined) {
     const t0 = firstArrival(all, o.originSec);
