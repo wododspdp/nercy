@@ -24,7 +24,7 @@ export function M3Panel(): JSX.Element {
   const hints = useMemo(() => logHints(generateM3Log(task.trueNet, task.lambda, task.demandCv, 42, 200)), [taskId]);
   const stationIds = useMemo(() => trueStationIds(task), [taskId]);
 
-  // ЛЮБАЯ правка модели инвалидирует прошлый fit/design (ревью C: не писать протухший fit)
+  // ANY model edit invalidates the previous fit/design (never write a stale fit)
   const mut = (fn: (m: M3Model) => M3Model) => { setModel(fn); setFit(null); setDesign(null); };
   const setStation = (i: number, patch: Partial<M3Station>) =>
     mut((m) => ({ ...m, stations: m.stations.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));

@@ -1,11 +1,10 @@
 /**
- * Ф40 — вкладка «📥 Данные»: свой лог → параметры модели.
+ * The data tab: your own log → model parameters.
  *
- * Порядок блоков на экране неслучаен. Сначала — что мы поняли про файл
- * (сопоставление колонок), потом — оценки С ИНТЕРВАЛАМИ, и диагнозы стоят
- * РЯДОМ с числом, а не в подвале: предупреждение, до которого надо доскроллить,
- * не предупреждение. Нераспознанные строки показываются всегда — правило фазы
- * в том, что молча не теряется ничего.
+ * The block order on screen is deliberate. First — what we understood about the
+ * file (column mapping), then — estimates WITH INTERVALS, and the diagnoses stand
+ * NEXT to the number, not in the footer: a warning you have to scroll to is not a
+ * warning. Unrecognised rows are always shown — the rule is that nothing is lost silently.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useSandboxStore } from '../sandbox-store.js';
@@ -39,19 +38,19 @@ const FIELD_TITLES: Record<FieldName, string> = {
 const UNIT_TITLES: Record<TimeUnit, string> = { ms: 'миллисекунды', sec: 'секунды', min: 'минуты', hour: 'часы' };
 
 /**
- * Число с интервалом. Интервал рисуется геометрией (см. `Interval.tsx`) —
- * скобки в тексте весили на экране столько же, сколько сноска, и тезис
- * «оценка без интервала есть выдумка» соблюдался только на словах.
+ * A number with an interval. The interval is drawn as geometry (see `Interval.tsx`) —
+ * brackets in text carried as much visual weight as a footnote, and the thesis
+ * "an estimate without an interval is an invention" was honoured in words only.
  */
 function Num({ est, unit = '' }: { est: Estimate | undefined; unit?: string }): JSX.Element {
   if (!est || !Number.isFinite(est.value)) return <span className="muted">— недостаточно данных</span>;
   return <Estimate_ value={est.value} lo={est.ci.lo} hi={est.ci.hi} n={est.n} unit={unit} />;
 }
 
-/** Принимает и `Diagnosis` из analytic, и `StaffDiagnosis` из блока Б0 — форма общая. */
+/** Accepts both `Diagnosis` from analytic and `StaffDiagnosis` from the staff block — the shape is shared. */
 function DiagnosisRow({ d }: { d: Pick<Diagnosis, 'level' | 'message'> }): JSX.Element {
-  // три уровня обязаны РАЗЛИЧАТЬСЯ на экране: пока всё, что не «стоп», красилось
-  // предупреждением, уровень `ok` был жёлтым и уровни не существовали
+  // the three levels must DIFFER on screen: while everything that was not "stop" was
+  // coloured as a warning, the `ok` level was yellow and the levels did not exist
   const cls = d.level === 'stop' ? 't-crit' : d.level === 'warn' ? 't-warn' : 'muted';
   const sign = d.level === 'stop' ? '⛔' : d.level === 'warn' ? '⚠' : 'ℹ';
   return (
@@ -61,7 +60,7 @@ function DiagnosisRow({ d }: { d: Pick<Diagnosis, 'level' | 'message'> }): JSX.E
   );
 }
 
-/** Строки узла: слева величина с расшифровкой, справа оценка с интервалом. */
+/** Node rows: the quantity with its explanation on the left, the estimate with an interval on the right. */
 const NODE_ROWS: Array<{ key: keyof NodeEstimate; label: string; hint: string; unit?: string }> = [
   { key: 'lambda', label: 'λ', hint: 'интенсивность потока', unit: ' /ед.вр.' },
   { key: 'serviceMean', label: 'τ', hint: 'время обслуживания' },
@@ -107,7 +106,7 @@ function NodeCard({ n }: { n: NodeEstimate }): JSX.Element {
   );
 }
 
-/** Доля в процентах; «нет данных» показывается словами, а не нулём. */
+/** Share in percent; "no data" is shown in words, not as zero. */
 function Share({ x }: { x: number }): JSX.Element {
   if (!Number.isFinite(x)) return <span className="muted">нет данных</span>;
   return <b className="num">{(x * 100).toFixed(0)}%</b>;
@@ -126,8 +125,8 @@ function StaffCard({ m }: { m: StaffMember }): JSX.Element {
       <table className="data">
         <tbody>
           <tr>
-            {/* знаменатель занятости — ПЕРВОЙ строкой: без него «занят 1%» читается
-                как простой человека, хотя это одна измеренная заявка из ста */}
+            {/* the utilisation denominator comes as the FIRST line: without it "busy 1%" reads
+                as an idle person, though it is one measured request out of a hundred */}
             <td style={{ width: 260 }}><b>измерено интервалов</b> <span className="muted">— из всех заявок</span></td>
             <td>
               <b className={m.intervals < m.handled ? 'num t-warn' : 'num'}>{m.intervals}</b>
@@ -174,8 +173,8 @@ function StaffCard({ m }: { m: StaffMember }): JSX.Element {
                 {n.serviceMean
                   ? <>
                       <Num est={n.serviceMean} />
-                      {/* оговорка обязана стоять У ЧИСЛА: диагноз внизу карточки
-                          читается уже после того, как число принято за время работы */}
+                      {/* the caveat must stand AT THE NUMBER: the diagnosis at the bottom of the card
+                          is read after the number has already been taken for working time */}
                       {mixed && <span className="note t-warn"> ⚠ не время работы: смешано с многозадачностью</span>}
                     </>
                   : <span className="muted">
@@ -236,8 +235,8 @@ function StaffSection({ staff }: { staff: StaffStats }): JSX.Element {
 }
 
 /**
- * Владелец 01.10: предупреждения разбора (безымянные колонки) и записи с многострочным полем — на экране, чтобы
- * аналитик посмотрел их глазами (незакрытая кавычка, закрывшаяся у разделителя, неотличима от многострочного поля).
+ * Parse warnings (unnamed columns) and records with a multi-line field are shown on screen so that an analyst can
+ * inspect them (an unclosed quote that closed at a delimiter is indistinguishable from a multi-line field).
  */
 export function ParseNotes({ warnings, multilineLines }: { warnings: readonly string[]; multilineLines: readonly number[] }): JSX.Element {
   return (
@@ -264,9 +263,9 @@ export function ImportPanel(): JSX.Element {
   const [staff, setStaff] = useState<StaffStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  /** В2 (браузерная проверка 30.09): отказ сборки сети — У КНОПКИ; общий `error` рисуется в начале панели, за тысячи строк оценок выше */
+  /** a network build refusal is shown AT THE BUTTON; the general `error` is drawn at the top of the panel, thousands of estimate rows above */
   const [buildError, setBuildError] = useState<string | null>(null);
-  // ревью В2: прокрутка к отказу — один раз при его появлении, а не на каждый рендер (ввод в поле не дёргает экран)
+  // scroll to the refusal once when it appears, not on every render (typing in a field does not jerk the screen)
   const buildErrRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (buildError !== null) buildErrRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [buildError]);
   const adoptNet = useSandboxStore((s) => s.adoptNet);
@@ -275,17 +274,17 @@ export function ImportPanel(): JSX.Element {
   const run = (src: string, u: TimeUnit): void => {
     setError(null);
     setNote(null);
-    setBuildError(null); // ревью В2: отказ сборки относился к ПРЕЖНИМ данным
+    setBuildError(null); // the build refusal belonged to the PREVIOUS data
     try {
       const p = parseLog(src, { timeUnit: u });
       setParsed(p);
       const e2 = estimateFromLog(p.records);
       setEst(e2);
-      // окно берём ТО ЖЕ, что у оценок: иначе доли занятости считались бы от другого
-      // знаменателя и не сходились бы с λ на соседней карточке
-      // колонка НАЙДЕНА — блок обязан появиться, даже если все ячейки пусты:
-      // иначе пользователь видит «исполнитель → Менеджер» в таблице разбора и не
-      // видит, что из этой колонки не вышло ничего
+      // the window is THE SAME as for the estimates: otherwise utilisation shares would use
+      // another denominator and would not agree with λ on the neighbouring card.
+      // The column is FOUND — the block must appear even if all cells are empty:
+      // otherwise the user sees the performer column mapped in the parse table and
+      // does not see that nothing came out of that column
       setStaff(p.mapping.fields.resource !== undefined || p.records.some((r) => r.resource !== undefined)
         ? staffFromLog(p.records, { window: e2.window })
         : null);
@@ -300,8 +299,8 @@ export function ImportPanel(): JSX.Element {
   const onFile = (f: File | undefined): void => {
     if (!f) return;
     setBuildError(null);
-    // размер проверяем ДО чтения: иначе гигабайтный файл сперва окажется
-    // в памяти вкладки и только потом будет отвергнут
+    // the size is checked BEFORE reading: otherwise a gigabyte file would first land
+    // in the tab's memory and only then be rejected
     const tooBig = checkFileSize(f.size);
     if (tooBig) {
       setParsed(null);
@@ -313,11 +312,11 @@ export function ImportPanel(): JSX.Element {
     const reader = new FileReader();
     reader.onload = () => {
       const src = String(reader.result ?? '');
-      setText(src.slice(0, 4000)); // в поле — только начало, чтобы не вешать ввод
+      setText(src.slice(0, 4000)); // only the beginning goes into the field, so that typing does not hang
       run(src, unit);
     };
-    // сбойное чтение (нет прав, файл исчез, битый носитель) обязано быть видимым,
-    // иначе панель просто молчит и выглядит сломанной
+    // a failed read (no permission, file gone, bad media) must be visible,
+    // otherwise the panel just stays silent and looks broken
     reader.onerror = () => {
       setParsed(null);
       setEst(null);

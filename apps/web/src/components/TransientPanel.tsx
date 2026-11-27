@@ -1,15 +1,15 @@
 /**
- * Ф51-Б5 — секция «Во времени»: то, что средние прячут.
+ * The "over time" section: what the means hide.
  *
- * Таблица итогов даёт по узлу одно число загрузки. Экран ниже отвечает на три
- * вопроса, которых в ней нет:
- *   • сколько времени узел стоял выше порога перегруза;
- *   • какой пик очереди и сколько он держался;
- *   • можно ли вообще верить среднему (автокорреляция → эффективное n).
+ * The summary table gives one utilisation number per node. The screen below
+ * answers three questions it does not:
+ *   • how long the node stayed above the overload threshold;
+ *   • what the queue peak was and how long it lasted;
+ *   • whether the mean can be trusted at all (autocorrelation → effective n).
  *
- * Плюс разрезы Ф51-Б5: очередь по классам заявок и работа по исполнителям —
- * если прогон их запросил. Если нет, здесь стоит честная строка «разрез не
- * запрошен», а не пустая таблица, читаемая как «классов нет».
+ * Plus slices: the queue by request class and work by performer — if the run
+ * requested them. If not, an honest "slice not requested" line stands here,
+ * not an empty table that reads as "no classes".
  */
 import type { RunContext } from '../logic/run-context.js';
 import { analyzeSeries, misleadingFirst, resolutionNote, OVERLOAD_THRESHOLD, type NodeTransient } from '../logic/series-analysis.js';
@@ -19,7 +19,7 @@ import { expandHidden } from '../logic/meeting.js';
 const n2 = (x: number, d = 2): string => (Number.isFinite(x) ? x.toFixed(d) : '—');
 const pc = (x: number): string => (Number.isFinite(x) ? `${(x * 100).toFixed(1)}%` : '—');
 
-/** Цвет доли перегруза: та же шкала порогов, что у тепловой карты. */
+/** Colour of the overload share: the same threshold scale as the heat map. */
 function shareColor(share: number): string {
   if (share >= 0.5) return 'var(--crit-text)';
   if (share >= 0.15) return 'var(--warn-text)';
@@ -38,13 +38,12 @@ function NodeBlock({ row }: { row: NodeTransient }): JSX.Element {
         )}
       </div>
       {/*
-        🔴 РЕВЬЮ-3 (HIGH): КОНВЕНЦИЯ БЫЛА «НАЗВАНА НА ЭКРАНЕ» ТОЛЬКО НА СЛОВАХ.
-        `closedShare`, `hasLoad` и текст `summary` считались и запирались тестами,
-        а панель их НЕ РЕНДЕРИЛА вовсе. Замер ревьюера (смена 12/12): экран
-        «занятость 0.90, времени выше 0.90 — 73.9 %», при этом станция закрыта
-        50 % окна, а `stations.csv` даёт ρ = 1.0054 — ровно то противоречие,
-        которое коммит объявил закрытым. И «0 эпизодов перегруза» под очередью
-        182 читалось как хорошая новость.
+        THE CONVENTION WAS "NAMED ON SCREEN" ONLY IN WORDS.
+        `closedShare`, `hasLoad` and the `summary` text were computed and locked
+        by tests, while the panel did NOT RENDER them at all. Measured (a 12/12
+        shift): the screen said "occupancy 0.90, time above 0.90 — 73.9 %" while
+        the station is closed for 50 % of the window and `stations.csv` gives
+        ρ = 1.0054. And "0 overload episodes" under a queue of 182 read as good news.
       */}
       {row.closedShare > 0 && (
         <div className="note t-warn" style={{ fontSize: 'var(--t-note)', marginTop: 2 }}>
@@ -73,7 +72,7 @@ function NodeBlock({ row }: { row: NodeTransient }): JSX.Element {
           <tr>
             <td className="muted">очередь средняя</td>
             <td style={{ textAlign: 'right' }}>{n2(row.meanQueue, 1)}</td>
-            {/* ГЛУБИНА берётся из очереди: у занятости она упирается в 1.00 всегда */}
+            {/* DEPTH is taken from the queue: for occupancy it always hits 1.00 */}
             <td className="muted">пик очереди</td>
             <td style={{ textAlign: 'right' }}>{n2(row.peakQueue, 1)} (×{n2(row.peakToMean, 1)})</td>
           </tr>
@@ -109,7 +108,7 @@ function NodeBlock({ row }: { row: NodeTransient }): JSX.Element {
                 <td>{c.id}</td>
                 <td style={{ textAlign: 'right' }}>{c.priority}</td>
                 <td style={{ textAlign: 'right' }}>{pc(c.arrivalShare)}</td>
-                {/* перекос «доля очереди ≫ доли потока» — это и есть цена приоритета */}
+                {/* the skew "queue share ≫ flow share" is exactly the price of priority */}
                 <td style={{ textAlign: 'right', fontWeight: c.queueShare > c.arrivalShare ? 600 : 400 }}>{pc(c.queueShare)}</td>
                 <td style={{ textAlign: 'right' }}>{n2(c.meanQueue, 1)}</td>
                 <td style={{ textAlign: 'right' }}>{n2(c.peakQueue, 1)}</td>
@@ -148,16 +147,16 @@ function NodeBlock({ row }: { row: NodeTransient }): JSX.Element {
 }
 
 /**
- * Секция целиком. Показывает ПЕРВУЮ репликацию — ту же, что и запись прогона:
- * усреднять ряды разных реплик нельзя, пики в них приходятся на разные моменты
- * и взаимно сглаживаются (тогда «доля времени в перегрузе» упадёт от одного
- * лишь усреднения, а не от улучшения системы).
+ * The whole section. Shows the FIRST replication — the same one as the run
+ * recording: series of different replications must not be averaged, their peaks
+ * fall at different moments and smooth each other out (then "share of time in
+ * overload" would drop from averaging alone, not from a better system).
  */
 export function TransientTool({ ctx }: { ctx: RunContext }): JSX.Element | null {
   const rep = ctx.reps[0];
   if (!rep || (rep.series?.length ?? 0) === 0) return null;
   const servers: Record<string, number> = {};
-  // В8: ряды движка несут и скрытые шаги согласования — мощность из развёрнутой сети
+  // engine series also carry hidden approval steps — capacity is taken from the expanded network
   for (const st of expandHidden(ctx.net).stations) servers[st.id] = st.servers;
   const rows = misleadingFirst(analyzeSeries(rep, servers));
   if (rows.length === 0) return null;
@@ -188,10 +187,11 @@ export function TransientTool({ ctx }: { ctx: RunContext }): JSX.Element | null 
         </div>
       )}
       {/*
-        🔴 РЕВЬЮ-3 (HIGH): РАЗРЕШЕНИЕ РЯДА УЕХАЛО ПОД КЛИК. Правило записано в
-        самом ядре («число без разрешения бессмысленно», `series-stats.ts`), а
-        доля «73.9 % времени выше порога» от длины бакета прямо зависит. Под ⓘ
-        оставлено только ОБЪЯСНЕНИЕ, само число — на виду.
+        THE SERIES RESOLUTION ONCE WENT UNDER THE CLICK. The rule is written in
+        the core itself ("a number without resolution is meaningless",
+        `series-stats.ts`), and the share "73.9 % of time above the threshold"
+        depends directly on the bucket length. Only the EXPLANATION is left under
+        ⓘ, the number itself is in view.
       */}
       <div className="muted" style={{ fontSize: 'var(--t-note)', marginTop: 6 }}>
         разрешение записи: бакет {bucket}

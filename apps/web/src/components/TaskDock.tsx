@@ -1,22 +1,22 @@
 /**
- * Ф49 — задача внутри Конструктора. Вкладка «Тренажёр» упраздняется.
+ * A task inside the sandbox. The separate trainer tab is gone.
  *
- * Решение владельца: «Вкладка тренажёра вообще не нужна и сводится к
- * опциональной и небольшой функции конструктора», а в самом Конструкторе нужна
- * генерация задач ИИ с АВТОМАТИЧЕСКОЙ расстановкой нод под задачу.
+ * The trainer is reduced to an optional, small function of the sandbox, and the
+ * sandbox itself has AI task generation with AUTOMATIC node placement for the task.
  *
- * Что здесь принципиально ново по сравнению с прежним мостом «🛠 В конструктор».
- * Раньше выбор задачи менял её в главном сторе, а сеть Конструктора оставалась
- * своей: два состояния жили рядом и расходились молча, а перенос требовал
- * отдельного действия. Теперь выбор задачи и генерация ИИ САМИ выставляют ноды
- * (`taskToSandboxNet` + `loadFromTask`), поэтому «открыть задачу» и «увидеть её
- * сеть» — одно событие, а не два.
+ * What is new compared with the earlier "to sandbox" bridge. Choosing a task used
+ * to change it in the main store while the sandbox network stayed its own: two
+ * states lived side by side and diverged silently, and a transfer took a separate
+ * action. Now choosing a task and AI generation place the nodes THEMSELVES
+ * (`taskToSandboxNet` + `loadFromTask`), so "open a task" and "see its network"
+ * are one event, not two.
  *
- * Учебный контур не выброшен, а сжат: условие, справка по темам этой задачи,
- * прогон на видимых сидах, СТОП-фаза диагноза до правки и скрытая сдача на профиле HIDDEN с
- * джиттером λ. Диагноз остаётся обязательным именно потому, что Конструктор
- * позволяет править сеть свободно: без него провал лечился бы наугад, а смысл
- * фазы — назвать причину прежде, чем крутить ручки.
+ * The learning loop is not dropped but compressed: the statement, help on this
+ * task's topics, a run on visible seeds, the STOP phase of a diagnosis before an
+ * edit and a hidden submission on the HIDDEN profile with a λ jitter. The
+ * diagnosis stays mandatory precisely because the sandbox lets the network be
+ * edited freely: without it a failure would be treated at random, while the
+ * point of the phase is to name the cause before turning knobs.
  */
 import { useState } from 'react';
 import { useStore } from '../store.js';
@@ -37,36 +37,37 @@ import { PRINCIPLE_SOURCES, type Task } from '@ops/tasks';
 import { HIDDEN } from '../logic/profiles.js';
 
 /**
- * СТРОКА ВЕРДИКТА: p95 с доверительным интервалом.
+ * VERDICT LINE: p95 with a confidence interval.
  *
- * Аудит 15.09: главное число продукта показывалось голым средним. Замер на
- * тридцати репликациях (ρ=0.85, cv=1.5): среднее 34.92 при min 30.53 и max 47.20 —
- * разброс почти в полтора раза. Игрок видел точку и решал «уложились в SLO»,
- * не зная, что она лежит внутри собственного шума.
+ * The main number of the product used to be shown as a bare mean. Measured on
+ * thirty replications (ρ=0.85, cv=1.5): mean 34.92 with min 30.53 and max 47.20 —
+ * a spread of almost one and a half times. The player saw a point and decided
+ * "within the SLO" without knowing that it lies inside its own noise.
  *
- * 🔴 Независимое ревью 15.09 нашло тут три вещи, и все три чинятся ЗДЕСЬ.
+ * Three things are fixed HERE.
  *
- * 1. Числа репликаций и уровня «95 %» на экране НЕ БЫЛО: они жили в атрибуте
- *    `title`, то есть только под мышью. Правило проекта прямое: подсказка при
- *    наведении — не текст на экране (её не видно ни с клавиатуры, ни на
- *    телефоне). Теперь и уровень, и число репликаций напечатаны.
- * 2. Ярлык «95 %» относится к разбросу МЕЖДУ репликациями и НЕ лечит смещение
- *    короткого прогона: замер покрытия по истине на тяжёлом хвосте (cv=4, ρ=0.8)
- *    давало 60 % на прежнем коротком окне, а не 95 %. Окно вердикта с тех пор
- *    исправлено (см. profiles.ts), но отладочный прогон игрока остался коротким,
- *    поэтому оговорка рядом с интервалом нужна по-прежнему — словами, а не
- *    спрятано в комментарии (подробности и числа — `p95-interval.ts`).
- * 3. Оговорка «разница не доказана» была ОДНОСТОРОННЕЙ — доставалась только
- *    прошедшим. Теперь она про то, что SLO лежит ВНУТРИ интервала, с любой
- *    стороны (`undecidedAgainstSlo`).
+ * 1. The number of replications and the "95 %" level were NOT on screen: they
+ *    lived in the `title` attribute, i.e. only under the mouse. The project rule
+ *    is direct: a hover hint is not on-screen text (it is seen neither from a
+ *    keyboard nor on a phone). Now both the level and the count are printed.
+ * 2. The "95 %" label refers to the spread BETWEEN replications and does NOT cure
+ *    the bias of a short run: measured coverage of the truth on a heavy tail
+ *    (cv=4, ρ=0.8) was 60 % on the earlier short window, not 95 %. The verdict
+ *    window has since been fixed (see profiles.ts), but the player's debug run
+ *    stayed short, so the caveat next to the interval is still needed — in
+ *    words, not hidden in a comment (details and numbers — `p95-interval.ts`).
+ * 3. The "difference not proven" caveat was ONE-SIDED — shown only to those who
+ *    passed. Now it is about the SLO lying INSIDE the interval, from either
+ *    side (`undecidedAgainstSlo`).
  *
- * Здесь НЕТ ни одного элемента со `hidden`/`display:none`: текст, который нельзя
- * прочитать, в этой строке не считается напечатанным (замок — `visibleText`).
+ * There is NOT a single element with the hidden attribute or a display-none
+ * style here: text that cannot be read does not count as printed in this line
+ * (lock — `visibleText`).
  */
 /**
- * 🔴 Проверка 17.09: ПОТЕРЬ НА ЭКРАНЕ ЗАДАЧИ НЕ БЫЛО. `summary.loss` считался, но
- * не печатался нигде, и ученик видел зелёный p95 выживших при 40 % потерянного
- * спроса. Теперь доля потерь стоит в строке вердикта рядом с лимитом задачи.
+ * LOSSES WERE NOT ON THE TASK SCREEN. `summary.loss` was computed but printed
+ * nowhere, and a learner saw a green p95 of the survivors with 40 % of demand
+ * lost. Now the loss share stands in the verdict line next to the task limit.
  */
 export function LossNote({ loss }: { loss: NonNullable<RunSummary['loss']> }): JSX.Element {
   const over = loss.share > loss.maxAllowed + 1e-9;
@@ -79,9 +80,9 @@ export function LossNote({ loss }: { loss: NonNullable<RunSummary['loss']> }): J
 }
 
 /**
- * 🔴 Проверка 17.09: сдаётся решение задачи, а не схема — и об этом теперь сказано
- * ПРЯМО У КНОПКИ СДАЧИ (см. `canvasTaskDiff`). Презентационный: состояние
- * приходит пропсами, поэтому текст запирается рендером без сторов.
+ * The task solution is submitted, not the diagram — and this is now said RIGHT AT
+ * THE SUBMIT BUTTON (see `canvasTaskDiff`). Presentational: the state comes as
+ * props, so the text is locked by a render without stores.
  */
 export function CanvasDiffNote(
   { diff, canApply, onApply, applyNote }: { diff: CanvasTaskDiff; canApply: boolean; onApply: () => void; applyNote?: string | null },
@@ -92,7 +93,7 @@ export function CanvasDiffNote(
       <div className="callout callout--warn note" style={{ marginTop: 6 }}>
         <b>⚠ На схеме не сеть этой задачи.</b> «🏁 Сдать» и «▶ Прогон задачи» считают сеть
         по условию задачи, а не то, что на холсте: правки холста на вердикт не влияют.
-        {/* Орган — СВОЕЙ строкой: внутри абзаца он разрывал текст (замер 390px). */}
+        {/* The control is on its OWN line: inside a paragraph it broke the text (measured at 390px). */}
         <div style={{ marginTop: 6 }}>
           <button className="go" disabled={!canApply} onClick={onApply}>🛠 Открыть схему задачи</button>
         </div>
@@ -112,7 +113,7 @@ export function CanvasDiffNote(
       <div style={{ marginTop: 6 }}>
         <button className="go" disabled={!canApply} onClick={onApply}>↩ перенести схему в задачу</button>
       </div>
-      {/* ревью 17.09: без этой строки после переноса с урезанием предупреждение оставалось без объяснения */}
+      {/* without this line the warning stayed unexplained after a transfer with clamping */}
       {applyNote != null && <div style={{ marginTop: 4 }}>↩ {applyNote}</div>}
     </div>
   );
@@ -151,12 +152,12 @@ export function P95Line({ s }: { s: RunSummary }): JSX.Element {
 }
 
 /**
- * ШАПКА ЗАДАЧИ: цель и шаг, на котором человек стоит.
+ * TASK HEADER: the goal and the step the person is at.
  *
- * Панель начиналась со списка задач и сразу проваливалась в текст условия: где
- * я в решении и что от меня требуется числом — нигде. Владелец (ADHD) читает
- * экран сверху: первым должен стоять ответ «что сейчас делать», а не элемент
- * управления. Шаг выводится из состояния стора, а не из памяти игрока.
+ * The panel used to start with the task list and drop straight into the statement
+ * text: where I am in the solution and what is required of me as a number — nowhere.
+ * The screen is read from the top: the answer to "what to do now" must come
+ * first, not a control. The step is derived from the store state, not from the player's memory.
  */
 export function TaskSteps({ phase, hasRun, runPassed, submitted }: {
   phase: string; hasRun: boolean; runPassed: boolean; submitted: 'pass' | 'fail' | null;
@@ -187,7 +188,7 @@ export function TaskSteps({ phase, hasRun, runPassed, submitted }: {
   );
 }
 
-/** Цель задачи числами: порог, бюджет, лимит потерь. Это условие, не подсказка. */
+/** The task goal in numbers: threshold, budget, loss limit. This is the statement, not a hint. */
 export function TaskGoal({ task }: { task: Task }): JSX.Element {
   return (
     <div className="goal">
@@ -202,14 +203,14 @@ export function TaskGoal({ task }: { task: Task }): JSX.Element {
 }
 
 /**
- * РЕЗУЛЬТАТ ЗАДАЧИ — В КОЛОНКЕ ПОКАЗАТЕЛЕЙ, А НЕ В ПАНЕЛИ ЗАДАЧИ.
+ * THE TASK RESULT IS IN THE INDICATORS COLUMN, NOT IN THE TASK PANEL.
  *
- * Замер CDP 18.09: панель задачи занимала 889px из 1649px левой колонки, и
- * бо́льшая часть — это вердикт, таблица вклада и диагноз, то есть «что
- * получилось». Ревью 17.09 отдельно отметило обратную сторону: колонка
- * показателей после «▶ Прогон задачи» оставалась пустой, потому что показывает
- * прогон СХЕМЫ. Теперь слева — что делаю (условие, шаги, органы), справа — что
- * получилось, включая вердикт задачи.
+ * Measured: the task panel took 889px of the 1649px left column, and most of it
+ * was the verdict, the contribution table and the diagnosis, i.e. "what came
+ * out". The reverse side: the indicators column stayed empty after a task run,
+ * because it shows the run of the DIAGRAM. Now the left side is what I do
+ * (statement, steps, controls), the right side is what came out, including the
+ * task verdict.
  */
 export function TaskVerdictPanel(): JSX.Element | null {
   const task = useStore((s) => s.task);
@@ -236,11 +237,11 @@ export function TaskVerdictPanel(): JSX.Element | null {
               </div>
 
               {/*
-                🔴 Верификатор: таблица станций осталась в неренедренном
-                RightPanel, и в СТОП-фазе игрок обязан был назвать причину
-                провала, НЕ ВИДЯ, где рождался затор. Диагноз вслепую — это
-                угадывание, а не разбор, поэтому вклад в задержку возвращён
-                сюда и стоит ДО кнопок диагноза.
+                The station table had stayed in the unrendered RightPanel, and in
+                the STOP phase the player had to name the cause of the failure
+                WITHOUT SEEING where the congestion arose. A blind diagnosis is
+                guessing, not analysis, so the delay contribution is back here
+                and stands BEFORE the diagnosis buttons.
               */}
               <table className="data" style={{ marginTop: 6 }}>
                 <thead>
@@ -263,9 +264,9 @@ export function TaskVerdictPanel(): JSX.Element | null {
                     ))}
                 </tbody>
               </table>
-              {/* Не `hint`: это оговорка к ЧИСЛУ в таблице выше — по нему игрок
-                  называет причину затора. Погасив её, он читает систематически
-                  заниженный вклад как полный (ревью 17.09). */}
+              {/* Not `hint`: this is a caveat to the NUMBER in the table above — the player
+                  names the cause of congestion by it. With it turned off, they read a
+                  systematically understated contribution as the full one. */}
               <div className="note muted" style={{ marginTop: 2 }}>
                 вклад в задержку считается при СТАРТЕ обслуживания: застрявшие в очереди на
                 горизонте в него не попадают — сверяйтесь с записью прогона.
@@ -353,7 +354,7 @@ export function TaskDock(): JSX.Element {
   const [applyNote, setApplyNote] = useState<string | null>(null);
 
   const mastery = masteryGate(journal);
-  // схема сверяется, только если она загружена из ЭТОЙ задачи
+  // the diagram is checked only if it was loaded from THIS task
   const canvasDiff: CanvasTaskDiff | null = task === null
     ? null
     : origin !== null && origin.taskId === task.id
@@ -361,23 +362,23 @@ export function TaskDock(): JSX.Element {
       : { kind: 'not-loaded' };
 
   /**
-   * Открыть задачу И сразу выставить её ноды.
+   * Open a task AND place its nodes at once.
    *
-   * Читаем задачу из состояния ПОСЛЕ `selectTask`, а не из списка `tasks`:
-   * стор восстанавливает сохранённое решение (`config`) из Dexie, и сеть надо
-   * строить по нему. Иначе ноды показывали бы дефолтное решение, а панель
-   * бюджета — сохранённое, и числа на экране противоречили бы друг другу.
+   * The task is read from the state AFTER `selectTask`, not from the `tasks` list:
+   * the store restores the saved solution (`config`) from Dexie, and the network
+   * must be built from it. Otherwise the nodes would show the default solution and
+   * the budget panel the saved one, and the numbers on screen would contradict each other.
    */
   const openTask = async (id: string): Promise<void> => {
     /*
-     * Верификатор (LOW): смена задачи заменяла правленую сеть МОЛЧА. Откат через
-     * undo существует, но человек о потере не узнавал — а в Конструкторе сеть
-     * может быть результатом получаса работы. Спрашиваем ровно тогда, когда
-     * терять есть что: сеть загружена из задачи и с тех пор правилась.
+     * A task change used to replace an edited network SILENTLY. Undo exists, but the
+     * person did not learn about the loss — and in the sandbox a network may be the
+     * result of half an hour of work. We ask exactly when there is something to
+     * lose: the network was loaded from a task and has been edited since.
      */
-    // В3 (ревью): спрашиваем ДО смены задачи и при ЛЮБОМ реальном открытии (в т.ч. той же задачи — сеть
-    // заменится её схемой). Грузим только если открылась ИМЕННО эта задача; работа сменилась за время
-    // чтения — гард спросит снова (guardedReplaceAfter)
+    // we ask BEFORE the task change and on ANY real opening (including the same task — the network will be
+    // replaced by its diagram). We load only if EXACTLY this task opened; if the work changed while
+    // reading — the guard asks again (guardedReplaceAfter)
     if (id === '') { await selectTask(id); return; }
     await guardedReplaceAfter(
       `сеть задачи «${useStore.getState().tasks.find((t) => t.id === id)?.title ?? id}»`, REPLACE_SCOPES.task,
@@ -387,9 +388,9 @@ export function TaskDock(): JSX.Element {
   };
 
   const generateAndOpen = async (): Promise<void> => {
-    // В3 (ревью): «✨ Новая» заменяет сеть — спрашиваем ДО генерации. Генерация не удалась (задача прежняя) —
-    // ничего не грузим; работа сменилась за время генерации — гард спросит снова
-    // ревью-3 (С1): id задаёт генератор и может совпасть — сравниваем сам объект задачи
+    // the "new task" button replaces the network — we ask BEFORE generation. Generation failed (the task is the
+    // previous one) — nothing is loaded; the work changed during generation — the guard asks again.
+    // The id is set by the generator and may coincide — we compare the task object itself
     const prev = useStore.getState().task;
     await guardedReplaceAfter(
       'сеть новой задачи', REPLACE_SCOPES.task,
@@ -403,8 +404,8 @@ export function TaskDock(): JSX.Element {
   return (
     <div className="panel">
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        {/* Заголовок панели снят: ниже стоит заголовок САМОЙ задачи, и два
-            заголовка подряд в колонке 300px — шум, а не иерархия. */}
+        {/* The panel heading is removed: the heading of the TASK itself is below, and two
+            headings in a row in a 300px column are noise, not hierarchy. */}
         <span className="sec-title" style={{ margin: 0 }}>🎓 Задача</span>
         <button
           aria-expanded={open}
@@ -413,7 +414,7 @@ export function TaskDock(): JSX.Element {
         >{open ? '▾' : '▸'}</button>
       </div>
 
-      {/* Выбор и генерация — одной строкой: в колонке 300px они занимали две. */}
+      {/* Selection and generation are on one line: in a 300px column they took two. */}
       <div className="task-pick">
         <select
           value={task?.id ?? ''}
@@ -476,14 +477,14 @@ export function TaskDock(): JSX.Element {
 
           {special ? (
             /*
-              🔴 Верификатор: здесь стояла отсылка «решается на своей вкладке» —
-              а вкладки этой НЕТ. Единственным местом рендера PredictPanel и
-              EstimatePanel был RightPanel, который вместе с вкладкой «Тренажёр»
-              перестал рендериться; задачи 🔮 при этом остались НЕ заблокированы.
-              То есть режимы стали недостижимы, а интерфейс отправлял в никуда —
-              ровно та болезнь «код есть, входа нет», которую эта фаза лечила.
-              Панели теперь живут здесь же: worksheet вместо правки сети.
-            */
+              A note "solved on its own tab" used to stand here — but that tab does NOT
+              exist. The only render place of PredictPanel and EstimatePanel was
+              RightPanel, which stopped rendering together with the trainer tab; the
+              prediction tasks stayed NOT blocked. So the modes became unreachable
+              while the UI pointed to nowhere — the "code exists, no entry" problem.
+              The panels now live right here: a worksheet instead of a network edit.
+              (They replace the network editing controls for such tasks.)
+             */
             <div style={{ marginTop: 8 }}>
               {isPredict ? <PredictPanel /> : <EstimatePanel />}
             </div>
@@ -510,7 +511,7 @@ export function TaskDock(): JSX.Element {
                   applyNote={applyNote}
                   onApply={() => {
                     if (task === null) return;
-                    // схема не из этой задачи — не «перенести с холста», а ОТКРЫТЬ задачу на холсте
+                    // the diagram is not from this task — not "transfer from the canvas" but OPEN the task on the canvas
                     if (canvasDiff?.kind === 'not-loaded') {
                       loadFromTask(task, config);
                       setApplyNote(null);
@@ -527,10 +528,9 @@ export function TaskDock(): JSX.Element {
               )}
 
               {/*
-                Ревью собственной работы: вместе с удалённой вкладкой стал
-                НЕДОСТИЖИМ practice-режим — стор его поддерживает и тесты есть, а
-                включить было нечем. Ровно та болезнь, которую эта фаза и лечила:
-                код есть, входа нет.
+                Together with the removed tab the practice mode became
+                UNREACHABLE — the store supports it and tests exist, but there
+                was nothing to turn it on with: the code exists, the entry does not.
               */}
               <label className="note muted" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
                 <input
@@ -556,12 +556,12 @@ export function TaskDock(): JSX.Element {
 }
 
 /**
- * Прогресс: замок T2, M-лестница, профиль по принципам и последние записи
- * журнала. Всё это жило в правой панели удалённой вкладки и исчезло бы вместе с
- * ней — а это единственное место, где человек видит, что он уже сдал.
+ * Progress: the T2 lock, the M ladder, the profile by principles and the latest
+ * journal entries. All of this lived in the right panel of the removed tab and
+ * would have vanished with it — and it is the only place where a person sees what they have already passed.
  *
- * Свёрнут по умолчанию: при СДВГ раскрытая простыня статистики перетягивает
- * внимание с задачи, из-за которой человек сюда пришёл.
+ * Collapsed by default: an expanded sheet of statistics pulls attention away
+ * from the task the person came here for.
  */
 function ProgressBlock(): JSX.Element {
   const journal = useStore((s) => s.journalEntries);

@@ -1,10 +1,10 @@
 /**
- * 🔴 ПРОВЕРКА 17.09, ЖИВОЙ CHROME — три дефекта холста/меню:
- *  1. подпись «30%» на петле повтора есть в разметке, но не видна (ребро шло
- *     сквозь узел, подпись — под ним);
- *  2. после смены задачи часть схемы за краем холста до ручного «Fit View»;
- *  3. на 390px меню занимало ≈56 % первого экрана.
- * Экранный пруф — CDP (см. коммит); здесь — замки на то, что его обеспечивает.
+ * Three canvas/menu defects found in a live browser:
+ *  1. the "30%" label on a retry loop is in the markup but not visible (the edge
+ *     ran through the node, the label — under it);
+ *  2. after a task change a part of the diagram is beyond the canvas edge until a manual "Fit View";
+ *  3. at 390px the menu took ≈56 % of the first screen.
+ * The on-screen proof is in the browser; here are locks on what ensures it.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -40,7 +40,7 @@ describe('петля повтора видна', () => {
   it('каждая петля рисуется типом selfLoop, и он зарегистрирован на холсте', () => {
     for (const e of loops) expect(e.type).toBe('selfLoop');
     expect(EDGE_TYPES['selfLoop']).toBe(SelfLoopEdge);
-    // обычные рёбра тип не меняют
+    // ordinary edges do not change their type
     expect(edges.filter((e) => e.source !== e.target).every((e) => e.type === undefined)).toBe(true);
   });
 

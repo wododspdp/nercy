@@ -1,19 +1,18 @@
 /**
- * Ф25 в интерфейсе — редактор профиля λ(t).
+ * Editor of the λ(t) profile (non-stationary demand in the UI).
  *
- * Ядро нестационарного спроса было написано, но человек до него не добирался:
- * источник в Конструкторе умел только постоянную λ, и вопрос «выдержим ли
- * утренний пик» задать было нельзя.
+ * The core for non-stationary demand existed, but a person could not reach it:
+ * the source in the sandbox knew only a constant λ, and the question "will we
+ * withstand the morning peak" could not be asked.
  *
- * Главное, что панель обязана сообщать: **средняя интенсивность прячет пик**,
- * поэтому при включённом профиле ρ перестаёт быть индикатором здоровья.
+ * The main thing the panel must convey: **the mean rate hides the peak**, so
+ * with a profile on, ρ stops being a health indicator.
  *
- * Числа при этом СЧИТАЮТСЯ по текущей сети (`logic/peak-load.ts`), а не
- * декларируются. Два раза подряд здесь стояло зашитое утверждение о чужом
- * замере — сначала «p95 различается в 3.7–6.8 раза», потом «15.5 → 1867.7» —
- * и оба читались как факт про сеть на экране. Замеры остались в
- * `docs/plans/phase25-nonstationary.md`, где у них есть условия; на панели
- * только то, что относится к ЭТОЙ сети.
+ * The numbers are COMPUTED for the current network (`logic/peak-load.ts`), not
+ * declared. Twice a hard-coded statement about someone else's measurement stood
+ * here — first "p95 differs 3.7–6.8 times", then "15.5 → 1867.7" — and both
+ * read as a fact about the network on screen. The panel shows only what
+ * relates to THIS network.
  */
 import { useSandboxStore } from '../sandbox-store.js';
 import { peakLoad, peakHeadroom, type PeakLoad } from '../logic/peak-load.js';
@@ -21,7 +20,7 @@ import { validateRateProfile, type RateProfile } from '@ops/core';
 
 type Mode = 'const' | 'piecewise' | 'sinusoid';
 
-/** Расписание «утренний пик»: спокойно → пик → спад, циклится сутками. */
+/** The "morning peak" schedule: calm → peak → decline, cycling daily. */
 function morningPeak(lambdaMean: number): RateProfile {
   const low = lambdaMean * 0.5;
   const peak = lambdaMean * 2.5;
@@ -45,9 +44,9 @@ function modeOf(p: RateProfile | undefined): Mode {
   return p.kind === 'piecewise' ? 'piecewise' : 'sinusoid';
 }
 
-/** Средняя λ профиля — для сверки с полем λ, которое кормит аналитику. */
+/** Mean λ of the profile — to check against the λ field that feeds the analytics. */
 function meanLambda(p: RateProfile): number {
-  if (p.kind === 'sinusoid') return p.base; // среднее синуса за период = base
+  if (p.kind === 'sinusoid') return p.base; // the mean of a sine over a period = base
   let prev = 0;
   let area = 0;
   for (const st of p.steps) {
@@ -79,17 +78,17 @@ export function SourceProfile({ disabled }: { disabled: boolean }): JSX.Element 
   const peak = profile === undefined
     ? net.source.lambda
     : profile.kind === 'sinusoid'
-      ? profile.base + Math.abs(profile.amp) // как в peak-load: знак амплитуды не уменьшает пик
+      ? profile.base + Math.abs(profile.amp) // as in peak-load: the sign of the amplitude does not reduce the peak
       : Math.max(...profile.steps.map((s) => s.rate));
 
   /*
-   * Профиль сначала проверяется, и только потом диагностируется.
+   * The profile is validated first and only then diagnosed.
    *
-   * 🔴 Верификатор: при amp = 9 и base = 0.8 экран одновременно показывал
-   * ошибку «λ(t) уходит в минус» И диагноз «λ̄ = 0.800, на пике 9.800 (×12.25),
-   * ρ на пике 9.80» — числа про систему, которой не может существовать.
-   * Отказ для λ = 0 был частным случаем; проверка нужна общая, и она уже есть в
-   * движке — незачем заводить вторую и расходиться с ней.
+   * With amp = 9 and base = 0.8 the screen used to show both the error "λ(t) goes
+   * negative" AND the diagnosis "λ̄ = 0.800, 9.800 at the peak (×12.25), ρ at
+   * the peak 9.80" — numbers about a system that cannot exist. The refusal for
+   * λ = 0 was a special case; a general check is needed, and the engine already
+   * has one — no reason to add a second and drift from it.
    */
   let profileError: string | null = null;
   if (profile !== undefined) {
@@ -100,8 +99,8 @@ export function SourceProfile({ disabled }: { disabled: boolean }): JSX.Element 
     }
   }
 
-  // Режим пика считается по сети, а не декларируется текстом: при ρ на пике ≥ 1
-  // это уже не «хвост подрос», а очередь, которая копится всю длительность пика.
+  // The peak regime is computed for the network, not declared in text: with ρ ≥ 1 at the peak
+  // it is no longer "the tail grew" but a queue that builds up for the whole peak duration.
   let diag: PeakLoad | null = null;
   let headroom = Infinity;
   try {
@@ -110,7 +109,7 @@ export function SourceProfile({ disabled }: { disabled: boolean }): JSX.Element 
       headroom = peakHeadroom(net);
     }
   } catch {
-    /* вырожденная сеть (петля p=1) — о ней ругается валидатор Конструктора */
+    /* a degenerate network (a p=1 loop) — the sandbox validator reports it */
   }
 
   return (
@@ -184,9 +183,9 @@ export function SourceProfile({ disabled }: { disabled: boolean }): JSX.Element 
       )}
 
       {/*
-        LOW 13 (ревью): при λ = 0 диагноз рендерился с «×0.00 … поднять до ×∞» —
-        текст про систему, которой нет. Валидация ловит λ > 0 отдельно, но панель
-        на неё не смотрит, поэтому отказ нужен здесь же.
+        With λ = 0 the diagnosis used to render with "×0.00 … raise to ×∞" —
+        text about a system that does not exist. Validation catches λ > 0
+        separately, but the panel does not look at it, so the refusal is needed right here.
       */}
       {profile !== undefined && diag !== null && diag.mean <= 0 && (
         <div className="callout callout--warn" style={{ marginTop: 8 }}>
@@ -199,10 +198,10 @@ export function SourceProfile({ disabled }: { disabled: boolean }): JSX.Element 
       )}
 
       {/*
-        Ф54-cls: при маршрутах по классу уравнения потока называют НЕ ТО узкое
-        место (замер ревью: панель говорила FAST ρ=0.99, замер даёт FAST 0.10 и
-        SLOW 0.90). Вместо вердикта — причина отказа: человек, посланный
-        расшивать не тот узел, хуже человека без подсказки.
+        With routes by class the flow equations name THE WRONG bottleneck
+        (measured: the panel said FAST ρ=0.99, the measurement gives FAST 0.10 and
+        SLOW 0.90). Instead of a verdict — the reason for the refusal: a person sent
+        to widen the wrong node is worse off than a person without a hint.
       */}
       {profile !== undefined && diag?.unavailable !== undefined && (
         <div className="callout callout--warn" style={{ marginTop: 8 }}>

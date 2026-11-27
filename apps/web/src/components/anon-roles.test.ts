@@ -1,8 +1,8 @@
 /**
- * W4b (М2) + ревью слияния W4 24.11 (HIGH): подпись человека совпала с названием отдела/роли/узла — человек
- * побеждает. Название обезличивается вместе с именем (имя не остаётся нигде, связь «человек — отдел с его именем»
- * не раскрывается), в отчёте — честная оговорка «название скрыто». Отделы, не совпавшие с именами, — как есть.
- * CLI (`ops report`) и панель «Отчёт» (экран, печать, Markdown) — одним путём.
+ * A person's label coincides with the name of a department/role/node — the person wins. The name is anonymised
+ * together with the person's name (the name stays nowhere, the link "person — department named after them" is not
+ * revealed), and the report carries an honest "name hidden" caveat. Departments that do not coincide with names stay as is.
+ * The CLI (`ops report`) and the report panel (screen, print, Markdown) use one path.
  */
 import { describe, expect, it } from 'vitest';
 import React from 'react';
@@ -18,7 +18,7 @@ import { useSandboxStore } from '../sandbox-store.js';
 import { opsReport } from '../cli/ops-more.js';
 
 const W = { seed: 5, warmup: 100, horizon: 2000, replications: 2 };
-// как на private reference case: подпись старшего = название его отдела; у менеджера подпись — часть названия отдела «Филиал Менеджер А»
+// as in the private reference case: the senior's label = the name of their department; the manager's label is a part of a department name
 const NET: SandboxNet = {
   ...RENTAL_LIKE,
   departments: RENTAL_LIKE.departments!.map((d) => (d.id === 'senior' ? { ...d, title: 'Старший Г' } : { ...d, title: 'Филиал Менеджер А' })),
@@ -31,7 +31,7 @@ describe('W4b М2 (ревью W4): имя человека важнее совп
     const A = anonymizer(people);
     expect(A('Отдел «Старший Г»: Старший Г в смене')).toBe('Отдел «Сотрудник 4»: Сотрудник 4 в смене');
     expect(A('Отдел «Филиал Менеджер А»; Менеджер А и Менеджер Б')).toBe('Отдел «Филиал Сотрудник 1»; Сотрудник 1 и Сотрудник 2');
-    // весь конверт (`netAnonymizer`) — тот же путь
+    // the whole envelope (`netAnonymizer`) — the same path
     expect(netAnonymizer(NET)({ t: 'Отдел «Старший Г», Менеджер В, s1' })).toEqual({ t: 'Отдел «Сотрудник 4», Сотрудник 3, Сотрудник 4' });
   });
 
@@ -55,12 +55,12 @@ describe('W4b М2 (ревью W4): имя человека важнее совп
       for (const n of NAMES) expect(out.includes(n), `${where}: ${n}`).toBe(false);
       expect(out, where).toContain('совпадает с именем человека — скрыто вместе с именем');
     }
-    // экран панели = строки ops report (общий путь)
+    // the panel screen = the rows of ops report (shared path)
     const ui = onePagerSections(panel).map((s) => ({ ...s, lines: s.lines.map(anonymizer(panel.people, panel.steps)) }));
     for (const t of ['⚠ Что в цифрах условно', 'Отделы и передачи между ними', 'Мотивация ролей']) {
       expect(ui.find((s) => s.title === t)?.lines, t).toEqual(doc.result!.sections.find((s) => s.title === t)?.lines);
     }
-    // обе оговорки: и совпавшее целиком, и содержащее имя
+    // both caveats: a full match and a name contained in a longer one
     expect(doc.result!.markdown).toContain('Название отдела, роли или узла «Сотрудник 4» совпадает с именем человека');
     expect(doc.result!.markdown).toContain('Название отдела, роли или узла «Филиал Сотрудник 1» совпадает с именем человека');
   }, 300_000);

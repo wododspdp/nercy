@@ -3,11 +3,11 @@ import { useStore } from '../store.js';
 import { nodeHeat, HeatMark, QueueBar, NodeMetrics } from './NodeVisuals.js';
 
 /**
- * Ф42: ступени взяты из токенов и все четыре держат ≥4.5:1 на светлой
- * поверхности. Прежний `#eab308` давал 1.8:1 — число загрузки на грани
- * перегрева физически не читалось, то есть худшая ступень была и самой
- * незаметной. Цвет здесь не единственный канал: рядом стоит значок ступени
- * (`HeatMark`), см. WCAG 1.4.1.
+ * The levels come from tokens and all four hold ≥4.5:1 on a light surface. The
+ * earlier `#eab308` gave 1.8:1 — the utilisation number on the verge of
+ * overheating was physically unreadable, i.e. the worst level was also the least
+ * visible. Colour is not the only channel here: the level icon (`HeatMark`)
+ * stands next to it, see WCAG 1.4.1.
  */
 export function rhoColor(rho: number): string {
   if (rho >= 0.9) return 'var(--crit-text)';
@@ -38,9 +38,9 @@ export function StationNode({ data }: NodeProps): JSX.Element {
   const isBottleneck = visible && !visible.pass && visible.bottleneck === stationId;
 
   /**
-   * Этап 2 слияния: вид узла — общий с Конструктором. В режиме записи узел
-   * показывает МОМЕНТ (занятость с учётом блокировки + полоса очереди), вне
-   * записи — итоги прогона. Раньше в задаче была только рамка по ρ.
+   * The node look is shared with the sandbox. In recording mode a node shows a
+   * MOMENT (occupancy including blocking + the queue bar), outside a recording —
+   * the run summary. Earlier a task had only a border coloured by ρ.
    */
   const heatState = nodeHeat(ctx, frame, stationId, m ? { rho: m.rho, qLen: m.Lq, blocked: m.blockedShare } : undefined);
 

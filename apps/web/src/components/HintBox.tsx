@@ -2,14 +2,14 @@ import type { JSX } from 'react';
 import { hintsFor, type ProblemExpr } from '@ops/tasks';
 
 /**
- * КОНТЕКСТНАЯ СПРАВКА рядом с задачей.
+ * CONTEXT HELP next to a task.
  *
- * Раньше, чтобы вспомнить формулу, надо было уйти на вкладку «Справочник»,
- * потерять задачу и искать руками среди 28 формул и 95 терминов.
+ * Earlier, to recall a formula one had to go to the reference tab, lose the task
+ * and search by hand among 28 formulas and 95 terms.
  *
- * ГРАНИЦА: показываем формулу, смысл переменных и условия применимости —
- * НИКОГДА подставленные числа (иначе задача решается копипастой).
- * Свёрнуто по умолчанию: сначала думай, потом подглядывай.
+ * BOUNDARY: we show the formula, the meaning of the variables and the
+ * applicability conditions — NEVER substituted numbers (otherwise the task is
+ * solved by copy-paste). Collapsed by default: think first, peek later.
  */
 export function HintBox({
   expr,
@@ -23,8 +23,8 @@ export function HintBox({
   const h = hintsFor({ expr, principleTags });
   if (!h.formulas.length && !h.terms.length && !h.principles.length && !h.gap) return null;
 
-  // Пробел корпуса сообщаем ЧЕСТНО: «иди в справочник» бесполезно, если там
-  // по этой теме ничего нет — пусть игрок не ищет впустую.
+  // A corpus gap is reported HONESTLY: "go to the reference" is useless if it has
+  // nothing on this topic — the player should not search in vain.
   if (!h.formulas.length && h.gap) {
     return (
       <div className="muted" style={{ fontSize: 'var(--t-note)', marginTop: 6 }}>
@@ -42,8 +42,8 @@ export function HintBox({
     );
   }
 
-  // compact уменьшал кегль до 12px — экономия места за счёт читаемости;
-  // теперь компактность даёт только меньший отступ
+  // compact used to reduce the font size to 12px — saving space at the cost of
+  // readability; now compactness only means a smaller padding
   return (
     <details className="hint" style={{ marginTop: compact ? 6 : 10, fontSize: 'var(--t-note)' }}>
       <summary style={{ cursor: 'pointer', color: 'var(--ink-2)' }}>

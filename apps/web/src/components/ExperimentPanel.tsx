@@ -1,19 +1,19 @@
 /**
- * Ф51-Б6 — ЖУРНАЛ ЭКСПЕРИМЕНТОВ И ПЛАН ПРОГОНОВ (экран Конструктора).
+ * EXPERIMENT JOURNAL AND RUN PLAN (designer screen).
  *
- * До блока каждый прогон жил сам по себе: посчитал — посмотрел — забыл. Сравнить
- * можно было ровно два сценария рядом, а серию из десяти — только в голове.
+ * Before this block each run lived on its own: computed — looked at — forgotten.
+ * Exactly two scenarios could be compared side by side; a series of ten — only in the head.
  *
- * Здесь: план по 2–3 параметрам ОДНИМ запуском, поверхность отклика МАЛЫМИ
- * КРАТНЫМИ (а не спагетти из десяти линий в одних осях), проба поверхности с
- * ЧЕСТНОЙ ПОДПИСЬЮ (узел / интерполяция / ЭКСТРАПОЛЯЦИЯ) и журнал по хэшам.
+ * Here: a plan over 2–3 parameters in ONE launch, a response surface as SMALL
+ * MULTIPLES (not a spaghetti of ten lines on one pair of axes), a surface probe
+ * with an HONEST LABEL (node / interpolation / EXTRAPOLATION) and a journal keyed by hashes.
  *
- * ⚠ Числа считает `logic/experiment.ts` поверх `@ops/core`. Панель только
- * раскладывает их по экрану — второго числового стека в фазе нет.
+ * ⚠ The numbers are computed by `logic/experiment.ts` on top of `@ops/core`. The
+ * panel only lays them out — there is no second numeric stack.
  *
- * ⚠ Состояние — ЛОКАЛЬНОЕ (useState), а не в `sandbox-store`: план это
- * инструмент, а не свойство сети, и держать его в глобальном сторе значило бы
- * инвалидировать его на каждой правке узла.
+ * ⚠ The state is LOCAL (useState), not in `sandbox-store`: a plan is a tool, not
+ * a property of the network, and keeping it in the global store would mean
+ * invalidating it on every node edit.
  */
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { useSandboxStore } from '../sandbox-store.js';
@@ -51,7 +51,7 @@ const draftToFactor = (d: FactorDraft): ExpFactor => ({
   levels: Math.max(2, Math.round(numOr(d.levels, 3))),
 });
 
-/** Заготовка оси вокруг текущего значения рычага: ±30 %, 3 уровня. */
+/** Axis draft around the current lever value: ±30 %, 3 levels. */
 function draftFor(net: SandboxNet, paramId: string): FactorDraft {
   const p = listSensitivityParams(net).find((x) => x.id === paramId);
   const v = p?.value ?? 1;
@@ -64,7 +64,7 @@ function draftFor(net: SandboxNet, paramId: string): FactorDraft {
   };
 }
 
-/* ── малые кратные ── */
+/* ── small multiples ── */
 
 function SmallMultiplesChart({ surface }: { surface: ExpSurface }): JSX.Element | null {
   const view = useMemo(() => smallMultiples(surface), [surface]);
@@ -88,11 +88,12 @@ function SmallMultiplesChart({ surface }: { surface: ExpSurface }): JSX.Element 
               <line x1={PAD.l} y1={H - PAD.b} x2={W - PAD.r} y2={H - PAD.b} stroke="var(--line-strong)" />
               <line x1={PAD.l} y1={PAD.t} x2={PAD.l} y2={H - PAD.b} stroke="var(--line-strong)" />
               {/*
-                🔴 ЛОМАНОЙ НЕТ У ЛГК. Отрезок между точками читается как срез
-                поверхности по оси X — а в гиперкубе соседние точки панели
-                отличаются ещё и остальными осями. Живой замер до починки: 12
-                панелей по ОДНОЙ точке, `path` из одного `M118.9,69.9` без
-                единого `L`, и подпись под ними обещала «отрезки — интерполяция».
+                NO POLYLINE FOR A LATIN HYPERCUBE. A segment between points reads
+                as a slice of the surface along the X axis — but in a hypercube
+                neighbouring points of a panel also differ in the other axes.
+                Measured before the fix: 12 panels of ONE point each, a `path` of
+                a single `M118.9,69.9` without any `L`, and a caption under them
+                promising that segments are interpolation.
               */}
               {view.connect && p.series.length > 1 && (
                 <path
@@ -105,8 +106,8 @@ function SmallMultiplesChart({ surface }: { surface: ExpSurface }): JSX.Element 
               {p.series.map((s) => (
                 <circle key={s.index} cx={sx(s.x)} cy={sy(s.y)} r={2.4} fill="var(--s3)" />
               ))}
-              {/* подписи ОБЩЕЙ шкалы печатаются на каждой панели: иначе глаз
-                  достраивает «своя шкала» и сравнение положения ломается */}
+              {/* labels of the SHARED scale are printed on every panel: otherwise the eye
+                  assumes "its own scale" and comparison of position breaks */}
               <text x={2} y={PAD.t + 6} fontSize={9} fill="var(--ink-3)">{fmtMetric(y1, 2)}</text>
               <text x={2} y={H - PAD.b} fontSize={9} fill="var(--ink-3)">{fmtMetric(y0, 2)}</text>
               <text x={PAD.l} y={H - 5} fontSize={9} fill="var(--ink-3)">{fmtMetric(x0, 2)}</text>
@@ -130,7 +131,7 @@ function SmallMultiplesChart({ surface }: { surface: ExpSurface }): JSX.Element 
   );
 }
 
-/* ── проба поверхности ── */
+/* ── surface probe ── */
 
 function ProbeBadge({ probe }: { probe: SurfaceProbe }): JSX.Element {
   const style: Record<string, { bg: string; line: string; text: string }> = {
@@ -152,14 +153,15 @@ function ProbeBadge({ probe }: { probe: SurfaceProbe }): JSX.Element {
   );
 }
 
-/* ── панель ── */
+/* ── panel ── */
 
 /**
- * `defaultOpen` нужен ЗАМКУ ПРОВОДКИ: панель свёрнута по умолчанию, а `Panel`
- * не рендерит детей закрытой — без этого рендер-тест смотрел бы на одну шапку.
- * ⚠ Параметр БЕЗ значения по умолчанию у самого объекта пропсов: иначе TS видит
- * компонент как `(props?)` и `createElement(ExperimentPanel, {defaultOpen})` в
- * тесте не типизируется.
+ * `defaultOpen` is needed by the WIRING LOCK: the panel is collapsed by default,
+ * and `Panel` does not render children when closed — without it the render test
+ * would see only the header.
+ * ⚠ The props object itself has NO default value: otherwise TS sees the component
+ * as `(props?)` and `createElement(ExperimentPanel, {defaultOpen})` in the test
+ * does not type-check.
  */
 export function ExperimentPanel({ defaultOpen = false }: { defaultOpen?: boolean }): JSX.Element {
   const net = useSandboxStore((s) => s.net);
@@ -177,22 +179,22 @@ export function ExperimentPanel({ defaultOpen = false }: { defaultOpen?: boolean
   const [drafts, setDrafts] = useState<FactorDraft[]>([]);
   const [surface, setSurface] = useState<ExpSurface | null>(null);
   /**
-   * 🔴 РЕВЬЮ (MED-7): поверхность отклика переживала смену окна прогона, а цена
-   * плана рядом печатает горизонт ЖИВЬЁМ — числа под живой подписью читаются как
-   * посчитанные по ней. До Ф51 расхождения быть не могло: окно не менялось.
+   * The response surface used to survive a change of the run window, while the plan
+   * cost next to it prints the horizon LIVE — numbers under a live label read as
+   * computed for it.
    */
   const [surfaceWindow, setSurfaceWindow] = useState<RunWindow | null>(null);
   const [running, setRunning] = useState(false);
   const [msg, setMsg] = useState('');
   const [probeAt, setProbeAt] = useState<Record<string, string>>({});
   /**
-   * 🔴 ЖУРНАЛ ЖИВЁТ ВНЕ ПАНЕЛИ И ПОДНИМАЕТСЯ С ДИСКА.
+   * THE JOURNAL LIVES OUTSIDE THE PANEL AND IS LOADED FROM DISK.
    *
-   * Было `useRef(new ExperimentJournal())` — пустой журнал на каждый монтаж, и
-   * `listExperiments()` не звалась ниоткуда: после F5 таблица исчезала, хотя в
-   * IndexedDB лежали строки. Само чтение снимка взводит гидратацию (см.
-   * `experiment-journal-store.ts`), поэтому «забыть позвать загрузку» больше
-   * нечем — она висит на том же вызове, что и данные для отрисовки.
+   * It used to be `useRef(new ExperimentJournal())` — an empty journal on every
+   * mount, and `listExperiments()` was called from nowhere: after F5 the table
+   * vanished although IndexedDB held the rows. Reading the snapshot itself triggers
+   * hydration (see `experiment-journal-store.ts`), so "forgetting to call the load"
+   * is no longer possible — it hangs on the same call as the data for rendering.
    */
   const jstate = useSyncExternalStore(
     subscribeExperimentJournal,
@@ -224,8 +226,8 @@ export function ExperimentPanel({ defaultOpen = false }: { defaultOpen?: boolean
     return probeSurface(surface, at);
   }, [surface, probeAt]);
 
-  // `jstate.version` — единственный вход, по которому таблица пересобирается:
-  // и после прогона, и после того как гидратация доехала с диска
+  // `jstate.version` is the only input that rebuilds the table:
+  // both after a run and after hydration has arrived from disk
   const rows = useMemo(
     () => journalRows(journal.list(), metric).slice(0, 40),
     [journal, jstate.version, metric],
@@ -253,10 +255,10 @@ export function ExperimentPanel({ defaultOpen = false }: { defaultOpen?: boolean
     try {
       const s = await runPlan(netAtStart, plan, {
         journal,
-        // макротик между точками: без него вкладка встаёт на весь план
+        // a macrotask between points: without it the tab freezes for the whole plan
         tick: () => new Promise((resolve) => { setTimeout(resolve, 0); }),
         onProgress: (done, total, label) => setMsg(`Точка ${done}/${total} — ${label}`),
-        // тот же гард, что у кривой и артефакта: сеть могли править во время счёта
+        // the same guard as for the curve and the artefact: the network may have been edited during the computation
         aborted: () => useSandboxStore.getState().net !== netAtStart,
       });
       if (useSandboxStore.getState().net !== netAtStart) {
@@ -265,13 +267,13 @@ export function ExperimentPanel({ defaultOpen = false }: { defaultOpen?: boolean
       }
       setSurface(s);
       setSurfaceWindow({ warmup, horizon });
-      // runPlan пишет в журнал напрямую (он не знает про React) — разбудить подписчиков
+      // runPlan writes to the journal directly (it knows nothing about React) — wake the subscribers
       notifyExperimentJournalChanged();
       setMsg(`Готово: ${s.points.length} точек, ${s.simulated} прогонов движка`
         + (s.reused > 0 ? `, ${s.reused} взято из журнала` : '')
         + (s.failed.length > 0 ? `, ${s.failed.length} не удалось` : ''));
-      // персист журнала — после показа результата: запись в IndexedDB не должна
-      // задерживать отрисовку, а её отказ не должен терять уже посчитанное
+      // the journal is persisted after the result is shown: the IndexedDB write must not
+      // delay rendering, and its failure must not lose what was already computed
       try {
         await putExperiments(s.points.map((p) => p.record));
         await trimExperiments();
@@ -295,7 +297,7 @@ export function ExperimentPanel({ defaultOpen = false }: { defaultOpen?: boolean
         и делает это ОДНИМ запуском, а не десятью нажатиями, о которых через полчаса не вспомнить.
       </div>
 
-      {/* ── факторы ── */}
+      {/* ── factors ── */}
       <div style={{ display: 'grid', gap: 4, marginTop: 6 }}>
         {drafts.map((d, i) => (
           <div className="row" key={`${d.paramId}-${i}`} style={{ flexWrap: 'wrap', gap: 4 }}>
@@ -375,7 +377,7 @@ export function ExperimentPanel({ defaultOpen = false }: { defaultOpen?: boolean
         </div>
       </div>
 
-      {/* ── ЦЕНА ПЛАНА: названа числом ДО старта ── */}
+      {/* ── PLAN PRICE: stated as a number BEFORE the start ── */}
       <div
         data-testid="exp-cost"
         data-state={drafts.length === 0 ? 'empty' : plan.refusal !== undefined ? 'refused' : 'ok'}
@@ -387,8 +389,8 @@ export function ExperimentPanel({ defaultOpen = false }: { defaultOpen?: boolean
         }}
       >
         {drafts.length === 0
-          // пустой план — не «ошибка»: человек ещё ничего не выбрал, и красная
-          // плашка на первом открытии панели обесценивает настоящие отказы
+          // an empty plan is not an "error": the person has not chosen anything yet, and a red
+          // banner on the first opening of the panel devalues real refusals
           ? <>Добавь 1–{EXPERIMENT_MAX_FACTORS} фактора — цена плана появится здесь ЧИСЛОМ до запуска.</>
           : plan.refusal !== undefined
             ? <><b>⛔ План не запускается.</b> {plan.refusal}</>
@@ -412,7 +414,7 @@ export function ExperimentPanel({ defaultOpen = false }: { defaultOpen?: boolean
         </div>
       )}
 
-      {/* ── поверхность ── */}
+      {/* ── surface ── */}
       {surface !== null && staleWindowNote(surfaceWindow, { warmup, horizon }) !== null && (
         <div className="note t-warn" style={{ marginTop: 6, fontWeight: 600 }}>
           ⚠ {staleWindowNote(surfaceWindow, { warmup, horizon })}
@@ -488,7 +490,7 @@ export function ExperimentPanel({ defaultOpen = false }: { defaultOpen?: boolean
         </div>
       )}
 
-      {/* ── журнал ── */}
+      {/* ── journal ── */}
       {jstate.error !== null && (
         <div
           data-testid="exp-journal-error"
@@ -528,15 +530,16 @@ export function ExperimentPanel({ defaultOpen = false }: { defaultOpen?: boolean
                   <td style={{ textAlign: 'right' }}>{r.R}</td>
                   <td style={{ textAlign: 'right', fontWeight: 650 }}>{fmtMetric(r.y, 3)}</td>
                   {/*
-                    Та же честная форма, что в примечании: 99.9856 % не имеет
-                    права печататься как «100.0 %» — иначе колонка «дошло»
-                    противоречит предупреждению над таблицей.
+                    The same honest form as in the note: 99.9856 % must not be
+                    printed as "100.0 %" — otherwise the completion column
+                    contradicts the warning above the table.
 
-                    🔴 Само число теперь считается ОТ ПОТЕРЬ (`completionShareOf`),
-                    а не как `ушло/вошло`: та форма делила уходы за окно на приходы
-                    за окно — разные когорты — и печатала «дошло 100.1 %» на сети,
-                    где не потерялось ни одной заявки. «Росла» — накопление
-                    очереди: заявки не потеряны, но и не вышли, в отклик не попали.
+                    The number itself is now computed FROM LOSSES (`completionShareOf`),
+                    not as departures/arrivals: that form divided departures within
+                    the window by arrivals within the window — different cohorts —
+                    and printed a completion of 100.1 % on a network that lost no
+                    request. "Grew" means queue build-up: the requests are not lost,
+                    but they did not leave either and did not enter the response.
                   */}
                   <td style={{ textAlign: 'right' }} title={`потеряно ${r.lost} из ${r.arrived} вошедших`}>
                     {pctStrictlyBelow100(r.completionShare)}{r.backlogged ? ' ↑росла' : ''}

@@ -1,8 +1,8 @@
 /**
- * Б-280 / Б-302 / Б-301: блок «На чём держится вывод / Что измерить дальше» — ОДИН на вкладку «Чувствительность» и
- * карточку решения: печатает строки `robustnessLines` (те же, что в «Отчёте» и у `ops report` / `ops compare`)
- * дословно, по пункту на строку. `basis` — на каком входе посчитано (торнадо вкладки, разброс входа, сценарии
- * интервалов замера): формулировки «что измерить» разных мест читаются со своим входом, а не как противоречие.
+ * The "what the conclusion rests on / what to measure next" block — ONE for the sensitivity tab and the decision
+ * card: prints the `robustnessLines` rows (the same as in the report and in `ops report` / `ops compare`) verbatim,
+ * one item per line. `basis` — which input it was computed on (the tab's tornado, input spread, scenarios of
+ * measurement intervals): "what to measure" wordings from different places are read with their own input, not as a contradiction.
  */
 import { robustnessLines, type Robustness } from '../logic/robustness.js';
 

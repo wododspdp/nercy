@@ -1,27 +1,27 @@
 /**
- * Ф51-Б2 — панель «Выход на режим и длина прогона».
+ * The "warm-up and run length" panel.
  *
- * До неё `warmup` и число репликаций были числами, которые никто не проверял:
- * прогрев вообще зашит константой 1000, а R человек крутит на глаз. Модель при
- * этом молчала о двух вещах — вышла ли она на режим и хватило ли точности, — то
- * есть намерить мусор было можно, а узнать об этом неоткуда.
+ * Before it `warmup` and the number of replications were numbers nobody checked:
+ * warm-up was a hard-coded constant 1000, and R was set by eye. The model was
+ * silent about two things — whether it reached steady state and whether the
+ * precision was enough — so garbage could be measured with no way to find out.
  *
- * Панель отвечает на оба вопроса СЛОВАМИ и ЧИСЛОМ:
+ * The panel answers both questions in WORDS and with a NUMBER:
  *
- *  1. «Прогрева не хватает — нужно ≈2 850, задано 1 000, это в 2.9 раза больше»
- *     (замер на тандеме ρ=0.95, `run-length.test.ts`), либо «хватает, запас 8×»
- *     на лёгкой сети — диагностика не кричит всегда.
- *  2. «Точность достигнута на R=8» либо ЧЕСТНЫЙ ОТКАЗ «не достигнута за R=25,
- *     нужно ≈245 285 репликаций» — вместо молчаливого среднего.
+ *  1. "Warm-up is not enough — ≈2 850 needed, 1 000 set, 2.9 times more"
+ *     (measured on a tandem at ρ=0.95, `run-length.test.ts`), or "enough, 8×
+ *     margin" on a light network — the diagnostic does not always shout.
+ *  2. "Precision reached at R=8" or an HONEST REFUSAL "not reached within R=25,
+ *     ≈245 285 replications needed" — instead of a silent mean.
  *
- * Кнопка «применить прогрев» ЕСТЬ (долг закрыт): раньше её не было потому, что
- * у стора Конструктора не существовало сеттера окна, и диагноз «нужно 2 850»
- * человек мог только прочитать. Диагноз, который нечем исполнить, — половина
- * работы, поэтому сеттер `setRunWindow` дописан, а кнопка НАЗЫВАЕТ ЦЕНУ на
- * себе: прогрев съедает окно наблюдения, и горизонт двигается вместе с ним.
+ * The "apply warm-up" button EXISTS: earlier it did not, because the designer
+ * store had no window setter, and the diagnosis "2 850 needed" could only be
+ * read. A diagnosis that cannot be acted on is half the job, so the
+ * `setRunWindow` setter was added, and the button STATES ITS PRICE on itself:
+ * warm-up eats the observation window, and the horizon moves along with it.
  *
- * Панель при этом осталась самодостаточной: собственные оценки она по-прежнему
- * гоняет с РЕКОМЕНДОВАННЫМ прогревом, не дожидаясь, применит ли его человек.
+ * The panel stays self-sufficient: it still runs its own estimates with the
+ * RECOMMENDED warm-up without waiting for the person to apply it.
  */
 import { useState } from 'react';
 import { useSandboxStore } from '../sandbox-store.js';
@@ -42,7 +42,7 @@ const METRICS: ReadonlyArray<{ id: RunLengthMetric; label: string }> = [
   { id: 'Lsystem', label: 'среднее число в системе' },
 ];
 
-/** Вердикт словом + значком. Цветом ОДНИМ никогда: WCAG 1.4.1. */
+/** Verdict as a word + icon. Never by colour ALONE: WCAG 1.4.1. */
 const VERDICT_VIEW: Record<WarmupDiagnosis['verdict'], { icon: string; label: string; cls: string }> = {
   'steady-from-start': { icon: '✅', label: 'разгона не видно', cls: 't-good' },
   'warmup-found': { icon: '🌡', label: 'разгон найден', cls: 't-warn' },
@@ -74,14 +74,15 @@ function NumField({
 }
 
 /**
- * 🔴 РЕВЬЮ-2 (LOW-12): РАЗМЕТКА ВЫНЕСЕНА, ЧТОБЫ ЕЁ МОЖНО БЫЛО ЗАПЕРЕТЬ.
+ * THE MARKUP IS EXTRACTED SO THAT IT CAN BE LOCKED by a test.
  *
- * Ревьюер вставил `throw` в тела трёх панелей — набор из 3260 тестов не
- * заметил: компоненты не исполняются ничем. Решение кнопки уже жило в чистом
- * `warmup-apply.ts` и заперто мутациями, но ПРОВОДКА (что панель зовёт этот
- * модуль и печатает его числа) не проверялась. Тот же приём, что у `BalanceView`
- * и `DistributionView`: чистый компонент, которому всё передают параметром, —
- * его и рендерит замок (`renderToStaticMarkup`, окружение `node`).
+ * A `throw` inserted into the bodies of three panels went unnoticed by the whole
+ * test suite: nothing executed the components. The button decision already
+ * lived in the pure `warmup-apply.ts` and was locked by mutations, but the
+ * WIRING (that the panel calls this module and prints its numbers) was not
+ * checked. The same technique as `BalanceView` and `DistributionView`: a pure
+ * component that receives everything as parameters — the lock renders it
+ * (`renderToStaticMarkup`, `node` environment).
  */
 export function WarmupDiagnosisView({ diag, warmup, plan, planLabel, running, onApply }: {
   diag: WarmupDiagnosis;
@@ -98,11 +99,11 @@ export function WarmupDiagnosisView({ diag, warmup, plan, planLabel, running, on
             {diag.refusal === undefined && Number.isFinite(diag.recommendedWarmup) && (
               <>
                 {/*
-                  🔴 РЕВЬЮ: ЭКРАН СПОРИЛ САМ С СОБОЙ. «Задано» бралось из снимка
-                  диагностики, сделанного ДО применения, и после клика панель
-                  одновременно утверждала «задано 1000» и «180 уже стоит».
-                  Число берётся из стора — живое; отношение пересчитывается по
-                  нему же, иначе «0.2×» пережило бы применение.
+                  THE SCREEN USED TO CONTRADICT ITSELF. The "set" value came from a
+                  diagnostics snapshot taken BEFORE applying, and after the click
+                  the panel claimed both "set 1000" and "180 is already in place".
+                  The number is taken from the store — live; the ratio is recomputed
+                  from it too, otherwise "0.2×" would survive the apply.
                 */}
                 {' · нужно ≈'}<span className="num">{fmt(diag.recommendedWarmup)}</span>
                 {', задано '}<span className="num">{fmt(warmup)}</span>
@@ -139,19 +140,19 @@ export function WarmupDiagnosisView({ diag, warmup, plan, planLabel, running, on
             {diag.lines.map((l, i) => <li key={i} style={{ marginBottom: 3 }}>{l}</li>)}
           </ul>
           {/*
-            ПРИМЕНИТЬ РЕКОМЕНДАЦИЮ (долг Ф51-Б2 закрыт здесь).
-            Кнопка НАЗЫВАЕТ ЦЕНУ на себе: прогрев съедает окно наблюдения, и
-            «применить» молча — значит обменять честный старт на потерю точности
-            без ведома человека. Поэтому горизонт двигается вместе с прогревом,
-            и оба числа написаны до нажатия.
+            APPLY THE RECOMMENDATION.
+            The button STATES THE PRICE on itself: warm-up eats the observation
+            window, and applying silently would trade an honest start for a loss
+            of precision without the person knowing. So the horizon moves together
+            with the warm-up, and both numbers are written before the click.
           */}
           {plan.offered ? (
             <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
               <button
-                // 🔴 РЕВЬЮ (HIGH-3): без `running` кнопка стреляла посреди
-                // чанкованного прогона, и результат чужого окна воскресал под
-                // зелёной галочкой. Стор такой вызов теперь отвергает — кнопка
-                // не должна выглядеть работающей, когда она не сработает.
+                // without `running` the button fired in the middle of a chunked run, and
+                // the result of another window came back under a green tick. The store
+                // now rejects such a call — the button must not look active when it
+                // will not work.
                 disabled={plan.already || running}
                 title="прогрев и горизонт прогона Конструктора; посчитанный результат сбрасывается"
                 onClick={onApply}
@@ -161,7 +162,7 @@ export function WarmupDiagnosisView({ diag, warmup, plan, planLabel, running, on
               <span className="note muted">{planLabel}</span>
             </div>
           ) : plan.refusal !== undefined && (
-            // отказ НАЗЫВАЕТ причину: «кнопки нет» без объяснения читается как поломка
+            // a refusal NAMES the reason: a missing button without an explanation reads as a failure
             <div className="note t-warn" style={{ marginTop: 8 }}>⚠ {plan.refusal}</div>
           )}
         </div>);
@@ -189,13 +190,13 @@ export function RunLengthPanel(): JSX.Element {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  /** Прогрев, с которым считать итог: рекомендованный, если он есть. */
+  /** The warm-up to compute the summary with: the recommended one if there is one. */
   const effectiveWarmup = diag !== null && Number.isFinite(diag.recommendedWarmup)
     ? Math.round(diag.recommendedWarmup)
     : warmup;
   /**
-   * Решение кнопки считает чистый модуль: в JSX его проверить нечем — четыре
-   * мутации разметки пережили весь набор (ревью).
+   * The button decision is computed by a pure module: there is nothing to check
+   * it with in JSX — four markup mutations survived the whole suite.
    */
   const plan = planWarmupApply(diag, { warmup, horizon });
 
@@ -234,9 +235,9 @@ export function RunLengthPanel(): JSX.Element {
     setBatch(batchMeansRunLength(toNetworkCfg(net), {
       seed,
       warmup: effectiveWarmup,
-      // мелкий бакет НУЖЕН: на крупном соседи почти независимы, и поправка
-      // батч-средних честно оказывается ≈1 — тогда панель показывает пустое место
-      // вместо ответа «наивная формула тут не врёт»
+      // a fine bucket is NEEDED: on a coarse one neighbours are almost independent, and
+      // the batch-means correction honestly comes out ≈1 — then the panel shows a blank
+      // instead of the answer "the naive formula does not lie here"
       horizon: Math.max(effectiveWarmup + 1, horizon * 4 + effectiveWarmup),
       points: 2_000,
     }));
@@ -252,7 +253,7 @@ export function RunLengthPanel(): JSX.Element {
         дошедших: метрика «по дождавшимся» делает теряющую заявки сеть «быстрее».
       </div>
 
-      {/* ── 1. прогрев ─────────────────────────────────────────────────── */}
+      {/* ── 1. warm-up ─────────────────────────────────────────────────── */}
       <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginTop: 8 }}>
         <NumField
           label="горизонт пилота"
@@ -280,7 +281,7 @@ export function RunLengthPanel(): JSX.Element {
         />
       )}
 
-      {/* ── 2. последовательная остановка ───────────────────────────────── */}
+      {/* ── 2. sequential stopping ───────────────────────────────────────── */}
       <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
         <label className="note muted" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           метрика
@@ -312,10 +313,10 @@ export function RunLengthPanel(): JSX.Element {
           ) : (
             <>
               <div className="note t-crit" style={{ fontWeight: 700 }}>⛔ {seq.refusal}</div>
-              {/* ЖИВОЙ ЗАМЕР: отказ обещает словами «Среднее показано, но решение по
-                  нему принимать нельзя», а на экране числа НЕ БЫЛО — рисовался один
-                  текст. Обещание и экран обязаны совпадать: печатаем оценку вместе с
-                  интервалом (он тут заведомо шире цели, и `Estimate` это штрихует). */}
+              {/* MEASURED LIVE: the refusal promises in words that the mean is shown but no
+                  decision may rest on it, while there was NO number on screen — only
+                  text was drawn. The promise and the screen must agree: we print the estimate
+                  with its interval (here it is wider than the target, and `Estimate` hatches that). */}
               {Number.isFinite(seq.mean) && (
                 <Estimate value={seq.mean} lo={seq.ci.lo} hi={seq.ci.hi} n={seq.R} digits={3} />
               )}
@@ -327,7 +328,7 @@ export function RunLengthPanel(): JSX.Element {
         </div>
       )}
 
-      {/* ── 3. батч-средние ─────────────────────────────────────────────── */}
+      {/* ── 3. batch means ─────────────────────────────────────────────── */}
       <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
         <button disabled={busy} onClick={runBatch}>
           {busy ? 'считаю…' : '📏 Батч-средние на ОДНОМ длинном прогоне'}

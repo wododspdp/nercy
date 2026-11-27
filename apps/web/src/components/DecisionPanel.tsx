@@ -1,19 +1,19 @@
 /**
- * Ф41 — артефакт решения. Ф42 — его подача.
+ * The decision artefact and its presentation.
  *
- * Порядок блоков тот же, что в выгрузке Markdown, и он не случаен:
- * вердикт → что менять → сколько стоит → чем рискуем → воспроизводимость.
- * Раздел рисков НЕ сворачивается: предупреждение, до которого надо доскроллить,
- * — не предупреждение (правило вкладки 📥 из Ф40).
+ * The block order is the same as in the Markdown export, and it is deliberate:
+ * verdict → what to change → what it costs → what we risk → reproducibility.
+ * The risks section does NOT collapse: a warning you have to scroll to is not a
+ * warning (the rule of the data tab).
  *
- * Ф42 забрала артефакт из колонки шириной 340px, где строка «$57 247 ±$10 384»
- * физически переносилась на две и не читалась, и разложила его листом во всю
- * ширину — это документ, который показывают руководителю, а не шестая панель
- * инспектора. В колонке остались кнопка и вердикт одной строкой.
+ * The artefact was moved out of a 340px column, where the line "$57 247 ±$10 384"
+ * wrapped onto two lines and was unreadable, and laid out as a full-width sheet —
+ * it is a document shown to a manager, not the sixth inspector panel. The column
+ * keeps a button and a one-line verdict.
  *
- * Главное требование к подаче: **неопределённость видна глазом.** Два источника
- * разброса — шум прогона (лечится репликациями) и неопределённость параметров
- * (лечится только новыми данными) — рисуются РАЗНЫМИ формами; см. `Interval.tsx`.
+ * The main presentation requirement: **uncertainty is visible to the eye.** Two
+ * sources of spread — run noise (cured by replications) and parameter uncertainty
+ * (cured only by new data) — are drawn with DIFFERENT shapes; see `Interval.tsx`.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useSandboxStore, sameLeverRun, type LeverRun } from '../sandbox-store.js';
@@ -29,16 +29,16 @@ import { decisionRobustness } from '../logic/robustness.js';
 import { RobustnessBlock } from './RobustnessView.js';
 
 /**
- * Б-302: на каком входе «держится» карточки — словами под блоком (вход у «Чувствительности» и «Отчёта» — другой).
- * Б-420: одна строка на экран и Markdown — живёт в `logic/decision.ts`, здесь только импорт.
+ * Which input the card's "holds" refers to — in words under the block (Sensitivity and Report use another input).
+ * One string for the screen and Markdown — it lives in `logic/decision.ts`, only imported here.
  */
 const DECISION_ROBUST_BASIS = DECISION_MD_ROBUST_BASIS;
 
 /**
- * Все рычаги словаря, а не выборка: без `remove-server` и `shed-demand` цену для
- * двух из четырёх ОПЛАЧЕННЫХ рычагов нельзя было ввести в принципе, и срок
- * окупаемости для них не считался никогда — при том что именно они чаще всего
- * оказываются рекомендацией на недогруженной системе (ревью Ф41, L-21).
+ * All levers of the dictionary, not a selection: without `remove-server` and
+ * `shed-demand` a price could not be entered at all for two of the four PAID
+ * levers, and their payback period was never computed — although those two are
+ * most often the recommendation for an underloaded system.
  */
 const CAPEX_TITLES: Array<{ kind: LeverKind; title: string }> = [
   { kind: 'add-server', title: '+1 прибор' },
@@ -50,7 +50,7 @@ const CAPEX_TITLES: Array<{ kind: LeverKind; title: string }> = [
   { kind: 'retry-backoff', title: 'пауза перед повтором' },
 ];
 
-/** W4b (М5): деньги карточки — в валюте модели (`costs.currency`; только подпись, числа те же), нет — «$» */
+/** card money in the model currency (`costs.currency`; label only, the numbers are the same), none — "$" */
 function useMoney(): (x: number) => string {
   const cur = useSandboxStore((s) => s.net.costs?.currency);
   return (x: number): string => money(x, cur);
@@ -91,9 +91,9 @@ function CapexInputs(): JSX.Element {
 }
 
 /**
- * Всё, что обязано быть видно без единого клика. Один источник для колонки и
- * для листа: если их считать в двух местах, они разойдутся — а разойдясь,
- * тихо потеряют предупреждение (ревью Ф42, HIGH-1).
+ * Everything that must be visible without a single click. One source for the
+ * column and the sheet: computed in two places they would diverge — and, having
+ * diverged, silently lose a warning.
  */
 function stopDiagnoses(d: DecisionArtifact): DecisionArtifact['diagnoses'] {
   return d.diagnoses.filter((x) => x.level === 'stop');
@@ -112,7 +112,7 @@ function paybackText(ev: EvaluatedIntervention): string {
   return `≈${pay.periods.toFixed(0)}`;
 }
 
-/** Одна строка сравнения вариантов: число, картинка разброса, окупаемость. */
+/** One row of the variant comparison: number, spread picture, payback. */
 function GainRow({ ev, domain }: { ev: EvaluatedIntervention; domain: { min: number; max: number } }): JSX.Element {
   const money = useMoney();
   const significant = ev.gain > 2 * ev.se;
@@ -146,10 +146,10 @@ function GainTable({ rows, domain }: { rows: EvaluatedIntervention[]; domain: { 
   return (
     <table className="data" style={{ marginTop: 8 }}>
       {/*
-        Ширины колонок фиксированы, потому что домен планок общий: без этого
-        нулевая линия вставала на разном отступе в таблице оплаченных рычагов и
-        в таблице верхних границ, и две картинки переставали быть сравнимыми —
-        при том что числа под ними сравнивать как раз и требуется.
+        Column widths are fixed because the bar domain is shared: without that
+        the zero line stood at a different offset in the table of paid levers and
+        in the table of upper bounds, and the two pictures stopped being
+        comparable — while the numbers under them are exactly what must be compared.
       */}
       <colgroup>
         <col style={{ width: '32%' }} />
@@ -176,7 +176,7 @@ function GainTable({ rows, domain }: { rows: EvaluatedIntervention[]; domain: { 
   );
 }
 
-/** Лист артефакта: то, что показывают руководителю. */
+/** The artefact sheet: what is shown to a manager. */
 export function DecisionSheet({ decision, onClose }: { decision: DecisionArtifact; onClose: () => void }): JSX.Element {
   const money = useMoney();
   const [md, setMd] = useState('');
@@ -187,7 +187,7 @@ export function DecisionSheet({ decision, onClose }: { decision: DecisionArtifac
   const hasScenarios = decision.ranked.some((e) => e.range !== undefined);
   const robust = useMemo(() => decisionRobustness(decision), [decision]);
 
-  // общий домен для всех планок: иначе длина планки в разных строках значит разное
+  // a shared domain for all bars: otherwise bar length means different things in different rows
   const domain = signedDomain(
     decision.ranked.flatMap((e) => [
       { lo: e.gain - 2 * e.se, hi: e.gain + 2 * e.se },
@@ -233,22 +233,22 @@ export function DecisionSheet({ decision, onClose }: { decision: DecisionArtifac
           </div>
         </div>
 
-        {/* аудит 07.11: учебные цены — до вердикта (суммы ниже иначе читаются как деньги бизнеса) */}
+        {/* training prices — before the verdict (otherwise the sums below read as the business's money) */}
         {decision.pricesNote && (
           <div className="callout callout--warn" role="note" style={{ marginBottom: 8 }}>
             <b>⚠ {decision.pricesNote}</b>
           </div>
         )}
-        {/* честность 07.11: числа не на замере — до вердикта */}
+        {/* numbers not based on measurement — before the verdict */}
         {decision.marksNote && (
           <div className="callout callout--warn" role="note" data-note="marks" style={{ marginBottom: 8 }}>⚑ {decision.marksNote}</div>
         )}
-        {/* Б4: уверенность чисел — рядом с «не на замере», до вердикта */}
+        {/* confidence of the numbers — next to "not measured", before the verdict */}
         {decision.confidenceNote && (
           <div className="callout" role="note" data-note="confidence" style={{ marginBottom: 8 }}>◐ {decision.confidenceNote}</div>
         )}
 
-        {/* ── 1. Вердикт: первое, крупно, за три секунды ── */}
+        {/* ── 1. Verdict: first, large, readable in three seconds ── */}
         <div className={`callout ${verdictClass}`} style={{ padding: 'var(--sp-4)' }}>
           <div className="note" style={{ fontWeight: 650, marginBottom: 4 }}>
             {decision.verdict.kind === 'act' ? '✅ Вердикт'
@@ -275,7 +275,7 @@ export function DecisionSheet({ decision, onClose }: { decision: DecisionArtifac
           </div>
         ))}
 
-        {/* ── 2. Что менять ── */}
+        {/* ── 2. What to change ── */}
         <h3 style={{ marginTop: 24 }}>Что менять</h3>
         <div className="note muted">{decision.economicContext.text}</div>
         {decision.economicContext.waitNote !== undefined && <div className="note muted">{decision.economicContext.waitNote}</div>}
@@ -296,7 +296,7 @@ export function DecisionSheet({ decision, onClose }: { decision: DecisionArtifac
           </>
         )}
 
-        {/* ── 3. Чем рискуем ── не сворачивается ── */}
+        {/* ── 3. What we risk ── never collapsed ── */}
         <h3 style={{ marginTop: 24 }}>Чем рискуем</h3>
         <div className="note">{spreadDisclaimer(decision.scenarios)}</div>
 
@@ -323,7 +323,7 @@ export function DecisionSheet({ decision, onClose }: { decision: DecisionArtifac
           </table>
         )}
 
-        {/* Б-302: «держится / что измерить» — тем же видом и строками, что «Отчёт» и ops compare, из уже посчитанных сценариев */}
+        {/* "holds / what to measure" — the same view and lines as the report and ops compare, from already computed scenarios */}
         {robust !== null && <RobustnessBlock robust={robust} basis={DECISION_ROBUST_BASIS} testid="decision" />}
 
         <div className="stack" style={{ marginTop: 12 }}>
@@ -341,7 +341,7 @@ export function DecisionSheet({ decision, onClose }: { decision: DecisionArtifac
           </>
         )}
 
-        {/* ── 4. Воспроизводимость ── */}
+        {/* ── 4. Reproducibility ── */}
         <h3 style={{ marginTop: 24 }}>Воспроизводимость</h3>
         <div className="note muted num">
           seed {decision.meta.seed} · R={decision.meta.replications} · горизонт {decision.meta.horizon} ·
@@ -360,7 +360,7 @@ export function DecisionSheet({ decision, onClose }: { decision: DecisionArtifac
   );
 }
 
-/** W4b (М5): карточка «что изменить» из рычагов модели — строки общие с `ops optimize` (`leverCard`). */
+/** The "what to change" card from model levers — the rows are shared with `ops optimize` (`leverCard`). */
 export function LeverCardView({ card }: { card: LeverCard }): JSX.Element {
   return (
     <div data-testid="lever-card" style={{ marginTop: 8 }}>
@@ -372,10 +372,10 @@ export function LeverCardView({ card }: { card: LeverCard }): JSX.Element {
   );
 }
 
-/** W4b (М5): рычаги, заданные в модели (`net.levers`): список с ценой в валюте модели и перебор по кнопке. */
+/** Levers defined in the model (`net.levers`): a list with prices in the model currency and a search on a button. */
 export function ModelLeversView({ net, run, leverCard, running, onBuild }: {
   net: SandboxNet;
-  /** Б-399: текущие сид/повторы/окно — карточка на других не свежая (обязателен: контейнер не забудет передать) */
+  /** current seed/replications/window — a card built on others is stale (required: the container cannot forget to pass it) */
   run: LeverRun;
   leverCard: { net: SandboxNet; run: LeverRun; card: LeverCard } | null;
   running: boolean;
@@ -458,16 +458,16 @@ export function DecisionPanel(): JSX.Element {
               {' '}{decision.verdict.text}
             </b>
           </div>
-          {/* ревью-5: краткая карточка тоже несёт признак учебных цен (не только лист) */}
+          {/* the short card also carries the training-prices mark (not only the sheet) */}
           {decision.pricesNote && <div className="callout callout--warn" role="note" style={{ marginTop: 6 }}>⚠ {decision.pricesNote}</div>}
           {decision.marksNote && <div className="callout callout--warn" role="note" data-note="marks" style={{ marginTop: 6 }}>⚑ {decision.marksNote}</div>}
           {decision.confidenceNote && <div className="callout" role="note" data-note="confidence" style={{ marginTop: 6 }}>◐ {decision.confidenceNote}</div>}
           {/*
-            Ревью Ф42 (HIGH-1): когда артефакт переехал на лист, предупреждения
-            уехали вместе с ним — закрыл лист, и «⛔ Обещание недостижимо» больше
-            нигде не видно. Правило шапки этого файла запрещает прятать
-            предупреждение под скролл; прятать его под клик ничем не лучше.
-            Поэтому ⛔ и ⚠ остаются в колонке ВСЕГДА, и лист их лишь повторяет.
+            When the artifact moved to the sheet, the warnings went with it —
+            close the sheet and "the promise is unreachable" is visible nowhere.
+            The rule in this file's header forbids hiding a warning under a
+            scroll; hiding it under a click is no better. So the blocking and
+            warning lines ALWAYS stay in the column, and the sheet only repeats them.
           */}
           <div className="stack" style={{ marginTop: 8, gap: 6 }}>
             {stopDiagnoses(decision).map((d, i) => (

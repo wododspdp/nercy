@@ -1,17 +1,17 @@
 /**
- * Ф51-Б1 — РАСПРЕДЕЛЕНИЕ ВМЕСТО ТРЁХ ЧИСЕЛ (экран Конструктора).
+ * A DISTRIBUTION INSTEAD OF THREE NUMBERS (designer screen).
  *
- * Панель итогов показывала `lead p50` и `lead p95`. По двум числам форму
- * восстановить нельзя: сеть, где все ждут примерно одинаково, и сеть, где 3 %
- * ждут в двадцать раз дольше остальных, дают ОДИН И ТОТ ЖЕ p95 — и по нему
- * выбрали бы худшую.
+ * The summary panel showed `lead p50` and `lead p95`. A shape cannot be restored
+ * from two numbers: a network where everyone waits about the same and a network
+ * where 3 % wait twenty times longer than the rest give THE SAME p95 — and it
+ * would pick the worse one.
  *
- * Здесь видно то, чего не хватало: гистограмма, эмпирическая CDF, P99 и
- * максимум, ДОЛЯ ЗА ПОРОГОМ SLO и форма хвоста. Порог вводит человек — движок
- * не вправе его выдумать.
+ * Here is what was missing: a histogram, the empirical CDF, P99 and the maximum,
+ * the SHARE BEYOND THE SLO THRESHOLD and the tail shape. The threshold is entered
+ * by a person — the engine has no right to invent it.
  *
- * ⚠ Все числа приходят из `@ops/core` (см. `logic/dist-view.ts`); панель только
- * раскладывает их по экрану.
+ * ⚠ All numbers come from `@ops/core` (see `logic/dist-view.ts`); the panel only
+ * lays them out on screen.
  */
 import type { LeadDistribution } from '@ops/core';
 import { useSandboxStore } from '../sandbox-store.js';
@@ -23,7 +23,7 @@ import {
 import { Why } from './Why.js';
 import { Panel } from './Panel.js';
 
-/** Доля в процентах: «3.048 %» вместо «0.03048». Прочерк — если доли нет. */
+/** Share in percent: "3.048 %" instead of "0.03048". A dash if there is no share. */
 function pct(x: number, digits = 3): string {
   if (!Number.isFinite(x)) return '—';
   return `${(x * 100).toFixed(digits)} %`;
@@ -53,7 +53,7 @@ function SloInput(): JSX.Element {
   );
 }
 
-/* ── гистограмма + CDF ── */
+/* ── histogram + CDF ── */
 
 function HistChart(
   { leadDist, threshold }: { leadDist: LeadDistribution; threshold: number | null },
@@ -108,7 +108,7 @@ function HistChart(
             <text x={sloX + 3} y={PAD.t + 10} fontSize={12} fill="var(--crit-text)">SLO</text>
           </>
         )}
-        {/* p95 — ГРАНИЦА: рисуется тонкой чертой, чтобы было видно, сколько живёт правее неё */}
+        {/* p95 is a BOUNDARY: drawn as a thin line so that it is visible how much lives to the right of it */}
         {leadDist.p95 >= lo && leadDist.p95 <= hi && (
           <>
             <line x1={x(leadDist.p95)} y1={PAD.t} x2={x(leadDist.p95)} y2={H - PAD.b} stroke="var(--ink-3)" strokeWidth={1} strokeDasharray="2 3" />
@@ -122,7 +122,7 @@ function HistChart(
         <text x={PAD.l} y={H - 6} fontSize={12} fill="var(--ink-3)">{fmtMetric(lo, 1)}</text>
         <text x={W - PAD.r} y={H - 6} fontSize={12} fill="var(--ink-3)" textAnchor="end">{fmtMetric(hi, 1)}</text>
       </svg>
-      {/* число корзин — это РАЗРЕШЕНИЕ гистограммы, оно остаётся на виду */}
+      {/* the bucket count is the RESOLUTION of the histogram, it stays in view */}
       <div className="muted" style={{ fontSize: 'var(--t-note)' }}>корзин: {bars.length}</div>
       <Why label="как читать эту картинку">
         Столбики — доля наблюдений в корзине ({bars.length} корзин), линия — эмпирическая CDF (0…100 %).
@@ -133,7 +133,7 @@ function HistChart(
   );
 }
 
-/* ── два вывода об одной сети ── */
+/* ── two conclusions about one network ── */
 
 function Verdicts(
   { leadDist, threshold }: { leadDist: LeadDistribution; threshold: number | null },
@@ -163,9 +163,9 @@ function Verdicts(
           background: 'var(--surface-sunken)', border: '1px solid var(--line)',
         }}
       >
-        {/* ИМЯ ПОЛНОЕ: над этой панелью в итогах прогона стоит ДРУГОЙ p95
-            (среднее по репликациям), и одно слово «p95» на двоих означало два
-            разных числа под одним именем — см. SANDBOX_P95_NOTE */}
+        {/* THE NAME IS FULL: above this panel the run summary has ANOTHER p95
+            (the mean over replications), and one word "p95" for both meant two
+            different numbers under one name — see SANDBOX_P95_NOTE */}
         <b>По p95 объединённой выборки (граница):</b>{' '}
         p95 = <b data-testid="dist-p95">{fmtMetric(v.p95, 3)}</b>{' '}
         {v.p95Ok
@@ -207,12 +207,12 @@ function Verdicts(
         </div>
       )}
       {/*
-        🔴 РЕВЬЮ: плашка выше горела при `p95Ok && over > 0`, то есть почти
-        всегда, когда граница внутри SLO, — на ОДНОГОРБОЙ сцене при SLO 20 она
-        кричала «8 наблюдений, 0.036 %» на 9 сидах из 10. Теперь у неё есть
-        порог существенности, а несущественный случай не исчезает с экрана: он
-        назван тихой строкой с теми же числами. Молчать о нём было бы второй
-        ложью — противоположной первой.
+        The banner above used to fire on `p95Ok && over > 0`, i.e. almost always
+        when the boundary is inside the SLO — on a UNIMODAL scene with SLO 20 it
+        shouted "8 observations, 0.036 %" on 9 seeds of 10. Now it has a
+        materiality threshold, and the immaterial case does not vanish from the
+        screen: it is named by a quiet line with the same numbers. Staying silent
+        about it would be a second lie — the opposite of the first.
       */}
       {v.disagreeMinor && (
         <div data-testid="dist-disagree-minor" className="muted" style={{ fontSize: 'var(--t-note)' }}>
@@ -226,7 +226,7 @@ function Verdicts(
   );
 }
 
-/* ── форма распределения числом ── */
+/* ── distribution shape as numbers ── */
 
 function ShapeTable({ d }: { d: LeadDistribution }): JSX.Element {
   const rows: Array<[string, string, string, string?]> = [
@@ -254,7 +254,7 @@ function ShapeTable({ d }: { d: LeadDistribution }): JSX.Element {
   );
 }
 
-/* ── сцены сравнения ── */
+/* ── comparison scenes ── */
 
 function Scenes(): JSX.Element {
   const loadDistScene = useSandboxStore((s) => s.loadDistScene);
@@ -268,10 +268,10 @@ function Scenes(): JSX.Element {
         ))}
       </div>
       {/*
-        🔴 РЕВЬЮ: «у близнеца он даже чуть хуже» держалось на сиде 42. Замер по
-        10 сидам: знак разницы p95 переворачивается на 6 из 10, отношение гуляет
-        0.914…1.054, парный доверительный интервал разности накрывает ноль.
-        Осталось только то, что верно на КАЖДОМ сиде.
+        "The twin's is even slightly worse" held only on seed 42. Measured over
+        10 seeds: the sign of the p95 difference flips on 6 of 10, the ratio
+        wanders 0.914…1.054, the paired confidence interval of the difference
+        covers zero. Only what is true on EVERY seed is left.
       */}
       <Why label="зачем эти две сцены">
       <div data-testid="dist-scenes-note">
@@ -286,17 +286,17 @@ function Scenes(): JSX.Element {
 }
 
 /**
- * 🔴 РАЗМЕТКА ОТДЕЛЕНА ОТ STORE СОЗНАТЕЛЬНО — чтобы её можно было ЗАПЕРЕТЬ.
+ * THE MARKUP IS SEPARATED FROM THE STORE ON PURPOSE — so that it can be LOCKED by a test.
  *
- * `DistributionPanel` читает zustand, а тот на серверном рендере
- * (`renderToStaticMarkup`, окружение тестов `node`) отдаёт НАЧАЛЬНОЕ состояние.
- * ЗОНД, снятый перед этой правкой: после `run()` в сторе лежит настоящий
- * результат (`leadDist.p95 = 15.7503`), а `renderToStaticMarkup(DistributionPanel)`
- * печатает «Сначала ▶ Прогон — формы пока нет» и не содержит ни `dist-p95`, ни
- * единого числа. Замок на такой разметке был бы ФИКТИВНЫМ.
+ * `DistributionPanel` reads zustand, which on a server render
+ * (`renderToStaticMarkup`, test environment `node`) returns the INITIAL state.
+ * Probe: after `run()` the store holds a real result (`leadDist.p95 = 15.7503`),
+ * while `renderToStaticMarkup(DistributionPanel)` prints the "run first, no shape
+ * yet" placeholder and contains neither `dist-p95` nor a single number. A lock on
+ * such markup would be VACUOUS.
  *
- * Тот же приём, что у `BalanceView` (Ф51-Б4): числа приходят параметром, и
- * рендерится именно эта функция.
+ * The same technique as `BalanceView`: the numbers come as a parameter, and this
+ * function is what gets rendered.
  */
 export function DistributionView(
   { leadDist, threshold, replications }:
@@ -308,11 +308,11 @@ export function DistributionView(
       <HistChart leadDist={leadDist} threshold={threshold} />
       <ShapeTable d={leadDist} />
       {/*
-        🔴 РЕВЬЮ: ЭТА ПОДПИСЬ ВРАЛА. Она обещала «ТА ЖЕ ФОРМА — в выгрузке», а
-        выгрузка писала строго по репликациям, и пула в ней не было ни одного
-        числа (замер: экран p95 7.4493 против реплик 9.199/6.595/7.542/8.575/
-        6.940). Теперь пул в выгрузке есть — строками с меткой `pool`, — и
-        подпись говорит, ГДЕ именно искать числа с экрана.
+        THIS CAPTION USED TO LIE. It promised "THE SAME SHAPE — in the export",
+        while the export wrote strictly per replication and had not a single
+        pooled number (measured: on-screen p95 7.4493 versus replications
+        9.199/6.595/7.542/8.575/6.940). Now the pool is in the export — as rows
+        marked `pool` — and the caption says WHERE exactly to find the on-screen numbers.
       */}
       <div className="muted" style={{ fontSize: 'var(--t-note)' }} data-testid="dist-export-note">
         Выборка объединена по всем {replications} репликациям (дошло {leadDist.n}).

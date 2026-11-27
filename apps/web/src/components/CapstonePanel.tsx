@@ -18,7 +18,7 @@ import { generateM3Log, logHints, trueStationIds, scoreM3Design, m3SceneTask, m3
 import { generateFData, baselineForecast, scoreF, type FTask } from '../logic/f-mode.js';
 import { runTrajectory, solveM5, submitM5Stage, m5SceneTask, m5CostBudget, M5_SCENE_SEED, type M5Decision, type M5Task, type M5Submission } from '../logic/m5.js';
 
-// ══ реестр кейсов ════════════════════════════════════════════════════════════
+// ══ case registry ════════════════════════════════════════════════════════════
 interface CaseDef {
   id: string;
   title: string;
@@ -27,9 +27,9 @@ interface CaseDef {
   m3Task: M3Task;
   fTask: FTask;
   m5Task: M5Task;
-  /** механика 1-го под-эпизода: дашборд-аудит (кейс 1) или сводка недели (клиника) */
+  /** mechanic of the 1st sub-episode: dashboard audit (case 1) or week summary (clinic) */
   forensics: 'dash' | 'clinic-week';
-  /** hidden-шоки защиты: свой на каждую сцену (ответ чередуется — см. capstone.ts) */
+  /** hidden defense shocks: one per scene (the answer alternates — see capstone.ts) */
   shocks: readonly CapShock[];
 }
 
@@ -52,11 +52,11 @@ const CASES: CaseDef[] = [
   },
 ];
 
-// ══ оркестратор ══════════════════════════════════════════════════════════════
+// ══ orchestrator ═════════════════════════════════════════════════════════════
 const CASE_IDX_KEY = 'capstone.caseIdx';
 
 export function CapstonePanel(): JSX.Element {
-  // ревью LOW: caseIdx персистится — игрок клиники после F5 остаётся в клинике
+  // caseIdx is persisted — a clinic player stays in the clinic after F5
   const [caseIdx, setCaseIdx] = useState(() => {
     try { return sanitizeCaseIdx(localStorage.getItem(CASE_IDX_KEY), CASES.length); } catch { return 0; }
   });
@@ -71,7 +71,7 @@ export function CapstonePanel(): JSX.Element {
   const kase = CASES[caseIdx]!;
   const progress = progressByCase[kase.id] ?? initialProgress(kase.id);
 
-  // resume: подгрузить прогресс ВСЕХ кейсов, встать на текущий под-эпизод активного
+  // resume: load the progress of ALL cases, go to the current sub-episode of the active one
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -84,53 +84,53 @@ export function CapstonePanel(): JSX.Element {
           }
           if (alive && Object.keys(loadedMap).length > 0) {
             setProgressByCase((prev) => ({ ...prev, ...loadedMap }));
-            // ревью LOW: точка входа — по прогрессу ВЫБРАННОГО кейса (было: всегда CASES[0])
+            // the entry point follows the progress of the SELECTED case (not always CASES[0])
             const c = CASES[caseIdx] ?? CASES[0]!;
             const cur = loadedMap[c.id];
             if (cur) setActive(resumeStage(cur, c.stages));
           }
-        } catch { /* нет IndexedDB */ }
+        } catch { /* no IndexedDB */ }
       }
       if (alive) setLoaded(true);
     })();
     return () => { alive = false; };
-    // caseIdx намеренно НЕ в deps: нужен restored-на-mount кейс, не последующие клики
+    // caseIdx is deliberately NOT in deps: the case restored on mount is needed, not later clicks
   }, [persist]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const switchCase = (i: number): void => {
     setCaseIdx(i);
-    try { localStorage.setItem(CASE_IDX_KEY, String(i)); } catch { /* нет localStorage */ }
+    try { localStorage.setItem(CASE_IDX_KEY, String(i)); } catch { /* no localStorage */ }
     const c = CASES[i]!;
     const p = progressByCase[c.id] ?? initialProgress(c.id);
     setActive(resumeStage(p, c.stages));
   };
 
   /**
-   * 🔴 ПОПЫТКА ЕДЕТ В ХРАНИЛИЩЕ ВМЕСТЕ С ПРОГРЕССОМ (ревью 15.09, третий круг).
-   * Раньше сюда приходил только исход (`pass`), а счётчик попыток оставался в
-   * `useState` под-эпизода — то есть умирал на любом ремаунте. Теперь под-эпизод
-   * отдаёт СВОЮ сессию, и она сохраняется тем же `saveCapstone`, что и `stages`.
+   * THE ATTEMPT IS STORED TOGETHER WITH THE PROGRESS.
+   * Earlier only the outcome (`pass`) arrived here, and the attempt counter stayed in
+   * the sub-episode's `useState` — it died on any remount. Now a sub-episode hands
+   * over ITS session, and it is saved by the same `saveCapstone` as `stages`.
    */
   const onStageAttempt = useCallback(async (stage: CapStageDef, pass: boolean, ses: StageSession) => {
     const next = advanceProgress(progress, stage.id, pass, Date.now(), kase.stages, ses);
     setProgressByCase((prev) => ({ ...prev, [kase.id]: next }));
-    if (persist) { try { await saveCapstone(next); } catch { /* нет IndexedDB */ } }
+    if (persist) { try { await saveCapstone(next); } catch { /* no IndexedDB */ } }
     void record(stage.id, stage.kind, stage.mLevel, pass);
-    if (pass && next.current < kase.stages.length) setActive(next.current); // авто-переход к следующему
+    if (pass && next.current < kase.stages.length) setActive(next.current); // auto-advance to the next one
   }, [progress, kase, persist, record]);
 
   const done = capstoneComplete(progress, kase.stages);
   const stage = kase.stages[active]!;
   const unlocked = isStageUnlocked(progress, active, kase.stages);
-  // Точка входа под-эпизода — СОХРАНЁННАЯ попытка, а не чистая сессия: иначе F5
-  // и переход на соседний этап возвращали сцену 0 и обходили всю механику.
+  // The sub-episode entry point is the SAVED attempt, not a clean session: otherwise F5
+  // and switching to a neighbouring stage returned scene 0 and bypassed the whole mechanic.
   const ses = stageSession(progress, stage.id);
 
   return (
     <div style={{ padding: 16, maxWidth: 900, margin: '0 auto', overflowY: 'auto', height: '100%' }}>
       <h2 style={{ marginTop: 0 }}>🎓 Капстоун · {kase.title}</h2>
 
-      {/* селектор кейса — прогресс РАЗДЕЛЬНЫЙ (свой caseId в Dexie) */}
+      {/* case selector — progress is SEPARATE (its own caseId in Dexie) */}
       <div className="row" style={{ gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
         {CASES.map((c, i) => {
           const p = progressByCase[c.id];
@@ -145,13 +145,13 @@ export function CapstonePanel(): JSX.Element {
 
       <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>{kase.intro}</div>
 
-      {/* прогресс-карта */}
+      {/* progress map */}
       <div className="panel">
         <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
           {kase.stages.map((s, i) => {
             const st = progress.stages[s.id];
             const unl = isStageUnlocked(progress, i, kase.stages);
-            // приоритет замка: заблокированный под-эпизод не показывает старый ✅ (регресс каскада)
+            // the lock has priority: a locked sub-episode does not show an old ✅ (cascade regression)
             const icon = !unl ? '🔒' : st?.pass ? '✅' : st?.done ? '⚠' : '▶';
             return (
               <button key={s.id} disabled={!unl} className={i === active ? 'primary' : ''}
@@ -190,36 +190,36 @@ export function CapstonePanel(): JSX.Element {
   );
 }
 
-// ══ 0. состояние попыток: размен «перебор ↔ тупик» назван ВСЛУХ ══════════════
-/** Общие пропсы под-эпизода: пришедшая из хранилища попытка + отчёт наверх. */
+// ══ 0. attempt state: the "brute force ↔ dead end" trade-off is stated OPENLY ══
+/** Shared sub-episode props: the attempt from storage + the report upward. */
 export interface StageProps {
-  /** сохранённая попытка (нет — чистая сессия: старые записи Dexie). */
+  /** the saved attempt (none — a clean session: old Dexie records). */
   session?: StageSession;
-  /** каждая сдача отдаёт наверх И исход, И СВОЮ сессию — иначе счётчик не сохранить. */
+  /** every submission hands up BOTH the outcome AND ITS session — otherwise the counter cannot be saved. */
   onDone: (pass: boolean, ses: StageSession) => void;
 }
 
 /**
- * 🔴 ЕДИНСТВЕННАЯ ТОЧКА, ГДЕ ПОД-ЭПИЗОД БЕРЁТ СВОЮ ПОПЫТКУ.
+ * THE ONLY PLACE WHERE A SUB-EPISODE TAKES ITS ATTEMPT.
  *
- * Было: `useState<StageSession>(startSession)` в каждом из шести под-эпизодов —
- * то есть шесть мест, где счётчик сцен рождался заново на каждом монтировании.
- * Стало: одна точка применения. Мутация здесь гасит механику сразу у всех шести
- * этапов — ровно так и должно быть, потому что дыра была у всех шести.
+ * Before: `useState<StageSession>(startSession)` in each of the six sub-episodes —
+ * six places where the scene counter was reborn on every mount.
+ * Now: one point of application. A mutation here disables the mechanic in all six
+ * stages at once — as it should, because all six had the hole.
  */
 function useStageSession(session: StageSession | undefined): [StageSession, (s: StageSession) => void] {
   return useState<StageSession>(() => session ?? startSession());
 }
 
 /**
- * ЧЕСТНАЯ ОГОВОРКА ОБ ОРАКУЛЕ (возвращена; коммит 34705cb её УДАЛИЛ).
+ * AN HONEST CAVEAT ABOUT THE ORACLE.
  *
- * На месте оговорки оказалось утверждение сильнее правды — «перебором этап не
- * сдаётся». Не сдаётся ГАРАНТИРОВАННО, но обратная связь «держит / не держит» —
- * это по-прежнему ОРАКУЛ, отвечающий неограниченно, а расстановок в бюджете
- * сцены у m3 всего шесть. Молчать об этом нельзя: неназванный размен и есть та
- * дыра, которую нашло ревью в первый раз. Поэтому на экране — сколько проверок
- * СДЕЛАНО, сколько вариантов ВСЕГО и чем платит подбор.
+ * A statement stronger than the truth once stood here: that the stage cannot be
+ * passed by brute force. It cannot be passed with a GUARANTEE, but the "holds /
+ * does not hold" feedback is still an ORACLE that answers without limit, and m3
+ * has only six placements within the scene budget. This must not be hidden: an
+ * unnamed trade-off is exactly the hole. So the screen shows how many checks were
+ * MADE, how many variants exist IN TOTAL and what guessing costs.
  */
 export function OracleLine({ attempts, variants }: { attempts: number; variants?: number }): JSX.Element {
   const tail = variants !== undefined && Number.isFinite(variants)
@@ -236,9 +236,9 @@ export function OracleLine({ attempts, variants }: { attempts: number; variants?
 }
 
 /**
- * Экранная строка механики «попытка стоит сцены» (см. capstone.ts). Правило,
- * по которому этап закрывается, игрок обязан видеть ДО того, как начнёт тыкать:
- * иначе смена сцены выглядит как поломка, а не как правило игры.
+ * On-screen line of the "an attempt costs a scene" mechanic (see capstone.ts). The
+ * player must see the rule that closes a stage BEFORE starting to click:
+ * otherwise a scene change looks like a failure, not like a rule of the game.
  */
 export function AttemptLine({ ses }: { ses: StageSession }): JSX.Element {
   if (ses.passed) {
@@ -252,11 +252,11 @@ export function AttemptLine({ ses }: { ses: StageSession }): JSX.Element {
     <div className="muted" style={{ fontSize: 'var(--t-note)', marginTop: 6 }}>
       попытка {ses.attempts + 1} · верных подряд {ses.streak} из {STAGE_STREAK}.
       {/*
-        * 🔴 ЗДЕСЬ СТОЯЛО «перебором этап не сдаётся» — утверждение СИЛЬНЕЕ ПРАВДЫ.
-        * Обратная связь «верно / неверно» остаётся оракулом, и подбор ВОЗМОЖЕН:
-        * замер бота с памятью — около 45 попыток на этап (статистика на 200 базах,
-        * не доказательство невозможности). Честно — назвать цену, а не обещать
-        * невозможность: ровно за такие обещания этот проект и ловит сам себя.
+        * A statement that the stage "cannot be passed by brute force" used to stand
+        * here — STRONGER THAN THE TRUTH. The "right / wrong" feedback is still an
+        * oracle, and brute force IS POSSIBLE: a bot with memory needs about 45
+        * attempts per stage (statistics on 200 bases, not a proof of impossibility).
+        * The honest thing is to name the price, not to promise impossibility.
         */}
       {' '}Сцена меняется после КАЖДОЙ попытки: подбор возможен, но каждая попытка
       стоит сцены — нужно {STAGE_STREAK} верных ответа подряд на РАЗНЫХ данных.
@@ -265,27 +265,27 @@ export function AttemptLine({ ses }: { ses: StageSession }): JSX.Element {
   );
 }
 
-// ══ 1a. forensics — дашборд-аудит (кейс «логистика») ═════════════════════════
+// ══ 1a. forensics — dashboard audit (the logistics case) ═════════════════════
 export function ForensicsStage({ seed, session, onDone }: StageProps & { seed: number }): JSX.Element {
   /*
-   * 🔴 РЕВЬЮ 15.09 (второй круг): этап стал ПЕРЕБОРНЫМ. Первый круг снял
-   * блокировку на неверный ответ — и этим открыл бесконечный оракул: сид вшит,
-   * генератор детерминирован, вариантов шесть, значит ≤6 кликов закрывали этап
-   * гарантированно, ничего не считая. Теперь сцена привязана к НОМЕРУ ПОПЫТКИ
-   * (sceneSeed), а сдача требует STAGE_STREAK верных подряд: вычеркнуть уже
-   * испробованную метрику нельзя, а одна удача этап не закрывает.
+   * The stage used to be passable by BRUTE FORCE. Removing the block on a wrong
+   * answer opened an endless oracle: the seed was hard-coded, the generator is
+   * deterministic, there are six variants, so ≤6 clicks closed the stage with a
+   * guarantee and no computing. Now the scene is tied to the ATTEMPT NUMBER
+   * (sceneSeed), and passing requires STAGE_STREAK correct answers in a row: an
+   * already tried metric cannot be crossed out, and one lucky hit does not close the stage.
    */
   const [ses, setSes] = useStageSession(session);
   const [picked, setPicked] = useState<DashMetric | null>(null);
   const [answered, setAnswered] = useState(false);
-  // после сдачи показываем СЦЕНУ, которую только что решили, а не следующую
+  // after passing we show the SCENE just solved, not the next one
   const sceneIdx = ses.passed ? Math.max(0, ses.attempts - 1) : ses.attempts;
   const sc = useMemo(() => generateForensics(playerSceneSeed(seed, sceneIdx, ses)), [seed, sceneIdx, ses]);
   const view = useMemo(() => forensicsView(sc), [sc]);
   const done = ses.passed;
   const submit = () => {
     if (!picked || done) return;
-    // соль заводится С ОТВЕТОМ и сохраняется вместе с ним (см. StageSession.salt)
+    // the salt is created WITH THE ANSWER and saved together with it (see StageSession.salt)
     const next = answerScene(withSalt(ses), gradeForensics(sc, picked).correct);
     setSes(next); setPicked(null); setAnswered(true); onDone(next.passed, next);
   };
@@ -305,29 +305,29 @@ export function ForensicsStage({ seed, session, onDone }: StageProps & { seed: n
       </table>
       <button className="go" style={{ marginTop: 8 }} disabled={!picked || done} onClick={submit}>Обвинить метрику</button>
       <AttemptLine ses={ses} />
-      {/* истину раскрывает ТОЛЬКО сдача этапа: иначе разбор снова станет подсказкой к перебору */}
+      {/* the truth is revealed ONLY by passing the stage: otherwise the breakdown becomes a hint for brute force again */}
       {answered && <div className="muted" style={{ marginTop: 6, fontSize: 'var(--t-note)' }}>{stageFeedback(ses, `✅ Верно. Врала: ${DASH_LABEL[sc.injected]}`)}</div>}
     </div>
   );
 }
 
-// ══ 1b. forensics — сводка недели (кейс «клиника») ═══════════════════════════
+// ══ 1b. forensics — week summary (the clinic case) ═══════════════════════════
 const CLINIC_STATION_LABEL: Record<string, string> = {
   TRIAGE: 'Триаж (сортировка)', OSMOTR: 'Осмотр врача', WARD: 'Палата (наблюдение)',
 };
 export function ClinicForensicsStage({ session, onDone }: StageProps): JSX.Element {
   /*
-   * 🔴 Здесь перебор был ещё дешевле: три поста и ОДНА вшитая сцена — ответ
-   * «осмотр» заучивался с первого прохода. Теперь каждая попытка берёт свою
-   * РАССТАНОВКУ СТАВОК (CLINIC_WEEK_VARIANTS), а у разных расстановок узкое
-   * место разное (замерено DES): считать ρ по показанным строкам приходится
-   * каждый раз заново.
+   * Brute force was even cheaper here: three stations and ONE hard-coded scene — the
+   * answer was memorised on the first pass. Now each attempt takes its own
+   * PLACEMENT OF RATES (CLINIC_WEEK_VARIANTS), and different placements have
+   * different bottlenecks (measured by DES): ρ has to be computed from the shown
+   * rows anew every time.
    */
   const [ses, setSes] = useStageSession(session);
   const [picked, setPicked] = useState<string | null>(null);
   const [answered, setAnswered] = useState(false);
   const sceneIdx = ses.passed ? Math.max(0, ses.attempts - 1) : ses.attempts;
-  // расстановка недели берётся по кругу — круг сдвинут солью ученика
+  // the week placement is taken round-robin — the cycle is shifted by the learner's salt
   const week: ClinicWeek = useMemo(
     () => generateClinicWeek(playerSceneIndex(sceneIdx, ses, CLINIC_WEEK_VARIANTS.length)), [sceneIdx, ses]);
   const done = ses.passed;
@@ -366,23 +366,23 @@ export function ClinicForensicsStage({ session, onDone }: StageProps): JSX.Eleme
   );
 }
 
-// ══ 2. m3 (design по логу) ═══════════════════════════════════════════════════
+// ══ 2. m3 (design from a log) ════════════════════════════════════════════════
 export function M3Stage({ task, session, onDone }: StageProps & { task: M3Task }): JSX.Element {
   /*
-   * 🔴 ВТОРОЙ КРУГ РЕВЬЮ 15.09: ЗДЕСЬ ОРАКУЛ БЫЛ БЕСКОНЕЧНЫМ, И ЭТО БЫЛА НЕ
-   * ЕДИНСТВЕННАЯ ДЫРА. Сид проверки был вшит в scoreM3Design (сцена не менялась),
-   * а серверы ничего не стоили — значит «поставить всем по девять» держало SLO с
-   * ПЕРВОГО клика, и грейдер был кнопкой «сдать», а не оракулом перебора.
-   * Лечится парой:
-   *   · БЮДЖЕТ постов (task.maxServers) — держать SLO надо ровно нужным числом;
-   *   · СЦЕНА сгорает с попыткой (m3SceneTask): другой средний сервис постов ⇒
-   *     другой правильный ответ ({1,3} → {3,1} → {2,2}, замер в capstone.ts).
-   * Сдача — STAGE_STREAK верных подряд на РАЗНЫХ данных; ошибка ничего не запирает.
+   * THE ORACLE HERE WAS ENDLESS, AND THAT WAS NOT THE ONLY HOLE. The check seed was
+   * hard-coded in scoreM3Design (the scene did not change), and servers cost
+   * nothing — so "nine servers everywhere" held the SLO from the FIRST click, and
+   * the grader was a "pass" button rather than a brute-force oracle.
+   * Fixed by a pair:
+   *   · a server BUDGET (task.maxServers) — the SLO must be held with exactly the needed number;
+   *   · the SCENE is burnt with the attempt (m3SceneTask): another mean service time
+   *     of the stations ⇒ another correct answer ({1,3} → {3,1} → {2,2}, measured in capstone.ts).
+   * Passing — STAGE_STREAK correct in a row on DIFFERENT data; a mistake locks nothing.
    */
   const [ses, setSes] = useStageSession(session);
   const [sol, setSol] = useState<Record<string, number>>({});
   const [res, setRes] = useState<{ pass: boolean; p95: number; total: number; budget: number; withinBudget: boolean } | null>(null);
-  // после сдачи показываем СЦЕНУ, которую только что решили, а не следующую
+  // after passing we show the SCENE just solved, not the next one
   const sceneIdx = ses.passed ? Math.max(0, ses.attempts - 1) : ses.attempts;
   const scened = useMemo(() => m3SceneTask(task, sceneIdx), [task, sceneIdx]);
   const logSeed = useMemo(() => sceneSeed(M3_DESIGN_SEED, sceneIdx), [sceneIdx]);
@@ -390,7 +390,7 @@ export function M3Stage({ task, session, onDone }: StageProps & { task: M3Task }
   const ids = useMemo(() => trueStationIds(scened), [scened]);
   const budget = scened.maxServers ?? Infinity;
   const done = ses.passed;
-  // новая сцена — новые данные: прежняя расстановка относилась к другому логу
+  // a new scene means new data: the previous placement belonged to another log
   useEffect(() => { setSol({}); }, [sceneIdx]);
   const submit = () => {
     if (done) return;
@@ -423,7 +423,7 @@ export function M3Stage({ task, session, onDone }: StageProps & { task: M3Task }
       <div className="muted" style={{ fontSize: 'var(--t-note)' }}>станции для решения: {ids.join(', ')}</div>
       <button className="go" style={{ marginTop: 8 }} disabled={done} onClick={submit}>Проверить на истинной сети</button>
       <AttemptLine ses={ses} />
-      {/* размен назван вслух: грейдер — оракул, расстановок в бюджете конечное число */}
+      {/* the trade-off is stated openly: the grader is an oracle, the placements within the budget are finite */}
       <OracleLine attempts={ses.attempts} variants={m3BudgetLayouts(scened)} />
       {res && (
         <div className="muted" style={{ marginTop: 6, fontSize: 'var(--t-note)' }}>
@@ -438,14 +438,13 @@ export function M3Stage({ task, session, onDone }: StageProps & { task: M3Task }
 // ══ 3. forecast ══════════════════════════════════════════════════════════════
 export function ForecastStage({ task, session, onDone }: StageProps & { task: FTask }): JSX.Element {
   /*
-   * 🔴 Ревью 15.09: скрытый грейдер отвечал неограниченно на ОДНИХ И ТЕХ ЖЕ
-   * данных — точки можно было подкручивать, пока pinball не опустится ниже
-   * бейслайна. Это подгонка под РЕАЛИЗАЦИЮ, ровно тот навык, которому этап учить
-   * не должен. Теперь каждая попытка выдаёт свою реализацию спроса (sceneSeed на
-   * task.seed), а сдача требует STAGE_STREAK побед подряд: подгонка под один ряд
-   * на следующий не переносится.
-   * Проходимость ЗАМЕРЕНА, а не обещана: игрок «бейслайн + анонсированные
-   * надбавки» бьёт бейслайн на сценах 0..9 обоих кейсов (см. capstone.test.ts).
+   * The hidden grader used to answer without limit on THE SAME data — the points
+   * could be tweaked until pinball dropped below the baseline. That is fitting to a
+   * REALISATION, exactly the skill this stage must not teach. Now each attempt
+   * gives its own demand realisation (sceneSeed on task.seed), and passing requires
+   * STAGE_STREAK wins in a row: a fit to one series does not carry over to the next.
+   * Passability is MEASURED, not promised: the "baseline + announced uplifts"
+   * player beats the baseline on scenes 0..9 of both cases (see capstone.test.ts).
    */
   const [ses, setSes] = useStageSession(session);
   const sceneIdx = ses.passed ? Math.max(0, ses.attempts - 1) : ses.attempts;
@@ -455,7 +454,7 @@ export function ForecastStage({ task, session, onDone }: StageProps & { task: FT
   const [point, setPoint] = useState<number[]>(() => [...baseline]);
   const [hw, setHw] = useState(8);
   const [res, setRes] = useState<{ pass: boolean; pinball: number; base: number } | null>(null);
-  // новая сцена — новые точки-подсказки: прежние числа относились к другому ряду
+  // a new scene means new hint points: the previous numbers belonged to another series
   useEffect(() => { setPoint([...baseline]); }, [baseline]);
   const done = ses.passed;
   const submit = () => {
@@ -488,16 +487,16 @@ export function ForecastStage({ task, session, onDone }: StageProps & { task: FT
   );
 }
 
-// ══ 4. m5 (план мощности; при task.cheap — необратимый выбор технологии) ═════
+// ══ 4. m5 (capacity plan; with task.cheap — an irreversible technology choice) ══
 export function M5Stage({ task, session, onDone }: StageProps & { task: M5Task }): JSX.Element {
   /*
-   * 🔴 ВТОРОЙ КРУГ РЕВЬЮ 15.09: submitM5Stage не принимала сид вовсе, а PASS
-   * зависел ТОЛЬКО от SLO — мощность по сдаче ничего не стоила. «Нанимать
-   * максимум каждый этап» проходило с первого клика (замер: стоимость 221
-   * против 96 у солвера, и оба «сдано»). Лечится парой:
-   *   · БЮДЖЕТ стоимости (task.costSlack) — лишняя мощность теперь стоит сдачи;
-   *   · СЦЕНА сгорает с попыткой (m5SceneTask): свой профиль спроса ⇒ свой
-   *     момент найма, а сид сцены двигает и реплики DES-верификации.
+   * submitM5Stage used to take no seed at all, and PASS depended ONLY on the SLO —
+   * capacity cost nothing at submission. "Hire the maximum at every stage" passed
+   * from the first click (measured: cost 221 versus 96 for the solver, both
+   * "passed"). Fixed by a pair:
+   *   · a cost BUDGET (task.costSlack) — extra capacity now costs the pass;
+   *   · the SCENE is burnt with the attempt (m5SceneTask): its own demand profile ⇒
+   *     its own hiring moment, and the scene seed also moves the DES verification replications.
    */
   const [ses, setSes] = useStageSession(session);
   const [dec, setDec] = useState<M5Decision[]>(() => task.stages.map(() => ({ hire: 0, fire: 0 })));
@@ -506,15 +505,15 @@ export function M5Stage({ task, session, onDone }: StageProps & { task: M5Task }
   const scened = useMemo(() => m5SceneTask(task, sceneIdx), [task, sceneIdx]);
   const budget = useMemo(() => m5CostBudget(scened), [scened]);
   const done = ses.passed;
-  // новая сцена — новый профиль спроса: прежний план относился к другому пику
+  // a new scene means a new demand profile: the previous plan belonged to another peak
   useEffect(() => { setDec(task.stages.map(() => ({ hire: 0, fire: 0 }))); }, [sceneIdx, task]);
   const setHire = (i: number, v: number) => setDec((d) => d.map((x, j) => (j === i ? { ...x, hire: v } : x)));
   const setFire = (i: number, v: number) => setDec((d) => d.map((x, j) => (j === i ? { ...x, fire: v } : x)));
   const setTech = (t: 'flex' | 'cheap') => setDec((d) => d.map((x, j) => (j === 0 ? { ...x, tech: t } : x)));
   const submit = () => {
     if (done) return;
-    // ревью MED: раньше кнопка «(DES)» считала ТОЛЬКО аналитический прокси.
-    // Теперь PASS = прокси-предфильтр И бюджет стоимости И DES-верификация.
+    // the "(DES)" button used to compute ONLY the analytic proxy.
+    // Now PASS = proxy pre-filter AND cost budget AND DES verification.
     const sub = submitM5Stage(scened, dec, sceneSeed(M5_SCENE_SEED, sceneIdx));
     const solver = solveM5(scened);
     setRes({ sub, solverCost: solver.trajectory.totalCost });
@@ -556,7 +555,7 @@ export function M5Stage({ task, session, onDone }: StageProps & { task: M5Task }
       </table>
       <button className="go" style={{ marginTop: 8 }} disabled={done} onClick={submit}>Проверить траекторию (прокси M/M/c → DES)</button>
       <AttemptLine ses={ses} />
-      {/* тот же размен, что у m3: планов в бюджете здесь не пересчитать, но оракул назван */}
+      {/* the same trade-off as in m3: the plans within the budget cannot be counted here, but the oracle is named */}
       <OracleLine attempts={ses.attempts} />
       {res && (
         <div className="muted" style={{ marginTop: 6, fontSize: 'var(--t-note)' }}>
@@ -572,26 +571,26 @@ export function M5Stage({ task, session, onDone }: StageProps & { task: M5Task }
   );
 }
 
-// ══ 5. defense (spot-the-error + hidden-шок кейса) ═══════════════════════════
+// ══ 5. defense (spot-the-error + the case's hidden shock) ════════════════════
 export function DefenseStage({ seed, m5Task, shocks, session, onDone }: StageProps & { seed: number; m5Task: M5Task; shocks: readonly CapShock[] }): JSX.Element {
   /*
-   * 🔴 Ревью 15.09, ВТОРОЙ КРУГ: ведомость сцену сменила, А ОТВЕТ ПРО ШОК — НЕТ.
-   * Шок выводился из неизменного m5Task и одной вшитой пары (этап, множитель),
-   * то есть булев ответ был ОДИН И ТОТ ЖЕ на всех сценах: половину задания
-   * игрок закрывал памятью. Теперь у каждой сцены СВОЙ профиль спроса И свой
-   * шок, а исходы ЧЕРЕДУЮТСЯ (замер в capstone.ts / capstone-clinic.ts):
-   * тот, кто всегда жмёт одну кнопку, серию не наберёт НИКОГДА.
+   * The statement used to change with the scene BUT THE SHOCK ANSWER DID NOT.
+   * The shock derived from the unchanged m5Task and one hard-coded (stage,
+   * multiplier) pair, so the boolean answer was THE SAME on all scenes: half of the
+   * task was closed from memory. Now every scene has ITS OWN demand profile AND its
+   * own shock, and the outcomes ALTERNATE (measured in capstone.ts /
+   * capstone-clinic.ts): a player who always presses one button NEVER gets a streak.
    */
   const [ses, setSes] = useStageSession(session);
   const sceneIdx = ses.passed ? Math.max(0, ses.attempts - 1) : ses.attempts;
   const sc = useMemo(() => generateSpot(playerSceneSeed(seed, sceneIdx, ses)), [seed, sceneIdx, ses]);
-  // круг шоков тоже сдвинут солью: иначе ответ про шок читался по чётности номера сцены
+  // the shock cycle is shifted by the salt too: otherwise the shock answer could be read from the parity of the scene number
   const shock = useMemo(() => capShock(shocks, playerSceneIndex(sceneIdx, ses, shocks.length)), [shocks, sceneIdx, ses]);
-  // hidden-шок: спрос на этапе shock.stageIdx выше в shock.factor — устоит ли ОПТИМАЛЬНЫЙ план?
+  // hidden shock: demand at stage shock.stageIdx is higher by shock.factor — does the OPTIMAL plan hold?
   const shockRes = useMemo(() => {
-    const base = m5SceneTask(m5Task, sceneIdx); // свой профиль спроса у каждой сцены
+    const base = m5SceneTask(m5Task, sceneIdx); // each scene has its own demand profile
     const shocked = { ...base, stages: base.stages.map((st, i) => (i === shock.stageIdx ? { ...st, lambda: st.lambda * shock.factor } : st)) };
-    const solved = solveM5(base); // план, посчитанный БЕЗ шока
+    const solved = solveM5(base); // the plan computed WITHOUT the shock
     return { holds: runTrajectory(shocked, solved.decisions).feasible };
   }, [m5Task, shock, sceneIdx]);
   const [picked, setPicked] = useState<WsStep | null>(null);
@@ -625,7 +624,7 @@ export function DefenseStage({ seed, m5Task, shocks, session, onDone }: StagePro
       </div>
       <button className="go" style={{ marginTop: 8 }} disabled={picked === null || shockAns === null || done} onClick={submit}>Сдать защиту</button>
       <AttemptLine ses={ses} />
-      {/* истину (сломанный шаг и исход шока) раскрывает только СДАЧА этапа */}
+      {/* the truth (the broken step and the shock outcome) is revealed only by PASSING the stage */}
       {answered && (
         <div className="muted" style={{ marginTop: 6, fontSize: 'var(--t-note)' }}>
           {stageFeedback(ses, `✅ Верно. Сломан: ${WS_LABEL[sc.injected]}; шок: план ${shockRes.holds ? 'УСТОЯЛ' : 'СОРВАН'}`)}

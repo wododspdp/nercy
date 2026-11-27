@@ -1,7 +1,7 @@
 /**
- * «🛠 Конструктор»: свободное строительство сети — добавление/удаление нод,
- * микроменеджмент каждого поля каждой ноды, прогон DES + аналитический оверлей.
- * Реюз паттернов GraphCanvas/StationNode (React Flow, послойная раскладка).
+ * The sandbox ("constructor"): free network building — adding/removing nodes,
+ * micromanagement of every field of every node, a DES run + an analytic overlay.
+ * Reuses the GraphCanvas/StationNode patterns (React Flow, layered layout).
  */
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { backEdgeKeys } from '../logic/loops.js';
@@ -78,7 +78,7 @@ import { useOrgStore, orgKey } from '../org-store.js';
 import { useReportStore, ensureReportSaved, reportCalcFor, reportKey, type ReportExtras } from '../report-store.js';
 import { BUSINESS_TEMPLATES, templateHint } from '../logic/business-templates.js';
 
-/* ── числовой инпут, не теряющий дробный ввод (value = строка при редактировании) ── */
+/* ── numeric input that keeps fractional typing (value is a string while editing) ── */
 
 export function NumInput({ value, onCommit, width = 72, int = false, placeholder, disabled = false }: {
   value: number | undefined;
@@ -90,19 +90,19 @@ export function NumInput({ value, onCommit, width = 72, int = false, placeholder
 }): JSX.Element {
   const [text, setText] = useState(value === undefined ? '' : String(value));
   const [focused, setFocused] = useState(false);
-  // Б-414: выключено в СТОП-фазе — причина у самого поля (как у кнопок, `lockAttrs`), а не только строкой над панелью
+  // disabled in the STOP phase — the reason is on the field itself (as on buttons, `lockAttrs`), not only in a line above the panel
   const netLocked = useNetEditLocked();
-  // Ф5 (ревью HIGH-2): невалидный текст возвращает значение до правки и говорит почему
+  // invalid text restores the value from before the edit and says why
   const [bad, setBad] = useState<string | null>(null);
   const atFocus = useRef<number | undefined>(value);
-  // что уже ушло в модель за эту правку: возврат шлётся, только если префикс успел уйти
+  // what has already gone to the model during this edit: a revert is sent only if a prefix managed to go
   const sent = useRef<number | undefined>(value);
   useEffect(() => {
     if (!focused) { setText(value === undefined ? '' : String(value)); setBad(null); }
   }, [value, focused]);
   const input = (
     <input
-      /* на телефоне открывалась QWERTY: поле числовое, значит и клавиатура числовая */
+      /* a phone used to open QWERTY: the field is numeric, so the keyboard is numeric too */
       inputMode={int ? 'numeric' : 'decimal'}
       style={{ width, font: 'inherit', padding: '2px 6px', border: `1px solid ${bad === null ? 'var(--line-strong)' : 'var(--warn-line)'}`, borderRadius: 6 }}
       value={text}
@@ -117,7 +117,7 @@ export function NumInput({ value, onCommit, width = 72, int = false, placeholder
         setText(t);
         const step = numInputStep(t, int, atFocus.current);
         setBad(step.bad);
-        // валидное — как раньше, на каждом нажатии; отказ — только откат ушедшего префикса
+        // valid input — on every keystroke; a refusal — only a rollback of the prefix already sent
         if (step.bad === null || !Object.is(sent.current, step.commit)) {
           sent.current = step.commit;
           onCommit(step.commit);
@@ -129,14 +129,14 @@ export function NumInput({ value, onCommit, width = 72, int = false, placeholder
   return <span className="num-input--bad">{input}<span className="t-warn" role="alert" style={{ fontSize: 'var(--t-note)', marginLeft: 4 }}>{bad}</span></span>;
 }
 
-/* ── Ф29: политика повторов на ребре (попытки + пауза + мёртвая очередь) ── */
+/* ── retry policy on an edge (attempts + pause + dead-letter queue) ── */
 
 function RetryEditor({ stationId, index, edge, setEdge, locked = false }: {
   stationId: string;
   index: number;
   edge: SandboxEdge;
   setEdge: (id: string, index: number, patch: Partial<SandboxEdge>) => void;
-  /** Б-452: СТОП-фаза — `setEdge` правку отвергает, поля выключены */
+  /** STOP phase — `setEdge` rejects the edit, the fields are disabled */
   locked?: boolean;
 }): JSX.Element {
   const retry = edge.retry!;
@@ -196,49 +196,49 @@ function RetryEditor({ stationId, index, edge, setEdge, locked = false }: {
   );
 }
 
-/* ── Ф24: юнит-экономика — SLO как деньги, а не как гейт ── */
+/* ── unit economics — the SLO as money, not as a gate ── */
 
 export function EconomicsPanel(): JSX.Element | null {
   const result = useSandboxStore((s) => s.result);
   const net = useSandboxStore((s) => s.net);
   const spec = useSandboxStore((s) => s.economics);
-  // ревью слияния №4: одна валюта — таблицы цен сети
+  // one currency — that of the network's price tables
   const cur = currencyOf(net);
   const setEconomics = useSandboxStore((s) => s.setEconomics);
   const curve = useSandboxStore((s) => s.curve);
   const curveRunning = useSandboxStore((s) => s.curveRunning);
   const buildCurve = useSandboxStore((s) => s.buildCurve);
   const selectedId = useSandboxStore((s) => s.selectedId);
-  // Б-430: в СТОП-фазе цены (они в `net.costs`) стор не принимает — поля выключены и подписаны, а не молча глухи
+  // in the STOP phase the store does not accept prices (they live in `net.costs`) — the fields are disabled and labelled, not silently dead
   const locked = useNetEditLocked();
 
   if (!result) return null;
-  // ревью 340b150: ФОТ по сменам — на окне этого прогона [прогрев, прогрев + окно]
+  // payroll by shifts — over this run's window [warm-up, warm-up + window]
   const warmup = useSandboxStore.getState().warmup;
   const e = evaluateEconomics(net, result.reps, spec, warmup);
   const parts = costBreakdown(e);
   const target = selectedId !== null && selectedId !== SANDBOX_SRC ? selectedId : net.stations[0]?.id;
-  // цены могут сами по себе поощрять отказы — об этом надо сказать, а не молчать
+  // prices may by themselves reward refusals — that must be said, not hidden
   /*
-   * 🔴 РЕВЬЮ: ЭКОНОМИКА СУДИЛА ПО ДРУГОМУ p95, ЧЕМ ПАНЕЛЬ РАСПРЕДЕЛЕНИЯ.
-   * Здесь стоял `result.leadP95` — среднее квантилей по репликациям, — тогда
-   * как вердикт SLO на экране считается по КВАНТИЛЮ ОБЪЕДИНЁННОЙ ВЫБОРКИ.
-   * Замер расхождения на бимодальной сцене: 7.7701 против 7.4493 (4.31 %), и
-   * при пороге 7.6097 два числа давали ПРОТИВОПОЛОЖНЫЕ вердикты. Приведено к
-   * пулу — обоснование в `SANDBOX_P95_NOTE` (граница и доля обязаны считаться
-   * по одной выборке).
+   * THE ECONOMICS USED TO JUDGE BY ANOTHER p95 THAN THE DISTRIBUTION PANEL.
+   * It used `result.leadP95` — the mean of quantiles over replications — while the
+   * SLO verdict on screen uses the QUANTILE OF THE POOLED SAMPLE. Measured gap on
+   * a bimodal scene: 7.7701 versus 7.4493 (4.31 %), and at a threshold of 7.6097
+   * the two numbers gave OPPOSITE verdicts. Now the pooled one is used — the
+   * reasoning is in `SANDBOX_P95_NOTE` (the bound and the share must come from
+   * one sample).
    */
   const p95Pool = result.leadDist.p95;
   const warnings = specWarnings(spec, {
     meanLeadTime: result.leadP50,
-    tailLeadTime: p95Pool, // платит система хвостом, а не медианой (ревью)
+    tailLeadTime: p95Pool, // the system pays with the tail, not the median
     anyMeetsSlo: curve === null ? p95Pool <= spec.sloLeadTime : curve.points.some((p) => p.meetsSlo),
   });
   const degradation = curve ? degradationWarning(curve) : null;
   return (
     <div className="panel">
       <h3>💰 Экономика прогона</h3>
-      {/* ревью-5: учебные цены — сказано здесь же (панель живёт и во вкладке «Деньги», и в «Ценах сети») */}
+      {/* training prices — stated right here (the panel lives both in the money tab and in the network prices) */}
       {trainingPricesNote(spec) !== null && <div className="callout callout--warn" role="note">⚠ {trainingPricesNote(spec)}</div>}
       {locked && <div className="note t-warn" data-net-edit-lock="" style={{ marginTop: 4 }}>🔒 Цены: {NET_EDIT_LOCK_TITLE}</div>}
       <div className="row" style={{ flexWrap: 'wrap', gap: 6, fontSize: 'var(--t-note)' }}>
@@ -252,7 +252,7 @@ export function EconomicsPanel(): JSX.Element | null {
         <NumInput width={54} disabled={curveRunning || locked} value={spec.slaBreachPenalty} onCommit={(v) => v !== undefined && setEconomics({ slaBreachPenalty: v })} />
         <span className="muted">обещание ≤</span>
         <NumInput width={48} disabled={curveRunning || locked} value={spec.sloLeadTime} onCommit={(v) => v !== undefined && setEconomics({ sloLeadTime: v })} />
-        {/* эти две цены раньше списывались невидимо — их не было в панели вовсе */}
+        {/* these two prices used to be charged invisibly — they were not in the panel at all */}
         <span className="muted">{cur}/слот·вр.</span>
         <NumInput width={48} disabled={curveRunning || locked} value={spec.costPerBufferSlot} onCommit={(v) => v !== undefined && setEconomics({ costPerBufferSlot: v })} />
         <span className="muted">{cur} визит</span>
@@ -281,7 +281,7 @@ export function EconomicsPanel(): JSX.Element | null {
         затраты <b>{moneyIn(e.totalCost, cur)}</b> · выручка <b>{moneyIn(e.revenue, cur)}</b> ·{' '}
         прибыль <b style={{ color: e.profit >= 0 ? 'var(--good-text)' : 'var(--crit-text)' }}>{moneyIn(e.profit, cur)}</b>
       </div>
-      {/* Б-2: одна строка потерь — та же, что в отчёте (losses.ts → lossesText) */}
+      {/* one losses line — the same as in the report (losses.ts → lossesText) */}
       {(e.losses.total > 0 || e.lost > 0) && (
         <div className="muted" style={{ fontSize: 'var(--t-note)' }}>{lossesText(e.losses, e.lost)}</div>
       )}
@@ -366,9 +366,9 @@ function CostCurveTable(): JSX.Element | null {
   );
 }
 
-/* ── Графики прогона: ряды Ф21 линиями, без внешних библиотек ── */
+/* ── run charts: time series as lines, no external libraries ── */
 
-/** Слоты рядов — из токенов, фиксированным порядком (см. `RunTools.tsx`). */
+/** Series slots — from tokens, in a fixed order (see `RunTools.tsx`). */
 const SERIES_COLORS = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
 
 type SeriesMetric = 'qLen' | 'utilization' | 'arrivals' | 'departures';
@@ -391,10 +391,9 @@ function RunCharts(): JSX.Element | null {
   const nodes = timeline[0]!.nodes.map((n) => n.id);
 
   /**
-   * Ф42: график рисуется 1:1, а не в `viewBox` 520px, растянутом на колонку 300px.
-   * Растяжение сжимало и подписи осей: номинальные 9px показывались примерно
-   * пятью — то есть шкала графика была нечитаемой в принципе, при том что в коде
-   * размер выглядел «просто мелким».
+   * The chart is drawn 1:1, not in a 520px `viewBox` stretched onto a 300px column.
+   * The stretch also squeezed the axis labels: nominal 9px showed as about five —
+   * the chart scale was unreadable, although in code the size looked "just small".
    */
   const W = 302;
   const H = 150;
@@ -417,7 +416,7 @@ function RunCharts(): JSX.Element | null {
       })
       .join(' ');
 
-  // клик по графику = переход на кадр: график и плеер показывают ОДНО состояние
+  // a click on the chart = jump to the frame: the chart and the player show ONE state
   const onClick = (ev: ReactMouseEvent<SVGSVGElement>): void => {
     const rect = ev.currentTarget.getBoundingClientRect();
     const px = ((ev.clientX - rect.left) / rect.width) * W;
@@ -440,7 +439,7 @@ function RunCharts(): JSX.Element | null {
         ))}
       </div>
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ maxWidth: '100%', cursor: 'crosshair' }} onClick={onClick}>
-        {/* сетка по горизонтали: без неё уровень читается только по краям */}
+        {/* horizontal grid: without it the level is readable only at the edges */}
         {[0.25, 0.5, 0.75].map((f) => (
           <line key={f} x1={PAD.l} y1={y(maxY * f)} x2={W - PAD.r} y2={y(maxY * f)} stroke="var(--line)" strokeWidth={1} />
         ))}
@@ -478,14 +477,14 @@ function RunCharts(): JSX.Element | null {
   );
 }
 
-/* ── Ф51-Б5: транзиентная статистика — то, что средние прячут ── */
+/* ── transient statistics — what the means hide ── */
 
 function TransientSection(): JSX.Element | null {
   const ctx = useSandboxStore((s) => s.result?.ctx ?? null);
   return ctx ? <TransientTool ctx={ctx} /> : null;
 }
 
-/* ── Ф23: плеер записи — как рождается затор и куда переползает ── */
+/* ── recording player — how a jam is born and where it moves ── */
 
 function PlaybackPanel(): JSX.Element | null {
   const result = useSandboxStore((s) => s.result);
@@ -497,7 +496,7 @@ function PlaybackPanel(): JSX.Element | null {
   const total = result?.timeline.length ?? 0;
   useEffect(() => {
     if (total === 0) {
-      setPlaying(false); // запись исчезла (правка сети) — плеер не должен «продолжать» на следующей
+      setPlaying(false); // the recording is gone (network edit) — the player must not "continue" on the next one
       return;
     }
     if (!playing) return;
@@ -517,8 +516,8 @@ function PlaybackPanel(): JSX.Element | null {
   const cur = frame === null ? null : result.timeline[frame]!;
   const bucket = result.meta.telemetryBucket ?? 0;
   return (
-    // сворачивание останавливает воспроизведение: иначе узлы на холсте
-    // продолжают перекрашиваться, а кнопки паузы на экране уже нет
+    // collapsing stops playback: otherwise nodes on the canvas keep
+    // recolouring while the pause button is no longer on screen
     <Panel title="🎞 Запись прогона" collapsible onToggle={(o) => { if (!o) setPlaying(false); }}>
       <div className="row" style={{ gap: 6 }}>
         <button onClick={() => { setPlaying(!playing); if (frame === null) setFrame(0); }}>
@@ -552,8 +551,8 @@ function PlaybackPanel(): JSX.Element | null {
         {result.migrations > 0 && <span className="muted"> — горлышко не стоит на месте</span>}
       </div>
       {!result.agreement.agree && (
-        // расхождение записи и итогов — не баг, а урок: итоги считают только
-        // дождавшихся, запись видит и застрявших (ревью-1)
+        // a gap between the recording and the summary is not a bug but a lesson: the summary
+        // counts only those who were served, the recording also sees the stuck ones
         <div style={{ fontSize: 'var(--t-note)', marginTop: 4, padding: '5px 7px', background: 'var(--warn-wash)', border: '1px solid var(--warn-line)', borderRadius: 6 }}>
           ⚠ Запись и итоги указывают на РАЗНЫЕ узлы: запись — <b>{result.agreement.bySeries ?? '—'}</b>,
           итоговая таблица — <b>{result.agreement.byAggregate ?? '—'}</b>.
@@ -574,16 +573,16 @@ function PlaybackPanel(): JSX.Element | null {
   );
 }
 
-/* ── React Flow: раскладка по топологической глубине (как GraphCanvas.layout) ── */
+/* ── React Flow: layout by topological depth (as GraphCanvas.layout) ── */
 
 
 export function sandboxLayout(net: SandboxNet, selectedId: string | null, positions: Record<string, XY>, step?: Readonly<XY>): { nodes: Node[]; edges: Edge[] } {
   const route = sourceRoute(net);
   /*
-   * Входом потока может быть не только станция: сеть вправе начинаться с дороги
-   * (сперва везём, потом обрабатываем), с расщепителя или с барьера. Пока набор
-   * состоял из одних станций, стрелка от источника к такому входу не рисовалась
-   * вовсе — узел висел без входа на валидной сети (найдено независимым ревью).
+   * The flow entry may be more than a station: a network may start with a road
+   * (first transport, then process), a splitter or a barrier. While the set held
+   * only stations, the arrow from the source to such an entry was not drawn at
+   * all — the node hung without an input on a valid network.
    */
   const ids = new Set([
     ...net.stations.map((s) => s.id),
@@ -591,10 +590,10 @@ export function sandboxLayout(net: SandboxNet, selectedId: string | null, positi
     ...(net.forks ?? []).map((f) => f.id),
     ...(net.joins ?? []).map((j) => j.id),
   ]);
-  // авто-раскладка по топологической глубине + сохранённые (драгом) позиции —
-  // чистая логика в logic/sandbox.sandboxLayoutPositions (тестируется без DOM)
+  // auto layout by topological depth + saved (dragged) positions —
+  // pure logic in logic/sandbox.sandboxLayoutPositions (testable without a DOM)
   const pos = sandboxLayoutPositions(net, positions, step);
-  // ревью циклов: возврат — обратное ребро обхода (как в сводке), а не «цель левее» (ручное перетаскивание путало)
+  // a return is a back edge of the traversal (as in the summary), not "target to the left" (manual dragging confused that)
   const back = backEdgeKeys(net);
 
   const nodes: Node[] = [];
@@ -606,16 +605,16 @@ export function sandboxLayout(net: SandboxNet, selectedId: string | null, positi
       label: `◍ SRC (λ=${net.source.lambda}, cv=${net.source.cv})`,
       selectable: true,
       selected: selectedId === SANDBOX_SRC,
-      // колбэк выбора едет в data — так узел-сток остаётся ОБЩИМ с Тренажёром
+      // the select callback travels in data — so the sink node stays SHARED with the trainer
       onSelect: () => useSandboxStore.getState().select(SANDBOX_SRC),
     },
   });
   for (const st of net.stations) {
     nodes.push({ id: st.id, type: 'sand', position: pos[st.id]!, data: { stationId: st.id } });
   }
-  // Ф27: барьеры на схеме обязательны. Невидимый расщепитель означает, что
-  // человек смотрит на две станции и не видит, ЧТО их связывает, — а связывает
-  // именно ожидание сборки, ради которого всё и затевалось.
+  // barriers must be on the diagram. An invisible splitter means the person looks
+  // at two stations and does not see WHAT links them — and the link is the join
+  // wait, which is the whole point.
   for (const f of net.forks ?? []) {
     nodes.push({
       id: f.id,
@@ -637,11 +636,11 @@ export function sandboxLayout(net: SandboxNet, selectedId: string | null, positi
     });
   }
   /*
-   * Ф53/аудит 15.09: дорога на схеме обязательна. Её не рисовали вовсе — и
-   * задача, у которой основная доля времени цикла проходит в пути, выглядела
-   * как «станция → сток»: человек искал узкое место среди приборов, хотя ждать
-   * его заставляла дорога. Подпись несёт время в пути: узел-задержка отличается
-   * от станции именно тем, что очереди в нём нет, а время — есть.
+   * A road must be on the diagram. It used to be not drawn at all — and a task
+   * where most of the cycle time is spent in transit looked like "station → sink":
+   * the person searched for the bottleneck among servers while the road made them
+   * wait. The label carries the travel time: a delay node differs from a station
+   * in that it has no queue but does have time.
    */
   for (const tr of net.transits ?? []) {
     nodes.push({
@@ -657,19 +656,19 @@ export function sandboxLayout(net: SandboxNet, selectedId: string | null, positi
   }
   nodes.push({ id: SANDBOX_SINK, type: 'io', position: pos[SANDBOX_SINK]!, data: { label: '▣ SINK', selectable: false, selected: false } });
 
-  // Ф29: мёртвая очередь видна на графе, как только у ребра есть политика повторов —
-  // «тихой потери» на схеме быть не должно
+  // the dead-letter queue is visible on the graph as soon as an edge has a retry policy —
+  // there must be no "silent loss" on the diagram
   const retryEdges = net.stations.flatMap((st) => st.out.map((e, i) => ({ st, e, i })).filter((x) => x.e.retry));
   if (retryEdges.length > 0) {
     const sinkPos = pos[SANDBOX_SINK]!;
     nodes.push({
       id: SANDBOX_DLQ,
       type: 'io',
-      // перетащенную игроком позицию уважаем: граф draggable, и узел, который
-      // молча возвращается под сток, выглядит как сломанный холст
+      // a position dragged by the player is respected: the graph is draggable, and a node
+      // that silently returns under the sink looks like a broken canvas
       position: pos[SANDBOX_DLQ] ?? { x: sinkPos.x, y: sinkPos.y + 120 },
-      // «потери» словом, а не только глифом: мёртвую очередь нельзя спутать с
-      // успешным выходом — потерянная заявка SLO не выполнила
+      // "losses" in a word, not only a glyph: the dead-letter queue must not be confused
+      // with a successful exit — a lost request did not meet the SLO
       data: { label: '💀 DLQ — потери', selectable: false, selected: false },
     });
   }
@@ -680,8 +679,8 @@ export function sandboxLayout(net: SandboxNet, selectedId: string | null, positi
       id: `${st.id}-dlq${i}`,
       source: st.id,
       target: SANDBOX_DLQ,
-      // число попыток — в подписи: «исчерпал попытки» не говорит, сколько их было,
-      // а именно этот параметр человек и крутит, глядя на долю потерь
+      // the number of attempts is in the label: "exhausted attempts" does not say how many,
+      // and that is the parameter the person tunes while watching the loss share
       label: `исчерпал ${e.retry!.maxAttempts} попытки`,
       style: { strokeDasharray: '5 4', stroke: 'var(--crit-text)' },
       labelStyle: { fill: 'var(--crit-text)', fontSize: 'var(--t-note)' },
@@ -727,8 +726,8 @@ export function sandboxLayout(net: SandboxNet, selectedId: string | null, positi
         target: e.to,
         label: st.out.length > 1 || e.prob !== 1 ? `${(e.prob * 100).toFixed(0)}%` : undefined,
         animated: e.to !== st.id,
-        // петля «в себя» — дугой над узлом, иначе ребро и подпись прячутся под ним;
-        // циклы 07.11: возврат на шаг левее — дугой под узлами (раньше ложился поверх связи вперёд)
+        // a self-loop is an arc above the node, otherwise the edge and the label hide under it;
+        // a return to a step on the left is an arc below the nodes (it used to lie over the forward link)
         ...(e.to === st.id ? { type: 'selfLoop' } : back.has(`${st.id}->${e.to}`) ? { type: 'backLoop' } : {}),
       });
     });
@@ -737,8 +736,8 @@ export function sandboxLayout(net: SandboxNet, selectedId: string | null, positi
 }
 
 /**
- * В2 (браузерная проверка сети 220 узлов): τ=0.50113636363636 раздувал узел шире шага раскладки — дробь до 4 значащих
- * цифр; ревью: целую часть больших значений не искажаем (τ=12345.678 → 12346, а не 12350).
+ * A 220-node network: τ=0.50113636363636 made a node wider than the layout step — fractions are cut to 4 significant
+ * digits; the integer part of large values is not distorted (τ=12345.678 → 12346, not 12350).
  */
 export const short = (x: number): string => {
   if (!Number.isFinite(x)) return String(x);
@@ -747,8 +746,8 @@ export const short = (x: number): string => {
 
 export function SandStationNode({ data }: NodeProps): JSX.Element {
   const stationId = (data as { stationId: string }).stationId;
-  // блок 2: во вкладке НЕ «Поток» Проектировщика данные потока (загрузка, очередь, ρ/Lq/Wq) не показываются;
-  // по умолчанию (Конструктор) — показываются, как было
+  // in designer tabs other than the flow tab the flow data (utilisation, queue, ρ/Lq/Wq) is not shown;
+  // by default (sandbox) it is shown
   const flowView = (data as { flowView?: boolean }).flowView !== false;
   const st = useSandboxStore((s) => s.net.stations.find((x) => x.id === stationId));
   const selected = useSandboxStore((s) => s.selectedId) === stationId;
@@ -759,9 +758,10 @@ export function SandStationNode({ data }: NodeProps): JSX.Element {
   if (!st) return <div className="stnode">?</div>;
 
   /**
-   * Вид узла — ОБЩИЙ с Тренажёром (`NodeVisuals`). Раньше здесь жила своя копия
-   * покраски, полосы и подписи: слой вынесли, но Конструктор на него не перевели,
-   * и «вид одинаков в обеих вкладках» ничем не удерживалось (находка ревью).
+   * The node look is SHARED with the trainer (`NodeVisuals`). There used to be a
+   * local copy of the colouring, the bar and the label here: the layer had been
+   * extracted but the sandbox was not moved onto it, so nothing held "the look is
+   * the same in both tabs".
    */
   const heatState = nodeHeat(
     result?.ctx ?? null,
@@ -787,7 +787,7 @@ export function SandStationNode({ data }: NodeProps): JSX.Element {
       </div>
       {flowView && heatState.live && <QueueBar heat={heatState.heat} fill={heatState.fill} />}
       {flowView && <NodeMetrics state={heatState} extra={m ? `Wq=${m.wq.toFixed(2)}` : undefined} />}
-      {/* Б-282: бейдж L041/L042 у шага роли — когда «Отделы и мотивация» посчитаны для этой модели и прогона */}
+      {/* the L041/L042 badge at a role step — when departments and motivation are computed for this model and run */}
       <OrgStationBadge stationId={stationId} />
       <Handle type="source" position={Position.Right} />
     </div>
@@ -796,27 +796,27 @@ export function SandStationNode({ data }: NodeProps): JSX.Element {
 
 export const sandNodeTypes = { sand: SandStationNode, io: IONode };
 
-/* ── Ф23 §7e: та же λ, разный cv — «дробовик» в числах ── */
+/* ── same λ, different cv — the effect of variability in numbers ── */
 
 /**
- * Ф52 п.2: РАЗМЕТКА СРАВНЕНИЯ cv — ЧЕТВЁРТЫЙ ПОТРЕБИТЕЛЬ ОКНА.
+ * MARKUP OF THE cv COMPARISON — THE FOURTH CONSUMER OF THE RUN WINDOW.
  *
- * `CvCompare` держит свой отчёт в локальном состоянии, а окно прогона читает из
- * стора живьём. До появления сеттера окна расхождения быть не могло; с ним —
- * под живой подписью могли стоять числа, посчитанные на другом окне. Три панели
- * (чувствительность, эксперименты, длина прогона) при починке MED-7 это
- * получили, эта — была забыта.
+ * `CvCompare` keeps its report in local state and reads the run window live from
+ * the store. Before the window setter existed they could not diverge; with it,
+ * numbers computed on another window could stand under a live label. Three
+ * panels (sensitivity, experiments, run length) were fixed for this earlier;
+ * this one had been forgotten.
  *
- * Своё окно печатается ВСЕГДА, а не только при расхождении: сравнивать два
- * прогона можно лишь внутри одного окна, и знаменатель должен быть виден без
- * клика (правило `Panel.tsx`: предупреждение, до которого надо доскроллить, —
- * не предупреждение).
+ * The report's own window is ALWAYS printed, not only on a mismatch: two runs can
+ * be compared only within one window, and the denominator must be visible
+ * without a click (the `Panel.tsx` rule: a warning you have to scroll to is not
+ * a warning).
  */
 export function CvCompareView({ report, current, busy, error, onRun }: {
   /**
-   * Числа и окно приходят ОДНИМ объектом намеренно. Двумя пропсами обёртка
-   * могла бы передать окно, на котором НЕ считали, — и предупреждение молчало
-   * бы ровно там, где оно нужно. Здесь такого места просто нет.
+   * Numbers and window come as ONE object on purpose. With two props the wrapper
+   * could pass a window the numbers were NOT computed on — and the warning would
+   * stay silent exactly where it is needed. Here no such place exists.
    */
   report: CvReport | null;
   current: RunWindow;
@@ -872,14 +872,14 @@ export function CvCompareView({ report, current, busy, error, onRun }: {
   );
 }
 
-/** Обёртка со стором: разметка живёт в чистой `CvCompareView` (см. выше). */
+/** Store wrapper: the markup lives in the pure `CvCompareView` (see above). */
 function CvCompare(): JSX.Element {
   const net = useSandboxStore((s) => s.net);
   const seed = useSandboxStore((s) => s.seed);
   const replications = useSandboxStore((s) => s.replications);
   const warmup = useSandboxStore((s) => s.warmup);
   const horizon = useSandboxStore((s) => s.horizon);
-  // числа и их окно — ОДНА ячейка состояния: раздельные могли разъехаться
+  // numbers and their window are ONE state cell: separate ones could drift apart
   const [report, setReport] = useState<CvReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -887,9 +887,9 @@ function CvCompare(): JSX.Element {
   const run = async (): Promise<void> => {
     setBusy(true);
     setError('');
-    await new Promise((r) => setTimeout(r, 0)); // дать вкладке отрисовать «считаю…»
+    await new Promise((r) => setTimeout(r, 0)); // let the tab paint the "computing…" state
     try {
-      // R игрока, а не зашитая пятёрка; ошибки показываем, а не роняем в консоль
+      // the player's R, not a hard-coded five; errors are shown, not dropped into the console
       setReport(buildCvReport(net, [1, 3], { seed, replications, warmup, horizon }));
     } catch (e) {
       setReport(null);
@@ -910,20 +910,21 @@ function CvCompare(): JSX.Element {
   );
 }
 
-/* ── панель микроменеджмента выбранной ноды ── */
+/* ── micromanagement panel of the selected node ── */
 
 /**
- * Ф50-Б2 — редактор расписания смен.
+ * Shift schedule editor.
  *
- * Ступень = «до момента T работает c приборов». За последней ступенью приборов
- * НЕТ (ночь), при периоде расписание повторяется. Пресеты — не украшение: без
- * них человек не догадается, что «7 в штате» и «3 в смене» вообще различимы.
+ * A stage means "until moment T, c servers work". After the last stage there are
+ * NO servers (night); with a period the schedule repeats. Presets are not
+ * decoration: without them a person would not guess that "7 on staff" and "3 on
+ * shift" are different things at all.
  */
 /**
- * Ф50-Б3 — переключатель «свои приборы ⇄ люди из пула».
+ * The "own servers ⇄ people from the pool" switch.
  *
- * Это и есть ТРИГГЕР блока: без него ресурсная модель существует только в ядре,
- * а для человека за экраном её нет вовсе.
+ * This is the TRIGGER of the resource model: without it the model exists only
+ * in the core, and for the person at the screen it does not exist at all.
  */
 function PoolSwitch({ st, locked = false }: { st: SandboxStation; locked?: boolean }): JSX.Element {
   const setStationPooled = useSandboxStore((s) => s.setStationPooled);
@@ -955,31 +956,30 @@ function PoolSwitch({ st, locked = false }: { st: SandboxStation; locked?: boole
 }
 
 /**
- * Ф50-Б3 — редактор ПУЛА ЛЮДЕЙ.
+ * Editor of the PEOPLE POOL.
  *
- * Человек здесь — не «ещё один прибор», а строка с навыками: на каких станциях
- * умеет и с какой относительной скоростью. Именно это владелец и просил
- * выразить: «один сотрудник сидит сразу на нескольких направлениях, и у них
- * разная квалификация».
+ * A person here is not "one more server" but a row with skills: at which stations
+ * they can work and at what relative speed. This expresses "one employee covers
+ * several lines of work, and their qualifications differ".
  */
 /**
- * 🔴 УПЛОТНЕНИЕ ПУСТОГО СОСТОЯНИЯ (замер живьём 2026-08-11).
+ * COMPACT EMPTY STATE.
  *
- * Пустые «Пул людей» и «Правила запуска» занимали 76 и 94 px чистой прозы —
- * 170 px, четверть первого экрана правой колонки, — и рассказывали про то, чего
- * в сети НЕТ. Из-за них итоги прогона уезжали ещё ниже сгиба.
+ * The empty people pool and launch rules blocks took 76 and 94 px of pure prose —
+ * 170 px, a quarter of the first screen of the right column — and described what
+ * the network does NOT have. Because of them the run summary slid further below the fold.
  *
- * Граница соблюдена: ФАКТ состояния («пула нет, у каждой станции свои приборы»)
- * остаётся на виду — это ответ на вопрос «почему тут пусто», а не объяснение.
- * Под ⓘ уходит только «что будет, если добавить», то есть обучающая проза.
+ * The boundary is kept: the FACT of the state ("no pool, each station has its own
+ * servers") stays in view — it answers "why is this empty", it is not an
+ * explanation. Only "what happens if you add one", i.e. teaching prose, goes under ⓘ.
  *
- * 🔴 Факт стоит СНАРУЖИ `<details>`, а не в подписи `<summary>`. Оракул проекта
- * (`visibleText`) режет `<summary>` вместе с содержимым — и это правильно:
- * подпись у треугольника читается как «тут что-то свёрнуто», а не как строка
- * экрана. Первая версия этой правки несла факт в подписи, и замок её отверг.
+ * The fact stands OUTSIDE `<details>`, not in the `<summary>` label. The project
+ * oracle (`visibleText`) cuts `<summary>` together with the content — rightly so:
+ * a label next to the triangle reads as "something is collapsed here", not as a
+ * screen line. The first version carried the fact in the label and the lock rejected it.
  *
- * Вынесено чистым компонентом, чтобы границу можно было ЗАПЕРЕТЬ рендером:
- * `renderToStaticMarkup` + `visibleText` (тот же приём, что у `ResultsView`).
+ * Extracted as a pure component so that the boundary can be LOCKED by a render:
+ * `renderToStaticMarkup` + `visibleText` (the same technique as `ResultsView`).
  */
 export function PoolEmptyNote(): JSX.Element {
   return (
@@ -993,7 +993,7 @@ export function PoolEmptyNote(): JSX.Element {
   );
 }
 
-/** Пустые «Правила запуска»: факт на виду, «что даст правило» — под ⓘ. */
+/** Empty launch rules: the fact in view, "what a rule gives" — under ⓘ. */
 export function RulesEmptyNote(): JSX.Element {
   return (
     <div className="note muted" style={{ marginTop: 4 }}>
@@ -1016,7 +1016,7 @@ export function ResourcePoolEditor(): JSX.Element {
   const setMultitask = useSandboxStore((s) => s.setMultitask);
   const people = net.resources ?? [];
   const pooledStations = net.stations.filter((s) => s.staffedBy === 'pool');
-  // Б-363: в СТОП-фазе диагноза состав пула, навыки, смены и многозадачность заперты; имя человека — косметика
+  // in the STOP phase of a diagnosis pool membership, skills, shifts and multitasking are locked; a person's name is cosmetics
   const locked = useNetEditLocked();
 
   return (
@@ -1065,8 +1065,8 @@ export function ResourcePoolEditor(): JSX.Element {
                       />
                     </td>
                   ))}
-                  {/* Ф50-Б4: сколько дел в руках и цена подхвата — свойства
-                      ЧЕЛОВЕКА, поэтому стоят в его строке, а не у станции */}
+                  {/* how many items are in hand and the pick-up cost are properties of the
+                      PERSON, so they stand in the person's row, not at the station */}
                   <td>
                     <NumInput
                       int
@@ -1131,11 +1131,11 @@ export function ResourcePoolEditor(): JSX.Element {
 }
 
 /**
- * Ф50-Б6 — редактор КЛАССОВ заявок (в инспекторе источника).
+ * Editor of request CLASSES (in the source inspector).
  *
- * Приоритет здесь — единственная ручка, которая НЕ добавляет мощности. Поэтому
- * рядом с таблицей всегда стоит напоминание про закон сохранения: ускорение
- * важного класса оплачивается замедлением остальных.
+ * Priority is the only knob here that does NOT add capacity. So a reminder of
+ * the conservation law always stands next to the table: speeding up an important
+ * class is paid for by slowing down the rest.
  */
 function ClassesEditor(): JSX.Element {
   const net = useSandboxStore((s) => s.net);
@@ -1153,11 +1153,11 @@ function ClassesEditor(): JSX.Element {
 }
 
 /**
- * 🔴 ПРЕДСТАВЛЕНИЕ ОТДЕЛЕНО ОТ СТОРА РАДИ ЗАМКА (долг «панель классов не
- * запирается экранным замком»). Компонент, читающий стор через `useSandboxStore`,
- * при серверном рендере видит СНИМОК начального состояния: тест ставит классы,
- * а на экране остаётся пустое состояние — и замок молча проверяет не то. Тот же
- * приём уже применён к `EdgeClassToggles`.
+ * THE VIEW IS SEPARATED FROM THE STORE FOR THE SAKE OF THE LOCK. A component that
+ * reads the store through `useSandboxStore` sees a SNAPSHOT of the initial state
+ * on a server render: a test sets classes while the screen keeps the empty state —
+ * and the lock silently checks the wrong thing. The same technique is applied to
+ * `EdgeClassToggles`.
  */
 export function ClassesEditorView({
   classes,
@@ -1182,11 +1182,11 @@ export function ClassesEditorView({
       {classes.length === 0 && (
         <div className="note muted" style={{ marginTop: 2 }}>
           {/*
-            🔴 Ф50-Б6: здесь стояло «а СУММА ожидания не изменится» — та же ложная
-            теорема, что жила в комментарии ядра, только НА ЭКРАНЕ. Инвариант —
-            это Σ ρ_k·Wq_k (взвешенная по загрузке), а не среднее ожидание. Замер
-            (λ=0.4, доли 0.25/0.75, τ=0.2 и τ=2): перестановка приоритетов даёт
-            средний Wq станции 2.61 → 4.12, то есть меняет его в полтора раза.
+            A statement that the SUM of waiting does not change used to stand here —
+            the same false theorem that lived in a core comment, only ON SCREEN.
+            The invariant is Σ ρ_k·Wq_k (load-weighted), not the mean wait. Measured
+            (λ=0.4, shares 0.25/0.75, τ=0.2 and τ=2): rearranging priorities moves
+            the station's mean Wq 2.61 → 4.12, i.e. changes it one and a half times.
           */}
           Все заявки одинаковы. Раздели поток — и появится вопрос «кого вперёд»: важный класс
           станет ждать меньше, остальные больше, а ВЗВЕШЕННАЯ ПО ЗАГРУЗКЕ сумма ожидания
@@ -1244,11 +1244,11 @@ export function ClassesEditorView({
 }
 
 /**
- * Ф50-Б5 — редактор ПРАВИЛ («верёвка» DBR/CONWIP).
+ * Editor of RULES (the DBR/CONWIP "rope").
  *
- * Правило придерживает ЗАПУСК, когда система перегружена. Два порога, а не один:
- * с одним правило дребезжит на каждой заявке. Ожидание при этом не исчезает — оно
- * переезжает ЗА периметр, и панель результатов обязана его показать.
+ * A rule holds back the LAUNCH when the system is overloaded. Two thresholds, not
+ * one: with one the rule chatters on every request. The waiting does not vanish —
+ * it moves OUTSIDE the perimeter, and the results panel must show it.
  */
 export function RulesEditor(): JSX.Element {
   const net = useSandboxStore((s) => s.net);
@@ -1256,7 +1256,7 @@ export function RulesEditor(): JSX.Element {
   const removeRule = useSandboxStore((s) => s.removeRule);
   const updateRule = useSandboxStore((s) => s.updateRule);
   const rules = net.rules ?? [];
-  // Б-363: контуры — физика прогона; в СТОП-фазе диагноза заперты
+  // loops are run physics; locked in the STOP phase of a diagnosis
   const locked = useNetEditLocked();
   return (
     <div className="panel" style={{ marginTop: 8 }}>
@@ -1295,7 +1295,7 @@ export function RulesEditor(): JSX.Element {
                 <td><NumInput width={62} value={r.above} disabled={locked} onCommit={(v) => v !== undefined && updateRule(r.id, { above: v })} /></td>
                 <td><NumInput width={62} value={r.below} placeholder={String(r.above)} disabled={locked} onCommit={(v) => updateRule(r.id, { below: v })} /></td>
                 <td>
-                  {/* В4: реакция — придержать вход или +люди на шаг со своими людьми */}
+                  {/* reaction — hold the input or +people on a step with its own people */}
                   <select
                     data-rule-react={r.id}
                     {...lockAttrs(locked)}
@@ -1445,28 +1445,27 @@ function StaffingEditor({ st, locked = false }: { st: SandboxStation; locked?: b
 }
 
 /**
- * Ф54-cls — КОМУ ОТКРЫТО РЕБРО: маршрут по типу заявки.
+ * WHO AN EDGE IS OPEN TO: routing by request class.
  *
- * Компонент берёт всё ПРОПСАМИ, а не из стора, и это не стилевое предпочтение.
- * Замер: при `renderToStaticMarkup` zustand отдаёт НАЧАЛЬНОЕ состояние (SSR
- * читает `getInitialState`), поэтому замок, который ставит сеть через
- * `setState` и рендерит читающий стор компонент, проверяет дефолтную сеть и
- * зеленеет, что бы ни было написано в разметке. Пропсы делают экран
- * проверяемым.
+ * The component takes everything as PROPS, not from the store, and that is not a
+ * style preference. Measured: under `renderToStaticMarkup` zustand returns the
+ * INITIAL state (SSR reads `getInitialState`), so a lock that sets a network
+ * through `setState` and renders a store-reading component checks the default
+ * network and stays green whatever the markup says. Props make the screen testable.
  *
- * Показывается только когда классы вообще заданы: без них тумблеры были бы
- * обещанием фичи, которой в этой сети нет.
+ * Shown only when classes are defined at all: without them the toggles would
+ * promise a feature this network does not have.
  *
- * Состояние написано СЛОВАМИ («всем» / «только: срочный»), а не одной лишь
- * подсветкой кнопки: цвет и `title` для человека, читающего экран, — это
- * отсутствие ответа, и замок на такую подпись прошёл бы, ничего не проверив.
+ * The state is written in WORDS ("everyone" / "only: urgent"), not just by button
+ * highlighting: colour and `title` are no answer for a person reading the screen,
+ * and a lock on such a label would pass without checking anything.
  */
 export function EdgeClassToggles({ stationId, out, classes, setEdge, locked = false }: {
   stationId: string;
   out: SandboxEdge[];
   classes: SandboxClass[];
   setEdge: (id: string, index: number, patch: Partial<SandboxEdge>) => void;
-  /** Б-452: СТОП-фаза — `setEdge` правку отвергает, тумблеры выключены (пропом: окно вызывается и как функция) */
+  /** STOP phase — `setEdge` rejects the edit, the toggles are disabled (a prop: the window is also called as a function) */
   locked?: boolean;
 }): JSX.Element | null {
   if (classes.length === 0) return null;
@@ -1494,11 +1493,11 @@ export function EdgeClassToggles({ stationId, out, classes, setEdge, locked = fa
                   const cur = e.classes ?? all;
                   const next = cur.includes(c.id) ? cur.filter((x) => x !== c.id) : [...cur, c.id];
                   /*
-                   * «Открыто всем» и «открыто перечисленным всем поимённо» — одно
-                   * и то же по физике, но разное по смыслу правки: список,
-                   * совпавший с полным набором, возвращается в «общее ребро»,
-                   * иначе добавление НОВОГО класса молча оставило бы его
-                   * закрытым, а человек видел бы все тумблеры включёнными.
+                   * "Open to everyone" and "open to each one listed by name" are the
+                   * same in physics but differ as edits: a list that equals the
+                   * full set goes back to a "shared edge", otherwise adding a NEW
+                   * class would silently leave it closed while the person saw all
+                   * toggles on.
                    */
                   const isAll = next.length === all.length && all.every((x) => next.includes(x));
                   setEdge(stationId, i, { classes: isAll ? undefined : next });
@@ -1520,37 +1519,37 @@ export function EdgeClassToggles({ stationId, out, classes, setEdge, locked = fa
 }
 
 /**
- * Шаг 4 связки с GPI — ПАНЕЛЬ ВВОДА БИЗНЕС-ОПИСАНИЯ УЗЛА.
+ * INPUT PANEL FOR THE BUSINESS DESCRIPTION OF A NODE (the GPI link).
  *
- * Замер перед правкой: поля `BusinessInfo` жили в модели с шага 3, круг через
- * файл их переносил, но во всём `apps/web/src` слова `business` не было ни в
- * одном компоненте — заполнить их было нечем.
+ * Before this panel the `BusinessInfo` fields lived in the model and survived a
+ * file round trip, but no component in `apps/web/src` mentioned them — there was
+ * nothing to fill them with.
  *
- * Что здесь обязано быть видно (и заперто `business-panel.test.ts`):
- *  1. Каждое поле с ВОПРОСОМ, на который оно отвечает: «Приёмка» без вопроса
- *     «по какому признаку видно, что работа принята» заполняется пожеланием.
- *  2. Сколько заполнено ЧИСЛОМ и чего не хватает ПОИМЁННО.
- *  3. Что произойдёт при выгрузке незаполненного — дословно: GPI подставит
- *     «Новая функция», stage 0, cost 0, и карта будет пустой по смыслу.
- *  4. Что цена и срок ПОСТРОЙКИ здесь не редактируются и почему (решение
- *     владельца: они ведутся в GPI, выгрузка — слияние по id).
+ * What must be visible here (and is locked by `business-panel.test.ts`):
+ *  1. Every field with the QUESTION it answers: an acceptance field without the
+ *     question "by what sign is the work accepted" gets filled with a wish.
+ *  2. How much is filled as a NUMBER and what is missing BY NAME.
+ *  3. What happens on export of an unfilled description — verbatim: GPI will put
+ *     a placeholder function name, stage 0, cost 0, and the map will be empty in meaning.
+ *  4. That the BUILD price and term are not edited here and why (they are
+ *     maintained in GPI, the export is a merge by id).
  *
- * Тексты не меняют физику, поэтому правка НЕ сбрасывает прогон.
+ * Texts do not change physics, so an edit does NOT reset the run.
  */
 /*
- * ⚠ ЧИСТЫЙ VIEW С ПРОПСАМИ, а обёртка ниже. Причина ровно та, что записана в
- * `distribution-panel.test.ts`: на серверном рендере компонент, читающий стор,
- * отдаёт НАЧАЛЬНОЕ состояние, и замок по такой панели проверял бы стартовый
- * экран, что бы в сторе ни лежало. Разделение позволяет запереть содержимое.
+ * ⚠ A PURE VIEW WITH PROPS, the wrapper is below. The reason is the one recorded in
+ * `distribution-panel.test.ts`: on a server render a store-reading component
+ * returns the INITIAL state, and a lock on such a panel would check the start
+ * screen whatever the store holds. The split lets the content be locked.
  */
 export function BusinessEditorView({ id, info, ready, onChange, branches = GPI_BRANCHES, branchesSource = null }: {
   id: string;
   info: BusinessInfo | undefined;
   ready: NodeReadiness;
   onChange: (patch: BusinessPatch) => void;
-  /** направления ЭТОГО тенанта; по умолчанию — дефолтная шестёрка GPI */
+  /** domains of THIS tenant; by default — the six GPI defaults */
   branches?: ReadonlyArray<{ id: string; name: string }>;
-  /** имя файла-источника справочника; null — справочник дефолтный */
+  /** name of the source file of the domain list; null — the default list */
   branchesSource?: string | null;
 }): JSX.Element {
   const total = BUSINESS_TEXT_FIELDS.length;
@@ -1571,10 +1570,10 @@ export function BusinessEditorView({ id, info, ready, onChange, branches = GPI_B
             <span style={{ width: 110 }}>{BUSINESS_FIELD_LABEL[key].label}</span>
             {key === 'branch' ? (
               /*
-               * Направление — СПИСОК, а не свободный текст. `normalizeRoadmapBuild`
-               * (`app.js:625`) принимает только эти шесть id и всё прочее молча
-               * заменяет на «Система»: свободная строка уехала бы на карту чужой
-               * веткой, и заметить это было бы нечем.
+               * The domain is a LIST, not free text. `normalizeRoadmapBuild`
+               * (`app.js:625`) accepts only these six ids and silently replaces
+               * everything else with the system domain: a free string would land on
+               * the map under a wrong branch, with nothing to notice it by.
                */
               <select
                 style={{ font: 'inherit' }}
@@ -1621,11 +1620,11 @@ export function BusinessEditorView({ id, info, ready, onChange, branches = GPI_B
         </label>
       </div>
       {/*
-        * Шаг 4: флаг решает ОДНУ метрику GPI — «Ручной труд, ч/мес». Прибор
-        * модели это и оператор, и бот; движок их не различает, а агрегат GPI
-        * «освобождено ч/мес» складывает узлы. Без флага автоматический шаг
-        * принёс бы на карту десятки «ручных» часов, и вывод про автоматизацию
-        * был бы куплен этим сложением.
+        * The flag decides ONE GPI metric — manual labour, h/month. A model server
+        * is both an operator and a bot; the engine does not tell them apart, and
+        * the GPI aggregate "h/month freed" sums the nodes. Without the flag an
+        * automatic step would bring dozens of "manual" hours onto the map, and the
+        * conclusion about automation would be bought by that sum.
         */}
       <div className="row" style={{ marginTop: 6 }}>
         <span style={{ width: 110 }}>Делают люди</span>
@@ -1661,16 +1660,16 @@ export function BusinessEditorView({ id, info, ready, onChange, branches = GPI_B
 }
 
 /**
- * П10: «отдел» шага — свободное название (список отделов задаёт пользователь); подсказка — уже заведённые отделы.
- * Правка — по Enter или уходу из поля: новый отдел заводится один раз, а не на каждую букву. Не физика: прогон жив.
- * Чистый view (как `BusinessEditorView`) — чтобы замок рендера видел содержимое, а не стартовый стор.
+ * The step's "department" is a free name (the user defines the department list); the hint lists existing departments.
+ * The edit is committed on Enter or blur: a new department is created once, not on every letter. Not physics: the run stays.
+ * A pure view (like `BusinessEditorView`) — so that the render lock sees the content, not the initial store.
  */
 export function DepartmentFieldView({ stationId, departments, current, onCommit, locked = false }: {
   stationId: string;
   departments: ReadonlyArray<{ id: string; title?: string }>;
   current: string | undefined;
   onCommit: (name: string) => void;
-  /** Б-300: СТОП-фаза диагноза — только выбор из заведённых отделов (новый не завести) */
+  /** STOP phase of a diagnosis — only a choice among existing departments (a new one cannot be created) */
   locked?: boolean;
 }): JSX.Element {
   const shown = current === undefined ? '' : departments.find((d) => d.id === current)?.title ?? current;
@@ -1710,9 +1709,9 @@ export function DepartmentFieldView({ stationId, departments, current, onCommit,
 }
 
 /**
- * Б-412: принятое допущение шага «очередь до смены — норма, потому что…» (`stations[].queueUntilShift`, Б-354) —
- * поставить, поправить или снять (пусто) руками. Правка — по Enter или уходу из поля (как отдел шага). Не физика:
- * прогон жив; L004 у шага не исчезает, а говорит «принятое допущение». В СТОП-фазе — выключено с подписью замка.
+ * The accepted assumption of a step "a queue before the shift is normal because…" (`stations[].queueUntilShift`) —
+ * set, edit or clear (empty) by hand. The edit is committed on Enter or blur (like the step department). Not physics:
+ * the run stays; L004 at the step does not vanish but says "accepted assumption". In the STOP phase — disabled with the lock label.
  */
 export function QueueUntilShiftFieldView({ stationId, current, onCommit, locked = false }: {
   stationId: string;
@@ -1743,22 +1742,22 @@ export function QueueUntilShiftFieldView({ stationId, current, onCommit, locked 
   );
 }
 
-/** Обёртка: стор → чистый `BusinessEditorView`. Правка идёт через `setBusiness` (мимо инвалидации прогона). */
+/** Wrapper: store → the pure `BusinessEditorView`. The edit goes through `setBusiness` (bypassing run invalidation). */
 function BusinessEditor({ st }: { st: SandboxStation }): JSX.Element {
   const net = useSandboxStore((s) => s.net);
   const setBusiness = useSandboxStore((s) => s.setBusiness);
   const domains = useSandboxStore((s) => s.gpiDomains);
   const domainsSource = useSandboxStore((s) => s.gpiDomainsSource);
   /*
-   * Свёрнуто по умолчанию: замер ревью 17.09 — блок «Бизнес-описание для GPI»
-   * занимал 1193px из 4032px левой колонки (30%), стоя между настройками узла и
-   * остальным. К тренировке он отношения не имеет: это выгрузка на карту GPI.
+   * Collapsed by default: measured, the GPI business description block took
+   * 1193px of the 4032px left column (30%), standing between the node settings
+   * and the rest. It is unrelated to training: it is an export to the GPI map.
    */
   return (
     <details className="panel" style={{ marginBottom: 'var(--sp-2)' }}>
-      {/* Заголовок стоит в САМОЙ шапке свёртки: `visibleText` не считает
-          напечатанным то, что лежит внутри закрытого `details` (правило проекта),
-          и замок секции честно покраснел, когда я спрятал её целиком. */}
+      {/* The heading stands in the collapse HEADER itself: `visibleText` does not count
+          as printed what lies inside a closed `details` (project rule), and the
+          section lock honestly failed when the whole section was hidden. */}
       <summary style={{ cursor: 'pointer' }}>
         <b className="sec-title" style={{ margin: 0 }}>🏷 Бизнес-описание (для карты GPI)</b>
       </summary>
@@ -1775,8 +1774,8 @@ function BusinessEditor({ st }: { st: SandboxStation }): JSX.Element {
 }
 
 /**
- * Строка настройки: ЧТО крутим (по-русски), ЧЕМ меряется и как это поле зовётся
- * в выгрузке. Единица и код — слой подсказок: знающий гасит их переключателем.
+ * A settings row: WHAT we tune (in Russian), WHAT it is measured in and what the
+ * field is called in the export. Unit and code are a hint layer: an expert turns them off with a switch.
  */
 export function Field(
   { name, unit, code, children }: { name: string; unit?: string; code?: string; children: ReactNode },
@@ -1784,10 +1783,10 @@ export function Field(
   return (
     <div className="field">
       <div className="field__label">
-        {/* Имя поля в выгрузке — в подсказке при наведении: на экране это шум
-            (ревью 17.09: под каждым полем висел моноширинный serviceMean). */}
+        {/* The export field name goes into the hover hint: on screen it is noise
+            (a monospaced serviceMean used to hang under every field). */}
         <span className="field__name" title={code !== undefined ? `в выгрузке: ${code}` : undefined}>{name}</span>
-        {/* Единица измерения — НЕ подсказка: без неё число нечитаемо. */}
+        {/* The unit of measure is NOT a hint: without it the number is unreadable. */}
         {unit !== undefined && <span className="field__unit">{unit}</span>}
       </div>
       <div className="field__control">{children}</div>
@@ -1796,8 +1795,8 @@ export function Field(
 }
 
 /**
- * Подпись-единица поля «Исполнителей»: у шага на общем пуле число исполнителей не действует (люди — из пула),
- * подпись говорит об этом на месте единицы, а не в колонке контрола (private reference case 09.11, коммит 9e39c4f).
+ * Unit label of the servers field: at a step on a shared pool the number of servers has no effect (people come from
+ * the pool); the label says so in place of the unit, not in the control column.
  */
 export function serversUnit(staffedBy: string | undefined): string {
   return staffedBy === 'pool' ? 'не действует: люди из пула' : 'сколько заявок в работе разом';
@@ -1805,12 +1804,12 @@ export function serversUnit(staffedBy: string | undefined): string {
 
 type StoreState = ReturnType<typeof useSandboxStore.getState>;
 /**
- * Окно источника (SRC). Аудит da31bc0 (L5): вынесено из `Inspector` без хуков — чтобы проверить вызовом, что
- * редактор меток потока стоит в окне при любом состоянии (челлендж, профиль), а не по тексту исходника.
+ * The source window (SRC). Extracted from `Inspector` without hooks — so that a call can check that the flow marks
+ * editor is in the window in any state (challenge, profile), instead of checking the source text.
  */
 /**
- * Калькулятор 12.11: добор точности — флажок рядом с полем R и сколько повторов реально посчитано. Без него поле
- * показывало «5», а «Сводка» стояла на 39 повторах (ревью 87ba3fb №6).
+ * Precision top-up: a checkbox next to the R field and how many replications were actually computed. Without it the
+ * field showed "5" while the summary stood on 39 replications.
  */
 export function AutoPrecisionField(): JSX.Element {
   const auto = useSandboxStore((s) => s.autoPrecision);
@@ -1825,16 +1824,16 @@ export function AutoPrecisionField(): JSX.Element {
 }
 
 /**
- * Калькулятор 11.11: форма разброса при той же паре «среднее + cv». Без выбора — логнормаль (как было);
- * «как в калькуляторах очередей» — гамма: при cv = 1 ровно экспонента, и ответ совпадает с Эрлангом.
+ * The spread shape for the same "mean + cv" pair. No choice — lognormal (the default); "as in queue calculators" —
+ * gamma: at cv = 1 it is exactly exponential, and the answer matches Erlang.
  */
 export function ShapeSelect({ value, onChange, disabled, testId, title }: {
   value: DistShape | undefined; onChange: (v: DistShape | undefined) => void; disabled?: boolean; testId?: string;
-  /** Б-430: подпись замка СТОП-фазы (`lockAttrs`) */
+  /** lock label of the STOP phase (`lockAttrs`) */
   title?: string;
 }): JSX.Element {
   return (
-    // три состояния: «не выбрана» (поля нет — в списке допущений как правило инструмента) и два явных выбора
+    // three states: "not chosen" (no field — listed among the assumptions as a tool rule) and two explicit choices
     <select data-testid={testId} disabled={disabled} title={title} value={value ?? ''} onChange={(ev) => {
       const v = ev.target.value;
       onChange(v === 'gamma' || v === 'lognormal' || v === 'weibull' || v === 'quantiles' ? v : undefined);
@@ -1843,30 +1842,29 @@ export function ShapeSelect({ value, onChange, disabled, testId, title }: {
       <option value="lognormal">длинный хвост</option>
       <option value="gamma">как в калькуляторах очередей</option>
       <option value="weibull">Вейбулл</option>
-      {/* Б-507: форму по квантилям даёт журнал (`ops apply-fit`) — руками её не выбрать (точек нет), но показать надо */}
+      {/* a shape by quantiles comes from the journal (`ops apply-fit`) — it cannot be chosen by hand (no points), but it must be shown */}
       {value === 'quantiles' && <option value="quantiles">по квантилям журнала</option>}
     </select>
   );
 }
-/** Подпись формы: что она значит при текущем cv — словами, без формул. */
+/** Shape label: what it means at the current cv — in words, no formulas. */
 export function shapeUnit(shape: DistShape | undefined, cv: number, inputErlang = true): string {
-  // ревью 192f5fe №4/№5: совпадение с Эрлангом — только если и вход экспоненциальный; «Эрланг-k» — только при cv < 1
+  // a match with Erlang — only if the input is exponential too; "Erlang-k" — only at cv < 1
   if (cv === 0) return 'ровно, без разброса — форма не действует';
   if (shape === 'gamma') {
     if (cv === 1) return inputErlang ? 'экспонента — ответ совпадёт с Эрлангом' : 'экспонента; с Эрлангом совпадёт, если и у входа «как в калькуляторах очередей», cv 1';
     return cv < 1 ? 'гамма: разброс меньше экспоненты (как Эрланг-k)' : 'гамма: разброс больше экспоненты';
   }
-  // Б-51/Б-507
   if (shape === 'weibull') return cv === 1 ? 'Вейбулл при cv 1 — экспонента' : cv > 1 ? 'Вейбулл: много коротких и тяжёлый хвост' : 'Вейбулл: хвост легче экспоненты';
   if (shape === 'quantiles') return 'форма журнала: хвост как в данных, не длиннее максимума журнала; разброс задают точки';
   return 'логнормаль: редкие очень долгие случаи; с Эрлангом расходится';
 }
-/** Вход экспоненциальный (как у Эрланга): своя форма «гамма» при cv 1 и без профиля по часам. */
+/** The input is exponential (as in Erlang): own shape "gamma" at cv 1 and no hourly profile. */
 export const inputIsErlang = (net: SandboxNet): boolean => net.source.profile === undefined && net.source.shape === 'gamma' && net.source.cv === 1;
 
 /**
- * Б-430: `locked` — СТОП-фаза диагноза: стор правку источника отвергает (`setSource`), поэтому поля выключены и
- * подписаны (как Б-363/Б-414). Пропом, а не хуком: окно вызывается и как функция (без хуков, `source-marks.test.ts`).
+ * `locked` — STOP phase of a diagnosis: the store rejects a source edit (`setSource`), so the fields are disabled and
+ * labelled. A prop, not a hook: the window is also called as a function (without hooks, `source-marks.test.ts`).
  */
 export function SourceInspector({ net, challenge, setSource, locked = false }: { net: SandboxNet; challenge: StoreState['challenge']; setSource: StoreState['setSource']; locked?: boolean }): JSX.Element {
     return (
@@ -1887,12 +1885,12 @@ export function SourceInspector({ net, challenge, setSource, locked = false }: {
             🔒 λ/cv залочены челленджем «{challenge.title}» — «✕ выйти из челленджа», чтобы разлочить.
           </div>
         )}
-        {/* Б2/Б3 шаг 2: метка, вилка и источники λ и разброса прихода — как у шага (раньше только в файле).
-            Без disabled под челленджем: метка — описание числа, не физика (см. SourceMarksEditor) */}
+        {/* the mark, range and sources of λ and of the arrival spread — as for a step (earlier only in the file).
+            Not disabled under a challenge: a mark describes the number, it is not physics (see SourceMarksEditor) */}
         <SourceMarksEditor />
         <SourceProfile disabled={challenge !== null || locked} />
 
-        {/* Ф50-Б1: терпение. Триггер обязан быть в интерфейсе — иначе ядра для человека нет */}
+        {/* patience. The trigger must be in the UI — otherwise the core does not exist for a person */}
         <div style={{ marginTop: 10, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
           <div className="row">
             <span style={{ width: 110 }}>⏳ терпение</span>
@@ -1950,11 +1948,10 @@ export function Inspector(): JSX.Element {
     <div className="panel">
       <h3>Станция {st.id}</h3>
       {/*
-        Подписи полей — на языке задачи, а не на языке структуры данных. Было
-        «label», «serviceMean τ», «serviceCv», «inputCap»: имена полей объекта,
-        которые человеку ничего не говорят, а владельцу с дислексией ещё и
-        читаются как шум. Идентификатор остался — в слое подсказок, чтобы
-        сходилось с выгрузкой и документацией.
+        Field labels are in the language of the task, not of the data structure.
+        They used to be "label", "serviceMean τ", "serviceCv", "inputCap": object
+        field names that tell a person nothing and read as noise. The identifier
+        stays — in the hint layer, so that it matches the export and the documentation.
       */}
       <Field name="Название" code="label">
         <input
@@ -1970,8 +1967,8 @@ export function Inspector(): JSX.Element {
         onCommit={(name) => setDepartment(st.id, name)}
         locked={diagnosing}
       />
-      {/* Б-452: в СТОП-фазе стор правку шага отвергает (`updateStation`/`setEdge`/`addEdge`/`removeEdge`/
-          `setStationPooled`) — поля выключены и подписаны, а не молча глухи. Название и отдел — косметика, открыты */}
+      {/* in the STOP phase the store rejects a step edit (`updateStation`/`setEdge`/`addEdge`/`removeEdge`/
+          `setStationPooled`) — the fields are disabled and labelled, not silently dead. Name and department are cosmetic and stay open */}
       {netLocked && <div className="note t-warn" data-net-edit-lock="" style={{ marginBottom: 4 }}>🔒 Время, разброс, форма, исполнители, места, связи: {NET_EDIT_LOCK_TITLE}</div>}
       <Field name="Время обслуживания" unit="τ, ед. времени" code="serviceMean">
         <NumInput disabled={netLocked} value={st.serviceMean} onCommit={(v) => v !== undefined && updateStation(st.id, { serviceMean: v })} />
@@ -1979,12 +1976,12 @@ export function Inspector(): JSX.Element {
       <Field name="Разброс времени" unit="CV: 0 — ровно; чем больше, тем сильнее разброс" code="serviceCv">
         <NumInput disabled={netLocked} value={st.serviceCv} onCommit={(v) => v !== undefined && updateStation(st.id, { serviceCv: v })} />
       </Field>
-      {/* калькулятор 11.11: подпись «1 — как экспонента» была неправдой — без выбора формы cv 1 даёт логнормаль */}
+      {/* the caption "1 — like an exponential" was untrue — without a chosen shape cv 1 gives a lognormal */}
       <Field name="Форма разброса" unit={shapeUnit(st.shape, st.serviceCv, inputIsErlang(net))} code="shape">
         <ShapeSelect testId="shape-station" {...lockAttrs(netLocked)} value={st.shape} onChange={(shape) => updateStation(st.id, { shape })} />
       </Field>
-      {/* private reference case 09.11: подпись про пул стояла в колонке контрола и сжимала имя поля до «Исполнителей, 1… 16» по
-          буквам — теперь она на месте единицы, под именем */}
+      {/* the pool caption used to stand in the control column and squeezed the field name into a letter-by-letter
+          column — now it is in the unit's place, under the name */}
       <Field name={`Исполнителей, 1…${MAX_SERVERS}`} unit={serversUnit(st.staffedBy)} code="servers">
         <NumInput
           int
@@ -2006,7 +2003,7 @@ export function Inspector(): JSX.Element {
           onCommit={(why) => setQueueUntilShift(st.id, why)} />
       )}
 
-      {/* UX-аудит 07.11: «Исходящие рёбра (Σprob = 1)» — язык графа; код — в подсказке */}
+      {/* "outgoing edges (Σprob = 1)" is graph language; the code goes into the hint */}
       <div className="muted" style={{ fontSize: 'var(--t-note)', margin: '8px 0 2px' }} title="исходящие рёбра, Σprob = 1">Куда дальше — доли в сумме 1:</div>
       <table style={{ width: '100%', fontSize: 'var(--t-note)', borderCollapse: 'collapse' }}>
         <tbody>
@@ -2054,45 +2051,45 @@ export function Inspector(): JSX.Element {
   );
 }
 
-/** UX-аудит 07.11: цель связи — название шага (id в скобках), выход — «выход», а не «SINK». */
+/** The target of a link is the step name (id in brackets), the exit is shown as an exit, not as "SINK". */
 export function targetName(t: string, net: SandboxNet): string {
   if (t === SANDBOX_SINK) return 'выход';
-  // ревью-2: дороги и сборки тоже по имени
+  // roads and joins are also shown by name
   const lbl = [...net.stations, ...(net.transits ?? []), ...(net.joins ?? [])].find((s) => s.id === t)?.label?.trim();
   return lbl ? `${lbl} (${t})` : t;
 }
 
 /* ── таблица результатов: DES против аналитики ── */
 
-/** NaN → '—' (нет данных), ±Infinity → '∞'; логика в sandbox.fmtMetric (тестируема). */
+/** NaN → '—' (no data), ±Infinity → '∞'; the logic is in sandbox.fmtMetric (testable). */
 const fmt = fmtMetric;
 
 /**
- * Ф50-Б3 — итог по ЛЮДЯМ и РАМКА вместо отсутствующей формулы.
+ * Summary by PEOPLE and a FRAME instead of a missing formula.
  *
- * Два блока в одном: (1) кто сколько работал и на скольких направлениях —
- * величины, которые при общем пуле существуют, в отличие от ρ станции;
- * (2) рамка `poolFrame` — то, что аналитика имеет право сказать, когда точного
- * числа не существует. Пустое место здесь читалось бы как «всё хорошо».
+ * Two blocks in one: (1) who worked how much and on how many lines of work —
+ * quantities that exist with a shared pool, unlike a station's ρ;
+ * (2) the `poolFrame` — what analytics may say when no exact number exists.
+ * A blank here would read as "all is well".
  */
 /**
- * Ф50-Б6 — итог ПО КЛАССАМ и закон сохранения на ЗАМЕРЕ.
+ * Summary BY CLASS and the conservation law on a MEASUREMENT.
  *
- * Главное здесь — строка «перекладывание, а не ускорение»: Σ ρ_k·Wq_k из замера
- * против инварианта ρR/(1−ρ), посчитанного по остаточной работе. Если человек
- * переставит приоритеты, ожидания классов разъедутся, а эта сумма останется —
- * и это единственный способ показать, что мощности не прибавилось.
+ * The main thing is the line "shifting, not speeding up": Σ ρ_k·Wq_k from the
+ * measurement versus the invariant ρR/(1−ρ) computed from residual work. If
+ * priorities are rearranged, the class waits drift apart while this sum stays —
+ * the only way to show that capacity was not added.
  */
 function ClassResults(): JSX.Element | null {
   const result = useSandboxStore((s) => s.result);
   const net = useSandboxStore((s) => s.net);
   if (!result) return null;
   /**
-   * 🔴 Ф50-Б6 (MEDIUM второго ревью): брали ПЕРВУЮ станцию с классами и её не
-   * называли. На тандеме вторая станция с невязкой 205% просто не показывалась,
-   * а показанная 13.6% печаталась тем же текстом «правая часть не зависит от
-   * дисциплины» — то есть экран подтверждал теорию там, где её опровергали.
-   * Теперь блок на КАЖДУЮ станцию с классами, с именем и вердиктом.
+   * The FIRST station with classes used to be taken and not named. On a tandem
+   * the second station with a 205% residual was simply not shown, while the shown
+   * 13.6% was printed with the same text "the right-hand side does not depend on
+   * the discipline" — the screen confirmed the theory where it was being refuted.
+   * Now there is a block for EVERY station with classes, with a name and a verdict.
    */
   const withClasses = result.perStation.filter((p) => p.byClass !== undefined);
   if (withClasses.length === 0) return null;
@@ -2110,23 +2107,23 @@ function ClassResultsAt(
   const wqMeasured: Record<string, number> = {};
   for (const c of st.byClass!) wqMeasured[c.id] = c.Wq;
   const conservation = frame ? classConservationOfMeasured(net, wqMeasured, st.id) : null;
-  // Ф50-Б6: аналитика по классам может ОТКАЗАТЬСЯ (форк, правила, пул, многозадачность).
-  // Замер при этом остаётся — таблица рисуется, а колонка эталона честно пустая.
+  // per-class analytics may REFUSE (fork, rules, pool, multitasking).
+  // The measurement stays — the table is drawn, and the reference column is honestly empty.
   const cobham = frame?.cobham;
   /**
-   * 🔴 HIGH третьего ревью: `lossyUpstream` был флагом ВСЕЙ СЕТИ, а текст вердикта
-   * утверждал «выше по течению ЭТОЙ станции». На единственной станции, которая
-   * сама и есть вход, экран отправлял чинить несуществующий апстрим (замер в
-   * живом браузере: λ=0.9, терпение 2, одна станция — «расхождение 95.5%, λ этой
-   * станции завышена», хотя λ_S1 = λ источника в точности).
+   * `lossyUpstream` used to be a flag of the WHOLE NETWORK, while the verdict text
+   * claimed "upstream of THIS station". On a single station that is itself the
+   * entry the screen sent the user to fix a non-existent upstream (measured in a
+   * live browser: λ=0.9, patience 2, one station — "gap 95.5%, λ of this station is
+   * overstated", although λ_S1 = λ of the source exactly).
    *
-   * Теперь потери разведены: НА этой станции (портят замеренный Wq — он по
-   * дождавшимся) и ВЫШЕ по течению (портят λ эталона).
+   * Now losses are split: AT this station (they distort the measured Wq — it is over
+   * those who were served) and UPSTREAM (they distort λ of the reference).
    *
-   * ⚠ «Выше по течению» здесь — приближение: считается, что если потери в сети
-   * есть и станция не входная, то часть из них случилась до неё. Точный анализ
-   * достижимости не строится сознательно — он не изменил бы вывод, а ошибиться
-   * в сторону «назвать лишнюю причину» безопаснее, чем промолчать.
+   * ⚠ "Upstream" here is an approximation: if the network has losses and the
+   * station is not the entry, some of them are assumed to happen before it. An
+   * exact reachability analysis is deliberately not built — it would not change
+   * the conclusion, and erring towards "naming an extra cause" is safer than silence.
    */
   const atEntry = st.id === sourceRoute(net);
   const hasLosses = (net.source.patienceMean ?? 0) > 0
@@ -2145,13 +2142,13 @@ function ClassResultsAt(
     <div style={{ fontSize: 'var(--t-note)', marginTop: 6, padding: '6px 8px', background: 'var(--warn-wash)', border: '1px solid var(--warn-line)', borderRadius: 6 }}>
       <b className="t-warn">🎫 Классы на станции «{st.id}»: приоритет ПЕРЕКЛАДЫВАЕТ ожидание, а не создаёт мощность.</b>
       {/*
-        🔴 АУДИТ 4 (живой экран): КОЛОНКА «УШЛИ» БЫЛА ФИЗИЧЕСКИ ЗА КРАЕМ ОКНА.
-        Замер аудитора при окне 1920: таблица scrollWidth 447 в контейнере
-        clientWidth 344, overflow-x: visible — скролла нет, ячейка занимала
-        1932–2009, то есть целиком снаружи. И тут же ниже стояло предупреждение
-        «смотри колонку "ушли", иначе вывод будет обратным правде» — а смотреть
-        было не на что. Правило проекта: широкое содержимое скроллится ВНУТРИ
-        своего контейнера, страница по горизонтали не едет.
+        THE "LEFT" COLUMN WAS PHYSICALLY BEYOND THE WINDOW EDGE. Measured in a
+        1920 window: table scrollWidth 447 in a container of clientWidth 344,
+        overflow-x: visible — no scroll, the cell took 1932–2009, i.e. entirely
+        outside. And right below stood a warning to look at that column,
+        "otherwise the conclusion will be the opposite of the truth" — with
+        nothing to look at. Project rule: wide content scrolls INSIDE its
+        container, the page does not move horizontally.
       */}
       <div style={{ overflowX: 'auto', maxWidth: '100%' }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 4, minWidth: 460 }}>
@@ -2160,8 +2157,8 @@ function ClassResultsAt(
             <td>класс</td><td>приоритет</td><td>Wq замер</td><td>Wq≈Cobham</td>
             <td>p95 ожидания</td><td>обслужено</td>
             {/*
-              🔴 Ф50-Б6: колонка «ушли» — знаменатель к Wq. Без неё «низший класс
-              роняют» читается как «низший класс ждёт недолго».
+              The "left" column is the denominator of Wq. Without it "the lowest
+              class is dropped" reads as "the lowest class waits briefly".
             */}
             {st.byClass!.some((c) => c.abandonedCls !== undefined) && <td>ушли, не дождавшись</td>}
           </tr>
@@ -2173,17 +2170,17 @@ function ClassResultsAt(
                 <td>{c.priority}</td>
                 <td><b>{fmt(c.Wq, 2)}</b></td>
                 {/*
-                  🔴 Ф50-Б6 (LOW): голодание — не обрыв на σ=1. При σ=0.97 здесь
-                  печаталось «254.6» без единой оговорки, хотя два процентных
-                  пункта загрузки меняют это число в полтора раза.
+                  Starvation is not a cliff at σ=1. At σ=0.97 "254.6" used to be
+                  printed here without a single caveat, although two percentage
+                  points of utilisation change this number one and a half times.
                 */}
                 <td className={f?.starved === true || f?.nearStarved === true ? 't-warn' : 'muted'}>
                   {f === undefined ? '—' : f.starved ? 'ГОЛОДАЕТ' : fmt(f.Wq, 2)}
                   {/*
-                    🔴 Третье ревью: тут стояло «множитель 1/(1−σ) больше 20», а в
-                    ядре критерий был написан через 1/((1−σ_пред)(1−σ)) — два
-                    разных обоснования под одним порогом. Подпись теперь называет
-                    РОВНО тот критерий, по которому флаг и ставится.
+                    The text here said "the multiplier 1/(1−σ) is above 20", while
+                    the core wrote the criterion through 1/((1−σ_prev)(1−σ)) — two
+                    different justifications under one threshold. The caption now
+                    names EXACTLY the criterion by which the flag is set.
                   */}
                   {f?.nearStarved === true && (
                     <span title="добавь к загрузке два процентных пункта — и это ожидание вырастет минимум в полтора раза; такое число нельзя читать как оценку">
@@ -2195,10 +2192,10 @@ function ClassResultsAt(
                 <td className="muted">
                   {fmt(c.served, 0)}
                   {/*
-                    🔴 Третье ревью (MEDIUM): одна «голодная» репликация стирала
-                    остальные, и строка выходила самопротиворечивой — «обслужено
-                    11 · Wq — · p95 —». Теперь среднее считается по репликациям С
-                    ДАННЫМИ, а их число называется прямо здесь.
+                    One "starved" replication used to erase the others, and the
+                    row came out self-contradictory — "served 11 · Wq — · p95 —".
+                    Now the mean is computed over replications WITH DATA, and
+                    their number is stated right here.
                   */}
                   {c.replicationsWithData < c.replications && (
                     <span className="t-warn" title="в остальных репликациях класс не обслужился ни разу — ожидание усреднено только по тем, где данные есть">
@@ -2210,10 +2207,10 @@ function ClassResultsAt(
                   <td className={(c.abandonedCls ?? 0) > 0 ? 't-warn' : 'muted'}>
                     {fmt(c.abandonedCls ?? Number.NaN, 0)}
                     {/*
-                      🔴 Третье ревью (LOW): конъюнкт `c.served > 0` от деления на
-                      ноль не защищал (знаменатель уже > 0 по первому условию), зато
-                      гасил подпись «(100%)» ровно у класса, который уходит ЦЕЛИКОМ —
-                      то есть у самого пострадавшего.
+                      The `c.served > 0` conjunct did not protect from division by
+                      zero (the denominator is already > 0 by the first condition),
+                      but it suppressed the "(100%)" label exactly for the class that
+                      leaves ENTIRELY — i.e. for the most affected one.
                     */}
                     {(c.abandonedCls ?? 0) > 0 && (
                       <span className="muted">
@@ -2252,9 +2249,9 @@ function ClassResultsAt(
         </div>
       )}
       {/*
-        🔴 АУДИТ 4: этот текст печатался ДВАЖДЫ подряд — и как причина отказа
-        закона сохранения, и здесь. Один и тот же абзац два раза читается как
-        сбой инструмента, а не как объяснение.
+        This text used to be printed TWICE in a row — both as the reason for the
+        refusal of the conservation law and here. The same paragraph twice reads
+        as a tool failure, not as an explanation.
       */}
       {frame?.unavailable !== undefined && conservation?.reason !== frame.unavailable && (
         <div className="muted" style={{ marginTop: 4 }}>
@@ -2262,17 +2259,17 @@ function ClassResultsAt(
         </div>
       )}
       {/*
-        🔴 ТРЕТЬЕ РЕВЬЮ (MEDIUM): голодание, ИЗМЕРЕННОЕ движком, объявлялось
-        только устами аналитики. Плашка висела на `cobham.starved`, и на сети,
-        где эталона нет (форк, пул, смены, servers>1), класс с `served = 0`
-        проходил МОЛЧА — тот же факт назывался или замалчивался в зависимости от
-        того, есть ли формула. Факт замера не должен зависеть от формулы.
+        Starvation MEASURED by the engine used to be announced only through the
+        analytics. The banner hung on `cobham.starved`, and on a network without
+        a reference (fork, pool, shifts, servers>1) a class with `served = 0`
+        passed SILENTLY — the same fact was named or hushed depending on whether
+        a formula exists. A measured fact must not depend on a formula.
       */}
       {/*
-        🔴 Ф54-cls (MEDIUM ревью): ноль обслуженных объяснялся ОДНОЙ причиной —
-        «до них не доходит мощность», — и отправлял чинить приборы там, где
-        человек сам закрыл ребро по типу заявки. Причина теперь считается
-        (`zeroServedReason`), а не предполагается.
+        Zero served used to be explained by ONE reason — "capacity does not reach
+        them" — and sent people to fix servers where they had themselves closed
+        an edge by request type. The reason is now computed
+        (`zeroServedReason`), not assumed.
       */}
       {st.byClass!.some((c) => c.served === 0) && (() => {
         const zero = st.byClass!.filter((c) => c.served === 0);
@@ -2309,7 +2306,7 @@ function ClassResultsAt(
   );
 }
 
-/** В8: согласование после шага — доля заявок, кто согласует, сколько длится. */
+/** Approval after a step — share of requests, who approves, how long it takes. */
 function ApprovalEditor({ st, locked = false }: { st: SandboxStation; locked?: boolean }): JSX.Element {
   const net = useSandboxStore((s) => s.net);
   const updateStation = useSandboxStore((s) => s.updateStation);
@@ -2321,7 +2318,7 @@ export function ApprovalEditorView({ st, people, onChange, locked = false }: {
   st: SandboxStation;
   people: ReadonlyArray<{ id: string; label: string }>;
   onChange: (a: SandboxStation['approval']) => void;
-  /** Б-452: СТОП-фаза — `updateStation` правку отвергает, поля выключены */
+  /** STOP phase — `updateStation` rejects the edit, the fields are disabled */
   locked?: boolean;
 }): JSX.Element {
   const a = st.approval;
@@ -2353,7 +2350,7 @@ export function ApprovalEditorView({ st, people, onChange, locked = false }: {
   );
 }
 
-/** Е5: отчёт на одну страницу — без имён по умолчанию; печать в PDF браузером, Markdown — файлом. */
+/** One-page report — anonymised by default; printed to PDF by the browser, Markdown — as a file. */
 function OnePagerPanel(): JSX.Element {
   const net = useSandboxStore((s) => s.net);
   const result = useSandboxStore((s) => s.result);
@@ -2365,23 +2362,23 @@ function OnePagerPanel(): JSX.Element {
   const horizon = useSandboxStore((s) => s.horizon);
   const [anonymize, setAnonymize] = useState(true);
   const [busy, setBusy] = useState(false);
-  // Б-395 (волна 2): «Что изменить — рычаги модели» — по кнопке; перебор и карточка — те же, что у вкладки «Решение»
-  // (`buildLeverCard`, один стор), раздел — общей сборкой с `ops report --levers` (`reportLeversSection`)
+  // "what to change — model levers" — on a button; the search and the card are the same as in the decision tab
+  // (`buildLeverCard`, one store), the section is built by the code shared with `ops report --levers` (`reportLeversSection`)
   const leverCardSt = useSandboxStore((s) => s.leverCard);
   const leverBusy = useSandboxStore((s) => s.decisionRunning);
   const buildLeverCard = useSandboxStore((s) => s.buildLeverCard);
-  // Б-303: посчитанное по кнопке — в сторе с привязкой к модели и прогону, переживает перезагрузку
+  // what was computed on a button is stored with a binding to the model and the run, and survives a reload
   const live = useReportStore((s) => s.live);
   const saved = useReportStore((s) => s.saved);
   useEffect(ensureReportSaved, []);
   const run = { seed, warmup, horizon, replications };
   const got = reportCalcFor({ live, saved }, net, run, result);
   const input0 = onePagerFromRun({
-    // ревью 87ba3fb №3: повторов — фактически посчитанных (добор), а не из поля
+    // replications — those actually computed (top-up), not the field value
     net, result, economics, decision, run: { seed, replications: result?.replications ?? replications, warmup, horizon },
     title: 'Отчёт по процессу', date: new Date().toLocaleDateString('ru-RU'), anonymize,
   });
-  // Б-20/Б-44/Б-205: те же разделы, что в `ops report` (общий модуль report-sections), — по кнопке: торнадо тяжёлое
+  // the same sections as in `ops report` (the shared report-sections module) — on a button: the tornado is heavy
   const usable = got.state === 'fresh' || got.state === 'saved';
   const leverErr = useSandboxStore((s) => s.leverCardError);
   const levers = reportLeversState(net, { seed, replications, warmup, horizon }, leverCardSt, leverBusy, leverErr);
@@ -2393,7 +2390,7 @@ function OnePagerPanel(): JSX.Element {
     try {
       const x = computeReportExtras(net, result, run);
       useReportStore.getState().put(net, reportKey(net, run, result.replications), x);
-      // Б-282: отделы и мотивация из Отчёта — те же, что во вкладке «Отделы» (и бейджи на холсте)
+      // departments and motivation from the report — the same as in the departments tab (and the canvas badges)
       useOrgStore.getState().put(net, orgKey(net, run, result.replications), x.dm);
     } finally {
       setBusy(false);
@@ -2415,10 +2412,10 @@ function OnePagerPanel(): JSX.Element {
   );
 }
 
-/** Б-20/Б-44/Б-205: посчитанное по кнопке; к какой модели и прогону относится — ключ в `report-store` (Б-303). */
+/** Computed on a button; which model and run it belongs to — the key in `report-store`. */
 export type { ReportExtras } from '../report-store.js';
 
-/** Те же расчёты, что `ops report`: торнадо по вилкам + разброс входа (R — поле повторов, как у CLI), отделы и мотивация. */
+/** The same calculations as `ops report`: tornado over ranges + input spread (R — the replications field, as in the CLI), departments and motivation. */
 export function computeReportExtras(net: SandboxNet, result: { replications: number }, w: { seed: number; warmup: number; horizon: number; replications: number }): ReportExtras {
   const { rep, robustness } = modelRobustnessOf(net, w, w.replications);
   return {
@@ -2429,23 +2426,23 @@ export function computeReportExtras(net: SandboxNet, result: { replications: num
   };
 }
 
-/** Б-395: состояние раздела рычагов в панели «Отчёт» — что показать и можно ли перебрать. */
+/** State of the levers section in the report panel — what to show and whether a search is possible. */
 export type ReportLeversState = 'no-levers' | 'none' | 'busy' | 'fresh' | 'stale' | 'refused';
 
 /**
- * Б-395: раздел рычагов панели — только из карточки ТОЙ ЖЕ модели и ТОГО ЖЕ прогона (сид, повторы, окно; как вкладка
- * «Решение», Б-399); иначе — «устарело», раздела нет. Карточка общая с вкладкой «Решение» (один стор).
+ * The panel's levers section — only from a card of THE SAME model and THE SAME run (seed, replications, window; as the
+ * decision tab); otherwise — stale, no section. The card is shared with the decision tab (one store).
  */
 export function reportLeversState(
   net: SandboxNet, run: LeverRun, lc: { net: SandboxNet; run: LeverRun; card: LeverCard } | null, busy: boolean,
-  /** Б-451: отказ перебора из стора (`leverCardError`) — раздел «Нет данных: перебор рычагов отказан: …» (слова — `reportLeversSection`) */
+  /** search refusal from the store (`leverCardError`) — a "no data: lever search refused: …" section (wording — `reportLeversSection`) */
   err: { net: SandboxNet; run: LeverRun; error: string } | null = null,
 ): { state: ReportLeversState; section: OnePagerSection | null } {
   if ((net.levers ?? []).length === 0) return { state: 'no-levers', section: null };
   if (busy) return { state: 'busy', section: null };
   if (lc === null) {
     if (err === null) return { state: 'none', section: null };
-    // отказ — про ту же модель и прогон, иначе он про другое: «устарело», как у карточки
+    // the refusal is about the same model and run, otherwise it is about something else: stale, like the card
     if (err.net !== net || !sameLeverRun(err.run, run)) return { state: 'stale', section: null };
     const r = reportLeversSection(net, { error: err.error });
     return { state: 'refused', section: { title: r.title, lines: r.lines } };
@@ -2456,13 +2453,13 @@ export function reportLeversState(
 }
 
 /**
- * Вход панели: устойчивость (если посчитана), отделы и мотивация (если посчитаны), рычаги модели (если перебраны —
- * Б-395, перед «Откуда числа», как у `ops report --levers`) и «Откуда числа» (всегда — дёшево).
+ * Panel input: robustness (if computed), departments and motivation (if computed), model levers (if searched —
+ * before "where the numbers come from", as in `ops report --levers`) and "where the numbers come from" (always — cheap).
  */
 export function reportPanelInput(input0: OnePagerInput, net: SandboxNet, x: ReportExtras | null, levers: OnePagerSection | null = null): OnePagerInput {
   const who = reportWho(net, input0);
   const ds = x?.dm == null ? null : departmentSections(net, x.dm.dep, x.dm.mot, who);
-  // ревью слияния W1 24.11 (MEDIUM): «без имён» — тот же путь, что `ops report` (`netAnonymizer`): и подписи, и id людей
+  // anonymised mode — the same path as `ops report` (`netAnonymizer`): both labels and people ids
   const D = input0.anonymize ? netAnonymizer(net) : <T,>(v: T): T => v;
   return {
     ...input0,
@@ -2470,7 +2467,7 @@ export function reportPanelInput(input0: OnePagerInput, net: SandboxNet, x: Repo
     extra: D([
       ...(x?.robustnessRefusal != null ? [{ title: 'На чём держится вывод', lines: [`Не посчитано: ${x.robustnessRefusal}`] }] : []),
       ...(ds !== null ? [ds.dep, ...(ds.mot !== null ? [ds.mot] : [])] : []),
-      // Б-395: подписи рычагов с именами людей — тем же «без имён», что остальные разделы
+      // lever labels with people names — through the same anonymisation as the other sections
       ...(levers !== null ? [levers] : []),
       labelsSection(reportLabelsFor(net, input0)),
     ]),
@@ -2484,12 +2481,12 @@ export function OnePagerView({ input, onToggle, onPrint, onMarkdown, extrasState
   onToggle: (anonymize: boolean) => void;
   onPrint: () => void;
   onMarkdown: () => void;
-  /** Б-20/Б-44/Б-205: разделы «держится / измерить», «Отделы», «Мотивация ролей» — посчитаны ли для текущей модели */
+  /** the "holds / measure", departments and role motivation sections — whether they are computed for the current model */
   extrasState?: 'no-run' | 'none' | 'busy' | 'fresh' | 'saved' | 'stale';
   onCompute?: () => void;
-  /** Б-301: на каком входе посчитано «держится» (та же формула, что подпись во вкладке «Чувствительность») */
+  /** which input "holds" was computed on (the same wording as the label in the sensitivity tab) */
   robustBasis?: string;
-  /** Б-395: «Что изменить — рычаги модели» по кнопке (перебор — тот же, что во вкладке «Решение») */
+  /** "what to change — model levers" on a button (the search is the same as in the decision tab) */
   levers?: { state: ReportLeversState; onBuild: () => void };
 }): JSX.Element {
   const A = input.anonymize ? anonymizer(input.people, input.steps) : (t: string): string => t;
@@ -2543,7 +2540,7 @@ export function OnePagerView({ input, onToggle, onPrint, onMarkdown, extrasState
               : levers.state === 'busy' ? 'идёт перебор (или артефакт решения) — дождитесь конца'
                 : levers.state === 'stale' ? '⚠ модель или прогон изменились после перебора — раздел «Что изменить» устарел, переберите заново'
                   : levers.state === 'fresh' ? 'раздел «Что изменить» ниже — перебран для этой модели и прогона'
-                    // Б-451: причина отказа — в разделе ниже (те же слова, что у `ops report --levers`)
+                    // the refusal reason is in the section below (the same words as in `ops report --levers`)
                     : levers.state === 'refused' ? '⛔ перебор отказан — причина в разделе «Что изменить» ниже; поправьте рычаги и переберите'
                     : 'перебор каждого набора рычагов (несколько прогонов на набор) — по кнопке'}
           </span>
@@ -2569,7 +2566,7 @@ export function OnePagerView({ input, onToggle, onPrint, onMarkdown, extrasState
   );
 }
 
-/** В7: планёрка после шага — доля заявок, ритм (как часто, когда первая), через сколько решение. */
+/** Meeting after a step — share of requests, rhythm (how often, when the first one is), time to a decision. */
 function MeetingEditor({ st, locked = false }: { st: SandboxStation; locked?: boolean }): JSX.Element {
   const updateStation = useSandboxStore((s) => s.updateStation);
   return <MeetingEditorView st={st} onChange={(meeting) => updateStation(st.id, { meeting })} locked={locked} />;
@@ -2578,7 +2575,7 @@ function MeetingEditor({ st, locked = false }: { st: SandboxStation; locked?: bo
 export function MeetingEditorView({ st, onChange, locked = false }: {
   st: SandboxStation;
   onChange: (m: SandboxStation['meeting']) => void;
-  /** Б-452: СТОП-фаза — `updateStation` правку отвергает, поля выключены */
+  /** STOP phase — `updateStation` rejects the edit, the fields are disabled */
   locked?: boolean;
 }): JSX.Element {
   const m = st.meeting;
@@ -2608,7 +2605,7 @@ export function MeetingEditorView({ st, onChange, locked = false }: {
   );
 }
 
-/** В7: итоги планёрок — сколько ждут решения, сколько решений на планёрке, доля пути. */
+/** Meeting summary — how many wait for a decision, decisions per meeting, share of the lead time. */
 function MeetingResults(): JSX.Element | null {
   const result = useSandboxStore((s) => s.result);
   if (result === null) return null;
@@ -2645,7 +2642,7 @@ export function MeetingResultsView({ rows }: { rows: ReadonlyArray<MeetingSummar
   );
 }
 
-/** В8: итоги согласований — сколько заявка теряет, какая доля пути, загрузка согласующего. */
+/** Approval summary — how much a request loses, what share of the lead time, the approver's utilisation. */
 function ApprovalResults(): JSX.Element | null {
   const result = useSandboxStore((s) => s.result);
   if (result === null) return null;
@@ -2719,9 +2716,9 @@ function PoolResults(): JSX.Element | null {
             return (
               <tr key={p.id}>
                 <td>{cfg?.label && cfg.label !== '' ? `${cfg.label} (${p.id})` : p.id}</td>
-                {/* Ревью-Б3 (LOW): rhoColor(NaN) отдаёт ЗЕЛЁНЫЙ — все сравнения
-                    с NaN ложны. Человек, ни разу не вышедший в смену, получает
-                    NaN, и прочерк красился «всё хорошо». Цвет гасим. */}
+                {/* rhoColor(NaN) returns GREEN — all comparisons with NaN are false.
+                    A person who never came on shift gets NaN, and the dash was
+                    painted "all good". The colour is turned off. */}
                 <td style={Number.isFinite(p.utilization) ? { color: rhoColor(p.utilization) } : undefined}>
                   {fmt(p.utilization)}
                 </td>
@@ -2776,7 +2773,7 @@ function PoolResults(): JSX.Element | null {
   );
 }
 
-/* ───── Ф50-Б7: переработка ≠ перегрузка + точные эталоны (Erlang A / PSA) ───── */
+/* ───── overtime ≠ overload + exact references (Erlang A / PSA) ───── */
 
 const TONE_COLOR: Record<string, string | undefined> = {
   crit: 'var(--crit-text)',
@@ -2786,7 +2783,7 @@ const TONE_COLOR: Record<string, string | undefined> = {
   none: undefined,
 };
 
-/** Ячейка ρ: слово и тон берутся из `rhoVerdict` — законная переработка ≠ авария. */
+/** ρ cell: the word and the tone come from `rhoVerdict` — legitimate overtime ≠ a failure. */
 function RhoCell({ s }: { s: SandboxStationResult }): JSX.Element {
   const v = rhoVerdict(s.rho, {
     scheduled: s.serversMean !== undefined,
@@ -2799,17 +2796,17 @@ function RhoCell({ s }: { s: SandboxStationResult }): JSX.Element {
   );
 }
 
-/** Карточки точных эталонов: либо числа, либо отказ С ПРИЧИНОЙ (никогда пусто-молча). */
+/** Cards of exact references: either numbers or a refusal WITH A REASON (never silently empty). */
 function ReferenceCards(): JSX.Element | null {
   const net = useSandboxStore((s) => s.net);
-  // erlangA суммирует до 100 000 состояний — считать это на каждый ререндер незачем
+  // erlangA sums up to 100 000 states — no need to compute that on every re-render
   const cards = useMemo(() => analyticReferences(net), [net]);
   if (cards.length === 0) return null;
   return (
     <>
       {cards.map((c) => (
         <div key={c.id} style={{ fontSize: 'var(--t-note)', marginTop: 6, padding: '6px 8px', background: 'var(--warn-wash)', border: '1px solid var(--warn-line)', borderRadius: 6 }}>
-          {/* «точное» и «приближение» — РАЗНЫЕ слова: их даёт чистая функция */}
+          {/* "exact" and "approximation" are DIFFERENT words: a pure function supplies them */}
           <b className="t-warn">{c.title} — {c.headline}</b>
           {c.applicable && (
             <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 4 }}>
@@ -2832,16 +2829,16 @@ function ReferenceCards(): JSX.Element | null {
 }
 
 /**
- * 🔴 РЕВЬЮ-3: ТАБЛИЦА ИТОГОВ ВЫНЕСЕНА, ЧТОБЫ ЕЁ МОЖНО БЫЛО ЗАПЕРЕТЬ.
+ * THE RESULTS TABLE IS EXTRACTED SO THAT IT CAN BE LOCKED by a test.
  *
- * Ревьюер прогнал восемь мутаций по видимой разметке последних кругов — ВСЕ
- * ВОСЕМЬ выжили: `throw` в теле `ResultsTable`, «колонка обслужено пуста»,
- * «пометка ⚠ мало не рисуется никогда», «признак scarce не печатается». Три
- * круга чинили дефекты, которые по формулировке ЭКРАННЫЕ, а замок каждый раз
- * ставился на слой под экраном.
+ * Eight mutations of the visible markup ALL survived: a `throw` in the body of
+ * `ResultsTable`, "the served column is empty", "the low-count ⚠ mark is never
+ * drawn", "the scarce flag is not printed". Defects that were ON-SCREEN by
+ * wording kept being fixed while the lock was each time put on the layer below
+ * the screen.
  *
- * Разметка теперь в чистой `ResultsView`, которой всё передают параметром —
- * тот же приём, что у `BalanceView`, `WarmupDiagnosisView`, `ExportButtons`.
+ * The markup is now in the pure `ResultsView`, which receives everything as
+ * parameters — the same technique as `BalanceView`, `WarmupDiagnosisView`, `ExportButtons`.
  */
 export function ResultsView({ result, origin }: {
   result: SandboxRunResult;
@@ -2854,10 +2851,10 @@ export function ResultsView({ result, origin }: {
       <table style={{ width: '100%', fontSize: 'var(--t-note)', borderCollapse: 'collapse' }}>
         <thead>
           <tr className="muted">
-            {/* Колонки СВЕРКИ с аналитикой (ρ ан., Wq≈King) — слой подсказок:
-                это приближение для проверки, а не измеренная величина. В колонке
-                392px восемь колонок не помещались, и «blocked» уезжал за край
-                (замер CDP 17.09). Выключил подсказки — остались замеры DES. */}
+            {/* The columns for CHECKING against analytics (analytic ρ, Wq≈King) are a hint
+                layer: an approximation for checking, not a measured quantity. In a
+                392px column eight columns did not fit, and "blocked" went beyond
+                the edge. With hints off the DES measurements remain. */}
             <td>узел</td><td>ρ DES</td><td className="hint">ρ ан.</td><td>Wq DES</td><td className="hint">Wq≈King</td><td>Lq</td><td>blocked</td><td>обслужено</td>
             {result.perStation.some((p) => p.abandoned !== undefined) && <td>ушли</td>}
             {result.perStation.some((p) => p.serversMean !== undefined) && <td>в смене</td>}
@@ -2868,11 +2865,11 @@ export function ResultsView({ result, origin }: {
           {result.perStation.map((s) => (
             <tr key={s.id}>
               <td>{s.id}</td>
-              {/* Ф50-Б3: у станции с общими людьми доли занятых приборов НЕ
-                  СУЩЕСТВУЕТ — знаменатель принадлежит нескольким узлам сразу.
-                  Ф50-Б7: а при сменах ρ>1 ЗАКОННА (переработка) и не имеет права
-                  краситься тем же алармом, что настоящее насыщение. Слово, тон и
-                  подсказка — из чистой функции `rhoVerdict`. */}
+              {/* For a station with shared people the share of busy servers DOES NOT
+                  EXIST — the denominator belongs to several nodes at once.
+                  And with shifts ρ>1 is LEGITIMATE (overtime) and must not be
+                  painted with the same alarm as real saturation. The word, tone
+                  and hint come from the pure function `rhoVerdict`. */}
               <RhoCell s={s} />
               <td className="muted hint">{fmt(s.rhoAn)}</td>
               <td>{fmt(s.wq)}</td>
@@ -2883,19 +2880,19 @@ export function ResultsView({ result, origin }: {
               <td>{fmt(s.lq, 1)}</td>
               <td>{fmt(s.blockedShare)}</td>
               {/*
-                🔴 РЕВЬЮ-2: ЗНАМЕНАТЕЛЬ СТАНЦИИ НА ЭКРАНЕ. Wq и Lq считаются по
-                обслуженным этим узлом, и без их числа «Wq = 0» на редком
-                маршруте (17 заявок из 19 383) читается как «тут не ждут».
-                Глобальный признак «мерить не на чем» такую станцию не видит:
-                он смотрит на прогон целиком.
+                THE STATION DENOMINATOR IS ON SCREEN. Wq and Lq are computed over
+                those served by this node, and without their count "Wq = 0" on a
+                rare route (17 requests of 19 383) reads as "nobody waits here".
+                The global "nothing to measure on" flag does not see such a
+                station: it looks at the run as a whole.
               */}
               <td className={s.served < STATION_TAIL_MIN ? 't-warn' : 'muted'}>
                 {fmt(s.served, 0)}
                 {s.served < STATION_TAIL_MIN && ' ⚠ мало'}
               </td>
-              {/* Ф50: знаменатель Wq и фактическая мощность стоят В ТОЙ ЖЕ строке,
-                  а не в подвале: Wq считается по ДОЖДАВШИМСЯ, и без соседней
-                  колонки «ушли» узел с отвалом выглядит быстрым */}
+              {/* the Wq denominator and the actual capacity stand IN THE SAME row, not in
+                  a footer: Wq is computed over THOSE WHO GOT SERVED, and without
+                  the neighbouring "left" column a node with reneging looks fast */}
               {result.perStation.some((p) => p.abandoned !== undefined) && (
                 <td className={s.abandoned ? 't-warn' : 'muted'}>{s.abandoned === undefined ? '—' : fmt(s.abandoned, 1)}</td>
               )}
@@ -2910,10 +2907,10 @@ export function ResultsView({ result, origin }: {
         </tbody>
       </table>
       {/**
-        * 🔴 Ревью-Б3 (MEDIUM): три поля оверлея, которыми он объявляет свою
-        * несостоятельность, не отрисовывались НИГДЕ — в таблице оставался голый
-        * прочерк без причины. Механизм «аналитика молчит вслух» существовал в
-        * коде и молчал на экране, то есть ровно наоборот замыслу.
+        * The three overlay fields by which it declares its own invalidity were
+        * rendered NOWHERE — a bare dash without a reason stayed in the table.
+        * The "analytics stays silent out loud" mechanism existed in code and
+        * was silent on screen, i.e. the exact opposite of the intent.
         */}
       {result.overlay.unavailable !== undefined && (
         <div style={{ fontSize: 'var(--t-note)', marginTop: 6, padding: '6px 8px', background: 'var(--warn-wash)', border: '1px solid var(--warn-line)', borderRadius: 6 }}>
@@ -2922,10 +2919,10 @@ export function ResultsView({ result, origin }: {
         </div>
       )}
       {/*
-        🔴 Ф50-Б6 (HIGH второго ревью): текст плашки жил здесь, в JSX, и поле
-        `aggregatesClasses` не читалось НИГДЕ — про классы она молчала. Текст
-        вынесен в `overlayCaveats`, чтобы замок стоял на ВИДИМОЙ строке, а не на
-        факте, что флаг выставился.
+        The banner text used to live here, in JSX, and the `aggregatesClasses`
+        field was read NOWHERE — it said nothing about classes. The text is moved
+        to `overlayCaveats` so that the lock stands on a VISIBLE line, not on
+        the fact that the flag was set.
       */}
       {overlayCaveats(result.overlay).length > 0 && (
         <div style={{ fontSize: 'var(--t-note)', marginTop: 6, padding: '6px 8px', background: 'var(--warn-wash)', border: '1px solid var(--warn-line)', borderRadius: 6 }}>
@@ -2936,24 +2933,24 @@ export function ResultsView({ result, origin }: {
         </div>
       )}
       <div className="muted" style={{ fontSize: 'var(--t-note)', marginTop: 6 }}>
-        {/* аудит-4: НИКАКИХ ✅/❌ — mean(p95, R=5) не критерий сдачи (реальная
-            сдача: passRate≥0.9 на профиле HIDDEN с λ-джиттером + бюджет); только нейтральные числа */}
+        {/* NO pass/fail icons — mean(p95, R=5) is not the submission criterion (a real
+            submission: passRate≥0.9 on the HIDDEN profile with a λ jitter + budget); only neutral numbers */}
         {/*
-          🔴 РЕВЬЮ: ДВА РАЗНЫХ p95 ПОД ОДНИМ ИМЕНЕМ НА ОДНОМ ЭКРАНЕ.
-          Здесь печаталось просто «p95», и это было СРЕДНЕЕ ПО РЕПЛИКАЦИЯМ, а
-          прямо ниже `DistributionPanel` печатала тоже «p95» — но КВАНТИЛЬ
-          ОБЪЕДИНЁННОЙ ВЫБОРКИ. Замер (бимодальная сцена, seed 42): 7.7701
-          против 7.4493 — расхождение 4.31 %, и ранжирование сцен
-          ПРОТИВОПОЛОЖНОЕ (по среднему реплик хуже бимодальная, по пулу —
-          близнец). Заголовочное число опровергало парадокс, который панель под
-          ним доказывает. Теперь у каждого своё ИМЯ и подпись, чем они
-          отличаются; см. `SANDBOX_P95_NOTE`.
+          TWO DIFFERENT p95 UNDER ONE NAME ON ONE SCREEN.
+          Just "p95" used to be printed here, and it was the MEAN OVER
+          REPLICATIONS, while right below `DistributionPanel` also printed "p95" —
+          but the QUANTILE OF THE POOLED SAMPLE. Measured (bimodal scene, seed
+          42): 7.7701 versus 7.4493 — a 4.31 % gap, and the ranking of scenes is
+          the OPPOSITE (by the replication mean the bimodal one is worse, by the
+          pool — the twin). The headline number refuted the paradox that the
+          panel below it proves. Now each has its own NAME and a caption on how
+          they differ; see `SANDBOX_P95_NOTE`.
         */}
         {/*
-          🔴 РЕВЬЮ-2: «мерить не на чем» жило в статус-строке и стиралось первым
-          же кликом по соседней кнопке. Признак едет с РЕЗУЛЬТАТОМ и печатается
-          НАД числами: иначе метрики читаются как посчитанные по нормальной
-          выборке. Знаменатель назван — по нему и принято решение.
+          "Nothing to measure on" used to live in the status line and was erased
+          by the first click on a neighbouring button. The flag travels with the
+          RESULT and is printed ABOVE the numbers: otherwise the metrics read as
+          computed on a normal sample. The denominator is named — the decision is made by it.
         */}
         {result.scarce !== null && (
           <div
@@ -2969,8 +2966,8 @@ export function ResultsView({ result, origin }: {
               <> Мерить не на чем: и средние по репликам, и объединённая выборка —
                 {' '}одна горстка. Увеличь окно наблюдения или интенсивность.</>
             ) : (
-              // 🔴 знаменатели РАЗНЫЕ: у средних по репликам — реплики, у формы —
-              //   объединённая выборка; один приговор всему экрану был бы ложью
+              // the denominators DIFFER: means over replications use replications, the shape uses
+              //   the pooled sample; one verdict for the whole screen would be a lie
               <> Это про средние ПО РЕПЛИКАМ (p95 ср. по репликациям, TH) — они шумны.
                 {' '}Форма и доли за SLO считаются по ОБЪЕДИНЁННОЙ выборке,
                 {' '}а в ней {result.scarce.observed} наблюдений.</>
@@ -2988,13 +2985,13 @@ export function ResultsView({ result, origin }: {
         {' '}· TH={fmt(result.throughput, 3)} · dropped/реп={fmt(result.dropped, 1)}
         {result.overlay.approx && <span> · оверлей ≈ (петли)</span>}
         {/*
-          🔴 УПЛОТНЕНИЕ (замер живьём 2026-08-11): эта подпись — 390 символов и
-          176 px, самый крупный кусок прозы во всей правой колонке, и он стоял
-          РОВНО между числами прогона и всем остальным. Правило проекта: прятать
-          можно объяснение, но не факт. Поэтому НА ВИДУ остаётся то, что решает —
-          «два p95 разные, вердикт SLO по объединённой выборке», — а под ⓘ уходит
-          разбор, ЧЕМ они отличаются и насколько расходятся. Оба числа со своими
-          ИМЕНАМИ печатаются строкой выше и не сворачиваются ничем.
+          COMPACTION (measured live): this caption was 390 characters and 176 px,
+          the largest piece of prose in the whole right column, and it stood
+          RIGHT between the run numbers and everything else. Project rule: an
+          explanation may be hidden, a fact may not. So what decides stays IN
+          VIEW — "the two p95 differ, the SLO verdict is by the pooled sample" —
+          and the breakdown of HOW they differ and by how much goes under ⓘ.
+          Both numbers with their NAMES are printed a line above and are never collapsed.
         */}
         <div data-testid="sandbox-p95-note" style={{ marginTop: 2 }}>
           Два p95 — РАЗНЫЕ величины; вердикт SLO и доля за порогом считаются по ОБЪЕДИНЁННОЙ выборке.
@@ -3016,11 +3013,11 @@ export function ResultsView({ result, origin }: {
         </div>
       )}
       {/*
-        🔴 Ф53: ДОРОГА — ОТДЕЛЬНЫМ БЛОКОМ, А НЕ СТРОКОЙ В ТАБЛИЦЕ ОЧЕРЕДЕЙ.
-        У неё нет ни ρ, ни Lq, ни Wq: приборов бесконечно, ждать нечего. Строка
-        в общей таблице заставила бы печатать в этих колонках нули — а ноль
-        читается как «свободно», хотя величины просто не существует. Это тот же
-        дефект, что «загрузка при общем пуле», только заранее.
+        THE ROAD IS A SEPARATE BLOCK, NOT A ROW IN THE QUEUE TABLE.
+        It has no ρ, Lq or Wq: servers are infinite, there is nothing to wait
+        for. A row in the shared table would force zeros into those columns —
+        and a zero reads as "free", though the quantity simply does not exist.
+        The same defect as "utilisation with a shared pool", caught in advance.
       */}
       {result.perTransit.length > 0 && (
         <div style={{ fontSize: 'var(--t-note)', marginTop: 6, padding: '6px 8px', background: 'var(--surface-sunken)', border: '1px solid var(--line)', borderRadius: 6 }}>
@@ -3040,7 +3037,7 @@ export function ResultsView({ result, origin }: {
                   <td className="muted">{fmt(t.entered, 0)}</td>
                   <td className="muted">{fmt(t.exited, 0)}</td>
                   <td className={t.blockedMean > 0.05 ? 't-warn' : 'muted'}>{fmt(t.blockedMean, 2)}</td>
-                  {/* Фаза 8 (ревью): «время в пути» у партии включает ожидание рейса — его видно здесь */}
+                  {/* a batch's "travel time" includes waiting for the trip — it is visible here */}
                   <td className="muted">{t.heldMean !== undefined ? `${fmt(t.heldMean, 2)} (рейсов ${fmt(t.batches ?? NaN, 0)}, по ${fmt(t.meanBatch ?? NaN, 1)})` : '—'}</td>
                   <td className={(t.refusedIn ?? 0) > 0 ? 't-warn' : 'muted'}>{t.refusedIn !== undefined ? fmt(t.refusedIn, 0) : '—'}</td>
                 </tr>
@@ -3085,15 +3082,15 @@ export function ResultsView({ result, origin }: {
                   <td>{r.id}</td>
                   <td>{fmt(r.fired, 0)}</td>
                   <td>{fmt(r.activeShare)}</td>
-                  {/* В4: «—» — у правила нет задержки / это не «+люди», а не ноль */}
+                  {/* "—" means the rule has no delay / it is not "+people" — not a zero */}
                   <td>{r.cancelled !== undefined ? fmt(r.cancelled, 0) : '—'}</td>
                   <td>{r.addedTime !== undefined ? fmt(r.addedTime, 0) : '—'}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {/* Ф50-Б5 (ревью): удержание — по ИСТОЧНИКУ, очередь общая для правил;
-              и знаменатель «сколько спроса вообще пришло» назван явно */}
+          {/* retention is by SOURCE, the queue is shared by the rules;
+              and the denominator "how much demand arrived at all" is named explicitly */}
           <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 4 }}>
             <tbody>
               <tr className="muted">
@@ -3164,7 +3161,7 @@ export function ResultsView({ result, origin }: {
   );
 }
 
-/** Обёртка со стором: сама разметка живёт в чистой `ResultsView` (см. выше). */
+/** Store wrapper: the markup itself lives in the pure `ResultsView` (see above). */
 export function ResultsTable(): JSX.Element | null {
   const result = useSandboxStore((s) => s.result);
   const origin = useSandboxStore((s) => s.origin);
@@ -3172,38 +3169,37 @@ export function ResultsTable(): JSX.Element | null {
   return <ResultsView result={result} origin={origin ?? null} />;
 }
 
-/* ── полоса итогов прогона у кнопки ──────────────────────────────────────── */
+/* ── run summary strip next to the button ─────────────────────────────────── */
 
 /**
- * 🔴 ИТОГИ ПРОГОНА НЕ ВЛЕЗАЛИ НА ПЕРВЫЙ ЭКРАН.
+ * THE RUN SUMMARY DID NOT FIT ON THE FIRST SCREEN.
  *
- * ЗАМЕР ЖИВЬЁМ (CDP, окно 1536×914, дефолтная сеть, после «▶ Прогон»):
- * правая колонка — скроллер высотой 693 px, панель «Результат» начинается на
- * 744 px от его верха и заканчивается на 1026 px. То есть до первого числа
- * прогона надо прокрутить 744 px, а до полного показа итогов — 334 px сверх
- * сгиба. Проза из панели уже вынесена под ⓘ прошлым кругом (6413 → 6193 px),
- * резать больше нечего.
+ * MEASURED LIVE (window 1536×914, default network, after a run): the right column
+ * is a scroller 693 px high, the results panel starts 744 px from its top and
+ * ends at 1026 px. So the first run number is 744 px of scrolling away, and the
+ * full summary — 334 px beyond the fold. The prose of the panel had already
+ * been moved under ⓘ (6413 → 6193 px); nothing more to cut.
  *
- * Решение владельца: НЕ перестраивать компоновку и не прятать панели, а вынести
- * КЛЮЧЕВЫЕ числа туда, где человек уже смотрит, — в строку у кнопки прогона.
+ * The decision: do NOT rebuild the layout or hide panels, but put the KEY numbers
+ * where the person already looks — in the line next to the run button.
  *
- * 🔴 ГРАНИЦА (`Why.tsx`, `Panel.tsx`): на виду обязаны быть ЧИСЛА, ВЕРДИКТЫ,
- * ПРЕДУПРЕЖДЕНИЯ и ЗНАМЕНАТЕЛИ. Поэтому здесь нет ни одного `<details>`:
- * сворачивать в этой полосе нечего — объяснений в ней нет вовсе, они остались
- * в панели «Результат».
+ * BOUNDARY (`Why.tsx`, `Panel.tsx`): NUMBERS, VERDICTS, WARNINGS and DENOMINATORS
+ * must be in view. So there is not a single `<details>` here: nothing to
+ * collapse in this strip — it has no explanations at all, they stayed in the
+ * results panel.
  *
- * 🔴 И ЗДЕСЬ ЖЕ ЧИНИТСЯ ВТОРОЙ ДЕФЕКТ: у кнопки печаталось `lead p95=15.5` —
- * БЕЗ ИМЕНИ и НЕ ТО, по которому выносится вердикт (объединённая выборка в том
- * же прогоне даёт 15.8). Оба p95 стоят рядом, каждое со своим именем, и прямо
- * сказано, какое решает.
+ * A SECOND DEFECT IS FIXED HERE TOO: the button line printed `lead p95=15.5` —
+ * UNNAMED and NOT THE ONE the verdict is based on (the pooled sample of the same
+ * run gives 15.8). Both p95 stand side by side, each with its name, and it is
+ * said plainly which one decides.
  *
- * Чистый компонент со всеми данными в параметрах — чтобы разметку можно было
- * запереть `renderToStaticMarkup`, как `ResultsView`.
+ * A pure component with all data in parameters — so that the markup can be
+ * locked with `renderToStaticMarkup`, like `ResultsView`.
  */
 export function RunSummaryView({ result, origin, threshold }: {
   result: SandboxRunResult;
   origin: { sloP95: number } | null;
-  /** порог SLO из панели «Распределение»; `null` — не задан */
+  /** SLO threshold from the distribution panel; `null` — not set */
   threshold: number | null;
 }): JSX.Element {
   const v = threshold === null ? null : sloVerdict(result.leadDist, threshold);
@@ -3217,10 +3213,10 @@ export function RunSummaryView({ result, origin, threshold }: {
       }}
     >
       {/*
-        🔴 Признак скудости — ПЕРВЫМ и на виду. Если мерить не на чем, все числа
-        правее посчитаны по горстке, и узнать об этом надо ДО них, а не после
-        прокрутки в панель «Результат». Знаменатели названы здесь же: иначе
-        «мало» — это оценка, а не замер.
+        The scarcity flag comes FIRST and in view. If there is nothing to measure
+        on, all numbers to the right are computed on a handful, and one must
+        learn that BEFORE them, not after scrolling to the result panel. The
+        denominators are named right here: otherwise "few" is an opinion, not a measurement.
       */}
       {result.scarce !== null && (
         <span
@@ -3239,7 +3235,7 @@ export function RunSummaryView({ result, origin, threshold }: {
         <span className="muted">поток TH=</span>
         <b className="num" data-testid="bar-th">{fmt(result.throughput, 3)}</b>
       </span>
-      {/* два p95 — РАЗНЫЕ величины; безымянное «p95» на двоих и было дефектом */}
+      {/* the two p95 are DIFFERENT quantities; an unnamed "p95" for both was the defect */}
       <span>
         <span className="muted">p95 ср.по репликациям=</span>
         <b className="num" data-testid="bar-p95-reps">{fmt(result.leadP95, 1)}</b>
@@ -3255,16 +3251,16 @@ export function RunSummaryView({ result, origin, threshold }: {
         <span className="muted"> на реплику</span>
       </span>
       {/*
-        Вердикт SLO — с обоими знаменателями. Отсутствие порога НЕ молчит:
-        «доли за порогом нет» — это факт, а не ноль (то же правило, что в
-        `DistributionPanel`: пока обещание не названо числом, сказать, сколько
-        клиентов его не получили, нельзя в принципе).
+        The SLO verdict comes with both denominators. A missing threshold is NOT
+        silent: "no share beyond the threshold" is a fact, not a zero (the same
+        rule as in `DistributionPanel`: until the promise is stated as a number,
+        it is impossible in principle to say how many customers did not get it).
       */}
       {v !== null ? (
         <span data-testid="bar-slo">
           <b className={v.p95Ok ? '' : 't-warn'}>
-            {/* «ВЫШЕ» словом, а не знаком `>`: знак уезжает в `&gt;` и в замке
-                на видимый текст читается как разметка, а не как надпись */}
+            {/* "ABOVE" as a word, not the greater-than sign: the sign turns into an entity and
+                in a lock on visible text reads as markup, not as a caption */}
             {v.p95Ok ? '✅ p95 ≤ SLO' : '⚠ p95 ВЫШЕ SLO'} {fmt(v.threshold, 3)}
           </b>
           <span className="muted">
@@ -3286,11 +3282,11 @@ export function RunSummaryView({ result, origin, threshold }: {
   );
 }
 
-/** Обёртка со стором: разметка — в чистой `RunSummaryView` (см. выше). */
+/** Store wrapper: the markup is in the pure `RunSummaryView` (see above). */
 export function RunSummaryBar(): JSX.Element | null {
-  /* ⚠ ВСЕ подписки ВЫШЕ любого раннего `return`: порядок хуков не имеет права
-     зависеть от того, был прогон или нет (см. `hook-order.test.ts` — ровно эта
-     ошибка давала белый экран на «▶ Прогон»). */
+  /* ⚠ ALL subscriptions come BEFORE any early `return`: the hook order must not
+     depend on whether there was a run (see `hook-order.test.ts` — exactly this
+     mistake gave a white screen on the run button). */
   const result = useSandboxStore((s) => s.result);
   const origin = useSandboxStore((s) => s.origin);
   const threshold = useSandboxStore((s) => s.sloThreshold);
@@ -3298,15 +3294,15 @@ export function RunSummaryBar(): JSX.Element | null {
   return <RunSummaryView result={result} origin={origin ?? null} threshold={threshold} />;
 }
 
-/* ── 🎯 Челлендж (Ф20): легенда+SLO+бюджет+цены ВИДИМЫ, live-стоимость, сдача ── */
+/* ── challenge: legend+SLO+budget+prices are VISIBLE, live cost, submission ── */
 
 export function ChallengeSection(): JSX.Element {
   const challenge = useSandboxStore((s) => s.challenge);
   const challengeResult = useSandboxStore((s) => s.challengeResult);
   const net = useSandboxStore((s) => s.net);
-  /* `issues` здесь БОЛЬШЕ НЕ ЧИТАЕТСЯ намеренно: это валидация по окну
-     КОНСТРУКТОРА, и именно она гасила кнопку сдачи не по делу. Гейт считает
-     своё окно сам — см. `challengeGate`. */
+  /* `issues` is deliberately NO LONGER READ here: it is validation for the
+     SANDBOX window, and it was what wrongly disabled the submit button. The gate
+     computes its own window — see `challengeGate`. */
   const running = useSandboxStore((s) => s.running);
   const startChallenge = useSandboxStore((s) => s.startChallenge);
   const exitChallenge = useSandboxStore((s) => s.exitChallenge);
@@ -3316,10 +3312,10 @@ export function ChallengeSection(): JSX.Element {
   if (!challenge) {
     return (
       /*
-        Пока челлендж не запущен, это ВХОД, а не работа: на 390px развёрнутая
-        полоса занимала целый экран до условия задачи (замер CDP). Свёрнутый
-        `details` оставляет вход видимым и возвращает экран задаче.
-      */
+        Until the challenge is started this is an ENTRY, not work: at 390px the expanded
+        strip took a whole screen before the task statement (measured). A collapsed
+        `details` keeps the entry visible and gives the screen back to the task.
+       */
       <details className="panel challenge-bar" style={{ gridColumn: '1 / 4', marginBottom: 0 }}>
         <summary style={{ cursor: 'pointer' }}><b>🎯 Челлендж</b> <span className="muted" style={{ fontSize: 'var(--t-note)' }}>— фиксированные условия и скрытая сдача</span></summary>
         <div className="row" style={{ flexWrap: 'wrap', marginTop: 'var(--sp-2)' }}>
@@ -3348,9 +3344,9 @@ export function ChallengeSection(): JSX.Element {
 }
 
 /**
- * Разметка активного челленджа. Решение «можно ли сдавать» приходит готовым из
- * `challengeGate` — здесь его только печатают. Условие в `disabled={...}` жило
- * в JSX и Ф51 чинила его дважды: то, что живёт в разметке, не проверяется ничем.
+ * Markup of an active challenge. The "may submit" decision arrives ready from
+ * `challengeGate` — here it is only printed. The condition in `disabled={...}`
+ * used to live in JSX and was fixed twice: what lives in markup is checked by nothing.
  */
 export function ChallengeActiveView({ challenge, gate, result, onSubmit, onExit }: {
   challenge: SandboxChallenge;
@@ -3395,12 +3391,12 @@ export function ChallengeActiveView({ challenge, gate, result, onSubmit, onExit 
         Цены: станция {challenge.costs.perStation} · сервер {challenge.costs.perServer} · буфер-слот {challenge.costs.perBufferSlot} (∞ буфер бесплатен).
       </div>
       {challenge.hint && <div className="muted" style={{ fontSize: 'var(--t-note)' }}>💡 {challenge.hint}</div>}
-      {/* причина запрета — на экране, а не только в подсказке кнопки: гаснущая
-          кнопка без объяснения молчит ровно там, где человек застрял */}
-      {/* 🔴 Ревью Ф52: ключ был `key={t}` — при двух станциях с одинаковой
-          претензией тексты совпадают, и React получал ДУБЛИРУЮЩИЕСЯ ключи среди
-          соседей. Индекс в ключе снимает это, а узел в тексте (см. `where` в
-          `challengeGate`) делает строки различимыми для человека. */}
+      {/* the reason for the ban is on screen, not only in the button hint: a disabled
+          button without an explanation is silent exactly where the person is stuck */}
+      {/* The key used to be `key={t}` — with two stations having the same
+          complaint the texts coincide, and React got DUPLICATE keys among
+          siblings. An index in the key removes that, and the node in the text (see `where` in
+          `challengeGate`) makes the lines distinguishable for a person. */}
       {gate.blockers.map((t, i) => (
         <div key={`${i}:${t}`} style={{ color: 'var(--crit-text)', fontSize: 'var(--t-note)' }}>⛔ {t}</div>
       ))}
@@ -3420,19 +3416,18 @@ export function ChallengeActiveView({ challenge, gate, result, onSubmit, onExit 
   );
 }
 
-/* ── Ф20-полировка: пресеты, 💾 мои сети, экспорт/импорт JSON ── */
+/* ── presets, saved networks, JSON export/import ── */
 
 /**
- * Ф42: свёрнутые по умолчанию панели. Раскрытым остаётся то, ради чего колонка
- * существует, — инспектор, итоги прогона и артефакт решения. Сворачивать вывод
- * нельзя: прятать предупреждение за клик ничем не лучше, чем прятать его под
- * скролл.
+ * Panels collapsed by default. What the column exists for stays open — the
+ * inspector, the run summary and the decision artefact. A conclusion must not be
+ * collapsed: hiding a warning behind a click is no better than hiding it under a scroll.
  */
 export function PresetsPanel(): JSX.Element {
   const applyPreset = useSandboxStore((s) => s.applyPreset);
   return (
     <Panel title="⚙ Пресеты" collapsible defaultOpen={false}>
-      {/* Ж1: начать с похожего бизнеса — заготовки, прошедшие матрицу (путь фаундера и законы) */}
+      {/* start from a similar business — templates that passed the matrix (the founder path and the laws) */}
       <div className="note" style={{ fontWeight: 600, marginBottom: 4 }}>🏭 Начать с похожего бизнеса</div>
       <div className="row" data-testid="biz-templates" style={{ flexWrap: 'wrap', marginBottom: 8 }}>
         {BUSINESS_TEMPLATES.map((t) => (
@@ -3492,31 +3487,32 @@ export function SavedNetsPanel(): JSX.Element {
   );
 }
 
-/* ── Ф22: выгрузка ПРОГОНА (не сети) — JSON и CSV с шапкой воспроизводимости ── */
+/* ── export of the RUN (not the network) — JSON and CSV with a reproducibility header ── */
 
 export function RunExportPanel(): JSX.Element {
   const result = useSandboxStore((s) => s.result);
   const net = useSandboxStore((s) => s.net);
   const [text, setText] = useState('');
   const [copied, setCopied] = useState('');
-  // имя выбранного файла: скачивание обязано отдать ИМЕННО его, а не то, что
-  // осталось в текстовом поле от прошлого выбора
+  // name of the chosen file: the download must deliver EXACTLY it, not what
+  // stayed in the text field from the previous choice
   const [picked, setPicked] = useState('');
 
-  // содержимое собирается ЛЕНИВО и только для нажатой кнопки (ревью-10)
-  /* 🔴 Ревью Ф52: оценка веса `run.json` сериализует тело каждой репликации, и
-     замер дал 6.3 мс на дефолтной сети и 69.7 мс на тандеме×3 при R=50 — против
-     0.003 мс у прежней арифметики. Вызов стоял в теле компонента, подписанного
-     на `net`, то есть цена платилась на КАЖДУЮ правку сети и даже когда панель
-     свёрнута. Результат меняется только с новым прогоном — по нему и помним.
+  // the content is built LAZILY and only for the pressed button
+  /* Estimating the weight of `run.json` serialises the body of every replication:
+     measured 6.3 ms on the default network and 69.7 ms on a tandem×3 at R=50 —
+     versus 0.003 ms for the earlier arithmetic. The call stood in the body of a
+     component subscribed to `net`, so the price was paid on EVERY network edit,
+     even with the panel collapsed. The result changes only with a new run — it is
+memoised on that.
 
-     🔴 БЛОКЕР (замер живьём, CDP): этот `useMemo` стоял НИЖЕ раннего `return`
-     по `!result`. До прогона компонент звал 10 хуков, после прогона — 11, и
-     React валил всё дерево с «Rendered more hooks than during the previous
-     render». Практически: клик «▶ Прогон» — главное действие инструмента —
-     давал БЕЛЫЙ ЭКРАН (замер: `document.body.innerText.length === 0`).
-     Хуки безусловны и стоят ДО любого выхода; ветка «нечего выгружать»
-     проверяется после них. */
+     BLOCKER (measured live): this `useMemo` used to stand BELOW the early `return`
+     on `!result`. Before a run the component called 10 hooks, after a run — 11,
+     and React crashed the whole tree with "Rendered more hooks than during the
+     previous render". In practice: a click on the run button — the main action of
+     the tool — gave a WHITE SCREEN (`document.body.innerText.length === 0`).
+     Hooks are unconditional and stand BEFORE any exit; the "nothing to export"
+     branch is checked after them. */
   const files = useMemo(
     () => (result ? runExportFiles(toNetworkCfg(net), result.reps, result.meta) : []),
     [net, result],
@@ -3536,10 +3532,10 @@ export function RunExportPanel(): JSX.Element {
     setCopied('');
   };
   /*
-   * Скачивание берёт содержимое ИЗ ФАЙЛА, а не из текстового поля: на больших
-   * разрезах (замер проекта: 126 МБ) поле его и не удержит, а копирование через
-   * буфер там же сообщает ложную причину «буфер недоступен». Для обмена с GPI
-   * нужен именно файл — его импорт принимает <input type="file">.
+   * The download takes the content FROM THE FILE, not from the text field: on large
+   * slices (measured: 126 MB) the field cannot hold it, and copying through the
+   * clipboard there reports a false "clipboard unavailable" reason. The exchange
+   * with GPI needs a file — its import takes <input type="file">.
    */
   const save = (): void => {
     const f = files.find((x) => x.name === picked);
@@ -3557,12 +3553,13 @@ export function RunExportPanel(): JSX.Element {
   return (
     <Panel title="⬇ Выгрузка прогона" collapsible defaultOpen={false}>
       {/*
-        🔴 РЕВЬЮ (BLOCKER-1): ЦЕНА НЕ БЫЛА НАЗВАНА. На 20 станциях × 8 классов
-        при R=50 файл разрезов — 3.2 млн строк и 126 МБ (свой замер), а выдаётся
-        он не скачиванием, а текстовым полем и буфером обмена: вкладка встаёт, и
-        `catch` вокруг клипборда сообщает ЛОЖНУЮ причину «буфер недоступен».
-        Поэтому число строк стоит НА КНОПКЕ, за пределом листа Excel — прямое
-        предупреждение, а за пределом выдачи кнопка отдаёт отказ с причиной.
+        THE PRICE WAS NOT STATED. With 20 stations × 8 classes at R=50 the slices
+        file is 3.2 million rows and 126 MB (measured), and it is delivered not
+        as a download but through a text field and the clipboard: the tab hangs,
+        and the `catch` around the clipboard reports a FALSE reason ("clipboard
+        unavailable"). So the row count stands ON THE BUTTON, beyond the Excel
+        sheet limit there is a direct warning, and beyond the delivery limit the
+        button returns a refusal with a reason.
       */}
       <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>
         <ExportButtons files={files} onPick={put} />
@@ -3584,12 +3581,12 @@ export function RunExportPanel(): JSX.Element {
 }
 
 /**
- * 🔴 РЕВЬЮ-2 (LOW-12): КНОПКИ ВЫГРУЗКИ — ЧИСТЫМ КОМПОНЕНТОМ, чтобы их запереть.
+ * EXPORT BUTTONS AS A PURE COMPONENT, so that they can be locked by a test.
  *
- * Ревьюер вставил `throw` в тело `RunExportPanel` — набор не заметил. Число
- * строк и предупреждение о пределе живут ЗДЕСЬ, а значит должны проверяться
- * рендером, а не только глазами: обещание «человек узнаёт цену ДО клика» иначе
- * держится на честном слове.
+ * A `throw` inserted into the body of `RunExportPanel` went unnoticed by the
+ * suite. The row count and the limit warning live HERE, so they must be checked
+ * by a render, not only by eye: otherwise the promise "the person learns the
+ * price BEFORE the click" rests on trust.
  */
 export function ExportButtons({ files, onPick }: {
   files: Array<{ name: string; rows?: number; bytes?: number }>;
@@ -3608,15 +3605,16 @@ export function ExportButtons({ files, onPick }: {
           >
             {f.name}
             {/*
-              🔴 РЕВЬЮ-3 (MED): ЦЕНА ЖИЛА В ПОДСКАЗКЕ. Видимая плашка зажигалась
-              по лимиту листа Excel (1 048 576), а отказ выдачи наступает РАНЬШЕ —
-              на 800 000. В полосе между ними кнопка выглядела обычной, и цена
-              была видна только при наведении мышью.
+              THE PRICE USED TO LIVE IN A HINT. The visible banner lit up at the
+              Excel sheet limit (1 048 576), while the delivery refusal comes
+              EARLIER — at 800 000. In the band between them the button looked
+              ordinary, and the price was visible only on mouse hover.
 
-              Заодно вскрылось, что ветка про Excel НЕДОСТИЖИМА в принципе: файл
-              выше его лимита уже не выдаётся вовсе. Поэтому предупреждения про
-              Excel нет, а число строк печатается ВСЕГДА — это и есть обещание
-              «человек узнаёт цену до клика», без порогов и слепых полос.
+              It also turned out that the Excel branch is UNREACHABLE in
+              principle: a file above its limit is not delivered at all. So there
+              is no Excel warning, and the row count is printed ALWAYS — that is
+              the promise "a person learns the price before the click", without
+              thresholds and blind bands.
             */}
             {f.rows !== undefined && (
               f.rows > EXPORT_ROWS_HARD_LIMIT
@@ -3624,10 +3622,10 @@ export function ExportButtons({ files, onPick }: {
                 : <span className="muted"> · {f.rows.toLocaleString('ru-RU')} строк</span>
             )}
             {/*
-              🔴 Ф52 п.4: У JSON СТРОК НЕТ. Кнопка печатала «1010 строк» при
-              21 957 физических строках в файле — число не про этот файл вовсе,
-              а гейт в тех же единицах давал отказ только на ~450 МБ. Вес — это
-              то, чем такой файл действительно стоит, и цена названа в нём.
+              JSON HAS NO ROWS. The button used to print "1010 rows" for 21 957
+              physical lines in the file — a number not about this file at all,
+              and the gate in the same units refused only at ~450 MB. Weight is
+              what such a file really costs, and the price is stated in it.
             */}
             {f.bytes !== undefined && (
               tooHeavyForExport(f.bytes)
@@ -3664,16 +3662,16 @@ export function ExportImportPanel(): JSX.Element {
 }
 
 /**
- * Шаг 5 связки — ВЫГРУЗКА В GPI.
+ * EXPORT TO GPI.
  *
- * Два пути, оба по решению владельца: (1) патч по id файлом — его загружает
- * GPI и сливает у себя; (2) слияние ЗДЕСЬ, если дать выгрузку GPI — запасной
- * путь, пока правка импорта у него не доехала.
+ * Two paths: (1) a patch by id as a file — GPI loads it and merges on its side;
+ * (2) a merge HERE, given a GPI export — a fallback until the import change on
+ * its side is released.
  *
- * Панель ОБЯЗАНА печатать не «готово», а список того, чего в файле нет и что
- * принимающая сторона подставит сама: незаполненные описания, снятые ради DAG
- * возвраты, отсутствие метрик. Кнопка без этого списка — это «правдоподобный
- * экран» ровно того класса, против которого сделан весь инструмент.
+ * The panel MUST print not "done" but the list of what the file lacks and what
+ * the receiving side will fill in itself: unfilled descriptions, returns removed
+ * for the DAG, missing metrics. A button without this list is a "plausible
+ * screen" of exactly the kind the whole tool is built against.
  */
 export function GpiExportView({ patch, warnings, merged, mergeError, onDownload, onFile, calibration, onCalibration, slot, onSlot, metricsBlocked, domains = null, domainsSource = null, emptyMapWarning = null }: {
   patch: GpiPatch;
@@ -3682,30 +3680,31 @@ export function GpiExportView({ patch, warnings, merged, mergeError, onDownload,
   mergeError: string | null;
   onDownload: () => void;
   onFile: (file: File | undefined) => void;
-  /** шаг 4: перевод модельного времени в календарь; пустая строка = не задано */
+  /** conversion of model time to calendar; an empty string = not set */
   calibration: { minutesPerUnit: string; hoursPerMonth: string };
   onCalibration: (patch: Partial<{ minutesPerUnit: string; hoursPerMonth: string }>) => void;
   slot: GpiMetricsSlot;
   onSlot: (slot: GpiMetricsSlot) => void;
-  /** почему чисел в файле НЕТ; `null` — числа есть */
+  /** why the file has NO numbers; `null` — the numbers are there */
   metricsBlocked: string | null;
-  /** направления тенанта из его выгрузки; null — действует дефолт GPI */
+  /** tenant domains from its export; null — the GPI default applies */
   domains?: GpiDomain[] | null;
   domainsSource?: string | null;
-  /** ⛔ у тенанта пустая карта: импорт затащит ему дефолтное дерево GPI */
+  /** ⛔ the tenant's map is empty: the import would pull the default GPI tree into it */
   emptyMapWarning?: string | null;
 }): JSX.Element {
   const metrics = typeof patch.metrics === 'string' ? null : patch.metrics;
-  // прочерк, а не «0»: у GPI ноль читается как «потерь нет»/«ручного труда нет»
-  // ТО ЖЕ число, что уедет в файл: раньше экран округлял до 0.1, и «30.27» показывалось как «30.3»
+  // a dash, not "0": in GPI a zero reads as "no losses" / "no manual work".
+  // THE SAME number that goes into the file: the screen used to round to 0.1, and "30.27" showed as "30.3"
   const num = (v: number | null): string => (v === null ? '—' : String(v));
   return (
     <Panel title="🗺 Выгрузка в GPI">
       {/*
-        * ШАГ 4: КАЛИБРОВКА. Умолчания здесь нет намеренно — время модели
-        * безразмерно, и «1 единица = 1 минута» дало бы на карте руководителя
-        * правдоподобное число ни о чём (тот же прогон при другой калибровке —
-        * другие «минуты»). Пока поля пусты, файл честно говорит «not-exported».
+        * CALIBRATION. There is deliberately no default here — model time is
+        * dimensionless, and "1 unit = 1 minute" would put a plausible number
+        * about nothing on a manager's map (the same run under another
+        * calibration gives other "minutes"). While the fields are empty the file
+        * honestly says "not-exported".
         */}
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -3810,8 +3809,8 @@ export function GpiExportPanel(): JSX.Element {
   const [slot, setSlot] = useState<GpiMetricsSlot>('current');
 
   /*
-   * Решение «есть ли что везти» принимает ЧИСТАЯ `metricsBlockReason` — здесь
-   * только подстановка стора. Условие внутри JSX не проверялось бы ничем.
+   * Whether there is anything to export is decided by the PURE `metricsBlockReason` —
+   * here the store is only plugged in. A condition inside JSX would be checked by nothing.
    */
   let metricsBlocked = metricsBlockReason({ hasResult: result !== null, scarce: result?.scarce ?? null, raw: cal });
   let metrics: GpiMetricsPayload | undefined;
@@ -3822,9 +3821,9 @@ export function GpiExportPanel(): JSX.Element {
     };
     try {
       /*
-       * Метка времени замера идёт СНАРУЖИ (модуль остаётся детерминированным), но идти
-       * обязана: без неё патч недельной давности неотличим в GPI от сегодняшнего —
-       * находка ревью, ветка `measuredAt` исполнялась только в тестах.
+       * The measurement timestamp comes from OUTSIDE (the module stays deterministic) but
+       * it must come: without it a week-old patch is indistinguishable in GPI from
+       * today's one (the `measuredAt` branch used to run only in tests).
        */
       metrics = buildGpiMetrics({ net, reps: result.reps, meta: result.meta, cal: parsed, slot, measuredAt: result.meta.exportedAt ?? new Date().toISOString() });
     } catch (e) {
@@ -3842,12 +3841,12 @@ export function GpiExportPanel(): JSX.Element {
     try {
       const raw = JSON.parse(await file.text()) as unknown;
       /*
-       * Из ТОЙ ЖЕ выгрузки берём справочник направлений тенанта. Раньше мы знали
-       * только дефолтную шестёрку GPI, и в тенанте со своими доменами наши ветки
-       * молча превращались в «system» — а если такого домена у него нет, узел
-       * повисал сиротой и редактор доменов начинал отвечать 409.
+       * The tenant's domain list is taken from THE SAME export. We used to know only
+       * the six GPI defaults, and in a tenant with its own domains our branches
+       * silently became "system" — and if it has no such domain, the node was
+       * orphaned and the domain editor started answering 409.
        */
-      // «всё или ничего» → локально (01.10): битый домен отброшен и назван, а не молча весь справочник — дефолтный
+      // local instead of all-or-nothing: a broken domain is dropped and named, rather than silently falling back to the whole default list
       const dr = readGpiDomainsReport(raw);
       setGpiDomains(dr.domains, file.name);
       const domainNote = dr.dropped.length > 0 ? redactSecrets(`⚠ справочник направлений: отброшено ${dr.dropped.length} — ${dr.dropped.slice(0, 3).join('; ')}`) : null;
@@ -3894,12 +3893,12 @@ export function GpiExportPanel(): JSX.Element {
   );
 }
 
-/* ── сам конструктор ── */
+/* ── the sandbox itself ── */
 
 /**
- * Строка проблем валидации: первая — текстом, «ещё N» раскрывается тут же.
- * Свернуть ВСЕ (как «⛔ 2 · ⚠ 1») было бы удобно глазу и нечестно: проблема,
- * которую надо сначала открыть, на экране не напечатана.
+ * Validation issue line: the first one as text, "N more" expands in place.
+ * Collapsing ALL of them (like "⛔ 2 · ⚠ 1") would please the eye and be dishonest:
+ * an issue that has to be opened first is not printed on screen.
  */
 export function IssueLine(
   { items, kind }: { items: ReadonlyArray<{ where?: string; text: string }>; kind: 'error' | 'warn' },
@@ -3941,31 +3940,31 @@ function SandboxInner(): JSX.Element {
   const origin = useSandboxStore((s) => s.origin);
   const challengeOn = useSandboxStore((s) => s.challenge);
   const [leftTab, setLeftTab] = useState<'node' | 'net' | 'store'>('node');
-  // клик по узлу на схеме = «хочу его настроить»: вкладка идёт следом за выбором
+  // a click on a node in the diagram = "I want to set it up": the tab follows the selection
   useEffect(() => { if (selectedId !== null) setLeftTab('node'); }, [selectedId]);
 
   /*
-   * 🔴 ХОЛОДНЫЙ ВХОД (ревью 18.09). Задача переживает перезагрузку, а сеть
-   * конструктора — нет: человек возвращался к выбранной задаче и ЧУЖОЙ сети на
-   * холсте, а кнопка «Открыть схему задачи» лежала на y=946 при экране 900 —
-   * за сгибом. Терять нечего: сеть не сохраняется, и пустой стек правок значит,
-   * что в этой сессии её никто не трогал. Тогда схему задачи открываем сами.
+   * COLD ENTRY. A task survives a reload, the sandbox network does not: the person
+   * came back to the chosen task and SOMEONE ELSE'S network on the canvas, while
+   * the "open the task diagram" button lay at y=946 on a 900 screen — below the
+   * fold. Nothing to lose: the network is not saved, and an empty edit stack means
+   * nobody touched it in this session. Then we open the task diagram ourselves.
    */
   const taskNow = useStore((st) => st.task);
   const configNow = useStore((st) => st.config);
   const loadFromTask = useSandboxStore((st) => st.loadFromTask);
   useEffect(() => {
-    // В3: только если терять нечего (прогон, челлендж, вердикт, значения слоёв, правки — см. cold-entry.ts);
-    // иначе вход в Конструктор молча стирал результат
+    // only if there is nothing to lose (run, challenge, verdict, layer values, edits — see cold-entry.ts);
+    // otherwise entering the sandbox silently erased the result
     if (taskNow !== null && coldLoadAllowed(true, useSandboxStore.getState())) loadFromTask(taskNow, configNow);
-    // намеренно только по смене задачи: правки в сессии этот эффект не трогает
+    // deliberately only on task change: edits within the session do not touch this effect
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskNow?.id]);
   const undoDepth = useSandboxStore((s) => s.undoStack.length);
   const undo = useSandboxStore((s) => s.undo);
 
   const computed = useMemo(() => sandboxLayout(net, selectedId, positions), [net, selectedId, positions]);
-  // controlled-nodes и applyNodeChanges переехали в NetworkCanvas — общий холст
+  // controlled nodes and applyNodeChanges moved to NetworkCanvas — the shared canvas
 
   const errors = issues.filter((i) => i.severity === 'error');
   const warns = issues.filter((i) => i.severity === 'warn');
@@ -3973,12 +3972,13 @@ function SandboxInner(): JSX.Element {
   return (
     <div className="sandbox-grid">
       {/*
-        ШАПКА УПРАВЛЕНИЯ. Было четыре яруса подряд: границы задачи, ряд органов
-        прогона, полоса чисел и список проблем — до содержимого 295px первого
-        экрана (замер CDP 1512×900). Теперь один ряд: главное действие, откат,
-        сброс, параметры прогона под «⚙», состояние — и числа прогона рядом,
-        а не строкой ниже. Ничего не спрятано: параметры открываются одним
-        кликом, проблемы стоят тут же чипами и раскрываются на месте.
+        CONTROL HEADER. There used to be four tiers in a row: task bounds, the
+        row of run controls, the numbers strip and the problem list — 295px of
+        the first screen before any content (measured at 1512×900). Now one row:
+        the main action, undo, reset, run parameters under the gear, the state —
+        and the run numbers next to them, not a line below. Nothing is hidden:
+        the parameters open with one click, the problems stand right here as
+        chips and expand in place.
       */}
       <div className="panel work-bar appbar" style={{ gridColumn: '1 / 4', marginBottom: 0 }}>
         {origin && <TaskBoundsBar />}
@@ -3995,54 +3995,54 @@ function SandboxInner(): JSX.Element {
               <AutoPrecisionField />
             </div>
           </details>
-          {/* run стал async (чанки по репликации) — во время running кнопка disabled */}
+          {/* run became async (chunks per replication) — the button is disabled while running */}
           {/*
-            «Прогон СХЕМЫ», а не просто «Прогон»: на экране есть второй прогон —
-            «▶ Прогон задачи» в панели слева, и он считает вердикт по условию
-            задачи. Замер CDP 17.09: после «Прогона задачи» колонка показателей
-            оставалась пустой, потому что она показывает прогон схемы, — и по
-            названиям кнопок отличить их было нельзя.
+            The button says it runs the DIAGRAM, not just "run": there is a second
+            run on screen — the task run in the left panel, and it computes the
+            verdict by the task statement. Measured: after a task run the
+            indicators column stayed empty, because it shows the diagram run —
+            and the two could not be told apart by the button names.
           */}
           <button className="go" disabled={running || errors.length > 0} onClick={() => void run()}>▶ Прогон схемы</button>
           <button className="icon" title="откат последней правки сети" disabled={undoDepth === 0} onClick={() => undo()}>↶ ({undoDepth})</button>
           <button className="icon" title="вернуть стартовую сеть" onClick={() => reset()}>↺ Сброс</button>
           <span className="status appbar__status">{message}</span>
-          {/* Вход в челлендж — в шапке: отдельной полосой он занимал 41px первого
-              экрана, будучи входом, а не работой. Запущенный челлендж — это уже
-              работа, и он разворачивается своей строкой (ниже). */}
+          {/* The challenge entry is in the header: as a separate strip it took 41px of
+              the first screen while being an entry, not work. A started challenge is
+              already work, and it expands into its own row (below). */}
           {challengeOn === null && <ChallengeSection />}
         </div>
-        {/* Числа прогона — СВОЕЙ строкой во всю ширину: в ряду им доставалось
-            337px из 1470, и они рассыпались на 159px высоты (замер CDP). */}
+        {/* The run numbers are on their OWN full-width row: in the shared row they got
+            337px of 1470 and fell apart over 159px of height (measured). */}
         <div className="appbar__numbers">
           <span className="muted" style={{ fontSize: 'var(--t-note)', marginRight: 'var(--sp-2)' }}>прогон схемы:</span>
           <RunSummaryBar />
         </div>
         {/*
-          Ключевые числа прогона — ЗДЕСЬ, а не только в панели «Результат» на
-          744 px ниже сгиба (замер CDP, см. `RunSummaryView`). Полоса рисуется
-          только когда результат есть: любая правка сети обнуляет `result`
-          (`withNet`), поэтому показать протухшие числа она не может.
+          The key run numbers are HERE, not only in the result panel 744 px below
+          the fold (see `RunSummaryView`). The strip is drawn only when there is
+          a result: any network edit resets `result` (`withNet`), so it cannot
+          show stale numbers.
         */}
-        {/* Проблемы: ПЕРВАЯ всегда текстом (предупреждение, до которого надо
-            кликнуть, — не предупреждение), остальные раскрываются на месте. */}
+        {/* Problems: the FIRST is always text (a warning one has to click to see is
+            not a warning), the rest expand in place. */}
         <IssueLine items={errors} kind="error" />
         <IssueLine items={warns} kind="warn" />
       </div>
 
-      {/* Ф27: чем оплачено распараллеливание — видно только здесь */}
+      {/* what the parallelisation was paid with — visible only here */}
       <AssemblyPanel />
 
-      {/* Ф20: секция челленджа (вся инфа для успеха рендерится здесь) */}
+      {/* the challenge section (everything needed to succeed is rendered here) */}
       {challengeOn !== null && <ChallengeSection />}
 
-      {/* слева: задача (Ф49 — вкладка «Тренажёр» упразднена) + список нод */}
+      {/* left: the task (the separate trainer tab is gone) + the node list */}
       {/*
-        Задача — ОТДЕЛЬНЫЙ блок сетки, а не первая панель колонки настроек.
-        Замер CDP 17.09 (390px): единой колонкой до схемы приходилось листать
-        2749px, потому что между условием и холстом лежали инспектор, пулы,
-        правила и пресеты. Разделение даёт телефону порядок «задача → схема →
-        настройки», а десктопу — ту же левую колонку (две строки одной колонки).
+        The task is a SEPARATE grid block, not the first panel of the settings
+        column. Measured at 390px: as a single column one had to scroll 2749px
+        to the diagram, because the inspector, pools, rules and presets lay
+        between the statement and the canvas. The split gives a phone the order
+        "task → diagram → settings", and the desktop the same left column (two rows of one column).
       */}
       <div className="sandbox-left">
         <div className="sandbox-side sandbox-side--task">
@@ -4050,11 +4050,11 @@ function SandboxInner(): JSX.Element {
         </div>
 
         {/*
-          ЛЕВАЯ КОЛОНКА ВКЛАДКАМИ. Замер CDP 1512×900: 2261px содержимого при
-          761 видимых — три экрана прокрутки, из них 889px задача и 694px
-          инспектор узла. Одновременно они нужны редко: сначала читают условие,
-          потом крутят узел. Клик по узлу на схеме сам открывает «Узел», поэтому
-          лишнего хода не появилось.
+          THE LEFT COLUMN IS TABBED. Measured at 1512×900: 2261px of content with
+          761 visible — three screens of scrolling, of which 889px is the task and
+          694px the node inspector. They are rarely needed at once: first the
+          statement is read, then the node is tuned. A click on a node in the
+          diagram opens the node tab itself, so no extra move appeared.
         */}
         <div className="sandbox-side sandbox-side--settings">
         <div className="tabs" role="tablist" aria-label="Настройки">
@@ -4068,13 +4068,13 @@ function SandboxInner(): JSX.Element {
             >{label}</button>
           ))}
         </div>
-        {/* список узлов и правка структуры — общий модуль, его же берёт Проектировщик */}
+        {/* the node list and structure editing are a shared module, the designer uses it too */}
         {leftTab === 'net' && <NodesPanel />}
         {/*
-          Настройки узла стоят РЯДОМ со списком узлов и схемой: выбрал узел —
-          крутишь его параметры здесь же. Раньше инспектор жил в правой колонке,
-          над восемнадцатью панелями отчётов, и «настроить» и «посмотреть, что
-          вышло» боролись за одну колонку.
+          Node settings stand NEXT to the node list and the diagram: pick a node
+          and tune its parameters right here. Earlier the inspector lived in the
+          right column, above eighteen report panels, and "configure" and "see
+          what came out" competed for one column.
         */}
           {leftTab === 'node' && <Inspector />}
           {leftTab === 'net' && (
@@ -4093,15 +4093,15 @@ function SandboxInner(): JSX.Element {
         </div>
       </div>
 
-      {/* центр: граф — холст общий с Тренажёром, драг включён только здесь */}
+      {/* centre: the graph — the canvas is shared with the trainer, dragging is enabled only here */}
       <div className="center" style={{ minHeight: 0 }}>
         {/*
-          🔴 Проверка 17.09 (живой Chrome): после смены задачи ВЫДАЧА и SINK
-          оставались за краем холста до ручного «Fit View». `fitView` у React Flow
-          срабатывает только при МОНТИРОВАНИИ, а холст при смене задачи не
-          перемонтировался. Ключ задачи перемонтирует его: вид вписывается заново,
-          а локальная копия узлов стартует сразу с новых (подгонка по эффекту
-          успевала бы вписать старые). Правка сети ключ не меняет — вид не дёргается.
+          After a task change the hand-out node and SINK used to stay beyond the
+          canvas edge until a manual "Fit View". React Flow's `fitView` fires only
+          on MOUNT, and the canvas was not remounted on a task change. The task
+          key remounts it: the view is fitted anew, and the local copy of nodes
+          starts from the new ones at once (fitting in an effect would fit the
+          old ones). A network edit does not change the key — the view does not jump.
         */}
         <NetworkCanvas
           key={`canvas-${origin?.taskId ?? 'free'}`}
@@ -4114,11 +4114,11 @@ function SandboxInner(): JSX.Element {
       </div>
 
       {/*
-        Справа — по приоритету чтения, а не по порядку появления в коде: что я
-        настраиваю (инспектор) → что получилось (итоги) → какой из этого вывод
-        (артефакт) → чем это объясняется (экономика, графики, запись) → как
-        вынести наружу (выгрузки). До Ф42 порядок был обратным по смыслу:
-        артефакт решения — главный выход инструмента — лежал шестым.
+        The right side is ordered by reading priority, not by order of appearance
+        in code: what I configure (inspector) → what came out (summary) → what
+        conclusion follows (artifact) → what explains it (economics, charts,
+        recording) → how to take it out (exports). Earlier the order was the
+        reverse in meaning: the decision artifact — the main output of the tool — came sixth.
       */}
       <div className="sandbox-side sandbox-side--results" style={{ overflow: 'auto', minHeight: 0 }}>
         <ResultsTabs />
@@ -4128,16 +4128,15 @@ function SandboxInner(): JSX.Element {
 }
 
 /**
- * ПОКАЗАТЕЛИ И ГРАФИКИ — ВКЛАДКАМИ, А НЕ ЛЕНТОЙ.
+ * INDICATORS AND CHARTS — AS TABS, NOT A FEED.
  *
- * Было: 18 панелей подряд в колонке 372px. Владелец: «интерфейс вообще убитый».
- * Лента из одинаковых панелей не даёт ни одного ориентира: чтобы найти график,
- * надо прочитать всё. Порядок вкладок — по вопросу, который человек задаёт:
- * «что получилось» → «какой формы» → «где долго» → «что решаем» → «сколько
- * стоит» → «как это шло» → «унести наружу».
+ * Before: 18 panels in a row in a 372px column. A feed of identical panels gives
+ * no landmark: to find a chart you have to read everything. The tab order follows
+ * the question a person asks: "what came out" → "what shape" → "where is it
+ * slow" → "what do we decide" → "what does it cost" → "how did it go" → "take it away".
  *
- * Панель вне активной вкладки не смонтирована: тяжёлые графики не считаются
- * ради колонки, в которую никто не смотрит.
+ * A panel outside the active tab is not mounted: heavy charts are not computed
+ * for a column nobody looks at.
  */
 const RESULT_TABS = [
   { id: 'summary', label: 'Итоги' },
@@ -4145,7 +4144,7 @@ const RESULT_TABS = [
   { id: 'where', label: 'Где долго' },
   { id: 'decide', label: 'Решение' },
   { id: 'money', label: 'Деньги' },
-  // Б-282: «кто чинит» — отделы, передачи, доход ролей (по кнопке, как раздел Отчёта)
+  // "who fixes it" — departments, handoffs, role income (on a button, like the report section)
   { id: 'org', label: 'Отделы' },
   { id: 'record', label: 'Запись' },
   { id: 'export', label: 'Выгрузка' },
@@ -4157,14 +4156,15 @@ export function ResultsTabs(): JSX.Element {
   const hasRun = useSandboxStore((s) => s.result) !== null;
   return (
     <>
-      {/* Вердикт ЗАДАЧИ стоит НАД вкладками и не прячется ни в одну из них:
-          ревью 17.09 — после «▶ Прогон задачи» колонка показателей молчала,
-          потому что вкладки показывают прогон СХЕМЫ. */}
+      {/* The TASK verdict stands ABOVE the tabs and is not hidden in any of them:
+          after a task run the indicators column used to stay silent, because the
+          tabs show the run of the DIAGRAM. That is why this panel is mounted here,
+          outside the tab switch, and is always visible once a task run exists. */}
       <TaskVerdictPanel />
-      {/* Подпись, ЧЕЙ это прогон: на экране одновременно стоят числа схемы
-          (здесь) и числа задачи (панель выше) — ревью 18.09 не смогло их
-          развести: «p95 объединённой выборки=15.8» рядом с «Результат задачи
-          PASS · p95 3.1». */}
+      {/* A caption saying WHOSE run this is: the diagram numbers (here) and the task
+          numbers (the panel above) stand on screen at once and could not be told
+          apart: "pooled-sample p95=15.8" next to "task result
+          PASS · p95 3.1". */}
       <div className="sec-title" style={{ marginTop: 'var(--sp-2)' }}>Показатели прогона СХЕМЫ</div>
       <div className="tabs" role="tablist" aria-label="Показатели прогона схемы">
         {RESULT_TABS.map((t) => (
@@ -4178,9 +4178,9 @@ export function ResultsTabs(): JSX.Element {
         ))}
       </div>
       {/*
-        Пустое состояние вместо молчания: до первого прогона колонка показателей
-        была пустым полем в 392px — человек не знает, сломано это или так надо.
-        Пустое состояние учит интерфейсу, а не сообщает «ничего нет».
+        An empty state instead of silence: before the first run the indicators
+        column was an empty 392px field — a person cannot tell whether it is broken or meant to be.
+        An empty state teaches the interface instead of saying "nothing here".
       */}
       {!hasRun && (
         <div className="panel empty">
@@ -4198,22 +4198,22 @@ export function ResultsTabs(): JSX.Element {
         <>
           <ResultsTable />
         {/*
-          Ф51-Б2: сразу под итогами прогона — и это осознанно. Числа в
-          `ResultsTable` посчитаны с прогревом, который никто не проверял;
-          вопрос «а он вообще вышел на режим» обязан стоять рядом с ответом,
-          а не в конце скролла (правило «предупреждение, до которого надо
-          доскроллить, — не предупреждение»). Он же стоит ПЕРЕД разбором
-          формы: спорить о хвосте распределения, не выйдя на режим, — рано.
+          Right under the run summary — deliberately. The numbers in
+          `ResultsTable` are computed with a warm-up nobody checked; the question
+          "did it reach steady state at all" must stand next to the answer, not
+          at the end of the scroll (the rule "a warning one has to scroll to is
+          not a warning"). It also stands BEFORE the shape analysis: arguing
+          about the distribution tail before reaching steady state is premature.
         */}
           <RunLengthPanel />
         </>
       )}
-      {/* Ф51-Б1: форма распределения — вопрос «какой формы», а не «сколько» */}
+      {/* the distribution shape answers "what shape", not "how much" */}
       {tab === 'shape' && <DistributionPanel />}
       {tab === 'where' && (
         <>
           <BalancePanel />
-          {/* Ф51-Б3: «где долго» из итогов — только один из трёх ответов; два других здесь */}
+          {/* "where it is slow" from the summary is only one of three answers; the other two are here */}
           <SensitivityPanel />
           <TransientSection />
         </>
@@ -4223,9 +4223,10 @@ export function ResultsTabs(): JSX.Element {
           <DecisionPanel />
           <ScenarioCompare />
         {/*
-          Ф51-Б6: сразу после «сравнить два сценария» — то, чего там не хватало.
-          Сравнение отвечает «А лучше Б?», план отвечает «как отклик зависит от
-          рычагов» и складывает ответы в журнал, из которого их можно достать.
+          Right after "compare two scenarios" — what was missing there. A
+          comparison answers "is A better than B?", a plan answers "how the
+          response depends on the levers" and stores the answers in a journal
+          from which they can be retrieved.
         */}
           <ExperimentPanel />
         </>

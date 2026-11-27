@@ -1,12 +1,12 @@
 /**
- * Общий холст сети: одна обёртка React Flow для Тренажёра и Конструктора.
+ * Shared network canvas: one React Flow wrapper for the trainer and the designer.
  *
- * Этап 2 слияния, вариант «а» (docs/plans/merge-canvas.md): холст и узлы-стоки
- * общие, а РЕДАКТОРЫ узлов остаются разными — в задаче степперы в границах,
- * в песочнице полный микроменеджмент. Это сознательно: если в задаче можно будет
- * дорисовать станцию, задача перестанет быть задачей.
+ * The canvas and the source/sink nodes are shared, while the node EDITORS stay
+ * different — a task has steppers within bounds, the sandbox has full
+ * micromanagement. This is deliberate: if a station could be drawn in a task,
+ * the task would stop being a task.
  *
- * Драг включается флагом: в песочнице ноды таскают, в задаче раскладка фиксированная.
+ * Dragging is enabled by a flag: sandbox nodes can be dragged, a task layout is fixed.
  */
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -15,25 +15,25 @@ import {
 } from '@xyflow/react';
 import { readableViewport, keepInView, boundsOf, shouldRefit, noneInView, NODE_FALLBACK } from '../logic/canvas-fit.js';
 
-/** Насколько дуга петли поднимается над портами узла (px холста). */
+/** How far the loop arc rises above the node ports (canvas px). */
 export const SELF_LOOP_RISE = 90;
 
 /**
- * Геометрия петли «узел → сам в себя»: из правого порта вверх и назад в левый.
- * Подпись — над вершиной дуги, то есть ВЫШЕ узла.
+ * Geometry of a "node → itself" loop: from the right port up and back into the left one.
+ * The label is above the top of the arc, i.e. ABOVE the node.
  */
 export function selfLoopPath(sx: number, sy: number, tx: number, ty: number): { path: string; labelX: number; labelY: number } {
   const top = Math.min(sy, ty) - SELF_LOOP_RISE;
   const path = `M ${sx} ${sy} C ${sx + 60} ${top}, ${tx - 60} ${top}, ${tx} ${ty}`;
-  // вершина кубической Безье при симметричных контрольных точках — на 3/4 подъёма
+  // the apex of a cubic Bézier with symmetric control points is at 3/4 of the rise
   return { path, labelX: (sx + tx) / 2, labelY: Math.min(sy, ty) - SELF_LOOP_RISE * 0.75 - 10 };
 }
 
 /**
- * 🔴 Проверка 17.09 (живой Chrome): подпись «30%» на петле повтора была в
- * разметке, но на холсте не видна. Стандартное ребро из правого порта в левый
- * того же узла идёт СКВОЗЬ узел, и подпись ложится в его середину — под узел
- * (рёбра рисуются ниже узлов). Петля теперь — дуга над узлом.
+ * The "30%" label on a retry loop was in the markup but not visible on the
+ * canvas. A standard edge from the right port to the left port of the same node
+ * runs THROUGH the node, and the label lands in its middle — under the node
+ * (edges are drawn below nodes). The loop is now an arc above the node.
  */
 export function SelfLoopEdge({ id, sourceX, sourceY, targetX, targetY, label, labelStyle, style, markerEnd }: EdgeProps): JSX.Element {
   const { path, labelX, labelY } = selfLoopPath(sourceX, sourceY, targetX, targetY);
@@ -53,10 +53,10 @@ export function SelfLoopEdge({ id, sourceX, sourceY, targetX, targetY, label, la
 }
 
 /**
- * Циклы 07.11 (владелец: «продумать циклы — функционала будто нет»). Возврат на доработку (ребро на шаг ЛЕВЕЕ источника)
- * рисовался прямой поверх связи вперёд — подпись «20%» налезала на неё, и петлю было не увидеть. Теперь — дуга ПОД
- * узлами от правого порта источника к левому порту цели; глубина растёт с расстоянием, чтобы дальние возвраты не
- * сливались с ближними. Подпись — внизу дуги, со стрелкой «↩».
+ * Rework loops. A return for rework (an edge to a step to the LEFT of the source) used to be a straight line over the
+ * forward link — its "20%" label overlapped it and the loop could not be seen. Now it is an arc BELOW the nodes from
+ * the right port of the source to the left port of the target; the depth grows with distance so that far returns do
+ * not merge with near ones. The label is at the bottom of the arc, with a "↩" arrow.
  */
 export const BACK_LOOP_DEPTH = 115;
 export function backLoopPath(sx: number, sy: number, tx: number, ty: number): { path: string; labelX: number; labelY: number } {
@@ -87,22 +87,22 @@ export function BackLoopEdge({ id, sourceX, sourceY, targetX, targetY, label, la
 export const EDGE_TYPES: EdgeTypes = { selfLoop: SelfLoopEdge, backLoop: BackLoopEdge };
 
 /**
- * Какие изменения холста применяем. Структуру сети холст менять НЕ ВПРАВЕ:
- * в задаче она задана условием, в песочнице удаление идёт через кнопку
- * «− удалить» с проверкой `removeStationBlockReason` (осиротевшие ветки, вход
- * источника). Клавиша Backspace обходила бы обе защиты.
+ * Which canvas changes we apply. The canvas has NO RIGHT to change the network
+ * structure: in a task it is set by the statement, in the sandbox deletion goes
+ * through the delete button with the `removeStationBlockReason` check (orphaned
+ * branches, the source entry). The Backspace key would bypass both protections.
  *
- * Регресс, найденный ревью: до рефактора `GraphCanvas` вообще не передавал
- * `onNodesChange`, и React Flow игнорировал всё; общий холст стал применять
- * изменения — и Backspace начал стирать станцию с холста ЗАДАЧИ, вместе с
- * единственными степперами servers/buffer. А кликать по узлу игрок обязан:
- * так выбирается узел для диагноза.
+ * A regression that happened once: `GraphCanvas` did not pass `onNodesChange`
+ * at all and React Flow ignored everything; the shared canvas started applying
+ * changes — and Backspace began to erase a station from a TASK canvas, together
+ * with its only servers/buffer steppers. Yet the player must be able to click a
+ * node: that is how a node is selected for a diagnosis.
  */
 export function filterNodeChanges(changes: NodeChange[]): NodeChange[] {
   return changes.filter((c) => c.type !== 'remove' && c.type !== 'add' && c.type !== 'replace');
 }
 
-/** Источник/сток/DLQ — единый вид в обеих вкладках. */
+/** Source/sink/DLQ — one look in both tabs. */
 export function IONode({ data }: { data: { label: string; selectable?: boolean; selected?: boolean; onSelect?: () => void } }): JSX.Element {
   return (
     <div
@@ -121,34 +121,34 @@ export interface NetworkCanvasProps {
   nodes: Node[];
   edges: Edge[];
   nodeTypes: NodeTypes;
-  /** песочница: ноды можно таскать; задача: раскладка фиксирована */
+  /** sandbox: nodes can be dragged; task: the layout is fixed */
   draggable?: boolean;
-  /** куда сохранять позицию после драга (только при draggable) */
+  /** where to save the position after a drag (only with draggable) */
   onNodeMoved?: (id: string, pos: { x: number; y: number }) => void;
-  /** клик по пустому месту холста (Проектировщик: снять выбор → сводка) */
+  /** click on an empty canvas area (designer: clear the selection → summary) */
   onPaneClick?: () => void;
-  /** И6: клик по связи (Проектировщик: связь — в инспектор) */
+  /** click on a link (designer: the link goes to the inspector) */
   onEdgeClick?: (id: string) => void;
-  /** UX-аудит 06.11: узел, который обязан быть в кадре после изменения набора узлов (выбранный / только что добавленный) */
+  /** the node that must be in frame after the node set changes (selected / just added) */
   focusId?: string | null;
   /**
-   * Ревью UX (С4, С5): шаги СЕТИ (не узлы холста текущей линзы). Задан — читаемое вписывание при первом показе и
-   * при появлении нового шага (Проектировщик); не задан — прежний fitView (старый Конструктор).
+   * Steps of the NETWORK (not canvas nodes of the current lens). Set — a readable fit on first show and when a new
+   * step appears (designer); not set — the plain fitView (old sandbox).
    */
   fitKey?: readonly string[];
 }
 
 export function NetworkCanvas({ nodes, edges, nodeTypes, draggable = false, onNodeMoved, onPaneClick, onEdgeClick, focusId = null, fitKey }: NetworkCanvasProps): JSX.Element {
   /**
-   * Controlled-nodes: локальная копия + applyNodeChanges. Без неё драг не двигает
-   * ноду — React Flow ждёт, что состояние ведёт владелец (грабли Ф19).
+   * Controlled nodes: a local copy + applyNodeChanges. Without it a drag does not
+   * move the node — React Flow expects the owner to drive the state.
    */
   const [rfNodes, setRfNodes] = useState<Node[]>(nodes);
   useEffect(() => {
     setRfNodes(nodes);
   }, [nodes]);
   const onNodesChange = useCallback((changes: NodeChange[]) => {
-    // структурные изменения с холста не принимаем — см. filterNodeChanges
+    // structural changes from the canvas are not accepted — see filterNodeChanges
     setRfNodes((nds) => applyNodeChanges(filterNodeChanges(changes), nds));
   }, []);
 
@@ -165,9 +165,9 @@ export function NetworkCanvas({ nodes, edges, nodeTypes, draggable = false, onNo
         : {})}
       {...(onPaneClick ? { onPaneClick: () => onPaneClick() } : {})}
       {...(onEdgeClick ? { onEdgeClick: (_ev: unknown, e: Edge) => onEdgeClick(e.id) } : {})}
-      // UX-аудит 06.11: в Проектировщике (fitKey) вместо fitView — читаемое вписывание; «всё целиком» — кнопка ⛶
+      // in the designer (fitKey) a readable fit replaces fitView; "everything" is a separate button
       fitView={fitKey === undefined}
-      // В2 (сеть 220 узлов): «вписать» упиралось в минимальный масштаб 0.5 и показывало кусок сети
+      // a 220-node network: "fit" hit the minimum zoom 0.5 and showed a part of the network
       minZoom={0.05}
       proOptions={{ hideAttribution: true }}
     >
@@ -180,23 +180,23 @@ export function NetworkCanvas({ nodes, edges, nodeTypes, draggable = false, onNo
 }
 
 /**
- * Сдвиг вида, при котором ЦЕНТР холста смотрит в ту же точку графа после смены размера.
- * Нижняя панель Проектировщика ужимает холст снизу: без сдвига вписанный граф уезжал под край
- * (ревью 466f195: «Переменные» 691 → 283 px — все узлы ниже края). Масштаб не трогаем.
+ * View shift that keeps the canvas CENTRE looking at the same graph point after a resize.
+ * The designer's bottom panel shrinks the canvas from below: without the shift a fitted graph slid under the edge
+ * (a variables panel taking the canvas from 691 to 283 px left all nodes below the edge). Zoom is untouched.
  */
 export function centerShift(vp: { x: number; y: number; zoom: number }, from: { w: number; h: number }, to: { w: number; h: number }): { x: number; y: number; zoom: number } {
   return { x: vp.x + (to.w - from.w) / 2, y: vp.y + (to.h - from.h) / 2, zoom: vp.zoom };
 }
 
 /**
- * UX-аудит 06.11: вписать читаемо при первом показе и когда меняется НАБОР узлов (добавили/убрали шаг);
- * правки параметров и перетаскивание вид не трогают — человек сам двигал холст.
+ * Fit readably on first show and when the SET of nodes changes (a step added/removed);
+ * parameter edits and dragging do not touch the view — the person moved the canvas themselves.
  */
 function ReadableFit({ focusId, fitKey }: { focusId: string | null; fitKey: readonly string[] }): null {
   const ids = fitKey.join('|');
-  // CDP (после ревью С5): ключ меняется раньше, чем холст получает новый узел (локальная копия узлов — следующий
-  // рендер); вписывание по старым узлам «отрабатывало» набор, и новый шаг оставался за краем. Ждём, пока все шаги
-  // ключа есть в узлах холста.
+  // the key changes before the canvas gets the new node (the local node copy updates on the next render); a fit over
+  // the old nodes "consumed" the set and the new step stayed beyond the edge. Wait until all steps of the key are
+  // among the canvas nodes.
   const rfIds = useStore((s) => s.nodes.map((n) => n.id).join('|'));
   const dom = useStore((s) => s.domNode);
   const { getNodes, getInternalNode, getViewport, setViewport } = useReactFlow();
@@ -207,8 +207,8 @@ function ReadableFit({ focusId, fitKey }: { focusId: string | null; fitKey: read
     if (!fitKey.every((id) => onCanvas.has(id))) return;
     const r = dom.getBoundingClientRect();
     const size = { w: r.width, h: r.height };
-    // CDP: узел за кадром React Flow не измеряет — ждать «все измерены» значило пропускать набор через раз;
-    // неизмеренному — размер узла-линзы по CSS
+    // React Flow does not measure an off-screen node — waiting for "all measured" meant skipping every other set;
+    // an unmeasured node gets the lens-node size from CSS
     const box = (id: string) => {
       const n = getInternalNode(id);
       if (n === undefined) return null;
@@ -216,8 +216,8 @@ function ReadableFit({ focusId, fitKey }: { focusId: string | null; fitKey: read
       return { x: p.x, y: p.y, width: n.measured.width, height: n.measured.height };
     };
     const all = getNodes().map((n) => box(n.id)).filter((b): b is NonNullable<typeof b> => b !== null);
-    // ревью С5: вписываем только при первом показе и новом шаге; удаление / смена линзы — вид не трогаем.
-    // CDP 07.11: но если ни одного шага сети нет в кадре (сброс / загрузка сети) — вписать
+    // fit only on first show and on a new step; deletion / lens change leave the view alone.
+    // But if no network step is in frame (reset / network load) — fit
     const steps = fitKey.map(box).filter((b): b is NonNullable<typeof b> => b !== null)
       .map((b) => ({ x: b.x, y: b.y, width: b.width ?? NODE_FALLBACK.width, height: b.height ?? NODE_FALLBACK.height }));
     if (!shouldRefit(done === null ? null : done.split('|'), fitKey) && !noneInView(getViewport(), steps, size)) { setDone(ids); return; }
@@ -233,7 +233,7 @@ function ReadableFit({ focusId, fitKey }: { focusId: string | null; fitKey: read
 }
 
 function KeepCenterOnResize(): null {
-  // свой ResizeObserver на корне холста: размер в сторе React Flow доезжал ≈1 с спустя — граф заметно «прыгал»
+  // own ResizeObserver on the canvas root: the size in the React Flow store arrived ≈1 s later — the graph visibly "jumped"
   const dom = useStore((s) => s.domNode);
   const { getViewport, setViewport } = useReactFlow();
   useEffect(() => {

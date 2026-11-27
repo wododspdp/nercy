@@ -11,7 +11,7 @@ import {
   type MetricCategory, type TermGroup, type PrincipleGroup, type DigestCard, type DigestSection, type DigestGuide,
 } from '@ops/tasks';
 
-// ── типы секций и объединённая запись ────────────────────────────────────────
+// ── section types and the merged entry ───────────────────────────────────────
 
 type Section = 'digest' | 'symptoms' | 'core' | 'metrics' | 'formulas' | 'terms' | 'principles' | 'sources';
 
@@ -33,7 +33,7 @@ type AnyEntry =
   | { kind: 'term'; e: RefTerm }
   | { kind: 'principle'; e: RefPrinciple };
 
-// ── мелкие визуальные помощники (стиль panel/row/muted сохранён) ─────────────
+// ── small visual helpers (the panel/row/muted style is kept) ─────────────────
 
 const MONO: CSSProperties = {
   fontFamily: 'monospace', fontSize: 13, background: 'var(--code-bg, var(--surface-sunken))',
@@ -52,7 +52,7 @@ function VerifyBadge(): JSX.Element {
   );
 }
 
-/** Ссылки на источники из REF_SOURCES; битые id тихо пропускаются. */
+/** Links to sources from REF_SOURCES; broken ids are silently skipped. */
 function RefSourceLinks({ ids }: { ids: string[] }): JSX.Element | null {
   const found = ids
     .map((sid) => ({ sid, s: REF_SOURCES[sid] as RefSource | undefined }))
@@ -82,7 +82,7 @@ function accessBadge(access: RefSource['access']): JSX.Element | null {
   return <span style={{ ...CHIP, background: v.bg, color: v.fg, marginLeft: 6 }}>{v.text}</span>;
 }
 
-// ── карточки ─────────────────────────────────────────────────────────────────
+// ── cards ────────────────────────────────────────────────────────────────────
 
 function GlossaryCard({ e }: { e: GlossaryEntry }): JSX.Element {
   return (
@@ -246,7 +246,7 @@ function renderEntry(a: AnyEntry): JSX.Element {
   }
 }
 
-// ── поиск ────────────────────────────────────────────────────────────────────
+// ── search ───────────────────────────────────────────────────────────────────
 
 function entryHaystack(a: AnyEntry): string {
   switch (a.kind) {
@@ -259,11 +259,11 @@ function entryHaystack(a: AnyEntry): string {
 }
 
 function matchesNeedle(a: AnyEntry, needle: string): boolean {
-  // ревью С3: слова по отдельности и словоформы («противоречие» → «противоречия») — logic/ref-search
+  // separate words and word forms (Russian inflections) — logic/ref-search
   return needle === '' || refMatches(entryHaystack(a), needle);
 }
 
-/** Пустая коллекция — данные наполняются параллельно. */
+/** An empty collection — the data is being filled in separately. */
 function FillingUp(): JSX.Element {
   return <div className="muted" style={{ fontSize: 13, padding: '12px 4px' }}>(наполняется)</div>;
 }
@@ -272,8 +272,8 @@ function FoundCount({ n, total }: { n: number; total: number }): JSX.Element {
   return <div className="muted" style={{ fontSize: 'var(--t-note)', margin: '4px 0 8px' }}>найдено: {n} из {total}</div>;
 }
 
-// ── С4: карточка, открытая из окна «Схема» ─────────────────────────────────
-// Вид на пропсах (SSR-тест): хранилище в серверном рендере отдаёт исходное состояние.
+// ── a card opened from the diagram window ──────────────────────────────────
+// A props-only view (SSR test): the store returns the initial state on a server render.
 
 function entryById(id: string): AnyEntry | undefined {
   const t = REF_TERMS.find((e) => e.id === id); if (t) return { kind: 'term', e: t };
@@ -289,7 +289,7 @@ export function RefFocusView({ id, canBack, onBack, onClose }: { id: string; can
   return (
     <div className="panel reffocus" data-focus={id} style={{ borderLeft: '3px solid var(--accent-line)' }}>
       <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-        {/* Выжимка открывает карточку изнутри Справочника — тогда «назад» некуда и «из окна „Схема“» неправда */}
+        {/* The digest opens a card from inside the reference — then there is nowhere to go "back" and "from the diagram window" is untrue */}
         <b style={{ fontSize: 13 }}>{canBack ? '📍 Открыто из окна «Схема»' : '📍 Карточка Справочника'}</b>
         {canBack && <button className="primary" onClick={onBack}>← назад</button>}
         <button onClick={onClose} aria-label="закрыть карточку">✕</button>
@@ -299,10 +299,10 @@ export function RefFocusView({ id, canBack, onBack, onClose }: { id: string; can
   );
 }
 
-// ── ⭐ Выжимка: короткие карточки поверх справочника ─────────────────────────
-// Вид на пропсах (SSR-тест): открытие карточки — колбэк, панель отдаёт туда openRef.
+// ── digest: short cards on top of the reference ──────────────────────────────
+// A props-only view (SSR test): opening a card is a callback, the panel passes openRef there.
 
-/** Русское имя карточки Справочника для подписи ссылки «Глубже» (или id, если карточки нет — замок ловит). */
+/** Russian title of a reference card for the "deeper" link label (or the id if there is no card — a lock catches that). */
 export function entryTitle(id: string): string {
   const a = entryById(id);
   if (a === undefined) return id;
@@ -337,7 +337,7 @@ function guideHaystack(g: DigestGuide): string {
   return [g.title, g.intro, ...g.blocks.flatMap((b) => [b.heading, ...b.points])].join(' ');
 }
 
-/** Методичка — свёрнутая панель: заголовок и вступление видны сразу, пункты — по раскрытию. */
+/** The guide is a collapsed panel: the title and the intro are visible at once, the items — on expand. */
 function DigestGuideView({ g }: { g: DigestGuide }): JSX.Element {
   return (
     <details className="panel" data-guide={g.id}>
@@ -387,32 +387,32 @@ export function DigestView({ sections, guides = [], needle, onOpen }: { sections
   );
 }
 
-// ── главный компонент ────────────────────────────────────────────────────────
+// ── main component ───────────────────────────────────────────────────────────
 
 export function GlossaryPanel(): JSX.Element {
   const [section, setSection] = useState<Section>('symptoms');
   const [q, setQ] = useState('');
-  // ядро
+  // core
   const [approach, setApproach] = useState<Approach | null>(null);
   const [biz, setBiz] = useState<BusinessType | null>(null);
-  // фильтры новых секций
+  // filters of the newer sections
   const [metricCat, setMetricCat] = useState<MetricCategory | null>(null);
   const [termGroup, setTermGroup] = useState<TermGroup | null>(null);
   const [prGroup, setPrGroup] = useState<PrincipleGroup | null>(null);
-  // симптомы
+  // symptoms
   const [symptomId, setSymptomId] = useState<string | null>(null);
 
   const needle = q.trim().toLowerCase();
-  // С4 (06.11): карточка, открытая из окна «Схема»
+  // a card opened from the diagram window
   const refFocus = useStore((s) => s.refFocus);
   const refReturn = useStore((s) => s.refReturn);
   const closeRef = useStore((s) => s.closeRef);
   const openRef = useStore((s) => s.openRef);
-  // Выжимка: карточка открывается наверху панели — прокрутить к ней, иначе клик внизу списка «ничего не делает»
+  // digest: the card opens at the top of the panel — scroll to it, otherwise a click at the bottom of the list "does nothing"
   const scrollBox = useRef<HTMLDivElement>(null);
   const openFromDigest = (id: string): void => { openRef(id); scrollBox.current?.scrollTo({ top: 0 }); };
 
-  // индекс id → запись по ВСЕМ коллекциям (для refs симптомов)
+  // index id → entry over ALL collections (for symptom refs)
   const byId = useMemo(() => {
     const m = new Map<string, AnyEntry>();
     for (const e of GLOSSARY) m.set(e.id, { kind: 'glossary', e });
@@ -423,7 +423,7 @@ export function GlossaryPanel(): JSX.Element {
     return m;
   }, []);
 
-  // ── отфильтрованные списки по секциям ──
+  // ── filtered lists per section ──
   const coreFiltered = useMemo(() => GLOSSARY.filter((e) => {
     if (approach && e.approach !== approach) return false;
     if (biz && !e.businessTypes.includes(biz)) return false;
@@ -460,7 +460,7 @@ export function GlossaryPanel(): JSX.Element {
   ), [needle]);
 
   const selectedSymptom = symptomId ? REF_SYMPTOMS.find((s) => s.id === symptomId) ?? null : null;
-  // битые refs тихо пропускаем
+  // broken refs are silently skipped
   const symptomEntries: AnyEntry[] = useMemo(() => {
     if (!selectedSymptom) return [];
     return selectedSymptom.refs
@@ -468,7 +468,7 @@ export function GlossaryPanel(): JSX.Element {
       .filter((x): x is AnyEntry => Boolean(x));
   }, [selectedSymptom, byId]);
 
-  // фильтры-группы показываем только по реально присутствующим значениям
+  // group filters are shown only for values that are actually present
   const presentMetricCats = useMemo(
     () => [...new Set(REF_METRICS.map((e) => e.category))], [],
   );
@@ -491,7 +491,7 @@ export function GlossaryPanel(): JSX.Element {
 
       {refFocus !== null && <RefFocusView id={refFocus} canBack={refReturn !== null} onBack={() => closeRef(true)} onClose={() => closeRef(false)} />}
 
-      {/* секции + общий поиск */}
+      {/* sections + shared search */}
       <div className="panel">
         <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
           {SECTIONS.map((s) => (
@@ -517,10 +517,10 @@ export function GlossaryPanel(): JSX.Element {
         </div>
       </div>
 
-      {/* ── ⭐ ВЫЖИМКА: 4 раздела коротких карточек ── */}
+      {/* ── DIGEST: 4 sections of short cards ── */}
       {section === 'digest' && <DigestView sections={DIGEST} guides={DIGEST_GUIDES} needle={needle} onOpen={openFromDigest} />}
 
-      {/* ── 🧭 СИМПТОМЫ: вход «симптом → теория» ── */}
+      {/* ── SYMPTOMS: the "symptom → theory" entry ── */}
       {section === 'symptoms' && (
         <>
           <div className="panel">
@@ -559,7 +559,7 @@ export function GlossaryPanel(): JSX.Element {
         </>
       )}
 
-      {/* ── 🧠 ЯДРО: старый GLOSSARY со своими фильтрами ── */}
+      {/* ── CORE: the old GLOSSARY with its own filters ── */}
       {section === 'core' && (
         <>
           <div className="panel">
@@ -591,7 +591,7 @@ export function GlossaryPanel(): JSX.Element {
         </>
       )}
 
-      {/* ── 📊 МЕТРИКИ ── */}
+      {/* ── METRICS ── */}
       {section === 'metrics' && (
         REF_METRICS.length === 0 ? <div className="panel"><FillingUp /></div> : (
           <>
@@ -613,7 +613,7 @@ export function GlossaryPanel(): JSX.Element {
         )
       )}
 
-      {/* ── 🧮 ФОРМУЛЫ ── */}
+      {/* ── FORMULAS ── */}
       {section === 'formulas' && (
         REF_FORMULAS.length === 0 ? <div className="panel"><FillingUp /></div> : (
           <>
@@ -624,7 +624,7 @@ export function GlossaryPanel(): JSX.Element {
         )
       )}
 
-      {/* ── 🔤 ТЕРМИНЫ EN↔RU ── */}
+      {/* ── TERMS EN↔RU ── */}
       {section === 'terms' && (
         REF_TERMS.length === 0 ? <div className="panel"><FillingUp /></div> : (
           <>
@@ -646,7 +646,7 @@ export function GlossaryPanel(): JSX.Element {
         )
       )}
 
-      {/* ── 📜 ПРИНЦИПЫ ── */}
+      {/* ── PRINCIPLES ── */}
       {section === 'principles' && (
         REF_PRINCIPLES.length === 0 ? <div className="panel"><FillingUp /></div> : (
           <>
@@ -668,7 +668,7 @@ export function GlossaryPanel(): JSX.Element {
         )
       )}
 
-      {/* ── 📚 ИСТОЧНИКИ ── */}
+      {/* ── SOURCES ── */}
       {section === 'sources' && (
         sourcesAll.length === 0 ? <div className="panel"><FillingUp /></div> : (
           <>

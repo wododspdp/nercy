@@ -6,20 +6,20 @@ import { gateNeeded } from '../logic/gate.js';
 import { HintBox } from './HintBox.js';
 
 /**
- * ТРЕБОВАНИЕ БЛОКА ЧИСЛОМ, А НЕ ПРОЦЕНТОМ (аудит 15.09).
+ * THE BLOCK REQUIREMENT AS A NUMBER, NOT A PERCENTAGE.
  *
- * Экран обещал «порог сдачи ≥80 %». В шести блоках из четырнадцати это на деле
- * означает пройти БЕЗ ЕДИНОЙ ОШИБКИ (при трёх задачах 80 % достигается только
- * на 3/3). Человек читал процент как «одну можно», а нельзя — и узнавал об этом
- * уже после сдачи. Число совпадает с тем, что произойдёт.
+ * The screen promised a pass threshold of ≥80 %. In six blocks of fourteen this
+ * actually means passing WITHOUT A SINGLE MISTAKE (with three tasks 80 % is
+ * reached only at 3/3). People read the percentage as "one miss is allowed", it
+ * is not — and they learnt that after submitting. The number matches what will happen.
  */
 export function GateRequirement({ total }: { total: number }): JSX.Element {
   /*
-   * ПУСТОЙ БЛОК НЕ СДАЁТСЯ НИКОГДА (независимое ревью 15.09). Раньше эта ветка
-   * печатала «порог сдачи ≥80 %» — то самое обещание, ради снятия которого
-   * компонент и писался, и вдобавок ложное: `gradeGate([], {})` даёт score 0 и
-   * passed=false при ЛЮБОМ пороге. Замок «ни один блок не показывает голый
-   * процент» перебирал только блоки с total>0 и эту ветку не видел.
+   * AN EMPTY BLOCK IS NEVER PASSED. This branch used to print the ≥80 % pass
+   * threshold — the very promise this component was written to remove, and a false
+   * one: `gradeGate([], {})` gives score 0 and passed=false at ANY threshold. The
+   * lock "no block shows a bare percentage" iterated only over blocks with total>0
+   * and did not see this branch.
    */
   if (total <= 0) return <>задач в блоке нет — сдавать нечего, пустой блок не засчитывается</>;
   const need = gateNeeded(total);
@@ -42,12 +42,12 @@ function ProblemCard({ p, idx }: { p: Problem; idx: number }): JSX.Element {
   const setAnswer = useStore((s) => s.setGateAnswer);
   const ans = answers[p.id] ?? {};
   const verdict = result?.verdicts.find((v) => v.id === p.id);
-  // order: локальные позиции (1..n) на каждый шаг → перестановка step-индексов
+  // order: local positions (1..n) per step → a permutation of step indices
   const [pos, setPos] = useState<Record<number, number>>({});
   const setPosition = (stepIdx: number, position: number) => {
     const next = { ...pos, [stepIdx]: position };
     setPos(next);
-    // строим order: order[позиция−1] = индекс шага
+    // build order: order[position−1] = step index
     const n = p.ask.steps?.length ?? 0;
     const order: number[] = new Array(n).fill(-1);
     for (const [si, pp] of Object.entries(next)) if (pp >= 1 && pp <= n) order[pp - 1] = Number(si);
@@ -64,10 +64,10 @@ function ProblemCard({ p, idx }: { p: Problem; idx: number }): JSX.Element {
       <div style={{ marginTop: 4 }}>{p.statement}</div>
       <div style={{ marginTop: 2 }}><GivenLine given={p.given} /></div>
       {p.goal && <div style={{ marginTop: 2, fontWeight: 600 }}>Цель: {p.goal}</div>}
-      {/* Справка ПО ЭТОЙ задаче — не нужно уходить в справочник и терять задачу.
-          У ЛОВУШЕК её до ответа НЕТ: там правильный ответ и есть «условие
-          применимости» (ρ<1, «это аппроксимация», «throughput ≤ μ горлышка»),
-          и карточка выдала бы его дословно. После сдачи показываем — это разбор. */}
+      {/* Help ON THIS task — no need to leave for the reference and lose the task.
+          TRAPS do NOT have it before the answer: there the correct answer is the
+          "applicability condition" (ρ<1, "this is an approximation", "throughput ≤
+          μ of the bottleneck"), and the card would give it away verbatim. After submission we show it — it is the breakdown. */}
       {(!p.trap || !!result) && <HintBox expr={p.ask.expr} principleTags={p.principleTags} compact />}
       {p.trap && !result && (
         <div className="muted" style={{ fontSize: 'var(--t-note)', marginTop: 6 }}>
@@ -137,8 +137,8 @@ export function GatesPanel(): JSX.Element {
   const selectBlock = useStore((s) => s.selectGateBlock);
   const submit = useStore((s) => s.submitGate);
   const regenerate = useStore((s) => s.regenerateGate);
-  // ИНСТАНСЫ берём из стора — те же, по которым будет считаться оценка.
-  // Строить их здесь заново нельзя: числа разойдутся с эталоном (см. store.gateProblems).
+  // The INSTANCES come from the store — the same ones the score is computed on.
+  // They must not be rebuilt here: the numbers would diverge from the reference (see store.gateProblems).
   const stored = useStore((s) => s.gateProblems);
   const problems = block ? (stored.length ? stored : problemsOfBlock(block).map((t) => instantiateProblem(t, 0).problem)) : [];
 
@@ -190,8 +190,8 @@ export function GatesPanel(): JSX.Element {
             {result && <button onClick={() => selectBlock(block)}>Пройти заново</button>}
           </div>
 
-          {/* Сводка по теме блока — ИЗ КОРПУСА, а не переписанная руками:
-              дубль формул в разметке рано или поздно разойдётся с эталоном. */}
+          {/* The block topic summary comes FROM THE CORPUS, not rewritten by hand:
+              a copy of the formulas in the markup will sooner or later drift from the reference. */}
           <div style={{ marginTop: 12 }}>
             <HintBox principleTags={[block]} />
           </div>

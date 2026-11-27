@@ -1,29 +1,28 @@
 /**
- * Ф54 п.3 — ЭКРАН ДЛЯ ЗАДАЧ НА ЗАМЕРЕННОМ МАТЕРИАЛЕ БИЗНЕСА.
+ * SCREEN FOR TASKS ON MEASURED BUSINESS MATERIAL.
  *
- * ЗАМЕР ПЕРЕД ПРАВКОЙ: `logic/business-tasks.ts` собран (4 задачи, 399 строк
- * тестов), `BUSINESS_M3_TASKS` доехали до экрана через `M3_TASKS`, а сами
- * `BUSINESS_TASKS` не читал НИКТО, кроме собственного теста — грепом по
- * `apps/web/src` их единственный потребитель это `business-tasks.test.ts`.
- * То есть четыре задачи существовали и были недостижимы: «код есть» ≠ «видно».
+ * Before this screen `logic/business-tasks.ts` was complete, `BUSINESS_M3_TASKS`
+ * reached the screen through `M3_TASKS`, but `BUSINESS_TASKS` themselves were
+ * read by NOBODY except their own test (`business-tasks.test.ts`). Four tasks
+ * existed and were unreachable: "the code exists" ≠ "it is visible".
  *
- * ЧТО ЗДЕСЬ ОБЯЗАНО БЫТЬ ВИДНО (и заперто `business-panel.test.ts`):
- *  1. Условие задачи.
- *  2. КАЖДОЕ число с его ПРОИСХОЖДЕНИЕМ — `замер` против `условное` — и
- *     первоисточником. Это не украшение: правило пакета прямо запрещает
- *     смешивать их молча, «выдуманное число, поданное как данные бизнеса, хуже
- *     отсутствия задачи». Экран, который печатает их одинаково, ломает ровно
- *     тот инвариант, ради которого пакет и заведён.
- *  3. ГРАНИЦЫ кейса — что этими числами сравнивать нельзя.
- *  4. ВСЕ входные данные, без которых ответ не посчитать (поток LoadTask,
- *     сцены TransitTask): задача, которую физически нельзя решить, — это не
- *     задача, а тупик.
- *  5. Поля ответов и вердикт с ЭТАЛОНОМ, ДОПУСКОМ и правилом допуска.
+ * WHAT MUST BE VISIBLE HERE (and is locked by `business-panel.test.ts`):
+ *  1. The task statement.
+ *  2. EVERY number with its PROVENANCE — measured versus conditional — and the
+ *     original source. This is not decoration: the package rule forbids mixing
+ *     them silently, "an invented number presented as business data is worse
+ *     than no task". A screen that prints them alike breaks the very invariant
+ *     the package exists for.
+ *  3. The case BOUNDS — what these numbers must not be used to compare.
+ *  4. ALL inputs without which the answer cannot be computed (the LoadTask flow,
+ *     the TransitTask scenes): a task that physically cannot be solved is not a
+ *     task but a dead end.
+ *  5. Answer fields and a verdict with the REFERENCE, the TOLERANCE and the tolerance rule.
  *
- * 🔴 `computeTruth()` НЕ ЗОВЁТСЯ В РЕНДЕРЕ. Эталон транзитных задач считает
- * движок (`replicate`, R=8, горизонт 2000) — это секунды работы на кадр. Зов из
- * тела компонента подвесил бы экран на каждом нажатии клавиши. Он вызывается
- * ровно один раз — по кнопке «Проверить», внутри `checkBusiness`.
+ * `computeTruth()` IS NOT CALLED DURING RENDER. The reference of transit tasks is
+ * computed by the engine (`replicate`, R=8, horizon 2000) — seconds of work per
+ * frame. A call from the component body would freeze the screen on each
+ * keystroke. It is called exactly once — on the check button, inside `checkBusiness`.
  */
 import { useState } from 'react';
 import { useStore } from '../store.js';
@@ -34,17 +33,17 @@ import {
 import { SANDBOX_SINK } from '../logic/sandbox.js';
 import { Why } from './Why.js';
 
-/** Число печатается КАК ЕСТЬ: округление здесь соврало бы про первоисточник. */
+/** The number is printed AS IS: rounding here would misrepresent the original source. */
 function raw(v: number): string {
   return String(v);
 }
 
-/* ── происхождение числа: замер против условного ───────────────────────────── */
+/* ── provenance of a number: measured versus conditional ───────────────────── */
 
 /**
- * 🔴 Значок НЕ единственный носитель смысла (WCAG 1.4.1 и правило `styles.css`):
- * рядом со значком всегда стоит СЛОВО. Цветом отличать «замер» от «условного»
- * тоже нельзя — при дислексии и на печати это исчезает первым.
+ * The icon is NOT the only carrier of meaning (WCAG 1.4.1 and the `styles.css` rule):
+ * a WORD always stands next to the icon. Colour alone must not tell "measured" from
+ * "conditional" either — with dyslexia and in print it is the first thing to vanish.
  */
 function KindMark({ kind }: { kind: BusinessFigure['kind'] }): JSX.Element {
   return kind === 'замер'
@@ -57,7 +56,7 @@ function FiguresTable({ figures }: { figures: BusinessFigure[] }): JSX.Element {
   return (
     <div className="panel">
       <h3>Числа задачи: что замерено, а что условно</h3>
-      {/* ЗНАМЕНАТЕЛЬ на виду: «часть чисел условна» без счёта — это оценка, а не факт */}
+      {/* the DENOMINATOR is in view: "some numbers are conditional" without a count is an estimate, not a fact */}
       <div className="note" style={{ marginBottom: 4 }}>
         Замеренных <b>{measured}</b> из <b>{figures.length}</b>; остальные — условные, взяты как порядок
         величины. Вывод задачи держится на СТРУКТУРЕ, а не на условных числах.
@@ -82,12 +81,12 @@ function FiguresTable({ figures }: { figures: BusinessFigure[] }): JSX.Element {
   );
 }
 
-/* ── входные данные, без которых задачу не решить ──────────────────────────── */
+/* ── inputs without which the task cannot be solved ────────────────────────── */
 
 /**
- * Поток LoadTask печатается ЦЕЛИКОМ. Легенда называет не все ветвления (доли
- * дожимов в ней нет), а без них спрос на труд не посчитать: задача была бы
- * нерешаемой, и «неверный ответ» означал бы недостачу данных, а не незнание.
+ * The LoadTask flow is printed IN FULL. The legend does not name every branching
+ * (the follow-up shares are not in it), and without them labour demand cannot be
+ * computed: the task would be unsolvable, and "wrong answer" would mean missing data, not ignorance.
  */
 function FlowTable({ task }: { task: Extract<BusinessTask, { kind: 'load' }> }): JSX.Element {
   return (
@@ -103,7 +102,7 @@ function FlowTable({ task }: { task: Extract<BusinessTask, { kind: 'load' }> }):
               <td><b>{n.id}</b></td>
               <td>{n.label}</td>
               <td className="num">{raw(n.tauHours)}</td>
-              {/* «люди/робот» решает, войдёт ли узел в спрос на ТРУД — это не деталь */}
+              {/* "people/robot" decides whether the node enters LABOUR demand — that is not a detail */}
               <td>{n.pool ? '👥 люди из пула' : '🤖 робот (людей не занимает)'}</td>
               <td className="muted">
                 {n.out.map((e) => `${e.to === SANDBOX_SINK ? 'выход' : e.to}: ${(e.prob * 100).toFixed(4)}%`).join(' · ')}
@@ -126,9 +125,9 @@ function FlowTable({ task }: { task: Extract<BusinessTask, { kind: 'load' }> }):
           ))}
         </tbody>
       </table>
-      {/* сумма показана СРАЗУ: это входное данное, а не ответ (её же спрашивают
-          отдельным вопросом — но спрятать вход ради вопроса значило бы сделать
-          остальные три вопроса нерешаемыми) */}
+      {/* the sum is shown AT ONCE: it is an input, not an answer (it is also asked
+          as a separate question — but hiding an input for the sake of a question
+          would make the other three questions unsolvable) */}
       <div className="note" style={{ marginTop: 4 }}>
         Вход задачи: <b>{raw(task.arrivalsPerWeek)}</b> обращений в неделю ·
         {' '}мощность смен <b className="num">{shiftCapacityHours(task.shifts).toFixed(1)}</b> ч/нед ·
@@ -138,7 +137,7 @@ function FlowTable({ task }: { task: Extract<BusinessTask, { kind: 'load' }> }):
   );
 }
 
-/** Сцены TransitTask: сеть, которую прогоняет движок, — числами, а не словами. */
+/** TransitTask scenes: the network the engine runs — in numbers, not words. */
 function ScenesTable({ task }: { task: Extract<BusinessTask, { kind: 'transit' }> }): JSX.Element {
   const names = Object.keys(task.scenes);
   return (
@@ -177,9 +176,9 @@ function ScenesTable({ task }: { task: Extract<BusinessTask, { kind: 'transit' }
   );
 }
 
-/* ── вердикт ───────────────────────────────────────────────────────────────── */
+/* ── verdict ───────────────────────────────────────────────────────────────── */
 
-/** Правило допуска называется ДО ответа: иначе «неверно» читается как произвол. */
+/** The tolerance rule is named BEFORE the answer: otherwise "wrong" reads as arbitrary. */
 function ruleNote(task: BusinessTask): string {
   return task.kind === 'transit'
     ? 'Допуск: max(10 % эталона, 2·SD между репликациями) — эталон считает движок, у него есть разброс.'
@@ -200,7 +199,7 @@ function VerdictList({ verdicts }: { verdicts: BusinessVerdict[] }): JSX.Element
           {verdicts.map((v) => (
             <tr key={v.question}>
               <td>{v.ok ? '✅' : '❌'} {v.prompt}</td>
-              {/* пропуск ответа даёт NaN — печатаем это словом, а не пустотой */}
+              {/* a skipped answer gives NaN — print that as a word, not as a blank */}
               <td className="num">{Number.isFinite(v.actual) ? v.actual.toPrecision(4) : <i>не введён</i>} {v.unit}</td>
               <td className="num"><b>{v.expected.toPrecision(4)}</b></td>
               <td className="num">{v.band.toPrecision(3)}</td>
@@ -213,11 +212,11 @@ function VerdictList({ verdicts }: { verdicts: BusinessVerdict[] }): JSX.Element
   );
 }
 
-/* ── чистая разметка задачи (её и запирают рендером) ───────────────────────── */
+/* ── pure task markup (this is what the render lock covers) ─────────────────── */
 
 export function BusinessTaskView({ task, answers, verdicts, onAnswer, onCheck, onReset, busy = false }: {
   task: BusinessTask;
-  /** сырой ввод строкой: `0.` и `-` не имеют права пропадать под руками */
+  /** raw input as a string: `0.` and `-` must not vanish while typing */
   answers: Record<string, string>;
   verdicts: BusinessVerdict[] | null;
   onAnswer: (id: string, v: string) => void;
@@ -235,10 +234,10 @@ export function BusinessTaskView({ task, answers, verdicts, onAnswer, onCheck, o
       <FiguresTable figures={task.figures} />
 
       {/*
-        🔴 ГРАНИЦЫ — ПРЕДУПРЕЖДЕНИЕ, а не проза: их нельзя сворачивать. Пустой
-        список запрещён самим пакетом («задача без названных границ провоцирует
-        ровно те выводы, которые владелец уже отзывал»), и экран обязан это
-        показывать, а не подразумевать.
+        BOUNDS ARE A WARNING, not prose: they must not be collapsed. An empty list
+        is forbidden by the package itself (a task without named bounds provokes
+        exactly the conclusions that had to be withdrawn before), and the screen
+        must show this, not imply it.
       */}
       <div
         className="panel"
@@ -292,8 +291,8 @@ export function BusinessTaskView({ task, answers, verdicts, onAnswer, onCheck, o
       {verdicts !== null && <VerdictList verdicts={verdicts} />}
 
       {/*
-        Разбор — ПОСЛЕ ответа и только тогда: до ответа он и есть ответ.
-        Здесь сворачивать нечего, это уже не «объяснение вместо числа», а сам урок.
+        The breakdown comes AFTER the answer and only then: before the answer it is the answer.
+        Nothing to collapse here: it is no longer "an explanation instead of a number" but the lesson itself.
       */}
       {verdicts !== null && (
         <div className="panel" data-testid="business-lesson">
@@ -305,10 +304,10 @@ export function BusinessTaskView({ task, answers, verdicts, onAnswer, onCheck, o
   );
 }
 
-/* ── панель со списком задач ───────────────────────────────────────────────── */
+/* ── panel with the task list ──────────────────────────────────────────────── */
 
 export function BusinessTasksPanel(): JSX.Element {
-  /* ⚠ ВСЕ хуки — выше любого раннего `return` (см. `hook-order.test.ts`). */
+  /* ⚠ ALL hooks come before any early `return` (see `hook-order.test.ts`). */
   const [taskId, setTaskId] = useState<string>(BUSINESS_TASKS[0]!.id);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [verdicts, setVerdicts] = useState<BusinessVerdict[] | null>(null);
@@ -324,20 +323,20 @@ export function BusinessTasksPanel(): JSX.Element {
     if (busy || verdicts !== null) return;
     setBusy(true);
     /*
-      Эталон транзитных задач считает движок — это блокирующая работа на
-      секунды. Кадр отдаётся браузеру, чтобы надпись «считаю» успела появиться:
-      иначе кнопка молча зависает и человек жмёт ещё раз.
-    */
+      The reference of transit tasks is computed by the engine — blocking work for
+      seconds. A frame is yielded to the browser so that the "computing" label can
+      appear: otherwise the button silently hangs and the person clicks again.
+     */
     setTimeout(() => {
       const nums: Record<string, number> = {};
       for (const q of task.questions) nums[q.id] = parseFloat(answers[q.id] ?? '');
       const v = checkBusiness(task, nums);
       setVerdicts(v);
       setBusy(false);
-      /* Журнал: механика 'forensics' — её тег `little`, а вопросы этих задач и
-         есть закон Литтла (λ·E[S] в пути, спрос против мощности). Своего id у
-         механики нет намеренно: тип `PoolMechanic` живёт в сторе, а сюда его
-         заводить — правка вне зоны этой задачи. */
+      /* Journal: the 'forensics' mechanic — its tag is `little`, and the questions of
+         these tasks are Little's law (λ·E[S] in transit, demand versus capacity). The
+         mechanic deliberately has no id of its own: the `PoolMechanic` type lives in
+         the store, and adding one there is outside the scope of this screen. */
       void record('forensics', v.every((x) => x.ok), { kind: 'business-task', taskId: task.id });
     }, 0);
   };
