@@ -1,0 +1,136 @@
+[
+  {
+    "why": "ok without result",
+    "doc": {
+      "status": "ok",
+      "code": 0,
+      "meta": {
+        "tool": "example search",
+        "engine": "1.1.0",
+        "contract": "1.0.0",
+        "trustSpec": "0.1",
+        "seed": 7,
+        "replications": 20
+      },
+      "errors": [],
+      "warnings": []
+    }
+  },
+  {
+    "why": "refused with a result",
+    "doc": {
+      "status": "refused",
+      "code": 1,
+      "meta": {
+        "tool": "example search",
+        "engine": "1.1.0",
+        "contract": "1.0.0",
+        "trustSpec": "0.1",
+        "seed": 7,
+        "replications": 20
+      },
+      "errors": [
+        {
+          "code": "E_EMPTY",
+          "level": "error",
+          "path": "/",
+          "text": "log is empty"
+        }
+      ],
+      "warnings": [],
+      "result": {
+        "value": 0
+      }
+    }
+  },
+  {
+    "why": "refused without a reason",
+    "doc": {
+      "status": "refused",
+      "code": 1,
+      "meta": {
+        "tool": "example search",
+        "engine": "1.1.0",
+        "contract": "1.0.0",
+        "trustSpec": "0.1",
+        "seed": 7,
+        "replications": 20
+      },
+      "errors": [],
+      "warnings": []
+    }
+  },
+  {
+    "why": "ok with an error",
+    "doc": {
+      "status": "ok",
+      "code": 0,
+      "meta": {
+        "tool": "example search",
+        "engine": "1.1.0",
+        "contract": "1.0.0",
+        "trustSpec": "0.1",
+        "seed": 7,
+        "replications": 20
+      },
+      "errors": [
+        {
+          "code": "E_X",
+          "level": "error",
+          "path": "/",
+          "text": "x"
+        }
+      ],
+      "warnings": [],
+      "result": {}
+    }
+  },
+  {
+    "why": "status and code disagree",
+    "doc": {
+      "status": "error",
+      "code": 0,
+      "meta": {
+        "tool": "example search",
+        "engine": "1.1.0",
+        "contract": "1.0.0",
+        "trustSpec": "0.1",
+        "seed": 7,
+        "replications": 20
+      },
+      "errors": [
+        {
+          "code": "E_X",
+          "level": "error",
+          "path": "/",
+          "text": "x"
+        }
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "why": "issue with empty text",
+    "doc": {
+      "status": "error",
+      "code": 2,
+      "meta": {
+        "tool": "example search",
+        "engine": "1.1.0",
+        "contract": "1.0.0",
+        "trustSpec": "0.1",
+        "seed": 7,
+        "replications": 20
+      },
+      "errors": [
+        {
+          "code": "E_X",
+          "level": "error",
+          "path": "/",
+          "text": ""
+        }
+      ],
+      "warnings": []
+    }
+  }
+]

@@ -420,6 +420,10 @@ describe('U3-П6: ревью — единицы, устаревший план, 
     } as unknown as VoiReport);
     const o = voiOrder(rep([{ path: `${a}.serviceMean`, evppi: 0.1, switchShare: 0, n: null }, { path: `${b}.serviceMean`, evppi: 0, switchShare: 0, n: null }]));
     expect(o.map((x) => x.priority)).toEqual([1, 2]);
+    // ревью слияния U3 (M2, стык П2×П6): переключение только пробой внутри вилки (--voi-interior) — VOI велит мерить первым → приоритет 1
+    const ri = rep([{ path: `${b}.serviceMean`, evppi: 0, switchShare: 0, n: null }, { path: `${a}.serviceMean`, evppi: 0, switchShare: 0, n: null }]);
+    (ri.items[1] as { interiorSwitch?: unknown }).interiorSwitch = { value: 0.3, recommended: 'v1' };
+    expect(voiOrder(ri).map((x) => [x.path, x.priority])).toEqual([[`${a}.serviceMean`, 1], [`${b}.serviceMean`, 2]]);
     const p = fieldPlan(net0, rep([{ path: `${a}.serviceMean`, evppi: 1, switchShare: 0.5, n: 4 }, { path: `${a}.serviceCv`, evppi: 0, switchShare: 0, n: null }]), { hoursPerUnit: 1 });
     expect(p.questions.length).toBe(1);
     expect(p.questions[0]!.asked).toBe(4);

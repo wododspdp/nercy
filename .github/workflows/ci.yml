@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      heavy:
+        description: "Also run the heavy suites (test:slow and test:full under memory budget)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: typecheck + test
+    runs-on: ubuntu-latest
+    # The regular suite runs real simulations (several hundred files); give it room.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test (vitest, without perf and slow tests)
+        run: pnpm test
+
+      - name: CLI smoke test on a synthetic case
+        run: |
+          mkdir -p out
+          pnpm ops validate docs/cases/clinic/model.json --out out/validate.json
+          pnpm ops run docs/cases/clinic/model.json --out out/run.json --R 3 --seed 1 --warmup 200 --horizon 2000
+
+  heavy:
+    name: heavy suites (manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.heavy
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Slow locks (*.slow.test.ts)
+        run: pnpm test:slow
+
+      - name: Full suite under memory budget
+        run: pnpm test:full

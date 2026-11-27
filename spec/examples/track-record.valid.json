@@ -1,0 +1,120 @@
+{
+  "checks": [
+    {
+      "id": "f-0001",
+      "metric": "share-late>30m",
+      "forecast": 0.21,
+      "window": {
+        "from": "2026-11-02T00:00:00.000Z",
+        "to": "2026-11-09T00:00:00.000Z"
+      },
+      "observed": 0.26,
+      "observations": 58,
+      "verdict": "match",
+      "pred": {
+        "level": 0.8,
+        "lo": 0.12,
+        "hi": 0.31
+      },
+      "inPred": true,
+      "error": 0.05,
+      "registered": true,
+      "retro": false,
+      "text": "log 15 of 58 (26 %), forecast 21 %"
+    },
+    {
+      "id": "f-0002",
+      "metric": "share-late>30m",
+      "forecast": 0.2,
+      "window": {
+        "from": "2026-11-09T00:00:00.000Z",
+        "to": "2026-11-16T00:00:00.000Z"
+      },
+      "observed": null,
+      "observations": 0,
+      "verdict": "early",
+      "registered": true,
+      "retro": false,
+      "text": "the window is not closed yet"
+    },
+    {
+      "id": "f-0003",
+      "metric": "share-late>30m",
+      "forecast": 0.24,
+      "window": {
+        "from": "2026-10-19T00:00:00.000Z",
+        "to": "2026-10-26T00:00:00.000Z"
+      },
+      "observed": 0.22,
+      "observations": 63,
+      "verdict": "match",
+      "pred": {
+        "level": 0.8,
+        "lo": 0.14,
+        "hi": 0.35
+      },
+      "inPred": true,
+      "error": -0.02,
+      "registered": true,
+      "retro": true,
+      "text": "registered after the window started: not scored"
+    }
+  ],
+  "trackRecord": {
+    "total": 3,
+    "n": 1,
+    "excluded": {
+      "unregistered": 0,
+      "retro": 1,
+      "noPred": 0,
+      "early": 1,
+      "noData": 0,
+      "incomparable": 0,
+      "uninformative": 0,
+      "lowVolume": 0
+    },
+    "volumeMismatch": 0,
+    "hits": 1,
+    "hitRate": 1,
+    "hitCi": {
+      "lo": 0.2065,
+      "hi": 1
+    },
+    "calibration": {
+      "nominal": 0.8,
+      "coverage": 1,
+      "ci": {
+        "lo": 0.2065,
+        "hi": 1
+      },
+      "below": 0,
+      "above": 0,
+      "verdict": "too-few",
+      "text": "1 of 1 facts inside 80 % intervals - fewer than 10 forecasts, too early to judge calibration"
+    },
+    "bias": {
+      "mean": 0.05,
+      "ci": null,
+      "mae": 0.05,
+      "text": "bias from a single forecast: no interval"
+    },
+    "skill": {
+      "n": 1,
+      "model": 0.19,
+      "naive": 0.24,
+      "diffCi": null,
+      "verdict": "not-checked",
+      "text": "a naive baseline exists for 1 scored window out of 10 required"
+    },
+    "final": {
+      "minN": 10,
+      "minHitRate": 0.7,
+      "passed": false,
+      "text": "NOT met: 1 scored forecast out of 10 required"
+    },
+    "head": {
+      "seq": 3,
+      "hash": "15a694490ce3bd8951b98bdf6eb3cae342038447ddbc33d340c5598935bda6aa"
+    }
+  }
+}

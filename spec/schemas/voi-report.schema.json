@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/wododspdp/nercy/trust-spec/0.1/voi-report.schema.json",
+  "title": "NTS 0.1 - Value-of-information report",
+  "description": "What to measure first, how many observations, and when to stop. Normative text: spec/05-value-of-information.md.",
+  "type": "object",
+  "required": ["metric", "unit", "lowerIsBetter", "decision", "items", "measureFirst", "stop", "excluded", "method"],
+  "properties": {
+    "metric": { "type": "string", "minLength": 1 },
+    "unit": { "type": "string" },
+    "lowerIsBetter": { "type": "boolean" },
+    "seed": { "type": "integer", "minimum": 0 },
+    "replications": { "type": "integer", "minimum": 2 },
+    "minEffectPct": { "description": "Materiality threshold, percent of the baseline mean.", "type": "number", "minimum": 0 },
+    "defaultRel": { "description": "Relative half-width of the default range applied to inputs without a declared range.", "type": "number", "exclusiveMinimum": 0 },
+    "decision": {
+      "description": "The current recommendation among the alternatives; null if there is no decision to make (a single alternative).",
+      "anyOf": [{ "type": "null" }, { "type": "object", "required": ["id", "label"], "properties": { "id": { "type": "string" }, "label": { "type": "string" } } }]
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "value", "lo", "hi", "rangeBasis", "evppi", "switchShare", "sample", "why"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "value": { "type": "number" },
+          "lo": { "type": "number" },
+          "hi": { "type": "number" },
+          "rangeBasis": { "enum": ["declared", "prior", "default"] },
+          "basis": { "enum": ["stated", "assumed", "prior", "default", null] },
+          "evppi": { "description": "Expected loss, in metric units, of choosing now versus choosing after learning this number.", "type": "number", "minimum": 0 },
+          "evppiRel": { "type": ["number", "null"], "minimum": 0 },
+          "switchShare": { "description": "Share of the range in which the recommendation differs from the current one.", "type": "number", "minimum": 0, "maximum": 1 },
+          "threshold": {
+            "description": "Value of the input at which the recommendation flips; null if it does not flip inside the range.",
+            "anyOf": [{ "type": "null" }, { "type": "object", "required": ["at"], "properties": { "at": { "type": "number" }, "side": { "enum": ["lo", "hi"] } } }]
+          },
+          "sample": {
+            "type": "object",
+            "required": ["n", "unit", "conditions"],
+            "properties": {
+              "n": { "description": "Observations needed; null = the formula was not applied (see refused); 0 = no measurement needed.", "type": ["integer", "null"], "minimum": 0 },
+              "unit": { "description": "What counts as one observation.", "type": "string" },
+              "formula": { "type": "string" },
+              "conditions": { "description": "Conditions under which the formula holds, and which of its inputs are themselves assumptions.", "type": "array", "items": { "type": "string" } },
+              "refused": { "type": "string", "minLength": 1 }
+            },
+            "allOf": [
+              { "if": { "properties": { "n": { "type": "null" } } }, "then": { "required": ["refused"] } }
+            ]
+          },
+          "why": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "measureFirst": { "description": "path of the input with the largest EVPPI; null if nothing is worth measuring or there is no decision.", "type": ["string", "null"] },
+    "joint": {
+      "description": "All ranges varied at once.",
+      "anyOf": [
+        { "type": "null" },
+        { "type": "object", "required": ["samples", "valid", "evpi"], "properties": { "samples": { "type": "integer" }, "valid": { "type": "integer" }, "switchShare": { "type": "number" }, "evpi": { "type": "number" }, "evpiRel": { "type": ["number", "null"] } } }
+      ]
+    },
+    "stop": {
+      "type": "object",
+      "required": ["stop", "why"],
+      "properties": {
+        "stop": { "description": "true = further measurement does not pay off. false also covers 'not proven'.", "type": "boolean" },
+        "why": { "type": "string", "minLength": 1 },
+        "threshold": {
+          "type": "object",
+          "required": ["value", "unit", "pct", "from"],
+          "properties": { "value": { "type": "number" }, "unit": { "type": "string" }, "pct": { "type": "number", "minimum": 0 }, "from": { "description": "Where the threshold comes from.", "enum": ["flag", "config"] }, "basis": { "type": "string" } }
+        }
+      }
+    },
+    "excluded": {
+      "description": "Inputs left out of the analysis. Each with a reason.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "kind", "why"],
+        "properties": {
+          "path": { "type": "string" },
+          "kind": { "description": "measured = already measured; dead = has no effect in the model; structural = a design choice, not an estimate; unmovable = the range is empty or its edge cannot be evaluated; limit = dropped by a computation limit; metric = does not act on the chosen metric.", "enum": ["measured", "dead", "structural", "unmovable", "limit", "metric"] },
+          "why": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "method": { "description": "How it was computed, in words.", "type": "array", "minItems": 1, "items": { "type": "string" } }
+  }
+}

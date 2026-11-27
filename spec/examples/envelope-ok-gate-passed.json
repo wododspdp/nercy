@@ -1,0 +1,66 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "example search",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "trustSpec": "0.1",
+    "seed": 7,
+    "replications": 20
+  },
+  "errors": [],
+  "warnings": [],
+  "result": {
+    "gate": {
+      "passed": true,
+      "reasons": [],
+      "threshold": {
+        "minMeasuredShare": 0.7,
+        "minScore": 0.8,
+        "requireHoldout": true
+      },
+      "backtest": {
+        "verdict": "similar",
+        "score": 0.86,
+        "matched": 6,
+        "total": 7,
+        "holdout": true,
+        "ok": true
+      },
+      "measuredShare": 0.83,
+      "heaviestUnmeasured": [
+        {
+          "path": "S1.to.S3",
+          "share": 0.09
+        }
+      ]
+    },
+    "options": [
+      {
+        "id": "second-operator-evening",
+        "status": "recommended",
+        "why": "better than baseline, robust to ranges; gate passed",
+        "effect": {
+          "value": -3.1,
+          "unit": "min",
+          "interval": {
+            "lo": -4.4,
+            "hi": -1.8,
+            "level": 0.95,
+            "method": "paired t-interval, 20 replications, fresh seed"
+          },
+          "basis": "computed",
+          "source": {
+            "ref": "option minus baseline, common random numbers"
+          }
+        }
+      },
+      {
+        "id": "longer-shift",
+        "status": "alternative",
+        "why": "also holds; smaller gain"
+      }
+    ]
+  }
+}

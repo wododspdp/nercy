@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/wododspdp/nercy/trust-spec/0.1/track-record.schema.json",
+  "title": "NTS 0.1 - Forecast check and track record",
+  "description": "Result of checking a registry against observed facts. Normative text: spec/06-forecast-registry.md.",
+  "type": "object",
+  "required": ["checks", "trackRecord"],
+  "properties": {
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "metric", "forecast", "window", "verdict", "registered", "retro", "text"],
+        "properties": {
+          "id": { "type": "string" },
+          "metric": { "type": "string" },
+          "forecast": { "type": "number" },
+          "window": { "type": "object", "required": ["from", "to"], "properties": { "from": { "type": "string" }, "to": { "type": "string" } } },
+          "observed": { "description": "The fact of the window; null if there is none.", "type": ["number", "null"] },
+          "observations": { "description": "Number of observations with a known outcome in the window.", "type": "integer", "minimum": 0 },
+          "verdict": { "description": "match / miss against a fixed tolerance; early = the window is not closed; no-data = nothing observed; incomparable = the log does not measure this quantity.", "enum": ["match", "miss", "early", "no-data", "incomparable"] },
+          "pred": { "type": "object", "required": ["level", "lo", "hi"], "properties": { "level": { "type": "number" }, "lo": { "type": "number" }, "hi": { "type": "number" } } },
+          "inPred": { "description": "The fact is inside pred, bounds inclusive.", "type": "boolean" },
+          "error": { "description": "observed minus forecast.", "type": "number" },
+          "registered": { "description": "The record carries a registry hash.", "type": "boolean" },
+          "retro": { "type": "boolean" },
+          "text": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "trackRecord": {
+      "type": "object",
+      "required": ["total", "n", "excluded", "hits", "hitRate", "hitCi", "calibration", "bias", "skill", "head"],
+      "properties": {
+        "total": { "description": "Records checked.", "type": "integer", "minimum": 0 },
+        "n": { "description": "Records scored.", "type": "integer", "minimum": 0 },
+        "excluded": {
+          "description": "Records not scored, by reason. Every unscored record is counted in exactly one bucket.",
+          "type": "object",
+          "required": ["unregistered", "retro", "noPred", "early", "noData", "incomparable", "uninformative", "lowVolume"],
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "volumeMismatch": { "description": "Scored as a miss: the observed volume of the window is not comparable with the model's.", "type": "integer", "minimum": 0 },
+        "hits": { "type": "integer", "minimum": 0 },
+        "hitRate": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "hitCi": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/loHi" }] },
+        "calibration": {
+          "type": "object",
+          "required": ["nominal", "coverage", "ci", "below", "above", "verdict"],
+          "properties": {
+            "nominal": { "type": ["number", "null"] },
+            "coverage": { "type": ["number", "null"] },
+            "ci": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/loHi" }] },
+            "below": { "type": "integer", "minimum": 0 },
+            "above": { "type": "integer", "minimum": 0 },
+            "verdict": { "enum": ["consistent", "narrow", "wide", "too-few", "none"] },
+            "text": { "type": "string" }
+          }
+        },
+        "bias": {
+          "type": "object",
+          "required": ["mean", "ci", "mae"],
+          "properties": { "mean": { "type": ["number", "null"] }, "ci": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/loHi" }] }, "mae": { "type": ["number", "null"] }, "text": { "type": "string" } }
+        },
+        "skill": {
+          "description": "Interval score of the model against a naive baseline on the same windows.",
+          "type": "object",
+          "required": ["n", "model", "naive", "diffCi", "verdict"],
+          "properties": {
+            "n": { "type": "integer", "minimum": 0 },
+            "model": { "type": ["number", "null"] },
+            "naive": { "type": ["number", "null"] },
+            "diffCi": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/loHi" }] },
+            "verdict": { "enum": ["better", "worse", "not-checked"] },
+            "text": { "type": "string" }
+          }
+        },
+        "brier": { "description": "OPTIONAL. Mean Brier score, only for registries of binary-event probability forecasts.", "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "final": {
+          "description": "OPTIONAL. The producer's published acceptance criterion and whether it is met.",
+          "type": "object",
+          "required": ["minN", "minHitRate", "passed"],
+          "properties": { "minN": { "type": "integer" }, "minHitRate": { "type": "number" }, "passed": { "type": "boolean" }, "text": { "type": "string" } }
+        },
+        "head": {
+          "description": "Head of the registry at check time. Publish it together with the track record.",
+          "anyOf": [{ "type": "null" }, { "type": "object", "required": ["seq", "hash"], "properties": { "seq": { "type": "integer", "minimum": 1 }, "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" } } }]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "loHi": { "type": "object", "required": ["lo", "hi"], "properties": { "lo": { "type": "number" }, "hi": { "type": "number" } } }
+  }
+}

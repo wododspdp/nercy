@@ -167,8 +167,10 @@ interface Draft { key: string; q: DraftQ; priority: FieldPriority }
 
 /** Порядок путей по ценности информации: меняющие выбор → лимит сетки → двигающие только итог. */
 export function voiOrder(v: VoiReport): Array<{ path: string; priority: FieldPriority; n: number | null }> {
-  const changing = v.items.filter((i) => i.switchShare > 0 || i.evppi > 0);
-  const quiet = v.items.filter((i) => !(i.switchShare > 0 || i.evppi > 0));
+  // ревью слияния U3 (M2): переключение только пробой внутри вилки (U3-П2, Б-703) — тоже «меняет выбор», как у VOI «мерить первым»
+  const moves = (i: VoiReport['items'][number]): boolean => i.switchShare > 0 || i.evppi > 0 || i.interiorSwitch !== undefined;
+  const changing = v.items.filter(moves);
+  const quiet = v.items.filter((i) => !moves(i));
   const p1: FieldPriority = v.stop.stop ? 2 : 1;
   return [
     ...changing.map((i) => ({ path: i.path, priority: p1, n: i.sample.n !== null && i.sample.n > 0 ? i.sample.n : null })),

@@ -106,6 +106,12 @@ describe('U3-П9: механизм на синтетических «3 кейс�
     const net = importSandbox(exportSandbox((loadNet(readFileSync(out, 'utf-8')) as { net: SandboxNet }).net)).net;
     expect(net.params!['THER.serviceMean']!.source).toMatch(/^приор отрасли «clinic», 3 кейсов \(СИНТЕТИКА — не замер\)/);
     expect(yes.log.join('\n')).toMatch(/⚠ СИНТЕТИКА/);
+    // ревью слияния U3 (M1, стык П9×П3): `ops risks --default-rel 0` разыгрывает вилку приора, а не выбрасывает её молча
+    const rk = await ops(['risks', out, '--R', '2', '--seed', '1', '--warmup', '20', '--horizon', '120', '--samples', '3', '--default-rel', '0', '--no-chaos', '--out', '-']);
+    expect(rk.doc.status).toBe('ok');
+    const pr = (rk.doc.result.ranged as Array<{ path: string; basis: string }>).filter((x) => x.basis === 'prior').map((x) => x.path);
+    expect(pr).toContain('THER.serviceMean');
+    expect((rk.doc.result.text as string[]).join('\n')).toMatch(/из приора отрасли — \d+/);
   });
 
   it('3 реальных кейса: гейт выполнен; вилка = мин–макс замеров кейсов, медиана, покрытие (N−1)/(N+1); имён кейсов в модели нет', async () => {

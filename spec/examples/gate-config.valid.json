@@ -1,0 +1,9 @@
+{
+  "minMeasuredShare": 0.7,
+  "backtest": {
+    "minScore": 0.8,
+    "minRows": 3,
+    "requireHoldout": true
+  },
+  "influenceRel": 0.25
+}

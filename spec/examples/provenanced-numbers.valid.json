@@ -1,0 +1,85 @@
+[
+  {
+    "value": 12.4,
+    "unit": "min",
+    "interval": {
+      "lo": 10.9,
+      "hi": 14.1,
+      "level": 0.95,
+      "kind": "confidence",
+      "method": "t-interval over 20 replications"
+    },
+    "basis": "computed",
+    "source": {
+      "ref": "simulation of model sha256:3f1c; seed 7"
+    }
+  },
+  {
+    "value": 4.2,
+    "unit": "min",
+    "interval": {
+      "lo": 3.9,
+      "hi": 4.5,
+      "level": 0.95,
+      "method": "log estimate"
+    },
+    "basis": "log",
+    "source": {
+      "ref": "events.csv",
+      "n": 812
+    }
+  },
+  {
+    "value": 812,
+    "point": "count",
+    "basis": "log",
+    "source": {
+      "ref": "events.csv"
+    }
+  },
+  {
+    "value": 20,
+    "point": "input",
+    "basis": "input"
+  },
+  {
+    "value": 0.3,
+    "interval": {
+      "lo": 0.2,
+      "hi": 0.45,
+      "kind": "range"
+    },
+    "basis": "assumed"
+  },
+  {
+    "value": 9.5,
+    "interval": null,
+    "basis": "computed",
+    "source": {
+      "ref": "single replication"
+    }
+  },
+  {
+    "value": "NaN",
+    "interval": null,
+    "basis": "computed",
+    "source": {
+      "ref": "no arrivals in window"
+    }
+  },
+  {
+    "value": 18,
+    "unit": "min",
+    "interval": {
+      "lo": 11,
+      "hi": 26,
+      "kind": "range",
+      "method": "min-max over 4 cases"
+    },
+    "basis": "prior",
+    "source": {
+      "ref": "class: clinic / step type: consultation",
+      "n": 4
+    }
+  }
+]

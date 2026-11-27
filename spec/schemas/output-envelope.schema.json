@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/wododspdp/nercy/trust-spec/0.1/output-envelope.schema.json",
+  "title": "NTS 0.1 - Output envelope",
+  "description": "One envelope for every machine-readable output. Normative text: spec/03-output-envelope.md.",
+  "type": "object",
+  "required": ["status", "code", "meta", "errors", "warnings"],
+  "additionalProperties": false,
+  "properties": {
+    "status": { "enum": ["ok", "invalid", "refused", "error"] },
+    "code": { "description": "Mirrors the process exit code: 0 ok, 1 invalid or refused, 2 error.", "enum": [0, 1, 2] },
+    "meta": {
+      "type": "object",
+      "required": ["tool", "engine", "contract"],
+      "properties": {
+        "tool": { "description": "Stable identifier of the operation that produced the envelope.", "type": "string", "minLength": 1 },
+        "engine": { "description": "Version of the computing engine.", "type": "string", "minLength": 1 },
+        "contract": { "description": "Version of the model-package contract the producer implements.", "type": "string", "minLength": 1 },
+        "trustSpec": { "description": "NTS version the producer claims, e.g. '0.1'. OPTIONAL in 0.1.", "type": "string" }
+      }
+    },
+    "errors": { "type": "array", "items": { "allOf": [{ "$ref": "#/$defs/issue" }, { "properties": { "level": { "const": "error" } } }] } },
+    "warnings": { "type": "array", "items": { "allOf": [{ "$ref": "#/$defs/issue" }, { "properties": { "level": { "const": "warn" } } }] } },
+    "result": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "ok" } } },
+      "then": { "required": ["result"], "properties": { "code": { "const": 0 }, "errors": { "maxItems": 0 } } }
+    },
+    {
+      "if": { "properties": { "status": { "enum": ["invalid", "refused"] } } },
+      "then": { "properties": { "code": { "const": 1 }, "errors": { "minItems": 1 } }, "not": { "required": ["result"] } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "error" } } },
+      "then": { "properties": { "code": { "const": 2 }, "errors": { "minItems": 1 } }, "not": { "required": ["result"] } }
+    }
+  ],
+  "$defs": {
+    "issue": {
+      "type": "object",
+      "required": ["code", "level", "path", "text"],
+      "properties": {
+        "code": { "description": "Stable machine code. Meaning-check findings: L<3 digits>_<NAME>; other issues: E_<NAME>; codes that only ever occur as warnings MAY use W_<NAME>.", "type": "string", "pattern": "^(L\\d{3}|R\\d{3}|E|W)_[A-Z0-9_]+$" },
+        "level": { "enum": ["error", "warn"] },
+        "path": { "description": "Where in the input the issue is; '/' = the whole input.", "type": "string", "pattern": "^/" },
+        "text": { "description": "Human-readable reason. Never empty.", "type": "string", "minLength": 1 },
+        "hint": { "description": "What to do about it.", "type": "string" },
+        "paramId": { "description": "Path of the model number concerned, if any.", "type": "string" }
+      }
+    }
+  }
+}

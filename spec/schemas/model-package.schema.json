@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/wododspdp/nercy/trust-spec/0.1/model-package.schema.json",
+  "title": "NTS 0.1 - Model package (trust layer)",
+  "description": "Normalized minimal package. The process model itself is opaque to NTS; NTS standardizes how its numbers are marked. Normative text: spec/02-model-package.md.",
+  "type": "object",
+  "required": ["kind", "contractVersion", "manifest", "model", "parameters", "assumptions"],
+  "properties": {
+    "kind": { "description": "Package type identifier chosen by the producer, e.g. 'nts/model-package' or a vendor identifier.", "type": "string", "minLength": 1 },
+    "contractVersion": { "description": "semver of the package contract.", "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "manifest": {
+      "type": "object",
+      "required": ["packageId", "createdAt", "hashes"],
+      "properties": {
+        "packageId": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "title": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "generator": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string" }, "version": { "type": "string" } } },
+        "engineVersion": { "type": "string" },
+        "hashes": {
+          "type": "object",
+          "required": ["model", "parameters"],
+          "properties": { "model": { "$ref": "#/$defs/contentHash" }, "parameters": { "$ref": "#/$defs/contentHash" }, "eventLog": { "$ref": "#/$defs/contentHash" } }
+        },
+        "migratedFrom": {
+          "type": "object",
+          "required": ["kind", "version"],
+          "properties": { "kind": { "type": "string" }, "version": { "type": ["string", "number"] }, "migratedAt": { "type": "string", "format": "date-time" }, "notes": { "type": "array", "items": { "type": "string" } } }
+        },
+        "period": { "type": "object", "required": ["from", "to"], "properties": { "from": { "type": "string" }, "to": { "type": "string" }, "slice": { "enum": ["before", "after", "single"] } } },
+        "anonymized": { "type": "boolean" }
+      }
+    },
+    "model": {
+      "description": "The process model. Opaque to NTS except: every numeric input MUST be addressable by a stable path string, and the time unit MUST be declared.",
+      "type": "object",
+      "required": ["timeUnit"],
+      "properties": { "timeUnit": { "type": "string", "minLength": 1 } }
+    },
+    "parameters": {
+      "description": "path of a model number -> its mark.",
+      "type": "object",
+      "propertyNames": { "minLength": 1 },
+      "additionalProperties": { "$ref": "parameter-mark.schema.json" }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "text"],
+        "properties": { "id": { "type": "string", "minLength": 1 }, "text": { "type": "string", "minLength": 1 }, "paths": { "type": "array", "items": { "type": "string" } }, "origin": { "enum": ["log-import", "migration", "human", "agent"] } }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind"],
+        "properties": { "id": { "type": "string", "minLength": 1 }, "kind": { "enum": ["measurement", "log", "interview", "document", "screenshot", "other"] }, "title": { "type": "string" }, "date": { "type": "string" }, "hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" } }
+      }
+    },
+    "eventLog": {
+      "type": "object",
+      "required": ["format"],
+      "properties": {
+        "format": { "type": "string" },
+        "ref": { "type": "string" },
+        "inline": { "type": "object" },
+        "events": { "type": "integer", "minimum": 0 },
+        "quality": { "type": "object", "properties": { "origin": { "enum": ["recorded", "reconstructed", "mixed"] }, "accuracy": { "type": "string", "maxLength": 200 } } }
+      },
+      "oneOf": [{ "required": ["ref"] }, { "required": ["inline"] }]
+    }
+  },
+  "$defs": {
+    "contentHash": { "description": "<algorithm>:<lowercase hex>. sha256 MUST be supported; other algorithms MAY be used for engine-internal hashes.", "type": "string", "pattern": "^[a-z0-9]+:[0-9a-f]{16,128}$" }
+  }
+}

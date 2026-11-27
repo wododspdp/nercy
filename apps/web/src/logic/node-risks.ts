@@ -402,7 +402,7 @@ export function nodeRisks(net: SandboxNet, cfg: NodeRisksCfg): NodeRisksReport |
   /* 1. миры */
   const excluded: VoiExcluded[] = [];
   const cands = rel > 0 || Object.keys(net.params ?? {}).length > 0
-    ? voiCandidates(net, priced ? 'profit' : 'leadP95', rel, excluded).filter((x) => rel > 0 || x.basis === 'mark')
+    ? voiCandidates(net, priced ? 'profit' : 'leadP95', rel, excluded).filter((x) => rel > 0 || x.basis !== 'default') /* ревью слияния U3 (M1): вилка приора — тоже вилка, при rel 0 не выбрасывать */
     : [];
   let worldV: RepView[][] = [];
   let skipped = 0;
@@ -565,7 +565,8 @@ export function nodeRisks(net: SandboxNet, cfg: NodeRisksCfg): NodeRisksReport |
   // ревью U3-П3: отброшенные миры усекают вилки (края реже) — сказать; деньги в неделю без единицы — допущение «час»
   if (skipped > 0) text.push(`Миров не прошло проверку сети: ${skipped} — отброшены; края вилок представлены слабее, сценарии могут быть уже реальных.`);
   if (priced && net.costs?.unitsPerWeek === undefined) text.push('Единица модели принята за час (неделя = 168): модель в минутах или днях — задайте costs.unitsPerWeek, иначе деньги «в неделю» неверны.');
-  if (cands.some((x) => x.basis === 'default')) text.push(`Вилки без метки — ДОПУЩЕНИЕ ±${Math.round(rel * 100)} % (чисел: ${cands.filter((x) => x.basis === 'default').length}); с вилкой из метки — ${cands.filter((x) => x.basis === 'mark').length}.`);
+  if (cands.some((x) => x.basis === 'default')) text.push(`Вилки без метки — ДОПУЩЕНИЕ ±${Math.round(rel * 100)} % (чисел: ${cands.filter((x) => x.basis === 'default').length}); с вилкой из метки — ${cands.filter((x) => x.basis === 'mark').length}${cands.some((x) => x.basis === 'prior') ? `; из приора отрасли — ${cands.filter((x) => x.basis === 'prior').length}` : ''}.`);
+  else if (cands.some((x) => x.basis === 'prior')) text.push(`Вилки: из метки — ${cands.filter((x) => x.basis === 'mark').length}; из приора отрасли — ${cands.filter((x) => x.basis === 'prior').length} (приор — не замер).`); // ревью слияния U3 (M1)
   const steps = nodes.filter((x) => x.kind === 'step' && x.metrics.wait !== undefined)
     .sort((a, b) => (b.metrics.wait!.worst.value - a.metrics.wait!.worst.value));
   for (const nr of steps.slice(0, 5)) {

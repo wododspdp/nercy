@@ -1,0 +1,67 @@
+[
+  {
+    "why": "gap with a value",
+    "doc": {
+      "value": {
+        "kind": "point",
+        "value": 3
+      },
+      "basis": "default",
+      "status": "gap",
+      "confidence": "draft"
+    }
+  },
+  {
+    "why": "null value that is not a gap",
+    "doc": {
+      "value": null,
+      "basis": "assumed",
+      "status": "assumed",
+      "confidence": "draft"
+    }
+  },
+  {
+    "why": "gap that claims confidence",
+    "doc": {
+      "value": null,
+      "basis": "default",
+      "status": "gap",
+      "confidence": "confirmed"
+    }
+  },
+  {
+    "why": "prior basis without the prior object",
+    "doc": {
+      "value": {
+        "kind": "point",
+        "value": 3
+      },
+      "basis": "prior",
+      "status": "assumed",
+      "confidence": "draft"
+    }
+  },
+  {
+    "why": "no status",
+    "doc": {
+      "value": {
+        "kind": "point",
+        "value": 3
+      },
+      "basis": "measured",
+      "confidence": "draft"
+    }
+  },
+  {
+    "why": "range with neither min nor max",
+    "doc": {
+      "value": {
+        "kind": "range",
+        "likely": 3
+      },
+      "basis": "assumed",
+      "status": "assumed",
+      "confidence": "draft"
+    }
+  }
+]

@@ -1,0 +1,301 @@
+[
+  {
+    "why": "sample size null without a refusal reason",
+    "doc": {
+      "metric": "lead-p95",
+      "unit": "min",
+      "lowerIsBetter": true,
+      "seed": 7,
+      "replications": 20,
+      "minEffectPct": 5,
+      "defaultRel": 0.25,
+      "decision": {
+        "id": "v1",
+        "label": "second operator in the evening"
+      },
+      "items": [
+        {
+          "path": "S2.patienceMean",
+          "value": 30,
+          "lo": 22.5,
+          "hi": 37.5,
+          "rangeBasis": "default",
+          "basis": "default",
+          "evppi": 0.4,
+          "evppiRel": 0.01,
+          "switchShare": 0.2,
+          "threshold": {
+            "at": 24,
+            "side": "lo"
+          },
+          "sample": {
+            "n": null,
+            "unit": "x",
+            "conditions": []
+          },
+          "why": "changes the choice only near the lower edge"
+        }
+      ],
+      "measureFirst": "S2.serviceMean",
+      "joint": {
+        "samples": 16,
+        "valid": 16,
+        "switchShare": 0.31,
+        "evpi": 3,
+        "evpiRel": 0.08
+      },
+      "stop": {
+        "stop": false,
+        "why": "expected loss of choosing without measurement (joint EVPI) 3.0 min > materiality threshold 1.9 min; measure S2.serviceMean first",
+        "threshold": {
+          "value": 1.9,
+          "unit": "min",
+          "pct": 5,
+          "from": "config",
+          "basis": "5 % of the baseline mean"
+        }
+      },
+      "excluded": [
+        {
+          "path": "source.lambda",
+          "kind": "measured",
+          "why": "already measured (log)"
+        },
+        {
+          "path": "S1.servers",
+          "kind": "structural",
+          "why": "number of people is a design choice, not an estimate"
+        }
+      ],
+      "method": [
+        "each unmeasured input at both edges of its range, others as modelled",
+        "inputs that switch the choice: 5 equiprobable grid points of a triangular distribution",
+        "joint: 16 samples of all ranges at once",
+        "common random numbers, 20 replications per point"
+      ]
+    }
+  },
+  {
+    "why": "excluded input without a reason",
+    "doc": {
+      "metric": "lead-p95",
+      "unit": "min",
+      "lowerIsBetter": true,
+      "seed": 7,
+      "replications": 20,
+      "minEffectPct": 5,
+      "defaultRel": 0.25,
+      "decision": {
+        "id": "v1",
+        "label": "second operator in the evening"
+      },
+      "items": [
+        {
+          "path": "S2.serviceMean",
+          "value": 18,
+          "lo": 11,
+          "hi": 26,
+          "rangeBasis": "prior",
+          "basis": "assumed",
+          "evppi": 2.6,
+          "evppiRel": 0.07,
+          "switchShare": 0.4,
+          "threshold": {
+            "at": 14.5,
+            "side": "lo"
+          },
+          "sample": {
+            "n": 46,
+            "unit": "timed consultations",
+            "formula": "n = (t * s / d)^2, d = |18 - 14.5|",
+            "conditions": [
+              "observations independent",
+              "dispersion cv = 0.8 is itself an assumption"
+            ]
+          },
+          "why": "below 14.5 min the baseline is as good; measuring can change the choice"
+        },
+        {
+          "path": "S1.to.S2",
+          "value": 0.7,
+          "lo": 0.525,
+          "hi": 0.875,
+          "rangeBasis": "default",
+          "basis": "stated",
+          "evppi": 0,
+          "evppiRel": 0,
+          "switchShare": 0,
+          "threshold": null,
+          "sample": {
+            "n": 0,
+            "unit": "-",
+            "conditions": []
+          },
+          "why": "moves the result, not the decision"
+        },
+        {
+          "path": "S2.patienceMean",
+          "value": 30,
+          "lo": 22.5,
+          "hi": 37.5,
+          "rangeBasis": "default",
+          "basis": "default",
+          "evppi": 0.4,
+          "evppiRel": 0.01,
+          "switchShare": 0.2,
+          "threshold": {
+            "at": 24,
+            "side": "lo"
+          },
+          "sample": {
+            "n": null,
+            "unit": "abandonments",
+            "conditions": [],
+            "refused": "patience is censored by service start: the mean-of-a-duration formula does not apply"
+          },
+          "why": "changes the choice only near the lower edge"
+        }
+      ],
+      "measureFirst": "S2.serviceMean",
+      "joint": {
+        "samples": 16,
+        "valid": 16,
+        "switchShare": 0.31,
+        "evpi": 3,
+        "evpiRel": 0.08
+      },
+      "stop": {
+        "stop": false,
+        "why": "expected loss of choosing without measurement (joint EVPI) 3.0 min > materiality threshold 1.9 min; measure S2.serviceMean first",
+        "threshold": {
+          "value": 1.9,
+          "unit": "min",
+          "pct": 5,
+          "from": "config",
+          "basis": "5 % of the baseline mean"
+        }
+      },
+      "excluded": [
+        {
+          "path": "x",
+          "kind": "dead"
+        }
+      ],
+      "method": [
+        "each unmeasured input at both edges of its range, others as modelled",
+        "inputs that switch the choice: 5 equiprobable grid points of a triangular distribution",
+        "joint: 16 samples of all ranges at once",
+        "common random numbers, 20 replications per point"
+      ]
+    }
+  },
+  {
+    "why": "no stop rule",
+    "doc": {
+      "metric": "lead-p95",
+      "unit": "min",
+      "lowerIsBetter": true,
+      "seed": 7,
+      "replications": 20,
+      "minEffectPct": 5,
+      "defaultRel": 0.25,
+      "decision": {
+        "id": "v1",
+        "label": "second operator in the evening"
+      },
+      "items": [
+        {
+          "path": "S2.serviceMean",
+          "value": 18,
+          "lo": 11,
+          "hi": 26,
+          "rangeBasis": "prior",
+          "basis": "assumed",
+          "evppi": 2.6,
+          "evppiRel": 0.07,
+          "switchShare": 0.4,
+          "threshold": {
+            "at": 14.5,
+            "side": "lo"
+          },
+          "sample": {
+            "n": 46,
+            "unit": "timed consultations",
+            "formula": "n = (t * s / d)^2, d = |18 - 14.5|",
+            "conditions": [
+              "observations independent",
+              "dispersion cv = 0.8 is itself an assumption"
+            ]
+          },
+          "why": "below 14.5 min the baseline is as good; measuring can change the choice"
+        },
+        {
+          "path": "S1.to.S2",
+          "value": 0.7,
+          "lo": 0.525,
+          "hi": 0.875,
+          "rangeBasis": "default",
+          "basis": "stated",
+          "evppi": 0,
+          "evppiRel": 0,
+          "switchShare": 0,
+          "threshold": null,
+          "sample": {
+            "n": 0,
+            "unit": "-",
+            "conditions": []
+          },
+          "why": "moves the result, not the decision"
+        },
+        {
+          "path": "S2.patienceMean",
+          "value": 30,
+          "lo": 22.5,
+          "hi": 37.5,
+          "rangeBasis": "default",
+          "basis": "default",
+          "evppi": 0.4,
+          "evppiRel": 0.01,
+          "switchShare": 0.2,
+          "threshold": {
+            "at": 24,
+            "side": "lo"
+          },
+          "sample": {
+            "n": null,
+            "unit": "abandonments",
+            "conditions": [],
+            "refused": "patience is censored by service start: the mean-of-a-duration formula does not apply"
+          },
+          "why": "changes the choice only near the lower edge"
+        }
+      ],
+      "measureFirst": "S2.serviceMean",
+      "joint": {
+        "samples": 16,
+        "valid": 16,
+        "switchShare": 0.31,
+        "evpi": 3,
+        "evpiRel": 0.08
+      },
+      "excluded": [
+        {
+          "path": "source.lambda",
+          "kind": "measured",
+          "why": "already measured (log)"
+        },
+        {
+          "path": "S1.servers",
+          "kind": "structural",
+          "why": "number of people is a design choice, not an estimate"
+        }
+      ],
+      "method": [
+        "each unmeasured input at both edges of its range, others as modelled",
+        "inputs that switch the choice: 5 equiprobable grid points of a triangular distribution",
+        "joint: 16 samples of all ranges at once",
+        "common random numbers, 20 replications per point"
+      ]
+    }
+  }
+]

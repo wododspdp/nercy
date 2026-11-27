@@ -1,0 +1,61 @@
+[
+  {
+    "why": "neither interval nor point",
+    "doc": {
+      "value": 4,
+      "basis": "log",
+      "source": {
+        "ref": "events.csv"
+      }
+    }
+  },
+  {
+    "why": "both interval and point",
+    "doc": {
+      "value": 4,
+      "interval": null,
+      "point": "exact",
+      "basis": "log",
+      "source": {
+        "ref": "events.csv"
+      }
+    }
+  },
+  {
+    "why": "no basis",
+    "doc": {
+      "value": 4,
+      "interval": {
+        "lo": 3,
+        "hi": 5
+      }
+    }
+  },
+  {
+    "why": "unknown basis",
+    "doc": {
+      "value": 4,
+      "interval": null,
+      "basis": "guess"
+    }
+  },
+  {
+    "why": "measured without a source",
+    "doc": {
+      "value": 4,
+      "interval": {
+        "lo": 3,
+        "hi": 5
+      },
+      "basis": "measured"
+    }
+  },
+  {
+    "why": "unknown point reason",
+    "doc": {
+      "value": 4,
+      "point": "obvious",
+      "basis": "input"
+    }
+  }
+]
