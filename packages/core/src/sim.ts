@@ -4633,12 +4633,12 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
      * very item, the wait comes out zero honestly, not by right of entry.
      */
     const cls = hasClasses ? entities.get(id)?.cls : undefined;
-    // Ф51-Б5: приход в разрезе класса — тот же оконный гейт, что у `bArrivals`
+    // per-class arrival — the same window gate as for `bArrivals`
     if (clsSplit && inWindow()) st.bArrCls[cls ?? nCls - 1]!++;
     if (st.pooled) {
       const own = ownerTable.get(st.cfg.id);
       if (own !== undefined) {
-        // У7: хозяин разыгрывается на КАЖДОМ визите (петля доработки — новый розыгрыш)
+        // the owner is drawn on EVERY visit (a rework loop means a new draw)
         const u = own.rng();
         let k = own.cum.findIndex((c) => u < c);
         if (k < 0) k = own.res.length - 1;
@@ -4649,23 +4649,24 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       wakeSince = undefined;
       enqueue(st, entry);
       if (hasPatience) st.qref.set(id, entry);
-      // Б-165: заявка принята передачей (освобождаемый человек/кабинет) сверх буфера — `pumpPool` обязан
-      // начать работу здесь раньше, чем отдаст освободившееся тому, кто тогда лишит эту станцию старта
+      // The item was accepted by handover (a performer/asset being released) beyond the buffer — `pumpPool` must
+      // start work here before it gives the freed capacity to someone who would then deprive this station of its start
       if (st.cap !== Number.POSITIVE_INFINITY && qLive(st) > st.cap) capGuard = st;
       pumpPool();
       /**
-       * 🔴 Ф50-Б1 (поправка): таймер ухода заводится ТОЛЬКО тем, кто РЕАЛЬНО
-       * ОСТАЛСЯ ЖДАТЬ. Раньше пулевая станция арматировала его ДО `pumpPool`, то
-       * есть каждой заявке — включая ту, которую человек забирал в работу в тот
-       * же миг. Событие становилось мёртвым, но из кучи не исчезало: оно всё
-       * равно всплывало и РЕЗАЛО интегралы в другой точке, чем у той же сети на
-       * выделенных приборах. Инвариант «пул ≡ servers бит-в-бит» держался на
-       * УДАЧЕ округления — замер: на окне 20 000 (seed 20260731) он не держится
-       * и у ДОпоправочного движка (ρ 0.5361029055611723 против …26).
+       * 🔴 The abandonment timer is armed ONLY for an item that ACTUALLY STAYED
+       * WAITING. A pooled station used to arm it BEFORE `pumpPool`, i.e. for
+       * every item — including one that a performer took into service at the
+       * same instant. The event became dead but did not leave the heap: it still
+       * surfaced and CUT the integrals at a different point than in the same
+       * network on dedicated servers. The invariant "pool ≡ servers bit-for-bit"
+       * then held only by rounding LUCK — measured: on a window of 20 000
+       * (seed 20260731) it did not hold (ρ 0.5361029055611723 versus …26).
        *
-       * Сравнение по ИДЕНТИЧНОСТИ записи, а не по наличию id: заявка могла уйти
-       * на обслуживание и вернуться в эту же очередь по петле — тогда в `qref`
-       * лежит уже ДРУГАЯ запись, и арматировать надо её, а не эту.
+       * The comparison is by entry IDENTITY, not by presence of the id: the item
+       * may have gone into service and come back to this same queue through a
+       * loop — then `qref` already holds a DIFFERENT entry, and that one must be
+       * armed, not this one.
        */
       if (hasPatience && st.qref.get(id) === entry) armPatience(st, id, t);
       return;
@@ -4675,11 +4676,11 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       startService(st, id, t);
     } else if (st.preempt && cls !== undefined && preemptLower(st, cls, t)) {
       /**
-       * Ф50-Б7: свободных приборов не было — прибор ОСВОБОЖДЁН вытеснением, и
-       * важная заявка входит в работу не ожидая. Это единственная точка, где
-       * вытеснение может понадобиться: заявка, стоящая в очереди, обгонов не
-       * ждёт — `pump` и так снимает самого важного первым, значит менее важный
-       * не мог начать обслуживание раньше неё.
+       * There were no free servers — a server has been FREED by preemption, and
+       * the important item enters service without waiting. This is the only
+       * point where preemption can be needed: an item standing in the queue
+       * needs no overtaking — `pump` takes the most important one first anyway,
+       * so a less important one could not have started service before it.
        */
       recordWait(st, 0, cls, id);
       startService(st, id, t);
@@ -4693,21 +4694,22 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     }
   };
 
-  /** Ф50-Б6: положить в свою очередь — по классу, если классы есть. */
+  /** Put the entry into its queue — by class, if classes exist. */
   const enqueue = (st: StationRT, entry: QEntry): void => {
-    // В5: номер постановки — порядок прихода между полками одного уровня
+    // enqueue sequence number — arrival order across shelves of the same level
     if (sharedLevels) entry.seq = ++qSeq;
     if (st.cfg.order === 'oldest') {
-      // Фаза 8: «старое — первым» — по моменту прихода в систему (ветвь расщепителя — как родитель)
+      // "oldest first" — by the moment of arrival into the system (a fork branch counts as its parent)
       entry.born = entities.get(entry.id)?.entry ?? now;
       if (hasClasses) st.qcls[entry.cls ?? st.qcls.length - 1]!.insertBy(entry, bornKey);
       else st.queue.insertBy(entry, bornKey);
     } else if (entry.wake !== undefined) {
       /**
-       * Б-161 (решение владельца 22.11.2026: одна общая очередь по времени ожидания): заявка из блокировки ждёт
-       * с `wake`, а не с момента входа, — и внутри шага встаёт по этому моменту, а не в хвост: иначе человек,
-       * впустивший её как самую давнюю работу, взял бы голову, пришедшую позже. Ключ очереди — `wake ?? enq`,
-       * по нему очередь шага пула и так упорядочена (прочие входят с `enq = now`).
+       * One shared queue ordered by waiting time: an item coming out of blocking has been waiting since `wake`,
+       * not since the moment of entry — and it takes its place within the step by that moment rather than at the
+       * tail: otherwise the performer who admitted it as the longest-waiting work would take a head that arrived
+       * later. The queue key is `wake ?? enq`; a pool step's queue is already ordered by it (the others enter
+       * with `enq = now`).
        */
       if (hasClasses) st.qcls[entry.cls ?? st.qcls.length - 1]!.insertBy(entry, waitKey);
       else st.queue.insertBy(entry, waitKey);
@@ -4717,15 +4719,16 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   };
 
   /**
-   * Ф50-Б1: завести таймер ухода, если у заявки есть бюджет ожидания.
-   * Остаток бюджета = терпение − уже прожданное: клиент, простоявший половину
-   * терпения на первом шаге, на втором уйдёт вдвое быстрее.
+   * Arm the abandonment timer if the item has a waiting budget.
+   * Remaining budget = patience − time already waited: a customer who spent
+   * half of their patience at the first step will leave twice as fast at the
+   * second.
    */
   const armPatience = (st: StationRT, id: number, t: number): void => {
     const ent = entities.get(id);
     if (!ent) return;
     if (st.patRng !== undefined) {
-      // U2-П9 (Б-861): своё терпение шага — новый сэмпл на визит; общий бюджет здесь не тратится
+      // the step's own patience — a new sample per visit; the shared budget is not spent here
       ent.qseq = (ent.qseq ?? 0) + 1;
       schedule({ time: t + sample(st.cfg.patience!, st.patRng), kind: 'abandon', nodeId: st.cfg.id, entityId: id, qseq: ent.qseq });
       return;
@@ -4733,22 +4736,22 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     if (ent.patience === undefined) return;
     const left = ent.patience - (ent.waited ?? 0);
     ent.qseq = (ent.qseq ?? 0) + 1;
-    // бюджет уже исчерпан — уход в тот же момент, а не «отрицательное ожидание»
+    // budget already exhausted — abandon at the same instant rather than a "negative wait"
     schedule({ time: t + Math.max(0, left), kind: 'abandon', nodeId: st.cfg.id, entityId: id, qseq: ent.qseq });
   };
 
   /**
-   * Ф50-Б1 (поправка) — НАЧАЛО ВЫНУЖДЕННОГО ОЖИДАНИЯ ВНЕ ОЧЕРЕДИ.
+   * START OF FORCED WAITING OUTSIDE A QUEUE.
    *
-   * Два состояния, где заявка ждёт не по своей воле и до сих пор не тратила ни
-   * секунды терпения:
-   *   • БЛОКИРОВКА на выходе узла — следующий узел не принимает (`inputCap`);
-   *   • ПАУЗА BACKOFF перед повтором (Ф29).
+   * Two states where an item waits against its will and which originally cost
+   * it not a second of patience:
+   *   • BLOCKING at a node's exit — the next node does not accept (`inputCap`);
+   *   • the BACKOFF PAUSE before a retry.
    *
-   * Терпение — бюджет ожидания на жизнь заявки, а не «время, проведённое в
-   * структуре данных с именем queue». Пока эти два состояния были бесплатными,
-   * отвал занижался ровно там, где система хуже всего: в блокировке и на
-   * повторах.
+   * Patience is a waiting budget for the item's lifetime, not "time spent in a
+   * data structure named queue". While these two states were free, abandonment
+   * was understated exactly where the system is at its worst: in blocking and
+   * on retries.
    */
   const beginHold = (id: number): void => {
     const ent = entities.get(id);
@@ -4756,11 +4759,12 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   };
 
   /**
-   * Ф50-Б1 (поправка) — СПИСАТЬ вынужденное ожидание с бюджета.
+   * CHARGE the forced waiting to the budget.
    *
-   * Вызывается в момент выхода из блокировки/паузы, ДО постановки в следующую
-   * очередь: иначе таймер ухода на новом узле завёлся бы от нетронутого бюджета
-   * и пережжённое терпение исчезло бы бесследно.
+   * Called at the moment of leaving the blocking/pause, BEFORE entering the
+   * next queue: otherwise the abandonment timer at the new node would be armed
+   * from an untouched budget and the patience already burnt would vanish
+   * without a trace.
    */
   const endHold = (id: number): void => {
     const ent = entities.get(id);
@@ -4769,36 +4773,37 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     ent.holdSince = undefined;
   };
 
-  /** Ф50-Б1: заявка дождалась — прожданное идёт в её счётчик, таймер обесценивается. */
+  /** The item got served — the time waited goes to its counter, the timer is invalidated. */
   const leaveQueue = (st: StationRT, e: QEntry): void => {
-    if (!hasPatience) return; // без терпения бухгалтерия ожидания никому не нужна
+    if (!hasPatience) return; // without patience nobody needs the waiting bookkeeping
     st.qref.delete(e.id);
     const ent = entities.get(e.id);
     if (ent && st.patRng !== undefined) {
-      ent.qseq = (ent.qseq ?? 0) + 1; // U2-П9 (Б-861): ожидание шага со своим терпением бюджет не тратит
+      ent.qseq = (ent.qseq ?? 0) + 1; // waiting at a step with its own patience does not spend the budget
     } else if (ent && ent.patience !== undefined) {
       ent.waited = (ent.waited ?? 0) + (now - e.enq);
-      ent.qseq = (ent.qseq ?? 0) + 1; // старое событие ухода больше не совпадёт
+      ent.qseq = (ent.qseq ?? 0) + 1; // the old abandon event will no longer match
     }
   };
 
   /**
-   * Ф50-Б3: глобальная раздача свободных людей.
+   * Global dispatch of free performers.
    *
-   * Правило — САМАЯ СТАРАЯ ждущая заявка среди всех станций, где у свободного
-   * человека есть навык. Разбирать «свою» станцию первой было бы удобнее в коде,
-   * но это создаёт голодание: направление, чей исполнитель освобождается реже,
-   * не дожидалось бы никогда, и вердикт об узком месте зависел бы от порядка
-   * узлов в конфигурации, а не от физики.
+   * The rule is the OLDEST waiting item among all stations the free performer
+   * has a skill for. Serving "one's own" station first would be simpler in
+   * code, but it creates starvation: a line of work whose performer frees up
+   * less often would never be served, and the bottleneck verdict would depend
+   * on the order of nodes in the configuration rather than on the physics.
    *
-   * Ничьи по времени постановки решает порядок объявления станций — случайности
-   * здесь нет, поэтому прогон воспроизводим бит-в-бит.
+   * Ties on enqueue time are broken by station declaration order — there is no
+   * randomness here, so the run is reproducible bit-for-bit.
    */
   /**
-   * Б-161 (решение владельца 22.11.2026: «как в реальной жизни»): может ли шаг пула `p` СЕЙЧАС взять в работу
-   * заявку, ждущую входа у источника, не нарушив буфер: свободен человек с навыком, собран набор кабинетов,
-   * очередь не сверх `inputCap` (впущенная — самая давняя, она и начнётся, очередь останется прежней) и
-   * защита Б-165 (`capGuard`) не теряет старт. «Ждать своего» (У7) с конечным буфером запрещён — не блокирует.
+   * "As in real life": whether pool step `p` can take into service RIGHT NOW an item waiting for entry at its
+   * source without violating the buffer: a skilled performer is free, the asset set is available, the queue
+   * is not above `inputCap` (the admitted item is the longest-waiting one, it is the one that starts, so the
+   * queue stays as it was) and the start-protection guard (`capGuard`) does not lose its start. "Wait for
+   * one's own performer" with a finite buffer is forbidden, so it never blocks here.
    */
   const poolTakesNow = (p: StationRT): boolean => (
     !ownerTable.has(p.cfg.id) && anyFreeSkilled(p) && (p.needs === undefined || assetsFreeN(p) > 0)
@@ -4806,26 +4811,30 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     && (capGuard === undefined || (capGuard !== p && keepsStart(capGuard, p, -1)))
   );
   /**
-   * Б-161 / Б-166 (решение владельца 22.11.2026): ОДНА общая очередь пула по времени ожидания. Готовая заявка,
-   * ждущая входа в шаг пула (у станции-источника, барьера, дороги), — такая же работа, ждущая человека, как
-   * заявка в очереди: освободившийся человек берёт САМУЮ ДАВНЮЮ из всех, по моменту начала блокировки, а не
-   * «после всех очередей» (как было до 22.11 — со сменой и общим человеком агент голодал: bot.served 400 из
-   * 5176). Впускается заявка, ждущая дольше `limit` (голова лучшей очереди), — по одной за вызов:
-   *  1) шаг может начать её сейчас (`poolTakesNow`) — свободный человек и кабинет;
-   *  2) Б-166: человек сам держит её с готовым (буфер цели полон, кабинет цели был занят), и теперь кабинет
-   *     свободен — он отпускает заявку и сам становится прибором цели (Ф50-Б3, `wouldAcceptAfterRelease`).
-   *     Без этого пути запрет класть сверх буфера (Б-166) оставлял бы держащего стоять вечно;
-   *  3) то же для кабинета (П2.7, `wouldAcceptAfterAssetRelease`): заявка сидит в кабинете источника с готовым,
-   *     у цели освободился человек — она идёт на шаг в своём же кабинете. Раньше это проверялось только в миг
-   *     завершения, и заявка, не успевшая тогда, стояла вечно (замер: 9 застрявших за 3000 ч, у A пропадал прибор).
-   * Ничьи по времени — порядок объявления станций, потом барьеры, потом дороги (как в `tryRelease`); случайности
-   * нет. Пока ждущих нет (`poolWaitN` = 0) —
-   * ни одной операции: сети без блокировки входа в шаг пула до бита прежние.
+   * ONE shared pool queue ordered by waiting time. A finished item waiting to enter a pool step (at a source
+   * station, a join barrier, a transit) is the same kind of work waiting for a performer as an item in a
+   * queue: a freed performer takes the LONGEST-WAITING of them all, by the moment its blocking began, and not
+   * "after all queues" (the earlier behaviour — with a shift and a shared performer the agent starved:
+   * bot.served 400 out of 5176). An item waiting longer than `limit` (the head of the best queue) is admitted
+   * — one per call:
+   *  1) the step can start it now (`poolTakesNow`) — a free performer and asset;
+   *  2) the performer itself holds it finished (the target's buffer is full, the target's asset was busy), and
+   *     the asset is now free — the performer lets the item go and becomes the target's server itself
+   *     (`wouldAcceptAfterRelease`). Without this path the ban on placing beyond the buffer would leave the
+   *     holder standing forever;
+   *  3) the same for an asset (`wouldAcceptAfterAssetRelease`): the item sits finished in the source's asset,
+   *     a performer has become free at the target — it goes to that step in its own asset. This used to be
+   *     checked only at the instant of completion, and an item that missed it then stood forever (measured:
+   *     9 stuck items in 3000 h, station A kept losing a server).
+   * Ties on time — station declaration order, then joins, then transits (as in `tryRelease`); there is no
+   * randomness. While nobody is waiting (`poolWaitN` = 0) — not a single operation: networks without
+   * blocking at the entry to a pool step stay bit-for-bit as before.
    */
   /**
-   * Б-187 (ревью 7a6d8d8, MEDIUM: ×4,4 к 76f329f на 40 своих → 10 шагов пула, 16 людей): `poolTakesNow` — чистая
-   * функция состояния, а за один вызов `releaseOldestPoolBlocked` состояние не меняется — ответ на цель считается
-   * один раз (метка поколения вместо Map на вызов). Решения те же до бита: тот же порядок обхода, те же ответы.
+   * Performance (×4.4 slowdown measured on 40 own stations → 10 pool steps, 16 people): `poolTakesNow` is a
+   * pure function of state, and the state does not change within one `releaseOldestPoolBlocked` call — the
+   * answer for a target is computed once (a generation stamp instead of a Map per call). Decisions are
+   * bit-for-bit the same: the same traversal order, the same answers.
    */
   const takesIdx = new Map<StationRT, number>();
   pooledStations.forEach((p, k) => takesIdx.set(p, k));
@@ -4840,7 +4849,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     takesVal[k] = v ? 1 : 0;
     return v;
   };
-  // Б-187: замыкание на вызов стоило создания функции на каждый из ~550 тыс. вызовов (под tsx/vitest ещё и `__name`)
+  // a per-call closure cost a function creation on each of ~550k calls (under tsx/vitest also `__name`)
   const pooledTarget = (next: string): StationRT | undefined => {
     const p = stations.get(next);
     return p !== undefined && p.pooled ? p : undefined;
@@ -4848,9 +4857,10 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   const releaseOldestPoolBlocked = (limit: number): boolean => {
     if (poolWaitN === 0) return false;
     /*
-     * Б-187: без свободного человека в смене (`isFree`) не проходит ни `poolTakesNow` (нужен свободный с навыком),
-     * ни П2.7 (`freeOwn` цели > 0) — остаётся только Ф50-Б3: держащий сам на шаге пула (и то без защиты Б-165).
-     * Тогда барьеры, дороги и станции не из пула смотреть незачем — их ответ заведомо «нет».
+     * Without a free on-shift performer (`isFree`) neither `poolTakesNow` (needs a free skilled one) nor the
+     * asset path (`freeOwn` of the target > 0) can pass — only the path "the holder itself goes to the pool
+     * step" remains (and only without the start-protection guard). Then joins, transits and non-pool stations
+     * need not be examined — their answer is known to be "no".
      */
     let anyFree = false;
     for (const r of pool) if (isFree(r)) { anyFree = true; break; }
@@ -4858,7 +4868,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     takesStamp = takesStamp === 0x7fffffff ? 1 : takesStamp + 1;
     if (takesStamp === 1) takesGen.fill(0);
     let best = limit;
-    let kind = 0; // 1 — у станции (свободный человек или держащий сам), 3 — у барьера, 4 — у дороги
+    let kind = 0; // 1 — at a station (a free performer or the holder itself), 3 — at a join, 4 — at a transit
     let bu: StationRT | undefined;
     let bi = -1;
     let bj: JoinRT | undefined;
@@ -4869,8 +4879,9 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       for (let i = 0; i < u.blocked.length; i++) {
         const b = u.blocked[i]!;
         if (b.since === undefined) continue;
-        // Б-187: блокировки станции — в порядке постановки (push в конец, `since` = миг постановки, снятие splice/shift),
-        // поэтому `since` по массиву не убывает: первая не старше лучшей — дальше только моложе
+        // A station's blocked entries are in order of insertion (push at the end, `since` = the insertion instant,
+        // removal by splice/shift), so `since` is non-decreasing along the array: if the first is not older than
+        // the best — the rest are only younger
         if (b.since >= best) break;
         const p = target(b.next);
         if (p === undefined) continue;
@@ -4881,7 +4892,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
           kind = 1;
           bu = u;
           bi = i;
-          break; // внутри станции блокировки идут по времени — дальше только моложе
+          break; // within a station blocked entries go by time — the rest are only younger
         }
       }
     }
@@ -4901,7 +4912,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     }
     if (kind === 0) return false;
     const cg = capGuard;
-    // впуск — те же шаги, что в `tryRelease`; `wakeSince` ставит заявку в очередь шага по началу ожидания
+    // admission — the same steps as in `tryRelease`; `wakeSince` places the item into the step's queue by the start of its waiting
     if (kind === 1) {
       const b = bu!.blocked.splice(bi, 1)[0]!;
       poolWaitN--;
@@ -4926,7 +4937,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       wakeSince = undefined;
       if (bt!.cfg.capacity !== undefined) notifyFree(bt!.cfg.id);
     }
-    // вложенная раздача сбрасывает защиту Б-165 — внешней станции, всё ещё принятой сверх буфера, её вернуть
+    // nested dispatch resets the start-protection guard — restore it for the outer station still accepted beyond its buffer
     capGuard = cg !== undefined && qLive(cg) > cg.cap ? cg : undefined;
     return true;
   };
@@ -4936,51 +4947,51 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     for (;;) {
       let bestSt: StationRT | undefined;
       let bestEnq = Infinity;
-      let bestIdx = -1; // У7: индекс в очереди станции «ждать своего»
+      let bestIdx = -1; // index in the queue of a "wait for one's own performer" station
       for (const st of pooledStations) {
         /*
-         * Фаза 5а (замер: pumpPool + freeSkilled = 52 % прогона на 202 узлах): сперва
-         * дешёвое «очередь пуста» — у пустой очереди headLive вернул бы undefined и
-         * ничего бы не вычистил; потом «есть ли свободный» с ранним выходом вместо
-         * подсчёта. Решения те же до бита — меняется только цена проверки.
+         * Performance (measured: pumpPool + freeSkilled = 52 % of the run on 202 nodes): first
+         * the cheap "queue is empty" — for an empty queue headLive would return undefined and
+         * clean nothing up; then "is anyone free" with early exit instead of counting.
+         * Decisions are bit-for-bit the same — only the cost of the check changes.
          */
         if (queuedCount(st) === 0) continue;
-        if (splitOnly !== undefined && !splitOnly.has(st)) continue; // Б-233: идёт расщепление — только его ветви
+        if (splitOnly !== undefined && !splitOnly.has(st)) continue; // a fork split is in progress — only its branches
         if (!anyFreeSkilled(st)) continue;
-        if (st.needs !== undefined && assetsFreeN(st) <= 0) continue; // П2.5: набор не собран
+        if (st.needs !== undefined && assetsFreeN(st) <= 0) continue; // the asset set is not available
         if (ownerTable.has(st.cfg.id)) {
-          // У7: самая ранняя ЖИВАЯ заявка, чей хозяин свободен; чужая свобода ей не помогает
-          headLive(st); // снять ушедших по нетерпению с головы — иначе они копились бы вечно
+          // the earliest LIVE item whose owner is free; someone else being free does not help it
+          headLive(st); // drop abandoned items from the head — otherwise they would pile up forever
           const i = st.queue.findIdx((x) => x.dead !== true && isFree(ownerOf.get(x.id)!));
           if (i >= 0) {
             const e = st.queue.at(i);
-            const k = e.wake ?? e.enq; // Б-160: впущенная «разбудить пул» — с начала блокировки
+            const k = e.wake ?? e.enq; // an item admitted by "wake the pool" — since the start of its blocking
             if (k < bestEnq) { bestEnq = k; bestSt = st; bestIdx = i; }
           }
           continue;
         }
         const e = headLive(st);
         if (e === undefined) continue;
-        const k = e.wake ?? e.enq; // Б-160: впущенная «разбудить пул» — с начала блокировки
+        const k = e.wake ?? e.enq; // an item admitted by "wake the pool" — since the start of its blocking
         if (k < bestEnq) {
           bestEnq = k;
           bestSt = st;
           bestIdx = -1;
         }
       }
-      // Б-161: заявка, ждущая входа в шаг пула дольше головы лучшей очереди, идёт первой (общий FIFO)
+      // an item waiting to enter a pool step longer than the head of the best queue goes first (shared FIFO)
       if (poolWaitN > 0 && splitOnly === undefined && releaseOldestPoolBlocked(bestEnq)) continue;
       if (bestSt === undefined) break;
-      // Б-165: старт старшей заявки соседа отнял бы у станции, принятой сверх буфера, последний шанс начать —
-      // сначала она (её голова: FIFO внутри станции сохраняется), пришедшая встаёт на освободившееся место
+      // Starting a neighbour's older item would take away the last chance to start from the station accepted beyond
+      // its buffer — that station goes first (its head: FIFO within the station is preserved), the newcomer takes the freed slot
       if (capGuard !== undefined && bestSt !== capGuard && !keepsStart(capGuard, bestSt, bestIdx)) {
         bestSt = capGuard;
         bestIdx = -1;
       }
       /**
-       * Ф50-Б6 (ревью, BLOCKER): при классах заявка снимается ПО ПРИОРИТЕТУ из
-       * `qcls`, а не из старой `queue` — иначе пул вообще не видел очереди и
-       * система вставала намертво.
+       * With classes the item is taken BY PRIORITY from `qcls`, not from the
+       * old `queue` — otherwise the pool would not see the queue at all and the
+       * system would stall for good.
        */
       const e = (bestIdx >= 0 ? bestSt.queue.takeAt(bestIdx) : hasClasses ? shiftByPriority(bestSt) : bestSt.queue.shift())!;
       if (e === undefined) break;
@@ -4990,21 +5001,22 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       if (!touched.includes(bestSt)) touched.push(bestSt);
       if (bestSt === capGuard && qLive(bestSt) <= bestSt.cap) capGuard = undefined;
     }
-    capGuard = undefined; // Б-165: защита — на одну раздачу; вложенные (через notifyFree) ставят свою
-    // место в буфере освободилось — заблокированные апстримы могут войти (Б-233: при расщеплении — после него)
+    capGuard = undefined; // the guard lasts for one dispatch; nested ones (via notifyFree) set their own
+    // a buffer slot has been freed — blocked upstream nodes may enter (during a fork split — after it)
     if (splitOnly !== undefined) return;
     for (const st of touched) notifyFree(st.cfg.id);
   };
 
   /**
-   * П2.5: раздача внутри компоненты общих ресурсов. Освободившийся кабинет достаётся САМОЙ СТАРОЙ
-   * ждущей заявке среди шагов, которым он нужен и у которых свободен исполнитель (по моменту постановки
-   * в очередь своего шага; ничьи — порядок объявления станций). Отдавать его «своему» шагу первым
-   * значило бы голодание соседнего: пока у первого есть очередь, второй не дождался бы никогда.
-   * Компонента из одной станции — ровно прежний цикл `pump` (тот же порядок снятий и записей).
-   * Компонента только из станций пула — общий `pumpPool` (его глобальный FIFO уже видит набор). В
-   * СМЕШАННОЙ компоненте станции пула (кроме «ждать своего») сравниваются с остальными в том же цикле —
-   * иначе кабинет, освобождённый своим прибором, доставался бы своим раньше старших заявок пула.
+   * Dispatch within a component of shared assets. A freed asset goes to the OLDEST waiting item among
+   * the steps that need it and have a free performer (by the moment of enqueueing at its own step;
+   * ties — station declaration order). Giving it to "its own" step first would starve the neighbour:
+   * while the first has a queue, the second would never be served.
+   * A single-station component is exactly the former `pump` loop (the same order of removals and records).
+   * A component of pool stations only uses the shared `pumpPool` (its global FIFO already sees the asset
+   * set). In a MIXED component, pool stations (except "wait for one's own performer") are compared with
+   * the rest in the same loop — otherwise an asset freed by a dedicated server would go to dedicated-server
+   * stations ahead of older pool items.
    */
   const pumpGroup = (g: AssetGroup): void => {
     for (const s of g.own) if (s.drain > 0) drainIdle(s);
@@ -5014,10 +5026,10 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       for (const s of g.mixed) {
         if (queuedCount(s) === 0 || freeServers(s) <= 0) continue;
         const e = headLive(s);
-        const k = e === undefined ? Infinity : e.wake ?? e.enq; // Б-160 (см. pumpPool)
+        const k = e === undefined ? Infinity : e.wake ?? e.enq; // since the start of blocking (see pumpPool)
         if (k < bestEnq) { bestEnq = k; best = s; }
       }
-      // Б-161 / Б-166: освободившийся кабинет — самой давней работе, включая заявку, ждущую входа в шаг пула группы
+      // a freed asset goes to the longest-waiting work, including an item waiting to enter a pool step of the group
       if (poolWaitN > 0 && g.pooled && releaseOldestPoolBlocked(bestEnq)) continue;
       if (best === undefined) break;
       const e = hasClasses ? shiftByPriority(best) : best.queue.shift();
@@ -5029,18 +5041,19 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     if (g.pooled) pumpPool();
     for (const s of g.members) notifyFree(s.cfg.id);
     if (g.pooled) wakePoolBlocked(undefined, g);
-    // ревью П2: «доработать очередь» (П2.3) и в группе ресурсов (П2.5) — разобрали очередь, сверхурочные уходят
+    // "finish the queue" overtime also applies within an asset group: the queue has been cleared, overtime servers leave
     for (const s of g.members) if (s.overtime > 0) releaseOvertime(s);
   };
 
   /**
-   * Б-160: человек пула освободился или вышел в смену — ПОСЛЕ обычной раздачи (`pumpPool`, общий FIFO очередей —
-   * как прежде) впустить готовые заявки в шаги пула, которые теперь могут принять. `notifyFree` шага зовётся
-   * только из его же `pump` и из раздачи его очереди; человек, освободившийся на ДРУГОМ шаге (или вышедший в
-   * смену), его не будил — и заявка стояла при свободном человеке (с агентом — навсегда). Б-161 (решение
-   * владельца 22.11): порядок «самая давняя первой» держит уже `pumpPool` (`releaseOldestPoolBlocked`), здесь —
-   * остаток: fork с шагом пула в ветвях и вход в свободное место буфера. Шаг, чей `pump` идёт сейчас (и его
-   * группа), будится прежним путём. Пока ждущих нет (`poolWaitN` = 0) — ни одной операции.
+   * A pool performer became free or came on shift — AFTER the regular dispatch (`pumpPool`, the shared FIFO of
+   * queues, as before) admit finished items into the pool steps that can now accept. A step's `notifyFree` is
+   * called only from its own `pump` and from the dispatch of its queue; a performer freed at ANOTHER step (or
+   * coming on shift) did not wake it — and the item stood there with a free performer (with an agent —
+   * forever). The order "longest-waiting first" is already kept by `pumpPool` (`releaseOldestPoolBlocked`);
+   * what remains here is: a fork with a pool step in its branches, and entry into a free buffer slot. The step
+   * whose `pump` is running now (and its group) is woken the usual way. While nobody is waiting
+   * (`poolWaitN` = 0) — not a single operation.
    */
   const wakePoolBlocked = (skip?: StationRT, skipGroup?: AssetGroup): void => {
     if (poolWaitN === 0) return;
@@ -5052,11 +5065,12 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   };
 
   /**
-   * Б-160: человек вернулся в смену, а у него в руках ГОТОВАЯ заявка, которую он не смог отдать в шаг пула
-   * (доработал после конца смены — `wouldAcceptAfterRelease` вне смены не передаёт). Теперь передача та же,
-   * что при завершении в смене: он отпускает заявку, она входит в шаг (в общий FIFO — с начала блокировки).
-   * Без этого держащий был «не свободен» и на следующий день — шаг вставал навсегда. Ищем по всей блокировке
-   * шага, а не только в голове: перед ним может стоять чужая заявка (агента), которая ждёт как раз его рук.
+   * A performer is back on shift while holding a FINISHED item that could not be handed over to a pool step
+   * (they finished it after the end of the shift — `wouldAcceptAfterRelease` does not hand over off shift).
+   * Now the handover is the same as on completion within a shift: the performer lets the item go and it
+   * enters the step (into the shared FIFO — since the start of its blocking). Without this the holder stayed
+   * "not free" the next day too — the step stalled forever. The whole blocked list of the step is searched,
+   * not only its head: ahead of it there may be someone else's item (an agent's) waiting for exactly these hands.
    */
   const wakeHeld = (r: ResourceRT): void => {
     if (poolWaitN === 0) return;
@@ -5070,7 +5084,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
         poolWaitN--;
         if (hasPatience) endHold(head.id);
         noteExit(u, head.id);
-        wakeSince = stations.has(head.next) ? head.since : undefined; // Б-233: в fork — без ключа (как в `tryRelease`)
+        wakeSince = stations.has(head.next) ? head.since : undefined; // into a fork — without a key (as in `tryRelease`)
         splitHeld = forks.has(head.next);
         deliverAccepted(head.next, head.id, now);
         wakeSince = undefined;
@@ -5080,26 +5094,30 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   };
 
   /**
-   * Б-185 (ревью 7a6d8d8, HIGH; решение владельца «как в реальной жизни»: люди не стоят в тупике вечно): ВЗАИМНО
-   * ЗАСТРЯВШИЕ готовые заявки. Наибольшая неподвижная точка над всеми блокировками станций: из множества по очереди
-   * выбывает каждая, которую может сдвинуть хоть что-то вне множества — цель примет сейчас; цель не станция
-   * (дорога, fork, барьер — считаем подвижной); у цели — заявки с терпением в очереди (уйдут, место освободится);
-   * у шага пула — есть человек с навыком, который не застрял (свободен, в работе, вне смены без готового в руках);
-   * у своей станции — прибор в работе или свободный, смена/правила (число приборов меняется); держащий её человек
-   * из пула сам продолжит (Ф50-Б3), если кабинеты цели не держат одни застрявшие. Застрявший человек — все его заявки
-   * в множестве и руки полны. Что осталось — круг: ни одно будущее событие его не сдвинет. Чистая функция: ничего
-   * не меняет, поэтому сети без круга считаются бит-в-бит прежними.
+   * MUTUALLY STUCK finished items ("as in real life": people do not stand in a deadlock forever). The greatest
+   * fixed point over all station blocked entries: an entry leaves the set as soon as something outside the set
+   * can move it — the target will accept now; the target is not a station (a transit, fork or join is
+   * considered movable); the target has items with patience in its queue (they will leave and free a slot);
+   * at a pool step — there is a skilled performer who is not stuck (free, working, or off shift without a
+   * finished item in hand); at a dedicated-server station — a server is working or free, or a shift/rules
+   * apply (the number of servers changes); the pool performer holding it will continue with it themselves
+   * (the holder becomes the target's server), unless the target's assets are held only by stuck items. A
+   * stuck performer is one whose items are all in the set and whose hands are full. What remains is a cycle:
+   * no future event will move it. A pure function: it changes nothing, so networks without a cycle are
+   * computed bit-for-bit as before.
    *
-   * `handoffMoves` — для детектора тупика (Б-186): путь Ф50-Б3 считается подвижным всегда (кабинет освободится,
-   * человек вернётся в смену, или круг разорвёт `breakHeldCycles`). Для разрыва — по текущему состоянию.
+   * `handoffMoves` — for the deadlock detector: the "holder continues" path is always considered movable (the
+   * asset will be freed, the performer will come back on shift, or `breakHeldCycles` will break the cycle).
+   * For breaking a cycle — by the current state.
    *
-   * Ревью ветки fix-b189-lint (HIGH, фаззер: 31 из 1439 сетей вставали без `deadlock`): в режиме детектора
-   * (`handoffMoves`) ещё два условия, которых не было: (1) кабинет цели — на ВСЕХ ветках, а не только «держащий сам
-   * продолжит»: свободный человек пула или свободный прибор своей станции начать не могут, если все единицы кабинета
-   * держат застрявшие (а у кабинета нет расписания / поломок / обслуживания — тогда единиц может прибавиться);
-   * (2) смена своей цели «сдвинет» блокировку, только если по расписанию у цели будет больше приборов, чем держит
-   * застрявших (`futureServers`); иначе прибор, появившийся утром, — тот же застрявший. Для разрыва круга
-   * (`breakHeldCycles`, `handoffMoves = false`) правила прежние — решения ядра и числа прогонов не меняются.
+   * Found by fuzzing (31 of 1439 networks stalled without `deadlock`): in detector mode (`handoffMoves`) there
+   * are two further conditions: (1) the target's asset is checked on ALL branches, not only for "the holder
+   * continues": neither a free pool performer nor a free dedicated server can start if all units of the asset
+   * are held by stuck items (and the asset has no schedule / failures / maintenance — with those the number
+   * of units may grow); (2) a shift at a dedicated-server target "moves" the blocking only if the schedule
+   * will give the target more servers than there are stuck items held (`futureServers`); otherwise the server
+   * that appears in the morning is the same stuck one. For breaking a cycle (`breakHeldCycles`,
+   * `handoffMoves = false`) the rules are unchanged — the engine's decisions and run numbers do not change.
    */
   const stuckBlocked = (handoffMoves: boolean): Map<number, { u: StationRT; b: StationRT['blocked'][number] }> => {
     const d = new Map<number, { u: StationRT; b: StationRT['blocked'][number] }>();
@@ -5117,24 +5135,24 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       for (const id of l) if (!d.has(id)) return false;
       return true;
     };
-    // кабинет держат только застрявшие — сам он не освободится
+    // an asset held only by stuck items will not free itself
     const assetStuck = (a: AssetRT): boolean => {
       for (const h of a.holders) if (!d.has(h)) return false;
       return true;
     };
-    // детектор: все единицы кабинета цели держат застрявшие (с учётом кабинета, уходящего вместе с заявкой), и единиц
-    // не прибавится — ни свободный человек, ни свободный прибор у цели начать не смогут
+    // detector: all units of the target's asset are held by stuck items (counting an asset that travels with the
+    // item), and no units will be added — neither a free performer nor a free server at the target can start
     const growable = (a: AssetRT): boolean => a.cfg.schedule !== undefined || a.cfg.failure !== undefined || a.cfg.maintenance !== undefined;
     const roomStuck = (n: StationRT, u: StationRT): boolean => {
       if (!handoffMoves || n.needs === undefined) return false;
       for (const a of n.needs) {
-        const f = a.units - a.used + (gives(u, a) ? 1 : 0); // U2-П9 (Б-860)
+        const f = a.units - a.used + (gives(u, a) ? 1 : 0); // an asset kept along a span comes with the item
         if (f <= 0 && !growable(a) && assetStuck(a)) return true;
       }
       return false;
     };
-    // детектор: сколько приборов у своей цели будет по расписанию впредь (без периода — только ступени после `now`);
-    // перерывы (`breaks`) разворачиваются: у перерыва приборов может быть больше, чем у ступени (ревью: ложный тупик)
+    // detector: how many servers a dedicated-server target will have by its schedule from now on (without a period —
+    // only steps after `now`); breaks are expanded: a break may have more servers than its step (else a false deadlock)
     const futureServers = (sc: StaffingSchedule): number => {
       let m = 0;
       for (const x of expandBreaks(sc).steps) if (sc.period !== undefined || x.until > now) m = Math.max(m, x.servers);
@@ -5143,10 +5161,10 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     const movable = (u: StationRT, b: StationRT['blocked'][number]): boolean => {
       const n = stations.get(b.next);
       if (n !== undefined) return movableTo(u, b, n);
-      // Б-240 (детектор; для разрыва круга fork по-прежнему «подвижен»): цель — fork. Он примет, только когда примут
-      // ВСЕ ветви (Ф27, Б-230): не расщепит никогда по структуре — застряла; хоть одна ветвь-станция по тем же правилам,
-      // что и цель-станция, не сдвинется — не сдвинется и fork. Совместная бронь (людей хватает порознь, но не на всех
-      // разом) здесь не учитывается — детектор осторожен.
+      // (Detector only; for cycle breaking a fork is still "movable".) The target is a fork. It accepts only when
+      // ALL branches accept: if it can never split by structure — stuck; if at least one branch station will not
+      // move by the same rules as a station target — the fork will not move either. Joint reservation (enough
+      // performers for each branch separately but not for all at once) is not accounted for here — the detector is conservative.
       if (!handoffMoves) return true;
       const f = forks.get(b.next);
       if (f === undefined) return true;
@@ -5156,8 +5174,8 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     };
     const movableTo = (u: StationRT, b: StationRT['blocked'][number], n: StationRT): boolean => {
       if (canAcceptNode(n.cfg.id)) return true;
-      // ушедший по нетерпению освобождает место в буфере; при буфере 0 (очередь сверх него — после разрыва круга)
-      // уход места не даёт: принять можно только на свободного исполнителя
+      // an abandoning item frees a buffer slot; with buffer 0 (a queue above it appears after a cycle break)
+      // abandonment gives no slot: acceptance is possible only onto a free performer
       if (hasPatience && n.cap > 0 && qLive(n) > 0) return true;
       if (n.pooled) {
         if (ownerTable.has(n.cfg.id)) return true;
@@ -5169,7 +5187,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
             if (n.needs === undefined) return true;
             let blockedByStuck = false;
             for (const a of n.needs) {
-              const f = a.units - a.used + (gives(u, a) ? 1 : 0); // U2-П9 (Б-860)
+              const f = a.units - a.used + (gives(u, a) ? 1 : 0); // an asset kept along a span comes with the item
               if (f <= 0 && assetStuck(a)) { blockedByStuck = true; break; }
             }
             if (!blockedByStuck) return true;
@@ -5197,17 +5215,19 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     return d;
   };
   /**
-   * Б-185: разорвать круг, который держит Б-166. Человек держит готовую заявку к шагу пула, чей кабинет занят, — а
-   * кабинет держит заявка, которая (прямо или по цепочке) ждёт как раз его рук. Б-166 оставлял бы его стоять вечно
-   * (замер ревьюера: поток встаёт на ~10 ч, 20/20 сидов). Как в жизни — кладёт заявку в очередь шага рядом (как до
-   * Б-166, Ф50-Б3), руки свободны, круг расходится. Только когда круг ДОКАЗАН (`stuckBlocked`): без круга Б-166 в
-   * силе и решения прежние до бита. Зовётся там, где круг может замкнуться: новая блокировка и выход в смену.
+   * Break a cycle held by the "no placing beyond the buffer" rule. A performer holds a finished item bound for a
+   * pool step whose asset is busy — and the asset is held by an item that (directly or through a chain) waits
+   * for exactly this performer's hands. That rule would leave the performer standing forever (measured: the
+   * flow stalls for ~10 h, 20/20 seeds). As in real life — the performer puts the item into the queue of the
+   * next step (the earlier behaviour), the hands are free, the cycle dissolves. Only when the cycle is PROVEN
+   * (`stuckBlocked`): without a cycle the rule stays in force and decisions are bit-for-bit as before. Called
+   * where a cycle can close: a new blocking and a performer coming on shift.
    */
   const cycleBreakOn = hasAssets && pool.length > 0;
   const breakHeldCycles = (): void => {
     for (;;) {
       if (poolWaitN === 0) return;
-      // дёшево: есть ли вообще отказ Б-166 (держащий с навыком, кабинет цели занят)
+      // cheap: is there any refusal by that rule at all (a skilled holder, the target's asset busy)
       let any = false;
       for (const u of pooledStations) {
         for (const b of u.blocked) {
@@ -5249,7 +5269,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     }
   };
 
-  // обслужить из очереди сколько влезет + впустить заблокированных апстримов
+  // serve from the queue as many as fit + admit blocked upstream nodes
   const pump = (st: StationRT): void => {
     if (st.group !== undefined) { pumpGroup(st.group); return; }
     if (st.pooled) {
@@ -5258,16 +5278,16 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       wakePoolBlocked(st);
       return;
     }
-    // В4 (H2): освободился прибор — снятый правилом человек уходит, а не берёт новую работу
+    // a server became free — a person removed by a rule leaves instead of taking new work
     if (st.drain > 0) drainIdle(st);
     if (hasClasses) {
-      // Ф50-Б6: берём САМОГО ВАЖНОГО из ждущих, а внутри класса — первого
+      // take the MOST IMPORTANT of those waiting, and the first one within a class
       while (freeServers(st) > 0 && hasLive(st)) {
         const e = shiftByPriority(st);
         if (e === undefined) break;
         leaveQueue(st, e);
-        // Ф50-Б7: у вытесняющей станции возобновляемая заявка дописывает простой
-        // в свою строку, а не заводит вторую (и не считается обслуженной дважды)
+        // at a preemptive station a resumed item adds its idle time to its existing
+        // record rather than opening a second one (and is not counted as served twice)
         if (st.preempt) admitFromQueue(st, e);
         else recordWait(st, now - e.enq, e.cls);
         startService(st, e.id, now);
@@ -5279,7 +5299,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     while (freeServers(st) > 0 && st.queue.length > 0) {
       const e = st.queue.shift()!;
       if (hasPatience && e.dead === true) {
-        // ушедший по нетерпению: сервер он не занимает и ожиданием не считается
+        // abandoned: it does not occupy a server and is not counted as a wait
         st.qDead--;
         continue;
       }
@@ -5291,21 +5311,21 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     if (st.overtime > 0) releaseOvertime(st);
   };
 
-  /** П2.3 / Б-29: есть ли в очереди живые (кого дорабатывать). */
+  /** Whether the queue has live items (someone to finish in overtime). */
   const hasWaiting = (st: StationRT): boolean => (hasClasses ? hasLive(st) : qLive(st) > 0);
-  /** П2.3 / Б-29: очередь разобрана — свободные сверхурочные уходят; занятые — доработав (из `pump`). */
+  /** The queue has been cleared — free overtime servers leave; busy ones leave after finishing (from `pump`). */
   const releaseOvertime = (st: StationRT): void => {
     if (hasWaiting(st)) return;
-    // ревью П2: свободный, но без кабинета сверхурочный — тоже свободен (freeServers урезан ресурсами)
+    // an overtime server that is free but has no asset is still free (freeServers is capped by assets)
     const k = Math.min(st.overtime, freeOwn(st));
     st.servers -= k;
     st.overtime -= k;
   };
 
   /**
-   * Ф27: станция `stationId` освободила ёмкость. Разблокировать надо не только её саму,
-   * но и fork'и, которые ждали именно её (fork принимает лишь когда принимают ВСЕ ветви).
-   * Для сетей без fork карта `forkWatchers` пуста — поведение прежнее до бита.
+   * Station `stationId` has freed capacity. Not only the station itself must be unblocked,
+   * but also the forks that were waiting for exactly it (a fork accepts only when ALL branches accept).
+   * For networks without a fork the `forkWatchers` map is empty — behaviour is bit-for-bit as before.
    */
   function notifyFree(stationId: string): void {
     tryRelease(stationId);
@@ -5314,11 +5334,11 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   }
 
   /**
-   * Может ли узел принять сущность СЕЙЧАС.
-   * Станция — по ёмкости; fork — только если принимают ВСЕ его ветви (атомарность
-   * расщепления); барьер, sink и dlq ёмкости не имеют и принимают всегда.
+   * Whether a node can accept an entity RIGHT NOW.
+   * A station — by capacity; a fork — only if ALL its branches accept (atomicity of
+   * the split); a join, sink and dlq have no capacity and always accept.
    */
-  /** Фаза 8: занятость места — в пути, ждут рейса, ждут разгрузки. */
+  /** Occupancy of a transit's places — in flight, waiting for departure, waiting for unloading. */
   const occupancy = (tr: TransitRT): number => tr.inFlight + tr.held.length + tr.pendingOut.length;
 
   function canAcceptNode(targetId: string): boolean {
@@ -5328,10 +5348,10 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     if (tr !== undefined && tr.cfg.capacity !== undefined) return occupancy(tr) < tr.cfg.capacity;
     const f = forks.get(targetId);
     if (f !== undefined) {
-      // Б-232: fork посреди расщепления (вход ветвей ещё идёт) — следующую заявку примет, когда закончит
+      // a fork in the middle of a split (branches are still entering) — it will accept the next item when it finishes
       if (forkSplitting.has(f)) { forkRetry.add(f); return false; }
       for (const b of f.cfg.branches) if (!canAcceptNode(b)) return false;
-      // Б-230: ветви делят человека/кабинет/станцию — проверка совместная (без общего — `null`, прежний ответ до бита)
+      // branches share a performer/asset/station — the check is joint (nothing shared — `null`, the former answer bit-for-bit)
       const joint = forkJointLeaves(f);
       return joint === null || forkJointAccepts(f, joint);
     }
@@ -5339,24 +5359,27 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   }
 
   /**
-   * Б-230 (Б-170, ревью 23.11, MEDIUM; решение владельца 22.11 «буфер соблюдается всегда»): fork принимает
-   * только когда принимают ВСЕ ветви (Ф27, атомарность расщепления), но ветви проверялись ПОРОЗНЬ — один
-   * свободный человек пула (или кабинет, или прибор одной станции) засчитывался приёму каждой, и вторая ветвь
-   * ложилась в очередь сверх `inputCap` (замер ревьюера: S → F[FA, FB] пул, буфер 0, один человек — 503
-   * визита ветвей из 503 ждали при буфере 0). «Как в жизни»: расщепить можно, только если каждая часть
-   * сразу найдёт исполнителя или место в буфере. Ветви «бронируют» то, что заберут при входе: человека —
-   * того, кого возьмёт `pickResource` (первый свободный по рангу, не занятый предыдущей ветвью; при
-   * многозадачности — по свободным рукам), прибор своей станции, единицу кабинета; нет ни того, ни места в
-   * буфере — fork не принимает, заявка ждёт перед ним (или отбрасывается источником), как перед полным шагом.
-   * Порядок входа: сначала ветви-станции без места в буфере (им нужен человек сейчас), потом остальные — по
-   * объявлению; иначе ветвь с буфером забирала бы единственного, кто умеет шаг без буфера, и fork не
-   * расщеплял бы никогда (корпус № 590: N1 буфер 1, N2 буфер 0 с одним умеющим). Тот же порядок — в `enterFork`.
-   * Бронь жадная (в порядке входа, как выдаст ядро), а не полный подбор пар: где жадный выбор не находит
-   * расклада, fork ждёт — буфер не нарушается. Цена названа: один человек на две ветви без буфера не
-   * расщепляет НИКОГДА — это физика такого буфера (нужен буфер или второй человек).
-   * Листья — станции ветвей с раскрытием вложенных fork; прочие узлы ветвей (дорога, барьер) остаются на
-   * отдельной проверке выше. Ветви без общего ресурса — `null`: прежняя проверка и прежний порядок входа
-   * (решения таких сетей до бита прежние).
+   * "The buffer is always respected": a fork accepts only when ALL branches accept (atomicity of the split),
+   * but the branches used to be checked SEPARATELY — one free pool performer (or asset, or server of one
+   * station) was counted towards the acceptance of each, and the second branch landed in a queue beyond
+   * `inputCap` (measured: S → F[FA, FB] pooled, buffer 0, one performer — 503 branch visits out of 503
+   * waited with buffer 0). "As in real life": a split is possible only if every part immediately finds a
+   * performer or a buffer slot. Branches "reserve" what they will take on entry: a performer — the one
+   * `pickResource` would take (the first free by rank not taken by a previous branch; with multitasking — by
+   * free hands), a server of a dedicated-server station, a unit of an asset; if there is neither that nor a
+   * buffer slot — the fork does not accept, and the item waits in front of it (or is dropped by the source),
+   * as in front of a full step.
+   * Entry order: first branch stations without a buffer slot (they need a performer now), then the rest — in
+   * declaration order; otherwise a branch with a buffer would take the only one skilled for the step without
+   * a buffer, and the fork would never split (corpus case: N1 buffer 1, N2 buffer 0 with a single skilled
+   * performer). The same order is used in `enterFork`.
+   * The reservation is greedy (in entry order, as the engine will assign), not a full matching: where the
+   * greedy choice finds no arrangement, the fork waits — the buffer is not violated. The price is stated:
+   * one performer for two branches without a buffer NEVER splits — that is the physics of such a buffer (a
+   * buffer or a second performer is needed).
+   * Leaves are the branch stations with nested forks expanded; other branch nodes (transit, join) stay on the
+   * separate check above. Branches without a shared resource — `null`: the former check and the former entry
+   * order (decisions of such networks are bit-for-bit as before).
    */
   const forkGroupsMemo = new Map<ForkRT, { groups: StationRT[][]; other: string[]; shared: boolean }>();
   function forkGroups(f: ForkRT): { groups: StationRT[][]; other: string[]; shared: boolean } {
@@ -5391,20 +5414,22 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     return v;
   }
   /**
-   * Б-240 (ревью слияния 23.11, MEDIUM-HIGH, «тихий ноль»): fork, который НЕ РАСЩЕПИТ НИКОГДА — при любом
-   * состоянии сети. Ветвь без места в буфере (`inputCap: 0`) при расщеплении должна сразу начать: шагу пула нужен
-   * свой человек (рука при многозадачности), своей станции — свой прибор (Б-230, бронь совместная). Если у какого-то
-   * набора таких ветвей людей (рук), умеющих хоть одну из них, меньше, чем ветвей в наборе (условие Холла), или у
-   * своей станции таких входов больше, чем приборов будет когда-либо по расписанию, — расклада нет даже при всех
-   * свободных и в смене. Необходимое условие, не достаточное (жадная бронь, смены людей врозь — не ловятся):
-   * детектор осторожен, ложного «никогда» не даёт. Только чтение конфигурации; решения ядра не меняет.
+   * A "silent zero" guard: a fork that will NEVER SPLIT — in any state of the network. A branch without a
+   * buffer slot (`inputCap: 0`) must start immediately at the split: a pool step needs its own performer (a
+   * hand, with multitasking), a dedicated-server station needs its own server (the reservation is joint). If
+   * for some set of such branches the performers (hands) skilled for at least one of them are fewer than the
+   * branches in the set (Hall's condition), or a dedicated-server station has more such entries than it will
+   * ever have servers by its schedule — there is no arrangement even with everyone free and on shift. A
+   * necessary condition, not a sufficient one (greedy reservation and performers on disjoint shifts are not
+   * caught): the detector is conservative and gives no false "never". It only reads the configuration; it
+   * does not change the engine's decisions.
    */
   const forkNeverMemo = new Map<ForkRT, string | null>();
   function forkNeverSplits(f: ForkRT): string | null {
     const m = forkNeverMemo.get(f);
     if (m !== undefined) return m;
     let why: string | null = null;
-    const zero = forkGroups(f).groups.flat().filter((st) => st.cap === 0); // «ждать своего» с конечным буфером запрещён конфигурацией
+    const zero = forkGroups(f).groups.flat().filter((st) => st.cap === 0); // "wait for one's own performer" with a finite buffer is forbidden by config validation
     const zp = zero.filter((st) => st.pooled);
     if (zp.length > 0 && zp.length <= 12) {
       for (let mask = 1; mask < 1 << zp.length && why === null; mask++) {
@@ -5437,12 +5462,13 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     return g.shared ? g.groups : null;
   }
   /**
-   * Б-233 (следствие Б-230; Ф50-Б3 для fork): человек пула держит готовую заявку перед fork — он и есть
-   * исполнитель одной из ветвей, когда её отдаст. Раньше fork его не видел: при раздельной проверке этого не
-   * замечали (один свободный засчитывался обеим ветвям), а с совместной сеть «шаг пула → fork на шаги пула без
-   * буфера, люди общие» вставала: держащий ждал второго свободного, которого держали такие же (фаззер ревью,
-   * сеть 176: 494 → 12 ушедших). «Как в жизни»: отдал заявку на расщепление — сам взял ветвь. Проверка та же,
-   * что `forkJointAccepts`, с держащим как свободным; порядок входа — тот же.
+   * The "holder continues" handover, for a fork: a pool performer holds a finished item in front of a fork —
+   * and is the performer of one of the branches once the item is handed over. The fork used not to see this:
+   * with the separate check it went unnoticed (one free performer was counted for both branches), and with
+   * the joint check the network "pool step → fork into pool steps without a buffer, shared performers"
+   * stalled: the holder waited for a second free performer who was held the same way (fuzzing: 494 → 12
+   * departures). "As in real life": handed the item over for the split — took a branch oneself. The check is
+   * the same as `forkJointAccepts`, with the holder counted as free; the entry order is the same.
    */
   function forkAcceptsAfterRelease(f: ForkRT, r: ResourceRT): boolean {
     if (forkSplitting.has(f) || !r.available) return false;
@@ -5450,7 +5476,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     for (const id of g.other) if (!canAcceptNode(id)) return false;
     return forkJointAccepts(f, g.groups, r);
   }
-  /** Б-233: держащий готовую заявку перед fork отдаёт её, когда fork примет с ним самим (будит `tryRelease`) */
+  /** The holder of a finished item in front of a fork hands it over once the fork would accept with the holder counted in (woken by `tryRelease`) */
   function handoffHeldToFork(targetId: string): boolean {
     const f = forks.get(targetId);
     if (f === undefined) return false;
@@ -5471,7 +5497,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     }
     return false;
   }
-  /** Б-230: порядок входа ветвей — сначала станции без места в буфере, потом остальные (по объявлению). */
+  /** Entry order of the branches — first stations without a buffer slot, then the rest (in declaration order). */
   function forkJointOrder(f: ForkRT): number[] {
     const first: number[] = [];
     const rest: number[] = [];
@@ -5499,9 +5525,9 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
             const u = usedS.get(st) ?? 0;
             if (freeOwn(st) - u > 0) { usedS.set(st, u + 1); starts = true; }
           } else {
-            // «ждать своего» (У7) бронируется так же: его буфер бесконечен (проверка конфигурации) — отказа бронь не даст
+            // "wait for one's own performer" is reserved the same way: its buffer is infinite (config validation) — the reservation cannot be refused
             for (const r of skillRank.get(st.cfg.id) ?? []) {
-              // Б-233: `extra` — держащий готовую заявку перед fork: отдав её, он сам свободен (Ф50-Б3)
+              // `extra` — the holder of a finished item in front of the fork: once it is handed over, the holder is free
               if (!isFree(r) && r !== extra) continue;
               const hands = hasMultitask ? r.k - r.active.size - r.holding + (r === extra ? 1 : 0) : 1;
               const u = usedR.get(r) ?? 0;
@@ -5522,28 +5548,31 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   }
 
   /**
-   * Б-160 / Б-161: заявка, впущенная в шаг пула из блокировки (станция, барьер, дорога), встаёт в общий FIFO
-   * пула с момента начала ожидания (`since`), а не с момента входа: ждущая у источника — та же работа, что в очереди.
+   * An item admitted into a pool step from blocking (station, join, transit) enters the shared pool FIFO from
+   * the moment its waiting began (`since`), not from the moment of entry: an item waiting at the source is the
+   * same work as one in a queue.
    */
   let wakeSince: number | undefined;
   /**
-   * Б-231 (ревью 23.11, MEDIUM): передача кабинета вместе с заявкой (П2.5/П2.7, `wouldAcceptAfterAssetRelease`)
-   * у СВОЕЙ цели проверялась только в миг завершения у источника. Цель без прибора в тот миг (смена 8–20, ночь)
-   * — заявка вставала в блокировку, держа кабинет, а утром у цели появлялся прибор, но не кабинет: его держит
-   * она же, и её никто не будил (сеть «O свой ×2 с кабинетом → T свой со сменой, тот же кабинет, 1 шт.» —
-   * 0 уходов на 3000 ч). Б-166 будил так только цели из пула (`releaseOldestPoolBlocked`). Теперь у своей цели
-   * то же будит `tryRelease` (зовётся, когда у неё появляется прибор: смена, освобождение, правило): цель не
-   * принимает, но приняла бы, если источник отдаст свой кабинет, — заявка идёт на шаг в своём же кабинете;
-   * у цели уже ждут — кабинет берёт старшая (`startHeadForHandoff`), пришедшая встаёт за ней в освободившееся
-   * место буфера. Смотрит голову блокировки каждого источника, как и обычный выпуск ниже.
+   * Handover of an asset together with the item (`wouldAcceptAfterAssetRelease`) to a DEDICATED-SERVER target
+   * used to be checked only at the instant of completion at the source. If the target had no server at that
+   * instant (shift 8–20, night) — the item went into blocking while holding the asset, and in the morning the
+   * target got a server but not the asset: the item itself holds it, and nobody woke it (the network "O,
+   * dedicated ×2 with an asset → T, dedicated with a shift, the same asset, 1 unit" — 0 departures in 3000 h).
+   * Only pool targets were woken that way (`releaseOldestPoolBlocked`). Now for a dedicated-server target the
+   * same is done by `tryRelease` (called when the target gets a server: shift, release, rule): the target does
+   * not accept but would if the source gave up its asset — the item goes to the step in its own asset; if
+   * items are already waiting at the target — the oldest takes the asset (`startHeadForHandoff`), and the
+   * newcomer queues behind it in the freed buffer slot. It looks at the head of each source's blocked list,
+   * like the regular release below.
    */
   function handoffToOwn(targetId: string): boolean {
     const t = stations.get(targetId);
-    if (t === undefined || t.pooled) return false; // цель из пула — общий FIFO (`releaseOldestPoolBlocked`)
+    if (t === undefined || t.pooled) return false; // a pool target — the shared FIFO (`releaseOldestPoolBlocked`)
     for (const u of stationList) {
       const head = u.blocked[0];
       if (head === undefined || head.next !== targetId) continue;
-      // свободный прибор цели и её набор после отдачи набора источника (нет набора у цели/источника — «нет»)
+      // a free server at the target and its asset set after the source gives up its set (no set at the target/source — "no")
       if (!wouldAcceptAfterAssetRelease(targetId, u)) continue;
       u.blocked.shift();
       if (hasPatience) endHold(head.id);
@@ -5556,8 +5585,8 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     return false;
   }
   function tryRelease(targetId: string): void {
-    // узел без ёмкости в блокировках не участвует; без этого гейта цикл ниже,
-    // получив несуществующий id, крутился бы вечно (canAcceptNode вернёт true)
+    // a node without capacity takes no part in blocking; without this gate the loop below,
+    // given a non-existent id, would spin forever (canAcceptNode returns true)
     if (!stations.has(targetId) && !forks.has(targetId)
       && transits.get(targetId)?.cfg.capacity === undefined) return;
     for (;;) {
@@ -5571,20 +5600,20 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
         if (head && head.next === targetId) {
           u.blocked.shift();
           if (poolWakeIds.has(targetId)) poolWaitN--;
-          // Ф50-Б1 (поправка): блокировка кончилась — списываем прожданное с бюджета
-          // терпения ДО того, как заявка встанет в очередь следующего узла
+          // the blocking is over — charge the time waited to the patience budget
+          // BEFORE the item enters the queue of the next node
           if (hasPatience) endHold(head.id);
-          noteExit(u, head.id); // только СЕЙЧАС сущность реально покинула заблокированный узел
+          noteExit(u, head.id); // only NOW has the entity actually left the blocked node
           if (head.since !== undefined && stations.get(targetId)?.pooled === true) wakeSince = head.since;
           deliverAccepted(targetId, head.id, now);
           wakeSince = undefined;
-          pump(u); // у u освободился сервер
+          pump(u); // a server has been freed at u
           released = true;
           break;
         }
       }
-      // Ф27: родители, выпущенные барьером, но не принятые следующим узлом. Список
-      // пуст в сетях без барьера, поэтому порядок обхода прежних сетей не меняется
+      // Parents released by a join but not accepted by the next node. The list is
+      // empty in networks without a join, so the traversal order of earlier networks does not change
       if (!released) {
         for (const j of joinList) {
           const head = j.pendingOut[0];
@@ -5599,8 +5628,8 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
           }
         }
       }
-      // Ф53: доехавшие, но не принятые следующим узлом. Список пуст в сетях без
-      // транзита, поэтому порядок обхода прежних сетей не меняется
+      // Items that arrived but were not accepted by the next node. The list is empty in
+      // networks without a transit, so the traversal order of earlier networks does not change
       if (!released) {
         for (const tr of transitList) {
           const head = tr.pendingOut[0];
@@ -5611,7 +5640,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
             if (head.since !== undefined && stations.get(targetId)?.pooled === true) wakeSince = head.since;
             deliverAccepted(targetId, head.id, now);
             wakeSince = undefined;
-            // Фаза 8: разгрузка освободила ячейку — ждущие этого места могут войти
+            // unloading freed a place — those waiting for this place may enter
             if (tr.cfg.capacity !== undefined) notifyFree(tr.cfg.id);
             released = true;
             break;
@@ -5623,17 +5652,19 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   }
 
   /**
-   * Ф54-cls — общий розыгрыш исходящего ребра для станции, барьера и транзита.
+   * Shared draw of the outgoing edge for a station, a join and a transit.
    *
-   * До этой фазы три копии одного кода жили порознь; маршрут по классу должен
-   * действовать на ЛЮБОЙ развилке, а три независимые правки — приглашение к
-   * расхождению (одну из них забудут, и «VIP не заходит на общий склад» будет
-   * верно после станции и неверно после дороги).
+   * Originally three copies of the same code lived separately; a class route
+   * must apply at ANY branch point, and three independent edits are an
+   * invitation to divergence (one of them gets forgotten, and "VIP does not
+   * enter the common warehouse" becomes true after a station and false after a
+   * transit).
    *
-   * Бит-в-бит: пока в сети нет ни одного ребра с `classes`, `allowed === out` и
-   * ГСЧ дёргается ровно столько же раз и с тем же порогом, что раньше.
+   * Bit-for-bit: while the network has no edge with `classes`, `allowed === out`
+   * and the RNG is called exactly as many times and with the same threshold as
+   * before.
    */
-  /** У9: розыгрыш + запись метки выбранного ребра в заявку */
+  /** The draw + recording the chosen edge's tag in the item */
   const pickEdge = (out: Edge[], rng: Rng, ent: Entity | undefined): Edge => {
     const e = pickEdgeRaw(out, rng, ent?.cls, ent?.tags);
     if (e.tag !== undefined && ent !== undefined) (ent.tags ??= new Set()).add(e.tag);
@@ -5651,7 +5682,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       return out[out.length - 1]!;
     }
     const cid = cls !== undefined ? classOrder[cls]?.id : undefined;
-    // У9: вес по метке пути (первая подходящая по порядку ключей) — сильнее доли класса
+    // weight by path tag (the first matching one in key order) — takes precedence over the class share
     const tagW = (o: Edge): number | undefined => {
       if (tags === undefined || o.probByTag === undefined) return undefined;
       for (const k of Object.keys(o.probByTag)) if (tags.has(k)) return o.probByTag[k]!;
@@ -5661,22 +5692,22 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       cid !== undefined && o.probByClass !== undefined && Object.hasOwn(o.probByClass, cid) ? o.probByClass[cid]! : undefined
     );
     const allowed = out.filter((o) => (o.classes === undefined || (cid !== undefined && o.classes.includes(cid)))
-      // У5/У9: явный ноль своей доли (метки, иначе класса) закрывает ребро
+      // an explicit zero of the item's own share (by tag, otherwise by class) closes the edge
       && (tagW(o) ?? clsW(o)) !== 0
-      // У8: ребро вне своего окна времени закрыто
+      // an edge outside its time window is closed
       && (o.when === undefined || inTimeWindows(o.when, now)));
     if (allowed.length === 0) {
       /**
-       * Сюда не пускает `validateClasses`. Но если пустит — это отказ, а не
-       * тихая потеря: заявка, которой некуда идти, не имеет права раствориться
-       * в метриках как «обслужена» или «отброшена».
+       * `validateClasses` does not let execution get here. But if it does — this
+       * is a failure, not a silent loss: an item with nowhere to go has no right
+       * to dissolve in the metrics as "served" or "dropped".
        */
       throw new Error(
         `simulate: заявке класса «${cid ?? '—'}» некуда идти в момент ${now} — все исходящие рёбра закрыты для её типа или по времени`,
       );
     }
     if (allowed.length === 1) return allowed[0]!;
-    // У5: вес ребра для класса — его собственная доля, если задана (иначе общая `prob`)
+    // the edge weight for a class is its own share, if set (otherwise the shared `prob`)
     const w = (o: Edge): number => tagW(o) ?? clsW(o) ?? o.prob;
     const total = allowed.reduce((a, o) => a + w(o), 0);
     if (!(total > 0) && allowed.some((o) => o.probByClass !== undefined || o.probByTag !== undefined)) {
@@ -5694,8 +5725,9 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   const routeFrom = (st: StationRT, ent: Entity | undefined): Edge =>
     pickEdge(st.cfg.out, st.routeRng, ent);
   /**
-   * П3б (Б-90): проход вёл исполнитель с исходом. Одно число из `routeRng` станции: эскалация, переделка, иначе
-   * прежний маршрут шага. Тот же поток, что у ребра: агент-единственный с долей p даёт ровно розыгрыш ребра p.
+   * The pass was handled by a performer with an outcome (an agent). One number from the station's `routeRng`:
+   * escalation, rework, otherwise the step's regular route. The same stream as for an edge: a sole agent with
+   * share p gives exactly the draw of an edge with p.
    */
   const agentOutcome = (r: ResourceRT, st: StationRT, ent: Entity | undefined): Edge => {
     const u = st.routeRng();
@@ -5711,14 +5743,14 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   };
 
   /**
-   * Ф27: маршрут собранной заявки с барьера. Единственное ребро НЕ трогает ГСЧ —
-   * ровно как у станции: без этого барьер с одним выходом сдвинул бы поток случайных
-   * чисел и убил бы бит-в-бит прозрачность вырожденного случая k=1.
+   * Route of an assembled item from a join. A single edge does NOT touch the RNG —
+   * exactly as at a station: otherwise a join with one exit would shift the random
+   * number stream and destroy the bit-for-bit transparency of the degenerate case k=1.
    */
   const routeFromJoin = (j: JoinRT, ent: Entity | undefined): Edge =>
     pickEdge(j.cfg.out, j.routeRng, ent);
 
-  /** Пауза перед попыткой номер `attempt` (1-based). */
+  /** Pause before attempt number `attempt` (1-based). */
   const backoffDelay = (st: StationRT, policy: RetryPolicy, attempt: number): number => {
     const b = policy.backoff;
     if (!b) return 0;
@@ -5730,31 +5762,32 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     return capped;
   };
 
-  /** Сущность попадает в мёртвую очередь: копится и остаётся видимой. */
+  /** The entity lands in the dead-letter queue: it accumulates there and stays visible. */
   /**
-   * Ф54-Б2: `from` — станция, С ЧЬЕГО РЕБРА заявка ушла умирать.
+   * `from` — the station FROM WHOSE EDGE the item went off to die.
    *
-   * Счётчик растёт ЗДЕСЬ, рядом с `dlqCounts`, а не на местах вызова: у ветви
-   * (Ф27) вызов уходит в `abortBranch` и `dlqCount` НЕ растёт вовсе — считай мы
-   * снаружи, узловая сумма разошлась бы с общим числом, и вычитание в выгрузке
-   * молча открыло бы гейт. Здесь оба счётчика меняются одной строкой.
+   * The counter grows HERE, next to `dlqCounts`, not at the call sites: for a
+   * branch the call goes into `abortBranch` and `dlqCount` does NOT grow at
+   * all — if we counted outside, the per-node sum would diverge from the total,
+   * and the subtraction in the export would silently open the gate. Here both
+   * counters change on one line.
    *
-   * `from` знают не все: уход в DLQ с ребра ТРАНЗИТА и доставка через
-   * `deliverAccepted` источника не называют. Такие смерти остаются
-   * неразложенными — разницу `dlqCount − Σ toDlq` потребитель обязан считать
-   * непокрытой, ровно как с `refusedIn`.
+   * Not every caller knows `from`: a move to the DLQ from a TRANSIT edge and a
+   * delivery via the source's `deliverAccepted` do not name it. Such deaths
+   * remain unattributed — the consumer must treat the difference
+   * `dlqCount − Σ toDlq` as uncovered, exactly as with `refusedIn`.
    */
   function sendToDlq(dlqId: string, id: number, from?: StationRT): void {
     const e = entities.get(id);
     if (!e) return;
-    // Ф27: гибель ВЕТВИ — это провал сборки родителя, а не уход заявки из системы.
-    // Поле `group` у обычных заявок всегда undefined, поэтому ветка ниже не исполняется
-    // в сетях без барьера
+    // The death of a BRANCH is a failed assembly of the parent, not an item leaving the system.
+    // The `group` field of regular items is always undefined, so the branch below is not executed
+    // in networks without a join
     if (e.group !== undefined) {
       abortBranch(e, id, dlqId);
       return;
     }
-    if (spanOn) dropSpan(id); // U2-П9 (Б-860)
+    if (spanOn) dropSpan(id); // releases assets kept along a span
     totalInSystem--;
     entities.delete(id);
     if (inWindow()) {
@@ -5764,25 +5797,26 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   }
 
   /**
-   * Ф50-Б1: заявка ушла из очереди, не дождавшись.
+   * The item left the queue without being served.
    *
-   * Считается ОТДЕЛЬНО от `dropped`: отказ на входе («мест нет») и уход по
-   * нетерпению («надоело ждать») — разные события с разными решениями. Свалить их
-   * в один счётчик значило бы предложить расширять буфер там, где нужно ускорять
-   * ответ; тот же дефект, что развели в Ф41 (отброшенные / срезанные / не успевшие).
+   * Counted SEPARATELY from `dropped`: a refusal at entry ("no room") and
+   * abandonment ("tired of waiting") are different events with different
+   * remedies. Lumping them into one counter would suggest enlarging the buffer
+   * where the response should be made faster; the same defect that was untangled
+   * elsewhere (dropped / cut off / not finished in time).
    */
   function abandonEntity(st: StationRT, id: number, e: QEntry): void {
     e.dead = true;
-    // У7 (ревью LOW): ушедший не ждёт хозяина — запись не копится. ⚠ ЗАЩИТНАЯ: эффекта на числа
-    // нет (только память), мутация «убрать» проходит — замком не покрыта, названо вслух
+    // an abandoned item does not wait for its owner — the entry must not pile up. ⚠ DEFENSIVE: no effect on the
+    // numbers (memory only); the mutation "remove this line" survives — not covered by a test, stated openly
     ownerOf.delete(id);
     st.qDead++;
-    // Ф51-Б5: класс, из которого клиент УШЁЛ, обязан перестать стоять в ряду
+    // the class the customer LEFT must stop being counted in the series
     if (clsSplit) st.qDeadCls[clsOfEntry(e)]!++;
     st.qref.delete(id);
     const ent = entities.get(id);
-    // U2-П4: ушедший без работы — в журнал модели (только учёт, без ГСЧ)
-    // повторное ревью u2p4 (B3): тот же предел и тот же номер заявки (ветвь расщепителя — номер родителя), что у evLog
+    // an item that left without service goes to the model's event log (bookkeeping only, no RNG);
+    // the same limit and the same item id (for a fork branch — the parent's id) as in evLog
     if (evLogOn) {
       const arr = evArr.get(id);
       if (arr !== undefined) {
@@ -5795,20 +5829,21 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       abandoned++;
       st.abandoned++;
       /**
-       * 🔴 Ф50-Б6 (MEDIUM второго ревью): БЕЗ ЭТОГО СЧЁТЧИКА «низший класс просто
-       * роняют» увидеть нечем. `Wq` класса считается по ДОЖДАВШИМСЯ, поэтому
-       * система, где низший класс уходит не дождавшись, показывает ему КОРОТКОЕ
-       * ожидание — и выглядит здоровее честной. Это четвёртый случай того же
-       * дефекта «метрика по выжившим» (Ф20 челленджи, Ф29 p95, Ф23 запись).
+       * 🔴 WITHOUT THIS COUNTER there is no way to see that "the lowest class is
+       * simply being dropped". A class's `Wq` is computed over those who WERE
+       * SERVED, so a system where the lowest class leaves unserved shows it a
+       * SHORT wait — and looks healthier than an honest one. This is the fourth
+       * case of the same "survivor metric" defect.
        */
       if (hasClasses && e.cls !== undefined) st.abandonedByClass[e.cls]!++;
     }
     /**
-     * Ф50-Б1 (находка ревью): у ВЕТВИ свой выход из системы. Она не увеличивала
-     * `totalInSystem`, поэтому уменьшать его нельзя; а её гибель — это провал
-     * сборки РОДИТЕЛЯ, иначе группа никогда не разрешится и родитель зависнет
-     * навсегда. Ровно так же поступают два других выхода — `sendToDlq` и
-     * `dropEntity`; этот был единственным без проверки группы.
+     * A BRANCH has its own exit from the system. It did not increase
+     * `totalInSystem`, so it must not decrease it; and its death is a failed
+     * assembly of the PARENT, otherwise the group would never resolve and the
+     * parent would hang forever. The other two exits — `sendToDlq` and
+     * `dropEntity` — do exactly the same; this one used to be the only one
+     * without a group check.
      */
     if (ent?.group !== undefined) {
       abortBranch(ent, id, undefined);
@@ -5816,22 +5851,23 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       return;
     }
     if (ent && st.patRng === undefined) ent.waited = (ent.waited ?? 0) + (now - e.enq);
-    if (spanOn) dropSpan(id); // U2-П9 (Б-860): ушёл, не дождавшись, — место освободил
+    if (spanOn) dropSpan(id); // left without being served — frees the kept assets
     totalInSystem--;
     entities.delete(id);
     /**
-     * Место в буфере освободилось — апстрим, стоявший заблокированным, может войти.
-     * ⚠ ЗАМКОМ НЕ ПОКРЫТО: удаление этого вызова даёт побитово те же метрики на
-     * построенной сцене (TH 0.6775, отвал 14217) — уходы случаются в очереди
-     * ВЕРХНЕЙ станции, чей апстрим (источник) не блокируется. Оставлено как
-     * защитное; врать, что «мутация падает», нельзя.
+     * A buffer slot has been freed — a blocked upstream node may enter.
+     * ⚠ NOT COVERED BY A TEST: removing this call gives bitwise the same metrics
+     * on the constructed scenario (TH 0.6775, abandoned 14217) — abandonments
+     * happen in the queue of the UPSTREAM station, whose upstream (the source) is
+     * never blocked. Kept as defensive; claiming "the mutation fails" would be
+     * false.
      */
     notifyFree(st.cfg.id);
   }
 
   /**
-   * Ф27: сущность срезана предохранителем циркуляции или отказом на входе.
-   * Для ВЕТВИ это провал сборки родителя, для обычной заявки — прежний `dropped`.
+   * The entity is cut off by the circulation breaker or refused at entry.
+   * For a BRANCH this is a failed assembly of the parent, for a regular item — the usual `dropped`.
    */
   function dropEntity(id: number): void {
     const e = entities.get(id);
@@ -5840,36 +5876,36 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       abortBranch(e, id, undefined);
       return;
     }
-    if (spanOn) dropSpan(id); // U2-П9 (Б-860)
+    if (spanOn) dropSpan(id); // releases assets kept along a span
     totalInSystem--;
     entities.delete(id);
     if (inWindow()) dropped++;
   }
 
-  /** Ф27: группа разрешена полностью (все k ветвей дошли или погибли) — можно забыть. */
+  /** The group is fully resolved (all k branches arrived or died) — it can be forgotten. */
   const disposeGroupIfDone = (g: SyncGroup): void => {
     if (g.arrived + g.dead >= g.k) groups.delete(g.id);
   };
 
   /**
-   * Ф27: ветвь погибла (DLQ или предохранитель). Сборка родителя провалена — родитель
-   * уходит тем же исходом, что и ветвь. Ветви-сёстры продолжают работу (серверы они
-   * занимают честно), но на барьере будут учтены сиротами.
+   * A branch died (DLQ or breaker). The parent's assembly has failed — the parent
+   * leaves with the same outcome as the branch. Sibling branches keep working (they
+   * legitimately occupy servers) but will be counted as orphans at the join.
    *
-   * Родитель сам может быть ветвью другой группы — тогда провал каскадирует наверх
-   * через тот же `sendToDlq`/`dropEntity`.
+   * The parent may itself be a branch of another group — then the failure cascades
+   * upwards through the same `sendToDlq`/`dropEntity`.
    */
   function abortBranch(ent: Entity, id: number, dlqId: string | undefined): void {
     const g = groups.get(ent.group!);
-    if (spanOn) dropSpan(id); // U2-П9 (Б-860): погибшая ветвь отдаёт удержанное
+    if (spanOn) dropSpan(id); // a dead branch releases what it kept
     entities.delete(id);
-    if (g === undefined) return; // группа уже разрешена — такой ветви быть не может
+    if (g === undefined) return; // the group is already resolved — no such branch can exist
     g.dead++;
     if (!g.released && !g.aborted) {
       g.aborted = true;
       if (g.joinId !== undefined) {
         const j = joins.get(g.joinId)!;
-        j.waiting -= g.parked.length; // припаркованные сёстры сборки не дождутся
+        j.waiting -= g.parked.length; // parked siblings will never be assembled
         if (inWindow()) j.orphanBranches += g.parked.length;
       }
       if (inWindow()) {
@@ -5885,25 +5921,27 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   }
 
   /**
-   * Ф27: расщепление. Родитель приостанавливается (остаётся в `Lsystem`), вместо него
-   * идут k ветвей-сущностей. Вызывать ТОЛЬКО после `canAcceptNode(fork)` — приём в fork
-   * атомарен, поэтому каждая ветвь гарантированно размещается.
+   * The split. The parent is suspended (it stays in `Lsystem`), and k branch entities
+   * go instead of it. Call ONLY after `canAcceptNode(fork)` — acceptance into a fork is
+   * atomic, so every branch is guaranteed to be placed.
    */
   /**
-   * Б-232 (фаззер ревью 23.11, сеть 206): вход ветви в шаг пула зовёт `pumpPool` → `notifyFree` шага → fork,
-   * который ждёт этот шаг, — и fork принимал СЛЕДУЮЩУЮ заявку посреди расщепления текущей: её ветви ещё не
-   * вошли, и проверка видела их место свободным (ветвь FB второй заявки взяла человека, FB первой легла сверх
-   * буфера 0). В жизни одну заявку разбирают на части до конца, потом берут следующую: пока идёт вход ветвей,
-   * fork не принимает (`canAcceptNode`), а отказ, случившийся за это время, повторяется сразу по окончании
-   * (`tryRelease`). Нет вложенного зова — нет и повтора: сети, где вход ветви никого не будит, до бита прежние.
+   * Found by fuzzing: a branch entering a pool step calls `pumpPool` → the step's `notifyFree` → the fork
+   * waiting for this step — and the fork accepted the NEXT item in the middle of splitting the current one:
+   * its branches had not entered yet, and the check saw their place as free (branch FB of the second item took
+   * the performer, FB of the first landed beyond buffer 0). In real life one item is taken apart completely
+   * before the next is taken: while branches are entering, the fork does not accept (`canAcceptNode`), and a
+   * refusal that happened in the meantime is retried right after the end (`tryRelease`). No nested call — no
+   * retry: networks where a branch's entry wakes nobody are bit-for-bit as before.
    */
   const forkSplitting = new Set<ForkRT>();
   /**
-   * Б-233: заявку в fork отдаёт держащий (Ф50-Б3) или ветви делят ресурс (Б-230) — бронь `forkJointAccepts`
-   * обязана сбыться: пока ветви входят, раздача пула (`pumpPool`) идёт только по ветвям этого расщепления.
-   * Иначе освобождённого держащего забирала старшая заявка соседнего шага (фаззер, сеть 52), и ветвь, на
-   * которую он был забронирован, ложилась сверх буфера 0. Б-172 (решение владельца): держащий продолжает свою
-   * заявку сам — здесь это одна из её ветвей. После входа ветвей — обычная раздача и разблокировка.
+   * The item is handed to the fork by its holder, or the branches share a resource — the reservation made by
+   * `forkJointAccepts` must come true: while the branches are entering, pool dispatch (`pumpPool`) goes only
+   * over the branches of this split. Otherwise the released holder was taken by an older item of a neighbouring
+   * step (found by fuzzing), and the branch the holder was reserved for landed beyond buffer 0. The holder
+   * continues their own item themselves — here that is one of its branches. After the branches have entered —
+   * regular dispatch and unblocking.
    */
   let splitOnly: Set<StationRT> | undefined;
   let splitHeld = false;
@@ -5917,18 +5955,18 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     });
     if (inWindow()) branchesCreated += k;
     /**
-     * Ф50-Б1 (находка ревью, BLOCKER): ветвь НАСЛЕДУЕТ остаток терпения родителя.
+     * A branch INHERITS the parent's remaining patience.
      *
-     * Раньше ветвь создавалась без `patience`, поэтому за расщепителем терпение
-     * не действовало ВООБЩЕ: заявка с бюджетом 0.5 стояла в ветви ~1300 единиц,
-     * `abandoned` оставался нулём, плашка «сгоревшие лиды» не показывалась, и
-     * пользователь получал диагноз «растёт очередь, дай буфер» вместо «клиенты
-     * уходят». Введённое им поле не влияло НИ НА ОДНО число — худший вид
-     * молчания: настройка есть, эффекта нет.
+     * A branch used to be created without `patience`, so beyond a fork patience
+     * did not apply AT ALL: an item with budget 0.5 stood in a branch for ~1300
+     * units, `abandoned` stayed zero, the lost-customers indicator was not shown,
+     * and the user got the diagnosis "the queue is growing, add buffer" instead of
+     * "customers are leaving". The field they set affected NOT A SINGLE number —
+     * the worst kind of silence: the setting exists, the effect does not.
      */
     const parent = entities.get(id);
-    // Б-230: ветви с общим ресурсом входят в порядке совместной проверки (`forkJointOrder`), заведены — по индексу
-    // Б-233: расщепление под защитой — ветви с общим ресурсом или заявка, отданная держащим (`splitHeld`)
+    // branches with a shared resource enter in the order of the joint check (`forkJointOrder`); they are created by index.
+    // The split is guarded — for branches with a shared resource or an item handed over by its holder (`splitHeld`)
     const guard = splitOnly === undefined && (splitHeld || forkJointLeaves(f) !== null);
     splitHeld = false;
     const jointOrder = guard || forkJointLeaves(f) !== null ? forkJointOrder(f) : undefined;
@@ -5937,23 +5975,23 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     const cids: number[] = [];
     for (let i = 0; i < k; i++) {
       const cid = nextEntityId++;
-      // ветвь НЕ увеличивает totalInSystem: в системе по-прежнему одна заявка клиента
+      // a branch does NOT increase totalInSystem: there is still one customer item in the system
       const branch: Entity = { entry: t, visits: 0, group: gid, branchIndex: i };
       if (parent?.patience !== undefined) {
         branch.patience = parent.patience;
         branch.waited = parent.waited ?? 0;
       }
       /**
-       * Ф50-Б6 (находка второго ревью, BLOCKER): ветвь НАСЛЕДУЕТ класс родителя.
+       * A branch INHERITS the parent's class.
        *
-       * Тот же дефект, что этажом выше с терпением, но громче: без `cls` за
-       * расщепителем приоритет не действовал ВООБЩЕ, а `enqueue` клал ветвь в
-       * очередь ПОСЛЕДНЕГО класса (`st.qcls[entry.cls ?? st.qcls.length - 1]`).
-       * Замер: `served=15986`, а разрез по классам — нули; `classFrame` при этом
-       * бросал исключение прямо в рендер (белый экран).
+       * The same defect as with patience just above, only louder: without `cls`
+       * priority did not act AT ALL beyond the fork, and `enqueue` put the branch
+       * into the queue of the LAST class (`st.qcls[entry.cls ?? st.qcls.length - 1]`).
+       * Measured: `served=15986` while the per-class breakdown was all zeros;
+       * `classFrame` then threw right into the render (blank screen).
        */
       if (parent?.cls !== undefined) branch.cls = parent.cls;
-      // У9: ветвь несёт память пути родителя (своя копия — пометки ветвей не смешиваются до сборки)
+      // a branch carries the parent's path memory (its own copy — tags of branches do not mix until the join)
       if (parent?.tags !== undefined) branch.tags = new Set(parent.tags);
       entities.set(cid, branch);
       if (jointOrder === undefined) deliverAccepted(f.cfg.branches[i]!, cid, t);
@@ -5962,7 +6000,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     if (jointOrder !== undefined) for (const i of jointOrder) deliverAccepted(f.cfg.branches[i]!, cids[i]!, t);
     forkSplitting.delete(f);
     if (guard) {
-      // ветви начаты — теперь обычная раздача (старшие заявки вне ветвей) и разблокировка ждущих у ветвей
+      // branches are started — now the regular dispatch (older items outside the branches) and unblocking of those waiting at the branches
       const branchSt = splitOnly!;
       splitOnly = undefined;
       pumpPool();
@@ -5971,7 +6009,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     if (forkRetry.delete(f)) tryRelease(f.cfg.id);
   }
 
-  /** Ф27: барьер собрал `require` ветвей — выпускаем РОДИТЕЛЯ дальше. */
+  /** The barrier has collected `require` branches — release the PARENT onward. */
   function releaseBarrier(j: JoinRT, g: SyncGroup, t: number): void {
     g.released = true;
     if (inWindow()) {
@@ -5989,7 +6027,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     const edge = routeFromJoin(j, entities.get(g.parent));
     if (canAcceptNode(edge.to)) deliverAccepted(edge.to, g.parent, t);
     else {
-      // барьер держит собранную заявку (Б-161: к шагу пула — с моментом начала ожидания, для общего FIFO)
+      // the barrier holds the assembled item (towards a pool step — with the moment the wait began, for the shared FIFO)
       if (poolWakeIds.has(edge.to)) {
         j.pendingOut.push({ id: g.parent, next: edge.to, since: t });
         poolWaitN++;
@@ -5997,7 +6035,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     }
   }
 
-  /** Ф27: ветвь дошла до барьера. Сама ветвь здесь и заканчивается — дальше идёт родитель. */
+  /** A branch has reached the barrier. The branch itself ends here — the parent goes on. */
   function arriveAtJoin(j: JoinRT, id: number, t: number): void {
     const ent = entities.get(id);
     if (ent === undefined) return;
@@ -6016,9 +6054,9 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
         + `родитель не может быть собран дважды`,
       );
     }
-    if (spanOn) dropSpan(id); // U2-П9 (Б-860): ветвь кончилась на барьере — удержанное ветвью отдано
+    if (spanOn) dropSpan(id); // the branch ended at the barrier — whatever the branch held is released
     entities.delete(id);
-    // У9: метки, полученные ветвью по дороге, переходят к родителю («в одной ветви пропустили шаг»)
+    // tags the branch picked up on its way pass to the parent ("a step was skipped in one branch")
     if (ent.tags !== undefined) {
       const parent = entities.get(g.parent);
       if (parent !== undefined) for (const tg of ent.tags) (parent.tags ??= new Set()).add(tg);
@@ -6031,7 +6069,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       j.sojournN[idx] = (j.sojournN[idx] ?? 0) + 1;
     }
     if (g.aborted) {
-      // сборка уже провалена гибелью сестры — эта ветвь сирота, родителя не ждёт
+      // the assembly has already failed because a sibling died — this branch is an orphan, no parent waits for it
       if (inWindow()) {
         j.orphanBranches++;
         orphanBranches++;
@@ -6040,7 +6078,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       return;
     }
     if (g.released) {
-      // опоздавшая ветвь при частичном барьере: работа сделана, но родитель уже уехал
+      // a late branch at a partial barrier: the work is done, but the parent has already left
       if (inWindow()) {
         j.lateBranches++;
         lateBranches++;
@@ -6056,13 +6094,14 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   }
 
   /**
-   * Доставка сущности в узел, который ГАРАНТИРОВАННО принимает (проверено `canAcceptNode`).
-   * Для станции эквивалентно прежнему `deposit` — код существующих сетей не меняется.
+   * Delivery of an entity to a node that is GUARANTEED to accept it (checked by `canAcceptNode`).
+   * For a station this is equivalent to the former `deposit` — existing networks behave the same.
+   * (Describes `deliverAccepted` below.)
    */
   /**
-   * Ф53 — интегралы узла-задержки. Считаются ТОЛЬКО внутри окна наблюдения и
-   * ровно тем же приёмом, что `capacityInt` станций: площадь под ступенчатой
-   * кривой, а не среднее по моментам событий.
+   * Integrals of a delay (transit) node. Accumulated ONLY inside the observation
+   * window and in exactly the same way as the stations' `capacityInt`: the area
+   * under a step curve, not an average over event moments.
    */
   function accrueTransit(tr: TransitRT): void {
     const t = Math.min(now, horizon);
@@ -6077,7 +6116,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     tr.lastT = Math.max(t, tr.lastT);
   }
 
-  /** Фаза 8: партия уходит целиком — у каждой единицы своё время в пути (в порядке поступления). */
+  /** A batch departs as a whole — each unit gets its own travel time (in arrival order). */
   function releaseBatch(tr: TransitRT, t: number): void {
     if (tr.held.length === 0) return;
     accrueTransit(tr);
@@ -6089,20 +6128,20 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       tr.batchUnits += ids.length;
     }
     for (const id of ids) {
-      if (!entities.has(id)) continue; // сняли предохранителем — в рейс не едет
+      if (!entities.has(id)) continue; // removed by the circuit breaker — does not travel
       tr.inFlight++;
       const dur = sample(tr.cfg.time, tr.timeRng);
       schedule({ time: t + Math.max(0, dur), kind: 'transit_done', nodeId: tr.cfg.id, entityId: id });
     }
   }
 
-  /** Ф53 — единица въехала в узел-задержку: очереди нет, приборов бесконечно. */
+  /** A unit has entered a delay (transit) node: no queue, infinitely many servers. */
   function enterTransit(tr: TransitRT, id: number, t: number): void {
     accrueTransit(tr);
     if (inWindow()) tr.entered++;
     const b = tr.cfg.batch;
     if (b !== undefined) {
-      // Фаза 8: копим партию; время ожидания рейса входит во время узла
+      // accumulating a batch; the wait for departure counts towards the node's time
       const ent = entities.get(id);
       if (ent) ent.transitStart = (ent.transitStart ?? new Map()).set(tr.cfg.id, t);
       tr.held.push(id);
@@ -6119,18 +6158,18 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     if (ent) ent.transitStart = (ent.transitStart ?? new Map()).set(tr.cfg.id, t);
   }
 
-  // единственное ребро НЕ трогает ГСЧ — та же конвенция, что у станции и барьера
+  // a single edge does NOT touch the RNG — the same convention as for a station and a barrier
   const routeFromTransit = (tr: TransitRT, ent: Entity | undefined): Edge =>
     pickEdge(tr.cfg.out, tr.routeRng, ent);
 
   /**
-   * Ф53 — доехали. Если следующий узел не принимает, единица встаёт в
-   * `pendingOut`: она УЖЕ НЕ В ПУТИ, а ждёт разгрузки. Смешивать эти два
-   * состояния нельзя — иначе конечный буфер за транзитом молча приписал бы
-   * дороге очередь, которой в ней не бывает.
+   * Arrived. If the next node does not accept, the unit goes into `pendingOut`:
+   * it is NO LONGER IN TRANSIT but waiting to be unloaded. The two states must
+   * not be mixed — otherwise a finite buffer behind the transit would silently
+   * attribute to the road a queue that never exists on it.
    */
   function finishTransit(tr: TransitRT, id: number, t: number): void {
-    if (!entities.has(id)) return; // заявку уже сняли (предохранитель/DLQ)
+    if (!entities.has(id)) return; // the item has already been removed (circuit breaker / DLQ)
     accrueTransit(tr);
     tr.inFlight--;
     const started = entities.get(id)?.transitStart?.get(tr.cfg.id);
@@ -6140,13 +6179,13 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     }
     const edge = routeFromTransit(tr, entities.get(id));
     const nextId = edge.to;
-    // Фаза 8: ушла из места — ячейка свободна (ждущие этого места могут войти)
+    // left the place — the slot is free (those waiting for this place may enter)
     const freed = (): void => { if (tr.cfg.capacity !== undefined) notifyFree(tr.cfg.id); };
     if (sinks.has(nextId)) { recordDeparture(id); freed(); return; }
     if (dlqCounts.has(nextId)) { sendToDlq(nextId, id); freed(); return; }
     if (canAcceptNode(nextId)) { deliverAccepted(nextId, id, t); freed(); return; }
     accrueTransit(tr);
-    // Б-161: к шагу пула — с моментом начала ожидания (общий FIFO с очередями)
+    // towards a pool step — with the moment the wait began (shared FIFO with the queues)
     if (poolWakeIds.has(nextId)) {
       tr.pendingOut.push({ id, next: nextId, since: t });
       poolWaitN++;
@@ -6182,13 +6221,13 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       sendToDlq(targetId, id);
       return;
     }
-    // jidoka: раньше такое ребро валило TypeError'ом на `stations.get(nextId)!`
+    // jidoka: such an edge used to crash with a TypeError on `stations.get(nextId)!`
     throw new Error(`simulate: ребро ведёт в несуществующий узел «${targetId}»`);
   }
 
   const retryKey = (fromId: string, to: string): string => `${fromId}>${to}`;
 
-  /** Успех прерывает серию: счётчик неудач по ребру обнуляется. */
+  /** A success breaks the streak: the edge's failure counter is reset. */
   const clearAttempts = (id: number, key: string): void => {
     const ent = entities.get(id);
     if (ent?.attempts) delete ent.attempts[key];
@@ -6201,12 +6240,12 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   };
 
   /**
-   * Попытка провести сущность по ребру с политикой повторов.
-   * Апстрим НЕ блокируется: отказ приёма — такая же неудачная попытка, сущность ждёт backoff.
+   * An attempt to pass an entity along an edge with a retry policy.
+   * The upstream is NOT blocked: a refused admission is just another failed attempt, the entity waits out the backoff.
    *
-   * Счётчик считает неудачи ПОДРЯД, а не за всю жизнь заявки (ревью-1): иначе в сети
-   * с rework-петлёй заявка, m раз успешно прошедшая ребро, на (m+1)-й уходила в DLQ,
-   * не встретив ни одного отказа.
+   * The counter counts CONSECUTIVE failures, not failures over the item's whole life: otherwise, in a
+   * network with a rework loop, an item that passed the edge successfully m times would go to the DLQ
+   * on the (m+1)-th pass without having met a single refusal.
    */
   const attemptRetryEdge = (st: StationRT, edge: Edge, id: number): void => {
     const ent = entities.get(id);
@@ -6218,41 +6257,44 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     attempts[key] = n;
 
     if (n > policy.maxAttempts) {
-      // исчерпание попыток — не проход по ребру, в attempts не считается (ревью-7)
+      // exhausting the attempts is not a pass along the edge and is not counted in attempts
       if (inWindow()) retry.exhausted++;
       /*
-       * 🔴 АУДИТ Ф54: потеря отнесена ЦЕЛИ, а не отправителю.
+       * 🔴 The loss is NOT attributed to the sender — nor to the target.
        *
-       * Заявка умерла потому, что `edge.to` НЕ ПРИНЯЛ её столько раз, сколько
-       * позволяла политика. Прежняя редакция писала потерю станции-отправителю, и
-       * замер аудитора показал цену: `SRC → A (retry) → B (inputCap 1)` — гибнет
-       * 43 % потока, `lossPct(A) = 42.94 %`, а САМО ГОРЛЫШКО `lossPct(B) = 0.00 %`.
-       * У GPI это поле идёт с `dir: 'down'`, то есть узел, из-за чьей вместимости
-       * гибнет почти половина спроса, уезжал на карту руководителя ЗЕЛЁНЫМ.
+       * The item died because `edge.to` DID NOT ACCEPT it as many times as the
+       * policy allowed. An earlier version charged the loss to the sending
+       * station, and a measurement showed the cost: `SRC → A (retry) → B (inputCap 1)`
+       * — 43 % of the flow dies, `lossPct(A) = 42.94 %`, while THE BOTTLENECK
+       * ITSELF has `lossPct(B) = 0.00 %`. Downstream this field is a
+       * "lower is better" indicator, i.e. the node whose capacity kills almost
+       * half of the demand would be shown GREEN on a manager's map.
        *
-       * Но и ЦЕЛИ её приписать нельзя: погибшие ею не обслужены, они не входят
-       * в её `served`, то есть в знаменатель «предложено узлу». Замер: доля
-       * потерь у цели вышла БОЛЬШЕ предложенного, и гард несопоставимых
-       * счётчиков её отверг. Один счётчик не может нести оба смысла — «сделал
-       * брак» (заявка внутри `served`) и «не принял» (заявки там нет).
+       * But it cannot be charged to the TARGET either: the dead items were not
+       * served by it and are not in its `served`, i.e. not in the denominator
+       * "offered to the node". Measured: the target's loss share came out LARGER
+       * than what was offered, and the guard against incomparable counters
+       * rejected it. One counter cannot carry both meanings — "produced a
+       * defect" (the item is inside `served`) and "did not accept" (the item is
+       * not there).
        *
-       * Поэтому потеря остаётся НЕРАЗЛОЖЕННОЙ: `from` не передаём, сумма
-       * `toDlq` отстаёт от `dlqCount`, и выгрузка честно не даёт процентов
-       * НИКОМУ, назвав причину. Пустота лучше и зелёного нуля у горлышка, и
-       * ложного обвинения отправителя. Развести это по смыслу — отдельный шаг
-       * с третьим счётчиком.
+       * So the loss stays UNATTRIBUTED: `from` is not passed, the sum of `toDlq`
+       * lags behind `dlqCount`, and the export honestly gives percentages to
+       * NOBODY, stating the reason. A blank is better than both a green zero at
+       * the bottleneck and a false accusation of the sender. Separating the two
+       * meanings properly needs a third counter.
        */
       sendToDlq(policy.dlq, id);
       return;
     }
     if (inWindow()) retry.attempts++;
-    // первичная доставка в ДРУГОЙ узел повтором не является и паузу не платит (ревью-6);
-    // проход по само-петле — всегда повтор, поэтому пауза берётся с первого раза
+    // the initial delivery to ANOTHER node is not a retry and pays no pause;
+    // a pass along a self-loop is always a retry, so the pause applies from the first time
     const delay = n === 1 && edge.to !== st.cfg.id ? 0 : backoffDelay(st, policy, n);
     if (delay > 0) {
-      // время за горизонтом в окно не попадает (ревью-10)
+      // time beyond the horizon does not fall into the window
       if (inWindow()) retry.backoffTime += Math.min(delay, Math.max(0, horizon - now));
-      // Ф50-Б1 (поправка): пауза повтора — тоже ожидание клиента, и бюджет она тратит
+      // the retry pause is also customer waiting, and it spends the patience budget
       if (hasPatience) beginHold(id);
       schedule({ time: now + delay, kind: 'retry_arrive', nodeId: edge.to, entityId: id, fromId: st.cfg.id });
       return;
@@ -6260,7 +6302,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     deliverRetry(st, edge, id, n);
   };
 
-  /** Доставка после паузы: целевой узел либо принимает, либо это ещё одна неудачная попытка. */
+  /** Delivery after the pause: the target node either accepts, or this is one more failed attempt. */
   function deliverRetry(st: StationRT, edge: Edge, id: number, attempt: number): void {
     const key = retryKey(st.cfg.id, edge.to);
     if (sinks.has(edge.to)) {
@@ -6269,20 +6311,20 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       return;
     }
     const target = stations.get(edge.to);
-    // jidoka (ревью-4): ребро в несуществующий узел раньше молча съедало сущность
-    // (не departure, не DLQ, не dropped — вечный фантомный WIP)
-    // Ф27: узлом-приёмником может быть и fork/join, у них ёмкости нет
+    // jidoka: an edge to a non-existent node used to swallow the entity silently
+    // (not a departure, not DLQ, not dropped — a phantom WIP forever)
+    // the receiving node may also be a fork/join, which have no capacity
     if (!target && !forks.has(edge.to) && !joins.has(edge.to)) {
       throw new Error(`simulate: ребро ${key} ведёт в несуществующий узел «${edge.to}»`);
     }
     if (canAcceptNode(edge.to)) {
       recordSuccess(attempt);
-      // доставка в другой узел = успех, серия неудач прервана; возврат в себя успехом НЕ является
+      // delivery to another node = success, the failure streak is broken; returning to itself is NOT a success
       if (edge.to !== st.cfg.id) clearAttempts(id, key);
       deliverAccepted(edge.to, id, now);
       return;
     }
-    // «429»: занято — повторяем по той же политике
+    // "429": busy — retry under the same policy
     if (inWindow()) retry.rejected++;
     attemptRetryEdge(st, edge, id);
   }
@@ -6291,23 +6333,23 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     const e = entities.get(id);
     if (e) {
       if (e.group !== undefined) {
-        // Ф27, точный контур jidoka: статическая проверка топологии останавливается на
-        // первом барьере и вложенный случай пропускает, а здесь ловится ФАКТ — ветвь
-        // ушла в sink, значит её родитель повис бы навсегда, а leadTime считался бы
-        // по ветвям вместо родителей (дефект «метрика по выжившим» в новой форме)
+        // the exact jidoka contour: the static topology check stops at the first
+        // barrier and misses the nested case, whereas here the FACT is caught — a branch
+        // went to a sink, so its parent would hang forever and leadTime would be computed
+        // over branches instead of parents (the "survivor metric" defect in a new form)
         throw new Error(
           `simulate: ветвь fork'а (сущность ${id}) дошла до sink, минуя барьер — `
           + `родитель никогда не соберётся`,
         );
       }
-      if (spanOn) dropSpan(id); // U2-П9 (Б-860): ушёл из системы, не пройдя шаг отдачи, — отдал всё
+      if (spanOn) dropSpan(id); // left the system without passing the release step — everything held is released
       totalInSystem--;
       if (now >= warmup && now <= horizon) {
         departures++;
         leadTimes.push(now - e.entry);
         if (leadClsOn && e.cls !== undefined) (leadCls[e.cls] ??= []).push(now - e.entry);
         if (tagNames.length > 0 && e.tags !== undefined) for (const tg of e.tags) leadTag.get(tg)?.push(now - e.entry);
-        if (mixOn) { // U3-П4: сочетание «класс × метки»; метки — в порядке конфига (ключ не зависит от порядка прохода)
+        if (mixOn) { // the "class × tags" combination; tags in config order (the key does not depend on the order of the path)
           const cls = e.cls !== undefined ? classOrder[e.cls]!.id : null;
           const tags = e.tags !== undefined ? tagNames.filter((t) => e.tags!.has(t)) : [];
           const key = JSON.stringify([cls, tags]);
@@ -6319,31 +6361,31 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     }
   };
 
-  // старт: первое прибытие от каждого источника
+  // start: the first arrival from every source
   for (const s of sources) {
     const t0 = nextArrival(s, 0);
     if (apptOn && apptBySrc.has(s.id)) {
-      // приход по записи: t0 — ПЛАН; событие плана — заранее, на величину самого раннего прихода
+      // arrival by appointment: t0 is the PLAN; the plan event is scheduled in advance, by the amount of the earliest possible arrival
       sourcePlan.set(s.id, t0);
       const te = Math.max(0, t0 + apptOffset.get(s.id)!);
       if (te <= horizon) schedule({ time: te, kind: 'arrival', nodeId: s.id });
       continue;
     }
     /**
-     * Бесконечность в кучу не кладём. Честно: это ЗАЩИТНАЯ мера, а не исправление
-     * наблюдаемого бага — мутационный пруф Ф25 (M7) показал, что без неё поведение
-     * не меняется: `Infinity` сортируется последним, всё реальное успевает
-     * обработаться, и `break` по `ev.time > horizon` срабатывает уже вхолостую.
-     * Оставлено потому, что инвариант «в куче только конечные времена» дешёв и
-     * переживёт смену условия выхода из главного цикла.
+     * Infinity is never put into the heap. To be honest, this is a DEFENSIVE
+     * measure, not a fix for an observed bug — a mutation check showed that
+     * behaviour does not change without it: `Infinity` sorts last, everything real
+     * gets processed, and the `break` on `ev.time > horizon` then fires with nothing
+     * left to do. It is kept because the invariant "only finite times in the heap"
+     * is cheap and will survive a change of the main loop's exit condition.
      */
     if (Number.isFinite(t0)) schedule({ time: t0, kind: 'arrival', nodeId: s.id });
   }
 
   /**
-   * Ф50-Б2: первая пересменка каждой станции с расписанием. Дальше событие само
-   * заводит следующее. Времена детерминированы (ГСЧ не трогается вовсе), поэтому
-   * прогоны сетей БЕЗ расписания не сдвигаются ни на бит.
+   * The first shift change of every station with a schedule. From then on each
+   * event schedules the next one. The times are deterministic (the RNG is not
+   * touched at all), so runs of networks WITHOUT a schedule do not shift by a bit.
    */
   for (const st of stationList) {
     if (st.cfg.staffing === undefined) continue;
@@ -6351,19 +6393,19 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     if (Number.isFinite(t) && t <= horizon) schedule({ time: t, kind: 'staffing', nodeId: st.cfg.id });
   }
 
-  /** Ф50-Б3: первая пересменка каждого ЧЕЛОВЕКА с расписанием. Тоже без ГСЧ. */
+  /** The first shift change of every PERSON with a schedule. Also without the RNG. */
   for (const r of pool) {
     if (r.cfg.staffing === undefined) continue;
     const t = nextShiftEvent(r, 0);
     if (Number.isFinite(t) && t <= horizon) schedule({ time: t, kind: 'res_shift', nodeId: r.cfg.id });
   }
-  /** П2.5: первая ступень расписания каждого ресурса. Без ГСЧ. */
+  /** The first schedule step of every asset. Without the RNG. */
   for (const a of assets) {
     if (a.cfg.schedule === undefined) continue;
     const t = nextChange(a.cfg.schedule, 0);
     if (Number.isFinite(t) && t <= horizon) schedule({ time: t, kind: 'asset_shift', nodeId: a.cfg.id });
   }
-  /** П2.6: первая поломка (свой поток ГСЧ ресурса) и первая граница окна обслуживания */
+  /** The first failure (the asset's own RNG stream) and the first maintenance-window boundary */
   for (const a of assets) {
     if (a.cfg.failure !== undefined) {
       const t = sample(a.cfg.failure.up, a.failRng!);
@@ -6374,7 +6416,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       if (t <= horizon) schedule({ time: t, kind: 'asset_maint', nodeId: a.cfg.id });
     }
   }
-  /** Фаза 8: первый рейс по расписанию у каждой партии с `period`. Без ГСЧ. */
+  /** The first scheduled departure for every batch with a `period`. Without the RNG. */
   for (const tr of transitList) {
     const b = tr.cfg.batch;
     if (b?.period === undefined) continue;
@@ -6383,13 +6425,14 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   }
 
   /**
-   * Б-868 / Б-800: СТОРОЖ ПРОДВИЖЕНИЯ ВРЕМЕНИ. Синхронный движок, который крутит события в один и тот же момент,
-   * замораживает вкладку и CLI навсегда. Подряд в один момент законно бывает много событий (раздача, партия, пересменка
-   * у всех), но не миллион: тогда — громкий отказ с причиной (вид и узел последних событий), а не зависание.
+   * TIME-PROGRESS WATCHDOG. A synchronous engine that keeps spinning events at one and the same moment freezes the
+   * browser tab and the CLI forever. Many events in a row at one moment are legitimate (dispatch, a batch, a shift
+   * change for everyone), but not a million: then it is a loud failure with the reason (kind and node of the latest
+   * events) instead of a hang.
    */
   let sameTimeEvents = 0;
   let sameTimeAt = -Infinity;
-  /** сторож сработал: текущее событие и до 8 следующих в тот же миг — какие узлы крутят время на месте */
+  /** the watchdog fired: the current event and up to 8 following ones at the same instant — which nodes spin time in place */
   const stuckTime = (ev: SimEvent): never => {
     const tail = [`${ev.kind}@${ev.nodeId ?? '?'}`];
     while (tail.length < 9 && heap.size > 0) {
@@ -6402,7 +6445,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       + `(дальше в тот же миг: ${tail.join(', ')}); это дефект движка или вырожденная модель, прогон остановлен вместо зависания`,
     );
   };
-  // U2-П7 (Б-821): предел пробы — только при `run.probeLimit` (иначе ветка не исполняется)
+  // probe limit — only with `run.probeLimit` (otherwise the branch is never executed)
   const probe = run.probeLimit;
   const probeStart = probe !== undefined ? Date.now() : 0;
   let probeEvents = 0;
@@ -6416,24 +6459,25 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     advanceIntegrals(ev.time);
     now = ev.time;
     /**
-     * Ф50-Б5: правила пересчитываются ПОСЛЕ каждого события — состояние системы
-     * меняется только событиями, значит и срабатывать правило может только
-     * тогда. Пересчёт до обработки: правило видит систему такой, какой её
-     * оставило прошлое событие, и решение принимается на фактическом состоянии,
-     * а не на промежуточном.
+     * Rules are re-evaluated AFTER every event — the system state changes only
+     * through events, so only then can a rule fire. The re-evaluation happens
+     * before the next event is processed: the rule sees the system as the
+     * previous event left it, and the decision is made on the actual state,
+     * not on an intermediate one.
      */
     /*
-     * Приход по записи: событие ОБЪЯВЛЕНИЯ плана служебное — состояние системы оно не меняет,
-     * и правила перед ним не пересчитываются. Иначе лишний пересчёт сдвигал момент отпуска
-     * верёвки (замер: при L ≡ 0 отвал 236 против 226 у той же сети без записи).
+     * Arrival by appointment: the plan ANNOUNCEMENT event is a service event — it does not change
+     * the system state, and rules are not re-evaluated before it. Otherwise the extra evaluation
+     * shifted the moment the rope is released (measured: with L ≡ 0, 236 abandonments versus 226
+     * for the same network without appointments).
      */
     if (hasRules && !(ev.kind === 'arrival' && apptOn && apptBySrc.has(ev.nodeId))) evaluateRules();
 
     if (ev.kind === 'arrival' && apptOn && apptBySrc.has(ev.nodeId)) {
       /**
-       * ПРИХОД ПО ЗАПИСИ: событие ОБЪЯВЛЯЕТ план T (наступает в T + offset ≤ T + L). Класс и
-       * сдвиг L разыгрываются сейчас, приход A = max(0, T + L) заводится отдельным событием;
-       * спрос, верёвка и вход — уже в момент прихода (`appt_arrive`). `limit` считает планы.
+       * ARRIVAL BY APPOINTMENT: the event ANNOUNCES plan T (it occurs at T + offset ≤ T + L). The class
+       * and the shift L are drawn now, the arrival A = max(0, T + L) is scheduled as a separate event;
+       * demand, the rope and admission happen at the moment of arrival (`appt_arrive`). `limit` counts plans.
        */
       const src = sources.find((s) => s.id === ev.nodeId)!;
       const cnt = sourceCount.get(src.id) ?? 0;
@@ -6442,7 +6486,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
         const cls = drawClass(src);
         const g = apptBySrc.get(src.id)!.get(cls ?? -1);
         const L = g !== undefined ? sampleShift(g.lateness, sourceLateRng.get(src.id)!) : 0;
-        // now = max(0, T + offset) ≤ max(0, T + L): сложение монотонно, а clamp к 0 — это и есть now
+        // now = max(0, T + offset) ≤ max(0, T + L): addition is monotone, and the clamp to 0 is exactly now
         const at = Math.max(now, plan + L);
         const tok = apptSeq++;
         apptPending.set(tok, { plan, ...(cls !== undefined ? { cls } : {}), ...(g !== undefined ? { k: g.k } : {}) });
@@ -6471,13 +6515,13 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       const cnt = sourceCount.get(src.id) ?? 0;
       if (src.limit === undefined || cnt < src.limit) {
         /**
-         * Ф50-Б5: «верёвка» придерживает ЗАПУСК. Заявка не теряется и не
-         * входит — она ждёт разрешения, и это ожидание считается отдельной
-         * строкой. Показать ноль на её месте значило бы объявить управление
-         * запуском бесплатным: оно меняет ГДЕ ждут, а не сколько.
+         * The "rope" holds back the RELEASE into the system. The item is neither
+         * lost nor admitted — it waits for permission, and that wait is reported
+         * as a separate line. Showing zero in its place would declare release
+         * control free of charge: it changes WHERE items wait, not how long.
          */
-        // спрос считается ДО решения о придержании: это знаменатель «сколько
-        // вообще пришло», без которого «верёвка держит WIP низким» непроверяемо
+        // demand is counted BEFORE the hold decision: it is the denominator "how many
+        // arrived at all", without which "the rope keeps WIP low" cannot be verified
         if (hasRules && inWindow()) sourceOffered.set(src.id, (sourceOffered.get(src.id) ?? 0) + 1);
         const heldNow = hasRules && (holdersOf.get(src.id) ?? []).some((r) => r.active);
         if (heldNow) {
@@ -6488,12 +6532,12 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
           admitEntity(src, now);
         }
         sourceCount.set(src.id, cnt + 1);
-        // следующее прибытие (`Infinity` при кончившемся расписании отсекается тем же условием)
+        // the next arrival (`Infinity` after the schedule ended is cut off by the same condition)
         const next = nextArrival(src, now);
         if (next <= horizon) schedule({ time: next, kind: 'arrival', nodeId: src.id });
       }
     } else if (ev.kind === 'rule_engage') {
-      // В4: задержка реакции истекла. Тревогу могли снять (pending=false) или завести заново (другой номер)
+      // the reaction delay has expired. The alarm may have been cleared (pending=false) or raised anew (a different token)
       const r = ruleById.get(ev.nodeId)!;
       if (r.pending && ev.qseq === r.token) {
         r.pending = false;
@@ -6501,26 +6545,28 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       }
     } else if (ev.kind === 'staffing') {
       /**
-       * Ф50-Б2: пересменка. Меняем число приборов и заводим следующую.
+       * Shift change. Update the number of servers and schedule the next change.
        *
-       * Начатая работа НЕ отнимается: сокращение смены уменьшает только приём
-       * НОВЫХ заявок, а идущее обслуживание доигрывается (иначе труд исчезал бы
-       * в момент 18:00, и время в системе врало бы в меньшую сторону).
-       * Расширение смены наоборот — сразу разбирает очередь через `pump`.
+       * Work in progress is NOT taken away: shrinking a shift only reduces the
+       * admission of NEW items, while ongoing service runs to completion
+       * (otherwise labour would vanish at 18:00 and time in system would be
+       * biased downwards). Expanding a shift, on the contrary, immediately
+       * drains the queue via `pump`.
        */
       const st = stations.get(ev.nodeId)!;
       const sched = st.cfg.staffing!;
-      // В4: смена задаёт базу, добавленные правилом люди остаются сверх неё
+      // the shift sets the base; people added by a rule stay on top of it
       const base = serversAt(sched, now);
       const nbPrev = noBreakPrev.get(st);
       if (nbPrev !== undefined) {
         /**
-         * Б-2.3/5 (решение владельца 22.11.2026, уточнено ревью): обед (breaks) не продлевает работу, конец
-         * смены и календарь — продлевают. Считаем по расписанию БЕЗ перерывов: на сколько оно упало с прошлой
-         * пересменки — столько ушли по концу смены/календарю; дорабатывают из них те, кто в тот миг работал
-         * (не больше, чем было по расписанию с перерывами). Начатую доработку обед не обнуляет; люди на обеде
-         * в мощность не входят (её задаёт расписание с перерывами). Рост расписания без перерывов поглощает
-         * доработку — как прежде: пришедшие на смену заменяют задержавшихся.
+         * A lunch break (breaks) does not extend work; the end of a shift and the calendar do. Computed
+         * from the schedule WITHOUT breaks: the amount it dropped since the previous change is how many
+         * left because of shift end / calendar; of those, the ones working at that instant stay to finish
+         * (no more than the schedule with breaks had). A break does not reset overtime already started;
+         * people on a break are not part of capacity (capacity is set by the schedule with breaks). A rise
+         * of the break-free schedule absorbs the overtime — as before: those coming on shift replace
+         * those who stayed late.
          */
         const nb = serversAt({ ...sched, breaks: undefined }, now);
         noBreakPrev.set(st, nb);
@@ -6528,13 +6574,13 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
         const ot = Math.max(0, st.overtime + left - Math.max(0, nb - nbPrev));
         if (ot > 0 && hasWaiting(st)) {
           st.overtime = ot;
-          st.servers = base + ot; // «+люди» с «доработать очередь» не смешиваются — boost/drain здесь 0
+          st.servers = base + ot; // "+people" and "finish the queue" do not mix — boost/drain are 0 here
         } else {
           st.servers = base + st.boost + st.drain;
           st.overtime = 0;
         }
       } else if (st.cfg.finishQueue === true && st.servers > base && hasWaiting(st)) {
-        // П2.3 / Б-29: смена кончилась, а очередь есть — уходящие остаются и дорабатывают её
+        // the shift is over but there is a queue — those leaving stay and work it off
         st.overtime = st.servers - base;
       } else {
         st.servers = base + st.boost + st.drain;
@@ -6545,25 +6591,25 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       pump(st);
     } else if (ev.kind === 'res_shift') {
       /**
-       * Ф50-Б3: смена ЧЕЛОВЕКА. Уход домой не отнимает у него начатую заявку —
-       * она дорабатывается (иначе труд телепортируется), поэтому человек может
-       * остаться занятым уже вне смены. Новую работу он не берёт: `isFree`
-       * требует и свободы, и смены.
+       * Shift of a PERSON. Going home does not take a started item away from
+       * them — it is finished (otherwise labour would teleport), so a person
+       * may remain busy outside the shift. They take no new work: `isFree`
+       * requires both being free and being on shift.
        *
-       * Выход в смену наоборот — сразу разбирает общую очередь по глобальному
-       * FIFO, а не только «свою» станцию.
+       * Coming on shift, on the contrary, immediately works through the shared
+       * queue in global FIFO order, not just "their own" station.
        */
       const r = pool.find((x) => x.cfg.id === ev.nodeId)!;
       const sched = r.cfg.staffing!;
       r.available = availableStep(stepAt(sched, now));
       r.callNow = onCallStep(stepAt(sched, now));
-      // У6: вышел ли сегодня — свой розыгрыш на каждой ступени с presence
+      // whether the person showed up today — a separate draw on every step with presence
       if (r.available && r.presRng !== undefined) r.available = present(r, now);
       const nxt = nextShiftEvent(r, now);
       if (Number.isFinite(nxt) && nxt <= horizon) schedule({ time: nxt, kind: 'res_shift', nodeId: r.cfg.id });
       if (r.available) { wakeHeld(r); pumpPool(); wakePoolBlocked(); if (cycleBreakOn) breakHeldCycles(); }
     } else if (ev.kind === 'asset_shift') {
-      // П2.5: ступень расписания ресурса; сокращение начатую работу не отнимает (как у смен)
+      // an asset schedule step; a reduction does not take away started work (as with shifts)
       const a = assetById.get(ev.nodeId)!;
       a.sched = assetUnitsAt(a.cfg, now);
       a.units = unitsNow(a);
@@ -6572,9 +6618,9 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       if (a.group !== undefined) pumpGroup(a.group);
     } else if (ev.kind === 'asset_fail') {
       /**
-       * П2.6: поломка. Новых работ ресурс не берёт; начатые на нём ЗАМИРАЮТ — остаток запоминается, прежнее
-       * завершение обесценивается версией. Заявку, уже замершую из-за другого ресурса набора, второй раз не
-       * останавливаем — только считаем, сколько её ресурсов сейчас сломано.
+       * Failure. The asset takes no new work; work started on it FREEZES — the remainder is remembered and the
+       * previously scheduled completion is invalidated by a version number. An item already frozen because of
+       * another asset of its set is not stopped a second time — we only count how many of its assets are down.
        */
       const a = assetById.get(ev.nodeId)!;
       a.up = false;
@@ -6582,14 +6628,14 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       if (inWindow()) a.failures++;
       for (const hid of a.holders) {
         const f = fState.get(hid);
-        if (f === undefined) continue; // готовая заявка в блокировке выхода — работы по ней нет
+        if (f === undefined) continue; // a finished item blocked at the exit — no work left on it
         if (f.frozen === 0) { f.rem = Math.max(0, f.end - now); f.seq = ++fSeq; }
         f.frozen++;
       }
       const tr = now + sample(a.cfg.failure!.down, a.failRng!);
       if (tr <= horizon) schedule({ time: tr, kind: 'asset_repair', nodeId: a.cfg.id });
     } else if (ev.kind === 'asset_repair') {
-      // П2.6: ремонт кончился — замершие работы продолжаются с места остановки, ресурс снова берёт новые
+      // the repair is over — frozen work resumes from where it stopped, the asset takes new work again
       const a = assetById.get(ev.nodeId)!;
       a.up = true;
       a.units = unitsNow(a);
@@ -6606,11 +6652,11 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       if (tf <= horizon) schedule({ time: tf, kind: 'asset_fail', nodeId: a.cfg.id });
       if (a.group !== undefined) pumpGroup(a.group);
     } else if (ev.kind === 'asset_free') {
-      // U2-П9 (Б-860): удерживаемое отдано — раздать ждущим его шагам (как после ремонта)
+      // a held asset was released — hand it out to the steps waiting for it (as after a repair)
       const a = assetById.get(ev.nodeId)!;
       if (a.group !== undefined) pumpGroup(a.group);
     } else if (ev.kind === 'asset_maint') {
-      // П2.6: граница окна обслуживания; в окне новых работ нет, начатые доделываются
+      // a maintenance-window boundary; inside the window no new work starts, started work is finished
       const a = assetById.get(ev.nodeId)!;
       a.maint = inTimeWindows(a.cfg.maintenance!, now);
       a.units = unitsNow(a);
@@ -6619,16 +6665,18 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       if (a.group !== undefined) pumpGroup(a.group);
     } else if (ev.kind === 'abandon') {
       /**
-       * Ф50-Б1: истёк бюджет ожидания. Событие могло УСТАРЕТЬ — заявку успели
-       * взять в работу. Проверок три: заявка жива, запись всё ещё в очереди ЭТОГО
-       * узла (`qref`), и это ТА ЖЕ постановка (`qseq`).
+       * The waiting budget has expired. The event may be STALE — the item may
+       * already have been taken into service. Three checks: the item is alive,
+       * its entry is still in the queue of THIS node (`qref`), and it is THE SAME
+       * enqueueing (`qseq`).
        *
-       * Обычный путь закрыт картой `qref`: она чистится, как только заявка
-       * покинула очередь. `qseq` нужен для одного узкого случая — ПОВТОРНЫЙ вход
-       * в очередь ТОГО ЖЕ узла (петля доработок): там `qref` уже содержит НОВУЮ
-       * запись, и старый таймер увёл бы заявку раньше её настоящего срока.
-       * Б-7: замок — `abandon-requeue.test.ts` (детерминированный расклад A → R → A;
-       * мутация «снять проверку `qseq`» его роняет).
+       * The usual path is closed by the `qref` map: it is cleared as soon as the
+       * item leaves the queue. `qseq` is needed for one narrow case — a REPEATED
+       * entry into the queue of THE SAME node (a rework loop): there `qref`
+       * already holds the NEW entry, and the old timer would take the item away
+       * before its real deadline. Regression test: `abandon-requeue.test.ts`
+       * (a deterministic A → R → A scenario; the mutation "drop the `qseq`
+       * check" fails it).
        */
       const st = stations.get(ev.nodeId)!;
       const id = ev.entityId!;
@@ -6642,41 +6690,41 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       const edge = from.cfg.out.find((o) => o.to === ev.nodeId && o.retry)!;
       const id = ev.entityId!;
       const ent = entities.get(id);
-      if (!ent) continue; // сущность уже покинула систему
-      // Ф50-Б1 (поправка): пауза кончилась — списываем её с бюджета терпения
+      if (!ent) continue; // the entity has already left the system
+      // the pause is over — charge it against the patience budget
       if (hasPatience) endHold(id);
       const attempt = ent.attempts?.[`${from.cfg.id}>${edge.to}`] ?? 1;
       deliverRetry(from, edge, id, attempt);
     } else if (ev.kind === 'batch_timeout') {
-      // Фаза 8: таймаут ТОЙ партии, для которой заведён (уже ушедшая — эхо, пропускаем)
+      // timeout of THE batch it was scheduled for (one already departed is an echo, skip)
       const tr = transits.get(ev.nodeId)!;
       if (ev.qseq === tr.batchSeq) releaseBatch(tr, ev.time);
     } else if (ev.kind === 'batch_depart') {
-      // Фаза 8: рейс по расписанию — уходит то, что набралось (пусто — рейс пустой)
+      // scheduled departure — whatever has accumulated leaves (if empty, the trip is empty)
       const tr = transits.get(ev.nodeId)!;
       releaseBatch(tr, ev.time);
       const next = ev.time + tr.cfg.batch!.period!;
       if (next <= horizon) schedule({ time: next, kind: 'batch_depart', nodeId: tr.cfg.id });
     } else if (ev.kind === 'transit_done') {
-      // Ф53: доехали. Ни сервера, ни очереди освобождать не нужно — их там нет
+      // arrived. There is no server or queue to release — a transit node has neither
       finishTransit(transits.get(ev.nodeId)!, ev.entityId!, ev.time);
     } else {
       // service_end
       const st = stations.get(ev.nodeId)!;
       const id = ev.entityId!;
       if (st.fragile) {
-        // П2.6: работа замерла из-за поломки (или перепланирована после ремонта) — это событие устарело
+        // the work froze because of a failure (or was rescheduled after a repair) — this event is stale
         const f = fState.get(id);
         if (f === undefined || ev.qseq !== f.seq) continue;
         fState.delete(id);
       }
       if (st.preempt) {
         /**
-         * Ф50-Б7: событие могло УСТАРЕТЬ — заявку вытеснили, её обслуживание
-         * прервано и будет назначено заново. Отменять события куча не умеет,
-         * поэтому актуальность проверяется версией расписания. Пропустить эту
-         * проверку значило бы «дообслужить» прерванную заявку из воздуха и
-         * увести `busy` в минус.
+         * The event may be STALE — the item was preempted, its service was
+         * interrupted and will be scheduled anew. The heap cannot cancel events,
+         * so validity is checked by a schedule version. Skipping this check
+         * would "finish serving" an interrupted item out of thin air and drive
+         * `busy` negative.
          */
         const pent = entities.get(id);
         if (pent === undefined || ev.qseq !== pent.sseq) continue;
@@ -6686,11 +6734,12 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       }
       if (hasMultitask && st.pooled) {
         /**
-         * Ф50-Б4: событие могло УСТАРЕТЬ. Состав дел в руках человека меняется
-         * (взял новое, отдал готовое), и с ним меняется скорость каждого дела —
-         * значит прежний момент завершения больше не тот. Куча удалять события
-         * не умеет, поэтому актуальность проверяется версией расписания, как у
-         * таймера ухода в Б1: чужая версия — молча пропускаем.
+         * The event may be STALE. The set of tasks in a person's hands changes
+         * (took a new one, handed over a finished one), and with it the speed of
+         * every task — so the earlier completion moment is no longer valid. The
+         * heap cannot delete events, so validity is checked by a schedule
+         * version, as with the abandonment timer: a foreign version is silently
+         * skipped.
          */
         const holder = resOfEntity.get(id);
         if (holder === undefined || ev.qseq !== holder.psSeq) continue;
@@ -6698,26 +6747,27 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
         const a = holder.active.get(id);
         if (a === undefined) continue;
         /**
-         * Ф50-Б4 (ревью, BLOCKER): допуск ОТНОСИТЕЛЬНЫЙ. Остаток измеряется в
-         * единицах времени модели, а ошибка каждого списания — порядка ulp(t).
-         * С абсолютным порогом 1e-9 продукт падал исключением на той же физике,
-         * заданной в других единицах: замер ревью — та же сцена, все времена ×400
-         * (модель в секундах с окном «год»), остаток 1.53e-9, крэш вместо прогона.
+         * The tolerance is RELATIVE. The remainder is measured in model time
+         * units, and the error of each deduction is of the order of ulp(t). With
+         * an absolute threshold of 1e-9 the engine threw on the same physics
+         * expressed in other units: measured — the same scene with all times
+         * ×400 (a model in seconds with a one-year window), remainder 1.53e-9, a
+         * crash instead of a run.
          */
         const tol = 1e-9 * Math.max(1, Math.abs(now));
         if (a.remaining > tol) {
           /**
-           * ИНВАРИАНТ, а не «поправим и поедем дальше».
+           * An INVARIANT, not "patch it up and carry on".
            *
-           * Мутационный пруф показал, почему это важно: пока здесь стояло
-           * молчаливое перепланирование, ОНО МАСКИРОВАЛО отказ соседней защиты —
-           * снятие проверки версии не роняло ни одного замка, потому что
-           * «пришедшее не вовремя» событие тихо чинилось здесь. Две защиты,
-           * прикрывающие друг друга, вместе не проверяются ничем.
+           * A mutation check showed why this matters: while a silent
+           * rescheduling stood here, IT MASKED the failure of the neighbouring
+           * guard — removing the version check failed no test, because an
+           * event arriving at the wrong time was quietly repaired here. Two
+           * guards covering for each other are, together, verified by nothing.
            *
-           * Актуальная версия расписания означает, что состав дел не менялся с
-           * момента планирования, значит работа обязана быть ровно доделана.
-           * Если нет — сломана механика PS, и знать об этом надо громко.
+           * A current schedule version means the set of tasks has not changed
+           * since scheduling, so the work must be exactly finished. If it is
+           * not, the PS mechanics are broken, and that must be reported loudly.
            */
           throw new Error(
             `simulate: PS-инвариант нарушен на «${st.cfg.id}»: работа не доделана (остаток ${a.remaining}), `
@@ -6725,21 +6775,21 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
           );
         }
       }
-      st.busy--; // сервер закончил обслуживание
+      st.busy--; // the server finished service
       if (apptOn) apptMeasure(st, id, now, 'end');
       if (evLogOn) {
         if (evLog.length >= EVENT_LOG_MAX) throw new Error(`simulate: журнал событий модели больше ${EVENT_LOG_MAX} визитов — сократите окно или репликации`);
         const ce = entities.get(id)?.cls;
-        // ревью П1 (HIGH): ветвь расщепителя пишется под номером РОДИТЕЛЯ — иначе одна заявка в журнале
-        // распадалась на несколько (ветви + родитель), и проверка на прошлом давала ложное «не похоже»
+        // a fork branch is logged under the PARENT's id — otherwise one item would fall apart in the log
+        // into several (branches + parent), and the backtest would give a false "does not match"
         const grp = entities.get(id)?.group;
         const caseId = grp !== undefined ? (groups.get(grp)?.parent ?? id) : id;
         const by = st.pooled ? resOfEntity.get(id)?.cfg.id : undefined;
         evLog.push({ id: caseId, ...(ce !== undefined ? { cls: classOrder[ce]?.id } : {}), node: st.cfg.id, arrival: evArr.get(id) ?? now, start: evStart.get(id) ?? now, end: now, ...(by !== undefined ? { by } : {}) });
         evArr.delete(id); evStart.delete(id); evNode.delete(id);
       }
-      // Ф51-Б5: тот же декремент в разрезе класса. Запись `svcClsOf` живёт до
-      // `noteExit` — она же назовёт класс УХОДА (заявка могла застрять в блокировке)
+      // the same decrement broken down by class. The `svcClsOf` entry lives until
+      // `noteExit` — which also names the class at EXIT (the item may have been stuck blocked)
       if (clsSplit) st.svcNCls[clsAt(st, id)]!--;
       const ent = entities.get(id);
       if (ent) {
@@ -6748,7 +6798,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
           if (run.dlqOnMaxVisits !== undefined && dlqCounts.has(run.dlqOnMaxVisits)) {
             sendToDlq(run.dlqOnMaxVisits, id, st);
           } else {
-            // тот же оконный гейт, что у dlqCount; для ВЕТВИ (Ф27) это провал сборки
+            // the same window gate as for dlqCount; for a BRANCH this means a failed assembly
             dropEntity(id);
           }
           noteExit(st, id);
@@ -6756,19 +6806,19 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
           continue;
         }
       }
-      // П3б: исход прохода по исполнителю (агент пула): эскалация / переделка до прежнего маршрута шага
+      // per-pass outcome by performer (pool agent): escalation / rework take precedence over the step's regular route
       const agentR = poolOutcome && st.pooled ? resOfEntity.get(id) : undefined;
       const edge = agentR?.escRw !== undefined ? agentOutcome(agentR, st, ent) : routeFrom(st, ent);
       const nextId = edge.to;
       if (!edge.retry && ent?.attempts) {
-        // заявка ушла со станции обычным маршрутом — серия неудач по её retry-рёбрам
-        // прервана (ревью-1): иначе счётчик копился бы между заходами в петлю
+        // the item left the station by a regular route — the failure streak on its retry edges
+        // is broken: otherwise the counter would accumulate between entries into the loop
         for (const k of Object.keys(ent.attempts)) {
           if (k.startsWith(`${st.cfg.id}>`)) delete ent.attempts[k];
         }
       }
       if (edge.retry) {
-        // повтор не держит сервер: сущность уходит в backoff, апстрим освобождается
+        // a retry does not hold the server: the entity goes into backoff, the upstream is freed
         noteExit(st, id);
         attemptRetryEdge(st, edge, id);
         pump(st);
@@ -6781,33 +6831,33 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
         sendToDlq(nextId, id, st);
         pump(st);
       } else if (canAcceptNode(nextId)) {
-        // Ф27: приёмником может быть станция, fork (атомарно по всем ветвям) или барьер
+        // the receiver may be a station, a fork (atomically over all branches) or a barrier
         noteExit(st, id);
         deliverAccepted(nextId, id, now);
         pump(st);
       } else if (st.pooled && wouldAcceptAfterRelease(nextId, id, st)) {
-        // Ф50-Б3 (ревью, BLOCKER): цель не принимает ТОЛЬКО потому, что все люди
-        // заняты — включая того, кто держит эту самую заявку. Освобождаем его, и
-        // работа идёт дальше (её возьмёт он сам или тот, кто быстрее). Без этой
-        // ветки сеть «пул + нулевой буфер» вставала намертво с TH = 0.
+        // The target does not accept ONLY because all people are busy — including
+        // the one holding this very item. Release that person and the work moves
+        // on (it will be taken by the same person or by someone faster). Without
+        // this branch a "pool + zero buffer" network deadlocked with TH = 0.
         noteExit(st, id);
-        splitHeld = forks.has(nextId); // Б-233: отдал в fork — его бронь сбывается
+        splitHeld = forks.has(nextId); // handed over into a fork — its reservation comes true
         deliverAccepted(nextId, id, now);
         pump(st);
       } else if (st.needs !== undefined && wouldAcceptAfterAssetRelease(nextId, st)) {
-        // П2.5: цель ждёт ровно тот ресурс, что держит эта заявка, — отдаём его вместе с заявкой
+        // the target waits for exactly the asset this item holds — hand it over together with the item
         noteExit(st, id);
-        // П2.7: …но если у цели уже ждут, набор берёт старшая из них, а эта встаёт в очередь за ней
+        // …but if items are already waiting at the target, the oldest of them takes the set and this one queues behind it
         startHeadForHandoff(stations.get(nextId)!);
         deliverAccepted(nextId, id, now);
         pump(st);
       } else {
         /**
-         * Ф50-Б4 (ревью, BLOCKER): работа СДЕЛАНА, но её некому отдать. При
-         * многозадачности дело обязано покинуть `active` — иначе оно и дальше
-         * получает свою долю скорости (обкрадывая настоящие дела), и вечно
-         * оказывается «ближайшим к завершению», порождая ДУБЛИ заявок.
-         * Руки при этом остаются занятыми: человек стоит с готовым в руках.
+         * The work is DONE, but there is nobody to hand it to. Under
+         * multitasking the task must leave `active` — otherwise it keeps
+         * receiving its share of speed (stealing from real tasks) and is forever
+         * "the closest to completion", producing DUPLICATE items. The hands stay
+         * occupied meanwhile: the person stands holding the finished work.
          */
         if (hasMultitask && st.pooled) {
           const r = resOfEntity.get(id);
@@ -6819,60 +6869,62 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
             reschedulePs(r);
           }
         }
-        // Ф50-Б1 (поправка): с этой секунды заявка ЖДЁТ не по своей воле — бюджет пошёл
+        // from this moment the item WAITS involuntarily — the patience budget is running
         if (hasPatience) beginHold(id);
         if (poolWakeIds.has(nextId)) {
-          st.blocked.push({ id, next: nextId, since: now, at: now }); // сервер блокируется
+          st.blocked.push({ id, next: nextId, since: now, at: now }); // the server becomes blocked
           poolWaitN++;
         } else {
-          st.blocked.push({ id, next: nextId, at: now }); // сервер блокируется
+          st.blocked.push({ id, next: nextId, at: now }); // the server becomes blocked
         }
         activeSt.add(st);
-        // Б-185: эта блокировка могла замкнуть круг «держащий ↔ кабинет цели» — разорвать (без круга — ничего)
+        // this blocking may have closed a cycle "holder ↔ the target's asset" — break it (no cycle — nothing happens)
         if (cycleBreakOn) breakHeldCycles();
-        // сервер не освободился — pump(st) не нужен
+        // the server was not freed — pump(st) is not needed
       }
     }
   }
 
   advanceIntegrals(horizon);
   /**
-   * Ф53: догнать интегралы дороги до конца окна. Единицы, застрявшие в пути на
-   * горизонте, события уже не дадут — без этой строки их время не попало бы в
-   * среднее, и λ·E[S] систематически не сходился бы (тот же класс ошибки, что
-   * Ф50-Б4 ниже, только для другой величины).
+   * Bring the transit integrals up to the end of the window. Units still in
+   * transit at the horizon will produce no more events — without this line their
+   * time would not enter the mean, and λ·E[S] would systematically fail to match
+   * (the same class of error as the multitasking catch-up below, only for
+   * another quantity).
    */
   now = horizon;
   for (const tr of transitList) accrueTransit(tr);
   /**
-   * Ф50-Б4: догнать учёт работы до конца окна. На горизонте у людей остаются
-   * НЕЗАВЕРШЁННЫЕ дела, и их последний кусок никто не спишет — события для него
-   * уже не будет. Без этого человеко-время станции недосчитывает хвост, и два
-   * маршрута к одной величине расходятся (замер: 7.2e-6 — мало, но это ошибка
-   * учёта, а не шум, и на коротком окне она вырастет).
+   * Bring work accounting up to the end of the window. At the horizon people
+   * still have UNFINISHED tasks, and nobody would deduct their last piece —
+   * there will be no event for it. Without this the station's person-time
+   * misses the tail, and two routes to the same quantity diverge (measured:
+   * 7.2e-6 — small, but it is an accounting error, not noise, and it grows on a
+   * short window).
    */
   if (hasMultitask) for (const r of pool) advancePs(r, horizon);
-  // хвост окна короче бакета — тоже точка ряда (со своим dt), иначе часть окна
-  // просто исчезала бы из телеметрии и суммы не сходились бы с агрегатами
+  // a window tail shorter than a bucket is also a series point (with its own dt); otherwise
+  // part of the window would simply vanish from telemetry and sums would not match the aggregates
   if (telemetryOn) closeBucket(horizon);
 
   const windowLen = horizon - warmup;
   const sortedLead = [...leadTimes].sort((a, b) => a - b);
 
   /**
-   * Ф50-Б3: у каких пулевых станций мощность принадлежит ИМ ОДНИМ. Только там
-   * «доля занятых приборов станции» существует как величина; как только человек
-   * работает ещё где-то, знаменатель принадлежит нескольким узлам сразу, и
-   * честный ответ — NaN с подписью, а не правдоподобное число.
+   * Which pooled stations own their capacity EXCLUSIVELY. Only there does "the
+   * share of the station's busy servers" exist as a quantity; as soon as a
+   * person also works elsewhere, the denominator belongs to several nodes at
+   * once, and the honest answer is NaN with a note, not a plausible number.
    */
   const poolExclusive = new Map<string, boolean>();
   if (poolOn) for (const st of pooledStations) poolExclusive.set(st.cfg.id, hasExclusiveCapacity(net, st.cfg.id));
 
   /**
-   * Ф50-Б3: знаменатель загрузки пулевой станции с ВЫДЕЛЕННЫМИ людьми.
-   * При сменах это отработанное сменное время её людей (урок Б2: делить на
-   * «сколько людей в штате» значит показывать ρ=0.4 там, где на деле 0.84).
-   * Без смен формула БУКВАЛЬНО прежняя, иначе поедут последние биты.
+   * Utilization denominator of a pooled station with DEDICATED people.
+   * With shifts it is the on-shift time worked by its people (dividing by
+   * "headcount" would show ρ=0.4 where it is actually 0.84).
+   * Without shifts the formula is LITERALLY the old one, otherwise the last bits would shift.
    */
   const poolDenom = (st: StationRT): number => {
     if (!hasResourceShifts) return st.servers * windowLen;
@@ -6882,18 +6934,19 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   };
 
   /**
-   * Ф51-Б1: выборка ожиданий станции.
+   * Sample of a station's waits.
    *
-   * ⚠ Резервуар наполняется ЗДЕСЬ, из готового массива, а не в `recordWait`.
-   * Причина физическая, а не ленивая: при вытеснении (Ф50-Б7) уже записанное
-   * ожидание ДОПИСЫВАЕТСЯ по индексу `ent.wIdx`, когда заявку вернули в очередь.
-   * Потоковый резервуар запомнил бы промежуточное значение и опубликовал
-   * ожидание короче настоящего — то самое «по выжившим», только по кускам.
-   * Алгоритм при этом честно потоковый (`Reservoir.offer`), меняется лишь
-   * момент, когда поток становится окончательным.
+   * ⚠ The reservoir is filled HERE, from the finished array, not in
+   * `recordWait`. The reason is physical, not laziness: under preemption an
+   * already recorded wait is EXTENDED via the index `ent.wIdx` when the item
+   * is returned to the queue. A streaming reservoir would remember the
+   * intermediate value and publish a wait shorter than the real one — the same
+   * "survivor" bias, only piecewise. The algorithm itself is still a genuine
+   * streaming one (`Reservoir.offer`); only the moment the stream becomes
+   * final changes.
    *
-   * ⚠ ГСЧ — СВОЙ, субсид `'reservoir'`. Общий поток сдвинул бы обслуживание и
-   * маршрутизацию, и включение НАБЛЮДЕНИЯ поменяло бы ФИЗИКУ.
+   * ⚠ The RNG is its OWN, sub-seed `'reservoir'`. The shared stream would shift
+   * service and routing, and turning OBSERVATION on would change the PHYSICS.
    */
   const reservoirCap = distCfg === undefined
     ? 0
@@ -6910,27 +6963,29 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     return {
       id: st.cfg.id,
       /**
-       * Ф50-Б2: при сменах знаменатель — ∫c(t)dt, а не «приборов сейчас × окно».
-       * Делить на текущее c значило бы получать ρ > 1 в ночную смену и ρ ≈ 0
-       * днём на одной и той же станции. Без расписания формула БУКВАЛЬНО прежняя
-       * (не «эквивалентная»): иначе поедут последние биты и отпечатки Ф21/Ф27.
+       * With shifts the denominator is ∫c(t)dt, not "servers now × window".
+       * Dividing by the current c would give ρ > 1 on the night shift and ρ ≈ 0
+       * during the day at one and the same station. Without a schedule the
+       * formula is LITERALLY the old one (not "equivalent"): otherwise the last
+       * bits and the determinism fingerprints would shift.
        *
-       * ⚠ ρ > 1 здесь ЗАКОННА и означает ПЕРЕРАБОТКУ: заявка, взятая до конца
-       * смены, доигрывается после неё, и отработанное серверо-время выходит за
-       * запланированное (замер: 1.05 на суточном расписании 0/3/1/0). Числитель —
-       * факт, знаменатель — план. Делить на max(план, факт) значило бы стереть
-       * с экрана настоящий операционный факт.
+       * ⚠ ρ > 1 is LEGITIMATE here and means OVERTIME: an item taken before the
+       * end of a shift is finished after it, and the server-time worked exceeds
+       * the planned one (measured: 1.05 on a daily schedule 0/3/1/0). The
+       * numerator is the fact, the denominator is the plan. Dividing by
+       * max(plan, fact) would erase a real operational fact from the screen.
        */
       /**
-       * Ф50-Б3: при пуле знаменатель существует ТОЛЬКО у станции с выделенными
-       * людьми — тогда формула БУКВАЛЬНО прежняя (`servers` = число её людей),
-       * и вырожденный случай «один человек на одну станцию» совпадает с
-       * сегодняшним `servers: 1` до бита. Разделяемый пул даёт NaN + подпись.
+       * With a pool the denominator exists ONLY for a station with dedicated
+       * people — then the formula is LITERALLY the old one (`servers` = the
+       * number of its people), and the degenerate case "one person for one
+       * station" matches a plain `servers: 1` to the bit. A shared pool gives
+       * NaN + a note.
        */
       /**
-       * Ф50-Б4 (находка живого замера): при многозадачности числитель — не
-       * `busyInt` (он считает ДЕЛА и на одном человеке с пятью делами давал
-       * ρ = 2.54), а человеко-время, реально отданное станции.
+       * Under multitasking the numerator is not `busyInt` (it counts TASKS and
+       * gave ρ = 2.54 for one person with five tasks) but the person-time
+       * actually given to the station.
        */
       rho: st.pooled
         ? (exclusive
@@ -6943,10 +6998,10 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       Wq: meanOf(st.waits),
       WqP50: quantileSorted(sortedW, 0.5),
       WqP95: quantileSorted(sortedW, 0.95),
-      // тот же знаменатель, что у ρ: доля серверо-времени обязана считаться от
-      // РЕАЛЬНО отработанного серверо-времени, иначе блокировка «растёт» ночью
-      // Ф50-Б4 (ревью): при многозадачности удержание тоже в человеко-времени —
-      // иначе один человек с четырьмя готовыми делами даёт долю больше единицы
+      // the same denominator as for ρ: a share of server-time must be taken of the
+      // server-time ACTUALLY worked, otherwise blocking "grows" at night;
+      // under multitasking holding is also in person-time — otherwise one
+      // person with four finished tasks gives a share above one
       blockedShare: st.pooled
         ? (exclusive
           ? (poolDenom(st) > 0 ? (hasMultitask ? st.holdInt : st.blockedInt) / poolDenom(st) : NaN)
@@ -6960,27 +7015,29 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       ...(canRefuseIn.has(st.cfg.id) ? { refusedIn: st.refusedIn } : {}),
       ...(canSendToDlq(st) ? { toDlq: st.toDlq } : {}),
       /**
-       * Ф51-Б1: хвост ожидания. Поля УСЛОВНЫЕ — тот же приём, что у `abandoned`.
-       * P99 и максимум считаются по ПОЛНОМУ массиву `st.waits`, а не по
-       * подвыборке `waitSample`, — поэтому они точны В СВОЁМ ЗНАМЕНАТЕЛЕ.
+       * The wait tail. The fields are CONDITIONAL — the same technique as for
+       * `abandoned`. P99 and the maximum are computed over the FULL `st.waits`
+       * array, not over the `waitSample` subsample — so they are exact WITHIN
+       * THEIR DENOMINATOR.
        *
-       * 🔴 ЗНАМЕНАТЕЛЬ = `served` (ДОЖДАВШИЕСЯ). `st.waits` пополняется только в
-       * `recordWait`, то есть при СТАРТЕ обслуживания; ушедшие по нетерпению
-       * сюда не попадают, и `WqMax` упирается в терпение. См. док к `WqP99`.
+       * 🔴 DENOMINATOR = `served` (THOSE WHO WAITED IT OUT). `st.waits` is
+       * appended only in `recordWait`, i.e. at the START of service; those who
+       * abandoned are not included, and `WqMax` is capped by patience. See the
+       * doc of `WqP99`.
        */
       ...(distCfg !== undefined
         ? {
           WqP99: quantileSorted(sortedW, 0.99),
-          // NaN, а не 0: «наблюдений не было» и «ждали ноль» — разные вещи
+          // NaN, not 0: "there were no observations" and "the wait was zero" are different things
           WqMax: sortedW.length > 0 ? sortedW[sortedW.length - 1]! : NaN,
           waitSample: waitSampleOf(st),
         }
         : {}),
-      // Ф50-Б7: поле УСЛОВНОЕ — иначе безусловный ноль сменил бы отпечатки Ф21/Ф27
+      // a CONDITIONAL field — an unconditional zero would change the determinism fingerprints
       ...(hasPreemption ? { preemptions: st.preemptions } : {}),
-      // П2.4: условное — у `resume` без переналадки поля нет (отпечатки прежние)
+      // conditional — `resume` without a setup penalty has no such field (fingerprints unchanged)
       ...(hasPreemptLoss ? { preemptLost: st.preemptLost } : {}),
-      // У3: поля условные — без флага отпечатки прежние
+      // conditional fields — without the flag the fingerprints are unchanged
       ...(waitCauseOn ? (() => {
         const tot = st.wcOff + st.wcBusy + st.wcBlocked + st.wcOther + st.wcAsset;
         const sh = (x: number): number => (tot > 0 ? x / tot : 0);
@@ -6995,18 +7052,18 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       ...(varCap(st)
         ? { serversMean: windowLen > 0 ? st.capacityInt / windowLen : NaN, serversMax: st.serversMax }
         : {}),
-      // Ф50-Б3: «сколько людей съедала эта станция» — величина, которая
-      // существует ВСЕГДА, в отличие от доли занятых приборов
+      // "how many people this station consumed" — a quantity that ALWAYS
+      // exists, unlike the share of busy servers
       /**
-       * Ревью-Б3 (MEDIUM): в «людей занято» ВХОДИТ удержание готовой работы.
-       * Док обещал аддитивность (Σ по станциям = занятость пула), а слагаемое
-       * `blockedInt` не учитывалось: замер ревьюера дал расхождение 0.3315 —
-       * ровно Σ blockedShare, — и объяснить его по выходу было нечем, потому что
-       * у разделяемого пула blockedShare сам равен NaN.
+       * "People occupied" INCLUDES holding finished work. The doc promised
+       * additivity (Σ over stations = pool occupancy), but the `blockedInt`
+       * term used to be left out: a measurement showed a discrepancy of 0.3315 —
+       * exactly Σ blockedShare — and nothing in the output could explain it,
+       * because for a shared pool blockedShare itself is NaN.
        */
       ...(st.pooled
         ? {
-          // при многозадачности и работа, и удержание считаются в ЧЕЛОВЕКО-времени
+          // under multitasking both work and holding are counted in PERSON-time
           poolLoad: windowLen > 0
             ? (hasMultitask
               ? (st.workInt + st.holdInt)
@@ -7023,18 +7080,19 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
               id: c.id,
               priority: c.priority,
               /**
-               * Ревью Б6 (MEDIUM): `meanOf([])` даёт 0, и класс без единой
-               * обслуженной заявки печатался как «Wq 0.00 · обслужено 0» —
-               * читается как «обслуживают мгновенно». Нет данных — это NaN,
-               * ровно как у соседнего p95.
+               * `meanOf([])` gives 0, and a class without a single served item
+               * used to be printed as "Wq 0.00 · served 0" — which reads as
+               * "served instantly". No data means NaN, exactly as for the
+               * neighbouring p95.
                */
               Wq: (st.waitsByClass[k]?.length ?? 0) > 0 ? meanOf(st.waitsByClass[k]!) : NaN,
               WqP95: quantileSorted(w, 0.95),
               served: st.servedByClass[k] ?? 0,
               /**
-               * Поле УСЛОВНОЕ (только при терпении) — инвариант фазы: безусловное
-               * поле в метриках роняет отпечатки Ф21/Ф27. Урок Б1 числом: там
-               * добавленный `abandoned: 0` сменил sha256 при целой физике.
+               * A CONDITIONAL field (only with patience) — an engine invariant:
+               * an unconditional field in the metrics breaks the determinism
+               * fingerprints. The lesson in numbers: an added `abandoned: 0`
+               * once changed the sha256 while the physics was intact.
                */
               ...(hasPatience ? { abandonedCls: st.abandonedByClass[k] ?? 0 } : {}),
             };
@@ -7043,11 +7101,11 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
         : {}),
       ...(st.pooled && exclusive && !(poolDenom(st) > 0) ? { rhoUndefined: 'no-shift-time' as const } : {}),
       /**
-       * Ф50-Б3: «в смене» у пулевой станции имеет смысл ТОЛЬКО когда люди
-       * выделены ей одной. Ревью (MEDIUM): при общих людях поле приписывало
-       * станции всю мощность пула — Σ serversMean по двум станциям давала 1.667
-       * при реальных 0.833, то есть знаменатель, объявленный несуществующим
-       * строкой выше, тут же публиковался как число.
+       * "On shift" for a pooled station makes sense ONLY when people are
+       * dedicated to it alone. With shared people the field used to attribute
+       * the whole pool capacity to the station — Σ serversMean over two
+       * stations gave 1.667 against the real 0.833, i.e. a denominator declared
+       * non-existent one line above was immediately published as a number.
        */
       ...(st.pooled && hasResourceShifts && exclusive
         ? {
@@ -7059,13 +7117,14 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   });
 
   /**
-   * Ф50-Б3: итог по людям. Знаменатель — всё окно: человек либо занят, либо
-   * доступен и ждёт работы (расписание исполнителя — блок Б3.2).
+   * Summary per person. The denominator is the whole window: a person is either
+   * busy or available and waiting for work (unless the performer has a shift
+   * schedule — see below).
    */
   const resourceMetrics: ResourceMetrics[] = pool.map((r) => ({
     id: r.cfg.id,
-    // знаменатель — СМЕННОЕ время; человек, не выходивший в смену ни разу,
-    // получает NaN, а не ноль: «не работал» и «не был занят» — разные вещи
+    // the denominator is ON-SHIFT time; a person who never came on shift gets
+    // NaN, not zero: "did not work" and "was not busy" are different things
     utilization: hasResourceShifts
       ? (r.availInt > 0 ? r.busyInt / r.availInt : NaN)
       : (windowLen > 0 ? r.busyInt / windowLen : NaN),
@@ -7076,8 +7135,8 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     switches: r.switches,
     ...(hasMultitask
       ? {
-        // знаменатель — ЗАНЯТОЕ время: «сколько дел тянет, когда работает».
-        // Делить на окно значило бы смешать многозадачность с простоем
+        // the denominator is BUSY time: "how many tasks they juggle while working".
+        // Dividing by the window would mix multitasking with idleness
         concurrentMean: r.busyInt > 0 ? r.activeInt / r.busyInt : NaN,
         multiShare: windowLen > 0 ? r.multiInt / windowLen : NaN,
         concurrentMax: r.activeMax,
@@ -7089,8 +7148,8 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   }));
 
   /**
-   * Ф27: метрики барьеров. Поля появляются в результате ТОЛЬКО если в сети есть fork/join,
-   * поэтому байт выгрузки для прежних сетей не меняется (тот же приём, что у `series`).
+   * Barrier metrics. The fields appear in the result ONLY if the network has a fork/join,
+   * so the export bytes for older networks do not change (the same technique as for `series`).
    */
   const joinMetrics: JoinMetrics[] = joinList.map((j) => {
     const sortedAsm = [...j.assemblies].sort((a, b) => a - b);
@@ -7120,15 +7179,15 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
   });
 
   /**
-   * Раунд 8 (решение владельца, LOW-2 ревью В5): время «вид × станция» задано, а заявки вида на
-   * станцию за окно не попали — громкое предупреждение, а не молчание (прогон не отказывает: время,
-   * заданное заранее, — не ошибка данных). Поле есть ТОЛЬКО при непустом списке — прочие результаты
-   * не меняются ни на бит.
+   * A per-class time at a station ("class × station") is configured, but no item of that class reached
+   * the station within the window — a loud warning rather than silence (the run is not rejected: a time
+   * configured in advance is not a data error). The field exists ONLY when the list is non-empty — other
+   * results do not change by a single bit.
    */
   const warnings: string[] = [];
   /**
-   * Б-186 (ревью 7a6d8d8): тупик не должен читаться как «поток упал в ноль» молча. На конце окна — застрявшие по
-   * кругу блокировки (`stuckBlocked`: ни одно будущее событие их не сдвинет). Одна проверка на прогон.
+   * A deadlock must not silently read as "the flow dropped to zero". At the end of the window — items stuck
+   * in a blocking cycle (`stuckBlocked`: no future event will move them). One check per run.
    */
   let deadlock: { at: number; steps: string[]; held: number } | undefined;
   {
@@ -7148,11 +7207,11 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       deadlock = { at, steps, held: d.size };
       warnings.push(`тупик в момент ${at.toFixed(2)}: шаги ${steps.map((x) => `«${x}»`).join(', ')} ждут друг друга — `
         + `${d.size} готовых заявок не могут перейти дальше до конца окна, поток через них встал`
-        // Б-240: держат готовое перед fork, который не расщепит никогда — причина названа
+        // they hold finished work in front of a fork that will never split — the reason is stated
         + [...never].map(([fid, why]) => `; fork «${fid}» не расщепит никогда: ${why}`).join(''));
     } else {
-      // Б-240: источник ведёт прямо в fork, который не расщепит никогда, — блокировок нет (источник отбрасывает),
-      // но поток через fork встал так же навсегда; шаги — ветви fork, держащих готовое нет
+      // a source leads directly into a fork that will never split — there are no blockings (the source drops items),
+      // but the flow through the fork has stopped forever all the same; the steps are the fork's branches, nobody holds finished work
       for (const [fid, at] of forkRefusedAt) {
         const f = forks.get(fid)!;
         const why = forkNeverSplits(f);
@@ -7171,7 +7230,7 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       for (const sid of Object.keys(c.serviceAt ?? {})) {
         const st = stationList.find((s) => s.cfg.id === sid);
         if (st !== undefined && (st.servedByClass[k] ?? 0) === 0) {
-          // Н30-7 (ревью M-3): текст — правда о замере; причин три, и замер их не различает
+          // the text states what was measured; there are three possible causes and the measurement cannot tell them apart
           warnings.push(`время вида «${c.id}» на станции «${sid}» задано, но за окно там не обслужено ни одной заявки этого вида — `
             + 'заявки вида туда не приходили (маршрут), ждали за более важными (приоритет) или приходили только в разогреве');
         }
@@ -7179,9 +7238,10 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     });
   }
   /**
-   * Б-176: визиты, открытые к концу окна (в очереди шага или в работе). Живая заявка с открытым визитом стоит на
-   * своей станции: уход из очереди без работы (терпение, срез) удаляет заявку, визит с работой закрывается журналом.
-   * Номер — как у журнала (ветвь расщепителя — номер родителя). Только учёт: ни одного обращения к ГСЧ.
+   * Visits still open at the end of the window (in a step's queue or in service). A live item with an open visit
+   * stands at its station: leaving the queue without service (patience, visit-limit cut-off) deletes the item, and a
+   * visit with service is closed by the event log. The id is the same as in the log (a fork branch uses the parent's
+   * id). Accounting only: not a single RNG call.
    */
   function openVisits(): NonNullable<RunResult['eventLogOpen']> {
     const out: NonNullable<RunResult['eventLogOpen']> = [];
@@ -7205,26 +7265,26 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     departures,
     leadTimes,
     ...(evLogOn ? { eventLog: evLog, eventLogOpen: openVisits() } : {}),
-    ...(evLogOn && hasPatience ? { eventLogLeft: evLeft } : {}), // U2-П4
-    // У9: поле условное — без меток отпечатки прежние
+    ...(evLogOn && hasPatience ? { eventLogLeft: evLeft } : {}),
+    // a conditional field — without tags the fingerprints are unchanged
     ...(tagNames.length > 0 ? {
       tagged: tagNames.map((tg) => {
         const xs = [...leadTag.get(tg)!].sort((a, b) => a - b);
         return { tag: tg, departed: xs.length, leadMean: xs.length > 0 ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN, leadP95: quantileSorted(xs, 0.95) };
       }),
     } : {}),
-    // У5: поле условное — без флага (или без классов) отпечатки прежние
+    // a conditional field — without the flag (or without classes) the fingerprints are unchanged
     ...(leadClsOn && classOrder.length > 0 ? {
       leadByClass: classOrder.map((c, k) => {
         const xs = [...(leadCls[k] ?? [])].sort((a, b) => a - b);
         return { id: c.id, n: xs.length, p50: quantileSorted(xs, 0.5), p95: quantileSorted(xs, 0.95), mean: xs.length > 0 ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN };
       }),
     } : {}),
-    ...(mixOn ? { departedMix: [...mixDep.values()] } : {}), // U3-П4: поле условное — без флага отпечатки прежние
-    // приход по записи: поле условное — без `appointment` отпечатки прежние
+    ...(mixOn ? { departedMix: [...mixDep.values()] } : {}), // a conditional field — without the flag the fingerprints are unchanged
+    // arrival by appointment: a conditional field — without `appointment` the fingerprints are unchanged
     ...(apptOn ? {
       appointment: [...apptGroups].sort((a, b) => a.ord - b.ord).map((g): AppointmentMetrics => {
-        // своё имя (не xs): якорь справочника для p95 по классам — ровно одно место в файле (engine-coverage)
+        // a distinct name (not xs): the engine-coverage check anchors the per-class p95 to exactly one place in this file
         const lags = [...g.xs].sort((a, b) => a - b);
         const n = lags.length;
         return {
@@ -7235,10 +7295,11 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
           min: n > 0 ? lags[0]! : NaN,
           max: n > 0 ? lags[n - 1]! : NaN,
           /*
-           * Строго: порог < 0 — «раньше плана сильнее порога» (x < t), порог ≥ 0 — «позже порога»
-           * (x > t). Опоздание — разность АБСОЛЮТНЫХ времён ((T + L) − T ≠ L в последнем бите),
-           * поэтому «ровно на пороге» понимается с допуском разрешения времени окна:
-           * 1e-9·max(1, horizon) — тот же приём, что у допуска PS-инварианта.
+           * Strict: a threshold < 0 means "earlier than planned by more than the threshold" (x < t), a
+           * threshold ≥ 0 means "later than the threshold" (x > t). Lateness is a difference of ABSOLUTE
+           * times ((T + L) − T ≠ L in the last bit), so "exactly on the threshold" is understood up to
+           * the time resolution of the window: 1e-9·max(1, horizon) — the same technique as the
+           * tolerance of the PS invariant.
            */
           shares: g.thresholds.map((t) => ({
             threshold: t,
@@ -7251,9 +7312,10 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
     leadP50: quantileSorted(sortedLead, 0.5),
     leadP95: quantileSorted(sortedLead, 0.95),
     /**
-     * Ф51-Б1. `arrivals` передаётся как ВТОРОЙ знаменатель доли за SLO: без него
-     * доля считалась бы только по дошедшим, а это метрика по выжившим — дефект,
-     * рецидивировавший в проекте четыре раза.
+     * `arrivals` is passed as the SECOND denominator of the share beyond SLO:
+     * without it the share would be computed only over the completed, which
+     * is a survivor metric — a defect that has recurred four times in this
+     * project.
      */
     ...(distCfg !== undefined ? { leadDist: leadDistribution(leadTimes, arrivals, distCfg) } : {}),
     Lsystem: totalInSystemInt / windowLen,
@@ -7288,23 +7350,24 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
           id: r.cfg.id,
           fired: r.fired,
           activeShare: windowLen > 0 ? r.activeInt / windowLen : NaN,
-          // В4: новые ключи — только у новых правил (старые сети: выход побитово прежний)
+          // new keys — only for new rules (older networks: output bit-for-bit unchanged)
           ...(r.cfg.delay !== undefined ? { cancelled: r.cancelled } : {}),
           ...(r.cfg.then.kind === 'staff' ? { addedTime: r.paidInt } : {}),
         })),
         hold: [...holdOf.values()].map((h) => ({
           source: h.src.id,
-          // знаменатель НАЗВАН: пришло = вошло + задержано (инвариант «метрика
-          // по выжившим запрещена»; выжившие здесь — успевшие войти)
+          // the denominator is NAMED: offered = admitted + held (invariant "no
+          // survivor metrics"; the survivors here are those who managed to enter)
           offered: (sourceOffered.get(h.src.id) ?? 0),
           held: h.held,
           heldTime: h.heldTime,
           heldMean: windowLen > 0 ? h.heldInt / windowLen : NaN,
           /**
-           * Ждут входа на конец окна. Без этой строки заявки, задержанные и НЕ
-           * вошедшие, исчезли бы из отчёта совсем: они не в очередях, не в
-           * потоке и не в потерях — и «верёвка держит WIP низким» читалось бы
-           * как успех, купленный невидимой очередью снаружи.
+           * Waiting for admission at the end of the window. Without this line
+           * items that were held and NOT admitted would vanish from the report
+           * completely: they are not in queues, not in the flow and not in the
+           * losses — and "the rope keeps WIP low" would read as a success
+           * bought with an invisible queue outside.
            */
           heldAtEnd: h.queue.length,
           ...(h.src.patience !== undefined ? { patienceIgnored: true as const } : {}),
@@ -7312,12 +7375,13 @@ export function simulate(net: NetworkCfg, run: RunCfg): RunResult {
       }
       : {}),
     /**
-     * Ф53: метрики узлов-задержки. Поле условное — у сетей без транзита его нет
-     * вовсе, и байт результата прежних сетей не меняется.
+     * Metrics of delay (transit) nodes. A conditional field — networks without
+     * transit do not have it at all, and the result bytes of older networks do
+     * not change.
      *
-     * Дисперсия берётся из ИНТЕГРАЛОВ по времени (E[N²] − E[N]²), а не из
-     * выборки по событиям: число в пути — величина, живущая во времени, и
-     * «среднее по моментам событий» ей не равно.
+     * The variance is taken from TIME INTEGRALS (E[N²] − E[N]²), not from a
+     * sample over events: the number in transit is a quantity that lives in
+     * time, and "the average over event moments" is not equal to it.
      */
     ...(transitList.length > 0
       ? {
