@@ -3,13 +3,13 @@ import type { NodeChange } from '@xyflow/react';
 import { filterNodeChanges } from './NetworkCanvas.js';
 
 /**
- * Регресс, найденный ревью общего холста: `GraphCanvas` до рефактора не передавал
- * `onNodesChange`, и React Flow игнорировал изменения. Общий холст стал их
- * применять — и Backspace начал СТИРАТЬ станцию с холста задачи вместе с
- * единственными степперами servers/buffer.
+ * A regression of the shared canvas: before the refactoring `GraphCanvas` did not pass
+ * `onNodesChange`, and React Flow ignored changes. The shared canvas started
+ * applying them — and Backspace began to ERASE a station from the task canvas together with
+ * the only servers/buffer steppers.
  *
- * Пруф из ревью (CDP, доверенные события): после рефактора ["SRC","BAR","OUT"] →
- * ["SRC","OUT"]; до рефактора состав не менялся.
+ * Proof (browser, trusted events): after the refactoring ["SRC","BAR","OUT"] →
+ * ["SRC","OUT"]; before the refactoring the composition did not change.
  */
 describe('Холст: структуру сети клавиатурой не изменить', () => {
   it('удаление узла с холста отбрасывается', () => {

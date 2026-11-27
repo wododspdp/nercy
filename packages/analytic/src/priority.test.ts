@@ -1,9 +1,9 @@
 /**
- * Ф50-Б6 — замки на эталоны приоритетов.
+ * Regression locks for the priority references.
  *
- * Анти-циркулярность здесь принципиальна: закон сохранения проверяется по
- * ОСТАТОЧНОЙ РАБОТЕ, а не подстановкой Кобхэма в самого себя. Иначе тест
- * доказывал бы лишь то, что формула равна себе.
+ * Anti-circularity is essential here: the conservation law is checked against
+ * RESIDUAL WORK, not by substituting Cobham into itself. Otherwise the test
+ * would only prove that the formula equals itself.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -13,7 +13,7 @@ import {
 } from './priority.js';
 import { mm1 } from './queues.js';
 
-/** Два класса: VIP (быстрый поток) и обычный. Суммарная загрузка 0.8. */
+/** Two classes: VIP (the fast flow) and regular. Total utilisation 0.8. */
 const TWO: PriorityClass[] = [
   { id: 'vip', lambda: 0.2, meanService: 1, priority: 1 },
   { id: 'обычный', lambda: 0.6, meanService: 1, priority: 2 },
@@ -23,7 +23,7 @@ describe('Ф50-Б6 Cobham: невытесняющий приоритет', () =>
   it('ОДИН класс ≡ Полячек–Хинчин (анти-циркулярность: второй маршрут к тому же числу)', () => {
     const one: PriorityClass[] = [{ id: 'все', lambda: 0.8, meanService: 1, priority: 1 }];
     const wq = cobhamWq(one).classes[0]!.Wq;
-    // при cv=1 (экспоненциальное) P–K вырождается в M/M/1: Wq = ρ/(μ−λ)
+    // at cv=1 (exponential) P–K reduces to M/M/1: Wq = ρ/(μ−λ)
     expect(wq).toBeCloseTo(mm1(0.8, 1).Wq, 12);
   });
 
@@ -34,13 +34,13 @@ describe('Ф50-Б6 Cobham: невытесняющий приоритет', () =>
     // σ_vip = 0.2 → Wq_vip = R/((1−0)(1−0.2)); R = (0.2+0.6)·2/2 = 0.8
     expect(r.residual).toBeCloseTo(0.8, 12);
     /*
-     * Числа пинятся ЯВНО, а не выражением из тех же множителей: 0.8/(1·0.8)=1.0
-     * и 0.8/(0.8·0.2)=5.0. Вычисленное выражение проходило бы вместе с
-     * мутацией, выбрасывающей множитель (1 − σ_{k−1}).
+     * The numbers are pinned EXPLICITLY, not as an expression of the same factors:
+     * 0.8/(1·0.8)=1.0 and 0.8/(0.8·0.2)=5.0. A computed expression would pass
+     * together with a mutation that drops the factor (1 − σ_{k−1}).
      */
     expect(vip.Wq).toBeCloseTo(1, 12);
     expect(ord.Wq).toBeCloseTo(5, 12);
-    // без приоритетов все ждали бы 4.0 (M/M/1 при ρ=0.8) — вот и перекладывание
+    // without priorities everyone would wait 4.0 (M/M/1 at ρ=0.8) — that is the redistribution
     expect(vip.Wq).toBeLessThan(4);
     expect(ord.Wq).toBeGreaterThan(4);
   });
@@ -65,7 +65,7 @@ describe('Ф50-Б6 Cobham: невытесняющий приоритет', () =>
     const low = r.classes.find((c) => c.id === 'остальные')!;
     expect(low.starved).toBe(true);
     expect(low.Wq).toBe(Number.POSITIVE_INFINITY);
-    // а важный класс при этом обслуживается — у него мощности хватает
+    // while the important class is served — it has enough capacity
     expect(r.classes[0]!.starved).toBe(false);
     expect(Number.isFinite(r.classes[0]!.Wq)).toBe(true);
   });
@@ -77,7 +77,7 @@ describe('Ф50-Б6 preemptive-resume: важный класс НЕ ВИДИТ н
     const withOthers = preemptiveResumeWq(TWO).classes.find((c) => c.id === 'vip')!;
     const solo = preemptiveResumeWq(alone).classes[0]!;
     expect(withOthers.Wq).toBeCloseTo(solo.Wq, 12);
-    // а у Cobham зависит: там начатую работу низшего класса приходится дождаться
+    // and under Cobham it does depend: work already started on a lower class must be waited out
     const cob = cobhamWq(TWO).classes.find((c) => c.id === 'vip')!;
     expect(cob.Wq).toBeGreaterThan(withOthers.Wq);
   });
@@ -87,15 +87,15 @@ describe('Ф50-Б6 preemptive-resume: важный класс НЕ ВИДИТ н
     const cob = cobhamWq(TWO);
     const preLow = pre.classes.find((c) => c.id === 'обычный')!;
     const cobLow = cob.classes.find((c) => c.id === 'обычный')!;
-    expect(preLow.Wq).toBeGreaterThan(cobLow.Wq);   // низшему хуже
+    expect(preLow.Wq).toBeGreaterThan(cobLow.Wq);   // worse for the lower class
   });
 });
 
 describe('Ф50-Б6 закон сохранения Клейнрока — «перекладывание, а не ускорение»', () => {
   /**
-   * ГЛАВНЫЙ замок фазы. Правая часть считается по остаточной работе и НЕ знает
-   * ничего о дисциплине; левая — по ожиданиям классов. Их совпадение и есть
-   * содержание урока.
+   * The MAIN lock. The right-hand side is computed from residual work and knows
+   * NOTHING about the discipline; the left-hand side — from the class waits.
+   * Their agreement is the whole point of the lesson.
    */
   it('Σ ρ_k·Wq_k равна ρR/(1−ρ) для ЛЮБОЙ перестановки приоритетов', () => {
     const perms: PriorityClass[][] = [
@@ -110,10 +110,10 @@ describe('Ф50-Б6 закон сохранения Клейнрока — «пе
       expect(check.applicable).toBe(true);
       expect(check.gap).toBeLessThan(1e-12);
       /*
-       * АНТИ-ЦИРКУЛЯРНОСТЬ: инвариант пинится ЧИСЛОМ, посчитанным на бумаге, а
-       * не сравнивается с самим собой. ρ=0.8, R=0.8 → ρR/(1−ρ) = 0.8·0.8/0.2 = 3.2.
-       * Без этой строки мутация «invariant := weighted» проходила побитово —
-       * проверка сравнивала величину с числом, вычисленным из неё же.
+       * ANTI-CIRCULARITY: the invariant is pinned by a NUMBER worked out on paper,
+       * not compared with itself. ρ=0.8, R=0.8 → ρR/(1−ρ) = 0.8·0.8/0.2 = 3.2.
+       * Without this line the mutation "invariant := weighted" passed bit for bit —
+       * the check compared a value with a number computed from that same value.
        */
       expect(check.invariant).toBeCloseTo(3.2, 12);
     }
@@ -129,7 +129,7 @@ describe('Ф50-Б6 закон сохранения Клейнрока — «пе
     const wq: Record<string, number> = {};
     for (const c of r.classes) wq[c.id] = c.Wq;
     expect(conservationCheck(three, wq).gap).toBeLessThan(1e-12);
-    // перестановка меняет ожидания КАЖДОГО класса, но не их взвешенную сумму
+    // a permutation changes the wait of EVERY class but not their weighted sum
     const flipped = three.map((c) => ({ ...c, priority: 4 - c.priority }));
     const r2 = cobhamWq(flipped);
     const wq2: Record<string, number> = {};
@@ -139,29 +139,29 @@ describe('Ф50-Б6 закон сохранения Клейнрока — «пе
   });
 
   /**
-   * АНТИ-ЦИРКУЛЯРНОСТЬ, вторая половина: на ВЕРНЫХ ожиданиях левая и правая
-   * части совпадают, поэтому пин «invariant = 3.2» сам по себе не отличает
-   * честный расчёт от подстановки `invariant := weighted`. Отличает ЛОЖНЫЙ
-   * вход: подставляем заведомо неверные ожидания и требуем БОЛЬШУЮ невязку.
+   * ANTI-CIRCULARITY, second half: on CORRECT waits the left and right sides
+   * agree, so the pin "invariant = 3.2" alone does not tell an honest computation
+   * from the substitution `invariant := weighted`. A FALSE input does: feed in
+   * knowingly wrong waits and require a LARGE gap.
    */
   it('на неверных ожиданиях невязка ВЕЛИКА — иначе проверка ничего не проверяет', () => {
     const zero = conservationCheck(TWO, { vip: 0, обычный: 0 });
     expect(zero.applicable).toBe(true);
     expect(zero.weighted).toBe(0);
     expect(zero.invariant).toBeCloseTo(3.2, 12);
-    expect(zero.gap).toBeCloseTo(1, 12);          // 100% мимо
+    expect(zero.gap).toBeCloseTo(1, 12);          // 100% off
 
     const doubled = conservationCheck(TWO, { vip: 2, обычный: 10 });
-    expect(doubled.gap).toBeGreaterThan(0.9);     // вдвое завышенные — вдвое мимо
+    expect(doubled.gap).toBeGreaterThan(0.9);     // doubled waits — off by a factor of two
   });
 
   /**
-   * 🔴 Ревью Б6 (HIGH): прежний замок назывался «preemptive-resume ТОЖЕ
-   * сохраняет работу» и ПРОХОДИЛ — но только потому, что его сцена вырождена:
-   * у обоих классов одинаковые τ и cv, и тождество выполняется случайно.
+   * An earlier lock claimed "preemptive-resume ALSO conserves work" and PASSED —
+   * but only because its scene was degenerate: both classes had the same τ and
+   * cv, so the identity held by accident.
    *
-   * На честной сцене закон в этой форме для вытеснения НЕ держится: остаточная
-   * работа прерванной заявки меньше полной. Замер: невязка 3.77%.
+   * On an honest scene the law in this form does NOT hold under preemption: the
+   * residual work of an interrupted job is less than the full one. Measured gap: 3.77%.
    */
   it('preemptive-resume закон в этой форме НЕ сохраняет — и это названо', () => {
     const uneven: PriorityClass[] = [
@@ -172,15 +172,15 @@ describe('Ф50-Б6 закон сохранения Клейнрока — «пе
     const wqPre: Record<string, number> = {};
     for (const c of pre.classes) wqPre[c.id] = c.Wq;
     const gapPre = conservationCheck(uneven, wqPre).gap;
-    expect(gapPre).toBeGreaterThan(0.02);        // расходится ощутимо
+    expect(gapPre).toBeGreaterThan(0.02);        // diverges noticeably
 
-    // а НЕВЫТЕСНЯЮЩИЙ Cobham на той же сцене сходится тождественно
+    // while NON-PREEMPTIVE Cobham on the same scene agrees identically
     const cob = cobhamWq(uneven);
     const wqCob: Record<string, number> = {};
     for (const c of cob.classes) wqCob[c.id] = c.Wq;
     expect(conservationCheck(uneven, wqCob).gap).toBeLessThan(1e-12);
 
-    // и текст, который видит человек, называет границу верно
+    // and the text shown to the user names the boundary correctly
     expect(conservationCheck(uneven, wqCob).reason).toMatch(/НЕВЫТЕСНЯЮЩИХ/);
     expect(conservationCheck(uneven, wqCob).reason).toMatch(/при вытеснении/i);
   });
@@ -212,15 +212,14 @@ describe('Ф50-Б6 негодный вход падает, а не считае�
 });
 
 /**
- * 🔴 Ф50-Б6 (MEDIUM второго ревью): «формула есть, физики нет» — ВЕЛИЧИНА, а не проза.
+ * "A formula exists, the physics does not" is a VALUE, not prose.
  *
- * `preemptiveResumeWq` не подключён ни к движку, ни к интерфейсу. Ревьюер назвал
- * риск точно: непроверяемый практикой код гниёт молча — именно в нём жила ложная
- * теорема о законе сохранения, прожившая до второго ревью.
+ * Code that is not checked against practice rots silently — the false theorem
+ * about the conservation law lived exactly in `preemptiveResumeWq` while it was
+ * wired to neither the engine nor the UI.
  *
- * Пока вытеснения в движке нет (это долг ШАГ 2 и отдельная СТОП-точка), граница
- * держится флагом `verifiedAgainstEngine`: показывать человеку непроверенное
- * число можно только СОЗНАТЕЛЬНО, сняв этот замок.
+ * The boundary is held by the `verifiedAgainstEngine` flag: an unverified
+ * number may be shown to a user only DELIBERATELY, by removing this lock.
  */
 describe('Ф50-Б6 граница «есть формула ≠ есть физика»', () => {
   const scene: PriorityClass[] = [
@@ -234,10 +233,10 @@ describe('Ф50-Б6 граница «есть формула ≠ есть физ�
     expect(cob.discipline).toBe('non-preemptive');
 
     /*
-     * ✅ Флаг СНЯТ по факту: вытеснение реализовано в движке
-     * (`StationCfg.preemption = 'resume'`), и формула сверена с замером —
-     * максимальное расхождение 0.9% на 5 сидах. Пока физики не было, здесь
-     * стоял `false`, и это было правдой.
+     * The flag is now true for a fact: preemption is implemented in the engine
+     * (`StationCfg.preemption = 'resume'`) and the formula was checked against a
+     * measurement — maximum discrepancy 0.9% over 5 seeds. While the physics was
+     * missing, this was `false`, and that was the truth.
      */
     const pre = preemptiveResumeWq(scene);
     expect(pre.verifiedAgainstEngine).toBe(true);
@@ -245,17 +244,17 @@ describe('Ф50-Б6 граница «есть формула ≠ есть физ�
   });
 
   /**
-   * Замок НЕ декоративен: он привязан к ЧИСЛУ. Невязка закона при вытеснении
-   * обязана остаться ЗАМЕТНОЙ — это свойство дисциплины, а не ошибка. Замер
-   * движка подтвердил предсказание: 3.70% при ожидавшихся ~3.8%, тогда как
-   * невытесняющая дисциплина на ТОЙ ЖЕ сцене даёт 0.11%.
+   * The lock is NOT decorative: it is tied to a NUMBER. The gap of the law under
+   * preemption must stay NOTICEABLE — it is a property of the discipline, not an
+   * error. The engine measurement confirmed the prediction: 3.70% against the
+   * expected ~3.8%, while the non-preemptive discipline on the SAME scene gives 0.11%.
    */
   it('вытеснение закон в этой форме НЕ сохраняет — и после появления физики тоже', () => {
     const pre = preemptiveResumeWq(scene);
     const wq: Record<string, number> = {};
     for (const c of pre.classes) wq[c.id] = c.Wq;
     const gap = conservationCheck(scene, wq).gap;
-    expect(gap).toBeGreaterThan(0.02);           // ≈3.8% — свойство дисциплины
+    expect(gap).toBeGreaterThan(0.02);           // ≈3.8% — a property of the discipline
 
     const cob = cobhamWq(scene);
     const wqCob: Record<string, number> = {};
@@ -263,7 +262,7 @@ describe('Ф50-Б6 граница «есть формула ≠ есть физ�
     expect(cob.verifiedAgainstEngine).toBe(true);
     expect(conservationCheck(scene, wqCob).gap).toBeLessThan(1e-12);
 
-    // и высший класс при вытеснении ждёт МЕНЬШЕ — дисциплины действительно разные
+    // and the top class waits LESS under preemption — the disciplines really differ
     const topPre = pre.classes.find((c) => c.id === 'a')!.Wq;
     const topCob = cob.classes.find((c) => c.id === 'a')!.Wq;
     expect(topPre).toBeLessThan(topCob);
@@ -271,12 +270,13 @@ describe('Ф50-Б6 граница «есть формула ≠ есть физ�
 });
 
 /**
- * 🔴 Ф50-Б6 (LOW второго ревью): ГОЛОДАНИЕ — НЕ ОБРЫВ РОВНО НА σ=1.
+ * STARVATION IS NOT A CLIFF EXACTLY AT σ=1.
  *
- * При σ=0.97 печаталось «254.6» — число без предупреждения, хотя множитель
- * 1/((1−σ_пред)(1−σ)) там уже 33, и пара процентных пунктов загрузки меняет
- * ответ в полтора раза. Замок держит и ФЛАГ, и саму чувствительность числом:
- * иначе порог можно подвинуть куда угодно, и замок ничего не заметит.
+ * At σ=0.97 the output used to be "254.6" — a number with no warning, although
+ * the factor 1/((1−σ_prev)(1−σ)) is already 33 there and a couple of percentage
+ * points of load change the answer by a factor of 1.5. The lock holds both the
+ * FLAG and the sensitivity itself as a number: otherwise the threshold could be
+ * moved anywhere and the lock would not notice.
  */
 describe('Ф50-Б6 «почти голодает»: число без оговорки запрещено', () => {
   const at = (sigmaLow: number): PriorityResult => cobhamWq([
@@ -285,9 +285,9 @@ describe('Ф50-Б6 «почти голодает»: число без огово
   ]);
 
   /**
-   * 🔴 ТРЕТЬЕ РЕВЬЮ: флаг ловил σ, а обоснование было написано про множитель.
-   * Контрпримеры ревьюера теперь замок: оба обязаны быть помечены, потому что
-   * оба неустойчивы к двум пунктам загрузки.
+   * The flag used to test σ while its rationale was written about the factor.
+   * These counterexamples are now a lock: both must be flagged, because both are
+   * unstable to two points of load.
    */
   it('контрпримеры ревью: Wq=286 при σ=0.945 обязан быть помечен, как и Wq=19 при σ=0.950', () => {
     const мелкийНизший = cobhamWq([
@@ -295,30 +295,30 @@ describe('Ф50-Б6 «почти голодает»: число без огово
       { id: 'низ', lambda: 0.005, meanService: 1, priority: 2 },
     ]).classes.find((c) => c.id === 'низ')!;
     expect(мелкийНизший.starved).toBe(false);
-    expect(мелкийНизший.Wq).toBeGreaterThan(200);          // замер: 286.4
+    expect(мелкийНизший.Wq).toBeGreaterThan(200);          // measured: 286.4
     expect(мелкийНизший.nearStarved, 'печаталось молча').toBe(true);
 
     const крупныйНизший = cobhamWq([
       { id: 'верх', lambda: 0.0001, meanService: 1, priority: 1 },
       { id: 'низ', lambda: 0.95, meanService: 1, priority: 2 },
     ]).classes.find((c) => c.id === 'низ')!;
-    expect(крупныйНизший.Wq).toBeLessThan(30);             // замер: 19.0
+    expect(крупныйНизший.Wq).toBeLessThan(30);             // measured: 19.0
     expect(крупныйНизший.nearStarved).toBe(true);
 
-    // и критерий — ровно тот, что в докстринге: +2 п.п. меняют ответ в ≥1.5 раза
+    // and the criterion is exactly the documented one: +2 p.p. change the answer by ≥1.5×
     expect(loadSensitivity(0.94, 0.945)).toBeGreaterThan(SENSITIVITY_FACTOR);
     expect(loadSensitivity(0.2, 0.5)).toBeLessThan(SENSITIVITY_FACTOR);
     expect(loadSensitivity(0.5, 1.2)).toBe(Number.POSITIVE_INFINITY);
   });
 
   /**
-   * 🔴 ЧЕТВЁРТОЕ РЕВЬЮ (BLOCKER): зона `σ < 1 ≤ σ + шаг` не покрывалась НИЧЕМ.
+   * The zone `σ < 1 ≤ σ + step` must be covered.
    *
-   * Мутация «оставить в гарде только `p2 >= 1`» выживала, и при σ=0.99
-   * чувствительность считалась по формуле с ОТРИЦАТЕЛЬНЫМ знаменателем:
-   * `(1−0.90)(1−0.99) / ((1−0.92)(1−1.01))` = **−1.25**, то есть `-1.25 >= 1.5`
-   * ложно → у класса с **Wq = 990** плашка снова пропадала. Ровно тот дефект,
-   * ради которого флаг и переписывали, только на числе втрое большем.
+   * The mutation "keep only `p2 >= 1` in the guard" used to survive, and at σ=0.99
+   * the sensitivity was computed with a NEGATIVE denominator:
+   * `(1−0.90)(1−0.99) / ((1−0.92)(1−1.01))` = **−1.25**, so `-1.25 >= 1.5` is
+   * false → a class with **Wq = 990** lost its warning badge again. The very
+   * defect the flag was rewritten for, only on a number three times larger.
    */
   it('σ+шаг переваливает за единицу ⇒ чувствительность БЕСКОНЕЧНА, а не отрицательна', () => {
     expect(loadSensitivity(0.90, 0.99)).toBe(Number.POSITIVE_INFINITY);
@@ -329,17 +329,17 @@ describe('Ф50-Б6 «почти голодает»: число без огово
     expect(низ.starved).toBe(false);
     expect(низ.Wq).toBeCloseTo(990, 0);
     expect(низ.nearStarved, 'Wq=990 не может печататься молча').toBe(true);
-    // знак важен: величина обязана быть ≥ 1, отрицательная означала бы сломанный гард
+    // the sign matters: the value must be ≥ 1, a negative one would mean a broken guard
     expect(loadSensitivity(0.90, 0.99)).toBeGreaterThan(0);
   });
 
   /**
-   * 🔴 ЧЕТВЁРТОЕ РЕВЬЮ (MEDIUM): сами КОНСТАНТЫ не были замерены на границе —
-   * `FACTOR 1.5 → 1.6` и `STEP 0.02 → 0.03` выживали. Полоса (1.5, 1.6) не
-   * покрывалась ни одной сценой.
+   * The CONSTANTS themselves must be pinned at the boundary — `FACTOR 1.5 → 1.6`
+   * and `STEP 0.02 → 0.03` used to survive as mutations, because no scene fell
+   * into the band (1.5, 1.6).
    */
   it('константы чувствительности заперты СЦЕНОЙ В ПОЛОСЕ, а не «где-то рядом»', () => {
-    // λ подобрана так, что чувствительность попадает МЕЖДУ 1.5 и 1.6
+    // λ is chosen so that the sensitivity lands BETWEEN 1.5 and 1.6
     const один = cobhamWq([{ id: 'все', lambda: 0.9414, meanService: 1, priority: 1 }]).classes[0]!;
     const s = loadSensitivity(0, 0.9414);
     expect(s).toBeGreaterThan(1.5);
@@ -347,20 +347,20 @@ describe('Ф50-Б6 «почти голодает»: число без огово
     expect(один.nearStarved, 'порог 1.6 отменил бы пометку здесь').toBe(true);
     expect(один.Wq).toBeCloseTo(16.06, 1);
 
-    // а шаг заперт сценой, где +0.02 ещё не критично, а +0.03 уже было бы
+    // and the step is pinned by a scene where +0.02 is not yet critical but +0.03 would be
     const мягко = loadSensitivity(0, 0.60);
     expect(мягко).toBeLessThan(SENSITIVITY_FACTOR);
     expect(cobhamWq([{ id: 'все', lambda: 0.6, meanService: 1, priority: 1 }]).classes[0]!.nearStarved).toBe(false);
   });
 
   /**
-   * 🔴 ЧЕТВЁРТОЕ РЕВЬЮ (MEDIUM): НИЧЬЯ приоритетов не заперта. Мутация
-   * `a.i - b.i` → `b.i - a.i` меняла ВСЕ числа и не роняла ничего.
+   * A TIE of priorities must be pinned. The mutation `a.i - b.i` → `b.i - a.i`
+   * used to change ALL the numbers and break nothing.
    */
   /**
-   * В5 (решение владельца, 30.09): равный приоритет — ОДНА общая очередь по приходу (так работает
-   * движок). Прежний замок «ничья — порядком объявления» заменён: уровень из равных — один
-   * агрегированный класс, Wq у его членов общее, порядок объявления решает только порядок вывода.
+   * Equal priority means ONE shared queue in arrival order (this is how the engine
+   * works). A level of equal-priority classes is one aggregated class: its members
+   * share the same Wq, and declaration order decides only the output order.
    */
   it('ничья приоритетов — общий уровень: Wq одно на уровень, порядок объявления чисел не меняет', () => {
     const tie: PriorityClass[] = [
@@ -369,18 +369,18 @@ describe('Ф50-Б6 «почти голодает»: число без огово
     ];
     const r = cobhamWq(tie);
     expect(r.classes.map((c) => c.id)).toEqual(['первый', 'второй']);
-    // R = (0.1+0.5)·2/2 = 0.6; уровень: σ_prev = 0, σ = 0.6 → Wq = 0.6 / 0.4 = 1.5 у обоих
+    // R = (0.1+0.5)·2/2 = 0.6; level: σ_prev = 0, σ = 0.6 → Wq = 0.6 / 0.4 = 1.5 for both
     expect(r.classes[0]!.Wq).toBeCloseTo(0.6 / (1 * 0.4), 9);
     expect(r.classes[1]!.Wq).toBeCloseTo(0.6 / (1 * 0.4), 9);
     const flipped = cobhamWq([tie[1]!, tie[0]!]);
     expect(flipped.classes.map((c) => c.Wq)).toEqual(r.classes.map((c) => c.Wq));
-    // уровень под важным классом: σ_prev = ρ важного
+    // a level below the important class: σ_prev = ρ of the important class
     const mixed = cobhamWq([{ id: 'важный', lambda: 0.2, meanService: 1, priority: 0 }, ...tie]);
-    // R = (0.2+0.1+0.5)·2/2 = 0.8; важный: 0.8/(1·0.8) = 1; уровень: 0.8/(0.8·0.2) = 5
+    // R = (0.2+0.1+0.5)·2/2 = 0.8; important: 0.8/(1·0.8) = 1; level: 0.8/(0.8·0.2) = 5
     expect(mixed.classes.map((c) => c.Wq)).toEqual([expect.closeTo(1, 9), expect.closeTo(5, 9), expect.closeTo(5, 9)]);
-    // с вытеснением: у членов уровня Wq по своему E[S], σ и R_k — по уровню
+    // with preemption: level members get Wq by their own E[S]; σ and R_k are per level
     const pr = preemptiveResumeWq([{ id: 'важный', lambda: 0.2, meanService: 1, priority: 0 }, ...tie]);
-    // уровень: W = 1/(1−0.2) + 0.8/(0.8·0.2) = 1.25 + 5 = 6.25 → Wq = 5.25
+    // level: W = 1/(1−0.2) + 0.8/(0.8·0.2) = 1.25 + 5 = 6.25 → Wq = 5.25
     expect(pr.classes[1]!.Wq).toBeCloseTo(5.25, 9);
     expect(pr.classes[2]!.Wq).toBeCloseTo(5.25, 9);
   });
@@ -405,7 +405,7 @@ describe('Ф50-Б6 «почти голодает»: число без огово
       { id: 'низ', lambda: 0.5, meanService: 1, priority: 2 },
     ]).classes.find((c) => c.id === 'низ')!;
     expect(голод.starved).toBe(true);
-    // помеченным «почти» голодающий уже не считается: у него другой вердикт
+    // a starving class is no longer flagged as "nearly": it has a different verdict
     expect(голод.nearStarved).toBe(false);
   });
 
@@ -414,9 +414,9 @@ describe('Ф50-Б6 «почти голодает»: число без огово
       { id: 'верх', lambda: 0.5, meanService: 1, priority: 1 },
       { id: 'низ', lambda: sigma - 0.5, meanService: 1, priority: 2 },
     ]).classes.find((c) => c.id === 'низ')!.Wq;
-    // 0.95 → 0.97: множитель 1/(1−σ) идёт с 20 на 33
+    // 0.95 → 0.97: the factor 1/(1−σ) goes from 20 to 33
     expect(wqAt(0.97) / wqAt(0.95)).toBeGreaterThan(1.5);
-    // а в спокойной зоне тот же шаг почти ничего не меняет — вот и разница
+    // while in the calm zone the same step changes almost nothing — that is the difference
     expect(wqAt(0.62) / wqAt(0.60)).toBeLessThan(1.15);
   });
 });

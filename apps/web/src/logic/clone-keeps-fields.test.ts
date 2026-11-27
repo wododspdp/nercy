@@ -1,6 +1,6 @@
 /**
- * Честность 07.11 (замер): правка схемы («＋ шаг», «＋ ветка», удаление, сборка) молча стирала метки чисел,
- * цены и единицу времени, рычаги, цели подгонки и оптимизатора — `cloneNet` их не копировал.
+ * Editing the diagram ("＋ step", "＋ branch", deletion, assembly) used to silently erase number marks,
+ * prices and the time unit, levers, fitting and optimizer targets — `cloneNet` did not copy them.
  */
 import { describe, it, expect } from 'vitest';
 import { addStation, addBranch, removeStation, makeParallel, defaultSandboxNet, type SandboxNet } from './sandbox.js';
@@ -26,7 +26,7 @@ describe('правка схемы не теряет поля сети', () => {
     ['＋ шаг', (n) => addStation(n, first)],
     ['＋ шаг в начало', (n) => addStation(n, null)],
     ['＋ ветка', (n) => addBranch(n, first)],
-    // удаляем ДРУГОЙ шаг: метки удалённого шага уходят намеренно (ревью cba0ad1)
+    // delete ANOTHER step: the marks of the deleted step go away on purpose
     ['удалить шаг', (n) => { const two = addStation(n, first); return removeStation(two, two.stations.find((s) => s.id !== first)!.id); }],
     ['сборка', (n) => makeParallel(n, first, 2)],
   ];
@@ -34,7 +34,7 @@ describe('правка схемы не теряет поля сети', () => {
     it(name, () => {
       const out = op(net);
       expect(out).not.toBe(net);
-      // сборка добавляет метки копии — исходные обязаны остаться как были
+      // assembly adds the copy's marks — the original ones must stay as they were
       for (const k of KEPT) expect(out[k], `${name}: ${k}`).toMatchObject(net[k] as object);
     });
   }

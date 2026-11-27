@@ -1,9 +1,9 @@
 /**
- * Выдвижная панель Проектировщика: «Знания», «Импорт».
+ * The designer's pull-out panel (knowledge, import).
  *
- * Накрывает холст справа и закрывается кнопкой или Esc. Содержимое
- * монтируется только открытым — тяжёлые панели (импорт лога, справочник на
- * 540 карточек) не считаются, пока их не просили.
+ * It covers the canvas on the right and closes by a button or Esc. The content
+ * is mounted only when open — heavy panels (log import, a reference of 540
+ * cards) are not computed until asked for.
  */
 import { useEffect, useRef, type ReactNode } from 'react';
 
@@ -12,13 +12,13 @@ export function Drawer({ open, title, onClose, children, side = 'right' }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
-  /** блок 2: длинное (узлы, версии, показатели) — нижняя панель, правая колонка не растягивается */
+  /** long content (nodes, versions, indicators) — the bottom panel, the right column does not stretch */
   side?: 'right' | 'bottom';
 }): JSX.Element | null {
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
-    // блок 2 (ревью M2): фокус — в панель при открытии и обратно туда, откуда открыли, при закрытии
+    // focus goes into the panel on opening and back to where it was opened from on closing
     const back = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
     closeRef.current?.focus();
     const onKey = (ev: KeyboardEvent): void => { if (ev.key === 'Escape') onClose(); };

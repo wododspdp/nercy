@@ -3,18 +3,18 @@ import { fetchGenerate } from './llm-client.js';
 import { CURATED } from '@ops/tasks';
 
 /**
- * РЕГРЕССИЯ (найдено 2026-07-27 живым прогоном в браузере):
- * proxy честно считает frontier/solutionExists СОЛВЕРОМ и кладёт их в задачу.
- * Клиентская ревалидация вызывала validateTask(raw) целиком — барьер инварианта
- * «автор/LLM не считает» видел заполненный frontier и РЕЗАЛ ответ собственного
- * сервера. Итог: fetchGenerate всегда возвращал null, UI писал «⚠ LLM недоступен»,
- * генерация задач была мертва на 100%.
- * Бенчмарк генератора (apps/proxy/src/bench.ts) этого не ловил — он бьёт в proxy
- * напрямую, минуя клиентский стык.
+ * REGRESSION (found by a live run in the browser):
+ * the proxy honestly computes frontier/solutionExists with the SOLVER and puts them into the task.
+ * Client-side revalidation called validateTask(raw) as a whole — the barrier of the invariant
+ * "the author/LLM does not compute" saw a filled frontier and CUT the response of our own
+ * server. The result: fetchGenerate always returned null, the UI said "⚠ LLM unavailable",
+ * and task generation was 100% dead.
+ * The generator benchmark (apps/proxy/src/bench.ts) did not catch this — it hits the proxy
+ * directly, bypassing the client interface.
  */
 
 const base = CURATED.find((t) => t.tier === 1)!;
-/** то, что реально отдаёт proxy: авторская часть + посчитанные движком поля */
+/** what the proxy really returns: the author's part + fields computed by the engine */
 const asProxyReturns = () => ({
   ...base,
   id: 'gen-test-1',
@@ -49,7 +49,7 @@ describe('fetchGenerate — стык proxy → клиентская ревали
   });
 
   it('БАРЬЕР ДЕРЖИТСЯ: битая авторская часть отбраковывается даже с валидным frontier', async () => {
-    const broken = { ...asProxyReturns(), narrative: 'a\nb\nc\nd\ne\nf\ng\nh' }; // > 6 строк
+    const broken = { ...asProxyReturns(), narrative: 'a\nb\nc\nd\ne\nf\ng\nh' }; // > 6 lines
     mockFetch({ ok: true, task: broken });
     const task = await fetchGenerate({ tier: 1, weakPrinciples: [] });
     expect(task, 'невалидная авторская часть обязана резаться').toBeNull();

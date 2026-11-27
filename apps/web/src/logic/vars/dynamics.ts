@@ -1,14 +1,14 @@
 /**
- * ДИНАМИКА: накопители шагами по времени (план §5, решение владельца 29.09 «петли — моделирование»).
+ * DYNAMICS: stocks stepped through time (loops are handled by simulation).
  *
- *   значение(t + dt) = значение(t) + поток(t) · dt,   поток = «приток − отток» (`VarDef.flow`)
+ *   value(t + dt) = value(t) + flow(t) · dt,   flow = "inflow − outflow" (`VarDef.flow`)
  *
- * Накопитель — ввод (начальное значение) с ролью 'stock' и потоком. На каждом шаге модель
- * пересчитывается с накопителями, подменёнными текущим состоянием (так круг через накопитель
- * разорван: внутри шага накопитель — данность), затем потоки двигают состояние (явный Эйлер).
- * Круг без накопителя по-прежнему решается итерацией внутри шага; не сошёлся —
- * `cycle-no-converge` громко (graph.ts). Ошибка на любом шаге — громко: ряд обрывается на нём,
- * а не продолжается с NaN.
+ * A stock is an input (the initial value) with role 'stock' and a flow. At every step the model is
+ * recomputed with stocks replaced by the current state (this breaks a loop through a stock:
+ * within a step the stock is a given), then the flows advance the state (explicit Euler).
+ * A loop without a stock is still solved by iteration within the step; if it does not converge,
+ * `cycle-no-converge` is raised loudly (graph.ts). An error at any step is loud: the series stops
+ * there instead of continuing with NaN.
  */
 import type { InputRecord, VarError } from './types.js';
 import { parseInstKey, isVarError, type Val } from './graph.js';
@@ -16,22 +16,22 @@ import { parseUnit, isVarError as isUnitErr, sameDims } from './units.js';
 import { computeAll, evalFlow, type VarModel } from './engine.js';
 
 export interface DynamicsOpts {
-  /** шаг по времени и его единица («1», «мес») */
+  /** time step and its unit ("1", "month") */
   dt: number;
   dtUnit: string;
   steps: number;
-  /** какие ещё экземпляры записывать в ряды (накопители пишутся всегда) */
+  /** which other instances to record into the series (stocks are always recorded) */
   watch?: string[];
 }
 
 export interface DynamicsResult {
-  /** моменты в единице шага: 0, dt, 2dt, … */
+  /** time points in the step unit: 0, dt, 2dt, … */
   t: number[];
-  /** ключ экземпляра → ряд в ЕДИНИЦЕ ПАСПОРТА */
+  /** instance key → series in the variable's DECLARED UNIT */
   series: Record<string, number[]>;
-  /** почему ряд оборвался (не сошлось, не число, нет входа) — громко */
+  /** why the series stopped (no convergence, not a number, missing input); loud */
   error?: VarError;
-  /** предупреждения: накопитель ушёл в минус; раскачка (шаг велик для явного Эйлера) */
+  /** warnings: a stock went negative; oscillation (the step is too large for explicit Euler) */
   warnings: string[];
 }
 
@@ -65,21 +65,21 @@ export function simulateDynamics(model: VarModel, inputs: Map<string, InputRecor
     state.set(k, x);
   }
   const watch = [...new Set([...stocks, ...(opts.watch ?? [])])];
-  // предупреждения (ревью): минус и раскачка — не ошибка модели, но человек должен увидеть
+  // warnings: a negative value or oscillation is not a model error, but the user must see it
   const warn = (): string[] => {
     const out: string[] = [];
     for (const k of stocks) {
       const xs = series[k]!;
-      // минус законен только у денежного баланса/долга (ровно «деньги») и безразмерных (отклонение);
-      // у штук, людей, массы, цен и составных — тревога. Шаг 0 — ввод человека (ревью)
+      // a negative value is legitimate only for a money balance/debt (exactly "money") and dimensionless
+      // quantities (a deviation); for pieces, people, mass, prices and compound units it is an alarm. Step 0 is the user's input
       const dims = model.units.get(parseInstKey(k).varId)!.dims;
       const mayBeNegative = sameDims(dims, { M: 1 }) || sameDims(dims, {});
       const neg = mayBeNegative ? -1 : xs.findIndex((x, i) => i > 0 && x < 0);
       if (neg > 0) out.push(`накопитель ${k} ушёл в минус на шаге ${neg} — проверь поток (отток больше, чем есть) или шаг`);
-      // пилообразное чередование приращений на КАЖДОМ шаге (период 2 шага) — признак неустойчивости
-      // явного Эйлера (dt велик для петли), и затухающее тоже; у настоящих колебаний период длиннее.
-      // Приращения меньше 0.1 % размаха ряда не считаются: дрожание последних бит на равновесии и
-      // предельный цикл округления потока до копеек/точности (ревью: 82 ложных из 200) — не пила
+      // a sawtooth alternation of increments on EVERY step (period of 2 steps) signals instability of
+      // explicit Euler (dt too large for the loop), even when damped; real oscillations have a longer period.
+      // Increments below 0.1% of the series range are ignored: last-bit jitter at equilibrium and the
+      // limit cycle from rounding the flow to cents/precision are not a sawtooth
       let flips = 0;
       const lo = Math.min(...xs); const hi = Math.max(...xs);
       const floorD = Math.max(1e-3 * (hi - lo), 64 * Number.EPSILON * Math.max(Math.abs(lo), Math.abs(hi), 1e-300));
@@ -89,8 +89,8 @@ export function simulateDynamics(model: VarModel, inputs: Map<string, InputRecor
         flips = a * b < 0 && Math.abs(a) > tiny && Math.abs(b) > tiny ? flips + 1 : 0;
         if (flips >= 3) { out.push(`накопитель ${k} скачет пилой с шага ${i - 3} — шаг по времени велик для этой петли (артефакт счёта), уменьши его`); break; }
       }
-      // рост амплитуды колебаний (явный Эйлер раскачивает колебательную петлю при ЛЮБОМ шаге; бывает и
-      // настоящая неустойчивость): размах приращений в последней трети вдвое больше, чем в первой
+      // growing oscillation amplitude (explicit Euler amplifies an oscillating loop at ANY step size; real
+      // instability also happens): the increment range in the last third is twice that of the first
       if (!out.some((w) => w.startsWith(`накопитель ${k} скачет`)) && xs.length >= 12) {
         const inc = xs.slice(1).map((x, i) => x - xs[i]!);
         const third = Math.floor(inc.length / 3);
@@ -106,7 +106,7 @@ export function simulateDynamics(model: VarModel, inputs: Map<string, InputRecor
   const series: Record<string, number[]> = Object.fromEntries(watch.map((k) => [k, [] as number[]]));
   const t: number[] = [];
   for (let i = 0; i <= opts.steps; i++) {
-    // накопители — данность шага: подмена ввода (в единице паспорта)
+    // stocks are a given within the step: the input is overridden (in the declared unit)
     const vals = computeAll(model, inputs, { canonOverrides: new Map(state) });
     t.push(i * opts.dt);
     for (const k of watch) {

@@ -26,7 +26,7 @@ describe('состояние тем по журналу', () => {
     expect(little.attempts).toBe(3);
     expect(little.fails).toBe(1);
     expect(little.streak, 'провал обнуляет серию').toBe(0);
-    // два успеха: step 0→1→2, провал: 2→1
+    // two successes: step 0→1→2, a failure: 2→1
     expect(little.step).toBe(1);
   });
 
@@ -53,7 +53,7 @@ describe('план на сегодня', () => {
   });
 
   it('просроченное повторение важнее новой темы', () => {
-    // сдал 40 дней назад, интервал первой ступени = 1 день → давно просрочено
+    // passed 40 days ago, the first-step interval = 1 day → long overdue
     const p = planToday([gate('little', true, 40)], T0);
     expect(p.primary.kind).toBe('review');
     expect(p.primary.topic).toBe('little');
@@ -66,7 +66,7 @@ describe('план на сегодня', () => {
   });
 
   it('слабое место попадает в план, когда провалов больше половины', () => {
-    // 3 попытки, 2 провала; последняя сдача успешна и свежая → не «review»
+    // 3 attempts, 2 failures; the last one is a pass and recent → not "review"
     const entries = [gate('buffer', false, 5), gate('buffer', false, 4), gate('buffer', true, 0)];
     const p = planToday(entries, T0);
     const all = [p.primary, ...p.queue];
@@ -81,7 +81,7 @@ describe('план на сегодня', () => {
   });
 
   it('когда всё закрыто — честный idle, а не выдуманная задача', async () => {
-    // все блоки сданы только что
+    // all blocks passed just now
     const { GATE_BLOCKS } = await importBlocks();
     const entries = GATE_BLOCKS.map((b) => gate(b, true, 0));
     const p = planToday(entries, T0);
@@ -120,19 +120,19 @@ const pool = (topic: string, passed: boolean, daysAgo: number): JournalEntry => 
 
 describe('дыры, найденные ревью планировщика', () => {
   it('ИНФЛЯЦИЯ: лёгкая механика Пула НЕ двигает ступень лестницы', () => {
-    // 5 успехов в Пуле не должны отправить тему на «повтор через 60 дней»
+    // 5 successes in the Pool must not send the topic to "review in 60 days"
     const light = [0, 1, 2, 3, 4].map((d) => pool('little', true, 10 - d));
     const s = topicStates(light).find((x) => x.topic === 'little')!;
     expect(s.step, 'дешёвые успехи не продлевают интервал забывания').toBe(0);
 
-    // а полноразмерные эпизоды — двигают
+    // whereas full-size episodes do move it
     const heavy = [0, 1, 2].map((d) => gate('little', true, 10 - d));
     const h = topicStates(heavy).find((x) => x.topic === 'little')!;
     expect(h.step).toBe(3);
   });
 
   it('ИНФЛЯЦИЯ: срок повтора не отодвигается лёгким успехом', () => {
-    // сдал гейт 30 дней назад, вчера решил быструю задачку из Пула
+    // passed the gate 30 days ago, solved a quick Pool task yesterday
     const mixed = [gate('little', true, 30), pool('little', true, 1)];
     const p = planToday(mixed, T0);
     expect(p.primary.kind, 'тема всё ещё требует настоящего повторения').toBe('review');
@@ -147,7 +147,7 @@ describe('дыры, найденные ревью планировщика', () 
 
   it('ДЕМОРАЛИЗАЦИЯ: после долгой паузы показываем не более MAX_DUE_SHOWN долгов', async () => {
     const { GATE_BLOCKS } = await importBlocks();
-    // все темы сданы 200 дней назад → все просрочены
+    // all topics passed 200 days ago → all overdue
     const entries = GATE_BLOCKS.map((b) => gate(b, true, 200));
     const p = planToday(entries, T0);
     const reviews = [p.primary, ...p.queue].filter((a) => a.kind === 'review');

@@ -1,15 +1,15 @@
 /**
- * Б-435: примеры вывода команд агента (`contract/examples/output/*-workshop.json` и два отказа) — живой вывод CLI.
- * Раньше их никто не сверял (в отличие от funnel / inventory / project), и они устарели: L014 с текстом до Б-14
- * и старой подсказкой, хотя мастерская L014 больше не даёт.
+ * Examples of agent command output (`contract/examples/output/*-workshop.json` and two refusals) are live CLI output.
+ * Earlier nobody checked them (unlike funnel / inventory / project), and they went stale: L014 with an old text
+ * and an old hint, although the workshop no longer gives L014.
  *
- * Сверка через настоящий CLI (`opsMain`, тот же путь, что `pnpm ops …`), входы — те же, что у примеров:
- * `ws.json` — мастерская (`biz-workshop`), `ws3.json` — она же с MAKE = 3, `over.json` — перегруз (L006).
- *  · diff, readiness, оба отказа — бит-в-бит целиком (быстро, от прогона не зависят);
- *  · explain, compare, report — бит-в-бит находки (errors / warnings: коды, пути, тексты, подсказки), статус, код
- *    и meta. Результат прогона целиком не сверяем: его меняет любая правка расчёта, и замок стал бы хрупким.
+ * The check goes through the real CLI (`opsMain`, the same path as `pnpm ops …`), the inputs are the same as the examples':
+ * `ws.json` — the workshop (`biz-workshop`), `ws3.json` — the same with MAKE = 3, `over.json` — an overload (L006).
+ *  · diff, readiness, both refusals — bit for bit as a whole (fast, independent of a run);
+ *  · explain, compare, report — bit for bit the findings (errors / warnings: codes, paths, texts, hints), the status, the code
+ *    and meta. The run result is not compared as a whole: any change to the computation alters it, and the lock would become brittle.
  *
- * Пересобрать примеры (из каталога с ws.json / ws3.json / over.json):
+ * To rebuild the examples (from the directory with ws.json / ws3.json / over.json):
  *   O="--R 3 --seed 3 --warmup 100 --horizon 3000"
  *   pnpm ops explain ws.json --out explain-workshop.json $O;  pnpm ops explain over.json --out explain-overload-invalid.json $O
  *   pnpm ops compare ws.json ws3.json --out compare-workshop.json $O;  pnpm ops diff ws.json ws3.json --out diff-workshop.json
@@ -30,13 +30,13 @@ const example = (f: string): string => readFileSync(join(EX, f), 'utf8').replace
 const RUN = ['--R', '3', '--seed', '3', '--warmup', '100', '--horizon', '3000'];
 
 let dir = '';
-/** вывод CLI в stdout (--out -) */
+/** CLI output to stdout (--out -) */
 async function cli(args: string[]): Promise<{ code: number; out: string }> {
   let out = '';
   const code = await opsMain([...args.map((a) => (a.endsWith('.json') ? join(dir, a) : a)), '--out', '-'], () => {}, (t) => { out += t; });
   return { code, out };
 }
-/** то, что замок сверяет у тяжёлых команд: всё, кроме результата прогона */
+/** what the lock compares for heavy commands: everything except the run result */
 const findings = (text: string): unknown => {
   const d = JSON.parse(text) as Record<string, unknown>;
   return { status: d['status'], code: d['code'], meta: d['meta'], errors: d['errors'], warnings: d['warnings'] };

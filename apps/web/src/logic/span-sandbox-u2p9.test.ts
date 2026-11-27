@@ -1,10 +1,10 @@
 /**
- * U2-П9 — новые поля песочницы и пакета доходят по всем слоям (физика сверена в ядре: `span-hold.test.ts`,
+ * New sandbox and package fields reach every layer (the physics is verified in the core: `span-hold.test.ts`,
  * `step-patience.test.ts`, `fork-transit.test.ts`):
- *  - Б-860 удержание `keep`/`release`: проверка (та же, что у движка), движок, файл/пакет, схема;
- *  - Б-861 своё терпение шага `patienceMean`: проверка, движок, эталон Erlang A у единственного шага, файл/пакет;
- *  - Б-862 ветвь параллели через дорогу: проверка песочницы больше не говорит «мимо барьера»;
- *  - Б-863 рычаги/метки: `asset.<id>.capacity`, `<дорога>.capacity`, `<шаг>.patienceMean`, `source.patienceMean`.
+ *  - `keep`/`release` holding: validation (same as the engine's), engine, file/package, schema;
+ *  - a step's own patience `patienceMean`: validation, engine, the Erlang A reference for a single step, file/package;
+ *  - a parallel branch through a road: the sandbox check no longer says "bypasses the barrier";
+ *  - levers/marks: `asset.<id>.capacity`, `<road>.capacity`, `<step>.patienceMean`, `source.patienceMean`.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type StationCfg } from '@ops/core';
@@ -18,7 +18,7 @@ import { migrate } from '../contract/migrate.js';
 
 const errors = (n: SandboxNet): string[] => validateSandbox(n).filter((i) => i.severity === 'error').map((i) => i.text);
 
-/** клиника: регистрация → кресло (берёт и держит) → ждём анестезию (дорога) → лечение (отдаёт кресло) */
+/** clinic: registration → chair (takes and holds it) → wait for anaesthesia (road) → treatment (releases the chair) */
 const clinic = (): SandboxNet => ({
   source: { lambda: 1.5, cv: 1 },
   stations: [
@@ -38,13 +38,13 @@ describe('Б-860: удержание на отрезке — песочница'
     expect(seat.keep).toEqual(['chair']);
     expect((cfg.nodes.find((n) => n.id === 'CURE') as StationCfg).release).toEqual(['chair']);
     const r = simulate(cfg, { seed: 2, warmup: 500, horizon: 20_500 });
-    // Литтл для кресла: занято = λ·(SEAT + дорога + ожидание и работа CURE) — больше, чем одно время SEAT
+    // Little's law for the chair: occupied = λ·(SEAT + road + CURE wait and work) — more than one SEAT time
     const a = r.assets![0]!;
     const cure = r.stations.find((s) => s.id === 'CURE')!;
     const seatM = r.stations.find((s) => s.id === 'SEAT')!;
     const expected = 1.5 * (0.1 + 0.3 + cure.Wq + 0.5);
     expect(Math.abs(a.usedMean - expected) / expected).toBeLessThan(0.05);
-    expect(seatM.Wq).toBeGreaterThan(0); // ждут кресла
+    expect(seatM.Wq).toBeGreaterThan(0); // waiting for the chair
   });
 
   it('ошибка движка — та же у песочницы: шаг на отрезке захватывает', () => {
@@ -72,7 +72,7 @@ describe('Б-860: удержание на отрезке — песочница'
   });
 
   it('бюджет событий растёт на отдачу (событие раздачи) и на своё терпение', () => {
-    // без дороги: оценка визитов (`visitRatios`) дороги не проходит — шаги за дорогой в бюджете нулевые (Б-864)
+    // without the road: the visit estimate (`visitRatios`) does not pass through a road — steps behind the road get zero in the budget
     const direct = (): SandboxNet => { const n = clinic(); n.stations[1]!.out = [{ to: 'CURE', prob: 1 }]; delete n.transits; return n; };
     const plain = direct();
     delete plain.stations[1]!.keep;
@@ -158,7 +158,7 @@ describe('Б-863: рычаги на места и терпение', () => {
     expect(paramValue(n, 'source.patienceMean')).toBeUndefined();
     n.source.patienceMean = 2;
     expect(withParam(n, 'source.patienceMean', 3).source.patienceMean).toBe(3);
-    // время дороги — уже было (U1 П3), рычаг работает
+    // road time was already a lever target, and the lever works
     expect(leverProblems(n, { id: 'fast', cost: 1, ops: [{ scale: 'WAIT.meanTime', by: 0.5 }] })).toEqual([]);
   });
 });

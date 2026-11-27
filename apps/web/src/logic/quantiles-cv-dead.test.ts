@@ -1,9 +1,9 @@
 /**
- * Ревью слияния U1 (M1, закрывает Б-622): у шага с формой «по квантилям журнала» (`shape: 'quantiles'`, её пишет
- * `ops apply-fit`) разброс задают точки — `serviceCv` в симуляции не действует. Раньше торнадо двигал его («эффект 0»),
- * калибровка подгоняла, рычаг `scale S.serviceCv` «применялся» без следа, перебор вилки считался проверкой.
- * Теперь — как Б-681 у приборов: заблокировано / не подгоняется / отказ рычага / вилка названа в unusedRanges.
- * Контроль: тот же шаг с формой gamma — cv живой везде.
+ * For a step with the "log quantiles" shape (`shape: 'quantiles'`, written by
+ * `ops apply-fit`) the spread is set by the points — `serviceCv` has no effect in the simulation. The tornado used to move it ("effect 0"),
+ * calibration fitted it, the lever `scale S.serviceCv` was "applied" without a trace, and sweeping its range counted as a check.
+ * Now, as with servers: blocked / not fitted / the lever refuses / the range is named in unusedRanges.
+ * Control: the same step with the gamma shape — cv is live everywhere.
  */
 import { describe, it, expect } from 'vitest';
 import { quantilePointsMoments } from '@ops/core';

@@ -1,17 +1,17 @@
 /**
- * ЗАМОК НА ПАНЕЛЬ КЛАССОВ (долг, названный в коммитах: «панель классов не
- * запирается экранным замком»).
+ * LOCK ON THE CLASSES PANEL.
  *
- * Ниже неё уже стоят замки на физику: состав потока — в
- * `packages/core/src/class-routes.test.ts`, маршрут по классу на экране — в
- * `class-route-view.test.ts`. Непокрытым оставалось то, что человек ЧИТАЕТ,
- * решая, кого пропускать вперёд, — а именно здесь проект уже один раз напечатал
- * ложную теорему: в пустом состоянии стояло «сумма ожидания не изменится», хотя
- * сохраняется взвешенная по загрузке сумма Σ ρ_k·Wq_k, а само среднее ожидание
- * от перестановки приоритетов меняется в полтора раза (замер Ф50-Б6).
+ * Below it there are already locks on physics: the flow composition — in
+ * `packages/core/src/class-routes.test.ts`, routing by class on screen — in
+ * `class-route-view.test.ts`. Uncovered was what a person READS when deciding
+ * whom to let ahead — and exactly here the project once printed a false
+ * theorem: the empty state said that the sum of waiting does not change,
+ * although it is the load-weighted sum Σ ρ_k·Wq_k that is conserved, while the
+ * mean wait itself changes one and a half times when priorities are rearranged
+ * (measured).
  *
- * Видимость проверяется `visibleText`: текст в `title` для читателя экрана не
- * существует, а замок по разметке этого не различает.
+ * Visibility is checked with `visibleText`: text in `title` does not exist for a
+ * reader of the screen, and a lock on the markup does not tell the difference.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -44,9 +44,9 @@ describe('панель классов на экране', () => {
     const text = screen();
     expect(text).toContain('Σ ρ_k·Wq_k');
     /*
-     * 🔴 Ровно эта фраза здесь уже стояла и была неверной. Замок держит её
-     * отсутствие: «сумма ожидания не изменится» без слова «взвешенная» — ложная
-     * теорема, по которой человек примет решение о приоритетах.
+     * Exactly this phrase once stood here and was wrong. The lock holds its absence:
+     * "the sum of waiting does not change" without the word "weighted" is a false
+     * theorem by which a person would decide on priorities.
      */
     expect(text).not.toMatch(/сумма ожидания не изменится/i);
     expect(text).toMatch(/среднее ожидание изменится/i);
@@ -68,7 +68,7 @@ describe('панель классов на экране', () => {
       { id: 'a', share: 0.3, priority: 1 },
       { id: 'b', share: 0.5, priority: 2 },
     ]);
-    // 0.8, а не 1.00: панель обязана показывать ФАКТ, а не отнормированное
+    // 0.8, not 1.00: the panel must show the FACT, not a normalised value
     expect(screen()).toContain('сумма 0.80');
   });
 
@@ -81,10 +81,10 @@ describe('панель классов на экране', () => {
   });
 
   /**
-   * 🔴 КНОПКА, А НЕ АТРИБУТ. Ревью показало мутацию: заменить кнопку удаления на
-   * `<td title="убрать класс" />` — прежний замок считал вхождения строки в
-   * РАЗМЕТКЕ, поэтому пустая ячейка с тем же `title` его устраивала. И вторую:
-   * `onClick={() => undefined}` — обработчик снят, класс не убирается.
+   * A BUTTON, NOT AN ATTRIBUTE. A mutation: replace the delete button with an empty
+   * cell carrying the same `title` — the earlier lock counted occurrences of the
+   * string in the MARKUP, so an empty cell with that `title` satisfied it. And a second one:
+   * `onClick={() => undefined}` — the handler removed, the class is not deleted.
    */
   it('у каждого класса есть НАЖИМАЕМАЯ кнопка удаления, зовущая removeClass', () => {
     setClasses([
@@ -119,12 +119,12 @@ describe('панель классов на экране', () => {
   });
 
   /**
-   * 🔴 ЗАМОК НА ПРОВОДКУ (ревью, MED-1). Представление заперто, а обёртка,
-   * которая берёт классы из стора, недостижима для всего набора: серверный
-   * рендер отдаёт начальное состояние, а в нём выбран не источник. Значит
-   * `classes={[]}` в обёртке стёр бы таблицу на экране при зелёных тестах.
-   * Проект уже лечит это замком по исходнику — см. `gpi-view.test.ts` про
-   * `BusinessEditor`.
+   * A LOCK ON THE WIRING. The view is locked, but the wrapper that takes classes
+   * from the store is unreachable for the whole suite: a server render returns the
+   * initial state, where the source is not selected. So an empty class list
+   * hard-coded in the wrapper would erase the table on screen with green tests.
+   * The project already treats this with a lock on the source — see
+   * `gpi-view.test.ts` about `BusinessEditor`.
    */
   it('обёртка берёт классы ИЗ СТОРА и передаёт действия стора', () => {
     const src = readFileSync(resolve(process.cwd(), 'apps/web/src/components/SandboxPanel.tsx'), 'utf8');
@@ -135,7 +135,7 @@ describe('панель классов на экране', () => {
       expect(wrapper).toContain(`useSandboxStore((s) => s.${action})`);
       expect(wrapper).toContain(`${action}={${action}}`);
     }
-    // пустой список напрямую в обёртке = таблица классов исчезает с экрана
+    // an empty list right in the wrapper = the class table vanishes from the screen
     expect(wrapper).not.toMatch(/classes=\{\[\]\}/);
   });
 

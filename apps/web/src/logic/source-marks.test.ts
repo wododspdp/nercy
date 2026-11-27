@@ -1,8 +1,8 @@
 /**
- * Б2/Б3 шаг 2 (поток): редактор меток входа — λ и разброс прихода cv — в окне источника, а не только в файле.
- * Судьи — разметка (строки source.lambda / source.cv, источники, пункт-подсказка у поправленного замера через
- * `originsFor`) и пути, по которым редактор пишет метку (через стор — в `net.params['source.*']`).
- * Плюс долг ревью 9e39c4f: подпись «Исполнителей» у шага на пуле.
+ * The editor of entry marks — λ and arrival spread cv — in the source window, not only in the file.
+ * The judges are the markup (rows source.lambda / source.cv, sources, the hint item at a corrected measurement via
+ * `originsFor`) and the paths the editor writes a mark by (through the store — into `net.params['source.*']`).
+ * Plus the "Performers" caption of a step on a pool.
  */
 import { EnterNumberForm } from '../components/designer/enter-number-ui.js';
 import { sourceEnterFields } from './enter-number.js';
@@ -20,7 +20,7 @@ import { setMark, withParam, type ParamMark, type ParamTag } from './param-marks
 import { SANDBOX_SINK, defaultSandboxNet, profileMeanRate, type SandboxNet } from './sandbox.js';
 
 type El = ReactElement<Record<string, unknown>>;
-/** Все элементы дерева вью (вью без хуков — её можно вызвать как функцию и дёрнуть обработчики). */
+/** All elements of the view tree (a view without hooks can be called as a function and its handlers invoked). */
 function walk(n: ReactNode, out: El[] = []): El[] {
   if (Array.isArray(n)) { for (const x of n) walk(x, out); return out; }
   if (!isValidElement(n)) return out;
@@ -36,10 +36,10 @@ const byLabel = (els: El[], label: string): El => {
 };
 
 /**
- * Серверный рендер zustand читает НАЧАЛЬНОЕ состояние (см. замечание у EdgeClassToggles в SandboxPanel.tsx), а
- * jsdom в проекте нет. Поэтому (аудит da31bc0, L5) проводка проверяется ВЫЗОВОМ: обёртка берёт хук стора
- * параметром, окно источника `SourceInspector` вынесено без хуков. По тексту исходника осталось только то, что
- * без стора не вызвать: `Inspector` (на хуках) отдаёт SRC в `SourceInspector`, а ветка шага редактор не ставит.
+ * Server rendering of zustand reads the INITIAL state (see the note at EdgeClassToggles in SandboxPanel.tsx), and
+ * the project has no jsdom. So the wiring is checked by a CALL: the wrapper takes the store hook
+ * as a parameter, the source window `SourceInspector` is extracted without hooks. Checked by source text is only what
+ * cannot be called without the store: `Inspector` (on hooks) passes SRC to `SourceInspector`, and the step branch does not mount the editor.
  */
 const PANEL = readFileSync(fileURLToPath(new URL('../components/SandboxPanel.tsx', import.meta.url)), 'utf8');
 const inspectorStationBranch = (): string => {
@@ -90,7 +90,7 @@ describe('Б2/Б3: разметка редактора меток потока',
     expect(h).toContain('data-path="source.lambda" data-tag="assumed"');
     expect(h).toMatch(/<option value="__stale" disabled="" selected="">условно — правлено после замера, выбери метку<\/option>/);
     expect(h).toContain('data-note="stale"');
-    // у непоправленного cv подсказки нет
+    // an uncorrected cv has no hint
     const cvRow = h.slice(h.indexOf('data-path="source.cv"'));
     expect(cvRow).not.toContain('__stale');
   });
@@ -143,17 +143,17 @@ describe('Б2/Б3: запись метки потока идёт по путям
     expect(h).toContain('data-path="source.lambda" data-tag="interview"');
     expect(h).toContain('data-path="source.cv" data-tag="assumed"');
     expect(h).not.toContain(`data-path="${st}.serviceMean"`);
-    // вилка с нарушенным правилом λ > 0 — отказ сообщением, метка прежняя
+    // a range violating the rule λ > 0 — a refusal with a message, the mark is unchanged
     s.setParamMark('source.lambda', { tag: 'interview', lo: 0 });
     expect(useSandboxStore.getState().message).toMatch(/> 0/);
     expect(useSandboxStore.getState().net.params!['source.lambda']).toEqual({ tag: 'interview' });
   });
 
   it('проводка (вызовом): обёртка отдаёт вью данные sourceMarksProps(net) и setParamMark / retagParamMark стора', () => {
-    // подменный стор — проверяем, ЧТО именно обёртка берёт и куда отдаёт
+    // a substitute store — we check WHAT exactly the wrapper takes and where it passes it
     const fake = { net: setMark(NET(), 'source.cv', { tag: 'assumed', lo: 0, hi: 2 }), setParamMark: () => {}, retagParamMark: () => {}, enterParamNumber: () => null };
     const useStore = ((sel: (s: typeof fake) => unknown) => sel(fake)) as unknown as SourceMarksStoreHook;
-    // А1: обёртка — форма «Ввести число потока» + вью меток
+    // the wrapper is the "Enter a flow number" form + the marks view
     const kids = (e: El): El[] => ([] as El[]).concat((e.props['children'] ?? []) as El[]);
     const wrap = SourceMarksEditor({ useStore }) as El;
     const form = kids(wrap).find((k) => k.type === EnterNumberForm)!;
@@ -165,7 +165,7 @@ describe('Б2/Б3: запись метки потока идёт по путям
     expect(el.props['onRetag']).toBe(fake.retagParamMark);
     const { onMark: _m, onRetag: _r, ...data } = el.props;
     expect(data).toEqual(sourceMarksProps(fake.net));
-    // живой стор: обработчики из обёртки пишут в net.params['source.*']
+    // the live store: handlers from the wrapper write into net.params['source.*']
     const live = ((sel: (s: ReturnType<typeof useSandboxStore.getState>) => unknown) => sel(useSandboxStore.getState())) as SourceMarksStoreHook;
     const el2 = kids(SourceMarksEditor({ useStore: live }) as El).find((k) => k.type === SourceMarksEditorView)!;
     (el2.props['onRetag'] as (p: string, t: ParamTag) => void)('source.lambda', 'interview');
@@ -181,7 +181,7 @@ describe('Б2/Б3: запись метки потока идёт по путям
       const els = walk(SourceInspector({ net, challenge, setSource: () => {} }));
       expect(els.filter((e) => e.type === SourceMarksEditor)).toHaveLength(1);
     }
-    // ограничение: Inspector на хуках стора, без React его не вызвать — маршрут SRC → SourceInspector по тексту
+    // a limitation: Inspector uses store hooks and cannot be called without React — the SRC → SourceInspector route is checked by text
     const insp = PANEL.slice(PANEL.indexOf('export function Inspector('), PANEL.indexOf('export function targetName'));
     expect(insp).toMatch(/if \(selectedId === SANDBOX_SRC\) return <SourceInspector net=\{net\} challenge=\{challenge\} setSource=\{setSource\} locked=\{netLocked\} \/>;/);
     expect(inspectorStationBranch()).not.toContain('<SourceMarksEditor');
@@ -201,7 +201,7 @@ describe('Аудит da31bc0: профиль λ(t) в редакторе пот�
     expect(h).toContain('в среднем ≈ 2;');
     expect(h).toContain('data-note="profile-hint"');
     expect(h).toMatch(/МАСШТАБ всего профиля/);
-    // без профиля — прежняя строка, без подсказки про масштаб
+    // without a profile — the previous row, without the scale hint
     expect(sourceMarksProps(NET()).profile).toBeUndefined();
     const h0 = html(NET());
     expect(h0).toContain('поток λ <b>2</b>');
@@ -214,14 +214,14 @@ describe('Аудит da31bc0: профиль λ(t) в редакторе пот�
     const h = html(net);
     expect(h).toContain('aria-label="мин: поток λ"');
     expect(h).toContain('data-note="profile-scale"');
-    // судья подписи — движок перебора: во сколько раз край вилки меняет часы профиля
+    // the judge of the caption is the sweep engine: by what factor a range edge changes the profile hours
     const k = (edge: number): number => {
       const pr = withParam(net, 'source.lambda', edge).source.profile!;
       return pr.kind === 'piecewise' ? pr.steps[0]!.rate / PROF.steps[0]!.rate : NaN;
     };
     expect([k(1), k(4)]).toEqual([0.5, 2]);
     expect(h).toContain(`профиль ×${k(1)} … ×${k(4)}`);
-    // без профиля подписи масштаба нет; при профиле, но без краёв вилки — тоже нет (нечего пересчитывать)
+    // without a profile there is no scale caption; with a profile but without range edges — none either (nothing to recompute)
     expect(html(setMark(NET(), 'source.lambda', { tag: 'interview', lo: 1, hi: 4 }))).not.toContain('data-note="profile-scale"');
     expect(html(setMark(PNET(), 'source.lambda', { tag: 'interview' }))).not.toContain('data-note="profile-scale"');
   });
@@ -237,7 +237,7 @@ describe('Аудит da31bc0: профиль λ(t) в редакторе пот�
     expect(h).toContain('data-path="source.cv" data-tag="interview" data-inert="profile"');
     expect(h).toContain('не действует при профиле λ(t)');
     expect(h).not.toMatch(/data-path="source\.lambda"[^>]*data-inert/);
-    // без профиля у cv вилка есть и пометки нет
+    // without a profile cv has a range and no note
     const h0 = html(setMark(NET(), 'source.cv', { tag: 'interview', lo: 0.5 }));
     expect(h0).toContain('aria-label="мин: разброс прихода cv"');
     expect(h0).not.toContain('data-inert');
@@ -248,7 +248,7 @@ describe('Аудит da31bc0: профиль λ(t) в редакторе пот�
     const h = html(PNET());
     expect(h).toContain('data-path="source.cv" data-tag="none" data-inert="profile"');
     expect(h).toContain('data-note="inert-profile"');
-    // «профиль по часам» — только у строки λ; cv называется своим именем и числом
+    // "hourly profile" appears only on the λ row; cv is called by its own name and number
     expect(h.split('профиль по часам').length - 1).toBe(1);
     expect(h).toContain('разброс прихода cv <b>1</b>');
   });

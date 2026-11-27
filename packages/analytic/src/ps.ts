@@ -1,39 +1,39 @@
 /**
- * Ф50-Б4 — M/G/1-PS: точный якорь для многозадачности.
+ * M/G/1-PS: an exact anchor for multitasking.
  *
- * Processor sharing: прибор делит скорость между всеми заявками в системе.
- * Замечательное свойство этой модели — НЕЧУВСТВИТЕЛЬНОСТЬ (insensitivity):
- * среднее время в системе зависит ТОЛЬКО от загрузки и среднего времени
- * обслуживания, а форма распределения не важна вовсе.
+ * Processor sharing: the server splits its speed among all jobs in the system.
+ * The remarkable property of this model is INSENSITIVITY: the mean time in
+ * system depends ONLY on utilisation and the mean service time; the shape of
+ * the distribution does not matter at all.
  *
  *     W = τ / (1 − ρ),   L = ρ / (1 − ρ)
  *
- * Для FCFS это неверно и близко: там разброс правит очередью (Ф27, Кингман).
- * Поэтому нечувствительность — САМЫЙ сильный из доступных нам замков на PS:
- * если движок при cv=0.5 и cv=3 даёт разное время, значит он считает не PS.
+ * For FCFS this is not even close to true: there variability drives the queue
+ * (Kingman). So insensitivity is the STRONGEST lock on PS available to us: if
+ * the engine gives different times at cv=0.5 and cv=3, it is not computing PS.
  *
- * ⚠ Формула описывает ПРЕДЕЛЬНЫЙ случай k → ∞ (сколько угодно дел в руках) и
- * нулевую цену переключения. Реальный человек с k=5 и штрафом ей не подчиняется,
- * и это НЕ погрешность модели, а разные системы: якорь нужен, чтобы проверить
- * механику, а не чтобы предсказывать отдел продаж.
+ * Note: the formula describes the LIMIT k → ∞ (any number of jobs in hand) and
+ * zero switching cost. A real person with k=5 and a penalty does not obey it,
+ * and that is NOT a model error but a different system: the anchor is there to
+ * verify the mechanics, not to predict a sales department.
  */
 
 export class PsError extends Error {}
 
 export interface PsResult {
   rho: number;
-  /** среднее время В СИСТЕМЕ (ожидание + обслуживание) */
+  /** mean time IN SYSTEM (waiting + service) */
   W: number;
-  /** среднее «ожидание» = W − τ; в PS оно размазано по всему пребыванию */
+  /** mean "wait" = W − τ; in PS it is spread over the whole sojourn */
   Wq: number;
-  /** среднее число заявок в системе */
+  /** mean number of jobs in system */
   L: number;
   Lq: number;
 }
 
 /**
- * @param lambda интенсивность входа
- * @param meanService среднее время обслуживания при монопольном приборе
+ * @param lambda arrival rate
+ * @param meanService mean service time with the server dedicated to one job
  */
 export function mg1ps(lambda: number, meanService: number): PsResult {
   if (!Number.isFinite(lambda) || lambda <= 0) {
@@ -55,38 +55,38 @@ export function mg1ps(lambda: number, meanService: number): PsResult {
 }
 
 /**
- * Ф50-Б4 — окупается ли ЕЩЁ ОДНО дело в руках.
+ * Whether ONE MORE job in hand pays off.
  *
- * Сравнивает время в системе при k и k+1 делах с учётом цены подхвата. Модель
- * грубая (PS-предел плюс штраф на каждое взятие), поэтому возвращает не «да/нет»,
- * а ЧИСЛА, по которым видно, где выигрыш от параллельности съедается ценой
- * переключения. Точный ответ даёт только замер.
+ * Compares time in system with k and k+1 jobs, including the pick-up cost. The
+ * model is crude (PS limit plus a penalty per pick-up), so it returns not
+ * "yes/no" but NUMBERS that show where the gain from parallelism is eaten by
+ * the switching cost. Only a measurement gives the exact answer.
  */
 export function switchBreakEven(lambda: number, meanService: number, switchCost: number): {
-  /** во что обходится работа с учётом штрафа — ОЦЕНКА СВЕРХУ */
+  /** what the work costs including the penalty — an UPPER ESTIMATE */
   effectiveService: number;
-  /** загрузка с учётом штрафа — ОЦЕНКА СВЕРХУ */
+  /** utilisation including the penalty — an UPPER ESTIMATE */
   rhoWithSwitching: number;
-  /** цена, при которой система перестаёт быть стационарной */
+  /** the cost at which the system stops being stationary */
   costAtSaturation: number;
-  /** чем именно ограничена оценка — читается вместе с числами */
+  /** what exactly bounds the estimate — to be read together with the numbers */
   bound: string;
 } {
   if (!Number.isFinite(switchCost) || switchCost < 0) {
     throw new PsError(`switchBreakEven: цена переключения ${switchCost} — нужно конечное число ≥ 0`);
   }
-  mg1ps(lambda, meanService); // проверка входа тем же маршрутом, что у якоря
+  mg1ps(lambda, meanService); // input validation via the same route as the anchor
   const effectiveService = meanService + switchCost;
   return {
     effectiveService,
     rhoWithSwitching: lambda * effectiveService,
-    // ρ = 1 ровно тогда, когда τ + α = 1/λ: дальше штраф съедает всю мощность
+    // ρ = 1 exactly when τ + α = 1/λ: beyond that the penalty eats all the capacity
     costAtSaturation: Math.max(0, 1 / lambda - meanService),
     /**
-     * 🔴 Ревью Б4 (MEDIUM): здесь штраф вменяется КАЖДОМУ взятию, а движок берёт
-     * его только за подхват в ЗАНЯТЫЕ руки. Значит это ВЕРХНЯЯ оценка нагрузки:
-     * замер ревьюера — при λ=0.7, τ=1, α=0.5 функция объявляет ρ=1.05 («вразнос»)
-     * там, где движок стабилен. Молча выдавать такое число за факт нельзя.
+     * Here the penalty is charged for EVERY pick-up, while the engine charges it
+     * only for a pick-up into BUSY hands. So this is an UPPER estimate of the load:
+     * at λ=0.7, τ=1, α=0.5 the function declares ρ=1.05 (unstable) where the engine
+     * is stable. Such a number must not be silently passed off as a fact.
      */
     bound:
       'оценка СВЕРХУ: штраф вменён каждому взятию, тогда как платится он только за подхват '

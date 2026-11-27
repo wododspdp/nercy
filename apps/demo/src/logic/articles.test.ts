@@ -1,15 +1,16 @@
 /**
- * ЗАМКИ НА СТАТЬЮ ПО ГЛАВНОМУ СИМПТОМУ.
+ * LOCKS ON THE ARTICLE FOR THE MAIN SYMPTOM.
  *
- *  1. Боевой конфиг `articles.ts`: ключи — только существующие симптомы, адреса —
- *     только https и хост из белого списка ЦЕЛИКОМ.
- *  2. `mainSymptom`: самая дорогая НЕ поглощённая строка по `amount.high`;
- *     равенство — порядком в `SYMPTOMS`, а не порядком кликов.
- *  3. `pickArticle`: статья главного, иначе следующего по дороговизне; пустой
- *     конфиг — `null`; в адрес не уходит ничего, кроме `utm_source=diagnost`.
+ *  1. Production config `articles.ts`: keys are existing symptoms only, URLs are
+ *     https only with a host matching the allowlist EXACTLY.
+ *  2. `mainSymptom`: the most expensive NON-absorbed line by `amount.high`;
+ *     ties are broken by order in `SYMPTOMS`, not by click order.
+ *  3. `pickArticle`: the article of the main symptom, otherwise of the next most
+ *     expensive one; empty config gives `null`; nothing but `utm_source=diagnost`
+ *     goes into the URL.
  *
- * Конфиг подменяется ПАРАМЕТРОМ (`pickArticle(est, articles, hosts)`), боевой
- * файл не трогается.
+ * The config is swapped via a PARAMETER (`pickArticle(est, articles, hosts)`);
+ * the production file is not touched.
  */
 import { describe, expect, it } from 'vitest';
 import { ARTICLE_HOSTS, ARTICLES, type Article } from '../config/articles.js';
@@ -21,7 +22,7 @@ import { estimate, type Estimate, type ScaleAnswers } from './estimate.js';
 const USD = CURRENCIES[0]!;
 const scale: ScaleAnswers = { employees: 4, leads: 35, check: 1200, margin: 0.4, currency: USD };
 
-/** Поддельный расчёт: `mainSymptom` читает только symptomId / absorbed / amount. */
+/** Fake estimate: `mainSymptom` reads only symptomId / absorbed / amount. */
 function fake(lines: Array<{ id: string; high: number; absorbed?: boolean; baseHigh?: number }>): Estimate {
   return {
     lines: lines.map((l) => ({
@@ -154,7 +155,7 @@ describe('pickArticle — главный, иначе следующий по д�
   });
 
   it('боевой конфиг (сегодня пустой) — статьи нет ни на одном расчёте', () => {
-    if (Object.keys(ARTICLES).length > 0) return; // владелец вписал статьи — замок ниже про подменённый конфиг
+    if (Object.keys(ARTICLES).length > 0) return; // articles have been filled in — the lock below is about the swapped config
     expect(pickArticle(estimate(ids, scale))).toBeNull();
   });
 

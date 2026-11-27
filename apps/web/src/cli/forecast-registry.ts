@@ -1,71 +1,73 @@
 /**
- * U2-П4: реестр прогнозов (track record) — `ops forecast record` пишет прогноз ДО факта в append-only файл рядом с
- * проектом клиента, `ops forecast check` сверяет с фактом окна и сводит историю попаданий.
+ * Forecast registry (track record): `ops forecast record` writes a forecast BEFORE the fact into an append-only file
+ * next to the client's project; `ops forecast check` compares it with the fact of the window and summarises the hits.
  *
- * Запись реестра (новая, `v: 1` как раньше + поля реестра): `registeredAt` — настоящие часы в момент записи (не `--at`),
- * `seq` — номер в реестре, `prev` — хэш предыдущей строки, `hash` — sha256 канонической записи без `hash`. Цепочка
- * ловит правку и вставку задним числом; дописывание в хвост — штатно. Хвост, СТЁРТЫЙ целиком, цепочка не ловит (якоря
- * снаружи нет) — сверка печатает голову реестра (`seq`, `hash`), её стоит отдавать клиенту вместе с прогнозом.
+ * Registry record (`v: 1` as before, plus registry fields): `registeredAt` — the real clock at write time (not `--at`),
+ * `seq` — number in the registry, `prev` — hash of the previous line, `hash` — sha256 of the canonical record without
+ * `hash`. The chain catches edits and back-dated insertions; appending to the tail is normal. A tail ERASED completely
+ * is not caught (there is no outside anchor) — the check prints the registry head (`seq`, `hash`), which should be
+ * handed to the client together with the forecast.
  *
- * «Задним числом» — окно прогноза началось раньше регистрации (`--at` в прошлом): такая запись пишется (бэктест), но
- * помечена `retro` и в track record не идёт. Перерегистрация — вторая запись той же метрики с перекрывающимся окном
- * (любая модель) — отказ: прогноз на окно один, исправить его после факта нельзя.
+ * "Back-dated" means the forecast window started before registration (`--at` in the past): such a record is written
+ * (backtest) but marked `retro` and excluded from the track record. Re-registration — a second record of the same
+ * metric with an overlapping window (any model) — is refused: one forecast per window, no fixing it after the fact.
  *
- * Попадание — факт окна внутри ПРЕДСКАЗАТЕЛЬНОГО интервала записи (`pred`, по умолчанию 80 %): квантили долей метрики
- * по окнам той же длины в прогоне модели (повторы × окна) — интервал включает и шум выборки окна, а не только
- * неопределённость среднего (t-ДИ `lo..hi` по повторам почти никогда не ловит факт одного окна). Калибровка — доля
- * попаданий против уровня интервала (80 % интервал должен ловить ~80 %; 95 % Уилсона доли), смещение — среднее
- * (факт − прогноз) с 95 % t-ДИ. Критерий финала: ≥ 10 прогнозов в счёте и попадание ≥ 70 %.
+ * A hit is the fact of the window inside the PREDICTIVE interval of the record (`pred`, 80 % by default): quantiles of
+ * the metric shares over windows of the same length in the model run (replications × windows). The interval includes
+ * the sampling noise of a window, not only the uncertainty of the mean (the t-CI `lo..hi` over replications almost
+ * never catches the fact of a single window). Calibration — hit rate against the interval level (an 80 % interval
+ * should catch ~80 %; 95 % Wilson interval of the rate); bias — mean (fact − forecast) with a 95 % t-CI.
  */
 import { createHash } from 'node:crypto';
 import { confidenceIntervalT, quantile } from '@ops/analytic';
 
-/** уровень предсказательного интервала по умолчанию */
+/** default level of the predictive interval */
 export const PRED_LEVEL = 0.8;
-/** минимум окон в прогоне модели для предсказательного интервала */
+/** minimum number of windows in the model run for a predictive interval */
 export const PRED_MIN_WINDOWS = 10;
-/** окно прогноза может начаться не раньше регистрации минус эта поправка на часы (с) */
+/** the forecast window may start no earlier than registration minus this clock allowance (s) */
 export const RETRO_GRACE_SEC = 60;
-/** критерий финала (владелец): прогнозов в счёте и доля попаданий */
+/** final acceptance criterion: number of counted forecasts and hit rate */
 export const FINAL_MIN_N = 10;
 export const FINAL_MIN_HIT = 0.7;
-/** дефолтная метрика промаха сервисного бизнеса: ответ (ожидание + работа) позже 30 мин на шагах согласования (Б-511) */
+/** default miss metric of a service business: response (wait + work) later than 30 min at approval steps */
 export const DEFAULT_METRIC = 'response>30m@approval';
 /**
- * Ревью u2p4 (блок 2): неинформативный интервал в финал не идёт. Ширина ≥ 0,5 доли — 80 % интервал покрывает половину
- * всей шкалы [0; 1]: он «попадает» почти при любом исходе и о модели не говорит ничего (для сравнения: у доли ~50 % при
- * 30 визитах в окне ширина 80 % интервала одного шума ≈ 0,23). Вырожденный [0; 0] или [1; 1] — метрика, у которой исход
- * известен заранее (порог дальше любого ожидания или ниже любого), — попадание тавтологично.
+ * An uninformative interval does not count towards the final criterion. Width ≥ 0.5 of a share: an 80 % interval that
+ * covers half of the whole [0; 1] scale "hits" for almost any outcome and says nothing about the model (for comparison:
+ * for a share of ~50 % with 30 visits per window the 80 % interval of pure noise is ≈ 0.23 wide). A degenerate [0; 0]
+ * or [1; 1] is a metric whose outcome is known in advance (threshold beyond or below any wait) — the hit is a tautology.
  */
 export const PRED_MAX_WIDTH = 0.5;
-/** меньше 5 визитов с известным исходом в окне — доля шагами ≥ 20 п.п., проверкой это не считается (не в счёт) */
+/** fewer than 5 visits with a known outcome in the window — the share moves in steps ≥ 20 pp, not a check (not counted) */
 export const MIN_WINDOW_VISITS = 5;
 /**
- * объём окна несопоставим с моделью: визитов в журнале вне [медиана модели / 2; × 2] И дальше 3·√медиана от неё
- * (пуассоновский шум объёма ~√n, 3σ — не случайность). Такая запись — ПРОМАХ в счёте: модель не описала поток окна,
- * исключать её значило бы прятать ошибку модели.
+ * The window volume is incomparable with the model: journal visits outside [model median / 2; × 2] AND further than
+ * 3·√median from it (Poisson volume noise ~√n, 3σ is not chance). Such a record is counted as a MISS: the model failed
+ * to describe the flow of the window, and excluding it would hide a model error.
  */
 export const VOLUME_RATIO = 2;
 export const VOLUME_Z = 3;
 
 /**
- * Повторное ревью u2p4 (B1): критерий финала проверял КАЛИБРОВКУ (честный 80 % интервал любой ширины < 0,5 ловит ~80 %),
- * а не ТОЧНОСТЬ. К финалу добавлено «модель полезнее наивного прогноза»: средний interval score (Gneiting–Raftery 2007,
- * строго собственное правило для центрального интервала: ширина + штраф 2/α за выход факта) модели МЕНЬШЕ, чем у
- * наивной базы на тех же окнах. Наивная база — то, что сказал бы владелец без модели: «как раньше» — доля метрики в
- * журнале ДО окна (вся история с начала журнала, исход визита — по знанию на начало окна) с шумом выборки окна (80 %
- * Уилсон при ожидаемом числе визитов окна по истории). База есть, если история ≥ длины окна и в ней ≥ NAIVE_MIN_HIST
- * визитов. Окон с базой < FINAL_MIN_N — «не проверено», финал НЕ выполнен.
+ * The criterion above checks CALIBRATION (an honest 80 % interval of any width < 0.5 catches ~80 %), not ACCURACY.
+ * So the final criterion also requires "the model beats a naive forecast": the mean interval score (Gneiting–Raftery
+ * 2007, a strictly proper rule for a central interval: width + penalty 2/α when the fact falls outside) of the model
+ * is LOWER than that of a naive baseline on the same windows. The naive baseline is what the owner would say without
+ * a model: "same as before" — the metric share in the journal BEFORE the window (whole history from the journal start,
+ * visit outcome as known at the window start) with window sampling noise (80 % Wilson at the expected number of window
+ * visits from history). The baseline exists if the history is ≥ the window length and has ≥ NAIVE_MIN_HIST visits.
+ * Fewer than FINAL_MIN_N windows with a baseline — "not verified", the final criterion is NOT met.
  */
 export const NAIVE_MIN_HIST = 20;
-/** z центрального интервала уровня level (0,8 → 1,2816) */
+/** z of the central interval of the given level (0.8 → 1.2816) */
 const zOf = (level: number): number => (Math.abs(level - 0.8) < 1e-9 ? 1.2815515655446004 : Math.abs(level - 0.9) < 1e-9 ? 1.6448536269514722 : Math.abs(level - 0.95) < 1e-9 ? 1.959963984540054 : 1.2815515655446004);
-/** interval score центрального интервала уровня level (меньше — лучше) */
+/** interval score of the central interval of the given level (lower is better) */
 export function intervalScore(lo: number, hi: number, x: number, level: number): number {
   const a = 1 - level;
   return (hi - lo) + (2 / a) * Math.max(0, lo - x) + (2 / a) * Math.max(0, x - hi);
 }
-/** наивная база окна: доля истории p, n визитов истории, длина истории и окна (с) → интервал уровня level или причина */
+/** naive baseline of a window: history share p, n history visits, history and window length (s) → interval or a reason */
 export function naiveBase(p: number | null, histN: number, histSec: number, windowSec: number, level: number): { share: number; n: number; lo: number; hi: number } | string {
   if (!(histSec >= windowSec - 1e-9)) return `история журнала до окна короче окна`;
   if (p === null || histN < NAIVE_MIN_HIST) return `в истории до окна < ${NAIVE_MIN_HIST} визитов с известным исходом`;
@@ -74,15 +76,15 @@ export function naiveBase(p: number | null, histN: number, histSec: number, wind
   return { share: +p.toPrecision(4), n: +n.toPrecision(4), lo: +w.lo.toPrecision(4), hi: +w.hi.toPrecision(4) };
 }
 
-/** интервал информативен: не шире PRED_MAX_WIDTH и не вырожден в 0 или 1 */
+/** the interval is informative: no wider than PRED_MAX_WIDTH and not degenerate at 0 or 1 */
 export const informative = (p: { lo: number; hi: number }): boolean => p.hi - p.lo < PRED_MAX_WIDTH - 1e-12 && !(p.hi - p.lo < 1e-12 && (p.lo <= 1e-12 || p.hi >= 1 - 1e-12));
-/** объём журнала несопоставим с медианой визитов окна в модели */
+/** the journal volume is incomparable with the median number of window visits in the model */
 export const volumeMismatch = (counted: number, medianN: number): boolean =>
   medianN > 0 && (counted > medianN * VOLUME_RATIO || counted < medianN / VOLUME_RATIO) && Math.abs(counted - medianN) > VOLUME_Z * Math.sqrt(medianN);
 
 export interface PredInterval { level: number; lo: number; hi: number; windows: number; windowLen: number; medianN: number }
 
-/** предсказательный интервал уровня `level` по долям окон (≥ PRED_MIN_WINDOWS), иначе причина отказа строкой */
+/** predictive interval of level `level` from window shares (≥ PRED_MIN_WINDOWS); otherwise the refusal reason as a string */
 export function predInterval(shares: readonly number[], ns: readonly number[], level: number, windowLen: number): PredInterval | string {
   if (shares.length < PRED_MIN_WINDOWS) return `окон длины прогноза в прогоне ${shares.length} < ${PRED_MIN_WINDOWS} — удлините прогон (--horizon) или сократите срок (--horizon-days)`;
   const s = [...shares].sort((a, b) => a - b);
@@ -92,24 +94,24 @@ export function predInterval(shares: readonly number[], ns: readonly number[], l
   return { level, lo: r4(quantile(s, a)), hi: r4(quantile(s, 1 - a)), windows: s.length, windowLen: +windowLen.toPrecision(6), medianN: quantile(sn, 0.5) };
 }
 
-/* ── цепочка реестра ─────────────────────────────────────────────────────────────── */
+/* ── registry chain ──────────────────────────────────────────────────────────────── */
 
 const sha = (s: string): string => createHash('sha256').update(s, 'utf8').digest('hex');
 
-/** хэш записи: sha256 JSON записи без поля `hash` (порядок ключей — как записан) */
+/** record hash: sha256 of the record JSON without the `hash` field (key order as written) */
 export function recordHash(rec: Record<string, unknown>): string {
   const { hash: _h, ...body } = rec;
   return sha(JSON.stringify(body));
 }
 
-/** хэш строки реестра как звена: у записи с `hash` — он, у старой (без хэша) — sha256 самой строки */
+/** hash of a registry line as a chain link: `hash` for a hashed record, sha256 of the line itself for an old one */
 export const lineHash = (line: string, rec: Record<string, unknown>): string => (typeof rec.hash === 'string' ? rec.hash : sha(line));
 
 export interface ChainHead { seq: number; hash: string }
 
 /**
- * Проверка цепочки по строкам (пустые пропущены): у записи с `hash` — хэш сходится, `prev` = звено предыдущей строки,
- * `seq` = номер строки (с 1). Старые записи без хэша — как есть (их защищает следующая хэшированная). Ошибка — строкой.
+ * Chain check over lines (empty ones skipped): for a record with `hash` the hash matches, `prev` = link of the previous
+ * line, `seq` = line number (from 1). Old records without a hash pass as is (protected by the next hashed one). Error — a string.
  */
 export function verifyChain(lines: readonly string[], recs: ReadonlyArray<Record<string, unknown>>): { ok: true; head: ChainHead | null } | { ok: false; line: number; why: string } {
   let prev: string | null = null;
@@ -127,37 +129,37 @@ export function verifyChain(lines: readonly string[], recs: ReadonlyArray<Record
   return { ok: true, head };
 }
 
-/* ── перерегистрация ─────────────────────────────────────────────────────────────── */
+/* ── re-registration ─────────────────────────────────────────────────────────────── */
 
 /**
- * Ревью u2p4 (блок 1): повтор — по РАЗОБРАННОЙ сути, а не по строке метрики. Строго: одно окно — один прогноз на
- * популяцию визитов. Конфликт — окна перекрываются И наборы шагов (нормализованные id/«шаг: согласование» из `steps`)
- * пересекаются — независимо от measure и порога. Обоснование: track record считает прогнозы независимыми испытаниями;
- * два прогноза по общим визитам в общем времени — это одна ставка, записанная дважды (синоним порога `30m`/`0.5h`,
- * соседний порог, `wait` рядом с `response`, `--step a` рядом с `a,b`): так раздувается n и выбирается удобный
- * вариант после факта. Другая метрика на те же визиты — отдельный реестр (отдельный track record).
- * Записи задним числом (`retro`) и старые без хэша в счёт не идут — ни блокируют, ни блокируются.
+ * A repeat is detected by PARSED meaning, not by the metric string. Strictly: one window — one forecast per visit
+ * population. Conflict: the windows overlap AND the step sets (normalised ids / "<step>: approval" names from `steps`)
+ * intersect — regardless of measure and threshold. Rationale: the track record treats forecasts as independent trials;
+ * two forecasts over shared visits in shared time are one bet written twice (threshold synonym `30m`/`0.5h`,
+ * neighbouring threshold, `wait` next to `response`, `--step a` next to `a,b`): that inflates n and lets one pick the
+ * convenient variant after the fact. A different metric on the same visits needs a separate registry (track record).
+ * Back-dated (`retro`) records and old unhashed ones are out of the count — they neither block nor get blocked.
  */
 interface WinRec { id: string; metric: string; recordedAt: string; horizonDays: number; steps?: string[]; journalSteps?: string[]; retro?: boolean; hash?: string }
 const win = (f: WinRec): { from: number; to: number } => { const from = Date.parse(f.recordedAt) / 1000; return { from, to: from + f.horizonDays * 86400 }; };
 const normStep = (x: string): string => x.trim().toLowerCase().replace(/ё/g, 'е');
 /**
- * Повторное ревью u2p4 (Б1, Б2): ключ повтора — ПОПУЛЯЦИЯ ЖУРНАЛА, которую реально сверяет `check`, а не id шагов:
- *  — метрика согласований (пресет старшего или шаблон `@approval`) без `journalSteps` сверяется по ВСЕМ запросам
- *    согласования (журнал бота — `approvalRequests`, общий журнал — этапы «<шаг>: согласование»), с `--step` или без —
- *    постоянный ключ APPROVAL_POP; он пересекается с любым шагом согласования по имени;
- *  — шаблон со своими шагами сверяется по этапам журнала с id ИЛИ подписью шага (`journalSteps`) — ключ = нормализованное
- *    объединение `journalSteps ∪ steps` (копия модели с новым id и той же подписью — та же популяция).
- * Детектор метрики согласований повторяет разбор `parseForecastMetric` (замок на совпадение — в тесте), без импорта
- * (ops-forecast импортирует этот модуль).
+ * The repeat key is the JOURNAL POPULATION that `check` actually compares against, not step ids:
+ *  — an approval metric (senior preset or `@approval` template) without `journalSteps` is checked against ALL approval
+ *    requests (bot journal — `approvalRequests`, generic journal — stages named "<step>: approval"), with or without
+ *    `--step` — the constant key APPROVAL_POP; it intersects any approval step by name;
+ *  — a template with its own steps is checked against journal stages by step id OR label (`journalSteps`) — key = the
+ *    normalised union `journalSteps ∪ steps` (a model copy with a new id and the same label is the same population).
+ * The approval-metric detector mirrors the parsing in `parseForecastMetric` (a test pins the match) without importing
+ * it (ops-forecast imports this module).
  */
 export const APPROVAL_POP = '@approval';
 const APPROVAL_PRESETS = new Set(['senior-unanswered-30m', 'senior-response-30m']);
 export const isApprovalMetric = (metric: string): boolean => APPROVAL_PRESETS.has(metric) || /^(wait|response)>[^@]*@approval$/.test(metric);
-/** имя этапа журнала — шаг согласования («<шаг>: согласование» модели или скрытый id с разделителем) */
-const isApprovalName = (x: string): boolean => APPROVAL_POP === x || x.endsWith(': согласование') || x.includes('~согласование~'); // MARK из logic/approval.ts
+/** journal stage name is an approval step ("<step>: approval" of the model, spelled in Russian, or a hidden id with the separator) */
+const isApprovalName = (x: string): boolean => APPROVAL_POP === x || x.endsWith(': согласование') || x.includes('~согласование~'); // MARK from logic/approval.ts
 
-/** популяция журнала, по которой check сверяет запись */
+/** journal population that check compares the record against */
 export function journalPopulation(f: Pick<WinRec, 'metric' | 'steps' | 'journalSteps'>): Set<string> {
   if (isApprovalMetric(f.metric) && f.journalSteps === undefined) return new Set([APPROVAL_POP]);
   return new Set([...(f.journalSteps ?? []), ...(f.steps ?? [])].map(normStep));
@@ -169,7 +171,7 @@ const popsMeet = (a: Set<string>, b: Set<string>): boolean => {
   return false;
 };
 
-/** уже зарегистрированный (с хэшем, не задним числом) прогноз с перекрывающимся окном и общей популяцией журнала — или null */
+/** an already registered (hashed, not back-dated) forecast with an overlapping window and a shared journal population — or null */
 export function reregistration(existing: readonly WinRec[], rec: WinRec): WinRec | null {
   if (rec.retro === true) return null;
   const w = win(rec);
@@ -188,23 +190,23 @@ export function reregistration(existing: readonly WinRec[], rec: WinRec): WinRec
 export interface TrackRow {
   id: string; verdict: string; forecast: number; share: number | null;
   pred?: { level: number; lo: number; hi: number }; registered: boolean; retro: boolean;
-  /** визитов с известным исходом в окне журнала и медиана визитов окна в модели (pred.medianN) */
+  /** visits with a known outcome in the journal window and the median window visits in the model (pred.medianN) */
   counted?: number; medianN?: number;
-  /** повторное ревью u2p4 (B1): interval score модели и наивной базы на этом окне (нет — базы нет) */
+  /** interval score of the model and of the naive baseline on this window (absent — no baseline) */
   is?: { model: number; naive: number };
 }
 
 export interface TrackRecord {
-  /** записей в сверке; из них в счёте — `n` */
+  /** records in the check; `n` of them are counted */
   total: number; n: number;
   excluded: { unregistered: number; retro: number; noPred: number; early: number; noData: number; incomparable: number; uninformative: number; lowVolume: number };
-  /** в счёте как промах: объём окна несопоставим с моделью */
+  /** counted as a miss: the window volume is incomparable with the model */
   volumeMismatch: number;
   hits: number; hitRate: number | null; hitCi: { lo: number; hi: number } | null;
   calibration: { nominal: number | null; coverage: number | null; ci: { lo: number; hi: number } | null; below: number; above: number; verdict: 'consistent' | 'narrow' | 'wide' | 'too-few' | 'none'; text: string };
   bias: { mean: number | null; ci: { lo: number; hi: number } | null; mae: number | null; text: string };
   final: { minN: number; minHitRate: number; passed: boolean; text: string };
-  /** повторное ревью u2p4 (B1): модель против наивной базы по interval score на окнах в счёте, где база есть */
+  /** model versus the naive baseline by interval score on the counted windows that have a baseline */
   skill: { n: number; model: number | null; naive: number | null; diffCi: { lo: number; hi: number } | null; verdict: 'better' | 'worse' | 'not-checked'; text: string };
   head: ChainHead | null;
 }
@@ -212,7 +214,7 @@ export interface TrackRecord {
 const pct = (x: number | null): string => (x === null ? '—' : `${Math.round(x * 1000) / 10} %`);
 const pp = (x: number): string => `${x >= 0 ? '+' : ''}${Math.round(x * 1000) / 10} п.п.`;
 
-/** 95 % интервал Уилсона доли k из n (n > 0) — та же формула, что у сверки (ops-forecast.wilson) */
+/** 95 % Wilson interval of the share k out of n (n > 0) — same formula as in the check (ops-forecast.wilson) */
 export function wilsonCi(k: number, n: number, z = 1.96): { lo: number; hi: number } {
   const p = k / n; const z2 = z * z;
   const c = (p + z2 / (2 * n)) / (1 + z2 / n);
@@ -220,7 +222,7 @@ export function wilsonCi(k: number, n: number, z = 1.96): { lo: number; hi: numb
   return { lo: Math.max(0, c - h), hi: Math.min(1, c + h) };
 }
 
-/** попал ли факт в предсказательный интервал (границы включительно) */
+/** whether the fact fell into the predictive interval (bounds inclusive) */
 export const inPred = (share: number, p: { lo: number; hi: number }): boolean => share >= p.lo - 1e-12 && share <= p.hi + 1e-12;
 
 export function trackRecord(rows: readonly TrackRow[], head: ChainHead | null): TrackRecord {
@@ -263,7 +265,7 @@ export function trackRecord(rows: readonly TrackRow[], head: ChainHead | null): 
   const biasText = mean === null ? 'смещение: прогнозов в счёте нет'
     : ci === null ? `смещение (факт − прогноз): ${pp(mean)} по одному прогнозу — интервала нет`
       : `смещение (факт − прогноз): ${pp(mean)}, 95 % [${pp(ci.lo)}; ${pp(ci.hi)}]${ci.lo > 0 ? ' — модель систематически ЗАНИЖАЕТ' : ci.hi < 0 ? ' — модель систематически ЗАВЫШАЕТ' : ' — систематического смещения не видно'}; средняя |ошибка| ${pp(mae!).replace('+', '')}`;
-  // повторное ревью u2p4 (B1): точность против наивной базы
+  // accuracy against the naive baseline
   const sk = inCount.filter((r) => r.is !== undefined);
   const skM = sk.length > 0 ? sk.reduce((s2, r) => s2 + r.is!.model, 0) / sk.length : null;
   const skB = sk.length > 0 ? sk.reduce((s2, r) => s2 + r.is!.naive, 0) / sk.length : null;
@@ -273,7 +275,7 @@ export function trackRecord(rows: readonly TrackRow[], head: ChainHead | null): 
   const skText = skVerdict === 'not-checked'
     ? `точность против наивного прогноза НЕ проверена: наивная база (доля в журнале до окна) есть у ${sk.length} окон в счёте из нужных ${FINAL_MIN_N}`
     : `interval score модели ${f3(skM!)} против наивного «как раньше» ${f3(skB!)} (${sk.length} окон; меньше — лучше; 95 % разности [${f3(skCi!.lo)}; ${f3(skCi!.hi)}]) — модель ${skVerdict === 'better' ? 'точнее' : 'НЕ точнее'} наивного прогноза`;
-  // ревью u2p4: «широкие» интервалы (ловят больше заявленного) — способ набрать попадания; финал не засчитывается
+  // "wide" intervals (catching more than declared) are a way to collect hits; they do not satisfy the final criterion
   const calibOk = n >= FINAL_MIN_N && hitRate !== null && hitRate >= FINAL_MIN_HIT - 1e-12 && calVerdict !== 'wide';
   const passed = calibOk && skVerdict === 'better';
   const crit = `критерий финала (≥ ${FINAL_MIN_N} прогнозов, попадание ≥ ${pct(FINAL_MIN_HIT)})`;
@@ -297,7 +299,7 @@ export function trackRecord(rows: readonly TrackRow[], head: ChainHead | null): 
   };
 }
 
-/** строка «не в счёте» для лога */
+/** the "not counted" line for the log */
 export function excludedText(t: TrackRecord): string {
   const e = t.excluded;
   const parts = [

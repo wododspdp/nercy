@@ -1,10 +1,10 @@
 /**
- * Волна 2 / П3 — лист решения:
- *  • 3а: загрузка не определена (ни у шагов, ни у людей пула) — «загрузка не определена», без «0.00» и вывода об избытке;
- *  • 3б: Markdown листа — без имени человека пула (на экране имя есть);
- *  • Б-421 (итог ревью волны 2): ρ* — по той же цене ожидания, что таблица Δприбыли; цена модели (`costs.waitPerHour["*"]`) — пометкой;
- *  • 3в: `buildDecisionArtifact` при занятом флаге не стартует (симметрично `buildLeverCard`, Б-399).
- * Вход — настоящие прогоны движка (`replicate`), подмена — только поля загрузки в них.
+ * The decision sheet:
+ *  • utilization is undefined (neither for steps nor for pool people) — "utilization is undefined", without "0.00" and a conclusion about excess;
+ *  • the sheet's Markdown — without the pool person's name (the screen shows the name);
+ *  • ρ* — at the same waiting price as the Δprofit table; the model's price (`costs.waitPerHour["*"]`) — as a note;
+ *  • `buildDecisionArtifact` does not start while the busy flag is set (symmetric to `buildLeverCard`).
+ * The input is real engine runs (`replicate`); only the utilization fields in them are substituted.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { replicate, type RunResult } from '@ops/core';
@@ -33,7 +33,7 @@ const ONE: SandboxNet = {
 describe('3а: загрузка не определена — вывода об избытке нет', () => {
   it('у шагов ρ = NaN, людей пула в прогоне нет — «загрузка не определена», ρ факт NaN', async () => {
     const base = real(RENTAL_LIKE).map((r) => ({ ...r, resources: [] }));
-    expect(base.every((r) => r.stations.every((s) => Number.isNaN(s.rho)))).toBe(true); // предпосылка
+    expect(base.every((r) => r.stations.every((s) => Number.isNaN(s.rho)))).toBe(true); // precondition
     const a = await decide(RENTAL_LIKE, base);
     const t = a.economicContext.text;
     expect(t).toContain('; загрузка не определена ни у шагов, ни у людей общего пула — сравнивать с оптимумом нечего, вывода об избытке или нехватке мощности нет.');
@@ -73,7 +73,7 @@ describe('Б-421 (ревью волны 2): ρ* — по цене таблицы
   it('RENTAL_LIKE (waitPerHour * = 2, своей цены экрана денег нет): ρ* по цене таблицы (3 ₾), пометка о 2 ₾ на листе и в Markdown', async () => {
     const a = await decide(RENTAL_LIKE, real(RENTAL_LIKE));
     const spec = economicsOf(RENTAL_LIKE);
-    expect(spec.costOfDelayPerUnitTime).toBe(DEFAULT_ECONOMICS.costOfDelayPerUnitTime); // предпосылка: таблица по учебной
+    expect(spec.costOfDelayPerUnitTime).toBe(DEFAULT_ECONOMICS.costOfDelayPerUnitTime); // precondition: the table uses the training economics
     const rate = meanRate(RENTAL_LIKE, spec.costPerServer, RUN.warmup, RUN.horizon - RUN.warmup).rate;
     expect(a.economicContext.rhoStar).toBe(optimalUtilization(spec.costOfDelayPerUnitTime, rate));
     expect(a.economicContext.text).toMatch(/^При ваших ценах \(ожидание 3 ₾ против /);

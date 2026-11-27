@@ -1,38 +1,39 @@
 /**
- * ТЕКСТЫ СЕКЦИИ НА ЛЕНДИНГЕ — ДВА ЯЗЫКА.
+ * TEXTS OF THE LANDING SECTION — MULTILINGUAL.
  *
- * Лендинг example.com двуязычный (переключатель RU/EN в шапке), а диагност —
- * только русский. Секция живёт на лендинге, значит обязана говорить на обоих:
- * русская секция на английской странице читается как недоделка.
+ * The landing page is bilingual (an RU/EN switch in the header), while the
+ * diagnostic is Russian only. The section lives on the landing page, so it
+ * must speak both: a Russian section on an English page reads as unfinished.
  *
- * 🔴 РУССКИЕ ФОРМУЛИРОВКИ СИМПТОМОВ НЕ ДУБЛИРУЮТСЯ — они берутся из
- * `config/symptoms.ts`, единственного места, где живёт этот текст. Дубль
- * разошёлся бы с диагностом при первой же правке, и человек, пришедший с
- * лендинга, увидел бы там другие слова про то же самое.
+ * 🔴 THE RUSSIAN SYMPTOM WORDINGS ARE NOT DUPLICATED — they are taken from
+ * `config/symptoms.ts`, the only place where this text lives. A duplicate
+ * would diverge from the diagnostic at the first edit, and a visitor coming
+ * from the landing page would see different words about the same thing.
  *
- * ⚠ АНГЛИЙСКИЙ — ЧЕРНОВОЙ ПЕРЕВОД, ЖДЁТ СЛОВА ВЛАДЕЛЬЦА. Это продающий текст,
- * а не интерфейсные надписи: смысл сохранён, тон — на его усмотрение.
+ * ⚠ THE ENGLISH IS A DRAFT TRANSLATION, PENDING FINAL REVIEW. It is sales
+ * copy, not interface labels: the meaning is preserved, the tone is still open.
  */
 import { symptomById } from '../config/symptoms.js';
 import { nodeById, TREE_ZONES, type FixKind } from '../config/template-tree.js';
 
 /**
- * 🔴 ГРУЗИНСКИЙ — ЧЕРНОВОЙ ПЕРЕВОД, ЖДЁТ ВЫЧИТКИ НОСИТЕЛЯ. Смысл выверен,
- * тон продажи — нет: это продающий текст, а не подписи кнопок.
+ * 🔴 THE GEORGIAN IS A DRAFT TRANSLATION, PENDING A NATIVE PROOFREAD. The
+ * meaning is verified, the sales tone is not: it is sales copy, not button labels.
  */
 export type Lang = 'ru' | 'en' | 'ka';
 
 /**
- * Четыре симптома для лендинга из четырнадцати в диагносте.
+ * Four symptoms for the landing page out of the fourteen in the diagnostic.
  *
- * 🔴 ЭТО РОВНО ТЕ ЖЕ ЧЕТЫРЕ БОЛИ, ЧТО СТОЯТ КАРТОЧКАМИ НА СТРАНИЦЕ. Карточка
- * «Знакомо?» отмечает свой пункт на карте, и если списки разъедутся, человек
- * нажмёт боль, карта загорится, а в перечне пунктов ничего не отметится —
- * поведение, которое выглядит как поломка. Список задаёт страница, но живёт
- * он здесь, потому что отсюда его берёт и сама карта.
+ * 🔴 THESE ARE EXACTLY THE SAME FOUR PAINS THAT APPEAR AS CARDS ON THE PAGE.
+ * A "Sounds familiar?" card checks its item on the map, and if the lists
+ * diverge, the visitor taps a pain, the map lights up, but nothing gets
+ * checked in the item list — behaviour that looks like a bug. The page defines
+ * the list, but it lives here because the map takes it from here too.
  *
- * Полный список из четырнадцати живёт в диагносте, и на него ведёт кнопка:
- * страница обязана оставить ощущение «это про меня», а не заменить разбор.
+ * The full list of fourteen lives in the diagnostic, and the button leads to
+ * it: the page must leave the feeling "this is about me", not replace the
+ * full analysis.
  */
 export const LANDING_SYMPTOMS: readonly string[] = [
   'chat-leads',
@@ -41,7 +42,7 @@ export const LANDING_SYMPTOMS: readonly string[] = [
   'bus-factor',
 ];
 
-/** Английские формулировки тех же пяти пунктов. */
+/** English wordings of the same five items. */
 const SYMPTOMS_EN: Record<string, string> = {
   'chat-leads': 'Leads live in personal chats',
   'manual-report': 'The report is assembled by hand every week',
@@ -52,7 +53,7 @@ const SYMPTOMS_EN: Record<string, string> = {
   'unknown-margin': 'I see revenue, but not profit per order',
 };
 
-/** Те же пять пунктов по-грузински. */
+/** The same five items in Georgian. */
 const SYMPTOMS_KA: Record<string, string> = {
   'chat-leads': 'განაცხადები მენეჯერის პირად ჩატებშია',
   'manual-report': 'ანგარიში ყოველ კვირას ხელით იკრიბება',
@@ -70,10 +71,11 @@ export function symptomTitle(id: string, lang: Lang): string {
 }
 
 /**
- * 🔴 КАРТА ТОЖЕ ГОВОРИТ НА ДВУХ ЯЗЫКАХ. Замер на живой странице: чипы и расклад
- * переключались, а подписи зон и названия участков оставались русскими — они
- * приходят из конфига диагноста, который одноязычен. Замок на кириллицу это
- * пропускал, потому что смотрел на чипы и расклад, а не на саму карту.
+ * 🔴 THE MAP IS MULTILINGUAL TOO. Measured on the live page: chips and the
+ * breakdown switched language, while zone labels and node names stayed
+ * Russian — they come from the diagnostic's config, which is monolingual. The
+ * Cyrillic lock missed it because it looked at the chips and the breakdown,
+ * not at the map itself.
  */
 const ZONES_EN: Record<string, string> = {
   attract: 'Acquisition',
@@ -105,7 +107,7 @@ const NODES_EN: Record<string, string> = {
   report: 'Reporting',
 };
 
-/** Ступени состояния — те же четыре, что на карте диагноста. */
+/** State levels — the same four as on the diagnostic's map. */
 const PAIN_EN: readonly string[] = ['calm', 'pulled along', 'losing noticeably', 'losing the most'];
 
 const ZONES_KA: Record<string, string> = {
@@ -160,15 +162,16 @@ export function painLabel(pain: number, lang: Lang, ruLabel: string): string {
 
 
 /**
- * СМЫСЛ БОЛИ И РОЛЬ УЧАСТКА НА ТРЁХ ЯЗЫКАХ.
+ * THE MEANING OF A PAIN AND THE ROLE OF A NODE IN THREE LANGUAGES.
  *
- * 🔴 ЗАВЕДЕНО ПО РЕВЬЮ. Оба текста показывались ТОЛЬКО по-русски: под картой
- * русский читал «почему это дорого», а английский и грузинский — голый
- * заголовок, который сами же и нажали. Интерфейс при этом выглядел рабочим, то
- * есть страница молча отдавала двум языкам из трёх половину смысла.
+ * 🔴 Both texts used to be shown in Russian ONLY: below the map a Russian
+ * reader saw "why this is costly", while English and Georgian readers saw the
+ * bare heading they had just tapped. The interface still looked functional,
+ * i.e. the page silently gave two languages out of three half of the meaning.
  *
- * Русские тексты не дублируются — они живут в конфиге диагноста (`symptoms.ts`,
- * `template-tree.ts`) и берутся оттуда. Здесь только переводы.
+ * The Russian texts are not duplicated — they live in the diagnostic's config
+ * (`symptoms.ts`, `template-tree.ts`) and are taken from there. Only the
+ * translations are here.
  */
 const MEANING_SHORT: Record<Lang, Record<string, string>> = {
   ru: {},
@@ -250,19 +253,19 @@ const ROLE_TEXT: Record<Lang, Record<string, string>> = {
   },
 };
 
-/** Короткий смысл боли: одна фраза под картой. Пусто — значит показывать нечего. */
+/** Short meaning of a pain: one phrase below the map. Empty means there is nothing to show. */
 export function painMeaning(id: string, lang: Lang): string {
   if (lang === 'ru') return первоеПредложение(symptomById(id)?.meaning ?? '');
   return MEANING_SHORT[lang][id] ?? '';
 }
 
-/** Что участок делает в бизнесе. */
+/** What the node does in the business. */
 export function nodeRole(id: string, lang: Lang): string {
   if (lang === 'ru') return nodeById(id)?.role ?? '';
   return ROLE_TEXT[lang][id] ?? '';
 }
 
-/** Первое предложение: в конфиге `meaning` — абзац, а под картой нужна строка. */
+/** First sentence: in the config `meaning` is a paragraph, while a single line is needed below the map. */
 function первоеПредложение(text: string): string {
   const конец = text.search(/[.!?](\s|$)/);
   return конец < 0 ? text : text.slice(0, конец + 1);
@@ -273,7 +276,7 @@ export interface FixCopy {
   hint: string;
 }
 
-/** Подписи ступеней «кто чинит» — то, ради чего секция и стоит на лендинге. */
+/** Labels of the "who fixes it" levels — the reason the section is on the landing page at all. */
 export const FIX_COPY: Record<Lang, Record<FixKind, FixCopy>> = {
   ru: {
     self: { title: 'Сделаете сами', hint: 'договорённость и порядок работы — инструмент не нужен' },
@@ -293,10 +296,10 @@ export const FIX_COPY: Record<Lang, Record<FixKind, FixCopy>> = {
 };
 
 /**
- * СКЛОНЕНИЕ ПО ЧИСЛУ. Сводка под картой печатает живые числа, и «выбрано 4
- * боль · задето 9 участок» — это не мелочь стиля: строка стоит ровно там, где
- * человек решает, верить ли остальному. Английскому хватает `s`, грузинский
- * форму не меняет вовсе.
+ * PLURAL FORMS BY NUMBER. The summary below the map prints live numbers, and
+ * a wrong grammatical form after a number is not a style nitpick: the line
+ * sits exactly where the visitor decides whether to trust the rest. English
+ * only needs an `s`, Georgian does not change the form at all.
  */
 export function plural(n: number, formsRu: readonly [string, string, string]): string {
   const сто = Math.abs(n) % 100;
@@ -317,17 +320,17 @@ export interface LandingCopy {
   ctaFull: string;
   ctaTalk: string;
   disclaimer: string;
-  /** одна боль: сколько участков в скольких зонах она задевает */
+  /** one pain: how many nodes in how many zones it affects */
   reachOne: (nodes: number, zones: number) => string;
-  /** несколько: копящийся счёт выбора */
+  /** several: the running tally of the selection */
   reachMany: (pains: number, nodes: number, zones: number) => string;
-  /** зона целиком — приход по `?zone=` */
+  /** a whole zone — arrival via `?zone=` */
   zoneLine: (zone: string, nodes: number) => string;
-  /** кнопка, когда пришли по ссылке из видео с одной болью */
+  /** the button when the visitor came from a video link with one pain */
   ctaDeep: string;
-  /** кнопка, когда человек набрал две и больше */
+  /** the button when the visitor has picked two or more */
   ctaMap: string;
-  /** свёрнутый хвост легенды */
+  /** the collapsed tail of the legend */
   more: (n: number) => string;
 }
 

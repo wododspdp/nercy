@@ -1,45 +1,45 @@
 /**
- * U3-П2 (этап 7, критерий финала 3): СКВОЗНОЙ СТОРОЖ ПРОИСХОЖДЕНИЯ ЧИСЕЛ ВЫВОДА.
+ * END-TO-END PROVENANCE GUARD FOR OUTPUT NUMBERS.
  *
- * Правило: у каждого числа в выводе команды `ops …` — интервал или законная причина точки (точное число из данных,
- * счётчик, эхо входа) — и источник. Раньше правило держалось ревью; здесь — машинная проверка конверта:
+ * The rule: every number in the output of an `ops …` command has an interval or a legitimate reason to be a point (an exact number from data,
+ * a counter, an echo of the input) — and a source. Earlier the rule was held by review; here is a machine check of the envelope:
  *
- *   1. `numericLeaves(doc)` — все числа конверта с путём (индексы массивов → `[]`, ключи-словари → `*`);
- *   2. `autoCover` — формы происхождения, которые УЖЕ есть в выводах (новую не плодим, их узнаём):
- *        · сосед `<ключ>Ci` / `<ключ>CI` / `<ключ>Lo`+`<ключ>Hi` / `<ключ>Half` у числа `<ключ>`;
- *        · объект `{value|mean|perWeek|…, lo, hi}` или `{…, ci}` — число-значение с интервалом рядом;
- *        · края интервала: `lo`/`hi`/… внутри `ci`-подобного объекта или объекта со значением;
- *        · каноническая форма `provNum` (contract/output.schema.json `$defs/provNum`): `{value, ci | point, source}`;
- *   3. белый список (`provenance-whitelist.ts`) — законные точки с причиной у КАЖДОЙ строки и известные дыры
- *      (`kind: 'gap'`) с Б-номером. Число, не покрытое ни формой, ни списком, — провал сторожа.
+ *   1. `numericLeaves(doc)` — all numbers of the envelope with a path (array indices → `[]`, dictionary keys → `*`);
+ *   2. `autoCover` — provenance forms that ALREADY exist in outputs (no new one is introduced, they are recognised):
+ *        · a neighbour `<key>Ci` / `<key>CI` / `<key>Lo`+`<key>Hi` / `<key>Half` of the number `<key>`;
+ *        · an object `{value|mean|perWeek|…, lo, hi}` or `{…, ci}` — a value number with an interval next to it;
+ *        · interval edges: `lo`/`hi`/… inside a `ci`-like object or an object with a value;
+ *        · the canonical form `provNum` (contract/output.schema.json `$defs/provNum`): `{value, ci | point, source}`;
+ *   3. the whitelist (`provenance-whitelist.ts`) — legitimate points with a reason on EVERY row and known gaps
+ *      (`kind: 'gap'`) with a backlog id. A number covered by neither a form nor the list fails the guard.
  *
- * Чего сторож НЕ доказывает: что интервал ВЕРЕН (только что он есть), что источник назван верно, что сосед `ci`
- * относится к этому числу по смыслу (узнаётся по имени). Текст (Markdown/HTML страницы, строки отчёта) не разбирается —
- * числа внутри строк вне сторожа (см. docs/final-criteria.md, критерий 3).
+ * What the guard does NOT prove: that the interval is RIGHT (only that it exists), that the source is named correctly, that a neighbouring `ci`
+ * relates to this number by meaning (it is recognised by name). Text (Markdown/HTML pages, report lines) is not parsed —
+ * numbers inside strings are outside the guard.
  */
 
-/** ключи-«значения»: в объекте с `lo`/`hi` или `ci` это число и есть оцениваемое */
+/** "value" keys: in an object with `lo`/`hi` or `ci` this number is the estimated one */
 export const VALUE_KEYS: ReadonlySet<string> = new Set(['value', 'mean', 'perWeek', 'est', 'estimate', 'point', 'median', 'delta', 'diff', 'p50', 'p95', 'share', 'rate', 'total', 'model', 'forecast']);
-/** края интервала */
+/** interval edges */
 export const EDGE_KEYS: ReadonlySet<string> = new Set(['lo', 'hi', 'low', 'high', 'lower', 'upper', 'ciLo', 'ciHi']);
-/** разброс рядом со значением (СО по повторам / стандартная ошибка) — форма «значение ± разброс» */
+/** the spread next to a value (SD over replications / standard error) — the "value ± spread" form */
 export const SPREAD_KEYS: ReadonlySet<string> = new Set(['sd', 'se']);
-/** объект-интервал по имени ключа */
+/** an interval object by key name */
 const CI_CONTAINER = /^(ci|CI|interval|pred|range|band|noise)$|Ci$|CI$|Interval$|Range$/;
-/** причины законной точки в канонической форме `provNum.point` */
+/** reasons for a legitimate point in the canonical form `provNum.point` */
 export const POINT_REASONS = ['exact', 'count', 'input', 'definition'] as const;
-/** виды источника в канонической форме `provNum.source.kind` */
+/** source kinds in the canonical form `provNum.source.kind` */
 export const SOURCE_KINDS = ['measured', 'journal', 'assumption', 'computed', 'input'] as const;
 
 export interface NumLeaf {
-  /** нормализованный путь: `.result.perStation[].wq` */
+  /** the normalised path: `.result.perStation[].wq` */
   path: string;
   value: number;
-  /** ключ числа (для `[]` — ключ массива) */
+  /** the key of the number (for `[]` — the array key) */
   key: string;
-  /** объект, где лежит число (для элемента массива — undefined) */
+  /** the object holding the number (for an array element — undefined) */
   parent: Record<string, unknown> | undefined;
-  /** ключ, под которым лежит `parent` (для правила «край внутри ci») */
+  /** the key under which `parent` lies (for the "edge inside ci" rule) */
   parentKey: string | undefined;
 }
 
@@ -47,18 +47,18 @@ const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object
 const isNum = (x: unknown): x is number => typeof x === 'number';
 
 /**
- * Ключ-словарь (id шага, человека, параметра, метрики) → `*`. Свои поля конверта — camelCase латиницей
- * (`leadP95`, `perStation`); всё прочее (кириллица, точки, двоеточия, `_`, `-`, цифры в начале, `@`) — словарь.
- * Словари с camelCase-ключами (id шага `reg`) перечислены в `MAP_CONTAINERS`.
+ * A dictionary key (an id of a step, person, parameter, metric) → `*`. The envelope's own fields are Latin camelCase
+ * (`leadP95`, `perStation`); everything else (Cyrillic, dots, colons, `_`, `-`, leading digits, `@`) is a dictionary.
+ * Dictionaries with camelCase keys (step id `reg`) are listed in `MAP_CONTAINERS`.
  */
 export const MAP_CONTAINERS: ReadonlySet<string> = new Set(['byStation', 'byPerson', 'byStep', 'byParam', 'byMetric', 'byKind', 'byTag', 'byCls', 'perParam', 'metrics', 'labels', 'people', 'display']);
 const FIELD = /^[a-z][A-Za-z0-9]*$/;
-/** поля конверта не camelCase: R (повторов) */
+/** envelope fields that are not camelCase: R (replications) */
 const FIELD_EXTRA: ReadonlySet<string> = new Set(['R']);
-/** `parentKey` — ключ объекта-родителя; у элементов массива он с `[]` (словарём элемент массива не бывает) */
+/** `parentKey` — the key of the parent object; for array elements it has `[]` (an array element is never a dictionary) */
 export function normKey(key: string, parentKey: string | undefined): string {
   if (parentKey !== undefined && MAP_CONTAINERS.has(parentKey)) return '*';
-  if (/^v\d+$/.test(key)) return '*'; // id вариантов compare (v0, v1, …)
+  if (/^v\d+$/.test(key)) return '*'; // ids of compare variants (v0, v1, …)
   return FIELD.test(key) || FIELD_EXTRA.has(key) ? key : '*';
 }
 
@@ -73,79 +73,79 @@ export function numericLeaves(doc: unknown): NumLeaf[] {
   return out;
 }
 
-const hasInterval = (o: unknown): boolean => o === null /* ДИ объявлен неизвестным (повторов < 2) — честная форма */
+const hasInterval = (o: unknown): boolean => o === null /* the CI is declared unknown (replications < 2) — an honest form */
   || (isObj(o) && isNum(o['lo']) && isNum(o['hi']))
   || (isObj(o) && (o['lo'] === null || o['hi'] === null) && 'lo' in o && 'hi' in o)
   || (Array.isArray(o) && o.length === 2 && o.every(isNum));
 
-/** Чем покрыто число по формам вывода; null — не покрыто. */
+/** What covers a number by output forms; null — not covered. */
 export function autoCover(l: NumLeaf): string | null {
   const p = l.parent;
   if (p === undefined) return null;
   const k = l.key;
-  // каноническая форма provNum
+  // the canonical provNum form
   if (k === 'value' && isObj(p['source']) && typeof (p['source'] as Record<string, unknown>)['kind'] === 'string' && ('ci' in p ? hasInterval(p['ci']) : typeof p['point'] === 'string')) return 'provNum';
-  // сосед-интервал по имени
+  // a neighbouring interval by name
   for (const s of ['Ci', 'CI', 'Interval', 'Range']) if (`${k}${s}` in p && hasInterval(p[`${k}${s}`])) return `сосед ${k}${s}`;
   if (isNum(p[`${k}Lo`]) && isNum(p[`${k}Hi`])) return `сосед ${k}Lo/${k}Hi`;
   if (isNum(p[`${k}Half`]) || isNum(p[`${k}HalfWidth`])) return `сосед ${k}Half`;
   if (isNum(p[`${k}Se`]) || isNum(p[`${k}Sd`])) return `сосед ${k}Se`;
-  // значение ± разброс по повторам ({mean, sd} / {mean, se}); сам разброс — мера неопределённости
-  // (у описания распределения прогона — `hist` рядом — sd о разбросе заявок, а не о точности среднего: не форма)
+  // value ± spread over replications ({mean, sd} / {mean, se}); the spread itself is a measure of uncertainty
+  // (in a description of a run distribution — `hist` next to it — sd is about the spread of items, not the precision of the mean: not a form)
   const spreadObj = !('hist' in p) && isNum(p['mean']) && [...SPREAD_KEYS].some((x) => isNum(p[x]));
   if (k === 'mean' && spreadObj) return 'значение ± разброс';
   if (SPREAD_KEYS.has(k) && spreadObj) return 'разброс значения';
   if (/(Se|Sd)$/.test(k) && isNum(p[k.slice(0, -2)])) return 'разброс значения';
-  // края
+  // edges
   if (EDGE_KEYS.has(k) && l.parentKey !== undefined && CI_CONTAINER.test(l.parentKey)) return 'край интервала';
   const objHasLoHi = (isNum(p['lo']) && isNum(p['hi'])) || (isNum(p['ciLo']) && isNum(p['ciHi']));
   if (EDGE_KEYS.has(k) && objHasLoHi && Object.keys(p).some((x) => VALUE_KEYS.has(x) && isNum(p[x]))) return 'край интервала';
-  // ciLo/ciHi — ДИ разности (`diff`) в строке сравнения; остальные числа строки ими НЕ покрыты
+  // ciLo/ciHi — the CI of the difference (`diff`) in a comparison row; the other numbers of the row are NOT covered by them
   if (k === 'diff' && isNum(p['ciLo']) && isNum(p['ciHi'])) return 'значение с интервалом';
-  // значение с интервалом рядом
+  // a value with an interval next to it
   if (VALUE_KEYS.has(k) && k !== 'diff' && ((isNum(p['lo']) && isNum(p['hi'])) || ('ci' in p && hasInterval(p['ci'])))) return 'значение с интервалом';
-  // U3-П2 (интеграция с U3-П1, money-trust): значение + `noise` {lo, hi} — 95 % по повторам; null (повторов < 2) — не форма
+  // value + `noise` {lo, hi} — 95 % over replications; null (replications < 2) — not a form
   if (VALUE_KEYS.has(k) && k !== 'diff' && isObj(p['noise']) && isNum((p['noise'] as Record<string, unknown>)['lo']) && isNum((p['noise'] as Record<string, unknown>)['hi'])) return 'значение с интервалом (noise)';
   return null;
 }
 
-/* ── белый список ───────────────────────────────────────────────────────── */
+/* ── whitelist ───────────────────────────────────────────────────────── */
 
 export type WhyKind =
-  /** точное число из данных (счёт строк, сумма по журналу) — интервал не нужен */
+  /** an exact number from data (a row count, a sum over the journal) — no interval needed */
   | 'exact'
-  /** счётчик событий прогона/входа — целое, интервал ему не нужен по смыслу */
+  /** a counter of run/input events — an integer, an interval makes no sense for it */
   | 'count'
-  /** эхо входа или настройки (сид, R, окно, порог) — источник = вход */
+  /** an echo of the input or a setting (seed, R, window, threshold) — the source = the input */
   | 'input'
-  /** служебное (код выхода, версия, бюджет, номер) — не вывод о бизнесе */
+  /** service data (exit code, version, budget, index) — not a conclusion about the business */
   | 'meta'
-  /** описание распределения/ряда прогона (гистограмма, квантили одного прогона) — разброс виден из самой формы */
+  /** a description of a run distribution/series (a histogram, quantiles of one run) — the spread is visible from the form itself */
   | 'shape'
-  /** часть числа, у которого интервал есть уровнем выше (разложение по причинам суммы с ДИ) */
+  /** a part of a number that has an interval one level up (a breakdown by causes of a sum with a CI) */
   | 'part'
-  /** ИЗВЕСТНАЯ ДЫРА: вывод без интервала/источника — с Б-номером; не законная точка */
+  /** A KNOWN GAP: output without an interval/source — with a backlog id; not a legitimate point */
   | 'gap';
 
 export interface WhiteRow {
-  /** команда (`meta.tool` без «ops »); `*` — любая */
+  /** the command (`meta.tool` without "ops "); `*` — any */
   cmd: string;
-  /** путь-шаблон: `*` — один сегмент, `**` — любые (`.result.**.n`) */
+  /** a path pattern: `*` — one segment, `**` — any (`.result.**.n`) */
   path: string;
   kind: WhyKind;
   why: string;
-  /** Б-номер (обязателен у `gap`) */
+  /** the backlog id (required for `gap`) */
   b?: string;
-  /** кто чинит (у `gap` от другого потока: «U3-П1 чинит») */
+  /** who fixes it (for a `gap` owned by another work stream) */
   owner?: string;
   /**
-   * ревью U3-П2 (п.1): у широкой строки (`**`) — точный список путей, увиденных на кейсах; путь вне списка
-   * строкой НЕ покрыт (новое число под широкой строкой сторож назовёт, а не пропустит молча)
+   * a wide row (`**`) has an exact list of paths seen on the cases; a path outside the list is
+   * NOT covered by the row (the guard will name a new number under a wide row rather than let it through silently)
    */
   only?: readonly string[];
 }
 
-/** путь-шаблон → RegExp: сегменты `.x`, `[]`; `*` — одно имя, `**` — что угодно */
+/** a path pattern → RegExp: segments `.x`, `[]`; `*` — one name, `**` — anything */
 export function pathRe(glob: string): RegExp {
   let s = '';
   for (let i = 0; i < glob.length; i++) {
@@ -159,15 +159,15 @@ export function pathRe(glob: string): RegExp {
 
 export interface GuardFinding { cmd: string; path: string; sample: number }
 export interface GuardResult {
-  /** не покрыто ни формой, ни списком */
+  /** covered by neither a form nor the list */
   uncovered: GuardFinding[];
-  /** путь → чем покрыт (для отчёта и таблицы инвентаризации) */
+  /** path → what covers it (for the report and the inventory table) */
   covered: Map<string, string>;
-  /** строки белого списка, которые сработали (индексы) */
+  /** whitelist rows that fired (indices) */
   used: Set<number>;
-  /** gap-строки, ВСЕ числа которых теперь покрыты формой — дыру закрыли, строку пора снять */
+  /** gap rows ALL of whose numbers are now covered by a form — the gap is closed, time to remove the row */
   closedGaps: Set<number>;
-  /** gap-строки, сработавшие хоть раз НЕ покрытым числом */
+  /** gap rows that fired at least once on a number NOT covered */
   openGaps: Set<number>;
 }
 
@@ -175,7 +175,7 @@ export function newGuardResult(): GuardResult {
   return { uncovered: [], covered: new Map(), used: new Set(), closedGaps: new Set(), openGaps: new Set() };
 }
 
-/** Проверить конверт команды `cmd` и сложить в `acc`. */
+/** Checks the envelope of command `cmd` and accumulates into `acc`. */
 export function guardDoc(cmd: string, doc: unknown, rows: readonly WhiteRow[], acc: GuardResult = newGuardResult()): GuardResult {
   const res = rows.map((r): { test(p: string): boolean } | null => {
     if (r.cmd !== '*' && r.cmd !== cmd) return null;

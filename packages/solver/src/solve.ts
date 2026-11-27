@@ -10,9 +10,9 @@ export interface SolveOpts {
   R: number;
   warmup: number;
   horizon: number;
-  /** сколько кандидатов из аналитического фронтира верифицировать через DES */
+  /** how many candidates from the analytic frontier to verify through DES */
   verifyLimit: number;
-  /** предохранитель размера перебора */
+  /** safety cap on the enumeration size */
   maxEnum: number;
 }
 
@@ -28,7 +28,7 @@ export const DEFAULT_SOLVE_OPTS: SolveOpts = {
 export interface VerifiedPoint {
   config: Config;
   cost: number;
-  /** репрезентативный p95 lead time (среднее по репликациям) */
+  /** representative p95 lead time (mean over replications) */
   p95: number;
   passRate: number;
   passes: boolean;
@@ -37,7 +37,7 @@ export interface VerifiedPoint {
 export interface SolveResult {
   solvable: boolean;
   best: VerifiedPoint | null;
-  /** Pareto-фронтир cost×p95 (DES-верифицированный), 5–8 точек */
+  /** Pareto frontier cost×p95 (DES-verified), 5–8 points */
   frontier: Array<{ cost: number; p95: number }>;
   analyticFeasible: number;
   verified: VerifiedPoint[];
@@ -99,7 +99,7 @@ function enumerateConfigs(task: Task, dims: Dim[], maxEnum: number): Config[] {
   return acc;
 }
 
-/** Равномерная подвыборка k элементов из отсортированного массива (с концами). */
+/** Even subsample of k elements from a sorted array (endpoints included). */
 function evenSample<T>(arr: T[], k: number): T[] {
   if (arr.length <= k) return arr;
   const out: T[] = [];
@@ -114,7 +114,7 @@ function evenSample<T>(arr: T[], k: number): T[] {
   return out;
 }
 
-/** Pareto-минимум: по возрастанию cost оставляем точки, строго улучшающие metric. */
+/** Pareto minimum: in ascending cost keep the points that strictly improve metric. */
 function paretoMin<T>(items: T[], costOf: (t: T) => number, metricOf: (t: T) => number): T[] {
   const sorted = [...items].sort((a, b) => costOf(a) - costOf(b) || metricOf(a) - metricOf(b));
   const out: T[] = [];
@@ -150,15 +150,15 @@ function verify(task: Task, config: Config, opts: SolveOpts): VerifiedPoint {
 }
 
 /**
- * Solver: (а) решаемость, (б) конфигурация ~min-cost при SLO, (в) фронтир cost×p95.
- * Аналитический фильтр (Кингман, без блокировок) → DES-верификация shortlist.
+ * Solver: (a) solvability, (b) a ~min-cost configuration under the SLO, (c) the cost×p95 frontier.
+ * Analytic filter (Kingman, no blocking) → DES verification of the shortlist.
  */
 export function solveTask(task: Task, opts: SolveOpts = DEFAULT_SOLVE_OPTS): SolveResult {
   const lambda = solveTraffic(task);
   const dims = decisionDims(task);
   const configs = enumerateConfigs(task, dims, opts.maxEnum);
 
-  // аналитический фильтр: стабильно и в бюджете
+  // analytic filter: stable and within budget
   const feasible = configs
     .map((config) => ({ config, cost: configCost(task, config), est: estimateConfig(task, config, lambda) }))
     .filter((x) => x.est.stable && x.cost <= task.budget);
@@ -167,11 +167,11 @@ export function solveTask(task: Task, opts: SolveOpts = DEFAULT_SOLVE_OPTS): Sol
     return { solvable: false, best: null, frontier: [], analyticFeasible: 0, verified: [] };
   }
 
-  // Shortlist для DES-верификации. Аналитика СЛЕПА к буферу (блокировки
-  // игнорируются на этапе оценки), поэтому Pareto(cost,meanLead) схлопнул бы все
-  // буферы в самый дешёвый. Решение: на КАЖДЫЙ уровень стоимости берём конфиг с
-  // мин. аналитическим meanLead (лучший сайзинг серверов), затем равномерно
-  // прореживаем по стоимости — так буферы (разные цены) точно попадают в DES.
+  // Shortlist for DES verification. The analytics is BLIND to buffers (blocking is
+  // ignored at the estimation stage), so Pareto(cost, meanLead) would collapse all
+  // buffers into the cheapest one. Solution: for EVERY cost level take the config
+  // with the minimum analytic meanLead (best server sizing), then thin out evenly
+  // by cost — this way buffers (different prices) are sure to reach DES.
   const byCost = new Map<number, (typeof feasible)[number]>();
   for (const x of feasible) {
     const cur = byCost.get(x.cost);

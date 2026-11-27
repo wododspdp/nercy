@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Прогон кейса через CLI (u1int: собрано по таблице «Прогон» README). Запуск из корня репозитория: bash docs/cases/restaurant/run-all.sh
-# Сид 1, R = 5, разгон 1000 ч, горизонт 8000 ч — выходы детерминированы (замок apps/web/src/contract/cases-universality.test.ts).
-# out/run-pool-close23.json — историческая ранняя версия модели, не пересобирается.
+# Runs the case through the CLI (commands follow the run table in the README). Run from the repository root: bash docs/cases/restaurant/run-all.sh
+# Seed 1, R = 5, warm-up 1000 h, horizon 8000 h — the outputs are deterministic (locked by apps/web/src/contract/cases-universality.test.ts).
+# out/run-pool-close23.json — a historical early version of the model, not rebuilt.
 set -u
 D=docs/cases/restaurant
 O=$D/out

@@ -50,10 +50,10 @@ describe('В5: виды случаев → классы DES (один приор
     };
     const r = simulate(net, { seed: 3, warmup: 200, horizon: 20000 });
     const st = r.stations[0]!;
-    // ρ = 0.6·0.4 + 0.4·1.4 = 0.8 — время станции (100) не участвует
+    // ρ = 0.6·0.4 + 0.4·1.4 = 0.8 — the station time (100) does not take part
     expect(st.rho).toBeGreaterThan(0.75);
     expect(st.rho).toBeLessThan(0.85);
-    // общая очередь: ожидание видов одинаково в среднем (FIFO не различает виды), ±10 %
+    // a shared queue: the wait of the kinds is the same on average (FIFO does not distinguish kinds), ±10 %
     const [a, b] = st.byClass!;
     expect(Math.abs(a!.Wq - b!.Wq) / st.Wq).toBeLessThan(0.1);
   });

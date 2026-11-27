@@ -1,10 +1,10 @@
-/** UX-аудит 06.11: читаемое вписывание холста. */
+/** Readable fitting of the canvas. */
 import { describe, it, expect } from 'vitest';
 import { readableViewport, keepInView, boundsOf, shouldRefit, noneInView, NODE_FALLBACK, READABLE_MIN_ZOOM, READABLE_MAX_ZOOM, FIT_PAD } from './canvas-fit.js';
 
 describe('readableViewport', () => {
   it('цепочка шире окна: масштаб не ниже порога читаемости, начало процесса у левого края', () => {
-    // 5 позиций по 300 px (замер CDP: стандартный fitView давал 0,6)
+    // 5 positions of 300 px each (measured: the standard fitView gave 0.6)
     const v = readableViewport({ x: 0, y: 0, width: 1450, height: 120 }, { w: 1130, h: 760 })!;
     expect(v.zoom).toBe(READABLE_MIN_ZOOM);
     expect(v.x).toBe(FIT_PAD);

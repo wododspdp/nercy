@@ -1,11 +1,11 @@
 /**
- * И7 — хранилище вариантов. Отдельно от `sandbox-store`: варианты — набор снимков сети,
- * холст показывает один (активный). Переключение: текущая сеть холста сохраняется в
- * активный вариант, сеть выбранного — на холст (`loadVariantNet`).
+ * The variants storage. Separate from `sandbox-store`: variants are a set of network snapshots,
+ * the canvas shows one (the active one). Switching: the current canvas network is saved into
+ * the active variant, the selected variant's network goes onto the canvas (`loadVariantNet`).
  *
- * Первый вариант всегда «Как есть» (база сравнения); он создаётся из сети холста при
- * первом «＋ вариант». Живёт в памяти сеанса — перезагрузка страницы варианты не хранит
- * (сохранение версий — «🕘 Версии»).
+ * The first variant is always "as is" (the comparison base); it is created from the canvas network at
+ * the first "＋ variant". It lives in session memory — a page reload does not keep variants
+ * (versions are saved through "🕘 versions").
  */
 import { create } from 'zustand';
 import { useSandboxStore, onNetReplaced } from './sandbox-store.js';
@@ -17,7 +17,7 @@ export interface Variant {
   name: string;
   net: SandboxNet;
   positions: Record<string, XY>;
-  /** Д3: цена внедрения — статьи вилкой; свойство перехода от «Как есть», у базы нет */
+  /** the rollout price — items with a range; a property of the transition from "as is", the base has none */
   rollout?: RolloutLine[];
 }
 
@@ -25,18 +25,18 @@ interface VariantsState {
   variants: Variant[];
   active: string | null;
   seq: number;
-  /** ревью Д3 (H2): поколение набора — растёт при clear(); id вариантов после сброса повторяются (v0, v1…), и панель
-   *  сравнения со снимком прежних сетей не имеет права читать по ним цены нового набора — она пересоздаётся */
+  /** the generation of the set — grows on clear(); variant ids repeat after a reset (v0, v1…), and the comparison panel
+   *  holding a snapshot of earlier networks must not read prices of the new set by them — it is recreated */
   epoch: number;
-  /** «＋ вариант»: копия того, что сейчас на холсте; становится активным */
+  /** "＋ variant": a copy of what is on the canvas now; becomes active */
   add: () => void;
   switchTo: (id: string) => void;
   remove: (id: string) => void;
   rename: (id: string, name: string) => void;
-  /** снимок холста в активный вариант (перед сравнением/переключением) */
+  /** a snapshot of the canvas into the active variant (before a comparison/switch) */
   syncActive: () => void;
   clear: () => void;
-  /** Д3: статьи внедрения варианта; у «Как есть» — отказ (база, переходить не к чему) */
+  /** the variant's rollout items; for "as is" — a refusal (the base, nothing to transition to) */
   setRollout: (id: string, lines: RolloutLine[]) => string | null;
 }
 
@@ -46,8 +46,8 @@ const snap = (): { net: SandboxNet; positions: Record<string, XY> } => {
 };
 
 /**
- * Ревью a69554e (M1): лента утверждений — запись разговора о реальности, не часть варианта. При переходе между
- * вариантами (и удалении показанного) она идёт с холста в показываемую сеть — одна на все варианты.
+ * The claims feed is a record of a conversation about reality, not part of a variant. On a move between
+ * variants (and on removing the shown one) it goes from the canvas into the shown network — one for all variants.
  */
 function withSharedClaims(net: SandboxNet): SandboxNet {
   const claims = useSandboxStore.getState().net.claims;
@@ -91,12 +91,12 @@ export const useVariantsStore = create<VariantsState>((set, get) => ({
   },
 
   remove: (id) => {
-    if (id === 'v0') return; // «Как есть» — база, не удаляется
+    if (id === 'v0') return; // "as is" is the base, it is not removed
     const { variants, active } = get();
     const rest = variants.filter((v) => v.id !== id);
     if (active === id) {
       const base = rest[0]!;
-      // ревью И7: отказ загрузки (замок диагноза) — вариант НЕ удаляется, иначе на холсте остался бы удалённый
+      // a load refusal (the diagnosis lock) — the variant is NOT removed, otherwise the removed one would stay on the canvas
       if (!useSandboxStore.getState().loadVariantNet(withSharedClaims(base.net), base.positions, `Вариант удалён, показан «${base.name}».`)) return;
       set({ variants: rest.length > 1 ? rest : [], active: rest.length > 1 ? base.id : null });
       return;
@@ -125,9 +125,9 @@ export const useVariantsStore = create<VariantsState>((set, get) => ({
 }));
 
 /**
- * Ревью И7 (MED): сеть холста заменили извне (импорт, пресет, загрузка, сброс, челлендж) —
- * варианты были про другую сеть. Без сброса следующий «＋ вариант»/переключение записали бы
- * чужую сеть в активный вариант (вплоть до «Как есть»).
+ * The canvas network was replaced from outside (import, preset, load, reset, challenge) —
+ * the variants were about another network. Without a reset the next "＋ variant"/switch would write
+ * a foreign network into the active variant (up to "as is").
  */
 onNetReplaced(() => {
   if (useVariantsStore.getState().variants.length > 0) useVariantsStore.getState().clear();

@@ -1,18 +1,18 @@
 /**
- * U3-П10 (этап 13): РАЗГОВОРНЫЙ ВХОД — `ops ask "<реплика>"`.
+ * CONVERSATIONAL ENTRY POINT — `ops ask "<utterance>"`.
  *
- *   ops ask "что будет, если механик 3 выйдет на вечер?" --model <модель.json> [--file <ещё.json>]…
- *           [--answer «ответ на вопрос»]… [--yes] [--plan-only] [--work <папка>] [--out <конверт.json>]
- *           [--provider claude|stub] [--stub <записи.json>]
+ *   ops ask "what if mechanic 3 takes the evening shift?" --model <model.json> [--file <more.json>]…
+ *           [--answer "answer to a question"]… [--yes] [--plan-only] [--work <dir>] [--out <envelope.json>]
+ *           [--provider claude|stub] [--stub <records.json>]
  *
- * Путь: реплика → LLM собирает план из КОМАНД ops (белый список `logic/ask-catalog.ts`) → детерминированная проверка
- * (`logic/ask-plan.ts`: команды/флаги, числа только с источником, id из модели) + настоящий разбор аргументов команды →
- * план показан владельцу → по подтверждению (или `--yes`) шаги идут ТЕМ ЖЕ `opsMain`, что из консоли → LLM пересказывает
- * JSON-вывод → проверка пересказа (`logic/ask-retell.ts`: каждое число — из вывода, интервалы при нём) → текст владельцу.
- * Отклонённый пересказ не показывается — вместо него сводка кодом.
+ * Path: utterance → the LLM builds a plan from ops COMMANDS (whitelist `logic/ask-catalog.ts`) → deterministic check
+ * (`logic/ask-plan.ts`: commands/flags, numbers only with a source, ids from the model) + the command's real argument
+ * parser → the plan is shown to the owner → on confirmation (or `--yes`) the steps run through THE SAME `opsMain` as
+ * from the console → the LLM retells the JSON output → retelling check (`logic/ask-retell.ts`: every number comes from
+ * the output, with its interval) → text for the owner. A rejected retelling is not shown — a code-built summary is.
  *
- * Коды выхода: 0 — выполнено; 1 — план отклонён / шаг не прошёл / LLM недоступна; 2 — аргументы;
- * 4 — нужен ответ владельца или подтверждение (ничего не запущено).
+ * Exit codes: 0 — done; 1 — plan rejected / a step failed / LLM unavailable; 2 — arguments;
+ * 4 — an owner answer or confirmation is needed (nothing was run).
  */
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,11 +27,11 @@ export const ASK_USAGE = 'usage: ops ask "<реплика>" --model <модел�
 
 export interface AskDeps {
   provider?: LlmProvider;
-  /** подтверждение плана; нет — readline на TTY, без TTY — «нужно --yes» */
+  /** plan confirmation; absent — readline on a TTY, without a TTY — "--yes required" */
   confirm?: (planText: string) => Promise<boolean>;
-  /** вопрос владельцу; null — ответа нет */
+  /** question to the owner; null — no answer */
   askOwner?: (q: string) => Promise<string | null>;
-  /** исполнитель команды (по умолчанию — хаб `opsMain`) */
+  /** command runner (the `opsMain` hub by default) */
   run?: (argv: readonly string[], log: (s: string) => void, stdout: (s: string) => void) => Promise<number>;
 }
 
@@ -67,7 +67,7 @@ export function parseAskArgs(argv: readonly string[]): { ok: true; args: AskArgs
   return { ok: true, args: { ...a, utterance: pos[0]!, model: a.model } as AskArgs };
 }
 
-/** шаги/рычаги модели и подсказка для LLM (с путями — для from.model) */
+/** model steps/levers and a hint for the LLM (with paths — for from.model) */
 export function modelInfo(doc: unknown): { stations: string[]; levers: string[]; summary: string } {
   const d = (doc ?? {}) as Record<string, unknown>;
   const isPkg = d['model'] !== undefined && typeof d['model'] === 'object';
@@ -87,7 +87,7 @@ export function modelInfo(doc: unknown): { stations: string[]; levers: string[];
   return { stations: stations.map((s) => String(s['id'])), levers: levers.map((l) => String(l['id'])), summary: lines.join('\n') };
 }
 
-/** настоящий разбор аргументов команды на заглушках путей — белый список не шире того, что команда примет */
+/** the command's real argument parser on stub paths — the whitelist is no wider than what the command accepts */
 export async function askDryParser(): Promise<(st: PlanStep) => string | null> {
   const { parseOpsArgs } = await import('./ops-run.js');
   const { parseAgentStepArgs } = await import('./ops-agent-step.js');
@@ -99,7 +99,7 @@ export async function askDryParser(): Promise<(st: PlanStep) => string | null> {
   };
 }
 
-/** показ плана владельцу: команды как в консоли, у каждого числа — откуда оно */
+/** shows the plan to the owner: commands as typed in the console, each number with its source */
 export function planText(check: PlanCheck, files: readonly AskFile[]): string {
   const name = (ref: string): string => ref.startsWith('@s') ? `<файл шага ${ref.slice(2)}>` : basename(files.find((f) => f.id === ref)?.path ?? ref);
   const lines: string[] = ['План (команды ops):'];
@@ -130,7 +130,7 @@ export async function opsAskMain(argv: readonly string[], log: (s: string) => vo
   const a = p.args;
   const say = (s: string): void => { if (a.out !== '-') stdout(s + '\n'); else log(s); };
 
-  // модель и файлы
+  // model and files
   const files: AskFile[] = [{ id: '@model', path: resolve(a.model), label: `модель ${basename(a.model)}` }, ...a.files.map((f, i) => ({ id: `@f${i + 1}`, path: resolve(f), label: basename(f) }))];
   let model: unknown;
   try { model = JSON.parse(readFileSync(a.model, 'utf-8')) as unknown; } catch (e) {
@@ -140,7 +140,7 @@ export async function opsAskMain(argv: readonly string[], log: (s: string) => vo
   }
   const info = modelInfo(model);
 
-  // провайдер
+  // provider
   let provider: LlmProvider;
   try {
     if (deps.provider !== undefined) provider = deps.provider;
@@ -159,7 +159,7 @@ export async function opsAskMain(argv: readonly string[], log: (s: string) => vo
   const rl = deps.askOwner === undefined && deps.confirm === undefined && interactive ? createInterface({ input: process.stdin, output: process.stderr }) : undefined;
   const askOwner = deps.askOwner ?? (rl ? async (q: string) => { const s = (await rl.question(`${q}\n> `)).trim(); return s === '' ? null : s; } : undefined);
   try {
-    // план (+ до двух кругов вопросов владельцу)
+    // plan (+ up to two rounds of questions to the owner)
     let check: PlanCheck | undefined;
     for (let round = 0; round < 3; round++) {
       let text: string;
@@ -170,7 +170,7 @@ export async function opsAskMain(argv: readonly string[], log: (s: string) => vo
       }
       check = checkPlan(text, ctx, dry);
       if (check.status !== 'needs-answer' || askOwner === undefined || !interactive) break;
-      // ответ привязан к флагу вопроса: «10» про --R не станет источником для --speed
+      // an answer is bound to the flag of its question: "10" about --R cannot become a source for --speed
       const got: AskAnswer[] = [];
       for (const q of check.questions) { const ans = await askOwner(q.text); if (ans !== null) got.push(q.flag !== undefined ? { text: ans, flag: q.flag } : ans); }
       if (got.length === 0) break;
@@ -199,7 +199,7 @@ export async function opsAskMain(argv: readonly string[], log: (s: string) => vo
       if (!go) { say('Отменено владельцем. Ничего не запущено.'); return finish('refused', 4, [], [warnIssue('W_CANCELLED', 'отменено владельцем')], { utterance: a.utterance, plan: planDoc, executed: false }, a.out); }
     }
 
-    // выполнение — тем же хабом
+    // execution — through the same hub
     const run = deps.run ?? (async (av: readonly string[], lg: (s: string) => void, so: (s: string) => void) => (await import('./ops-run.js')).opsMain(av, lg, so));
     const work = a.work !== undefined ? resolve(a.work) : mkdtempSync(join(tmpdir(), 'ops-ask-'));
     mkdirSync(work, { recursive: true });
@@ -230,7 +230,7 @@ export async function opsAskMain(argv: readonly string[], log: (s: string) => vo
       }
     }
 
-    // пересказ
+    // retelling
     const shown = ran.map((r) => ({ n: r.n, cmd: r.cmd, argv: r.argv.map((x) => x.startsWith(work) ? basename(x) : files.find((f) => f.path === x) ? basename(x) : x) }));
     let retell: { ok: boolean; text: string; problems: string[]; by: string };
     try {

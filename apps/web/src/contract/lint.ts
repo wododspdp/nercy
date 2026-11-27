@@ -1,17 +1,17 @@
 /**
- * П1 шаг 1.3: линтер «Пакета модели» — машинный вывод с кодами.
+ * The model package linter — machine output with codes.
  *
- * Каждая находка: `{code, level, path (JSON Pointer в пакете), paramId?, text, hint}`. Агент чинит пакет по коду и
- * пути, не разбирая прозу. Коды П1 (L001–L011) — точные; прочие проверки конструктора (`validateSandbox`, ~150 правил)
- * едут с путём, но под общим кодом L100 / L190 — их тексты не меняются (на них стоят замки видимых строк).
+ * Every finding: `{code, level, path (JSON Pointer in the package), paramId?, text, hint}`. An agent fixes the package by code and
+ * path without parsing prose. Codes L001–L011 are exact; the other constructor checks (`validateSandbox`, ~150 rules)
+ * carry a path but go under the common code L100 / L190 — their texts do not change (locks on visible strings stand on them).
  *
- * Решения владельца: Р1 — пробел = предупреждение L012 (не ошибка); Р3 — число в модели и в метке совпадают (L013);
- * Р4 — загрузка ρ ≥ 1 = ошибка L006, 0,95 ≤ ρ < 1 = предупреждение.
+ * Owner decisions: a gap = warning L012 (not an error); the number in the model and in the mark coincide (L013);
+ * load ρ ≥ 1 = error L006, 0.95 ≤ ρ < 1 = a warning.
  *
- * Известное ограничение (бэклог Б-10): на маршрутах по классам / времени / меткам загрузку (L005/L006) честно
- * посчитать нечем — линтер говорит об этом предупреждением L014, а не молчит. Профиль прихода (с повтором или
- * удержанием), дороги, развилки и сборки — считаются (Б-14, `lint-load.ts`); приход НА шаг по часам для L004 —
- * `lint-arrival.ts` (Б-291, Б-290, Б-11).
+ * Known limitation: on routes by class / time / tag there is nothing to compute the load (L005/L006) honestly
+ * with — the linter says so with warning L014 rather than staying silent. The arrival profile (with repeat or
+ * hold), roads, forks and joins are computed (`lint-load.ts`); arrival AT a step by hours for L004 —
+ * `lint-arrival.ts`.
  */
 import { capacityIntegral } from '@ops/core';
 import {
@@ -26,7 +26,6 @@ import { checkPackageShape } from './validate.js';
 import { departmentProblems } from '../logic/departments.js';
 import { incomeProblems } from '../logic/motivation.js';
 import { bufferProblems } from '../logic/buffer-cycle.js';
-// U2-П7 (Б-821)
 import { engineProbe } from '../logic/engine-probe.js';
 import { BLOCK_HINT, expandBlocks } from './blocks.js';
 import { unmigrate, meaningOf, timeUnitOfWeek, fnv, type ModelPackage, type TimeUnit } from './migrate.js';
@@ -46,9 +45,9 @@ export type LintCode =
 export interface LintIssue {
   code: LintCode;
   level: 'error' | 'warn';
-  /** JSON Pointer в пакете: `/model/stations/2`, `/parameters/S1.serviceMean` */
+  /** JSON Pointer in the package: `/model/stations/2`, `/parameters/S1.serviceMean` */
   path: string;
-  /** путь параметра (он же его стабильный id), если находка про параметр */
+  /** the parameter path (also its stable id), if the finding is about a parameter */
   paramId?: string;
   text: string;
   hint: string;
@@ -93,7 +92,7 @@ const HINT: Record<LintCode, string> = {
   L190_MODEL_WARN: 'проверь по тексту; прогон это не блокирует',
 };
 
-/** подсказка по коду — для находок, которые собирает не сам линтер (Б-24: рычаг, отброшенный импортом 0.x) */
+/** the hint by code — for findings the linter itself does not collect (a lever dropped by the 0.x import) */
 export const lintHint = (code: LintCode): string => HINT[code];
 
 /** RFC 6901: `~` → `~0`, `/` → `~1`. */
@@ -112,25 +111,25 @@ function nodePath(net: SandboxNet, id: string | undefined): string {
   return '/model';
 }
 
-/** Код существующей проверки конструктора по её (неизменному) тексту; null — проверку заменяет своя. */
+/** The code of an existing constructor check by its (unchanging) text; null — the check is replaced by the linter's own. */
 function classify(i: SandboxIssue): LintCode | null {
   const t = i.text;
-  if (/аналитическая ρ=|по СРЕДНЕЙ мощности смен|загрузка ПУЛА/.test(t)) return null; // своя L005/L006
-  if (t === 'из станции недостижим SINK') return null; // своя L002/L010
+  if (/аналитическая ρ=|по СРЕДНЕЙ мощности смен|загрузка ПУЛА/.test(t)) return null; // own L005/L006
+  if (t === 'из станции недостижим SINK') return null; // own L002/L010
   if (t === 'станция недостижима от источника') return 'L001_UNREACHABLE';
   if (t === 'нет исходящих рёбер') return 'L002_DEAD_END';
   if (/Σprob = .* ≠ 1|^prob ребра .* вне \[0,1\]/.test(t)) return 'L003_SHARES_NOT_ONE';
   if (/serviceMean\) должно быть > 0|serviceCv\) должен быть ≥ 0|^λ источника должна быть > 0|^CV источника должен быть ≥ 0|^форма разброса|^форма Вейбулл|^приход, форма Вейбулл|^форма «по квантилям»/.test(t)) return 'L008_BAD_DISTRIBUTION';
   if (/никто не умеет на ней работать/.test(t)) return 'L009_SKILL_NOBODY_HAS';
-  // П3а: тексты `agentProblems` (agent.ts)
+  // the texts of `agentProblems` (agent.ts)
   if (/^подзадачи: Σ timeShare/.test(t)) return 'L023_SUBTASKS_NOT_ONE';
   if (/^агент|^подзадача «|^пригодность для агента/.test(t)) return 'L024_AGENT_BROKEN';
-  // П3б: тексты `poolAgentProblems` (agent.ts)
+  // the texts of `poolAgentProblems` (agent.ts)
   if (/^исполнитель-агент «/.test(t)) return 'L025_POOL_AGENT_BROKEN';
   return i.severity === 'error' ? 'L100_MODEL_ERROR' : 'L190_MODEL_WARN';
 }
 
-/** Узел лежит на цикле (достижим из самого себя) — по всем рёбрам. */
+/** The node lies on a cycle (reachable from itself) — over all edges. */
 function onCycle(net: SandboxNet, id: string): boolean {
   const adj = new Map<string, string[]>();
   for (const s of net.stations) adj.set(s.id, s.out.map((e) => e.to));
@@ -149,7 +148,7 @@ function onCycle(net: SandboxNet, id: string): boolean {
   return false;
 }
 
-/** λ(t) входа: без профиля — постоянная; piecewise — по ступеням (с `after`); синусоида — считаем, что поток есть. */
+/** λ(t) of the entry: without a profile — constant; piecewise — by steps (with `after`); a sinusoid — we assume there is flow. */
 function arrivalAt(net: SandboxNet, t: number): number {
   const p = net.source.profile;
   if (p === undefined) return net.source.lambda;
@@ -165,19 +164,19 @@ function arrivalAt(net: SandboxNet, t: number): number {
 }
 
 /**
- * Ревью 8a9e9b3 (HIGH-1…4, MED-11): где аналитическая ρ = λ·τ/c не описывает физику, L005/L006 лгали в обе стороны —
- * демо-сети с терпением блокировались (DES стабилен), а перегруз после дороги или при профиле прихода пропускался
- * (Lq 165 → 422). Такие сети линтер честно называет «загрузка не проверена» (L014) и ρ не выдумывает.
- * Б-14: дорога и профиль сами по себе больше не причина — поток через них считает `flowVisits` (средняя λ профиля,
- * уравнения потока по всем узлам); причина остаётся там, где и он не держится (текст причины — от него).
+ * Where the analytic ρ = λ·τ/c does not describe the physics, L005/L006 lied both ways —
+ * demo networks with patience were blocked (DES is stable), while an overload after a road or under an arrival profile was let through
+ * (Lq 165 → 422). The linter honestly calls such networks "load not checked" (L014) and does not invent ρ.
+ * A road and a profile by themselves are no longer a reason — the flow through them is computed by `flowVisits` (the mean λ of the profile,
+ * flow equations over all nodes); the reason remains where that does not hold either (the reason text comes from it).
  */
 export function loadUncertainty(net: SandboxNet): string[] {
   const why: string[] = [];
   if (hasClassRoutes(net) || hasTimeRoutes(net) || hasTagRoutes(net)) why.push('маршруты по классам / времени / меткам');
-  // Б-14: дороги, развилки и профиль прихода — поток считается (`flowVisits`); причина L014 — только где не держится
+  // roads, forks and the arrival profile — the flow is computed (`flowVisits`); the L014 reason — only where it does not hold
   const flow = flowVisits(net);
   if ('why' in flow) why.push(flow.why);
-  // U2-П9 (Б-861): и своё терпение шага
+  // and the step's own patience
   if (net.source.patienceMean !== undefined || (net.source.classes ?? []).some((c) => (c as { patienceMean?: unknown }).patienceMean !== undefined) || net.stations.some((s) => (s.patienceMean ?? 0) > 0)) why.push('терпение (уходящие разгружают очередь)');
   if (net.stations.some((s) => s.inputCap !== undefined)) why.push('конечный буфер (отказы разгружают очередь)');
   if (net.stations.some((s) => (s.staffing?.steps ?? []).some((x) => x.servers > s.servers))) why.push('смены больше штата');
@@ -185,16 +184,16 @@ export function loadUncertainty(net: SandboxNet): string[] {
   if (usesResourcePool(net) && people.length > 0) {
     const pooled = net.stations.filter((s) => s.staffedBy === 'pool').map((s) => s.id);
     if (people.some((r) => pooled.some((id) => r.skills[id] === undefined))) why.push('в пуле навыки неоднородны (перегруз одного навыка общий итог не видит)');
-    // П3б: исход по исполнителю — доля эскалаций и переделок зависит от того, сколько взял агент (покажет прогон)
+    // the outcome by performer — the share of escalations and rework depends on how much the agent took (a run will show)
     if (people.some((r) => poolAgentCore(r) !== undefined)) why.push('агент пула с эскалацией или переделкой (поток зависит от того, кто обслужил)');
   }
   return why;
 }
 
 /**
- * Б-355: подсказка L014 — по фактической причине. Раньше одна на всё («при маршрутах по классам / времени / меткам»),
- * а причин больше (профиль без повтора, вместимость дороги, ветка мимо сборки, терпение, буфер…). Общая часть —
- * «покажет только прогон»; где модель можно поправить так, что загрузка посчитается, — что поправить.
+ * The L014 hint follows the actual reason. Earlier there was one for everything ("on routes by class / time / tag"),
+ * while there are more reasons (a profile without repeat, road capacity, a branch past the join, patience, buffer…). The common part is
+ * "only a run will show"; where the model can be corrected so that the load becomes computable — what to correct.
  */
 const L014_FIX: Array<[RegExp, string]> = [
   [/^приход по профилю без повтора/, 'у профиля прихода задай after: "repeat" (цикл) или "hold" (последняя ступень навсегда)'],
@@ -208,17 +207,17 @@ export function l014Hint(why: string[]): string {
 }
 
 /**
- * Б-250: L004 — не про загрузку: смена с 0 людей в часы прихода видна и без ρ. Раньше выход по L014 (профиль прихода,
- * дороги, терпение…) глушил и его — а ночные нули людей при дневном профиле ровно там, где L004 нужнее всего.
- * Шаг достижим (недостижимый — ошибка L001, до загрузки не доходим); доли маршрута (`visitRatios`) здесь не
- * спрашиваем: у ветвей fork они дают 0, и L004 там молчал бы. Приход во времени — `arrivalAt` (по профилю).
- * Б-290: маршрут по времени суток решает, КУДА идёт заявка в этот час, — поэтому приход на шаг берём из окон
- * рёбер в шаг (`arrivalWindows`: ребро с `when` пропускает только в свои окна). Окна не посчитались — с маршрутами
- * по времени L004 молчит, как раньше («заявки приходят» по приходу в систему там могло бы солгать).
+ * L004 is not about load: a shift with 0 people in arrival hours is visible without ρ. Earlier the L014 exit (arrival profile,
+ * roads, patience…) muted it too — while night zeros of people under a day profile are exactly where L004 is needed most.
+ * The step is reachable (an unreachable one is error L001, the load check is not reached); route shares (`visitRatios`) are not
+ * asked here: for fork branches they give 0, and L004 would be silent there. Arrival in time — `arrivalAt` (by the profile).
+ * A time-of-day route decides WHERE an item goes at this hour — so the arrival at a step is taken from the windows of
+ * the edges into the step (`arrivalWindows`: an edge with `when` passes only in its windows). The windows were not computed — with time
+ * routes L004 is silent, as before ("items arrive" by the arrival into the system could lie there).
  */
 function staffGapsWithoutLoad(net: SandboxNet, w: ArrivalWindows | null, out: LintIssue[], week: number | undefined): void {
   if (w === null && hasTimeRoutes(net)) return;
-  // шаг пула со своим расписанием — ошибка валидатора (смена у человека), сюда не доходит
+  // a pool step with its own schedule is a validator error (the shift belongs to the person), it does not get here
   for (const [i, st] of net.stations.entries()) {
     if (st.staffedBy === 'pool') noPoolStaffAtArrival(net, st, i, 1, w, out, week);
     else noStaffAtArrival(net, st, i, 1, w, out, week);
@@ -233,7 +232,7 @@ function loadIssues(net: SandboxNet, out: LintIssue[], week: number | undefined)
     out.push({ code: 'L014_LOAD_NOT_CHECKED', level: 'warn', path: '/model', text: `загрузка не проверена: ${why.join('; ')} — аналитическая ρ здесь неверна`, hint: l014Hint(why) });
     return;
   }
-  const flow = flowVisits(net) as Exclude<Flow, { why: string }>; // причина отказа — уже L014 выше
+  const flow = flowVisits(net) as Exclude<Flow, { why: string }>; // the refusal reason is already L014 above
   const lam: Record<string, number> = Object.create(null) as Record<string, number>;
   for (const st of net.stations) lam[st.id] = flow.lamMean * (flow.v[st.id] ?? 0);
   for (const [i, st] of net.stations.entries()) {
@@ -253,10 +252,10 @@ function loadIssues(net: SandboxNet, out: LintIssue[], week: number | undefined)
     else if (Math.max(rhoStaff, rhoMean) >= 0.95) out.push({ code: 'L006_OVERLOAD', level: 'warn', path, text: `«${st.id}»: загрузка ρ = ${Math.max(rhoStaff, rhoMean).toFixed(2)} — на грани насыщения`, hint: HINT.L006_OVERLOAD });
     else if (flow.direct.has(st.id)) {
       /*
-       * Б-14: пик профиля. В среднем справляемся, но в пиковые часы поток на шаг (вход — без очереди выше по пути)
-       * больше мощности полного штата: очередь копится в пик и рассасывается после. Предупреждение, не ошибка.
+       * The profile peak. On average we cope, but in peak hours the flow onto the step (the entry — no queue upstream)
+       * exceeds the capacity of the full staff: the queue builds up at the peak and drains afterwards. A warning, not an error.
        */
-      // без профиля пик = средней, и сюда (ρ < 0,95) он не дотянет; смены больше штата — L014, полный штат = servers
+      // without a profile the peak = the mean and does not reach here (ρ < 0.95); shifts above the staff — L014, full staff = servers
       const rhoPeak = (flow.lamPeak * (flow.v[st.id] ?? 0) * (classMixtureAt(net, st)?.mean ?? st.serviceMean)) / st.servers;
       if (rhoPeak >= 1) out.push({ code: 'L006_OVERLOAD', level: 'warn', path, text: `«${st.id}»: в пик прихода (λ = ${+flow.lamPeak.toFixed(3)}) ρ = ${rhoPeak.toFixed(2)} ≥ 1 при среднем ${Math.max(rhoStaff, rhoMean).toFixed(2)} — очередь копится в пик и рассасывается после`, hint: HINT.L006_OVERLOAD });
     }
@@ -278,24 +277,24 @@ function loadIssues(net: SandboxNet, out: LintIssue[], week: number | undefined)
 }
 
 /**
- * Б-13: проверка загрузки (L005/L006 и прочее из `loadIssues`) для сети на краю вилки `--sweep`. Только ОШИБКИ:
- * край с перегрузом отдаёт число, но это число про неустойчивую очередь, а не «ok». Сеть, которую валидатор не
- * пропускает, или сеть, где загрузку аналитикой не проверить (L014), — пусто: прогон и так скажет своё.
+ * The load check (L005/L006 and the rest of `loadIssues`) for a network at the edge of a `--sweep` range. ERRORS only:
+ * an overloaded edge returns a number, but that number is about an unstable queue, not "ok". A network the validator does not
+ * pass, or one whose load cannot be checked analytically (L014) — empty: the run will say its own anyway.
  */
 export function edgeLoadErrors(net: SandboxNet): LintCode[] {
   if (validateSandbox(net).some((i) => i.severity === 'error')) return [];
   const out: LintIssue[] = [];
-  loadIssues(expandAgents(net), out, weekOf(net, undefined)); // только ошибки — запись часов L004 не важна
+  loadIssues(expandAgents(net), out, weekOf(net, undefined)); // errors only — the notation of L004 hours does not matter
   return [...new Set(out.filter((i) => i.level === 'error').map((i) => i.code))].sort();
 }
 
-/** момент для текста: без хвоста округления (8.000000001 → 8) */
+/** a moment for the text: without the rounding tail (8.000000001 → 8) */
 const fmtT = (x: number): string => String(+x.toFixed(2));
 
-/** Окна смен с 0 приборов, в которые идёт поток (на шаг он приходит, λ шага > 0). */
+/** Shift windows with 0 servers during which flow arrives (it reaches the step, the step's λ > 0). */
 /**
- * Б-354 (решение владельца «а», 24.11): у шага с ПРИНЯТЫМ ДОПУЩЕНИЕМ «очередь до смены — норма» (`queueUntilShift`)
- * L004 не исчезает молча — находка остаётся (часы те же), но говорит, что это принятое допущение, и почему.
+ * For a step with the ACCEPTED ASSUMPTION "a queue until the shift is normal" (`queueUntilShift`)
+ * L004 does not vanish silently — the finding stays (the same hours) but says it is an accepted assumption, and why.
  */
 export const L004_ACCEPTED_MARK = 'принятое допущение модели: очередь до смены — норма';
 const L004_ACCEPTED_HINT = 'допущение записано в модели (stations[].queueUntilShift) — сними его, если очередь до смены уже не норма';
@@ -308,9 +307,9 @@ function l004(st: SandboxStation, path: string, text: string): LintIssue {
 function noStaffAtArrival(net: SandboxNet, st: SandboxStation, i: number, lamSt: number, w: ArrivalWindows | null, out: LintIssue[], week: number | undefined): void {
   if (st.staffing === undefined || !(lamSt > 0)) return;
   /*
-   * Б-291: приход НА ШАГ, а не в систему (`arrivalWindows`: смены вышестоящих шагов, дороги, развилки). Окно, где
-   * на шаг не приходит ничего, — молчим; приходит лишь в часть окна — называем эту часть («заявки приходят с 8 до 9»).
-   * Окна не посчитались — как раньше, по приходу в систему.
+   * Arrival AT THE STEP, not into the system (`arrivalWindows`: shifts of upstream steps, roads, forks). A window where
+   * nothing arrives at the step — silent; arrival only in part of the window — that part is named ("items arrive from 8 to 9").
+   * The windows were not computed — as before, by the arrival into the system.
    */
   const period = st.staffing.period;
   const arriving = (a: number, b: number, per: number | undefined): Iv | null => {
@@ -318,7 +317,7 @@ function noStaffAtArrival(net: SandboxNet, st: SandboxStation, i: number, lamSt:
     const probes = [a + (b - a) * 1e-6, (a + b) / 2, b - (b - a) * 1e-6];
     return probes.some((t) => arrivalAt(net, t) > 0) ? [[a, b]] : [];
   };
-  // Б-436: цикл смен шага = неделя — часы по суткам («ср с 10 до 19»), а не часы недели («с 58 до 67»)
+  // the step's shift cycle = a week — hours by day ("Wed from 10 to 19"), not week hours ("from 58 to 67")
   const byDay = period !== undefined && isWeek(period, week);
   const part = (xs: Iv | null, a: number, b: number): string => (
     xs === null || (xs.length === 1 && Math.abs(xs[0]![0] - a) < 1e-6 && Math.abs(xs[0]![1] - b) < 1e-6) ? ''
@@ -338,10 +337,10 @@ function noStaffAtArrival(net: SandboxNet, st: SandboxStation, i: number, lamSt:
     from = to;
   }
   /*
-   * Б-11: хвост расписания. Движок (`serversAt`) после последней ступени даёт 0: с `period` — до конца цикла
-   * (ступени до 18, период 24 → с 18 до 24 людей 0), без `period` — до конца прогона, навсегда. Линтер этот хвост
-   * не смотрел и молчал. Пробы — как у ступеней: начало, середина, конец хвоста (без периода — до трёх длин
-   * расписания вперёд: профиль прихода с повтором туда доходит).
+   * The schedule tail. After the last step the engine (`serversAt`) gives 0: with `period` — until the end of the cycle
+   * (steps until 18, period 24 → 0 people from 18 to 24), without `period` — until the end of the run, forever. The linter did not
+   * look at this tail and was silent. Probes — as for the steps: the start, middle and end of the tail (without a period — up to three
+   * schedule lengths ahead: an arrival profile with repeat gets there).
    */
   const end = period !== undefined ? period : w !== null ? Math.max(w.H, from) : from + Math.max(from, 1) * 3;
   if (end > from) {
@@ -356,22 +355,22 @@ function noStaffAtArrival(net: SandboxNet, st: SandboxStation, i: number, lamSt:
 }
 
 /**
- * Б-11: шаг ОБЩЕГО ПУЛА — смены не у шага, а у людей. Часы, когда ни у кого из людей с навыком этого шага нет смены
- * («по звонку» — есть), а заявки на шаг приходят (`arrivalWindows`), — L004 одной находкой на шаг, с перечнем часов
- * прихода в эти «пустые» часы (в координатах цикла смен этих людей). У кого-то смена без периода — цикла нет:
- * часы на оси прогона, хвост «до конца прогона». Окна не посчитались — молчим (приход на шаг пула не знаем).
+ * A SHARED POOL step — the shifts belong to people, not to the step. Hours when none of the people with this step's skill has a shift
+ * ("on call" counts as having one) while items arrive at the step (`arrivalWindows`) — L004 as one finding per step, listing the arrival
+ * hours within these "empty" hours (in the coordinates of these people's shift cycle). Someone has a shift without a period — no cycle:
+ * hours on the run axis, the tail "until the end of the run". The windows were not computed — silent (arrival at a pool step is unknown).
  */
 function noPoolStaffAtArrival(net: SandboxNet, st: SandboxStation, i: number, lamSt: number, w: ArrivalWindows | null, out: LintIssue[], week: number | undefined): void {
   if (w === null || !(lamSt > 0)) return;
   const crew = w.crew[st.id] ?? [];
-  const cyc = poolCycle(net, st.id); // 0 — у всех с навыком смен нет (работают всегда): пустых часов не будет
+  const cyc = poolCycle(net, st.id); // 0 — nobody with the skill has shifts (they always work): there will be no empty hours
   const span = cyc !== undefined ? (cyc > 0 ? cyc : w.H) : w.H;
   const hit: Iv = [];
   for (const [a, b] of gaps(crew, 0, span)) hit.push(...arrivingWithTail(w, st.id, a, b, cyc));
   if (hit.length === 0) return;
   const tail = cyc === undefined && Math.abs(hit[hit.length - 1]![1] - w.H) < 1e-6;
   const shown = (tail ? hit.slice(0, -1) : hit);
-  // Б-352: цикл смен = неделя — по суткам («пн–пт с 0 до 10 и с 19 до 24; сб, вс весь день»), а не простыня часов недели
+  // the shift cycle = a week — by day ("Mon–Fri from 0 to 10 and from 19 to 24; Sat, Sun all day"), not a long list of week hours
   const byDay = cyc !== undefined && isWeek(cyc, week) ? weekByDays(shown, week!) : null;
   const list = byDay ?? shown.slice(0, 6).map(([x, y]) => `с ${fmtT(x)} до ${fmtT(y)}`).join(', ') + (shown.length > 6 ? ` и ещё ${shown.length - 6}` : '');
   const when = [list, tail ? `после ${fmtT(hit[hit.length - 1]![0])} до конца прогона` : ''].filter((x) => x !== '').join(', ');
@@ -382,23 +381,23 @@ function noPoolStaffAtArrival(net: SandboxNet, st: SandboxStation, i: number, la
 const WEEKDAYS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'] as const;
 
 /**
- * Б-436: сколько единиц модели в неделе — для записи часов L004 по суткам. `costs.unitsPerWeek`, а без него — по
- * `model.timeUnit` пакета (часы — 168, минуты — 10080). Раньше без `unitsPerWeek` брали 168 всегда — в минутной
- * модели цикл 168 мин свернулся бы «по суткам» ложно. Единица неизвестна (или сутки / недели — часов в сутках не
- * записать) — `undefined`: прежний перечень.
+ * How many model units a week has — to write L004 hours by day. `costs.unitsPerWeek`, and without it — by
+ * the package's `model.timeUnit` (hours — 168, minutes — 10080). Earlier 168 was always taken without `unitsPerWeek` — in a minute
+ * model a 168-minute cycle would be folded "by day" falsely. The unit is unknown (or days / weeks — hours within a day cannot
+ * be written) — `undefined`: the earlier listing.
  */
 function weekOf(net: SandboxNet, unit: TimeUnit | undefined): number | undefined {
   const week = net.costs?.unitsPerWeek ?? (unit === 'hour' ? 168 : unit === 'minute' ? 10080 : undefined);
-  // ревью В3: по суткам сворачиваем только часы — в минутах «ср с 600 до 1140» (минуты без подписи) хуже перечня
+  // only hours are folded by day — in minutes "Wed from 600 to 1140" (minutes without a label) is worse than the listing
   return week === HOURS_PER_WEEK ? week : undefined;
 }
 const HOURS_PER_WEEK = 168;
 const isWeek = (cycle: number, week: number | undefined): boolean => week !== undefined && Math.abs(cycle - week) < 1e-9;
 
 /**
- * Б-352: отрезки недельного цикла [0; week) (с понедельника 00:00, как часы рычагов L043) — по суткам: дни с
- * одинаковыми часами вместе. Подряд идущие дни — диапазоном («пн–пт»), прочие — через запятую. Одинаковые часы все
- * 7 дней — «каждый день»; тогда и ночь через полночь одним отрезком («с 19 до 10»: у всех дней одинаково, понятно).
+ * Intervals of the weekly cycle [0; week) (from Monday 00:00, like the hours of L043 levers) — by day: days with
+ * the same hours together. Consecutive days — as a range ("Mon–Fri"), others — comma-separated. The same hours on all
+ * 7 days — "every day"; then the night across midnight is one interval too ("from 19 to 10": the same for all days, clear).
  */
 function weekByDays(xs: Iv, week: number): string {
   const day = week / 7;
@@ -407,7 +406,7 @@ function weekByDays(xs: Iv, week: number): string {
   const hours = (p: Iv, all: boolean): string => {
     if (p.length === 1 && p[0]![0] < 1e-6 && p[0]![1] > day - 1e-6) return 'весь день';
     let q = p;
-    // каждый день: хвост «до 24» и начало «с 0» — одна ночь через полночь
+    // every day: the tail "to 24" and the start "from 0" are one night across midnight
     if (all && q.length >= 2 && q[0]![0] < 1e-6 && q[q.length - 1]![1] > day - 1e-6) q = [[q[q.length - 1]![0], q[0]![1]], ...q.slice(1, -1)];
     return q.map(([a, b]) => `с ${fmtT(a)} до ${fmtT(b)}`).join(' и ');
   };
@@ -429,7 +428,7 @@ function weekByDays(xs: Iv, week: number): string {
   return parts.join('; ');
 }
 
-/** Пути чисел модели, которым нужна метка (П1: «параметр без источника»). */
+/** Paths of model numbers that need a mark ("a parameter without a source"). */
 function markablePaths(net: SandboxNet): string[] {
   const p = ['source.lambda', 'source.cv'];
   for (const s of net.stations) {
@@ -443,7 +442,7 @@ function markablePaths(net: SandboxNet): string[] {
 const valueOf = (v: ModelPackage['parameters'][string]['value']): number | undefined =>
   v === null ? undefined : v.kind === 'point' ? v.value : v.likely;
 
-/** Линтер пакета. Порядок находок детерминирован: форма → модель → загрузка → параметры. */
+/** The package linter. The order of findings is deterministic: shape → model → load → parameters. */
 export function lintPackage(pkg: unknown): LintReport {
   const shape = checkPackageShape(pkg);
   if (!shape.ok) {
@@ -452,20 +451,20 @@ export function lintPackage(pkg: unknown): LintReport {
     }));
     return { ok: false, errors: issues.length, warnings: 0, issues };
   }
-  // П1.7: составные блоки раскрываются ДО проверок — дальше те же проверки, что у ручной сборки
+  // composite blocks are expanded BEFORE the checks — after that the same checks as for a manual assembly
   const blocks = expandBlocks(pkg as ModelPackage);
   if (blocks.issues.length > 0) return { ok: false, errors: blocks.issues.length, warnings: 0, issues: blocks.issues };
   const p = blocks.pkg;
-  // Б-28: часть модели, которую схема не описывает (профиль, смены…), могла уронить обратную миграцию исключением —
-  // validate падал «внутренней ошибкой» вместо находки
+  // a part of the model the schema does not describe (profile, shifts…) could bring the reverse migration down with an exception —
+  // validate failed with an "internal error" instead of a finding
   let back: ReturnType<typeof unmigrate>;
   try { back = unmigrate(p); } catch (e) {
     const issue: LintIssue = { code: 'L000_SHAPE', level: 'error', path: '/model', text: `модель не разобрана: ${e instanceof Error ? e.message : String(e)}`, hint: HINT.L000_SHAPE };
     return { ok: false, errors: 1, warnings: 0, issues: [issue] };
   }
   const net = back.net;
-  // Б-28: форма, которую отклоняет импорт прогона (`ops run`), — отказ и здесь: схема и импорт не расходятся молча
-  // (смысловой отказ импорта «сеть невалидна» — это `validateSandbox` ниже, с кодами L0xx; здесь — только структура)
+  // a shape the run import (`ops run`) rejects is a refusal here too: the schema and the import do not diverge silently
+  // (the import's semantic refusal "the network is invalid" is `validateSandbox` below, with L0xx codes; here — structure only)
   try { importSandbox(exportSandbox(back.net, back.positions, back.people)); } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (!msg.startsWith('сеть невалидна')) {
@@ -476,7 +475,7 @@ export function lintPackage(pkg: unknown): LintReport {
   const out: LintIssue[] = [];
   const base = validateSandbox(net);
   for (const i of base) {
-    // ревью 8a9e9b3 (LOW-14): у узла без исходящих рёбер «недостижим SINK» — следствие, второй L002 не нужен
+    // for a node without outgoing edges "SINK unreachable" is a consequence, a second L002 is not needed
     if (i.text === 'из станции недостижим SINK' && base.some((b) => b.where === i.where && b.text === 'нет исходящих рёбер')) continue;
     if (i.text === 'из станции недостижим SINK') {
       const code: LintCode = onCycle(net, i.where ?? '') ? 'L010_RETURN_LOOP_NO_EXIT' : 'L002_DEAD_END';
@@ -487,33 +486,33 @@ export function lintPackage(pkg: unknown): LintReport {
     if (code === null) continue;
     out.push({ code, level: i.severity, path: nodePath(net, i.where), text: i.where !== undefined ? `«${i.where}»: ${i.text}` : i.text, hint: HINT[code] });
   }
-  // П3а: загрузка шага с агентом — по развёрнутой сети (тот же порядок шагов: пути находок верны)
+  // the load of a step with an agent — on the expanded network (the same step order: finding paths are right)
   if (!base.some((i) => i.severity === 'error')) loadIssues(expandAgents(net), out, weekOf(net, p.model.timeUnit));
-  // U2-П7 (Б-821): validate ⊇ отказы run — сам движок на коротком окне (logic/engine-probe.ts): что `ops run` отклонит
-  // на старте прогона, то здесь ошибка с текстом движка. Только когда остальные проверки сеть пропустили (иначе — их текст)
+  // validate ⊇ run refusals — the engine itself on a short window (logic/engine-probe.ts): what `ops run` would reject
+  // at the start of a run is an error here with the engine's text. Only when the other checks passed the network (otherwise — their text)
   if (!base.some((i) => i.severity === 'error')) {
     const probe = engineProbe(net);
     if (probe !== null && 'error' in probe) out.push({ code: 'L100_MODEL_ERROR', level: 'error', path: '/model', text: `движок отклонит прогон: ${probe.error}`, hint: HINT.L100_MODEL_ERROR });
-    // проба не уложилась в предел (зависание, огромный поток) — не отказ модели: предупреждение, проверено не всё
+    // the probe did not fit the limit (a hang, a huge flow) — not a model refusal: a warning, not everything was checked
     if (probe !== null && 'limit' in probe) out.push({ code: 'L190_MODEL_WARN', level: 'warn', path: '/model', text: `${probe.limit}: проверки движка до первого события пройдены, по ходу прогона проба не досмотрела`, hint: HINT.L190_MODEL_WARN });
-    // упал по ходу короткого прогона на сиде 1 — зависит от сида: не отказ, предупреждение с текстом движка
+    // failed in the course of the short run on seed 1 — depends on the seed: not a refusal, a warning with the engine's text
     if (probe !== null && 'late' in probe) out.push({ code: 'L190_MODEL_WARN', level: 'warn', path: '/model', text: `движок упал по ходу пробы (окно [0, 1], сид 1): ${probe.late} — на другом сиде прогон может пройти или упасть так же`, hint: HINT.L190_MODEL_WARN });
   }
-  // П2.1: потолок 16 снят (до 1000); выше MANY_SERVERS статистика, а не код, требует больше прогонов
+  // the cap of 16 is lifted (up to 1000); above MANY_SERVERS it is statistics, not code, that needs more runs
   net.stations.forEach((st, i) => {
     const c = Math.max(st.servers, ...(st.staffing?.steps ?? []).map((x) => x.servers));
     if (c > MANY_SERVERS) out.push({ code: 'L021_MANY_SERVERS', level: 'warn', path: `/model/stations/${i}/servers`, text: `шаг «${st.id}»: ${c} исполнителей (> ${MANY_SERVERS})`, hint: HINT.L021_MANY_SERVERS });
   });
 
-  // П10: отделы — описание, не физика: только предупреждения (прогон не запирают)
+  // departments are a description, not physics: warnings only (they do not block a run)
   for (const d of departmentProblems(net)) out.push({ code: 'L026_DEPARTMENT', level: 'warn', path: d.path, text: d.text, hint: HINT.L026_DEPARTMENT });
-  // Б-175: доход и требования роли — описание, не физика: только предупреждения; L041/L042 — по прогону (explain/report)
+  // a role's income and requirements are a description, not physics: warnings only; L041/L042 — by a run (explain/report)
   for (const d of incomeProblems(net)) out.push({ code: 'L040_INCOME', level: 'warn', path: d.path, text: d.text, hint: HINT.L040_INCOME });
 
-  // Б-189 / Б-171: буфер 0 в круге и ребро пул → пул без буфера — по структуре, без прогона; подсказка, не отказ
+  // buffer 0 in a loop and a pool → pool edge without a buffer — by structure, without a run; a hint, not a refusal
   for (const b of bufferProblems(net)) out.push({ code: b.code, level: 'warn', path: b.path, text: b.text, hint: HINT[b.code] });
 
-  // Б-24: рычаг, который `ops variant` / `ops optimize` отклонили бы (или молча не применили), — ошибка до прогона
+  // a lever that `ops variant` / `ops optimize` would reject (or silently not apply) — an error before the run
   const levers = (p.model['levers'] ?? []) as Lever[];
   const seenLever = new Set<string>();
   levers.forEach((lv, i) => {
@@ -522,7 +521,7 @@ export function lintPackage(pkg: unknown): LintReport {
     for (const b of leverProblems(net, lv)) {
       out.push({ code: 'L022_LEVER_BROKEN', level: 'error', path: `/model/levers/${i}/ops/${b.op}`, text: `рычаг «${lv.id}», правка ${b.op + 1}: ${b.text}`, hint: HINT.L022_LEVER_BROKEN });
     }
-    // Б2 (сквозная 24.11): [[9, 18]] без daily — только понедельник; подсказка, не отказ (смысл недели законен)
+    // [[9, 18]] without daily is Monday only; a hint, not a refusal (the week meaning is legitimate)
     (lv.ops ?? []).forEach((op, k) => {
       const o = op as { hours?: unknown; daily?: unknown; hire?: { hours?: unknown; daily?: unknown } };
       const w = o.hire !== undefined && typeof o.hire === 'object' && o.hire !== null ? weekHoursHint(o.hire.hours, o.hire.daily) : weekHoursHint(o.hours, o.daily);
@@ -552,7 +551,7 @@ export function lintPackage(pkg: unknown): LintReport {
       out.push({ code: 'L013_PARAM_MISMATCH', level: 'error', path: `${at}/value`, paramId: path, text: `«${path}»: в метке ${want}, в модели ${have}`, hint: HINT.L013_PARAM_MISMATCH });
     }
   }
-  // ревью 71fcdcb: сырьё 0.x не смеет перекрывать смысл (пакет «условно», а legacy0x говорит «замер · решено»)
+  // raw 0.x data must not override the meaning (the package says "conditional" while legacy0x says "measurement · decided")
   for (const path of Object.keys(p.parameters).sort()) {
     const m = p.parameters[path]!;
     if (m.legacy0x?.tag === undefined) continue;

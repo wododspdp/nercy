@@ -1,13 +1,13 @@
 /**
- * ДИАГНОЗ НА ДЕРЕВЕ: какие узлы горят и что они тянут за собой.
+ * DIAGNOSIS ON THE TREE: which nodes are lit and what they drag along.
  *
- * Каскад — не украшение. Владелец отмечает симптом в одном месте («заявки в
- * личных чатах»), а останавливается у него в трёх: обращение не попало в базу,
- * значит отчёт неполон, значит решение принято по неверной картине. Список
- * этого не показывает, дерево — показывает.
+ * The cascade is not decoration. The owner marks a symptom in one place
+ * ("leads live in personal chats"), but things stall in three: the request
+ * did not reach the database, so the report is incomplete, so the decision is
+ * made from a wrong picture. A list does not show this; a tree does.
  *
- * Глубина ограничена `CASCADE_DEPTH` = 2. Это и есть намеренный обрыв: третий
- * круг связей существует, но он уже методология построения карты.
+ * Depth is limited by `CASCADE_DEPTH` = 2. The cut-off is deliberate: a third
+ * circle of links exists, but it belongs to the map-building methodology.
  */
 import { CASCADE_DEPTH, nodeById, TREE_NODES, type ZoneId } from '../config/template-tree.js';
 import { mappingFor } from '../config/symptom-to-node.js';
@@ -17,36 +17,36 @@ export type Pain = 0 | 1 | 2 | 3;
 export interface DiagnosedNode {
   nodeId: string;
   zone: ZoneId;
-  /** 0 — зажжён симптомом; 1..CASCADE_DEPTH — подтянут каскадом */
+  /** 0 — lit by a symptom; 1..CASCADE_DEPTH — pulled in by the cascade */
   level: number;
-  /** сила боли: 3 сильнее всего, 0 — здоров */
+  /** pain strength: 3 is the strongest, 0 is healthy */
   pain: Pain;
-  /** симптомы, которыми зажжён именно этот узел (для level 0) */
+  /** symptoms that lit this very node (for level 0) */
   symptomIds: string[];
-  /** из какого узла подтянуто (для level ≥ 1) */
+  /** the node it was pulled from (for level ≥ 1) */
   via: string | null;
-  /** порядок появления в каскаде — по нему считается задержка анимации */
+  /** order of appearance in the cascade — the animation delay is derived from it */
   order: number;
 }
 
 export interface Diagnosis {
   nodes: DiagnosedNode[];
   byId: Map<string, DiagnosedNode>;
-  /** сколько узлов из всего дерева задето */
+  /** how many nodes of the whole tree are affected */
   affected: number;
   total: number;
 }
 
 /**
- * Затухание каскада: подтянутый узел болит слабее источника, но не исчезает.
- * Без затухания вся карта краснела бы одинаково и «где болит сильнее всего»
- * перестало бы читаться — а ради этого экран и существует.
+ * Cascade decay: a pulled node hurts less than its source but does not vanish.
+ * Without decay the whole map would turn equally red and "where it hurts most"
+ * would stop being readable — which is what the screen exists for.
  */
 function decay(pain: Pain): Pain {
   return Math.max(1, pain - 1) as Pain;
 }
 
-/** `lookup` — точка подмены для тестов, см. тот же приём в `estimate.ts`. */
+/** `lookup` is a substitution point for tests; see the same technique in `estimate.ts`. */
 export function diagnose(
   symptomIds: readonly string[],
   lookup: (id: string) => ReturnType<typeof mappingFor> = mappingFor,
@@ -54,7 +54,7 @@ export function diagnose(
   const byId = new Map<string, DiagnosedNode>();
   let order = 0;
 
-  // ── шаг 0: узлы, зажжённые симптомами напрямую ──────────────────────────
+  // ── step 0: nodes lit directly by symptoms ──────────────────────────────
   for (const id of symptomIds) {
     const mapping = lookup(id);
     const node = mapping ? nodeById(mapping.nodeId) : undefined;
@@ -63,8 +63,8 @@ export function diagnose(
     const existing = byId.get(node.id);
     if (existing) {
       existing.symptomIds.push(id);
-      // несколько симптомов на узел: боль берётся по САМОМУ сильному, а не
-      // складывается — та же логика, что у денег (max-per-node)
+      // several symptoms per node: pain is taken from the STRONGEST one, not
+      // summed — the same logic as for money (max-per-node)
       existing.pain = Math.max(existing.pain, mapping.severity) as Pain;
       continue;
     }
@@ -79,7 +79,7 @@ export function diagnose(
     });
   }
 
-  // ── шаги 1..CASCADE_DEPTH: то, что тянется следом ───────────────────────
+  // ── steps 1..CASCADE_DEPTH: what gets dragged along ─────────────────────
   let frontier = [...byId.values()];
   for (let level = 1; level <= CASCADE_DEPTH; level++) {
     const next: DiagnosedNode[] = [];
@@ -88,8 +88,8 @@ export function diagnose(
       if (!source) continue;
       for (const pulledId of source.pulls) {
         const pulled = nodeById(pulledId);
-        // узел, уже горящий сам по себе, каскадом не понижается и не
-        // перезажигается: свой симптом сильнее чужой тени
+        // a node already lit on its own is neither lowered nor re-lit by the
+        // cascade: its own symptom is stronger than someone else's shadow
         if (!pulled || byId.has(pulledId)) continue;
         const node: DiagnosedNode = {
           nodeId: pulledId,
@@ -113,17 +113,17 @@ export function diagnose(
 }
 
 export interface PainStyle {
-  /** CSS-переменная цвета из токенов бренда */
+  /** CSS colour variable from the brand tokens */
   color: string;
-  /** не-цветовой канал (WCAG 1.4.1): значок читается и в ч/б, и на выключенном цвете */
+  /** non-colour channel (WCAG 1.4.1): the mark reads in black-and-white and with colour disabled */
   mark: string;
   label: string;
 }
 
 /**
- * Значки геометрические, а не эмодзи: эмодзи рисуется системным шрифтом в своих
- * цветах, то есть перестаёт быть вторым каналом того же состояния — на тёмном
- * фоне красный «⛔» светился сам по себе независимо от ступени.
+ * The marks are geometric, not emoji: an emoji is drawn by the system font in
+ * its own colours, so it stops being a second channel of the same state — on a
+ * dark background a red "⛔" glowed on its own regardless of the level.
  */
 const PAIN_STYLES: Record<Pain, PainStyle> = {
   0: { color: 'var(--calm)', mark: '·', label: 'спокойно' },
@@ -137,9 +137,9 @@ export function painStyle(pain: Pain): PainStyle {
 }
 
 /**
- * Задержка появления узла в каскаде. Считается от УРОВНЯ, а не от порядкового
- * номера: иначе десять узлов первого уровня растягивали бы волну на секунды и
- * связь «этот тянет вот этот» переставала читаться.
+ * Delay before a node appears in the cascade. Computed from the LEVEL, not
+ * from the ordinal: otherwise ten first-level nodes would stretch the wave to
+ * seconds and the link "this one pulls that one" would stop being readable.
  */
 export function cascadeDelay(
   node: DiagnosedNode,
@@ -148,23 +148,23 @@ export function cascadeDelay(
   countInLevel = 1,
 ): number {
   /**
-   * Разбег внутри уровня СЖИМАЕТСЯ так, чтобы весь круг уложился в один шаг
-   * каскада. Фиксированный шаг в 120 мс при восьми узлах растягивал уровень на
-   * 960 мс — дольше самого шага (550 мс), и круги налезали друг на друга:
-   * волна переставала читаться как «этот тянет вот этот».
+   * The spread within a level is COMPRESSED so that the whole circle fits into
+   * one cascade step. A fixed 120 ms step with eight nodes stretched a level to
+   * 960 ms — longer than the step itself (550 ms) — and the circles overlapped:
+   * the wave stopped reading as "this one pulls that one".
    */
   const spread = Math.min(motion.cascadeStagger, (motion.cascadeStep * 0.7) / Math.max(1, countInLevel - 1));
   return motion.cascadeStart + node.level * motion.cascadeStep + indexInLevel * spread;
 }
 
-/** Сколько узлов на каждом уровне — нужно, чтобы сжать разбег под ширину шага. */
+/** Number of nodes at each level — needed to compress the spread to the step width. */
 export function levelSizes(nodes: readonly DiagnosedNode[]): Map<number, number> {
   const sizes = new Map<number, number>();
   for (const n of nodes) sizes.set(n.level, (sizes.get(n.level) ?? 0) + 1);
   return sizes;
 }
 
-/** Нумерация внутри уровня — для разбега `cascadeStagger`. */
+/** Index within a level — for the `cascadeStagger` spread. */
 export function indexInLevel(nodes: readonly DiagnosedNode[]): Map<string, number> {
   const counters = new Map<number, number>();
   const result = new Map<string, number>();

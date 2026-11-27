@@ -1,8 +1,8 @@
 /**
- * ЗАМОК НА КНОПКУ. Ревью назвало прежнюю кнопку худшим дефектом страницы: она
- * вела на англоязычный SaaS про продажу билетов, и человек, дочитавший расчёт до
- * конца, терялся гарантированно. Формальный тест «адрес абсолютный» это
- * пропускал, потому что проверял форму, а не назначение.
+ * LOCK ON THE BUTTON. The earlier button was the worst defect of the page: it
+ * led to an unrelated English-language SaaS site, and a user who had read the
+ * estimate to the end was guaranteed to get lost. The formal test "the URL is
+ * absolute" let it through because it checked the form, not the destination.
  */
 import { describe, expect, it } from 'vitest';
 import { COPY } from '../config/copy.js';
@@ -30,8 +30,8 @@ describe('кнопка «написать»', () => {
   });
 
   /**
-   * Текст обязан быть ЗАКОДИРОВАН. Незакодированные пробелы, `#` и кириллица
-   * рвут ссылку тихо: часть сообщения отваливается, а кнопка выглядит рабочей.
+   * The text must be ENCODED. Unencoded spaces, `#` and Cyrillic break the link
+   * silently: part of the message falls off while the button looks functional.
    */
   it('текст закодирован, и в адресе не остаётся сырых пробелов и решёток', () => {
     const href = buildContactHref(est, scale, 'someone')!;
@@ -43,7 +43,7 @@ describe('кнопка «написать»', () => {
 
   it('в сообщение попадают числа расчёта и отмеченные пункты', () => {
     const decoded = decodeURIComponent(buildContactHref(est, scale, 'someone')!.split('?text=')[1]!);
-    // сумма и часы — ровно те, что человек видел на экране
+    // the sum and the hours are exactly those the user saw on screen
     expect(decoded).toContain(`${est.moneyRounded.low}`.slice(0, 1));
     expect(decoded, 'штат не назван — разговор начнётся с «расскажите о себе»').toContain('4 человек');
     const посчитанные = est.lines.filter((l) => !l.absorbed);
@@ -51,13 +51,13 @@ describe('кнопка «написать»', () => {
   });
 
   /**
-   * Простыня из четырнадцати пунктов в первом сообщении отпугивает сильнее,
-   * чем молчание.
+   * A wall of fourteen items in the first message scares people off more than
+   * silence does.
    *
-   * ⚠ Отсев поглощённых строк отсюда УБРАН: на боевом наборе `absorbed` пуст
-   * (каждый симптом ведёт в свой узел), и цикл крутился по пустому множеству —
-   * зелёный при любом коде. Он живёт ниже, в сцене с подменой `lookup`, где
-   * поглощение действительно случается.
+   * ⚠ Filtering of absorbed lines was REMOVED from here: on the production set
+   * `absorbed` is empty (every symptom leads to its own node), and the loop ran
+   * over an empty set — green with any code. It lives below, in the scene with a
+   * substituted `lookup`, where absorption actually happens.
    */
   it('список пунктов ограничен', () => {
     const decoded = decodeURIComponent(buildContactHref(est, scale, 'someone')!.split('?text=')[1]!);
@@ -67,9 +67,10 @@ describe('кнопка «написать»', () => {
   });
 
   /**
-   * Когда посчитанное мельче шага валюты, на экране стоит «меньше $100».
-   * В сообщении обязано быть то же самое, а не выдуманная сумма: расхождение
-   * экрана и письма ловится собеседником в первую же минуту.
+   * When the computed amount is below the currency step, the screen shows
+   * "less than $100". The message must say the same, not an invented sum: a
+   * mismatch between screen and message is noticed by the other party within
+   * the first minute.
    */
   it('мелкая сумма уходит в сообщение той же формулировкой, что на экране', () => {
     const мелкий: ScaleAnswers = { employees: 2, leads: 12, check: 300, margin: 0.4, currency: USD };
@@ -81,10 +82,11 @@ describe('кнопка «написать»', () => {
 });
 
 /**
- * ЗАМОК НА ВЫБОР КАНАЛА. Прежде пустой handle означал тупик: человек дочитывал
- * расчёт и упирался в строку-заглушку. Теперь под расчётом есть второй адрес —
- * страница команды с формой, — и проверять надо ровно то, что раньше сломалось:
- * куда ведёт кнопка, что на ней написано и переживает ли якорь параметры.
+ * LOCK ON CHANNEL CHOICE. An empty handle used to mean a dead end: the user
+ * read the estimate and hit a placeholder line. Now there is a second address
+ * under the estimate — the team page with a form — and we test exactly what
+ * broke before: where the button leads, what it says, and whether the anchor
+ * survives the query parameters.
  */
 describe('куда ведёт кнопка под расчётом', () => {
   const SITE = 'https://example.com/#contact';
@@ -104,8 +106,8 @@ describe('куда ведёт кнопка под расчётом', () => {
   });
 
   /**
-   * 🔴 ПОДПИСЬ ОБЯЗАНА СЛЕДОВАТЬ ЗА ЦЕЛЬЮ. «Написать в Telegram», открывающее
-   * форму на странице, обманывает так же, как адрес в никуда.
+   * 🔴 THE LABEL MUST FOLLOW THE TARGET. A "Write in Telegram" label that opens
+   * a form on a page deceives just like a link to nowhere.
    */
   it('подпись кнопки не остаётся мессенджерной при переходе на страницу', () => {
     const t = buildCtaTarget(est, scale, '', SITE)!;
@@ -118,9 +120,9 @@ describe('куда ведёт кнопка под расчётом', () => {
   });
 
   /**
-   * 🔴 ЯКОРЬ ПЕРЕЖИВАЕТ ПАРАМЕТРЫ. Склейка строкой дала бы
-   * `…/#contact?task=…` — всё после `#` читается как якорь, форма не находится,
-   * и человек приземляется в начало длинной страницы.
+   * 🔴 THE ANCHOR SURVIVES THE PARAMETERS. String concatenation would give
+   * `…/#contact?task=…` — everything after `#` is read as the anchor, the form is
+   * not found, and the user lands at the top of a long page.
    */
   it('якорь остаётся якорем, а параметры стоят перед ним', () => {
     const href = buildCtaTarget(est, scale, '', SITE)!.href;
@@ -131,16 +133,16 @@ describe('куда ведёт кнопка под расчётом', () => {
   });
 
   /**
-   * 🔴 РАСЧЁТ В АДРЕС НЕ КЛАДЁТСЯ — ЭТО ЗАМОК, А НЕ УПУЩЕНИЕ.
+   * 🔴 THE ESTIMATE IS NOT PUT INTO THE URL — THIS IS A LOCK, NOT AN OMISSION.
    *
-   * Первый экран обещает «ничего не отправляется и не сохраняется — считает
-   * ваш браузер». GET-адрес с суммой, списком проблем бизнеса и числом
-   * сотрудников это обещание нарушает: строка уходит в логи Cloudflare и
-   * origin в момент открытия, молча. Ревью поймало это вместе с тем, что
-   * страница параметр всё равно не читает — цена реальная, польза нулевая.
+   * The first screen promises "nothing is sent or stored — your browser does the
+   * math". A GET URL with the sum, the list of business problems and the
+   * headcount breaks that promise: the string lands in Cloudflare and origin logs
+   * the moment it is opened, silently. Besides, the page does not read the
+   * parameter anyway — the cost is real, the benefit is zero.
    *
-   * Замок проверяет СЫРУЮ строку, а не пропущенную через `new URL`:
-   * конструктор нормализует и кодирует сам, и на нём проверка слепнет.
+   * The lock checks the RAW string, not one passed through `new URL`: the
+   * constructor normalises and encodes by itself, which blinds the check.
    */
   it('в адрес страницы не уезжает ни сумма, ни часы, ни список проблем', () => {
     const href = buildCtaTarget(est, scale, '', SITE)!.href;
@@ -154,10 +156,11 @@ describe('куда ведёт кнопка под расчётом', () => {
   });
 
   /**
-   * Битый адрес обязан гасить кнопку, а не ронять экран: вызов живёт внутри
-   * `useMemo` экрана результата, перехвата в приложении нет, и брошенное
-   * исключение сняло бы всё дерево — человек увидел бы пустую страницу вместо
-   * своего расчёта. Контракт тот же, что у соседа: не собрали — кнопки нет.
+   * A broken URL must hide the button, not crash the screen: the call lives
+   * inside the result screen's `useMemo`, the app has no error boundary, and a
+   * thrown exception would unmount the whole tree — the user would see a blank
+   * page instead of their estimate. Same contract as its neighbour: if the URL
+   * cannot be built, there is no button.
    */
   it('битый или чужой по схеме адрес гасит кнопку, а не роняет экран', () => {
     expect(() => buildCtaTarget(est, scale, '', 'example.com/#contact')).not.toThrow();
@@ -167,8 +170,8 @@ describe('куда ведёт кнопка под расчётом', () => {
   });
 
   /**
-   * Текст первого сообщения собирается ОДНОЙ функцией, а не переписывается в
-   * каждом канале: два изложения одного расчёта — это два разных разговора.
+   * The text of the first message is built by ONE function, not rewritten in
+   * every channel: two renderings of one estimate are two different conversations.
    */
   it('текст мессенджера собран общей функцией, а не своей копией', () => {
     const письмо = decodeURIComponent(buildCtaTarget(est, scale, 'someone', SITE)!.href.split('?text=')[1]!);
@@ -176,13 +179,13 @@ describe('куда ведёт кнопка под расчётом', () => {
   });
 
   /**
-   * 🔴 СЦЕНА, В КОТОРОЙ ПОГЛОЩЕНИЕ ВООБЩЕ СЛУЧАЕТСЯ. Мутация вскрыла дыру не в
-   * коде, а в проверке: на боевых данных каждый симптом ведёт в СВОЙ узел,
-   * поглощение недостижимо — и все проверки «absorbed не едет в сообщение»
-   * смотрели в пустое множество. Снятие фильтра их не роняло.
+   * 🔴 A SCENE WHERE ABSORPTION ACTUALLY HAPPENS. Mutation testing exposed a hole
+   * not in the code but in the check: on production data every symptom leads to
+   * ITS OWN node, absorption is unreachable — and all "absorbed does not go into
+   * the message" checks looked at an empty set. Removing the filter did not fail them.
    *
-   * Узел подменяется через ту же точку `lookup`, что и внутри `estimate`:
-   * два симптома сводятся на один узел, второй становится поглощённым.
+   * The node is substituted through the same `lookup` point as inside `estimate`:
+   * two symptoms are mapped to one node, and the second becomes absorbed.
    */
   it('поглощённая строка не едет ни в мессенджер, ни на страницу', () => {
     const наОдинУзел = (id: string) => {
@@ -200,10 +203,11 @@ describe('куда ведёт кнопка под расчётом', () => {
   });
 
   /**
-   * ⚠ Здесь прежде стоял отсев поглощённых строк «на странице» — проверка по
-   * пустому множеству: absorbed на боевых данных недостижим, а после снятия
-   * `task` на страницу вообще не уходит текст. Декоративную половину убрали:
-   * зелёная проверка, которая не может покраснеть, разбавляет счёт замков.
+   * ⚠ There used to be a check here that absorbed lines are filtered "on the
+   * page" — a check over an empty set: absorbed is unreachable on production
+   * data, and since `task` was removed no text goes to the page at all. The
+   * decorative half was dropped: a green check that cannot turn red dilutes the
+   * lock count.
    */
   it('список пунктов ограничен и в мессенджере', () => {
     const письмо = decodeURIComponent(buildCtaTarget(est, scale, 'someone', SITE)!.href.split('?text=')[1]!);

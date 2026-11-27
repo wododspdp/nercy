@@ -1,7 +1,7 @@
 /**
- * UX-аудит 06.11 (CDP): шапка Проектировщика прыгала — «Параметры» раскрывались внутри неё (высота ×2, «Прогон»
- * превращался в круг), подписи переносились, Esc не закрывал. CDP после правки: высота 60 px на 1280/1440/1920
- * с открытыми «Параметрами», Esc и клик по холсту закрывают. Здесь — замки исходника.
+ * The designer header used to jump — the parameters popup expanded inside it (height ×2, the run button
+ * turned into a circle), labels wrapped, Esc did not close. Measured after the fix: height 60 px at 1280/1440/1920
+ * with the parameters open, Esc and a click on the canvas close it. Here are locks on the source.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

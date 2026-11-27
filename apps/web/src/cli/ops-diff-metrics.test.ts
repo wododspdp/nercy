@@ -1,7 +1,7 @@
 /**
- * Б-16 (23.11.2026): `ops diff` называет метрики `ops compare`, которые правка может сдвинуть, — без прогона, по входу
- * движка (`netHash` — тот же, что `meta.netHash` у run). Сверка с прогоном: где сказано «вход тот же» — числа прогона
- * (время, поток, потери) бит-в-бит те же; где «изменился» — прогон их сдвигает.
+ * `ops diff` names the `ops compare` metrics an edit can move — without a run, from the engine input (`netHash`, the
+ * same as `meta.netHash` of run). Checked against a run: where it says "input unchanged" the run numbers (time, flow,
+ * losses) are bit-for-bit the same; where it says "changed" the run moves them.
  */
 import { describe, it, expect } from 'vitest';
 import { opsDiff } from './ops-more.js';
@@ -17,11 +17,11 @@ const diff = (a: SandboxNet, f: (n: SandboxNet) => void) => {
   const b = structuredClone(a); f(b);
   return opsDiff({ text: exportSandbox(a), file: 'a' }, { text: exportSandbox(b), file: 'b' }).result!;
 };
-/** числа прогона, которые от денег не зависят */
+/** run numbers that do not depend on money */
 const flowNumbers = async (n: SandboxNet) => {
   const { code, doc } = await opsRunScene(exportSandbox(n), 'n.json', RUN, { lintGate: true });
   expect(code).toBe(0);
-  // весь результат прогона, кроме денег на находках (`money` — по ставкам и ценам): время, поток, потери, по шагам и людям
+  // the whole run result except money on findings (`money` depends on rates and prices): time, flow, losses, per step and per person
   const { money: _money, ...rest } = doc.result!;
   expect(typeof rest.leadP95).toBe('number');
   return { hash: doc.meta['netHash'], nums: JSON.stringify(rest) };
@@ -53,7 +53,7 @@ describe('Б-16: ops diff — метрики, на которые влияет �
     for (const [f, why] of [
       [(n: SandboxNet) => { n.stations[0]!.rate = 777; }, /^вход движка тот же .*только прибыль$/],
       [(n: SandboxNet) => { n.resources![0]!.rate = 999; }, /^вход движка тот же .*только прибыль$/],
-      // Б-284: цена часа ожидания сдвигает ещё деньги ожидания отделов и мотивации — не «только прибыль»
+      // the hourly wait price also moves the wait money of departments and incentives — not "profit only"
       [(n: SandboxNet) => { n.costs = { ...(n.costs ?? {}), waitPerHour: { '*': 12 } } as SandboxNet['costs']; },
         /^вход движка тот же .*сдвигается прибыль и деньги ожидания разделов «Отделы» и «Мотивация ролей» \(цена часа ожидания costs\.waitPerHour\)$/],
     ] as const) {
@@ -95,11 +95,11 @@ describe('Б-16: ops diff — метрики, на которые влияет �
       expect(r.affectedMetrics).toEqual([]);
       expect(r.metricsWhy).toMatch(INCOME);
     }
-    // доход и ставка вместе — прибыль и деньги мотивации
+    // income and rate together — profit and incentive money
     const both = diff(a, (n) => { n.departments![0]!.income = { base: 1000 }; n.stations[0]!.rate = 777; });
     expect(both.affectedMetrics).toEqual(['profit']);
     expect(both.metricsWhy).toMatch(/только прибыль; правка дохода сдвигает деньги раздела «Мотивация ролей»/);
-    // подпись отдела без дохода — по-прежнему «денег не касается»
+    // a department label without income — still "does not touch money"
     expect(diff(a, (n) => { n.departments![0]!.title = 'Цех'; }).metricsWhy).toMatch(/^вход движка тот же .*числа прогона те же$/);
   });
 
@@ -112,7 +112,7 @@ describe('Б-16: ops diff — метрики, на которые влияет �
     expect(r.affectedMetrics).toEqual([]);
     expect(r.metricsWhy).toMatch(/^вход движка тот же \(netHash \S+\): числа прогона и прибыль те же; правка единицы времени сдвигает «в неделю» и «в месяц» разделов «Отделы» и «Мотивация ролей» \(единица времени costs\.unitsPerWeek\)$/);
     expect(r.metricsWhy).not.toMatch(/только прибыль/);
-    // прогон: время, поток — те же; прибыль за окно (та же формула, что метрика profit у compare) — та же на каждом повторе
+    // run: time and flow are the same; profit per window (same formula as the compare `profit` metric) is the same on every replication
     const b = structuredClone(a); f(b);
     expect((await flowNumbers(b)).nums).toEqual((await flowNumbers(a)).nums);
     const profits = async (n: SandboxNet) => {
@@ -120,13 +120,13 @@ describe('Б-16: ops diff — метрики, на которые влияет �
       return doc.result!.reps!.map((x) => evaluateRunEconomics(n, x, DEFAULT_ECONOMICS, RUN.warmup).profit);
     };
     expect(await profits(b)).toEqual(await profits(a));
-    // вместе с ценой затрат — прибыль и оба раздела; с ценой ожидания — все три
+    // together with a cost price — profit and both sections; with a wait price — all three
     const both = diff(a, (n) => { f(n); n.costs = { ...n.costs!, perLost: 5 }; });
     expect(both.affectedMetrics).toEqual(['profit']);
     expect(both.metricsWhy).toMatch(/сдвигается прибыль и «в неделю» и «в месяц» разделов «Отделы» и «Мотивация ролей» \(единица времени costs\.unitsPerWeek\)$/);
     const three = diff(a, (n) => { f(n); n.costs = { ...n.costs!, waitPerHour: { '*': 13 } }; });
     expect(three.metricsWhy).toMatch(/сдвигается прибыль и деньги ожидания .*costs\.waitPerHour\); «в неделю» и «в месяц» .*costs\.unitsPerWeek\)$/);
-    // единица времени вместе с доходом — оба сказаны, прибыль та же
+    // time unit together with income — both are reported, profit is the same
     const inc = diff(a, (n) => { f(n); n.resources![0]!.income = { base: 900 }; });
     expect(inc.affectedMetrics).toEqual([]);
     expect(inc.metricsWhy).toMatch(/прибыль те же; правка единицы времени .*; правка дохода сдвигает/);
@@ -141,11 +141,11 @@ describe('Б-16: ops diff — метрики, на которые влияет �
     expect(r.affectedMetrics).toEqual([]);
     expect(r.metricsWhy).toMatch(/^вход движка тот же \(netHash \S+\): числа прогона и прибыль те же; меняется только подпись валюты \(costs\.currency «\$» → «₾»\), числа те же$/);
     expect(r.metricsWhy).not.toMatch(/сдвигается/);
-    // валюта появилась впервые — тоже только подпись
+    // a currency appearing for the first time is also just a label
     const none = tpl('biz-warehouse');
     delete (none.costs as { currency?: string } | undefined)?.currency;
     expect(diff(none, f).metricsWhy).toMatch(/меняется только подпись валюты \(costs\.currency «нет» → «₾»\), числа те же$/);
-    // прогон: время, поток — те же; прибыль за окно — та же на каждом повторе
+    // run: time and flow are the same; profit per window is the same on every replication
     const b = structuredClone(a); f(b);
     expect((await flowNumbers(b)).nums).toEqual((await flowNumbers(a)).nums);
     const profits = async (n: SandboxNet) => {
@@ -153,11 +153,11 @@ describe('Б-16: ops diff — метрики, на которые влияет �
       return doc.result!.reps!.map((x) => evaluateRunEconomics(n, x, DEFAULT_ECONOMICS, RUN.warmup).profit);
     };
     expect(await profits(b)).toEqual(await profits(a));
-    // валюта вместе с ценой затрат — сдвигается прибыль, и сказано про валюту
+    // currency together with a cost price — profit moves, and the currency is reported
     const both = diff(a, (n) => { f(n); n.costs = { ...n.costs!, perLost: 5 }; });
     expect(both.affectedMetrics).toEqual(['profit']);
     expect(both.metricsWhy).toMatch(/сдвигается только прибыль; меняется подпись валюты \(costs\.currency «\$» → «₾»\)$/);
-    // валюта вместе с единицей времени — оба сказаны, прибыль та же
+    // currency together with the time unit — both are reported, profit is the same
     const units = diff(a, (n) => { f(n); n.costs = { ...n.costs!, unitsPerWeek: 24 }; });
     expect(units.affectedMetrics).toEqual([]);
     expect(units.metricsWhy).toMatch(/прибыль те же; правка единицы времени сдвигает .*; меняется подпись валюты \(costs\.currency «\$» → «₾»\)$/);

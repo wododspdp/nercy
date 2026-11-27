@@ -8,7 +8,7 @@ import { simplexMax, kktCertificate } from '@ops/analytic';
 
 const SEEDS = Array.from({ length: 120 }, (_, i) => 7000 + i * 19);
 
-/** passRate политики, заданной КОДОМ, на наборах. */
+/** passRate of a policy given by CODE, over the sets. */
 function passRate(policy: (sc: LpScenario) => LpPrediction): number {
   let pass = 0;
   for (const seed of SEEDS) {
@@ -97,7 +97,7 @@ describe('Ф32 · М32.2: АНТИ-ГЕЙМИНГ замерен политик�
   });
 
   it('🔴 «самый дефицитный ресурс = самый дорогой» — наивная эвристика не проходит', () => {
-    // «дороже тот, чей запас меньше» — правдоподобно и неверно
+    // "the costlier one is the one with the smaller stock" — plausible and wrong
     expect(passRate((sc) => {
       const t = lpTruth(sc);
       let smallest = 0;

@@ -1,30 +1,32 @@
 /**
- * Ф50-Б2 — поточечно-стационарное приближение (PSA) для расписания смен.
+ * Pointwise stationary approximation (PSA) for a shift schedule.
  *
- * Проблема. Все закрытые формы проекта (M/M/c, Кингман, Erlang C) описывают
- * СТАЦИОНАРНУЮ систему: мощность постоянна, и очередь успела прийти в равновесие.
- * Расписание смен ломает ровно это предположение. Точного решения для M/M/c(t)
- * в общем случае нет, поэтому здесь — приближение, и его цена ЗАМЕРЕНА, а не
- * объявлена (правило Ф6: аппроксимации пинить числом).
+ * The problem. Every closed form in the project (M/M/c, Kingman, Erlang C)
+ * describes a STATIONARY system: capacity is constant and the queue has reached
+ * equilibrium. A shift schedule breaks exactly that assumption. There is no
+ * exact solution for M/M/c(t) in general, so this is an approximation, and its
+ * cost is MEASURED rather than declared (approximations are pinned by a number).
  *
- * Идея PSA: на каждой ступени расписания считаем стационарные метрики так, будто
- * эта мощность держится вечно, и усредняем по длительности ступеней.
+ * The PSA idea: on every schedule step compute stationary metrics as if that
+ * capacity lasted forever, then average over step durations.
  *
- * ⚠ КОГДА PSA ВРЁТ, И СИЛЬНО: приближение не знает про ПЕРЕНОС очереди между
- * ступенями. Если ночью c = 0, стационарная модель говорит «ρ = ∞, очередь
- * бесконечна» — а в жизни ночная очередь конечна, потому что ночь конечна, и
- * утром её разбирают. Поэтому PSA годится, когда:
- *   (1) каждая ступень длиннее нескольких средних времён обслуживания
- *       (система успевает прийти в равновесие внутри смены), И
- *   (2) ни на одной ступени нет перегрузки (ρ_i < 1).
- * Оба условия проверяются и выдаются вызывающему — молча приближать нельзя.
+ * WHEN PSA IS BADLY WRONG: the approximation knows nothing about queue CARRY-OVER
+ * between steps. If c = 0 at night, the stationary model says "ρ = ∞, the queue
+ * is infinite" — while in reality the night queue is finite because the night
+ * is finite, and it is cleared in the morning. So PSA is valid when:
+ *   (1) every step is longer than several mean service times
+ *       (the system has time to reach equilibrium within a shift), AND
+ *   (2) no step is overloaded (ρ_i < 1).
+ * Both conditions are checked and reported to the caller — approximating
+ * silently is not allowed.
  */
 import { mmc } from './queues.js';
 
 /**
- * Форма расписания объявлена ЗДЕСЬ, а не импортирована из `@ops/core`: core
- * зависит от analytic, и обратный импорт замкнул бы цикл (то же решение, что в
- * `inference.ts`). Тип структурный — расписание движка подходит как есть.
+ * The schedule shape is declared HERE rather than imported from `@ops/core`:
+ * core depends on analytic, and the reverse import would close a cycle (same
+ * decision as in `inference.ts`). The type is structural — the engine's
+ * schedule fits as is.
  */
 export interface ScheduleShape {
   steps: Array<{ until: number; servers: number }>;
@@ -32,47 +34,47 @@ export interface ScheduleShape {
 }
 
 export interface PsaStep {
-  /** длительность ступени */
+  /** step duration */
   duration: number;
   servers: number;
-  /** загрузка НА ЭТОЙ ступени; Infinity при c = 0 */
+  /** utilization ON THIS step; Infinity when c = 0 */
   rho: number;
-  /** среднее в очереди по M/M/c для этой ступени; NaN если ступень перегружена */
+  /** mean queue length by M/M/c for this step; NaN if the step is overloaded */
   Lq: number;
 }
 
 /**
- * ⚠ Имя НЕ `PsaResult`: так уже называется результат PSA для нестационарного
- * СПРОСА (`nonstationary.ts`, Ф25). Два разных типа под одним именем — это не
- * «похоже», а коллизия реэкспорта: `index.ts` роняет tsc, и имя выпадает из
- * публичного API. Ровно «одинаково названные сущности маскируют друг друга».
+ * NOT named `PsaResult`: that is already the PSA result for non-stationary
+ * DEMAND (`nonstationary.ts`). Two different types under one name is a
+ * re-export collision: `index.ts` fails tsc and the name drops out of the
+ * public API.
  */
 export interface SchedulePsaResult {
   steps: PsaStep[];
-  /** средняя мощность за период: ∫c dt / период */
+  /** mean capacity over the period: ∫c dt / period */
   meanServers: number;
   /**
-   * Средняя длина очереди по PSA — взвешенная по ВРЕМЕНИ, а не по ступеням:
-   * короткая ночная ступень не должна весить столько же, сколько рабочий день.
-   * NaN, если хоть одна ступень перегружена (см. `overloadedSteps`).
+   * Mean queue length by PSA — weighted by TIME, not by step: a short night step
+   * must not weigh as much as a working day.
+   * NaN if at least one step is overloaded (see `overloadedSteps`).
    */
   Lq: number;
-  /** ступени, где ρ ≥ 1 — на них стационарной формулы не существует */
+  /** steps where ρ ≥ 1 — no stationary formula exists for them */
   overloadedSteps: number[];
   /**
-   * Применимо ли приближение вообще. `false` — число не показывать: врать будет
-   * не «на проценты», а качественно (см. шапку модуля).
+   * Whether the approximation applies at all. `false` — do not show the number:
+   * it would be wrong qualitatively, not by a few percent (see the module header).
    */
   applicable: boolean;
-  /** почему неприменимо — текстом, чтобы не гадать по флагу */
+  /** why it does not apply — as text, so nobody has to guess from the flag */
   reason?: string;
 }
 
 /**
- * Сколько средних обслуживаний укладывается в ступень. Меньше этого — система
- * не успевает прийти в равновесие внутри смены, и «стационарная» метрика ступени
- * не имеет смысла. Порог осознанно консервативен: он ЗАПРЕЩАЕТ показывать число,
- * а не подкручивает его.
+ * How many mean service times must fit into a step. With fewer, the system has
+ * no time to reach equilibrium within the shift and the step's "stationary"
+ * metric is meaningless. The threshold is deliberately conservative: it FORBIDS
+ * showing the number instead of adjusting it.
  */
 export const PSA_MIN_STEP_SERVICES = 10;
 
@@ -88,7 +90,7 @@ export function psaSchedule(
   let capacity = 0;
 
   const raw: Array<{ until: number; servers: number }> = [...s.steps];
-  // хвост периода без ступеней — это «никого нет», и он обязан участвовать
+  // the tail of the period with no steps means "nobody is there", and it must count
   if (s.period !== undefined && (s.steps[s.steps.length - 1]?.until ?? 0) < s.period) {
     raw.push({ until: s.period, servers: 0 });
   }
@@ -110,13 +112,13 @@ export function psaSchedule(
   const meanServers = period > 0 ? capacity / period : 0;
 
   /**
-   * 🔴 Расписание БЕЗ периода в движке означает «после последней ступени приборов
-   * нет никогда» (`core/staffing.ts`, `serversAt` возвращает 0). Приближение,
-   * которое взяло бы за период последнюю ступень, посчитало бы вечно работающую
-   * смену — и объявило бы себя ПРИМЕНИМЫМ там, где очередь растёт без предела.
-   * Замер ревью: `{steps:[{until:100,servers:3}]}, λ=2, μ=1` давало
-   * `applicable:true, Lq=0.889`, тогда как реальная средняя мощность на
-   * горизонте 5000 равна 0.06.
+   * A schedule WITHOUT a period means, in the engine, "no servers ever after the
+   * last step" (`core/staffing.ts`, `serversAt` returns 0). An approximation that
+   * took the last step as the period would model a shift that works forever — and
+   * declare itself APPLICABLE where the queue grows without bound.
+   * Measured: `{steps:[{until:100,servers:3}]}, λ=2, μ=1` used to give
+   * `applicable:true, Lq=0.889`, whereas the real mean capacity over a horizon
+   * of 5000 is 0.06.
    */
   const noPeriod = s.period === undefined;
   const shortSteps = steps.filter((x) => x.servers > 0 && x.duration * mu < PSA_MIN_STEP_SERVICES);
@@ -157,12 +159,13 @@ export function psaSchedule(
 }
 
 /**
- * Ловушка, ради которой блок и делается: «средняя мощность» усыпляет.
+ * The trap this module exists for: "mean capacity" is lulling.
  *
- * Сравнивает PSA с наивной моделью, где вместо расписания стоит ОДНА станция со
- * средним числом приборов. Возвращает отношение очередей; чем оно больше, тем
- * сильнее усреднение прячет провал. Дробное c для наивной модели округляется
- * ВВЕРХ — то есть наивная модель получает фору, и разрыв не подыгрывает выводу.
+ * Compares PSA with a naive model where the schedule is replaced by ONE station
+ * with the mean number of servers. Returns the ratio of the queues; the larger
+ * it is, the more the averaging hides the dip. A fractional c for the naive
+ * model is rounded UP — the naive model gets a head start, so the gap does not
+ * play into the conclusion.
  */
 export function averagingTrap(
   s: ScheduleShape,

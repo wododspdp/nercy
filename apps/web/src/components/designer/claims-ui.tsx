@@ -1,9 +1,9 @@
 /**
- * А2: лента утверждений — «кто что сказал» записывается сразу, во время разговора, одной строкой формы.
- *  • окно шага: форма (фраза, к какому числу, число, вид, роль, дата) + утверждения этого шага;
- *  • сводка без выбора: общая лента, новые сверху; клик — к шагу.
- * Утверждение не меняет модель; «в модель» — принять его число (А1 `enterNumber`: метка, источник, уверенность).
- * Вид, роль и дата после записи остаются (в интервью один человек говорит много), фраза и число — очищаются.
+ * The claims feed — "who said what" is recorded at once, during the conversation, by one form line.
+ *  • step window: the form (phrase, which number, the number, kind, role, date) + this step's claims;
+ *  • summary with nothing selected: the shared feed, newest first; a click goes to the step.
+ * A claim does not change the model; "into the model" means accepting its number (`enterNumber`: mark, source, confidence).
+ * Kind, role and date stay after saving (one person says a lot in an interview), the phrase and the number are cleared.
  */
 import { useState } from 'react';
 import { useSandboxStore } from '../../sandbox-store.js';
@@ -19,14 +19,14 @@ const num = (s: string): number | undefined => {
   return t === '' ? undefined : Number(t);
 };
 
-/** число для показа: 4 значащие цифры (0.08000000000000002 → 0.08); хранится как есть */
-// ревью d8de4bb (L2): целые — как есть (123456789 не превращать в 123500000), прочее — 6 значащих (шум 1e-17 не виден)
+/** number for display: 4 significant digits (0.08000000000000002 → 0.08); stored as is */
+// integers — as is (123456789 must not become 123500000), others — 6 significant digits (the 1e-17 noise is not visible)
 export const shown = (x: number): string => (Number.isInteger(x) ? String(x) : String(Number(x.toPrecision(6))));
 
 const aboutName = (net: SandboxNet, about: string): string =>
   about === 'source' ? 'вход' : net.stations.find((s) => s.id === about)?.label?.trim() || about;
 
-/** Одна строка ленты словами: «интервью · приёмщик · 2026-11-11 — „фраза“ → время τ = 0.3». */
+/** One feed line in words: "interview · receiver · 2026-11-11 — phrase → time τ = 0.3". */
 export function claimLine(c: Claim, fieldLabel?: string): string {
   const who = [SOURCE_KIND_LABEL[c.kind], c.role, c.date].filter((x) => x !== undefined && x !== '').join(' · ');
   const num = c.path !== undefined && c.value !== undefined ? ` → ${fieldLabel ?? c.path} = ${shown(c.value)}` : c.path !== undefined ? ` → о числе «${fieldLabel ?? c.path}»` : '';
@@ -37,9 +37,9 @@ const pct = (x: number): string => `${Math.round(x * 100)}%`;
 const pp = (x: number): string => `${Math.round(x * 100)} п.п.`;
 
 /**
- * А3: одна строка вилки словами: «время τ: 3 утвержд. → 0.33–1 · ⚠ расходятся на 67% (порог 20%)…».
- * Ревью d8de4bb: доли — порог в п.п. (M3); говорил один человек — не конфликт (L1); округление не равняет разброс
- * порогу (L2: «>20%»); вилка в метке — названа, устаревшая видна (M2).
+ * One range line in words: "time τ: 3 claims → 0.33–1 · ⚠ differ by 67% (threshold 20%)…".
+ * Shares — the threshold is in percentage points; one person speaking is not a conflict; rounding does not make the
+ * spread equal to the threshold (">20%"); a range already in the mark is named, a stale one is visible.
  */
 export function spreadLine(sp: ClaimSpread, label: string, mark?: { lo?: number | undefined; hi?: number | undefined }): string {
   const fmt = sp.share ? pp : pct;
@@ -55,7 +55,7 @@ export function spreadLine(sp: ClaimSpread, label: string, mark?: { lo?: number 
   return `${label}: ${sp.claims.length} утвержд. → ${shown(sp.min)}–${shown(sp.max)}${verdict}${inMark}`;
 }
 
-/** Кто что сказал в конфликте: «приёмщик 0.33 ↔ старший 1». */
+/** Who said what in a conflict: "receiver 0.33 ↔ senior 1". */
 export function conflictWho(sp: ClaimSpread): string {
   return sp.claims.map((c) => `${c.role ?? SOURCE_KIND_LABEL[c.kind]} ${shown(c.value!)}`).join(' ↔ ');
 }
@@ -64,15 +64,15 @@ export function ClaimsEditorView({ about, fields, claims, labels, onAdd, onRemov
   about: string;
   fields: EnterFieldSpec[];
   claims: Claim[];
-  /** путь числа → подпись («время τ») */
+  /** number path → label ("time τ") */
   labels: Record<string, string>;
   onAdd: (input: ClaimInput) => string | null;
   onRemove: (id: string) => void;
   onAccept: (id: string) => string | null;
-  /** А3: вилки из утверждений этого шага */
+  /** ranges from this step's claims */
   spreads?: ClaimSpread[];
   onTakeRange?: (path: string) => string | null;
-  /** вилки меток чисел (чтобы видеть взятую / устаревшую) */
+  /** ranges of the number marks (to see an accepted / stale one) */
   marks?: Record<string, { lo?: number | undefined; hi?: number | undefined }>;
 }): JSX.Element {
   const [text, setText] = useState('');
@@ -114,7 +114,7 @@ export function ClaimsEditorView({ about, fields, claims, labels, onAdd, onRemov
             {spreads.map((sp) => (
               <li key={sp.path} data-spread={sp.path} {...(sp.conflict ? { 'data-conflict': 'yes' } : {})} className={sp.conflict ? 'callout callout--warn' : ''}>
                 <span>{spreadLine(sp, labels[sp.path] ?? sp.path, marks[sp.path])}{sp.conflict ? ` (${conflictWho(sp)})` : ''}</span>
-                {/* ревью d8de4bb (M1/M2): вилки-точки нет; уже взятую — не предлагаем снова */}
+                {/* no point ranges; one already accepted is not offered again */}
                 {sp.min < sp.max && !(marks[sp.path]?.lo === sp.min && marks[sp.path]?.hi === sp.max) && (
                   <button type="button" aria-label={`взять вилку: ${labels[sp.path] ?? sp.path}`} title="крайние утверждения → вилка мин–макс этого числа (идёт в «Что сильнее всего влияет»)"
                     onClick={() => setErr(onTakeRange(sp.path))}>взять вилку</button>
@@ -144,7 +144,7 @@ export function ClaimsEditorView({ about, fields, claims, labels, onAdd, onRemov
   );
 }
 
-/** Подпись числа словами по пути: «время τ», «доля → Приёмка» (шаг удалён — путь как есть). */
+/** A number's label in words by path: "time τ", "share → step name" (step removed — the path as is). */
 export function pathLabel(net: SandboxNet, path: string): string {
   const e = edgePathOf(path);
   if (e !== null) return `доля → ${e.to === 'SINK' ? 'выход' : aboutName(net, e.to)}`;
@@ -152,7 +152,7 @@ export function pathLabel(net: SandboxNet, path: string): string {
   return (FIELD_LABEL as Record<string, string>)[f] ?? path;
 }
 
-/** Какие числа можно назвать в утверждении: те же, что в форме ввода (А1). */
+/** Which numbers can be named in a claim: the same as in the entry form. */
 export function claimFields(net: SandboxNet, about: string): EnterFieldSpec[] {
   return about === 'source' ? sourceEnterFields(net) : stationEnterFields(net, about);
 }
@@ -167,7 +167,7 @@ export function ClaimsEditor({ about }: { about: string }): JSX.Element {
   return <ClaimsEditorView key={about} about={about} fields={fields} claims={claimFeed(net, about)} labels={Object.fromEntries(claimFeed(net, about).filter((c) => c.path !== undefined).map((c) => [c.path!, pathLabel(net, c.path!)]))} onAdd={add} onRemove={remove} onAccept={accept} spreads={claimSpreads(net, about)} onTakeRange={takeRange} marks={net.params ?? {}} />;
 }
 
-/** Общая лента (сводка без выбора): новые сверху, шаг словами; удалённый шаг — помечен, утверждение не теряется. */
+/** The shared feed (summary with nothing selected): newest first, the step in words; a removed step is marked, the claim is not lost. */
 export function ClaimsFeedView({ net, onPick, limit = 30 }: { net: SandboxNet; onPick: (about: string) => void; limit?: number }): JSX.Element | null {
   const feed = claimFeed(net);
   if (feed.length === 0) return null;
@@ -203,12 +203,12 @@ export function ClaimsFeedView({ net, onPick, limit = 30 }: { net: SandboxNet; o
   );
 }
 
-/** Куда вести клик по записи ленты: «вход» — к окну входа (там его утверждения), шаг — к шагу. */
+/** Where a click on a feed entry leads: the source — to the source window (its claims are there), a step — to the step. */
 export const pickTarget = (about: string): string => (about === 'source' ? SANDBOX_SRC : about);
 
 export function ClaimsFeed(): JSX.Element | null {
   const net = useSandboxStore((s) => s.net);
   const select = useSandboxStore((s) => s.select);
-  // ревью a69554e (M3): «вход» — к окну входа (там его утверждения), не в сводку
+  // the source — to the source window (its claims are there), not to the summary
   return <ClaimsFeedView net={net} onPick={(about) => select(pickTarget(about))} />;
 }

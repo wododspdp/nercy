@@ -5,7 +5,7 @@ import {
   D2_CONSTANTS, normCdf, xmrLimits, E2, type SpcRule,
 } from './spc.js';
 
-/** Детерминированный генератор — истину задаёт ОН, а не проверяемая формула. */
+/** A deterministic generator — IT defines the truth, not the formula under test. */
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -16,7 +16,7 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-/** Бокс–Мюллер поверх mulberry32: нормальный шум с известными параметрами. */
+/** Box–Muller on top of mulberry32: normal noise with known parameters. */
 function normalStream(seed: number): () => number {
   const rng = mulberry32(seed);
   let spare: number | null = null;
@@ -36,8 +36,8 @@ function normalStream(seed: number): () => number {
 
 describe('Ф30: ARL — два независимых маршрута', () => {
   /**
-   * Анти-циркулярность: формула через СВОЙ normCdf сверяется с ОПУБЛИКОВАННЫМИ
-   * значениями (370.4 при δ=0 и 43.9 при δ=1), а не сама с собой.
+   * Anti-circularity: the formula built on OUR normCdf is checked against
+   * PUBLISHED values (370.4 at δ=0 and 43.9 at δ=1), not against itself.
    */
   it('опубликованные значения ARL для карты Шухарта ±3σ', () => {
     expect(arlShewhart(0)).toBeCloseTo(370.4, 0);
@@ -47,7 +47,7 @@ describe('Ф30: ARL — два независимых маршрута', () => {
   });
 
   it('на СТАБИЛЬНОМ процессе карта всё равно кричит ~раз в 370 точек', () => {
-    // это не дефект: 2·Φ(−3) = 0.0027 — цена чувствительности
+    // this is not a defect: 2·Φ(−3) = 0.0027 is the price of sensitivity
     expect(1 / arlShewhart(0)).toBeCloseTo(2 * normCdf(-3), 9);
     expect(1 / arlShewhart(0)).toBeCloseTo(0.0027, 4);
   });
@@ -59,11 +59,11 @@ describe('Ф30: ARL — два независимых маршрута', () => {
       expect(a).toBeLessThan(prev);
       prev = a;
     }
-    expect(arlShewhart(4)).toBeLessThan(1.5); // сдвиг в 4σ ловится почти сразу
+    expect(arlShewhart(4)).toBeLessThan(1.5); // a 4σ shift is caught almost immediately
   });
 
   it('ЭМПИРИЧЕСКАЯ сверка: доля тревог на генераторе сходится к 1/ARL', () => {
-    // истину даёт независимый нормальный поток, а не формула ARL
+    // the truth comes from an independent normal stream, not from the ARL formula
     const next = normalStream(20260728);
     let alarms = 0;
     const N = 200_000;
@@ -122,7 +122,7 @@ describe('Ф30: правила детекции', () => {
   });
 
   it('«шесть подряд по одну сторону» — НЕ правило: P≈3% на любом стабильном ряде', () => {
-    // 2·(1/2)^6 = 3.1% против 2·(1/2)^8 = 0.78% — вчетверо больше ложных тревог
+    // 2·(1/2)^6 = 3.1% versus 2·(1/2)^8 = 0.78% — four times more false alarms
     expect(2 * 0.5 ** 6).toBeCloseTo(0.03125, 6);
     expect(2 * 0.5 ** 8).toBeCloseTo(0.0078125, 6);
     expect(detectRules([0.1, 0.1, 0.1, 0.1, 0.1, 0.1], limits, ['run8'])).toHaveLength(0);
@@ -131,12 +131,12 @@ describe('Ф30: правила детекции', () => {
   it('тренд из 6 монотонных ловится в обе стороны', () => {
     expect(detectRules([1, 2, 3, 4, 5, 6], limits, ['trend6'])).toHaveLength(1);
     expect(detectRules([6, 5, 4, 3, 2, 1], limits, ['trend6'])).toHaveLength(1);
-    expect(detectRules([1, 2, 3, 3, 5, 6], limits, ['trend6'])).toHaveLength(0); // плато рвёт тренд
+    expect(detectRules([1, 2, 3, 3, 5, 6], limits, ['trend6'])).toHaveLength(0); // a plateau breaks the trend
   });
 
   it('2 из 3 за 2σ — только с ОДНОЙ стороны', () => {
     expect(detectRules([2.5, 0, 2.6], limits, ['twoOfThree2sigma'])).toHaveLength(1);
-    // разные стороны: не сигнал, хотя обе за 2σ
+    // opposite sides: not a signal, although both are beyond 2σ
     expect(detectRules([2.5, 0, -2.6], limits, ['twoOfThree2sigma'])).toHaveLength(0);
   });
 
@@ -147,13 +147,13 @@ describe('Ф30: правила детекции', () => {
 
   it('ARL до ПЕРВОГО сигнала: 4 правила WE дают ≈91.5 против 370 у одного', () => {
     /**
-     * DoD фазы, переписанный по ЗАМЕРУ. В плане v5 стояло 91.25 — веб-сверка
-     * показала, что такого числа нет ни в одном источнике (Champ & Woodall дают
-     * 91.75), и независимый замер здесь согласился с источниками, а не с планом.
+     * The acceptance number comes from a MEASUREMENT. The value 91.25 found in some
+     * notes appears in no source (Champ & Woodall give 91.75), and the independent
+     * measurement here agrees with the sources.
      *
-     * Считается именно ARL — среднее число точек ДО ПЕРВОГО сигнала. Это НЕ то
-     * же, что «число срабатываний / длину ряда»: окна правил перекрываются, одна
-     * тревога может дать несколько срабатываний подряд.
+     * What is computed is the ARL — the mean number of points BEFORE THE FIRST
+     * signal. This is NOT the same as "number of firings / series length": the
+     * rule windows overlap, and one alarm can produce several firings in a row.
      */
     const arl = (rules: SpcRule[], trials = 1500): number => {
       let total = 0;
@@ -175,28 +175,28 @@ describe('Ф30: правила детекции', () => {
     const WE4: SpcRule[] = ['beyond3sigma', 'run8', 'twoOfThree2sigma', 'fourOfFive1sigma'];
     const one = arl(['beyond3sigma']);
     const we4 = arl(WE4);
-    // одно правило: замер обязан сойтись с замкнутой формой 370.4
+    // a single rule: the measurement must agree with the closed form 370.4
     expect(one).toBeGreaterThan(300);
     expect(one).toBeLessThan(450);
     expect(one).toBeCloseTo(arlShewhart(0), -2);
-    // четыре правила WE: замер 91.5 при опубликованных 91.75
+    // four WE rules: measured 91.5 against the published 91.75
     expect(we4).toBeGreaterThan(75);
     expect(we4).toBeLessThan(110);
-    // и главное утверждение фазы: больше правил → ЧАЩЕ ложные тревоги, вчетверо
+    // and the main claim: more rules → MORE FREQUENT false alarms, by a factor of four
     expect(one / we4).toBeGreaterThan(3);
     expect(one / we4).toBeLessThan(5);
   }, 300_000);
 
   it('сумма маргинальных вероятностей — НЕ 1/ARL для комбинации правил', () => {
     /**
-     * Ловушка, в которую я попал сам: сложить вероятности правил и назвать это
-     * частотой тревог. Для ОДНОГО правила это верно, для набора — завышает в
-     * ~1.7 раза, потому что окна перекрываются и события коррелированы.
+     * A trap that is easy to fall into: add up the rule probabilities and call it
+     * the alarm rate. For ONE rule that is correct; for a set it overstates by
+     * ~1.7× because the windows overlap and the events are correlated.
      */
     const WE4: SpcRule[] = ['beyond3sigma', 'run8', 'twoOfThree2sigma', 'fourOfFive1sigma'];
-    // одно правило: сумма == 1/ARL точно
+    // a single rule: the sum == 1/ARL exactly
     expect(1 / expectedFalseAlarmRate(['beyond3sigma'])).toBeCloseTo(arlShewhart(0), 6);
-    // набор: сумма даёт ≈53, а настоящий ARL ≈91.5 — расхождение в 1.7 раза
+    // a set: the sum gives ≈53 while the real ARL is ≈91.5 — a factor of 1.7
     const naive = 1 / expectedFalseAlarmRate(WE4);
     expect(naive).toBeGreaterThan(45);
     expect(naive).toBeLessThan(60);
@@ -220,12 +220,12 @@ describe('Ф30: способность процесса — Cpk врёт на н
 
   it('ДРЕЙФ уровня: Cpk остаётся «хорошим», а Ppk обваливается — и это сказано вслух', () => {
     const next = normalStream(5);
-    // процесс медленно уползает: разброс «точка к точке» тот же, уровень едет
+    // the process drifts slowly: point-to-point spread is the same, the level moves
     const series = Array.from({ length: 200 }, (_, i) => 100 + i * 0.05 + next());
     const c = capability(series, 94, 116);
     expect(c.sigmaOverall).toBeGreaterThan(c.sigmaWithin * 2);
     expect(c.ppk).toBeLessThan(c.cpk);
-    // и главное — инструмент не отдаёт Cpk молча
+    // and most importantly — the tool does not hand out Cpk silently
     expect(c.stable).toBe(false);
     expect(c.warning).toMatch(/НЕ статистически управляем/);
     expect(c.warning).toMatch(/предсказательной силы/);
@@ -246,8 +246,8 @@ describe('Ф30: воронка Деминга — вмешательство У�
 
   it('ЭМПИРИЧЕСКАЯ сверка на генераторе: 2.0 ровно, а не «примерно хуже»', () => {
     /**
-     * DoD-1: истину задаёт независимый поток шума, эталон — алгебра.
-     * Правило 2: X_k = ε_k − ε_(k−1) ⇒ Var = 2σ².
+     * The truth is set by an independent noise stream, the reference is algebra.
+     * Rule 2: X_k = ε_k − ε_(k−1) ⇒ Var = 2σ².
      */
     const next = normalStream(31337);
     const N = 100_000;
@@ -284,7 +284,7 @@ describe('Ф30: воронка Деминга — вмешательство У�
     };
     const v10 = varOf(walkAt(10));
     const v40 = varOf(walkAt(40));
-    // Var(n) = n·σ² ⇒ учетверение шагов учетверяет дисперсию
+    // Var(n) = n·σ² ⇒ quadrupling the steps quadruples the variance
     expect(v40 / v10).toBeGreaterThan(2.5);
     expect(v40 / v10).toBeLessThan(6);
     expect(N).toBeGreaterThan(0);
@@ -299,7 +299,7 @@ describe('Ф30: воронка Деминга — вмешательство У�
 
 describe('Ф30 · ревью: критерий стабильности — поправка на множественность', () => {
   it('🔴 одиночный выброс 7.2σ БОЛЬШЕ не проглатывается (кейс ревью)', () => {
-    // ряд n=60: ровное чередование ±0.5 и одна точка +8
+    // a series of n=60: a steady alternation of ±0.5 and one point at +8
     const series: number[] = Array.from({ length: 60 }, (_, i) => (i % 2 === 0 ? 0.5 : -0.5));
     series[30] = 8;
     const c = capability(series, -20, 20);
@@ -310,9 +310,9 @@ describe('Ф30 · ревью: критерий стабильности — по
 
   it('...но и «любая точка за 3σ» не объявляется аномалией: иначе стабильных не бывает', () => {
     /**
-     * На идеальном процессе из 300 точек хотя бы одна выходит за 3σ в 55% случаев
-     * (1−0.9973³⁰⁰). Критерий «любая за 3σ» назвал бы больше половины стабильных
-     * процессов нестабильными — и вердикт перестал бы что-либо значить.
+     * On an ideal process of 300 points at least one falls beyond 3σ in 55% of cases
+     * (1−0.9973³⁰⁰). The criterion "any point beyond 3σ" would call more than half
+     * of stable processes unstable — and the verdict would stop meaning anything.
      */
     let stableCount = 0;
     for (let t = 0; t < 40; t++) {
@@ -324,12 +324,12 @@ describe('Ф30 · ревью: критерий стабильности — по
   });
 
   it('срабатывания склеиваются в ЭПИЗОДЫ — иначе единицы не сходятся с ARL', () => {
-    // 20 одинаковых точек выше центра: run8 срабатывает многократно подряд,
-    // но событие ОДНО (замер ревью: 13 срабатываний)
+    // 20 identical points above the centre line: run8 fires many times in a row,
+    // but it is ONE event (measured: 13 firings)
     const series = [...Array.from({ length: 6 }, (_, i) => (i % 2 ? 1 : -1)), ...Array(20).fill(0.6)];
     const raw = detectRules(series, { center: 0, sigma: 1 }, ['run8']);
     expect(raw.length).toBeGreaterThan(5);
-    // а capability считает это одним эпизодом и не объявляет процесс «в 13 раз хуже»
+    // while capability counts it as one episode and does not declare the process "13 times worse"
     const c = capability(series, -10, 10);
     expect(c.warning ?? '').not.toMatch(/1[0-9] эпизод/);
   });

@@ -1,18 +1,20 @@
 /**
- * Решение владельца 22.11.2026 («как в реальной жизни, даже если результаты хуже») — замки на две починки:
+ * Design decision ("as in real life, even if the results are worse") — regression tests for two fixes:
  *
- *  Б-161 → одна общая очередь пула по времени ожидания. Готовая заявка, ждущая входа в шаг пула у источника
- *    (заблокированная), — та же работа, ждущая человека, что и заявка в очереди: освободившийся человек берёт
- *    САМУЮ ДАВНЮЮ, по моменту начала блокировки (раньше — «после всех очередей»: со сменой агент голодал,
- *    bot.served 400 против 5176 без смены).
- *  Б-166 → буфер шага соблюдается всегда. Передача Ф50-Б3 («человек сам продолжает») не смотрела на кабинет
- *    цели: при занятом кабинете заявка ложилась в очередь сверх `inputCap` (до 18 ждущих при буфере 0). Теперь
- *    заявка остаётся в руках у сделавшего, пока кабинет не освободится, — и тогда её впускают (без тупика).
- *  Попутно (тот же путь): заявка, сидящая с готовым в кабинете источника, когда у цели из пула освободился
- *    человек, идёт на шаг в своём кабинете (П2.7) — раньше это проверялось лишь в миг завершения, и она
- *    застревала навсегда, отнимая у шага прибор (замер: 2272 ушедших из ~4800 против 4352 теперь).
+ *  1) One shared pool queue ordered by waiting time. A finished item waiting at its source step to enter a pool
+ *    step (blocked) is the same kind of work waiting for a person as an item in a queue: a freed person takes
+ *    the OLDEST one, by the moment blocking began (previously — "after all queues": with a shift the agent starved,
+ *    bot.served 400 versus 5176 without a shift).
+ *  2) The step buffer is always respected. The pool handoff ("the person continues with the item") did not look
+ *    at the target's room: with the room busy the item went into the queue beyond `inputCap` (up to 18 waiting at
+ *    buffer 0). Now the item stays in the hands of whoever did it until the room frees up — and then it is let in
+ *    (no deadlock).
+ *  Along the way (the same path): an item sitting finished in the source step's room when a person frees up at
+ *    the pooled target goes to that step in its own room — previously this was checked only at the instant of
+ *    completion, and the item got stuck forever, taking a server away from the step (measured: 2272 departures
+ *    out of ~4800 versus 4352 now).
  *
- * Свойства меряются по журналу визитов (`telemetry.eventLog`). Каждый тест, кроме детерминизма, красный на 76f329f.
+ * The properties are measured from the visit log (`telemetry.eventLog`). Every test except determinism failed before the fixes.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type RunResult } from './index.js';
@@ -22,7 +24,7 @@ const DAY = { period: 24, steps: [{ until: 9, servers: 0 }, { until: 18, servers
 const SEEDS = [1, 2, 3, 7];
 const LOG = { bucket: 100, eventLog: true };
 
-/** максимум одновременно ЖДУЩИХ на узле по журналу: +1 в момент прихода, −1 в момент начала */
+/** maximum number simultaneously WAITING at a node per the log: +1 at arrival, −1 at start */
 function maxWaiting(r: RunResult, node: string): number {
   const ev: Array<[number, number]> = [];
   for (const v of r.eventLog!) {
@@ -31,7 +33,7 @@ function maxWaiting(r: RunResult, node: string): number {
       ev.push([v.start, -1]);
     }
   }
-  // ничья по времени: сначала начало, потом приход — мгновенная передача очередь не раздувает
+  // tie in time: start first, then arrival — an instant handoff does not inflate the queue
   ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   let q = 0;
   let mx = 0;
@@ -43,8 +45,8 @@ function maxWaiting(r: RunResult, node: string): number {
 }
 
 /**
- * Б-166 (сеть ревьюера): A (пул) → B (пул, кабинет, буфер cap); W делит кабинет — свой прибор (`wOwn`) или
- * шаг пула со своим человеком q. Человек p ведёт A и B; `shift` — у p дневная смена.
+ * Buffer scene: A (pool) → B (pool, room, buffer cap); W shares the room — its own server (`wOwn`) or a pool
+ * step with its own person q. Person p handles A and B; `shift` — p works a day shift.
  */
 const b166 = (cap: number, wOwn: boolean, shift = false): NetworkCfg => ({
   nodes: [
@@ -64,7 +66,7 @@ const b166 = (cap: number, wOwn: boolean, shift = false): NetworkCfg => ({
   assets: [{ id: 'room', capacity: 1 }],
 } as NetworkCfg);
 
-/** Б-161 (сеть ревьюера): A (пул) → K; B (пул, буфер 0) — только у h; бот ведёт A и эскалирует четверть в B */
+/** Shared-queue scene: A (pool) → K; B (pool, buffer 0) — only h can do it; the bot handles A and escalates a quarter to B */
 const b161 = (shift: boolean): NetworkCfg => ({
   nodes: [
     { id: 'S', kind: 'source', interarrival: E(0.8), route: 'A' },
@@ -78,7 +80,7 @@ const b161 = (shift: boolean): NetworkCfg => ({
   ],
 } as NetworkCfg);
 
-/** A (2 своих прибора, кабинет) → B (пул, кабинет, буфер 1); два кабинета на оба шага (сеть buffers.test.ts) */
+/** A (2 own servers, room) → B (pool, room, buffer 1); two rooms for both steps (the network from buffers.test.ts) */
 const handoff: NetworkCfg = {
   nodes: [
     { id: 'SRC', kind: 'source', interarrival: E(1 / 1.6), route: 'A' },
@@ -98,9 +100,9 @@ describe('Б-166: буфер шага пула соблюдается и при 
       it(`W ${wOwn ? 'свой прибор' : 'из пула'}, inputCap ${cap}: на сидах 1/2/3/7 не больше ${cap} ждущих, сеть течёт`, () => {
         for (const seed of SEEDS) {
           const r = simulate(b166(cap, wOwn), { seed, warmup: 0, horizon: 3000, telemetry: LOG });
-          // до починки: 7–9 ждущих при буфере 0 и 1
+          // before the fix: 7–9 waiting at buffer 0 and 1
           expect(maxWaiting(r, 'B'), `seed ${seed}`).toBeLessThanOrEqual(cap);
-          // нет тупика: заявка в руках у сделавшего впускается, когда кабинет освободился
+          // no deadlock: the item in the hands of whoever did it is let in once the room is free
           expect(r.departures, `seed ${seed}`).toBeGreaterThan(0.85 * r.arrivals);
         }
       });
@@ -111,7 +113,7 @@ describe('Б-166: буфер шага пула соблюдается и при 
     for (const cap of [0, 1]) {
       for (const seed of SEEDS) {
         const r = simulate(b166(cap, true, true), { seed, warmup: 0, horizon: 3000, telemetry: LOG });
-        // до починки: до 17 ждущих; сеть перегружена сменой (9 ч в сутки на A и B), поэтому поток — не мерило
+        // before the fix: up to 17 waiting; the network is overloaded by the shift (9 h a day on A and B), so the flow is not the yardstick
         expect(maxWaiting(r, 'B'), `cap ${cap} seed ${seed}`).toBeLessThanOrEqual(cap);
         expect(r.departures, `cap ${cap} seed ${seed}`).toBeGreaterThan(0.7 * r.arrivals);
       }
@@ -126,15 +128,15 @@ describe('Б-161: одна общая очередь пула по времен�
     const aEnd = new Map<number, number>();
     for (const v of log) if (v.node === 'A') aEnd.set(v.id, v.end);
     const A = log.filter((v) => v.node === 'A');
-    // заявки, ждавшие входа в B у источника: готовы (конец A) раньше, чем вошли в B
+    // items that waited at the source step to enter B: ready (end of A) earlier than they entered B
     const held = log.filter((v) => v.node === 'B' && v.arrival > aEnd.get(v.id)! + 1e-9);
-    expect(held.length).toBeGreaterThan(200); // сцена реально случается (замер: сотни раз)
+    expect(held.length).toBeGreaterThan(200); // the scene really happens (measured: hundreds of times)
     let jumped = 0;
     for (const b of held) {
       const ready = aEnd.get(b.id)!;
       /*
-       * Пока бот стоит с готовым, A начинать может только h. Начатая им заявка A, пришедшая ПОЗЖЕ готовности
-       * ждущей, — обгон: человек взял более молодую работу. До 22.11 так было всегда («очереди первыми»).
+       * While the bot stands with a finished item, only h can start A. An A item started by h that arrived AFTER the
+       * waiting one became ready is an overtake: the person took younger work. Before the fix this always happened ("queues first").
        */
       jumped += A.filter((a) => a.start >= ready && a.start < b.arrival && a.arrival > ready).length;
     }
@@ -145,16 +147,16 @@ describe('Б-161: одна общая очередь пула по времен�
     const RUN = { seed: 5, warmup: 0, horizon: 5000 };
     const withShift = simulate(b161(true), RUN);
     const noShift = simulate(b161(false), RUN);
-    // замер 22.11: 2578 со сменой (до починки 400) против 5403 без смены; h в смене 9 ч из 24
+    // measured: 2578 with a shift (400 before the fix) versus 5403 without a shift; h is on shift 9 h out of 24
     expect(resOf(withShift, 'bot').served).toBeGreaterThan(2000);
     expect(resOf(noShift, 'bot').served).toBeGreaterThan(4500);
     expect(withShift.departures).toBeGreaterThan(0.95 * withShift.arrivals);
-    expect(simulate(b161(true), RUN).departures).toBe(withShift.departures); // тот же сид — тот же результат
+    expect(simulate(b161(true), RUN).departures).toBe(withShift.departures); // same seed — same result
   });
 });
 
 describe('Б-161: доехавшая по дороге заявка, ждущая входа в шаг пула, — в той же общей очереди', () => {
-  /** S1 → P (свой, быстрый) → T (дорога, ровно 0,5 ч) → B (пул, буфер 0); S2 → A (пул); h ведёт A и B */
+  /** S1 → P (own, fast) → T (transit, exactly 0.5 h) → B (pool, buffer 0); S2 → A (pool); h handles A and B */
   const D = 0.5;
   const net: NetworkCfg = {
     nodes: [
@@ -176,7 +178,7 @@ describe('Б-161: доехавшая по дороге заявка, ждуща�
     for (const v of log) if (v.node === 'P') pEnd.set(v.id, v.end);
     const A = log.filter((v) => v.node === 'A');
     const held = log.filter((v) => v.node === 'B' && v.arrival > pEnd.get(v.id)! + D + 1e-9);
-    expect(held.length).toBeGreaterThan(100); // доехавшие реально ждут у дороги
+    expect(held.length).toBeGreaterThan(100); // arrived items really do wait at the transit
     let jumped = 0;
     for (const b of held) {
       const ready = pEnd.get(b.id)! + D;
@@ -187,14 +189,14 @@ describe('Б-161: доехавшая по дороге заявка, ждуща�
   });
 });
 
-/** A начатые в [ready, до) и пришедшие ПОЗЖЕ ready — обгон ждущей заявки более молодой работой */
+/** A visits started in [ready, until) that arrived AFTER ready — a waiting item overtaken by younger work */
 const jumpsOver = (visits: Array<{ arrival: number; start: number }>, ready: number, until: number): number => (
   visits.filter((a) => a.start >= ready && a.start < until && a.arrival > ready).length
 );
 
 describe('Б-161: та же общая очередь и у барьера, и в буфере шага', () => {
   it('барьер (fork/join) перед шагом пула без буфера: собранная заявка не ждёт за более молодыми', () => {
-    // S1 → P (свой) → F → Q1/Q2 (ровно 0,3 / 0,5 ч, приборов с запасом) → J → B (пул, буфер 0); S2 → A (пул); h — A и B
+    // S1 → P (own) → F → Q1/Q2 (exactly 0.3 / 0.5 h, servers to spare) → J → B (pool, buffer 0); S2 → A (pool); h — A and B
     const net: NetworkCfg = {
       nodes: [
         { id: 'S1', kind: 'source', interarrival: E(2), route: 'P' },
@@ -223,7 +225,7 @@ describe('Б-161: та же общая очередь и у барьера, и �
   });
 
   it('буфер шага пула (inputCap 2) от двух источников: единственный человек всегда берёт самую давнюю готовую', () => {
-    // S1 → U1, S2 → U2 (свои, быстрые) → B (пул, буфер 2); S3 → A (пул); h — A и B. Готовность: B — конец U, A — приход
+    // S1 → U1, S2 → U2 (own, fast) → B (pool, buffer 2); S3 → A (pool); h — A and B. Readiness: B — end of U, A — arrival
     const net: NetworkCfg = {
       nodes: [
         { id: 'S1', kind: 'source', interarrival: E(3), route: 'U1' },
@@ -246,7 +248,7 @@ describe('Б-161: та же общая очередь и у барьера, и �
         .map((v) => ({ start: v.start, ready: v.node === 'B' ? uEnd.get(v.id)! : v.arrival, blocked: v.node === 'B' && v.arrival > uEnd.get(v.id)! + 1e-9 }));
       expect(work.filter((w) => w.blocked).length, `seed ${seed}: сцена с блокировкой`).toBeGreaterThan(30);
       expect(maxWaiting(r, 'B'), `seed ${seed}`).toBeLessThanOrEqual(2);
-      // обгон: i начата раньше j, хотя j была готова раньше i и уже к началу i
+      // overtake: i started before j although j was ready before i and already by the start of i
       work.sort((x, y) => x.start - y.start);
       let inv = 0;
       for (let i = 0; i < work.length; i++) {
@@ -296,7 +298,7 @@ describe('Б-166 × FIFO и защита Б-165', () => {
   });
 
   it('впуск самой давней не отнимает человека у шага, принятого передачей сверх буфера (capGuard)', () => {
-    // S1 → A (пул) → B (пул, буфер 0); S2 → U (свой) → P (пул, буфер 0); один h на A, B, P
+    // S1 → A (pool) → B (pool, buffer 0); S2 → U (own) → P (pool, buffer 0); a single h for A, B, P
     const net: NetworkCfg = {
       nodes: [
         { id: 'S1', kind: 'source', interarrival: E(2), route: 'A' },
@@ -322,7 +324,7 @@ describe('П2.7 × Б-161: заявка с готовым в кабинете и
   it('ни одна заявка не застревает у A навсегда; FIFO на B и буфер держатся', () => {
     for (const seed of [2, ...SEEDS]) {
       const r = simulate(handoff, { seed, warmup: 0, horizon: 3000, telemetry: LOG });
-      // до починки: 2272 ушедших из ~4800 (seed 2) — застрявшие у A заявки навсегда занимали прибор и кабинет
+      // before the fix: 2272 departures out of ~4800 (seed 2) — items stuck at A occupied a server and a room forever
       expect(r.departures, `seed ${seed}`).toBeGreaterThan(0.85 * r.arrivals);
       expect(maxWaiting(r, 'B'), `seed ${seed}`).toBeLessThanOrEqual(1);
       const b = r.eventLog!.filter((v) => v.node === 'B').sort((x, y) => x.arrival - y.arrival);

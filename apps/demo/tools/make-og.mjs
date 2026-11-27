@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * Снимает `tools/og-template.html` в `public/og.png` (1200×630) headless-браузером.
+ * Renders `tools/og-template.html` into `public/og.png` (1200×630) with a headless browser.
  *
- * Почему не библиотека-рендерер: демо держит НОЛЬ зависимостей сверх react —
- * ради этого и заведён отдельный бандл. Браузер на машине уже есть.
+ * Why not a rendering library: the demo keeps ZERO dependencies beyond react —
+ * that is why it is a separate bundle. A browser is already on the machine.
  *
- * Скрипт ПАДАЕТ, если браузер не найден или файл не появился. Молчаливый успех
- * при отсутствующей картинке — худший исход: og:image ведёт в 404, и ссылка в
- * мессенджере выглядит битой, а сборка при этом «зелёная».
+ * The script FAILS if no browser is found or the file did not appear. Silent
+ * success with a missing image is the worst outcome: og:image leads to a 404,
+ * the link looks broken in a messenger, and the build is still "green".
  */
 import { existsSync, mkdirSync, statSync, unlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -38,7 +38,7 @@ if (!browser) {
 }
 
 mkdirSync(outDir, { recursive: true });
-if (existsSync(out)) unlinkSync(out); // иначе старый файл сойдёт за свежий снимок
+if (existsSync(out)) unlinkSync(out); // otherwise the old file would pass for a fresh render
 
 const res = spawnSync(
   browser,
@@ -65,7 +65,7 @@ if (!existsSync(out)) {
 }
 
 const { size } = statSync(out);
-// пустой или почти пустой PNG — признак того, что страница не отрисовалась
+// an empty or almost empty PNG is a sign that the page did not render
 if (size < 5000) {
   console.error(`✗ снимок подозрительно мал (${size} Б): страница, похоже, не отрисовалась`);
   process.exit(1);

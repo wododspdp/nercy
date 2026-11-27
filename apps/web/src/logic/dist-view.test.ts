@@ -1,10 +1,10 @@
 /**
- * Ф51-Б1 (экран) — замки панели распределения и ГЛАВНЫЙ ЗАМЕР БЛОКА: на сцене,
- * которую человек загружает кнопкой, p95 и доля за порогом дают РАЗНЫЕ выводы.
+ * Locks of the distribution panel and THE MAIN MEASUREMENT: on a scene
+ * the person loads with a button, p95 and the share beyond the threshold give DIFFERENT conclusions.
  *
- * Сцены проверяются В ТОЧНОСТИ на тех настройках, с которыми их гоняет
- * Конструктор (`SANDBOX_DEFAULTS`): сцена, доказанная на другом горизонте, ничего
- * не говорит о том, что увидит человек на экране.
+ * The scenes are checked EXACTLY at the settings with which the Builder
+ * runs them (`SANDBOX_DEFAULTS`): a scene proven at another horizon says nothing
+ * about what the person will see on screen.
  */
 import { describe, it, expect } from 'vitest';
 import { leadDistribution, simulate, type LeadDistribution, type RunResult } from '@ops/core';
@@ -18,8 +18,8 @@ import {
 import { SANDBOX_DEFAULTS, SANDBOX_TELEMETRY_POINTS } from '../sandbox-store.js';
 
 /**
- * Ровно тот прогон, который делает `useSandboxStore.run()` (см. sandbox-store).
- * `seed` подменяем только в свипе по сидам — по умолчанию он дефолтный.
+ * Exactly the run that `useSandboxStore.run()` makes (see sandbox-store).
+ * `seed` is replaced only in the sweep over seeds — by default it is the default one.
  */
 function runScene(net: SandboxNet, threshold: number | null, seed = SANDBOX_DEFAULTS.seed): RunResult[] {
   const { replications, warmup, horizon } = SANDBOX_DEFAULTS;
@@ -33,7 +33,7 @@ function runScene(net: SandboxNet, threshold: number | null, seed = SANDBOX_DEFA
   return reps;
 }
 
-/* ═══════════ 1. Настройка наблюдения ═══════════ */
+/* ═══════════ 1. Observation setup ═══════════ */
 
 describe('Ф51-Б1 экран: порог приходит СНАРУЖИ, а не из движка', () => {
   it('без порога ключа slo нет вовсе — «нет порога» ≠ «пустой список»', () => {
@@ -49,13 +49,13 @@ describe('Ф51-Б1 экран: порог приходит СНАРУЖИ, а н
     expect(normalizeThreshold(Number.NaN)).toBe(null);
     expect(normalizeThreshold(Number.POSITIVE_INFINITY)).toBe(null);
     expect(normalizeThreshold(-1)).toBe(null);
-    // ноль — законный порог («обещали мгновенно»), и он ОТЛИЧАЕТСЯ от «нет порога»
+    // zero is a legitimate threshold ("promised instantly"), and it DIFFERS from "no threshold"
     expect(normalizeThreshold(0)).toBe(0);
     expect(normalizeThreshold(12.5)).toBe(12.5);
   });
 });
 
-/* ═══════════ 2. Пересчёт порога без повторного прогона ═══════════ */
+/* ═══════════ 2. Recomputing the threshold without a rerun ═══════════ */
 
 describe('Ф51-Б1 экран: смена порога пересчитывает ВСЁ, а не только экран', () => {
   const reps = runScene(bimodalScene(), 12);
@@ -65,13 +65,13 @@ describe('Ф51-Б1 экран: смена порога пересчитывае�
     changed.forEach((r, i) => {
       const s = r.leadDist!.slo[0]!;
       expect(s.threshold).toBe(20);
-      // независимый оракул: считаем нарушителей руками по сырью той же репликации
+      // an independent oracle: we count violators by hand from the raw data of the same replication
       let over = 0;
       for (const lt of reps[i]!.leadTimes) if (lt > 20) over++;
       expect(s.over).toBe(over);
       expect(s.completed).toBe(reps[i]!.leadTimes.length);
       expect(s.arrived).toBe(reps[i]!.arrivals);
-      // порог 12 и порог 20 обязаны давать РАЗНЫЕ числа, иначе замок пуст
+      // threshold 12 and threshold 20 must give DIFFERENT numbers, otherwise the lock is empty
       expect(s.over).not.toBe(reps[i]!.leadDist!.slo[0]!.over);
     });
   });
@@ -88,11 +88,11 @@ describe('Ф51-Б1 экран: смена порога пересчитывае�
     const pooled = pooledLeadDist(reps, distCfgFor(12));
     expect(pooled.n).toBe(reps.reduce((a, r) => a + r.leadTimes.length, 0));
     expect(pooled.slo[0]!.arrived).toBe(reps.reduce((a, r) => a + r.arrivals, 0));
-    expect(pooled.n).toBeGreaterThan(reps[0]!.leadTimes.length * 2); // это не одна реплика
+    expect(pooled.n).toBeGreaterThan(reps[0]!.leadTimes.length * 2); // this is not one replication
     let over = 0;
     for (const r of reps) for (const lt of r.leadTimes) if (lt > 12) over++;
     expect(pooled.slo[0]!.over).toBe(over);
-    // границы гистограммы объединённой выборки — от общего минимума до общего максимума
+    // the histogram bounds of the pooled sample — from the overall minimum to the overall maximum
     expect(pooled.hist.hi).toBe(Math.max(...reps.map((r) => Math.max(...r.leadTimes))));
     expect(pooled.hist.counts).toHaveLength(SANDBOX_HIST_BINS);
   });
@@ -107,7 +107,7 @@ describe('Ф51-Б1 экран: смена порога пересчитывае�
   });
 });
 
-/* ═══════════ 3. Два вывода об одной сети ═══════════ */
+/* ═══════════ 3. Two conclusions about one network ═══════════ */
 
 describe('Ф51-Б1 экран: вердикт по границе и вердикт по доле — разные вещи', () => {
   const d = pooledLeadDist(runScene(bimodalScene(), 12), distCfgFor(12));
@@ -127,18 +127,18 @@ describe('Ф51-Б1 экран: вердикт по границе и верди�
   });
 
   /**
-   * Мутация КАЖДОГО конъюнкта `p95 ≤ порог && за порогом кто-то есть`: обе
-   * половины проверяются своей сценой, иначе одна из них могла бы отсутствовать.
+   * A mutation of EACH conjunct of `p95 ≤ threshold && someone is beyond the threshold`: both
+   * halves are checked by their own scene, otherwise one of them could be absent.
    */
   it('когда граница ЗА порогом, расхождения нет — предупреждение не кричит зря', () => {
     const v = sloVerdict(pooledLeadDist(runScene(bimodalScene(), 2), distCfgFor(2)), 2)!;
     expect(v.p95Ok).toBe(false);
     expect(v.over).toBeGreaterThan(0);
-    expect(v.disagree).toBe(false); // p95 и доля говорят одно и то же — «не уложились»
+    expect(v.disagree).toBe(false); // p95 and the share say the same — "did not fit"
   });
 
   it('когда за порогом НИКОГО, расхождения тоже нет — хотя граница внутри SLO', () => {
-    const порог = Math.ceil(d.max) + 1; // правее всей выборки
+    const порог = Math.ceil(d.max) + 1; // to the right of the whole sample
     const v = sloVerdict(pooledLeadDist(runScene(bimodalScene(), порог), distCfgFor(порог)), порог)!;
     expect(v.p95Ok).toBe(true);
     expect(v.over).toBe(0);
@@ -154,65 +154,65 @@ describe('Ф51-Б1 экран: вердикт по границе и верди�
   });
 
   /**
-   * 🔴 РЕВЬЮ (MED-1): «ВЫВОДЫ РАЗНЫЕ» НЕ РАЗЛИЧАЛА ТЕ САМЫЕ ДВЕ СЦЕНЫ.
+   * "THE CONCLUSIONS DIFFER" DID NOT DISTINGUISH THOSE VERY TWO SCENES.
    *
-   * Условие было `p95 ≤ порога && over > 0` — истинно почти всегда, когда
-   * граница внутри SLO. Живой пруф дефекта: на ОДНОГОРБОМ близнеце при SLO 20
-   * баннер горел («8 наблюдений, 0.036 %») на 9 сидах из 10. Самая громкая
-   * плашка панели не несла информации: она загоралась и там, где показывать
-   * нечего, и там, где 3 % клиентов ждут в шесть раз дольше обещанного.
+   * The condition was `p95 ≤ threshold && over > 0` — true almost always when
+   * the bound is inside the SLO. A live proof of the defect: on the UNIMODAL twin at SLO 20
+   * the banner was lit ("8 observations, 0.036 %") on 9 seeds of 10. The loudest
+   * badge of the panel carried no information: it lit up both where there is nothing
+   * to show and where 3 % of customers wait six times longer than promised.
    */
   it('плашка МОЛЧИТ, когда за порогом ничтожно мало и недалеко', () => {
     const близнец = pooledLeadDist(runScene(unimodalTwinScene(), 20), distCfgFor(20));
     const w = sloVerdict(близнец, 20)!;
-    // репро прежнего дефекта: наблюдения за порогом ЕСТЬ, граница внутри SLO
+    // a repro of the former defect: observations beyond the threshold EXIST, the bound is inside the SLO
     expect(w.p95Ok).toBe(true);
     expect(w.over).toBeGreaterThan(0);
     expect(w.over).toBeLessThan(20);
-    // …но их 0.036 % и худший не ушёл даже в полтора раза — кричать не о чем
+    // …but they are 0.036 % and the worst one did not go even one and a half times beyond — nothing to shout about
     expect(w.overShare).toBeLessThan(DISAGREE_MIN_SHARE);
     expect(w.worstRatio).toBeLessThan(DISAGREE_MIN_WORST);
     expect(w.disagree, 'до правки здесь было true').toBe(false);
-    // и всё же НЕ МОЛЧИМ совсем: тихий признак есть, числа с экрана не пропали
+    // and yet we are NOT completely silent: a quiet sign exists, the numbers did not vanish from the screen
     expect(w.disagreeMinor).toBe(true);
   });
 
   it('а на бимодальной сцене плашка ГОРИТ — оба входа проверены по отдельности', () => {
     const би = pooledLeadDist(runScene(bimodalScene(), 20), distCfgFor(20));
     const v = sloVerdict(би, 20)!;
-    expect(v.overShare).toBeGreaterThan(DISAGREE_MIN_SHARE); // 3.05 % против 0.5 %
-    expect(v.worstRatio).toBeGreaterThan(DISAGREE_MIN_WORST); // 5.81 против 3
+    expect(v.overShare).toBeGreaterThan(DISAGREE_MIN_SHARE); // 3.05 % against 0.5 %
+    expect(v.worstRatio).toBeGreaterThan(DISAGREE_MIN_WORST); // 5.81 against 3
     expect(v.disagree).toBe(true);
     expect(v.disagreeMinor).toBe(false);
   });
 
   /**
-   * МУТАЦИЯ КАЖДОГО КОНЪЮНКТА нового условия. Их четыре: `p95Ok`, `over > 0`,
-   * `доля ≥ порога`, `худший ≥ порога`. Последние два соединены ИЛИ — значит
-   * каждый обязан УМЕТЬ зажечь плашку в одиночку, иначе один из них мёртв.
+   * A MUTATION OF EACH CONJUNCT of the new condition. There are four: `p95Ok`, `over > 0`,
+   * `share ≥ threshold`, `worst ≥ threshold`. The last two are joined by OR — so
+   * each must BE ABLE to light the badge alone, otherwise one of them is dead.
    */
   it('вход «доля» зажигает плашку в одиночку — при коротком хвосте', () => {
-    // много нарушителей, но все чуть-чуть за порогом: worstRatio < 3
+    // many violators, but all just slightly beyond the threshold: worstRatio < 3
     const values = new Array<number>(900).fill(1).concat(new Array<number>(100).fill(11));
     const v = sloVerdict(leadDistribution(values, 1000, { slo: [10] }), 10)!;
-    expect(v.p95Ok).toBe(false); // p95 = 11 > 10 — тут расхождения и не должно быть
+    expect(v.p95Ok).toBe(false); // p95 = 11 > 10 — there should be no disagreement here
     const v2 = sloVerdict(leadDistribution(
       new Array<number>(970).fill(1).concat(new Array<number>(30).fill(11)), 1000, { slo: [10] },
     ), 10)!;
     expect(v2.p95Ok).toBe(true);   // p95 = 1 ≤ 10
     expect(v2.overShare).toBe(0.03);
-    expect(v2.worstRatio).toBe(1.1); // хвост КОРОТКИЙ — второй вход молчит
+    expect(v2.worstRatio).toBe(1.1); // the tail is SHORT — the second input is silent
     expect(v2.worstRatio).toBeLessThan(DISAGREE_MIN_WORST);
     expect(v2.disagree, 'должна зажечься одной только долей').toBe(true);
   });
 
   it('вход «худший» зажигает плашку в одиночку — при ничтожной доле', () => {
-    // один клиент из 10 000, но ушёл в 50 раз за порог
+    // one customer out of 10 000, but went 50 times beyond the threshold
     const values = new Array<number>(9999).fill(1).concat([500]);
     const v = sloVerdict(leadDistribution(values, 10_000, { slo: [10] }), 10)!;
     expect(v.p95Ok).toBe(true);
     expect(v.overShare).toBe(0.0001);
-    expect(v.overShare).toBeLessThan(DISAGREE_MIN_SHARE); // доля молчит
+    expect(v.overShare).toBeLessThan(DISAGREE_MIN_SHARE); // the share is silent
     expect(v.worstRatio).toBe(50);
     expect(v.disagree, 'должна зажечься одним только хвостом').toBe(true);
   });
@@ -228,51 +228,51 @@ describe('Ф51-Б1 экран: вердикт по границе и верди�
   });
 
   /**
-   * 🔴 РЕВЬЮ (LOW-4): ГРАНИЦА `p95 == порог` НЕ БЫЛА ЗАПЕРТА — мутант `<=` → `<`
-   * выживал. Он объявил бы нарушителем того, кто уложился РОВНО в обещанный
-   * срок, и это касается сразу двух величин: `p95Ok` и `disagree`.
+   * THE BOUNDARY `p95 == threshold` WAS NOT LOCKED — the mutant `<=` → `<`
+   * survived. It would declare a violator someone who fit EXACTLY within the promised
+   * time, and this affects two quantities at once: `p95Ok` and `disagree`.
    */
   it('p95 РОВНО на пороге — это «уложились»: обещание «≤ T» включает T', () => {
-    // 99 значений 5 и одно 9: p95 = ровно 5 (позиция 94.05 между двумя пятёрками)
+    // 99 values of 5 and one 9: p95 = exactly 5 (position 94.05 between two fives)
     const values = new Array<number>(99).fill(5).concat([9]);
     const d = leadDistribution(values, 100, { slo: [5] });
-    expect(d.p95).toBe(5); // сцена бьёт ТОЧНО в границу, а не рядом
+    expect(d.p95).toBe(5); // the scene hits EXACTLY the boundary, not near it
     const v = sloVerdict(d, 5)!;
     expect(v.p95Ok, 'мутант «<» дал бы false').toBe(true);
-    expect(v.p95Slack).toBe(0); // запас ровно нулевой, и это законно
-    expect(v.over).toBe(1);     // «за порогом» — строго больше, то есть только 9
+    expect(v.p95Slack).toBe(0); // the slack is exactly zero, and that is legitimate
+    expect(v.over).toBe(1);     // "beyond the threshold" is strictly greater, i.e. only the 9
     expect(v.worstRatio).toBe(1.8);
     /*
-     * И от `p95Ok` зависит сама плашка: обе величины, которых касается мутант.
-     * Доля здесь 1 % ≥ 0.5 %, то есть расхождение СУЩЕСТВЕННО и плашка обязана
-     * гореть; у мутанта `<` было бы `p95Ok = false` ⇒ `disagree = false`.
+     * And the badge itself depends on `p95Ok`: both quantities the mutant affects.
+     * The share here is 1 % ≥ 0.5 %, i.e. the disagreement is MATERIAL and the badge must
+     * be lit; the `<` mutant would have `p95Ok = false` ⇒ `disagree = false`.
      */
     expect(v.overShare).toBe(0.01);
     expect(v.disagree, 'мутант «<» погасил бы плашку').toBe(true);
     expect(v.disagreeMinor).toBe(false);
-    // а сдвинь порог на волосок ВНИЗ — и «не уложились», то есть замок не вакуумен
+    // and move the threshold a hair DOWN — and it is "did not fit", i.e. the lock is not vacuous
     const ниже = sloVerdict(leadDistribution(values, 100, { slo: [4.999] }), 4.999)!;
     expect(ниже.p95Ok).toBe(false);
     expect(ниже.disagree).toBe(false);
-    // …а на волосок ВВЕРХ — снова «уложились»: замок стоит ровно на границе
+    // …and a hair UP — "fit" again: the lock stands exactly on the boundary
     expect(sloVerdict(leadDistribution(values, 100, { slo: [5.001] }), 5.001)!.p95Ok).toBe(true);
   });
 });
 
-/* ═══════════ 3б. Два p95 на одном экране ═══════════ */
+/* ═══════════ 3b. Two p95 on one screen ═══════════ */
 
 /**
- * 🔴 HIGH-2: `SandboxRunResult.leadP95` (среднее квантилей по репликациям) и
- * `leadDist.p95` (квантиль объединённой выборки) печатались на одном экране
- * ОДНИМ СЛОВОМ «p95», одна строка над другой.
+ * `SandboxRunResult.leadP95` (the mean of quantiles over replications) and
+ * `leadDist.p95` (the quantile of the pooled sample) were printed on one screen
+ * under ONE WORD "p95", one line above the other.
  *
- * ⚠ ЧТО ЗДЕСЬ ЗАПЕРТО, А ЧТО НЕТ. Заперты: (а) сам факт и размер расхождения,
- * (б) противоположное ранжирование, (в) подпись, объясняющая разницу. Разметка
- * панели распределения заперта рендером в `components/distribution-panel.test.ts`.
- * Шапка итогов в `SandboxPanel` рендером НЕ заперта: она читает zustand (на
- * серверном рендере это начальное состояние — зонд в том же файле), а сам файл
- * параллельно правят другие агенты, поэтому выносить из него разметку я не
- * стал. Это названо, а не спрятано.
+ * ⚠ WHAT IS LOCKED HERE AND WHAT IS NOT. Locked: (a) the fact and size of the divergence,
+ * (b) the opposite ranking, (c) the caption explaining the difference. The markup of
+ * the distribution panel is locked by a render in `components/distribution-panel.test.ts`.
+ * The totals header in `SandboxPanel` is NOT locked by a render: it reads zustand (on
+ * a server render that is the initial state — see the probe in that same file),
+ * so its markup was not extracted from the component.
+ * This is stated, not hidden.
  */
 describe('Ф51-Б1 ревью: два p95 — разные величины, и это сказано вслух', () => {
   const reps = runScene(bimodalScene(), 20);
@@ -283,7 +283,7 @@ describe('Ф51-Б1 ревью: два p95 — разные величины, и 
     expect(среднееРеплик).toBeCloseTo(7.7701, 3);
     expect(пул.p95).toBeCloseTo(7.4493, 3);
     expect(Math.abs(среднееРеплик - пул.p95) / пул.p95).toBeGreaterThan(0.04);
-    // разброс поквантильно по репликациям и есть причина: 6.595 … 9.199
+    // the per-quantile spread over replications is the cause: 6.595 … 9.199
     const p95 = reps.map((r) => r.leadP95).sort((a, b) => a - b);
     expect(p95[0]!).toBeCloseTo(6.595, 3);
     expect(p95[p95.length - 1]!).toBeCloseTo(9.199, 3);
@@ -293,9 +293,9 @@ describe('Ф51-Б1 ревью: два p95 — разные величины, и 
     const близнецReps = runScene(unimodalTwinScene(), 20);
     const близнецПул = pooledLeadDist(близнецReps, distCfgFor(20));
     const близнецСреднее = близнецReps.reduce((a, r) => a + r.leadP95, 0) / близнецReps.length;
-    // по среднему реплик хуже БИМОДАЛЬНАЯ (7.7701 > 7.6299)
+    // by the mean of replications the BIMODAL one is worse (7.7701 > 7.6299)
     expect(среднееРеплик).toBeGreaterThan(близнецСреднее);
-    // по пулу хуже БЛИЗНЕЦ (7.6417 > 7.4493) — обратный порядок
+    // by the pool the TWIN is worse (7.6417 > 7.4493) — the reverse order
     expect(близнецПул.p95).toBeGreaterThan(пул.p95);
   });
 
@@ -303,33 +303,33 @@ describe('Ф51-Б1 ревью: два p95 — разные величины, и 
     const порог = (среднееРеплик + пул.p95) / 2; // 7.6097
     expect(порог).toBeGreaterThan(пул.p95);
     expect(порог).toBeLessThan(среднееРеплик);
-    // вердикт панели (по пулу) — «уложились»
+    // the panel's verdict (by the pool) is "fit"
     expect(sloVerdict(pooledLeadDist(reps, distCfgFor(порог)), порог)!.p95Ok).toBe(true);
-    // а по среднему реплик — «не уложились». Ровно на этом стояла экономика
+    // while by the mean of replications it is "did not fit". The economics stood exactly on this
     expect(среднееРеплик <= порог).toBe(false);
   });
 
   it('подпись НАЗЫВАЕТ обе величины и говорит, какая идёт в вердикт SLO', () => {
     expect(SANDBOX_P95_NOTE).toContain('ср.по репликациям');
     expect(SANDBOX_P95_NOTE).toContain('объединённой выборки');
-    // главное: сказано, что они могут ранжировать противоположно
+    // the main thing: it says they can rank oppositely
     expect(SANDBOX_P95_NOTE).toContain('ПРОТИВОПОЛОЖНО');
-    // и какая именно величина решает
+    // and which quantity decides
     expect(SANDBOX_P95_NOTE).toMatch(/Вердикт SLO[^.]*объединённой выборке/);
   });
 });
 
-/* ═══════════ 4. DoD: сцена, на которой p95 и гистограмма спорят ═══════════ */
+/* ═══════════ 4. Acceptance: a scene where p95 and the histogram disagree ═══════════ */
 
 /**
- * 🔴 DoD БЛОКА НА ЭКРАНЕ — И ЕГО ИСПРАВЛЕННАЯ ФОРМУЛИРОВКА.
+ * THE ACCEPTANCE CRITERION ON SCREEN — AND ITS CORRECTED WORDING.
  *
- * ПРЕЖНЯЯ РЕДАКЦИЯ УТВЕРЖДАЛА: «ПО p95 близнец ХУЖЕ (7.642 против 7.449, +2.6 %)
- * — то есть по границе выбрали бы бимодальную сеть», и замок стоял ровно на
- * этом: `expect(бли.p95).toBeGreaterThan(би.p95)`. Утверждение держалось НА
- * СИДЕ 42. Замер по 10 сидам на тех же дефолтах Конструктора:
+ * THE PREVIOUS VERSION CLAIMED: "BY p95 the twin is WORSE (7.642 against 7.449, +2.6 %)
+ * — i.e. by the bound one would choose the bimodal network", and the lock stood exactly on
+ * that: an assertion that the twin's p95 is greater than the bimodal one's. The claim held ON
+ * SEED 42. A measurement over 10 seeds at the same Builder defaults:
  *
- *   сид      p95 бимод.  p95 близнец  отношение   доля>20 бимод.  доля>20 близн.
+ *   seed     p95 bimod.  p95 twin     ratio       share>20 bimod. share>20 twin
  *      42      7.4493      7.6417      1.0258       3.0484 %       0.0362 %
  *       7      7.1896      7.2963      1.0148       3.0491 %       0.0181 %
  *      11      8.0396      8.3303      1.0362       2.8845 %       0.2580 %
@@ -341,21 +341,21 @@ describe('Ф51-Б1 ревью: два p95 — разные величины, и 
  *     555      8.1052      7.9520      0.9811 ←     2.9437 %       0.1239 %
  *   31337      8.7959      8.0431      0.9144 ←     3.0659 %       0.1446 %
  *
- * Знак разницы переворачивается на 6 сидах из 10 (стрелки). Заявленные «+2.6 %»
- * лежат ВНУТРИ шума: сама p95 бимодальной сцены гуляет 7.19…8.80 (±10 %).
- * Парный 95 %-доверительный интервал разности накрывает ноль: −0.031 ± 0.231.
- * В проекте это ТРЕТИЙ случай «DoD оказался артефактом сида»; утверждение,
- * ломающееся сменой сида, публиковать нельзя.
+ * The sign of the difference flips on 6 seeds of 10 (arrows). The claimed "+2.6 %"
+ * lies INSIDE the noise: the p95 of the bimodal scene itself wanders 7.19…8.80 (±10 %).
+ * The paired 95 % confidence interval of the difference covers zero: −0.031 ± 0.231.
+ * This is not the first time an acceptance criterion turned out to be a seed artifact; a claim
+ * that breaks on a change of seed must not be published.
  *
- * НОВАЯ ФОРМУЛИРОВКА — то, что держится на КАЖДОМ сиде:
- *   • p95 сети НЕ РАЗЛИЧАЕТ. Отношение в 0.914…1.054, знак не определён;
- *   • доля за порогом РАЗЛИЧАЕТ на каждом сиде: 2.88…3.23 % против
- *     0.0000…0.3214 %, кратность 10.05…∞.
- * Это сильнее прежнего вывода, а не слабее: «граница отвечает не на тот вопрос»
- * — более общий урок, чем «граница ошиблась знаком на одном прогоне».
+ * THE NEW WORDING — what holds on EVERY seed:
+ *   • p95 does NOT DISTINGUISH the networks. The ratio is in 0.914…1.054, the sign is undetermined;
+ *   • the share beyond the threshold DISTINGUISHES on every seed: 2.88…3.23 % against
+ *     0.0000…0.3214 %, a factor of 10.05…∞.
+ * This is stronger than the previous conclusion, not weaker: "the bound answers the wrong question"
+ * is a more general lesson than "the bound got the sign wrong on one run".
  */
 describe('Ф51-Б1 DoD (экран): p95 НЕ различает сцены, а доля различает — на 10 сидах', () => {
-  /** Сиды фиксированы списком: «случайные» сиды сделали бы замок невоспроизводимым. */
+  /** The seeds are fixed by a list: "random" seeds would make the lock irreproducible. */
   const SEEDS = [42, 7, 11, 100, 1, 2, 3, 2026, 555, 31337] as const;
   const замер = SEEDS.map((seed) => {
     const би = pooledLeadDist(runScene(bimodalScene(), 20, seed), distCfgFor(20));
@@ -363,7 +363,7 @@ describe('Ф51-Б1 DoD (экран): p95 НЕ различает сцены, а 
     return { seed, би, бли };
   });
   const доля = (d: LeadDistribution): number => d.slo[0]!.overAmongCompleted;
-  /** Дефолтный сид — то, что человек увидит, не трогая настройки. */
+  /** The default seed — what the person sees without touching the settings. */
   const { би, бли } = замер.find((x) => x.seed === SANDBOX_DEFAULTS.seed)!;
 
   it('обе сцены валидны и не вырождены НА КАЖДОМ сиде (иначе замер ни о чём)', () => {
@@ -381,34 +381,34 @@ describe('Ф51-Б1 DoD (экран): p95 НЕ различает сцены, а 
   });
 
   /**
-   * 🔴 ГЛАВНЫЙ ЗАМОК ПО ЗАМЕРУ №1: p95 НЕ РАЗЛИЧАЕТ СЕТИ.
-   * Два независимых свидетельства: (а) знак разницы гуляет в обе стороны,
-   * (б) размер разницы всюду мал. Одного знака мало — он мог бы гулять при
-   * огромном разбросе; одного размера мало — он мог бы быть мал и односторонен.
+   * THE MAIN LOCK BY MEASUREMENT No. 1: p95 DOES NOT DISTINGUISH THE NETWORKS.
+   * Two independent pieces of evidence: (a) the sign of the difference goes both ways,
+   * (b) the size of the difference is small everywhere. The sign alone is not enough — it could wander at
+   * a huge spread; the size alone is not enough — it could be small and one-sided.
    */
   it('ЗНАК разницы p95 переворачивается от сида к сиду — порядка НЕТ', () => {
     const хужеБлизнец = замер.filter(({ би: b, бли: u }) => u.p95 > b.p95).map((x) => x.seed);
     const хужеБимодальная = замер.filter(({ би: b, бли: u }) => u.p95 <= b.p95).map((x) => x.seed);
     expect(хужеБлизнец, 'сиды, где p95 ставит близнеца хуже').not.toHaveLength(0);
     expect(хужеБимодальная, 'сиды, где p95 ставит хуже бимодальную').not.toHaveLength(0);
-    // замер: 4 против 6. Требуем хотя бы по 3 с каждой стороны — «один
-    // выбивающийся сид» не должен считаться доказательством неустойчивости
+    // measured: 4 against 6. We require at least 3 on each side — "one
+    // outlying seed" must not count as proof of instability
     expect(хужеБлизнец.length).toBeGreaterThanOrEqual(3);
     expect(хужеБимодальная.length).toBeGreaterThanOrEqual(3);
   });
 
   it('РАЗМЕР разницы p95 всюду внутри шума: отношение не уходит от 1 и на 10 %', () => {
     for (const { seed, би: b, бли: u } of замер) {
-      // замер: 0.9144…1.0535, худшее отклонение 8.6 %
+      // measured: 0.9144…1.0535, the worst deviation 8.6 %
       expect(Math.abs(u.p95 / b.p95 - 1), `сид ${seed}: ${u.p95} против ${b.p95}`).toBeLessThan(0.10);
     }
   });
 
   /**
-   * ДОВЕРИТЕЛЬНЫЙ ИНТЕРВАЛ, КОТОРОГО НЕ БЫЛО. Парная разность p95 по сидам:
-   * среднее −0.031, sd 0.322, se 0.102 ⇒ 95 % ИНТЕРВАЛ [−0.262, 0.199]
-   * (t₀.₉₇₅ при 9 степенях свободы = 2.262). Он НАКРЫВАЕТ НОЛЬ — статистически
-   * различия нет. Именно поэтому «+2.6 %» нельзя было объявлять результатом.
+   * THE CONFIDENCE INTERVAL THAT WAS MISSING. The paired difference of p95 over seeds:
+   * mean −0.031, sd 0.322, se 0.102 ⇒ the 95 % INTERVAL [−0.262, 0.199]
+   * (t₀.₉₇₅ at 9 degrees of freedom = 2.262). It COVERS ZERO — statistically
+   * there is no difference. That is exactly why "+2.6 %" could not be declared a result.
    */
   it('парный доверительный интервал разности p95 НАКРЫВАЕТ НОЛЬ', () => {
     const d = замер.map(({ би: b, бли: u }) => u.p95 - b.p95);
@@ -418,33 +418,33 @@ describe('Ф51-Б1 DoD (экран): p95 НЕ различает сцены, а 
     const T = 2.262; // t₀.₉₇₅, df = 9
     expect(m - T * se, `CI = [${(m - T * se).toFixed(4)}, ${(m + T * se).toFixed(4)}]`).toBeLessThan(0);
     expect(m + T * se).toBeGreaterThan(0);
-    // и интервал не бесконечен — иначе «накрывает ноль» ничего не стоит
+    // and the interval is not infinite — otherwise "covers zero" is worth nothing
     expect(T * se).toBeLessThan(1);
-    // «+2.6 %» с сида 42 (≈0.19) лежит ВНУТРИ интервала, то есть это шум
+    // the "+2.6 %" from seed 42 (≈0.19) lies INSIDE the interval, i.e. it is noise
     expect(0.19).toBeLessThan(m + T * se);
   });
 
   /**
-   * 🔴 ГЛАВНЫЙ ЗАМОК ПО ЗАМЕРУ №2: ДОЛЯ ЗА ПОРОГОМ РАЗЛИЧАЕТ ВСЕГДА.
-   * Здесь ни знак, ни размер не гуляют: на КАЖДОМ из 10 сидов бимодальная сеть
-   * нарушает хотя бы в 10 раз чаще. Это и есть существо блока.
+   * THE MAIN LOCK BY MEASUREMENT No. 2: THE SHARE BEYOND THE THRESHOLD ALWAYS DISTINGUISHES.
+   * Here neither the sign nor the size wanders: on EACH of the 10 seeds the bimodal network
+   * violates at least 10 times more often. This is the essence of the feature.
    */
   it('ДОЛЯ ЗА ПОРОГОМ различает на КАЖДОМ сиде — в 10 раз и больше', () => {
     for (const { seed, би: b, бли: u } of замер) {
-      // замер: 2.8845…3.2293 % против 0.0000…0.3214 %
+      // measured: 2.8845…3.2293 % against 0.0000…0.3214 %
       expect(доля(b), `сид ${seed}`).toBeGreaterThan(0.025);
       expect(доля(u), `сид ${seed}`).toBeLessThan(0.005);
-      // кратность: замер 10.05…∞ (на сиде 100 у близнеца НОЛЬ нарушителей)
+      // the factor: measured 10.05…∞ (on seed 100 the twin has ZERO violators)
       expect(доля(b) / доля(u), `сид ${seed}`).toBeGreaterThan(5);
     }
-    // и разрыв не «чуть больше порога»: минимум по 10 сидам заметно выше 5
+    // and the gap is not "slightly above the threshold": the minimum over 10 seeds is well above 5
     const кратности = замер.map(({ би: b, бли: u }) => доля(b) / доля(u));
     expect(Math.min(...кратности)).toBeGreaterThan(9);
   });
 
   it('хвост и максимум разводят сети на КАЖДОМ сиде — там, где p95 их путает', () => {
     for (const { seed, би: b, бли: u } of замер) {
-      // минимумы по 10 сидам: max 2.375, p99 2.156, P99/P50 2.840, асимметрия 1.647
+      // minima over 10 seeds: max 2.375, p99 2.156, P99/P50 2.840, skewness 1.647
       expect(b.max / u.max, `сид ${seed} max`).toBeGreaterThan(2);
       expect(b.p99 / u.p99, `сид ${seed} p99`).toBeGreaterThan(2);
       expect(b.tailRatio / u.tailRatio, `сид ${seed} P99/P50`).toBeGreaterThan(2.5);
@@ -455,19 +455,19 @@ describe('Ф51-Б1 DoD (экран): p95 НЕ различает сцены, а 
   it('и это ВИДНО НА ЭКРАНЕ на каждом сиде: у бимодальной расхождение выводов, у близнеца — нет', () => {
     for (const { seed, би: b, бли: u } of замер) {
       const v = sloVerdict(b, 20)!;
-      expect(v.p95Ok, `сид ${seed}`).toBe(true);        // граница внутри SLO
-      expect(v.disagree, `сид ${seed}`).toBe(true);     // но за ней ~3 % наблюдений
+      expect(v.p95Ok, `сид ${seed}`).toBe(true);        // the bound is inside the SLO
+      expect(v.disagree, `сид ${seed}`).toBe(true);     // but ~3 % of observations are beyond it
       expect(v.worstRatio, `сид ${seed}`).toBeGreaterThan(4);
       const w = sloVerdict(u, 20)!;
       expect(w.p95Ok, `сид ${seed}`).toBe(true);
-      // 🔴 у близнеца плашка МОЛЧИТ — до правки она кричала на 9 сидах из 10
+      // for the twin the badge is SILENT — before the fix it was lit on 9 seeds of 10
       expect(w.disagree, `сид ${seed}: близнец не имеет права кричать`).toBe(false);
       expect(w.worstRatio, `сид ${seed}`).toBeLessThan(3);
     }
   });
 
   it('гистограмма ВИДИТ вторую горку на каждом сиде, а у близнеца её нет', () => {
-    // мера: наибольший подъём счёта ПОСЛЕ провала, в долях от всех наблюдений
+    // the measure: the largest rise of the count AFTER a dip, as a share of all observations
     const втораяГорка = (counts: number[]): number => {
       const n = counts.reduce((a, b) => a + b, 0);
       let пик = 0;
@@ -481,14 +481,14 @@ describe('Ф51-Б1 DoD (экран): p95 НЕ различает сцены, а 
       return лучший / n;
     };
     /*
-     * ПОРОГИ ВЗЯТЫ ЗАМЕРОМ ПО 18 СИДАМ (10 свипа + 8 холдаута), а не на глаз:
-     *   бимодальная  0.8511 … 1.5709 %   близнец  0.0181 … 0.0917 %
-     *   отношение    12.1 … 86.8
-     * Порог «> 0.6 %» лежит в 1.42 раза ниже худшей бимодальной, «< 0.15 %» — в
-     * 1.64 раза выше худшего близнеца, «> 8×» — в 1.51 раза ниже худшего
-     * отношения. Первая редакция замка ставила «< 0.05 %» по одному сиду 42 и
-     * краснела на сиде 7 (0.0815 %) — ровно тот же дефект «порог из одного
-     * прогона», от которого лечится весь этот блок.
+     * THE THRESHOLDS ARE TAKEN FROM A MEASUREMENT OVER 18 SEEDS (10 of the sweep + 8 of the hold-out), not by eye:
+     *   bimodal      0.8511 … 1.5709 %   twin     0.0181 … 0.0917 %
+     *   ratio        12.1 … 86.8
+     * The threshold "> 0.6 %" lies 1.42 times below the worst bimodal, "< 0.15 %" —
+     * 1.64 times above the worst twin, "> 8×" — 1.51 times below the worst
+     * ratio. The first version of the lock set "< 0.05 %" from the single seed 42 and
+     * went red on seed 7 (0.0815 %) — exactly the same defect, "a threshold from one
+     * run", that this whole block cures.
      */
     for (const { seed, би: b, бли: u } of замер) {
       const a = втораяГорка(b.hist.counts);
@@ -500,7 +500,7 @@ describe('Ф51-Б1 DoD (экран): p95 НЕ различает сцены, а 
   });
 
   it('на дефолтном сиде числа те самые, что напечатаны в доке сцены', () => {
-    // подпись к сцене обязана сходиться с тем, что человек увидит, нажав кнопку
+    // the scene caption must agree with what the person sees after pressing the button
     expect(би.p95).toBeCloseTo(7.4493, 3);
     expect(бли.p95).toBeCloseTo(7.6417, 3);
     expect(доля(би)).toBeCloseTo(0.030484, 5);
@@ -511,16 +511,16 @@ describe('Ф51-Б1 DoD (экран): p95 НЕ различает сцены, а 
 });
 
 /**
- * 🔴 λ БЛИЗНЕЦА — КАЛИБРОВКА РАВЕНСТВА, А НЕ ПОДГОНКА ПОД СИД.
+ * THE TWIN'S λ IS A CALIBRATION OF EQUALITY, NOT A FIT TO A SEED.
  *
- * Прежний комментарий в `dist-view.ts` признавался: «λ=0.63, а не 0.615 как в
- * ядре, … иначе близнец получался бы ЛУЧШЕ и по p95 тоже — сравнение перестало
- * бы быть парадоксом». Читалось это как подгонка ради нужного ЗНАКА.
+ * The previous comment in `dist-view.ts` admitted that λ=0.63 was used rather than 0.615 as in
+ * the core, because otherwise the twin would come out BETTER by p95 too and the comparison would stop
+ * being a paradox. It read as a fit for the sake of the desired SIGN.
  *
- * Честная постановка: λ калибрует РАВЕНСТВО средних p95 — сравнение по p95
- * должно быть ничьей, чтобы стало видно, что доля различает. Проверяется это на
- * ОТДЕЛЬНОМ наборе сидов, не участвовавшем ни в подборе λ, ни в свипе выше:
- * подгонку такой холдаут ловит, калибровку — пропускает.
+ * The honest statement: λ calibrates the EQUALITY of mean p95 — the comparison by p95
+ * must be a tie so that it becomes visible that the share distinguishes. This is checked on
+ * a SEPARATE set of seeds that took part neither in choosing λ nor in the sweep above:
+ * such a hold-out catches a fit and lets a calibration through.
  */
 describe('Ф51-Б1 ревью: λ близнеца проверена на ХОЛДАУТ-сидах', () => {
   const HOLDOUT = [777, 888, 999, 12345, 54321, 2027, 313, 8080] as const;
@@ -539,8 +539,8 @@ describe('Ф51-Б1 ревью: λ близнеца проверена на ХО�
 
   it('знак на холдауте тоже гуляет — значит p95 и там не различает', () => {
     const хужеБлизнец = пары.filter((x) => x.бли.p95 > x.би.p95).length;
-    expect(хужеБлизнец).toBeGreaterThan(0);          // замер: 4
-    expect(хужеБлизнец).toBeLessThan(HOLDOUT.length); // замер: 4 из 8
+    expect(хужеБлизнец).toBeGreaterThan(0);          // measured: 4
+    expect(хужеБлизнец).toBeLessThan(HOLDOUT.length); // measured: 4 of 8
   });
 
   it('а доля различает и на холдауте — на КАЖДОМ сиде (замер: минимум 12.6×)', () => {

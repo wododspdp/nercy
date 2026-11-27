@@ -1,5 +1,5 @@
 /**
- * У4 — сцены по шаблону: разбор, декартово произведение, правки, громкие ошибки.
+ * Scenes from a template: parsing, the Cartesian product, edits, loud errors.
  */
 import { describe, it, expect } from 'vitest';
 import { parseSceneSet, expandScenes, applyOps } from './scenes.js';

@@ -27,7 +27,7 @@ describe('spot-the-error: движок находит внедрённый ша�
     expect(gradeSpot(sc, wrong).correct).toBe(false);
   });
   it('искажён ровно один показанный шаг (остальные — корректная формула по показанным upstream)', () => {
-    // если бы «протекало» неверно, deduce нашёл бы шаг РАНЬШЕ injected — тест выше это ловит
+    // if the "leak" were wrong, deduce would find a step EARLIER than injected — the test above catches that
     const sc = generateSpot(7);
     const idx = WS_STEPS.indexOf(sc.injected);
     expect(idx).toBeGreaterThanOrEqual(0);
@@ -40,7 +40,7 @@ describe('calibration: coverage+Brier', () => {
     const answers = Object.fromEntries(items.map((it) => [it.id, { lo: it.truth - 1e-6, hi: it.truth + 1e-6, confPct: 99 }]));
     const r = gradeCalibration(items, answers);
     expect(r.cov.coverage).toBeCloseTo(1, 6);
-    // покрытие 100% при номинале 0.8 и n=8: CI [.., 1], номинал внутри? проверяем ok честно
+    // 100% coverage at nominal 0.8 and n=8: CI [.., 1], is the nominal inside? we check ok honestly
     expect(r.brier).toBeLessThan(0.05);
   });
   it('переуверенный мимо (узкие интервалы вокруг неверного) → coverage низкий, НЕ pass', () => {
@@ -49,11 +49,11 @@ describe('calibration: coverage+Brier', () => {
     const r = gradeCalibration(items, answers);
     expect(r.cov.coverage).toBe(0);
     expect(r.pass).toBe(false);
-    expect(r.brier).toBeGreaterThan(0.8); // уверен на 95% и всегда мимо
+    expect(r.brier).toBeGreaterThan(0.8); // 95% confident and always wrong
   });
   it('честные 80%: ~6-7 из 8 попаданий → pass', () => {
     const items = generateCalibItems(5, 8);
-    // попадаем в 6 из 8
+    // we hit 6 out of 8
     const answers = Object.fromEntries(items.map((it, i) => [it.id, i < 6 ? { lo: it.truth - 1, hi: it.truth + 1, confPct: 80 } : { lo: it.truth + 999, hi: it.truth + 1000, confPct: 80 }]));
     const r = gradeCalibration(items, answers);
     expect(r.cov.coverage).toBeCloseTo(0.75, 6);
@@ -94,8 +94,8 @@ describe('sensitivity: ранжирование интервенций по Сп
     const impr = sensitivityTruth(generateSensitivity(9));
     for (const iv of INTERVENTIONS) expect(Number.isFinite(impr[iv])).toBe(true);
   });
-  // АНТИ-ГЕЙМИНГ (ревью Ф15): ни один ФИКСИРОВАННЫЙ порядок не должен сдавать
-  // большинство сидов; истинный порядок сдаёт всегда. Топ-интервенция варьируется.
+  // ANTI-GAMING: no FIXED order may pass
+  // most seeds; the true order always passes. The top intervention varies.
   it('ни один фикс.порядок не сдаёт >30% сидов; истинный сдаёт 100%; топ ≥3 разных', () => {
     const N = 600;
     const orders = perms<Intervention>([...INTERVENTIONS]);
@@ -103,20 +103,20 @@ describe('sensitivity: ранжирование интервенций по Сп
     const topSet = new Set<Intervention>();
     let truthPass = 0;
     for (let s = 1; s <= N; s++) {
-      const sc = generateSensitivity(s * 401 + 13); // РЕАЛЬНАЯ UI-формула сида
+      const sc = generateSensitivity(s * 401 + 13); // the REAL seed formula used by the UI
       const impr = sensitivityTruth(sc);
       topSet.add([...INTERVENTIONS].sort((a, b) => impr[b] - impr[a])[0]!);
       const tr = gradeSensitivity(sc, [...INTERVENTIONS]).truthRank;
       if (gradeSensitivity(sc, tr).pass) truthPass++;
       orders.forEach((o, i) => { if (gradeSensitivity(sc, o).pass) passCount[i]++; });
     }
-    expect(truthPass).toBe(N);                                  // истинный порядок всегда проходит
-    expect(Math.max(...passCount) / N).toBeLessThan(0.3);       // лучший фикс.ответ — не «читерский»
-    expect(topSet.size).toBeGreaterThanOrEqual(3);              // лидер реально варьируется
+    expect(truthPass).toBe(N);                                  // the true order always passes
+    expect(Math.max(...passCount) / N).toBeLessThan(0.3);       // the best fixed answer is not a cheat
+    expect(topSet.size).toBeGreaterThanOrEqual(3);              // the leader really varies
   });
 });
 
-// ── покрытие ИМЕННО тех сидов, что подаёт UI (seed*mult+add) — ревью Ф15 LOW ──
+// ── coverage of EXACTLY the seeds the UI feeds (seed*mult+add) ──
 describe('решаемость на UI-сидах (не только 1..N)', () => {
   it('spot: deduce==injected на UI-сидах', () => {
     for (let s = 1; s <= 300; s++) { const sc = generateSpot(s * 101 + 7); expect(deduceFirstError(sc)).toBe(sc.injected); }

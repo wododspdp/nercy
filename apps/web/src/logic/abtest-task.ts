@@ -1,42 +1,43 @@
 /**
- * Ф47 — механика «Читаем A/B-тест».
+ * "Reading an A/B test" mechanic.
  *
- * ── Почему вопрос поставлен именно так ────────────────────────────────────
+ * ── Why the question is asked this way ────────────────────────────────────
  *
- * Очевидная постановка «значимо или нет» НЕ РАБОТАЕТ: она сводится к сравнению
- * p-value с 0.05, то есть к операции, которую делает калькулятор, и ровно к той
- * привычке, из-за которой в A/B ошибаются. Поэтому игроку показывают ОТЧЁТ о
- * законченном тесте и спрашивают ДВЕ вещи:
+ * The obvious framing, "significant or not", DOES NOT WORK: it reduces to
+ * comparing a p-value with 0.05, which is a calculator operation and exactly the
+ * habit that makes people misread A/B tests. So the player is shown a REPORT on
+ * a finished test and asked for TWO things:
  *
- *   1. какое решение следует из этих данных;
- *   2. число, которым это решение обосновано.
+ *   1. which decision follows from this data;
+ *   2. the number that justifies that decision.
  *
- * Пять родов решений соответствуют пяти местам, где ошибаются:
+ * The five kinds of decision match the five places where people go wrong:
  *
- *  • `need-more-data` — «не значимо» при мощности 11%. Эффекта не увидели не
- *    потому, что его нет, а потому, что дизайн его увидеть не мог. Число —
- *    сколько наблюдений нужно на группу.
- *  • `false-alarm` — значимость есть, но она артефакт ПРОЦЕДУРЫ: тест смотрели
- *    каждый день и остановили на первом «звоночке» (при 30 проверках это даёт
- *    28.1% ложных вместо 5%), либо метрик было двадцать и одна «выстрелила» сама
- *    (вероятность 64.2%). Число — фактическая доля ложных срабатываний.
- *  • `tail-not-mean` — среднее время не изменилось, а p95 вырос в полтора раза.
- *    t-критерий по средним честно говорит «нет эффекта», и это неверный ответ на
- *    вопрос пользователя. Число — во сколько раз изменился p95.
- *  • `ship` / `not-worth-it` — эффект настоящий, и дальше решает экономика:
- *    NPV проверяется на ГРАНИЦАХ интервала эффекта, а не по точечной оценке.
+ *  • `need-more-data` — "not significant" at 11% power. The effect was not seen
+ *    because the design could not see it, not because it is absent. The number
+ *    is the required sample size per arm.
+ *  • `false-alarm` — significance is there, but it is an artefact of the
+ *    PROCEDURE: the test was checked daily and stopped at the first "hit" (30
+ *    looks give 28.1% false positives instead of 5%), or there were twenty
+ *    metrics and one fired by chance (probability 64.2%). The number is the
+ *    actual false-positive rate.
+ *  • `tail-not-mean` — mean time did not change, while p95 grew 1.5×. A t-test
+ *    on means honestly says "no effect", and that is the wrong answer to the
+ *    user's question. The number is the factor by which p95 changed.
+ *  • `ship` / `not-worth-it` — the effect is real and economics decides: NPV is
+ *    checked at the BOUNDS of the effect interval, not at the point estimate.
  *
- * ── Почему набор, а не одна задача ────────────────────────────────────────
+ * ── Why a set rather than a single task ───────────────────────────────────
  *
- * Одиночный инстанс скрывает везение: в Ф31 стратегия «называть только CSL»
- * давала 71% и упала до 0% только на наборе с ГАРАНТИРОВАННЫМ составом. Здесь
- * то же: каждый набор заведомо содержит по одной ситуации каждого рода, поэтому
- * любая одноходовая стратегия («всегда катим», «всегда мало данных», «увидел 20
- * метрик — значит ложная тревога») ломается по построению, а не по удаче.
- * Замер на 200 сидах приведён в `abtest-task.test.ts`.
+ * A single instance hides luck: in an earlier mechanic the "always answer CSL"
+ * strategy scored 71% and fell to 0% only on a set with a GUARANTEED
+ * composition. Same here: every set is guaranteed to contain one situation of
+ * each kind, so any one-move strategy ("always ship", "always too little data",
+ * "20 metrics means false alarm") fails by construction, not by luck.
+ * The measurement over 200 seeds is in `abtest-task.test.ts`.
  *
- * Числовые истины берутся ТОЛЬКО из `@ops/analytic` — механика ничего не считает
- * сама, она спрашивает и сравнивает.
+ * Numeric truths come ONLY from `@ops/analytic` — the mechanic computes nothing
+ * itself; it asks and compares.
  */
 import {
   proportionZTest, sampleSizePerArmProportion, powerProportion,
@@ -47,44 +48,44 @@ import {
 } from '@ops/analytic';
 import { mulberry32 } from '@ops/core';
 
-/** Решение, которое игрок объявляет по отчёту о тесте. */
+/** The decision the player declares from the test report. */
 export type AbDecision =
-  /** катим: эффект настоящий и окупается даже на пессимистичной границе */
+  /** ship: the effect is real and pays off even at the pessimistic bound */
   | 'ship'
-  /** данных не хватило: «не значимо» ≠ «эффекта нет» */
+  /** not enough data: "not significant" ≠ "no effect" */
   | 'need-more-data'
-  /** «значимость» — артефакт процедуры (подглядывание или множественность) */
+  /** the "significance" is an artefact of the procedure (peeking or multiplicity) */
   | 'false-alarm'
-  /** среднее слепо: решение должен определять хвост */
+  /** the mean is blind: the tail must drive the decision */
   | 'tail-not-mean'
-  /** эффект настоящий, но внедрение не окупается */
+  /** the effect is real, but the rollout does not pay off */
   | 'not-worth-it';
 
-/** Род ситуации — какая именно ловушка стоит в отчёте. */
+/** Situation kind — which trap the report contains. */
 export type AbKind = 'power' | 'peeking' | 'multiplicity' | 'tail' | 'economics';
 
-/** Допуск на числовой ответ игрока — относительный (Приложение E: analytic ±10%). */
+/** Tolerance on the player's numeric answer — relative (analytic ±10%). */
 export const ANSWER_TOLERANCE = 0.1;
 
-/** Порог сдачи набора. */
+/** Pass threshold for the set. */
 export const PASS_THRESHOLD = 0.8;
 
-/** Уровень значимости, объявленный во всех отчётах набора. */
+/** Significance level declared in every report of the set. */
 export const ALPHA = 0.05;
 
 export interface AbSituationBase {
   kind: AbKind;
-  /** формулировка задачи (без ответа внутри) */
+  /** task statement (without the answer inside) */
   question: string;
-  /** что именно требуется назвать числом — подпись поля ввода */
+  /** what exactly must be given as a number — the input field label */
   valueLabel: string;
-  /** единица измерения числа */
+  /** unit of the number */
   valueUnit: 'наблюдений на группу' | '%' | 'раз' | '₽';
-  /** правильное решение */
+  /** correct decision */
   truthDecision: AbDecision;
-  /** правильное число */
+  /** correct number */
   truthValue: number;
-  /** почему именно так — показывается ПОСЛЕ ответа */
+  /** why — shown AFTER the answer */
   explanation: string;
 }
 
@@ -97,9 +98,9 @@ export interface PowerSituation extends AbSituationBase {
     rateControl: number;
     rateTreatment: number;
     pValue: number;
-    /** прирост, который бизнес считает окупающимся (абсолютный) */
+    /** the uplift the business considers worth it (absolute) */
     businessMdeAbs: number;
-    /** мощность этого дизайна на этом эффекте — скрытая истина, для объяснения */
+    /** power of this design at this effect — hidden truth, used in the explanation */
     actualPower: number;
   };
 }
@@ -122,9 +123,9 @@ export interface MultiplicitySituation extends AbSituationBase {
   kind: 'multiplicity';
   readout: {
     metrics: number;
-    /** p-value «выстрелившей» метрики */
+    /** p-value of the metric that "fired" */
     winnerPValue: number;
-    /** порог Бонферрони α/m */
+    /** Bonferroni threshold α/m */
     bonferroniThreshold: number;
     survivesCorrection: boolean;
   };
@@ -177,21 +178,21 @@ export interface AbSituationVerdict {
   answer: AbAnswer;
   decisionCorrect: boolean;
   valueCorrect: boolean;
-  /** обе половины сразу */
+  /** both halves at once */
   correct: boolean;
   reason: string;
 }
 
 export interface AbSetVerdict {
   perSituation: AbSituationVerdict[];
-  /** доля ситуаций, где верны ОБЕ половины */
+  /** share of situations where BOTH halves are correct */
   score: number;
   decisionScore: number;
   valueScore: number;
   passed: boolean;
 }
 
-/* ═════════════════════════ генерация ситуаций ═════════════════════════ */
+/* ═════════════════════════ situation generation ═════════════════════════ */
 
 function round(x: number, digits: number): number {
   const k = 10 ** digits;
@@ -199,34 +200,37 @@ function round(x: number, digits: number): number {
 }
 
 /**
- * НЕДОСТАТОЧНАЯ МОЩНОСТЬ. Эффект в данных ЕСТЬ (истина известна), но дизайн его
- * увидеть не мог: мощность заведомо ниже 50%. Правильный ответ — не «эффекта
- * нет», а «нужно столько-то наблюдений».
+ * INSUFFICIENT POWER. The effect IS in the data (the truth is known), but the
+ * design could not see it: power is well below 50%. The right answer is not
+ * "no effect" but "this many observations are needed".
  *
- * Ситуация принимается ТОЛЬКО если замер подтвердил оба условия порознь:
- * тест не значим И мощность действительно низкая. Проверять их вместе нельзя:
- * при нарушении обоих второе условие не исполнилось бы ни разу.
+ * The situation is accepted ONLY if the measurement confirmed both conditions
+ * separately: the test is not significant AND power really is low. They must
+ * not be checked together: if both were violated, the second check would never
+ * run.
  */
 function powerSituation(rng: () => number): PowerSituation | null {
   const p0 = round(0.03 + rng() * 0.09, 4);
-  const businessRel = 0.08 + rng() * 0.10; // бизнес хочет ловить +8..18% относительных
-  // MDE округляется до той точности, с какой он ПОКАЗАН в условии: иначе игрок,
-  // считающий по видимым числам, промахивается мимо ответа не по своей вине
+  const businessRel = 0.08 + rng() * 0.10; // the business wants to detect a +8..18% relative uplift
+  // MDE is rounded to the precision it is SHOWN with in the statement: otherwise
+  // a player computing from the visible numbers misses the answer through no
+  // fault of their own
   const mdeAbs = round(p0 * businessRel, 4);
   const trueRel = businessRel * (0.8 + rng() * 0.5);
   const p1 = p0 * (1 + trueRel);
   const nPerArm = 600 + Math.floor(rng() * 1400);
 
   const actualPower = powerProportion(p0, p1, nPerArm, ALPHA);
-  if (!(actualPower < 0.5)) return null; // конъюнкт 1: дизайн действительно слеп
+  if (!(actualPower < 0.5)) return null; // conjunct 1: the design really is blind
 
   const xc = binomialSample(nPerArm, p0, rng);
   const xt = binomialSample(nPerArm, p1, rng);
   const t = proportionZTest(xc, nPerArm, xt, nPerArm, ALPHA);
-  if (t.significant) return null; // конъюнкт 2: отчёт действительно «не значим»
+  if (t.significant) return null; // conjunct 2: the report really is "not significant"
 
-  // База берётся НАБЛЮДЁННАЯ, а не «истинная»: игрок видит отчёт, а не природу,
-  // и обязан уметь ответить по тому, что показано. Иначе эталон был бы недостижим.
+  // The baseline is the OBSERVED one, not the "true" one: the player sees the
+  // report, not nature, and must be able to answer from what is shown. Otherwise
+  // the reference answer would be unreachable.
   const need = sampleSizePerArmProportion(t.pControl, mdeAbs, ALPHA, 0.8);
   if (!Number.isFinite(need)) return null;
 
@@ -261,12 +265,13 @@ function powerSituation(rng: () => number): PowerSituation | null {
 }
 
 /**
- * ПОДГЛЯДЫВАНИЕ. Истина: эффекта НЕТ вовсе (A/A). Тест смотрели каждый день и
- * остановили в тот день, когда впервые стало значимо. Значимость настоящая по
- * форме и пустая по сути.
+ * PEEKING. Truth: there is NO effect at all (A/A). The test was checked every
+ * day and stopped on the first day it became significant. The significance is
+ * real in form and empty in substance.
  *
- * Путь строится честной последовательной симуляцией: если за все проверки порог
- * не перешли — ситуации нет, пробуем снова. Никакой «подрисовки» p-value.
+ * The path is built by an honest sequential simulation: if the threshold was
+ * never crossed over all looks, there is no situation and we try again. The
+ * p-value is never doctored.
  */
 function peekingSituation(rng: () => number): PeekingSituation | null {
   const looks = [14, 21, 30, 45, 60][Math.floor(rng() * 5)]!;
@@ -276,9 +281,9 @@ function peekingSituation(rng: () => number): PeekingSituation | null {
   const dailyPerArm = 200 + Math.floor(rng() * 500);
   const nPerArm = dailyPerArm * run.stoppedAt;
   const p0 = round(0.04 + rng() * 0.08, 4);
-  // счётчики восстанавливаются из статистики остановки, а p-value затем
-  // ПЕРЕСЧИТЫВАЕТСЯ ядром по этим счётчикам — показанное число согласовано с
-  // показанными данными, а не приписано
+  // the counts are reconstructed from the stopping statistic, and the p-value is
+  // then RECOMPUTED by the core from those counts — the number shown is
+  // consistent with the data shown, not assigned
   const se = Math.sqrt((2 * p0 * (1 - p0)) / nPerArm);
   const xc = Math.round(p0 * nPerArm);
   const xt = Math.round((p0 + run.zAtStop * se) * nPerArm);
@@ -319,16 +324,18 @@ function peekingSituation(rng: () => number): PeekingSituation | null {
 }
 
 /**
- * МНОЖЕСТВЕННОСТЬ. Смотрели m метрик, одна «выстрелила».
+ * MULTIPLICITY. m metrics were examined and one "fired".
  *
- * Два исхода, и оба обязаны встречаться, иначе эвристика «много метрик → ложная
- * тревога» проходила бы механику, не понимая её:
- *  • p попало между α/m и α → находка не переживает поправку → `false-alarm`;
- *  • p ниже α/m → переживает даже Бонферрони → находка настоящая, `ship`.
- * Число спрашивается одно и то же — вероятность хотя бы одной ложной среди m.
+ * Two outcomes, and both must occur, otherwise the heuristic "many metrics →
+ * false alarm" would pass the mechanic without understanding it:
+ *  • p fell between α/m and α → the finding does not survive the correction →
+ *    `false-alarm`;
+ *  • p is below α/m → it survives even Bonferroni → the finding is real, `ship`.
+ * The number asked for is the same in both — the probability of at least one
+ * false positive among m.
  */
 function multiplicitySituation(rng: () => number, wantSurvives: boolean): MultiplicitySituation {
-  const m = 8 + Math.floor(rng() * 23); // 8..30 метрик
+  const m = 8 + Math.floor(rng() * 23); // 8..30 metrics
   const thr = bonferroniAlpha(m, ALPHA);
   const p = wantSurvives
     ? round(thr * (0.05 + rng() * 0.7), 5)
@@ -360,12 +367,14 @@ function multiplicitySituation(rng: () => number, wantSurvives: boolean): Multip
 }
 
 /**
- * ХВОСТ ПРОТИВ СРЕДНЕГО. Изменение непропорционально: тело распределения стало
- * быстрее, а доля «промахов» получила фиксированную добавку. Среднее при этом
- * не двигается ВООБЩЕ (по построению сценария), медиана улучшается, p95 растёт.
+ * TAIL VERSUS MEAN. The change is not proportional: the body of the
+ * distribution got faster, while the share of "misses" got a fixed add-on. The
+ * mean does not move AT ALL (by construction of the scenario), the median
+ * improves, p95 grows.
  *
- * Ситуация принимается только если ЗАМЕР подтвердил ОБА условия ПОРОЗНЬ:
- * критерий по средним молчит И интервал отношения p95 не накрывает единицу.
+ * The situation is accepted only if the MEASUREMENT confirmed BOTH conditions
+ * SEPARATELY: the test on means is silent AND the p95 ratio interval does not
+ * cover one.
  */
 function tailSituation(rng: () => number): TailSituation | null {
   const nPerArm = 250 + Math.floor(rng() * 250);
@@ -380,13 +389,13 @@ function tailSituation(rng: () => number): TailSituation | null {
   const treatment = applyTailScenario(sampleLognormal(baseMean, cv, nPerArm, rng), sc, rng);
   const r = compareTailAndMean(control, treatment, rng, { alpha: ALPHA, resamples: 150 });
 
-  if (r.meanSaysChange) return null; // конъюнкт 1: среднее действительно молчит
-  if (!r.tailSaysChange) return null; // конъюнкт 2: хвост действительно говорит
-  if (!(r.p95RatioCi.lo > 1)) return null; // и говорит именно про УХУДШЕНИЕ
-  if (!(r.p95Ratio > 1.15)) return null; // и это не «статистически заметные 2%»
-  // среднее должно быть видимо НЕПОДВИЖНЫМ, а не просто «незначимым»: при cv≈2
-  // выборочное среднее скачет на десятки процентов, и отчёт, где оно уехало на
-  // 30%, читался бы как «стало хуже вообще всё», а урок в другом
+  if (r.meanSaysChange) return null; // conjunct 1: the mean really is silent
+  if (!r.tailSaysChange) return null; // conjunct 2: the tail really does speak
+  if (!(r.p95RatioCi.lo > 1)) return null; // and it speaks of a DEGRADATION
+  if (!(r.p95Ratio > 1.15)) return null; // and it is not a "statistically detectable 2%"
+  // the mean must be visibly STILL, not merely "not significant": at cv≈2 the
+  // sample mean jumps by tens of percent, and a report where it moved by 30%
+  // would read as "everything got worse", which is a different lesson
   if (!(Math.abs(r.meanTreatment / r.meanControl - 1) < 0.15)) return null;
 
   const medA = [...control].sort((a, b) => a - b)[Math.floor(nPerArm / 2)]!;
@@ -427,13 +436,14 @@ function tailSituation(rng: () => number): TailSituation | null {
 }
 
 /**
- * ЗНАЧИМО ≠ ВЫГОДНО. Эффект настоящий и тест хорошо спроектирован; всё решает
- * экономика, причём на ГРАНИЦАХ интервала эффекта, а не по точечной оценке.
+ * SIGNIFICANT ≠ PROFITABLE. The effect is real and the test is well designed;
+ * economics decides, and it does so at the BOUNDS of the effect interval, not
+ * at the point estimate.
  *
- * Стоимость внедрения подбирается ОТ безубыточности так, чтобы род ситуации был
- * гарантирован ценами, а не подгонкой ответа; сам вердикт затем берётся у ядра
- * `abBusinessCase`, а не приписывается. Если ядро с нашей задумкой не согласилось
- * (вышел `inconclusive`) — ситуация отбрасывается.
+ * The rollout cost is derived FROM break-even so that the situation kind is
+ * guaranteed by the prices rather than by fitting the answer; the verdict
+ * itself is then taken from the core `abBusinessCase`, not assigned. If the
+ * core disagrees with the intent (`inconclusive`), the situation is discarded.
  */
 function economicsSituation(rng: () => number, wantShip: boolean): EconomicsSituation | null {
   const p0 = round(0.04 + rng() * 0.10, 4);
@@ -445,7 +455,7 @@ function economicsSituation(rng: () => number, wantShip: boolean): EconomicsSitu
   const xt = binomialSample(nPerArm, p1, rng);
   const t = proportionZTest(xc, nPerArm, xt, nPerArm, ALPHA);
   if (!t.significant) return null;
-  if (!(t.diffCi.lo > 0)) return null; // интервал эффекта целиком положителен
+  if (!(t.diffCi.lo > 0)) return null; // the effect interval is entirely positive
 
   const visitorsPerPeriod = 20000 + Math.floor(rng() * 60000);
   const revenuePerConversion = round(30 + rng() * 400, 2);
@@ -455,7 +465,7 @@ function economicsSituation(rng: () => number, wantShip: boolean): EconomicsSitu
   const af = annuityFactor(discountRate, horizonPeriods);
 
   const perPeriod = (lift: number) => lift * visitorsPerPeriod * revenuePerConversion - costPerPeriod;
-  // безубыточная стоимость внедрения на нужной границе интервала
+  // break-even rollout cost at the relevant bound of the interval
   const breakEven = perPeriod(wantShip ? t.diffCi.lo : t.diffCi.hi) * af;
   if (wantShip && !(breakEven > 0)) return null;
   const implementationCost = wantShip
@@ -472,10 +482,10 @@ function economicsSituation(rng: () => number, wantShip: boolean): EconomicsSitu
     discountRate,
   };
   const bc = abBusinessCase({ point: t.diff, lo: t.diffCi.lo, hi: t.diffCi.hi }, econ);
-  // род — РЕЗУЛЬТАТ расчёта ядра, а не наше намерение
+  // the kind is the RESULT of the core's calculation, not our intent
   if (wantShip && bc.verdict !== 'ship') return null;
   if (!wantShip && bc.verdict !== 'no-ship') return null;
-  // и число не должно лежать на волоске от нуля — иначе допуск 10% бессмыслен
+  // and the number must not sit a hair away from zero — otherwise the 10% tolerance is meaningless
   if (!(Math.abs(bc.npvPoint) > 0.05 * Math.abs(implementationCost) + 1000)) return null;
 
   return {
@@ -517,7 +527,7 @@ function economicsSituation(rng: () => number, wantShip: boolean): EconomicsSitu
   };
 }
 
-/* ═════════════════════════ набор ═════════════════════════ */
+/* ═════════════════════════ set ═════════════════════════ */
 
 type SlotPlan =
   | { kind: 'power' }
@@ -537,16 +547,17 @@ function makeSlot(plan: SlotPlan, rng: () => number): AbSituation | null {
 }
 
 /**
- * Набор с ГАРАНТИРОВАННЫМ составом.
+ * A set with a GUARANTEED composition.
  *
- * Обязательные шесть слотов покрывают все пять решений: недостаточная мощность,
- * подглядывание, множественность, хвост, «катим» и «не окупается». Сверх шести
- * добавляются случайные слоты — чтобы кратности не были известны заранее и
- * набор нельзя было сдать арифметикой «одного каждого рода».
+ * The six mandatory slots cover all five decisions: insufficient power,
+ * peeking, multiplicity, tail, "ship" and "not worth it". Random slots are
+ * added on top of the six, so that multiplicities are not known in advance and
+ * the set cannot be passed by "one of each kind" arithmetic.
  *
- * Порядок перемешивается тем же ГСЧ: при жёстком порядке последовательность
- * верных решений была бы одна и та же на всех сидах, её можно было бы выучить
- * и сдавать набор, ничего не считая (ровно этот чит замер поймал в Ф45).
+ * The order is shuffled with the same RNG: with a fixed order the sequence of
+ * correct decisions would be identical for every seed, so it could be memorised
+ * and the set passed without computing anything (measurements caught exactly
+ * this cheat in an earlier mechanic).
  */
 export function generateAbSet(seed: number, n = 7): AbSituation[] {
   const rng = mulberry32(seed);
@@ -570,7 +581,7 @@ export function generateAbSet(seed: number, n = 7): AbSituation[] {
   const plan: SlotPlan[] = [...mandatory];
   while (plan.length < n) plan.push(pool[Math.floor(rng() * pool.length)]!);
 
-  // Фишер–Йетс: состав сохраняется, порядок непредсказуем
+  // Fisher–Yates: the composition is preserved, the order is unpredictable
   for (let i = plan.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     const t = plan[i]!;
@@ -582,8 +593,8 @@ export function generateAbSet(seed: number, n = 7): AbSituation[] {
   for (const p of plan) {
     let made: AbSituation | null = null;
     for (let attempt = 0; attempt < 80 && made === null; attempt++) made = makeSlot(p, rng);
-    // если род не удался — слот пропускается, и это ВИДНО через
-    // `describeSetComposition().guaranteed`, а не заметается под ковёр
+    // if a kind could not be generated, the slot is skipped, and this is VISIBLE
+    // through `describeSetComposition().guaranteed` rather than swept under the rug
     if (made !== null) out.push(made);
   }
   return out;
@@ -592,7 +603,7 @@ export function generateAbSet(seed: number, n = 7): AbSituation[] {
 export interface AbSetComposition {
   kinds: Record<AbKind, number>;
   decisions: Record<AbDecision, number>;
-  /** все пять решений представлены — набор не проходится одной стратегией */
+  /** all five decisions are present — the set cannot be passed with a single strategy */
   guaranteed: boolean;
   size: number;
 }
@@ -614,7 +625,7 @@ export function describeSetComposition(set: readonly AbSituation[]): AbSetCompos
   };
 }
 
-/* ═════════════════════════ проверка ═════════════════════════ */
+/* ═════════════════════════ checking ═════════════════════════ */
 
 function valueWithinTolerance(given: number, truth: number): boolean {
   if (!Number.isFinite(given) || !Number.isFinite(truth)) return false;

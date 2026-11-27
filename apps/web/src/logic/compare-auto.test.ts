@@ -1,6 +1,6 @@
 /**
- * Калькулятор 12.11, вариант 1: сравнение вариантов — в окне «Сводки», повторы через исполнитель, добор до решения.
- * Было: своё окно 22000 и 5 повторов — «как есть» мастерской 31,2 ч в сравнении против 30 ч в «Сводке».
+ * Variant comparison runs in the "Summary" window, replications go through the executor and are added until a decision is reached.
+ * Before: an own window of 22000 and 5 replications — the workshop's "as is" was 31.2 h in the comparison against 30 h in the "Summary".
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { simulate } from '@ops/core';
@@ -23,7 +23,7 @@ const tandem = (tau2: number): SandboxNet => ({
     { id: 'B', serviceMean: tau2, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] },
   ],
 });
-// окно с запасом: на окне 1000 при ρ=0,72 база держит лишь ±2,7% и за 200 повторов (честно «не дотянули»)
+// a window with margin: on a window of 1000 at ρ=0.72 the base holds only ±2.7% even after 200 replications (honestly "did not reach")
 const RUN = { seed: 7, warmup: 500, horizon: 8000, metric: 'leadMean' as const, economics: DEFAULT_ECONOMICS };
 
 describe('сравнение с добором: проводка', () => {
@@ -34,9 +34,9 @@ describe('сравнение с добором: проводка', () => {
     const pre = new Map(specs.map((s) => [s.id, Array.from({ length: 6 }, (_, r) => simulate(toNetworkCfg(s.net), { seed: RUN.seed, replication: r, warmup: RUN.warmup, horizon: RUN.horizon }))]));
     const given = scenarioReport(specs, cfg, pre);
     expect(JSON.stringify(given.rows)).toBe(JSON.stringify(own.rows));
-    // чужое число повторов — громкий отказ, а не тихая подмена
+    // a foreign number of replications is a loud refusal, not a silent substitution
     expect(() => scenarioReport(specs, { ...cfg, R: 7 }, pre)).toThrow(/дано 6 повторов, нужно 7/);
-    // отчёт берёт ИМЕННО данные повторы (а не считает свои): повторы другого сида — другие числа
+    // the report takes EXACTLY the given replications (and does not compute its own): replications of another seed give other numbers
     const other = new Map(specs.map((s) => [s.id, Array.from({ length: 6 }, (_, r) => simulate(toNetworkCfg(s.net), { seed: RUN.seed + 1, replication: r, warmup: RUN.warmup, horizon: RUN.horizon }))]));
     expect(scenarioReport(specs, cfg, other).rows[0]!.mean).not.toBe(own.rows[0]!.mean);
   });
@@ -44,19 +44,19 @@ describe('сравнение с добором: проводка', () => {
   it('без добора — ровно startR; с добором — не меньше 10 и всё решено', async () => {
     const specs: ScenarioSpec[] = [{ id: 'a', label: 'a', net: tandem(0.9), baseline: true }, { id: 'b', label: 'b', net: tandem(0.6) }];
     const fixed = await autoCompare(specs, { ...RUN, startR: 4, auto: false }, syncExecutor);
-    // короткое окно — честный отказ с причиной, а не «точно»
+    // a short window — an honest refusal with a reason, not "exactly"
     const short = await autoCompare(specs, { ...RUN, warmup: 200, horizon: 1200, startR: 4 }, syncExecutor);
     expect(short.precision.met).toBe(false);
     expect(short.precision.note).toMatch(/^не решено: база «a» ±.*потолок 200 повторов$/);
     expect([fixed.report.run.R, fixed.precision.reps]).toEqual([4, 4]);
     const auto = await autoCompare(specs, { ...RUN, startR: 4 }, syncExecutor);
     expect(auto.report.run.R).toBeGreaterThanOrEqual(10);
-    // добранные повторы — НОВЫЕ номера (повтор i = simulate(seed, replication i)), а не копии первых
+    // added replications have NEW indices (replication i = simulate(seed, replication i)), not copies of the first ones
     const baseRuns = auto.report.run.scenarios.find((x) => x.id === 'a')!.perRep;
     const last = baseRuns.length - 1;
     expect(baseRuns[last]).toBe(simulate(toNetworkCfg(specs[0]!.net), { seed: RUN.seed, replication: last, warmup: RUN.warmup, horizon: RUN.horizon }).leadMean);
     expect(new Set(baseRuns).size).toBe(baseRuns.length);
-    // база точна уже на 4 повторах (почти пустая система), вариант — копия: всё равно не меньше 10
+    // the base is precise already at 4 replications (an almost empty system), the variant is a copy: still no fewer than 10
     const flat: SandboxNet = { source: { lambda: 0.8, cv: 0 }, stations: [{ id: 'A', serviceMean: 0.5, serviceCv: 0, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] }] };
     const calm: ScenarioSpec[] = [{ id: 'a', label: 'a', net: flat, baseline: true }, { id: 'b', label: 'b', net: structuredClone(flat) }];
     expect((await autoCompare(calm, { ...RUN, startR: 4 }, syncExecutor)).report.run.R).toBe(10);
@@ -68,7 +68,7 @@ describe('сравнение с добором: проводка', () => {
 });
 
 describe('сравнение с добором: когда добирать', () => {
-  // минимальный отчёт: база 10 (разброс 0,1 по 20 повторам) и вариант с заданным интервалом разности
+  // a minimal report: base 10 (spread 0.1 over 20 replications) and a variant with a given interval of the difference
   const fake = (verdict: string, lo: number, hi: number, needed: number | null): ScenarioReport => ({
     run: { baselineId: 'a', scenarios: [{ id: 'a', label: 'база', mean: 10, perRep: Array.from({ length: 20 }, (_, i) => 10 + (i % 2 ? 0.1 : -0.1)) }] },
     rows: [
@@ -85,9 +85,9 @@ describe('сравнение с добором: когда добирать', ()
   it('интервал шире цели — добор: до сжатия интервала или до значимости (что раньше), не меньше +5', () => {
     const n = compareNeed(fake('indistinguishable', -0.3, 0.3, 30), 'leadMean', 20);
     expect(n.unresolved).toEqual(['«вар» против базы']);
-    expect(n.want).toBe(30); // значимость раньше, чем сжатие (20·3²·1,2 = 216)
+    expect(n.want).toBe(30); // significance before tightening (20·3²·1.2 = 216)
     expect(compareNeed(fake('indistinguishable', -0.12, 0.12, null), 'leadMean', 20).want).toBe(35); // min(40, ⌈20·1,44·1,2⌉=35)
-    expect(compareNeed(fake('indistinguishable', -0.101, 0.101, 21), 'leadMean', 20).want).toBe(25); // не меньше +5
+    expect(compareNeed(fake('indistinguishable', -0.101, 0.101, 21), 'leadMean', 20).want).toBe(25); // at least +5
   });
 
   it('хвост (p95) — цель ±2%: тот же интервал уже решён', () => {
@@ -144,15 +144,15 @@ describe('🔴 калькулятор: «как есть» в сравнении
   }, 300_000);
 });
 
-// 🔴 ревью c788f80 №1: «как есть» в таблице сравнения — ТОТ ЖЕ текст, что p95 в «Сводке» (заготовка × 5 сидов) — Б-332
-// (w3-speed 24.11): на заготовку свой файл `template-lock.<id>.test.ts` (тело — `template-lock.helper.ts`; прогон стора —
-// общий с замком «одна запись при любом сиде»); реестр «файл на каждую проверенную» — `template-lock.guard.test.ts`.
+// "as is" in the comparison table is THE SAME text as p95 in the "Summary" (template × 5 seeds):
+// each template has its own file `template-lock.<id>.test.ts` (the body is `template-lock.helper.ts`; the store run is
+// shared with the lock "one printed value on any seed"); the registry "a file for every verified one" is `template-lock.guard.test.ts`.
 
 describe('ревью c788f80: вердикт по всем метрикам, база около нуля, чужая схема', () => {
   it('displayValue: p95 — объединённая выборка первых R повторов; остальное — среднее', () => {
     const mk = (xs: number[], thr: number) => ({ leadTimes: xs, throughput: thr }) as never;
     const reps = [mk([1, 2, 3], 1), mk([10, 20, 30], 3), mk([100], 100)];
-    expect(displayValue(reps, 2, 'leadP95', () => NaN)).toBe(27.5); // [1,2,3,10,20,30]: индекс 0,95·5 = 4,75 → 20 + 0,75·10
+    expect(displayValue(reps, 2, 'leadP95', () => NaN)).toBe(27.5); // [1,2,3,10,20,30]: index 0.95·5 = 4.75 → 20 + 0.75·10
     expect(displayValue(reps, 2, 'throughput', (r) => (r as unknown as { throughput: number }).throughput)).toBe(2);
   });
 
@@ -160,14 +160,14 @@ describe('ревью c788f80: вердикт по всем метрикам, б�
     const specs: ScenarioSpec[] = [{ id: 'a', label: 'a', net: tandem(0.9), baseline: true }, { id: 'b', label: 'b', net: tandem(0.6) }];
     const out = await autoCompare(specs, { ...RUN, startR: 4 }, syncExecutor, undefined, true);
     expect(out.multi).not.toBeNull();
-    // добор — по ВСЕМ пяти метрикам: выбранная «доля потерь» (потерь нет) решена на 10 повторах,
-    // а «по всем» обязан добирать дальше из-за времени и числа в системе
+    // replications are added by ALL five metrics: the selected "loss share" (no losses) is decided at 10 replications,
+    // while "by all" must keep adding because of time and number in system
     const single = await autoCompare(specs, { ...RUN, metric: 'lossShare', startR: 10 }, syncExecutor);
     expect(single.precision.reps).toBe(10);
     const all = await autoCompare(specs, { ...RUN, metric: 'lossShare', startR: 10 }, syncExecutor, undefined, true);
     expect(all.precision.reps).toBeGreaterThan(10);
-    // нерешённое названо С ИМЕНЕМ метрики (замер: «среднее число в системе» ±1,0% за 200 — честно не дотянули);
-    // доля потерь (база 0, разности 0) среди нерешённого не числится
+    // what is undecided is named WITH the metric's name (measured: "mean number in system" ±1.0% after 200 — honestly did not reach);
+    // the loss share (base 0, differences 0) is not listed among the undecided
     if (!out.precision.met) expect(out.precision.note).toMatch(/^не решено: (среднее время прохода|p95 времени прохода|поток на выходе|среднее число в системе): /);
     expect(out.precision.note).not.toMatch(/потер/);
     const zero = compareNeed({
@@ -206,7 +206,7 @@ describe('ревью c788f80 №1: знаки «как есть» — от «С�
       slots: specs, metric: 'leadP95', busy: false, err: null, report: out.report, multi: null, precision: p, ...(summaryHw !== undefined ? { summaryHw } : {}),
       onAdd: () => undefined, onClear: () => undefined, onMetric: () => undefined, onRun: () => undefined, onRunAll: () => undefined,
     })).match(/<td>Как есть<\/td><td class="n">([^<]+)<\/td>/)![1];
-    expect(cell(0.04)).toBe('29,0'); // «Сводка» не дотянула — её фактическая полуширина 0,04 → шаг 0,1
-    expect(cell()).toBe('30'); // своя цель ±2% от 29,04 → 2·0,58 = 1,16 → шаг 10 (степень 10, не меньше 2·hw)
+    expect(cell(0.04)).toBe('29,0'); // the "Summary" did not reach the target — its actual half-width is 0.04 → step 0.1
+    expect(cell()).toBe('30'); // own target ±2% of 29.04 → 2·0.58 = 1.16 → step 10 (a power of 10, not less than 2·hw)
   }, 120_000);
 });

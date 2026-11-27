@@ -1,20 +1,20 @@
 /**
- * СТАБИЛЬНОСТЬ id УЗЛОВ И РЁБЕР — фиксация ФАКТИЧЕСКОГО поведения (Проектировщик, до Ф-П2).
+ * STABILITY OF NODE AND EDGE ids — a record of the ACTUAL behaviour.
  *
- * Зачем. Характеристики слоёв хранятся РЯДОМ с графом по ключу
- * «система + слой + id узла/ребра» (`logic/layers/types.ts`, `layerKey`). Такой
- * ключ честен ровно настолько, насколько стабилен id: если id узла
- * переиспользуется, а id ребра — индекс в массиве, значения слоя молча
- * прилипают к ЧУЖОМУ узлу или ребру.
+ * Why. Layer characteristics are stored NEXT to the graph under the key
+ * "system + layer + node/edge id" (`logic/layers/types.ts`, `layerKey`). Such a
+ * key is honest exactly as far as the id is stable: if a node id
+ * is reused and an edge id is an array index, layer values silently
+ * stick to a FOREIGN node or edge.
  *
- * Как читать файл. Код здесь НЕ чинится. Каждый `it` проверяет то, что есть
- * сейчас:
- *   · «стабилен …» — зелёный замок: поведение, на которое план имеет право опереться;
- *   · «НЕСТАБИЛЬНО: …» — документ дефекта: тест зелёный, ПОКА дефект жив. Когда
- *     фаза П2/П2.5 его починит, такой тест обязан покраснеть и быть переписан в
- *     замок на новое поведение (см. docs/plans/designer-layers.md §«Стабильность id»).
+ * How to read the file. The code is NOT fixed here. Every `it` checks what exists
+ * now:
+ *   · "stable …" — a green lock: behaviour the design may rely on;
+ *   · "UNSTABLE: …" — a defect record: the test is green WHILE the defect lives. When
+ *     the defect is fixed, such a test must go red and be rewritten into
+ *     a lock on the new behaviour.
  *
- * Пункты a–g соответствуют разделу плана.
+ * Items a–g are the sources of ids, one section each.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { CURATED, type Task, type Config } from '@ops/tasks';
@@ -33,11 +33,11 @@ import { simulate } from '@ops/core';
 import { nodeIds, parseEdgeTargetId, targetLabel } from './layers/system.js';
 import { netRelations, targetsOfScope } from './vars/relations.js';
 
-/* ───────────── помощники ───────────── */
+/* ───────────── helpers ───────────── */
 
 /**
- * Детерминированный лог: у узла `n` записей, обслуживание по очереди без
- * конкуренции. Числа не важны — важны имена узлов и их порядок по объёму.
+ * A deterministic log: a node has `n` records, served in turn without
+ * contention. The numbers do not matter — the node names and their order by volume do.
  */
 function logOf(nodes: Array<{ node: string; n: number; service: number }>): LogRecord[] {
   const out: LogRecord[] = [];
@@ -63,7 +63,7 @@ const cfgOf = (t: Task, pick: 'min' | 'max'): Config => ({
   buffer: Object.fromEntries(t.stations.filter((s) => s.buffer).map((s) => [s.id, s.buffer![pick]])),
 });
 
-/** Цепочка S1 → S2 → S3 → SINK. */
+/** Chain S1 → S2 → S3 → SINK. */
 function chain3(): SandboxNet {
   return {
     source: { lambda: 0.5, cv: 1, route: 'S1' },
@@ -75,7 +75,7 @@ function chain3(): SandboxNet {
   };
 }
 
-/** Развилка: S1 → {S2: 0.5, S3: 0.5}, обе → SINK. */
+/** Fork: S1 → {S2: 0.5, S3: 0.5}, both → SINK. */
 function fork3(): SandboxNet {
   return {
     source: { lambda: 0.5, cv: 1, route: 'S1' },
@@ -87,7 +87,7 @@ function fork3(): SandboxNet {
   };
 }
 
-/** Ключи рёбер: «откуда→куда[классы]» → ключ. */
+/** Edge keys: "from→to[classes]" → key. */
 function keysOf(net: SandboxNet): Record<string, string> {
   const out: Record<string, string> = {};
   for (const h of [...net.stations, ...(net.transits ?? []), ...(net.joins ?? [])]) {
@@ -96,16 +96,16 @@ function keysOf(net: SandboxNet): Record<string, string> {
   return out;
 }
 
-/** Сеть, как её видит приложение: стор выдаёт ключи при загрузке. */
+/** The network as the application sees it: the store issues keys on load. */
 const keyedNet = (net: SandboxNet): SandboxNet => ensureEdgeKeys(net);
 
-/** id ребра на холсте → «откуда→куда» (то, что ребро означает на самом деле). */
+/** canvas edge id → "from→to" (what the edge actually means). */
 function edgeMeaning(net: SandboxNet): Record<string, string> {
   const { edges } = sandboxLayout(net, null, {});
   return Object.fromEntries(edges.map((e) => [e.id, `${e.source}→${e.target}`]));
 }
 
-/* ───────────── a) импорт лога → сеть ───────────── */
+/* ───────────── a) log import → network ───────────── */
 
 describe('a) импорт лога: id станции = имя узла лога, обрезанное до 24 символов', () => {
   const base = [
@@ -133,12 +133,12 @@ describe('a) импорт лога: id станции = имя узла лога
   it('ФАКТ (R8, фаза 9 — экран сопоставления): стадия с бо́льшим объёмом перестраивает цепочку — меняются рёбра и вход источника', () => {
     const before = netFromLog(logOf(base));
     const after = netFromLog(logOf([...base, { node: 'Звонок', n: 60, service: 0.5 }]));
-    // id прежних стадий те же…
+    // the ids of the previous stages are the same…
     for (const id of ids(before)) expect(ids(after)).toContain(id);
-    // …но порядок цепочки — по объёму, поэтому новая стадия встаёт в голову
+    // …but the chain order is by volume, so the new stage goes to the head
     expect(before.source.route).toBe('Приёмка');
     expect(after.source.route).toBe('Звонок');
-    // голова цепочки новая: ребро SRC→Приёмка исчезло, появилось Звонок→Приёмка
+    // the head of the chain is new: the edge from SRC to the old head vanished, an edge from the new stage to it appeared
     const outOf = (n: SandboxNet, id: string): string[] => n.stations.find((s) => s.id === id)!.out.map((e) => e.to);
     expect(outOf(after, 'Звонок')).toEqual(['Приёмка']);
   });
@@ -152,19 +152,19 @@ describe('a) импорт лога: id станции = имя узла лога
   });
 
   it('замок R7: два имени с общими первыми 24 символами → два id, сеть валидна, переименование названо', () => {
-    const prefix = 'Обработка заявки клиента'; // ровно 24 символа
+    const prefix = 'Обработка заявки клиента'; // exactly 24 characters
     expect(prefix.length).toBe(24);
     const logs = [
       { node: `${prefix} — первичная`, n: 30, service: 1 },
       { node: `${prefix} — повторная`, n: 20, service: 1 },
     ];
     const res = netFromEstimates(estimateFromLog(logOf(logs), { seed: 11, bootstrapResamples: 50 }));
-    // суффикс — по ПОЛНОМУ имени («первичная» < «повторная»), не по объёму
+    // the suffix is by the FULL name (lexicographic), not by volume
     expect(ids(res.net)).toEqual([prefix, `${prefix.slice(0, 22)}_2`]);
     expect(ids(res.net).every((id) => id.length <= 24)).toBe(true);
     expect(validateSandbox(res.net).filter((i) => i.severity === 'error')).toEqual([]);
     expect(res.assumptions.some((a) => a.includes(`${prefix} — повторная`) && a.includes(`${prefix.slice(0, 22)}_2`))).toBe(true);
-    // объём поменялся местами — id те же (не зависят от порядка цепочки)
+    // the volumes swapped — the ids are the same (they do not depend on chain order)
     const swapped = netFromLog(logOf([{ ...logs[0]!, n: 20 }, { ...logs[1]!, n: 30 }]));
     expect([...ids(swapped)].sort()).toEqual([...ids(res.net)].sort());
     const byName = (n: SandboxNet): Record<string, string> =>
@@ -189,7 +189,7 @@ describe('a) импорт лога: id станции = имя узла лога
   });
 });
 
-/* ───────────── b) задача → сеть ───────────── */
+/* ───────────── b) task → network ───────────── */
 
 describe('b) taskToSandboxNet: id станций = id станций задачи', () => {
   it('стабилен: id узлов всех курированных задач совпадают с задачей и не зависят от config', () => {
@@ -201,7 +201,7 @@ describe('b) taskToSandboxNet: id станций = id станций задач�
       expect((hi.transits ?? []).map((x) => x.id)).toEqual((t.transits ?? []).map((x) => x.id));
       expect((hi.forks ?? []).map((x) => x.id)).toEqual((t.forks ?? []).map((x) => x.id));
       expect((hi.joins ?? []).map((x) => x.id)).toEqual((t.joins ?? []).map((x) => x.id));
-      // рёбра (цели и порядок) от config тоже не зависят
+      // the edges (targets and order) do not depend on config either
       expect(hi.stations.map((s) => s.out.map((e) => e.to))).toEqual(lo.stations.map((s) => s.out.map((e) => e.to)));
     }
   });
@@ -226,13 +226,13 @@ describe('b) taskToSandboxNet: id станций = id станций задач�
   });
 });
 
-/* ───────────── c) копия сценария ───────────── */
+/* ───────────── c) scenario copy ───────────── */
 
 describe('c) сценарии: слот ScenarioCompare — снимок JSON.parse(JSON.stringify(net))', () => {
   it('стабилен: снимок сохраняет id узлов и порядок/цели рёбер', () => {
     const t = CURATED.find((x) => x.id === 't1-transit-leadtime')!;
     const net = taskToSandboxNet(t, cfgOf(t, 'min'));
-    // ровно тот же приём, что в components/ScenarioCompare.tsx (addCurrent)
+    // exactly the same technique as in components/ScenarioCompare.tsx (addCurrent)
     const snap = JSON.parse(JSON.stringify(net)) as SandboxNet;
     expect(ids(snap)).toEqual(ids(net));
     expect((snap.transits ?? []).map((x) => x.id)).toEqual((net.transits ?? []).map((x) => x.id));
@@ -240,7 +240,7 @@ describe('c) сценарии: слот ScenarioCompare — снимок JSON.pa
   });
 });
 
-/* ───────────── d) экспорт/импорт JSON ───────────── */
+/* ───────────── d) JSON export/import ───────────── */
 
 describe('d) exportSandbox → importSandbox', () => {
   it('стабилен: круг сохраняет id станций, дорог, расщепителей, барьеров и рёбра', () => {
@@ -274,14 +274,14 @@ describe('d) exportSandbox → importSandbox', () => {
     };
     type St = Array<{ out: Array<Record<string, unknown>> }>;
     expect(() => importSandbox(file((n) => { (n['stations'] as St)[0]!.out[0]!['key'] = 5; }))).toThrow(/key/);
-    // ревью LOW-2: чужая строка совпала бы с id другого ребра холста
+    // a foreign string would coincide with the id of another canvas edge
     for (const bad of ['src-S1', 'S1-br0', 'e0', 'e01', 'e1 ']) {
       expect(() => importSandbox(file((n) => { (n['stations'] as St)[0]!.out[0]!['key'] = bad; }))).toThrow(/e<номер>/);
     }
     expect(() => importSandbox(file((n) => { (n['stations'] as St)[1]!.out[0]!['key'] = (n['stations'] as St)[0]!.out[0]!['key']; }))).toThrow(/повторяется/);
-    // «всё или ничего» → локально (01.10): мусор в СЧЁТЧИКЕ — не отказ, назван; владелец 01.10: счётчик
-    // ВОССТАНОВЛЕН по наибольшему id в файле (иначе удалённый id выдался бы снова); мусор в КЛЮЧЕ и повтор ключа —
-    // по-прежнему отказ (ключ несёт значения ребра — целостность)
+    // "all or nothing" → local: junk in a COUNTER is not a refusal, it is named; the counter is
+    // RESTORED from the largest id in the file (otherwise a deleted id would be issued again); junk in a KEY and a repeated key are
+    // still a refusal (the key carries the edge's values — integrity)
     for (const [name, v, want] of [['idSeq', -1, 3], ['edgeSeq', 1.5, 3], ['personSeq', '3', 3]] as const) {
       const r = importSandbox(file((n) => { n[name] = v; }));
       expect(r.warnings, name).toEqual([`net.${name}: net.${name} должен быть целым числом ≥ 0 — восстановлен по наибольшему id в файле: ${want}`]);
@@ -332,7 +332,7 @@ describe('e) GPI: патч и слияние по id станции', () => {
   });
 });
 
-/* ───────────── f) рёбра ───────────── */
+/* ───────────── f) edges ───────────── */
 
 describe('f) рёбра: собственный ключ `e<n>`; на холсте id ребра = ключ (R3)', () => {
   beforeEach(() => {
@@ -449,7 +449,7 @@ describe('f) рёбра: собственный ключ `e<n>`; на холст
 
   it('замок R4: повтор ключа (копия ребра через spread) — второе ребро получает новый ключ, первое своё сохраняет', () => {
     const net = keyedNet(chain3());
-    net.stations[1]!.out[0]!.key = net.stations[0]!.out[0]!.key; // e1 дважды
+    net.stations[1]!.out[0]!.key = net.stations[0]!.out[0]!.key; // e1 twice
     ensureEdgeKeys(net);
     expect(net.stations[0]!.out[0]!.key).toBe('e1');
     expect(net.stations[1]!.out[0]!.key).toBe('e4');
@@ -469,7 +469,7 @@ describe('f) рёбра: собственный ключ `e<n>`; на холст
     const net = keyedNet({
       source: { lambda: 0.5, cv: 1, route: 'S1' },
       stations: [
-        // прямое S1→S3 ПЕРВЫМ: в группе склейки первым идёт ребро со старым ключом
+        // the direct S1→S3 goes FIRST: in a merge group the edge with the old key goes first
         { id: 'S1', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: 'S3', prob: 0.5 }, { to: 'S2', prob: 0.5 }] },
         { id: 'S2', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: 'S3', prob: 1 }] },
         { id: 'S3', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] },
@@ -501,7 +501,7 @@ describe('f) рёбра: собственный ключ `e<n>`; на холст
   });
 });
 
-/* ───────────── g) генерация id станции ───────────── */
+/* ───────────── g) station id generation ───────────── */
 
 describe('g) id узла и человека — монотонный счётчик (R1, R10)', () => {
   it('замок R1: удалённый id не переиспользуется — ни addStation, ни addBranch', () => {
@@ -593,7 +593,7 @@ describe('g) id узла и человека — монотонный счётч
   });
 });
 
-/* ───────────── R5: хэши и ГСЧ ───────────── */
+/* ───────────── hashes and the RNG ───────────── */
 
 describe('R5 и общие случайные числа: служебные id не входят в хэш, ГСЧ узла — по id', () => {
   it('замок R5: с ключами и счётчиками и без — один planId/netHash; описание снимается только у хэша сценария', () => {

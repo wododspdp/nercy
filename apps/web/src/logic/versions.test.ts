@@ -1,6 +1,6 @@
 /**
- * Фаза 5: снимок модели, граф коммитов, смысловой диф — замки DoD
- * («снимок → восстановление → снимок = тот же canonicalJson»; диф = ручной сверке).
+ * A model snapshot, the commit graph, the semantic diff — acceptance locks
+ * ("snapshot → restore → snapshot = the same canonicalJson"; the diff = a manual reconciliation).
  */
 import { describe, it, expect } from 'vitest';
 import { SANDBOX_SINK, ensureEdgeKeys, addStation, type SandboxNet } from './sandbox.js';
@@ -71,7 +71,7 @@ describe('снимок модели v1', () => {
     const b = structuredClone(a);
     delete (b.net.stations[1] as unknown as { buffer?: number }).buffer;
     expect(snapshotHash(b)).not.toBe(snapshotHash(a));
-    // JSON несёт ∞ как null — без явной кодировки «∞» и «null» совпали бы
+    // JSON carries ∞ as null — without an explicit encoding "∞" and "null" would coincide
     const n = structuredClone(a);
     (n.net.stations[1] as unknown as { buffer: number | null }).buffer = null;
     expect(snapshotHash(n)).not.toBe(snapshotHash(a));
@@ -128,11 +128,11 @@ describe('смысловой диф', () => {
     expect(d.nodes.added).toEqual(['S3']);
     expect(d.nodes.removed).toEqual([]);
     expect(d.nodes.changed).toEqual([{ id: 'S1', field: 'serviceMean', from: 1, to: 1.5 }]);
-    // S2→SINK стало S2→S3 (новый ключ) + новое S3→SINK
+    // S2→SINK became S2→S3 (a new key) + a new S3→SINK
     expect(d.edges.removed).toEqual(['e2']);
     expect(d.edges.added.sort()).toEqual(['e3', 'e4']);
     expect(d.values).toEqual([{ id: 'vars|S1', field: 'step_time', from: inp(2), to: inp(3) }]);
-    // у нового S3 ввода нет — диф называет это, а не молчит
+    // the new S3 has no input — the diff names this instead of staying silent
     expect(d.figures).toEqual([
       { id: 'step_cost@S1', field: 'значение', from: 20, to: 30 },
       { id: 'step_cost@S3', field: 'значение', from: undefined, to: 'ошибка: missing-input' },

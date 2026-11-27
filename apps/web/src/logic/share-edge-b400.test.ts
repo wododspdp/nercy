@@ -1,7 +1,7 @@
 /**
- * Б-400: край вилки доли перехода (`S1.to.S2`) у варианта, который сам двинул долю. `applyEdge` переносит край
- * относительно (×v/b0) — у доли это может выйти за 1 (как было у присутствия до d22dd4c): `withParam` бросал, и доля
- * уходила в «не проверено». Теперь край доли упирается в 1.
+ * The range edge of a transition share (`S1.to.S2`) for a variant that itself moved the share. `applyEdge` carries the edge over
+ * relatively (×v/b0) — for a share this can exceed 1 (as it once did for presence): `withParam` threw, and the share
+ * went to "not checked". Now the edge of a share is capped at 1.
  */
 import { describe, it, expect } from 'vitest';
 import { SANDBOX_SINK, type SandboxNet } from './sandbox.js';
@@ -20,10 +20,10 @@ describe('Б-400: край вилки доли у варианта, подняв
   it('applyEdge упирается в 1, а не бросает; внутри [0;1] — прежний относительный сдвиг', () => {
     const base = setMark(net(), 'S1.to.S2', { tag: 'assumed', lo: 0.3, hi: 0.7 });
     const up = withParam(base, 'S1.to.S2', 0.9);
-    // относительно: 0,9 × 0,7 / 0,5 = 1,26 → 1
+    // relatively: 0.9 × 0.7 / 0.5 = 1.26 → 1
     expect(paramValue(applyEdge(up, base, 'S1.to.S2', 0.7), 'S1.to.S2')).toBe(1);
     expect(paramValue(applyEdge(up, base, 'S1.to.S2', 0.3), 'S1.to.S2')).toBeCloseTo(0.9 * 0.3 / 0.5, 12);
-    // доля ровно на 1 — остальные выходы получают 0, но остаются в сети
+    // the share is exactly 1 — the other outputs get 0 but stay in the network
     const top = applyEdge(up, base, 'S1.to.S2', 0.7);
     expect(top.stations[0]!.out.map((x) => x.prob)).toEqual([1, 0]);
   });

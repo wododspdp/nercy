@@ -1,16 +1,16 @@
 /**
- * П2 шаг 2.8 — ПРИЁМКА ПАКЕТА: клиника, в которой включены ВСЕ механики П2 сразу.
+ * PACKAGE ACCEPTANCE: a clinic with ALL the mechanics of the package switched on at once.
  *
- * Каждая механика П2 проверена своим замком по известному ответу (2.2 — смесь темпа, 2.3 — праздник и
- * обед бит-в-бит, 2.4 — формула вытеснения, 2.5 — набор из одного ресурса, 2.6 — ρ/A). Здесь проверяется
- * другое: что они УЖИВАЮТСЯ в одной сети, и прогон держит законы, которые не зависят от механики:
- *   • usedMax ≤ capacity у каждого совместного ресурса;
- *   • баланс заявок: arrivals = departures + в системе на конце (+ dropped/dlq/abandoned) — счётчик
- *     прогона против суммы ряда по узлам (два независимых маршрута учёта);
- *   • детерминизм по сиду: тот же сид — тот же результат до бита, другой сид — другой;
- *   • каждая механика реально СРАБОТАЛА (иначе «прогон не падает» — пустое обещание).
+ * Each mechanic has its own test against a known answer (pace mix; holiday and lunch break bit-for-bit;
+ * the preemption formula; a set of one asset; ρ/A for failures). This file checks something else: that they
+ * COEXIST in one network, and that the run obeys laws that do not depend on the mechanics:
+ *   • usedMax ≤ capacity for every shared asset;
+ *   • item balance: arrivals = departures + in system at the end (+ dropped/dlq/abandoned) — the run
+ *     counter against the sum of the per-node series (two independent bookkeeping routes);
+ *   • determinism by seed: the same seed — the same result to the bit, another seed — another result;
+ *   • every mechanic actually FIRED (otherwise "the run does not crash" is an empty promise).
  *
- * Сочетания, которые движок не поддерживает, обязаны падать ГРОМКО на старте — второй блок.
+ * Combinations the engine does not support must fail LOUDLY at start — the second block.
  */
 import { describe, it, expect } from 'vitest';
 import { isDeepStrictEqual } from 'node:util';
@@ -19,7 +19,7 @@ import { simulate, type NetworkCfg, type RunCfg } from './index.js';
 const EXP = (mean: number) => ({ kind: 'exponential' as const, mean });
 const LOGN = (mean: number, cv: number) => ({ kind: 'lognormal' as const, mean, cv });
 
-/** рабочий день 8–18, обед 13–14, сутки — 24 часа */
+/** working day 8–18, lunch 13–14, a day is 24 hours */
 const DAY_SHIFT = (servers: number) => ({
   period: 24,
   steps: [{ until: 8, servers: 0 }, { until: 18, servers }],
@@ -27,10 +27,10 @@ const DAY_SHIFT = (servers: number) => ({
 });
 
 /**
- * Клиника: регистратура (люди из пула) → сортировка (срочные вытесняют плановых, переналадка за возврат)
- * → приём врача (кабинет + аппарат УЗИ, темп к вечеру медленнее, обед, очередь дорабатывают после смены)
- * → процедура в ТОМ ЖЕ кабинете (кабинет на два шага). Аппарат ломается и уходит на плановое ТО.
- * Праздник — четвёртые сутки (день 3 от старта).
+ * Clinic: reception (people from the pool) → triage (urgent items preempt planned ones, with a setup penalty on
+ * return) → doctor's appointment (room + ultrasound scanner, slower pace towards the evening, lunch, the queue is
+ * finished after the shift) → procedure in THE SAME room (one room for two steps). The scanner fails and goes into
+ * planned maintenance. The holiday is the fourth day (day 3 from the start).
  */
 function clinic(): NetworkCfg {
   return {
@@ -74,7 +74,7 @@ describe('П2.8 приёмка: клиника со всеми механика�
   const st = (id: string) => r.stations.find((s) => s.id === id)!;
 
   it('прогон идёт: заявки приходят и уходят', () => {
-    // замер 22.11 (сид 7): 267 пришло, 260 ушло, 7 в системе на конце; 4 вытеснения; аппарат — 13 поломок, A ≈ 0.93
+    // measured (seed 7): 267 arrived, 260 departed, 7 in system at the end; 4 preemptions; scanner — 13 failures, A ≈ 0.93
     expect(r.arrivals).toBeGreaterThan(150);
     expect(r.departures).toBeGreaterThan(r.arrivals * 0.8);
   });
@@ -88,7 +88,7 @@ describe('П2.8 приёмка: клиника со всеми механика�
   });
 
   it('инвариант: баланс заявок — счётчик прогона = ушло + в системе на конце (по ряду узлов)', () => {
-    // warmup 0: всё, что принято узлом и не ушло с него, — на узле на конце прогона
+    // warmup 0: everything accepted by a node and not yet gone from it is at the node at the end of the run
     let inSystem = 0;
     for (const p of r.series!) inSystem += p.arrivals - p.departures;
     expect(inSystem).toBeGreaterThanOrEqual(0);
@@ -101,18 +101,18 @@ describe('П2.8 приёмка: клиника со всеми механика�
   });
 
   it('каждая механика сработала, а не «прогон не упал»', () => {
-    // 2.3: праздник — в сутки 3 приходов нет (ряд по суткам: бакет 3 = [72, 96))
+    // calendar: holiday — no arrivals on day 3 (daily series: bucket 3 = [72, 96))
     const reg = r.series!.filter((p) => p.node === 'REG');
     expect(reg.find((p) => p.t === 72)!.arrivals).toBe(0);
     expect(reg.find((p) => p.t === 48)!.arrivals).toBeGreaterThan(0);
-    // 2.4: вытеснение срочными было
+    // preemption by urgent items happened
     expect(st('TRIAGE').preemptions ?? 0).toBeGreaterThan(0);
-    // 2.6: аппарат ломался, доступность меньше единицы, ТО заняло свою долю
+    // failures: the scanner failed, availability is below one, maintenance took its share
     const scanner = r.assets!.find((a) => a.id === 'scanner')!;
     expect(scanner.failures ?? 0).toBeGreaterThan(0);
     expect(scanner.availability!).toBeLessThan(1);
     expect(scanner.maintenanceShare!).toBeGreaterThan(0);
-    // 2.5: кабинет делят два шага — пока УЗИ ждут, ждут и аппарат
+    // shared assets: the room is shared by two steps — while they wait for the ultrasound, they wait for the scanner too
     expect(r.assets!.find((a) => a.id === 'cabinet')!.utilization).toBeGreaterThan(0);
   });
 
@@ -158,7 +158,7 @@ describe('П2.8 приёмка: несовместимые сочетания д
 
   it('«доработать очередь» без смен и без календаря — смена не кончается; с календарём — законно', () => {
     const n = patch((x) => { const p = node(x, 'PROC'); p['finishQueue'] = true; delete p['staffing']; });
-    // календарь сам ставит шагу закрытые часы (праздник = конец смены), поэтому сочетание разрешено
+    // the calendar itself gives the step closed hours (holiday = end of shift), so the combination is allowed
     expect(() => simulate(n, RUN0)).not.toThrow();
     delete n.calendar;
     expect(() => simulate(n, RUN0)).toThrow(/без смен/);

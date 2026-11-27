@@ -46,11 +46,11 @@ describe('M/M/c (Erlang C)', () => {
     const r1 = mm1(0.6, 1);
     const rc = mmc(0.6, 1, 1);
     expect(checkExact(rc.Wq, r1.Wq).ok).toBe(true);
-    expect(checkExact(erlangC(0.6, 1), 0.6).ok).toBe(true); // P(wait)=ρ при c=1
+    expect(checkExact(erlangC(0.6, 1), 0.6).ok).toBe(true); // P(wait)=ρ at c=1
   });
 
   it('erlangC(a=1.2, c=2) = 0.45 (числовой пин ряда, c≥2)', () => {
-    // ручной расчёт: sum=2.2, top=1.8 → 1.8/4.0 = 0.45
+    // by hand: sum=2.2, top=1.8 → 1.8/4.0 = 0.45
     expect(checkExact(erlangC(1.2, 2), 0.45).ok).toBe(true);
     expect(checkExact(mmc(1.2, 1, 2).pWait, 0.45).ok).toBe(true);
     expect(checkExact(mmc(1.2, 1, 2).Wq, 0.5625).ok).toBe(true);
@@ -58,9 +58,9 @@ describe('M/M/c (Erlang C)', () => {
 
   it('🔴 большая нагрузка: ряд не переполняется (было NaN при c≈1000)', () => {
     /**
-     * Прямое `a^n/n!` при a=1000 уходит в Infinity, и `Infinity/Infinity` давало
-     * NaN — `mmc(1000, 1, 1001).Lq` молча возвращал NaN вместо числа. Нашлось при
-     * построении экономического эталона Ф24 (перебор числа серверов до тысяч).
+     * A direct `a^n/n!` at a=1000 overflows to Infinity, and `Infinity/Infinity`
+     * gave NaN — `mmc(1000, 1, 1001).Lq` silently returned NaN instead of a number.
+     * Found when sweeping the number of servers into the thousands.
      */
     for (const [lambda, c] of [[1000, 1001], [1000, 1100], [5000, 5100]] as const) {
       const m = mmc(lambda, 1, c);
@@ -69,11 +69,11 @@ describe('M/M/c (Erlang C)', () => {
       expect(m.pWait).toBeGreaterThan(0);
       expect(m.pWait).toBeLessThanOrEqual(1);
     }
-    // и монотонность сохраняется: больше серверов → меньше очередь
+    // and monotonicity holds: more servers → shorter queue
     expect(mmc(1000, 1, 1100).Lq).toBeLessThan(mmc(1000, 1, 1010).Lq);
 
-    // перекрёстная проверка НЕЗАВИСИМЫМ маршрутом (Erlang B по рекурсии):
-    // C = B / (1 − ρ(1 − B)) — erlangC этой формулой не пользуется
+    // cross-check via an INDEPENDENT route (Erlang B by recursion):
+    // C = B / (1 − ρ(1 − B)) — erlangC does not use this formula
     const a = 1000;
     const c = 1050;
     const B = erlangB(a, c);
@@ -83,18 +83,18 @@ describe('M/M/c (Erlang C)', () => {
 
   it('🔴 M/M/c/K: вероятности образуют распределение (Σp_n = 1) при большой нагрузке', () => {
     /**
-     * Ревью нашло: после нормировки весов `p0` считался как `1/sum`, хотя `t[0]`
-     * уже не равен единице — возвращалось истинное p0, умноженное на maxT
-     * (при a=8, c=4, K=30 — в 1.15e10 раз). Остальные метрики не врали, потому
-     * что множитель сокращался, и единственный якорь (`mmck(0.5,1,1,3)`, a<1)
-     * был слеп: там maxT = t[0] = 1.
+     * After the weights were normalised, `p0` was computed as `1/sum` although
+     * `t[0]` was no longer one — the true p0 multiplied by maxT was returned
+     * (at a=8, c=4, K=30 — off by a factor of 1.15e10). The other metrics were
+     * right because the factor cancelled, and the only anchor (`mmck(0.5,1,1,3)`,
+     * a<1) was blind: there maxT = t[0] = 1.
      *
-     * Проверяем не поле, а ИНВАРИАНТ: восстановленное по докстрингу распределение
-     * обязано суммироваться в единицу.
+     * We check not the field but the INVARIANT: the distribution reconstructed
+     * from the docstring must sum to one.
      */
     for (const [lambda, c, K] of [[2.4, 3, 10], [3, 2, 2], [5, 2, 15], [8, 4, 30], [0.5, 1, 3]] as const) {
       const r = mmck(lambda, 1, c, K);
-      // p_n = p0 · a^n/n! (n ≤ c) и p0 · a^n/(c!·c^(n−c)) (n > c)
+      // p_n = p0 · a^n/n! (n ≤ c) and p0 · a^n/(c!·c^(n−c)) (n > c)
       let sum = r.p0;
       let t = 1;
       for (let n = 1; n <= K; n++) {
@@ -109,8 +109,8 @@ describe('M/M/c (Erlang C)', () => {
   });
 
   it('pooling: объединённая очередь M/M/2 режет Wq против двух раздельных M/M/1', () => {
-    // Раздельно: два независимых потока λ=0.6 на своих серверах μ=1 (две очереди).
-    // Пул: один общий поток λ=1.2 на 2 сервера μ=1 (одна очередь, M/M/2).
+    // Separate: two independent flows λ=0.6, each on its own server μ=1 (two queues).
+    // Pool: one merged flow λ=1.2 on 2 servers μ=1 (one queue, M/M/2).
     const separate = mm1(0.6, 1).Wq; // 1.5
     const pooled = mmc(1.2, 1, 2).Wq; // 0.5625
     expect(pooled).toBeLessThan(separate);
@@ -129,7 +129,7 @@ describe('Newsvendor / EOQ', () => {
     expect(checkExact(normInv(0.99), 2.326347874, 1e-4).ok).toBe(true);
     expect(checkExact(normInv(0.995), 2.575829304, 1e-4).ok).toBe(true);
     expect(checkExact(normInv(0.025), -1.959963985, 1e-4).ok).toBe(true);
-    // симметрия
+    // symmetry
     expect(checkExact(normInv(0.1), -normInv(0.9), 1e-6).ok).toBe(true);
   });
   it('EOQ: D=1000,K=10,h=2 → sqrt(10000)=100', () => {
@@ -138,10 +138,11 @@ describe('Newsvendor / EOQ', () => {
 });
 
 /**
- * Ф35 (кросс-валидация с SimPy): `rho` в M/M/c/K — ПРЕДЛОЖЕННАЯ нагрузка и может
- * быть ≥ 1; симулятор же считает РЕАЛИЗОВАННУЮ загрузку. На сценарии сверки они
- * дали 1.2 против 0.883, и прямое сравнение читалось бы как «ошибка движка 36%».
- * Тест держит различие явным, чтобы поле `rhoActual` нельзя было тихо потерять.
+ * Cross-validation with SimPy: `rho` in M/M/c/K is the OFFERED load and may be
+ * ≥ 1, while the simulator reports the CARRIED utilisation. In the comparison
+ * scenario they were 1.2 vs 0.883, and a direct comparison would read as "a 36%
+ * engine error". The test keeps the distinction explicit so that the
+ * `rhoActual` field cannot be lost quietly.
  */
 describe('M/M/c/K: предложенная нагрузка против реализованной', () => {
   it('при перегрузке rho ≥ 1, а rhoActual строго меньше 1', () => {
@@ -154,14 +155,14 @@ describe('M/M/c/K: предложенная нагрузка против реа
   it('реализованная загрузка считается по ПРИНЯТОМУ потоку', () => {
     const lambda = 2.4; const mu = 1; const c = 2; const K = 5;
     const r = mmck(lambda, mu, c, K);
-    // независимый маршрут: λ·(1−pBlock)/(c·μ)
+    // independent route: λ·(1−pBlock)/(c·μ)
     expect(r.rhoActual).toBeCloseTo((lambda * (1 - r.pBlock)) / (c * mu), 12);
-    // и это НЕ то же самое, что предложенная нагрузка
+    // and it is NOT the same as the offered load
     expect(Math.abs(r.rho - r.rhoActual)).toBeGreaterThan(0.3);
   });
 
   it('без потерь обе величины совпадают — различие берётся именно из потерь', () => {
-    const r = mmck(0.5, 1, 1, 200); // ёмкость велика, pBlock ≈ 0
+    const r = mmck(0.5, 1, 1, 200); // large capacity, pBlock ≈ 0
     expect(r.pBlock).toBeLessThan(1e-9);
     expect(r.rhoActual).toBeCloseTo(r.rho, 9);
   });
@@ -174,9 +175,9 @@ describe('Ф53: M/G/∞ — узел без очереди', () => {
   });
 
   it('🔴 дисперсия РАВНА среднему — распределение пуассоновское (Такач)', () => {
-    /* Это и есть второй независимый маршрут проверки движка. Мутация «потерять
-       дисперсию» пережила замки ядра: там сверялся ЗАМЕР симулятора, а сам
-       эталон не был закрыт ничем. */
+    /* This is the second independent route for checking the engine. A "drop the
+       variance" mutation survived the core locks: those compared the simulator's
+       MEASUREMENT, while the reference itself was not pinned by anything. */
     for (const [lam, s] of [[0.8, 5], [2, 12], [0.1, 100]] as Array<[number, number]>) {
       const r = mgInfinity(lam, s);
       expect(r.variance).toBe(r.L);

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Прогон кейса через CLI. Запуск из корня репозитория: bash docs/cases/b2b-sales/run-all.sh
-# Сеть: разогрев 8 недель, горизонт 34 недели (окно 26 недель), 5 повторов, сид 1. funnel — его собственное окно (в meta).
+# Runs the case through the CLI. Run from the repository root: bash docs/cases/b2b-sales/run-all.sh
+# Network: warm-up 8 weeks, horizon 34 weeks (a 26-week window), 5 replications, seed 1. funnel uses its own window (in meta).
 set -u
 D=docs/cases/b2b-sales
 O=$D/out

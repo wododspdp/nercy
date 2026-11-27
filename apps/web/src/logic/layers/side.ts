@@ -1,14 +1,13 @@
 /**
- * И5 — БОКОВЫЕ УЗЛЫ (владелец 06.11: «мастер-слой просто отражает физический процесс
- * по порядку, но могут быть сайд-узлы, которые проявляются только на своей линзе —
- * важны, например, в финансах, но не так важны для физического мира»).
+ * SIDE NODES: the master layer simply mirrors the physical process in order, but there may be side nodes that
+ * appear only in their own lens — important, say, in finance but not so important for the physical world.
  *
- * Боковой узел — НЕ станция: в сеть (`SandboxNet`) не входит, движок его не видит,
- * прогон старой и новой сети бит-в-бит. Живёт в значениях слоёв (пространство
- * `lenses`, цель `side:<n>`) — сохраняется, экспортируется и откатывается вместе
- * со слоями. Виден только в линзе своего слоя; связан с физическими шагами.
+ * A side node is NOT a station: it is not part of the network (`SandboxNet`), the engine does not see it, and
+ * runs of the old and the new network are bit-for-bit identical. It lives in the layer values (namespace
+ * `lenses`, target `side:<n>`) — it is saved, exported and rolled back together with
+ * the layers. It is visible only in the lens of its layer and is linked to physical steps.
  *
- * «Поток» — МАСТЕР-слой (физика): боковых узлов в нём нет.
+ * "Flow" is the MASTER layer (the physics): it has no side nodes.
  */
 import { layerKey, SIDE_PREFIX, isSideId, type LayerFields, type LayerId, type LayerValues } from './types.js';
 import { LAYERS } from './registry.js';
@@ -22,11 +21,11 @@ export interface SideNode {
   id: string;
   layer: LayerId;
   label: string;
-  /** физические шаги (id станций), с которыми связан */
+  /** physical steps (station ids) it is linked to */
   links: string[];
   /**
-   * И6 (владелец 06.11): «если боковой узел начинает влиять на параметры других слоёв —
-   * в них он тоже становится видимым». Слои, на которые влияет (кроме своего и «Потока»).
+   * If a side node starts to affect parameters of other layers, it becomes visible in them too.
+   * The layers it affects (other than its own and "Flow").
    */
   affects: LayerId[];
   x: number;
@@ -35,12 +34,12 @@ export interface SideNode {
 
 export { SIDE_PREFIX, isSideId };
 
-/** Слои, в которых бывают боковые узлы: активные, кроме мастер-слоя. */
+/** Layers that may have side nodes: the active ones except the master layer. */
 export function sideLayers(): LayerId[] {
   return LAYERS.filter((l) => l.status === 'active' && l.id !== MASTER_LAYER).map((l) => l.id);
 }
 
-/** Боковые узлы системы. Битая запись (нет слоя/имени, слой «Поток» или не тот) не показывается. */
+/** Side nodes of a system. A broken record (no layer/name, the "Flow" layer or a wrong one) is not shown. */
 export function sideNodes(values: LayerValues, systemId: string): SideNode[] {
   const prefix = `${layerKey(systemId, 'lenses', SIDE_PREFIX)}`;
   const allowed = new Set(sideLayers());
@@ -69,7 +68,7 @@ function parseLinks(v: unknown): string[] {
 
 const sideNo = (id: string): number => Number(id.slice(SIDE_PREFIX.length)) || 0;
 
-/** Следующий id: больше всех существующих (удалённый номер не переиспользуется, пока выше есть живые). */
+/** Next id: greater than all existing ones (a deleted number is not reused while live higher ones exist). */
 export function nextSideId(values: LayerValues, systemId: string): string {
   const prefix = layerKey(systemId, 'lenses', SIDE_PREFIX);
   let max = 0;
@@ -77,15 +76,15 @@ export function nextSideId(values: LayerValues, systemId: string): string {
   return `${SIDE_PREFIX}${max + 1}`;
 }
 
-/** Записать узел целиком (поля, которых нет в `n`, не остаются). */
+/** Writes the node as a whole (fields absent from `n` do not survive). */
 export function putSide(values: LayerValues, systemId: string, n: SideNode): LayerValues {
   if (!sideLayers().includes(n.layer)) throw new Error(`боковой узел в слое «${n.layer}» нельзя: «Поток» — мастер-слой физики`);
-  // ревью И5: связи — JSON-массивом (id станции может содержать запятую — «A,B» разваливался на две связи)
+  // links are stored as a JSON array (a station id may contain a comma — "A,B" used to fall apart into two links)
   const bad = n.affects.filter((l) => !sideLayers().includes(l) || l === n.layer);
   if (bad.length > 0) throw new Error(`«влияет на»: ${bad.join(', ')} — нельзя (свой слой или «Поток»-физика)`);
   const fields: LayerFields = { layer: n.layer, label: n.label, links: JSON.stringify(n.links), x: n.x, y: n.y,
     ...(n.affects.length > 0 ? { affects: JSON.stringify(n.affects) } : {}) };
-  // ревью И5 (MED): название — свободный текст, уходит в экспорт и git; секрет — отказ при записи
+  // the name is free text that goes to exports and git; a secret is refused on write
   for (const [f, v] of Object.entries(fields)) {
     const hit = layerFieldSecret(f, v);
     if (hit !== null) throw new Error(`похоже на секрет в «${f}»${hit.path ? ` (${hit.path})` : ''}: ${hit.what} — не сохраняю`);
@@ -100,18 +99,18 @@ export function removeSide(values: LayerValues, systemId: string, id: string): L
 }
 
 /**
- * Виден ли боковой узел. Линзы слоёв: свой слой или слой, на который влияет.
- * Без линз («Сводка», «Правила», «Факт»): только если связан хотя бы с одним живым шагом —
- * «поверхностный взгляд» показывает то, что взаимодействует с процессом.
+ * Whether a side node is visible. Layer lenses: its own layer or a layer it affects.
+ * Without lenses ("Summary", "Rules", "Fact"): only if it is linked to at least one live step —
+ * the "quick look" shows what interacts with the process.
  */
 export function sideVisible(n: SideNode, lenses: readonly LayerId[], stationIds: ReadonlySet<string>): boolean {
   if (lenses.length === 0) return n.links.some((t) => stationIds.has(t));
   return lenses.includes(n.layer) || n.affects.some((l) => lenses.includes(l));
 }
 
-/** Сдвиг (драг) — только координаты. */
+/** Move (drag) — coordinates only. */
 export function moveSide(values: LayerValues, systemId: string, id: string, x: number, y: number): LayerValues {
-  // ревью И5: сдвиг удалённого узла не должен рождать мусорную запись {x, y}
+  // moving a deleted node must not create a junk {x, y} record
   if (values[layerKey(systemId, 'lenses', id)] === undefined) return values;
   return setField(setField(values, systemId, 'lenses', id, 'x', x), systemId, 'lenses', id, 'y', y);
 }

@@ -43,7 +43,7 @@ function input(over: Partial<LayerInput> & { n?: number } = {}): LayerInput {
   };
 }
 
-/* ── проекция ─────────────────────────────────────────────────────────── */
+/* ── projection ─────────────────────────────────────────────────────────── */
 
 describe('values: проекция на тот же id', () => {
   it('значение на S2 проецируется ровно на S2; другая система не видит', () => {
@@ -101,7 +101,7 @@ describe('values: проекция на тот же id', () => {
   });
 });
 
-/* ── Поток ────────────────────────────────────────────────────────────── */
+/* ── Flow ────────────────────────────────────────────────────────────── */
 
 describe('Поток: зона', () => {
   it('ρ=0.85 → red, 0.84 → warn, 0.69 → ok (дефолтный конфиг)', () => {
@@ -146,7 +146,7 @@ describe('Поток: зона', () => {
   });
 });
 
-/* ── Финансы ──────────────────────────────────────────────────────────── */
+/* ── Finance ──────────────────────────────────────────────────────────── */
 
 describe('Финансы', () => {
   const ramp = (n: number): StationMetrics[] => Array.from({ length: n }, (_, i) => st(`S${i + 1}`, 0.5, i + 1));
@@ -167,8 +167,8 @@ describe('Финансы', () => {
     const stations = [st('S1', 0.5, 5), st('S2', 0.5, 1), st('S3', 0.5, 2), st('S4', 0.5, 3), st('S5', 0.5, 4, 10)];
     stations[4]!.lq = 0;
     const inp = input({ n: 5, stations });
-    expect(financeZone(inp, 'S1')).toBe('red'); // топ по задержке
-    expect(financeZone(inp, 'S5')).toBe('red'); // топ по сбоям
+    expect(financeZone(inp, 'S1')).toBe('red'); // top by delay
+    expect(financeZone(inp, 'S5')).toBe('red'); // top by failures
   });
 
   it('наследование от EconomicsSpec и переопределение на узле', () => {
@@ -178,7 +178,7 @@ describe('Финансы', () => {
     const inp = input({ values, stations: [st('S1', 0.5, 2, 4), st('S2', 0.5, 2, 4), st('S3', 0.5)] });
     const f1 = financeFieldsFor(inp, 'S1');
     expect(f1.delayCostRate).toBe(DEFAULT_ECONOMICS.costOfDelayPerUnitTime);
-    // Б-2: цена потерянной — как у потерь экрана денег: выручка + цена потери (учебные: 10 + 45 = 55)
+    // the price of a lost job — as for the losses of the money screen: revenue + loss price (training: 10 + 45 = 55)
     expect(f1.failureCost).toBe(DEFAULT_ECONOMICS.revenuePerUnit + DEFAULT_ECONOMICS.lostPenalty);
     expect(f1.unitCost).toBe(DEFAULT_ECONOMICS.costPerVisit);
     expect(f1.inherited).toEqual({ unitCost: true, delayCostRate: true, failureCost: true });
@@ -191,9 +191,9 @@ describe('Финансы', () => {
     expect(nodeDelayCost(inp, 'S1')).toBe(DEFAULT_ECONOMICS.costOfDelayPerUnitTime * 2);
     expect(nodeDelayCost(inp, 'S2')).toBe(20);
     expect(nodeFailureCost(inp, 'S1')).toBe(((DEFAULT_ECONOMICS.revenuePerUnit + DEFAULT_ECONOMICS.lostPenalty) * 4) / 100);
-    // окно неизвестно → цена потерь за прогон, без деления
+    // the window is unknown → the loss price per run, without division
     expect(nodeFailureCost({ ...inp, window: null }, 'S1')).toBe((DEFAULT_ECONOMICS.revenuePerUnit + DEFAULT_ECONOMICS.lostPenalty) * 4);
-    // другая спека — другое наследованное значение
+    // another spec — another inherited value
     const eco = { ...DEFAULT_ECONOMICS, costOfDelayPerUnitTime: 1 };
     expect(nodeDelayCost({ ...inp, economics: eco }, 'S1')).toBe(2);
     expect(nodeDelayCost({ ...inp, economics: eco }, 'S2')).toBe(20);
@@ -213,11 +213,11 @@ describe('Финансы', () => {
   });
 });
 
-/* ── реестр и ключевые узлы ───────────────────────────────────────────── */
+/* ── the registry and key nodes ───────────────────────────────────────────── */
 
 describe('реестр', () => {
   it('порядок, статусы, soon-слои немые', () => {
-    // Ф10: «Системы» — активный слой сразу за «Финансами»
+    // "Systems" is an active layer right after "Finance"
     expect(LAYERS.map((l) => l.id)).toEqual(['flow', 'finance', 'systems', 'people', 'opsec', 'monitoring', 'cyber', 'legal']);
     expect(LAYERS.filter((l) => l.status === 'active').map((l) => l.id)).toEqual(['flow', 'finance', 'systems', 'people', 'cyber']);
     expect(layerById('cyber')!.targets).toEqual(['node', 'edge']);
@@ -237,8 +237,8 @@ describe('ключевые узлы', () => {
     expect(effectiveKeyThreshold({ ...DEFAULT_LAYERS_CONFIG, keyNodeMinRed: 0 }, 2)).toBe(1);
   });
 
-  // S5: красный в Потоке (ρ) и в Финансах (самый дорогой) → ключевой.
-  // S1: красный только в Потоке (узкое место с малой очередью) → не ключевой.
+  // S5: red in Flow (ρ) and in Finance (the costliest) → key.
+  // S1: red only in Flow (a bottleneck with a small queue) → not key.
   const both = (): LayerInput =>
     input({
       n: 5,
@@ -267,24 +267,24 @@ describe('ключевые узлы', () => {
   it('решение 29.09: «Системы» без данных — серый и вне порога; с данными — считается', () => {
     const inp = both();
     const all: LayerId[] = ['flow', 'finance', 'systems'];
-    // без систем: слой нейтрален — порог 2, S5 (красный в Потоке и Финансах) ключевой
+    // without systems: the layer is neutral — threshold 2, S5 (red in Flow and Finance) is key
     expect(layerById('systems')!.zone(inp, 'S5')).toBe('none');
     expect(countedLayers(inp, all)).toEqual(['flow', 'finance']);
     expect(keyNodes(inp, all, ids)).toEqual(['S5']);
     expect(canvasLayerData(inp, { flow: true, finance: true, systems: true } as Record<LayerId, boolean>, true).threshold).toBe(2);
     expect(canvasLayerData(inp, { flow: true, finance: true, systems: true } as Record<LayerId, boolean>, true).rings.S5!.find((r) => r.layer === 'systems')!.zone).toBe('none');
-    // системы описаны (ручной перенос между критичными на S5): слой в счёте — порог 3, S5 красный трижды
+    // systems are described (a manual transfer between critical ones on S5): the layer counts — threshold 3, S5 is red three times
     let v: LayerValues = {};
     v = putSystemsItem(v, 'sys', 'system', { id: 'crm', name: 'CRM', owner: 'x', criticality: 'high' });
     v = putSystemsItem(v, 'sys', 'system', { id: 'acc', name: 'Учёт', owner: 'y', criticality: 'high' });
     const withS5 = { ...inp, values: putSystemsItem(v, 'sys', 'iface', { id: 'i1', from: 'crm', to: 'acc', method: 'manual', node: 'S5' }) };
     expect(countedLayers(withS5, all)).toEqual(all);
     expect(keyNodes(withS5, all, ids)).toEqual(['S5']);
-    // системы описаны, но на S5 находок нет: порог 3, двух красных мало
+    // systems are described but S5 has no findings: threshold 3, two reds are not enough
     const elsewhere = { ...inp, values: putSystemsItem(v, 'sys', 'iface', { id: 'i1', from: 'crm', to: 'acc', method: 'manual', node: 'S2' }) };
     expect(layerById('systems')!.zone(elsewhere, 'S5')).toBe('ok');
     expect(keyNodes(elsewhere, all, ids)).toEqual([]);
-    // битые данные систем — тоже «нет данных», не поднимают порог
+    // broken systems data is also "no data", it does not raise the threshold
     const broken = { ...inp, values: putSystemsItem({}, 'sys', 'iface', { id: 'x', from: 'A', to: 'B', method: 'chat', node: 'S5' }) };
     expect(keyNodes(broken, all, ids)).toEqual(['S5']);
   });

@@ -1,24 +1,24 @@
 /**
- * КАЛИБРОВКА БАНКА СВЕРЯЕТСЯ НА ТОМ ОКНЕ, НА КОТОРОМ ИДЁТ ВЕРДИКТ.
+ * THE TASK BANK CALIBRATION IS CHECKED ON THE WINDOW THE VERDICT USES.
  *
- * Замер, ради которого замок написан (второй круг ревью 15.09). Калибровочный
- * замок банка живёт в `packages/solver/src/curated.test.ts` и меряет запас
- * эталонного ответа на `DEFAULT_SOLVE_OPTS` — БЫСТРОМ окне перебора
- * (R=20, прогрев 1 000, горизонт 8 000). Вердикт же игроку выносится на профиле
- * `HIDDEN`. Пока окна совпадали, расхождения не было; как только окно вердикта
- * удлинили, калибровка и вердикт РАЗЪЕХАЛИСЬ, и это прошло мимо всех тестов:
- * у `t1-buffer-ward` солверный замок печатал 0.95 («запас есть»), а реальная
- * сдача давала 0.88 («не сдано») — дешёвый верный ответ перестал сдаваться.
+ * The measurement this lock was written for. The bank's calibration
+ * lock lives in `packages/solver/src/curated.test.ts` and measures the margin
+ * of the reference answer on `DEFAULT_SOLVE_OPTS` — the FAST search window
+ * (R=20, warm-up 1 000, horizon 8 000). The player's verdict, however, is issued on the
+ * `HIDDEN` profile. While the windows coincided there was no discrepancy; once the verdict window
+ * was lengthened, calibration and verdict DIVERGED, and no test noticed:
+ * for `t1-buffer-ward` the solver lock printed 0.95 ("there is margin") while a real
+ * submission gave 0.88 ("not passed") — the cheap correct answer stopped passing.
  *
- * Замок закрывает саму возможность такого расхождения: он берёт объект `HIDDEN`
- * (а не переписанные числа) и проверяет, что эталонный ответ КАЖДОЙ задачи
- * держит свой порог с запасом ИМЕННО там, где считается вердикт. Сменят профиль
- * — замок пересчитается вместе с ним и покраснеет на задаче, чью калибровку
- * профиль сломал.
+ * This lock removes the very possibility of such a divergence: it takes the `HIDDEN` object
+ * (not copied numbers) and checks that the reference answer of EVERY task
+ * holds its threshold with margin EXACTLY where the verdict is computed. If the profile changes,
+ * the lock is recomputed with it and goes red on the task whose calibration
+ * the profile broke.
  *
- * ⚠ Чего замок НЕ делает: он не перебирает конфигурации заново (это работа
- * солвера на быстром окне) и не доказывает, что эталон ОПТИМАЛЕН на длинном
- * окне — только что он на нём СДАЁТСЯ с запасом.
+ * What the lock does NOT do: it does not enumerate configurations again (that is the
+ * solver's job on the fast window) and does not prove the reference is OPTIMAL on the long
+ * window — only that it PASSES there with margin.
  */
 import { describe, it, expect } from 'vitest';
 import { CURATED, type Config, type Task } from '@ops/tasks';
@@ -42,13 +42,13 @@ describe('банк калиброван на профиле вердикта', (
 });
 
 /*
- * 🔴 ОБРАТНАЯ СТОРОНА КАЛИБРОВКИ (проверка 17.09). Замок выше стерёг только, что
- * эталон СДАЁТСЯ. Что дешёвый неверный ответ НЕ сдаётся — не стерёг никто:
- * у `t2-buffer-sizing` буфер 1 (вдвое дешевле эталона) сдавался на боевом сиде
- * ровно по кромке 0.90, хотя на 10 других сидах держал порог лишь на двух.
- * Кандидаты — ВСЕ конфигурации дешевле эталона (полный перебор по диапазонам
- * задачи), перепрогнанные там, где выносится вердикт. Первая версия брала только
- * шортлист солвера (`verified`), и ревью нашло 7 дешёвых конфигураций вне него.
+ * THE OTHER SIDE OF CALIBRATION. The lock above only guarded that the
+ * reference PASSES. Nobody guarded that a cheap wrong answer does NOT pass:
+ * for `t2-buffer-sizing` buffer 1 (half the cost of the reference) passed on the production seed
+ * right on the 0.90 edge, although on 10 other seeds it held the threshold only on two.
+ * The candidates are ALL configurations cheaper than the reference (full enumeration over the task's
+ * ranges), re-run where the verdict is issued. Taking only
+ * the solver shortlist (`verified`) is not enough: 7 cheap configurations lie outside it.
  */
 function allConfigs(task: Task): Config[] {
   let acc: Config[] = [{ servers: {}, buffer: {} }];
@@ -76,7 +76,7 @@ describe('банк: дешевле эталона на профиле верди
       const solved = solveTask(task);
       const best = solved.best!;
       const cheaper = allConfigs(task).filter((c) => configCost(task, c) < best.cost);
-      // шортлист солвера обязан быть подмножеством перебора — иначе перебор неполон
+      // the solver shortlist must be a subset of the enumeration — otherwise the enumeration is incomplete
       for (const v of solved.verified.filter((x) => x.cost < best.cost)) {
         expect(cheaper.some((c) => JSON.stringify(c) === JSON.stringify(v.config)), `${task.id}: перебор не видит ${JSON.stringify(v.config)}`).toBe(true);
       }

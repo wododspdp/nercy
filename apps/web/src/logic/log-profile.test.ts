@@ -1,10 +1,10 @@
 /**
- * У10 — журнал событий → ритм недели, присутствие людей, доли переходов. Судья — СИНТЕТИЧЕСКИЙ
- * журнал с известными параметрами, прошедший через настоящий разбор CSV (как у владельца):
- *  - приход: будни 9–18 — 6/ч, остальное — 1/ч; классы P 60% / R 40%;
- *  - маршрут: GATE → ACT (P 90%, R 40%; в целом 0.6·0.9+0.4·0.4 = 0.7) или SKIP;
- *  - человек «Аня» ведёт GATE в будни 9–18 и выходит в 80% дней; в остальное время — «Боря».
- * Инструмент обязан восстановить эти числа — не «похоже», а в пределах выборочного разброса.
+ * An event log → the weekly rhythm, people's presence, transition shares. The judge is a SYNTHETIC
+ * log with known parameters, passed through the real CSV parsing (as a user's would be):
+ *  - arrivals: weekdays 9–18 — 6/h, otherwise — 1/h; classes P 60% / R 40%;
+ *  - route: GATE → ACT (P 90%, R 40%; overall 0.6·0.9+0.4·0.4 = 0.7) or SKIP;
+ *  - one person runs GATE on weekdays 9–18 and shows up on 80% of days; the rest of the time — another person.
+ * The tool must recover these numbers — not "similar", but within the sampling spread.
  */
 import { describe, it, expect } from 'vitest';
 import { parseLog } from './import-log.js';
@@ -41,7 +41,7 @@ describe('У10: журнал → ритм недели, люди, переход
       { id: 'a', node: 'ACT', arrival: 50 * 3600, censored: false },
       { id: 'a', node: 'GATE', arrival: 1 * 3600, cls: 'R', censored: false },
       { id: 'b', node: 'GATE', arrival: 7 * 3600, censored: false },
-      // в прямом порядке: позднее событие идёт ПОСЛЕ раннего и не должно его перезаписать
+      // in direct order: the later event comes AFTER the earlier one and must not overwrite it
       { id: 'b', node: 'ACT', arrival: 90 * 3600, censored: false },
     ]);
     expect(s).toEqual([{ id: 'a', t: 3600, cls: 'R' }, { id: 'b', t: 7 * 3600 }]);
@@ -49,7 +49,7 @@ describe('У10: журнал → ритм недели, люди, переход
 
   it('ревью: неполные часы по краям окна — в знаменателе долей часа, а не выпадают', () => {
     const num: WeekClock = { unitSec: 3600, iso: false };
-    // окно 0…1.5 ч: час 0 наблюдался 1 ч (1 приход → 1/ч), час 1 — только полчаса (1 приход → 2/ч)
+    // window 0…1.5 h: hour 0 was observed for 1 h (1 arrival → 1/h), hour 1 — only half an hour (1 arrival → 2/h)
     const p = arrivalProfile([{ t: 0.2 * 3600 }, { t: 1.2 * 3600 }], { from: 0, to: 1.5 * 3600 }, num);
     const steps = (p.profile as { steps: Array<{ rate: number }> }).steps;
     expect(steps[0]!.rate).toBeCloseTo(1, 9);
@@ -62,7 +62,7 @@ describe('У10: журнал → ритм недели, люди, переход
     const a = presenceFromLog(recs, { from: 0, to: 3600 }, num)[0]!;
     const first = a.staffing.steps[0]!;
     expect(first.servers).toBe(1);
-    expect(first.presence).toBeUndefined(); // ровно 1, не 3 и не обрезанное
+    expect(first.presence).toBeUndefined(); // exactly 1, not 3 and not truncated
   });
 
   it('ревью: стык недель — активность каждое воскресенье 23:00 даёт присутствие ровно 1 (номер недели согласован с окном)', () => {
@@ -137,11 +137,11 @@ describe('У10: журнал → ритм недели, люди, переход
 describe('Б1 шаг 2: λ из журнала — метка «замер · журнал»', () => {
   it('прежняя метка λ заменена замером с числом замера; вилка о прежнем числе снята и названа', () => {
     const base = net();
-    // без типов заявок — ветка, где λ переписывается журналом
+    // without job types — the branch where λ is rewritten from the log
     const { classes: _c, ...src } = base.source;
     const n0: SandboxNet = { ...base, source: src, params: { 'source.lambda': { tag: 'interview', source: 'Анна', lo: 0.1, hi: 9, at: 123 } } };
     const res = applyLogToNet(n0, parsed.records, CLOCK);
-    // ревью 28b58b8 (MED): вилка — края про прежнее λ, к новому числу не относится
+    // the range: its edges are about the previous λ and do not apply to the new number
     expect(res.net.params!['source.lambda']).toEqual({
       tag: 'measured', sources: [{ kind: 'log', note: expect.stringMatching(/^журнал: \d+ заявок$/) }], at: markedNumber(res.net, 'source.lambda'),
     });

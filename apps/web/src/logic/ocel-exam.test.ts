@@ -1,7 +1,7 @@
 /**
- * В1/В4 (решение владельца 30.09): главный тип, типы-ресурсы и «не случай» — решения аналитика.
- * Инструмент предлагает кандидатов с доводами; без подтверждения зависимое не считается и громко говорит об этом;
- * с подтверждением «не случай» — ТОЛЬКО из подтверждённого списка, эвристики не участвуют.
+ * The main type, resource types and "not a case" are the analyst's decisions.
+ * The tool proposes candidates with arguments; without a confirmation the dependent parts are not computed and say so loudly;
+ * with a confirmation "not a case" comes ONLY from the confirmed list, heuristics take no part.
  */
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
@@ -18,7 +18,7 @@ const at = (h: number): string => new Date(T0 + h * 3600e3).toISOString();
 const rep: OcelImportReport = { e2o: 0, o2o: 0, e2oDangling: 0, o2oDangling: 0, missingValues: {}, danglingExamples: [], coercedValues: {}, typeMismatchValues: {}, undeclaredAttributes: {}, typeExamples: [], timesWithoutZone: 0, dropped: {}, droppedExamples: [], implicitTypes: [], caseClashTypes: [] };
 const META = { log: 'синтетика', commit: 'x', input: 'mem' };
 
-/** заказы «принять → проверить → отгрузить», кладовщики k1/k2 на двух последних шагах; счёт на заказ */
+/** orders "accept → check → ship", storekeepers k1/k2 on the last two steps; an invoice per order */
 function fixture(n = 30): Ocel {
   const objects: Ocel['objects'] = [
     { id: 'k1', type: 'кладовщик', attributes: [], relationships: [] },
@@ -46,7 +46,7 @@ function fixture(n = 30): Ocel {
   };
 }
 
-/** + справочник «товар» p0..p24: живёт весь лог, многократный (эвристика назвала бы его «не случаем») */
+/** + a "product" catalogue p0..p24: lives the whole log, multi-use (the heuristic would call it "not a case") */
 function withCatalog(): Ocel {
   const m = fixture();
   m.objectTypes.push({ name: 'товар', attributes: [] });
@@ -61,8 +61,8 @@ function withCatalog(): Ocel {
 
 describe('контракт входа (после ФИНАЛА-3): выход пишется всегда; ошибка отключает свой уровень, предупреждение — ничего', () => {
   const m = withCatalog();
-  // [название, решения, регулярка причины, уровень: 1 — нет главного типа; 2 — нет ресурсов/«не случая»; 0 — только предупреждение]
-  // уровень: 1 — нет главного типа; 2 — нет ресурсов/«не случая»; 's' — нет служебных; 0 — только предупреждение
+  // [name, decisions, regex of the reason, level]
+  // level: 1 — no main type; 2 — no resources/"not a case"; 's' — no service accounts; 0 — only a warning
   const cases: Array<[string, unknown, RegExp, 0 | 1 | 2 | 's']> = [
     ['не объект', null, /нужен объект/, 1],
     ['нет главного типа', {}, /main_object_type — обязательная/, 1],
@@ -88,7 +88,7 @@ describe('контракт входа (после ФИНАЛА-3): выход п
       const out = examOutput(m, rep, META, a as never);
       const ic = out.input_check;
       expect([...ic.errors, ...ic.warnings].some((x) => re.test(x))).toBe(true);
-      expect(out['1_import']!.n_events).toBeGreaterThan(0); // уровень 0 считается всегда
+      expect(out['1_import']!.n_events).toBeGreaterThan(0); // level 0 is always computed
       expect(out['6_replay']).not.toBeNull();
       if (lvl === 0) {
         expect(ic.analyst_status).toBe('ok');
@@ -96,7 +96,7 @@ describe('контракт входа (после ФИНАЛА-3): выход п
         expect(out['5_anomalies']).not.toBeNull();
         expect(out['2_map'].main_object_type).toBe('заказ');
       } else if (lvl === 's') {
-        // служебные не подтверждены: отказывают только разделы, где они учитываются
+        // service accounts are not confirmed: only the sections that take them into account refuse
         expect(ic.analyst_status).toBe('partial');
         expect(out['5_anomalies']).toBeNull();
         expect(out['8_loops']).toBeNull();
@@ -118,10 +118,10 @@ describe('контракт входа (после ФИНАЛА-3): выход п
           expect(out['7_stability']).toBeNull();
         } else {
           expect(out['2_map'].main_object_type).toBe('заказ');
-          expect(out['4_bottlenecks']).not.toBeNull(); // уровень 1 считается
-          expect(out['7_stability']!.runs.every((r) => r.conclusions.loops === null)).toBe(true); // петли — уровень 2
+          expect(out['4_bottlenecks']).not.toBeNull(); // level 1 is computed
+          expect(out['7_stability']!.runs.every((r) => r.conclusions.loops === null)).toBe(true); // loops — level 2
           expect(out['7_stability']!.runs).toHaveLength(6);
-          // причина у раздела — своя (наборы), а не склейка всех
+          // the section's reason is its own (sets), not a concatenation of all
           expect(ic.refused.find((r) => r.section === '5_anomalies')!.reason).toMatch(/ресурсы и «не случай» не подтверждены/);
         }
       }
@@ -171,7 +171,7 @@ describe('В4: без решений — зависимое не считает�
     expect(out['3_params'].capacities).toBeNull();
     expect(out['4_bottlenecks']).toBeNull();
     expect(out['5_anomalies']).toBeNull();
-    expect(Object.keys(out['6_replay']!.per_type).sort()).toEqual(['заказ', 'кладовщик', 'счёт', 'товар']); // от решений не зависит (ревью)
+    expect(Object.keys(out['6_replay']!.per_type).sort()).toEqual(['заказ', 'кладовщик', 'счёт', 'товар']); // does not depend on the decisions
     expect(out['7_stability']).toBeNull();
     expect(out['8_loops']).toBeNull();
     expect(out.run.analyst).toBeNull();
@@ -196,7 +196,7 @@ describe('В4: без решений — зависимое не считает�
     const c = out['2_map'].main_object_type_candidates;
     expect(c[0]).toEqual({ type: 'заказ', reasons: ['3 разных шагов', `${30 * 3 + 7} событий`, '30 объектов с событиями'] });
     expect(out['8_people']!.resource_type_candidates).toEqual(['кладовщик']);
-    expect(out['8_people']!.non_case_type_candidates).toEqual(['кладовщик', 'товар']); // кладовщики тоже живут весь лог и многократны
+    expect(out['8_people']!.non_case_type_candidates).toEqual(['кладовщик', 'товар']); // storekeepers also live the whole log and are multi-use
   });
 });
 
@@ -208,7 +208,7 @@ describe('В1: с решениями — «не случай» только из
   it('контроль: эвристика сама назвала бы «товар» «не случаем»', () => {
     expect(nonCaseTypes(ix, 'заказ').has('товар')).toBe(true);
     expect(nonCaseCandidates(ix, 'заказ')).toEqual(['кладовщик', 'товар']);
-    expect(nonCaseCandidates(ix, 'товар')).toEqual(['кладовщик']); // главный тип — не кандидат
+    expect(nonCaseCandidates(ix, 'товар')).toEqual(['кладовщик']); // the main type is not a candidate
   });
 
   it('товар НЕ подтверждён — он случай: ожидания, аномалии и петли у него считаются', () => {
@@ -216,7 +216,7 @@ describe('В1: с решениями — «не случай» только из
     expect(types(out).has('товар')).toBe(true);
     expect(out['5_anomalies']!.some((a) => a.object_type === 'товар')).toBe(true);
     expect(out['8_loops']!.some((l) => l.object_type === 'товар')).toBe(true);
-    expect(types(out).has('кладовщик')).toBe(false); // подтверждённый ресурс — не случай
+    expect(types(out).has('кладовщик')).toBe(false); // a confirmed resource is not a case
   });
 
   it('товар подтверждён «не случаем» — ни ожиданий, ни аномалий, ни петель', () => {
@@ -231,7 +231,7 @@ describe('В1: с решениями — «не случай» только из
     const out = examOutput(m, rep, META, { main_object_type: 'заказ', non_case_types: ['товар'] });
     expect(out['3_params'].capacities).toEqual([]);
     expect(types(out).has('кладовщик')).toBe(true);
-    expect(out['8_people']!.resource_type_candidates).toEqual(['кладовщик']); // подсказка остаётся
+    expect(out['8_people']!.resource_type_candidates).toEqual(['кладовщик']); // the hint stays
   });
 
   it('решения видны в выходе (run.analyst); requires_confirmation нет', () => {
@@ -251,7 +251,7 @@ describe('В1: с решениями — «не случай» только из
   });
 
   it('входящий поток: подтверждённый «не случай» не поступает, неподтверждённый — может', () => {
-    // «заявка» открывается раньше заказа и связана с ним первым событием; короткая, не долгоживущая
+    // a "request" opens before the order and is linked to it by the first event; short, not long-lived
     const f = fixture();
     f.objectTypes.push({ name: 'заявка', attributes: [] });
     f.eventTypes.push({ name: 'подать', attributes: [] });
@@ -360,7 +360,7 @@ describe('В4: CLI exam-run — решения из --analyst, без него �
       expect(r.status).toBe(1);
       const o = JSON.parse(readFileSync(join(dir, 'o.json'), 'utf8'));
       expect(o.input_check.fatal).toMatch(/лог не читается: файл не найден/);
-      expect(o.input_check.fatal).not.toContain(dir); // без путей
+      expect(o.input_check.fatal).not.toContain(dir); // without paths
       expect(run(['л', 'in.json']).status).toBe(2);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -450,8 +450,8 @@ describe('CLI, повторное ревью: вход не затирается
       expect(o1).not.toContain('abc123secret');
       expect(o1).not.toContain('лишнее-значение');
       const bad = withCatalog();
-      // ФИНАЛ-3 / «всё или ничего»: число у string и время не ISO больше не роняют лог — утечку значений стережём на
-      // фатальном классе: владелец 01.10 — разные записи под одним id сверх порога (маленький лог: 1 конфликт > 1 %)
+      // "all or nothing": a number in a string field and a non-ISO time no longer fail the log — the leak of values is guarded on
+      // the fatal class: different records under one id above the threshold (a small log: 1 conflict > 1 %)
       bad.objects[0]!.id = 'id-12345';
       bad.objects.push({ ...bad.objects[0]!, attributes: [{ name: 'note', time: '2026-01-01T00:00:00Z', value: 'id-12345 другая версия' }] });
       const blog = join(dir, 'bad.json');
@@ -488,7 +488,7 @@ describe('ревью В1/В4: подтверждённое применяетс�
   it('неизвестный ключ (опечатка «resources») — ошибка; массив вместо объекта — ошибка', () => {
     expect(() => validateAnalyst(m, { main_object_type: 'заказ', resources: ['кладовщик'] } as never)).toThrow(/неизвестный ключ «resources»/);
     expect(() => validateAnalyst(m, [] as never)).toThrow(/нужен объект/);
-    // явный null — не «подтверждено: нет», а ошибка (отсутствие ключа — «нет», документировано)
+    // an explicit null is not "confirmed: none" but an error (an absent key means "none", documented)
     expect(() => validateAnalyst(m, { main_object_type: 'заказ', resource_types: null } as never)).toThrow(/resource_types — нужен список.*null/);
   });
 
@@ -506,8 +506,8 @@ describe('ревью В1/В4: подтверждённое применяетс�
   });
 
   it('входящий поток: долгоживущий тип без подтверждения — случай и может «поступать»; подтверждённый «не случай» — нет', () => {
-    // 3 рамочных договора подписаны до первого заказа, каждый заказ принимается по одному из них:
-    // договоры живут весь лог — и ВНУТРИ окна подбора (там считается входящий поток)
+    // 3 framework contracts are signed before the first order, every order is accepted under one of them:
+    // contracts live the whole log — and INSIDE the fitting window (the incoming flow is computed there)
     const f = fixture();
     f.objectTypes.push({ name: 'договор', attributes: [] });
     f.eventTypes.push({ name: 'подписать', attributes: [] });
@@ -517,7 +517,7 @@ describe('ревью В1/В4: подтверждённое применяетс�
     }
     for (let i = 1; i <= 30; i++) f.events.find((e) => e.type === 'принять' && e.relationships[0]!.objectId === `o${i}`)!.relationships.push({ objectId: `d${i % 3}`, qualifier: '' });
     const cut = cutoffOf(indexLog(f), 0.7);
-    expect(longLived(indexLog(beforeLog(f, cut)))).toContain('договор'); // долгоживущий и в окне — эвристика отбросила бы молча
+    expect(longLived(indexLog(beforeLog(f, cut)))).toContain('договор'); // long-lived and in the window — the heuristic would discard it silently
     expect(examOutput(f, rep, META, { main_object_type: 'заказ', resource_types: ['кладовщик'] })['3_params'].arrival!.object_type).toBe('договор');
     expect(examOutput(f, rep, META, { main_object_type: 'заказ', resource_types: ['кладовщик'], non_case_types: ['договор'] })['3_params'].arrival!.object_type).toBe('заказ');
   });
@@ -567,7 +567,7 @@ describe('ревью В1/В4: подтверждённое применяетс�
     expect(p.matrix).toBeNull();
     expect(p.requires_confirmation).toEqual(NEEDS.requires_confirmation);
     expect(p.resource_type_candidates).toEqual(['кладовщик']);
-    // атрибут есть, но пустой (или из пробелов) — исполнителей по нему нет: тоже null с причиной
+    // the attribute exists but is empty (or whitespace) — there are no performers by it: also null with a reason
     const blank = withCatalog();
     for (const e of blank.events) e.attributes = [{ name: 'resource', value: e.id.endsWith('1') ? ' ' : '' }];
     expect((examOutput(blank, rep, META)['8_people'] as unknown as Record<string, unknown>).resources).toBeNull();
@@ -578,7 +578,7 @@ describe('ревью В1/В4: подтверждённое применяетс�
 
   it('подсказки ресурсов — относительно ПОДТВЕРЖДЁННОГО главного типа, не подсказанного', () => {
     const ix = indexLog(m);
-    expect(resourceTypes(ix, 'товар')).not.toEqual(resourceTypes(ix, 'заказ')); // контроль: сцена различает
+    expect(resourceTypes(ix, 'товар')).not.toEqual(resourceTypes(ix, 'заказ')); // control: the scene discriminates
     const out = examOutput(m, rep, META, { main_object_type: 'товар' });
     expect(out['8_people']!.resource_type_candidates).toEqual(resourceTypes(ix, 'товар'));
     expect(out['8_people']!.non_case_type_candidates).toEqual(nonCaseCandidates(ix, 'товар'));
@@ -603,7 +603,7 @@ describe('кандидаты «не случай»: нужны оба призн
     expect(repetitiveTypes(ix)).toContain('смена');
     expect(repetitiveTypes(ix)).not.toContain('договор');
     const c = nonCaseCandidates(ix, 'заказ');
-    expect(c).toContain('кладовщик'); // контроль: оба признака
+    expect(c).toContain('кладовщик'); // control: both signs
     expect(c).not.toContain('договор');
     expect(c).not.toContain('смена');
   });
@@ -615,7 +615,7 @@ describe('подвыборка 80 % (7_stability) — тоже только по
     f.objectTypes.push({ name: 'товар', attributes: [] });
     for (let p = 0; p < 5; p++) f.objects.push({ id: `p${p}`, type: 'товар', attributes: [], relationships: [] });
     for (const e of f.events) if (e.type === 'проверить') e.relationships.push({ objectId: `p${Number(e.relationships[0]!.objectId.slice(1)) % 5}`, qualifier: '' });
-    expect(nonCaseTypes(indexLog(f), 'заказ').has('товар')).toBe(true); // эвристика отбросила бы
+    expect(nonCaseTypes(indexLog(f), 'заказ').has('товар')).toBe(true); // the heuristic would discard it
     const runs = (o: ReturnType<typeof examOutput>) => o['7_stability']!.runs.map((r) => r.conclusions.loops!.includes('rework:товар:проверить'));
     expect(runs(examOutput(f, rep, META, { main_object_type: 'заказ', resource_types: ['кладовщик'] }))).toEqual([true, true, true, true, true, true]);
     expect(runs(examOutput(f, rep, META, { main_object_type: 'заказ', resource_types: ['кладовщик'], non_case_types: ['товар'] }))).toEqual([false, false, false, false, false, false]);
@@ -693,8 +693,8 @@ describe('замки по выжившим мутациям контракта',
 });
 
 /**
- * Замок ФИНАЛА-3 (rationale-import-type-mismatch.md, регламент §10.8): лог, где значение атрибута события — число, а тип
- * объявлен string, прогон НЕ отвергает (файл полный, громкое предупреждение); --check-input — только проверка входа.
+ * A lock: a log where an event attribute value is a number while the type
+ * is declared string is NOT rejected by the run (the file is complete, a loud warning); --check-input is only the input check.
  */
 describe('ФИНАЛ-3: значение не того типа — прогон идёт; режим --check-input', () => {
   const root = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -806,7 +806,7 @@ describe('ФИНАЛ-3: предупреждения импорта и пров�
     expect(checkInputOnly(m, rep, a, ['analyst.json не прочитан']).passed).toBe(false);
     expect(checkInputOnly(m, rep, undefined).passed).toBe(false);
     expect(checkInputOnly(m, rep, { ...a, service_accounts: ['бот-7'] }).passed).toBe(false);
-    // повторы в списке — безвредное предупреждение: проверка проходит, предупреждение видно
+    // repeats in the list are a harmless warning: the check passes, the warning is visible
     const dup = checkInputOnly(m, rep, { ...a, resource_types: ['кладовщик', 'кладовщик'] });
     expect(dup.passed).toBe(true);
     expect(dup.warnings.join(' ')).toMatch(/повторы/);
@@ -855,7 +855,7 @@ describe('повторное ревью ФИНАЛА-3: числовой resourc
   const root = fileURLToPath(new URL('../../../../', import.meta.url));
   const tsx = join(root, 'node_modules/.pnpm/tsx@4.23.1/node_modules/tsx/dist/cli.mjs');
   const run = (args: string[]) => spawnSync(process.execPath, [tsx, 'scripts/exam-run.ts', ...args], { cwd: root, encoding: 'utf8' });
-  /** у КАЖДОГО события исполнитель ЗАМЕНЁН числом (прежний строковый resource убран — иначе find берёт его): «7» — тот же, что 7 */
+  /** EVERY event has its performer REPLACED by a number (the previous string resource is removed — otherwise find takes it): "7" is the same as 7 */
   const numeric = (asString: boolean): Ocel => {
     const m = withCatalog();
     const who = (e: OcelEvent): number => (e.type === 'принять' ? 7 : e.type === 'проверить' ? 8 : e.id.length % 2 === 0 ? 8 : 9);
@@ -872,15 +872,15 @@ describe('повторное ревью ФИНАЛА-3: числовой resourc
     }
     expect(JSON.stringify(asNum['8_people'])).toContain('"7"');
     expect(asNum.input_check.refused).toEqual([]);
-    // контроль: без исполнителей-атрибутов выход ДРУГОЙ — сравнение выше не пустое
+    // control: without performer attributes the output is DIFFERENT — the comparison above is not empty
     const none = withCatalog();
     none.events.forEach((e) => { e.attributes = e.attributes.filter((x) => x.name !== 'resource'); });
     expect(JSON.stringify(examOutput(none, rep, META, A)['8_people'])).not.toBe(JSON.stringify(asStr['8_people']));
-    // без файла решений «Люди» по атрибуту — уровень 0: числовой исполнитель тоже атрибут, раздел не в отказе
+    // without a decisions file "People" by attribute is level 0: a numeric performer is an attribute too, the section is not refused
     const noA = examOutput(numeric(false), rep, META);
     expect(noA['8_people']).not.toBeNull();
     expect(noA.input_check.refused.some((r) => r.section === '8_people')).toBe(false);
-    // ряды петель: исполнитель-число — атрибут исполнителя есть
+    // loop series: a numeric performer — the performer attribute exists
     expect(loopMetricsOpts(indexLog(numeric(false)), 'заказ').actorAttr).toBe('resource');
   });
 
@@ -898,7 +898,7 @@ describe('повторное ревью ФИНАЛА-3: числовой resourc
       }
       const r2 = run(['синтетика', log, join(dir, 'out.json'), '--analyst', '-check-input']);
       expect(r2.status).toBe(2);
-      // без проверки — по-прежнему предупреждение, а не отказ (контракт входа)
+      // without the check — still a warning, not a refusal (the input contract)
       expect(run(['синтетика', log, join(dir, 'full.json'), '--analyst', a, '--dry-run']).status).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });

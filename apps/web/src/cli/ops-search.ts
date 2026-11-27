@@ -1,14 +1,15 @@
 /**
- * U3-П7 (этап 10): `ops search` — поиск вариантов по рычагам модели под цель и ограничения, с ГЕЙТОМ рекомендаций.
+ * `ops search` — search for variants over model levers under an objective and constraints, with a recommendation GATE.
  *
  *   ops search <net.json> [--metric m] [--budget n] [--slo-within t --slo-share p] [--finalists k]
- *        [--log журнал.csv [--holdout доля] [--unit sec|min|hour|ms]] [--gate-config гейт.json]
+ *        [--log journal.csv [--holdout share] [--unit sec|min|hour|ms]] [--gate-config gate.json]
  *        [--min-effect %] [--joint-budget n|all] [--R n] [--seed n] [--warmup t] [--horizon t] [--out f]
  *
- * Шаги (logic/search.ts): backtest по журналу (тот же путь, что `ops backtest`) → скрининг сочетаний рычагов в бюджете на
- * общем сиде → финалисты честным `ops compare` на НОВОМ сиде (порог существенности, ушедшие, переворот по вилкам) →
- * влияние вводных на выигрыш лидера → гейт (порог — `contract/search-gate.json` или `--gate-config`). Гейт не пройден —
- * варианты «гипотезы», слова «рекомендую» в выводе нет. Текст для человека — `result.text` (CLI печатает в stderr).
+ * Steps (logic/search.ts): backtest against the journal (same path as `ops backtest`) → screening of lever combinations
+ * within the budget on a common seed → finalists through a fair `ops compare` on a NEW seed (materiality threshold,
+ * abandoned, flip over ranges) → influence of inputs on the leader's gain → gate (threshold — `contract/search-gate.json`
+ * or `--gate-config`). Gate not passed — variants are "hypotheses" and the output never says "recommend". The human
+ * text is `result.text` (the CLI prints it to stderr).
  */
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -28,7 +29,7 @@ import {
   type BacktestEvidence, type FinalInput, type FinalRow, type GateResult, type InfluenceReport, type ScreenReport, type SearchGateConfig,
 } from '../logic/search.js';
 
-/** конфиг гейта по умолчанию — в репозитории рядом с контрактом */
+/** default gate config — in the repository next to the contract */
 export const DEFAULT_GATE_CONFIG = fileURLToPath(new URL('../../../../contract/search-gate.json', import.meta.url));
 
 export interface SearchArgs {
@@ -108,21 +109,21 @@ export interface SearchResult {
   gateConfig: string;
   screen: ScreenReport;
   influence: InfluenceReport | null;
-  /** числа, по вилкам которых проверен переворот вердикта финалистов, и откуда вилка */
+  /** numbers whose ranges were used to check the finalists' verdict flip, and where each range comes from */
   flipSet: Array<{ path: string; lo: number; hi: number; basis: 'mark' | 'assumed-rel'; measured: boolean }>;
-  /** финалисты после честного сравнения на новом сиде; пусто — финалистов нет */
+  /** finalists after the fair comparison on a new seed; empty — no finalists */
   final: FinalRow[];
   finalSeed: number | null;
   finalR: number | null;
   compareWarnings: string[];
-  /** выбранный вариант — только при пройденном гейте; иначе поля нет */
+  /** the chosen variant — only when the gate is passed; otherwise the field is absent */
   recommended?: { levers: string[]; cost: number; label: string };
   text: string[];
 }
 
 const fmt = (x: number): string => numWord(x).replace('.', ',');
 
-/** Числа для переворота: самые влиятельные (вес > 0), не больше FLIP_MAX_PARAMS. Вилка — метки; нет — ±rel (допущение). */
+/** Numbers for the flip check: the most influential (weight > 0), at most FLIP_MAX_PARAMS. Range — from marks; none — ±rel (assumption). */
 function flipSetOf(base: SandboxNet, infl: InfluenceReport | null): SearchResult['flipSet'] {
   if (infl === null) return [];
   const out: SearchResult['flipSet'] = [];
@@ -132,12 +133,12 @@ function flipSetOf(base: SandboxNet, infl: InfluenceReport | null): SearchResult
     const m = base.params?.[it.path];
     if (m?.lo !== undefined && m.hi !== undefined && m.lo < m.hi) out.push({ path: it.path, lo: m.lo, hi: m.hi, basis: 'mark', measured: it.measured });
     else if (!it.measured) out.push({ path: it.path, lo: it.lo, hi: it.hi, basis: 'assumed-rel', measured: false });
-    // замер без вилки — точность не названа, переворачивать нечем (в выводе — по весу влияния)
+    // a measurement without a range — precision is not stated, nothing to flip with (shown in the output by influence weight)
   }
   return out;
 }
 
-/** Рабочая копия для сравнения: вилки только у выбранных чисел (переворот проверяет ровно их); модель не меняется. */
+/** Working copy for the comparison: ranges only on the chosen numbers (the flip checks exactly those); the model does not change. */
 function withFlipRanges(net: SandboxNet, set: SearchResult['flipSet']): SandboxNet {
   const n = structuredClone(net);
   const params: NonNullable<SandboxNet['params']> = {};
@@ -153,18 +154,18 @@ export async function opsSearch(text: string, file: string, a: SearchArgs, log: 
   if (Array.isArray(l)) return envelope('invalid', meta, l);
   const net = l.net;
   const warnings: OpsIssue[] = [];
-  // метрика
+  // metric
   const known = [...COMPARE_METRICS, APPOINTMENT_METRIC.id] as string[];
   const metric = (a.metric ?? (net.costs?.revenuePerUnit !== undefined ? 'profit' : 'leadP95')) as CompareMetricId;
   const tm = parseTagMetric(metric);
   if (!known.includes(metric) && tm === null) return envelope('error', meta, [issue('E_ARGS', `--metric: ${known.join(' | ')} | tag:<метка> | tag:<метка>:time, получено «${metric}»`)]);
   if (tm !== null && !netTags(net).has(tm.tag)) return envelope('refused', meta, [issue('E_SEARCH', `--metric ${metric}: метки выхода «${tm.tag}» нет на рёбрах модели`)]);
   const def = scenarioMetric(metric);
-  // конфиг гейта
+  // gate config
   const gatePath = a.gateConfig ?? DEFAULT_GATE_CONFIG;
   let gateCfg: SearchGateConfig | { error: string };
   try { gateCfg = parseGateConfig(JSON.parse(readText(gatePath))); } catch (e) { gateCfg = { error: `конфиг гейта «${basename(gatePath)}» не прочитан (${e instanceof Error ? e.message : String(e)})` }; }
-  // ревью U3-П7 (п.1): конфиг не прочитан — бюджеты поиска из кода (без второго чтения файла), гейт закрыт
+  // config not read — search budgets come from code (no second read of the file), the gate is closed
   const C = 'error' in gateCfg ? SEARCH_BUDGET_FALLBACK : gateCfg;
   if ('error' in gateCfg) warnings.push(warnIssue('E_GATE_CONFIG', `${gateCfg.error}; бюджеты поиска — встроенные, гейт закрыт`));
   const seed = a.seed ?? SANDBOX_DEFAULTS.seed;
@@ -175,7 +176,7 @@ export async function opsSearch(text: string, file: string, a: SearchArgs, log: 
   const slo = a.slo ?? net.optimize?.slo;
   Object.assign(meta, { metric, seed, warmup, horizon, ...(budget !== undefined ? { budget } : {}), gateConfig: basename(gatePath) });
 
-  // 1. backtest (до сравнения: оба гоняют хранилище прогона)
+  // 1. backtest (before the comparison: both use the run store)
   let bt: BacktestEvidence | null = null;
   if (a.log !== undefined) {
     let csv: string;
@@ -186,14 +187,14 @@ export async function opsSearch(text: string, file: string, a: SearchArgs, log: 
     else bt = { verdict: r.report.verdict, score: r.report.score, matched: r.report.matched, total: r.report.total, holdout: a.holdout !== undefined };
   }
 
-  // 2. скрининг
+  // 2. screening
   const R = a.R ?? C.screenR;
   const screen = screenLevers(net, { seed, R, warmup, horizon, metric, economics, ...(budget !== undefined ? { budget } : {}), ...(slo !== undefined ? { slo } : {}), maxFullCombos: C.maxFullCombos, eventBudget: C.eventBudget.screen });
   if ('refused' in screen) return envelope('refused', meta, [issue('E_SEARCH', screen.refused)], warnings);
   log(`ops search: скрининг — ${screen.search}, сочетаний ${screen.evals} из ${screen.planned} в бюджете, событий ${numWord(screen.events.spent)} из ${numWord(screen.events.budget)}`);
   const finalists = pickFinalists(screen, a.finalists ?? C.finalists);
 
-  // 3. влияние вводных на выигрыш лидера (по скринингу)
+  // 3. influence of inputs on the leader's gain (from screening)
   let infl: InfluenceReport | null = null;
   const influenceFor = (ids: string[]): InfluenceReport | string => {
     const lv = opsVariantApply(exportSandbox(net), ids);
@@ -208,7 +209,7 @@ export async function opsSearch(text: string, file: string, a: SearchArgs, log: 
     infl = x;
   }
 
-  // 4. финалисты — честным compare на новом сиде, переворот — по вилкам самых влиятельных чисел
+  // 4. finalists — a fair compare on a new seed, flip over the ranges of the most influential numbers
   const flipSet = flipSetOf(net, infl);
   let final: FinalInput[] = [];
   let finalSeed: number | null = null;
@@ -245,7 +246,7 @@ export async function opsSearch(text: string, file: string, a: SearchArgs, log: 
         flips.push({ paths: [...p.paths], measured: p.paths.every((x) => isMeasured(net, x)), text: `${p.paths[0]} = ${fmt(p.values[0])} и ${p.paths[1]} = ${fmt(p.values[1])} вместе → «${verdictWord(p.verdict)}»` });
       }
       const sh = (rb.verdictShare ?? []).find((v) => v.variantId === id);
-      // ревью U3-П7 (п.5–6): что НЕ проверено — названо; край числа из набора не поставить — устойчивость не доказана
+      // what was NOT checked is named; an edge of a number from the set cannot be applied — robustness is not proven
       const notChecked = rb.notChecked.filter((x) => flipSet.some((s) => s.path === x.path)).map((x) => `${x.path}: ${x.why}`);
       const joint = rb.jointHolds === true ? 'и в сочетании' : rb.pairFlips === undefined && rb.verdictShare === undefined ? 'в сочетании — не проверено' : 'в сочетании — проверено не полностью (бюджет событий сочетаний)';
       const checked = flipSet.length === 0 ? 'переворачивать нечем — у влиятельных чисел нет вилок (у замеров без вилки точность не названа)' : `по одному вилки ${flipSet.length} самых влиятельных чисел вердикт не меняют; ${joint}`;
@@ -257,8 +258,8 @@ export async function opsSearch(text: string, file: string, a: SearchArgs, log: 
     });
   }
 
-  // 5. гейт и классификация
-  // ревью U3-П7 (п.4): гейт — по влиянию на ТОТ вариант, который выдвигается (лидер скрининга мог в финале отпасть)
+  // 5. gate and classification
+  // the gate uses the influence on THE variant being proposed (the screening leader may have dropped out in the final)
   const pick = classifyFinal(final, true, def.lowerIsBetter).find((r) => r.status === 'recommended');
   if (pick !== undefined && infl !== null && pick.levers.join('+') !== infl.leader.join('+')) {
     const x = influenceFor(pick.levers);
@@ -279,7 +280,7 @@ export async function opsSearch(text: string, file: string, a: SearchArgs, log: 
 
 const pct = (x: number): string => `${(x * 100).toFixed(0)} %`;
 
-/** Текст для человека. Гейт не пройден — ни одного «рекомендую» (замок в тесте). */
+/** Human text. Gate not passed — not a single "recommend" (locked by a test). */
 export function searchText(r: SearchResult): string[] {
   const out: string[] = [];
   const u = r.unit;

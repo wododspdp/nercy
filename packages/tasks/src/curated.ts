@@ -2,12 +2,12 @@ import { validateTask } from './validate.js';
 import type { Task } from './dsl.js';
 
 /**
- * Curated pack (Ф3): 12 задач. Каждая — solvable (проверяется solver в тестах),
- * frontier считает solver в рантайме, principle/syllabus теги заполнены.
- * Домены чередуются: reconciliation / ticketing / agency / classic.
+ * Curated pack. Every task is solvable (checked by the solver in tests), the
+ * frontier is computed by the solver at runtime, principle/syllabus tags are filled in.
+ * Domains alternate: reconciliation / ticketing / agency / classic.
  *
- * Модель решения: число серверов и ёмкость буфера на станцию (с ценами).
- * Router-станции моделируются мгновенным сервисом (serviceMean≈0, детермин.).
+ * Decision model: number of servers and buffer capacity per station (with prices).
+ * Router stations are modelled with instant service (serviceMean≈0, deterministic).
  */
 
 const OUT = 'OUT';
@@ -96,29 +96,29 @@ const RAW: unknown[] = [
     ],
     demand: { lambda: 0.8, cv: 1 },
     /*
-     * 🔴 SLO ПЕРЕКАЛИБРОВАН С 11 НА 12 (второй круг ревью 15.09) — и это не
-     * послабление, а исправление замера. Прежняя калибровка снималась на коротком
-     * окне (прогрев 1 000, горизонт 8 000), где p95 систематически ЗАНИЖЕН. На
-     * точном окне вердикта выяснилось, что дешёвый верный ответ (буфер 1, цена 40)
-     * держит SLO 11 лишь в 87–88 % репликаций при пороге 0.9 — то есть старое окно
-     * врало В ПОЛЬЗУ задачи, а на честном измерении её нельзя было сдать дешёвым
-     * ответом вовсе.
-     * Замер на профиле вердикта (R=20, 2 000/32 000, джиттер 0.1), боевой сид:
-     *   SLO 11 → буфер 0: 0.35 ❌, буфер 1: 0.90 (ровно кромка);
-     *   SLO 12 → буфер 0: 0.45 ❌, буфер 1: 0.95 ✅, буфер 2: 1.00.
+     * THE SLO WAS RECALIBRATED FROM 11 TO 12 — not a relaxation but a corrected
+     * measurement. The former calibration was taken on a short window (warm-up
+     * 1 000, horizon 8 000), where p95 is systematically UNDERSTATED. On the exact
+     * verdict window it turned out that the cheap correct answer (buffer 1, cost
+     * 40) meets SLO 11 in only 87–88 % of replications at a 0.9 threshold — the
+     * old window lied IN FAVOUR of the task, and on an honest measurement it could
+     * not be passed with the cheap answer at all.
+     * Measured on the verdict profile (R=20, 2 000/32 000, jitter 0.1), production seed:
+     *   SLO 11 → buffer 0: 0.35 (fail), buffer 1: 0.90 (exactly on the edge);
+     *   SLO 12 → buffer 0: 0.45 (fail), buffer 1: 0.95 (pass), buffer 2: 1.00.
      *
-     * 🔴 ПОПУЛЯЦИОННЫЙ КОНТРОЛЬ (оговорка ревью: диагноз по ОДНОМУ сиду — не
-     * диагноз). Те же условия, 10 разных сидов, буфер 1:
-     *   SLO 11: доли [0.90 0.90 0.85 0.65 1.00 0.95 0.80 0.75 0.85 0.75],
-     *           среднее 0.840 — порог держится лишь на 4 сидах из 10;
-     *   SLO 12: доли [0.95 0.95 1.00 0.80 1.00 1.00 0.90 0.95 0.90 0.90],
-     *           среднее 0.935 — держится на 9 из 10.
-     * То есть при SLO 11 дешёвый верный ответ не сдавался бы у БОЛЬШИНСТВА
-     * игроков, и это свойство задачи, а не везение одного прогона.
-     * Контроль урока: буфер 0 не сдаёт НИ НА ОДНОМ из 10 сидов при обоих порогах
-     * (среднее 0.24 и 0.35) — «мало мест ожидания» по-прежнему валит задачу.
-     * Вариант «снизить λ до 0.7» отвергнут замером: там сдаёт даже буфер 0 (0.95),
-     * и урок исчезает.
+     * POPULATION CONTROL (a diagnosis from ONE seed is not a diagnosis). Same
+     * conditions, 10 different seeds, buffer 1:
+     *   SLO 11: shares [0.90 0.90 0.85 0.65 1.00 0.95 0.80 0.75 0.85 0.75],
+     *           mean 0.840 — the threshold holds on only 4 seeds out of 10;
+     *   SLO 12: shares [0.95 0.95 1.00 0.80 1.00 1.00 0.90 0.95 0.90 0.90],
+     *           mean 0.935 — holds on 9 out of 10.
+     * So at SLO 11 the cheap correct answer would fail for MOST players, and that
+     * is a property of the task, not the luck of one run.
+     * Lesson control: buffer 0 fails on EVERY one of the 10 seeds at both
+     * thresholds (mean 0.24 and 0.35) — "too few waiting places" still fails the task.
+     * The option "lower λ to 0.7" was rejected by measurement: even buffer 0 passes
+     * there (0.95), and the lesson disappears.
      */
     slo: { p95LeadTime: 12 },
     budget: 150,
@@ -199,15 +199,17 @@ const RAW: unknown[] = [
     ],
     demand: { lambda: 0.8, cv: 1 },
     /*
-     * 🔴 Проверка 17.09: при SLO 12 ДЕШЁВЫЙ НЕВЕРНЫЙ ответ (буфер S2=1) сдавался —
-     * но только на боевом сиде вердикта, ровно по кромке 0.90. Сид у всех игроков
-     * один, поэтому «повезло» превращалось в «всегда сдаёт».
-     * Замер на профиле вердикта (R=20, 2 000/32 000, джиттер 0.1), боевой сид + 10 других:
-     *   SLO 12   → буфер 1: боевой 0.90, среднее 0.795, держат 2/10;  буфер 2: 1.00, 0.990, 10/10
-     *   SLO 11.5 → буфер 1: боевой 0.85, среднее 0.670, держат 0/10;  буфер 2: 0.95, 0.970, 10/10
-     *   SLO 11   → буфер 2 уже на кромке (среднее 0.890, 6/10) — слишком строго.
-     * 11.5 разделяет ответы с запасом в обе стороны; урок задачи («буфер решает p95») цел.
-     * Замок класса — `curated-verdict-calibration.test.ts` (дешевле эталона не сдаётся).
+     * At SLO 12 the CHEAP WRONG answer (buffer S2=1) used to pass — but only on the
+     * production verdict seed, exactly on the 0.90 edge. The seed is the same for
+     * all players, so "got lucky" turned into "always passes".
+     * Measured on the verdict profile (R=20, 2 000/32 000, jitter 0.1), production seed + 10 others:
+     *   SLO 12   → buffer 1: production 0.90, mean 0.795, 2/10 hold;  buffer 2: 1.00, 0.990, 10/10
+     *   SLO 11.5 → buffer 1: production 0.85, mean 0.670, 0/10 hold;  buffer 2: 0.95, 0.970, 10/10
+     *   SLO 11   → buffer 2 is already on the edge (mean 0.890, 6/10) — too strict.
+     * 11.5 separates the answers with a margin both ways; the lesson of the task
+     * ("the buffer decides p95") is intact.
+     * The lock for this class is `curated-verdict-calibration.test.ts` (nothing
+     * cheaper than the reference passes).
      */
     slo: { p95LeadTime: 11.5 },
     budget: 200,
@@ -268,10 +270,10 @@ const RAW: unknown[] = [
     principleTags: ['kingman', 'toc'],
     syllabusTags: ['hs-ch9'],
   },
-  /* ── Ф54: задачи на физику, которой в банке не было ────────────────────
-     До этой фазы `buildNetwork` знал три вида узлов из семи, поэтому три
-     механики — повтор с видимой потерей, узел-задержка и параллельная сборка —
-     существовали в движке, но поставить на них задачу было нечем. */
+  /* ── Tasks on physics the bank used to lack ────────────────────────────
+     `buildNetwork` originally knew three node kinds out of seven, so three
+     mechanics — retry with visible loss, a delay node and parallel assembly —
+     existed in the engine but there was no way to pose a task on them. */
   {
     id: 't1-retry-capacity',
     tier: 1,
@@ -296,8 +298,9 @@ const RAW: unknown[] = [
       },
     ],
     demand: { lambda: 0.8, cv: 1 },
-    /* Потери при трёх повторах неизбежны (0.3⁴ ≈ 0.8 %), и допуск назван ЯВНО:
-       «сколько готовы терять» — решение, а не побочный эффект. */
+    /* Losses with three retries are unavoidable (0.3⁴ ≈ 0.8 %), and the tolerance
+       is stated EXPLICITLY: "how much we are willing to lose" is a decision, not a
+       side effect. */
     slo: { p95LeadTime: 12, maxLossRate: 0.01 },
     budget: 400,
     principleTags: ['little', 'variability'],
@@ -333,8 +336,9 @@ const RAW: unknown[] = [
     ],
     transits: [{ id: 'ПУТЬ', meanTime: 6, cv: 0.5, out: [{ to: 'ВЫДАЧА', prob: 1 }] }],
     demand: { lambda: 0.9, cv: 1 },
-    /* Порог ЗАМЕРЕН, а не назначен: при одном приборе на станцию p95 = 53.6,
-       при двух — 14.9, дальше плечо доминирует и выигрыш почти исчезает. */
+    /* The threshold is MEASURED, not assigned: with one server per station p95 =
+       53.6, with two — 14.9; beyond that the transit dominates and the gain nearly
+       vanishes. */
     slo: { p95LeadTime: 16 },
     budget: 400,
     principleTags: ['little', 'toc'],
@@ -385,9 +389,10 @@ const RAW: unknown[] = [
 ];
 
 /**
- * PREDICT-задачи (Ф7): конфигурация ФИКСИРОВАНА (servers.min==max, буфер ∞) —
- * игрок не строит систему, а ПРЕДСКАЗЫВАЕТ её поведение (worksheet ρ→Wq→CT→L→p95).
- * Держим отдельно от CURATED: solver-тесты и design-mastery их не касаются.
+ * PREDICT tasks: the configuration is FIXED (servers.min==max, buffer ∞) — the
+ * player does not build the system but PREDICTS its behaviour (worksheet
+ * ρ→Wq→CT→L→p95). Kept apart from CURATED: solver tests and design mastery do
+ * not touch them.
  */
 const RAW_PREDICT: unknown[] = [
   {
@@ -453,9 +458,10 @@ const RAW_PREDICT: unknown[] = [
 ];
 
 /**
- * ESTIMATE-задачи (Ф9, срез 1): истинные λ/μ/CV СКРЫТЫ от игрока. Движок генерит
- * выборку наблюдений, игрок оценивает λ̂/μ̂/ĈV/ρ̂ по данным (допуск z·SE). Конфиг
- * фиксирован (одностанционная, min==max). serviceCv>0 (иначе нечего оценивать).
+ * ESTIMATE tasks: the true λ/μ/CV are HIDDEN from the player. The engine
+ * generates a sample of observations, the player estimates λ̂/μ̂/ĈV/ρ̂ from the
+ * data (tolerance z·SE). The config is fixed (single station, min==max).
+ * serviceCv>0 (otherwise there is nothing to estimate).
  */
 const RAW_ESTIMATE: unknown[] = [
   {

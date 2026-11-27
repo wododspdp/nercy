@@ -1,6 +1,6 @@
 /**
- * Ревью С1 (06.11): подсказка «В пути» говорила «очереди и загрузки здесь НЕТ и быть не может»
- * рядом с колонками «ждут рейса» и «отказов». Замок: условие и пояснение рейса/места — в тексте экрана.
+ * The "in transit" hint said "there is NO queue or utilisation here and there cannot be"
+ * next to the columns "waiting for a trip" and "refusals". The lock: the condition and the explanation of trip/place are in the screen text.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

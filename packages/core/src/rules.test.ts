@@ -1,14 +1,14 @@
 /**
- * Ф50-Б5 — замки на триггерные правила и «верёвку» DBR/CONWIP.
+ * Regression tests for trigger rules and the DBR/CONWIP "rope".
  *
- * У этого блока НЕТ аналитического эталона: система управляется во времени, и
- * закрытых форм для неё не существует. Поэтому замки строятся на законах
- * сохранения и на СРАВНЕНИИ двух прогонов, а не на формуле:
+ * This block has NO analytic reference: the system is controlled over time, and
+ * no closed forms exist for it. So the tests rest on conservation laws and on
+ * COMPARING two runs rather than on a formula:
  *
- *  1. эквивалентность — сеть без правил идёт бит-в-бит как прежде;
- *  2. правило реально срабатывает и реально отпускает (не залипает);
- *  3. ВЕРЁВКА НЕ ТЕРЯЕТ СПРОС: всё, что задержано, входит или названо;
- *  4. цена названа: ожидание вне системы не исчезает из времени прохода.
+ *  1. equivalence — a network without rules runs bit-for-bit as before;
+ *  2. a rule really fires and really releases (does not get stuck);
+ *  3. THE ROPE DOES NOT LOSE DEMAND: everything held either enters or is reported;
+ *  4. the cost is stated: waiting outside the system does not vanish from the lead time.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type RunCfg } from './sim.js';
@@ -16,8 +16,8 @@ import { simulate, type NetworkCfg, type RunCfg } from './sim.js';
 const RUN: RunCfg = { seed: 4242, warmup: 2000, horizon: 42000 };
 
 /**
- * Тандем: быстрый вход S1 и узкое горло S2. Без верёвки заявки набиваются в
- * очередь S2; с верёвкой запуск придерживается, пока горло не разгребёт.
+ * A tandem: a fast entry S1 and a bottleneck S2. Without the rope items pile up
+ * in the S2 queue; with the rope the release is held until the bottleneck clears.
  */
 function tandem(rope?: { above: number; below?: number }): NetworkCfg {
   const net: NetworkCfg = {
@@ -59,20 +59,20 @@ describe('Ф50-Б5 правило живёт: срабатывает, отпус
     const rule = r.rules![0]!;
     expect(rule.fired).toBeGreaterThan(10);
     expect(rule.activeShare).toBeGreaterThan(0.01);
-    expect(rule.activeShare).toBeLessThan(0.99);   // не залипло навсегда
+    expect(rule.activeShare).toBeLessThan(0.99);   // not stuck forever
     expect(r.hold![0]!.held).toBeGreaterThan(50);
   });
 
   /**
-   * ГИСТЕРЕЗИС. С одним порогом правило дребезжит: сработало — очередь на
-   * единицу меньше — отпустило — снова сработало. Замер показывает разницу в
-   * ЧИСЛЕ СРАБАТЫВАНИЙ на одной и той же сети.
+   * HYSTERESIS. With a single threshold the rule chatters: fired — the queue is
+   * one shorter — released — fired again. The measurement shows the difference
+   * in the NUMBER OF FIRINGS on one and the same network.
    */
   it('широкий гистерезис уменьшает дребезг в разы', () => {
     const tight = simulate(tandem({ above: 5 }), RUN).rules![0]!;              // below = above
     const wide = simulate(tandem({ above: 5, below: 1 }), RUN).rules![0]!;
     expect(tight.fired).toBeGreaterThan(wide.fired * 2);
-    // при этом обе конфигурации реально работают
+    // while both configurations really work
     expect(wide.fired).toBeGreaterThan(5);
   });
 
@@ -84,17 +84,17 @@ describe('Ф50-Б5 правило живёт: срабатывает, отпус
 
 describe('Ф50-Б5 верёвка НЕ теряет спрос — она переносит ожидание', () => {
   /**
-   * Главный замок блока. Верёвка обязана СОХРАНЯТЬ поток: то, что задержано,
-   * либо вошло, либо стоит в названной очереди на конец окна. Если бы придержанные
-   * заявки просто исчезали, «верёвка снизила WIP» было бы куплено выброшенным
-   * спросом — восьмой раз в проекте тот же дефект «метрика по выжившим».
+   * The main test of the block. The rope must CONSERVE the flow: whatever is held
+   * has either entered or stands in a reported queue at the end of the window. If
+   * held items simply vanished, "the rope reduced WIP" would be bought with
+   * discarded demand — the same "survivor metric" defect yet again.
    */
   it('пропускная способность НЕ падает: тот же поток на выходе', () => {
     const free = simulate(tandem(), RUN);
     const roped = simulate(tandem({ above: 5, below: 2 }), RUN);
     expect(roped.throughput).toBeGreaterThan(free.throughput * 0.97);
     expect(roped.dropped).toBe(0);
-    // и никто не потерян: ждущие входа названы отдельной строкой
+    // and nobody is lost: those waiting to enter are reported on a separate line
     expect(roped.hold![0]!.heldAtEnd).toBeGreaterThanOrEqual(0);
   });
 
@@ -102,14 +102,14 @@ describe('Ф50-Б5 верёвка НЕ теряет спрос — она пер
     const free = simulate(tandem(), RUN);
     const roped = simulate(tandem({ above: 5, below: 2 }), RUN);
     expect(roped.Lsystem).toBeLessThan(free.Lsystem * 0.8);
-    // очередь у горла тоже короче
+    // the queue at the bottleneck is shorter too
     expect(roped.stations[1]!.Lq).toBeLessThan(free.stations[1]!.Lq * 0.8);
   });
 
   /**
-   * ЦЕНА, названная числом. Внутри стало спокойнее, но ожидание не исчезло: оно
-   * переехало ЗА периметр. Тот, кто смотрит только на Lq станций, увидит успех;
-   * тот, кто смотрит на время прохода клиента, — не увидит улучшения.
+   * THE COST, stated as a number. It got calmer inside, but the waiting did not
+   * vanish: it moved OUTSIDE the perimeter. Whoever looks only at station Lq sees
+   * success; whoever looks at the customer's lead time sees no improvement.
    */
   it('ожидание вне системы НЕ исчезает из времени прохода', () => {
     const free = simulate(tandem(), RUN);
@@ -117,7 +117,7 @@ describe('Ф50-Б5 верёвка НЕ теряет спрос — она пер
     const hold = roped.hold![0]!;
     expect(hold.heldTime).toBeGreaterThan(0);
     expect(hold.heldMean).toBeGreaterThan(0.1);
-    // lead считается от ПРИХОДА, поэтому спрятать удержание нельзя
+    // lead time is counted from ARRIVAL, so the holding cannot be hidden
     expect(roped.leadMean).toBeGreaterThan(free.leadMean * 0.85);
   });
 
@@ -126,18 +126,18 @@ describe('Ф50-Б5 верёвка НЕ теряет спрос — она пер
     const tightRope = simulate(tandem({ above: 2, below: 1 }), RUN);
     expect(tightRope.Lsystem).toBeLessThan(loose.Lsystem);
     expect(tightRope.hold![0]!.heldMean).toBeGreaterThan(loose.hold![0]!.heldMean);
-    // поток при этом сохраняется в обоих случаях — верёвка не режет спрос
+    // the flow is conserved in both cases — the rope does not cut demand
     expect(tightRope.throughput).toBeGreaterThan(loose.throughput * 0.95);
   });
 });
 
 /**
- * Находки НЕЗАВИСИМОГО РЕВЬЮ Б5. Главная — заявки ЗАВИСАЛИ навсегда при двух
- * правилах на один источник: очередь удержания принадлежала правилу, а
- * сливалась только когда именно оно отпускало при молчании остальных.
+ * Findings of an INDEPENDENT REVIEW. The main one — items got STUCK forever with
+ * two rules on one source: the hold queue belonged to a rule and was drained
+ * only when that very rule released while the others were silent.
  */
 describe('Ф50-Б5 ревью: спрос сохраняется при ЛЮБОМ числе правил', () => {
-  /** Конечный спрос: если заявка зависла, это видно по балансу в конце. */
+  /** Finite demand: if an item got stuck, the balance at the end shows it. */
   const twoRules = (): NetworkCfg => {
     const net = tandem();
     (net.nodes.find((n) => n.id === 'SRC') as { limit?: number }).limit = 60;
@@ -150,7 +150,7 @@ describe('Ф50-Б5 ревью: спрос сохраняется при ЛЮБО
   };
 
   it('B-1: ни одна заявка не зависает навсегда (замер ревью: 20 из 60 не вошли)', () => {
-    // на 20 сидах: пришло == вошло, ждущих в конце нет, спрос исчерпан
+    // on 20 seeds: arrived == entered, nobody waiting at the end, demand exhausted
     for (let seed = 1; seed <= 20; seed++) {
       const r = simulate(twoRules(), { seed, warmup: 0, horizon: 100000 });
       const hold = r.hold![0]!;
@@ -164,7 +164,7 @@ describe('Ф50-Б5 ревью: спрос сохраняется при ЛЮБО
   it('B-1: очередь удержания ОБЩАЯ — оба правила видят одно и то же число ждущих', () => {
     const r = simulate(twoRules(), { seed: 17, warmup: 0, horizon: 100000 });
     expect(r.rules).toHaveLength(2);
-    expect(r.hold).toHaveLength(1);           // очередь одна, а не по правилу
+    expect(r.hold).toHaveLength(1);           // one queue, not one per rule
     expect(r.hold![0]!.source).toBe('SRC');
   });
 
@@ -172,7 +172,7 @@ describe('Ф50-Б5 ревью: спрос сохраняется при ЛЮБО
     const r = simulate(twoRules(), { seed: 3, warmup: 0, horizon: 100000 });
     const hold = r.hold![0]!;
     expect(hold.offered).toBe(r.arrivals + hold.heldAtEnd);
-    expect(hold.held).toBeGreaterThan(0);     // задержания реально были
+    expect(hold.held).toBeGreaterThan(0);     // holds really happened
     expect(hold.held).toBeLessThanOrEqual(hold.offered);
   });
 
@@ -180,31 +180,32 @@ describe('Ф50-Б5 ревью: спрос сохраняется при ЛЮБО
     const net = tandem({ above: 2, below: 1 });
     const r = simulate(net, { seed: 5, warmup: 900, horizon: 1000 });
     const hold = r.hold![0]!;
-    // среднее ожидание одного задержанного не может превышать длину окна
+    // the mean wait of one held item cannot exceed the window length
     if (hold.held > 0) expect(hold.heldTime / hold.held).toBeLessThanOrEqual(100);
-    // и Литтл для ВНЕШНЕЙ очереди: heldMean·окно ≈ heldTime (в пределах хвостов)
+    // and Little's law for the EXTERNAL queue: heldMean·window ≈ heldTime (up to the tails)
     expect(hold.heldMean * 100).toBeGreaterThan(hold.heldTime * 0.5);
   });
 
   /**
-   * H-2: терпение НЕ тратится, пока заявка придержана — это допущение модели
-   * («верёвка управляет запуском РАБОТЫ, а не удержанием клиента»). Замер ревью:
-   * иначе верёвка «спасает» 11% сгоревших лидов и «поднимает» поток на 5%.
-   * Допущение обязано быть ВИДНО, а не жить в комментарии кода.
+   * Patience is NOT spent while an item is held — a modelling assumption ("the
+   * rope controls the release of WORK, not the retention of the customer").
+   * Measured: otherwise the rope "saves" 11% of abandoned leads and "raises" the
+   * flow by 5%. The assumption must be VISIBLE in the result, not live in a code
+   * comment.
    */
   it('H-2: верёвка + терпение — допущение объявлено в результате', () => {
     const net = tandem({ above: 2, below: 1 });
     (net.nodes.find((n) => n.id === 'SRC') as { patience?: unknown }).patience = { kind: 'exponential', mean: 4 };
     const r = simulate(net, RUN);
     expect(r.hold![0]!.patienceIgnored).toBe(true);
-    // без терпения флага нет — иначе он ничего не значил бы
+    // without patience there is no flag — otherwise it would mean nothing
     expect(simulate(tandem({ above: 2, below: 1 }), RUN).hold![0]!.patienceIgnored).toBeUndefined();
   });
 
   /**
-   * L-1: порог СТРОГИЙ — «придержать при БОЛЬШЕ чем above». Мутация в `>=`
-   * выживала: сдвиг на единицу был невидим. Сцена детерминированная, чтобы
-   * различие ловилось не статистикой, а арифметикой.
+   * The threshold is STRICT — "hold when MORE than above". The mutation to `>=`
+   * used to survive: a shift by one was invisible. The scene is deterministic so
+   * that the difference is caught by arithmetic, not by statistics.
    */
   it('L-1: порог строгий — при значении РОВНО above правило молчит', () => {
     const net: NetworkCfg = {
@@ -213,31 +214,32 @@ describe('Ф50-Б5 ревью: спрос сохраняется при ЛЮБО
         { id: 'A', kind: 'station', servers: 1, service: { kind: 'deterministic', mean: 10 }, out: [{ to: 'SINK', prob: 1 }] },
         { id: 'SINK', kind: 'sink' },
       ],
-      // порог 2: заявок в очереди ровно 2 — держать ещё рано
+      // threshold 2: exactly 2 items in the queue — too early to hold
       rules: [{ id: 'r', when: { kind: 'queue', station: 'A', above: 2, below: 1 }, then: { kind: 'hold', source: 'SRC' } }],
     };
     const r = simulate(net, { seed: 1, warmup: 0, horizon: 50 });
     /*
-     * Приходы в 1, 2, 3, 4; обслуживание 10 — очередь растёт 0→1→2→3.
-     * При СТРОГОМ пороге 2 удержания не случается ни разу: когда правило
-     * впервые видит очередь 3, приходить уже некому (limit исчерпан).
-     * Мутация в `>=` сработала бы на очереди 2 и придержала четвёртую заявку —
-     * разница видна именно по УДЕРЖАНИЮ, а не по счётчику пожаров.
+     * Arrivals at 1, 2, 3, 4; service 10 — the queue grows 0→1→2→3.
+     * With the STRICT threshold 2 no hold ever happens: when the rule first sees
+     * a queue of 3, there is nobody left to arrive (the limit is exhausted).
+     * The mutation to `>=` would fire at a queue of 2 and hold the fourth item —
+     * the difference shows in the HOLD count, not in the firing counter.
      */
     expect(r.hold![0]!.held).toBe(0);
     expect(r.hold![0]!.offered).toBe(4);
-    expect(r.departures).toBe(4);           // весь спрос обслужен
+    expect(r.departures).toBe(4);           // all demand served
   });
 
   /**
-   * L-2: оконные гейты. `fired` и `held` считаются ТОЛЬКО в окне наблюдения —
-   * иначе события прогрева затекают в отчёт (та же грабля, что в Ф24 с `dropped`).
+   * Window gates. `fired` and `held` are counted ONLY within the observation
+   * window — otherwise warm-up events leak into the report (the same pitfall as
+   * with `dropped`).
    */
   it('L-2: срабатывания и задержания считаются ПО ОКНУ, а не за весь прогон', () => {
     const net = tandem({ above: 2, below: 1 });
     const full = simulate(net, { seed: 8, warmup: 0, horizon: 20000 });
     const late = simulate(net, { seed: 8, warmup: 10000, horizon: 20000 });
-    // окно вдвое короче — примерно вдвое меньше и пожаров, и задержаний
+    // the window is half as long — roughly half as many firings and holds
     expect(late.rules![0]!.fired).toBeLessThan(full.rules![0]!.fired * 0.65);
     expect(late.rules![0]!.fired).toBeGreaterThan(full.rules![0]!.fired * 0.35);
     expect(late.hold![0]!.held).toBeLessThan(full.hold![0]!.held * 0.65);
@@ -245,26 +247,26 @@ describe('Ф50-Б5 ревью: спрос сохраняется при ЛЮБО
   });
 
   /**
-   * L-3: прежний замок «heldAtEnd ≥ 0» был ДЕКОРАЦИЕЙ — истинно для любого
-   * счётчика. Проверяем содержательно: на туго затянутой верёвке с конечным
-   * спросом в конце окна кто-то ОБЯЗАН ждать, и это число сходится с балансом.
+   * The former test "heldAtEnd ≥ 0" was DECORATION — true for any counter. Check
+   * it meaningfully: with a tight rope and finite demand somebody MUST be waiting
+   * at the end of the window, and that number matches the balance.
    */
   it('L-3: «не вошли» — реальное число, а не всегда ноль', () => {
     const net = tandem({ above: 1, below: 0 });
     (net.nodes.find((n) => n.id === 'SRC') as { interarrival: unknown }).interarrival = { kind: 'exponential', mean: 1 / 5 };
     const r = simulate(net, { seed: 2, warmup: 0, horizon: 300 });
     const hold = r.hold![0]!;
-    expect(hold.heldAtEnd).toBeGreaterThan(5);           // очередь снаружи реальна
+    expect(hold.heldAtEnd).toBeGreaterThan(5);           // the outside queue is real
     expect(hold.offered).toBe(r.arrivals + hold.heldAtEnd);
   });
 
   it('M-1: «срабатываний» — это ПОЖАРЫ, а не бухгалтерия выпуска', () => {
     const net = tandem();
-    // вырожденный CONWIP: правило не выключается вовсе
+    // degenerate CONWIP: the rule never switches off
     net.rules = [{ id: 'always', when: { kind: 'wip', above: 0, below: 0 }, then: { kind: 'hold', source: 'SRC' } }];
     const r = simulate(net, RUN);
     expect(r.rules![0]!.activeShare).toBeGreaterThan(0.99);
-    // раньше здесь стояло «16 267 срабатываний» при правиле, которое не выключалось
+    // this used to report "16 267 firings" for a rule that never switched off
     expect(r.rules![0]!.fired).toBeLessThan(5);
   });
 });
@@ -297,7 +299,7 @@ describe('Ф50-Б5 конфигурация: отказ ГРОМКИЙ', () => {
     (weird.rules![0]!.then as { kind: string }).kind = 'взорвать';
     expect(() => simulate(weird, RUN)).toThrow(/действие «взорвать» неизвестно/);
 
-    // L-4: близнец для ВИДА УСЛОВИЯ был не покрыт — мутация выживала
+    // the twin check for the CONDITION KIND was not covered — the mutation survived
     const badWhen = tandem({ above: 5 });
     (badWhen.rules![0]!.when as { kind: string }).kind = 'погода';
     expect(() => simulate(badWhen, RUN)).toThrow(/условие «погода» неизвестно/);
@@ -308,7 +310,7 @@ describe('Ф50-Б5 конфигурация: отказ ГРОМКИЙ', () => {
     net.rules = [{ id: 'conwip', when: { kind: 'wip', above: 4, below: 2 }, then: { kind: 'hold', source: 'SRC' } }];
     const r = simulate(net, RUN);
     expect(r.rules![0]!.fired).toBeGreaterThan(10);
-    // CONWIP держит потолок незавершёнки: среднее число в системе ниже порога
+    // CONWIP caps work in progress: the mean number in the system is below the threshold
     expect(r.Lsystem).toBeLessThan(5);
   });
 });

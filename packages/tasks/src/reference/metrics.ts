@@ -1,13 +1,13 @@
 import type { RefMetric } from './types.js';
 
 /**
- * Метрики/KPI — раздел 1 корпуса docs/reference/corpus.md (1.1–1.10 + «Каверзы»).
- * ПРАВИЛО: данные СТРОГО из корпуса, НЕ из памяти LLM.
- * Метрика, у которой корпус НЕ называет источник → sources: [] и verify: true.
- * Бенчмарки дрейфуют — фиксируем год (или помечаем contextDependent).
+ * Metrics/KPIs — section 1 of the corpus docs/reference/corpus.md (1.1–1.10 + pitfalls).
+ * RULE: data comes STRICTLY from the corpus, NOT from LLM memory.
+ * A metric for which the corpus names NO source → sources: [] and verify: true.
+ * Benchmarks drift — pin the year (or mark contextDependent).
  */
 export const REF_METRICS: RefMetric[] = [
-  // ── 1.1 Потоковые метрики (flow) ─────────────────────────────────────
+  // ── 1.1 Flow metrics (flow) ──────────────────────────────────────────
   {
     id: 'm-throughput',
     en: 'Throughput (TH)',
@@ -120,12 +120,12 @@ export const REF_METRICS: RefMetric[] = [
     unit: '%',
     formula: 'OEE = Availability × Performance × Quality',
     /*
-     * 🔴 Ф52-аудит атрибуций, ИСПРАВЛЕНО 2026-08-10. Было: «Quality ~99.9% = 85.4%».
-     * Компоненты стоят на oee.com/world-class-oee картинкой, и её alt-текст даёт
-     * «…based on having 90% Availability, 95% Performance, and 99% Quality»:
-     * 0.90 × 0.95 × 0.99 = 84.6%. Ни «99.9%», ни «85.4%» на источнике НЕТ — эти
-     * токены перешли из «не подтверждено» в ОПРОВЕРГНУТО, поэтому в numeric-claims
-     * они заменены, а не переописаны.
+     * CORRECTED after the attribution audit. It used to be "Quality ~99.9% = 85.4%".
+     * The components are shown on oee.com/world-class-oee as an image whose alt
+     * text reads "…based on having 90% Availability, 95% Performance, and 99% Quality":
+     * 0.90 × 0.95 × 0.99 = 84.6%. Neither "99.9%" nor "85.4%" is in the source —
+     * these tokens moved from "unconfirmed" to DISPROVED, so in numeric-claims
+     * they were replaced, not re-described.
      */
     benchmark: {
       value: '≈85% (world-class, дискретное производство): Availability 90% × Performance 95% × Quality 99% = 84.6%',
@@ -159,7 +159,7 @@ export const REF_METRICS: RefMetric[] = [
     verify: true,
   },
 
-  // ── 1.2 Метрики очередей (queue) ─────────────────────────────────────
+  // ── 1.2 Queue metrics (queue) ────────────────────────────────────────
   {
     id: 'm-queue-length',
     en: 'Queue Length (Lq)',
@@ -205,7 +205,7 @@ export const REF_METRICS: RefMetric[] = [
     sources: ['factory-physics'],
   },
 
-  // ── 1.3 Метрики качества (quality) ───────────────────────────────────
+  // ── 1.3 Quality metrics (quality) ────────────────────────────────────
   {
     id: 'm-fpy',
     en: 'First Pass Yield (FPY)',
@@ -298,7 +298,7 @@ export const REF_METRICS: RefMetric[] = [
     verify: true,
   },
 
-  // ── 1.4 Надёжность / SRE (reliability) ───────────────────────────────
+  // ── 1.4 Reliability / SRE (reliability) ──────────────────────────────
   {
     id: 'm-sli',
     en: 'SLI (Service Level Indicator)',
@@ -344,9 +344,9 @@ export const REF_METRICS: RefMetric[] = [
     en: 'Availability (nines)',
     ru: 'Доступность («девятки»)',
     category: 'reliability',
-    // Ф46-долг, ИСПРАВЛЕНО по первоисточнику: было «99.99% = 4.4 мин/мес». Google SRE,
-    // Appendix A. Availability Table даёт для окна 30 дней 4.32 мин (43.2 / 21.6 / 4.32 /
-    // 25.9 с) — «4.4» не выводится ни из базиса 30 дней, ни из строки таблицы.
+    // CORRECTED from the primary source: it used to be "99.99% = 4.4 min/month". Google SRE,
+    // Appendix A, Availability Table gives 4.32 min for a 30-day window (43.2 / 21.6 / 4.32 /
+    // 25.9 s) — "4.4" follows neither from the 30-day basis nor from the table row.
     definition: 'Доля времени доступности (окно 30 дней = 43 200 мин): 99.9% = 43 мин/мес; 99.95% = 21.6 мин/мес; 99.99% = 4.32 мин/мес; 99.999% = 26 сек/мес недоступности.',
     unit: '%',
     formula: 'Availability = MTBF/(MTBF + MTTR)',
@@ -423,7 +423,7 @@ export const REF_METRICS: RefMetric[] = [
     sources: ['google-sre'],
   },
 
-  // ── 1.5 Логистика / цепочки поставок / инвентарь (supply-chain) ─────
+  // ── 1.5 Logistics / supply chain / inventory (supply-chain) ─────────
   {
     id: 'm-inventory-turns',
     en: 'Inventory Turns',
@@ -468,15 +468,15 @@ export const REF_METRICS: RefMetric[] = [
     unit: '%',
     formula: '= on-time × in-full (Gartner: «calculated by multiplying fill rate by on time»)',
     /*
-     * 🔴 Ф52-аудит атрибуций, ИСПРАВЛЕНО 2026-08-10. Статья Forbes (Banker,
-     * 01.02.2024) подтверждает ТОЛЬКО «98% с сентября 2020» и «90/95 с сегодняшнего
-     * дня». «Штрафа 3% COGS» в ней НЕТ — там «Walmart suppliers are currently paying
-     * 0.16% of the cost of goods sold in fines»; слова «prepaid» в статье тоже нет.
-     * Обе приписки отвязаны от Forbes: 3% COGS ушло в trap с указанием отраслевого
-     * происхождения (2020), «prepaid» убрано из бенчмарка вовсе. Плюс исправлена
-     * ОБРАТНАЯ неточность прежнего trap: универсальные 98% в 2020 как раз ЗАМЕНИЛИ
-     * деление prepaid/collect, которое вернулось только в 2024, — старый текст
-     * читал историю задом наперёд.
+     * CORRECTED after the attribution audit. The Forbes article (Banker,
+     * 2024-02-01) confirms ONLY "98% since September 2020" and "90/95 as of today".
+     * It has NO "3% COGS fine" — it says "Walmart suppliers are currently paying
+     * 0.16% of the cost of goods sold in fines"; the word "prepaid" is not in the
+     * article either. Both attributions are detached from Forbes: 3% COGS moved to
+     * trap with its industry origin stated (2020), "prepaid" was removed from the
+     * benchmark entirely. The REVERSE inaccuracy of the former trap is fixed too:
+     * the universal 98% of 2020 actually REPLACED the prepaid/collect split, which
+     * only came back in 2024 — the old text read the history backwards.
      */
     benchmark: {
       value: 'Walmart: 98% (с сент. 2020) → 90% on-time / 95% in-full (с 1 февраля 2024)',
@@ -555,7 +555,7 @@ export const REF_METRICS: RefMetric[] = [
     verify: true,
   },
 
-  // ── 1.6 Прогнозирование (forecasting) ────────────────────────────────
+  // ── 1.6 Forecasting (forecasting) ────────────────────────────────────
   {
     id: 'm-mape',
     en: 'MAPE',
@@ -638,7 +638,7 @@ export const REF_METRICS: RefMetric[] = [
     verify: true,
   },
 
-  // ── 1.7 Экономические / юнит-экономика (economics) ───────────────────
+  // ── 1.7 Economics / unit economics (economics) ───────────────────────
   {
     id: 'm-contribution-margin',
     en: 'Contribution Margin',
@@ -759,7 +759,7 @@ export const REF_METRICS: RefMetric[] = [
     verify: true,
   },
 
-  // ── 1.8 Клиентские / сервисные (customer) ────────────────────────────
+  // ── 1.8 Customer / service (customer) ────────────────────────────────
   {
     id: 'm-nps',
     en: 'NPS (Net Promoter Score)',
@@ -897,7 +897,7 @@ export const REF_METRICS: RefMetric[] = [
     en: 'Deployment Frequency',
     ru: 'Частота развёртывания',
     category: 'dora',
-    definition: 'Как часто код развёртывается в продакшен.', // определение шире корпуса (аудит №1) → verify
+    definition: 'Как часто код развёртывается в продакшен.', // the definition is broader than the corpus → verify
     unit: 'deploys/time',
     benchmark: { value: 'Elite: on-demand (много раз в день)', year: 2024, sourceId: 'dora-2024' },
     trap: 'Кластеры DORA меняются год к году (High сократился с 31% в 2023 до 22% в 2024) — фиксировать год отчёта.',
@@ -910,7 +910,7 @@ export const REF_METRICS: RefMetric[] = [
     en: 'Lead Time for Changes',
     ru: 'Время выполнения изменений',
     category: 'dora',
-    definition: 'Время от коммита до работы кода в продакшене.', // определение шире корпуса (аудит №1) → verify
+    definition: 'Время от коммита до работы кода в продакшене.', // the definition is broader than the corpus → verify
     unit: 'time',
     benchmark: { value: 'Elite: <1 дня', year: 2024, sourceId: 'dora-2024' },
     trap: 'Кластеры DORA меняются год к году (High сократился с 31% в 2023 до 22% в 2024) — фиксировать год отчёта.',
@@ -923,14 +923,15 @@ export const REF_METRICS: RefMetric[] = [
     en: 'Change Failure Rate',
     ru: 'Доля неудачных изменений',
     category: 'dora',
-    definition: 'Доля изменений, приводящих к деградации в продакшене.', // определение шире корпуса (аудит №1) → verify
+    definition: 'Доля изменений, приводящих к деградации в продакшене.', // the definition is broader than the corpus → verify
     unit: '%',
     /*
-     * 🔴 Ф52-аудит атрибуций, ИСПРАВЛЕНО 2026-08-10. «(top 15% <4%)» в отчёте
-     * ОТСУТСТВУЕТ: в таблице «Performance levels» (с. 13) порог Elite — ровно 5%,
-     * без «~» и без подкластера; полнотекстовый поиск по всем 120 страницам PDF по
-     * «top 15», «15% of» и «\b4%\b» дал ноль совпадений. Подкластер снят, «~5%»
-     * приведено к «5%». Заодно названа немонотонность кластеров 2024 года.
+     * CORRECTED after the attribution audit. "(top 15% <4%)" is ABSENT from the
+     * report: in the "Performance levels" table (p. 13) the Elite threshold is
+     * exactly 5%, without "~" and without a sub-cluster; a full-text search of all
+     * 120 PDF pages for "top 15", "15% of" and a standalone "4%" gave zero matches.
+     * The sub-cluster is removed, "~5%" became "5%". The non-monotonicity of the
+     * 2024 clusters is named as well.
      */
     benchmark: { value: 'Elite: 5%', year: 2024, sourceId: 'dora-2024' },
     trap: 'Кластеры DORA меняются год к году (High сократился с 31% в 2023 до 22% в 2024) — фиксировать год отчёта. ⚠ В отчёте 2024 кластеры по change failure rate НЕМОНОТОННЫ: Medium (10%) ниже High (20%) — ранжировать команды по этому числу нельзя. ⚠ Ходовое «top 15% <4%» в отчёте отсутствует вовсе.',
@@ -943,7 +944,7 @@ export const REF_METRICS: RefMetric[] = [
     en: 'Failed Deployment Recovery Time (ex-MTTR)',
     ru: 'Время восстановления после неудачного деплоя',
     category: 'dora',
-    definition: 'Время восстановления сервиса после неудачного развёртывания (ранее — MTTR).', // определение шире корпуса (аудит №1) → verify
+    definition: 'Время восстановления сервиса после неудачного развёртывания (ранее — MTTR).', // the definition is broader than the corpus → verify
     unit: 'time',
     benchmark: { value: 'Elite: <1 часа', year: 2024, sourceId: 'dora-2024' },
     trap: 'Кластеры DORA меняются год к году (High сократился с 31% в 2023 до 22% в 2024) — фиксировать год отчёта.',
@@ -953,14 +954,14 @@ export const REF_METRICS: RefMetric[] = [
   },
 
   /* ═══════════════════════════════════════════════════════════════════════
-   * Ф46 — раздел 6 корпуса (Ф30–Ф44). Бенчмарков у большинства этих метрик
-   * НЕТ и быть не может: они контекстно-зависимы по построению (теневая цена
-   * зависит от модели, ARL — от набора правил). Где бенчмарк отсутствует,
-   * поле не выдумывается — правило корпуса «нет числа с годом и источником →
-   * нет бенчмарка» сильнее желания заполнить карточку.
+   * Corpus section 6. Most of these metrics have NO benchmark and cannot have
+   * one: they are context-dependent by construction (a shadow price depends on
+   * the model, ARL — on the rule set). Where a benchmark is absent, the field
+   * is not invented — the corpus rule "no number with year and source → no
+   * benchmark" is stronger than the wish to fill in the card.
    * ═══════════════════════════════════════════════════════════════════════ */
 
-  // ── SPC (категория quality) ───────────────────────────────────────────
+  // ── SPC (category quality) ────────────────────────────────────────────
   {
     id: 'm-pp-ppk',
     en: 'Pp / Ppk (Process Performance)',
@@ -996,7 +997,7 @@ export const REF_METRICS: RefMetric[] = [
     sources: ['wheeler-uv', 'ops-analytic'],
   },
 
-  // ── Запасы (категория supply-chain) ───────────────────────────────────
+  // ── Inventory (category supply-chain) ─────────────────────────────────
   {
     id: 'm-cycle-service-level',
     en: 'Cycle Service Level (CSL)',
@@ -1044,7 +1045,7 @@ export const REF_METRICS: RefMetric[] = [
     sources: ['silver-pyke-thomas', 'ops-analytic'],
   },
 
-  // ── ToC / учёт прохода ────────────────────────────────────────────────
+  // ── ToC / throughput accounting ───────────────────────────────────────
   {
     id: 'm-throughput-money',
     en: 'Throughput (T, throughput accounting)',
@@ -1128,7 +1129,7 @@ export const REF_METRICS: RefMetric[] = [
     sources: ['goldratt-toc-1990', 'ops-analytic'],
   },
 
-  // ── Оптимизация / ЛП ──────────────────────────────────────────────────
+  // ── Optimization / LP ─────────────────────────────────────────────────
   {
     id: 'm-shadow-price',
     en: 'Shadow price (dual value)',
@@ -1176,7 +1177,7 @@ export const REF_METRICS: RefMetric[] = [
     sources: ['plenert-1993', 'ops-analytic'],
   },
 
-  // ── Финансы операций (категория economics) ────────────────────────────
+  // ── Operations finance (category economics) ───────────────────────────
   {
     id: 'm-irr',
     en: 'IRR (Internal Rate of Return)',
@@ -1248,7 +1249,7 @@ export const REF_METRICS: RefMetric[] = [
     sources: ['richards-laughlin-1980', 'ops-analytic'],
   },
 
-  // ── Ф53: узел-задержка (раздел 8 корпуса) ───────────────────────────
+  // ── Delay node (corpus section 8) ────────────────────────────────────
   {
     id: 'm-in-transit',
     en: 'Number in transit (delay-node WIP)',

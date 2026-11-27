@@ -1,39 +1,41 @@
 #!/usr/bin/env node
 /**
- * МУТАЦИОННЫЙ ХАРНЕСС: проверяет, что тесты — ЗАМКИ, а не описание кода.
+ * MUTATION HARNESS: checks that the tests are LOCKS, not a description of the code.
  *
- * Каждая мутация ломает ровно один инвариант и обязана покраснить ИМЕННО свой
- * тест. Мутация, пережившая прогон, означает, что инвариант не защищён ничем.
+ * Each mutation breaks exactly one invariant and must turn ITS OWN test red.
+ * A mutation that survives the run means the invariant is protected by nothing.
  *
- * Уроки, вшитые конструкцией (все трижды стоили времени):
- *  - **ТРИ счётчика**: killed / survived / SKIPPED. Ненайденный шаблон (CRLF,
- *    переформатирование, переименование) обязан считаться пропуском, а не
- *    победой: харнесс, который пишет «убита» там, где ничего не заменил, врёт
- *    убедительнее сломанного кода.
- *  - **База внутри цикла**: сперва прогон без правок. Красная база означает
- *    сломанный харнесс, а не «все мутации убиты».
- *  - **Тот же запускатель**, что у обычного прогона: pnpm + vitest, иначе
- *    краснеет окружение, а не инвариант.
- *  - **Восстановление из .bak**, не через git: незакоммиченное `git checkout`
- *    сносит без спроса.
- *  - **Упал ли СВОЙ замок — ПО ТОЧНОМУ ИМЕНИ ТЕСТА.** Прежде вердикт строился
- *    только по «тесты покраснели», а подпись `expect` ни с чем не сверялась:
- *    мутация, роняющая соседний тест, попадала в killed и раздувала счёт.
+ * Lessons built into the design (each one cost time more than once):
+ *  - **THREE counters**: killed / survived / SKIPPED. A pattern that was not
+ *    found (CRLF, reformatting, renaming) must count as a skip, not a win: a
+ *    harness that reports "killed" where it replaced nothing lies more
+ *    convincingly than broken code.
+ *  - **Baseline inside the loop**: first a run without edits. A red baseline
+ *    means a broken harness, not "all mutations killed".
+ *  - **The same launcher** as the normal run: pnpm + vitest, otherwise the
+ *    environment goes red, not the invariant.
+ *  - **Restore from .bak**, not via git: `git checkout` wipes uncommitted
+ *    work without asking.
+ *  - **Whether ITS OWN lock failed — BY THE EXACT TEST NAME.** Previously the
+ *    verdict was based only on "tests went red", and the `expect` label was
+ *    not compared with anything: a mutation that broke a neighbouring test
+ *    counted as killed and inflated the score.
  *
- *    🔴 ПЕРВАЯ ПОПЫТКА ПОЧИНКИ БЫЛА ХУЖЕ БОЛЕЗНИ и снята ревью: похожесть
- *    подписи и заголовка считалась по основам слов с порогом 0.5. Подпись
- *    «текст закодирован» состоит из двух основ, и падение ЛЮБОГО теста внутри
- *    `describe('тексты')` давало ей 0.50 — «свой замок». Обратно: подпись,
- *    дословно совпадающая со своим тестом, получала 0.40 и клеймо NOT-OWN.
- *    Мера меряла похожесть формулировок, а не принадлежность замка, — то есть
- *    ровно та фикция, против которой заводилась.
+ *    🔴 THE FIRST FIX ATTEMPT WAS WORSE THAN THE DISEASE and was removed: the
+ *    similarity of the label and the test title was computed on word stems
+ *    with a threshold of 0.5. A two-stem label scored 0.50 — "own lock" — on
+ *    the failure of ANY test inside the same `describe`. Conversely, a label
+ *    matching its test word for word got 0.40 and the NOT-OWN mark. The
+ *    measure rated the similarity of wording, not lock ownership — exactly
+ *    the fiction it was meant to prevent.
  *
- *    Теперь у мутации есть поле `test` — ТОЧНОЕ имя `it(...)`, которое она
- *    обязана уронить. Сверка — совпадение, без догадок. Мутации без `test`
- *    считаются убитыми, но идут отдельным счётчиком БЕЗ-ПРИВЯЗКИ: это долг,
- *    а не подтверждение. NOT-OWN (привязка есть, а упал не он) — валит прогон.
+ *    A mutation now has a `test` field — the EXACT `it(...)` name it must
+ *    bring down. The check is equality, no guessing. Mutations without `test`
+ *    count as killed but go to a separate UNBOUND counter: that is a debt,
+ *    not a confirmation. NOT-OWN (bound, but a different test failed) fails
+ *    the run.
  *
- * Запуск: node tools/mutate.mjs
+ * Run: node tools/mutate.mjs
  */
 import { readFileSync, writeFileSync, existsSync, unlinkSync, copyFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -44,7 +46,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const app = join(here, '..');
 const repo = join(app, '..', '..');
 
-/** Каждая мутация: файл, что ломаем, и какой тест обязан это поймать. */
+/** Each mutation: the file, what is broken, and which test must catch it. */
 const MUTATIONS = [
   {
     id: 'dedupe-off',
@@ -82,10 +84,10 @@ const MUTATIONS = [
     expect: 'округление РАСШИРЯЕТ вилку',
   },
   {
-    // 🔴 ОСИРОТЕЛА И ПЕРЕПИСАНА: целилась в `bothThousands`, снятую при заводе
-    // ступени миллионов. Шаблон перестал находиться — харнесс честно считал её
-    // SKIPPED, но инвариант при этом не стерёг никто. Тот же смысл на новом
-    // коде: суффикс верхней границы принимается за общий.
+    // 🔴 ORPHANED AND REWRITTEN: it targeted `bothThousands`, removed when the
+    // millions tier was introduced. The pattern stopped matching — the harness
+    // honestly counted it as SKIPPED, but nobody guarded the invariant. The same
+    // meaning on the new code: the suffix of the upper bound is taken as common.
     id: 'suffix-judged-by-high-only',
     file: 'src/logic/format.ts',
     from: "  const общийСуффикс = suffixOf(low) !== '' && suffixOf(low) === suffixOf(high);",
@@ -136,11 +138,12 @@ const MUTATIONS = [
     expect: 'связь — дуга, середина уходит ОТ центра',
   },
   {
-    /* прежняя цель (ZONE_RADIUS_FACTOR) исчезла: радиус круга зон теперь
-       ВЫВОДИТСЯ из числа зон и размера кластеров. Бьём в итог функции: правка
-       одного из двух слагаемых мутацией не является — второе условие держит
-       расстояние само (замер: при выключенном зазоре кластеры расходятся на
-       58 единиц при пороге 44, и «ослабление зазора» проходило бы мимо). */
+    /* the earlier target (ZONE_RADIUS_FACTOR) is gone: the radius of the zone
+       circle is now DERIVED from the number of zones and the cluster size. We hit
+       the function result: editing one of the two terms is not a mutation — the
+       second condition holds the distance by itself (measured: with the gap
+       disabled the clusters are 58 units apart against a threshold of 44, and
+       "weakening the gap" would go unnoticed). */
     id: 'zones-collide',
     file: 'src/logic/honeycomb.ts',
     from: '  return Math.max(bySpacing, byCore);',
@@ -148,8 +151,8 @@ const MUTATIONS = [
     expect: 'соты разных зон не накладываются',
   },
   {
-    /* прежняя цель (CLUSTER_ANGLES_DEG) исчезла вместе с тремя фиксированными
-       углами: радиус кластера считается из условия смежности сот. */
+    /* the earlier target (CLUSTER_ANGLES_DEG) is gone together with the three
+       fixed angles: the cluster radius is computed from the cell adjacency condition. */
     id: 'cluster-not-adjacent',
     file: 'src/logic/honeycomb.ts',
     from: 'return (NEIGHBOR_F * HEX_R) / (2 * Math.sin(Math.PI / count));',
@@ -157,8 +160,8 @@ const MUTATIONS = [
     expect: 'соты внутри зоны смежные (√3·R)',
   },
   {
-    /* подложки зон — свой запас, независимый от зазора между кластерами:
-       слипшиеся подложки читаются как один участок вместо двух */
+    /* zone backdrops have their own margin, independent of the gap between
+       clusters: merged backdrops read as one area instead of two */
     id: 'zone-pads-merge',
     file: 'src/logic/honeycomb.ts',
     from: 'export const ZONE_PAD_F = 0.62;',
@@ -166,8 +169,8 @@ const MUTATIONS = [
     expect: 'подложки зон не перекрываются ни на одной форме дерева',
   },
   {
-    /* гибкость модели: возврат к трём фиксированным углам кластера — ровно то,
-       из-за чего четвёртый узел зоны ложился на первый */
+    /* model flexibility: going back to three fixed cluster angles — exactly what
+       made the fourth node of a zone land on the first */
     id: 'cluster-angles-fixed-at-three',
     file: 'src/logic/honeycomb.ts',
     from: 'const angle = 90 + (i * 360) / Math.max(1, members.length);',
@@ -175,7 +178,7 @@ const MUTATIONS = [
     expect: 'любая форма дерева раскладывается без наложений',
   },
   {
-    /* подпись зоны читаема на самом узком экране */
+    /* the zone label is readable on the narrowest screen */
     id: 'zone-caption-tiny',
     file: 'src/app.css',
     from: 'font-size: 14px;',
@@ -183,8 +186,8 @@ const MUTATIONS = [
     expect: 'подпись зоны помещается и остаётся читаемой',
   },
   {
-    /* ветка узла обязана идти в ОБЕ стороны: «на что влияет» без «от чего
-       зависит» — это половина ответа, и на карте она выглядит как полная */
+    /* a node's branch must go in BOTH directions: "what it affects" without
+       "what it depends on" is half an answer, and on the map it looks complete */
     id: 'branch-one-way',
     file: 'src/logic/branch.ts',
     from: '  const lit = new Set<string>([focus, ...downstream, ...upstream]);',
@@ -192,7 +195,7 @@ const MUTATIONS = [
     expect: 'ветка идёт в обе стороны',
   },
   {
-    /* строка разбора нажимается целиком: поля живут на кнопке, не на контейнере */
+    /* a breakdown row is clickable as a whole: the padding lives on the button, not on the container */
     id: 'ledger-hit-area-shrinks',
     file: 'src/app.css',
     from: '.opsdx .lrow-head {',
@@ -205,10 +208,11 @@ const MUTATIONS = [
     from: "      const text = stripComments(readFileSync(file, 'utf8')).toLowerCase();",
     to: "      const text = readFileSync(file, 'utf8').toLowerCase();",
     /**
-     * Раньше эта мутация была ловушкой с `expectSurvive`. После расширения
-     * скана на `tools/` она стала настоящей: сам гард по долгу службы цитирует
-     * стоп-слова в комментариях, и без их среза проверка краснеет на исправном
-     * коде. Замок держит рабочий режим: комментарии срезаются, код — нет.
+     * This mutation used to be a trap with `expectSurvive`. After the scan was
+     * extended to `tools/` it became real: the guard itself quotes stop words in
+     * comments as part of its job, and without stripping them the check goes red
+     * on correct code. The lock holds the working mode: comments are stripped,
+     * code is not.
      */
     expect: 'скан смотрит на код без комментариев',
   },
@@ -241,14 +245,16 @@ const MUTATIONS = [
     expect: 'фраза про часы не содержит сам диапазон',
   },
   /*
-   * 🔴 ОБЩИЙ СРЕЗ ВОЗВРАЩЁН 24.09 — и с ним мутации `total-*`. Утром их удалили
-   * вместе со срезом как «декоративным»: на пресетах он не связывал, мутация
-   * «снять его» выживала. Аудит опроверг: инвариант держался дискретностью
-   * сетки (0,792 при пороге 0,8), вне сетки было 0,8025, а правка ставки ₽ или
-   * `PAYROLL_COVERAGE` давала тысячи превышений при зелёных тестах. Выжившая
-   * мутация значила «замок смотрит только на пресеты», а не «гард лишний».
-   * Замки теперь — сцена вне сетки, где срез связывает, и «на пресетах срез не
-   * связывает» (ловит дрейф конфига: `config-rub-rate-up`, `config-payroll-coverage-down`).
+   * 🔴 THE OVERALL CAP WAS RESTORED — and the `total-*` mutations with it.
+   * They had been removed together with the cap as "decorative": on the presets
+   * it never bound, and the mutation "remove it" survived. That was wrong: the
+   * invariant held only thanks to the discreteness of the grid (0.792 against a
+   * threshold of 0.8); off the grid it was 0.8025, and editing the ₽ rate or
+   * `PAYROLL_COVERAGE` produced thousands of overruns with green tests. The
+   * surviving mutation meant "the lock looks only at presets", not "the guard
+   * is redundant". The locks are now an off-grid scene where the cap binds, and
+   * "on presets the cap does not bind" (catches config drift:
+   * `config-rub-rate-up`, `config-payroll-coverage-down`).
    */
   {
     id: 'total-ceiling-off',
@@ -259,7 +265,7 @@ const MUTATIONS = [
     test: 'вне сетки срез связывает: итог ровно на пороге, множитель виден в КАЖДОЙ строке, флаг поднят',
   },
   {
-    /** развёрнута: возврат сжатия часов общим срезом обязан краснеть */
+    /** reversed: bringing back hour compression by the overall cap must go red */
     id: 'total-ceiling-eats-hours',
     file: 'src/logic/estimate.ts',
     from: '    for (const line of raw) applyFactor(line, label, kTotal, false);',
@@ -268,7 +274,7 @@ const MUTATIONS = [
     test: 'вне сетки срез не трогает часы — только деньги',
   },
   {
-    /** срез только по строкам потока — строки труда без видимого множителя */
+    /** the cap applies only to flow lines — labour lines get no visible factor */
     id: 'total-ceiling-skips-time',
     file: 'src/logic/estimate.ts',
     from: '    for (const line of raw) applyFactor(line, label, kTotal, false);',
@@ -277,7 +283,7 @@ const MUTATIONS = [
     test: 'вне сетки срез связывает: итог ровно на пороге, множитель виден в КАЖДОЙ строке, флаг поднят',
   },
   {
-    /** срез связал, а подпись «сумма упёрлась в размер компании» молчит */
+    /** the cap bound, but the note "the total hit the company size" is silent */
     id: 'total-flag-silent',
     file: 'src/logic/estimate.ts',
     from: '  const capped = { time: kTime < 1, money: kMoney < 1 || kTotal < 1 };',
@@ -294,7 +300,7 @@ const MUTATIONS = [
     test: 'подпись среза: «предел вашей прибыли» на согласованных, «предел размера компании» на расходящихся',
   },
   {
-    /** срез по одной прибыли на расходящихся — снова «267 часов дешевле $100» */
+    /** the cap by profit alone on inconsistent answers — again "267 hours cheaper than $100" */
     id: 'total-base-profit',
     file: 'src/logic/estimate.ts',
     from: '  const totalCeiling = moneyBase(scale) * CAPACITY.maxTotalShareOfMargin;',
@@ -303,7 +309,7 @@ const MUTATIONS = [
     test: 'подпись среза: «предел вашей прибыли» на согласованных, «предел размера компании» на расходящихся',
   },
   {
-    /** аудит: ставка ₽ до 5 человек 600–900 → 600–1000 давала 2 010 превышений при зелёных тестах */
+    /** the ₽ rate for up to 5 people 600–900 → 600–1000 gave 2 010 overruns with green tests */
     id: 'config-rub-rate-up',
     file: 'src/config/estimates.ts',
     from: '  { upTo: 5, rate: { low: 600, high: 900 } },',
@@ -312,7 +318,7 @@ const MUTATIONS = [
     test: 'на пресетах общий срез не связывает — он аварийный',
   },
   {
-    /** аудит: PAYROLL_COVERAGE 0,5 → 0,35 давал 36 115 превышений при зелёных тестах */
+    /** PAYROLL_COVERAGE 0.5 → 0.35 gave 36 115 overruns with green tests */
     id: 'config-payroll-coverage-down',
     file: 'src/config/estimates.ts',
     from: 'export const PAYROLL_COVERAGE = 0.5;',
@@ -341,7 +347,7 @@ const MUTATIONS = [
     to: '  timeOverlapFactor: 1,',
     expect: 'часы группы «разбросанные данные» не складываются наивно',
   },
-  // ── мутации, добавленные после adversarial-ревью: все они ВЫЖИВАЛИ ──────
+  // ── mutations added after an adversarial review: all of them used to SURVIVE ──
   {
     id: 'weeks-per-month-ignored',
     file: 'src/config/estimates.ts',
@@ -399,26 +405,26 @@ const MUTATIONS = [
     expect: 'потолок сжимает сами строки — итог сходится с разбивкой',
   },
   /**
-   * ── НОВЫЕ ЗАМКИ МОДЕЛИ (после двух независимых ревью) ──────────────────
+   * ── MODEL LOCKS ────────────────────────────────────────────────────────
    */
   {
-    /** сумма строки обязана ВЫВОДИТЬСЯ из множителей, а не жить рядом с ними */
+    /** a line's amount must be DERIVED from the factors, not live next to them */
     id: 'amount-detached-from-factors',
     file: 'src/logic/estimate.ts',
     /**
-     * 🔴 МУТАЦИЯ ПЕРЕПИСАНА: прежняя была ЭКВИВАЛЕНТНОЙ. Она заменяла
-     * `productOf(factors)` на `amount × k` — но `amount` и так уже равнялся
-     * произведению, а `k` — ровно тот множитель, который только что добавлен.
-     * Мутант считал то же самое и выживал заслуженно; замок тут ни при чём.
-     * Теперь сумма отвязывается от ПОСЛЕДНЕГО множителя — это и есть дефект,
-     * который ревью поймало на живом экране.
+     * 🔴 THE MUTATION WAS REWRITTEN: the earlier one was EQUIVALENT. It replaced
+     * `productOf(factors)` with `amount × k` — but `amount` already equalled the
+     * product, and `k` was exactly the factor just added. The mutant computed the
+     * same thing and survived deservedly; the lock was not at fault. Now the
+     * amount is detached from the LAST factor — the very defect that was caught
+     * on the live screen.
      */
     from: '  line.amount = productOf(line.factors);',
     to: '  line.amount = productOf(line.factors.slice(0, -1));',
     expect: 'строка равна произведению своих множителей',
   },
   {
-    /** невидимое масштабирование: множитель не попадает в подписи */
+    /** invisible scaling: the factor does not reach the labels */
     id: 'factor-hidden-from-screen',
     file: 'src/logic/estimate.ts',
     from: '  line.factors.push({ label, value: fmtMul(k), mul: scalar(k), hourly });',
@@ -426,7 +432,7 @@ const MUTATIONS = [
     expect: 'строка равна произведению своих множителей',
   },
   {
-    /** потери снова считаются выручкой, а не прибылью */
+    /** losses are again counted from revenue, not profit */
     id: 'leak-counts-revenue',
     file: 'src/logic/estimate.ts',
     from: '  const profitPerDeal = scale.check * scale.margin;',
@@ -434,7 +440,7 @@ const MUTATIONS = [
     expect: 'в строке leak стоит прибыль с заказа, а не выручка',
   },
   {
-    /** часы снова превращаются в деньги целиком — «это же зарплата» */
+    /** hours again turn into money in full — "it is payroll anyway" */
     id: 'recovery-full',
     file: 'src/config/estimates.ts',
     from: 'export const RECOVERY: Range = { low: 0.3, high: 0.45 };',
@@ -442,7 +448,7 @@ const MUTATIONS = [
     expect: 'деньги за час равны ставке × доля реализуемости',
   },
   {
-    /** обрезка вероятности снова стоит ДО размытия вилки → «118%» на экране */
+    /** the probability clamp is again BEFORE the range blur → "118%" on screen */
     id: 'probability-clamp-before-blur',
     file: 'src/logic/estimate.ts',
     from: '      ? clampRange(around(refined.timesPerYear / 12), 0, 1)',
@@ -450,7 +456,7 @@ const MUTATIONS = [
     expect: 'вероятность не больше 100%',
   },
   {
-    /** гард противоречивых ответов снят — страница снова считает что угодно */
+    /** the guard on contradictory answers is removed — the page again computes anything */
     id: 'consistency-guard-off',
     file: 'src/logic/estimate.ts',
     from: '  return { ok: profitHigh >= PAYROLL_COVERAGE * payroll, profitHigh, payroll };',
@@ -458,7 +464,7 @@ const MUTATIONS = [
     expect: 'гард ловит расклад, где прибыль не покрывает фонда оплаты',
   },
   {
-    /** ручной труд снова не замечает объём заказов */
+    /** manual labour again ignores the order volume */
     id: 'volume-factor-flat',
     file: 'src/logic/estimate.ts',
     from: '  const volume = volumeSensitive ? volumeFactor(scale.leads) : 1;',
@@ -466,7 +472,7 @@ const MUTATIONS = [
     expect: 'документы по заказу растут с потоком',
   },
   {
-    /** кнопка снова рисуется при незаданном контакте — ссылка-обманка */
+    /** the button is again drawn with no contact set — a dummy link */
     id: 'cta-shown-without-contact',
     test: 'без заданного контакта адреса нет вовсе — ссылка в никуда хуже её отсутствия',
     file: 'src/logic/contact.ts',
@@ -475,7 +481,7 @@ const MUTATIONS = [
     expect: 'без заданного контакта адреса нет вовсе',
   },
   {
-    /** текст сообщения перестаёт кодироваться — ссылка рвётся тихо */
+    /** the message text is no longer encoded — the link breaks silently */
     id: 'cta-text-not-encoded',
     test: 'текст закодирован, и в адресе не остаётся сырых пробелов и решёток',
     file: 'src/logic/contact.ts',
@@ -484,7 +490,7 @@ const MUTATIONS = [
     expect: 'текст закодирован',
   },
   {
-    /** в первое сообщение уходят все строки, включая поглощённые */
+    /** all lines go into the first message, including the absorbed ones */
     id: 'cta-sends-every-line',
     test: 'список пунктов ограничен',
     file: 'src/logic/contact.ts',
@@ -493,7 +499,7 @@ const MUTATIONS = [
     expect: 'список пунктов ограничен',
   },
   {
-    /** проба ревью P8: расклад расходится с картой — всё в одну ступень */
+    /** the breakdown diverges from the map — everything in one level */
     id: 'landing-mix-all-self',
     file: 'src/logic/fix-mix.ts',
     test: 'числа в раскладе совпадают с тем, что нарисовано на карте',
@@ -502,7 +508,7 @@ const MUTATIONS = [
     expect: 'расклад совпадает с картой',
   },
   {
-    /** проба ревью P9: «задето участков» печатает не то число */
+    /** "nodes affected" prints the wrong number */
     id: 'landing-affected-wrong-number',
     file: 'src/landing/render.ts',
     test: 'строка «задето участков» называет ВСЕ задетые, а не одну ступень',
@@ -511,7 +517,7 @@ const MUTATIONS = [
     expect: 'названы все задетые участки',
   },
   {
-    /** проба ревью P12: полоски долей всегда во всю ширину */
+    /** share bars are always full width */
     id: 'landing-share-always-full',
     file: 'src/landing/render.ts',
     test: 'полоска доли отражает расчёт, а не рисуется на всю ширину',
@@ -520,8 +526,8 @@ const MUTATIONS = [
     expect: 'полоска доли отражает расчёт',
   },
   {
-    /* 🔴 ПЕРЕПИСАНА: список пунктов сведён к четырём болям страницы, прежний
-       шаблон целился в снятый `unknown-margin` и перестал находиться. */
+    /* 🔴 REWRITTEN: the item list was reduced to the four pains of the page; the
+       earlier pattern targeted the removed `unknown-margin` and stopped matching. */
     id: 'landing-symptoms-count-drift',
     file: 'src/landing/copy-landing.ts',
     test: 'пунктов ровно четыре — секция не заменяет полный диагност',
@@ -530,7 +536,7 @@ const MUTATIONS = [
     expect: 'пунктов ровно четыре, и это те же боли, что на странице',
   },
   {
-    /** проба ревью P14: английская подпись состояния всегда «calm» */
+    /** the English state label is always "calm" */
     id: 'landing-pain-label-flat',
     file: 'src/landing/copy-landing.ts',
     test: 'английская подпись участка называет его настоящее состояние',
@@ -539,7 +545,7 @@ const MUTATIONS = [
     expect: 'подпись следует за состоянием',
   },
   {
-    /** проба ревью P10: разговор начинается с «нужна разработка» */
+    /** the conversation starts with "development needed" */
     id: 'landing-fix-order-reversed',
     file: 'src/logic/fix-mix.ts',
     test: 'порядок ступеней ведёт от «сами» к «нужна разработка», а не наоборот',
@@ -548,7 +554,7 @@ const MUTATIONS = [
     expect: 'порядок ступеней от «сами» к «разработке»',
   },
   {
-    /** проба ревью P3-P7: английская строка подменена русской */
+    /** an English string is replaced with a Russian one */
     id: 'landing-en-hint-russian',
     file: 'src/landing/copy-landing.ts',
     test: 'в английской разметке нет кириллицы — включая саму карту',
@@ -557,7 +563,7 @@ const MUTATIONS = [
     expect: 'английские строки панелей переведены',
   },
   {
-    /** участки снова без имён: легенда исчезает */
+    /** nodes are nameless again: the legend disappears */
     id: 'landing-legend-gone',
     file: 'src/landing/render.ts',
     test: 'каждый задетый участок назван в легенде словами',
@@ -566,10 +572,10 @@ const MUTATIONS = [
     expect: 'участки названы в легенде',
   },
   {
-    /* 🔴 ОСИРОТЕЛА И ПЕРЕПИСАНА: целилась в подпись участка НА КАРТЕ, а та
-       переехала строкой под карту — подписи ложились на соседние соты
-       (снимки владельца). Шаблон перестал находиться, харнесс честно писал
-       SKIPPED, но инвариант «выбранный участок назван» никто не стерёг. */
+    /* 🔴 ORPHANED AND REWRITTEN: it targeted the node label ON THE MAP, which
+       moved to a line below the map — labels overlapped neighbouring cells. The
+       pattern stopped matching, the harness honestly reported SKIPPED, but nobody
+       guarded the invariant "the selected node is named". */
     id: 'picked-line-gone',
     file: 'src/landing/render.ts',
     from: "  if (!state.focus) return '';",
@@ -578,9 +584,9 @@ const MUTATIONS = [
     expect: 'выбранный участок назван строкой под картой',
   },
   {
-    /* строка под картой теряет роль участка: остаётся голое имя без объяснения.
-       🔴 ПЕРЕПИСАНА: роль теперь берётся из переводов (`nodeRole`), а не из
-       русского конфига напрямую — прежний шаблон перестал находиться. */
+    /* the line below the map loses the node's role: a bare name without explanation.
+       🔴 REWRITTEN: the role now comes from the translations (`nodeRole`), not
+       directly from the Russian config — the earlier pattern stopped matching. */
     id: 'picked-line-without-role',
     file: 'src/landing/render.ts',
     from: '  const роль = nodeRole(state.focus, state.lang);',
@@ -589,10 +595,10 @@ const MUTATIONS = [
     expect: 'строка под картой объясняет, что делает участок',
   },
   {
-    /* 🔴 ПЕРЕПИСАНА ВСЛЕД ЗА КНОПКОЙ: адрес диагноста теперь собирается с
-       пробросом выбора и проходит через конструктор URL, который кодирует
-       кавычку сам. Экранирование осталось единственной защитой на ДРУГОМ
-       пути — у запасной дороги, туда и целимся. */
+    /* 🔴 REWRITTEN TOGETHER WITH THE BUTTON: the diagnostic address is now built
+       with the selection passed along and goes through the URL constructor, which
+       encodes the quote itself. Escaping remains the only protection on the OTHER
+       path — the fallback route — so that is the target. */
     id: 'landing-actions-unescaped',
     file: 'src/landing/render.ts',
     test: 'якорь запасной дороги экранируется',
@@ -601,7 +607,7 @@ const MUTATIONS = [
     expect: 'якорь запасной дороги экранирован',
   },
   {
-    /** карта снова выдаёт себя за одну картинку и прячет участки от диктора */
+    /** the map again poses as a single image and hides the nodes from a screen reader */
     id: 'landing-map-role-img',
     file: 'src/landing/render.ts',
     test: 'карта не выдаёт себя за одну картинку, скрывая участки',
@@ -610,7 +616,7 @@ const MUTATIONS = [
     expect: 'карта не выдаёт себя за одну картинку',
   },
   {
-    /** подписи зон снова берутся из русского конфига — английская страница врёт */
+    /** zone labels again come from the Russian config — the English page lies */
     id: 'landing-zone-title-ru-only',
     file: 'src/landing/copy-landing.ts',
     test: 'в английской разметке нет кириллицы — включая саму карту',
@@ -619,7 +625,7 @@ const MUTATIONS = [
     expect: 'подписи зон переводятся',
   },
   {
-    /** названия участков перестают переводиться */
+    /** node names stop being translated */
     id: 'landing-node-title-ru-only',
     file: 'src/landing/copy-landing.ts',
     test: 'в английской разметке нет кириллицы — включая саму карту',
@@ -628,7 +634,7 @@ const MUTATIONS = [
     expect: 'названия участков переводятся',
   },
   {
-    /** связи рисуются всегда — карта превращается в паутину */
+    /** edges are always drawn — the map turns into a web */
     id: 'landing-edges-always-on',
     file: 'src/landing/render.ts',
     test: 'без выбранного участка связи не рисуются — иначе паутина',
@@ -637,7 +643,7 @@ const MUTATIONS = [
     expect: 'связи только у выбранного участка',
   },
   {
-    /** карта рисует только задетые узлы — остальной бизнес исчезает */
+    /** the map draws only affected nodes — the rest of the business disappears */
     id: 'landing-map-drops-calm-nodes',
     file: 'src/landing/render.ts',
     test: 'рисует все узлы дерева, а не подмножество',
@@ -646,7 +652,7 @@ const MUTATIONS = [
     expect: 'на карте все узлы дерева',
   },
   {
-    /** расклад считает не все задетые узлы — сумма перестаёт сходиться с картой */
+    /** the breakdown does not count all affected nodes — the sum stops matching the map */
     id: 'fixmix-counts-only-source',
     file: 'src/logic/fix-mix.ts',
     test: 'сумма ступеней равна числу задетых узлов — «прочих» не бывает',
@@ -655,7 +661,7 @@ const MUTATIONS = [
     expect: 'расклад сходится с числом задетых узлов',
   },
   {
-    /** узел посчитан в ступени, но не в итоге — доли поедут молча */
+    /** a node is counted in its level but not in the total — the shares drift silently */
     id: 'fixmix-total-not-counted',
     file: 'src/logic/fix-mix.ts',
     from: '    mix[node.fix]++;\n    mix.total++;',
@@ -664,7 +670,7 @@ const MUTATIONS = [
     expect: 'итог считается вместе со ступенями',
   },
   {
-    /** деление на ноль при пустом выборе — на экран уходит NaN% */
+    /** division by zero on an empty selection — NaN% goes to the screen */
     id: 'fixshare-nan-on-empty',
     file: 'src/logic/fix-mix.ts',
     test: 'пустой выбор молчит, а не печатает NaN',
@@ -673,7 +679,7 @@ const MUTATIONS = [
     expect: 'пустой выбор не печатает NaN',
   },
   {
-    /** подпись кнопки снова зашита мессенджерной, хотя открывается страница */
+    /** the button label is again hard-coded as a messenger one although a page opens */
     id: 'cta-label-hardcoded',
     test: 'подпись не подменяется зашитой строкой',
     file: 'src/ui/ResultScreen.tsx',
@@ -682,28 +688,28 @@ const MUTATIONS = [
     expect: 'подпись в разметке — та, что назвала цель, а не зашитая',
   },
   {
-    /** в разметку уходит голый адрес вместо собранного логикой */
+    /** a bare address goes into the markup instead of the one built by the logic */
     id: 'cta-href-hardcoded',
     test: 'ветка «страница»: адрес и подпись взяты у цели',
     file: 'src/ui/ResultScreen.tsx',
-    // 🔴 ОСИРОТЕЛА ПРИ СЛИЯНИИ (SKIPPED): в тег встал `onClick` воронки
+    // 🔴 ORPHANED AFTER A MERGE (SKIPPED): the funnel `onClick` was added to the tag
     from: '<a className="cta" href={cta.href} target="_blank" rel="noopener noreferrer" onClick={() => track(\'contact\')}>',
     to: '<a className="cta" href={COPY.cta.siteUrl} target="_blank" rel="noopener noreferrer" onClick={() => track(\'contact\')}>',
     expect: 'в разметку уходит именно тот адрес, что собрала логика',
   },
   {
-    /** снят noreferrer — адрес диагноста утекает принимающей стороне */
+    /** noreferrer removed — the diagnostic address leaks to the receiving side */
     id: 'cta-referrer-leaks',
     test: 'открывается в новой вкладке, без доступа к открывшей странице и без Referer',
     file: 'src/ui/ResultScreen.tsx',
-    // шаблон привязан к основной кнопке: у ссылки на канал тот же `rel`, и
-    // голый `rel="..."` стал неуникальным — харнесс честно дал бы SKIPPED
+    // the pattern is tied to the main button: the channel link has the same `rel`,
+    // and a bare `rel="..."` became non-unique — the harness would honestly report SKIPPED
     from: 'href={cta.href} target="_blank" rel="noopener noreferrer"',
     to: 'href={cta.href} target="_blank" rel="noopener"',
     expect: 'открывается в новой вкладке, без доступа к открывшей странице и без Referer',
   },
   {
-    /** заглушка перестала выводиться — под расчётом просто пусто */
+    /** the placeholder is no longer rendered — just emptiness below the estimate */
     id: 'cta-nocontact-not-rendered',
     test: 'вместо кнопки человек видит объяснение, а не пустое место',
     file: 'src/ui/ResultScreen.tsx',
@@ -712,17 +718,17 @@ const MUTATIONS = [
     expect: 'вместо кнопки человек видит объяснение, а не пустое место',
   },
   {
-    /** переход в том же окне — расчёт человека стирается без возврата */
+    /** navigation in the same tab — the visitor's estimate is wiped with no way back */
     id: 'cta-same-tab',
     test: 'открывается в новой вкладке, без доступа к открывшей странице и без Referer',
     file: 'src/ui/ResultScreen.tsx',
-    // 🔴 ОСИРОТЕЛА ПРИ СЛИЯНИИ (SKIPPED): в тег встал `onClick` воронки
+    // 🔴 ORPHANED AFTER A MERGE (SKIPPED): the funnel `onClick` was added to the tag
     from: '<a className="cta" href={cta.href} target="_blank" rel="noopener noreferrer" onClick={() => track(\'contact\')}>',
     to: '<a className="cta" href={cta.href} onClick={() => track(\'contact\')}>',
     expect: 'открывается в новой вкладке',
   },
   {
-    /** расчёт снова уезжает в адресную строку, вопреки обещанию первого экрана */
+    /** the estimate again goes into the address bar, against the first-screen promise */
     id: 'cta-calc-leaks-to-url',
     test: 'в адрес страницы не уезжает ни сумма, ни часы, ни список проблем',
     file: 'src/logic/contact.ts',
@@ -731,7 +737,7 @@ const MUTATIONS = [
     expect: 'в адрес страницы не уезжает ни сумма, ни список проблем',
   },
   {
-    /** битый адрес снова роняет экран результата целиком */
+    /** a broken address again crashes the whole result screen */
     id: 'cta-url-unguarded',
     test: 'битый или чужой по схеме адрес гасит кнопку, а не роняет экран',
     file: 'src/logic/contact.ts',
@@ -740,7 +746,7 @@ const MUTATIONS = [
     expect: 'битый или чужой по схеме адрес гасит кнопку, а не роняет экран',
   },
   {
-    /** исполняемая схема в адресе кнопки */
+    /** an executable scheme in the button address */
     id: 'cta-scheme-unchecked',
     test: 'битый или чужой по схеме адрес гасит кнопку, а не роняет экран',
     file: 'src/logic/contact.ts',
@@ -749,7 +755,7 @@ const MUTATIONS = [
     expect: 'битый или чужой по схеме адрес гасит кнопку, а не роняет экран',
   },
   {
-    /** чужой домен с нашим суффиксом: evilexample.com */
+    /** a foreign domain with our suffix: evilexample.com */
     id: 'cta-lookalike-domain',
     test: 'адрес страницы ведёт на наш домен и в конкретный раздел',
     file: 'src/config/copy.ts',
@@ -758,7 +764,7 @@ const MUTATIONS = [
     expect: 'адрес страницы ведёт на наш домен и в конкретный раздел',
   },
   {
-    /** якорь есть, но ведёт не в раздел с формой */
+    /** the anchor exists but does not lead to the form section */
     id: 'cta-anchor-anywhere',
     test: 'адрес страницы ведёт на наш домен и в конкретный раздел',
     file: 'src/config/copy.ts',
@@ -767,7 +773,7 @@ const MUTATIONS = [
     expect: 'адрес страницы ведёт на наш домен и в конкретный раздел',
   },
   {
-    /** страница как канал отключена — под расчётом снова тупик */
+    /** the page as a channel is disabled — a dead end below the estimate again */
     id: 'cta-site-channel-off',
     test: 'без мессенджера ведёт на страницу команды, а не в пустоту',
     file: 'src/logic/contact.ts',
@@ -776,7 +782,7 @@ const MUTATIONS = [
     expect: 'без мессенджера ведёт на страницу команды',
   },
   {
-    /** заглушка на случай отсутствия обоих адресов стёрта в пустую */
+    /** the placeholder for the case of both addresses missing is wiped to empty */
     id: 'cta-nocontact-empty',
     test: 'заглушка на случай, когда не останется ни одного адреса, не пуста',
     file: 'src/config/copy.ts',
@@ -785,7 +791,7 @@ const MUTATIONS = [
     expect: 'заглушка на случай, когда не останется ни одного адреса, не пуста',
   },
   {
-    /** ставка часа снова одна на любой размер компании */
+    /** the hourly rate is again the same for any company size */
     id: 'hourly-rate-flat',
     file: 'src/config/estimates.ts',
     from: '  { upTo: 40, rate: { low: 15, high: 20 } },',
@@ -809,8 +815,8 @@ const MUTATIONS = [
   {
     id: 'progress-role-off',
     file: 'src/Diagnostic.tsx',
-    // шаблон включает соседнюю строку: голое `role="progressbar"` встречается
-    // ещё и в комментарии рядом, и мутация уходила туда
+    // the pattern includes the neighbouring line: a bare `role="progressbar"` also
+    // occurs in a comment nearby, and the mutation used to land there
     from: 'className="progress"\n          role="progressbar"',
     to: 'className="progress"',
     expect: 'индикатор шага объявляет роль',
@@ -830,8 +836,9 @@ const MUTATIONS = [
     expect: 'замок на хранилища видит реальные вызовы',
   },
   /*
-   * СТАВКА ЧАСА ПО РЫНКУ, А НЕ ПО КУРСУ. Каждая мутация возвращает свой кусок
-   * прежнего поведения — «курс переводит и уровень оплаты труда тоже».
+   * THE HOURLY RATE FOLLOWS THE MARKET, NOT THE EXCHANGE RATE. Each mutation
+   * brings back its piece of the earlier behaviour — "the exchange rate also
+   * converts the pay level".
    */
   {
     id: 'market-rate-ignored',
@@ -855,9 +862,9 @@ const MUTATIONS = [
     expect: 'гард согласованности судит по той же ставке, что печатается в строках',
   },
   /*
-   * ВТОРОЙ КАДР КАРТЫ. Дефект, ради которого эти замки заведены, был чисто
-   * экранным: тесты зеленели, разметка валидна, а «как может быть» читался как
-   * выключенная карта. Каждая мутация ниже возвращает свою часть той пустоты.
+   * THE SECOND MAP FRAME. The defect these locks were introduced for was purely
+   * visual: tests were green, the markup valid, yet "as it could be" read as a
+   * switched-off map. Each mutation below brings back its part of that emptiness.
    */
   {
     id: 'mend-not-marked',
@@ -881,9 +888,10 @@ const MUTATIONS = [
     expect: 'ступень во втором кадре названа «станет спокойно»',
   },
   /*
-   * Счётчик зоны считается В ДВУХ местах — на подложке карты и в списке под ней
-   * (на узком экране виден только список). Одна мутация на оба места лгала бы:
-   * пока цел второй, замок краснеет и «защита» выглядит доказанной.
+   * The zone counter is computed in TWO places — on the map backdrop and in the
+   * list below it (on a narrow screen only the list is visible). One mutation
+   * for both places would lie: while the second is intact, the lock goes red
+   * and the "protection" looks proven.
    */
   {
     id: 'zone-counters-map-zeroed',
@@ -928,9 +936,9 @@ const MUTATIONS = [
     expect: 'часы выходят на экран с единицей измерения, а не голым диапазоном',
   },
   {
-    /* подписи зон возвращаются НА карту — то самое наслоение, которое владелец
-       показал скриншотом, а замок на кегль 9 не видел.
-       🔴 ПЕРЕПИСАНА: подписи убраны с карты совсем, целимся в это свойство. */
+    /* zone labels return ONTO the map — the very overlap seen on a real phone
+       that the lock on font size 9 did not see.
+       🔴 REWRITTEN: labels are removed from the map entirely; that property is the target. */
     id: 'zone-labels-back-on-map',
     file: 'src/landing/render.ts',
     from: "    .map((z) => `<circle class=\"om-zone${z.id === зонаАктивного ? ' on' : ''}\" ` +",
@@ -939,9 +947,9 @@ const MUTATIONS = [
     expect: 'на карте нет подписей зон',
   },
   {
-    /* список под картой показывает только задетые зоны — остальные теряют имена.
-       🔴 ПЕРЕПИСАНА: имя зоны стало кнопкой (связь «пятно ↔ имя»), прежний
-       шаблон целился в старую разметку строки. */
+    /* the list below the map shows only affected zones — the others lose their names.
+       🔴 REWRITTEN: the zone name became a button (the link "blob ↔ name"); the
+       earlier pattern targeted the old row markup. */
     id: 'zone-list-only-touched',
     file: 'src/landing/render.ts',
     from: "        `<li class=\"om-zone-item${горит > 0 ? ' touched' : ''}${активна ? ' on' : ''}\">` +",
@@ -950,8 +958,8 @@ const MUTATIONS = [
     expect: 'список зон не прячет незадетые',
   },
   {
-    // счётчик в списке считает ВСЕ узлы зоны, а не задетые: список и карта
-    // начинают рассказывать разное
+    // the counter in the list counts ALL nodes of the zone, not the affected ones:
+    // the list and the map start telling different stories
     id: 'zone-count-counts-all',
     file: 'src/landing/render.ts',
     from: '      const горит = свои.filter((n) => задето.has(n.id)).length;',
@@ -960,8 +968,8 @@ const MUTATIONS = [
     expect: 'счётчик зоны считает задетое, а не всё подряд',
   },
   {
-    // разбор адреса перестаёт отличать свой slug от чужого: ссылка из старого
-    // ролика начинает отмечать несуществующую боль
+    // address parsing stops telling its own slug from a foreign one: a link from
+    // an old video starts checking a non-existent pain
     id: 'link-takes-any-slug',
     file: 'src/logic/deep-link.ts',
     from: '    if (знаетБоль(id) && !pains.includes(id)) pains.push(id);',
@@ -970,7 +978,7 @@ const MUTATIONS = [
     expect: 'чужой slug не отмечает несуществующую боль',
   },
   {
-    // дубликат в адресе снова отмечает дважды
+    // a duplicate in the address checks twice again
     id: 'link-keeps-duplicates',
     file: 'src/logic/deep-link.ts',
     from: '    if (знаетБоль(id) && !pains.includes(id)) pains.push(id);',
@@ -979,7 +987,7 @@ const MUTATIONS = [
     expect: 'дубликат в адресе схлопывается',
   },
   {
-    // схема адреса больше не проверяется: `javascript:` доезжает до href
+    // the address scheme is no longer checked: `javascript:` reaches the href
     id: 'link-any-scheme',
     file: 'src/logic/deep-link.ts',
     from: "  if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';",
@@ -988,7 +996,7 @@ const MUTATIONS = [
     expect: 'кнопка ведёт только по http(s)',
   },
   {
-    // пустой выбор снова тащит хвост в адрес
+    // an empty selection again drags a tail into the address
     id: 'link-empty-tail',
     file: 'src/logic/deep-link.ts',
     from: "  if (годные.length > 0) params.set('pain', годные.join(SEP));",
@@ -997,8 +1005,8 @@ const MUTATIONS = [
     expect: 'пустой выбор не оставляет хвоста',
   },
   {
-    // счёт зон считается по списку выбранных болей, а не по задетым участкам —
-    // строка начинает расходиться с картой
+    // the zone count is computed from the list of selected pains, not from the
+    // affected nodes — the line starts diverging from the map
     id: 'summary-zones-off',
     file: 'src/landing/render.ts',
     from: '    const зона = nodeById(n.nodeId)?.zone;\n    if (зона) зоны.add(зона);',
@@ -1007,7 +1015,7 @@ const MUTATIONS = [
     expect: 'охват в строке сходится с картой',
   },
   {
-    // кнопка не замечает выбора и всегда зовёт на «полную диагностику»
+    // the button ignores the selection and always invites to the "full diagnostic"
     id: 'cta-never-changes',
     file: 'src/landing/render.ts',
     from: '  const надпись =\n    state.picked.length >= 2 ? copy.ctaMap : state.picked.length === 1 ? copy.ctaDeep : copy.ctaFull;',
@@ -1016,7 +1024,7 @@ const MUTATIONS = [
     expect: 'кнопка меняется вместе с выбором',
   },
   {
-    // склонение отключено: «задето 9 участок»
+    // plural agreement is disabled: a wrong noun form after a number
     id: 'plural-single-form',
     file: 'src/landing/copy-landing.ts',
     from: '  if (десять === 1) return formsRu[0];',
@@ -1025,7 +1033,7 @@ const MUTATIONS = [
     expect: 'формы согласованы с числом',
   },
   {
-    // ступени крупных чисел нет: всё, что больше тысячи, снова уезжает в «k»
+    // no tier for large numbers: everything above a thousand goes into "k" again
     id: 'compact-thousands-only',
     file: 'src/logic/format.ts',
     from: "    if (показ < 1000) return `${String(показ).replace('.', ',')}${суффикс}`;",
@@ -1034,7 +1042,7 @@ const MUTATIONS = [
     expect: 'перед суффиксом никогда не стоит число в тысячу и больше',
   },
   {
-    // ступени миллионов нет по имени: крупное число зовётся тысячами
+    // the millions tier is missing by name: a large number is called thousands
     id: 'million-called-thousand',
     file: 'src/logic/format.ts',
     from: "    [1e6, 'M'],",
@@ -1043,7 +1051,7 @@ const MUTATIONS = [
     expect: 'миллионы пишутся миллионами, а не тысячами тысяч',
   },
   {
-    // суффикс схлопывается всегда: «425k–1M» превращается в ложное «425–1M»
+    // the suffix always collapses: "425k–1M" turns into a false "425–1M"
     id: 'suffix-collapse-always',
     file: 'src/logic/format.ts',
     from: "  const общийСуффикс = suffixOf(low) !== '' && suffixOf(low) === suffixOf(high);",
@@ -1051,7 +1059,7 @@ const MUTATIONS = [
     test: 'суффикс тысяч схлопывается только когда он общий',
     expect: 'суффикс тысяч схлопывается только когда он общий',
   },  {
-    // приглашение подменено публичным адресом канала — атрибуция «diagnost» слепнет
+    // the invite is replaced with the public channel address — the "diagnost" attribution goes blind
     id: 'channel-url-public',
     file: 'src/config/copy.ts',
     from: "    url: 'https://t.me/+INVITE_CODE',",
@@ -1060,7 +1068,7 @@ const MUTATIONS = [
     expect: 'адрес канала — ровно именная ссылка-приглашение',
   },
   {
-    // к адресу канала дописана метка: обещание «ничего не отправляется» нарушено
+    // a tag is appended to the channel address: the promise "nothing is sent" is broken
     id: 'channel-url-query',
     file: 'src/ui/ResultScreen.tsx',
     from: '<a className="channel-link" href={COPY.channel.url} target="_blank"',
@@ -1069,7 +1077,7 @@ const MUTATIONS = [
     expect: 'в адресе канала нет ни параметров, ни якоря',
   },
   {
-    // подпись ссылки пропала — ссылки на канал на экране нет
+    // the link label is gone — there is no channel link on screen
     id: 'channel-not-rendered',
     file: 'src/ui/ResultScreen.tsx',
     from: '          {COPY.channel.button}\n',
@@ -1078,7 +1086,7 @@ const MUTATIONS = [
     expect: 'ссылка на канал есть на экране результата',
   },
   {
-    // пояснение к ссылке пропало: голая кнопка «Читать канал» без контекста
+    // the lead-in to the link is gone: a bare channel button without context
     id: 'channel-lead-dropped',
     file: 'src/ui/ResultScreen.tsx',
     from: '        <span>{COPY.channel.lead}</span>\n',
@@ -1087,7 +1095,7 @@ const MUTATIONS = [
     expect: 'пояснение к ссылке на канал на месте',
   },
   {
-    // переход в том же окне стирает расчёт
+    // navigation in the same tab wipes the estimate
     id: 'channel-same-tab',
     file: 'src/ui/ResultScreen.tsx',
     from: 'href={COPY.channel.url} target="_blank" rel="noopener noreferrer"',
@@ -1096,7 +1104,7 @@ const MUTATIONS = [
     expect: 'канал открывается в новой вкладке',
   },
   {
-    // без noopener открытая вкладка получает доступ к этой
+    // without noopener the opened tab gets access to this one
     id: 'channel-no-noopener',
     file: 'src/ui/ResultScreen.tsx',
     from: 'href={COPY.channel.url} target="_blank" rel="noopener noreferrer"',
@@ -1105,7 +1113,7 @@ const MUTATIONS = [
     expect: 'канал открывается без доступа к открывшей странице',
   },
   {
-    // без noreferrer в t.me уходит Referer со страницы расчёта
+    // without noreferrer the Referer of the estimate page goes to t.me
     id: 'channel-referrer-leaks',
     file: 'src/ui/ResultScreen.tsx',
     from: 'href={COPY.channel.url} target="_blank" rel="noopener noreferrer"',
@@ -1114,7 +1122,7 @@ const MUTATIONS = [
     expect: 'канал открывается без Referer',
   },
   {
-    // ссылка на канал оделась основной кнопкой и спорит с ней
+    // the channel link is dressed as the main button and competes with it
     id: 'channel-dressed-as-cta',
     file: 'src/ui/ResultScreen.tsx',
     from: '<a className="channel-link" href',
@@ -1123,14 +1131,15 @@ const MUTATIONS = [
     expect: 'ссылка на канал вторична',
   },
   /*
-   * РАСХОЖДЕНИЕ В ОТВЕТАХ — НАХОДКА, А НЕ СТЕНА (24.09). Жалоба владельца: экран
-   * отказа считать получали 310 раскладов из 625. Каждая точка применения —
-   * своим замком. Мутации M1–M7 — те, что пережили первую редакцию замка на
-   * аудите: они здесь, чтобы слепота не вернулась.
+   * A MISMATCH IN THE ANSWERS IS A FINDING, NOT A WALL. 310 of the 625 answer
+   * combinations used to get a refusal-to-compute screen. Each point of
+   * application has its own lock. Mutations M1–M7 are the ones that survived
+   * the first revision of the lock: they are here so the blindness does not
+   * return.
    */
   {
-    // 🔴 ОСИРОТЕЛА ПРИ СЛИЯНИИ (SKIPPED): между `<>` и приговором встала
-    // печатная шапка. Якорь — на шапке, первой строке экрана.
+    // 🔴 ORPHANED AFTER A MERGE (SKIPPED): a print header was added between `<>`
+    // and the verdict. The anchor is on the header, the first line of the screen.
     id: 'gap-wall-back',
     file: 'src/ui/ResultScreen.tsx',
     from: '  return (\n    <>\n      <PrintHead scale={scale} date={printDate} />',
@@ -1147,7 +1156,7 @@ const MUTATIONS = [
     test: 'блок расхождения стоит ровно там, где ответы не сходятся, — в трёх валютах, с верными суммами по местам',
   },
   {
-    /** M1 аудита: «поправить» ведёт на рестарт */
+    /** M1: "fix" leads to a restart */
     id: 'gap-fix-restarts',
     file: 'src/ui/ResultScreen.tsx',
     from: 'onFix={onBackToScale}',
@@ -1156,7 +1165,7 @@ const MUTATIONS = [
     test: 'экран передаёт в блок onBackToScale, а не рестарт',
   },
   {
-    /** M1 аудита, вторая точка: кнопка внутри блока не зовёт onFix */
+    /** M1, second point: the button inside the block does not call onFix */
     id: 'gap-button-noop',
     file: 'src/ui/ResultScreen.tsx',
     from: '<button type="button" className="gap-fix" onClick={onFix}>',
@@ -1165,7 +1174,7 @@ const MUTATIONS = [
     test: 'кнопка «Поправить ответы» ведёт на масштаб, а не на рестарт',
   },
   {
-    /** M2 аудита: главное число пустое при расхождении */
+    /** M2: the main number is empty on a mismatch */
     id: 'gap-hero-empty',
     file: 'src/ui/ResultScreen.tsx',
     from: '            {heroMoney}\n',
@@ -1174,7 +1183,7 @@ const MUTATIONS = [
     test: 'на КАЖДОМ раскладе сетки экран показывает число и карту',
   },
   {
-    /** M3 аудита: прибыль и фонд переставлены местами */
+    /** M3: profit and payroll are swapped */
     id: 'gap-sums-swapped',
     file: 'src/ui/ResultScreen.tsx',
     from: '          formatMoney(consistency.profitHigh, scale.currency),\n          formatMoney(consistency.payroll, scale.currency),',
@@ -1183,7 +1192,7 @@ const MUTATIONS = [
     test: 'блок расхождения стоит ровно там, где ответы не сходятся, — в трёх валютах, с верными суммами по местам',
   },
   {
-    /** M4 аудита: блок в разметке, но спрятан */
+    /** M4: the block is in the markup but hidden */
     id: 'gap-hidden',
     file: 'src/ui/ResultScreen.tsx',
     from: '<section className="gap" aria-labelledby="gap-title">',
@@ -1192,14 +1201,15 @@ const MUTATIONS = [
     test: 'на КАЖДОМ раскладе сетки экран показывает число и карту',
   },
   /*
-   * M5 «подсказка всегда в долларах» и M6 «пропало объяснение разрыва» СНЯТЫ
-   * 24.09 вместе с тем, что они стерегли: подсказка на экране масштаба больше
-   * не несёт сумм (две строки, UX-аудит), а абзац `gapMeaning` удалён — он
-   * спорил с рамкой роста и звучал приговором. Мутировать нечего; суммы блока
-   * на экране результата по-прежнему стережёт `gap-sums-swapped`.
+   * M5 "the hint is always in dollars" and M6 "the gap explanation is gone" were
+   * REMOVED together with what they guarded: the hint on the scale screen no
+   * longer carries amounts (two lines), and the `gapMeaning` paragraph was
+   * deleted — it argued with the growth frame and sounded like a verdict.
+   * Nothing left to mutate; the amounts of the block on the result screen are
+   * still guarded by `gap-sums-swapped`.
    */
   {
-    /** M7 аудита: панель кнопок спрятана стилем */
+    /** M7: the button dock is hidden by a style */
     id: 'scale-dock-hidden',
     file: 'src/ui/ScaleScreen.tsx',
     from: '      <div className="dock">',
@@ -1224,7 +1234,7 @@ const MUTATIONS = [
     test: 'появляется только при расхождении и только когда разрешено местом; кнопка дальше открыта всегда',
   },
   {
-    /** развёрнута 24.09: рамку роста снова прячут при расхождении */
+    /** reversed: the growth frame is again hidden on a mismatch */
     id: 'gap-growth-hidden',
     file: 'src/ui/ResultScreen.tsx',
     from: '{!est.belowStep && est.money.high > 0 && (',
@@ -1233,7 +1243,7 @@ const MUTATIONS = [
     test: 'при расхождении рамка роста на месте — блок ей больше не противоречит',
   },
   {
-    /** главный дефект первой редакции: потолок снова по одной прибыли → «267 часов дешевле $100» */
+    /** the main defect of the first revision: the ceiling by profit alone again → "267 hours cheaper than $100" */
     id: 'money-base-profit-only',
     file: 'src/logic/estimate.ts',
     from: '  return c.ok ? c.profitHigh : Math.max(c.profitHigh, c.payroll);',
@@ -1242,18 +1252,19 @@ const MUTATIONS = [
     test: 'нет «0–…» в числе и нет среза «предел» глубже, чем на согласованных',
   },
   {
-    /** потолок снят совсем на расходящихся → «829% денег компании» у микро */
+    /** the ceiling removed entirely on inconsistent answers → "829% of the company's money" for a micro business */
     id: 'money-base-unbounded',
     file: 'src/logic/estimate.ts',
     from: '  return c.ok ? c.profitHigh : Math.max(c.profitHigh, c.payroll);',
     to: '  return c.ok ? c.profitHigh : Infinity;',
-    /* на текущем конфиге срез на расходящихся недостижим (итог там ≤ ~0,4
-       фонда) — поэтому ловит замок подписи, где порог опущен правкой конфига */
+    /* on the current config the cap is unreachable on inconsistent answers (the
+       total there is ≤ ~0.4 of payroll) — so it is caught by the note lock, where
+       the threshold is lowered by a config edit */
     expect: 'основа среза конечна и на расходящихся',
     test: 'подпись среза: «предел вашей прибыли» на согласованных, «предел размера компании» на расходящихся',
   },
   {
-    /** виновник называется без проверки, что его смена что-то чинит */
+    /** the culprit is named without checking that changing it fixes anything */
     id: 'culprit-everyone',
     file: 'src/logic/scale-answers.ts',
     from: '    return neighbours.some((p) => p !== undefined && consistencyOf({ ...scale, [id]: valueOf(p) }).ok);',
@@ -1262,7 +1273,7 @@ const MUTATIONS = [
     test: 'назван первый вопрос, смена которого на СОСЕДНИЙ пресет снимает расхождение; нет такого — null',
   },
   {
-    /** разрыв теряется по дороге к команде */
+    /** the gap is lost on the way to the team */
     id: 'contact-drops-gap',
     file: 'src/logic/contact.ts',
     from: "  const разрыв = !showsGap(scale) ? '' :",
@@ -1270,9 +1281,9 @@ const MUTATIONS = [
     expect: 'сообщение несёт разрыв',
     test: 'несёт разрыв, когда он показан на экране, и молчит о нём иначе',
   },
-  // ── UX-аудит 24.09: одиночка, один виновник, «до $X», подсказка, часы ──────
+  // ── UX: solo owner, a single culprit, "up to $X", the hint, hours ─────────
   {
-    /** одиночке снова показывают «команда стоит $3,4k» */
+    /** a solo owner is again shown "the team costs $3.4k" */
     id: 'solo-gap-shown',
     file: 'src/logic/scale-answers.ts',
     from: '  return !consistencyOf(scale).ok && scale.employees > SOLO_EMPLOYEES;',
@@ -1281,7 +1292,7 @@ const MUTATIONS = [
     test: 'одиночке разрыв не показывается нигде, хотя ответы расходятся',
   },
   {
-    /** порог одиночки съехал на «3–5» — блок пропал у тех, кому он нужен */
+    /** the solo threshold slipped to "3–5" — the block vanished for those who need it */
     id: 'solo-threshold-wide',
     file: 'src/logic/scale-answers.ts',
     from: "const SOLO_EMPLOYEES = SCALE_QUESTIONS.find((q) => q.id === 'employees')!.presets[0]!.value;",
@@ -1290,7 +1301,7 @@ const MUTATIONS = [
     test: 'блок расхождения стоит ровно там, где ответы не сходятся, — в трёх валютах, с верными суммами по местам',
   },
   {
-    /** виновник выбирается с конца порядка — «проверьте число людей» первым */
+    /** the culprit is picked from the end of the order — "check the headcount" first */
     id: 'culprit-order-reversed',
     file: 'src/logic/scale-answers.ts',
     from: '  return CULPRIT_ORDER.find(fixes) ?? null;',
@@ -1299,7 +1310,7 @@ const MUTATIONS = [
     test: 'назван первый вопрос, смена которого на СОСЕДНИЙ пресет снимает расхождение; нет такого — null',
   },
   {
-    /** без виновника подсказка обрывается на «проверьте .» */
+    /** without a culprit the hint breaks off at "check ." */
     id: 'gap-hint-no-fallback',
     file: 'src/config/copy.ts',
     from: "из новых заявок, проверьте ${culprit ?? 'ответы о масштабе'}.",
@@ -1316,7 +1327,7 @@ const MUTATIONS = [
     test: 'подсказка короткая: без сумм, одно место для проверки',
   },
   {
-    /** «команда из 21 человек» */
+    /** wrong noun case after the team size */
     id: 'gap-body-case',
     file: 'src/config/copy.ts',
     from: "команда из ${employees} ${plural(employees, 'человека', 'человек', 'человек')}",
@@ -1325,7 +1336,7 @@ const MUTATIONS = [
     test: '«из N человек» — в родительном падеже при любом N',
   },
   {
-    /** «$0–200» возвращается в приговор */
+    /** "$0–200" returns to the verdict */
     id: 'verdict-zero-back',
     file: 'src/logic/verdict-money.ts',
     from: '  if (range.low <= 0 && range.high > 0) return COPY.result.upTo(formatMoney(range.high, currency));',
@@ -1334,7 +1345,7 @@ const MUTATIONS = [
     test: 'нижний ноль не выходит на экран и в сообщение: «до X», одинаково в обоих местах',
   },
   {
-    /** сообщение команде считает сумму своим маршрутом — расходится с экраном */
+    /** the message to the team computes the amount by its own route — diverges from the screen */
     id: 'contact-own-money',
     file: 'src/logic/contact.ts',
     from: '  const сумма = verdictMoney(est);',
@@ -1343,7 +1354,7 @@ const MUTATIONS = [
     test: 'нижний ноль не выходит на экран и в сообщение: «до X», одинаково в обоих местах',
   },
   {
-    /** шапка экрана снова своим маршрутом */
+    /** the screen header again uses its own route */
     id: 'hero-own-money',
     file: 'src/ui/ResultScreen.tsx',
     from: '  const heroMoney = verdictMoney(est);',
@@ -1352,7 +1363,7 @@ const MUTATIONS = [
     test: 'экран результата показывает «до X» там, где низ округлился в ноль',
   },
   {
-    /** «12–22 рабочих часов» */
+    /** wrong plural form of "working hours" */
     id: 'hours-word-fixed',
     file: 'src/config/copy.ts',
     from: "  return plural(high, 'рабочий час', 'рабочих часа', 'рабочих часов');",
@@ -1361,7 +1372,7 @@ const MUTATIONS = [
     test: '«час» согласован с верхней границей диапазона',
   },
   {
-    /** подсказка остаётся под нижней панелью */
+    /** the hint stays under the bottom dock */
     id: 'note-reveal-never',
     file: 'src/ui/ScaleScreen.tsx',
     from: '  return noteBottom > limit ? noteBottom - limit : 0;',
@@ -1370,7 +1381,7 @@ const MUTATIONS = [
     test: 'подсказка подводится над нижней панелью ровно настолько, насколько её закрывает',
   },
   {
-    /** после правки строка «Теперь сходится» не появляется */
+    /** after a fix the "now consistent" line does not appear */
     id: 'note-fixed-never',
     file: 'src/ui/ScaleScreen.tsx',
     from: "  return hadGap ? 'fixed' : null;",
@@ -1378,9 +1389,9 @@ const MUTATIONS = [
     expect: '«Теперь сходится» после правки',
     test: 'после правки — одна строка «Теперь сходится», и только если расхождение было',
   },
-  // ── платная ступень и PDF (решение владельца 2026-09-24) ──────────────────
+  // ── paid tier and PDF ─────────────────────────────────────────────────────
   {
-    /** пустая цена больше не гасит строку → «Полная карта процессов — .» */
+    /** an empty price no longer hides the line → a dangling "Full process map — ." */
     id: 'offer-empty-price-draws',
     file: 'src/ui/OfferBlock.tsx',
     from: "  if (price === '') return null;",
@@ -1389,7 +1400,7 @@ const MUTATIONS = [
     test: 'пустая цена — строки нет в компоненте',
   },
   {
-    /** компонент перестал рисовать строку даже с ценой */
+    /** the component stopped drawing the line even with a price */
     id: 'offer-line-never',
     file: 'src/ui/OfferBlock.tsx',
     from: '  if (offer === null) return null;',
@@ -1398,7 +1409,7 @@ const MUTATIONS = [
     test: 'с ценой строка есть: цена, и без адреса — без ссылки',
   },
   {
-    /** любая схема становится ссылкой — `javascript:` в href */
+    /** any scheme becomes a link — `javascript:` in the href */
     id: 'offer-any-scheme',
     file: 'src/ui/OfferBlock.tsx',
     from: "      if (url.protocol === 'https:' || url.protocol === 'http:') href = url.toString();",
@@ -1407,7 +1418,7 @@ const MUTATIONS = [
     test: 'ссылка рисуется только на http(s)-адрес и ведёт ровно туда',
   },
   {
-    /** второй конъюнкт схемы: http-адрес молча теряет ссылку */
+    /** the second conjunct of the scheme check: an http address silently loses the link */
     id: 'offer-https-only',
     file: 'src/ui/OfferBlock.tsx',
     from: "      if (url.protocol === 'https:' || url.protocol === 'http:') href = url.toString();",
@@ -1416,7 +1427,7 @@ const MUTATIONS = [
     test: 'ссылка рисуется только на http(s)-адрес и ведёт ровно туда',
   },
   {
-    /** пробелы вместо цены считаются ценой */
+    /** whitespace instead of a price counts as a price */
     id: 'offer-price-untrimmed',
     file: 'src/ui/OfferBlock.tsx',
     from: '  const price = config.price.trim();',
@@ -1425,12 +1436,12 @@ const MUTATIONS = [
     test: 'пустая цена — строки нет в компоненте',
   },
   /*
-   * ⚠ ЭКВИВАЛЕНТНЫЙ МУТАНТ, в набор не внесён: `if (raw !== '')` → `if (true)`.
-   * `new URL('')` бросает, `catch` даёт тот же `href = null` — поведение не
-   * меняется, и подгонять под него тест значило бы стеречь написание, а не смысл.
+   * ⚠ AN EQUIVALENT MUTANT, not included in the set: `if (raw !== '')` → `if (true)`.
+   * `new URL('')` throws, `catch` gives the same `href = null` — behaviour does
+   * not change, and fitting a test to it would guard the spelling, not the meaning.
    */
   {
-    /** строку забыли вставить в экран */
+    /** the line was not inserted into the screen */
     id: 'offer-not-on-screen',
     file: 'src/ui/ResultScreen.tsx',
     from: '        <OfferLine />',
@@ -1439,7 +1450,7 @@ const MUTATIONS = [
     test: 'с заданной ценой стоит в блоке разбора, под его кнопкой',
   },
   {
-    /** кнопка PDF ничего не делает */
+    /** the PDF button does nothing */
     id: 'pdf-click-noop',
     file: 'src/ui/OfferBlock.tsx',
     from: 'onClick={() => onPrint()}',
@@ -1448,7 +1459,7 @@ const MUTATIONS = [
     test: 'кнопка зовёт печать, переданную снаружи',
   },
   {
-    /** по умолчанию кнопка не открывает окно печати */
+    /** by default the button does not open the print dialog */
     id: 'pdf-default-noop',
     file: 'src/ui/OfferBlock.tsx',
     from: "typeof window.print === 'function') window.print();",
@@ -1457,7 +1468,7 @@ const MUTATIONS = [
     test: 'без подмены кнопка зовёт окно печати браузера',
   },
   {
-    /** кнопку PDF забыли вставить в экран */
+    /** the PDF button was not inserted into the screen */
     id: 'pdf-not-on-screen',
     file: 'src/ui/ResultScreen.tsx',
     from: '      <PdfButton />',
@@ -1466,7 +1477,7 @@ const MUTATIONS = [
     test: 'кнопка и печатная подпись стоят на экране результата',
   },
   {
-    /** нижняя панель уезжает на бумагу */
+    /** the bottom dock ends up on paper */
     id: 'print-dock-shown',
     file: 'src/print.css',
     from: '  .opsdx .dock,\n  .opsdx .grain,',
@@ -1475,7 +1486,7 @@ const MUTATIONS = [
     test: 'на печати спрятаны нижняя панель, кнопки и сама кнопка PDF',
   },
   {
-    /** карта режется между листами */
+    /** the map is split between sheets */
     id: 'print-map-splits',
     file: 'src/print.css',
     from: '  .opsdx .map,\n  .opsdx .verdict,',
@@ -1484,7 +1495,7 @@ const MUTATIONS = [
     test: 'карта и шаги не режутся поперёк страницы',
   },
   {
-    /** стили печати не подключены к странице */
+    /** the print styles are not connected to the page */
     id: 'print-css-unplugged',
     file: 'src/Diagnostic.tsx',
     from: "import './print.css';",
@@ -1493,7 +1504,7 @@ const MUTATIONS = [
     test: 'стили печати подключены к странице',
   },
   {
-    /** недоигранный каскад печатается бледным */
+    /** an unfinished cascade prints pale */
     id: 'print-cascade-pale',
     file: 'src/print.css',
     from: '  .opsdx .hx-in.cascade,\n  .opsdx .hx-in.cascade.lit,',
@@ -1501,9 +1512,9 @@ const MUTATIONS = [
     expect: 'каскад на печати в конечном кадре',
     test: 'недоигранный каскад не печатается бледным',
   },
-  // ── UX-аудит хвоста экрана и печатного листа (2026-09-24) ─────────────────
+  // ── UX of the screen tail and the printed sheet ───────────────────────────
   {
-    /** выжившая мутация аудита: строка оффера теряет noreferrer */
+    /** a mutation that used to survive: the offer line loses noreferrer */
     id: 'ux-offer-noreferrer',
     file: 'src/ui/OfferBlock.tsx',
     from: `rel="noopener noreferrer" onClick={() => track('offer')}`,
@@ -1512,7 +1523,7 @@ const MUTATIONS = [
     test: 'открывается в новой вкладке, без доступа к странице и без Referer',
   },
   {
-    /** на бумаге снова нет адреса разбора */
+    /** the paper again lacks the contact address */
     id: 'ux-print-contact-gone',
     file: 'src/ui/ResultScreen.tsx',
     from: '<p className="print-only print-contact">{COPY.pdf.contact(ctaAddress(cta))}</p>',
@@ -1521,7 +1532,7 @@ const MUTATIONS = [
     test: 'на экране результата стоит печатная строка с адресом, и она видна на бумаге',
   },
   {
-    /** строка адреса есть, но уходит с печати */
+    /** the address line exists but is excluded from print */
     id: 'ux-print-contact-hidden',
     file: 'src/ui/ResultScreen.tsx',
     from: '<p className="print-only print-contact">',
@@ -1530,7 +1541,7 @@ const MUTATIONS = [
     test: 'на экране результата стоит печатная строка с адресом, и она видна на бумаге',
   },
   {
-    /** в адрес на бумаге протекает метка ?from=diagnost */
+    /** the ?from=diagnost tag leaks into the address on paper */
     id: 'ux-address-keeps-query',
     file: 'src/logic/contact.ts',
     from: '  return `${url.host}${url.pathname}${url.hash}`;',
@@ -1539,7 +1550,7 @@ const MUTATIONS = [
     test: 'адрес на бумаге — короткая форма той же цели, что у кнопки',
   },
   {
-    /** адрес на бумаге теряет якорь формы */
+    /** the address on paper loses the form anchor */
     id: 'ux-address-drops-hash',
     file: 'src/logic/contact.ts',
     from: '  return `${url.host}${url.pathname}${url.hash}`;',
@@ -1548,7 +1559,7 @@ const MUTATIONS = [
     test: 'адрес на бумаге — короткая форма той же цели, что у кнопки',
   },
   {
-    /** у ссылки оффера на печати нет адреса */
+    /** the offer link has no address in print */
     id: 'ux-print-offer-href',
     file: 'src/print.css',
     from: '  .opsdx .offer a[href]::after,\n  .opsdx .article-link[href]::after {',
@@ -1557,7 +1568,7 @@ const MUTATIONS = [
     test: 'у ссылок статьи и оффера на печати виден адрес',
   },
   {
-    /** у ссылки статьи на печати нет адреса */
+    /** the article link has no address in print */
     id: 'ux-print-article-href',
     file: 'src/print.css',
     from: '  .opsdx .offer a[href]::after,\n  .opsdx .article-link[href]::after {',
@@ -1590,7 +1601,7 @@ const MUTATIONS = [
     test: 'ни одного призыва «Нажмите…» на листе, хотя на экране они есть',
   },
   {
-    /** печатная подпись снова обещает основания, которых на листе нет */
+    /** the print caption again promises grounds that are not on the sheet */
     id: 'ux-source-overpromise',
     file: 'src/config/copy.ts',
     from: 'Откуда взят каждый коэффициент — в разборе на странице.`',
@@ -1599,7 +1610,7 @@ const MUTATIONS = [
     test: 'подпись источника не обещает оснований, которых на листе нет',
   },
   {
-    /** «Переслать» уезжает на бумагу */
+    /** "Share" ends up on paper */
     id: 'ux-print-share-shown',
     file: 'src/print.css',
     from: '  .opsdx .pdf,\n  .opsdx .share,\n',
@@ -1608,7 +1619,7 @@ const MUTATIONS = [
     test: 'кнопки PDF и «Переслать» с подсказками на лист не попадают',
   },
   {
-    /** после заголовка с вводными разрешён разрыв листа */
+    /** a page break is allowed after the heading with the inputs */
     id: 'ux-bhead-break-after',
     file: 'src/print.css',
     from: '    page-break-inside: avoid;\n    break-after: avoid;\n    page-break-after: avoid;\n  }',
@@ -1617,7 +1628,7 @@ const MUTATIONS = [
     test: 'заголовок блока и вводные строки не остаются внизу листа без таблицы',
   },
   {
-    /** заголовок с вводными режется между листами */
+    /** the heading with the inputs is split between sheets */
     id: 'ux-bhead-break-inside',
     file: 'src/print.css',
     from: '  .opsdx .bhead {\n    break-inside: avoid;\n    page-break-inside: avoid;\n',
@@ -1626,7 +1637,7 @@ const MUTATIONS = [
     test: 'заголовок блока и вводные строки не остаются внизу листа без таблицы',
   },
   {
-    /** заголовок разбора выпал из обёртки */
+    /** the breakdown heading fell out of its wrapper */
     id: 'ux-bhead-unwrapped',
     file: 'src/ui/ResultScreen.tsx',
     from: '        <div className="bhead">\n        <h2 className="btitle">{COPY.result.breakdownTitle}</h2>',
@@ -1643,8 +1654,8 @@ const MUTATIONS = [
     test: 'стоит на экране результата первой строкой и видна только на бумаге',
   },
   {
-    // перепривязана (аудит стыков): шапка описывает ответы `answersText`
-    // подписями пресетов; мутация — маржа снова значением, а не подписью
+    // re-bound: the header describes the answers via `answersText` with preset
+    // labels; the mutation — the margin is again a value, not a label
     id: 'ux-head-margin-raw',
     file: 'src/logic/scale-answers.ts',
     from: "    label('margin', `${Math.round(scale.margin * 100)}%`),",
@@ -1693,7 +1704,7 @@ const MUTATIONS = [
     test: 'у «Переслать» нет видимого заголовка, повторяющего кнопку',
   },
   {
-    /** PDF уезжает из общего ряда */
+    /** PDF leaves the common row */
     id: 'ux-tail-split',
     file: 'src/ui/ResultScreen.tsx',
     from: '        <PdfButton />\n        <ShareResult />\n      </div>',
@@ -1702,11 +1713,11 @@ const MUTATIONS = [
     test: 'PDF и «Переслать» стоят в одном ряду',
   },
   /*
-   * ПРИВАТНОСТЬ: вариант скрипта метрик, честность обещания, шрифты со своего
-   * хоста. Прогон: `node tools/mutate.mjs privacy-`.
+   * PRIVACY: the metrics script variant, honesty of the promise, self-hosted
+   * fonts. Run: `node tools/mutate.mjs privacy-`.
    */
   {
-    /** возврат прежней регулярки «содержит .manual» — пропускает outbound-links */
+    /** back to the earlier regex "contains .manual" — lets outbound-links through */
     id: 'privacy-script-regex-back',
     file: 'src/config/analytics.ts',
     from: 'if (file !== MANUAL_SCRIPT_FILE) {',
@@ -1715,7 +1726,7 @@ const MUTATIONS = [
     test: 'файл «script.manual.outbound-links.js» роняет сборку — разрешено ровно script.manual.js',
   },
   {
-    /** сравнение по суффиксу вместо целого имени — lookalike `xscript.manual.js` */
+    /** comparison by suffix instead of the whole name — lookalike `xscript.manual.js` */
     id: 'privacy-script-suffix',
     file: 'src/config/analytics.ts',
     from: 'if (file !== MANUAL_SCRIPT_FILE) {',
@@ -1724,7 +1735,7 @@ const MUTATIONS = [
     test: 'файл «xscript.manual.js» роняет сборку — разрешено ровно script.manual.js',
   },
   {
-    /** имя берётся не последним сегментом, а от первого слэша */
+    /** the name is taken not as the last segment but from the first slash */
     id: 'privacy-script-not-last-segment',
     file: 'src/config/analytics.ts',
     from: "url.pathname.slice(url.pathname.lastIndexOf('/') + 1)",
@@ -1733,7 +1744,7 @@ const MUTATIONS = [
     test: 'ровно script.manual.js разрешён на любом https-хосте и пути',
   },
   {
-    /** сверка только разобранного URL — нормализация прячет `..` и `\\` */
+    /** only the parsed URL is compared — normalisation hides `..` and `\\` */
     id: 'privacy-href-not-compared',
     file: 'src/config/analytics.ts',
     from: "if (url.href !== src || url.username !== ''",
@@ -1758,7 +1769,7 @@ const MUTATIONS = [
     test: 'адрес сверяется ЦЕЛИКОМ: нормализация URL не прячет чужой файл',
   },
   {
-    /** обещание умалчивает о кликах */
+    /** the promise does not mention clicks */
     id: 'privacy-promise-no-clicks',
     file: 'src/config/copy.ts',
     from: ' и нажали кнопки,',
@@ -1767,7 +1778,7 @@ const MUTATIONS = [
     test: 'обещание называет каждое событие, которое уходит',
   },
   {
-    /** обещание умалчивает о просмотре */
+    /** the promise does not mention the page view */
     id: 'privacy-promise-no-pageview',
     file: 'src/config/copy.ts',
     from: 'открыли страницу, ',
@@ -1776,7 +1787,7 @@ const MUTATIONS = [
     test: 'обещание называет каждое событие, которое уходит',
   },
   {
-    /** новое событие без фразы в обещании */
+    /** a new event without a phrase in the promise */
     id: 'privacy-event-unmapped',
     file: 'src/logic/track.ts',
     from: "'share', 'offer'] as const;",
@@ -1785,7 +1796,7 @@ const MUTATIONS = [
     test: 'обещание называет каждое событие, которое уходит',
   },
   {
-    /** вернули ссылку на Google Fonts */
+    /** the Google Fonts link is back */
     id: 'privacy-google-fonts-back',
     file: 'index.html',
     from: '<meta name="theme-color" content="#0a0a0a" />',
@@ -1794,7 +1805,7 @@ const MUTATIONS = [
     test: 'index.html не ссылается на Google Fonts и не тянет внешних стилей/скриптов',
   },
   {
-    /** @font-face отключены от страницы — тихий системный стек */
+    /** @font-face blocks are disconnected from the page — a silent system stack */
     id: 'privacy-fonts-unplugged',
     file: 'src/tokens.css',
     from: "@import './fonts.css';",
@@ -1803,7 +1814,7 @@ const MUTATIONS = [
     test: 'fonts.css подключён к странице через tokens.css, а tokens.css — в Diagnostic',
   },
   {
-    /** файл шрифта снова с чужого хоста */
+    /** the font file is again from a foreign host */
     id: 'privacy-font-url-external',
     file: 'src/fonts.css',
     from: "src: url('./assets/fonts/inter-latin.woff2')",
@@ -1812,7 +1823,7 @@ const MUTATIONS = [
     test: 'ни в одном стиле нет внешних url() и @import',
   },
   {
-    /** ссылка на файл, которого нет, — шрифт молча не загрузится */
+    /** a link to a file that does not exist — the font silently fails to load */
     id: 'privacy-font-file-missing',
     file: 'src/fonts.css',
     from: "src: url('./assets/fonts/inter-cyrillic.woff2')",
@@ -1821,7 +1832,7 @@ const MUTATIONS = [
     test: 'каждое семейство из токенов объявлено @font-face с локальным файлом, который есть на диске',
   },
   {
-    /** block вместо swap — текст невидим, пока грузится файл */
+    /** block instead of swap — text is invisible while the file loads */
     id: 'privacy-font-display-block',
     file: 'src/fonts.css',
     from: "font-display: swap;\n  src: url('./assets/fonts/inter-latin-ext.woff2')",
@@ -1830,7 +1841,7 @@ const MUTATIONS = [
     test: 'каждое семейство из токенов объявлено @font-face с локальным файлом, который есть на диске',
   },
   {
-    /** грань Space Grotesk диапазоном — запрос 600 посветлел бы */
+    /** the Space Grotesk face as a range — a request for 600 would get lighter */
     id: 'privacy-sg-weight-range',
     file: 'src/fonts.css',
     from: "font-weight: 500;\n  font-display: swap;\n  src: url('./assets/fonts/space-grotesk-latin-ext.woff2')",
@@ -1839,7 +1850,7 @@ const MUTATIONS = [
     test: 'кириллица текста — своим файлом Inter; начертания — как в прежней ссылке Google',
   },
   {
-    /** обещание молчит о событии получателя */
+    /** the promise is silent about the recipient event */
     id: 'privacy-promise-no-received',
     file: 'src/config/copy.ts',
     from: 'смотрели пересланный расчёт, ',
@@ -1848,10 +1859,10 @@ const MUTATIONS = [
     test: 'обещание называет каждое событие, которое уходит',
   },
 
-  // ── АУДИТ СТЫКОВ 24.09 (после слияния восьми веток) ──────────────────────
-  // 1. ВОРОНКА — поведенческие замки `ui/funnel-root.test.ts`
+  // ── JOINTS BETWEEN FEATURES (after merging eight branches) ────────────────
+  // 1. FUNNEL — behavioural locks in `ui/funnel-root.test.ts`
   {
-    /** прежний дефект: 'finish' на любом показе расчёта, в том числе по ссылке */
+    /** the earlier defect: 'finish' on any display of the estimate, including from a link */
     id: 'funnel-finish-on-mount',
     file: 'src/Diagnostic.tsx',
     from: "    if (step === 'result') setSeenResult(true);",
@@ -1860,7 +1871,7 @@ const MUTATIONS = [
     test: "открыл ссылку — 'received', без 'start' и без 'finish'",
   },
   {
-    /** 'finish' за пролистанные чужие ответы */
+    /** 'finish' for someone else's answers scrolled through */
     id: 'funnel-finish-for-received',
     file: 'src/Diagnostic.tsx',
     from: "    if (!fromLink) track('finish');",
@@ -1893,7 +1904,7 @@ const MUTATIONS = [
     test: 'галочка → «Дальше» → «Показать диагноз»: pageview, start, finish — и finish только на последнем шаге',
   },
   {
-    /** правка получателя не считается началом — finish без start */
+    /** the recipient's edit does not count as a start — finish without start */
     id: 'funnel-start-own-edit-off',
     file: 'src/Diagnostic.tsx',
     from: "  const ownEdit = useCallback(() => {\n    track('start');\n    setFromLink(false);",
@@ -1926,9 +1937,9 @@ const MUTATIONS = [
     test: "нажатие кнопки под расчётом шлёт 'contact'",
   },
 
-  // 2. РЕЖИМ ПОЛУЧАТЕЛЯ: снятие флага, «Пройти самому», соседи приговора
+  // 2. RECIPIENT MODE: clearing the flag, "Take it yourself", verdict neighbours
   {
-    /** своя правка не снимает режим получателя */
+    /** an own edit does not clear recipient mode */
     id: 'received-flag-sticks',
     file: 'src/Diagnostic.tsx',
     from: "    track('start');\n    setFromLink(false);\n  }, []);",
@@ -1945,7 +1956,7 @@ const MUTATIONS = [
     test: '«Пройти самому»: первый экран, пустой выбор, чистый адрес',
   },
   {
-    /** «Пройти самому» оставляет в адресе расчёт отправителя */
+    /** "Take it yourself" leaves the sender's estimate in the address */
     id: 'received-restart-dirty-url',
     file: 'src/Diagnostic.tsx',
     from: '    setSeenResult(false);\n',
@@ -2082,7 +2093,7 @@ const MUTATIONS = [
     test: 'сообщение команде у получателя — «посмотрел расчёт», и это то, что уходит с кнопки экрана',
   },
 
-  // 6. ПЛАШКА ПОЛУЧАТЕЛЯ — свой вид
+  // 6. RECIPIENT BANNER — its own look
   {
     id: 'received-plaque-gap-class',
     file: 'src/ui/ReceivedNote.tsx',
@@ -2100,7 +2111,7 @@ const MUTATIONS = [
     test: 'свой класс — не блок расхождения, кнопка — ссылкой в строке текста',
   },
   {
-    /** кнопка уехала отдельной строкой под текст */
+    /** the button moved to a separate row below the text */
     id: 'received-plaque-own-row',
     file: 'src/ui/ReceivedNote.tsx',
     from: "<span className=\"no-print\">{COPY.received.tail}</span>{' '}\n",
@@ -2133,7 +2144,7 @@ const MUTATIONS = [
     test: 'вид: линия слева без подложки, кнопка — строчная ссылка',
   },
 
-  // 3. ПЕЧАТЬ
+  // 3. PRINT
   {
     id: 'print-gap-fix-shown',
     file: 'src/print.css',
@@ -2159,7 +2170,7 @@ const MUTATIONS = [
     test: 'на бумаге — только факт: без хвоста-приглашения и без кнопки',
   },
 
-  // 4. ОДНО ОПИСАНИЕ ОТВЕТОВ
+  // 4. A SINGLE DESCRIPTION OF THE ANSWERS
   {
     id: 'ux-head-own-description',
     file: 'src/ui/ResultScreen.tsx',
@@ -2185,7 +2196,7 @@ const MUTATIONS = [
     test: 'по сетке в трёх валютах: одна и та же строка, с маржой, подписями пресетов',
   },
 
-  // 5. «ТЕПЕРЬ СХОДИТСЯ» У КНОПОК
+  // 5. "NOW CONSISTENT" NEXT TO THE BUTTONS
   {
     id: 'scale-dock-echo-off',
     file: 'src/ui/ScaleScreen.tsx',
@@ -2219,7 +2230,7 @@ const MUTATIONS = [
     test: 'подсказка сверху: после правки «Теперь сходится» стоит и в нижней панели',
   },
 
-  // 7–9. ДЕНЬГИ: строки разбора, год, удвоение
+  // 7–9. MONEY: breakdown lines, year, doubling
   {
     id: 'money-line-below-one-off',
     file: 'src/logic/verdict-money.ts',
@@ -2285,7 +2296,7 @@ const MUTATIONS = [
     test: 'стоит ⇔ удвоенный поток меняет число',
   },
 
-  // 10. СКЛОНЕНИЯ
+  // 10. PLURAL FORMS
   {
     id: 'money-precision-all-plural',
     file: 'src/config/copy.ts',
@@ -2319,7 +2330,7 @@ const MUTATIONS = [
     test: 'сообщение команде: часы согласованы по верху, а нет часов в приговоре — нет и в сообщении',
   },
 
-  // 11. ВИНОВНИК — только соседний пресет
+  // 11. CULPRIT — only a neighbouring preset
   {
     id: 'culprit-any-preset',
     file: 'src/logic/scale-answers.ts',
@@ -2345,11 +2356,11 @@ const MUTATIONS = [
     test: 'назван первый вопрос, смена которого на СОСЕДНИЙ пресет снимает расхождение; нет такого — null',
   },
 
-  /* ── карта: находки владельца со скриншотов iPhone (24.09) ─────────────
-     Браузерная сторона тех же замков — tools/demo-map-check.mjs в корне репо (прямоугольники
-     в Chromium с тач-эмуляцией); здесь — то, что ловится на каждом прогоне. */
+  /* ── map: defects seen on iPhone screenshots ───────────────────────────
+     The browser side of the same locks is tools/demo-map-check.mjs in the repo root (rectangles
+     in Chromium with touch emulation); here — what is caught on every run. */
   {
-    /* тап даёт соте фокус — и браузер рисует outline: auto прямоугольником */
+    /* a tap gives the cell focus — and the browser draws outline: auto as a rectangle */
     id: 'mapfix-outline-back',
     file: 'src/app.css',
     from: '.opsdx .hx,\n.opsdx .hx:focus,\n.opsdx .hx:focus-visible {\n  outline: none;',
@@ -2398,7 +2409,7 @@ const MUTATIONS = [
     test: 'фокус с клавиатуры виден контуром по форме соты, и только на :focus-visible',
   },
   {
-    /* имя выбранного участка возвращается строкой на карту */
+    /* the selected node's name returns as a line on the map */
     id: 'mapfix-name-back',
     file: 'src/ui/HoneycombTree.tsx',
     from: '          })}\n        </g>\n      </svg>',
@@ -2415,7 +2426,7 @@ const MUTATIONS = [
     test: 'подпись активной зоны прижата к краю со стороны своей зоны',
   },
   {
-    /* прежняя раскладка: подпись у своего кластера, а не в свободной полосе */
+    /* the earlier layout: the label next to its cluster, not in the free band */
     id: 'mapfix-label-by-cluster',
     file: 'src/logic/honeycomb.ts',
     from: '    zone.labelY = zone.y < 0 ? topBand : bottomBand;',
@@ -2474,9 +2485,9 @@ const MUTATIONS = [
 ];
 
 /**
- * ВЫБОРОЧНЫЙ ПРОГОН: `node tools/mutate.mjs offer- pdf-` гоняет только мутации,
- * чей id начинается с одного из префиксов. Полный набор идёт больше часа, а
- * новый замок проверяется своими мутациями сразу. Без аргументов — все.
+ * SELECTIVE RUN: `node tools/mutate.mjs offer- pdf-` runs only the mutations
+ * whose id starts with one of the prefixes. The full set takes over an hour,
+ * while a new lock is checked by its own mutations right away. No arguments — all.
  */
 const onlyPrefixes = process.argv.slice(2);
 if (onlyPrefixes.length > 0) {
@@ -2496,23 +2507,23 @@ function runTests() {
 }
 
 /**
- * Заголовки упавших тестов из вывода vitest: строки вида
- * `× путь/файл.test.ts > группа > название теста 12ms`.
+ * Titles of failed tests from the vitest output: lines of the form
+ * `× path/file.test.ts > group > test name 12ms`.
  *
- * 🔴 БЕРУТСЯ ТОЛЬКО СТРОКИ РЕПОРТЁРА. Прежняя редакция ловила `×` в любой
- * строке — включая текст ассершена («вырос лишь в 3× — пункты ни на что не
- * влияют» в derivable.test.ts), и в список имён попадал мусор, дававший ещё
- * один канал ложного совпадения. Признак строки репортёра: она начинается со
- * значка, содержит путь к `.test.ts` и разделитель ` > `.
+ * 🔴 ONLY REPORTER LINES ARE TAKEN. An earlier revision caught `×` in any
+ * line — including assertion text (a message containing "3×" in
+ * derivable.test.ts), and junk got into the list of names, giving one more
+ * channel for a false match. A reporter line starts with the mark, contains a
+ * path to a `.test.ts` and the ` > ` separator.
  */
 function failedTitles(out) {
   const titles = new Set();
   for (const raw of out.split('\n')) {
     const line = raw.replace(/\u001b\[[0-9;]*m/g, '').trim();
-    // блок разбора падения: несёт путь к файлу и полное имя теста
+    // failure detail block: carries the file path and the full test name
     const fail = /^FAIL\s+(\S+\.test\.ts\s+>\s+.+)$/.exec(line);
     if (fail) titles.add(fail[1].trim());
-    // компактный список: значок, группа, имя и время в хвосте — пути тут нет
+    // compact list: the mark, the group, the name and the time at the end — no path here
     const tick = /^[×✗]\s+(.+)$/.exec(line);
     if (tick && tick[1].includes(' > ')) {
       titles.add(tick[1].replace(/\s*\d+\s*ms$/, '').trim());
@@ -2536,10 +2547,10 @@ let skipped = 0;
 let notOwn = 0;
 let unbound = 0;
 /**
- * 🔴 ОТДЕЛЬНЫЙ СЧЁТЧИК ДЛЯ ОЖИДАЕМЫХ ВЫЖИВАНИЙ. Раньше мутация с
- * `expectSurvive` инкрементировала `killed`, и итог «killed=24» был завышен на
- * единицу: 23 настоящих убийства плюс одно запланированное выживание. Цифра, на
- * которой держится вся уверенность в наборе, обязана считать только убийства.
+ * 🔴 A SEPARATE COUNTER FOR EXPECTED SURVIVALS. A mutation with
+ * `expectSurvive` used to increment `killed`, and the total "killed=24" was
+ * overstated by one: 23 real kills plus one planned survival. The number the
+ * whole confidence in the set rests on must count kills only.
  */
 let expectedSurvivals = 0;
 const report = [];
@@ -2550,12 +2561,12 @@ for (const m of MUTATIONS) {
   const original = readFileSync(path, 'utf8');
 
   /*
-   * 🔴 ПЕРЕВОДЫ СТРОК НЕ ДОЛЖНЫ ОТМЕНЯТЬ МУТАЦИЮ. Файл, переписанный любым
-   * инструментом на Windows, приезжает с CRLF, и многострочный шаблон
-   * перестаёт находиться — харнесс честно пишет SKIPPED, а замок в этот прогон
-   * никто не проверил. Замер: `progress-role-off` осиротел ровно так, хотя ни
-   * шаблон, ни код не менялись. Ищем и заменяем в том стиле, в каком файл лежит
-   * на диске.
+   * 🔴 LINE ENDINGS MUST NOT CANCEL A MUTATION. A file rewritten by any tool on
+   * Windows arrives with CRLF, and a multi-line pattern stops matching — the
+   * harness honestly reports SKIPPED, and nobody checked the lock in that run.
+   * Measured: `progress-role-off` was orphaned exactly this way although
+   * neither the pattern nor the code changed. Search and replace in the style
+   * the file has on disk.
    */
   const crlf = original.includes(String.fromCharCode(13) + String.fromCharCode(10));
   const nl = crlf ? String.fromCharCode(13) + String.fromCharCode(10) : String.fromCharCode(10);
@@ -2564,19 +2575,19 @@ for (const m of MUTATIONS) {
   const to = norm(m.to);
 
   if (!original.includes(from)) {
-    // шаблон не найден: CRLF, переформатирование или переименование. Это
-    // ПРОПУСК, а не убийство — иначе харнесс отчитается о защите, которой нет
+    // the pattern was not found: CRLF, reformatting or renaming. This is a SKIP,
+    // not a kill — otherwise the harness would report protection that does not exist
     skipped++;
     report.push(`SKIPPED  ${m.id.padEnd(24)} шаблон не найден в ${m.file}`);
     continue;
   }
 
   /**
-   * 🔴 ШАБЛОН ОБЯЗАН БЫТЬ УНИКАЛЬНЫМ. `String.replace` меняет ПЕРВОЕ вхождение,
-   * и при двух совпадениях мутация уходила в комментарий, а код оставался цел:
-   * тесты честно зеленели, а отчёт писал «SURVIVED» — то есть обвинял исправный
-   * замок. Замер: `role="progressbar"` встречалось и в JSX-комментарии, и в
-   * разметке, с одинаковым отступом.
+   * 🔴 THE PATTERN MUST BE UNIQUE. `String.replace` changes the FIRST
+   * occurrence, and with two matches the mutation landed in a comment while
+   * the code stayed intact: tests were honestly green, and the report said
+   * "SURVIVED" — blaming a working lock. Measured: `role="progressbar"`
+   * occurred both in a JSX comment and in the markup, with the same indent.
    */
   const occurrences = original.split(from).length - 1;
   if (occurrences > 1) {
@@ -2601,12 +2612,12 @@ for (const m of MUTATIONS) {
       expectedSurvivals++;
       report.push(`OK-SURV ${m.id.padEnd(24)} ${m.expect}`);
     } else if (typeof m.test !== 'string') {
-      // привязки нет — мутация убита, но ЧТО именно её убило, не проверено
+      // not bound — the mutation is killed, but WHAT exactly killed it is not checked
       killed++;
       unbound++;
       report.push(`KILLED? ${m.id.padEnd(24)} без привязки к тесту: ${m.expect}`);
     } else if (after.failed.length === 0) {
-      // ни одного имени: мутация сломала сборку или collect, а не замок
+      // not a single name: the mutation broke the build or collection, not the lock
       notOwn++;
       report.push(`NOT-OWN ${m.id.padEnd(24)} тесты упали без имён — похоже, сломана сборка, а не замок «${m.test}»`);
     } else if (after.failed.some((t) => t.endsWith(m.test))) {

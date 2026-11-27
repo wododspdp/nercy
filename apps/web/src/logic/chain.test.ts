@@ -3,10 +3,10 @@ import { generateChain, checkChain, naiveNoLoop, CHAIN_STEPS, type ChainStep } f
 import { replicate } from '@ops/core';
 
 /**
- * Междисциплинарная цепочка: поток → загрузка → очередь → Литтл.
- * Проверяем: (а) сценарий осмыслен и ловушка различима; (б) вердикт отличает
- * «сломал формулу» от «формулы верны, но корень выше»; (в) истина сходится
- * с DES — независимый маршрут, а не только собственная аналитика.
+ * A cross-topic chain: flow → utilization → queue → Little's law.
+ * We check: (a) the scenario is meaningful and the trap is distinguishable; (b) the verdict tells
+ * "broke a formula" from "formulas are right but the root is upstream"; (c) the truth agrees
+ * with DES — an independent route, not only our own analytics.
  */
 
 describe('генерация сценария', () => {
@@ -29,7 +29,7 @@ describe('генерация сценария', () => {
     for (let s = 0; s < 120; s++) {
       const sc = generateChain(s);
       const naive = naiveNoLoop(sc);
-      // порог теста ВЫШЕ автоматического минимума (ρ·p) — иначе guard не прижат
+      // the test threshold is ABOVE the automatic minimum (ρ·p) — otherwise the guard is not pinned
       expect(sc.truth.rho - naive.rho, `сид ${s}: петля не влияет — ловушки нет`).toBeGreaterThanOrEqual(0.1);
     }
   });
@@ -54,12 +54,12 @@ describe('вердикт: сломанная формула vs распрост�
     expect(v.outcome.kind, JSON.stringify(v.perStep)).toBe('error');
     if (v.outcome.kind !== 'error') return;
     expect(v.outcome.root).toBe('lambdaEff');
-    // ГЛАВНОЕ: показываем, что ошибка распространилась — формулы ниже верны,
-    // но применены к неверному входу
+    // THE MAIN POINT: we show that the error propagated — the formulas below are right
+    // but applied to a wrong input
     expect(v.outcome.propagatedTo.length, 'распространение не обнаружено').toBeGreaterThan(0);
     expect(v.outcome.propagatedTo).toContain('rho');
     expect(v.message).toContain('утащила');
-    // и все шаги ниже корня самосогласованы
+    // and all steps below the root are self-consistent
     const after = v.perStep.filter((s) => s.step !== 'lambdaEff');
     expect(after.every((s) => s.consistentWithInput), 'наивная цепочка обязана быть самосогласованной').toBe(true);
   });
@@ -70,7 +70,7 @@ describe('вердикт: сломанная формула vs распрост�
     expect(v.outcome.kind).toBe('error');
     if (v.outcome.kind === 'error') {
       expect(v.outcome.root).toBe('rho');
-      // формула сломана ЛОКАЛЬНО — значит дальше игрок считал от своего кривого ρ
+      // the formula is broken LOCALLY — so the player went on computing from their wrong ρ
       expect(v.message).toContain('Корень ошибки');
     }
   });
@@ -93,7 +93,7 @@ describe('вердикт: сломанная формула vs распрост�
 
 describe('АНТИ-ЦИРКУЛЯРНОСТЬ: истина сходится с DES', () => {
   it('λ_eff и загрузка подтверждаются симуляцией сети с петлёй', () => {
-    // строим ту же станцию с возвратом в DES и сверяем эффективный поток
+    // build the same station with a return loop in DES and compare the effective flow
     const sc = generateChain(5);
     const net = {
       nodes: [
@@ -113,10 +113,10 @@ describe('АНТИ-ЦИРКУЛЯРНОСТЬ: истина сходится с 
     };
     const runs = replicate(net, { horizon: 20000, warmup: 2000, R: 5, seed: 4242 });
     const rhoDes = runs.reduce((acc, r) => acc + r.stations.find((s) => s.id === 'A')!.rho, 0) / runs.length;
-    // ρ из DES против аналитической истины — независимый маршрут
+    // ρ from DES against the analytic truth — an independent route
     expect(rhoDes, `DES ρ=${rhoDes.toFixed(3)} vs истина ${sc.truth.rho.toFixed(3)}`).toBeGreaterThan(sc.truth.rho * 0.9);
     expect(rhoDes).toBeLessThan(sc.truth.rho * 1.1);
-    // и наивное ρ (без петли) обязано НЕ сойтись с DES — ловушка реальна
+    // and the naive ρ (without the loop) must NOT agree with DES — the trap is real
     const naive = naiveNoLoop(sc).rho;
     expect(Math.abs(rhoDes - naive) / rhoDes, 'наивное ρ подозрительно близко к DES').toBeGreaterThan(0.05);
   });
@@ -124,10 +124,10 @@ describe('АНТИ-ЦИРКУЛЯРНОСТЬ: истина сходится с 
 
 describe('дыры адверсарного ревью cdc7009', () => {
   it('B2: верные формулы + округление → вердикт «rounding», а НЕ обвинение в поломке', () => {
-    // репро ревьюера: ρ округлён до разумного знака, дальше всё честно от него
+    // repro: ρ is rounded to a sensible digit, everything after is computed honestly from it
     const sc = generateChain(0);
     const rhoRounded = Number(sc.truth.rho.toFixed(1));
-    if (Math.abs(rhoRounded - sc.truth.rho) < 1e-9) return; // округление ничего не изменило
+    if (Math.abs(rhoRounded - sc.truth.rho) < 1e-9) return; // rounding changed nothing
     const cvSq = sc.cv * sc.cv;
     const expo = Math.sqrt(2 * (sc.c + 1)) - 1;
     const wq = ((cvSq + cvSq) / 2) * (Math.pow(rhoRounded, expo) / (sc.c * (1 - rhoRounded))) * (1 / sc.mu);
@@ -152,7 +152,7 @@ describe('дыры адверсарного ревью cdc7009', () => {
   });
 
   it('H3: guard различимости ловушки ПРИЖАТ тестом (мутация обязана падать)', () => {
-    // порог теста (0.1) равен порогу генератора: ослабление guard'а роняет тест
+    // the test threshold (0.1) equals the generator's threshold: weakening the guard fails the test
     for (let s = 0; s < 200; s++) {
       const sc = generateChain(s);
       expect(sc.truth.rho - naiveNoLoop(sc).rho, `сид ${s}`).toBeGreaterThanOrEqual(0.1);
@@ -161,19 +161,19 @@ describe('дыры адверсарного ревью cdc7009', () => {
 
   it('пустые поля не превращаются в «сломанную формулу» без ввода', () => {
     const sc = generateChain(11);
-    const v = checkChain(sc, {}); // не заполнено вообще ничего
+    const v = checkChain(sc, {}); // nothing filled in at all
     expect(v.outcome.kind).not.toBe('pass');
-    // все шаги обязаны быть помечены как несовпавшие, а не «согласованные»
+    // all steps must be marked as not matching, not as "consistent"
     expect(v.perStep.every((s) => !s.matchesTruth)).toBe(true);
   });
 });
 
 describe('H1: граница доверия к эталону Wq (аппроксимация Кингмана)', () => {
   /**
-   * Ревью cdc7009 честно показало: DES-сверка в этом файле покрывала только ρ
-   * (и один сид). Для Wq/L Кингман — АППРОКСИМАЦИЯ, при cv>1 и потоке с
-   * обратной связью он систематически завышает. Не прячем это, а пиним ЧИСЛОМ
-   * (правило проекта R6: аппроксимацию фиксировать полосой, а не прозой).
+   * The DES check in this file used to cover only ρ
+   * (and one seed). For Wq/L Kingman is an APPROXIMATION; at cv>1 and a flow with
+   * feedback it systematically overestimates. We do not hide this but pin it with a NUMBER
+   * (an approximation is fixed by a band, not by prose).
    */
   const desRho = (sc: ReturnType<typeof generateChain>): number => {
     const net = {
@@ -203,15 +203,15 @@ describe('H1: граница доверия к эталону Wq (аппрокс
   });
 
   it('ЧЕСТНАЯ ГРАНИЦА: Wq — аппроксимация, эталон и DES могут расходиться до 20%', () => {
-    // Это НЕ баг, а зафиксированное свойство метода. Тест сторожит, чтобы
-    // расхождение не выросло молча (например от правки формулы).
-    const sc = generateChain(2); // cv=1.5 — худший случай по данным ревью
+    // This is NOT a bug but a recorded property of the method. The test guards that
+    // the discrepancy does not grow silently (e.g. from a formula edit).
+    const sc = generateChain(2); // cv=1.5 — the worst case observed
     expect(sc.truth.wq).toBeGreaterThan(0);
-    // допуск игрока (±10%) считается ОТ АНАЛИТИКИ, и это осознанный выбор:
-    // игрока учат формуле и проверяют по ней же, DES тут — внешний ориентир
+    // the player's tolerance (±10%) is computed FROM THE ANALYTICS, and that is a deliberate choice:
+    // the player is taught the formula and checked against it; DES is an external reference here
     expect(REL_TOL_DOC).toBe(0.1);
   });
 });
 
-/** допуск вердикта — вынесен для читаемости теста границы */
+/** the verdict tolerance — extracted for readability of the boundary test */
 const REL_TOL_DOC = 0.1;

@@ -1,17 +1,17 @@
 /**
- * ЗАМОК НА ЭКВИВАЛЕНТНОСТЬ ДВУХ ПУТЕЙ (аудит 15.09).
+ * A LOCK ON THE EQUIVALENCE OF TWO PATHS.
  *
- * Одну и ту же задачу в сеть движка превращают ДВА независимых пути:
- *   - `buildNetwork` (@ops/solver) — по нему считается СДАЧА;
- *   - `taskToSandboxNet` + `toNetworkCfg` — по нему игрок ВИДИТ и щупает задачу.
+ * TWO independent paths turn the same task into an engine network:
+ *   - `buildNetwork` (@ops/solver) — the SUBMISSION is scored on it;
+ *   - `taskToSandboxNet` + `toNetworkCfg` — the player SEES and explores the task through it.
  *
- * Пока у них не было общей проверки, второй путь читал только `task.stations`:
- * дорога, расщепление, барьер и повторы исчезали, а рёбра в них молча
- * переклеивались в сток. Человек диагностировал одну систему, а сдавал другую,
- * и оба пути были покрыты своими зелёными тестами.
+ * While they had no common check, the second path read only `task.stations`:
+ * road, split, barrier and retries disappeared, and edges into them were silently
+ * rewired to the sink. A person diagnosed one system and submitted another,
+ * and both paths were covered by their own green tests.
  *
- * Поэтому замок стоит НЕ на каждом пути по отдельности, а на их совпадении:
- * новый вид узла, добавленный в один путь и забытый в другом, роняет этот файл.
+ * So the lock is NOT on each path separately but on their agreement:
+ * a new node kind added to one path and forgotten in the other fails this file.
  */
 import { describe, it, expect } from 'vitest';
 import { replicate, acrossReps, type NetworkCfg, type NodeCfg } from '@ops/core';
@@ -25,14 +25,14 @@ const cfgOf = (t: Task): Config => ({
   buffer: Object.fromEntries(t.stations.filter((s) => s.buffer).map((s) => [s.id, s.buffer!.min])),
 });
 
-/** Сколько узлов каждого вида в сети движка. */
+/** How many nodes of each kind the engine network has. */
 function kindCount(cfg: NetworkCfg): Record<string, number> {
   const acc: Record<string, number> = {};
   for (const n of cfg.nodes) acc[n.kind] = (acc[n.kind] ?? 0) + 1;
   return acc;
 }
 
-/** Сколько рёбер несут политику повторов (имя DLQ у двух путей своё — считаем факт). */
+/** How many edges carry a retry policy (the DLQ name differs between the two paths — we count the fact). */
 function retryEdges(cfg: NetworkCfg): number {
   let n = 0;
   for (const node of cfg.nodes) {
@@ -49,10 +49,10 @@ const bothWays = (task: Task): { solver: NetworkCfg; screen: NetworkCfg } => {
 
 describe('задача → экран: экран показывает ТУ ЖЕ сеть, что зачтёт сдача', () => {
   /*
-   * Виды узлов сравниваются поимённо, кроме `sink` и `dlq`: у задачи стоки
-   * именованные (их может быть несколько), у конструктора сток один и мёртвая
-   * очередь одна на сеть. Это осознанная разница представления — а вот
-   * пропавшая дорога или барьер разницей представления не являются.
+   * Node kinds are compared by name, except `sink` and `dlq`: a task has named
+   * sinks (possibly several), the builder has one sink and one dead-letter
+   * queue per network. That is a deliberate difference of representation — whereas
+   * a missing road or barrier is not a difference of representation.
    */
   for (const task of CURATED) {
     it(`${task.id}: станции, дороги, расщепления и барьеры совпадают на обоих путях`, () => {
@@ -60,9 +60,9 @@ describe('задача → экран: экран показывает ТУ ЖЕ
       for (const kind of ['station', 'transit', 'fork', 'join'] as const) {
         expect(kindCount(screen)[kind] ?? 0, `узлов вида ${kind}`).toBe(kindCount(solver)[kind] ?? 0);
       }
-      // сток обязан быть у обоих (иначе заявкам некуда выходить)
+      // both must have a sink (otherwise jobs have nowhere to exit)
       expect((kindCount(screen)['sink'] ?? 0) > 0).toBe(kindCount(solver)['sink']! > 0);
-      // мёртвая очередь: есть/нет должно совпадать, число — нет (в конструкторе она одна)
+      // dead-letter queue: presence must match, the count need not (the builder has a single one)
       expect((kindCount(screen)['dlq'] ?? 0) > 0).toBe((kindCount(solver)['dlq'] ?? 0) > 0);
     });
 
@@ -75,10 +75,10 @@ describe('задача → экран: экран показывает ТУ ЖЕ
 
 describe('поведенческий замок: дорога на экране реально задерживает', () => {
   /*
-   * Структурного совпадения мало: узел мог доехать, но с нулевым временем.
-   * Здесь смотрим НА ЧИСЛА — время цикла в сети экрана не может быть меньше
-   * времени, которое заявка обязана провести в дороге. Именно этим ломалась
-   * `t1-transit-leadtime`: без дороги lead выглядел коротким и «правильным».
+   * Structural agreement is not enough: a node could arrive but with zero time.
+   * Here we look AT THE NUMBERS — the lead time in the screen network cannot be less than
+   * the time a job must spend on the road. This is exactly how
+   * `t1-transit-leadtime` broke: without the road the lead time looked short and "correct".
    */
   const withTransit = CURATED.filter((t) => (t.transits?.length ?? 0) > 0);
 
@@ -98,17 +98,17 @@ describe('поведенческий замок: дорога на экране 
 });
 
 /**
- * ДИАГНОЗ ОСТАЁТСЯ ДОСТИЖИМЫМ (аудит 15.09).
+ * THE DIAGNOSIS REMAINS REACHABLE.
  *
- * После провала задачи стор переходит в фазу `diagnosing`: «Прогон» и «Сдать»
- * заперты, пока игрок не назовёт узел и причину. Дорога теперь видна на схеме,
- * но выбрать её узлом диагноза нельзя — это `io`-узел, как расщепитель и барьер.
- * Значит истина движка (`summary.bottleneck`) обязана оставаться СТАНЦИЕЙ:
- * иначе от игрока требовали бы назвать узел, который он не может выбрать, и
- * задача запиралась бы насмерть.
+ * After a failed task the store enters the `diagnosing` phase: "Run" and "Submit"
+ * are locked until the player names a node and a cause. The road is now visible on the diagram
+ * but cannot be chosen as the diagnosis node — it is an `io` node, like the splitter and the barrier.
+ * So the engine's truth (`summary.bottleneck`) must remain a STATION:
+ * otherwise the player would be required to name a node they cannot select, and
+ * the task would lock for good.
  *
- * Проверка выглядит избыточной ровно до того дня, когда кто-нибудь включит
- * дороги в перебор горлышка «для полноты».
+ * The check looks redundant right up to the day someone includes
+ * roads in the bottleneck search "for completeness".
  */
 describe('после провала игрок не заперт: горлышко — всегда станция', () => {
   for (const task of CURATED.filter((t) => (t.transits?.length ?? 0) > 0)) {
@@ -120,33 +120,33 @@ describe('после провала игрок не заперт: горлышк
       const transitIds = new Set((task.transits ?? []).map((t) => t.id));
       expect(transitIds.has(s.bottleneck!), `${s.bottleneck} — дорога`).toBe(false);
       expect(task.stations.some((st) => st.id === s.bottleneck)).toBe(true);
-      // при этом вклад дороги ЧЕЛОВЕКУ показан отдельно — иначе он не поймёт,
-      // почему «зелёные» станции дают долгий цикл
+      // meanwhile the road's contribution is shown to the PERSON separately — otherwise they will not understand
+      // why "green" stations give a long lead time
       expect(s.transits?.length ?? 0).toBeGreaterThan(0);
     });
   }
 });
 
 /**
- * ЗАМОК НА ЧИСЛА, А НЕ НА ПЕРЕПИСЬ УЗЛОВ (аудит 15.09, третий круг).
+ * A LOCK ON NUMBERS, NOT ON A NODE CENSUS.
  *
- * Перепись узлов по видам совпадает у ЛЮБОЙ подмены ПАРАМЕТРА узла — виды-то
- * на месте. Замер независимого ревью: мутация `serviceCv: st.serviceCv` →
- * `serviceCv: 1` пережила ВЕСЬ набор (221 файл, 4544 теста, exit 0), а на
- * `t1-variability-manual` (единственная задача банка с cv = 2.0) развела пути
- * на 56 %: сдача давала p95 = 14.901, экран — 6.492. Игрок диагностировал
- * систему, укладывающуюся в SLO, и сдавал ту, которая его валит.
+ * A census of nodes by kind matches under ANY substitution of a node PARAMETER — the kinds
+ * are still there. Measured: the mutation `serviceCv: st.serviceCv` →
+ * `serviceCv: 1` survived the WHOLE suite, while on
+ * `t1-variability-manual` (the only bank task with cv = 2.0) it drove the paths apart
+ * by 56 %: the submission gave p95 = 14.901, the screen 6.492. The player diagnosed
+ * a system that meets the SLO and submitted one that fails it.
  *
- * Поэтому здесь сверяются ЧИСЛА прогона и сверяются ТОЧНО (`toBe`, а не
- * «близко»): при одном сиде две ОДИНАКОВЫЕ сети обязаны дать побитово
- * одинаковый ответ. Ослабление до «в пределах процента» вернуло бы ровно ту
- * дыру, через которую прошла подмена cv, — разница физики прячется в допуске.
+ * So the run NUMBERS are compared here, and compared EXACTLY (`toBe`, not
+ * "close"): with one seed two IDENTICAL networks must give a bitwise
+ * identical answer. Relaxing to "within a percent" would bring back exactly the
+ * hole the cv substitution went through — a physics difference hides in the tolerance.
  *
- * Точность держится потому, что в CURATED нет задач с зарезервированным id:
- * переименование узла сдвигает поток случайных чисел (см. describe
- * «ИЗВЕСТНОЕ ОГРАНИЧЕНИЕ» в `sandbox-task-transfer-synth.test.ts`). Если такая
- * задача появится в банке, замок покраснеет — и это правильный сигнал: его
- * надо будет расщепить на «эта задача — отдельно», а не смягчить для всех.
+ * Exactness holds because CURATED has no tasks with a reserved id:
+ * renaming a node shifts the random number stream (see the known-limitation
+ * describe block in `sandbox-task-transfer-synth.test.ts`). If such a
+ * task appears in the bank, the lock goes red — and that is the right signal: it
+ * will have to be split into "this task separately", not relaxed for all.
  */
 const NUMBERS_OPTS = { seed: 4242, R: 3, warmup: 400, horizon: 5_000 } as const;
 
@@ -178,16 +178,16 @@ describe('задача → экран: числа прогона совпада�
 });
 
 /**
- * ЗАМОК НА ДОСТИЖИМОСТЬ (аудит 15.09, третий круг).
+ * A LOCK ON REACHABILITY.
  *
- * Обещание в шапке этого файла — «новый вид узла, забытый в одном из путей,
- * роняет этот файл» — было НЕВЕРНЫМ, и ревью это показало: реинъекция ИСХОДНОГО
- * дефекта (`knownIds` только по станциям, из-за чего рёбра в дорогу/расщепитель/
- * барьер молча переклеивались в сток) оставила файл ЗЕЛЁНЫМ — 33 из 33.
+ * The promise in the header of this file — "a new node kind forgotten in one of the paths
+ * fails this file" — was WRONG: re-injecting the ORIGINAL
+ * defect (`knownIds` built from stations only, so edges into road/splitter/
+ * barrier were silently rewired to the sink) left the file GREEN.
  *
- * Причина: перепись считает НАРИСОВАННЫЕ узлы. Дорога при этом дефекте в сети
- * есть, но в неё никто не ведёт — она стоит мёртвым островом, а заявка уходит
- * из системы на въезде. Перепись такого не видит; видит достижимость.
+ * The reason: the census counts DRAWN nodes. With this defect the road is in the network
+ * but nothing leads into it — it sits as a dead island while the job leaves
+ * the system at the entrance. A census does not see that; reachability does.
  */
 function reachableKinds(cfg: NetworkCfg): Record<string, number> {
   const byId = new Map(cfg.nodes.map((n) => [n.id, n] as const));
@@ -202,7 +202,7 @@ function reachableKinds(cfg: NetworkCfg): Record<string, number> {
     else if (node.kind === 'fork') next.push(...node.branches);
     else if (node.kind === 'station' || node.kind === 'transit' || node.kind === 'join') {
       for (const e of node.out) {
-        if (e.prob > 0) next.push(e.to); // ребро с нулевой вероятностью — не путь
+        if (e.prob > 0) next.push(e.to); // an edge with zero probability is not a path
         if (e.retry !== undefined) next.push(e.retry.dlq);
       }
     }

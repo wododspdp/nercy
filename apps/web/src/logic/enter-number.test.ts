@@ -1,6 +1,6 @@
 /**
- * А1: число одним действием — значение + вилка + источник + роль + «решено»; метка из вида источника,
- * уверенность — по правилу `confidenceOf` (через `originOf`). Ничего тихо не подменяется.
+ * A number in one action — value + range + source + role + "decided"; the mark comes from the source kind,
+ * confidence — by the `confidenceOf` rule (through `originOf`). Nothing is silently substituted.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -112,7 +112,7 @@ describe('А1: какие числа предлагает форма', () => {
   it('шаг: время, разброс, люди, доли по одной на цель; пул — без людей; дубль цели — без доли', () => {
     expect(stationEnterFields(net0(), 'S1').map((f) => [f.path, f.label, f.value])).toEqual([
       ['S1.serviceMean', 'время τ', 1], ['S1.serviceCv', 'разброс cv', 1], ['S1.servers', 'приборы c', 2],
-      // Б2/Б3: ставка своих людей шага — не задана → значения нет (ввод задаст впервые)
+      // the rate of the step's own people is not set → no value (the input sets it for the first time)
       ['S1.rate', 'ставка', undefined],
       ['S1.to.S2', 'доля → Приёмка', 0.8], ['S1.to.SINK', 'доля → выход', 0.2],
     ]);
@@ -170,7 +170,6 @@ describe('А1: форма', () => {
   });
 });
 
-// ревью b62ebf0
 describe('А1: ревью — вилка, сообщения, числа, которые модель не читает', () => {
   it('MED-1: унаследованная вилка заглушки и прежней метки — число вне неё отказ; новая вилка — принята', () => {
     const g = setMark(net0(), 'S1.serviceMean', { tag: 'gap', lo: 2, hi: 5 });
@@ -198,7 +197,7 @@ describe('А1: ревью — вилка, сообщения, числа, кот
   });
   it('LOW-2: долю, которую не сдвинуть, форма не предлагает (единственный выход)', () => {
     expect(stationEnterFields(net0(), 'S2').map((f) => f.path)).toEqual(['S2.serviceMean', 'S2.serviceCv', 'S2.servers', 'S2.rate']);
-    // доли по типам заявок перенормировкой не сдвинуть — их тоже не предлагаем (ввод дал бы отказ)
+    // shares by job type cannot be shifted by renormalization — we do not offer them either (the input would refuse)
     const n = net0();
     const byClass: SandboxNet = { ...n, stations: n.stations.map((s) => (s.id === 'S1' ? { ...s, out: [{ to: 'S2', prob: 0.8, probByClass: { vip: 0.5 } }, { to: 'SINK', prob: 0.2 }] } : s)) };
     expect(stationEnterFields(byClass, 'S1').map((f) => f.path)).toEqual(['S1.serviceMean', 'S1.serviceCv', 'S1.servers', 'S1.rate']);
@@ -216,7 +215,7 @@ describe('А1: ревью — вилка, сообщения, числа, кот
 
 describe('А1: проводка в окне шага', () => {
   it('ParamMarksEditor ставит форму с числами шага и действием стора enterParamNumber', async () => {
-    // стор в SSR не читается — замок на вызов, комментарии вырезаны (как у originsFor в origin.test)
+    // the store cannot be read in SSR — a lock on the call, with comments stripped (as with originsFor in origin.test)
     const { readFileSync } = await import('node:fs');
     const { resolve } = await import('node:path');
     const raw = readFileSync(resolve(process.cwd(), 'apps/web/src/components/designer/layers-ui.tsx'), 'utf8');

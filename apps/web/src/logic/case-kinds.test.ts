@@ -4,7 +4,7 @@ import { splitCaseKinds, OTHER_KIND } from './case-kinds.js';
 describe('Ф6: виды случаев — 80 % + прочее', () => {
   it('ручной подсчёт: 50+20+10 = 80 % → три вида, хвост из двух — «прочее» со списком', () => {
     const s = splitCaseKinds({ обычный: 50, срочный: 20, рецептурный: 10, возврат: 12, претензия: 8 });
-    // по объёму: обычный 50, срочный 20, возврат 12 → 82 % ≥ 80 %
+    // by volume: regular 50, urgent 20, return 12 → 82 % ≥ 80 %
     expect(s.kinds.map((k) => k.id)).toEqual(['обычный', 'срочный', 'возврат']);
     expect(s.other).toEqual({ id: OTHER_KIND, count: 18, share: 0.18, members: ['рецептурный', 'претензия'] });
     expect(s.kinds.reduce((a, k) => a + k.share, 0) + s.other!.share).toBeCloseTo(1, 12);
@@ -20,7 +20,7 @@ describe('Ф6: виды случаев — 80 % + прочее', () => {
     const s = splitCaseKinds({ б: 40, а: 40, в: 20, г: 0 });
     expect(s.kinds.map((k) => k.id)).toEqual(['а', 'б', 'в']);
     expect(s.other).toBeUndefined();
-    expect(s.zero).toEqual(['г']); // ревью: нулевой вид назван, не пропал молча
+    expect(s.zero).toEqual(['г']); // the zero kind is named, not silently dropped
   });
 
   it('громко: отрицательное, имя «прочее», покрытие вне (0;1]', () => {

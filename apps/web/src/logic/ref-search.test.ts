@@ -14,7 +14,7 @@ describe('поиск в Справочнике: словоформы (ревью
     expect(refMatches('ожидание рейса', 'рейс дорога')).toBe(false);
     expect(refMatches('что угодно', '   ')).toBe(true);
     expect(refMatches('Тождество', 'тождёство')).toBe(true);
-    expect(refMatches('Счётчик заявок', 'счетчик')).toBe(true); // ё в ТЕКСТЕ, е в запросе
+    expect(refMatches('Счётчик заявок', 'счетчик')).toBe(true); // "ё" in the TEXT, "е" in the query
   });
   it('короткие слова и латиница не режутся', () => {
     expect(searchStems('PDCA рейс WIP противоречие')).toEqual(['pdca', 'рейс', 'wip', 'противореч']);
@@ -46,7 +46,7 @@ describe('ревью поиска: совпадение с начала слов
   });
   it('однобуквенное слово — не условие; запрос из одних таких — фраза целиком', () => {
     expect(refMatches('Erlang C (M/M/c)', 'Erlang C')).toBe(true);
-    expect(refMatches('Erlang B: потери', 'Erlang C')).toBe(true); // «c» не сужает — честно
+    expect(refMatches('Erlang B: потери', 'Erlang C')).toBe(true); // "c" does not narrow the search — honestly
     expect(refMatches('W = (N − 1) / (2λ)', 'N − 1')).toBe(true);
     expect(refMatches('N = 5', 'N − 1')).toBe(false);
   });

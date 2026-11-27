@@ -1,10 +1,10 @@
 /**
- * Д3 — внедрение и окупаемость вилкой. Замки:
- *  1. ввод статьи: отказ словами (пусто, не число, < 0, «от» > «до»), пустое «до» = точка;
- *  2. сумма — вилкой; статей нет → «не задана», а не ноль;
- *  3. окупаемость: лучший = мин. цена ÷ макс. выгода, худший = макс. цена ÷ мин. выгода; выгода может быть 0 →
- *     «или не окупится»; не прибыльнее → «не окупается»; не измерено → «не измерено»; цены нет → «не задана»;
- *  4. срок в неделях только при известной единице; дольше окна прогона — названо допущением.
+ * Rollout and payback as a range. Locks:
+ *  1. item input: a refusal in words (empty, not a number, < 0, "from" > "to"), an empty "to" = a point;
+ *  2. the sum is a range; no items → "not set", not zero;
+ *  3. payback: best = min price ÷ max benefit, worst = max price ÷ min benefit; the benefit may be 0 →
+ *     "or will not pay back"; not more profitable → "does not pay back"; not measured → "not measured"; no price → "not set";
+ *  4. the period in weeks only when the unit is known; longer than the run window — named as an assumption.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createElement } from 'react';
@@ -50,7 +50,7 @@ describe('Д3: сумма вилкой', () => {
 describe('🔴 Д3: окупаемость вилкой', () => {
   const W = 1000;
   it('лучший = мин. цена ÷ макс. выгода, худший = макс. цена ÷ мин. выгода (на ед. времени)', () => {
-    // выгода за окно 1000: 2000…4000 → 2…4 в ед.; цена 100…300 → лучший 25, худший 150
+    // benefit over a window of 1000: 2000…4000 → 2…4 per unit; price 100…300 → best 25, worst 150
     expect(paybackRange({ lo: 100, hi: 300 }, { lo: 2000, hi: 4000 }, W)).toEqual({ kind: 'range', best: 25, worst: 150 });
   });
   it('выгода может быть нулевой → «от … или не окупится»', () => {
@@ -73,13 +73,13 @@ describe('🔴 Д3: окупаемость вилкой', () => {
     expect(paybackText(p, 168, W)).toBe('сразу');
   });
   it('неделями — только при известной единице; точка — одним числом', () => {
-    const p = paybackRange({ lo: 168, hi: 168 }, { lo: 1000, hi: 1000 }, W); // 168 ед. = 1 неделя при часах
+    const p = paybackRange({ lo: 168, hi: 168 }, { lo: 1000, hi: 1000 }, W); // 168 units = 1 week when the unit is hours
     expect(paybackText(p, 168, W)).toBe('1 нед.');
     expect(paybackText(p, undefined, W)).toBe('168 ед. времени');
     expect(durationText(1260, 168)).toBe('7,5 нед.');
   });
   it('дольше окна прогона — сказано, что это допущение', () => {
-    const p = paybackRange({ lo: 100, hi: 3000 }, { lo: 2000, hi: 4000 }, W); // худший 1500 > окна 1000
+    const p = paybackRange({ lo: 100, hi: 3000 }, { lo: 2000, hi: 4000 }, W); // worst 1500 > the window of 1000
     expect(paybackText(p, undefined, W)).toBe('25 … 1\u00a0500 ед. времени (дольше окна прогона — допущение, что выгода держится)');
     expect(paybackText(paybackRange({ lo: 100, hi: 2000 }, { lo: 2000, hi: 4000 }, W), undefined, W)).not.toContain('допущение');
   });
@@ -139,7 +139,7 @@ describe('Д3: экран', () => {
   }));
 
   it('колонка окупаемости у денег: база «—», вилка по варианту, «не задана» у варианта без цены', () => {
-    // выгода точная: −1 к ставке × 2 человека × окно 20000 = $40 000 за окно = 2 в ед. времени
+    // the benefit is exact: −1 on the rate × 2 people × window 20000 = $40 000 over the window = 2 per unit of time
     const html = view({ rollout: { v0: null, v1: { lo: 168, hi: 336 }, v2: null }, unitsPerWeek: 168 });
     const cells = [...html.matchAll(/<td data-testid="sc-payback">([^<]*)<\/td>/g)].map((m) => m[1]);
     expect(cells).toEqual(['—', '0,5 … 1 нед.', 'цена внедрения не задана']);

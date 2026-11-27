@@ -35,7 +35,7 @@ describe('sampleEstimates: оценки из выборки близки к ис
     const hat = sampleEstimates(sample);
     expect(Math.abs(hat.lambda - truth.lambda) / truth.lambda).toBeLessThan(0.1);
     expect(Math.abs(hat.mu - truth.mu) / truth.mu).toBeLessThan(0.1);
-    expect(Math.abs(hat.cv - truth.cv) / truth.cv).toBeLessThan(0.2); // CV сходится медленнее
+    expect(Math.abs(hat.cv - truth.cv) / truth.cv).toBeLessThan(0.2); // CV converges more slowly
     expect(Math.abs(hat.rho - truth.rho) / truth.rho).toBeLessThan(0.15);
   });
 });
@@ -60,12 +60,12 @@ describe('checkEstimates: допуск z·SE (ESTIMATE, Прил.E)', () => {
     const large = generateEstimateSample(task, cfg, 7, 2000);
     const seSmall = sampleEstimates(small.sample).seLambda;
     const seLarge = sampleEstimates(large.sample).seLambda;
-    expect(seSmall).toBeGreaterThan(seLarge); // достижимая точность честна: мало данных = шире
+    expect(seSmall).toBeGreaterThan(seLarge); // the achievable precision is honest: little data = wider
   });
   it('ĈV НЕ грейдится (informational): не влияет на allOk', () => {
     const { sample, truth } = generateEstimateSample(task, cfg, 2, 50);
     const hat = sampleEstimates(sample);
-    // верные λ/μ/ρ, но CV грубо неверный ×5 → всё равно allOk (cv не в зачёт)
+    // correct λ/μ/ρ but CV grossly wrong ×5 → still allOk (cv is not graded)
     const chk = checkEstimates({ lambda: hat.lambda, mu: hat.mu, cv: hat.cv * 5, rho: hat.rho }, sample, truth);
     expect(chk.verdicts.find((v) => v.param === 'cv')!.graded).toBe(false);
     expect(chk.allOk).toBe(true);
@@ -73,9 +73,9 @@ describe('checkEstimates: допуск z·SE (ESTIMATE, Прил.E)', () => {
 });
 
 describe('ЧЕСТНОСТЬ ПОЛОСЫ (пруф по N сидам, не по одному): покрытие λ/μ/ρ ≈95%', () => {
-  // Ключевой урок ревью Ф9: проверять покрытие z·SE на МНОГИХ сидах. Грейдящиеся
-  // λ/μ/ρ обязаны давать ~95% (delta-метод калиброван); ĈV намеренно НЕ грейдится.
-  const hard = ESTIMATE_TASKS.find((t) => t.id === 'e3-variability')!; // cv=2, тяжёлый хвост
+  // The key lesson: check the coverage of z·SE on MANY seeds. The graded
+  // λ/μ/ρ must give ~95% (the delta method is calibrated); ĈV is deliberately NOT graded.
+  const hard = ESTIMATE_TASKS.find((t) => t.id === 'e3-variability')!; // cv=2, a heavy tail
   const hcfg = fullConfig(hard);
   it('e3 (cv=2): покрытие λ/μ/ρ ≥85%, прохождение всех 3 ≥75% (150 сидов)', () => {
     let cl = 0, cm = 0, cr = 0, all3 = 0; const N = 150;

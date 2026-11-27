@@ -1,10 +1,10 @@
 /**
- * У3 — ПРИЧИНЫ ОЖИДАНИЯ. Судьи — сцены, где причина известна по построению:
- *  - смена 16/8 с приходом круглые сутки — часть ожидания «нет в смене», и доля
- *    прибывших вне смены ≈ доле часов вне смены (приход пуассоновский);
- *  - без расписания «нет в смене» ровно 0;
- *  - короткая линия с буфером 1 — у первой станции есть «заблокировано»;
- * и главный инвариант: учёт не трогает физику (без флага и с флагом — те же числа).
+ * CAUSES OF WAITING. The judges are scenes where the cause is known by construction:
+ *  - a 16/8 shift with arrivals around the clock — part of the waiting is "off shift", and the share
+ *    of those arriving off shift ≈ the share of off-shift hours (arrivals are Poisson);
+ *  - without a schedule "off shift" is exactly 0;
+ *  - a short line with buffer 1 — the first station has "blocked";
+ * and the main invariant: the accounting does not touch the physics (without the flag and with it — the same numbers).
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type StaffingSchedule, type RunResult } from './sim.js';
@@ -31,12 +31,12 @@ describe('У3: причины ожидания', () => {
     const m = st(on(oneStation(SHIFT)));
     const c = m.waitCause!;
     expect(c.offShift + c.busy + c.blocked + c.other).toBeCloseTo(1, 12);
-    // ночью очередь копится («нет в смене»), утром её разбирают — это уже «заняты»; поэтому не «> половины»,
-    // а: заметная доля (замер 06.11: 0.42) и против той же станции 24/7, где «нет в смене» ровно 0
+    // at night the queue builds up ("off shift"), in the morning it is cleared — that is already "busy"; so not "> half",
+    // but: a noticeable share (measured: 0.42), and in contrast to the same station 24/7 where "off shift" is exactly 0
     expect(c.offShift).toBeGreaterThan(0.25);
     expect(c.offShift).toBeGreaterThan(c.other);
     expect(c.blocked).toBe(0);
-    // пуассоновский приход: доля прибывших в «ночь» = доле ночи (8/24) в пределах выборки (~4800 приходов → σ≈0.007)
+    // Poisson arrivals: the share arriving at "night" = the share of the night (8/24) within sampling error (~4800 arrivals → σ≈0.007)
     expect(Math.abs(m.arrivedOffShift! - 8 / 24)).toBeLessThan(0.03);
   });
 

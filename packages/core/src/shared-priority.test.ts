@@ -2,19 +2,19 @@ import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type RunCfg, type ClassCfg, type NodeCfg } from './sim.js';
 
 /**
- * В5 — «ВИД СЛУЧАЯ» В DES: равный приоритет = ОДНА общая очередь по времени прихода,
- * плюс своё время обслуживания «вид × станция» (`ClassCfg.serviceAt`).
+ * ITEM CLASSES OF EQUAL PRIORITY IN THE DES: equal priority = ONE shared queue ordered by
+ * arrival time, plus a per-class service time per station (`ClassCfg.serviceAt`).
  *
- * Все сцены с ручной трассой — на детерминированных временах и двоичных дробях
- * (1.125, 1.875, 0.625 …): сравнение `toBe`, без допусков. Ничьих «приход в тот же миг,
- * что конец обслуживания» в трассах нет — проверено при расчёте, иначе ответ зависел бы от
- * порядка событий в куче, а не от дисциплины.
+ * All scenes with a hand trace use deterministic times and binary fractions
+ * (1.125, 1.875, 0.625 …): compared with `toBe`, no tolerances. The traces contain no ties
+ * "arrival at the same instant as an end of service" — checked when computing them, otherwise
+ * the answer would depend on the order of events in the heap, not on the discipline.
  */
 
 const RUN: RunCfg = { seed: 1, warmup: 0, horizon: 1000 };
 const det = (mean: number) => ({ kind: 'deterministic' as const, mean });
 
-/** источник с ОДНИМ видом: вид заявки известен без розыгрыша — трасса считается руками */
+/** a source with ONE class: the item's class is known without a draw — the trace is computed by hand */
 function src(id: string, every: number, n: number, route: string, cls: ClassCfg): NodeCfg {
   return { id, kind: 'source', interarrival: det(every), limit: n, route, classes: [cls] };
 }
@@ -23,21 +23,21 @@ const byCls = (r: ReturnType<typeof simulate>, st: string, c: string) =>
   r.stations.find((s) => s.id === st)!.byClass!.find((x) => x.id === c)!;
 
 /**
- * Ручная трасса: 2 вида × 2 станции, по одному прибору.
- *   A (вид a): приходы 1, 2, 3.        B (вид b): приходы 1.125, 2.25, 3.375.
- *   S1: a — 1.875, b — 0.625.           S2: a — 0.25,  b — 3.
- * У станций своё время 100 и у вида a своё `service` 99 — оба ПЕРЕКРЫТЫ `serviceAt`.
+ * Hand trace: 2 classes × 2 stations, one server each.
+ *   A (class a): arrivals 1, 2, 3.       B (class b): arrivals 1.125, 2.25, 3.375.
+ *   S1: a — 1.875, b — 0.625.            S2: a — 0.25,  b — 3.
+ * The stations have their own time 100 and class a its own `service` 99 — both are OVERRIDDEN by `serviceAt`.
  *
- * S1 (FIFO между видами): a1 1→2.875; b1 2.875→3.5 (ждал 1.75); a2 3.5→5.375 (1.5);
+ * S1 (FIFO across classes): a1 1→2.875; b1 2.875→3.5 (waited 1.75); a2 3.5→5.375 (1.5);
  *   b2 5.375→6 (3.125); a3 6→7.875 (3); b3 7.875→8.5 (4.5).
  *   Wq(a) = (0+1.5+3)/3 = 1.5;  Wq(b) = (1.75+3.125+4.5)/3 = 3.125.
- * S2: a1 2.875→3.125; b1 3.5→6.5; a2 (пришёл 5.375) 6.5→6.75 (1.125); b2 (6) 6.75→9.75 (0.75);
+ * S2: a1 2.875→3.125; b1 3.5→6.5; a2 (arrived 5.375) 6.5→6.75 (1.125); b2 (6) 6.75→9.75 (0.75);
  *   a3 (7.875) 9.75→10 (1.875); b3 (8.5) 10→13 (1.5).
  *   Wq(a) = (0+1.125+1.875)/3 = 1;  Wq(b) = (0+0.75+1.5)/3 = 0.75.
- * Цикл (в порядке ухода): a1 2.125, b1 5.375, a2 4.75, b2 7.5, a3 7, b3 9.625.
+ * Lead time (in departure order): a1 2.125, b1 5.375, a2 4.75, b2 7.5, a3 7, b3 9.625.
  *
- * Приоритет (любой из двух) дал бы ДРУГОЙ порядок: при a ≺ b в 2.875 взяли бы a2,
- * при b ≺ a в 3.5 — b2, а на S2 в 9.75 — b3. Значит трасса различает FIFO и обе дисциплины.
+ * A priority (either of the two) would give a DIFFERENT order: with a ≺ b, a2 would be taken at 2.875;
+ * with b ≺ a, b2 at 3.5, and at S2 b3 at 9.75. So the trace distinguishes FIFO from both disciplines.
  */
 function trace(prioA = 1, prioB = 1): NetworkCfg {
   const a: ClassCfg = { id: 'a', share: 1, priority: prioA, service: det(99), serviceAt: { S1: det(1.875), S2: det(0.25) } };
@@ -88,7 +88,7 @@ describe('В5: ручная трасса 2 вида × 2 станции (рав�
 });
 
 describe('В5: время «вид × станция» — что чем перекрывается', () => {
-  /** один вид, две станции: S1 из `serviceAt`, S2 — своё `service` вида, S3 — время станции */
+  /** one class, two stations: S1 from `serviceAt`, S2 — the class's own `service`, S3 — the station's time */
   function chain(cls: ClassCfg): NetworkCfg {
     return {
       nodes: [
@@ -141,7 +141,7 @@ describe('В5: равный приоритет без своих времён �
     const b = simulate(withKinds(base()), LONG);
     expect(b.leadTimes).toEqual(a.leadTimes);
     expect(b.stations.map((s) => s.Wq)).toEqual(a.stations.map((s) => s.Wq));
-    // и виды реально разные полки: обслужено по видам в сумме = всего
+    // and the classes really are separate shelves: served per class sums to the total
     const st = b.stations[0]!;
     expect(st.byClass!.reduce((s, c) => s + c.served, 0)).toBe(st.served);
     expect(st.byClass!.every((c) => c.served > 0)).toBe(true);
@@ -177,7 +177,7 @@ describe('В5: равный приоритет без своих времён �
 });
 
 describe('В5: вытеснение — равные НЕ вытесняют друг друга', () => {
-  /** станция с вытеснением; виды из трёх источников по одной заявке */
+  /** a station with preemption; classes from three sources, one item each */
   function pre(cls: { c: ClassCfg; at: number }[], station: Record<string, unknown> = {}): NetworkCfg {
     return {
       nodes: [
@@ -189,7 +189,7 @@ describe('В5: вытеснение — равные НЕ вытесняют д�
   }
 
   it('равный приоритет: пришедший позже ЖДЁТ, вытеснений 0 (ручная трасса)', () => {
-    // a: 1→4 (3); b приходит в 2, ждёт до 4, 4→5 (1). Wq(b) = 2
+    // a: 1→4 (3); b arrives at 2, waits until 4, 4→5 (1). Wq(b) = 2
     const r = simulate(pre([
       { c: { id: 'a', share: 1, priority: 1, service: det(3) }, at: 1 },
       { c: { id: 'b', share: 1, priority: 1, service: det(1) }, at: 2 },
@@ -209,11 +209,11 @@ describe('В5: вытеснение — равные НЕ вытесняют д�
   });
 
   /**
-   * Уровни {h} ≺ {c, d}. c: приход 1, работа 3 → на приборе; d: приход 1.5, ждёт;
-   * h: приход 2, вытесняет c (остаток 2), 2→3. В 3 на уровне {c,d}: c СТОЯЛ ВПЕРЕДИ (его уже
-   * взяли в работу) — продолжает 3→5, потом d 5→6.
+   * Levels {h} ≺ {c, d}. c: arrival 1, work 3 → on the server; d: arrival 1.5, waits;
+   * h: arrival 2, preempts c (remaining 2), 2→3. At 3 on level {c,d}: c WAS AHEAD (it had already
+   * been taken into service) — it resumes 3→5, then d 5→6.
    *   Wq(c) = 0 + (3−2) = 1;  Wq(d) = 5 − 1.5 = 3.5.
-   * Если бы вернувшийся c встал в хвост своего уровня: d 3→4, c 4→6 → Wq(d) = 1.5, Wq(c) = 2.
+   * If the returning c went to the tail of its level: d 3→4, c 4→6 → Wq(d) = 1.5, Wq(c) = 2.
    */
   it('вытесненный встаёт в ГОЛОВУ своего уровня, впереди равного вида другой полки', () => {
     const r = simulate(pre([
@@ -228,25 +228,25 @@ describe('В5: вытеснение — равные НЕ вытесняют д�
   });
 
   /**
-   * Уровень, а не номер полки: y объявлен ПЕРВЫМ (полка 0), x — вторым (полка 1), приоритет
-   * один. x на приборе (1→5), y приходит в 2. Сравнение по номеру полки сочло бы y важнее
-   * и прервало бы x; по уровню они равны — y ждёт 2→5.
+   * Level, not shelf number: y is declared FIRST (shelf 0), x second (shelf 1), same
+   * priority. x is on the server (1→5), y arrives at 2. Comparing by shelf number would deem y
+   * more important and interrupt x; by level they are equal — y waits 2→5.
    */
   it('уровень, а не номер полки: заявка вида y НЕ вытесняет вид x того же приоритета', () => {
-    // y объявлен ПЕРВЫМ (полка 0), x — вторым (полка 1): по номерам полок y «важнее» x
+    // y is declared FIRST (shelf 0), x second (shelf 1): by shelf numbers y is "more important" than x
     const r = simulate(pre([
       { c: { id: 'y', share: 1, priority: 2, service: det(1) }, at: 2 },
       { c: { id: 'x', share: 1, priority: 2, service: det(4) }, at: 1 },
     ]), RUN);
     expect(r.stations[0]!.preemptions).toBe(0);
-    // x 1→5, y ждёт 2→5
+    // x 1→5, y waits 2→5
     expect(byCls(r, 'S', 'y').Wq).toBe(3);
   });
 
   it('жертва — начатый ПОЗЖЕ среди равных по уровню, даже если его полка раньше', () => {
-    // два прибора: q (приход 1, работа 10) и p (приход 1.5, работа 10) — приоритет 5, разные виды;
-    // p объявлен первым (полка раньше q). h (приоритет 1) в 2 прерывает p (начат ПОЗЖЕ):
-    // p сделал 0.5, ждёт 2→3, доделывает 9.5 → уходит в 12.5 (цикл 11); q 1→11 (10); h 2→3 (1).
+    // two servers: q (arrival 1, work 10) and p (arrival 1.5, work 10) — priority 5, different classes;
+    // p is declared first (its shelf precedes q's). h (priority 1) at 2 interrupts p (started LATER):
+    // p has done 0.5, waits 2→3, finishes the remaining 9.5 → leaves at 12.5 (lead time 11); q 1→11 (10); h 2→3 (1).
     const r = simulate(pre([
       { c: { id: 'p', share: 1, priority: 5, service: det(10) }, at: 1.5 },
       { c: { id: 'q', share: 1, priority: 5, service: det(10) }, at: 1 },
@@ -261,13 +261,13 @@ describe('В5: вытеснение — равные НЕ вытесняют д�
 
 describe('В5: пул — «чья заявка ждёт дольше всех» видит FIFO уровня', () => {
   /**
-   * Один человек R, навыки P1 и P2. Виды a и b — один приоритет.
-   *   Z (вид a) → P2: приходы 1.5 и 3 (a на P2 — 10);  X (вид b) → P1: приход 2.5 (b на P1 — 1);
-   *   Y (вид a) → P1: приход 4 (a на P1 — 1).
-   * 1.5: R берёт a@P2 до 11.5. Ждут: P1 — b(2.5), a(4); P2 — a(3).
-   * 11.5: голова P1 по FIFO уровня — b(2.5), она старше a(3) на P2 → b 11.5→12.5 (ждал 9);
-   * 12.5: P1 a(4) против P2 a(3) → P2: 12.5→22.5 (ждал 9.5); 22.5: P1 a 22.5→23.5 (ждал 18.5).
-   * Если бы голова P1 бралась с ПЕРВОЙ полки (a(4)), в 11.5 выиграла бы P2 — b ждал бы 19.
+   * One person R with skills P1 and P2. Classes a and b have the same priority.
+   *   Z (class a) → P2: arrivals 1.5 and 3 (a at P2 — 10);  X (class b) → P1: arrival 2.5 (b at P1 — 1);
+   *   Y (class a) → P1: arrival 4 (a at P1 — 1).
+   * 1.5: R takes a@P2 until 11.5. Waiting: P1 — b(2.5), a(4); P2 — a(3).
+   * 11.5: the head of P1 by level FIFO is b(2.5), older than a(3) at P2 → b 11.5→12.5 (waited 9);
+   * 12.5: P1 a(4) versus P2 a(3) → P2: 12.5→22.5 (waited 9.5); 22.5: P1 a 22.5→23.5 (waited 18.5).
+   * If the head of P1 were taken from the FIRST shelf (a(4)), P2 would win at 11.5 — b would wait 19.
    */
   it('ручная трасса на двух пулевых станциях', () => {
     const a: ClassCfg = { id: 'a', share: 1, priority: 1, serviceAt: { P1: det(1), P2: det(10) } };
@@ -292,11 +292,11 @@ describe('В5: пул — «чья заявка ждёт дольше всех»
 
 describe('В5: «старое — первым» между видами одного уровня', () => {
   /**
-   * B (вид b): рождения 1, 2, 3 → S1b (0.5) → S: приходы 1.5, 2.5, 3.5.
-   * A (вид a): рождение 1.25 → S1a (3) → S: приход 4.25.
-   * S (1 прибор, order oldest): b на S — 3, a — 1. b1 1.5→4.5. В 4.5 ждут b2 (рожд. 2),
-   * b3 (3), a1 (1.25) → старше всех a1: 4.5→5.5 (ждал 0.25); b2 5.5→8.5 (3); b3 8.5→11.5 (5).
-   * По приходу на S (FIFO) первым был бы b2.
+   * B (class b): births 1, 2, 3 → S1b (0.5) → S: arrivals 1.5, 2.5, 3.5.
+   * A (class a): birth 1.25 → S1a (3) → S: arrival 4.25.
+   * S (1 server, order oldest): b at S — 3, a — 1. b1 1.5→4.5. At 4.5 waiting are b2 (born 2),
+   * b3 (3), a1 (1.25) → a1 is the oldest: 4.5→5.5 (waited 0.25); b2 5.5→8.5 (3); b3 8.5→11.5 (5).
+   * By arrival at S (FIFO) b2 would be first.
    */
   it('ручная трасса: выбирается самый старший по рождению, а не пришедший раньше на шаг', () => {
     const a: ClassCfg = { id: 'a', share: 1, priority: 1, serviceAt: { S: det(1) } };
@@ -345,7 +345,7 @@ describe('В5: границы и громкие отказы', () => {
     expect(() => simulate(one({ serviceAt: { S: det(Number.NaN) } }), RUN)).toThrow(/«S» даёт NaN/);
   });
   it('serviceAt не объект (массив / null) — отказ', () => {
-    // массив иначе прошёл бы как объект с ключом «0» — и отказ был бы про «станцию 0», не про форму
+    // otherwise an array would pass as an object with key "0" — and the rejection would be about "station 0", not about the shape
     expect(() => simulate(one({ serviceAt: [det(1)] as unknown as Record<string, never> }), RUN)).toThrow(/serviceAt — нужен объект.*список/);
     expect(() => simulate(one({ serviceAt: null as unknown as Record<string, never> }), RUN)).toThrow(/serviceAt — нужен объект.*null/);
   });
@@ -364,7 +364,7 @@ describe('В5: границы и громкие отказы', () => {
       ],
     };
     expect(() => simulate(net, RUN)).toThrow(/РАЗНЫМ временем по станциям/);
-    // тот же serviceAt (в другом порядке ключей) — не отказ
+    // the same serviceAt (with a different key order) is not rejected
     (net.nodes[1] as { classes: ClassCfg[] }).classes[0]!.serviceAt = { S: det(1) };
     expect(() => simulate(net, RUN)).not.toThrow();
   });
@@ -427,11 +427,11 @@ describe('В5: терпение на общем уровне — мёртвые 
 
 describe('В5: «старое — первым» + вытеснение: ничья по рождению — вернувшийся ЗА равными', () => {
   /**
-   * c и d родились в 1 (оба), приоритет 5; h (приоритет 1) приходит в 2 и прерывает того,
-   * кто на приборе. Внутри полки `insertBy` ставит вернувшегося ПОСЛЕ равных по рождению;
-   * между полками то же правило держит номер постановки. Значит в 3 первым идёт ждавший.
-   *   на приборе c (1→2, остаток 2): d 3→4, c 4→6 → Wq(d) = 2, Wq(c) = 0 + (4 − 2) = 2.
-   *   (если бы вернувшийся встал впереди: c 3→5, d 5→6 → Wq(d) = 4, Wq(c) = 1)
+   * c and d are both born at 1, priority 5; h (priority 1) arrives at 2 and interrupts whoever
+   * is on the server. Within a shelf `insertBy` puts the returning item AFTER those equal by
+   * birth; across shelves the enqueue sequence number keeps the same rule. So at 3 the one that waited goes first.
+   *   c on the server (1→2, remaining 2): d 3→4, c 4→6 → Wq(d) = 2, Wq(c) = 0 + (4 − 2) = 2.
+   *   (if the returning item went ahead: c 3→5, d 5→6 → Wq(d) = 4, Wq(c) = 1)
    */
   it('ручная трасса', () => {
     const net: NetworkCfg = {
@@ -445,7 +445,7 @@ describe('В5: «старое — первым» + вытеснение: нич�
     };
     const r = simulate(net, RUN);
     expect(r.stations[0]!.preemptions).toBe(1);
-    // кто из c/d первым взят в 1 — порядок событий; трасса выше — для c на приборе
+    // which of c/d is taken first at 1 depends on event order; the trace above is for c on the server
     expect(byCls(r, 'S', 'c').Wq).toBe(2);
     expect(byCls(r, 'S', 'd').Wq).toBe(2);
   });
@@ -468,10 +468,10 @@ describe('В5: сверка serviceAt одного класса у двух ис
 
 describe('В5: уровни не сливаются — важный уровень впереди общего (без вытеснения)', () => {
   /**
-   * Один прибор, без вытеснения. Уровни {h} (1) ≺ {a, b} (2).
-   * a: приход 1, работа 2 → 1→3. b: приход 1.5 (ждёт). h: приход 2 (ждёт).
-   * В 3 первым идёт h (важнее, хоть и пришёл позже b): 3→4, потом b 4→5.
-   *   Wq(h) = 1, Wq(b) = 2.5. Если бы уровни слились в одну FIFO: b 3→4, h 4→5 → Wq(b) = 1.5.
+   * One server, no preemption. Levels {h} (1) ≺ {a, b} (2).
+   * a: arrival 1, work 2 → 1→3. b: arrival 1.5 (waits). h: arrival 2 (waits).
+   * At 3 h goes first (more important, though it arrived after b): 3→4, then b 4→5.
+   *   Wq(h) = 1, Wq(b) = 2.5. If the levels merged into one FIFO: b 3→4, h 4→5 → Wq(b) = 1.5.
    */
   it('ручная трасса', () => {
     const net: NetworkCfg = {
@@ -492,12 +492,12 @@ describe('В5: уровни не сливаются — важный урове�
 
 describe('ревью В5 (MED-1): два вытесненных из РАЗНЫХ видов одного уровня возвращаются по порядку начала', () => {
   /**
-   * 2 прибора, вытеснение с возобновлением. x (объявлен первым): приход 2, работа 10; y: приход 1, работа 10.
-   * Важный h: приходы 3 и 3.5, работа 1.
-   * Руками: в 3 прерван x (начат позже, остаток 9), в 3.5 — y (остаток 7.5). В 4 освобождается прибор h1 —
-   * первым возвращается y (начат раньше): ждал 4 − 3.5 = 0.5, уходит 4 + 7.5 = 11.5 (цикл 10.5).
-   * В 4.5 освобождается h2 — возвращается x: ждал 4.5 − 3 = 1.5, уходит 4.5 + 9 = 13.5 (цикл 11.5).
-   * Если бы решала полка (порядок объявления), первым вернулся бы x.
+   * 2 servers, preemptive-resume. x (declared first): arrival 2, work 10; y: arrival 1, work 10.
+   * The important h: arrivals 3 and 3.5, work 1.
+   * By hand: at 3 x is interrupted (started later, remaining 9), at 3.5 — y (remaining 7.5). At 4 h1's server
+   * frees up — y returns first (started earlier): waited 4 − 3.5 = 0.5, leaves at 4 + 7.5 = 11.5 (lead time 10.5).
+   * At 4.5 h2's server frees up — x returns: waited 4.5 − 3 = 1.5, leaves at 4.5 + 9 = 13.5 (lead time 11.5).
+   * If the shelf (declaration order) decided, x would return first.
    */
   it('ручная трасса', () => {
     const net: NetworkCfg = { nodes: [

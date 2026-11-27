@@ -1,21 +1,21 @@
 /**
- * Ф51-Б4 — «⚖ Сходимость модели»: три закона об очереди плюс структурная
- * самопроверка размещения WIP — на экране и с вердиктом словами.
+ * "Model consistency": three queueing laws plus a structural self-check of
+ * WIP placement — on screen, with a verdict in words.
  *
- * ЗАЧЕМ ПАНЕЛЬ СУЩЕСТВУЕТ. Поле `Lsystem` заведено в движке с комментарием «для
- * проверки Литтла» — то есть проверка была задумана, но человек её никогда не
- * видел. Балансы нигде не сходились на экране, и модель могла противоречить
- * себе молча: числа выглядели правдоподобно, потому что сверять их было не с
- * чем. Витрина делает самопроверку ВИДИМОЙ.
+ * WHY THE PANEL EXISTS. The engine has the `Lsystem` field "for checking
+ * Little's law", but a human never saw that check. Balances were never
+ * reconciled on screen, so the model could contradict itself silently: the
+ * numbers looked plausible because there was nothing to check them against.
+ * The panel makes the self-check VISIBLE.
  *
- * ⚠ ВСЯ ЛОГИКА И ВЕСЬ ТЕКСТ — в `logic/balance.ts`, здесь только разметка.
- * Компонентных тестов в проекте нет (`environment: 'node'`), поэтому замок на
- * JSX был бы декорацией: любой удалённый блок остался бы незамеченным. Значит
- * панель обязана печатать `text`/`basis` ДОСЛОВНО, ничего не пересчитывая.
+ * ⚠ ALL LOGIC AND ALL TEXT live in `logic/balance.ts`; here is markup only.
+ * The project has no component tests (`environment: 'node'`), so a lock on JSX
+ * would be decoration: any removed block would go unnoticed. Hence the panel
+ * must print `text`/`basis` VERBATIM and recompute nothing.
  *
- * 🔴 Панель не сворачивается. Предупреждение, до которого надо дотянуться
- * кликом, — не предупреждение (правило проекта); а «модель противоречит себе» —
- * ровно то, что человек обязан увидеть до того, как поверит числам прогона.
+ * The panel does not collapse. A warning that takes a click to reach is not a
+ * warning; and "the model contradicts itself" is exactly what a person must see
+ * before trusting the run numbers.
  */
 import { useMemo } from 'react';
 import { useSandboxStore } from '../sandbox-store.js';
@@ -28,9 +28,9 @@ const TONE: Record<LawStatus, { cls: string; text: string; mark: string }> = {
   ok: { cls: 'callout callout--good', text: 't-good', mark: '✅' },
   warn: { cls: 'callout callout--warn', text: 't-warn', mark: '🟡' },
   fail: { cls: 'callout callout--crit', text: 't-crit', mark: '🔴' },
-  // «нет данных» — намеренно НЕ зелёный и не красный: закон не работал, и это
-  // отдельное состояние. Зелёная галочка тут была бы подтверждением того, чего
-  // не проверяли, — худший вид вранья.
+  // "no data" is deliberately NEITHER green nor red: the law did not apply, and that
+  // is a separate state. A green tick here would confirm something that was never
+  // checked — the worst kind of lie.
   'n/a': { cls: 'callout', text: 'muted', mark: '∅' },
 };
 
@@ -43,33 +43,34 @@ function LawRow({ c }: { c: LawCheck }): JSX.Element {
       <div className="row" style={{ justifyContent: 'space-between', margin: 0, gap: 8 }}>
         <b className={tone.text}>{tone.mark} {c.title}</b>
         {/*
-          🔴 ЯРЛЫК ЧИСЛА ИЗ ВЕРДИКТА, а не зашитый в разметку. Здесь стояло слово
-          «невязка» константой — и одностороннюю форму при потерях, где `gap` это
-          ЗАПАС (больше = лучше, порога сверху нет), панель печатала как невязку,
-          да ещё и без «порога»: `threshold` там NaN. Две противоположные новости
-          выглядели одинаково.
+          THE NUMBER'S LABEL COMES FROM THE VERDICT, not from the markup. The word
+          for "residual" used to be a constant here — and the one-sided form under
+          losses, where `gap` is a MARGIN (more = better, no upper threshold), was
+          printed as a residual, and without a "threshold" too: `threshold` is NaN
+          there. Two opposite pieces of news looked the same.
         */}
         <span className="num muted" style={{ fontSize: 'var(--t-note)', whiteSpace: 'nowrap' }}>
           {c.gapKind} {gap}{thr}
         </span>
       </div>
       {/*
-        УПЛОТНЕНИЕ (замер: панель занимала 1459 px — больше полутора экранов).
-        Свёрнут ТОЛЬКО зелёный закон: у него объяснение читают редко, а места он
-        занимает столько же, сколько провалившийся. 🟡/🔴/∅ остаются раскрытыми —
-        прятать за клик разбор расхождения значит прятать само расхождение.
+        COMPACTION (measured: the panel took 1459 px — more than one and a half
+        screens). ONLY a green law is collapsed: its explanation is rarely read,
+        yet it takes as much room as a failed one. Yellow/red/not-applicable stay
+        expanded — hiding the breakdown of a mismatch behind a click means hiding
+        the mismatch itself.
 
-        🔴 ЗНАМЕНАТЕЛЬ НА ЭКРАНЕ, а не в голове читателя. «Метрика по выжившим»
-        рецидивировала в этом проекте ЧЕТЫРЕ раза: Wq считается по дождавшимся,
-        W — по дошедшим до выхода, Wq класса — по обслуженным. Число без своего
-        знаменателя не печатается вовсе — и в свёрнутом виде оно едет вместе с
-        объяснением, а не исчезает.
+        THE DENOMINATOR IS ON SCREEN, not in the reader's head. "A metric over
+        survivors" recurred in this project FOUR times: Wq is computed over those
+        who got served, W — over those who reached the exit, a class Wq — over the
+        served. A number is never printed without its denominator — and in the
+        collapsed form it travels with the explanation instead of vanishing.
       */}
       {/*
-        🔴 РЕВЬЮ-3: ЗНАМЕНАТЕЛЬ УЕХАЛ ПОД КЛИК ВМЕСТЕ С ОБЪЯСНЕНИЕМ — против
-        комментария двумя абзацами выше («Число без своего знаменателя здесь не
-        печатается вовсе»). Число расхождения осталось в шапке строки, а то, по
-        чему оно посчитано, — в одном клике. Сворачивается ТОЛЬКО разбор.
+        THE DENOMINATOR ONCE WENT UNDER THE CLICK TOGETHER WITH THE EXPLANATION —
+        against the comment two paragraphs above. The mismatch number stayed in
+        the row header while what it was computed over was one click away. ONLY
+        the breakdown is collapsed.
       */}
       {c.status === 'ok' ? (
         <>
@@ -87,16 +88,16 @@ function LawRow({ c }: { c: LawCheck }): JSX.Element {
 }
 
 /**
- * 🔴 РАЗМЕТКА ОТДЕЛЕНА ОТ STORE СОЗНАТЕЛЬНО — чтобы её можно было ЗАПЕРЕТЬ.
+ * THE MARKUP IS SEPARATED FROM THE STORE ON PURPOSE — so that it can be LOCKED by a test.
  *
- * Прежний замок «строка доезжает до экрана» считал вхождения подстроки `rep.wip`
- * в ИСХОДНИКЕ файла и был слеп: `{false && <LawRow c={rep.wip} />}` и
- * закомментированная строка давали счёт 1 и зелёный тест. Настоящая проверка —
- * отрендерить и посмотреть на вывод, но `BalancePanel` читает zustand, а тот на
- * серверном рендере (`renderToStaticMarkup`, окружение тестов `node`) отдаёт
- * НАЧАЛЬНОЕ состояние: панель рисует «Прогона нет» и замок снова ничего не
- * проверяет. Поэтому вся разметка живёт в чистой `BalanceView`, которой отчёт
- * передают параметром, — её и рендерит замок.
+ * An earlier lock "the row reaches the screen" counted occurrences of a substring
+ * in the SOURCE file and was blind: a row disabled with `false &&` or a
+ * commented-out line still gave a count of 1 and a green test. The real check is
+ * to render and look at the output, but `BalancePanel` reads zustand, which on a
+ * server render (`renderToStaticMarkup`, test environment `node`) returns the
+ * INITIAL state: the panel draws "no run" and the lock again checks nothing.
+ * So all markup lives in the pure `BalanceView`, which receives the report as a
+ * parameter — and that is what the lock renders.
  */
 export function BalanceView({ rep }: { rep: BalanceReport }): JSX.Element {
   return (
@@ -109,8 +110,8 @@ export function BalanceView({ rep }: { rep: BalanceReport }): JSX.Element {
       {rep.stations.map((c) => <LawRow key={c.id} c={c} />)}
       <LawRow c={rep.conservation} />
       {/*
-        🟡 ЧЕГО ВИТРИНА НЕ ПРОВЕРЯЕТ — на том же экране. Механизм, для которого
-        закона нет вовсе, не порождает строки: молчание читается как «проверено».
+        WHAT THE SHOWCASE DOES NOT CHECK — on the same screen. A mechanism that has
+        no law at all produces no row: silence reads as "checked".
       */}
       {rep.andon.map((t) => (
         <div key={t} className="note muted" style={{ marginTop: 4 }}>⚠ покрытие: {t}</div>
@@ -128,10 +129,10 @@ export function BalancePanel(): JSX.Element {
   const result = useSandboxStore((s) => s.result);
   const net = useSandboxStore((s) => s.net);
   /**
-   * Ревью Ф51: отчёт считался на КАЖДЫЙ рендер. При R=50 на сети с классами это
-   * полный обход всех реплик × станций × классов на каждое нажатие клавиши в
-   * конструкторе. Зависимости точные: сеть и результат — ровно то, из чего
-   * отчёт и состоит (и то, и другое store заменяет целиком, а не мутирует).
+   * The report used to be computed on EVERY render. With R=50 on a network with
+   * classes that is a full pass over all replications × stations × classes on each
+   * keystroke in the designer. The dependencies are exact: the network and the
+   * result are what the report is made of (the store replaces both, never mutates).
    */
   const reps = result?.reps;
   const rep = useMemo(() => balanceReport(net, reps ?? []), [net, reps]);

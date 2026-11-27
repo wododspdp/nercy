@@ -1,5 +1,5 @@
 /**
- * У2 — метки и вилки чисел: не физика, переживают импорт/экспорт, питают перебор.
+ * Marks and ranges of numbers: not physics, survive import/export, feed the sweep.
  */
 import { describe, it, expect } from 'vitest';
 import { setMark, parseParams, withParam, paramValue, sweepPlan, assumedCount } from './param-marks.js';

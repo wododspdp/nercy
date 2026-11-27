@@ -1,14 +1,14 @@
 /**
- * ЗАМОК НА ВЕТКУ «АДРЕСОВ НЕ ОСТАЛОСЬ».
+ * REGRESSION TEST FOR THE "NO ADDRESSES LEFT" BRANCH.
  *
- * 🔴 ЗАВЕДЁН ПО ВТОРОМУ РЕВЬЮ. Строку-заглушку стерегла проверка её длины в
- * `consistency.test.ts` — а сам рендер не стерёг никто: ревью удалило вывод
- * заглушки из разметки, и все 248 тестов остались зелёными. Замок на длину
- * строки, которую никто не показывает, — украшение счёта, а не защита.
+ * 🔴 The placeholder string was guarded by a length check in
+ * `consistency.test.ts` — but nobody guarded the render itself: removing the
+ * placeholder from the markup left all tests green. A check on the length of
+ * a string nobody displays pads the test count; it protects nothing.
  *
- * Ветка недостижима на боевой настройке (пока задан хоть один адрес), поэтому
- * канал подменяется на уровне модуля: единственный способ увидеть ту разметку,
- * которую увидит человек в день, когда оба адреса опустеют.
+ * The branch is unreachable with the production config (as long as at least
+ * one address is set), so the channel is mocked at module level: the only way
+ * to see the markup a person will see on the day both addresses are empty.
  */
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';

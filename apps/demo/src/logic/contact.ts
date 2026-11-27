@@ -1,21 +1,21 @@
 /**
- * КУДА ВЕДЁТ КНОПКА ПОД РАСЧЁТОМ.
+ * WHERE THE BUTTON UNDER THE ESTIMATE LEADS.
  *
- * Каналов два, и они несут РАЗНОЕ. В мессенджер уходит первое сообщение с
- * числами — человек видит его в поле ввода и может стереть. В адрес страницы
- * не уходит ничего от расчёта: GET-строка ложится в чужие логи молча, а первый
- * экран обещает «ничего не отправляется». Подробности — у `buildCtaTarget`.
+ * There are two channels and they carry DIFFERENT things. The messenger gets a
+ * first message with the numbers — the user sees it in the input field and can
+ * erase it. The page URL gets nothing from the estimate: a GET string lands in
+ * someone else's logs silently, while the first screen promises "nothing is
+ * sent". Details are at `buildCtaTarget`.
  *
- * 🔴 ЗАВЕДЕНО ПО РЕВЬЮ, КОТОРОЕ НАЗВАЛО СТАРУЮ КНОПКУ ХУДШИМ ДЕФЕКТОМ СТРАНИЦЫ.
- * Она вела на `https://example.com` — англоязычный SaaS про продажу билетов на
- * мероприятия: ни слова «процесс», ни формы, ни полей ввода. Человек, дочитавший
- * расчёт до конца, терялся гарантированно, и один этот адрес обесценивал всю
- * остальную работу.
+ * 🔴 The earlier button was the worst defect of the page: it led to an
+ * unrelated English-language SaaS site with no mention of "process", no form
+ * and no input fields. A user who had read the estimate to the end was
+ * guaranteed to get lost, and that single URL devalued all the other work.
  *
- * Логика вынесена из компонента НАМЕРЕННО: пока она жила бы в разметке, её не
- * проверял бы никто — ровно так же, как раньше не проверялся выбор первых шагов.
- * Здесь на неё стоит замок (`contact.test.ts`), включая мутацию «перестать
- * кодировать текст» и «показать кнопку при пустом контакте».
+ * The logic is kept out of the component ON PURPOSE: living in markup, nobody
+ * would test it — just as the choice of first steps used to go untested. Here
+ * it is covered by a lock (`contact.test.ts`), including the mutations "stop
+ * encoding the text" and "show the button with an empty contact".
  */
 import { COPY } from '../config/copy.js';
 import { consistencyOf, type Estimate, type ScaleAnswers } from './estimate.js';
@@ -23,17 +23,18 @@ import { formatMoney } from './format.js';
 import { showsGap } from './scale-answers.js';
 import { verdictHours, verdictMoney } from './verdict-money.js';
 
-/** Сколько симптомов уходит в первое сообщение: список, а не простыня. */
+/** How many symptoms go into the first message: a list, not a wall of text. */
 export const CONTACT_SYMPTOMS_LIMIT = 5;
 
 /**
- * `null` — контакт владельцем не задан. Тогда кнопки нет вовсе: ссылка в никуда
- * хуже отсутствия ссылки, потому что выглядит рабочей.
+ * `null` — the contact is not configured. Then there is no button at all: a
+ * link to nowhere is worse than no link, because it looks functional.
  */
 /**
- * `rawHandle` — точка подмены для тестов, как `lookup` в `estimate()`. Боевой
- * контакт пока пуст, и без параметра замок на кодирование текста проверить было
- * бы нечем: он бы вечно уходил в ветку «кнопки нет».
+ * `rawHandle` is a substitution point for tests, like `lookup` in `estimate()`.
+ * The production contact is empty for now, and without the parameter the lock
+ * on text encoding would have nothing to check: it would always take the
+ * "no button" branch.
  */
 export function buildContactHref(
   est: Estimate,
@@ -49,35 +50,36 @@ export function buildContactHref(
 }
 
 /**
- * ПЕРВОЕ СООБЩЕНИЕ СОБИРАЕТСЯ ОДНОЙ ФУНКЦИЕЙ, А НЕ ПЕРЕПИСЫВАЕТСЯ В КАЖДОМ
- * КАНАЛЕ: два изложения одного расчёта — это два разных разговора, и второй
- * всегда беднее.
+ * THE FIRST MESSAGE IS BUILT BY ONE FUNCTION, NOT REWRITTEN IN EVERY CHANNEL:
+ * two renderings of one estimate are two different conversations, and the
+ * second is always poorer.
  *
- * ⚠ Сегодня канал ровно один — мессенджер, и пока `COPY.cta.telegram` пуст,
- * этот текст не собирается ни для кого. Он остаётся не «на будущее», а потому
- * что handle вписывает владелец, и в тот же день текст оживает.
+ * ⚠ Today there is exactly one channel — the messenger — and while
+ * `COPY.cta.telegram` is empty this text is built for no one. It stays not
+ * "for the future" but because the handle is filled in via config, and the
+ * text comes alive the same day.
  */
 export function buildContactMessage(est: Estimate, scale: ScaleAnswers, received = false): string {
-  // тот же маршрут, что у шапки экрана: «до $200», а не «$0–200» — и там, и здесь
+  // same route as the screen header: "up to $200", not "$0–200" — both there and here
   const сумма = verdictMoney(est);
 
-  // в сообщение идут только ПОСЧИТАННЫЕ строки и в том же порядке, что на экране
+  // only COUNTED lines go into the message, in the same order as on screen
   const симптомы = est.lines
     .filter((l) => !l.absorbed)
     .slice(0, CONTACT_SYMPTOMS_LIMIT)
     .map((l) => l.title);
 
-  // разрыв «заявки не окупают команду» едет вместе с расчётом: иначе команда
-  // получит странные цифры без объяснения, которое человек видел на экране.
-  // Решение «показывать ли» — то же, что у экрана (`showsGap`): одиночке нет
+  // the gap "leads do not pay for the team" travels with the estimate: otherwise
+  // the team gets odd numbers without the explanation the user saw on screen.
+  // The "show or not" decision is the same as on screen (`showsGap`): not for a solo owner
   const c = consistencyOf(scale);
   const разрыв = !showsGap(scale) ? '' : COPY.result.gapContact(formatMoney(c.profitHigh, scale.currency), formatMoney(c.payroll, scale.currency));
-  // часы — тем же маршрутом, что в приговоре: нет их на экране — нет и в письме;
-  // получатель ссылки пишет от себя «посмотрел», а не «прошёл»
+  // hours take the same route as in the verdict: not on screen — not in the message;
+  // the link recipient writes "looked at it" on their own behalf, not "completed it"
   return COPY.cta.telegramText(сумма, verdictHours(est), симптомы, scale.employees, received) + разрыв;
 }
 
-/** Куда ведёт кнопка под расчётом и что на ней написано. */
+/** Where the button under the estimate leads and what it says. */
 export interface CtaTarget {
   kind: 'telegram' | 'site';
   href: string;
@@ -85,34 +87,33 @@ export interface CtaTarget {
 }
 
 /**
- * КУДА ОТПРАВЛЯТЬ ЧЕЛОВЕКА, ДОЧИТАВШЕГО РАСЧЁТ.
+ * WHERE TO SEND A USER WHO HAS READ THE ESTIMATE.
  *
- * Порядок каналов — решение владельца: мессенджер первый, когда задан (разговор
- * там короче), иначе страница команды с формой. `null` остаётся только когда не
- * задано НИ ОДНОГО адреса: кнопка-обманка хуже её отсутствия — это тот самый
- * дефект, из-за которого прежний адрес был снят.
+ * Channel order is a product decision: the messenger comes first when set (the
+ * conversation is shorter there), otherwise the team page with a form. `null`
+ * remains only when NO address is set at all: a fake button is worse than no
+ * button — that is the very defect the earlier URL was removed for.
  *
- * 🔴 РАСЧЁТ В АДРЕС НЕ КЛАДЁТСЯ. Соблазн был: человек двадцать минут
- * разбирался в своих цифрах, и приземлять его на пустую форму — значит
- * заставить пересказывать всё заново. Но первый экран обещает «ничего не
- * отправляется и не сохраняется — считает ваш браузер», а GET-адрес с суммой
- * потерь, списком проблем и числом сотрудников ложится в логи Cloudflare и
- * origin в момент открытия — молча, без шанса это увидеть. В мессенджере тот
- * же текст человек хотя бы читает в поле ввода и может стереть.
+ * 🔴 THE ESTIMATE IS NOT PUT INTO THE URL. It was tempting: the user spent
+ * twenty minutes on their numbers, and landing them on an empty form makes them
+ * retell everything. But the first screen promises "nothing is sent or stored —
+ * your browser does the math", while a GET URL with the loss sum, the problem
+ * list and the headcount lands in Cloudflare and origin logs the moment it is
+ * opened — silently, with no chance to notice. In the messenger the user at
+ * least reads the same text in the input field and can erase it.
  *
- * Ревью поймало это вместе со вторым обстоятельством: страница параметр всё
- * равно не читает. То есть цена была реальной, а польза — нулевой. Вернуть
- * можно тогда и только тогда, когда страница научится подставлять текст И
- * обещание на первом экране будет переписано владельцем.
+ * On top of that, the page does not read the parameter anyway: the cost was
+ * real and the benefit zero. This may come back if and only if the page learns
+ * to prefill the text AND the first-screen promise is rewritten.
  *
- * Хвост `#contact` обязан пережить добавление параметров: `?a=b` после якоря
- * читается как часть якоря, и форма не найдётся. Поэтому адрес собирается
- * через `URL`, а не склейкой строк.
+ * The `#contact` tail must survive adding parameters: `?a=b` after the anchor
+ * is read as part of the anchor, and the form is not found. So the URL is
+ * built with `URL`, not by string concatenation.
  *
- * Битый адрес не роняет экран: `new URL` бросает на строке без схемы, а этот
- * вызов живёт внутри `useMemo` экрана результата, где нет перехвата, — человек
- * увидел бы пустую страницу вместо расчёта. Контракт тот же, что у соседа:
- * не смогли собрать адрес — кнопки нет.
+ * A broken URL does not crash the screen: `new URL` throws on a string without
+ * a scheme, and this call lives inside the result screen's `useMemo` with no
+ * error boundary — the user would see a blank page instead of the estimate.
+ * Same contract as its neighbour: if the URL cannot be built, there is no button.
  */
 export function buildCtaTarget(
   est: Estimate,
@@ -139,16 +140,16 @@ export function buildCtaTarget(
 }
 
 /**
- * АДРЕС ДЛЯ БУМАГИ — из той же цели, что у кнопки, а не вторым конфигом.
+ * ADDRESS FOR PAPER — from the same target as the button, not from a second config.
  *
- * На печати кнопки нет (печать прячет всё нажимаемое), и лист, пересланный
- * партнёру, должен сам говорить, куда идти. Адрес читается глазами и
- * перепечатывается руками, поэтому он короткий:
- *  - мессенджер — `t.me/handle`, БЕЗ текста сообщения: сумма потерь и список
- *    проблем в строке адреса на бумаге — это расчёт, напечатанный дважды,
- *    и нечитаемая простыня `%D0%9F…`;
- *  - страница — хост, путь и якорь, без `?from=diagnost`: метка источника
- *    нужна переходу по клику, а не человеку, набирающему адрес вручную.
+ * There is no button in print (print hides everything clickable), and a sheet
+ * forwarded to a partner must itself say where to go. The address is read by
+ * eye and retyped by hand, so it is short:
+ *  - messenger — `t.me/handle`, WITHOUT the message text: the loss sum and the
+ *    problem list in an address line on paper is the estimate printed twice
+ *    and an unreadable `%D0%9F…` wall;
+ *  - page — host, path and anchor, without `?from=diagnost`: the source tag is
+ *    for a click-through, not for someone typing the address by hand.
  */
 export function ctaAddress(target: CtaTarget): string {
   const url = new URL(target.href);

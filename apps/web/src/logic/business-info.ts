@@ -1,34 +1,33 @@
 /**
- * БИЗНЕС-ОПИСАНИЕ УЗЛА: правка, нормализация, готовность к выгрузке в GPI.
+ * BUSINESS DESCRIPTION OF A NODE: editing, normalisation, readiness for export to GPI.
  *
- * ЗАМЕР ПЕРЕД ПРАВКОЙ (2026-08-12, шаг 4 связки): `BusinessInfo` заведён в
- * модели шагом 3 (`sandbox.ts`, `SandboxNet.business`), круг «сохранил →
- * загрузил» его переносит, а грепом по `apps/web/src` слово `business` не
- * встречается НИ РАЗУ ни в `SandboxPanel.tsx`, ни в `sandbox-store.ts`.
- * То есть поля есть, а заполнить их нечем: «код есть» ≠ «видно».
+ * `BusinessInfo` lives in the model (`sandbox.ts`, `SandboxNet.business`) and
+ * survives the save → load round trip; this module is what lets the UI fill it in.
  *
- * Почему отдельный чистый модуль, а не пара строк в сторе. Три вещи здесь
- * решаются, и каждая — про враньё экрана, а не про удобство:
+ * Why a separate pure module rather than a couple of lines in the store. Three
+ * things are decided here, and each is about the screen lying, not about
+ * convenience:
  *
- *  1. ПРИЗРАК. Запись `business['S9']` для узла, которого в сети нет, не ловит
- *     ни валидация, ни импорт (`sandbox.ts:3205` — комментарий об этом стоит у
- *     `removeStation`). Контракт с GPI — СЛИЯНИЕ по id, поэтому осиротевшая
- *     запись удержит на карте узел, которого в модели нет. Правка по
- *     несуществующему id обязана быть ОТКАЗОМ, а не молчаливым созданием.
- *  2. ПУСТАЯ СТРОКА ≠ ЗНАЧЕНИЕ. `title: ''` уедет в файл и накроет собой
- *     название, которое ведётся в GPI. Стёртое поле обязано ИСЧЕЗАТЬ из
- *     объекта, иначе слияние затрёт чужое непустым «ничем».
- *  3. НЕЗАПОЛНЕННОСТЬ ВИДНА. GPI молча подставляет «Новая функция», `stage: 0`,
- *     `cost: 0` (`app.js:619 normalizeRoadmapBuild`) — карта отрисуется и будет
- *     пустой по смыслу. Инструмент обязан назвать это ДО выгрузки, поэтому
- *     готовность считается здесь и показывается на экране.
+ *  1. GHOSTS. An entry `business['S9']` for a node that is not in the network
+ *     is caught neither by validation nor by import (see the comment at
+ *     `removeStation` in `sandbox.ts`). The contract with GPI is a MERGE by id,
+ *     so an orphaned entry would keep on the map a node the model no longer
+ *     has. An edit for a non-existent id must be a REFUSAL, not a silent create.
+ *  2. EMPTY STRING ≠ VALUE. `title: ''` would go into the file and overwrite
+ *     the title maintained in GPI. A cleared field must DISAPPEAR from the
+ *     object, otherwise the merge overwrites someone else's data with a
+ *     non-empty "nothing".
+ *  3. UNFILLED IS VISIBLE. GPI silently substitutes "Новая функция", `stage: 0`,
+ *     `cost: 0` (`normalizeRoadmapBuild` in GPI's `app.js`) — the map renders
+ *     and is empty in meaning. The tool must say so BEFORE the export, so
+ *     readiness is computed here and shown on screen.
  *
- * Тексты — НЕ физика: правка описания не меняет ни одного числа и потому не
- * инвалидирует прогон (то же решение, что у `setLabel`).
+ * Texts are NOT physics: editing a description changes no number and therefore
+ * does not invalidate a run (the same decision as for `setLabel`).
  */
 import type { BusinessInfo, SandboxNet } from './sandbox.js';
 
-/** Ключи описания, которые ведёт КОНСТРУКТОР (цена и срок постройки — за GPI). */
+/** Description keys maintained by the BUILDER (build cost and duration are GPI's). */
 export type BusinessTextField = 'title' | 'branch' | 'outcome' | 'deliverable' | 'acceptance';
 
 export const BUSINESS_TEXT_FIELDS: readonly BusinessTextField[] = [
@@ -39,7 +38,7 @@ export const BUSINESS_TEXT_FIELDS: readonly BusinessTextField[] = [
   'acceptance',
 ];
 
-/** Подпись поля и вопрос, на который оно отвечает (экран печатает и то, и другое). */
+/** Field label and the question it answers (the screen prints both). */
 export const BUSINESS_FIELD_LABEL: Readonly<Record<BusinessTextField, { label: string; ask: string }>> = {
   title: { label: 'Название', ask: 'как эта работа называется на языке бизнеса, а не «S1»' },
   branch: { label: 'Направление', ask: 'к какому домену относится — группировка, которой в физике нет' },
@@ -49,53 +48,54 @@ export const BUSINESS_FIELD_LABEL: Readonly<Record<BusinessTextField, { label: s
 };
 
 /**
- * Узлы, которым описание МОЖНО ЗАДАТЬ, — станции.
+ * Nodes whose description CAN BE ENTERED — stations.
  *
- * 🔴 ДОРОГИ (Ф53) ОТСЮДА УБРАНЫ ПО НАХОДКЕ РЕВЬЮ (BLOCKER). Первая редакция их
- * включала — и получался тупик: дорога попадала в патч обязательным узлом, а
- * ввести ей описание было НЕЧЕМ (инспектор ищет станцию по `selectedId` и для
- * дороги показывает «кликни ноду», а на холст дороги вообще не выводятся).
- * Итог: сцена с плечом доставки давала на экране «⛔ без «Результата»: ROAD —
- * GPI отклонит загрузку целиком», и снять это было НЕЛЬЗЯ. Экран честно
- * называл проблему, которую пользователь не может починить, — это хуже
- * молчания.
+ * 🔴 TRANSITS ARE DELIBERATELY EXCLUDED. Including them created a dead end: a
+ * transit entered the patch as a required node, yet there was NO WAY to enter
+ * its description (the inspector looks up a station by `selectedId` and shows
+ * "click a node" for a transit, and transits are not drawn on the canvas at
+ * all). Result: a scene with a delivery leg showed "⛔ без «Результата»: ROAD —
+ * GPI отклонит загрузку целиком" and it could NOT be cleared. The screen
+ * honestly named a problem the user could not fix — worse than silence.
  *
- * Теперь дорога — СКВОЗНОЙ узел выгрузки: на карту GPI она не едет, а связь
- * через неё сохраняется (`S1 → ROAD → S2` даёт `S2 requires S1`). Когда у
- * дороги появится свой экран, её вернут сюда вместе с ним, а не раньше.
+ * A transit is therefore a PASS-THROUGH node of the export: it does not go to
+ * the GPI map, but the link through it is preserved (`S1 → ROAD → S2` yields
+ * `S2 requires S1`). When transits get a screen of their own, they return here
+ * together with it, not earlier.
  *
- * Служебные узлы (`SRC`, `SINK`, `DLQ`) и барьеры сборки описания не получают:
- * это не работа бизнеса, а границы модели и механика ожидания.
+ * Service nodes (`SRC`, `SINK`, `DLQ`) and assembly barriers get no
+ * description: they are not business work but model boundaries and waiting
+ * mechanics.
  */
 export function businessNodeIds(net: SandboxNet): Set<string> {
   return new Set<string>(net.stations.map((s) => s.id));
 }
 
 /**
- * Узлы, чьё описание ОСМЫСЛЕННО, даже если задать его сейчас негде.
+ * Nodes whose description is MEANINGFUL even if there is nowhere to enter it yet.
  *
- * Отличается от `businessNodeIds` ровно дорогами. Нужно для поиска призраков:
- * описание дороги, приехавшее из чужого файла, — не мусор, а описание узла,
- * которому пока нет экрана. Считать его призраком значило бы предложить
- * человеку удалить осмысленные данные.
+ * Differs from `businessNodeIds` exactly by transits. Needed for ghost
+ * detection: a transit description that arrived in someone else's file is not
+ * garbage but the description of a node that has no screen yet. Treating it as
+ * a ghost would mean suggesting that the user delete meaningful data.
  */
 export function describableNodeIds(net: SandboxNet): Set<string> {
   return new Set<string>([...net.stations.map((s) => s.id), ...(net.transits ?? []).map((t) => t.id)]);
 }
 
-/** Патч описания: строка — записать, пустая строка/`undefined` — стереть поле. */
+/** Description patch: a string — write it; an empty string/`undefined` — clear the field. */
 export type BusinessPatch = Partial<Record<BusinessTextField, string | undefined>> & {
   clientVisible?: boolean | undefined;
-  /** шаг 4: работу делают люди — от этого зависят «ручные часы» в GPI */
+  /** the work is done by people — GPI's "manual hours" depend on this */
   manual?: boolean | undefined;
 };
 
 /**
- * Правка описания узла. Чистая: возвращает НОВУЮ сеть, исходную не трогает.
+ * Edits a node's description. Pure: returns a NEW network, leaves the original untouched.
  *
- * Бросает, если узла нет. Молчаливый `return net` был бы хуже отказа: человек
- * видит поле, печатает в него, ничего не происходит — и он не знает, что
- * инструмент его не услышал (тот же класс дефекта, что «правдоподобный экран»).
+ * Throws if the node does not exist. A silent `return net` would be worse than
+ * a refusal: the user sees a field, types into it, nothing happens — and they
+ * do not know the tool did not hear them.
  */
 export function setBusinessInfo(net: SandboxNet, id: string, patch: BusinessPatch): SandboxNet {
   if (!businessNodeIds(net).has(id)) {
@@ -103,9 +103,9 @@ export function setBusinessInfo(net: SandboxNet, id: string, patch: BusinessPatc
   }
   const prev = net.business?.[id] ?? {};
   /*
-   * 🔴 `Object.create(null)`, а не `{}` (находка ревью, LOW): у литерала
-   * присваивание ключа `__proto__` МЕНЯЕТ ПРОТОТИП вместо записи поля —
-   * описание молча исчезало, а экшен возвращал успех.
+   * 🔴 `Object.create(null)`, not `{}`: on an object literal, assigning the
+   * `__proto__` key CHANGES THE PROTOTYPE instead of writing a field — the
+   * description silently vanished while the action reported success.
    */
   const next: BusinessInfo = Object.assign(Object.create(null) as BusinessInfo, prev);
 
@@ -114,9 +114,9 @@ export function setBusinessInfo(net: SandboxNet, id: string, patch: BusinessPatc
     const raw = patch[key];
     const trimmed = typeof raw === 'string' ? raw.trim() : '';
     /*
-     * Пустое значение СТИРАЕТ ключ, а не пишет ''. Иначе в файл уедет
-     * `title: ''`, и слияние по id накроет им название, которое ведётся в GPI:
-     * пустая строка — такое же «значение», как любое другое.
+     * An empty value CLEARS the key rather than writing ''. Otherwise `title: ''`
+     * goes into the file and the merge by id overwrites the title maintained in
+     * GPI: an empty string is a "value" like any other.
      */
     if (trimmed === '') delete next[key];
     else next[key] = trimmed;
@@ -127,22 +127,23 @@ export function setBusinessInfo(net: SandboxNet, id: string, patch: BusinessPatc
     else next.clientVisible = patch.clientVisible;
   }
 
-  // тот же контракт, что у `clientVisible`: снятая галочка СТИРАЕТ ключ, а не
-  // пишет false. «Не сказано» и «сказано, что не вручную» — разные состояния:
-  // первое оставляет метрику пустой, второе тоже, но осознанно, и различать их
-  // должен файл, а не догадка читателя
+  // same contract as `clientVisible`: an unticked checkbox CLEARS the key rather
+  // than writing false. "Not stated" and "stated: not manual" are different
+  // states: both leave the metric empty, but the second does so deliberately, and
+  // the file — not the reader's guess — must tell them apart
   if ('manual' in patch) {
     if (patch.manual === undefined) delete next.manual;
     else next.manual = patch.manual;
   }
 
-  // то же основание, что и выше: `business['__proto__']` на литерале уходит в прототип
+  // same reason as above: `business['__proto__']` on a literal goes to the prototype
   const business: Record<string, BusinessInfo> = Object.assign(
     Object.create(null) as Record<string, BusinessInfo>,
     net.business ?? {},
   );
-  // Опустевшее описание убирается целиком: пустой объект в файле неотличим от
-  // «описание есть», а сеть без описаний обязана оставаться сетью без поля.
+  // A description that became empty is removed entirely: an empty object in the file is
+  // indistinguishable from "a description exists", and a network without descriptions must
+  // stay a network without the field.
   if (Object.keys(next).length === 0) delete business[id];
   else business[id] = next;
 
@@ -152,20 +153,19 @@ export function setBusinessInfo(net: SandboxNet, id: string, patch: BusinessPatc
   return out;
 }
 
-/** Готовность ОДНОГО узла: чего не хватает, чтобы карта GPI не была пустой по смыслу. */
+/** Readiness of ONE node: what is missing for the GPI map not to be empty in meaning. */
 export interface NodeReadiness {
   id: string;
   filled: BusinessTextField[];
   missing: BusinessTextField[];
   /**
-   * Видимость клиенту не задана.
+   * Customer visibility is not set.
    *
-   * ⚠ ЗАМЕР, А НЕ ДОГАДКА: `normalizeRoadmapBuild` (`app.js:640`) пишет
-   * `clientVisible: build.clientVisible !== false`, то есть НЕзаданное поле
-   * становится `true` — «клиент это видит». Первая редакция экрана утверждала
-   * обратное («подставит false»), и это было бы ровно то враньё, против
-   * которого сделан шаг: умолчание чужой системы надо ЧИТАТЬ, а не выводить
-   * из здравого смысла.
+   * ⚠ MEASURED, NOT GUESSED: GPI's `normalizeRoadmapBuild` (`app.js`) writes
+   * `clientVisible: build.clientVisible !== false`, i.e. an UNSET field becomes
+   * `true` — "the customer sees this". Another system's default has to be READ,
+   * not inferred from common sense (the intuitive guess "it becomes false" is
+   * wrong).
    */
   clientVisibleUnset: boolean;
 }
@@ -182,17 +182,18 @@ export function nodeReadiness(net: SandboxNet, id: string): NodeReadiness {
   return { id, filled, missing, clientVisibleUnset: info?.clientVisible === undefined };
 }
 
-/** Готовность ВСЕЙ сети к выгрузке в GPI. */
+/** Readiness of the WHOLE network for export to GPI. */
 export interface NetReadiness {
   nodes: NodeReadiness[];
-  /** узлы, у которых не заполнено НИЧЕГО — на карте GPI станут «Новая функция» */
+  /** nodes with NOTHING filled in — they become "Новая функция" on the GPI map */
   emptyNodes: string[];
-  /** сколько полей заполнено из скольких возможных */
+  /** how many fields are filled out of how many possible */
   filledFields: number;
   totalFields: number;
   /**
-   * Записи описания, за которыми в сети НЕТ УЗЛА ВООБЩЕ (ни станции, ни дороги).
-   * Такие приезжают только чужим файлом; своя правка их создать не может.
+   * Description entries with NO NODE AT ALL behind them in the network (neither a
+   * station nor a transit). These arrive only via someone else's file; the tool's
+   * own edits cannot create them.
    */
   ghosts: string[];
 }
@@ -200,8 +201,8 @@ export interface NetReadiness {
 export function netReadiness(net: SandboxNet): NetReadiness {
   const ids = [...businessNodeIds(net)];
   const nodes = ids.map((id) => nodeReadiness(net, id));
-  // призрак — только то, чему в сети не соответствует НИКАКОЙ узел: описание
-  // дороги узлом обеспечено, ему просто пока негде показаться
+  // a ghost is only something NO node in the network corresponds to: a transit
+  // description is backed by a node, it just has nowhere to be shown yet
   const known = describableNodeIds(net);
   return {
     nodes,
@@ -213,22 +214,21 @@ export function netReadiness(net: SandboxNet): NetReadiness {
 }
 
 /**
- * Строка-предупреждение перед выгрузкой — или `null`, если сказать нечего.
+ * Warning line before the export — or `null` if there is nothing to say.
  *
- * Не «всё хорошо/плохо», а ЧИСЛО и ИМЕНА: сколько узлов уедут безымянными и
- * какие именно. Общая фраза «заполните описания» не позволяет решить, можно ли
- * выгружать.
+ * Not "all good/bad" but a COUNT and NAMES: how many nodes will be exported
+ * unnamed, and which. A generic "fill in the descriptions" does not let the
+ * user decide whether exporting is acceptable.
  */
 export function readinessWarning(net: SandboxNet): string | null {
   const r = netReadiness(net);
   const parts: string[] = [];
   if (r.ghosts.length > 0) {
     /*
-     * 🔴 ФОРМУЛИРОВКА ИСПРАВЛЕНА ПО РЕВЬЮ. Было: «уедет на карту узлом, которого
-     * в модели нет» — ЛОЖЬ: патч строится из узлов сети, призрака в нём нет, и на
-     * слияние он не влияет никак. Инструмент отговаривал жать кнопку по
-     * несуществующей причине, да ещё под знаком ⛔. Правда скромнее: это мусор в
-     * модели, который при выгрузке будет ПОТЕРЯН молча.
+     * 🔴 THE WORDING MATTERS. A ghost does NOT "go to the map as a node the model
+     * lacks": the patch is built from the network's nodes, the ghost is not in it
+     * and does not affect the merge at all. The truth is more modest: it is
+     * garbage in the model that will be silently LOST on export.
      */
     parts.push(`описание без узла в сети: ${r.ghosts.join(', ')} — в выгрузку не попадёт и будет потеряно`);
   }

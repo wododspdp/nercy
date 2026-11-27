@@ -1,14 +1,15 @@
 /**
- * ЗАМОК НА КОНФИГ СБОРКИ СЕКЦИИ.
+ * LOCK ON THE SECTION BUILD CONFIG.
  *
- * 🔴 ЗАВЕДЁН ПО РЕВЬЮ. `publicDir: false` держался на комментарии: верни флаг —
- * и в лендинг вместе с секцией уедут `robots.txt`, `sitemap.xml` и `og.png`
- * ДИАГНОСТА. Боевой `robots.txt` лендинга (правила Cloudflare content-signals)
- * молча заменится на правила лид-магнита, а `sitemap.xml`, которого на
- * example.com нет вовсе, появится и начнёт указывать не туда.
+ * 🔴 `publicDir: false` was held only by a comment: restore the default and
+ * the DIAGNOSTIC's `robots.txt`, `sitemap.xml` and `og.png` ship to the
+ * landing page together with the section. The landing page's production
+ * `robots.txt` would be silently replaced by the lead magnet's rules, and a
+ * `sitemap.xml`, which the landing page does not have at all, would appear and
+ * point to the wrong place.
  *
- * Проверяется текст конфига, а не поведение сборки: гонять vite в юнит-тесте
- * дороже, чем защищаемое свойство.
+ * The config text is checked, not the build behaviour: running vite in a unit
+ * test costs more than the property being protected.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

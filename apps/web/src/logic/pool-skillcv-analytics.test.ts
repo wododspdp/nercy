@@ -1,10 +1,10 @@
 /**
- * U3-П13 (Б-720): аналитика пула видит свой разброс людей (`skillCv`). Известные ответы:
- *   • у всех людей шага одинаковый свой cv c (одна скорость) ≡ шаг пула с cv шага c — Кингман бит-в-бит тот же;
- *   • свой cv разный — числа Кингмана нет (отказ словами), как при разных скоростях;
- *   • рамка пула (M/M/c) при своём cv ≠ 1 — отказ (раньше печатала «точное» число экспоненты);
- *   • без skillCv — прежние числа (замки панели и кейсов).
- * Плюс DES: замер ожидания со своим cv 0,3 ближе к Кингману с 0,3, чем к Кингману с cv шага 1.
+ * Pool analytics sees the people's own spread (`skillCv`). Known answers:
+ *   • all people of a step have the same own cv c (one speed) ≡ a pool step with step cv c — Kingman is bit for bit the same;
+ *   • own cv differs — no Kingman number (a refusal in words), as with different speeds;
+ *   • the pool frame (M/M/c) at own cv ≠ 1 — a refusal (it used to print the "exact" exponential number);
+ *   • without skillCv — the previous numbers (panel and case locks).
+ * Plus DES: the measured wait with own cv 0.3 is closer to Kingman with 0.3 than to Kingman with step cv 1.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';

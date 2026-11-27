@@ -1,5 +1,5 @@
 /**
- * И5 — узел-линза, слои узла, инспектор. Чистые виды рендерятся сервером.
+ * The lens node, node layers, the inspector. Pure views are rendered on the server.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -33,7 +33,7 @@ describe('И5: узел-линза', () => {
     expect(html).toContain('<dt>');
     expect(html).toMatch(/загрузка ρ<\/dt><dd>95%<\/dd>/);
     expect(html).not.toContain('lensnode__dots');
-    // полное название — в подсказке (на холсте обрезается многоточием)
+    // the full name is in the tooltip (on the canvas it is truncated with an ellipsis)
     expect(html).toContain('title="Очень длинное название шага"');
   });
 
@@ -55,8 +55,8 @@ describe('И5: узел-линза', () => {
     const w = Number(/\.lensnode \{[^}]*width: (\d+)px/.exec(css)![1]);
     expect(w).toBe(250);
     expect(DESIGNER_LAYOUT_STEP.x - w).toBeGreaterThanOrEqual(40);
-    // владелец 09.11: название видно целиком — переносится (не режется); карточка растёт, разведение узлов
-    // учитывает строки названия (logic/canvas-spacing.ts lensCardHeight)
+    // the name is visible in full — it wraps (not cut); the card grows, and node spacing
+    // accounts for the name lines (logic/canvas-spacing.ts lensCardHeight)
     expect(css).toMatch(/\.lensnode__title \{[^}]*white-space: normal/);
     expect(css).not.toMatch(/\.lensnode__title \{[^}]*text-overflow: ellipsis/);
   });
@@ -68,7 +68,7 @@ describe('И5: узел-линза', () => {
     const b = sandboxLayoutPositions(net, {}, DESIGNER_LAYOUT_STEP);
     expect(a['S2']!.x - a['S1']!.x).toBe(210);
     expect(b['S2']!.x - b['S1']!.x).toBe(DESIGNER_LAYOUT_STEP.x);
-    // сохранённые (драгом) позиции не трогаются
+    // positions saved by dragging are untouched
     expect(sandboxLayoutPositions(net, { S1: { x: 7, y: 9 } }, DESIGNER_LAYOUT_STEP)['S1']).toEqual({ x: 7, y: 9 });
   });
 });
@@ -115,7 +115,7 @@ describe('И5: несколько линз и боковой узел в инт�
     expect(designerStep(0)).toEqual(DESIGNER_LAYOUT_STEP);
     expect(designerStep(1)).toEqual(DESIGNER_LAYOUT_STEP);
     expect(designerStep(3).y).toBe(DESIGNER_LAYOUT_STEP.y + 2 * LENS_BLOCK_H);
-    // И6: невыбранный узел — строка на линзу (замер CDP ≈ +23 px); полные блоки — только у выбранного (поверх соседей)
+    // an unselected node — a row per lens (measured ≈ +23 px); full blocks — only for the selected one (over its neighbours)
     expect(LENS_BLOCK_H).toBeGreaterThanOrEqual(24);
     expect(LENS_BLOCK_H).toBeLessThan(60);
   });
@@ -135,12 +135,12 @@ describe('И5: несколько линз и боковой узел в инт�
       { layer: 'flow', name: 'Поток', zone: 'ok', lines: [{ label: 'ожидание Wq', value: '1' }] },
       { layer: 'finance', name: 'Финансы', zone: 'red', lines: [{ label: 'цена задержки', value: '$1' }] },
     ] };
-    // выбранный — полные блоки
+    // selected — full blocks
     const html = renderToStaticMarkup(createElement(LensNodeView, { id: 'B', params: '', view, selected: true }));
     expect(html.match(/class="lensnode__sec"/g)).toHaveLength(2);
     expect(html).toContain('Деньги');
     expect(html).not.toContain('Финансы');
-    // невыбранный — компактно: строка на линзу, до 2 цифр-чипов, без блоков
+    // unselected — compact: a row per lens, up to 2 figure chips, no blocks
     const compact = renderToStaticMarkup(createElement(LensNodeView, { id: 'B', params: '', view, selected: false }));
     expect(compact).not.toContain('lensnode__sec');
     expect(compact.match(/class="lensnode__row"/g)).toHaveLength(2);
@@ -168,7 +168,7 @@ describe('И5: несколько линз и боковой узел в инт�
     expect(e).toMatch(/checked=""\/>SENIOR/);
     expect(e).toMatch(/type="checkbox"\/>LATE/);
     expect(e).toContain('Удалить боковой узел');
-    // И6: «влияет на» — галочки по другим слоям (не свой, не «Поток»)
+    // "affects" — checkboxes for other layers (not its own, not the flow)
     expect(e).toContain('Влияет на слои');
     expect(e).toContain('data-affects="people"');
     expect(e).not.toContain('data-affects="finance"');

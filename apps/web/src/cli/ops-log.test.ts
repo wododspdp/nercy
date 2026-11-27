@@ -1,6 +1,6 @@
 /**
- * У10 — `ops log <журнал.csv> --template <схема> --out <схема>`: журнал → числа схемы.
- * Судьи: синтетический журнал с известными параметрами (synth-log.ts) и строгий разбор флагов.
+ * `ops log <journal.csv> --template <model> --out <model>`: journal → model numbers.
+ * Judges: a synthetic journal with known parameters (synth-log.ts) and strict flag parsing.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -30,7 +30,7 @@ describe('У10: ops log', () => {
     expect(validateSandbox(net).filter((i) => i.severity === 'error')).toEqual([]);
     expect(r.report.some((l) => l.startsWith('✓ «GATE»: доли выходов'))).toBe(true);
     expect(r.report.some((l) => /допущение: присутствие людей/.test(l))).toBe(true);
-    // живой прогон 06.11: «завершено» не распознавалось, а отчёт молчал — все колонки образца в деле
+    // regression: the "finished" column was not recognised and the report was silent — all sample columns must be used
     expect(r.report.find((l) => l.startsWith('журнал:'))).toMatch(/end/);
     expect(r.report.some((l) => /не распознаны/.test(l))).toBe(false);
   });
@@ -40,14 +40,14 @@ describe('У10: ops log', () => {
       const net = importSandbox(opsLogApply(synthLog(), exportSandbox(template()), tz).netText!).net;
       return (net.source.classes![0]!.profile as { steps: Array<{ rate: number }> }).steps[bin]!.rate;
     };
-    // понедельник 10:00 местного: при UTC — пик (≈ 6·0.6), при UTC+4 это 06:00 UTC — тихо (≈ 0.6)
+    // Monday 10:00 local: at UTC it is the peak (≈ 6·0.6), at UTC+4 it is 06:00 UTC — quiet (≈ 0.6)
     expect(rate(0, 10)).toBeGreaterThan(2.5);
     expect(rate(4, 10)).toBeLessThan(1.2);
     expect(rate(4, 14)).toBeGreaterThan(2.5);
   });
 
   it('ревью HIGH: числовой журнал в часах без --unit — отказ с подсказкой, не мёртвая схема; с --unit hour — работает', () => {
-    // тот же синтетический журнал, но время — часами от понедельника 00:00 числом
+    // the same synthetic journal, but time is hours from Monday 00:00 as a number
     const mon = Date.UTC(2026, 0, 5) / 1000;
     const num = synthLog(4).split('\n').map((l, i) => (i === 0 ? l : l.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (s) => String((Date.parse(s) / 1000 - mon) / 3600)))).join('\n');
     const bad = opsLogApply(num, exportSandbox(template()), 0);
@@ -85,12 +85,12 @@ describe('У10: ops log', () => {
     const noId = synthLog(2).split('\n').map((l) => l.slice(l.indexOf(',') + 1)).join('\n');
     const r = opsLogApply(noId, exportSandbox(template()), 0);
     expect(r.report.join('\n')).toMatch(/нет номера заявки — шаги одной заявки не связать/);
-    // ни у одного шага: без номера заявки «переходы» — артефакт (каждая строка уходит в SINK)
+    // for no step: without a job number "transitions" are an artefact (every row goes to SINK)
     expect(r.report.some((l) => /: доли выходов из журнала/.test(l))).toBe(false);
   });
 
   it('нераспознанная колонка названа в отчёте, а не выброшена молча', () => {
-    // лишняя колонка «примечание» в конце каждой строки
+    // an extra "note" column at the end of every row
     const csv = synthLog(2).split('\n').map((l, i) => (i === 0 ? `${l},примечание` : `${l},x`)).join('\n');
     const r = opsLogApply(csv, exportSandbox(template()), 0);
     expect(r.report).toContain('⚠ колонки не распознаны и не использованы: «примечание»');
@@ -98,7 +98,7 @@ describe('У10: ops log', () => {
 
   it('пустой журнал — отказ, схема не тронута и не записана', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'opslog-'));
-    // строки есть, но ни одна не разобралась (время — мусор): выгрузка «пустая по сути»
+    // rows exist but none parsed (time is garbage): the export is "effectively empty"
     writeFileSync(join(dir, 'log.csv'), 'заявка,этап,поступление\n1,GATE,вчера\n2,GATE,позавчера\n');
     writeFileSync(join(dir, 'net.json'), exportSandbox(template()));
     const lines: string[] = [];

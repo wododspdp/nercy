@@ -1,6 +1,6 @@
 /**
- * П7: `ops inventory` / `ops project` — конверт по contract/output.schema.json, вход по contract/*.schema.json,
- * схема и разборщик согласны на годном и битом входе, примеры в contract/examples/output — бит-в-бит с живым прогоном.
+ * `ops inventory` / `ops project` — envelope per contract/output.schema.json, input per contract/*.schema.json; the
+ * schema and the parser agree on valid and broken input; examples in contract/examples/output equal a live run bit for bit.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -79,7 +79,7 @@ describe('П7 CLI: ops inventory / ops project', () => {
       expect(await opsMain(['project', f, '--bogus', '1'], log, (s) => { out += s; })).toBe(2);
       expect([JSON.parse(out).status, JSON.parse(out).errors[0].code, JSON.parse(out).meta.tool]).toEqual(['error', 'E_ARGS', 'ops project']);
       out = '';
-      // вход запасов, поданный в project → invalid, код 1
+      // inventory input fed to project → invalid, code 1
       expect(await opsMain(['project', f], log, (s) => { out += s; })).toBe(1);
       const o = join(dir, 'o.json');
       expect(await opsMain(['inventory', f, '--R', '2', '--out', o], log, () => {})).toBe(0);

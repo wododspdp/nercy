@@ -1,7 +1,7 @@
 /**
- * U3-П12 (Б-845): пул потоков повторов CLI — числа БИТ-В-БИТ как подряд. Замок: одинаковый JSON `ops compare` при 1 и
- * N потоках (база, добор, переворот вердикта с сочетаниями), `replicate` пула = `replicate` движка, упавший поток —
- * задание досчитано в главном потоке теми же числами, ошибка движка — та же, что подряд.
+ * CLI replication thread pool — numbers BIT-FOR-BIT as sequential. Lock: identical `ops compare` JSON with 1 and N
+ * threads (base, top-up, verdict flip with combinations), pool `replicate` = engine `replicate`, a crashed thread —
+ * its job is finished in the main thread with the same numbers, an engine error — the same as sequential.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { replicate } from '@ops/core';
@@ -15,7 +15,7 @@ import { replicateReps, cliRepExecutor } from '../logic/replicate-hook.js';
 import { syncExecutor } from '../logic/rep-pool.js';
 import { BUSINESS_TEMPLATES } from '../logic/business-templates.js';
 
-/** две ступени с ветвлением и вилками (форма как у моделей клиентов: шаги, вероятности, пул, вилки допущений) */
+/** two stages with branching and ranges (shaped like client models: steps, probabilities, pool, assumption ranges) */
 const two = (servers: number): SandboxNet => ({
   source: { lambda: 0.5, cv: 1, route: 'A' },
   stations: [
@@ -36,7 +36,7 @@ describe('🔴 Б-845: пул повторов — числа как подря�
   it.each(['bundle', 'tsx'] as const)('replicate пула (%s) = replicate движка главного потока (JSON бит-в-бит), порядок по номеру повтора', (engine) => {
     const t = BUSINESS_TEMPLATES.find((x) => x.id === 'biz-workshop')!;
     const pool = new SimPool(3, { engine });
-    // сторож: собранный движок действительно собран (иначе «bundle» молча проверял бы tsx)
+    // guard: the bundled engine is really bundled (otherwise "bundle" would silently test tsx)
     expect(pool.engine).toBe(engine);
     try {
       for (const net of [toNetworkCfg(two(2)), toNetworkCfg(t.make())]) {
@@ -60,11 +60,11 @@ describe('🔴 Б-845: пул повторов — числа как подря�
     expect(pool!.size).toBe(3);
     expect(cliRepExecutor().parallel).toBe(3);
     const three = await opsCompare(files, { ...RUN, metric: 'leadMean' });
-    // сторож замка: сравнение что-то посчитало (переворот проверил числа), иначе равенство пустое
+    // lock guard: the comparison computed something (the flip checked numbers), otherwise the equality is vacuous
     expect(three.result!.robustness.checked.length).toBeGreaterThan(0);
     expect(JSON.stringify(three)).toBe(JSON.stringify(one));
     expect(pool!.fallbacks).toBe(0);
-    // ревью u3p12 (MEDIUM-3): пул действительно считал (иначе равенство JSON — пустое: всё подряд в главном)
+    // the pool really computed (otherwise JSON equality is vacuous: everything sequential in the main thread)
     expect(pool!.dispatched).toBeGreaterThan(10);
   });
 
@@ -80,9 +80,9 @@ describe('🔴 Б-845: пул повторов — числа как подря�
     const net = toNetworkCfg(two(2));
     const cfg = { seed: 5, R: 4, warmup: 0, horizon: 1500 };
     const pool = new SimPool(2);
-    // смерть потока извне (как нехватка памяти потока: ERR_WORKER_OUT_OF_MEMORY) — потолок кучи 1 МБ ронял бы
-    // весь процесс ещё при загрузке потока («GC during deserialization»), поэтому — terminate
-    expect(pool.engine).toBe('bundle'); // потоки поднимаются лениво — поднять
+    // thread death from outside (like a thread running out of memory: ERR_WORKER_OUT_OF_MEMORY) — a 1 MB heap limit
+    // would crash the whole process while the thread is still loading ("GC during deserialization"), hence terminate
+    expect(pool.engine).toBe('bundle'); // threads start lazily — start them
     await (pool as unknown as { slots: Array<{ w: { terminate(): Promise<number> } }> }).slots[0]!.w.terminate();
     try {
       expect(JSON.stringify(pool.replicate(net, cfg))).toBe(JSON.stringify(replicate(net, cfg)));
@@ -93,12 +93,12 @@ describe('🔴 Б-845: пул повторов — числа как подря�
   it('🔴 ревью u3p12 (HIGH-1): поток умер ВО ВРЕМЯ синхронного ожидания — не виснет, задания досчитаны, числа те же', () => {
     const net = toNetworkCfg(two(2));
     const cfg = { seed: 4, R: 6, warmup: 0, horizon: 1500 };
-    // каждый поток умирает на втором задании: смерть приходит, пока главный поток спит в Atomics.wait
+    // each thread dies on its second job: the death arrives while the main thread sleeps in Atomics.wait
     const pool = new SimPool(2, { testExitOnJob: 2, stallMs: 300 });
     try {
       expect(JSON.stringify(pool.replicate(net, cfg))).toBe(JSON.stringify(replicate(net, cfg)));
       expect(pool.fallbacks).toBeGreaterThanOrEqual(2);
-      // оба потока сняты — следующий вызов идёт подряд здесь, без ожидания
+      // both threads are dropped — the next call runs sequentially here, without waiting
       expect(JSON.stringify(pool.replicate(net, cfg))).toBe(JSON.stringify(replicate(net, cfg)));
     } finally { void pool.close(); }
   }, 30_000);
@@ -108,7 +108,7 @@ describe('🔴 Б-845: пул повторов — числа как подря�
     const runs = [0, 1, 2, 3, 4, 5, 6].map((r) => ({ seed: 8, replication: r, warmup: 0, horizon: 1200 }));
     const pool = new SimPool(2, { testExitOnJob: 1, stallMs: 300 });
     try {
-      // дорожек больше, чем живых потоков (как runReplications при parallel = size после смертей)
+      // more lanes than live threads (like runReplications with parallel = size after deaths)
       const par = await runReplications(net, runs, { parallel: 5, run: (c, r) => pool.runOne(c, r) });
       const seq = await runReplications(net, runs, syncExecutor);
       expect(JSON.stringify(par)).toBe(JSON.stringify(seq));

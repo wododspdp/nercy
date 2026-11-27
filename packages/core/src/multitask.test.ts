@@ -1,14 +1,15 @@
 /**
- * Ф50-Б4 — замки на многозадачность (processor sharing) и цену переключения.
+ * Regression tests for multitasking (processor sharing) and the switch cost.
  *
- * Порядок замков — по силе доказательства:
- *  1. ЭКВИВАЛЕНТНОСТЬ: «одно дело в руках» обязано идти бит-в-бит как прежде;
- *  2. ЯКОРЬ M/G/1-PS: при k → ∞ и нулевом штрафе движок обязан сойтись с
- *     точной формулой W = τ/(1−ρ);
- *  3. НЕЧУВСТВИТЕЛЬНОСТЬ — то, что отличает PS от FCFS и что подделать нельзя:
- *     время в системе не зависит от РАЗБРОСА обслуживания. Если движок считает
- *     не PS, этот замок краснеет, даже когда среднее сходится;
- *  4. ЦЕНА многозадачности, названная числом.
+ * The tests are ordered by strength of proof:
+ *  1. EQUIVALENCE: "one task in hand" must run bit for bit as before;
+ *  2. the M/G/1-PS ANCHOR: as k → ∞ with zero penalty the engine must converge
+ *     to the exact formula W = τ/(1−ρ);
+ *  3. INSENSITIVITY — what distinguishes PS from FCFS and cannot be faked: time
+ *     in system does not depend on the SPREAD of service. If the engine
+ *     computes something other than PS, this test goes red even when the mean
+ *     matches;
+ *  4. the PRICE of multitasking, stated as a number.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type RunCfg } from './sim.js';
@@ -16,7 +17,7 @@ import { mg1ps, switchBreakEven, PsError } from '@ops/analytic';
 
 const LONG: RunCfg = { seed: 909, warmup: 3000, horizon: 63000 };
 
-/** Один человек, одна станция. `k` дел в руках, цена подхвата `cost`. */
+/** One person, one station. `k` tasks in hand, pick-up cost `cost`. */
 function solo(k: number, cost = 0, cv = 1, lambda = 0.7): NetworkCfg {
   return {
     nodes: [
@@ -55,10 +56,10 @@ describe('Ф50-Б4 эквивалентность: «одно дело в рук
 
 describe('Ф50-Б4 якорь M/G/1-PS: движок против точной формулы', () => {
   it('при большом k и нулевом штрафе W сходится с τ/(1−ρ) — расхождение < 5%', () => {
-    // ρ = 0.7: заявок в системе мало, k=64 практически «сколько угодно»
+    // ρ = 0.7: few items in the system, k=64 is practically "as many as you like"
     const r = simulate(solo(64), LONG);
     const ps = mg1ps(0.7, 1);
-    expect(ps.W).toBeCloseTo(1 / 0.3, 12);            // 3.333 — арифметика формулы
+    expect(ps.W).toBeCloseTo(1 / 0.3, 12);            // 3.333 — the arithmetic of the formula
     const measured = r.leadMean;
     expect(Math.abs(measured - ps.W) / ps.W).toBeLessThan(0.05);
   });
@@ -72,24 +73,25 @@ describe('Ф50-Б4 якорь M/G/1-PS: движок против точной �
   });
 
   /**
-   * ГЛАВНЫЙ замок блока. В FCFS разброс правит очередью (Ф27: при равных
-   * средних p95 расходился в 13 раз). В PS его влияния НЕТ вовсе — и это
-   * свойство невозможно воспроизвести случайно, если механика неверна.
+   * THE MAIN test of this block. Under FCFS the spread governs the queue (with
+   * equal means p95 was seen to differ 13-fold). Under PS it has NO influence
+   * at all — and this property cannot be reproduced by accident if the
+   * mechanics are wrong.
    */
   it('НЕЧУВСТВИТЕЛЬНОСТЬ: cv 0.5 / 1 / 3 дают одно и то же время в системе', () => {
     const leads = [0.5, 1, 3].map((cv) => simulate(solo(64, 0, cv), LONG).leadMean);
     const ps = mg1ps(0.7, 1).W;
     for (const w of leads) expect(Math.abs(w - ps) / ps).toBeLessThan(0.08);
-    // и между собой они близки, хотя разброс работы отличается ВШЕСТЕРО
+    // and they are close to each other although the spread of work differs SIXFOLD
     const spread = Math.max(...leads) / Math.min(...leads);
     expect(spread).toBeLessThan(1.12);
   });
 
   it('положительный контроль: при k=1 (FCFS) тот же разброс всё меняет', () => {
     const leads = [0.5, 3].map((cv) => simulate(solo(1, 0, cv), LONG).leadMean);
-    // FCFS: cv=3 против cv=0.5 — время в системе ВЫРАСТАЕТ в разы
+    // FCFS: cv=3 versus cv=0.5 — time in system GROWS severalfold
     expect(leads[1]! / leads[0]!).toBeGreaterThan(2);
-    // ⇒ предыдущий замок содержателен: это свойство PS, а не «замер всегда ровный»
+    // ⇒ the previous test is meaningful: this is a property of PS, not "the measurement is always flat"
   });
 });
 
@@ -98,29 +100,31 @@ describe('Ф50-Б4 что многозадачность делает и чег�
     const one = simulate(solo(1), LONG);
     const many = simulate(solo(8), LONG);
     expect(many.throughput).toBeCloseTo(one.throughput, 2);
-    // занятость человека — та же работа в тех же руках
+    // the person's utilization — the same work in the same hands
     expect(many.resources![0]!.utilization).toBeCloseTo(one.resources![0]!.utilization, 2);
     /*
-     * Ожидание В ОЧЕРЕДИ почти исчезает: заявку берут сразу, она просто идёт
-     * медленнее. «Почти» — потому что k=8 не бесконечность: изредка все восемь
-     * рук заняты, и девятый ждёт. Замер: 1.16 → 0.18, то есть в 6.5 раза.
+     * Waiting IN THE QUEUE almost disappears: an item is taken at once, it just
+     * progresses more slowly. "Almost" — because k=8 is not infinity: now and
+     * then all eight hands are busy and the ninth item waits. Measured:
+     * 1.16 → 0.18, i.e. 6.5 times.
      */
     expect(one.stations[0]!.Wq).toBeGreaterThan(1);
     expect(many.stations[0]!.Wq).toBeLessThan(one.stations[0]!.Wq / 4);
-    // а при «сколько угодно рук» очередь пропадает совсем
+    // and with "as many hands as you like" the queue vanishes completely
     expect(simulate(solo(64), LONG).stations[0]!.Wq).toBeLessThan(0.01);
-    // среднее время в системе при этом НЕ улучшилось — работа никуда не делась
+    // the mean time in system did NOT improve meanwhile — the work has not gone anywhere
     expect(many.leadMean).toBeGreaterThan(one.leadMean * 0.8);
   });
 
   /**
-   * ЗАКОН СОХРАНЕНИЯ РАБОТЫ — самый чувствительный замок механики PS.
+   * CONSERVATION OF WORK — the most sensitive test of the PS mechanics.
    *
-   * Сколько бы дел человек ни делил, он работает с единичной скоростью, пока
-   * руки не пусты. Значит его занятость обязана равняться ρ = λ·τ РОВНО, как и
-   * при работе по одному. Любая ошибка в дележе (списать по n вместо 1/n,
-   * удалить дело до пересчёта, сдвинуть момент завершения) немедленно уводит
-   * это число — в отличие от среднего времени, которое терпит проценты.
+   * However many tasks a person shares between, they work at unit speed while
+   * their hands are not empty. So their utilization must equal ρ = λ·τ EXACTLY,
+   * just as when working one at a time. Any error in the sharing (deducting n
+   * instead of 1/n, removing a task before the recalculation, shifting the
+   * completion moment) immediately moves this number — unlike the mean time,
+   * which tolerates a few percent.
    */
   it('занятость человека = ρ независимо от числа дел в руках (закон сохранения)', () => {
     for (const k of [1, 2, 8, 64]) {
@@ -130,17 +134,18 @@ describe('Ф50-Б4 что многозадачность делает и чег�
   });
 
   /**
-   * 🔴 Находка ЖИВОГО замера: на экране стояло «ρ = 2.54» и «людей занято 2.54»
-   * у станции с ОДНИМ исполнителем, занятым на 0.79. Причина: при PS счётчик
-   * `busy` считает ДЕЛА, а не людей. Загрузка станции обязана мериться
-   * человеко-временем — иначе многозадачность выглядит как перегрузка вчетверо.
+   * 🔴 Found in a LIVE measurement: the screen showed "ρ = 2.54" and "people
+   * busy 2.54" for a station with ONE performer who was 0.79 busy. The cause:
+   * under PS the `busy` counter counts TASKS, not people. Station load must be
+   * measured in person-time — otherwise multitasking looks like a fourfold
+   * overload.
    */
   it('загрузка станции меряется ЧЕЛОВЕКО-временем, а не числом дел', () => {
     const r = simulate(solo(5, 0, 1, 0.8), LONG);
     const p = r.resources![0]!;
     const s = r.stations[0]!;
-    expect(p.concurrentMean!).toBeGreaterThan(2);      // дел в руках сильно больше одного
-    // …но станция «съела» ровно одного человека на 0.8 его времени
+    expect(p.concurrentMean!).toBeGreaterThan(2);      // far more than one task in hand
+    // …but the station "consumed" exactly one person for 0.8 of their time
     expect(s.rho).toBeCloseTo(p.utilization, 6);
     expect(s.rho).toBeLessThan(1);
     expect(s.poolLoad!).toBeCloseTo(p.utilization, 6);
@@ -149,45 +154,46 @@ describe('Ф50-Б4 что многозадачность делает и чег�
   it('«сколько дел в руках» и «доля времени с ≥2 делами» — измеримы (стык с Б0)', () => {
     const r = simulate(solo(8), LONG);
     const p = r.resources![0]!;
-    // числа ПИНЯТСЯ, а не проверяются диапазоном «на глаз»: замер даёт 2.11 дел
-    // в руках при занятости 0.70 и многозадачности 0.42 окна
+    // the numbers are PINNED, not checked by an eyeballed range: the measurement gives 2.11 tasks
+    // in hand at utilization 0.70 and multitasking for 0.42 of the window
     expect(p.concurrentMean!).toBeGreaterThan(2.9);
     expect(p.concurrentMean!).toBeLessThan(3.5);
     /*
-     * Многозадачность — доля ОКНА, а не занятости: она обязана быть ЗАМЕТНО
-     * меньше utilization (человек часто работает и по одному делу). Без этого
-     * сравнения мутация «считать многозадачным любое занятое время» проходила
-     * бы: 0.70 тоже попадает в «от 0.2 до 1».
+     * Multitasking is a share of the WINDOW, not of busy time: it must be
+     * NOTICEABLY below utilization (a person often works on a single task too).
+     * Without this comparison the mutation "count any busy time as multitasking"
+     * would pass: 0.70 also falls into "from 0.2 to 1".
      */
     expect(p.multiShare!).toBeGreaterThan(0.3);
     expect(p.multiShare!).toBeLessThan(p.utilization - 0.15);
-    // у однозадачного человека этих величин нет вовсе — сравнивать не с чем
+    // a single-tasking person has none of these values at all — there is nothing to compare with
     expect(simulate(solo(1), LONG).resources![0]!.concurrentMean).toBeUndefined();
   });
 
   /**
-   * Ревью Б4 (MEDIUM): проверять потолок СРЕДНИМ мало — редкий перебор среднее
-   * почти не сдвигает. Пиним МАКСИМУМ: он же и есть та величина, которую Б0
-   * меряет по живому логу («максимальное число открытых заявок у человека»).
+   * Checking the cap by the MEAN is not enough — a rare overshoot hardly moves
+   * the mean. The MAXIMUM is pinned: it is also the quantity measured from a
+   * live log ("the maximum number of open items a person has").
    */
   it('потолок k ограничивает руки: при k=2 больше двух дел не бывает НИКОГДА', () => {
     for (const k of [2, 5]) {
       const p = simulate(solo(k), LONG).resources![0]!;
-      expect(p.concurrentMax, `k=${k}`).toBe(k);   // потолок достигается и не превышается
+      expect(p.concurrentMax, `k=${k}`).toBe(k);   // the cap is reached and never exceeded
     }
-    // при работе по одному многозадачности нет вовсе — и поля тоже
+    // when working one at a time there is no multitasking at all — and no fields either
     expect(simulate(solo(1), LONG).resources![0]!.concurrentMax).toBeUndefined();
-    // и очередь при k=2 остаётся: это не «берём всех»
+    // and at k=2 a queue remains: this is not "take everyone"
     expect(simulate(solo(2), LONG).stations[0]!.Wq).toBeGreaterThan(0);
   });
 });
 
 /**
- * Многозадачность ПЛЮС блокировка выхода. Сцена нужна именно такая: на одной
- * станции пересчёт остатков при освобождении оказывается пустой операцией
- * (работа уже списана обработчиком завершения в тот же миг), и ошибка в порядке
- * «списать → удалить» там НЕ ПРОЯВЛЯЕТСЯ. Она проявляется только когда между
- * концом работы и уходом дела прошло время — то есть при удержании готового.
+ * Multitasking PLUS blocking at the exit. Exactly this scenario is needed: on
+ * a single station the recalculation of remainders on release is a no-op (the
+ * work was already deducted by the completion handler at the same instant),
+ * and an error in the order "deduct → remove" DOES NOT SHOW there. It shows
+ * only when time passes between the end of work and the task leaving — i.e.
+ * while finished work is being held.
  */
 describe('Ф50-Б4 многозадачность + удержание готовой работы', () => {
   const held: NetworkCfg = {
@@ -201,24 +207,24 @@ describe('Ф50-Б4 многозадачность + удержание гото�
   };
 
   /**
-   * 🔴 РЕВЬЮ Б4 (BLOCKER): пока готовое-но-неотданное дело оставалось «в
-   * работе», оно (а) получало долю скорости, обкрадывая настоящие дела, и
-   * (б) вечно оказывалось ближайшим к завершению — событие планировалось на
-   * него снова и снова, и заявка проходила дальше ПОВТОРНО. Замер ревьюера:
-   * 10 334 ложных завершения на 42 051 обслуживание, и следующий узел принял
-   * 46 058 заявок против 42 051 отправленных.
+   * 🔴 Historical bug: while a finished-but-not-handed-over task remained "in
+   * progress", it (a) received a share of the speed, robbing the real tasks,
+   * and (b) was forever the nearest to completion — the event was scheduled for
+   * it again and again, and the item moved on REPEATEDLY. Measured: 10 334
+   * false completions per 42 051 services, and the next node accepted 46 058
+   * items against 42 051 sent.
    *
-   * ЗАКОН СОХРАНЕНИЯ ЗАЯВОК: сколько станция отправила — столько следующая и
-   * приняла. Никаких дублей.
+   * CONSERVATION OF ITEMS: as many as the station sent — that many the next one
+   * accepted. No duplicates.
    */
   it('заявки НЕ ДВОЯТСЯ при удержании готовой работы (закон сохранения)', () => {
     const r = simulate(held, LONG);
     const a = r.stations[0]!;
     const b = r.stations[1]!;
-    // B не может обслужить больше, чем A ей отдала (плюс-минус переходный хвост)
+    // B cannot serve more than A handed over to it (give or take the transient tail)
     expect(b.served).toBeLessThanOrEqual(a.served);
     expect(b.served).toBeGreaterThan(a.served * 0.9);
-    // и загрузка узкого места сходится с законом Литтла: λ·τ = 0.7008·0.6
+    // and the bottleneck load agrees with Little's law: λ·τ = 0.7008·0.6
     expect(b.rho).toBeGreaterThan(0.39);
     expect(b.rho).toBeLessThan(0.44);
   });
@@ -227,30 +233,30 @@ describe('Ф50-Б4 многозадачность + удержание гото�
     const r = simulate(held, LONG);
     const p = r.resources![0]!;
     const a = r.stations[0]!;
-    // человеко-время: работа плюс удержание — и оба меряются в ЛЮДЯХ, а не в делах
+    // person-time: work plus holding — and both are measured in PEOPLE, not tasks
     expect(a.poolLoad!).toBeLessThanOrEqual(1 + 1e-9);
     expect(a.blockedShare).toBeLessThanOrEqual(1 + 1e-9);
     expect(a.poolLoad!).toBeGreaterThan(p.utilization * 0.95);
-    // руки при этом заняты не больше потолка k
+    // meanwhile the hands hold no more than the cap k
     expect(p.concurrentMax!).toBeLessThanOrEqual(4);
   });
 
   it('удержание НЕ крадёт работу у остальных дел в руках', () => {
     const r = simulate(held, LONG);
-    // сцена содержательна: блокировка реально есть
+    // the scenario is meaningful: blocking really occurs
     expect(r.stations[0]!.blockedShare).toBeGreaterThan(0.05);
-    // и система при этом работает
+    // and the system still works
     expect(r.throughput).toBeGreaterThan(0.6);
     /*
-     * Ключевое число: пока человек ДЕРЖИТ готовое, оно уже не потребляет его
-     * скорость — иначе оставшиеся дела «доплатили» бы за него. Проверяется
-     * пином среднего числа дел в руках и времени прохода: ошибка в порядке
-     * списания уводит оба.
+     * The key number: while a person HOLDS a finished task, it no longer
+     * consumes their speed — otherwise the remaining tasks would "pay extra" for
+     * it. Checked by pinning the mean number of tasks in hand and the lead
+     * time: an error in the deduction order moves both.
      *
-     * ⚠ Прежние числа этого пина (2.87 дел, lead 5.42) фиксировали ИСПОРЧЕННОЕ
-     * поведение — тогда готовые дела оставались «в работе» и обкрадывали
-     * остальных (см. BLOCKER ревью выше). После починки: 2.25 и 4.37. Пин,
-     * снятый с непроверенного кода, закрепляет дефект, а не защищает от него.
+     * ⚠ The former numbers of this pin (2.87 tasks, lead 5.42) recorded BROKEN
+     * behaviour — finished tasks then stayed "in progress" and robbed the others
+     * (see the bug described above). After the fix: 2.25 and 4.37. A pin taken from
+     * unverified code cements a defect instead of protecting against it.
      */
     expect(r.resources![0]!.concurrentMean!).toBeGreaterThan(2.1);
     expect(r.resources![0]!.concurrentMean!).toBeLessThan(2.4);
@@ -263,12 +269,12 @@ describe('Ф50-Б4 цена переключения: где «взять ещё
   it('штраф съедает мощность — и это видно ЧИСЛОМ, а не текстом', () => {
     const free = simulate(solo(8, 0), LONG);
     const costly = simulate(solo(8, 0.2), LONG);
-    // та же работа, но каждый подхват стоит 0.2 — время в системе растёт
+    // the same work, but every pick-up costs 0.2 — time in system grows
     expect(costly.leadMean).toBeGreaterThan(free.leadMean * 1.2);
-    // потерянное время названо и не ноль
+    // the lost time is stated and is not zero
     expect(costly.resources![0]!.switchLost).toBeGreaterThan(0);
     expect(free.resources![0]!.switchLost).toBe(0);
-    // занятость выросла: те же заявки, но человек тратит время на подхваты
+    // utilization grew: the same items, but the person spends time on pick-ups
     expect(costly.resources![0]!.utilization).toBeGreaterThan(free.resources![0]!.utilization);
   });
 
@@ -277,46 +283,47 @@ describe('Ф50-Б4 цена переключения: где «взять ещё
     expect(v.effectiveService).toBeCloseTo(1.2, 12);
     expect(v.rhoWithSwitching).toBeCloseTo(0.84, 12);
     /*
-     * Ревью отметило прежнюю строку как циркулярную: она сравнивала результат с
-     * той же формулой, в которую подставлены те же числа. Пиним ЧИСЛОМ,
-     * посчитанным на бумаге: 1/0.7 = 1.428571…, минус τ=1 → 0.428571…
+     * The former line was circular: it compared the result with the same formula
+     * fed with the same numbers. Pinned by a NUMBER computed on paper:
+     * 1/0.7 = 1.428571…, minus τ=1 → 0.428571…
      */
     expect(v.costAtSaturation).toBeCloseTo(0.428571, 6);
     /*
-     * 🔴 Ревью Б4 (MEDIUM): функция вменяет штраф КАЖДОМУ взятию, а движок — только
-     * подхвату. Это оценка СВЕРХУ, и она обязана называть себя таковой: иначе
-     * при λ=0.7, τ=1, α=0.5 она объявляет ρ=1.05 «вразнос» там, где движок стабилен.
+     * 🔴 The function charges the penalty for EVERY take, while the engine only
+     * charges a pick-up into busy hands. It is an UPPER bound and must call
+     * itself one: otherwise at λ=0.7, τ=1, α=0.5 it declares ρ=1.05 "unstable"
+     * where the engine is stable.
      */
     expect(switchBreakEven(0.7, 1, 0.5).rhoWithSwitching).toBeGreaterThan(1);
     expect(v.bound).toMatch(/оценка СВЕРХУ/);
-    // …а замер на той же конфигурации показывает работающую систему
+    // …while a measurement of the same configuration shows a working system
     const measured = simulate(solo(8, 0.5, 1, 0.7), LONG);
     expect(measured.throughput).toBeGreaterThan(0.6);
-    // проверка замером: при α, превышающей порог, система идёт вразнос
+    // checked by measurement: with α above the threshold the system becomes unstable
     const over = simulate(solo(8, 0.6), { ...LONG, horizon: 23000 });
     const under = simulate(solo(8, 0.2), { ...LONG, horizon: 23000 });
     expect(over.leadMean).toBeGreaterThan(under.leadMean * 3);
   });
 
   /**
-   * Сцена с НИЗКОЙ загрузкой обязательна: при ρ≈0.84 руки почти никогда не
-   * пусты, и «первое дело» становится редкостью — замер даёт switchLost ровно
-   * 0.2 × число заявок, то есть отличить «платим за подхват» от «платим за
-   * каждое взятие» на такой сцене НЕЛЬЗЯ. При λ=0.2 три четверти заявок
-   * приходят в свободные руки, и разница становится видна.
+   * A LOW-load scenario is mandatory: at ρ≈0.84 the hands are almost never
+   * empty and a "first task" becomes rare — the measurement gives switchLost of
+   * exactly 0.2 × the number of items, i.e. "pay for a pick-up" CANNOT be told
+   * from "pay for every take" on such a scenario. At λ=0.2 three quarters of
+   * the items arrive into free hands, and the difference becomes visible.
    */
   it('за ПЕРВОЕ дело штраф не платится — платит только подхват в занятые руки', () => {
     const r = simulate(solo(8, 0.2, 1, 0.2), LONG);
     const p = r.resources![0]!;
     const ifEveryTake = 0.2 * p.served;
-    expect(p.switchLost!).toBeGreaterThan(0);          // подхваты случаются
+    expect(p.switchLost!).toBeGreaterThan(0);          // pick-ups do happen
     expect(p.switchLost!).toBeLessThan(ifEveryTake * 0.6);
   });
 
   /**
-   * Ревью Б4 (MEDIUM): цена подхватов списывалась по флагу «сейчас в окне», а
-   * остальные накопители клампятся по [warmup, horizon]. Замок сравнивает два
-   * окна на ОДНОМ прогоне: вдвое короче окно — примерно вдвое меньше потерь.
+   * The pick-up cost used to be accounted by an "inside the window now" flag,
+   * while the other accumulators are clamped to [warmup, horizon]. The test
+   * compares two windows on ONE run: half the window — about half the losses.
    */
   it('потери на подхваты считаются ПО ОКНУ, а не по всему прогону', () => {
     const net = solo(8, 0.2, 1, 0.5);
@@ -327,10 +334,10 @@ describe('Ф50-Б4 цена переключения: где «взять ещё
   });
 
   /**
-   * 🔴 Ревью Б4 (BLOCKER): допуск инварианта был АБСОЛЮТНЫМ (1e-9), а остаток
-   * работы измеряется в единицах времени модели. Та же физика, заданная в
-   * секундах вместо часов, роняла продукт исключением: замер ревьюера — все
-   * времена ×400, остаток 1.53e-9, крэш вместо прогона.
+   * 🔴 Historical bug: the invariant's tolerance was ABSOLUTE (1e-9), while remaining
+   * work is measured in model time units. The same physics specified in seconds
+   * instead of hours crashed with an exception: measured — all times ×400, a
+   * remainder of 1.53e-9, a crash instead of a run.
    */
   it('та же физика в ДРУГИХ единицах времени не роняет прогон', () => {
     for (const scale of [1, 400, 100_000]) {
@@ -344,7 +351,7 @@ describe('Ф50-Б4 цена переключения: где «взять ещё
       };
       const run = { seed: 909, warmup: 3000 * scale, horizon: 63000 * scale };
       const r = simulate(net, run);
-      // физика одна и та же: время прохода масштабируется ровно во столько же раз
+      // the physics is the same: lead time scales by exactly the same factor
       expect(r.leadMean / scale, `scale=${scale}`).toBeGreaterThan(3.0);
       expect(r.leadMean / scale, `scale=${scale}`).toBeLessThan(3.8);
     }
@@ -358,11 +365,11 @@ describe('Ф50-Б4 цена переключения: где «взять ещё
     };
     const r = simulate(net, { seed: 77, warmup: 240, horizon: 240 + 24 * 120 });
     const p = r.resources![0]!;
-    // в смене 10 часов из 24 — и работа берётся ТОЛЬКО в них
+    // on shift 10 hours out of 24 — and work is taken ONLY during them
     expect(p.availableShare!).toBeCloseTo(10 / 24, 2);
-    // при λ=0.7 и смене 41.7% времени человек перегружен: очередь копится
+    // at λ=0.7 and a shift of 41.7% of the time the person is overloaded: the queue builds up
     expect(r.stations[0]!.Wq).toBeGreaterThan(1);
-    // многозадачность при этом работает: дел в руках больше одного
+    // multitasking still works: more than one task in hand
     expect(p.concurrentMean!).toBeGreaterThan(1.5);
   });
 

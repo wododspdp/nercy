@@ -1,16 +1,16 @@
 /**
- * Б-12: единый конверт вывода `{status, code, meta, errors[], warnings[], result?}` (contract/output.schema.json).
- * Вынесен из `ops-more.ts`, чтобы старые команды (`ops-run.ts`) собирали тот же конверт без цикла импортов.
+ * Shared output envelope `{status, code, meta, errors[], warnings[], result?}` (contract/output.schema.json).
+ * Extracted from `ops-more.ts` so that the older commands (`ops-run.ts`) build the same envelope without an import cycle.
  *
- * `status`: ok · invalid (вход отклонён) · refused (вход годен, посчитать нельзя) · error (аргументы, файл не читается).
- * `code` = код выхода процесса: 0 / 1 / 1 / 2; 3 — результат не записан (конверта нет).
+ * `status`: ok · invalid (input rejected) · refused (input valid, cannot compute) · error (arguments, unreadable file).
+ * `code` = process exit code: 0 / 1 / 1 / 2; 3 — the result was not written (no envelope).
  */
 import { ENGINE_VERSION } from '@ops/core';
 import { CONTRACT_VERSION } from '../contract/validate.js';
 import type { OpsRunDoc } from './ops-run.js';
 
 export type OpsStatus = 'ok' | 'invalid' | 'refused' | 'error';
-/** находка конверта: у линтера — его код L0xx; у прочих — E_* (путь `/` — весь вход) */
+/** envelope finding: the linter uses its L0xx code; everything else uses E_* (path `/` means the whole input) */
 export interface OpsIssue { code: string; level: 'error' | 'warn'; path: string; text: string; hint?: string; paramId?: string }
 export interface OpsDoc<R = unknown> {
   status: OpsStatus;
@@ -35,8 +35,8 @@ export const issue = (code: string, text: string, path = '/', hint?: string): Op
 export const warnIssue = (code: string, text: string, path = '/'): OpsIssue => ({ code, level: 'warn', path, text });
 
 /**
- * Отказ `opsRunScene` → конверт. Находки линтера (L005/L006, форма пакета) идут как есть; прочие строки ошибок —
- * `E_MODEL` (проверка схемы / импорт); `args` прогона (хранилище не приняло R/окно) — `E_ARGS`.
+ * `opsRunScene` refusal → envelope. Linter findings (L005/L006, package shape) pass through as is; other error
+ * strings become `E_MODEL` (schema check / import); run `args` (the store rejected R/window) become `E_ARGS`.
  */
 export function fromRunRefusal(tool: string, run: { code: 0 | 1 | 2; doc: OpsRunDoc }): OpsDoc {
   const meta = opsMeta(tool, { ...run.doc.meta, tool: `ops ${tool}` });

@@ -1,4 +1,4 @@
-/** Фаза 6: правила — старшинство, противоречия, матрица, ограничения на переменные, хранение. */
+/** Rules — precedence, contradictions, the matrix, constraints on variables, storage. */
 import { describe, it, expect } from 'vitest';
 import {
   resolveRules, ruleMatrix, varViolations, rulesFromValues, putRule, ruleIssues, compatible, costBenefitApplies,
@@ -23,7 +23,7 @@ describe('Ф6: старшинство и противоречия', () => {
     expect(r!.effective).toEqual(['recipe-own-price']);
     expect(r!.overridden.map((o) => o.id)).toEqual(['tariff-base', 'tariff-bulk']);
     expect(r!.contradictions).toEqual([]);
-    // без старшего правила два тарифа одного старшинства — противоречие
+    // without a superior rule two tariffs of the same precedence are a contradiction
     const [c] = resolveRules(tariffs);
     expect(c!.contradictions).toEqual([['tariff-base', 'tariff-bulk']]);
   });

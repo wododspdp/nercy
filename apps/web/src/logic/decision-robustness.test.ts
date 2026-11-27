@@ -1,10 +1,10 @@
 /**
- * Б-302 (мандат владельца 24.11): «держится / что измерить» в карточке решения — общий модуль (`robustness.ts`:
- * вид `Robustness`, строки `robustnessLines`), без второго тяжёлого расчёта: из сценариев, уже посчитанных артефактом.
- *  • держится — выгода > 0 и лидер тот же в каждом сценарии; иначе — «держится, если не …» с именем сценария;
- *  • «что измерить» — числа сценариев, где решение не держится, первыми; числа — по значениям сети сценария;
- *  • «худший угол» (всё сразу) числу не приписывается; сценариев нет — блока нет;
- *  • лист карточки печатает строки дословно; живой артефакт (переворот Ф41) — «не держится», λ / τ — измерить.
+ * "Holds / what to measure" in the decision card — a shared module (`robustness.ts`:
+ * the `Robustness` view, `robustnessLines` lines), without a second heavy computation: from the scenarios the artifact already computed.
+ *  • holds — the gain is > 0 and the leader is the same in every scenario; otherwise "holds unless …" naming the scenario;
+ *  • "what to measure" — numbers of the scenarios where the decision does not hold come first; values are taken from the scenario network;
+ *  • the "worst corner" (everything at once) is not attributed to any number; no scenarios — no block;
+ *  • the card sheet prints the lines verbatim; on the live artifact (the flip scene) — "does not hold", λ / τ are to be measured.
  */
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
@@ -18,7 +18,7 @@ import { buildDecision, renderDecisionMarkdown, DECISION_MD_ROBUST_BASIS, type D
 import { decisionRobustness, robustnessLines, SOURCE_WEIGHT } from './robustness.js';
 import { setMark } from './param-marks.js';
 import { DecisionSheet } from '../components/DecisionPanel.js';
-/** Б-420: подпись входа — одна, из `decision.ts` (лист на экране её импортирует) */
+/** the input caption is a single one, from `decision.ts` (the on-screen sheet imports it) */
 const DECISION_ROBUST_BASIS = DECISION_MD_ROBUST_BASIS;
 
 const BASE: SandboxNet = setMark({
@@ -53,7 +53,7 @@ describe('Б-302: decisionRobustness — из посчитанных сцена�
     expect(r.headline).toContain('Решение держится: «+1 прибор» выгодно и остаётся лучшим во всех 3 сценариях');
     expect(r.holdsIf).toEqual([]);
     expect(r.checked).toEqual(['S1.serviceMean', 'source.lambda']);
-    // τ без метки («не задано», вес 1): сдвиг 600 × 1; λ — замер (вес 0.25): 100 × 0.25 — τ первым
+    // τ without a mark ("not set", weight 1): shift 600 × 1; λ is measured (weight 0.25): 100 × 0.25 — τ first
     expect(r.measureFirst.map((m) => m.path)).toEqual(['S1.serviceMean', 'source.lambda']);
     expect(r.measureFirst[0]!.score).toBe(600 * SOURCE_WEIGHT.unset);
     expect(r.measureFirst[1]!.score).toBe(100 * SOURCE_WEIGHT.measurement);
@@ -66,13 +66,13 @@ describe('Б-302: decisionRobustness — из посчитанных сцена�
     expect(r.holds).toBe(false);
     expect(r.headline).toBe('Решение держится, если числа не уходят в «λ выше» — там выгода «+1 прибор» исчезает или выигрывает другой вариант');
     expect(r.holdsIf).toHaveLength(1);
-    // деньги — как у карточки (`money`): тысячи через неразрывный пробел
+    // money is formatted as in the card (`money`): thousands separated by a non-breaking space
     const sp = (s: string): string => s.replace(/ /g, ' ');
     expect(sp(r.holdsIf[0]!)).toMatch(/^«\+1 прибор: выгода \$1 000» держится, если не «λ выше» \(λ 2 → 2\.5\): там Δприбыли −\$50 — выгода исчезает$/);
     expect(r.measureFirst[0]).toMatchObject({ path: 'source.lambda', flips: true });
     expect(sp(r.measureFirst[0]!.why)).toBe('в сценарии «λ выше» выгода $1 000 → −$50: исчезает');
     expect(r.measureFirst[1]).toMatchObject({ path: 'S1.serviceMean', flips: false });
-    // счёт переворота — 1 + доля потерянной выгоды (не больше 1): 1050 / 1000 → 2
+    // flip score — 1 + the share of the gain lost (at most 1): 1050 / 1000 → 2
     expect(r.measureFirst[0]!.score).toBe(2);
   });
 
@@ -99,7 +99,7 @@ describe('Б-302: decisionRobustness — из посчитанных сцена�
     expect(r.holds).toBe(false);
     expect(r.holdsIf[0]).toContain('«худший угол»');
     expect(r.measureFirst.every((m) => !m.flips)).toBe(true);
-    // сдвиг выгоды худшего угла (1010) тоже не приписан
+    // the gain shift of the worst corner (1010) is not attributed either
     expect(r.measureFirst.find((m) => m.path === 'S1.serviceMean')!.score).toBe(200);
   });
 
@@ -125,7 +125,7 @@ describe('Б-302: decisionRobustness — из посчитанных сцена�
 
 describe('Б-302: живой артефакт — переворот Ф41 и лист карточки', () => {
   const est = (value: number, lo: number, hi: number, n = 60) => ({ value, ci: { lo, hi }, n });
-  // та же сеть, что DoD-1 Ф41 (decision.test.ts): «убрать прибор» выгодно в точке, на верхней границе λ — нет
+  // the same network as the flip scene in decision.test.ts: "remove a server" pays off at the point but not at the upper bound of λ
   const net: SandboxNet = {
     source: { lambda: 2.4, cv: 1, route: 'S1' },
     stations: [{ id: 'S1', serviceMean: 1, serviceCv: 1, servers: 6, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
@@ -156,14 +156,14 @@ describe('Б-302: живой артефакт — переворот Ф41 и л�
     expect([...holdsUl.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => m[1])).toEqual(l.holds.map(esc));
     for (const x of l.measure) expect(html).toContain(esc(x));
     expect(html).toContain(esc(DECISION_ROBUST_BASIS));
-    // Б-360: Markdown карточки — те же строки «держится / что измерить» и тот же вход, что лист на экране
+    // the card's Markdown has the same "holds / what to measure" lines and the same input as the on-screen sheet
     const md = renderDecisionMarkdown(a);
     const sec = (title: string): string => md.split(`### ${title}\n\n`)[1]!.split('\n\n')[0]!;
     expect(sec('На чём держится вывод').split('\n')).toEqual(l.holds.map((x) => `- ${x}`));
     expect(l.measure.length).toBeGreaterThan(0);
     expect(sec('Что измерить дальше').split('\n')).toEqual(l.measure);
     expect(md).toContain(`_${DECISION_ROBUST_BASIS}_`);
-    // порядок как на экране: таблица сценариев → блок «держится» → предупреждения/допущения
+    // order as on screen: scenario table → "holds" block → warnings/assumptions
     expect(md.indexOf('| сценарий параметров |')).toBeLessThan(md.indexOf('### На чём держится вывод'));
     expect(md.indexOf('### Что измерить дальше')).toBeLessThan(md.indexOf('### Допущения, а не измерения'));
   }, 300_000);
@@ -177,7 +177,7 @@ describe('Б-302: живой артефакт — переворот Ф41 и л�
     });
     expect(decisionRobustness(a)).toBeNull();
     expect(renderToStaticMarkup(createElement(DecisionSheet, { decision: a, onClose: () => {} }))).not.toContain('decision-robustness');
-    // Б-360: и в Markdown блока нет — выгрузка не богаче экрана
+    // and the Markdown has no block either — the export is not richer than the screen
     expect(renderDecisionMarkdown(a)).not.toContain('На чём держится вывод');
   }, 120_000);
 });

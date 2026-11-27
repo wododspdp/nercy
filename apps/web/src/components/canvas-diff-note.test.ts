@@ -1,8 +1,8 @@
 /**
- * 🔴 ПРОВЕРКА 17.09, ЖИВОЙ CHROME: «на холсте ВЫДАЧА c=1, а Сдать засчитала c=2».
- * Замки: (1) предупреждение у кнопки сдачи напечатано и называет расхождение;
- * (2) сквозной путь через ОБА стора — правка на схеме видна как расхождение,
- * перенос его снимает, а решение задачи действительно меняется.
+ * Found in a live browser: "the canvas shows c=1 at the hand-out step, but the submission counted c=2".
+ * Locks: (1) the warning at the submit button is printed and names the mismatch;
+ * (2) an end-to-end path through BOTH stores — an edit on the diagram shows as a mismatch,
+ * a transfer removes it, and the task solution really changes.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createElement } from 'react';
@@ -68,10 +68,10 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 /*
- * Монтирование запирается разбором исходника: SSR-рендер берёт НАЧАЛЬНОЕ
- * состояние zustand-стора (задачи нет), и панель в нём предупреждение не рисует
- * никогда. Комментарии вырезаются до разбора — иначе замок прочитал бы сам себя.
- * Живой пруф монтирования — в браузере (CDP), см. коммит.
+ * The mounting is locked by parsing the source: an SSR render takes the INITIAL
+ * state of the zustand store (no task), and there the panel never draws the
+ * warning. Comments are stripped before parsing — otherwise the lock would read itself.
+ * The live proof of mounting is in the browser.
  */
 describe('предупреждение СМОНТИРОВАНО в панели задачи', () => {
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'TaskDock.tsx'), 'utf-8')
@@ -87,15 +87,15 @@ describe('предупреждение СМОНТИРОВАНО в панели 
 
   it('и рисует его сразу после кнопки «🏁 Сдать»', () => {
     const btn = body.indexOf('🏁 Сдать</button>');
-    // рендер БЕЗУСЛОВЕН по отношению к расхождению: только `canvasDiff !== null &&` и сам компонент
+    // the render is UNCONDITIONAL with respect to the mismatch: only `canvasDiff !== null &&` and the component itself
     const m = /\{\s*canvasDiff !== null && \(\s*<CanvasDiffNote\s/.exec(body);
     expect(m, 'выражение рендера предупреждения не найдено или обёрнуто в лишнее условие').not.toBeNull();
     const note = m!.index;
     expect(btn).toBeGreaterThan(0);
     expect(note).toBeGreaterThan(btn);
-    // между кнопкой и предупреждением нет другой панели
+    // there is no other panel between the button and the warning
     expect(body.slice(btn, note)).not.toMatch(/<(label|div className="callout)/);
-    // итог переноса доезжает до экрана (ревью 17.09)
+    // the transfer outcome reaches the screen
     expect(body.slice(note)).toMatch(/applyNote=\{applyNote\}/);
     expect(body).toMatch(/setApplyNote\(cut === null/);
   });

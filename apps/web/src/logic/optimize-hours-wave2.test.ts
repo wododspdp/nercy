@@ -1,10 +1,10 @@
 /**
- * Ревью волны 2 (Б-383, Б-445): рычаг часов человека.
- *  • развёртка суток на неделю не склеивает ступени НЕТРОНУТЫХ часов через границу суток / исходные границы ступеней
- *    (иначе меняется розыгрыш присутствия presence < 1 и поток presRng);
- *  • перерывы (`staffing.breaks`) не теряются: нетронутые — как были, задетые правкой — только там, где человек на месте;
- *  • модель не в часах (`costs.unitsPerWeek` ≠ 168) — рычаг часов отказывает словами.
- * Вход — настоящий движок (`simulate`) на настоящей сети песочницы; рычаг — через `applyLever`.
+ * The person-hours lever.
+ *  • unrolling a day into a week does not merge steps of UNTOUCHED hours across the day boundary / the original step boundaries
+ *    (otherwise the presence < 1 draw and the presRng stream change);
+ *  • breaks (`staffing.breaks`) are not lost: untouched ones stay as they were, those hit by the edit — only where the person is present;
+ *  • a model not in hours (`costs.unitsPerWeek` ≠ 168) — the hours lever refuses in words.
+ * The input is the real engine (`simulate`) on a real sandbox network; the lever goes through `applyLever`.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -22,7 +22,7 @@ const netWith = (staffing: Sched, extra: Partial<SandboxNet> = {}): SandboxNet =
   ],
   ...extra,
 });
-/** отпечаток прогона: горизонт 140 ч — часы правки (пятница+, ≥ 150) не наступают */
+/** run fingerprint: horizon 140 h — the edited hours (Friday+, ≥ 150) never come */
 const print = (x: SandboxNet): string => JSON.stringify([0, 1, 2, 3].map((r) => {
   const o = simulate(toNetworkCfg(x), { seed: 7, replication: r, warmup: 20, horizon: 140 });
   return [o.leadP95, o.leadMean, o.throughput, o.stations.map((s) => [s.Wq, s.served]), o.resources?.map((p) => p.utilization)];
@@ -31,14 +31,14 @@ const LATE = L('поздно', [{ resource: 'night', hours: [[150, 152]], mode: 
 const steps = (x: SandboxNet) => x.resources![0]!.staffing!;
 
 describe('Б-383: недельная правка суточной смены — нетронутые часы бит-в-бит', () => {
-  // ночной: 21–24 и 0–9 на месте с вероятностью 0,7 — в неделе это соседние одинаковые ступени через полночь
+  // night: 21–24 and 0–9 present with probability 0.7 — in a week these are adjacent identical steps across midnight
   const NIGHT: Sched = { period: 24, steps: [{ until: 9, servers: 1, presence: 0.7 }, { until: 21, servers: 0 }, { until: 24, servers: 1, presence: 0.7 }] };
 
   it('правка за горизонтом прогона: расписание стало недельным, числа движка — как у базы', () => {
     const n = netWith(NIGHT);
     const v = applyLever(n, LATE);
     expect(steps(v).period).toBe(168);
-    // полночь — граница ступени, как в суточном цикле (21–24 и 0–9 следующего дня не склеены)
+    // midnight is a step boundary, as in the daily cycle (21–24 and 0–9 of the next day are not merged)
     expect(steps(v).steps.some((s) => s.until === 24)).toBe(true);
     expect(steps(v).steps.some((s) => s.until === 33)).toBe(true);
     expect(print(v)).toBe(print(n));
@@ -86,14 +86,14 @@ describe('Б-383/Б-445: перерывы при правке часов', () =>
   });
 
   it('правка задела обед: перерыв остаётся только там, где человек на месте', () => {
-    // 13–14 стал «по вызову» — обеда на месте нет; 12–14 на месте — обед остаётся
+    // 13–14 became "on call" — no lunch on site; 12–14 on site — lunch stays
     const call = applyLever(netWith(LUNCH), L('вызов', [{ resource: 'night', hours: [[13, 15]], daily: true, mode: 'onCall' }]));
     expect(steps(call).breaks).toBeUndefined();
     const half = applyLever(netWith({ ...LUNCH, breaks: [{ from: 12.5, to: 14.5, servers: 0 }] }), L('полвызова', [{ resource: 'night', hours: [[14, 15]], daily: true, mode: 'onCall' }]));
     expect(steps(half).breaks).toEqual([{ from: 12.5, to: 14, servers: 0 }]);
     const head = applyLever(netWith({ ...LUNCH, breaks: [{ from: 12.5, to: 14.5, servers: 0 }] }), L('вызов-12', [{ resource: 'night', hours: [[12, 13]], daily: true, mode: 'onCall' }]));
     expect(steps(head).breaks).toEqual([{ from: 13, to: 14.5, servers: 0 }]);
-    // в понедельник обед задет, в остальные дни — нет
+    // on Monday the lunch is hit, on other days it is not
     const mon = applyLever(netWith(LUNCH), L('пн', [{ resource: 'night', hours: [[13, 14]], mode: 'onCall' }]));
     expect(steps(mon).breaks).toEqual(Array.from({ length: 6 }, (_, d) => ({ from: 13 + 24 * (d + 1), to: 14 + 24 * (d + 1) })));
   });
@@ -107,7 +107,7 @@ describe('Б-383: модель не в часах — рычаг часов от
     expect(leverOpProblem(n, op)).toMatch(/costs\.unitsPerWeek = 7.*часы рычага — часы недели \(168\)/);
     expect(() => applyLever(n, L('x', [op]))).toThrow(/costs\.unitsPerWeek = 7/);
     expect(leverOpProblem(n, { hire: { id: 'h', like: 'night', hours: [[1, 2]] } })).toMatch(/costs\.unitsPerWeek = 7/);
-    // найм без часов (копия расписания образца) — годен; модель в часах (168 / не задано) — годна
+    // a hire without hours (a copy of the template's schedule) is valid; a model in hours (168 / not set) is valid
     expect(leverOpProblem(n, { hire: { id: 'h', like: 'night' } })).toBeNull();
     expect(leverOpProblem(netWith(DAYS, { costs: { unitsPerWeek: 168 } }), op)).toBeNull();
     expect(leverOpProblem(netWith(DAYS), op)).toBeNull();

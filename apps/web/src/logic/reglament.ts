@@ -1,20 +1,20 @@
 /**
- * Импорт правил регламента (структурированный `reglament.json`, срез sales-team case «Консоль») в
- * правила ядра (`core-rules.ts`): одно правило регламента — один объект CoreRule.
+ * Import of regulation rules (a structured `reglament.json`, from the sales-team case) into
+ * core rules (`core-rules.ts`): one regulation rule — one CoreRule object.
  *
- * Что выводится и как (ничего не угадывается молча):
- *  • вид (`kind`) → категория по таблице KIND; незнакомый вид — громкая ошибка;
- *  • где действует: `params.category` → вид случая; иначе — вся система;
- *  • предмет: ставка — «ставка п.<раздел>, GEL/<ед.>» (тарифы ТНВТ п.2.6 и бюджета п.3.3 —
- *    разные предметы); прочее — собственный предмет правила (сравнить нельзя — не сравниваем);
- *  • требование: `rate_gel` — число GEL/<ед.>; `budget_gel` — число GEL; `max_pct`,
- *    `max_share_pct` — верхняя граница, %; иначе — текст правила;
- *  • старшинство: правила вида `priority` — 100 − priority (1 — старше всех); прочие — 0.
- *    Приоритет без категории привязывается ко ВСЕМ тарифам того же раздела с совпавшей парой
- *    «ставка + единица» (и тем же порогом количества, если он есть) — У7; ни одного — на всю
- *    систему и в `unbound`. Своя категория у приоритета — главнее привязки.
- *  • У8: вид случая из текста «Раздел: <вид> — …число» — трактовка (interpretation), до
- *    подтверждения владельцем разбор помечает группу `unconfirmed`.
+ * What is derived and how (nothing is guessed silently):
+ *  • kind (`kind`) → category by the KIND table; an unknown kind is a loud error;
+ *  • where it applies: `params.category` → case kind; otherwise — the whole system;
+ *  • subject: a rate — "rate of section <section>, GEL/<unit>" (the tariffs of section 2.6 and the budget
+ *    tariffs of section 3.3 are different subjects); other — the rule's own subject (cannot be compared — so we do not compare);
+ *  • requirement: `rate_gel` — a number GEL/<unit>; `budget_gel` — a number GEL; `max_pct`,
+ *    `max_share_pct` — an upper bound, %; otherwise — the rule text;
+ *  • precedence: rules of kind `priority` — 100 − priority (1 outranks all); others — 0.
+ *    A priority without a category is bound to ALL tariffs of the same section with a matching
+ *    "rate + unit" pair (and the same quantity threshold, if any); none found — it applies to the whole
+ *    system and goes to `unbound`. A priority's own category wins over the binding.
+ *  • the case kind taken from the text "Section: <kind> — …number" is an interpretation; until
+ *    the owner confirms it, the parser marks the group `unconfirmed`.
  */
 import type { CoreRule, RuleCategory, RuleRequirement, RuleScope } from './core-rules.js';
 import { ruleIssues } from './core-rules.js';
@@ -30,17 +30,17 @@ interface RegRule { id: string; kind: string; statement: string; params: Record<
 
 export interface ReglamentImport {
   rules: CoreRule[];
-  /** приоритеты, которые не удалось привязать ни к одному тарифу — действуют на всю систему */
+  /** priorities that could not be bound to any tariff — they apply to the whole system */
   unbound: string[];
-  /** правила с трактовкой (выведено из текста) — на подтверждение владельцу */
+  /** rules with an interpretation (derived from text) — for the owner to confirm */
   interpreted: string[];
-  /** «всё или ничего» → локально (01.10): правила с дефектом — не импортированы, id (или номер) и причина */
+  /** local rejection instead of "all or nothing": defective rules are not imported; id (or index) and reason */
   rejected: Array<{ id: string; reason: string }>;
-  /** владелец 01.10: id правил, повторённых одинаковыми записями, — схлопнуты в одно (предупреждение) */
+  /** ids of rules repeated as identical entries — collapsed into one (a warning) */
   collapsed: string[];
 }
 
-/** Пары «ставка + единица» правила: rate_gel/unit и ставки «за шт»/«за кг» (приоритет с двумя режимами). */
+/** "rate + unit" pairs of a rule: rate_gel/unit and "per piece"/"per kg" rates (a priority with two modes). */
 function ratePairs(p: Record<string, unknown>): Array<[number, string]> {
   const out: Array<[number, string]> = [];
   const r = num(p['rate_gel']);
@@ -52,18 +52,18 @@ function ratePairs(p: Record<string, unknown>): Array<[number, string]> {
   return out;
 }
 
-/** «Раздел: <вид случая> — ставка…» → вид случая из текста (трактовка). */
-// тире любое («—», «–», «-»); после тире в той же части фразы — число (ставка, «минимальная
-// стоимость 30»): «Внимание: ставка пересматривается — см. приказ» — не вид случая (ревью)
+/** "Section: <case kind> — rate…" → the case kind from the text (an interpretation). */
+// any dash ("—", "–", "-"); after the dash, in the same part of the phrase, a number must follow (a rate, "minimum
+// cost 30"): "Attention: the rate is under revision — see the order" is not a case kind
 const CASE_FROM_TEXT = /^[^:]+:\s*(.+?)\s+[—–-]\s*[^—–\d]*?\d/;
-// «по умолчанию» — только весь вид целиком, не «всё, кроме того, что по умолчанию»
+// «по умолчанию» ("by default") — only when it is the whole kind, not "everything except what is by default"
 const DEFAULT_CASE = /(?:^|\s)по умолчанию$/i;
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const num = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
 
 function regRules(list: ReadonlyArray<readonly [unknown, number]>, rejected: Array<{ id: string; reason: string }>): RegRule[] {
-  // правило с дефектом — в rejected, остальные читаются (i — индекс в исходном массиве rules)
+  // a defective rule goes to rejected, the rest are read (i — index in the original rules array)
   return list.flatMap(([r, i]) => {
     const id = isObj(r) && typeof r['id'] === 'string' && r['id'] !== '' ? r['id'] : `rules[${i}]`;
     const bad = (reason: string): RegRule[] => { rejected.push({ id, reason }); return []; };
@@ -91,12 +91,12 @@ function requirementOf(r: RegRule): RuleRequirement {
 
 export function rulesFromReglament(json: unknown): ReglamentImport {
   const rejected: Array<{ id: string; reason: string }> = [];
-  // нечитаемый вход (нет массива rules) — отказ целиком
+  // unreadable input (no rules array) — refuse entirely
   if (!isObj(json) || !Array.isArray(json['rules'])) throw new Error('регламент: нет массива rules');
   const rawRules: unknown[] = json['rules'];
-  // владелец 01.10: одинаковые правила под одним id — одно (в collapsed), разные — все версии в rejected; конфликтов
-  // больше порога — регламент битый, отказ целиком. Сравнение — по ИСХОДНОЙ записи, до разбора (ревью 01.10: версия с
-  // дефектом — тоже версия; иначе проходила другая)
+  // identical rules under one id — one (in collapsed); different ones — all versions go to rejected; more conflicts
+  // than the threshold — the regulation is broken, refuse entirely. Comparison is on the ORIGINAL entry, before parsing (a version with
+  // a defect is still a version; otherwise the other one would pass)
   const dd = dedupeById(rawRules, (r) => (isObj(r) && typeof r['id'] === 'string' && r['id'] !== '' ? r['id'] : undefined));
   if (overThreshold(dd.conflicts.length, rawRules.length)) {
     throw new Error(`регламент: id правила повторяется с разным содержанием у ${dd.conflicts.length} из ${rawRules.length} правил (больше порога) — регламент битый`);
@@ -118,7 +118,7 @@ export function rulesFromReglament(json: unknown): ReglamentImport {
     let precedence = 0;
     const interp: string[] = [];
     if (r.kind === 'priority' && typeof p['category'] === 'string') {
-      // своя категория у приоритета — главнее привязки по ставке (ревью: терялась)
+      // a priority's own category wins over binding by rate (it used to be lost)
       const pr = num(p['priority']);
       if (pr === undefined || !Number.isInteger(pr) || pr < 1) throw new Error(`регламент: приоритет «${r.id}» — целое ≥ 1`);
       precedence = 100 - pr;
@@ -126,10 +126,10 @@ export function rulesFromReglament(json: unknown): ReglamentImport {
       const pr = num(p['priority']);
       if (pr === undefined || !Number.isInteger(pr) || pr < 1) throw new Error(`регламент: приоритет «${r.id}» — целое ≥ 1`);
       precedence = 100 - pr;
-      // У7: ко ВСЕМ тарифам того же раздела, чья пара «ставка + единица» совпала с парой приоритета
+      // bind to ALL tariffs of the same section whose "rate + unit" pair matches the priority's pair
       const pairs = ratePairs(p);
-      // порог количества у приоритета («до N — поштучно, свыше N — по весу») — его режимы это тарифы
-      // с ТЕМ ЖЕ порогом; одна совпавшая ставка без порога — не режим (7 GEL/кг бывает у разных видов)
+      // a quantity threshold on a priority ("up to N — per piece, above N — by weight") — its modes are the tariffs
+      // with THE SAME threshold; a single matching rate without a threshold is not a mode (7 GEL/kg occurs in different kinds)
       const thr = num(p['threshold_qty']);
       const same = tariffs.filter((t) => t.ref === r.ref
         && ratePairs(t.params).some(([v, u]) => pairs.some(([pv, pu]) => pv === v && pu === u))
@@ -140,7 +140,7 @@ export function rulesFromReglament(json: unknown): ReglamentImport {
         if (cats.length > 1) interp.push(`приоритет привязан по ставкам к ${cats.length} тарифам: ${cats.map((c) => `«${c}»`).join(', ')}`);
       } else unbound.push(r.id);
     } else if (r.kind === 'tariff' && typeof p['category'] !== 'string') {
-      // У8: вид случая — из текста «Раздел: <вид> — …»; «по умолчанию» — на всю систему, уступает частным
+      // the case kind comes from the text "Section: <kind> — …"; «по умолчанию» applies to the whole system and yields to specific ones
       const m = CASE_FROM_TEXT.exec(r.statement);
       if (m !== null) {
         const cat = m[1]!.trim();

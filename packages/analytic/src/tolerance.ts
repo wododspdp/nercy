@@ -1,36 +1,36 @@
 /**
- * Единый модуль допусков (Приложение E). Единственный источник правил сравнения.
+ * The single tolerance module. The only source of comparison rules.
  *
- * Классы величин:
- *  - EXACT      — точные тождества/закрытые формы (Литтл, M/M/1 стационар, newsvendor).
- *                 Расхождение = баг. Допуск — машинный eps.
- *  - ANALYTIC   — аналитические величины (ρ, Wq, L): относительный ±10% (конфиг).
- *  - SIM        — симуляционные (p95 и пр.): max(±10%, 2×SD между репликациями).
- *  - ESTIMATE   — оценки по данным: |θ̂ − θ| ≤ z·SE(θ̂, n), z=2 default.
+ * Classes of quantities:
+ *  - EXACT      — exact identities/closed forms (Little's law, steady-state M/M/1, newsvendor).
+ *                 A discrepancy is a bug. The tolerance is machine eps.
+ *  - ANALYTIC   — analytic quantities (ρ, Wq, L): relative ±10% (configurable).
+ *  - SIM        — simulated quantities (p95 etc.): max(±10%, 2×SD across replications).
+ *  - ESTIMATE   — estimates from data: |θ̂ − θ| ≤ z·SE(θ̂, n), z=2 by default.
  *
- * ЗАПРЕЩЕНО: фиксированный абсолютный допуск на величину, чья точность зависит
- * от n или R. Для таких — SIM или ESTIMATE.
+ * FORBIDDEN: a fixed absolute tolerance on a quantity whose precision depends
+ * on n or R. Use SIM or ESTIMATE for those.
  */
 
 export interface ToleranceResult {
   ok: boolean;
   actual: number;
   expected: number;
-  /** абсолютное расхождение |actual − expected| */
+  /** absolute discrepancy |actual − expected| */
   absDiff: number;
-  /** относительное расхождение |actual − expected| / |expected| (NaN если expected=0) */
+  /** relative discrepancy |actual − expected| / |expected| (NaN if expected=0) */
   relDiff: number;
-  /** порог, по которому вынесен вердикт (в тех же единицах, что absDiff) */
+  /** the threshold the verdict was made by (same units as absDiff) */
   band: number;
   rule: 'exact' | 'analytic' | 'sim' | 'estimate';
   detail: string;
 }
 
-/** EXACT — точное тождество/закрытая форма. Отклонение за eps = баг. */
+/** EXACT — an exact identity/closed form. A deviation beyond eps is a bug. */
 export function checkExact(actual: number, expected: number, eps = 1e-9): ToleranceResult {
   const absDiff = Math.abs(actual - expected);
   const relDiff = expected === 0 ? absDiff : absDiff / Math.abs(expected);
-  // допуск = eps в абсолюте ИЛИ относительно (что больше) — устойчиво к масштабу
+  // tolerance = eps absolute OR relative (whichever is larger) — robust to scale
   const band = Math.max(eps, eps * Math.abs(expected));
   return {
     ok: absDiff <= band,
@@ -40,7 +40,7 @@ export function checkExact(actual: number, expected: number, eps = 1e-9): Tolera
   };
 }
 
-/** ANALYTIC — относительный допуск (default ±10%). */
+/** ANALYTIC — relative tolerance (default ±10%). */
 export function checkAnalytic(actual: number, expected: number, rel = 0.10): ToleranceResult {
   const absDiff = Math.abs(actual - expected);
   const band = rel * Math.abs(expected);
@@ -54,8 +54,8 @@ export function checkAnalytic(actual: number, expected: number, rel = 0.10): Tol
 }
 
 /**
- * SIM — симуляционная величина против ожидания.
- * Полоса = max(rel·|expected|, kSD·SD). SD — разброс между репликациями.
+ * SIM — a simulated quantity against its expectation.
+ * Band = max(rel·|expected|, kSD·SD). SD is the spread across replications.
  */
 export function checkSim(
   actual: number,
@@ -75,7 +75,7 @@ export function checkSim(
   };
 }
 
-/** ESTIMATE — оценка по данным: |θ̂ − θ| ≤ z·SE. */
+/** ESTIMATE — an estimate from data: |θ̂ − θ| ≤ z·SE. */
 export function checkEstimate(
   thetaHat: number,
   theta: number,
@@ -94,9 +94,9 @@ export function checkEstimate(
 }
 
 /**
- * PINNED — расхождение аппроксимации с ground truth в ЗАРАНЕЕ ЗАКРЕПЛЁННОЙ полосе
- * (R6: не «задокументировали и забыли», а число в тесте).
- * Проверяет lo ≤ relDiff ≤ hi. Обычно lo=0; hi — известный предел ошибки аппроксимации.
+ * PINNED — the discrepancy between an approximation and ground truth within a
+ * band FIXED IN ADVANCE (not "documented and forgotten" but a number in a test).
+ * Checks lo ≤ relDiff ≤ hi. Usually lo=0; hi is the known error limit of the approximation.
  */
 export function checkPinnedBand(
   actual: number,

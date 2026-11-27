@@ -1,16 +1,17 @@
 /**
- * U2-П6 — `ops report <net.json> --onepager`: одна страница для собственника бизнеса-клиента (logic/owner-page.ts).
+ * `ops report <net.json> --onepager`: one page for the owner of the client business (logic/owner-page.ts).
  *
- *   ops report <net.json> --onepager [--vs вариант.json[=Название]]… [--metric m] [--min-effect %]
- *     [--forecasts прогнозы.jsonl] [--md страница.md] [--html страница.html] [--out конверт.json]
- *     [--date ДД.ММ.ГГГГ] [--title «…»] [--R n] [--seed n] [--warmup t] [--horizon t]
+ *   ops report <net.json> --onepager [--vs variant.json[=Name]]… [--metric m] [--min-effect %]
+ *     [--forecasts forecasts.jsonl] [--md page.md] [--html page.html] [--out envelope.json]
+ *     [--date DD.MM.YYYY] [--title "…"] [--R n] [--seed n] [--warmup t] [--horizon t]
  *
- * Что болит — прогон базы (тот же путь, что `ops run`/`ops report`: линтер, добор точности). Что предлагаем — варианты
- * `--vs` тем же сравнением, что `ops compare` (вердикт с порогом существенности, пределы разности; деньги — второе
- * сравнение по прибыли, только если все цены свои). На чём держится — устойчивость сравнения (с вариантами) или модели
- * (без них). Что проверим — прогноз на неделю из этого же прогона + записанные прогнозы этой модели (`ops forecast
- * record`, по sha256 файла). Страница всегда без имён (роли), строки с утечками сняты и названы в `warnings[]`.
- * Конверт — в `--out` (по умолчанию stdout), страница — в `--md` / `--html` и в `result.markdown` / `result.html`.
+ * What hurts — the base run (same path as `ops run`/`ops report`: linter, precision top-up). What we propose — `--vs`
+ * variants by the same comparison as `ops compare` (verdict with the materiality threshold, bounds of the difference;
+ * money — a second comparison by profit, only if all prices are the client's own). What it rests on — robustness of
+ * the comparison (with variants) or of the model (without). What we will verify — a one-week forecast from the same
+ * run + recorded forecasts of this model (`ops forecast record`, by the file's sha256). The page never has names
+ * (roles); lines with leaks are dropped and named in `warnings[]`. The envelope goes to `--out` (stdout by default),
+ * the page to `--md` / `--html` and to `result.markdown` / `result.html`.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -25,7 +26,7 @@ import { valueOfInformation, voiCandidates, leverCostInModel, type VoiCfg, VOI_D
 import { netAnonymizer } from '../logic/onepager.js';
 import type { CompareMetricId, MaterialVerdict } from '../logic/scenarios.js';
 import type { SandboxNet } from '../logic/sandbox.js';
-import { ownerSingle } from '../logic/owner-page.js'; // U3-П1
+import { ownerSingle } from '../logic/owner-page.js';
 import { estOf, estText, durationH, leakContext, leverOwnerName, ownerDataOfRun, ownerVoi, ownerPage, ownerRobustness, placeName, roleAliases, type OwnerData, type OwnerForecast, type OwnerOption, type OwnerSection, type Leak } from '../logic/owner-page.js';
 
 export const ONEPAGER_TOOL = 'report --onepager';
@@ -45,7 +46,7 @@ export interface OnePagerArgs {
   seed?: number;
   warmup?: number;
   horizon?: number;
-  /** U2-П6 (Б-801): потолок объёма расчёта ценности информации (приходов клиентов за все прогоны); 0 — не считать */
+  /** ceiling of the value-of-information workload (customer arrivals over all runs); 0 — do not compute */
   voiBudget?: number;
 }
 
@@ -54,22 +55,22 @@ export interface OnePagerResult {
   markdown: string;
   html: string;
   sections: OwnerSection[];
-  /** всегда true: страница собственника не печатает имён (роли) */
+  /** always true: the owner page prints no names (roles) */
   anonymized: true;
-  /** строки, снятые фильтром утечек (на страницу не попали) */
+  /** lines dropped by the leak filter (not on the page) */
   dropped: Array<{ section: string; line: string; leaks: Leak[] }>;
-  /** варианты, как они названы на странице */
+  /** variants as they are named on the page */
   options: Array<{ file: string; name: string; verdict: string }>;
 }
 
 export const ONEPAGER_USAGE = 'usage: ops report <net.json> --onepager [--vs вариант.json[=Название]]… [--metric m] [--min-effect %] [--forecasts прогнозы.jsonl] [--md f.md] [--html f.html] [--out конверт.json] [--date ДД.ММ.ГГГГ] [--title «…»] [--R n] [--seed n] [--warmup t] [--horizon t] [--voi-budget приходов]';
 
-/** U2-П6 (Б-801): объём расчёта «что замерить» по решению по умолчанию — приходов клиентов за все его прогоны. */
-export const ONEPAGER_VOI_BUDGET = 20_000_000; // ≈ 3 мин счёта (b2b: оценка 1,08·10⁶ ≈ 11 с)
+/** Default workload for "what to measure" by decision — customer arrivals over all its runs. */
+export const ONEPAGER_VOI_BUDGET = 20_000_000; // ≈ 3 min of computing (b2b: estimate 1.08·10⁶ ≈ 11 s)
 
 /**
- * U3-П1 (Б-805): `--date` — только настоящая дата (ДД.ММ.ГГГГ или ГГГГ-ММ-ДД, год 1900–2200, день есть в месяце);
- * ISO печатается как ДД.ММ.ГГГГ. Иное — null (ошибка аргумента): текст на страницу мимо фильтра утечек не идёт.
+ * `--date` — a real date only (DD.MM.YYYY or YYYY-MM-DD, year 1900–2200, the day exists in the month); ISO is printed
+ * as DD.MM.YYYY. Anything else — null (argument error): no text reaches the page bypassing the leak filter.
  */
 export function onePagerDate(s: string): string | null {
   const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(s) ?? (() => { const i = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); return i === null ? null : [i[0], i[3], i[2], i[1]] as unknown as RegExpExecArray; })();
@@ -81,7 +82,7 @@ export function onePagerDate(s: string): string | null {
   return `${m[1]}.${m[2]}.${m[3]}`;
 }
 
-/** Разбор аргументов `ops report … --onepager` (свой: флаги отчёта аналитика — --names, --levers, --presence-gap — здесь ошибка). */
+/** Argument parsing for `ops report … --onepager` (its own: analyst-report flags — --names, --levers, --presence-gap — are errors here). */
 export function parseOnePagerArgs(argv: readonly string[]): { ok: true; a: OnePagerArgs } | { ok: false; error: string } {
   if (argv[0] !== 'report') return { ok: false, error: 'ожидалась команда report' };
   const a: OnePagerArgs = { net: '', vs: [], out: '-' };
@@ -109,7 +110,7 @@ export function parseOnePagerArgs(argv: readonly string[]): { ok: true; a: OnePa
     const pos = (): number | null => (Number.isFinite(Number(val)) && Number(val) >= 0 ? Number(val) : null);
     switch (flag) {
       case '--vs': {
-        // «путь=Название» — подпись варианта на странице; путь без «=» — название из файла
+        // "path=Name" — the variant's label on the page; a path without "=" — the name comes from the file
         const k = val.indexOf('=');
         a.vs.push(k > 0 ? { file: val.slice(0, k), name: val.slice(k + 1).trim() } : { file: val });
         break;
@@ -124,7 +125,7 @@ export function parseOnePagerArgs(argv: readonly string[]): { ok: true; a: OnePa
       case '--html': a.html = val; break;
       case '--out': a.out = val; break;
       case '--date': {
-        // U3-П1 (Б-805): дата печатается на странице мимо фильтра утечек — принимается только дата, иное — ошибка
+        // the date is printed on the page bypassing the leak filter — only a date is accepted, anything else is an error
         const d = onePagerDate(val);
         if (d === null) return fail(`--date — дата ДД.ММ.ГГГГ или ГГГГ-ММ-ДД, получено «${val}»`);
         a.date = d; break;
@@ -153,7 +154,7 @@ const runArgs = (a: OnePagerArgs): OpsRunArgs => ({
   ...(a.horizon !== undefined ? { horizon: a.horizon } : {}),
 });
 
-/** Заголовок пакета (`manifest.title`); у сети 0.x — нет. */
+/** Package title (`manifest.title`); a 0.x network has none. */
 function titleOf(text: string): string | null {
   try {
     const raw = JSON.parse(text) as { manifest?: { title?: unknown } };
@@ -162,7 +163,7 @@ function titleOf(text: string): string | null {
   } catch { return null; }
 }
 
-/** Рычаги, применённые `ops variant` (след в метках): id и подпись. */
+/** Levers applied by `ops variant` (trace in the marks): id and label. */
 export function variantLevers(text: string): Array<{ id: string; label: string }> {
   const out = new Map<string, string>();
   for (const m of text.matchAll(/рычаг «([^»]+)» \(([^)]+)\)/g)) out.set(m[1]!, m[2]!);
@@ -170,8 +171,8 @@ export function variantLevers(text: string): Array<{ id: string; label: string }
 }
 
 /**
- * Рычаги варианта: след `ops variant` в метках; следа нет (рычаг без новых чисел — смены) — id рычага базы словом в имени
- * файла (`variant-<id>.json`, как пишут кейсы).
+ * Levers of a variant: the `ops variant` trace in the marks; no trace (a lever without new numbers — shifts) — the
+ * base lever id as a word in the file name (`variant-<id>.json`, as the cases write them).
  */
 export function leversOfVariant(text: string, file: string, baseLevers: ReadonlyArray<{ id: string; label?: string }>): Array<{ id: string; label: string }> {
   const trail = variantLevers(text);
@@ -183,8 +184,8 @@ export function leversOfVariant(text: string, file: string, baseLevers: Readonly
 }
 
 /**
- * U3-П1 (Б-702): цена рычагов варианта в неделю (сумма по рычагам из следа `ops variant` или имени файла); цена
- * берётся у рычага в варианте, нет — у базы. null — рычагов не найдено или цена хоть одного неизвестна.
+ * Weekly price of the variant's levers (sum over levers from the `ops variant` trace or the file name); the price is
+ * taken from the lever in the variant, otherwise from the base. null — no levers found or some price is unknown.
  */
 export function leverCostsOfVariant(text: string, file: string, base: SandboxNet, variant: SandboxNet | null): number | null {
   const lv = leversOfVariant(text, file, base.levers ?? []);
@@ -193,13 +194,13 @@ export function leverCostsOfVariant(text: string, file: string, base: SandboxNet
   return cs.every((x) => x !== undefined && Number.isFinite(x)) ? cs.reduce<number>((a, x) => a + (x ?? 0), 0) : null;
 }
 
-/** Название варианта: «=Название» → заголовок файла, если он отличается от базы → подписи рычагов → «Вариант N». */
+/** Variant name: "=Name" → the file title if it differs from the base → lever labels → a numbered default name. */
 export function variantName(v: { name?: string; file?: string }, text: string, baseTitle: string | null, n: number, baseLevers: ReadonlyArray<{ id: string; label?: string; ops?: ReadonlyArray<unknown> }> = [], net?: SandboxNet): { name: string; fromFile: boolean } {
   if (v.name !== undefined && v.name !== '') return { name: v.name, fromFile: true };
   const t = titleOf(text);
   if (t !== null && t !== baseTitle) return { name: t, fromFile: true };
   const lv = leversOfVariant(text, v.file ?? '', baseLevers).filter((x) => x.label !== x.id);
-  // U2-П6 (доделка): подпись с человеком → название по действию рычага («Цех: смена 12–21»)
+  // a label with a person → a name by the lever action (department: shift hours)
   const word = (x: { id: string; label: string }): string => {
     const full = baseLevers.find((b) => b.id === x.id);
     return (net !== undefined && full !== undefined ? leverOwnerName(full, net) : null) ?? x.label;
@@ -208,7 +209,7 @@ export function variantName(v: { name?: string; file?: string }, text: string, b
   return { name: `Вариант ${n}`, fromFile: false };
 }
 
-/** Записанные прогнозы ЭТОЙ модели (sha256 файла) — словами собственника. */
+/** Recorded forecasts of THIS model (file sha256) — in the owner's words. */
 export function forecastsFor(jsonl: string, modelText: string, net: SandboxNet): OwnerForecast[] {
   const sha = createHash('sha256').update(modelText, 'utf8').digest('hex');
   const alias = roleAliases(net);
@@ -237,12 +238,12 @@ export function forecastsFor(jsonl: string, modelText: string, net: SandboxNet):
 }
 
 /**
- * U2-П6 (Б-801): оценка объёма расчёта ценности информации сверху — приходов клиентов за все его прогоны: наборов
- * (номинал + оба края каждого числа + сетка и бисекция для меняющих выбор + совместная выборка) × вариантов × R ×
- * приходов за окно. Детерминирована (не по часам) — страница бит-в-бит при тех же входах.
+ * Upper bound of the value-of-information workload — customer arrivals over all its runs: sets (nominal + both edges
+ * of every number + grid and bisection for choice-changing ones + joint sample) × variants × R × arrivals per window.
+ * Deterministic (not clock-based) — the page is bit-for-bit the same for the same inputs.
  */
-/** U2-П6 (ревью п.9): имя варианта в «что замерить» по его id в расчёте (v0 — как сейчас, vN — N-й вариант); неизвестный
- * id — «другой вариант», внутренний id («v3») на страницу не попадает. */
+/** Variant name in "what to measure" by its id in the calculation (v0 — as is now, vN — the N-th variant); an unknown
+ * id becomes "another variant", an internal id ("v3") never reaches the page. */
 export function voiLabel(names: readonly string[]): (id: string) => string {
   return (id) => { const m = /^v(\d+)$/u.exec(id); return (m !== null ? names[Number(m[1])] : undefined) ?? 'другой вариант'; };
 }
@@ -254,25 +255,25 @@ export function voiCost(net: SandboxNet, metric: CompareMetricId, variants: numb
   return sets * (variants + 1) * Math.max(2, R) * Math.max(lam, 0) * horizon;
 }
 
-/** Страница собственника: текст модели и вариантов на вход, конверт на выход (файлы пишет `opsOnePagerMain`). */
+/** Owner page: model and variant texts in, envelope out (files are written by `opsOnePagerMain`). */
 export async function opsOnePager(base: { text: string; file: string }, variants: ReadonlyArray<{ text: string; file: string; name?: string }>, a: OnePagerArgs, forecastsText?: string): Promise<OpsDoc<OnePagerResult>> {
   const ra = runArgs(a);
   const run = await opsRunScene(base.text, base.file, ra, { lintGate: true });
   if (run.code !== 0) return { ...fromRunRefusal('report', run), meta: { ...fromRunRefusal('report', run).meta, tool: `ops ${ONEPAGER_TOOL}` } } as OpsDoc<OnePagerResult>;
   const st = useSandboxStore.getState();
-  // снимок базы: сравнение ниже прогоняет хранилище заново
+  // base snapshot: the comparison below runs the store again
   const net = st.net;
   const reps = st.result!.reps;
   const R = st.result!.replications;
   const ownPrices = trainingPricesNote(st.economics) === null;
   const w = { seed: a.seed ?? SANDBOX_DEFAULTS.seed, warmup: a.warmup ?? SANDBOX_DEFAULTS.warmup, horizon: a.horizon ?? SANDBOX_DEFAULTS.horizon };
   const baseTitle = titleOf(base.text);
-  // U3-П1 (Б-805): дата и при вызове функцией (не CLI) — только дата; иное на страницу не идёт
+  // also when called as a function (not CLI) the date must be a date; anything else does not reach the page
   const pageDate = a.date === undefined ? 'дата не указана' : onePagerDate(a.date) ?? 'дата не указана';
   const data: OwnerData = ownerDataOfRun({ net, reps, economics: st.economics, ownPrices, title: a.title ?? baseTitle ?? 'Процесс: что болит и что предлагаем', date: pageDate });
   const alias = roleAliases(net);
   const warnings: OpsIssue[] = [...(run.doc.warnings ?? []) as OpsIssue[]];
-  if (a.date !== undefined && onePagerDate(a.date) === null) warnings.push(warnIssue('W_ONEPAGER_DATE', '--date: не дата (ДД.ММ.ГГГГ или ГГГГ-ММ-ДД) — на странице «дата не указана»')); // U3-П1 (Б-805)
+  if (a.date !== undefined && onePagerDate(a.date) === null) warnings.push(warnIssue('W_ONEPAGER_DATE', '--date: не дата (ДД.ММ.ГГГГ или ГГГГ-ММ-ДД) — на странице «дата не указана»'));
   const meta = opsMeta(ONEPAGER_TOOL, { ...run.doc.meta, tool: `ops ${ONEPAGER_TOOL}`, ...(variants.length > 0 ? { vs: variants.map((v) => basename(v.file)), metric: a.metric ?? 'leadP95' } : {}) });
   const nets: SandboxNet[] = [net];
   const named: OnePagerResult['options'] = [];
@@ -280,7 +281,7 @@ export async function opsOnePager(base: { text: string; file: string }, variants
     const { robustness } = modelRobustnessOf(net, w, R);
     data.robustness = robustness === null ? null : ownerRobustness(robustness, net, alias, data.hoursPerUnit, data.unitsPerWeek, 'pains');
   } else {
-    // ревью п.1: прибыль по учебным ценам — не деньги бизнеса: сравнение по времени, деньги «не оценены»
+    // profit at training prices is not business money: compare by time, money is "not estimated"
     const profitNoPrices = a.metric === 'profit' && !ownPrices;
     if (profitNoPrices) warnings.push(warnIssue('W_ONEPAGER_MONEY', '--metric profit: цены выручки/ставок/ожидания — учебные (не заданы свои) — на странице сравнение по времени (leadP95), деньги «не оценены»'));
     const metric = profitNoPrices ? 'leadP95' : a.metric ?? 'leadP95';
@@ -290,7 +291,7 @@ export async function opsOnePager(base: { text: string; file: string }, variants
     const cmp = await opsCompare(inputs, cmpArgs, undefined, (rep) => { perRep = rep.run.scenarios; });
     if (cmp.status !== 'ok') return { ...cmp, meta: { ...cmp.meta, tool: `ops ${ONEPAGER_TOOL}` } } as unknown as OpsDoc<OnePagerResult>;
     const c = cmp.result!;
-    // деньги вариантов — только по своим ценам (учебные цены тренажёра — не деньги бизнеса)
+    // variant money — only at own prices (the trainer's training prices are not business money)
     let money: typeof c | null = null;
     let moneyWhy: string | undefined = ownPrices ? undefined : 'не оценены — нет цен бизнеса (выручка, ставки, цена ожидания)';
     if (ownPrices && metric !== 'profit') {
@@ -314,16 +315,16 @@ export async function opsOnePager(base: { text: string; file: string }, variants
         money: mr !== undefined ? { mean: mr.diff, lo: mr.ciLo, hi: mr.ciHi } : null,
         ...(mr === undefined && moneyWhy !== undefined ? { moneyWhy } : {}),
         ...(cost !== undefined ? { costPerWeek: cost } : {}),
-        ...(cost !== undefined && !Array.isArray(l) && leverCostInModel(net, l.net) ? { costInModel: true } : {}), // U3-П1 (ревью M1)
-        // бэклог 5: «сейчас» и «с изменением» — с пределами по повторам того же сравнения
+        ...(cost !== undefined && !Array.isArray(l) && leverCostInModel(net, l.net) ? { costInModel: true } : {}),
+        // "now" and "with the change" — with bounds over replications of the same comparison
         now: estOf(perRep[0]?.perRep ?? []), after: estOf(perRep[i + 1]?.perRep ?? []),
       });
       named.push({ file: basename(v.file), name: nm.name, verdict: row.verdict });
     });
     data.options = { metric, minEffectPct: c.materiality.minEffectPct, base: 'как сейчас', rows, precisionMet: c.precision.met };
     data.robustness = ownerRobustness(c.robustness, net, alias, data.hoursPerUnit, data.unitsPerWeek, 'options');
-    // U2-П6 (Б-801): «что замерить первым» — по РЕШЕНИЮ (ценность информации, logic/voi.ts); отказ или дорого — порядок
-    // по размаху с честной пометкой на странице
+    // "what to measure first" — by the DECISION (value of information, logic/voi.ts); refused or too expensive — order
+    // by swing with an honest note on the page
     const vnets = variants.map((v) => { const l = loadNet(v.text); return Array.isArray(l) ? null : l.net; });
     const est = voiCost(net, metric, variants.length, R, w.horizon);
     const budget = a.voiBudget ?? ONEPAGER_VOI_BUDGET;
@@ -335,7 +336,7 @@ export async function opsOnePager(base: { text: string; file: string }, variants
     } else {
       const names = ['как сейчас', ...rows.map((r) => r.name)];
       const specs = [{ id: 'v0', label: names[0]!, net, baseline: true }, ...vnets.map((x, i) => ({ id: `v${i + 1}`, label: names[i + 1]!, net: x! }))];
-      // U3-П1 (Б-702): цена рычага варианта — в решение по прибыли (если её нет в ФОТ модели)
+      // the variant's lever price enters a profit decision (if it is not in the model payroll)
       const leverCosts: NonNullable<VoiCfg['leverCosts']> = Object.fromEntries(rows.flatMap((r, i) => (r.costPerWeek !== undefined ? [[`v${i + 1}`, { label: `«${r.name}»`, perWeek: r.costPerWeek, inModel: leverCostInModel(net, vnets[i]!) }]] : [])));
       const v = valueOfInformation(specs, { seed: w.seed, R, warmup: w.warmup, horizon: w.horizon, metric, economics: economicsOf(net), minEffectPct: c.materiality.minEffectPct, eventBudget: Infinity,
         minEffectFrom: a.minEffect !== undefined ? 'flag' : 'config', ...(Object.keys(leverCosts).length > 0 ? { leverCosts } : {}) });
@@ -344,20 +345,20 @@ export async function opsOnePager(base: { text: string; file: string }, variants
         warnings.push(warnIssue('W_ONEPAGER_VOI', `ценность информации — отказ: ${v.refused}`));
       } else {
         data.voi = ownerVoi(v, net, alias, data.hoursPerUnit, data.unitsPerWeek, voiLabel(names));
-        if (v.single != null) { const t = ownerSingle(v.single, net, alias, data.hoursPerUnit, data.unitsPerWeek); if (t !== undefined) data.single = t; } // U3-П1
+        if (v.single != null) { const t = ownerSingle(v.single, net, alias, data.hoursPerUnit, data.unitsPerWeek); if (t !== undefined) data.single = t; }
       }
     }
-    // U3-П1: без ценности информации — «держится на одном допущении» по переворотам вердикта сравнения
+    // without value of information — "rests on a single assumption" from the comparison's verdict flips
     if (data.single === undefined && data.voi == null) { const t = ownerSingle(c.single, net, alias, data.hoursPerUnit, data.unitsPerWeek); if (t !== undefined) data.single = t; }
   }
   if (forecastsText !== undefined) {
     data.forecasts = forecastsFor(forecastsText, base.text, net);
     if (data.forecasts.length === 0) warnings.push(warnIssue('W_ONEPAGER_FORECAST', 'в файле прогнозов нет записей этой модели (сверка по sha256 файла модели) — записать: ops forecast record'));
   }
-  // ревью п.3: название процесса и вариантов — слова бизнеса (белый список стоп-листа)
+  // the process and variant names are business words (stop-list whitelist)
   const page = ownerPage(data, net, leakContext(nets, [data.title, ...named.map((x) => x.name)]));
   for (const d of page.dropped) warnings.push(warnIssue('W_ONEPAGER_LEAK', `строка снята со страницы (${d.section}): ${d.leaks.map((x) => `${x.what} «${x.match}»`).join(', ')} — «${d.line}»`));
-  // предупреждения — аналитику; имена в них (тексты линтера) — тем же обезличиванием, что у ops report
+  // warnings are for the analyst; names in them (linter texts) go through the same anonymisation as ops report
   const anonWarnings = netAnonymizer(net)(warnings);
   return envelope('ok', meta, [], anonWarnings, {
     title: page.title, markdown: page.markdown, html: page.html, sections: page.sections, anonymized: true,

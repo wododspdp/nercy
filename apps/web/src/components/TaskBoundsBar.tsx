@@ -1,26 +1,26 @@
 /**
- * Ф48 — полоса «задача ↔ Конструктор»: единственное место, где видно, остаётся
- * ли построенное решением ЭТОЙ задачи.
+ * The "task ↔ sandbox" strip: the only place that shows whether what was built
+ * is still a solution of THIS task.
  *
- * Слияние выбрано полным: топологию можно править и внутри задачи. Раньше об
- * этом сообщала одна фраза «(ИЗМЕНЕНО — сравнение с SLO ориентировочно)», в
- * которой не различались две совершенно разные ситуации: решение вышло за
- * бюджет (задача та же, решение дорогое) и постановка подменена (дорисована
- * станция, изменено τ или λ — задача другая). Первое сравнимо с чужими
- * решениями и с фронтиром, второе нет.
+ * The merge is full: the topology can be edited inside a task too. Earlier a
+ * single "(CHANGED — the SLO comparison is approximate)" phrase reported this,
+ * without telling apart two very different situations: the solution went over
+ * budget (same task, expensive solution) and the statement was replaced (a
+ * station added, τ or λ changed — another task). The first is comparable with
+ * other solutions and the frontier, the second is not.
  *
- * Вторая дыра — односторонность. Вход был («🛠 В конструктор» в LeftPanel), а
- * выхода нет: построенное решение возвращалось в задачу только руками, заново.
- * Поэтому Конструктор читался как площадка для эскизов («журнал не пишется»), а
- * не как рабочий инструмент, которым решают задачу.
+ * The second hole was one-sidedness. There was a way in (the "to sandbox" button
+ * in LeftPanel) but no way out: a built solution returned to the task only by
+ * hand, anew. So the sandbox read as a place for sketches ("the journal is not
+ * written"), not as a working tool for solving the task.
  *
- * Обратный перенос честно частичный. Сдача идёт через `runner.run({task,
- * config})`: раннер строит сеть сам, поэтому дорисованную станцию журнал
- * принять физически не может. Переносятся приборы и буфер — то, что задача
- * умеет оценивать; всё остальное перенос отклоняет с объяснением, а не тихо
- * теряет. И если существующие гарды задачи зажали значение в разрешённый
- * диапазон, полоса говорит, что именно урезано: перенос, молча ополовинивший
- * решение, был бы худшей версией той же лжи.
+ * The reverse transfer is honestly partial. Submission goes through
+ * `runner.run({task, config})`: the runner builds the network itself, so the
+ * journal physically cannot accept an added station. Servers and the buffer are
+ * transferred — what the task can grade; everything else is rejected with an
+ * explanation, not silently lost. And if the task's guards clamped a value into
+ * the allowed range, the strip says what exactly was cut: a transfer that
+ * silently halved the solution would be a worse version of the same lie.
  */
 import { useState } from 'react';
 import { useSandboxStore } from '../sandbox-store.js';
@@ -30,10 +30,10 @@ import type { SandboxNet } from '../logic/sandbox.js';
 import type { Config, Task } from '@ops/tasks';
 
 /**
- * Перенос приборов и буфера со схемы в решение задачи. Возвращает, что гарды
- * задачи урезали (сверка ФАКТА, а не намерения), или null, если постановка
- * изменена и переносить нечего. Общий для полосы над схемой и для
- * предупреждения у «🏁 Сдать» — чтобы две кнопки не разошлись в поведении.
+ * Transfer of servers and the buffer from the diagram into the task solution.
+ * Returns what the task guards cut (a check of the FACT, not the intent), or null
+ * if the statement was changed and there is nothing to transfer. Shared by the
+ * strip above the diagram and the warning at the submit button — so that the two buttons behave alike.
  */
 export function applyNetToTask(task: Task, net: SandboxNet): string[] | null {
   const cfg = configFromNet(task, net);
@@ -62,7 +62,7 @@ export function TaskBoundsBar(): JSX.Element | null {
 
   if (origin === null) return null;
 
-  // задача могла быть сменена в Тренажёре после загрузки: тогда границы считать не по чему
+  // the task may have been changed in the trainer after loading: then there is nothing to compute the bounds from
   const sameTask = task !== null && task.id === origin.taskId;
   const report = sameTask ? checkTaskBounds(task, net, config) : null;
   const severity = report === null ? null : breachSeverity(report.breaches);
@@ -74,9 +74,9 @@ export function TaskBoundsBar(): JSX.Element | null {
     if (cut === null) return;
     const after = useStore.getState().config;
     /*
-     * Отчёт запоминается ВМЕСТЕ с сетью и решением, к которым относится: строка
-     * «урезано: приборы BAR 16 → 4» продолжала висеть после того, как приборы
-     * стали 2, и читалась как описание текущего состояния (ревью).
+     * The report is remembered TOGETHER with the network and the solution it refers
+     * to: the line "cut: servers BAR 16 → 4" kept hanging after the servers became
+     * 2 and read as a description of the current state.
      */
     setApplied({
       text: cut.length === 0
@@ -92,13 +92,14 @@ export function TaskBoundsBar(): JSX.Element | null {
   return (
     <div
       /*
-        Ревью нашло здесь две вещи. Первая: класса `callout--ok` в токенах НЕТ
-        (есть `--good`), то есть «зелёный» блок был просто бесцветным. Вторая
-        серьёзнее — ветка `severity === null` (сверять не с чем: в задаче открыто
-        другое) попадала в тот же случай, что `'none'`, и панель писала зелёное
-        «✓ В условиях задачи» рядом с предупреждением «границы недоступны».
-        НЕ СВЕРЕНО ≠ СВЕРЕНО И ХОРОШО.
-      */
+        Two things were wrong here. First: the tokens have NO `callout--ok` class
+        (there is `--good`), so the "green" block was simply colourless. The second
+        is more serious — the `severity === null` branch (nothing to check against:
+        the task has something else open) fell into the same case as `'none'`, and
+        the panel wrote a green "within the task conditions" next to the warning
+        that the bounds are unavailable.
+      NOT CHECKED ≠ CHECKED AND GOOD.
+       */
       className={`callout callout--${
         severity === 'changed-problem' ? 'crit'
           : severity === 'over-budget' ? 'warn'

@@ -1,11 +1,11 @@
 /**
- * U3-П13 — хвосты «агент на шаг X» (`agent-step.ts`, `ops agent-step`):
- *   • Б-745: передача у шага с формой по квантилям — СДВИГ на константу (время человека = t + h точно), а не растяжение;
- *   • Б-742: переданные агентом сложнее средней (`--harder k`): время человека = k·t + h — бит-в-бит как ручная сеть;
- *   • Б-743: агент в рабочие часы (`--agent-hours 9..18 | step`) — смены у станции агента; людей на эскалациях у шага
- *     со сменами — не больше n в каждой смене;
- *   • Б-744: ставок людей нет — денежного вердикта нет (по учебной цене прибора), вердикт — по времени.
- * Без новых флагов — вариант прежний бит-в-бит (замки `agent-step.test.ts`).
+ * Edge cases of "an agent on step X" (`agent-step.ts`, `ops agent-step`):
+ *   • a handoff at a step with a quantile shape is a SHIFT by a constant (human time = t + h exactly), not a stretch;
+ *   • jobs handed over by the agent are harder than average (`--harder k`): human time = k·t + h — bit for bit as a hand-built network;
+ *   • an agent during working hours (`--agent-hours 9..18 | step`) — shifts at the agent's station; people on escalations at a step
+ *     with shifts — at most n in each shift;
+ *   • no people rates — no money verdict (at the training server price), the verdict is by time.
+ * Without the new flags the variant is bit for bit as before (the locks in `agent-step.test.ts`).
  */
 import { describe, it, expect } from 'vitest';
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -39,10 +39,10 @@ describe('Б-745: передача у шага с формой по кванти
         expect(after).toBeCloseTo(k * before + h, 12);
       });
       expect(e.serviceMean).toBeCloseTo(st.serviceMean * k + h, 12);
-      // cv шага — по новым точкам (сдвиг уменьшает cv: разброс тот же, среднее больше)
+      // the step's cv comes from the new points (a shift reduces cv: the same spread, a larger mean)
       expect(e.serviceCv!).toBeCloseTo(quantilePointsMoments(e.serviceQuantiles!).cv, 5);
     }
-    // хвост: p99 при сдвиге вырос ровно на h, а растяжение дало бы × (m + h) / m
+    // the tail: with a shift p99 grew by exactly h, whereas a stretch would give × (m + h) / m
     const e = escalatedTime(st, 1, 0.2);
     const p99 = (pts: Array<[number, number]>, mean: number) => pts[5]![1] * mean / quantilePointsMoments(pts).mean;
     expect(p99(e.serviceQuantiles!, e.serviceMean) - p99(PTS, st.serviceMean)).toBeCloseTo(0.2, 12);

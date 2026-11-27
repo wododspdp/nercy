@@ -1,11 +1,12 @@
 /**
- * U3-П5 (этап 9, критерий финала 1): `ops draft` — путь «сырой файл клиента → черновик» одной командой, без ручных
- * правок, с временем стадий; пробелы по узлам (`gaps.json`). Попутно: Б-781 (восстановленные времена у discover),
- * Б-783 (журнал бота как адаптер ops import), Б-721 (apply-fit --to-pool — смены по следам журнала).
+ * `ops draft` — the path "raw client file → draft" in one command, without manual edits, with stage timings; gaps per
+ * node (`gaps.json`). Also covered: restored times in discover, the bot journal as an ops import adapter, apply-fit
+ * --to-pool with shifts from journal traces.
  *
- * Вход — от настоящих производителей: синтетические выгрузки той же формы, что фикстуры ops import
- * (__fixtures__/draft/gen-draft-synth.py, маппинги __fixtures__/import), общий журнал docs/cases/synthetic-log,
- * журнал бота __fixtures__/bot-journal-synth.jsonl (настоящим писателем), визиты движка (`modelLogCsv`).
+ * The input comes from real producers: synthetic exports of the same form as the ops import fixtures
+ * (__fixtures__/draft/gen-draft-synth.py, mappings in __fixtures__/import), the generic journal
+ * docs/cases/synthetic-log, the bot journal __fixtures__/bot-journal-synth.jsonl (by the real writer), engine visits
+ * (`modelLogCsv`).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
@@ -67,9 +68,9 @@ describe('ops draft: сырой файл клиники (МИС, 4 недели)
     expect(doc.status).toBe('ok');
     expect(rep.stages.map((s) => [s.id, s.status])).toEqual([['import', 'ok'], ['discover', 'ok'], ['apply-fit', 'ok'], ['validate', 'ok'], ['backtest', 'ok'], ['readiness', 'ok']]);
     expect(rep.stages.map((s) => s.cmd.split(' ').slice(0, 2).join(' '))).toEqual(['ops import', 'ops discover', 'ops apply-fit', 'ops validate', 'ops backtest', 'ops readiness']);
-    // discover — с отложенной частью и поясом клиники (Europe/Moscow → +3) без подсказки человека
+    // discover — with a hold-out part and the clinic's time zone (Europe/Moscow → +3) without a human hint
     expect(rep.stages[1]!.cmd).toBe('ops discover journal.csv --out draft-net.json --holdout 0.25 --fit-out fits.json --tz 3');
-    // backtest — без --holdout: срез берётся из сети (Б-50)
+    // backtest — without --holdout: the split comes from the network
     expect(rep.stages[4]!.cmd).toBe('ops backtest model.json --log journal.csv --out 05-backtest.json --R 5');
     for (const f of ['journal.csv', 'draft-net.json', 'fits.json', 'model.json', '01-import.json', '02-discover.json', '03-apply-fit.json', '04-validate.json', '05-backtest.json', '06-readiness.json', 'draft-report.json', 'gaps.json']) expect(existsSync(join(dir, f)), f).toBe(true);
     expect(readJson<Doc>(join(dir, 'draft-report.json')).result.stages.length).toBe(6);
@@ -100,7 +101,7 @@ describe('ops draft: сырой файл клиники (МИС, 4 недели)
   it('gaps.json: машиночитаемо по узлам — вход, классы, шаги, модель; у каждого пункта что/почему/вид/источник', () => {
     const g = readJson<DraftGaps>(join(dir, 'gaps.json'));
     expect(g).toMatchObject({ kind: DRAFT_GAPS_KIND, version: 1, model: 'model.json', journal: 'journal.csv' });
-    // поток задан профилями классов — source.lambda черновика не пробел (ревью), узлы входа — классы
+    // the flow is set by class profiles — the draft's source.lambda is not a gap; entry nodes are classes
     expect(g.nodes.map((n) => n.node)).toEqual(expect.arrayContaining(['class:первичный', 'class:повторный', 'Регистратура', 'Приём', 'Касса']));
     expect(g.nodes.some((n) => n.node === 'source')).toBe(false);
     expect(g.nodes[0]!.kind).toBe('class');
@@ -111,7 +112,7 @@ describe('ops draft: сырой файл клиники (МИС, 4 недели)
     const servers = g.nodes.find((n) => n.node === 'Приём')!.unknowns.find((u) => u.path === 'Приём.servers')!;
     expect(servers).toMatchObject({ kind: 'assumed', source: 'readiness', what: 'сколько человек или мест работают на шаге одновременно', value: 3 });
     expect(servers.voi).toMatchObject({ rank: expect.any(Number), measureFirst: false });
-    // числа по замеру журнала — не пробел
+    // numbers measured from the journal are not a gap
     expect(g.nodes.flatMap((n) => n.unknowns).some((u) => u.path.endsWith('.serviceMean') && u.kind !== 'restored')).toBe(false);
     const sum = Object.values(g.counts).reduce((a, b) => a + b, 0);
     expect(sum).toBe(g.nodes.reduce((a, n) => a + n.unknowns.length, 0));
@@ -187,7 +188,7 @@ describe('пробелы: узел пути и сборка', () => {
     expect(nodeOf('A.b.serviceCv', net)).toEqual({ node: 'A.b', kind: 'step' });
     expect(nodeOf('A.servers', net)).toEqual({ node: 'A', kind: 'step' });
     expect(nodeOf('throughput', net)).toEqual({ node: '*', kind: 'model' });
-    // ревью: метрика сверки по классу «<класс>.leadP95» — узел класса, если такой класс есть
+    // a per-class check metric "<class>.leadP95" maps to the class node if such a class exists
     const withCls = { stations: [{ id: 'A' }], source: { classes: [{ id: 'P' }] } } as unknown as SandboxNet;
     expect(nodeOf('P.leadP95', withCls)).toEqual({ node: 'class:P', kind: 'class' });
     expect(nodeOf('Q.leadP95', withCls)).toEqual({ node: '*', kind: 'model' });
@@ -245,7 +246,7 @@ describe('Б-783: журнал бота «Смена» — адаптер ops im
     expect(r.doc.result!.report.assumptions[1]).toMatch(/^восстановлено \(не замер\): поступление у 10, взятие у 0 визитов/);
   });
   it('битая цепочка — отказ, журнал не пишется; --map и --tz у bot — ошибка аргументов', async () => {
-    const lines = text.split('\n'); lines.splice(5, 1); // удалена запись — номер не по порядку
+    const lines = text.split('\n'); lines.splice(5, 1); // a record is deleted — the number is out of sequence
     const bad = importApply(lines.join('\n'), undefined, { adapter: 'bot', journalName: 'j.csv' });
     expect(bad.doc.status).toBe('refused');
     expect(bad.csv).toBeUndefined();
@@ -257,7 +258,7 @@ describe('Б-783: журнал бота «Смена» — адаптер ops im
 });
 
 describe('Б-721: apply-fit --to-pool — смены людей из журнала, а не круглосуточно', () => {
-  // истинная модель: A работает в 0–12 ч суток, B — в 12–24, C — всегда; скорости различимы
+  // true model: A works hours 0–12 of the day, B — 12–24, C — always; speeds are distinguishable
   const truth = poolNet({ A: 1, B: 2, C: 0.5 }, { lambda: 0.5 });
   truth.resources = truth.resources!.map((r) => (r.id === 'A' ? { ...r, staffing: { period: 24, steps: [{ until: 12, servers: 1 }, { until: 24, servers: 0 }] } }
     : r.id === 'B' ? { ...r, staffing: { period: 24, steps: [{ until: 12, servers: 0 }, { until: 24, servers: 1 }] } } : r));
@@ -267,7 +268,7 @@ describe('Б-721: apply-fit --to-pool — смены людей из журна�
     const r = net.resources!.find((x) => x.label === label)!;
     const st = r.staffing!; const t = h % st.period!;
     const x = st.steps.find((s) => s.until > t)!;
-    return x.servers * (x.presence ?? 1); // доля недель «на месте» в этот час
+    return x.servers * (x.presence ?? 1); // share of weeks "present" in this hour
   };
 
   it('файл подбора несёт присутствие людей журнала', () => {
@@ -278,8 +279,8 @@ describe('Б-721: apply-fit --to-pool — смены людей из журна�
     const r = opsApplyFitApply(d.netText!, fits, 'f.json', { mode: 'none', performers: 'speed', toPool: true });
     expect(r.code, r.errors.join(' | ')).toBe(0);
     const net = importSandbox(r.text!).net;
-    // присутствие по следам — оценка СНИЗУ: час без начала/конца работы у человека не виден (пул делит поток с C),
-    // поэтому сравниваются средние по половинам суток, а не каждый час с порогом
+    // presence from traces is a LOWER bound: an hour without a work start/end of a person is not visible (the pool shares
+    // the flow with C), so averages over half-days are compared, not each hour against a threshold
     const avg = (who: string, h0: number, h1: number): number => { let s = 0; let n = 0; for (let day = 0; day < 7; day++) for (let h = h0; h < h1; h++) { s += onAt(net, who, day * 24 + h); n++; } return s / n; };
     const A1 = avg('A', 1, 12); const A2 = avg('A', 14, 24); const B1 = avg('B', 1, 12); const B2 = avg('B', 14, 24);
     const C1 = avg('C', 0, 12); const C2 = avg('C', 12, 24);

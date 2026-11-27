@@ -1,9 +1,9 @@
 /**
- * Б-395 (волна 2): раздел «Что изменить — рычаги модели» в панели «Отчёт».
- *  • сборка раздела — одна (`reportLeversSection`) — сверена с разделом настоящего `ops report --levers` (слово в слово);
- *  • панель берёт карточку из стора (`buildLeverCard` — тот же перебор, что во вкладке «Решение»), только свежую
- *    (та же модель и тот же прогон), раздел — перед «Откуда числа», «без имён» — как остальные разделы;
- *  • рендер: кнопка, её состояния, раздел на странице и в Markdown.
+ * The "What to change — model levers" section of the "Report" panel.
+ *  • the section is built in one place (`reportLeversSection`) — checked against the section of the real `ops report --levers` (word for word);
+ *  • the panel takes the card from the store (`buildLeverCard` — the same search as in the "Decision" tab), only a fresh one
+ *    (same model and same run); the section goes before "Where the numbers come from"; "no names" works as in the other sections;
+ *  • rendering: the button, its states, the section on the page and in Markdown.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
@@ -20,7 +20,7 @@ import { useSandboxStore } from '../sandbox-store.js';
 import { OnePagerView, reportLeversState, reportPanelInput, type ReportLeversState } from '../components/SandboxPanel.js';
 
 const RUN: Omit<OpsRunArgs, 'metric'> = { net: 'n.json', out: '-', full: false, seed: 1, replications: 2, warmup: 0, horizon: 400 };
-/** склад с человеком «Анна Смирнова» и двумя рычагами (как замок `ops-report-levers.test.ts`) */
+/** a warehouse with a named person and two levers (like the `ops-report-levers.test.ts` lock) */
 const warehouse = (): SandboxNet => {
   const tpl = BUSINESS_TEMPLATES.find((t) => t.id === 'biz-warehouse')!.make();
   const resources = tpl.resources!.map((r, i) => (i === 0 ? { ...r, id: 'anna', label: 'Анна Смирнова' } : r));
@@ -30,7 +30,7 @@ const warehouse = (): SandboxNet => {
     costs: { ...(tpl.costs ?? {}), currency: '₾' },
     levers: [
       { id: 'плюс', label: 'Анна Смирнова на первом шаге', cost: 300, ops: [{ hire: { id: 'anna2', like: 'anna' } }] },
-      // Б-681: был `set ${s0}.servers` — у шага из пула поле физики не меняет (прогон бит-в-бит), такой рычаг теперь отклоняется; второй человек — найм
+      // not `set ${s0}.servers`: on a pool step that field does not change the physics (run bit-for-bit) and such a lever is rejected; the second person is a hire
       { id: 'быстрее', label: 'Анна Смирнова быстрее', cost: 50, ops: [{ scale: `${s0}.serviceMean`, by: 0.8 }] },
     ],
   };
@@ -86,7 +86,7 @@ describe('Б-395: панель «Отчёт» — карточка из стор
     await useSandboxStore.getState().buildLeverCard();
     const lc = useSandboxStore.getState().leverCard!;
     expect(lc.card.verdict).toMatch(/^(Сделать|Не существенно|Менять нечего)/);
-    // карточка панели (стор) == карточка `ops optimize` / `ops report --levers` с теми же сидом, R и окном
+    // panel card (store) == the card of `ops optimize` / `ops report --levers` with the same seed, R and window
     expect(lc.card).toEqual((await opsOptimizeRun(exportSandbox(net), 'n.json', { ...RUN, names: true })).card);
     const st = reportLeversState(net, W, lc, false);
     expect(st.state).toBe('fresh');
@@ -106,7 +106,7 @@ describe('Б-395: панель «Отчёт» — карточка из стор
         expect(secs[i]!.lines).toEqual(st.section!.lines);
       }
       expect(onePagerMarkdown(input)).toContain(`## ${REPORT_LEVERS_TITLE}`);
-      // без раздела — та же страница, что прежде (бит-в-бит)
+      // without the section — the same page as before (bit-for-bit)
       const plain = onePagerSections(reportPanelInput(input0, net, null));
       expect(secs.filter((s) => s.title !== REPORT_LEVERS_TITLE)).toEqual(plain);
     }

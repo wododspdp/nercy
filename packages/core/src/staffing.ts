@@ -1,24 +1,25 @@
 /**
- * Ф50-Б2 — расписание приборов c(t): смены, выходные, обеды.
+ * Server schedule c(t): shifts, days off, lunch breaks.
  *
- * Отдельный модуль, потому что это чистая арифметика по времени, и её надо
- * проверять независимо от симулятора: `serversAt` (кто в смене сейчас),
- * `nextChange` (когда следующая пересменка) и `capacityIntegral` (∫c(t)dt).
- * Последний — эталон для знаменателя загрузки: в DES та же величина копится
- * событие за событием, и совпадение двух РАЗНЫХ маршрутов и есть проверка.
+ * A separate module because this is pure time arithmetic, and it has to be
+ * verified independently of the simulator: `serversAt` (who is on shift now),
+ * `nextChange` (when the next shift change is) and `capacityIntegral` (∫c(t)dt).
+ * The last one is the reference for the utilization denominator: the DES
+ * accumulates the same quantity event by event, and the agreement of two
+ * DIFFERENT routes is the check.
  */
 import type { StaffingSchedule } from './sim.js';
 import { timeDistProblem } from './dist.js';
 
 export class StaffingError extends Error {}
 
-/** У8: окна времени внутри цикла. */
+/** Time windows within a cycle. */
 export interface TimeWindows {
   period: number;
   windows: Array<[number, number]>;
 }
 
-/** У8: открыто ли окно в момент `t` (окно `[a, b]` при a > b — через конец цикла). */
+/** Whether a window is open at time `t` (a window `[a, b]` with a > b wraps across the end of the cycle). */
 export function inTimeWindows(w: TimeWindows, t: number): boolean {
   let x = t % w.period;
   if (x < 0) x += w.period;
@@ -30,9 +31,9 @@ export function inTimeWindows(w: TimeWindows, t: number): boolean {
 
 
 /**
- * Проверка расписания. Отказ громкий: расписание с нулевой суммарной мощностью
- * или с непорядковыми ступенями даёт молча «очередь растёт вечно», и понять, что
- * виноват не спрос, а испорченный ввод, по итогам прогона невозможно.
+ * Schedule validation. It fails loudly: a schedule with zero total capacity or
+ * with out-of-order steps silently yields "the queue grows forever", and after
+ * the run it is impossible to tell that broken input, not demand, is to blame.
  */
 export function validateStaffing(s: StaffingSchedule): void {
   if (!Array.isArray(s.steps) || s.steps.length === 0) {
@@ -48,16 +49,16 @@ export function validateStaffing(s: StaffingSchedule): void {
     if (!Number.isInteger(st.servers) || st.servers < 0) {
       throw new StaffingError(`расписание смен, ступень ${i + 1}: приборов ${st.servers} — нужно целое ≥ 0`);
     }
-    // У6: вероятность «на месте» — доля (0; 1]; ноль — это «не в смене», его пишут servers: 0
+    // presence probability is a share in (0; 1]; zero means "not on shift" and is written as servers: 0
     if (st.presence !== undefined && !(typeof st.presence === 'number' && st.presence > 0 && st.presence <= 1)) {
       throw new StaffingError(`расписание смен, ступень ${i + 1}: вероятность «на месте» ${String(st.presence)} — нужна доля в (0; 1]`);
     }
-    // У6: «по звонку» — только вне смены (в смене человек уже на месте, звать некого)
+    // on-call applies only off shift (on shift the person is already present, there is nobody to call)
     if (st.onCall !== undefined) {
       if (st.servers !== 0) {
         throw new StaffingError(`расписание смен, ступень ${i + 1}: «по звонку» задан при смене (${st.servers}) — дежурство бывает только вне смены, servers: 0`);
       }
-      // Б-51/Б-507: вид/среднее/cv/точки — общей проверкой времени (среднее 0 — «по звонку мгновенно» — допустимо)
+      // kind/mean/cv/points — via the shared time check (mean 0 — "instant on call" — is allowed)
       if (timeDistProblem(st.onCall, { allowZeroMean: true }) !== undefined) {
         throw new StaffingError(`расписание смен, ступень ${i + 1}: время отклика «по звонку» — нужно распределение с конечным средним ≥ 0`);
       }
@@ -86,7 +87,7 @@ export function validateStaffing(s: StaffingSchedule): void {
         throw new StaffingError(`расписание смен, ${at}: нужно 0 ≤ from < to (получено ${b.from}…${b.to})`);
       }
       if (b.from < end) throw new StaffingError(`расписание смен, ${at}: перерывы должны идти по порядку и не пересекаться`);
-      // за последней ступенью людей и так нет — перерыв там ничего не значил бы (а с servers > 0 добавил бы людей ночью)
+      // after the last step there are no people anyway — a break there would mean nothing (and with servers > 0 would add people at night)
       if (b.to > prev) throw new StaffingError(`расписание смен, ${at}: кончается (${b.to}) позже последней ступени (${prev})`);
       if (b.servers !== undefined && !(Number.isInteger(b.servers) && b.servers >= 0)) {
         throw new StaffingError(`расписание смен, ${at}: в смене на перерыве ${b.servers} — нужно целое ≥ 0`);
@@ -106,19 +107,19 @@ export function validateStaffing(s: StaffingSchedule): void {
 }
 
 /**
- * П2.3: перерывы → обычные ступени. Ступень, которую перерыв режет, делится на «до / перерыв / после» (поля
- * ступени, кроме людей, — те же; «по звонку» на перерыве нет); нетронутые ступени — те же объекты. Перерыв,
- * лежащий на стыке ступеней, остаётся ОДНОЙ ступенью. Без перерывов — то же расписание (тот же объект).
+ * Breaks → ordinary steps. A step cut by a break is split into "before / break / after" (the step's fields other
+ * than headcount stay the same; there is no on-call during a break); untouched steps are the same objects. A break
+ * lying across a step boundary remains ONE step. Without breaks — the same schedule (the same object).
  */
 export function expandBreaks(s: StaffingSchedule): StaffingSchedule {
   const breaks = s.breaks;
   if (breaks === undefined || breaks.length === 0) return s;
-  // границы отрезков: концы ступеней и края перерывов (все ≤ последней ступени — это проверено)
+  // segment boundaries: step ends and break edges (all ≤ the last step — validated earlier)
   const pts = [...new Set([...s.steps.map((x) => x.until), ...breaks.flatMap((b) => [b.from, b.to])])]
     .filter((x) => x > 0)
     .sort((a, b) => a - b);
   const steps: StaffingSchedule['steps'] = [];
-  const tag: number[] = []; // номер перерыва у каждой выданной ступени (−1 — обычная)
+  const tag: number[] = []; // break index of each emitted step (−1 — a regular one)
   let q = 0;
   let si = 0;
   for (const p of pts) {
@@ -128,7 +129,7 @@ export function expandBreaks(s: StaffingSchedule): StaffingSchedule {
     const bi = breaks.findIndex((b) => b.from <= q && q < b.to);
     if (bi >= 0) {
       if (tag[tag.length - 1] === bi) {
-        // тот же перерыв через стык ступеней — одна ступень, а не две одинаковые
+        // the same break across a step boundary — one step, not two identical ones
         steps[steps.length - 1] = { ...steps[steps.length - 1]!, until: p };
       } else {
         const servers = breaks[bi]!.servers ?? 0;
@@ -146,7 +147,7 @@ export function expandBreaks(s: StaffingSchedule): StaffingSchedule {
   return { ...rest, steps };
 }
 
-/** У6: ступень, действующая в момент `t` (за последней ступенью — `undefined`: смены нет). */
+/** The step in effect at time `t` (after the last step — `undefined`: no shift). */
 export function stepAt(s: StaffingSchedule, t: number): StaffingSchedule['steps'][number] | undefined {
   if (s.closed !== undefined && isClosed(s.closed, t)) return undefined;
   const x = phase(s, t);
@@ -154,7 +155,7 @@ export function stepAt(s: StaffingSchedule, t: number): StaffingSchedule['steps'
   return undefined;
 }
 
-/** П2.3: развёрнутые ступени (с перерывами); кэш по объекту — пересчёт, только если сменились ступени/перерывы. */
+/** Expanded steps (with breaks); cached per object — recomputed only if steps/breaks were replaced. */
 const expanded = new WeakMap<StaffingSchedule, { steps: unknown; breaks: unknown; out: StaffingSchedule['steps'] }>();
 function stepsOf(s: StaffingSchedule): StaffingSchedule['steps'] {
   if (s.breaks === undefined) return s.steps;
@@ -165,7 +166,7 @@ function stepsOf(s: StaffingSchedule): StaffingSchedule['steps'] {
   return out;
 }
 
-/** П2.3: попадает ли `t` в закрытый интервал (список по порядку). */
+/** Whether `t` falls into a closed interval (the list is ordered). */
 export function isClosed(closed: ReadonlyArray<readonly [number, number]>, t: number): boolean {
   for (const [a, b] of closed) {
     if (t < a) return false;
@@ -174,7 +175,7 @@ export function isClosed(closed: ReadonlyArray<readonly [number, number]>, t: nu
   return false;
 }
 
-/** П2.3: ближайший край закрытого интервала строго после `t` (или `Infinity`). */
+/** The nearest edge of a closed interval strictly after `t` (or `Infinity`). */
 function nextClosedEdge(closed: ReadonlyArray<readonly [number, number]>, t: number): number {
   for (const [a, b] of closed) {
     if (a > t) return a;
@@ -184,8 +185,8 @@ function nextClosedEdge(closed: ReadonlyArray<readonly [number, number]>, t: num
 }
 
 /**
- * П2.3: календарь сети → закрытые интервалы абсолютного времени, по порядку и слитые. Громкий отказ на кривом
- * вводе: «праздник» с отрицательным днём или пустым интервалом молча не закрыл бы ничего.
+ * Network calendar → closed intervals of absolute time, ordered and merged. Fails loudly on broken input: a
+ * "holiday" with a negative day or an empty interval would silently close nothing.
  */
 export function calendarClosed(cal: { closedDays?: number[]; day?: number; closed?: Array<[number, number]> }): Array<[number, number]> {
   const day = cal.day ?? 24;
@@ -213,10 +214,10 @@ export function calendarClosed(cal: { closedDays?: number[]; day?: number; close
 }
 
 /**
- * П2 шаг 2.2: ТЕМП шага по времени суток — множитель длительности работы по моменту её НАЧАЛА («к вечеру приём
- * дольше», «ночная смена медленнее»). Ступени как у смен: множитель `factor` действует ДО момента `until`; при
- * `period` — по циклу. За последней ступенью — 1 (темп обычный; в отличие от смен, где за ступенью людей нет):
- * пропуск ступени не должен молча останавливать работу.
+ * Step PACE by time of day — a multiplier of the work duration taken at the moment it STARTS ("appointments
+ * take longer towards the evening", "the night shift is slower"). Steps as in shifts: the multiplier `factor`
+ * applies UNTIL `until`; with `period` — cyclically. After the last step — 1 (normal pace; unlike shifts, where
+ * there are no people after the last step): a missing step must not silently stop the work.
  */
 export interface ServicePace {
   period?: number;
@@ -235,28 +236,29 @@ export function validateServicePace(p: ServicePace): void {
   if (p.period !== undefined && prev > p.period) throw new StaffingError(`темп шага: последняя ступень (${prev}) позже периода (${p.period})`);
 }
 
-/** Множитель длительности в момент `t` (за последней ступенью — 1). */
+/** Duration multiplier at time `t` (after the last step — 1). */
 export function paceAt(p: ServicePace, t: number): number {
   const x = p.period === undefined ? t : ((t % p.period) + p.period) % p.period;
   for (const st of p.steps) if (x < st.until) return st.factor;
   return 1;
 }
 
-/** Время внутри цикла расписания. */
+/** Time within the schedule cycle. */
 function phase(s: StaffingSchedule, t: number): number {
   if (s.period === undefined) return t;
   const p0 = t % s.period;
   const p = p0 < 0 ? p0 + s.period : p0;
   /*
-   * Б-868: остаток с плавающей точкой на втором и дальнейших циклах ложится ЧУТЬ НИЖЕ границы ступени
-   * (7,4167 mod 7 = 0,41669999…96 < 0,4167): в момент пересменки ступень бралась прежняя, а «следующая пересменка»
-   * выходила тем же моментом — событие смены планировало само себя вечно (движок вис). Остаток в пределах
-   * 1e-9 периода под границей — это и есть граница. Точные остатки (часы при периоде 24/168) не трогаются.
+   * On the second and later cycles the floating-point remainder lands JUST BELOW a step boundary
+   * (7.4167 mod 7 = 0.41669999…96 < 0.4167): at the moment of a shift change the previous step was picked, and
+   * "the next shift change" came out as the same moment — the shift event rescheduled itself forever (the engine
+   * hung). A remainder within 1e-9 of the period below a boundary IS the boundary. Exact remainders (hours with a
+   * period of 24/168) are unaffected.
    */
   const eps = 1e-9 * s.period;
   for (const st of stepsOf(s)) {
     if (st.until > p) {
-      if (st.until - p <= eps) return st.until >= s.period ? 0 : st.until; // граница = конец периода → начало цикла
+      if (st.until - p <= eps) return st.until >= s.period ? 0 : st.until; // boundary = end of period → start of the cycle
       break;
     }
   }
@@ -264,11 +266,12 @@ function phase(s: StaffingSchedule, t: number): number {
 }
 
 /**
- * Сколько приборов работает в момент `t`.
+ * How many servers are working at time `t`.
  *
- * Ступень действует ДО своего `until`. За последней ступенью (и до конца периода)
- * приборов НЕТ: «после 18:00 смены нет» — это ноль, а не «сколько было». Молчаливое
- * продление последней смены до бесконечности превратило бы ночь в рабочее время.
+ * A step applies UNTIL its `until`. After the last step (and to the end of the
+ * period) there are NO servers: "no shift after 18:00" is zero, not "as many as
+ * before". Silently extending the last shift to infinity would turn the night
+ * into working time.
  */
 export function serversAt(s: StaffingSchedule, t: number): number {
   if (s.closed !== undefined && isClosed(s.closed, t)) return 0;
@@ -278,39 +281,39 @@ export function serversAt(s: StaffingSchedule, t: number): number {
 }
 
 /**
- * Момент следующей смены строго после `t` (или `Infinity`, если её не будет).
- * По нему симулятор заводит события пересменки — без RNG, поэтому детерминизм
- * существующих прогонов не сдвигается.
+ * Time of the next shift change strictly after `t` (or `Infinity` if there is
+ * none). The simulator schedules shift-change events from it — without RNG, so
+ * the determinism of existing runs does not shift.
  */
 export function nextChange(s: StaffingSchedule, t: number): number {
   const own = nextStep(s, t);
-  // П2.3: края закрытых интервалов — тоже пересменки (без поля — прежнее значение до бита)
+  // edges of closed intervals are shift changes too (without the field — the previous value, to the bit)
   return s.closed === undefined ? own : Math.min(own, nextClosedEdge(s.closed, t));
 }
 
 function nextStep(s: StaffingSchedule, t: number): number {
   const x = phase(s, t);
   const base = t - x;
-  // Б-868: следующая пересменка — строго ПОЗЖЕ t (иначе событие смены планирует само себя в тот же миг)
+  // the next shift change is strictly LATER than t (otherwise the shift event reschedules itself at the same instant)
   for (const st of stepsOf(s)) if (st.until > x && base + st.until > t) return base + st.until;
   if (s.period === undefined) return Infinity;
-  const end = base + s.period; // конец периода = начало следующего цикла
+  const end = base + s.period; // end of the period = start of the next cycle
   return end > t ? end : nextStep(s, end + 1e-9 * s.period);
 }
 
 /**
- * ∫c(t)dt на отрезке [a, b] — АНАЛИТИЧЕСКИ, суммой прямоугольников по ступеням.
+ * ∫c(t)dt on [a, b] — ANALYTICALLY, as a sum of rectangles over the steps.
  *
- * Это независимый маршрут к той же величине, что DES копит по событиям. Их
- * совпадение проверяется замком: если разойдутся, неверен ровно один, и знать
- * это надо до того, как ρ поедет на экран.
+ * This is an independent route to the same quantity the DES accumulates event
+ * by event. Their agreement is checked by a test: if they diverge, exactly one
+ * is wrong, and that has to be known before ρ reaches the screen.
  */
 export function capacityIntegral(s: StaffingSchedule, a: number, b: number): number {
   if (!(b > a)) return 0;
   let acc = 0;
   let t = a;
-  // предохранитель от бесконечного цикла на вырожденном расписании: шагов не
-  // больше, чем пересменок на отрезке, плюс запас
+  // guard against an infinite loop on a degenerate schedule: no more iterations
+  // than shift changes on the interval, plus a margin
   const guard = 10_000_000;
   let iter = 0;
   while (t < b) {
@@ -318,13 +321,13 @@ export function capacityIntegral(s: StaffingSchedule, a: number, b: number): num
     const c = serversAt(s, t);
     const next = Math.min(nextChange(s, t), b);
     acc += c * (next - t);
-    if (!(next > t)) break; // защита от зацикливания на нулевой длине
+    if (!(next > t)) break; // protection against looping on zero length
     t = next;
   }
   return acc;
 }
 
-/** Средняя мощность за отрезок — то самое «в среднем 2.6 человека в смене». */
+/** Mean capacity over an interval — the "2.6 people on shift on average" figure. */
 export function meanServers(s: StaffingSchedule, a: number, b: number): number {
   return b > a ? capacityIntegral(s, a, b) / (b - a) : 0;
 }

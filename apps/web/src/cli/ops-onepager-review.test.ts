@@ -1,11 +1,11 @@
 /**
- * U2-П6 — ревью u2p6 (п.1–4) и бэклог 5–6: каждый пункт сначала воспроизведён этим файлом (красный до правки).
- *   1. `--metric profit` при учебных ценах — денег на странице нет («нет цен бизнеса»).
- *   2. имена — по словам подписи: падежи, фамилия отдельно, инициалы, латиница, имя внутри названия отдела.
- *   3. подписи бизнеса (шаги, отделы, процесс) — белый список стоп-листа; снятая строка — с честной пометкой.
- *   4. контрагент подрядчика → роль «Подрядчик» заменой, а не снятием строки.
- *   6. стоп-лист: CV любым регистром, «коэффициент вариации», «повтор», «за единицу времени», файл .json кириллицей.
- * Вход — настоящий кейс автосервиса (подписи переименованы словами бизнеса) и настоящий прогон.
+ * Owner-page regressions, each first reproduced by this file:
+ *   1. `--metric profit` with training prices — no money on the page ("no business prices").
+ *   2. names — by words of the label: grammatical cases, surname alone, initials, Latin script, a name inside a department name.
+ *   3. business labels (steps, departments, process) — the stop-list whitelist; a dropped line gets an honest note.
+ *   4. a contractor counterparty → the generic contractor role by substitution, not by dropping the line.
+ *   6. stop-list: CV in any case, "coefficient of variation", "replication", "per time unit" (in Russian), a .json file named in Cyrillic.
+ * The input is the real car-service case (labels renamed with business words) and a real run.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -22,7 +22,7 @@ const AUTO = join(CASES, 'autoservice/model.json');
 const autoText = readFileSync(AUTO, 'utf8');
 const args = (extra: Partial<OnePagerArgs> = {}): OnePagerArgs => ({ net: AUTO, vs: [], out: '-', ...W, voiBudget: 0, ...extra });
 
-/** Модель с людьми: имя с фамилией, отдел с именем, подрядчик-компания. */
+/** Model with people: first name with surname, a department with a name, a contractor company. */
 const PEOPLE: SandboxNet = {
   source: { lambda: 0.5, cv: 1, route: 'S1' },
   stations: [
@@ -88,7 +88,7 @@ describe('ревью п.4: подрядчик — заменой на роль',
   });
 });
 
-/** Автосервис с подписями-словами бизнеса, похожими на термины инструмента. */
+/** Car service with business-word labels that look like tool terms. */
 function bizzWords(): string {
   const d = JSON.parse(autoText) as { manifest: { title: string }; model: { stations: Array<{ id: string; label: string }>; departments: Array<{ id: string; title: string }> } };
   d.manifest.title = 'Горизонт';
@@ -108,7 +108,7 @@ describe('ревью п.3: подписи бизнеса — белый спис
     expect(r.title).toBe('Горизонт');
     expect(r.markdown).toMatch(/Ремонт движка/u);
     expect(r.markdown).toMatch(/Прогрев двигателя|Подбор модели авто/u);
-    // свои слова инструмента по-прежнему ловятся
+    // the tool's own words are still caught
     const ctx = leakContext([(loadNet(text) as { net: SandboxNet }).net]);
     expect(ownerLeaks('Расчёт по модели на горизонте прогона', ctx).length).toBeGreaterThan(0);
     expect(ownerLeaks('Дольше всего ждут на «Ремонт движка»', ctx)).toEqual([]);
@@ -120,7 +120,7 @@ describe('ревью п.1: --metric profit при учебных ценах — 
     const v = join(CASES, 'autoservice/out/variant-hire_mech.json');
     const doc = await opsOnePager({ text: autoText, file: AUTO }, [{ text: readFileSync(v, 'utf8'), file: v }], args({ vs: [{ file: v }], metric: 'profit' }));
     expect(doc.status, JSON.stringify(doc.errors)).toBe('ok');
-    const offer = doc.result!.sections.find((s) => s.title === 'Что предлагаем')!.lines.join('\n').replace(/ Цена изменения — [^.]*\(ваша оценка\)\./gu, ''); // цена изменения — оценка заказчика, не учебные цены
+    const offer = doc.result!.sections.find((s) => s.title === 'Что предлагаем')!.lines.join('\n').replace(/ Цена изменения — [^.]*\(ваша оценка\)\./gu, ''); // the price of the change is the customer's estimate, not training prices
     expect(offer).not.toMatch(/RUB|₽|\$|прибыл/u);
     expect(offer).toMatch(/нет цен бизнеса/u);
     expect(doc.warnings.some((w) => w.code === 'W_ONEPAGER_MONEY')).toBe(true);

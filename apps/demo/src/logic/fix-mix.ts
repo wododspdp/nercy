@@ -1,17 +1,16 @@
 /**
- * РАСКЛАД «КТО ЧИНИТ» ПО ЗАДЕТЫМ УЧАСТКАМ.
+ * "WHO FIXES IT" BREAKDOWN OVER THE AFFECTED AREAS.
  *
- * Карта отвечает на «что болит и насколько сильно». Этот расклад отвечает на
- * второй вопрос, который человек задаёт сразу за первым: «я это сам или не
- * сам?» — и делает разговор честным. Часть участков всегда уходит в `self`:
- * их чинят договорённостью, без инструментов и без нас. Названная вслух, эта
- * часть стоит дороже любого обещания — она показывает, что считающий не тянет
- * всё подряд себе в работу.
+ * The map answers "what hurts and how badly". This breakdown answers the
+ * second question a user asks right after the first: "do I do it myself or
+ * not?" — and keeps the conversation honest. Some areas always go to `self`:
+ * they are fixed by agreement, without tools and without us. Said out loud,
+ * that part is worth more than any promise — it shows that whoever does the
+ * counting does not pull everything into their own scope of work.
  *
- * 🔴 СУММА СТУПЕНЕЙ РАВНА ЧИСЛУ ЗАДЕТЫХ УЗЛОВ. Никаких «прочих» и молчаливых
- * пропусков: узел без известной ступени — это дыра в данных, и она обязана
- * ронять тест, а не растворяться в раскладе (тот же урок, что с сегментами,
- * которые не покрывали целое, — сироты не сходились неделями).
+ * 🔴 THE SUM OF TIERS EQUALS THE NUMBER OF AFFECTED NODES. No "other" and no
+ * silent omissions: a node without a known tier is a hole in the data, and it
+ * must fail a test rather than dissolve in the breakdown.
  */
 import { nodeById, type FixKind } from '../config/template-tree.js';
 import type { Diagnosis } from './diagnose.js';
@@ -20,19 +19,19 @@ export interface FixMix {
   self: number;
   setup: number;
   build: number;
-  /** сколько узлов задето всего — обязано равняться сумме ступеней */
+  /** how many nodes are affected in total — must equal the sum of tiers */
   total: number;
 }
 
-/** Порядок показа: от «сделаете сами» к «нужна разработка», а не наоборот. */
+/** Display order: from "you can do it yourself" to "needs development", not the reverse. */
 export const FIX_ORDER: readonly FixKind[] = ['self', 'setup', 'build'];
 
 export function fixMix(diagnosis: Diagnosis): FixMix {
   const mix: FixMix = { self: 0, setup: 0, build: 0, total: 0 };
   for (const n of diagnosis.nodes) {
     const node = nodeById(n.nodeId);
-    // узел из диагноза обязан существовать в дереве: молча пропустить его
-    // значит показать расклад, который не сходится с картой рядом
+    // a node from the diagnosis must exist in the tree: silently skipping it
+    // would show a breakdown that does not add up to the map next to it
     if (!node) continue;
     mix[node.fix]++;
     mix.total++;
@@ -41,9 +40,9 @@ export function fixMix(diagnosis: Diagnosis): FixMix {
 }
 
 /**
- * Доля ступени среди задетых, целыми процентами. Ноль задетых — ноль процентов,
- * а не деление на ноль: экран с пустым выбором обязан молчать, а не печатать
- * `NaN%`.
+ * Share of a tier among the affected nodes, in whole percent. Zero affected is
+ * zero percent, not a division by zero: a screen with an empty selection must
+ * stay silent, not print `NaN%`.
  */
 export function fixShare(mix: FixMix, kind: FixKind): number {
   if (mix.total === 0) return 0;

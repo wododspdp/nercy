@@ -1,7 +1,7 @@
 /**
- * ДУБЛИ ПЕРЕМЕННЫХ И СТРОГИЙ СПИСОК. Ничего не трактует по смыслу: сравниваются
- * только ключи, которые приносит вызывающий (formulaKey — нормализованная формула
- * от разборщика, dimsKey — ключ измерения от units.ts).
+ * VARIABLE DUPLICATES AND THE STRICT LIST. Nothing is interpreted by meaning: only the keys
+ * supplied by the caller are compared (formulaKey is the normalized formula from the parser,
+ * dimsKey is the dimension key from units.ts).
  */
 import type { VarDef, VarScope } from './types';
 
@@ -14,16 +14,16 @@ export interface DuplicateGroup {
   formulaKey: string;
   dimsKey: string;
   scope: VarScope;
-  /** id переменных группы, отсортированы */
+  /** ids of the variables in the group, sorted */
   ids: string[];
-  /** единицы участников в том же порядке (одна формула в разных единицах — повод посмотреть) */
+  /** units of the members in the same order (one formula in different units is worth a look) */
   units: string[];
 }
 
 /**
- * Группы переменных-ФОРМУЛ с одинаковыми formulaKey, dimsKey и scope — это
- * предупреждения о дублях. Входы (kind 'input') и формулы без formulaKey не
- * участвуют. Группа — от двух участников. Порядок групп — по formulaKey,
+ * Groups of FORMULA variables with the same formulaKey, dimsKey and scope are
+ * duplicate warnings. Inputs (kind 'input') and formulas without a formulaKey are
+ * skipped. A group has at least two members. Groups are ordered by formulaKey,
  * dimsKey, scope.
  */
 export function duplicateGroups(vars: DupeInput[]): DuplicateGroup[] {
@@ -60,9 +60,9 @@ export interface StrictGroup<T extends StrictInput = StrictInput> {
 }
 
 /**
- * Строгий список: группы по (dimsKey, scope), внутри — по имени (русская
- * сортировка localeCompare 'ru'), при равных именах — по id. Группы — по dimsKey,
- * затем scope. Смысл не трактуется.
+ * Strict list: groups by (dimsKey, scope); inside a group by name (Russian collation,
+ * localeCompare 'ru'), ties broken by id. Groups are ordered by dimsKey,
+ * then scope. Meaning is not interpreted.
  */
 export function strictList<T extends StrictInput>(vars: T[]): StrictGroup<T>[] {
   const by = new Map<string, StrictGroup<T>>();

@@ -1,7 +1,7 @@
 /**
- * Б-381 (решение «а»): переворот вердикта считает края вилок (и «как есть» для них) на меньшем числе повторов
- * (`FLIP_EDGE_R`, или `edgeR`), а не на R основного сравнения. Числа на краях — ровно `scenarioReport` на этих повторах
- * (первые повторы основного: сиды по номеру); в выводе сказано, сколько повторов на краях.
+ * The verdict flip computes range edges (and "as is" for them) on a smaller number of replications
+ * (`FLIP_EDGE_R`, or `edgeR`), not on the R of the main comparison. Numbers at the edges are exactly `scenarioReport` on those replications
+ * (the first replications of the main run: seeds by index); the output states how many replications the edges used.
  */
 import { describe, it, expect } from 'vitest';
 import { SANDBOX_SINK, type SandboxNet } from './sandbox.js';
@@ -30,7 +30,7 @@ describe('Б-381: края вилок — на меньшем числе пов�
     const nom = scenarioReport(specs, { ...CFG, R: 4 }).rows[1]!;
     expect(c.nominal).toEqual({ verdict: nom.verdict, diff: nom.diff });
     expect(c.edges.map((e) => e.diff)).toEqual([at(0.2, 4).rows[1]!.diff, at(0.9, 4).rows[1]!.diff]);
-    // на полном R разность другая — края не на 12 повторах
+    // on the full R the difference is another — the edges are not on 12 replications
     expect(at(0.9, 12).rows[1]!.diff).not.toBe(c.edges[1]!.diff);
     const r = compareRobustness(specs[0]!.net, rep);
     expect(r.headline).toMatch(/ \(края вилок — по 4 повторов из 12 основного сравнения: проверка грубее, «как есть» для краёв — на тех же 4\)$/);
@@ -51,7 +51,7 @@ describe('Б-381: края вилок — на меньшем числе пов�
     expect(compareRobustness(plain[0]!.net, rep).headline).not.toContain('края вилок — по');
   }, 120_000);
   it('ревью волны 2: «как есть» на edgeR дал другой вердикт, чем на R, — края на полном R, одна строка об этом', () => {
-    // настоящий производитель: scenarioReport на 3 и на 12 повторах (два τ = 1,2 против одного τ = 1)
+    // the real producer: scenarioReport on 3 and on 12 replications (two with τ = 1.2 against one with τ = 1)
     const close = [specs[0]!, { id: 'v1', label: 'два чуть медленнее', net: mm(2, 1.2) }];
     expect(scenarioReport(close, { ...CFG, R: 3 }).rows[1]!.verdict).toBe('indistinguishable');
     const main = scenarioReport(close, { ...CFG, R: 12 });

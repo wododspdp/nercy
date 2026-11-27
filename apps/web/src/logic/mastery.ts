@@ -8,15 +8,15 @@ export interface MasteryState {
   t2Unlocked: boolean;
   passedT1: number;
   coveredTags: Set<string>;
-  /** сданные theory gate-блоки */
+  /** passed theory gate blocks */
   gateBlocks: Set<string>;
-  /** сдан ли theory gate T1 (little + kingman + pool∨buf) */
+  /** whether theory gate T1 is passed (little + kingman + pool∨buf) */
   gateT1Passed: boolean;
-  /** чего не хватает до разблокировки T2 */
+  /** what is missing to unlock T2 */
   missing: string[];
 }
 
-/** Сданные theory gate-блоки (mode='gate', passed). Блок — в principleTags[0]. */
+/** Passed theory gate blocks (mode='gate', passed). The block is in principleTags[0]. */
 export function gatePassedBlocks(entries: JournalEntry[]): Set<string> {
   const blocks = new Set<string>();
   for (const e of entries) {
@@ -25,12 +25,12 @@ export function gatePassedBlocks(entries: JournalEntry[]): Set<string> {
   return blocks;
 }
 
-/** Связка «блок → режим» (Ф9): сдан gate-блок «statistics» → открыт Estimate-режим. */
+/** The "block → mode" link: the gate block "statistics" passed → the Estimate mode is open. */
 export function estimateUnlocked(entries: JournalEntry[]): boolean {
   return gatePassedBlocks(entries).has('statistics');
 }
 
-/** Ф14 §7: M3 требует sim-грамотность-мини; M4 требует forecasting-тему (мягкий замок). */
+/** M3 requires the simulation-literacy mini block; M4 requires the forecasting topic (a soft lock). */
 export function m3Unlocked(entries: JournalEntry[]): boolean {
   return gatePassedBlocks(entries).has('sim-literacy');
 }
@@ -39,15 +39,15 @@ export function m4Unlocked(entries: JournalEntry[]): boolean {
 }
 
 /**
- * Mastery-gate T1→T2: T2 открывается после PASS ≥3 РАЗНЫХ задач T1 (design),
- * покрывающих {little, kingman, pooling ∨ buffer}, И сдан theory gate T1 (§8) —
- * те же темы в теорминимуме. Считаем по записям журнала (переживает перезагрузку).
+ * Mastery gate T1→T2: T2 opens after a PASS on ≥3 DIFFERENT T1 tasks (design)
+ * covering {little, kingman, pooling ∨ buffer}, AND theory gate T1 passed —
+ * the same topics in the theory minimum. Counted from journal entries (survives a reload).
  */
 export function masteryGate(entries: JournalEntry[]): MasteryState {
   const passedT1Ids = new Set<string>();
   const tags = new Set<string>();
   for (const e of entries) {
-    // design-часть gate: predict/estimate/gate не идут в счётчик задач T1.
+    // the design part of the gate: predict/estimate/gate do not count towards the T1 task counter.
     if ((e.mode ?? 'design') !== 'design') continue;
     if (e.passed && e.tier === 1) {
       passedT1Ids.add(e.taskId);

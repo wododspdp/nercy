@@ -1,7 +1,7 @@
 /**
- * П2 — черновик схемы из журнала. Судья — журнал, порождённый ИЗВЕСТНОЙ моделью (`telemetry.eventLog`):
- * вход A; A → B 70% / C 30%; B → A 10% (доработка) / выход 90%; C → выход; типы P/R.
- * Черновик обязан восстановить шаги, связи с долями, время работы — и пройти проверку на прошлом (П1).
+ * A draft model from a log. The judge is a log produced by a KNOWN model (`telemetry.eventLog`):
+ * entry A; A → B 70% / C 30%; B → A 10% (rework) / exit 90%; C → exit; types P/R.
+ * The draft must recover the steps, the edges with shares, the service time — and pass the backtest.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type RunResult } from '@ops/core';
@@ -35,7 +35,7 @@ describe('П2: черновик схемы из журнала', () => {
     expect(Math.abs(share('B', 'A') - 0.1)).toBeLessThan(0.02);
     expect(share('C', SANDBOX_SINK)).toBe(1);
     const ab = report.edges.find((e) => e.from === 'A' && e.to === 'B')!;
-    expect(ab.n).toBeGreaterThan(800); // ≈ 1344 заявок за 8 нед. × 0.7 (+ доработки)
+    expect(ab.n).toBeGreaterThan(800); // ≈ 1344 jobs in 8 weeks × 0.7 (+ rework)
     for (const [id, tau] of [['A', 0.4], ['B', 0.9], ['C', 1.5]] as const) {
       expect(Math.abs(net.stations.find((s) => s.id === id)!.serviceMean / tau - 1)).toBeLessThan(0.04);
     }
@@ -64,13 +64,13 @@ describe('П2: черновик схемы из журнала', () => {
     expect(r2.net.stations.find((s) => s.id === 'C')!.out.some((e) => e.to === 'B')).toBe(false);
     expect(r2.report.rare.some((e) => e.from === 'C' && e.to === 'B' && e.n === 1)).toBe(true);
     expect(r2.report.warnings.join(' ')).toMatch(/входов несколько/);
-    // два входа → технический «ВХОД» раздаёт по замеренным долям (ревью П2: раньше все шли через главный)
+    // two entries → a technical entry node distributes by the measured shares (instead of sending everyone through the main entry)
     expect(r2.net.source.route).toBe('ВХОД');
     const entry = r2.net.stations.find((x) => x.id === 'ВХОД')!;
     expect(entry.out.find((e) => e.to === 'A')!.prob).toBeGreaterThan(0.99);
     expect(entry.out.find((e) => e.to === 'C')!.prob).toBeGreaterThan(0);
     expect(r2.report.errors).toEqual([]);
-    // порядок строк в файле не важен: переходы — по времени начала внутри заявки
+    // the order of rows in the file does not matter: transitions go by start time within a job
     const shuffled = [...LOG].reverse();
     const r3 = discoverNet(shuffled, CLOCK);
     expect(r3.report.edges.map((e) => `${e.from}>${e.to}:${e.n}`)).toEqual(report.edges.map((e) => `${e.from}>${e.to}:${e.n}`));
@@ -100,7 +100,7 @@ describe('П2: находки ревью', () => {
     const noEnd = discoverNet(LOG.slice(0, 600).map(({ end: _e, service: _s, lead: _l, ...r }) => ({ ...r, censored: false })), CLOCK);
     expect(noEnd.report.warnings.join(' ')).toMatch(/нет колонки «завершено»/);
     expect(noEnd.net.stations.find((s) => s.id === 'C')!.out.some((e) => e.to === 'SINK')).toBe(true);
-    // выход наблюдается и у шагов с продолжением: B → выход ≈ 0.9 (без исправления терялся — B вёл бы только в A)
+    // an exit is observed for steps with a continuation too: B → exit ≈ 0.9 (otherwise it would be lost — B would lead only to A)
     expect(Math.abs((noEnd.net.stations.find((s) => s.id === 'B')!.out.find((e) => e.to === 'SINK')?.prob ?? 0) - 0.9)).toBeLessThan(0.05);
   });
 
@@ -116,7 +116,7 @@ describe('П2: находки ревью', () => {
 
 describe('честность 07.11: заглушки черновика помечены «не задано»', () => {
   it('шаг без начала/конца работы: τ = 1 и cv = 1 — «не задано», не молча', () => {
-    // у всех записей шага C убраны начало и конец работы
+    // service start and end are removed from all records of step C
     const cut = LOG.map((r) => (r.node === 'C' ? { ...r, start: undefined, end: undefined } : r));
     const d = discoverNet(cut, CLOCK);
     const c = d.net.stations.find((s) => s.id === 'C')!;
@@ -124,7 +124,7 @@ describe('честность 07.11: заглушки черновика поме
     expect(d.net.params!['C.serviceMean']!.tag).toBe('gap');
     expect(d.net.params!['C.serviceCv']!.tag).toBe('gap');
     expect(d.report.warnings.some((w) => /«C».*не задано/.test(w))).toBe(true);
-    // измеренный шаг — по-прежнему «замер»
+    // a measured step is still marked "measured"
     expect(d.net.params!['A.serviceMean']!.tag).toBe('measured');
   });
 
@@ -164,7 +164,7 @@ describe('Б1 — замер помнит своё число (ревью b87316
     const logged = Object.entries(net.params ?? {}).filter(([, m]) => (m.sources ?? []).some((s) => s.kind === 'log'));
     expect(logged.length).toBeGreaterThan(0);
     for (const [p, m] of logged) expect(m.at).toBe(paramValue(net, p));
-    // ревью a5061b5 (M17): КАЖДЫЙ «замер» черновика — с источником «журнал» и своим числом, не только первый
+    // EVERY "measured" mark of the draft carries the "log" source and its own number, not only the first
     const measured = Object.entries(net.params ?? {}).filter(([, m]) => m.tag === 'measured');
     expect(measured.some(([p]) => p.endsWith('.serviceCv'))).toBe(true);
     for (const [p, m] of measured) {

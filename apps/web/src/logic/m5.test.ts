@@ -15,12 +15,12 @@ describe('M5 стадия p95 (прокси M/M/c)', () => {
 
 describe('M5 траектория: перенос состояния + лаг найма', () => {
   it('найм приходит через lag k (мощность растёт на t+k)', () => {
-    // hire на этапе 0, lag=1 → мощность +hire на этапе 1
+    // hire at stage 0, lag=1 → capacity +hire at stage 1
     const decisions: M5Decision[] = growth.stages.map(() => ({ hire: 0, fire: 0 }));
     decisions[0] = { hire: 2, fire: 0 };
     const traj = runTrajectory(growth, decisions);
-    expect(traj.stages[0]!.capacity).toBe(growth.initialCapacity); // ещё не пришли
-    expect(traj.stages[1]!.capacity).toBe(growth.initialCapacity + 2); // пришли на t+1
+    expect(traj.stages[0]!.capacity).toBe(growth.initialCapacity); // have not arrived yet
+    expect(traj.stages[1]!.capacity).toBe(growth.initialCapacity + 2); // arrived at t+1
   });
 
   it('детерминизм: одни решения → одна траектория', () => {
@@ -33,18 +33,18 @@ describe('M5 траектория: перенос состояния + лаг н
     const d: M5Decision[] = growth.stages.map(() => ({ hire: 0, fire: 0 }));
     d[0] = { hire: 2, fire: 0 };
     const traj = runTrajectory(instant, d);
-    expect(traj.stages[0]!.capacity).toBe(growth.initialCapacity + 2); // пришли сразу
+    expect(traj.stages[0]!.capacity).toBe(growth.initialCapacity + 2); // arrived at once
   });
 });
 
 describe('M5 необратимая ловушка (cheap запирает потолок)', () => {
   it('cheap-технология → поздний спрос (λ=4>потолок3) ПРОВАЛИВАЕТ SLO (нестабильно)', () => {
-    // выбрать cheap на этапе 0, нанимать по максимуму — всё равно потолок 3
+    // choose cheap at stage 0, hire at the maximum — the ceiling is 3 anyway
     const d: M5Decision[] = trap.stages.map(() => ({ hire: 3, fire: 0 }));
     d[0] = { hire: 3, fire: 0, tech: 'cheap' };
     const traj = runTrajectory(trap, d);
     expect(traj.tech).toBe('cheap');
-    // этапы с λ=4 (индексы 4,5): потолок 3 → ρ=4/3≥1 → p95=Infinity → провал
+    // stages with λ=4 (indices 4,5): ceiling 3 → ρ=4/3≥1 → p95=Infinity → failure
     expect(traj.stages[4]!.pass).toBe(false);
     expect(traj.stages[5]!.pass).toBe(false);
     expect(traj.feasible).toBe(false);
@@ -52,7 +52,7 @@ describe('M5 необратимая ловушка (cheap запирает по�
 
   it('flex-технология → та же ловушка ПРОХОДИМА (потолок 10)', () => {
     const { trajectory } = solveM5(trap);
-    expect(trajectory.tech).toBe('flex'); // солвер выбирает flex (cheap нефизична поздно)
+    expect(trajectory.tech).toBe('flex'); // the solver chooses flex (cheap is infeasible late)
     expect(trajectory.feasible).toBe(true);
   });
 });
@@ -61,12 +61,12 @@ describe('M5 солвер: эталонная траектория бьёт на
   it('growth: солвер feasible и дешевле, чем держать max всё время', () => {
     const sol = solveM5(growth);
     expect(sol.trajectory.feasible).toBe(true);
-    // наивно: сразу нанять до потолка и держать
+    // naive: hire up to the ceiling at once and hold
     const naive: M5Decision[] = growth.stages.map((_, i) => ({ hire: i === 0 ? 3 : 0, fire: 0 }));
-    // держим max: начинаем с init, добираем до maxCapacity наймом рано
+    // hold max: start from init, reach maxCapacity by hiring early
     const holdMax: M5Decision[] = growth.stages.map((_, i) => ({ hire: i < 2 ? 3 : 0, fire: 0 }));
     const tHold = runTrajectory(growth, holdMax);
-    expect(sol.trajectory.totalCost).toBeLessThanOrEqual(tHold.totalCost); // JIT не дороже удержания max
+    expect(sol.trajectory.totalCost).toBeLessThanOrEqual(tHold.totalCost); // JIT is not costlier than holding max
     void naive;
   });
 });
@@ -75,19 +75,19 @@ describe('M5 DES-верификация финала', () => {
   it('верифицирует p95 солвер-траектории реальным DES (согласуется с прокси-feasible)', () => {
     const sol = solveM5(growth);
     const des = verifyTrajectoryDES(growth, sol.trajectory);
-    // прокси сказал feasible → DES не должен провалить ВСЕ этапы (грубая согласованность)
+    // the proxy said feasible → DES must not fail ALL stages (rough consistency)
     const passed = des.filter((d) => d.pass).length;
-    expect(passed).toBeGreaterThanOrEqual(des.length - 1); // допускаем 1 пограничный
+    expect(passed).toBeGreaterThanOrEqual(des.length - 1); // 1 borderline one is allowed
   });
 
   /**
-   * 🔴 СИД СЦЕНЫ ОБЯЗАН ДОХОДИТЬ ДО DES.
+   * THE SCENE SEED MUST REACH DES.
    *
-   * Параметр `seed` у `verifyTrajectoryDES` добавлен ради того, чтобы у каждой
-   * попытки был СВОЙ прогон, а не один и тот же. Стерёг его до этой правки
-   * никто: мутация «убрать `+ seed`» пережила полный прогон apps/web (113
-   * файлов, 2316 тестов, exit 0) — то есть сцена меняла данные, но проверка
-   * оставалась дословно той же, и подогнанный под её шум ответ переносился.
+   * The `seed` parameter of `verifyTrajectoryDES` was added so that every
+   * attempt gets ITS OWN run, not one and the same. Before this lock nobody guarded
+   * it: the mutation "remove `+ seed`" survived the full apps/web
+   * run — i.e. the scene changed the data but the check
+   * stayed literally the same, and an answer fitted to its noise carried over.
    */
   it('🔴 разный сид сцены — разный прогон DES (детерминизм при этом сохранён)', () => {
     const sol = solveM5(growth);

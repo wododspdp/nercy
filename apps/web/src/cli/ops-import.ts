@@ -1,12 +1,12 @@
 /**
- * U2-П5: `ops import` — сырая выгрузка клиента → общий журнал событий (CSV, его читают ops discover / log / backtest /
- * calibrate-journal) + отчёт о качестве конвертом.
+ * `ops import` — raw client export → generic event journal (CSV, read by ops discover / log / backtest /
+ * calibrate-journal) + a quality report as an envelope.
  *
- *   ops import <выгрузка> --adapter rentprog|csv [--map <маппинг.json>] [--tz пояс] --out <журнал.csv> [--report <отчёт.json>|-]
+ *   ops import <export> --adapter rentprog|csv [--map <mapping.json>] [--tz zone] --out <journal.csv> [--report <report.json>|-]
  *
- * csv — общий CSV с маппингом из конфига (клиника, автосервис, склад…; `--map` обязателен); rentprog — JSON ответа
- * all_bookings, маппинг по умолчанию `RENTPROG_MAPPING` (`--map` заменяет его целиком). Отказ (неоднозначность целиком,
- * ни одного события) — журнал НЕ пишется, конверт `refused`.
+ * csv — generic CSV with a mapping from a config (clinic, car service, warehouse…; `--map` is required); rentprog —
+ * JSON of an all_bookings response, default mapping `RENTPROG_MAPPING` (`--map` replaces it entirely). On refusal
+ * (complete ambiguity, not a single event) the journal is NOT written and the envelope is `refused`.
  */
 import { readFileSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -16,10 +16,10 @@ import { MAX_INPUT_BYTES } from '../logic/import-log.js';
 import { envelope, opsMeta, issue, warnIssue, type OpsDoc } from './envelope.js';
 import { outPathError, writeAtomic } from './ops-run.js';
 import { emitDoc, samePath, verifyBotJournal, lifecycles, botEvents } from './ops-calibrate-journal.js';
-import { eventsCsv, type JEvent } from '../logic/event-journal.js'; // U3-П5 (Б-783)
+import { eventsCsv, type JEvent } from '../logic/event-journal.js';
 
 export const IMPORT_USAGE = 'usage: ops import <выгрузка> --adapter rentprog|csv|bot [--map <маппинг.json>] [--tz UTC|+04:00|Europe/Moscow] --out <журнал.csv> [--report <отчёт.json>|-]';
-export const ADAPTERS = ['rentprog', 'csv', 'bot'] as const; // U3-П5 (Б-783): bot — журнал бота «Смена» (JSONL)
+export const ADAPTERS = ['rentprog', 'csv', 'bot'] as const; // bot — the shift-bot journal (JSONL)
 export type AdapterId = typeof ADAPTERS[number];
 
 interface ImportArgs { source: string; adapter: AdapterId; map?: string; tz?: string; out: string; report: string }
@@ -42,8 +42,8 @@ export function parseImportArgs(argv: readonly string[]): { ok: true; a: ImportA
   const adapter = v['--adapter'];
   if (adapter === undefined) return { ok: false, error: `нужен --adapter (${ADAPTERS.join(' | ')}): формат выгрузки не угадывается` };
   if (!(ADAPTERS as readonly string[]).includes(adapter)) return { ok: false, error: `--adapter: ${ADAPTERS.join(' | ')}, получено «${adapter}»` };
-  if (adapter === 'bot' && v['--map'] !== undefined) return { ok: false, error: '--adapter bot: --map не нужен — вид задачи бота и есть этап журнала' }; // U3-П5
-  if (adapter === 'bot' && v['--tz'] !== undefined) return { ok: false, error: '--adapter bot: --tz не нужен — метки бота уже абсолютные (секунды эпохи)' }; // U3-П5
+  if (adapter === 'bot' && v['--map'] !== undefined) return { ok: false, error: '--adapter bot: --map не нужен — вид задачи бота и есть этап журнала' };
+  if (adapter === 'bot' && v['--tz'] !== undefined) return { ok: false, error: '--adapter bot: --tz не нужен — метки бота уже абсолютные (секунды эпохи)' };
   if (adapter === 'csv' && v['--map'] === undefined) return { ok: false, error: '--adapter csv: нужен --map <маппинг.json> — какое поле что значит, не угадывается' };
   const out = v['--out'];
   if (out === undefined || out === '-') return { ok: false, error: 'нужен --out <журнал.csv> (файл; отчёт — конвертом в stdout или --report)' };
@@ -59,10 +59,10 @@ export function parseImportArgs(argv: readonly string[]): { ok: true; a: ImportA
 
 export interface ImportResultDoc { report: ImportReport; journal: string; next: string }
 
-/** Чистая часть: тексты → конверт и журнал (без файлов). */
+/** Pure part: texts → envelope and journal (no files). */
 export function importApply(sourceText: string, mapText: string | undefined, a: { adapter: AdapterId; tz?: string; journalName: string }): { doc: OpsDoc<ImportResultDoc>; csv?: string } {
   const meta = opsMeta('import', { adapter: a.adapter });
-  if (a.adapter === 'bot') return botImport(sourceText, a.journalName, meta); // U3-П5 (Б-783)
+  if (a.adapter === 'bot') return botImport(sourceText, a.journalName, meta);
   try {
     let mapping: ImportMapping;
     if (mapText !== undefined) {
@@ -89,9 +89,9 @@ export function importApply(sourceText: string, mapText: string | undefined, a: 
 }
 
 /**
- * U3-П5 (Б-783): журнал бота «Смена» → общий журнал событий тем же путём, что `calibrate-journal --events-out`
- * (цепочка проверяется, циклы задач → визиты, «восстановлено» — где рождение или взятие не видно), отчёт — та же
- * форма ImportReport, что у других адаптеров: один вход, один отчёт качества. Битая цепочка или пусто — отказ.
+ * Shift-bot journal → generic event journal along the same path as `calibrate-journal --events-out` (the chain is
+ * verified, task cycles → visits, "restored" where birth or take is not visible); the report has the same
+ * ImportReport form as for other adapters: one input, one quality report. A broken chain or empty input is refused.
  */
 export function botImport(text: string, journalName: string, meta: ReturnType<typeof opsMeta>): { doc: OpsDoc<ImportResultDoc>; csv?: string } {
   const chain = verifyBotJournal(text);
@@ -101,7 +101,7 @@ export function botImport(text: string, journalName: string, meta: ReturnType<ty
   const events: JEvent[] = botEvents(cycles);
   if (events.length === 0) return { doc: envelope('refused', meta, [issue('E_IMPORT', `в журнале бота ${chain.records.length} записей, но ни одного цикла задачи — событий нет`)]) };
   const iso = (t: number): string => new Date(Math.round(t * 1000)).toISOString();
-  let t0 = Infinity; let t1 = -Infinity; // ревью: без spread (RangeError на больших журналах)
+  let t0 = Infinity; let t1 = -Infinity; // no spread (RangeError on large journals)
   for (const r of chain.records) if (Number.isFinite(r.ts)) { t0 = Math.min(t0, r.ts); t1 = Math.max(t1, r.ts); }
   const restored = { arrival: events.filter((e) => e.restored?.includes('arrival')).length, start: events.filter((e) => e.restored?.includes('start')).length };
   const report: ImportReport = {
@@ -129,8 +129,8 @@ export function botImport(text: string, journalName: string, meta: ReturnType<ty
 }
 
 /**
- * Журнал — в UTC; ритм недели у discover считается по его --tz (часы от UTC). Целый сдвиг — подсказываем числом,
- * пояс IANA (летнее время) — словами: одно число на весь журнал тут допущение.
+ * The journal is in UTC; discover computes the weekly rhythm with its --tz (hours from UTC). A whole offset is
+ * suggested as a number, an IANA zone (DST) in words: one number for the whole journal is an assumption there.
  */
 export function discoverTz(tz: string | null): string {
   if (tz === null) return '';
@@ -168,7 +168,7 @@ export function opsImportMain(argv: readonly string[], log: (s: string) => void,
   for (const f of [a.source, a.map]) {
     if (f === undefined) { texts.push(undefined); continue; }
     try {
-      // размер — ДО чтения: гигабайтный файл не должен сначала лечь в память
+      // size is checked BEFORE reading: a gigabyte file must not land in memory first
       if (statSync(f).size > MAX_INPUT_BYTES) return emitDoc(envelope('refused', opsMeta('import', { file: basename(f) }), [issue('E_IMPORT', `файл «${basename(f)}» больше ${MAX_INPUT_BYTES / 1024 / 1024} МБ`)]), a.report, log, stdout);
       texts.push(readFileSync(f, 'utf-8'));
     } catch (e) {

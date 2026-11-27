@@ -1,38 +1,41 @@
 /**
- * ПЛАТНАЯ СТУПЕНЬ И PDF-КАРТА — решение владельца от 2026-09-24: «бесплатный
- * разбор + под ним полная карта за X; PDF с картой собирается прямо в браузере».
+ * PAID TIER AND PDF MAP: "a free review, and below it the full map for X; the
+ * PDF with the map is built right in the browser".
  *
- * Оба компонента БЕЗ ХУКОВ намеренно — как `GapFinding` в `ResultScreen.tsx`:
- * DOM в тестах репо нет, и замок вызывает компонент как функцию, чтобы
- * проверить не только разметку, но и то, КУДА ведёт ссылка и ЧТО зовёт кнопка.
+ * Both components are deliberately HOOK-FREE — like `GapFinding` in
+ * `ResultScreen.tsx`: tests in this repo have no DOM, so the regression test
+ * calls the component as a function to check not only the markup but also
+ * WHERE the link points and WHAT the button calls.
  *
- * 🔴 PDF БЕЗ СЕРВЕРА И БЕЗ БИБЛИОТЕК. Страница обещает «ничего не отправляется
- * и не сохраняется», бэкенда у демо нет, а зависимостей — только react. Поэтому
- * PDF собирает окно печати браузера (`window.print()` + `print.css`):
- * ноль сетевых запросов, ноль новых пакетов, и в файл попадает ровно то, что
- * человек видит на экране — включая его собственные уточнённые коэффициенты.
+ * 🔴 PDF WITHOUT A SERVER OR LIBRARIES. The page promises "nothing is sent or
+ * stored", the demo has no backend, and the only dependency is react. So the
+ * PDF is produced by the browser print dialog (`window.print()` +
+ * `print.css`): zero network requests, zero new packages, and the file holds
+ * exactly what the person sees on screen — including their own refined
+ * coefficients.
  */
 import { COPY } from '../config/copy.js';
 import { OFFER, type OfferConfig } from '../config/offer.js';
 import { track } from '../logic/track.js';
 
-/** Что рисовать в строке платной ступени. `null` — не рисовать ничего. */
+/** What to render in the paid-tier line. `null` — render nothing. */
 export interface Offer {
   text: string;
   href: string | null;
 }
 
 /**
- * РЕШЕНИЕ «РИСОВАТЬ ЛИ СТРОКУ» — ФУНКЦИЕЙ, А НЕ УСЛОВИЕМ В РАЗМЕТКЕ.
+ * "SHOULD THE LINE BE RENDERED" IS A FUNCTION, NOT A CONDITION IN MARKUP.
  *
- * `config` — точка подмены для тестов, как `rawHandle` у `buildContactHref`:
- * боевой конфиг пуст, и без параметра замок на ветку «цена задана» было бы
- * нечем проверить, не мутируя боевой файл.
+ * `config` is a test seam, like `rawHandle` in `buildContactHref`: the
+ * production config is empty, and without the parameter the "price is set"
+ * branch could not be tested without mutating the production file.
  *
- * Пустая цена → `null`: предложение без цены хуже его отсутствия. Адрес
- * необязателен (путь к разговору уже стоит выше, в кнопке разбора), но битый
- * или не-http(s) адрес ссылкой НЕ рисуется: `javascript:` в `href` на
- * публичной странице — дыра, а строка без схемы — ссылка в никуда.
+ * Empty price → `null`: an offer without a price is worse than no offer. The
+ * URL is optional (the way to a conversation is already above, in the review
+ * button), but a broken or non-http(s) URL is NOT rendered as a link:
+ * `javascript:` in an `href` on a public page is a hole, and a string without
+ * a scheme is a link to nowhere.
  */
 export function buildOffer(config: OfferConfig = OFFER): Offer | null {
   const price = config.price.trim();
@@ -52,13 +55,13 @@ export function buildOffer(config: OfferConfig = OFFER): Offer | null {
 }
 
 export interface OfferLineProps {
-  /** точка подмены для тестов; на экране — боевой `OFFER` */
+  /** test seam; on screen — the production `OFFER` */
   config?: OfferConfig;
 }
 
 /**
- * Одна строка под бесплатным предложением. Не кнопка и не второй красный блок:
- * красный на странице один — кнопка разбора (см. `COPY.offer.line`).
+ * A single line below the free offer. Not a button and not a second red block:
+ * there is one red element on the page — the review button (see `COPY.offer.line`).
  */
 export function OfferLine({ config = OFFER }: OfferLineProps): JSX.Element | null {
   const offer = buildOffer(config);
@@ -79,21 +82,21 @@ export function OfferLine({ config = OFFER }: OfferLineProps): JSX.Element | nul
 }
 
 export interface PdfButtonProps {
-  /** точка подмены для тестов; по умолчанию — окно печати браузера */
+  /** test seam; defaults to the browser print dialog */
   onPrint?: () => void;
 }
 
-/** Окно печати. Без `window` (рендер на сервере, тесты) — молча ничего. */
+/** Print dialog. Without `window` (server render, tests) — silently does nothing. */
 export function printPage(): void {
-  // событие воронки без свойств: только факт «открыл печать» (см. `logic/track.ts`)
+  // funnel event without properties: only the fact "opened print" (see `logic/track.ts`)
   track('pdf');
   if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
 }
 
 /**
- * Кнопка PDF с подсказкой. На печати скрыта целиком (`print.css`, класс
- * `no-print` у ряда действий в `ResultScreen`). Стоит в одном ряду с
- * «Переслать» — две вторичные кнопки хвоста экрана.
+ * PDF button with a hint. Hidden entirely in print (`print.css`, the
+ * `no-print` class on the action row in `ResultScreen`). Sits in the same row
+ * as "Forward" — the two secondary buttons at the end of the screen.
  */
 export function PdfButton({ onPrint = printPage }: PdfButtonProps): JSX.Element {
   return (
@@ -107,9 +110,10 @@ export function PdfButton({ onPrint = printPage }: PdfButtonProps): JSX.Element 
 }
 
 /**
- * ПЕЧАТНАЯ ПОДПИСЬ — видна только на бумаге (`print-only`): в PDF,
- * пересланном партнёру, должно быть видно, откуда цифры. Живёт отдельно от
- * кнопки: кнопка уходит с печати целым рядом, подпись — наоборот, появляется.
+ * PRINT SOURCE LINE — visible only on paper (`print-only`): a PDF forwarded
+ * to a partner must show where the numbers come from. Kept separate from the
+ * button: the button leaves print with its whole row, the source line, on the
+ * contrary, appears.
  */
 export function PrintSource(): JSX.Element {
   return <p className="print-only print-source">{COPY.pdf.source(COPY.og.siteUrl)}</p>;

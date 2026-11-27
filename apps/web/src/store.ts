@@ -26,35 +26,35 @@ import { saveConfig, loadConfig, addJournal, upsertJournalByTaskId, listJournal,
 
 const EMPTY_WORKSHEET: Worksheet = { rho: 0, wq: 0, ct: 0, l: 0, p95: 0 };
 
-/** Точек записи на прогон задачи — как в Конструкторе (SANDBOX_TELEMETRY_POINTS). */
+/** Recording points per task run — as in the Constructor (SANDBOX_TELEMETRY_POINTS). */
 export const TRAINER_TELEMETRY_POINTS = 100;
 
 export type Phase = 'build' | 'diagnosing' | 'passed';
 
 /**
- * Механики Пула, чьи исходы пишутся в журнал. Список вынесен в тип, потому что
- * инлайн-юнион уже расходился с фактическим набором механик: добавить механику
- * и забыть журнал — значит потерять её результаты молча.
+ * Pool mechanics whose outcomes are written to the journal. The list is a type because
+ * an inline union already diverged from the actual set of mechanics: adding a mechanic
+ * and forgetting the journal means losing its results silently.
  */
 export type PoolMechanic =
   | 'spot' | 'calibration' | 'forensics' | 'sensitivity' | 'chain' | 'funnel'
   | 'service' | 'optics' | 'abtest';
 
-/** Разделы приложения. Один список — чтобы навигация и стор не расходились. */
+/** App sections. One list — so that navigation and the store do not diverge. */
 export type View =
   | 'today' | 'trainer' | 'gates' | 'm3' | 'f' | 'm5'
   | 'gloss' | 'pool' | 'capstone' | 'sandbox' | 'import' | 'designer' | 'learn';
 
-/** Ключ выключателя подсказок. Настройка экрана, не прогресс — localStorage. */
+/** The key of the hints switch. A screen setting, not progress — localStorage. */
 const HINTS_KEY = 'ui.hints';
-/** Решение владельца 07.11 (2а): режим «Эксперт» — λ/τ/cv на холсте; по умолчанию — слова. Настройка экрана. */
+/** Owner decision: the "Expert" mode — λ/τ/cv on the canvas; by default — words. A screen setting. */
 const EXPERT_KEY = 'ui.expert';
-/** Ключ открытой вкладки: перезагрузка выбрасывала из работы на «Сегодня» (ревью 17.09). */
+/** The key of the open tab: a reload used to throw the person out of work onto the "Today" screen. */
 const VIEW_KEY = 'ui.view';
 /**
- * Все значения `View`. `satisfies Record<View, true>` держит список полным:
- * новый вид, забытый здесь, не компилируется — а раньше молча превращался
- * в «Сегодня» при перезагрузке.
+ * All `View` values. `satisfies Record<View, true>` keeps the list complete:
+ * a new view forgotten here does not compile — while earlier it silently turned
+ * into "Today" on reload.
  */
 const VIEW_SET = {
   today: true, trainer: true, gates: true, m3: true, f: true, m5: true,
@@ -62,10 +62,10 @@ const VIEW_SET = {
 } as const satisfies Record<View, true>;
 const VIEWS: readonly View[] = Object.keys(VIEW_SET) as View[];
 
-/** Мусор и записи прошлых версий → рабочее окно по умолчанию (И1), а не пустота. */
+/** Garbage and records of earlier versions → the default work window, not emptiness. */
 export function sanitizeView(raw: string | null | undefined): View {
-  // Ревью И1 (LOW): устаревший «trainer» открывал Конструктор, но ни шапка, ни меню
-  // не показывали, где человек находится, — переводим в сам Конструктор
+  // the obsolete "trainer" opened the Constructor, but neither the header nor the menu
+  // showed where the person was — map it to the Constructor itself
   if (raw === 'trainer') return 'sandbox';
   return raw != null && (VIEWS as readonly string[]).includes(raw) ? (raw as View) : DEFAULT_VIEW;
 }
@@ -74,7 +74,7 @@ function readView(): View {
   try { return sanitizeView(localStorage.getItem(VIEW_KEY)); } catch { return DEFAULT_VIEW; }
 }
 
-/** Подсказки включены по умолчанию: новичок видит объяснения, знающий их гасит. */
+/** Hints are on by default: a newcomer sees explanations, an experienced user turns them off. */
 function readHints(): boolean {
   try { return localStorage.getItem(HINTS_KEY) !== 'off'; } catch { return true; }
 }
@@ -92,9 +92,9 @@ interface StoreState {
   running: boolean;
   visible: RunSummary | null;
   hidden: RunSummary | null;
-  /** общий контекст разбора: запись, графики, деньги — те же, что в Конструкторе */
+  /** the shared analysis context: recording, charts, money — the same as in the Constructor */
   runContext: RunContext | null;
-  /** кадр записи; null — итоги, а не момент */
+  /** the recording frame; null — totals, not a moment */
   frame: number | null;
   setFrame: (i: number | null) => void;
   selectedNode: string | null;
@@ -106,51 +106,51 @@ interface StoreState {
   review: string;
   reviewLoading: boolean;
   generating: boolean;
-  persist: boolean; // false в тестах (без Dexie)
+  persist: boolean; // false in tests (without Dexie)
 
-  // predict-режим (Ф7)
+  // predict mode
   worksheet: Worksheet;
   predictCheck: WorksheetCheck | null;
   predictTruth: AnalyticTruth | null;
   runsUsed: number;
   practiceOnly: boolean;
 
-  // theory gates (Ф8)
+  // theory gates
   view: View;
   /**
-   * С4 (06.11): карточка Справочника, открытая из окна «Схема» (причина ожидания, механизм связи/людей,
-   * итог прогона), и вид, куда вернуться. Не прогресс и не настройка — в localStorage не пишется.
+   * The Reference card opened from the diagram window (a waiting cause, a linkage/people mechanism,
+   * a run outcome), and the view to return to. Neither progress nor a setting — not written to localStorage.
    */
   refFocus: string | null;
   refReturn: View | null;
   /**
-   * С4 (CDP-пруф 06.11): вход в Проектировщик снимает выбор узла (ревью M3 — сначала сводка), и «← назад»
-   * из карточки выбрасывал из контекста. Флаг — «вернулись по „назад“»: один вход без сброса выбора.
+   * Entering the Designer clears the node selection (the summary comes first), and "← back"
+   * from a card threw the person out of context. The flag means "returned by back": one entry without clearing the selection.
    */
   refBack: boolean;
   /**
-   * ПОДСКАЗКИ НА ЭКРАНЕ. Владелец: «подсказки очень полезные, но если я понимаю
-   * как работает, то это мешает». Поэтому пояснения — отдельный СЛОЙ, который
-   * гасится целиком, а не вырезается из продукта. Гасятся только ОБЪЯСНЕНИЯ
-   * (класс `hint`); предупреждения, ошибки и оговорки к вердикту остаются
-   * всегда — они не подсказки, а часть честности числа.
+   * ON-SCREEN HINTS. The owner: "the hints are very useful, but once I understand
+   * how it works, they get in the way". So explanations are a separate LAYER that
+   * is turned off as a whole, not cut out of the product. Only EXPLANATIONS are turned off
+   * (the `hint` class); warnings, errors and caveats to a verdict always
+   * stay — they are not hints but part of the honesty of a number.
    */
   hints: boolean;
-  /** режим «Эксперт»: формулы и обозначения на холсте вместо слов */
+  /** the "Expert" mode: formulas and notation on the canvas instead of words */
   expert: boolean;
   gateBlock: string | null;
   gateAnswers: Record<string, GateAnswer>;
   gateResult: GateResult | null;
   /**
-   * Инстансы задач блока (параметризация): числа выбраны по сиду, эталон пересчитан
-   * oracle. Хранятся В СТОРЕ, потому что панель и оценка ОБЯЗАНЫ смотреть на ОДИН
-   * инстанс — иначе игрок решает одни числа, а оценивают его по другим.
+   * Instances of the block's problems (parametrisation): the numbers are chosen by seed, the reference is recomputed
+   * by the oracle. They are kept IN THE STORE because the panel and the grading MUST look at ONE
+   * instance — otherwise the player solves one set of numbers and is graded on another.
    */
   gateProblems: Problem[];
-  /** сид текущего варианта (пишется в журнал → разбор воспроизводим) */
+  /** the seed of the current variant (written to the journal → the walkthrough is reproducible) */
   gateSeed: number;
 
-  // estimate-режим (Ф9)
+  // estimate mode
   estimateSample: EstimateSample | null;
   estimateTruth: EstimateTruth | null;
   estimateWorksheet: EstimateWorksheet;
@@ -171,7 +171,7 @@ interface StoreState {
   canEdit: () => boolean;
   canSubmit: () => boolean;
 
-  // predict-режим
+  // predict mode
   isPredict: () => boolean;
   runBudget: () => number;
   setWorksheetField: (step: PredictStep, value: number) => void;
@@ -179,11 +179,11 @@ interface StoreState {
   runPractice: () => Promise<void>;
   submitPrediction: () => Promise<void>;
 
-  // theory gates (Ф8)
+  // theory gates
   setView: (v: View) => void;
-  /** С4: открыть Справочник на карточке `id` (запомнив, откуда пришли) */
+  /** opens the Reference on card `id` (remembering where from) */
   openRef: (id: string) => void;
-  /** С4: снять фокус карточки; `back` — вернуться туда, откуда открыли */
+  /** clears the card focus; `back` — return to where it was opened from */
   closeRef: (back?: boolean) => void;
   toggleHints: () => void;
   toggleExpert: () => void;
@@ -192,18 +192,18 @@ interface StoreState {
   setGateAnswer: (id: string, ans: GateAnswer) => void;
   submitGate: () => Promise<void>;
 
-  // M3 (Ф10)
+  // M3
   recordM3: (taskId: string, fitPass: boolean, designPass: boolean) => Promise<void>;
-  // F-режим (Ф11)
+  // F mode
   recordF: (taskId: string, beatsBaseline: boolean) => Promise<void>;
-  // M5 (Ф13)
+  // M5
   recordM5: (taskId: string, feasible: boolean, beatsSolverCost: boolean) => Promise<void>;
-  // Пул механик (Ф15)
+  // the pool of mechanics
   recordPool: (mechanic: PoolMechanic, pass: boolean, extra?: Record<string, unknown>) => Promise<void>;
-  // Капстоун (Ф16)
+  // the capstone
   recordCapstone: (stageId: string, kind: string, mLevel: 1 | 2 | 3 | 4 | 5, pass: boolean) => Promise<void>;
 
-  // estimate-режим (Ф9)
+  // estimate mode
   isEstimate: () => boolean;
   estimateUnlockedNow: () => boolean;
   setEstimateField: (param: EstimateParam, value: number) => void;
@@ -266,25 +266,25 @@ export const useStore = create<StoreState>((set, get) => ({
       try {
         set({ journalEntries: await listJournal() });
       } catch {
-        /* нет IndexedDB (тест) */
+        /* no IndexedDB (test) */
       }
     }
     if (!get().task && CURATED[0]) await get().selectTask(CURATED[0].id);
   },
 
   selectTask: async (id) => {
-    // нельзя менять задачу во время прогона или незакрытого диагноза
-    // (иначе устаревший результат прилетит в новую задачу / обход блокировки)
+    // the task must not change during a run or an unclosed diagnosis
+    // (otherwise a stale result lands in the new task / the lock is bypassed)
     if (get().running || get().phase === 'diagnosing') return;
     const task = get().tasks.find((t) => t.id === id) ?? null;
     if (!task) return;
-    // mastery-gate: T2 закрыт, пока не сдано 3 задачи T1 с покрытием тегов
+    // mastery gate: T2 is closed until 3 T1 tasks covering the tags are passed
     if (task.tier === 2 && !get().t2Unlocked()) {
       const m = masteryGate(get().journalEntries);
       set({ message: `🔒 T2 закрыт: ${m.missing.join(', ')}` });
       return;
     }
-    // связка «блок → режим» (Ф9): estimate закрыт, пока не сдан gate-блок «statistics»
+    // the "block → mode" link: estimate is closed until the "statistics" gate block is passed
     if (task.mode === 'estimate' && !estimateUnlocked(get().journalEntries)) {
       set({ message: '🔒 Estimate закрыт: сдай gate-блок «statistics» (вкладка Gates)' });
       return;
@@ -298,13 +298,13 @@ export const useStore = create<StoreState>((set, get) => ({
         /* ignore */
       }
     }
-    // estimate: генерим СКРЫТУЮ выборку (истина в estimateTruth, UI её не показывает)
+    // estimate: generate a HIDDEN sample (the truth is in estimateTruth, the UI does not show it)
     let estimateSample: EstimateSample | null = null;
     let estimateTruth: EstimateTruth | null = null;
     if (task.mode === 'estimate') {
-      // сид 2 — репрезентативная выборка: верный игрок проходит ГРЕЙДЯЩИЕСЯ λ/μ/ρ (их
-      // полоса z·SE честно калибрована ~95%, тест покрытия по N сидам). ĈV НЕ грейдится
-      // (тяжёлый хвост → SE не даёт 95% ни по одной формуле) — показывается informational.
+      // seed 2 is a representative sample: a correct player passes the GRADED λ/μ/ρ (their
+      // z·SE band is honestly calibrated to ~95%, a coverage test over N seeds). ĈV is NOT graded
+      // (a heavy tail → SE gives 95% by no formula) — it is shown as informational.
       const gen = generateEstimateSample(task, config, 2, 50);
       estimateSample = gen.sample;
       estimateTruth = gen.truth;
@@ -315,9 +315,9 @@ export const useStore = create<StoreState>((set, get) => ({
       phase: 'build',
       visible: null,
       hidden: null,
-      // ревью: контекст разбора не сбрасывался при смене задачи, и панели
-      // (запись, графики, деньги, шапка выгрузки с чужим source) продолжали
-      // показывать ПРЕДЫДУЩУЮ задачу — условие их рендера не требует visible
+      // the analysis context was not reset on a task change, and the panels
+      // (recording, charts, money, the export header with a foreign source) kept
+      // showing the PREVIOUS task — their render condition does not require visible
       runContext: null,
       frame: null,
       selectedNode: null,
@@ -346,7 +346,7 @@ export const useStore = create<StoreState>((set, get) => ({
     if (get().generating) return;
     set({ generating: true, message: '🎲 Генерирую задачу (LLM → solver-фильтр)…' });
     try {
-      // слабые принципы из профиля → генератор бьёт в них
+      // weak principles from the profile → the generator targets them
       const prof = principleProfile(get().journalEntries);
       const weak = prof.filter((p) => p.fails >= p.passes).map((p) => p.tag).slice(0, 3);
       const task = await fetchGenerate({ tier: 1, weakPrinciples: weak.length ? weak : ['kingman'] });
@@ -365,14 +365,14 @@ export const useStore = create<StoreState>((set, get) => ({
 
   setServers: (id, n) => {
     const { task, config } = get();
-    // ревью (M-3): правка ВО ВРЕМЯ прогона создавала гонку — стор чистил результат,
-    // а завершившийся прогон клал контекст, построенный по СТАРОЙ конфигурации
+    // an edit DURING a run created a race — the store cleared the result,
+    // while the finished run put in a context built from the OLD configuration
     if (get().phase !== 'build' || get().running || !task) return;
     const st = task.stations.find((s) => s.id === id);
     if (!st) return;
     const v = Math.max(st.servers.min, Math.min(st.servers.max, n));
     const next: Config = { servers: { ...config.servers, [id]: v }, buffer: { ...config.buffer } };
-    // любая правка инвалидирует прошлый прогон: «Сдать» требует свежего visible
+    // any edit invalidates the previous run: "Submit" requires a fresh visible
     set({ config: next, visible: null, hidden: null, runContext: null, frame: null });
     if (get().persist && task) void saveConfig(task.id, next);
   },
@@ -404,8 +404,8 @@ export const useStore = create<StoreState>((set, get) => ({
     if (!task || get().running || get().phase === 'diagnosing') return;
     set({ running: true, message: 'Прогон (visible)…' });
     try {
-      // Ф21-телеметрия включена и здесь: без неё в разборе задачи нет ни записи
-      // затора, ни графиков — инструменты v4 жили только в Конструкторе
+      // telemetry is on here too: without it the task analysis has neither the congestion
+      // recording nor charts — those tools lived only in the Constructor
       const bucket = (VISIBLE.horizon - VISIBLE.warmup) / TRAINER_TELEMETRY_POINTS;
       const results = await runner.run({ task, config, opts: { ...VISIBLE, telemetry: { bucket } } });
       const summary = summarize(task, config, results, 'visible');
@@ -472,22 +472,22 @@ export const useStore = create<StoreState>((set, get) => ({
         ts: Date.now(),
       };
 
-      // разбор через LLM (fire-and-forget, с фолбэком на факты движка).
-      // Захватываем id задачи: медленный ответ не должен прилететь в другую задачу.
+      // the analysis through an LLM (fire-and-forget, with a fallback to engine facts).
+      // The task id is captured: a slow answer must not land in another task.
       const dg = get().lastDiagnosis;
       const genId = task.id;
       set({ reviewLoading: true, review: '' });
       void (async () => {
         const input = buildExplainInput(task, config, summary, dg);
         const text = await fetchExplain(input);
-        if (get().task?.id !== genId) return; // задача сменилась — игнор
+        if (get().task?.id !== genId) return; // the task changed — ignore
         set({ review: text ?? fallbackReview(input), reviewLoading: false });
       })();
       if (summary.pass) {
         set({ hidden: summary, phase: 'passed', message: `🏁 Сдано! Журнал: ${journal}` });
       } else {
-        // провал hidden ТОЖЕ журналируется (иначе ветка 🔴 мертва). Урок вариабельности:
-        // visible прошёл на своих сидах, hidden (джиттер λ) — нет.
+        // a hidden fail is journalled TOO (otherwise the 🔴 branch is dead). The lesson in variability:
+        // visible passed on its seeds, hidden (λ jitter) did not.
         set({
           hidden: summary,
           message: `⚠ visible прошёл, hidden — нет (pass_rate ${(summary.passRate * 100).toFixed(0)}%). Журнал: ${journal}. Урок про вариабельность.`,
@@ -511,18 +511,18 @@ export const useStore = create<StoreState>((set, get) => ({
   canEdit: () => get().phase === 'build',
   canSubmit: () => !!get().visible?.pass && get().phase !== 'diagnosing' && !get().running,
 
-  // ── predict-режим (Ф7) ────────────────────────────────────────────────
+  // ── predict mode ────────────────────────────────────────────────
   isPredict: () => get().task?.mode === 'predict',
   runBudget: () => get().task?.runBudget ?? 3,
 
   setWorksheetField: (step, value) => {
-    // правка прогноза сбрасывает прошлый результат степ-чека (не путать игрока)
+    // editing the forecast resets the previous step-check result (so as not to confuse the player)
     set({ worksheet: { ...get().worksheet, [step]: value }, predictCheck: null });
   },
 
   togglePractice: () => set({ practiceOnly: !get().practiceOnly }),
 
-  // Практический прогон: показывает числа, но НЕ пишет журнал/mastery (practice_only).
+  // A practice run: shows numbers but does NOT write the journal/mastery (practice_only).
   runPractice: async () => {
     const { task, config, runner } = get();
     if (!task || get().running || !get().practiceOnly) return;
@@ -532,7 +532,7 @@ export const useStore = create<StoreState>((set, get) => ({
       const summary = summarize(task, config, results, 'visible');
       set({
         visible: summary,
-        // практический прогон идёт без телеметрии — показывать запись от прошлого нельзя
+        // a practice run goes without telemetry — the recording from the previous one must not be shown
         runContext: null,
         frame: null,
         runsUsed: get().runsUsed + 1,
@@ -545,14 +545,14 @@ export const useStore = create<StoreState>((set, get) => ({
     }
   },
 
-  // Сдать прогноз: прогон DES → эталон (аналитика ρ/Wq/CT/L + p95 из DES) → степ-чек.
-  // Пишет predict-журнал (mode:'predict'), если это НЕ practice-only.
+  // Submit the forecast: a DES run → the reference (analytics ρ/Wq/CT/L + p95 from DES) → the step check.
+  // Writes the predict journal (mode:'predict') unless it is practice-only.
   submitPrediction: async () => {
     const { task, config, runner } = get();
     if (!task || get().running || task.mode !== 'predict') return;
     set({ running: true, message: 'Сдаю прогноз (DES + аналитика-эталон)…' });
     try {
-      // PREDICT-сид ≠ VISIBLE (practice): p95 нельзя списать с практического прогона
+      // the PREDICT seed ≠ VISIBLE (practice): p95 cannot be copied from the practice run
       const results = await runner.run({ task, config, opts: PREDICT });
       const summary = summarize(task, config, results, 'visible');
       const truth = analyticTruth(task, config);
@@ -560,7 +560,7 @@ export const useStore = create<StoreState>((set, get) => ({
       const runsUsed = get().runsUsed + 1;
       set({
         visible: summary,
-        // сдача прогноза считается на СВОЁМ сиде — запись от visible не про неё
+        // the forecast submission is computed on ITS OWN seed — the recording from visible is not about it
         runContext: null,
         frame: null,
         predictCheck: check,
@@ -589,7 +589,7 @@ export const useStore = create<StoreState>((set, get) => ({
           await addJournal(entry);
           set({ journalEntries: await listJournal() });
         } catch {
-          /* нет IndexedDB (тест) */
+          /* no IndexedDB (test) */
         }
       }
     } catch (e) {
@@ -599,19 +599,19 @@ export const useStore = create<StoreState>((set, get) => ({
     }
   },
 
-  // ── theory gates (Ф8) ─────────────────────────────────────────────────
+  // ── theory gates ─────────────────────────────────────────────────
   setView: (v) => {
-    // С4: флаг «вернулись по „назад“» живёт до следующей навигации (эффект входа его только читает —
-    // в StrictMode эффект запускается дважды, и гасить флаг в нём значило бы сбросить выбор вторым запуском)
-    // С4, ревью: уход не в Справочник снимает фокус карточки — иначе «Открыто из окна „Схема“» и «← назад»
-    // всплывали в «Обучении» и при следующем входе в Справочник, давно после ухода из «Схемы»
+    // the "returned by back" flag lives until the next navigation (the entry effect only reads it —
+    // in StrictMode an effect runs twice, and clearing the flag in it would reset the selection on the second run)
+    // leaving for anything but the Reference clears the card focus — otherwise "opened from the diagram window" and "← back"
+    // surfaced in Learning and at the next entry into the Reference, long after leaving the diagram
     set({ view: v, refBack: false, ...(v !== 'gloss' ? { refFocus: null, refReturn: null } : {}) });
-    // где человек работал — часть его сессии, а не прогресс: localStorage
-    try { localStorage.setItem(VIEW_KEY, v); } catch { /* нет localStorage */ }
+    // where the person worked is part of the session, not progress: localStorage
+    try { localStorage.setItem(VIEW_KEY, v); } catch { /* no localStorage */ }
   },
   openRef: (id) => {
     const from = get().view;
-    // повторный переход внутри Справочника не затирает, откуда пришли
+    // a repeated move inside the Reference does not overwrite where the person came from
     get().setView('gloss');
     set({ refFocus: id, refReturn: from === 'gloss' ? get().refReturn : from });
   },
@@ -623,25 +623,25 @@ export const useStore = create<StoreState>((set, get) => ({
   toggleExpert: () => {
     const next = !get().expert;
     set({ expert: next });
-    try { localStorage.setItem(EXPERT_KEY, next ? 'on' : 'off'); } catch { /* нет localStorage */ }
+    try { localStorage.setItem(EXPERT_KEY, next ? 'on' : 'off'); } catch { /* no localStorage */ }
   },
   toggleHints: () => {
     const next = !get().hints;
     set({ hints: next });
-    try { localStorage.setItem(HINTS_KEY, next ? 'on' : 'off'); } catch { /* нет localStorage */ }
+    try { localStorage.setItem(HINTS_KEY, next ? 'on' : 'off'); } catch { /* no localStorage */ }
   },
   selectGateBlock: (block, seed) => {
     if (!block) {
       set({ gateBlock: null, gateAnswers: {}, gateResult: null, gateProblems: [], gateSeed: 0 });
       return;
     }
-    // новый заход в блок = новый вариант чисел (реиграбельность)
+    // a new entry into the block = a new variant of numbers (replayability)
     const s = seed ?? Math.floor(Math.random() * 1e9);
     const problems = problemsOfBlock(block).map((t) => instantiateProblem(t, s).problem);
     set({ gateBlock: block, gateAnswers: {}, gateResult: null, gateProblems: problems, gateSeed: s });
   },
 
-  /** «Другой вариант» — те же задачи, новые числа. Ответы сбрасываются. */
+  /** "Another variant" — the same problems, new numbers. Answers are reset. */
   regenerateGate: () => {
     const block = get().gateBlock;
     if (!block) return;
@@ -650,17 +650,17 @@ export const useStore = create<StoreState>((set, get) => ({
   },
 
   setGateAnswer: (id, ans) => {
-    // правка ответа сбрасывает прошлый результат (не путать игрока)
+    // editing an answer resets the previous result (so as not to confuse the player)
     set({ gateAnswers: { ...get().gateAnswers, [id]: ans }, gateResult: null });
   },
 
-  // Сдать гейт: оценка по эталонам движка (oracle), порог ≥80%. Пишет журнал mode='gate'.
+  // Submit the gate: grading against the engine references (oracle), threshold ≥80%. Writes the journal with mode='gate'.
   submitGate: async () => {
     const block = get().gateBlock;
     if (!block) return;
-    // ОЦЕНКА ИДЁТ ПО ТЕМ ЖЕ ИНСТАНСАМ, что показаны игроку (не по шаблонам банка):
-    // иначе при параметризации эталон считался бы по другим числам.
-    // фолбэк не берёт ГОЛЫЕ шаблоны банка: их statement содержит сырые {плейсхолдеры}
+    // GRADING USES THE SAME INSTANCES shown to the player (not the bank templates):
+    // otherwise under parametrisation the reference would be computed on other numbers.
+    // the fallback does not take BARE bank templates: their statement contains raw {placeholders}
     const problems = get().gateProblems.length
       ? get().gateProblems
       : problemsOfBlock(block).map((t) => instantiateProblem(t, 0).problem);
@@ -682,18 +682,18 @@ export const useStore = create<StoreState>((set, get) => ({
         diagnosisCorrect: true,
         ts: Date.now(),
         mode: 'gate',
-        gateSeed: get().gateSeed, // вариант чисел → разбор воспроизводим
+        gateSeed: get().gateSeed, // the variant of numbers → the walkthrough is reproducible
       };
       try {
         await addJournal(entry);
         set({ journalEntries: await listJournal() });
       } catch {
-        /* нет IndexedDB (тест) */
+        /* no IndexedDB (test) */
       }
     }
   },
 
-  // ── M3 thin-slice (Ф10) ───────────────────────────────────────────────
+  // ── M3 thin slice ───────────────────────────────────────────────
   recordM3: async (taskId, fitPass, designPass) => {
     set({ message: `M3 «${taskId}»: fit ${fitPass ? '✅' : '❌'}, design ${designPass ? '✅' : '❌'}` });
     if (!get().persist) return;
@@ -706,11 +706,11 @@ export const useStore = create<StoreState>((set, get) => ({
       await addJournal(entry);
       set({ journalEntries: await listJournal() });
     } catch {
-      /* нет IndexedDB (тест) */
+      /* no IndexedDB (test) */
     }
   },
 
-  // ── F-режим (Ф11) ─────────────────────────────────────────────────────
+  // ── F mode ─────────────────────────────────────────────────────
   recordF: async (taskId, beatsBaseline) => {
     set({ message: `F «${taskId}»: ${beatsBaseline ? '✅ бьёт бейслайн' : '❌ не бьёт наивный'}` });
     if (!get().persist) return;
@@ -723,11 +723,11 @@ export const useStore = create<StoreState>((set, get) => ({
       await addJournal(entry);
       set({ journalEntries: await listJournal() });
     } catch {
-      /* нет IndexedDB (тест) */
+      /* no IndexedDB (test) */
     }
   },
 
-  // ── M5 multi-stage (Ф13) ──────────────────────────────────────────────
+  // ── M5 multi-stage ──────────────────────────────────────────────
   recordM5: async (taskId, feasible, beatsSolverCost) => {
     set({ message: `M5 «${taskId}»: SLO ${feasible ? '✅' : '❌'}, cost vs солвер ${beatsSolverCost ? '✅' : '≥'}` });
     if (!get().persist) return;
@@ -740,11 +740,11 @@ export const useStore = create<StoreState>((set, get) => ({
       await addJournal(entry);
       set({ journalEntries: await listJournal() });
     } catch {
-      /* нет IndexedDB (тест) */
+      /* no IndexedDB (test) */
     }
   },
 
-  // ── Пул механик (Ф15) ─────────────────────────────────────────────────
+  // ── the pool of mechanics ─────────────────────────────────────────────────
   recordPool: async (mechanic, pass, extra) => {
     const label: Record<string, string> = {
       spot: 'Spot-the-error', calibration: 'Калибровка', forensics: 'Форензика', sensitivity: 'Sensitivity', chain: 'Цепочка',
@@ -752,15 +752,15 @@ export const useStore = create<StoreState>((set, get) => ({
     };
     set({ message: `Пул · ${label[mechanic]}: ${pass ? '✅' : '❌'}` });
     if (!get().persist) return;
-    // РЕВЬЮ cdc7009 (H2): без записи для 'chain' сюда уходил principleTags:[undefined].
-    // «Цепочка» междисциплинарна — теги перечисляем все, что она задействует.
+    // without an entry for 'chain' principleTags:[undefined] went out from here.
+    // The "chain" is cross-disciplinary — all the tags it involves are listed.
     const tags: Record<string, string[]> = {
       spot: ['statistics'], calibration: ['forecasting'], forensics: ['little'], sensitivity: ['toc'],
       chain: ['little', 'kingman', 'toc'],
-      // Ф30/Ф31 — первые механики v5: предметы вне очередей
+      // the first mechanics on subjects outside queues
       funnel: ['statistics'], service: ['newsvendor'],
-      // Ф45: ревью нашло, что механика стыков падала в фолбэк ['little'] —
-      // междисциплинарная работа кормила планировщик как закон Литтла
+      // the hand-offs mechanic used to fall into the ['little'] fallback —
+      // cross-disciplinary work fed the scheduler as Little's law
       optics: ['crossdisc'],
       abtest: ['statistics'],
     };
@@ -774,11 +774,11 @@ export const useStore = create<StoreState>((set, get) => ({
       await addJournal(entry);
       set({ journalEntries: await listJournal() });
     } catch {
-      /* нет IndexedDB (тест) */
+      /* no IndexedDB (test) */
     }
   },
 
-  // ── Капстоун (Ф16) ────────────────────────────────────────────────────
+  // ── the capstone ────────────────────────────────────────────────────
   recordCapstone: async (stageId, kind, mLevel, pass) => {
     set({ message: `Капстоун · ${stageId}: ${pass ? '✅' : '❌'}` });
     if (!get().persist) return;
@@ -789,14 +789,14 @@ export const useStore = create<StoreState>((set, get) => ({
       diagnosisCorrect: pass, ts: Date.now(), mode: 'capstone', mLevel, capStage: stageId,
     };
     try {
-      await upsertJournalByTaskId(entry); // идемпотентно: пересдача не плодит дубли
+      await upsertJournalByTaskId(entry); // idempotent: a retake does not breed duplicates
       set({ journalEntries: await listJournal() });
     } catch {
-      /* нет IndexedDB (тест) */
+      /* no IndexedDB (test) */
     }
   },
 
-  // ── estimate-режим (Ф9) ───────────────────────────────────────────────
+  // ── estimate mode ───────────────────────────────────────────────
   isEstimate: () => get().task?.mode === 'estimate',
   estimateUnlockedNow: () => estimateUnlocked(get().journalEntries),
 
@@ -804,7 +804,7 @@ export const useStore = create<StoreState>((set, get) => ({
     set({ estimateWorksheet: { ...get().estimateWorksheet, [param]: value }, estimateCheck: null });
   },
 
-  // Сдать оценки: проверка против ИСТИНЫ по z·SE (SE из выборки). Журнал mode='estimate'.
+  // Submit the estimates: a check against the TRUTH by z·SE (SE from the sample). The journal with mode='estimate'.
   submitEstimate: async () => {
     const { task, estimateSample, estimateTruth } = get();
     if (!task || !estimateSample || !estimateTruth) return;
@@ -833,7 +833,7 @@ export const useStore = create<StoreState>((set, get) => ({
         await addJournal(entry);
         set({ journalEntries: await listJournal() });
       } catch {
-        /* нет IndexedDB (тест) */
+        /* no IndexedDB (test) */
       }
     }
   },

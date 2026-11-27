@@ -1,9 +1,9 @@
 /**
- * Б-304 (мандат владельца 24.11): `ops visits` — журнал визитов МОДЕЛИ из командной строки.
- *  • все повторы прогона (колонка «повтор» первой), а не только первый; повторы — те же, что у таблиц «Отделов»;
- *  • `--rep k` — один повтор в формате кнопки вкладки «Отделы» (`modelLogCsv { full }`), его читают ops log / backtest;
- *  • CSV — в файл `--out`, метаданные (сид, окно, повторы, хэш модели) — конвертом в stdout (схема конверта);
- *  • без имён по умолчанию (как отчёт), `--names` — с именами; аргументы — строго.
+ * `ops visits` — the visit journal of the MODEL from the command line.
+ *  • all replications of the run (the replication column comes first), not only the first; the replications are the same as for the departments tables;
+ *  • `--rep k` — one replication in the format of the departments tab button (`modelLogCsv { full }`), readable by ops log / backtest;
+ *  • CSV goes to the `--out` file, metadata (seed, window, replications, model hash) — as an envelope to stdout (envelope schema);
+ *  • anonymised by default (like the report), `--names` — with names; arguments are strict.
  */
 import { describe, expect, it } from 'vitest';
 import React from 'react';
@@ -40,7 +40,7 @@ describe('Б-304: журнал всех повторов', () => {
       expect(lines.filter((l) => l.startsWith(`${k + 1},`)).map((l) => l.slice(String(k + 1).length + 1))).toEqual(own);
     }
     expect(lines).toHaveLength(1 + reps.reduce((a, r) => a + modelLogCsv(r, { full: true }).trimEnd().split('\n').length - 1, 0));
-    // повторы разные (не один повтор трижды)
+    // replications differ (not one replication three times)
     expect(modelLogCsv(reps[1]!, { full: true })).not.toBe(modelLogCsv(reps[0]!, { full: true }));
   });
 
@@ -48,7 +48,7 @@ describe('Б-304: журнал всех повторов', () => {
     const dm = departmentsAndMotivation(RENTAL_LIKE, { ...W, replications: 3 })!;
     const csv = visitLogCsvAll(RENTAL_LIKE, { ...W, replications: 3 }, { anonymize: false });
     const open = csv.trimEnd().split('\n').slice(1).filter((l) => l.endsWith(',да'));
-    // незаконченные к концу окна по отделам — среднее по повторам; сумма по отделам × повторы = открытые визиты шагов отделов
+    // unfinished at the window end by department — mean over replications; sum over departments × replications = open visits of department steps
     const depOpen = dm.dep.departments.reduce((a, d) => a + (d.openAtEnd ?? 0), 0) * 3;
     const stepsOfDeps = new Set(RENTAL_LIKE.stations.filter((s) => s.department !== undefined).map((s) => s.id));
     expect(open.filter((l) => stepsOfDeps.has(l.split(',')[3]!)).length).toBeCloseTo(depOpen, 6);

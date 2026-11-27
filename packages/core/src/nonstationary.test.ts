@@ -1,17 +1,19 @@
 /**
- * Ф25 — нестационарный спрос: λ(t) вместо постоянной интенсивности.
+ * Non-stationary demand: λ(t) instead of a constant arrival rate.
  *
- * Что здесь доказывается (и чем именно):
- *  1. поток порождается ВЕРНО — число прибытий пуассоновское со средним и
- *     дисперсией, равными ИНТЕГРАЛУ интенсивности. Интеграл считается замкнутой
- *     формой, генератор его не видит: сверка не круговая;
- *  2. среднее прячет пик — одинаковая λ̄ даёт разный p95;
- *  3. PSA (стационарная формула на мгновенном λ) — ПРИБЛИЖЕНИЕ, и его ошибка
- *     припёрта числом, а не «задокументирована»;
- *  4. окно наблюдения при нестационарности обязано быть кратно периоду.
+ * What is proved here (and by what means):
+ *  1. the stream is generated CORRECTLY — the number of arrivals is Poisson with
+ *     mean and variance equal to the INTEGRAL of the rate. The integral is
+ *     computed in closed form and the generator never sees it: the check is not
+ *     circular;
+ *  2. the mean hides the peak — the same λ̄ gives a different p95;
+ *  3. PSA (the stationary formula on the instantaneous λ) is an APPROXIMATION,
+ *     and its error is pinned by a number rather than merely "documented";
+ *  4. with non-stationarity the observation window must be a multiple of the
+ *     period.
  *
- * Постоянное λ не проходит через код Ф25 вообще — совместимость доказана
- * отдельно (см. `docs/plans/phase25-nonstationary.md`, снимок sha256).
+ * A constant λ does not go through the non-stationary code at all —
+ * compatibility is proved separately (by a sha256 snapshot).
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg } from './sim.js';
@@ -28,24 +30,24 @@ import {
 import { mulberry32 } from './rng.js';
 import { psaWindow, integrateNumeric } from '@ops/analytic';
 
-/* ───────────────────────── профили и хелперы ───────────────────────── */
+/* ───────────────────────── profiles and helpers ───────────────────────── */
 
-/** Расписание «5 / 25 / 5» с периодом 16 → λ̄ = 10 ровно. */
+/** Schedule "5 / 25 / 5" with period 16 → λ̄ = 10 exactly. */
 const SPIKY: RateProfile = {
   kind: 'piecewise',
   steps: [{ until: 6, rate: 5 }, { until: 10, rate: 25 }, { until: 16, rate: 5 }],
   after: 'repeat',
 };
-/** Ровный поток с ТОЙ ЖЕ средней интенсивностью. */
+/** A flat stream with THE SAME mean rate. */
 const FLAT: RateProfile = { kind: 'piecewise', steps: [{ until: 16, rate: 10 }], after: 'repeat' };
 const PERIOD = 16;
 
-/** Опорный сценарий границы PSA: ρ(t) гуляет 0.30…0.90 при τ=1, c=1. */
+/** Reference scenario for the PSA boundary: ρ(t) swings 0.30…0.90 at τ=1, c=1. */
 const psaRef = (period: number): RateProfile => ({ kind: 'sinusoid', base: 0.6, amp: 0.3, period });
 
 const EXP = (mean: number) => ({ kind: 'exponential' as const, mean });
 
-/** Источник → станция → сток. `service` — СРЕДНЕЕ время обслуживания. */
+/** Source → station → sink. `service` is the MEAN service time. */
 function nsppNet(profile: RateProfile, service: number, servers = 1): NetworkCfg {
   return {
     nodes: [
@@ -63,14 +65,14 @@ const variance = (xs: number[]): number => {
 };
 const sem = (xs: number[]): number => Math.sqrt(variance(xs) / xs.length);
 
-/** Прогон R репликаций, выборка одной метрики. */
+/** Run R replications and pick one metric. */
 function reps(net: NetworkCfg, warmup: number, horizon: number, R: number, pick: (r: ReturnType<typeof simulate>) => number, seed0 = 900): number[] {
   const out: number[] = [];
   for (let r = 0; r < R; r++) out.push(pick(simulate(net, { seed: seed0 + r * 7919, warmup, horizon })));
   return out;
 }
 
-/* ───────────────────────── 1. λ(t): валидация и форма ───────────────────────── */
+/* ───────────────────────── 1. λ(t): validation and shape ───────────────────────── */
 
 describe('Ф25 профиль интенсивности — валидация (jidoka)', () => {
   it('нормальные профили проходят', () => {
@@ -172,7 +174,7 @@ describe('Ф25 интеграл интенсивности Λ(a,b) — замк�
     expect(integratedRate(SPIKY, 0, 6)).toBeCloseTo(30, 12);
     expect(integratedRate(SPIKY, 6, 10)).toBeCloseTo(100, 12);
     expect(integratedRate(SPIKY, 0, 16)).toBeCloseTo(160, 12);
-    expect(integratedRate(SPIKY, 16, 32)).toBeCloseTo(160, 12); // цикл
+    expect(integratedRate(SPIKY, 16, 32)).toBeCloseTo(160, 12); // cycle
     expect(integratedRate(SPIKY, 7, 13)).toBeCloseTo(3 * 25 + 3 * 5, 12);
   });
 
@@ -191,8 +193,8 @@ describe('Ф25 интеграл интенсивности Λ(a,b) — замк�
   });
 
   it('НЕЗАВИСИМЫЙ МАРШРУТ: гладкий профиль — замкнутая форма против Симпсона, точно', () => {
-    // если бы rateAt и integratedRate разошлись, сверка «прибытия против Λ»
-    // проверяла бы генератор против такой же ошибки
+    // if rateAt and integratedRate diverged, the check "arrivals versus Λ"
+    // would verify the generator against the very same error
     const s = psaRef(37);
     for (const [a, b] of [[0, 5], [2, 9], [0, 41], [13, 47]] as Array<[number, number]>) {
       expect(integratedRate(s, a, b)).toBeCloseTo(integrateNumeric((t) => rateAt(s, t), a, b, 60_000), 9);
@@ -201,11 +203,12 @@ describe('Ф25 интеграл интенсивности Λ(a,b) — замк�
 
   it('НЕЗАВИСИМЫЙ МАРШРУТ: кусочный профиль — сходимость ОТНОСИТЕЛЬНАЯ (у Симпсона разрыв)', () => {
     /**
-     * На ступеньке Симпсон точным быть НЕ МОЖЕТ: его ошибка ~ (скачок λ)·h,
-     * при 60 000 панелей на [0,41] это ≈8e-3 из 425 (замер) — 2e-5 относительно.
-     * Поэтому допуск здесь относительный 1e-3: это в 50 раз шире численного
-     * артефакта и в сотни раз уже любой реальной ошибки в разборе расписания
-     * (перепутанная ступень или сломанный цикл дают проценты и десятки процентов).
+     * On a step Simpson CANNOT be exact: its error is ~ (jump of λ)·h; with
+     * 60 000 panels on [0,41] that is ≈8e-3 out of 425 (measured) — 2e-5
+     * relative. So the tolerance here is relative 1e-3: 50 times wider than the
+     * numerical artefact and hundreds of times narrower than any real error in
+     * schedule parsing (a swapped step or a broken cycle gives percents and tens
+     * of percents).
      */
     const hold: RateProfile = { kind: 'piecewise', steps: [{ until: 3, rate: 10 }, { until: 5, rate: 8 }], after: 'hold' };
     for (const p of [SPIKY, hold]) {
@@ -229,15 +232,15 @@ describe('Ф25 интеграл интенсивности Λ(a,b) — замк�
   });
 });
 
-/* ───────────────────────── 2. Порождение ───────────────────────── */
+/* ───────────────────────── 2. Generation ───────────────────────── */
 
 describe('Ф25 порождение прореживанием (Lewis–Shedler)', () => {
   it('ОДНОСТУПЕНЧАТЫЙ профиль ≡ обычный экспоненциальный источник', () => {
-    // На кусочно-постоянном профиле мажоранта ТОЧНА → отбраковки нет, и поток
-    // совпадает с legacy-генератором. Расхождение ровно 1 ULP на прибытие:
-    // прореживание делит (e/λ), а `sample` умножает (e·mean). Поэтому счётчики
-    // сверяются ТОЧНО, а вещественные метрики — с запасом в тысячи раз меньше
-    // любого алгоритмического различия.
+    // On a piecewise-constant profile the majorant is EXACT → no rejection, and
+    // the stream coincides with the legacy generator. The difference is exactly
+    // 1 ULP per arrival: thinning divides (e/λ) while `sample` multiplies
+    // (e·mean). So counters are compared EXACTLY and real-valued metrics with a
+    // margin thousands of times smaller than any algorithmic difference.
     const lam = 0.7;
     const flat: RateProfile = { kind: 'piecewise', steps: [{ until: 1, rate: lam }], after: 'hold' };
     const legacy: NetworkCfg = {
@@ -280,7 +283,7 @@ describe('Ф25 порождение прореживанием (Lewis–Shedler)
   it("расписание с after:'zero' действительно ЗАКАНЧИВАЕТСЯ, а не вешает прогон", () => {
     const z: RateProfile = { kind: 'piecewise', steps: [{ until: 50, rate: 4 }] };
     const res = simulate(nsppNet(z, 0.1), { seed: 7, warmup: 0, horizon: 5000 });
-    // всё, что пришло, пришло до t=50 и успело уйти задолго до горизонта
+    // everything that arrived did so before t=50 and left long before the horizon
     expect(res.arrivals).toBeGreaterThan(150);
     expect(res.arrivals).toBeLessThan(250);
     expect(res.departures).toBe(res.arrivals);
@@ -288,10 +291,10 @@ describe('Ф25 порождение прореживанием (Lewis–Shedler)
 
   it('источник с исчерпанным расписанием НЕ добавляет прибытий и не мешает соседу', () => {
     /**
-     * Границы ДВУСТОРОННИЕ намеренно. С односторонней («больше 1500») тест
-     * проходил бы и в том случае, если бы мёртвый источник продолжал сыпать
-     * заявки, — а это ровно та ошибка, которую он обязан ловить (пруф: мутация
-     * M12, возврат конечного времени вместо Infinity, его убивает).
+     * The bounds are deliberately TWO-SIDED. With a one-sided bound ("more than
+     * 1500") the test would also pass if the dead source kept emitting items —
+     * exactly the error it must catch (proof: the mutation that returns a finite
+     * time instead of Infinity is killed by it).
      */
     const dead: RateProfile = { kind: 'piecewise', steps: [{ until: 1e-9, rate: 1e-9 }] };
     const withDead: NetworkCfg = {
@@ -311,7 +314,7 @@ describe('Ф25 порождение прореживанием (Lewis–Shedler)
     };
     const run = { seed: 5, warmup: 100, horizon: 2000 };
     const res = simulate(withDead, run);
-    // мёртвый источник не добавил НИ ОДНОЙ заявки: ровно столько же, сколько без него
+    // the dead source added NOT A SINGLE item: exactly as many as without it
     expect(res.arrivals).toBe(simulate(soloLive, run).arrivals);
     expect(res.arrivals).toBeGreaterThan(1700);
     expect(res.arrivals).toBeLessThan(2000);
@@ -324,8 +327,8 @@ describe('Ф25 порождение прореживанием (Lewis–Shedler)
   });
 
   it('редкий поток на частом расписании не выжирает предохранитель (перемотка циклами)', () => {
-    // λ=0.001 при периоде 1 — без перемотки целыми циклами это ~1000 пересечений
-    // границ на одно прибытие, и на длинном горизонте предохранитель бы сработал
+    // λ=0.001 with period 1 — without fast-forwarding by whole cycles that is ~1000
+    // boundary crossings per arrival, and on a long horizon the safety limit would trip
     const rare: RateProfile = { kind: 'piecewise', steps: [{ until: 0.5, rate: 0.002 }, { until: 1, rate: 0 }], after: 'repeat' };
     const res = simulate(nsppNet(rare, 0.1), { seed: 3, warmup: 0, horizon: 100_000 });
     expect(res.arrivals).toBeGreaterThan(50);
@@ -333,14 +336,14 @@ describe('Ф25 порождение прореживанием (Lewis–Shedler)
   });
 });
 
-/* ─────────── 3. ГЛАВНАЯ сверка: прибытия против интеграла ─────────── */
+/* ─────────── 3. THE MAIN check: arrivals versus the integral ─────────── */
 
 describe('Ф25 число прибытий пуассоновское со средним = ∫λ (независимый маршрут)', () => {
   /**
-   * Генератор интеграл не вычисляет — он знает только λ(t) и мажоранту.
-   * Поэтому сверка счётчика с Λ(a,b) реально что-то проверяет.
-   * Допуск взят ИЗ ТЕОРИИ: SE(среднего)=√(Λ/R), SE(дисперсии)≈√((Λ+2Λ²)/R),
-   * порог 4σ. Замер держится в пределах 1.7σ.
+   * The generator does not compute the integral — it knows only λ(t) and the
+   * majorant. So checking the counter against Λ(a,b) really verifies something.
+   * The tolerance comes FROM THEORY: SE(mean)=√(Λ/R), SE(variance)≈√((Λ+2Λ²)/R),
+   * threshold 4σ. The measurement stays within 1.7σ.
    */
   const R = 500;
 
@@ -349,7 +352,7 @@ describe('Ф25 число прибытий пуассоновское со ср�
     const xs: number[] = [];
     for (let r = 0; r < R; r++) {
       const res = simulate(net, { seed: 2000 + r * 7919, warmup: a, horizon: b });
-      expect(res.dropped).toBe(0); // ничего не потеряно — счёт полный
+      expect(res.dropped).toBe(0); // nothing lost — the count is complete
       xs.push(res.arrivals);
     }
     return { m: mean(xs), v: variance(xs) };
@@ -370,12 +373,12 @@ describe('Ф25 число прибытий пуассоновское со ср�
     check(SPIKY, 10, 16);
     check(SPIKY, 0, 16);
     check(SPIKY, 16, 32);
-    check(SPIKY, 7, 13); // окно ВНУТРИ которого λ меняется
+    check(SPIKY, 7, 13); // a window INSIDE which λ changes
   });
 
   it('синус — здесь работает ОТБРАКОВКА (мажоранта 18 против λ̄ 10, эффективность 55%)', () => {
-    // на кусочном профиле ветка отбраковки не исполняется НИ РАЗУ:
-    // без этого теста половина алгоритма осталась бы непроверенной
+    // on a piecewise profile the rejection branch is NEVER executed:
+    // without this test half of the algorithm would remain unverified
     const s: RateProfile = { kind: 'sinusoid', base: 10, amp: 8, period: 20 };
     check(s, 0, 5);
     check(s, 5, 10);
@@ -385,12 +388,12 @@ describe('Ф25 число прибытий пуассоновское со ср�
   });
 });
 
-/* ───────────────────────── 4. Среднее прячет пик ───────────────────────── */
+/* ───────────────────────── 4. The mean hides the peak ───────────────────────── */
 
 describe('Ф25 среднее за период ПРЯЧЕТ пик', () => {
   /**
-   * Оба профиля дают λ̄ = 10 ровно (проверено выше замкнутой формой).
-   * Замер (R=60, окно 40 циклов после 10): p95 ожидания расходится в разы.
+   * Both profiles give λ̄ = 10 exactly (checked above in closed form).
+   * Measured (R=60, a window of 40 cycles after 10): the p95 of waiting differs severalfold.
    */
   const R = 60;
   const warm = 10 * PERIOD;
@@ -403,7 +406,7 @@ describe('Ф25 среднее за период ПРЯЧЕТ пик', () => {
     const f = p95mean(FLAT, 1 / 15, 1);
     const s = p95mean(SPIKY, 1 / 15, 1);
     const ratio = mean(s) / mean(f);
-    // замер: flat 0.509±0.007, spiky 3.106±0.022 → ×6.10
+    // measured: flat 0.509±0.007, spiky 3.106±0.022 → ×6.10
     expect(mean(f)).toBeGreaterThan(0.35);
     expect(mean(f)).toBeLessThan(0.70);
     expect(mean(s)).toBeGreaterThan(2.5);
@@ -411,7 +414,7 @@ describe('Ф25 среднее за период ПРЯЧЕТ пик', () => {
   });
 
   it('ρ̄=0.333 (τ=1/30): пик НЕ перегружает систему (ρ пик 0.833), а p95 всё равно ×3.7', () => {
-    // важно: расхождение не сводится к «на пике перегруз» — оно есть и без перегруза
+    // important: the gap does not reduce to "overload at the peak" — it is there without overload too
     const f = p95mean(FLAT, 1 / 30, 1);
     const s = p95mean(SPIKY, 1 / 30, 1);
     const ratio = mean(s) / mean(f);
@@ -427,15 +430,15 @@ describe('Ф25 среднее за период ПРЯЧЕТ пик', () => {
   });
 });
 
-/* ───────────────────────── 5. PSA и его граница ───────────────────────── */
+/* ───────────────────────── 5. PSA and its boundary ───────────────────────── */
 
-/** PSA, усреднённая по клиентам, на одном периоде опорного профиля. */
+/** PSA averaged over customers, on one period of the reference profile. */
 function psaRefWq(period: number): number {
   const p = psaRef(period);
   return psaWindow((t) => rateAt(p, t), 1, 1, 0, period, 40_000).wqPerCustomer;
 }
 
-/** Ошибка PSA против DES: (PSA − DES)/DES. */
+/** PSA error versus DES: (PSA − DES)/DES. */
 function psaError(period: number, R: number, cycles: number): { err: number; des: number; se: number } {
   const p = psaRef(period);
   const warm = Math.max(4 * period, 4000);
@@ -447,27 +450,27 @@ function psaError(period: number, R: number, cycles: number): { err: number; des
 
 describe('Ф25 PSA — приближение с ЗАМЕРЕННОЙ границей', () => {
   it('в БЫСТРОМ пределе PSA завышает вдвое с лишним: система усредняет λ, а PSA — нет', () => {
-    // при P/τ=100 очередь не успевает следовать за волной и живёт «по λ̄»
+    // at P/τ=100 the queue cannot follow the wave and lives "by λ̄"
     const { err, des } = psaError(100, 16, 16);
-    // замер: DES 2.327, PSA 3.633 → +56%
+    // measured: DES 2.327, PSA 3.633 → +56%
     expect(des).toBeGreaterThan(1.4);
     expect(des).toBeLessThan(3.2);
     expect(err, `ошибка PSA ${(err * 100).toFixed(1)}%`).toBeGreaterThan(0.3);
   });
 
   it('НАПРАВЛЕНИЕ ошибки: PSA завышает, а не занижает (усреднение выпуклой функции)', () => {
-    // постановка фазы предполагала занижение; замер говорит обратное для
-    // среднего за цикл — правим постановку вслух (см. документ фазы)
+    // the original hypothesis expected underestimation; the measurement says the
+    // opposite for the per-cycle mean — the hypothesis is corrected explicitly here
     expect(psaRefWq(100)).toBeGreaterThan(psaError(100, 16, 16).des);
     expect(psaRefWq(800)).toBeGreaterThan(psaError(800, 16, 16).des);
   });
 
   it('ГРАНИЦА: при P/τ=800 ошибка > 10%, при P/τ=4000 — < 10%', () => {
-    const fast = psaError(800, 16, 16); // замер: +15.1%
-    const slow = psaError(4000, 20, 10); // замер: +2.0%
+    const fast = psaError(800, 16, 16); // measured: +15.1%
+    const slow = psaError(4000, 20, 10); // measured: +2.0%
     expect(fast.err, `P/τ=800: ${(fast.err * 100).toFixed(1)}% (SE ${(fast.se * 100).toFixed(1)}пп)`).toBeGreaterThan(0.10);
     expect(slow.err, `P/τ=4000: ${(slow.err * 100).toFixed(1)}% (SE ${(slow.se * 100).toFixed(1)}пп)`).toBeLessThan(0.10);
-    // ошибка МОНОТОННО падает с ростом периода — это и есть «квазистатичность»
+    // the error falls MONOTONICALLY as the period grows — that is what "quasi-static" means
     expect(slow.err).toBeLessThan(fast.err);
   });
 
@@ -502,26 +505,27 @@ describe('Ф25 PSA — приближение с ЗАМЕРЕННОЙ грани
     const lam = Array.from({ length: B }, (_, k) => rateAt(p, (k + 0.5) * bucket));
     const argmax = (a: number[]): number => a.indexOf(Math.max(...a));
 
-    // 1) PSA по построению повторяет фазу λ; DES отстаёт
+    // 1) PSA by construction follows the phase of λ; DES lags behind
     expect(argmax(psaLq)).toBe(argmax(lam));
     expect(argmax(desLq) - argmax(lam), `argmax λ=${argmax(lam)} DES=${argmax(desLq)}`).toBeGreaterThanOrEqual(2);
-    // 2) на пике λ PSA сильно ЗАВЫШАЕТ (замер ×2.44)
+    // 2) at the peak of λ PSA strongly OVERESTIMATES (measured ×2.44)
     const atPeak = psaLq[argmax(lam)]! / desLq[argmax(lam)]!;
     expect(atPeak, `на пике λ PSA/DES=${atPeak.toFixed(2)}`).toBeGreaterThan(1.8);
-    // 3) на спаде PSA сильно ЗАНИЖАЕТ (замер ×0.34) — очередь ещё не рассосалась
+    // 3) on the decline PSA strongly UNDERESTIMATES (measured ×0.34) — the queue has not drained yet
     const ratios = desLq.map((d, k) => psaLq[k]! / d);
     const worst = Math.min(...ratios);
     expect(worst, `минимум PSA/DES=${worst.toFixed(2)}`).toBeLessThan(0.5);
   });
 });
 
-/* ───────────────────────── 6. Окно наблюдения ───────────────────────── */
+/* ───────────────────────── 6. Observation window ───────────────────────── */
 
 describe('Ф25 окно наблюдения при нестационарности', () => {
   /**
-   * «Отбросить разогрев и мерить дальше» при λ(t) недостаточно: стационара нет,
-   * и метрика зависит от того, КАКУЮ часть волны накрыло окно.
-   * Правило Ф25: окно = ЦЕЛОЕ число периодов, старт кратен периоду.
+   * "Drop the warm-up and measure from there" is not enough with λ(t): there is
+   * no steady state, and the metric depends on WHICH part of the wave the window
+   * covers. Rule: window = a WHOLE number of periods, start a multiple of the
+   * period.
    */
   const R = 120;
   const tau = 1 / 15;
@@ -543,9 +547,9 @@ describe('Ф25 окно наблюдения при нестационарнос
   });
 
   it('НЕЦЕЛОЕ число периодов смещает метрику, и знак смещения задаёт произвол в выборе окна', () => {
-    const whole = mean(wq(2 * PERIOD, 10 * PERIOD)); // замер 1.1045
-    const half0 = mean(wq(2 * PERIOD, 10.5 * PERIOD)); // замер 1.0647 → −3.6%
-    const half8 = mean(wq(2.5 * PERIOD, 11 * PERIOD)); // замер 1.1426 → +3.5%
+    const whole = mean(wq(2 * PERIOD, 10 * PERIOD)); // measured 1.1045
+    const half0 = mean(wq(2 * PERIOD, 10.5 * PERIOD)); // measured 1.0647 → −3.6%
+    const half8 = mean(wq(2.5 * PERIOD, 11 * PERIOD)); // measured 1.1426 → +3.5%
     expect(half0).toBeLessThan(whole);
     expect(half8).toBeGreaterThan(whole);
     const spread = half8 / half0 - 1;
@@ -553,13 +557,13 @@ describe('Ф25 окно наблюдения при нестационарнос
   });
 
   it('РАЗОГРЕВ всё же нужен: при ρ̄=0.89 старт с пустой системы занижает Wq', () => {
-    // при ρ̄=0.667 переходный процесс тонет в шуме, при ρ̄=0.89 — уже нет
+    // at ρ̄=0.667 the transient drowns in noise, at ρ̄=0.89 it no longer does
     const heavy = 1 / 11.25;
     const from0 = mean(wq(0, 2 * PERIOD, heavy));
     const later = [2, 3, 6].map((k) => mean(wq(k * PERIOD, (k + 2) * PERIOD, heavy)));
     const settled = mean(later);
     expect(from0, `k=0: ${from0.toFixed(4)} против устоявшихся ${later.map((x) => x.toFixed(4)).join(', ')}`).toBeLessThan(settled * 0.95);
-    // а между собой «устоявшиеся» окна согласны
+    // while the "settled" windows agree with each other
     expect(Math.max(...later) / Math.min(...later)).toBeLessThan(1.05);
   });
 

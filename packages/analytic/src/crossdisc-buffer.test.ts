@@ -1,7 +1,8 @@
 /**
- * Ф44, стык 1 — тесты. Проверяется НЕ «функция вернула объект», а утверждение,
- * ради которого фаза существует: ответ из одной дисциплины измеримо хуже, и
- * величина проигрыша задаётся ЦЕНАМИ, а не физикой.
+ * Cross-discipline case 1 — tests. What is checked is NOT "the function
+ * returned an object" but the claim the module exists for: the answer from a
+ * single discipline is measurably worse, and the size of the loss is set by
+ * PRICES, not by physics.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -11,7 +12,7 @@ import {
 } from './crossdisc-buffer.js';
 import { mmck } from './queues.js';
 
-/** Ожидание дорогое: типичная сервисная операция, где ждут люди. */
+/** Waiting is expensive: a typical service operation where people wait. */
 const EXPENSIVE_WAIT: BufferPrices = {
   revenuePerUnit: 10,
   costPerBufferSlot: 0.4,
@@ -20,7 +21,7 @@ const EXPENSIVE_WAIT: BufferPrices = {
   costPerServer: 2,
 };
 
-/** Ожидание дешёвое: пакетная обработка, где заявка может полежать. */
+/** Waiting is cheap: batch processing, where a job can sit for a while. */
 const CHEAP_WAIT: BufferPrices = {
   revenuePerUnit: 10,
   costPerBufferSlot: 0.02,
@@ -35,11 +36,11 @@ describe('Ф44 стык «буфер — это запас»: три оптик�
   it('при дорогом ожидании инженерная оптика уводит систему в УБЫТОК', () => {
     const v = bufferThreeWays(SYS, EXPENSIVE_WAIT);
     expect(v.byQueueing).not.toBeNull();
-    // «потери ≤1%» требует огромной ёмкости, и вся она платит за ожидание
+    // "loss ≤1%" demands a huge capacity, and all of it pays for waiting
     expect(v.byQueueing!.K).toBeGreaterThan(4 * v.byMoney.K);
     expect(v.byQueueing!.profit).toBeLessThan(0);
     expect(v.byMoney.profit).toBeGreaterThan(0);
-    // проигрыш не «на проценты», а кратный
+    // the loss is not "a few percent" but a multiple
     expect(v.costOfQueueingLens!).toBeGreaterThan(100);
   });
 
@@ -51,21 +52,22 @@ describe('Ф44 стык «буфер — это запас»: три оптик�
   });
 
   /**
-   * Ключевой тест фазы. Если бы инженерная оптика проигрывала при ЛЮБЫХ ценах,
-   * это была бы ловушка, а не урок: правило «ставь буфер, пока теряешь заявки»
-   * не бессмысленно — оно верно там, где держать буфер дёшево.
+   * The key test of this module. If the engineering lens lost at ANY prices, it
+   * would be a trap, not a lesson: the rule "add buffer while jobs are being
+   * lost" is not meaningless — it is right where holding a buffer is cheap.
    */
   it('при дешёвом содержании буфера та же оптика становится ПРАКТИЧЕСКИ ВЕРНОЙ', () => {
     const v = bufferThreeWays(SYS, CHEAP_WAIT);
     expect(v.costOfQueueingLens!).toBeLessThan(5);
-    // и оптимум смещается ВВЕРХ: терпеть очередь дешевле, чем терять заявки
+    // and the optimum shifts UP: tolerating a queue is cheaper than losing jobs
     expect(v.byMoney.K).toBeGreaterThan(bufferThreeWays(SYS, EXPENSIVE_WAIT).byMoney.K);
   });
 
   /**
-   * ⚠ Замер поймал ошибку атрибуции в первой редакции фазы: эффект был
-   * приписан цене ОЖИДАНИЯ, тогда как «дешёвый» набор менял ДВЕ цены сразу.
-   * Каналы проверяются порознь — иначе урок учил бы неверной причине.
+   * ⚠ Measurement caught an attribution error in the first version: the effect
+   * was attributed to the price of WAITING, while the "cheap" price set changed
+   * TWO prices at once. The channels are tested separately — otherwise the
+   * lesson would teach the wrong cause.
    */
   it('канал 1: дорогие СЛОТЫ рушат оптику даже при БЕСПЛАТНОМ ожидании', () => {
     const noWait = { ...EXPENSIVE_WAIT, costOfDelayPerUnitTime: 0 };
@@ -84,8 +86,9 @@ describe('Ф44 стык «буфер — это запас»: три оптик�
   });
 
   /**
-   * Дисциплина оправдывает себя: инженерное правило — не суеверие, а скрытое
-   * утверждение о ценах. Есть соотношение, при котором оно попадает в оптимум.
+   * The discipline justifies itself: the engineering rule is not a superstition
+   * but a hidden statement about prices. There is a price ratio at which it hits
+   * the optimum.
    */
   it('существует цена слота, при которой инженерное правило ТОЧНО оптимально', () => {
     const m = slotPriceMatchingQueueingLens(
@@ -99,9 +102,9 @@ describe('Ф44 стык «буфер — это запас»: три оптик�
   it('ранг оптик переворачивается ценами, а не физикой: система одна и та же', () => {
     const hot = bufferThreeWays(SYS, EXPENSIVE_WAIT);
     const cold = bufferThreeWays(SYS, CHEAP_WAIT);
-    expect(hot.byQueueing!.K).toBe(cold.byQueueing!.K); // физика не менялась
+    expect(hot.byQueueing!.K).toBe(cold.byQueueing!.K); // the physics did not change
     expect(hot.byInventory.K).toBe(cold.byInventory.K);
-    expect(hot.byMoney.K).not.toBe(cold.byMoney.K);     // решение изменилось
+    expect(hot.byMoney.K).not.toBe(cold.byMoney.K);     // the decision did
   });
 
   it('расхождение держится на разном числе приборов, а не на одном удачном случае', () => {
@@ -121,7 +124,7 @@ describe('оптики по отдельности', () => {
   });
 
   it('недостижимый порог даёт null, а не край перебора выданный за ответ', () => {
-    // порог 0 недостижим при конечной ёмкости: потери всегда > 0
+    // a target of 0 is unreachable at finite capacity: loss is always > 0
     expect(capacityByQueueing({ ...SYS, lossTarget: 0, maxK: 30 })).toBeNull();
   });
 
@@ -140,7 +143,7 @@ describe('оптики по отдельности', () => {
   });
 
   it('прибыль учитывает ожидание ВСЕХ заявок, а не только отвергнутых', () => {
-    // при нулевой цене ожидания оптимальная ёмкость строго больше
+    // at a zero waiting price the optimal capacity is strictly larger
     const withWait = capacityByMoney(SYS, EXPENSIVE_WAIT);
     const noWait = capacityByMoney(SYS, { ...EXPENSIVE_WAIT, costOfDelayPerUnitTime: 0 });
     expect(noWait).toBeGreaterThan(withWait);
@@ -149,8 +152,8 @@ describe('оптики по отдельности', () => {
 
 describe('граница, на которой инженерная оптика перестаёт быть верной', () => {
   it('граница по цене ОЖИДАНИЯ существует и делит диапазон на две части', () => {
-    // слоты бесплатны — иначе канал слотов ломает оптику ещё до того, как
-    // цена ожидания успеет на что-то повлиять, и граница по ожиданию не существует
+    // slots are free — otherwise the slot channel breaks the lens before the
+    // waiting price can affect anything, and no boundary in the waiting price exists
     const freeSlots = { ...EXPENSIVE_WAIT, costPerBufferSlot: 0 };
     const edge = priceWhereQueueingLensBecomesWrong(SYS, freeSlots, 'costOfDelayPerUnitTime', 5, { lo: 0, hi: 5 });
     expect(edge).not.toBeNull();
@@ -177,7 +180,7 @@ describe('граница, на которой инженерная оптика 
   });
 });
 
-/** вспомогательное: доля потерь при ёмкости K — считается напрямую моделью */
+/** helper: loss share at capacity K — computed directly by the model */
 function mmckLoss(sys: BufferSystem, K: number): number {
   return mmck(sys.lambda, sys.mu, sys.c, K).pBlock;
 }

@@ -1,8 +1,8 @@
 /**
- * П6 шаг 6.1 — одна цифра потерь. Судьи:
- *  - на сети с ушедшими не дождавшись экономика (базис «все») и деньги находок дают ОДНО число потерянных;
- *  - по умолчанию экономика — базис «все», с ушедшими не дождавшись (Б-60, решение владельца 22.11.2026);
- *  - без терпения базис ничего не меняет — результат экономики тот же до бита.
+ * A single losses figure. The judges:
+ *  - on a network with abandonments, economics (basis "all") and findings money give THE SAME number of lost jobs;
+ *  - by default economics uses the basis "all", including those who abandoned the queue;
+ *  - without patience the basis changes nothing — the economics result is bit-identical.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type RunResult } from '@ops/core';
@@ -17,11 +17,11 @@ const run = (net: SandboxNet): RunResult[] => {
   return [0, 1, 2, 3].map((r) => simulate(cfg, { seed: 7, replication: r, warmup: 200, horizon: 200 + W }));
 };
 
-/** перегруженная касса: и отказ «мест нет» (inputCap), и уход не дождавшись (терпение) */
+/** an overloaded checkout: both a "no room" refusal (inputCap) and abandonment (patience) */
 const impatient = (): SandboxNet => ({
   source: { lambda: 1.3, cv: 1, patienceMean: 2 },
   stations: [{ id: 'S', serviceMean: 1, serviceCv: 1, servers: 1, inputCap: 4, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
-  // perLost = 1 и неделя = окно → строка потерь находок = среднее число потерянных за окно
+  // perLost = 1 and week = window → the findings loss line = the mean number lost per window
   costs: { perLost: 1, unitsPerWeek: W },
 });
 
@@ -42,7 +42,7 @@ describe('П6 6.1: одна цифра потерь', () => {
     const expected = reps.reduce((a, r) => a + r.dropped + r.dlqCount + (r.abandoned ?? 0), 0) / reps.length;
     expect(econ.lost).toBe(expected);
     expect(line.perWeek).toBeCloseTo(econ.lost, 9);
-    // и по каждой репликации — одно и то же
+    // and the same for every replication
     for (const r of reps) expect(evaluateRunEconomics(net, r, DEFAULT_ECONOMICS, 200, 'all').lost).toBe(lostCount(r, 'all'));
   });
 
@@ -52,7 +52,7 @@ describe('П6 6.1: одна цифра потерь', () => {
     const full = reps.reduce((a, r) => a + r.dropped + r.dlqCount + (r.abandoned ?? 0), 0) / reps.length;
     expect(def.lost).toBe(full);
     expect(def).toEqual(evaluateEconomics(net, reps, DEFAULT_ECONOMICS, 200, 'all'));
-    // прежняя формула (без ушедших) по-прежнему доступна явно — и на такой сети она меньше
+    // the earlier formula (without abandonments) is still available explicitly — and on such a network it is smaller
     expect(evaluateEconomics(net, reps, DEFAULT_ECONOMICS, 200, 'dropped+dlq').lost).toBeLessThan(def.lost);
   });
 

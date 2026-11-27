@@ -1,7 +1,7 @@
 /**
- * Б-303: посчитанное по кнопке в панели «Отчёт» («На чём держится вывод / Что измерить дальше», отделы, мотивация)
- * переживает перезагрузку — тот же ключ, что у вкладки «Отделы» (`logic/calc-persist.ts`), плюс поле повторов:
- * торнадо и разброс входа идут на нём (как `ops report`), отделы — на фактических повторах прогона.
+ * What the report panel computes on a button ("what the conclusion rests on / what to measure next", departments, motivation)
+ * survives a reload — the same key as the departments tab (`logic/calc-persist.ts`), plus the replications field:
+ * the tornado and the input spread run on it (like `ops report`), departments — on the run's actual replications.
  */
 import type { SandboxNet } from './logic/sandbox.js';
 import type { Robustness } from './logic/robustness.js';
@@ -10,10 +10,10 @@ import { createCalcStore, ensureSaved, resolveCalc, type CalcStoreState, type Ca
 import { isOrgDm, type OrgDm } from './org-store.js';
 
 export interface ReportExtras {
-  /** полный вывод устойчивости (его же показывает вкладка «Чувствительность» на том же входе — Б-301) */
+  /** the full robustness conclusion (the sensitivity tab shows the same one on the same input) */
   robust: Robustness | null;
   robustness: { holds: string[]; measure: string[] } | null;
-  /** торнадо отказано — почему (как `E_LEVERS` у CLI) */
+  /** the tornado refused — why (like `E_LEVERS` in the CLI) */
   robustnessRefusal: string | null;
   dm: OrgDm;
 }

@@ -1,9 +1,9 @@
 /**
- * У8 — МАРШРУТ ПО ВРЕМЕНИ. Судьи — доли по построению: при пуассоновском приходе доля
- * заявок, попавших в окно, равна доле окна в цикле.
- *  - «ночь 22–6 → NIGHT, день 6–22 → DAY» → в NIGHT ≈ 8/24;
- *  - ночью ребро «к старшему» (окно) рядом с общим 50/50 → к старшему ≈ 0.5 · 8/24;
- *  - окно на весь цикл = без окна, числа до бита.
+ * ROUTING BY TIME. The judges are shares by construction: with Poisson arrivals the share of
+ * items that hit a window equals the window's share of the cycle.
+ *  - "night 22–6 → NIGHT, day 6–22 → DAY" → NIGHT gets ≈ 8/24;
+ *  - at night an edge "to the senior" (a window) next to a shared 50/50 → to the senior ≈ 0.5 · 8/24;
+ *  - a window over the whole cycle = no window, bit-for-bit numbers.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type RunResult } from './sim.js';
@@ -68,9 +68,9 @@ describe('У8: проверки — отказ до прогона', () => {
     expect(run([{ to: 'NIGHT', prob: 0.5, when: { period: 24, windows: [[20, 30]] } }, { to: 'DAY', prob: 0.5 }])).toThrow(/окно \[20,30\]/);
     expect(run([{ to: 'NIGHT', prob: 0.5, when: { period: 24, windows: [[5, 5]] } }, { to: 'DAY', prob: 0.5 }])).toThrow(/окно \[5,5\]/);
     expect(run([{ to: 'NIGHT', prob: 0.5, when: { period: 0, windows: [[0, 1]] } }, { to: 'DAY', prob: 0.5 }])).toThrow(/цикл 0/);
-    // ревью LOW: [24, 0] проходило проверку и не открывалось никогда — ребро молча мёртвое
+    // [24, 0] used to pass validation and never opened — a silently dead edge
     expect(run([{ to: 'NIGHT', prob: 0.5, when: { period: 24, windows: [[24, 0]] } }, { to: 'DAY', prob: 0.5 }])).toThrow(/окно \[24,0\]/);
-    // а [20, 24] и [0, 6] — законные края
+    // while [20, 24] and [0, 6] are legitimate edges of the cycle
     expect(run([{ to: 'NIGHT', prob: 0.5, when: { period: 24, windows: [[20, 24], [0, 6]] } }, { to: 'DAY', prob: 0.5 }])).not.toThrow();
   });
 });

@@ -5,8 +5,8 @@ import {
 import { checkExact } from './tolerance.js';
 
 /**
- * Расширение валидации queues (корпус 2.5–2.7): Pollaczek–Khinchine,
- * границы departureScv, монотонность Erlang B + мутация-репро формул.
+ * Extended validation of queues (reference corpus §2.5–2.7): Pollaczek–Khinchine, the bounds of
+ * departureScv, monotonicity of Erlang B, plus mutation repros of the formulas.
  */
 
 describe('Pollaczek–Khinchine (M/G/1, корпус 2.6)', () => {
@@ -28,10 +28,10 @@ describe('Pollaczek–Khinchine (M/G/1, корпус 2.6)', () => {
     }
   });
   it('МУТАЦИЯ-РЕПРО: формула БЕЗ множителя (1+Cs²)/2 дала бы при Cs²=0 значение ρ/(1−ρ)·E[S]=1.0 — ассерт что НЕ 1.0, а ровно 0.5', () => {
-    const wrong = (0.5 / (1 - 0.5)) * 1; // = 1.0: ρ=0.5, E[S]=1 — «M/M/1-ответ» без учёта дисперсии
-    const got = pollaczekKhinchineWq(0.5, 1, 0); // M/D/1: ровно половина M/M/1
+    const wrong = (0.5 / (1 - 0.5)) * 1; // = 1.0: ρ=0.5, E[S]=1 — the "M/M/1 answer" that ignores variance
+    const got = pollaczekKhinchineWq(0.5, 1, 0); // M/D/1: exactly half of M/M/1
     expect(checkExact(got, 0.5).ok).toBe(true);
-    expect(checkExact(got, wrong).ok).toBe(false); // 0.5 ≠ 1.0: детерминизм режет Wq вдвое
+    expect(checkExact(got, wrong).ok).toBe(false); // 0.5 ≠ 1.0: determinism halves Wq
   });
   it('guard (стиль mm1): ρ = λ·E[S] ≥ 1 → throw; отрицательные входы → throw', () => {
     expect(() => pollaczekKhinchineWq(1, 1, 1)).toThrow(/нестационарно/);
@@ -51,7 +51,7 @@ describe('departureScv: границы ρ (корпус 2.7: Cd² = (1−ρ²)·
     expect(checkExact(departureScv(1, 0.4, 7), 7).ok).toBe(true);
   });
   it('МУТАЦИЯ-РЕПРО: неверная формула Cd²=(1−ρ)·Ca²+ρ²·Cs² при ρ=0.5, Ca²=2, Cs²=0 дала бы 1.0 — ассерт что ровно 1.5, НЕ 1.0', () => {
-    const wrong = (1 - 0.5) * 2 + 0.25 * 0; // = 1.0 (ρ без квадрата)
+    const wrong = (1 - 0.5) * 2 + 0.25 * 0; // = 1.0 (ρ not squared)
     const got = departureScv(0.5, 2, 0);
     expect(checkExact(got, (1 - 0.25) * 2).ok).toBe(true); // 1.5
     expect(checkExact(got, wrong).ok).toBe(false);

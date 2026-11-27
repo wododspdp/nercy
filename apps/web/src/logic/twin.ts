@@ -1,23 +1,23 @@
 /**
- * U3-П8 (этап 11): ЖИВОЙ ДВОЙНИК — журнал окнами против модели теми же окнами, дрейф, перекалибровка с diff.
+ * LIVE TWIN — the journal in windows against the model in the same windows, drift, recalibration with a diff.
  *
- * Окно — отрезок фиксированной длины (по умолчанию неделя). По каждому шагу модели, сопоставленному этапу журнала,
- * три метрики окна:
- *   • arrivals — сколько визитов пришло на шаг за окно (шт);
- *   • wait — среднее ожидание до взятия в работу у пришедших в окно (ч; восстановленное время не в счёт);
- *   • work — среднее время работы у взятых в окно и законченных с исходом «выполнено» (ч).
- * «Ожидаемое» — НЕ среднее модели ± формула: это распределение той же метрики по окнам той же длины в прогоне модели
- * (R повторов × окна после разогрева). В нём сразу и шум выборки окна (в окне конечное число визитов), и разброс
- * повторов. Полоса — 2,5–97,5 % квантили этих окон.
+ * A window is a segment of fixed length (a week by default). For each model step mapped to a journal stage,
+ * three window metrics:
+ *   • arrivals — how many visits arrived at the step within the window (count);
+ *   • wait — mean wait until being taken into work for those who arrived in the window (h; reconstructed times do not count);
+ *   • work — mean work time for those taken in the window and finished with the "done" outcome (h).
+ * "Expected" is NOT the model mean ± a formula: it is the distribution of the same metric over windows of the same length in a model run
+ * (R replications × windows after warm-up). It includes both the sampling noise of a window (a window has a finite number of visits) and the spread
+ * across replications. The band is the 2.5–97.5 % quantiles of those windows.
  *
- * Дрейф: окно журнала → положение в распределении окон модели (средний ранг, PIT) → z = Φ⁻¹(PIT) — при верной модели
- * ≈ N(0, 1) без допущения о форме. Соседние окна связаны через очередь — z умножается на √((1 − ρ)/(1 + ρ)), ρ — лаг-1
- * автокорреляция z по окнам модели внутри повтора (так дисперсия суммы — как у независимых). Дальше двусторонний CUSUM
- * (@ops/analytic cusum.ts) с порогом под «ложная тревога хотя бы по одному ряду за весь журнал ≤ α».
+ * Drift: journal window → position in the distribution of model windows (mid-rank, PIT) → z = Φ⁻¹(PIT) — under a correct model
+ * ≈ N(0, 1) with no assumption about shape. Neighbouring windows are coupled through the queue — z is multiplied by √((1 − ρ)/(1 + ρ)), ρ being the lag-1
+ * autocorrelation of z over model windows within a replication (so the variance of the sum is as for independent ones). Then a two-sided CUSUM
+ * (@ops/analytic cusum.ts) with a threshold for "false alarm on at least one series over the whole journal ≤ α".
  *
- * Допущения (называются в выводе): окна независимы после поправки на ρ (AR(1)); модель с ВЕРНЫМИ параметрами — их
- * неопределённость в полосу не входит (Б-762); окна длиной в целое число недель не зависят от сдвига дня недели
- * (иначе — Б-765). Время работы журнала — без пауз (если источник их знает), модели — от взятия до конца.
+ * Assumptions (named in the output): windows are independent after the ρ correction (AR(1)); the model has CORRECT parameters — their
+ * uncertainty is not included in the band; windows a whole number of weeks long do not depend on the day-of-week shift.
+ * Journal work time excludes pauses (if the source knows them); model work time is from start of work to the end.
  */
 import { normInv, confidenceIntervalT, changePointMle, cusumDetect, cusumMax, cusumNullP, cusumThreshold, perSeriesAlpha, CUSUM_K } from '@ops/analytic';
 import { isDone, type JEvent } from './event-journal.js';
@@ -25,18 +25,18 @@ import { isDone, type JEvent } from './event-journal.js';
 export type TwinMetric = 'arrivals' | 'wait' | 'work';
 export const TWIN_METRICS: readonly TwinMetric[] = ['arrivals', 'wait', 'work'];
 export const METRIC_WORD: Record<TwinMetric, string> = { arrivals: 'поток (визитов за окно)', wait: 'ожидание до взятия, ч', work: 'время работы, ч' };
-/** меньше визитов в окне — среднее ожидание/работы окна не считается (шум больше сигнала) */
+/** fewer visits in a window — the window's mean wait/work is not computed (noise exceeds signal) */
 export const TWIN_MIN_N = 5;
-/** меньше окон модели с числом — ряд не проверяется (квантили 2,5/97,5 % не из чего брать) */
+/** fewer model windows with a number — the series is not checked (nothing to take the 2.5/97.5 % quantiles from) */
 export const TWIN_MIN_MODEL_WINDOWS = 40;
 export const TWIN_BAND = [0.025, 0.975] as const;
-/** потолок поправки на автокорреляцию окон */
+/** cap on the window-autocorrelation correction */
 export const RHO_MAX = 0.8;
 
 export interface WinVal { v: number | null; n: number }
 export type StepWindows = Record<TwinMetric, WinVal[]>;
 
-/** визит модели (eventLog / eventLogOpen / eventLogLeft) во времени модели */
+/** a model visit (eventLog / eventLogOpen / eventLogLeft) in model time */
 export interface ModelVisit { node: string; arrival: number; start?: number; end?: number; left?: number }
 
 const mean = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -52,8 +52,8 @@ function finish(acc: { cnt: number[]; waits: number[][]; works: number[][] }): S
 const acc0 = (T: number) => ({ cnt: Array<number>(T).fill(0), waits: Array.from({ length: T }, (): number[] => []), works: Array.from({ length: T }, (): number[] => []) });
 
 /**
- * Журнал → окна по шагам модели. `stepOf` — этап журнала → id шага (null — не сопоставлен, мимо). Окно визита — по
- * поступлению; работа — по взятию. Восстановленные времена (Б-54) не идут ни в ожидание/работу, ни в поток (ревью U3-П8 п.4).
+ * Journal → windows by model step. `stepOf` — journal stage → step id (null — not mapped, skipped). A visit's window is by
+ * arrival; work — by start of work. Reconstructed times go neither into wait/work nor into flow.
  */
 export function journalWindows(evs: readonly JEvent[], stepOf: (name: string) => string | null, from: number, winSec: number, T: number): Map<string, StepWindows> {
   const by = new Map<string, ReturnType<typeof acc0>>();
@@ -64,7 +64,7 @@ export function journalWindows(evs: readonly JEvent[], stepOf: (name: string) =>
     const r = new Set(e.restored ?? []);
     const i = idx(e.arrival);
     if (i >= 0) {
-      if (!r.has('arrival')) a.cnt[i]!++; // восстановленное поступление (перенос задачи «↻», рождение до журнала) — не новый приход
+      if (!r.has('arrival')) a.cnt[i]!++; // reconstructed arrival (task carry-over "↻", born before the journal) — not a new arrival
       if (e.start !== undefined && !r.has('arrival') && !r.has('start')) a.waits[i]!.push((e.start - e.arrival) / 3600);
     }
     if (e.start !== undefined && e.end !== undefined && isDone(e) && !r.has('start') && !r.has('end')) {
@@ -77,7 +77,7 @@ export function journalWindows(evs: readonly JEvent[], stepOf: (name: string) =>
   return out;
 }
 
-/** визиты ОДНОГО повтора модели → окна [warmup + i·L, warmup + (i+1)·L), i < K; время → часы делением на perHour */
+/** visits of ONE model replication → windows [warmup + i·L, warmup + (i+1)·L), i < K; time → hours by dividing by perHour */
 export function modelWindows(visits: readonly ModelVisit[], steps: ReadonlySet<string>, warmup: number, winLen: number, K: number, perHour: number): Map<string, StepWindows> {
   const by = new Map<string, ReturnType<typeof acc0>>();
   for (const s of steps) by.set(s, acc0(K));
@@ -93,7 +93,7 @@ export function modelWindows(visits: readonly ModelVisit[], steps: ReadonlySet<s
   return out;
 }
 
-/** средний ранг x среди отсортированной выборки модели: (меньше + ½·равных + ½)/(n + 1) — никогда не 0 и не 1 */
+/** mid-rank of x within the sorted model sample: (less + ½·equal + ½)/(n + 1) — never 0 and never 1 */
 export function midPit(sorted: readonly number[], x: number): number {
   let lo = 0; let hi = sorted.length;
   while (lo < hi) { const m = (lo + hi) >> 1; if (sorted[m]! < x) lo = m + 1; else hi = m; }
@@ -109,7 +109,7 @@ function quantileSorted(s: readonly number[], p: number): number {
   return i + 1 < s.length ? s[i]! + f * (s[i + 1]! - s[i]!) : s[i]!;
 }
 
-/** лаг-1 автокорреляция z окон модели ВНУТРИ повтора (пары соседних окон с числом), обрезка в [0, RHO_MAX] */
+/** lag-1 autocorrelation of z of model windows WITHIN a replication (pairs of adjacent windows with a number), clipped to [0, RHO_MAX] */
 export function lag1Rho(reps: ReadonlyArray<ReadonlyArray<number | null>>): { rho: number; raw: number | null; pairs: number } {
   const all = reps.flatMap((r) => r.filter((x): x is number => x !== null));
   if (all.length < 3) return { rho: 0, raw: null, pairs: 0 };
@@ -119,18 +119,18 @@ export function lag1Rho(reps: ReadonlyArray<ReadonlyArray<number | null>>): { rh
   const den = all.reduce((s, x) => s + (x - m) * (x - m), 0) / all.length;
   if (pairs === 0 || !(den > 0)) return { rho: 0, raw: null, pairs };
   const raw = num / pairs / den;
-  // оценка по ~сотне пар шумит на ±0,1–0,2: поправка только при значимой связи (raw > 2/√пар), иначе её шум съедал бы
-  // чувствительность там, где окна независимы (время работы — независимые визиты)
+  // an estimate from ~a hundred pairs has ±0.1–0.2 noise: correct only for a significant link (raw > 2/√pairs), otherwise its noise would eat
+  // sensitivity where windows are independent (work time — independent visits)
   return { rho: raw > 2 / Math.sqrt(pairs) ? Math.min(RHO_MAX, raw) : 0, raw, pairs };
 }
 
 export interface TwinWindowRow { win: number; v: number | null; n: number; z: number | null; out: 'выше' | 'ниже' | null }
 export interface TwinAlarm {
-  /** окно тревоги и оценка начала сдвига (номера окон с 0; начало — ОМП по всему ряду, не позже тревоги) */
+  /** alarm window and estimated start of the shift (window numbers from 0; start — MLE over the whole series, no later than the alarm) */
   at: number; from: number; dir: 'up' | 'down'; stat: number;
-  /** среднее журнала с начала сдвига против среднего модели; относительное изменение и его 95 % ДИ (t по окнам) */
+  /** journal mean since the start of the shift versus the model mean; relative change and its 95 % CI (t over windows) */
   observed: number; expected: number; change: number; changeLo: number | null; changeHi: number | null; windowsSince: number;
-  /** P(такая же или большая сумма хотя бы по одному ряду за журнал | модель верна) — по тому же Монте-Карло */
+  /** P(the same or a larger sum on at least one series over the journal | the model is correct) — by the same Monte Carlo */
   pFamily: number;
 }
 export interface TwinSeries {
@@ -147,8 +147,8 @@ export interface TwinDrift {
 }
 
 /**
- * Ряды «шаг × метрика»: полоса ожидаемого по окнам модели, z, CUSUM с порогом под общую α. `model` — по шагу —
- * окна модели КАЖДОГО повтора ([повтор][окно]).
+ * "Step × metric" series: expected band from model windows, z, CUSUM with a threshold for the overall α. `model` — per step —
+ * the model windows of EACH replication ([replication][window]).
  */
 export function detectDrift(journal: ReadonlyMap<string, StepWindows>, model: ReadonlyMap<string, StepWindows[]>, T: number, alpha: number): TwinDrift {
   const pre: Array<{ step: string; metric: TwinMetric; sorted: number[]; reps: Array<Array<number | null>>; obs: WinVal[] } | TwinSeries> = [];

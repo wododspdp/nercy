@@ -1,4 +1,4 @@
-/** У3 (владелец 29.09): удаление станции переносит повторы; показывает, что переносится и теряется; конфликт — громко, с выбором. */
+/** Removing a station carries retries over; shows what is carried over and what is lost; a conflict is loud, with a choice. */
 import { describe, it, expect } from 'vitest';
 import {
   SANDBOX_SINK, removeStation, removeStationPlan, removeStationRetryBlock, validateSandbox,
@@ -11,7 +11,7 @@ import { useSandboxStore } from '../sandbox-store.js';
 const R3: SandboxRetry = { maxAttempts: 3, backoff: { kind: 'const', delay: 2 } };
 const R5: SandboxRetry = { maxAttempts: 5 };
 
-/** S1 → S2 → S3 → SINK; повторы — по параметрам */
+/** S1 → S2 → S3 → SINK; retries by parameters */
 function chain(inRetry?: SandboxRetry, outRetry?: SandboxRetry, selfRetry?: SandboxRetry): SandboxNet {
   return {
     source: { lambda: 0.5, cv: 1, route: 'S1' },
@@ -37,7 +37,7 @@ describe('У3: удаление станции и повторы', () => {
     const next = removeStation(net, 'S2');
     expect(edge(next, 'S1', 'S3')!.retry).toEqual(R3);
     expect(validateSandbox(next).filter((i) => i.severity === 'error')).toEqual([]);
-    // копия, не общий объект
+    // a copy, not a shared object
     edge(next, 'S1', 'S3')!.retry!.maxAttempts = 9;
     expect(edge(net, 'S2', 'S3')!.retry!.maxAttempts).toBe(3);
   });
@@ -56,7 +56,7 @@ describe('У3: удаление станции и повторы', () => {
     expect(removeStation(net, 'S2')).toBe(net);
     expect(edge(removeStation(net, 'S2', 'incoming'), 'S1', 'S3')!.retry).toEqual(R5);
     expect(edge(removeStation(net, 'S2', 'outgoing'), 'S1', 'S3')!.retry).toEqual(R3);
-    // стор: без выбора — сообщение, сеть та же
+    // the store: without a choice — a message, the network is unchanged
     useSandboxStore.getState().reset();
     useSandboxStore.setState({ net });
     useSandboxStore.getState().removeStation('S2');

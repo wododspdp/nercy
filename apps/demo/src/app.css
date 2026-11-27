@@ -1,14 +1,14 @@
 /*
- * Вёрстка публичной версии. МОБАЙЛ-ФЁРСТ и «под камеру»: страницу открывают с
- * телефона по ссылке из шортса, а экран результата снимают на видео.
+ * Layout of the public version. MOBILE-FIRST and "camera-ready": the page is opened
+ * on a phone from a link in a short video, and the result screen gets filmed.
  *
- * Композиция сознательно уходит от сетки одинаковых карточек: симптомы — строки
- * аудита во всю ширину, разбивка потерь — леджер с хайрлайнами, приговор —
- * фраза, внутри которой стоит число. Плитка «иконка + заголовок + текст» здесь
- * читалась бы как студенческий макет, а страница должна продавать.
+ * The composition deliberately avoids a grid of identical cards: symptoms are
+ * full-width audit rows, the loss breakdown is a ledger with hairlines, the verdict
+ * is a sentence with the number inside it. An "icon + title + text" tile would read
+ * as a student mock-up here, and the page has to sell.
  *
- * Все селекторы начинаются с `.opsdx`: вставка роутом в чужой лендинг не должна
- * трогать его вёрстку.
+ * Every selector starts with `.opsdx`: mounting the page as a route inside another
+ * landing must not touch that landing's layout.
  */
 
 .opsdx {
@@ -20,21 +20,21 @@
   color: var(--ink);
   background: var(--ground);
   /*
-   * Подсветка сцены — почти незаметная и НЕЙТРАЛЬНАЯ. Красное зарево по краям
-   * читалось как аварийный экран: страница пугала раньше, чем успевала что-то
-   * объяснить. Свет должен отделять слои, а не сигналить.
+   * The scene lighting is barely noticeable and NEUTRAL. A red glow at the edges
+   * read as an alarm screen: the page scared the visitor before it could explain
+   * anything. Light should separate layers, not signal.
    */
   background-image: none;
   background-attachment: fixed;
-  touch-action: manipulation; /* иначе тап «залипает» на ~300 мс */
+  touch-action: manipulation; /* otherwise a tap "sticks" for ~300 ms */
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }
 
 .opsdx * { box-sizing: border-box; }
 
-/* Зерно: тонкая плёнка поверх заливки. На видео убирает «пластиковость»
-   больших однотонных плоскостей, на статике почти незаметно. */
+/* Grain: a thin film over the fill. On video it removes the "plastic" look of
+   large flat areas; on a still it is almost invisible. */
 .opsdx .grain {
   position: fixed;
   inset: 0;
@@ -51,7 +51,7 @@
   padding: 0 var(--sp-4) 148px;
 }
 
-/* ── служебная шапка ───────────────────────────────────────────────────── */
+/* ── utility header ────────────────────────────────────────────────────── */
 
 .opsdx .topbar {
   position: relative;
@@ -65,9 +65,9 @@
   gap: var(--sp-4);
 }
 /*
- * Марка — подпись автора расчёта, а не служебная метка. Приглушённый серый
- * делал её незаметной: страница снова читалась как анонимная. Имя бренда идёт
- * основным чернилом, «Диагност» — вторичным.
+ * The brand mark is the signature of the calculation's author, not a utility label.
+ * A muted grey made it invisible: the page read as anonymous again. The brand name
+ * uses the primary ink, the product name the secondary one.
  */
 .opsdx .mark {
   display: inline-flex;
@@ -79,7 +79,7 @@
   color: var(--ink-2);
 }
 .opsdx .mark b { color: var(--ink); font-weight: 600; letter-spacing: 0.1em; }
-/* дугам нужен запас: штрих со скруглёнными концами выходит за геометрию пути */
+/* arcs need headroom: a stroke with round caps extends beyond the path geometry */
 .opsdx .mark svg { display: block; overflow: visible; flex: none; }
 
 .opsdx .progress { display: flex; gap: 5px; }
@@ -95,7 +95,7 @@
   box-shadow: none;
 }
 
-/* ── типографика ───────────────────────────────────────────────────────── */
+/* ── typography ────────────────────────────────────────────────────────── */
 
 .opsdx .display {
   font-family: var(--face-display);
@@ -125,11 +125,11 @@
 .opsdx .note { font-size: var(--t-note); line-height: 1.5; color: var(--ink-2); }
 .opsdx .muted { color: var(--ink-3); }
 .opsdx .num { font-family: var(--face-num); font-variant-numeric: tabular-nums; }
-/* диапазон не разрывается переносом: «25–» на одной строке и «44» на другой
-   читается как совсем другое число */
+/* a range must not break across lines: "25–" on one line and "44" on the next
+   reads as a completely different number */
 .opsdx .nb { white-space: nowrap; }
 
-/* ── экран 1: симптомы строками аудита ─────────────────────────────────── */
+/* ── screen 1: symptoms as audit rows ──────────────────────────────────── */
 
 .opsdx .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hair); }
 .opsdx .rows li { border-bottom: 1px solid var(--hair); }
@@ -153,9 +153,9 @@
 }
 .opsdx .row:hover { color: var(--ink); background: rgba(10, 10, 10, 0.03); }
 /*
- * Отмеченная строка — ГРАФИТ, не красная заливка. У бренда красный дозирован
- * (~10% площади): при десяти отметках красный wash превращал экран в сплошное
- * полотно и обесценивал сам акцент. Отметку несут точка, вес текста и сдвиг.
+ * A checked row is GRAPHITE, not a red fill. The brand uses red sparingly
+ * (~10% of the area): with ten checks a red wash turned the screen into a solid
+ * sheet and devalued the accent itself. The check is carried by the dot, the text weight and the shift.
  */
 .opsdx .row.on {
   color: var(--ink);
@@ -164,7 +164,7 @@
   padding-left: var(--sp-4);
 }
 
-/* отметка: кольцо → залитая точка. Форма меняется, не только цвет */
+/* check mark: ring → filled dot. The shape changes, not only the colour */
 .opsdx .dot {
   flex: none;
   width: 22px;
@@ -187,7 +187,7 @@
 .opsdx .row.on .dot { border-color: var(--accent); box-shadow: none; }
 .opsdx .row.on .dot::after { transform: scale(1); }
 
-/* ── экран 2: масштаб ──────────────────────────────────────────────────── */
+/* ── screen 2: scale ───────────────────────────────────────────────────── */
 
 .opsdx .field { padding: var(--sp-5) 0; border-bottom: 1px solid var(--hair); }
 .opsdx .field:last-of-type { border-bottom: 0; }
@@ -222,15 +222,15 @@
   box-shadow: 0 0 0 1px var(--accent-line);
 }
 
-/* ── нижняя панель действия ────────────────────────────────────────────── */
+/* ── bottom action bar ─────────────────────────────────────────────────── */
 
 .opsdx .dock {
   position: fixed;
   left: 0; right: 0; bottom: 0;
   z-index: 3;
   padding: var(--sp-4) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom, 0px));
-  /* сплошная подложка, а не полупрозрачный градиент: под кнопкой просвечивала
-     очередная строка симптома и обе надписи читались одна сквозь другую */
+  /* a solid backdrop, not a translucent gradient: the next symptom row showed
+     through under the button and the two texts read through each other */
   background: linear-gradient(180deg, rgba(247, 247, 245, 0) 0%, rgba(247, 247, 245, 0.97) 26%, var(--ground) 58%);
   backdrop-filter: blur(10px);
 }
@@ -241,8 +241,8 @@
   align-items: center;
   gap: var(--sp-3);
 }
-/* на телефоне подсказка встаёт НАД кнопкой: в строку они делили ширину так,
-   что кнопке оставалась половина экрана */
+/* on a phone the hint sits ABOVE the button: in one row they split the width so
+   that the button got only half the screen */
 .opsdx .dock-in.stacked { flex-direction: column; align-items: stretch; gap: var(--sp-2); }
 .opsdx .dock-in.stacked .counter { text-align: center; min-width: 0; }
 
@@ -265,9 +265,9 @@
 .opsdx .go:hover { transform: translateY(-1px); }
 .opsdx .go:active { transform: translateY(1px); }
 /*
- * Неактивная кнопка на светлом — НЕ полупрозрачный красный: бледно-розовое
- * поле с белым текстом читается хуже, чем просто серая рамка, и выглядит как
- * сломанная кнопка, а не как «пока нельзя».
+ * A disabled button on a light surface is NOT translucent red: a pale pink
+ * field with white text reads worse than a plain grey outline and looks like a
+ * broken button rather than "not yet".
  */
 .opsdx .go[disabled] {
   opacity: 1;
@@ -291,7 +291,7 @@
 .opsdx .back:hover { color: var(--ink); border-color: var(--line-strong); }
 .opsdx .counter { font-size: var(--t-note); color: var(--ink-3); min-width: 11ch; }
 
-/* ── экран 3: приговор ─────────────────────────────────────────────────── */
+/* ── screen 3: verdict ─────────────────────────────────────────────────── */
 
 .opsdx .verdict { padding: var(--sp-6) 0 var(--sp-5); }
 .opsdx .verdict-line {
@@ -313,11 +313,11 @@
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
   /*
-   * 🔴 ЧИСЛО БЕЛОЕ, А НЕ КРАСНОЕ И НЕ СВЕТЯЩЕЕСЯ. Пылающая цифра — визуальный
-   * язык рекламы курсов и крипты: она сообщает «нас надо бояться», хотя задача
-   * прямо обратная — показать, что считать умеют спокойно. Вес и размер уже
-   * дают весь нужный акцент; цвет тревоги остаётся карте, где он значит
-   * конкретную ступень состояния узла.
+   * 🔴 THE NUMBER IS WHITE, NOT RED AND NOT GLOWING. A blazing figure is the visual
+   * language of course and crypto ads: it says "be afraid", while the task is the
+   * opposite — to show a calm, competent calculation. Weight and size already
+   * give all the emphasis needed; the alarm colour stays on the map, where it means
+   * a specific state level of a node.
    */
   color: var(--ink);
   margin: var(--sp-3) 0;
@@ -338,7 +338,7 @@
   to { opacity: 1; transform: none; filter: none; }
 }
 
-/* обещание над списком симптомов: крупнее подсказки, тише заголовка */
+/* the promise above the symptom list: larger than a hint, quieter than a heading */
 .opsdx .promise {
   font-size: var(--t-note);
   line-height: 1.55;
@@ -347,7 +347,7 @@
   margin: calc(-1 * var(--sp-4)) 0 var(--sp-3);
 }
 
-/* рамка роста: то, ради чего основатель дочитывает до конца */
+/* the growth frame: the reason a founder reads to the end */
 .opsdx .growth {
   margin-top: var(--sp-6);
   padding: var(--sp-5);
@@ -359,12 +359,12 @@
 .opsdx .growth p:last-child { margin-bottom: 0; }
 
 /*
- * расхождение в ответах: вопрос рядом с числом, не стена вместо него.
+ * a mismatch in the answers: a question next to the number, not a wall instead of it.
  *
- * 🔴 ПРИМЕЧАНИЕ, А НЕ СЕКЦИЯ (UX-аудит 24.09): прежний блок с отступами секции
- * и крупным заголовком занимал 568 px — две трети экрана телефона — и читался
- * главной находкой страницы. Теперь кегль и линия как у `.gap-note`: мелко,
- * серой линией, заголовок — полужирная строка того же кегля.
+ * 🔴 A NOTE, NOT A SECTION: the earlier block with section spacing and a large
+ * heading took 568 px — two thirds of a phone screen — and read as the main
+ * finding of the page. Now the size and the rule match `.gap-note`: small, with
+ * a grey rule, the heading is a semibold line of the same size.
  */
 .opsdx .gap {
   margin-top: var(--sp-4);
@@ -379,7 +379,7 @@
 .opsdx .gap .gap-title { margin: 0 0 var(--sp-1); font-size: inherit; line-height: inherit; font-weight: 600; color: var(--ink); }
 .opsdx .gap p { margin: 0 0 var(--sp-2); }
 .opsdx .gap p:last-child { margin-bottom: 0; }
-/* выход «поправить» — ссылкой в строке, а не отдельной кнопкой под блоком */
+/* the "fix it" exit is an inline link, not a separate button under the block */
 .opsdx .gap .gap-fix {
   display: inline;
   padding: 0;
@@ -393,7 +393,7 @@
   white-space: nowrap;
 }
 
-/* та же находка на экране масштаба — пока человек ещё смотрит на ответы */
+/* the same finding on the scale screen — while the person is still looking at the answers */
 .opsdx .gap-note {
   margin: var(--sp-4) 0 0;
   padding: var(--sp-3) var(--sp-4);
@@ -404,7 +404,7 @@
   color: var(--ink-2);
   max-width: 54ch;
 }
-/* «Теперь сходится»: та же плашка, спокойное проявление без мигания и без тоста */
+/* "now consistent": the same note, a calm reveal without blinking and without a toast */
 .opsdx .gap-note.gap-ok {
   color: var(--ink);
   animation: gap-ok-in 240ms ease-out both;
@@ -413,8 +413,8 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
-/* тот же отклик у кнопок, когда подсказка стоит сверху (`dockEcho`): правят
-   обычно нижние вопросы, и «Теперь сходится» за верхним краем никто не видел */
+/* the same feedback next to the buttons when the note is at the top (`dockEcho`): people
+   usually edit the lower questions, and nobody saw "now consistent" above the top edge */
 .opsdx .dock-note {
   max-width: 680px;
   margin: 0 auto var(--sp-2);
@@ -425,13 +425,13 @@
 }
 
 /*
- * ПЛАШКА ПОЛУЧАТЕЛЯ: «это расчёт, который вам переслали».
+ * RECIPIENT NOTE: "this is a calculation that was forwarded to you".
  *
- * 🔴 НЕ БЛОК РАСХОЖДЕНИЯ (аудит стыков): на классе `.gap` она носила его серую
- * подложку и читалась «вопросом к ответам», а «Пройти самому» унаследовал
- * `.restart` и стоял по центру. Теперь — без подложки, тонкая акцентная
- * линия слева (красного — доля процента площади блока), кнопка — ссылкой в
- * строке текста.
+ * 🔴 NOT A MISMATCH BLOCK: on the `.gap` class it wore that block's grey backdrop
+ * and read as "a question about the answers", and the "take it yourself" button
+ * inherited `.restart` and sat centred. Now — no backdrop, a thin accent
+ * rule on the left (red is a fraction of a percent of the block area), the button is
+ * an inline link in the text.
  */
 .opsdx .received {
   margin-top: var(--sp-5);
@@ -461,14 +461,14 @@
 .opsdx .block > .note,
 .opsdx .bhead > .note { margin: 0 0 var(--sp-4); max-width: 42ch; }
 
-/* ── леджер: откуда число ──────────────────────────────────────────────── */
+/* ── ledger: where the number comes from ───────────────────────────────── */
 
 .opsdx .ledger { border-top: 1px solid var(--hair); }
 
 /*
- * Контейнер строки НЕ изображает кнопку: ни курсора, ни подсветки по наведению
- * у него нет. Нажимаемое здесь ровно одно — `.lrow-head`, и оно занимает всю
- * строку целиком (см. комментарий в `Breakdown.tsx`).
+ * The row container does NOT pretend to be a button: it has no pointer cursor and no
+ * hover highlight. Exactly one thing is clickable here — `.lrow-head` — and it
+ * covers the whole row (see the comment in `Breakdown.tsx`).
  */
 .opsdx .lrow {
   display: block;
@@ -480,8 +480,8 @@
 .opsdx .lrow-head {
   display: block;
   width: 100%;
-  /* поля строки живут на КНОПКЕ: иначе паддинг контейнера остаётся мёртвой
-     зоной по краям, и промах по краю снова читается как «не нажимается» */
+  /* the row padding lives on the BUTTON: otherwise the container padding stays a dead
+     zone at the edges, and a miss at the edge again reads as "not clickable" */
   padding: var(--sp-4) var(--sp-2);
   font: inherit;
   color: inherit;
@@ -499,7 +499,7 @@
   gap: var(--sp-3);
   width: 100%;
 }
-/* знак раскрытия: моноширинный бокс, чтобы «+»/«−» не дёргали сумму */
+/* expand sign: a monospace box so that "+"/"−" do not shift the amount */
 .opsdx .lrow-cue {
   flex: none;
   width: 18px;
@@ -510,7 +510,7 @@
   color: var(--ink-3);
 }
 .opsdx .lrow-absorbed { margin-top: 6px; }
-/* строка, посчитанная по СВОИМ числам, помечена — видно, что уточнено */
+/* a row computed from the visitor's OWN numbers is marked — it shows what was refined */
 .opsdx .lrow.refined .lrow-t::after {
   content: ' · ваши цифры';
   font-size: var(--t-note);
@@ -557,8 +557,8 @@
 .opsdx .f-op { color: var(--ink-3); opacity: 0.65; }
 .opsdx .why {
   display: block;
-  /* поля строки уехали на кнопку, поэтому раскрытый блок держит свои —
-     иначе он прилипал к краям леджера */
+  /* the row padding moved to the button, so the expanded block keeps its own —
+     otherwise it stuck to the ledger edges */
   margin: 0 var(--sp-2) var(--sp-4);
   padding: var(--sp-3);
   background: var(--layer-2);
@@ -573,7 +573,7 @@
   to { opacity: 1; transform: none; }
 }
 
-/* ── переключатель есть/можно ──────────────────────────────────────────── */
+/* ── as-is / could-be switch ───────────────────────────────────────────── */
 
 .opsdx .switch {
   display: flex;
@@ -603,19 +603,19 @@
   box-shadow: var(--shadow-1);
 }
 
-/* ── карта ─────────────────────────────────────────────────────────────── */
+/* ── map ───────────────────────────────────────────────────────────────── */
 
 /*
- * 🔴 НА ТЕЛЕФОНЕ КАРТА ИДЁТ ВО ВСЮ ШИРИНУ ЭКРАНА. Замер на 390 px: в колонке
- * контента сота выходила 30×35 px — меньше минимальной цели нажатия (44 px), и
- * промах по соседней соте читался как «карта не отвечает». Отрицательные поля
- * возвращают карте те же 36 px, что съедали отступы страницы.
+ * 🔴 ON A PHONE THE MAP SPANS THE FULL SCREEN WIDTH. Measured at 390 px: inside
+ * the content column a cell came out at 30×35 px — below the minimum tap target (44 px),
+ * and a miss onto a neighbouring cell read as "the map does not respond". Negative
+ * margins give the map back the 36 px that the page padding took.
  */
 .opsdx .map {
   position: relative;
   margin: 0 calc(-1 * var(--sp-4));
-  /* на узком экране поле карты отдаётся сотам: каждые 8 px здесь — это
-     проценты к цели нажатия, а рамку и так держит линия */
+  /* on a narrow screen the map padding is given to the cells: every 8 px here is
+     a few percent of the tap target, and the rule holds the frame anyway */
   padding: 2px;
   background: var(--layer-1);
   border: 1px solid var(--hair);
@@ -630,7 +630,7 @@
   color: var(--ink-3);
 }
 
-/* ── зоны: группа читается как участок, а не как случайная тройка сот ──── */
+/* ── zones: a group reads as an area, not as a random triple of cells ──── */
 
 .opsdx .zone polygon {
   fill: rgba(10, 10, 10, 0.022);
@@ -640,12 +640,12 @@
 }
 .opsdx .zone.touched polygon { fill: rgba(179, 90, 42, 0.045); stroke: rgba(179, 90, 42, 0.22); }
 /*
- * 🔴 КЕГЛЬ ПОДПИСИ ЗОНЫ — ПО ЗАМЕРУ НА ТЕЛЕФОНЕ, а не «на глаз в макете».
- * При 9 единицах viewBox на экране 390 px подпись выходила 7,3 px — вдвое ниже
- * минимума продукта (13 px, дислексия у заказчика этих правил). Единицы здесь
- * не пиксели: карта масштабируется, поэтому кегль подобран так, чтобы на самом
- * узком экране получалось не меньше минимума. Ширину строки при этом стережёт
- * замок в `honeycomb.test.ts` — иначе подпись вылезет за край карты.
+ * 🔴 THE ZONE LABEL SIZE COMES FROM A MEASUREMENT ON A PHONE, not "by eye in a mock-up".
+ * At 9 viewBox units on a 390 px screen the label came out at 7.3 px — half the
+ * product minimum (13 px, an accessibility requirement). The units here are
+ * not pixels: the map scales, so the size is chosen to give at least the minimum on
+ * the narrowest screen. The line width is guarded by a lock in
+ * `honeycomb.test.ts` — otherwise the label would stick out past the map edge.
  */
 .opsdx .zone-cap {
   font-family: var(--face-text);
@@ -654,19 +654,19 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   fill: var(--ink-3);
-  /* обводка полотном вместо плашки: подпись проходит над связями и остаётся
-     читаемой, не пряча под собой прямоугольник */
+  /* a stroke in the canvas colour instead of a plate: the label passes over the links
+     and stays readable without hiding a rectangle underneath */
   stroke: var(--layer-1);
   stroke-width: 4;
   stroke-linejoin: round;
   paint-order: stroke;
 }
-/* зона под курсором/выбором чуть плотнее: понятно, о какой группе речь */
+/* the hovered/selected zone is slightly denser: it shows which group is meant */
 .opsdx .zone.active polygon { fill: rgba(10, 10, 10, 0.05); stroke: var(--line); }
 .opsdx .zone.touched .zone-cap { fill: var(--ink-2); }
 
-/* список зон под картой: постоянные имена участков обычным текстом, где кегль
-   честный на любом экране (на карте подпись показывается только у активной) */
+/* zone list under the map: permanent area names in plain text, where the size is
+   honest on any screen (on the map only the active zone shows its label) */
 .opsdx .zone-legend {
   display: flex;
   flex-wrap: wrap;
@@ -681,7 +681,7 @@
 }
 .opsdx .zone-legend li.touched { color: var(--ink-2); font-weight: 600; }
 
-/* ── сота: кольцо несёт состояние, тело — поверхность под значок ───────── */
+/* ── cell: the ring carries the state, the body is the surface for the icon ─ */
 
 .opsdx .hx { cursor: pointer; }
 .opsdx .hx-ring,
@@ -704,13 +704,13 @@
 .opsdx .hx text { font-size: 10px; font-weight: 700; }
 
 /*
- * 🔴 НИКАКОЙ ПРЯМОУГОЛЬНОЙ РАМКИ ФОКУСА НА СОТЕ. Тап по соте даёт ей фокус, и
- * браузер рисовал штатный `outline: auto` — чёрный прямоугольник со
- * скруглёнными углами по габариту группы, поверх соседних сот (скриншот
- * владельца, iPhone/Threads; в Chromium с тач-эмуляцией — у всех 18 сот).
- * Общее правило `.opsdx :focus-visible` здесь тоже не годится: оно рисует тот
- * же прямоугольник, только с клавиатуры. Фокус с клавиатуры показывает контур
- * `.hx-focus` — по форме соты.
+ * 🔴 NO RECTANGULAR FOCUS FRAME ON A CELL. Tapping a cell focuses it, and the
+ * browser drew its default `outline: auto` — a black rectangle with rounded
+ * corners around the group's bounding box, over neighbouring cells (seen on an
+ * iPhone in an in-app browser; in Chromium with touch emulation — on all 18 cells).
+ * The general rule `.opsdx :focus-visible` does not fit here either: it draws the
+ * same rectangle, only from the keyboard. Keyboard focus is shown by the
+ * `.hx-focus` outline, which follows the cell shape.
  */
 .opsdx .hx,
 .opsdx .hx:focus,
@@ -728,12 +728,12 @@
 .opsdx .hx:focus-visible .hx-focus { stroke: var(--ink); }
 
 /*
- * Ступень читается тремя каналами: цвет кольца, плотность тела и значок.
+ * The level is read through three channels: ring colour, body density and a glyph.
  *
- * 🔴 ТЕЛО СОТЫ — НЕПРОЗРАЧНОЕ. Замер на живой карте: полупрозрачная заливка
- * поверх сплошного кольца давала ровный красный блин, в котором ни значка зоны,
- * ни значка ступени видно не было — три канала схлопывались в один цвет.
- * Оттенки заранее смешаны с полотном, поэтому штрих на них остаётся контрастным.
+ * 🔴 THE CELL BODY IS OPAQUE. Measured on the live map: a translucent fill
+ * over a solid ring gave a flat red disc in which neither the zone icon nor the
+ * level glyph was visible — three channels collapsed into one colour.
+ * The tints are pre-mixed with the canvas, so the stroke stays in contrast on them.
  */
 .opsdx .hx.pain-1 .hx-ring { fill: var(--touch); }
 .opsdx .hx.pain-1 .hx-body { fill: #f4f2ed; }
@@ -747,7 +747,7 @@
 .opsdx .hx.healthy .hx-ring { fill: var(--calm); }
 .opsdx .hx.healthy .hx-body { fill: #f2f2f0; }
 
-/* отклик на палец: тело подаётся вперёд, кольцо — сильнее (как на ops-карте) */
+/* touch feedback: the body moves forward, the ring more strongly (as on the ops map) */
 .opsdx .hx:hover .hx-body { transform: scale(1.1); }
 .opsdx .hx:hover .hx-ring { transform: scale(1.14); }
 .opsdx .hx:active .hx-body { transform: scale(1.02); transition-duration: 110ms; }
@@ -756,11 +756,11 @@
 .opsdx .hx.sel .hx-body { fill: #fdeeef; }
 
 /*
- * ВТОРОЙ КАДР: видно, ЧТО меняется. Раньше «как может быть» гасил все различия
- * — восемнадцать одинаковых сот, и владелец прочитал кадр как «убирает всё».
- * Теперь участки, которые меняются, стоят в собранном тоне и в полную яркость,
- * а те, что и сейчас в порядке, уходят на второй план: сравнивать нужно с
- * первым кадром, а не внутри второго.
+ * SECOND FRAME: it shows WHAT changes. Earlier "as it could be" removed all the
+ * differences — eighteen identical cells, and the frame read as "everything is removed".
+ * Now the areas that change are shown in the settled tone at full brightness,
+ * and those already fine recede: the comparison is with the
+ * first frame, not within the second.
  */
 .opsdx .hx.mend .hx-ring { fill: var(--mend); }
 .opsdx .hx.mend .hx-body { fill: var(--mend-wash); }
@@ -769,13 +769,13 @@
 .opsdx .map svg.mending .hx.mend { opacity: 1; }
 .opsdx .chip.mend .glyph { font-weight: 700; }
 
-/* фокус ветки: карта гаснет, светится только то, что связано с выбранным */
+/* branch focus: the map dims, only what is linked to the selected node stays lit */
 .opsdx .map svg.focused .hx { opacity: 0.24; transition: opacity 220ms ease; }
 .opsdx .map svg.focused .hx.on { opacity: 1; }
 .opsdx .map svg.focused .zone polygon { opacity: 0.5; }
 
-/* зажигание висит на ВНУТРЕННЕЙ группе: `animation: both` перебило бы гашение
-   ветки, если бы стояло на самой соте (см. комментарий в HoneycombTree.tsx) */
+/* the light-up animation sits on the INNER group: `animation: both` would override the
+   branch dimming if it were on the cell itself (see the comment in HoneycombTree.tsx) */
 .opsdx .hx-in.cascade { opacity: 0; transform-box: fill-box; transform-origin: center; }
 .opsdx .hx-in.cascade.lit {
   animation: opsdx-ignite var(--ignite, 420ms) cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -788,8 +788,8 @@
 }
 
 .opsdx .edge {
-  /* холодные связи почти гаснут: их 30+, и на прежней яркости карта читалась
-     как паутина, в которой не видно ни зон, ни каскада */
+  /* cold links are almost off: there are 30+ of them, and at the old brightness the map
+     read as a web in which neither zones nor the cascade were visible */
   stroke: rgba(10, 10, 10, 0.03);
   stroke-width: 1;
   transition: stroke var(--sw, 1200ms) ease, stroke-width var(--sw, 1200ms) ease;
@@ -800,10 +800,10 @@
   filter: none;
 }
 /*
- * Связь ВЕТКИ показывается только по клику — тем же решением, что на
- * операционной карте платформы: постоянные тридцать линий читаются как
- * паутина, в которой не видно ни зон, ни каскада. Пунктир отличает «эта связь
- * выбрана сейчас» от «оба конца горят» (сплошная тёплая).
+ * A BRANCH link is shown only on click — the same decision as on the platform's
+ * operations map: thirty permanent lines read as a web in which neither zones
+ * nor the cascade are visible. The dash tells "this link is selected now" apart
+ * from "both ends are lit" (solid warm).
  */
 .opsdx .edge.on {
   stroke: var(--accent-line);
@@ -817,9 +817,9 @@
 .opsdx .core polygon { fill: var(--layer-1); stroke: var(--line-strong); stroke-width: 1.5; }
 .opsdx .core text { font-size: 11px; fill: var(--ink-3); }
 
-/* чипы узлов: имена крупным кеглем и нормальные цели нажатия */
+/* node chips: names in a large size and proper tap targets */
 .opsdx .chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-4); }
-/* расшифровка знаков карты: без неё ◆ ▲ ▫ · читаются как декор */
+/* key to the map glyphs: without it ◆ ▲ ▫ · read as decoration */
 .opsdx .chips-key {
   flex-basis: 100%;
   display: flex;
@@ -850,7 +850,7 @@
 .opsdx .chip.on { color: var(--ink); background: var(--layer-3); border-color: var(--accent-line); }
 .opsdx .chip .glyph { font-size: 15px; line-height: 1; }
 
-/* панель узла: поднятая поверхность, без цветной полосы слева */
+/* node panel: a raised surface, no coloured stripe on the left */
 .opsdx .sheet {
   margin-top: var(--sp-4);
   padding: var(--sp-4);
@@ -871,7 +871,7 @@
 .opsdx .sheet p { margin: 0 0 var(--sp-2); color: var(--ink-2); }
 .opsdx .sheet p:last-child { margin-bottom: 0; }
 
-/* ── первые шаги ───────────────────────────────────────────────────────── */
+/* ── first steps ───────────────────────────────────────────────────────── */
 
 .opsdx .steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
 .opsdx .steps li {
@@ -891,8 +891,8 @@
 }
 .opsdx .steps b { display: block; font-size: var(--t-lead); font-weight: 650; letter-spacing: -0.01em; }
 .opsdx .steps span { display: block; margin-top: 2px; font-size: var(--t-note); color: var(--ink-3); }
-/* первое конкретное действие: отделено линией слева, чтобы читалось как
-   отдельное поручение, а не как продолжение описания шага */
+/* the first concrete action: set off by a rule on the left so that it reads as
+   a separate assignment, not as a continuation of the step description */
 .opsdx .smove {
   margin-top: var(--sp-3) !important;
   padding-left: var(--sp-3);
@@ -901,12 +901,12 @@
   max-width: 54ch;
 }
 
-/* ── финальный блок ────────────────────────────────────────────────────── */
+/* ── final block ───────────────────────────────────────────────────────── */
 
 /*
- * Финальный блок — ГРАФИТ с тонкой красной рамкой, а не красная плита. Красной
- * заливкой блок конкурировал с собственной кнопкой: два красных поля подряд, и
- * глазу негде остановиться. Красный здесь ровно один — сама кнопка.
+ * The final block is GRAPHITE with a thin red border, not a red slab. With a red
+ * fill the block competed with its own button: two red fields in a row and nowhere
+ * for the eye to rest. There is exactly one red thing here — the button itself.
  */
 .opsdx .close {
   margin-top: var(--sp-7);
@@ -935,8 +935,8 @@
 .opsdx .cta:hover { transform: translateY(-1px); }
 
 /*
- * Канал автора — вторичное действие: контурная кнопка цвета текста, без
- * красного. Красный на экране ровно один — основная кнопка над ней.
+ * The author's channel is a secondary action: an outline button in the text colour,
+ * no red. There is exactly one red thing on screen — the primary button above it.
  */
 .opsdx .channel {
   display: flex;
@@ -976,7 +976,7 @@
   text-underline-offset: 4px;
 }
 .opsdx .restart:hover { color: var(--ink); }
-/* три пути правки в одну строку: на телефоне переносятся сами */
+/* three ways to edit, in one row: on a phone they wrap by themselves */
 .opsdx .edit-row {
   display: flex;
   flex-wrap: wrap;
@@ -986,7 +986,7 @@
 }
 .opsdx .edit-row .restart { margin: 0; }
 
-/* ── фокус клавиатуры: видимый на тёмном ───────────────────────────────── */
+/* ── keyboard focus: visible on dark ───────────────────────────────────── */
 
 .opsdx :focus-visible {
   outline: 2px solid var(--accent);
@@ -994,20 +994,20 @@
   border-radius: var(--r-sm);
 }
 
-/* ── десктоп ───────────────────────────────────────────────────────────── */
+/* ── desktop ───────────────────────────────────────────────────────────── */
 
-/* ── десктоп ───────────────────────────────────────────────────────────────
+/* ── desktop ───────────────────────────────────────────────────────────────
  *
- * Не «та же колонка, только по центру». На широком экране страница обязана
- * пользоваться шириной: симптомы идут в две колонки, а на экране результата
- * разбор и карта стоят рядом — глазу не нужно листать между числом и схемой,
- * которую это число описывает.
+ * Not "the same column, just centred". On a wide screen the page must
+ * use the width: symptoms go in two columns, and on the result screen the
+ * breakdown and the map stand side by side — the eye does not have to scroll between
+ * the number and the diagram that the number describes.
  */
 
 @media (min-width: 720px) {
   .opsdx .stage { padding-bottom: 160px; }
   .opsdx .row { font-size: 21px; min-height: 74px; }
-  /* на просторном экране карте хватает колонки: поля возвращаются */
+  /* on a roomy screen the column is enough for the map: the margins come back */
   .opsdx .map { margin: 0; padding: var(--sp-2); }
 }
 
@@ -1016,7 +1016,7 @@
   .opsdx .topbar { max-width: 1120px; }
   .opsdx .stage { padding: 0 var(--sp-6) 160px; }
 
-  /* симптомы: две колонки, разделены волосяной линией */
+  /* symptoms: two columns separated by a hairline */
   .opsdx .rows {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -1025,7 +1025,7 @@
   }
   .opsdx .rows li { border-top: 1px solid var(--hair); border-bottom: 0; }
 
-  /* приговор: число слева, оговорка справа — фраза не растягивается на всю ширину */
+  /* verdict: the number on the left, the caveat on the right — the sentence does not stretch across the full width */
   .opsdx .verdict {
     display: grid;
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
@@ -1036,7 +1036,7 @@
   .opsdx .verdict-line { grid-column: 1; }
   .opsdx .fineprint { grid-column: 2; margin: 0; border-top: 0; padding-top: 0; }
 
-  /* результат: разбор и карта рядом */
+  /* result: breakdown and map side by side */
   .opsdx .result-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1045,10 +1045,10 @@
   }
   .opsdx .result-grid > .block { margin-top: var(--sp-6); }
 
-  /* карта в своей колонке липкая: разбор листается, схема остаётся перед глазами */
+  /* the map is sticky in its column: the breakdown scrolls, the diagram stays in view */
   .opsdx .result-grid .map-col { position: sticky; top: var(--sp-5); }
 
-  /* шаги — тремя колонками, как три направления, а не список */
+  /* steps in three columns, as three directions rather than a list */
   .opsdx .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-5); }
   .opsdx .steps li { border-top: 1px solid var(--hair); border-bottom: 0; padding-top: var(--sp-4); }
   .opsdx .steps li:first-child { border-top: 1px solid var(--hair); }
@@ -1058,14 +1058,14 @@
   .opsdx .close p { grid-column: 1; margin: 0; }
   .opsdx .close .cta { grid-column: 2; grid-row: 1 / span 2; }
 
-  /* нижняя панель не на всю ширину экрана: действие живёт в колонке контента */
+  /* the bottom bar does not span the full screen width: the action lives in the content column */
   .opsdx .dock-in { max-width: 1120px; }
   .opsdx .dock-in.stacked { flex-direction: row; align-items: center; justify-content: flex-end; }
   .opsdx .dock-in.stacked .counter { text-align: right; min-width: 0; flex: 1; }
   .opsdx .dock-in .go { flex: none; min-width: 280px; }
 }
 
-/* ── движение отключено пользователем ──────────────────────────────────── */
+/* ── motion disabled by the user ───────────────────────────────────────── */
 
 @media (prefers-reduced-motion: reduce) {
   .opsdx .hx-in.cascade,
@@ -1087,7 +1087,7 @@
   .opsdx .edge,
   .opsdx .go,
   .opsdx .cta { transition: none !important; }
-  /* отклик на нажатие остаётся, но мгновенный: без него непонятно, сработал тап */
+  /* the press feedback stays but is instant: without it, it is unclear whether the tap worked */
   .opsdx .hx:hover .hx-body,
   .opsdx .hx:hover .hx-ring { transform: none !important; }
 }

@@ -1,22 +1,22 @@
 /**
- * ЗАМОК НА ВИДИМУЮ ПОДПИСЬ УЗЛА (аудит 15.09, второй круг).
+ * LOCK ON THE VISIBLE NODE LABEL.
  *
- * Замер, ради которого замок написан. Предыдущий круг перенёс проверки новой
- * физики с мёртвого рисовальщика на живой `sandboxLayout` — и это был шаг в
- * верную сторону, но остановился на слое ПОД экраном: `sandbox-transit-view`
- * проверяет `nodes[].data.label`, то есть ДАННЫЕ для холста. Мутация
- * `{data.label}` → `{''}` в `NetworkCanvas.tsx:42` — единственном месте, где
- * подпись превращается в разметку, — пережила весь набор (221 файл, 4535
- * тестов, exit 0): схема могла рисовать безымянные прямоугольники, и никто бы
- * не заметил.
+ * The measurement the lock was written for. An earlier round moved the checks of new
+ * physics from a dead renderer onto the live `sandboxLayout` — a step in the
+ * right direction, but it stopped at the layer BELOW the screen: `sandbox-transit-view`
+ * checks `nodes[].data.label`, i.e. the DATA for the canvas. The mutation
+ * `{data.label}` → `{''}` in `NetworkCanvas.tsx` — the only place where
+ * a label turns into markup — survived the whole suite (221 files, 4535
+ * tests, exit 0): the diagram could draw nameless rectangles and nobody would
+ * notice.
  *
- * Здесь подпись РЕНДЕРИТСЯ. `IONode` тянет `Handle` из React Flow, которому
- * нужен стор, поэтому рендер идёт внутри `ReactFlowProvider` — без него узел
- * падает (проверено).
+ * Here the label IS RENDERED. `IONode` pulls `Handle` from React Flow, which
+ * needs a store, so the render goes inside `ReactFlowProvider` — without it the node
+ * crashes (checked).
  *
- * Второе: число в подписи берётся ИЗ ЗАДАЧИ (`task.transits[].meanTime`), а не
- * из перенесённой сети. Сверять экран с выводом переносчика — значит сверять
- * переносчик с самим собой; ровно на этом предыдущая редакция замка ослабла.
+ * Second: the number in the label is taken FROM THE TASK (`task.transits[].meanTime`), not
+ * from the transferred network. Checking the screen against the converter's output means checking
+ * the converter against itself; that is exactly where the earlier version of the lock weakened.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -34,7 +34,7 @@ const cfgOf = (t: Task): Config => ({
 });
 const netOf = (t: Task): SandboxNet => taskToSandboxNet(t, cfgOf(t));
 
-/** Весь видимый текст узлов вида io — так, как его увидит игрок. */
+/** All visible text of io nodes — as the player will see it. */
 const renderedIoText = (t: Task): string => {
   const net = netOf(t);
   const { nodes } = sandboxLayout(net, null, sandboxLayoutPositions(net));
@@ -47,8 +47,8 @@ const renderedIoText = (t: Task): string => {
 };
 
 const TRANSIT_TASKS = CURATED.filter((t) => (t.transits?.length ?? 0) > 0);
-// повторы живут на РЁБРАХ станции, а не на станции: фильтр по `s.retry` давал
-// пустой набор, и замок на DLQ молча не стерёг ничего (поймано при первом прогоне)
+// retries live on the station's EDGES, not on the station: a filter by `s.retry` gave
+// an empty set, and the DLQ lock silently guarded nothing (caught on the first run)
 const RETRY_TASKS = CURATED.filter((t) => t.stations.some((s) => (s.out ?? []).some((e) => e.retry !== undefined)));
 
 describe('схема конструктора: подпись узла доходит до разметки', () => {
@@ -61,7 +61,7 @@ describe('схема конструктора: подпись узла дохо�
       const text = renderedIoText(t);
       expect(text, 'глиф дороги в разметке').toContain('🛣');
       for (const tr of t.transits ?? []) {
-        // число ИЗ ЗАДАЧИ, а не из перенесённой сети
+        // the number FROM THE TASK, not from the transferred network
         expect(text, `время в пути ${tr.meanTime} из задачи`).toContain(tr.meanTime.toFixed(2));
       }
     });

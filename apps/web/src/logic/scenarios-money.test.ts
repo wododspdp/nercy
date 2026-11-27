@@ -1,12 +1,12 @@
 /**
- * Д2 — деньги в сравнении вариантов. Замки:
- *  1. прибыль варианта считается по ЕГО сети (смены, ставки) и по ценам, переданным в набор — не по базе, не молча
- *     по учебным;
- *  2. вариант, отличающийся только ставкой, — тот же мир движка: разница ТОЧНАЯ, вердикт по знаку, а не «различить
- *     нельзя, добавьте репликаций» (замер до правки: −$4000 при вердикте «различить нельзя»);
- *  3. точность не раздаётся там, где мир другой (другая сеть движка, независимые сиды);
- *  4. семья «вердикт по всем метрикам» не выросла — прибыль только в одиночном сравнении;
- *  5. что в деньгах условно — словами, до чисел.
+ * Money in variant comparison. Locks:
+ *  1. a variant's profit is computed on ITS network (shifts, rates) and at the prices passed into the set — not on the base, not silently
+ *     at training prices;
+ *  2. a variant differing only in a rate is the same engine world: the difference is EXACT, the verdict is by sign, not "cannot be
+ *     distinguished, add replications" (measured before the fix: −$4000 with the verdict "cannot be distinguished");
+ *  3. exactness is not handed out where the world is different (another engine network, independent seeds);
+ *  4. the "verdict on all metrics" family did not grow — profit is only in the single comparison;
+ *  5. what is conditional in the money — in words, before the numbers.
  */
 import { describe, it, expect } from 'vitest';
 import { replicate, hashNetwork } from '@ops/core';
@@ -54,7 +54,7 @@ describe('Д2: прибыль варианта — по его сети и по 
     const run = runScenarioSet(set(one(2, 2)), RUN);
     expect(run.economics).toEqual(DEFAULT_ECONOMICS);
     const own = runScenarioSet(set(one(2, 2)), { ...RUN, economics: { ...DEFAULT_ECONOMICS, revenuePerUnit: 20 } });
-    // выручка вдвое — прибыль базы выросла ровно на 10 × доехавших
+    // revenue doubled — the base profit grew by exactly 10 × the delivered
     expect(own.scenarios[0]!.mean).toBeGreaterThan(run.scenarios[0]!.mean + 1000);
   });
 
@@ -71,7 +71,7 @@ describe('🔴 Д2: только ставка → разница ТОЧНАЯ, �
     const rep = scenarioReport(set(one(2, 2)), RUN);
     const p = rep.comparison.pairwise[0]!;
     expect(p.exact).toBe(true);
-    expect(p.diff).toBeCloseTo(-1 * 2 * WINDOW, 6); // +1 к ставке × 2 человека × окно
+    expect(p.diff).toBeCloseTo(-1 * 2 * WINDOW, 6); // +1 to the rate × 2 people × the window
     expect(p.verdict).toBe('worse');
     expect(p.ci.lo).toBe(p.diff);
     expect(p.ci.hi).toBe(p.diff);
@@ -187,7 +187,7 @@ describe('Д2: заметки только о прогнанных', () => {
 });
 
 describe('🔴 ревью 8e6fa8e (HIGH-1): порядок ключей значим для движка — «точно» не раздаётся по канонизированному хэшу', () => {
-  /** заявка набирает метки x и y; на развилке вес — по ПЕРВОЙ подходящей метке в порядке ключей `probByTag` */
+  /** a job collects marks x and y; at the fork the weight is by the FIRST matching mark in the key order of `probByTag` */
   const tagged = (w: Record<string, number>, w2: Record<string, number>): SandboxNet => ({
     source: { lambda: 0.5, cv: 1 },
     stations: [
@@ -238,8 +238,8 @@ describe('🔴 ревью 8e6fa8e (HIGH-1): порядок ключей знач
   });
 
   it('ранжирование: поддельный общий ключ при шумных разностях не даёт «порядок различим»', () => {
-    // тот же ключ и сид, разности ШУМЯТ вокруг крошечного среднего — статистика не различает;
-    // без второго замка «точно» объявило бы и вердикт, и порядок
+    // the same key and seed, the differences are NOISY around a tiny mean — statistics does not distinguish them;
+    // without the second lock "exact" would declare both a verdict and an order
     const run = runScenarioSet(set(one(2, 1)), { ...RUN, metric: 'leadMean' });
     const [a, b] = run.scenarios;
     const noisy = a!.perRep.map((x, i) => x + (i % 2 === 0 ? 0.01 : -0.009));

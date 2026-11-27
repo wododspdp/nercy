@@ -1,6 +1,6 @@
 import { simulate } from '../../packages/core/src/sim.ts';
-// Обслуживание НАЧАЛОСЬ в окне (t=10), но закончится в t=110 — за горизонтом 105.
-// Если `served` — «число завершённых обслуживаний в окне», должно быть 0.
+// Service STARTED inside the window (t=10) but ends at t=110 — beyond the horizon of 105.
+// If `served` means "number of services completed in the window", it must be 0.
 const r = simulate({nodes:[
   {id:'src',kind:'source',interarrival:{kind:'deterministic',mean:10},route:'A'},
   {id:'A',kind:'station',servers:1,service:{kind:'deterministic',mean:100},out:[{to:'sink',prob:1}]},

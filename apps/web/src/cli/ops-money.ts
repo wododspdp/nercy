@@ -1,11 +1,11 @@
 /**
- * U3-П4 (этап 8): `ops money <модель.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--out f]` — слои денег,
- * посчитанные движком (`logic/money-layers.ts`):
- *  - неформальный обход (`costs.bypass`): во что обходится обход (риск × частота) и во что обойдётся запрет
- *    (второй прогон: работа ложится на регламентный путь, часть уходит вне системы);
- *  - деньги по классам и ABC (выручка / маржа / нагрузка) + ABC маршрутов (`costs.revenueByClass/revenueByTag/directByClass`);
- *  - цикл денег по классу (`costs.payment`: предоплата, задержка, неоплата).
- * Конверт — общий (`envelope.ts`); человеческий текст — `result.text` (печатается в stderr).
+ * `ops money <model.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--out f]` — money layers computed by the
+ * engine (`logic/money-layers.ts`):
+ *  - informal bypass (`costs.bypass`): what the bypass costs (risk × frequency) and what a ban would cost (a second
+ *    run: the work lands on the regular path, part of it leaves the system);
+ *  - money by class and ABC (revenue / margin / load) + ABC of routes (`costs.revenueByClass/revenueByTag/directByClass`);
+ *  - cash cycle per class (`costs.payment`: prepayment, delay, non-payment).
+ * The envelope is the shared one (`envelope.ts`); the human text is `result.text` (printed to stderr).
  */
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -17,7 +17,7 @@ import { parseCosts } from '../logic/findings-money.js';
 import { moneyLayers, type MoneyLayersReport } from '../logic/money-layers.js';
 
 export const MONEY_R = 10;
-/** ревью U3-П4 (L6): предел повторов — без него `--R 100000` просто висит */
+/** replication limit — without it `--R 100000` simply hangs */
 export const MONEY_R_MAX = 200;
 
 export interface MoneyArgs { file: string; out: string; R?: number; seed?: number; warmup?: number; horizon?: number }
@@ -54,8 +54,8 @@ export function opsMoney(text: string, file: string, a: Pick<MoneyArgs, 'R' | 's
   const l = loadNet(text);
   if (Array.isArray(l)) return envelope('invalid', meta, l);
   const net = l.net;
-  // цены — из СЫРОГО входа: пакет приносит их как есть, а файл конструктора уже очищен импортом и его предупреждения
-  // `loadNet` не возвращает (ревью U3-П4, M3) — разбор тот же, битое названо и отброшено
+  // prices come from the RAW input: a package brings them as is, while a designer file is already cleaned by import and
+  // `loadNet` does not return its warnings — the parsing is the same, malformed entries are named and dropped
   const w: string[] = [];
   const raw = JSON.parse(text) as Record<string, unknown>;
   const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

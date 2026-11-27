@@ -1,19 +1,21 @@
 /**
- * U3-П8 (этап 11): ДВУСТОРОННИЙ CUSUM с порогом под заданную долю ложных тревог за весь горизонт.
+ * TWO-SIDED CUSUM with a threshold set for a given false-alarm share over the whole horizon.
  *
- * Зачем не карта Шухарта (`spc.ts`): сдвиг на 0,5–1 σ карта «3 σ» ловит в среднем за 44–155 точек (ARL), CUSUM с
- * k = 0,5 — за 10–17; у двойника точка — окно журнала (неделя), а «увидеть раньше собственника» значит за единицы окон.
+ * Why not a Shewhart chart (`spc.ts`): a "3 σ" chart catches a 0.5–1 σ shift in 44–155 points on average (ARL), CUSUM
+ * with k = 0.5 — in 10–17; for the twin a point is a log window (a week), and "seeing it before the owner does" means
+ * within a few windows.
  *
- * Вход — стандартизованный ряд z (при неизменном процессе ≈ N(0, 1), независимые точки). Порог h подбирается НЕ по
- * таблице ARL, а под вопрос владельца: «вероятность хотя бы одной ложной тревоги за T окон по любому из M рядов ≤ α».
- * Для ряда — α₁ = 1 − (1 − α)^(1/M) (Шидак: для положительно связанных рядов не хуже), h — (1 − α₁)-квантиль
- * max_t max(S⁺, S⁻) на T точках, по Монте-Карло на N(0, 1) со своим сидом (детерминирован).
+ * The input is a standardized series z (≈ N(0, 1) with independent points while the process is unchanged). The
+ * threshold h is chosen NOT from an ARL table but for the owner's question: "the probability of at least one false
+ * alarm over T windows on any of M series ≤ α". Per series — α₁ = 1 − (1 − α)^(1/M) (Šidák: no worse for positively
+ * dependent series); h is the (1 − α₁)-quantile of max_t max(S⁺, S⁻) over T points, by Monte Carlo on N(0, 1) with
+ * its own seed (deterministic).
  *
- * S⁺_t = max(0, S⁺_{t−1} + z_t − k), S⁻_t = max(0, S⁻_{t−1} − z_t − k). Тревога — первое t, где S⁺ или S⁻ > h; начало
- * сдвига — окно после последнего нуля той суммы, что сработала (оценка точки изменения Пейджа).
+ * S⁺_t = max(0, S⁺_{t−1} + z_t − k), S⁻_t = max(0, S⁻_{t−1} − z_t − k). The alarm is the first t where S⁺ or S⁻ > h;
+ * the shift start is the window after the last zero of the sum that fired (Page's change-point estimate).
  */
 
-/** опорное значение k: оптимально для сдвига 2k = 1 σ */
+/** reference value k: optimal for a shift of 2k = 1 σ */
 export const CUSUM_K = 0.5;
 
 function rng(seed: number): () => number {
@@ -27,7 +29,7 @@ function rng(seed: number): () => number {
   };
 }
 
-/** N(0, 1) по Боксу — Мюллеру из равномерного генератора */
+/** N(0, 1) by Box–Muller from a uniform generator */
 export function normalStream(seed: number): () => number {
   const u = rng(seed);
   let spare: number | null = null;
@@ -43,7 +45,7 @@ export function normalStream(seed: number): () => number {
 
 export interface CusumStep { up: number; down: number }
 
-/** путь обеих сумм; null в ряду — окно без данных: суммы не меняются */
+/** path of both sums; null in the series is a window without data: the sums do not change */
 export function cusumPath(z: ReadonlyArray<number | null>, k = CUSUM_K): CusumStep[] {
   let up = 0; let down = 0;
   return z.map((x) => {
@@ -52,7 +54,7 @@ export function cusumPath(z: ReadonlyArray<number | null>, k = CUSUM_K): CusumSt
   });
 }
 
-/** max_t max(S⁺, S⁻) ряда */
+/** max_t max(S⁺, S⁻) of the series */
 export function cusumMax(z: ReadonlyArray<number | null>, k = CUSUM_K): number {
   let up = 0; let down = 0; let m = 0;
   for (const x of z) {
@@ -63,11 +65,11 @@ export function cusumMax(z: ReadonlyArray<number | null>, k = CUSUM_K): number {
   return m;
 }
 
-export interface CusumNull { T: number; k: number; sims: number; seed: number; /** отсортированные max-статистики под нулём */ sorted: Float64Array }
+export interface CusumNull { T: number; k: number; sims: number; seed: number; /** sorted max-statistics under the null */ sorted: Float64Array }
 
 const NULL_CACHE = new Map<string, CusumNull>();
 
-/** распределение max-статистики на T независимых N(0, 1) (Монте-Карло, детерминировано сидом) */
+/** distribution of the max-statistic over T independent N(0, 1) (Monte Carlo, deterministic by seed) */
 export function cusumNull(T: number, o: { k?: number; sims?: number; seed?: number } = {}): CusumNull {
   const k = o.k ?? CUSUM_K; const sims = o.sims ?? 20000; const seed = o.seed ?? 20261127;
   if (!(Number.isInteger(T) && T >= 1)) throw new Error(`cusumNull: T — целое ≥ 1, получено ${T}`);
@@ -91,10 +93,10 @@ export function cusumNull(T: number, o: { k?: number; sims?: number; seed?: numb
   return r;
 }
 
-/** доля ложной тревоги на ОДИН ряд при общей α на M рядов (Шидак) */
+/** false-alarm share for ONE series given an overall α over M series (Šidák) */
 export const perSeriesAlpha = (alpha: number, M: number): number => 1 - Math.pow(1 - alpha, 1 / Math.max(1, M));
 
-/** порог h: P(max-статистика > h | нет сдвига) ≤ α₁ на T точках */
+/** threshold h: P(max-statistic > h | no shift) ≤ α₁ over T points */
 export function cusumThreshold(T: number, alpha1: number, o: { k?: number; sims?: number; seed?: number } = {}): number {
   if (!(alpha1 > 0 && alpha1 < 1)) throw new Error(`cusumThreshold: доля ложных тревог в (0, 1), получено ${alpha1}`);
   const n = cusumNull(T, o);
@@ -102,7 +104,7 @@ export function cusumThreshold(T: number, alpha1: number, o: { k?: number; sims?
   return n.sorted[Math.max(0, i)]!;
 }
 
-/** P(max-статистика ≥ x | нет сдвига) по тому же Монте-Карло (с поправкой +1: никогда не 0) */
+/** P(max-statistic ≥ x | no shift) from the same Monte Carlo (with a +1 correction: never 0) */
 export function cusumNullP(T: number, x: number, o: { k?: number; sims?: number; seed?: number } = {}): number {
   const n = cusumNull(T, o);
   let lo = 0; let hi = n.sims;
@@ -111,16 +113,16 @@ export function cusumNullP(T: number, x: number, o: { k?: number; sims?: number;
 }
 
 export interface CusumAlarm {
-  /** индекс окна тревоги (0 — первое) */
+  /** index of the alarm window (0 — the first) */
   at: number;
-  /** оценка начала сдвига: окно после последнего нуля сработавшей суммы */
+  /** estimated shift start: the window after the last zero of the sum that fired */
   from: number;
   dir: 'up' | 'down';
-  /** значение суммы в момент тревоги */
+  /** value of the sum at the moment of the alarm */
   stat: number;
 }
 
-/** первая тревога ряда или null */
+/** first alarm of the series, or null */
 export function cusumDetect(z: ReadonlyArray<number | null>, h: number, k = CUSUM_K): CusumAlarm | null {
   let up = 0; let down = 0; let lastUp0 = -1; let lastDown0 = -1;
   for (let t = 0; t < z.length; t++) {
@@ -138,9 +140,9 @@ export function cusumDetect(z: ReadonlyArray<number | null>, h: number, k = CUSU
 }
 
 /**
- * Оценка начала сдвига по ВСЕМУ ряду (ОМП для сдвига среднего с известным нулём): τ ≤ `upTo`, максимизирующий
- * dir·Σ_{t ≥ τ} z_t / √(число точек с τ). Последний ноль суммы Пейджа (`cusumDetect.from`) на шумном ряду часто
- * уходит раньше настоящего начала — тогда «свежее окно» перекалибровки смешало бы старый режим с новым.
+ * Shift-start estimate over the WHOLE series (MLE for a mean shift with a known null): τ ≤ `upTo` maximizing
+ * dir·Σ_{t ≥ τ} z_t / √(number of points from τ). The last zero of Page's sum (`cusumDetect.from`) on a noisy series
+ * often falls before the true start — then the "fresh window" of recalibration would mix the old regime with the new.
  */
 export function changePointMle(z: ReadonlyArray<number | null>, upTo: number, dir: 'up' | 'down'): number {
   const sg = dir === 'up' ? 1 : -1;

@@ -1,14 +1,15 @@
 /**
- * П6 шаг 6.1 — ОДНА ЦИФРА ПОТЕРЬ. Единственное место, где из прогона считается «сколько заявок потеряно».
+ * ONE LOSS FIGURE. The only place where "how many jobs were lost" is computed from a run.
  *
- * Было (аудит 16.11, находка №2): экономика (`economics.ts`) брала `dropped + dlqCount`, деньги находок
- * (`findings-money.ts`) — `dropped + dlqCount + abandoned`. На сети с терпением две витрины одной модели
- * показывали ДВЕ разные цифры потерь.
+ * Before: the economics (`economics.ts`) took `dropped + dlqCount`, while the money of findings
+ * (`findings-money.ts`) took `dropped + dlqCount + abandoned`. On a network with patience two views of one model
+ * showed TWO different loss figures.
  *
- * Теперь обе берут отсюда, а базис — ЯВНЫЙ параметр, а не молчаливая разница формул:
- *  - `'all'` — отброшены на входе + погибли в DLQ + ушли, не дождавшись (полная потеря спроса);
- *  - `'dropped+dlq'` — прежняя формула экономики, без ушедших. Оставлена ПО УМОЛЧАНИЮ для экрана денег,
- *    потому что переход на `'all'` меняет числа существующих моделей с терпением — это решение владельца.
+ * Now both take it from here, and the basis is an EXPLICIT parameter, not a silent difference between formulas:
+ *  - `'all'` — dropped at the input + died in the DLQ + abandoned without being served (the full loss of demand);
+ *  - `'dropped+dlq'` — the previous economics formula, without abandoned jobs.
+ * The default for the money screen is `ECONOMICS_LOSS_BASIS` below; switching it changes the numbers of
+ * existing models with patience.
  */
 import type { RunResult } from '@ops/core';
 import type { SandboxNet } from './sandbox.js';
@@ -16,18 +17,18 @@ import type { SandboxNet } from './sandbox.js';
 export type LossBasis = 'dropped+dlq' | 'all';
 
 /**
- * Базис экономики по умолчанию. ⚠ Не менять молча: на моделях с `patienceMean` (net-front/net-live/
- * net-branches, заготовка с терпением) смена базиса меняет прибыль и строку «потеряно N заявок» на экране.
+ * The default basis of the economics. ⚠ Do not change it silently: on models with `patienceMean` (net-front/net-live/
+ * net-branches, the template with patience) a change of basis changes the profit and the "N jobs lost" line on the screen.
  */
-// Б-60 (решение владельца 22.11.2026): экран денег считает полную потерю спроса — с ушедшими не дождавшись
+// the money screen counts the full loss of demand — including jobs that abandoned without being served
 export const ECONOMICS_LOSS_BASIS: LossBasis = 'all';
 
 export interface LossParts {
-  /** отказ «мест нет» на входе */
+  /** the "no room" rejection at the input */
   dropped: number;
-  /** погибли в мёртвой очереди */
+  /** died in the dead-letter queue */
   dlq: number;
-  /** ушли из очереди, не дождавшись (поле есть только при терпении) */
+  /** left the queue without being served (the field exists only with patience) */
   abandoned: number;
 }
 
@@ -35,79 +36,79 @@ export function lossParts(r: Pick<RunResult, 'dropped' | 'dlqCount' | 'abandoned
   return { dropped: r.dropped, dlq: r.dlqCount, abandoned: r.abandoned ?? 0 };
 }
 
-/** Потерянные заявки прогона по базису. Порядок сложения прежний (dropped + dlq + abandoned) — бит-в-бит. */
+/** Lost jobs of a run by basis. The order of addition is unchanged (dropped + dlq + abandoned) — bit for bit. */
 export function lostCount(r: Pick<RunResult, 'dropped' | 'dlqCount' | 'abandoned'>, basis: LossBasis): number {
   return basis === 'all' ? r.dropped + r.dlqCount + (r.abandoned ?? 0) : r.dropped + r.dlqCount;
 }
 
-/* ───────────── Б-2: ДЕНЬГИ ПОТЕРЬ — одно определение для всех витрин ─────────────
+/* ───────────── LOSS MONEY — one definition for all views ─────────────
  *
- * Как в жизни: потери = (1) СТОИМОСТЬ ОЖИДАНИЯ — заявко-часы в очередях шагов × цена часа ожидания
- * + (2) УПУЩЕННОЕ С ПОТЕРЯННЫХ — (не приняты на входе + погибли в DLQ + ушли, не дождавшись) × цена одной
- * потерянной заявки (недополученная выручка/маржа и то, что сверх неё).
+ * As in real life: losses = (1) THE COST OF WAITING — job-hours in step queues × the price of an hour of waiting
+ * + (2) REVENUE FORGONE ON LOST JOBS — (not accepted at the input + died in the DLQ + abandoned) × the price of one
+ * lost job (the missed revenue/margin and whatever comes on top of it).
  *
- * Без двойного счёта:
- *  - ожидание — это ОЧЕРЕДЬ (∫Lq dt), а не время в системе: обслуживание — работа, а не потеря;
- *  - ушедший оценивается ОДИН раз как потерянная заявка; минуты, которые он простоял в очереди до ухода,
- *    остаются в ожидании, потому что это время очереди уже было (движок не выделяет ожидание ушедших
- *    отдельно — см. бэклог Б-370); цена часа ожидания — цена ВРЕМЕНИ, цена потери — цена НЕСОСТОЯВШЕЙСЯ
- *    продажи, это разные вещи (модель Эрланг-А: c_w·∫Lq + c_a·ушедшие);
- *  - потери — ДИАГНОСТИКА «из чего сложились», а не ещё одна строка затрат: прибыль экономики их не
- *    вычитает второй раз (недополученная выручка в прибыли уже отсутствует — выручку приносят доехавшие).
+ * No double counting:
+ *  - waiting is the QUEUE (∫Lq dt), not time in the system: service is work, not a loss;
+ *  - an abandoned job is priced ONCE as a lost job; the minutes it stood in the queue before leaving
+ *    stay in waiting, because that queue time did happen (the engine does not separate the waiting of abandoned
+ *    jobs); the price of an hour of waiting is the price of TIME, the price of a loss is the price of a sale
+ *    that DID NOT HAPPEN — these are different things (the Erlang-A model: c_w·∫Lq + c_a·abandoned);
+ *  - losses are a DIAGNOSTIC of "what they are made of", not one more cost line: the economics profit does not
+ *    subtract them a second time (the missed revenue is already absent from profit — revenue comes from jobs that got through).
  *
- * Цены — ОДИН список на модель (`lossPricesOf`): свои цены сети (`net.costs`: `waitPerHour`, `perLost`)
- * главнее; нет своих — цены экрана денег (цена ожидания; выручка с заявки + цена потери).
+ * Prices — ONE list per model (`lossPricesOf`): the network's own prices (`net.costs`: `waitPerHour`, `perLost`)
+ * take precedence; without them — the prices of the money screen (the waiting price; revenue per job + the loss price).
  */
 export interface LossPrices {
-  /** цена ЕДИНИЦЫ модельного времени ожидания одной заявки в очереди: по классу или общая `*` */
+  /** price of a UNIT of model time of one job waiting in a queue: by class or the common `*` */
   waitPerHour: Readonly<Record<string, number>>;
-  /** цена одной потерянной заявки; нет — потерянные в деньги не переведены (только счёт) */
+  /** price of one lost job; absent — lost jobs are not converted to money (only counted) */
   perLost?: number;
-  /** подпись валюты */
+  /** currency label */
   currency: string;
-  /** откуда цены: свои цены сети или цены экрана денег */
+  /** where the prices come from: the network's own prices or the prices of the money screen */
   source: 'costs' | 'economics';
 }
 
-/** Цены экрана денег, нужные потерям (структурно — часть `EconomicsSpec`, без импорта по кругу). */
+/** The money-screen prices that losses need (structurally a part of `EconomicsSpec`, without a circular import). */
 export interface EconomicsLossPriceSpec {
   costOfDelayPerUnitTime: number;
   revenuePerUnit: number;
   lostPenalty: number;
 }
 
-/** Один список цен потерь модели: свои (`net.costs`) — если задана хоть одна цена потерь, иначе — экрана денег. */
+/** One list of loss prices for a model: the network's own (`net.costs`) if at least one loss price is set, otherwise the money screen's. */
 export function lossPricesOf(net: Pick<SandboxNet, 'costs'>, spec: EconomicsLossPriceSpec): LossPrices {
   const c = net.costs;
   if (c !== undefined && (Object.keys(c.waitPerHour ?? {}).length > 0 || c.perLost !== undefined)) {
     return { waitPerHour: c.waitPerHour ?? {}, ...(c.perLost !== undefined ? { perLost: c.perLost } : {}), currency: c.currency ?? '', source: 'costs' };
   }
-  // ревью слияния №4: валюта — таблицы цен сети (одна на все подписи), не задана — «$»
+  // the currency comes from the network's price table (one for all labels); not set — "$"
   const cur = c?.currency !== undefined && c.currency.trim() !== '' ? c.currency : '$';
   return { waitPerHour: { '*': spec.costOfDelayPerUnitTime }, perLost: spec.revenuePerUnit + spec.lostPenalty, currency: cur, source: 'economics' };
 }
 
 export interface LossMoneyRun {
-  /** стоимость ожидания в ЕДИНИЦУ модельного времени: Σ по шагам */
+  /** cost of waiting per UNIT of model time: Σ over steps */
   wait: number;
-  /** та же сумма по шагам (порядок шагов прогона) */
+  /** the same amount by step (in the run's step order) */
   byStation: Array<{ id: string; wait: number }>;
-  /** упущенное с потерянных в единицу времени; null — цены потери нет */
+  /** revenue forgone on lost jobs per unit of time; null — there is no loss price */
   lost: number | null;
-  /** потерянных заявок за окно (по базису) */
+  /** lost jobs over the window (by basis) */
   lostCount: number;
-  /** wait + lost (lost null → только ожидание) */
+  /** wait + lost (lost null → waiting only) */
   total: number;
-  /** классы без цены часа ожидания (и без общей `*`) — их ожидание не посчитано */
+  /** classes without a price of an hour of waiting (and without the common `*`) — their waiting is not priced */
   missingClasses: string[];
-  /** часть ушла не дождавшись при классах: их ожидание разделено по классам долей ожидания обслуженных */
+  /** some jobs abandoned while classes are in use: their waiting is split between classes by the waiting shares of served jobs */
   abandonSplit: boolean;
 }
 
 /**
- * Деньги потерь ОДНОЙ репликации — единственная формула (экран денег, отчёт, деньги находок, CLI).
- * Ожидание шага: база — Lq станции (интеграл очереди: ждут все, и застрявшие на горизонте, и потом ушедшие);
- * при классах Lq делится долями λ_k·Wq_k и каждая доля — по цене своего класса (ревью У12 HIGH).
+ * Loss money of ONE replication — the only formula (the money screen, the report, the money of findings, the CLI).
+ * Waiting at a step: the base is the station's Lq (the queue integral: everyone waits, including jobs stuck at the horizon
+ * and those that abandoned later); with classes Lq is split by the shares λ_k·Wq_k and each share is priced at its class's price.
  */
 export function lossMoneyOfRun(
   r: Pick<RunResult, 'stations' | 'dropped' | 'dlqCount' | 'abandoned'>,

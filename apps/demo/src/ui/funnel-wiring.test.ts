@@ -1,13 +1,14 @@
 /**
- * ЗАМОК НА СТЫК: события воронки у кнопок, сделанных ДРУГИМИ ветками.
+ * INTEGRATION TESTS: funnel events on buttons built in OTHER branches.
  *
- * Аналитика, PDF/оффер и «переслать» делались параллельно в трёх ветках, и
- * `track('pdf' | 'share' | 'offer')` не подключил ни один исполнитель — каждый
- * держался своей зоны. Такой стык не краснеет ни в одном наборе по отдельности.
+ * Analytics, PDF/offer and "forward" were developed in parallel in three
+ * branches, and nobody wired `track('pdf' | 'share' | 'offer')` — each stayed
+ * within their own area. A seam like this does not fail in any single suite.
  *
- * Печать и строка оффера — без хуков: проверяются поведенчески (подменённый
- * `track`, вызов настоящего обработчика). «Переслать» на хуках, DOM в репо
- * нет — там сверка кода без комментариев (слабее, стережёт написание).
+ * Print and the offer line are hook-free and are checked behaviourally (a
+ * mocked `track`, a call to the real handler). "Forward" uses hooks and the
+ * repo has no DOM, so it is checked against the comment-stripped source
+ * (weaker: it guards the spelling).
  */
 import { readFileSync } from 'node:fs';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';

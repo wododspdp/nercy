@@ -1,6 +1,6 @@
 /**
- * Детерминированный ГПСЧ. Один сид → бит-в-бит одинаковый поток.
- * mulberry32 — быстрый, качества хватает для DES.
+ * Deterministic PRNG. One seed → a bit-for-bit identical stream.
+ * mulberry32 — fast, and its quality is sufficient for DES.
  */
 
 export type Rng = () => number;
@@ -16,9 +16,9 @@ export function mulberry32(seed: number): Rng {
 }
 
 /**
- * Детерминированный хэш для деривации субсидов: (корневой сид, части) → seed.
- * Каждый стрим (приход/сервис конкретного узла) получает свой субсид от корня —
- * так стримы независимы, но весь прогон воспроизводим от одного сида.
+ * Deterministic hash for deriving sub-seeds: (root seed, parts) → seed.
+ * Every stream (arrivals/service of a particular node) gets its own sub-seed from the
+ * root — so the streams are independent, yet the whole run is reproducible from one seed.
  */
 export function hashSeed(root: number, ...parts: Array<number | string>): number {
   let h = root >>> 0;
@@ -30,7 +30,7 @@ export function hashSeed(root: number, ...parts: Array<number | string>): number
     }
     h = (h + 0x9e3779b9) >>> 0;
   }
-  // финальное перемешивание
+  // final mixing
   h ^= h >>> 16;
   h = Math.imul(h, 0x7feb352d) >>> 0;
   h ^= h >>> 15;

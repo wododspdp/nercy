@@ -1,6 +1,6 @@
 import type { RunSummary, StationView } from './summary.js';
 
-/** Таксономия причин (диагноз-до-правки). */
+/** Taxonomy of causes (diagnosis before the fix). */
 export type Cause = 'rho_high' | 'arrival_cv' | 'service_cv' | 'buffer_blocking' | 'wrong_split';
 
 export const CAUSES: { id: Cause; label: string }[] = [
@@ -16,48 +16,48 @@ export interface Diagnosis {
   cause: Cause;
 }
 
-/** Истина движка: узел с макс. вкладом в задержку. */
+/** Engine truth: the node with the largest contribution to delay. */
 export function trueBottleneck(summary: RunSummary): string | null {
   return summary.bottleneck;
 }
 
 /**
- * Минимум задачи, который нужен эвристике. `source`/`demand`/`out` необязательны
- * ради рукописных сцен в тестах: без них соответствующая причина просто не выводится.
+ * The minimum of a task that the heuristic needs. `source`/`demand`/`out` are optional
+ * for the sake of hand-written scenes in tests: without them the corresponding cause is simply not inferred.
  */
 export interface CauseTask {
   stations: { id: string; serviceCv: number; out?: { to: string; prob: number; retry?: unknown }[]; buffer?: unknown }[];
   demand?: { cv: number };
 }
 
-/** Порог «вариабельность высокая» — тот же, что был у сервисного CV. */
+/** The "variability is high" threshold — the same one the service CV had. */
 const HIGH_CV = 1.5;
-/** Сплит «ошибочный»: горлышко перегружено, а соседняя ветвь того же сплита простаивает. */
+/** A split is "wrong": the bottleneck is overloaded while a sibling branch of the same split is idle. */
 const SPLIT_HOT_RHO = 0.85;
 const SPLIT_GAP_RHO = 0.4;
 
 /**
- * Истинная причина по метрикам узла-горлышка (эвристика движка):
- * блокировка > высокая вариабельность (прихода или обслуживания, что больше) >
- * перекошенный сплит > высокий ρ.
+ * The true cause from the bottleneck node's metrics (engine heuristic):
+ * blocking > high variability (arrival or service, whichever is larger) >
+ * a skewed split > high ρ.
  *
- * 🔴 Проверка 17.09: эвристика умела только три причины из пяти, а кнопок было
- * пять. «Вариабельность прихода» и «Ошибочный сплит» не могли быть засчитаны
- * НИКОГДА — даже на сгенерированной задаче с cv прихода 3 или со сплитом 90/10.
- * В курированном банке ни того, ни другого нет (cv прихода везде 1, самый
- * перекошенный сплит — 0.72 против 0.48), и замок `diagnosis.test.ts` держит,
- * что вердикты банка от этой правки не изменились.
+ * 🔴 The heuristic used to know only three causes out of five, while there were
+ * five buttons. "Arrival variability" and "Wrong split" could NEVER be accepted
+ * — not even on a generated task with arrival cv 3 or a 90/10 split.
+ * The curated bank has neither (arrival cv is 1 everywhere, the most skewed
+ * split is 0.72 against 0.48), and `diagnosis.test.ts` locks that the bank's
+ * verdicts did not change when the two causes were added.
  */
 export function inferCause(station: StationView, task: CauseTask, all: readonly StationView[] = []): Cause {
   if (station.blockedShare > 0.05) return 'buffer_blocking';
   const cfg = task.stations.find((s) => s.id === station.id);
   const cs = cfg?.serviceCv ?? 0;
   /*
-   * CV прихода берётся одинаковым на всех узлах — ТА ЖЕ модель, что у солвера
-   * (`estimateConfig`: «SCV входа одинаков по узлам»). Первая версия видела его
-   * только у узла при источнике, и это было физически неверно: слабо загруженная
-   * станция почти не сглаживает поток (cd² = ρ²cs² + (1−ρ²)ca²), и рваный приход
-   * доезжает до горлышка ниже по течению.
+   * The arrival CV is taken as the same at all nodes — THE SAME model the solver
+   * uses (`estimateConfig`: "the input SCV is the same across nodes"). The first
+   * version saw it only at the node next to the source, which was physically
+   * wrong: a lightly loaded station barely smooths the flow
+   * (cd² = ρ²cs² + (1−ρ²)ca²), and a bursty arrival reaches the bottleneck downstream.
    */
   const ca = task.demand?.cv ?? 0;
   if (ca >= HIGH_CV && ca > cs) return 'arrival_cv';
@@ -66,7 +66,7 @@ export function inferCause(station: StationView, task: CauseTask, all: readonly 
   return 'rho_high';
 }
 
-/** Есть ли у горлышка соседняя ветвь того же сплита, которая простаивает (ρ соседей из `all`). */
+/** Whether the bottleneck has a sibling branch of the same split that is idle (sibling ρ from `all`). */
 function idleSibling(station: StationView, task: CauseTask, all: readonly StationView[]): boolean {
   for (const parent of task.stations) {
     const branches = (parent.out ?? []).filter((e) => e.retry === undefined && e.to !== parent.id);
@@ -83,24 +83,24 @@ function idleSibling(station: StationView, task: CauseTask, all: readonly Statio
 export interface DiagnosisGrade {
   nodeCorrect: boolean;
   causeCorrect: boolean;
-  /** диагноз верен = узел И причина совпали */
+  /** the diagnosis is correct = BOTH the node and the cause matched */
   correct: boolean;
   trueNode: string | null;
   trueCause: Cause | null;
   /**
-   * При блокировке — станция, чей конечный буфер держит горлышко. Засчитывается
-   * наравне с `trueNode`: см. `blockingBufferOf`.
+   * Under blocking — the station whose finite buffer holds the bottleneck. Accepted
+   * on a par with `trueNode`: see `blockingBufferOf`.
    */
   blockingBuffer?: string;
 }
 
 /**
- * 🔴 Проверка 17.09: в буферных задачах «узкое место» по вкладу в задержку — это
- * узел ПЕРЕД буфером (он стоит заблокированный: t1-buffer-ward → TRIAGE,
- * t2-buffer-sizing → S1), а рычаг задачи — буфер СЛЕДУЮЩЕЙ станции (WARD, S2).
- * Ученик, указавший «WARD + блокировка», понимал задачу верно и получал «неверно».
- * Теперь засчитываются оба узла пары «заблокированный → держащий буфер», и экран
- * называет эту пару словами.
+ * 🔴 In buffer tasks the "bottleneck" by contribution to delay is the node
+ * BEFORE the buffer (it stands blocked: t1-buffer-ward → TRIAGE,
+ * t2-buffer-sizing → S1), while the task's lever is the buffer of the NEXT
+ * station (WARD, S2). A learner who pointed at "WARD + blocking" understood the
+ * task correctly and got "wrong". So both nodes of the pair "blocked → holding
+ * buffer" are accepted, and the screen names this pair in words.
  */
 function blockingBufferOf(nodeId: string, task: CauseTask): string | undefined {
   const st = task.stations.find((s) => s.id === nodeId);
@@ -115,7 +115,7 @@ export function causeLabel(c: Cause | null): string {
   return CAUSES.find((x) => x.id === c)?.label ?? '—';
 }
 
-/** Истина диагноза словами: узел (и держащий его буфер) + причина по-русски, не id. */
+/** The truth of the diagnosis in words: the node (and the buffer holding it) + the cause in Russian, not an id. */
 export function diagnosisTruth(g: DiagnosisGrade): string {
   const node = g.blockingBuffer !== undefined
     ? `узел ${g.trueNode} стоит заблокированным буфером ${g.blockingBuffer} (засчитывается любой из двух)`

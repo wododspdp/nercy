@@ -1,10 +1,10 @@
 /**
- * Ф50-Б3 — замки на аналитику пула.
+ * Regression locks for the pool analytics.
  *
- * Главное, что здесь проверяется, — НЕ формула, а честность отказа: там, где
- * закрытой формы нет, модуль обязан сказать это словами и не подсунуть число.
- * Второе по важности — рамка не должна быть пустой: граница «Wq от 0 до ∞»
- * формально верна и бесполезна.
+ * The main thing checked here is NOT the formula but an honest refusal: where
+ * no closed form exists, the module must say so in words and not slip in a
+ * number. Second in importance — the envelope must not be vacuous: a bound
+ * "Wq from 0 to ∞" is formally true and useless.
  */
 import { describe, it, expect } from 'vitest';
 import { poolingBounds, PoolingError, type PoolingPerson } from './pooling.js';
@@ -21,7 +21,7 @@ describe('Ф50-Б3 аналитика пула: точка там, где фор
     );
     expect(v.applicable).toBe(true);
     expect(v.exactWq).not.toBeNull();
-    // независимый маршрут к тому же числу: M/M/2 с суммарным потоком 1.6
+    // an independent route to the same number: M/M/2 with a total flow of 1.6
     expect(v.exactWq!).toBeCloseTo(mmc(1.6, 1, 2).Wq, 12);
     expect(v.reason).toMatch(/ТОЧНОЕ/);
   });
@@ -31,14 +31,14 @@ describe('Ф50-Б3 аналитика пула: точка там, где фор
       [line('L1'), line('L2')],
       [who('U1', { L1: 1, L2: 1 }), who('U2', { L1: 1, L2: 1 })],
     );
-    // верхняя граница — две независимые M/M/1 при ρ=0.8
+    // upper bound — two independent M/M/1 at ρ=0.8
     expect(v.upperWq).toBeCloseTo(mm1(0.8, 1).Wq, 12);
     expect(v.boundRatio).toBeCloseTo(mmc(1.6, 1, 2).Wq / mm1(0.8, 1).Wq, 12);
-    // числа названы явно: 1.7778 / 4.0 = 0.4444 — «пул экономит больше половины ожидания»
+    // numbers stated explicitly: 1.7778 / 4.0 = 0.4444 — "the pool saves more than half of the wait"
     expect(v.upperWq).toBeCloseTo(4, 10);
     expect(v.lowerWq).toBeCloseTo(1.7778, 4);
     expect(v.boundRatio).toBeCloseTo(0.4444, 4);
-    // рамка НЕ вырождена: разница между краями больше чем вдвое
+    // the envelope is NOT degenerate: the ends differ by more than a factor of two
     expect(v.upperWq / v.lowerWq).toBeGreaterThan(2);
   });
 });
@@ -54,13 +54,13 @@ describe('Ф50-Б3 аналитика пула: отказ ГРОМКИЙ и с 
     expect(Number.isNaN(v.lowerWq)).toBe(true);
     expect(Number.isNaN(v.upperWq)).toBe(true);
     expect(v.reason).toMatch(/перекрываются частично/);
-    expect(v.reason).toMatch(/замер/); // сказано, чем пользоваться вместо формулы
+    expect(v.reason).toMatch(/замер/); // it says what to use instead of a formula
   });
 
   /**
-   * 🔴 Ревью-Б3 (MEDIUM): обе сцены раньше получали отказ, хотя закрытая форма
-   * ЕСТЬ — проверки, нужные только ВЕРХНЕЙ границе, стояли до расчёта точки.
-   * Прятать существующий якорь не лучше, чем выдумывать несуществующий.
+   * Both scenes used to get a refusal although a closed form EXISTS — checks
+   * needed only by the UPPER bound ran before the point value was computed.
+   * Hiding an existing anchor is no better than inventing a non-existent one.
    */
   it('линии с РАЗНОЙ нагрузкой при полном пуле — это M/M/c по суммарному потоку', () => {
     const v = poolingBounds(
@@ -68,17 +68,17 @@ describe('Ф50-Б3 аналитика пула: отказ ГРОМКИЙ и с 
       [who('U1', { L1: 1, L2: 1 }), who('U2', { L1: 1, L2: 1 })],
     );
     expect(v.applicable).toBe(true);
-    // суперпозиция пуассонов: λ = 0.4 + 1.2 = 1.6 на двух приборах μ=1
+    // superposition of Poisson flows: λ = 0.4 + 1.2 = 1.6 on two servers with μ=1
     expect(v.exactWq!).toBeCloseTo(mmc(1.6, 1, 2).Wq, 12);
-    // верхней границы (раздельная схема) при разной нагрузке нет — и это сказано
+    // there is no upper bound (the separate scheme) under unequal load — and that is stated
     expect(v.upperWq).toBe(Number.POSITIVE_INFINITY);
     expect(v.reason).toMatch(/Верхней границы/);
   });
 
   /**
-   * После починки M4 ветка `!symmetric` достижима только при неоднородном
-   * составе — там точки нет, и рамка тоже не строится. Без этого замка сама
-   * проверка стала бы мёртвым кодом (мутация проходила бы побитово).
+   * The `!symmetric` branch is reachable only with a heterogeneous crew — there
+   * is no point value there and no envelope either. Without this lock the check
+   * itself would be dead code (a mutation would pass bit for bit).
    */
   it('разная нагрузка И разные скорости — ни точки, ни рамки', () => {
     const v = poolingBounds(
@@ -96,7 +96,7 @@ describe('Ф50-Б3 аналитика пула: отказ ГРОМКИЙ и с 
       [who('U1', { L1: 1, L2: 1 }), who('U2', { L1: 1, L2: 1 }), who('U3', { L1: 1, L2: 1 })],
     );
     expect(v.applicable).toBe(true);
-    expect(v.exactWq!).toBeCloseTo(mmc(1.6, 1, 3).Wq, 12);   // ровно M/M/3
+    expect(v.exactWq!).toBeCloseTo(mmc(1.6, 1, 3).Wq, 12);   // exactly M/M/3
     expect(v.upperWq).toBe(Number.POSITIVE_INFINITY);
   });
 
@@ -108,13 +108,13 @@ describe('Ф50-Б3 аналитика пула: отказ ГРОМКИЙ и с 
     expect(v.applicable).toBe(false);
     expect(v.exactWq).toBeNull();
     expect(v.reason).toMatch(/разброс не экспоненциальный/);
-    // и не-пуассоновский ВХОД закрывает формулу так же
+    // and a non-Poisson INPUT rules out the formula just the same
     const v2 = poolingBounds(
       [{ ...line('L1'), arrivalCv: 3 }, { ...line('L2'), arrivalCv: 3 }],
       [who('U1', { L1: 1, L2: 1 }), who('U2', { L1: 1, L2: 1 })],
     );
     expect(v2.applicable).toBe(false);
-    // Cv=1 явным числом — это по-прежнему законный M/M/c
+    // Cv=1 given as an explicit number is still a legitimate M/M/c
     expect(poolingBounds(
       [{ ...line('L1'), serviceCv: 1, arrivalCv: 1 }, { ...line('L2'), serviceCv: 1, arrivalCv: 1 }],
       [who('U1', { L1: 1, L2: 1 }), who('U2', { L1: 1, L2: 1 })],
@@ -122,9 +122,9 @@ describe('Ф50-Б3 аналитика пула: отказ ГРОМКИЙ и с 
   });
 
   /**
-   * Дыра, найденная мутационным пруфом: без этого замка снятие проверки
-   * проходило побитово, а верхняя граница молча считалась бы по «первой
-   * попавшейся» скорости человека.
+   * A hole found by mutation testing: without this lock, removing the check
+   * passed bit for bit, and the upper bound would silently be computed from
+   * whichever of the person's rates happened to come first.
    */
   it('у человека РАЗНАЯ скорость по линиям — верхняя граница не определена', () => {
     const v = poolingBounds(
@@ -134,7 +134,7 @@ describe('Ф50-Б3 аналитика пула: отказ ГРОМКИЙ и с 
     expect(v.applicable).toBe(false);
     expect(v.exactWq).toBeNull();
     expect(v.reason).toMatch(/различается ПО ЛИНИЯМ/);
-    // а когда скорость одна на все линии человека — вердикт есть
+    // and when the person has one rate across all lines, there is a verdict
     const ok = poolingBounds(
       [line('L1'), line('L2')],
       [who('U1', { L1: 2, L2: 2 }), who('U2', { L1: 1, L2: 1 })],
@@ -158,7 +158,7 @@ describe('Ф50-Б3 аналитика пула: отказ ГРОМКИЙ и с 
       [who('U1', { L1: 2, L2: 2 }), who('U2', { L1: 1, L2: 1 })],
     );
     expect(v.applicable).toBe(true);
-    expect(v.exactWq).toBeNull();           // выдумывать число нельзя
+    expect(v.exactWq).toBeNull();           // a number must not be invented
     expect(v.reason).toMatch(/точной формулы нет/);
     expect(v.lowerWq).toBeLessThan(v.upperWq);
     expect(Number.isFinite(v.lowerWq)).toBe(true);

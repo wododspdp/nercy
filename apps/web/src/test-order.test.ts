@@ -1,6 +1,6 @@
 /**
- * Б-332 (w3-speed 24.11): очередь файлов общего прогона — самые долгие первыми (`vitest.sequencer.ts`). Без неё
- * vitest 2.1.9 ставит файлы по размеру, и тяжёлый замок в маленьком файле стартует последним — хвост прогона.
+ * The file queue of the common run — the longest first (`vitest.sequencer.ts`). Without it
+ * vitest 2.1.9 orders files by size, and a heavy lock in a small file starts last — the tail of the run.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
@@ -20,10 +20,10 @@ describe('🔴 Б-332: очередь файлов — самые долгие �
     expect(orderByCost(files, (x) => x, dur)).toEqual([
       ':apps/web/src/logic/template-lock.biz-bank.test.ts', ':b.test.ts', ':d.test.ts', ':a.test.ts', ':c.test.ts', ':new.test.ts',
     ]);
-    // vitest перезаписал кэш частичным прогоном: 470 лёгких «без времени» не встают перед известным тяжёлым
+    // vitest overwrote the cache with a partial run: 470 light files "without a time" do not go ahead of a known heavy one
     const many = [...Array.from({ length: 470 }, (_, i) => `:light${i}.test.ts`), ':heavy.test.ts'];
     expect(orderByCost(many, (x) => x, new Map([[':heavy.test.ts', 250_000]]))[0]).toBe(':heavy.test.ts');
-    // известное время тяжёлого замка — обычный ранг (кэш главнее шаблона)
+    // a known time of a heavy lock is an ordinary rank (the cache outranks the pattern)
     expect(orderRank(':apps/web/src/logic/template-lock.biz-bank.test.ts', 5)).toBe(5);
   });
 

@@ -1,66 +1,67 @@
 /**
- * U2-П5: ИМПОРТ СЫРЫХ ДАННЫХ КЛИЕНТА → ОБЩИЙ ЖУРНАЛ СОБЫТИЙ (`event-journal.ts`: те же колонки читают ops log / discover /
- * backtest / calibrate-journal).
+ * IMPORT OF A CLIENT'S RAW DATA → THE COMMON EVENT JOURNAL (`event-journal.ts`: the same columns are read by ops log /
+ * discover / backtest / calibrate-journal).
  *
- * Слой адаптеров: «выгрузка системы X» → строки источника (`SourceTable`) → ДЕКЛАРАТИВНЫЙ маппинг (`ImportMapping`: какое
- * поле = заявка, шаг, поступление / взято / завершено, исполнитель, тип, исход) → события `JEvent` + ОТЧЁТ О КАЧЕСТВЕ.
- * Адаптер знает только, как прочитать формат (CSV, JSON RentProg); правила отбраковки — общие, здесь.
+ * Adapter layer: "export of system X" → source rows (`SourceTable`) → a DECLARATIVE mapping (`ImportMapping`: which
+ * field is the job, the step, arrival / start / end, performer, class, outcome) → `JEvent` events + a QUALITY REPORT.
+ * An adapter only knows how to read a format (CSV, RentProg JSON); the rejection rules are common and live here.
  *
- * Правила (без молчаливых догадок):
- *  - неоднозначность целиком (поле маппинга не найдено, время без пояса и пояс не задан, неизвестный ключ маппинга,
- *    исход без словаря) — ОТКАЗ всего импорта с причиной, журнал не пишется;
- *  - неоднозначность в строке (время читается двумя форматами по-разному, время в переводе часов, значение вне
- *    описанных) — строка ОТБРАСЫВАЕТСЯ с причиной и номером, ничего не угадывается;
- *  - строки источника сходятся: `rows.total = rows.used + rows.rejected` (отброшенное — по причинам, с номерами строк);
- *  - у заявки отброшен шаг по ошибке данных → отбрасывается ВСЯ заявка (иначе пропавший шаг даёт ложный переход
- *    в черновике discover); намеренно исключённое правилом `exclude` (отмена) — не ошибка, заявку не трогает;
- *  - дубли: полностью одинаковое событие — оставлено одно (счёт в отчёте); тот же (заявка, шаг, поступление) с разным
- *    содержимым — противоречие, все такие строки отброшены;
- *  - время назад (взято раньше поступления, завершено раньше взятия) — отброшено;
- *  - плановые времена (`planned`) пишутся с пометкой «восстановлено»: в замер калибровки не идут.
+ * Rules (no silent guessing):
+ *  - ambiguity of the whole import (a mapping field not found, a time without a zone and no zone given, an unknown
+ *    mapping key, an outcome without a dictionary) — the whole import is REFUSED with a reason, no journal is written;
+ *  - ambiguity within a row (a time parsed differently by two formats, a time inside a DST change, a value outside
+ *    the declared ones) — the row is DROPPED with a reason and its number, nothing is guessed;
+ *  - source rows add up: `rows.total = rows.used + rows.rejected` (the rejected — by reason, with row numbers);
+ *  - a job with a step dropped because of a data error is dropped ENTIRELY (otherwise the missing step produces a
+ *    false transition in the discover draft); a row deliberately excluded by an `exclude` rule (cancellation) is not
+ *    an error and does not affect the job;
+ *  - duplicates: a fully identical event is kept once (counted in the report); the same (job, step, arrival) with
+ *    different content is a contradiction, all such rows are dropped;
+ *  - time going backwards (start before arrival, end before start) is dropped;
+ *  - planned times (`planned`) are written with the "restored" flag: they do not enter calibration measurements.
  */
 import { parseCsvReport, parseLog, MAX_INPUT_BYTES } from './import-log.js';
 import { eventsCsv, type JEvent, type TimeField } from './event-journal.js';
 
-/* ── маппинг ───────────────────────────────────────────────────────────────────── */
+/* ── mapping ───────────────────────────────────────────────────────────────────── */
 
 export interface Cond { field: string; in: string[] }
 export interface StepSpec { name: string; arrival: string; start?: string; end?: string; by?: string }
 export interface TimeSpec {
-  /** 'iso' · 'number' (числа в `unit` от эпохи) · шаблон из YYYY MM DD HH H mm ss (прочее — буквально); список — любой из них */
+  /** 'iso' · 'number' (numbers in `unit` since the epoch) · a pattern of YYYY MM DD HH H mm ss (anything else is literal); a list means any of them */
   format: string | string[];
-  /** пояс для времён без пояса: 'UTC' · '+04:00' · '-3' · имя IANA ('Europe/Moscow'); нет — такие времена = отказ */
+  /** zone for times without one: 'UTC' · '+04:00' · '-3' · an IANA name ('Europe/Moscow'); absent — such times are refused */
   tz?: string;
   unit?: 'sec' | 'min' | 'hour' | 'ms';
 }
 export interface ImportMapping {
-  /** поле номера заявки */
+  /** job id field */
   case: string;
-  /** поле типа заявки (класс) */
+  /** job class field */
   cls?: string;
-  /** длинный вид (строка = событие): поле имени шага и поля времён / исполнителя */
+  /** long layout (row = event): the step name field and the time / performer fields */
   step?: string;
   arrival?: string;
   start?: string;
   end?: string;
   by?: string;
-  /** широкий вид (строка = вся заявка): у каждого шага свои поля */
+  /** wide layout (row = whole job): every step has its own fields */
   steps?: StepSpec[];
-  /** поле исхода — только со словарём `outcomeMap` (значение источника → done | not-done) */
+  /** outcome field — only with the `outcomeMap` dictionary (source value → done | not-done) */
   outcome?: string;
   outcomeMap?: Record<string, 'done' | 'not-done'>;
   time: TimeSpec;
-  /** допустимые значения полей; иное — строка отброшена (неизвестный статус не угадывается) */
+  /** allowed field values; anything else drops the row (an unknown status is not guessed) */
   domain?: Record<string, string[]>;
-  /** намеренное исключение строк (отмена и т.п.): все условия правила верны → строка не событие, причина в отчёте */
+  /** deliberate exclusion of rows (cancellation etc.): all conditions of a rule hold → the row is not an event, the reason goes to the report */
   exclude?: Array<{ all: Cond[]; reason: string }>;
-  /** «завершено» — факт только при условиях (все верны); иначе визит не закончен (цензурирован справа) */
+  /** "end" is a fact only under these conditions (all must hold); otherwise the visit is unfinished (right-censored) */
   when?: { end?: Cond[] };
-  /** какие времена — план, а не замер (→ «восстановлено» в журнале) */
+  /** which times are a plan rather than a measurement (→ "restored" in the journal) */
   planned?: TimeField[];
-  /** отбрасывать всю заявку, если её шаг отброшен по ошибке данных (по умолчанию да) */
+  /** drop the whole job if one of its steps is dropped because of a data error (default: yes) */
   dropPartialCases?: boolean;
-  /** допущения и вопросы адаптера — в отчёт как есть */
+  /** the adapter's assumptions and questions — copied to the report as is */
   notes?: { assumptions?: string[]; questions?: string[] };
 }
 
@@ -82,7 +83,7 @@ function checkConds(v: unknown, where: string, bad: string[]): void {
   });
 }
 
-/** Маппинг из JSON: всё непонятное — отказ со списком (опечатка в ключе не должна молча выключить правило). */
+/** Mapping from JSON: anything not understood is refused with a list (a typo in a key must not silently disable a rule). */
 export function validateMapping(raw: unknown): ImportMapping {
   const bad: string[] = [];
   if (!isObj(raw)) throw new ImportRefusal(['маппинг — объект JSON']);
@@ -152,7 +153,7 @@ export function validateMapping(raw: unknown): ImportMapping {
   return raw as unknown as ImportMapping;
 }
 
-/** Все поля источника, на которые ссылается маппинг (для проверки «поле есть»). */
+/** All source fields the mapping refers to (for the "field exists" check). */
 export function mappingFields(m: ImportMapping): string[] {
   const out = new Set<string>([m.case]);
   for (const f of [m.cls, m.step, m.arrival, m.start, m.end, m.by, m.outcome]) if (f !== undefined) out.add(f);
@@ -163,7 +164,7 @@ export function mappingFields(m: ImportMapping): string[] {
   return [...out];
 }
 
-/* ── время ─────────────────────────────────────────────────────────────────────── */
+/* ── time ──────────────────────────────────────────────────────────────────────── */
 
 const TOKENS: Array<[string, string]> = [['YYYY', '(\\d{4})'], ['MM', '(\\d{1,2})'], ['DD', '(\\d{1,2})'], ['HH', '(\\d{1,2})'], ['H', '(\\d{1,2})'], ['mm', '(\\d{2})'], ['ss', '(\\d{2})']];
 interface Compiled { rx: RegExp; order: string[]; glued: boolean }
@@ -174,8 +175,8 @@ function compile(pattern: string): Compiled {
   if (hit !== undefined) return hit;
   let rx = '^';
   const order: string[] = [];
-  // ревью U2-П5 (5): части даты вплотную («YYYYMMDDHHmm») — ширина фиксирована (две цифры), иначе одна строка
-  // разбивается по-разному и разбор молча берёт первое; «H» (1–2 цифры) вплотную к другой части — шаблон не годен
+  // date parts written back to back ("YYYYMMDDHHmm") have a fixed width (two digits), otherwise one string can be
+  // split in several ways and parsing silently takes the first; "H" (1–2 digits) adjacent to another part makes the pattern invalid
   const parts: Array<{ tok?: string; lit?: string }> = [];
   for (let i = 0; i < pattern.length;) {
     const t = TOKENS.find(([k]) => pattern.startsWith(k, i));
@@ -196,7 +197,7 @@ function compile(pattern: string): Compiled {
   return c;
 }
 
-/** Шаблон времени годен? (нужны год, месяц, день, час, минута — дата без часов не угадывается в полночь) */
+/** Is the time pattern valid? (year, month, day, hour and minute are required — a date without hours is not guessed as midnight) */
 export function formatError(f: string): string | null {
   if (f === 'iso' || f === 'number') return null;
   const { order, glued } = compile(f);
@@ -215,7 +216,7 @@ export function tzError(tz: string): string | null {
 }
 
 const dtfCache = new Map<string, Intl.DateTimeFormat>();
-/** сдвиг пояса IANA в момент utcMs, минуты */
+/** offset of an IANA zone at the moment utcMs, in minutes */
 function ianaOffsetMin(tz: string, utcMs: number): number {
   let f = dtfCache.get(tz);
   if (f === undefined) {
@@ -230,7 +231,7 @@ function ianaOffsetMin(tz: string, utcMs: number): number {
 
 export type LocalToUtc = { ms: number } | { gap: true } | { overlap: [number, number] };
 
-/** Местное время (как UTC-поля) в поясе → момент. Перевод часов: несуществующее время — gap, двойное — overlap. */
+/** Local time (as UTC fields) in a zone → an instant. DST change: a non-existent time is a gap, a repeated one is an overlap. */
 export function localToUtc(localMs: number, tz: string): LocalToUtc {
   const m = FIXED_TZ.exec(tz.trim());
   if (m !== null) {
@@ -252,7 +253,7 @@ export function localToUtc(localMs: number, tz: string): LocalToUtc {
 const ISO_RX = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,9}))?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/i;
 const UNIT_MS = { ms: 1, sec: 1000, min: 60000, hour: 3600000 } as const;
 
-/** Разбор по одному формату: момент (ms), местное время без пояса (naive) или «не тот формат». */
+/** Parsing by one format: an instant (ms), a local time without a zone (naive), or "not this format". */
 export type TimeRead = { abs: number } | { naive: number } | null;
 
 const daysIn = (y: number, mo: number): number => new Date(Date.UTC(y, mo, 0)).getUTCDate();
@@ -266,7 +267,7 @@ export function readTimeAs(raw: string, format: string, unit: TimeSpec['unit']):
   if (format === 'number') {
     if (!/^[+-]?\d+(?:\.\d+)?$/.test(s)) return null;
     const ms = Number(s) * UNIT_MS[unit ?? 'sec'];
-    // ревью U2-П5: вне диапазона дат (микросекунды как секунды) — не время, а не падение на toISOString
+    // outside the Date range (microseconds read as seconds) — not a time, rather than a crash in toISOString
     return Number.isFinite(ms) && Math.abs(ms) <= 8.64e15 ? { abs: ms } : null;
   }
   if (format === 'iso') {
@@ -288,22 +289,22 @@ export function readTimeAs(raw: string, format: string, unit: TimeSpec['unit']):
   return local === null ? null : { naive: local };
 }
 
-/* ── источник ──────────────────────────────────────────────────────────────────── */
+/* ── source ────────────────────────────────────────────────────────────────────── */
 
 export interface SourceRow { line: number; data: Record<string, unknown> }
 export interface SourceTable {
   rows: SourceRow[];
-  /** заголовок CSV (у JSON нет) — поля маппинга сверяются с ним */
+  /** CSV header (JSON has none) — mapping fields are checked against it */
   columns?: string[];
-  /** строки, которые формат не дал прочитать (незакрытая кавычка, сдвиг колонок, не объект) */
+  /** rows the format could not read (unclosed quote, column shift, not an object) */
   broken: Array<{ line: number; reason: string }>;
-  /** «строка» (CSV) или «запись» (JSON) — для текста отчёта */
+  /** "строка" (row, CSV) or "запись" (record, JSON) — for the report text */
   unit: string;
-  /** имена колонок, встреченные в заголовке больше одного раза */
+  /** column names that occur more than once in the header */
   dupeColumns?: string[];
 }
 
-/** CSV → строки по заголовку. Битые (кавычка, сдвиг колонок) — в broken с номером строки файла. */
+/** CSV → rows keyed by the header. Broken ones (quote, column shift) go to `broken` with the file line number. */
 export function csvTable(text: string, delimiter?: string): SourceTable {
   if (text.length > MAX_INPUT_BYTES) throw new ImportRefusal([`файл больше ${MAX_INPUT_BYTES / 1024 / 1024} МБ — возьмите выгрузку за представительный период`]);
   const { rows, broken, lines } = parseCsvReport(text, delimiter);
@@ -328,14 +329,14 @@ export function csvTable(text: string, delimiter?: string): SourceTable {
   return { rows: out, columns: header, broken: br, unit: 'строка', ...(dupe.length > 0 ? { dupeColumns: [...new Set(dupe)] } : {}) };
 }
 
-/* ── импорт ────────────────────────────────────────────────────────────────────── */
+/* ── import ────────────────────────────────────────────────────────────────────── */
 
 export type RejectCode =
   | 'format' | 'no-case' | 'no-step' | 'no-arrival' | 'bad-time' | 'ambiguous-time' | 'dst-gap' | 'dst-overlap'
   | 'start-before-arrival' | 'end-before-start' | 'end-before-arrival' | 'out-of-domain' | 'not-scalar' | 'no-steps'
   | 'conflict-duplicate' | 'partial-case';
 
-/** Ошибки данных (не намеренные исключения): из-за них заявка отбрасывается целиком. */
+/** Data errors (not deliberate exclusions): they cause the whole job to be dropped. */
 const LOSS: ReadonlySet<RejectCode> = new Set<RejectCode>(['bad-time', 'ambiguous-time', 'dst-gap', 'dst-overlap', 'start-before-arrival', 'end-before-start', 'end-before-arrival', 'out-of-domain', 'not-scalar', 'no-step', 'no-arrival', 'conflict-duplicate']);
 
 export interface ImportReport {
@@ -343,16 +344,16 @@ export interface ImportReport {
   rows: { total: number; used: number; rejected: number; excluded: number };
   events: { built: number; duplicates: number; written: number };
   cases: number;
-  /** отброшено по причинам: код, сколько, примеры (номер строки и текст) */
+  /** rejected by reason: code, count, examples (row number and text) */
   rejected: Array<{ code: RejectCode; n: number; examples: Array<{ line: number; text: string }> }>;
-  /** намеренно исключено правилами exclude: причина маппинга и сколько */
+  /** deliberately excluded by `exclude` rules: the mapping's reason and the count */
   excluded: Array<{ reason: string; n: number }>;
-  /** пропуски значений у записанных событий (не ошибка): поле → сколько пусто */
+  /** missing values in the written events (not an error): field → how many are empty */
   missing: { start: number; end: number; by: number; cls: number; endNotFact: number };
-  /** часовой пояс: какой применён к временам без пояса, сколько времён несли свой пояс, сколько переведено */
+  /** time zone: which one was applied to zone-less times, how many times carried their own zone, how many were converted */
   tz: { applied: string | null; ownOffset: number; converted: number };
   period?: { from: string; to: string };
-  /** поля источника, не использованные маппингом (CSV) */
+  /** source fields not used by the mapping (CSV) */
   unusedColumns: string[];
   assumptions: string[];
   questions: string[];
@@ -361,7 +362,7 @@ export interface ImportReport {
 
 export interface ImportOk { events: JEvent[]; csv: string; report: ImportReport }
 
-/** доля отброшенного, после которой — громкое предупреждение */
+/** share of rejected rows above which a loud warning is issued */
 export const REJECT_WARN_SHARE = 0.2;
 
 function scalar(v: unknown): string | null {
@@ -371,7 +372,7 @@ function scalar(v: unknown): string | null {
   return null;
 }
 
-/** значение поля: сначала ключ целиком (в CSV в имени колонки бывает точка), затем путь через точку */
+/** field value: first the key as a whole (a CSV column name may contain a dot), then the dot-separated path */
 function getField(data: Record<string, unknown>, path: string): unknown {
   if (path in data) return data[path];
   let cur: unknown = data;
@@ -383,8 +384,8 @@ const has = (data: Record<string, unknown>, path: string): boolean => getField(d
 class RowReject { constructor(readonly code: RejectCode, readonly text: string) {} }
 
 /**
- * Источник + маппинг → события общего журнала и отчёт о качестве. Отказ целиком — `ImportRefusal`.
- * `o.tz` (флаг командной строки) перекрывает `time.tz` маппинга.
+ * Source + mapping → events of the common journal and a quality report. A refusal of the whole import is `ImportRefusal`.
+ * `o.tz` (the command-line flag) overrides `time.tz` of the mapping.
  */
 export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adapter: string; tz?: string }): ImportOk {
   const m = validateMapping(mapping);
@@ -407,7 +408,7 @@ export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adap
 
   const formats = Array.isArray(m.time.format) ? m.time.format : [m.time.format];
   const planned = new Set(m.planned ?? []);
-  /** счётчики строки (в отчёт идут только у взятых строк) */
+  /** per-row counters (they reach the report only for accepted rows) */
   let rowStat = { own: 0, conv: 0, notFact: 0 };
   let naiveNoTz = 0;
   let naiveExample = '';
@@ -420,7 +421,7 @@ export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adap
   };
   const condOk = (data: Record<string, unknown>, c: Cond): boolean => c.in.includes(val(data, c.field));
 
-  /** время поля → секунды эпохи; пусто → undefined; ошибка → RowReject */
+  /** field time → epoch seconds; empty → undefined; error → RowReject */
   const time = (raw: string, what: string): number | undefined => {
     if (raw === '') return undefined;
     const reads = formats.map((f) => ({ f, r: readTimeAs(raw, f, m.time.unit) })).filter((x) => x.r !== null);
@@ -456,7 +457,7 @@ export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adap
     try {
       caseId = val(d, m.case);
       if (caseId === '') { caseId = null; throw new RowReject('no-case', `нет номера заявки (поле «${m.case}»)`); }
-      // ревью U2-П5 (3): сначала намеренное исключение (отмена с неописанным флагом — исключена, а не ошибка)
+      // deliberate exclusion comes first (a cancellation with an undeclared flag is excluded, not an error)
       const ex = (m.exclude ?? []).find((r) => r.all.every((c) => condOk(d, c)));
       if (ex !== undefined) { built.push({ line: row.line, caseId, events: [], excluded: ex.reason }); continue; }
       for (const [f, allowed] of Object.entries(m.domain ?? {})) {
@@ -480,7 +481,7 @@ export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adap
         const rawS = s.start !== undefined ? val(d, s.start) : '';
         const rawE = s.end !== undefined ? val(d, s.end) : '';
         if (rawA === '') {
-          // строка = заявка: шаг без единого времени — заявка его не проходила (не ошибка)
+          // row = job: a step without any time means the job did not pass it (not an error)
           if (m.steps !== undefined && rawS === '' && rawE === '') continue;
           throw new RowReject('no-arrival', `шаг «${step}»: нет времени поступления (поле «${s.arrival}»)`);
         }
@@ -512,10 +513,10 @@ export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adap
     throw new ImportRefusal([`${naiveNoTz} времён без часового пояса (например «${naiveExample}»), а пояс не задан — укажите time.tz в маппинге или --tz (UTC, +04:00, Europe/Moscow): сдвиг на часы испортил бы ритм по часам суток`]);
   }
 
-  // дубли — построчно. Ключ: строка = событие — (заявка, шаг, поступление): повторный визит на шаг законен;
-  // строка = заявка — (заявка, шаг): шаг у заявки один, другое поступление того же шага — противоречие (ревью U2-П5, 1).
-  // Строка, все события которой уже есть с тем же содержимым, — полный дубль (одна остаётся); иначе любое совпадение
-  // ключа — противоречие: отброшены обе строки и полные дубли той, с которой противоречие (ревью U2-П5, 4).
+  // duplicates are detected per row. Key: for row = event — (job, step, arrival): a repeated visit to a step is legitimate;
+  // for row = job — (job, step): a job has one such step, so another arrival at the same step is a contradiction.
+  // A row whose events all already exist with the same content is a full duplicate (one is kept); otherwise any key
+  // match is a contradiction: both rows are dropped, together with the full duplicates of the row it contradicts.
   const wide = m.steps !== undefined;
   const key = (e: JEvent): string => (wide ? `${e.case}\u001f${e.step}` : `${e.case}\u001f${e.step}\u001f${e.arrival}`);
   const seen = new Map<string, { sig: string; b: Built }>();
@@ -541,7 +542,7 @@ export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adap
   let duplicates = 0;
   for (const b of built) if (b.excluded === 'полный дубль другой строки') duplicates += b.events.length;
 
-  // заявка с отброшенным по ошибке шагом — целиком (иначе ложный переход в черновике)
+  // a job with a step dropped because of an error is dropped entirely (otherwise a false transition in the draft)
   if (m.dropPartialCases !== false) {
     const broken = new Set(built.filter((b) => b.reject !== undefined && LOSS.has(b.reject.code) && b.caseId !== null).map((b) => b.caseId!));
     for (const b of built) {
@@ -586,7 +587,7 @@ export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adap
   if (specs.every((s) => s.start === undefined)) warnings.push('в маппинге нет «взято»: время работы и ожидания по журналу не измерить — discover поставит заглушку');
   if (total > 0 && nRej / total > REJECT_WARN_SHARE) warnings.push(`отброшено ${nRej} из ${total} ${src.unit === 'запись' ? 'записей' : 'строк'} (${Math.round(nRej / total * 100)} %) — больше ${REJECT_WARN_SHARE * 100} %: проверьте маппинг и формат времени, прежде чем верить модели`);
   if (duplicates > 0) warnings.push(`полных дублей событий: ${duplicates} — оставлено по одному (повтор страниц выгрузки?)`);
-  // ревью U2-П5 (2): строку, не прочитанную форматом, к заявке не привязать — правило «заявка целиком» её не видит
+  // a row the format could not read cannot be tied to a job — the "whole job" rule does not see it
   const unread = built.filter((b) => b.reject?.code === 'format').map((b) => b.line).sort((x, y) => x - y);
   if (unread.length > 0 && m.dropPartialCases !== false) warnings.push(`${unread.length} ${src.unit === 'запись' ? 'записей' : 'строк'} не прочитаны форматом (${unread.slice(0, 5).join(', ')}${unread.length > 5 ? '…' : ''}) — чьи это заявки, не определить: если это шаги заявок, переходы этих заявок в журнале могут быть ложными; поправьте строки в выгрузке и повторите`);
 
@@ -610,7 +611,7 @@ export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adap
   if (events.length === 0) throw new ImportRefusal([`ни одного события: из ${total} ${src.unit === 'запись' ? 'записей' : 'строк'} отброшено ${nRej}, исключено ${nExc} — журнал не записан (пустой журнал не смеет заменить данные)`, ...[...rejected.values()].map((r) => `${r.code} ×${r.n}: ${r.examples[0]!.text}`)]);
 
   const csv = eventsCsv(events);
-  // самопроверка: журнал читается тем же разбором, что у discover/log, без потерь
+  // self-check: the journal is read back by the same parser as discover/log, without losses
   const back = parseLog(csv);
   if (back.records.length !== events.length || back.unrecognized.length > 0) {
     throw new Error(`внутренняя ошибка: журнал не читается обратно (${back.records.length} из ${events.length}, не разобрано ${back.unrecognized.length})`);

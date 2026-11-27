@@ -1,47 +1,50 @@
 /**
- * Ф44, стык 2: «ошибка прогноза становится очередью».
- * Прогноз × запасы × очереди × деньги — самый длинный причинно-следственный мост
- * в продукте.
+ * Cross-discipline case: "a forecast error becomes a queue".
+ * Forecast × inventory × queues × money — the longest cause-and-effect bridge
+ * in the product.
  *
- * Цепочка, которую здесь можно посчитать СКВОЗНОЙ функцией `bridgeState`:
+ * The chain that the END-TO-END function `bridgeState` computes:
  *
- *   ошибка прогноза (σ_e, смещение b)
- *     → горизонт планирования = ФАКТИЧЕСКИЙ лид-тайм
- *     → лид-тайм = база + ожидание в очереди у узла пополнения (Kingman)
- *     → σ_DDLT (разброс спроса за срок поставки) — и σ СРОКА тоже растёт от очереди
- *     → страховой запас и точка перезаказа
- *     → достигнутый сервис (CSL / fill rate) и дефицит
- *     → деньги: хранение + дефицит + мощность + цена самой программы прогноза
+ *   forecast error (σ_e, bias b)
+ *     → planning horizon = the ACTUAL lead time
+ *     → lead time = base + queueing wait at the replenishment station (Kingman)
+ *     → σ_DDLT (spread of demand during lead time) — and the σ of the LEAD TIME also grows with the queue
+ *     → safety stock and reorder point
+ *     → achieved service (CSL / fill rate) and shortage
+ *     → money: holding + shortage + capacity + the price of the forecasting programme itself
  *
- * Четыре вещи, которые ломаются, если смотреть одной дисциплиной:
+ * Four things that break when viewed through a single discipline:
  *
- * 1. **Страховой запас считается от разброса ОШИБКИ ПРОГНОЗА, а не от разброса
- *    спроса.** Это разные величины: хороший прогноз уменьшает нужный запас, вообще
- *    не меняя самого спроса. `sigmaDDLTFromDemandSpread` в результате оставлен
- *    специально — чтобы разрыв был виден числом, а не подразумевался.
+ * 1. **Safety stock is sized from the spread of the FORECAST ERROR, not from
+ *    the spread of demand.** These are different quantities: a good forecast
+ *    reduces the stock needed without changing demand at all.
+ *    `sigmaDDLTFromDemandSpread` is kept in the result on purpose — so the gap
+ *    shows as a number instead of being implied.
  *
- * 2. **Смещение и шум лечатся РАЗНЫМ.** Шум лечится запасом: `z·σ_e·√L`. Смещение
- *    запасом не лечится в том смысле, в каком его лечит калибровка: компенсация
- *    стоит `L·|b|` и растёт ЛИНЕЙНО по лид-тайму, тогда как компенсация шума —
- *    как `√L`. Отношение цен лечения = `√L / z` и растёт без предела. А при
- *    планировании «под прогноз» без обратной связи от факта фиксированный запас
- *    просто ПРОЕДАЕТСЯ за `SS/|b|` периодов и дальше дефицит копится линейно —
- *    см. `periodsUntilBiasExhaustsBuffer`.
+ * 2. **Bias and noise are cured by DIFFERENT means.** Noise is cured by stock:
+ *    `z·σ_e·√L`. Bias is not cured by stock in the sense that calibration
+ *    cures it: compensation costs `L·|b|` and grows LINEARLY in lead time,
+ *    whereas compensation for noise grows as `√L`. The ratio of cure costs is
+ *    `√L / z` and grows without bound. And when planning "to the forecast"
+ *    without feedback from actuals, a fixed stock is simply EATEN UP in
+ *    `SS/|b|` periods, after which shortage accumulates linearly — see
+ *    `periodsUntilBiasExhaustsBuffer`.
  *
- * 3. **Запас против мощности.** Одну неопределённость можно гасить запасом или
- *    мощностью, и они не эквивалентны: мощность бьёт по лид-тайму, а лид-тайм
- *    входит в запас дважды — средним (линейно, вместе со смещением) и разбросом
- *    ожидания (`σ_L` умножается на СРЕДНИЙ спрос, см. докстринг `sigmaDDLT`).
- *    Что дешевле — решают цены, а не физика.
+ * 3. **Stock versus capacity.** The same uncertainty can be absorbed by stock
+ *    or by capacity, and they are not equivalent: capacity acts on lead time,
+ *    and lead time enters the stock twice — through its mean (linearly,
+ *    together with bias) and through the spread of the wait (`σ_L` is
+ *    multiplied by MEAN demand, see the `sigmaDDLT` docstring). Which is
+ *    cheaper is decided by prices, not by physics.
  *
- * 4. **Горизонт прогноза = лид-тайм.** Прогноз на «удобный» период даёт
- *    систематически неверную точку перезаказа: промах горизонта входит в неё
- *    членом `(H−L)·D̄`, то есть умноженным на весь спрос, а не на его разброс.
- *    Это самая дорогая из четырёх ошибок и почти всегда самая незаметная.
+ * 4. **Forecast horizon = lead time.** A forecast over a "convenient" period
+ *    gives a systematically wrong reorder point: the horizon miss enters it as
+ *    the term `(H−L)·D̄`, i.e. multiplied by the whole demand, not by its
+ *    spread. This is the most expensive of the four errors and almost always
+ *    the least visible.
  *
- * Замеры, на которых стоит фаза, — в `docs/plans/phase44-forecast.md`. Всё, что
- * здесь написано словами, там подтверждено прогоном; расхождение решается в
- * пользу прогона.
+ * Everything stated here in words is confirmed by runs in the tests; any
+ * discrepancy is resolved in favour of the run.
  */
 import { kingmanWqMultiServer } from './queues.js';
 import {
@@ -53,88 +56,91 @@ import {
   fillRate,
 } from './inventory.js';
 
-/* ─────────────────────────────── вход ─────────────────────────────── */
+/* ─────────────────────────────── input ─────────────────────────────── */
 
 export interface ForecastBridgeSystem {
-  /** средний спрос за период */
+  /** mean demand per period */
   demandMean: number;
   /**
-   * СКО САМОГО спроса за период. В запас НЕ идёт — оставлено, чтобы можно было
-   * измерить цену подмены «разброс спроса» ↔ «разброс ошибки прогноза».
+   * Standard deviation of demand ITSELF per period. NOT used for the stock —
+   * kept so that the cost of substituting "demand spread" for "forecast-error
+   * spread" can be measured.
    */
   sigmaDemand: number;
-  /** СКО ОШИБКИ прогноза на один период — именно она задаёт страховой запас */
+  /** standard deviation of the forecast ERROR for one period — this is what sets the safety stock */
   sigmaForecastError: number;
   /**
-   * смещение прогноза за период, в единицах спроса:
-   * `b > 0` — прогноз ЗАВЫШАЕТ спрос (перезапас), `b < 0` — ЗАНИЖАЕТ (дефицит).
+   * forecast bias per period, in demand units:
+   * `b > 0` — the forecast OVERSTATES demand (overstock), `b < 0` — UNDERSTATES it (shortage).
    */
   forecastBias: number;
-  /** лид-тайм БЕЗ очереди у поставщика: транспорт, приёмка, обработка */
+  /** lead time WITHOUT the supplier queue: transport, receiving, processing */
   baseLeadTime: number;
-  /** собственное СКО срока поставки (без вклада очереди) */
+  /** intrinsic standard deviation of the lead time (without the queue's contribution) */
   sigmaLead: number;
-  /** размер партии пополнения */
+  /** replenishment batch size */
   orderQty: number;
-  /** целевой уровень сервиса по циклам (доля циклов без дефицита) */
+  /** target cycle service level (share of cycles without a shortage) */
   targetCsl: number;
-  /** узел пополнения: производительность одного прибора в заказах за период */
+  /** replenishment station: throughput of one server in orders per period */
   supplierMu: number;
   /**
-   * СТАТУС-КВО мощности узла пополнения. Нужен, чтобы «оптика склада» и «оптика
-   * прогнозиста» крутили СВОЙ рычаг, а не заодно ещё и мощность: иначе их
-   * переплата смешивает два разных решения и число перестаёт что-либо значить.
-   * `undefined` — минимальная мощность, при которой узел вообще стационарен.
+   * STATUS QUO capacity of the replenishment station. Needed so that the "stock
+   * lens" and the "forecaster lens" move THEIR OWN lever and not capacity as
+   * well: otherwise their overpayment mixes two different decisions and the
+   * number stops meaning anything.
+   * `undefined` — the minimum capacity at which the station is stationary at all.
    */
   baselineServers?: number;
-  /** SCV прихода заказов на узел пополнения */
+  /** SCV of order arrivals at the replenishment station */
   supplierCa2: number;
-  /** SCV обслуживания на узле пополнения */
+  /** SCV of service at the replenishment station */
   supplierCs2: number;
   /**
-   * горизонт, на который РЕАЛЬНО построен прогноз. `undefined` — планировщик
-   * попал в горизонт точно (H = фактический лид-тайм с очередью).
+   * the horizon the forecast is ACTUALLY built for. `undefined` — the planner hit
+   * the horizon exactly (H = actual lead time including the queue).
    */
   forecastHorizon?: number;
-  /** знает ли политика о смещении и вычитает ли его из прогноза */
+  /** whether the policy knows about the bias and subtracts it from the forecast */
   compensateBias?: boolean;
   /**
-   * CV времени ожидания у поставщика: очередь не только удлиняет срок, но и делает
-   * его нестабильным. Для M/M/c-подобного узла CV ожидания порядка единицы, поэтому
-   * дефолт 1. Величина приближённая и вынесена в параметр СОЗНАТЕЛЬНО — выдавать
-   * её за точную было бы враньём.
+   * CV of the waiting time at the supplier: a queue not only lengthens the lead
+   * time but also makes it unstable. For an M/M/c-like station the CV of the
+   * wait is of order one, hence the default of 1. The value is approximate and
+   * is exposed as a parameter DELIBERATELY — presenting it as exact would be
+   * dishonest.
    */
   waitCv?: number;
 }
 
 export interface BridgePrices {
-  /** цена хранения единицы за период */
+  /** holding price per unit per period */
   holdingPerUnitPerPeriod: number;
-  /** штраф за единицу неудовлетворённого спроса */
+  /** penalty per unit of unmet demand */
   shortagePerUnit: number;
-  /** цена одного прибора узла пополнения за период */
+  /** price of one server of the replenishment station per period */
   capacityPerServerPerPeriod: number;
   /**
-   * цена программы прогноза за период. Фактическая цена сокращения σ ошибки в
-   * `f` раз считается как `P·(1/f − 1)`: убывающая отдача, вдвое лучший прогноз
-   * стоит `P`, вчетверо лучший — `3P`. Линейная цена сделала бы выбор
-   * вырожденно-бинарным и спрятала бы саму границу.
+   * price of the forecasting programme per period. The actual price of cutting
+   * the error σ by a factor `f` is `P·(1/f − 1)`: diminishing returns — a
+   * forecast twice as good costs `P`, four times as good costs `3P`. A linear
+   * price would make the choice degenerately binary and hide the boundary itself.
    */
   forecastProgramPerPeriod: number;
 }
 
 export interface BridgeLevers {
-  /** число приборов на узле пополнения */
+  /** number of servers at the replenishment station */
   servers: number;
-  /** во сколько раз снижено σ ошибки прогноза: 1 — как есть, 0.5 — вдвое лучше */
+  /** factor applied to the forecast-error σ: 1 — as is, 0.5 — twice as good */
   sigmaFactor: number;
 }
 
 export interface BridgeOptions {
-  /** доступные степени улучшения прогноза */
+  /** available degrees of forecast improvement */
   sigmaGrid?: readonly number[];
   maxServers?: number;
-  /** доля базового лид-тайма, ниже которой ожидание считается «незаметным» */
+  /** share of the base lead time below which the wait counts as "negligible" */
   negligibleWaitFraction?: number;
 }
 
@@ -142,20 +148,20 @@ const DEFAULT_SIGMA_GRID: readonly number[] = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
 const DEFAULT_MAX_SERVERS = 12;
 const DEFAULT_NEGLIGIBLE_WAIT = 0.05;
 
-/* ─────────────────────────── звено «очередь» ─────────────────────────── */
+/* ─────────────────────────── the "queue" link ─────────────────────────── */
 
 export interface SupplierLoad {
-  /** заказов в период на узел пополнения */
+  /** orders per period at the replenishment station */
   orderRate: number;
   rho: number;
-  /** среднее ожидание заказа в очереди у поставщика */
+  /** mean wait of an order in the supplier queue */
   wait: number;
 }
 
 /**
- * Загрузка узла пополнения. При ρ ≥ 1 ожидание бесконечно — возвращается
- * `Infinity`, а не выброс: перегруз это допустимая точка перебора, на которой
- * стоимость честно равна бесконечности.
+ * Load of the replenishment station. At ρ ≥ 1 the wait is infinite —
+ * `Infinity` is returned rather than thrown: overload is a legitimate point of
+ * the search, at which the cost is honestly infinite.
  */
 export function supplierLoad(sys: ForecastBridgeSystem, servers: number): SupplierLoad {
   if (!(sys.orderQty > 0)) throw new Error('supplierLoad: размер партии Q должен быть > 0');
@@ -168,42 +174,42 @@ export function supplierLoad(sys: ForecastBridgeSystem, servers: number): Suppli
   return { orderRate, rho, wait };
 }
 
-/* ───────────────────────── сквозная функция моста ───────────────────────── */
+/* ───────────────────────── end-to-end bridge function ───────────────────────── */
 
 export interface BridgeState {
   servers: number;
   sigmaFactor: number;
   rho: number;
-  /** ожидание заказа в очереди у поставщика */
+  /** wait of an order in the supplier queue */
   supplierWait: number;
-  /** фактический лид-тайм = база + ожидание */
+  /** actual lead time = base + wait */
   leadTime: number;
-  /** горизонт, на который построен прогноз */
+  /** the horizon the forecast is built for */
   horizon: number;
-  /** СКО срока с учётом нестабильности очереди */
+  /** standard deviation of the lead time including queue instability */
   sigmaLeadTotal: number;
-  /** σ ошибки прогноза за период после применения рычага */
+  /** forecast-error σ per period after the lever is applied */
   sigmaErrorUsed: number;
-  /** σ спроса за срок поставки — по ОШИБКЕ ПРОГНОЗА (правильно) */
+  /** σ of demand during lead time — from the FORECAST ERROR (correct) */
   sigmaDDLT: number;
-  /** то же, но по разбросу СПРОСА — распространённая подмена, оставлена для контраста */
+  /** the same from the spread of DEMAND — a common substitution, kept for contrast */
   sigmaDDLTFromDemandSpread: number;
-  /** σ, которую использовал планировщик (на СВОЁМ горизонте H) */
+  /** the σ the planner used (over ITS OWN horizon H) */
   sigmaDDLTPlanned: number;
-  /** страховой запас, заложенный политикой */
+  /** safety stock set by the policy */
   plannedSafetyStock: number;
-  /** сколько запаса съедает (или добавляет) смещение прогноза: H·b */
+  /** how much stock the forecast bias eats (or adds): H·b */
   biasDrift: number;
-  /** сколько запаса добавляет/съедает промах по горизонту: (H−L)·D̄ */
+  /** how much stock the horizon miss adds/eats: (H−L)·D̄ */
   horizonGap: number;
-  /** ФАКТИЧЕСКИЙ буфер над средним спросом за срок поставки */
+  /** the ACTUAL buffer above mean demand during lead time */
   effectiveSafetyStock: number;
   effectiveZ: number;
   cycleServiceLevel: number;
   fillRate: number;
-  /** дефицит за цикл, штук */
+  /** shortage per cycle, units */
   shortagePerCycle: number;
-  /** дефицит за период, штук */
+  /** shortage per period, units */
   shortagePerPeriod: number;
   holdingCost: number;
   shortageCost: number;
@@ -212,7 +218,7 @@ export interface BridgeState {
   totalCost: number;
 }
 
-/** Цена улучшения прогноза в `f` раз: `P·(1/f − 1)`, убывающая отдача. */
+/** Price of improving the forecast by a factor `f`: `P·(1/f − 1)`, diminishing returns. */
 export function forecastProgramCost(pricePerPeriod: number, sigmaFactor: number): number {
   if (!(sigmaFactor > 0 && sigmaFactor <= 1)) {
     throw new Error(`forecastProgramCost: коэффициент σ должен быть в (0,1], получено ${sigmaFactor}`);
@@ -221,11 +227,11 @@ export function forecastProgramCost(pricePerPeriod: number, sigmaFactor: number)
 }
 
 /**
- * СКВОЗНОЙ мост: от ошибки прогноза до денег, через очередь и запас.
+ * END-TO-END bridge: from forecast error to money, through the queue and the stock.
  *
- * Обрыв цепи (ρ ≥ 1) не маскируется: возвращается состояние с бесконечной
- * стоимостью и NaN там, где величина не определена. Подставить туда правдоподобное
- * число значило бы получить конечный оптимум на перегруженной системе.
+ * A break in the chain (ρ ≥ 1) is not masked: a state with infinite cost is
+ * returned, with NaN where a quantity is undefined. Substituting a plausible
+ * number there would yield a finite optimum on an overloaded system.
  */
 export function bridgeState(
   sys: ForecastBridgeSystem,
@@ -255,7 +261,7 @@ export function bridgeState(
 
   const leadTime = sys.baseLeadTime + load.wait;
   const waitCv = sys.waitCv ?? 1;
-  // очередь удлиняет срок И расшатывает его: оба вклада входят в σ_DDLT
+  // the queue both lengthens the lead time AND destabilizes it: both terms enter σ_DDLT
   const sigmaLeadTotal = Math.sqrt(sys.sigmaLead ** 2 + (waitCv * load.wait) ** 2);
   const horizon = sys.forecastHorizon ?? leadTime;
 
@@ -265,10 +271,10 @@ export function bridgeState(
 
   const z = zForCycleServiceLevel(sys.targetCsl);
   const biasDrift = horizon * sys.forecastBias;
-  // политика, знающая о смещении, вычитает его из прогноза — то есть добавляет −H·b к запасу
+  // a policy that knows about the bias subtracts it from the forecast — i.e. adds −H·b to the stock
   const plannedSafetyStock = safetyStock(z, sigmaPlanned) + (sys.compensateBias ? -biasDrift : 0);
 
-  // точка перезаказа R = H·(D̄ + b) + SS; фактический средний спрос за срок = L·D̄
+  // reorder point R = H·(D̄ + b) + SS; actual mean demand during lead time = L·D̄
   const horizonGap = (horizon - leadTime) * sys.demandMean;
   const effectiveSafetyStock = horizonGap + biasDrift + plannedSafetyStock;
 
@@ -310,7 +316,7 @@ export function bridgeState(
   };
 }
 
-/** Суммарные затраты за период — короткая обёртка для перебора и бисекций. */
+/** Total cost per period — a short wrapper for searches and bisections. */
 export function bridgeTotalCost(
   sys: ForecastBridgeSystem,
   prices: BridgePrices,
@@ -319,37 +325,38 @@ export function bridgeTotalCost(
   return bridgeState(sys, prices, levers).totalCost;
 }
 
-/* ──────────────────── смещение против шума: разная болезнь ──────────────────── */
+/* ──────────────────── bias versus noise: different defects ──────────────────── */
 
 export interface BiasNoiseVerdict {
-  /** величина «порчи» прогноза, единиц спроса за период */
+  /** size of the forecast "damage", demand units per period */
   delta: number;
   costClean: number;
-  /** прогноз испорчен ТОЛЬКО смещением (занижает спрос на delta) */
+  /** the forecast is damaged ONLY by bias (understates demand by delta) */
   costBiasOnly: number;
-  /** прогноз испорчен ТОЛЬКО шумом (σ ошибки больше на delta) */
+  /** the forecast is damaged ONLY by noise (error σ larger by delta) */
   costNoiseOnly: number;
   biasPremium: number;
   noisePremium: number;
-  /** во сколько раз смещение дороже шума при одинаковой delta */
+  /** how many times bias costs more than noise at the same delta */
   premiumRatio: number;
   cslBiasOnly: number;
   cslNoiseOnly: number;
-  /** сколько запаса нужно ДОБАВИТЬ, чтобы вернуть целевой сервис: L·delta */
+  /** how much stock must be ADDED to restore the target service: L·delta */
   stockToCureBias: number;
-  /** то же для шума: z·(σ_DDLT(σ+delta) − σ_DDLT(σ)) */
+  /** the same for noise: z·(σ_DDLT(σ+delta) − σ_DDLT(σ)) */
   stockToCureNoise: number;
-  /** отношение «лечений» запасом; растёт как √L/z */
+  /** ratio of the stock "cures"; grows as √L/z */
   cureRatio: number;
 }
 
 /**
- * Одна и та же «порча» прогноза на `delta` единиц за период — в двух видах.
+ * The same forecast "damage" of `delta` units per period — in two forms.
  *
- * Сравнение честное по построению: испорчено ровно одно свойство за раз, второе
- * держится на чистом уровне. Если портить оба сразу, разница между болезнями
- * исчезнет из измерения — это тот самый случай, когда вход нарушает сразу
- * несколько условий и «пруф» становится ложно-зелёным.
+ * The comparison is fair by construction: exactly one property is damaged at a
+ * time, the other is held at the clean level. If both were damaged at once,
+ * the difference between the defects would vanish from the measurement — the
+ * very case where an input violates several conditions at once and the
+ * "proof" turns false-green.
  */
 export function biasVsNoise(
   sys: ForecastBridgeSystem,
@@ -390,9 +397,9 @@ export function biasVsNoise(
 }
 
 /**
- * Смещение, которое СЪЕДАЕТ страховой запас целиком: `|b| = z·σ_план / H`.
- * При нём достигнутый CSL падает ровно до 50% — вне зависимости от того, какой
- * целевой сервис был заявлен.
+ * The bias that EATS the safety stock entirely: `|b| = z·σ_planned / H`.
+ * At that bias the achieved CSL drops to exactly 50% — whatever target
+ * service was declared.
  */
 export function biasThatEatsSafetyStock(
   sys: ForecastBridgeSystem,
@@ -405,13 +412,14 @@ export function biasThatEatsSafetyStock(
 }
 
 /**
- * Сколько периодов проживёт буфер при планировании «под прогноз» БЕЗ обратной
- * связи от факта (MRP/push): смещение не гасится, дефицит копится по `|b|` за
- * период, буфер кончается за `SS/|b|`.
+ * How many periods the buffer survives when planning "to the forecast" WITHOUT
+ * feedback from actuals (MRP/push): the bias is not damped, shortage
+ * accumulates at `|b|` per period, and the buffer runs out in `SS/|b|`.
  *
- * Для шума ответ другой по существу: у шума нулевое среднее, он не копится, и
- * политика с обратной связью возвращает уровень запаса к норме каждый цикл.
- * `Infinity` при `b = 0` — не «очень долго», а «этот механизм не работает».
+ * For noise the answer differs in kind: noise has zero mean, it does not
+ * accumulate, and a policy with feedback brings the stock level back to normal
+ * every cycle. `Infinity` at `b = 0` means not "a very long time" but "this
+ * mechanism does not operate".
  */
 export function periodsUntilBiasExhaustsBuffer(ss: number, biasPerPeriod: number): number {
   if (!(ss >= 0)) throw new Error('periodsUntilBiasExhaustsBuffer: запас должен быть ≥0');
@@ -420,16 +428,16 @@ export function periodsUntilBiasExhaustsBuffer(ss: number, biasPerPeriod: number
 }
 
 /**
- * Базовый лид-тайм, на котором смещение прогноза становится ДОРОЖЕ шума той же
- * величины.
+ * The base lead time at which forecast bias becomes MORE EXPENSIVE than noise
+ * of the same size.
  *
- * Граница существует потому, что премии растут по-разному: смещение входит в
- * буфер как `H·b` (линейно по сроку), шум — как `z·σ_e·√H`. На коротком сроке
- * смещение дешевле шума, на длинном — дороже, и в этом весь смысл вопроса
- * «чем именно болен прогноз».
+ * The boundary exists because the premiums grow differently: bias enters the
+ * buffer as `H·b` (linear in lead time), noise as `z·σ_e·√H`. On a short lead
+ * time bias is cheaper than noise, on a long one more expensive — which is the
+ * whole point of asking "what exactly is wrong with the forecast".
  *
- * `null`, если на всём диапазоне побеждает одна и та же болезнь: выдумывать
- * границу, которой нет, нельзя.
+ * `null` if the same defect wins over the whole range: a boundary that does
+ * not exist must not be invented.
  */
 export function leadTimeWhereBiasCostsMoreThanNoise(
   sys: ForecastBridgeSystem,
@@ -454,7 +462,7 @@ export function leadTimeWhereBiasCostsMoreThanNoise(
   return (lo + hi) / 2;
 }
 
-/* ─────────────────────── три оптики на один вопрос ─────────────────────── */
+/* ─────────────────────── three lenses on one question ─────────────────────── */
 
 export type BridgeLens = 'stock' | 'forecast' | 'capacity' | 'money';
 
@@ -469,20 +477,20 @@ export interface BridgeVerdict {
   byForecast: LensChoice;
   byCapacity: LensChoice | null;
   byMoney: LensChoice;
-  /** переплата однодисциплинарной оптики, % от оптимума */
+  /** overpayment of the single-discipline lens, % of the optimum */
   costOfStockLens: number;
   costOfForecastLens: number;
   costOfCapacityLens: number | null;
   closest: BridgeLens;
 }
 
-/** Минимальное число приборов, при котором узел пополнения вообще стационарен. */
+/** Minimum number of servers at which the replenishment station is stationary at all. */
 export function minFeasibleServers(sys: ForecastBridgeSystem, maxServers = DEFAULT_MAX_SERVERS): number | null {
   for (let c = 1; c <= maxServers; c++) if (supplierLoad(sys, c).rho < 1) return c;
   return null;
 }
 
-/** Мощность «как есть»: явный статус-кво либо минимально работоспособная. */
+/** Capacity "as is": the explicit status quo, or the minimum workable one. */
 export function baselineServersOf(sys: ForecastBridgeSystem, maxServers = DEFAULT_MAX_SERVERS): number | null {
   if (sys.baselineServers !== undefined) {
     if (!Number.isInteger(sys.baselineServers) || sys.baselineServers < 1) {
@@ -494,9 +502,9 @@ export function baselineServersOf(sys: ForecastBridgeSystem, maxServers = DEFAUL
 }
 
 /**
- * ОПТИКА СКЛАДА: «мощность не мой предмет, куплю запас». Прогноз как есть,
- * мощность — статус-кво; единственный ответ на любую неопределённость —
- * страховой запас.
+ * STOCK LENS: "capacity is not my subject, I'll buy stock". The forecast as
+ * is, capacity at the status quo; the only answer to any uncertainty is
+ * safety stock.
  */
 export function leversByStockLens(sys: ForecastBridgeSystem, opts: BridgeOptions = {}): BridgeLevers | null {
   const c = baselineServersOf(sys, opts.maxServers ?? DEFAULT_MAX_SERVERS);
@@ -504,8 +512,8 @@ export function leversByStockLens(sys: ForecastBridgeSystem, opts: BridgeOptions
 }
 
 /**
- * ОПТИКА ПРОГНОЗИСТА: «любая проблема — от плохого прогноза». Берёт лучший
- * доступный прогноз, не глядя на его цену и не трогая мощность.
+ * FORECASTER LENS: "every problem comes from a bad forecast". Takes the best
+ * available forecast without looking at its price or touching capacity.
  */
 export function leversByForecastLens(sys: ForecastBridgeSystem, opts: BridgeOptions = {}): BridgeLevers | null {
   const c = baselineServersOf(sys, opts.maxServers ?? DEFAULT_MAX_SERVERS);
@@ -517,27 +525,27 @@ export function leversByForecastLens(sys: ForecastBridgeSystem, opts: BridgeOpti
 }
 
 /**
- * ОПТИКА ОЧЕРЕДЕЙ: «уберите ожидание». Ставит столько приборов, чтобы ожидание
- * стало пренебрежимым по сравнению с базовым сроком, прогноз не трогает.
- * `null`, если порог недостижим в пределах `maxServers` — вернуть край перебора
- * значило бы выдать границу за ответ.
+ * QUEUEING LENS: "remove the wait". Adds servers until the wait is negligible
+ * relative to the base lead time; does not touch the forecast.
+ * `null` if the threshold is unreachable within `maxServers` — returning the
+ * edge of the search would pass off a bound as the answer.
  */
 export function leversByCapacityLens(sys: ForecastBridgeSystem, opts: BridgeOptions = {}): BridgeLevers | null {
   const maxServers = opts.maxServers ?? DEFAULT_MAX_SERVERS;
   const frac = opts.negligibleWaitFraction ?? DEFAULT_NEGLIGIBLE_WAIT;
   const target = frac * sys.baseLeadTime;
-  // проверка порога вынесена ОТДЕЛЬНЫМ условием: приписать её конъюнктом к
-  // `wait <= target` значило бы завести проверку, которую нельзя нарушить в
-  // одиночку, и получить мутанта, переживающего любой тест
+  // the threshold check is a SEPARATE condition: attaching it as a conjunct to
+  // `wait <= target` would create a check that cannot be violated on its own
+  // and thus a mutant that survives any test
   if (!Number.isFinite(target)) throw new Error('leversByCapacityLens: базовый лид-тайм должен быть конечным');
   for (let c = 1; c <= maxServers; c++) {
-    // `rho < 1` тут НЕ нужен: при ρ ≥ 1 ожидание равно Infinity и порог не проходит
+    // `rho < 1` is NOT needed here: at ρ ≥ 1 the wait is Infinity and fails the threshold
     if (supplierLoad(sys, c).wait <= target) return { servers: c, sigmaFactor: 1 };
   }
   return null;
 }
 
-/** ОПТИКА ДЕНЕГ (эталон): полный перебор обоих рычагов. */
+/** MONEY LENS (the reference): full enumeration of both levers. */
 export function leversByMoney(
   sys: ForecastBridgeSystem,
   prices: BridgePrices,
@@ -556,7 +564,7 @@ export function leversByMoney(
   return best;
 }
 
-/** Все ответы сразу и цена каждой однодисциплинарной оптики. */
+/** All answers at once and the cost of each single-discipline lens. */
 export function bridgeThreeWays(
   sys: ForecastBridgeSystem,
   prices: BridgePrices,
@@ -566,10 +574,10 @@ export function bridgeThreeWays(
   const lFore = leversByForecastLens(sys, opts);
   const lCap = leversByCapacityLens(sys, opts);
   const lMoney = leversByMoney(sys, prices, opts);
-  // эталон не построился — сравнивать не с чем
+  // the reference could not be built — nothing to compare with
   if (lMoney === null) return null;
-  // сужение типа; сработать в одиночку не может: обе оптики берут мощность из
-  // `baselineServersOf`, и если её нет, то и `lMoney` уже был null
+  // type narrowing; cannot fire on its own: both lenses take capacity from
+  // `baselineServersOf`, and if there is none, `lMoney` was already null
   if (lStock === null || lFore === null) return null;
 
   const mk = (lens: BridgeLens, lv: BridgeLevers): LensChoice => ({ lens, levers: lv, state: bridgeState(sys, prices, lv) });
@@ -579,8 +587,8 @@ export function bridgeThreeWays(
   const byCapacity = lCap === null ? null : mk('capacity', lCap);
 
   const opt = byMoney.state.totalCost;
-  // `opt` здесь всегда конечен: `leversByMoney` возвращает null, если конечной
-  // стоимости не нашлось вовсе. Остаётся защита от деления на ноль
+  // `opt` is always finite here: `leversByMoney` returns null if no finite
+  // cost was found at all. What remains is protection against division by zero
   const rel = (c: LensChoice): number => {
     if (!(Math.abs(opt) > 0)) return Number.POSITIVE_INFINITY;
     return ((c.state.totalCost - opt) / Math.abs(opt)) * 100;
@@ -600,33 +608,34 @@ export function bridgeThreeWays(
   };
 }
 
-/* ────────────────── граница «улучшать прогноз ⟷ держать запас» ────────────────── */
+/* ────────────────── the boundary "improve the forecast ⟷ hold stock" ────────────────── */
 
 export interface ForecastVsStockVerdict {
-  /** затраты при «просто держим запас» (прогноз как есть) */
+  /** cost of "just hold stock" (forecast as is) */
   costHoldStock: number;
-  /** затраты при «платим за прогноз и держим меньше» */
+  /** cost of "pay for the forecast and hold less" */
   costImproveForecast: number;
-  /** выгода от улучшения прогноза ДО вычета его цены */
+  /** benefit of improving the forecast BEFORE subtracting its price */
   grossSaving: number;
   priceOfForecast: number;
   netSaving: number;
   winner: 'forecast' | 'stock';
   /**
-   * цена программы прогноза, при которой оба варианта равны. Выше неё выгоднее
-   * запас, ниже — прогноз. Это и есть искомая граница, и она — про ЦЕНЫ.
+   * price of the forecasting programme at which both options are equal. Above it
+   * stock is the better choice, below it the forecast. This is the boundary
+   * sought, and it is about PRICES.
    */
   breakEvenPrice: number;
 }
 
 /**
- * Прямое сравнение двух рычагов при фиксированной мощности: держать запас как
- * есть либо заплатить за прогноз и держать меньше.
+ * Direct comparison of two levers at fixed capacity: hold stock as is, or pay
+ * for the forecast and hold less.
  *
- * `breakEvenPrice` считается не бисекцией, а из определения цены программы:
- * `grossSaving = P*·(1/f − 1)`. Независимый маршрут — бисекция в
- * `forecastPriceWhereForecastLensBecomesWrong`; сверка двух маршрутов и есть
- * защита от циркулярности.
+ * `breakEvenPrice` is computed not by bisection but from the definition of the
+ * programme price: `grossSaving = P*·(1/f − 1)`. The independent route is the
+ * bisection in `forecastPriceWhereStockBeatsForecast`; cross-checking the two
+ * routes is the protection against circularity.
  */
 export function forecastVsStock(
   sys: ForecastBridgeSystem,
@@ -653,13 +662,13 @@ export function forecastVsStock(
 }
 
 /**
- * Цена программы прогноза, на которой «улучшать прогноз» и «держать запас»
- * сравниваются ровно. НЕЗАВИСИМЫЙ маршрут к `breakEvenPrice`: там ответ выводится
- * из определения цены, здесь — бисекцией по знаку чистой выгоды. Два маршрута к
- * одному числу и есть защита от циркулярности; проверять формулу той же формулой
- * бессмысленно.
+ * The forecasting-programme price at which "improve the forecast" and "hold
+ * stock" break even. An INDEPENDENT route to `breakEvenPrice`: there the
+ * answer follows from the definition of the price, here from bisection on the
+ * sign of the net benefit. Two routes to one number are the protection against
+ * circularity; checking a formula with the same formula is pointless.
  *
- * `null`, если на всём диапазоне побеждает один и тот же рычаг.
+ * `null` if the same lever wins over the whole range.
  */
 export function forecastPriceWhereStockBeatsForecast(
   sys: ForecastBridgeSystem,
@@ -683,14 +692,16 @@ export function forecastPriceWhereStockBeatsForecast(
 }
 
 /**
- * Цена хранения, начиная с которой «оптика склада» перестаёт быть правой.
+ * The holding price from which the "stock lens" stops being right.
  *
- * Это обязательный контроль честности: правило «любую неопределённость гасим
- * запасом» не бессмысленно — оно верно ровно там, где хранение дёшево. Ниже
- * границы переплата оптики укладывается в `tolerancePct`, выше — нет.
+ * This is a mandatory sanity check: the rule "absorb any uncertainty with
+ * stock" is not meaningless — it is right exactly where holding is cheap.
+ * Below the boundary the lens's overpayment stays within `tolerancePct`, above
+ * it does not.
  *
- * `null`, если оптика остаётся приемлемой (или неприемлемой) на ВСЁМ диапазоне:
- * молча вернуть край перебора значило бы выдать границу за ответ.
+ * `null` if the lens stays acceptable (or unacceptable) over the WHOLE range:
+ * silently returning the edge of the search would pass off a bound as the
+ * answer.
  */
 export function holdingPriceWhereStockLensBecomesWrong(
   sys: ForecastBridgeSystem,
@@ -719,12 +730,12 @@ export function holdingPriceWhereStockLensBecomesWrong(
 }
 
 /**
- * Базовый лид-тайм, начиная с которого улучшать прогноз выгоднее, чем держать
- * запас, при прочих равных.
+ * The base lead time from which improving the forecast pays more than holding
+ * stock, all else equal.
  *
- * Смысл границы — междисциплинарный: ценность прогноза задаётся не качеством
- * прогноза, а ДЛИНОЙ срока пополнения, то есть очередью. `null`, если на всём
- * диапазоне побеждает один и тот же рычаг.
+ * The meaning of the boundary is cross-disciplinary: the value of a forecast
+ * is set not by forecast quality but by the LENGTH of the replenishment lead
+ * time, i.e. by the queue. `null` if the same lever wins over the whole range.
  */
 export function leadTimeWhereForecastBeatsStock(
   sys: ForecastBridgeSystem,
@@ -748,14 +759,15 @@ export function leadTimeWhereForecastBeatsStock(
 }
 
 /**
- * Штраф за единицу дефицита, при котором заявленный `targetCsl` ЯВЛЯЕТСЯ
- * денежным оптимумом: `p* = h·Q / (D̄·(1−Φ(z)))`.
+ * The penalty per unit of shortage at which the declared `targetCsl` IS the
+ * money optimum: `p* = h·Q / (D̄·(1−Φ(z)))`.
  *
- * Выводится из условия `d(h·SS + p·(D̄/Q)·σ·L(SS/σ))/dSS = 0` и тождества
- * `dL/dz = −(1−Φ(z))` из `inventory.ts`. Нужна не ради красоты: пока цена
- * дефицита назначена «на глаз», модель может показать, что ЗАНИЖЕННЫЙ прогноз
- * экономит деньги — и это будет правдой про заданные цены, но ложью про смысл.
- * Целевой уровень сервиса не бесплатен, он эквивалентен цене дефицита.
+ * Derived from the condition `d(h·SS + p·(D̄/Q)·σ·L(SS/σ))/dSS = 0` and the
+ * identity `dL/dz = −(1−Φ(z))` from `inventory.ts`. It is not here for
+ * elegance: while the shortage price is set "by eye", the model may show that
+ * an UNDER-forecast saves money — true for the given prices but misleading
+ * about the point. A target service level is not free; it is equivalent to a
+ * shortage price.
  */
 export function shortagePriceMakingTargetCslOptimal(
   sys: ForecastBridgeSystem,
@@ -767,24 +779,24 @@ export function shortagePriceMakingTargetCslOptimal(
   return (holdingPerUnitPerPeriod * sys.orderQty) / (sys.demandMean * tail);
 }
 
-/* ─────────────────────── цена не того горизонта ─────────────────────── */
+/* ─────────────────────── the cost of the wrong horizon ─────────────────────── */
 
 export interface HorizonMismatch {
   horizon: number;
-  /** фактический лид-тайм, на который НАДО было прогнозировать */
+  /** the actual lead time the forecast SHOULD have been built for */
   leadTime: number;
   cycleServiceLevel: number;
   fillRate: number;
   effectiveSafetyStock: number;
   totalCost: number;
-  /** переплата против прогноза на правильный горизонт, % */
+  /** overpayment versus a forecast over the right horizon, % */
   excessPct: number;
 }
 
 /**
- * Цена прогноза не на тот горизонт. Эталон — тот же мост с `forecastHorizon`,
- * равным фактическому лид-тайму; всё остальное держится неизменным, чтобы
- * измерялся ровно один эффект.
+ * The cost of forecasting over the wrong horizon. The reference is the same
+ * bridge with `forecastHorizon` equal to the actual lead time; everything else
+ * is held fixed so that exactly one effect is measured.
  */
 export function horizonMismatchCost(
   sys: ForecastBridgeSystem,

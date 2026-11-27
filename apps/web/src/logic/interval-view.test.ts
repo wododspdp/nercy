@@ -1,8 +1,8 @@
 /**
- * Ф42 — тесты показа интервала. Проверяется не «функция вернула объект», а
- * поведение, ради которого функция написана: широкий интервал ОБЯЗАН получить
- * тревожную степень, узкий — не получить её, а пересечение нуля обязано быть
- * видимым фактом, а не подписью.
+ * Tests of interval display. What is checked is not "the function returned an object" but
+ * the behaviour the function was written for: a wide interval MUST get
+ * an alarming grade, a narrow one must not, and crossing zero must be
+ * a visible fact, not a caption.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -39,12 +39,12 @@ describe('relWhisker — относительная шкала, на котор�
   });
 
   /**
-   * Ревью Ф42 (HIGH-2): прежняя версия этого теста брала границы из самого
-   * модуля — `relWhisker(1, 1 - REL_SPAN, 1 + REL_SPAN)`. Такой тест закрепляет
-   * согласованность модуля с самим собой, а не масштаб оси: `REL_SPAN` можно
-   * было ужать вдвое, и все 26 тестов оставались зелёными. Границы заданы
-   * ЛИТЕРАЛАМИ, потому что ±50% — это утверждение о продукте (легенда обещает
-   * пользователю именно их), а не внутренняя константа.
+   * The previous version of this test took the bounds from the
+   * module itself — `relWhisker(1, 1 - REL_SPAN, 1 + REL_SPAN)`. Such a test pins
+   * the module's consistency with itself, not the axis scale: `REL_SPAN` could
+   * be halved and all tests stayed green. The bounds are given as
+   * LITERALS because ±50% is a statement about the product (the legend promises
+   * the user exactly them), not an internal constant.
    */
   it('шкала — ровно ±50% от оценки: на 0.5 и 1.5 усы упираются в края без зажима', () => {
     const w = relWhisker(1, 0.5, 1.5);
@@ -92,7 +92,7 @@ describe('gradeInterval — степень широты', () => {
   });
 
   it('шире половины оценки → «широкий» со значком: это порог решения, а не косметика', () => {
-    // 0.6 > 0.5 — границы отличаются в 1.9 раза, рекомендация на них может разойтись
+    // 0.6 > 0.5 — the bounds differ by a factor of 1.9, the recommendation may diverge on them
     const g = gradeInterval(1.0, 0.7, 1.3);
     expect(g.grade).toBe('wide');
     expect(g.icon).toBe('⚠');
@@ -103,10 +103,10 @@ describe('gradeInterval — степень широты', () => {
   });
 
   /**
-   * На самой границе 0.2 утверждать нечего: (1.1−0.9)/1.0 в double равно
-   * 0.20000000000000007, и любой тест «ровно на пороге» проверял бы
-   * представимость чисел, а не поведение классификатора. Проверяется то, что
-   * имеет значение для читателя, — переход по обе стороны порога.
+   * On the boundary 0.2 itself there is nothing to assert: (1.1−0.9)/1.0 in double equals
+   * 0.20000000000000007, and any test "exactly at the threshold" would check
+   * number representability, not the classifier's behaviour. What is checked is what
+   * matters to the reader — the transition on both sides of the threshold.
    */
   it('по обе стороны порога 0.2 степень разная', () => {
     expect(gradeInterval(1.0, 0.905, 1.095).grade).toBe('narrow');
@@ -133,18 +133,18 @@ describe('gradeInterval — степень широты', () => {
   });
 
   it('степень зависит от ОТНОСИТЕЛЬНОЙ ширины, а не от абсолютной', () => {
-    // одинаковая абсолютная ширина 0.4 при разных масштабах оценки
+    // the same absolute width of 0.4 at different scales of the estimate
     expect(gradeInterval(100, 99.8, 100.2).grade).toBe('narrow');
     expect(gradeInterval(0.5, 0.3, 0.7).grade).toBe('wide');
   });
 
   /**
-   * Ревью Ф42 (MED-3): масштаб берётся по МОДУЛЮ оценки. Без модуля
-   * относительная ширина у отрицательной величины выходит отрицательной и
-   * проваливается сквозь все пороги в `narrow` — то есть широкий интервал
-   * притворяется спокойным. Сейчас `Estimate` кормят только неотрицательными
-   * λ/τ/cv/W, но модуль уже обслуживает знаковые величины (Δприбыли), и первое
-   * же такое применение напоролось бы на это молча.
+   * The scale is taken by the ABSOLUTE VALUE of the estimate. Without it
+   * the relative width of a negative quantity comes out negative and
+   * falls through all thresholds into `narrow` — i.e. a wide interval
+   * pretends to be calm. For now `Estimate` is fed only non-negative
+   * λ/τ/cv/W, but the module already serves signed quantities (Δprofit), and the very
+   * first such use would have hit this silently.
    */
   it('отрицательная оценка: степень та же, что у её зеркала — иначе широкий станет «узким»', () => {
     expect(gradeInterval(-1, -1.3, -0.7).grade).toBe('wide');
@@ -165,10 +165,10 @@ describe('signedDomain — ноль в кадре, кадр не тратитс�
   });
 
   /**
-   * Ревью Ф42: симметричный домен тратил половину кадра. При всех
-   * положительных значениях (типичный артефакт) планки жались в правую половину,
-   * и различимость вариантов падала вдвое. Проверяется именно это: занятая
-   * данными доля кадра.
+   * A symmetric domain wasted half of the frame. With all
+   * values positive (a typical artifact) the bars were squeezed into the right half,
+   * and the distinguishability of variants halved. Exactly this is checked: the share
+   * of the frame occupied by data.
    */
   it('при всех положительных значениях данные занимают БОЛЬШЕ половины кадра', () => {
     const d = signedDomain([{ lo: 13858, hi: 20399 }, { lo: 46863, hi: 67631 }]);
@@ -200,10 +200,10 @@ describe('signedDomain — ноль в кадре, кадр не тратитс�
   });
 
   /**
-   * Ревью Ф42 (LOW-3): `fraction` зажимает координату молча, поэтому планка,
-   * не поместившаяся в домен, выглядела бы просто короткой. Замок держит
-   * недосягаемость этой дыры: домен ОБЯЗАН покрывать всё, из чего построен.
-   * Сломается замок — сломается и заявление «выход за шкалу здесь невозможен».
+   * `fraction` clamps the coordinate silently, so a bar
+   * that did not fit the domain would simply look short. The lock keeps
+   * this hole unreachable: the domain MUST cover everything it is built from.
+   * If the lock breaks, so does the claim "going off the scale is impossible here".
    */
   it('ЗАМОК: домен покрывает каждое значение, из которого построен', () => {
     const sets = [

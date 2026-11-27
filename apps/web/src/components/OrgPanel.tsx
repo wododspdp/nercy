@@ -1,12 +1,12 @@
 /**
- * Б-282 / Б-277 (решено владельцем 24.11): вкладка «Отделы» показателей — «Отделы и мотивация» таблицами.
- *  • отделы: время на проход и ожидание с ДИ, доля прохода, загрузка людей, незаконченные к концу окна;
- *  • передачи между отделами: сколько, ожидание на входе, потери и деньги с ДИ, незаконченные (и сколько уже ждут);
- *  • доход людей и роли: доход роли против источника с ДИ, присутствие, ожидание и его цена, симптомы, вывод —
- *    строкой отчёта, бейдж L041 / L042 (он же — у шагов роли на холсте, `OrgStationBadge`);
- *  • журнал визитов модели CSV — с исполнителем и незаконченными (Б-277).
- * Расчёт — по кнопке, как в панели «Отчёт» (тот же `departmentsAndMotivation`); правка модели или прогон — «устарело».
- * «Без имён» — как панель «Отчёт» (`netAnonymizer`). Числа и тексты — в `logic/org-view.ts`; здесь только разметка.
+ * The departments tab of the indicators — "departments and motivation" as tables.
+ *  • departments: lead and wait time with CI, share of the lead time, people utilisation, unfinished at the window end;
+ *  • handoffs between departments: how many, wait at entry, losses and money with CI, unfinished (and how many already wait);
+ *  • income of people and roles: role income versus the source with CI, presence, waiting and its price, symptoms, a
+ *    conclusion as a report line, the L041 / L042 badge (also shown on the role's steps on the canvas, `OrgStationBadge`);
+ *  • the model visit journal as CSV — with the performer and the unfinished.
+ * Computed on a button, as in the report panel (the same `departmentsAndMotivation`); a model edit or a run makes it stale.
+ * Anonymised mode — as in the report panel (`netAnonymizer`). Numbers and texts are in `logic/org-view.ts`; here is markup only.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useSandboxStore } from '../sandbox-store.js';
@@ -22,7 +22,7 @@ const tdn = { ...td, textAlign: 'right', whiteSpace: 'nowrap' } as const;
 const table = { width: '100%', borderCollapse: 'collapse', fontSize: 'var(--t-note)', marginTop: 4 } as const;
 const scroll = { overflowX: 'auto', marginTop: 4 } as const;
 
-/** Бейдж L041 / L042: код — из линтера (`motivationWarnings`), полный текст — во всплывающей подсказке. */
+/** L041 / L042 badge: the code comes from the linter (`motivationWarnings`), the full text is in the tooltip. */
 export function OrgBadgeView({ b }: { b: OrgBadge }): JSX.Element {
   const poorer = b.code.startsWith('L041');
   return (
@@ -41,15 +41,15 @@ export function OrgBadgeView({ b }: { b: OrgBadge }): JSX.Element {
 export function OrgView({ view, state, hasDeps, anonymize, onToggle, onCompute, onCsv, onCsvAll, reps = null }: {
   view: OrgViewModel | null;
   state: OrgCalcState | 'busy';
-  /** в модели заведены отделы */
+  /** the model has departments */
   hasDeps: boolean;
   anonymize: boolean;
   onToggle: (anonymize: boolean) => void;
   onCompute: () => void;
   onCsv: () => void;
-  /** Б-304: журнал всех повторов (колонка «повтор»); нет — кнопки нет */
+  /** journal of all replications (with a replication column); absent — no button */
   onCsvAll?: () => void;
-  /** сколько повторов у посчитанного */
+  /** number of replications of the computed result */
   reps?: number | null;
 }): JSX.Element {
   const shown = view !== null && (state === 'fresh' || state === 'saved' || state === 'stale');
@@ -220,7 +220,7 @@ export function OrgView({ view, state, hasDeps, anonymize, onToggle, onCompute, 
   );
 }
 
-/** Проводка: стор → вид. Посчитанное — в `useOrgStore` (его же читают бейджи холста и панель «Отчёт»). */
+/** Wiring: store → view. The computed result lives in `useOrgStore` (canvas badges and the report panel read it too). */
 export function OrgPanel(): JSX.Element {
   const net = useSandboxStore((s) => s.net);
   const result = useSandboxStore((s) => s.result);
@@ -235,7 +235,7 @@ export function OrgPanel(): JSX.Element {
   const run = { seed, warmup, horizon };
   const got = orgCalcFor({ live, saved }, net, run, result);
   const state = busy ? 'busy' : got.state;
-  // Б-304: повторов — у посчитанного (на них стоят таблицы), иначе у прогона
+  // replications — of the computed result (the tables stand on them), otherwise of the run
   const reps = got.dm?.dep.replications ?? result?.replications ?? null;
   const view = useMemo(
     () => (got.dm == null || got.net === null ? null : orgView(got.net, got.dm.dep, got.dm.mot, { anonymize })),
@@ -261,7 +261,7 @@ export function OrgPanel(): JSX.Element {
   );
 }
 
-/** Бейджи L041 / L042 у шага роли на холсте — только когда расчёт для этой модели и прогона (свежий или сохранённый). */
+/** L041 / L042 badges on a role's step on the canvas — only when the result is for this model and run (fresh or saved). */
 export function OrgStationBadge({ stationId }: { stationId: string }): JSX.Element | null {
   const net = useSandboxStore((s) => s.net);
   const result = useSandboxStore((s) => s.result);

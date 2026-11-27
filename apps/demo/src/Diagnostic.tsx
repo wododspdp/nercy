@@ -1,10 +1,10 @@
 /**
- * Корень демо. Состояние — ТОЛЬКО В ПАМЯТИ: ни хранилищ, ни куки, ни запроса на
- * сервер. Перезагрузка страницы = чистый лист, и это требование владельца, а не
- * упрощение: публичная страница не хранит про человека ничего.
+ * Root of the demo. State lives IN MEMORY ONLY: no storage, no cookies, no
+ * server requests. A page reload is a clean slate — a requirement, not a
+ * simplification: a public page stores nothing about the visitor.
  *
- * Отсюда же следует, что бэкенда у демо нет вовсе — собранная статика работает
- * с любого хостинга.
+ * It also follows that the demo has no backend at all — the built static files
+ * work from any hosting.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import './tokens.css';
@@ -24,18 +24,19 @@ type Step = 'symptoms' | 'scale' | 'result';
 const STEPS: readonly Step[] = ['symptoms', 'scale', 'result'];
 
 /**
- * Марка бренда: красный круг и инерционные дуги-трейл (движение слева направо).
- * Круг всегда красный, дуги берут цвет чернил — так марка работает и на тёмном,
- * и на светлом, если демо когда-нибудь встанет роутом в светлый лендинг.
+ * Brand mark: a red circle and inertial trail arcs (motion from left to right).
+ * The circle is always red, the arcs take the ink colour — so the mark works on
+ * both dark and light backgrounds, should the demo ever be mounted as a route
+ * in a light landing page.
  */
 function Mark(): JSX.Element {
   return (
     <span className="mark">
       {/*
-        🔴 viewBox С ЗАПАСОМ. Дуги рисуются штрихом шириной 1,6 и скруглёнными
-        концами, то есть выходят за геометрию пути на ~0,8 в каждую сторону.
-        При viewBox впритык левая дуга обрезалась краем — марка выглядела
-        сломанной. Высота тоже увеличена: дуга поднимается выше центра.
+        🔴 viewBox WITH A MARGIN. The arcs are drawn with a 1.6-wide stroke and
+        rounded caps, so they extend ~0.8 beyond the path geometry on each side.
+        With a tight viewBox the left arc was clipped by the edge and the mark
+        looked broken. The height is increased too: the arc rises above the centre.
       */}
       <svg width="38" height="16" viewBox="-1 -2 38 16" aria-hidden="true">
         <path d="M2 8a5 5 0 0 1 5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.4" />
@@ -43,8 +44,8 @@ function Mark(): JSX.Element {
         <path d="M18 8a5 5 0 0 1 5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
         <circle cx="31" cy="7" r="4.2" fill="var(--accent)" />
       </svg>
-      {/* страница обязана быть подписана: анонимный калькулятор, который
-          спрашивает про оборот, читается как лид-магнит из инфобиза */}
+      {/* the page must be signed: an anonymous calculator that asks about
+          revenue reads like a low-trust lead magnet */}
       <b>NERCY</b> · Диагност
     </span>
   );
@@ -52,15 +53,15 @@ function Mark(): JSX.Element {
 
 export function Diagnostic(): JSX.Element {
   /*
-    🔴 ССЫЛКА ВОССТАНАВЛИВАЕТ РЕЗУЛЬТАТ, А НЕ ТОЛЬКО ГАЛОЧКИ. Решение владельца
-    24.09: расчёт пересылают партнёру или директору, и у получателя обязано
-    открыться то же число. Галочки, выборы масштаба, валюта и уточнения — во
-    фрагменте `#...`, который браузер не отправляет на сервер (подробно —
-    `logic/result-link`); `?pain=` с лендинга только читается и сразу
-    переезжает во фрагмент. Полный валидный набор открывает сразу экран
-    результата; битое молча становится пресетом по умолчанию.
+    🔴 THE LINK RESTORES THE RESULT, NOT JUST THE CHECKBOXES. The estimate gets
+    forwarded to a partner or a director, and the recipient must see the same
+    number. Checkboxes, scale choices, currency and refinements live in the
+    `#...` fragment, which the browser does not send to the server (details in
+    `logic/result-link`); `?pain=` from the landing page is only read and
+    immediately moved into the fragment. A complete valid set opens the result
+    screen right away; anything broken silently becomes the default preset.
 
-    Читается ОДИН раз, при монтировании: дальше адрес только пишется.
+    Read ONCE, on mount: after that the address is only written.
   */
   const [start] = useState(() =>
     startFromLocation(
@@ -71,43 +72,46 @@ export function Diagnostic(): JSX.Element {
   );
   const [step, setStep] = useState<Step>(start.openResult ? 'result' : 'symptoms');
   /*
-    🔴 БОЛЬ ИЗ ССЫЛКИ ОТМЕЧЕНА СРАЗУ. Человек приходит сюда с лендинга или прямо
-    из видео по адресу вида `?pain=chat-leads` — и обязан увидеть свою боль уже
-    отмеченной, иначе первый экран выглядит так, будто по ссылке ничего не
-    произошло. Разбор общий с лендингом (`logic/deep-link`), slug один на оба
-    продукта: переводить нечего, а значит нечему и разъезжаться.
+    🔴 A PAIN FROM THE LINK IS CHECKED RIGHT AWAY. A visitor arrives from the
+    landing page or straight from a video via an address like
+    `?pain=chat-leads` — and must see that pain already checked, otherwise the
+    first screen looks as if the link did nothing. Parsing is shared with the
+    landing page (`logic/deep-link`), and the slug is the same for both products:
+    nothing to translate, hence nothing to drift apart.
 
-    Чужой или устаревший slug молча отбрасывается — страница открывается
-    обычной, пустой.
+    A foreign or outdated slug is silently dropped — the page opens in its
+    normal, empty state.
   */
   const [selected, setSelected] = useState<string[]>(start.pains);
   const [choice, setChoice] = useState<PresetChoice>(start.choice);
   /**
-   * на какие вопросы масштаба человек ответил сам — стартовые пресеты не его
-   * ответы; пришедшие в ссылке — ответы отправителя, то есть отвеченные
+   * which scale questions the visitor answered personally — the starting presets
+   * are not their answers; those that came in the link are the sender's answers,
+   * i.e. answered
    */
   const [touched, setTouched] = useState<ReadonlySet<string>>(start.touched);
   const [currencyCode, setCurrencyCode] = useState<string>(start.currency);
 
   /*
-    🔴 РЕЖИМ ПОЛУЧАТЕЛЯ. Аудит 24.09: человек открывал пересланную ссылку, читал
-    «По ВАШИМ ответам…» и принимал чужое число за своё. Пока результат открыт
-    по ссылке — над приговором плашка «это расчёт, который вам переслали» и
-    приговор «по этим ответам».
+    🔴 RECIPIENT MODE. People opened a forwarded link, read "Based on YOUR
+    answers…" and took someone else's number for their own. While the result is
+    open from a link, a banner above the verdict says "this is an estimate that
+    was forwarded to you" and the verdict reads "based on these answers".
 
-    Режим снимается ПЕРВОЙ СОБСТВЕННОЙ ПРАВКОЙ ответа — галочка, пресет
-    масштаба, валюта, уточнение (`ownEdit` ниже, у каждого из четырёх
-    обработчиков). Не переходом между экранами: вернуться посмотреть вопросы
-    и ничего не поменять — это всё ещё цифры отправителя. И не «сравнением с
-    пришедшим»: поправив хоть что-то, человек уже считает своё, и плашка
-    «вам переслали» над его собственной правкой была бы неправдой.
+    The mode is cleared by the FIRST OWN EDIT of an answer — a checkbox, a scale
+    preset, the currency, a refinement (`ownEdit` below, in each of the four
+    handlers). Not by moving between screens: going back to look at the questions
+    without changing anything still leaves the sender's numbers. And not by
+    "comparing with what came in": once the visitor changes anything, the
+    estimate is theirs, and a "forwarded to you" banner above their own edit
+    would be untrue.
   */
   const [fromLink, setFromLink] = useState(start.openResult);
   /*
-    Собственная правка — это и есть «начал» (событие 'start'): у получателя
-    ссылки она бывает первым действием вообще, минуя галочки первого экрана.
-    Без этого получатель, поправивший пресет и открывший расчёт, давал
-    'finish' без 'start' — дошедших больше, чем начавших.
+    An own edit is itself the "started" moment (the 'start' event): for a link
+    recipient it can be the very first action, bypassing the first-screen
+    checkboxes. Without this, a recipient who changed a preset and opened the
+    estimate produced 'finish' without 'start' — more finishers than starters.
   */
   const ownEdit = useCallback(() => {
     track('start');
@@ -116,64 +120,67 @@ export function Diagnostic(): JSX.Element {
 
   const scale = useMemo(() => buildScale(choice, currencyCode), [choice, currencyCode]);
 
-  // смена экрана возвращает к началу: на телефоне иначе человек попадает в
-  // середину нового экрана и не понимает, что произошло
+  // a screen change scrolls back to the top: otherwise on a phone the visitor
+  // lands in the middle of the new screen and does not understand what happened
   useEffect(() => {
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' });
   }, [step]);
 
   /*
-    МЕТРИКИ ВОРОНКИ (`logic/track.ts`): только имена шагов, без ответов; при
-    пустом `config/analytics.ts` всё это — no-op. Каждое событие уходит не
-    чаще раза за жизнь страницы — дедупликация внутри `track`.
+    FUNNEL METRICS (`logic/track.ts`): step names only, no answers; with an
+    empty `config/analytics.ts` all of this is a no-op. Each event is sent at
+    most once per page lifetime — deduplication is inside `track`.
 
-    🔴 ПОЛУЧАТЕЛЬ — СВОЁ СОБЫТИЕ, НЕ 'finish' (аудит стыков). Прежде 'finish'
-    уходил на любом показе расчёта, включая открытие пересланной ссылки: у
-    получателя выходило «открыл → дошёл до конца» без «начал», дошедших больше
-    начавших, а его СОБСТВЕННЫЙ проход после «Пройти самому» съедала
-    дедупликация. Теперь открытие по ссылке — 'received', а 'finish' — только
-    переход «вопросы масштаба → расчёт» по своим ответам.
+    🔴 THE RECIPIENT GETS ITS OWN EVENT, NOT 'finish'. Previously 'finish' was
+    sent on any display of the estimate, including opening a forwarded link: the
+    recipient showed up as "opened → reached the end" without "started", there
+    were more finishers than starters, and their OWN pass after "Take it
+    yourself" was swallowed by deduplication. Now opening from a link is
+    'received', and 'finish' is only the transition "scale questions → estimate"
+    on one's own answers.
   */
   useEffect(() => {
     trackPageview();
     if (start.openResult) track('received');
   }, [start]);
 
-  // 'start' — первое действие человека: галочка (через `ownEdit`) или «Дальше»
-  // (при боли, пришедшей отмеченной из ссылки, галочку можно и не трогать)
+  // 'start' is the visitor's first action: a checkbox (via `ownEdit`) or "Next"
+  // (when the pain arrived pre-checked from a link, the checkbox may stay untouched)
   const toggle = useCallback((id: string) => {
     ownEdit();
     setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   }, [ownEdit]);
 
   /*
-    🔴 ВЫБОР ПИШЕТСЯ В АДРЕС — ИНАЧЕ ОН ОДНОРАЗОВЫЙ. Ревью замерило: диагност
-    читал `?pain=`, но не писал; снятая галочка воскресала на F5, а свой набор
-    нельзя было ни скопировать, ни прислать — асимметрия с лендингом, где круг
-    двусторонний. Пишем через `replaceState`: «назад» должно уводить со
-    страницы, а не отматывать чужие галочки.
+    🔴 THE SELECTION IS WRITTEN TO THE ADDRESS — OTHERWISE IT IS ONE-OFF. The
+    diagnostic used to read `?pain=` but not write it; an unchecked box came back
+    on F5, and one's own set could be neither copied nor sent — an asymmetry with
+    the landing page, where the loop is two-way. Written via `replaceState`:
+    "back" must leave the page, not rewind someone's checkboxes.
 
-    Всё остальное в адресе (метки источника, язык) остаётся нетронутым, кроме
-    `?pain=`: он переезжает во фрагмент, чтобы F5 не слал беды на сервер.
-    Сама запись — ниже, рядом с уточнениями: адрес зависит и от них.
+    Everything else in the address (source tags, language) stays untouched,
+    except `?pain=`: it moves into the fragment so that F5 does not send the
+    pains to the server. The write itself is below, next to the refinements: the
+    address depends on them too.
   */
 
   /**
-   * Был ли расчёт показан. От этого зависит только одно: короткий путь назад.
-   * Человек, увидевший число и вернувшийся поправить галочку, не должен ради
-   * этого заново проходить вопросы масштаба — ответы никуда не делись, они всё
-   * это время лежат здесь, в памяти страницы.
+   * Whether the estimate has been shown. Only one thing depends on it: the short
+   * way back. A visitor who saw the number and went back to fix a checkbox must
+   * not have to go through the scale questions again — the answers have not gone
+   * anywhere, they stay here in the page memory all along.
    */
-  // открытие по ссылке сразу на результате — расчёт уже показан
+  // opened from a link straight on the result — the estimate is already shown
   const [seenResult, setSeenResult] = useState(start.openResult);
   useEffect(() => {
     if (step === 'result') setSeenResult(true);
   }, [step]);
 
   /*
-    'finish' — ровно переход «вопросы масштаба → расчёт», и только по СВОИМ
-    ответам. Возврат к уже посчитанному («К расчёту» с первого экрана) — не
-    новый проход; ответы отправителя, пролистанные без правки, — не свой.
+    'finish' is exactly the transition "scale questions → estimate", and only on
+    one's OWN answers. Returning to an already computed result ("To the estimate"
+    from the first screen) is not a new pass; the sender's answers, scrolled
+    through without edits, are not one's own.
   */
   const showResult = useCallback(() => {
     if (!fromLink) track('finish');
@@ -181,21 +188,21 @@ export function Diagnostic(): JSX.Element {
   }, [fromLink]);
 
   /**
-   * 🔴 УТОЧНЕНИЯ ЖИВУТ ЗДЕСЬ, А НЕ В ЭКРАНЕ РЕЗУЛЬТАТА. Ревью поймало на слове:
-   * рядом с кнопками возврата стояло «ответы живут в памяти страницы, поэтому
-   * возврат ничего не теряет», а `refinements` лежали в состоянии
-   * `ResultScreen`, который при смене шага размонтируется. Замер: расчёт с
-   * двумя своими коэффициентами $900–2,1k («уточнено 2 из 3») после возврата к
-   * галочкам и обратно превращался в $300–1k, «уточнено 0 из 3» — число падало
-   * втрое молча. Пресеты масштаба и валюта переживали, потому что жили здесь;
-   * теперь здесь же живут и уточнения.
+   * 🔴 REFINEMENTS LIVE HERE, NOT IN THE RESULT SCREEN. The text next to the
+   * back buttons said "answers live in the page memory, so going back loses
+   * nothing", while `refinements` were kept in the state of `ResultScreen`,
+   * which unmounts on a step change. Measured: an estimate with two custom
+   * coefficients, $900–2.1k ("2 of 3 refined"), turned into $300–1k, "0 of 3
+   * refined", after going back to the checkboxes and returning — the number
+   * silently dropped threefold. Scale presets and currency survived because
+   * they lived here; now the refinements live here too.
    */
   const [refinements, setRefinements] = useState<Refinements>(start.refinements);
 
   /*
-    Запись адреса: галочки — всегда, выборы для результата — только когда
-    расчёт уже был показан (`seenResult`). Иначе ссылка с первого экрана
-    открывала бы у получателя результат на пресетах, которых никто не выбирал.
+    Writing the address: checkboxes — always; result choices — only once the
+    estimate has been shown (`seenResult`). Otherwise a link from the first
+    screen would open a result for the recipient on presets nobody chose.
   */
   useEffect(() => {
     if (typeof window === 'undefined' || !window.history?.replaceState) return;
@@ -210,9 +217,9 @@ export function Diagnostic(): JSX.Element {
       window.history.replaceState(null, '', next);
     } catch {
       /*
-        Второй рубеж к `safePathname`: адрес, который браузер отказался
-        записать, — не повод ронять экран с расчётом в белый лист. Адрес
-        останется прежним, страница — рабочей.
+        A second line of defence after `safePathname`: an address the browser
+        refused to write is no reason to crash the estimate screen into a blank
+        page. The address stays as it was, the page keeps working.
       */
     }
   }, [selected, choice, currencyCode, refinements, seenResult]);
@@ -237,10 +244,10 @@ export function Diagnostic(): JSX.Element {
       <header className="topbar">
         <Mark />
         {/*
-          role="progressbar" вместо голого span с aria-label: у элемента без роли
-          aria-label запрещён спецификацией, и проверка доступности справедливо
-          на это ругалась. Роль заодно сообщает вспомогательным технологиям не
-          только подпись, но и позицию в потоке.
+          role="progressbar" instead of a bare span with aria-label: the spec forbids
+          aria-label on an element without a role, and the accessibility check rightly
+          complained. The role also tells assistive technology not only the label but
+          the position in the flow.
         */}
         <span
           className="progress"
@@ -309,10 +316,11 @@ export function Diagnostic(): JSX.Element {
       </main>
 
       {/*
-        🔴 ДУБЛЬ ОБЕЩАНИЯ УБРАН. Раньше строка «что вы получите» жила ТОЛЬКО
-        здесь, в подвале первого экрана — на телефоне это y=1446px при высоте
-        экрана 844. Теперь она стоит над списком (`SymptomsScreen`), и повторять
-        её внизу значит занимать место у последних пунктов чек-листа.
+        🔴 THE DUPLICATE PROMISE IS REMOVED. The "what you will get" line used to
+        live ONLY here, in the footer of the first screen — on a phone that is
+        y=1446px with a screen height of 844. It now sits above the list
+        (`SymptomsScreen`), and repeating it at the bottom would take space from the
+        last checklist items.
       */}
     </div>
   );

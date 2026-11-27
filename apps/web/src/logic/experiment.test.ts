@@ -1,24 +1,24 @@
 /**
- * Ф51-Б6 — замки на журнал экспериментов и план прогонов.
+ * Locks for the experiment journal and the run plan.
  *
- * ── Чему здесь нельзя верить и почему ────────────────────────────────────────
+ * ── What must not be trusted here, and why ───────────────────────────────────
  *
- * 🔴 АНТИ-ЦИРКУЛЯРНОСТЬ. Журнал стоит на хэше; проверять хэш хэшем — тавтология,
- * которая пропустит ровно тот дефект, ради которого замок пишется. Поэтому
- * покрытие хэша проверяется ЧЕРЕЗ ЗАМЕР: сначала движком доказывается, что
- * мутация МЕНЯЕТ ЧИСЛА, и только потом требуется, чтобы менялся ключ. Мутация,
- * не меняющая чисел (`source`, `exportedAt`), обязана ключ НЕ менять.
+ * ANTI-CIRCULARITY. The journal rests on a hash; checking a hash with a hash is a tautology
+ * that would miss exactly the defect the lock is written for. So
+ * hash coverage is checked THROUGH A MEASUREMENT: first the engine proves that
+ * a mutation CHANGES THE NUMBERS, and only then the key is required to change. A mutation
+ * that does not change the numbers (`source`, `exportedAt`) must NOT change the key.
  *
- * 🔴 Поверхность отклика проверяется не сама против себя, а против ПРЯМОГО
- * ПРОГОНА движка (узлы — побитово) и против ВНЕШНЕЙ ТЕОРЕМЫ: отклик очереди
- * ВЫПУКЛ по загрузке (W ~ 1/(1−ρ)), значит хорда над интервалом идёт ВЫШЕ
- * кривой (интерполяция завышает), а продолженная за интервал секущая — НИЖЕ
- * (экстраполяция занижает). Обе стороны меряются числом на НЕСКОЛЬКИХ СИДАХ:
- * в этом проекте DoD уже оказывался артефактом одного сида.
+ * The response surface is checked not against itself but against a DIRECT
+ * engine RUN (nodes — bitwise) and against an EXTERNAL THEOREM: the queue response
+ * is CONVEX in utilization (W ~ 1/(1−ρ)), so a chord over an interval lies ABOVE
+ * the curve (interpolation overestimates), and a secant extended beyond the interval lies BELOW
+ * (extrapolation underestimates). Both sides are measured as numbers on SEVERAL SEEDS,
+ * so that the result is not an artifact of one seed.
  *
- * 🔴 Стратификация латинского гиперкуба проверяется ИЗ ЗНАЧЕНИЙ ТОЧЕК, а не из
- * того, какой слой записал генератор: сверка генератора с самим собой пропустит
- * генератор, который пишет один слой, а кладёт точку в другой.
+ * The stratification of the Latin hypercube is checked FROM THE POINT VALUES, not from
+ * the stratum the generator recorded: checking the generator against itself would miss
+ * a generator that records one stratum and puts the point into another.
  */
 import { describe, it, expect } from 'vitest';
 import { replicate, simulate, hashNetwork, ENGINE_VERSION } from '@ops/core';
@@ -41,7 +41,7 @@ import {
   type ExpFactor, type ExpPlanCfg, type ExperimentRecord,
 } from './experiment.js';
 
-/* ═══════════ сцены и помощники ═══════════ */
+/* ═══════════ scenes and helpers ═══════════ */
 
 const scene = (): SandboxNet => ({
   source: { lambda: 0.5, cv: 1 },
@@ -61,18 +61,18 @@ const runReps = (net: SandboxNet, m: RunExportMeta): ReturnType<typeof replicate
 
 const keyOf = (net: SandboxNet, m: RunExportMeta): string => experimentKeyString(experimentKey(net, m));
 
-/* ═══════════ 1. ключ журнала: покрытие доказано ЗАМЕРОМ ═══════════ */
+/* ═══════════ 1. journal key: coverage proven by MEASUREMENT ═══════════ */
 
 describe('Ф51-Б6 ключ журнала покрывает всё, что меняет числа', () => {
   /**
-   * Не «ключ поменялся, потому что поле поменялось» (это про JSON.stringify, а
-   * не про физику), а «поле МЕНЯЕТ ЧИСЛА — значит обязано менять ключ».
+   * Not "the key changed because a field changed" (that is about JSON.stringify,
+   * not physics) but "the field CHANGES THE NUMBERS — so it must change the key".
    */
   const numberChangingMutations: Array<{
     name: string;
     net?: (n: SandboxNet) => SandboxNet;
     meta?: (m: RunExportMeta) => RunExportMeta;
-    /** чем ЗАМЕРЕНО, что числа другие */
+    /** what was used to MEASURE that the numbers differ */
     measure: (net: SandboxNet, m: RunExportMeta) => number;
   }> = [
     {
@@ -127,9 +127,9 @@ describe('Ф51-Б6 ключ журнала покрывает всё, что м�
       const meta1 = mut.meta ? mut.meta(META) : META;
       const y0 = mut.measure(net0, META);
       const y1 = mut.measure(net1, meta1);
-      // ШАГ 1 — ЗАМЕР: числа действительно разные (иначе замок ничего не стережёт)
+      // STEP 1 — MEASUREMENT: the numbers really differ (otherwise the lock guards nothing)
       expect(y1, `${mut.name}: мутация не сдвинула числа — сцена вырождена`).not.toBe(y0);
-      // ШАГ 2 — ключ обязан это различать
+      // STEP 2 — the key must tell them apart
       expect(keyOf(net1, meta1)).not.toBe(keyOf(net0, META));
     });
   }
@@ -162,20 +162,20 @@ describe('Ф51-Б6 ключ журнала покрывает всё, что м�
   });
 
   /**
-   * 🔴 ГЛАВНАЯ НАХОДКА БЛОКА. `runHash` не покрывает версию движка — она лежит в
-   * выгрузке ОТДЕЛЬНЫМ полем. Для шапки этого хватает (человек видит обе
-   * строки), а для ключа журнала нет: журнал ищет по ключу и МОЛЧА отдаёт
-   * найденное, то есть выдал бы числа прошлой физики за сегодняшние.
+   * THE MAIN FINDING. `runHash` does not cover the engine version — it is stored in
+   * the export as a SEPARATE field. That is enough for the header (a person sees both
+   * lines) but not for the journal key: the journal looks up by key and SILENTLY returns
+   * what it found, i.e. it would present numbers of past physics as today's.
    */
   it('версия движка входит в КЛЮЧ, хотя в runHash её нет', () => {
     const net = scene();
     const rh = hashRun(toNetworkCfg(net), META);
     const nh = hashNetwork(toNetworkCfg(net));
-    // ключ, который строит модуль, действительно стоит на ЭТОМ runHash
+    // the key the module builds really rests on THIS runHash
     expect(experimentKey(net, META).runHash).toBe(rh);
     const k1 = experimentKeyString({ engineVersion: ENGINE_VERSION, netHash: nh, runHash: rh });
     const k2 = experimentKeyString({ engineVersion: '9.9.9', netHash: nh, runHash: rh });
-    // runHash ОДИН И ТОТ ЖЕ — то есть без версии ключи слились бы
+    // runHash is THE SAME — i.e. without the version the keys would merge
     expect(k1).toContain(rh);
     expect(k2).toContain(rh);
     expect(k1).not.toBe(k2);
@@ -192,13 +192,13 @@ describe('Ф51-Б6 ключ журнала покрывает всё, что м�
   });
 });
 
-/* ═══════════ 2. журнал НЕ путает близкие прогоны ═══════════ */
+/* ═══════════ 2. the journal does NOT confuse close runs ═══════════ */
 
 describe('Ф51-Б6 журнал не подменяет результат соседним', () => {
   /**
-   * Тот самый свип, на котором ловилась коллизия FNV-32: шаг 1e-6. Если бы ключ
-   * не различал соседей, журнал молча выдавал бы чужой результат за свой — и
-   * это была бы САМАЯ дорогая ошибка блока, потому что она бесшумна.
+   * The very sweep on which an FNV-32 collision was caught: step 1e-6. If the key
+   * did not distinguish neighbours, the journal would silently return a foreign result as its own — and
+   * that would be the MOST expensive error here, because it is silent.
    */
   it('свип τ с шагом 1e-6 на 500 сетях: 500 разных ключей и 500 своих результатов', () => {
     const N = 500;
@@ -214,8 +214,8 @@ describe('Ф51-Б6 журнал не подменяет результат со�
       const ek = experimentKey(net, META);
       const k = experimentKeyString(ek);
       keys.add(k);
-      // метрику подставляем МЕТКОЙ (i), чтобы «свой/чужой» читался однозначно:
-      // прогонять 500 сетей движком незачем — стережём именно КЛЮЧ
+      // the metric is replaced by a LABEL (i) so that "own/foreign" reads unambiguously:
+      // there is no need to run 500 networks through the engine — we guard the KEY
       j.put({
         key: k,
         engineVersion: ek.engineVersion,
@@ -231,7 +231,7 @@ describe('Ф51-Б6 журнал не подменяет результат со�
     }
     expect(keys.size, 'коллизия ключа: журнал отдаст чужой результат за свой').toBe(N);
     expect(j.size).toBe(N);
-    // и каждый lookup возвращает СВОЮ метку, а не соседскую
+    // and every lookup returns ITS OWN label, not the neighbour's
     for (let i = 0; i < N; i++) {
       expect(j.lookup(nets[i]!, META)!.metrics.leadMean).toBe(i);
     }
@@ -283,7 +283,7 @@ describe('Ф51-Б6 журнал не подменяет результат со�
   });
 });
 
-/* ═══════════ 3. знаменатель метрики назван ═══════════ */
+/* ═══════════ 3. the metric's denominator is named ═══════════ */
 
 describe('Ф51-Б6 метрика по выжившим: знаменатель в каждой строке', () => {
   it('без потерь доля дошедших ≈ 1, с потерями — заметно меньше, и это ЧИСЛО', () => {
@@ -291,7 +291,7 @@ describe('Ф51-Б6 метрика по выжившим: знаменатель 
     const mClean = metricsOf(runReps(clean, META));
     expect(completionShareOf(mClean)).toBeGreaterThan(0.9);
 
-    // терпение: часть заявок уходит из очереди, и leadMean считается по ОСТАВШИМСЯ
+    // patience: some jobs abandon the queue, and leadMean is computed over the REMAINING ones
     const lossy: SandboxNet = {
       source: { lambda: 1.4, cv: 1, patienceMean: 1 },
       stations: [{ id: 'S1', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
@@ -303,27 +303,27 @@ describe('Ф51-Б6 метрика по выжившим: знаменатель 
   });
 });
 
-/* ═══════════ 3-бис. 🔴 «ДОШЛО 100.1 %» — ДОЛЯ БОЛЬШЕ ЕДИНИЦЫ ═══════════ */
+/* ═══════════ 3b. "100.1 % COMPLETED" — A SHARE ABOVE ONE ═══════════ */
 
 /**
- * 🔴 НАЙДЕНО ЖИВЫМ ПРОГОНОМ В БРАУЗЕРЕ: колонка «дошло» печатала 100.1 % в
- * сетке и в ЛГК, прямо опровергая плашку над таблицей («в 4 из 9 точек доля
- * дошедших < 100 %»).
+ * FOUND BY A LIVE RUN IN THE BROWSER: the "completed" column printed 100.1 % in
+ * the grid and in the LHS, directly contradicting the note above the table ("in 4 of 9 points the completed
+ * share is < 100 %").
  *
- * КОРЕНЬ (воспроизведён здесь замером): `completed / arrived` делит УХОДЫ за
- * окно на ПРИХОДЫ за окно. Это разные когорты — заявка, вошедшая в прогреве и
- * вышедшая в окне, есть в числителе и её нет в знаменателе.
+ * ROOT CAUSE (reproduced here by measurement): `completed / arrived` divides DEPARTURES in
+ * the window by ARRIVALS in the window. These are different cohorts — a job that entered during warm-up and
+ * left within the window is in the numerator and not in the denominator.
  *
- * ЗАМЕР M/M/1 (warmup 1000, horizon 8000), потерь НЕТ НИ ОДНОЙ:
+ * MEASURED on M/M/1 (warmup 1000, horizon 8000), with NO losses at all:
  *
- * | λ   | R | seed | вошло | вышло | ушло/вошло |
+ * | λ   | R | seed | entered | left  | left/entered |
  * |-----|---|------|-------|-------|------------|
  * | 0.9 | 1 | 7    |  6242 |  6256 | 100.2243 % |
  * | 0.8 | 1 | 1    |  5601 |  5610 | 100.1607 % |
  * | 0.5 | 5 | 42   | 17455 | 17448 |  99.9599 % |
  *
- * Величина врала В ОБЕ СТОРОНЫ: и «дошло больше, чем пришло», и «дошли не все»
- * там, где не потерялось ничего. Поэтому доля считается ОТ ПОТЕРЬ.
+ * The value lied IN BOTH DIRECTIONS: both "more completed than arrived" and "not all completed"
+ * where nothing was lost. So the share is computed FROM LOSSES.
  */
 describe('Ф51-Б6 🔴 доля дошедших больше 100 % — невозможна', () => {
   const mm1net = (lambda: number): SandboxNet => ({
@@ -337,7 +337,7 @@ describe('Ф51-Б6 🔴 доля дошедших больше 100 % — нев�
     expect(lostOf(m), 'сцена обязана быть без потерь — иначе замок ничего не доказывает').toBe(0);
     expect(m.completed).toBeGreaterThan(m.arrived);
     expect(flowRatioOf(m)).toBeGreaterThan(1);
-    // ровно то число, что стояло на экране
+    // exactly the number that was on screen
     expect(flowRatioOf(m) * 100).toBeCloseTo(100.2243, 3);
   });
 
@@ -353,12 +353,12 @@ describe('Ф51-Б6 🔴 доля дошедших больше 100 % — нев�
         }
       }
     }
-    // набор обязан быть тем самым, где дефект и жил
+    // the set must be the very one where the defect lived
     expect(seen).toBe(42);
   });
 
   it('🔴 и печатается она без превышения — форматтер тоже кричит, а не сглаживает', () => {
-    // прежняя редакция форматтера молча печатала «100.1 %»
+    // the earlier formatter silently printed "100.1 %"
     expect(pctStrictlyBelow100(1.001)).toContain('🔴');
     expect(pctStrictlyBelow100(1.001)).toContain('доля > 100 %');
     expect(pctStrictlyBelow100(1)).toBe('100.0 %');
@@ -370,12 +370,12 @@ describe('Ф51-Б6 🔴 доля дошедших больше 100 % — нев�
     expect(completionShareOf({ ...base, dropped: 100, abandoned: 0, dlq: 0 })).toBeCloseTo(0.9, 12);
     expect(completionShareOf({ ...base, dropped: 0, abandoned: 250, dlq: 0 })).toBeCloseTo(0.75, 12);
     expect(completionShareOf({ ...base, dropped: 0, abandoned: 0, dlq: 40 })).toBeCloseTo(0.96, 12);
-    // три канала складываются, а не забивают друг друга
+    // the three channels add up instead of overriding each other
     expect(completionShareOf({ ...base, dropped: 10, abandoned: 20, dlq: 30 })).toBeCloseTo(0.94, 12);
   });
 
   it('мёртвая очередь — тоже потеря, и она входит в долю (замер движком)', () => {
-    /* «Retry storm»: попытки сгорают на узком API, заявки сыплются в DLQ и в сток не попадут */
+    /* "Retry storm": attempts burn out on a narrow API, jobs pour into the DLQ and never reach the sink */
     const retryNet: SandboxNet = {
       source: { lambda: 0.9, cv: 1 },
       stations: [
@@ -386,29 +386,29 @@ describe('Ф51-Б6 🔴 доля дошедших больше 100 % — нев�
     const m = metricsOf(runReps(retryNet, META));
     expect(m.dlq ?? 0, 'сцена обязана реально ронять заявки в DLQ').toBeGreaterThan(0);
     expect(completionShareOf(m)).toBeLessThan(1);
-    // без канала DLQ доля соврала бы «дошли все»
+    // without the DLQ channel the share would lie "all completed"
     expect(completionShareOf({ ...m, dlq: 0 })).toBeGreaterThan(completionShareOf(m));
   });
 
   /**
-   * Пол в нуле — не украшение: `dropped`/`abandoned`/`dlqCount` движок считает
-   * ПО ОКНУ, и заявка, вошедшая в прогреве и потерянная в окне, попадает в
-   * числитель потерь, минуя знаменатель. Тот же перекос когорт, что дал 100.1 %,
-   * только с другой стороны. «Дошло −50 %» — такая же бессмыслица.
+   * The floor at zero is not decoration: the engine counts `dropped`/`abandoned`/`dlqCount`
+   * OVER THE WINDOW, and a job that entered during warm-up and was lost in the window gets into
+   * the loss numerator, bypassing the denominator. The same cohort skew that gave 100.1 %,
+   * only from the other side. "−50 % completed" is just as meaningless.
    *
-   * (Мутация `Math.max(0, …)` → голое выражение ВЫЖИЛА на первом прогоне
-   * харнесса: пола не касался ни один замок. Этот — касается.)
+   * (The mutation `Math.max(0, …)` → the bare expression SURVIVED before this
+   * lock existed: no lock touched the floor. This one does.)
    */
   it('🔴 пол в нуле: остаток на границе окна не даёт «дошло −50 %»', () => {
     const m = {
       leadMean: 1, leadP95: 1, throughput: 1, Lsystem: 1,
       completed: 0, arrived: 100, dropped: 150, abandoned: 0, dlq: 0, replications: 1,
     };
-    // сырое выражение здесь отрицательно — значит замок бьёт именно в пол
+    // the raw expression is negative here — so the lock hits exactly the floor
     expect(1 - lostOf(m) / m.arrived).toBeLessThan(0);
     expect(completionShareOf(m)).toBe(0);
     expect(pctStrictlyBelow100(completionShareOf(m))).toBe('0.0 %');
-    // и обе границы держатся вместе: сверху — по построению, снизу — полом
+    // and both bounds hold together: the upper by construction, the lower by the floor
     expect(completionShareOf({ ...m, dropped: 0 })).toBe(1);
   });
 
@@ -419,11 +419,11 @@ describe('Ф51-Б6 🔴 доля дошедших больше 100 % — нев�
   });
 
   it('🔴 накопление очереди отдельным именем: потерь нет, а отклик всё равно «по выжившим»', () => {
-    // ρ>1: заявки не теряются — они СТОЯТ. Доля дошедших этого не видит, и не должна
+    // ρ>1: jobs are not lost — they are STUCK. The completed share does not see that, and should not
     const m = metricsOf(runReps(mm1net(1.3), meta(3, 42)));
     expect(lostOf(m)).toBe(0);
     expect(completionShareOf(m)).toBe(1);
-    // а сальдо потока — видит
+    // whereas the flow balance does
     expect(isBackloggedOf(m)).toBe(true);
     expect(unaccountedOf(m)).toBeGreaterThan(FLOW_BALANCE_TOLERANCE * m.arrived);
     expect(flowRatioOf(m)).toBeLessThan(0.9);
@@ -439,7 +439,7 @@ describe('Ф51-Б6 🔴 доля дошедших больше 100 % — нев�
   });
 });
 
-/* ═══════════ 4. абсолютная установка параметра ═══════════ */
+/* ═══════════ 4. absolute parameter setting ═══════════ */
 
 describe('Ф51-Б6 setParam: абсолютное значение вместо относительного сдвига', () => {
   it('непрерывный рычаг встаёт ровно в запрошенное значение', () => {
@@ -491,7 +491,7 @@ describe('Ф51-Б6 setParam: абсолютное значение вместо 
   });
 });
 
-/* ═══════════ 5. бюджет НАЗВАН ЧИСЛОМ ═══════════ */
+/* ═══════════ 5. the budget is NAMED AS A NUMBER ═══════════ */
 
 const CFG: ExpPlanCfg = { seed: 7, R: 3, warmup: 500, horizon: 4000, metric: 'leadMean' };
 
@@ -513,26 +513,26 @@ describe('Ф51-Б6 бюджет плана назван числом ДО ста
   });
 
   /**
-   * 🔴 Бюджет по БАЗОВОЙ сети занижал бы гейт ровно во столько раз, во сколько
-   * верхний уровень оси превышает базу. Замок: оценка плана по λ до 5.0 обязана
-   * быть СУЩЕСТВЕННО больше, чем «база × число точек».
+   * A budget based on the BASE network would understate the gate by exactly the factor by which
+   * the top level of the axis exceeds the base. The lock: the estimate for a plan with λ up to 5.0 must
+   * be SUBSTANTIALLY larger than "base × number of points".
    */
   it('бюджет считается по ХУДШЕЙ точке, а не по базовой сети', () => {
-    const net = scene(); // λ база = 0.5
+    const net = scene(); // base λ = 0.5
     const plan = planGrid(net, [{ paramId: `${SANDBOX_SRC}.lambda`, lo: 0.5, hi: 5, levels: 4 }], CFG);
-    const naive = plan.points.length * plan.points.length; // заглушка, не используется
+    const naive = plan.points.length * plan.points.length; // placeholder, not used
     expect(naive).toBeGreaterThan(0);
-    // худшая точка (λ=5) дороже базовой (λ=0.5) примерно в 10 раз
+    // the worst point (λ=5) costs about 10 times the base one (λ=0.5)
     const baseOnly = planGrid(net, [{ paramId: `${SANDBOX_SRC}.lambda`, lo: 0.5, hi: 0.5, levels: 2 }], CFG);
     expect(plan.eventsPerPoint).toBeGreaterThan(baseOnly.eventsPerPoint * 5);
   });
 
   /**
-   * 🔴 Мутация «снять гейт по суммарному бюджету» СНАЧАЛА ВЫЖИЛА: сцена была
-   * такой, что план отказывался по ДРУГОЙ причине (`validateSandbox` не пускал
-   * даже одну конфигурацию), а тест довольствовался словом «событий» в тексте.
-   * Замок обязан бить в СВОЙ замок, а не в соседний, поэтому сцена подобрана
-   * так, что ОДНА точка в бюджет прогона УКЛАДЫВАЕТСЯ, а весь план — нет.
+   * The mutation "remove the total budget gate" AT FIRST SURVIVED: the scene was
+   * such that the plan refused for ANOTHER reason (`validateSandbox` rejected
+   * even a single configuration), and the test was content with the word «событий» (events) in the text.
+   * A lock must hit ITS OWN gate, not the neighbouring one, so the scene is chosen
+   * so that ONE point FITS the run budget while the whole plan does not.
    */
   it('дорогой ПЛАН отказывается по СВОЕМУ бюджету (одна точка при этом законна)', () => {
     const heavy: SandboxNet = {
@@ -542,11 +542,11 @@ describe('Ф51-Б6 бюджет плана назван числом ДО ста
     const cfg = { ...CFG, R: 8, horizon: 20_000 };
     const plan = planGrid(heavy, [{ paramId: `${SANDBOX_SRC}.lambda`, lo: 4.5, hi: 5, levels: 16 }], cfg);
     expect(plan.points).toHaveLength(16);
-    // предусловие: ОДНА точка законна — значит отказать могло только суммарным бюджетом
+    // precondition: ONE point is legitimate — so only the total budget could refuse
     expect(plan.eventsPerPoint).toBeLessThan(SANDBOX_EVENT_BUDGET);
     expect(validateSandbox(heavy, { horizon: cfg.horizon, replications: cfg.R })
       .filter((i) => i.severity === 'error')).toEqual([]);
-    // и сам отказ
+    // and the refusal itself
     expect(plan.events).toBeGreaterThan(EXPERIMENT_EVENT_BUDGET);
     expect(plan.refusal).toBeDefined();
     expect(plan.refusal!).toContain('план стоит');
@@ -554,20 +554,20 @@ describe('Ф51-Б6 бюджет плана назван числом ДО ста
   });
 
   /**
-   * Второй гейт — НА ОДНУ ТОЧКУ. Суммарный его не заменяет: план из одной точки
-   * на 12 млн событий укладывается в 20 млн и был бы допущен, а это секунды
-   * синхронного счёта одним куском.
+   * The second gate is PER POINT. The total one does not replace it: a one-point plan
+   * with 12 M events fits into 20 M and would be admitted, and that is seconds
+   * of synchronous computation in one piece.
    */
   it('одна ТЯЖЁЛАЯ точка отказывается отдельно, даже когда сумма в бюджет влезает', () => {
     const heavy: SandboxNet = {
       source: { lambda: 0.5, cv: 1 },
       stations: [{ id: 'S1', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
     };
-    // ось поднимает λ до 60 → худшая точка ~7.2 млн событий, а всего точек 2
+    // the axis raises λ to 60 → the worst point is ~7.2 M events, and there are only 2 points
     const cfg = { ...CFG, R: 3, horizon: 20_000 };
     const plan = planGrid(heavy, [{ paramId: `${SANDBOX_SRC}.lambda`, lo: 0.5, hi: 60, levels: 2 }], cfg);
     expect(plan.eventsPerPoint).toBeGreaterThan(SANDBOX_EVENT_BUDGET);
-    expect(plan.events).toBeLessThan(EXPERIMENT_EVENT_BUDGET); // суммарный гейт МОЛЧАЛ БЫ
+    expect(plan.events).toBeLessThan(EXPERIMENT_EVENT_BUDGET); // the total gate WOULD BE SILENT
     expect(plan.refusal).toContain('самая тяжёлая точка');
     expect(plan.refusal!).toContain(SANDBOX_EVENT_BUDGET.toLocaleString('ru-RU'));
   });
@@ -599,12 +599,12 @@ describe('Ф51-Б6 бюджет плана назван числом ДО ста
   });
 });
 
-/* ═══════════ 6. латинский гиперкуб: стратификация ═══════════ */
+/* ═══════════ 6. Latin hypercube: stratification ═══════════ */
 
 describe('Ф51-Б6 латинский гиперкуб', () => {
   /**
-   * Свойство проверяется НА НЕСКОЛЬКИХ СИДАХ: в этом проекте вердикт уже
-   * оказывался артефактом сида (на seed=7 переворачивался).
+   * The property is checked ON SEVERAL SEEDS: a verdict here has already
+   * turned out to be a seed artifact once (it flipped on seed=7).
    */
   for (const designSeed of [1, 7, 13, 42, 999]) {
     it(`стратификация по КАЖДОЙ оси на designSeed=${designSeed}: по одной точке в слое`, () => {
@@ -641,9 +641,9 @@ describe('Ф51-Б6 латинский гиперкуб', () => {
   });
 
   /**
-   * Замок НЕ тавтологичен: подделываем значения точек, оставив `strata` от
-   * генератора нетронутым. Проверка, сверявшая бы генератор с самим собой, это
-   * бы пропустила.
+   * The lock is NOT tautological: we forge the point values while leaving the generator's `strata`
+   * untouched. A check comparing the generator with itself would
+   * miss this.
    */
   it('подделанные значения при верных strata ЛОВЯТСЯ (стратификация считается из значений)', () => {
     const f: ExpFactor = { paramId: `${SANDBOX_SRC}.lambda`, lo: 0.3, hi: 0.7, levels: 2 };
@@ -671,7 +671,7 @@ describe('Ф51-Б6 латинский гиперкуб', () => {
   });
 });
 
-/* ═══════════ 7. прогон плана ═══════════ */
+/* ═══════════ 7. running the plan ═══════════ */
 
 describe('Ф51-Б6 прогон плана: чанками, с журналом', () => {
   it('считает все точки, пишет журнал, отчитывается числами', async () => {
@@ -698,13 +698,13 @@ describe('Ф51-Б6 прогон плана: чанками, с журналом'
     expect(surface.reused).toBe(0);
     expect(j.size).toBe(6);
     /**
-     * Чанк — РЕПЛИКАЦИЯ, а не точка: 6 тиков перед точками + по (R−1) внутри
-     * каждой. Проверять «тик хотя бы раз» бессмысленно — вкладка встанет ровно
-     * на длину чанка, а не на число чанков.
+     * A chunk is a REPLICATION, not a point: 6 ticks before the points + (R−1) inside
+     * each. Checking "a tick at least once" is pointless — the tab freezes for exactly
+     * the length of a chunk, not the number of chunks.
      */
     expect(ticks).toBe(6 + 6 * (CFG.R - 1));
     expect(progress).toBeGreaterThanOrEqual(6);
-    // ЧИСЛО, ради которого блок: план стоит 18 прогонов движка
+    // THE NUMBER this block exists for: the plan costs 18 engine runs
     expect(plan.runs).toBe(18);
     expect(ms).toBeLessThan(60_000);
   });
@@ -719,7 +719,7 @@ describe('Ф51-Б6 прогон плана: чанками, с журналом'
     expect(a.simulated).toBe(3 * CFG.R);
     expect(b.simulated).toBe(0);
     expect(b.reused).toBe(3);
-    // и числа те же, а не «похожие»
+    // and the numbers are the same, not "similar"
     expect(b.points.map((p) => p.y)).toEqual(a.points.map((p) => p.y));
   });
 
@@ -753,13 +753,13 @@ describe('Ф51-Б6 прогон плана: чанками, с журналом'
   });
 });
 
-/* ═══════════ 8. поверхность: узел / интерполяция / экстраполяция ═══════════ */
+/* ═══════════ 8. surface: node / interpolation / extrapolation ═══════════ */
 
 /**
- * Сцена ВЫПУКЛОГО отклика: одна станция, τ=1, ось — λ. Теория (Кингман/Полячек —
- * Хинчин) даёт W ≈ τ/(1−ρ), то есть функция ВЫПУКЛА и растёт. На линейном
- * отклике этот блок был бы вырожден: интерполяция совпала бы с прогоном, и
- * замок «экстраполяция помечена» ничего бы не доказывал.
+ * A CONVEX response scene: one station, τ=1, the axis is λ. Theory (Kingman / Pollaczek–
+ * Khinchine) gives W ≈ τ/(1−ρ), i.e. the function is CONVEX and increasing. On a linear
+ * response this block would be degenerate: interpolation would coincide with the run, and
+ * the "extrapolation is flagged" lock would prove nothing.
  */
 const CONVEX_CFG: ExpPlanCfg = { seed: 11, R: 4, warmup: 4000, horizon: 40_000, metric: 'leadMean' };
 const LAMBDA = `${SANDBOX_SRC}.lambda`;
@@ -774,10 +774,10 @@ const directRun = (lambda: number, cfg: ExpPlanCfg): number => {
 
 describe('Ф51-Б6 поверхность отклика: честная подпись', () => {
   it('сцена ВЫПУКЛА — иначе весь блок вырожден (сверка с закрытой формой M/M/1)', () => {
-    // внешняя теорема: W = 1/(μ−λ) при μ=1 → 1/(1−λ); вторая разность > 0
+    // an external theorem: W = 1/(μ−λ) at μ=1 → 1/(1−λ); the second difference > 0
     const w = [0.2, 0.5, 0.8].map((l) => mm1(l, 1).W);
     expect(w[0]! + w[2]! - 2 * w[1]!).toBeGreaterThan(0);
-    // и движок это воспроизводит по порядку величины (lognormal cv=1 ≈ экспонента)
+    // and the engine reproduces this in order of magnitude (lognormal cv=1 ≈ exponential)
     for (const [i, l] of [0.2, 0.5, 0.8].entries()) {
       const y = directRun(l, CONVEX_CFG);
       expect(y, `λ=${l}: движок ${y.toFixed(3)} против теории ${w[i]!.toFixed(3)}`)
@@ -795,21 +795,21 @@ describe('Ф51-Б6 поверхность отклика: честная под�
       expect(probe.kind, `λ=${lambda}`).toBe('node');
       expect(probe.label).toContain('УЗЕЛ');
       expect(probe.outside).toEqual([]);
-      // независимый маршрут: свой replicate, а не то, что вернул runPlan
+      // an independent route: our own replicate, not what runPlan returned
       expect(probe.y).toBe(directRun(lambda, CONVEX_CFG));
     }
   }, 180_000);
 
   /**
-   * 🔴 Интерполяция — АРИФМЕТИКА, а не знание. На выпуклом отклике хорда идёт
-   * ВЫШЕ кривой (неравенство Йенсена), значит интерполяция обязана ЗАВЫШАТЬ
-   * прямой прогон. Проверяется на НЕСКОЛЬКИХ СИДАХ.
+   * Interpolation is ARITHMETIC, not knowledge. On a convex response the chord lies
+   * ABOVE the curve (Jensen's inequality), so interpolation must OVERESTIMATE
+   * a direct run. Checked on SEVERAL SEEDS.
    */
   for (const seed of [11, 23, 37]) {
     it(`между узлами — «интерполяция», и она ЗАВЫШАЕТ прогон (seed=${seed})`, async () => {
       const cfg = { ...CONVEX_CFG, seed };
       const surface = await runPlan(convexScene(), planGrid(convexScene(), [CONVEX_AXIS], cfg), { now: () => 1 });
-      const at = 0.65; // внутри верхней ячейки [0.5; 0.8], там кривизна максимальна
+      const at = 0.65; // inside the upper cell [0.5; 0.8], where curvature is largest
       const probe = probeSurface(surface, { [LAMBDA]: at });
       expect(probe.kind).toBe('interpolated');
       expect(probe.label).toContain('интерполяция');
@@ -823,22 +823,22 @@ describe('Ф51-Б6 поверхность отклика: честная под�
   }
 
   /**
-   * 🔴 Экстраполяция ПОМЕЧЕНА — и метка не декоративна: за краем сетки
-   * продолженная секущая идёт ПОД выпуклой кривой, то есть систематически
-   * ОБЕЩАЕТ ЛУЧШЕЕ, чем даст движок. Меряем, насколько.
+   * Extrapolation is FLAGGED — and the flag is not decorative: beyond the grid edge
+   * the extended secant lies BELOW the convex curve, i.e. it systematically
+   * PROMISES BETTER than the engine will deliver. We measure by how much.
    */
   for (const seed of [11, 23, 37]) {
     it(`за сеткой — «ЭКСТРАПОЛЯЦИЯ», и она ЗАНИЖАЕТ прогон (seed=${seed})`, async () => {
       const cfg = { ...CONVEX_CFG, seed };
       const surface = await runPlan(convexScene(), planGrid(convexScene(), [CONVEX_AXIS], cfg), { now: () => 1 });
-      const at = 0.9; // сетка кончается на 0.8
+      const at = 0.9; // the grid ends at 0.8
       const probe = probeSurface(surface, { [LAMBDA]: at });
       expect(probe.kind).toBe('extrapolated');
       expect(probe.label).toContain('ЭКСТРАПОЛЯЦИЯ');
       expect(probe.outside).toHaveLength(1);
       expect(probe.outside[0]!.direction).toBe('above');
       expect(probe.outside[0]!.paramId).toBe(LAMBDA);
-      // «на сколько вышли» — в долях размаха оси: (0.9−0.8)/(0.8−0.2) = 1/6
+      // "how far outside" — as a fraction of the axis span: (0.9−0.8)/(0.8−0.2) = 1/6
       expect(probe.outside[0]!.by).toBeCloseTo(1 / 6, 6);
       const direct = directRun(at, cfg);
       const err = (probe.y - direct) / direct;
@@ -855,11 +855,11 @@ describe('Ф51-Б6 поверхность отклика: честная под�
   }, 120_000);
 
   /**
-   * 🔴 НАЙДЕНО ЖИВЫМ ЗАМЕРОМ: кнопка «за сетку» выносит за предел ОБА входа
-   * (0.74 > 0.65 и 1.48 > 1.3), массив `outside` честно содержал обе оси — а на
-   * экране стояло ««SRC.lambda» вышла за сетку на 30 %», и про cv ни слова.
-   * Подпись читалась как «вторая ось внутри», то есть промах выглядел вдвое
-   * меньше, чем был. Причина: подпись строилась по `worst`, а не по всему списку.
+   * FOUND BY A LIVE MEASUREMENT: the "beyond the grid" button takes BOTH inputs outside the limit
+   * (0.74 > 0.65 and 1.48 > 1.3), the `outside` array honestly held both axes — yet
+   * the screen said "SRC.lambda went beyond the grid by 30 %", with not a word about cv.
+   * The caption read as "the second axis is inside", i.e. the miss looked half
+   * as large as it was. The cause: the caption was built from `worst`, not from the whole list.
    */
   it('🔴 подпись экстраполяции называет ВСЕ вышедшие оси, а не худшую', async () => {
     const net = convexScene();
@@ -868,21 +868,21 @@ describe('Ф51-Б6 поверхность отклика: честная под�
       { paramId: `${SANDBOX_SRC}.cv`, lo: 0.7, hi: 1.3, levels: 3 },
     ];
     const surface = await runPlan(net, planGrid(net, factors, CFG), { now: () => 1 });
-    // ровно то, что делает кнопка «за сетку»: hi + 30 % размаха по КАЖДОЙ оси
+    // exactly what the "beyond the grid" button does: hi + 30 % of the span on EVERY axis
     const at: Record<string, number> = {};
     for (const f of surface.factors) at[f.paramId] = f.hi + (f.hi - f.lo) * 0.3;
     const probe = probeSurface(surface, at);
     expect(probe.kind).toBe('extrapolated');
     expect(probe.outside).toHaveLength(2);
-    // обе оси названы В ПОДПИСИ, а не только в массиве
+    // both axes are named IN THE CAPTION, not only in the array
     for (const o of probe.outside) {
       expect(probe.label, `ось «${o.paramId}» пропала из подписи`).toContain(o.paramId);
     }
     expect(probe.label).toContain('2 оси из 2');
-    // и сколько именно вышли — тоже по каждой
+    // and how far each went outside as well
     expect(probe.label).toContain('30 %');
 
-    // одна ось за краем → подпись говорит «1 ось из 2», а не молчит про вторую
+    // one axis beyond the edge → the caption says "1 axis of 2" instead of keeping silent about the second
     const one: Record<string, number> = {};
     for (const f of surface.factors) one[f.paramId] = f.paramId === LAMBDA ? f.hi + (f.hi - f.lo) * 0.3 : (f.lo + f.hi) / 2;
     const p1 = probeSurface(surface, one);
@@ -906,19 +906,19 @@ describe('Ф51-Б6 поверхность отклика: честная под�
     expect(cap).toContain('3 узлов');
     expect(cap).toContain(`R=${CONVEX_CFG.R}`);
     expect(cap).toContain(`seed=${CONVEX_CFG.seed}`);
-    expect(cap).toContain('ЭКСТРАПОЛЯЦИЯ'.toLowerCase()); // «экстраполяция, и она помечена»
+    expect(cap).toContain('ЭКСТРАПОЛЯЦИЯ'.toLowerCase()); // "extrapolation, and it is flagged"
     expect(cap).toContain('интерполяция');
   }, 120_000);
 });
 
-/* ═══════════ 9. знаменатель поверхности ═══════════ */
+/* ═══════════ 9. the surface's denominator ═══════════ */
 
 describe('Ф51-Б6 поверхность называет знаменатель', () => {
   /**
-   * 🔴 РАНЬШЕ ЭТОТ ЗАМОК БЫЛ УСЛОВНЫМ («if (note !== null) …») и потому не
-   * запрещал НИЧЕГО: плашка «дошли не все» поднималась на сети БЕЗ единой
-   * потери — из-за границ окна (замер: 17448 ушло против 17455 вошедших при
-   * `dropped=0, abandoned=0`). Теперь придирка обязана МОЛЧАТЬ.
+   * THIS LOCK USED TO BE CONDITIONAL ("if (note !== null) …") and therefore
+   * forbade NOTHING: the "not all completed" note appeared on a network WITHOUT a single
+   * loss — because of window boundaries (measured: 17448 left against 17455 entered with
+   * `dropped=0, abandoned=0`). Now the note must be SILENT.
    */
   it('без потерь придирки НЕТ — и это безусловное требование, а не «если вдруг»', async () => {
     const surface = await runPlan(convexScene(), planGrid(convexScene(), [CONVEX_AXIS], CONVEX_CFG), { now: () => 1 });
@@ -927,23 +927,23 @@ describe('Ф51-Б6 поверхность называет знаменател�
   }, 120_000);
 
   /**
-   * 🔴 НАЙДЕНО ЖИВЫМ ПРОГОНОМ В БРАУЗЕРЕ (юнит-тесты этого не ловили): панель
-   * печатала «Дошли не все … худшая — 100.0 %», потому что 27857 из 27861 —
-   * это 99.9856 %, а `toFixed(1)` округляет вверх. Строка опровергала сама
-   * себя, и предупреждение переставало читаться как предупреждение.
+   * FOUND BY A LIVE RUN IN THE BROWSER (unit tests did not catch it): the panel
+   * printed "Not all completed … the worst is 100.0 %", because 27857 of 27861 is
+   * 99.9856 % and `toFixed(1)` rounds up. The line refuted
+   * itself, and the warning stopped reading as a warning.
    */
   it('доля < 100 % НИКОГДА не печатается как «100.0 %»', () => {
     expect(pctStrictlyBelow100(27857 / 27861)).toBe('99.9856 %');
     expect(pctStrictlyBelow100(0.999999)).not.toBe('100.0 %');
     expect(pctStrictlyBelow100(0.999999)).toContain('99.9999');
-    // ровно 100 % — это и есть 100 %, придумывать «99.9999» нельзя
+    // exactly 100 % is 100 %; inventing "99.9999" is not allowed
     expect(pctStrictlyBelow100(1)).toBe('100.0 %');
     expect(pctStrictlyBelow100(0.873)).toBe('87.3 %');
     expect(pctStrictlyBelow100(NaN)).toBe('—');
   });
 
   it('и в примечании поверхности тоже: слова «дошли не все» и «100.0 %» несовместимы', async () => {
-    // сеть с ОЧЕНЬ малыми потерями: доля ~99.99 %, но она есть
+    // a network with VERY small losses: the share is ~99.99 %, but it is there
     const tiny: SandboxNet = {
       source: { lambda: 0.6, cv: 1 },
       stations: [{ id: 'S1', serviceMean: 1, serviceCv: 1, servers: 1, inputCap: 200, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
@@ -969,13 +969,13 @@ describe('Ф51-Б6 поверхность называет знаменател�
     expect(note!).toContain('Дошли не все');
     expect(note!).toContain('ПО ДОШЕДШИМ');
     expect(surface.points.every((p) => completionShareOf(p.metrics) < 1)).toBe(true);
-    // и НИ ОДНА точка не имеет права быть выше 100 % — ни на экране, ни в примечании
+    // and NO point may be above 100 % — neither on screen nor in the note
     expect(surface.points.every((p) => completionShareOf(p.metrics) <= 1)).toBe(true);
     expect(note!).not.toContain('🔴 100');
   }, 120_000);
 
   it('🔴 на всей сцене, где дефект и виден, доля не превышает 100 % ни в одной точке', async () => {
-    /* Сцена из живого замера: M/M/1, warmup 1000/horizon 8000 — там и было «100.1 %». */
+    /* The scene from the live measurement: M/M/1, warmup 1000/horizon 8000 — that is where "100.1 %" appeared. */
     const net: SandboxNet = {
       source: { lambda: 0.5, cv: 1 },
       stations: [{ id: 'S1', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
@@ -984,23 +984,23 @@ describe('Ф51-Б6 поверхность называет знаменател�
     const axis: ExpFactor = { paramId: LAMBDA, lo: 0.5, hi: 0.9, levels: 9 };
     const surface = await runPlan(net, planGrid(net, [axis], cfg), { now: () => 1 });
     expect(surface.points).toHaveLength(9);
-    // сцена НЕ вырождена: сальдо потока действительно вылезает за 1 — то есть
-    // старая формула здесь напечатала бы «дошло > 100 %»
+    // the scene is NOT degenerate: the flow balance really exceeds 1 — i.e.
+    // the old formula would print "completed > 100 %" here
     expect(surface.points.some((p) => flowRatioOf(p.metrics) > 1)).toBe(true);
     for (const p of surface.points) {
       expect(completionShareOf(p.metrics)).toBeLessThanOrEqual(1);
       expect(pctStrictlyBelow100(completionShareOf(p.metrics))).not.toContain('🔴');
     }
-    // и строки журнала печатают то же самое
+    // and the journal rows print the same
     for (const row of journalRows(surface.points.map((p) => p.record), 'leadP95')) {
       expect(row.completionShare).toBeLessThanOrEqual(1);
     }
-    // потерь нет → плашки нет
+    // no losses → no note
     expect(surfaceDenominatorNote(surface)).toBeNull();
   }, 120_000);
 });
 
-/* ═══════════ 10. малые кратные ═══════════ */
+/* ═══════════ 10. small multiples ═══════════ */
 
 describe('Ф51-Б6 малые кратные вместо спагетти', () => {
   it('панель на каждое сочетание уровней 2-го фактора, ось X — первый', async () => {
@@ -1015,16 +1015,16 @@ describe('Ф51-Б6 малые кратные вместо спагетти', () 
     expect(view.panels).toHaveLength(2);
     for (const p of view.panels) {
       expect(p.series).toHaveLength(3);
-      // точки идут по возрастанию X — иначе ломаная рисуется зигзагом
+      // points go in ascending X — otherwise the polyline is drawn as a zigzag
       expect(p.series.map((s) => s.x)).toEqual([...p.series.map((s) => s.x)].sort((a, b) => a - b));
     }
   }, 120_000);
 
   /**
-   * 🔴 ЕДИНСТВЕННОЕ, ради чего малые кратные вообще, — ОБЩАЯ шкала. Панели со
-   * своими шкалами показывают одинаково выглядящие кривые с разницей в порядок:
-   * это спагетти, разложенное по клеткам. Замок: yDomain накрывает ВСЕ точки
-   * ВСЕХ панелей, а не только своей.
+   * THE ONLY reason for small multiples at all is a SHARED scale. Panels with
+   * their own scales show identical-looking curves that differ by an order of magnitude:
+   * that is spaghetti laid out in cells. The lock: yDomain covers ALL points
+   * of ALL panels, not only its own.
    */
   it('шкала Y ОБЩАЯ на все панели и накрывает каждую точку', async () => {
     const net = scene();
@@ -1038,8 +1038,8 @@ describe('Ф51-Б6 малые кратные вместо спагетти', () 
     expect(all).toHaveLength(9);
     expect(view.yDomain[0]).toBe(Math.min(...all));
     expect(view.yDomain[1]).toBe(Math.max(...all));
-    // сцена НЕ вырождена: панели действительно разъезжаются, иначе общая шкала
-    // ничего не доказывает
+    // the scene is NOT degenerate: the panels really diverge, otherwise a shared scale
+    // proves nothing
     const panelMax = view.panels.map((p) => Math.max(...p.series.map((s) => s.y)));
     expect(Math.max(...panelMax) / Math.min(...panelMax)).toBeGreaterThan(1.05);
     expect(view.note).toContain('шкалы ОБЩИЕ');
@@ -1069,13 +1069,13 @@ describe('Ф51-Б6 малые кратные вместо спагетти', () 
   }, 120_000);
 
   /**
-   * 🔴 НАЙДЕНО ЖИВЫМ ПРОГОНОМ: план ЛГК на 12 точек давал 12 панелей ПО ОДНОЙ
-   * точке — двенадцать `<svg>`, в каждом ровно один `<circle>` и `path` из
-   * одного `M118.9,69.9` без единого `L`, а подпись под ними утверждала
-   * «отрезки между ними — интерполяция». Причина в природе гиперкуба:
-   * группировка шла по ЗНАЧЕНИЮ второго фактора, а там каждое значение
-   * встречается ровно один раз ПО ПОСТРОЕНИЮ. Сосед (`probeSurface`) в такой
-   * ситуации честно отказывался, а `smallMultiples` — нет.
+   * FOUND BY A LIVE RUN: a 12-point LHS plan gave 12 panels with ONE
+   * point each — twelve `<svg>`, each with exactly one `<circle>` and a `path` of
+   * a single `M118.9,69.9` without any `L`, while the caption below claimed
+   * "segments between them are interpolation". The cause lies in the nature of the hypercube:
+   * grouping went by the VALUE of the second factor, and there every value
+   * occurs exactly once BY CONSTRUCTION. The neighbour (`probeSurface`) honestly
+   * refused in this situation, `smallMultiples` did not.
    */
   describe('🔴 ЛГК: панели не вырождаются в россыпь одиночек', () => {
     const lhsFactors: ExpFactor[] = [
@@ -1097,7 +1097,7 @@ describe('Ф51-Б6 малые кратные вместо спагетти', () 
       expect(view.panels.length).toBeGreaterThan(1);
       expect(view.panels.length).toBeLessThan(12);
       for (const p of view.panels) expect(p.series.length).toBeGreaterThanOrEqual(2);
-      // все точки на месте — биннинг ничего не теряет и не задваивает
+      // all points are in place — binning neither loses nor duplicates anything
       expect(view.panels.reduce((a, p) => a + p.series.length, 0)).toBe(12);
       expect(new Set(view.panels.flatMap((p) => p.series.map((s) => s.index))).size).toBe(12);
     }, 120_000);
@@ -1110,7 +1110,7 @@ describe('Ф51-Б6 малые кратные вместо спагетти', () 
       expect(view.note).not.toContain('отрезки между ними — интерполяция');
       expect(view.note).toContain('Отрезков НЕТ');
       expect(view.bins).toBeGreaterThan(1);
-      // сетка при этом соединять ПРОДОЛЖАЕТ — отказ адресный, а не «выключили всем»
+      // the grid KEEPS connecting — the refusal is targeted, not "turned off for everyone"
       const grid = await runPlan(net, planGrid(net, lhsFactors, CFG), { now: () => 1 });
       expect(smallMultiples(grid).connect).toBe(true);
       expect(smallMultiples(grid).note).toContain('отрезки между ними — интерполяция');
@@ -1132,19 +1132,19 @@ describe('Ф51-Б6 малые кратные вместо спагетти', () 
       expect(binOf(0.24, f, 4)).toBe(0);
       expect(binOf(0.25, f, 4)).toBe(1);
       expect(binOf(0.99, f, 4)).toBe(3);
-      // край справа включён в последнюю корзину, а не создаёт пятую
+      // the right edge is included in the last bin instead of creating a fifth
       expect(binOf(1, f, 4)).toBe(3);
-      // 12 точек по одной оставшейся оси → 3 корзины по ~4 точки
+      // 12 points over one remaining axis → 3 bins of ~4 points
       expect(smallMultipleBins(12, 1)).toBe(3);
       expect(smallMultipleBins(12, 2)).toBe(2);
       expect(smallMultipleBins(64, 2)).toBe(4);
-      // у сетки корзин нет вовсе
+      // a grid has no bins at all
       expect(smallMultipleBins(12, 0)).toBe(0);
     });
   });
 });
 
-/* ═══════════ 11. строки журнала для экрана ═══════════ */
+/* ═══════════ 11. journal rows for the screen ═══════════ */
 
 describe('Ф51-Б6 журнал на экране', () => {
   it('строка несёт короткий хэш, сид, R, горизонт, отклик и долю дошедших', () => {

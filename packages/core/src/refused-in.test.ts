@@ -3,26 +3,28 @@ import { createHash } from 'node:crypto';
 import { simulate, type NetworkCfg, type RunCfg } from './sim.js';
 
 /**
- * Ф54 — ОТКАЗ «МЕСТ НЕТ» ПОЛУЧАЕТ ИМЯ УЗЛА.
+ * A "NO ROOM" REFUSAL GETS A NODE NAME.
  *
- * Зачем. Отказ приёма жил ОДНИМ глобальным счётчиком `dropped`, и потребитель не
- * мог сказать, на каком узле теряется спрос. Цена этого была замерена в шаге 4м
- * связки с GPI: `lossPct = 0.00056 %` при 25.5 % отказов «мест нет» — процент
- * считался по одному нетерпению. У GPI такое поле идёт с `dir: 'down'`, то есть
- * ноль там красится ЗЕЛЁНЫМ: «потерь нет».
+ * Why. Admission refusals lived in ONE global counter `dropped`, and a consumer
+ * could not tell at which node demand is lost. The cost was measured in an
+ * integration with a downstream loss indicator: `lossPct = 0.00056 %` with
+ * 25.5 % "no room" refusals — the percentage was computed from abandonment
+ * alone. That indicator treats lower as better, so a zero there is painted
+ * GREEN: "no losses".
  *
- * Что проверяем:
- *   1. поле есть и растёт у ТОГО узла, который отказал;
- *   2. сумма `refusedIn` по станциям == глобальный `dropped` — то есть отказ
- *      разложен ПОЛНОСТЬЮ, а не «частично, и мы не знаем насколько»;
- *   3. поля НЕТ там, где отказ невозможен (иначе падают отпечатки Ф21/Ф27);
- *   4. внутренняя вместимость поля НЕ включает: полный узел внутри сети не
- *      отказывает, а блокирует апстрим — это задержка, а не потеря.
+ * What is checked:
+ *   1. the field exists and grows at THE node that refused;
+ *   2. the sum of `refusedIn` over stations == the global `dropped` — i.e. the
+ *      refusals are attributed COMPLETELY, not "partly, and we don't know how much";
+ *   3. the field is ABSENT where a refusal is impossible (otherwise the
+ *      determinism fingerprints break);
+ *   4. internal capacity does NOT switch the field on: a full node inside the
+ *      network does not refuse but blocks the upstream — a delay, not a loss.
  */
 describe('Ф54 отказ «мест нет» разложен по узлам', () => {
   const RUN: RunCfg = { seed: 4242, warmup: 500, horizon: 20_000 };
 
-  /** Источник бьёт в узел с маленьким входом: часть заявок узел не примет. */
+  /** The source feeds a node with a small input buffer: the node will not admit some items. */
   const TIGHT: NetworkCfg = {
     nodes: [
       { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 1 / 3 }, route: 'A' },
@@ -49,24 +51,24 @@ describe('Ф54 отказ «мест нет» разложен по узлам',
     const r = simulate(TIGHT, RUN);
     const a = r.stations.find((s) => s.id === 'A')!;
     const offered = a.served + (a.refusedIn ?? 0);
-    // сцена подобрана перегруженной: отказ должен быть заметной долей предложенного
+    // the scene is deliberately overloaded: refusals must be a noticeable share of what was offered
     expect((a.refusedIn ?? 0) / offered).toBeGreaterThan(0.1);
   });
 
   /*
-   * Замок против «приписать соседу». На сцене с ОДНИМ узлом мутация «считать
-   * отказ любой станции» выживает: узел один, и промах незаметен. Здесь два
-   * источника бьют в два разных узла с РАЗНОЙ теснотой — счётчики обязаны
-   * разойтись, и разойтись в правильную сторону.
+   * A test against "attribute it to the neighbour". On a scene with ONE node the
+   * mutation "count a refusal for any station" survives: there is one node and a
+   * miss goes unnoticed. Here two sources feed two different nodes of DIFFERENT
+   * tightness — the counters must diverge, and in the right direction.
    */
   it('отказ приписан ТОМУ узлу, который отказал, а не соседнему', () => {
     const net: NetworkCfg = {
       nodes: [
         { id: 'S1', kind: 'source', interarrival: { kind: 'exponential', mean: 1 / 4 }, route: 'TIGHT' },
         { id: 'S2', kind: 'source', interarrival: { kind: 'exponential', mean: 1 / 4 }, route: 'WIDE' },
-        // 🔴 ПОРЯДОК УЗЛОВ ЗДЕСЬ — ЧАСТЬ ЗАМКА. Пока отказывающий узел стоял ПЕРВЫМ,
-        // мутация «приписывать отказ station[0]» выживала: «первый» и «отказавший»
-        // были одним и тем же узлом. Отказывающий TIGHT объявлен ВТОРЫМ намеренно.
+        // 🔴 THE NODE ORDER HERE IS PART OF THE TEST. While the refusing node stood FIRST,
+        // the mutation "attribute the refusal to station[0]" survived: "first" and "refusing"
+        // were the same node. The refusing TIGHT is deliberately declared SECOND.
         { id: 'WIDE', kind: 'station', servers: 4, inputCap: 40, service: { kind: 'lognormal', mean: 0.2, cv: 0.8 }, out: [{ to: 'SINK', prob: 1 }] },
         { id: 'TIGHT', kind: 'station', servers: 1, inputCap: 1, service: { kind: 'lognormal', mean: 1.5, cv: 0.8 }, out: [{ to: 'SINK', prob: 1 }] },
         { id: 'SINK', kind: 'sink' },
@@ -75,17 +77,18 @@ describe('Ф54 отказ «мест нет» разложен по узлам',
     const r = simulate(net, RUN);
     const tight = r.stations.find((s) => s.id === 'TIGHT')!;
     const wide = r.stations.find((s) => s.id === 'WIDE')!;
-    // тесный узел отказывает массово, широкий — не отказывает вовсе
+    // the tight node refuses massively, the wide one does not refuse at all
     expect(tight.refusedIn ?? 0).toBeGreaterThan(1000);
     expect(wide.refusedIn ?? 0).toBe(0);
     expect((tight.refusedIn ?? 0) + (wide.refusedIn ?? 0)).toBe(r.dropped);
   });
 
   /*
-   * Замок на ОКОННЫЙ ГЕЙТ. Равенство «сумма == dropped» его не стережёт: если
-   * снять гейт, оба счётчика вырастут ВМЕСТЕ и равенство уцелеет — соврёт само
-   * число (потери прогрева затекут в метрику окна, дефект Ф24 H-5). Сравниваем
-   * тот же прогон с прогревом и без: с прогревом отказов обязано быть МЕНЬШЕ.
+   * A test of the WINDOW GATE. The equality "sum == dropped" does not guard it:
+   * with the gate removed both counters grow TOGETHER and the equality survives —
+   * the number itself would lie (warm-up losses would leak into the window
+   * metric). Compare the same run with and without warm-up: with warm-up there
+   * must be FEWER refusals.
    */
   it('счётчик живёт по ОКНУ: потери прогрева в него не затекают', () => {
     const refusedOf = (run: RunCfg): number =>
@@ -120,21 +123,22 @@ describe('Ф54 отказ «мест нет» разложен по узлам',
     };
     const r = simulate(net, RUN);
     for (const s of r.stations) expect(s.refusedIn).toBeUndefined();
-    // и то же самое побитово: поле не протекло в сериализацию
+    // and the same bit for bit: the field did not leak into the serialization
     expect(JSON.stringify(r)).not.toContain('refusedIn');
   });
 
   /*
-   * Ф54-Б2: гибель в мёртвой очереди названа по узлу-ИСТОЧНИКУ, а не по узлу,
-   * который хоронит. Раньше «теряет тот, кто хоронит» — и per-node картина врала:
-   * узел, гонящий брак, выглядел чистым, а DLQ — единственным виновником.
+   * A death in the dead-letter queue is attributed to the SOURCE node, not to the
+   * node that buries. It used to be "the one who buries loses" — and the per-node
+   * picture lied: the node producing defects looked clean and the DLQ looked like
+   * the only culprit.
    */
   describe('Ф54-Б2 гибель в DLQ названа по узлу-источнику', () => {
     const WITH_DLQ: NetworkCfg = {
       nodes: [
         { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 1 / 0.8 }, route: 'A' },
-        // 🔴 порядок намеренный: узел, гонящий брак, стоит НЕ первым — иначе
-        // мутация «приписать первой станции» была бы неотличима (урок Ф54)
+        // 🔴 the order is deliberate: the node producing defects is NOT first — otherwise
+        // the mutation "attribute to the first station" would be indistinguishable
         { id: 'CLEAN', kind: 'station', servers: 2, service: { kind: 'lognormal', mean: 0.3, cv: 0.6 }, out: [{ to: 'SINK', prob: 1 }] },
         { id: 'A', kind: 'station', servers: 2, service: { kind: 'lognormal', mean: 0.5, cv: 0.7 }, out: [{ to: 'DEAD', prob: 0.3 }, { to: 'CLEAN', prob: 0.7 }] },
         { id: 'DEAD', kind: 'dlq' },
@@ -179,9 +183,9 @@ describe('Ф54 отказ «мест нет» разложен по узлам',
   });
 
   /*
-   * 🔴 АУДИТ: потеря от исчерпания повторов отнесена ЦЕЛИ, а не отправителю.
-   * Замер аудитора на прежнем коде: гибнет 43 % потока, отправитель получал
-   * 42.94 % потерь, а само горлышко — 0.00 % и зелёный цвет на карте.
+   * 🔴 A loss from exhausted retries is attributed to the TARGET, not to the sender.
+   * Measured on the earlier code: 43 % of the flow dies, the sender got 42.94 % of
+   * the losses, and the bottleneck itself — 0.00 % and a green colour on the map.
    */
   describe('Ф54-Б4 исчерпание повторов винит того, кто НЕ ПРИНЯЛ', () => {
     const RETRY: NetworkCfg = {
@@ -200,9 +204,9 @@ describe('Ф54 отказ «мест нет» разложен по узлам',
       const a = r.stations.find((s) => s.id === 'A')!;
       const b = r.stations.find((s) => s.id === 'B')!;
       expect(r.dlqCount).toBeGreaterThan(1000);
-      // отправитель невиновен: он исправно предлагал работу
+      // the sender is not at fault: it duly offered the work
       expect(a.toDlq ?? 0).toBe(0);
-      // цель тоже не назвать: погибшие ею НЕ обслужены и в её знаменатель не входят
+      // nor can the target be named here: the dead items were NOT served by it and are not in its denominator
       expect(b.toDlq ?? 0).toBe(0);
     });
 
@@ -215,25 +219,28 @@ describe('Ф54 отказ «мест нет» разложен по узлам',
 });
 
 /**
- * АУДИТ 0813 — УСЛОВНОЕ ПОЛЕ ПРИНАДЛЕЖИТ СТАНЦИИ, А НЕ СЕТИ.
+ * A CONDITIONAL FIELD BELONGS TO THE STATION, NOT TO THE NETWORK.
  *
- * Прежние флаги были общесетевыми: стоило где-то в сети появиться конечному входу
- * или мёртвой очереди — и поле возникало у ВСЕХ станций. Ноль там читается не как
- * «такого рода потерь тут не бывает», а как ИЗМЕРЕННЫЙ ноль: выгрузка отдаёт GPI
- * 0 %, а у него `dir: 'down'` красит ноль ЗЕЛЁНЫМ. Ветка выгрузки «полей нет ни у
- * кого → процент не выгружаем» при общесетевом флаге не срабатывала НИКОГДА.
+ * The earlier flags were network-wide: as soon as a finite input or a dead-letter
+ * queue appeared anywhere in the network, the field showed up at ALL stations. A
+ * zero there reads not as "this kind of loss cannot happen here" but as a
+ * MEASURED zero: the export hands the downstream indicator 0 %, and lower-is-
+ * better paints the zero GREEN. The export branch "no station has the fields →
+ * do not export the percentage" NEVER fired with a network-wide flag.
  *
- * Замер дефекта (λ=1.2, ENTRY с `inputCap: 2` → DOWN без буфера): ENTRY честно
- * терял 31.05 %, а DOWN уезжал на карту руководителя как «0 % потерь» — при том,
- * что источник в него не целится и отказать он не может физически.
+ * The measured defect (λ=1.2, ENTRY with `inputCap: 2` → DOWN without a buffer):
+ * ENTRY correctly lost 31.05 %, while DOWN went onto the manager's map as "0 %
+ * losses" — although the source does not target it and it physically cannot
+ * refuse.
  *
- * Замки ниже стоят ПАРАМИ «нет там, где невозможно» + «есть там, где возможно»:
- * поодиночке первый переживал бы мутацию «убрать поле у всех».
+ * The tests below come in PAIRS "absent where impossible" + "present where
+ * possible": on its own the first would survive the mutation "remove the field
+ * everywhere".
  */
 describe('условное поле — по станции, а не по сети', () => {
   const RUN2: RunCfg = { seed: 4242, warmup: 500, horizon: 20_000 };
 
-  /** Отказ ВОЗМОЖЕН только у ENTRY: источник целится в него, и буфер конечен. */
+  /** A refusal is POSSIBLE only at ENTRY: the source targets it and its buffer is finite. */
   const ENTRY_ONLY: NetworkCfg = {
     nodes: [
       { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 1 / 1.2 }, route: 'ENTRY' },
@@ -246,7 +253,7 @@ describe('условное поле — по станции, а не по сет
   it('🔴 станция, в которую источник НЕ целится, поля refusedIn не получает', () => {
     const r = simulate(ENTRY_ONLY, RUN2);
     const down = r.stations.find((s) => s.id === 'DOWN')!;
-    // именно ОТСУТСТВИЕ, а не ноль: ноль у GPI означает «потерь нет» и красится зелёным
+    // ABSENCE, not zero: a zero means "no losses" to the downstream indicator and is painted green
     expect(down.refusedIn).toBeUndefined();
     expect(Object.prototype.hasOwnProperty.call(down, 'refusedIn')).toBe(false);
   });
@@ -257,7 +264,7 @@ describe('условное поле — по станции, а не по сет
     expect(entry.refusedIn).toBeGreaterThan(0);
   });
 
-  /** Гибель в DLQ возможна только у KILLER: у него ребро в мёртвую очередь. */
+  /** A death in the DLQ is possible only at KILLER: it has an edge to the dead-letter queue. */
   const ONE_KILLER: NetworkCfg = {
     nodes: [
       { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 1 / 1.2 }, route: 'KILLER' },
@@ -282,8 +289,8 @@ describe('условное поле — по станции, а не по сет
   });
 
   /**
-   * Предохранитель циркуляции срезает заявку на ЛЮБОЙ станции, поэтому здесь флаг
-   * честно широкий: ноль у соседа означает «этот вид потерь возможен, и его не было».
+   * The circulation limit (max visits) cuts an item off at ANY station, so here the flag is
+   * legitimately wide: a zero at a neighbour means "this kind of loss is possible and did not happen".
    */
   it('предохранитель циркуляции включён — поле у ВСЕХ станций, и это правда', () => {
     const LOOP: NetworkCfg = {
@@ -318,14 +325,15 @@ describe('условное поле — по станции, а не по сет
 });
 
 /**
- * РЕВЬЮ АУДИТА: «предохранитель настроен» ≠ «срез возможен».
+ * "THE VISIT LIMIT IS CONFIGURED" ≠ "A CUT-OFF IS POSSIBLE".
  *
- * Первая редакция поштучных флагов включала `toDlq` у ВСЕХ станций, стоило задать
- * `dlqOnMaxVisits`, — и возвращала зелёный ноль, который правка чинила. Замер
- * ревьюера: цепь `A→B→SINK` с предохранителем и умолчанием `maxVisits`
- * (1 000 000) давала `toDlq: 0` обеим при `dlqCount = 0`.
+ * The first version of the per-station flags switched `toDlq` on at ALL stations
+ * as soon as `dlqOnMaxVisits` was set — and returned the very green zero the fix
+ * was meant to remove. Measured: a chain `A→B→SINK` with the limit configured
+ * and the default `maxVisits` (1 000 000) gave `toDlq: 0` to both with
+ * `dlqCount = 0`.
  *
- * Срез достижим только при ПОВТОРНЫХ проходах, то есть при цикле в маршруте.
+ * A cut-off is reachable only with REPEATED visits, i.e. with a cycle in the route.
  */
 describe('предохранитель циркуляции: поле только там, где срез ДОСТИЖИМ', () => {
   const RUN3: RunCfg = { seed: 4242, warmup: 500, horizon: 20_000 };
@@ -340,7 +348,7 @@ describe('предохранитель циркуляции: поле тольк
   });
 
   it('🔴 предохранитель задан, но цикла нет и лимит недостижим — поля НЕТ', () => {
-    const r = simulate(chain(), { ...RUN3, dlqOnMaxVisits: 'DEAD' }); // maxVisits по умолчанию
+    const r = simulate(chain(), { ...RUN3, dlqOnMaxVisits: 'DEAD' }); // default maxVisits
     expect(r.dlqCount).toBe(0);
     for (const st of r.stations) expect(st.toDlq, st.id).toBeUndefined();
   });

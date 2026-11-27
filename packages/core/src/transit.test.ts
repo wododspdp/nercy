@@ -1,16 +1,16 @@
 /**
- * Ф53 — УЗЕЛ-ЗАДЕРЖКА (транзит). Блокирующие замки фазы.
+ * DELAY NODE (transit).
  *
- * Эталон ВНЕШНИЙ и точный: M/G/∞. Среднее число в пути = λ·E[S] (Литтл при
- * бесконечных приборах), а при пуассоновском входе число в пути распределено
- * ПУАССОНОВСКИ — дисперсия равна среднему (теорема Такача). Это два НЕЗАВИСИМЫХ
- * маршрута: первый проверяет первый момент, второй — второй, и подогнать оба
- * одной ошибкой нельзя.
+ * The reference is EXTERNAL and exact: M/G/∞. The mean number in transit = λ·E[S] (Little's law with
+ * infinite servers), and with Poisson input the number in transit is POISSON distributed —
+ * the variance equals the mean (Takács' theorem). These are two INDEPENDENT
+ * routes: the first checks the first moment, the second — the second, and both cannot be
+ * fitted by a single error.
  *
- * Урок фазы, который проверяется здесь же: ДОРОГА НЕ СОЗДАЁТ ОЧЕРЕДИ. Добавление
- * транзита сдвигает время прохода ровно на время в пути и НЕ трогает загрузку
- * станций — в отличие от станции, где то же самое время создало бы и очередь, и
- * узкое место.
+ * A lesson that is verified here as well: A TRANSIT DOES NOT CREATE A QUEUE. Adding
+ * a transit shifts the lead time by exactly the travel time and does NOT touch station
+ * utilization — unlike a station, where the same time would create both a queue and a
+ * bottleneck.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg } from './sim.js';
@@ -18,7 +18,7 @@ import { mgInfinity } from '@ops/analytic';
 
 const RUN = { seed: 20260811, warmup: 2_000, horizon: 60_000 };
 
-/** SRC → ТРАНЗИТ → SINK: чистый M/G/∞, никаких станций рядом. */
+/** SRC → TRANSIT → SINK: pure M/G/∞, no stations nearby. */
 function transitOnly(lambda: number, time: NetworkCfg['nodes'][number] extends never ? never : {
   kind: 'exponential' | 'deterministic' | 'lognormal'; mean: number; cv?: number;
 }): NetworkCfg {
@@ -32,8 +32,8 @@ function transitOnly(lambda: number, time: NetworkCfg['nodes'][number] extends n
 }
 
 describe('Ф53: среднее число в пути сходится с λ·E[S]', () => {
-  /* Три РАЗНЫЕ формы времени при одном среднем: у M/G/∞ ответ от формы не
-     зависит вовсе, и это самое проверяемое его свойство. */
+  /* Three DIFFERENT time shapes with the same mean: for M/G/∞ the answer does not
+     depend on the shape at all, and this is its most verifiable property. */
   const cases: Array<[string, number, { kind: 'exponential' | 'deterministic' | 'lognormal'; mean: number; cv?: number }]> = [
     ['экспоненциальное', 0.8, { kind: 'exponential', mean: 5 }],
     ['детерминированное', 0.8, { kind: 'deterministic', mean: 5 }],
@@ -48,7 +48,7 @@ describe('Ф53: среднее число в пути сходится с λ·E[
       const ref = mgInfinity(lambda, time.mean);
       expect(t.inTransitMean).toBeGreaterThan(ref.L * 0.9);
       expect(t.inTransitMean).toBeLessThan(ref.L * 1.1);
-      // и фактическое время в пути — это заданное среднее, а не пересказ конфига
+      // and the actual travel time is the configured mean measured, not the config echoed back
       expect(t.meanTime).toBeGreaterThan(time.mean * 0.9);
       expect(t.meanTime).toBeLessThan(time.mean * 1.1);
     });
@@ -57,7 +57,7 @@ describe('Ф53: среднее число в пути сходится с λ·E[
   it('🔴 ФОРМА времени на среднее число в пути НЕ влияет — свойство M/G/∞', () => {
     const det = simulate(transitOnly(0.8, { kind: 'deterministic', mean: 5 }), RUN).transits![0]!;
     const hi = simulate(transitOnly(0.8, { kind: 'lognormal', mean: 5, cv: 2 }), RUN).transits![0]!;
-    // разброс ×2 против нулевого — а число в пути то же самое
+    // spread ×2 versus zero — yet the number in transit is the same
     expect(Math.abs(det.inTransitMean - hi.inTransitMean) / det.inTransitMean).toBeLessThan(0.1);
   });
 });
@@ -83,7 +83,7 @@ describe('🔴 Ф53: ВТОРОЙ независимый маршрут — ди
     const r = simulate(transitOnly(0.8, { kind: 'exponential', mean: 5 }), RUN);
     const t = r.transits![0]!;
     expect(t.inTransitVar).toBeGreaterThan(0);
-    expect(t.inTransitVar).not.toBe(t.inTransitMean); // это ЗАМЕР, а не подстановка
+    expect(t.inTransitVar).not.toBe(t.inTransitMean); // this is a MEASUREMENT, not a substitution
   });
 });
 
@@ -95,7 +95,7 @@ describe('🔴 Ф53: ДОРОГА НЕ СОЗДАЁТ ОЧЕРЕДИ — гла�
       { id: 'SINK', kind: 'sink' },
     ],
   };
-  /** Та же сеть, но между станцией и стоком — дорога ровно 5 единиц времени. */
+  /** The same network, but between the station and the sink there is a transit of exactly 5 time units. */
   const withTransit: NetworkCfg = {
     nodes: [
       { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 1 / 0.8 }, route: 'A' },
@@ -116,19 +116,19 @@ describe('🔴 Ф53: ДОРОГА НЕ СОЗДАЁТ ОЧЕРЕДИ — гла�
   it('🔴 а время прохода сдвигается на детерминированное плечо', () => {
     const a = simulate(base, RUN);
     const b = simulate(withTransit, RUN);
-    /* ⚠ Сдвиг у КАЖДОЙ заявки ровно 5, но у СРЕДНЕГО — почти: множества
-       дошедших различаются. Заявка, доехавшая до стока за 3 единицы до
-       горизонта, во втором прогоне ещё в пути и в среднее не попадает. Замер
-       расхождения: 0.0012 при плече 5 (0.02 %). Требовать здесь точного
-       равенства значило бы требовать, чтобы окно не имело конца. */
+    /* ⚠ The shift of EVERY item is exactly 5, but of the MEAN — only almost: the sets of
+       completed items differ. An item that reached the sink 3 units before the
+       horizon is still in transit in the second run and is not in the mean. Measured
+       discrepancy: 0.0012 at a shift of 5 (0.02 %). Requiring exact equality here
+       would mean requiring that the window has no end. */
     for (const d of [b.leadMean - a.leadMean, b.leadP50 - a.leadP50, b.leadP95 - a.leadP95]) {
       expect(Math.abs(d - 5)).toBeLessThan(0.05);
     }
   });
 
   it('🔴 ТА ЖЕ задержка СТАНЦИЕЙ — это уже очередь и узкое место', () => {
-    /* Контраст, ради которого фаза и делалась: замени дорогу станцией с тем же
-       временем — и появится ρ, очередь и сдвиг, которого в дороге нет. */
+    /* The contrast this node exists for: replace the transit with a station of the same
+       time — and you get ρ, a queue and a shift that the transit does not have. */
     const asStation: NetworkCfg = {
       nodes: [
         { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 1 / 0.8 }, route: 'A' },
@@ -140,28 +140,28 @@ describe('🔴 Ф53: ДОРОГА НЕ СОЗДАЁТ ОЧЕРЕДИ — гла�
     const st = simulate(asStation, RUN);
     const tr = simulate(withTransit, RUN);
     const stT = st.stations.find((s) => s.id === 'T')!;
-    /* Станция с τ=5 при λ=0.8 перегружена: номинально ρ=4, но ЗАМЕРЕННАЯ
-       загрузка упирается в 1 — прибор не может быть занят больше, чем всё
-       время. Признак перегруза здесь не ρ, а неограниченно растущая очередь. */
+    /* A station with τ=5 at λ=0.8 is overloaded: nominally ρ=4, but the MEASURED
+       utilization is capped at 1 — a server cannot be busy more than all the
+       time. The sign of overload here is not ρ but a queue growing without bound. */
     expect(stT.rho).toBeCloseTo(1, 2);
     expect(stT.Lq).toBeGreaterThan(100);
-    // а дорога с тем же временем не копит ничего: в пути ≈ λ·E[S] = 4
+    // while a transit with the same time accumulates nothing: in transit ≈ λ·E[S] = 4
     expect(tr.transits![0]!.inTransitMean).toBeLessThan(6);
-    // и время прохода различается на порядки — вот цена ошибки моделирования
+    // and the lead time differs by orders of magnitude — that is the price of a modelling error
     expect(st.leadMean).toBeGreaterThan(tr.leadMean * 10);
   });
 });
 
 describe('🔴 Ф53: хвост окна не теряется — сцена, где он решает', () => {
-  /* Мутация «не догонять интегралы до горизонта» ПЕРЕЖИЛА первую версию набора:
-     на окне 58 000 потерянный хвост ничтожен. Здесь сцена ДЕТЕРМИНИРОВАННАЯ и
-     короткая, а ответ считается руками — тогда потеря хвоста видна сразу.
+  /* The mutation "do not advance the integrals to the horizon" SURVIVED the first version of the suite:
+     on a window of 58 000 the lost tail is negligible. Here the scene is DETERMINISTIC and
+     short, and the answer is computed by hand — then the loss of the tail shows at once.
 
-     Приходы ровно каждые 50, время в пути огромно (никто не выезжает):
-     N(t) = 0 на [0,50), 1 на [50,100), 2 на [100,120).
-     ∫N dt = 50·1 + 20·2 = 90, окно 120 → среднее РОВНО 0.75.
-     Последнее событие — приход в t=100; без догона хвоста [100,120] потеряется
-     и среднее упадёт до 50/120 = 0.4167. */
+     Arrivals exactly every 50, the travel time is huge (nobody leaves):
+     N(t) = 0 on [0,50), 1 on [50,100), 2 on [100,120).
+     ∫N dt = 50·1 + 20·2 = 90, window 120 → the mean is EXACTLY 0.75.
+     The last event is the arrival at t=100; without advancing, the tail [100,120] is lost
+     and the mean drops to 50/120 = 0.4167. */
   it('среднее в пути = 0.75 на сцене, посчитанной руками', () => {
     const r = simulate({
       nodes: [
@@ -171,8 +171,8 @@ describe('🔴 Ф53: хвост окна не теряется — сцена, �
       ],
     }, { seed: 1, warmup: 0, horizon: 120 });
     const t = r.transits![0]!;
-    expect(t.entered).toBe(2);        // сцена ровно та, что описана
-    expect(t.exited).toBe(0);         // никто не доехал — весь вклад даёт хвост
+    expect(t.entered).toBe(2);        // the scene is exactly as described
+    expect(t.exited).toBe(0);         // nobody arrived — the whole contribution comes from the tail
     expect(t.inTransitMean).toBeCloseTo(0.75, 9);
   });
 });
@@ -192,13 +192,13 @@ describe('Ф53: границы, названные вслух', () => {
   it('поток заявок сохраняется: вошло в дорогу ≈ вышло (± то, что в пути на горизонте)', () => {
     const r = simulate(transitOnly(0.8, { kind: 'exponential', mean: 5 }), RUN);
     const t = r.transits![0]!;
-    expect(t.entered).toBeGreaterThan(1_000); // сцена не вырождена
+    expect(t.entered).toBeGreaterThan(1_000); // the scene is not degenerate
     expect(t.entered - t.exited).toBeLessThan(t.entered * 0.02);
   });
 
   it('🔴 ожидание НА РАЗГРУЗКЕ считается отдельно от «в пути»', () => {
-    /* Конечный буфер за дорогой: доехавшие ждут приёма. Это ожидание реально, но
-       к дороге отношения не имеет — иначе буфер молча приписал бы ей очередь. */
+    /* A finite buffer behind the transit: those that arrived wait to be accepted. This waiting is real, but
+       has nothing to do with the transit — otherwise the buffer would silently attribute a queue to it. */
     const net: NetworkCfg = {
       nodes: [
         { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 1 / 0.9 }, route: 'T' },
@@ -208,8 +208,8 @@ describe('Ф53: границы, названные вслух', () => {
       ],
     };
     const t = simulate(net, RUN).transits![0]!;
-    expect(t.blockedMean).toBeGreaterThan(0);              // сцена не вырождена
-    // в пути — по-прежнему около λ_прошедших·E[S], а не «в пути + застрявшие»
+    expect(t.blockedMean).toBeGreaterThan(0);              // the scene is not degenerate
+    // in transit — still about λ_passed·E[S], not "in transit + stuck"
     expect(t.inTransitMean).toBeGreaterThan(0);
     expect(t.inTransitMean).toBeLessThan(3);
   });

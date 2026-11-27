@@ -1,13 +1,13 @@
 /**
- * И6 — СВЯЗИ (владелец 06.11: «тема связей слабо раскрыта, важная составляющая, а она блёклая»).
+ * EDGES — what a connection between nodes shows.
  *
- * Связь несёт три вещи, которые раньше не было видно:
- *  - СКОЛЬКО идёт: поток по ребру = интенсивность выхода источника × доля ребра
- *    (выход станции — обслужено за окно наблюдения; у источника — λ);
- *  - КУДА упирается: зона ожидания получателя (та же, что у слоя «Поток»);
- *  - КАКАЯ доля: подпись «45% · 0,34/ч» (без единицы — «в ед. времени»).
- * Толщина — относительно самого толстого ребра сети. Числа — только из прогона и сети,
- * эта функция ничего не моделирует.
+ * An edge carries three things:
+ *  - HOW MUCH flows: flow along the edge = output rate of the source node × the edge share
+ *    (a station's output is what it served over the observation window; for the source — λ);
+ *  - WHERE it hits a wall: the waiting zone of the receiver (the same as in the "Flow" layer);
+ *  - WHAT share: a label like "45% · 0.34/h" (without a unit — "per time unit").
+ * Thickness is relative to the thickest edge of the network. The numbers come only from the run and
+ * the network; this function models nothing.
  */
 import type { LayerInput, Zone } from './types.js';
 import { flowStation, flowZone } from './flow.js';
@@ -17,13 +17,13 @@ import { perUnit } from '../plain-words.js';
 export interface EdgeIn { id: string; source: string; target: string }
 
 export interface EdgeLook {
-  /** доля ребра у источника (0..1); null — ребро не из станции/источника (развилка, сборка) */
+  /** share of the edge at its source node (0..1); null — the edge does not start at a station/source (fork, join) */
   share: number | null;
-  /** поток по ребру в единицу времени модели; null — прогона нет или не из чего считать */
+  /** flow along the edge per model time unit; null — there is no run or nothing to compute from */
   rate: number | null;
-  /** зона получателя (ожидание на его входе) */
+  /** zone of the receiver (waiting at its input) */
   zone: Zone;
-  /** толщина линии, px */
+  /** line thickness, px */
   width: number;
   label: string | undefined;
 }
@@ -34,7 +34,7 @@ export const EDGE_W_MAX = 7;
 const pct = (x: number): string => `${Math.round(x * 100)}%`;
 const num = (x: number): string => (Math.abs(x) >= 100 ? String(Math.round(x)) : String(Number(x.toPrecision(2)))).replace('.', ',');
 
-/** Доля ребра source→target у станции (сумма, если рёбер к одной цели несколько). */
+/** Share of the source→target edge at a station (a sum if several edges lead to the same target). */
 function shareOf(input: LayerInput, source: string, target: string): number | null {
   if (source === SANDBOX_SRC) return 1;
   const st = input.net.stations.find((s) => s.id === source);
@@ -47,7 +47,7 @@ function shareOf(input: LayerInput, source: string, target: string): number | nu
   return p > 0 ? p : null;
 }
 
-/** Выход узла в единицу времени: у источника — λ, у станции — обслужено / окно. */
+/** Node output per time unit: λ for the source, served / window for a station. */
 function outRate(input: LayerInput, source: string): number | null {
   if (source === SANDBOX_SRC) return input.stations === null ? null : input.net.source.lambda;
   const m = flowStation(input, source);
@@ -56,9 +56,10 @@ function outRate(input: LayerInput, source: string): number | null {
 }
 
 /**
- * Владелец 09.11: «потерял жирность потока — чем больше идёт по связи, тем жирнее». До прогона толщина была
- * у всех минимальной. Теперь до прогона — по схеме: поток входа × посещения шага (уравнения потока,
- * `effectiveLambda`) × доля ребра. Подпись с числом — только из прогона (оценку по схеме не выдаём за замер).
+ * The more flows along an edge, the thicker it is. Before a run every edge used to have the minimum thickness.
+ * Now, before a run, thickness follows the scheme: input flow × visits to the step (flow equations,
+ * `effectiveLambda`) × the edge share. The label with a number comes only from a run (a scheme estimate is not
+ * presented as a measurement).
  */
 function schemeRates(input: LayerInput): Record<string, number> | null {
   try { return effectiveLambda(input.net); } catch { return null; }
@@ -70,7 +71,7 @@ export function edgeLooks(input: LayerInput, edges: readonly EdgeIn[]): Record<s
     const share = shareOf(input, e.source, e.target);
     const r = outRate(input, e.source);
     const rate = share === null || r === null ? null : r * share;
-    // до прогона — поток по схеме, только для толщины
+    // before a run — the flow by the scheme, used for thickness only
     const est = rate !== null || share === null || scheme === null ? null
       : (e.source === SANDBOX_SRC ? input.net.source.lambda : scheme[e.source] ?? null);
     const weight = rate ?? (est === null ? null : est * share!);

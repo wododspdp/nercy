@@ -4,12 +4,12 @@ import { useStore } from '../store.js';
 import { planToday, topicStates, type TodayAction } from '../logic/today.js';
 
 /**
- * ЭКРАН «СЕГОДНЯ» — единственная точка входа.
+ * THE "TODAY" SCREEN — the single entry point.
  *
- * Было: девять вкладок и выпадашка на 19 задач — решение «с чего начать»
- * каждый раз на игроке. Стало: одно действие и объяснение, ПОЧЕМУ именно оно.
- * Остальные вкладки никуда не делись — они становятся свободным доступом,
- * а не обязательным выбором на старте.
+ * Before: nine tabs and a dropdown of 19 tasks — the "where to start" decision was
+ * on the player every time. Now: one action and an explanation of WHY this one.
+ * The other tabs are still there — they become free access, not a mandatory
+ * choice at the start.
  */
 
 const KIND_LABEL: Record<TodayAction['kind'], string> = {
@@ -24,14 +24,14 @@ export function TodayPanel(): JSX.Element {
   const setView = useStore((s) => s.setView);
   const selectGateBlock = useStore((s) => s.selectGateBlock);
 
-  // now берём один раз на рендер: план обязан быть стабильным в пределах экрана
+  // now is taken once per render: the plan must be stable within a screen
   const now = useMemo(() => Date.now(), [journal]);
   const plan = useMemo(() => planToday(journal, now), [journal, now]);
   const states = useMemo(() => topicStates(journal), [journal]);
 
   const go = (a: TodayAction): void => {
     if (!a.topic) return;
-    // повторяем не только теорию: тема возвращает туда, где практиковалась
+    // not only theory is repeated: a topic leads back to where it was practised
     if (a.route === 'gates') selectGateBlock(a.topic);
     setView(a.route);
   };
@@ -93,8 +93,8 @@ export function TodayPanel(): JSX.Element {
                   {'●'.repeat(Math.min(s.streak, 5))}
                   {'○'.repeat(Math.max(0, 5 - Math.min(s.streak, 5)))} серия {s.streak}
                 </span>
-                {/* без счётчика долга: «просрочено на 30 дней» красным по всем темам
-                    после паузы — сценарий бросания, а не мотивации */}
+                {/* no debt counter: "30 days overdue" in red on all topics after a
+                    break is a scenario for quitting, not for motivation */}
                 <span style={{ color: overdue ? 'var(--warn-text)' : 'var(--good-text)', fontSize: 'var(--t-note)' }}>
                   {overdue ? 'пора освежить' : `повтор через ${days} дн.`}
                 </span>

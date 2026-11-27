@@ -1,4 +1,4 @@
-/** Ревью 9e39c4f (LOW-4): линза «Люди» при битых данных слоя — причина без чисел, как сводка слоя. */
+/** The "People" lens on broken layer data — a reason without numbers, like the layer summary. */
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_LAYERS_CONFIG } from './config.js';
 import { DEFAULT_ECONOMICS } from '../economics.js';
@@ -45,7 +45,7 @@ const at = (over: Partial<LayerInput> = {}): LayerInput => ({
 } as LayerInput);
 const penalty = (t: number[]): LayerInput => at({ config: { ...DEFAULT_LAYERS_CONFIG, people: { ...DEFAULT_LAYERS_CONFIG.people, switchPenalty: t } } });
 
-/** в строках линзы нет ни одного числа-процента и ни одной «загрузки» */
+/** the lens lines contain no percentage number and no "utilization" */
 const noNumbers = (lines: LensLine[]): void => {
   for (const l of lines) {
     expect(l.value).not.toMatch(/загрузка|с переключениями|\d+%|∞/);
@@ -75,7 +75,7 @@ describe('ревью 9e39c4f LOW-4: линза «Люди» при битых д
         expect(v.issues[0]!.startsWith(lv.lines[0]!.value.replace(/…$/, ''))).toBe(true);
         noNumbers(lv.lines);
       }
-      // согласованность со сводкой слоя: та же причина
+      // consistency with the layer summary: the same reason
       expect(peopleSummary(inp)[0]!.label).toBe('⛔ Данные слоя «Люди»');
       expect(peopleSummary(inp)[0]!.value).toContain(v.issues[0]!);
     });
@@ -131,7 +131,7 @@ describe('аудит: строка «⛔ данные слоя» — корот�
     const bad = at({ values: put(base(), 'S1', { family: 7 }) });
     const load = lensView(bad, 'S2', 'summary').lines.filter((l) => l.label.startsWith('загрузка'));
     expect(load).toEqual([{ label: 'загрузка', value: 'общий пул' }]);
-    // исправные данные — человек на месте
+    // valid data — the person is in place
     expect(lensView(at(), 'S2', 'summary').lines.find((l) => l.label.startsWith('загрузка'))).toEqual({ label: 'загрузка R1', value: '70%' });
   });
 
@@ -143,12 +143,12 @@ describe('аудит: строка «⛔ данные слоя» — корот�
     }
     const secs = { accent: 'none' as const, dots: [], lines: [], sections: [{ layer: 'people' as const, name: 'Люди', zone: 'none' as const, lines: [{ label: '⛔ данные слоя', value: 'коротко…', title: 'полная причина' }] }] };
     expect(renderToStaticMarkup(createElement(LensNodeView, { id: 'B', params: 'τ=1', view: secs, selected: true }))).toMatch(/<dd title="полная причина">коротко…<\/dd>/);
-    // CSS: значение режется многоточием, подпись не сжимается в ноль
+    // CSS: the value is cut with an ellipsis, the label does not shrink to zero
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'styles.css'), 'utf-8');
     const dd = css.match(/\.lensnode__line dd \{[^}]*\}/)![0];
     for (const p of ['min-width: 0', 'overflow: hidden', 'text-overflow: ellipsis', 'white-space: nowrap']) expect(dd).toContain(p);
     expect(css).toMatch(/\.lensnode__line dt \{ flex: 0 0 auto;/);
-    // без title — как раньше, атрибута нет
+    // without title — as before, there is no attribute
     expect(renderToStaticMarkup(createElement(LensNodeView, { id: 'B', params: 'τ=1', view: { accent: 'none', dots: [], lines: [{ label: 'a', value: 'b' }] }, selected: false }))).toMatch(/<dd>b<\/dd>/);
   });
 });

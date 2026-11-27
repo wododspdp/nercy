@@ -1,6 +1,6 @@
 /**
- * U3-П8: CUSUM двойника. Судья — НЕЗАВИСИМЫЙ поток N(0, 1) (другой сид, чем у Монте-Карло порога): доля семейств
- * с ложной тревогой ≈ α, сдвиг на 1 σ ловится за единицы точек.
+ * CUSUM of the twin. The judge is an INDEPENDENT N(0, 1) stream (a different seed than the threshold Monte Carlo):
+ * the share of families with a false alarm ≈ α, and a 1 σ shift is caught within a handful of points.
  */
 import { describe, it, expect } from 'vitest';
 import { changePointMle, cusumDetect, cusumMax, cusumNullP, cusumPath, cusumThreshold, normalStream, perSeriesAlpha, CUSUM_K } from './cusum.js';
@@ -13,7 +13,7 @@ describe('U3-П8: CUSUM — суммы и тревога', () => {
   it('тревога: первое окно над порогом; начало — после последнего нуля; направление', () => {
     const z = [0, 0, -1, 2, 2, 2, 2];
     const a = cusumDetect(z, 4)!;
-    expect(a).toMatchObject({ dir: 'up', from: 3, at: 5 }); // суммы: 0,0,0,1.5,3,4.5 → тревога в окне 5
+    expect(a).toMatchObject({ dir: 'up', from: 3, at: 5 }); // sums: 0,0,0,1.5,3,4.5 → alarm in window 5
     expect(cusumDetect(z.map((x) => -x), 4)).toMatchObject({ dir: 'down', from: 3, at: 5 });
     expect(cusumDetect([0, 0, 0], 4)).toBeNull();
   });
@@ -42,10 +42,10 @@ describe('U3-П8: CUSUM — ложные тревоги и задержка на
     }
     const rate = fa / FAM; // SE ≈ 0,004
     expect(rate).toBeLessThanOrEqual(alpha + 0.012);
-    expect(rate).toBeGreaterThanOrEqual(alpha - 0.02); // не «перестраховка в ноль»
+    expect(rate).toBeGreaterThanOrEqual(alpha - 0.02); // not "over-cautious down to zero"
   });
-  // замер (сид 4242, 1000 рядов, h под α = 5 % на 6 рядов): 1 σ за 12 точек — 64 %, за 32 — 98 % (медиана 12);
-  // 1,5 σ — 98 % (медиана 6); 2 σ — 99,8 % (медиана 4, p90 — 6). Начало сдвига — медиана ровно 8.
+  // measured (seed 4242, 1000 series, h for α = 5 % over 6 series): 1 σ within 12 points — 64 %, within 32 — 98 %
+  // (median 12); 1.5 σ — 98 % (median 6); 2 σ — 99.8 % (median 4, p90 — 6). Shift start — median exactly 8.
   const delays = (T2: number, shift: number) => {
     const h2 = cusumThreshold(T2, perSeriesAlpha(alpha, M));
     const g = normalStream(4242);
@@ -76,8 +76,8 @@ describe('U3-П8: начало сдвига по всему ряду', () => {
   it('ОМП: ступень с точки 8 — 8; шумный «ранний ноль» Пейджа не тянет оценку назад', () => {
     const z = [0, 0, 0.8, 0.9, 0.7, 0.6, 0.5, 0.6, 2, 2, 2, 2, 2];
     expect(changePointMle(z, 12, 'up')).toBe(8);
-    expect(cusumDetect(z, 3)!.from).toBe(2); // Пейдж: сумма не обнулялась с точки 2
+    expect(cusumDetect(z, 3)!.from).toBe(2); // Page: the sum has not been reset to zero since point 2
     expect(changePointMle(z.map((x) => -x), 12, 'down')).toBe(8);
-    expect(changePointMle(z, 5, 'up')).toBeLessThanOrEqual(5); // не позже тревоги
+    expect(changePointMle(z, 5, 'up')).toBeLessThanOrEqual(5); // no later than the alarm
   });
 });

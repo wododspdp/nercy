@@ -1,13 +1,13 @@
 /**
- * Ф52 п.3: ПРИЗНАК «МЕРИТЬ НЕ НА ЧЕМ» ДОЕЗЖАЕТ ДО ВЫГРУЗКИ.
+ * THE "NOTHING TO MEASURE ON" FLAG REACHES THE EXPORT.
  *
- * Комментарий стора обещал: признак «переживает любой следующий клик, его видят
- * все потребители, и он попадает в выгрузку». Первые две трети были правдой,
- * последняя — нет: `meta.csv` мусорного прогона был неотличим от честного.
- * Роадмап v6 (Ф52 п.3) предлагал выбор — довезти или убрать обещание; довезли.
+ * The store comment promised: the flag "survives any next click, all consumers
+ * see it, and it gets into the export". The first two thirds were true,
+ * the last was not: `meta.csv` of a junk run was indistinguishable from an honest one.
+ * The choice was to deliver the flag or remove the promise; it was delivered.
  *
- * Числа здесь из НАСТОЯЩИХ прогонов стора: сцена скудости — та же, на которой
- * ревью Ф51 поймало «✅ готов по нулю наблюдений».
+ * The numbers here are from REAL store runs: the scarcity scene is the one on which
+ * "✅ ready on zero observations" was once caught.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { useSandboxStore, SANDBOX_DEFAULTS, MIN_OBSERVATIONS } from '../sandbox-store.js';
@@ -73,14 +73,14 @@ describe('🔴 шапка выгрузки различает мусорный �
 });
 
 describe('🔴 признак доезжает ОБОИМИ путями выгрузки, а не только одним', () => {
-  /* Ревью Ф52 (HIGH-3): `ctx` собирается ДО расчёта признака, а выгрузка
-     Тренажёра читает именно `ctx.meta` — там `scarce` оставался `undefined`, и
-     шапка снова писала «нет». Причём `setSloThreshold` чинил `ctx` задним
-     числом: один и тот же прогон давал ДВЕ РАЗНЫЕ шапки в зависимости от того,
-     трогали ли ползунок. */
+  /* `ctx` is assembled BEFORE the flag is computed, while the Trainer's
+     export reads exactly `ctx.meta` — there `scarce` stayed `undefined`, and
+     the header again wrote "no". Moreover `setSloThreshold` repaired `ctx`
+     after the fact: one and the same run gave TWO DIFFERENT headers depending on whether
+     the slider had been touched. */
   it('шапка из ctx совпадает с шапкой из result — один прогон, одна правда', () => {
     const r = useSandboxStore.getState().result!;
-    expect(r.meta.scarce).toBeTruthy();       // мы на скудной сцене
+    expect(r.meta.scarce).toBeTruthy();       // we are on the scarce scene
     expect(r.ctx.meta.scarce).toEqual(r.meta.scarce);
     const fromCtx = metaCsv(toNetworkCfg(useSandboxStore.getState().net), r.ctx.meta);
     expect(fromCtx).toContain('scarce,да');

@@ -16,13 +16,13 @@ export interface GenerateResult {
   rejections: string[];
 }
 
-/** Быстрые опции скрининга при генерации (баланс скорость/устойчивость). */
+/** Fast screening options for generation (a balance of speed and stability). */
 const GEN_OPTS: SolveOpts = { seed: 101, R: 12, warmup: 800, horizon: 6_000, verifyLimit: 12, maxEnum: 20_000 };
 
 /**
- * STRING-AWARE ремонт LLM-JSON за ОДИН проход (ревью HIGH: раздельные регекс-стрипперы
- * молча портили URL/пути с «//»). ВНУТРИ строк — экранирует сырые переносы/табы; ВНЕ
- * строк — режет //-комментарии и висячие запятые. Строки с «//»/«,]» не трогает.
+ * STRING-AWARE repair of LLM JSON in ONE pass (separate regex strippers silently
+ * corrupted URLs/paths containing "//"). INSIDE strings it escapes raw line breaks/tabs;
+ * OUTSIDE strings it removes // comments and trailing commas. Strings containing "//" or ",]" are left alone.
  */
 function repairJsonLoose(s: string): string {
   let out = '', inStr = false, esc = false;
@@ -39,8 +39,8 @@ function repairJsonLoose(s: string): string {
       continue;
     }
     if (ch === '"') { inStr = true; out += ch; continue; }
-    if (ch === '/' && s[i + 1] === '/') { while (i < s.length && s[i] !== '\n') i++; continue; } // //-коммент
-    if (ch === ',') { // висячая запятая перед } или ]
+    if (ch === '/' && s[i + 1] === '/') { while (i < s.length && s[i] !== '\n') i++; continue; } // a // comment
+    if (ch === ',') { // a trailing comma before } or ]
       let j = i + 1;
       while (j < s.length && /\s/.test(s[j]!)) j++;
       if (s[j] === '}' || s[j] === ']') continue;
@@ -51,10 +51,10 @@ function repairJsonLoose(s: string): string {
 }
 
 /**
- * Достаёт JSON из ответа LLM: снимает markdown-заборы, берёт {…}, и ЗАЩИЩАЕТСЯ
- * от типовых огрехов LLM-JSON — `//`-комментариев, висячих запятых и СЫРЫХ переносов
- * строк внутри строк (наблюдались в бенчмарках: «Expected ',' or '}'», «Bad control
- * character in string literal»). parse-first: валидный JSON не трогаем.
+ * Extracts JSON from an LLM reply: strips markdown fences, takes {…}, and GUARDS against
+ * typical LLM-JSON flaws — `//` comments, trailing commas and RAW line breaks inside
+ * strings (seen in benchmarks: "Expected ',' or '}'", "Bad control character in string
+ * literal"). Parse-first: valid JSON is left untouched.
  */
 export function extractJson(text: string): unknown {
   let t = text.trim();
@@ -65,17 +65,17 @@ export function extractJson(text: string): unknown {
   if (start < 0 || end < 0) throw new Error('в ответе нет JSON');
   const body = t.slice(start, end + 1);
   try {
-    return JSON.parse(body); // валидный JSON — парсим как есть (строки не трогаем)
+    return JSON.parse(body); // valid JSON — parse as is (strings untouched)
   } catch {
-    // fallback ТОЛЬКО на битом JSON: string-aware ремонт (parse-first не портит валидный).
+    // fallback ONLY for broken JSON: string-aware repair (parse-first never spoils valid JSON).
     return JSON.parse(repairJsonLoose(body));
   }
 }
 
 /**
- * Пайплайн генерации: LLM → zod → screen (solvable/нетривиальна/закидывание>бюджета)
- * → solver считает frontier. Невалидные генерации отбрасываются молча (только счётчик
- * причин). Инвариант: LLM не считает — frontier/solutionExists ставит движок.
+ * Generation pipeline: LLM → zod → screen (solvable / non-trivial / brute force exceeds the budget)
+ * → the solver computes the frontier. Invalid generations are dropped silently (only a counter
+ * of reasons is kept). Invariant: the LLM does not compute — frontier/solutionExists are set by the engine.
  */
 export async function generateTask(
   input: GenerateInput,
@@ -101,8 +101,8 @@ export async function generateTask(
         continue;
       }
       const sol = solveTask(v.task, opts);
-      // ФИДЕЛИТИ: проверяем найденное решение на hidden-подобном профиле (λ-джиттер),
-      // иначе solutionExists=true может лгать (screen груб, без джиттера).
+      // FIDELITY: check the found solution on a hidden-like profile (λ jitter),
+      // otherwise solutionExists=true may lie (the screen is coarse, without jitter).
       if (sol.best) {
         const phr = passRateJitter(v.task, sol.best.config, {
           seed: 8_675_309, R: 24, warmup: 800, horizon: 6_000, jitter: 0.1,
@@ -112,16 +112,16 @@ export async function generateTask(
           continue;
         }
       }
-      // id: гарантируем префикс gen- (не коллизирует с curated)
+      // id: guarantee the gen- prefix (no collision with curated tasks)
       const id = v.task.id.startsWith('gen-') ? v.task.id : `gen-${v.task.id}`;
       const task: Task = { ...v.task, id, frontier: sol.frontier, solutionExists: true };
       return { ok: true, task, attempts: attempt, rejections };
     } catch (e) {
       /*
-       * Отказ КОНФИГУРАЦИИ повтором не лечится: без ключа все попытки упадут
-       * одинаково, а наружу уйдёт `{ok:false}` с HTTP 200 — «модель четыре раза
-       * сгенерила брак» вместо «сервер не настроен». Пропускаем наружу, там
-       * server.ts отдаёт честный 502 (аудит 15.09).
+       * A CONFIGURATION failure is not cured by a retry: without a key every attempt fails
+       * the same way, and the caller would get `{ok:false}` with HTTP 200 — "the model generated
+       * garbage four times" instead of "the server is not configured". Let it propagate;
+       * server.ts answers with an honest 502.
        */
       if (e instanceof LlmConfigError) throw e;
       rejections.push(`#${attempt}: сбой — ${e instanceof Error ? e.message : String(e)}`);

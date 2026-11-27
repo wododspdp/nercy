@@ -1,14 +1,15 @@
 /**
- * ЭКРАН РЕЗУЛЬТАТА — ядро продукта и кадр для роликов.
+ * RESULT SCREEN — the core of the product.
  *
- * Приговор открывает экран ФРАЗОЙ с числом внутри, а не карточкой-метрикой:
- * «Ваш хаос стоит $3,3–12k каждый месяц» читается как утверждение, плашка с
- * подписью — как виджет. Дальше порядок задан тем, как человек проверяет
- * услышанное: из чего это сложилось → где именно болит → что тянет за собой →
- * как выглядит связная система → с чего начинают.
+ * The verdict opens the screen as a SENTENCE with the number inside, not as a
+ * metric card: "Your chaos costs $3.3–12k every month" reads as a statement,
+ * a tile with a caption reads as a widget. The order after that follows how a
+ * person checks what they just heard: what it adds up from → where exactly it
+ * hurts → what it drags along → what a connected system looks like → where to
+ * start.
  *
- * Обрыв намеренный: зоны, связи первого порядка и направление первых шагов.
- * Ни методологии, ни полного дерева, ни плана внедрения.
+ * The cut-off is deliberate: zones, first-order links and the direction of the
+ * first steps. No methodology, no full tree, no implementation plan.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { COPY } from '../config/copy.js';
@@ -40,46 +41,48 @@ export interface ResultScreenProps {
   symptomIds: readonly string[];
   scale: ScaleAnswers;
   onRestart: () => void;
-  /** вернуться к вопросам масштаба — выход «поправить ответы» из блока расхождения */
+  /** back to the scale questions — the "fix the answers" exit from the discrepancy block */
   onBackToScale: () => void;
-  /** вернуться к галочкам, не теряя ответов про масштаб */
+  /** back to the checkboxes without losing the scale answers */
   onBackToSymptoms?: () => void;
   /**
-   * Уточнённые коэффициенты. ЖИВУТ СНАРУЖИ: этот экран размонтируется при
-   * каждом возврате к вопросам, и своё состояние он унёс бы с собой — а вместе
-   * с ним и число, которое человек только что сделал своим.
+   * Refined coefficients. THEY LIVE OUTSIDE: this screen unmounts on every
+   * return to the questions and would take its own state with it — along with
+   * the number the person has just made their own.
    */
   refinements: Refinements;
   onRefinements: (next: Refinements) => void;
   /**
-   * Ответы отправителя, если результат открыт по пересланной ссылке и человек
-   * ещё ничего не поправил сам (решает `Diagnostic`). Не `null` — над
-   * приговором плашка получателя, а приговор говорит «по этим», не «по вашим».
+   * The sender's answers, if the result was opened via a forwarded link and the
+   * person has not changed anything yet (`Diagnostic` decides). Non-`null` — the
+   * recipient note is shown above the verdict, and the verdict says "by these
+   * answers", not "by yours".
    */
   received?: PresetChoice | null;
-  /** «Пройти самому» из плашки получателя */
+  /** "Do it yourself" from the recipient note */
   onStartOwn?: () => void;
 }
 
 /**
- * БЛОК РАСХОЖДЕНИЯ — под числом, а не вместо него. Человек уже увидел свой
- * диагноз; разрыв «заявки не окупают команду» подаётся как вопрос с выходом
- * «поправить», а не как стена.
+ * DISCREPANCY BLOCK — below the number, not instead of it. The person has
+ * already seen their diagnosis; the gap "leads do not pay for the team" is
+ * presented as a question with a "fix" exit, not as a wall.
  *
- * 🔴 КОМПАКТНЫЙ, КАК ПРИМЕЧАНИЕ (UX-аудит 24.09). Прежний блок занимал 568 px —
- * две трети экрана телефона — и оттеснял рамку роста: читался как главная
- * находка страницы, то есть как приговор ответам. Теперь это три строки мелким
- * кеглем и ссылка-кнопка; суммы на месте, чтобы вопрос был проверяемым.
+ * 🔴 COMPACT, LIKE A FOOTNOTE. The earlier block took 568 px — two thirds of
+ * a phone screen — and pushed the growth frame away: it read as the main
+ * finding of the page, i.e. as a verdict on the answers. Now it is three lines
+ * in a small font size and a link-button; the amounts stay so the question
+ * remains checkable.
  *
- * Отдельный компонент БЕЗ ХУКОВ намеренно: в репо нет DOM для тестов, а так
- * замок вызывает его как функцию и проверяет, куда ведёт кнопка и какая сумма
- * стоит на каком месте, — не только наличие класса в разметке.
+ * Deliberately a separate HOOK-FREE component: the repo has no DOM for tests,
+ * so the regression test calls it as a function and checks where the button
+ * leads and which amount sits where — not just that a class is in the markup.
  */
 export interface GapFindingProps {
   consistency: Consistency;
   scale: ScaleAnswers;
   onFix: () => void;
-  /** открыт по пересланной ссылке: «по этим ответам», а не «по вашим» */
+  /** opened via a forwarded link: "by these answers", not "by yours" */
   received?: boolean;
 }
 
@@ -106,10 +109,11 @@ export function GapFinding({ consistency, scale, onFix, received = false }: GapF
 }
 
 /**
- * ПЕЧАТНАЯ ШАПКА — дата и ответы, на которых стоит расчёт (только на бумаге).
+ * PRINT HEADER — the date and the answers the estimate rests on (paper only).
  *
- * Без хуков, как `GapFinding`: замок вызывает её как функцию. Дата передаётся
- * снаружи — сама шапка не читает часы, и тест не зависит от сегодняшнего дня.
+ * Hook-free, like `GapFinding`: the regression test calls it as a function.
+ * The date is passed in — the header does not read the clock itself, so the
+ * test does not depend on today's date.
  */
 export interface PrintHeadProps {
   scale: ScaleAnswers;
@@ -118,15 +122,15 @@ export interface PrintHeadProps {
 
 export function PrintHead({ scale, date }: PrintHeadProps): JSX.Element {
   const day = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-  // ответы — той же строкой, что на плашке получателя (`answersText`): на
-  // одном листе не может стоять два разных описания одних ответов
+  // the answers use the same line as the recipient note (`answersText`): one
+  // sheet cannot carry two different descriptions of the same answers
   return <p className="print-only print-head">{COPY.pdf.head(day, answersText(scale))}</p>;
 }
 
 /**
- * Дата для печатной шапки: момент рендера, обновляется перед печатью —
- * страница могла простоять открытой до утра. Только часы браузера: ни сети,
- * ни хранения.
+ * Date for the print header: the render moment, refreshed before printing —
+ * the page may have stayed open overnight. Browser clock only: no network,
+ * no storage.
  */
 function usePrintDate(): Date {
   const [date, setDate] = useState(() => new Date());
@@ -157,77 +161,81 @@ export function ResultScreen({
   const [selected, setSelected] = useState<string | null>(null);
   const [openLine, setOpenLine] = useState<string | null>(null);
   /**
-   * Ключ перезапуска каскада. Без него возврат на «как есть» показывал бы карту
-   * уже зажжённой: CSS-анимация не играет повторно, пока узел не пересоздан.
+   * Cascade restart key. Without it, returning to "as is" would show the map
+   * already lit: a CSS animation does not replay until the node is recreated.
    */
   const [runKey, setRunKey] = useState(0);
 
-  // выбор шагов живёт в logic и заперт тестом — в компоненте его не проверить
+  // step selection lives in logic and is locked by a test — it cannot be checked in the component
   const steps = useMemo(() => pickSteps(est), [est]);
 
   /**
-   * 🔴 ПОКАЗЫВАЮТСЯ ВСЕ СТРОКИ. Раньше мелкие прятались порогом, но в сумму
-   * входили — и столбик у человека не сходился с числом в шапке. Замер ревью:
-   * бывали расклады, где скрыты ВСЕ строки, и под заголовком «Откуда это число»
-   * оставалась пустая таблица при непустом числе. Для страницы, которая
-   * обещает «пересчитайте сами», это худший из возможных дефектов.
+   * 🔴 ALL ROWS ARE SHOWN. Small ones used to be hidden by a threshold but
+   * still counted in the total — so the column did not add up to the number in
+   * the header. There were cases where ALL rows were hidden, leaving an empty
+   * table under "Where this number comes from" next to a non-empty number. For
+   * a page that promises "recompute it yourself" this is the worst possible
+   * defect.
    */
   const shownLines = est.lines;
 
   /**
-   * Сходятся ли ответы между собой. 🔴 НЕ ГЕЙТ, А НАХОДКА: раньше здесь был
-   * ранний выход на экран отказа считать — его получала половина сетки
-   * пресетов (310 из 625), и человек уходил, не увидев диагноза. Теперь число
-   * показывается всегда, а расхождение стоит отдельным блоком под ним.
+   * Whether the answers agree with each other. 🔴 A FINDING, NOT A GATE: there
+   * used to be an early exit to a "refuse to compute" screen here — half of the
+   * preset grid (310 of 625) got it, and the person left without seeing a
+   * diagnosis. Now the number is always shown, and the discrepancy is a
+   * separate block below it.
    */
   const consistency = useMemo(() => consistencyOf(scale), [scale]);
 
   /**
-   * РАМКА РОСТА. Число удвоения не заявляется, а считается тем же расчётом с
-   * удвоенным потоком заявок — читатель может вернуться, выбрать следующий
-   * пресет заявок и получить примерно то же. Проверяемость здесь важнее
-   * красоты: ровно на этом абзаце основатель либо признаёт задачу, либо нет.
+   * GROWTH FRAME. The doubling number is not asserted but computed by the same
+   * estimate with a doubled lead flow — the reader can go back, pick the next
+   * leads preset and get roughly the same. Being checkable matters more than
+   * looking good here: this paragraph is where a founder either recognises the
+   * problem or does not.
    */
   const growth = useMemo(() => {
     const doubled = estimate(symptomIds, { ...scale, leads: scale.leads * 2 }, refinements);
     return {
-      /* год — с тем же «до», что месяц: см. `yearRange` */
+      /* the year uses the same "up to" as the month: see `yearRange` */
       year: yearRange(est),
       doubled: doubled.moneyRounded,
-      /** ручные часы в пересчёте на людей на полной занятости */
+      /** manual hours expressed as full-time people */
       fte: est.hours.high / CAPACITY.hoursPerEmployeeMonth,
     };
   }, [symptomIds, scale, refinements, est]);
 
   /**
-   * 🔴 ЧИСЛА ШАПКИ — ОДИН ИСТОЧНИК НА ВЕСЬ ЭКРАН. Подпись под картой в режиме
-   * «как может быть» называет ровно те же деньги и часы, что стоят в приговоре.
-   * Собрать их там заново означало бы завести второй маршрут к тому же числу —
-   * и первое же расхождение форматирования читалось бы как ошибка расчёта.
+   * 🔴 HEADER NUMBERS — ONE SOURCE FOR THE WHOLE SCREEN. The caption under the
+   * map in "as it could be" mode names exactly the same money and hours as the
+   * verdict. Building them again there would create a second route to the same
+   * number — and the first formatting mismatch would read as a calculation
+   * error.
    */
-  /* «до $200», а не «$0–200» — тем же маршрутом, что в сообщении команде */
+  /* "up to $200", not "$0–200" — the same route as in the message to the team */
   const heroMoney = verdictMoney(est);
   const heroHours = verdictHours(est);
   /**
-   * 🔴 УДВОЕНИЕ, КОТОРОЕ НИЧЕГО НЕ МЕНЯЕТ, НЕ ПОКАЗЫВАЕТСЯ (аудит стыков: 20
-   * раскладов из 1875). Когда сумма упёрлась в размер компании, удвоенный поток
-   * даёт то же округлённое число, и строка «потери станут $X» при приговоре $X
-   * опровергала собственный тезис «рост умножает беспорядок».
+   * 🔴 A DOUBLING THAT CHANGES NOTHING IS NOT SHOWN (20 combinations out of
+   * 1875). When the total has hit the company-size cap, a doubled flow gives
+   * the same rounded number, and a line "losses will become $X" next to a
+   * verdict of $X refuted its own claim that "growth multiplies the mess".
    */
   const doubledMoney = moneyRangeText(growth.doubled, est.currency);
   const doublingShown = doubledMoney !== heroMoney;
-  /** открыт по пересланной ссылке и ещё не тронут: соседи приговора говорят «этот расчёт» */
+  /** opened via a forwarded link and not yet touched: the verdict's neighbours say "this estimate" */
   const isReceived = received !== null;
-  /* часы уходят голым диапазоном: единицу измерения дописывает сама подпись —
-     иначе на экран выходит «38–65 в месяц» (замер на живой странице) */
+  /* hours are passed as a bare range: the caption itself appends the unit —
+     otherwise the screen shows "38–65 per month" (seen on the live page) */
   const healthyWorth = COPY.result.healthyWorth(est.money.high > 0 ? heroMoney : null, heroHours);
 
   /**
-   * Куда ведёт кнопка и что на ней написано — решает `buildCtaTarget`, а не
-   * разметка: мессенджер, если handle задан, иначе страница команды. В
-   * мессенджер уходит первое сообщение с числами (человек видит его до
-   * отправки), в адрес страницы расчёт НЕ кладётся. `null` — не задано ни
-   * одного адреса, кнопки нет вовсе (см. `copy.ts`).
+   * Where the button leads and what it says is decided by `buildCtaTarget`, not
+   * by markup: the messenger if a handle is set, otherwise the team page. The
+   * messenger gets a first message with the numbers (the person sees it before
+   * sending); the estimate is NOT put into the page URL. `null` — no address is
+   * configured, so there is no button at all (see `copy.ts`).
    */
   const cta = useMemo(
     () => buildCtaTarget(est, scale, undefined, undefined, isReceived),
@@ -236,9 +244,9 @@ export function ResultScreen({
   const printDate = usePrintDate();
 
   /**
-   * Выбор участка. Пустая строка приходит с карты и с легенды как «снять
-   * выделение» — повторный тап по тому же узлу обязан выпускать из фокус-режима,
-   * иначе с карты нет выхода.
+   * Node selection. An empty string comes from the map and the legend as
+   * "clear selection" — tapping the same node again must release focus mode,
+   * otherwise there is no way out of the map.
    */
   function pick(nodeId: string): void {
     setSelected(nodeId === '' ? null : nodeId);
@@ -253,13 +261,13 @@ export function ResultScreen({
   return (
     <>
       <PrintHead scale={scale} date={printDate} />
-      {/* чужой расчёт подписан как чужой — до числа, а не после (см. `ReceivedNote`) */}
+      {/* someone else's estimate is labelled as such — before the number, not after (see `ReceivedNote`) */}
       {isReceived && <ReceivedNote scale={scale} onStartOwn={onStartOwn ?? onRestart} />}
       <section className="verdict">
         <p className="verdict-line">
           {isReceived ? COPY.received.verdictLead : COPY.result.verdictLead}
           <span className="amount" style={{ ['--rise' as string]: `${MOTION.heroReveal}ms` }}>
-            {/* мельче шага валюты — говорим «меньше X», а не выдумываем сумму */}
+            {/* smaller than the currency step — we say "less than X" instead of inventing an amount */}
             {heroMoney}
           </span>
           {COPY.result.verdictTail}
@@ -283,20 +291,22 @@ export function ResultScreen({
         </p>
       </section>
 
-      {/* расхождение в ответах — под числом, а не вместо него (см. `GapFinding`);
-          одиночке не показывается — решение и причина в `showsGap` */}
+      {/* a discrepancy in the answers goes below the number, not instead of it (see `GapFinding`);
+          not shown to a solo operator — the decision and the reason are in `showsGap` */}
       {showsGap(scale) && <GapFinding consistency={consistency} scale={scale} onFix={onBackToScale} received={isReceived} />}
 
       {/*
-        РАМКА РОСТА. Стоит сразу под приговором и до разбивки: основателю нужно
-        не «сколько теряете», а «что это делает с ростом» — иначе он читает
-        страницу как предложение экономить, а экономия ему неинтересна.
+        GROWTH FRAME. Sits right below the verdict and before the breakdown: a
+        founder needs not "how much you lose" but "what this does to growth" —
+        otherwise they read the page as an offer to save money, and saving does
+        not interest them.
       */}
       {/*
-        🔴 РАМКА РОСТА ВЕРНУЛАСЬ И ПРИ РАСХОЖДЕНИИ. Её прятали, потому что она
-        спорила с удалённым абзацем «главный вопрос крупнее потерь выше». Новый
-        блок говорит обратное — «тогда всё в порядке, и расчёт выше верен», — и
-        рамка роста этому расчёту не противоречит, а продолжает его.
+        🔴 THE GROWTH FRAME IS SHOWN EVEN WITH A DISCREPANCY. It used to be hidden
+        because it argued with a since-removed paragraph ("the main question is
+        bigger than the losses above"). The current block says the opposite —
+        "then everything is fine and the estimate above holds" — and the growth
+        frame does not contradict that estimate but continues it.
       */}
       {!est.belowStep && est.money.high > 0 && (
         <section className="growth">
@@ -313,17 +323,18 @@ export function ResultScreen({
         </section>
       )}
 
-      {/* на десктопе разбор и карта встают рядом: число и схема, которую оно
-          описывает, должны быть перед глазами одновременно */}
+      {/* on desktop the breakdown and the map sit side by side: the number and the
+          diagram it describes must be in view at the same time */}
       <div className="result-grid">
       <section className="block">
-        {/* `bhead` — заголовок с вводными строками одним куском: на печати он
-            не остаётся внизу листа, пока таблица уехала на следующий (замер
-            PDF: «Откуда это число» стоял последней строкой стр. 1) */}
+        {/* `bhead` — the heading and its intro lines as one piece: in print it
+            does not stay at the bottom of a sheet while the table moves to the
+            next one (seen in the PDF: "Where this number comes from" was the
+            last line of page 1) */}
         <div className="bhead">
         <h2 className="btitle">{COPY.result.breakdownTitle}</h2>
-        {/* призывы «Нажмите…» — отдельными строками с `no-print`: на бумаге
-            нажимать нечего, а смысловая часть подсказки остаётся (см. `copy.ts`) */}
+        {/* the "Click…" prompts are separate lines with `no-print`: there is nothing
+            to click on paper, while the meaningful part of the hint stays (see `copy.ts`) */}
         <p className="note">
           {COPY.result.breakdownHint} <span className="no-print">{COPY.result.breakdownTap}</span>
         </p>
@@ -380,9 +391,9 @@ export function ResultScreen({
         <HoneycombTree diagnosis={diag} mode={mode} selected={selected} onSelect={pick} runKey={runKey} />
 
         {/*
-          🔴 РАЗБОР УЧАСТКА СТОИТ СРАЗУ ПОД КАРТОЙ, а не под легендой. Замер: на
-          телефоне панель уезжала ниже списка чипов, тап по соте не давал
-          видимого отклика в кадре — и это читалось как «карта не отвечает».
+          🔴 THE NODE PANEL SITS RIGHT BELOW THE MAP, not below the legend. Measured:
+          on a phone the panel slid below the chip list, tapping a cell gave no
+          visible response in the viewport — and it read as "the map does not respond".
         */}
         {selected !== null && <NodeSheet nodeId={selected} diagnosis={diag} mode={mode} />}
 
@@ -411,11 +422,11 @@ export function ResultScreen({
                 <b>{s.title}</b>
                 <span>{s.outcome}</span>
                 {/*
-                  ПЕРВОЕ ДЕЙСТВИЕ ОТДАЁТСЯ. Ревью: «свести обращения в одно
-                  окно» владельцу с пятнадцатью годами в деле не сообщает
-                  ничего — он это знает, он не знает КАК. Ничего не отдав, вы не
-                  создаёте долга. Одно измеримое действие безопасно: ни
-                  инструментов, ни архитектуры в нём по-прежнему нет.
+                  THE FIRST ACTION IS GIVEN AWAY. "Bring all requests into one
+                  inbox" tells an owner with fifteen years in the business
+                  nothing — they know that; what they do not know is HOW. Giving
+                  nothing creates no obligation. One measurable action is safe:
+                  it still contains no tools and no architecture.
                 */}
                 <span className="smove">{s.firstMove}</span>
               </span>
@@ -428,14 +439,14 @@ export function ResultScreen({
         <h2 className="btitle">{COPY.cta.title}</h2>
         <p>{COPY.cta.text}</p>
         {/*
-          🔴 БЕЗ КОНТАКТА КНОПКИ НЕТ. Ссылка в никуда хуже отсутствия ссылки:
-          прежний адрес вёл на англоязычный SaaS про билеты, и человек,
-          дочитавший расчёт, терялся гарантированно. Заглушка показывается
-          только когда не задан НИ мессенджер, НИ страница команды.
+          🔴 NO CONTACT — NO BUTTON. A link to nowhere is worse than no link: an
+          earlier address led to an unrelated English-language SaaS, and a person
+          who had read the whole estimate was guaranteed to get lost. The
+          placeholder is shown only when NEITHER a messenger NOR a team page is set.
 
-          Подпись берётся из цели, а не зашита: кнопка «Написать в Telegram»,
-          открывающая форму на странице, обманывает ровно так же, как адрес в
-          никуда, — человек нажимает, ожидая мессенджер.
+          The label comes from the target and is not hard-coded: a "Write in
+          Telegram" button that opens a form on a page deceives just like an
+          address to nowhere — the person clicks expecting a messenger.
         */}
         {cta === null ? (
           <p className="note muted">{COPY.cta.noContact}</p>
@@ -444,26 +455,26 @@ export function ResultScreen({
             <a className="cta" href={cta.href} target="_blank" rel="noopener noreferrer" onClick={() => track('contact')}>
               {cta.label}
             </a>
-            {/* 🔴 НА БУМАГЕ КНОПКИ НЕТ — ЕСТЬ АДРЕС. Без этой строки лист,
-                пересланный партнёру, не вёл никуда (UX-аудит 2026-09-24).
-                Адрес из той же цели, что у кнопки. */}
+            {/* 🔴 ON PAPER THERE IS NO BUTTON — THERE IS AN ADDRESS. Without this line
+                a sheet forwarded to a partner led nowhere.
+                The address comes from the same target as the button. */}
             <p className="print-only print-contact">{COPY.pdf.contact(ctaAddress(cta))}</p>
           </>
         )}
-        {/* платная ступень — одной строкой под бесплатной; пустой `config/offer.ts` = строки нет */}
+        {/* paid tier — a single line below the free one; empty `config/offer.ts` = no line */}
         <OfferLine />
       </section>
 
-      {/* статья по главному симптому — ПОСЛЕ кнопки разговора, чтобы не уводить
-          с неё; нет статьи — нет блока (см. `ArticleLink`, `logic/articles.ts`) */}
+      {/* the article for the top symptom goes AFTER the conversation button so it does
+          not draw people away from it; no article — no block (see `ArticleLink`, `logic/articles.ts`) */}
       <ArticleLink est={est} received={isReceived} />
 
       {/*
-        ХВОСТ ЭКРАНА — ДВЕ ВТОРИЧНЫЕ КНОПКИ В ОДИН РЯД: «Сохранить в PDF» (окно
-        печати браузера, см. `OfferBlock.tsx`) и «Переслать» (ссылка
-        восстанавливает этот же расчёт, `logic/result-link`). Прежде PDF стоял
-        по центру, «Переслать» — слева под своим заголовком: разнобой.
-        На печати ряд уходит целиком.
+        END OF SCREEN — TWO SECONDARY BUTTONS IN ONE ROW: "Save as PDF" (browser
+        print dialog, see `OfferBlock.tsx`) and "Forward" (the link restores this
+        same estimate, `logic/result-link`). PDF used to be centred and "Forward"
+        left-aligned under its own heading, which looked inconsistent.
+        In print the whole row is removed.
       */}
       <div className="tail no-print">
         <PdfButton />
@@ -472,10 +483,11 @@ export function ResultScreen({
       <PrintSource />
 
       {/*
-        КАНАЛ АВТОРА — ВТОРИЧНОЕ ДЕЙСТВИЕ. Стоит вне финального блока и под ним:
-        внутри блока на десктопе живёт сетка «текст | кнопка», и третий элемент
-        встал бы рядом с основной кнопкой на равных. Рисуется всегда, даже без
-        контакта — адрес канала задан в коде, а не владельцем позже.
+        AUTHOR'S CHANNEL — A SECONDARY ACTION. Sits outside the final block and
+        below it: inside the block, desktop uses a "text | button" grid, and a third
+        element would stand next to the primary button as an equal. Always rendered,
+        even without a contact — the channel address is set in code, not configured
+        later by the owner.
       */}
       <p className="channel">
         <span>{COPY.channel.lead}</span>
@@ -485,10 +497,10 @@ export function ResultScreen({
       </p>
 
       {/*
-        ПРАВКА ОТВЕТОВ, А НЕ ТОЛЬКО «ПРОЙТИ ЗАНОВО». Расчёт держится на четырёх
-        ответах про масштаб и четырнадцати галочках; «не сходится — начните
-        сначала» здесь означает пройти всё ради одного пресета. Ответы живут в
-        памяти страницы, поэтому возврат ничего не теряет и пересчёт мгновенный.
+        EDIT THE ANSWERS, NOT JUST "START OVER". The estimate rests on four scale
+        answers and fourteen checkboxes; "does not add up — start again" would
+        mean redoing everything for the sake of one preset. The answers live in
+        page memory, so going back loses nothing and the recomputation is instant.
       */}
       <div className="edit-row">
         {onBackToSymptoms && (

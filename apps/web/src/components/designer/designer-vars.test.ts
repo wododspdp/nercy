@@ -1,8 +1,8 @@
 /**
- * Фаза 3 «Система переменных» — стык с экраном и стором: строгий список,
- * редактор паспорта с проверкой единиц на лету, ввод значений у цели,
- * проекция на тот же id, жизненный цикл значений переменных (💾/📂, откат,
- * выгрузка) — тот же, что у значений слоёв.
+ * The variable system — the junction with the screen and the store: a strict list,
+ * a passport editor with on-the-fly unit checks, value entry at the target,
+ * projection onto the same id, the life cycle of variable values (save/load, undo,
+ * export) — the same as for layer values.
  */
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -73,7 +73,7 @@ describe('строгий список и редактор паспорта', () 
 describe('значения у цели: проекция на тот же id', () => {
   it('ввод у S2 даёт число формулы у S2, а у S1 — «нет значения»', () => {
     const engine = engineFor({ 'step_time@S2': num(2), 'hour_cost@@system': num(50) });
-    // visibleText режет <details> целиком — секция открыта (open), читаем разметку
+    // visibleText cuts <details> out whole — the section is open, so we read the markup
     const s2 = renderToStaticMarkup(createElement(TargetVarsView, { engine, scope: 'node', target: 'S2', onInput: () => {} }));
     const s1 = renderToStaticMarkup(createElement(TargetVarsView, { engine, scope: 'node', target: 'S1', onInput: () => {} }));
     expect(s2).toContain('100 деньги');
@@ -166,10 +166,10 @@ describe('стор: каталог и значения переменных — 
     S().addStation('S1');
     S().setVarInput('step_time', 'S2', num(4));
     S().removeStation('S2');
-    S().addStation('S1'); // тот же id S2
+    S().addStation('S1'); // the same id S2
     expect(inputsOf(S().layerValues, S().systemId).has('step_time@S2')).toBe(false);
-    S().undo(); // откат добавления
-    S().undo(); // откат удаления
+    S().undo(); // undo of the addition
+    S().undo(); // undo of the removal
     expect(inputsOf(S().layerValues, S().systemId).get('step_time@S2')?.value).toEqual({ kind: 'number', value: 4 });
   });
 
@@ -196,13 +196,13 @@ describe('аудит фазы 3: интерфейс', () => {
     const rec: InputRecord = { value: { kind: 'range', range: { best: 30, typical: 60, worst: 90 } }, sources: [], unit: 'мин' };
     const html = renderToStaticMarkup(createElement(InputEditorView, { def: VARS[0]!, rec, onChange: () => {} }));
     expect(html).toContain('введено в «мин», пересчитано');
-    expect(html).toMatch(/value="0\.5"/); // 30 мин → 0.5 ч
-    expect(html).toMatch(/value="1\.5"/); // 90 мин → 1.5 ч
+    expect(html).toMatch(/value="0\.5"/); // 30 min → 0.5 h
+    expect(html).toMatch(/value="1\.5"/); // 90 min → 1.5 h
   });
 
   it('граница ошибок ловит упавший кусок и называет ошибку', () => {
     const Boom = (): JSX.Element => { throw new Error('бум'); };
-    // серверный рендер границ не вызывает — проверяем сам механизм
+    // a server render does not trigger boundaries — check the mechanism itself
     expect(DesignerErrorBoundary.getDerivedStateFromError(new Error('бум'))).toEqual({ error: 'бум' });
     void Boom;
   });
@@ -237,7 +237,7 @@ describe('аудит фазы 3: стор', () => {
   it('удаление паспорта обратимо: значения остаются; стираются только явно и только поле переменной', () => {
     S().setVarInput('step_time', 'S1', num(5));
     S().setVarInput('hour_cost', '@system', num(9));
-    S().setLayerField('finance', 'S1', 'step_time', 3); // поле чужого слоя с тем же именем
+    S().setLayerField('finance', 'S1', 'step_time', 3); // a field of another layer with the same name
     S().removeVariable('step_time');
     expect(inputsOf(S().layerValues, S().systemId).has('step_time@S1')).toBe(true);
     S().wipeVarInputs('step_time');
@@ -288,7 +288,7 @@ describe('повторный аудит фазы 3: замки на местах
     const strip = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
     const panel = strip(readFileSync(new URL('./DesignerPanel.tsx', import.meta.url), 'utf8'));
     expect(panel).toMatch(/<DesignerErrorBoundary><DesignerInspector [\s\S]*?\/><\/DesignerErrorBoundary>/);
-    // блок 2 (ревью M4): живой лоток переменных — в нижней панели DesignerPanel
+    // the live variables tray is in the bottom panel of DesignerPanel
     expect(panel).toMatch(/<DesignerErrorBoundary><VarsTray \/><\/DesignerErrorBoundary>/);
   });
 });
@@ -298,11 +298,11 @@ describe('значение по умолчанию на экране (решен
     const engine = engineFor({ 'step_time@@system': num(3), 'hour_cost@@system': num(10) });
     const node = renderToStaticMarkup(createElement(TargetVarsView, { engine, scope: 'node', target: 'S1', onInput: () => {} }));
     expect(node).toContain('по умолчанию: 3 ч');
-    expect(node).toContain('30 деньги'); // формула узла посчитана от умолчания
+    expect(node).toContain('30 деньги'); // the node formula is computed from the default
     const defs = renderToStaticMarkup(createElement(DefaultsView, { engine, onInput: () => {} }));
     expect(defs).toContain('По умолчанию');
     expect(defs).toContain('Время шага');
-    expect(defs).not.toContain('Цена часа'); // системная переменная — не «умолчание», она и есть система
+    expect(defs).not.toContain('Цена часа'); // a system variable is not a "default", it is the system itself
   });
 });
 

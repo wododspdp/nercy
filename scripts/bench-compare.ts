@@ -1,13 +1,14 @@
 /**
- * U2-П8 (Б-41, этап 0): замер времени `ops compare` на большой модели — сколько стоят сочетания допущений
- * (пары краёв + наборы входа, включены по умолчанию с U1).
+ * Timing of `ops compare` on a large model — how much the assumption combinations cost
+ * (pairs of range edges + input sets, enabled by default).
  *
- *   npx tsx scripts/bench-compare.ts <база.json> <вариант.json>… [--R n] [--seed n] [--warmup t] [--horizon t] [--metric m]
- *   npx tsx scripts/bench-compare.ts --template biz-cafe [--ranges 0.3] [--out-dir папка] …   — синтетика: заготовка
- *       + вилки ±доля у времени работы шагов и у потока (метка «допущение») + вариант «+1 исполнитель на первом шаге»
+ *   npx tsx scripts/bench-compare.ts <base.json> <variant.json>… [--R n] [--seed n] [--warmup t] [--horizon t] [--metric m]
+ *   npx tsx scripts/bench-compare.ts --template biz-cafe [--ranges 0.3] [--out-dir dir] …   — synthetic: a template
+ *       + ranges of ±share on step work times and on the flow (mark "assumption") + the variant "+1 worker on the first step"
  *
- * Печатает JSON: время всей команды `opsCompare` (как CLI, сочетания включены) и отдельно `verdictFlips` с
- * сочетаниями и без (те же R, сид, окно) — разница = цена сочетаний. Числа сравнения не меняет: только замер.
+ * Prints JSON: the time of the whole `opsCompare` command (as the CLI runs it, combinations enabled) and separately
+ * `verdictFlips` with and without combinations (same R, seed, window) — the difference is the cost of combinations.
+ * It does not change the comparison numbers: measurement only.
  */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -64,7 +65,7 @@ const cfg = {
   seed: a.seed ?? SANDBOX_DEFAULTS.seed, warmup: a.warmup ?? SANDBOX_DEFAULTS.warmup, horizon: a.horizon ?? SANDBOX_DEFAULTS.horizon,
   R, metric, economics: useSandboxStore.getState().economics, eventBudget: Infinity,
 };
-// --split: переворот отдельно с сочетаниями и без (ещё два полных прохода — долго); иначе — только фазы команды
+// --split: the flip check separately with and without combinations (two more full passes — slow); otherwise only the command phases
 const split = argv.includes('--split');
 const t1 = Date.now();
 const solo = split ? verdictFlips(specs, { ...cfg, joint: false }) : null;

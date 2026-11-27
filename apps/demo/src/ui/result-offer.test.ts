@@ -1,11 +1,11 @@
 /**
- * ЗАМОК НА ВСТАВКУ СТРОКИ ПЛАТНОЙ СТУПЕНИ В ЭКРАН РЕЗУЛЬТАТА.
+ * REGRESSION TEST FOR THE PAID-TIER LINE INSERTED INTO THE RESULT SCREEN.
  *
- * Боевой `config/offer.ts` пуст, и на нём ветка «цена задана» на экране
- * недостижима. Конфиг подменяется на уровне модуля — боевой файл не трогается
- * — и замок смотрит ту разметку, которую человек увидит в день, когда владелец
- * впишет цену: строка стоит ВНУТРИ блока бесплатного разбора и ПОСЛЕ его
- * кнопки, а не вместо неё.
+ * With an empty `config/offer.ts` the "price is set" branch is unreachable on
+ * the screen. The config is therefore mocked at module level — the production
+ * file is not touched — and the test looks at the markup a person sees when a
+ * price is configured: the line sits INSIDE the free-review block and AFTER
+ * its button, not instead of it.
  */
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';

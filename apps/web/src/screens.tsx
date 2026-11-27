@@ -1,10 +1,10 @@
 /**
- * РЕЕСТР ЭКРАНОВ — вместо тернарной цепочки в `App.tsx`.
+ * THE SCREEN REGISTRY — instead of a ternary chain in `App.tsx`.
  *
- * Было: `view === 'today' ? <TodayPanel/> : view === 'gates' ? … : <GlossaryPanel/>`.
- * Новый вид без своей ветки молча открывал Справочник (аудит §6). Теперь карта
- * типизирована как `Record<View, …>`: забытый экран — ошибка компиляции, а не
- * тихая подмена. Заголовки и меню — в `screens-meta.ts`.
+ * It used to be: `view === 'today' ? <TodayPanel/> : view === 'gates' ? … : <GlossaryPanel/>`.
+ * A new view without its own branch silently opened the Reference. Now the map
+ * is typed as `Record<View, …>`: a forgotten screen is a compile error, not
+ * a silent substitution. Titles and the menu are in `screens-meta.ts`.
  */
 import type { ComponentType } from 'react';
 import type { View } from './store.js';

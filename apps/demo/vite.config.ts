@@ -4,9 +4,9 @@ import { COPY } from './src/config/copy';
 import { analyticsScriptTag } from './src/config/analytics';
 
 /**
- * Мета для расшара берётся ИЗ КОНФИГА ТЕКСТОВ, а не дублируется в index.html.
- * Дубль разошёлся бы при первой же правке заголовка, и превью ссылки в
- * мессенджере рассказывало бы про прошлую версию продукта.
+ * Share meta is taken FROM THE COPY CONFIG, not duplicated in index.html.
+ * A duplicate would diverge at the first headline edit, and the link preview
+ * in a messenger would describe a past version of the product.
  */
 function ogMeta(): Plugin {
   const values: Record<string, string> = {
@@ -24,17 +24,17 @@ function ogMeta(): Plugin {
 }
 
 /**
- * Тег скрипта метрик — ТОЛЬКО на сборке и ТОЛЬКО из `src/config/analytics.ts`.
+ * The metrics script tag — ONLY at build time and ONLY from `src/config/analytics.ts`.
  *
- * Статический тег, а не вставка из кода страницы: при пустом конфиге в
- * index.html нет ничего, и это видно глазами и `curl`-ом по выкаченной
- * странице; при заполненном — тег стоит ПЕРЕД модулем приложения, поэтому
- * `defer` исполняет его раньше, и `window.plausible` уже есть к первому
- * `trackPageview`. Неверный конфиг (половина полей, http, не `manual`)
- * роняет сборку: `analyticsScriptTag` бросает.
+ * A static tag, not an insertion from page code: with an empty config
+ * index.html contains nothing, which is visible to the eye and to `curl` on
+ * the deployed page; with a filled one the tag stands BEFORE the application
+ * module, so `defer` executes it earlier and `window.plausible` already
+ * exists by the first `trackPageview`. An invalid config (half of the fields,
+ * http, not `manual`) fails the build: `analyticsScriptTag` throws.
  *
- * CSP в nginx.conf нет; если появится — адрес скрипта и его хост нужно
- * добавить в `script-src` и `connect-src`.
+ * nginx.conf has no CSP; if one appears, the script address and its host must
+ * be added to `script-src` and `connect-src`.
  */
 function analyticsTag(): Plugin {
   return {
@@ -47,24 +47,24 @@ function analyticsTag(): Plugin {
 }
 
 /**
- * Публичная демо-версия. Два режима сборки заложены СРАЗУ, потому что
- * «потом смонтируем роутом» — это уже принятое решение владельца:
+ * The public demo. Two build modes are supported FROM THE START, because
+ * mounting it as a route later is already a planned use:
  *
- *  - standalone (по умолчанию): `pnpm --filter @ops/demo build` → статика в dist,
- *    кладётся на свой поддомен;
- *  - под-путь чужого лендинга: `DEMO_BASE=/diagnost/ pnpm --filter @ops/demo build` —
- *    ассеты получают префикс, и dist раскладывается в подпапку лендинга.
+ *  - standalone (default): `pnpm --filter @ops/demo build` → static files in dist,
+ *    deployed to its own subdomain;
+ *  - a sub-path of a foreign landing page: `DEMO_BASE=/diagnost/ pnpm --filter @ops/demo build` —
+ *    assets get the prefix, and dist is placed into a subfolder of the landing page.
  *
- * Монтирование В КОД чужого приложения (React-роут) идёт мимо этого конфига:
- * см. `src/index.ts` — там экспорт `<Diagnostic/>` и `mountDiagnostic(el)`.
+ * Mounting INTO THE CODE of another application (a React route) bypasses this config:
+ * see `src/index.ts` — it exports `<Diagnostic/>` and `mountDiagnostic(el)`.
  */
 export default defineConfig({
   plugins: [react(), ogMeta(), analyticsTag()],
   base: process.env.DEMO_BASE ?? '/',
   server: { port: 5181 },
   build: {
-    // Одна страница, один бандл: меньше запросов на мобильном канале из шортсов.
-    // Гард на клиентские строки (`tools/verify-bundle.mjs`) тоже проще: файлов мало.
+    // One page, one bundle: fewer requests on a mobile connection coming from short videos.
+    // The guard on client strings (`tools/verify-bundle.mjs`) is simpler too: there are few files.
     assetsInlineLimit: 4096,
   },
 });

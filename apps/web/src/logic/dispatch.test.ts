@@ -1,6 +1,6 @@
 /**
- * У7 (приложение): режим раздачи работы у станции пула — перевод в движок, импорт/экспорт
- * без потерь, мусор — громко, проверка до кнопки (та же, что в движке), прогон его видит.
+ * Work dispatch mode of a pool station (app side): conversion to the engine, lossless import/export,
+ * garbage is rejected loudly, the pre-run check is the same as in the engine, the run sees the mode.
  */
 import { describe, it, expect } from 'vitest';
 import { toNetworkCfg, exportSandbox, importSandbox, validateSandbox, addStation, makeParallel, SANDBOX_SINK, type SandboxNet } from './sandbox.js';
@@ -45,7 +45,7 @@ describe('У7 (приложение): раздача работы', () => {
     const own = await opsRunScene(exportSandbox(net({ mode: 'owner', shares: { A: 1, B: 1 } })), 'o.json', { net: 'o.json', ...opts });
     expect(any.code).toBe(0); expect(own.code).toBe(0);
     const wq = (d: typeof any) => d.doc.result!.perStation!.find((s) => s.id === 'S')!.wq;
-    // эталоны ядра: M/M/2 ≈ 0.675, две M/M/1 ≈ 1.8
+    // core references: M/M/2 ≈ 0.675, two M/M/1 ≈ 1.8
     expect(wq(own)).toBeGreaterThan(wq(any) * 2);
   });
 });

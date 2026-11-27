@@ -1,7 +1,7 @@
 /**
- * П4 «Решение»: SLO «доля в сроке ≥ p», перепроверка лучших на новом сиде, отбор KN.
- * Судьи — свойства, известные заранее: фальшивый прогон с заданными временами прохода (доля в сроке считается руками),
- * лидер первых прогонов, который на новом сиде хуже, — подстроен в фальшивом прогоне явно.
+ * "Decision": the SLO "share on time ≥ p", re-checking the best on a new seed, KN selection.
+ * The judges are properties known in advance: a fake run with given lead times (the on-time share is computed by hand),
+ * and a leader of the first runs that is worse on a new seed — rigged explicitly in the fake run.
  */
 import { describe, it, expect } from 'vitest';
 import { hashSeed, mulberry32, type RunResult } from '@ops/core';
@@ -16,12 +16,12 @@ const net = (levers: Lever[], extra: Partial<NonNullable<SandboxNet['optimize']>
   levers,
   optimize: { objective: 'leadP95', ...extra },
 });
-/** репликация: p95 и времена прохода заданы прямо */
+/** a replication: p95 and lead times are given directly */
 const rep = (p95: number, leads: number[]): RunResult => ({ leadP95: p95, leadP50: 1, leadTimes: leads, throughput: 0, stations: [] }) as unknown as RunResult;
 const leadsWithShare = (share: number, n = 20): number[] => Array.from({ length: n }, (_, i) => (i < Math.round(share * n) ? 5 : 50));
 
 describe('П4.1 SLO «доля в сроке ≥ p»', () => {
-  // serviceMean варианта → (p95, доля в сроке ≤ 10)
+  // the variant's serviceMean → (p95, share on time ≤ 10)
   const table: Record<number, { p95: number; share: number }> = { 1: { p95: 30, share: 0.6 }, 0.5: { p95: 10, share: 0.5 }, 0.7: { p95: 12, share: 0.95 } };
   const fake: RunReps = async (n) => {
     const t = table[n.stations[0]!.serviceMean]!;
@@ -72,7 +72,7 @@ describe('П4.1 SLO «доля в сроке ≥ p»', () => {
     expect(() => sloSharesOf([{ leadP95: 1 } as unknown as RunResult], { within: 10, share: 0.5 })).toThrow(/leadTimes/);
     const b = sloBandOf([0.8, 0.9, 1], { within: 1, share: 0.9 });
     expect(b.share).toBeCloseTo(0.9, 12);
-    expect(b.hi).toBe(1); // ДИ не выше 100%
+    expect(b.hi).toBe(1); // the CI does not exceed 100%
     expect(b.lo).toBeGreaterThan(0.6);
   });
 
@@ -80,18 +80,18 @@ describe('П4.1 SLO «доля в сроке ≥ p»', () => {
     const slo = { within: 1, share: 0.9 };
     const edge = sloBandOf([0.8, 0.9, 1], slo);
     expect(edge.edge).toBe(true);
-    expect(edge.ok).toBe(true); // годность — по среднему, как было
+    expect(edge.ok).toBe(true); // feasibility is by the mean, as before
     const under = sloBandOf([0.85, 0.88, 0.91], slo);
     expect(under.edge).toBe(true);
     expect(under.ok).toBe(false);
-    expect('edge' in sloBandOf([0.97, 0.98, 0.99], slo)).toBe(false); // ДИ целиком выше порога
-    expect('edge' in sloBandOf([0.5, 0.52, 0.51], slo)).toBe(false); // целиком ниже
-    expect('edge' in sloBandOf([0.9], slo)).toBe(false); // одна репликация — ДИ нет
-    expect('edge' in sloBandOf([0.89, 0.9, 0.91], { within: 1, share: 0.95 })).toBe(false); // hi < порога
-    // заметка словами — только про варианты В БЮДЖЕТЕ на грани; без шума заметки нет
+    expect('edge' in sloBandOf([0.97, 0.98, 0.99], slo)).toBe(false); // the CI is entirely above the threshold
+    expect('edge' in sloBandOf([0.5, 0.52, 0.51], slo)).toBe(false); // entirely below
+    expect('edge' in sloBandOf([0.9], slo)).toBe(false); // a single replication — no CI
+    expect('edge' in sloBandOf([0.89, 0.9, 0.91], { within: 1, share: 0.95 })).toBe(false); // hi < threshold
+    // the note in words covers only variants WITHIN BUDGET that are on the edge; without noise there is no note
     const noisy: RunReps = async (n) => {
       const m = n.stations[0]!.serviceMean;
-      const sh = m === 1 ? [0.5, 0.5] : [0.85, 0.95]; // база мимо, оба рычага — на грани 90%
+      const sh = m === 1 ? [0.5, 0.5] : [0.85, 0.95]; // the baseline misses, both levers are on the 90% edge
       return sh.map((x) => rep(10, leadsWithShare(x)));
     };
     const LEV3 = [L('надёжный', 20, 0.7), L('дорогой', 100, 0.6)];
@@ -131,8 +131,8 @@ describe('П4.1 SLO «доля в сроке ≥ p»', () => {
 });
 
 /**
- * Сцена «везучий лидер»: на сиде первых прогонов «удача» = 9 против «надёжного» 10 (удача — лидер); на новом сиде
- * перепроверки «удача» ≈ 11, «надёжный» ≈ 10. Шум перепроверки — детерминированная пила по номеру повтора.
+ * The "lucky leader" scene: on the seed of the first runs "удача" (lucky) = 9 against "надёжный" (reliable) = 10 (lucky leads); on the new re-check
+ * seed lucky ≈ 11, reliable ≈ 10. The re-check noise is a deterministic sawtooth over the replication number.
  */
 describe('П4.2 перепроверка лучших', () => {
   const calls: Array<{ mean: number; seed?: number; R?: number }> = [];
@@ -140,13 +140,13 @@ describe('П4.2 перепроверка лучших', () => {
     const m = n.stations[0]!.serviceMean;
     calls.push({ mean: m, ...(opts !== undefined ? { seed: opts.seed, R: opts.replications } : {}) });
     const R = opts?.replications ?? 3;
-    // первые прогоны: база 20, удача 9, надёжный 10, оба (последняя правка — надёжный) 10
+    // first runs: baseline 20, lucky 9, reliable 10, both (the last edit is reliable) 10
     const screen: Record<number, number> = { 1: 20, 0.5: 9, 0.7: 10 };
     const truth: Record<number, number> = { 1: 20, 0.5: 11, 0.7: 10 };
     return Array.from({ length: R }, (_, r) => {
-      const noise = opts === undefined ? 0 : ((r % 5) - 2) * 0.1; // −0,2…+0,2, общая у всех вариантов (CRN)
+      const noise = opts === undefined ? 0 : ((r % 5) - 2) * 0.1; // −0.2…+0.2, common to all variants (CRN)
       const v = (opts === undefined ? screen[m]! : truth[m]!) + noise;
-      // доля в сроке: база 50%; «удача» 95% на первых прогонах и 80% на новом сиде; «надёжный» 95%
+      // share on time: baseline 50%; lucky 95% on the first runs and 80% on the new seed; reliable 95%
       return rep(v, leadsWithShare(m === 1 ? 0.5 : m === 0.5 ? (opts === undefined ? 0.95 : 0.8) : 0.95));
     });
   };
@@ -155,11 +155,11 @@ describe('П4.2 перепроверка лучших', () => {
   it('лидер первых прогонов хуже на перепроверке — итог меняется и это названо', async () => {
     calls.length = 0;
     const r = await optimize(net(LEV, { budget: 25, recheck: { top: 2 } }), fake, W, { seed: 7 });
-    expect(r.best!.levers).toEqual(['удача']); // прежнее поле — лидер первых прогонов, не тронуто
+    expect(r.best!.levers).toEqual(['удача']); // the existing field — the leader of the first runs, untouched
     expect(r.final!.levers).toEqual(['надёжный']);
     expect(r.recheck!.changed).toBe(true);
     expect(r.recheck!.verdict).toBe('по первым прогонам (R=3) лучшим был «удача» (9,00), после перепроверки на новом сиде — «надёжный» (10,00 против 11,00 у «удача», R=10)');
-    // кандидаты — 2 лучших среди годных, на ОДНОМ новом сиде, R = max(10, 2·3)
+    // candidates — the 2 best feasible ones, on ONE new seed, R = max(10, 2·3)
     const re = calls.filter((c) => c.seed !== undefined);
     expect(new Set(re.map((c) => c.seed)).size).toBe(1);
     expect(re[0]!.seed).not.toBe(7);
@@ -184,23 +184,23 @@ describe('П4.2 перепроверка лучших', () => {
   });
 
   it('SLO на перепроверке: кандидат, не держащий срок на новом сиде, выбывает с причиной', async () => {
-    // top=1: перепроверяется один лидер «удача»; на новом сиде 80% < 90% — выбыл, итога нет
+    // top=1: only the leader "lucky" is re-checked; on the new seed 80% < 90% — eliminated, no result
     const r = await optimize(net(LEV, { budget: 25, recheck: { top: 1 } }), fake, W, { seed: 7, slo: { within: 10, share: 0.9 } });
-    expect(r.best!.levers).toEqual(['удача']); // на первых прогонах держал SLO (95%)
-    expect(r.cut!.map((c) => c.levers)).toEqual([[]]); // база 50% отсечена ещё на первых прогонах
+    expect(r.best!.levers).toEqual(['удача']); // it held the SLO on the first runs (95%)
+    expect(r.cut!.map((c) => c.levers)).toEqual([[]]); // the baseline at 50% was cut already on the first runs
     expect(r.recheck!.candidates[0]!.out).toBe('SLO на перепроверке: доля в сроке ≤ 10,00: 80,0% < 90,0% (ДИ 80,0%–80,0%)');
     expect(r.recheck!.rounds[0]!.out).toEqual([{ levers: ['удача'], reason: r.recheck!.candidates[0]!.out }]);
     expect(r.final).toBeUndefined();
     expect(r.recheck!.guaranteed).toBe(false);
     expect(r.recheck!.guarantee).toBe('итога нет');
     expect(r.recheck!.verdict).toBe('после перепроверки ни один кандидат не годен — итога нет');
-    // top=2: «удача» выбывает по SLO, итог — «надёжный»
+    // top=2: "lucky" is eliminated by the SLO, the result is "reliable"
     const r2 = await optimize(net(LEV, { budget: 25, recheck: { top: 2 } }), fake, W, { seed: 7, slo: { within: 10, share: 0.9 } });
     expect(r2.final!.levers).toEqual(['надёжный']);
     expect(r2.final!.slo!.ok).toBe(true);
-    // порог 0,79: «удача» держит и на новом сиде — итог по цели
+    // threshold 0.79: "lucky" holds on the new seed as well — the result is decided by the objective
     const r3 = await optimize(net(LEV, { budget: 25, recheck: { top: 2 } }), fake, W, { seed: 7, slo: { within: 10, share: 0.79 } });
-    expect(r3.recheck!.candidates[0]!.out).toMatch(/^KN: хуже «надёжный»/); // не SLO, а цель
+    expect(r3.recheck!.candidates[0]!.out).toMatch(/^KN: хуже «надёжный»/); // by the objective, not the SLO
     expect(r3.final!.levers).toEqual(['надёжный']);
   });
 
@@ -216,7 +216,7 @@ describe('П4.2 перепроверка лучших', () => {
     expect(r.recheck!.rounds).toHaveLength(1);
     expect(r.recheck!.guaranteed).toBe(true);
     expect(r.recheck!.rounds[0]!.out).toEqual([{ levers: ['удача'], reason: 'KN: хуже «надёжный» — 11,00 > 10,00 + допуск 0,00 (R=10)' }]);
-    expect(r.recheck!.guarantee).toMatch(/^отбор KN: лучший с уверенностью 95,0%, если он лучше остальных хотя бы на δ = 0,20/); // δ = 1% от базы 20
+    expect(r.recheck!.guarantee).toMatch(/^отбор KN: лучший с уверенностью 95,0%, если он лучше остальных хотя бы на δ = 0,20/); // δ = 1% of the baseline 20
   });
 
   it('тот же сид — тот же отчёт бит-в-бит; другой сид — другой сид перепроверки', async () => {
@@ -229,8 +229,8 @@ describe('П4.2 перепроверка лучших', () => {
 });
 
 /**
- * П4.3 KN напрямую (`recheckTop`): у кандидата истинное среднее μ и свой шум σ (равномерный, детерминированный по
- * сиду, варианту и номеру повтора — разные варианты шумят независимо, без общих случайных чисел).
+ * KN directly (`recheckTop`): a candidate has a true mean μ and its own noise σ (uniform, deterministic in
+ * seed, variant and replication number — different variants are noisy independently, without common random numbers).
  */
 describe('П4.3 отбор KN', () => {
   const row = (id: string, cost: number, mean: number): OptRow => ({ levers: [id], cost, mean, lo: mean, hi: mean, deltaPct: 0, pareto: true, inBudget: true });
@@ -242,8 +242,8 @@ describe('П4.3 отбор KN', () => {
 
   it('h² по формуле KN: α = 0,05, k = 2, n0 = 10 → 6,013', () => {
     expect(knH2(0.05, 2, 10)).toBeCloseTo(6.0129, 3);
-    expect(knH2(0.05, 3, 10)).toBeGreaterThan(knH2(0.05, 2, 10)); // больше систем — шире допуск
-    expect(knH2(0.01, 2, 10)).toBeGreaterThan(knH2(0.05, 2, 10)); // выше уверенность — шире допуск
+    expect(knH2(0.05, 3, 10)).toBeGreaterThan(knH2(0.05, 2, 10)); // more systems — a wider allowance
+    expect(knH2(0.01, 2, 10)).toBeGreaterThan(knH2(0.05, 2, 10)); // higher confidence — a wider allowance
   });
 
   it('далеко (3σ): худший выбывает на первой пачке, гарантия есть', async () => {
@@ -262,7 +262,7 @@ describe('П4.3 отбор KN', () => {
     const { recheck, final } = await recheckTop([row('a', 1, 9), row('b', 1, 10), row('c', 1, 11)], undefined, { top: 3, R: 10, maxR: 80, indifference: 0.5 }, env(noisy({ a: 10.6, b: 10, c: 14 }, 1, calls)));
     expect(final!.levers).toEqual(['b']);
     expect(recheck.guaranteed).toBe(true);
-    expect(recheck.rounds[0]!.out.map((o) => o.levers)).toEqual([['c']]); // далёкий — сразу
+    expect(recheck.rounds[0]!.out.map((o) => o.levers)).toEqual([['c']]); // the distant one — eliminated at once
     expect(recheck.rounds.length).toBeGreaterThan(1);
     expect(recheck.rounds.at(-1)!.out.map((o) => o.levers)).toEqual([['a']]);
     expect(calls.filter((c) => c.id === 'c')).toEqual([{ id: 'c', R: 10 }]);
@@ -278,8 +278,8 @@ describe('П4.3 отбор KN', () => {
     expect(recheck.guarantee).toBe('уверенность 95,0% не достигнута к R=40: 2 кандидатов не разделились — итог по среднему; нужно больше повторов (maxR) или шире δ');
     const a = recheck.candidates[0]!, b = recheck.candidates[1]!;
     expect(final!.levers).toEqual(a.mean <= b.mean ? ['a'] : ['b']);
-    expect(recheck.replications).toBe(2 * 40); // Б-82: добор — только новые повторы (было 2·(10 + 20 + 40))
-    // потолок не кратен удвоению — последняя пачка ровно maxR
+    expect(recheck.replications).toBe(2 * 40); // top-up runs only the new replications (not 2·(10 + 20 + 40))
+    // the cap is not a multiple of the doubling — the last batch is exactly maxR
     const capped = await recheckTop([row('a', 1, 9), row('b', 1, 10)], undefined, { top: 2, R: 10, maxR: 30, indifference: 0.01 }, env(noisy({ a: 10, b: 10 }, 1, [])));
     expect(capped.recheck.rounds.map((r) => r.R)).toEqual([10, 20, 30]);
   });
@@ -288,23 +288,23 @@ describe('П4.3 отбор KN', () => {
     const truth: Record<string, number> = { a: 10, b: 10 };
     const val = (seed: number, id: string, r: number) => truth[id]! + Math.sqrt(12) * (mulberry32(hashSeed(seed, id, r))() - 0.5);
     const asked: Array<{ id: string; R: number; from: number }> = [];
-    // прогон, понимающий from: только повторы from…R−1
+    // a run that understands from: only replications from…R−1
     const incremental = async (ids: string[], R: number, seed: number, from: number) => {
       asked.push({ id: ids[0]!, R, from });
       return { xs: Array.from({ length: R - from }, (_, k) => val(seed, ids[0]!, from + k)) };
     };
-    // прогон без поддержки from: пачка с нуля
+    // a run without from support: a batch from scratch
     const full = async (ids: string[], R: number, seed: number) => ({ xs: Array.from({ length: R }, (_, r) => val(seed, ids[0]!, r)) });
     const args = [[row('a', 1, 9), row('b', 1, 10)], row('a', 1, 9), { top: 2, R: 10, maxR: 40, indifference: 0.01 }] as const;
     const inc = await recheckTop(args[0], args[1], args[2], env(incremental));
     const ful = await recheckTop(args[0], args[1], args[2], env(full));
     expect(inc.recheck.rounds.map((r) => r.R)).toEqual([10, 20, 40]);
     expect(asked.filter((c) => c.id === 'a')).toEqual([{ id: 'a', R: 10, from: 0 }, { id: 'a', R: 20, from: 10 }, { id: 'a', R: 40, from: 20 }]);
-    expect(inc.recheck.replications).toBe(80); // было 2·(10 + 20 + 40) = 140
-    expect(JSON.stringify(inc)).toBe(JSON.stringify(ful)); // бит-в-бит: средние, ДИ, отсев, итог
-    // прогон вернул не столько новых, сколько просили на доборе — громкий отказ
+    expect(inc.recheck.replications).toBe(80); // not 2·(10 + 20 + 40) = 140
+    expect(JSON.stringify(inc)).toBe(JSON.stringify(ful)); // bit-for-bit: means, CIs, elimination, result
+    // the run returned a different number of new replications than requested for the top-up — a loud refusal
     const shortAfter = async (ids: string[], R: number, seed: number, from: number) => ({ xs: Array.from({ length: from === 0 ? R : R - from - 1 }, (_, k) => val(seed, ids[0]!, from + k)) });
-    // доли SLO копятся так же: доля кандидата — по всем 40 повторам, а не по последней пачке
+    // SLO shares accumulate the same way: a candidate's share is over all 40 replications, not the last batch
     const shareOf = (seed: number, id: string, r: number) => (r < 20 ? 0.9 : 0.5) + 0 * val(seed, id, r);
     const withShares = async (ids: string[], R: number, seed: number, from: number) => ({
       xs: Array.from({ length: R - from }, (_, k) => val(seed, ids[0]!, from + k)),

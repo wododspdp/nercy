@@ -1,7 +1,7 @@
 /**
- * У5 — время прохода по классам. Судьи: приоритет перекладывает ожидание (важный быстрее),
- * сумма ушедших по классам = общему числу, взвешенное среднее = общему среднему; без флага —
- * те же числа до бита.
+ * Lead time by class. Judges: priority shifts waiting around (the important class is faster),
+ * the per-class departures sum to the total, the weighted mean equals the overall mean; without
+ * the flag — the same numbers to the bit.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type RunResult } from './sim.js';

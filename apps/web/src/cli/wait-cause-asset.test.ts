@@ -1,13 +1,13 @@
 /**
- * Б-680 (поток П5 волны U1): «ждут место/прибор» (совместный ресурс `needs`) доходит до сводки.
+ * "Waiting for a place/device" (a shared resource, `needs`) reaches the summary.
  *
- * Ядро считает пять причин ожидания (`sim.ts`, `WaitCause.asset`), а сводка повторов копировала четыре —
- * доли не сходились к 1 (кейсы универсальности: автосервис — у диагностики пропало 42 %, ресторан — подача 60 %),
- * и ни `ops run`, ни `explain`, ни деньги находок не могли ответить «не хватает людей или мест?».
+ * The core counts five wait causes (`sim.ts`, `WaitCause.asset`) while the replication summary copied four — the
+ * shares did not sum to 1 (universality cases: car service — 42 % of diagnostics was lost, restaurant — 60 % of
+ * serving), and neither `ops run`, nor `explain`, nor the money on findings could answer "are people or places short?".
  *
- * Замок-инвариант: на КАЖДОЙ модели (кейсы автосервиса, ресторана, клиники — модели дословно из ветки casesA —
- * и мастерская без `needs`) у каждого шага с ожиданием Σ долей причин = 1; у `explain` Σ = 1;
- * у денег находок Σ разбивки по причинам = сумме строки. Вход — настоящий CLI (`ops run` / `ops explain`).
+ * Invariant lock: on EVERY model (car service, restaurant and clinic cases, plus a workshop without `needs`) every
+ * step with waiting has Σ of cause shares = 1; `explain` has Σ = 1; the money on findings has Σ of the per-cause
+ * breakdown = the row total. The input is the real CLI (`ops run` / `ops explain`).
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
@@ -48,7 +48,7 @@ describe('Б-680: причины ожидания сходятся к 1 (в т. 
       const withWait = ps.filter((s) => s.waitCause !== undefined && s.lq > 1e-9);
       expect(withWait.length).toBeGreaterThan(0);
       for (const s of withWait) expect(sum(s.waitCause!), s.id).toBeCloseTo(1, 9);
-      // в кейсе есть шаги с `needs` — и у кого-то из них ожидание места не нулевое (иначе замок ничего не стережёт)
+      // the case has steps with `needs` — and some of them have non-zero place waiting (otherwise the lock guards nothing)
       expect(ps.some((s) => (s.waitCause?.asset ?? 0) > 0.01)).toBe(true);
       const lines = (doc.result.money?.lines ?? []) as Array<{ kind: string; subject: string; perWeek: number; byCause?: Record<string, number> }>;
       const waits = lines.filter((l) => l.kind === 'wait' && l.byCause !== undefined);
@@ -96,7 +96,7 @@ describe('Б-680: «Почему ждут» называет место/приб
       .toBe('нет в смене 40%, заняты 40%, блокировка 0%, прочее 20%');
   });
   it('вес — площадь очереди: место у одного шага, люди у другого', () => {
-    // 3·1.0 место против 1·1.0 заняты → 75 % места
+    // 3·1.0 place versus 1·1.0 busy → 75 % place
     const w = whyWait([st(3, { offShift: 0, busy: 0, blocked: 0, other: 0, asset: 1 }), st(1, { offShift: 0, busy: 1, blocked: 0, other: 0 })])!;
     expect(w.value).toBe('ждут место или прибор — 75% всего ожидания');
   });

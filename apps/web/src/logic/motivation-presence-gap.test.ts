@@ -1,6 +1,6 @@
 /**
- * Б-394: цена недобора присутствия роли — замки. Вход — настоящий производитель (прогон `departmentsRun` / `ops report`),
- * план — руками на разделе «Отделы» того же производителя (присутствие людей подменено в копии ряда).
+ * The price of a role's presence shortfall — locks. The input is the real producer (a `departmentsRun` / `ops report` run),
+ * the plan is by hand on the "Departments" section of the same producer (people's presence is substituted in a copy of the series).
  */
 import { describe, it, expect } from 'vitest';
 import { presenceGapPlans, presenceGapLines, roleEntryLoss, PRESENCE_GAP_METHOD, type PresenceGapResult } from './motivation.js';
@@ -15,7 +15,7 @@ import { RENTAL_LIKE } from './motivation-rental.fixture.js';
 const SEP = new RegExp('[' + String.fromCharCode(0xa0, 0x202f) + ']', 'g');
 const sp = (t: string): string => t.replace(SEP, ' ');
 
-/** «как в прокате», старший в смене 7 ч из 24 и на месте в смене с вероятностью 0,5; нужно — 25 % окна */
+/** "as in car rental": the senior is on a 7-of-24 h shift and present within the shift with probability 0.5; 25 % of the window is needed */
 const PRES: SandboxNet = {
   ...RENTAL_LIKE,
   departments: RENTAL_LIKE.departments!.map((d) => (d.id === 'senior' ? { ...d, requires: { ...d.requires, presence: 0.25 } } : d)),
@@ -24,7 +24,7 @@ const PRES: SandboxNet = {
 const RUNW = { seed: 5, replications: 4, warmup: 100, horizon: 3000 };
 const sched = (net: SandboxNet) => (id: string): number | undefined => presenceMean((net.resources ?? []).find((r) => r.id === id)?.staffing);
 
-/** раздел «Отделы» того же прогона, присутствие людей подменено */
+/** the "Departments" section of the same run, people's presence substituted */
 const withAvail = (dep: DepartmentsResult, av: Record<string, number | null>): DepartmentsResult =>
   ({ ...dep, people: dep.people.map((p) => (p.id in av ? { ...p, availableShare: av[p.id]! } : p)) });
 
@@ -44,11 +44,11 @@ describe('Б-394: план второго прогона', () => {
     const cap = presenceGapPlans(PRES, withAvail(dep, { s1: 0.1 }), sched(PRES))[0]!;
     expect(cap.people[0]!.target).toBe(1);
     expect(cap.people[0]!.capped).toBe(true);
-    // ровно на нужном — недобора нет
+    // exactly at the needed level — no shortfall
     const eq = presenceGapPlans(PRES, withAvail(dep, { s1: 0.25 }), sched(PRES))[0]!;
     expect(eq.gap).toBe(false);
     expect(eq.moves).toEqual([]);
-    // ровно 1 после умножения — не упор
+    // exactly 1 after multiplication — not a cap
     const one = presenceGapPlans(PRES, withAvail(dep, { s1: 0.125 }), sched(PRES))[0]!;
     expect(one.people[0]!.target).toBe(1);
     expect(one.people[0]!.capped).toBe(false);
@@ -88,7 +88,7 @@ describe('Б-394: второй прогон и цена', () => {
     expect(g.lossPerWeekBefore).toBe(b.entryLossPerWeek);
     expect(g.lossPerWeekAfter).toBe(a.entryLossPerWeek);
     expect(g.moneyPerWeek!).toBeCloseTo((b.entryLossPerWeek! - a.entryLossPerWeek!) * 2, 9);
-    // присутствие поднято до нужного (в пределах шума 4 повторов), ожидание на входе упало
+    // presence is raised to the needed level (within the noise of 4 replications), the entry wait dropped
     expect(g.presence).toBeLessThan(0.2);
     expect(Math.abs(g.presenceAfter! - 0.25)).toBeLessThan(0.03);
     expect(g.moneyPerWeek!).toBeGreaterThan(0);
@@ -157,10 +157,10 @@ describe('Б-394: ops report --presence-gap', () => {
     const md = flag.result!.markdown;
     const head = '## Цена недобора присутствия ролей (второй прогон)';
     expect(md).toContain(head);
-    // раздел — после «Мотивации ролей», до «Откуда числа»
+    // the section goes after the role motivation section and before the provenance section
     expect(md.indexOf('## Мотивация ролей')).toBeLessThan(md.indexOf(head));
     expect(md.indexOf(head)).toBeLessThan(md.indexOf('## Откуда числа'));
-    // вырезали раздел — ровно прежний отчёт
+    // cut the section out — exactly the previous report
     const start = md.indexOf(head);
     const end = md.indexOf('## ', start + 3);
     expect(md.slice(0, start) + md.slice(end)).toBe(plain.result!.markdown);

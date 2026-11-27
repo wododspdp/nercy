@@ -18,9 +18,9 @@ function correctModel(task: typeof M3_TASKS[number]): M3Model {
 describe('Ф12: все curated 4/уровень валидны', () => {
   it('estimate=4, M3=4 абстрактных + бизнес-задачи Ф54, F=4', () => {
     expect(ESTIMATE_TASKS.length).toBe(4);
-    /* Четвёрка Ф12 (абстрактные легенды) на месте; сверх неё в списке живут
-       задачи на замеренном материале владельца (`business-tasks.ts`) — их
-       считаем отдельно, чтобы приписка новой задачи не размывала старый замок. */
+    /* The original four (abstract legends) are in place; beyond them the list holds
+       tasks on the owner's measured material (`business-tasks.ts`) — they are
+       counted separately so that adding a new task does not blur the old lock. */
     expect(M3_TASKS.filter((t) => !t.id.startsWith('m3-sales')).length).toBe(4);
     expect(M3_TASKS.length).toBeGreaterThan(4);
     expect(F_TASKS.length).toBe(4);

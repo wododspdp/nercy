@@ -1,7 +1,7 @@
 /**
- * U3-П13 (Б-724): `ops slow --mode replace` — флаг «Людей» (service) едет к замене, пути меток `person.<старый>.…`
- * в `net.params` и в допущениях пакета переписаны (навыки — сняты: у замены свои скорости), висячих ссылок нет.
- * Модель — та же, что в `ops-slow.test.ts`; пакет — настоящий `migrate`.
+ * `ops slow --mode replace` — the People flag (service) moves to the replacement, mark paths `person.<old>.…`
+ * in `net.params` and in the package assumptions are rewritten (skills are dropped: the replacement has its own
+ * speeds), no dangling references. The model is the same as in `ops-slow.test.ts`; the package is a real `migrate`.
  */
 import { describe, it, expect } from 'vitest';
 import { opsSlowApply, renamePersonPaths } from './ops-slow.js';

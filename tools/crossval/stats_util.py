@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
 """
-Минимальная статистика без scipy: распределение Стьюдента через регуляризованную неполную
-бета-функцию (Numerical Recipes in C, 2-е изд., §6.4), тест Уэлча, TOST, мощность.
+Minimal statistics without scipy: Student's distribution via the regularised incomplete
+beta function (Numerical Recipes in C, 2nd ed., §6.4), Welch's test, TOST, power.
 
-Самопроверка (`python stats_util.py`) сверяет t_cdf с ОПУБЛИКОВАННЫМИ табличными квантилями —
-это независимый маршрут для самой статистики, иначе тест на разность средних проверялся бы
-собственной реализацией.
+The self-test (`python stats_util.py`) checks t_cdf against PUBLISHED table quantiles —
+an independent route for the statistics itself, otherwise the test for a difference of means
+would be checked by its own implementation.
 """
 from __future__ import annotations
 
 import math
 
 Z_975 = 1.959963984540054   # Φ⁻¹(0.975)
-Z_80 = 0.8416212335729143   # Φ⁻¹(0.80)  — мощность 80%
+Z_80 = 0.8416212335729143   # Φ⁻¹(0.80)  — power 80%
 POWER_K = Z_975 + Z_80      # 2.801585…
 
 
@@ -65,14 +65,14 @@ def betai(a: float, b: float, x: float) -> float:
 
 
 def t_cdf(t: float, df: float) -> float:
-    """P(T ≤ t) для распределения Стьюдента с df степенями свободы."""
+    """P(T ≤ t) for Student's distribution with df degrees of freedom."""
     x = df / (df + t * t)
     ib = betai(df / 2.0, 0.5, x)          # = 2·P(T > |t|)
     return 1.0 - 0.5 * ib if t > 0 else 0.5 * ib
 
 
 def t_ppf(p: float, df: float) -> float:
-    """Квантиль Стьюдента бисекцией по t_cdf (монотонна)."""
+    """Student quantile by bisection on t_cdf (monotonic)."""
     lo, hi = -1e3, 1e3
     for _ in range(200):
         mid = (lo + hi) / 2.0
@@ -93,7 +93,7 @@ def mean_sd(xs: list[float]) -> tuple[float, float]:
 
 
 class Welch:
-    """Тест Уэлча на разность средних двух независимых выборок + TOST + мощность."""
+    """Welch's test for the difference of means of two independent samples + TOST + power."""
 
     def __init__(self, xs: list[float], ys: list[float], rel_margin: float = 0.10):
         self.nx, self.ny = len(xs), len(ys)
@@ -116,7 +116,7 @@ class Welch:
             self.p = 1.0
             self.ci = (0.0, 0.0)
 
-        # граница эквивалентности — допуск проекта (Прил. E, analytic ±10%)
+        # equivalence bound — the project tolerance (analytic ±10%)
         self.delta = rel_margin * abs(self.pooled)
         if self.se > 0 and self.delta > 0:
             p1 = 1.0 - t_cdf((self.diff + self.delta) / self.se, self.df)   # H01: diff ≤ −δ
@@ -125,16 +125,16 @@ class Welch:
         else:
             self.p_tost = 1.0
 
-        # минимальное расхождение, которое схема ловит при α=0.05 и мощности 80%
+        # the minimum discrepancy the scheme catches at α=0.05 and 80% power
         self.mde = POWER_K * self.se
         self.mde_rel = self.mde / abs(self.pooled) if self.pooled else float("nan")
         self.rel = self.diff / self.pooled if self.pooled else float("nan")
 
-        # Вырожденный случай: ОБЕ выборки — одна и та же константа (нулевая дисперсия,
-        # нулевая разность). Статистика тут бессильна (относительная граница ±10% от нуля
-        # есть ноль), но утверждение сильнее любого TOST: значения совпали ТОЧНО.
-        # Пример — Wq станции с нулевым буфером: заявка входит только на свободный сервер,
-        # поэтому ожидание тождественно 0 в обеих реализациях.
+        # Degenerate case: BOTH samples are the same constant (zero variance,
+        # zero difference). Statistics is powerless here (a relative bound of ±10% of zero
+        # is zero), but the claim is stronger than any TOST: the values match EXACTLY.
+        # Example — Wq of a station with a zero buffer: a request enters only onto a free
+        # server, so the wait is identically 0 in both implementations.
         self.exact = (self.se == 0.0 and self.diff == 0.0)
 
     def verdict(self) -> str:
@@ -145,14 +145,14 @@ class Welch:
         if equiv and not signif:
             return "СОШЛОСЬ"
         if equiv and signif:
-            return "СОШЛОСЬ*"      # сдвиг статистически значим, но внутри допуска
+            return "СОШЛОСЬ*"      # the shift is statistically significant but within tolerance
         if signif:
             return "РАСХОЖДЕНИЕ"
-        return "НЕ РАЗРЕШЕНО"      # мощности не хватает даже на ±10%
+        return "НЕ РАЗРЕШЕНО"      # not enough power even for ±10%
 
 
 def _selftest() -> int:
-    """Против опубликованных квантилей Стьюдента (любой стат. справочник, таблица t)."""
+    """Against published Student quantiles (any statistics handbook, the t table)."""
     cases = [
         (0.975, 1, 12.706), (0.975, 5, 2.571), (0.975, 10, 2.228),
         (0.975, 30, 2.042), (0.975, 120, 1.980), (0.95, 10, 1.812),
@@ -165,7 +165,7 @@ def _selftest() -> int:
         print(f"  t_ppf({p}, df={df}) = {got:.4f}  таблица {want}  {'ok' if ok else 'ПРОВАЛ'}")
         if not ok:
             bad += 1
-    # мутация: заведомо неверное df обязано провалить сверку — иначе тест ничего не проверяет
+    # mutation: a deliberately wrong df must fail the check — otherwise the test checks nothing
     mutant = t_ppf(0.975, 5 + 1)
     assert abs(mutant - 2.571) > 0.0015, "мутационная проверка: t_ppf нечувствительна к df"
     print(f"  мутация df=5→6: {mutant:.4f} ≠ 2.571 ✓")

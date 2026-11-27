@@ -1,81 +1,80 @@
 /**
- * ССЫЛКА КАК ЕДИНСТВЕННОЕ СОСТОЯНИЕ КАРТЫ.
+ * THE LINK AS THE ONLY STATE OF THE MAP.
  *
- * Из видео человек приходит по адресу вида `?pain=chat-leads` — и карта должна
- * открыться уже с этой болью, а не «вот вам пустая карта, отметьте сами».
- * Обратное тоже обязано работать: что человек отметил на карте, то видно в
- * адресной строке, и ссылку можно скопировать и отправить.
+ * From a video a user arrives at a URL like `?pain=chat-leads` — and the map
+ * must open with that pain already set, not "here is an empty map, mark it
+ * yourself". The reverse must work too: whatever is marked on the map is
+ * visible in the address bar, and the link can be copied and sent.
  *
- * 🔴 НИКАКОГО ХРАНИЛИЩА. Состояние живёт ТОЛЬКО в адресе. Стоит завести
- * `localStorage`, и одна и та же ссылка начнёт открываться по-разному у людей
- * с разной историей — а именно на одинаковость ссылки всё это и строится.
+ * 🔴 NO STORAGE. State lives ONLY in the URL. Introduce `localStorage` and the
+ * same link starts opening differently for people with different history —
+ * while the whole design rests on the link being the same for everyone.
  *
- * 🔴 ЧУЖОЙ SLUG НЕ РОНЯЕТ СТРАНИЦУ. Ссылки уезжают в видео и живут дольше
- * кода: опечатка, переименование, старый ролик — всё это придёт сюда. Неизвестное
- * значение молча отбрасывается, страница открывается как обычная.
+ * 🔴 AN UNKNOWN SLUG DOES NOT CRASH THE PAGE. Links end up in videos and
+ * outlive the code: a typo, a rename, an old video — all of that arrives here.
+ * An unknown value is silently dropped and the page opens as a regular one.
  */
 import { SYMPTOMS } from '../config/symptoms.js';
 import { TREE_NODES, TREE_ZONES } from '../config/template-tree.js';
 
 /**
- * Читаемая запятая в адресе.
+ * A readable comma in the URL.
  *
- * `URLSearchParams` кодирует её в `%2C` — формально верно, но ссылку человек
- * шлёт в мессенджер и читает глазами, а `?pain=chat-leads%2Cmanual-report`
- * выглядит как ошибка. Запятая в query разрешена, поэтому возвращаем её назад
- * уже в готовой строке.
+ * `URLSearchParams` encodes it as `%2C` — formally correct, but people send
+ * the link in a messenger and read it by eye, and
+ * `?pain=chat-leads%2Cmanual-report` looks like an error. A comma is allowed
+ * in a query, so we put it back in the finished string.
  */
 function читаемо(qs: string): string {
   return qs.replace(/%2C/gi, SEP);
 }
 
 export interface LinkState {
-  /** отмеченные боли — в порядке, в котором пришли */
+  /** marked pains — in the order they arrived */
   pains: string[];
   /**
-   * Зона целиком, если пришла `?zone=` И боли не пришли.
+   * The whole zone, if `?zone=` arrived AND no pains did.
    *
-   * 🔴 БОЛЬ ГЛАВНЕЕ ЗОНЫ. Ревью показало, что вместе они дают экран, который
-   * врёт в четыре голоса: сводка рассказывает про зону, карта гасит всё вне
-   * неё, легенда под картой называет задетые участки (в том числе потушенные),
-   * а расклад справа считает «6 из 18». Человек видит «в продажах три участка,
-   * всё в порядке» и рядом — что задето шесть. Показываем одно из двух, и
-   * приоритет у того, ради чего пришли по ссылке из видео.
+   * 🔴 PAIN OUTRANKS ZONE. Together they produce a screen that lies four ways:
+   * the summary talks about the zone, the map dims everything outside it, the
+   * legend under the map names the affected areas (including dimmed ones), and
+   * the breakdown on the right counts "6 of 18". The user sees "three areas in
+   * sales, all fine" next to "six affected". We show one of the two, and
+   * priority goes to what the user followed the video link for.
    */
   zone: string | null;
   /**
-   * Язык из адреса.
+   * Language from the URL.
    *
-   * 🔴 БЕЗ НЕГО ССЫЛКА ОТКРЫВАЕТСЯ ПО-РАЗНОМУ У РАЗНЫХ ЛЮДЕЙ. Ревью сделало
-   * кросс-проверку: отправитель выбрал грузинский и отметил две боли, получатель
-   * открыл тот же адрес в чистом контексте — разошлись семь полей экрана из
-   * девяти, потому что язык хранился только в `localStorage`. Это то самое, что
-   * запрещает шапка файла, и то самое обещание, ради которого всё затевалось.
+   * 🔴 WITHOUT IT THE LINK OPENS DIFFERENTLY FOR DIFFERENT PEOPLE. Cross-check:
+   * the sender chose Georgian and marked two pains, the recipient opened the same
+   * URL in a clean context — seven of nine screen fields differed, because the
+   * language was stored only in `localStorage`. That is exactly what the file
+   * header forbids and the very promise the design exists for.
    */
   lang: string | null;
   /**
-   * Выбранный участок из `?node=`.
+   * Selected area from `?node=`.
    *
-   * 🔴 «СМОТРИ ВОТ СЮДА» ТОЖЕ НАДО УМЕТЬ ПЕРЕСЛАТЬ. Ревью замерило: клик по
-   * соте подсвечивал ветку, зону и строку легенды, а адрес не менялся — то
-   * есть ровно тот кадр, который человек хочет показать коллеге, ссылкой не
-   * передавался.
+   * 🔴 "LOOK RIGHT HERE" MUST BE SHAREABLE TOO. Clicking a cell used to highlight
+   * the branch, the zone and the legend row while the URL stayed the same — the
+   * very frame a user wants to show a colleague could not be sent as a link.
    */
   node: string | null;
-  /** метки источника: пробрасываются дальше КАК ЕСТЬ, мы их не толкуем */
+  /** source tags: passed on AS IS, we do not interpret them */
   utm: Array<[string, string]>;
   /**
-   * ВСЕ ОСТАЛЬНЫЕ параметры адреса, кроме наших `pain`/`zone`.
+   * ALL OTHER URL parameters, except our `pain`/`zone`.
    *
-   * 🔴 ИХ НЕЛЬЗЯ ТЕРЯТЬ. Реклама приводит человека с `gclid`, `fbclid`, `ref`
-   * — автотегирование Google Ads не спрашивает разрешения. Прежняя версия
-   * собирала адрес заново из одних наших ключей, и первый же клик по карте
-   * стирал атрибуцию: деньги за клик потрачены, а источник потерян.
+   * 🔴 THEY MUST NOT BE LOST. Ads bring people in with `gclid`, `fbclid`, `ref` —
+   * Google Ads auto-tagging does not ask permission. An earlier version rebuilt
+   * the URL from our own keys only, and the very first click on the map erased
+   * the attribution: the click was paid for, the source lost.
    */
   extra: Array<[string, string]>;
 }
 
-/** Разделитель списка в адресе. Запятая читаема и не требует кодирования. */
+/** List separator in the URL. A comma is readable and needs no encoding. */
 const SEP = ',';
 
 function знаетБоль(id: string): boolean {
@@ -91,15 +90,15 @@ function знаетУзел(id: string): boolean {
 }
 
 /**
- * Разбор адреса. На вход — строка запроса (`location.search` или её часть).
+ * Parses the URL. Input is the query string (`location.search` or a part of it).
  */
 export function parseLink(search: string): LinkState {
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
 
   /*
-    🔴 РЕГИСТР КЛЮЧА НЕ ДЕЛАЕТ ЕГО ЧУЖИМ. Ревью нашло: `?zone=sales`
-    отбрасывался как наш, а `?ZONE=ops` оставался «чужим» и висел в адресе.
-    Свои ключи узнаём без учёта регистра, а берём — в каноническом виде.
+    🔴 KEY CASE DOES NOT MAKE IT FOREIGN. `?zone=sales` was consumed as ours,
+    while `?ZONE=ops` stayed "foreign" and lingered in the URL. Our keys are
+    recognised case-insensitively and read in canonical form.
   */
   const наш = (key: string): boolean => {
     const k = key.trim().toLowerCase();
@@ -112,7 +111,7 @@ export function parseLink(search: string): LinkState {
     .filter(Boolean);
   const pains: string[] = [];
   for (const id of сырые) {
-    // дубликат в адресе — это не «отметить дважды», а один и тот же выбор
+    // a duplicate in the URL is not "mark twice" but the same single choice
     if (знаетБоль(id) && !pains.includes(id)) pains.push(id);
   }
 
@@ -131,7 +130,7 @@ export function parseLink(search: string): LinkState {
 
   return {
     pains,
-    // боль главнее зоны: вместе они дают противоречивый экран
+    // pain outranks zone: together they produce a contradictory screen
     zone: pains.length === 0 && знаетЗону(зона) ? зона : null,
     node: знаетУзел(узел) ? узел : null,
     lang: язык === 'en' || язык === 'ka' || язык === 'ru' ? язык : null,
@@ -141,35 +140,36 @@ export function parseLink(search: string): LinkState {
 }
 
 /**
- * Адрес диагноста с пробросом выбора и меток источника.
+ * Diagnostic URL carrying the selection and the source tags.
  *
- * Боли уезжают тем же параметром `?pain=`: slug один на все языки и на оба
- * продукта, поэтому переводить между лендингом и диагностом нечего — и нечему
- * разъезжаться.
+ * Pains travel in the same `?pain=` parameter: the slug is the same across all
+ * languages and both products, so there is nothing to translate between the
+ * landing page and the diagnostic — and nothing to drift apart.
  */
 export function buildDiagnostUrl(
   base: string,
   pains: readonly string[],
   /*
-    🔴 ЕДУТ ВСЕ МЕТКИ, А НЕ ТОЛЬКО `utm_*`. Ревью замерило: `gclid` бережно
-    сохранялся на лендинге и терялся ровно на переходе — то есть на единственном
-    месте, где считается конверсия. Автотегирование Google Ads ставит `gclid`,
-    а не `utm_`, и без него оплаченный клик теряет источник.
+    🔴 ALL TAGS TRAVEL, NOT ONLY `utm_*`. `gclid` was carefully preserved on the
+    landing page and lost exactly at the transition — the one place where
+    conversion is counted. Google Ads auto-tagging sets `gclid`, not `utm_`, and
+    without it a paid click loses its source.
   */
   метки: ReadonlyArray<readonly [string, string]> = [],
   lang?: string,
 ): string {
   /*
-    🔴 ТОЛЬКО HTTP(S) — И ЭТО НЕ ПЕДАНТИЗМ. Адрес приходит снаружи:
-    `mountOpsMap` вынесен глобалом на боевую страницу. Две разные беды:
-    непарсящийся мусор роняет `new URL`, а вместе с ним всю отрисовку карты;
-    а `javascript:alert(1)` парсится прекрасно — и экранирование от него не
-    спасает, потому что опасен не атрибут, а сама схема: браузер выполнит её
-    при клике. Поэтому чужая схема отбрасывается целиком, а не чинится.
+    🔴 HTTP(S) ONLY — AND THIS IS NOT PEDANTRY. The URL comes from outside:
+    `mountOpsMap` is exposed as a global on the production page. Two distinct
+    problems: unparseable garbage makes `new URL` throw and takes the whole map
+    render down with it; and `javascript:alert(1)` parses just fine — escaping
+    does not help, because the danger is not the attribute but the scheme
+    itself: the browser executes it on click. So a foreign scheme is dropped
+    entirely, not repaired.
 
-    Пустая строка на выходе означает «кнопке некуда вести» — разметка такую
-    кнопку не рисует вовсе. Исчезнувшая кнопка заметна и чинится, тихо живущий
-    `javascript:` — нет.
+    An empty string on output means "the button has nowhere to lead" — the
+    markup does not render such a button at all. A vanished button is noticed
+    and fixed; a quietly living `javascript:` is not.
   */
   let url: URL;
   try {
@@ -182,20 +182,20 @@ export function buildDiagnostUrl(
   if (годные.length > 0) url.searchParams.set('pain', годные.join(SEP));
   for (const [k, v] of метки) url.searchParams.set(k, v);
   /*
-    🔴 ЯЗЫК ЕДЕТ С ЧЕЛОВЕКОМ. Без этого грузиноязычный посетитель нажимал
-    кнопку на грузинской странице и попадал на русский диагност: язык страницы
-    хранится у него в браузере, а не в ссылке, и по ту сторону о нём никто не
-    знает.
+    🔴 THE LANGUAGE TRAVELS WITH THE USER. Without this a Georgian-speaking
+    visitor clicked the button on the Georgian page and landed on the Russian
+    diagnostic: the page language is stored in their browser, not in the link,
+    and the other side knows nothing about it.
   */
   if (lang) url.searchParams.set('lang', lang);
   return читаемо(url.toString());
 }
 
 /**
- * Строка запроса для САМОЙ страницы: что отмечено сейчас.
+ * Query string for the page ITSELF: what is marked right now.
  *
- * Пустой выбор даёт пустую строку — адрес возвращается к чистому виду, а не
- * копит хвост `?pain=` без значения.
+ * An empty selection gives an empty string — the URL returns to its clean
+ * form instead of accumulating a `?pain=` tail without a value.
  */
 export function selfQuery(
   pains: readonly string[],
@@ -209,20 +209,20 @@ export function selfQuery(
   if (годные.length > 0) params.set('pain', годные.join(SEP));
   if (годные.length === 0 && zone && знаетЗону(zone)) params.set('zone', zone);
   /*
-    🔴 ЯЗЫК ЛЕЖИТ В ССЫЛКЕ, А НЕ ТОЛЬКО В БРАУЗЕРЕ. Ревью сделало кросс-проверку:
-    отправитель выбрал грузинский, отметил две боли, скопировал адрес — у
-    получателя в чистом контексте разошлись СЕМЬ полей экрана из девяти, потому
-    что язык хранился только в `localStorage`. Это ровно то, что запрещает шапка
-    этого файла, и ровно то обещание, ради которого вся схема со ссылками.
+    🔴 THE LANGUAGE IS IN THE LINK, NOT ONLY IN THE BROWSER. Cross-check: the
+    sender chose Georgian, marked two pains and copied the URL — for the
+    recipient in a clean context SEVEN of nine screen fields differed, because
+    the language was stored only in `localStorage`. That is exactly what this
+    file's header forbids and the very promise the link design exists for.
   */
   if (lang && lang !== 'ru') params.set('lang', lang);
   /*
-    🔴 ВЫБРАННЫЙ УЧАСТОК — ТОЖЕ СОСТОЯНИЕ. Ревью замерило: клик по соте
-    подсвечивал ветку, зону и строку легенды, а адрес не менялся — «смотри вот
-    на этот участок» переслать было нельзя.
+    🔴 THE SELECTED AREA IS STATE TOO. Clicking a cell used to highlight the
+    branch, the zone and the legend row while the URL stayed the same — "look at
+    this area" could not be shared.
   */
   if (node) params.set('node', node);
-  // всё, с чем человек пришёл, остаётся при нём: метки рекламы, реферал, что угодно
+  // everything the user arrived with stays with them: ad tags, referral, anything
   for (const [k, v] of extra) params.set(k, v);
   const s = params.toString();
   return s ? `?${читаемо(s)}` : '';

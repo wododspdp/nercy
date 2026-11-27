@@ -1,21 +1,22 @@
 /**
- * Ф51-Б1 (экран) — РАСПРЕДЕЛЕНИЕ ВМЕСТО ТРЁХ ЧИСЕЛ в Конструкторе.
+ * A DISTRIBUTION INSTEAD OF THREE NUMBERS in the Builder (screen part).
  *
- * Панель показывала `lead p50` и `lead p95` — два числа, по которым форму
- * восстановить нельзя. Здесь собрано ровно то, чего не хватало, чтобы принять
- * решение: гистограмма, эмпирическая CDF, P99 и максимум, ДОЛЯ ЗА ПОРОГОМ и
- * форма хвоста.
+ * The panel used to show `lead p50` and `lead p95` — two numbers from which the
+ * shape cannot be reconstructed. Collected here is exactly what was missing to
+ * make a decision: the histogram, the empirical CDF, P99 and the maximum, the
+ * SHARE BEYOND THE THRESHOLD and the tail shape.
  *
- * 🔴 ЧЕМ ВРЁТ p95. Квантиль — ГРАНИЦА, а не мера. «p95 = 7.7 при SLO 12»
- * означает лишь «граница пяти процентов лежит внутри SLO» и НИЧЕГО не говорит
- * о самих этих процентах: там может быть 5 % по 8 единиц, а может — 3 % по
- * сто. Решение принимается по доле за порогом и по тому, как далеко ушёл
- * худший, а p95 годится только как граница.
+ * 🔴 HOW p95 LIES. A quantile is a BOUNDARY, not a measure. "p95 = 7.7 at SLO 12"
+ * means only "the boundary of five percent lies inside the SLO" and says NOTHING
+ * about those percent themselves: there may be 5 % at 8 units each, or 3 % at a
+ * hundred. The decision is made on the share beyond the threshold and on how
+ * far the worst one went; p95 is good only as a boundary.
  *
- * ⚠ ЧИСЛА СЧИТАЕТ ДВИЖОК. Все величины здесь получены функциями `@ops/core`
- * (`leadDistribution`, `summarize`, `sloShare`) — теми же, что стоят под
- * замками ядра и под выгрузкой. Своей арифметики у панели нет: второй числовой
- * стек сделал бы расхождение с выгрузкой неотличимым от бага.
+ * ⚠ THE ENGINE COMPUTES THE NUMBERS. All quantities here come from `@ops/core`
+ * functions (`leadDistribution`, `summarize`, `sloShare`) — the same ones that
+ * are locked by the core tests and used by the export. The panel has no
+ * arithmetic of its own: a second numeric stack would make a discrepancy with
+ * the export indistinguishable from a bug.
  */
 import {
   DEFAULT_HIST_BINS, DEFAULT_STATION_RESERVOIR, leadDistribution,
@@ -23,19 +24,19 @@ import {
 } from '@ops/core';
 import { SANDBOX_SINK, type SandboxNet } from './sandbox.js';
 
-/* ───────────────────────── настройка прогона ───────────────────────── */
+/* ───────────────────────── run setup ───────────────────────── */
 
-/** Корзин на гистограмме Конструктора: столько же, сколько по умолчанию в ядре. */
+/** Number of histogram bins in the Builder: the same as the core default. */
 export const SANDBOX_HIST_BINS = DEFAULT_HIST_BINS;
-/** Резервуар ожиданий на станцию — сырьё для выгрузки `station-waits.csv`. */
+/** Reservoir of waits per station — the raw material for the `station-waits.csv` export. */
 export const SANDBOX_STATION_RESERVOIR = DEFAULT_STATION_RESERVOIR;
 
 /**
- * Настройка наблюдения по текущему порогу SLO.
+ * Observation setup for the current SLO threshold.
  *
- * `threshold === null` — порога НЕТ, и ключ `slo` не появляется вовсе: движок не
- * вправе выдумать порог, а «slo: []» и «slo не задан» читатель выгрузки
- * различать не обязан.
+ * `threshold === null` — there is NO threshold, and the `slo` key does not
+ * appear at all: the engine has no right to invent a threshold, and a reader of
+ * the export should not have to tell "slo: []" from "slo not set".
  */
 export function distCfgFor(threshold: number | null): DistributionCfg {
   return {
@@ -45,33 +46,33 @@ export function distCfgFor(threshold: number | null): DistributionCfg {
   };
 }
 
-/** Порог принимается, только если он конечный и ≥ 0 (как в `validateDistributionCfg`). */
+/** A threshold is accepted only if it is finite and ≥ 0 (as in `validateDistributionCfg`). */
 export function normalizeThreshold(v: number | undefined): number | null {
   if (v === undefined || !Number.isFinite(v) || v < 0) return null;
   return v;
 }
 
 /**
- * Пересчёт формы под НОВЫЙ порог без повторного прогона.
+ * Recomputing the shape for a NEW threshold without a re-run.
  *
- * Форма (`summarize`) и выборка ожиданий от порога не зависят — от него зависят
- * только доли. Поэтому смена порога не требует гонять физику заново, но ОБЯЗАНА
- * пройти по всем репликациям: иначе выгрузка `slo.csv` осталась бы со старым
- * порогом, а экран показывал бы новый — и заголовок соврал бы ровно так же, как
- * когда-то врал `telemetryBucket`.
+ * The shape (`summarize`) and the sample of waits do not depend on the
+ * threshold — only the shares do. So changing the threshold does not require
+ * re-running the physics, but it MUST go over all replications: otherwise the
+ * `slo.csv` export would keep the old threshold while the screen showed the new
+ * one — and the header would lie.
  */
 export function repsWithLeadDist(reps: RunResult[], cfg: DistributionCfg): RunResult[] {
   return reps.map((r) => ({ ...r, leadDist: leadDistribution(r.leadTimes, r.arrivals, cfg) }));
 }
 
 /**
- * Форма ПО ВСЕМ репликациям сразу.
+ * The shape OVER ALL replications at once.
  *
- * На экране показывается объединённая выборка, а не первая репликация и не
- * среднее их гистограмм: вторую горку в 3 % потока на одном прогоне легко
- * принять за шум, а усреднять корзины с РАЗНЫМИ границами (у каждой репликации
- * свой минимум и максимум) нельзя вовсе. Знаменатели складываются честно: `n` —
- * сумма дошедших, `arrived` — сумма пришедших.
+ * The screen shows the pooled sample, not the first replication and not the
+ * mean of their histograms: a second hump of 3 % of the flow is easy to take for
+ * noise on one run, and bins with DIFFERENT boundaries (each replication has its
+ * own minimum and maximum) cannot be averaged at all. The denominators add up
+ * honestly: `n` is the sum of those who got through, `arrived` is the sum of arrivals.
  */
 export function pooledLeadDist(reps: RunResult[], cfg: DistributionCfg): LeadDistribution {
   const all: number[] = [];
@@ -83,39 +84,41 @@ export function pooledLeadDist(reps: RunResult[], cfg: DistributionCfg): LeadDis
   return leadDistribution(all, arrived, cfg);
 }
 
-/* ───────────────── два p95: какой и для чего ───────────────── */
+/* ───────────────── two p95s: which one and what for ───────────────── */
 
 /**
- * 🔴 НА ОДНОМ ЭКРАНЕ БЫЛО ДВА РАЗНЫХ p95 ПОД ОДНИМ ИМЕНЕМ.
+ * 🔴 ONE SCREEN HAD TWO DIFFERENT p95s UNDER ONE NAME.
  *
- * `SandboxRunResult.leadP95` — это `mean(reps.map(r => r.leadP95))`, СРЕДНЕЕ
- * ПОКВАНТИЛЬНО ПО РЕПЛИКАЦИЯМ. `leadDist.p95` — КВАНТИЛЬ ОБЪЕДИНЁННОЙ ВЫБОРКИ.
- * Обе величины печатались словом «p95», одна прямо над другой.
+ * `SandboxRunResult.leadP95` is `mean(reps.map(r => r.leadP95))`, the MEAN OF
+ * PER-REPLICATION QUANTILES. `leadDist.p95` is the QUANTILE OF THE POOLED SAMPLE.
+ * Both were printed as "p95", one right above the other.
  *
- * ЗАМЕР (бимодальная сцена, дефолты Конструктора, seed 42):
- *   среднее по репликациям  7.7701   (реплики: 9.199, 6.595, 7.542, 8.575, 6.940)
- *   квантиль пула           7.4493
- *   расхождение             4.31 %
- * И РАНЖИРОВАНИЕ ПРОТИВОПОЛОЖНОЕ: по среднему реплик хуже бимодальная (7.7701
- * против 7.6299), по пулу — близнец (7.4493 против 7.6417). То есть верхняя
- * строка экрана опровергала парадокс, который панель под ней доказывает.
+ * MEASUREMENT (bimodal scene, Builder defaults, seed 42):
+ *   mean over replications  7.7701   (replications: 9.199, 6.595, 7.542, 8.575, 6.940)
+ *   pooled quantile         7.4493
+ *   discrepancy             4.31 %
+ * AND THE RANKING IS THE OPPOSITE: by the replication mean the bimodal one is
+ * worse (7.7701 against 7.6299), by the pool — the twin (7.4493 against 7.6417).
+ * So the top line of the screen refuted the paradox the panel below it proves.
  *
- * ПОЧЕМУ ДЛЯ ВЕРДИКТА SLO ВЕРЕН ПУЛ:
- *  1. Вопрос SLO — про ПОТОК КЛИЕНТОВ («какая доля не получила обещанное»), а
- *     не про «каков типичный p95 одного прогона». Прямая эмпирическая оценка
- *     первого — квантиль всей собранной выборки.
- *  2. Смысл блока — сопоставить ГРАНИЦУ и ДОЛЮ ЗА НЕЙ. Считать их по РАЗНЫМ
- *     выборкам нельзя: тогда «p95 внутри SLO, но за порогом 3 %» может
- *     оказаться артефактом сравнения двух разных чисел, а не свойством сети.
- *     Доля считается по пулу — значит и граница обязана быть по пулу.
- *  3. Среднее квантилей по репликациям оценивает ДРУГУЮ величину —
- *     `E[p95 одного прогона конечной длины]`, — и для тяжёлого хвоста смещено
- *     относительно p95 генеральной совокупности (замер: 4.31 %).
+ * WHY THE POOL IS RIGHT FOR THE SLO VERDICT:
+ *  1. The SLO question is about the FLOW OF CUSTOMERS ("what share did not get
+ *     what was promised"), not about "what is the typical p95 of one run". The
+ *     direct empirical estimate of the former is the quantile of the whole sample.
+ *  2. The point of the block is to compare the BOUNDARY and the SHARE BEYOND IT.
+ *     They must not be computed on DIFFERENT samples: then "p95 inside the SLO,
+ *     but 3 % beyond the threshold" could be an artifact of comparing two
+ *     different numbers rather than a property of the network. The share is
+ *     computed on the pool — so the boundary must be on the pool too.
+ *  3. The mean of per-replication quantiles estimates a DIFFERENT quantity —
+ *     `E[p95 of one finite-length run]` — and for a heavy tail it is biased
+ *     relative to the population p95 (measured: 4.31 %).
  *
- * ПОЧЕМУ `sloRepsOk` ОСТАЁТСЯ НА ПОРЕПЛИКАЦИОННОМ p95: он отвечает на вопрос
- * «сколько ПРОГОНОВ уложилось», и другого сырья у этого вопроса нет. Его
- * подпись на экране так и говорит — «реплик с p95≤SLO: 4/5», — то есть имя и
- * величина совпадают. Переводить его на пул значило бы сломать сам вопрос.
+ * WHY `sloRepsOk` STAYS ON THE PER-REPLICATION p95: it answers the question
+ * "how many RUNS made it", and that question has no other raw material. Its
+ * on-screen label says exactly that — "реплик с p95≤SLO: 4/5" (replications
+ * with p95≤SLO) — so the name and the quantity match. Moving it to the pool
+ * would break the question itself.
  */
 export const SANDBOX_P95_NOTE =
   'Два p95 — РАЗНЫЕ величины: «ср.по репликациям» — среднее квантилей R прогонов, '
@@ -124,63 +127,64 @@ export const SANDBOX_P95_NOTE =
   + 'ранжировать сети ПРОТИВОПОЛОЖНО. Вердикт SLO и доля за порогом считаются по '
   + 'объединённой выборке — граница и доля обязаны приходить из одной выборки.';
 
-/* ───────────────────────── вывод для экрана ───────────────────────── */
+/* ───────────────────────── output for the screen ───────────────────────── */
 
 /**
- * 🔴 ПОРОГ СУЩЕСТВЕННОСТИ РАСХОЖДЕНИЯ — ДОЛЯ.
+ * 🔴 MATERIALITY THRESHOLD OF THE DISAGREEMENT — THE SHARE.
  *
- * Прежде плашка «ВЫВОДЫ РАЗНЫЕ» зажигалась при `p95 ≤ порога && over > 0`, то
- * есть ПОЧТИ ВСЕГДА, когда граница внутри SLO: хоть одно наблюдение за порогом
- * найдётся на любой живой сети. Живой пруф дефекта: на ОДНОГОРБОМ близнеце при
- * SLO 20 баннер горел на 9 сидах из 10, крича про «8 наблюдений, 0.036 %».
- * Самая громкая плашка панели не несла информации.
+ * The "conclusions differ" banner used to light up on `p95 ≤ threshold && over > 0`,
+ * i.e. ALMOST ALWAYS when the boundary is inside the SLO: any live network has
+ * at least one observation beyond the threshold. Proof of the defect: on the
+ * UNIMODAL twin at SLO 20 the banner was on for 9 seeds out of 10, shouting
+ * about "8 observations, 0.036 %". The loudest banner of the panel carried no information.
  *
- * ЗАМЕР, поставивший число (дефолты Конструктора, SLO 20, 10 сидов):
- *   бимодальная сцена  доля 2.88…3.23 %      худший 4.03…7.60 × порога
- *   одногорбый близнец доля 0.0000…0.3214 %  худший 0.91…2.08 × порога
- * Порог 0.5 % лежит МЕЖДУ ними с запасом в 5.8 раза вниз и 1.6 раза вверх.
+ * THE MEASUREMENT that set the number (Builder defaults, SLO 20, 10 seeds):
+ *   bimodal scene   share 2.88…3.23 %      worst 4.03…7.60 × threshold
+ *   unimodal twin   share 0.0000…0.3214 %  worst 0.91…2.08 × threshold
+ * The 0.5 % threshold lies BETWEEN them with a margin of 5.8× downwards and 1.6× upwards.
  */
 export const DISAGREE_MIN_SHARE = 0.005;
 
 /**
- * 🔴 ПОРОГ СУЩЕСТВЕННОСТИ — ХВОСТ. Второй вход в ту же плашку, потому что
- * «0.01 % клиентов ждут в пятьдесят раз дольше обещанного» — это существенно,
- * хотя доля ничтожна. Одной долей такой случай замолчали бы.
- * По тому же замеру: бимодальная 4.03…7.60, близнец 0.91…2.08 — порог 3 между.
+ * 🔴 MATERIALITY THRESHOLD — THE TAIL. A second way into the same banner,
+ * because "0.01 % of customers wait fifty times longer than promised" is
+ * material although the share is negligible. The share alone would hide such a case.
+ * From the same measurement: bimodal 4.03…7.60, twin 0.91…2.08 — the threshold 3 is in between.
  */
 export const DISAGREE_MIN_WORST = 3;
 
 /**
- * Два вывода об одной сети: по границе p95 и по доле за порогом. Они
- * СОПОСТАВЛЯЮТСЯ, а не выбирается один: смысл блока в том, что на бимодальном
- * обслуживании они расходятся.
+ * Two conclusions about one network: by the p95 boundary and by the share
+ * beyond the threshold. They are COMPARED, not one chosen: the point of the
+ * block is that they diverge on bimodal service.
  */
 export interface SloVerdict {
   threshold: number;
-  /** p95 ≤ порога — «по p95 уложились» */
+  /** p95 ≤ threshold — "met by p95" */
   p95Ok: boolean;
   p95: number;
-  /** запас (или перебор) границы к порогу, в долях: (порог − p95)/порог */
+  /** margin (or overshoot) of the boundary relative to the threshold, as a fraction: (threshold − p95)/threshold */
   p95Slack: number;
-  /** доля за порогом среди ДОШЕДШИХ (NaN — дошедших нет) */
+  /** share beyond the threshold among those who GOT THROUGH (NaN — nobody got through) */
   overShare: number;
-  /** верхняя граница: недошедшие засчитаны нарушителями */
+  /** upper bound: those who did not get through are counted as violators */
   overShareWorst: number;
-  /** сколько наблюдений за порогом и из скольких */
+  /** how many observations are beyond the threshold and out of how many */
   over: number;
   completed: number;
-  /** во сколько раз худший ушёл за порог (max / порог) */
+  /** how many times the worst one exceeded the threshold (max / threshold) */
   worstRatio: number;
   /**
-   * 🔴 ВЫВОДЫ РАЗНЫЕ, И РАСХОЖДЕНИЕ СУЩЕСТВЕННО: граница внутри SLO, а за ней
-   * стоит либо ЗАМЕТНАЯ доля (`≥ DISAGREE_MIN_SHARE`), либо кто-то, ушедший
-   * ДАЛЕКО (`worstRatio ≥ DISAGREE_MIN_WORST`). Без порога существенности этот
-   * флаг был истинным почти всегда — см. док к константам.
+   * 🔴 THE CONCLUSIONS DIFFER AND THE DISAGREEMENT IS MATERIAL: the boundary is
+   * inside the SLO, while beyond it there is either a NOTICEABLE share
+   * (`≥ DISAGREE_MIN_SHARE`) or someone who went FAR (`worstRatio ≥ DISAGREE_MIN_WORST`).
+   * Without a materiality threshold this flag was true almost always — see the doc on the constants.
    */
   disagree: boolean;
   /**
-   * За порогом кто-то есть, но мало и недалеко. Не молчим об этом (числа всё
-   * равно на экране), но и не кричим: тихая строка вместо красной плашки.
+   * Someone is beyond the threshold, but few and not far. We do not keep silent
+   * about it (the numbers are on screen anyway) but do not shout either: a quiet
+   * line instead of a red banner.
    */
   disagreeMinor: boolean;
 }
@@ -188,16 +192,16 @@ export interface SloVerdict {
 export function sloVerdict(d: LeadDistribution, threshold: number): SloVerdict | null {
   const s = d.slo.find((x) => x.threshold === threshold);
   if (s === undefined) return null;
-  // ГРАНИЦА ВКЛЮЧИТЕЛЬНО: обещание «≤ T» выполнено и когда ровно T. Та же
-  // конвенция, что у `sloShare` (нарушитель — строго `> T`) и у CDF корзин;
-  // мутация `<=` → `<` объявила бы нарушителем того, кто уложился ровно в срок
+  // THE BOUNDARY IS INCLUSIVE: the promise "≤ T" is kept at exactly T too. The same
+  // convention as `sloShare` (a violator is strictly `> T`) and the bin CDF;
+  // the mutation `<=` → `<` would declare someone who made it exactly on time a violator
   const p95Ok = d.p95 <= threshold;
   const worstRatio = threshold > 0 ? d.max / threshold : Number.NaN;
   /*
-   * СУЩЕСТВЕННОСТЬ. `over > 0` само по себе не значит ничего: одно наблюдение
-   * за порогом найдётся почти всегда. Расхождение существенно, если за порогом
-   * заметная ДОЛЯ либо кто-то ушёл ДАЛЕКО. NaN-доля (дошедших нет) в сравнении
-   * даёт false — и это правильно: судить не о чем.
+   * MATERIALITY. `over > 0` by itself means nothing: one observation beyond the
+   * threshold can almost always be found. The disagreement is material if a
+   * noticeable SHARE is beyond the threshold or someone went FAR. A NaN share
+   * (nobody got through) compares as false — and rightly so: there is nothing to judge.
    */
   const material = s.overAmongCompleted >= DISAGREE_MIN_SHARE || worstRatio >= DISAGREE_MIN_WORST;
   return {
@@ -210,19 +214,19 @@ export function sloVerdict(d: LeadDistribution, threshold: number): SloVerdict |
     over: s.over,
     completed: s.completed,
     worstRatio,
-    // «уложились по границе», за порогом кто-то есть, И этих «кого-то» реально
-    // много или они реально далеко — ровно тот случай, когда решение по p95
-    // покупается тем, что часть клиентов не посчитали
+    // "met by the boundary", someone is beyond the threshold, AND there really are
+    // many of them or they really are far — exactly the case where a decision by p95
+    // is bought by not counting some of the customers
     disagree: p95Ok && s.over > 0 && material,
     disagreeMinor: p95Ok && s.over > 0 && !material,
   };
 }
 
 /**
- * Насколько распределение непохоже на «все ждут примерно одинаково».
- * Отдельная функция, потому что подпись к форме хвоста обязана быть привязана к
- * числу, а не к ощущению: `tailRatio` (P99/P50) и асимметрия — те самые
- * величины, которые разводят сети, у которых p95 совпал.
+ * How unlike "everyone waits about the same" the distribution is.
+ * A separate function, because the caption for the tail shape must be tied to a
+ * number, not a feeling: `tailRatio` (P99/P50) and skewness are the very
+ * quantities that separate networks whose p95 coincided.
  */
 export function tailShapeNote(d: LeadDistribution): string {
   if (!Number.isFinite(d.tailRatio)) return 'форма хвоста не определена (медиана ноль или наблюдений нет)';
@@ -231,15 +235,15 @@ export function tailShapeNote(d: LeadDistribution): string {
   return 'хвост короткий: середина и хвост одного порядка';
 }
 
-/** Столбик гистограммы, готовый к рисованию (границы + доля). */
+/** A histogram bar ready for drawing (boundaries + share). */
 export interface HistBar {
   i: number;
   lo: number;
   hi: number;
   count: number;
-  /** доля наблюдений в корзине (0 при пустой выборке) */
+  /** share of observations in the bin (0 for an empty sample) */
   share: number;
-  /** эмпирическая CDF на правой границе корзины */
+  /** empirical CDF at the bin's right boundary */
   cdf: number;
 }
 
@@ -258,21 +262,22 @@ export function histBars(h: Histogram): HistBar[] {
   return out;
 }
 
-/* ───────────────────────── сцены для сравнения ───────────────────────── */
+/* ───────────────────────── scenes for comparison ───────────────────────── */
 
 /**
- * 🔴 DoD БЛОКА — СЦЕНА, НА КОТОРОЙ p95 НЕ РАЗЛИЧАЕТ СЕТИ, А ДОЛЯ РАЗЛИЧАЕТ.
+ * 🔴 THE POINT OF THE BLOCK — A SCENE WHERE p95 DOES NOT TELL NETWORKS APART BUT THE SHARE DOES.
  *
- * Бимодальное обслуживание: почти весь поток обслуживается быстро, а 3 %
- * уходит на «тяжёлый случай» с фиксированными 25 единицами (cv=0). Второй режим
- * занимает 3 % и целиком помещается внутри тех 5 %, о которых p95 не говорит
- * ничего, — поэтому на экране он виден только гистограммой и долей за порогом.
+ * Bimodal service: almost the whole flow is served fast, while 3 % goes to a
+ * "hard case" with a fixed 25 units (cv=0). The second mode takes 3 % and fits
+ * entirely inside the 5 % that p95 says nothing about — so on screen it is
+ * visible only through the histogram and the share beyond the threshold.
  *
- * ⚠ ФОРМУЛИРОВКА ИСПРАВЛЕНА ПО ЗАМЕРУ — см. док к `unimodalTwinScene`. Прежде
- * здесь и в замках стояло «p95 ставит близнеца ХУЖЕ», и это было верно ТОЛЬКО
- * при сиде 42: на 10 сидах знак разницы переворачивается на 6 из 10.
- * Утверждение блока теперь то, что держится на КАЖДОМ сиде: по p95 сети
- * НЕОТЛИЧИМЫ, по доле за порогом расходятся в десятки и сотни раз.
+ * ⚠ THE WORDING WAS CORRECTED BY MEASUREMENT — see the doc on `unimodalTwinScene`.
+ * It used to say here and in the tests "p95 ranks the twin WORSE", which was
+ * true ONLY at seed 42: over 10 seeds the sign of the difference flips in 6 of 10.
+ * The claim of the block is now what holds on EVERY seed: by p95 the networks
+ * are INDISTINGUISHABLE, by the share beyond the threshold they differ by tens
+ * and hundreds of times.
  */
 export function bimodalScene(): SandboxNet {
   return {
@@ -283,7 +288,7 @@ export function bimodalScene(): SandboxNet {
         out: [{ to: SANDBOX_SINK, prob: 0.97 }, { to: 'S2', prob: 0.03 }],
       },
       {
-        // cv = 0 — детерминированная работа: «тяжёлый случай» занимает ровно 25
+        // cv = 0 — deterministic work: the "hard case" takes exactly 25
         id: 'S2', label: 'тяжёлый случай', serviceMean: 25, serviceCv: 0, servers: 1,
         out: [{ to: SANDBOX_SINK, prob: 1 }],
       },
@@ -292,17 +297,17 @@ export function bimodalScene(): SandboxNet {
 }
 
 /**
- * ОДНОГОРБЫЙ БЛИЗНЕЦ: одна станция, никакого второго режима. λ подобрана так,
- * чтобы p95 СОВПАЛ с бимодальной сценой, — иначе сравнение доказывало бы
- * очевидное («хуже по всем метрикам хуже»), а не то, что p95 и доля за порогом
- * отвечают на РАЗНЫЕ вопросы.
+ * THE UNIMODAL TWIN: one station, no second mode. λ is chosen so that p95
+ * MATCHES the bimodal scene — otherwise the comparison would prove the obvious
+ * ("worse on every metric is worse") rather than that p95 and the share beyond
+ * the threshold answer DIFFERENT questions.
  *
- * 🔴 ЗДЕСЬ БЫЛО УТВЕРЖДЕНИЕ, ДЕРЖАВШЕЕСЯ НА СИДЕ. Прежняя редакция обещала
- * «p95: близнец ХУЖЕ, +2.6 %» и подпирала это одним прогоном при seed 42.
- * ЗАМЕР ПО 10 СИДАМ (дефолты Конструктора: R=5, прогрев 1000, горизонт 8000,
- * SLO 20) показал, что знак разницы НЕ УСТОЙЧИВ:
+ * 🔴 THERE USED TO BE A CLAIM HERE THAT HELD ON ONE SEED. The previous wording
+ * promised "p95: the twin is WORSE, +2.6 %" and backed it with one run at seed 42.
+ * A MEASUREMENT OVER 10 SEEDS (Builder defaults: R=5, warm-up 1000, horizon 8000,
+ * SLO 20) showed that the sign of the difference is NOT STABLE:
  *
- *   сид      p95 бимод.  p95 близнец  отношение   доля>20 бимод.  доля>20 близн.
+ *   seed     p95 bimod.  p95 twin     ratio       share>20 bimod. share>20 twin
  *      42      7.4493      7.6417      1.0258       3.0484 %       0.0362 %
  *       7      7.1896      7.2963      1.0148       3.0491 %       0.0181 %
  *      11      8.0396      8.3303      1.0362       2.8845 %       0.2580 %
@@ -314,24 +319,24 @@ export function bimodalScene(): SandboxNet {
  *     555      8.1052      7.9520      0.9811 ←     2.9437 %       0.1239 %
  *   31337      8.7959      8.0431      0.9144 ←     3.0659 %       0.1446 %
  *
- * Стрелкой отмечен ПЕРЕВОРОТ знака — 6 сидов из 10. Заявленные «+2.6 %» лежат
- * внутри разброса: сама p95 бимодальной сцены гуляет 7.19…8.80 (±10 %).
- * Средние по 10 сидам: 7.871 против 7.840 — разница 0.4 %, парный
- * доверительный интервал разности НАКРЫВАЕТ НОЛЬ.
+ * The arrow marks a sign FLIP — 6 seeds out of 10. The claimed "+2.6 %" lies
+ * inside the spread: the bimodal scene's own p95 wanders over 7.19…8.80 (±10 %).
+ * Means over 10 seeds: 7.871 against 7.840 — a 0.4 % difference; the paired
+ * confidence interval of the difference COVERS ZERO.
  *
- * ЧТО ДЕРЖИТСЯ НА КАЖДОМ СИДЕ (и заперто в `dist-view.test.ts`):
- *  • по p95 сети НЕОТЛИЧИМЫ — отношение в 0.914…1.054, знак не определён;
- *  • по доле за порогом 20 расходятся в 10…∞ раз: 2.88…3.23 % против
- *    0.0000…0.3214 %. ЭТО и есть DoD блока — не «p95 врёт про порядок», а
- *    «p95 не отвечает на вопрос вовсе, а доля отвечает».
+ * WHAT HOLDS ON EVERY SEED (and is locked in `dist-view.test.ts`):
+ *  • by p95 the networks are INDISTINGUISHABLE — the ratio is within 0.914…1.054, the sign is undefined;
+ *  • by the share beyond threshold 20 they differ by 10…∞ times: 2.88…3.23 % against
+ *    0.0000…0.3214 %. THIS is the point of the block — not "p95 lies about the
+ *    order" but "p95 does not answer the question at all, and the share does".
  *
- * λ = 0.63, а не 0.615 как в ядре, потому что у Конструктора межприход
- * ЛОГНОРМАЛЬНЫЙ (cv=1), а не экспоненциальный: на λ=0.615 близнец нагружен
- * заметно слабее и выигрывал бы по p95 систематически, то есть p95 и доля
- * говорили бы ОДНО И ТО ЖЕ и сцена перестала бы что-либо показывать. λ здесь
- * калибрует РАВЕНСТВО p95 (7.871 против 7.840 в среднем по 10 сидам), а не
- * подгоняет знак под один сид, — и равенство проверено на ОТДЕЛЬНОМ наборе
- * сидов, не участвовавшем в подборе.
+ * λ = 0.63, not 0.615 as in the core, because in the Builder the inter-arrival
+ * time is LOGNORMAL (cv=1), not exponential: at λ=0.615 the twin is noticeably
+ * less loaded and would win on p95 systematically, i.e. p95 and the share would
+ * say THE SAME THING and the scene would stop showing anything. λ here
+ * calibrates the EQUALITY of p95 (7.871 against 7.840 on average over 10
+ * seeds) rather than fitting the sign to one seed — and the equality was
+ * checked on a SEPARATE set of seeds that took no part in the tuning.
  */
 export function unimodalTwinScene(): SandboxNet {
   return {
@@ -362,8 +367,8 @@ export const DIST_SCENES: readonly DistScene[] = [
   {
     id: 'unimodal-twin',
     label: '⛰ Одногорбый близнец',
-    // «даже чуть хуже» убрано: знак разницы p95 переворачивается от смены сида
-    // (6 из 10). Устойчиво только то, что по p95 сети НЕОТЛИЧИМЫ
+    // "even slightly worse" was removed: the sign of the p95 difference flips with the seed
+    // (6 of 10). The only stable fact is that by p95 the networks are INDISTINGUISHABLE
     note: 'p95 такой же, как у бимодальной (разница внутри шума), но второго режима нет — сравни долю за порогом',
     make: unimodalTwinScene,
   },

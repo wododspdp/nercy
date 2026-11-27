@@ -1,10 +1,10 @@
 /**
- * СЛОИ НА ЭКРАНЕ (Ф-П2): кольца вокруг узлов, карточки слоёв, секции
- * инспектора, инструменты активного слоя.
+ * LAYERS ON SCREEN: rings around nodes, layer cards, inspector sections,
+ * tools of the active layer.
  *
- * Логика — в `logic/layers/*` (чистые функции, тесты без DOM). Здесь только
- * вид: у каждого куска есть чистый `*View` с пропсами — при серверном рендере
- * zustand отдаёт начальное состояние стора, и тестировать ветки через стор нельзя.
+ * The logic is in `logic/layers/*` (pure functions, tests without DOM). Here is
+ * only the view: every piece has a pure `*View` with props — on a server render
+ * zustand returns the initial store state, so branches cannot be tested through the store.
  */
 import { financeFromVars } from '../../logic/layers/var-bind.js';
 import { useVarEngine } from './vars-ui.js';
@@ -38,7 +38,7 @@ import { OrgStationBadge } from '../OrgPanel.js';
 import type { RunContext } from '../../logic/run-context.js';
 
 
-/** Вход слоёв из стора — один на компонент, пересчёт только при смене источников. */
+/** Layer input from the store — one per component, recomputed only when the sources change. */
 export function useLayerInput(): LayerInput {
   const systemId = useSandboxStore((s) => s.systemId);
   const net = useSandboxStore((s) => s.net);
@@ -49,7 +49,7 @@ export function useLayerInput(): LayerInput {
   const layerValues = useSandboxStore((s) => s.layerValues);
   const layersConfig = useSandboxStore((s) => s.layersConfig);
   const variables = useSandboxStore((s) => s.variables);
-  // Фаза 10: слои читают переменные — поля «Финансов» из привязанных переменных
+  // layers read variables — the finance fields come from bound variables
   const eng = useVarEngine();
   const bound = useMemo(() => {
     const r = financeFromVars(variables, eng.model, eng.vals, layersConfig.modelTimeUnit ?? 'ч');
@@ -57,17 +57,17 @@ export function useLayerInput(): LayerInput {
   }, [variables, eng.model, eng.vals, layersConfig.modelTimeUnit]);
   return useMemo(() => {
     const input = buildLayerInput({ systemId, net, result, warmup, horizon, economics, layerValues, layersConfig, bound });
-    // UX-аудит 07.11: Проектировщик не показывает учебные цены тренажёра как деньги этого бизнеса
+    // the designer does not show the trainer's training prices as this business's money
     return pricesSet(input) ? input : { ...input, noPrices: true };
   }, [systemId, net, result, warmup, horizon, economics, layerValues, layersConfig, bound]);
 }
 
-/* ── кольцо ────────────────────────────────────────────────────────────── */
+/* ── ring ────────────────────────────────────────────────────────────── */
 
 /**
- * Кольцо по контуру узла: сегмент на слой. Рисуется поверх узла, клики не
- * перехватывает. `pathLength=100` делает длины сегментов независимыми от
- * размера узла; `non-scaling-stroke` держит толщину в пикселях.
+ * A ring along the node outline: one segment per layer. Drawn over the node, it
+ * does not intercept clicks. `pathLength=100` makes segment lengths independent
+ * of node size; `non-scaling-stroke` keeps the width in pixels.
  */
 export function LayerRing({ segments, active }: { segments: RingSegment[]; active: LayerId | null }): JSX.Element | null {
   const n = segments.length;
@@ -98,7 +98,7 @@ export function LayerRing({ segments, active }: { segments: RingSegment[]; activ
 
 interface RingData { stationId: string; ring?: RingSegment[]; keyLayers?: LayerId[]; active?: LayerId | null }
 
-/** Узел-станция Проектировщика: тот же узел Конструктора + кольцо слоёв. */
+/** The designer's station node: the same sandbox node + the layer ring. */
 export function RingStationNode(props: NodeProps): JSX.Element {
   const d = props.data as unknown as RingData;
   const keyN = d.keyLayers?.length ?? 0;
@@ -115,32 +115,32 @@ export function RingStationNode(props: NodeProps): JSX.Element {
   );
 }
 
-/* ── И5: узел-линза ────────────────────────────────────────────────────── */
+/* ── lens node ────────────────────────────────────────────────────── */
 
 /**
- * Узел Проектировщика в линзе (И5, владелец 05.11: «будто накладываются похожие
- * карточки, а не показываются свойства каждого элемента при своей линзе»).
- * Фиксированная ширина — длинная подпись обрезается, целиком — в подсказке: карточка
- * больше не растёт на соседа. Акцент — полоса слева цветом зоны активного слоя
- * (а не рамка-кольцо); в «Сводке» — точки слоёв.
+ * A designer node in a lens: it shows the properties of each element under its own
+ * lens instead of stacking look-alike cards.
+ * Fixed width — a long label is truncated, the full one is in the tooltip: the card
+ * no longer grows onto its neighbour. The accent is a bar on the left in the zone colour
+ * of the active layer (not a ring frame); in the summary — layer dots.
  */
-/** Название слоя — как на его вкладке («Деньги», а не «Финансы» реестра): один слой — одно имя. */
+/** The layer name — as on its tab (which may differ from the registry name): one layer — one name. */
 export const layerTitle = (id: LayerId, fallback: string): string => DESIGNER_TABS.find((t) => t.layer === id)?.name ?? fallback;
 
 export function LensNodeView({ id, label, params, view, selected, keyLayers, loopVia, diff, plain = false, onAddAfter, moment }: {
   /**
-   * Е2: МОМЕНТ записи прогона — выбран кадр в «🎞 Запись»: рамка красится занятостью в этот момент (с блокировкой),
-   * строка «в кадре» и полоса очереди. Нет кадра — узел как был (итоги и линзы).
+   * A MOMENT of the run recording — a frame is selected in the recording: the frame is coloured by occupancy at that
+   * moment (including blocking), with an "in frame" line and a queue bar. No frame — the node as it was (totals and lenses).
    */
   moment?: { t: number; utilization: number; qLen: number; blocked: number; color: string; fill: number };
-  /** UX-аудит 07.11: шаг добавляется прямо на холсте — «＋ шаг после» у выбранного узла (раньше только из нижнего лотка) */
+  /** a step is added right on the canvas — "add step after" at the selected node (earlier only from the bottom tray) */
   onAddAfter?: () => void;
   id: string; label?: string; params: string; view: LensView | undefined; selected: boolean; keyLayers?: LayerId[];
-  /** решение владельца 07.11 (2а): подписи строк словами (ρ / Wq / Lq — только в режиме «Эксперт») */
+  /** row labels in words (ρ / Wq / Lq — only in expert mode) */
   plain?: boolean;
-  /** возврат в этот узел через скрытые в линзе (переделка) — отметка вместо пропавшего ребра */
+  /** a return into this node through nodes hidden in the lens (rework) — a mark instead of the missing edge */
   loopVia?: number;
-  /** И7: узел в показанном варианте новый или изменён относительно «Как есть» */
+  /** the node is new or changed in the shown variant relative to "as is" */
   diff?: 'new' | 'changed';
 }): JSX.Element {
   const accent = view?.accent ?? 'none';
@@ -149,7 +149,7 @@ export function LensNodeView({ id, label, params, view, selected, keyLayers, loo
   return (
     <div className={`lensnode${selected ? ' sel' : ''}${keyN > 0 ? ' lensnode--key' : ''}${moment !== undefined ? ' lensnode--live' : ''}`} data-zone={accent}
       style={{ ['--lens-accent' as string]: ZONE_COLOR[accent], ...(moment !== undefined ? { borderColor: moment.color, borderWidth: 2 } : {}) }}>
-      {/* UX-аудит 06.11: у названного шага главное — имя («Проверка»), код (S2) — мелко после него */}
+      {/* for a named step the name is the main thing, the code (S2) comes small after it */}
       <div className={`lensnode__head${label !== undefined && label !== '' ? ' lensnode__head--named' : ''}`}>
         {label !== undefined && label !== '' && <span className="lensnode__title" title={label}>{label}</span>}
         <span className="lensnode__id">{id}</span>
@@ -178,8 +178,8 @@ export function LensNodeView({ id, label, params, view, selected, keyLayers, loo
         </dl>
       )}
       {/*
-        И6 (владелец 06.11: «при включении линз нода слишком разрастается»): у невыбранного
-        узла — строка на линзу (точка, имя, 2 главные цифры); полные блоки — у выбранного.
+        With lenses on, a node used to grow too much: an unselected node gets a row
+        per lens (dot, name, 2 main figures); full blocks — only for the selected one.
       */}
       {view?.sections !== undefined && !selected && view.sections.map((sec) => (
         <div key={sec.layer} className="lensnode__row" data-layer={sec.layer} data-zone={sec.zone}>
@@ -219,11 +219,11 @@ export function LensNodeView({ id, label, params, view, selected, keyLayers, loo
 }
 
 /**
- * Е2: момент узла в выбранном кадре записи. Цвет и полоса — те же, что у узла задачи и Конструктора (`nodeHeat`):
- * один вид на всех холстах. Нет кадра или узла в кадре — undefined (узел как был).
+ * The node's moment in the selected recording frame. Colour and bar are the same as for a task node and the sandbox
+ * (`nodeHeat`): one look on all canvases. No frame or no node in the frame — undefined (the node as it was).
  */
 export function momentOf(ctx: RunContext | null, frame: number | null, stationId: string): LensNodeMoment | undefined {
-  // nodeHeat без запасного итога: нет записи / кадра / узла в кадре — нет цвета (heat === null)
+  // nodeHeat without the fallback total: no recording / frame / node in the frame — no colour (heat === null)
   const h = nodeHeat(ctx, frame, stationId);
   if (h.heat === null || h.rho === undefined || h.qLen === undefined) return undefined;
   return { t: ctx!.timeline[frame!]!.t, utilization: h.rho, qLen: h.qLen, blocked: h.blocked ?? 0, color: h.heat.color, fill: h.fill };
@@ -232,7 +232,7 @@ export type LensNodeMoment = NonNullable<Parameters<typeof LensNodeView>[0]['mom
 
 interface LensData { stationId: string; lens?: LensView; keyLayers?: LayerId[]; loopVia?: number; diff?: 'new' | 'changed' }
 
-/** Проводка узла-линзы: станция и выбор — из хранилища, содержимое линзы — из `data` (считается раз на кадр). */
+/** Lens node wiring: the station and the selection come from the store, the lens content — from `data` (computed once per frame). */
 export function LensStationNode(props: NodeProps): JSX.Element {
   const d = props.data as unknown as LensData;
   const st = useSandboxStore((s) => s.net.stations.find((x) => x.id === d.stationId));
@@ -240,7 +240,7 @@ export function LensStationNode(props: NodeProps): JSX.Element {
   const selected = useSandboxStore((s) => s.selectedId) === d.stationId;
   const select = useSandboxStore((s) => s.select);
   const expert = useStore((s) => s.expert);
-  // Е2: выбранный кадр записи прогона — узел показывает момент, а не итоги
+  // a frame of the run recording is selected — the node shows the moment, not the totals
   const ctx = useSandboxStore((s) => s.result?.ctx ?? null);
   const frame = useSandboxStore((s) => s.frame);
   if (st === undefined) return <div className="lensnode">?</div>;
@@ -248,7 +248,7 @@ export function LensStationNode(props: NodeProps): JSX.Element {
   const assumed = assumedCount(net, st.id);
   const gaps = gapCount(net, st.id);
   const conf = confidenceCounts(net, st.id);
-  // решение владельца 07.11 (2а): по умолчанию словами; обозначения — в режиме «Эксперт»
+  // in words by default; notation — in expert mode
   const params = expert
     ? `τ=${short(st.serviceMean)} · cv=${short(st.serviceCv)} · c=${st.staffedBy === 'pool' ? 'пул' : st.servers}${st.inputCap !== undefined ? ` · cap=${st.inputCap}` : ''}${gaps > 0 ? ` · ○ ${gaps} не задано` : ''}${assumed > 0 ? ` · ⚑ ${assumed} условно` : ''}${confidenceText(conf, true)}`
     : nodeParamsText(st, net.costs?.unitsPerWeek, assumed, gaps, conf);
@@ -259,16 +259,16 @@ export function LensStationNode(props: NodeProps): JSX.Element {
         onAddAfter={() => useSandboxStore.getState().addStation(st.id)}
         {...(d.keyLayers !== undefined ? { keyLayers: d.keyLayers } : {})} {...(d.loopVia !== undefined ? { loopVia: d.loopVia } : {})}
         {...(d.diff !== undefined ? { diff: d.diff } : {})} {...(moment !== undefined ? { moment } : {})} />
-      {/* Б-282: бейдж L041/L042 у шага роли — когда «Отделы и мотивация» посчитаны для этой модели и прогона */}
+      {/* the L041/L042 badge at a role step — when departments and motivation are computed for this model and run */}
       <OrgStationBadge stationId={st.id} />
       <Handle type="source" position={Position.Right} />
     </div>
   );
 }
 
-/* ── И5: боковой узел ──────────────────────────────────────────────────── */
+/* ── side node ──────────────────────────────────────────────────── */
 
-/** Боковой узел на холсте: пунктирная рамка цветом слоя — сразу видно, что это не физический шаг. */
+/** A side node on the canvas: a dashed frame in the layer colour — it is clear at once that this is not a physical step. */
 export function SideNodeView({ node, selected }: { node: SideNode; selected: boolean }): JSX.Element {
   const color = LAYERS.find((l) => l.id === node.layer)?.color ?? 'var(--line-strong)';
   return (
@@ -292,7 +292,7 @@ export function SideStationNode(props: NodeProps): JSX.Element {
   );
 }
 
-/** Редактор бокового узла: имя, связи с физическими шагами, удаление. */
+/** Side node editor: name, links to physical steps, removal. */
 export function SideNodeEditorView({ node, stations, onChange, onRemove }: {
   node: SideNode;
   stations: Array<{ id: string; label?: string }>;
@@ -316,7 +316,7 @@ export function SideNodeEditorView({ node, stations, onChange, onRemove }: {
             {st.id}{st.label ? ` · ${st.label}` : ''}
           </label>
         ))}
-        {/* ревью И5: связь с удалённым шагом — видна и снимается (иначе висела без галочки) */}
+        {/* a link to a removed step is visible and can be cleared (otherwise it hung without a checkbox) */}
         {node.links.filter((x) => !stations.some((st) => st.id === x)).map((x) => (
           <label key={`gone:${x}`} className="node-layers__item node-layers__item--gone">
             <input type="checkbox" checked onChange={() => onChange({ ...node, links: node.links.filter((y) => y !== x) })} />
@@ -352,10 +352,10 @@ export function SideNodeEditor({ id }: { id: string }): JSX.Element {
     onRemove={() => { write((v, sys) => removeSide(v, sys, id)); useSandboxStore.getState().select(null); }} />;
 }
 
-/** И5: на холсте Проектировщика — узел-линза и боковые узлы; кольцо (`RingStationNode`) остаётся у прежних замков до И2. */
+/** On the designer canvas — the lens node and side nodes; the ring (`RingStationNode`) stays for the earlier locks. */
 export const designerNodeTypes = { sand: LensStationNode, side: SideStationNode, io: IONode };
 
-/* ── секции инспектора ─────────────────────────────────────────────────── */
+/* ── inspector sections ─────────────────────────────────────────────────── */
 
 function ZoneLine({ zone }: { zone: Zone }): JSX.Element {
   return <div className="layer-sec__zone" style={{ color: ZONE_COLOR[zone] }}>● {ZONE_LABEL[zone]}</div>;
@@ -375,8 +375,8 @@ export function FlowSectionView({ input, nodeId }: { input: LayerInput; nodeId: 
             <tr><td>очередь Lq</td><td className="num">{m.lq.toFixed(2)}</td></tr>
             <tr><td>ожидание Wq</td><td className="num">{m.wq.toFixed(2)}</td></tr>
             <tr><td>узкое место</td><td>{input.bottleneckId === nodeId ? 'да' : 'нет'}</td></tr>
-            {/* С4 (06.11): причина ожидания — вся раскладка, каждая причина ведёт в карточку */}
-            {/* ревью С4: строка — только если есть хоть одна доля (очередь могла быть целиком до прогрева) */}
+            {/* the cause of waiting — the whole breakdown, each cause leads to a card */}
+            {/* the line — only if there is at least one share (the queue could be entirely before the warm-up) */}
             {m.waitCause !== undefined && Object.values(m.waitCause).some((v) => v > 0) && (
               <tr data-row="wait-cause"><td>ждут, потому что</td><td>
                 {(Object.entries(m.waitCause) as Array<[keyof typeof WAIT_CAUSE_LABEL, number]>)
@@ -411,7 +411,7 @@ export function FinanceSectionView({ input, nodeId, onField }: {
       <ZoneLine zone={layerById('finance')!.zone(input, nodeId)} />
       {FIN_FIELDS.map((fd) => {
         const inherited = fd.id !== 'approvalLimit' && f.inherited[fd.id];
-        // ревью Ф10 (MED): значение из привязанной переменной — не правится здесь (правка ушла бы в перекрытое поле)
+        // a value from a bound variable is not edited here (the edit would go into an overridden field)
         const fromVar = fd.id !== 'approvalLimit' && input.bound?.finance[nodeId]?.[fd.id] !== undefined;
         const value = fd.id === 'approvalLimit' ? f.approvalLimit ?? undefined : inherited ? undefined : f[fd.id];
         return (
@@ -429,7 +429,7 @@ export function FinanceSectionView({ input, nodeId, onField }: {
       })}
       <label className="layer-sec__field">
         <span>Разделение обязанностей (SoD)<span className="field__unit">исполнитель ≠ утверждающий</span></span>
-        {/* три состояния: «нет» — тоже ответ, и он отличается от «не задано» (ревью Ф-П2) */}
+        {/* three states: "no" is also an answer, and it differs from "not set" */}
         <select
           value={f.sod === null ? '' : f.sod ? 'yes' : 'no'}
           onChange={(e) => onField('sod', e.target.value === '' ? undefined : e.target.value === 'yes')}
@@ -440,12 +440,12 @@ export function FinanceSectionView({ input, nodeId, onField }: {
         </select>
       </label>
       {input.noPrices === true ? (
-        // ревью 07.11: без заданных цен — не учебные суммы тренажёра, а подсказка, где задать свои
+        // without set prices — not the trainer's training sums but a hint where to set your own
         <div className="note muted">Цены не заданы: впиши цену этого шага выше или общие цены сети («💰 Цены сети» на вкладке «Деньги»).</div>
       ) : (
         <div className="note muted">
           Пустое поле цены — берётся цена сети (вкладка «Деньги»).
-          {/* Б-379: подпись валюты модели (`costs.currency`), числа те же */}
+          {/* the model currency label (`costs.currency`), the numbers are the same */}
           {delay !== null && <> Цена задержки узла сейчас: <b className="num">{money(delay, input.net.costs?.currency)}</b> в ед. времени.</>}
           {fail !== null && fail > 0 && <> Потери: <b className="num">{money(fail, input.net.costs?.currency)}</b>.</>}
         </div>
@@ -457,11 +457,11 @@ export function FinanceSectionView({ input, nodeId, onField }: {
 export function LayerSectionsView({ input, nodeId, active, layersOn, onField, hideSoon = false }: {
   input: LayerInput;
   nodeId: string;
-  /** раскрыта секция этого слоя; null — ни одна (вкладка без слоя, блок 2) */
+  /** this layer's section is expanded; null — none (a tab without a layer) */
   active: LayerId | null;
   layersOn: Record<LayerId, boolean>;
   onField: (layer: LayerId, field: string, value: number | boolean | undefined) => void;
-  /** блок 2: секции слоёв «скоро» в компактном инспекторе не показываются */
+  /** sections of "coming soon" layers are not shown in the compact inspector */
   hideSoon?: boolean;
 }): JSX.Element {
   return (
@@ -489,8 +489,8 @@ export function LayerSectionsView({ input, nodeId, active, layersOn, onField, hi
 }
 
 /**
- * И5: свёрнутая секция — не пустой заголовок, а точка зоны и главная строка линзы
- * (то же, что узел показывает на холсте в этой линзе).
+ * A collapsed section is not an empty heading but the zone dot and the main line of the lens
+ * (the same as the node shows on the canvas in this lens).
  */
 export function SectionPeek({ input, nodeId, layer }: { input: LayerInput; nodeId: string; layer: LayerId }): JSX.Element | null {
   const v = lensView(input, nodeId, layer);
@@ -505,15 +505,15 @@ export function SectionPeek({ input, nodeId, layer }: { input: LayerInput; nodeI
 }
 
 /**
- * У2: происхождение чисел узла — метка «замер / условно / из интервью», источник и вилка.
- * Метка — описание: прогон при правке не сбрасывается; вилки идут в перебор (`ops run --sweep`).
+ * Provenance of a node's numbers — the mark "measured / conditional / from an interview", the source and the range.
+ * A mark is a description: the run is not reset on edit; ranges go into the sweep (`ops run --sweep`).
  */
 const STALE_PICK = '__stale';
 
-/** Метка числа для редактора: тег, уверенность (Б4) и причина «правлено после замера». */
+/** A number's mark for the editor: tag, confidence and the reason "edited after measurement". */
 export interface MarkOrigin { tag: ParamTag | undefined; confidence?: Confidence; staleNote?: string }
 
-/** Б1 шаг 2: метка и причина чисел для редактора — из `originOf` (чистая, для проверки без стора). */
+/** The mark and reason of numbers for the editor — from `originOf` (pure, checkable without the store). */
 export function originsFor(net: SandboxNet, paths: readonly string[]): Record<string, MarkOrigin> {
   return Object.fromEntries(paths.map((p) => {
     const o = originOf(net, p);
@@ -522,19 +522,19 @@ export function originsFor(net: SandboxNet, paths: readonly string[]): Record<st
 }
 
 /**
- * Б3: источники числа — вид (откуда), роль (кто, не фамилия), дата, заметка; методичка С5 «Правила источников».
- * Два источника разного вида от разных ролей — «подтверждено» (правило паспорта переменных; одна роль — один человек). «Журнал» руками не ставится — его пишет
- * импорт; он виден меткой «замер». Негодный источник (нет роли и заметки, похоже на ключ) — причина под полями,
- * набранный текст остаётся, чтобы его поправить.
+ * Sources of a number — kind (where from), role (who, not a surname), date, note.
+ * Two sources of different kinds from different roles mean "confirmed" (the variable passport rule; one role — one person). A "journal" source is not set by hand — import writes it;
+ * it shows as the "measured" mark. An unfit source (no role and no note, looks like a key) — the reason is under the fields,
+ * the typed text stays so that it can be corrected.
  */
 export function MarkSources({ path, label, mark, onMark, confidence, stale = false }: {
   path: string;
   label: string;
   mark: ParamMark;
   onMark: (path: string, mark: ParamMark | undefined) => void;
-  /** Б4: уверенность числа, как её видит `originOf` */
+  /** confidence of the number as `originOf` sees it */
   confidence?: Confidence | undefined;
-  /** число правлено после замера: «решено» о прежнем числе не действует — сначала метка заново */
+  /** the number was edited after measurement: "decided" about the earlier number no longer applies — set the mark again first */
   stale?: boolean;
 }): JSX.Element {
   const [kind, setKind] = useState<SourceKind>('interview');
@@ -551,7 +551,7 @@ export function MarkSources({ path, label, mark, onMark, confidence, stale = fal
       setErr(e instanceof Error ? e.message : String(e));
     }
   };
-  // Б4: «решено» ставит человек — снимается правкой числа (`originOf`, `retagMark`) и галочкой здесь
+  // "decided" is set by a person — it is cleared by editing the number (`originOf`, `retagMark`) and by the checkbox here
   const decide = (on: boolean): void => onMark(path, withDecided(mark, on));
   return (
     <div className="param-marks__sources" data-sources={path}>
@@ -591,10 +591,10 @@ export function ParamMarksEditorView({ nodeId, values, marks, origins, onMark, o
   nodeId: string;
   values: Record<string, number>;
   marks: Record<string, ParamMark>;
-  /** Б1 шаг 2: метка и причина — как их видит `originOf` (поправленный «замер» — «условно», с причиной) */
+  /** the mark and reason as `originOf` sees them (a corrected "measured" is "conditional", with a reason) */
   origins: Record<string, MarkOrigin>;
   onMark: (path: string, mark: ParamMark | undefined) => void;
-  /** ревью a5061b5: выбор метки — через `retagMark` (старое число замера и журнал к новому числу не прилипают) */
+  /** mark selection goes through `retagMark` (the old measured number and the journal do not stick to the new number) */
   onRetag: (path: string, tag: ParamTag | undefined) => void;
 }): JSX.Element {
   const fin = (s: string): number | undefined => (s.trim() === '' || !Number.isFinite(Number(s.replace(',', '.'))) ? undefined : Number(s.replace(',', '.')));
@@ -612,8 +612,8 @@ export function ParamMarksEditorView({ nodeId, values, marks, origins, onMark, o
           return (
             <div key={f} className="param-marks__row" data-path={path} data-tag={tag ?? 'none'}>
               <span className="param-marks__name">{FIELD_LABEL[f]} <b>{values[f]}</b></span>
-              {/* ревью 28b58b8: у поправленного «замера» показан «условно», но выбрать «условно» (тот же пункт) было
-                  нельзя — onChange не срабатывал. Пункт-подсказка: любой выбор — новое утверждение о числе */}
+              {/* a corrected "measured" number is shown as "conditional", but choosing "conditional" (the same option) was
+                  impossible — onChange did not fire. A hint option: any choice is a new claim about the number */}
               <select value={stale !== undefined ? STALE_PICK : tag ?? ''} aria-label={`метка: ${FIELD_LABEL[f]}`}
                 onChange={(e) => onRetag(path, e.target.value === '' ? undefined : e.target.value as ParamTag)}>
                 {stale !== undefined && <option value={STALE_PICK} disabled>условно — правлено после замера, выбери метку</option>}
@@ -627,8 +627,8 @@ export function ParamMarksEditorView({ nodeId, values, marks, origins, onMark, o
                   –
                   <input aria-label={`макс: ${FIELD_LABEL[f]}`} placeholder="макс" defaultValue={m.hi ?? ''} key={`hi${m.hi ?? ''}`}
                     onBlur={(e) => { const hi = fin(e.target.value); const { hi: _o, ...rest } = m; onMark(path, hi === undefined ? rest : { ...rest, hi }); }} />
-                  {/* А1 (07.11): старый текст источника без вида — виден и правится, пока его не перенесли в источники
-                      ниже (Б3); новый текст сюда не пишут — у текста нет вида, в уверенность он не идёт */}
+                  {/* an old source text without a kind is visible and editable until it is moved into the sources
+                      below; new text is not written here — text has no kind and does not count towards confidence */}
                   {m.source !== undefined && (
                     <input className="param-marks__src" aria-label={`источник: ${FIELD_LABEL[f]}`} placeholder="кто / откуда, когда" maxLength={200}
                       title="текст без вида источника — перенеси в источник ниже (вид, роль, дата) и сотри здесь"
@@ -637,8 +637,8 @@ export function ParamMarksEditorView({ nodeId, values, marks, origins, onMark, o
                   )}
                 </span>
               )}
-              {/* ревью 0a9bb7b: key — набранное в форме не переезжает на другой шаг; у «не задано» источников нет:
-                  вписанное число снимает заглушку вместе с её источниками (`dropGaps`) — сначала метка */}
+              {/* key — what was typed in the form does not move to another step; "not set" has no sources:
+                  an entered number removes the placeholder together with its sources (`dropGaps`) — the mark first */}
               {m !== undefined && tag !== 'gap' && <MarkSources key={path} path={path} label={FIELD_LABEL[f]} mark={m} onMark={onMark} confidence={origins[path]?.confidence} stale={stale !== undefined} />}
               {m !== undefined && tag === 'gap' && <div className="note muted" data-note="gap-sources">источник — после выбора метки</div>}
               {stale !== undefined && <div className="note muted" data-note="stale">⚠ {stale} — выбери метку заново, если число проверено</div>}
@@ -660,13 +660,13 @@ export function ParamMarksEditor({ nodeId }: { nodeId: string }): JSX.Element | 
   const enter = useSandboxStore((s) => s.enterParamNumber);
   if (st === undefined) return null;
   const marks = Object.fromEntries(Object.entries(params ?? {}).filter(([p]) => p.startsWith(`${nodeId}.`)));
-  // А1: ввод числа одним действием — над разбором происхождения; key — набранное не переезжает на другой шаг
+  // entering a number in one action — above the provenance breakdown; key — the typed input does not move to another step
   return <><EnterNumberForm key={nodeId} fields={stationEnterFields(net, nodeId)} onEnter={enter} /><ParamMarksEditorView nodeId={nodeId} values={{ serviceMean: st.serviceMean, serviceCv: st.serviceCv, servers: st.servers }} marks={marks} origins={originsFor(net, Object.keys(marks))} onMark={setParamMark} onRetag={retagParamMark} /></>;
 }
 
 /**
- * И5 (владелец 06.11): «у одной ноды разный набор слоёв — опция в настройке нод».
- * Снятая галочка — узел не виден в линзе этого слоя (и не даёт там точку); в «Сводке» виден всегда.
+ * One node can have a different set of layers — an option in the node settings.
+ * A cleared checkbox — the node is not visible in this layer's lens (and gives no dot there); in the summary it is always visible.
  */
 export function NodeLayersEditorView({ layers, onToggle }: {
   layers: Array<{ id: LayerId; name: string; color: string; on: boolean }>;
@@ -693,9 +693,9 @@ export function NodeLayersEditor({ nodeId }: { nodeId: string }): JSX.Element {
   const systemId = useSandboxStore((s) => s.systemId);
   const setLayerField = useSandboxStore((s) => s.setLayerField);
   const layers = LAYERS.filter((l) => l.status === 'active')
-    // имя — как на вкладке слоя («Деньги», а не «Финансы» реестра): один слой — одно название
+    // the name — as on the layer tab (which may differ from the registry name): one layer — one name
     .map((l) => ({ id: l.id, name: layerTitle(l.id, l.name), color: l.color, on: inLayer(values, systemId, nodeId, l.id) }));
-  // в слое — поле удаляется (умолчание «в слое»), вне слоя — false
+  // in the layer — the field is removed (the default is "in the layer"), out of the layer — false
   return <NodeLayersEditorView layers={layers} onToggle={(layer, on) => setLayerField('lenses', nodeId, layer, on ? undefined : false)} />;
 }
 
@@ -707,7 +707,7 @@ export function LayerSections({ nodeId, active, hideSoon = false }: { nodeId: st
   return <LayerSectionsView input={input} nodeId={nodeId} active={active === undefined ? storeActive : active} layersOn={layersOn} hideSoon={hideSoon} onField={(layer, f, v) => setLayerField(layer, nodeId, f, v)} />;
 }
 
-/* ── инструменты активного слоя ────────────────────────────────────────── */
+/* ── tools of the active layer ────────────────────────────────────────── */
 
 export const LAYER_TOOL_LABEL: Partial<Record<LayerId, string>> = {
   flow: '🌊 Пороги потока',
@@ -733,7 +733,7 @@ export function FlowToolsView({ rhoRed, rhoWarn, keyNodeMinRed, onChange }: {
   );
 }
 
-/** Правка одного порога не теряет второй: патч собирается из текущего конфига. */
+/** Editing one threshold does not lose the other: the patch is built from the current config. */
 export function flowConfigPatch(
   cfg: LayersConfig,
   p: { rhoRed?: number; rhoWarn?: number; keyNodeMinRed?: number },

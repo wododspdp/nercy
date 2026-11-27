@@ -30,7 +30,7 @@ describe('parseUnit: атомы и канон', () => {
     expect(u('с').scale).toBeCloseTo(1 / 3600, 15);
     expect(u('день').scale).toBe(24);
     expect(u('нед').scale).toBe(168);
-    expect(u('мес').scale).toBe(730); // год / 12 — решение владельца 30.09
+    expect(u('мес').scale).toBe(730); // a year / 12
     expect(u('год').scale).toBe(8760);
   });
   it('деньги, шт, чел, раз', () => {
@@ -126,7 +126,7 @@ describe('операции над измерениями', () => {
     expect(dimensionName({ T: 1 })).toBe('время');
     expect(dimensionName({ M: 1 })).toBe('деньги');
     expect(dimensionName({ N: 1 })).toBe('штуки');
-    expect(dimensionName({ P: 1 })).toBe('исполнители'); // люди или места обслуживания — решение 30.09
+    expect(dimensionName({ P: 1 })).toBe('исполнители'); // people or service places
     expect(dimensionName({})).toBe('доля');
     expect(dimensionName({ N: 1, T: -1 })).toMatch(/^частота/);
     expect(dimensionName({ M: 1, T: -1 })).toBe('ставка');
@@ -172,8 +172,8 @@ describe('Ф6: масса — базовое измерение (ответ 26)'
     if (isVarError(kg) || isVarError(t)) throw new Error('масса не разобрана');
     expect(kg.dims).toEqual({ W: 1 });
     expect(convert(2, t, kg)).toBe(2000);
-    // «г» не атом: для многих это «год» — громкая ошибка, а не тихо ×1000 за грамм
-    // решение 29.09: ошибка называет оба прочтения, и оба пишутся явно
+    // the one-letter abbreviation is not an atom: many read it as "year" — a loud error, not a silent ×1000 per gram;
+    // the error names both readings, and both are written out explicitly
     for (const u of ['г', 'деньги/г', 'Г', 'кг/г']) {
       const e = parseUnit(u);
       expect(isVarError(e) && e.message).toMatch(/«г» — год или грамм\? Напиши «год» или «грамм»/);

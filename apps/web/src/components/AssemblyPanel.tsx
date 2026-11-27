@@ -1,20 +1,20 @@
 /**
- * Ф27 в интерфейсе — что стоило распараллеливание.
+ * What parallelisation cost (fork-join in the UI).
  *
- * Панель существует ради одного числа, которого нет ни в одной другой: время
- * СБОРКИ против времени ветвей. Интуиция обещает, что k ветвей дадут ускорение
- * в k раз; барьер ждёт САМУЮ МЕДЛЕННУЮ, поэтому сборка сравнивается не со
- * средним по ветвям, а с максимумом — и оказывается хуже любой из них.
+ * The panel exists for one number found nowhere else: the JOIN time versus the
+ * branch times. Intuition promises that k branches give a k-fold speed-up; the
+ * barrier waits for the SLOWEST one, so the join is compared not with the branch
+ * mean but with the maximum — and turns out worse than any of them.
  *
- * Границы `max_i W_i ≤ W_сборки ≤ Σ_i W_i` (см. `@ops/analytic/forkjoin`)
- * показываются рядом как рамка: замкнутой формы для сети с барьером нет, и
- * подсовывать вместо неё аналитический оверлей нельзя — он посчитал бы поток по
- * станциям, не зная о ветвлении, и выдал нули. Здесь честная рамка вместо
- * ложной точности.
+ * The bounds `max_i W_i ≤ W_join ≤ Σ_i W_i` (see `@ops/analytic/forkjoin`) are
+ * shown next to it as a frame: a network with a barrier has no closed form, and
+ * an analytic overlay must not stand in for it — it would compute the flow per
+ * station without knowing about the fork and print zeros. An honest frame
+ * instead of false precision.
  *
- * `abortedParents` вынесен отдельно и красным: родитель, чья ветвь погибла,
- * никогда не соберётся. В сумме метрик его не видно — он не «медленный», он
- * пропавший, и именно так выглядит фантомный WIP.
+ * `abortedParents` is shown separately and in red: a parent whose branch died
+ * will never be joined. It is invisible in the metric sums — it is not "slow",
+ * it is lost, and that is what phantom WIP looks like.
  */
 import { useSandboxStore } from '../sandbox-store.js';
 import { fmtMetric } from '../logic/sandbox.js';
@@ -29,15 +29,15 @@ export function AssemblyPanel(): JSX.Element | null {
       <h3>⑂ Сборка веток (Ф27)</h3>
       {joins.map((j) => {
         const k = j.branchSojournMean.length;
-        // NaN = «эта ветвь в окне не наблюдалась». Считать её нулём нельзя: так
-        // рождались «средняя ветвь 0.00 · медленнейшая ∞» и рамка «∞ ≤ сборка ≤ 0».
+        // NaN = "this branch was not observed in the window". It must not count as zero: that
+        // produced "mean branch 0.00 · slowest ∞" and the frame "∞ ≤ join ≤ 0".
         const known = j.branchSojournMean.filter((x) => Number.isFinite(x));
         const enough = known.length === k && k > 0 && Number.isFinite(j.assemblyMean);
         const slowest = known.length > 0 ? Math.max(...known) : NaN;
         const sum = known.reduce((a, b) => a + b, 0);
         const avg = known.length > 0 ? sum / known.length : NaN;
         const penalty = enough && avg > 0 ? j.assemblyMean / avg : NaN;
-        // индекс, а не сравнение по значению: при равных временах метку получали ВСЕ ветви
+        // an index, not a comparison by value: with equal times ALL branches got the mark
         const slowestIdx = j.branchSojournMean.reduce(
           (best, x, i) => (Number.isFinite(x) && (best < 0 || x > (j.branchSojournMean[best] ?? -Infinity)) ? i : best),
           -1,

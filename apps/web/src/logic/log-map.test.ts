@@ -1,10 +1,10 @@
-/** Фаза 9: карта из лога и автоподбор распределений — DoD на синтетике. */
+/** Map from a log and automatic distribution fitting — acceptance checks on synthetic data. */
 import { describe, it, expect } from 'vitest';
 import { mulberry32, sample } from '@ops/core';
 import type { Ocel } from './ocel.js';
 import { logMap, fitDistribution, ksCritical, suggestRouteSelection, routePredicate } from './log-map.js';
 
-/** Лог: 100 случаев; маршрут задаётся списком шагов, событие раз в час, старт — по номеру. */
+/** Log: 100 cases; a route is given as a list of steps, one event per hour, start time by case number. */
 function logOf(routes: string[][], gapH: (k: number, i: number) => number = () => 1): Ocel {
   const acts = [...new Set(routes.flat())].sort();
   const events: Ocel['events'] = [];
@@ -29,9 +29,9 @@ describe('Ф9: карта из лога', () => {
   it('DoD: известная доля магистрали 70 % = ручной подсчёт; щупальца, возвраты, пропуски, без финала', () => {
     const routes: string[][] = [
       ...Array.from({ length: 70 }, () => MAIN),
-      ...Array.from({ length: 15 }, () => ['приём', 'проверка', 'доработка', 'проверка', 'сборка', 'выдача']), // возврат
-      ...Array.from({ length: 10 }, () => ['приём', 'сборка', 'выдача']), // пропуск проверки
-      ...Array.from({ length: 3 }, () => ['приём', 'проверка']), // без финала
+      ...Array.from({ length: 15 }, () => ['приём', 'проверка', 'доработка', 'проверка', 'сборка', 'выдача']), // return
+      ...Array.from({ length: 10 }, () => ['приём', 'сборка', 'выдача']), // check skipped
+      ...Array.from({ length: 3 }, () => ['приём', 'проверка']), // no final step
       ...Array.from({ length: 2 }, () => ['приём', 'проверка', 'сборка', 'выдача', 'претензия']), // после финала
     ];
     const m = logMap(logOf(routes), 'заявка');
@@ -41,8 +41,8 @@ describe('Ф9: карта из лога', () => {
     expect(m.tentacles.map((t) => [t.count, t.divergeAt, t.significant])).toEqual([[15, 2, true], [10, 1, true], [3, 2, false], [2, 4, false]]);
     expect(Object.keys(m.returns)).toHaveLength(15);
     expect(Object.values(m.returns)[0]).toEqual(['проверка']);
-    expect(Object.keys(m.skips)).toHaveLength(13); // 10 без проверки + 3 без сборки и выдачи
-    expect(m.unfinished).toHaveLength(3); // оборванные; «претензия после выдачи» до финала дошла — щупальце, не обрыв
+    expect(Object.keys(m.skips)).toHaveLength(13); // 10 without the check + 3 without assembly and handover
+    expect(m.unfinished).toHaveLength(3); // truncated; "complaint after handover" did reach the final step — a tentacle, not a truncation
   });
 
   it('порог существенности ровно 5 % — существенно; ответвление на первом шаге — с 0', () => {
@@ -97,7 +97,7 @@ describe('Ф9: автоподбор распределения', () => {
       expect(l[0]!.kind).toBe('lognormal');
       expect(l[0]!.ks).toBeLessThan(ksCritical(2000));
       expect(l[0]!.cv).toBeCloseTo(0.4, 1);
-      // среднее, не медиана: разброс выборочного среднего ~0.03, медиана e^μ ≈ 2.79 — отличима
+      // mean, not median: the sample mean spread is ~0.03, the median e^μ ≈ 2.79 is distinguishable
       expect(Math.abs(l[0]!.mean - 3)).toBeLessThan(0.12);
     }
     expect(fitDistribution(Array.from({ length: 30 }, () => 7))[0]).toMatchObject({ kind: 'deterministic', mean: 7, ks: 0 });
@@ -134,7 +134,7 @@ describe('У6 (владелец 29.09): маршрут — по выбранны
   it('подсказка: «семья» типов «X: …» с ≥ 3 вариантами — маршрут по ней; иначе — все', () => {
     expect(suggestRouteSelection(crm)).toEqual({ kind: 'family', prefix: 'Статус' });
     expect(suggestRouteSelection(log([['приём', 'проверка', 'выдача']]))).toEqual({ kind: 'all' });
-    expect(suggestRouteSelection(log([['А: 1', 'А: 2', 'выдача']]))).toEqual({ kind: 'all' }); // 2 варианта — не семья
+    expect(suggestRouteSelection(log([['А: 1', 'А: 2', 'выдача']]))).toEqual({ kind: 'all' }); // 2 variants are not a family
   });
 
   it('маршрут без «шума»: все три случая идут по магистрали; прочие события — атрибуты случая', () => {
@@ -143,7 +143,7 @@ describe('У6 (владелец 29.09): маршрут — по выбранны
     expect(m.mainline).toEqual(['Статус: новый', 'Статус: в работе', 'Статус: закрыт']);
     expect(m.mainlineShare).toBe(1);
     expect(m.caseAttributes).toEqual({ C0: { 'правка поля': 1, 'заметка': 1 }, C1: { 'правка поля': 2 }, C2: { 'заметка': 1 } });
-    // без выбора (все события) — три разных маршрута, как было
+    // no selection (all events) — three different routes, as before
     expect(logMap(crm, 'случай', { route: { kind: 'all' } }).mainlineShare).toBeCloseTo(1 / 3, 12);
   });
 
@@ -164,7 +164,7 @@ describe('У6 (владелец 29.09): маршрут — по выбранны
     ]);
     expect(suggestRouteSelection(acts, 'случай')).toEqual({ kind: 'all' });
     expect(logMap(acts, 'случай').mainline).toContain('Ship');
-    // семья у ДРУГОГО типа объекта — маршрут «случая» строится по всем его событиям
+    // the family belongs to ANOTHER object type — the route of the "case" type is built from all its events
     const mixed: Ocel = {
       ...crm,
       objectTypes: [...crm.objectTypes, { name: 'товар', attributes: [] }],
@@ -173,7 +173,7 @@ describe('У6 (владелец 29.09): маршрут — по выбранны
     };
     expect(suggestRouteSelection(mixed, 'случай')).toEqual({ kind: 'all' });
     expect(logMap(mixed, 'случай').mainline).toEqual(['приём', 'выдача']);
-    // у «случая» семья из 2 вариантов (повторяется), третий вариант — только у чужого типа: не семья
+    // the "case" type has a family of 2 variants (repeated), the third variant exists only for a foreign type: not a family
     const two: Ocel = {
       objectTypes: [{ name: 'случай', attributes: [] }, { name: 'товар', attributes: [] }], eventTypes: [],
       objects: [obj('K1'), obj('K2'), { ...obj('T1'), type: 'товар' }],

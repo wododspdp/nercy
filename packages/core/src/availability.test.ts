@@ -1,12 +1,12 @@
 /**
- * У6 — ДОСТУПНОСТЬ ЧЕЛОВЕКА СЛОЖНЕЕ «ЕСТЬ / НЕТ».
- *  - `presence`: на каждой ступени смены человек выходит с вероятностью p. Судья — доля
- *    времени «на месте» (`availableShare`) при часовых ступенях ≈ p (9600 розыгрышей, σ≈0.005).
- *  - `onCall`: вне смены человек берёт работу с задержкой отклика. Судьи: отклик — ровно
- *    его число на вызов (детерминированный), вызовов меньше, чем заявок (подряд — без
- *    отклика), и вызов СОКРАЩАЕТ ожидание ночью против «просто нет в смене».
- *  - без полей — прежние числа до бита (полный набор тестов ядра это и стережёт; здесь —
- *    явная сцена «presence: 1» ≡ «без поля»).
+ * A PERSON'S AVAILABILITY IS MORE THAN "PRESENT / ABSENT".
+ *  - `presence`: on every shift step the person shows up with probability p. The judge is the share
+ *    of time "on site" (`availableShare`), which with hourly steps is ≈ p (9600 draws, σ≈0.005).
+ *  - `onCall`: off shift the person takes work after a response delay. Judges: the response is
+ *    exactly its value per call (deterministic), there are fewer calls than items (back-to-back
+ *    work needs no response), and a call SHORTENS the night wait versus "simply off shift".
+ *  - without the fields — the previous numbers to the bit (the full core test suite guards that;
+ *    here is an explicit scene "presence: 1" ≡ "no field").
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type StaffingSchedule, type RunResult } from './sim.js';
@@ -57,7 +57,7 @@ describe('У6: дежурство «по звонку»', () => {
   });
 
   it('работа подряд — без нового отклика: вызовов меньше, чем обслуженных вне смены', () => {
-    // круглосуточное дежурство, плотный поток: часть заявок застаёт человека за работой
+    // round-the-clock on-call duty, dense flow: some items find the person already working
     const m = res(simulate(pooled({ period: 24, steps: [{ until: 24, servers: 0, onCall: { kind: 'deterministic', mean: 0.5 } }] }, {}, 1), RUN));
     expect(m.calls!).toBeLessThan(m.served * 0.8);
     expect(m.calls!).toBeGreaterThan(m.served * 0.2);
@@ -133,7 +133,7 @@ describe('У6: находки ревью', () => {
   it('HIGH: многозадачность соседа по пулу не ломает «подряд без отклика» у дежурного', () => {
     const solo = res(simulate(withNeighbour(false), RUN));
     const mixed = res(simulate(withNeighbour(true), RUN));
-    // доля вызовов среди взятых заявок — та же физика, сосед её не меняет
+    // the share of calls among taken items is the same physics, the neighbour does not change it
     expect(mixed.calls! / mixed.served).toBeLessThan(0.8);
     expect(Math.abs(mixed.calls! / mixed.served - solo.calls! / solo.served)).toBeLessThan(0.05);
   });
@@ -141,7 +141,7 @@ describe('У6: находки ревью', () => {
   it('MED: дежурство — не смена: «на месте» = смена + работа по вызову, а не всё дежурство', () => {
     const night: StaffingSchedule = { period: 24, steps: [{ until: 8, servers: 1 }, { until: 24, servers: 0, onCall: { kind: 'deterministic', mean: 0.5 } }] };
     const m = res(simulate(pooled(night, {}, 10), RUN));
-    // смена 8/24 = 0.333 плюс редкая ночная работа (λ=0.1, ~1 ч на вызов) — далеко от 1
+    // shift 8/24 = 0.333 plus rare night work (λ=0.1, ~1 h per call) — far from 1
     expect(m.availableShare!).toBeGreaterThan(0.36);
     expect(m.availableShare!).toBeLessThan(0.5);
     expect(m.utilization).toBeLessThanOrEqual(1);
@@ -180,13 +180,13 @@ describe('связность присутствия (presenceBlock)', () => {
 
 describe('связность: ступень через границу блока (ревью)', () => {
   it('ступень на всю неделю с presence 0.5 и блоком 24 — решение каждые сутки, а не раз в неделю', () => {
-    // одна ступень на всю неделю: без событий на границе блока доля «на месте» за неделю была бы 0 или 1
+    // one step for the whole week: without events at block boundaries the weekly "on site" share would be 0 or 1
     const weekLong: StaffingSchedule = { period: 168, steps: [{ until: 168, servers: 1, presence: 0.5 }] };
     const shares: number[] = [];
     for (let seed = 1; seed <= 40; seed++) {
       shares.push(res(simulate(pooled(weekLong, { presenceBlock: 24 }), { seed, warmup: 0, horizon: 168 })).availableShare!);
     }
-    // по суткам: 7 независимых решений → доля кратна 1/7, и почти всегда строго между 0 и 1
+    // per day: 7 independent decisions → the share is a multiple of 1/7 and almost always strictly between 0 and 1
     expect(shares.filter((x) => x > 0 && x < 1).length).toBeGreaterThan(30);
   });
 });

@@ -1,14 +1,14 @@
 /**
- * ЗАМКИ НА КНОПКУ «ПЕРЕСЛАТЬ РЕЗУЛЬТАТ» И НА ОТКРЫТИЕ ПО ССЫЛКЕ.
+ * REGRESSION TESTS FOR THE "FORWARD THE RESULT" BUTTON AND OPENING VIA A LINK.
  *
- * DOM в репо нет, поэтому каждое решение вынесено туда, где его видно без
- * браузера: канал — чистой функцией, исполнение — функцией с подменным
- * `navigator`, разметка — компонентом без хуков (образец `GapFinding`).
- * Открытие по ссылке проверяется статическим рендером корня с подменным
- * `window`: инициализаторы состояния в нём выполняются, эффекты — нет, и
- * это ровно первый кадр, который видит получатель.
+ * The repo has no DOM, so every decision is moved to where it can be seen
+ * without a browser: the channel is a pure function, the execution is a
+ * function with a fake `navigator`, the markup is a hook-free component
+ * (modelled on `GapFinding`). Opening via a link is checked by a static
+ * render of the root with a fake `window`: state initialisers run in it,
+ * effects do not, and that is exactly the first frame a recipient sees.
  *
- * Файл `.test.ts`, а не `.tsx`: корневой `vitest.config.ts` собирает только их.
+ * The file is `.test.ts`, not `.tsx`: the root `vitest.config.ts` only collects those.
  */
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -167,7 +167,7 @@ describe('открытие по ссылке: первый кадр у полу�
     const est = estimate(pains, buildScale(choice, 'GEL'), refinements);
     const plain = estimate(pains, buildScale(choice, 'GEL'));
     const want = formatMoneyRange(est.moneyRounded, CURRENCIES.find((c) => c.code === 'GEL')!);
-    // уточнение обязано менять число, иначе замок на него слеп
+    // the refinement must change the number, otherwise the test is blind to it
     expect(est.moneyRounded).not.toEqual(plain.moneyRounded);
 
     const html = openAt(
@@ -223,7 +223,7 @@ describe('режим получателя: плашка и приговор', ()
     const html = renderToStaticMarkup(
       createElement(Diagnostic),
     );
-    // корень без ссылки — обычный первый экран, плашки нет
+    // root without a link — the ordinary first screen, no recipient note
     expect(html).not.toContain(COPY.received.button);
 
     g.window = {
@@ -243,7 +243,7 @@ describe('режим получателя: плашка и приговор', ()
     expect(linked).toContain(COPY.received.button);
     expect(linked).toContain(COPY.received.verdictLead);
     expect(linked).not.toContain(COPY.result.verdictLead);
-    // плашка СТОИТ ДО приговора
+    // the note comes BEFORE the verdict
     expect(linked.indexOf(text)).toBeLessThan(linked.indexOf('class="verdict"'));
   });
 

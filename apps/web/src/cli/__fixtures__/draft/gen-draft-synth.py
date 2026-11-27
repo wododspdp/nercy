@@ -1,13 +1,13 @@
-"""U3-П5: СИНТЕТИЧЕСКИЕ выгрузки на 4 недели для теста `ops draft` (путь «сырой файл → черновик» без ручных правок).
+"""SYNTHETIC 4-week exports for the `ops draft` test (the "raw file → draft" path without manual edits).
 
-Формы — те же, что у фикстур ops import (../import): МИС клиники «строка = визит на шаг» (маппинг clinic-visits.map.json)
-и автосервис «строка = заказ-наряд» (маппинг autoservice-orders.map.json). Отличие — длина: 4 недели, чтобы discover
-(ритм недели — от недели) и backtest на отложенной четверти (окно ≥ 100 ч) работали. Очереди — настоящие (FIFO по
-свободному исполнителю), время работы — известное: регистратура 2–5 мин, приём 10–30, касса 1–4; приёмка 10–20,
-ремонт 40–180, выдача — клиент забирает за 5–60 мин. Приход — пуассон в будни, клиника 8–19 (4/ч), сервис 9–18 (1.2/ч).
-Данные выдуманы, детерминированно (сид), личных данных нет.
+The shapes are the same as in the ops import fixtures (../import): a clinic system "row = a visit to a step" (mapping clinic-visits.map.json)
+and a car service "row = a work order" (mapping autoservice-orders.map.json). The difference is the length: 4 weeks, so that discover
+(the weekly rhythm needs at least a week) and the backtest on the hold-out quarter (window ≥ 100 h) work. The queues are real (FIFO by
+free worker), the work time is known: reception 2–5 min, appointment 10–30, cash desk 1–4; intake 10–20,
+repair 40–180, handover — the customer picks up within 5–60 min. Arrivals are Poisson on weekdays, clinic 8–19 (4/h), service 9–18 (1.2/h).
+The data is invented, deterministic (seeded), there is no personal data.
 
-Запуск: python -X utf8 gen-draft-synth.py  (пишет файлы рядом)
+Run: python -X utf8 gen-draft-synth.py  (writes the files next to itself)
 """
 import os
 import random
@@ -34,7 +34,7 @@ def arrivals(start, days, h0, h1, rate):
 
 
 class Pool:
-    """FIFO: заявка берёт исполнителя, освободившегося раньше всех."""
+    """FIFO: an item takes the worker that became free earliest."""
 
     def __init__(self, names):
         self.free = {n: datetime.min for n in names}

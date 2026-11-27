@@ -5,16 +5,16 @@ import { fullConfig, buildNetwork } from './build-network.js';
 import { replicate, passRate } from '@ops/core';
 
 /**
- * Solver прогоняется по всем 12 curated ПРОДовыми опциями (HIGH-1 ревью:
- * тест обязан совпадать с прод, иначе эталонный best.cost плывёт).
- * Требования ТЗ на каждую задачу:
- *  - solvable (best≠null, passRate≥SLO, в бюджете);
- *  - НЕТРИВИАЛЬНА: стартовая min-конфигурация НЕ проходит SLO;
- *  - фронтир непуст.
+ * The solver runs over every curated task with PRODUCTION options (the test
+ * must match production, otherwise the reference best.cost drifts).
+ * Requirements for each task:
+ *  - solvable (best≠null, passRate≥SLO, within budget);
+ *  - NON-TRIVIAL: the starting min configuration does NOT meet the SLO;
+ *  - the frontier is non-empty.
  */
 const OPTS = DEFAULT_SOLVE_OPTS;
 
-/** passRate стартовой (min) конфигурации — для проверки нетривиальности. */
+/** passRate of the starting (min) configuration — for the non-triviality check. */
 function startPassRate(taskId: string): number {
   const task = CURATED.find((t) => t.id === taskId)!;
   const net = buildNetwork(task, fullConfig(task));
@@ -37,10 +37,10 @@ describe('curated pack: solvable + нетривиальность + фронти
       );
     }
     /*
-     * Ф54: банк вырос с 12 до 15 — добавлены задачи на физику, которой в нём не
-     * было вовсе: повтор с видимой потерей, узел-задержка и параллельная сборка.
-     * Число держится ЖЁСТКО (а не «≥ 12»): молча выпавшая задача — это тихо
-     * потерянная тема, и заметить её иначе нечем.
+     * The bank grew from 12 to 15: tasks were added for physics it lacked entirely —
+     * retry with visible loss, a delay node and parallel assembly.
+     * The count is pinned EXACTLY (not "≥ 12"): a silently dropped task is a quietly
+     * lost topic, and nothing else would notice it.
      */
     expect(results.size).toBe(15);
   });
@@ -50,13 +50,13 @@ describe('curated pack: solvable + нетривиальность + фронти
       const r = results.get(task.id)!;
       expect(r.solvable, `${task.id} не solvable`).toBe(true);
       expect(r.best!.cost).toBeLessThanOrEqual(task.budget);
-      // запас: не на кромке 0.9 (HIGH-1 — устойчивость эталонного ответа)
+      // margin: not on the 0.9 edge (stability of the reference answer)
       expect(r.best!.passRate, `${task.id} pr на кромке`).toBeGreaterThanOrEqual(task.slo.passRate + 0.02);
       expect(r.frontier.length).toBeGreaterThan(0);
     });
   }
 
-  // нетривиальность: старт НЕ должен проходить (иначе задача пустая)
+  // non-triviality: the start must NOT pass (otherwise the task is empty)
   for (const task of CURATED) {
     it(`${task.id}: стартовая конфигурация НЕ проходит SLO`, () => {
       expect(startPassRate(task.id), `${task.id} тривиальна: старт проходит`).toBeLessThan(task.slo.passRate);

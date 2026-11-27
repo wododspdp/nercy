@@ -1,7 +1,7 @@
 /**
- * У8 (приложение): окна времени на рёбрах — перевод в движок, импорт/экспорт без потерь,
- * мусор — громко, проверка до кнопки (та же, что в движке, у узла), склейка и удаление,
- * аналитика отказывает, прогон видит маршрут по часам.
+ * Time windows on edges (app side): conversion to the engine, lossless import/export,
+ * garbage is rejected loudly, the pre-run check (same as the engine's, at the node), merge and removal,
+ * the analytics refuses, the run sees routing by the hour.
  */
 import { describe, it, expect } from 'vitest';
 import {

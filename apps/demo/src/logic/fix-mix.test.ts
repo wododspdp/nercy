@@ -1,10 +1,10 @@
 /**
- * ЗАМКИ НА ОСЬ «КТО ЧИНИТ».
+ * LOCKS ON THE "WHO FIXES IT" AXIS.
  *
- * Проверяется не арифметика сложения, а два свойства, на которых держится
- * смысл: расклад СХОДИТСЯ с картой (сумма ступеней = число задетых узлов) и
- * ось НЕ ВЫРОЖДЕНА (если бы всё оказалось «нужна разработка», ось перестала бы
- * что-либо сообщать и превратилась в рекламный баннер).
+ * What is tested is not addition arithmetic but two properties the meaning
+ * rests on: the breakdown ADDS UP to the map (sum of tiers = number of affected
+ * nodes) and the axis is NOT DEGENERATE (if everything turned out "needs
+ * development", the axis would stop saying anything and become an ad banner).
  */
 import { describe, expect, it } from 'vitest';
 import { FIX_ORDER, fixMix, fixShare } from './fix-mix.js';
@@ -32,10 +32,10 @@ describe('расклад «кто чинит»', () => {
   });
 
   /**
-   * 🔴 ОСЬ ОБЯЗАНА БЫТЬ ОСЬЮ. Разметка, где всё сводится к одной ступени,
-   * технически валидна и содержательно пуста: «всё чините сами» обесценивает
-   * работу, «везде нужна разработка» читается как желание продать. Замок
-   * держит смысл разметки, а не факт её наличия.
+   * 🔴 THE AXIS MUST BE AN AXIS. A labelling where everything falls into one
+   * tier is technically valid and substantively empty: "fix it all yourself"
+   * devalues the work, "development needed everywhere" reads as a wish to sell.
+   * The lock holds the meaning of the labelling, not the fact that it exists.
    */
   it('в дереве представлены все три ступени, и ни одна не проглатывает остальные', () => {
     const счёт: Record<FixKind, number> = { self: 0, setup: 0, build: 0 };
@@ -58,7 +58,7 @@ describe('расклад «кто чинит»', () => {
   it('доли считаются от задетых и в сумме дают около сотни', () => {
     const mix = fixMix(diagnose(все));
     const сумма = FIX_ORDER.reduce((acc, kind) => acc + fixShare(mix, kind), 0);
-    // округление каждой доли даёт расхождение не больше числа ступеней
+    // rounding each share gives a discrepancy of at most the number of tiers
     expect(Math.abs(сумма - 100)).toBeLessThanOrEqual(FIX_ORDER.length);
   });
 });

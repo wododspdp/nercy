@@ -1,10 +1,10 @@
 /**
- * Б-205 / Б-180 (23.11.2026): конструктор «Отделы и доход ролей» — отделы (роли), их доход (оклад, надбавка за роль,
- * сдельная часть шагов), требования роли (присутствие, снятие с шагов), роль-источник; у человека — домашний отдел
- * и свой доход. Формат — тот же, что в файле модели (`departments[]`, `resources[]`); считает `logic/motivation.ts`,
- * проверяет `incomeProblems` (L040) — здесь только ввод. Не физика: прогон не сбрасывается.
+ * The "departments and role income" editor — departments (roles), their income (salary, role bonus, piece-rate part
+ * of steps), role requirements (presence, removal from steps), the source role; for a person — the home department
+ * and own income. The format is the same as in the model file (`departments[]`, `resources[]`); the math is in
+ * `logic/motivation.ts`, checks in `incomeProblems` (L040) — this is input only. Not physics: the run is not reset.
  *
- * Представление (`MotivationEditorView`) отделено от стора ради замка рендера (как `DepartmentFieldView`).
+ * The view (`MotivationEditorView`) is separated from the store for the sake of the render lock (as `DepartmentFieldView`).
  */
 import type { SandboxNet, RoleIncome, RolePiece, DepartmentDef } from '../logic/sandbox.js';
 import { useSandboxStore } from '../sandbox-store.js';
@@ -13,8 +13,8 @@ import { incomeProblems } from '../logic/motivation.js';
 import { useNetEditLocked, lockAttrs } from './sandbox-tools.js';
 
 /**
- * Б-281: правка — ИМЕНОВАННЫМИ действиями (экшены стора `org*`), а не функцией над сетью: стор по имени отличает
- * косметику (подпись отдела) от смысла (доход, требования, состав) — в СТОП-фазе диагноза первая разрешена, второе нет.
+ * Edits are NAMED actions (store actions `org*`), not a function over the network: by name the store tells cosmetics
+ * (a department label) from meaning (income, requirements, membership) — in the STOP phase of a diagnosis the former is allowed, the latter is not.
  */
 export interface OrgActions {
   rename: (id: string, title: string) => void;
@@ -28,14 +28,14 @@ export interface OrgActions {
 const grid = { display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 8px', alignItems: 'center' } as const;
 const box = { border: '1px solid var(--line)', borderRadius: 8, padding: 8, marginTop: 6 } as const;
 
-/** Редактор дохода (роли или человека). Пустое поле — не задано. */
+/** Income editor (of a role or a person). An empty field — not set. */
 export function IncomeEditorView({ income, steps, currency, onChange, testId, locked = false }: {
   income: RoleIncome;
   steps: ReadonlyArray<{ id: string; label?: string }>;
   currency: string | null;
   onChange: (inc: RoleIncome | undefined) => void;
   testId: string;
-  /** Б-363: СТОП-фаза диагноза — доход заперт (стор `orgUpdateRole`/`orgSetPersonIncome` его не пустит) */
+  /** STOP phase of a diagnosis — income is locked (the store's `orgUpdateRole`/`orgSetPersonIncome` will not accept it) */
   locked?: boolean;
 }): JSX.Element {
   const cur = currency ?? 'ден.';
@@ -140,10 +140,11 @@ function DepartmentCard({ net, d, on, locked }: { net: SandboxNet; d: Department
   );
 }
 
-/** Представление: вся правка — через именованные действия `on` (экшены стора `org*`, Б-281). */
+/** The view: all edits go through the named actions `on` (store actions `org*`). */
 /**
- * `locked` (Б-363) — СТОП-фаза диагноза: состав отделов, роли и доход заперты (как в сторе); название отдела и
- * отдел человека из заведённых — косметика, их стор в СТОП пускает, поэтому они не выключаются.
+ * `locked` — STOP phase of a diagnosis: department membership, roles and income are locked (as in the store); a
+ * department name and a person's department chosen from existing ones are cosmetics, the store accepts them in STOP,
+ * so they are not disabled.
  */
 export function MotivationEditorView({ net, on, locked = false }: { net: SandboxNet; on: OrgActions; locked?: boolean }): JSX.Element {
   const defs = net.departments ?? [];

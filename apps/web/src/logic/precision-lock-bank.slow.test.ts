@@ -1,10 +1,10 @@
 /**
- * Б-310 / Б-75 (решение владельца 24.11, вариант «а»): замок точности банка (`biz-bank`, сиды 1–5) с потолком замка
- * 800 повторов / 80 млн событий (`PRECISION_LOCK_SLOW_*`). Цель не тронута (±1%, хвост ±2%), умолчания продукта
- * (200 / 20 млн) — тоже.
+ * The precision lock of the bank (`biz-bank`, seeds 1–5) with a lock ceiling of
+ * 800 replications / 80 M events (`PRECISION_LOCK_SLOW_*`). The target is untouched (±1%, tail ±2%), and so are the product
+ * defaults (200 / 20 M).
  *
- * МЕДЛЕННЫЙ: ~10 мин на 5 сидов (замер Б-310: 429…800 повторов, 75–166 с на сид) — в общий прогон НЕ входит
- * (`SLOW_TESTS` в vitest.config.ts), запуск: `pnpm test:slow`. При потолке 400 / 40 млн банк дотягивал на 1 сиде из 5.
+ * SLOW: ~10 min for 5 seeds (measured: 429…800 replications, 75–166 s per seed) — NOT part of the common run
+ * (`SLOW_TESTS` in vitest.config.ts), run with `pnpm test:slow`. At a ceiling of 400 / 40 M the bank reached the target on 1 seed of 5.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { PRECISION_LOCK_SLOW_MAX_REPS, PRECISION_LOCK_SLOW_EVENT_CAP, PRECISION_MAX_REPS, PRECISION_EVENT_CAP, roundingUnit, displayHw } from './precision.js';
@@ -31,7 +31,7 @@ describe('🔴 Б-310: банк — точность на 5 сидах при п
     it(`сид ${seed}: цель достигнута, повторов не больше потолка замка`, async () => {
       const t0 = Date.now();
       const st = useSandboxStore.getState();
-      // Б-320: банк — проверенный, грузится как пользователь — кнопкой заготовки (`applyPreset`)
+      // the bank is a checked template, loaded as a user does — by the template button (`applyPreset`)
       const bank = BUSINESS_TEMPLATES.find((t) => t.id === 'biz-bank')!.make();
       st.reset(); st.applyPreset('biz-bank');
       expect(useSandboxStore.getState().net.stations.map((x) => x.id)).toEqual(bank.stations.map((x) => x.id));
@@ -39,7 +39,7 @@ describe('🔴 Б-310: банк — точность на 5 сидах при п
       await useSandboxStore.getState().run();
       const s = useSandboxStore.getState(); const r = s.result!;
       const p = r.precision!;
-      // итог замера — в лог (для бэклога): повторов, худшая величина, время
+      // the measurement result goes to the log: replications, the worst quantity, the time
       console.log(`[Б-310] сид ${seed}: met=${p.met} повторов=${p.reps} худшая=${p.worst.key} ±${(p.worst.rel * 100).toFixed(2)}% (×${p.worst.excess.toFixed(3)} цели) ${((Date.now() - t0) / 1000).toFixed(0)} с`);
       expect(p.met, `seed ${seed}: ${s.message} / ${p.capped}`).toBe(true);
       expect(p.reps).toBeLessThanOrEqual(PRECISION_LOCK_SLOW_MAX_REPS);

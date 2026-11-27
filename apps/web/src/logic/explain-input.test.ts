@@ -17,7 +17,7 @@ describe('buildExplainInput', () => {
     const input = buildExplainInput(cafe, { servers: { BAR: 4 }, buffer: {} }, summary, null);
     expect(input.topNodes[0]!.id).toBe('BAR');
     expect(input.task.sources.length).toBe(cafe.principleTags.length);
-    // игрок потратил 400, дешёвая точка фронтира с p95≤8 = 200 → 2× дороже
+    // the player spent 400, the cheap frontier point with p95≤8 = 200 → 2× costlier
     expect(input.frontierDiff).not.toBeNull();
     expect(input.frontierDiff!.ratio).toBe(2);
     expect(input.metrics.pass).toBe(true);

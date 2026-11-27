@@ -1,18 +1,19 @@
 /**
- * Ф52 п.1 — ВИД панели «🌪 Откуда неопределённость»: решения «что показать и
- * КАКИМ числом» вынесены из JSX.
+ * VIEW of the "Where the uncertainty comes from" panel: the decisions "what to
+ * show and AS WHICH number" are taken out of the JSX.
  *
- * ЗАЧЕМ. Ревьюер вставил `throw new Error('МУТАНТ')` в тело `SensitivityPanel`
- * и прогнал ВЕСЬ набор (158 файлов / 3325 тестов) — не упало ничего: компонент
- * не исполнялся ни одним тестом. Числа панели (эластичности, доли дисперсии,
- * цена прогона, плашка «отчёт на другом окне») жили прямо в разметке, а всё,
- * что живёт в разметке, в этом проекте не проверяется НИЧЕМ — и молча
- * расходится с тем, что посчитал движок.
+ * WHY. A `throw new Error(...)` inserted into the body of `SensitivityPanel`
+ * did not fail a single test of the whole suite: the component was not
+ * executed by any test. The panel's numbers (elasticities, variance shares, run
+ * cost, the "report is for a different window" banner) lived right in the
+ * markup, and whatever lives in the markup is not checked by ANYTHING in this
+ * project — and silently diverges from what the engine computed.
  *
- * Здесь ровно форматирование и выбор, а не арифметика: числа считают
- * `sensitivity.ts` и `window-freshness.ts`, этот модуль решает, какое из них и
- * в каком виде попадёт человеку на экран. Панель после выноса — проводка
- * стор → `SensitivityView`, и обе половины заперты `sensitivity-panel.test.ts`.
+ * This module is formatting and selection only, not arithmetic: the numbers are
+ * computed by `sensitivity.ts` and `window-freshness.ts`; this module decides
+ * which of them reaches the user's screen and in what form. After the
+ * extraction the panel is just wiring store → `SensitivityView`, and both
+ * halves are covered by `sensitivity-panel.test.ts`.
  */
 import { fmtMetric } from './sandbox.js';
 import {
@@ -22,35 +23,35 @@ import {
 import { staleWindowNote, type RunWindow } from './window-freshness.js';
 
 /**
- * П1.5: настройки торнадо вкладки «Чувствительность» — одна функция для экрана и `ops explain` (сильнейший рычаг
- * в CLI — тем же расчётом, что полоса торнадо на экране). Вилки меток — плечи до краёв (этап 1, аудит 07.11).
+ * Tornado settings of the "Sensitivity" tab — one function for the screen and for `ops explain` (the strongest
+ * lever in the CLI comes from the same computation as the tornado bar on screen). Mark ranges give arms to their edges.
  */
 export function tornadoCfg(run: { seed: number; R: number; warmup: number; horizon: number }, metric: SensMetricId = 'leadMean', shiftPct = 10): SensRunCfg {
   return { seed: run.seed, R: Math.max(2, Math.round(run.R)), warmup: run.warmup, horizon: run.horizon, metric, shift: Math.abs(shiftPct) / 100, useRanges: true };
 }
 
 /**
- * Скорость движка на этой машине по замеру блока (`sensitivity.test.ts`,
- * «бюджет»): ≈1.8 млн событий в секунду. Нужна ровно для одного — сказать
- * ЗАРАНЕЕ, на сколько замрёт вкладка. Ожидание, о котором предупредили,
- * и ожидание, о котором не предупредили, — разные события.
+ * Engine speed on the development machine as measured by the budget test in
+ * `sensitivity.test.ts`: ≈1.8M events per second. Needed for one thing only —
+ * to say IN ADVANCE how long the tab will freeze. A wait that was announced and
+ * a wait that was not are different events.
  */
 export const EVENTS_PER_SEC = 1_800_000;
 
 export const pct = (x: number, d = 0): string => (Number.isFinite(x) ? `${(x * 100).toFixed(d)} %` : '—');
 export const num = (x: number, d = 2): string => (Number.isFinite(x) ? x.toFixed(d) : '—');
 
-/* ── шапка и цена ── */
+/* ── header and cost ── */
 
-/** Живое окно прогона в шапке: под ним стоят числа отчёта, и они могут быть с ДРУГОГО окна. */
+/** Live run window in the header: the report numbers sit under it, and they may come from a DIFFERENT window. */
 export function runWindowLine(seed: number, warmup: number, horizon: number): string {
   return `seed=${seed} · прогрев ${warmup} · окно ${horizon}`;
 }
 
 /**
- * Плашка «отчёт посчитан на другом окне». Пока отчёта нет, сравнивать нечего —
- * и предупреждения быть не должно: плашка на пустом месте обесценивает плашку
- * по делу.
+ * The "report was computed for a different window" banner. While there is no
+ * report there is nothing to compare — and there must be no warning: a banner
+ * out of nowhere devalues the banner that matters.
  */
 export function reportStaleNote(
   rep: TornadoReport | null,
@@ -62,15 +63,15 @@ export function reportStaleNote(
 }
 
 export interface CostLine {
-  /** торнадо не запускается — цена уступает место причине */
+  /** the tornado is not started — the cost gives way to the reason */
   refused: boolean;
   head: string;
   text: string;
-  /** сколько замрёт вкладка; у отказа пусто */
+  /** how long the tab will freeze; empty for a refusal */
   secondsText: string;
 }
 
-/** Цена прогона ЧИСЛОМ до запуска, а не после: секунды считаются из событий плана. */
+/** Run cost AS A NUMBER before the start, not after: seconds are computed from the plan's events. */
 export function costLine(plan: TornadoPlan): CostLine {
   if (plan.refusal !== undefined) {
     return { refused: true, head: '⛔ Торнадо не запускается.', text: plan.refusal, secondsText: '' };
@@ -89,8 +90,8 @@ export function costLine(plan: TornadoPlan): CostLine {
 export interface ParamsNote { header: string; text: string; }
 
 /**
- * Заблокированные рычаги — на экран ВСЕГДА, ещё до запуска: пустое место в
- * торнадо читается как «параметр не важен», а он может быть просто несдвигаемым.
+ * Blocked levers are ALWAYS shown, even before the start: an empty slot in the
+ * tornado reads as "the parameter does not matter", while it may simply be non-shiftable.
  */
 export function blockedNote(plan: TornadoPlan): ParamsNote | null {
   if (plan.blocked.length === 0) return null;
@@ -100,7 +101,7 @@ export function blockedNote(plan: TornadoPlan): ParamsNote | null {
   };
 }
 
-/** Отрезанные лимитом рычагов — тоже названы: их нет ни в торнадо, ни в параметрической части. */
+/** Levers cut off by the lever limit are named too: they are neither in the tornado nor in the parametric part. */
 export function droppedNote(plan: TornadoPlan): ParamsNote | null {
   if (plan.dropped.length === 0) return null;
   return {
@@ -109,30 +110,30 @@ export function droppedNote(plan: TornadoPlan): ParamsNote | null {
   };
 }
 
-/* ── торнадо ── */
+/* ── tornado ── */
 
 export interface TornadoBar {
   paramId: string;
   label: string;
-  /** эластичность, как она печатается справа от полосы */
+  /** the elasticity as printed to the right of the bar */
   value: string;
-  /** ширина полосы в процентах ПОЛУОСИ (максимум по модулю занимает всю половину) */
+  /** bar width in percent of the HALF-AXIS (the largest absolute value takes the whole half) */
   widthPct: string;
-  /** полоса влево от нуля: «параметр вверх — итог ВНИЗ» */
+  /** bar to the left of zero: "parameter up — outcome DOWN" */
   negative: boolean;
   significant: boolean;
-  /** значимость и оговорки СЛОВАМИ: цвет один информацию не несёт (WCAG 1.4.1) */
+  /** significance and caveats IN WORDS: colour alone carries no information (WCAG 1.4.1) */
   rowText: string;
 }
 
 /**
- * Геометрия полос. Пустой список = рисовать нечего (ни одной конечной
- * эластичности либо все нули) — это не «пустая диаграмма», а её отсутствие.
+ * Bar geometry. An empty list = nothing to draw (no finite elasticity at all,
+ * or all zeros) — that is not an "empty chart" but its absence.
  */
 export function tornadoBars(rep: TornadoReport): TornadoBar[] {
   const finite = rep.entries.filter((e) => Number.isFinite(e.elasticity));
   if (finite.length === 0) return [];
-  // ревью 07.11: по вилкам ранг — по размаху итога, значит и длина полосы по нему (иначе торнадо не убывает)
+  // by ranges the rank is by the swing of the outcome, so the bar length follows it too (otherwise the tornado is not decreasing)
   const byRange = rep.entries.some((e) => e.range !== undefined);
   const size = (e: TornadoReport['entries'][number]): number => (byRange ? (Number.isFinite(e.swing) ? e.swing : 0) : Math.abs(e.elasticity));
   const max = Math.max(...finite.map(size));
@@ -152,13 +153,13 @@ export function tornadoBars(rep: TornadoReport): TornadoBar[] {
   });
 }
 
-/* ── разложение дисперсии ── */
+/* ── variance decomposition ── */
 
 export interface VarianceRow {
   nodeId: string;
-  /** строка остатка тождества — служебная, не узел сети */
+  /** the row of the identity's residual — auxiliary, not a network node */
   residual: boolean;
-  /** «← источник разброса» / «← где долго»: ответы РАЗНЫЕ, и оба видны */
+  /** "← source of spread" / "← where it is slow": the answers DIFFER, and both are visible */
   marks: Array<{ text: string; warn: boolean }>;
   share: string;
   delay: string;
@@ -166,7 +167,7 @@ export interface VarianceRow {
 }
 
 export interface VarianceView {
-  /** непустая строка = разложения нет, и вот почему (таблицы тогда тоже нет) */
+  /** non-empty string = there is no decomposition, and this is why (then there is no table either) */
   note: string | null;
   rows: VarianceRow[];
   footer: string;
@@ -186,7 +187,7 @@ export function varianceView(vd: VarianceDecomposition): VarianceView {
       residual,
       marks,
       share: pct(s.share, 1),
-      // у остатка тождества суммарного ожидания нет по построению — «—», а не 0
+      // the identity's residual has no total waiting by construction — "—", not 0
       delay: residual ? '—' : num(s.delayContribution, 0),
       level: num(s.meanLevel, 3),
     };
@@ -194,7 +195,7 @@ export function varianceView(vd: VarianceDecomposition): VarianceView {
   return { note: null, rows, footer: `Ковариации оценены по ${vd.R} репликациям.` };
 }
 
-/* ── два источника неопределённости ── */
+/* ── two sources of uncertainty ── */
 
 export interface TermRow {
   paramId: string;
@@ -212,9 +213,9 @@ export interface OmittedView {
 export interface UncertaintyView {
   verdict: string;
   terms: TermRow[];
-  /** null = отсекать было нечего; иначе ±X — НИЖНЯЯ ГРАНИЦА, и это сказано */
+  /** null = nothing was left out; otherwise ±X is a LOWER BOUND, and that is stated */
   omitted: OmittedView | null;
-  /** ревью 9038832: числа без годной неточности (вилка не вокруг числа / «на замере» без точности) — списком, не только в строке */
+  /** numbers without a usable inaccuracy (range not around the number / "on a measurement" without accuracy) — as a list, not only in the verdict line */
   gaps: OmittedView | null;
 }
 
@@ -246,7 +247,7 @@ export function uncertaintyView(u: UncertaintySplit): UncertaintyView {
   };
 }
 
-/** Хвост панели: метрика итога. Отчёта нет — «—», а не выдуманный ноль. */
+/** Panel footer: the outcome metric. No report — "—", not a made-up zero. */
 export function metricFooter(rep: TornadoReport | null): string {
   return `Метрика итога: ${fmtMetric(rep?.baseMean ?? NaN, 3)}.`;
 }

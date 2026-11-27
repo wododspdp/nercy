@@ -30,7 +30,7 @@ describe('generateLadder M3: валидация на истинной модел
     expect(r.rejections[0]).toContain('тривиальна');
   });
   it('нестабильная (ρ≥1) → reject (движок ловит throughput≪λ)', async () => {
-    const bad = JSON.stringify({ ...JSON.parse(validM3), lambda: 3 }); // QC с петлёй при λ=3 → перегруз
+    const bad = JSON.stringify({ ...JSON.parse(validM3), lambda: 3 }); // QC with a self-loop at λ=3 → overload
     const r = await generateLadder('M3', 'x', { llm: mock(bad), maxAttempts: 1 });
     expect(r.ok).toBe(false);
     expect(r.rejections[0]).toContain('нестабильна');
@@ -82,6 +82,6 @@ describe('generateLadder M4: валидация паттерна (есть на�
     const spec = { kind: 'spec', trend: { base: 30, slope: 0 }, spikes: [{ at: 5, magnitude: 40, label: 'x' }], cv: 1 };
     const r = await generateLadder('M4', 'x', { llm: mock(JSON.stringify({ ...JSON.parse(validM4), spec })), maxAttempts: 1 });
     expect(r.ok).toBe(false);
-    expect(r.rejections[0]).toContain('структуры'); // spike вне горизонта → нет реальной структуры
+    expect(r.rejections[0]).toContain('структуры'); // spike outside the horizon → no real structure
   });
 });

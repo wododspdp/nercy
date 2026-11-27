@@ -1,76 +1,76 @@
 /**
- * У12 — ДЕНЬГИ НА НАХОДКАХ. Находка без суммы — «интересно»; с суммой — решение: «очередь у
- * старшего стоит ≈ 4 200 ₾ в неделю, из них 3 100 — ночная дыра в смене».
+ * MONEY ON FINDINGS. A finding without an amount is "interesting"; with an amount it is a decision: "the queue at the
+ * senior specialist costs ≈ 4,200 ₾ a week, 3,100 of it is the night gap in the shift".
  *
- * Цены задаёт человек (`net.costs`), числа — прогон, свёртка — этот модуль (LLM не считает).
- *  - ожидание: цена часа ожидания заявки (по классу или общая `*`) × очередь Lq (по Литтлу Lq —
- *    среднее число ждущих, значит деньги «в единицу времени»); у классов Lq_k = λ_k · Wq_k;
- *  - причины ожидания (У3): деньги очереди станции делятся по долям «нет в смене / заняты /
- *    заблокировано / прочее» — это разбивка той же суммы, а не новая находка (без двойного счёта);
- *  - пропуск шага (У9): цена одной заявки с меткой × ушедших с меткой в единицу времени;
- *  - потери: цена потерянной заявки × (отброшенные + в DLQ + ушедшие не дождавшись) в единицу времени;
- *  - прерывания (П2.4): цена одного прерывания × прерываний шага в единицу времени (`perPreemption`).
- * Каждая сумма считается в КАЖДОЙ репликации — отсюда среднее и 95% ДИ, а не одно число.
+ * Prices are set by a human (`net.costs`), numbers come from the run, this module only folds them (the LLM computes nothing).
+ *  - waiting: price of an hour of a job's waiting (per class or the common `*`) × queue Lq (by Little's law Lq is the
+ *    mean number waiting, hence money "per unit of time"); for classes Lq_k = λ_k · Wq_k;
+ *  - waiting causes: the station's queue money is split by the shares "off shift / busy / blocked / other" — a
+ *    breakdown of the same amount, not a new finding (no double counting);
+ *  - skipped step: price of one tagged job × tagged departures per unit of time;
+ *  - losses: price of a lost job × (dropped + in DLQ + abandoned) per unit of time;
+ *  - preemptions: price of one preemption × the step's preemptions per unit of time (`perPreemption`).
+ * Every amount is computed in EVERY replication — hence a mean and a 95% CI rather than a single number.
  */
 import { confidenceIntervalT } from '@ops/analytic';
 import type { RunResult } from '@ops/core';
 import type { SandboxNet } from './sandbox.js';
 import { lossMoneyOfRun } from './losses.js';
-import { parseMoneyLayers, type MoneyLayersSpec } from './money-layers-spec.js'; // U3-П4
+import { parseMoneyLayers, type MoneyLayersSpec } from './money-layers-spec.js';
 
-export interface CostsSpec extends MoneyLayersSpec { // U3-П4: слои обхода, ABC, цикла денег (money-layers-spec.ts)
-  /** подпись валюты в отчёте (₾, ₽, $) */
+export interface CostsSpec extends MoneyLayersSpec { // also carries the bypass, ABC and cash-cycle layers (money-layers-spec.ts)
+  /** currency label in the report (₾, ₽, $) */
   currency?: string;
-  /** единиц модельного времени в неделе — суммы показываются «в неделю» (часы — 168) */
+  /** model time units per week — amounts are shown "per week" (hours — 168) */
   unitsPerWeek?: number;
-  /** цена ЧАСА (единицы времени) ожидания одной заявки: по классу или общая `*` */
+  /** price of an HOUR (time unit) of one job's waiting: per class or the common `*` */
   waitPerHour?: Record<string, number>;
-  /** цена одной заявки, ушедшей с меткой пути (У9: «выдал без акта» → разбор, скидка) */
+  /** price of one job that departed with a path tag (e.g. "handed over without the act" → dispute, discount) */
   perTag?: Record<string, number>;
-  /** цена одной потерянной заявки (отброшена, в DLQ, ушла не дождавшись) */
+  /** price of one lost job (dropped, in DLQ, abandoned) */
   perLost?: number;
-  /** П2.4: цена ОДНОГО прерывания работы срочной заявкой (брак, переналадка, недовольство) */
+  /** price of ONE preemption of work by an urgent job (defects, retooling, dissatisfaction) */
   perPreemption?: number;
   /*
-   * Б-375 (решение владельца 24.11.2026): ОДНА таблица цен в файле сети — цены экрана денег живут здесь же,
-   * под теми же именами, что в `EconomicsSpec`. Нет ключа — учебная цена тренажёра (старые файлы читаются
-   * как раньше). Сборка спеки — `economicsOf` (economics.ts).
+   * ONE price table in the network file: the money-screen prices live here too, under the same names as in
+   * `EconomicsSpec`. A missing key means the simulator's teaching price (old files read as before). The spec is
+   * assembled by `economicsOf` (economics.ts).
    */
-  /** цена прибора (человека без ставки) за единицу времени */
+  /** price of a server (a person without a rate) per unit of time */
   costPerServer?: number;
-  /** цена места в очереди за единицу времени */
+  /** price of a queue slot per unit of time */
   costPerBufferSlot?: number;
-  /** цена ОДНОЙ заявки в системе за единицу времени (время в системе, не только очередь) */
+  /** price of ONE job in the system per unit of time (time in system, not only in queue) */
   costOfDelayPerUnitTime?: number;
-  /** выручка с доехавшей заявки */
+  /** revenue per completed job */
   revenuePerUnit?: number;
-  /** штраф за опоздание сверх обещания (только опоздавшим, Б-372) */
+  /** penalty for being late beyond the promise (late jobs only) */
   slaBreachPenalty?: number;
-  /** обещание по времени прохода */
+  /** lead-time promise */
   sloLeadTime?: number;
-  /** цена одного визита на шаг */
+  /** price of one visit to a step */
   costPerVisit?: number;
-  /** цена потери сверх недополученной выручки */
+  /** price of a loss on top of the missed revenue */
   lostPenalty?: number;
 }
 
-/** Б-375: ключи цен экрана денег в `net.costs` (имена — как в `EconomicsSpec`). */
+/** Money-screen price keys in `net.costs` (names as in `EconomicsSpec`). */
 export const ECONOMICS_COST_KEYS = [
   'costPerServer', 'costPerBufferSlot', 'costOfDelayPerUnitTime', 'revenuePerUnit', 'slaBreachPenalty', 'sloLeadTime', 'costPerVisit', 'lostPenalty',
 ] as const;
 export type EconomicsCostKey = (typeof ECONOMICS_COST_KEYS)[number];
 
 /**
- * Ревью слияния w3-money №3: ОДНА проверка цены экрана денег на обоих входах — разбор файла (`parseCosts`) и правка
- * на экране (`setEconomics`), иначе число, принятое экраном, после выгрузки/загрузки молча менялось на учебное.
- * Обещание по времени — строго > 0 (ноль = «все опоздали»), остальные цены — конечные ≥ 0.
+ * ONE validity check for money-screen prices on both entry points — file parsing (`parseCosts`) and on-screen editing
+ * (`setEconomics`); otherwise a number accepted by the screen silently turned into the teaching price after
+ * export/import. The lead-time promise must be strictly > 0 (zero = "everyone is late"); other prices are finite ≥ 0.
  */
 export function economicsCostOk(k: EconomicsCostKey, v: unknown): v is number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return false;
   return k === 'sloLeadTime' ? v > 0 : v >= 0;
 }
 
-/** Разбор цен из файла: битые названы и отброшены. */
+/** Parses prices from a file: broken ones are named and dropped. */
 export function parseCosts(raw: unknown, warnings: string[]): CostsSpec | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw !== 'object' || Array.isArray(raw)) { warnings.push('net.costs — не объект, цены находок не загружены'); return undefined; }
@@ -103,41 +103,42 @@ export function parseCosts(raw: unknown, warnings: string[]): CostsSpec | undefi
   for (const k of ECONOMICS_COST_KEYS) {
     if (o[k] === undefined) continue;
     const v = o[k];
-    // обещание по времени — строго > 0 (ноль = «все опоздали»), остальные цены ≥ 0
+    // the lead-time promise is strictly > 0 (zero = "everyone is late"), other prices ≥ 0
     if (economicsCostOk(k, v)) out[k] = v;
     else warnings.push(`net.costs.${k} = ${String(v)} — нужна ${k === 'sloLeadTime' ? 'длительность > 0' : 'цена ≥ 0'}, взята учебная`);
   }
-  Object.assign(out, parseMoneyLayers(o, warnings)); // U3-П4: обход, деньги по классам, оплата — свои ключи
+  Object.assign(out, parseMoneyLayers(o, warnings)); // bypass, money by class, payment — their own keys
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /**
- * Б-371 (решение владельца 24.11.2026, вариант «а»): при параллельных ветках (fork/join, кафе: кухня ∥ бар) очереди
- * веток складываются, хотя клиент ждёт один раз (по худшей ветке) — ожидание в деньгах ЗАВЫШЕНО. Движок не чиним,
- * числа те же: пометка — одна строка для экрана денег, отчёта и CLI. Сети без веток — без пометки (бит-в-бит).
+ * With parallel branches (fork/join; a café: kitchen ∥ bar) the branch queues add up although the client waits once
+ * (for the worst branch) — waiting money is OVERSTATED. The engine is left as is and the numbers stay the same: the
+ * note is one line shared by the money screen, the report and the CLI. Networks without branches get no note
+ * (bit-for-bit unchanged).
  */
 export const PARALLEL_WAIT_NOTE = 'при параллельных ветках ожидание клиента учтено по каждой ветке — завышено';
 
-/** Б-371: есть ли в сети параллельные ветки (та же проверка, что `hasForkJoin` в sandbox.ts — без импорта по кругу). */
+/** Whether the network has parallel branches (the same check as `hasForkJoin` in sandbox.ts — kept here to avoid a circular import). */
 export function hasParallelBranches(net: Pick<SandboxNet, 'forks' | 'joins'>): boolean {
   return (net.forks?.length ?? 0) > 0 || (net.joins?.length ?? 0) > 0;
 }
 
-/** Б-371: пометка для сети с параллельными ветками; без веток — null (ничего не печатать). */
+/** Note for a network with parallel branches; null without branches (print nothing). */
 export function parallelWaitNote(net: Pick<SandboxNet, 'forks' | 'joins'>): string | null {
   return hasParallelBranches(net) ? PARALLEL_WAIT_NOTE : null;
 }
 
 export interface MoneyLine {
-  /** что это за находка — для сортировки и подписи */
+  /** what kind of finding this is — for sorting and labelling */
   kind: 'wait' | 'tag' | 'lost' | 'preempt';
-  /** станция, метка или «потери» */
+  /** station, tag or "losses" */
   subject: string;
-  /** в неделю: среднее по репликациям и 95% ДИ */
+  /** per week: mean over replications and 95% CI */
   perWeek: number;
   lo: number;
   hi: number;
-  /** у ожидания — разбивка той же суммы по причинам (У3), в неделю */
+  /** for waiting — the breakdown of the same amount by cause, per week */
   byCause?: Partial<Record<'offShift' | 'busy' | 'blocked' | 'other' | 'asset', number>>;
 }
 
@@ -145,60 +146,60 @@ export interface MoneyReport {
   currency: string;
   lines: MoneyLine[];
   total: { perWeek: number; lo: number; hi: number };
-  /** что не посчитано и почему (класс без цены, метка без цены) */
+  /** what was not computed and why (class without a price, tag without a price) */
   notes: string[];
   /**
-   * Б-2: ПОТЕРИ в неделю (среднее по репликациям) — та же формула и цены, что у экрана денег и отчёта
-   * (`losses.ts`): ожидание в очередях + потерянные × цена. Метки пути и прерывания сюда не входят.
-   * Нет ни цены ожидания, ни цены потери — поля нет.
+   * LOSSES per week (mean over replications) — the same formula and prices as the money screen and the report
+   * (`losses.ts`): waiting in queues + lost jobs × price. Path tags and preemptions are not included.
+   * Absent when there is neither a waiting price nor a loss price.
    */
   losses?: { wait: number; lost: number | null; total: number; lostCount: number };
 }
 
-// Б-680: `asset` (ждут место/прибор) — у шага с `needs`; у прочих его нет → 0 → в разбивку не попадает (фильтр v > 0)
+// `asset` (waiting for a place/device) exists only for a step with `needs`; elsewhere it is 0 and drops out of the breakdown (filter v > 0)
 const CAUSES = ['offShift', 'busy', 'blocked', 'other', 'asset'] as const;
 
 function band(xs: readonly number[]): { perWeek: number; lo: number; hi: number } {
   const m = xs.reduce((a, b) => a + b, 0) / xs.length;
-  // ревью У12 (MED): одна репликация — разброс НЕИЗВЕСТЕН, а не нулевой; «[140; 140]» была ложной точностью
+  // a single replication means the spread is UNKNOWN, not zero; "[140; 140]" would be false precision
   if (xs.length < 2) return { perWeek: m, lo: NaN, hi: NaN };
   const ci = confidenceIntervalT(xs);
-  // деньги не бывают отрицательными: нижний край t-интервала на малом окне может уйти ниже нуля
+  // money cannot be negative: the lower edge of the t-interval may fall below zero on a short window
   return { perWeek: m, lo: Math.max(0, ci.lo), hi: ci.hi };
 }
 
 /**
- * Свёртка метрик прогона в деньги находок. `windowLen` — длина окна наблюдения (horizon − warmup)
- * в единицах модели: им делятся счётчики (ушедшие с меткой, потери) → «в единицу времени».
+ * Folds run metrics into the money of findings. `windowLen` is the observation window length (horizon − warm-up)
+ * in model units: counters (tagged departures, losses) are divided by it → "per unit of time".
  */
 export function moneyOfFindings(net: SandboxNet, reps: readonly RunResult[], windowLen: number): MoneyReport | undefined {
   const c = net.costs;
   if (c === undefined || reps.length === 0 || !(windowLen > 0)) return undefined;
-  // UX-аудит 06.11: costs может нести только единицу времени — без единой цены денег нет (а не «0 в неделю»)
+  // costs may carry only the time unit — without a single price there is no money (rather than "0 per week")
   const anyPrice = Object.keys(c.waitPerHour ?? {}).length > 0 || c.perLost !== undefined || Object.keys(c.perTag ?? {}).length > 0
     || c.perPreemption !== undefined;
   if (!anyPrice) return undefined;
   const perWeek = c.unitsPerWeek ?? 168;
   const notes: string[] = [];
   const wait = c.waitPerHour ?? {};
-  // ревью У12 (LOW): цена «часа» — это цена ЕДИНИЦЫ модельного времени; неделя = unitsPerWeek единиц
+  // the price of an "hour" is the price of a model time UNIT; a week = unitsPerWeek units
   if (c.unitsPerWeek === undefined) notes.push('единица модели принята за час (неделя = 168); если модель в минутах или днях — задайте costs.unitsPerWeek, иначе суммы «в неделю» неверны');
-  // ревью У12 (MED): сумма — только очереди СТАНЦИЙ; иначе итог читался бы как полный
+  // the amount covers STATION queues only; say so, or the total would read as complete
   const unpriced = [
     ...((net.rules?.length ?? 0) > 0 ? ['удержание правилами'] : []),
     ...((net.joins?.length ?? 0) > 0 ? ['ожидание на сборке (барьер)'] : []),
     ...((net.transits?.length ?? 0) > 0 ? ['время в пути'] : []),
   ];
   if (unpriced.length > 0) notes.push(`в деньги ожидания входят только очереди шагов; не оценено: ${unpriced.join(', ')}`);
-  // Б-371: ветки складывают ожидание одного клиента — сказать прямо (числа те же)
+  // branches add up the waiting of one client — say it explicitly (the numbers are unchanged)
   const par = parallelWaitNote(net);
   if (par !== null && Object.keys(wait).length > 0) notes.push(par);
-  // Б-2: ожидание и потери — ОДНА формула (`losses.ts` lossMoneyOfRun), та же, что у экрана денег и отчёта
+  // waiting and losses use ONE formula (`losses.ts` lossMoneyOfRun), the same as the money screen and the report
   const lm = reps.map((r) => lossMoneyOfRun(r, windowLen, { waitPerHour: wait, ...(c.perLost !== undefined ? { perLost: c.perLost } : {}) }));
-  // ряд по репликациям у каждой находки; итог — их поэлементная сумма (ДИ суммы ≠ сумма ДИ)
+  // a per-replication series for every finding; the total is their element-wise sum (CI of a sum ≠ sum of CIs)
   const series: Array<{ kind: MoneyLine['kind']; subject: string; perRep: number[]; byCause?: MoneyLine['byCause'] }> = [];
 
-  // 1. ожидание по станциям (+ разбивка той же суммы по причинам)
+  // 1. waiting by station (+ breakdown of the same amount by cause)
   if (Object.keys(wait).length > 0) {
     const missing = new Set<string>();
     for (const x of lm) for (const k of x.missingClasses) missing.add(k);
@@ -222,19 +223,19 @@ export function moneyOfFindings(net: SandboxNet, reps: readonly RunResult[], win
     if (abandonSplit) notes.push('часть заявок ушла, не дождавшись: их ожидание входит в очередь и разделено по классам пропорционально ожиданию обслуженных (точной доли ушедших по классам движок не ведёт)');
   }
 
-  // 2. пропуск шага (метки пути)
+  // 2. skipped step (path tags)
   for (const [tag, price] of Object.entries(c.perTag ?? {})) {
     if (reps[0]!.tagged?.find((t) => t.tag === tag) === undefined) { notes.push(`метка «${tag}» в прогоне не встречается — цена не применена (опечатка или метки нет на рёбрах)`); continue; }
     series.push({ kind: 'tag', subject: tag, perRep: reps.map((r) => price * ((r.tagged?.find((t) => t.tag === tag)?.departed ?? 0) / windowLen) * perWeek) });
   }
 
-  // 3. потери
+  // 3. losses
   if (c.perLost !== undefined) {
-    // П6 6.1 / Б-2: одна цифра потерь — из единого источника (базис «все»: отброшены + DLQ + ушли не дождавшись)
+    // a single loss figure from the single source (basis "all": dropped + DLQ + abandoned)
     series.push({ kind: 'lost', subject: 'потерянные заявки', perRep: lm.map((x) => x.lost! * perWeek) });
   }
 
-  // 4. П2.4: прерывания — цена одного × прерываний в единицу времени, по шагам (счётчик движка `preemptions`)
+  // 4. preemptions — price of one × preemptions per unit of time, by step (engine counter `preemptions`)
   if (c.perPreemption !== undefined) {
     const price = c.perPreemption;
     const ids = reps[0]!.stations.filter((s) => s.preemptions !== undefined).map((s) => s.id);

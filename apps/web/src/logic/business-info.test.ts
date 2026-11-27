@@ -1,8 +1,8 @@
 /**
- * ЗАМКИ ШАГА 4 — бизнес-описание узла.
+ * LOCKS on the business description of a node.
  *
- * Каждый тест здесь стоит против конкретной мутации, а не «покрывает функцию»:
- * ниже, в блоке «мутации», перечислено, какая правка кода какой тест роняет.
+ * Every test here stands against a specific mutation rather than "covering a function":
+ * below, in the "mutations" block, it is listed which code edit fails which test.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -20,10 +20,10 @@ const net = (): SandboxNet => ({
 
 describe('кому описание разрешено', () => {
   /**
-   * 🔴 BLOCKER РЕВЬЮ: дороги были в списке «кому можно задать описание», а
-   * задать его было НЕЧЕМ — инспектор ищет станцию, на холст дороги не
-   * выводятся. Дорога попадала в патч обязательным узлом и давала неснимаемое
-   * «⛔ без Результата: GPI отклонит загрузку целиком».
+   * Roads were in the list of "what can be given a description", while
+   * there was NOTHING to give it with — the inspector looks for a station, roads are not
+   * shown on the canvas. A road got into the patch as a required node and gave an unremovable
+   * "⛔ no Result: GPI will reject the whole upload".
    */
   it('задать описание можно СТАНЦИЯМ; дороги и служебные узлы — нет', () => {
     const withRoad: SandboxNet = {
@@ -49,8 +49,8 @@ describe('кому описание разрешено', () => {
   });
 
   /**
-   * 🔴 LOW РЕВЬЮ: на объектном литерале `x['__proto__'] = v` меняет ПРОТОТИП, а
-   * не пишет ключ — описание исчезало молча, а экшен отчитывался успехом.
+   * On an object literal `x['__proto__'] = v` changes the PROTOTYPE instead of
+   * writing a key — the description vanished silently while the action reported success.
    */
   it('id «__proto__» не проваливается в прототип', () => {
     const weird: SandboxNet = {
@@ -64,7 +64,7 @@ describe('кому описание разрешено', () => {
 
   it('правка по несуществующему узлу — ОТКАЗ, а не тихое создание призрака', () => {
     expect(() => setBusinessInfo(net(), 'S9', { title: 'Призрак' })).toThrow(/такого узла в сети нет/);
-    // и сеть не изменилась ни на байт
+    // and the network did not change by a byte
     const before = JSON.stringify(net());
     try { setBusinessInfo(net(), 'S9', { title: 'x' }); } catch { /* ожидаемо */ }
     expect(JSON.stringify(net())).toBe(before);
@@ -83,7 +83,7 @@ describe('запись и стирание', () => {
     const one = setBusinessInfo(net(), 'S1', { title: 'Приёмка', branch: 'client' });
     const two = setBusinessInfo(one, 'S1', { title: '   ' });
     expect(two.business?.['S1']).toEqual({ branch: 'client' });
-    // структурно: ключа НЕТ, а не «есть со значением ''»
+    // structurally: the key is ABSENT, not "present with the value ''"
     expect(Object.prototype.hasOwnProperty.call(two.business!['S1']!, 'title')).toBe(false);
     expect(JSON.stringify(two)).not.toContain('"title"');
   });
@@ -146,13 +146,13 @@ describe('готовность названа числом и именами', (
   });
 
   /**
-   * 🔴 ФОРМУЛИРОВКА ИСПРАВЛЕНА ПО РЕВЬЮ. Прежний текст обещал, что призрак
-   * «уедет на карту узлом, которого в модели нет». Это фабрикация: патч
-   * строится из узлов сети, призрака в нём НЕТ и на слияние он не влияет.
-   * Инструмент отговаривал жать кнопку по несуществующей причине.
+   * THE WORDING WAS CORRECTED. The previous text promised that a ghost
+   * "will go onto the map as a node that is not in the model". That was a fabrication: the patch
+   * is built from the network's nodes, the ghost is NOT in it and does not affect the merge.
+   * The tool talked the user out of pressing the button for a non-existent reason.
    */
   it('🔴 призрак назван ПОТЕРЕЙ, а не мнимым узлом на карте', () => {
-    // призрак нельзя создать через setBusinessInfo — только импортом чужого файла
+    // a ghost cannot be created through setBusinessInfo — only by importing a foreign file
     const ghosted: SandboxNet = { ...net(), business: { S1: { title: 'A' }, S9: { title: 'Призрак' } } };
     const r = netReadiness(ghosted);
     expect(r.ghosts).toEqual(['S9']);
@@ -163,11 +163,11 @@ describe('готовность названа числом и именами', (
   });
 
   /**
-   * 🔴 HIGH РЕВЬЮ: замок «косметика проверяется по содержимому» смотрел только
-   * на тело экшена в сторе, а тело — одна строка делегирования. Мутация
-   * «правка описания удваивает serviceMean» проходила все 68 тестов.
-   * Замок теперь на ИНВАРИАНТЕ: после правки текста физическая часть сети
-   * обязана быть той же побайтово.
+   * The lock "cosmetics is checked by content" looked only
+   * at the body of the action in the store, and the body is one line of delegation. The mutation
+   * "editing the description doubles serviceMean" passed all tests.
+   * The lock is now on the INVARIANT: after a text edit the physical part of the network
+   * must be byte for byte the same.
    */
   it('🔴 правка описания НЕ меняет физику: сеть без business идентична', () => {
     const before = net();
@@ -181,12 +181,12 @@ describe('готовность названа числом и именами', (
 });
 
 /**
- * МУТАЦИИ (прогнаны руками, каждая обязана ронять именно свой тест):
- *  1. `if (!businessNodeIds(net).has(id))` → `if (false)` — «отказ, а не призрак».
- *  2. `if (trimmed === '') delete next[key]` → `next[key] = trimmed` — «пустая строка стирает».
- *  3. `if (Object.keys(next).length === 0) delete business[id]` снять — «опустевшее описание».
- *  4. `raw.trim()` → `raw` — «trim».
- *  5. `{ ...net }` → мутация `net.business` на месте — «исходная сеть не мутируется».
- *  6. `filter((n) => n.filled.length === 0)` → `length < 2` — «пустые узлы».
- *  7. `ghosts` → `[]` — «призрак виден отдельной строкой».
+ * MUTATIONS (run by hand, each must fail exactly its own test):
+ *  1. `if (!businessNodeIds(net).has(id))` → `if (false)` — "a refusal, not a ghost".
+ *  2. `if (trimmed === '') delete next[key]` → `next[key] = trimmed` — "an empty string erases".
+ *  3. remove `if (Object.keys(next).length === 0) delete business[id]` — "an emptied description".
+ *  4. `raw.trim()` → `raw` — "trim".
+ *  5. `{ ...net }` → mutating `net.business` in place — "the original network is not mutated".
+ *  6. `filter((n) => n.filled.length === 0)` → `length < 2` — "empty nodes".
+ *  7. `ghosts` → `[]` — "a ghost is visible as a separate line".
  */

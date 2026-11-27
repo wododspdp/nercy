@@ -1,28 +1,28 @@
 /**
- * Ф51-Б2 — ЗАМЕР блока на живом движке.
+ * MEASUREMENT of run-length diagnostics on the live engine.
  *
- * ── DoD блока (дословно) ─────────────────────────────────────────────────────
- * «На сети с ρ=0.95 автодиагностика требует warmup в разы больше дефолтного и
- *  ГОВОРИТ об этом.» — это надо ЗАМЕРИТЬ и показать ЧИСЛОМ.
+ * ── The requirement ──────────────────────────────────────────────────────────
+ * "On a network with ρ=0.95 the auto-diagnostics requires a warm-up several times the default and
+ *  SAYS so." — this must be MEASURED and shown as a NUMBER.
  *
- * ── Внешние якоря (ни один замок не сверяет функцию сама с собой) ────────────
+ * ── External anchors (no lock compares a function with itself) ───────────────
  *
- *  · ТЕОРЕМА ДЖЕКСОНА. Тандем M/M/1 в равновесии — произведение независимых
- *    M/M/1, поэтому среднее число в СЕТИ равно n·ρ/(1−ρ). Для 3 станций при
- *    ρ=0.95 это ровно 57.0 — число, которое НИКАК не получено из кода блока.
- *    Против него меряется, где кончается переходный процесс: тест
- *    «ГРУНТ-ЯКОРЬ» показывает, что в момент окончания ДЕФОЛТНОГО прогрева сеть
- *    ещё на 19 % НИЖЕ этого стационара (при SE 2 %, то есть ~9 SE).
+ *  · JACKSON'S THEOREM. A tandem of M/M/1 in equilibrium is a product of independent
+ *    M/M/1, so the mean number in the NETWORK equals n·ρ/(1−ρ). For 3 stations at
+ *    ρ=0.95 this is exactly 57.0 — a number in NO way obtained from the code under test.
+ *    Against it we measure where the transient ends: the
+ *    "GROUND ANCHOR" test shows that at the end of the DEFAULT warm-up the network
+ *    is still 19 % BELOW this steady state (with SE 2 %, i.e. ~9 SE).
  *
- *  · ОТРИЦАТЕЛЬНЫЙ КОНТРОЛЬ на ТОЙ ЖЕ сети при ρ=0.5. Это принципиально: если бы
- *    контроль стоял на перегруженной сети, любой порог бился бы и «диагностика
- *    сработала» ничего не значило бы. Здесь топология, метрика и код те же —
- *    отличается ТОЛЬКО загрузка, и диагностика обязана сказать «прогрева хватает».
+ *  · A NEGATIVE CONTROL on THE SAME network at ρ=0.5. This is essential: if
+ *    the control stood on an overloaded network, any threshold would trip and "the diagnostics
+ *    fired" would mean nothing. Here the topology, the metric and the code are the same —
+ *    ONLY the utilization differs, and the diagnostics must say "the warm-up is enough".
  *
- *  · ЗАКОН ЛИТТЛА как внешняя теорема: на дренированной сети L=λW, при ρ→1 на
- *    конечном окне — рвётся. Проверяется, что модуль об этом ГОВОРИТ.
+ *  · LITTLE'S LAW as an external theorem: on a drained network L=λW; at ρ→1 on
+ *    a finite window it breaks. We check that the module SAYS so.
  *
- *  Всё меряется на ПЯТИ сидах: один сид маскирует нечестный допуск.
+ *  Everything is measured on FIVE seeds: a single seed masks a dishonest tolerance.
  */
 import { describe, it, expect } from 'vitest';
 import { tandemNet, mm1Net, simulate, type NetworkCfg } from '@ops/core';
@@ -33,12 +33,12 @@ import {
 } from './run-length.js';
 import { defaultSandboxNet, type SandboxNet } from './sandbox.js';
 
-/** Дефолт прогона тренажёра — то, с чем сравнивает DoD (см. `sandbox-store.ts`). */
+/** The trainer's default run — what the requirement compares against (see `sandbox-store.ts`). */
 const DEFAULT_WARMUP = 1_000;
 
 const SEEDS = [42, 7, 1234, 999, 20_260_805] as const;
 
-/** Тандем из n станций M/M/1, каждая с загрузкой rho. */
+/** A tandem of n M/M/1 stations, each with utilization rho. */
 function tandem(rho: number, n: number): NetworkCfg {
   return tandemNet(
     { kind: 'exponential', mean: 1 / rho },
@@ -46,7 +46,7 @@ function tandem(rho: number, n: number): NetworkCfg {
   );
 }
 
-/** Теорема Джексона: L всей цепи = n · ρ/(1−ρ). Внешний якорь. */
+/** Jackson's theorem: L of the whole chain = n · ρ/(1−ρ). An external anchor. */
 function jacksonL(rho: number, n: number): number {
   return n * mm1(rho, 1).L;
 }
@@ -57,7 +57,7 @@ function median(xs: readonly number[]): number {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   0. свёртка телеметрии
+   0. folding the telemetry
    ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('seriesToObservable', () => {
@@ -82,7 +82,7 @@ describe('seriesToObservable', () => {
 });
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   1. DoD: сеть с ρ=0.95
+   1. the requirement: a network with ρ=0.95
    ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('DoD Ф51-Б2: сеть с ρ=0.95', () => {
@@ -104,7 +104,7 @@ describe('DoD Ф51-Б2: сеть с ρ=0.95', () => {
         acc2[i]! += y[i]! * y[i]!;
       }
     }
-    const L = jacksonL(rho, n); // 57.0 — ВНЕШНЕЕ число, не из кода блока
+    const L = jacksonL(rho, n); // 57.0 — an EXTERNAL number, not from the code under test
     expect(L).toBeCloseTo(57, 6);
     const at = (t: number): { rel: number; se: number } => {
       const i = t / bucket;
@@ -123,11 +123,11 @@ describe('DoD Ф51-Б2: сеть с ρ=0.95', () => {
         `на t=${2 * DEFAULT_WARMUP}: ${(atTwice.rel * 100).toFixed(1)} % ± ${(atTwice.se * 100).toFixed(1)}; ` +
         `на t=${3 * DEFAULT_WARMUP}: ${(atThrice.rel * 100).toFixed(1)} % ± ${(atThrice.se * 100).toFixed(1)}`,
     );
-    // на границе дефолтного прогрева отставание СИСТЕМАТИЧЕСКОЕ и большое
+    // at the boundary of the default warm-up the lag is SYSTEMATIC and large
     expect(atDefault.rel).toBeLessThan(-0.10);
     expect(Math.abs(atDefault.rel / atDefault.se)).toBeGreaterThan(4);
-    // а к 2–3 дефолтам оно уже в пределах шума — то есть настоящий разгон
-    // кончается ГДЕ-ТО МЕЖДУ 2× и 3× дефолта, и это не «диагностика так решила»
+    // and by 2–3 defaults it is already within the noise — i.e. the real ramp-up
+    // ends SOMEWHERE BETWEEN 2× and 3× the default, and this is not "the diagnostics decided so"
     expect(Math.abs(atThrice.rel)).toBeLessThan(Math.abs(atDefault.rel) / 2);
   }, 120_000);
 
@@ -149,13 +149,13 @@ describe('DoD Ф51-Б2: сеть с ρ=0.95', () => {
         `${(median(recs) / DEFAULT_WARMUP).toFixed(1)}× дефолта; ` +
         `сказала «НЕ ХВАТАЕТ» в ${saidNotEnough}/5 сидов`,
     );
-    // 1. требует БОЛЬШЕ дефолта на КАЖДОМ сиде
+    // 1. requires MORE than the default on EVERY seed
     for (const r of recs) expect(r).toBeGreaterThan(DEFAULT_WARMUP);
-    // 2. «в разы» — медиана минимум вдвое, и это согласуется с грунт-якорем выше
+    // 2. "several times" — the median is at least double, consistent with the ground anchor above
     expect(median(recs) / DEFAULT_WARMUP).toBeGreaterThanOrEqual(2);
-    // 3. ГОВОРИТ об этом словами, а не молчит
+    // 3. SAYS so in words instead of keeping silent
     expect(saidNotEnough).toBe(5);
-    // 4. и число «во сколько раз» есть в тексте
+    // 4. and the "how many times" number is in the text
     const d0 = diagnoseWarmup(net, { seed: SEEDS[0], R: 16, horizon: 30_000, configuredWarmup: DEFAULT_WARMUP });
     expect(d0.advice.text).toContain(d0.advice.ratio.toFixed(1));
     expect(d0.lines.join('\n')).toContain('СМЕЩЕНИЕ');
@@ -199,7 +199,7 @@ describe('DoD Ф51-Б2: сеть с ρ=0.95', () => {
 });
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   2. закон Литтла на конечном окне
+   2. Little's law on a finite window
    ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('Закон Литтла: сходится на дренированной, рвётся при ρ→1', () => {
@@ -216,9 +216,9 @@ describe('Закон Литтла: сходится на дренированн�
   });
 
   it('разрыв растёт с загрузкой и ВСЕГДА в сторону, которую предсказывает теория', () => {
-    // ЗНАК предсказан ВНЕ кода: заявки, ещё сидящие в системе к горизонту, входят
-    // в L (время-среднее) и НЕ входят в W (среднее по завершённым). Значит W
-    // ЗАНИЖЕН, и λW должен быть МЕНЬШЕ L. Проверяем именно это, а не «абы разошлись».
+    // THE SIGN is predicted OUTSIDE the code: jobs still in the system at the horizon are included
+    // in L (the time average) and NOT included in W (the average over completed ones). So W
+    // is UNDERSTATED and λW must be LESS than L. We check exactly this, not "they differ somehow".
     const scene = (rho: number, n: number, H: number): { mean: number; broke: number; neg: number } => {
       const gaps: number[] = [];
       let broke = 0;
@@ -243,20 +243,20 @@ describe('Закон Литтла: сходится на дренированн�
         `ρ=0.99: ${(heavy.mean * 100).toFixed(1)} % (превысил допуск ` +
         `${(LITTLE_TOLERANCE * 100).toFixed(0)} % в ${heavy.broke}/5 сидов против ${light.broke}/5 на лёгкой)`,
     );
-    // знак — ВСЕГДА тот, что предсказан: λW ниже L
+    // the sign is ALWAYS the predicted one: λW is below L
     expect(heavy.neg).toBe(5);
-    // разрыв монотонно растёт с загрузкой
+    // the gap grows monotonically with utilization
     expect(Math.abs(heavy.mean)).toBeGreaterThan(Math.abs(mid.mean));
     expect(Math.abs(mid.mean)).toBeGreaterThan(Math.abs(light.mean));
-    // и на порядок величины: не «шум чуть шумнее»
+    // and by an order of magnitude: not "the noise is slightly noisier"
     expect(Math.abs(heavy.mean)).toBeGreaterThan(3 * Math.abs(light.mean));
-    // на лёгкой сети допуск НЕ пробивается ни разу — гард не «всегда красный»
+    // on a light network the tolerance is NOT broken even once — the guard is not "always red"
     expect(light.broke).toBe(0);
     expect(heavy.broke).toBeGreaterThanOrEqual(1);
   }, 120_000);
 
   it('когда разрыв пробил допуск — текст НАЗЫВАЕТ причину и оба знаменателя числами', () => {
-    // сцена выбрана замером выше: ρ=0.99, 4 станции, окно 400
+    // the scene is chosen by the measurement above: ρ=0.99, 4 stations, window 400
     let broken: ReturnType<typeof checkLittle> | null = null;
     for (const seed of SEEDS) {
       const c = checkLittle(simulate(tandem(0.99, 4), { seed, replication: 0, warmup: 0, horizon: 400 }));
@@ -272,7 +272,7 @@ describe('Закон Литтла: сходится на дренированн�
 });
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   3. последовательная остановка на движке
+   3. sequential stopping on the engine
    ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('Последовательная остановка на движке', () => {
@@ -330,14 +330,14 @@ describe('Последовательная остановка на движке'
 });
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   4. батч-средние на одном длинном прогоне
+   4. batch means on one long run
    ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('Батч-средние на одном длинном прогоне', () => {
   it('поправка растёт по мере того, как бакеты становятся автокоррелированными', () => {
-    // ЗАМОК против декорации: если бы поправка была константой «на всякий случай»,
-    // она не зависела бы от разрешения ряда. Она зависит: чем мельче бакет, тем
-    // сильнее соседи связаны и тем больше врёт наивная s/√n.
+    // A LOCK against decoration: if the correction were a "just in case" constant,
+    // it would not depend on the resolution of the series. It does: the finer the bucket, the
+    // more strongly neighbours are correlated and the more the naive s/√n lies.
     const rows: string[] = [];
     const infl: number[] = [];
     for (const points of [400, 1_000, 2_000, 4_000]) {
@@ -351,11 +351,11 @@ describe('Батч-средние на одном длинном прогоне'
     }
     // eslint-disable-next-line no-console
     console.log(`[батч-средние на движке, тандем ρ=0.8] ${rows.join(' | ')}`);
-    // монотонный рост поправки с измельчением бакета
+    // the correction grows monotonically as the bucket gets finer
     for (let i = 1; i < infl.length; i++) expect(infl[i]!).toBeGreaterThan(infl[i - 1]!);
-    // на мелком бакете наивная формула врёт минимум вдвое
+    // on a fine bucket the naive formula is off at least twofold
     expect(infl[infl.length - 1]!).toBeGreaterThan(2);
-    // на крупном — почти не врёт, и поправка это честно показывает
+    // on a coarse one it is almost right, and the correction shows that honestly
     expect(infl[0]!).toBeLessThan(1.2);
     const one = batchMeansRunLength(tandem(0.8, 2), { seed: 42, warmup: 2_000, horizon: 60_000, points: 2_000 });
     expect(one.lines.join('\n')).toContain('время-среднее');
@@ -375,7 +375,7 @@ describe('Батч-средние на одном длинном прогоне'
 });
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   5. отказы диагностики
+   5. diagnostics refusals
    ═══════════════════════════════════════════════════════════════════════════ */
 
 describe('Отказы диагностики', () => {
@@ -388,7 +388,7 @@ describe('Отказы диагностики', () => {
 
   it('невалидная сеть конструктора — отказ ВАЛИДАТОРА, а не падение движка', () => {
     const net: SandboxNet = defaultSandboxNet();
-    // висячее ребро в несуществующий узел — ошибка валидатора, а не предупреждение
+    // a dangling edge to a non-existent node is a validator error, not a warning
     const st = net.stations[0]!;
     (st as { out: Array<{ to: string; prob: number }> }).out = [{ to: 'НЕТ-ТАКОГО', prob: 1 }];
     const d = diagnoseWarmupSandbox(net, { seed: 1, R: 2, horizon: 5_000, configuredWarmup: 1_000 });
@@ -406,7 +406,7 @@ describe('Отказы диагностики', () => {
   }, 60_000);
 
   it('предупреждает, когда рекомендованный прогрев съедает пилот', () => {
-    // ρ=0.99 на КОРОТКОМ пилоте: разгон заведомо длиннее четверти окна
+    // ρ=0.99 on a SHORT pilot: the ramp-up is certainly longer than a quarter of the window
     const d = diagnoseWarmup(tandem(0.99, 3), { seed: 42, R: 8, horizon: 8_000, configuredWarmup: 1_000 });
     // eslint-disable-next-line no-console
     console.log(
@@ -414,7 +414,7 @@ describe('Отказы диагностики', () => {
         `из горизонта 8000; ${d.lines[d.lines.length - 1]}`,
     );
     const all = d.lines.join('\n');
-    // либо «не вышла на режим», либо «прогрев съедает пилот» — но НЕ бодрое молчание
+    // either "did not reach steady state" or "the warm-up eats the pilot" — but NOT cheerful silence
     expect(all.includes('ГОРИЗОНТ') || all.includes('ВЕРХНЯЯ ГРАНИЦА')).toBe(true);
   }, 120_000);
 });

@@ -1,8 +1,8 @@
 /**
- * U3-П2: прогоны сторожа происхождения — КАЖДАЯ команда хаба `ops` на настоящих кейсах docs/cases/* (модели кейсов,
- * журнал synthetic-log, выгрузки-синтетика import) с малым окном. Входы — от настоящих производителей: варианты —
- * `ops variant`, формы — `ops discover --fit-out`, журнал — `ops visits` / `ops import`, реестр — `ops forecast record`.
- * Модули без кейса (запасы, проекты, люди в динамике) — примеры контракта `contract/examples/modules`.
+ * Runs of the provenance guard — EVERY command of the `ops` hub on the real cases in docs/cases/* (case models,
+ * the synthetic-log journal, synthetic import exports) with a small window. Inputs come from real producers: variants —
+ * `ops variant`, shapes — `ops discover --fit-out`, the journal — `ops visits` / `ops import`, the registry — `ops forecast record`.
+ * Modules without a case (inventory, projects, people over time) — the contract examples `contract/examples/modules`.
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,7 +15,7 @@ import { opsMain } from '../cli/ops-run.js';
 import { loadNet } from '../cli/ops-more.js';
 import { exportSandbox, SANDBOX_SINK } from '../logic/sandbox.js';
 import { setMark } from '../logic/param-marks.js';
-import { visitLogRep } from '../logic/org-view.js'; // U3-П2 (интеграция): журнал для ops twin — тот же производитель, что в ops-twin.test
+import { visitLogRep } from '../logic/org-view.js'; // the journal for ops twin — the same producer as in ops-twin.test
 import { eventsCsv, type JEvent } from '../logic/event-journal.js';
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url)).replace(/[\\/]$/, '');
@@ -25,27 +25,27 @@ const FX = join(ROOT, 'apps', 'web', 'src', 'cli', '__fixtures__', 'import');
 const FXD = join(ROOT, 'apps', 'web', 'src', 'cli', '__fixtures__', 'draft');
 const FXA = join(ROOT, 'apps', 'web', 'src', 'cli', '__fixtures__', 'ask', 'corpus.json');
 const CARDS = join(ROOT, 'docs', 'priors', 'cards');
-/** U3-П2 (интеграция): команды этапов 8–10, слитые в хаб, — по одному кейсу в быстром наборе; полный — деньги и риски на всех */
+/** commands added to the hub later — one case each in the fast set; in the full set — money and risks on all cases */
 export const NEW_PER_CASE: ReadonlySet<string> = new Set(['money', 'risks']);
 
-/** набор сцен для `ops scenes` (пишется в tmp перед прогоном) */
+/** the scene set for `ops scenes` (written to tmp before the run) */
 export const SCENE_SET = { kind: 'ops-scenes', axes: [{ name: 'поток', values: { 'как есть': [], 'пик +20 %': [{ scale: 'source.lambda', by: 1.2 }] } }] };
 
 export interface GuardRun {
-  /** подпись прогона (кейс · команда) */
+  /** the run label (case · command) */
   label: string;
   argv: string[];
-  /** куда команда пишет конверт: файл (`--out`) или stdout */
+  /** where the command writes the envelope: a file (`--out`) or stdout */
   envelopeAt: 'stdout' | string;
-  /** конверт обязан быть ok (иначе сторож смотрел бы пустой отказ) */
+  /** the envelope must be ok (otherwise the guard would look at an empty refusal) */
   mustOk?: boolean;
-  /** U3-П2 (интеграция): подготовка входа из вывода прошлых прогонов (ответы поля по выданному бланку) */
+  /** prepares the input from the output of earlier runs (field answers on the issued form) */
   before?: () => void;
-  /** известное нарушение схемы выхода с Б-номером (конверт сторожем смотрится; стало по схеме — провал «снимите») */
+  /** a known violation of the output schema with a backlog id (the guard still checks the envelope; once it conforms — a "remove it" failure) */
   schemaGap?: string;
 }
 
-/** кейс → модель, рычаги для вариантов, шаг для agent-step/slow, окно (единицы кейса — часы) */
+/** case → the model, levers for variants, the step for agent-step/slow, the window (case units — hours) */
 export const GUARD_CASES = [
   { name: 'clinic', model: 'model.json', levers: ['draw_evening', 'hire_ther'], warmup: 100, horizon: 1500 },
   { name: 'autoservice', model: 'model.json', levers: ['hire_mech', 'late_shift'], warmup: 100, horizon: 1500 },
@@ -56,8 +56,8 @@ export const GUARD_CASES = [
 ] as const;
 
 /**
- * Тяжёлые команды (перебор вилок, сочетания, VOI, страница собственника) — минуты на ресторане и складе; в быстром
- * наборе они идут на `HEAVY_ON` кейсах, в полном (`full: true`, provenance-guard.slow.test.ts) — на всех.
+ * Heavy commands (range search, combinations, VOI, the owner page) take minutes on the restaurant and the warehouse; in the fast
+ * set they run on the `HEAVY_ON` cases, in the full one (`full: true`, provenance-guard.slow.test.ts) — on all.
  */
 export const HEAVY_CMDS: ReadonlySet<string> = new Set(['explain', 'report', 'report --vs', 'report --onepager', 'readiness --voi', 'run --full', 'readiness --voi-interior']);
 export const HEAVY_ON: ReadonlySet<string> = new Set(['autoservice', 'b2b-sales', 'manufacturing']);
@@ -76,7 +76,7 @@ export function guardRuns(tmp: string, opts: { full?: boolean } = {}): GuardRun[
     add('validate', ['validate', m, '--out', o(`${c.name}-validate.json`)]);
     add('readiness', ['readiness', m, '--out', o(`${c.name}-readiness.json`)]);
     add('run', ['run', m, '--out', o(`${c.name}-run.json`), ...W]);
-    // ревью U3-П2 (п.2): ветки, которые включаются флагами, тоже под сторожем
+    // branches enabled by flags are under the guard too
     add('run --full', ['run', m, '--full', '--out', o(`${c.name}-run --full.json`), ...W]);
     add('run --sweep', ['run', m, '--sweep', '--out', o(`${c.name}-run --sweep.json`), ...W]);
     add('explain', ['explain', m, '--out', o(`${c.name}-explain.json`), ...W]);
@@ -87,19 +87,19 @@ export function guardRuns(tmp: string, opts: { full?: boolean } = {}): GuardRun[
     add('report --onepager', ['report', m, '--onepager', '--vs', v[0]!, '--out', o(`${c.name}-onepager.json`), ...W], o(`${c.name}-onepager.json`));
     add('readiness --voi', ['readiness', m, v[0]!, '--voi', '--metric', 'leadP95', '--out', o(`${c.name}-voi.json`), ...W], o(`${c.name}-voi.json`));
     if (c.name === 'autoservice' || (opts.full === true && HEAVY_ON.has(c.name))) add('readiness --voi-interior', ['readiness', m, v[0]!, '--voi', '--voi-interior', '1', '--metric', 'leadP95', '--out', o(`${c.name}-voi-int.json`), ...W], o(`${c.name}-voi-int.json`));
-    // U3-П2 (интеграция): ops money / ops risks — на кейсе; в быстром наборе — на одном
+    // ops money / ops risks — on a case; in the fast set — on one
     if (opts.full === true || c.name === 'autoservice') add('money', ['money', m, '--out', o(`${c.name}-money.json`), '--R', '2', '--seed', '1', '--warmup', String(c.warmup), '--horizon', String(c.horizon)], o(`${c.name}-money.json`));
     if (opts.full === true || c.name === 'clinic') add('risks', ['risks', m, '--R', '2', '--samples', '2', '--seed', '1', '--warmup', String(c.warmup), '--horizon', String(c.horizon), '--out', o(`${c.name}-risks.json`)], o(`${c.name}-risks.json`));
     add('diff', ['diff', m, v[0]!, '--out', o(`${c.name}-diff.json`)]);
     add('optimize', ['optimize', m, '--out', o(`${c.name}-optimize.json`), ...W]);
     add('visits', ['visits', m, '--out', o(`${c.name}-visits.csv`), ...W], 'stdout');
-    // журнал модели (настоящий производитель — ops visits, один повтор) → калибровка по журналу и сверка с прошлым
+    // the model journal (the real producer — ops visits, one replication) → calibration by the journal and a check against the past
     add('visits --rep', ['visits', m, '--rep', '1', '--out', o(`${c.name}-journal.csv`), ...W], 'stdout');
     add('calibrate --log', ['calibrate', o(`${c.name}-fork.json`), '--log', o(`${c.name}-journal.csv`), '--holdout', '0.25', '--budget', '4', '--out', o(`${c.name}-cal.json`), ...W], o(`${c.name}-cal.json`));
-    // Б-927: backtest пакет 1.0 не читает (ждёт sandbox-net) — сеть кейса, выгруженная как sandbox-net
+    // backtest does not read a 1.0 package (it expects sandbox-net) — the case network exported as sandbox-net
     add('backtest', ['backtest', o(`${c.name}-net.json`), '--log', o(`${c.name}-journal.csv`), '--out', o(`${c.name}-backtest.json`), '--unit', 'hour', ...W.slice(0, 6)], o(`${c.name}-backtest.json`));
   }
-  // журнал: synthetic-log (известные параметры) — log / discover / backtest / calibrate --log / calibrate-journal / forecast
+  // the journal: synthetic-log (known parameters) — log / discover / backtest / calibrate --log / calibrate-journal / forecast
   const S = join(CASES_DIR, 'synthetic-log');
   const ev = join(S, 'events.csv');
   const net = join(S, 'net.json');
@@ -109,36 +109,36 @@ export function guardRuns(tmp: string, opts: { full?: boolean } = {}): GuardRun[
   add('discover', ['discover', ev, '--out', o('sl-discover.json'), '--fit-out', o('sl-fits.json'), '--holdout'], o('sl-discover.json'));
   add('apply-fit', ['apply-fit', o('sl-log.json'), '--fits', o('sl-fits.json'), '--out', o('sl-applyfit.json')], 'stdout');
   add('backtest', ['backtest', o('sl-log.json'), '--log', ev, '--out', o('sl-backtest.json'), '--holdout', ...WS], o('sl-backtest.json'));
-  // набор сцен — вход пользователя (формат logic/scenes.ts): ось «поток» × два значения
+  // the scene set is user input (the logic/scenes.ts format): the "flow" axis × two values
   add('scenes', ['scenes', o('sl-scenes.json'), '--template', o('sl-log.json'), '--out', o('sl-scenes-out.json'), ...WS, '--horizon', '700'], o('sl-scenes-out.json'));
   add('calibrate-journal', ['calibrate-journal', ev, '--model', o('sl-log.json'), '--out', o('sl-cj.json')], o('sl-cj.json'));
   add('forecast record', ['forecast', 'record', o('sl-log.json'), '--metric', 'wait>1h@GATE', '--horizon-days', '7', '--forecasts', o('sl-fc.jsonl'), '--at', '2026-01-05T00:00:00Z', '--R', '2', '--warmup', '24', '--horizon', '1000'], 'stdout');
   add('forecast check', ['forecast', 'check', o('sl-fc.jsonl'), ev], 'stdout');
-  // кейсовый шаг для агента/медленного — клиника (шаг регистратуры REG, как в тесте agent-step)
+  // the case step for agent/slow — the clinic (the reception step REG, as in the agent-step test)
   const clinic = join(CASES_DIR, 'clinic', 'model.json');
   add('agent-step (clinic)', ['agent-step', clinic, '--step', 'REG', '--speed', '3', '--escalate', '0.25', '--cost', '15', '--out', o('as.json'), '--R', '2', '--seed', '1', '--warmup', '100', '--horizon', '1500'], o('as.json'));
   add('slow (clinic)', ['slow', clinic, '--step', 'THER', '--person', 'ther1', '--to', '1.5', '--out', o('slow.json')], 'stdout');
-  // сырые выгрузки (синтетика той же формы) → журнал
+  // raw exports (synthetic data of the same shape) → the journal
   add('import rentprog', ['import', join(FX, 'rentprog-bookings.synth.json'), '--adapter', 'rentprog', '--tz', '+04:00', '--out', o('rp.csv')], 'stdout');
   add('import csv', ['import', join(FX, 'clinic-visits.synth.csv'), '--adapter', 'csv', '--map', join(FX, 'clinic-visits.map.json'), '--out', o('cv.csv')], 'stdout');
-  // направления «люди / агенты / смешанно» — нужен агент в пуле; в docs/cases такого нет — клиника + бот в регистратуре
+  // the "people / agents / mixed" directions need an agent in the pool; docs/cases has none — the clinic + a bot at reception
   add('directions', ['directions', o('clinic-bot.json'), '--out', o('dir.json'), '--R', '2', '--seed', '1', '--warmup', '100', '--horizon', '1500'], o('dir.json'));
-  // модули
+  // modules
   add('funnel (b2b)', ['funnel', join(CASES_DIR, 'b2b-sales', 'funnel.json'), '--out', o('funnel.json'), '--R', '2', '--seed', '1'], o('funnel.json'));
   add('staff-dynamics', ['staff-dynamics', join(MOD, 'staff-support.json'), '--out', o('staff.json'), '--seed', '1'], o('staff.json'));
   add('inventory', ['inventory', join(MOD, 'inventory-bakery.json'), '--out', o('inv.json'), '--seed', '1', '--R', '2'], o('inv.json'));
   add('project', ['project', join(MOD, 'project-portfolio.json'), '--out', o('proj.json'), '--seed', '1', '--R', '2'], o('proj.json'));
-  // U3-П2 (интеграция): команды этапов 8–10
+  // commands added to the hub later
   add('search (clinic)', ['search', clinic, '--R', '2', '--seed', '1', '--warmup', '168', '--horizon', '840', '--joint-budget', '0', '--out', o('search.json')], o('search.json'));
   add('lab (clinic)', ['lab', clinic, '--knob', 'flow=1,1.2', '--out', o('lab.html'), '--json', o('lab.json'), '--R', '2', '--seed', '1', '--warmup', '100', '--horizon', '1500'], o('lab.json'));
   add('draft (csv клиники)', ['draft', join(FXD, 'clinic-4w.synth.csv'), '--adapter', 'csv', '--map', join(FX, 'clinic-visits.map.json'), '--dir', o('draft'), '--R', '3', ...(opts.full === true ? [] : ['--no-voi'])], 'stdout');
   add('priors build', ['priors', 'build', ...['autoservice', 'b2b-sales', 'clinic', 'manufacturing', 'restaurant', 'warehouse-delivery'].map((x) => join(CARDS, `${x}.json`)), '--store', o('priors.json')], 'stdout');
-  // гейт отрасли честно отказывает (кейсов < 3, синтетика не засчитана): сторож смотрит конверт отказа (числа гейта, items)
+  // the industry gate honestly refuses (cases < 3, synthetic data does not count): the guard looks at the refusal envelope (gate numbers, items)
   runs.push({ label: 'synthetic-log · priors apply (отказ гейта)', argv: ['priors', 'apply', clinic, '--card', join(CARDS, 'clinic.json'), '--store', o('priors.json'), '--allow-synthetic', '--out', o('clinic-priors.json')], envelopeAt: 'stdout', mustOk: false });
   add('priors status', ['priors', 'status', '--store', o('priors.json'), '--industry', 'clinic', '--allow-synthetic'], 'stdout');
   add('twin (clinic)', ['twin', o('twin-net.json'), o('twin.csv'), '--window-days', '1', '--warmup', '200', '--R', '3', '--seed', '1', '--out', o('twin.json')], o('twin.json'));
   add('ask --plan-only (заглушка LLM)', ['ask', ASK_UTT, '--model', join(CASES_DIR, 'autoservice', 'model.json'), '--plan-only', '--provider', 'stub', '--stub', o('ask-stub.json'), '--out', o('ask.json')], o('ask.json'));
-  // U3-П6: вопросы для поля по конверту readiness --voi автосервиса → ответы исполнителя по выданному бланку
+  // field questions from the autoservice readiness --voi envelope → the performer's answers on the issued form
   const auto = join(CASES_DIR, 'autoservice', 'model.json');
   add('field-questions (autoservice)', ['field-questions', auto, '--voi', o('autoservice-voi.json'), '--form', o('field-form.csv'), '--out', o('field-q.json')], o('field-q.json'));
   runs.push({ label: 'synthetic-log · field-answers (autoservice)', argv: ['field-answers', auto, '--questions', o('field-q.json'), '--answers', o('field-answers.csv'), '--net-out', o('field-net.json'), '--out', o('field-a.json')], envelopeAt: o('field-a.json'), mustOk: true, before: () => writeFileSync(o('field-answers.csv'), fieldAnswersCsv(readFileSync(o('field-q.json'), 'utf8'))) });
@@ -148,15 +148,15 @@ export function guardRuns(tmp: string, opts: { full?: boolean } = {}): GuardRun[
 }
 
 /**
- * Входы, которых в кейсах нет, — правкой модели кейса, как сделал бы пользователь:
- *   · `<кейс>-fork.json` — первое время шага помечено «условно» с вилкой ±20 % (калибровке есть что подгонять);
- *   · `<кейс>-net.json` — модель кейса выгрузкой sandbox-net (backtest пакет не читает, Б-927);
- *   · `clinic-bot.json` — клиника + агент в пуле регистратуры (для ops directions);
- *   · `sl-scenes.json` — набор сцен.
+ * Inputs the cases do not have — made by editing the case model, as a user would:
+ *   · `<case>-fork.json` — the first step time is marked "conditional" with a ±20 % range (the calibration has something to fit);
+ *   · `<case>-net.json` — the case model as a sandbox-net export (backtest does not read a package);
+ *   · `clinic-bot.json` — the clinic + an agent in the reception pool (for ops directions);
+ *   · `sl-scenes.json` — the scene set.
  */
 export function prepareGuardInputs(tmp: string): void {
   writeFileSync(join(tmp, 'sl-scenes.json'), JSON.stringify(SCENE_SET));
-  // U3-П2 (интеграция): ops ask — записанный план LLM из корпуса (заглушка), ops twin — журнал прогоном движка
+  // ops ask — a recorded LLM plan from the corpus (a stub), ops twin — a journal from an engine run
   const corpus = JSON.parse(readFileSync(FXA, 'utf8')) as { cases: Array<{ utterance: string; plan: unknown }> };
   const ac = corpus.cases.find((x) => x.utterance === ASK_UTT)!;
   writeFileSync(join(tmp, 'ask-stub.json'), JSON.stringify([{ utterance: ac.utterance, plan: JSON.stringify(ac.plan) }]));
@@ -178,7 +178,7 @@ export function prepareGuardInputs(tmp: string): void {
   }
 }
 
-/** Прогнать все команды сторожа; конверт — по схеме output.schema.json; числа — в `acc`. */
+/** Runs all guard commands; the envelope is checked against output.schema.json; the numbers go into `acc`. */
 export async function runGuard(full: boolean): Promise<{ acc: GuardResult; tools: Set<string>; bad: string[] }> {
   const tmp = mkdtempSync(join(tmpdir(), 'ops-prov-'));
   const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true });
@@ -194,7 +194,7 @@ export async function runGuard(full: boolean): Promise<{ acc: GuardResult; tools
       const code = await opsMain(r.argv, () => {}, (s) => { so += s; });
       let doc: { status?: string; errors?: unknown; meta?: { tool?: string } } | undefined;
       try { doc = JSON.parse(r.envelopeAt === 'stdout' ? so : readFileSync(r.envelopeAt, 'utf8')) as typeof doc; } catch { doc = undefined; }
-      // команды, что пишут в --out не конверт (сеть, журнал), отдают конверт в stdout
+      // commands that write something other than the envelope to --out (a network, a journal) return the envelope on stdout
       if (doc?.status === undefined) { try { doc = JSON.parse(so) as typeof doc; } catch { doc = undefined; } }
       if (doc === undefined) { bad.push(`${r.label}: конверта нет (код ${code})`); continue; }
       if (r.mustOk === true && doc.status !== 'ok') { bad.push(`${r.label}: ${doc.status} ${JSON.stringify(doc.errors).slice(0, 300)}`); continue; }
@@ -211,10 +211,10 @@ export async function runGuard(full: boolean): Promise<{ acc: GuardResult; tools
   return { acc, tools, bad };
 }
 
-/** команды хаба (`meta.tool` без «ops ») — каждая обязана пройти через сторож или стоять в GUARD_EXEMPT с причиной */
-export const HUB_TOOLS = ['validate', 'readiness', 'run', 'scenes', 'log', 'calibrate', 'optimize', 'backtest', 'discover', 'explain', 'compare', 'diff', 'report', 'directions', 'visits', 'variant', 'migrate', 'funnel', 'staff-dynamics', 'inventory', 'project', 'calibrate-journal', 'forecast record', 'forecast check', 'apply-fit', 'report --onepager', 'import', 'agent-step', 'slow', 'money', 'risks', 'draft', 'search', 'twin', 'priors build', 'priors apply', 'priors status', 'lab', 'ask', 'field-questions', 'field-answers'];  // U3-П2 (интеграция): этапы 8–10
+/** hub commands (`meta.tool` without "ops ") — each must go through the guard or stand in GUARD_EXEMPT with a reason */
+export const HUB_TOOLS = ['validate', 'readiness', 'run', 'scenes', 'log', 'calibrate', 'optimize', 'backtest', 'discover', 'explain', 'compare', 'diff', 'report', 'directions', 'visits', 'variant', 'migrate', 'funnel', 'staff-dynamics', 'inventory', 'project', 'calibrate-journal', 'forecast record', 'forecast check', 'apply-fit', 'report --onepager', 'import', 'agent-step', 'slow', 'money', 'risks', 'draft', 'search', 'twin', 'priors build', 'priors apply', 'priors status', 'lab', 'ask', 'field-questions', 'field-answers'];  // commands added to the hub later
 
-/** Всё, из-за чего сторож красный, — строками (пусто — зелёный). */
+/** Everything that makes the guard red, as lines (empty — green). */
 export function guardProblems(acc: GuardResult, tools: Set<string>, bad: string[]): string[] {
   const out: string[] = [];
   if (bad.length > 0) out.push(`прогоны не дали годного конверта:\n${bad.join('\n')}`);
@@ -227,9 +227,9 @@ export function guardProblems(acc: GuardResult, tools: Set<string>, bad: string[
   return out;
 }
 
-/* ── U3-П2 (интеграция): входы ops ask / ops twin ── */
+/* ── inputs of ops ask / ops twin ── */
 export const ASK_UTT = 'Что будет, если второго мастера поставить на вечер?';
-/** простая сеть двух шагов (как в ops-twin.test): журнал ей — прогон движка с журналом визитов */
+/** a simple two-step network (as in ops-twin.test): its journal is an engine run with a visit journal */
 const TWIN_NET = {
   source: { lambda: 1.2, cv: 1 },
   stations: [
@@ -248,8 +248,8 @@ function twinJournal(): string {
 }
 
 /**
- * Ответы исполнителя на выданный бланк ops field-questions — синтетика той же формы, что в ops-field.test (`fill`):
- * значение в единице ответа, по `asked` строк на вопрос. Реальных ответов клиентов здесь нет.
+ * The performer's answers on the issued ops field-questions form — synthetic data of the same shape as in ops-field.test (`fill`):
+ * the value in the answer unit, `asked` rows per question. There are no real customer answers here.
  */
 function fieldAnswersCsv(qDoc: string): string {
   type Q = { id: string; kind: string; asked: number; paths: string[]; was: Record<string, number>; k?: number; unit: string; options?: Array<{ n: number }> };

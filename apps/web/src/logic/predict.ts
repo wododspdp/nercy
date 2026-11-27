@@ -5,11 +5,11 @@ import type { Journal } from './grade.js';
 import type { RunSummary } from './summary.js';
 
 /**
- * Predict-режим (Ф7). Игрок ПРЕДСКАЗЫВАЕТ поведение готовой системы ДО прогона:
- * цепочка ρ → Wq → CT → L → p95. Инвариант проекта держится:
- *  - аналитические шаги (ρ, Wq, CT, L) — эталон из @ops/analytic (Kingman, Little);
- *  - p95 — только из DES (движок), sim-допуск (Прил.E: фикс-допуск запрещён).
- * Ошибки распространяются по цепочке → степ-чек показывает ПЕРВЫЙ разошедшийся шаг.
+ * Predict mode. The player PREDICTS the behaviour of a ready system BEFORE the run:
+ * the chain ρ → Wq → CT → L → p95. The project invariant holds:
+ *  - analytic steps (ρ, Wq, CT, L) — the reference comes from @ops/analytic (Kingman, Little);
+ *  - p95 — only from DES (the engine), with a sim tolerance (a fixed tolerance is forbidden).
+ * Errors propagate along the chain → the step check shows the FIRST divergent step.
  */
 
 export type PredictStep = 'rho' | 'wq' | 'ct' | 'l' | 'p95';
@@ -31,9 +31,9 @@ export interface Worksheet {
   p95: number;
 }
 
-/** Аналитический эталон шагов ρ/Wq/CT/L (без DES). p95 добавляется после прогона. */
+/** Analytic reference for the steps ρ/Wq/CT/L (no DES). p95 is added after the run. */
 export interface AnalyticTruth {
-  /** фокусная станция для ρ/Wq */
+  /** focus station for ρ/Wq */
   station: string;
   rho: number;
   wq: number;
@@ -42,8 +42,8 @@ export interface AnalyticTruth {
 }
 
 /**
- * Эталон аналитических шагов из @ops/analytic (Kingman по узлу + Little по системе).
- * НЕ трогает DES — можно посчитать до прогона.
+ * Reference for the analytic steps from @ops/analytic (Kingman per node + Little for the system).
+ * Does NOT touch DES — can be computed before the run.
  */
 export function analyticTruth(task: Task, config: Config): AnalyticTruth {
   const lambda = solveTraffic(task);
@@ -56,11 +56,11 @@ export function analyticTruth(task: Task, config: Config): AnalyticTruth {
   const rho = li / (c * mu);
   const ca2 = task.demand.cv * task.demand.cv;
   const cs2 = st.serviceCv * st.serviceCv;
-  // Wq — через Kingman (НЕ точный mmc), СОЗНАТЕЛЬНО: так CT=Σ(Wq+τ) из estimateConfig
-  // согласована с этим шагом Wq (та же модель). Расхождение с точным M/M/c ≤~3.4%
-  // при ρ≤0.9 — поглощается допуском ±10%. Согласованность цепочки важнее.
+  // Wq goes through Kingman (NOT the exact mmc) ON PURPOSE: this way CT=Σ(Wq+τ) from estimateConfig
+  // is consistent with this Wq step (same model). The gap to the exact M/M/c is ≤~3.4%
+  // at ρ≤0.9 — absorbed by the ±10% tolerance. Chain consistency matters more.
   const wq = li > 0 && rho < 1 ? kingmanWqMultiServer(rho, ca2, cs2, st.serviceMean, c) : 0;
-  const ct = est.meanLead;              // среднее время в системе (оценка Кингмана)
+  const ct = est.meanLead;              // mean time in system (Kingman estimate)
   const l = little(task.demand.lambda, ct); // Little: L = λ·CT
   return { station, rho, wq, ct, l };
 }
@@ -70,23 +70,23 @@ export interface StepVerdict {
   ok: boolean;
   predicted: number;
   truth: number;
-  /** относит. расхождение (для UI) */
+  /** relative difference (for the UI) */
   relDiff: number;
   detail: string;
 }
 
 export interface WorksheetCheck {
   verdicts: StepVerdict[];
-  /** первый разошедшийся шаг (корень ошибки — дальше цепочка «сломана») или null */
+  /** the first divergent step (root of the error — the chain is "broken" after it) or null */
   firstDivergent: PredictStep | null;
   grade: Journal;
 }
 
 /**
- * Степ-чек прогноза. Допуски Прил.E:
- *  - ρ/Wq/CT/L — analytic-класс (относит. ±10%);
- *  - p95 — sim-класс max(±10%, 2·SD между репликациями). Фикс-допуск запрещён.
- * grade: 🟢 всё в допуске; 🔴 разошёлся фундаментальный шаг (ρ/Wq); 🟡 поздний (CT/L/p95).
+ * Step check of a prediction. Tolerances:
+ *  - ρ/Wq/CT/L — analytic class (relative ±10%);
+ *  - p95 — sim class max(±10%, 2·SD between replications). A fixed tolerance is forbidden.
+ * grade: 🟢 everything within tolerance; 🔴 a fundamental step diverged (ρ/Wq); 🟡 a late one (CT/L/p95).
  */
 export function checkWorksheet(
   pred: Worksheet,
@@ -102,8 +102,8 @@ export function checkWorksheet(
     ['l', pred.l, truth.l],
   ];
   for (const [step, p, t] of analytic) {
-    // нефинитный эталон (нестабильная система ρ≥1 → CT/L=∞): любой КОНЕЧНЫЙ прогноз
-    // неверен (checkAnalytic(x,∞) иначе даёт ∞≤∞=true — ложный проход).
+    // non-finite reference (unstable system ρ≥1 → CT/L=∞): any FINITE prediction
+    // is wrong (otherwise checkAnalytic(x,∞) gives ∞≤∞=true — a false pass).
     if (!Number.isFinite(t)) {
       verdicts.push({ step, ok: false, predicted: p, truth: t, relDiff: Infinity, detail: 'нестабильно (эталон ∞)' });
       continue;
@@ -118,14 +118,14 @@ export function checkWorksheet(
   return { verdicts, firstDivergent, grade: gradePredict(firstDivergent) };
 }
 
-/** 🟢 точно; 🔴 корневой шаг (ρ/Wq) неверен; 🟡 разошёлся поздний шаг. */
+/** 🟢 accurate; 🔴 a root step (ρ/Wq) is wrong; 🟡 a late step diverged. */
 export function gradePredict(firstDivergent: PredictStep | null): Journal {
   if (firstDivergent === null) return '🟢';
   if (firstDivergent === 'rho' || firstDivergent === 'wq') return '🔴';
   return '🟡';
 }
 
-/** Собирает полный эталон (аналитика + p95 из сводки DES) и проверяет прогноз. */
+/** Assembles the full reference (analytics + p95 from the DES summary) and checks the prediction. */
 export function evaluatePrediction(
   task: Task,
   config: Config,

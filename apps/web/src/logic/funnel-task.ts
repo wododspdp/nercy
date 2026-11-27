@@ -1,18 +1,19 @@
 /**
- * Ф30, М30.1 — «воронка Деминга»: цена вмешательства в стабильный процесс.
+ * The "Deming funnel": the price of tampering with a stable process.
  *
- * Эксперимент Деминга: роняем шарик через воронку, целясь в мишень. Четыре
- * правила наведения. Интуиция говорит, что подстройка после каждого промаха
- * улучшает результат; алгебра говорит обратное — и это доказуемо, а не спорно.
+ * Deming's experiment: drop a marble through a funnel aiming at a target. Four
+ * aiming rules. Intuition says that adjusting after every miss improves the
+ * result; algebra says the opposite — and that is provable, not debatable.
  *
- * Эталон здесь ТОЧНЫЙ и аналитический, симуляция не нужна вовсе:
- * - правило 1 (не трогать): Var = σ²;
- * - правило 2 (компенсировать последний промах): `X_k = ε_k − ε_(k−1)` ⇒ **2σ²**;
- * - правило 4 (целиться туда, куда попал прошлый раз): случайное блуждание, n·σ².
+ * The reference here is EXACT and analytic, no simulation is needed at all:
+ * - rule 1 (leave it alone): Var = σ²;
+ * - rule 2 (compensate the last miss): `X_k = ε_k − ε_(k−1)` ⇒ **2σ²**;
+ * - rule 4 (aim where the last one landed): a random walk, n·σ².
  *
- * Механика проверяет не «знает ли игрок про tampering», а умеет ли он назвать
- * ЧИСЛО: во сколько раз вырастет разброс. Разница между «вмешательство вредит» и
- * «вмешательство удваивает дисперсию» — это разница между лозунгом и инженерией.
+ * The mechanic checks not whether the player "knows about tampering" but whether
+ * they can name the NUMBER: by how much the spread grows. The difference between
+ * "tampering hurts" and "tampering doubles the variance" is the difference
+ * between a slogan and engineering.
  */
 import { funnelVariance } from '@ops/analytic';
 import { mulberry32 } from '@ops/core';
@@ -20,13 +21,13 @@ import { mulberry32 } from '@ops/core';
 export type FunnelRule = 1 | 2 | 4;
 
 export interface FunnelScenario {
-  /** σ процесса (известна игроку — это стабильный, изученный процесс) */
+  /** σ of the process (known to the player — it is a stable, studied process) */
   sigma: number;
-  /** сколько шагов моделируем (важно только для правила 4) */
+  /** how many steps are modelled (matters only for rule 4) */
   steps: number;
-  /** какие правила предлагается оценить */
+  /** which rules the player is asked to assess */
   rules: FunnelRule[];
-  /** человекочитаемая легенда */
+  /** human-readable story */
   context: string;
 }
 
@@ -48,15 +49,15 @@ export function generateFunnel(seed: number): FunnelScenario {
 }
 
 export interface FunnelTruth {
-  /** дисперсия результата по каждому правилу */
+  /** variance of the result under each rule */
   variance: Record<FunnelRule, number>;
-  /** РАЗБРОС (СКО) результата — то, что называет игрок */
+  /** SPREAD (standard deviation) of the result — what the player names */
   sd: Record<FunnelRule, number>;
-  /** во сколько раз хуже, чем «не трогать» (для разбора, не для ответа) */
+  /** how many times worse than "leave it alone" (for the debrief, not for the answer) */
   ratioToBaseline: Record<FunnelRule, number>;
 }
 
-/** Истина — из аналитического эталона, не из симуляции. */
+/** The truth comes from the analytic reference, not from simulation. */
 export function funnelTruth(sc: FunnelScenario): FunnelTruth {
   const s2 = sc.sigma * sc.sigma;
   const variance = {
@@ -81,7 +82,7 @@ export function funnelTruth(sc: FunnelScenario): FunnelTruth {
   };
 }
 
-/** Допуск на ответ игрока: ±10% от истинного отношения. */
+/** Tolerance on the player's answer: ±10% of the true value. */
 export const FUNNEL_TOLERANCE = 0.1;
 
 export interface FunnelVerdict {
@@ -91,16 +92,15 @@ export interface FunnelVerdict {
 }
 
 /**
- * Игрок называет РАЗБРОС (СКО) результата по каждому правилу, в единицах σ.
+ * The player names the SPREAD (standard deviation) of the result under each rule, in units of σ.
  *
- * 🔴 Первая редакция спрашивала ОТНОШЕНИЕ к «не трогать» — и была читаема на
- * 100%: эталон правила 2 равен ровно 2.0 всегда, а эталон правила 4 равен числу
- * шагов, которое печаталось прямо в условии («…(19 шагов)»). Политика
- * `{2: 2, 4: steps}` проходила 300 инстансов из 300. Комментарий на этом месте
- * утверждал обратное — то есть код врал о себе.
+ * An earlier version asked for the RATIO to "leave it alone" — and it could be read
+ * off the task 100% of the time: the reference for rule 2 is always exactly 2.0, and
+ * the reference for rule 4 equals the number of steps, which was printed right in the
+ * task text ("…(19 steps)"). The policy `{2: 2, 4: steps}` passed 300 instances out of 300.
  *
- * Ответы в АБСОЛЮТНЫХ единицах закрывают дыру: σ·√2 и σ·√n не совпадают ни с
- * одним числом из условия, и чтобы их назвать, нужны и механизм, и σ, и n.
+ * Answers in ABSOLUTE units close the hole: σ·√2 and σ·√n match no number in the
+ * task text, and naming them requires the mechanism, σ and n together.
  */
 export function gradeFunnel(sc: FunnelScenario, answers: Partial<Record<FunnelRule, number>>): FunnelVerdict {
   const truth = funnelTruth(sc);
@@ -120,7 +120,7 @@ export function gradeFunnel(sc: FunnelScenario, answers: Partial<Record<FunnelRu
       `Правило 4 превращает процесс в случайное блуждание: дисперсия растёт как n·σ², разброс — как σ·√n, ` +
       `за ${sc.steps} шагов это ×${Math.sqrt(sc.steps).toFixed(2)}.`;
   } else if (wrong2 && Math.abs(wrong2.answer - truth.sd[1]) <= FUNNEL_TOLERANCE * truth.sd[1]) {
-    // «разброс не изменится» — ответ равен σ, то есть уровню «не трогать»
+    // "the spread will not change" — the answer equals σ, i.e. the "leave it alone" level
     hint =
       'Правило 2 («компенсировать последний промах») не нейтрально и не полезно: ' +
       'компенсация ДОБАВЛЯЕТ к текущему шуму сдвиг, равный прошлому. Дисперсия суммы двух независимых — сумма дисперсий, то есть 2σ².';
@@ -135,11 +135,11 @@ export function gradeFunnel(sc: FunnelScenario, answers: Partial<Record<FunnelRu
 }
 
 /**
- * Эмпирическая проверка эталона — для UI и для тестов: прогоняем правила на
- * реальном шуме и смотрим, сходится ли дисперсия к алгебре.
+ * Empirical check of the reference — for the UI and for tests: run the rules on
+ * real noise and see whether the variance converges to the algebra.
  *
- * Это НЕ источник истины (истина — формула), а её независимое подтверждение:
- * шум генерируется здесь, а не выводится из той же формулы.
+ * This is NOT the source of truth (the truth is the formula) but its independent
+ * confirmation: the noise is generated here, not derived from the same formula.
  */
 export function simulateFunnel(sc: FunnelScenario, rule: FunnelRule, n: number, seed: number): number[] {
   const rng = mulberry32(seed);
@@ -158,13 +158,13 @@ export function simulateFunnel(sc: FunnelScenario, rule: FunnelRule, n: number, 
   };
 
   const out: number[] = [];
-  let aim = 0; // куда целимся на следующем шаге
+  let aim = 0; // where we aim on the next step
   for (let i = 0; i < n; i++) {
     const eps = sc.sigma * gauss();
     const hit = aim + eps;
     out.push(hit);
-    if (rule === 2) aim = -eps;      // компенсируем ТОЛЬКО последний промах
-    else if (rule === 4) aim = hit;  // целимся туда, куда попали
+    if (rule === 2) aim = -eps;      // compensate ONLY the last miss
+    else if (rule === 4) aim = hit;  // aim where the last one landed
   }
   return out;
 }

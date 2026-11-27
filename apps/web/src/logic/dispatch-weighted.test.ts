@@ -1,7 +1,7 @@
 /**
- * Б-273 (приложение): режим «случайный свободный по весам» у шага пула — едет в движок, импорт/экспорт
- * без потерь, мусор — громко, проверка до кнопки и линтер (L100) — та же, что в движке; схема пакета
- * знает форму; «направления» чистят веса ушедших; прогон `ops run` видит долю.
+ * The "random idle by weights" mode of a pool step (app side): it reaches the engine, import/export is
+ * lossless, garbage is rejected loudly, the pre-run check and the linter (L100) are the same as in the engine; the package schema
+ * knows the shape; "directions" clean the weights of removed performers; an `ops run` shows the share.
  */
 import { describe, it, expect } from 'vitest';
 import { toNetworkCfg, exportSandbox, importSandbox, validateSandbox, SANDBOX_SINK, type SandboxNet } from './sandbox.js';
@@ -73,13 +73,13 @@ describe('Б-273 (приложение): случайный свободный �
     if (typeof v === 'string') throw new Error(v);
     expect(v.people.stations[0]!.dispatch).toEqual({ mode: 'priority', order: ['B', 'A'] });
     expect(errors(v.people)).toEqual([]);
-    // у оставшихся вне порядка вес 0 — розыгрыша нет, порядок тоже сохраняется
+    // those left outside the order have weight 0 — no draw, and the order is preserved too
     const z = net({ mode: 'weighted', weights: { A: 0, AI: 5 }, order: ['B'] });
     z.resources!.push({ id: 'AI', skills: { S: 1 }, executorType: 'agent', agent: {} } as never);
     const vz = directionVariants(z);
     if (typeof vz === 'string') throw new Error(vz);
     expect(vz.people.stations[0]!.dispatch).toEqual({ mode: 'priority', order: ['B'] });
-    // порядок B→A меняет исход прогона: почти пустая система — B делает почти всё (без режима — A)
+    // the order B→A changes the run outcome: in an almost empty system B does almost everything (without the mode — A)
     const opts = { out: '-', full: false, replications: 2, seed: 11, warmup: 200, horizon: 20200 } as const;
     const r = await opsRunScene(exportSandbox(v.people), 'p.json', { net: 'p.json', ...opts });
     expect(r.code).toBe(0);

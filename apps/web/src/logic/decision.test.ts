@@ -18,9 +18,9 @@ const runner = (r: { seed: number; R: number; warmup: number; horizon: number })
   async (net: SandboxNet) => replicate(toNetworkCfg(net), r);
 
 /**
- * Сеть c=6, λ=2.4, τ=1 (ρ=0.40) с ЗАМЕРЕННЫМ провенансом: 60 событий дают широкий
- * интервал λ [1.9…3.4]. Кейс найден перебором (см. phase41-decision.md): на точечной
- * оценке выгодно УБРАТЬ прибор, а на верхней границе интервала это обваливает систему.
+ * A network c=6, λ=2.4, τ=1 (ρ=0.40) with MEASURED provenance: 60 events give a wide
+ * interval for λ [1.9…3.4]. The case was found by enumeration: at the point
+ * estimate it pays to REMOVE a server, while at the upper bound of the interval that collapses the system.
  */
 function overProvisioned(): SandboxNet {
   return {
@@ -58,16 +58,16 @@ describe('Ф41 · DoD-1: переворот рекомендации внутр�
     });
     const r = a.recommended!;
     expect(r.intervention.kind).toBe('remove-server');
-    // выгода на базе ЗНАЧИМА — иначе «переворот» был бы просто шумом
+    // the gain at the base is SIGNIFICANT — otherwise the "flip" would be just noise
     expect(r.gain).toBeGreaterThan(2 * r.se);
     expect(r.gain).toBeGreaterThan(1_000);
-    // ...и исчезает на верхней границе И λ, И τ
+    // ...and vanishes at the upper bound of BOTH λ AND τ
     expect(r.flips).toContain('lambda-hi');
     expect(r.flips).toContain('tau-hi');
     expect(a.verdict.kind).toBe('act-but-unstable');
     expect(a.verdict.text).toMatch(/НЕ УСТОЙЧИВ/);
     expect(a.verdict.text).toMatch(/lambda-hi/);
-    // и главное: сказано, ЧЕМ это лечится — данными, а не репликациями
+    // and the main thing: it says WHAT cures this — data, not replications
     expect(a.verdict.text).toMatch(/более длинный лог/);
     const scen = r.perScenario.find((p) => p.scenarioId === 'lambda-hi')!;
     expect(scen.gain).toBeLessThan(0);
@@ -84,8 +84,8 @@ describe('Ф41 · DoD-1: переворот рекомендации внутр�
       meta: meta(RUN_A),
     });
     const r = a.recommended!;
-    // замер: flips = [lambda-hi, tau-hi, worst-corner], leaderChanges = [tau-hi, worst-corner]
-    // множества РАЗНЫЕ — проверка только по знаку пропустила бы часть неустойчивости
+    // measured: flips = [lambda-hi, tau-hi, worst-corner], leaderChanges = [tau-hi, worst-corner]
+    // the sets are DIFFERENT — a check by sign only would miss part of the instability
     expect(r.leaderChanges.length).toBeGreaterThan(0);
     expect(new Set(r.flips)).not.toEqual(new Set(r.leaderChanges));
     expect(a.verdict.text).toMatch(/выигрывает уже другой вариант/);
@@ -122,9 +122,9 @@ describe('Ф41 · DoD-2: шум прогона и неопределённост
     const wide = await build(netWithLambdaCi(1.7, 3.1), RUN_N);
     const n = narrow.ranked[0]!;
     const w = wide.ranked[0]!;
-    // сценарный разброс вырос кратно
+    // the scenario spread grew severalfold
     expect(width(w)).toBeGreaterThan(width(n) * 3);
-    // а шум прогона не заметил разницы: он про сиды, а не про данные
+    // while the run noise did not notice the difference: it is about seeds, not about data
     expect(Math.abs(w.se - n.se) / Math.max(n.se, 1e-9)).toBeLessThan(0.5);
   }, 300_000);
 
@@ -134,9 +134,9 @@ describe('Ф41 · DoD-2: шум прогона и неопределённост
     const many = await build(net, { ...RUN_N, R: 16 });
     const f = few.ranked[0]!;
     const m = many.ranked[0]!;
-    // ×4 репликаций → SE обязан упасть примерно вдвое (1/√R)
+    // ×4 replications → SE must drop about twofold (1/√R)
     expect(m.se).toBeLessThan(f.se * 0.75);
-    // а диапазон по сценариям — свойство ДАННЫХ, репликации его не двигают
+    // while the range over scenarios is a property of the DATA, replications do not move it
     const ratio = width(m) / width(f);
     expect(ratio).toBeGreaterThan(0.7);
     expect(ratio).toBeLessThan(1.4);
@@ -145,11 +145,11 @@ describe('Ф41 · DoD-2: шум прогона и неопределённост
 
 describe('Ф41 · DoD-3: ранг интервенций задаётся ЦЕНАМИ (замер, а не вера)', () => {
   /**
-   * Первая редакция DoD требовала «лучший фиксированный ответ < 30%». Замер её
-   * опроверг: при ДЕФОЛТНЫХ ценах «+1 прибор» лидировал в 93% случайных сетей.
-   * Причина не в игрируемости, а в прайсе: ρ* = 1/(1+√(h/k)) = 0.37 при h=3, k=1,
-   * а сети выборки живут при ρ 0.45…0.95 — то есть ВСЕГДА выше экономического
-   * оптимума. Со случайными ценами лидеров стало 4, лучший фиксированный — 50%.
+   * The first version of the acceptance criterion required "the best fixed answer < 30%". A measurement
+   * refuted it: at DEFAULT prices "+1 server" led in 93% of random networks.
+   * The reason is not gameability but the price list: ρ* = 1/(1+√(h/k)) = 0.37 at h=3, k=1,
+   * while the sampled networks live at ρ 0.45…0.95 — i.e. ALWAYS above the economic
+   * optimum. With random prices there were 4 leaders, the best fixed one — 50%.
    */
   const RUN_R = { seed: 4242, R: 3, warmup: 500, horizon: 3_000 };
   const PAID = new Set(['add-server', 'remove-server', 'buffer', 'shed-demand']);
@@ -208,12 +208,12 @@ describe('Ф41 · DoD-3: ранг интервенций задаётся ЦЕН
   it('при СЛУЧАЙНЫХ ценах лидер варьируется: ≥3 разных, лучший фиксированный ≤60%', () => {
     const { share, leaders } = sweep(true);
     expect(leaders).toBeGreaterThanOrEqual(3);
-    expect(share).toBeLessThanOrEqual(0.6); // замер: 0.50
+    expect(share).toBeLessThanOrEqual(0.6); // measured: 0.50
   }, 600_000);
 
   it('при ФИКСИРОВАННЫХ ценах ответ почти предопределён — и это свойство прайса, не физики', () => {
     const { share } = sweep(false);
-    expect(share).toBeGreaterThan(0.8); // замер: 0.93 (add-server)
+    expect(share).toBeGreaterThan(0.8); // measured: 0.93 (add-server)
   }, 600_000);
 
   it('артефакт ПОКАЗЫВАЕТ ρ* по ценам — иначе вердикт выглядит открытием', async () => {
@@ -226,7 +226,7 @@ describe('Ф41 · DoD-3: ранг интервенций задаётся ЦЕН
     expect(a.economicContext.rhoStar).toBeCloseTo(0.366, 2);
     expect(a.economicContext.rhoActual).toBeCloseTo(0.4, 1);
     expect(renderDecisionMarkdown(a)).toMatch(/оптимальная загрузка ρ\* = 0\.37/);
-    // Б-410: сеть без пула — фраза прежняя бит-в-бит
+    // a network without a pool — the phrase is bit for bit the previous one
     expect(a.economicContext.text).toMatch(/, а самый загруженный узел работает на 0\.\d\d\. /);
   }, 300_000);
 });
@@ -239,9 +239,9 @@ describe('Б-410: «самый загруженный узел» у сети с 
       net: RENTAL_LIKE, spec: economicsOf(RENTAL_LIKE), candidates: candidateInterventions(RENTAL_LIKE),
       scenarios: buildScenarios(RENTAL_LIKE), run: runner(RUN), meta: meta(RUN),
     });
-    // независимо: те же прогоны базы, загрузка людей из RunResult.resources
+    // independently: the same base runs, people's utilization from RunResult.resources
     const reps = replicate(toNetworkCfg(RENTAL_LIKE), RUN);
-    expect(reps.every((r) => r.stations.every((s) => Number.isNaN(s.rho)))).toBe(true); // предпосылка: ρ станций пула нет
+    expect(reps.every((r) => r.stations.every((s) => Number.isNaN(s.rho)))).toBe(true); // premise: pool stations have no ρ
     const per = RENTAL_LIKE.resources!.map((p) => {
       const xs = reps.map((r) => r.resources!.find((x) => x.id === p.id)!.utilization).filter(Number.isFinite);
       return { id: p.id, label: p.label!, u: xs.reduce((s, x) => s + x, 0) / xs.length };
@@ -264,7 +264,7 @@ describe('Б-410: «самый загруженный узел» у сети с 
       return xs.reduce((s, x) => s + x, 0) / xs.length;
     };
     const topId = RENTAL_LIKE.resources!.map((p) => p.id).reduce((b, id) => (avgOf(real, id) > avgOf(real, b) ? id : b));
-    // настоящие прогоны; у САМОГО загруженного в одной репликации — NaN (как `utilizationUndefined: 'no-shift-time'`)
+    // real runs; the MOST loaded one has NaN in one replication (as with `utilizationUndefined: 'no-shift-time'`)
     const poisoned = real.map((r, i) => (i === 0
       ? { ...r, resources: r.resources!.map((p) => (p.id === topId ? { ...p, utilization: NaN } : p)) }
       : r));
@@ -274,7 +274,7 @@ describe('Б-410: «самый загруженный узел» у сети с 
       run: async (n: SandboxNet, what?: string) => (what === 'база' ? poisoned : replicate(toNetworkCfg(n), RUN)),
     });
     const want = Math.max(...RENTAL_LIKE.resources!.map((p) => avgOf(poisoned, p.id)));
-    expect(want).toBe(avgOf(poisoned, topId)); // NaN в одной репликации не сместил лидера — проверяем именно его среднее
+    expect(want).toBe(avgOf(poisoned, topId)); // NaN in one replication did not displace the leader — we check exactly its mean
     expect(a.economicContext.rhoActual).toBe(want);
   }, 120_000);
 });
@@ -310,7 +310,7 @@ describe('Ф41 · DoD-5: окупаемость', () => {
     const remove = a.ranked.find((e) => e.intervention.kind === 'remove-server')!;
     expect(add.intervention.capex).toBe(20_000);
     expect(add.payback).toBeDefined();
-    expect(remove.payback).toBeUndefined(); // цена не задана — и не выдумана
+    expect(remove.payback).toBeUndefined(); // the price is not set — and not invented
     const md = renderDecisionMarkdown(a);
     expect(md).toMatch(/цена не задана/);
   }, 300_000);
@@ -327,7 +327,7 @@ describe('Ф41 · DoD-7: сеть без провенанса НЕ притво�
       scenarios: buildScenarios(net), run: runner(RUN_A), meta: meta(RUN_A),
     });
     expect(a.scenarios.hasProvenance).toBe(false);
-    // ни у кого нет диапазона — и это СКАЗАНО, а не показано нулём
+    // nobody has a range — and this is SAID, not shown as a zero
     expect(a.ranked.every((e) => e.range === undefined)).toBe(true);
     const md = renderDecisionMarkdown(a);
     expect(md).toMatch(/Диапазон по сценариям не построен/);
@@ -350,9 +350,9 @@ describe('Ф41 · DoD-8: отчёт воспроизводим', () => {
     expect(md).toMatch(new RegExp(`горизонт: ${RUN_A.horizon}`));
     expect(md).toMatch(/прогонов DES потрачено: \d+/);
     expect(md).toMatch(/источник: тест/);
-    // допущения блока A доезжают до отчёта, а не теряются по дороге
+    // the assumptions reach the report instead of being lost on the way
     expect(md).toMatch(/оценка снизу/);
-    expect(a.runsUsed).toBe(41); // замер: 6 кандидатов + 7 сценариев × (база + 4 финалиста)
+    expect(a.runsUsed).toBe(41); // measured: 6 candidates + 7 scenarios × (base + 4 finalists)
   }, 300_000);
 });
 
@@ -364,8 +364,8 @@ describe('Ф41: отбор финалистов', () => {
   });
 
   it('отставший НЕДОКАЗУЕМО проходит в финал СВЕРХ квоты — иначе шум решал бы за нас', () => {
-    // c и d стоят ЗА пределами maxFinalists=2 и попасть могут только по пересечению
-    // интервалов ±2·SE с лидером. Отбор по точке их бы отсёк — и это ловится тестом.
+    // c and d stand BEYOND maxFinalists=2 and can get in only by the overlap
+    // of the ±2·SE intervals with the leader. Selection by the point would cut them off — and the test catches that.
     const ranked = [ev('a', 100, 10), ev('b', 99, 10), ev('c', 98, 10), ev('d', 97, 10), ev('e', 5, 1)];
     const picked = pickFinalists(ranked, 2).map((e) => e.intervention.id);
     expect(picked).toEqual(['a', 'b', 'c', 'd']);
@@ -383,7 +383,7 @@ describe('Ф41: отбор финалистов', () => {
 });
 
 describe('Ф41 · DoD-6: провенанс доезжает от CSV до артефакта', () => {
-  /** Лог пишется независимым генератором (анти-циркулярность Ф40). */
+  /** The log is written by an independent generator (anti-circularity). */
   function csvOfMMc(opts: { lambda: number; serviceMean: number; servers: number; horizon: number; seed: number }): string {
     const rng = mulberry32(opts.seed);
     const exp = (rate: number): number => -Math.log(1 - rng()) / rate;
@@ -412,11 +412,11 @@ describe('Ф41 · DoD-6: провенанс доезжает от CSV до ар�
     const node = est.nodes[0]!;
     expect(prov.kind).toBe('log-import');
     expect(prov.records).toBe(est.totalRecords);
-    // не «похожие» числа, а ТЕ ЖЕ: иначе отчёт спорил бы с панелью
+    // not "similar" numbers but THE SAME: otherwise the report would argue with the panel
     expect(prov.stations[0]!.serviceMean).toEqual(node.serviceMean);
     expect(prov.stations[0]!.lambda).toEqual(node.lambda);
     expect(prov.stations[0]!.logNode).toBe('ПРИЁМ');
-    // и точка в сети — это округление ТОГО ЖЕ значения, а не другое число
+    // and the point in the network is a rounding of THE SAME value, not another number
     expect(net.source.lambda).toBeCloseTo(node.lambda.value, 3);
   });
 
@@ -436,7 +436,7 @@ describe('Ф41 · DoD-6: провенанс доезжает от CSV до ар�
     expect(back.provenance).toBeDefined();
     expect(back.provenance!.stations[0]!.serviceMean).toEqual(net.provenance!.stations[0]!.serviceMean);
     expect(back.provenance!.stations[0]!.lambda).toEqual(net.provenance!.stations[0]!.lambda);
-    // и сценарии после круга те же самые
+    // and the scenarios after the round trip are the same
     expect(buildScenarios(back).scenarios.map((s) => s.id)).toEqual(buildScenarios(net).scenarios.map((s) => s.id));
   });
 
@@ -463,8 +463,8 @@ describe('Ф41: счётчик прогресса не врёт', () => {
       scenarios: buildScenarios(net), run: runner(RUN_A), meta: meta(RUN_A),
       onProgress: (done, total) => seen.push({ done, total }),
     });
-    // финалистов может оказаться БОЛЬШЕ квоты (их добирает правило пересечения ±2·SE),
-    // и без пересчёта total счётчик показывал бы «45 из 41»
+    // there may be MORE finalists than the quota (the ±2·SE overlap rule adds them),
+    // and without recomputing total the counter would show "45 of 41"
     expect(seen.every((p) => p.done <= p.total)).toBe(true);
     expect(seen[seen.length - 1]!.done).toBe(a.runsUsed);
     expect(seen[seen.length - 1]!.total).toBe(a.runsUsed);
@@ -475,7 +475,7 @@ describe('Ф41: неприменимый рычаг не исчезает мол
   it('интервенция, невозможная на этой сети, попадает в предупреждения с причиной', async () => {
     const net: SandboxNet = {
       source: { lambda: 1.5, cv: 1, route: 'S1' },
-      // c=1: убрать прибор физически нельзя
+      // c=1: a server physically cannot be removed
       stations: [{ id: 'S1', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
     };
     const forced: Intervention[] = [
@@ -486,9 +486,9 @@ describe('Ф41: неприменимый рычаг не исчезает мол
       net, spec: DEFAULT_ECONOMICS, candidates: forced, scenarios: buildScenarios(net),
       run: runner(RUN_A), meta: meta(RUN_A),
     });
-    // сам вариант в рейтинг не попал...
+    // the variant itself did not get into the ranking...
     expect(a.ranked.map((e) => e.intervention.id)).not.toContain('remove-server:S1');
-    // ...но и не растворился: причина названа (правило-донор — парсер Ф40)
+    // ...but did not dissolve either: the reason is named (the same rule as in the log parser)
     expect(a.warnings.join(' ')).toMatch(/не рассматривался/);
     expect(a.warnings.join(' ')).toMatch(/меньше одного/);
   }, 300_000);
@@ -496,9 +496,9 @@ describe('Ф41: неприменимый рычаг не исчезает мол
 
 describe('Ф41 · ревью B-1/B-2: «срезать спрос» — это тоже потеря клиентов', () => {
   /**
-   * Дорогой прибор + перегруз: экономике выгодно НЕ ВПУСКАТЬ пятую часть заявок.
-   * Уронённых при этом ноль (их не приняли, а не отбросили), поэтому гард по
-   * `dropped` молчал — и вердикт звучал как «Менять: срезать спрос на 20%».
+   * An expensive server + overload: for the economics it pays NOT TO ADMIT a fifth of the jobs.
+   * The dropped count is zero (they were not accepted rather than discarded), so the guard on
+   * `dropped` stayed silent — and the verdict read "Change: cut demand by 20%".
    */
   const NET: SandboxNet = {
     source: { lambda: 3.8, cv: 1, route: 'S1' },
@@ -515,11 +515,11 @@ describe('Ф41 · ревью B-1/B-2: «срезать спрос» — это �
   it('вариант, обслуживающий меньше заявок, НЕ становится рекомендацией', async () => {
     const a = await build();
     const shed = a.ranked.find((e) => e.intervention.kind === 'shed-demand')!;
-    // он действительно зарабатывает — и именно поэтому опасен
+    // it really earns — and that is exactly why it is dangerous
     expect(shed.gain).toBeGreaterThan(0);
-    // ...и его «потери» по dropped равны нулю: поток срезан на входе
+    // ...and its "losses" by dropped are zero: the flow is cut at the entry
     expect(shed.lossShare).toBeCloseTo(0, 6);
-    // ...но обслужено заметно меньше, чем в базе
+    // ...but noticeably fewer are served than in the base
     expect(shed.served).toBeLessThan(a.baseline.economics.served * 0.9);
     expect(a.recommended?.intervention.kind).not.toBe('shed-demand');
   }, 300_000);
@@ -566,7 +566,7 @@ describe('Ф41 · ревью H-4: отсутствие оплаченных ры
     });
     expect(a.recommended).toBeNull();
     expect(a.verdict.kind).toBe('no-gain');
-    // причина названа ВЕРНО: не «выгоды нет», а «нечем платить цену внедрения»
+    // the reason is named CORRECTLY: not "no gain" but "nothing to pay the implementation price with"
     expect(a.verdict.text).toMatch(/операционную цену модель не несёт/);
     expect(a.verdict.text).toMatch(/нужна цена внедрения/);
   }, 300_000);
@@ -588,8 +588,8 @@ describe('Ф41 · ревью H-3: форма шума пришпилена, а �
       return a.ranked[0]!.se;
     };
     const [se4, se16] = [await at(4), await at(16)];
-    // ×4 репликаций → SE ровно вдвое меньше. Порог «просто убывает» пропускал бы
-    // и 1/R, и 1/R² — а от вида зависимости зависит совет «добавь репликаций»
+    // ×4 replications → SE exactly half. A threshold "merely decreases" would let through
+    // both 1/R and 1/R² — and the advice "add replications" depends on the form of the dependence
     const ratio = se16 / se4;
     expect(ratio).toBeGreaterThan(0.5 / 2.2);
     expect(ratio).toBeLessThan(0.5 * 2.2);
@@ -603,8 +603,8 @@ describe('Ф41 · ревью M-8: финалист с широким интер�
       gain, se, perScenario: [], flips: [], leaderChanges: [], paidInModel: true,
       lossShare: 0, served: 100, arrivals: 100, leadP95: 0, robustnessChecked: false,
     });
-    // d отстал по точке сильнее всех, но его интервал ±2·SE накрывает лидера:
-    // ранний выход по первому непересёкшемуся (c) выбрасывал именно его
+    // d lags most by the point, but its ±2·SE interval covers the leader:
+    // an early exit at the first non-overlapping one (c) discarded exactly it
     const ranked = [ev('a', 100, 1), ev('b', 99, 1), ev('c', 50, 1), ev('d', 10, 100)];
     const picked = pickFinalists(ranked, 2).map((e) => e.intervention.id);
     expect(picked).toContain('d');
@@ -614,9 +614,9 @@ describe('Ф41 · ревью M-8: финалист с широким интер�
 
 describe('Ф41 · ревью H-3: форма SE пришпилена ЧИСЛОМ, а не направлением', () => {
   /**
-   * Интеграционная проверка «SE убывает с ростом R» пропускала и 1/R, и 1/R²
-   * (ревью H-3: мутация sd/√R → sd/R проходила 26/26). Форму фиксируем на чистой
-   * функции точными числами: от вида зависимости зависит совет «добавь репликаций».
+   * The integration check "SE decreases as R grows" let through both 1/R and 1/R²
+   * (the mutation sd/√R → sd/R passed all tests). The form is pinned on a pure
+   * function with exact numbers: the advice "add replications" depends on the form of the dependence.
    */
   it('se = sd(разностей)/√R — ручной расчёт', () => {
     const { gain, se, pairs } = pairedGain([10, 20, 30, 40], [0, 0, 0, 0]);
@@ -626,26 +626,26 @@ describe('Ф41 · ревью H-3: форма SE пришпилена ЧИСЛО�
     const sdExpected = Math.sqrt(500 / 3);
     expect(se).toBeCloseTo(sdExpected / Math.sqrt(4), 10);
     expect(se).toBeCloseTo(6.4549722436, 8);
-    // мутация sd/R дала бы 3.2275 — вдвое меньше
+    // the mutation sd/R would give 3.2275 — half as much
     expect(se).not.toBeCloseTo(sdExpected / 4, 6);
   });
 
   it('те же данные, вчетверо больше пар → SE ровно вдвое меньше', () => {
     const one = pairedGain([10, 20, 30, 40], [0, 0, 0, 0]);
-    // те же значения, повторённые 4 раза: sd не меняется, меняется только √R
+    // the same values repeated 4 times: sd does not change, only √R does
     const four = pairedGain([10, 20, 30, 40, 10, 20, 30, 40, 10, 20, 30, 40, 10, 20, 30, 40], new Array(16).fill(0));
     expect(four.pairs).toBe(16);
-    // sd выборки чуть иная (делитель n−1), поэтому сверяем с точной формулой
+    // the sample sd is slightly different (divisor n−1), so we compare with the exact formula
     const sd16 = Math.sqrt((4 * (225 + 25 + 25 + 225)) / 15);
     expect(four.se).toBeCloseTo(sd16 / 4, 10);
     /**
-     * Отношение НЕ ровно 0.5, а 0.4472: выборочное sd считается с делителем n−1
-     * (поправка Бесселя), и при повторении тех же значений оно само слегка
-     * уменьшается. Пишем замеренное число, а не круглое «вдвое» — округлять здесь
-     * значило бы прятать поправку, которая в SE реально участвует.
+     * The ratio is NOT exactly 0.5 but 0.4472: the sample sd is computed with the divisor n−1
+     * (Bessel's correction), and when the same values are repeated it itself slightly
+     * decreases. We write the measured number, not a round "half" — rounding here
+     * would hide a correction that really takes part in the SE.
      */
     expect(four.se / one.se).toBeCloseTo(0.4472135955, 8);
-    // но точно НЕ 0.25, как дала бы форма sd/R
+    // but definitely NOT 0.25, as the form sd/R would give
     expect(four.se / one.se).not.toBeCloseTo(0.25, 2);
   });
 
@@ -661,7 +661,7 @@ describe('Ф41: «лучшая» с отрицательной выгодой н
       source: { lambda: 2.4, cv: 1, route: 'S1' },
       stations: [{ id: 'S1', serviceMean: 1, serviceCv: 1, servers: 3, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
     };
-    // дорогой прибор: добавление мощности заведомо убыточно
+    // an expensive server: adding capacity is clearly loss-making
     const spec: EconomicsSpec = { ...DEFAULT_ECONOMICS, costPerServer: 400 };
     const a = await buildDecision({
       net, spec, candidates: candidateInterventions(net).filter((c) => c.kind === 'add-server'),

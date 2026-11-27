@@ -1,6 +1,6 @@
 /**
- * Реестр слоёв Проектировщика. Порядок массива — порядок карточек.
- * Слои `soon` — слоты «скоро»: зона всегда `none`, цифр нет.
+ * Registry of the Designer's layers. The array order is the card order.
+ * `soon` layers are "coming soon" slots: the zone is always `none`, there are no figures.
  */
 import type { LayerDef, LayerId, TargetKind } from './types.js';
 import { flowLayer } from './flow.js';

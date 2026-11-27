@@ -1,4 +1,4 @@
-// Расширенный справочник (Ф17): данные из docs/reference/corpus.md.
+// Extended reference: data from docs/reference/corpus.md.
 export * from './types.js';
 export * from './ref-sources.js';
 export * from './metrics.js';
@@ -7,5 +7,5 @@ export * from './terms.js';
 export * from './principles.js';
 export * from './symptoms.js';
 export * from './hints.js';
-// Ф46-долг: реестр числовых утверждений + сканер чисел (замок на непроверенное).
+// Registry of numeric claims + number scanner (a lock against unverified numbers).
 export * from './numeric-claims.js';

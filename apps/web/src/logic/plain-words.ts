@@ -1,10 +1,10 @@
 /**
- * Решение владельца 07.11 (2а): на холсте по умолчанию — слова бизнеса («Приходят 0,8 в час», «1 ч на заявку ·
- * 1 исполнитель»), а λ / τ / cv / c / ρ / Wq / Lq — в режиме «Эксперт». Здесь только подача: числа те же, что в сети.
+ * By owner decision, the canvas shows business words by default (e.g. "0.8 arrive per hour", "1 h per job ·
+ * 1 performer"), while λ / τ / cv / c / ρ / Wq / Lq appear in "Expert" mode. Presentation only: the numbers are the same as in the network.
  */
 import { timeUnit } from './system-headline.js';
 
-// ревью 07.11: малые значения (λ = 0,004) не округлять до нуля — до 3 значащих цифр
+// small values (λ = 0.004) must not round to zero — up to 3 significant digits
 const n = (x: number): string => {
   if (!Number.isFinite(x)) return '—';
   const a = Math.abs(x);
@@ -12,7 +12,7 @@ const n = (x: number): string => {
   return x.toLocaleString('ru-RU', { maximumFractionDigits: a >= 100 ? 0 : 2 });
 };
 
-/** «заявка / заявки / заявок» — для целых; дробное — «заявки» (0,8 заявки). */
+/** Russian plural of "job" («заявка / заявки / заявок») for integers; a fraction takes «заявки» (0,8 заявки). */
 export function requestsWord(x: number): string {
   if (!Number.isInteger(x)) return 'заявки';
   const m10 = Math.abs(x) % 10; const m100 = Math.abs(x) % 100;
@@ -21,7 +21,7 @@ export function requestsWord(x: number): string {
   return 'заявок';
 }
 
-/** Разброс времени шага словами (cv — коэффициент вариации). */
+/** Step time variability in words (cv — coefficient of variation). */
 export function cvWord(cv: number): string {
   if (!Number.isFinite(cv) || cv < 0) return 'разброс не задан';
   if (cv === 0) return 'без разброса';
@@ -32,7 +32,7 @@ export function cvWord(cv: number): string {
 
 export function unitShort(unitsPerWeek: number | undefined): string {
   const u = timeUnit(unitsPerWeek);
-  // ревью 07.11: одна подпись везде (узел, вход, сводка) — «ед. времени», пока единица не задана
+  // one label everywhere (node, source, summary) — "time unit" until the unit is set
   return u.short;
 }
 
@@ -52,8 +52,8 @@ export function nodeParamsText(
 }
 
 /**
- * Б4: уверенность помеченных чисел узла одной строкой; пусто — меток нет. Словами по умолчанию,
- * значками в режиме «Эксперт» (✓ подтверждено, ◆ решено, ◐ черновик).
+ * Confidence of the node's marked numbers in one line; empty — no marks. In words by default,
+ * as icons in "Expert" mode (✓ confirmed, ◆ decided, ◐ draft).
  */
 export function confidenceText(conf: { confirmed: number; decided: number; draft: number } | undefined, expert: boolean): string {
   if (conf === undefined) return '';
@@ -66,35 +66,35 @@ export function confidenceText(conf: { confirmed: number; decided: number; draft
 }
 
 export function sourceLabel(lambda: number, unitsPerWeek: number | undefined, profiled = false): string {
-  // ревью 07.11: при профиле λ(t) движок lambda не использует — число было бы неправдой
+  // with a profile λ(t) the engine does not use lambda — the number would be untrue
   if (profiled) return '◍ Вход: поток меняется по часам (профиль)';
   return `◍ Вход: ${n(lambda)} ${requestsWord(lambda)} в ${unitShort(unitsPerWeek)}`;
 }
 
 export const SINK_LABEL = '▣ Выход';
 
-/** Подписи строк линз на холсте — словами (значения не меняются). */
+/** Labels of lens lines on the canvas — in words (values do not change). */
 export const PLAIN_LINE_LABEL: Readonly<Record<string, string>> = {
   'загрузка ρ': 'загрузка',
-  // ревью 07.11: Wq — ВРЕМЯ ожидания (не число людей); Lq — число заявок в очереди
+  // Wq is waiting TIME (not a number of people); Lq is the number of jobs in the queue
   'ожидание Wq': 'время в очереди',
   'очередь Lq': 'в очереди, заявок',
   'ожидание': 'время в очереди',
 };
 
 /**
- * UX-аудит 07.11: «в единицу времени» к числу. «/ед.» читалось как «за единицу товара». Единица известна —
- * «/ч», «/дн»; не задана — « в ед. времени».
+ * "Per time unit" suffix for a number. "/unit" used to read as "per unit of goods". Unit known —
+ * «/ч», «/дн»; not set — « в ед. времени».
  */
 export function perUnit(unitsPerWeek: number | undefined): string {
   const u = timeUnit(unitsPerWeek);
   return u.known ? `/${u.short}` : ` в ${u.short}`;
 }
 
-/** UX-аудит 07.11: узел-дорога словами — «🛣 Доставка · в пути 2 ч · обычный разброс» (было «в пути 2, cv=0,5»). */
+/** A transit node in words — «🛣 Доставка · в пути 2 ч · обычный разброс» (was «в пути 2, cv=0,5»). */
 export function transitLabel(tr: { id: string; label?: string; meanTime: number; cv: number; batch?: { size?: number; timeout?: number; period?: number } }, unitsPerWeek: number | undefined): string {
-  // ревью-3: пустое имя (или пробелы) — id, а не дыра в подписи
-  // ревью-3/4: партия уходит по ПЕРВОМУ сработавшему условию (движок): набралось N, или прошло T с первой, или рейс
+  // an empty name (or spaces) — use the id rather than leave a hole in the label
+  // a batch leaves on the FIRST condition that fires (engine): N have accumulated, or T has passed since the first one, or a trip
   const b = tr.batch;
   const u = unitShort(unitsPerWeek);
   const when = b === undefined ? [] : [

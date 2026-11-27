@@ -1,11 +1,12 @@
 /**
- * Б-240 (ревью слияния d2-money-compare 23.11, MEDIUM-HIGH, «тихий ноль»): после Б-230 fork с ветвями без буфера,
- * которым на всех не хватает людей (один человек на две ветви пула с `inputCap: 0`), не расщепляет НИКОГДА — а прогон
- * отдавал 0 уходов без `deadlock`: детектор (`stuckBlocked`) считал любую блокировку перед fork «подвижной».
- * Теперь (только детектор; физика и разрыв круга прежние) — fork, который не расщепит по структуре (условие Холла по
- * людям / рукам ветвей без буфера; входов своей станции больше, чем приборов по расписанию), и fork, у которого хоть
- * одна ветвь-станция не сдвинется по правилам цели-станции, держат блокировку перед собой. Источник прямо в такой
- * fork — тупик без держащих (`held: 0`, шаги — ветви). Числа прогонов — бит-в-бит прежние (замер против d7f6841).
+ * "Silent zero": a fork with bufferless branches that do not have enough people for all of them (one person for two
+ * pool branches with `inputCap: 0`) NEVER splits — yet the run returned 0 departures without `deadlock`: the detector
+ * (`stuckBlocked`) considered any blocking in front of a fork "movable".
+ * Now (detector only; physics and the cycle break are unchanged) — a fork that will not split structurally (Hall's
+ * condition on people / hands of bufferless branches; more entries into an own-server station than servers per
+ * schedule), and a fork with at least one station branch that will not move by the rules of a station target, keep
+ * the blocking in front of them. A source feeding directly into such a fork is a deadlock without holders
+ * (`held: 0`, steps — the branches). Run numbers are bit-for-bit as before.
  */
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
@@ -16,7 +17,7 @@ const run = (k: string, horizon = 1500, eventLog = false): RunResult => simulate
   seed: k.startsWith('fuzz') ? Number(k.slice(4)) : 1, warmup: 0, horizon, ...(eventLog ? { telemetry: { bucket: 100, eventLog: true } } : {}),
 });
 
-/** уходы / приходы / отброшено на окне 1500 ч — замер базы d7f6841 (физика не менялась) */
+/** departures / arrivals / dropped over a 1500 h window — measured on the base before the detector change (physics unchanged) */
 const PIN: Record<string, [number, number, number]> = {
   direct: [0, 513, 513], ownUp: [0, 513, 0], ownUpCap0: [0, 513, 512], poolUpHolderSkilled: [0, 513, 0], poolUp2people: [0, 513, 0],
   hallSubset: [0, 513, 0], ownDup: [0, 513, 0],
@@ -87,7 +88,7 @@ describe('Б-240: fork, который не расщепит никогда, —
     for (const [k, steps] of [['fuzz224', ['N2', 'N4']], ['fuzz838', ['N3']], ['fuzz24', ['N3']]] as const) {
       const r = run(k);
       expect(r.deadlock?.steps, k).toEqual(steps);
-      // окно вдвое длиннее: на шагах тупика после его момента не начато ни одной заявки, ветви fork не работали
+      // a window twice as long: no item was started at the deadlock steps after its moment, the fork's branches did not work
       const L = run(k, 3000, true);
       const at = r.deadlock!.at;
       expect(L.eventLog!.filter((v) => (steps as readonly string[]).includes(v.node) && v.start > at).length, k).toBe(0);

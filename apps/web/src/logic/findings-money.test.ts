@@ -1,10 +1,10 @@
 /**
- * У12 — деньги на находках. Судьи:
- *  - две НЕЗАВИСИМЫЕ дороги к одной сумме: по классам (Σ цена·λ_k·Wq_k) и по станции (цена·Lq) —
- *    при одной цене у всех классов закон Литтла требует совпадения;
- *  - разбивка по причинам ожидания — это разбивка той же суммы (Σ = сумма очереди);
- *  - пропуск шага: цена × ушедших с меткой / окно × неделя — сверка со счётчиком прогона;
- *  - цены — не физика: прогон с ценами и без — те же числа до бита.
+ * Money on findings. The judges:
+ *  - two INDEPENDENT routes to the same sum: by class (Σ price·λ_k·Wq_k) and by station (price·Lq) —
+ *    with one price for all classes Little's law requires them to match;
+ *  - the breakdown by waiting cause is a breakdown of the same sum (Σ = queue total);
+ *  - step skip: price × marked leavers / window × week — checked against the run counter;
+ *  - prices are not physics: a run with and without prices gives bit-identical numbers.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type RunResult } from '@ops/core';
@@ -29,9 +29,9 @@ describe('У12: деньги на находках', () => {
     const cls: SandboxNet = { ...plain, source: { ...plain.source, classes: [{ id: 'P', share: 0.6, priority: 1 }, { id: 'R', share: 0.4, priority: 1 }] } };
     const a = moneyOfFindings(plain, reps(plain), W)!;
     const b = moneyOfFindings(cls, reps(cls), W)!;
-    // разные случайные числа (классы тянут свой поток) — сверяем с допуском на шум, а не до бита
+    // different random numbers (classes draw their own stream) — compare with a noise tolerance, not bit-for-bit
     expect(Math.abs(b.total.perWeek / a.total.perWeek - 1)).toBeLessThan(0.1);
-    // по станции: ровно 10 · среднее Lq · 168
+    // by station: exactly 10 · mean Lq · 168
     const rs = reps(plain);
     const lq = rs.reduce((x, r) => x + r.stations[0]!.Lq, 0) / rs.length;
     expect(a.total.perWeek).toBeCloseTo(10 * lq * 168, 6);
@@ -45,8 +45,8 @@ describe('У12: деньги на находках', () => {
     const s = m.lines.find((l) => l.subject === 'S')!;
     const sum = Object.values(s.byCause!).reduce((x, y) => x + (y ?? 0), 0);
     expect(sum).toBeCloseTo(s.perWeek, 6);
-    expect(s.byCause!.offShift!).toBeGreaterThan(0); // ночная дыра в смене стоит денег
-    expect(m.total.perWeek).toBeCloseTo(s.perWeek, 6); // разбивка не удвоила итог
+    expect(s.byCause!.offShift!).toBeGreaterThan(0); // the night gap in the shift costs money
+    expect(m.total.perWeek).toBeCloseTo(s.perWeek, 6); // the breakdown did not double the total
   });
 
   it('пропуск шага: цена × ушедших с меткой / окно × неделя; классы без цены и чужая метка — в заметках', () => {
@@ -65,7 +65,7 @@ describe('У12: деньги на находках', () => {
     expect(tag.perWeek).toBeCloseTo(40 * (departed / W) * 168, 6);
     expect(m.notes.join(' ')).toMatch(/класса «R» нет цены/);
     expect(m.notes.join(' ')).toMatch(/метка «опечатка» в прогоне не встречается/);
-    expect(m.lines[0]!.perWeek).toBeGreaterThanOrEqual(m.lines[m.lines.length - 1]!.perWeek); // дорогие — сверху
+    expect(m.lines[0]!.perWeek).toBeGreaterThanOrEqual(m.lines[m.lines.length - 1]!.perWeek); // expensive ones on top
   });
 
   it('потери: цена × (ушли не дождавшись + отброшены + DLQ) / окно', () => {

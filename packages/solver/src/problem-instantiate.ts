@@ -3,37 +3,37 @@ import type { Problem } from '@ops/tasks';
 import { buildProblem } from './problem-oracle.js';
 
 /**
- * ПАРАМЕТРИЗАЦИЯ задач (реиграбельность).
+ * Problem PARAMETERIZATION (replayability).
  *
- * Задача с полем `vary` — ШАБЛОН: конкретные числа выбирает движок по сиду на
- * заданной сетке, текст условия собирается подстановкой плейсхолдеров, а эталон
- * ПЕРЕСЧИТЫВАЕТ oracle. Инвариант «автор/LLM не считает» держится: автор задаёт
- * только границы и шаг.
+ * A problem with a `vary` field is a TEMPLATE: the engine picks concrete numbers
+ * by seed on the given grid, the statement text is assembled by placeholder
+ * substitution, and the reference is RECOMPUTED by the oracle. The invariant
+ * "the author/LLM does not compute" holds: the author only sets bounds and step.
  *
- * Без `vary` возвращается дефолтный инстанс — полная обратная совместимость.
+ * Without `vary` the default instance is returned — full backward compatibility.
  */
 
-/** Сколько раз пробуем подобрать осмысленный инстанс, прежде чем откатиться к дефолту. */
+/** How many times we try to find a sane instance before falling back to the default. */
 const MAX_ATTEMPTS = 24;
 
 /**
- * Допуск грейдера для value-задач (Прил. E: analytic ±10%). Инстанс, чей эталон
- * лежит внутри этого допуска от ДЕФОЛТНОГО, отбраковывается: иначе заученный
- * ответ пройдёт на «новых» числах и реиграбельность станет декорацией.
+ * Grader tolerance for value problems (ANALYTIC class: ±10%). An instance whose
+ * reference lies within this tolerance of the DEFAULT one is rejected: otherwise
+ * a memorized answer passes on the "new" numbers and replayability is decoration.
  */
 const ANSWER_TOLERANCE = 0.1;
 
-/** Значение на сетке [min, max] с шагом step — «круглое», без 0.30000000000000004. */
+/** A value on the grid [min, max] with the given step — "round", without 0.30000000000000004. */
 function pickOnGrid(rng: () => number, min: number, max: number, step: number): number {
   const steps = Math.floor((max - min) / step + 1e-9);
   const k = Math.floor(rng() * (steps + 1));
   const raw = min + Math.min(k, steps) * step;
-  // знаков после запятой — по шагу (step=0.05 → 2 знака), затем срезаем хвост float
+  // decimal places follow the step (step=0.05 → 2 places), then the float tail is cut off
   const decimals = Math.max(0, Math.min(6, Math.ceil(-Math.log10(step) + 1e-9)));
   return Number(raw.toFixed(decimals));
 }
 
-/** Подставляет {key} в тексте условия. Числа печатаются как есть (уже округлены). */
+/** Substitutes {key} in the statement text. Numbers are printed as is (already rounded). */
 function fillPlaceholders(text: string, given: Record<string, number>): string {
   return text.replace(/\{(\w+)\}/g, (m, key: string) => {
     const v = given[key];
@@ -42,16 +42,16 @@ function fillPlaceholders(text: string, given: Record<string, number>): string {
 }
 
 /**
- * Осмысленность инстанса. Формулы очередей взрываются при ρ≥1 — такие числа
- * дают ∞/NaN и «нерешаемую» задачу, которую игрок не должен видеть.
- * Проверка структурная (по given), до вызова oracle.
+ * Sanity of an instance. Queue formulas blow up at ρ≥1 — such numbers give
+ * ∞/NaN and an "unsolvable" problem the player must not see.
+ * The check is structural (on given), before the oracle is called.
  */
 function isSane(given: Record<string, number>, expr: string | undefined): boolean {
   const { lambda, mu, c, rho } = given;
   if (rho !== undefined && (rho <= 0 || rho >= 1)) return false;
   if (lambda !== undefined && mu !== undefined) {
     const servers = c ?? 1;
-    // M/M/1/K — конечная очередь, там ρ≥1 допустим (система теряет заявки)
+    // M/M/1/K is a finite queue, ρ≥1 is allowed there (the system loses requests)
     const finiteQueue = expr?.startsWith('mm1k') ?? false;
     if (!finiteQueue && lambda / (servers * mu) >= 0.98) return false;
     if (lambda <= 0 || mu <= 0) return false;
@@ -61,41 +61,42 @@ function isSane(given: Record<string, number>, expr: string | undefined): boolea
 
 export interface InstantiateResult {
   problem: Problem;
-  /** был ли реально применён шаблон (false — вернули дефолт) */
+  /** whether the template was actually applied (false — the default was returned) */
   varied: boolean;
-  /** сид, по которому собран инстанс (для воспроизводимости разбора) */
+  /** the seed the instance was built from (for a reproducible debrief) */
   seed: number;
 }
 
 /**
- * Собирает конкретный инстанс задачи по сиду.
- * Детерминированно: один и тот же (id, seed) → бит-в-бит один и тот же инстанс.
+ * Builds a concrete instance of a problem by seed.
+ * Deterministic: the same (id, seed) → bit-for-bit the same instance.
  */
 /**
- * 🔴 АНТИ-ГЕЙМИНГ ВЫБОРА: ПОЗИЦИЯ ВЕРНОГО ВАРИАНТА НЕ ДОЛЖНА БЫТЬ ПОДСКАЗКОЙ.
+ * ANTI-GAMING FOR CHOICE: THE POSITION OF THE CORRECT OPTION MUST NOT BE A HINT.
  *
- * Замер банка (21 задача с выбором, по три варианта): верный стоял вторым в 16
- * случаях, третьим в пяти, ПЕРВЫМ — НИ РАЗУ. Стратегия «всегда второй» давала
- * **76.2 %** без всякого знания предмета против 33 % случайного угадывания, а
- * правило «первый никогда не верен» выучивается с двух задач.
+ * Measured on the bank (21 multiple-choice problems, three options each): the
+ * correct one was second in 16 cases, third in five, FIRST — NEVER. The "always
+ * second" strategy scored **76.2 %** with no subject knowledge versus 33 % for
+ * random guessing, and the rule "the first is never correct" is learned from
+ * two problems.
  *
- * Это не косметика: тренажёр, где можно набрать три четверти, не читая условие,
- * измеряет не понимание, а память о вёрстке банка. Порядок вариантов теперь
- * перемешивается ДЕТЕРМИНИРОВАННО по сиду инстанса — тот же (id, seed) даёт тот
- * же порядок (разбор воспроизводим), но по банку позиция больше ничего не
- * значит.
+ * This is not cosmetic: a trainer where three quarters can be scored without
+ * reading the statement measures memory of the bank layout, not understanding.
+ * The option order is now shuffled DETERMINISTICALLY by the instance seed — the
+ * same (id, seed) gives the same order (the debrief is reproducible), but across
+ * the bank the position no longer means anything.
  *
- * Перестановка — Фишер–Йейтс на собственном потоке ГСЧ: он не сдвигает поток,
- * которым подбираются числа `vary`, иначе value-задачи поехали бы вместе с
- * choice-задачами.
+ * The permutation is Fisher–Yates on its own RNG stream: it does not shift the
+ * stream that picks the `vary` numbers, otherwise value problems would move
+ * together with choice problems.
  */
 function shuffleChoice(template: Problem, seed: number): Problem | null {
   const ask = template.ask;
   if (ask.kind !== 'choice') return null;
   const correct = template.answer?.choice;
   if (correct === undefined) return null;
-  // `options` в схеме опционально: у задачи с выбором без вариантов
-  // перемешивать нечего, и падать здесь молча нельзя
+  // `options` is optional in the schema: a choice problem without options has
+  // nothing to shuffle, and failing silently here is not acceptable
   if (ask.options === undefined || ask.options.length < 2) return null;
   const opts = [...ask.options];
   const rng = mulberry32(hashSeed(seed, template.id, 'choice-order'));
@@ -116,18 +117,18 @@ function shuffleChoice(template: Problem, seed: number): Problem | null {
 }
 
 export function instantiateProblem(template: Problem, seed: number): InstantiateResult {
-  /* Порядок вариантов перемешивается ДО разбора `vary`: у задач с выбором его
-     обычно нет, и без этой ветки они возвращались бы шаблоном как есть — с
-     заученной позицией верного ответа. */
+  /* The option order is shuffled BEFORE `vary` is processed: choice problems
+     usually have none, and without this branch they would be returned as the
+     template itself — with the memorized position of the correct answer. */
   const shuffled = shuffleChoice(template, seed);
   if (shuffled !== null) return { problem: shuffled, varied: true, seed };
-  // Задачи банка УЖЕ построены (oracle заполнил answer.value). Повторный
-  // buildProblem уткнулся бы в собственный барьер «автор не задаёт value»,
-  // поэтому answer снимается перед пересборкой, а без vary задача идёт как есть.
+  // Bank problems are ALREADY built (the oracle filled in answer.value). A second
+  // buildProblem would hit its own "the author does not set value" barrier,
+  // so answer is stripped before rebuilding, and without vary the problem goes as is.
   if (!template.vary || Object.keys(template.vary).length === 0) {
     return { problem: template, varied: false, seed };
   }
-  const keys = Object.keys(template.vary).sort(); // порядок фиксирован → детерминизм
+  const keys = Object.keys(template.vary).sort(); // fixed order → determinism
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const rng = mulberry32(hashSeed(seed, template.id, attempt));
     const given: Record<string, number> = { ...template.given };
@@ -136,8 +137,8 @@ export function instantiateProblem(template: Problem, seed: number): Instantiate
       given[key] = pickOnGrid(rng, spec.min, spec.max, spec.step);
     }
     if (!isSane(given, template.ask.expr)) continue;
-    // vary не попадает в инстанс (свойство ШАБЛОНА); answer снимается — его
-    // заново поставит oracle под новые числа, иначе сработает барьер инварианта
+    // vary does not go into the instance (it is a TEMPLATE property); answer is
+    // stripped — the oracle sets it again for the new numbers, otherwise the invariant barrier fires
     const { vary: _vary, answer: _answer, ...rest } = template;
     const raw = {
       ...rest,
@@ -148,21 +149,21 @@ export function instantiateProblem(template: Problem, seed: number): Instantiate
     try {
       const problem = buildProblem(raw, `${template.id}#${seed}`);
       const v = problem.answer?.value;
-      // oracle обязан дать конечное число — иначе инстанс нерешаем, берём следующий
+      // the oracle must return a finite number — otherwise the instance is unsolvable, take the next
       if (v === undefined || !Number.isFinite(v)) continue;
-      // АНТИ-ЗАУЧИВАНИЕ: если новый эталон попадает в допуск от эталона ДЕФОЛТНОГО
-      // инстанса, заученный с прошлого раза ответ пройдёт — числа сменились
-      // для вида. Такие комбинации отбрасываем (грейдер судит по ±10%).
+      // ANTI-MEMORIZATION: if the new reference falls within the tolerance of the
+      // DEFAULT instance's reference, an answer memorized last time passes — the
+      // numbers changed for show only. Such combinations are rejected (the grader judges by ±10%).
       const def = template.answer?.value;
       if (def !== undefined && Number.isFinite(def) && def !== 0) {
         if (Math.abs(v - def) <= ANSWER_TOLERANCE * Math.abs(def)) continue;
       }
       return { problem, varied: true, seed };
     } catch {
-      continue; // невалидный подбор — пробуем другой
+      continue; // invalid pick — try another
     }
   }
-  // не удалось подобрать — честно откатываемся к дефолтному инстансу шаблона
+  // no pick succeeded — honestly fall back to the template's default instance
   const { vary: _v, answer: _a, ...base } = template;
   const fallback = buildProblem(
     {

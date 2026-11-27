@@ -1,14 +1,14 @@
 /**
- * Фаза 9 (§6 плана): карта — магистраль, щупальца, карточки путей, статусы.
+ * The map: mainline, tentacles, path cards, statuses.
  *
- *  • тип ребра: магистраль (ребро пути магистрали) / щупальце (всё прочее);
- *  • карточка пути: где и при каком условии ответвляется, шаги, где
- *    возвращается или обрывается, причина, жива ли причина, источник;
- *  • статус щупальца: не оцифровано → прорисовано → решено (срезано / в
- *    магистраль / формализовано / оставлено ручным); назад — только явно.
+ *  • edge type: mainline (an edge of the mainline path) / tentacle (everything else);
+ *  • path card: where and under what condition it branches off, the steps, where
+ *    it rejoins or breaks off, the reason, whether the reason is still alive, the source;
+ *  • tentacle status: not digitized → drawn → decided (cut / moved into the
+ *    mainline / formalized / left manual); going back is only explicit.
  *
- * Хранение — как у правил (решение Н20): значения системы, пространство `flow`,
- * цель `@system`, поле `path:<id>` = JSON карточки — едет в «💾», выгрузку, версии.
+ * Storage — as for rules: values of the system, namespace `flow`,
+ * target `@system`, field `path:<id>` = the card JSON — it travels with save, export and versions.
  */
 import type { SandboxNet } from './sandbox.js';
 import type { LayerValues } from './layers/types.js';
@@ -19,9 +19,9 @@ import { hashNetwork } from '@ops/core';
 import { edgeTargetsOf } from './layers/system.js';
 
 /**
- * Имя шага лога → id станции (ревью Ф9, HIGH): импорт обрезает имя до 24
- * символов и уникализирует (`…_2`) — сравнивать имена лога с id нельзя.
- * Сеть не из лога — id и есть имена.
+ * Log step name → station id: the import truncates a name to 24
+ * characters and makes it unique (`…_2`), so log names must not be compared with ids.
+ * For a network not built from a log the ids are the names.
  */
 export function logNodeToId(net: SandboxNet): (name: string) => string {
   const p = net.provenance;
@@ -38,7 +38,7 @@ export const PATH_STATUS_LABEL: Record<PathStatus, string> = {
   formalized: 'решено: формализовано',
   manual: 'решено: оставлено ручным',
 };
-/** Разрешённые переходы статуса (вперёд; откат к «прорисовано» — явный пересмотр решения) */
+/** Allowed status transitions (forward; a rollback to "drawn" is an explicit revision of the decision) */
 const NEXT: Record<PathStatus, PathStatus[]> = {
   raw: ['drawn'],
   drawn: ['cut', 'mainline', 'formalized', 'manual', 'raw'],
@@ -50,19 +50,19 @@ const NEXT: Record<PathStatus, PathStatus[]> = {
 
 export interface PathCard {
   id: string;
-  /** где ответвляется (шаг магистрали), при каком условии */
+  /** where it branches off (a mainline step) and under what condition */
   from: string;
   condition: string;
-  /** шаги щупальца по порядку */
+  /** steps of the tentacle in order */
   steps: string[];
-  /** куда возвращается в магистраль; null — обрыв */
+  /** where it rejoins the mainline; null — it breaks off */
   rejoin: string | null;
   reason: string;
   reasonAlive?: boolean;
   status: PathStatus;
-  /** доля случаев из лога (если путь найден в логе) */
+  /** share of cases from the log (if the path was found in the log) */
   share?: number;
-  /** ревью Ф9: после возврата случай уходит с магистрали снова — эта карточка описывает только первый уход */
+  /** after rejoining, the case leaves the mainline again — this card describes only the first departure */
   moreAfterRejoin?: boolean;
   sources: SourceTag[];
 }
@@ -75,10 +75,10 @@ export function setPathStatus(card: PathCard, to: PathStatus): PathCard {
 }
 
 /**
- * Карточки из карты лога: по существенному щупальцу — точка ответвления, шаги до
- * возвращения в магистраль (первый шаг магистрали после расхождения, которого
- * ещё не было) или обрыв. Статус: «прорисовано», если все шаги есть в сети,
- * иначе «не оцифровано».
+ * Cards from the log map: for each material tentacle — the branch point, the steps up to
+ * rejoining the mainline (the first mainline step after the divergence that
+ * has not occurred yet) or the break. Status: "drawn" if all steps exist in the network,
+ * otherwise "not digitized".
  */
 export function cardsFromLog(map: LogMap, net: SandboxNet): PathCard[] {
   const nodes = new Set(net.stations.map((s) => s.id));
@@ -87,17 +87,17 @@ export function cardsFromLog(map: LogMap, net: SandboxNet): PathCard[] {
   return map.tentacles.filter((t) => t.significant).map((t) => {
     const from = t.divergeAt === 0 ? '(вход)' : main[t.divergeAt - 1]!;
     const rest = t.route.slice(t.divergeAt);
-    // возвращение — первый шаг, лежащий на магистрали (вперёд или НАЗАД — петля доработки)
+    // rejoining — the first step that lies on the mainline (forward or BACKWARD — a rework loop)
     const onMain = new Set(main);
     const k = rest.findIndex((s) => onMain.has(s));
     const steps = k < 0 ? rest : rest.slice(0, k);
     const rejoin = k < 0 ? null : rest[k]!;
-    // после возврата — снова щупальце? (хвост не совпадает с магистралью с точки возврата)
+    // a tentacle again after rejoining? (the tail does not match the mainline from the rejoin point)
     const tail = k < 0 ? [] : rest.slice(k);
     const mainTail = k < 0 ? [] : main.slice(main.indexOf(rejoin!));
     const more = k >= 0 && JSON.stringify(tail) !== JSON.stringify(mainTail);
     return {
-      // id из СОДЕРЖАНИЯ (ревью Ф9, HIGH): повторный разбор лога даёт тот же id — решение человека не перезапишется чужим щупальцем
+      // the id is derived from the CONTENT: re-parsing the log gives the same id — a human's decision is not overwritten by another tentacle
       id: `p-${hashNetwork({ from, steps, rejoin }).slice(0, 12)}`,
       from,
       condition: '',
@@ -113,9 +113,9 @@ export function cardsFromLog(map: LogMap, net: SandboxNet): PathCard[] {
 }
 
 /**
- * Тип ребра сети: на пути магистрали (соседние шаги магистрали) — магистраль,
- * иначе щупальце. Ключ — цель значений ребра (`edgeTargetsOf`: все виды узлов,
- * параллельные рёбра — по ключу); шаги магистрали — через имя узла лога.
+ * Type of a network edge: on the mainline path (neighbouring mainline steps) — mainline,
+ * otherwise tentacle. The key is the edge's value target (`edgeTargetsOf`: all node kinds,
+ * parallel edges — by key); mainline steps are resolved through the log node name.
  */
 export function edgeKinds(net: SandboxNet, mainline: readonly string[]): Record<string, 'mainline' | 'tentacle'> {
   const idOf = logNodeToId(net);
@@ -127,19 +127,19 @@ export function edgeKinds(net: SandboxNet, mainline: readonly string[]): Record<
   return out;
 }
 
-/* ───────────── хранение ───────────── */
+/* ───────────── storage ───────────── */
 
 export const PATH_FIELD_PREFIX = 'path:';
 const STATUSES = Object.keys(PATH_STATUS_LABEL) as PathStatus[];
 
-/** Строгое чтение (совместимость): первая отказанная запись — громко. Продукт — `pathsFromValuesReport`. */
+/** Strict read (compatibility): the first rejected record is a loud error. The product uses `pathsFromValuesReport`. */
 export function pathsFromValues(values: LayerValues, systemId: string): PathCard[] {
   const r = pathsFromValuesReport(values, systemId);
   if (r.rejected.length > 0) throw new Error(r.rejected[0]!.reason);
   return r.items;
 }
 
-/** «Всё или ничего» → локально (01.10): путь с дефектом — в `rejected` (ключ и причина), остальные читаются. */
+/** Refusals are local rather than "all or nothing": a defective path goes to `rejected` (key and reason), the rest are read. */
 export function pathsFromValuesReport(values: LayerValues, systemId: string): { items: PathCard[]; rejected: Array<{ key: string; reason: string }> } {
   const f = values[layerKey(systemId, 'flow', '@system')] ?? {};
   const rejected: Array<{ key: string; reason: string }> = [];
@@ -168,7 +168,7 @@ export function putPath(values: LayerValues, systemId: string, card: PathCard | 
   if ('delete' in card) delete fields[f];
   else {
     if (!/^[A-Za-z0-9_.-]+$/.test(card.id)) throw new Error(`путь: id «${card.id}» — латиница, цифры, _ . -`);
-    // пустые шаги законны только у чистого возврата (петля назад без доп. шагов)
+    // empty steps are legal only for a pure return (a loop back without extra steps)
     if (card.steps.length === 0 && card.rejoin === null) throw new Error(`путь «${card.id}»: нет шагов и нет возврата`);
     fields[f] = JSON.stringify(card);
   }

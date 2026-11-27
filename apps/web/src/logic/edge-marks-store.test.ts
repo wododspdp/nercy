@@ -1,4 +1,4 @@
-/** Б2 (доли переходов): правка рёбер в Проектировщике снимает метку доли, если ребра больше нет. */
+/** Transition shares: editing edges in the Designer removes the share mark when the edge no longer exists. */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useSandboxStore } from '../sandbox-store.js';
 import type { SandboxNet } from './sandbox.js';
@@ -41,9 +41,9 @@ describe('Б2: метка доли и правка рёбер', () => {
 });
 
 /**
- * Аудит a19dd77 (HIGH-1, MED-5): у шага ВРЕМЕННО два ребра в одну цель (+ ребро даёт {SINK, 0}). Метку ставили, когда
- * ребро было одно, — её хозяин то ребро, что ведёт в цель дольше (новое получает новый ключ). Правка ЧУЖОГО ребра
- * метку не снимает; уход/удаление хозяина — снимает (не переезжает на ребро с долей 0).
+ * A step TEMPORARILY has two edges to one target ("+ edge" adds {SINK, 0}). The mark was set when
+ * there was one edge — its owner is the edge that has led to the target longer (the new one gets a new key). Editing a FOREIGN edge
+ * does not remove the mark; retargeting/removing the owner does (the mark does not move to the edge with share 0).
  */
 describe('Б2: метка доли, когда в цель временно два ребра', () => {
   const three = (): SandboxNet => ({
@@ -57,7 +57,7 @@ describe('Б2: метка доли, когда в цель временно дв
   const mark = () => S().net.params?.['A.to.SINK'];
   beforeEach(() => {
     useSandboxStore.setState({ net: three(), message: '', undoStack: [], redoStack: [] });
-    // как в жизни: сеть прошла через стор (ключи рёбер выданы) — тогда метку ставят
+    // as in real use: the network went through the store (edge keys assigned) — then the mark is set
     S().setEdge('A', 0, { prob: 0.7 });
     S().setParamMark('A.to.SINK', { tag: 'interview', lo: 0.5, hi: 0.9 });
     useSandboxStore.setState({ undoStack: [], redoStack: [] });

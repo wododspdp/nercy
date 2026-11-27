@@ -1,37 +1,37 @@
 # -*- coding: utf-8 -*-
 """
-НЕЗАВИСИМАЯ реализация той же модели на SimPy 4.
+An INDEPENDENT implementation of the same model on SimPy 4.
 
-Что здесь независимо от packages/core:
-  * планировщик событий и очередь событий — SimPy (simpy.core.Environment, heapq по (time, priority, eid));
-  * дисциплина ожидания сервера и слотов приёма — simpy.Resource (FIFO по очереди запросов);
-  * ГСЧ — Mersenne Twister из random.Random (у TS — mulberry32 + FNV-подобный hashSeed);
-  * генерация нормали — ratio-of-uniforms из random.normalvariate (у TS — Box–Muller);
-  * учёт метрик — суммирование клипованных ИНТЕРВАЛОВ по сущностям
-    (у TS — интегрирование счётчиков по событиям). Математически ∫count·dt = Σ длин интервалов,
-    но арифметика и порядок суммирования разные.
+What is independent of packages/core here:
+  * the event scheduler and event queue — SimPy (simpy.core.Environment, heapq by (time, priority, eid));
+  * the discipline of waiting for a server and for admission slots — simpy.Resource (FIFO by request queue);
+  * the RNG — Mersenne Twister from random.Random (TS uses mulberry32 + an FNV-like hashSeed);
+  * normal variate generation — ratio-of-uniforms from random.normalvariate (TS uses Box–Muller);
+  * metric accounting — summing clipped INTERVALS per entity
+    (TS integrates counters over events). Mathematically ∫count·dt = Σ interval lengths,
+    but the arithmetic and the summation order differ.
 
-Что намеренно ОДИНАКОВО (иначе сравнивались бы разные системы, а не разные реализации):
-  * приём в узел ⟺ busy+blocked+queue < servers+inputCap;
-  * blocking-after-service: сервер держит готовую сущность, в busy не считается, в blocked считается;
-  * само-петля (rework) — сущность немедленно перезанимает свой же сервер (wait=0), в очередь не встаёт;
-  * окно наблюдения [warmup, horizon], Wq по СТАРТАМ обслуживания в окне;
-  * первое прибытие в t = sample(interarrival).
+What is deliberately THE SAME (otherwise we would compare different systems, not different implementations):
+  * admission to a node ⟺ busy+blocked+queue < servers+inputCap;
+  * blocking-after-service: the server holds the finished entity; it does not count as busy, it counts as blocked;
+  * self-loop (rework) — the entity immediately re-occupies its own server (wait=0) and does not join the queue;
+  * observation window [warmup, horizon], Wq by service STARTS inside the window;
+  * the first arrival is at t = sample(interarrival).
 
-Ф27 (fork/join). Барьер реализован СОВЕРШЕННО иначе, чем в TS: там — «группы синхронизации»
-с ручным счётчиком пришедших ветвей, здесь — отдельный процесс SimPy на каждую ветвь и
-ожидание родителя на `simpy.Event`. Механизм другой, постановка одна:
-  * fork безинерционный, k ветвей стартуют в один момент времени;
-  * родитель ПРИОСТАНАВЛИВАЕТСЯ и остаётся в системе → Lsystem и Литтл считаются
-    ПО РОДИТЕЛЯМ, ветви в Lsystem не входят;
-  * барьер выпускает родителя, когда пришло `require` ветвей (по умолчанию все);
-  * опоздавшие ветви ДОРАБАТЫВАЮТ (занимают серверы), но родителя не задерживают;
-  * `assemblyMean` = среднее (t_release − t_fork); `Lbarrier` = ∫(ветвей на барьере)dt / окно.
-Область сверки сознательно ограничена: у станций-ветвей ёмкость обязана быть бесконечной.
-Fork при ПОЛНОМ буфере ветви — про атомарность приёма, и там две реализации моделировали бы
-разные системы (SimPy резервирует слот очередью запросов, TS перепроверяет атомарно).
-Молча смешивать это с проверкой барьера значило бы получить «расхождение движков» там, где
-расходится постановка. Ёмкость у ветви ⇒ громкий отказ, а не тихая подмена модели.
+Fork/join. The barrier is implemented COMPLETELY differently from TS: there — "synchronisation groups"
+with a manual counter of arrived branches; here — a separate SimPy process per branch and the
+parent waiting on a `simpy.Event`. A different mechanism, the same problem statement:
+  * the fork is instantaneous, k branches start at the same moment;
+  * the parent is SUSPENDED and stays in the system → Lsystem and Little's law are computed
+    OVER PARENTS; branches are not part of Lsystem;
+  * the barrier releases the parent when `require` branches have arrived (all by default);
+  * late branches still RUN TO COMPLETION (occupy servers) but do not delay the parent;
+  * `assemblyMean` = mean of (t_release − t_fork); `Lbarrier` = ∫(branches at the barrier)dt / window.
+The scope of the check is deliberately limited: branch stations must have infinite capacity.
+A fork into a FULL branch buffer is about admission atomicity, and there the two implementations would
+model different systems (SimPy reserves the slot through the request queue, TS re-checks atomically).
+Silently mixing that with the barrier check would yield an "engine discrepancy" where it is the
+problem statement that differs. Capacity on a branch ⇒ a loud refusal, not a silent model substitution.
 """
 from __future__ import annotations
 
@@ -41,14 +41,14 @@ from typing import Any, Callable
 
 import simpy
 
-INF_CAP = 10**9  # simpy.Resource требует конечную ёмкость; на порядки больше любого мыслимого WIP
+INF_CAP = 10**9  # simpy.Resource needs a finite capacity; orders of magnitude above any conceivable WIP
 
 
-# ─────────────────────────── распределения ───────────────────────────
+# ─────────────────────────── distributions ───────────────────────────
 
 def make_sampler(d: dict, rng: random.Random) -> Callable[[], float]:
-    """Те же три распределения, что в packages/core/src/dist.ts, с той же параметризацией
-    (mean, cv). Алгоритмы генерации — питоновские, не портированные."""
+    """The same three distributions as in packages/core/src/dist.ts, with the same parametrisation
+    (mean, cv). The generation algorithms are Python's own, not ported."""
     kind = d["kind"]
     if kind == "deterministic":
         m = float(d["mean"])
@@ -69,8 +69,8 @@ def make_sampler(d: dict, rng: random.Random) -> Callable[[], float]:
 
 
 def quantile_sorted(xs: list[float], q: float) -> float:
-    """Дословно та же интерполяция, что в sim.ts::quantileSorted — иначе p95 разошёлся бы
-    по определению квантиля, а не по физике."""
+    """Literally the same interpolation as in sim.ts::quantileSorted — otherwise p95 would differ
+    by the quantile definition, not by the physics."""
     n = len(xs)
     if n == 0:
         return float("nan")
@@ -83,12 +83,12 @@ def quantile_sorted(xs: list[float], q: float) -> float:
     return xs[lo] * (1 - frac) + xs[hi] * frac
 
 
-# ─────────────────────────── узлы ───────────────────────────
+# ─────────────────────────── nodes ───────────────────────────
 
-# ─────────────────────────── мутанты (только для mutation_check.py) ───────────────────────────
-# Зелёный вердикт кросс-валидации ничего не стоит, если схема не способна поймать реальное
-# расхождение. `mutate` намеренно ломает ОДНО правило постановки за раз; mutation_check.py
-# проверяет, что харнесс на каждом мутанте выдаёт РАСХОЖДЕНИЕ. В обычном прогоне mutate=None.
+# ─────────────────────────── mutants (for mutation_check.py only) ───────────────────────────
+# A green cross-validation verdict is worth nothing if the scheme cannot catch a real
+# discrepancy. `mutate` deliberately breaks ONE rule of the problem statement at a time;
+# mutation_check.py checks that the harness reports a DISCREPANCY on each mutant. In a normal run mutate=None.
 MUTANTS = ("service+2%", "lifo", "rework_requeue", "no_blocking", "join_any", "fork_serial",
            "ignore_priority")
 
@@ -109,17 +109,17 @@ class Station:
         self.cap = math.inf if cap is None else int(cap)
         self.K = INF_CAP if self.cap is math.inf else self.c + int(self.cap)
         self.admission = simpy.Resource(env, capacity=self.K)
-        # PriorityResource нужен двум режимам сразу:
-        #  * LIFO-мутанту (priority = −now → «последний пришёл, первый обслужен»);
-        #  * Ф50-Б6 классам (priority = ранг класса → невытесняющий Кобхэм).
-        # Оба используют ОДИН механизм SimPy, но никогда одновременно (см. Sim.__init__).
+        # PriorityResource is needed by two modes at once:
+        #  * the LIFO mutant (priority = −now → "last in, first served");
+        #  * request classes (priority = class rank → non-preemptive Cobham).
+        # Both use ONE SimPy mechanism, but never at the same time (see Sim.__init__).
         self.servers = (
             simpy.PriorityResource(env, capacity=self.c)
             if (mutate == "lifo" or class_order) else simpy.Resource(env, capacity=self.c)
         )
         base = make_sampler(cfg["service"], rng_svc)
         self.svc = (lambda: base() * 1.02) if mutate == "service+2%" else base
-        # у класса может быть СВОЁ распределение обслуживания; без него — станционное
+        # a class may have ITS OWN service distribution; without one — the station's
         self.svc_cls: list[Callable[[], float]] = []
         if class_order:
             for k, c in enumerate(class_order):
@@ -141,14 +141,14 @@ class Station:
         self.served_cls: list[int] = [0] * n
 
     def accepting(self) -> bool:
-        """busy+blocked+queue < servers+inputCap. В терминах simpy.Resource это ровно
-        «слот приёма свободен и никто на него не претендует»."""
+        """busy+blocked+queue < servers+inputCap. In simpy.Resource terms this is exactly
+        "an admission slot is free and nobody is claiming it"."""
         return self.admission.count < self.admission.capacity and not self.admission.queue
 
 
 class JoinAcc:
-    """Ф27: аккумуляторы одного барьера. Времена собираются ИНТЕРВАЛАМИ (как всё в этом
-    харнессе), а не интегрированием счётчика по событиям, — это и есть другая арифметика."""
+    """Accumulators of one barrier. Times are collected as INTERVALS (like everything in this
+    harness), not by integrating a counter over events — that is the different arithmetic."""
     __slots__ = ("jid", "require", "assembled", "absorbed", "late",
                  "assembly_sum", "sojourn_sum", "sojourn_n", "waiting_int")
 
@@ -181,11 +181,11 @@ class Sim:
         self.forks: dict[str, dict] = {}
         self.joins: dict[str, JoinAcc] = {}
 
-        # ── Ф50-Б6: КЛАССЫ ЗАЯВОК ─────────────────────────────────────────
-        # Постановка (не порт кода): вход расщепляется на классы по долям;
-        # дисциплина — НЕВЫТЕСНЯЮЩИЙ приоритет (Кобхэм): между классами по
-        # важности (меньше `priority` = важнее), ВНУТРИ класса FIFO, начатое
-        # обслуживание не прерывается никогда.
+        # ── REQUEST CLASSES ───────────────────────────────────────────────
+        # Problem statement (not a port of the code): the input is split into classes by shares;
+        # the discipline is NON-PREEMPTIVE priority (Cobham): between classes by
+        # importance (lower `priority` = more important), FIFO WITHIN a class, and
+        # service once started is never interrupted.
         src_cls = [n for n in net["nodes"] if n["kind"] == "source" and n.get("classes")]
         if len(src_cls) > 1:
             raise ValueError("simpy_engine: классы более чем у одного источника — вне области сверки")
@@ -194,7 +194,7 @@ class Sim:
         if src_cls:
             if mutate == "lifo":
                 raise ValueError("simpy_engine: мутант lifo несовместим с классами (обе роли — приоритет ресурса)")
-            # порядок ВАЖНОСТИ; ничьи — по порядку объявления (стабильная сортировка)
+            # order of IMPORTANCE; ties — by declaration order (stable sort)
             self.class_order = sorted(src_cls[0]["classes"], key=lambda c: c["priority"])
             tot = sum(float(c["share"]) for c in self.class_order)
             if tot <= 0:
@@ -203,8 +203,8 @@ class Sim:
             for c in self.class_order:
                 acc += float(c["share"]) / tot
                 self.class_cum.append(acc)
-            self.class_cum[-1] = 1.0        # страховка от накопленной погрешности
-        # ОТДЕЛЬНЫЙ поток ГСЧ на выбор класса — не смешивается с приходами
+            self.class_cum[-1] = 1.0        # guard against accumulated rounding error
+        # A SEPARATE RNG stream for class selection — not mixed with arrivals
         self.class_rng = random.Random(f"{seed_key}|{src_cls[0]['id'] if src_cls else '-'}|class")
 
         for node in net["nodes"]:
@@ -241,23 +241,23 @@ class Sim:
                         f"по-разному, и это была бы разница постановок, а не движков)"
                     )
 
-        # агрегаты
+        # aggregates
         self.departures = 0
         self.lead_times: list[float] = []
         self.arrivals = 0
         self.dropped = 0
         self.in_system_int = 0.0
-        self.live_entry: dict[int, float] = {}   # сущности, ещё не ушедшие
-        # ОТКРЫТЫЕ интервалы на момент горизонта: eid -> (станция, вид, начало).
-        # Без них сущность, застрявшая в очереди/сервисе/блокировке на горизонте, не давала бы
-        # вклада в Lq/rho/blockedShare, тогда как sim.ts интегрирует счётчики ДО horizon.
-        # Это была бы систематическая недооценка харнесса, а не расхождение движков.
+        self.live_entry: dict[int, float] = {}   # entities that have not left yet
+        # OPEN intervals at the horizon: eid -> (station, kind, start).
+        # Without them an entity stuck in a queue/service/blocking at the horizon would not
+        # contribute to Lq/rho/blockedShare, while sim.ts integrates counters UP TO the horizon.
+        # That would be a systematic underestimate by the harness, not an engine discrepancy.
         self.open_iv: dict[int, tuple[Station, str, float]] = {}
         self._next_id = 1
-        # Ф27: барьеры, у которых на горизонте остались непогашенные ветви
+        # barriers that still have unresolved branches at the horizon
         self._open_barriers: list[tuple[JoinAcc, dict]] = []
 
-    # ── клип интервала окном наблюдения ──
+    # ── clip an interval to the observation window ──
     def clip(self, a: float, b: float) -> float:
         lo = a if a > self.warmup else self.warmup
         hi = b if b < self.horizon else self.horizon
@@ -266,7 +266,7 @@ class Sim:
     def in_window(self, t: float) -> bool:
         return self.warmup <= t <= self.horizon
 
-    # ── маршрутизация: 1 ребро — без обращения к ГСЧ (как в sim.ts::routeFrom) ──
+    # ── routing: a single edge — no RNG call (as in sim.ts::routeFrom) ──
     def route_from(self, st: Station) -> dict:
         out = st.out
         if len(out) == 1:
@@ -279,7 +279,7 @@ class Sim:
                 return o
         return out[-1]
 
-    # ── процесс источника ──
+    # ── source process ──
     def source_proc(self, src: dict):
         env = self.env
         smp = self.arr_sampler[src["id"]]
@@ -296,7 +296,7 @@ class Sim:
             if self.in_window(t):
                 self.arrivals += 1
             if to_fork:
-                # Ф27: fork безинерционный и (в области сверки) всегда принимает
+                # the fork is instantaneous and (within the checked scope) always admits
                 eid = self._next_id
                 self._next_id += 1
                 self.live_entry[eid] = t
@@ -304,7 +304,7 @@ class Sim:
                 continue
             req = target.admission.request()
             if not req.triggered:
-                # узел не принимает — потеря на входе (источник НЕ блокируется)
+                # the node does not admit — a loss at the input (the source is NOT blocked)
                 req.cancel()
                 if self.in_window(t):
                     self.dropped += 1
@@ -315,7 +315,7 @@ class Sim:
             env.process(self.entity_proc(eid, t, target, req, self.draw_class()))
 
     def draw_class(self) -> int | None:
-        """Розыгрыш класса по кумулятивным долям. `None` — классов в сети нет."""
+        """Draws a class by cumulative shares. `None` — the network has no classes."""
         if not self.class_order:
             return None
         u = self.class_rng.random()
@@ -324,10 +324,10 @@ class Sim:
                 return k
         return len(self.class_order) - 1
 
-    # ── Ф27: барьер ──────────────────────────────────────────────────────
+    # ── barrier ──────────────────────────────────────────────────────────
     def resolve_join(self, start: str) -> str:
-        """Какой барьер собирает ветвь, начинающуюся узлом `start`. Обход вперёд до
-        первого join — то же правило, что у статической проверки TS-движка."""
+        """Which barrier collects the branch that starts at node `start`. Walks forward to the
+        first join — the same rule as the static check of the TS engine."""
         seen: set[str] = set()
         stack = [start]
         while stack:
@@ -345,8 +345,8 @@ class Sim:
         raise ValueError(f"simpy_engine: у ветви {start!r} нет барьера")
 
     def fj_parent_proc(self, eid: int, entry_t: float, fork: dict):
-        """Родитель: расщепляется, ждёт `require` ветвей на барьере, уходит в sink.
-        Сам родитель НЕ занимает ни сервера, ни слота приёма — он приостановлен."""
+        """Parent: splits, waits for `require` branches at the barrier, leaves to the sink.
+        The parent itself occupies NEITHER a server NOR an admission slot — it is suspended."""
         env = self.env
         branches = fork["branches"]
         k = len(branches)
@@ -357,7 +357,7 @@ class Sim:
         acc = self.joins[jid]
         req = k if acc.require is None else min(int(acc.require), k)
         if self.mutate == "join_any":
-            req = 1  # мутант: барьер выпускает по ПЕРВОЙ ветви (максимум подменён минимумом)
+            req = 1  # mutant: the barrier releases on the FIRST branch (maximum replaced by minimum)
         t_fork = env.now
         gate = env.event()
         state = {"arrived": 0, "released": False, "parked": []}
@@ -376,7 +376,7 @@ class Sim:
             state["parked"].append(t)
             if state["arrived"] >= req:
                 state["released"] = True
-                # ∫(ветвей на барьере)dt = Σ длин интервалов «пришла … выпущен родитель»
+                # ∫(branches at the barrier)dt = Σ lengths of the intervals "arrived … parent released"
                 for at in state["parked"]:
                     acc.waiting_int += self.clip(at, t)
                 state["parked"].clear()
@@ -385,14 +385,14 @@ class Sim:
                     acc.assembly_sum += t - t_fork
                 gate.succeed()
 
-        # регистрируем ДО ожидания: если на горизонте родитель так и не собрался,
-        # ветви, стоящие на барьере, обязаны дать вклад в Lbarrier — иначе харнесс
-        # систематически занижал бы WIP барьера против TS, который интегрирует счётчик
+        # register BEFORE waiting: if the parent never assembled by the horizon, the
+        # branches standing at the barrier must contribute to Lbarrier — otherwise the harness
+        # would systematically understate the barrier WIP against TS, which integrates a counter
         self._open_barriers.append((acc, state))
         if self.mutate == "fork_serial":
-            # мутант: ветви идут ПОСЛЕДОВАТЕЛЬНО, а не параллельно. Самая правдоподобная
-            # ошибка модели: суммарная работа та же, ρ станций та же, а время сборки
-            # становится Σ вместо max. Схема ОБЯЗАНА это поймать.
+            # mutant: branches run SEQUENTIALLY, not in parallel. The most plausible
+            # modelling error: total work is the same, station ρ is the same, but assembly
+            # time becomes Σ instead of max. The scheme MUST catch this.
             for i, b in enumerate(branches):
                 yield env.process(self.fj_branch_proc(b, jid, i, on_branch_arrive))
         else:
@@ -407,8 +407,8 @@ class Sim:
             self.lead_times.append(t_end - entry_t)
 
     def fj_branch_proc(self, node_id: str, jid: str, index: int, on_arrive):
-        """Ветвь: обычный проход по станциям (включая rework-само-петлю) до барьера.
-        Ёмкости у ветвей нет по условию, поэтому блокировки здесь быть не может."""
+        """Branch: a normal pass through stations (including the rework self-loop) up to the barrier.
+        Branches have no capacity by definition, so blocking cannot happen here."""
         env = self.env
         st = self.stations[node_id]
         while True:
@@ -445,7 +445,7 @@ class Sim:
                 continue
             raise ValueError(f"simpy_engine: ветвь ушла из {st.sid!r} в {nxt!r} — не станция и не барьер {jid!r}")
 
-    # ── процесс сущности ──
+    # ── entity process ──
     def entity_proc(self, eid: int, entry_t: float, st: Station, adm_req, cls: int | None = None):
         env = self.env
         cur_adm = adm_req
@@ -455,9 +455,9 @@ class Sim:
             if self.mutate == "lifo":
                 sreq = st.servers.request(priority=-env.now)
             elif cls is not None:
-                # НЕВЫТЕСНЯЮЩИЙ приоритет: ключ запроса у SimPy — (priority, time),
-                # то есть между классами по важности, а внутри класса по времени = FIFO.
-                # Мутант ignore_priority уравнивает классы → чистый FIFO.
+                # NON-PREEMPTIVE priority: the SimPy request key is (priority, time),
+                # i.e. between classes by importance, and within a class by time = FIFO.
+                # The ignore_priority mutant equalises the classes → pure FIFO.
                 sreq = st.servers.request(priority=0 if self.mutate == "ignore_priority" else cls)
             else:
                 sreq = st.servers.request()
@@ -478,7 +478,7 @@ class Sim:
 
             sampler = st.svc_cls[cls] if (cls is not None and st.svc_cls) else st.svc
 
-            # обслуживание (+ немедленные повторы по само-петле, сервер не отпускается)
+            # service (+ immediate repeats on a self-loop; the server is not released)
             while True:
                 self.open_iv[eid] = (st, "busy", t_start)
                 yield env.timeout(sampler())
@@ -488,8 +488,8 @@ class Sim:
                 if edge["to"] != st.sid:
                     break
                 if self.mutate == "rework_requeue":
-                    break                       # мутант: поедет в ХВОСТ очереди, а не на свой сервер
-                # rework на себя: тот же сервер, ожидание 0 (поведение sim.ts)
+                    break                       # mutant: goes to the TAIL of the queue, not to its own server
+                # rework onto itself: the same server, zero wait (sim.ts behaviour)
                 if self.in_window(t_end):
                     st.waits.append(0.0)
                     st.served += 1
@@ -499,7 +499,7 @@ class Sim:
                 t_start = t_end
 
             nxt = edge["to"]
-            if nxt == st.sid:                   # достижимо только под мутантом rework_requeue
+            if nxt == st.sid:                   # reachable only under the rework_requeue mutant
                 st.servers.release(sreq)
                 continue
             if nxt in self.sinks:
@@ -516,7 +516,7 @@ class Sim:
             nst = self.stations[nxt]
             nadm = nst.admission.request()
             if not nadm.triggered and self.mutate == "no_blocking":
-                # мутант: вместо блокировки апстрима заявка выбрасывается
+                # mutant: the request is dropped instead of blocking upstream
                 nadm.cancel()
                 st.servers.release(sreq)
                 st.admission.release(cur_adm)
@@ -526,23 +526,23 @@ class Sim:
                 return
             if not nadm.triggered:
                 self.open_iv[eid] = (st, "blocked", t_end)
-                yield nadm                              # сервер st ЗАБЛОКИРОВАН всё это время
+                yield nadm                              # the server st is BLOCKED all this time
                 st.blocked_int += self.clip(t_end, env.now)
             st.servers.release(sreq)
             st.admission.release(cur_adm)
             cur_adm = nadm
             st = nst
 
-    # ── запуск ──
+    # ── run ──
     def run(self) -> dict[str, Any]:
         for s in self.sources:
             self.env.process(self.source_proc(s))
         self.env.run(until=self.horizon)
 
-        # сущности, оставшиеся в системе на горизонте, тоже дают вклад в L (как в sim.ts)
+        # entities still in the system at the horizon also contribute to L (as in sim.ts)
         for entry_t in self.live_entry.values():
             self.in_system_int += self.clip(entry_t, self.horizon)
-        # ...и их незакрытые интервалы ожидания/обслуживания/блокировки — тоже
+        # ...and so do their open waiting/service/blocking intervals
         for eid, (st, kind, t0) in self.open_iv.items():
             if eid not in self.live_entry:
                 continue
@@ -556,7 +556,7 @@ class Sim:
             else:
                 st.blocked_int += d
 
-        # Ф27: ветви, застрявшие на барьере на горизонте
+        # branches stuck at the barrier at the horizon
         for acc, state in self._open_barriers:
             if state["released"]:
                 continue
@@ -585,14 +585,14 @@ class Sim:
             out[f"{sid}.blockedShare"] = st.blocked_int / (st.c * self.window)
             out[f"{sid}.delayContribution"] = st.wait_sum
             out[f"{sid}.served"] = st.served
-            # Ф50-Б6: метрики ПО КЛАССАМ — те же ключи, что у TS-раннера
+            # PER-CLASS metrics — the same keys as in the TS runner
             for k, c in enumerate(self.class_order):
                 ws_c = sorted(st.waits_cls[k])
                 n_c = len(ws_c)
                 out[f"{sid}.cls[{c['id']}].Wq"] = (st.wait_sum_cls[k] / n_c) if n_c else float("nan")
                 out[f"{sid}.cls[{c['id']}].WqP95"] = quantile_sorted(ws_c, 0.95)
                 out[f"{sid}.cls[{c['id']}].served"] = st.served_cls[k]
-        # Ф27: метрики барьеров — те же ключи, что у TS-раннера
+        # barrier metrics — the same keys as in the TS runner
         for jid, acc in self.joins.items():
             out[f"{jid}.assembled"] = acc.assembled
             out[f"{jid}.branchesAbsorbed"] = acc.absorbed

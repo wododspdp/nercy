@@ -45,8 +45,8 @@ describe('диагноз', () => {
 });
 
 /*
- * 🔴 Проверка 17.09: две кнопки из пяти не засчитывались НИКОГДА — эвристика их
- * не умела. Сцены ниже — настоящие прогоны задач, какие мог бы сгенерировать LLM.
+ * Two of the five buttons were NEVER credited — the heuristic could not
+ * handle them. The scenes below are real task runs of the kind an LLM could generate.
  */
 import { CURATED, TaskDSL, type Task } from '@ops/tasks';
 import { fullConfig } from '@ops/solver';
@@ -131,7 +131,7 @@ describe('🔴 «Ошибочный сплит» достижим', () => {
 });
 
 describe('🔴 вердикты курированного банка от новой эвристики не изменились', () => {
-  /* замер 17.09 до правки — истинная причина на стартовой конфигурации, VISIBLE */
+  /* measured before the change — the true cause on the starting configuration, VISIBLE */
   const EXPECTED: Record<string, string> = {
     't1-little-cafe': 'BAR/rho_high', 't1-kingman-gateway': 'GATE/rho_high',
     't1-variability-manual': 'MANUAL/service_cv', 't1-pooling-retainer': 'POOL/rho_high',
@@ -167,7 +167,7 @@ describe('🔴 блокировка: засчитывается и заблок�
     const s = summarize(ward, cfg, simulateTask(ward, cfg, VISIBLE), 'visible');
     expect(gradeDiagnosis({ nodeId: 'WARD', cause: 'buffer_blocking' }, s, ward).correct).toBe(true);
     expect(gradeDiagnosis({ nodeId: 'TRIAGE', cause: 'buffer_blocking' }, s, ward).correct).toBe(true);
-    // причина всё равно обязана совпасть
+    // the cause must match anyway
     expect(gradeDiagnosis({ nodeId: 'WARD', cause: 'rho_high' }, s, ward).correct).toBe(false);
   });
 

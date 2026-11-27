@@ -1,12 +1,12 @@
 /**
- * Б1 (фокус 07.11): ОДНО место, где сказано, откуда взялось число сети.
+ * THE ONE place that says where a number of the network came from.
  *
- * Раньше ответ собирался из трёх систем, не знавших друг о друге: метка числа (`net.params`: замер / условно /
- * интервью / не задано, вилка, текст источника), происхождение из журнала (`net.provenance`: оценка с интервалом)
- * и паспорта переменных (вид источника, дата, уверенность). Здесь первые две сводятся в одну запись, а формат
- * источника и правило уверенности — те же, что у переменных (`SourceTag`, `confidenceOf`).
+ * The answer used to be assembled from three systems that did not know about each other: the mark of a number (`net.params`:
+ * measured / assumed / interview / not set, the range, the source text), the provenance from a log (`net.provenance`: an
+ * estimate with an interval) and the variable passports (source kind, date, confidence). Here the first two are merged into
+ * one record, and the source format and the confidence rule are the same as for variables (`SourceTag`, `confidenceOf`).
  *
- * Читатели (анализ «Идти МЕРЯТЬ», карточка, отчёт) спрашивают `originOf`, а не лезут в хранилища сами.
+ * Readers (the "go and MEASURE" analysis, the card, the report) ask `originOf` instead of reaching into the stores themselves.
  */
 import type { SandboxNet, StationProvenance } from './sandbox.js';
 import { sourceRoute } from './sandbox.js';
@@ -14,46 +14,46 @@ import { edgePathOf, extraParamOf, lateParamOf, markStale, markedNumber, paramVa
 import type { Confidence, SourceTag } from './vars/types.js';
 import { confidenceOf } from './vars/values.js';
 
-/** Числа сети, у которых есть происхождение: λ и cv входа, время, разброс и люди шага. */
+/** Numbers of the network that have an origin: λ and cv of the input; time, spread and people of a step. */
 export type OriginPath = string;
 
-/** Оценка из журнала, которая ОТНОСИТСЯ к числу в сети (число не правили руками после импорта). */
+/** A log estimate that APPLIES to the number in the network (the number was not edited by hand after the import). */
 export interface JournalEstimate {
   value: number;
   ci: { lo: number; hi: number };
   n: number;
-  /** SE = (hi − lo)/4: интервал строится как θ̂ ± 2·SE (z=2 во всём проекте, `stats.confidenceInterval`); NaN — вырожден */
+  /** SE = (hi − lo)/4: the interval is built as θ̂ ± 2·SE (z=2 throughout the project, `stats.confidenceInterval`); NaN — degenerate */
   se: number;
 }
 
 export interface NumberOrigin {
   path: OriginPath;
-  /** число в сети; undefined — пути нет (шаг удалён) */
+  /** the number in the network; undefined — there is no such path (the step was deleted) */
   value: number | undefined;
-  /** метка; без метки, но с годной оценкой журнала — «замер» (журнал и есть замер) */
+  /** the mark; without a mark but with a usable log estimate — "measured" (the log is the measurement) */
   tag: ParamTag | undefined;
-  /** источники в формате паспорта переменных; журнал добавляется сам */
+  /** sources in the variable-passport format; the log is added automatically */
   sources: SourceTag[];
-  /** старый свободный текст источника метки (до Б1) — показывается, но в уверенность не идёт: вид неизвестен */
+  /** the older free-text source of the mark — shown but not counted towards confidence: its kind is unknown */
   note?: string;
   lo?: number;
   hi?: number;
-  /** оценка журнала, если она относится к этому числу */
+  /** the log estimate, if it applies to this number */
   journal?: JournalEstimate;
-  /** почему журнала нет / он не относится (для подписей «Идти МЕРЯТЬ») */
+  /** why there is no log estimate / why it does not apply (for the "go and MEASURE" labels) */
   journalNote?: string;
   decided?: true;
-  /** метка «из журнала» относится к прежнему числу (его поправили) */
+  /** the "from the log" mark refers to the previous number (it was edited) */
   staleNote?: string;
-  /** черновик → подтверждено → решено: то же правило, что у переменных */
+  /** draft → confirmed → decided: the same rule as for variables */
   confidence: Confidence;
 }
 
 /**
- * Число в сети то же, что оценка журнала (правка руками рвёт связь с интервалом). ОДНО правило на весь проект
- * (Б1 шаг 2: копия в `uncertainty.ts` убрана). `netFromEstimates` кладёт в сеть `sig4(value)`, а в журнал —
- * сырую оценку, точного равенства не бывает: 1e-3 покрывает округление (≤ 5e-4) и ловит осмысленную правку;
- * ниже 1e-6 cv неотличим от нуля (порог `cleanCv`).
+ * The number in the network is the same as the log estimate (a manual edit breaks the link with the interval). ONE rule for
+ * the whole project. `netFromEstimates` puts `sig4(value)` into the network and the raw estimate
+ * into the provenance, so exact equality never happens: 1e-3 covers the rounding (≤ 5e-4) and catches a meaningful edit;
+ * below 1e-6 a cv is indistinguishable from zero (the `cleanCv` threshold).
  */
 export function sameJournalNumber(inNet: number, inEstimate: number): boolean {
   const d = Math.max(Math.abs(inNet), Math.abs(inEstimate));
@@ -62,9 +62,9 @@ export function sameJournalNumber(inNet: number, inEstimate: number): boolean {
 const sameNumber = sameJournalNumber;
 
 /**
- * Б1 шаг 2: метка числа, какой её видят ВСЕ экраны (карточка, отчёт, торнадо, калибровка, редактор). Поправленный
- * после замера «замер» — уже «условно». Без метки — undefined (журнал без метки сюда не добавляется: «не помечено»
- * в редакторе остаётся «не помечено»).
+ * The mark of a number as ALL screens see it (card, report, tornado, calibration, editor). A "measured" number edited
+ * after the measurement is already "assumed". Without a mark — undefined (a log estimate without a mark is not added here:
+ * "not marked" in the editor stays "not marked").
  */
 export function tagOf(net: SandboxNet, path: OriginPath): ParamTag | undefined {
   return net.params?.[path] === undefined ? undefined : originOf(net, path).tag;
@@ -72,29 +72,29 @@ export function tagOf(net: SandboxNet, path: OriginPath): ParamTag | undefined {
 
 function seOf(ci: { lo: number; hi: number }): number {
   const half = (ci.hi - ci.lo) / 2;
-  // ревью b873162: интервал нулевой ширины — вырожден (как `usableCi` в uncertainty.ts), а не «измерено идеально»
+  // a zero-width interval is degenerate (like `usableCi` in uncertainty.ts), not "measured perfectly"
   return Number.isFinite(half) && half > 0 ? half / 2 : NaN;
 }
 
 type Est = { value: number; ci: { lo: number; hi: number }; n: number } | undefined;
 
 function fieldOf(path: OriginPath): { owner: string; field: string } | null {
-  // Б2: доли перехода «S1.to.S2» и сдвиг клиента (пункт 1) сюда не доходят — `journalOf` и `valueAt` отвечают за них раньше
+  // transition shares "S1.to.S2" and the client lag do not reach this point — `journalOf` and `valueAt` handle them earlier
   const m = /^(.+)\.(lambda|cv|serviceMean|serviceCv|servers)$/.exec(path);
   return m === null ? null : { owner: m[1]!, field: m[2]! };
 }
 
 /**
- * Оценка журнала для числа. λ и cv входа — у ВХОДНОГО шага (так их пишет импорт; ревью Ф51-Б3 L-5: «первая
- * станция с λ» — чужой узел). Люди журналом не меряются (одновременность — оценка снизу), это не замер.
+ * The log estimate for a number. λ and cv of the input belong to the ENTRY step (that is where the import writes them;
+ * "the first station with λ" may be another node). People are not measured by a log (concurrency is a lower bound), so this is not a measurement.
  */
 export function journalOf(net: SandboxNet, path: OriginPath, value: number | undefined): { est?: JournalEstimate; note?: string } {
   /*
-   * Б2: долю перехода журнал не оценивает с интервалом. Импорт журнала (`applyLogToNet`) ставит доли рёбер в сеть,
-   * но ни n, ни интервала, ни метки не пишет (в `net.provenance` долей нет) — назвать её «замер · журнал» нечем.
+   * A log does not estimate a transition share with an interval. The log import (`applyLogToNet`) sets edge shares in the
+   * network but writes neither n, nor an interval, nor a mark (`net.provenance` has no shares) — there is nothing to call it a log measurement by.
    */
   if (edgePathOf(path) !== null) return { note: 'долю перехода журнал не оценивает (импорт ставит доли без числа заявок и интервала): назови источник руками' };
-  // пункт 1: сдвиг/растяжку клиента у прихода по записи журнал не оценивает — их подгоняет калибровка по опозданию к плану
+  // a log does not estimate the client lag/stretch of scheduled arrivals — calibration fits them to the lateness against the plan
   if (lateParamOf(path) !== null) return { note: 'сдвиг клиента (приход по записи) журнал не оценивает: его дают замер опоздания к плану и калибровка (цели lag.*) — назови источник руками' };
   const prov = net.provenance;
   if (prov === undefined) return { note: 'у сети нет журнала' };
@@ -117,7 +117,7 @@ export function journalOf(net: SandboxNet, path: OriginPath, value: number | und
     where = `шаг ${f.owner}`;
   }
   if (raw === undefined) return { note: `${where}: журнал это число не оценил` };
-  // ревью Ф41 (uncertainty.ts): число поправили руками — интервал замера к нему больше не относится
+  // the number was edited by hand — the measurement interval no longer applies to it
   if (value === undefined || !sameNumber(value, raw.value)) {
     return { note: `число правлено после импорта (в сети ${value ?? '—'}, в журнале ${raw.value}): интервал журнала к нему не относится` };
   }
@@ -125,11 +125,11 @@ export function journalOf(net: SandboxNet, path: OriginPath, value: number | und
 }
 
 function valueAt(net: SandboxNet, path: OriginPath): number | undefined {
-  // Б2: доля ребра — то же чтение, что у меток (ребра нет или их в ту цель несколько — undefined)
+  // an edge share — the same read as for marks (no edge, or several edges to that target — undefined)
   if (edgePathOf(path) !== null) return paramValue(net, path);
-  // пункт 1: сдвиг клиента — то же чтение, что у меток (нет поля — 0 / 1; нет прихода по записи — undefined)
+  // the client lag — the same read as for marks (no field — 0 / 1; no scheduled arrivals — undefined)
   if (lateParamOf(path) !== null) return paramValue(net, path);
-  // Б-17/Б-95/Б-141 (U1 П3): дорога, поток класса, числа агента, скорость в пуле — то же чтение, что у меток
+  // a road, a class flow, agent numbers, a speed in the pool — the same read as for marks
   if (extraParamOf(path) !== null) return paramValue(net, path);
   const f = fieldOf(path);
   if (f === null) return undefined;
@@ -139,9 +139,9 @@ function valueAt(net: SandboxNet, path: OriginPath): number | undefined {
 }
 
 /**
- * Б1 шаг 2: импорт журнала пишет метку «замер · журнал» у каждого числа, которое журнал оценил и к которому оценка
- * относится — в редакторе оно видно как замер, а не «не помечено». Чужую метку не трогает; число замера (`at`)
- * ставит `setMark`.
+ * The log import writes the mark "measured · log" on every number the log estimated and the estimate applies to —
+ * in the editor it shows as a measurement, not as "not marked". It does not touch an existing mark; the measured number (`at`)
+ * is set by `setMark`.
  */
 export function markJournalNumbers(net: SandboxNet): SandboxNet {
   const paths = ['source.lambda', 'source.cv', ...net.stations.flatMap((s) => [`${s.id}.serviceMean`, `${s.id}.serviceCv`])];
@@ -158,12 +158,12 @@ export function markJournalNumbers(net: SandboxNet): SandboxNet {
   return out;
 }
 
-/** меньше визитов — разброс (cv) по выборке неустойчив: метка «условно», а не «замер» (ревью П2; тот же порог у discover) */
+/** with fewer visits the spread (cv) of a sample is unstable: the mark is "assumed", not "measured" (discover uses the same threshold) */
 export const CV_MIN_N = 100;
 
 /**
- * Ревью 28b58b8 (MED): оценка журнала, на которой «замер · подтверждено» — неправда: вырожденный интервал (n=3
- * одинаковых), интервал через ноль (время/поток может быть отрицательным), разброс по малой выборке. null — годна.
+ * A log estimate for which "measured · confirmed" would be untrue: a degenerate interval (n=3
+ * identical values), an interval crossing zero (a time/flow could be negative), a spread from a small sample. null — usable.
  */
 function weakJournal(path: OriginPath, e: JournalEstimate): string | null {
   if (!Number.isFinite(e.se)) return `журнал: интервал вырожден (n=${e.n}) — точность неизвестна`;
@@ -173,26 +173,26 @@ function weakJournal(path: OriginPath, e: JournalEstimate): string | null {
   return e.ci.lo > 0 ? null : `журнал: интервал захватывает ноль (n=${e.n}) — выборка мала`;
 }
 
-/** Откуда это число. Одна функция на все экраны. */
+/** Where this number comes from. One function for all screens. */
 export function originOf(net: SandboxNet, path: OriginPath): NumberOrigin {
   const value = valueAt(net, path);
   const mark: ParamMark | undefined = net.params?.[path];
   const j = journalOf(net, path, value);
   /*
-   * ревью b873162: метка «из журнала» записана при числе `at`; число с тех пор поправили — журнал о НОВОМ числе
-   * ничего не говорит (как и `net.provenance` при правке руками). Источники «журнал» снимаются, «замер» → «условно».
+   * the "from the log" mark was recorded at the number `at`; the number has been edited since — the log says nothing about
+   * the NEW number (just as `net.provenance` does after a manual edit). The "log" sources are removed, "measured" → "assumed".
    */
   const stale = markStale(net, path, mark);
   const hadLog = (mark?.sources ?? []).some((s) => s.kind === 'log');
-  // ревью a5061b5: «решено» — о прежнем числе; к поправленному оно не относится (как у dropGaps)
+  // "decided" is about the previous number; it does not apply to the edited one (as in dropGaps)
   const decided = mark?.decided === true && !stale;
-  // ревью 0a9bb7b: у поправленного числа уходят ВСЕ источники — и ручные (о прежнем числе), не только журнал
+  // an edited number loses ALL sources — the manual ones too (they are about the previous number), not only the log
   const sources: SourceTag[] = stale ? [] : (mark?.sources ?? []);
-  // ревью 28b58b8: метка «условно» / «не задано» — человек или импорт уже сказали «не на замере» (слабый журнал);
-  // журнал не дописывается сам и не поднимает уверенность до «подтверждено»
+  // the mark "assumed" / "not set" — a human or the import has already said "not based on a measurement" (a weak log);
+  // the log is not appended automatically and does not raise confidence to "confirmed"
   const notMeasured = mark?.tag === 'assumed' || mark?.tag === 'gap';
   if (j.est !== undefined && !notMeasured && !sources.some((s) => s.kind === 'log')) sources.push({ kind: 'log', note: `журнал: n=${j.est.n}` });
-  // «из интервью» остаётся интервью (ревью a5061b5) — но без источников и потому «черновик»
+  // "from an interview" stays an interview — but without sources and therefore a "draft"
   const marked: ParamTag | undefined = stale && mark?.tag === 'measured' ? 'assumed' : mark?.tag;
   const was = hadLog ? 'журнала' : mark?.tag === 'measured' ? 'замера' : 'источника';
   const says = hadLog ? 'журнал о нём не говорит' : mark?.tag === 'measured' ? 'замер о нём не говорит' : 'источники о нём не говорят';
@@ -202,16 +202,16 @@ export function originOf(net: SandboxNet, path: OriginPath): NumberOrigin {
     value,
     tag,
     sources,
-    // ревью a5061b5: текст «журнал: N визитов» у поправленного числа — о прежнем числе, не показываем
+    // the text "log: N visits" on an edited number is about the previous number and is not shown
     ...(mark?.source !== undefined && !(stale && hadLog) ? { note: mark.source } : {}),
     ...(mark?.lo !== undefined ? { lo: mark.lo } : {}),
     ...(mark?.hi !== undefined ? { hi: mark.hi } : {}),
     ...(j.est !== undefined ? { journal: j.est } : {}),
     ...(j.note !== undefined ? { journalNote: j.note } : {}),
     ...(decided ? { decided: true as const } : {}),
-    // ДОП (б) аудита 41217ee: «было / стало» — в тех же единицах, что `at` (при профиле λ(t) — средняя профиля)
+    // "was / now" — in the same units as `at` (with a λ(t) profile — the profile mean)
     ...(stale ? { staleNote: `число правлено после ${was} (было ${mark!.at}, стало ${markedNumber(net, path) ?? '—'}): ${says}` } : {}),
-    // «не задано» — заглушка: подтверждённой она не бывает, сколько бы источников ни назвали
+    // "not set" is a placeholder: it is never confirmed, however many sources are named
     confidence: tag === 'gap' ? 'draft' : confidenceOf(sources, decided),
   };
 }

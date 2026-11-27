@@ -1,13 +1,13 @@
 /**
- * Фаза 9, R8 (§12 плана): повторный импорт лога в ту же систему — экран
- * сопоставления «старый id → новый».
+ * Re-importing a log into the same system — the mapping screen
+ * "old id → new id".
  *
- * Предложение строится по исходному имени узла лога (`provenance.stations[].logNode`):
- * то же имя — та же работа, даже если id поменялся (уникализация `…_2`, другая
- * обрезка). Переименованный в логе узел сам не находится — он в «без пары» с
- * обеих сторон, человек сопоставляет руками. Значения переезжают ТОЛЬКО по
- * подтверждённым парам; неподтверждённые старые цели — осиротевшие (их отсечёт
- * сверка значений с сетью, вернуть — «↶»).
+ * The proposal is built from the original name of the log node (`provenance.stations[].logNode`):
+ * the same name means the same work even if the id changed (uniquification `…_2`, different
+ * truncation). A node renamed in the log is not found automatically — it is "unpaired" on
+ * both sides and a human maps it by hand. Values move ONLY along
+ * confirmed pairs; unconfirmed old targets become orphans (they are cut off when
+ * values are reconciled with the network; undo brings them back).
  */
 import type { SandboxNet } from './sandbox.js';
 import type { LayerValues } from './layers/types.js';
@@ -16,11 +16,11 @@ import { parseKeyFor } from './layers/values.js';
 import { parseEdgeTargetId, edgeTargetId } from './layers/system.js';
 
 export interface RemapProposal {
-  /** по одному имени узла лога: старый id → новый */
+  /** by the same log node name: old id → new id */
   pairs: Array<{ from: string; to: string; logNode: string }>;
-  /** в старой сети есть, в новой нет (переименован или исчез) */
+  /** present in the old network, absent from the new one (renamed or gone) */
   orphanOld: string[];
-  /** в новой есть, в старой нет */
+  /** present in the new one, absent from the old one */
   newOnly: string[];
 }
 
@@ -48,8 +48,8 @@ export function proposeRemap(oldNet: SandboxNet, newNet: SandboxNet): RemapPropo
 }
 
 /**
- * Перенести значения системы по ПОДТВЕРЖДЁННЫМ парам — одним проходом (обмен
- * A↔B не сливает записи). Две пары в одну цель, цель вне новой сети — громко.
+ * Moves the values of a system along the CONFIRMED pairs — in one pass (a swap
+ * A↔B does not merge records). Two pairs into one target, or a target outside the new network — a loud error.
  */
 export function applyRemap(
   values: LayerValues,
@@ -67,7 +67,7 @@ export function applyRemap(
     map.set(from, to);
     targets.add(to);
   }
-  // ревью Ф9 (HIGH): цель ребра «откуда>куда[>ключ]» — переносятся оба конца
+  // an edge target "from>to[>key]" — both ends are remapped
   const retarget = (target: string): string | undefined => {
     const direct = map.get(target);
     if (direct !== undefined) return direct;

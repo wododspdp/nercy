@@ -1,4 +1,4 @@
-/** В3: замена сети чужой (холодный вход Конструктора, смена задачи в доке) не стирает работу молча. */
+/** Replacing the network with a foreign one (cold entry into the Builder, switching the task in the dock) does not silently erase work. */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useSandboxStore } from '../sandbox-store.js';
 import { coldLoadAllowed, lossOnReplace, replaceConfirmText, FULL_REPLACE } from './cold-entry.js';
@@ -45,7 +45,7 @@ describe('В3: что пропадёт при замене сети', () => {
   });
 
   it('сеть из задачи без правок и без прогона — не потеря; с правкой — потеря', () => {
-    // смена задачи (связь с задачей не «теряется» — её заменяет новая); в худшем случае связь названа
+    // switching the task (the task link is not "lost" — a new one replaces it); in the worst case the link is named
     const toTask = { ...FULL_REPLACE, dropsTaskLink: false };
     useSandboxStore.setState({ origin: { modified: false } as never });
     expect(lossOnReplace(st(), toTask)).toEqual([]);

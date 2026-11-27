@@ -1,16 +1,16 @@
 /**
- * Замки на диагноз пиковой загрузки.
+ * Locks for the peak-load diagnosis.
  *
- * Главный из них — «режим считается по сети, а не берётся из текста»: именно на
- * этом панель профиля соврала на экране (обещала ×3.7–6.8, живой замер дал
- * ×120.5, потому что дефолтный пик уводил узкое место на ρ≈2).
+ * The main one — "the regime is computed from the network, not taken from text": this is exactly
+ * where the profile panel lied on screen (it promised ×3.7–6.8 while a live measurement gave
+ * ×120.5, because the default peak pushed the bottleneck to ρ≈2).
  */
 import { describe, it, expect } from 'vitest';
 import { peakLoad, peakHeadroom, profileMean, profilePeak } from './peak-load.js';
 import { defaultSandboxNet, type SandboxNet } from './sandbox.js';
 import type { RateProfile } from '@ops/core';
 
-/** «Утренний пик» в точности как его строит панель: low=0.5λ, peak=2.5λ. */
+/** "Morning peak" exactly as the panel builds it: low=0.5λ, peak=2.5λ. */
 function morningPeak(lambda: number): RateProfile {
   return {
     kind: 'piecewise',
@@ -48,7 +48,7 @@ describe('средняя профиля', () => {
 
 describe('режим пика', () => {
   it('дефолтный пресет при ρ=0.8 даёт ПЕРЕГРУЗКУ на пике — тот случай, где панель врала', () => {
-    // λ=0.8, τ=1, c=1 → ρ_ср = 0.8; пик ×2.5 → ρ_пик = 2.0
+    // λ=0.8, τ=1, c=1 → ρ_mean = 0.8; peak ×2.5 → ρ_peak = 2.0
     const d = peakLoad(netWith(0.8, 1, 1), morningPeak(0.8));
     expect(d.meanRho).toBeCloseTo(0.8, 9);
     expect(d.peakRho).toBeCloseTo(2.0, 9);
@@ -63,14 +63,14 @@ describe('режим пика', () => {
   });
 
   it('граница ρ_пик = 1 относится к перегрузке, а чуть ниже — уже нет', () => {
-    // λ=0.4, τ=1, c=1 → ρ_ср=0.4, пик ×2.5 → ровно 1.0
+    // λ=0.4, τ=1, c=1 → ρ_mean=0.4, peak ×2.5 → exactly 1.0
     expect(peakLoad(netWith(0.4, 1, 1), morningPeak(0.4)).regime).toBe('over');
     expect(peakLoad(netWith(0.39, 1, 1), morningPeak(0.39)).regime).toBe('within');
   });
 
   it('второй прибор ополовинивает ρ пика, но НЕ снимает перегрузку — нужен третий', () => {
-    // Ловушка «прибавил прибор — стало нормально»: 2.0/2 = ровно 1.0, а при ρ=1
-    // очередь не стабилизируется (растёт как √t), поэтому режим ещё over.
+    // The "added a server — now it is fine" trap: 2.0/2 = exactly 1.0, and at ρ=1
+    // the queue does not stabilize (it grows like √t), so the regime is still over.
     const one = peakLoad(netWith(0.8, 1, 1), morningPeak(0.8));
     const two = peakLoad(netWith(0.8, 1, 2), morningPeak(0.8));
     expect(two.peakRho).toBeCloseTo(one.peakRho / 2, 9);
@@ -91,33 +91,33 @@ describe('режим пика', () => {
 
 describe('замки на дыры, найденные ревью', () => {
   it('узкое место ищется по МАКСИМУМУ, а не берётся первая станция', () => {
-    // мутация «вместо максимума брать первую станцию» проходила 9/9: все тесты
-    // работали с сетью из ОДНОЙ станции, где «первая» и «худшая» совпадают
+    // the mutation "take the first station instead of the maximum" used to survive: all tests
+    // worked with a network of ONE station, where "first" and "worst" coincide
     const net = defaultSandboxNet();
     const three: SandboxNet = {
       ...net,
       source: { ...net.source, lambda: 0.2, route: 'A' },
       stations: [
         { id: 'A', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: 'B', prob: 1 }] },
-        { id: 'B', serviceMean: 4, serviceCv: 1, servers: 1, out: [{ to: 'C', prob: 1 }] }, // худшая
+        { id: 'B', serviceMean: 4, serviceCv: 1, servers: 1, out: [{ to: 'C', prob: 1 }] }, // the worst
         { id: 'C', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: 'SINK', prob: 1 }] },
       ],
     };
     const d = peakLoad(three, morningPeak(0.2));
     expect(d.bottleneck).toBe('B');
     expect(d.meanRho).toBeCloseTo(0.8, 9);   // 0.2 · 4 / 1
-    expect(d.peakRho).toBeCloseTo(2.0, 9);   // ×2.5 пика
+    expect(d.peakRho).toBeCloseTo(2.0, 9);   // ×2.5 of the peak
     expect(d.regime).toBe('over');
     expect(peakHeadroom(three)).toBeCloseTo(1.25, 9);
   });
 
   it('пик синусоиды по МОДУЛЮ амплитуды: знак не уменьшает пик', () => {
-    // мутация «Math.abs(p.amp) → p.amp» проходила 9/9
+    // the mutation "Math.abs(p.amp) → p.amp" used to survive
     const neg: RateProfile = { kind: 'sinusoid', base: 0.8, amp: -0.64, period: 4000 };
     const pos: RateProfile = { kind: 'sinusoid', base: 0.8, amp: 0.64, period: 4000 };
     expect(profilePeak(neg)).toBeCloseTo(1.44, 12);
     expect(profilePeak(neg)).toBeCloseTo(profilePeak(pos), 12);
-    // и «пик ниже средней» физически невозможен — это был симптом на экране
+    // and "peak below the mean" is physically impossible — that was the symptom on screen
     expect(profilePeak(neg)).toBeGreaterThanOrEqual(profileMean(neg));
   });
 });

@@ -9,10 +9,10 @@ import { PROBLEM_EXPRS } from '../problem.js';
 import { PRINCIPLE_TAGS } from '../constants.js';
 
 /**
- * Контекстная справка: материалы задачи показываются рядом с ней.
- * Два требования, которые нельзя нарушить:
- *  1) ни одной висячей ссылки (иначе игрок жмёт «подсказка» и видит пустоту);
- *  2) справка НЕ содержит ответа — только формула, переменные, условия.
+ * Contextual help: a problem's materials are shown next to it.
+ * Two requirements that must not be violated:
+ *  1) no dangling references (otherwise the player clicks "hint" and sees nothing);
+ *  2) the help does NOT contain the answer — only the formula, variables, conditions.
  */
 
 describe('hints: ссылочная целостность', () => {
@@ -71,9 +71,9 @@ describe('hints: полезность', () => {
 });
 
 describe('ГРАНИЦА: справка не решает задачу за игрока', () => {
-  // РЕВЬЮ 63025a0 (M1): прошлая версия сканировала ТОЛЬКО f.formula и только путь
-  // hintsFor({expr}) — карточки из TAG_HINTS (те, что видят ловушки) и поля
-  // conditions/onViolation не проверялись вовсе. Теперь — вся поверхность.
+  // An earlier version scanned ONLY f.formula and only the hintsFor({expr}) path —
+  // cards from TAG_HINTS (the ones traps see) and the conditions/onViolation
+  // fields were not checked at all. Now the whole surface is covered.
   const everyShownCard = (): Array<{ id: string; text: string }> => {
     const out: Array<{ id: string; text: string }> = [];
     const push = (h: ReturnType<typeof hintsFor>) => {
@@ -87,14 +87,14 @@ describe('ГРАНИЦА: справка не решает задачу за и�
   };
 
   it('ни одна показываемая карточка не содержит посчитанного результата', () => {
-    // Признак ГОТОВОГО ответа: «= <число>», после которого выражение КОНЧИЛОСЬ.
-    // «W = 1/(μ−λ)» или «P0 = 1−ρ» — символьные формулы: за числом идёт
-    // продолжение (оператор или переменная), это не ответ.
+    // The mark of a READY answer: "= <number>" after which the expression ENDS.
+    // "W = 1/(μ−λ)" or "P0 = 1−ρ" are symbolic formulas: the number is followed
+    // by a continuation (an operator or a variable), so it is not an answer.
     const isComputed = (part: string): boolean => {
       const m = part.match(/[=≈]\s*-?\d+(?:[.,]\d+)?/);
       if (!m) return false;
       const tail = part.slice(m.index! + m[0].length);
-      // выражение продолжается — переменная, оператор, степень, дробь
+      // the expression continues — a variable, operator, power, fraction
       if (/[a-zA-Zα-ωΑ-Ω/*+−^√Σ∑!(]/.test(tail)) return false;
       return true;
     };
@@ -105,16 +105,16 @@ describe('ГРАНИЦА: справка не решает задачу за и�
   });
 
   /**
-   * Ф46. Прошлый гард сканировал только карточки, ПОДКЛЮЧЁННЫЕ к подсказкам.
-   * Этого мало: в Ф43 карточку `f-dpmo-sigma` пришлось отключить от блока `spc`
-   * ровно потому, что её `conditions` несли готовую таблицу «6σ = 3.4; 5σ = 233;
-   * …» — то есть ответ. Пока карточка не подключена, гард её не видит, и утечка
-   * ждёт первого, кто её подключит.
+   * The earlier guard scanned only cards WIRED into hints. That is not enough:
+   * the card `f-dpmo-sigma` had to be disconnected from the `spc` block exactly
+   * because its `conditions` carried a ready table "6σ = 3.4; 5σ = 233; …" —
+   * i.e. the answer. While a card is not wired in, the guard does not see it, and
+   * the leak waits for the first person to wire it.
    *
-   * Здесь сканируются ВСЕ карточки раздела 6 корпуса независимо от подключения,
-   * по ВСЕМ текстовым полям, которые видит игрок. Плюс замок от обхода: число
-   * просканированных карточек пинится, иначе новую карточку можно завести так,
-   * что она в выборку не попадёт, и проверка останется зелёной на пустом месте.
+   * Here ALL cards of corpus section 6 are scanned regardless of wiring, across
+   * ALL text fields the player sees. Plus a lock against bypassing: the set of
+   * scanned cards is pinned, otherwise a new card could be added in a way that
+   * keeps it out of the selection and the check would stay green on nothing.
    */
   describe('Ф46: ни одна карточка раздела 6 не несёт посчитанного ответа', () => {
     const F46_SOURCES = new Set([
@@ -127,7 +127,7 @@ describe('ГРАНИЦА: справка не решает задачу за и�
     const F46_TERM_GROUPS = new Set(['spc', 'inventory', 'optimization', 'toc', 'finance', 'crossdisc']);
     const isF46 = (sources: readonly string[]) => sources.some((s) => F46_SOURCES.has(s));
 
-    /** Тот же признак «готового ответа», что и в гарде выше: «= <число>», и выражение КОНЧИЛОСЬ. */
+    /** The same "ready answer" mark as in the guard above: "= <number>", and the expression ENDS. */
     const computedParts = (text: string): string[] =>
       text.split(/[;|]/).filter((part) => {
         const m = part.match(/[=≈]\s*-?\d+(?:[.,]\d+)?/);
@@ -136,7 +136,7 @@ describe('ГРАНИЦА: справка не решает задачу за и�
         return !/[a-zA-Zα-ωΑ-Ω/*+−^√Σ∑!(]/.test(tail);
       });
 
-    /** Все видимые игроку текстовые поля карточек раздела 6, с путями. */
+    /** All player-visible text fields of the section 6 cards, with paths. */
     const f46Fields = (): Array<{ id: string; field: string; text: string }> => {
       const out: Array<{ id: string; field: string; text: string }> = [];
       const push = (id: string, field: string, text?: string) => {
@@ -167,11 +167,12 @@ describe('ГРАНИЦА: справка не решает задачу за и�
     };
 
     /**
-     * Замок от обхода сканера. Пиним НЕ количество, а ПОИМЁННОЕ покрытие: счётчик
-     * ломается от любой соседней правки (карточка §2.12 `f-xmr-limits` получила
-     * источник §6 и попала в выборку — счётчик упал, хотя ничего не утекло), а
-     * поимённый список ловит именно то, что должен: карточку §6, которая
-     * ускользнула из скана. Лишние карточки в выборке — не беда, они тоже чистые.
+     * A lock against bypassing the scanner. What is pinned is NOT the count but
+     * coverage BY NAME: a counter breaks on any neighbouring edit (the §2.12 card
+     * `f-xmr-limits` got a §6 source and entered the selection — the counter failed
+     * although nothing leaked), while a list by name catches exactly what it
+     * should: a §6 card that slipped out of the scan. Extra cards in the selection
+     * do no harm, they are clean too.
      */
     const F46_FORMULA_IDS = [
       'f-capability-indices', 'f-sigma-from-range', 'f-arl-shewhart', 'f-funnel-variance',
@@ -216,9 +217,9 @@ describe('ГРАНИЦА: справка не решает задачу за и�
       for (const id of F46_METRIC_IDS) {
         expect(scanned.has(id), `метрика §6 ${id} не попала в скан`).toBe(true);
       }
-      // Принципы §6 — тоже поимённо: признак «источник из §6» их не ловит целиком
-      // (p-capability-requires-stability стоит на Wheeler + Montgomery, оба из §5),
-      // и молчаливая недоборка выборки — ровно та дыра, которую тест обязан ловить.
+      // The §6 principles are listed by name too: the "source from §6" criterion does not catch
+      // them all (p-capability-requires-stability rests on Wheeler + Montgomery, both from §5),
+      // and a silently incomplete selection is exactly the gap the test must catch.
       for (const id of F46_PRINCIPLE_IDS) {
         expect(scanned.has(id), `принцип §6 ${id} не попал в скан`).toBe(true);
       }
@@ -237,12 +238,12 @@ describe('ГРАНИЦА: справка не решает задачу за и�
     });
 
     it('САМ СКАНЕР рабочий: подложенная строка-ответ ловится (иначе пруф ложно-зелёный)', () => {
-      // Без этой проверки предыдущий тест зеленел бы и при сломанном регэкспе.
+      // Without this check the previous test would be green even with a broken regexp.
       expect(computedParts('CSL = 92.1%')).toHaveLength(1);
       expect(computedParts('ARL₀ = 370.4')).toHaveLength(1);
       expect(computedParts('Cpk = 1.58; Ppk = 0.87')).toHaveLength(2);
       expect(computedParts('теневая цена ≈ 1.5')).toHaveLength(1);
-      // и не ложно-положителен на СИМВОЛЬНЫХ формулах — выражение продолжается
+      // and no false positives on SYMBOLIC formulas — the expression continues
       expect(computedParts('fill rate = 1 − σ·L(z)/Q')).toEqual([]);
       expect(computedParts('AF(r,n) = (1 − (1+r)⁻ⁿ)/r')).toEqual([]);
       expect(computedParts('Var(правило 2) = 2σ²')).toEqual([]);
@@ -260,8 +261,8 @@ describe('ГРАНИЦА: справка не решает задачу за и�
 });
 
 describe('СМЫСЛОВЫЕ ЯКОРЯ (ревью H1: подмена сопоставления выживала)', () => {
-  // Прошлые тесты проверяли только непустоту и отсутствие висячих ссылок:
-  // мутация «eoq → f-little» проходила незамеченной. Пинним смысл.
+  // Earlier tests checked only non-emptiness and the absence of dangling references:
+  // the mutation "eoq → f-little" went unnoticed. We pin the meaning.
   const anchors: Array<[Parameters<typeof hintsFor>[0]['expr'], string]> = [
     ['mm1.L', 'f-mm1'],
     ['mm1.Lq', 'f-mm1'],
@@ -280,8 +281,8 @@ describe('СМЫСЛОВЫЕ ЯКОРЯ (ревью H1: подмена сопо�
   });
 
   it('M/M/1/K НЕ подсказывает формулу бесконечной M/M/1', () => {
-    // ревью B2: f-mm1 утверждает «при ρ≥1 стационарного режима нет», а задачи
-    // с конечной ёмкостью решаемы и при ρ≥1 — подсказка толкала к «нерешаемо»
+    // f-mm1 states "no steady state at ρ≥1", while finite-capacity problems
+    // are solvable at ρ≥1 too — the hint pushed towards "unsolvable"
     for (const expr of ['mm1k.pK', 'mm1k.throughput'] as const) {
       expect(hintsFor({ expr }).formulas.map((f) => f.id), `${expr} тянет f-mm1`).not.toContain('f-mm1');
     }
@@ -300,7 +301,7 @@ describe('ПРОБЕЛЫ КОРПУСА явные, а не молчаливые
   });
 
   it('каждый PRINCIPLE_TAG имеет запись в TAG_HINTS (обратное покрытие)', () => {
-    // ревью H3: sim-literacy отсутствовал — 3 curated-задачи оставались без справки
+    // sim-literacy used to be missing — 3 curated tasks were left without help
     for (const tag of PRINCIPLE_TAGS) {
       expect(TAG_HINTS[tag], `тег ${tag} без записи в TAG_HINTS`).toBeDefined();
     }

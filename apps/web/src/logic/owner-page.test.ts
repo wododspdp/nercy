@@ -1,7 +1,7 @@
 /**
- * U2-П6 — страница собственника (чистая часть): роли вместо имён, фильтр утечек «внутренней кухни», четыре вопроса
- * (что болит / что предлагаем / на чём держится / что проверим), Markdown и HTML на одну страницу.
- * Вход из НАСТОЯЩЕГО прогона и по всем кейсам — в cli/ops-onepager.test.ts.
+ * The owner page (the pure part): roles instead of names, a filter against leaks of internal jargon, four questions
+ * (what hurts / what we propose / what it rests on / what we will check), Markdown and HTML on one page.
+ * The input from a REAL run and over all cases is in cli/ops-onepager.test.ts.
  */
 import { describe, it, expect } from 'vitest';
 import { SANDBOX_SINK, type SandboxNet } from './sandbox.js';
@@ -10,7 +10,7 @@ import {
   htmlVisibleText, pathOwner, placeName, metricOwner, type OwnerData,
 } from './owner-page.js';
 
-// разделитель разрядов ru-RU — неразрывный пробел; в ожиданиях — обычный (символ кодом, не литералом)
+// the ru-RU thousands separator is a non-breaking space; expectations use an ordinary one (the character by code, not as a literal)
 const NBSP = String.fromCharCode(160);
 const sp = (s: string): string => s.split(NBSP).join(' ');
 const spl = (xs: readonly string[]): string[] => xs.map(sp);
@@ -65,7 +65,7 @@ describe('U2-П6: роли вместо имён', () => {
   it('обезличивание: длинное имя раньше короткого, id — целым словом, имя = название шага не трогается', () => {
     const A = roleAnonymizer(NET);
     expect(A('Анна Петрова и Анна; Борис, m1, m10')).toBe('сотрудник «Приёмка и выдача» и Сотрудник 1; сотрудник 1 («Цех»), сотрудник 1 («Цех»), m10');
-    // короткое имя ПЕРВЫМ в списке людей — порядок замен не должен зависеть от порядка в модели
+    // the short name is FIRST in the list of people — the order of replacements must not depend on the order in the model
     const rev: SandboxNet = { ...NET, resources: [...(NET.resources ?? [])].reverse() };
     expect(roleAnonymizer(rev)('Анна Петрова и Анна')).not.toMatch(/Петрова/);
     const net: SandboxNet = { ...NET, resources: [{ id: 'r', label: 'Ремонт', skills: {} }] };
@@ -81,7 +81,7 @@ describe('U2-П6: фильтр утечек', () => {
     const shown = leakContext([{ ...NET, stations: [{ ...NET.stations[0]!, id: 'Ремонт' }, ...NET.stations.slice(1)] }]);
     expect(shown.ids).not.toContain('Ремонт');
   });
-  // каждая категория стоп-листа ловит своё (мутации фильтра — по этим строкам)
+  // each stop-list category catches its own (filter mutations are killed by these rows)
   const HITS: Array<[string, string]> = [
     ['сид', 'расчёт на сиде 42'], ['повторы прогона', 'по 30 репликациям'], ['повторы прогона', 'повторов прогона мало'],
     ['окно прогона', 'горизонт 8000'], ['окно прогона', 'прогрев 1000'], ['методика', 'по торнадо'], ['методика', 'VOI высокий'],
@@ -146,21 +146,21 @@ describe('U2-П6: четыре вопроса', () => {
     };
     const o = spl(ownerSections(d)[1]!.lines);
     expect(o[0]).toBe('Сравнивали с тем, как сейчас, по показателю «время, за которое проходят 95 клиентов из 100»; существенной считаем разницу от 5% от нынешнего значения.');
-    // окно 336 ч = 2 недели: прибыль за окно 3 360 → 1 680 в неделю
-    expect(o[1]).toBe('«Четвёртый механик» — лучше, чем сейчас: разница различима и существенна. Сейчас ≈ 9 ч (от 8 ч до 10 ч), с изменением ≈ 7 ч (от 6,5 ч до 7,5 ч): разница −2 ч (от −2,5 ч до −1,5 ч). Деньги: +1 680 RUB в неделю (от +840 RUB в неделю до +2 520 RUB в неделю) к прибыли. Цена изменения — 25 000 RUB в неделю (ваша оценка). За вычетом цены: −23 320 RUB в неделю (от −24 160 RUB в неделю до −22 480 RUB в неделю) — не окупается в этих пределах; цена изменения — ваша оценка без пределов, это допущение.'); // U3-П1: 1 680 − 25 000; пределы 840/2 520 − 25 000
+    // window 336 h = 2 weeks: profit over the window 3 360 → 1 680 per week
+    expect(o[1]).toBe('«Четвёртый механик» — лучше, чем сейчас: разница различима и существенна. Сейчас ≈ 9 ч (от 8 ч до 10 ч), с изменением ≈ 7 ч (от 6,5 ч до 7,5 ч): разница −2 ч (от −2,5 ч до −1,5 ч). Деньги: +1 680 RUB в неделю (от +840 RUB в неделю до +2 520 RUB в неделю) к прибыли. Цена изменения — 25 000 RUB в неделю (ваша оценка). За вычетом цены: −23 320 RUB в неделю (от −24 160 RUB в неделю до −22 480 RUB в неделю) — не окупается в этих пределах; цена изменения — ваша оценка без пределов, это допущение.'); // 1 680 − 25 000; limits 840/2 520 − 25 000
     expect(o[2]).toContain('разница различима, но несущественна');
-    // без значений по повторам — только разница с пределами (число без интервала не печатается)
+    // without per-replication values — only the difference with limits (a number without an interval is not printed)
     expect(o[2]).toMatch(/несущественна\. Разница −/u);
     expect(o[2]).not.toMatch(/Сейчас/u);
     expect(o[2]).toContain('Деньги: не оценены — заданы не все цены.');
     expect(o[3]).toContain('неотличимо от того, что есть сейчас');
     expect(o[4]).toBe('Оценка грубая: для уверенного вывода нужен расчёт на большем объёме.');
-    // U3-П1 (ревью M1): зарплата добавленных уже в деньгах варианта — второй раз не вычитается
+    // the salary of added people is already in the variant's money — not subtracted a second time
     const inModel: OwnerData = { ...d, options: { ...d.options!, rows: [{ ...d.options!.rows[0]!, costInModel: true }] } };
     const o1 = spl(ownerSections(inModel)[1]!.lines)[1]!;
     expect(o1).toContain('Цена изменения — 25 000 RUB в неделю (ваша оценка). Зарплата добавленных людей уже учтена в деньгах выше — цену второй раз не вычитаем.');
     expect(o1).not.toContain('За вычетом цены');
-    // окупается: деньги 60 000 за окно (30 000 в неделю, пределы 25 000…35 000) − 25 000
+    // pays off: money 60 000 over the window (30 000 per week, limits 25 000…35 000) − 25 000
     const pays: OwnerData = { ...d, options: { ...d.options!, rows: [{ ...d.options!.rows[0]!, money: { mean: 60000, lo: 50000, hi: 70000 } }] } };
     expect(spl(ownerSections(pays)[1]!.lines)[1]).toContain('За вычетом цены: +5 000 RUB в неделю (от 0 RUB в неделю до +10 000 RUB в неделю) — может не окупиться: пределы захватывают ноль;');
     const pays2: OwnerData = { ...d, options: { ...d.options!, rows: [{ ...d.options!.rows[0]!, money: { mean: 60000, lo: 52000, hi: 70000 } }] } };
@@ -180,7 +180,7 @@ describe('U2-П6: четыре вопроса', () => {
     ]);
     expect(ownerSections({ ...d, robustness: { ...d.robustness!, holds: true, about: 'pains' } })[2]!.lines[0]).toBe('Картина потерь и ожидания не меняется, даже если допущения окажутся на краях названных пределов.');
     expect(ownerSections(DATA)[2]!.lines).toEqual(['Устойчивость вывода не проверена: для проверки не хватило данных о пределах чисел.']);
-    // Б-801: есть ценность информации — «что замерить» только по решению, порядок по размаху не печатается
+    // there is a value of information — "what to measure" only by decision, the order by span is not printed
     const withVoi = ownerSections({ ...d, voi: { decision: 'как сейчас', stop: 'nothing-changes', caution: null, items: [] } })[2]!.lines;
     expect(withVoi).toEqual([
       'Вывод о вариантах зависит от допущений: часть из них в своих пределах может его изменить.',
@@ -209,7 +209,7 @@ describe('U2-П6: страница', () => {
     expect(page.title).toBe('Автосервис «сотрудник «Приёмка и выдача»»');
     expect(page.dropped).toHaveLength(1);
     expect(page.dropped[0]!.leaks.map((l) => l.what)).toContain('путь числа');
-    // ревью п.3: снятое — не молча: пометка в разделе, раздел не пустой
+    // what was removed is not removed silently: a note in the section, the section is not empty
     const pain = page.sections.find((x) => x.title === 'Что болит')!.lines;
     expect(pain[pain.length - 1]).toBe(HIDDEN_LINE);
     expect(page.sections.filter((x) => x.title !== 'Что болит').every((x) => !x.lines.includes(HIDDEN_LINE))).toBe(true);
@@ -245,7 +245,7 @@ describe('U2-П6: слова и числа', () => {
     expect(estText(estOf([5])!, num)).toBe('≈ 5 (точность не оценена)');
     expect(estOf([NaN])).toBeNull();
     expect(estText({ mean: 5, lo: 5.001, hi: 4.999 }, num)).toBe('≈ 5 (разброс меньше точности округления)');
-    // бэклог 5: все повторы одинаковы — «точно», а не «≈» без пределов
+    // all replications are equal — "exactly", not "≈" without limits
     expect(estText(estOf([0, 0, 0])!, num)).toBe('точно 0');
   });
   it('длительность: минуты, часы, дни', () => {

@@ -1,14 +1,14 @@
 /**
- * Ф5 (долг интерфейса, §14 п.20): разбор числового поля ввода.
+ * Parsing of a numeric input field.
  *
- * Было `parseFloat`: «1,5» молча давало 1, «12abc» — 12. Тихая ошибка хуже
- * лишнего нажатия: поле, которое нельзя прочесть однозначно, ничего не
- * фиксирует и говорит почему. Запятая — громко (как в формулах, решение 17):
- * «1,5» — это 1.5, а «1,500» — может быть и 1500.
+ * It used to be `parseFloat`: "1,5" silently gave 1, "12abc" gave 12. A silent error is worse than
+ * an extra keystroke: a field that cannot be read unambiguously commits nothing
+ * and says why. A comma is a loud error (as in formulas):
+ * "1,5" is 1.5, but "1,500" could just as well be 1500.
  */
 export type NumParse = { ok: true; value: number } | { ok: false; reason: string };
 
-/** Больше 15 значащих цифр float64 не держит — хвост молча исказится. */
+/** float64 does not hold more than 15 significant digits — the tail would be silently distorted. */
 export const MAX_SIGNIFICANT = 15;
 
 export function significantDigits(t: string): number {
@@ -32,10 +32,10 @@ export function parseNumInput(raw: string, int = false): NumParse {
 }
 
 /**
- * Шаг поля ввода (ревью Ф5, HIGH-2): поле фиксирует число на каждом нажатии,
- * поэтому «1» из «1,5» успевало уйти в модель. Невалидный текст ВОЗВРАЩАЕТ
- * значение, бывшее до начала правки (`atFocus`), и называет причину — молча
- * остаться с префиксом нельзя.
+ * A step of the input field: the field commits a number on every keystroke,
+ * so the "1" of "1,5" managed to reach the model. Invalid text RESTORES
+ * the value that was there before the edit started (`atFocus`) and names the reason — silently
+ * staying with the prefix is not allowed.
  */
 export function numInputStep(raw: string, int: boolean, atFocus: number | undefined): { commit: number | undefined; bad: string | null } {
   if (raw.trim() === '') return { commit: undefined, bad: null };

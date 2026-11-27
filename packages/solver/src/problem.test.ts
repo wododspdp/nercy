@@ -23,7 +23,7 @@ describe('ProblemDSL: барьер инварианта «автор/LLM не з
 
   it('value без ask.expr → reject; expr без нужного given → reject', () => {
     expect(validateProblem({ ...baseValue, ask: { kind: 'value' } }).ok).toBe(false);
-    expect(validateProblem({ ...baseValue, given: { lambda: 0.9 } }).ok).toBe(false); // нет mu
+    expect(validateProblem({ ...baseValue, given: { lambda: 0.9 } }).ok).toBe(false); // no mu
   });
 
   it('неизвестный expr/блок/тег → reject (контролируемые словари)', () => {
@@ -72,13 +72,14 @@ describe('oracle solveProblem: эталоны из @ops/analytic (ручной �
 });
 
 /**
- * Ф43. Эталоны новых блоков сверяются с ОПУБЛИКОВАННЫМИ числами, а не с тем, что
- * вернул движок: истину задаёт независимый источник (Hillier & Lieberman для
- * Wyndor, Champ & Woodall для ARL, алгебра воронки Деминга, ручной вывод
- * комплементарной нежёсткостью), иначе тест сравнивал бы код сам с собой.
+ * References of the SPC / inventory / LP blocks are checked against PUBLISHED
+ * numbers, not against what the engine returned: the truth comes from an
+ * independent source (Hillier & Lieberman for Wyndor, Champ & Woodall for ARL,
+ * the algebra of Deming's funnel, a manual derivation by complementary
+ * slackness), otherwise the test would compare the code with itself.
  *
- * Эти же проверки — мутационный замок: сломанная функция в spc.ts / inventory.ts /
- * lp.ts обязана здесь краснеть, иначе задачи ничего не проверяют.
+ * The same checks act as a mutation lock: a broken function in spc.ts /
+ * inventory.ts / lp.ts must turn red here, otherwise the problems check nothing.
  */
 describe('Ф43 oracle: эталоны новых блоков против независимых источников', () => {
   const WYNDOR = { n: 2, m: 3, c0: 3, c1: 5, a00: 1, a01: 0, b0: 4, a10: 0, a11: 2, b1: 12, a20: 3, a21: 2, b2: 18 };
@@ -96,7 +97,7 @@ describe('Ф43 oracle: эталоны новых блоков против не�
   it('SPC: Cpk и Ppk на ОДНОМ ряде расходятся 1.58 против 0.87 (ручной пересчёт)', () => {
     const s = [20, 22, 21, 23, 22, 28, 29, 27];
     // σ_within = mR̄/1.128 = 2.142857/1.128 = 1.8997; X̄ = 24
-    // Cpk = (35−24)/(3·1.8997) и (24−15)/(3·1.8997) → min = 1.5792
+    // Cpk = (35−24)/(3·1.8997) and (24−15)/(3·1.8997) → min = 1.5792
     expect(checkAnalytic(solveProblem({ lsl: 15, usl: 35 }, 'spc.cpk', s), 1.5792, 1e-3).ok).toBe(true);
     // σ_overall = √(84/7) = 3.4641 → Ppk = 9/(3·3.4641) = 0.86603
     expect(checkAnalytic(solveProblem({ lsl: 15, usl: 35 }, 'spc.ppk', s), 0.86603, 1e-4).ok).toBe(true);
@@ -106,7 +107,7 @@ describe('Ф43 oracle: эталоны новых блоков против не�
     const anchor = { demandMean: 2500, sigmaDemand: 500, leadMean: 2, sigmaLead: 0, orderQty: 10000, ss: 1000 };
     expect(checkAnalytic(solveProblem(anchor, 'inv.csl'), 0.9213504, 1e-5).ok).toBe(true);
     expect(checkAnalytic(solveProblem(anchor, 'inv.fillRate'), 0.9974873, 1e-5).ok).toBe(true);
-    // σ_DDLT = σ_D·√L = 500·√2 — закрытая форма при стабильном сроке
+    // σ_DDLT = σ_D·√L = 500·√2 — closed form for a stable lead time
     expect(checkExact(solveProblem(anchor, 'inv.sigmaDDLT'), 500 * Math.SQRT2, 1e-9).ok).toBe(true);
   });
 
@@ -124,15 +125,15 @@ describe('Ф43 oracle: эталоны новых блоков против не�
     expect(checkExact(solveProblem({ ...WYNDOR, i: 0 }, 'lp.dual'), 0, 1e-9).ok).toBe(true);
     expect(checkExact(solveProblem({ ...WYNDOR, i: 1 }, 'lp.dual'), 1.5, 1e-9).ok).toBe(true);
     expect(checkExact(solveProblem({ ...WYNDOR, i: 2 }, 'lp.dual'), 1, 1e-9).ok).toBe(true);
-    // сильная двойственность независимым счётом: bᵀy = 4·0 + 12·1.5 + 18·1 = 36
+    // strong duality by an independent calculation: bᵀy = 4·0 + 12·1.5 + 18·1 = 36
     expect(4 * 0 + 12 * 1.5 + 18 * 1).toBe(36);
   });
 
   it('ЛП: теневая цена — производная, а не множитель (δ=8 даёт 9, а не 12)', () => {
-    // в диапазоне (δ≤6) прирост линеен по y₂=1.5, за его границей базис меняется
+    // within the range (δ≤6) the gain is linear in y₂=1.5; beyond it the basis changes
     expect(checkExact(solveProblem({ ...WYNDOR, i: 1, delta: 4 }, 'lp.deltaZ'), 6, 1e-9).ok).toBe(true);
     expect(checkExact(solveProblem({ ...WYNDOR, i: 1, delta: 8 }, 'lp.deltaZ'), 9, 1e-9).ok).toBe(true);
-    // неактивное ограничение: расширять его бесполезно на любую величину
+    // a non-binding constraint: relaxing it is useless by any amount
     expect(checkExact(solveProblem({ ...WYNDOR, i: 0, delta: 5 }, 'lp.deltaZ'), 0, 1e-9).ok).toBe(true);
   });
 
@@ -143,9 +144,9 @@ describe('Ф43 oracle: эталоны новых блоков против не�
       a10: 4, a11: 1, a12: 2, b1: 11,
       a20: 3, a21: 4, a22: 2, b2: 8,
     };
-    // дуали (1, 0, 1); столбец x₂ = (3,1,4) → Aᵀy = 7 > c₂ = 4 ⇒ rc = 4 − 7 = −3
+    // duals (1, 0, 1); column x₂ = (3,1,4) → Aᵀy = 7 > c₂ = 4 ⇒ rc = 4 − 7 = −3
     expect(checkExact(solveProblem({ ...lp, j: 1 }, 'lp.reducedCost'), -3, 1e-9).ok).toBe(true);
-    // x₁ и x₃ в базисе ⇒ reduced cost = 0
+    // x₁ and x₃ are basic ⇒ reduced cost = 0
     expect(checkExact(solveProblem({ ...lp, j: 0 }, 'lp.reducedCost'), 0, 1e-9).ok).toBe(true);
     expect(checkExact(solveProblem({ ...lp, j: 2 }, 'lp.reducedCost'), 0, 1e-9).ok).toBe(true);
   });
@@ -158,9 +159,9 @@ describe('Ф43 oracle: эталоны новых блоков против не�
 });
 
 /**
- * Ф43, АНТИ-УРОК. Задача, где типовое заблуждение проходит грейдер, засчитывает
- * ровно то, против чего направлена. Здесь замеряется, что НАИВНЫЙ ответ ПАДАЕТ —
- * это условие осмысленности задачи, а не украшение.
+ * ANTI-LESSON. A problem where the typical misconception passes the grader
+ * credits exactly what it is aimed against. Here we measure that the NAIVE
+ * answer FAILS — a condition for the problem to be meaningful, not decoration.
  */
 describe('Ф43 анти-урок: наивный ответ не должен проходить допуск ±10%', () => {
   const truth = (id: string): number => PROBLEM_BANK.find((p) => p.id === id)!.answer!.value!;
@@ -214,9 +215,9 @@ describe('PROBLEM_BANK: value-задачи + ловушки, полное усл
   const traps = PROBLEM_BANK.filter((p) => p.trap);
 
   it('73 задачи: 50 value (oracle) + 16 ловушек + choice/order блоки', () => {
-    // добор шаблонов: теорблоки выросли 3→5 value каждый (повторение без свежих
-    // структур вырождается в узнавание).
-    // Ф43: +15 value и +6 ловушек — три ядра v5 (spc/inventory/lp) стали блоками.
+    // extra templates: the theory blocks grew from 3 to 5 value problems each
+    // (repetition without fresh structures degenerates into recognition).
+    // Plus 15 value problems and 6 traps for the SPC / inventory / LP blocks.
     expect(PROBLEM_BANK.length).toBe(73);
     expect(value.length).toBe(50);
     expect(traps.length).toBe(16);
@@ -238,7 +239,7 @@ describe('PROBLEM_BANK: value-задачи + ловушки, полное усл
       const b = PROBLEM_BANK.filter((p) => p.block === block);
       expect(b.length, `блок ${block}`).toBe(7);
       expect(b.filter((p) => p.trap).length).toBe(2);
-      // добор обязан быть СТРУКТУРНО разным: минимум 3 различные формулы-эталона
+      // the additions must be STRUCTURALLY different: at least 3 distinct reference formulas
       const exprs = new Set(b.filter((x) => !x.trap).map((x) => x.ask.expr));
       expect(exprs.size, `блок ${block}: шаблоны отличаются только числами`).toBeGreaterThanOrEqual(3);
     }
@@ -265,7 +266,7 @@ describe('PROBLEM_BANK: value-задачи + ловушки, полное усл
     expect(checkExact(solveProblem({ p00: 0.7, p11: 0.6 }, 'markov.pi0'), 4 / 7, 1e-9).ok).toBe(true);
     expect(checkExact(solveProblem({ rho: 0.5, n: 2 }, 'birthdeath.pn'), 0.125).ok).toBe(true);
     expect(checkExact(solveProblem({ z: 2, sigma: 5, E: 1 }, 'sim.replications'), 100).ok).toBe(true);
-    // банк заполнил markov value движком
+    // the bank filled the markov value from the engine
     expect(checkExact(PROBLEM_BANK.find((x) => x.id === 's-mk-3')!.answer!.value!, 0.125).ok).toBe(true);
   });
   it('Ф43: три новых блока по 7 задач (5 value + 2 ловушки), формулы разные', () => {
@@ -273,11 +274,11 @@ describe('PROBLEM_BANK: value-задачи + ловушки, полное усл
       const b = PROBLEM_BANK.filter((p) => p.block === block);
       expect(b.length, `блок ${block}`).toBe(7);
       expect(b.filter((p) => p.trap).length, `ловушки блока ${block}`).toBe(2);
-      // блок из одной формулы с разными числами — это не тема, а один шаблон
+      // a block of one formula with different numbers is not a topic but a single template
       const exprs = new Set(b.filter((x) => !x.trap).map((x) => x.ask.expr));
       expect(exprs.size, `блок ${block}: шаблоны отличаются только числами`).toBeGreaterThanOrEqual(3);
-      // тема обязана совпасть с ПЕРВЫМ принцип-тегом: today.ts берёт тему
-      // gate-эпизода как principleTags[0], иначе сданный блок навсегда «новый»
+      // the topic must equal the FIRST principle tag: today.ts takes the topic of a
+      // gate episode as principleTags[0], otherwise a passed block stays "new" forever
       for (const p of b) expect(p.principleTags[0], `${p.id}: тема эпизода`).toBe(block);
     }
   });
@@ -286,7 +287,7 @@ describe('PROBLEM_BANK: value-задачи + ловушки, полное усл
     for (const p of PROBLEM_BANK.filter((x) => x.ask.kind === 'order')) {
       const ord = p.answer!.order!;
       expect(ord.length).toBe(p.ask.steps!.length);
-      expect([...ord].sort((a, b) => a - b)).toEqual(ord.map((_, i) => i)); // перестановка 0..n−1
+      expect([...ord].sort((a, b) => a - b)).toEqual(ord.map((_, i) => i)); // a permutation of 0..n−1
     }
   });
 });

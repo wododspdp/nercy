@@ -1,12 +1,12 @@
 /**
- * Б-282 / Б-277 (решено владельцем 24.11): вкладка «Отделы и мотивация» — ТАБЛИЦЫ поверх того же расчёта, что
- * разделы отчёта (`departmentsAndMotivation` → `DepartmentsResult` / `MotivationResult`, logic/report-sections.ts).
- * Здесь НЕТ ни одного нового числа: только раскладка полей результата по ячейкам и формат (ДИ, единицы, деньги).
- * Вывод по роли — строкой `motivationLines` (тот же текст, что в отчёте), бейдж — кодом `motivationWarnings`
- * (L041 / L042) — тексты вердиктов здесь не пишутся.
+ * The "Departments and motivation" tab — TABLES on top of the same computation as
+ * the report sections (`departmentsAndMotivation` → `DepartmentsResult` / `MotivationResult`, logic/report-sections.ts).
+ * There is NOT a single new number here: only the layout of result fields into cells and the format (CI, units, money).
+ * The conclusion for a role is a `motivationLines` line (the same text as in the report), the badge is a `motivationWarnings`
+ * code (L041 / L042) — verdict texts are not written here.
  *
- * «Без имён» — тем же путём, что панель «Отчёт» и `ops report`: имена людей — `reportWho` (псевдоним «Сотрудник N»),
- * всё остальное — `netAnonymizer` по всей готовой таблице (подписи и id людей во всех строках).
+ * "Without names" works the same way as in the "Report" panel and `ops report`: people's names — `reportWho` (an alias),
+ * everything else — `netAnonymizer` over the whole finished table (labels and ids of people in all rows).
  */
 import type { SandboxNet } from './sandbox.js';
 import { simulate, type RunResult } from '@ops/core';
@@ -20,10 +20,10 @@ import { modelLogCsv, modelLogCsvReps } from './backtest.js';
 export type OrgBadgeCode = ReturnType<typeof motivationWarnings>[number]['code'];
 export interface OrgBadge { code: OrgBadgeCode; text: string }
 
-/** Короткая метка бейджа по коду линтера: L041 — роль беднее источника (посчитано), L042 — гипотеза по симптомам. */
+/** Short badge label by linter code: L041 — the role is poorer than its source (computed), L042 — a hypothesis from symptoms. */
 export const badgeShort = (code: OrgBadgeCode): string => code.slice(0, 4);
 
-/** Бейджи ролей: id роли (отдела) → предупреждения `motivationWarnings` по этой роли. */
+/** Role badges: role (department) id → the `motivationWarnings` warnings for this role. */
 export function roleBadges(m: MotivationResult | null): Map<string, OrgBadge[]> {
   const out = new Map<string, OrgBadge[]>();
   for (const r of m?.roles ?? []) {
@@ -33,7 +33,7 @@ export function roleBadges(m: MotivationResult | null): Map<string, OrgBadge[]> 
   return out;
 }
 
-/** Бейджи шагов на холсте: шаг роли (его `department`) несёт бейджи роли. */
+/** Step badges on the canvas: a step of a role (its `department`) carries the role's badges. */
 export function stationBadges(net: SandboxNet, m: MotivationResult | null): Map<string, OrgBadge[]> {
   const byRole = roleBadges(m);
   const out = new Map<string, OrgBadge[]>();
@@ -46,10 +46,10 @@ export function stationBadges(net: SandboxNet, m: MotivationResult | null): Map<
 
 const num = (x: number | null | undefined, d = 2): string =>
   (x != null && Number.isFinite(x) ? x.toLocaleString('ru-RU', { maximumFractionDigits: Math.abs(x) >= 100 ? 0 : d }) : '—');
-/** ревью слияния W2: минус — «−» (U+2212), как в отчёте (`pct` motivation.ts), а не дефис */
+/** the minus sign is "−" (U+2212), as in the report (`pct` in motivation.ts), not a hyphen */
 const minus = (s: string): string => s.replace(/^-/, '−');
 const pct = (x: number | null | undefined): string => (x != null && Number.isFinite(x) ? minus(`${Math.round(x * 100)} %`) : '—');
-/** « [ДИ a–b]» — только когда интервал есть и не нулевой (как в отчёте) */
+/** the " [CI a–b]" suffix — only when the interval exists and is not of zero width (as in the report) */
 const ci = (c: Ci | null | undefined, f: (x: number) => string, k = 1): string =>
   (c == null || !(c.hi - c.lo > 1e-12) ? '' : ` [${f(c.lo * k)}–${f(c.hi * k)}]`);
 
@@ -74,8 +74,8 @@ export interface OrgView {
 }
 
 /**
- * Таблицы вкладки из посчитанного. `anonymize` — «без имён» (как панель «Отчёт»): `who` даёт псевдоним человека,
- * `netAnonymizer` проходит по всей готовой таблице.
+ * Tables of the tab from what is computed. `anonymize` — "without names" (like the "Report" panel): `who` gives a person's alias,
+ * and `netAnonymizer` goes over the whole finished table.
  */
 export function orgView(net: SandboxNet, dep: DepartmentsResult, mot: MotivationResult | null, opts: { anonymize: boolean }): OrgView {
   const people = (net.resources ?? []).map((r) => ({ id: r.id, ...(r.label !== undefined ? { label: r.label } : {}) }));
@@ -136,7 +136,7 @@ export function orgView(net: SandboxNet, dep: DepartmentsResult, mot: Motivation
 
   const badges = roleBadges(mot);
   const roles: OrgRoleRow[] = (mot?.roles ?? []).map((r) => {
-    // строка вывода — та же, что в отчёте: motivationLines по одной роли (без людей); последняя — «Метод», её не берём
+    // the conclusion line is the same as in the report: motivationLines for one role (without people); the last line is the method note and is not taken
     const lines = motivationLines({ ...mot!, people: [], roles: [r] }, dep, who).slice(0, -1);
     return {
       id: r.role,
@@ -144,12 +144,12 @@ export function orgView(net: SandboxNet, dep: DepartmentsResult, mot: Motivation
       source: r.sourceTitle === null ? '—' : `${r.sourceTitle}${r.sourceInferred ? ' (по журналу)' : ''}`,
       roleIncome: `${money(r.roleIncome)}${ci(r.roleIncomeCi, (x) => Math.round(x).toLocaleString('ru-RU'))}${r.roleFromFormula ? ' (по формуле)' : ''}`,
       sourceIncome: `${money(r.sourceIncome)}${ci(r.sourceIncomeCi, (x) => Math.round(x).toLocaleString('ru-RU'))}`,
-      // доля — в %, а ДИ разницы (Б-203) — в деньгах: подписан словами, чтобы единицы не смешались
+      // the share is in %, while the CI of the difference is in money: it is labelled in words so that the units do not mix
       gap: `${pct(r.gapShare)}${r.gapCi == null || !(r.gapCi.hi - r.gapCi.lo > 1e-12) ? '' : ` (разница ${money(r.gapCi.lo)}…${money(r.gapCi.hi)})`}`,
       presence: r.presence === null ? '—' : `${pct(r.presence)}${r.presenceRequired !== null ? ` из ${pct(r.presenceRequired)}` : ''}`,
       wait: `${t(r.waitPerPass)} ${u} (${pct(r.waitShare)})`,
       waitMoney: r.waitMoneyPerWeek === null ? '—' : money(r.waitMoneyPerWeek),
-      // ревью слияния W2: и симптомы в пределах шума (Б-270, не засчитаны) — с пометкой, чтобы их было видно и при «не беднее»
+      // symptoms within the noise (not counted) are shown too, with a note, so that they are visible even with "not poorer"
       symptoms: [...r.symptoms.map((s) => SYMPTOM[s]), ...(r.noisySymptoms ?? []).map((s) => `${SYMPTOM[s]} (в пределах шума)`)].join('; ') || '—',
       lines,
       badges: badges.get(r.role) ?? [],
@@ -171,22 +171,22 @@ export function orgView(net: SandboxNet, dep: DepartmentsResult, mot: Motivation
 }
 
 /**
- * Б-277: журнал визитов модели CSV — один повтор (первый: тот же сид и окно, что у раздела) с исполнителем и
- * незаконченными к концу окна (`modelLogCsv(…, { full: true })`); «без имён» — `netAnonymizer` (id людей в «исполнитель»).
+ * The model's visit log as CSV — one replication (the first: the same seed and window as the section) with the performer and
+ * visits unfinished by the end of the window (`modelLogCsv(…, { full: true })`); "without names" — `netAnonymizer` (people's ids in the performer column).
  */
 export function visitLogCsv(net: SandboxNet, run: { seed: number; warmup: number; horizon: number }, opts: { anonymize: boolean }): string {
   const csv = modelLogCsv(visitLogRep(net, run, 0), { full: true });
   return opts.anonymize ? netAnonymizer(net)(csv) : csv;
 }
 
-/** Повтор `k` (с 0) прогона с журналом визитов — те же сид, окно и номер повтора, что у раздела «Отделы» (`departmentsRun`). */
+/** Replication `k` (from 0) of the run with a visit log — the same seed, window and replication number as in the "Departments" section (`departmentsRun`). */
 export function visitLogRep(net: SandboxNet, run: { seed: number; warmup: number; horizon: number }, k: number): RunResult {
   return simulate(toNetworkCfg(net), { seed: run.seed, replication: k, warmup: run.warmup, horizon: run.horizon, telemetry: { bucket: run.horizon - run.warmup, eventLog: true } });
 }
 
 /**
- * Б-304: журнал визитов модели ВСЕХ повторов (колонка «повтор» первой) — то, на чём стоят таблицы «Отделов»;
- * `rep` (с 1) — один повтор в формате `visitLogCsv` (его читают `ops log` / `ops backtest`). «Без имён» — как там.
+ * The model's visit log for ALL replications (the replication column goes first) — what the "Departments" tables are built on;
+ * `rep` (from 1) — one replication in the `visitLogCsv` format (read by `ops log` / `ops backtest`). "Without names" — as there.
  */
 export function visitLogCsvAll(net: SandboxNet, run: { seed: number; warmup: number; horizon: number; replications: number }, opts: { anonymize: boolean; rep?: number }): string {
   const csv = opts.rep !== undefined

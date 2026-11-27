@@ -1,6 +1,6 @@
 /**
- * П3 — редакторы механизмов: виды (рендер в строку) и действия хранилища, которые они вызывают.
- * Живые клики — CDP-пруф в браузере (отдельно); здесь — что вид показывает и что правка меняет сеть.
+ * Mechanism editors: the views (rendered to a string) and the store actions they call.
+ * Live clicks are proven in the browser (separately); here — what the view shows and that an edit changes the network.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as React from 'react';
@@ -58,10 +58,10 @@ describe('П3: виды редакторов', () => {
     expect(h).toContain('S.wq = 1 ± 0.1 (журнал)');
     expect(h).toContain('без акта = 40');
     expect(h).toMatch(/aria-label="бюджет оптимизации"[^>]*value="60"/);
-    // toLocaleString('ru-RU') разделяет тысячи неразрывным пробелом
+    // toLocaleString('ru-RU') separates thousands with a non-breaking space
     expect(h).toMatch(/2[\s\u00a0]966 ₾\/нед/);
     expect(h).toMatch(/очередь «RP»: <b>1[\s\u00a0]741<\/b>/);
-    // С4: причина — ссылка в карточку «Причина ожидания», сумма рядом
+    // the cause is a link to the "cause of waiting" card, the sum is next to it
     expect(h).toMatch(/data-ref="t-wait-cause"[^>]*>нет в смене<\/button> 1[\s\u00a0]672/);
     expect(h).toContain('P 0,4 / 6,5 · R 0,5 / 10,1');
     const empty = html(React.createElement(NetMechanismsView, { net: { ...net, costs: undefined }, onPatch: noop, result: null }));
@@ -87,7 +87,7 @@ describe('П3: действия хранилища, которые вызыва�
     expect(useSandboxStore.getState().net.costs).toEqual({ waitPerHour: { '*': 10 } });
     useSandboxStore.getState().setNetExtras({ costs: undefined });
     expect('costs' in useSandboxStore.getState().net).toBe(false);
-    // мутация М3: снятие цен не смеет стереть ключи, которых нет в правке (цели калибровки)
+    // clearing prices must not erase keys absent from the edit (calibration targets)
     expect(useSandboxStore.getState().net.calibration).toEqual([{ metric: 'S.wq', target: 1 }]);
     useSandboxStore.getState().undo();
     expect(useSandboxStore.getState().net.costs).toEqual({ waitPerHour: { '*': 10 } });
@@ -111,7 +111,7 @@ describe('П3: действия хранилища, которые вызыва�
     expect(issues).toMatch(/класс «P»: доли по открытым ему рёбрам в сумме 1.4000 ≠ 1/);
     useSandboxStore.getState().setEdge('S', 1, { probByClass: { P: 0.1 } });
     expect(useSandboxStore.getState().issues.filter((i) => i.severity === 'error')).toEqual([]);
-    // окно на одном выходе — не дыра (второй открыт всегда); окно на обоих 8–20 — ночью некуда идти
+    // a window on one exit is not a hole (the second is always open); a window on both, 8–20 — nowhere to go at night
     useSandboxStore.getState().setEdge('S', 0, { when: { period: 24, windows: [[8, 20]] } });
     expect(useSandboxStore.getState().issues.map((i) => i.text).join(' | ')).not.toMatch(/некуда идти/);
     useSandboxStore.getState().setEdge('S', 1, { when: { period: 24, windows: [[8, 20]] } });

@@ -1,16 +1,16 @@
 /**
- * Ф15 — дешёвый пул из 4 обучающих механик. Истина ВЕЗДЕ считается движком
- * (@ops/analytic), не LLM; генерация детерминирована (mulberry32 из seed).
- *   1. spot-the-error — найди первый враущий шаг worksheet (ошибка движковая).
- *   2. calibration    — 80%-интервал + уверенность; движок ведёт coverage+Brier.
- *   3. forensics      — назови врущую метрику дашборда (Литтл/WIP не сходятся).
- *   4. sensitivity    — ранжируй параметры по влиянию на p95 (конечные разности).
- * p95 — аналитический прокси (M/M/c: p95 ≈ 3·W), как в m5.ts (Прил.E).
+ * A cheap pool of 4 training mechanics. The truth is ALWAYS computed by the engine
+ * (@ops/analytic), not an LLM; generation is deterministic (mulberry32 from a seed).
+ *   1. spot-the-error — find the first wrong worksheet step (the error is engine-made).
+ *   2. calibration    — an 80% interval + confidence; the engine tracks coverage+Brier.
+ *   3. forensics      — name the lying dashboard metric (Little/WIP do not add up).
+ *   4. sensitivity    — rank parameters by their effect on p95 (finite differences).
+ * p95 is an analytic proxy (M/M/c: p95 ≈ 3·W), as in m5.ts.
  */
 import { mulberry32 } from '@ops/core';
 import { kingmanWqMultiServer, little, spearman, brierScore, calibration, type CalibrationVerdict } from '@ops/analytic';
 
-// ── общий прокси p95 узла ────────────────────────────────────────────────────
+// ── shared p95 proxy of a node ───────────────────────────────────────────────
 function wqOf(lambda: number, mu: number, c: number, cv: number): number {
   const rho = lambda / (c * mu);
   if (rho >= 1) return Infinity;
@@ -38,11 +38,11 @@ const WS_HINT: Record<WsStep, string> = {
 
 export interface SpotScenario {
   lambda: number; mu: number; c: number; cv: number;
-  shown: Record<WsStep, number>;   // worksheet, показанный игроку (один шаг искажён + протечка вниз)
-  injected: WsStep;                // истина (скрыта)
+  shown: Record<WsStep, number>;   // the worksheet shown to the player (one step corrupted + leaking downstream)
+  injected: WsStep;                // the truth (hidden)
 }
 
-/** Корректный worksheet из движка. */
+/** The correct worksheet from the engine. */
 function correctWorksheet(lambda: number, mu: number, c: number, cv: number): Record<WsStep, number> {
   const rho = lambda / (c * mu);
   const tau = 1 / mu;
@@ -51,22 +51,22 @@ function correctWorksheet(lambda: number, mu: number, c: number, cv: number): Re
   const l = little(lambda, ct);
   return { rho, wq, ct, l, p95: 3 * ct };
 }
-/** Один шаг по КОРРЕКТНЫМ upstream-значениям, но с искажённой формулой. */
+/** One step from CORRECT upstream values but with a corrupted formula. */
 function corruptStep(step: WsStep, up: Record<WsStep, number>, s: { lambda: number; mu: number; c: number }): number {
   const { lambda, mu } = s;
   const tau = 1 / mu;
   switch (step) {
-    case 'rho': return lambda / ((s.c + 1) * mu);   // посчитал на один сервер больше (c+1)
-    case 'wq': return (up.rho / (1 - up.rho)) * tau; // без фактора вариабельности
-    case 'ct': return up.wq;                        // забыл +τ
-    case 'l': return up.ct / lambda;                // перевернул Литтла
-    case 'p95': return up.ct;                       // забыл ×3
+    case 'rho': return lambda / ((s.c + 1) * mu);   // counted one server too many (c+1)
+    case 'wq': return (up.rho / (1 - up.rho)) * tau; // without the variability factor
+    case 'ct': return up.wq;                        // forgot +τ
+    case 'l': return up.ct / lambda;                // inverted Little's law
+    case 'p95': return up.ct;                       // forgot ×3
   }
 }
 
 export function generateSpot(seed: number): SpotScenario {
   const rng = mulberry32(seed);
-  const c = 2 + Math.floor(rng() * 2);            // 2..3 (чтобы ρ-ошибка была видна)
+  const c = 2 + Math.floor(rng() * 2);            // 2..3 (so the ρ error is visible)
   const mu = 1 + rng() * 1.5;
   const cv = 0.6 + rng() * 0.9;                    // 0.6..1.5
   const rhoTarget = 0.55 + rng() * 0.3;            // 0.55..0.85
@@ -74,8 +74,8 @@ export function generateSpot(seed: number): SpotScenario {
   const injected = WS_STEPS[Math.floor(rng() * WS_STEPS.length)]!;
 
   const correct = correctWorksheet(lambda, mu, c, cv);
-  // строим показанный worksheet: до injected — корректно; на injected — искажённая формула
-  // по корректным upstream; ПОСЛЕ injected — корректная формула, но по «протёкшим» вниз значениям.
+  // build the shown worksheet: before injected — correct; at injected — the corrupted formula
+  // on correct upstream values; AFTER injected — the correct formula, but on values that "leaked" downstream.
   const shown = { ...correct };
   const idx = WS_STEPS.indexOf(injected);
   shown[injected] = corruptStep(injected, shown, { lambda, mu, c });
@@ -91,9 +91,9 @@ export function generateSpot(seed: number): SpotScenario {
 }
 
 /**
- * Дедукция движка: пересчитывает КАЖДЫЙ шаг из ПОКАЗАННЫХ upstream-значений
- * корректной формулой; первый расошедшийся с показанным = корень ошибки.
- * Это и есть «истина» — доказывает однозначную решаемость (тест сверяет с injected).
+ * Engine deduction: recomputes EVERY step from the SHOWN upstream values with the
+ * correct formula; the first one that differs from the shown value is the root error.
+ * This is the "truth" — it proves unique solvability (a test checks it against injected).
  */
 export function deduceFirstError(sc: SpotScenario): WsStep | null {
   const { lambda, mu, c, cv, shown } = sc;
@@ -140,9 +140,9 @@ export function generateCalibItems(seed: number, n = 8): CalibItem[] {
 
 export interface CalibResult {
   perItem: Array<{ id: string; hit: boolean; truth: number }>;
-  cov: CalibrationVerdict;      // coverage 80%-интервалов vs номинал
-  brier: number;               // по заявленной уверенности confPct
-  pass: boolean;               // калибровка ок (номинал в CI покрытия)
+  cov: CalibrationVerdict;      // coverage of 80% intervals vs nominal
+  brier: number;               // by the stated confidence confPct
+  pass: boolean;               // calibration ok (nominal within the coverage CI)
 }
 export function gradeCalibration(items: CalibItem[], answers: Record<string, CalibAnswer>, nominal = 0.8): CalibResult {
   const perItem = items.map((it) => {
@@ -161,7 +161,7 @@ export function gradeCalibration(items: CalibItem[], answers: Record<string, Cal
   return { perItem, cov, brier, pass: cov.ok };
 }
 
-// ═══ 3. FORENSICS (дашборд) ══════════════════════════════════════════════════
+// ═══ 3. FORENSICS (dashboard) ════════════════════════════════════════════════
 export const DASH_METRICS = ['lambda', 'th', 'w', 'ct', 'l', 'wip'] as const;
 export type DashMetric = (typeof DASH_METRICS)[number];
 export const DASH_LABEL: Record<DashMetric, string> = {
@@ -169,7 +169,7 @@ export const DASH_LABEL: Record<DashMetric, string> = {
 };
 export interface DashScenario { tau: number; shown: Record<DashMetric, number>; injected: DashMetric; }
 
-/** Тождества дашборда: TH=λ, CT=W+τ, L=λ·CT, WIP=TH·CT. τ дан. */
+/** Dashboard identities: TH=λ, CT=W+τ, L=λ·CT, WIP=TH·CT. τ is given. */
 function dashIdentities(m: Record<DashMetric, number>, tau: number): Array<{ id: string; members: DashMetric[]; ok: boolean }> {
   const rel = (a: number, b: number) => Math.abs(a - b) / (Math.abs(b) + 1e-12) < 1e-6;
   return [
@@ -197,16 +197,16 @@ export function generateForensics(seed: number): DashScenario {
 }
 
 /**
- * Дедукция виноватого: кандидат — метрика, для которой ВСЕ сломанные тождества
- * её содержат И все тождества без неё выполняются. При одиночном искажении такой
- * ровно один (доказывается тестом deduce==injected). null если сломанных нет.
+ * Deducing the culprit: a candidate is a metric such that ALL broken identities
+ * contain it AND all identities without it hold. With a single corruption there is
+ * exactly one (proven by the deduce==injected test). null if nothing is broken.
  */
 export function deduceLiar(sc: DashScenario): DashMetric | null {
   const ids = dashIdentities(sc.shown, sc.tau);
   const broken = ids.filter((i) => !i.ok);
   if (broken.length === 0) return null;
-  // виноватый: тождество сломано ТОГДА И ТОЛЬКО ТОГДА, когда содержит эту метрику.
-  // (метрику, «оправданную» несломанным тождеством с её участием, это отсеивает.)
+  // the culprit: an identity is broken IF AND ONLY IF it contains this metric.
+  // (this rules out a metric "cleared" by an unbroken identity that involves it.)
   const candidates = DASH_METRICS.filter((m) =>
     ids.every((i) => i.members.includes(m) === !i.ok),
   );
@@ -225,15 +225,15 @@ export function gradeForensics(sc: DashScenario, picked: DashMetric): ForensicsV
   return { correct: picked === sc.injected, injected: sc.injected, picked };
 }
 
-// ═══ 4. SENSITIVITY — ранжирование ИНТЕРВЕНЦИЙ по эффекту на p95 ═══════════════
-// Не «ранжируй 4 параметра» (у гладкой очереди рычаги почти фиксированы → игрируемо,
-// ревью Ф15: зашитый ответ сдавал 99.5%), а «какой проект улучшения даёт больший
-// выигрыш p95» при СЛУЧАЙНЫХ масштабах — ответ зависит от заданных величин, надо считать.
+// ═══ 4. SENSITIVITY — ranking INTERVENTIONS by their effect on p95 ═════════════
+// Not "rank 4 parameters" (for a smooth queue the levers are nearly fixed → gameable:
+// a hard-coded answer passed 99.5%), but "which improvement project gives the larger
+// p95 gain" at RANDOM magnitudes — the answer depends on the given values and must be computed.
 export const INTERVENTIONS = ['cutLambda', 'addServers', 'speedMu', 'cutCv'] as const;
 export type Intervention = (typeof INTERVENTIONS)[number];
 export interface SensScenario {
   lambda: number; mu: number; c: number; cv: number;
-  /** масштабы интервенций (случайные, свои на сценарий). */
+  /** intervention magnitudes (random, per scenario). */
   mag: { cutLambdaPct: number; addServers: number; speedMuPct: number; cutCvAbs: number };
 }
 export function interventionLabel(sc: SensScenario, iv: Intervention): string {
@@ -245,7 +245,7 @@ export function interventionLabel(sc: SensScenario, iv: Intervention): string {
     case 'cutCv': return `Стандартизировать: CV −${m.cutCvAbs.toFixed(2)} (→${Math.max(0.1, sc.cv - m.cutCvAbs).toFixed(2)})`;
   }
 }
-/** Применяет интервенцию → новые (λ,μ,c,cv). */
+/** Applies an intervention → new (λ,μ,c,cv). */
 function applyIntervention(sc: SensScenario, iv: Intervention): { lambda: number; mu: number; c: number; cv: number } {
   const { lambda, mu, c, cv, mag } = sc;
   switch (iv) {
@@ -255,7 +255,7 @@ function applyIntervention(sc: SensScenario, iv: Intervention): { lambda: number
     case 'cutCv': return { lambda, mu, c, cv: Math.max(0.1, cv - mag.cutCvAbs) };
   }
 }
-/** Выигрыш p95 от интервенции = p95(base) − p95(после). Больше = лучше. */
+/** p95 gain of an intervention = p95(base) − p95(after). Larger is better. */
 export function sensitivityTruth(sc: SensScenario): Record<Intervention, number> {
   const base = p95Proxy(sc.lambda, sc.mu, sc.c, sc.cv);
   const out = {} as Record<Intervention, number>;
@@ -272,11 +272,11 @@ export function generateSensitivity(seed: number): SensScenario {
   const c = 1 + Math.floor(rng() * 3);
   const mu = 0.8 + rng() * 1.7;
   const cv = 0.6 + rng() * 1.7;                    // 0.6..2.3
-  const rhoTarget = 0.45 + rng() * 0.4;            // 0.45..0.85 (разные режимы)
+  const rhoTarget = 0.45 + rng() * 0.4;            // 0.45..0.85 (different regimes)
   const lambda = rhoTarget * c * mu;
   const mag = {
     cutLambdaPct: 0.12 + rng() * 0.33,             // 12..45%
-    addServers: 1,                                  // ровно 1 (мощный дискретный рычаг — не давать ×2)
+    addServers: 1,                                  // exactly 1 (a powerful discrete lever — do not allow ×2)
     speedMuPct: 0.12 + rng() * 0.43,               // 12..55%
     cutCvAbs: 0.3 + rng() * 0.7,                     // 0.3..1.0
   };
@@ -284,9 +284,9 @@ export function generateSensitivity(seed: number): SensScenario {
 }
 
 export interface SensVerdict { rho: number; pass: boolean; truthRank: Intervention[]; improvement: Record<Intervention, number>; }
-/** playerOrder: интервенции по убыванию ожидаемого выигрыша (0 = лучшая).
- *  Порог 0.85 ⇒ для n=4 нужен ТОЧНЫЙ порядок (ρ Спирмена дискретен: 1, 0.8, …);
- *  так фикс.ответ не проходит (репро: лучший фикс сдаёт ~16%, истинный — 100%). */
+/** playerOrder: interventions in descending order of expected gain (0 = best).
+ *  Threshold 0.85 ⇒ for n=4 the EXACT order is required (Spearman's ρ is discrete: 1, 0.8, …);
+ *  so a fixed answer does not pass (repro: the best fixed answer passes ~16%, the true one 100%). */
 export function gradeSensitivity(sc: SensScenario, playerOrder: Intervention[], threshold = 0.85): SensVerdict {
   const impr = sensitivityTruth(sc);
   const truthVals = INTERVENTIONS.map((iv) => impr[iv]);

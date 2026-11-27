@@ -1,10 +1,10 @@
 /**
- * U2-П9 (Б-862) — ДОРОГА ВНУТРИ ПАРАЛЛЕЛЬНОЙ ВЕТВИ («раскрой параллельно с закупкой у поставщика»).
+ * A TRANSIT INSIDE A PARALLEL BRANCH ("cutting in parallel with purchasing from a supplier").
  *
- *  - ветвь начинается дорогой, вторая — станция с запасом приборов: сборка = max(exp(1), exp(2)),
- *    E[max] = 1 + 2 − 1/(1 + 0,5) = 2,333 (без очередей время цикла и есть этот максимум);
- *  - ветвь «станция → дорога → барьер» — то же число (дорога внутри ветви проходная);
- *  - ветвь «дорога → выход» мимо барьера — отказ ДО прогона (раньше ловил только рантайм).
+ *  - one branch starts with a transit, the other is a station with spare servers: assembly = max(exp(1), exp(2)),
+ *    E[max] = 1 + 2 − 1/(1 + 0.5) = 2.333 (without queues the cycle time is exactly this maximum);
+ *  - a branch "station → transit → join" gives the same number (a transit inside a branch is pass-through);
+ *  - a branch "transit → exit" bypassing the join is rejected BEFORE the run (previously only caught at runtime).
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg } from './index.js';

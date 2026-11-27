@@ -1,4 +1,4 @@
-/** UX-аудит 07.11: «↷ Вернуть» — повтор отменённого; Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y. */
+/** Redo of an undone action; Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y. */
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createElement } from 'react';
@@ -68,7 +68,7 @@ describe('повтор отменённого', () => {
   it('повтор не переиспользует ушедший id: счётчики только вперёд', () => {
     S().addStation(null); // S2
     S().undo();
-    S().addStation(null); // S3 — повтор снят
+    S().addStation(null); // S3 — redo is cleared
     S().undo();
     S().redo();
     expect(ids()).toEqual(['S1', 'S3']);
@@ -245,7 +245,7 @@ describe('кнопки и клавиши', () => {
     const html = renderToStaticMarkup(createElement(RunControls));
     expect(html).not.toMatch(/↶ \(\d+\)/);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>↷ Вернуть<\/button>/);
-    // активность по глубине — CDP (SSR zustand отдаёт начальное состояние стора)
+    // enabled state by depth is checked in the browser (SSR zustand returns the initial store state)
   });
 
   it('Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y по физической клавише (русская раскладка тоже)', () => {

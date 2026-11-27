@@ -1,29 +1,30 @@
 /**
- * Ф25 — нестационарный спрос: поточечно-стационарное приближение (PSA) и ЕГО ГРАНИЦА.
+ * Non-stationary demand: the pointwise stationary approximation (PSA) and ITS LIMIT.
  *
- * ⚠ Главное, что нужно понять про этот файл: здесь НЕТ эталона.
- * Кингман, Сакасегава, Erlang C — стационарные формулы. При λ(t) они перестают
- * быть истиной, и подменять ими замер нельзя. PSA — это приближение, у которого
- * измерена область применимости; всё, что оно возвращает, помечено как приближение.
- * Истина в нестационарном режиме — DES с репликациями (`@ops/core`).
+ * The main thing to understand about this file: there is NO reference here.
+ * Kingman, Sakasegawa, Erlang C are stationary formulas. With λ(t) they stop
+ * being the truth and must not replace a measurement. PSA is an approximation
+ * with a measured domain of validity; everything it returns is marked as an
+ * approximation. The truth in the non-stationary regime is DES with
+ * replications (`@ops/core`).
  *
- * Почему модуль не знает типа `RateProfile` из `@ops/core`: он принимает λ как
- * обычную функцию `(t) => number`. Так analytic не зависит от движка, а сверка
- * «замкнутая форма против симуляции» остаётся сверкой двух независимых кодов.
+ * Why the module does not know the `RateProfile` type from `@ops/core`: it takes
+ * λ as a plain function `(t) => number`. This keeps analytic independent of the
+ * engine, so "closed form vs simulation" stays a comparison of two independent codes.
  *
- * Источник метода: Green, Kolesar & Whitt, «Coping with Time-Varying Demand
- * When Setting Staffing Requirements» (POM 2007) — PSA/SIPP и их отказы.
+ * Source of the method: Green, Kolesar & Whitt, "Coping with Time-Varying Demand
+ * When Setting Staffing Requirements" (POM 2007) — PSA/SIPP and where they fail.
  */
 
-/** Функция интенсивности λ(t) ≥ 0. */
+/** Arrival rate function λ(t) ≥ 0. */
 export type RateFn = (t: number) => number;
 
 /**
- * Стационарное Wq для M/M/c при МГНОВЕННОЙ интенсивности λ.
- * При ρ ≥ 1 возвращает `Infinity` — и это не «ошибка вычисления», а сам ответ
- * PSA: приближение не умеет описывать временную перегрузку. Реальная система
- * с ρ(t) > 1 на части периода прекрасно живёт (см. замер Ф25: DES даёт конечное
- * Wq там, где PSA даёт ∞), поэтому `Infinity` здесь — сигнал «PSA неприменимо».
+ * Stationary Wq of M/M/c at the INSTANTANEOUS rate λ.
+ * Returns `Infinity` for ρ ≥ 1 — this is not a "computation error" but the PSA
+ * answer itself: the approximation cannot describe a temporary overload. A real
+ * system with ρ(t) > 1 over part of the period lives on just fine (measured: DES
+ * gives a finite Wq where PSA gives ∞), so `Infinity` here signals "PSA does not apply".
  */
 export function pointwiseStationaryWq(lambda: number, mu: number, c: number): number {
   if (!(mu > 0)) throw new Error(`pointwiseStationaryWq: μ должно быть > 0, получено ${mu}`);
@@ -33,9 +34,9 @@ export function pointwiseStationaryWq(lambda: number, mu: number, c: number): nu
   const a = lambda / mu;
   const rho = a / c;
   if (rho >= 1) return Number.POSITIVE_INFINITY;
-  // Erlang C через нормировку на последний член (та же арифметика, что в queues.ts:
-  // прямое a^n/n! переполняется). Дублирование намеренное: модуль обязан
-  // оставаться независимым от стационарного эталона, чтобы сверка не стала круговой.
+  // Erlang C normalised by the last term (same arithmetic as in queues.ts: a direct
+  // a^n/n! overflows). The duplication is deliberate: the module must stay
+  // independent of the stationary reference, or the cross-check becomes circular.
   let r = 1;
   let sum = 0;
   for (let n = c; n >= 1; n--) {
@@ -46,17 +47,17 @@ export function pointwiseStationaryWq(lambda: number, mu: number, c: number): nu
   return pWait / (c * mu - lambda);
 }
 
-/** Стационарное Lq при мгновенной λ (для сверки с рядом телеметрии). */
+/** Stationary Lq at the instantaneous λ (for comparison with a telemetry series). */
 export function pointwiseStationaryLq(lambda: number, mu: number, c: number): number {
   const wq = pointwiseStationaryWq(lambda, mu, c);
   return wq === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : lambda * wq;
 }
 
-/** Численный интеграл (составная формула Симпсона) — независимый маршрут к Λ(a,b). */
+/** Numerical integral (composite Simpson's rule) — an independent route to Λ(a,b). */
 export function integrateNumeric(f: RateFn, a: number, b: number, panels = 2000): number {
   if (!(b >= a)) throw new Error(`integrateNumeric: требуется b ≥ a, получено a=${a}, b=${b}`);
   if (b === a) return 0;
-  const n = panels % 2 === 0 ? panels : panels + 1; // Симпсону нужно чётное число панелей
+  const n = panels % 2 === 0 ? panels : panels + 1; // Simpson's rule needs an even number of panels
   const h = (b - a) / n;
   let s = f(a) + f(b);
   for (let i = 1; i < n; i++) s += (i % 2 === 1 ? 4 : 2) * f(a + i * h);
@@ -65,26 +66,26 @@ export function integrateNumeric(f: RateFn, a: number, b: number, panels = 2000)
 
 export interface PsaResult {
   /**
-   * Ожидание, УСРЕДНЁННОЕ ПО КЛИЕНТАМ: ∫λ(t)·Wq(λ(t))dt / ∫λ(t)dt.
-   * Именно эту величину считает симулятор (`StationMetrics.Wq` — среднее по
-   * заявкам). Простое среднее по ВРЕМЕНИ давало бы систематически другое число:
-   * заявок больше там, где λ выше, а там же выше и ожидание.
+   * Waiting time AVERAGED OVER CUSTOMERS: ∫λ(t)·Wq(λ(t))dt / ∫λ(t)dt.
+   * This is the quantity the simulator computes (`StationMetrics.Wq` is a mean
+   * over jobs). A plain TIME average would give a systematically different
+   * number: there are more jobs where λ is higher, and waiting is higher there too.
    */
   wqPerCustomer: number;
-  /** То же, усреднённое по времени, — для сверки с рядами телеметрии. */
+  /** The same, averaged over time — for comparison with telemetry series. */
   wqPerTime: number;
-  /** Средняя интенсивность λ̄ на окне. */
+  /** Mean rate λ̄ over the window. */
   meanLambda: number;
-  /** Максимальная мгновенная загрузка ρ(t) = λ(t)/(c·μ) на сетке. */
+  /** Maximum instantaneous utilisation ρ(t) = λ(t)/(c·μ) on the grid. */
   peakRho: number;
-  /** true, если ρ(t) ≥ 1 хоть где-то → PSA возвращает ∞ и НЕПРИМЕНИМО. */
+  /** true if ρ(t) ≥ 1 anywhere → PSA returns ∞ and DOES NOT APPLY. */
   saturated: boolean;
 }
 
 /**
- * PSA на окне [t0, t1]: применяем стационарную формулу к мгновенному λ(t).
- * Сетка — средние точки `panels` равных отрезков (правило средней точки:
- * не обращается к концам окна, где у периодического профиля стык).
+ * PSA on the window [t0, t1]: apply the stationary formula to the instantaneous λ(t).
+ * The grid is the midpoints of `panels` equal segments (midpoint rule: it never
+ * touches the window ends, where a periodic profile has a seam).
  */
 export function psaWindow(lambda: RateFn, mu: number, c: number, t0: number, t1: number, panels = 4000): PsaResult {
   if (!(t1 > t0)) throw new Error(`psaWindow: требуется t1 > t0, получено t0=${t0}, t1=${t1}`);
@@ -117,9 +118,9 @@ export function psaWindow(lambda: RateFn, mu: number, c: number, t0: number, t1:
 }
 
 /**
- * Время релаксации M/M/1 (порядок величины): τ_rel ≈ τ / (1 − √ρ)².
- * Это масштаб, за который очередь ПРИБЛИЖАЕТСЯ к своему стационару после
- * изменения нагрузки. PSA молча предполагает, что этот масштаб равен нулю.
+ * M/M/1 relaxation time (order of magnitude): τ_rel ≈ τ / (1 − √ρ)².
+ * This is the time scale over which the queue APPROACHES its steady state after
+ * a load change. PSA silently assumes this scale is zero.
  */
 export function relaxationTime(rho: number, meanServiceTime: number): number {
   if (!(meanServiceTime > 0)) throw new Error(`relaxationTime: τ > 0, получено ${meanServiceTime}`);
@@ -129,39 +130,39 @@ export function relaxationTime(rho: number, meanServiceTime: number): number {
 }
 
 /**
- * ЗАМЕРЕННАЯ граница применимости PSA для ОПОРНОГО сценария `PSA_REF`:
- * отношение «период волны / время обслуживания», ниже которого ошибка > 10 %.
+ * MEASURED limit of PSA validity for the REFERENCE scenario `PSA_REF`:
+ * the "wave period / service time" ratio below which the error exceeds 10 %.
  *
- * `PSA_REF` = синус λ̄=0.6, амплитуда 0.3 (ρ(t) гуляет 0.30…0.90), M/M/1, τ=1.
- * Замер (R=32, окно ≥16 периодов): P/τ=400 → +22.5 %, 800 → +15.1 %,
- * 1200 → +12.5 %, 1600 → +9.4 %, 4000 → +2.0 %. Порог 10 % ≈ **P/τ 1400**.
+ * `PSA_REF` = sine with λ̄=0.6, amplitude 0.3 (ρ(t) swings 0.30…0.90), M/M/1, τ=1.
+ * Measurement (R=32, window ≥16 periods): P/τ=400 → +22.5 %, 800 → +15.1 %,
+ * 1200 → +12.5 %, 1600 → +9.4 %, 4000 → +2.0 %. The 10 % threshold ≈ **P/τ 1400**.
  *
- * 🔴 Это НЕ универсальная константа. Соседние сценарии дают разброс почти на
- * порядок (см. `PSA_BOUNDARY_MEASUREMENTS` и `docs/plans/phase25-nonstationary.md`):
- * при вдвое меньшей амплитуде порог уходит ниже 400, при ρ̄=0.8 — за 2000.
- * Брать это число как «правило для любой системы» — ошибка.
+ * This is NOT a universal constant. Neighbouring scenarios spread over almost an
+ * order of magnitude (see `PSA_BOUNDARY_MEASUREMENTS`): at half the amplitude the
+ * threshold drops below 400, at ρ̄=0.8 it goes beyond 2000. Using this number as
+ * "a rule for any system" is a mistake.
  */
 export const PSA_PERIOD_OVER_SERVICE_10PCT = 1400;
 
-/** Один замер границы: сценарий → при каком P/τ ошибка PSA падает до 10 %. */
+/** One boundary measurement: scenario → the P/τ at which the PSA error falls to 10 %. */
 export interface PsaBoundaryMeasurement {
   label: string;
   meanLambda: number;
   amplitude: number;
-  /** ρ(t) на дне и на пике волны */
+  /** ρ(t) at the trough and at the peak of the wave */
   rhoRange: [number, number];
   /**
-   * P/τ, где ошибка PSA пересекает 10 % сверху вниз.
-   * `Infinity` — PSA неприменимо при ЛЮБОМ периоде (ρ(t) достаёт до 1).
+   * P/τ at which the PSA error crosses 10 % from above.
+   * `Infinity` — PSA does not apply at ANY period (ρ(t) reaches 1).
    */
   periodOverServiceAt10pct: number;
 }
 
 /**
- * Таблица замеров: почему единой константы нет. Числа сняты прогоном DES
- * (M/M/1, τ=1, синус), см. `packages/core/src/nonstationary.test.ts`.
- * Держится в коде, а не только в документе: приближение обязано быть
- * припёрто ЧИСЛОМ в тесте, иначе оно «задокументировано» и забыто.
+ * Table of measurements: why there is no single constant. The numbers come from
+ * DES runs (M/M/1, τ=1, sine), see `packages/core/src/nonstationary.test.ts`.
+ * Kept in code, not only in prose: an approximation must be pinned by a NUMBER
+ * in a test, otherwise it is "documented" and forgotten.
  */
 export const PSA_BOUNDARY_MEASUREMENTS: readonly PsaBoundaryMeasurement[] = [
   { label: 'PSA_REF', meanLambda: 0.6, amplitude: 0.3, rhoRange: [0.3, 0.9], periodOverServiceAt10pct: 1400 },
@@ -171,14 +172,13 @@ export const PSA_BOUNDARY_MEASUREMENTS: readonly PsaBoundaryMeasurement[] = [
 ];
 
 /**
- * Во сколько раз период волны длиннее времени релаксации очереди.
+ * How many times the wave period exceeds the queue's relaxation time.
  *
- * Задумывалось как универсальный критерий «PSA применимо, если отношение
- * велико». Замер этого НЕ подтвердил: на границе 10 % отношение составило
- * ≈71 (PSA_REF), ≈24 (высокая загрузка) и <20 (мягкая волна) — разброс в 3.5
- * раза. Поэтому величина оставлена как оценка ПОРЯДКА, а не как критерий,
- * и постановка «есть один порог в единицах времени обслуживания» правится
- * вслух: порога, общего для всех сценариев, замером не найдено.
+ * Intended as a universal criterion "PSA applies if the ratio is large". The
+ * measurement did NOT confirm this: at the 10 % boundary the ratio was ≈71
+ * (PSA_REF), ≈24 (high load) and <20 (mild wave) — a 3.5× spread. So the value
+ * is kept as an ORDER-of-magnitude estimate, not a criterion: no threshold
+ * common to all scenarios (in units of service time) was found by measurement.
  */
 export function psaQuasiStaticRatio(period: number, rhoMean: number, meanServiceTime: number): number {
   if (!(period > 0)) throw new Error(`psaQuasiStaticRatio: период > 0, получено ${period}`);

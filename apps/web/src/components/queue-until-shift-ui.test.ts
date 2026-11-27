@@ -1,7 +1,7 @@
 /**
- * Б-412: допущение шага «очередь до смены — норма, потому что…» (`stations[].queueUntilShift`, Б-354) ставится и
- * снимается руками: поле в окне шага + экшен стора `setQueueUntilShift`. Проверка — настоящим производителем
- * находки (`lintSandbox` → L004) и списка допущений, а не по полю.
+ * The step assumption "a queue until the shift is normal because…" (`stations[].queueUntilShift`) is set and
+ * removed by hand: a field in the step window + the store action `setQueueUntilShift`. The check uses the real producer
+ * of the finding (`lintSandbox` → L004) and of the assumptions list, not the field.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import React from 'react';
@@ -18,12 +18,12 @@ import { QUEUE_UNTIL_SHIFT_MAX, SANDBOX_EXPORT_KIND, SANDBOX_EXPORT_VERSION, exp
 import { QueueUntilShiftFieldView } from './SandboxPanel.js';
 import { NetEditLockOverride, NET_EDIT_LOCK_TITLE } from './sandbox-tools.js';
 
-/** склад: у шага PICK допущение задано заготовкой — снимаем его, чтобы начать «без допущения» */
+/** warehouse: the PICK step has the assumption set by the template — remove it to start "without the assumption" */
 const warehouse = (): SandboxNet => {
   const n = BUSINESS_TEMPLATES.find((t) => t.id === 'biz-warehouse')!.make();
   return { ...n, stations: n.stations.map(({ queueUntilShift: _q, ...s }) => s) };
 };
-/** настоящий производитель находки: пакет → `lintPackage` (как `ops validate`) */
+/** the real producer of the finding: package → `lintPackage` (as `ops validate`) */
 const pkgOf = (net: SandboxNet) => migrate({ kind: SANDBOX_EXPORT_KIND, version: SANDBOX_EXPORT_VERSION, net, positions: {} }, { packageId: 'q', createdAt: '2026-11-24T00:00:00Z' });
 const l004 = (net: SandboxNet) => lintPackage(pkgOf(net)).issues.filter((i) => i.code === 'L004_NO_STAFF_AT_ARRIVAL' && i.text.startsWith('«PICK»'));
 
@@ -50,7 +50,7 @@ describe('Б-412: стор — поставить, поправить, снят�
     expect(is.every((i) => i.text.includes(`${L004_ACCEPTED_MARK} («ночью сборщиков нет — ждут утра»)`))).toBe(true);
     expect(s.result).not.toBeNull();
     expect(s.undoStack.at(-1)).toBe(before);
-    // переживает файл: выгрузка → загрузка
+    // survives a file: export → import
     expect(importSandbox(exportSandbox(s.net)).net.stations.find((x) => x.id === 'PICK')!.queueUntilShift).toBe('ночью сборщиков нет — ждут утра');
   });
 

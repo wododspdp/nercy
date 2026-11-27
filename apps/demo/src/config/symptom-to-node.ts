@@ -1,80 +1,81 @@
 /**
- * МАППИНГ СИМПТОМ → УЗЕЛ ДЕРЕВА + КАНАЛ ПОТЕРЬ. Правится владельцем.
+ * MAPPING SYMPTOM → TREE NODE + LOSS CHANNEL. Edited by the site owner.
  *
- * Разделение сознательное: текст симптома живёт в `symptoms.ts`, модель — здесь.
- * Переписать формулировку можно, не трогая расчёт, и наоборот.
+ * The split is deliberate: the symptom text lives in `symptoms.ts`, the model
+ * lives here. The wording can be rewritten without touching the estimate, and
+ * vice versa.
  *
- * `channel` — КАК считаются деньги (формулы в `estimates.ts`):
- *   leak — теряем заявки:  заявок/мес × доля потерь × конверсия × чек
- *   time — ручной труд:    часов/нед × 4,33 × стоимость часа
- *   risk — сбои и зависимости: вероятность за месяц × цена события
+ * `channel` — HOW the money is computed (formulas in `estimates.ts`):
+ *   leak — lost leads:        leads/month × loss share × conversion × check
+ *   time — manual work:       hours/week × 4.33 × hourly cost
+ *   risk — failures and dependencies: monthly probability × event cost
  *
- * `severity` 1..3 — насколько сильно симптом бьёт по своему каналу. Это ВЕС, а
- * не деньги: коэффициенты каждой ступени заданы вилками в `estimates.ts`.
+ * `severity` 1..3 — how hard the symptom hits its channel. It is a WEIGHT, not
+ * money: the coefficients of each level are given as ranges in `estimates.ts`.
  *
- * ⚠ Каскад берётся НЕ отсюда, а из `pulls` дерева: симптом обязан знать только
- * свой узел. Иначе один и тот же узел тянул бы разные цепочки в зависимости от
- * того, каким симптомом его зажгли, и карта перестала бы быть картой.
+ * ⚠ The cascade is NOT taken from here but from the tree's `pulls`: a symptom
+ * must know only its own node. Otherwise the same node would pull different
+ * chains depending on which symptom lit it, and the map would stop being a map.
  */
 import type { LossChannel } from './estimates.js';
 
 export interface SymptomMapping {
   symptomId: string;
-  /** id узла из template-tree.ts */
+  /** node id from template-tree.ts */
   nodeId: string;
   channel: LossChannel;
   severity: 1 | 2 | 3;
   /**
-   * Группа перекрытия: симптомы, которые описывают ОДНУ И ТУ ЖЕ потерю разными
-   * словами. Внутри группы вклады не складываются наивно (см. `OVERLAP` в
-   * estimates.ts): для потока — каскадом по остатку, для труда — с понижающим
-   * коэффициентом. Без группы симптом считается независимым.
+   * Overlap group: symptoms that describe THE SAME loss in different words.
+   * Within a group the contributions are not added naively (see `OVERLAP` in
+   * estimates.ts): for the flow — as a cascade over the remainder, for labour —
+   * with a reducing factor. Without a group the symptom is treated as independent.
    */
   overlapGroup?: string;
   /**
-   * Работа делается НА КАЖДЫЙ ЗАКАЗ — значит её объём растёт вместе с потоком.
+   * The work is done PER ORDER — so its volume grows with the flow.
    *
-   * 🔴 ЗАМЕР РЕВЬЮ: «Счета и договоры набиваем руками» показывал одинаковые
-   * 33–56 часов при 12 заявках в месяц и при 600. Для недельной сводки это
-   * верно (её собирают одинаково при любом потоке), для документов по заказу —
-   * нет. Именно этот рост фаундер чувствует первым, когда удваивает оборот:
-   * выручка выросла вдвое, а ручной работы стало вдвое больше вместе с ней.
+   * 🔴 MEASURED: "invoices and contracts are typed by hand" showed the same
+   * 33–56 hours at 12 leads a month and at 600. For a weekly summary that is
+   * right (it is compiled the same way at any flow); for per-order documents it
+   * is not. This is the growth a founder feels first when turnover doubles:
+   * revenue doubled, and the manual work doubled with it.
    */
   volumeSensitive?: boolean;
 }
 
 export const SYMPTOM_TO_NODE: readonly SymptomMapping[] = [
-  // ── один и тот же входящий поток заявок: считаем каскадом, не суммой ────
+  // ── one and the same incoming lead flow: a cascade, not a sum ───────────
   { symptomId: 'chat-leads', nodeId: 'traffic', channel: 'leak', severity: 3, overlapGroup: 'inbound' },
   { symptomId: 'slow-first-reply', nodeId: 'firstreply', channel: 'leak', severity: 3, overlapGroup: 'inbound' },
   { symptomId: 'lost-followup', nodeId: 'qualify', channel: 'leak', severity: 2, overlapGroup: 'inbound' },
 
-  // ── одно и то же хождение за разбросанными данными ──────────────────────
+  // ── one and the same chasing after scattered data ───────────────────────
   { symptomId: 'no-single-base', nodeId: 'base', channel: 'time', severity: 2, overlapGroup: 'scattered-data' },
   { symptomId: 'no-status', nodeId: 'progress', channel: 'time', severity: 2, overlapGroup: 'scattered-data', volumeSensitive: true },
   { symptomId: 'manual-report', nodeId: 'report', channel: 'time', severity: 2, overlapGroup: 'scattered-data' },
 
   /**
-   * ── одни и те же согласования у владельца ───────────────────────────────
-   * 🔴 ЗАВЕДЕНО ПО РЕВЬЮ: «согласование цены проходит внутри» и «без меня
-   * ничего не двигается» описывают ДОСЛОВНО одни и те же часы одного и того же
-   * человека. Считать их независимыми — двойной счёт по определению.
+   * ── the same approvals by the owner ─────────────────────────────────────
+   * 🔴 "price approval goes through me" and "nothing moves without me" describe
+   * LITERALLY the same hours of the same person. Treating them as independent
+   * is double counting by definition.
    */
   { symptomId: 'owner-decides-all', nodeId: 'control', channel: 'time', severity: 3, overlapGroup: 'approvals' },
   { symptomId: 'ad-hoc-pricing', nodeId: 'offer', channel: 'time', severity: 2, overlapGroup: 'approvals', volumeSensitive: true },
 
-  // ── независимые ─────────────────────────────────────────────────────────
+  // ── independent ─────────────────────────────────────────────────────────
   { symptomId: 'bus-factor', nodeId: 'rules', channel: 'risk', severity: 3 },
   { symptomId: 'manual-docs', nodeId: 'docs', channel: 'time', severity: 2, volumeSensitive: true },
   { symptomId: 'rework', nodeId: 'accept', channel: 'risk', severity: 2 },
   { symptomId: 'no-onboarding', nodeId: 'roles', channel: 'time', severity: 2 },
 
   /**
-   * 🔴 СТУПЕНЬ ПОНИЖЕНА ДО 1. Ревью справедливо указало: зависшая оплата —
-   * это ЗАМОРОЖЕННЫЕ деньги, а не утраченные, и «прибыль по заказу не видна» —
-   * это качество решений, а не месячное событие с ценой в процентах выручки.
-   * Считать их наравне с настоящими потерями значит завышать итог категориальной
-   * ошибкой. Полностью убирать нельзя: цена у обоих реальна.
+   * 🔴 THE LEVEL IS LOWERED TO 1. A stuck payment is FROZEN money, not lost
+   * money, and "profit per order is not visible" is about decision quality, not
+   * a monthly event priced as a percentage of revenue. Counting them on a par
+   * with real losses would inflate the total by a category error. They cannot
+   * be removed entirely: both have a real cost.
    */
   { symptomId: 'late-payments', nodeId: 'debts', channel: 'risk', severity: 1 },
   { symptomId: 'unknown-margin', nodeId: 'margin', channel: 'risk', severity: 1 },

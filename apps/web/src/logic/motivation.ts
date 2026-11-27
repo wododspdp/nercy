@@ -1,25 +1,25 @@
 /**
- * Б-175 (23.11.2026): МОТИВАЦИЯ / ДОХОД РОЛЕЙ поверх «Отделов» (П10).
+ * MOTIVATION / ROLE INCOME on top of "Departments".
  *
- * Кейс-эталон (обезличен): старший филиала обязан всегда быть в офисе и снят с выдачи, где менеджер продаёт
- * страховку (до +40 % к окладу), а за роль старшего дают +15 % — роль беднее той, из которой её берут; её никто
- * не хочет, присутствие низкое, ожидание у старшего — главное узкое место.
+ * The reference case (anonymized): a branch senior must always be in the office and is taken off handover, where a
+ * manager sells insurance (up to +40 % of the salary), while the senior role pays +15 % — the role is poorer than the one
+ * it is drawn from; nobody wants it, presence is low, and waiting at the senior is the main bottleneck.
  *
- * Мотивация — НЕ физика: движок о ней не знает, в хэш сценария она не идёт. Всё считается из раздела «Отделы»
- * (`DepartmentsResult`: взято заявок по шагам, присутствие, ожидание на входе), а не из догадок. Два режима:
- *  1) доход задан (`departments[].income` и/или `resources[].income`) → доход каждого человека за месяц по журналу,
- *     проверка «нужная роль беднее роли-источника» (L041_ROLE_POORER), цена ожидания у роли, рычаги с числами;
- *  2) дохода нет → ГИПОТЕЗА по симптомам (шаги роли делают люди других отделов / низкое присутствие / самое долгое
- *     ожидание у роли — нужно ≥ 2 из 3) «проверьте доход роли против роли-источника» (L042_ROLE_INCOME_HYPOTHESIS).
- * Пусто = пусто: нет данных — число `null` и сказано почему, а не выдумано.
+ * Motivation is NOT physics: the engine knows nothing about it and it does not enter the scenario hash. Everything is
+ * computed from the "Departments" section (`DepartmentsResult`: jobs taken by step, presence, waiting at the entry), not guessed. Two modes:
+ *  1) income is set (`departments[].income` and/or `resources[].income`) → every person's monthly income from the record,
+ *     the check "the needed role is poorer than its source role" (L041_ROLE_POORER), the price of waiting at the role, levers with numbers;
+ *  2) no income → a HYPOTHESIS from symptoms (the role's steps are done by people of other departments / low presence / the
+ *     longest waiting is at the role — ≥ 2 of 3 are needed): "check the role income against the source role" (L042_ROLE_INCOME_HYPOTHESIS).
+ * Empty = empty: no data — the number is `null` with a stated reason, never invented.
  */
 import type { SandboxNet, RoleIncome, DepartmentDef } from './sandbox.js';
 import { departmentsSeries, ciOf, ciOfNonNeg, type DepartmentsResult, type DepartmentRow, type Ci } from './departments.js';
 import { cmpCode } from './cmp.js';
 
-/** недель в месяце — месяц считается как 52/12 недели (умолчание Б-175) */
+/** weeks in a month — a month is counted as 52/12 weeks (the default) */
 export const WEEKS_PER_MONTH = 52 / 12;
-/** порог «низкого присутствия», когда роль не задала своё `requires.presence` (умолчание Б-175) */
+/** the "low presence" threshold when the role has not set its own `requires.presence` (the default) */
 export const LOW_PRESENCE = 0.5;
 
 export type Symptom = 'noAssignment' | 'lowPresence' | 'longestWait';
@@ -28,15 +28,15 @@ export interface IncomePersonRow {
   id: string;
   label: string;
   role: string | null;
-  /** оклад × (1 + надбавка) за месяц */
+  /** salary × (1 + bonus) per month */
   fixed: number;
-  /** сдельная часть за месяц; null — не перевести в месяц (нет `costs.unitsPerWeek`) */
+  /** the piece-rate part per month; null — cannot be converted to a month (no `costs.unitsPerWeek`) */
   piece: number | null;
   total: number | null;
   pieceBySteps: Array<{ step: string; served: number; perMonth: number | null }>;
-  /** чей доход взят: свой у человека или его роли */
+  /** whose income is used: the person's own or the role's */
   from: 'person' | 'role';
-  /** Б-203: 95 % ДИ дохода за месяц по повторам; null — повторов < 2 или доход не посчитать */
+  /** 95 % CI of monthly income over replications; null — fewer than 2 replications or the income cannot be computed */
   totalCi?: Ci | null;
 }
 
@@ -45,58 +45,58 @@ export interface RoleMotivationRow {
   title: string;
   source: string | null;
   sourceTitle: string | null;
-  /** роль-источник выведена по журналу (чьи люди делают шаги роли), а не задана `drawnFrom` */
+  /** the source role is inferred from the record (whose people do the role's steps), not set by `drawnFrom` */
   sourceInferred: boolean;
-  /** средний доход человека роли / источника за месяц; null — не задан или не посчитать */
+  /** mean monthly income of a person of the role / of the source; null — not set or cannot be computed */
   roleIncome: number | null;
   sourceIncome: number | null;
-  /** доход роли по формуле (людей роли нет) */
+  /** the role income by formula (the role has no people) */
   roleFromFormula: boolean;
-  /** (роль − источник) / источник */
+  /** (role − source) / source */
   gapShare: number | null;
-  /** сдельная часть человека источника на шагах, с которых роль снята (`requires.offSteps`), за месяц */
+  /** the monthly piece-rate part of a source person on the steps the role is taken off (`requires.offSteps`) */
   lostSales: number | null;
-  /** какая надбавка за роль (проценты оклада) сравняла бы доход роли с источником; сейчас — `bonusNowPct` */
+  /** which role bonus (percent of the salary) would level the role income with the source; the current one is `bonusNowPct` */
   bonusNeededPct: number | null;
   bonusNowPct: number | null;
   presence: number | null;
   presenceRequired: number | null;
-  /** ожидание у роли: на проход (ед. модели) и доля времени прохода — из раздела «Отделы» */
+  /** waiting at the role: per pass (model units) and the share of lead time — from the "Departments" section */
   waitPerPass: number;
   waitShare: number;
-  /** W4b (М3): среднее ожидание на входе передач в роль из других отделов (ед. модели); null — передач в роль нет */
+  /** mean waiting at the entry of handoffs into the role from other departments (model units); null — no handoffs into the role */
   entryWait: number | null;
-  /** ожидание на входе роли (передачи в неё): заявко-единиц в неделю; null — нет `costs.unitsPerWeek` (тогда `entryLossPerUnit`) */
+  /** waiting at the role entry (handoffs into it): job-units per week; null — no `costs.unitsPerWeek` (then `entryLossPerUnit`) */
   entryLossPerWeek: number | null;
   entryLossPerUnit: number;
   /**
-   * деньги этого ожидания в неделю: × `costs.waitPerHour["*"]`; Б-204 — при ценах по классам — Σ по передачам в роль
-   * (ожидание заявки × цена её класса, иначе «*»); null — цены нет
+   * the money of this waiting per week: × `costs.waitPerHour["*"]`; with per-class prices — Σ over handoffs into the role
+   * (the job's waiting × the price of its class, otherwise "*"); null — no price
    */
   waitMoneyPerWeek: number | null;
-  /** Б-204: классы без цены часа ожидания (их ожидание в деньги не вошло); поле есть только при ценах по классам */
+  /** classes without a price of an hour of waiting (their waiting did not enter the money); the field exists only with per-class prices */
   waitMoneyUnpriced?: string[];
-  /** Б-203: 95 % ДИ дохода роли / источника за месяц и парной разницы «роль − источник» по повторам; null — не посчитать */
+  /** 95 % CI of the monthly role / source income and of the paired difference "role − source" over replications; null — cannot be computed */
   roleIncomeCi?: Ci | null;
   sourceIncomeCi?: Ci | null;
   gapCi?: Ci | null;
-  /** Б-203: разница «роль − источник» больше шума повторов (ДИ разницы не накрывает 0); null — не проверить */
+  /** the difference "role − source" exceeds the replication noise (the CI of the difference does not cover 0); null — cannot be checked */
   gapSure?: boolean | null;
-  /** роль брала заявки шагов, с которых она снята (снятие в модели не выполнено — навык есть) */
+  /** the role took jobs of steps it is taken off (the removal is not carried out in the model — the skill is there) */
   offStepsServed: number;
   symptoms: Symptom[];
   /**
-   * Б-270: симптомы, которые по среднему есть, но в пределах шума повторов — не засчитаны (в `symptoms` их нет).
-   * Поля нет — таких нет (или не проверить: повторов < 2, раздел собран руками — тогда симптом по среднему, как было)
+   * symptoms present by the mean but within the replication noise — not counted (they are not in `symptoms`).
+   * Field absent — there are none (or it cannot be checked: fewer than 2 replications, or the section was assembled by hand — then the symptom is by the mean)
    */
   noisySymptoms?: Symptom[];
   /**
-   * Б-271: 'indistinct' — по среднему роль беднее, но разница «роль − источник» в пределах шума повторов
-   * (`gapSure = false`): «беднее» не утверждается, L041 нет, рычагов нет — нужно больше повторов.
-   * Б-292: и «не беднее» по среднему в пределах шума — тоже 'indistinct' (кроме разницы, одинаковой во всех повторах)
+   * 'indistinct' — by the mean the role is poorer, but the difference "role − source" is within the replication noise
+   * (`gapSure = false`): "poorer" is not claimed, there is no L041 and no levers — more replications are needed.
+   * "Not poorer" by the mean within the noise is 'indistinct' too (except a difference identical in all replications)
    */
   verdict: 'poorer' | 'indistinct' | 'ok' | 'unknown' | 'hypothesis';
-  /** почему вердикт «не посчитать» */
+  /** why the verdict is "cannot be computed" */
   reason: string | null;
   levers: string[];
 }
@@ -104,13 +104,13 @@ export interface RoleMotivationRow {
 export interface MotivationResult {
   mode: 'income' | 'hypothesis';
   currency: string | null;
-  /** единица времени модели (ч, мин…) — подпись ожиданий */
+  /** model time unit (h, min…) — the label of waiting times */
   unitShort: string;
   people: IncomePersonRow[];
   roles: RoleMotivationRow[];
   /**
-   * W4b (М3): без дохода — заданные роли (`requires` / `drawnFrom`), проверенные по симптомам, где гипотезы нет
-   * (засчитано < 2). Раньше такие роли молчали — не отличить «проверено, чисто» от «не проверялось».
+   * without income — the declared roles (`requires` / `drawnFrom`) checked by symptoms for which there is no hypothesis
+   * (fewer than 2 counted). Such roles used to be silent — "checked, clean" could not be told from "not checked".
    */
   cleared?: Array<{ role: string; title: string; symptoms: Symptom[]; noisySymptoms: Symptom[] }>;
   method: string[];
@@ -119,15 +119,15 @@ export interface MotivationResult {
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const mean = (xs: number[]): number | null => (xs.length === 0 ? null : xs.reduce((a, b) => a + b, 0) / xs.length);
 
-/** В модели задан доход хоть у одной роли или человека (режим 1). */
+/** Income is set in the model for at least one role or person (mode 1). */
 export const hasIncome = (net: SandboxNet): boolean =>
   (net.departments ?? []).some((d) => d.income !== undefined) || (net.resources ?? []).some((r) => r.income !== undefined);
 
-/** Модель трогает мотивацию: доход, требования роли или роль-источник. */
+/** The model touches motivation: income, role requirements or a source role. */
 const usesMotivation = (net: SandboxNet): boolean =>
   hasIncome(net) || (net.departments ?? []).some((d) => d.requires !== undefined || d.drawnFrom !== undefined);
 
-/** Проблемы описания дохода и требований роли — понятным русским текстом (L040_INCOME); путь — в терминах пакета. */
+/** Problems in the description of income and role requirements — in plain Russian text (L040_INCOME); the path is in the package's terms. */
 export function incomeProblems(net: SandboxNet): Array<{ path: string; text: string }> {
   const out: Array<{ path: string; text: string }> = [];
   if (!usesMotivation(net)) return out;
@@ -187,7 +187,7 @@ export function incomeProblems(net: SandboxNet): Array<{ path: string; text: str
   return out;
 }
 
-/** сдельная часть одной заявки шага */
+/** the piece-rate part of one job of a step */
 function perOne(p: NonNullable<RoleIncome['piece']>[number]): number | null {
   const each = p.perItem !== undefined ? p.perItem : p.pctOfValue !== undefined && isNum(p.value) ? p.value * p.pctOfValue / 100 : undefined;
   if (!isNum(each)) return null;
@@ -198,14 +198,14 @@ const servedOn = (bySteps: DepartmentsResult['people'][number]['bySteps'], step:
   bySteps.filter((x) => x.step === step || x.step.startsWith(`${step}~`)).reduce((a, x) => a + x.served, 0);
 
 /**
- * Цена ожидания у роли — ожидание на входе передач в роль (заявко-ед. за ед. времени и в неделю) и его деньги в неделю:
- * × `costs.waitPerHour["*"]`; Б-204 — при ценах по классам — Σ денег передач в роль. Одна формула у строки роли
- * «Мотивации» и у цены недобора присутствия (Б-394).
+ * The price of waiting at a role — waiting at the entry of handoffs into the role (job-units per unit of time and per week) and its money per week:
+ * × `costs.waitPerHour["*"]`; with per-class prices — Σ of the money of handoffs into the role. One formula for the role line
+ * of "Motivation" and for the price of the presence shortfall.
  */
 export function roleEntryLoss(net: SandboxNet, dep: DepartmentsResult, role: string): Pick<RoleMotivationRow, 'entryLossPerUnit' | 'entryLossPerWeek' | 'waitMoneyPerWeek' | 'waitMoneyUnpriced'> {
   const upw = dep.unitsPerWeek;
   const price = net.costs?.waitPerHour?.['*'];
-  // Б-204: цены по классам — деньги ожидания у роли из денег передач (класс заявки); только «*» — прежняя формула
+  // per-class prices — the money of waiting at the role comes from the money of handoffs (the job's class); "*" only — the single-price formula
   const byClass = Object.keys(net.costs?.waitPerHour ?? {}).some((k) => k !== '*');
   const into = dep.handoffs.filter((h) => h.to === role);
   const entryLossPerUnit = into.reduce((a, h) => a + h.entryWait * h.perUnit, 0);
@@ -217,8 +217,8 @@ export function roleEntryLoss(net: SandboxNet, dep: DepartmentsResult, role: str
 }
 
 /**
- * Чистый расчёт по готовому разделу «Отделы». null — сказать нечего (режим 2 без симптомов).
- * Вызывается только у модели с отделами: без них выход бит-в-бит прежний.
+ * A pure computation from a ready "Departments" section. null — there is nothing to say (mode 2 without symptoms).
+ * Called only for a model with departments: without them the output is bit-for-bit unchanged.
  */
 export function motivationFromDepartments(net: SandboxNet, dep: DepartmentsResult): MotivationResult | null {
   const defs = net.departments ?? [];
@@ -227,11 +227,11 @@ export function motivationFromDepartments(net: SandboxNet, dep: DepartmentsResul
   const stepLabel = (id: string): string => `«${net.stations.find((s) => s.id === id)?.label ?? id}»`;
   const res = net.resources ?? [];
   const upw = dep.unitsPerWeek;
-  /** заявок за окно → в месяц */
+  /** jobs over the window → per month */
   const toMonth = upw === null ? null : (n: number): number => n / dep.window * upw * WEEKS_PER_MONTH;
   const mode: MotivationResult['mode'] = hasIncome(net) ? 'income' : 'hypothesis';
 
-  // ── доход людей (режим 1) ──
+  // ── people's income (mode 1) ──
   const incomeOf = (spec: RoleIncome, bySteps: DepartmentsResult['people'][number]['bySteps']): Omit<IncomePersonRow, 'id' | 'label' | 'role' | 'from'> => {
     const base = isNum(spec.base) ? spec.base : 0;
     const fixed = base * (1 + (isNum(spec.roleBonusPct) ? spec.roleBonusPct : 0) / 100);
@@ -250,7 +250,7 @@ export function motivationFromDepartments(net: SandboxNet, dep: DepartmentsResul
     return [{ id: p.id, label: p.label, role: p.home, from: r?.income !== undefined ? 'person' as const : 'role' as const, ...incomeOf(spec, p.bySteps) }];
   });
   const incomeById = new Map(people.map((p) => [p.id, p]));
-  // Б-203: доход по повторам — та же формула на взятом в КАЖДОМ повторе (ряды из раздела «Отделы»)
+  // income over replications — the same formula on what was taken in EACH replication (series from the "Departments" section)
   const series = departmentsSeries(dep);
   const R = series === undefined ? 0 : dep.replications;
   const specOf = (pid: string): RoleIncome | undefined => res.find((x) => x.id === pid)?.income ?? def(dep.people.find((x) => x.id === pid)?.home ?? null)?.income;
@@ -266,10 +266,10 @@ export function motivationFromDepartments(net: SandboxNet, dep: DepartmentsResul
     p.totalCi = xs === null ? null : ciOfNonNeg(xs);
   }
 
-  // ── симптомы роли ──
+  // ── role symptoms ──
   const rows = dep.departments.filter((d): d is DepartmentRow & { id: string } => d.id !== null);
   const maxWait = Math.max(...rows.map((d) => (Number.isFinite(d.waitPerPass) ? d.waitPerPass : -Infinity)));
-  /** чьи люди (по домашнему отделу) берут заявки шагов роли — кроме людей самой роли */
+  /** whose people (by home department) take the jobs of the role's steps — other than the role's own people */
   const othersOnSteps = (d: DepartmentRow & { id: string }): Map<string, number> => {
     const by = new Map<string, number>();
     for (const p of dep.people) {
@@ -280,20 +280,20 @@ export function motivationFromDepartments(net: SandboxNet, dep: DepartmentsResul
     return by;
   };
   const presenceOf = (id: string): number | null => mean(dep.people.filter((p) => p.home === id && p.availableShare !== null).map((p) => p.availableShare!));
-  /** Б-270: верх 95 % ДИ присутствия роли по повторам; null — не проверить (повторов < 2, раздел собран руками) */
+  /** the upper 95 % CI bound of the role's presence over replications; null — cannot be checked (fewer than 2 replications, or the section was assembled by hand) */
   const presenceHi = (id: string): number | null => {
-    if (series === undefined) return null; // повторов < 2 — ciOf даст null
+    if (series === undefined) return null; // fewer than 2 replications — ciOf would give null
     const xs = dep.people.filter((p) => p.home === id && p.availableShare !== null).map((p) => series.avail.get(p.id));
     if (xs.length === 0 || xs.some((x) => x === undefined || x.length !== R)) return null;
     return ciOf(Array.from({ length: R }, (_, k) => xs.reduce((a, x) => a + x![k]!, 0) / xs.length))?.hi ?? null;
   };
   /**
-   * Б-270: «самое долгое ожидание» сверх шума — парная разница по повторам со следующим по длине ожидания отделом
-   * (как место стыка в топе, Б-182; следующего нет — с нулём): ДИ выше нуля. null — не проверить
+   * "the longest waiting" beyond the noise — the paired difference over replications with the department next by waiting
+   * length (as with the rank of a handoff in the top list; if there is no next one — against zero): the CI is above zero. null — cannot be checked
    */
   const waitAhead = (d: DepartmentRow & { id: string }): boolean | null => {
     const xa = series?.wait.get(d.id);
-    if (xa === undefined || xa.length !== R) return null; // повторов < 2 — ciOf даст null
+    if (xa === undefined || xa.length !== R) return null; // fewer than 2 replications — ciOf would give null
     const next = rows.filter((x) => x !== d && Number.isFinite(x.waitPerPass)).sort((a, b) => b.waitPerPass - a.waitPerPass)[0];
     const xb = next === undefined ? xa.map(() => 0) : series!.wait.get(next.id);
     if (xb === undefined || xb.length !== R) return null;
@@ -301,9 +301,9 @@ export function motivationFromDepartments(net: SandboxNet, dep: DepartmentsResul
     return ci === null ? null : ci.lo > 0;
   };
   /**
-   * W4b (М3, сквозная проверка private reference case 24.11): ожидание роли — и на входе передач в неё (из других отделов). На
-   * private reference case у старшего ожидание на проход 0,003 ч, а передачи к нему ждут на входе 4,48 ч: по проходу симптома не
-   * видно. Среднее по передачам, вес — передач за единицу времени; null — передач в роль нет.
+   * the role's waiting also shows at the entry of handoffs into it (from other departments). In the reference
+   * case the senior's waiting per pass is 0.003 h, while handoffs to the senior wait 4.48 h at the entry: the symptom is not
+   * visible per pass. The mean over handoffs, weighted by handoffs per unit of time; null — no handoffs into the role.
    */
   const entryOf = (d: DepartmentRow & { id: string }): number | null => {
     const into = dep.handoffs.filter((h) => h.to === d.id && h.from !== d.id && Number.isFinite(h.entryWait));
@@ -311,13 +311,13 @@ export function motivationFromDepartments(net: SandboxNet, dep: DepartmentsResul
     return n > 0 ? into.reduce((a, h) => a + h.entryWait * h.perUnit, 0) / n : null;
   };
   /**
-   * для сравнения отделов — одна мера у всех: ожидание на входе в отдел (приход или передача из другого отдела, ряды
-   * раздела «Отделы»). Раздел собран руками (рядов нет) — не сравниваем: у отдела без передач в него входа по
-   * передачам нет, мера была бы неравной (симптом — только по проходу, как было)
+   * for comparing departments — one measure for all: waiting at the entry into the department (an arrival or a handoff from
+   * another department, series of the "Departments" section). If the section was assembled by hand (no series) we do not
+   * compare: a department without handoffs into it has no entry by handoffs, so the measure would be unequal (the symptom is then per pass only)
    */
   const cmpEntry = (d: DepartmentRow & { id: string }): number | null => series?.entryMean.get(d.id) ?? null;
   const maxEntry = Math.max(...rows.map((d) => cmpEntry(d) ?? -Infinity));
-  /** как `waitAhead`, по ожиданию на входе: парная разница со следующим по длине (нет — с нулём) */
+  /** like `waitAhead`, for waiting at the entry: the paired difference with the next by length (none — against zero) */
   const entryAhead = (d: DepartmentRow & { id: string }): boolean | null => {
     const xa = series?.entry.get(d.id);
     if (xa === undefined || xa.length !== R || xa.some((x) => !Number.isFinite(x))) return null;
@@ -327,7 +327,7 @@ export function motivationFromDepartments(net: SandboxNet, dep: DepartmentsResul
     const ci = ciOf(xa.map((v, k) => v - xb[k]!));
     return ci === null ? null : ci.lo > 0;
   };
-  /** симптомы роли: засчитанные и (Б-270) в пределах шума — по среднему есть, сверх шума нет */
+  /** role symptoms: counted ones and those within the noise — present by the mean, not beyond the noise */
   const symptomCheck = (d: DepartmentRow & { id: string }): { s: Symptom[]; noisy: Symptom[] } => {
     const s: Symptom[] = [];
     const noisy: Symptom[] = [];
@@ -339,7 +339,7 @@ export function motivationFromDepartments(net: SandboxNet, dep: DepartmentsResul
       const hi = presenceHi(d.id);
       (hi === null || hi < thr - 1e-9 ? s : noisy).push('lowPresence');
     }
-    // самое долгое ожидание — на проход или на входе передач в роль; засчитано, если сверх шума хотя бы одно
+    // the longest waiting — per pass or at the entry of handoffs into the role; counted if at least one is beyond the noise
     const byPass = Number.isFinite(d.waitPerPass) && d.waitPerPass > 0 && d.waitPerPass >= maxWait - 1e-12 ? waitAhead(d) !== false : null;
     const ent = cmpEntry(d);
     const byEntry = ent !== null && ent > 0 && ent >= maxEntry - 1e-12 ? entryAhead(d) !== false : null;
@@ -349,7 +349,7 @@ export function motivationFromDepartments(net: SandboxNet, dep: DepartmentsResul
   };
   const symptomsOf = (d: DepartmentRow & { id: string }): Symptom[] => symptomCheck(d).s;
 
-  // какие отделы — роли под проверкой: заданные (`requires` / `drawnFrom`); нет таких — с ≥ 2 симптомами
+  // which departments are roles under check: the declared ones (`requires` / `drawnFrom`); none — those with ≥ 2 symptoms
   const explicit = rows.filter((d) => def(d.id)?.requires !== undefined || def(d.id)?.drawnFrom !== undefined);
   const symptomatic = rows.filter((d) => symptomsOf(d).length >= 2);
   const checked = mode === 'income' && explicit.length > 0 ? explicit : symptomatic;
@@ -390,7 +390,7 @@ export function motivationFromDepartments(net: SandboxNet, dep: DepartmentsResul
         ],
       };
     }
-    // режим 1: доход роли и источника — среднее по людям; людей нет — по формуле роли (без сдельной части)
+    // mode 1: the income of the role and of the source is the mean over people; no people — by the role formula (without the piece-rate part)
     const avg = (id: string): { v: number | null; formula: boolean; why: string | null } => {
       const ps = dep.people.filter((p) => p.home === id);
       if (ps.length > 0) {
@@ -404,7 +404,7 @@ export function motivationFromDepartments(net: SandboxNet, dep: DepartmentsResul
     };
     const ri = avg(d.id);
     const si = source === null ? { v: null, formula: false, why: 'роль-источник не задана (drawnFrom) и по журналу не видна' } : avg(source);
-    /** Б-203: средний доход людей отдела по повторам; людей нет — формула (одна и та же в каждом повторе) */
+    /** mean income of a department's people over replications; no people — the formula (the same in every replication) */
     const avgReps = (id: string, v: { v: number | null; formula: boolean }): number[] | null => {
       if (v.v === null || R < 2) return null;
       if (v.formula) return Array.from({ length: R }, () => v.v!);
@@ -419,12 +419,12 @@ export function motivationFromDepartments(net: SandboxNet, dep: DepartmentsResul
       const ps = people.filter((p) => p.role === source);
       const xs = ps.map((p) => p.pieceBySteps.filter((x) => offSteps.includes(x.step)).reduce<number | null>((a, x) => (a === null || x.perMonth === null ? null : a + x.perMonth), 0));
       if (xs.length === 0) {
-        // людей источника нет — по формуле нечего терять (сдельная часть идёт от заявок)
+        // the source has no people — by the formula there is nothing to lose (the piece-rate part comes from jobs)
         return null;
       }
       return xs.some((x) => x === null) ? null : mean(xs as number[]);
     })();
-    // надбавка, при которой роль сравнялась бы с источником: base × (1 + X/100) + сдельная часть роли = доход источника
+    // the bonus at which the role would level with the source: base × (1 + X/100) + the role's piece-rate part = the source income
     const rp = dep.people.filter((p) => p.home === d.id).map((p) => incomeById.get(p.id));
     const roleSpec = dd.income ?? res.find((r) => r.department === d.id && r.income !== undefined)?.income;
     const roleBase = rp.length > 0 && rp.every((x) => x !== undefined)
@@ -435,9 +435,9 @@ export function motivationFromDepartments(net: SandboxNet, dep: DepartmentsResul
     const bonusNeededPct = si.v !== null && roleBase !== null && roleBase > 0 && rolePiece !== null && Number.isFinite(rolePiece)
       ? Math.max(0, ((si.v - rolePiece) / roleBase - 1) * 100) : null;
     const gapSure = gapCi === null ? null : gapCi.lo > 0 || gapCi.hi < 0;
-    // Б-271: «беднее» по среднему, а разница в пределах шума повторов — «не различимо» (без L041 и рычагов).
-    // Б-292: «не беднее» по среднему в пределах шума — тоже «не различимо»; разница одна и та же во всех повторах
-    // (ДИ нулевой ширины, напр. доходы равны в каждом повторе) — не шум, остаётся «не беднее».
+    // "poorer" by the mean while the difference is within the replication noise — "indistinct" (no L041 and no levers).
+    // "Not poorer" by the mean within the noise is "indistinct" too; a difference identical in all replications
+    // (a zero-width CI, e.g. the incomes are equal in every replication) is not noise and stays "not poorer".
     const gapFlat = gapCi !== null && !(gapCi.hi - gapCi.lo > 1e-9);
     const verdict: RoleMotivationRow['verdict'] = ri.v === null || si.v === null ? 'unknown' : ri.v < si.v - 1e-9 ? (gapSure === false ? 'indistinct' : 'poorer') : gapSure === false && !gapFlat ? 'indistinct' : 'ok';
     const sell = sellSteps();
@@ -456,8 +456,8 @@ export function motivationFromDepartments(net: SandboxNet, dep: DepartmentsResul
     };
   });
 
-  // W4b (М3): без дохода заданные роли без гипотезы — «проверено — гипотезы нет», а не молчание. С доходом
-  // заданные роли все под проверкой (`checked` = `explicit`) — список пуст сам собой, отдельная проверка режима не нужна
+  // without income, the declared roles without a hypothesis are reported as "checked — no hypothesis" instead of silence. With
+  // income all declared roles are under check (`checked` = `explicit`) — the list is empty by itself, no separate mode check is needed
   const cleared = explicit.filter((d) => !checked.includes(d)).map((d) => {
     const { s, noisy } = symptomCheck(d);
     return { role: d.id, title: title(d.id), symptoms: s, noisySymptoms: noisy };
@@ -480,20 +480,20 @@ const money = (x: number | null, cur: string | null): string => (x === null || !
 const pct = (x: number | null): string => (x !== null && Number.isFinite(x) ? `${Math.round(x * 100)} %`.replace(/^-/, '−') : '—');
 const num = (x: number, d = 1): string => (Number.isFinite(x) ? x.toLocaleString('ru-RU', { maximumFractionDigits: Math.abs(x) >= 100 ? 0 : d }) : '—');
 
-/** Б-282: слова симптомов — общие с отчётом (вкладка «Отделы» берёт их отсюда) */
+/** symptom wording — shared with the report (the "Departments" tab takes it from here) */
 export const SYMPTOM: Record<Symptom, string> = {
   noAssignment: 'шаги роли делают люди других отделов (официально роль никому не назначена)',
   lowPresence: 'присутствие роли ниже нужного',
   longestWait: 'у роли самое долгое ожидание среди отделов (на проход или на входе передачи в роль)',
 };
 
-/** Б-203: « [95% ДИ a–b]» — только когда интервал есть и не нулевой */
+/** the " [95% CI a–b]" suffix — only when the interval exists and is not of zero width */
 const ciM = (ci: Ci | null | undefined, cur: string | null): string => (ci == null || !(ci.hi - ci.lo > 1e-9) ? '' : ` [95% ДИ ${money(ci.lo, null)}–${money(ci.hi, cur)}]`);
 
-/** Б-270: симптомы в пределах шума — назвать, что не засчитаны */
+/** symptoms within the noise — say that they were not counted */
 const noisySym = (r: RoleMotivationRow): string => ((r.noisySymptoms ?? []).length > 0 ? `; в пределах шума повторов (не засчитано): ${r.noisySymptoms!.map((s) => SYMPTOM[s]).join('; ')}` : '');
 
-/** Строка «цена ожидания у роли». */
+/** The line "price of waiting at the role". */
 function waitPrice(r: RoleMotivationRow, u: string, cur: string | null): string {
   const share = Number.isFinite(r.waitShare) ? ` (${pct(r.waitShare)} времени прохода)` : '';
   const loss = r.entryLossPerWeek !== null ? `${num(r.entryLossPerWeek)} заявко-${u} ожидания на входе в неделю` : `${num(r.entryLossPerUnit, 3)} заявко-${u} ожидания на входе за ${u}`;
@@ -503,7 +503,7 @@ function waitPrice(r: RoleMotivationRow, u: string, cur: string | null): string 
   return `Ожидание у роли ${num(r.waitPerPass, 2)} ${u} на проход${share}${entry}; ${loss}${m}`;
 }
 
-/** Строки раздела отчёта «Мотивация ролей». `who` — имя человека (в обезличенном отчёте — псевдоним). */
+/** Lines of the report section "Role motivation". `who` — the person's name (an alias in an anonymized report). */
 export function motivationLines(m: MotivationResult, dep: DepartmentsResult, who: (id: string) => string): string[] {
   const u = dep.unitShort;
   const L: string[] = [];
@@ -540,7 +540,7 @@ export function motivationLines(m: MotivationResult, dep: DepartmentsResult, who
   return L;
 }
 
-/** Предупреждения конверта (коды линтера Б-175): роль беднее источника (L041) и гипотеза (L042). */
+/** Envelope warnings (linter codes): the role is poorer than its source (L041) and the hypothesis (L042). */
 export function motivationWarnings(m: MotivationResult): Array<{ code: 'L041_ROLE_POORER' | 'L042_ROLE_INCOME_HYPOTHESIS'; path: string; text: string }> {
   const out: Array<{ code: 'L041_ROLE_POORER' | 'L042_ROLE_INCOME_HYPOTHESIS'; path: string; text: string }> = [];
   for (const r of m.roles) {
@@ -550,72 +550,72 @@ export function motivationWarnings(m: MotivationResult): Array<{ code: 'L041_ROL
   return out;
 }
 
-/* ── Б-394: цена недобора присутствия роли (второй прогон, только по флагу) ── */
+/* ── the price of a role's presence shortfall (a second run, only on a flag) ── */
 
 export interface PresenceGapPerson {
   id: string;
-  /** доля окна на месте в основном прогоне (как присутствие роли — `availableShare`); null — не измерено */
+  /** share of the window on site in the main run (like the role's presence — `availableShare`); null — not measured */
   presence: number | null;
-  /** средняя вероятность «на месте» в часах смены по расписанию (`person.<id>.presence`); null — в расписании её нет */
+  /** mean "on site" probability during shift hours by the schedule (`person.<id>.presence`); null — the schedule has none */
   scheduled: number | null;
-  /** вероятность во втором прогоне; null — человека не двигали (нечем) */
+  /** the probability in the second run; null — the person was not moved (nothing to move) */
   target: number | null;
-  /** нужное присутствие не достижимо в часах смены: вероятность упёрлась в 1 */
+  /** the required presence is unreachable within shift hours: the probability hit 1 */
   capped: boolean;
 }
 
 export interface PresenceGapRow {
   role: string;
   title: string;
-  /** присутствие роли (среднее по её людям) в основном прогоне и нужное (`requires.presence`) */
+  /** the role's presence (the mean over its people) in the main run and the required one (`requires.presence`) */
   presence: number;
   required: number;
   people: PresenceGapPerson[];
-  /** не оценено — почему (второго прогона нет); null — оценено */
+  /** not estimated — why (there is no second run); null — estimated */
   reason: string | null;
-  /** присутствие роли во втором прогоне; null — прогона не было */
+  /** the role's presence in the second run; null — there was no run */
   presenceAfter: number | null;
-  /** ожидание на входе передач в роль: заявко-ед. за ед. времени до / после, в неделю (null — нет `costs.unitsPerWeek`) */
+  /** waiting at the entry of handoffs into the role: job-units per unit of time before / after, per week (null — no `costs.unitsPerWeek`) */
   lossPerUnitBefore: number;
   lossPerUnitAfter: number | null;
   lossPerWeekBefore: number | null;
   lossPerWeekAfter: number | null;
-  /** цена недобора: (деньги ожидания на входе до − после) в неделю; null — нет цены часа ожидания / недели / прогона */
+  /** the price of the shortfall: (money of waiting at the entry before − after) per week; null — no price of an hour of waiting / no week / no run */
   moneyPerWeek: number | null;
-  /** почему в деньгах не оценено (null — оценено или не оценено целиком, см. `reason`) */
+  /** why it is not estimated in money (null — estimated, or not estimated at all, see `reason`) */
   moneyReason: string | null;
-  /** Б-204: классы без цены часа ожидания (их ожидание в деньги не вошло) */
+  /** classes without a price of an hour of waiting (their waiting did not enter the money) */
   unpriced?: string[];
 }
 
 export interface PresenceGapResult {
   roles: PresenceGapRow[];
-  /** роли с требованием присутствия, у которых недобора нет (или присутствие не измерено) */
+  /** roles with a presence requirement that have no shortfall (or whose presence was not measured) */
   noGap: Array<{ role: string; title: string; presence: number | null; required: number; reason: string | null }>;
   currency: string | null;
   unitShort: string;
   method: string[];
 }
 
-/** План второго прогона роли: какой вероятностью «на месте» заменить у каждого её человека. */
+/** The plan of a role's second run: which "on site" probability to substitute for each of its people. */
 export interface PresenceGapPlan {
   role: string;
   title: string;
   presence: number | null;
   required: number;
   people: PresenceGapPerson[];
-  /** пути и значения для `withParam` (только люди, которых есть чем и куда поднять) */
+  /** paths and values for `withParam` (only people who can be raised and have room to be raised) */
   moves: Array<{ path: string; value: number }>;
-  /** недобор есть, а второго прогона не будет — почему; null — будет (или недобора нет: `gap` false) */
+  /** there is a shortfall but there will be no second run — why; null — there will be one (or there is no shortfall: `gap` is false) */
   reason: string | null;
-  /** присутствие измерено и ниже нужного */
+  /** presence is measured and below the required one */
   gap: boolean;
 }
 
 /**
- * Б-394: роли с `requires.presence` и их недобор. Присутствие роли — та же мера, что в «Мотивации» (среднее по людям
- * роли доли окна на месте). Поднимаем у каждого человека роли вероятность «на месте» в часах смены в (нужное ÷ его
- * присутствие) раз — не выше 1: часы смены не трогаем. `scheduledOf` — средняя вероятность по расписанию (`presenceMean`).
+ * Roles with `requires.presence` and their shortfall. The role's presence is the same measure as in "Motivation" (the mean over
+ * the role's people of the share of the window on site). For every person of the role the "on site" probability during shift hours
+ * is raised by (required ÷ their presence) times — not above 1: shift hours are not touched. `scheduledOf` — the mean probability by the schedule (`presenceMean`).
  */
 export function presenceGapPlans(net: SandboxNet, dep: DepartmentsResult, scheduledOf: (personId: string) => number | undefined): PresenceGapPlan[] {
   const out: PresenceGapPlan[] = [];
@@ -647,7 +647,7 @@ export function presenceGapPlans(net: SandboxNet, dep: DepartmentsResult, schedu
   return out;
 }
 
-/** Б-394: итог по плану и второму прогону (`after` — раздел «Отделы» второго прогона роли; null — прогона не было). */
+/** The result for a plan and the second run (`after` — the "Departments" section of the role's second run; null — there was no run). */
 export function presenceGapRow(net: SandboxNet, dep: DepartmentsResult, plan: PresenceGapPlan, after: DepartmentsResult | null): PresenceGapRow {
   const b = roleEntryLoss(net, dep, plan.role);
   const a = after === null ? null : roleEntryLoss(net, after, plan.role);
@@ -667,14 +667,14 @@ export function presenceGapRow(net: SandboxNet, dep: DepartmentsResult, plan: Pr
   };
 }
 
-/** Метод и допущения цены недобора — строками (в отчёт и в JSON). */
+/** The method and assumptions of the shortfall price — as lines (for the report and the JSON). */
 export const PRESENCE_GAP_METHOD: readonly string[] = [
   'второй прогон на каждую роль с недобором: те же сид, повторы и окно (общие случайные числа), у каждого человека роли вероятность «на месте» в часах смены поднята в (нужное ÷ его присутствие) раз, не выше 100 % (форма по часам та же, часы смены не меняются)',
   'цена = (ожидание на входе передач в роль до − после) в заявко-часах в неделю × costs.waitPerHour (цены по классам — по классу заявки); это НОВОЕ число: остальные числа и деньги отчёта — из основного прогона, не меняются',
   'допущения: считается только ожидание на входе в роль (что изменится в других отделах и во времени прохода целиком — не входит); разница по среднему повторов, без ДИ; вероятность упёрлась в 100 % — нужного не достичь без часов смены, цена — до достигнутого (нижняя граница)',
 ];
 
-/** Строки раздела «Цена недобора присутствия». `who` — имя человека (в обезличенном отчёте — псевдоним). */
+/** Lines of the section "Price of the presence shortfall". `who` — the person's name (an alias in an anonymized report). */
 export function presenceGapLines(r: PresenceGapResult, who: (id: string) => string): string[] {
   const u = r.unitShort;
   const L: string[] = [];

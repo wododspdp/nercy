@@ -1,11 +1,11 @@
 /**
- * Потолок ряда наблюдения — громко и ДО запуска (решение владельца 30.09);
- * фаза 5а: не отказ, а план ряда — урезать разрезы/точки и назвать это.
+ * The ceiling of the observation series — loudly and BEFORE the start;
+ * not a refusal but a series plan — cut breakdowns/points and name it.
  *
- * Замер 30.09: сеть 202 узла / 100 людей пула / 3 класса проходила validateSandbox и падала
- * только после ▶ («Ошибка прогона: telemetry… потолок 500000»). Судья здесь — само ядро:
- * на границе потолка проверка сети обязана говорить «не запустится» ровно тогда, когда
- * simulate бросает, — иначе проверка снова разойдётся с движком молча.
+ * Measured: a network of 202 nodes / 100 pool people / 3 classes passed validateSandbox and failed
+ * only after ▶ (a run error about the telemetry ceiling of 500000). The judge here is the core itself:
+ * at the ceiling boundary the network check must say "will not start" exactly when
+ * simulate throws — otherwise the check silently diverges from the engine again.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, SERIES_POINT_BUDGET } from '@ops/core';
@@ -39,7 +39,7 @@ const ceilingError = (net: SandboxNet): boolean =>
 const ceilingWarn = (net: SandboxNet): string | undefined =>
   validateSandbox(net).find((i) => i.severity === 'warn' && i.text.includes('ряд наблюдения'))?.text;
 
-/** Бросает ли ядро на телеметрии — с разрезами из плана (или полными, если plan не передан). */
+/** Whether the core throws on telemetry — with the breakdowns from the plan (or full ones if plan is not passed). */
 function coreRejects(net: SandboxNet, plan?: TelemetryPlan): boolean {
   const cfg = toNetworkCfg(net);
   const horizon = 10;
@@ -69,14 +69,14 @@ const planOf = (net: SandboxNet): TelemetryPlan => {
 
 describe('потолок ряда наблюдения — план ряда совпадает с ядром', () => {
   it('ровно на потолке — полный ряд; на одно значение больше — ядро отказало бы полному, план режет людей, и ядро принимает', () => {
-    // 50 × (1 + 4·3 + 87) × 100 = 500 000 — на потолке; 88 людей — 505 000
+    // 50 × (1 + 4·3 + 87) × 100 = 500 000 — at the ceiling; 88 people — 505 000
     const at = chain(50, 3, 87);
     const over = chain(50, 3, 88);
     expect(sandboxSeriesValues(at).values).toBe(SERIES_POINT_BUDGET);
     expect(planOf(at)).toMatchObject({ points: 100, byClass: true, byResource: true, cut: [] });
     expect(ceilingWarn(at)).toBeUndefined();
     expect(coreRejects(at)).toBe(false);
-    expect(coreRejects(over)).toBe(true); // полный ряд ядро не примет
+    expect(coreRejects(over)).toBe(true); // the core will not accept the full series
     expect(planOf(over)).toMatchObject({ points: 100, byClass: true, byResource: false });
     expect(coreRejects(over, planOf(over))).toBe(false);
     expect(ceilingError(over)).toBe(false);
@@ -98,7 +98,7 @@ describe('потолок ряда наблюдения — план ряда с�
     expect(planOf(just)).toMatchObject({ points: 99, byClass: false, byResource: false });
     expect(coreRejects(just, planOf(just))).toBe(false);
     expect(ceilingWarn(just)).toContain('точек ряда 99 вместо 100');
-    // даже 10 точек не влезают — громкий отказ
+    // even 10 points do not fit — a loud refusal
     const huge = sandboxTelemetryPlan({ ...chain(2, 0, 0), stations: Array.from({ length: 50_001 }, (_, i) => ({ id: `S${i + 1}`, serviceMean: 1, serviceCv: 1, servers: 1, out: [] })) });
     expect('error' in huge && huge.error).toMatch(/не запустится/);
   });
@@ -133,7 +133,7 @@ describe('ревью 5а MED-2: ровно на потолке — ядро сч
   it('200 станций × 24 человека без классов: окна 0..57, 0..69, 10..67 — прогон стора не падает', async () => {
     const { useSandboxStore } = await import('../sandbox-store.js');
     const S = useSandboxStore.getState;
-    // 200 × (1 + 24) × 100 = 500 000 — ровно потолок
+    // 200 × (1 + 24) × 100 = 500 000 — exactly the ceiling
     const net = chain(200, 0, 24);
     expect(sandboxSeriesValues(net).values).toBe(SERIES_POINT_BUDGET);
     for (const [w, h] of [[0, 57], [0, 69], [10, 67]] as const) {

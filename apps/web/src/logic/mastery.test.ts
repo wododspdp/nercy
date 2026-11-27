@@ -7,12 +7,12 @@ const entry = (taskId: string, passed: boolean, tags: string[]): JournalEntry =>
   cost: 100, passRate: passed ? 1 : 0, fails: 0, diagnosisCorrect: true, ts: 1,
 });
 
-/** theory gate-pass блока (mode='gate'). */
+/** a theory gate pass of a block (mode='gate'). */
 const gate = (block: string): JournalEntry => ({
   taskId: `gate-${block}`, tier: 1, principleTags: [block], journal: '🟢', passed: true,
   cost: 0, passRate: 1, fails: 0, diagnosisCorrect: true, ts: 1, mode: 'gate',
 });
-/** сданный theory gate T1 (little+kingman+buffer). */
+/** the passed theory gate T1 (little+kingman+buffer). */
 const GATE_T1 = [gate('little'), gate('kingman'), gate('buffer')];
 
 describe('masteryGate T1→T2', () => {
@@ -59,7 +59,7 @@ describe('masteryGate T1→T2', () => {
       entry('a', true, ['little', 'kingman', 'buffer']),
       entry('a', true, ['little', 'kingman', 'buffer']),
     ];
-    expect(masteryGate(entries).passedT1).toBe(1); // одна задача
+    expect(masteryGate(entries).passedT1).toBe(1); // one task
     expect(masteryGate(entries).t2Unlocked).toBe(false);
   });
 
@@ -81,7 +81,7 @@ describe('masteryGate: границы режимов (Ф7)', () => {
   it('predict-записи НЕ разблокируют T2 (связка режимов — Ф9)', () => {
     const entries = [predict('p1', ['little']), predict('p2', ['kingman']), predict('p3', ['buffer'])];
     expect(masteryGate(entries).t2Unlocked).toBe(false);
-    expect(masteryGate(entries).passedT1).toBe(0); // predict не считается
+    expect(masteryGate(entries).passedT1).toBe(0); // predict does not count
   });
 
   it('старые записи без mode = design (backward-compat) + gate T1 → открыт', () => {

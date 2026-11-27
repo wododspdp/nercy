@@ -1,42 +1,42 @@
 /**
- * С4 (06.11): из окна «Схема» — в карточку Справочника. Каждое место окна, которое показывает механизм
- * или итог прогона, ведёт в СВОЮ карточку (а не на общий раздел). Таблица — единственный источник:
- * `ref-links.test.ts` проверяет, что каждая карточка существует в справочнике.
+ * From the "Scheme" window into a Reference card. Every place of the window that shows a mechanism
+ * or a run result leads to ITS OWN card (not to a general section). The table is the single source:
+ * `ref-links.test.ts` checks that every card exists in the reference.
  */
 import { GLOSSARY, REF_FORMULAS, REF_METRICS, REF_PRINCIPLES, REF_TERMS } from '@ops/tasks';
 
 export const REF_LINK = {
-  /** причина ожидания шага: нет в смене / все заняты / заблокировано / прочее */
+  /** cause of waiting at a step: not on shift / all busy / blocked / other */
   waitCause: 't-wait-cause',
-  /** раздача работы: любой свободный / по списку / ждать своего */
+  /** work dispatch: any free person / by list / wait for one's own */
   dispatch: 't-dedicated-assignment',
-  /** строки смен человека */
+  /** a person's shift rows */
   shifts: 't-staffing-schedule',
-  /** «на месте 0.8» */
+  /** "present 0.8" */
   presence: 't-presence-probability',
-  /** «по звонку 30» */
+  /** "on call 30" */
   onCall: 't-on-call',
-  /** связность присутствия (раз в сутки / 12 ч) */
+  /** presence coherence (once a day / 12 h) */
   presenceBlock: 't-presence-block',
-  /** своя доля связи у типа заявки */
+  /** a job type's own route share */
   classShare: 't-job-class',
-  /** цели калибровки */
+  /** calibration targets */
   calibration: 't-calibration',
-  /** деньги на находках — своя карточка (ревью С4: t-cost-of-delay — одна фраза, не про потери и метки) */
+  /** money on findings — its own card (t-cost-of-delay is a single phrase, not about losses and marks) */
   money: 't-findings-money',
-  /** «час ожидания» в ценах находок */
+  /** "waiting hour" in finding prices */
   waitPrice: 't-cost-of-delay',
-  /** «потеря заявки» в ценах находок */
+  /** "lost job" in finding prices */
   lostPrice: 't-loss-vs-wait',
-  /** время прохода по типам, p50 / p95 */
+  /** flow time by type, p50 / p95 */
   leadP95: 't-percentile',
 } as const satisfies Record<string, string>;
 
 export type RefLinkKey = keyof typeof REF_LINK;
 
-/** Подпись ссылки — русское имя карточки (или id, если карточки нет: тест это ловит). */
+/** Link label — the card's Russian name (or the id if there is no card: a test catches that). */
 export function refTitle(id: string): string {
-  // «Выжимка» 07.11: ссылки ведут и в метрики, формулы, принципы, ядро — не только в термины
+  // links also lead to metrics, formulas, principles and the core — not only to terms
   return REF_TERMS.find((t) => t.id === id)?.ru
     ?? REF_METRICS.find((t) => t.id === id)?.ru
     ?? REF_FORMULAS.find((t) => t.id === id)?.ru

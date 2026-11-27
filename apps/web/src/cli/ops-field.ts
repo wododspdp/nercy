@@ -1,20 +1,22 @@
 /**
- * U3-П6 (этап 9) — вопросы для поля и обратный импорт ответов (`logic/field-questions.ts`).
+ * Field questions and the import of answers back (`logic/field-questions.ts`).
  *
- *   ops field-questions <net.json> [вариант.json…] [--voi <конверт readiness --voi>] [--gaps <gaps.json ops draft>] [--max n] [--md задание.md]
- *     [--form бланк.csv|бланк.json] [--out конверт.json] [--title «…»] [--date ДД.ММ.ГГГГ]
+ *   ops field-questions <net.json> [variant.json…] [--voi <readiness --voi envelope>] [--gaps <gaps.json of ops draft>] [--max n] [--md task.md]
+ *     [--form form.csv|form.json] [--out envelope.json] [--title "…"] [--date DD.MM.YYYY]
  *     [--metric m] [--min-effect %] [--R n] [--seed n] [--warmup t] [--horizon t]
- *   ops field-answers <net.json> --questions <конверт field-questions> --answers <бланк.csv|json>
- *     [--net-out модель.json] [--date ГГГГ-ММ-ДД] [--out конверт.json]
+ *   ops field-answers <net.json> --questions <field-questions envelope> --answers <form.csv|json>
+ *     [--net-out model.json] [--date YYYY-MM-DD] [--out envelope.json]
  *
- * field-questions: ценность информации — готовый конверт `ops readiness --voi` (--voi) или посчитанная здесь тем же
- * путём (`opsReadinessVoi`, варианты — файлы или рычаги модели). Документ исполнителю (--md) проходит фильтр утечек
- * целиком: найдена утечка — документ не пишется (отказ с причиной). Конверт (--out) — ключ к бланку: план с числами
- * модели, «не спрошено» с причинами; его и подают в field-answers.
+ * field-questions: value of information is a ready `ops readiness --voi` envelope (--voi) or is computed here along the
+ * same path (`opsReadinessVoi`; variants are files or model levers). The document for the performer (--md) goes
+ * through the leak filter as a whole: if a leak is found the document is not written (refusal with a reason). The
+ * envelope (--out) is the key to the form: the plan with model numbers and "not asked" with reasons; it is what
+ * field-answers takes.
  *
- * field-answers: бланк → числа модели с меткой и источником; непонятые строки (rejectedRows), не перенесённые вопросы
- * (notImported) и неполные (short) — отдельными списками; diff до/после. Модель с ответами — в --net-out (в том же виде,
- * что вход: пакет 1.0 или файл конструктора 0.x); без --net-out — только отчёт.
+ * field-answers: form → model numbers with a mark and a source; rows not understood (rejectedRows), questions not
+ * imported (notImported) and incomplete ones (short) are separate lists; a before/after diff. The model with answers
+ * goes to --net-out (in the same form as the input: a 1.0 package or a 0.x designer file); without --net-out there is
+ * only the report.
  */
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -45,7 +47,7 @@ export interface FieldAArgs { net: string; questions: string; answers: string; n
 
 type Parsed<T> = { ok: true; a: T } | { ok: false; error: string };
 
-/** Общий разбор: позиционные + флаги со значением; повтор флага — ошибка. */
+/** Shared parsing: positionals + flags with a value; a repeated flag is an error. */
 function flags(argv: readonly string[], known: readonly string[]): { pos: string[]; v: Record<string, string> } | { error: string } {
   const pos: string[] = []; const v: Record<string, string> = {};
   for (let i = 1; i < argv.length; i++) {
@@ -112,11 +114,11 @@ export function parseFieldAArgs(argv: readonly string[]): Parsed<FieldAArgs> {
   return { ok: true, a };
 }
 
-/** Модель → сеть, часы в единице, исходный вид (для записи обратно). */
+/** Model → network, hours per unit, source form (for writing back). */
 interface Loaded { net: SandboxNet; hoursPerUnit: number | null; pkg?: ModelPackage; positions: Record<string, unknown>; people: Record<string, unknown> }
 function loadModel(text: string): Loaded | { error: string } {
   let pkg: ModelPackage | undefined;
-  try { const j = JSON.parse(text) as { kind?: unknown } | null; if (j?.kind === PACKAGE_KIND) pkg = j as ModelPackage; } catch { /* importSandbox скажет */ }
+  try { const j = JSON.parse(text) as { kind?: unknown } | null; if (j?.kind === PACKAGE_KIND) pkg = j as ModelPackage; } catch { /* importSandbox will report it */ }
   const t = packageAsSandboxText(text);
   if ('error' in t) return { error: t.error };
   try {
@@ -126,7 +128,7 @@ function loadModel(text: string): Loaded | { error: string } {
   } catch (e) { return { error: `модель не загружена: ${e instanceof Error ? e.message : String(e)}` }; }
 }
 
-/** Сеть → текст в виде входа (пакет: метки изменённых чисел и хэши пересчитаны, всё прочее — как во входе). */
+/** Network → text in the input form (package: marks of changed numbers and hashes recomputed, everything else as in the input). */
 export function modelText(l: Loaded, net: SandboxNet, changed: readonly string[]): string {
   if (l.pkg === undefined) return exportSandbox(net, l.positions as never, l.people as never);
   const m = migrate({ kind: SANDBOX_EXPORT_KIND, version: SANDBOX_EXPORT_VERSION, net, positions: l.positions as never, ...(Object.keys(l.people).length > 0 ? { people: l.people as never } : {}) }, { packageId: l.pkg.manifest.packageId, createdAt: l.pkg.manifest.createdAt });
@@ -139,7 +141,7 @@ export function modelText(l: Loaded, net: SandboxNet, changed: readonly string[]
 
 export interface FieldQResult { plan: FieldPlan; markdown: string; form: string; formKind: 'csv' | 'json'; model: string; voiFrom: 'file' | 'computed' }
 
-/** Чистая часть field-questions (файлы читает вызывающий). */
+/** Pure part of field-questions (the caller reads the files). */
 export async function opsFieldQuestions(inputs: ReadonlyArray<{ text: string; file: string }>, a: FieldQArgs, voiText?: string, gapsText?: string): Promise<OpsDoc<FieldQResult>> {
   const meta = opsMeta('field-questions', { model: basename(inputs[0]!.file) });
   const l = loadModel(inputs[0]!.text);
@@ -152,7 +154,7 @@ export async function opsFieldQuestions(inputs: ReadonlyArray<{ text: string; fi
     if (d?.meta?.tool !== 'ops readiness' || d.result?.voi === undefined) return envelope('error', meta, [issue('E_ARGS', '--voi — не конверт ops readiness --voi (нет meta.tool «ops readiness» или result.voi)')]);
     if (d.status !== 'ok') return envelope('refused', meta, [issue('E_VOI', `конверт --voi со статусом «${String(d.status)}» — ценности информации в нём нет`)]);
     voi = d.result.voi;
-    // пути из конверта должны быть в этой модели — иначе конверт от другой модели
+    // the envelope's paths must exist in this model — otherwise the envelope is from another model
     const foreign = voi.items.map((i) => i.path).filter((p) => paramValue(l.net, p) === undefined);
     if (foreign.length > 0) return envelope('refused', meta, [issue('E_VOI', `конверт --voi — от другой модели: чисел ${foreign.slice(0, 5).join(', ')}${foreign.length > 5 ? ' и др.' : ''} в ней нет`)]);
     const was = voi.items.filter((i) => { const v = paramValue(l.net, i.path); return v !== undefined && Math.abs(v - i.value) > 1e-9 * Math.max(1, Math.abs(v)); });
@@ -165,7 +167,7 @@ export async function opsFieldQuestions(inputs: ReadonlyArray<{ text: string; fi
     Object.assign(meta, { metric: voi.metric, seed: voi.seed, replications: voi.R, warmup: voi.warmup, horizon: voi.horizon });
     warnings.push(...doc.warnings);
   }
-  // U3-П5 ↔ П6: пробелы черновика ops draft — хвостом после ценности информации
+  // gaps of an ops draft go as a tail after value of information
   let gaps: ReturnType<typeof draftGapPaths> | undefined;
   if (gapsText !== undefined) {
     try { gaps = draftGapPaths(JSON.parse(gapsText.charCodeAt(0) === 0xfeff ? gapsText.slice(1) : gapsText)); } catch (e) { return envelope('error', meta, [issue('E_ARGS', `--gaps — не JSON: ${e instanceof Error ? e.message : String(e)}`)]); }
@@ -187,7 +189,7 @@ export async function opsFieldQuestions(inputs: ReadonlyArray<{ text: string; fi
 
 export interface FieldAResult { blank: string; import: Omit<FieldImport, 'net'>; model: string; text: string[]; netOut?: string }
 
-/** Чистая часть field-answers: тексты → конверт и текст новой модели. */
+/** Pure part of field-answers: texts → envelope and the new model text. */
 export function opsFieldAnswers(modelTextIn: string, questionsText: string, answersText: string, a: Pick<FieldAArgs, 'date'> & { modelFile: string }): { doc: OpsDoc<FieldAResult>; netText?: string } {
   const meta = opsMeta('field-answers', { model: basename(a.modelFile) });
   const l = loadModel(modelTextIn);
@@ -212,7 +214,7 @@ export function opsFieldAnswers(modelTextIn: string, questionsText: string, answ
     `Бланк ${plan.blank}: перенесено вопросов ${r.applied.length} из ${plan.questions.length}; строк не понято ${r.rejectedRows.length}; не перенесено ${r.notImported.filter((x) => x.path === undefined).length}; неполных ${r.short.length}`,
     ...r.diff.map((d) => `  ${d.path}: ${fmt(d.before.value)} (${d.before.tag ?? 'без метки'}) → ${fmt(d.after.value)} [${fmt(d.after.lo)}…${fmt(d.after.hi)}] (${d.after.tag ?? 'без метки'})`),
   ];
-  // ничего не перенесено, хотя бланк заполнен — это отказ, а не «ок» с прежней моделью (ревью U3-П6)
+  // nothing transferred although the form is filled in — a refusal, not "ok" with the old model
   if (r.applied.length === 0 && f.rows.some((x) => x.value !== '' || x.note !== '')) {
     return { doc: envelope('refused', meta, [issue('E_FIELD_NOTHING', `из бланка не перенесено ни одного ответа (строк не понято ${r.rejectedRows.length}, вопросов не перенесено ${r.notImported.length}) — модель не записана`)], warnings) };
   }

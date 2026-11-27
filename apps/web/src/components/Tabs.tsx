@@ -1,19 +1,19 @@
 /**
- * ОБЩИЙ КОМПОНЕНТ ВКЛАДОК.
+ * SHARED TABS COMPONENT.
  *
- * Разметка та же, что уже живёт в Конструкторе (`.tabs[role=tablist] >
- * button.tab[aria-selected]`, стили `styles.css` `.tabs`/`.tab`): вкладки
- * Проектировщика выглядят и ведут себя как старые.
+ * The markup is the same as already lives in the sandbox (`.tabs[role=tablist] >
+ * button.tab[aria-selected]`, styles `.tabs`/`.tab` in `styles.css`): designer
+ * tabs look and behave like the old ones.
  *
- * TODO(слияние, Ф-П7): Конструктор (`SandboxPanel.tsx`, левая колонка и
- * `ResultsTabs`) держит свою копию этой разметки — её исходник зажат замками
- * `ui-layout.test.ts` (регулярки на литерал вкладок). Перевести на `<Tabs>`
- * при паритете, вместе с правкой замков.
+ * TODO: the sandbox (`SandboxPanel.tsx`, the left column and `ResultsTabs`)
+ * keeps its own copy of this markup — its source is pinned by the locks in
+ * `ui-layout.test.ts` (regexes on the tab literal). Move it to `<Tabs>` once at
+ * parity, together with a change of the locks.
  */
 export interface TabItem<T extends string> {
   id: T;
   label: string;
-  /** подсказка при наведении */
+  /** hover hint */
   title?: string;
 }
 

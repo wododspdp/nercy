@@ -1,51 +1,53 @@
 /**
- * Б-303 (мандат владельца 24.11): посчитанное по кнопке («Показатели → Отделы», разделы панели «Отчёт») переживает
- * перезагрузку страницы. Запись — в localStorage браузера (локальный инструмент, один пользователь; как черновик
- * сети), с привязкой к модели и прогону:
- *   • модель — хэш ВСЕЙ сети (отделы, доход, подписи — всё, что читает расчёт), без служебных id (ключи рёбер и
- *     счётчики: импорт черновика выдаёт их заново, а сеть та же) + версия движка;
- *   • прогон — сид, прогрев, окно (и, у «Отчёта», поле повторов — торнадо идёт на нём);
- *   • повторы — фактически посчитанные прогоном (добор точности): после перезагрузки прогона ещё нет, и пока он не
- *     сделан, совпадение модели и прогона — «сохранено», а не «свежо».
- * Чужое не подсовывается: запись другой модели не показывается вовсе (рендерить её не на чем), а запись той же
- * модели на других повторах — «устарело».
- * Чистая часть: ключ, сверка, упаковка (NaN/∞ — явной меткой: JSON их не несёт) и список записей. Без зависимостей
- * от браузера — хранилище приходит параметром.
+ * Results computed on demand ("Показатели → Отделы", the sections of the "Отчёт" panel) survive a page reload.
+ * They are stored in the browser's localStorage (a local single-user tool; same as the network draft), bound to
+ * the model and the run:
+ *   • model — a hash of the WHOLE network (departments, income, labels — everything the calculation reads),
+ *     without service ids (edge keys and counters: importing a draft reissues them while the network is the same)
+ *     + the engine version;
+ *   • run — seed, warm-up, window (and, for the report, the replications field — the tornado runs on it);
+ *   • replications — the number actually computed by the run (precision top-up): after a reload there is no run
+ *     yet, and until one is made a matching model and run means "saved", not "fresh".
+ * Nothing foreign is passed off: an entry for another model is not shown at all (there is nothing to render it
+ * on), and an entry for the same model with a different replication count is "stale".
+ * The pure part: key, matching, packing (NaN/∞ get an explicit tag: JSON cannot carry them) and the entry list.
+ * No browser dependencies — the storage is passed in as a parameter.
  */
 import { ENGINE_VERSION, hashNetwork } from '@ops/core';
 import type { SandboxNet } from './sandbox.js';
 import type { DraftStorage } from './draft-autosave.js';
 
-/** Сколько записей держит слот (последние; разные модели и прогоны — разные записи). */
+/** How many entries a slot keeps (the latest; different models and runs are different entries). */
 export const CALC_SLOT_MAX = 6;
 
 export interface CalcKey {
-  /** хэш модели + версия движка */
+  /** model hash + engine version */
   model: string;
-  /** сид · прогрев · окно (· поле повторов) */
+  /** seed · warm-up · window (· replications field) */
   run: string;
-  /** фактически посчитанные повторы прогона */
+  /** replications actually computed by the run */
   reps: number;
 }
 
-/** Вход сверки: повторов текущего прогона нет (null) — прогона ещё не было (после перезагрузки или правки). */
+/** Matching input: no replication count for the current run (null) — there has been no run yet (after a reload or an edit). */
 export interface CalcCur { model: string; run: string; reps: number | null }
 
 export type CalcMatch = 'fresh' | 'saved' | 'stale' | 'none';
 
 /**
- * Б-378: что расчёт «Отделов и мотивации» читает из `net.costs` (departments.ts, motivation.ts, org-view.ts,
- * OrgPanel.tsx — замок `calc-persist-scope.test.ts` сверяет с исходниками). Остальные цены (экран денег, perLost…)
- * его чисел не меняют — в хэш модели «Отделов» не входят; «Отчёт» хэширует ВСЕ цены (его деньги от них зависят).
+ * What the "departments and motivation" calculation reads from `net.costs` (departments.ts, motivation.ts,
+ * org-view.ts, OrgPanel.tsx — the test `calc-persist-scope.test.ts` checks this against the sources). Other
+ * prices (money screen, perLost…) do not change its numbers, so they are excluded from the `org` model hash; the
+ * report hashes ALL prices (its money depends on them).
  */
 export const ORG_COST_KEYS = ['waitPerHour', 'currency', 'unitsPerWeek'] as const;
 
-/** Чей хэш: `all` — вся сеть («Отчёт»), `org` — без цен, которых «Отделы» не читают. */
+/** Whose hash: `all` — the whole network (report), `org` — without the prices the departments view does not read. */
 export type CalcScope = 'all' | 'org';
 
 const hashCache: Record<CalcScope, WeakMap<SandboxNet, string>> = { all: new WeakMap(), org: new WeakMap() };
 
-/** Сеть для хэша: без ключей рёбер и счётчиков id (служебное), всё остальное — как есть. */
+/** Network for hashing: without edge keys and id counters (service data), everything else as is. */
 function hashable(net: SandboxNet, scope: CalcScope): unknown {
   const strip = (xs: ReadonlyArray<{ out: ReadonlyArray<{ key?: string }> }> | undefined): unknown =>
     xs?.map((h) => ({ ...h, out: h.out.map(({ key: _k, ...e }) => e) }));
@@ -62,7 +64,7 @@ function hashable(net: SandboxNet, scope: CalcScope): unknown {
   };
 }
 
-/** Числа, которые JSON не несёт, — меткой (иначе «буфер ∞» и «не задано» дали бы один хэш). */
+/** Numbers JSON cannot carry get a tag (otherwise "buffer ∞" and "not set" would hash the same). */
 function tagNonFinite(x: unknown): unknown {
   if (typeof x === 'number') return Number.isFinite(x) ? x : { '#num': String(x) };
   if (x === null || typeof x !== 'object') return x;
@@ -71,8 +73,9 @@ function tagNonFinite(x: unknown): unknown {
 }
 
 /**
- * Хэш модели для привязки посчитанного: тот же для сети после экспорта → импорта (черновик), другой после правки
- * того, что читает расчёт (`scope`: `all` — вся сеть, `org` — цены только из `ORG_COST_KEYS`, Б-378).
+ * Model hash used to bind computed results: the same for a network after export → import (draft), different
+ * after an edit to anything the calculation reads (`scope`: `all` — the whole network, `org` — prices only from
+ * `ORG_COST_KEYS`).
  */
 export function calcModelHash(net: SandboxNet, scope: CalcScope = 'all'): string {
   const cache = hashCache[scope];
@@ -88,8 +91,8 @@ export function calcRunKey(run: { seed: number; warmup: number; horizon: number;
 }
 
 /**
- * Сверка записи с текущими моделью и прогоном: другая модель или прогон — «устарело» (none — записи нет);
- * та же — «свежо», если повторы совпали с прогоном, «устарело» — если нет, «сохранено» — если прогона ещё нет.
+ * Matches an entry against the current model and run: another model or run — "stale" (none — no entry);
+ * the same — "fresh" if the replications match the run, "stale" if not, "saved" if there has been no run yet.
  */
 export function matchCalc(key: CalcKey | null, cur: CalcCur): CalcMatch {
   if (key === null) return 'none';
@@ -98,7 +101,7 @@ export function matchCalc(key: CalcKey | null, cur: CalcCur): CalcMatch {
   return key.reps === cur.reps ? 'fresh' : 'stale';
 }
 
-/** JSON с метками NaN/∞ — расчёт отделов несёт NaN («уходов в повторе нет»), JSON сделал бы из них null. */
+/** JSON with NaN/∞ tags — the departments calculation carries NaN ("no departures in this replication"), which JSON would turn into null. */
 export function packCalcData(x: unknown): string {
   return JSON.stringify(tagNonFinite(x));
 }
@@ -119,7 +122,7 @@ const isKey = (k: unknown): k is CalcKey => {
   return o !== null && typeof o === 'object' && typeof o.model === 'string' && typeof o.run === 'string' && typeof o.reps === 'number' && Number.isFinite(o.reps);
 };
 
-/** Записи слота (новые первыми). Битое, чужая версия, не прошедшее проверку данных — отброшено (старт не падает). */
+/** Slot entries (newest first). Broken data, another version, or data failing validation is dropped (startup does not crash). */
 export function readSlot<T>(store: DraftStorage | null, slot: string, valid: (d: unknown) => d is T): Array<SavedCalc<T>> {
   if (store === null) return [];
   let raw: string | null = null;
@@ -135,16 +138,16 @@ export function readSlot<T>(store: DraftStorage | null, slot: string, valid: (d:
   }
 }
 
-/** Новая запись — первой; та же модель и прогон заменяются; держим `CALC_SLOT_MAX`. Квота / приватный режим — молча. */
+/** A new entry goes first; the same model and run are replaced; `CALC_SLOT_MAX` entries are kept. Quota / private mode errors are swallowed. */
 export function writeSlot<T>(store: DraftStorage | null, slot: string, items: ReadonlyArray<SavedCalc<T>>, entry: SavedCalc<T>): Array<SavedCalc<T>> {
   const next = [entry, ...items.filter((x) => x.key.model !== entry.key.model || x.key.run !== entry.key.run)].slice(0, CALC_SLOT_MAX);
   if (store !== null) {
-    try { store.setItem(slot, packCalcData({ v: 1, items: next })); } catch { /* удобство, не данные */ }
+    try { store.setItem(slot, packCalcData({ v: 1, items: next })); } catch { /* a convenience, not data */ }
   }
   return next;
 }
 
-/** Запись для текущих модели и прогона (той же модели и прогона, повторы — любые); нет — null. */
+/** The entry for the current model and run (same model and run, any replication count); none — null. */
 export function pickSaved<T>(items: ReadonlyArray<SavedCalc<T>>, cur: CalcCur): SavedCalc<T> | null {
   return items.find((x) => x.key.model === cur.model && x.key.run === cur.run) ?? null;
 }

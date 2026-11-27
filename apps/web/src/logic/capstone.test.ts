@@ -41,7 +41,7 @@ describe('капстоун: логика прогресса и resume', () => {
     let p = initialProgress();
     p = advanceProgress(p, CAPSTONE_STAGES[0]!.id, true, 1);
     p = advanceProgress(p, CAPSTONE_STAGES[1]!.id, true, 2);
-    // сериализуем/десериализуем (как из Dexie) — состояние идентично
+    // serialize/deserialize (as from Dexie) — the state is identical
     const reloaded = JSON.parse(JSON.stringify(p));
     expect(reloaded.current).toBe(2);
     expect(isStageUnlocked(reloaded, 2)).toBe(true);
@@ -62,24 +62,24 @@ describe('капстоун: логика прогресса и resume', () => {
 });
 
 describe('капстоун: эталонный кейс РЕШАЕМ игроком, но НЕ тривиально', () => {
-  // m3: узкое место — таможня (нужно ≥3 сервера); приём при 1 держит; доставка — ДОРОГА.
+  // m3: the bottleneck is customs (≥3 servers needed); intake holds at 1; delivery is a ROAD.
   it('m3: тривиальная расстановка {1,1} ПРОВАЛИВАЕТСЯ', () => {
     expect(scoreM3Design({ INTAKE: 1, CUSTOMS: 1 }, CAP_M3_TASK).pass).toBe(false);
   }, 120_000);
   it('m3: недобор на узком месте {1,2} ещё не держит (замер p95=20.813 > 17)', () => {
-    /* ВТОРАЯ ловушка этапа, ставшая главной после смены физики. Игрок больше не может
-       «качать доставку» (дорога серверов не принимает) и идёт по ρ: у таможни при
-       2 серверах ρ = 0.9·1.8/2 = 0.81 < 1 — «стабильно, значит держим». Не держим:
-       ρ<1 гарантирует лишь конечную очередь, а не SLO, и дорога уже съела 3 из 17. */
+    /* THE SECOND trap of the stage, which became the main one after the physics changed. The player can no longer
+       "pump delivery" (a road takes no servers) and goes by ρ: customs at
+       2 servers has ρ = 0.9·1.8/2 = 0.81 < 1 — "stable, so it holds". It does not hold:
+       ρ<1 guarantees only a finite queue, not the SLO, and the road has already eaten 3 of 17. */
     const d = scoreM3Design({ INTAKE: 1, CUSTOMS: 2 }, CAP_M3_TASK);
     expect(d.pass).toBe(false);
-    expect(d.p95).toBeGreaterThan(CAP_M3_SLO * 1.15); // запас провала ≥15 % — порог не «впритык»
+    expect(d.p95).toBeGreaterThan(CAP_M3_SLO * 1.15); // a failure margin ≥15 % — the threshold is not "just barely"
   }, 120_000);
   it('m3: достижимое решение {1,3} держит SLO (замер p95=13.816 < 17)', () => {
     const d = scoreM3Design({ INTAKE: 1, CUSTOMS: 3 }, CAP_M3_TASK);
     expect(d.pass).toBe(true);
-    expect(d.p95).toBeLessThan(CAP_M3_SLO * 0.85); // запас прохода ≥15 % с ДРУГОЙ стороны
-    expect(d.applied).toBe(2);                     // решение реально применилось к обеим станциям
+    expect(d.p95).toBeLessThan(CAP_M3_SLO * 0.85); // a pass margin ≥15 % from the OTHER side
+    expect(d.applied).toBe(2);                     // the decision really applied to both stations
     expect(trueStationIds(CAP_M3_TASK)).toEqual(['INTAKE', 'CUSTOMS']);
   }, 120_000);
 
@@ -88,10 +88,10 @@ describe('капстоун: эталонный кейс РЕШАЕМ игрок�
   });
 
   /**
-   * 🔴 ЧИСЛО НА ЭКРАНЕ ПЕРЕСЧИТАНО ПЕРЕБОРОМ, А НЕ ЗАЯВЛЕНО.
-   * Экран m3 честно говорит игроку, сколько расстановок помещается в бюджет
-   * сцены. Такое число обязано равняться перебору, иначе честная на вид
-   * оговорка была бы новой ложью — просто с другой стороны.
+   * THE NUMBER ON SCREEN IS RECOUNTED BY ENUMERATION, NOT DECLARED.
+   * The m3 screen honestly tells the player how many layouts fit into the scene's
+   * budget. Such a number must equal the enumeration, otherwise an honest-looking
+   * caveat would be a new lie — just from the other side.
    */
   it('m3: расстановок в бюджете — ровно столько, сколько их перебирается', () => {
     const ids = trueStationIds(CAP_M3_TASK);
@@ -104,11 +104,11 @@ describe('капстоун: эталонный кейс РЕШАЕМ игрок�
     walk(0, budget);
     expect(m3BudgetLayouts(CAP_M3_TASK)).toBe(brute);
     expect(brute, 'замер в докстринге капстоуна: шесть расстановок').toBe(6);
-    // без бюджета перебирать нечего — число не должно притворяться конечным
+    // without a budget there is nothing to enumerate — the number must not pretend to be finite
     expect(m3BudgetLayouts({ ...CAP_M3_TASK, maxServers: undefined })).toBe(Infinity);
   });
 
-  // forecast: задуманный путь — учесть АНОНСИРОВАННЫЙ пик; дефолт (только baseline) проваливается.
+  // forecast: the intended path is to account for the ANNOUNCED peak; the default (baseline only) fails.
   it('forecast: ДЕФОЛТ (baseline, hw=8) НЕ бьёт бейслайн', () => {
     const data = generateFData(CAP_F_TASK);
     const base = baselineForecast(CAP_F_TASK, data.history);
@@ -131,22 +131,22 @@ describe('капстоун: эталонный кейс РЕШАЕМ игрок�
     const seed = CAPSTONE_STAGES[4]!.seed!;
     const spot = generateSpot(seed);
     expect(deduceFirstError(spot)).toBe(spot.injected);
-    // hidden-шок: оптимальный (без шока) план на шокированной задаче. Пиним конкретный
-    // исход (детерминизм) И проверяем, что шок РАЗЛИЧАЮЩ (без шока план держит, с шоком — нет).
+    // hidden shock: the optimal (shock-free) plan on the shocked task. We pin the specific
+    // outcome (determinism) AND check that the shock DISCRIMINATES (without the shock the plan holds, with it — not).
     const solved = solveM5(CAP_M5_TASK);
-    expect(runTrajectory(CAP_M5_TASK, solved.decisions).feasible).toBe(true); // без шока держит
+    expect(runTrajectory(CAP_M5_TASK, solved.decisions).feasible).toBe(true); // holds without the shock
     const shocked = { ...CAP_M5_TASK, stages: CAP_M5_TASK.stages.map((s, i) => (i === 2 ? { ...s, lambda: s.lambda * 1.4 } : s)) };
-    expect(runTrajectory(shocked, solved.decisions).feasible).toBe(false);    // шок СРЫВАЕТ → «Нет»
+    expect(runTrajectory(shocked, solved.decisions).feasible).toBe(false);    // the shock BREAKS it → "No"
   });
 });
 
-// ── Ф53: ПЛЕЧО ДОСТАВКИ — ДОРОГА, А НЕ СТАНЦИЯ ───────────────────────────────
-// До этой правки капстоун моделировал доставку станцией с очередью — ровно той
-// ошибкой, которую Ф53 объявила ошибкой. Здесь она заперта числом с обеих сторон:
-// эталон дороги (M/G/∞, внешний) и цена подмены (та же длина плеча станцией).
+// ── THE DELIVERY LEG IS A ROAD, NOT A STATION ───────────────────────────────
+// Before this fix the capstone modelled delivery as a station with a queue — exactly the
+// error the road model was introduced to remove. Here it is locked by a number from both sides:
+// the road reference (M/G/∞, external) and the price of the substitution (the same leg length as a station).
 describe('🔴 Ф53: плечо доставки в капстоуне — дорога, и это меняет числа', () => {
   const RUN = { seed: 8_675_309, R: 40, warmup: 3_000, horizon: 50_000 };
-  /** истинная сеть коридора с решением игрока {INTAKE:1, CUSTOMS:3}. */
+  /** the true corridor network with the player's decision {INTAKE:1, CUSTOMS:3}. */
   const solvedNet: NetworkCfg = {
     nodes: CAP_M3_TASK.trueNet.nodes.map((n) =>
       n.kind === 'station' && n.id === 'CUSTOMS' ? { ...n, servers: 3 } : n),
@@ -161,13 +161,13 @@ describe('🔴 Ф53: плечо доставки в капстоуне — до�
   it('🔴 дорогу НЕЛЬЗЯ купить серверами: исход байт-в-байт тот же', () => {
     const bare = scoreM3Design({ INTAKE: 1, CUSTOMS: 3 }, CAP_M3_TASK);
     const bought = scoreM3Design({ INTAKE: 1, CUSTOMS: 3, DELIVERY: 9 }, CAP_M3_TASK);
-    expect(bought.applied).toBe(2);        // DELIVERY не станция → не переконфигурировался
-    expect(bought.p95).toBe(bare.p95);     // и p95 не сдвинулся ни на бит
+    expect(bought.applied).toBe(2);        // DELIVERY is not a station → was not reconfigured
+    expect(bought.p95).toBe(bare.p95);     // and p95 did not move by a bit
   }, 120_000);
 
   it('🔴 ловушка «слуха» ЖИВА: качать доставку вместо таможни — провал', () => {
-    // Игрок, поверивший легенде, льёт мощность в самый ДОЛГИЙ шаг (плечо 3.0 > таможни 1.8).
-    // Замер: p95 = 18 213 при пороге 17 — провал в 1071 раз, а не «на волосок».
+    // A player who believed the legend pours capacity into the LONGEST step (leg 3.0 > customs 1.8).
+    // Measured: p95 = 18 213 at a threshold of 17 — a failure by a factor of 1071, not "by a hair".
     const d = scoreM3Design({ INTAKE: 1, CUSTOMS: 1, DELIVERY: 9 }, CAP_M3_TASK);
     expect(d.pass).toBe(false);
     expect(d.p95).toBeGreaterThan(CAP_M3_SLO * 100);
@@ -180,11 +180,11 @@ describe('🔴 Ф53: плечо доставки в капстоуне — до�
     const blocked = acrossReps(rs, (r) => r.transits![0]!.blockedMean).mean;
     const ref = mgInfinity(CAP_M3_TASK.lambda, XBORDER_DELIVERY_TIME);
     expect(ref.L).toBeCloseTo(2.7, 10);
-    expect(inTransit).toBeGreaterThan(ref.L * 0.9);   // замер 2.697
+    expect(inTransit).toBeGreaterThan(ref.L * 0.9);   // measured 2.697
     expect(inTransit).toBeLessThan(ref.L * 1.1);
     expect(meanTime).toBeGreaterThan(XBORDER_DELIVERY_TIME * 0.9);
     expect(meanTime).toBeLessThan(XBORDER_DELIVERY_TIME * 1.1);
-    expect(blocked).toBe(0);                          // за дорогой сток — ждать на разгрузке некому
+    expect(blocked).toBe(0);                          // a sink is behind the road — nobody waits at unloading
   }, 120_000);
 
   it('🔴 ЦЕНА ПОДМЕНЫ: то же плечо станцией — ρ→1, Lq≈15 000, p95 ×2169', () => {
@@ -200,17 +200,17 @@ describe('🔴 Ф53: плечо доставки в капстоуне — до�
     const st = acrossReps(stRs, (r) => r.leadP95).mean;
     const rho = acrossReps(stRs, (r) => r.stations.find((s) => s.id === 'DELIVERY')!.rho).mean;
     const lq = acrossReps(stRs, (r) => r.stations.find((s) => s.id === 'DELIVERY')!.Lq).mean;
-    expect(rho).toBeGreaterThan(0.99);   // замер 1.000 — прибор занят всё время
-    expect(lq).toBeGreaterThan(100);     // замер 14 983 — очередь, которой у дороги нет
-    expect(st).toBeGreaterThan(road * 100); // замер 29 960 против 13.816 = ×2169
-    expect(road).toBeLessThan(CAP_M3_SLO);  // и только дорога вообще проходит SLO
+    expect(rho).toBeGreaterThan(0.99);   // measured 1.000 — the server is busy all the time
+    expect(lq).toBeGreaterThan(100);     // measured 14 983 — a queue the road does not have
+    expect(st).toBeGreaterThan(road * 100); // measured 29 960 against 13.816 = ×2169
+    expect(road).toBeLessThan(CAP_M3_SLO);  // and only the road passes the SLO at all
   }, 180_000);
 });
 
-// ── ревью MED: провал НЕ раскрывает истину (фикс. сид → пересдача была бы PASS по подсказке) ──
+// ── a failure does NOT reveal the truth (fixed seed → a retake would be a PASS by the hint) ──
 describe('stageFeedback: провал НЕ раскрывает истину', () => {
-  // мутант (старый код) всегда печатал «Врала: <узел>» / «Узкое место: <пост>» /
-  // «Сломан: <шаг>; шок план СОРВАН» — эти ассерты его ловят.
+  // a mutant (the old code) always printed the lying node / the bottleneck station /
+  // the broken step and "the shock broke the plan" — these assertions catch it.
   const truths = [
     '✅ Верно. Врала: Работа в системе',
     '✅ Верно. Узкое место (по суммарному ожиданию, DES): Осмотр врача',
@@ -234,7 +234,7 @@ describe('stageFeedback: провал НЕ раскрывает истину', (
   });
   it('🔴 верный ответ, открывший серию, НЕ печатается как «Неверно» — и истину не раскрывает', () => {
     const afterCorrect = answerScene(startSession(), true);
-    expect(afterCorrect.passed).toBe(false); // сцена: серия не добрана
+    expect(afterCorrect.passed).toBe(false); // scene: the series is not completed
     for (const truth of truths) {
       const fb = stageFeedback(afterCorrect, truth);
       expect(fb).not.toContain('Неверно');
@@ -243,12 +243,12 @@ describe('stageFeedback: провал НЕ раскрывает истину', (
       expect(fb).not.toContain(truth);
       expect(fb).not.toContain('Врала');
     }
-    // контроль: верный, затем неверный — снова «Неверно»
+    // control: correct, then incorrect — "Incorrect" again
     expect(stageFeedback(answerScene(afterCorrect, false), truths[0]!)).toBe(STAGE_FAIL_FEEDBACK);
   });
 });
 
-// ── ревью LOW: resume по прогрессу ВЫБРАННОГО кейса + guard localStorage ──────
+// ── resume by the progress of the SELECTED case + the localStorage guard ──────
 describe('resumeStage / sanitizeCaseIdx', () => {
   it('resumeStage: current в границах кейса; полный прогресс → последний под-эпизод', () => {
     let p = initialProgress();
@@ -257,8 +257,8 @@ describe('resumeStage / sanitizeCaseIdx', () => {
     p = advanceProgress(p, CAPSTONE_STAGES[1]!.id, true, 2);
     expect(resumeStage(p, CAPSTONE_STAGES)).toBe(2);
     for (const s of CAPSTONE_STAGES) p = advanceProgress(p, s.id, true, 3);
-    expect(p.current).toBe(CAPSTONE_STAGES.length);      // за границей списка
-    expect(resumeStage(p, CAPSTONE_STAGES)).toBe(CAPSTONE_STAGES.length - 1); // зажато
+    expect(p.current).toBe(CAPSTONE_STAGES.length);      // beyond the end of the list
+    expect(resumeStage(p, CAPSTONE_STAGES)).toBe(CAPSTONE_STAGES.length - 1); // clamped
   });
   it('sanitizeCaseIdx: валидные проходят, мусор/вне диапазона → 0', () => {
     expect(sanitizeCaseIdx('0', 2)).toBe(0);
@@ -273,7 +273,7 @@ describe('resumeStage / sanitizeCaseIdx', () => {
   });
 });
 
-// ── ревью MED: PASS этапа M5 = прокси-предфильтр И DES-подтверждение ──────────
+// ── PASS of the M5 stage = proxy pre-filter AND DES confirmation ──────────
 describe('submitM5Stage: прокси И DES (xborder)', () => {
   it('солвер-план: прокси feasible, DES реально гоняется и подтверждает → pass', () => {
     const solved = solveM5(CAP_M5_TASK);
@@ -283,7 +283,7 @@ describe('submitM5Stage: прокси И DES (xborder)', () => {
     expect(sub.des!).toHaveLength(CAP_M5_TASK.stages.length);
     expect(sub.des!.every((s) => s.pass)).toBe(true);
     expect(sub.pass).toBe(true);
-    // DES-числа — реальный прогон, а не копия прокси (мутант «des=proxy» ловится)
+    // the DES numbers are a real run, not a copy of the proxy (the mutant "des=proxy" is caught)
     for (let i = 0; i < sub.des!.length; i++) {
       expect(sub.des![i]!.p95).toBeGreaterThan(0);
       expect(Number.isFinite(sub.des![i]!.p95)).toBe(true);
@@ -295,8 +295,8 @@ describe('submitM5Stage: прокси И DES (xborder)', () => {
     const solved = solveM5(CAP_M5_TASK);
     const sub = submitM5Stage(CAP_M5_TASK, solved.decisions, 0,
       () => [{ stage: 0, p95: 999, pass: false }]);
-    expect(sub.proxy.feasible).toBe(true); // прокси прошёл…
-    expect(sub.pass).toBe(false);          // …но без DES-подтверждения PASS нет
+    expect(sub.proxy.feasible).toBe(true); // the proxy passed…
+    expect(sub.pass).toBe(false);          // …but without DES confirmation there is no PASS
   });
 
   it('infeasible-прокси — предфильтр: DES НЕ запускается (des=null), pass=false', () => {
@@ -309,26 +309,26 @@ describe('submitM5Stage: прокси И DES (xborder)', () => {
   });
 });
 
-// ── ревью LOW: страж «шок-ловушка живая с запасом» ────────────────────────────
+// ── a guard: "the shock trap is alive with a margin" ────────────────────────────
 describe('страж xborder: hidden-шок различающ с запасом ≥2%', () => {
-  // ЕСЛИ ЭТОТ ТЕСТ УПАЛ ПОСЛЕ ПРАВКИ mmc/прокси (stageP95) — ловушка защиты убита,
-  // пересмотри параметры кейса (λ этапов / factor шока), а не ослабляй ассерты.
+  // IF THIS TEST FAILED AFTER AN EDIT of mmc/the proxy (stageP95) — the protection trap is dead;
+  // revise the case parameters (stage λ / shock factor) instead of weakening the assertions.
   it('без шока пик держит с запасом; с шоком (×1.4) рвёт с запасом', () => {
     const solved = solveM5(CAP_M5_TASK);
     const peak = solved.trajectory.stages[2]!;
-    expect(peak.p95).toBeLessThan(peak.slo * 0.98);   // факт: 7.575 vs 12 (ratio 0.63)
+    expect(peak.p95).toBeLessThan(peak.slo * 0.98);   // actual: 7.575 vs 12 (ratio 0.63)
     const mu = 1 / CAP_M5_TASK.serviceMean;
     const shockedP95 = stageP95(CAP_M5_TASK.stages[2]!.lambda * 1.4, mu, peak.capacity);
-    expect(shockedP95).toBeGreaterThan(peak.slo * 1.02); // факт: Infinity (насыщение 6.3 ≥ 5·μ)
+    expect(shockedP95).toBeGreaterThan(peak.slo * 1.02); // actual: Infinity (saturation 6.3 ≥ 5·μ)
   });
 });
 
-// ── ревью MED (оба): UI-инварианты уровня исходника CapstonePanel ─────────────
+// ── UI invariants at the level of the CapstonePanel source ─────────────
 describe('инвариант UI: честная кнопка M5 + фидбек без утечки истины', () => {
   const src = readFileSync(resolve(process.cwd(), 'apps/web/src/components/CapstonePanel.tsx'), 'utf8');
   it('M5-этап сдаётся через submitM5Stage (прокси И DES), старой лживой кнопки нет', () => {
     expect(src).toMatch(/submitM5Stage\(/);
-    expect(src).not.toContain('Проверить траекторию (DES)'); // кнопка врала: DES не вызывался
+    expect(src).not.toContain('Проверить траекторию (DES)'); // the button lied: DES was not called
   });
   it('все раскрывающие истину блоки идут через stageFeedback (3 этапа)', () => {
     expect((src.match(/stageFeedback\(/g) ?? []).length).toBeGreaterThanOrEqual(3);

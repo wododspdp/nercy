@@ -1,38 +1,37 @@
 /**
- * Ф51-Б3 — «🌪 Откуда неопределённость»: экран для трёх РАЗНЫХ вопросов, которые
- * до сих пор сливались в один.
+ * "Where the uncertainty comes from": a screen for three DIFFERENT questions that
+ * used to merge into one.
  *
- * ЗАЧЕМ ПАНЕЛЬ СУЩЕСТВУЕТ. `logic/sensitivity.ts` (торнадо-эластичности,
- * разложение дисперсии, разделение «шум прогона ↔ неопределённость параметров»)
- * лежал в репозитории с единственным потребителем — собственным тестом. По
- * правилу проекта «код без входа для человека не существует» блок на master
- * фактически отсутствовал: посчитать, ЧТО двигает результат, было нечем.
+ * WHY THE PANEL EXISTS. `logic/sensitivity.ts` (tornado elasticities, variance
+ * decomposition, the split "run noise ↔ parameter uncertainty") lay in the
+ * repository with a single consumer — its own test. Code without an entry for a
+ * human does not exist: there was nothing to compute WHAT moves the result with.
  *
- * Панель отвечает на три вопроса и НЕ ДАЁТ ИХ ПЕРЕПУТАТЬ — в этом весь блок:
+ * The panel answers three questions and DOES NOT LET THEM BE CONFUSED:
  *
- *  1. ГДЕ ДОЛГО — узел с максимумом `delayContribution` (вопрос про УРОВЕНЬ).
- *  2. КТО ИСТОЧНИК РАЗБРОСА — узел с максимальной долей дисперсии итога
- *     (вопрос про ВТОРОЙ МОМЕНТ).
- *  3. ЧТО ДВИГАЕТ РЕЗУЛЬТАТ — верх торнадо (вопрос про ПРОИЗВОДНУЮ).
+ *  1. WHERE IT IS SLOW — the node with the maximum `delayContribution` (a question about the LEVEL).
+ *  2. WHO IS THE SOURCE OF SPREAD — the node with the largest share of the result
+ *     variance (a question about the SECOND MOMENT).
+ *  3. WHAT MOVES THE RESULT — the top of the tornado (a question about the DERIVATIVE).
  *
- * Максимум производной не обязан стоять там же, где максимум уровня; на
- * эталонной сцене блока это три РАЗНЫХ узла на 12 сидах из 12.
+ * The maximum of the derivative need not be where the maximum of the level is; on
+ * the reference scene these are three DIFFERENT nodes on 12 seeds of 12.
  *
- * ⚠ ВСЕ ЧИСЛА И ВЕСЬ ТЕКСТ — в `logic/sensitivity.ts`. Здесь только разметка.
+ * ⚠ ALL NUMBERS AND ALL TEXT live in `logic/sensitivity.ts`. Here is markup only.
  *
- * 🔴 Ф52 п.1 — ПРОВОДКА ЗАПЕРТА. Прежняя приписка гласила: «компонентных тестов
- * в проекте нет, поэтому замок на JSX был бы декорацией; значит панель обязана
- * печатать тексты ДОСЛОВНО». Обязана — и не было ничего, что бы это проверяло:
- * `throw new Error('МУТАНТ')` в теле этой панели пережил ВЕСЬ набор (158 файлов
- * / 3325 тестов), потому что компонент не исполнялся ни одним тестом. Решения
- * «что показать, каким числом» вынесены в чистый `logic/sensitivity-view.ts`,
- * разметка — в чистую `SensitivityView`, которой всё передают параметром; и то,
- * и другое рендерит `sensitivity-panel.test.ts` (`renderToStaticMarkup`,
- * окружение `node`) — тот же приём, что у `WarmupDiagnosisView` и `BalanceView`.
+ * THE WIRING IS LOCKED. An earlier note said: "the project has no component
+ * tests, so a lock on JSX would be decoration; hence the panel must print texts
+ * VERBATIM". It must — and nothing checked that: a `throw` in the body of this
+ * panel survived THE WHOLE suite, because no test executed the component. The
+ * "what to show, with which number" decisions are in the pure
+ * `logic/sensitivity-view.ts`, the markup — in the pure `SensitivityView`, which
+ * receives everything as parameters; both are rendered by
+ * `sensitivity-panel.test.ts` (`renderToStaticMarkup`, `node` environment) — the
+ * same technique as `WarmupDiagnosisView` and `BalanceView`.
  *
- * ⚠ Панель СВЁРНУТА по умолчанию и считает ТОЛЬКО по кнопке. Торнадо — это
- * R·(2P+1) прогонов движка (на эталонной сцене 270), и открывать вкладку в
- * счёт на десяток секунд нельзя. Цена названа ЧИСЛОМ до запуска, а не после.
+ * ⚠ The panel is COLLAPSED by default and computes ONLY on a button. A tornado is
+ * R·(2P+1) engine runs (270 on the reference scene), and opening a tab must not
+ * cost ten seconds. The price is stated as a NUMBER before the launch, not after.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useSandboxStore } from '../sandbox-store.js';
@@ -76,15 +75,15 @@ function NumField({
   );
 }
 
-/* ── торнадо ── */
+/* ── tornado ── */
 
 /**
- * Классическая диаграмма: полосы по обе стороны от нуля, отсортированные по
- * модулю. Знак — это НАПРАВЛЕНИЕ (вправо «параметр вверх — итог вверх»), и он
- * обязан читаться геометрией, а не только цифрой в подписи.
+ * The classic chart: bars on both sides of zero, sorted by magnitude. The sign is
+ * a DIRECTION (to the right: "parameter up — result up"), and it must be readable
+ * from geometry, not only from a digit in the label.
  *
- * ⚠ Значимость печатается СЛОВАМИ в строке под полосой (`tornadoRowText`), а не
- * только заливкой: цвет один информацию не несёт (WCAG 1.4.1).
+ * ⚠ Significance is printed in WORDS in the line under the bar (`tornadoRowText`),
+ * not only by fill: colour alone carries no information (WCAG 1.4.1).
  */
 function TornadoChart({ bars }: { bars: TornadoBar[] }): JSX.Element | null {
   if (bars.length === 0) return null;
@@ -99,7 +98,7 @@ function TornadoChart({ bars }: { bars: TornadoBar[] }): JSX.Element | null {
               style={{ fontSize: 'var(--t-note)', width: 132, flex: '0 0 132px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
               title={b.label}
             >{b.label}</span>
-            {/* ось нуля посередине: слева «итог падает», справа «итог растёт» */}
+            {/* the zero axis in the middle: "result falls" on the left, "result grows" on the right */}
             <span style={{ position: 'relative', flex: 1, height: 13, background: 'var(--surface-sunken)', borderRadius: 3 }}>
               <span style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: 1, background: 'var(--line-strong)' }} />
               <span
@@ -126,7 +125,7 @@ function TornadoChart({ bars }: { bars: TornadoBar[] }): JSX.Element | null {
   );
 }
 
-/* ── разложение дисперсии ── */
+/* ── variance decomposition ── */
 
 function VarianceTable({ view }: { view: VarianceView }): JSX.Element {
   if (view.note !== null) {
@@ -166,7 +165,7 @@ function VarianceTable({ view }: { view: VarianceView }): JSX.Element {
   );
 }
 
-/* ── два источника неопределённости ── */
+/* ── two sources of uncertainty ── */
 
 function UncertaintyBlock({ view }: { view: UncertaintyView }): JSX.Element {
   return (
@@ -197,9 +196,9 @@ function UncertaintyBlock({ view }: { view: UncertaintyView }): JSX.Element {
       )}
 
       {/*
-        🔴 ОТСЕЧЁННОЕ — НА ЭКРАН, а не в тишину. Рычаг, точность которого лог
-        знает, но эластичности нет, делает ±X НИЖНЕЙ ГРАНИЦЕЙ. Без этого списка
-        «на параметры приходится 92 %» читается как полный ответ (ревью H-3).
+        WHAT WAS CUT OFF GOES ON SCREEN, not into silence. A lever whose precision
+        the log knows but which has no elasticity makes ±X a LOWER BOUND. Without
+        this list "parameters account for 92 %" reads as the full answer.
       */}
       {view.omitted !== null && (
         <div
@@ -231,27 +230,27 @@ function UncertaintyBlock({ view }: { view: UncertaintyView }): JSX.Element {
   );
 }
 
-/* ── Б-280: на чём держится вывод / что измерить — по этому же торнадо (блок — общий, `RobustnessView`) ── */
+/* ── what the conclusion rests on / what to measure — from this same tornado (the block is shared, `RobustnessView`) ── */
 
-/** Вход «держится» вкладки — словами под блоком. */
+/** The tab's input for "holds" — in words under the block. */
 export const SENS_ROBUST_BASIS = 'По этому торнадо (метрика и сдвиг — выше). Разброс итога при всех вилках сразу — в «Отчёте» (Выгрузка → ∑ Посчитать).';
 
-/* ── разметка панели: ЧИСТАЯ, всё приходит параметром ── */
+/* ── panel markup: PURE, everything comes as parameters ── */
 
 /**
- * 🔴 Ф52 п.1: РАЗМЕТКА ВЫНЕСЕНА, ЧТОБЫ ЕЁ МОЖНО БЫЛО ЗАПЕРЕТЬ.
+ * THE MARKUP IS EXTRACTED SO THAT IT CAN BE LOCKED by a test.
  *
- * Стор сюда не ходит: на серверном рендере он отдаёт начальное состояние, и
- * замок через панель проверял бы пустой экран (тот же зонд, что в
- * `distribution-panel.test.ts`). Всё, о чём панель утверждает числами,
- * приходит параметром — и потому проверяемо.
+ * The store is not read here: on a server render it returns the initial state,
+ * and a lock through the panel would check an empty screen (the same probe as in
+ * `distribution-panel.test.ts`). Everything the panel states in numbers comes as
+ * a parameter — and is therefore checkable.
  */
 export function SensitivityView({
   plan, staleNote, seed, warmup, horizon, metric, shiftPct, R, busy, msg, rep, vd, split, robust = null, robustBasis = SENS_ROBUST_BASIS,
   onMetric, onShiftPct, onR, onRun,
 }: {
   plan: TornadoPlan;
-  /** плашка «отчёт посчитан на ДРУГОМ окне»; null — расхождения нет */
+  /** the "report computed on ANOTHER window" banner; null — no mismatch */
   staleNote: string | null;
   seed: number; warmup: number; horizon: number;
   metric: SensMetricId; shiftPct: number; R: number;
@@ -259,9 +258,9 @@ export function SensitivityView({
   rep: TornadoReport | null;
   vd: VarianceDecomposition | null;
   split: UncertaintySplit | null;
-  /** Б-280: «держится / измерить» по этому торнадо (`tornadoRobustness`); null — не посчитано или торнадо отказано */
+  /** "holds / measure" from this tornado (`tornadoRobustness`); null — not computed or the tornado was refused */
   robust?: Robustness | null;
-  /** Б-301: на каком входе посчитано «держится» (и совпал ли он с «Отчётом») */
+  /** which input "holds" was computed on (and whether it matches the report's) */
   robustBasis?: string;
   onMetric: (m: SensMetricId) => void;
   onShiftPct: (v: number) => void;
@@ -299,9 +298,9 @@ export function SensitivityView({
       </div>
 
       {/*
-        🔴 РЕВЬЮ (MED-7): шапка выше — ЖИВАЯ, а отчёт ниже мог быть посчитан на
-        другом окне. Молчать об этом нельзя: числа под живой подписью читаются
-        как посчитанные по ней.
+        The header above is LIVE, while the report below may have been computed
+        on another window. This must not be kept silent: numbers under a live
+        label read as computed for it.
       */}
       {staleNote !== null && (
         <div className="note t-warn" data-testid="sens-stale" style={{ marginTop: 6, fontWeight: 600 }}>⚠ {staleNote}</div>
@@ -331,9 +330,9 @@ export function SensitivityView({
       </div>
 
       {/*
-        Заблокированные рычаги показываются ВСЕГДА, ещё до запуска. Пустое место
-        в торнадо читается как «параметр не важен», а на деле он может быть
-        просто несдвигаемым — это другой ответ.
+        Blocked levers are shown ALWAYS, even before a launch. An empty place in
+        the tornado reads as "the parameter does not matter", while it may simply
+        be immovable — a different answer.
       */}
       {blocked !== null && (
         <div className="muted" data-testid="sens-blocked" style={{ fontSize: 'var(--t-note)', marginTop: 4 }}>
@@ -382,7 +381,7 @@ export function SensitivityView({
   );
 }
 
-/* ── панель: проводка стор → View ── */
+/* ── panel: store → View wiring ── */
 
 export function SensitivityPanel(): JSX.Element {
   const net = useSandboxStore((s) => s.net);
@@ -396,26 +395,26 @@ export function SensitivityPanel(): JSX.Element {
   const [R, setR] = useState(Math.max(2, replications));
   const [rep, setRep] = useState<TornadoReport | null>(null);
   /**
-   * 🔴 РЕВЬЮ (MED-7): ОТЧЁТ ПЕРЕЖИВАЛ СМЕНУ ОКНА. Шапка панели печатает прогрев
-   * и горизонт ЖИВЬЁМ из стора, а торнадо, разложение дисперсии и разделение
-   * неопределённости остаются посчитанными на прежнем окне — до Ф51 это было
-   * невозможно (окно не менялось), теперь возможно. Снимок окна хранится рядом
-   * с отчётом, и расхождение объявляется вслух.
+   * THE REPORT USED TO SURVIVE A WINDOW CHANGE. The panel header prints warm-up and
+   * horizon LIVE from the store, while the tornado, the variance decomposition and
+   * the uncertainty split stay computed on the previous window — possible since
+   * the window became editable. A window snapshot is kept next to the report, and
+   * a mismatch is stated openly.
    */
   const [repWindow, setRepWindow] = useState<RunWindow | null>(null);
   const staleNote = reportStaleNote(rep, repWindow, { warmup, horizon });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
 
-  // этап 1 (аудит 07.11): вилки из меток чисел — плечи до краёв вилки; П1.5: те же настройки у `ops explain`
-  // Б-301: тот же вход торнадо, что у «держится» Отчёта (`robustTornadoCfg`: вилки меток, слабые метки первыми)
+  // ranges from number marks — the arms reach the range edges; `ops explain` uses the same settings.
+  // The same tornado input as the report's "holds" (`robustTornadoCfg`: mark ranges, weak marks first)
   const cfg: SensRunCfg = robustTornadoCfg({ seed, R, warmup, horizon }, metric, shiftPct);
 
   /*
-   * Ревью Ф51 (та же находка, что чинили у соседей): план считался бы на КАЖДЫЙ
-   * рендер — а это полный обход рычагов сети и оценка событий на каждое нажатие
-   * клавиши в поле «R». Зависимости точные: сеть и ровно те поля прогона, из
-   * которых план и состоит.
+   * The plan would otherwise be computed on EVERY render — a full pass over the
+   * network levers and an event estimate on each keystroke in the R field. The
+   * dependencies are exact: the network and exactly the run fields the plan is
+   * made of.
    */
   const plan = useMemo(
     () => planTornado(net, cfg),
@@ -423,15 +422,15 @@ export function SensitivityPanel(): JSX.Element {
   );
 
   /*
-   * Разложение и разделение — производные от УЖЕ посчитанного отчёта, лишних
-   * прогонов не стоят, но обход реплик × узлов на каждый рендер стоят. Ключ —
-   * сам отчёт: он заменяется целиком, а не мутируется.
+   * The decomposition and the split derive from an ALREADY computed report: they
+   * cost no extra runs, but they do cost a pass over replications × nodes per
+   * render. The key is the report itself: it is replaced, never mutated.
    */
   const vd = useMemo(() => (rep === null ? null : decomposeVariance(rep.baseReps)), [rep]);
   const split = useMemo(() => (rep === null ? null : splitUncertainty(net, rep)), [net, rep]);
-  // Б-280: тот же modelRobustness, что в Отчёте, — по этому торнадо (без второго расчёта)
+  // the same modelRobustness as in the report — from this tornado (no second computation)
   const own = useMemo(() => (rep === null ? null : tornadoRobustness(net, rep)), [net, rep]);
-  // Б-301: вход совпал с «Отчётом» и он посчитан (для этих модели и прогона) — его вывод дословно; иначе свой с подписью входа
+  // the input matches the report's and it is computed (for this model and run) — its conclusion verbatim; otherwise our own with the input label
   const result = useSandboxStore((s) => s.result);
   const repLive = useReportStore((s) => s.live);
   const repSaved = useReportStore((s) => s.saved);
@@ -446,8 +445,8 @@ export function SensitivityPanel(): JSX.Element {
     setBusy(true);
     setRep(null);
     setMsg(`${plan.runs} прогонов движка — считаю, вкладка замрёт…`);
-    // макротик, чтобы «считаю» успело нарисоваться: сам торнадо синхронный,
-    // и живой полосы прогресса тут не будет — обещать её было бы враньём
+    // a macrotask so that "computing" gets painted: the tornado itself is synchronous,
+    // and there will be no live progress bar here — promising one would be a lie
     await new Promise((resolve) => { setTimeout(resolve, 0); });
     try {
       const r = runTornado(netAtStart, cfg);
@@ -456,8 +455,8 @@ export function SensitivityPanel(): JSX.Element {
         return;
       }
       setRep(r);
-      // окно, на котором отчёт посчитан, — рядом с ним: шапка печатает живое,
-      // и без снимка расхождение было бы необнаружимо
+      // the window the report was computed on is kept next to it: the header prints the
+      // live one, and without a snapshot a mismatch would be undetectable
       setRepWindow({ warmup: cfg.warmup, horizon: cfg.horizon });
       setMsg(r.refusal !== undefined ? '' : `Готово: ${r.runs} прогонов.`);
     } catch (e) {

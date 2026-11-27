@@ -11,35 +11,35 @@ describe('MAE и сезонный наивный бейслайн', () => {
     expect(checkExact(mae([1, 2, 3], [2, 4, 6]), (1 + 2 + 3) / 3).ok).toBe(true);
   });
   it('seasonalNaive повторяет последний сезон (period=3)', () => {
-    // история ...,7,8,9 (последний сезон [7,8,9]) → прогноз горизонта 4: 7,8,9,7
+    // history ...,7,8,9 (last season [7,8,9]) → forecast for horizon 4: 7,8,9,7
     expect(seasonalNaive([1, 2, 3, 7, 8, 9], 3, 4)).toEqual([7, 8, 9, 7]);
   });
 });
 
 describe('pinball loss', () => {
   it('над/под квантилем: асимметрия по q', () => {
-    // y=10, ŷ=8, q=0.9 (недооценка дорога): 0.9·(10−8)=1.8
+    // y=10, ŷ=8, q=0.9 (under-forecast is expensive): 0.9·(10−8)=1.8
     expect(checkExact(pinballLoss(10, 8, 0.9), 1.8).ok).toBe(true);
-    // y=6, ŷ=8, q=0.9 (переоценка дёшева): 0.1·(8−6)=0.2
+    // y=6, ŷ=8, q=0.9 (over-forecast is cheap): 0.1·(8−6)=0.2
     expect(checkExact(pinballLoss(6, 8, 0.9), 0.2).ok).toBe(true);
-    // медиана q=0.5 симметрична
+    // the median q=0.5 is symmetric
     expect(checkExact(pinballLoss(10, 8, 0.5), 1).ok).toBe(true);
     expect(checkExact(pinballLoss(6, 8, 0.5), 1).ok).toBe(true);
   });
   it('калиброванные квантили дают МЕНЬШЕ pinball, чем схлопнутые', () => {
     const actual = [10, 20, 15, 25];
     const wide: QuantileForecast[] = actual.map((y) => ({ p10: y - 5, p50: y, p90: y + 5 }));
-    const collapsed: QuantileForecast[] = actual.map((y) => ({ p10: y, p50: y, p90: y })); // точечный, но y известен
-    // сдвинутый прогноз: широкий калиброванный лучше сдвинутого узкого
+    const collapsed: QuantileForecast[] = actual.map((y) => ({ p10: y, p50: y, p90: y })); // a point forecast, but y is known
+    // shifted forecast: a wide calibrated one beats a shifted narrow one
     const off: QuantileForecast[] = actual.map(() => ({ p10: 0, p50: 5, p90: 10 }));
     expect(pinball(wide, actual)).toBeLessThan(pinball(off, actual));
-    expect(pinball(collapsed, actual)).toBeLessThanOrEqual(pinball(wide, actual)); // идеальная точка ≤ широкой
+    expect(pinball(collapsed, actual)).toBeLessThanOrEqual(pinball(wide, actual)); // ideal point ≤ wide
   });
 });
 
 describe('scoreForecast: skill vs сезонный наивный бейслайн', () => {
-  const history = [10, 20, 30, 12, 22, 32]; // period=3, последний сезон [12,22,32]
-  const actual = [13, 23, 33, 14, 24, 34]; // будущее (тренд вверх)
+  const history = [10, 20, 30, 12, 22, 32]; // period=3, last season [12,22,32]
+  const actual = [13, 23, 33, 14, 24, 34]; // the future (upward trend)
   const period = 3;
 
   it('идеальный точечный прогноз → skill≈0, бьёт бейслайн', () => {
@@ -50,7 +50,7 @@ describe('scoreForecast: skill vs сезонный наивный бейслай
   });
 
   it('прогноз ХУЖЕ наивного → skill>1, НЕ бьёт', () => {
-    const bad = actual.map(() => 0); // абсурдный прогноз
+    const bad = actual.map(() => 0); // absurd forecast
     const q: QuantileForecast[] = bad.map(() => ({ p10: 0, p50: 0, p90: 0 }));
     const s = scoreForecast(bad, q, actual, history, period);
     expect(s.skill).toBeGreaterThan(1);

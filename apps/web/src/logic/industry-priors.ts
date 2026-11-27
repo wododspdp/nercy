@@ -1,30 +1,37 @@
 /**
- * U3-П9 — ЭТАП 12 «ОТРАСЛЕВЫЕ ПРИОРЫ» (роудмап «доверие», гейт ≥ 3 кейса в отрасли; приор < замер).
+ * INDUSTRY PRIORS (gate: ≥ 3 cases in the industry; a prior is always weaker than a measurement).
  *
- * Что это. Из откалиброванных моделей кейсов одной отрасли — распределение числа по кейсам: время работы шага
- * данного ТИПА, его разброс cv, терпение, доля выхода данного типа (неявка, переделка…), разброс прихода. Для
- * неизмеренного числа новой модели той же отрасли — вилка (мин–макс по кейсам) вместо голого допущения.
+ * What this is. From the calibrated models of cases in one industry — the distribution of a number across cases: the
+ * service time of a step of a given TYPE, its spread cv, patience, the share of an exit of a given type (no-show,
+ * rework…), the arrival spread. An unmeasured number of a new model in the same industry gets a range (min–max across
+ * cases) instead of a bare assumption.
  *
- * Правила (все — в коде, с отказом и причиной):
- *   • ТИП ШАГА — явная метка человека: `business[<шаг>].stepType` / `business[<шаг>].routeTypes[<цель>]` в модели
- *     или `stepTypes` / `routeTypes` в карточке кейса. Без метки число в приоры не идёт. Никаких догадок по названию.
- *   • ГЕЙТ: приор отрасли — только при ≥ `PRIORS_CONFIG.minCases` РЕАЛЬНЫХ кейсах этой отрасли. Синтетический кейс
- *     (`origin: 'synthetic'`) — не замер и в гейт не засчитывается. Иначе отказ «в отрасли N кейсов из 3».
- *     `allowSynthetic` — только для показа механизма: всё, что из него вышло, подписано «СИНТЕТИКА — не приор».
- *   • По числу: в вилку идут только ЗАМЕРЫ кейсов (метка «замер» или журнал); допущения кейсов — нет (иначе приор
- *     пересказывал бы чужие догадки). Замеров меньше `minMeasuredCases` кейсов — отказ по этому числу.
- *   • Каждый кейс — один голос (медиана его шагов этого типа): кейс с пятью врачами не перевешивает кейс с одним.
- *   • Вилка = [мин, макс] значений по кейсам. При допущении «кейсы и новый бизнес — из одной отрасли, равноправны
- *     (обмениваемы)» следующий бизнес попадает в эту вилку с вероятностью (N − 1)/(N + 1) (порядковые статистики):
- *     при N = 3 — 50 %. Так и подписано: вилка приора — разброс МЕЖДУ бизнесами, а не знание об этом клиенте.
- *   • ПРИОР ВСЕГДА СЛАБЕЕ ЗАМЕРА: число с меткой «замер», с оценкой журнала или подтверждённое — не трогается;
- *     число «из интервью» клиента и число со своей вилкой — тоже (это сказано про ЭТОТ бизнес). Приор ложится
- *     только на «условно» / «не задано» / без метки и без своей вилки. Позже пришёл замер — он перекрывает приор
- *     (метка «замер» → VOI считает число измеренным, `apply` его больше не трогает).
- *   • Метка приора в модели клиента не содержит имён других кейсов — только отрасль и число кейсов.
- *   • Время в хранилище — в минутах (единица модели переводится); единица модели неизвестна — время не берётся.
+ * Rules (all enforced in code, with a refusal and a reason):
+ *   • STEP TYPE is an explicit human label: `business[<step>].stepType` / `business[<step>].routeTypes[<target>]` in
+ *     the model, or `stepTypes` / `routeTypes` in the case card. Without a label a number does not enter the priors.
+ *     No guessing by name.
+ *   • GATE: an industry prior exists only with ≥ `PRIORS_CONFIG.minCases` REAL cases in that industry. A synthetic
+ *     case (`origin: 'synthetic'`) is not a measurement and does not count towards the gate. Otherwise the refusal is
+ *     "the industry has N cases out of 3". `allowSynthetic` is only for demonstrating the mechanism: everything it
+ *     produces is labelled "SYNTHETIC — not a prior".
+ *   • Per number: only the cases' MEASUREMENTS enter the range (the "measured" mark or a log); the cases' assumptions
+ *     do not (otherwise the prior would retell someone else's guesses). Measurements in fewer than `minMeasuredCases`
+ *     cases — refusal for that number.
+ *   • Each case has one vote (the median of its steps of that type): a case with five doctors does not outweigh a
+ *     case with one.
+ *   • Range = [min, max] of the values across cases. Under the assumption "the cases and the new business come from
+ *     one industry and are exchangeable", the next business falls into this range with probability (N − 1)/(N + 1)
+ *     (order statistics): 50 % for N = 3. It is labelled accordingly: the prior range is the spread BETWEEN
+ *     businesses, not knowledge about this client.
+ *   • A PRIOR IS ALWAYS WEAKER THAN A MEASUREMENT: a number with the "measured" mark, with a log estimate or confirmed
+ *     is not touched; a number "from an interview" with the client and a number with its own range are not touched
+ *     either (they are statements about THIS business). A prior lands only on "assumed" / "not set" / unmarked numbers
+ *     without their own range. A measurement that arrives later overrides the prior (the "measured" mark → VOI treats
+ *     the number as measured and `apply` no longer touches it).
+ *   • The prior mark in the client's model contains no names of other cases — only the industry and the case count.
+ *   • Time in the store is in minutes (the model unit is converted); if the model unit is unknown, time is not taken.
  *
- * Чистые функции; файлы и гейт «не в репозиторий» — в `cli/ops-priors.ts`. LLM здесь ничего не считает.
+ * Pure functions; files and the "not in the repository" gate live in `cli/ops-priors.ts`. The LLM computes nothing here.
  */
 import type { SandboxNet } from './sandbox.js';
 import { edgePathOf, paramValue, rangeProblem, setMark, withParam, type ParamMark } from './param-marks.js';
@@ -34,7 +41,7 @@ import { PRIORS_CONFIG } from './priors-config.js';
 
 export const PRIOR_CARD_KIND = 'ops-architect/prior-case';
 export const PRIOR_STORE_KIND = 'ops-architect/industry-priors';
-/** Начало текста источника у метки приора — по нему VOI подписывает вилку «приор отрасли». */
+/** Start of the source text of a prior mark — VOI uses it to label the range as an industry prior. */
 export const PRIOR_NOTE_PREFIX = 'приор отрасли';
 
 export type CaseOrigin = 'real' | 'synthetic';
@@ -46,24 +53,24 @@ export const PARAM_WORD: Record<PriorParam, string> = {
 };
 export const MIN_PER: Record<TimeUnit, number> = { minute: 1, hour: 60, day: 1440, week: 10080 };
 
-/** id отрасли и типа: строчные буквы (любой алфавит), цифры, «-», «_»; до 40 знаков. */
+/** industry and type id: lowercase letters (any alphabet), digits, "-", "_"; up to 40 characters. */
 const TYPE_ID = /^[\p{Ll}\p{N}][\p{Ll}\p{N}_-]{0,39}$/u;
 export const typeIdProblem = (s: unknown): string | null => (typeof s === 'string' && TYPE_ID.test(s) ? null : 'строчные буквы, цифры, «-» или «_», до 40 знаков');
 
-/* ── карточка кейса ───────────────────────────────────────────────────── */
+/* ── case card ────────────────────────────────────────────────────────── */
 
 export interface PriorCard {
   kind: typeof PRIOR_CARD_KIND;
   version: 1;
-  /** имя кейса — только для хранилища владельца; в модели клиента не появляется */
+  /** case name — only for the owner's store; never appears in a client's model */
   caseId: string;
   industry: string;
-  /** происхождение данных кейса: синтетика в гейт не засчитывается */
+  /** origin of the case data: synthetic cases do not count towards the gate */
   origin: CaseOrigin;
-  /** путь к модели (относительно карточки) */
+  /** path to the model (relative to the card) */
   model: string;
   stepTypes?: Record<string, string>;
-  /** «A.to.B» → тип выхода */
+  /** "A.to.B" → exit type */
   routeTypes?: Record<string, string>;
 }
 
@@ -88,11 +95,11 @@ export function parseCard(text: string): PriorCard | string {
   return o as unknown as PriorCard;
 }
 
-/* ── метки типов ──────────────────────────────────────────────────────── */
+/* ── type labels ──────────────────────────────────────────────────────── */
 
 export interface Labels { steps: Record<string, string>; routes: Record<string, string> }
 
-/** Метки модели (`business`) + карточки. Конфликт, неизвестный шаг, плохой id — ошибка (не молчаливый пропуск). */
+/** Labels of the model (`business`) + the card. A conflict, an unknown step or a bad id is an error (not a silent skip). */
 export function labelsOf(net: SandboxNet, card?: Pick<PriorCard, 'stepTypes' | 'routeTypes'>): Labels | { errors: string[] } {
   const errors: string[] = [];
   const steps: Record<string, string> = {};
@@ -125,7 +132,7 @@ export function labelsOf(net: SandboxNet, card?: Pick<PriorCard, 'stepTypes' | '
 
 export interface LabeledPath { path: string; key: string; param: PriorParam; type: string }
 
-/** Числа модели, у которых есть тип: шаги с меткой (время, cv, своё терпение), выходы с меткой, приход. */
+/** Model numbers that have a type: labelled steps (time, cv, own patience), labelled exits, arrivals. */
 export function labeledPaths(net: SandboxNet, labels: Labels): LabeledPath[] {
   const out: LabeledPath[] = [];
   const add = (path: string, param: PriorParam, type: string): void => { out.push({ path, param, type, key: `${param}:${type}` }); };
@@ -137,7 +144,7 @@ export function labeledPaths(net: SandboxNet, labels: Labels): LabeledPath[] {
     if ((st.patienceMean ?? 0) > 0) add(`${st.id}.patienceMean`, 'patienceMean', t);
   }
   for (const [p, t] of Object.entries(labels.routes)) add(p, 'route', t);
-  // приход: без типа (один на модель); при профиле λ(t) cv прихода не действует — в приор не идёт
+  // arrivals: no type (one per model); with a profile λ(t) the arrival cv has no effect — it does not enter the prior
   if (net.source.profile === undefined) add('source.cv', 'arrivalCv', '*');
   if ((net.source.patienceMean ?? 0) > 0) add('source.patienceMean', 'sourcePatience', '*');
   return out;
@@ -145,10 +152,10 @@ export function labeledPaths(net: SandboxNet, labels: Labels): LabeledPath[] {
 
 export type PointBasis = 'measured' | 'interview' | 'assumed' | 'gap';
 
-/** Откуда число: замер/журнал/подтверждено → measured; иначе — как говорит метка. */
+/** Where the number comes from: measured/log/confirmed → measured; otherwise whatever the mark says. */
 export function basisOf(net: SandboxNet, path: string): PointBasis {
   const o = originOf(net, path);
-  // журнал — в любом виде: оценка `provenance` к этому числу или источник «журнал» у метки (даже при «условно»)
+  // a log in any form: a `provenance` estimate for this number or a "log" source on the mark (even when "assumed")
   if (o.tag === 'measured' || o.journal !== undefined || o.sources.some((s) => s.kind === 'log') || meaningOf(net, path).status === 'confirmed') return 'measured';
   if (o.tag === 'interview') return 'interview';
   if (o.tag === 'gap') return 'gap';
@@ -156,22 +163,23 @@ export function basisOf(net: SandboxNet, path: string): PointBasis {
 }
 
 /**
- * Ревью M1: для СБОРКИ приора — строже, чем для «перекрывает ли приор». В вилку идёт только то, что сам проект
- * называет замером: метка «замер» (не устаревшая — `originOf` переводит правленое в «условно»), подтверждённое
- * число, годная оценка журнала без метки. Слабый журнал под меткой «условно» (`weakJournal`, `--with-restored`)
- * приор перекрыть не даст (`basisOf`), но и в чужой приор замером не пойдёт.
+ * For BUILDING a prior the rule is stricter than for "does a prior override it". Only what the project itself calls
+ * a measurement enters the range: the "measured" mark (not stale — `originOf` turns an edited number into "assumed"),
+ * a confirmed number, a valid log estimate without a mark. A weak log under the "assumed" mark (`weakJournal`,
+ * `--with-restored`) prevents a prior from overriding the number (`basisOf`), but does not enter someone else's prior
+ * as a measurement either.
  */
 export function countsAsMeasurement(net: SandboxNet, path: string): boolean {
   return originOf(net, path).tag === 'measured' || meaningOf(net, path).status === 'confirmed';
 }
 
-/* ── точки кейса и хранилище ──────────────────────────────────────────── */
+/* ── case points and the store ────────────────────────────────────────── */
 
 export interface CasePoint { key: string; value: number; basis: Exclude<PointBasis, 'gap'>; path: string }
 
 export interface StoreCase { caseId: string; industry: string; origin: CaseOrigin; points: CasePoint[]; skipped: Array<{ path: string; why: string }> }
 
-/** Числа кейса по меткам; время → минуты. «Не задано» — не число кейса. */
+/** Numbers of a case by label; time → minutes. "Not set" is not a number of the case. */
 export function casePoints(net: SandboxNet, unit: TimeUnit | null, labels: Labels): { points: CasePoint[]; skipped: Array<{ path: string; why: string }> } {
   const points: CasePoint[] = [];
   const skipped: Array<{ path: string; why: string }> = [];
@@ -194,17 +202,17 @@ export function casePoints(net: SandboxNet, unit: TimeUnit | null, labels: Label
 export interface PriorStore {
   kind: typeof PRIOR_STORE_KIND;
   version: 1;
-  /** true — только агрегаты без имён кейсов и путей (такой файл можно держать где угодно) */
+  /** true — aggregates only, without case names and paths (such a file may be kept anywhere) */
   aggregated: boolean;
   cases?: StoreCase[];
   industries?: Record<string, AggIndustry>;
 }
 
 export interface AggParam {
-  /** медианы кейсов (замеры), по возрастанию — без имён */
+  /** case medians (measurements), ascending — without names */
   real: number[];
   synthetic: number[];
-  /** кейсов, где число есть, но не замер (допущение/интервью) — в вилку не идут */
+  /** cases where the number exists but is not a measurement (assumption/interview) — they do not enter the range */
   notMeasured: { real: number; synthetic: number };
 }
 export interface AggIndustry { cases: { real: number; synthetic: number }; params: Record<string, AggParam> }
@@ -215,9 +223,9 @@ const median = (xs: readonly number[]): number => {
   return s.length % 2 === 1 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
 };
 
-/** Агрегат по отраслям: кейс — один голос (медиана его замеров по ключу). */
+/** Aggregate by industry: a case is one vote (the median of its measurements per key). */
 export function aggregate(cases: readonly StoreCase[]): Record<string, AggIndustry> {
-  // ревью LOW: id «constructor» / «__proto__» не должен попадать в прототип — словари без прототипа
+  // an id like "constructor" / "__proto__" must not hit the prototype — use prototype-less dictionaries
   const out: Record<string, AggIndustry> = Object.create(null) as Record<string, AggIndustry>;
   for (const c of cases) {
     const ind = (out[c.industry] ??= { cases: { real: 0, synthetic: 0 }, params: Object.create(null) as Record<string, AggParam> });
@@ -248,9 +256,9 @@ const isCount = (x: unknown): x is number => Number.isInteger(x) && (x as number
 const sortedFinite = (x: unknown): boolean => Array.isArray(x) && x.every((v, i) => typeof v === 'number' && Number.isFinite(v) && (i === 0 || (x[i - 1] as number) <= v));
 
 /**
- * Ревью M5: агрегат проверяется на внутреннюю согласованность (иначе «3 кейса» и 8 чисел в вилке — подпись
- * «8 кейсов»). Подделку целиком (выдуманные кейсы) файл не отличит — хранилище есть доверенный файл владельца;
- * это сказано в отчёте. null — годен.
+ * The aggregate is checked for internal consistency (otherwise "3 cases" with 8 numbers in the range would be
+ * labelled "8 cases"). A wholesale forgery (invented cases) cannot be detected from the file — the store is a trusted
+ * file of the owner; the report says so. null — valid.
  */
 export function aggProblem(industries: unknown): string | null {
   if (industries === null || typeof industries !== 'object' || Array.isArray(industries)) return 'industries — объект';
@@ -285,14 +293,14 @@ export function parseStore(text: string): PriorStore | string {
   return o as PriorStore;
 }
 
-/* ── гейт и приор числа ───────────────────────────────────────────────── */
+/* ── gate and the prior of a number ───────────────────────────────────── */
 
 export interface PriorsCfg { minCases: number; minMeasuredCases: number; allowSynthetic: boolean }
 export const priorsCfg = (over: Partial<PriorsCfg> = {}): PriorsCfg => ({ minCases: PRIORS_CONFIG.minCases, minMeasuredCases: PRIORS_CONFIG.minMeasuredCases, allowSynthetic: false, ...over });
 
 export interface GateResult { ok: boolean; industry: string; real: number; synthetic: number; counted: number; need: number; synthetic_used: boolean; why: string }
 
-/** ГЕЙТ этапа 12: реальных кейсов отрасли ≥ порога. Синтетика — только с allowSynthetic и с пометкой. */
+/** GATE: real cases in the industry ≥ the threshold. Synthetic ones only with allowSynthetic and with a label. */
 export function industryGate(agg: Record<string, AggIndustry>, industry: string, cfg: PriorsCfg): GateResult {
   const c = agg[industry]?.cases ?? { real: 0, synthetic: 0 };
   const counted = c.real + (cfg.allowSynthetic ? c.synthetic : 0);
@@ -306,7 +314,7 @@ export function industryGate(agg: Record<string, AggIndustry>, industry: string,
 
 export interface Prior { lo: number; hi: number; likely: number; n: number; coverage: number; synthetic: boolean }
 
-/** Вилка приора по ключу (в единицах хранилища: время — минуты). Отказ — с причиной. */
+/** Prior range for a key (in store units: time in minutes). A refusal comes with a reason. */
 export function priorFor(agg: Record<string, AggIndustry>, industry: string, key: string, cfg: PriorsCfg): Prior | { refused: string } {
   const g = industryGate(agg, industry, cfg);
   if (!g.ok) return { refused: g.why };
@@ -319,10 +327,10 @@ export function priorFor(agg: Record<string, AggIndustry>, industry: string, key
   const lo = vals[0]!; const hi = vals[vals.length - 1]!;
   if (!(hi > lo)) return { refused: `«${key}»: все ${vals.length} кейсов дали одно число — вилка-точка, разброса между бизнесами не видно` };
   const n = vals.length;
-  return { lo, hi, likely: median(vals), n, coverage: (n - 1) / (n + 1), synthetic: g.synthetic_used }; // ревью LOW: гейт открыла синтетика — пометка, даже если вилка из реальных
+  return { lo, hi, likely: median(vals), n, coverage: (n - 1) / (n + 1), synthetic: g.synthetic_used }; // if synthetic cases opened the gate, the result is flagged even when the range itself comes from real cases
 }
 
-/* ── применение к новой модели ────────────────────────────────────────── */
+/* ── applying to a new model ──────────────────────────────────────────── */
 
 export type ApplyStatus = 'applied' | 'measured' | 'interview' | 'own-range' | 'refused' | 'dead';
 export interface ApplyItem { path: string; key: string; status: ApplyStatus; why: string; value?: number; lo?: number; hi?: number; was?: number; n?: number }
@@ -333,15 +341,16 @@ export function priorNote(industry: string, p: Prior, loM: number, hiM: number, 
   return `${PRIOR_NOTE_PREFIX} «${industry}», ${p.n} кейсов${p.synthetic ? ' (СИНТЕТИКА — не замер)' : ''}: ${sig(loM)}–${sig(hiM)}, медиана ${sig(likelyM)}; следующий бизнес в вилке ≈ ${Math.round(p.coverage * 100)} %`;
 }
 
-/** Метка — приор отрасли (не замер): по тексту источника, который пишет только `applyPriors`. */
+/** The mark is an industry prior (not a measurement): detected by the source text that only `applyPriors` writes. */
 export function isPriorMark(m: ParamMark | undefined): boolean {
   return m !== undefined && m.tag !== 'measured' && typeof m.source === 'string' && m.source.startsWith(PRIOR_NOTE_PREFIX);
 }
 
 /**
- * Приор отрасли на неизмеренные числа модели. Гейт не выполнен — ни одного числа (все `refused` с причиной гейта).
- * Замер/журнал/интервью/своя вилка — не трогаются. «Не задано» получает медиану приора; прочие — своё число, вилку
- * приора (число вне вилки — вилка расширяется до него, с пометкой).
+ * Applies the industry prior to the unmeasured numbers of a model. If the gate is not met, no number is touched (all
+ * are `refused` with the gate reason). Measured/log/interview/own-range numbers are not touched. "Not set" gets the
+ * prior median; the others keep their number and get the prior range (if the number lies outside the range, the range
+ * is widened to include it, with a note).
  */
 export function applyPriors(net: SandboxNet, unit: TimeUnit | null, labels: Labels, agg: Record<string, AggIndustry>, industry: string, cfg: PriorsCfg): { net: SandboxNet; items: ApplyItem[]; gate: GateResult } {
   const gate = industryGate(agg, industry, cfg);
@@ -355,26 +364,26 @@ export function applyPriors(net: SandboxNet, unit: TimeUnit | null, labels: Labe
     if (b === 'measured') { items.push({ ...base, status: 'measured', why: 'замер/журнал перекрывает приор — число не тронуто', value: v }); continue; }
     if (b === 'interview') { items.push({ ...base, status: 'interview', why: 'число из интервью этого бизнеса — приор не подставлен (задайте вилку сами)', value: v }); continue; }
     const mark = out.params?.[lp.path];
-    // ревью LOW: число правили после замера — след замера не затираем приором, человек разбирается сам
-    // (только у бывшего замера/журнала: поправленное допущение — обычное допущение)
+    // the number was edited after a measurement — do not overwrite the measurement trail with a prior, let a human sort it out
+    // (only for a former measurement/log: an edited assumption is an ordinary assumption)
     const stale = mark?.tag === 'measured' || (mark?.sources ?? []).some((s) => s.kind === 'log') ? originOf(out, lp.path).staleNote : undefined;
     if (stale !== undefined) { items.push({ ...base, status: 'refused', why: `${stale} — приор не подставлен, сначала разберитесь с замером`, value: v }); continue; }
     if (mark?.lo !== undefined && mark.hi !== undefined && !isPriorMark(mark)) { items.push({ ...base, status: 'own-range', why: 'у числа своя вилка — приор её не заменяет', value: v }); continue; }
-    // гейт — внутри priorFor (тот же текст причины); отдельной проверки не нужно (мутант M14 эквивалентен)
+    // the gate is checked inside priorFor (same reason text); a separate check here would be redundant
     const p = priorFor(agg, industry, lp.key, cfg);
     if ('refused' in p) { items.push({ ...base, status: 'refused', why: p.refused, value: v }); continue; }
     if (TIME_PARAMS.has(lp.param) && unit === null) { items.push({ ...base, status: 'refused', why: 'единица времени модели не записана — время приора (минуты) не перевести', value: v }); continue; }
     const k = TIME_PARAMS.has(lp.param) ? 1 / MIN_PER[unit!] : 1;
     const likely = sig(p.likely * k);
     let lo = sig(p.lo * k); let hi = sig(p.hi * k);
-    // ревью H1: долю выхода не сдвигаем никогда — сдвиг перекроит соседние выходы (и их замеры); «не задано» у доли
-    // получает только вилку приора, число остаётся как есть
+    // an exit share is never shifted — a shift would reshape the neighbouring exits (and their measurements); a "not set"
+    // share only gets the prior range, the number stays as it is
     const gap = b === 'gap' && lp.param !== 'route';
     const value = gap ? likely : v;
     let why = gap ? `не задано → медиана приора ${likely}` : b === 'gap' ? 'не задано (доля выхода): вилка приора, число не сдвинуто — сдвиг перекроил бы соседние выходы' : 'допущение → вилка приора';
     if (value < lo || value > hi) { why += `; число ${value} вне вилки отрасли ${lo}–${hi} — вилка расширена до него (проверьте допущение)`; lo = Math.min(lo, value); hi = Math.max(hi, value); }
     const { lo: _l, hi: _h, source: _s, at, ...rest } = mark ?? { tag: 'assumed' as const };
-    // «не задано» получает новое число — прежнее `at` о старом числе; у допущения число то же, `at` остаётся
+    // "not set" gets a new number — the previous `at` refers to the old number; an assumption keeps its number, so `at` stays
     const next: ParamMark = { ...rest, ...(!gap && at !== undefined ? { at } : {}), tag: 'assumed', source: priorNote(industry, p, lo, hi, likely), lo, hi };
     const rp = rangeProblem(out, lp.path, next);
     if (rp !== null) { items.push({ ...base, status: 'dead', why: rp, value: v }); continue; }

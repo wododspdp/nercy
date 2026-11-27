@@ -1,24 +1,25 @@
 /**
- * Ф27 — fork/join и барьер синхронизации в движке.
+ * Fork/join and the synchronization barrier in the engine.
  *
- * ТРИ МАРШРУТА ПОДТВЕРЖДЕНИЯ (замкнутой формы для барьера при k>2 не существует,
- * поэтому одного маршрута мало — см. `docs/plans/phase27-forkjoin.md` §2):
- *   1. **границы без всякого эталона** — `max_i W_i ≤ W_join ≤ Σ_i W_i`;
- *   2. **вырожденные случаи с известным ответом** — k=1 (барьер обязан быть прозрачным
- *      БИТ-В-БИТ) и детерминированные равные ветви (`W_join` = длительность ветви);
- *   3. **опубликованное точное решение k=2** (Flatto–Hahn / Nelson–Tantawi 1988) —
- *      число, посчитанное вне этого проекта.
- *   (+ четвёртый, офлайновый: кросс-валидация с SimPy, `crossval.test.ts` и
+ * THREE ROUTES OF CONFIRMATION (no closed form exists for the barrier at k>2,
+ * so one route is not enough):
+ *   1. **bounds without any reference** — `max_i W_i ≤ W_join ≤ Σ_i W_i`;
+ *   2. **degenerate cases with a known answer** — k=1 (the barrier must be transparent
+ *      BIT FOR BIT) and deterministic equal branches (`W_join` = branch duration);
+ *   3. **the published exact solution for k=2** (Flatto–Hahn / Nelson–Tantawi 1988) —
+ *      a number computed outside this project.
+ *   (+ a fourth, offline one: cross-validation against SimPy, `crossval.test.ts` and
  *      `tools/crossval`.)
  *
- * Ни один тест здесь не сверяет движок с гармоническим приближением как с истиной —
- * наоборот, ЗАМЕРЯЕТСЯ ошибка приближения (правило проекта, заведённое в Ф25 про PSA).
+ * No test here checks the engine against the harmonic approximation as if it were the
+ * truth — on the contrary, the approximation's error is MEASURED (the same project rule
+ * as for PSA in the non-stationary tests).
  */
 import { describe, it, expect } from 'vitest';
 import { createHash } from 'node:crypto';
 import { simulate, type NetworkCfg, type RunResult } from './sim.js';
-// `Dist` живёт в dist.ts и из sim.js НЕ реэкспортируется — этот импорт ронял tsc
-// с Ф27, и ни один прогон тестов его не ловил (vite/vitest стирают типы)
+// `Dist` lives in dist.ts and is NOT re-exported from sim.js — importing it from there broke
+// tsc, and no test run caught it (vite/vitest erase types)
 import type { Dist } from './dist.js';
 import { forkJoinK2MM1, harmonicNumber, parallelSpeedup } from '../../analytic/src/forkjoin.js';
 
@@ -26,7 +27,7 @@ const E = (mean: number): Dist => ({ kind: 'exponential', mean });
 const D = (mean: number): Dist => ({ kind: 'deterministic', mean });
 const LN = (mean: number, cv: number): Dist => ({ kind: 'lognormal', mean, cv });
 
-/** src → F → k станций → J → sink. Каноническая сеть фазы. */
+/** src → F → k stations → J → sink. The canonical fork/join network. */
 function fjNet(arr: Dist, branches: Dist[], opts: { require?: number; servers?: number } = {}): NetworkCfg {
   const ids = branches.map((_, i) => `B${i}`);
   return {
@@ -53,7 +54,7 @@ const sdOf = (xs: number[]): number => {
 };
 const seOf = (xs: number[]): number => sdOf(xs) / Math.sqrt(xs.length);
 
-/** Средние по репликациям времена ветвей и время сборки одного барьера. */
+/** Replication means of the branch times and the assembly time of one barrier. */
 function barrierStats(rs: RunResult[], joinId = 'J'): { branch: number[]; assembly: number; lead: number } {
   const js = rs.map((r) => r.joins!.find((x) => x.id === joinId)!);
   const k = js[0]!.branchSojournMean.length;
@@ -62,7 +63,7 @@ function barrierStats(rs: RunResult[], joinId = 'J'): { branch: number[]; assemb
   return { branch, assembly: meanOf(js.map((x) => x.assemblyMean)), lead: meanOf(rs.map((r) => r.leadMean)) };
 }
 
-/* ─────────────────── МАРШРУТ 2: вырожденные случаи ─────────────────── */
+/* ─────────────────── ROUTE 2: degenerate cases ─────────────────── */
 
 describe('Ф27 маршрут 2a: одна ветвь ⇒ барьер ПРОЗРАЧЕН бит-в-бит', () => {
   const withBarrier: NetworkCfg = {
@@ -83,8 +84,8 @@ describe('Ф27 маршрут 2a: одна ветвь ⇒ барьер ПРОЗ�
   };
 
   /**
-   * Хэш ПОЛНЫХ массивов, а не агрегатов: сдвиг одного элемента `leadTimes` или одной
-   * точки ряда телеметрии агрегат может не пошевелить, а хэш ловит его наверняка.
+   * A hash of the FULL arrays, not of aggregates: a shift of one `leadTimes` element or
+   * one telemetry series point may not move an aggregate, but the hash catches it for sure.
    */
   const fingerprint = (net: NetworkCfg): string => {
     const lines: string[] = [];
@@ -103,7 +104,7 @@ describe('Ф27 маршрут 2a: одна ветвь ⇒ барьер ПРОЗ�
   it('sha256 полного поведения совпадает с прогоном БЕЗ барьера', () => {
     const a = fingerprint(withBarrier);
     expect(a).toBe(fingerprint(without));
-    // пин на случай, если однажды «совпало, потому что оба сломались одинаково»
+    // a pin in case one day "they match because both broke in the same way"
     expect(a).toBe('05aea374fc020feb8ee37c5877f0ec932818367086804c075a38757a4b35f159');
   });
 
@@ -111,15 +112,15 @@ describe('Ф27 маршрут 2a: одна ветвь ⇒ барьер ПРОЗ�
     const r = simulate(withBarrier, { seed: 4242, warmup: 200, horizon: 3000 });
     expect(r.joins).toHaveLength(1);
     expect(r.joins![0]!.assembled).toBe(2272);
-    // ЗАМЕР поправил ожидание: `branchesCreated` считается в момент расщепления, а
-    // `assembled` — в момент выпуска, поэтому на горизонте остаются НЕДОСОБРАННЫЕ ветви.
-    // Ожидалось равенство — получено 2285 против 2272, разница 13 = WIP на срезе окна.
+    // The MEASUREMENT corrected the expectation: `branchesCreated` is counted at the moment
+    // of the split and `assembled` at the moment of release, so UNASSEMBLED branches remain at
+    // the horizon. Equality was expected — got 2285 versus 2272; the difference 13 = WIP at the window cut.
     expect(r.forkJoin!.branchesCreated).toBe(2285);
     expect(r.forkJoin!.branchesCreated - r.joins![0]!.assembled).toBe(13);
-    // одна ветвь никогда никого не ждёт ⇒ WIP барьера ровно нуль
+    // a single branch never waits for anyone ⇒ the barrier WIP is exactly zero
     expect(r.joins![0]!.Lbarrier).toBe(0);
     expect(r.joins![0]!.branchWaitMean).toBe(0);
-    // а время сборки = сквозное время единственной ветви
+    // and the assembly time = the sojourn time of the only branch
     expect(r.joins![0]!.assemblyMean).toBeCloseTo(r.joins![0]!.branchSojournMean[0]!, 12);
     expect(r.joins![0]!.assemblyMean).toBeCloseTo(r.leadMean, 12);
   });
@@ -136,7 +137,7 @@ describe('Ф27 маршрут 2a: одна ветвь ⇒ барьер ПРОЗ�
 describe('Ф27 маршрут 2b: детерминированные равные ветви ⇒ ответ известен точно', () => {
   it('k ветвей по 1.0, без очередей ⇒ W_join = 1.0 при ЛЮБОМ k', () => {
     for (const k of [1, 2, 3, 5]) {
-      // λ мала и серверов много ⇒ ожидания нет, сборка = длительность ветви
+      // λ is small and there are many servers ⇒ no waiting, assembly = branch duration
       const net = fjNet(D(20), Array.from({ length: k }, () => D(1)), { servers: 4 });
       const rs = reps(net, 4, 200, 4000);
       const { assembly, branch } = barrierStats(rs);
@@ -153,7 +154,7 @@ describe('Ф27 маршрут 2b: детерминированные равны�
   });
 });
 
-/* ─────────────────── МАРШРУТ 1: границы без эталона ─────────────────── */
+/* ─────────────────── ROUTE 1: bounds without a reference ─────────────────── */
 
 describe('Ф27 маршрут 1: границы max_i W_i ≤ W_join ≤ Σ_i W_i', () => {
   const configs: Array<[string, NetworkCfg]> = [
@@ -183,7 +184,7 @@ describe('Ф27 маршрут 1: границы max_i W_i ≤ W_join ≤ Σ_i W_
     const { branch, assembly } = barrierStats(rs);
     const lower = Math.max(...branch);
     const upper = branch.reduce((a, b) => a + b, 0);
-    // замер: 1.4393 ≤ 2.5260 ≤ 4.3004 — запас 75 % снизу и 41 % сверху
+    // measured: 1.4393 ≤ 2.5260 ≤ 4.3004 — a 75 % margin below and 41 % above
     expect(assembly / lower).toBeGreaterThan(1.5);
     expect(assembly / upper).toBeLessThan(0.7);
   });
@@ -198,17 +199,17 @@ describe('Ф27 маршрут 1: границы max_i W_i ≤ W_join ≤ Σ_i W_
     const full = barrierStats(reps(fjNet(E(2), [E(0.4), E(1.6)], { require: 2 }), 20, 2000, 12000));
     const part = barrierStats(reps(fjNet(E(2), [E(0.4), E(1.6)], { require: 1 }), 20, 2000, 12000));
     const lower = Math.max(...part.branch);
-    // require=2: граница держится (8.19 ≥ 8.17)
+    // require=2: the bound holds (8.19 ≥ 8.17)
     expect(full.assembly).toBeGreaterThanOrEqual(Math.max(...full.branch) - 1e-9);
-    // require=1: сборка = МИНИМУМ, нижняя граница пробита в 17 раз
+    // require=1: assembly = the MINIMUM, the lower bound is broken by a factor of 17
     expect(part.assembly).toBeLessThan(lower);
     expect(lower / part.assembly).toBeGreaterThan(10);
-    // Σ как верхняя граница держится и здесь
+    // Σ as the upper bound holds here too
     expect(part.assembly).toBeLessThanOrEqual(part.branch.reduce((a, b) => a + b, 0) + 1e-9);
   });
 });
 
-/* ─────────────────── МАРШРУТ 3: опубликованное точное k=2 ─────────────────── */
+/* ─────────────────── ROUTE 3: the published exact k=2 ─────────────────── */
 
 describe('Ф27 маршрут 3: DES против точного решения k=2 (Flatto–Hahn / Nelson–Tantawi)', () => {
   it('расхождение названо ЧИСЛОМ на ρ = 0.2 / 0.4 / 0.6 / 0.8', () => {
@@ -227,23 +228,23 @@ describe('Ф27 маршрут 3: DES против точного решения 
         `   [Ф27 k=2 против точного] ρ=${r.rho}: DES ${r.des.toFixed(4)} ± ${r.se.toFixed(4)} · `
         + `точное ${r.exact.toFixed(4)} · ${(r.rel * 100).toFixed(2)}% = ${r.sigma.toFixed(2)}σ`,
       );
-      // допуск SIM Прил. E: ±10 %; замер держится в пределах 0.5 %
+      // accepted tolerance: ±10 %; the measurement stays within 0.5 %
       expect(Math.abs(r.rel)).toBeLessThan(0.03);
       expect(Math.abs(r.sigma)).toBeLessThan(4);
     }
-    // и ещё жёстче на самом информативном якоре
+    // and even tighter on the most informative anchor
     const r06 = rows.find((x) => x.rho === 0.6)!;
     expect(r06.exact).toBeCloseTo(3.5625, 12);
     expect(Math.abs(r06.rel)).toBeLessThan(0.01);
   });
 
   it('ветви по отдельности — обычные M/M/1: W_ветви = 1/(μ−λ), четвёртый маршрут', () => {
-    // сквозное время ОДНОЙ ветви в fork-join сети совпадает с одиночной M/M/1,
-    // потому что барьер стоит ПОСЛЕ и на входной поток не влияет
+    // the sojourn time of ONE branch in a fork-join network equals that of a standalone
+    // M/M/1, because the barrier sits AFTER it and does not affect the input stream
     const rs = reps(fjNet(E(1 / 0.6), [E(1), E(1)]), 30, 5000, 45000);
     const { branch } = barrierStats(rs);
     for (const b of branch) expect(b).toBeCloseTo(2.5, 1); // 1/(1−0.6) = 2.5
-    // а сборка ЗАМЕТНО больше любой из них — на 42 %
+    // while the assembly is NOTICEABLY larger than either of them — by 42 %
     const { assembly } = barrierStats(rs);
     expect(assembly / Math.max(...branch)).toBeGreaterThan(1.3);
   });
@@ -256,7 +257,7 @@ describe('Ф27 маршрут 3: DES против точного решения 
   });
 });
 
-/* ─────────────────── DoD 4: ошибка приближения ─────────────────── */
+/* ─────────────────── Approximation error ─────────────────── */
 
 describe('Ф27 ошибка гармонического приближения — ЗАМЕР, а не эталон', () => {
   it('H₂/μ против DES: −9 % при ρ=0.1, −48 % при ρ=0.5, −79 % при ρ=0.8', () => {
@@ -269,13 +270,13 @@ describe('Ф27 ошибка гармонического приближения 
     for (const [rho, des, rel] of got) {
       // eslint-disable-next-line no-console
       console.log(`   [Ф27 приближение H₂] ρ=${rho}: DES ${des.toFixed(4)} · H₂=1.5 · ошибка ${(rel * 100).toFixed(2)}%`);
-      expect(rel).toBeLessThan(0); // приближение ВСЕГДА занижает: очередей оно не видит
+      expect(rel).toBeLessThan(0); // the approximation ALWAYS underestimates: it does not see queues
     }
     expect(got[0]![2]).toBeCloseTo(-0.0927, 2);
     expect(got[1]![2]).toBeCloseTo(-0.1863, 2);
     expect(got[2]![2]).toBeCloseTo(-0.4779, 2);
     expect(got[3]![2]).toBeCloseTo(-0.7864, 2);
-    // монотонно хуже с ростом загрузки
+    // monotonically worse as utilization grows
     for (let i = 1; i < got.length; i++) expect(got[i]![2]).toBeLessThan(got[i - 1]![2]);
   });
 
@@ -289,7 +290,7 @@ describe('Ф27 ошибка гармонического приближения 
   });
 });
 
-/* ─────────────────── DoD 5: разброс и число ветвей ─────────────────── */
+/* ─────────────────── Spread and the number of branches ─────────────────── */
 
 describe('Ф27 главный урок: при РАВНЫХ средних решает РАЗБРОС', () => {
   it('4 набора со средним ветви ровно 1.0: W_join расходится в 6 раз, p95 — в 13', () => {
@@ -305,12 +306,12 @@ describe('Ф27 главный урок: при РАВНЫХ средних ре�
       // eslint-disable-next-line no-console
       console.log(`   [Ф27 разброс, среднее ветви 1.0] ${name}: W_join ${w.toFixed(4)}, p95 ${p.toFixed(3)}`);
     }
-    // порядок строгий и по среднему, и по хвосту
+    // the order is strict both in the mean and in the tail
     for (let i = 1; i < rows.length; i++) {
       expect(rows[i]![1]).toBeGreaterThan(rows[i - 1]![1]);
       expect(rows[i]![2]).toBeGreaterThan(rows[i - 1]![2]);
     }
-    // числа урока
+    // the numbers of the lesson
     expect(rows[0]![1]).toBeCloseTo(1.33, 1);
     expect(rows[3]![1]).toBeCloseTo(8.2, 0);
     expect(rows[3]![1] / rows[0]![1]).toBeGreaterThan(5); // ×6.2
@@ -338,16 +339,16 @@ describe('Ф27 число ветвей: постановка фазы ПОПРА
     // eslint-disable-next-line no-console
     console.log(`   [Ф27 ветви, работа на ветвь = 1.0] W_join по k=1,2,3,5: ${w.map((x) => x.toFixed(4)).join(' · ')}`);
     for (let i = 1; i < w.length; i++) expect(w[i]!).toBeGreaterThan(w[i - 1]!);
-    expect(w[1]! / w[0]!).toBeCloseTo(1.47, 1); // добавление ВТОРОЙ ветви: +47 %
+    expect(w[1]! / w[0]!).toBeCloseTo(1.47, 1); // adding a SECOND branch: +47 %
     expect(w[3]! / w[0]!).toBeCloseTo(2.17, 1);
-    // важное: добавление ветви ухудшает отклик, хотя КАЖДАЯ ветвь быстрая
+    // the important part: adding a branch worsens the response although EVERY branch is fast
     expect(w[3]!).toBeGreaterThan(2 * w[0]!);
   });
 
   it('(б) неизменная СУММАРНАЯ работа ⇒ W_join ПАДАЕТ — постановка была неверна', () => {
-    // Постановка фазы требовала показать «во сколько раз РАСТЁТ W_join при увеличении
-    // числа ветвей при неизменной суммарной работе». Замер: при фиксированной суммарной
-    // работе W_join ПАДАЕТ (τ·H_k/k убывает). Растёт не время, а ПОТЕРЯ против идеала.
+    // The original task asked to show "by what factor W_join GROWS as the number of branches
+    // increases at constant total work". Measured: at fixed total work W_join FALLS
+    // (τ·H_k/k decreases). What grows is not the time but the LOSS against the ideal.
     const w: number[] = [];
     for (const k of [1, 2, 4, 8]) {
       w.push(meanOf(reps(fjNet(E(1 / lam), Array.from({ length: k }, () => E(1 / k))), 20, 5000, 45000).map((r) => r.leadMean)));
@@ -376,17 +377,17 @@ describe('Ф27 число ветвей: постановка фазы ПОПРА
     for (const [k, got, limit] of rows) {
       // eslint-disable-next-line no-console
       console.log(`   [Ф27 равная мощность] k=${k}: ускорение ×${got.toFixed(3)} (идеал ×${k}, предел барьера ×${limit.toFixed(3)})`);
-      // измеренное ускорение НИКОГДА не достигает идеала k — потолок ставит барьер
+      // the measured speedup NEVER reaches the ideal k — the barrier sets the ceiling
       expect(got).toBeLessThan(k * 0.75);
-      // и держится вблизи гармонического предела (±10 %)
+      // and stays near the harmonic limit (±10 %)
       expect(Math.abs(got / limit - 1)).toBeLessThan(0.1);
     }
-    // главное число: 8 ветвей ⇒ ×2.86 при 8-кратном распараллеливании
+    // the headline number: 8 branches ⇒ ×2.86 for 8-fold parallelization
     expect(rows[2]![1]).toBeCloseTo(2.86, 1);
   });
 });
 
-/* ─────────────────── ЧТО НЕЛЬЗЯ СЛОМАТЬ ─────────────────── */
+/* ─────────────────── WHAT MUST NOT BREAK ─────────────────── */
 
 describe('Ф27 закон Литтла на сети с барьером — ПО РОДИТЕЛЯМ', () => {
   it('L = λ·W сходится на асимметричном барьере (расхождение < 0.5 %)', () => {
@@ -402,10 +403,10 @@ describe('Ф27 закон Литтла на сети с барьером — П�
     const L = meanOf(rs.map((r) => r.Lsystem));
     const th = meanOf(rs.map((r) => r.throughput));
     const W = meanOf(rs.map((r) => r.leadMean));
-    // ветвей вдвое больше родителей — вот и вся «×2»
+    // there are twice as many branches as parents — that is the whole "×2"
     const branchRate = meanOf(rs.map((r) => r.forkJoin!.branchesCreated / r.windowLen));
     expect(branchRate / th).toBeCloseTo(2, 1);
-    expect(Math.abs(L / (branchRate * W) - 1)).toBeGreaterThan(0.45); // ошибка ≈ ×2
+    expect(Math.abs(L / (branchRate * W) - 1)).toBeGreaterThan(0.45); // error ≈ ×2
   });
 
   it('и на ВЛОЖЕННЫХ барьерах тоже (там ветвей уже 3 на родителя)', () => {
@@ -427,13 +428,13 @@ describe('Ф27 закон Литтла на сети с барьером — П�
     const th = meanOf(rs.map((r) => r.throughput));
     const W = meanOf(rs.map((r) => r.leadMean));
     expect(Math.abs(L / (th * W) - 1)).toBeLessThan(0.01);
-    // 2 ветви внешнего fork'а + 2 внутреннего = 4 на родителя
+    // 2 branches of the outer fork + 2 of the inner one = 4 per parent
     expect(meanOf(rs.map((r) => r.forkJoin!.branchesCreated / r.departures))).toBeCloseTo(4, 1);
-    // внешний барьер медленнее внутреннего — иначе вложенность была бы фикцией
+    // the outer barrier is slower than the inner one — otherwise nesting would be fictitious
     const j1 = barrierStats(rs, 'J1');
     const j2 = barrierStats(rs, 'J2');
     expect(j1.assembly).toBeGreaterThan(j2.assembly);
-    expect(j1.branch[1]).toBeCloseTo(j2.assembly, 1); // ветвь «F2» = сборка внутреннего барьера
+    expect(j1.branch[1]).toBeCloseTo(j2.assembly, 1); // branch "F2" = assembly of the inner barrier
   });
 
   it('баланс РОДИТЕЛЕЙ закрыт: arrivals = departures + dlq + dropped (± хвост окна)', () => {
@@ -454,13 +455,13 @@ describe('Ф27 закон Литтла на сети с барьером — П�
     const r = simulate(net, { seed: 99, warmup: 500, horizon: 20000, maxVisits: 6, dlqOnMaxVisits: 'dead' });
     expect(r.arrivals).toBe(6662);
     expect(r.departures + r.dlqCount + r.dropped).toBe(6662);
-    // провал сборки учтён явно, а не превратился в фантомный WIP
+    // an assembly failure is accounted for explicitly rather than turning into phantom WIP
     expect(r.forkJoin!.abortedParents).toBe(8);
     expect(r.dlqCount).toBe(8);
-    // у каждой погибшей ветви ровно одна сестра-сирота
+    // every dead branch has exactly one orphan sibling
     expect(r.forkJoin!.orphanBranches).toBe(8);
     expect(r.joins![0]!.orphanBranches).toBe(8);
-    // ветви создавались парами
+    // branches were created in pairs
     expect(r.forkJoin!.branchesCreated).toBe(2 * r.arrivals);
   });
 });
@@ -479,7 +480,7 @@ describe('Ф27 барьер сосуществует с прежней физи�
       ],
     };
     const r = simulate(net, { seed: 5, warmup: 2000, horizon: 22000 });
-    // родители реально стояли на выходе барьера — иначе канал LblockedOut был бы декорацией
+    // parents really stood at the barrier's exit — otherwise the LblockedOut channel would be decoration
     expect(r.joins![0]!.LblockedOut).toBeGreaterThan(0.1);
     expect(Math.abs(r.Lsystem / (r.throughput * r.leadMean) - 1)).toBeLessThan(0.01);
   });
@@ -498,11 +499,11 @@ describe('Ф27 барьер сосуществует с прежней физи�
     };
     const r = simulate(net, { seed: 11, warmup: 2000, horizon: 22000 });
     const P = r.stations.find((s) => s.id === 'P')!;
-    // апстрим действительно блокировался (68 % серверо-времени), а не терял ветви
+    // the upstream was really blocked (68 % of server-time) rather than losing branches
     expect(P.blockedShare).toBeGreaterThan(0.5);
     expect(r.dropped).toBe(0);
-    // атомарность: ветвей ровно вдвое больше собранных родителей, ни одна не потерялась
-    // (разница возможна только на недосчитанный WIP горизонта — здесь он нулевой)
+    // atomicity: exactly twice as many branches as assembled parents, none lost
+    // (a difference is possible only for uncounted WIP at the horizon — here it is zero)
     expect(r.forkJoin!.branchesCreated - 2 * r.forkJoin!.assembled).toBe(0);
     expect(r.forkJoin!.abortedParents).toBe(0);
     expect(Math.abs(r.Lsystem / (r.throughput * r.leadMean) - 1)).toBeLessThan(0.01);
@@ -534,10 +535,10 @@ describe('Ф27 барьер сосуществует с прежней физи�
     };
     const noGuard = simulate(net, { seed: 3, warmup: 2000, horizon: 22000 });
     expect(noGuard.forkJoin!.abortedParents).toBe(0);
-    // rework делает ветвь B медленнее ветви A, хотя сервис почти тот же
+    // rework makes branch B slower than branch A although the service is almost the same
     const s = barrierStats([noGuard]);
     expect(s.branch[1]!).toBeGreaterThan(s.branch[0]! * 1.5);
-    // а предохранитель срезает часть заявок — и это видно как ПРОВАЛ СБОРКИ, не как тишина
+    // and the visit limit cuts off some items — visible as an ASSEMBLY FAILURE, not as silence
     const guarded = simulate(net, { seed: 3, warmup: 2000, horizon: 22000, maxVisits: 2 });
     expect(guarded.forkJoin!.abortedParents).toBeGreaterThan(0);
     expect(guarded.dropped).toBe(guarded.forkJoin!.abortedParents);
@@ -549,14 +550,14 @@ describe('Ф27 барьер сосуществует с прежней физи�
     const netPart = fjNet(E(2), [E(0.4), E(1.6)], { require: 1 });
     const rf = simulate(netFull, { seed: 21, warmup: 2000, horizon: 22000 });
     const rp = simulate(netPart, { seed: 21, warmup: 2000, horizon: 22000 });
-    // отклик рухнул к быстрой ветви
+    // the response collapsed to the fast branch
     expect(rp.leadMean).toBeLessThan(rf.leadMean / 10);
-    // но загрузка МЕДЛЕННОЙ ветви не изменилась: работа-то никуда не делась
+    // but the utilization of the SLOW branch did not change: the work has not gone anywhere
     const bFull = rf.stations.find((s) => s.id === 'B1')!;
     const bPart = rp.stations.find((s) => s.id === 'B1')!;
     expect(bPart.rho).toBeCloseTo(bFull.rho, 6);
     expect(bPart.Wq).toBeCloseTo(bFull.Wq, 6);
-    // опоздавшие ветви посчитаны отдельно, а не «потерялись»
+    // late branches are counted separately rather than "lost"
     expect(rp.forkJoin!.lateBranches).toBeGreaterThan(0);
     expect(rf.forkJoin!.lateBranches).toBe(0);
     expect(rp.joins![0]!.branchesAbsorbed).toBe(rp.joins![0]!.assembled + rp.joins![0]!.lateBranches);
@@ -570,7 +571,7 @@ describe('Ф27 барьер сосуществует с прежней физи�
   });
 });
 
-/* ─────────────────── JIDOKA: конфигурации, которые обязаны падать ─────────────────── */
+/* ─────────────────── JIDOKA: configurations that must fail ─────────────────── */
 
 describe('Ф27 jidoka: молчаливая потеря родителя запрещена конструкцией', () => {
   const run = (net: NetworkCfg): void => {
@@ -591,8 +592,8 @@ describe('Ф27 jidoka: молчаливая потеря родителя зап
   });
 
   it('ветвь ведёт в sink ВЛОЖЕННО (после внутреннего барьера) — рантайм-контур', () => {
-    // статическая проверка тут останавливается на J2 и пропускает дефект;
-    // ловит второй контур — `recordDeparture`
+    // the static check stops at J2 here and misses the defect;
+    // the second line of defence — `recordDeparture` — catches it
     expect(() => run({
       nodes: [
         { id: 'src', kind: 'source', interarrival: E(1), route: 'F1' },
@@ -600,7 +601,7 @@ describe('Ф27 jidoka: молчаливая потеря родителя зап
         { id: 'A', kind: 'station', servers: 1, service: E(1), out: [{ to: 'J1', prob: 1 }] },
         { id: 'F2', kind: 'fork', branches: ['B'] },
         { id: 'B', kind: 'station', servers: 1, service: E(1), out: [{ to: 'J2', prob: 1 }] },
-        { id: 'J2', kind: 'join', out: [{ to: 'sink', prob: 1 }] }, // ← дефект: должно быть в J1
+        { id: 'J2', kind: 'join', out: [{ to: 'sink', prob: 1 }] }, // ← defect: should go to J1
         { id: 'J1', kind: 'join', out: [{ to: 'sink', prob: 1 }] },
         { id: 'sink', kind: 'sink' },
       ],

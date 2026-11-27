@@ -1,8 +1,8 @@
 /**
- * Пункт 1 (калибровка сдвига клиента): у прихода по записи два калибруемых числа — `lateShift` (часы, любой знак,
- * по умолчанию 0) и `lateScale` (> 0, по умолчанию 1): L' = lateShift + lateScale · L. Метки на них
- * (`source.lateShift`, `class.<id>.lateScale`, …) читаются/пишутся, перебираются и подгоняются калибровкой.
- * Эталоны в тестах — независимые: точки сдвига пересчитаны руками, цели калибровки сняты на ДРУГИХ случайных числах.
+ * Calibration of the customer shift: an arrival by appointment has two calibrated numbers — `lateShift` (hours, any sign,
+ * default 0) and `lateScale` (> 0, default 1): L' = lateShift + lateScale · L. Marks on them
+ * (`source.lateShift`, `class.<id>.lateScale`, …) are read/written, swept and fitted by calibration.
+ * The references in the tests are independent: the shift points are recomputed by hand, the calibration targets are taken on OTHER random numbers.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type RunResult } from '@ops/core';
@@ -44,13 +44,13 @@ describe('сдвиг клиента: пути меток', () => {
     expect(paramValue(net, 'source.lateScale')).toBe(1);
     expect(paramValue(net, 'class.выдача.lateShift')).toBe(0);
     expect(paramValue(net, 'class.выдача.lateScale')).toBe(1);
-    // у класса «приёмка» своего appointment нет — путь не годен
+    // the acceptance class has no appointment of its own — the path is invalid
     expect(paramValue(net, 'class.приёмка.lateShift')).toBeUndefined();
     expect(paramValue(net, 'class.нет.lateShift')).toBeUndefined();
     const bare = defaultSandboxNet();
     expect(paramValue(bare, 'source.lateShift')).toBeUndefined();
     expect(paramValue(bare, 'source.lateScale')).toBeUndefined();
-    // заданные — читаются
+    // set ones are read
     net.source.appointment!.lateShift = -0.7;
     net.source.classes![0]!.appointment!.lateScale = 2.5;
     expect(paramValue(net, 'source.lateShift')).toBe(-0.7);
@@ -117,13 +117,13 @@ describe('сдвиг клиента: пути меток', () => {
     net = setMark(net, 'class.выдача.lateShift', { tag: 'assumed', lo: -2, hi: 3 });
     net = setMark(net, 'source.lateScale', { tag: 'assumed', lo: 0.5, hi: 2 });
     expect(pruneMarks(net)).toBe(net);
-    // класс убрали
+    // the class was removed
     const noCls: SandboxNet = { ...net, source: { ...net.source, classes: net.source.classes!.filter((c) => c.id !== 'выдача') } };
     expect(Object.keys(pruneMarks(noCls).params!)).toEqual(['source.lateScale']);
-    // у класса сняли appointment
+    // the appointment was removed from the class
     const noAppt: SandboxNet = { ...net, source: { ...net.source, classes: net.source.classes!.map((c) => ({ id: c.id, share: c.share, priority: c.priority })) } };
     expect(Object.keys(pruneMarks(noAppt).params!)).toEqual(['source.lateScale']);
-    // у источника сняли appointment
+    // the appointment was removed from the source
     const { appointment: _a, ...src } = net.source;
     expect(Object.keys(pruneMarks({ ...net, source: src }).params!)).toEqual(['class.выдача.lateShift']);
   });
@@ -184,11 +184,11 @@ describe('сдвиг клиента: пути меток', () => {
     net.source.classes![0]!.appointment!.measureAt = { station: 'class', at: 'start' };
     const m = setMark(net, 'class.выдача.lateShift', { tag: 'assumed' });
     expect(assumedCount(m, 'class')).toBe(0);
-    // ↶: было 0 без метки → правка до 1 с меткой «условно» → откат к 0 возвращает «без метки»
+    // undo: it was 0 without a mark → edited to 1 with the "assumed" mark → reverting to 0 restores "unmarked"
     const before = net0();
     const cur = setMark(withParam(before, 'source.lateShift', 1), 'source.lateShift', { tag: 'assumed' });
     expect(restoreMarks(before, before.params, cur).params?.['source.lateShift']).toBeUndefined();
-    // число не менялось — метка остаётся
+    // the number did not change — the mark stays
     expect(restoreMarks(withParam(before, 'source.lateShift', 1), before.params, cur).params?.['source.lateShift']).toEqual({ tag: 'assumed' });
   });
 
@@ -207,13 +207,13 @@ describe('сдвиг клиента: в движок (toNetworkCfg)', () => {
     net.source.classes![0]!.appointment!.lateShift = 0.5;
     net.source.classes![0]!.appointment!.lateScale = 2;
     const cls = srcOf(net).classes![0]!.appointment!;
-    // эталон руками: (0,-2)→-3.5; (0.02,-1)→-1.5; (0.5,1.2)→2.9; (0.78,3)→6.5; (0.96,12)→24.5; (1,30)→60.5
+    // the reference by hand: (0,-2)→-3.5; (0.02,-1)→-1.5; (0.5,1.2)→2.9; (0.78,3)→6.5; (0.96,12)→24.5; (1,30)→60.5
     expect(cls.lateness.points).toEqual([[0, -3.5], [0.02, -1.5], [0.5, 2.9], [0.78, 6.5], [0.96, 24.5], [1, 60.5]]);
     expect(cls).not.toHaveProperty('lateShift');
     expect(cls).not.toHaveProperty('lateScale');
-    // у источника полей нет — едет как есть
+    // the source has no such fields — passed through as is
     expect(srcOf(net).appointment!.lateness.points).toEqual(PTS);
-    // сеть Проектировщика не тронута
+    // the Designer's network is untouched
     expect((net.source.classes![0]!.appointment!.lateness as { points: Array<[number, number]> }).points).toEqual(PTS);
   });
 
@@ -263,7 +263,7 @@ describe('сдвиг клиента: в движок (toNetworkCfg)', () => {
     expect(back.source.classes![0]!.appointment).toEqual(net.source.classes![0]!.appointment);
     const raw = JSON.parse(exportSandbox(net)) as { net: { source: { appointment: Record<string, unknown> } } };
     raw.net.source.appointment['lateShift'] = 'чуть';
-    // отказ РАЗБОРА (структурный, с местом поля), а не только поздний отказ валидатора
+    // a PARSE refusal (structural, with the field location), not only a late validator refusal
     expect(() => importSandbox(JSON.stringify(raw))).toThrow(/source\.appointment\.lateShift: ожидалось конечное число/);
     raw.net.source.appointment['lateShift'] = 0;
     raw.net.source.appointment['lateScale'] = -2;
@@ -291,7 +291,7 @@ describe('сдвиг клиента: живая калибровка', () => {
     return out;
   };
 
-  // ревью e276393 (M1): второе сочетание сидов — на нём мутация «фаза 2 обнуляет ошибку совпавших целей» проваливается
+  // a second seed combination — on it the mutation "phase 2 zeroes the error of matched targets" fails
   it.each([[4242, 20261109], [1, 12]])('цели lag.выдача.p50 и lag.выдача.over:3 (истина shift=0.5, scale=1.5; сид истины %i, сид прогона %i) → подгонка находит shift и scale', async (truthSeed, runSeed) => {
     const run = runWith(runSeed);
     const TRUE = { shift: 0.5, scale: 1.5 };
@@ -302,9 +302,9 @@ describe('сдвиг клиента: живая калибровка', () => {
     const g = (x: RunResult) => x.appointment!.find((a) => a.id === 'выдача')!;
     const p50 = truth.reduce((a, x) => a + g(x).p50, 0) / R;
     const over3 = truth.reduce((a, x) => a + g(x).shares.find((s) => s.threshold === 3)!.share, 0) / R;
-    // независимая проверка эталона: квантиль точек руками — median L = 1.2 → 0.5 + 1.5·1.2 = 2.3;
+    // an independent check of the reference: the quantile of the points by hand — median L = 1.2 → 0.5 + 1.5·1.2 = 2.3;
     // P(0.5 + 1.5 L > 3) = P(L > 5/3) = 1 − (0.5 + 0.28·(5/3 − 1.2)/1.8) ≈ 0.4274
-    // выборка (5 репликаций) шумит вокруг теории — на втором сочетании сидов p50 = 2.357
+    // the sample (5 replications) is noisy around the theory — on the second seed combination p50 = 2.357
     expect(Math.abs(p50 - 2.3)).toBeLessThan(0.1);
     expect(Math.abs(over3 - 0.4274)).toBeLessThan(0.05);
 
@@ -317,17 +317,17 @@ describe('сдвиг клиента: живая калибровка', () => {
     expect(rep.status).toBe('matched');
     const shift = rep.params.find((p) => p.path === 'class.выдача.lateShift')!.fitted;
     const scale = rep.params.find((p) => p.path === 'class.выдача.lateScale')!.fitted;
-    // база была shift 0, scale 1 — подгонка ушла к истине (а не осталась у базы)
+    // the base was shift 0, scale 1 — the fit moved towards the truth (instead of staying at the base)
     expect(Math.abs(shift - TRUE.shift)).toBeLessThan(0.35);
     expect(Math.abs(scale - TRUE.scale)).toBeLessThan(0.25);
     expect(Math.abs(scale - 1)).toBeGreaterThan(0.2);
-    // независимый оракул (без движка): по подогнанным числам квантильная функция точек, посчитанная руками.
-    // p50 = shift + scale·1.2; порог (3 − shift)/scale на отрезке [1.2; 3] ↔ q = 0.5 + 0.28·(x − 1.2)/1.8
+    // an independent oracle (without the engine): the quantile function of the points computed by hand from the fitted numbers.
+    // p50 = shift + scale·1.2; the threshold (3 − shift)/scale on the segment [1.2; 3] ↔ q = 0.5 + 0.28·(x − 1.2)/1.8
     const qOf = (x: number): number => 0.5 + 0.28 * (x - 1.2) / 1.8;
-    // подогнанные числа дают ЦЕЛИ (снятые на выборке), а не теорию: цель и теория расходятся на шум выборки
+    // the fitted numbers yield the TARGETS (taken on a sample), not the theory: target and theory differ by sampling noise
     expect(Math.abs(shift + scale * 1.2 - p50)).toBeLessThan(0.08);
     expect(Math.abs((1 - qOf((3 - shift) / scale)) - over3)).toBeLessThan(0.02);
-    // поле записано в сеть; метка осталась допущением, источник дописан
+    // the field is written into the network; the mark stays an assumption, the source is appended
     expect(rep.net!.source.classes![0]!.appointment!.lateShift).toBe(shift);
     expect(rep.net!.params!['class.выдача.lateShift']!.source).toMatch(/со слов старшего; подогнано калибровкой/);
   });
@@ -349,7 +349,7 @@ describe('ревью e276393: переполнение и мёртвая мет�
     const { unusedRanges } = await import('./sensitivity.js');
     let n = setMark(net0(), 'class.выдача.lateScale', { tag: 'interview', lo: 0.5, hi: 2 });
     expect(unusedRanges(n, true).some((x) => x.path === 'class.выдача.lateScale' && x.acts)).toBe(true);
-    // снимаем запись у класса — метка мёртвая
+    // remove the appointment from the class — the mark is dead
     n = { ...n, source: { ...n.source, classes: n.source.classes!.map((c) => { const { appointment: _a, ...rest } = c; return rest; }) } };
     expect(unusedRanges(n, true).some((x) => x.path === 'class.выдача.lateScale')).toBe(false);
   });
@@ -364,7 +364,7 @@ describe('ревью e276393 L1: фаза 2 не жжёт бюджет, когд
       return out;
     };
     let n = net0();
-    // один исполнитель: оба числа растят ожидание — фаза 1 уводит оба к верхним краям (угол куба)
+    // a single performer: both numbers increase waiting — phase 1 drives both to the upper edges (a cube corner)
     n = { ...n, stations: n.stations.map((x, i) => (i === 0 ? { ...x, servers: 1 } : x)) };
     n = setMark(n, 'S1.serviceMean', { tag: 'assumed', lo: 0.05, hi: 0.15 });
     n = setMark(n, 'source.lambda', { tag: 'assumed', lo: 1, hi: 5 });
@@ -372,7 +372,7 @@ describe('ревью e276393 L1: фаза 2 не жжёт бюджет, когд
     const rep = await calibrate(n, run, { budget: 40 });
     expect(rep.status).toBe('partial');
     expect(rep.params.every((p) => p.atBound !== null)).toBe(true);
-    // фаза 1 ≈ 17 прогонов; с фазой 2 в углу — весь бюджет 40
+    // phase 1 ≈ 17 runs; with phase 2 in the corner — the whole budget of 40
     expect(rep.evals).toBeLessThan(30);
   });
 });

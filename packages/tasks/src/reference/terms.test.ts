@@ -42,15 +42,15 @@ describe('глоссарий терминов (раздел 3 корпуса): �
   });
 
   it('счётчик: 95 терминов §3 + 69 терминов §6 корпуса', () => {
-    // В §3 corpus.md фактически перечислено 95 строк-терминов (17+9+8+6+10+9+4+9+5+15+3).
-    // Ф46 добавила §6 (новые предметы Ф30–Ф44) — 69 терминов в шести НОВЫХ группах;
-    // ни один термин §3 при этом не тронут, что и пинит проверка ниже.
-    // Ф52 добавила §7 (механики движка без корпуса) — 16 терминов в трёх НОВЫХ
-    // группах, тем же порядком: старые группы не тронуты, что пинят проверки ниже.
-    // Ф53 добавила §8 (узел-задержка) — 4 термина в ОДНОЙ новой группе `delay`,
-    // тем же порядком. Замер до Ф53: по узлу-задержке 0 терминов при физике,
-    // которая в движке уже есть.
-    expect(REF_TERMS.length).toBe(207); // С2 (06.11): +11 — раздел 9 корпуса (механизмы инструмента); С4: +t-findings-money; П2 (22.11): +10 — раздел 11
+    // §3 of corpus.md actually lists 95 term rows (17+9+8+6+10+9+4+9+5+15+3).
+    // §6 (new subjects) added 69 terms in six NEW groups; no §3 term was touched,
+    // which the check below pins.
+    // §7 (engine mechanics that had no corpus) added 16 terms in three NEW groups
+    // the same way: the old groups are untouched, which the checks below pin.
+    // §8 (delay node) added 4 terms in ONE new group, `delay`, the same way. Before
+    // that there were 0 terms on the delay node although the physics was already
+    // in the engine.
+    expect(REF_TERMS.length).toBe(207); // includes 11 from corpus section 9 (tool mechanisms), t-findings-money and 10 from section 11
   });
 
   it('распределение по группам раздела 3 НЕ изменилось (старые термины не тронуты)', () => {
@@ -87,24 +87,24 @@ describe('глоссарий терминов (раздел 3 корпуса): �
 
   it('распределение по группам раздела 8 корпуса (Ф53)', () => {
     const count = (g: TermGroup) => REF_TERMS.filter((t) => t.group === g).length;
-    expect(count('delay')).toBe(5); // С1 (06.11): + рейс (t-trip-batch, §8.8)
+    expect(count('delay')).toBe(5); // includes the trip batch (t-trip-batch, §8.8)
   });
 
   it('распределение по группам раздела 9 корпуса (С2 06.11)', () => {
     const count = (g: TermGroup) => REF_TERMS.filter((t) => t.group === g).length;
-    expect(count('mechanisms')).toBe(12); // С2 (06.11): +11 — механизмы инструмента; С4: +деньги на находках
+    expect(count('mechanisms')).toBe(12); // 11 tool mechanisms + money on findings
   });
 
   it('распределение по группам раздела 11 корпуса (П2 22.11)', () => {
     const count = (g: TermGroup) => REF_TERMS.filter((t) => t.group === g).length;
-    expect(count('process')).toBe(10); // темп, календарь (3), перезапуск и переналадка, совместные ресурсы (2), поломки и ТО
+    expect(count('process')).toBe(10); // pace, calendar (3), restart and changeover, shared resources (2), breakdowns and maintenance
   });
 });
 
 describe('глоссарий терминов §8: узел-задержка отделён от станции (Ф53)', () => {
   it('у узла-задержки очереди нет и загрузка НЕ определена — сказано прямо', () => {
-    // Это и есть находка Ф53: моделирование дороги станцией приписывало ей очередь
-    // и узкое место, которых в реальности нет.
+    // The key finding here: modelling a transit as a station gave it a queue
+    // and a bottleneck that do not exist in reality.
     expect(byId('t-delay-node').definition).toContain('Очереди в нём нет');
     expect(byId('t-delay-node').definition).toContain('загрузка не определена');
     expect(byId('t-delay-node').definition, 'С1: условие рейса и места').toContain('без рейса и без вместимости места');
@@ -125,7 +125,7 @@ describe('глоссарий терминов §8: узел-задержка о�
 
 describe('глоссарий терминов §6: выборочная сверка смысла (Ф46)', () => {
   it('SPC: допуск и контрольные пределы разведены явно', () => {
-    // Самая частая ошибка чтения карты — считать границы допуска пределами процесса.
+    // The most common chart-reading mistake is to take specification limits for process limits.
     expect(byId('t-specification-limits').definition).toContain('ИЗВНЕ процесса');
     expect(byId('t-capability-vs-performance').definition).toContain('дрейф');
     expect(byId('t-arl').group).toBe('spc');

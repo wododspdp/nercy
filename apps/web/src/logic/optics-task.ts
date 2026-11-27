@@ -1,31 +1,31 @@
 /**
- * Ф45 — механика «Цена одной оптики».
+ * The mechanic "The price of a single lens".
  *
- * Четыре междисциплинарных ядра (Ф44) вычислимы, но человек их не проходит.
- * Эта механика делает стык предметом решения, а не иллюстрацией.
+ * The four interdisciplinary cores are computable, but a person does not get to work through them.
+ * This mechanic makes the junction of disciplines the subject of a decision rather than an illustration.
  *
- * ── Почему вопрос поставлен именно так ────────────────────────────────────
+ * ── Why the question is posed this way ────────────────────────────────────
  *
- * Очевидная постановка «дай оптимальный ответ» НЕ РАБОТАЕТ: оптимум всегда даёт
- * денежная оптика, поэтому стратегия «всегда считай деньги» была бы верна в
- * 100% случаев и механика не различала бы понимание и зубрёжку.
+ * The obvious formulation "give the optimal answer" DOES NOT WORK: the optimum always comes from
+ * the money lens, so the strategy "always compute money" would be right in
+ * 100% of cases and the mechanic would not tell understanding from rote learning.
  *
- * Поэтому спрашивается другое: **какой САМОЙ ПРОСТОЙ дисциплины здесь
- * достаточно.** Инженерное правило «держи потери ниже порога» не суеверие — оно
- * оптимально при определённом соотношении цен (замер Ф44: потеря 0.06% при цене
- * слота ≈0.02) и катастрофично при другом (154% при дорогих слотах, 275% при
- * дорогом ожидании — два независимых канала). Уметь отличать эти случаи и есть
- * предмет.
+ * So something else is asked: **which SIMPLEST discipline is
+ * enough here.** The engineering rule "keep losses below a threshold" is not a superstition — it
+ * is optimal at a certain price ratio (measured: a 0.06% loss at a slot price
+ * of ≈0.02) and catastrophic at another (154% with expensive slots, 275% with
+ * expensive waiting — two independent channels). Telling these cases apart is
+ * the subject.
  *
- * Отсюда обе тупые стратегии ломаются по построению:
- *  • «всегда деньги» — число верное, но оптика не минимальная там, где хватало
- *    простого правила: считать экономику, когда достаточно инженерного порога, —
- *    это тоже ошибка, просто дорогая по времени, а не по деньгам;
- *  • «всегда простое правило» — число неверное там, где его не хватает.
- * Набор с ГАРАНТИРОВАННЫМ составом (минимум одна ситуация каждого рода) делает
- * провал обеих стратегий неизбежным, а не вероятным: одиночный инстанс скрывает
- * везение — в Ф31 стратегия «называть только CSL» давала 71% и упала до 0%
- * только на наборе.
+ * Hence both dumb strategies break by construction:
+ *  • "always money" — the number is right, but the lens is not the minimal one where
+ *    a simple rule was enough: computing the economics when an engineering threshold suffices
+ *    is also a mistake, just an expensive one in time rather than in money;
+ *  • "always the simple rule" — the number is wrong where the rule is not enough.
+ * A set with a GUARANTEED composition (at least one situation of each kind) makes
+ * the failure of both strategies inevitable rather than probable: a single instance hides
+ * luck — in an earlier mechanic the strategy "always name only CSL" scored 71% and fell to 0%
+ * only on a set.
  */
 import {
   bufferThreeWays, bufferProfit, capacityByQueueing, capacityByMoney,
@@ -34,30 +34,30 @@ import {
 } from '@ops/analytic';
 import { mulberry32 } from '@ops/core';
 
-/** Дисциплина, которой игрок объявляет решение. */
+/** The discipline by which the player declares the decision. */
 export type Optic = 'queueing' | 'inventory' | 'spc' | 'money';
 
-/** Допуск, внутри которого простая оптика считается ДОСТАТОЧНОЙ, % от оптимума. */
+/** Tolerance within which the simple lens counts as ENOUGH, % of the optimum. */
 export const ENOUGH_TOLERANCE_PCT = 5;
 
-/** Допуск на числовой ответ игрока (Приложение E: analytic ±10%). */
+/** Tolerance on the player's numeric answer (analytic ±10%). */
 export const ANSWER_TOLERANCE = 0.1;
 
 export interface BufferSituation {
   kind: 'buffer';
   sys: BufferSystem;
   prices: BufferPrices;
-  /** вопрос игроку: сколько мест ёмкости держать */
+  /** the question to the player: how many capacity places to keep */
   question: string;
-  /** ответ простой (инженерной) оптики */
+  /** answer of the simple (engineering) lens */
   simpleAnswer: number;
-  /** ответ денежной оптики — оптимум */
+  /** answer of the money lens — the optimum */
   optimum: number;
-  /** во сколько обошлась бы простая оптика, % от оптимума */
+  /** what the simple lens would have cost, % of the optimum */
   costOfSimplePct: number;
-  /** достаточно ли простой оптики */
+  /** whether the simple lens is enough */
   simpleIsEnough: boolean;
-  /** минимально достаточная дисциплина */
+  /** the minimal sufficient discipline */
   minimalOptic: Optic;
 }
 
@@ -66,7 +66,7 @@ export interface VariabilitySituation {
   process: Parameters<typeof variabilityThreeWays>[0];
   prices: Parameters<typeof variabilityThreeWays>[1];
   question: string;
-  /** ответ SPC-оптики: 1 = вмешаться, 0 = терпеть */
+  /** answer of the SPC lens: 1 = intervene, 0 = tolerate */
   simpleAnswer: number;
   optimum: number;
   costOfSimplePct: number;
@@ -77,70 +77,69 @@ export interface VariabilitySituation {
 export type OpticsSituation = BufferSituation | VariabilitySituation;
 
 export interface OpticsAnswer {
-  /** какой дисциплиной игрок объявил решение */
+  /** by which discipline the player declared the decision */
   optic: Optic;
-  /** его число */
+  /** the player's number */
   value: number;
 }
 
 export interface SituationVerdict {
   situation: OpticsSituation;
   answer: OpticsAnswer;
-  /** объявлена ли МИНИМАЛЬНО достаточная дисциплина */
+  /** whether the MINIMAL sufficient discipline was declared */
   opticCorrect: boolean;
-  /** попало ли число в допуск от оптимума */
+  /** whether the number is within tolerance of the optimum */
   valueCorrect: boolean;
-  /** обе половины сразу */
+  /** both halves at once */
   correct: boolean;
-  /** во что обошёлся бы его ответ, % от оптимума */
+  /** what the player's answer would have cost, % of the optimum */
   costPaidPct: number;
-  /** объяснение — что именно он упустил */
+  /** explanation — what exactly the player missed */
   reason: string;
 }
 
 export interface OpticsSetVerdict {
   perSituation: SituationVerdict[];
-  /** доля ситуаций, где верны ОБЕ половины */
+  /** share of situations where BOTH halves are right */
   score: number;
-  /** доля, где верна дисциплина */
+  /** share where the discipline is right */
   opticScore: number;
-  /** доля, где верно число */
+  /** share where the number is right */
   valueScore: number;
-  /** суммарная переплата по набору, % */
+  /** total overpayment over the set, % */
   totalCostPct: number;
   passed: boolean;
 }
 
-/** Порог сдачи набора. */
 /**
- * Порог сдачи. Ревью Ф45: при 0.8 и наборе из 6 регэксп-стратегия сдавала
- * каждый пятый набор. При 8 ситуациях и 0.85 нужно 7 из 8 — остаточная
- * корреляция цены с родом (она ФИЗИЧЕСКАЯ: дорогой слот действительно чаще
- * требует экономики) перестаёт давать проходной балл.
+ * Pass threshold of a set. At 0.8 and a set of 6 a regexp strategy passed
+ * every fifth set. With 8 situations and 0.85, 7 of 8 are needed — the residual
+ * correlation of price with kind (it is PHYSICAL: an expensive slot really does more often
+ * require economics) no longer yields a passing score.
  */
 export const PASS_THRESHOLD = 0.85;
 
-/* ───────────────── генерация ситуаций ───────────────── */
+/* ───────────────── situation generation ───────────────── */
 
 function bufferSituation(rng: () => number, wantSimpleEnough: boolean): BufferSituation {
-  // загрузка и приборы варьируются всегда — иначе набор узнаётся по числам
+  // utilization and servers always vary — otherwise the set is recognized by its numbers
   const c = 1 + Math.floor(rng() * 3);
   const rho = 0.7 + rng() * 0.22;
   const mu = 1;
   const lambda = Number((rho * c * mu).toFixed(3));
 
   /*
-   * Ревью Ф45 (BLOCKER-1): первая редакция брала цены из НЕПЕРЕСЕКАЮЩИХСЯ
-   * диапазонов для «хватает простого» и «не хватает» (слот 0.004…0.016 против
-   * 0.25…0.55, штраф 30…50 против 4…8). Любой из трёх маркеров читался из текста
-   * задачи регулярным выражением, и стратегия «порог по цене слота + верное
-   * число» сдавала 100% наборов, не считая ничего.
+   * The first version took prices from NON-OVERLAPPING
+   * ranges for "the simple one is enough" and "it is not" (slot 0.004…0.016 versus
+   * 0.25…0.55, penalty 30…50 versus 4…8). Any of the three markers could be read from the task
+   * text by a regular expression, and the strategy "a threshold on the slot price + the right
+   * number" passed 100% of sets without computing anything.
    *
-   * Теперь цены берутся из ОДНОГО пересекающегося пула, а род ситуации
-   * определяется КОМБИНАЦИЕЙ (слот × ожидание × штраф × загрузка), которую по
-   * одному числу не восстановить. Нужный род добирается отбором — но отбор идёт
-   * по замеру, а маргинальные распределения цен у обоих родов перекрываются.
-   * Проверяется тестом на перекрытие, а не обещанием.
+   * Now prices come from ONE overlapping pool, and the kind of a situation
+   * is determined by the COMBINATION (slot × waiting × penalty × utilization), which cannot be
+   * recovered from a single number. The needed kind is obtained by selection — but the selection goes
+   * by measurement, and the marginal price distributions of both kinds overlap.
+   * This is checked by an overlap test, not promised.
    */
   const logUniform = (lo: number, hi: number): number =>
     Math.exp(Math.log(lo) + rng() * (Math.log(hi) - Math.log(lo)));
@@ -152,7 +151,7 @@ function bufferSituation(rng: () => number, wantSimpleEnough: boolean): BufferSi
     costOfDelayPerUnitTime: logUniform(0.004, 2),
     costPerServer: 1 + rng() * 3,
   };
-  void wantSimpleEnough; // род задаётся отбором в generateOpticsSet, не ценами
+  void wantSimpleEnough; // the kind is set by selection in generateOpticsSet, not by prices
 
   const sys: BufferSystem = { lambda, mu, c, lossTarget: 0.01, serviceTarget: 0.95, maxK: 90 };
   const v = bufferThreeWays(sys, prices);
@@ -166,10 +165,10 @@ function bufferSituation(rng: () => number, wantSimpleEnough: boolean): BufferSi
     sys,
     prices,
     /*
-     * Ревью Ф45 (BLOCKER-3): в условии не было revenuePerUnit, costPerServer и
-     * порогов, а без них денежный оптимум невычислим — задача была нерешаема по
-     * показанному, и «пруф решаемости» держался на чтении ответа из модели.
-     * Теперь в тексте ВСЕ параметры, от которых зависит любой из трёх ответов.
+     * The statement used to lack revenuePerUnit, costPerServer and the
+     * thresholds, and without them the money optimum cannot be computed — the task was unsolvable from
+     * what was shown, and the "proof of solvability" relied on reading the answer from the model.
+     * Now the text holds ALL parameters that any of the three answers depends on.
      */
     question:
       `Узел: ${c} прибор(ов), λ=${lambda}, μ=${mu} (время обслуживания 1/μ). `
@@ -189,17 +188,17 @@ function bufferSituation(rng: () => number, wantSimpleEnough: boolean): BufferSi
 }
 
 function variabilitySituation(rng: () => number, wantSimpleEnough: boolean): VariabilitySituation {
-  // загрузка задаётся ПЕРВОЙ, λ выводится из неё: обратный порядок давал
-  // ρ ≥ 1, и ядро честно отказывалось считать нестационарную систему
+  // utilization is set FIRST and λ is derived from it: the reverse order gave
+  // ρ ≥ 1, and the core honestly refused to compute a non-stationary system
   const servers = 1 + Math.floor(rng() * 2);
   const meanServiceTime = 0.06 + rng() * 0.04;
   const rho = 0.6 + rng() * 0.3;
   const lambda = (rho * servers) / meanServiceTime;
 
   /*
-   * SPC-оптика («сигнал → вмешаться») права там, где особые причины часты, а
-   * остановка дёшева, и неправа там, где сигналы почти всегда ложные. Границу
-   * задаёт частота причин против ARL карты, а не сила сдвига.
+   * The SPC lens ("signal → intervene") is right where special causes are frequent and
+   * a stop is cheap, and wrong where signals are almost always false. The boundary
+   * is set by the frequency of causes against the chart's ARL, not by the size of the shift.
    */
   const process = {
     lambda,
@@ -210,7 +209,7 @@ function variabilitySituation(rng: () => number, wantSimpleEnough: boolean): Var
     cvServiceBase: 1,
     cvServiceNow: 1.2 + rng() * 0.8,
   };
-  // тот же принцип, что в буфере: один пересекающийся пул, род — от комбинации
+  // the same principle as for the buffer: one overlapping pool, the kind comes from the combination
   const logU = (lo: number, hi: number): number =>
     Math.exp(Math.log(lo) + rng() * (Math.log(hi) - Math.log(lo)));
   const prices = {
@@ -233,8 +232,8 @@ function variabilitySituation(rng: () => number, wantSimpleEnough: boolean): Var
     kind: 'variability',
     process,
     prices,
-    // BLOCKER-3: без λ, числа приборов, частоты особых причин и ARL решение
-    // невычислимо — раньше их не было в тексте ни разу
+    // without λ, the number of servers, the frequency of special causes and the ARL the decision
+    // cannot be computed — the text must contain them
     question:
       `Поток λ=${lambda.toFixed(2)}, ${servers} прибор(ов), время обслуживания `
       + `${meanServiceTime.toFixed(3)} (загрузка ${(lambda * meanServiceTime / servers).toFixed(2)}). `
@@ -255,35 +254,35 @@ function variabilitySituation(rng: () => number, wantSimpleEnough: boolean): Var
 }
 
 /**
- * Набор с ГАРАНТИРОВАННЫМ составом: в нём заведомо есть и ситуации, где простой
- * оптики достаточно, и ситуации, где она разоряет. Без этой гарантии набор
- * иногда оказывался бы однородным, и однодисциплинарная стратегия проходила бы
- * его целиком — ровно то везение, которое скрывает одиночный инстанс.
+ * A set with a GUARANTEED composition: it certainly contains both situations where the simple
+ * lens is enough and situations where it is ruinous. Without this guarantee a set
+ * would sometimes be homogeneous, and a single-discipline strategy would pass
+ * it entirely — exactly the luck a single instance hides.
  *
- * Состав проверяется, а не предполагается: если сгенерированная ситуация не
- * попала в нужный род (цены — вход, а достаточность — РЕЗУЛЬТАТ замера),
- * попытка повторяется с другим бросков ГСЧ.
+ * The composition is checked, not assumed: if a generated situation did not
+ * fall into the needed kind (prices are an input, sufficiency is the RESULT of a measurement),
+ * the attempt is repeated with another RNG draw.
  */
 export function generateOpticsSet(seed: number, n = 8): OpticsSituation[] {
   const rng = mulberry32(seed);
   const out: OpticsSituation[] = [];
 
   /*
-   * План состава ПЕРЕМЕШИВАЕТСЯ, и доля «хватает простого» плавает.
+   * The composition plan is SHUFFLED, and the share of "the simple one is enough" floats.
    *
-   * Замер поймал здесь чит в первой редакции: при жёстком плане
-   * (`i % 2`, `i % 4 < 2`) последовательность верных дисциплин всегда была одна
-   * и та же — queueing, spc, money, money, queueing, spc. Её можно выучить и
-   * сдавать набор, не считая ничего: стратегия «число верно, дисциплина по
-   * циклу» сдавала 50% наборов при среднем балле 41.7%. Порядок и пропорция
-   * обязаны зависеть от seed, иначе анти-чит держится на незнании игрока.
+   * A measurement caught a cheat here in the first version: with a rigid plan
+   * (`i % 2`, `i % 4 < 2`) the sequence of correct disciplines was always the
+   * same — queueing, spc, money, money, queueing, spc. It could be memorized and
+   * a set passed without computing anything: the strategy "the number is right, the discipline follows
+   * the cycle" passed 50% of sets with a mean score of 41.7%. The order and the proportion
+   * must depend on the seed, otherwise the anti-cheat relies on the player's ignorance.
    */
-  const enoughCount = 2 + Math.floor(rng() * (n - 3)); // от 2 до n−2 включительно
+  const enoughCount = 2 + Math.floor(rng() * (n - 3)); // from 2 to n−2 inclusive
   const plan: Array<{ kind: 'buffer' | 'variability'; enough: boolean }> = [];
   for (let i = 0; i < n; i++) {
     plan.push({ kind: i % 2 === 0 ? 'buffer' : 'variability', enough: i < enoughCount });
   }
-  // Фишер–Йетс на том же ГСЧ: состав сохраняется, порядок непредсказуем
+  // Fisher–Yates on the same RNG: the composition is preserved, the order is unpredictable
   for (let i = plan.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     const t = plan[i]!;
@@ -297,11 +296,11 @@ export function generateOpticsSet(seed: number, n = 8): OpticsSituation[] {
       const s = p.kind === 'buffer'
         ? bufferSituation(rng, p.enough)
         : variabilitySituation(rng, p.enough);
-      // род достаточности — результат ЗАМЕРА, а не наших намерений
+      // the kind of sufficiency is the result of a MEASUREMENT, not of our intentions
       if (s.simpleIsEnough === p.enough) made = s;
     }
-    // если род не удался за 60 попыток — берём что вышло, но состав тогда
-    // не гарантирован, и это видно вызывающему через `describeSetComposition`
+    // if the kind was not obtained in 60 attempts — take what came out, but then the composition
+    // is not guaranteed, and the caller sees this through `describeSetComposition`
     if (made === null) {
       made = p.kind === 'buffer' ? bufferSituation(rng, p.enough) : variabilitySituation(rng, p.enough);
     }
@@ -310,7 +309,7 @@ export function generateOpticsSet(seed: number, n = 8): OpticsSituation[] {
   return out;
 }
 
-/** Состав набора: сколько ситуаций каждого рода реально получилось. */
+/** Composition of a set: how many situations of each kind actually came out. */
 export function describeSetComposition(set: OpticsSituation[]): {
   simpleEnough: number;
   needsMoney: number;
@@ -331,29 +330,29 @@ export function describeSetComposition(set: OpticsSituation[]): {
   };
 }
 
-/* ───────────────── проверка ───────────────── */
+/* ───────────────── grading ───────────────── */
 
 function valueWithinTolerance(given: number, truth: number): boolean {
   if (!Number.isFinite(given) || !Number.isFinite(truth)) return false;
-  // дискретные ответы (остановить/терпеть) сравниваются точно: «0.5» не ответ
+  // discrete answers (stop/tolerate) are compared exactly: "0.5" is not an answer
   if (truth === 0 || truth === 1) return given === truth;
   return Math.abs(given - truth) <= ANSWER_TOLERANCE * Math.abs(truth);
 }
 
-/** Во что обошёлся бы ответ игрока — в процентах от оптимума. */
+/** What the player's answer would have cost — in percent of the optimum. */
 export function costOfAnswerPct(s: OpticsSituation, value: number): number {
   if (s.kind === 'buffer') {
     if (!Number.isFinite(value)) return Infinity;
     const K = Math.max(s.sys.c, Math.round(value));
-    // прибыль при ЕГО ёмкости — прямым вызовом ядра. Первая редакция брала её
-    // из `bufferThreeWays` с урезанным диапазоном, а это МАКСИМУМ прибыли при
-    // ёмкости ≤ K, а не прибыль ПРИ K: ответ «поставь 90 мест» получал бы
-    // оценку оптимального ответа.
+    // profit at THE PLAYER'S capacity — by a direct call of the core. The first version took it
+    // from `bufferThreeWays` with a truncated range, which is the MAXIMUM profit at
+    // capacity ≤ K, not the profit AT K: the answer "put 90 places" would get
+    // the score of the optimal answer.
     const best = bufferThreeWays(s.sys, s.prices).byMoney.profit;
     const profitAtK = bufferProfit(s.sys, K, s.prices);
     return Math.abs(best) > 0 ? ((best - profitAtK) / Math.abs(best)) * 100 : Infinity;
   }
-  // вариабельность: ответ дискретный, цена ошибки = сожаление о неверном действии
+  // variability: the answer is discrete, the price of a mistake = the regret of the wrong action
   const v = variabilityThreeWays(s.process, s.prices);
   const chose = value === 1 ? 'stop' : 'tolerate';
   if (chose === v.byMoney.action) return 0;
@@ -361,21 +360,21 @@ export function costOfAnswerPct(s: OpticsSituation, value: number): number {
 }
 
 /**
- * Ответ, который даёт КОНКРЕТНАЯ дисциплина. Ревью Ф45 (BLOCKER-2) вскрыло
- * инверсию стимулов: интерфейс просил «дай ответ простой дисциплины», а грейдер
- * всегда сверял с денежным оптимумом — и честный игрок, назвавший верную
- * дисциплину и давший ЕЁ ответ, получал 67% и не сдавал, тогда как обходчик,
- * читавший порог цены из текста и отвечавший оптимумом, получал 100%.
+ * The answer a SPECIFIC discipline gives. An earlier version had
+ * inverted incentives: the interface asked "give the answer of the simple discipline", while the grader
+ * always compared with the money optimum — an honest player who named the right
+ * discipline and gave ITS answer got 67% and failed, while a player who
+ * read the price threshold from the text and answered with the optimum got 100%.
  *
- * Теперь число сверяется с ответом ОБЪЯВЛЕННОЙ дисциплины: сказал «расчёт
- * очередей» — обязан дать его число, сказал «экономический расчёт» — его.
- * Инструкция и проверка сошлись.
+ * Now the number is compared with the answer of the DECLARED discipline: whoever says "queueing
+ * calculation" must give its number, whoever says "economic calculation" — its number.
+ * The instruction and the check agree.
  */
 export function answerOfOptic(s: OpticsSituation, optic: Optic): number | null {
   if (s.kind === 'buffer') {
     if (optic === 'queueing') return s.simpleAnswer;
     if (optic === 'money') return s.optimum;
-    return null; // запасы и карта к этой ситуации не применимы
+    return null; // inventory and the control chart do not apply to this situation
   }
   if (optic === 'spc') return s.simpleAnswer;
   if (optic === 'money') return s.optimum;
@@ -386,7 +385,7 @@ export function gradeOpticsSet(set: OpticsSituation[], answers: OpticsAnswer[]):
   const per: SituationVerdict[] = set.map((s, i) => {
     const a = answers[i] ?? { optic: 'money' as Optic, value: NaN };
     const opticCorrect = a.optic === s.minimalOptic;
-    // число сверяется с ответом ЗАЯВЛЕННОЙ дисциплины, а не всегда с оптимумом
+    // the number is compared with the answer of the DECLARED discipline, not always with the optimum
     const expected = answerOfOptic(s, a.optic);
     const valueCorrect = expected !== null && valueWithinTolerance(a.value, expected);
     const costPaidPct = costOfAnswerPct(s, a.value);

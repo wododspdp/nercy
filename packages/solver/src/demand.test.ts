@@ -35,7 +35,7 @@ describe('demandSeries: детерминизм + наблюдаемость па
   it('actual зашумлён вокруг истины, но неотрицателен', () => {
     const s = demandSeries(SEASONAL, 50, 42);
     for (const a of s.actual) expect(a).toBeGreaterThanOrEqual(0);
-    // среднее actual ≈ среднее truth (шум мультипликативный, mean~0)
+    // mean of actual ≈ mean of truth (the noise is multiplicative, mean~0)
     const ma = s.actual.reduce((x, y) => x + y, 0) / s.actual.length;
     const mt = s.truthLevel.reduce((x, y) => x + y, 0) / s.truthLevel.length;
     expect(Math.abs(ma - mt) / mt).toBeLessThan(0.15);

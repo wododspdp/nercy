@@ -1,14 +1,15 @@
 /**
- * Ф40 — записи лога → параметры модели с интервалами и диагнозом.
+ * Log records → model parameters with intervals and a diagnosis.
  *
- * Разделение обязанностей: `import-log.ts` знает про CSV и ничего про физику,
- * `@ops/analytic/inference` знает про статистику и ничего про логи, а этот
- * модуль сводит одно с другим и решает, ЧТО ИМЕННО мы вправе утверждать
- * о системе пользователя.
+ * Separation of duties: `import-log.ts` knows about CSV and nothing about
+ * physics, `@ops/analytic/inference` knows about statistics and nothing about
+ * logs, and this module brings the two together and decides WHAT EXACTLY we
+ * are entitled to claim about the user's system.
  *
- * Главный запрет модуля: не выдавать время в системе за время обслуживания.
- * Из `created_at → closed_at` известно W, а τ — нет. Подмена стёрла бы очередь
- * (то есть ровно тот предмет, ради которого всё считается) и занизила загрузку.
+ * The main prohibition of the module: never pass time in system off as service
+ * time. From `created_at → closed_at` we know W, but not τ. The substitution
+ * would erase the queue (the very subject everything is computed for) and
+ * understate utilisation.
  */
 import {
   estimateArrivalRate, estimateServiceTime, estimateCvCi, interarrivals,
@@ -26,20 +27,20 @@ import {
 
 export interface NodeEstimate {
   node: string;
-  /** сколько заявок прошло через узел */
+  /** how many requests passed through the node */
   count: number;
   lambda: RateEstimate;
-  /** τ — только когда лог даёт момент взятия в работу или длительность */
+  /** τ — only when the log gives the moment work started or the duration */
   serviceMean?: Estimate;
   serviceCv?: Estimate;
-  /** W = end − arrival: известно чаще, чем τ, но это ДРУГАЯ величина */
+  /** W = end − arrival: known more often than τ, but it is a DIFFERENT quantity */
   leadMean?: Estimate;
-  /** cv межприбытийных интервалов: 1 у пуассоновского входа */
+  /** cv of inter-arrival intervals: 1 for a Poisson input */
   arrivalCv?: Estimate;
   /**
-   * Наблюдённая одновременность: максимум заявок, обслуживавшихся в один момент.
-   * Это оценка числа приборов СНИЗУ — реальных могло быть больше, просто спрос
-   * не дошёл до их загрузки. Выдавать её за точное c нельзя.
+   * Observed concurrency: the maximum number of requests served at one moment.
+   * It is a LOWER bound on the number of servers — there may have been more, the
+   * demand just never loaded them. It must not be passed off as an exact c.
    */
   observedConcurrency?: number;
   censored: number;
@@ -49,15 +50,15 @@ export interface NodeEstimate {
 export interface LogEstimate {
   window: { from: number; to: number };
   nodes: NodeEstimate[];
-  /** диагнозы уровня всей выборки */
+  /** diagnoses at the level of the whole sample */
   diagnoses: Diagnosis[];
   totalRecords: number;
 }
 
 /**
- * Максимум одновременно обслуживаемых заявок — заметающая прямая по событиям
- * начала и конца. Цензурированные (начатые и не завершённые) считаются занятыми
- * до конца окна: выкинуть их значило бы занизить одновременность именно в пик.
+ * Maximum number of concurrently served requests — a sweep line over start and
+ * end events. Censored ones (started and not finished) count as busy until the
+ * end of the window: discarding them would understate concurrency exactly at the peak.
  */
 export function observedConcurrency(records: readonly LogRecord[], windowEnd: number): number {
   const events: Array<{ t: number; delta: number }> = [];
@@ -69,8 +70,8 @@ export function observedConcurrency(records: readonly LogRecord[], windowEnd: nu
     events.push({ t: end, delta: -1 });
   }
   if (events.length === 0) return 0;
-  // при равных временах сначала освобождение, потом занятие: иначе мгновенная
-  // передача «конец одной = начало другой» насчитает лишний прибор
+  // at equal times release comes before occupation: otherwise an instant
+  // handover "end of one = start of another" would count an extra server
   events.sort((a, b) => (a.t - b.t) || (a.delta - b.delta));
   let cur = 0;
   let max = 0;
@@ -82,9 +83,9 @@ export function observedConcurrency(records: readonly LogRecord[], windowEnd: nu
 }
 
 export interface EstimateOptions {
-  /** окно наблюдения; по умолчанию — от первого до последнего события в логе */
+  /** observation window; by default — from the first to the last event in the log */
   window?: { from: number; to: number };
-  /** seed бутстрапа: оценки обязаны быть воспроизводимыми */
+  /** bootstrap seed: the estimates must be reproducible */
   seed?: number;
   bootstrapResamples?: number;
 }
@@ -93,8 +94,8 @@ export function estimateFromLog(records: readonly LogRecord[], opts: EstimateOpt
   const seed = opts.seed ?? 20260728;
   const resamples = opts.bootstrapResamples ?? 800;
 
-  // границы окна — циклом: spread в Math.min/max падает RangeError на логах
-  // от ~120k записей, а настоящие выгрузки именно такие (см. import-log.ts)
+  // window bounds — by a loop: spread in Math.min/max throws RangeError on logs
+  // of ~120k records and up, and real exports are exactly that size (see import-log.ts)
   let lo = Infinity;
   let hi = -Infinity;
   for (const r of records) {
@@ -147,11 +148,11 @@ export function estimateFromLog(records: readonly LogRecord[], opts: EstimateOpt
       const thin = checkThinData(serviceMean, `τ узла «${node}»`);
       if (thin) diagnoses.push(thin);
       /**
-       * Аудит v5 вскрыл дыру блока A: интервалы строятся ВНУТРИ выборки (t-CI,
-       * бутстрап), а эти формулы предполагают независимые наблюдения. В логах
-       * реальных систем времена обслуживания связаны разогревом, батчами и
-       * загрузкой — и тогда объявленный «95%-интервал» накрывает истину заметно
-       * реже (замер: 68% при r₁=0.6). Молчать об этом нельзя.
+       * A gap in the honesty diagnoses: intervals are built INSIDE the sample (t-CI,
+       * bootstrap), and these formulas assume independent observations. In logs of
+       * real systems service times are tied together by warm-up, batches and load —
+       * and then the declared "95% interval" covers the truth noticeably less often
+       * (measured: 68% at r₁=0.6). This must not be passed over in silence.
        */
       const auto = checkAutocorrelation(services, `τ узла «${node}»`);
       if (auto) diagnoses.push(auto);
@@ -181,26 +182,26 @@ export function estimateFromLog(records: readonly LogRecord[], opts: EstimateOpt
   return { window, nodes, diagnoses: [], totalRecords: records.length };
 }
 
-/* ─────────────────── из оценок — в сеть, которую можно прогнать ─────────────────── */
+/* ─────────────────── from estimates to a network that can be run ─────────────────── */
 
 export class InsufficientDataError extends Error {}
 
 export interface NetFromLogResult {
   net: SandboxNet;
-  /** что здесь ДОПУЩЕНО, а не измерено: показывать рядом с сетью, не в подвале */
+  /** what is ASSUMED here rather than measured: to be shown next to the network, not in a footnote */
   assumptions: string[];
 }
 
 /**
- * Сеть из оценок. Топология НЕ выводится из логов (docs/plans/phase40-import.md §7):
- * порядок узлов — цепочка в порядке убывания потока, и это прямо объявлено
- * допущением. Автоматический вывод графа по последовательности событий —
- * отдельная тема с высоким риском тихой чепухи.
+ * A network from estimates. The topology is NOT inferred from logs: the order
+ * of nodes is a chain in descending order of flow, and this is explicitly
+ * declared an assumption. Automatically inferring the graph from the sequence
+ * of events is a separate topic with a high risk of silent nonsense.
  */
 /**
- * Округление до 4 значащих цифр. Оценка с интервалом ±20% не имеет пятнадцати
- * значащих цифр — их печать создаёт ложное впечатление точности, а численный
- * шум вида 2.7e-15 показывается на узле как «cv≈0.0000000000000027».
+ * Rounding to 4 significant digits. An estimate with a ±20% interval does not
+ * have fifteen significant digits — printing them creates a false impression of
+ * precision, and numeric noise like 2.7e-15 shows on a node as "cv≈0.0000000000000027".
  */
 function sig4(x: number): number {
   if (!Number.isFinite(x) || x === 0) return 0;
@@ -209,10 +210,11 @@ function sig4(x: number): number {
 }
 
 /**
- * cv у детерминированного обслуживания равен нулю, но выборочное SD от одинаковых
- * чисел даёт не 0, а ~5e-16 — остаток вычитания близких float. Округление до
- * значащих цифр порядок не меняет, поэтому шум давим порогом: cv меньше 1e-6
- * физически неотличим от нуля (это разброс в одну миллионную от среднего).
+ * The cv of deterministic service is zero, but the sample SD of identical
+ * numbers gives not 0 but ~5e-16 — the remainder of subtracting close floats.
+ * Rounding to significant digits does not change the order of magnitude, so the
+ * noise is suppressed by a threshold: a cv below 1e-6 is physically
+ * indistinguishable from zero (a spread of one millionth of the mean).
  */
 const CV_NOISE_FLOOR = 1e-6;
 
@@ -233,10 +235,10 @@ export function netFromEstimates(est: LogEstimate): NetFromLogResult {
 
   const assumptions: string[] = [];
   /*
-   * Ф4 (R7): id = первые 24 символа имени; имена с общим началом раньше
-   * склеивались в ОДИН id (сеть невалидна). Теперь — `…_2`, `…_3` по порядку
-   * ПОЛНЫХ имён (не по объёму: объём меняется от лога к логу, и id менялись бы
-   * местами вместе со значениями). Каждое переименование — в допущениях.
+   * id = the first 24 characters of the name; names with a common beginning used
+   * to merge into ONE id (an invalid network). Now — `…_2`, `…_3` in the order of
+   * the FULL names (not by volume: volume changes from log to log, and the ids
+   * would swap places along with the values). Every renaming goes into the assumptions.
    */
   const idOf = new Map<string, string>();
   const byPrefix = new Map<string, string[]>();
@@ -291,12 +293,13 @@ export function netFromEstimates(est: LogEstimate): NetFromLogResult {
   }
 
   /**
-   * Ф41: интервалы едут дальше вместе с точками.
+   * Intervals travel on together with the points.
    *
-   * До этого `sig4(...)` был концом пути: сеть уносила значение и теряла и ширину
-   * интервала, и n, на котором он построен. Артефакт решения, посчитанный по такой
-   * сети, повторял бы ровно тот дефект, ради которого писался блок A — «оценка без
-   * интервала это выдумка с видом факта», только этажом выше и уже в долларах.
+   * `sig4(...)` used to be the end of the road: the network carried the value
+   * away and lost both the interval width and the n it was built on. A decision
+   * artifact computed on such a network would repeat exactly the defect the
+   * honesty diagnoses were written against — "an estimate without an interval is
+   * a fiction that looks like a fact" — only one level up and already in dollars.
    */
   const provenance: SandboxProvenance = {
     kind: 'log-import',
@@ -315,7 +318,7 @@ export function netFromEstimates(est: LogEstimate): NetFromLogResult {
     diagnoses: [...est.diagnoses, ...usable.flatMap((n) => n.diagnoses)],
   };
 
-  // честность 07.11: заглушки (люди 1, разброс 1) помечены «не задано» прямо у числа, а не только в тексте допущений
+  // placeholders (people 1, spread 1) are marked "not set" right at the number, not only in the assumptions text
   const params: Record<string, ParamMark> = {};
   usable.forEach((n, i) => {
     const id = stations[i]!.id;
@@ -325,7 +328,7 @@ export function netFromEstimates(est: LogEstimate): NetFromLogResult {
   if (head.arrivalCv === undefined) params['source.cv'] = { tag: 'gap', source: 'журнал: разброс прихода не из чего оценить' };
 
   return {
-    // Б1 шаг 2: числа, которые журнал оценил, помечены «замер · журнал» (заглушки «не задано» — уже выше)
+    // numbers the log did estimate are marked "measured · log" (the "not set" placeholders are handled above)
     net: markJournalNumbers({
       source: { lambda: sig4(head.lambda.value), cv: cleanCv(head.arrivalCv?.value ?? 1), route: stations[0]!.id },
       stations,

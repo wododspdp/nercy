@@ -1,14 +1,14 @@
 /**
- * U3-П9 (этап 12) — КОНФИГ отраслевых приоров. Порог гейта — здесь, а не в данных: хранилище приоров его не
- * переопределяет (иначе любой файл с «minCases: 1» открыл бы гейт). CLI может только ПОДНЯТЬ порог (`--min-cases`).
+ * CONFIG of industry priors. The gate threshold lives here, not in the data: the priors store cannot
+ * override it (otherwise any file with "minCases: 1" would open the gate). The CLI can only RAISE the threshold (`--min-cases`).
  */
 export const PRIORS_CONFIG = {
-  /** гейт: приор отрасли — только при стольких РЕАЛЬНЫХ кейсах в отрасли (синтетика не засчитывается) */
+  /** gate: an industry prior exists only with this many REAL cases in the industry (synthetic ones do not count) */
   minCases: 3,
-  /** и по каждому числу: столько кейсов, где оно ЗАМЕРЕНО (допущения кейсов в приор не идут) */
+  /** and per number: this many cases where it is MEASURED (case assumptions do not go into the prior) */
   minMeasuredCases: 3,
 } as const;
 
-/** Где хранилище по умолчанию: вне репозитория (реальные кейсы клиентов в git не кладём). */
+/** Default store location: outside the repository (real client cases are not put in git). */
 export const PRIORS_STORE_ENV = 'OPS_PRIORS_STORE';
-export const PRIORS_STORE_DEFAULT = '.ops-architect/industry-priors.json'; // от домашнего каталога
+export const PRIORS_STORE_DEFAULT = '.ops-architect/industry-priors.json'; // relative to the home directory

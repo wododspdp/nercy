@@ -1,6 +1,6 @@
 /**
- * U2-П2 (Б-505): `ops slow` — вариант «обучить / заменить медленного» и рычаг с ценой. Модель — пул с медленным
- * человеком; цель — медиана коллег; сравнение — настоящий `ops compare` (тот же путь, что у владельца).
+ * `ops slow` — the "train / replace the slow one" variant and a lever with a price. The model is a pool with a slow
+ * person; the target is the peers' median; the comparison is a real `ops compare` (the same path the owner uses).
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -45,7 +45,7 @@ describe('U2-П2: ops slow', () => {
     const n = importSandbox(r.text!).net;
     expect(n.resources!.map((x) => x.id)).toEqual(['A', 'B', 'C-new']);
     const c = n.resources![2]!;
-    expect(c.skills).toEqual({ S: 1.1, T: 1 }); // на T коллега один (A ×1)
+    expect(c.skills).toEqual({ S: 1.1, T: 1 }); // there is one peer at T (A ×1)
     expect(c.rate).toBe(300);
     expect(c.skillCv).toBeUndefined();
     expect(c.label).toBe('замена «Сева»');

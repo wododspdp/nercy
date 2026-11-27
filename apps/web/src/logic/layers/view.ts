@@ -1,9 +1,9 @@
 /**
- * ЧТО РИСОВАТЬ ПО СЛОЯМ (Ф-П2) — чистая логика для колец и карточек.
+ * WHAT TO DRAW FOR LAYERS — pure logic for rings and cards.
  *
- * Кольцо вокруг узла: по сегменту на каждый ВКЛЮЧЁННЫЙ активный слой, цвет
- * сегмента = состояние слоя на этом узле. Слои в одно число не сводятся —
- * у них разные единицы; общая у них только шкала зон.
+ * The ring around a node: one segment per ENABLED active layer; the segment
+ * colour = the state of the layer at this node. Layers are not reduced to one number —
+ * their units differ; the only thing they share is the zone scale.
  */
 import type { SandboxRunResult } from '../../sandbox-store.js';
 import type { SandboxNet } from '../sandbox.js';
@@ -12,7 +12,7 @@ import type { LayerId, LayerInput, LayerValues, LayersConfig, StationMetrics, Zo
 import { LAYERS } from './registry.js';
 import { keyNodes, redLayersAt, effectiveKeyThreshold, countedLayers } from './key-nodes.js';
 
-/** Цвет зоны — существующие токены текста состояния (`styles.css`). */
+/** Zone colour — the existing state-text tokens (`styles.css`). */
 export const ZONE_COLOR: Record<Zone, string> = {
   none: 'var(--line-strong)',
   ok: 'var(--good-text)',
@@ -30,12 +30,12 @@ export const ZONE_LABEL: Record<Zone, string> = {
 export interface RingSegment {
   layer: LayerId;
   name: string;
-  /** цвет слоя — отметка, чей сегмент */
+  /** layer colour — marks whose segment it is */
   layerColor: string;
   zone: Zone;
 }
 
-/** Слои, которые реально участвуют: активные и включённые, в порядке реестра. */
+/** Layers that actually take part: active and enabled, in registry order. */
 export function enabledLayers(on: Record<LayerId, boolean>): LayerId[] {
   return LAYERS.filter((l) => l.status === 'active' && on[l.id]).map((l) => l.id);
 }
@@ -46,7 +46,7 @@ export function ringSegments(input: LayerInput, on: Record<LayerId, boolean>, no
   }));
 }
 
-/** Сборка входа слоёв из состояния стора — один раз на кадр, для всех узлов. */
+/** Builds the layer input from the store state — once per frame, for all nodes. */
 export function buildLayerInput(s: {
   systemId: string;
   net: SandboxNet;
@@ -56,7 +56,7 @@ export function buildLayerInput(s: {
   economics: EconomicsSpec;
   layerValues: LayerValues;
   layersConfig: LayersConfig;
-  /** Фаза 10: поля слоёв из переменных (`financeFromVars`) */
+  /** layer fields taken from variables (`financeFromVars`) */
   bound?: LayerInput['bound'];
 }): LayerInput {
   const stations: StationMetrics[] | null = s.result === null
@@ -71,8 +71,8 @@ export function buildLayerInput(s: {
     systemId: s.systemId,
     net: s.net,
     stations,
-    // узкое место — по ЗАПИСИ, как в Конструкторе (heatmap.ts: при расхождении
-    // верить записи — агрегат не видит застрявших на горизонте); ревью Ф-П2
+    // the bottleneck is taken from the RECORD, as in the Builder (heatmap.ts: on a mismatch
+    // trust the record — the aggregate does not see jobs stuck at the horizon)
     resources: s.result === null ? null : (s.result.perResource ?? []).map((r) => ({ id: r.id, utilization: r.utilization })),
     bottleneckId: s.result?.agreement.bySeries ?? null,
     window: s.result === null ? null : Math.max(0, s.horizon - s.warmup),
@@ -83,7 +83,7 @@ export function buildLayerInput(s: {
   };
 }
 
-/** Кольца и ключевые узлы для всех станций сети — то, что уходит в `data` узлов холста. */
+/** Rings and key nodes for all stations of the network — what goes into the `data` of canvas nodes. */
 export function canvasLayerData(
   input: LayerInput,
   on: Record<LayerId, boolean>,
@@ -99,15 +99,15 @@ export function canvasLayerData(
 }
 
 /**
- * Слой проецируется на ТОТ ЖЕ узел холста: позиции и id не трогаются, в `data`
- * узла-станции дописываются кольцо и признак ключевого узла.
+ * A layer is projected onto THE SAME canvas node: positions and ids are not touched; the ring
+ * and the key-node flag are added to the `data` of a station node.
  */
 export function decorateNodes<N extends { id: string; type?: string; position: { x: number; y: number }; data: Record<string, unknown> }>(
   nodes: N[],
   layerData: { rings: Record<string, RingSegment[]>; key: Record<string, LayerId[]> },
-  /** выделенный слой кольца; null — ни один (сквозной вид «Сводки», блок 2) */
+  /** the highlighted ring layer; null — none (the cross-layer "Summary" view) */
   active: LayerId | null,
-  /** блок 2: показывать ли на узле данные потока (ρ/Lq/Wq); по умолчанию — да */
+  /** whether to show flow data (ρ/Lq/Wq) on the node; yes by default */
   flowView = true,
 ): N[] {
   return nodes.map((nd) => (nd.type === 'sand'

@@ -22,13 +22,13 @@ describe('каскад: что тянется следом', () => {
   });
 
   /**
-   * 🔴 ПЕРЕПИСАН ПОСЛЕ ВЫЖИВШЕЙ МУТАЦИИ. Прежняя версия сверяла уровни с самой
-   * константой `CASCADE_DEPTH` — то есть сцена бралась из порога, и подмена
-   * константы на 4 оставляла тест зелёным. Основание должно быть ВНЕШНИМ:
-   * своя разметка расстояний по дереву плюс прямое число 2.
+   * 🔴 REWRITTEN AFTER A SURVIVING MUTATION. The earlier version compared levels
+   * with the `CASCADE_DEPTH` constant itself — the scene was derived from the
+   * threshold, and replacing the constant with 4 left the test green. The basis
+   * must be EXTERNAL: our own distance labelling over the tree plus the literal 2.
    */
   it('обрыв на двух шагах: узлы третьего круга не зажигаются', () => {
-    // независимый BFS: расстояние от traffic по связям pulls
+    // independent BFS: distance from traffic along pulls links
     const dist = new Map<string, number>([['traffic', 0]]);
     let frontier = ['traffic'];
     for (let step = 1; step <= 4; step++) {
@@ -72,7 +72,7 @@ describe('каскад: что тянется следом', () => {
   });
 
   it('свой симптом сильнее чужой тени: каскад не перезаписывает горящий узел', () => {
-    // qualify тянется из firstreply, но у него есть собственный симптом
+    // qualify is pulled from firstreply, but it has its own symptom
     const d = diagnose(['slow-first-reply', 'lost-followup']);
     const qualify = d.byId.get('qualify');
     expect(qualify?.level).toBe(0);
@@ -80,9 +80,9 @@ describe('каскад: что тянется следом', () => {
   });
 
   /**
-   * 🔴 ПЕРЕПИСАН ПОСЛЕ ВЫЖИВШЕЙ МУТАЦИИ. Проверялся только порядок «слабый,
-   * потом сильный» — при нём подмена `Math.max(...)` на «последний победил»
-   * даёт тот же ответ. Ловит только ОБРАТНЫЙ порядок, поэтому проверяются оба.
+   * 🔴 REWRITTEN AFTER A SURVIVING MUTATION. Only the order "weak, then strong"
+   * was checked — there, replacing `Math.max(...)` with "last one wins" gives
+   * the same answer. Only the REVERSE order catches it, so both are checked.
    */
   it('несколько симптомов в один узел: боль по самому сильному в ЛЮБОМ порядке', () => {
     const collide: Record<string, SymptomMapping> = {
@@ -94,7 +94,7 @@ describe('каскад: что тянется следом', () => {
     expect(weakFirst.byId.get('traffic')?.pain).toBe(3);
     expect(weakFirst.byId.get('traffic')?.symptomIds).toEqual(['a', 'b']);
 
-    // сильный первым: «последний победил» дал бы здесь 1
+    // strong first: "last one wins" would give 1 here
     const strongFirst = diagnose(['b', 'a'], (id) => collide[id]);
     expect(strongFirst.byId.get('traffic')?.pain).toBe(3);
     expect(strongFirst.byId.get('traffic')?.symptomIds).toEqual(['b', 'a']);
@@ -131,12 +131,12 @@ describe('каскад: тайминг анимации', () => {
   });
 
   /**
-   * 🔴 ЗАМОК ПО РЕВЬЮ. Прежний тест сравнивал только «первый узел уровня 1
-   * раньше первого узла уровня 2» — это верно и при нумерации по порядковому
-   * номеру, поэтому подмена `node.level` → `node.order` выживала. А именно
-   * против неё написан комментарий в `cascadeDelay`: при order-нумерации десять
-   * узлов первого круга растягивают волну на секунды, и связь «этот тянет вот
-   * этот» перестаёт читаться.
+   * 🔴 LOCK. The earlier test compared only "the first level-1 node is earlier
+   * than the first level-2 node" — which also holds when numbering by ordinal,
+   * so replacing `node.level` → `node.order` survived. And that is exactly what
+   * the comment in `cascadeDelay` warns against: with order-based numbering ten
+   * first-circle nodes stretch the wave to seconds, and the link "this one pulls
+   * that one" stops being readable.
    */
   it('все узлы одного уровня укладываются в интервал короче одного шага каскада', () => {
     const d = diagnose(['chat-leads', 'manual-report', 'bus-factor', 'lost-followup']);

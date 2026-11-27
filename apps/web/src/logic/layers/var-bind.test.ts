@@ -1,4 +1,4 @@
-/** Фаза 10: слои поверх переменных — DoD «переименование не ломает слой», «красная Денег = верхние 20 %». */
+/** Layers on top of variables: "renaming does not break a layer", "Money is red for the top 20 %". */
 import { describe, it, expect } from 'vitest';
 import { layerKey, type LayerInput, type StationMetrics } from './types.js';
 import { DEFAULT_LAYERS_CONFIG } from './config.js';
@@ -22,7 +22,7 @@ const st = (id: string, lq: number): StationMetrics => ({ id, rho: 0.5, lq, wq: 
 const v = (d: Partial<VarDef> & Pick<VarDef, 'id' | 'unit' | 'scope' | 'kind'>): VarDef => ({ name: d.id, meaning: '', ...d });
 const num = (x: number): string => encodeInput({ value: { kind: 'number', value: x }, sources: [] } as InputRecord);
 
-/** Цена задержки на узле Si = i (деньги/ч) — задаётся ПЕРЕМЕННОЙ; очередь у всех одинаковая. */
+/** The cost of delay on node Si = i (money/h) — set by a VARIABLE; the queue is the same everywhere. */
 function inputWith(defs: VarDef[]): LayerInput {
   const values: Record<string, Record<string, string>> = {};
   for (let i = 1; i <= N; i++) values[layerKey('sys', 'vars', `S${i}`)] = { delay: num(i) };
@@ -45,7 +45,7 @@ describe('Ф10: слой «Финансы» читает переменные', 
     const inp = inputWith([DELAY]);
     expect(financeFieldsFor(inp, 'S7').delayCostRate).toBe(7);
     const red = net.stations.map((s) => s.id).filter((id) => financeZone(inp, id) === 'red');
-    expect(red).toEqual(['S9', 'S10']); // 20 % от 10 узлов — два самых дорогих
+    expect(red).toEqual(['S9', 'S10']); // 20 % of 10 nodes — the two most expensive
   });
 
   it('DoD: переименование переменной не ломает слой (привязка по id)', () => {

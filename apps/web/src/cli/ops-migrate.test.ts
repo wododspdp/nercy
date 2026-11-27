@@ -1,8 +1,8 @@
 /**
- * М6/М7/п.8 (сквозная private reference case 24.11): `ops migrate` — 0.x → пакет 1.0 с единицей времени, валютой, метками
- * `.meta.json` и черновиком отделов. Судьи: вход движка (`toNetworkCfg`) после обратного перевода — тот же, что у
- * исходного файла (числа не меняются); пакет проходит `ops validate`; отказы — словами, без молчаливой перезаписи.
- * Вход — файл конструктора, записанный `exportSandbox` (тот же производитель, что у построителя private reference case).
+ * `ops migrate` — 0.x → 1.0 package with a time unit, currency, marks from `.meta.json` and a departments draft.
+ * Judges: the engine input (`toNetworkCfg`) after converting back is the same as for the source file (numbers do not
+ * change); the package passes `ops validate`; refusals are in words, without silent overwriting.
+ * The input is a designer file written by `exportSandbox` (the same producer as the private reference case builder).
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ const ROOT = fileURLToPath(new URL('../../../../contract/', import.meta.url));
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true });
 const outSchema = ajv.compile(JSON.parse(readFileSync(join(ROOT, 'output.schema.json'), 'utf8')) as object);
 
-/** склад без записанной единицы времени — как файлы private reference case v4 */
+/** a warehouse without a recorded time unit — like the private reference case v4 files */
 function warehouse(): SandboxNet {
   const n = BUSINESS_TEMPLATES.find((t) => t.id === 'biz-warehouse')!.make();
   delete n.costs;
@@ -42,7 +42,7 @@ describe('ops migrate: единица и валюта — подписи; чис
     expect(pkg.assumptions.map((x) => x.id)).not.toContain(MIGRATION_TIME_UNIT_ID);
     expect(r.doc.result).toMatchObject({ timeUnit: 'hour', timeUnitSource: 'flag', currency: '₾' });
     expect(r.doc.result!.changes.join(' ')).toMatch(/час.*168.*₾/);
-    // вход движка — тот же, что у исходного файла
+    // the engine input is the same as for the source file
     expect(toNetworkCfg(unmigrate(pkg).net)).toEqual(toNetworkCfg(net));
   });
 
@@ -55,7 +55,7 @@ describe('ops migrate: единица и валюта — подписи; чис
     const d = opsMigrateApply(exportSandbox(days), 'wh.json', FIX);
     expect(d.doc.result).toMatchObject({ timeUnit: 'day', timeUnitSource: 'file' });
     expect(d.doc.warnings.map((w) => w.code)).not.toContain('E_TIME_UNIT');
-    // тот же флаг, что в файле, — не отказ и не «изменение»
+    // the same flag as in the file — neither a refusal nor a "change"
     const same = opsMigrateApply(exportSandbox(days), 'wh.json', { timeUnit: 'day', ...FIX });
     expect(same.doc.result).toMatchObject({ timeUnit: 'day', timeUnitSource: 'file' });
     expect(same.doc.result!.changes).toEqual(['только перевод формата: подписи, единица и метки — как в файле']);
@@ -89,8 +89,8 @@ describe('ops migrate: .meta.json рядом', () => {
   });
   it('метки — где у числа метки нет; своя метка файла сохраняется; чужой путь назван; простые поля — допущением', () => {
     const net = warehouse();
-    delete net.params!['PICK.serviceCv']; // у разброса метки нет — её даст .meta.json
-    delete net.params!['PACK.serviceCv']; // битую форму из .meta.json импорт отбросит
+    delete net.params!['PICK.serviceCv']; // the spread has no mark — .meta.json will supply it
+    delete net.params!['PACK.serviceCv']; // import will drop a malformed mark from .meta.json
     const own = net.params!['PICK.serviceMean'];
     const r = opsMigrateApply(exportSandbox(net), 'wh.json', { meta: { text: META, file: 'C:/x/wh.meta.json' }, ...FIX });
     expect(r.doc.status, JSON.stringify(r.doc.errors)).toBe('ok');
@@ -106,13 +106,13 @@ describe('ops migrate: .meta.json рядом', () => {
     expect(back.params!['PICK.serviceCv']).toMatchObject({ tag: 'interview', lo: 0.5, hi: 1.5, sources: [{ kind: 'interview', role: 'старший смены' }] });
     expect(r.doc.result!.changes).toContain('метки из wh.meta.json: PICK.serviceCv');
     expect(back.params!['PICK.serviceMean']!.tag).toBe(own!.tag);
-    expect(back.params!['NOPE.serviceMean']).toBeUndefined(); // метка без числа в модель не попала
+    expect(back.params!['NOPE.serviceMean']).toBeUndefined(); // a mark without a number did not get into the model
     expect(pkg.assumptions.find((x) => x.id === 'migration-meta-facts')!.text).toBe('Сведения построения (wh.meta.json): city=city-a; season=peak; postH=72; seniorsOnly=false');
     const codes = r.doc.warnings.filter((w) => w.code === 'E_META').map((w) => w.text);
     expect(codes.some((t) => /«PICK\.serviceMean» не перенесена — в файле у числа своя метка/.test(t))).toBe(true);
     expect(codes.some((t) => /«NOPE\.serviceMean» не перенесена — такого числа/.test(t))).toBe(true);
     expect(codes.some((t) => /вложенные сведения не перенесены .*: flags, shares/.test(t))).toBe(true);
-    // числа движка не тронуты и метками
+    // engine numbers are not touched by marks either
     expect(toNetworkCfg(back)).toEqual(toNetworkCfg(net));
   });
 
@@ -156,7 +156,7 @@ describe('ops migrate: черновик отделов по семьям шаг�
     expect(back.stations.map((s) => s.department)).toEqual([d[0]!.id, d[1]!.id]);
     expect(back.resources!.map((x) => x.department)).toEqual([d[0]!.id, d[0]!.id, d[0]!.id, d[1]!.id]);
     expect(toNetworkCfg(back)).toEqual(toNetworkCfg(net));
-    // семей нет — предупреждение, отделов не появилось; отделы уже есть — не трогаем
+    // no families — a warning, no departments appear; departments already exist — left alone
     const none = opsMigrateApply(exportSandbox(net), 'wh.json', { departmentsDraft: true, ...FIX });
     expect(none.doc.warnings.find((w) => w.code === 'E_DEPARTMENTS')!.text).toMatch(/нет «семей»/);
     expect(none.doc.result!.departmentsDraft).toBeNull();
@@ -169,7 +169,7 @@ describe('ops migrate: черновик отделов по семьям шаг�
 });
 
 describe('ревью: секреты и персональные данные из .meta.json в пакет не идут; --out не стирает вход', () => {
-  // значения собраны по частям — чтобы скан секретов в репозитории не принимал тест за утечку
+  // values are assembled from parts so that the repository secret scan does not take the test for a leak
   const JWT = 'ey' + 'JhbGciOiJIUzI1NiJ9.e30.x';
   const GH = 'gh' + 'p_' + 'a'.repeat(30);
   const LONG = 'A1b2C3d4E5f6G7h8I9j0K1l2M3';
@@ -207,13 +207,13 @@ describe('ревью: секреты и персональные данные и
     expect(sensitiveMetaField('x', '  -----BEGIN RSA')).toBe('значение похоже на закрытый ключ');
     expect(sensitiveMetaField('x', 'AIza' + 'b'.repeat(10))).toBe('значение похоже на ключ API');
     expect(sensitiveMetaField('x', 'sk-' + 'b'.repeat(10))).toBe('значение похоже на ключ API');
-    expect(sensitiveMetaField('x', 'task-12')).toBeNull(); // «sk-» внутри слова — не ключ
-    expect(sensitiveMetaField('x', '2026-11-24')).toBeNull(); // дата — не телефон (8 цифр < 9)
+    expect(sensitiveMetaField('x', 'task-12')).toBeNull(); // "sk-" inside a word is not a key
+    expect(sensitiveMetaField('x', '2026-11-24')).toBeNull(); // a date is not a phone number (8 digits < 9)
     expect(sensitiveMetaField('x', '8 900 123 45 67')).toBe('значение похоже на телефон');
-    expect(sensitiveMetaField('x', '  GE29NB0000000101904917  ')).toBe('значение похоже на номер счёта (IBAN)'); // с пробелами по краям
-    expect(sensitiveMetaField('x', '1234567890_1234567890_1234')).toBeNull(); // без букв — не токен
-    expect(sensitiveMetaField('x', 'a'.repeat(30))).toBeNull(); // длинное без цифр — не токен
-    expect(sensitiveMetaField('x', '1'.repeat(30))).toBe('значение похоже на телефон'); // длинный ряд цифр (карта, счёт) — тоже не переносим
+    expect(sensitiveMetaField('x', '  GE29NB0000000101904917  ')).toBe('значение похоже на номер счёта (IBAN)'); // with spaces around
+    expect(sensitiveMetaField('x', '1234567890_1234567890_1234')).toBeNull(); // no letters — not a token
+    expect(sensitiveMetaField('x', 'a'.repeat(30))).toBeNull(); // long without digits — not a token
+    expect(sensitiveMetaField('x', '1'.repeat(30))).toBe('значение похоже на телефон'); // a long run of digits (card, account) is not transferred either
   });
 
   it('CLI: --out = вход (тем же путём, через «..», другим регистром на Windows) или = .meta.json — отказ E_ARGS, файл цел', async () => {
@@ -230,14 +230,14 @@ describe('ревью: секреты и персональные данные и
         expect(e.env.errors[0]).toMatchObject({ code: 'E_ARGS' });
         expect(e.env.errors[0]!.text).toMatch(/^--out совпадает с входом/);
       }
-      // --no-meta: .meta.json не вход — писать туда можно
+      // --no-meta: .meta.json is not an input — writing there is allowed
       expect((await run(['migrate', f, '--no-meta', '--out', join(dir, 'wh.meta.json')])).code).toBe(0);
-      // --meta другой файл: его и сторожим
+      // --meta another file: that one is guarded
       writeFileSync(join(dir, 'm2.json'), META);
       expect((await run(['migrate', f, '--meta', join(dir, 'm2.json'), '--out', join(dir, 'm2.json')])).code).toBe(2);
       expect(readFileSync(f, 'utf8')).toBe(src);
       expect(samePath(f.toUpperCase(), f, 'win32')).toBe(true);
-      // файла ещё нет (realpath не поможет): регистр — только на Windows, «..» и относительный путь — через resolve
+      // the file does not exist yet (realpath cannot help): case — only on Windows, ".." and relative paths — via resolve
       expect(samePath(join(dir, 'NEW.json'), join(dir, 'new.json'), 'win32')).toBe(true);
       expect(samePath(join(dir, 'NEW.json'), join(dir, 'new.json'), 'linux')).toBe(false);
       expect(samePath(`${dir}/x/../new.json`, join(dir, 'new.json'), 'linux')).toBe(true);

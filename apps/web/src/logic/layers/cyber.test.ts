@@ -1,4 +1,4 @@
-/** Блок 3: кибер-слой — модель клиента, секреты (только сведения), пути атаки, анкета, красная зона, реестр. */
+/** The cyber layer — client model, secrets (metadata only), attack paths, questionnaire, red zone, registry. */
 import { describe, it, expect } from 'vitest';
 import { layerKey, type LayerValues, type LayerInput } from './types.js';
 import {
@@ -9,7 +9,7 @@ import {
 } from './cyber.js';
 import { fairMonteCarlo } from '../registry.js';
 
-/** Синтетические «секреты» (не настоящие): собраны склейкой, чтобы сканеры секретов не видели шаблон в файле. */
+/** Synthetic "secrets" (not real): assembled by concatenation so that secret scanners do not see a pattern in the file. */
 const j = (...p: string[]): string => p.join('');
 const FAKE = {
   sk: j('s', 'k-', 'proj-AbCdEf0123456789XyZ'),
@@ -27,7 +27,7 @@ const put = (v: LayerValues, kind: Kind, x: Record<string, unknown>): LayerValue
 const model = (v: LayerValues): CyberModel => cyberFromValues(v, SYS);
 const rules = (m: CyberModel) => cyberFindings(m).filter((f) => f.severity === 'red').map((f) => f.rule);
 
-/** почта (вход) → CRM (критичная, ПДн); домен test → админка */
+/** mail (entry) → CRM (critical, personal data); test domain → admin panel */
 function base(): LayerValues {
   let v: LayerValues = {};
   v = put(v, 'node', { id: 'mail', name: 'Почта', kind: 'entry', entry: 'mail', mail: true, mfa: true });
@@ -112,9 +112,9 @@ describe('секреты — только сведения, никогда зн�
     expect(r.model.nodes.map((n) => n.id)).toEqual(['y']);
     expect(r.dropped).toEqual(['кибер: node:x — битый JSON']);
     expect(() => model({ [k]: { 'node:x': JSON.stringify({ id: 'x', name: 'пароль: Qwerty12345', kind: 'system' }), 'node:y': ok } })).toThrow(/Не сохранено/);
-    // поле неизвестного вида: похоже на секрет — целиком; иначе — отброшено
+    // a field of an unknown kind: looks like a secret — rejected entirely; otherwise — discarded
     expect(() => model({ [k]: { 'misc:x': ['sk', '-', 'a1B2'.repeat(8)].join(''), 'node:y': ok } })).toThrow(/секрет/);
-    // короткое значение в поле неизвестного вида — не секрет: поле отброшено (не хранится), остальное читается
+    // a short value in a field of an unknown kind is not a secret: the field is discarded (not stored), the rest is read
     expect(cyberFromValuesReport({ [k]: { ['pass' + 'word']: 'abc', 'node:y': ok } }, SYS).model.nodes).toHaveLength(1);
     expect(cyberFromValuesReport({ [k]: { 'misc:x': 'привет', 'node:y': ok } }, SYS).dropped).toEqual(['кибер: поле неизвестного вида — отброшено']);
   });
@@ -169,7 +169,7 @@ describe('пути атаки', () => {
     chain.forEach((id, i) => { if (i > 0) v = put(v, 'edge', { id: `c${i}`, from: chain[i - 1]!, to: id, via: 'access', mfa: null }); });
     v = put(v, 'edge', { id: 'back', from: 'n1', to: 'n0', via: 'access', mfa: null });
     v = put(v, 'edge', { id: 'cg', from: chain.at(-1)!, to: 'gold', via: 'data', mfa: null });
-    expect(attackPaths(model(v))).toEqual([]); // до кассы MAX_PATH+2 рёбер
+    expect(attackPaths(model(v))).toEqual([]); // MAX_PATH+2 edges to the cash desk
     v = put(v, 'edge', { id: 'short', from: 'n2', to: 'gold', via: 'data', mfa: null });
     expect(attackPaths(model(v)).map((p) => p.edges.length)).toEqual([4]);
   });
@@ -180,7 +180,7 @@ describe('пути атаки', () => {
     const ale = attackPaths(model(v))[0]!.ale!;
     const mc = fairMonteCarlo({ tef: r(1, 2, 4), vuln: r(0.1, 0.25, 0.5), lm: r(100, 1000, 5000) }, { n: FAIR_RUNS, seed: FAIR_SEED });
     expect(ale).toMatchObject({ p50: mc.p50, p90: mc.p90, pAny: mc.pAny, ifAny: mc.ifAny });
-    // средняя частота (7/3)·(0.85/3) ≈ 0.66 < ln 2 — редкий риск: медиана года 0, но P90 и «если случится» есть
+    // mean frequency (7/3)·(0.85/3) ≈ 0.66 < ln 2 — a rare risk: the year's median is 0, but P90 and "if it happens" exist
     expect(ale.rare).toBe(true);
     expect(ale.p50).toBe(0);
     expect(ale.ifAny!.p50).toBeGreaterThan(0);
@@ -236,8 +236,8 @@ describe('красная зона — восемь правил; «не знае
   it('6. вход → ценное за ≤ 2 шага без MFA — красное на слабейшем ребре; 3 шага или хоть одна MFA — нет', () => {
     let v = put(base(), 'edge', { id: 'e1', from: 'mail', to: 'crm', via: 'access', mfa: false });
     const f = cyberFindings(model(v)).find((x) => x.rule === 'shortPath')!;
-    expect(f).toMatchObject({ severity: 'red', where: { kind: 'edge', id: 'e1' }, mapNode: 'S2' }); // ревью: видно на холсте
-    // ревью: MFA на ребре не знаем — вопрос, не красное
+    expect(f).toMatchObject({ severity: 'red', where: { kind: 'edge', id: 'e1' }, mapNode: 'S2' }); // visible on the canvas
+    // MFA on the edge is unknown — a question, not red
     v = put(base(), 'edge', { id: 'e1', from: 'mail', to: 'crm', via: 'access', mfa: null });
     expect(cyberFindings(model(v)).find((x) => x.rule === 'shortPath')!.severity).toBe('question');
     v = put(base(), 'node', { id: 'hop', name: 'hop', kind: 'system' });
@@ -288,7 +288,7 @@ describe('анкета → находки', () => {
     expect(sqli.title).toContain(SPECIALIST_NOTE);
     expect(f.some((x) => x.rule === 'attack:phishing')).toBe(false);
     expect(f.find((x) => x.rule === 'attack:prompt')!.severity).toBe('question');
-    expect(f.find((x) => x.rule === 'attack:ddos')!.severity).toBe('question'); // без ответа
+    expect(f.find((x) => x.rule === 'attack:ddos')!.severity).toBe('question'); // no answer
   });
 });
 
@@ -311,19 +311,19 @@ describe('реестр — только с оценкой FAIR', () => {
     expect(needsFair).toEqual([]);
     expect(ready).toHaveLength(1);
     expect(ready[0]).toMatchObject({ kind: 'risk', channel: 'risk', status: 'open', lossPerMonth: fairMonthly(fair), fair });
-    // кэш: та же оценка — тот же результат без пересчёта (тот же объект квантилей)
+    // cache: the same estimate — the same result without recomputation (the same quantiles object)
     expect(fairMonthly({ ...fair })).toEqual(fairMonthly(fair));
     expect(ready[0]!.protocol.observed).toContain('этап: вывод данных и закрепление; рубеж: люди и процессы');
     expect(ready[0]!.protocol.where).toEqual(['node:@system']);
-    // решение владельца 01.10: квантили Монте-Карло, а не крайние границы
+    // Monte Carlo quantiles, not the extreme bounds
     const mc = fairMonteCarlo(fair, { n: FAIR_RUNS, seed: FAIR_SEED });
     const fm = fairMonthly(fair);
     expect(fm).toEqual({ best: mc.p10 / 12, typical: mc.p50 / 12, worst: mc.p90 / 12 });
-    // §6: модель с числом событий — средняя частота ≈ 0.66 < ln 2: «типичный» месяц = 0, хвост — P90
+    // a model with an event count — mean frequency ≈ 0.66 < ln 2: a "typical" month = 0, the tail is P90
     expect(fm.best).toBe(0);
     expect(fm.typical).toBe(0);
     expect(fm.worst).toBeGreaterThan(0);
-    expect(fairMonthly(fair)).toEqual(fm); // детерминировано (seed)
+    expect(fairMonthly(fair)).toEqual(fm); // deterministic (seed)
   });
 });
 
@@ -492,7 +492,7 @@ describe('FAIR: кэш Монте-Карло (решение владельца 
     const n = fairCacheStats();
     expect(fairMonthly(f(1000))).toEqual(a);
     expect(fairAnnual(f(1000)).p50).toBe(a.typical * 12);
-    expect(fairCacheStats()).toEqual(n); // повтор — без пересчёта Монте-Карло
+    expect(fairCacheStats()).toEqual(n); // a repeat — without recomputing Monte Carlo
     const b = fairMonthly(f(1001));
     expect(fairCacheStats()).toEqual({ size: n.size + 1, misses: n.misses + 1 });
     expect(b).not.toEqual(a);
@@ -512,7 +512,7 @@ describe('FAIR: кэш Монте-Карло (решение владельца 
 });
 
 describe('ревью 01.10: защитный отказ перед любым отбрасыванием; отброшенное не красит «норма»', () => {
-  // синтетический ключ собирается из частей — в исходнике нет строки, похожей на настоящий секрет
+  // the synthetic key is assembled from parts — the source has no string resembling a real secret
   const fake = (): string => ['gh', 'p_', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8'].join('');
   it('секрет в цели, ключе записи, вложенном объекте или неизвестном слое — отказ ЦЕЛИКОМ, значение не в сообщении', async () => {
     const { importLayersReport } = await import('./system.js');

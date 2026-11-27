@@ -1,14 +1,15 @@
 /**
- * U3-П11 (этап 14) — `ops lab <модель.json> --knob … --out lab.html`: лаборатория для клиента (logic/lab.ts).
+ * `ops lab <model.json> --knob … --out lab.html`: a client-facing lab (logic/lab.ts).
  *
- *   ops lab <модель.json> --knob вид[:цель]=v1,v2,…[|Подпись] (1–5 раз) --out <страница.html>
- *     [--json конверт.json] [--title «…»] [--date ДД.ММ.ГГГГ] [--budget приходов|all] [--R n] [--seed n] [--warmup t] [--horizon t]
+ *   ops lab <model.json> --knob kind[:target]=v1,v2,…[|Label] (1–5 times) --out <page.html>
+ *     [--json envelope.json] [--title "…"] [--date DD.MM.YYYY] [--budget arrivals|all] [--R n] [--seed n] [--warmup t] [--horizon t]
  *
- * Виды ручек: people:<отдел|человек> (сколько людей), hours:<отдел|человек> (сдвиг конца дня, ч), flow (множитель
- * потока), share:<тип обращений> (доля), servers:<шаг> (мест на шаге). «Как сейчас» добавляется к уровням сам.
- * Сетка прогоняется движком здесь, у владельца; на страницу идёт только таблица готовых текстов. Объём счёта сверху
- * (приходов клиентов за все прогоны) больше `--budget` — отказ с причиной ДО счёта. Страница — один статический HTML
- * без внешних запросов; снятые фильтром утечек строки — в конверте (`dropped`), не на странице.
+ * Knob kinds: people:<department|person> (how many people), hours:<department|person> (end-of-day shift, h), flow
+ * (flow multiplier), share:<request type> (share), servers:<step> (places at the step). "As is now" is added to the
+ * levels automatically. The grid is run by the engine here, on the owner's side; only a table of ready texts goes to
+ * the page. If the upper bound of the workload (customer arrivals over all runs) exceeds `--budget`, the command
+ * refuses with a reason BEFORE computing. The page is one static HTML without external requests; lines dropped by the
+ * leak filter are in the envelope (`dropped`), not on the page.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -43,11 +44,11 @@ export interface LabResult {
   title: string;
   knobs: Array<{ label: string; levels: string[]; now: number }>;
   cells: number;
-  /** объём счёта (приходов клиентов за все прогоны) — оценка сверху */
+  /** workload (customer arrivals over all runs) — an upper bound */
   cost: number;
-  /** клетки, которые не посчитались (причина — аналитику) */
+  /** cells that could not be computed (the reason is for the analyst) */
   refused: Array<{ where: string; why: string }>;
-  /** строки, снятые фильтром утечек (на страницу не попали) */
+  /** lines dropped by the leak filter (not on the page) */
   dropped: Array<{ where: string; line: string; leaks: unknown[] }>;
   anonymized: true;
 }
@@ -65,7 +66,7 @@ export function parseLabArgs(argv: readonly string[]): { ok: true; a: LabArgs } 
       a.net = flag; continue;
     }
     const eq = flag.indexOf('=');
-    // у --knob «=» — часть значения (people:shop=2,3): --knob=… не поддерживаем, значение — следующим словом
+    // for --knob the "=" is part of the value (people:shop=2,3): --knob=… is not supported, the value is the next word
     if (eq > 0 && !flag.startsWith('--knob')) { val = flag.slice(eq + 1); flag = flag.slice(0, eq); }
     const known = ['--knob', '--out', '--json', '--title', '--date', '--budget', '--R', '--seed', '--warmup', '--horizon'];
     if (!known.includes(flag)) return fail(`неизвестный флаг ${flag}`);
@@ -102,7 +103,7 @@ export function parseLabArgs(argv: readonly string[]): { ok: true; a: LabArgs } 
   return { ok: true, a };
 }
 
-/** Лаборатория по тексту модели: конверт с HTML страницы (файлы пишет `opsLabMain`). */
+/** Lab from a model text: an envelope with the page HTML (files are written by `opsLabMain`). */
 export function opsLab(text: string, file: string, a: LabArgs): OpsDoc<LabResult> {
   const meta = opsMeta(LAB_TOOL, { file: basename(file) });
   let raw: unknown;
@@ -120,7 +121,7 @@ export function opsLab(text: string, file: string, a: LabArgs): OpsDoc<LabResult
   for (const k of a.knobs) {
     const b = bindKnob(net, k, upw);
     if (typeof b === 'string') return envelope('error', meta, [issue('E_ARGS', b)]) as OpsDoc<LabResult>;
-    // ревью п.12: одна и та же ручка разными словами (отдел id и названием, отдел и человек из него) — дважды не применять
+    // the same knob in different words (department by id and by name, a department and a person from it) is not applied twice
     const same = knobs.find((x) => x.kind === b.kind && (b.ids !== undefined ? x.ids?.join(',') === b.ids.join(',') :x.target === b.target));
     if (same !== undefined) return envelope('error', meta, [issue('E_ARGS', `ручки ${b.kind}:${same.target ?? ''} и ${b.kind}:${b.target ?? ''} двигают одно и то же — оставьте одну`)]) as OpsDoc<LabResult>;
     knobs.push(b);
@@ -130,7 +131,7 @@ export function opsLab(text: string, file: string, a: LabArgs): OpsDoc<LabResult
   const cfg = { seed: a.seed ?? SANDBOX_DEFAULTS.seed, R: a.replications ?? SANDBOX_DEFAULTS.replications, warmup: a.warmup ?? SANDBOX_DEFAULTS.warmup, horizon: a.horizon ?? SANDBOX_DEFAULTS.horizon };
   const cost = labCost(net, knobs, cfg.R, cfg.warmup, cfg.horizon);
   const budget = a.budget ?? LAB_BUDGET;
-  // U2-П8: бюджет — до счёта, с оценкой и подсказкой (не «зависло на полчаса»)
+  // budget — before computing, with an estimate and a hint (rather than "hung for half an hour")
   if (cost > budget) {
     return envelope('refused', { ...meta, cells, cost: Math.round(cost), budget }, [issue('E_BUDGET', `объём счёта ≈ ${Math.round(cost)} приходов клиентов (${cells} сочетаний × ${cfg.R} повторов) больше потолка ${budget} — уберите уровни или ручку, уменьшите --R/--horizon или поднимите --budget (all — без потолка)`)]) as OpsDoc<LabResult>;
   }
@@ -173,7 +174,7 @@ export async function opsLabMain(argv: readonly string[], log: (s: string) => vo
     return emit(envelope('error', opsMeta(LAB_TOOL, { file: basename(a.net) }), [issue('E_READ', `файл модели «${basename(a.net)}» не читается${typeof why === 'string' ? ` (${why})` : ''}`)]), a.json);
   }
   const doc = opsLab(text, a.net, a);
-  // ревью п.15: страница прошлого запуска не перезаписана — сказать, чтобы её не отдали клиенту по ошибке
+  // the page of a previous run was not overwritten — say so, so that it is not handed to the client by mistake
   if (doc.status !== 'ok' && existsSync(a.out)) log(`ops: ⚠ ${a.out} — страница ПРОШЛОГО запуска, этот запуск её не обновил`);
   if (doc.status === 'ok' && doc.result !== undefined) {
     try { writeAtomic(a.out, doc.result.html); log(`ops: лаборатория → ${a.out} (${doc.result.cells} сочетаний)`); } catch (e) { log(`ops: страница не записана в ${a.out}: ${e instanceof Error ? e.message : String(e)}`); return 3; }

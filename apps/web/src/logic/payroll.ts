@@ -1,29 +1,29 @@
 /**
- * Д4: ФОТ из людей и смен — ставка × оплачиваемое время каждого, за окно прогона.
+ * Payroll from people and shifts — rate × paid time of each person, over the run window.
  *
- *   • свои люди шага (не пул): средняя численность по сменам шага (`staffing`; без смен — `servers`) × окно × ставка
- *     шага (`station.rate` — за единицу времени одного человека);
- *   • люди пула: доля времени В СМЕНЕ × вероятность выйти (`presence`) × окно × ставка человека (`resource.rate`);
- *     дежурство «по звонку» в оплачиваемое время НЕ входит (правило инструмента — названо в разбивке);
- *   • ставки нет — берётся учебная «цена прибора» (`costPerServer`), и строка помечена «ставка не задана».
+ *   • a step's own people (not the pool): mean headcount over the step's shifts (`staffing`; no shifts — `servers`) × window × the step's
+ *     rate (`station.rate` — per time unit of one person);
+ *   • pool people: share of time ON SHIFT × probability of showing up (`presence`) × window × the person's rate (`resource.rate`);
+ *     "on-call" duty is NOT counted as paid time (a rule of the tool — named in the breakdown);
+ *   • no rate — the training "server price" (`costPerServer`) is used and the row is flagged as "rate not set".
  *
- * Раньше «серверы» считались как Σ servers × costPerServer × окно: без смен (смена 8 из 24 ч стоила как сутки) и
- * с приборами шагов пула, которые движок не читает (люди пула не стоили ничего). Числа — только из модели.
+ * Previously "servers" were costed as Σ servers × costPerServer × window: ignoring shifts (an 8-of-24 h shift cost a full day) and
+ * counting servers of pool steps that the engine does not read (pool people cost nothing). Numbers come only from the model.
  */
 import type { SandboxNet } from './sandbox.js';
 import { expandHidden } from './meeting.js';
 import { expandBreaks } from '@ops/core';
 
 export interface PayrollLine {
-  /** id шага или человека пула */
+  /** id of the step or of the pool person */
   id: string;
   kind: 'station' | 'person';
   label: string;
-  /** оплачиваемое время за окно (человеко-единицы времени) */
+  /** paid time over the window (person time units) */
   paid: number;
-  /** ставка за единицу времени */
+  /** rate per time unit */
   rate: number;
-  /** ставка своя (true) или учебная цена прибора (false) */
+  /** own rate (true) or the training server price (false) */
   rateKnown: boolean;
   cost: number;
 }
@@ -31,25 +31,25 @@ export interface PayrollLine {
 export interface Payroll {
   total: number;
   lines: PayrollLine[];
-  /** сколько строк по учебной ставке */
+  /** how many rows use the training rate */
   unknownRates: number;
-  /** есть ли у людей пула дежурства «по звонку» (не оплачиваются — правило инструмента) */
+  /** whether pool people have "on-call" duty (unpaid — a rule of the tool) */
   onCallUnpaid: boolean;
-  /** внешние исполнители пула (не в ФОТ — их цена в договоре) */
+  /** external pool executors (not in payroll — their price is in the contract) */
   externalSkipped: string[];
 }
 
 type Step = { until: number; servers: number; presence?: number; onCall?: unknown };
 
 /**
- * Ревью 340b150 (H1/M2): оплачиваемое время — интеграл расписания по РЕАЛЬНОМУ окну [from, from + window], как у
- * движка (`packages/core/src/staffing.ts`: фаза t mod period; ступень — пока фаза < until; после последней ступени
- * до конца периода — 0; БЕЗ периода расписание одноразовое — после последней ступени 0 навсегда). Средняя доля
- * за период врала на окне, не кратном периоду (до 25 %), и на одноразовой смене (платила за пустое окно).
+ * Paid time is the integral of the schedule over the ACTUAL window [from, from + window], as in the
+ * engine (`packages/core/src/staffing.ts`: phase t mod period; a step holds while phase < until; after the last step
+ * to the end of the period — 0; WITHOUT a period the schedule is one-off — 0 forever after the last step). The mean
+ * share per period was wrong on a window that is not a multiple of the period (by up to 25 %) and on a one-off shift (it paid for an empty window).
  */
 export function scheduleIntegral(steps: readonly Step[], period: number | undefined, from: number, to: number, w: (s: Step) => number): number {
   if (!(to > from) || steps.length === 0) return 0;
-  // F(x) — ∫ от 0 до x в одноразовом прочтении (x ≥ 0)
+  // F(x) — ∫ from 0 to x in the one-off reading (x ≥ 0)
   const once = (x: number): number => {
     let prev = 0;
     let acc = 0;
@@ -71,29 +71,29 @@ export function scheduleIntegral(steps: readonly Step[], period: number | undefi
 }
 
 /**
- * Ревью 340b150 (M4): средняя ставка человека (взвешенная по оплачиваемому времени) — цена «прибора» в подсказке
- * об оптимальной загрузке. Ставок нет — учебная цена прибора; людей нет — тоже она.
+ * Mean rate of a person (weighted by paid time) — the "server" price in the optimal-load
+ * hint. No rates — the training server price; no people — the same.
  */
 export function meanRate(net: SandboxNet, fallbackRate: number, from: number, window: number): { rate: number; known: boolean } {
-  // веса — оплачиваемое время на окне прогона (смены!), не на произвольном отрезке
+  // weights are paid time over the run window (shifts!), not over an arbitrary segment
   const p = payroll(net, window, fallbackRate, from);
   const paid = p.lines.reduce((a, l) => a + l.paid, 0);
   if (!(paid > 0) || p.unknownRates === p.lines.length) return { rate: fallbackRate, known: false };
   return { rate: p.total / paid, known: p.unknownRates === 0 };
 }
 
-/** ФОТ за окно [from, from + window] (единицы модельного времени; from — прогрев). `fallbackRate` — учебная цена прибора. */
+/** Payroll over the window [from, from + window] (model time units; from is the warm-up). `fallbackRate` is the training server price. */
 export function payroll(net: SandboxNet, window: number, fallbackRate: number, from = 0): Payroll {
-  // В8: согласующий из пула работает и тогда, когда все шаги — со своими людьми: ФОТ по развёрнутой сети
+  // an approver from the pool works even when every step has its own people: payroll is computed on the expanded network
   net = expandHidden(net);
   const lines: PayrollLine[] = [];
   const to = from + window;
   const usesPoolNet = net.stations.some((s) => s.staffedBy === 'pool');
   for (const st of net.stations) {
-    if (st.staffedBy === 'pool') continue; // людей шага пула движок не читает — платим людям пула
+    if (st.staffedBy === 'pool') continue; // the engine does not read the people of a pool step — we pay the pool people
     const paid = st.staffing === undefined || st.staffing.steps.length === 0
       ? st.servers * window
-      // П2.3: перерыв (обед) — те же ступени, что движок: на обеде людей нет — и в оплате их нет
+      // a break (lunch) uses the same steps as the engine: nobody is there during lunch, so nobody is paid
       : scheduleIntegral(expandBreaks(st.staffing).steps, st.staffing.period, from, to, (x) => Math.max(0, x.servers));
     const rateKnown = st.rate !== undefined;
     const rate = st.rate ?? fallbackRate;
@@ -103,13 +103,13 @@ export function payroll(net: SandboxNet, window: number, fallbackRate: number, f
   const externalSkipped: string[] = [];
   if (usesPoolNet) {
     for (const r of net.resources ?? []) {
-      // ревью 340b150 (M3): внешний исполнитель — не наш ФОТ (его цена — договор с участником, не ставка × смены)
+      // an external executor is not our payroll (its price is the contract with the participant, not rate × shifts)
       if (r.external !== undefined) { externalSkipped.push(r.label?.trim() || r.id); continue; }
       const paid = r.staffing === undefined || r.staffing.steps.length === 0
         ? window
         : scheduleIntegral(expandBreaks(r.staffing).steps, r.staffing.period, from, to, (x) => (x.servers > 0 ? (x.presence ?? 1) : 0));
       if ((r.staffing?.steps ?? []).some((s) => s.servers <= 0 && s.onCall !== undefined)) onCallUnpaid = true;
-      // Б-142 (решение владельца 22.11.2026): агент пула без ставки — ФОТ 0 (не человек; подписку задают ставкой rate)
+      // by owner decision, a pool agent without a rate has payroll 0 (not a person; a subscription is set via rate)
       const agentFree = r.executorType === 'agent' && r.rate === undefined;
       const rateKnown = r.rate !== undefined || agentFree;
       const rate = r.rate ?? (agentFree ? 0 : fallbackRate);

@@ -1,17 +1,17 @@
 /**
- * ПЕТЛИ КАК ОБЪЕКТЫ КАРТЫ (план §5, решение владельца 29.09 «петли — моделирование»).
+ * LOOPS AS MAP OBJECTS (loops are handled by simulation).
  *
- *  • причинная связь d → k: формула k читает d (`deps`) или поток накопителя k читает d (`flowDeps`);
- *  • петля — элементарный цикл причинных связей; id — участники в порядке обхода от наименьшего
- *    ключа (стабилен при перестановке модели); у петли — участники, связи, узлы карты (цели
- *    экземпляров), «через накопитель»;
- *  • ЗНАК связи — пробным сдвигом входа d на +h при прочих входах k неизменных (частная
- *    производная). Хранится ВМЕСТЕ с условием замера: значения всех прямых входов k в момент
- *    замера. Вне этого режима знак может смениться (закон Брукса: люди → выпуск «+» при 3
- *    исполнителях и «−» при 30) — поэтому знак без условия не бывает;
- *  • ТИП петли — произведение знаков: «+» усиливающая, «−» балансирующая; связь со знаком 0
- *    (плоско в точке замера) — тип «не определён», связь названа.
- * Сдвиг считается без приведения к точности (копеечная сетка съела бы малый сдвиг).
+ *  • causal link d → k: the formula of k reads d (`deps`) or the flow of stock k reads d (`flowDeps`);
+ *  • a loop is an elementary cycle of causal links; its id is the participants in traversal order from
+ *    the smallest key (stable under model reordering); a loop has participants, links, map nodes
+ *    (instance targets) and a "through a stock" flag;
+ *  • the SIGN of a link comes from probing: shift input d by +h with the other inputs of k fixed (a partial
+ *    derivative). It is stored TOGETHER with the measurement condition: the values of all direct inputs
+ *    of k at the time of measurement. Outside that regime the sign may flip (Brooks's law: people → output
+ *    is "+" with 3 performers and "−" with 30), so a sign never exists without its condition;
+ *  • the loop TYPE is the product of the signs: "+" reinforcing, "−" balancing; a link with sign 0
+ *    (flat at the measurement point) makes the type "undetermined", and the link is named.
+ * The shift is computed without rounding to precision (a cent grid would swallow a small shift).
  */
 import type { InputRecord, VarError } from './types.js';
 import { parseInstKey, isVarError, type Val } from './graph.js';
@@ -21,17 +21,17 @@ import { layerKey, type LayerValues } from '../layers/types.js';
 export interface CausalEdge {
   from: string;
   to: string;
-  /** через формулу k или через поток накопителя k */
+  /** through the formula of k or through the flow of stock k */
   via: 'formula' | 'flow';
 }
 
 export interface LoopObj {
   id: string;
-  /** участники по ходу причинности: nodes[i] → nodes[i+1] → … → nodes[0] */
+  /** participants along the causal direction: nodes[i] → nodes[i+1] → … → nodes[0] */
   nodes: string[];
   edges: CausalEdge[];
   viaStock: boolean;
-  /** узлы карты (цели экземпляров, без «@system») — для подсветки петли на холсте */
+  /** map nodes (instance targets, without "@system"), for highlighting the loop on the canvas */
   targets: string[];
 }
 
@@ -43,8 +43,8 @@ export function causalEdges(model: VarModel): CausalEdge[] {
 }
 
 /**
- * Элементарные циклы (Джонсон, упрощённо: старт с каждого узла, только через узлы «не меньше
- * старта»). Больше `max` — усечение ГРОМКО (`truncated`), а не молча.
+ * Elementary cycles (Johnson, simplified: start from every node, only through nodes "not smaller
+ * than the start"). More than `max` → LOUD truncation (`truncated`), not a silent one.
  */
 export function findLoops(model: VarModel, max = 500): { loops: LoopObj[]; truncated: boolean } {
   const edges = causalEdges(model);
@@ -90,24 +90,24 @@ export function findLoops(model: VarModel, max = 500): { loops: LoopObj[]; trunc
 export interface LinkSign {
   edge: CausalEdge;
   sign: 1 | -1 | 0;
-  /** УСЛОВИЕ ЗАМЕРА: значения прямых входов «to» (и самого «from»), канон */
+  /** MEASUREMENT CONDITION: values of the direct inputs of "to" (and of "from" itself), canonical units */
   at: Record<string, number>;
-  /** сдвиг входа и отклик — для проверки человеком */
+  /** the input shift and the response, for a human to check */
   h: number;
   response: number;
   /**
-   * справа и слева разные знаки — излом (min/max), разрыв (floor, ступенька) или экстремум
-   * (x² при 0): знак 0, но это не «плоско». Предел разрешения: при постоянной части ≳ 1e14·|x|
-   * отклик тонет в округлении y — знак 0 без пометки.
+   * different signs on the right and on the left: a kink (min/max), a discontinuity (floor, a step) or
+   * an extremum (x² at 0): the sign is 0, but this is not "flat". Resolution limit: with a constant part
+   * ≳ 1e14·|x| the response drowns in the rounding of y, giving sign 0 without a flag.
    */
   kink?: true;
-  /** с одной стороны сдвига модель не считается (край области: sqrt, ln, деление) — знак по другой */
+  /** the model cannot be evaluated on one side of the shift (domain edge: sqrt, ln, division); the sign comes from the other side */
   domainEdge?: true;
 }
 
 const verr = (code: VarError['code'], message: string): VarError => ({ code, message });
 
-/** Знак связи пробным сдвигом при прочих входах неизменных (частная производная). */
+/** Sign of a link by a probing shift with the other inputs fixed (a partial derivative). */
 export function probeSign(model: VarModel, vals: Map<string, Val>, edge: CausalEdge): LinkSign | VarError {
   const x = vals.get(edge.from);
   if (x === undefined || isVarError(x)) return verr('missing-input', `знак ${edge.from} → ${edge.to}: нет значения входа`);
@@ -117,16 +117,16 @@ export function probeSign(model: VarModel, vals: Map<string, Val>, edge: CausalE
   const y0 = at_(0);
   if (y0 === undefined) return verr('domain', `знак ${edge.from} → ${edge.to}: у «${edge.to}» нет ${edge.via === 'flow' ? 'потока' : 'формулы'}`);
   if (isVarError(y0)) return y0;
-  // ревью: сдвиг РАСТЁТ, пока отклик не выйдет из шума округления y (64 ulp): «постоянная часть +
-  // малая переменная» (1000 + x) при сдвиге 1e-6 давала ложный 0. Сдвиг — в обе стороны: разные
-  // знаки справа и слева — излом (min/max/if), знак 0 с пометкой
+  // the shift GROWS until the response rises above the rounding noise of y (64 ulp): "constant part +
+  // small variable" (1000 + x) gave a false 0 at a shift of 1e-6. The shift goes both ways: different
+  // signs on the right and on the left mean a kink (min/max/if), sign 0 with a flag
   const noise = 64 * Number.EPSILON * Math.max(Math.abs(y0), 1e-300);
   let h = 0; let d = 0; let dm = 0;
   for (const rel of [1e-6, 1e-4, 1e-2, 1e-1]) {
     h = Math.max(Math.abs(x), 1e-6) * rel;
     const yp = at_(h); const ym = at_(-h);
     if (yp === undefined || ym === undefined) break;
-    // повторное ревью: край области (sqrt(x) при x = 0) — с одной стороны ошибка; знак — по другой
+    // domain edge (sqrt(x) at x = 0): one side is an error; the sign comes from the other side
     const okP = !isVarError(yp) && Number.isFinite(yp);
     const okM = !isVarError(ym) && Number.isFinite(ym);
     if (!okP && !okM) return isVarError(yp) ? yp : verr('domain', `знак ${edge.from} → ${edge.to}: отклик не число`);
@@ -144,7 +144,7 @@ export function probeSign(model: VarModel, vals: Map<string, Val>, edge: CausalE
     const v = vals.get(k);
     if (v !== undefined && !isVarError(v)) at[k] = v;
   }
-  // отклик — с той стороны, что посчиталась; край области (одна сторона — ошибка) — помечен
+  // the response is taken from the side that evaluated; a domain edge (one side is an error) is flagged
   return { edge, sign, at, h, response: Number.isFinite(d) ? d : dm, ...(kink ? { kink: true } : {}), ...(!both ? { domainEdge: true } : {}) };
 }
 
@@ -154,11 +154,11 @@ export interface LoopReport {
   loop: LoopObj;
   signs: LinkSign[];
   type: LoopType;
-  /** при «не определён» — какие связи плоские в точке замера */
+  /** when "undetermined": which links are flat at the measurement point */
   flat: string[];
 }
 
-/** Тип петли по произведению знаков её связей — в состоянии `inputs` (условие у каждой связи). */
+/** Loop type as the product of its link signs, in the state `inputs` (each link carries its condition). */
 export function classifyLoop(model: VarModel, inputs: Map<string, InputRecord>, loop: LoopObj, vals?: Map<string, Val>): LoopReport | VarError {
   const v = vals ?? computeAll(model, inputs);
   const signs: LinkSign[] = [];
@@ -172,13 +172,13 @@ export function classifyLoop(model: VarModel, inputs: Map<string, InputRecord>, 
   return { loop, signs, type: flat.length > 0 ? 'undetermined' : prod > 0 ? 'reinforcing' : 'balancing', flat };
 }
 
-/* ───────────── хранение замеров (знак — только вместе с условием) ───────────── */
+/* ───────────── storing measurements (a sign only together with its condition) ───────────── */
 
 export interface LoopRecord {
   id: string;
   type: LoopType;
   signs: Array<{ from: string; to: string; via: 'formula' | 'flow'; sign: 1 | -1 | 0; at: Record<string, number> }>;
-  /** когда замерено (ISO) — кто и при каком снимке, скажет история версий */
+  /** when it was measured (ISO); who and at which snapshot is answered by the version history */
   measuredAt: string;
 }
 
@@ -197,14 +197,14 @@ export function putLoopRecord(values: LayerValues, systemId: string, rec: LoopRe
   return { ...values, [k]: { ...(values[k] ?? {}), [`loop:${rec.id}`]: JSON.stringify(rec) } };
 }
 
-/** Строгое чтение (совместимость): первая отказанная запись — громко. Продукт — `loopRecordsFromValuesReport`. */
+/** Strict read (compatibility): the first rejected record fails loudly. Product code uses `loopRecordsFromValuesReport`. */
 export function loopRecordsFromValues(values: LayerValues, systemId: string): LoopRecord[] {
   const r = loopRecordsFromValuesReport(values, systemId);
   if (r.rejected.length > 0) throw new Error(r.rejected[0]!.reason);
   return r.items;
 }
 
-/** «Всё или ничего» → локально (01.10): запись петли с дефектом — в `rejected` (ключ и причина), остальные читаются. */
+/** Local failure instead of all-or-nothing: a defective loop record goes to `rejected` (key and reason); the rest are read. */
 export function loopRecordsFromValuesReport(values: LayerValues, systemId: string): { items: LoopRecord[]; rejected: Array<{ key: string; reason: string }> } {
   const f = values[layerKey(systemId, 'loops', '@system')] ?? {};
   const rejected: Array<{ key: string; reason: string }> = [];

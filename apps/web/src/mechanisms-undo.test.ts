@@ -1,4 +1,4 @@
-/** Ревью-2 П3: новое расписание + снятие связности — ОДНА запись отмены; откат возвращает валидную сеть. */
+/** A new schedule + dropping the linkage is ONE undo entry; undo returns a valid network. */
 import { describe, it, expect } from 'vitest';
 import { useSandboxStore } from './sandbox-store.js';
 import { SANDBOX_SINK, type SandboxNet } from './logic/sandbox.js';

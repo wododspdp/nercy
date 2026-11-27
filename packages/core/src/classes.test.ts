@@ -1,13 +1,14 @@
 /**
- * Ф50-Б6 — замки на классы заявок и приоритеты.
+ * Regression tests for item classes and priorities.
  *
- * Урок фазы: **приоритет не создаёт мощность**. Он перекладывает ожидание, и
- * сумма перекладываемого фиксирована. Проверяется тремя независимыми путями:
+ * The lesson: **priority does not create capacity**. It redistributes waiting,
+ * and the total being redistributed is fixed. Verified by three independent
+ * routes:
  *
- *  1. эквивалентность — один класс идёт как сеть вообще без классов;
- *  2. Cobham против ЗАМЕРА — формула и движок сходятся;
- *  3. ЗАКОН СОХРАНЕНИЯ на замере — Σ ρ_k·Wq_k не меняется от перестановки
- *     приоритетов, хотя ожидание каждого класса меняется сильно.
+ *  1. equivalence — a single class runs exactly like a network with no classes;
+ *  2. Cobham against the MEASUREMENT — the formula and the engine agree;
+ *  3. the CONSERVATION LAW on the measurement — Σ ρ_k·Wq_k does not change when
+ *     priorities are permuted, although each class's wait changes a lot.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type NodeCfg, type RunCfg } from './sim.js';
@@ -16,9 +17,9 @@ import { cobhamWq, conservationCheck, type PriorityClass } from '@ops/analytic';
 const LONG: RunCfg = { seed: 5150, warmup: 5000, horizon: 105000 };
 
 /**
- * Одна станция, два класса. λ=0.8, τ=1 (ρ=0.8): VIP — четверть потока.
- * `swap` меняет приоритеты местами — это и есть «перестановка», которую
- * обязан пережить закон сохранения.
+ * One station, two classes. λ=0.8, τ=1 (ρ=0.8): VIP is a quarter of the flow.
+ * `swap` exchanges the priorities — this is the "permutation" the conservation
+ * law must survive.
  */
 function twoClasses(swap = false): NetworkCfg {
   return {
@@ -39,7 +40,7 @@ function twoClasses(swap = false): NetworkCfg {
   };
 }
 
-/** Те же классы для аналитики: λ класса = доля × λ источника. */
+/** The same classes for the analytic side: class λ = share × source λ. */
 const ANALYTIC: PriorityClass[] = [
   { id: 'vip', lambda: 0.8 * 0.25, meanService: 1, priority: 1 },
   { id: 'обычный', lambda: 0.8 * 0.75, meanService: 1, priority: 2 },
@@ -74,12 +75,12 @@ describe('Ф50-Б6 приоритет ПЕРЕКЛАДЫВАЕТ ожидани�
     const r = simulate(twoClasses(), LONG).stations[0]!;
     const vip = r.byClass!.find((c) => c.id === 'vip')!;
     const ord = r.byClass!.find((c) => c.id === 'обычный')!;
-    expect(vip.Wq).toBeLessThan(r.Wq);      // важному лучше среднего
-    expect(ord.Wq).toBeGreaterThan(r.Wq);   // остальным ХУЖЕ — цена названа
+    expect(vip.Wq).toBeLessThan(r.Wq);      // the important class does better than average
+    expect(ord.Wq).toBeGreaterThan(r.Wq);   // the rest do WORSE — the price is stated
     /*
-     * Разница названа ЧИСЛОМ, а не «меньше среднего»: формула Кобхэма даёт
-     * 1.0 против 5.0, то есть впятеро. Без этого замок проходил бы и при
-     * общей FIFO-очереди, где ожидания классов почти равны.
+     * The difference is stated as a NUMBER, not "below average": Cobham's formula
+     * gives 1.0 versus 5.0, i.e. fivefold. Without this the test would also pass
+     * with a shared FIFO queue, where class waits are almost equal.
      */
     expect(ord.Wq / vip.Wq).toBeGreaterThan(3);
     expect(vip.served).toBeGreaterThan(1000);
@@ -91,16 +92,16 @@ describe('Ф50-Б6 приоритет ПЕРЕКЛАДЫВАЕТ ожидани�
     const swapped = simulate(twoClasses(true), LONG).stations[0]!.byClass!;
     const vipD = direct.find((c) => c.id === 'vip')!.Wq;
     const vipS = swapped.find((c) => c.id === 'vip')!.Wq;
-    expect(vipS).toBeGreaterThan(vipD * 1.5);   // VIP, ставший неважным, ждёт дольше
+    expect(vipS).toBeGreaterThan(vipD * 1.5);   // a VIP that became unimportant waits longer
   });
 
   /**
-   * ГЛАВНЫЙ ЗАМОК ФАЗЫ — закон сохранения Клейнрока НА ЗАМЕРЕ.
+   * THE MAIN TEST — Kleinrock's conservation law ON THE MEASUREMENT.
    *
-   * Правая часть считается по остаточной работе и не знает о дисциплине вовсе;
-   * левая — по ЗАМЕРЕННЫМ ожиданиям движка. Их совпадение доказывает
-   * одновременно и корректность приоритетной очереди, и сам урок: приоритет
-   * перекладывает ожидание, а не создаёт мощность.
+   * The right-hand side is computed from residual work and knows nothing about
+   * the discipline; the left-hand side — from the engine's MEASURED waits. Their
+   * agreement proves both the correctness of the priority queue and the lesson
+   * itself: priority redistributes waiting, it does not create capacity.
    */
   it('Σ ρ_k·Wq_k НЕ меняется от перестановки приоритетов (невязка < 5%)', () => {
     for (const swap of [false, true]) {
@@ -141,18 +142,18 @@ describe('Ф50-Б6 приоритет ПЕРЕКЛАДЫВАЕТ ожидани�
     const wq: Record<string, number> = {};
     for (const c of st.byClass!) wq[c.id] = c.Wq;
     expect(conservationCheck(cls, wq).gap).toBeLessThan(0.08);
-    // и порядок ожиданий соответствует приоритетам
+    // and the order of the waits matches the priorities
     expect(wq['A']!).toBeLessThan(wq['B']!);
     expect(wq['B']!).toBeLessThan(wq['C']!);
   });
 
   /**
-   * СВОЁ время обслуживания класса реально применяется.
+   * A class's OWN service time is really applied.
    *
-   * Проверяется ЗАГРУЗКОЙ, а не ожиданием: ожидание меняется и от приоритета,
-   * поэтому мутация «игнорировать service класса» проходила мимо. Здесь τ
-   * классов подобраны так, что средняя работа заведомо ОТЛИЧАЕТСЯ от τ станции:
-   * 0.5·0.2 + 0.5·2 = 1.1 против 1.0 — и ρ обязана это показать.
+   * Checked through UTILIZATION, not waiting: waiting also changes with
+   * priority, so the mutation "ignore the class's service" slipped through. Here
+   * the class τ values are chosen so that the mean work is certainly DIFFERENT
+   * from the station's τ: 0.5·0.2 + 0.5·2 = 1.1 versus 1.0 — and ρ must show it.
    */
   it('своё время обслуживания класса меняет ЗАГРУЗКУ станции', () => {
     const net: NetworkCfg = {
@@ -174,7 +175,7 @@ describe('Ф50-Б6 приоритет ПЕРЕКЛАДЫВАЕТ ожидани�
     const rho = simulate(net, LONG).stations[0]!.rho;
     expect(rho).toBeGreaterThan(0.53);   // λ·(0.5·0.2 + 0.5·2) = 0.55
     expect(rho).toBeLessThan(0.57);
-    // если бы своё τ игнорировалось, было бы ровно λ·τ_станции = 0.50
+    // if the class's own τ were ignored, it would be exactly λ·τ_station = 0.50
     expect(Math.abs(rho - 0.5)).toBeGreaterThan(0.02);
   });
 });
@@ -191,20 +192,20 @@ describe('Ф50-Б6 Cobham против ЗАМЕРА', () => {
   });
 
   it('положительный контроль: БЕЗ приоритета замер расходится с Cobham', () => {
-    // «без приоритета» — FIFO-сеть (с В5 то же дал бы и равный приоритет у обоих классов)
+    // "no priority" — a FIFO network (equal priority for both classes would give the same)
     const plain = twoClasses();
     delete (plain.nodes[0] as { classes?: unknown }).classes;
     const fifoWq = simulate(plain, LONG).stations[0]!.Wq;
     const vipCobham = cobhamWq(ANALYTIC).classes[0]!.Wq;
-    // FIFO ждёт заметно дольше, чем VIP при приоритете — иначе замок выше пуст
+    // FIFO waits noticeably longer than VIP under priority — otherwise the test above is vacuous
     expect(fifoWq).toBeGreaterThan(vipCobham * 2);
   });
 });
 
 /**
- * Места, о которых ЗАРАНЕЕ предупреждал дизайн блока (`phase28-classes.md`,
- * раздел «где это может соврать»). Проверяются отдельно, потому что каждое —
- * уже наступленные в проекте грабли.
+ * Spots the design of this feature warned about IN ADVANCE ("where this may
+ * lie"). Checked separately because each one is a mistake the project has
+ * already made before.
  */
 describe('Ф50-Б6 стыки, названные дизайном как опасные', () => {
   it('классы + ТЕРПЕНИЕ: ушедшие не копятся мёртвым грузом в очередях классов', () => {
@@ -228,14 +229,14 @@ describe('Ф50-Б6 стыки, названные дизайном как опа
     const r = simulate(net, { seed: 21, warmup: 2000, horizon: 42000 });
     const st = r.stations[0]!;
     /*
-     * ЖИВАЯ длина очереди обязана остаться конечной и осмысленной. Если бы
-     * ушедшие по нетерпению оставались в очередях классов неучтёнными, Lq
-     * копился бы линейно и ушёл в сотни — «система забита» при пустой очереди.
+     * The LIVE queue length must stay finite and meaningful. If abandoned items
+     * remained uncounted in the class queues, Lq would grow linearly into the
+     * hundreds — "the system is clogged" with an empty queue.
      */
     expect(st.Lq).toBeGreaterThan(0);
     expect(st.Lq).toBeLessThan(20);
-    expect(r.abandoned!).toBeGreaterThan(100);   // сцена содержательна: уходы есть
-    // и поток сходится: вошло = обслужено + ушло (плюс те, кто в системе)
+    expect(r.abandoned!).toBeGreaterThan(100);   // the scenario is meaningful: abandonments do occur
+    // and the flow balances: entered = served + abandoned (plus those still in the system)
     expect(r.departures + r.abandoned!).toBeGreaterThan(r.arrivals * 0.95);
   });
 
@@ -259,9 +260,9 @@ describe('Ф50-Б6 стыки, названные дизайном как опа
     const st = simulate(net, { seed: 22, warmup: 2000, horizon: 42000 }).stations[0]!;
     const high = st.byClass!.find((c) => c.id === 'важный')!;
     const low = st.byClass!.find((c) => c.id === 'низший')!;
-    // важный класс живёт: его загрузка 0.935 < 1
+    // the important class is fine: its load is 0.935 < 1
     expect(high.Wq).toBeLessThan(30);
-    // низший вытеснен: ждёт на ПОРЯДОК дольше — это и есть голодание в замере
+    // the lowest class is squeezed out: it waits an ORDER OF MAGNITUDE longer — this is starvation as measured
     expect(low.Wq).toBeGreaterThan(high.Wq * 10);
   });
 
@@ -270,21 +271,20 @@ describe('Ф50-Б6 стыки, названные дизайном как опа
     const vip = r.byClass!.find((c) => c.id === 'vip')!;
     const ord = r.byClass!.find((c) => c.id === 'обычный')!;
     /*
-     * ХВОСТ у важного класса КОРОЧЕ — вчетверо с лишним (замер: 3.7 против 20.0
-     * в живом прогоне). Проверять «p95 ≥ Wq» бессмысленно: это верно и когда в
-     * обе строки подставлен общий массив ожиданий — мутация проходила.
+     * The TAIL of the important class is SHORTER — more than fourfold (measured:
+     * 3.7 versus 20.0 in a live run). Checking "p95 ≥ Wq" is pointless: it also
+     * holds when both rows get the shared array of waits — that mutation passed.
      */
     expect(vip.WqP95).toBeLessThan(ord.WqP95 / 3);
-    // и рядом с хвостом стоит знаменатель: сколько заявок класса дошло
+    // and next to the tail stands the denominator: how many items of the class got through
     expect(vip.served).toBeGreaterThan(1000);
     expect(ord.served).toBeGreaterThan(1000);
   });
 });
 
 /**
- * Находки НЕЗАВИСИМОГО РЕВЬЮ Б6 (проведено внешним агентом Codex; тесты у него
- * не запустились из-за песочницы, поэтому находки — из чтения кода, и каждая
- * проверена здесь замером).
+ * Findings of an INDEPENDENT REVIEW of the class feature (the findings came
+ * from reading the code, and each one is verified here by measurement).
  */
 describe('Ф50-Б6 ревью: находки внешнего ревьюера', () => {
   it('BLOCKER: классы + НЕСКОЛЬКО источников — громкий отказ, а не чужой класс', () => {
@@ -303,26 +303,26 @@ describe('Ф50-Б6 ревью: находки внешнего ревьюера'
       ],
     };
     /*
-     * Поток SRC2 молча падал в ПОСЛЕДНИЙ класс набора SRC1: таблица по классам
-     * выглядела валидной, а состав потока был неверным.
+     * The SRC2 flow used to fall silently into the LAST class of SRC1's set: the
+     * per-class table looked valid while the flow composition was wrong.
      *
-     * Ф54-cls: общий запрет «классы + >1 источника» СНЯТ (несколько наборов
-     * движок теперь ведёт), но ИМЕННО ЭТА конфигурация обязана отказывать и
-     * дальше — у SRC2 классов нет, значит его заявки зачлись бы чужому классу.
-     * Отказ проверяется по СМЫСЛУ (назван источник-безбилетник), а не по
-     * прежней формулировке про число источников: старый текст стерёгся бы сам
-     * собой и после подмены физики.
+     * The general ban "classes + more than one source" is LIFTED (the engine now
+     * handles several sets), but THIS PARTICULAR configuration must keep being
+     * rejected — SRC2 has no classes, so its items would be counted towards a
+     * foreign class. The rejection is checked by MEANING (the class-less source
+     * is named), not by the former wording about the number of sources: the old
+     * text would keep guarding itself even after the physics were swapped.
      */
     expect(() => simulate(net, LONG)).toThrow(/SRC2/);
     expect(() => simulate(net, LONG)).toThrow(/ЧУЖОЙ класс/);
-    // один источник с классами — по-прежнему законен
+    // a single source with classes is still legal
     expect(() => simulate(twoClasses(), LONG)).not.toThrow();
   });
 
   /**
-   * 🔴 Ревью Б6 (BLOCKER): очередь классов живёт в `qcls`, а пул читал старую
-   * `queue` — заявки копились, `pumpPool` их не видел, и система вставала
-   * МОЛЧА. Замер ревьюера: пришло 15 986, ушло 0, ρ = 0, Lq = 8723.
+   * 🔴 Historical bug: the class queue lives in `qcls`, while the pool used to read the
+   * old `queue` — items piled up, `pumpPool` did not see them, and the system
+   * stalled SILENTLY. Measured: 15 986 arrived, 0 departed, ρ = 0, Lq = 8723.
    */
   it('BLOCKER: классы + ПУЛ исполнителей работают (система не встаёт)', () => {
     const net: NetworkCfg = {
@@ -343,10 +343,10 @@ describe('Ф50-Б6 ревью: находки внешнего ревьюера'
       resources: [{ id: 'R1', skills: { A: 1 } }],
     };
     const r = simulate(net, LONG);
-    expect(r.departures).toBeGreaterThan(1000);      // поток идёт, а не встаёт
+    expect(r.departures).toBeGreaterThan(1000);      // the flow moves instead of stalling
     expect(r.throughput).toBeGreaterThan(0.7);
-    expect(r.stations[0]!.Lq).toBeLessThan(30);      // очередь не копится линейно
-    // и приоритет ПРИ ЭТОМ работает: важный ждёт заметно меньше
+    expect(r.stations[0]!.Lq).toBeLessThan(30);      // the queue does not grow linearly
+    // and priority works AT THE SAME TIME: the important class waits noticeably less
     const byClass = r.stations[0]!.byClass!;
     const vip = byClass.find((c) => c.id === 'важный')!;
     const ord = byClass.find((c) => c.id === 'обычный')!;
@@ -382,7 +382,7 @@ describe('Ф50-Б6 ревью: находки внешнего ревьюера'
     (bad.nodes[0] as unknown as { classes: Array<Record<string, unknown>> }).classes[0]!['service'] = {
       kind: 'deterministic', mean: -1,
     };
-    // отрицательная длительность планировала бы завершение В ПРОШЛОМ
+    // a negative duration would schedule the completion IN THE PAST
     expect(() => simulate(bad, LONG)).toThrow(/длительность обязана быть конечной/);
 
     const weird = twoClasses();
@@ -393,10 +393,10 @@ describe('Ф50-Б6 ревью: находки внешнего ревьюера'
   });
 
   /**
-   * Прежний замок голодания проверял только «низший ждёт в 10 раз дольше» —
-   * ревьюер справедливо назвал это недостаточным: большое число всё ещё
-   * проходит. Теперь требуется РАЗНИЦА В ПРИРОДЕ: низший класс почти не
-   * обслуживается, и это видно по доле обслуженных, а не по величине ожидания.
+   * The former starvation test only checked "the lowest class waits 10 times
+   * longer" — rightly called insufficient: a merely large number still passes.
+   * Now a DIFFERENCE IN KIND is required: the lowest class is hardly served at
+   * all, and that shows in the share served, not in the size of the wait.
    */
   it('MEDIUM: голодание — это НЕ обслуживание, а не большое ожидание', () => {
     const net: NetworkCfg = {
@@ -418,11 +418,11 @@ describe('Ф50-Б6 ревью: находки внешнего ревьюера'
     const st = simulate(net, { seed: 33, warmup: 2000, horizon: 42000 }).stations[0]!;
     const high = st.byClass!.find((c) => c.id === 'важный')!;
     const low = st.byClass!.find((c) => c.id === 'низший')!;
-    // доля обслуженных низшего класса ДАЛЕКА от его доли в потоке (0.1):
-    // мощности до него не доходит, и это факт о СОСТАВЕ, а не о величине
+    // the lowest class's share of served items is FAR from its share of the flow (0.1):
+    // capacity does not reach it, and this is a fact about COMPOSITION, not magnitude
     const shareServed = low.served / (low.served + high.served);
     expect(shareServed).toBeLessThan(0.08);
-    // и формула объявляет его голодающим — вердиктом, а не числом
+    // and the formula declares it starving — as a verdict, not a number
     const cob = cobhamWq([
       { id: 'важный', lambda: 1.15 * 0.9, meanService: 1, priority: 1 },
       { id: 'низший', lambda: 1.15 * 0.1, meanService: 1, priority: 2 },
@@ -439,8 +439,8 @@ describe('Ф50-Б6 конфигурация: отказ ГРОМКИЙ', () => {
   };
 
   it('В5: одинаковый приоритет больше НЕ ошибка — это общая очередь (замки в shared-priority.test.ts)', () => {
-    // было: отказ «приоритеты обязаны различаться». Теперь равные классы — один уровень,
-    // FIFO между ними; при одном времени обслуживания это ровно сеть без классов
+    // formerly rejected with "priorities must differ". Now equal classes are one level,
+    // FIFO among them; with the same service time this is exactly a network without classes
     const eq = bad((c) => { c[1]!['priority'] = 1; });
     const plain = twoClasses();
     delete (plain.nodes[0] as { classes?: unknown }).classes;
@@ -463,19 +463,20 @@ describe('Ф50-Б6 конфигурация: отказ ГРОМКИЙ', () => {
 });
 
 /**
- * 🔴 Ф50-Б6, BLOCKER второго ревью: КЛАСС НАСЛЕДУЕТСЯ В ВЕТВЬ.
+ * 🔴 A CLASS IS INHERITED BY A BRANCH.
  *
- * `enterFork` создавал ветвь без `cls` — тот же дефект, что был с терпением в
- * Б1, но громче. Следствия все три сразу: за расщепителем приоритет не
- * действовал вовсе; `enqueue` клал ветвь в очередь ПОСЛЕДНЕГО класса
- * (`st.qcls[entry.cls ?? st.qcls.length - 1]`); `recordWait` с `cls===undefined`
- * не писал в разрез — замер давал `served=15986` при нулях по классам.
+ * `enterFork` used to create a branch without `cls` — the same defect as once
+ * with patience, only louder. All three consequences at once: priority did not
+ * act at all behind the fork; `enqueue` put the branch into the queue of the
+ * LAST class (`st.qcls[entry.cls ?? st.qcls.length - 1]`); `recordWait` with
+ * `cls===undefined` did not write the breakdown — the measurement gave
+ * `served=15986` with zeros per class.
  *
- * Сцена НЕ вырождена намеренно (урок фазы «вырожденная сцена = мёртвый замок»):
- * у классов РАЗНЫЕ доли, РАЗНЫЕ приоритеты и РАЗНОЕ время обслуживания, а
- * загрузка ветви 0.8 — то есть очередь есть, и приоритету на ней есть что
- * переложить. При одинаковых долях и τ нули по классам всё ещё ловились бы, а
- * вот «приоритет действует» — уже нет.
+ * The scenario is deliberately NOT degenerate (lesson: "a degenerate scenario
+ * = a dead test"): the classes have DIFFERENT shares, DIFFERENT priorities and
+ * DIFFERENT service times, and the branch load is 0.8 — so there is a queue and
+ * priority has something to redistribute on it. With equal shares and τ the
+ * per-class zeros would still be caught, but "priority acts" would not.
  */
 describe('Ф50-Б6 × Ф27: классы за расщепителем', () => {
   const forkWithClasses = (): NetworkCfg => ({
@@ -505,10 +506,10 @@ describe('Ф50-Б6 × Ф27: классы за расщепителем', () => {
       expect(st.byClass, `${id}: разрез по классам обязан существовать`).toBeDefined();
       const срочный = st.byClass!.find((c) => c.id === 'срочный')!;
       const обычный = st.byClass!.find((c) => c.id === 'обычный')!;
-      // ГЛАВНОЕ: без наследования оба счётчика — нули (recordWait не пишет разрез)
+      // THE MAIN POINT: without inheritance both counters are zero (recordWait writes no breakdown)
       expect(срочный.served, `${id}: срочных обслужено`).toBeGreaterThan(0);
       expect(обычный.served, `${id}: обычных обслужено`).toBeGreaterThan(0);
-      // состав ПОТОКА сохраняется: доля срочных = 0.25, а не «все в последний класс»
+      // the COMPOSITION of the flow is preserved: the urgent share = 0.25, not "everything into the last class"
       const share = срочный.served / (срочный.served + обычный.served);
       expect(share, `${id}: доля срочных`).toBeGreaterThan(0.22);
       expect(share, `${id}: доля срочных`).toBeLessThan(0.28);
@@ -521,7 +522,7 @@ describe('Ф50-Б6 × Ф27: классы за расщепителем', () => {
     const b1 = r.stations.find((s) => s.id === 'B1')!.byClass!;
     for (const c of b0) {
       const other = b1.find((x) => x.id === c.id)!;
-      // обе ветви обслуживают ОДНИ И ТЕ ЖЕ заявки — расхождение только на краю окна
+      // both branches serve THE SAME items — a difference only at the window edge
       expect(Math.abs(c.served - other.served) / c.served, `класс ${c.id}`).toBeLessThan(0.02);
     }
   });
@@ -533,31 +534,32 @@ describe('Ф50-Б6 × Ф27: классы за расщепителем', () => {
     const обычный = st.byClass!.find((c) => c.id === 'обычный')!;
     expect(Number.isFinite(срочный.Wq)).toBe(true);
     expect(Number.isFinite(обычный.Wq)).toBe(true);
-    // ρ≈0.8 и невытесняющий приоритет: разрыв кратный, а не «на проценты»
+    // ρ≈0.8 and non-preemptive priority: the gap is a multiple, not "a few percent"
     expect(срочный.Wq).toBeLessThan(обычный.Wq / 2);
   });
 });
 
 /**
- * 🔴 Ф50-Б6: ЛОЖНАЯ ТЕОРЕМА В КОММЕНТАРИИ `StationMetrics.byClass` (3-й случай за фазу).
+ * 🔴 A FALSE THEOREM IN THE COMMENT OF `StationMetrics.byClass`.
  *
- * Стояло: «перестановка приоритетов средний Wq станции не меняет вовсе (закон
- * сохранения)». Закон сохранения фиксирует Σ ρ_k·Wq_k, а средний Wq станции —
- * это Σ λ_k·Wq_k / λ. Веса РАЗНЫЕ и совпадают ровно при одинаковом τ у всех
- * классов — то есть в единственной сцене, на которой утверждение и проверялось.
+ * It said: "permuting priorities does not change the station's mean Wq at all
+ * (conservation law)". The conservation law fixes Σ ρ_k·Wq_k, whereas the
+ * station's mean Wq is Σ λ_k·Wq_k / λ. The weights are DIFFERENT and coincide
+ * exactly when all classes have the same τ — i.e. in the only scenario the
+ * claim was ever checked on.
  *
- * Замок ПАРНЫЙ намеренно: одна сцена показывает, что утверждение ложно, вторая —
- * что оно выглядит истинным при равных τ. Без второй половины замок не отличает
- * «теорема неверна» от «сцена не различает».
+ * The test is deliberately PAIRED: one scenario shows that the claim is false,
+ * the other — that it looks true with equal τ. Without the second half the test
+ * cannot tell "the theorem is wrong" from "the scenario does not discriminate".
  *
- * 🔴 ПОПРАВЛЕНО ТРЕТЬИМ РЕВЬЮ. Первая версия второй половины утверждала равенство
- * БИТ-В-БИТ (`toBe`) и держалась на удаче сида: на 5150/7/1 равенство есть, а на
- * **31337** (0.6641165427930918 против 0.6640967263229263) и **424242** — нет.
- * Причина: при равных τ порядок обслуживания всё-таки меняется, когда в очереди
- * одновременно оказываются заявки РАЗНЫХ классов; при низкой загрузке это редко,
- * потому на большинстве сидов траектория и совпадала. Инвариант тут
- * АСИМПТОТИЧЕСКИЙ, а не побитовый — замок переписан на допуск и на НЕСКОЛЬКО
- * сидов, иначе это был ложно-зелёный замок, поставленный своими руками.
+ * 🔴 CORRECTED LATER. The first version of the second half asserted BIT-FOR-BIT
+ * equality (`toBe`) and held by seed luck: on 5150/7/1 the equality holds, but
+ * on **31337** (0.6641165427930918 versus 0.6640967263229263) and **424242** it
+ * does not. The reason: with equal τ the service order still changes when items
+ * of DIFFERENT classes are in the queue at the same time; at low load this is
+ * rare, which is why the trajectory coincided on most seeds. The invariant here
+ * is ASYMPTOTIC, not bitwise — the test was rewritten with a tolerance and
+ * SEVERAL seeds; otherwise it would be a self-made falsely green test.
  */
 describe('Ф50-Б6 средний Wq станции: перестановка приоритетов ЕГО МЕНЯЕТ', () => {
   const scene = (
@@ -579,7 +581,7 @@ describe('Ф50-Б6 средний Wq станции: перестановка п
     ],
   });
   const SEEDS = [5150, 31337, 424242, 7, 1];
-  /** во сколько раз меняется средний Wq станции от перестановки приоритетов */
+  /** by what factor the station's mean Wq changes when priorities are permuted */
   const ratio = (seed: number, f: number, s: number, cvF = 1, cvS = 1): number => {
     const w = (swap: boolean): number =>
       simulate(scene(swap, f, s, cvF, cvS), { seed, warmup: 5000, horizon: 205000 }).stations[0]!.Wq;
@@ -589,7 +591,7 @@ describe('Ф50-Б6 средний Wq станции: перестановка п
     simulate(scene(swap, f, s), { seed: 5150, warmup: 5000, horizon: 205000 }).stations[0]!.Wq;
 
   it('РАЗНЫЕ τ: пропустить короткие вперёд — это SPT, и эффект держится на ВСЕХ сидах', () => {
-    // замер (τ 0.2 против 2): 1.5573 / 1.5357 / 1.5804 / 1.5334 / 1.5100
+    // measured (τ 0.2 versus 2): 1.5573 / 1.5357 / 1.5804 / 1.5334 / 1.5100
     for (const seed of SEEDS) {
       expect(ratio(seed, 0.2, 2), `сид ${seed}`).toBeGreaterThan(1.4);
     }
@@ -597,15 +599,16 @@ describe('Ф50-Б6 средний Wq станции: перестановка п
   });
 
   it('РАВНЫЕ τ: инвариант АСИМПТОТИЧЕСКИЙ — допуск, а не «бит-в-бит»', () => {
-    // замер (τ=1, cv=1 у обоих): отклонение ≤ 3.0e-5 на пяти сидах
+    // measured (τ=1, cv=1 for both): deviation ≤ 3.0e-5 on five seeds
     for (const seed of SEEDS) {
       expect(Math.abs(ratio(seed, 1, 1) - 1), `сид ${seed}`).toBeLessThan(1e-3);
     }
     /*
-     * И ГЛАВНОЕ — инвариант держится по τ, а НЕ по cv: разводим разброс классов
-     * (0.25 против 3) при том же τ. Замер: 0.9998 / 1.0054 / 1.0146 / 0.9800 /
-     * 0.9786 — то есть ±2%, шум прогона, а не эффект дисциплины. Без этой части
-     * замок не отличал бы «равные τ» от «одинаковые распределения».
+     * And THE MAIN POINT — the invariant holds by τ, NOT by cv: the class spreads
+     * are set apart (0.25 versus 3) at the same τ. Measured: 0.9998 / 1.0054 /
+     * 1.0146 / 0.9800 / 0.9786 — i.e. ±2%, run noise, not a discipline effect.
+     * Without this part the test would not tell "equal τ" from "identical
+     * distributions".
      */
     for (const seed of SEEDS) {
       expect(Math.abs(ratio(seed, 1, 1, 0.25, 3) - 1), `сид ${seed}`).toBeLessThan(0.05);
@@ -626,26 +629,28 @@ describe('Ф50-Б6 средний Wq станции: перестановка п
     };
     const a = weighted(false);
     const b = weighted(true);
-    // ВОТ ЭТА сумма и есть инвариант — в отличие от среднего Wq станции выше
+    // THIS sum is the invariant — unlike the station's mean Wq above
     expect(Math.abs(a - b) / a).toBeLessThan(0.05);
   });
 });
 
 /**
- * 🔴 Ф50-Б6, ПУНКТ «DoD ≤1% не выполнен» — КОРЕНЬ НАЙДЕН ЗАМЕРОМ.
+ * 🔴 WHY THE CONSERVATION-LAW GAP DOES NOT REACH ≤1% — ROOT CAUSE FOUND BY MEASUREMENT.
  *
- * Оставшаяся невязка закона сохранения — это НЕ шум окна и НЕ ошибка
- * реализации, а НАРУШЕННАЯ ПРЕДПОСЫЛКА: закон Клейнрока выведен для
- * ПУАССОНОВСКОГО входа (через PASTA), а конструктор строит межприход
- * ЛОГНОРМАЛЬНЫМ — конвенция проекта «все распределения lognormal по mean+cv».
+ * The remaining gap of the conservation law is NOT window noise and NOT an
+ * implementation error but a VIOLATED PREMISE: Kleinrock's law is derived for
+ * POISSON input (via PASTA), while the builder makes inter-arrival times
+ * LOGNORMAL — the project convention "all distributions are lognormal by
+ * mean+cv".
  *
- * Замок ставит опыт при ПРОЧИХ РАВНЫХ: меняется ТОЛЬКО закон межприхода.
- * Замер (λ=0.6, τ=1, cv=1, warmup 5000, окно 205000, сиды 5150/7/424242):
+ * The test runs the experiment ALL ELSE BEING EQUAL: ONLY the inter-arrival law
+ * changes. Measured (λ=0.6, τ=1, cv=1, warmup 5000, window 205000, seeds
+ * 5150/7/424242):
  *   exponential — 1.73% / 1.10% / 3.62%
  *   lognormal   — 9.35% / 15.20% / 13.16%
- * Полосы НЕ ПЕРЕСЕКАЮТСЯ, и это главное утверждение замка. Удлинение окна
- * вчетверо расхождение не убирает (замер на тандеме: S1 9.3 → 13.7%,
- * S2 держит ~20%), то есть это смещение, а не разброс.
+ * The bands DO NOT OVERLAP, and that is the main claim of the test. Making the
+ * window four times longer does not remove the gap (measured on a tandem:
+ * S1 9.3 → 13.7%, S2 stays at ~20%), i.e. this is bias, not spread.
  */
 describe('Ф50-Б6 предпосылка закона: вход обязан быть ПУАССОНОВСКИМ', () => {
   const oneStation = (arr: 'exponential' | 'lognormal'): NetworkCfg => ({
@@ -683,21 +688,22 @@ describe('Ф50-Б6 предпосылка закона: вход обязан б
     const logn = gapsOf('lognormal');
     for (const g of exp) expect(g).toBeLessThan(0.05);
     for (const g of logn) expect(g).toBeGreaterThan(0.08);
-    // ГЛАВНОЕ: полосы не пересекаются — различие не спишешь на сид
+    // THE MAIN POINT: the bands do not overlap — the difference cannot be blamed on the seed
     expect(Math.max(...exp)).toBeLessThan(Math.min(...logn));
   });
 });
 
 /**
- * 🔴 Ф50-Б6 (MEDIUM второго ревью): РАЗРЕЗ `abandoned` ПО КЛАССАМ.
+ * 🔴 BREAKDOWN OF `abandoned` BY CLASS.
  *
- * `Wq` класса считается по ДОЖДАВШИМСЯ. Пока уходов не видно в разрезе, система,
- * которая роняет низший класс, показывает ему короткое ожидание и выглядит
- * здоровее честной — четвёртый случай дефекта «метрика по выжившим» за проект
- * (Ф20 челленджи, Ф29 p95, Ф23 запись, теперь классы).
+ * A class's `Wq` is computed over those WHO GOT SERVED. As long as abandonments
+ * are not visible in the breakdown, a system that drops the lowest class shows
+ * it a short wait and looks healthier than an honest one — the fourth instance
+ * of the "survivor metric" defect in this project.
  *
- * Сцена перегружена НАМЕРЕННО (ρ=1.3): только там низший класс реально роняют,
- * и урок блока «низший класс не ждёт — его теряют» становится видимым числом.
+ * The scenario is overloaded ON PURPOSE (ρ=1.3): only there is the lowest class
+ * really dropped, and the lesson "the lowest class does not wait — it is lost"
+ * becomes a visible number.
  */
 describe('Ф50-Б6 уходы по классам: знаменатель к Wq', () => {
   const overloaded = (patience: boolean): NetworkCfg => ({
@@ -725,13 +731,14 @@ describe('Ф50-Б6 уходы по классам: знаменатель к Wq'
     expect(важный.abandonedCls).toBeDefined();
     expect(обычный.abandonedCls).toBeDefined();
     /*
-     * Сравниваются ДОЛИ, а не счётчики: классы разного размера (0.3 против 0.7),
-     * и абсолютные числа мешают состав потока с ущербом.
+     * SHARES are compared, not counters: the classes differ in size (0.3 versus
+     * 0.7), and absolute numbers mix flow composition with damage.
      *
-     * Замер (λ=1.3, терпение 10, сид 5150): важный — ушли 4620 / обслужено 34428
-     * = 11.8%, Wq 1.16; обычный — 33035 / 58285 = 36.2%, Wq 3.75. Вот почему одной
-     * колонки Wq мало: по ожиданию низший «всего лишь втрое хуже», а по факту
-     * КАЖДАЯ ТРЕТЬЯ его заявка уходит не дождавшись.
+     * Measured (λ=1.3, patience 10, seed 5150): important — 4620 abandoned /
+     * 34428 served = 11.8%, Wq 1.16; regular — 33035 / 58285 = 36.2%, Wq 3.75.
+     * This is why the Wq column alone is not enough: by waiting the lowest class
+     * is "only three times worse", while in fact EVERY THIRD of its items leaves
+     * without being served.
      */
     const доля = (c: { abandonedCls?: number; served: number }): number =>
       (c.abandonedCls ?? 0) / ((c.abandonedCls ?? 0) + c.served);
@@ -739,9 +746,9 @@ describe('Ф50-Б6 уходы по классам: знаменатель к Wq'
     expect(доля(важный)).toBeLessThan(0.20);
     expect(доля(обычный)).toBeGreaterThan(доля(важный) * 2.5);
     /*
-     * ЗАКОН СОХРАНЕНИЯ СЧЁТЧИКОВ — неигрируемая часть замка: сумма по классам
-     * обязана сойтись с общим счётчиком станции. Замок на «одно число больше
-     * другого» подделывается любой заглушкой, этот — нет.
+     * CONSERVATION OF COUNTERS — the part of the test that cannot be gamed: the
+     * sum over classes must match the station's total counter. A test of "one
+     * number is larger than another" can be faked by any stub; this one cannot.
      */
     const сумма = st.byClass!.reduce((a, c) => a + (c.abandonedCls ?? 0), 0);
     expect(сумма).toBe(st.abandoned);
@@ -755,15 +762,17 @@ describe('Ф50-Б6 уходы по классам: знаменатель к Wq'
 });
 
 /**
- * 🔴 Ф50-Б6, ПУНКТ 8: СТЫКИ, НЕ ПОКРЫТЫЕ НИ ОДНИМ ЗАМКОМ.
+ * 🔴 SEAMS NOT COVERED BY ANY OTHER TEST.
  *
- * Ровно на таком стыке жил BLOCKER прошлого ревью: классы + пул исполнителей
- * вставали НАМЕРТВО и МОЛЧА — пришло 15 986, ушло 0, ρ=0, ни одного исключения.
- * Поэтому здесь проверяется не «не падает», а ДВА факта:
- *   1. поток сходится (вошло = обслужено + осталось + потеряно) — против
- *      бесшумного залипания;
- *   2. приоритет ДЕЙСТВУЕТ (высший ждёт меньше низшего) — против «фича есть,
- *      эффекта нет», как было с терпением за расщепителем.
+ * Exactly such a seam hosted an earlier severe bug: classes + a performer pool
+ * stalled COMPLETELY and SILENTLY — 15 986 arrived, 0 departed, ρ=0, not a
+ * single exception. So what is checked here is not "does not crash" but TWO
+ * facts:
+ *   1. the flow balances (entered = served + remaining + lost) — against a
+ *      silent stall;
+ *   2. priority ACTS (the highest class waits less than the lowest) — against
+ *      "the feature exists but has no effect", as happened with patience behind
+ *      a fork.
  */
 describe('Ф50-Б6 стыки: классы × остальные механики фазы', () => {
   const src = (extra: Record<string, unknown> = {}): NodeCfg => ({
@@ -778,7 +787,7 @@ describe('Ф50-Б6 стыки: классы × остальные механик
     ...extra,
   } as NodeCfg);
 
-  /** высший класс обязан ждать меньше низшего, и оба обязаны обслуживаться */
+  /** the highest class must wait less than the lowest, and both must be served */
   const priorityWorks = (st: { byClass?: Array<{ id: string; Wq: number; served: number }> }): void => {
     const hi = st.byClass!.find((c) => c.id === 'важный')!;
     const lo = st.byClass!.find((c) => c.id === 'обычный')!;
@@ -797,7 +806,7 @@ describe('Ф50-Б6 стыки: классы × остальные механик
     };
     const r = simulate(net, LONG);
     priorityWorks(r.stations[0]!);
-    // поток сходится: залипания нет
+    // the flow balances: no stall
     expect(r.departures).toBeGreaterThan(0);
     expect(r.arrivals - r.departures).toBeLessThan(r.arrivals * 0.05);
   });
@@ -815,7 +824,7 @@ describe('Ф50-Б6 стыки: классы × остальные механик
     priorityWorks(r.stations.find((s) => s.id === 'A')!);
     priorityWorks(r.stations.find((s) => s.id === 'B')!);
     expect(r.departures).toBeGreaterThan(0);
-    // блокировка реально возникает — иначе сцена вырождена и стык не проверен
+    // blocking really occurs — otherwise the scenario is degenerate and the seam is not tested
     expect(r.stations.find((s) => s.id === 'A')!.blockedShare!).toBeGreaterThan(0);
   });
 
@@ -839,7 +848,7 @@ describe('Ф50-Б6 стыки: классы × остальные механик
     };
     const r = simulate(net, LONG);
     priorityWorks(r.stations[0]!);
-    expect(r.dlqCount!).toBeGreaterThan(0);         // стык реально задействован
+    expect(r.dlqCount!).toBeGreaterThan(0);         // the seam is really exercised
   });
 
   it('классы × верёвка (правило hold): спрос не зависает навсегда', () => {
@@ -853,20 +862,20 @@ describe('Ф50-Б6 стыки: классы × остальные механик
     };
     const r = simulate(net, LONG);
     priorityWorks(r.stations[0]!);
-    // правило СРАБАТЫВАЛО (иначе сцена вырождена), и при этом поток идёт
+    // the rule DID FIRE (otherwise the scenario is degenerate), and the flow still moves
     expect(r.rules![0]!.fired).toBeGreaterThan(0);
     expect(r.departures).toBeGreaterThan(0);
   });
 });
 
 /**
- * 🔴 ТРЕТЬЕ РЕВЬЮ (MEDIUM): политика «нет данных = NaN, а не ноль» НЕ БЫЛА ЗАПЕРТА.
+ * 🔴 The policy "no data = NaN, not zero" WAS NOT GUARDED BY A TEST.
  *
- * Ревьюер показал мутацией: вернуть `meanOf(st.waitsByClass[k] ?? [])` (то есть
- * прежний баг) — и ПОЛНЫЙ набор из 2478 тестов остаётся зелёным. На экране это
- * читается как «изгоя обслуживают мгновенно»: «Wq 0.00 · обслужено 0».
+ * Shown by mutation: return `meanOf(st.waitsByClass[k] ?? [])` (i.e. the former
+ * bug) — and the FULL test suite stays green. On screen this reads as "the
+ * outcast is served instantly": "Wq 0.00 · served 0".
  *
- * Сцена: класс с долей 1% при перегрузке ρ=1.4 не обслуживается ВООБЩЕ.
+ * Scenario: a class with a 1% share under overload ρ=1.4 is not served AT ALL.
  */
 describe('Ф50-Б6 «нет данных» — это NaN, а не ноль', () => {
   const almostStarved: NetworkCfg = {
@@ -890,7 +899,7 @@ describe('Ф50-Б6 «нет данных» — это NaN, а не ноль', ()
     expect(Number.isNaN(изгой.Wq), 'ноль читался бы как «обслуживают мгновенно»').toBe(true);
     expect(Number.isNaN(изгой.WqP95)).toBe(true);
 
-    // а у класса С данными число настоящее — иначе замок ловил бы «всегда NaN»
+    // while a class WITH data has a real number — otherwise the test would catch "always NaN"
     const важный = st.byClass!.find((c) => c.id === 'важный')!;
     expect(важный.served).toBeGreaterThan(1000);
     expect(Number.isFinite(важный.Wq)).toBe(true);
@@ -899,16 +908,17 @@ describe('Ф50-Б6 «нет данных» — это NaN, а не ноль', ()
 });
 
 /**
- * 🔴 ТРЕТЬЕ РЕВЬЮ: стыки классы × пул / многозадачность / смены БЕЗ ЗАМКОВ.
+ * 🔴 Seams classes × pool / multitasking / shifts HAD NO TESTS.
  *
- * Физику ревьюер проверил сам (Σ по классам сходится точно, залипания нет), но
- * замков не было — а именно на стыке «классы + пул» жил BLOCKER второго ревью:
- * система вставала НАМЕРТВО и МОЛЧА, пришло 15 986, ушло 0, ни одного исключения.
+ * The physics had been checked by hand (Σ over classes matches exactly, no
+ * stall), but there were no tests — and it was the "classes + pool" seam that
+ * hosted an earlier severe bug: the system stalled COMPLETELY and SILENTLY,
+ * 15 986 arrived, 0 departed, not a single exception.
  *
- * Замок проверяет ДВА факта на каждом стыке:
- *   1. ЗАКОН СОХРАНЕНИЯ СЧЁТЧИКОВ — Σ по классам == счётчик станции. Величину
- *      «больше нуля» подделает любая заглушка, эту — нет;
- *   2. поток идёт (departures > 0) и приоритет ДЕЙСТВУЕТ.
+ * The test checks TWO facts at each seam:
+ *   1. CONSERVATION OF COUNTERS — Σ over classes == the station counter. A
+ *      "greater than zero" value can be faked by any stub; this one cannot;
+ *   2. the flow moves (departures > 0) and priority ACTS.
  */
 describe('Ф50-Б6 стыки с механиками ресурса: классы × пул / PS / смены', () => {
   const srcNode = (): NodeCfg => ({
@@ -925,10 +935,10 @@ describe('Ф50-Б6 стыки с механиками ресурса: класс
   const checkSeam = (r: ReturnType<typeof simulate>, nodeId: string): void => {
     const st = r.stations.find((s) => s.id === nodeId)!;
     expect(st.byClass, `${nodeId}: разрез по классам`).toBeDefined();
-    // 1. закон сохранения счётчиков — Σ по классам сходится со станцией
+    // 1. conservation of counters — Σ over classes matches the station
     const sum = st.byClass!.reduce((a, c) => a + c.served, 0);
     expect(sum, `${nodeId}: Σ served по классам`).toBe(st.served);
-    // 2. поток идёт и приоритет действует
+    // 2. the flow moves and priority acts
     expect(r.departures).toBeGreaterThan(0);
     const hi = st.byClass!.find((c) => c.id === 'важный')!;
     const lo = st.byClass!.find((c) => c.id === 'обычный')!;
@@ -969,10 +979,11 @@ describe('Ф50-Б6 стыки с механиками ресурса: класс
     expect(st.byClass!.reduce((a, c) => a + c.served, 0)).toBe(st.served);
     expect(r.departures).toBeGreaterThan(0);
     /*
-     * ⚠ При PS «важный ждёт меньше» НЕ обязано выполняться: в очереди почти
-     * никто не стоит, все дела идут одновременно и просто медленнее. Поэтому
-     * здесь проверяется СОСТАВ (счётчики сходятся, оба класса обслужены), а не
-     * порядок — иначе замок требовал бы от системы того, чего она не делает.
+     * ⚠ Under PS "the important class waits less" does NOT have to hold: hardly
+     * anyone stands in the queue, all tasks run concurrently and just slower. So
+     * the COMPOSITION is checked here (counters match, both classes are served),
+     * not the order — otherwise the test would demand something the system does
+     * not do.
      */
     for (const c of st.byClass!) expect(c.served).toBeGreaterThan(0);
   });
@@ -994,18 +1005,20 @@ describe('Ф50-Б6 стыки с механиками ресурса: класс
     };
     const r = simulate(net, LONG);
     checkSeam(r, 'A');
-    // сцена не вырождена: расписание реально действует (мощность непостоянна)
+    // the scenario is not degenerate: the schedule really acts (capacity is not constant)
     expect(r.stations[0]!.serversMean).toBeLessThan(2);
   });
 });
 
 /**
- * 🔴 ЧЕТВЁРТОЕ РЕВЬЮ: квантиль по классу не была заперта — мутация p95 → p90
- * выживала, и на экране под подписью «p95 ожидания» стояло бы другое число.
+ * 🔴 The per-class quantile was not guarded — the mutation p95 → p90 survived,
+ * and a different number would have stood on screen under the label "p95 of
+ * waiting".
  *
- * Замок неигрируемый и НЕ циркулярный: при ЕДИНСТВЕННОМ классе разрез по
- * классам обязан совпасть со станцией ЦЕЛИКОМ — там те же самые ожидания, и
- * любая подмена квантиля разведёт две величины, посчитанные разными путями.
+ * The test cannot be gamed and is NOT circular: with a SINGLE class the
+ * per-class breakdown must coincide with the station ENTIRELY — the waits are
+ * the very same, and any swapped quantile would separate two values computed by
+ * different routes.
  */
 describe('Ф50-Б6 квантиль по классу — та же, что у станции', () => {
   it('один класс: Wq, p95 и число обслуженных совпадают со станцией ТОЧНО', () => {
@@ -1024,7 +1037,7 @@ describe('Ф50-Б6 квантиль по классу — та же, что у �
     expect(c.served).toBe(st.served);
     expect(c.Wq).toBe(st.Wq);
     expect(c.WqP95, 'подмена квантиля развела бы эти два числа').toBe(st.WqP95);
-    // сцена не вырождена: хвост тяжёлый, p95 заметно выше среднего
+    // the scenario is not degenerate: the tail is heavy, p95 is well above the mean
     expect(st.WqP95).toBeGreaterThan(st.Wq * 2);
   });
 });

@@ -1,16 +1,18 @@
 /**
- * РЕНДЕР СЕКЦИИ ЛЕНДИНГА — ЧИСТЫЕ ФУНКЦИИ, ВОЗВРАЩАЮЩИЕ РАЗМЕТКУ.
+ * RENDERING OF THE LANDING SECTION — PURE FUNCTIONS THAT RETURN MARKUP.
  *
- * Ни DOM, ни React: строка на входе теста и строка на выходе. Это не аскеза, а
- * следствие двух вещей. Лендинг example.com — один статический файл без сборки, и
- * тащить туда React ради одной карты (203 КБ против 61 КБ всей страницы) не за
- * что. А проверять разметку строкой можно без браузера — тем самым замком, что
- * уже стоит на кнопке под расчётом.
+ * No DOM, no React: a string into the test and a string out. This is not
+ * asceticism but a consequence of two things. The landing page is a single
+ * static file with no build step, and pulling React in for one map (203 KB
+ * against 61 KB for the whole page) is not worth it. And markup can be checked
+ * as a string without a browser — with the same kind of lock that already
+ * guards the button below the estimate.
  *
- * 🔴 ГЕОМЕТРИЯ, ДЕРЕВО, ЗНАЧКИ И КАСКАД БЕРУТСЯ ИЗ ДИАГНОСТА КАК ЕСТЬ. Здесь
- * нет ни одной своей формулы раскладки: расхождение двух карт — это две разные
- * карты, и человек, пришедший с лендинга в диагност, увидел бы другой рисунок
- * своего бизнеса. Отсюда же и `fix`: ось «кто чинит» размечена на узлах.
+ * 🔴 GEOMETRY, TREE, ICONS AND CASCADE ARE TAKEN FROM THE DIAGNOSTIC AS IS.
+ * There is not a single layout formula of its own here: two diverging maps
+ * are two different maps, and a visitor coming from the landing page to the
+ * diagnostic would see a different picture of their business. Hence `fix`
+ * too: the "who fixes it" axis is marked on the nodes.
  */
 import { zoneIcon } from '../config/zone-icons.js';
 import { buildDiagnostUrl } from '../logic/deep-link.js';
@@ -32,7 +34,7 @@ import {
   type Lang,
 } from './copy-landing.js';
 
-/** Экранирование текста, уходящего в разметку строкой. */
+/** Escapes text that goes into the markup as a string. */
 export function esc(s: string): string {
   return s
     .replace(/&/g, '&amp;')
@@ -42,31 +44,31 @@ export function esc(s: string): string {
 }
 
 export interface MapState {
-  /** отмеченные симптомы */
+  /** checked symptoms */
   picked: readonly string[];
-  /** выбранный узел — показывает свою ветку в обе стороны */
+  /** the selected node — shows its branch in both directions */
   focus: string | null;
   lang: Lang;
-  /** зона целиком — приход по ссылке `?zone=` */
+  /** a whole zone — arrival via a `?zone=` link */
   zone?: string | null;
-  /** метки источника из входного адреса: проезжают в диагност как есть */
+  /** source tags from the incoming address: passed on to the diagnostic as is */
   utm?: ReadonlyArray<readonly [string, string]>;
   /**
-   * Пункты, ПРИШЕДШИЕ ПО ССЫЛКЕ, — даже если человек их уже снял.
+   * Items that CAME FROM THE LINK — even if the visitor has already unchecked them.
    *
-   * 🔴 БЕЗ ЭТОГО СНЯТИЕ = УДАЛЕНИЕ. Ревью замерило: `?pain=unknown-margin`
-   * рисовал пятый чип, человек снимал отметку — и чип исчезал из разметки
-   * совсем, вернуть его было нечем (в истории записи нет, писали через
-   * `replaceState`). Одна беда сменилась другой.
+   * 🔴 WITHOUT THIS, UNCHECKING = DELETING. `?pain=unknown-margin` drew a fifth
+   * chip, the visitor unchecked it — and the chip disappeared from the markup
+   * completely, with no way to bring it back (there is no history entry, we
+   * write via `replaceState`). One problem was replaced by another.
    */
   fromLink?: readonly string[];
 }
 
 /**
- * Карта в SVG. Соты, подложки зон, связи ветки выбранного узла.
+ * The map as SVG. Cells, zone backdrops, edges of the selected node's branch.
  *
- * Связи рисуются ТОЛЬКО для выбранного узла — как в диагносте: тридцать линий
- * на экране читаются как паутина, и это уже проверено на живой странице.
+ * Edges are drawn ONLY for the selected node — as in the diagnostic: thirty
+ * lines on screen read as a web, and that has been verified on the live page.
  */
 export function renderMap(diagnosis: Diagnosis, state: MapState): string {
   const layout = layoutTree();
@@ -74,32 +76,33 @@ export function renderMap(diagnosis: Diagnosis, state: MapState): string {
   const ветка = state.focus ? branchOf(state.focus) : null;
 
   /*
-    🔴 ПОДПИСЬ НА КАРТЕ — ТОЛЬКО У АКТИВНОЙ ЗОНЫ. Владелец увидел на телефоне
-    ровно то, что здесь и было: «наслаиваются друг на друга элементы». Шесть
-    постоянных подписей ложатся на соседние кластеры при ЛЮБОМ читаемом кегле —
-    это уже замерено в диагносте и решено там же: имена зон живут списком под
-    картой, а на самой карте подписана та зона, чей участок выбран.
+    🔴 A LABEL ON THE MAP — ONLY FOR THE ACTIVE ZONE. On a phone the elements
+    overlapped each other. Six permanent labels land on neighbouring clusters
+    at ANY readable font size — this was measured in the diagnostic and solved
+    there: zone names live in a list below the map, and on the map itself only
+    the zone whose node is selected is labelled.
 
-    Первая попытка была слабее: подпись выносилась по лучу раскладки, а замок
-    проверял ТОЧКУ её привязки. Точка честно оказывалась снаружи чужого круга, а
-    строка «Люди и правила» своей ШИРИНОЙ заезжала в него на 40 px — замер на
-    живой странице. Замок мерил не то, что видит глаз.
+    The first attempt was weaker: the label was moved out along the layout ray,
+    and the lock checked its anchor POINT. The point was honestly outside the
+    foreign circle, while the line «Люди и правила» ran 40 px into it with its
+    WIDTH — measured on the live page. The lock measured something other than
+    what the eye sees.
   */
   /*
-    🔴 НА КАРТЕ НЕТ ТЕКСТА ВООБЩЕ — ТРЕТЬЯ И ПОСЛЕДНЯЯ ПОПЫТКА. Сначала подписи
-    были у всех зон и ложились на соседние кластеры. Потом осталась одна, у
-    активной зоны, — и ревью замерило на живой странице, что «Люди и правила»
-    налезает на соту `debts` на 15×15 px при ширине 390 и на 20×20 при 520.
+    🔴 THERE IS NO TEXT ON THE MAP AT ALL — THE THIRD AND FINAL ATTEMPT. First
+    all zones had labels and they landed on neighbouring clusters. Then one
+    remained, on the active zone — and on the live page «Люди и правила»
+    overlapped the `debts` cell by 15×15 px at a width of 390 and by 20×20 at 520.
 
-    Причина не в отступе: кегль подписи задан в CSS и растёт на узком экране
-    (9 → 12 → 15), а места на карте больше не становится. Замок этого не видел,
-    потому что был прибит к числу 9 — то есть проверял единственную ширину, на
-    которой дефекта и не было.
+    The cause is not the offset: the label font size is set in CSS and grows on
+    a narrow screen (9 → 12 → 15), while the map does not get any roomier. The
+    lock did not see it because it was nailed to the number 9 — i.e. it checked
+    the only width at which the defect did not occur.
 
-    Имя активной зоны теперь подсвечивается в списке ПОД картой, где у текста
-    есть место и честный кегль на любом экране.
+    The active zone's name is now highlighted in the list BELOW the map, where
+    text has room and a proper font size on any screen.
   */
-  // подложка выделяется и при выборе участка, и при выборе самой зоны в списке
+  // the backdrop is highlighted both when a node is selected and when the zone itself is selected in the list
   const зонаАктивного = state.focus ? nodeById(state.focus)?.zone ?? null : state.zone ?? null;
   const зоны = layout.zones
     .map((z) => `<circle class="om-zone${z.id === зонаАктивного ? ' on' : ''}" ` +
@@ -119,10 +122,11 @@ export function renderMap(diagnosis: Diagnosis, state: MapState): string {
       const бол = задето.get(n.id);
       const стиль = painStyle(бол?.pain ?? 0);
       /*
-        Зона из ссылки `?zone=` подсвечивается целиком: её участки остаются
-        яркими, остальная карта гаснет тем же приёмом, что и ветка выбранного
-        узла. Два гашения не спорят — ветка сильнее, потому что она про
-        конкретный выбор человека, а зона про то, с чем он пришёл.
+        A zone from a `?zone=` link is highlighted as a whole: its nodes stay
+        bright, the rest of the map dims with the same technique as the branch of
+        the selected node. The two dimmings do not conflict — the branch is
+        stronger because it is about the visitor's specific choice, while the zone
+        is about what they came with.
       */
       const внеЗоны = !ветка && state.zone ? узел?.zone !== state.zone : false;
       const тусклый = (ветка && !ветка.lit.has(n.id)) || внеЗоны ? ' dim' : '';
@@ -144,32 +148,35 @@ export function renderMap(diagnosis: Diagnosis, state: MapState): string {
     .join('');
 
   /*
-    🔴 НЕ `role="img"`. Замер на живой странице: с ним дерево доступности
-    показывает карту одной картинкой, а восемнадцать сот с `role="button"`
-    внутри исчезают — человек с экранным диктором не может ни узнать про
-    участки, ни выбрать их, хотя мышью они кликаются. `group` оставляет
-    подпись карте и не прячет её содержимое.
+    🔴 NOT `role="img"`. Measured on the live page: with it the accessibility
+    tree shows the map as a single image, and the eighteen cells with
+    `role="button"` inside disappear — a screen-reader user can neither learn
+    about the nodes nor select them, although they are clickable with a mouse.
+    `group` keeps the label on the map and does not hide its contents.
   */
   /*
-    🔴 ПОДПИСЬ ВЫБРАННОГО УЧАСТКА. Ревью замерило на живой странице: в соте
-    только значок зоны и знак состояния, а название живёт лишь в `aria-label` —
-    зрячий человек видит «что-то красное в верхнем круге» и не может узнать,
-    что это «Поток заявок». Скринридер знал о карте больше, чем глаз.
+    🔴 THE LABEL OF THE SELECTED NODE. Measured on the live page: a cell holds
+    only the zone icon and the state glyph, while the name lives only in
+    `aria-label` — a sighted visitor sees "something red in the top circle" and
+    cannot find out that it is «Поток заявок». The screen reader knew more about
+    the map than the eye.
 
-    Имя показывается у ОДНОГО узла за раз (у выбранного) — восемнадцать
-    подписей внутри сот на телефоне дают ~7px, это замерено в диагносте и
-    записано там же в `honeycomb.ts`. Полный список стоит легендой под картой.
+    The name is shown for ONE node at a time (the selected one) — eighteen
+    labels inside cells come out at ~7px on a phone; this was measured in the
+    diagnostic and recorded there in `honeycomb.ts`. The full list is the legend
+    below the map.
   */
   /*
-    🔴 НА КАРТЕ ИМЁН НЕТ ВООБЩЕ — ни зон, ни участков. Подпись участка стояла
-    под сотой на 1,75 радиуса, а центры соседей отстоят на √3·R ≈ 1,73: она
-    ложилась ровно на чужой значок состояния (замер на бою: 16×3 px). Вынос за
-    круг зоны увёл её в соседний кластер — расстояние до чужой соты стало 0.
-    Два подбора подряд означают, что место ищется там, где его нет: карта
-    плотная по построению.
+    🔴 THERE ARE NO NAMES ON THE MAP AT ALL — neither zones nor nodes. The node
+    label stood below the cell at 1.75 radii, while neighbouring centres are
+    √3·R ≈ 1.73 apart: it landed exactly on a neighbour's state glyph (measured
+    in production: 16×3 px). Moving it outside the zone circle took it into the
+    neighbouring cluster — the distance to a foreign cell became 0. Two tuning
+    rounds in a row mean that room is being sought where there is none: the map
+    is dense by construction.
 
-    Имя выбранного участка теперь стоит СТРОКОЙ ПОД КАРТОЙ (`renderPicked`),
-    где у текста есть и место, и честный кегль.
+    The selected node's name is now a LINE BELOW THE MAP (`renderPicked`), where
+    text has both room and a proper font size.
   */
 
   return (
@@ -180,23 +187,23 @@ export function renderMap(diagnosis: Diagnosis, state: MapState): string {
 }
 
 /**
- * СПИСОК ЗОН ПОД КАРТОЙ — постоянные имена участков обычным текстом.
+ * ZONE LIST BELOW THE MAP — permanent names as ordinary text.
  *
- * На карте кегль подписи задан её геометрией и на узком экране падает до
- * нечитаемого; здесь он честный на любом экране. Рядом с именем — сколько
- * участков зоны задето: та же мера, что горит на карте, иначе список и карта
- * рассказывают разное.
+ * On the map the label font size is set by its geometry and drops to
+ * unreadable on a narrow screen; here it is proper on any screen. Next to the
+ * name — how many nodes of the zone are affected: the same measure that is
+ * lit on the map, otherwise the list and the map tell different stories.
  */
 export function renderZones(diagnosis: Diagnosis, state: MapState): string {
   /*
-    🔴 ДВА СПИСКА ПОДРЯД — ЭТО КАША, А НЕ ПОДРОБНОСТЬ. Замер на живой странице:
-    под картой шли сводка, список зон и легенда участков — три перечня об одном
-    и том же, 620 px мелкого текста. Владелец назвал это кашей дважды.
+    🔴 TWO LISTS IN A ROW ARE A MESS, NOT DETAIL. Measured on the live page:
+    below the map came the summary, the zone list and the node legend — three
+    lists about the same thing, 620 px of small text.
 
-    Списки разведены по состояниям: пока ничего не отмечено, список зон — это
-    легенда карты («что вообще за пятна»); как только человек отметил боль,
-    его место занимает перечень задетых участков, который отвечает на новый
-    вопрос — «что именно болит».
+    The lists are split by state: while nothing is checked, the zone list is
+    the map legend ("what are these blobs"); once the visitor checks a pain, its
+    place is taken by the list of affected nodes, which answers a new question —
+    "what exactly hurts".
   */
   if (diagnosis.nodes.length > 0) return '';
   const layout = layoutTree();
@@ -206,16 +213,16 @@ export function renderZones(diagnosis: Diagnosis, state: MapState): string {
       const свои = layout.nodes.filter((n) => n.zone === z.id);
       const горит = свои.filter((n) => задето.has(n.id)).length;
       const счёт = горит > 0 ? ` · ${горит}/${свои.length}` : '';
-      // зона выбранного участка называется здесь: на карте текста больше нет
+      // the zone of the selected node is named here: there is no text on the map any more
       const активна = state.focus
         ? nodeById(state.focus)?.zone === z.id
         : state.zone === z.id;
       /*
-        🔴 СПИСОК — ЭТО ОРГАН УПРАВЛЕНИЯ, А НЕ ПОДПИСЬ. Ревью продажи заметило
-        главное: без имён на карте шесть серых пятен не связаны ни с чем, и
-        «какое пятно — какая зона» из интерфейса не выводится. Имена на карту
-        вернуть нельзя (они там налезают при любом кегле), поэтому связь идёт с
-        другой стороны: нажатие на имя подсвечивает свою зону на карте.
+        🔴 THE LIST IS A CONTROL, NOT A CAPTION. Without names on the map the six
+        grey blobs are connected to nothing, and "which blob is which zone" cannot
+        be inferred from the interface. Names cannot return to the map (they
+        overlap there at any font size), so the link goes the other way: tapping a
+        name highlights its zone on the map.
       */
       return (
         `<li class="om-zone-item${горит > 0 ? ' touched' : ''}${активна ? ' on' : ''}">` +
@@ -228,17 +235,17 @@ export function renderZones(diagnosis: Diagnosis, state: MapState): string {
 }
 
 /**
- * СТРОКА ПОД КАРТОЙ: что именно выбрано и что этот участок делает в бизнесе.
+ * LINE BELOW THE MAP: what exactly is selected and what this node does in the business.
  *
- * Без выбора строки нет — пустая подпись занимала бы место и мигала при каждом
- * клике. Роль участка берётся из дерева диагноста, поэтому объяснение на
- * лендинге и в диагносте — одно и то же.
+ * Without a selection there is no line — an empty caption would take space
+ * and flicker on every click. The node's role is taken from the diagnostic's
+ * tree, so the explanation on the landing page and in the diagnostic is the same.
  */
 export function renderPicked(state: MapState): string {
   if (!state.focus) return '';
   const узел = nodeById(state.focus);
   if (!узел) return '';
-  // роль переведена на все три языка: раньше её видел только русский
+  // the role is translated into all three languages: previously only Russian readers saw it
   const роль = nodeRole(state.focus, state.lang);
   return (
     `<p class="om-picked" data-node="${esc(state.focus)}">` +
@@ -248,7 +255,7 @@ export function renderPicked(state: MapState): string {
   );
 }
 
-/** Сколько зон задето — считается по тем же узлам, что горят на карте. */
+/** How many zones are affected — counted over the same nodes that are lit on the map. */
 function зонЗадето(diagnosis: Diagnosis): number {
   const зоны = new Set<string>();
   for (const n of diagnosis.nodes) {
@@ -259,19 +266,19 @@ function зонЗадето(diagnosis: Diagnosis): number {
 }
 
 /**
- * СВОДКА ПОД КАРТОЙ — ГЛАВНАЯ ПРОДАЮЩАЯ СТРОКА.
+ * SUMMARY BELOW THE MAP — THE MAIN SALES LINE.
  *
- * Она отвечает на вопрос, ради которого человек и нажал: «и что с того?».
- * Одна боль — её собственными словами плюс охват; несколько — копящийся счёт,
- * который и есть аргумент идти в диагност. Числа берутся из того же расклада,
- * что рисует карту, поэтому строка и картинка не могут разойтись.
+ * It answers the question the visitor tapped for: "so what?". One pain — in
+ * its own words plus its reach; several — a running tally, which is the
+ * argument for going to the diagnostic. The numbers come from the same
+ * diagnosis that draws the map, so the line and the picture cannot diverge.
  */
 export function renderSummary(diagnosis: Diagnosis, state: MapState): string {
   const copy = LANDING_COPY[state.lang];
   const зона = state.zone ? layoutTree().zones.find((z) => z.id === state.zone) : null;
   if (зона) {
-    // считаем участки ИМЕННО этой зоны: ревью показало, что замок стерёг лишь
-    // наличие цифры, и «18 участков» в зоне из трёх проходило зелёным
+    // count the nodes of THIS zone specifically: the lock used to guard only the
+    // presence of a digit, and "18 nodes" in a zone of three passed green
     const своих = layoutTree().nodes.filter((n) => n.zone === зона.id).length;
     return `<p class="om-summary" data-zone="${esc(зона.id)}">${esc(copy.zoneLine(zoneTitle(зона.id, state.lang), своих))}</p>`;
   }
@@ -283,8 +290,8 @@ export function renderSummary(diagnosis: Diagnosis, state: MapState): string {
 
   if (state.picked.length === 1) {
     const id = state.picked[0]!;
-    // смысл боли — на языке страницы; раньше английский и грузинский получали
-    // голый заголовок, который человек и так только что нажал
+    // the meaning of the pain — in the page language; English and Georgian used to
+    // get the bare heading the visitor had just tapped anyway
     const строка = painMeaning(id, state.lang);
     return (
       `<p class="om-summary" data-pain="${esc(id)}">` +
@@ -303,24 +310,24 @@ export function renderSummary(diagnosis: Diagnosis, state: MapState): string {
 }
 
 /**
- * ЛЕГЕНДА ПОД КАРТОЙ — ЕДИНСТВЕННОЕ МЕСТО, ГДЕ УЧАСТКИ НАЗВАНЫ СЛОВАМИ.
+ * LEGEND BELOW THE MAP — THE ONLY PLACE WHERE NODES ARE NAMED IN WORDS.
  *
- * Без неё абзац над секцией обещает «карта покажет, какие участки бизнеса это
- * задевает», а показывает цветные шестиугольники без имён. Здесь же названа и
- * ступень «кто чинит»: расклад справа даёт числа, легенда — привязку числа к
- * конкретному участку.
+ * Without it the paragraph above the section promises "the map will show
+ * which areas of the business this affects" but shows coloured hexagons
+ * without names. The "who fixes it" level is named here too: the breakdown on
+ * the right gives numbers, the legend ties a number to a specific node.
  *
- * Перечисляются только ЗАДЕТЫЕ: восемнадцать строк под картой — это уже не
- * легенда, а таблица, и её никто не читает.
+ * Only AFFECTED nodes are listed: eighteen rows below the map is no longer a
+ * legend but a table, and nobody reads it.
  */
 export function renderLegend(diagnosis: Diagnosis, state: MapState): string {
   if (diagnosis.nodes.length === 0) return '';
   const порядок = [...diagnosis.nodes].sort((a, b) => b.pain - a.pain || a.order - b.order);
   /*
-    🔴 ПЕРВЫЕ ПЯТЬ, ОСТАЛЬНОЕ — СВЁРНУТО. Одиннадцать строк по полсотни
-    пикселей давали 544 px списка, который никто не читает: человек смотрит
-    два-три верхних. Порядок здесь по силе боли, значит верхние и есть
-    главные, а хвост доступен по нажатию.
+    🔴 THE FIRST FIVE, THE REST COLLAPSED. Eleven rows of fifty pixels each gave
+    a 544 px list nobody reads: people look at the top two or three. The order
+    here is by pain strength, so the top rows are the main ones, and the tail
+    is available on tap.
   */
   const ПОКАЗЫВАЕМ = 5;
   const видимые = порядок.slice(0, ПОКАЗЫВАЕМ);
@@ -362,17 +369,17 @@ export function renderLegend(diagnosis: Diagnosis, state: MapState): string {
 }
 
 /**
- * Чипы симптомов: то, что человек отмечает.
+ * Symptom chips: what the visitor checks.
  *
- * 🔴 ПОКАЗЫВАЕМ И ТО, ЧТО ПРИШЛО ИЗ ССЫЛКИ. На странице живут четыре пункта, а
- * болей в диагносте четырнадцать: ссылка из видео вида `?pain=unknown-margin`
- * отмечала боль, которую нечем снять — ни чипа, ни карточки, только правка
- * адреса руками (находка ревью). Пришедшая боль дописывается в конец списка:
- * человек видит, что именно отмечено, и может это снять.
+ * 🔴 WHAT CAME FROM THE LINK IS SHOWN TOO. The page has four items, while the
+ * diagnostic has fourteen pains: a video link like `?pain=unknown-margin`
+ * checked a pain that could not be unchecked — no chip, no card, only editing
+ * the address by hand. A pain from the link is appended to the end of the
+ * list: the visitor sees what exactly is checked and can uncheck it.
  */
 export function renderChips(state: MapState): string {
-  // показываем и то, что человек отметил, и то, с чем пришёл: снятая отметка
-  // не должна уносить с собой сам орган управления
+  // show both what the visitor checked and what they came with: unchecking
+  // must not take the control itself away
   const извне = [...new Set([...(state.fromLink ?? []), ...state.picked])].filter(
     (id) => !LANDING_SYMPTOMS.includes(id),
   );
@@ -385,7 +392,7 @@ export function renderChips(state: MapState): string {
   }).join('');
 }
 
-/** Панель управления: пункты для отметки и напоминание про приватность. */
+/** Control panel: items to check and a privacy reminder. */
 export function renderControls(state: MapState): string {
   return (
     `<div class="om-chips">${renderChips(state)}</div>` +
@@ -393,7 +400,7 @@ export function renderControls(state: MapState): string {
   );
 }
 
-/** Правая колонка: расклад и оговорка про типовую оценку. */
+/** Right column: the breakdown and the disclaimer about a typical estimate. */
 export function renderSide(diagnosis: Diagnosis, state: MapState): string {
   return (
     renderMix(diagnosis, state.lang) +
@@ -402,26 +409,26 @@ export function renderSide(diagnosis: Diagnosis, state: MapState): string {
 }
 
 /**
- * Две дороги под секцией: полный расчёт и разговор.
+ * Two routes below the section: the full estimate and a conversation.
  *
- * Адреса экранируются, хотя сегодня они константы: `mountOpsMap` экспортирован
- * глобалом на боевую страницу, и адрес с кавычкой вставлял живой обработчик
- * события — это проверено на живой странице.
+ * The addresses are escaped although today they are constants: `mountOpsMap`
+ * is exported as a global onto the production page, and an address with a
+ * quote injected a live event handler — verified on the live page.
  */
 export function renderActions(state: MapState, diagnostUrl: string, contactHref: string): string {
   const copy = LANDING_COPY[state.lang];
   /*
-    🔴 КНОПКА ГОВОРИТ О ТОМ, ЧТО ЧЕЛОВЕК УЖЕ СДЕЛАЛ. Пустая карта — «полная
-    диагностика»; одна боль (обычно приход по ссылке из видео) — «проверить
-    остальные участки»; две и больше — человек уже собрал свою картину, и ему
-    предлагается её забрать. Один и тот же текст на всех трёх состояниях
-    выглядит как баннер, который висит независимо от происходящего.
+    🔴 THE BUTTON SPEAKS ABOUT WHAT THE VISITOR HAS ALREADY DONE. An empty map —
+    "full diagnostic"; one pain (usually an arrival from a video link) — "check
+    the other areas"; two or more — the visitor has already assembled their
+    picture and is offered to take it along. The same text in all three states
+    looks like a banner that hangs there regardless of what is going on.
   */
   const надпись =
     state.picked.length >= 2 ? copy.ctaMap : state.picked.length === 1 ? copy.ctaDeep : copy.ctaFull;
   const адрес = buildDiagnostUrl(diagnostUrl, state.picked, state.utm ?? [], state.lang);
-  // некуда вести — кнопки нет: ссылка с пустым href ведёт на саму страницу и
-  // читается человеком как «нажал, и ничего не произошло»
+  // nowhere to lead — no button: a link with an empty href leads to the page
+  // itself and reads as "I clicked and nothing happened"
   const главная = адрес
     ? `<a class="om-cta om-cta-main" href="${esc(адрес)}" target="_blank" rel="noopener noreferrer">${esc(надпись)}</a>`
     : '';
@@ -429,8 +436,8 @@ export function renderActions(state: MapState, diagnostUrl: string, contactHref:
 }
 
 /**
- * Расклад «кто чинит». Показывается ТОЛЬКО когда что-то отмечено: пустой
- * расклад из трёх нулей выглядит как поломка, а не как приглашение.
+ * The "who fixes it" breakdown. Shown ONLY when something is checked: an
+ * empty breakdown of three zeros looks like a bug, not an invitation.
  */
 export function renderMix(diagnosis: Diagnosis, lang: Lang): string {
   const mix = fixMix(diagnosis);
@@ -452,8 +459,8 @@ export function renderMix(diagnosis: Diagnosis, lang: Lang): string {
 
   return (
     `<div class="om-mix"><h3 class="om-mix-title">${esc(copy.mixTitle)}</h3>` +
-    // счёт задетого стоит в сводке под картой; здесь он был вторым голосом
-    // о том же самом
+    // the affected count is in the summary below the map; here it was a second
+    // voice about the same thing
     '' +
     `<ul class="om-fix-list">${строки}</ul></div>`
   );

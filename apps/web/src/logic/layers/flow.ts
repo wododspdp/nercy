@@ -1,20 +1,20 @@
 /**
- * Слой «Поток» (этап 3): загрузка станций по прогону.
+ * The "Flow" layer: station utilization from the run.
  *
- * Зона узла:
- *  - прогона нет (`stations === null`) → `none`;
- *  - узел не станция (SRC, SINK, DLQ, развилка, барьер, дорога) → `none`;
- *  - станции нет в прогоне → `none`;
- *  - ρ ≥ `config.flow.rhoRed` ИЛИ узел — узкое место прогона С ОЧЕРЕДЬЮ → `red`
- *    (узкое место красное даже при низком ρ: его назначил прогон, а не порог;
- *    но без очереди «узкого места» нет — ревью Ф-П2: при нулевых задержках
- *    `compareBottleneck` называет первую станцию, и здоровая система краснела);
+ * Node zone:
+ *  - no run (`stations === null`) → `none`;
+ *  - the node is not a station (SRC, SINK, DLQ, fork, join barrier, transit) → `none`;
+ *  - the station is not in the run → `none`;
+ *  - ρ ≥ `config.flow.rhoRed` OR the node is the run's bottleneck WITH A QUEUE → `red`
+ *    (the bottleneck is red even at a low ρ: it was named by the run, not by a threshold;
+ *    but without a queue there is no "bottleneck" — with zero delays
+ *    `compareBottleneck` names the first station, and a healthy system would turn red);
  *  - ρ ≥ `config.flow.rhoWarn` → `warn`;
- *  - иначе `ok`.
+ *  - otherwise `ok`.
  */
 import type { LayerDef, LayerFigure, LayerInput, StationMetrics, Zone } from './types.js';
 
-/** Метрики станции `id`, если это станция сети и она есть в прогоне. */
+/** Metrics of station `id`, if it is a station of the network and is present in the run. */
 export function flowStation(input: LayerInput, id: string): StationMetrics | null {
   if (input.stations === null) return null;
   if (!input.net.stations.some((s) => s.id === id)) return null;
@@ -38,7 +38,7 @@ export function flowSummary(input: LayerInput): LayerFigure[] {
   let max: StationMetrics | null = null;
   for (const id of stationIds) {
     const m = flowStation(input, id);
-    // ρ общего пула не определена (NaN) — в максимум не идёт (было «NaN% (RP)», CDP 06.11)
+    // ρ of a shared pool is undefined (NaN) — it does not take part in the maximum (it used to print "NaN% (RP)")
     if (m !== null && Number.isFinite(m.rho) && (max === null || m.rho > max.rho)) max = m;
   }
   const anyPool = stationIds.some((id) => { const m = flowStation(input, id); return m !== null && !Number.isFinite(m.rho); });

@@ -3,60 +3,63 @@ import { createHash } from 'node:crypto';
 import { simulate, type NetworkCfg, type RunCfg } from './sim.js';
 
 /**
- * Ф50-Б1 (поправка) — ТЕРПЕНИЕ ТРАТИТСЯ ВЕЗДЕ, ГДЕ ЖДУТ НЕ ПО СВОЕЙ ВОЛЕ.
+ * PATIENCE IS SPENT WHEREVER AN ITEM WAITS INVOLUNTARILY.
  *
- * Дефект: таймер ухода заводился РОВНО при постановке в очередь, поэтому два
- * состояния были для клиента бесплатными:
- *   • БЛОКИРОВКА на выходе узла — следующий узел не принимает (`inputCap`);
- *   • ПАУЗА BACKOFF перед повтором (Ф29).
- * Отвал в обоих случаях занижался — и занижался ровно там, где система хуже
- * всего: у горла и на повторах.
+ * The defect: the abandonment timer was armed EXACTLY on entering a queue, so
+ * two states were free for the customer:
+ *   • BLOCKING at a node's exit — the next node does not accept (`inputCap`);
+ *   • the BACKOFF PAUSE before a retry.
+ * Abandonment was underestimated in both cases — and precisely where the system
+ * is at its worst: at the bottleneck and on retries.
  *
- * Числа ниже сняты СРАВНЕНИЕМ С ДВИЖКОМ ДО ПОПРАВКИ (модуль, восстановленный из
- * HEAD, прогонялся на тех же сетях и сидах):
+ * The numbers below were obtained BY COMPARISON WITH THE ENGINE BEFORE THE FIX
+ * (the pre-fix module was run on the same networks and seeds):
  *
- *   БЛОКИРОВКА (5 сидов, окно 78 000): отвал 10 594.6 → 12 745.4, +20.3 %
- *       посидово: +20.2 / +21.3 / +21.6 / +19.5 / +19.0 % — знак один на всех
- *       пропускная способность 0.5145 → 0.4869 (спрятанные потери стали видимы)
- *   BACKOFF   (5 сидов, окно 78 000): отвал 24 530.2 → 34 917.8, +42.3 %
- *       посидово: +43.3 / +42.9 / +42.2 / +41.1 / +42.3 %
- *       пропускная способность 0.7921 → 0.7300
+ *   BLOCKING (5 seeds, window 78 000): abandoned 10 594.6 → 12 745.4, +20.3 %
+ *       per seed: +20.2 / +21.3 / +21.6 / +19.5 / +19.0 % — the same sign for all
+ *       throughput 0.5145 → 0.4869 (hidden losses became visible)
+ *   BACKOFF  (5 seeds, window 78 000): abandoned 24 530.2 → 34 917.8, +42.3 %
+ *       per seed: +43.3 / +42.9 / +42.2 / +41.1 / +42.3 %
+ *       throughput 0.7921 → 0.7300
  *
- * ── МУТАЦИОННЫЙ ПРУФ (каждая правка — прогон с проверкой КОДА ВОЗВРАТА) ────
- *   КРАСНЫЕ (замок держит):
- *     • снят `beginHold` при блокировке — 3 теста (рост стал ровно 1.00×)
- *     • снят `endHold` при разблокировке — 3 теста
- *     • снят `beginHold` на паузу backoff — 3 теста
- *     • снят `endHold` после паузы backoff — 3 теста
- *     • `endHold` списывает НОЛЬ вместо прожданного — 6 тестов
- *     • таймер ухода снова заводится ДО `pumpPool` — краснеет ЧУЖОЙ замок
- *       `resources.test.ts` «пул ≡ servers на сети с блокировкой и терпением»
+ * ── MUTATION PROOF (each edit is a run with the EXIT CODE checked) ────
+ *   RED (the tests hold):
+ *     • `beginHold` on blocking removed — 3 tests (the growth became exactly 1.00×)
+ *     • `endHold` on unblocking removed — 3 tests
+ *     • `beginHold` for the backoff pause removed — 3 tests
+ *     • `endHold` after the backoff pause removed — 3 tests
+ *     • `endHold` deducts ZERO instead of the time waited — 6 tests
+ *     • the abandonment timer is again armed BEFORE `pumpPool` — a test in ANOTHER
+ *       file turns red: `resources.test.ts`, the pool ≡ servers test on a network
+ *       with blocking and patience
  *
- *   ЗЕЛЁНЫЕ, И ЭТО НАЗВАНО:
- *     • конъюнкты `ent.patience === undefined` и `ent.holdSince === undefined`
- *       в `endHold` — защитные: оба места вызова гарантируют, что парный
- *       `beginHold` уже отработал, а заявка без бюджета не заводит и таймера.
- *       Сценария, различающего поведение, я не построил.
- *     • сравнение записи очереди по идентичности (`qref.get(id) === entry`)
- *       вместо `qref.has(id)` — различается только при ПОВТОРНОМ входе в ту же
- *       очередь ВНУТРИ одного `pumpPool`, то есть при нулевом обслуживании;
- *       такой сцены нет. Оставлено как страховка, покрытие честно НЕ заявлено.
+ *   GREEN, AND STATED AS SUCH:
+ *     • the conjuncts `ent.patience === undefined` and `ent.holdSince === undefined`
+ *       in `endHold` are defensive: both call sites guarantee that the paired
+ *       `beginHold` has already run, and an item without a budget arms no timer
+ *       either. No scenario that distinguishes the behaviour has been built.
+ *     • comparing the queue entry by identity (`qref.get(id) === entry`) instead
+ *       of `qref.has(id)` — differs only on RE-ENTRY into the same queue WITHIN
+ *       one `pumpPool`, i.e. with zero service time; there is no such scene. Kept
+ *       as a safeguard; coverage is deliberately NOT claimed.
  *
- * ⚠ СЦЕНЫ НАРОЧНО НЕВЫРОЖДЕННЫЕ: у станций РАЗНЫЕ τ (0.25 против 1.4), РАЗНЫЕ
- * cv (0.5 против 1.1), разное число приборов (2 против 1), у терпения свой cv
- * (1.2). На сцене с одинаковыми параметрами эффект замера был бы неотличим от
- * шума — это уже случалось в фазе пять раз.
+ * ⚠ THE SCENES ARE DELIBERATELY NON-DEGENERATE: the stations have DIFFERENT τ
+ * (0.25 versus 1.4), DIFFERENT cv (0.5 versus 1.1), a different number of servers
+ * (2 versus 1), and patience has its own cv (1.2). On a scene with identical
+ * parameters the measured effect would be indistinguishable from noise — which
+ * has already happened several times.
  *
- * ⚠ И ГРАНИЦА НАЗВАНА ЧИСЛОМ: при БОЛЬШОМ буфере (`inputCap: 3` вместо 1)
- * блокировки почти нет (blockedShare 0.007 против 0.142), и та же поправка даёт
- * +1.6 % вместо +20 %. Эффект принадлежит блокировке, а не «терпению вообще» —
- * замок это проверяет отдельно, иначе он ловил бы что угодно.
+ * ⚠ AND THE BOUNDARY IS STATED AS A NUMBER: with a LARGE buffer (`inputCap: 3`
+ * instead of 1) there is almost no blocking (blockedShare 0.007 versus 0.142),
+ * and the same fix gives +1.6 % instead of +20 %. The effect belongs to
+ * blocking, not to "patience in general" — the tests check this separately,
+ * otherwise they would catch anything.
  */
 
 const SEEDS = [11, 22, 33, 44, 55];
 const CFG = (seed: number): RunCfg => ({ seed, warmup: 2_000, horizon: 80_000 });
 
-/** A(2 прибора, быстро) → B(1 прибор, узкое горло, буфер `cap`) */
+/** A (2 servers, fast) → B (1 server, the bottleneck, buffer `cap`) */
 function blockScene(cap: number): NetworkCfg {
   return {
     nodes: [
@@ -73,7 +76,7 @@ function blockScene(cap: number): NetworkCfg {
   };
 }
 
-/** A --повтор с экспоненциальным backoff--> B(буфер 1); исчерпание → DLQ */
+/** A --retry with exponential backoff--> B (buffer 1); exhaustion → DLQ */
 const retryScene: NetworkCfg = {
   nodes: [
     {
@@ -105,7 +108,7 @@ function runAll(net: NetworkCfg): { abandoned: number; th: number; blockedA: num
   return { abandoned: abandoned / n, th: th / n, blockedA: blockedA / n, backoff: backoff / n };
 }
 
-/** Значения ДО поправки — замер движка из HEAD на тех же сетях и сидах. */
+/** Values BEFORE the fix — measured on the pre-fix engine with the same networks and seeds. */
 const BEFORE = {
   blockCap1: { abandoned: 10_594.6, th: 0.51449, blockedA: 0.2060 },
   blockCap3: { abandoned: 12_566.6, th: 0.48922, blockedA: 0.0246 },
@@ -118,37 +121,37 @@ const rtr = runAll(retryScene);
 
 describe('Ф50-Б1 сцена с БЛОКИРОВКОЙ: бюджет ожидания тратится и там', () => {
   it(`сцена содержательная: доля заблокированного серверо-времени на A = ${blk1.blockedA.toFixed(3)}`, () => {
-    // без блокировки этот блок проверял бы пустоту — грабля «положительный
-    // контроль» из Б1, из-за которой замки тут держались на вырожденных сценах
+    // without blocking this block would be testing nothing — the missing
+    // "positive control" that once left tests here resting on degenerate scenes
     expect(blk1.blockedA).toBeGreaterThan(0.05);
   });
 
   it(`отвал ${BEFORE.blockCap1.abandoned} → ${blk1.abandoned.toFixed(1)} (+${((blk1.abandoned / BEFORE.blockCap1.abandoned - 1) * 100).toFixed(1)} %)`, () => {
-    // рост не «какой-нибудь»: замер дал +20.3 %, и коридор поставлен вокруг него
+    // the growth is not "some growth": the measurement gave +20.3 %, and the band is set around it
     expect(blk1.abandoned / BEFORE.blockCap1.abandoned).toBeGreaterThan(1.15);
     expect(blk1.abandoned / BEFORE.blockCap1.abandoned).toBeLessThan(1.30);
   });
 
   it(`и пропускная способность ЧЕСТНО падает: ${BEFORE.blockCap1.th} → ${blk1.th.toFixed(4)}`, () => {
     /**
-     * Обратная сторона того же числа: клиенты, которые «доезжали» только потому,
-     * что их таймер стоял в блокировке, теперь уходят. Молчание об этом делало
-     * узкое место дешевле, чем оно есть.
+     * The flip side of the same number: customers who "made it" only because
+     * their timer was paused while blocked now leave. Staying silent about it
+     * made the bottleneck look cheaper than it is.
      */
     expect(blk1.th).toBeLessThan(BEFORE.blockCap1.th * 0.98);
   });
 
   it(`ЭФФЕКТ ПРИНАДЛЕЖИТ БЛОКИРОВКЕ: при буфере 3 (blocked ${blk3.blockedA.toFixed(3)}) рост всего +${((blk3.abandoned / BEFORE.blockCap3.abandoned - 1) * 100).toFixed(1)} %`, () => {
     /**
-     * Различающий замок. Если бы поправка меняла отвал «вообще» (например,
-     * задевала обычные очереди), она дала бы тот же рост и на сцене, где
-     * блокировки почти нет. Здесь блокировка на порядок меньше — и рост на
-     * порядок меньше.
+     * The discriminating test. If the fix changed abandonment "in general" (for
+     * example, by affecting ordinary queues), it would give the same growth on a
+     * scene with almost no blocking. Here blocking is an order of magnitude
+     * smaller — and so is the growth.
      */
     expect(blk3.blockedA).toBeLessThan(blk1.blockedA / 5);
-    // сравниваются ПРИРОСТЫ, а не отношения: отношения обе близки к 1, и их
-    // деление друг на друга не различает +20 % и +1 % (первая версия замка
-    // требовала «1.20 > 4.06» и падала на верной физике)
+    // the INCREMENTS are compared, not the ratios: both ratios are close to 1, and
+    // dividing one by the other does not tell +20 % from +1 % (the first version of
+    // the test required "1.20 > 4.06" and failed on correct physics)
     const grow1 = blk1.abandoned / BEFORE.blockCap1.abandoned - 1;
     const grow3 = blk3.abandoned / BEFORE.blockCap3.abandoned - 1;
     expect(grow3).toBeLessThan(0.05);
@@ -176,7 +179,7 @@ describe('Ф50-Б1 закон сохранения держится и с нов
     for (const net of [blockScene(1), retryScene]) {
       const r = simulate(net, CFG(11));
       expect(r.departures + r.abandoned! + r.dropped + r.dlqCount).toBeLessThanOrEqual(r.arrivals);
-      // и сумма по узлам сходится с общим счётчиком ухода
+      // and the per-node sum matches the overall abandonment counter
       const byNode = r.stations.reduce((a, s) => a + (s.abandoned ?? 0), 0);
       expect(byNode).toBe(r.abandoned);
     }
@@ -185,18 +188,20 @@ describe('Ф50-Б1 закон сохранения держится и с нов
 
 describe('Ф50-Б1 сети БЕЗ терпения / без блокировки не сдвинулись ни на бит', () => {
   /**
-   * Отпечатки сняты С ДВИЖКА ДО ПОПРАВКИ прямым сравнением и ЗАПИНАНЫ здесь.
+   * The fingerprints were taken FROM THE ENGINE BEFORE THE FIX by direct
+   * comparison and are PINNED here.
    *
-   * ⚠ ЧЕСТНО О ГРАНИЦЕ: есть ОДИН класс сетей, чей байт изменился намеренно, —
-   * пулевая станция С ТЕРПЕНИЕМ. До поправки она заводила таймер ухода КАЖДОЙ
-   * заявке, включая ту, которую человек забирал в тот же миг; мёртвое событие
-   * оставалось в куче и резало интегралы не там, где у той же сети на
-   * выделенных приборах. Инвариант «пул ≡ servers бит-в-бит» держался на УДАЧЕ
-   * округления: на окне 20 000 (seed 20260731) он не держится и у ДОпоправочного
-   * движка — ρ 0.5361029055611723 против …26. Теперь таймер заводит только тот,
-   * кто РЕАЛЬНО остался ждать, и равенство стало структурным, а не везучим
-   * (замок `resources.test.ts` «пул ≡ servers на сети с блокировкой и
-   * терпением» проверяет это на своей сцене).
+   * ⚠ ABOUT THE BOUNDARY: there is ONE class of networks whose bytes changed on
+   * purpose — a pooled station WITH PATIENCE. Before the fix it armed an
+   * abandonment timer for EVERY item, including one that a performer picked up
+   * at the same instant; the dead event stayed in the heap and cut the integrals
+   * at different points than for the same network on dedicated servers. The
+   * invariant "pool ≡ servers bit for bit" held by LUCK of rounding: on a window
+   * of 20 000 (seed 20260731) it does not hold for the PRE-fix engine either —
+   * ρ 0.5361029055611723 versus …26. Now the timer is armed only for an item that
+   * REALLY stays waiting, and the equality is structural rather than lucky (the
+   * pool ≡ servers test on a network with blocking and patience in
+   * `resources.test.ts` checks this on its own scene).
    */
   const RUN: RunCfg = { seed: 4242, warmup: 500, horizon: 20_000 };
   const fp = (r: unknown): string => createHash('sha256').update(JSON.stringify(r)).digest('hex');

@@ -3,8 +3,8 @@ import type { M3Task } from './m3.js';
 import { BUSINESS_M3_TASKS } from './business-tasks.js';
 
 /**
- * Curated M3-задачи (Ф10). Истинную модель (trueNet) держит движок — игрок её НЕ видит,
- * только грязную легенду + лог. Каждая легенда содержит ≥1 red herring (помечен).
+ * Curated M3 tasks. The true model (trueNet) is held by the engine — the player does NOT see it,
+ * only a messy legend + a log. Every legend contains ≥1 red herring (marked).
  */
 const EXP = (mean: number) => ({ kind: 'exponential' as const, mean });
 
@@ -46,7 +46,7 @@ const TANDEM3_NET: NetworkCfg = {
   ],
 };
 
-/** Четвёрка Ф12: абстрактные легенды, на них поставлен уровень M3. */
+/** The original four: abstract legends on which the M3 level was calibrated. */
 const M3_CURATED: M3Task[] = [
   {
     id: 'm3-rework',
@@ -99,8 +99,8 @@ const M3_CURATED: M3Task[] = [
 ];
 
 /**
- * Ф54: к четвёрке добавлены задачи на ЗАМЕРЕННОМ материале бизнеса владельца
- * (`business-tasks.ts`). Абстрактные легенды остаются — они дешевле для первого
- * прохода; узнаваемая сцена идёт следом, на тех же механиках.
+ * Tasks on MEASURED material of a real business (`business-tasks.ts`) are added to the four.
+ * The abstract legends stay — they are cheaper for a first
+ * pass; the recognizable scene follows, on the same mechanics.
  */
 export const M3_TASKS: M3Task[] = [...M3_CURATED, ...BUSINESS_M3_TASKS];

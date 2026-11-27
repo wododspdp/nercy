@@ -1,35 +1,41 @@
 /**
- * П3а — ИИ-агент как исполнитель шага.
+ * AI agent as the executor of a step.
  *
- * Агент — СВОЙСТВО шага (как согласование В8): движок не меняется, перед прогоном сеть РАЗВОРАЧИВАЕТСЯ в обычную.
- *   • `mode: "replace"` (по умолчанию) — шаг делает агент: время шага ÷ `speed`, `servers` шага — параллельность агента;
- *   • `mode: "assist"` — шаг ведут люди, агент берёт подзадачи (`subtasks` с `executor` agent / either): время шага × m,
- *       m = b + (1 − b) · (1 − Σ timeShare · fit · (1 − 1/speed)),  b — доля обхода (`agentFit.bypassShare`).
- *     Среднее — точно; разброс и форма — как у шага (обход и «агент не справился» не дают смеси форм).
- * Исходы прохода — доли НА КАЖДЫЙ проход (попытку):
- *   • `reworkShare` — ошибка, пойманная проверкой → переделка на этом же шаге (петля; поток на шаг λ / (1 − q));
- *   • `escalateShare` → эскалация к человеку: ветка маршрута на шаг `escalateTo` (поток туда p·λ / (1 − q));
- *   • остаток 1 − q − p делят прежние выходы шага в прежней пропорции (доли по типам заявок и меткам — так же).
- * Деньги — `costPerCall` за проход (с переделками) — в `economics.ts`; слоты агента в ФОТ — по `rate` шага, без
- * ставки — 0 (агенту не платят зарплату; подписку задают ставкой слота).
- * Числа — только код (LLM не считает). Сеть без агентов — ТОТ ЖЕ объект (прогон бит-в-бит).
+ * The agent is a PROPERTY of the step (like an approval): the engine is unchanged; before a run the network is
+ * EXPANDED into an ordinary one.
+ *   • `mode: "replace"` (default) — the agent does the step: step time ÷ `speed`, the step's `servers` is the
+ *       agent's concurrency;
+ *   • `mode: "assist"` — people run the step, the agent takes subtasks (`subtasks` with `executor` agent / either):
+ *       step time × m, m = b + (1 − b) · (1 − Σ timeShare · fit · (1 − 1/speed)),  b — bypass share
+ *       (`agentFit.bypassShare`).
+ *     The mean is exact; spread and shape stay those of the step (bypass and "agent failed" do not produce a
+ *     mixture of shapes).
+ * Pass outcomes are shares PER pass (attempt):
+ *   • `reworkShare` — an error caught by a check → rework on the same step (a loop; flow into the step λ / (1 − q));
+ *   • `escalateShare` → escalation to a human: a route branch to step `escalateTo` (flow there p·λ / (1 − q));
+ *   • the remainder 1 − q − p is split between the step's previous exits in the previous proportion (shares by
+ *     request class and by tag likewise).
+ * Money — `costPerCall` per pass (rework included) — is handled in `economics.ts`; agent slots in payroll use the
+ * step's `rate`, and 0 without a rate (an agent is not paid a salary; a subscription is set as the slot rate).
+ * Numbers come from code only (the LLM computes nothing). A network without agents is THE SAME object (the run is
+ * bit-for-bit identical).
  */
 import type { SandboxEdge, SandboxNet, SandboxStation } from './sandbox.js';
 
 export interface SandboxAgent {
-  /** replace — шаг делает агент; assist — люди, агент берёт подзадачи. Нет поля — replace */
+  /** replace — the agent does the step; assist — people do, the agent takes subtasks. Absent — replace */
   mode?: 'replace' | 'assist';
-  /** во сколько раз агент быстрее заданного времени (шага — replace; подзадачи — assist); > 0, по умолчанию 1 */
+  /** how many times faster the agent is than the given time (of the step — replace; of the subtask — assist); > 0, default 1 */
   speed?: number;
-  /** цена одного вызова (прохода шага), ≥ 0 */
+  /** price of one call (one pass of the step), ≥ 0 */
   costPerCall?: number;
-  /** доля проходов с ошибкой, пойманной проверкой → переделка на этом шаге, [0; 1) */
+  /** share of passes with an error caught by a check → rework on this step, [0; 1) */
   reworkShare?: number;
-  /** доля проходов, эскалированных человеку, [0; 1); нужна `escalateTo` */
+  /** share of passes escalated to a human, [0; 1); requires `escalateTo` */
   escalateShare?: number;
-  /** id шага людей, куда уходит эскалация */
+  /** id of the people step that receives escalations */
   escalateTo?: string;
-  /** паспорт (физику не меняет) */
+  /** passport field (does not affect the physics) */
   vendor?: string;
   product?: string;
   version?: string;
@@ -38,31 +44,32 @@ export interface SandboxAgent {
 export interface SandboxSubtask {
   id: string;
   label?: string;
-  /** доля времени шага, [0; 1]; Σ по шагу = 1 (линтер L023) */
+  /** share of the step time, [0; 1]; Σ over the step = 1 (linter L023) */
   timeShare: number;
   kind?: 'draft' | 'prepare' | 'search' | 'check' | 'decide' | 'other';
-  /** кто может делать; нет поля — человек */
+  /** who can do it; absent — a human */
   executor?: 'human' | 'agent' | 'either';
-  /** П3а: доля случаев, где агент справляется с подзадачей (иначе её делает человек), [0; 1]; по умолчанию 1 */
+  /** share of cases where the agent copes with the subtask (otherwise a human does it), [0; 1]; default 1 */
   fit?: number;
 }
 
-/** Пригодность шага для агента (П3б уточнит); физику сейчас меняет только `bypassShare` (в режиме assist). */
+/** The step's fitness for an agent; currently only `bypassShare` affects the physics (in assist mode). */
 export interface SandboxAgentFit {
   inputKind?: 'digital' | 'paper' | 'voice' | 'mixed';
   errorCost?: number;
   hasRulesKb?: boolean;
-  /** доля случаев, когда человек работает по-старому, без агента, [0; 1] */
+  /** share of cases where the human works the old way, without the agent, [0; 1] */
   bypassShare?: number;
   bypassReason?: string;
 }
 
 /**
- * П3б (Б-90) — ИИ-агент как исполнитель ОБЩЕГО пула (`resources[]` с `executorType: "agent"`) рядом с людьми.
- * Скорость — `skills` (как у человека: время шага ÷ скорость); исход — доли НА ПРОХОД, который вёл агент:
- * `reworkShare` → снова в очередь этого шага; `escalateShare` → на шаг людей `escalateTo`; остальное — прежний
- * маршрут шага. Кому первым — `dispatch` шага (`priority`: агент первым / последним); по типу заявки — маршрут по
- * классам на два шага. `costPerCall` × взятых агентом проходов — в `agentCost`; ФОТ агента без `rate` — 0.
+ * AI agent as an executor in the SHARED pool (`resources[]` with `executorType: "agent"`) next to people.
+ * Speed — `skills` (as for a human: step time ÷ speed); outcome — shares PER PASS handled by the agent:
+ * `reworkShare` → back into this step's queue; `escalateShare` → to the people step `escalateTo`; the rest follows
+ * the step's usual route. Who goes first is set by the step's `dispatch` (`priority`: agent first / last); to split
+ * by request class, route the classes to two steps. `costPerCall` × passes taken by the agent goes into
+ * `agentCost`; the agent's payroll without `rate` is 0.
  */
 export interface SandboxPoolAgent {
   costPerCall?: number;
@@ -74,10 +81,10 @@ export interface SandboxPoolAgent {
   version?: string;
 }
 
-/** Исполнитель пула — ИИ-агент. */
+/** The pool executor is an AI agent. */
 export const isPoolAgent = (r: { executorType?: string }): boolean => r.executorType === 'agent';
 
-/** Исход прохода для движка (`ResourceCfg.agent`): только доли > 0; нет исхода — undefined (поле не едет). */
+/** Pass outcome for the engine (`ResourceCfg.agent`): only shares > 0; no outcome — undefined (the field is omitted). */
 export function poolAgentCore(r: { executorType?: string; agent?: SandboxPoolAgent }): { reworkShare?: number; escalateShare?: number; escalateTo?: string } | undefined {
   if (!isPoolAgent(r) || r.agent === undefined) return undefined;
   const q = r.agent.reworkShare ?? 0;
@@ -86,7 +93,7 @@ export function poolAgentCore(r: { executorType?: string; agent?: SandboxPoolAge
   return { ...(q > 0 ? { reworkShare: q } : {}), ...(p > 0 ? { escalateShare: p, escalateTo: r.agent.escalateTo! } : {}) };
 }
 
-/** Проверки агента пула словами (текст начинается с «исполнитель-агент» — линтер даёт L025). */
+/** Pool agent checks in words (the text starts with "исполнитель-агент" — the linter maps it to L025). */
 export function poolAgentProblems(net: SandboxNet): string[] {
   const out: string[] = [];
   for (const r of net.resources ?? []) {
@@ -110,7 +117,7 @@ export function poolAgentProblems(net: SandboxNet): string[] {
   return out;
 }
 
-/** Цена вызовов агентов пула за окно: Σ costPerCall × взятых проходов (`served` исполнителя). Нет цены — undefined. */
+/** Call cost of pool agents over the window: Σ costPerCall × passes taken (the executor's `served`). No price — undefined. */
 export function poolAgentCost(net: SandboxNet, served: ReadonlyArray<{ id: string; served: number }> | undefined): number | undefined {
   let acc: number | undefined;
   for (const r of net.resources ?? []) {
@@ -123,12 +130,12 @@ export function poolAgentCost(net: SandboxNet, served: ReadonlyArray<{ id: strin
 
 export const hasAgents = (net: SandboxNet): boolean => net.stations.some((s) => s.agent !== undefined);
 
-/** Подзадачу берёт агент (в режиме assist). */
+/** The agent takes the subtask (in assist mode). */
 export const agentTakes = (t: SandboxSubtask): boolean => t.executor === 'agent' || t.executor === 'either';
 
 /**
- * Множитель времени шага в режиме assist: m = b + (1 − b)·(1 − Σ share·fit·(1 − 1/speed)).
- * Без подзадач агента и без обхода — ровно 1 (x·1 === x: бит-в-бит).
+ * Step time multiplier in assist mode: m = b + (1 − b)·(1 − Σ share·fit·(1 − 1/speed)).
+ * With no agent subtasks and no bypass it is exactly 1 (x·1 === x: bit-for-bit).
  */
 export function assistFactor(st: SandboxStation): number {
   const speed = st.agent?.speed ?? 1;
@@ -142,7 +149,7 @@ export function assistFactor(st: SandboxStation): number {
 const scale = (r: Record<string, number> | undefined, k: number): Record<string, number> | undefined =>
   (r === undefined ? undefined : Object.fromEntries(Object.entries(r).map(([c, v]) => [c, v * k])));
 
-/** Копия ребра с теми же условиями (типы, окна, доли по меткам), доли × k; адресат — `to`; метка и ключ — только у прежнего. */
+/** A copy of the edge with the same conditions (classes, windows, shares by tag), shares × k; target — `to`; label and key stay only on the original. */
 function splitEdge(e: SandboxEdge, k: number, to: string, same: boolean): SandboxEdge {
   const pc = scale(e.probByClass, k);
   const pt = scale(e.probByTag, k);
@@ -159,9 +166,10 @@ function splitEdge(e: SandboxEdge, k: number, to: string, same: boolean): Sandbo
 }
 
 /**
- * Развёртка: сеть без агентов — тот же объект. Иначе — шаги с агентом становятся обычными: время пересчитано,
- * у выходов — доли переделки и эскалации. Поле `agent` снимается (повторная развёртка — та же сеть); слот агента
- * без ставки получает ставку 0. Проверки — в `validateSandbox` (`agentProblems`); здесь только сборка.
+ * Expansion: a network without agents is returned as the same object. Otherwise agent steps become ordinary
+ * ones: the time is recomputed and the exits get rework and escalation shares. The `agent` field is removed
+ * (expanding again yields the same network); an agent slot without a rate gets rate 0. Checks live in
+ * `validateSandbox` (`agentProblems`); this function only builds.
  */
 export function expandAgents(net: SandboxNet): SandboxNet {
   if (!hasAgents(net)) return net;
@@ -178,8 +186,8 @@ export function expandAgents(net: SandboxNet): SandboxNet {
     let out = st.out;
     if (q > 0 || p > 0) {
       const keep = 1 - q - p;
-      // выходы без условий — одно ребро переделки и одно эскалации; с условиями (типы, окна, метки) — копия на каждое
-      // ребро: так сохраняется сумма долей у каждого типа заявки и каждой метки
+      // exits without conditions — one rework edge and one escalation edge; with conditions (classes, windows, tags) —
+      // a copy per edge: this preserves the sum of shares for every request class and every tag
       const plain = st.out.every((e) => e.classes === undefined && e.probByClass === undefined && e.when === undefined && e.probByTag === undefined);
       out = st.out.map((e) => splitEdge(e, keep, e.to, true));
       if (plain) {
@@ -196,14 +204,14 @@ export function expandAgents(net: SandboxNet): SandboxNet {
       ...rest,
       serviceMean,
       out,
-      // ФОТ (payroll.ts): слот агента — не человек; без ставки — 0, а не учебная цена прибора
+      // payroll (payroll.ts): an agent slot is not a person; without a rate it is 0, not the tutorial server price
       ...(mode === 'replace' && st.rate === undefined ? { rate: 0 } : {}),
     };
   });
   return { ...net, stations };
 }
 
-/** Проверки агента на шаге — словами, до прогона (текст начинается с «агент» — линтер даёт L024). */
+/** Agent checks on a step — in words, before the run (the text starts with "агент" — the linter maps it to L024). */
 export function agentProblems(net: SandboxNet, st: SandboxStation): string[] {
   const out: string[] = [];
   const a = st.agent;

@@ -1,15 +1,15 @@
 /**
- * U3-П4 (этап 8, «слои на узле»): ЦЕНЫ СЛОЁВ в `net.costs` — неформальный обход, деньги по классам (ABC), цикл
- * денег. Здесь только типы и разбор файла (без импортов — `findings-money.ts` зовёт разбор, цикла нет).
- * Не физика: в движок и в хэш сценария не идёт (как весь `net.costs`). Нет ключей — старые прогоны бит-в-бит.
+ * LAYER PRICES in `net.costs` ("layers on a node"): the informal bypass, money by class (ABC), the cash
+ * cycle. This file holds only the types and the file parsing (no imports — `findings-money.ts` calls the parser, so there is no cycle).
+ * Not physics: none of it goes to the engine or the scenario hash (like all of `net.costs`). Without these keys old runs are bit-for-bit identical.
  *
- * Число или вилка `[мин, макс]`: вилка — честное «не знаем точно», в выводе даёт край интервала, а не точку.
+ * A number or a range `[min, max]`: a range is an honest "we do not know exactly"; in the output it gives an interval bound, not a point.
  */
 
-/** число или вилка [мин, макс] (мин ≤ макс) */
+/** a number or a range [min, max] (min ≤ max) */
 export type NumOrRange = number | [number, number];
 
-/** один риск обхода: «с вероятностью p на заявку — потеря cost» (штраф, возврат, переделка за свой счёт) */
+/** one bypass risk: "with probability p per job — a loss of cost" (a fine, a refund, rework at one's own expense) */
 export interface BypassRisk {
   label: string;
   p: NumOrRange;
@@ -17,39 +17,39 @@ export interface BypassRisk {
 }
 
 /**
- * Обход регламента = маршрут модели с меткой пути (`Edge.tag`): «выдал без акта», «позвонил напрямую мимо CRM»,
- * «сделал вне системы». Своё время у обхода — сам маршрут (другой шаг, пропуск шага); здесь — цена риска.
+ * A bypass of the procedure = a model route with a path tag (`Edge.tag`): "handed over without the act", "called directly
+ * past the CRM", "did it outside the system". The time of a bypass is the route itself (another step, a skipped step); here is the price of its risk.
  */
 export interface BypassSpec {
   label?: string;
   risks?: BypassRisk[];
   /**
-   * Доля обходов, которая ОСТАНЕТСЯ при запрете — уйдёт вне системы (договорятся мимо неё; данных о ней не будет).
-   * Нет поля — 0 (допущение «все подчинились» — лучший случай для запрета, сказано в выводе).
+   * The share of bypasses that will REMAIN under a ban — it goes outside the system (people arrange it past the system; there will be no data about it).
+   * Field absent — 0 (the assumption "everyone complied" — the best case for a ban; stated in the output).
    */
   banLeak?: NumOrRange;
 }
 
-/** условия оплаты класса: доля предоплаты (при приёме), задержка оплаты после выдачи, доля неоплаты */
+/** payment terms of a class: the prepayment share (at acceptance), the payment delay after handover, the non-payment share */
 export interface PaymentTerms {
-  /** доля выручки, полученная предоплатой в момент приёма (0..1) */
+  /** share of revenue received as prepayment at the moment of acceptance (0..1) */
   prepay?: number;
-  /** задержка оплаты остатка после выдачи, в единицах модели (дебиторка) */
+  /** delay of payment of the remainder after handover, in model units (receivables) */
   delay?: NumOrRange;
-  /** доля выручки, которая не будет оплачена (безнадёжный долг, 0..1) */
+  /** share of revenue that will not be paid (bad debt, 0..1) */
   badDebt?: NumOrRange;
 }
 
 export interface MoneyLayersSpec {
-  /** обходы по метке пути */
+  /** bypasses by path tag */
   bypass?: Record<string, BypassSpec>;
-  /** выручка с одной ушедшей заявки класса (`*` — общая); сильнее `revenuePerUnit` */
+  /** revenue per departed job of a class (`*` — common); stronger than `revenuePerUnit` */
   revenueByClass?: Record<string, number>;
-  /** выручка заявки с меткой пути (первая метка по порядку ключей): число или по классу (`*` — общая) */
+  /** revenue of a job with a path tag (the first tag in key order): a number or by class (`*` — common) */
   revenueByTag?: Record<string, number | Record<string, number>>;
-  /** прямые затраты на одну ушедшую заявку класса (материалы, запчасти; `*` — общая) */
+  /** direct cost per departed job of a class (materials, spare parts; `*` — common) */
   directByClass?: Record<string, number>;
-  /** условия оплаты по классу (`*` — общие) */
+  /** payment terms by class (`*` — common) */
   payment?: Record<string, PaymentTerms>;
 }
 
@@ -58,14 +58,14 @@ export const MONEY_LAYER_KEYS = ['bypass', 'revenueByClass', 'revenueByTag', 'di
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const finNonNeg = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
-/** число ≥ 0 или вилка [мин, макс]; `max` — верхний предел (доли — 1) */
+/** a number ≥ 0 or a range [min, max]; `max` — the upper limit (1 for shares) */
 export function parseNumOrRange(v: unknown, max = Infinity): NumOrRange | undefined {
   if (finNonNeg(v)) return v <= max ? v : undefined;
   if (Array.isArray(v) && v.length === 2 && finNonNeg(v[0]) && finNonNeg(v[1]) && v[0] <= v[1] && v[1] <= max) return [v[0], v[1]];
   return undefined;
 }
 
-/** края вилки: [мин, середина, макс] */
+/** bounds of a range: [min, middle, max] */
 export function rangeOf(x: NumOrRange): { lo: number; mid: number; hi: number } {
   return typeof x === 'number' ? { lo: x, mid: x, hi: x } : { lo: x[0], mid: (x[0] + x[1]) / 2, hi: x[1] };
 }
@@ -80,7 +80,7 @@ function priceMap(raw: unknown, where: string, warnings: string[]): Record<strin
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** Разбор слоёв из `net.costs`: битое названо и отброшено (как у прочих цен). */
+/** Parses the layers from `net.costs`: broken entries are named and dropped (as with the other prices). */
 export function parseMoneyLayers(o: Record<string, unknown>, warnings: string[]): MoneyLayersSpec {
   const out: MoneyLayersSpec = {};
   if (o['bypass'] !== undefined) {

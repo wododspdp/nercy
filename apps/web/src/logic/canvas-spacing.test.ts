@@ -1,9 +1,9 @@
-/** Владелец 09.11: карточки сцены, собранной агентом, слипались на холсте — правило дистанции между узлами. */
+/** Cards of an agent-built scene used to stick together on the canvas — the rule for spacing between nodes. */
 import { describe, it, expect } from 'vitest';
 import { separateNodes, spaceLayoutNodes, lensLineCount, lensCardHeight, CANVAS_GAP, LENS_CARD_W, type NodeBox } from './canvas-spacing.js';
 
 const card = (h: number): (() => NodeBox) => () => ({ w: LENS_CARD_W, h });
-/** любые две коробки разведены не меньше зазора хотя бы по одной оси */
+/** any two boxes are separated by at least the gap along at least one axis */
 function apart(pos: Record<string, { x: number; y: number }>, box: (id: string) => NodeBox): boolean {
   const ids = Object.keys(pos);
   for (const a of ids) for (const b of ids) {
@@ -31,7 +31,7 @@ describe('разведение узлов холста', () => {
 
   it('каскад: три карточки в одной точке встают столбиком; порядок сверху вниз сохраняется', () => {
     const out = separateNodes({ C: { x: 0, y: 0 }, A: { x: 0, y: 0 }, B: { x: 0, y: 0 } }, card(100));
-    // при равных координатах — по id
+    // at equal coordinates — by id
     expect([out['A']!.y, out['B']!.y, out['C']!.y]).toEqual([0, 140, 280]);
     const order = separateNodes({ A: { x: 0, y: 0 }, B: { x: 0, y: 30 }, C: { x: 0, y: 20 } }, card(100));
     expect(order['A']!.y < order['C']!.y && order['C']!.y < order['B']!.y).toBe(true);
@@ -75,10 +75,10 @@ describe('разведение узлов холста', () => {
     const out = spaceLayoutNodes(close, () => 3);
     expect(out[0]).toBe(close[0]);
     expect(out[1]!.position.y).toBe(lensCardHeight(3) + CANVAS_GAP.y);
-    // не-линза (вход/выход) — компактная коробка
+    // a non-lens node (entry/exit) is a compact box
     const io = spaceLayoutNodes([{ id: 'SRC', position: { x: 0, y: 0 } }, { id: 'X', position: { x: 0, y: 10 } }], () => undefined);
     expect(io[1]!.position.y).toBe(60 + CANVAS_GAP.y);
-    // вход шире карточки (подпись потока): соседняя колонка в 300 px от него — уже рядом
+    // the entry is wider than a card (the flow caption): a neighbouring column 300 px from it is already close
     const wide = spaceLayoutNodes([{ id: 'SRC', position: { x: 40, y: 400 } }, { id: 'P', type: 'sand', position: { x: 320, y: 314 } }], (id) => (id === 'P' ? 2 : undefined));
     expect(wide[1]!.position.y === 314 && wide[0]!.position.y === 400).toBe(false);
   });
@@ -88,7 +88,7 @@ describe('разведение узлов холста', () => {
     expect(lensLineCount({ lines: [1, 2, 3] })).toBe(3);
     expect(lensLineCount({ lines: [], sections: [{ lines: [1, 2] }, { lines: [1] }] })).toBe(5);
     expect(lensCardHeight(5)).toBeGreaterThan(lensCardHeight(2));
-    // замер CDP 09.11: 5 строк — до 191 px; запас правила не меньше замера
+    // measured in the browser: 5 lines — up to 191 px; the rule's margin is not less than the measurement
     expect(lensCardHeight(5)).toBeGreaterThanOrEqual(191);
     expect(lensCardHeight(2)).toBeGreaterThanOrEqual(134);
   });
@@ -99,9 +99,9 @@ describe('владелец 09.11: название шага видно цели�
     const { titleLines, TITLE_CHARS_PER_LINE } = await import('./canvas-spacing.js');
     expect(titleLines(undefined)).toBe(1);
     expect(titleLines('Выдача без акта')).toBe(1);
-    // «Поздний штраф: оплатить, найти бронь, написать клиенту» — по словам 4 строки
+    // this title wraps into 4 lines by words
     expect(titleLines('Поздний штраф: оплатить, найти бронь, написать клиенту')).toBe(4);
-    // замер CDP 09.11: это название в карточке — 4 строки; оценка не меньше замера
+    // measured in the browser: this title takes 4 lines in a card; the estimate is not less than the measurement
     expect(titleLines('Согласовать сумму удержания и договориться с клиентом')).toBeGreaterThanOrEqual(4);
     expect(titleLines('x'.repeat(TITLE_CHARS_PER_LINE * 2 + 1))).toBe(3);
   });

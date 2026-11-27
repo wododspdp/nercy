@@ -1,31 +1,33 @@
 /**
- * ПЕРВЫЕ ШАГИ — ОБЩИЕ, БЕЗ ДЕТАЛЕЙ ВНЕДРЕНИЯ. Правится владельцем.
+ * FIRST STEPS — GENERAL, WITHOUT IMPLEMENTATION DETAILS. Edited by the site owner.
  *
- * 🔴 ОБРЫВ НАМЕРЕННЫЙ. Шаг называет НАПРАВЛЕНИЕ («свести обращения в одно
- * окно»), а не способ: ни инструментов, ни архитектуры, ни порядка работ.
- * Публичная версия показывает, ЧТО болит; чем и как лечить — предмет работы,
- * ради которой человек нажимает кнопку внизу экрана.
+ * 🔴 THE CUT-OFF IS DELIBERATE. A step names a DIRECTION ("bring all requests
+ * into one inbox"), not a method: no tools, no architecture, no work order.
+ * The public version shows WHAT hurts; how to fix it is the subject of the
+ * work for which the person presses the button at the bottom of the screen.
  *
- * Шаг привязан к ЗОНЕ, а не к симптому: в результат попадают шаги двух-трёх
- * самых дорогих зон, и они не рассыпаются на пятнадцать пунктов.
+ * A step is tied to a ZONE, not to a symptom: the result shows the steps of
+ * the two or three most expensive zones, so they do not scatter into fifteen
+ * items.
  */
 import type { ZoneId } from './template-tree.js';
 
 export interface FirstStep {
   zone: ZoneId;
   title: string;
-  /** одно предложение: что меняется, когда шаг сделан */
+  /** one sentence: what changes once the step is done */
   outcome: string;
   /**
-   * ПЕРВОЕ КОНКРЕТНОЕ ДЕЙСТВИЕ — то, что можно сделать на этой неделе своими
-   * руками, без нас и без инструментов.
+   * THE FIRST CONCRETE ACTION — something that can be done this week by hand,
+   * without us and without tools.
    *
-   * 🔴 ЗАВЕДЕНО ПО РЕВЬЮ. Прежние шаги были оглавлением: «свести обращения в
-   * одно окно» владельцу с пятнадцатью годами в деле не сообщает ничего — он
-   * это знает, он не знает КАК. Обрыв остаётся намеренным, но точка обрыва была
-   * выбрана неверно: НЕ ОТДАВ НИЧЕГО, вы не создаёте долга и не доказываете
-   * компетентность. Одно измеримое действие отдать безопасно — архитектуры,
-   * инструментов и порядка внедрения в нём по-прежнему нет.
+   * 🔴 Why it exists. The earlier steps were a table of contents: "bring all
+   * requests into one inbox" tells an owner with fifteen years in business
+   * nothing — they know that; what they do not know is HOW. The cut-off stays
+   * deliberate, but its point was chosen wrongly: by GIVING NOTHING AWAY you
+   * create no sense of debt and prove no competence. One measurable action is
+   * safe to give away — it still contains no architecture, tools or
+   * implementation order.
    */
   firstMove: string;
 }
@@ -75,7 +77,7 @@ export const FIRST_STEPS: readonly FirstStep[] = [
   },
 ];
 
-/** Сколько шагов показываем максимум. Больше трёх — это уже план, а не диагноз. */
+/** Maximum number of steps shown. More than three is a plan, not a diagnosis. */
 export const MAX_STEPS = 3;
 
 export function stepForZone(zone: ZoneId): FirstStep | undefined {

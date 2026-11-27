@@ -1,14 +1,14 @@
 /**
- * Типы расширенного справочника (Ф17). Данные наполняются СТРОГО из
- * docs/reference/corpus.md — НЕ из памяти LLM. Несверенное → verify: true.
- * Бенчмарк: либо {year + sourceId}, либо contextDependent — это проверяется тестом.
+ * Types of the extended reference. The data is filled in STRICTLY from
+ * docs/reference/corpus.md — NOT from LLM memory. Unverified → verify: true.
+ * Benchmark: either {year + sourceId} or contextDependent — checked by a test.
  */
 
-/** Категории метрик (раздел 1 корпуса). */
+/** Metric categories (corpus section 1). */
 export const METRIC_CATEGORIES = [
   'flow', 'queue', 'quality', 'reliability', 'supply-chain',
   'forecasting', 'economics', 'customer', 'process-mining', 'dora',
-  // Ф46: предметы, вошедшие в продукт в Ф30–Ф44 (раздел 6 корпуса).
+  // Subjects of corpus section 6.
   'toc', 'optimization',
 ] as const;
 export type MetricCategory = (typeof METRIC_CATEGORIES)[number];
@@ -28,31 +28,31 @@ export const METRIC_CATEGORY_LABEL: Record<MetricCategory, string> = {
   optimization: 'Оптимизация / ЛП',
 };
 
-/** Группы терминов EN↔RU (раздел 3 корпуса). */
+/** EN↔RU term groups (corpus section 3). */
 export const TERM_GROUPS = [
   'flow', 'cybernetics', 'decision-economics', 'people', 'org',
   'process-language', 'measurement', 'process-mining', 'simulation', 'lean', 'reliability',
-  // Ф46 (раздел 6 корпуса). Новые группы заведены ОТДЕЛЬНО, а не подмешаны в старые:
-  // терминология §3 запинена дословными тестами и распределением по группам, и
-  // дописывание в существующие группы ломало бы этот замок без пользы для игрока.
+  // Corpus section 6. The new groups are kept SEPARATE rather than mixed into the old ones:
+  // the §3 terminology is pinned by verbatim tests and by its distribution over groups, and
+  // appending to existing groups would break that lock with no benefit for the player.
   'spc', 'inventory', 'optimization', 'toc', 'finance', 'crossdisc',
-  // Ф52 (раздел 7 корпуса): механики, чья физика в движке ЕСТЬ, а карточек не было
-  // вовсе (замер: приоритеты 0, DLQ/повторы 0, fork-join 0, Маркова 0). Группы
-  // заведены ОТДЕЛЬНО по той же причине, что и в Ф46: распределение §3 и §6 по
-  // группам запинено тестами, и дописывание в них ломало бы замок «старое не тронуто».
+  // Corpus section 7: mechanics whose physics IS in the engine but that had no cards
+  // at all (measured: priorities 0, DLQ/retries 0, fork-join 0, Markov 0). The groups
+  // are SEPARATE for the same reason as in section 6: the distribution of §3 and §6
+  // over groups is pinned by tests, and appending to them would break the "old is untouched" lock.
   'discipline', 'distsys', 'stochastic',
-  // Ф53 (раздел 8 корпуса): узел-задержка. Замер 2026-08-11 грепом по этой папке —
-  // 0 терминов, 0 метрик, 0 формул, 0 принципов, 0 симптомов, при том что физика
-  // (`TransitCfg`/`TransitMetrics` в core, `mgInfinity` в analytic) уже в движке.
-  // Группа заведена ОТДЕЛЬНО по той же причине, что в Ф46 и Ф52: распределение
-  // §3/§6/§7 по группам запинено тестами, и дописывание в них ломало бы замок
-  // «старое не тронуто» без пользы для игрока.
+  // Corpus section 8: delay node. A grep over this folder found 0 terms, 0 metrics,
+  // 0 formulas, 0 principles, 0 symptoms, although the physics
+  // (`TransitCfg`/`TransitMetrics` in core, `mgInfinity` in analytic) was already in the engine.
+  // The group is SEPARATE for the same reason as in sections 6 and 7: the distribution of
+  // §3/§6/§7 over groups is pinned by tests, and appending to them would break the
+  // "old is untouched" lock with no benefit for the player.
   'delay',
-  // С2 (06.11, раздел 9 корпуса): механизмы инструмента — причина ожидания, смены, присутствие,
-  // раздача, многозадачность, терпение, p95, калибровка. Группа ОТДЕЛЬНО по той же причине, что в Ф46/Ф52/Ф53.
+  // Corpus section 9: tool mechanisms — cause of waiting, shifts, presence, dispatching,
+  // multitasking, patience, p95, calibration. A SEPARATE group for the same reason as above.
   'mechanisms',
-  // П2 (22.11, раздел 11 корпуса): механики процесса П2 — темп, календарь, перезапуск и переналадка,
-  // совместные ресурсы, поломки. Группа ОТДЕЛЬНО по той же причине, что в Ф46/Ф52/Ф53/С2.
+  // Corpus section 11: process mechanics — pace, calendar, restart and changeover,
+  // shared resources, breakdowns. A SEPARATE group for the same reason as above.
   'process',
 ] as const;
 export type TermGroup = (typeof TERM_GROUPS)[number];
@@ -83,17 +83,17 @@ export const TERM_GROUP_LABEL: Record<TermGroup, string> = {
   process: 'Механики процесса (П2)',
 };
 
-/** Авторские группы принципов (раздел 4 корпуса). */
+/** The authors' principle groups (corpus section 4). */
 export const PRINCIPLE_GROUPS = [
   'factory-physics', 'goldratt', 'reinertsen', 'deming', 'wheeler',
   'ashby', 'goodhart-campbell', 'conway', 'team-topologies', 'meadows', 'misc',
-  // Ф46 (раздел 6 корпуса).
+  // Corpus section 6.
   'lp-duality', 'kaplan', 'corporate-finance', 'crossdisc',
-  // С3 (06.11) — раздел 10 корпуса: ТРИЗ и методы решения задач.
+  // Corpus section 10: TRIZ and problem-solving methods.
   'problem-solving',
-  // С2 (06.11) — раздел 9 корпуса: выводы из механизмов инструмента, проверенные сценой движка.
+  // Corpus section 9: conclusions from tool mechanisms, verified by an engine scene.
   'tool-mechanisms',
-  // П2 (22.11) — раздел 11 корпуса: выводы из механик процесса П2, проверенные тестами ядра.
+  // Corpus section 11: conclusions from process mechanics, verified by core tests.
   'process-mechanisms',
 ] as const;
 export type PrincipleGroup = (typeof PRINCIPLE_GROUPS)[number];
@@ -120,75 +120,78 @@ export const PRINCIPLE_GROUP_LABEL: Record<PrincipleGroup, string> = {
 };
 
 /**
- * Ф46-долг: статус ПРОВЕРКИ источника. «Источник указан» и «источник проверен» —
- * РАЗНЫЕ вещи. Веб-сверка атрибуций 2026-07-29 проверила 43 утверждения и
- * ОПРОВЕРГЛА 5, а пример TDABC оказался неверен впятеро; сверка первоисточника в
- * Ф46 показала, что «утилизация 83%» — округление от 82.657%. Поэтому статус
- * ведётся явным полем, а не подразумевается наличием метки.
+ * The VERIFICATION status of a source. "A source is given" and "the source is
+ * verified" are DIFFERENT things. A web check of attributions covered 43 claims
+ * and DISPROVED 5, and the TDABC example turned out wrong by a factor of five;
+ * a check against the primary source showed that "83% utilization" is a
+ * rounding of 82.657%. So the status is an explicit field, not something
+ * implied by the presence of a label.
  *
- * - `primary`   — первоисточник (или его открытая публикация) ОТКРЫТ и прочитан:
- *                 есть локатор (страница/раздел/уравнение) И сверено конкретное
- *                 утверждение. Артефакт сверки записан в `verifiedClaim`.
- * - `secondary` — утверждение взято из вторичного канала (учебник, справочник,
- *                 индустриальный сайт, веб-сводка) либо подтверждено независимым
- *                 пересчётом, но сам первоисточник не читался.
- * - `unverified`— метка есть, сверки не было. Это ДОЛГ, а не «наверное верно».
+ * - `primary`   — the primary source (or its open publication) was OPENED and
+ *                 read: there is a locator (page/section/equation) AND a
+ *                 specific claim was checked. The evidence is recorded in
+ *                 `verifiedClaim`.
+ * - `secondary` — the claim comes from a secondary channel (textbook, handbook,
+ *                 industry site, web summary) or is confirmed by an independent
+ *                 recomputation, but the primary source itself was not read.
+ * - `unverified`— there is a label, there was no check. This is a DEBT, not
+ *                 "probably true".
  */
 export type SourceVerification = 'primary' | 'secondary' | 'unverified';
 
-/** Источник (раздел 5 корпуса). */
+/** A source (corpus section 5). */
 export interface RefSource {
   id: string;
-  /** «Автор, Название (изд., год)» */
+  /** "Author, Title (ed., year)" */
   label: string;
   url?: string;
   note?: string;
-  /** open — открытый доступ; paid — платный */
+  /** open — open access; paid — paywalled */
   access?: 'open' | 'paid' | 'partial';
-  /** Ф46: статус проверки (см. SourceVerification). Обязателен — «забыть» его нельзя. */
+  /** Verification status (see SourceVerification). Required — it cannot be "forgotten". */
   verified: SourceVerification;
   /**
-   * ЧТО именно сверено: утверждение/число + локатор + маршрут сверки.
-   * При `unverified` — что именно НЕ сверялось (чтобы долг был назван, а не скрыт).
-   * Тест требует непустую строку у КАЖДОГО источника.
+   * WHAT exactly was checked: the claim/number + locator + verification route.
+   * For `unverified` — what exactly was NOT checked (so the debt is named, not hidden).
+   * A test requires a non-empty string for EVERY source.
    */
   verifiedClaim: string;
 }
 
 /**
- * Маршрут подтверждения ЧИСЛА в карточке справочника (Ф46).
+ * Confirmation route of a NUMBER in a reference card.
  *
- * - `engine`     — сверено вызовом функции `@ops/analytic` в тесте
+ * - `engine`     — checked by calling an `@ops/analytic` function in a test
  *                  (`packages/solver/src/reference-formulas.test.ts`);
- * - `arithmetic` — независимый пересчёт прямо в тесте (Math.*, без движка);
- * - `definition` — число есть часть определения единицы (100 в процентах,
- *                  365 дней в году, 1 000 000 в DPMO, 100% загрузки = ρ→1);
- * - `primary`    — число сверено по первоисточнику со статусом `verified: 'primary'`;
- * - `secondary`  — число атрибутировано источнику карточки, но первоисточник не читался;
- * - `unverified` — подтвердить НЕ удалось: числа нет в указанном источнике либо
- *                  источника у него нет вовсе. Держится под счётчиком-раттчетом.
+ * - `arithmetic` — an independent recomputation right in the test (Math.*, no engine);
+ * - `definition` — the number is part of the definition of a unit (100 in percent,
+ *                  365 days in a year, 1 000 000 in DPMO, 100% utilization = ρ→1);
+ * - `primary`    — the number was checked against a primary source with `verified: 'primary'`;
+ * - `secondary`  — the number is attributed to the card's source, but the primary source was not read;
+ * - `unverified` — could NOT be confirmed: the number is not in the stated source or
+ *                  has no source at all. Kept under a ratchet counter.
  */
 export const CLAIM_ROUTES = [
   'engine', 'arithmetic', 'definition', 'primary', 'secondary', 'unverified',
 ] as const;
 export type ClaimRoute = (typeof CLAIM_ROUTES)[number];
 
-/** Одно числовое утверждение карточки справочника (Ф46, реестр непроверенного). */
+/** One numeric claim of a reference card (the registry of unverified numbers). */
 export interface RefNumericClaim {
-  /** id карточки (m-/f-/p-/t-/s-) */
+  /** card id (m-/f-/p-/t-/s-) */
   cardId: string;
-  /** путь поля внутри карточки — ровно как его печатает scanNumericTokens() */
+  /** field path inside the card — exactly as scanNumericTokens() prints it */
   field: string;
-  /** ДОСЛОВНЫЙ числовой токен из карточки (обязан в ней присутствовать) */
+  /** the VERBATIM numeric token from the card (must be present in it) */
   token: string;
   route: ClaimRoute;
-  /** чем подтверждено (функция движка/пересчёт/локатор) — либо что мешает подтвердить */
+  /** what confirms it (engine function/recomputation/locator) — or what prevents confirmation */
   evidence: string;
-  /** для route primary/secondary — id из REF_SOURCES, обязан быть в sources карточки */
+  /** for route primary/secondary — an id from REF_SOURCES, must be in the card's sources */
   sourceId?: string;
 }
 
-/** Бенчмарк метрики: с годом+источником ИЛИ явно контекстно-зависимый. */
+/** A metric benchmark: with year+source OR explicitly context-dependent. */
 export interface RefBenchmark {
   value: string;
   year?: number;
@@ -201,19 +204,19 @@ export interface RefMetric {
   en: string;
   ru: string;
   category: MetricCategory;
-  /** определение (RU, 1–2 строки) */
+  /** definition (in Russian, 1–2 lines) */
   definition: string;
   unit?: string;
-  /** отображаемая формула (если есть в корпусе) */
+  /** displayed formula (if the corpus has one) */
   formula?: string;
   benchmark?: RefBenchmark;
-  /** ловушка / Goodhart-риск */
+  /** trap / Goodhart risk */
   trap?: string;
-  /** ids связанных записей (метрики/формулы/принципы/термины) */
+  /** ids of related entries (metrics/formulas/principles/terms) */
   related?: string[];
-  /** ids из REF_SOURCES */
+  /** ids from REF_SOURCES */
   sources: string[];
-  /** несверенное поле корпуса */
+  /** an unverified corpus field */
   verify?: boolean;
 }
 
@@ -221,13 +224,13 @@ export interface RefFormula {
   id: string;
   en: string;
   ru: string;
-  /** отображаемая строка формулы (сверяется тестом toContain + движком) */
+  /** displayed formula string (checked by a toContain test + the engine) */
   formula: string;
-  /** переменные: символ → смысл */
+  /** variables: symbol → meaning */
   variables: Array<{ sym: string; meaning: string }>;
-  /** условия применимости */
+  /** applicability conditions */
   conditions?: string;
-  /** что происходит при нарушении предпосылок */
+  /** what happens when the assumptions are violated */
   onViolation?: string;
   related?: string[];
   sources: string[];
@@ -238,7 +241,7 @@ export interface RefTerm {
   id: string;
   en: string;
   ru: string;
-  /** определение (1–2 строки) */
+  /** definition (1–2 lines) */
   definition: string;
   group: TermGroup;
   related?: string[];
@@ -251,24 +254,24 @@ export interface RefPrinciple {
   group: PrincipleGroup;
   author: string;
   year?: number;
-  /** формулировка из корпуса (точная цитата, где корпус её даёт) */
+  /** wording from the corpus (an exact quote where the corpus gives one) */
   statement: string;
-  /** смысл по-русски */
+  /** meaning, in Russian */
   meaning: string;
-  /** как применять */
+  /** how to apply */
   application?: string;
   related?: string[];
   sources: string[];
   verify?: boolean;
 }
 
-/** Вход индекса «симптом → теория» (главный рычаг pull-режима). */
+/** An entry of the "symptom → theory" index (the main lever of pull mode). */
 export interface RefSymptom {
   id: string;
-  /** формулировка симптома («очередь растёт») */
+  /** wording of the symptom (e.g. "the queue keeps growing") */
   symptom: string;
-  /** ids записей справочника (любой коллекции, включая старый GLOSSARY) */
+  /** ids of reference entries (any collection, including the old GLOSSARY) */
   refs: string[];
-  /** короткая подсказка-направление */
+  /** a short directional hint */
   hint?: string;
 }

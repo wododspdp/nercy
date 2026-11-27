@@ -1,7 +1,7 @@
 /**
- * Блок 3: экран кибер-слоя. Секция инспектора (находки у узла процесса) и инструменты вкладки:
- * находки по этапам × рубежам, пути атаки, анкета, карта и инвентарь (одна форма по описанию полей),
- * оценка FAIR. Модель — значения системы; отказ записи (секрет, лишнее поле, битая ссылка) — громко.
+ * The cyber layer screen. The inspector section (findings at a process node) and the tab tools:
+ * findings by stage × perimeter, attack paths, questionnaire, map and inventory (one form driven by field descriptions),
+ * FAIR estimate. The model is the system's values; a rejected write (secret, extra field, broken link) is reported loudly.
  */
 import { useMemo, useState } from 'react';
 import { redactSecrets } from '../../logic/secrets.js';
@@ -33,7 +33,7 @@ function FindingLine({ f, model }: { f: CyberFinding; model: CyberModel | null }
   );
 }
 
-/* ───────────── секция инспектора ───────────── */
+/* ───────────── inspector section ───────────── */
 
 export function CyberSectionView({ input, nodeId }: { input: LayerInput; nodeId: string }): JSX.Element {
   const { model, findings, error, dropped } = useMemo(() => cyberSafe(input), [input]);
@@ -45,7 +45,7 @@ export function CyberSectionView({ input, nodeId }: { input: LayerInput; nodeId:
   return <>{lostNote}<ul className="cyber-list">{here.map((f) => <FindingLine key={f.id} f={f} model={model} />)}</ul></>;
 }
 
-/* ───────────── форма записи по описанию полей ───────────── */
+/* ───────────── record form driven by field descriptions ───────────── */
 
 type FieldType =
   | { t: 'text'; req?: boolean }
@@ -99,7 +99,7 @@ export const KIND_TITLE: Partial<Record<Kind, string>> = {
   access: 'Доступ «роль × система»', backup: 'Бэкап', secret: 'Секрет — только сведения', ops: 'Логи, оповещения, реагирование, обучение',
 };
 
-/** Черновик формы → запись модели. Пустые необязательные поля не пишутся; tri: да/нет/не знаем (null). */
+/** Form draft → model record. Empty optional fields are not written; tri: yes/no/unknown (null). */
 export function recordFromForm(kind: Kind, draft: Record<string, string | string[] | boolean>): Record<string, unknown> {
   const out: Record<string, unknown> = kind === 'ops' ? { id: 'ops' } : {};
   for (const [name, , ft] of FORM[kind] ?? []) {
@@ -138,7 +138,7 @@ export function recordFromForm(kind: Kind, draft: Record<string, string | string
   return out;
 }
 
-/** Запись модели → черновик формы (ревью: «изменить» не должно затирать прежние поля). */
+/** Model record → form draft ("edit" must not wipe the earlier fields). */
 export function formFromRecord(kind: Kind, x: Record<string, unknown>): Record<string, string | string[] | boolean> {
   const out: Record<string, string | string[] | boolean> = {};
   for (const [name, , ft] of FORM[kind] ?? []) {
@@ -203,12 +203,12 @@ function KindForm({ kind, model, stations, onSave, initial }: { kind: Kind; mode
   );
 }
 
-/* ───────────── инструменты вкладки ───────────── */
+/* ───────────── tab tools ───────────── */
 
 export interface CyberToolsProps {
   input: LayerInput;
   onPut: (kind: Kind, x: Record<string, unknown> | { id: string; delete: true }) => boolean;
-  /** в реестр — только находки с FAIR */
+  /** into the registry — only findings with FAIR */
   onSendToRegistry?: () => void;
 }
 
@@ -246,7 +246,7 @@ function PathLine({ p, model }: { p: AttackPath; model: CyberModel }): JSX.Eleme
 }
 
 export function CyberToolsView({ input, onPut, onSendToRegistry }: CyberToolsProps): JSX.Element {
-  // решение владельца 01.10: FAIR пересчитывается при смене входа, а не на каждое нажатие в форме
+  // FAIR is recomputed when the input changes, not on every keystroke in the form
   const { model, findings, paths, error, dropped } = useMemo(() => cyberSafe(input), [input]);
   const reg = useMemo(() => (model === null ? { ready: [], needsFair: [] } : toRegistry(model, findings)), [model, findings]);
   const [kind, setKind] = useState<Kind>('node');
@@ -260,7 +260,7 @@ export function CyberToolsView({ input, onPut, onSendToRegistry }: CyberToolsPro
   const num = (k: string): number => (fair[k] === undefined || fair[k]!.trim() === '' ? NaN : Number(fair[k]));
   const saveFair = (): void => {
     const r3 = (p: string) => ({ best: num(`${p}.best`), typical: num(`${p}.typical`), worst: num(`${p}.worst`) });
-    // ревью: пустое поле — не ноль (иначе «оценено» с нулевыми потерями)
+    // an empty field is not zero (otherwise "estimated" with zero losses)
     const vals = (['tef', 'vuln', 'lm'] as const).flatMap((p) => Object.values(r3(p)));
     if (!vals.every(Number.isFinite)) { setFairError('Заполните все девять чисел: частота, уязвимость, потери — лучший / типичный / худший.'); return; }
     setFairError(null);

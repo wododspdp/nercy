@@ -1,6 +1,6 @@
 /**
- * Б-51 / Б-507: `ops apply-fit` — форма из `ops discover --fit-out` в схему. Вход — от настоящего производителя:
- * прогон движка → журнал (`modelLogCsv`) → `ops discover --fit-out` → этот файл подбора и этот черновик.
+ * `ops apply-fit` — shape from `ops discover --fit-out` into the model. The input comes from the real producer:
+ * engine run → journal (`modelLogCsv`) → `ops discover --fit-out` → this fit file and this draft.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -16,7 +16,7 @@ import { migrate } from '../contract/migrate.js';
 import { checkPackageShape } from '../contract/validate.js';
 
 const A = { net: 'l.csv', out: '-', full: false, unit: 'hour' } as const;
-/** журнал модели → черновик + файл подбора (как их пишет ops discover) */
+/** model journal → draft + fit file (as written by ops discover) */
 function discovered(net: SandboxNet, horizon: number, seed = 21): { draft: string; fits: string } {
   const csv = modelLogCsv(simulate(toNetworkCfg(net), { seed, warmup: 0, horizon, telemetry: { bucket: 100, eventLog: true } }));
   const r = opsDiscoverApply(csv, { ...A, fitOut: 'f.json' });
@@ -90,7 +90,7 @@ describe('Б-507: apply-fit — форма по квантилям журнал�
     expect(b.shape).toBe('quantiles');
     const row = (JSON.parse(D.fits).steps as Array<{ step: string; tail: { empP99: number }; quantiles: { points: Array<[number, number]> } }>).find((s) => s.step === 'B')!;
     expect(b.serviceQuantiles).toEqual(row.quantiles.points);
-    // прогон модели с формой: работа на B — из точек, масштаб — serviceMean (≈ среднее журнала)
+    // model run with the shape: work at B comes from the points, scale — serviceMean (≈ the journal mean)
     const net = importSandbox(r.text!).net;
     const cfg = toNetworkCfg({ ...net, stations: net.stations.map((s) => ({ ...s, servers: 16 })) });
     const rep = simulate(cfg, { seed: 3, warmup: 10, horizon: 4010, telemetry: { bucket: 100, eventLog: true } });
@@ -112,7 +112,7 @@ describe('Б-507: apply-fit — форма по квантилям журнал�
     expect(r.code, r.errors.join(' | ')).toBe(0);
     expect(stOf(r.text!, 'M').shape).toBe('quantiles');
     expect(r.rows[0]!.why).toMatch(/отвергается KS .*по квантилям журнала/);
-    // журнал модели пишет колонку «класс» — Б-52 видит смесь и называет её
+    // the model journal writes a class column — the heterogeneity check sees the mix and names it
     expect(r.warnings.some((w) => /неоднородно \(тип заявки\)/.test(w))).toBe(true);
   });
 
@@ -174,7 +174,7 @@ describe('apply-fit: пакет 1.0 → пакет 1.0; CLI', () => {
   });
 
   it('chooseShape auto: форма не отвергнута, но занижает p99 > 15% — квантили; ≤ 15% — сама форма', () => {
-    // строка — настоящий выход --fit-out (шаг A); меняется только занижение хвоста, чтобы пройти обе ветки
+    // the row is real --fit-out output (step A); only the tail underestimate is changed to cover both branches
     const row = (JSON.parse(D.fits).steps as StepFitRow[]).find((s) => s.step === 'A')!;
     expect(row.best!.fits).toBe(true);
     const under = chooseShape({ ...row, tail: { ...row.tail!, p99GapPct: -20 } }, 'auto');

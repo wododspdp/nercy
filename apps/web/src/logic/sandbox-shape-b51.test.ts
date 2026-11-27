@@ -1,6 +1,6 @@
 /**
- * Б-51 / Б-507 / Б-72 в схеме: Вейбулл и форма по квантилям у шага — проверка, проводка в движок, круг через файл;
- * карточка Erlang A называет форму, не равную экспоненте при cv = 1.
+ * Weibull and the quantile shape of a step in the schema: validation, wiring into the engine, a round trip through a file;
+ * the Erlang A card names a shape that is not exponential at cv = 1.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -12,7 +12,7 @@ import { lintPackage } from '../contract/lint.js';
 import { migrate } from '../contract/migrate.js';
 import { quantilePointsMoments, replicate } from '@ops/core';
 
-/** пакет 1.0 — настоящим производителем (миграция файла конструктора) */
+/** a 1.0 package — by the real producer (the builder file migration) */
 const pkgOf = (n: SandboxNet): unknown => migrate(JSON.parse(exportSandbox(n)), { packageId: 'b51', createdAt: '2026-11-25T00:00:00Z' });
 const lintCode = (n: SandboxNet): string[] => lintPackage(pkgOf(n)).issues.filter((i) => i.level === 'error').map((i) => i.code);
 
@@ -93,7 +93,7 @@ describe('Б-507: форма по квантилям у шага', () => {
   it('свой cv класса при форме по квантилям у входа — предупреждение «не действует»', () => {
     const net = one({ shape: 'quantiles', serviceQuantiles: PTS, serviceCv: PTS_CV }, { classes: [{ id: 'a', share: 1, priority: 1, serviceCv: 0.3 }] });
     expect(warns(net).some((t) => /класс «a»: свой разброс cv не действует/.test(t))).toBe(true);
-    // своё время класса растягивает ТЕ ЖЕ точки входного шага (форма — у работы, класс — масштаб)
+    // a class's own time stretches THE SAME points of the entry step (the shape belongs to the work, the class is a scale)
     const withMean = one({ shape: 'quantiles', serviceQuantiles: PTS, serviceCv: PTS_CV }, { classes: [{ id: 'a', share: 1, priority: 1, serviceMean: 4 }] });
     const src = toNetworkCfg(withMean).nodes.find((n) => n.kind === 'source') as { classes: Array<{ service?: unknown }> };
     expect(src.classes[0]!.service).toEqual({ kind: 'quantiles', mean: 4, points: PTS });
@@ -122,15 +122,15 @@ describe('Б-507: форма по квантилям у шага', () => {
     const mean = quantilePointsMoments(PTS).mean;
     const net = one({ shape: 'quantiles', serviceQuantiles: PTS, serviceMean: mean, serviceCv: PTS_CV, servers: 30 }, { lambda: 5 });
     const r = replicate(toNetworkCfg(net), { seed: 7, R: 1, warmup: 10, horizon: 4010 })[0]!;
-    // M/G/30 при ρ ≈ 0,2: ожидания нет, время в системе = работа; доля > 8 — квантиль 0,99 точек
+    // M/G/30 at ρ ≈ 0.2: no waiting, time in system = work; the share > 8 is the 0.99 quantile of the points
     const lt = r.leadTimes;
     expect(lt.length).toBeGreaterThan(15_000);
     const share = lt.filter((x) => x > 8).length / lt.length;
     expect(Math.abs(share - 0.01), `доля > 8: ${share}`).toBeLessThan(0.003);
-    // логнормаль с теми же mean и cv даёт другую долю — именно это и чинит Б-507
+    // a lognormal with the same mean and cv gives a different share — exactly what the quantile shape fixes
     const ln = replicate(toNetworkCfg({ ...net, stations: [{ ...net.stations[0]!, shape: undefined, serviceQuantiles: undefined }] }), { seed: 7, R: 1, warmup: 10, horizon: 4010 })[0]!.leadTimes;
     expect(Math.abs(lt.filter((x) => x > 2.5).length / lt.length - 0.1)).toBeLessThan(0.008);
-    expect(ln.filter((x) => x > 2.5).length / ln.length).toBeGreaterThan(0.15); // закрытая формула логнормали: 0,169
+    expect(ln.filter((x) => x > 2.5).length / ln.length).toBeGreaterThan(0.15); // the closed-form lognormal value: 0.169
     expect(r.stations[0]!.Wq).toBeLessThan(1e-3);
   });
 });

@@ -1,6 +1,6 @@
 /**
- * У6 (приложение): вероятность «на месте» и «по звонку» у человека — импорт/экспорт без
- * потерь, громкие отказы, проверка до прогона, перевод в движок, вызовы в результате прогона.
+ * A person's "present" probability and "on call" mode (app side): lossless import/export,
+ * loud refusals, pre-run validation, conversion to the engine, call-outs in the run result.
  */
 import { describe, it, expect } from 'vitest';
 import { toNetworkCfg, exportSandbox, importSandbox, validateSandbox, shiftShare, SANDBOX_SINK, type SandboxNet } from './sandbox.js';
@@ -13,7 +13,7 @@ const STAFF = { period: 24, steps: [
 const net = (extra: Record<string, unknown> = {}): SandboxNet => ({
   source: { lambda: 0.3, cv: 1 },
   stations: [{ id: 'S', serviceMean: 0.5, serviceCv: 1, servers: 1, staffedBy: 'pool', out: [{ to: SANDBOX_SINK, prob: 1 }] }],
-  // глубокая копия: правка ступени в одном тесте не должна протекать в следующий
+  // deep copy: editing a shift step in one test must not leak into the next
   resources: [{ id: 'R1', skills: { S: 1 }, staffing: structuredClone(STAFF), ...extra }],
 });
 const errors = (n: SandboxNet): string[] => validateSandbox(n).filter((i) => i.severity === 'error').map((i) => i.text);

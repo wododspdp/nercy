@@ -1,10 +1,10 @@
 /**
- * Б-301 (мандат владельца 24.11): «держится» во вкладке «Чувствительность» и в «Отчёте» — на ОДНОМ входе.
- *  • торнадо вкладки идёт тем же `robustTornadoCfg`, что «Отчёт» (вилки меток, слабые метки первыми под лимит):
- *    при рычагах сверх лимита раньше в торнадо попадали другие числа;
- *  • на одинаковых метрике / сдвиге / R торнадо вкладки = торнадо «Отчёта», «что измерить» — дословно одно;
- *  • вход совпал и «Отчёт» посчитан — вкладка показывает вывод «Отчёта» (с разбросом входа) дословно;
- *    не совпал — свой, с подписью входа и чем он отличается от «Отчёта»; подпись — и в «Отчёте».
+ * "Holds" in the sensitivity tab and in the report — on ONE input.
+ *  • the tab's tornado uses the same `robustTornadoCfg` as the report (mark ranges, weak marks first under the limit):
+ *    with more levers than the limit, different numbers used to get into the tornado;
+ *  • on the same metric / shift / R the tab's tornado = the report's tornado, "what to measure" — verbatim the same;
+ *  • the input matches and the report is computed — the tab shows the report's conclusion (with the input spread) verbatim;
+ *    it does not match — its own, labelled with the input and how it differs from the report; the label is in the report too.
  */
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
@@ -23,7 +23,7 @@ import { useSandboxStore } from '../sandbox-store.js';
 const W = { seed: 7, warmup: 100, horizon: 3000 };
 const R = 3;
 
-/** Небольшая сеть с вилкой-интервью: торнадо по вилке, разброс входа есть. */
+/** A small network with an interview range: the tornado runs over the range, the input has spread. */
 const SMALL: SandboxNet = setMark({
   source: { lambda: 1, cv: 1 },
   stations: [
@@ -32,7 +32,7 @@ const SMALL: SandboxNet = setMark({
   ],
 }, 'A.serviceMean', { tag: 'interview', lo: 0.5, hi: 0.8 });
 
-/** Рычагов больше лимита: все числа — замер, кроме времени ПОСЛЕДНЕГО шага («условно»). */
+/** More levers than the limit: all numbers are measured, except the time of the LAST step ("conditional"). */
 function wide(): SandboxNet {
   const n = 7;
   let net: SandboxNet = {
@@ -63,7 +63,7 @@ describe('Б-301: один вход торнадо', () => {
     expect(old.params.length + old.dropped.length).toBeGreaterThan(TORNADO_MAX_PARAMS);
     expect(old.params.map((p) => p.id)).not.toContain(weak);
     expect(now.params.map((p) => p.id)).toContain(weak);
-    // и «Отчёт» идёт тем же входом: в его торнадо слабое число есть, рычаги — те же, что у вкладки
+    // and the report uses the same input: its tornado has the weak number, the levers are the same as in the tab
     const { rep } = modelRobustnessOf(net, W, 2);
     expect(rep.entries.map((e) => e.param.id).sort()).toEqual(planTornado(net, robustTornadoCfg({ ...W, R: 2 })).params.map((p) => p.id).sort());
     expect(rep.entries.map((e) => e.param.id)).toContain(weak);

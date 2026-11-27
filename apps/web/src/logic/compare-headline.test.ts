@@ -1,4 +1,4 @@
-/** UX-аудит 06.11: вывод сравнения одной фразой. Вердикт — из отчёта (статистика та же), здесь только подача. */
+/** The comparison conclusion in one phrase. The verdict comes from the report (the same statistics); here only the presentation. */
 import { describe, it, expect } from 'vitest';
 import { compareHeadline } from './compare-headline.js';
 

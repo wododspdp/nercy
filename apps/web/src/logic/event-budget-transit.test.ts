@@ -1,12 +1,12 @@
 /**
- * U3-П12 (Б-864): гейт событий прогона (`validateSandbox`) считает визиты ЧЕРЕЗ дороги. Было: `visitRatios` дорогу не
- * проходил — шаги за дорогой в бюджете нулевые, гейт фриза занижал (Ф29: обязан переоценивать). Прежний счёт (без
- * опции) — бит-в-бит прежний: на нём потолки добора точности и бюджет сочетаний (их переключение — Б-1120).
+ * The run event gate (`validateSandbox`) counts visits THROUGH roads. Before: `visitRatios` did not pass
+ * a road — steps behind a road were zero in the budget, and the freeze gate underestimated (it must overestimate). The previous count (without
+ * the option) is bit for bit as before: the precision ceilings and the combination budget rest on it.
  */
 import { describe, it, expect } from 'vitest';
 import { estimateEventCount, validateSandbox, visitRatios, SANDBOX_SINK, type SandboxNet } from './sandbox.js';
 
-/** приём → дорога → обработка → выход; и та же сеть без дороги (ребро напрямую) */
+/** intake → road → processing → exit; and the same network without a road (a direct edge) */
 const withRoad = (): SandboxNet => ({
   source: { lambda: 2, cv: 1, route: 'IN' },
   stations: [
@@ -31,7 +31,7 @@ describe('🔴 Б-864: бюджет событий проходит дорогу
     expect(v['WORK']).toBeCloseTo(4 / 3, 12);
     expect(v['BACK']).toBeCloseTo(1 / 3, 12);
     expect(v['ROAD']).toBeCloseTo(1, 12);
-    // без опции — как было: за дорогой нули (на этом стоят ρ и петли)
+    // without the option — as before: zeros behind the road (ρ and loops rest on this)
     const old = visitRatios(withRoad());
     expect(old['WORK']).toBe(0);
     expect('ROAD' in old).toBe(false);
@@ -41,12 +41,12 @@ describe('🔴 Б-864: бюджет событий проходит дорогу
     const H = 1000;
     const through = estimateEventCount(withRoad(), H, 3, { throughTransits: true });
     const noRoad = estimateEventCount(direct(), H, 3);
-    // λ·H·(1 + ΣV)·R: без дороги ΣV = 1 + 4/3 + 1/3; дорога добавляет свой визит (1)
+    // λ·H·(1 + ΣV)·R: without a road ΣV = 1 + 4/3 + 1/3; a road adds its own visit (1)
     expect(noRoad).toBeCloseTo(2 * H * (1 + 1 + 4 / 3 + 1 / 3) * 3, 6);
     expect(through).toBeCloseTo(noRoad + 2 * H * 1 * 3, 6);
-    // прежний счёт: только IN (шаги за дорогой нулевые) — бит-в-бит прежняя формула
+    // the previous count: IN only (steps behind the road are zero) — bit for bit the previous formula
     expect(estimateEventCount(withRoad(), H, 3)).toBe(2 * H * (1 + 1) * 3);
-    // сеть без дорог — опция ничего не меняет (бит-в-бит)
+    // a network without roads — the option changes nothing (bit for bit)
     expect(estimateEventCount(direct(), H, 3, { throughTransits: true })).toBe(noRoad);
   });
 

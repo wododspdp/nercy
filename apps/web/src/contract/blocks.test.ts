@@ -1,9 +1,9 @@
 /**
- * П1 шаг 1.7 — замки составных блоков:
- *   • блок разворачивается в примитивы БИТ-В-БИТ как ручная сборка (хэш конфигурации движка и результат прогона);
- *   • библиотека с версиями: вызов берёт свою версию;
- *   • битый блок ловится линтером ровно своим кодом (L018 / L019 / L020), а раскрытая модель — теми же проверками,
- *     что ручная (L008 на узле блока).
+ * Locks on composite blocks:
+ *   • a block expands into primitives BIT FOR BIT like a manual assembly (the engine config hash and the run result);
+ *   • a library with versions: a use takes its own version;
+ *   • a broken block is caught by the linter with exactly its own code (L018 / L019 / L020), and the expanded model — by the same checks
+ *     as a manual one (L008 on a block node).
  */
 import { describe, it, expect } from 'vitest';
 import { hashNetwork } from '@ops/core';
@@ -46,7 +46,7 @@ function pkgWith(over: { blocks?: unknown[]; uses?: unknown[]; stations?: unknow
   } as unknown as ModelPackage;
 }
 
-/** Ручная сборка по правилу из шапки blocks.ts — независимо от expandBlocks. */
+/** A manual assembly by the rule from the blocks.ts header — independent of expandBlocks. */
 function manual(): SandboxNet {
   return {
     source: { lambda: 1, cv: 1, route: 'S0' },
@@ -56,7 +56,7 @@ function manual(): SandboxNet {
       { id: 'T1/A', serviceMean: 0.1, serviceCv: 1, servers: 1, out: [{ to: 'T1/B', prob: 0.7 }, { to: 'T2/A', prob: 0.3 * 1 }] },
       { id: 'T1/B', serviceMean: 0.2, serviceCv: 0.5, servers: 2, out: [{ to: 'T2/A', prob: 0.9 * 1 }, { to: 'SINK', prob: 0.1 }] },
       { id: 'T2/A', serviceMean: 0.15, serviceCv: 1, servers: 1, out: [{ to: 'T2/B', prob: 0.7 }, { to: 'END', prob: 0.3 * 0.6 }, { to: 'SINK', prob: 0.3 * 0.4 }] },
-      // у T2/B «SINK» приходит и из @exit (0.9·0.4), и своим ребром (0.1) — одна цель, доли складываются
+      // at T2/B "SINK" comes both from @exit (0.9·0.4) and by its own edge (0.1) — one target, the shares add up
       { id: 'T2/B', serviceMean: 0.2, serviceCv: 0.5, servers: 2, out: [{ to: 'END', prob: 0.9 * 0.6 }, { to: 'SINK', prob: 0.9 * 0.4 + 0.1 }] },
     ],
   } as SandboxNet;
@@ -88,7 +88,7 @@ describe('П1.7: составные блоки', () => {
       { id: 'T2', block: 'triage', version: '1.0.0', out: [{ to: 'END', prob: 0.6 }, { to: 'SINK', prob: 0.4 }] },
     ] });
     expect(hashNetwork(toNetworkCfg(unmigrate(both1).net))).not.toBe(hashNetwork(toNetworkCfg(net)));
-    // пакет без вызовов — тот же объект (раскрывать нечего)
+    // a package without uses — the same object (nothing to expand)
     const plain = pkgWith({ uses: [], stations: [{ id: 'S0', serviceMean: 0.3, serviceCv: 1, servers: 1, out: [{ to: 'SINK', prob: 1 }] }] });
     expect(expandBlocks(plain).pkg).toBe(plain);
   });
@@ -121,10 +121,10 @@ describe('П1.7: составные блоки', () => {
       ] }), 'L020_BLOCK_ID_CLASH'],
     ];
     for (const [name, p, code] of cases) expect(codes(p), name).toEqual([code]);
-    // причина — своя (одна ошибка, а не соседняя под тем же кодом)
+    // the reason is its own (one error, not a neighbouring one under the same code)
     const why = (p: ModelPackage): string => lintPackage(p).issues.filter((i) => i.level === 'error').map((i) => i.text).join(' | ');
     expect(why(cases.find((c) => c[0] === 'узел повторяется')![1])).toMatch(/^блок «triage@1\.0\.0»: узел «B» повторяется$/);
-    // нет версии — текст называет, какие версии есть
+    // no such version — the text names which versions exist
     const miss = lintPackage(pkgWith({ blocks: [TRIAGE_1] })).issues.find((i) => i.code === 'L018_BLOCK_UNKNOWN')!;
     expect(miss.text).toMatch(/есть версии: 1\.0\.0/);
     expect(miss.path).toBe('/model/blockUses/1/block');

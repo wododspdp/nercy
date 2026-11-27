@@ -76,7 +76,7 @@ describe('Ф41: применение интервенций', () => {
     const backoff = withPause.stations[0]!.out[0]!.retry!.backoff!;
     expect(backoff.kind).toBe('expo');
     expect(backoff).toMatchObject({ jitter: 'full' });
-    // повторная попытка ничего не портит: паузу уже поставили
+    // a repeated attempt spoils nothing: the pause is already set
     const again = applyIntervention(withPause, iv({ kind: 'retry-backoff', stationId: 'A', amount: 0 }));
     expect(again.stations[0]!.out[0]!.retry!.backoff).toEqual(backoff);
   });
@@ -86,13 +86,13 @@ describe('Ф41: генерация кандидатов', () => {
   it('не предлагает того, что физически неприменимо', () => {
     const ids = candidateInterventions(net).map((c) => c.id);
     expect(ids).toContain('add-server:A');
-    expect(ids).toContain('remove-server:A'); // c=3, убрать можно
-    expect(ids).not.toContain('remove-server:B'); // c=1, убирать нечего
-    expect(ids).toContain('buffer:A'); // буфер конечен
-    expect(ids).not.toContain('buffer:B'); // буфер ∞ — расширять нечего
+    expect(ids).toContain('remove-server:A'); // c=3, one can be removed
+    expect(ids).not.toContain('remove-server:B'); // c=1, nothing to remove
+    expect(ids).toContain('buffer:A'); // the buffer is finite
+    expect(ids).not.toContain('buffer:B'); // the buffer is ∞ — nothing to extend
     expect(ids).toContain('less-variable:A'); // cv=1.2
-    expect(ids).not.toContain('less-variable:B'); // cv=0, снижать нечего
-    expect(ids).not.toContain('retry-backoff:A'); // повторов нет
+    expect(ids).not.toContain('less-variable:B'); // cv=0, nothing to reduce
+    expect(ids).not.toContain('retry-backoff:A'); // no retries
     expect(ids).toContain('shed-demand');
   });
 
@@ -133,7 +133,7 @@ describe('Ф41: кандидаты берутся из СЛЕДА затора, 
   });
 
   it('узел, лидировавший заметную долю времени, попадает в фокус — даже если он не «главный»', () => {
-    // A держит затор 6 кадров, B — 4: горлышко ПЕРЕЕХАЛО, и B тоже кандидат
+    // A holds the jam for 6 frames, B for 4: the bottleneck MOVED, and B is a candidate too
     const timeline = [
       ...[0, 1, 2, 3, 4, 5].map((t) => frame(t, { A: 5, B: 1 })),
       ...[6, 7, 8, 9].map((t) => frame(t, { A: 1, B: 7 })),

@@ -1,4 +1,4 @@
-/** Фаза 11: реестр и решения — DoD. */
+/** The registry and decisions — acceptance checks. */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
 import { SANDBOX_SINK, toNetworkCfg, exportSandbox, importSandbox, type SandboxNet } from './sandbox.js';
@@ -45,15 +45,15 @@ describe('Ф11: реестр', () => {
     expect(() => setFindingStatus({ ...F, protocol: { ...F.protocol, evidence: [] } }, 'analyzed')).toThrow(/протокол/);
     expect(() => setFindingStatus(analyzed, 'planned', { plan: { owner: 'Анна', control: '', due: '2026-10-15' } })).toThrow(/контроль и срок/);
     const planned = setFindingStatus(analyzed, 'planned', { plan: { owner: 'бухгалтер', control: 'сверка реквизитов', due: '2026-10-15' } });
-    // снимки версий: «было» / «стало» — смысловой диф считает сама система, не строка вызывающего
+    // version snapshots: "before" / "after" — the semantic diff is computed by the system itself, not by the caller's string
     const snap = (mean: number, other = 1, title = F.title) => takeSnapshot({
       net: { ...net(false, false), stations: net(false, false).stations.map((s) => ({ ...s, serviceMean: s.id === 'S2' ? mean : s.id === 'S1' ? other : s.serviceMean })) },
       variables: [], systemId: 'net:A', layerValues: putFinding({}, 'net:A', { ...F, title }),
     });
     const same = semanticDiff(snap(1), snap(1));
-    const fixed = semanticDiff(snap(1), snap(0.6)); // S2 ускорили — место находки
-    const elsewhere = semanticDiff(snap(1), snap(1, 0.5)); // правили S1
-    const onlyCard = semanticDiff(snap(1), snap(1, 1, 'другой заголовок')); // правили саму находку
+    const fixed = semanticDiff(snap(1), snap(0.6)); // S2 was sped up — the place of the finding
+    const elsewhere = semanticDiff(snap(1), snap(1, 0.5)); // S1 was edited
+    const onlyCard = semanticDiff(snap(1), snap(1, 1, 'другой заголовок')); // the finding itself was edited
     expect(() => setFindingStatus(planned, 'solved')).toThrow(/дельте снимков/);
     expect(() => setFindingStatus(planned, 'solved', { before: 'c1', after: 'c1 ', diff: fixed })).toThrow(/дельте снимков/);
     expect(() => setFindingStatus(planned, 'solved', { before: 'c1', after: 'c2', diff: same })).toThrow(/не различаются/);
@@ -63,7 +63,7 @@ describe('Ф11: реестр', () => {
     expect(solved.resolution).toEqual({ before: 'c1', after: 'c2', diffSummary: 'узлы ~1' });
     expect(() => setFindingStatus(F, 'planned')).toThrow(/только следующий шаг/);
     expect(() => setFindingStatus(solved, 'solved', { before: 'c2', after: 'c3', diff: fixed })).toThrow(/только следующий шаг/);
-    // переоткрыть — план и решение снимаются
+    // reopen — the plan and the decision are removed
     const reopened = setFindingStatus(solved, 'open');
     expect(reopened.plan).toBeUndefined();
     expect(reopened.resolution).toBeUndefined();
@@ -82,7 +82,7 @@ describe('Ф11: реестр', () => {
   });
 
   it('приоритет = средние годовые потери ÷ стоимость; сумма реестра — Монте-Карло, P90 суммы ≤ сумме худших', () => {
-    // руками: среднее треугольника (500 + 1200 + 4000) / 3 = 1900 в месяц → 22 800 в год ÷ 6000 = 3.8
+    // by hand: the triangle mean (500 + 1200 + 4000) / 3 = 1900 per month → 22 800 per year ÷ 6000 = 3.8
     expect(priorityOf(F)).toBeCloseTo(3.8, 12);
     expect(priorityOf({ ...F, fixCost: undefined })).toBeNull();
     const t = registryTotal([F, { ...F, id: 'f2' }, { ...F, id: 'f3' }], { n: 4000, seed: 2 });
@@ -91,24 +91,24 @@ describe('Ф11: реестр', () => {
   });
 
   it('DoD: FAIR на контрольном примере = ручному расчёту; Монте-Карло около него', () => {
-    // руками: 12 попыток в год × 25 % успешных × 8000 за событие = 24 000 в год
+    // by hand: 12 attempts per year × 25 % successful × 8000 per event = 24 000 per year
     const x = { tef: { best: 8, typical: 12, worst: 20 }, vuln: { best: 0.2, typical: 0.25, worst: 0.3 }, lm: { best: 8000, typical: 8000, worst: 8000 } };
     expect(fairPoint(x)).toEqual({ lef: 3, ale: 24000 });
     const mc = fairMonteCarlo(x, { n: 20000, seed: 4 });
-    // среднее треугольных: TEF (8+12+20)/3 = 13.33; Vuln 0.25; LM 8000 → 26 667 (независимые множители)
+    // the mean of the triangulars: TEF (8+12+20)/3 = 13.33; Vuln 0.25; LM 8000 → 26 667 (independent factors)
     expect(Math.abs(mc.mean - 26667) / 26667).toBeLessThan(0.02);
     expect(mc.exceedance.map((e) => e.prob)).toEqual([0.5, 0.25, 0.1, 0.05, 0.01]);
     expect(mc.p10).toBeLessThan(mc.p50);
     expect(mc.p50).toBeLessThan(mc.p90);
-    // независимо (§6, модель с числом событий): λ = 3 точечно, ущерб 1 → годовые потери = N ~ Пуассон(3):
+    // independently (the event-count model): λ = 3 as a point, loss 1 → annual losses = N ~ Poisson(3):
     // F(0) = 0.050, F(1) = 0.199, F(2) = 0.423, F(3) = 0.647, F(4) = 0.815, F(5) = 0.916 → P10 = 1, P50 = 3, P90 = 5
     const one = { best: 1, typical: 1, worst: 1 };
     const pois = fairMonteCarlo({ tef: { best: 3, typical: 3, worst: 3 }, vuln: one, lm: one }, { n: 40000, seed: 7 });
     expect([pois.p10, pois.p50, pois.p90]).toEqual([1, 3, 5]);
     expect(Math.abs(pois.mean - 3) / 3).toBeLessThan(0.02);
     expect(Math.abs(pois.pAny - (1 - Math.exp(-3)))).toBeLessThan(0.005);
-    // редкий: λ = 0.01, ущерб — треугольник (0, 0, 10): «если случится» ≈ квантили ОДНОГО ущерба
-    // P50 = 10·(1 − √0.5) ≈ 2.929, P90 = 10·(1 − √0.1) ≈ 6.838; шанс ≈ 1 − e^−0.01
+    // rare: λ = 0.01, the loss is a triangle (0, 0, 10): "if it happens" ≈ the quantiles of ONE loss
+    // P50 = 10·(1 − √0.5) ≈ 2.929, P90 = 10·(1 − √0.1) ≈ 6.838; the chance ≈ 1 − e^−0.01
     const rare1 = fairMonteCarlo({ tef: { best: 0.01, typical: 0.01, worst: 0.01 }, vuln: one, lm: { best: 0, typical: 0, worst: 10 } }, { n: 400000, seed: 3 });
     expect(rare1.p50).toBe(0);
     expect(rare1.p90).toBe(0);
@@ -137,48 +137,48 @@ describe('Ф11: реестр', () => {
   });
 });
 
-/** Решение владельца 01.10 (docs/plans/rationale-fair-registry.md): FAIR в реестре — исходная оценка, один прогон, приоритет по среднему. */
+/** FAIR in the registry — the original estimate, one run, priority by the mean. */
 describe('FAIR в реестре: исходная оценка, один прогон, приоритет по средним годовым потерям', () => {
   const r = (best: number, typical: number, worst: number) => ({ best, typical, worst });
   const risk = (id: string, fair: Parameters<typeof fairMonteCarlo>[0], fixCost = 10000): Finding => ({
     ...F, id, kind: 'risk', channel: 'risk', fixCost, fair,
     lossPerMonth: (() => { const mc = fairMonteCarlo(fair, { n: 20000, seed: 1 }); return { best: mc.p10 / 12, typical: mc.p50 / 12, worst: mc.p90 / 12 }; })(),
   });
-  // редкий дорогой: обычно ничего (моды у нуля), но хвост — миллионы; частый: стабильно ~200 событий в год
+  // rare and costly: usually nothing (modes at zero), but the tail is millions; frequent: steadily ~200 events per year
   const rare = risk('rare', { tef: r(0, 0, 1), vuln: r(0, 0, 1), lm: r(0, 0, 9e6) });
   const often = risk('often', { tef: r(150, 200, 250), vuln: r(0.4, 0.5, 0.6), lm: r(1500, 2000, 2500) });
 
   it('редкий дорогой риск — выше частого дешёвого; по P50 (как было) — наоборот', () => {
-    // руками: rare = (1/3)·(1/3)·(9e6/3) = 333 333 в год; often = 200·0.5·2000 = 200 000 в год
+    // by hand: rare = (1/3)·(1/3)·(9e6/3) = 333 333 per year; often = 200·0.5·2000 = 200 000 per year
     expect(meanAnnualLoss(rare)).toBeCloseTo(1e6 / 3, 6);
     expect(meanAnnualLoss(often)).toBeCloseTo(200000, 6);
     expect(priorityOf(rare)!).toBeGreaterThan(priorityOf(often)!);
-    // контроль: старое правило «типичный (P50) ÷ стоимость» ставило бы редкий НИЖЕ — значит, замок различает
+    // control: the old rule "typical (P50) ÷ cost" would rank the rare one LOWER — so the lock discriminates
     expect(rare.lossPerMonth.typical / rare.fixCost!).toBeLessThan(often.lossPerMonth.typical / often.fixCost!);
-    // среднее FAIR — точное, а не P50 и не выборка: совпадает со средним Монте-Карло
+    // the FAIR mean is exact, neither P50 nor a sample: it matches the Monte Carlo mean
     expect(Math.abs(fairMonteCarlo(rare.fair!, { n: 40000, seed: 3 }).mean - meanAnnualLoss(rare)) / meanAnnualLoss(rare)).toBeLessThan(0.03);
   });
 
   it('сумма реестра: FAIR-находка разыгрывается из исходной оценки — P90 одной находки = P90 её FAIR ÷ 12, хвост не обрезан', () => {
-    // частый риск (P50, P90 > 0): одна находка в сумме = её FAIR ÷ 12 (тот же розыгрыш года, другой seed)
+    // a frequent risk (P50, P90 > 0): one finding in the total = its FAIR ÷ 12 (the same draw of a year, another seed)
     const one = registryTotal([often], { n: 40000, seed: 5 });
     const mc = fairMonteCarlo(often.fair!, { n: 40000, seed: 7 });
-    // допуск — шум квантиля двух независимых выборок по 40 000 (у находки свой поток, §7): ~1.5 % σ → 5 %
+    // the tolerance is the quantile noise of two independent samples of 40 000 (a finding has its own stream): ~1.5 % σ → 5 %
     expect(Math.abs(one.p90 - mc.p90 / 12) / (mc.p90 / 12)).toBeLessThan(0.05);
     expect(Math.abs(one.p50 - mc.p50 / 12) / (mc.p50 / 12)).toBeLessThan(0.05);
-    // редкий: в сумме тоже есть годы без событий — медиана 0, как в карточке
+    // rare: the total also has years without events — the median is 0, as on the card
     expect(registryTotal([rare], { n: 40000, seed: 5 }).p50).toBe(0);
-    // треугольник по квантилям (как было) не выходит за P90 — здесь сумма выходит: P99 > P90 показа
-    const tail = registryTotal([rare], { n: 200000, seed: 5 }); // тяжёлый хвост: среднее по 200 000 — шум < 1.5 %
-    expect(tail.mean).toBeGreaterThan(rare.lossPerMonth.typical); // среднее выше медианы — хвост на месте
+    // a triangle by quantiles (as before) does not go beyond P90 — here the total does: P99 > the displayed P90
+    const tail = registryTotal([rare], { n: 200000, seed: 5 }); // a heavy tail: the mean over 200 000 — noise < 1.5 %
+    expect(tail.mean).toBeGreaterThan(rare.lossPerMonth.typical); // the mean is above the median — the tail is in place
     expect(Math.abs(tail.mean - meanAnnualLoss(rare) / 12) / (meanAnnualLoss(rare) / 12)).toBeLessThan(0.03);
-    // смешанный реестр: обычная находка + FAIR, сумма худших — по исходным оценкам
+    // a mixed registry: an ordinary finding + FAIR, the sum of the worst — by the original estimates
     const mix = registryTotal([F, rare, often], { n: 4000, seed: 2 });
     expect(mix.sumWorst).toBeCloseTo(4000 + (1 * 1 * 9e6) / 12 + (250 * 0.6 * 2500) / 12, 6);
     expect(mix.sumTypical).toBeCloseTo(1200 + 0 + (200 * 0.5 * 2000) / 12, 6);
     expect(mix.staleFair).toEqual([]);
     expect(mix.p90).toBeLessThan(mix.sumWorst);
-    // решённая FAIR-находка в сумму не входит
+    // a solved FAIR finding is not in the total
     expect(registryTotal([F, { ...rare, status: 'solved', plan: { owner: 'a', control: 'b', due: 'c' }, resolution: { before: 'c1', after: 'c2', diffSummary: 'узлы ~1' } }], { n: 4000, seed: 2 }).sumWorst).toBe(4000);
   });
 
@@ -201,13 +201,13 @@ describe('FAIR в реестре — по ревью: показ = оценка,
     expect(() => putFinding({}, 'net:A', { ...base, lossPerMonth: { ...base.lossPerMonth, worst: base.lossPerMonth.worst + 1 } })).toThrow(/cy.*разошлись с оценкой FAIR/);
     expect(() => putFinding({}, 'net:A', { ...base, lossPerMonth: { ...base.lossPerMonth, best: base.lossPerMonth.best + 1 } })).toThrow(/разошлись|оценка/);
     expect(() => putFinding({}, 'net:A', { ...base, lossPerMonth: { ...base.lossPerMonth, typical: base.lossPerMonth.typical + 1 } })).toThrow(/разошлись/);
-    // финальное ревью: ЧТЕНИЕ не бросает — карточка пересчитывается из исходной оценки (смена числа розыгрышей / ГСЧ)
+    // READING does not throw — the card is recomputed from the original estimate (a change in the number of draws / the RNG)
     const v = putFinding({}, 'net:A', base);
     const key = Object.keys(v)[0]!;
     const stale = { ...base, lossPerMonth: { best: 1, typical: 2, worst: 3 } };
     const raw = { ...v, [key]: { ...v[key], 'finding:cy': JSON.stringify(stale) } };
     expect(findingsFromValues(raw, 'net:A')).toEqual([base]);
-    // битая исходная оценка при чтении — громко (данные испорчены, пересчитать не из чего)
+    // a broken original estimate on read — loudly (the data is corrupted, there is nothing to recompute from)
     const bad = { ...v, [key]: { ...v[key], 'finding:cy': JSON.stringify({ ...stale, fair: { ...fair, vuln: r(0.5, 2, 3) } }) } };
     expect(() => findingsFromValues(bad, 'net:A')).toThrow(/cy.*уязвимость/);
   });
@@ -226,7 +226,7 @@ describe('FAIR в реестре — по ревью: показ = оценка,
     const t = registryTotal(fs, { n: 40000, seed: 9 });
     const want = fs.reduce((s, f) => s + meanAnnualLoss(f), 0) / 12;
     expect(Math.abs(t.mean - want) / want).toBeLessThan(0.02);
-    // перестановка находок — та же сумма по смыслу (среднее в пределах шума)
+    // reordering the findings — the same total in meaning (the mean within the noise)
     const back = registryTotal([...fs].reverse(), { n: 40000, seed: 9 });
     expect(Math.abs(back.mean - want) / want).toBeLessThan(0.02);
   });
@@ -238,7 +238,7 @@ describe('FAIR в реестре — по ревью: показ = оценка,
   });
 });
 
-/** Решение владельца 01.10 (rationale-fair-registry.md §6): модель с числом событий; замок P50 = 0 ниже ln 2. */
+/** The event-count model; a lock on P50 = 0 below ln 2. */
 describe('FAIR: модель с числом событий', () => {
   const pt = (x: number) => ({ best: x, typical: x, worst: x });
   it('P50 = 0 при частоте ниже ln 2; выше — нет (P(N = 0) = e^−λ)', () => {
@@ -248,11 +248,11 @@ describe('FAIR: модель с числом событий', () => {
     expect(Math.abs(at(0.65).pAny - (1 - Math.exp(-0.65)))).toBeLessThan(0.01);
   });
   it('ущерб — по КАЖДОМУ событию отдельно: два события — сумма двух разных ущербов, а не один ущерб × 2', () => {
-    // λ = 2, ущерб (0, 0, 10): при «ущерб × N» P90 годовых = N_P90 · квантиль; при сумме — меньше разброс относительно среднего
+    // λ = 2, loss (0, 0, 10): under "loss × N" the annual P90 = N_P90 · quantile; under the sum the spread relative to the mean is smaller
     const x = { tef: pt(2), vuln: pt(1), lm: { best: 0, typical: 0, worst: 10 } };
     const mc = fairMonteCarlo(x, { n: 40000, seed: 5 });
     expect(Math.abs(mc.mean - 2 * (10 / 3)) / (20 / 3)).toBeLessThan(0.03);
-    // дисперсия составного Пуассона = λ·E[L²] = 2 · (100/6) = 33.3 (у «N × один ущерб» — больше: λ·E[L²] + λ²·Var(L)... не та)
+    // the variance of a compound Poisson = λ·E[L²] = 2 · (100/6) = 33.3 (for "N × one loss" it is larger)
     const rnd = mulberry32(5);
     const ys = Array.from({ length: 40000 }, () => fairYear(x, rnd).loss);
     const m = ys.reduce((a, b) => a + b, 0) / ys.length;
@@ -283,9 +283,9 @@ describe('FAIR: модель с числом событий', () => {
     const o = fairAnnual(oftenF);
     expect(o.rare).toBe(false);
     expect(fairCardText(o)).toBe(`потери по FAIR в год: P50 ≈ ${Math.round(o.p50)}, P90 ≈ ${Math.round(o.p90)}; в среднем ≈ 500 в год`);
-    // граница «редкий»: средняя частота ниже ln 2
+    // the "rare" boundary: the mean frequency is below ln 2
     expect(fairAnnual({ tef: pt(0.69), vuln: pt(1), lm: pt(1) }).rare).toBe(true);
-    // граница по шансу: 0.75 → шанс 52.8 % (8 σ выборки от 50 %) — не редкий; у самой границы решает и выборочный P50
+    // the boundary by chance: 0.75 → a chance of 52.8 % (8 σ of the sample from 50 %) — not rare; right at the boundary the sample P50 decides too
     expect(fairAnnual({ tef: pt(0.75), vuln: pt(1), lm: pt(1) }).rare).toBe(false);
     expect(fairCardText({ ...s, ifAny: null })).toContain('если случится: нет оценки');
   });
@@ -322,7 +322,7 @@ describe('FAIR — ревью модели с числом событий (§7)'
     const s = fairAnnual(f);
     expect(Math.abs(s.pAny - (1 - Math.exp(-1e-4))) / 1e-4).toBeLessThan(1e-3);
     expect(fairCardText(s)).toContain('шанс события за год < 0.1 %');
-    // при N ≥ 1 и крошечной λ почти всегда ровно одно событие: квантили треугольника (0, 0, 1e9)
+    // at N ≥ 1 and a tiny λ there is almost always exactly one event: the quantiles of the triangle (0, 0, 1e9)
     expect(Math.abs(s.ifAny!.p50 - 1e9 * (1 - Math.sqrt(0.5))) / 2.93e8).toBeLessThan(0.05);
     expect(Math.abs(s.ifAny!.p90 - 1e9 * (1 - Math.sqrt(0.1))) / 6.84e8).toBeLessThan(0.05);
     expect(s.mean).toBeCloseTo(1e-4 * 1e9 / 3, 6);
@@ -353,14 +353,14 @@ describe('FAIR — второй раунд ревью (§8)', () => {
       const s = fairAnnual({ tef: r(L, L, L), vuln: r(1, 1, 1), lm: r(1000, 1000, 1000) });
       expect(s.rare, String(d)).toBe(s.p50 === 0 || s.pAny < 0.5);
       if (!s.rare) expect(fairCardText(s), String(d)).not.toContain('P50 ≈ 0');
-      // шанс ниже 50 % — округление вниз: «редкий» не пишет «≈ 50 %»
+      // a chance below 50 % is rounded down: "rare" does not write "≈ 50 %"
       if (s.rare && s.pAny < 0.5) expect(fairCardText(s), String(d)).not.toMatch(/≈ 50 %/);
     }
   });
   it('«если случится» — из условного распределения: совпадает с годами N ≥ 1 прямой большой выборки', () => {
     const f = { tef: r(0, 0.2, 20), vuln: r(0, 0.02, 0.3), lm: r(0, 1000, 10000) };
     const s = fairAnnual(f);
-    // прямая выборка: только годы с событием
+    // a direct sample: only years with an event
     const rnd = mulberry32(77);
     const hits: number[] = [];
     while (hits.length < 40000) { const y = fairYear(f, rnd); if (y.events > 0) hits.push(y.loss); }
@@ -391,7 +391,7 @@ describe('FAIR — замки на выживших мутантов (01.10)', (
     const ys = Array.from({ length: 6000 }, () => fairYear(x, rnd).loss);
     const m = ys.reduce((a, b) => a + b, 0) / ys.length;
     const v = ys.reduce((a, b) => a + (b - m) ** 2, 0) / ys.length;
-    // E[L²] треугольника (0,0,10) = 100/6; без разброса суммы было бы λ·E[L]² = 5000·11.1
+    // E[L²] of the triangle (0,0,10) = 100/6; without the spread of the sum it would be λ·E[L]² = 5000·11.1
     expect(Math.abs(v - 5000 * (100 / 6)) / (5000 * (100 / 6))).toBeLessThan(0.1);
   });
   it('карточка редкого: процент округляется вниз (49.96 % → «49.9 %»)', () => {

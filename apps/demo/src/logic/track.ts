@@ -1,66 +1,70 @@
 /**
- * СОБЫТИЯ ВОРОНКИ — ЕДИНСТВЕННЫЙ КАНАЛ НАРУЖУ.
+ * FUNNEL EVENTS — THE ONLY CHANNEL TO THE OUTSIDE.
  *
- * Решение владельца 24.09: считаем, сколько людей дошло до какого шага, и
- * НИЧЕГО о том, что они ответили. Отсюда вся форма модуля:
+ * Product decision: we count how many people reached which step, and NOTHING
+ * about what they answered. The whole shape of the module follows from that:
  *
- *  - `FunnelEvent` — ЗАКРЫТЫЙ список имён. У `track` ровно один параметр и
- *    нет свойств события: ответ человека (галочку, оборот, штат) передать
- *    нечем даже по ошибке — компилятор не примет второй аргумент;
- *  - адрес события — `origin + pathname`. Без `location.search`: там лежит
- *    `?pain=…`, список отмеченных бед. Без `hash` — по той же причине впрок;
- *  - реферер обрезается до `origin + pathname` (см. `scrubReferrer`);
- *  - выключенный конфиг (`config/analytics.ts`, пустой по умолчанию) — полный
- *    no-op: ни вызова, ни запроса, даже если чужая страница, куда встроен
- *    диагност, сама держит Plausible;
- *  - скрипт не загрузился (блокировщик, сеть) — no-op, страница работает.
+ *  - `FunnelEvent` is a CLOSED list of names. `track` has exactly one
+ *    parameter and no event properties: there is no way to pass a user's answer
+ *    (a tick, turnover, headcount) even by mistake — the compiler rejects a
+ *    second argument;
+ *  - the event URL is `origin + pathname`. Without `location.search`: it holds
+ *    `?pain=…`, the list of ticked troubles. Without `hash` — for the same
+ *    reason, pre-emptively;
+ *  - the referrer is trimmed to `origin + pathname` (see `scrubReferrer`);
+ *  - a disabled config (`config/analytics.ts`, empty by default) is a full
+ *    no-op: no call, no request, even if a host page embedding the diagnostic
+ *    runs Plausible itself;
+ *  - the script failed to load (blocker, network) — no-op, the page works.
  *
- * Каждое событие уходит НЕ ЧАЩЕ ОДНОГО РАЗА за жизнь страницы. Метрика —
- * «сколько ЛЮДЕЙ дошло», а не «сколько раз показан экран»: человек, который
- * вернулся поправить галочку и снова увидел расчёт, дошёл до конца один раз.
- * Повторный показ раздувал бы конверсию ровно у самых вовлечённых.
+ * Each event is sent AT MOST ONCE per page lifetime. The metric is "how many
+ * PEOPLE got there", not "how many times a screen was shown": a user who went
+ * back to fix a tick and saw the estimate again reached the end once. A repeat
+ * view would inflate conversion exactly for the most engaged users.
  */
 import { ANALYTICS, analyticsEnabled } from '../config/analytics.js';
 
 /**
- * Имена событий. 'pdf', 'share', 'offer' — для соседних фич, подключаются там.
- * Порядок — порядок воронки; имена уходят в Plausible как есть.
+ * Event names. 'pdf', 'share', 'offer' are for neighbouring features and are
+ * wired up there. The order is the funnel order; names go to Plausible as is.
  *
- * 'received' — результат открыт по пересланной ссылке. Это вход, а не конец
- * пути: получатель ничего не проходил, и считать его в 'finish' значило бы
- * получить дошедших больше, чем начавших (аудит стыков).
+ * 'received' — the result was opened via a forwarded link. It is an entry, not
+ * the end of the path: the recipient did not go through anything, and counting
+ * them in 'finish' would yield more finishers than starters.
  */
 export const FUNNEL_EVENTS = ['received', 'start', 'finish', 'contact', 'pdf', 'share', 'offer'] as const;
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
 
-/** Всё, что мы вообще передаём Plausible: имя и чистый адрес. Ни `props`, ни `meta`. */
+/** Everything we ever pass to Plausible: the name and a clean URL. No `props`, no `meta`. */
 interface PlausibleOptions {
   readonly u: string;
 }
 type PlausibleFn = (name: string, options: PlausibleOptions) => void;
 
-/** Что уже ушло за жизнь страницы. */
+/** What has already been sent during the page lifetime. */
 const sent = new Set<string>();
 
-/** Только для тестов: новая «жизнь страницы». */
+/** Tests only: a new "page lifetime". */
 export function resetTrackForTests(): void {
   sent.clear();
 }
 
-/** Адрес без параметров и якоря. */
+/** URL without parameters and anchor. */
 export function cleanUrl(loc: Pick<Location, 'origin' | 'pathname'>): string {
   return `${loc.origin}${loc.pathname}`;
 }
 
 /**
- * Plausible берёт `document.referrer` сам, и переопределить его опцией вызова
- * нельзя. Кросс-доменный заход приходит уже обрезанным (Referrer-Policy
- * `strict-origin-when-cross-origin` у соседей), но при монтировании под путём
- * того же домена (`DEMO_BASE=/diagnost/`) реферер — полный адрес лендинга
- * вместе с ЕГО `?pain=`. Поэтому реферер подменяется на `origin + pathname`.
+ * Plausible reads `document.referrer` itself, and it cannot be overridden by a
+ * call option. A cross-domain visit arrives already trimmed (Referrer-Policy
+ * `strict-origin-when-cross-origin` on neighbours), but when mounted under a
+ * path of the same domain (`DEMO_BASE=/diagnost/`) the referrer is the full
+ * landing page URL together with ITS `?pain=`. So the referrer is replaced
+ * with `origin + pathname`.
  *
- * Возвращает, чистый ли реферер в итоге. Не удалось подменить — событие НЕ
- * уходит: лучше потерять одну отметку в статистике, чем отправить выбор.
+ * Returns whether the referrer is clean in the end. If the replacement failed,
+ * the event is NOT sent: better to lose one mark in the statistics than to
+ * send the user's choice.
  */
 export function scrubReferrer(doc: { referrer: string }): boolean {
   const raw = doc.referrer;
@@ -91,14 +95,14 @@ function send(name: string): void {
   try {
     (plausible as PlausibleFn)(name, { u: cleanUrl(window.location) });
   } catch {
-    // сбой чужого скрипта не должен ронять экран с расчётом
+    // a failure in a third-party script must not crash the screen with the estimate
   }
 }
 
 /**
- * Отметить шаг воронки. Один аргумент — и это замок: свойств у события нет.
- * Имя проверяется и во время выполнения: приведение типа (`as FunnelEvent`)
- * не должно превращать `track` в канал произвольных строк.
+ * Marks a funnel step. One argument — and that is the lock: an event has no
+ * properties. The name is also checked at runtime: a type cast
+ * (`as FunnelEvent`) must not turn `track` into a channel for arbitrary strings.
  */
 export function track(event: FunnelEvent): void {
   if (!(FUNNEL_EVENTS as readonly string[]).includes(event)) return;
@@ -106,8 +110,9 @@ export function track(event: FunnelEvent): void {
 }
 
 /**
- * Просмотр страницы. Ручной скрипт Plausible сам его не шлёт (иначе ушёл бы
- * `location.href` с `?pain=`), поэтому шлём мы — с тем же чистым адресом.
+ * Pageview. The manual Plausible script does not send it itself (otherwise
+ * `location.href` with `?pain=` would go out), so we send it — with the same
+ * clean URL.
  */
 export function trackPageview(): void {
   send('pageview');

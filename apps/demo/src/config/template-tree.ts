@@ -1,77 +1,79 @@
 /**
- * ШАБЛОННОЕ ДЕРЕВО — ОБЕЗЛИЧЕННОЕ. Правится владельцем.
+ * TEMPLATE TREE — ANONYMISED. Edited by the site owner.
  *
- * Откуда структура. Два источника, оба — БЕЗ данных клиентов:
- *  1. поток операционной карты кастомной версии: вход → приём → сделка →
- *     исполнение → учёт (`apps/web`, модель станций);
- *  2. закрытый словарь направлений GPI — Продукт / Маркетинг / Клиент /
- *     Система / Команда / Управление (`apps/web/src/logic/export-gpi.ts:45`).
- *     Это ДЕФОЛТ продукта, а не домены конкретного тенанта.
+ * Where the structure comes from. Two sources, both WITHOUT client data:
+ *  1. the flow of the operations map in the full product: intake → reception →
+ *     deal → delivery → accounting (`apps/web`, the station model);
+ *  2. the closed GPI vocabulary of directions — Product / Marketing / Client /
+ *     System / Team / Management (`apps/web/src/logic/export-gpi.ts`).
+ *     This is the product DEFAULT, not the domains of a particular tenant.
  *
- * 🔴 СЮДА НЕЛЬЗЯ КЛАСТЬ: названия узлов реальных карт, имена людей, названия
- * компаний, цифры чужого бизнеса. Гард — `tools/verify-bundle.mjs`: он ищет
- * стоп-слова в собранном бандле и валит сборку.
+ * 🔴 MUST NOT GO HERE: node names from real maps, people's names, company
+ * names, figures from someone else's business. The guard is
+ * `tools/verify-bundle.mjs`: it looks for stop words in the built bundle and
+ * fails the build.
  *
- * `pulls` — СВЯЗИ ПЕРВОГО ПОРЯДКА: «этот узел тянет за собой вот эти».
- * По ним идёт каскад подсветки. Глубина показа ограничена двумя шагами
- * (`CASCADE_DEPTH`) — обрыв намеренный: третий круг существует, но он уже
- * методология, а её публичная версия не показывает.
+ * `pulls` — FIRST-ORDER LINKS: "this node drags these along".
+ * The highlight cascade follows them. The display depth is limited to two
+ * steps (`CASCADE_DEPTH`) — the cut-off is deliberate: a third ring exists,
+ * but it is already methodology, which the public version does not show.
  */
 
 export type ZoneId = 'attract' | 'sales' | 'deliver' | 'data' | 'people' | 'money';
 
 export interface TreeZone {
   id: ZoneId;
-  /** подпись зоны на карте */
+  /** zone label on the map */
   title: string;
-  /** направление словаря GPI — для будущей стыковки полной карты */
+  /** direction from the GPI vocabulary — for future linking with the full map */
   branch: string;
   /**
-   * Позиция зоны на круге: номер сектора, 0 — сверху, дальше по часовой.
-   * Секторов ровно столько, сколько зон, поэтому число НЕ ограничено шестью —
-   * дерево из четырёх или восьми зон раскладывается тем же кодом. Не задано —
-   * берётся номер зоны в списке.
+   * Position of the zone on the circle: sector number, 0 is at the top, then
+   * clockwise. There are exactly as many sectors as zones, so the number is NOT
+   * limited to six — a tree of four or eight zones is laid out by the same
+   * code. If not set, the zone's index in the list is used.
    */
   slot?: number;
 }
 
 /**
- * КТО ЧИНИТ УЧАСТОК — вторая ось карты рядом с силой боли.
+ * WHO FIXES THE NODE — the second axis of the map, next to pain severity.
  *
- * `self`  — правится своими силами: договорённость, регламент, порядок работы.
- *           Инструмент не нужен, нужен один разговор в команде и дисциплина.
- * `setup` — готовые инструменты плюс настройка под вас: единое окно, статусы,
- *           шаблоны документов. Покупается и настраивается, не разрабатывается.
- * `build` — нужна разработка: свести источники, посчитать себестоимость по
- *           заказу, собрать сквозную аналитику. Готовой коробки под это нет.
+ * `self`  — fixed in-house: an agreement, a procedure, a way of working.
+ *           No tool is needed, only one team conversation and discipline.
+ * `setup` — ready-made tools plus configuration for the business: a single
+ *           inbox, statuses, document templates. Bought and configured, not developed.
+ * `build` — needs development: merge sources, compute cost per order, build
+ *           end-to-end analytics. There is no off-the-shelf product for it.
  *
- * 🔴 ЭТО ЭКСПЕРТНАЯ ОЦЕНКА ВЛАДЕЛЬЦА, А НЕ ВЫВОД ИЗ ДАННЫХ — как и
- * коэффициенты потерь. Она типовая: у конкретного бизнеса участок может
- * оказаться сложнее (документы, тянущие данные из CRM, — уже `build`) или
- * проще. Уточняется на разборе, здесь стоит средний случай.
+ * 🔴 THIS IS AN EXPERT JUDGEMENT, NOT A CONCLUSION FROM DATA — like the loss
+ * coefficients. It is a typical case: in a particular business a node may turn
+ * out harder (documents that pull data from a CRM are already `build`) or
+ * easier. It is refined in the review; the average case is given here.
  *
- * ⚠ ЧЕРНОВИК ОТ 2026-08-21, СОГЛАСОВАН ПО СПОСОБУ, НЕ ПО КАЖДОМУ УЗЛУ.
- * Владелец выбрал саму шкалу (сами / настройка / разработка); значения
- * расставлены по смыслу узлов и ждут его правки. Менять — одной строкой здесь.
+ * ⚠ DRAFT: THE SCALE IS AGREED, THE VALUE OF EACH NODE IS NOT. The scale
+ * itself (in-house / setup / development) is settled; the values are assigned
+ * by the meaning of the nodes and await the owner's edits. Each is changed in
+ * one line here.
  *
- * Зачем ось нужна: она отвечает на первый вопрос человека, увидевшего свою
- * карту, — «я это сам или не сам?». Часть участков вы честно отдаёте ему
- * («чините без нас»), и ровно поэтому верят остальному.
+ * Why the axis is needed: it answers the first question of a person who sees
+ * their map — "can I do this myself or not?". Some nodes are honestly handed
+ * back ("fix this without us"), and that is exactly why the rest is believed.
  */
 export type FixKind = 'self' | 'setup' | 'build';
 
 export interface TreeNode {
   id: string;
   zone: ZoneId;
-  /** название узла на карте — общее, отраслево-нейтральное */
+  /** node name on the map — generic, industry-neutral */
   title: string;
-  /** кто чинит этот участок: сами / настройка готовых инструментов / разработка */
+  /** who fixes this node: in-house / setup of ready-made tools / development */
   fix: FixKind;
-  /** что этот узел делает в бизнесе; показывается при тапе */
+  /** what this node does in the business; shown on tap */
   role: string;
-  /** как выглядит здоровое состояние — экран сравнения «есть / можно» */
+  /** what the healthy state looks like — for the "as is / as it could be" comparison screen */
   healthy: string;
-  /** связи первого порядка: кого тянет за собой */
+  /** first-order links: which nodes it drags along */
   pulls: string[];
 }
 
@@ -87,7 +89,7 @@ export const TREE_ZONES: readonly TreeZone[] = [
 ];
 
 export const TREE_NODES: readonly TreeNode[] = [
-  // ── Привлечение ─────────────────────────────────────────────────────────
+  // ── Attraction ──────────────────────────────────────────────────────────
   {
     id: 'traffic',
     zone: 'attract',
@@ -116,7 +118,7 @@ export const TREE_NODES: readonly TreeNode[] = [
     pulls: ['qualify', 'roles'],
   },
 
-  // ── Продажи ─────────────────────────────────────────────────────────────
+  // ── Sales ───────────────────────────────────────────────────────────────
   {
     id: 'qualify',
     zone: 'sales',
@@ -145,7 +147,7 @@ export const TREE_NODES: readonly TreeNode[] = [
     pulls: ['docs', 'cash'],
   },
 
-  // ── Исполнение ──────────────────────────────────────────────────────────
+  // ── Delivery ────────────────────────────────────────────────────────────
   {
     id: 'assign',
     zone: 'deliver',
@@ -174,7 +176,7 @@ export const TREE_NODES: readonly TreeNode[] = [
     pulls: ['margin', 'rules'],
   },
 
-  // ── Финансы ─────────────────────────────────────────────────────────────
+  // ── Finance ─────────────────────────────────────────────────────────────
   {
     id: 'cash',
     zone: 'money',
@@ -203,7 +205,7 @@ export const TREE_NODES: readonly TreeNode[] = [
     pulls: ['control', 'report'],
   },
 
-  // ── Люди и правила ──────────────────────────────────────────────────────
+  // ── People and rules ────────────────────────────────────────────────────
   {
     id: 'roles',
     zone: 'people',
@@ -232,7 +234,7 @@ export const TREE_NODES: readonly TreeNode[] = [
     pulls: ['margin', 'report'],
   },
 
-  // ── Данные и учёт ───────────────────────────────────────────────────────
+  // ── Data and accounting ─────────────────────────────────────────────────
   {
     id: 'base',
     zone: 'data',
@@ -262,7 +264,7 @@ export const TREE_NODES: readonly TreeNode[] = [
   },
 ];
 
-/** Подпись центра карты. */
+/** Label of the map centre. */
 export const TREE_CORE = { title: 'Ваш бизнес', healthy: 'работает как одна система' };
 
 const NODE_INDEX = new Map(TREE_NODES.map((n) => [n.id, n]));

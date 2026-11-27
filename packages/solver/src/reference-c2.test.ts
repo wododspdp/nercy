@@ -4,12 +4,12 @@ import { simulate, type NetworkCfg, type StaffingSchedule } from '@ops/core';
 import { averagingTrap, psaSchedule, mmc, erlangA, mg1ps, switchBreakEven, PSA_MIN_STEP_SERVICES } from '@ops/analytic';
 
 /**
- * С2 (06.11) — СПРАВОЧНИК × ДВИЖОК: карточки раздела 9 корпуса (механизмы инструмента).
+ * REFERENCE × ENGINE: cards of corpus section 9 (mechanisms of the tool).
  *
- * Образец — блок «Ф8 × справочник» в packages/core/src/batch.test.ts, но здесь карточку читаем
- * НАПРЯМУЮ (solver видит и @ops/tasks, и @ops/core, и @ops/analytic): видимая строка формулы и
- * число движка проверяются в одном тесте — опечатка в карточке или сдвиг в движке роняют его.
- * Числа корпуса §9 (15,83 → 15,13 / 7,64; 0,152 / 1,609; 4,74 / 5,99; 19,6%) сняты ЭТИМИ сценами.
+ * Modelled on the "reference" block in packages/core/src/batch.test.ts, but here the card is read
+ * DIRECTLY (solver sees @ops/tasks, @ops/core and @ops/analytic): the visible formula string and
+ * the engine number are checked in one test — a typo in the card or a shift in the engine fails it.
+ * The corpus §9 numbers (15.83 → 15.13 / 7.64; 0.152 / 1.609; 4.74 / 5.99; 19.6%) were measured by THESE scenes.
  */
 
 const card = <T extends { id: string }>(coll: readonly T[], id: string): T => {
@@ -18,7 +18,7 @@ const card = <T extends { id: string }>(coll: readonly T[], id: string): T => {
   return x!;
 };
 
-/** Один человек из пула на станции S; приход раз в 3 ч, работа 0,5 ч. */
+/** One person from the pool at station S; an arrival every 3 h, 0.5 h of work. */
 function shiftNet(staffing: StaffingSchedule, speed = 1): NetworkCfg {
   return {
     nodes: [
@@ -43,7 +43,7 @@ describe('С2 × справочник: скорость не лечит дыру
     const wc = base.stations[0]!.waitCause!;
     expect(wc.offShift, 'главная причина — «нет в смене»').toBeGreaterThan(0.75);
     expect(wc.offShift + wc.busy + wc.blocked + wc.other).toBeCloseTo(1, 9);
-    // корпус §9.1.1: 15,83 → 15,13 (−4%) против 15,83 → 7,64 (−52%)
+    // corpus §9.1.1: 15.83 → 15.13 (−4%) versus 15.83 → 7.64 (−52%)
     expect(base.leadP95).toBeCloseTo(15.83, 1);
     expect(fast.leadP95).toBeCloseTo(15.13, 1);
     expect(longer.leadP95).toBeCloseTo(7.64, 1);
@@ -65,12 +65,12 @@ describe('С2 × справочник: f-psa и ловушка усреднен�
     const r = psaSchedule(sched, 0.8, 1);
     expect(r.applicable).toBe(true);
     expect(r.Lq).toBeCloseTo(byHand, 12);
-    expect(r.Lq).toBeCloseTo(1.609, 3); // корпус §9.3
+    expect(r.Lq).toBeCloseTo(1.609, 3); // corpus §9.3
   });
 
   it('вес — по ДЛИТЕЛЬНОСТИ ступени, а не поровну: треть периода один человек, две трети — трое', () => {
-    // мутация С2: на равных ступенях (12 + 12) вес «по времени» неотличим от «поровну» — нужен неравный пример
-    const uneven = { period: 240, steps: [{ until: 80, servers: 1 }, { until: 240, servers: 3 }] }; // ступени ≥ 10 обслуживаний
+    // mutation: on equal steps (12 + 12) weighting "by time" is indistinguishable from "equally" — an uneven example is needed
+    const uneven = { period: 240, steps: [{ until: 80, servers: 1 }, { until: 240, servers: 3 }] }; // steps ≥ 10 services
     const a = mmc(0.8, 1, 1).Lq, b = mmc(0.8, 1, 3).Lq;
     const byTime = (a * 80 + b * 160) / 240;
     const bySteps = (a + b) / 2;
@@ -86,9 +86,10 @@ describe('С2 × справочник: f-psa и ловушка усреднен�
   });
 
   /**
-   * ЗАМЕР ИСПРАВИЛ ПЛАН: первая версия этого теста утверждала «симуляция хуже обеих моделей» и упала —
-   * при суточных ступенях (12 обслуживаний) движок дал Lq ≈ 0,54, а PSA 1,609 (завышает втрое).
-   * Корпус §9.3 переписан по таблице: наивная модель занижает ВСЕГДА, PSA точна только на длинных ступенях.
+   * MEASUREMENT CORRECTED THE PLAN: the first version of this test claimed "the simulation is worse than both
+   * models" and failed — with day-long steps (12 services) the engine gave Lq ≈ 0.54, while PSA gave 1.609
+   * (a threefold overestimate). Corpus §9.3 was rewritten from the table: the naive model ALWAYS underestimates,
+   * PSA is accurate only on long steps.
    */
   const desLq = (period: number): number => {
     const s = { period, steps: [{ until: period / 2, servers: 1 }, { until: period, servers: 3 }] };
@@ -114,9 +115,9 @@ describe('С2 × справочник: f-psa и ловушка усреднен�
   });
 
   /**
-   * РЕВЬЮ С2 ОПРОВЕРГЛО «при ЛЮБОЙ длине ступеней»: при ступенях в одно-два обслуживания замер НИЖЕ
-   * наивной модели — начатая работа дорабатывается за концом ступени, фактическая мощность выше расписания.
-   * Карточка и корпус §9.3 говорят это с условием; сцена держит обе стороны.
+   * "For ANY step length" was DISPROVED: with steps of one or two services the measurement is BELOW the
+   * naive model — work in progress is finished past the end of the step, so actual capacity exceeds the schedule.
+   * The card and corpus §9.3 state this with the condition; the scene holds both sides.
    */
   it('ревью С2: ступени в 1–2 обслуживания — замер НИЖЕ наивной модели, ступени по 3 — уже выше', () => {
     const t = averagingTrap(sched, 0.8, 1);
@@ -141,13 +142,13 @@ describe('С2 × справочник: f-psa и ловушка усреднен�
 });
 
 describe('С2 × справочник: квантили не складываются и не усредняются (p-quantiles-dont-add)', () => {
-  /** Квантиль суммы двух независимых Exp(1) (Эрланг-2): 1 − e^{−x}(1 + x) = q — бисекцией. */
+  /** Quantile of the sum of two independent Exp(1) (Erlang-2): 1 − e^{−x}(1 + x) = q — by bisection. */
   const erlang2Q = (q: number): number => {
     let lo = 0, hi = 50;
     for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (1 - Math.exp(-m) * (1 + m) < q) lo = m; else hi = m; }
     return lo;
   };
-  /** Квантиль смеси Exp(1) и Exp(3) поровну. */
+  /** Quantile of an equal mixture of Exp(1) and Exp(3). */
   const mixQ = (q: number): number => {
     let lo = 0, hi = 100;
     for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (1 - 0.5 * Math.exp(-m) - 0.5 * Math.exp(-m / 3) < q) lo = m; else hi = m; }
@@ -189,7 +190,7 @@ describe('С2 × справочник: f-erlang-a — P(уход) = θ·Lq/λ', 
     const ea = erlangA(lambda, mu, c, theta);
     expect(ea.pAbandon).toBeCloseTo((theta * ea.Lq) / lambda, 12);
     expect(ea.throughput).toBeCloseTo(lambda * (1 - ea.pAbandon), 12);
-    expect(ea.pAbandon).toBeCloseTo(0.196, 3); // корпус §9.5: 19,6%
+    expect(ea.pAbandon).toBeCloseTo(0.196, 3); // corpus §9.5: 19.6%
     const r = simulate({
       nodes: [
         { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 1 / lambda }, patience: { kind: 'exponential', mean: 1 / theta }, route: 'S' },
@@ -199,7 +200,7 @@ describe('С2 × справочник: f-erlang-a — P(уход) = θ·Lq/λ', 
     }, { seed: 20261106, warmup: 2000, horizon: 40_000 });
     const share = (r.abandoned ?? 0) / r.arrivals;
     expect(Math.abs(share - ea.pAbandon) / ea.pAbandon, 'движок против формулы').toBeLessThan(0.05);
-    // то же тождество ВНУТРИ движка — второй маршрут: доля ушедших = θ · Lq_замер / λ
+    // the same identity INSIDE the engine — a second route: share abandoned = θ · Lq_measured / λ
     expect(Math.abs(share - (theta * r.stations[0]!.Lq) / lambda) / share).toBeLessThan(0.05);
   });
 });
@@ -248,7 +249,7 @@ describe('С2 × справочник: закрепление разъединя
     const owner = simulate(net({ mode: 'owner', shares: { A: 1, B: 1 } }), RUN).stations[0]!.Wq;
     const any = simulate(net(), RUN).stations[0]!.Wq;
     const mu = 1 / 1.2;
-    const twoMm1 = (0.5 / mu) / (mu - 0.5); // Wq M/M/1 при λ = 0,5
+    const twoMm1 = (0.5 / mu) / (mu - 0.5); // Wq of M/M/1 at λ = 0.5
     expect(twoMm1).toBeCloseTo(1.8, 9);
     expect(mmc(1, mu, 2).Wq).toBeCloseTo(0.675, 3);
     expect(Math.abs(owner - twoMm1) / twoMm1).toBeLessThan(0.08);
@@ -273,7 +274,7 @@ describe('С2 × справочник: закрепление разъединя
     expect(card(REF_TERMS, 't-wait-cause').definition).toContain('занят — «все заняты», даже если соседи свободны');
     expect(card(REF_TERMS, 't-wait-cause').definition).not.toContain('своего хозяина');
     expect(card(REF_PRINCIPLES, 'p-ownership-unpools-the-queue').application).not.toContain('как «прочее»');
-    // «по списку» — один порядок на шаг: «свой первым» движок не моделирует, и карточка это говорит
+    // "by list" — one order per step: the engine does not model "own first", and the card says so
     expect(card(REF_PRINCIPLES, 'p-ownership-unpools-the-queue').application).toContain('один порядок людей на весь шаг');
     expect(card(REF_PRINCIPLES, 'p-ownership-unpools-the-queue').application).not.toContain('(свой первым, остальные — если он занят)');
   });
@@ -291,7 +292,7 @@ describe('С2 × справочник: терпение — общий запа�
 
 describe('С2 × справочник: отсутствие подряд стоит дороже мелкого (p-connected-absence-waits-longer)', () => {
   it('та же доля «на месте» 0,5: блок сутки — ожидание больше чем втрое против розыгрыша по часу', () => {
-    expect(card(REF_PRINCIPLES, 'p-connected-absence-waits-longer').statement).toContain('оптимистичная оценка ожидания'); // ревью С2: «нижняя граница» — из одной сцены
+    expect(card(REF_PRINCIPLES, 'p-connected-absence-waits-longer').statement).toContain('оптимистичная оценка ожидания'); // the "lower bound" wording came from a single scene
     const net = (extra: Record<string, unknown>): NetworkCfg => ({
       nodes: [
         { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 2 }, route: 'S' },

@@ -1,7 +1,7 @@
 /**
- * Хвосты П1 (docs/backlog.md Б-12, Б-23, Б-24, Б-28, Б-30, Б-31) — приёмка РЕАЛЬНЫМ вызовом `opsMain` (тот же вход, что
- * `pnpm ops …`), как в `acceptance.test.ts`: код выхода + конверт / файл. Вход — пакеты приёмки клиники
- * (`contract/acceptance/clinic/steps/02-fixed.json`) и малые сети.
+ * Leftover fixes — acceptance by a REAL `opsMain` call (the same entry as
+ * `pnpm ops …`), as in `acceptance.test.ts`: the exit code + the envelope / file. The input — the clinic acceptance packages
+ * (`contract/acceptance/clinic/steps/02-fixed.json`) and small networks.
  */
 import { describe, it, expect } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -24,7 +24,7 @@ const conforms = (doc: unknown): string | true => (outSchema(doc) ? true : ajv.e
 
 interface Env { status: string; code: number; meta: { tool: string }; errors: Array<{ code: string; path: string; text: string; hint?: string }>; warnings: unknown[]; result?: Record<string, unknown> }
 
-/** Вызов CLI: код выхода, stdout и строки stderr. */
+/** A CLI call: the exit code, stdout and the stderr lines. */
 async function ops(argv: string[]): Promise<{ code: number; stdout: string; log: string }> {
   let stdout = '';
   const logs: string[] = [];
@@ -55,14 +55,14 @@ describe('Б-23: ops variant на пакете 1.0 пишет пакет 1.0, н
     const pkg = JSON.parse(readFileSync(v, 'utf8')) as ModelPackage;
     expect(pkg.kind).toBe(PACKAGE_KIND);
     expect(pkg.parameters['DOC.serviceMean']!.trail?.map((e) => [e.step, e.from, e.to])).toEqual([['variant', 0.4, 0.35]]);
-    // нетронутое — бит-в-бит как во входе; допущения и единица времени — входа
+    // untouched — bit for bit as in the input; the assumptions and the time unit are the input's
     expect(pkg.parameters['source.lambda']).toEqual(fixed().parameters['source.lambda']);
     expect(pkg.assumptions).toEqual(fixed().assumptions);
     expect(pkg.model.timeUnit).toBe(fixed().model.timeUnit);
     const val = await ops(['validate', v]);
     expect(val.code, val.stdout).toBe(0);
     expect((JSON.parse(val.stdout) as Env).status).toBe('ok');
-    // конверт (единственный вид, Б-263): артефакт — в файл, конверт — в stdout
+    // the envelope (the only output kind): the artifact goes to a file, the envelope to stdout
     const e = await ops(['variant', FIXED, '--levers', 'templates', '--out', join(dir, 'v2.json')]);
     const env = JSON.parse(e.stdout) as Env;
     expect(e.code).toBe(0);
@@ -105,14 +105,14 @@ describe('Б-24: битый рычаг ловит ops validate', () => {
     expect(l22[0]!.text).not.toMatch(/S1\.serviceCv/);
     expect(l22[1]!.text).toMatch(/образца «nobody»/);
     expect(l22[0]!.hint).toMatch(/рычаг/);
-    // тот же рычаг у variant — та же причина, пути этой сети
+    // the same lever in variant — the same reason, the paths of this network
     const v = await ops(['variant', put(dir, 'p2.json', p), '--levers', 'ghost', '--out', join(dir, 'v.json')]);
     expect(v.code).toBe(1);
     expect((JSON.parse(v.stdout) as Env).errors[0]!.text).toMatch(/пути этой сети: .*DOC\.serviceMean/);
   }));
 
   it('Б2 (сквозная 24.11): часы рычага — [[21,24],[0,9]] без daily → L043 «только понедельник»; с daily — нет; variant печатает часы', () => withTmp(async (dir) => {
-    // форма private reference case: файл конструктора 0.x, человек линии с недельным расписанием, рычаги «ночь» и «вызов старшего»
+    // the private reference case shape: a 0.x constructor file, a line person with a weekly schedule, the levers "night" and "call the senior"
     const net: SandboxNet = {
       source: { lambda: 0.5, cv: 1, route: 'S' },
       stations: [{ id: 'S', serviceMean: 1, serviceCv: 1, servers: 1, staffedBy: 'pool', out: [{ to: SANDBOX_SINK, prob: 1 }] }],
@@ -140,7 +140,7 @@ describe('Б-24: битый рычаг ловит ops validate', () => {
     const venv = JSON.parse(v.stdout) as Env;
     expect(venv.result!['changedHours']).toEqual(['line1: на месте 12 ч/нед → на месте 12 ч/нед, по вызову 21 ч/нед', 'night1: новый, на месте 84 ч/нед']);
     expect(conforms(venv)).toBe(true);
-    // рычаг без daily — прежний смысл: 12 часов только в понедельник, и это видно в выводе
+    // a lever without daily keeps the earlier meaning: 12 hours on Monday only, and the output shows it
     const w = await ops(['variant', f, '--levers', 'night_line', '--out', join(dir, 'w.json')]);
     expect(w.log).toMatch(/изменены часы: night1: новый, на месте 12 ч\/нед/);
   }));
@@ -197,7 +197,7 @@ describe('Б-28: форма записи — validate отклоняет то ж
 
 describe('Б-30: ops compare --metric appointment', () => {
   it('клиника: ожидание к записи сравнивается; модель без записи — refused с причиной', () => withTmp(async (dir) => {
-    // вопрос владельца — «сколько ждут после времени записи до врача»: замер в начале приёма (как у слепого агента)
+    // the owner's question — "how long do they wait after the appointment time for the doctor": measured at the start of the visit (as the blind agent did)
     const p = fixed();
     srcAppt(p)['measureAt'] = { station: 'DOC', at: 'start' };
     const base = put(dir, 'base.json', p);
@@ -211,7 +211,7 @@ describe('Б-30: ops compare --metric appointment', () => {
     expect(env.result!['metric']).toBe('appointment');
     expect(rows).toHaveLength(2);
     expect(rows.every((x) => Number.isFinite(x.mean) && x.mean > 0)).toBe(true);
-    // приём быстрее — ждут меньше
+    // a faster visit — a shorter wait
     expect(rows[1]!.mean).toBeLessThan(rows[0]!.mean);
     const ws = put(dir, 'ws.json', exportSandbox(BUSINESS_TEMPLATES.find((t) => t.id === 'biz-workshop')!.make()));
     const no = await ops(['compare', ws, ws, '--metric', 'appointment', '--R', '2']);
@@ -229,7 +229,7 @@ describe('Б-31: --out - = stdout у всех команд', () => {
     const dash = resolve('-');
     const had = existsSync(dash);
     const n = put(dir, 'n.json', exportSandbox({ ...small, levers: [{ id: 'x', cost: 1, ops: [{ set: 'S.serviceMean', value: 0.5 }] }] }));
-    // Б-12 / Б-263: вид один — конверт; «-» = stdout
+    // one output kind — the envelope; "-" = stdout
     const run = await ops(['run', n, '--R', '2', '--out', '-']);
     expect(run.code, run.log).toBe(0);
     expect((JSON.parse(run.stdout) as Env)).toMatchObject({ status: 'ok', code: 0 });
@@ -244,7 +244,7 @@ describe('Б-31: --out - = stdout у всех команд', () => {
     const diE = await ops(['discover', csv, '--unit', 'hour', '--out', '-']);
     expect(diE.code, diE.log).toBe(0);
     expect((JSON.parse(diE.stdout) as Env).result!['net']).toMatchObject({ kind: 'ops-architect/sandbox-net' });
-    // ошибка аргументов старой команды с --out - — тоже в stdout (а не файл «-»)
+    // an argument error of an old command with --out - goes to stdout too (not into a file named "-")
     const badE = await ops(['run', n, '--R', 'abc', '--out', '-']);
     expect([badE.code, (JSON.parse(badE.stdout) as Env).errors[0]!.code]).toEqual([2, 'E_ARGS']);
     expect(existsSync(dash)).toBe(had);
@@ -322,7 +322,7 @@ describe('Б-12: единый конверт у старых команд (по 
 });
 
 describe('Б-12 / Б-263: конверт — единственный вид; числа те же, что у документа прогона, бит-в-бит', () => {
-  // эталоны: малая сеть, пакет приёмки клиники (ok) и перегруз (отказ линтера) — три формы ответа run
+  // references: a small network, the clinic acceptance package (ok) and an overload (a linter refusal) — three shapes of the run answer
   const models = (dir: string): Array<[string, string]> => [
     ['small', put(dir, 'n.json', exportSandbox(small))],
     ['clinic', FIXED],
@@ -336,7 +336,7 @@ describe('Б-12 / Б-263: конверт — единственный вид; ч
       const e = JSON.parse(def.stdout) as Env;
       expect(conforms(e), name).toBe(true);
       expect([def.code, e.code], name).toEqual([code, code]);
-      // числа те же: result конверта = result документа прогона — и как объект, и как текст JSON
+      // the numbers are the same: the envelope's result = the run document's result — both as an object and as JSON text
       if (doc.result !== undefined) {
         expect(e.result, name).toEqual(JSON.parse(toJson(doc.result)));
         expect(JSON.stringify(e.result), name).toBe(JSON.stringify(JSON.parse(toJson(doc.result))));
@@ -360,7 +360,7 @@ describe('Б-263 / Б-222: --legacy и --envelope убраны — ошибка 
       expect(e.errors[0]!.text, argv.join(' ')).toBe(`флаг ${flag} убран: формат вывода всегда конверт (contract/output.schema.json) — уберите флаг`);
       expect(e.meta.tool, argv.join(' ')).toBe(`ops ${argv[0]}`);
       expect(conforms(e), argv.join(' ')).toBe(true);
-      // в stderr — та же подсказка первой строкой, предупреждений «устареет» больше нет
+      // in stderr — the same hint as the first line, the "will become obsolete" warnings are gone
       expect(r.log.split('\n')[0], argv.join(' ')).toBe(`ops: флаг ${flag} убран: формат вывода всегда конверт (contract/output.schema.json) — уберите флаг`);
       expect(r.log).not.toMatch(/устареет/);
     }

@@ -1,13 +1,13 @@
 /**
- * Фаза 6 (§3в.3 плана): виды случаев — «80 % + прочее».
+ * Case kinds — "80 % + other".
  *
- * Из счётчиков по видам (лог, выгрузка CRM) берутся самые массовые виды, пока
- * они покрывают долю `coverage` потока; хвост сливается в «прочее» — с явным
- * списком того, что в нём лежит (молча терять виды нельзя). Порядок детерминирован:
- * по объёму, при равенстве — по имени.
+ * From per-kind counts (a log, a CRM export) the most frequent kinds are taken
+ * while they cover the `coverage` share of the flow; the tail is merged into
+ * "other" — with an explicit list of what it contains (kinds must not be lost
+ * silently). The order is deterministic: by volume, ties by name.
  *
- * Время «вид × станция» в DES — В5: `caseKindClasses` ниже превращает виды в классы ядра
- * с ОДНИМ приоритетом (общая очередь по приходу) и `serviceAt`.
+ * "Kind × station" time in the DES: `caseKindClasses` below turns kinds into core classes
+ * with ONE priority (a shared queue by arrival) and `serviceAt`.
  */
 import type { ClassCfg, Dist } from '@ops/core';
 
@@ -16,16 +16,16 @@ export const OTHER_KIND = 'прочее';
 export interface CaseKind {
   id: string;
   count: number;
-  /** доля потока, 0..1 */
+  /** share of the flow, 0..1 */
   share: number;
 }
 
 export interface CaseKindSplit {
   kinds: CaseKind[];
-  /** хвост; undefined — хвоста нет */
+  /** the tail; undefined — there is no tail */
   other?: CaseKind & { members: string[] };
   total: number;
-  /** виды с нулём случаев — не вид, но названы (ревью Ф6: молча не пропадают) */
+  /** kinds with zero cases — not a kind, but still named (they do not vanish silently) */
   zero: string[];
 }
 
@@ -45,7 +45,7 @@ export function splitCaseKinds(counts: Record<string, number>, coverage = 0.8): 
   const kinds: CaseKind[] = [];
   let acc = 0;
   let i = 0;
-  // берём виды, пока покрытие НЕ достигнуто (вид, который его достигает, тоже берётся)
+  // take kinds while the coverage is NOT yet reached (the kind that reaches it is taken too)
   while (i < sorted.length && acc / total < coverage) {
     const [id, n] = sorted[i]!;
     kinds.push({ id, count: n, share: n / total });
@@ -54,7 +54,7 @@ export function splitCaseKinds(counts: Record<string, number>, coverage = 0.8): 
   }
   const tail = sorted.slice(i);
   if (tail.length === 0) return { kinds, total, zero };
-  // хвост из ОДНОГО вида — это не «прочее», а вид со своим именем
+  // a tail of ONE kind is not "other" but a kind with its own name
   if (tail.length === 1) {
     const [id, n] = tail[0]!;
     return { kinds: [...kinds, { id, count: n, share: n / total }], total, zero };
@@ -64,16 +64,16 @@ export function splitCaseKinds(counts: Record<string, number>, coverage = 0.8): 
 }
 
 /**
- * В5: виды → классы заявок DES (`ClassCfg`). Все виды — ОДИН приоритет: вид отличается
- * временем на станциях, а не важностью, поэтому очередь у видов общая, по времени прихода,
- * без обгонов и вытеснения (ядро: равный приоритет = общая очередь FIFO).
+ * Kinds → DES request classes (`ClassCfg`). All kinds share ONE priority: a kind differs by
+ * its time at stations, not by importance, so the kinds share one queue ordered by arrival
+ * time, with no overtaking and no preemption (core: equal priority = a shared FIFO queue).
  *
- * Доля вида = его счётчик (ядро нормирует сумму). «Прочее» — отдельный вид со своим временем
- * (ключ `OTHER_KIND`). `times[вид][станция]` — время «вид × станция» (`serviceAt`); станция,
- * которой нет в записи вида, работает своим временем.
+ * A kind's share = its count (the core normalises the sum). "Other" is a separate kind with its
+ * own time (key `OTHER_KIND`). `times[kind][station]` is the "kind × station" time (`serviceAt`);
+ * a station missing from a kind's record uses its own time.
  *
- * Время у вида, которого в разбиении НЕТ (опечатка или вид ушёл в «прочее»), — громкий
- * отказ: молча такой вид получил бы время станции, а число выглядело бы правдоподобно.
+ * A time for a kind that is NOT in the split (a typo, or the kind went into "other") is a loud
+ * refusal: silently such a kind would get the station's time, and the number would look plausible.
  */
 export function caseKindClasses(
   split: CaseKindSplit,
@@ -85,7 +85,7 @@ export function caseKindClasses(
   const ids = new Set(all.map((k) => k.id));
   for (const k of Object.keys(times)) {
     const rec: unknown = times[k];
-    // ревью В5 (MED-2): запись — непустой объект «станция → время»; null, число, массив — громкий отказ
+    // a record is a non-empty object "station → time"; null, a number or an array is a loud refusal
     if (typeof rec !== 'object' || rec === null || Array.isArray(rec) || Object.keys(rec).length === 0) {
       throw new Error(`виды случаев: время для «${k}» — нужен объект «станция → распределение», получено ${Array.isArray(rec) ? 'массив' : JSON.stringify(rec)}`);
     }

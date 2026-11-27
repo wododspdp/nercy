@@ -7,10 +7,10 @@ import { SYSTEM_GENERATE_M3, SYSTEM_GENERATE_M4 } from './prompts.js';
 import { extractJson } from './generate.js';
 
 /**
- * Генератор-лестница (Ф12 billable). LLM даёт СТРУКТУРУ (истинную модель M3 /
- * demand-паттерн M4) + грязную легенду + red herring. Движок держит истину и считает
- * ВСЁ (лог, метрики, скоринг). Валидация — по уровню, на истинной модели движка.
- * Инвариант: LLM чисел-эталонов не считает (нет frontier/answer/fit-score в выводе).
+ * Ladder generator. The LLM supplies the STRUCTURE (the true model for M3 / the demand
+ * pattern for M4) + a messy legend + a red herring. The engine holds the truth and computes
+ * EVERYTHING (log, metrics, scoring). Validation is per level, on the engine's true model.
+ * Invariant: the LLM computes no reference numbers (no frontier/answer/fit-score in its output).
  */
 
 export interface LadderResult {
@@ -21,7 +21,7 @@ export interface LadderResult {
   rejections: string[];
 }
 
-// ── M3: истинная сеть из структуры LLM ────────────────────────────────────
+// ── M3: the true network built from the LLM structure ─────────────────────
 interface M3Gen {
   id: string; title: string; narrative: string; lambda: number; demandCv: number; slo: number;
   sourceRoute: string; redHerring: string;
@@ -45,32 +45,32 @@ function buildTrueNet(g: M3Gen): NetworkCfg {
 
 const M3_KEYS = new Set(['id', 'title', 'narrative', 'lambda', 'demandCv', 'slo', 'sourceRoute', 'stations', 'redHerring']);
 
-/** Валидация M3: собираем на истинной сети, проверяем стабильность + нетривиальность. */
+/** M3 validation: build the true network, check stability + non-triviality. */
 function validateM3(json: unknown): { ok: boolean; reason?: string } {
   const g = json as M3Gen;
-  // БАРЬЕР allow-list (ревью MED): любой лишний ключ = попытка протащить эталон/мусор.
+  // Allow-list BARRIER: any extra key is an attempt to smuggle in a reference answer or junk.
   if (typeof g !== 'object' || g === null) return { ok: false, reason: 'не объект' };
   for (const k of Object.keys(g)) if (!M3_KEYS.has(k)) return { ok: false, reason: `лишнее поле "${k}" (барьер/allow-list)` };
   if (!g.stations?.length || !g.sourceRoute || !(g.lambda > 0)) return { ok: false, reason: 'нет структуры/λ/route' };
   if (!g.redHerring || g.redHerring.length < 3) return { ok: false, reason: 'нет red herring' };
-  // нетривиальность: ≥2 станции ИЛИ петля на себя
+  // non-triviality: ≥2 stations OR a self-loop
   const hasLoop = g.stations.some((s) => s.out?.some((e) => e.to === s.id));
   if (g.stations.length < 2 && !hasLoop) return { ok: false, reason: 'тривиальна (1 станция без петли)' };
   const ids = new Set(g.stations.map((s) => s.id));
   for (const s of g.stations) {
-    // ФИЗИКА станции (ревью BLOCKER): serviceMean>0, servers≥1, serviceCv≥0
+    // Station PHYSICS: serviceMean>0, servers≥1, serviceCv≥0
     if (!(s.serviceMean > 0)) return { ok: false, reason: `serviceMean ${s.id} ≤ 0 (нефизично)` };
     if (!Number.isInteger(s.servers) || s.servers < 1) return { ok: false, reason: `servers ${s.id} не целое ≥1` };
     if (!(s.serviceCv >= 0)) return { ok: false, reason: `serviceCv ${s.id} < 0` };
     if (!s.out?.length) return { ok: false, reason: `нет out у ${s.id}` };
     const sum = s.out.reduce((a, e) => a + e.prob, 0);
     if (Math.abs(sum - 1) > 1e-6) return { ok: false, reason: `Σprob ${s.id}≠1` };
-    // достижимость (ревью LOW): out.to → станция или SINK, не фантом
+    // reachability: out.to → a station or SINK, not a phantom
     for (const e of s.out) if (e.to !== 'SINK' && !ids.has(e.to)) return { ok: false, reason: `out.to "${e.to}" — не станция/SINK` };
   }
   let net: NetworkCfg;
   try { net = buildTrueNet(g); } catch (e) { return { ok: false, reason: `сборка: ${e instanceof Error ? e.message : e}` }; }
-  // СТАБИЛЬНОСТЬ (движок): throughput≈λ (поток выходит) и CT конечно/разумно
+  // STABILITY (engine): throughput≈λ (the flow leaves) and CT is finite/reasonable
   let obs;
   try { obs = fitObservables(net, { seed: 55, R: 8, warmup: 2_000, horizon: 30_000 }); }
   catch (e) { return { ok: false, reason: `сим: ${e instanceof Error ? e.message : e}` }; }
@@ -79,7 +79,7 @@ function validateM3(json: unknown): { ok: boolean; reason?: string } {
   return { ok: true };
 }
 
-// ── M4: demand-паттерн из спеки LLM ────────────────────────────────────────
+// ── M4: the demand pattern from the LLM spec ───────────────────────────────
 interface M4Gen { id: string; title: string; narrative: string; trainLen: number; horizon: number; period: number; seed: number; spec: unknown; }
 
 const M4_KEYS = new Set(['id', 'title', 'narrative', 'trainLen', 'horizon', 'period', 'seed', 'spec']);
@@ -93,14 +93,14 @@ function validateM4(json: unknown): { ok: boolean; reason?: string } {
   const spec = parsed.data;
   const trainLen = g.trainLen ?? 35, horizon = g.horizon ?? 7, period = g.period ?? 7, seed = g.seed ?? 1;
   if (trainLen < 2 * period) return { ok: false, reason: 'trainLen < 2 периодов' };
-  // РЕАЛЬНАЯ структура (ревью BLOCKER: пустой seasonal:{} / плоский weekly / фантом-spike):
+  // REAL structure (rejects an empty seasonal:{} / a flat weekly / a phantom spike):
   const hasTrend = !!spec.trend && spec.trend.slope !== 0;
   const weekly = spec.seasonal?.weekly;
   const hasSeason = !!weekly && weekly.length > 0 && Math.max(...weekly) - Math.min(...weekly) > 0.1;
   const hasSpike = !!spec.spikes?.some((sp) => sp.magnitude !== 0 && sp.at >= trainLen && sp.at < trainLen + horizon);
   const hasSegments = !!spec.segments && spec.segments.length > 1;
   if (!(hasTrend || hasSeason || hasSpike || hasSegments)) return { ok: false, reason: 'нет обучаемой структуры (плоско/фантом-spike)' };
-  // НАВЫК С МАРЖОЙ: истинный паттерн бьёт наивный НЕ впритык (≥10%), иначе задача пуста.
+  // SKILL WITH A MARGIN: the true pattern beats the naive one by a clear margin (≥10%), otherwise the task is empty.
   const s = demandSeries(spec, trainLen + horizon, seed);
   const baseline = seasonalNaive(s.actual.slice(0, trainLen), period, horizon);
   const actual = s.actual.slice(trainLen);

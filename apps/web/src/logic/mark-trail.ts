@@ -1,17 +1,19 @@
 /**
- * П1 шаг 1.6: метки сквозь цепочку «вариант → подгонка → оптимизация → отчёт».
+ * Marks carried through the chain "variant → fit → optimization → report".
  *
- * Шаг цепочки меняет числа сети. Раньше метка такого числа тихо теряла смысл: источники («эксперт», «MES») относились
- * к прежнему числу и снимались (`originOf` видит `at` ≠ числу), а то, КТО поменял число, не было записано нигде —
- * в отчёте «условно» без единого слова. Доля перехода, перенормированная вслед за подогнанной соседкой, менялась молча.
+ * A step of the chain changes numbers of the network. The mark of such a number used to lose its meaning silently:
+ * the sources ("expert", "MES") referred to the previous number and were removed (`originOf` sees `at` ≠ the number),
+ * and WHO changed the number was recorded nowhere — the report said "assumed" without a word. A transition share
+ * renormalized after a fitted neighbour changed silently.
  *
- * Здесь одно правило на все шаги: число, которое шаг изменил, получает запись следа `trail` — шаг, было → стало, что
- * сделано и КАКОЙ была метка до шага (`was`: вид, источники, вилка, «решено»). Метка после шага — честная для нового
- * числа: «замер» → «условно» (новое число не замерено), «не задано» → «условно» (число поставил шаг), «решено» снято
- * (решали о прежнем числе), источники прежнего числа — в `was`, не в уверенности. `at` = новое число: следующая
- * правка руками снова видна как правка. Числа, которые шаг не тронул, не меняются ни в чём.
+ * Here there is one rule for all steps: a number changed by a step gets a `trail` entry — the step, from → to, what was
+ * done and WHAT the mark was before the step (`was`: kind, sources, range, "decided"). The mark after the step is honest
+ * for the new number: "measured" → "assumed" (the new number was not measured), "not set" → "assumed" (the step set the
+ * number), "decided" is removed (the decision was about the previous number), the sources of the previous number go to
+ * `was`, not to confidence. `at` = the new number: the next manual edit is again visible as an edit. Numbers the step
+ * did not touch do not change in any way.
  *
- * Метки не входят в хэш сети (`hashNetwork` их вырезает) — результаты прогонов от следа не меняются.
+ * Marks are not part of the network hash (`hashNetwork` strips them) — run results do not change because of the trail.
  */
 import type { SandboxNet } from './sandbox.js';
 import { TAG_LABEL, markedNumber, paramValue, sameMarkedNumber, setMark, type ParamMark, type ParamTag } from './param-marks.js';
@@ -21,7 +23,7 @@ import type { SourceTag } from './vars/types.js';
 export type TrailStepKind = 'variant' | 'calibration' | 'lever';
 export const TRAIL_STEP_LABEL: Record<TrailStepKind, string> = { variant: 'вариант', calibration: 'подгонка', lever: 'оптимизация' };
 
-/** Метка числа до шага — без следа (след хранится один раз, в самой метке). */
+/** The mark of a number before the step — without the trail (the trail is stored once, in the mark itself). */
 export interface TrailWas {
   tag: ParamTag | null;
   source?: string;
@@ -33,15 +35,15 @@ export interface TrailWas {
 
 export interface TrailEntry {
   step: TrailStepKind;
-  /** что сделано словами: «рычаг hire», «подогнано к leadP50=5», «перенормировано вслед за QC.to.MAKE» */
+  /** what was done, in words (Russian in the product): "lever hire", "fitted to leadP50=5", "renormalized after QC.to.MAKE" */
   note: string;
-  /** число до шага; null — числа не было (путь появился) */
+  /** the number before the step; null — there was no number (the path appeared) */
   from: number | null;
   to: number;
   was: TrailWas;
 }
 
-/** Предел длины следа: дольше — старые записи схлопываются (цепочка из сотни правок — не отчёт, а журнал). */
+/** Trail length limit: beyond it old entries are collapsed (a chain of a hundred edits is a log, not a report). */
 export const TRAIL_MAX = 20;
 
 function wasOf(m: ParamMark | undefined): TrailWas {
@@ -56,35 +58,36 @@ function wasOf(m: ParamMark | undefined): TrailWas {
   };
 }
 
-/** Пути, числа которых могли измениться: все метки и все числа, которые модель читает, — до и после. */
+/** Paths whose numbers could have changed: all marks and all numbers the model reads — before and after. */
 function candidatePaths(before: SandboxNet, after: SandboxNet): string[] {
-  // Б-25: при профиле прихода поле λ движок не читает (в `markablePaths` его нет), но метка λ — о масштабе профиля
-  // (`markedNumber` — средняя профиля). Правка профиля шагом у λ без метки следа не оставляла — теперь λ в кандидатах
+  // with an arrival profile the engine does not read the λ field (it is not in `markablePaths`), but the λ mark is about
+  // the scale of the profile (`markedNumber` — the profile mean). So λ is among the candidates: a step editing the
+  // profile must leave a trail on a marked λ
   const lambda = before.source.profile !== undefined || after.source.profile !== undefined ? ['source.lambda'] : [];
-  // Б-26: найм — изменение состава, своего числа у человека без ставки нет. Число у нанятого всё же есть — скорости
-  // по шагам (`person.<id>.skill.<шаг>`, копия образца): след на них и показывает в отчёте, что шаг добавил человека
+  // hiring is a change of staff; a person without a rate has no number of their own. A hired person still has numbers —
+  // the speeds by step (`person.<id>.skill.<step>`, a copy of the template): the trail on them shows in the report that the step added a person
   const had = new Set((before.resources ?? []).map((r) => r.id));
   const hired = (after.resources ?? []).filter((r) => !had.has(r.id)).flatMap((r) => Object.keys(r.skills).map((s) => `person.${r.id}.skill.${s}`));
   return [...new Set([...Object.keys(before.params ?? {}), ...Object.keys(after.params ?? {}), ...markablePaths(before), ...markablePaths(after), ...lambda, ...hired])].sort();
 }
 
 /**
- * Перенести метки через шаг: `after` — сеть после шага (метки в ней — как были до шага, шаг их не правил).
- * `noteOf(path)` — что шаг сделал с этим числом (по умолчанию `note`).
+ * Carries marks through a step: `after` is the network after the step (its marks are as they were before the step — the
+ * step did not edit them). `noteOf(path)` — what the step did to this number (`note` by default).
  */
 export function carryMarks(before: SandboxNet, after: SandboxNet, step: TrailStepKind, note: string, noteOf?: (path: string) => string | undefined, copiedFrom?: (path: string) => string | undefined): SandboxNet {
   let out = after;
   for (const p of candidatePaths(before, after)) {
     const a = markedNumber(before, p);
     const b = markedNumber(after, p);
-    if (b === undefined || !Number.isFinite(b)) continue; // числа после шага нет — метку некуда относить (pruneMarks решает отдельно)
-    // ревью П1.6 (MED-4): допуск устаревания (1e-3) здесь не годится — пять шагов по ×1.0009 молча стирали метку
-    // (каждый «тот же», а сумма — устарела); след пишет ЛЮБУЮ правку шага, кроме шума float
+    if (b === undefined || !Number.isFinite(b)) continue; // there is no number after the step — nothing to attach the mark to (pruneMarks decides separately)
+    // the staleness tolerance (1e-3) does not fit here — five steps of ×1.0009 silently erased the mark
+    // (each one "the same", but the sum is stale); the trail records ANY edit by a step except float noise
     if (a !== undefined && (a === b || (sameMarkedNumber(p, a, b) && Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b), 1)))) continue;
     const src = a === undefined ? copiedFrom?.(p) : undefined;
     const prev = out.params?.[p] ?? (src !== undefined ? before.params?.[src] : undefined);
-    // ревью П1.6 (MED-3): в следе — число в тех же единицах, что значение метки (поле λ, а не средняя профиля);
-    // устаревание (`at`) по-прежнему сверяется с действующим числом (`markedNumber`)
+    // the trail holds the number in the same units as the mark value (the λ field, not the profile mean);
+    // staleness (`at`) is still checked against the effective number (`markedNumber`)
     const fa = a === undefined ? undefined : paramValue(before, p) ?? a;
     const entry: TrailEntry = { step, note: noteOf?.(p) ?? (src !== undefined ? `${note}; число скопировано с «${src}»` : note), from: fa === undefined ? null : fa, to: paramValue(after, p) ?? b, was: wasOf(prev) };
     const trail = [...(out.params?.[p]?.trail ?? []), entry];
@@ -96,13 +99,13 @@ export function carryMarks(before: SandboxNet, after: SandboxNet, step: TrailSte
       at: b,
       trail: trail.length > TRAIL_MAX ? trail.slice(trail.length - TRAIL_MAX) : trail,
     };
-    // вилка, которую новое число покинуло, — уже не вилка этого числа: держим, но не молча — `setMark` проверит края
+    // a range the new number has left is no longer this number's range: we keep it, but not silently — `setMark` checks the bounds
     out = setMark(out, p, next);
   }
   return out;
 }
 
-/** Строка следа словами (для отчёта и подсказок). */
+/** A trail entry in words (for the report and hints). */
 export function trailLine(e: TrailEntry): string {
   const n = (x: number | null) => (x === null ? '—' : String(+x.toPrecision(6)));
   const was = e.was.tag === null ? 'без метки' : `была «${TAG_LABEL[e.was.tag]}»${(e.was.sources ?? []).length > 0 ? ` (${e.was.sources!.map((s) => s.kind + (s.note !== undefined ? `: ${s.note}` : '')).join('; ')})` : ''}${e.was.decided === true ? ', решено' : ''}`;

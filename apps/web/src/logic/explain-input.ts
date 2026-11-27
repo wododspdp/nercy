@@ -14,7 +14,7 @@ export interface ExplainInput {
   practiceOnly?: boolean;
 }
 
-/** Строит компактный агрегат для разбора (движок даёт числа, LLM интерпретирует). */
+/** Builds a compact aggregate for the debrief (the engine provides the numbers, the LLM interprets). */
 export function buildExplainInput(
   task: Task,
   config: Config,
@@ -26,7 +26,7 @@ export function buildExplainInput(
     .slice(0, 5)
     .map((s) => ({ id: s.id, rho: round(s.rho), WqP95: round(s.WqP95), delayContribution: Math.round(s.delayContribution), blockedShare: round(s.blockedShare) }));
 
-  // дешёвшая точка фронтира, удовлетворяющая p95 ≤ SLO
+  // the cheapest frontier point that satisfies p95 ≤ SLO
   const feasibleFront = task.frontier.filter((f) => f.p95 <= task.slo.p95LeadTime);
   const frontCost = feasibleFront.length ? Math.min(...feasibleFront.map((f) => f.cost)) : null;
   const playerCost = configCost(task, config);
@@ -52,7 +52,7 @@ export function buildExplainInput(
   };
 }
 
-/** Фолбэк-разбор из чисел движка, когда LLM недоступен (тезисно). */
+/** Fallback debrief from engine numbers when the LLM is unavailable (bullet points). */
 export function fallbackReview(input: ExplainInput): string {
   const b = input.topNodes[0];
   const lines = [

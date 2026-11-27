@@ -1,11 +1,11 @@
 /**
- * ЗАМКИ НА ТРЕТИЙ ЯЗЫК.
+ * LOCKS ON THE THIRD LANGUAGE.
  *
- * Грузинский заведён как полноценный язык страницы, а не как «попробуем».
- * Дыра в словаре тут не падает и не кричит: код молча отдаёт английское слово
- * или вовсе идентификатор узла — на экране это выглядит как случайная латиница
- * посреди грузинского текста, и заметить её можно только глазами носителя.
- * Поэтому полнота словарей проверяется перечнем, а не выборкой.
+ * Georgian is a full page language, not an experiment. A hole in the
+ * dictionary does not crash or shout here: the code silently returns the
+ * English word or even the node identifier — on screen it looks like stray
+ * Latin text in the middle of Georgian, noticeable only to a native reader.
+ * So dictionary completeness is checked by enumeration, not by sampling.
  */
 import { describe, expect, it } from 'vitest';
 import { SYMPTOMS } from '../config/symptoms.js';
@@ -75,11 +75,11 @@ describe('грузинский словарь', () => {
 
 describe('грузинская разметка', () => {
   /**
-   * 🔴 ТОТ ЖЕ ЗАМОК, ЧТО У АНГЛИЙСКОГО, И ПО ТОЙ ЖЕ ПРИЧИНЕ: проверяется не
-   * совпадение словарей, а простой факт — в грузинской разметке не остаётся
-   * кириллицы. Включая саму карту: её тексты приходят из конфига диагноста,
-   * который одноязычен, и первая небрежность выглядит как русская подпись на
-   * грузинской странице.
+   * 🔴 THE SAME LOCK AS FOR ENGLISH, FOR THE SAME REASON: what is checked is not
+   * that the dictionaries match but a simple fact — no Cyrillic remains in the
+   * Georgian markup. Including the map itself: its texts come from the
+   * diagnostic's config, which is monolingual, and the first slip looks like a
+   * Russian label on a Georgian page.
    */
   it('нигде не оставляет кириллицы — включая карту и легенду', () => {
     const выбор: MapState = { picked: ['chat-leads', 'unknown-margin'], focus: 'traffic', lang: 'ka' };
@@ -104,9 +104,9 @@ describe('грузинская разметка', () => {
   });
 
   /**
-   * Роль участка живёт только в русском конфиге дерева. Показывать её на
-   * грузинской странице значило бы вставить русский абзац в грузинский текст —
-   * строка обязана остаться коротким именем.
+   * The node's role lives only in the Russian tree config. Showing it on the
+   * Georgian page would insert a Russian paragraph into Georgian text — the
+   * line must stay a short name.
    */
   it('строка выбранного участка не тащит русскую роль в грузинский текст', () => {
     const строка = renderPicked({ ...пусто, focus: 'traffic' });
@@ -117,11 +117,11 @@ describe('грузинская разметка', () => {
 
 describe('пропуск падает в английский, а не кричит', () => {
   /**
-   * 🔴 НАХОДКА РЕВЬЮ: все прежние замки ловили «осталось РУССКИМ», а код при
-   * дыре в словаре отдаёт АНГЛИЙСКОЕ слово (`ZONES_KA[id] ?? ZONES_EN[id]`).
-   * Ревью удалило `money` из грузинского словаря — 341 тест остался зелёным,
-   * хотя на грузинской карте появилось «Money». Проверяем то, что обещает
-   * шапка файла: латиницы в грузинских именах нет.
+   * 🔴 All earlier locks caught "left in RUSSIAN", while on a dictionary hole
+   * the code returns the ENGLISH word (`ZONES_KA[id] ?? ZONES_EN[id]`). Removing
+   * `money` from the Georgian dictionary left 341 tests green although "Money"
+   * appeared on the Georgian map. This checks what the file header promises:
+   * there is no Latin script in Georgian names.
    */
   const латиница = /[A-Za-z]/;
 

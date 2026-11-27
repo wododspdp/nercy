@@ -46,7 +46,7 @@ describe('Ф5: показ ставки', () => {
     expect(showNum(0.012, '1 / мес')).toBe('1.2 %/мес');
     expect(showNum(0.2, '%')).toBe('20 %');
     expect(showNum(3, 'ч')).toBe('3 ч');
-    // ревью утра 29.09: копейки от 1000 и мелкие цены не съедаются; двоичный хвост — снимается
+    // kopecks from 1000 up and small prices are not swallowed; the binary tail is removed
     const sp = (s: string): string => s.replace(/\s/g, ' ');
     expect(sp(showNum(1234.56, 'деньги'))).toBe('1 234.56 деньги');
     expect(sp(showNum(-100000000.01, 'деньги'))).toBe('-100 000 000.01 деньги');

@@ -35,27 +35,27 @@ import { BusinessTasksPanel } from './BusinessPanel.js';
 type Mech = 'spot' | 'calibration' | 'forensics' | 'sensitivity' | 'chain' | 'funnel' | 'service' | 'twonum' | 'signal' | 'shadow' | 'model' | 'optics' | 'abtest' | 'business';
 const MECH_LABEL: Record<Mech, string> = {
   spot: '🔎 Найди ошибку', calibration: '🎯 Калибровка', forensics: '🕵 Форензика', sensitivity: '📊 Чувствительность', chain: '🔗 Цепочка',
-  // v5: первые механики вне очередей — SPC и запасы
+  // the first mechanics outside queueing — SPC and inventory
   funnel: '📉 Воронка Деминга', service: '📦 Два уровня сервиса', twonum: '🔢 Назови оба числа',
   signal: '📈 Сигнал или шум', shadow: '💎 Теневой детектив', model: '🧮 Формулировщик',
-  // Ф45: единственная механика, где встречаются РАЗНЫЕ дисциплины
+  // the only mechanic where DIFFERENT disciplines meet
   optics: '🔀 Цена одной оптики',
   abtest: '🧫 A/B-тестирование',
   /*
-    Ф54 п.3: единственная механика, где числа НЕ выдуманы под урок, а замерены
-    в этом репозитории (синтетический кейс отдела продаж). Живёт здесь, а не отдельной
-    вкладкой: вкладки объявляет `App.tsx`, а он вне зоны этой задачи.
-  */
+    The only mechanic whose numbers are NOT invented for the lesson but measured
+    in this repository (the synthetic sales-department case). It lives here, not in
+    a separate tab: tabs are declared in `App.tsx`.
+   */
   business: '🏭 На данных бизнеса',
 };
 
 /**
- * Ф42: механики сгруппированы по ПРЕДМЕТУ и вынесены в вертикальный список.
+ * Mechanics are grouped by SUBJECT and laid out as a vertical list.
  *
- * Ряд кнопок при одиннадцати механиках уже переносился на две строки без всякой
- * логики переноса, и найти нужную можно было только прочитав все. Вертикальный
- * список с подзаголовками держит и двадцать; заодно видно, что предмет продукта
- * шире очередей — ровно то, чего в плоском ряду не читалось.
+ * With eleven mechanics a row of buttons already wrapped onto two lines with no
+ * logic to the wrap, and the right one could be found only by reading them all.
+ * A vertical list with subheadings holds twenty; it also shows that the product
+ * subject is wider than queues — which a flat row did not convey.
  */
 const MECH_GROUPS: Array<{ title: string; items: Mech[] }> = [
   { title: 'Очереди и потоки', items: ['spot', 'forensics', 'sensitivity', 'chain'] },
@@ -70,10 +70,10 @@ const MECH_GROUPS: Array<{ title: string; items: Mech[] }> = [
 export function PoolPanel(): JSX.Element {
   const [mech, setMech] = useState<Mech>('spot');
   /**
-   * Ревью Ф45 (HIGH-2): при seed=1 первый набор был ОДИН И ТОТ ЖЕ у всех и
-   * переживал перезагрузку страницы — сдал, подсмотрел ответы, F5, вбил.
-   * Стартовый сид берётся из времени: набор перестаёт быть общеизвестным,
-   * а перезагрузка даёт другой набор, а не вторую попытку на прежнем.
+   * With seed=1 the first set was THE SAME for everyone and survived a page
+   * reload — submit, peek at the answers, F5, type them in.
+   * The initial seed is taken from the clock: the set stops being common knowledge,
+   * and a reload gives another set, not a second attempt at the same one.
    */
   const [seed, setSeed] = useState(() => 1 + Math.floor(Date.now() % 100000));
   const next = () => setSeed((s) => s + 1);
@@ -86,10 +86,9 @@ export function PoolPanel(): JSX.Element {
           Истину везде считает движок, не языковая модель. «Новая» — другой сценарий того же принципа.
         </div>
         {/*
-          Сид виден и правится. Нужен по двум причинам: разобрать свою ошибку
-          можно только на ТОМ ЖЕ наборе, а стартовый сид взят от времени (иначе
-          первый набор одинаков у всех и переживает перезагрузку — находка ревью
-          Ф45, HIGH-2).
+          The seed is visible and editable. Two reasons: one's own mistake can be
+          analysed only on THE SAME set, and the start seed is taken from the
+          clock (otherwise the first set is the same for everyone and survives a reload).
         */}
         <label className="note muted" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 16 }}>
           сид набора
@@ -137,8 +136,8 @@ export function PoolPanel(): JSX.Element {
       {mech === 'model' && <Formulator seed={seed} onNext={next} />}
       {mech === 'optics' && <Optics seed={seed} onNext={next} />}
       {mech === 'abtest' && <AbTest seed={seed} onNext={next} />}
-      {/* сид не передаётся намеренно: числа задачи ЗАМЕРЕНЫ, генерировать их
-          вариант — значит перестать быть данными бизнеса */}
+      {/* the seed is deliberately not passed: the task numbers are MEASURED, generating
+          a variant of them would mean they stop being business data */}
       {mech === 'business' && <BusinessTasksPanel />}
         </div>
       </div>
@@ -195,7 +194,7 @@ function Spot({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Eleme
   );
 }
 
-// ── 2. Калибровка ────────────────────────────────────────────────────────────
+// ── 2. Calibration ───────────────────────────────────────────────────────────
 function Calibration({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Element {
   const items = useMemo(() => generateCalibItems(seed * 211 + 3, 10), [seed]);
   const [ans, setAns] = useState<Record<string, CalibAnswer>>({});
@@ -251,7 +250,7 @@ function Calibration({ seed, onNext }: { seed: number; onNext: () => void }): JS
   );
 }
 
-// ── 3. Форензика ─────────────────────────────────────────────────────────────
+// ── 3. Forensics ─────────────────────────────────────────────────────────────
 function Forensics({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Element {
   const sc = useMemo(() => generateForensics(seed * 307 + 5), [seed]);
   const view = useMemo(() => forensicsView(sc), [sc]);
@@ -294,7 +293,7 @@ function Forensics({ seed, onNext }: { seed: number; onNext: () => void }): JSX.
   );
 }
 
-// ── 4. Чувствительность: ранжируй ПРОЕКТЫ улучшения по выигрышу p95 ────────────
+// ── 4. Sensitivity: rank improvement PROJECTS by p95 gain ──────────────────────
 function Sensitivity({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Element {
   const sc = useMemo(() => generateSensitivity(seed * 401 + 13), [seed]);
   const [rank, setRank] = useState<Record<Intervention, number>>({} as Record<Intervention, number>);
@@ -342,7 +341,7 @@ function Sensitivity({ seed, onNext }: { seed: number; onNext: () => void }): JS
   );
 }
 
-// ── 5. Цепочка последствий (междисциплинарная) ───────────────────────────────
+// ── 5. Chain of consequences (cross-discipline) ──────────────────────────────
 function Chain({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Element {
   const sc = useMemo(() => generateChain(seed * 977 + 13), [seed]);
   const [ans, setAns] = useState<Partial<Record<ChainStep, number>>>({});
@@ -352,10 +351,10 @@ function Chain({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Elem
   const submit = () => {
     const verdict = checkChain(sc, ans);
     setV(verdict);
-    // РЕВЬЮ cdc7009 (B1, replay): сдача СЖИГАЕТ сценарий. Разбор с эталонами
-    // остаётся на экране (локальный стейт), но seed родителя уже сдвинут —
-    // уход на другую вкладку и возврат дадут ДРУГИЕ числа, а не те же самые
-    // с уже показанными ответами.
+    // A submission BURNS the scenario. The breakdown with references stays on
+    // screen (local state), but the parent's seed has already moved — leaving for
+    // another tab and coming back gives OTHER numbers, not the same ones with the
+    // answers already shown.
     onNext();
     void record('chain', verdict.outcome.kind === 'pass', { root: verdict.outcome.kind === 'error' ? verdict.outcome.root : null });
   };
@@ -426,7 +425,7 @@ function Chain({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Elem
   );
 }
 
-// ── 6. Воронка Деминга (Ф30) ─────────────────────────────────────────────────
+// ── 6. Deming's funnel ───────────────────────────────────────────────────────
 function Funnel({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Element {
   const sc = useMemo(() => generateFunnel(seed * 613 + 29), [seed]);
   const [ans, setAns] = useState<Partial<Record<FunnelRule, number>>>({});
@@ -434,11 +433,11 @@ function Funnel({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Ele
   const record = useStore((s) => s.recordPool);
 
   /**
-   * Ревью (BLOCKER): вердикт печатает эталон, а состояние живёт в ЭТОМ компоненте.
-   * Переключение вкладки размонтировало его — вердикт исчезал, а `seed` в родителе
-   * оставался прежним, и тот же инстанс с уже прочитанным ответом принимал новую
-   * попытку. Поэтому инстанс СЖИГАЕТСЯ в момент сдачи: родитель сразу выдаёт
-   * следующий seed, а вердикт рисуется по замороженной копии сценария.
+   * The verdict prints the reference, and the state lives in THIS component.
+   * Switching tabs unmounted it — the verdict vanished while the parent's `seed`
+   * stayed the same, and the same instance with the answer already read accepted
+   * a new attempt. So the instance is BURNT at submission: the parent issues the
+   * next seed at once, and the verdict is drawn from a frozen copy of the scenario.
    */
   const [frozen, setFrozen] = useState<ReturnType<typeof generateFunnel> | null>(null);
   const shown = frozen ?? sc;
@@ -448,7 +447,7 @@ function Funnel({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Ele
     setFrozen(sc);
     setV(r);
     void record('funnel', r.pass);
-    onNext(); // сжигаем: вернуться к этому же инстансу нельзя
+    onNext(); // burn: there is no way back to this same instance
   };
   const reset = (): void => { setAns({}); setV(null); setFrozen(null); };
 
@@ -509,13 +508,13 @@ function Funnel({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Ele
   );
 }
 
-// ── 7. Два уровня сервиса (Ф31): зачёт по НАБОРУ ─────────────────────────────
+// ── 7. Two service levels: graded on a SET ───────────────────────────────────
 /**
- * Ревью показало, почему одной задачи мало: на ~60% сидов связывающим оказывается
- * CSL, и политика «считаю только CSL» проходит их ЧЕСТНО — там это и есть верный
- * ответ. Отличить понимание от везения на одном инстансе невозможно, поэтому
- * сдача идёт набором фиксированного состава (≥2 задачи, где связывает объём).
- * Замер: «только CSL» падает с 71% до 0%.
+ * Why one task is not enough: on ~60% of seeds the binding constraint is CSL,
+ * and the policy "I compute only CSL" passes them HONESTLY — there it is the
+ * right answer. Understanding cannot be told from luck on one instance, so the
+ * submission is a set of fixed composition (≥2 tasks where volume binds).
+ * Measured: "CSL only" drops from 71% to 0%.
  */
 function ServiceLevels({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Element {
   const set = useMemo(() => generateInventorySet(seed * 769 + 41), [seed]);
@@ -534,7 +533,7 @@ function ServiceLevels({ seed, onNext }: { seed: number; onNext: () => void }): 
     }));
     setV(r);
     void record('service', r.pass, { solved: r.solved, total: r.total });
-    onNext(); // набор сожжён
+    onNext(); // the set is burnt
   };
   const reset = (): void => { setAnswers(set.map(() => '')); setIdx(0); setV(null); };
   const pct = (x: number): string => `${(x * 100).toFixed(1)}%`;
@@ -606,7 +605,7 @@ function ServiceLevels({ seed, onNext }: { seed: number; onNext: () => void }): 
   );
 }
 
-// ── 8. Назови оба числа (Ф31): прямая проверка различения понятий ────────────
+// ── 8. Name both numbers: a direct check of telling the concepts apart ───────
 function TwoNumbers({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Element {
   const sc = useMemo(() => generateTwoNumbers(seed * 1213 + 7), [seed]);
   const [csl, setCsl] = useState('');
@@ -668,8 +667,8 @@ function TwoNumbers({ seed, onNext }: { seed: number; onNext: () => void }): JSX
   );
 }
 
-// ── 9. Сигнал или шум (Ф30, М30.2) ───────────────────────────────────────────
-/** Мини-график ряда с пределами ±3σ: без картинки задачу решать не по чему. */
+// ── 9. Signal or noise ───────────────────────────────────────────────────────
+/** Mini chart of a series with ±3σ limits: without a picture there is nothing to solve the task from. */
 function SeriesChart({ s }: { s: SignalSeries }): JSX.Element {
   const W = 520;
   const H = 120;
@@ -699,9 +698,9 @@ function SeriesChart({ s }: { s: SignalSeries }): JSX.Element {
 }
 
 /**
- * Набор из шести рядов: часть стабильна, часть со сдвигом. Обе константные
- * политики («никогда не вмешиваться» и «вмешиваться всегда») проваливаются по
- * построению — состав набора гарантирован.
+ * A set of six series: some stable, some with a shift. Both constant policies
+ * ("never intervene" and "always intervene") fail by construction — the
+ * composition of the set is guaranteed.
  */
 function SignalOrNoise({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Element {
   const set = useMemo(() => generateSignalSet(seed * 1553 + 19), [seed]);
@@ -789,11 +788,11 @@ function SignalOrNoise({ seed, onNext }: { seed: number; onNext: () => void }): 
   );
 }
 
-// ── 10. Теневой детектив (Ф32, М32.2) ────────────────────────────────────────
+// ── 10. Shadow detective ─────────────────────────────────────────────────────
 /**
- * Игрок предсказывает СТРУКТУРУ решения до запуска симплекса: какие ресурсы
- * упрутся, какой дороже всего расширять, какой продукт не войдёт. Ни на один из
- * этих вопросов нельзя ответить, посчитав целевую функцию.
+ * The player predicts the STRUCTURE of the solution before running the simplex:
+ * which resources will bind, which is the most expensive to expand, which product
+ * will not enter. None of these questions can be answered by computing the objective.
  */
 function ShadowDetective({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Element {
   const set = useMemo(() => generateLpSet(seed * 2411 + 13), [seed]);
@@ -935,11 +934,11 @@ function ShadowDetective({ seed, onNext }: { seed: number; onNext: () => void })
   );
 }
 
-// ── 11. Формулировщик (Ф32, М32.1) ───────────────────────────────────────────
+// ── 11. Formulator ───────────────────────────────────────────────────────────
 /**
- * Игрок собирает модель из пула ограничений (правильные вперемешку с
- * дистракторами). Вердикт — по ПОВЕДЕНИЮ модели, а не по совпадению списка:
- * решение игрока подставляется в эталон и наоборот.
+ * The player assembles a model from a pool of constraints (correct ones mixed
+ * with distractors). The verdict is by the model's BEHAVIOUR, not by list
+ * match: the player's solution is substituted into the reference and vice versa.
  */
 function Formulator({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Element {
   const sc = useMemo(() => generateModelTask(seed * 3319 + 7), [seed]);
@@ -1033,18 +1032,18 @@ function Formulator({ seed, onNext }: { seed: number; onNext: () => void }): JSX
   );
 }
 
-// ── 12. Ф45: «Цена одной оптики» — стыки дисциплин ───────────────────────────
+// ── 12. "The price of a single lens" — where disciplines meet ────────────────
 /**
- * Здесь спрашивается не «дай оптимум» (его всегда даёт экономический расчёт, и
- * механика не различала бы понимание и зубрёжку), а КАКОЙ САМОЙ ПРОСТОЙ
- * ДИСЦИПЛИНЫ ЗДЕСЬ ДОСТАТОЧНО. Набор сдаётся целиком: одиночная ситуация
- * скрывает везение.
+ * The question is not "give the optimum" (an economic calculation always gives
+ * it, and the mechanic would not tell understanding from cramming) but WHICH
+ * SIMPLEST DISCIPLINE IS ENOUGH HERE. The set is submitted as a whole: a single
+ * situation hides luck.
  */
 function Optics({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Element {
   const set = useMemo(() => generateOpticsSet(seed * 1741 + 11, 6), [seed]);
   const [answers, setAnswers] = useState<Record<number, { optic?: Optic; value: string }>>({});
   const [v, setV] = useState<OpticsSetVerdict | null>(null);
-  // инстанс СЖИГАЕТСЯ при сдаче: иначе гард обходится переключением вкладки
+  // the instance is BURNT at submission: otherwise the guard is bypassed by switching tabs
   const [frozen, setFrozen] = useState<OpticsSituation[] | null>(null);
   const record = useStore((s) => s.recordPool);
   const shown = frozen ?? set;
@@ -1154,13 +1153,13 @@ function Optics({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Ele
   );
 }
 
-// ── 13. Ф47: A/B-тестирование ─────────────────────────────────────────────────
+// ── 13. A/B testing ───────────────────────────────────────────────────────────
 /**
- * Тренажёр A/B: учит не «посчитай p-value», а тому, на чём ошибаются — мощность,
- * подглядывание, множественные сравнения, хвост против среднего, окупаемость.
+ * A/B trainer: teaches not "compute the p-value" but where people go wrong — power,
+ * peeking, multiple comparisons, tail versus mean, payback.
  *
- * Как и в механике оптик, набор сдаётся ЦЕЛИКОМ: одиночная ситуация скрывает
- * везение. Пояснение показывается только ПОСЛЕ ответа — иначе оно и есть ответ.
+ * As in the lens mechanic, the set is submitted AS A WHOLE: a single situation
+ * hides luck. The explanation is shown only AFTER the answer — otherwise it is the answer.
  */
 function AbTest({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Element {
   const set = useMemo(() => generateAbSet(seed * 2311 + 5, 7), [seed]);
@@ -1189,14 +1188,14 @@ function AbTest({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Ele
   };
   const reset = (): void => { setAnswers({}); setV(null); setFrozen(null); };
 
-  /** Числа ситуации — списком, чтобы игрок считал по ним, а не угадывал. */
+  /** Situation numbers as a list, so that the player computes from them instead of guessing. */
   const readoutRows = (s: AbSituation): Array<[string, string]> => {
     const r = s.readout as Record<string, unknown>;
     /*
-     * Подписи заведены на ВСЕ ключи readout: живой проход показал, что
-     * незакрытый ключ (`actualPower`) вылезал в таблицу техническим именем.
-     * Тест ниже стережёт полноту словаря, чтобы новый вид ситуации не привёл к
-     * тому же молча.
+     * Labels exist for ALL readout keys: a live pass showed that an uncovered key
+     * (`actualPower`) leaked into the table under its technical name. The test
+     * below guards the completeness of the dictionary, so that a new situation kind
+     * does not silently do the same.
      */
     const LABEL: Record<string, string> = {
       nPerArm: 'наблюдений на группу', looks: 'проверок за период', stoppedAtLook: 'остановлено на проверке',
@@ -1217,9 +1216,9 @@ function AbTest({ seed, onNext }: { seed: number; onNext: () => void }): JSX.Ele
       implementationCost: 'стоимость внедрения', costPerPeriod: 'издержки за период',
       horizonPeriods: 'горизонт, периодов', discountRate: 'ставка дисконтирования',
     };
-    // вложенный `econ` разворачивается: иначе экономические условия задачи
-    // просто не попадали на экран (фильтр отсеивал объект), и задача была
-    // нерешаема по показанному — та же ошибка, что ревью нашло в механике оптик
+    // the nested `econ` is unfolded: otherwise the economic conditions of the task
+    // did not reach the screen (the filter dropped the object), and the task was
+    // unsolvable from what was shown
     const flat: Array<[string, unknown]> = [];
     for (const [k, val] of Object.entries(r)) {
       if (val !== null && typeof val === 'object') {

@@ -27,13 +27,13 @@ describe('extractJson', () => {
     expect(extractJson('{"a":1,"b":[1,2,],}')).toEqual({ a: 1, b: [1, 2] });
   });
   it('сырой перенос строки ВНУТРИ значения (LLM narrative) → экранируется', () => {
-    // реальный \n внутри строки (не \\n) — JSON.parse бы упал «Bad control character»
+    // a real \n inside a string (not \\n) — JSON.parse would fail with "Bad control character"
     expect(extractJson('{"narrative":"строка1\nстрока2","n":3}')).toEqual({ narrative: 'строка1\nстрока2', n: 3 });
-    // структурные переносы между токенами не ломаются
+    // structural line breaks between tokens are not broken
     expect(extractJson('{\n  "a":"x\ny",\n  "b":2\n}')).toEqual({ a: 'x\ny', b: 2 });
   });
   it('string-aware ремонт: // в URL/пути НЕ режется даже когда fallback сработал (ревью HIGH)', () => {
-    // сырой перенос в narrative триггерит fallback, но URL с // в другом поле цел
+    // a raw line break in narrative triggers the fallback, but a URL with // in another field stays intact
     const parsed = extractJson('{"url":"https://x.io/a","narrative":"l1\nl2"}') as { url: string; narrative: string };
     expect(parsed.url).toBe('https://x.io/a');
     expect(parsed.narrative).toBe('l1\nl2');
@@ -49,7 +49,7 @@ describe('generateTask (пайплайн)', () => {
     const r = await generateTask({ tier: 1, weakPrinciples: ['little'] }, { llm: mock(VALID), opts: OPTS });
     expect(r.ok).toBe(true);
     expect(r.task!.id).toBe('gen-cafe');
-    expect(r.task!.frontier.length).toBeGreaterThan(0); // solver заполнил
+    expect(r.task!.frontier.length).toBeGreaterThan(0); // filled by the solver
     expect(r.task!.solutionExists).toBe(true);
   });
 
@@ -67,12 +67,12 @@ describe('generateTask (пайплайн)', () => {
   });
 
   /**
-   * ОТКАЗ КОНФИГУРАЦИИ НЕ МАСКИРУЕТСЯ ПОД БРАК МОДЕЛИ (аудит 15.09).
+   * A CONFIGURATION FAILURE IS NOT DISGUISED AS A BAD MODEL OUTPUT.
    *
-   * Без ключа эндпоинт отдавал HTTP 200 и {ok:false, attempts:4} со списком
-   * «#1..#4: сбой — ANTHROPIC_API_KEY не задан»: неустранимая поломка выглядела
-   * как «модель четыре раза сгенерила брак», и на неё тратилось 4 попытки с
-   * ретраями. Повтор не лечит отсутствие ключа.
+   * Without a key the endpoint returned HTTP 200 and {ok:false, attempts:4} with the list
+   * "#1..#4: сбой — ANTHROPIC_API_KEY не задан": an unrecoverable failure looked like
+   * "the model generated garbage four times", and 4 attempts with retries were spent on it.
+   * Retrying does not cure a missing key.
    */
   it('нет ключа → ошибка летит наружу СРАЗУ, без повторов (server отдаст 502)', async () => {
     let calls = 0;

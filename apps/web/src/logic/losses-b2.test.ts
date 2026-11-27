@@ -1,12 +1,12 @@
 /**
- * Б-2 — ОДНО ОПРЕДЕЛЕНИЕ ДЕНЕГ ПОТЕРЬ. Замки:
- *  1. формула: потери = ожидание в очередях (Σ Lq × цена часа × окно) + потерянные (отброшены + DLQ + ушли)
- *     × цена одной потерянной; считается независимо от кода, по метрикам движка;
- *  2. цены — один список: свои цены сети (`net.costs`) главнее цен экрана денег;
- *  3. сверка витрин ОДНОЙ модели: экран денег (`lossesText(evaluateEconomics)`) = отчёт (`ops report`) =
- *     деньги находок и `ops run` (в неделю);
- *  4. прибыль экрана денег потерями не задета (потери — диагностика, второй раз не вычитаются);
- *  5. доля потерянного потока в сравнении вариантов — та же цифра потерь, с ушедшими.
+ * ONE DEFINITION OF LOSS MONEY. Locks:
+ *  1. the formula: losses = waiting in queues (Σ Lq × hourly price × window) + lost jobs (dropped + DLQ + abandoned)
+ *     × the price of one lost job; computed independently of the code, from engine metrics;
+ *  2. prices are a single list: the network's own prices (`net.costs`) take precedence over the money screen's prices;
+ *  3. reconciliation of the views of ONE model: the money screen (`lossesText(evaluateEconomics)`) = the report (`ops report`) =
+ *     the money of findings and `ops run` (per week);
+ *  4. the money screen's profit is not affected by losses (losses are diagnostics and are not subtracted a second time);
+ *  5. the share of lost flow in variant comparison is the same loss figure, including abandoned jobs.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
@@ -29,7 +29,7 @@ const run = (net: SandboxNet): RunResult[] => {
   return [0, 1, 2].map((r) => simulate(cfg, { seed: 5, replication: r, warmup: WARM, horizon: WARM + W }));
 };
 
-/** касса с терпением и тесным входом: есть и очередь, и отказы, и ушедшие */
+/** a checkout with patience and a tight entry: there is a queue, refusals and abandonment */
 const base = (): SandboxNet => ({
   source: { lambda: 1.6, cv: 1, patienceMean: 3 },
   stations: [
@@ -39,7 +39,7 @@ const base = (): SandboxNet => ({
 });
 const priced = (): SandboxNet => ({ ...base(), costs: { currency: '₾', unitsPerWeek: 168, waitPerHour: { '*': 2 }, perLost: 30 } });
 
-/** независимый счёт по метрикам движка (без кода losses.ts) */
+/** an independent count from engine metrics (without the losses.ts code) */
 const byHand = (r: RunResult, waitPrice: number, perLost: number): { wait: number; lost: number } => ({
   wait: waitPrice * r.stations.reduce((a, s) => a + s.Lq, 0) * r.windowLen,
   lost: perLost * (r.dropped + r.dlqCount + (r.abandoned ?? 0)),
@@ -76,7 +76,7 @@ describe('Б-2: одно определение денег потерь', () => 
     expect(e.losses.perLost).toBe(d.revenuePerUnit + d.lostPenalty);
     expect(e.losses.wait).toBeCloseTo(mean(hand.map((h) => h.wait)), 6);
     expect(e.losses.lost!).toBeCloseTo(mean(hand.map((h) => h.lost)), 6);
-    // нет единицы недели у сети — недельной суммы нет (не выдумываем 168)
+    // the network has no week unit — no weekly sum (we do not invent 168)
     expect(e.losses.perWeek).toBeNull();
   });
 
@@ -86,7 +86,7 @@ describe('Б-2: одно определение денег потерь', () => 
       expect(e.profit).toBeCloseTo(e.revenue - e.totalCost, 6);
       expect(e.totalCost).toBeCloseTo(e.serverCost + e.bufferCost + e.delayCost + e.visitCost + e.penaltyCost + e.lossCost, 6);
     }
-    // и цены сети на прибыль не влияют (прибыль — по ценам экрана денег)
+    // and the network's prices do not affect profit (profit uses the money screen's prices)
     expect(evaluateEconomics(priced(), reps, DEFAULT_ECONOMICS, WARM).profit).toBeCloseTo(evaluateEconomics(base(), reps, DEFAULT_ECONOMICS, WARM).profit, 6);
   });
 
@@ -103,7 +103,7 @@ describe('Б-2: одно определение денег потерь', () => 
     const fm = moneyOfFindings(priced(), reps, W)!;
     expect(fm.losses!.total).toBeCloseTo(e.losses.perWeek!, 6);
     expect(fm.losses!.lost!).toBeCloseTo(e.losses.lost! * 168 / W, 6);
-    // строки находок — разбивка той же суммы (без меток и прерываний — их тут нет)
+    // the finding rows are a breakdown of the same sum (without marks and interruptions — there are none here)
     const lines = fm.lines.filter((l) => l.kind === 'wait' || l.kind === 'lost').reduce((a, l) => a + l.perWeek, 0);
     expect(lines).toBeCloseTo(fm.losses!.total, 6);
   });
@@ -135,7 +135,7 @@ describe('Б-2: сверка витрин одной модели — экран
     const RUN = { net: 'n.json', out: '-', full: false, seed: 3, replications: 3, warmup: WARM, horizon: WARM + W } as const;
     const rep = await opsReport(exportSandbox(net), 'n.json', RUN);
     expect(rep.status, JSON.stringify(rep.errors)).toBe('ok');
-    // экран денег — по тем же повторам, что прогнал отчёт
+    // the money screen — over the same replications the report ran
     const st = useSandboxStore.getState();
     const e = evaluateEconomics(st.net, st.result!.ctx.reps, st.economics, WARM);
     expect(e.losses.source).toBe('costs');
@@ -153,7 +153,7 @@ describe('Б-2: сверка витрин одной модели — экран
       const line = logs.find((l) => l.startsWith('ops: потери ≈'));
       expect(line, logs.join('\n')).toBeDefined();
       expect(line).toContain(`${Math.round(e.losses.perWeek!).toLocaleString('ru-RU')} ₾/нед`);
-      // и экран говорит ту же неделю
+      // and the screen states the same week
       expect(screen).toContain(`В неделю ≈ ${Math.round(e.losses.perWeek!).toLocaleString('ru-RU')} ₾`);
     } finally {
       rmSync(dir, { recursive: true, force: true });

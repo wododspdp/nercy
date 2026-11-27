@@ -1,17 +1,18 @@
 /**
- * U3-П1 (этап 7, критерий 3 «ни одного вывода без интервала и источника»): деньги прогона — с интервалом и источником
- * каждого входного числа.
+ * The money of a run — with an interval and the source of every input number ("no conclusion without an interval
+ * and a source").
  *
- *   • Интервал по ПОВТОРАМ — 95 % t-интервал среднего по репликациям (тот же, что у остальных чисел страницы).
- *   • Интервал по ВИЛКАМ ЦЕН — цены и ставки движок не читает: деньги на краю вилки пересчитываются на ТЕХ ЖЕ
- *     повторах (без нового прогона). Деньги линейны по каждой цене отдельно (выручка = цена × доехавшие, ФОТ = ставка ×
- *     часы, …), поэтому совместные края — сумма сдвигов по одному: нижний край — Σ отрицательных сдвигов, верхний —
- *     Σ положительных (это и есть углы «все вилки сразу» для линейной функции; проверено тестом на кейсе).
- *   • Источник — из метки числа (`net.params`): замер / журнал / интервью / документ / эксперт / допущение; цены,
- *     которых нет в файле, — «учебная цена тренажёра». Неизмеренное число без вилки — «допущение без вилки»: интервал
- *     по нему не посчитан, и сумма помечается словами «держится на допущениях», а не печатается голой точкой.
+ *   • The interval over REPLICATIONS — a 95 % t-interval of the mean over replications (the same as for the other numbers of the page).
+ *   • The interval over PRICE RANGES — the engine does not read prices and rates: the money at a range bound is recomputed on
+ *     THE SAME replications (no new run). Money is linear in each price separately (revenue = price × jobs that got through,
+ *     payroll = rate × hours, …), so the joint bounds are the sum of one-at-a-time shifts: the lower bound — Σ of negative
+ *     shifts, the upper — Σ of positive ones (these are exactly the corners "all ranges at once" of a linear function; checked by a test on a case).
+ *   • The source comes from the mark of the number (`net.params`): measurement / log / interview / document / expert /
+ *     assumption; prices missing from the file are "the simulator's teaching price". An unmeasured number without a range is
+ *     "an assumption without a range": no interval is computed for it, and the amount is labelled in words as resting on
+ *     assumptions instead of being printed as a bare point.
  *
- * Ничего не симулирует; LLM здесь ничего не считает.
+ * It simulates nothing; the LLM computes nothing here.
  */
 import type { RunResult } from '@ops/core';
 import type { SandboxNet } from './sandbox.js';
@@ -22,12 +23,12 @@ import { markablePaths } from './assumptions.js';
 import { estOf, type Est } from './owner-page.js';
 import { numWord } from './robustness.js';
 
-/** Цены спеки экрана денег, которые входят в прибыль (`sloLeadTime` — обещание, не цена). */
+/** Prices of the money-screen spec that enter the profit (`sloLeadTime` is a promise, not a price). */
 const SPEC_PRICES = ['revenuePerUnit', 'costPerServer', 'costPerBufferSlot', 'costOfDelayPerUnitTime', 'slaBreachPenalty', 'costPerVisit', 'lostPenalty'] as const satisfies ReadonlyArray<keyof EconomicsSpec & PriceKey>;
 
 export type MoneySource = MarkSource | 'training';
 
-/** Источник словами — для отчёта аналитика и страницы. */
+/** The source in words — for the analyst report and the page. */
 export const MONEY_SOURCE_WORD: Record<MoneySource, string> = {
   measurement: 'замер', log: 'по журналу', interview: 'со слов сотрудников', document: 'по документам', expert: 'оценка специалиста',
   assumed: 'допущение', unset: 'допущение, источник не указан', training: 'учебная цена тренажёра — не деньги бизнеса',
@@ -35,18 +36,18 @@ export const MONEY_SOURCE_WORD: Record<MoneySource, string> = {
 
 export interface MoneyInput {
   path: string;
-  /** что это словами («выручка с заявки», «ставка человека «Мастер»») */
+  /** what it is, in words ("revenue per job", "rate of person X") */
   what: string;
   value: number;
   source: MoneySource;
-  /** вилка из метки; null — вилки нет */
+  /** the range from the mark; null — there is no range */
   lo: number | null;
   hi: number | null;
-  /** замер или журнал (подтверждено) — не допущение */
+  /** a measurement or a log (confirmed) — not an assumption */
   measured: boolean;
 }
 
-/** Деньги, у которых считается интервал. */
+/** The money amounts an interval is computed for. */
 export const MONEY_FIELDS = ['revenue', 'totalCost', 'payroll', 'profit', 'losses'] as const;
 export type MoneyField = (typeof MONEY_FIELDS)[number];
 const pick = (e: EconomicsResult, f: MoneyField): number => (f === 'payroll' ? e.serverCost : f === 'losses' ? e.losses.total : e[f]);
@@ -54,15 +55,15 @@ const pick = (e: EconomicsResult, f: MoneyField): number => (f === 'payroll' ? e
 export interface MoneyBand {
   field: MoneyField;
   mean: number;
-  /** 95 % по повторам; null — повторов < 2 */
+  /** 95 % over replications; null — fewer than 2 replications */
   noise: { lo: number; hi: number } | null;
-  /** края по вилкам цен (все вилки сразу, линейно); null — ни у одного входа, двигающего это число, вилки нет */
+  /** bounds by price ranges (all ranges at once, linearly); null — none of the inputs moving this number has a range */
   ranges: { lo: number; hi: number } | null;
-  /** пути входов, которые двигают это число (сдвиг ≠ 0 при цене 0 против своей) */
+  /** paths of the inputs that move this number (shift ≠ 0 at price 0 versus its own price) */
   inputs: string[];
-  /** из них — неизмеренные без вилки (сумма по ним — допущение) */
+  /** of those — unmeasured ones without a range (the amount rests on them as an assumption) */
   assumedNoRange: string[];
-  /** из них — учебные цены */
+  /** of those — teaching prices */
   training: string[];
 }
 
@@ -76,7 +77,7 @@ export interface MoneyTrust {
 
 interface Variant { net: SandboxNet; spec: EconomicsSpec }
 
-/** Деньги на повторах при данном (сеть, цены) — средние полей и значения по повторам. */
+/** Money on the replications for a given (network, prices) — field means and per-replication values. */
 function evalAll(v: Variant, reps: readonly RunResult[], warmup: number): Record<MoneyField, number[]> {
   const out = Object.fromEntries(MONEY_FIELDS.map((f) => [f, [] as number[]])) as unknown as Record<MoneyField, number[]>;
   for (const r of reps) {
@@ -87,7 +88,7 @@ function evalAll(v: Variant, reps: readonly RunResult[], warmup: number): Record
 }
 const mean = (xs: readonly number[]): number => (xs.length === 0 ? NaN : xs.reduce((a, b) => a + b, 0) / xs.length);
 
-/** Сеть и спека с числом `path` = `value` (цена спеки — и в файле, если она там своя). */
+/** The network and the spec with the number `path` = `value` (a spec price is also set in the file if the file has its own). */
 function at(net: SandboxNet, spec: EconomicsSpec, path: string, value: number): Variant {
   const k = /^costs\.(.+)$/.exec(path)?.[1] as (typeof SPEC_PRICES)[number] | undefined;
   if (k !== undefined && (SPEC_PRICES as readonly string[]).includes(k)) {
@@ -97,7 +98,7 @@ function at(net: SandboxNet, spec: EconomicsSpec, path: string, value: number): 
   return { net: withParam(net, path, value), spec };
 }
 
-/** Входные числа денег модели: цены спеки (свои и учебные), цена потери и часа ожидания, ставки, цены вызова агента. */
+/** Money input numbers of a model: spec prices (own and teaching), the price of a loss and of an hour of waiting, rates, agent call prices. */
 export function moneyInputs(net: SandboxNet): MoneyInput[] {
   const spec = economicsOf(net);
   const out: MoneyInput[] = [];
@@ -130,8 +131,8 @@ export function moneyInputs(net: SandboxNet): MoneyInput[] {
 }
 
 /**
- * Деньги прогона с интервалами: по повторам и по вилкам входов; у каждой суммы — какие входы её двигают и какие из
- * них допущения без вилки или учебные цены.
+ * The money of a run with intervals: over replications and over input ranges; for every amount — which inputs move it
+ * and which of them are assumptions without a range or teaching prices.
  */
 export function moneyTrust(net: SandboxNet, reps: readonly RunResult[], warmup: number): MoneyTrust {
   const spec = economicsOf(net);
@@ -141,9 +142,9 @@ export function moneyTrust(net: SandboxNet, reps: readonly RunResult[], warmup: 
   const moves = new Map<string, Record<MoneyField, boolean>>();
   const shifts = new Map<string, { lo: Record<MoneyField, number>; hi: Record<MoneyField, number> }>();
   for (const x of inputs) {
-    // двигает ли вход сумму: цена 0 против своей (деньги линейны по цене — сдвиг 0 только если вход не участвует)
+    // whether an input moves the amount: price 0 versus its own (money is linear in a price — the shift is 0 only if the input does not take part)
     let zero: Record<MoneyField, number[]>;
-    // ревью U3-П1 (M5): цена уже 0 — сравнивать с краем вилки (или 1), иначе «не двигает» и вилка теряется
+    // the price is already 0 — compare with the range bound (or 1), otherwise it "does not move" the amount and the range is lost
     const probe = x.value !== 0 ? 0 : x.hi !== null && x.hi !== 0 ? x.hi : 1;
     try { zero = evalAll(at(net, spec, x.path, probe), reps, warmup); } catch { continue; }
     moves.set(x.path, Object.fromEntries(MONEY_FIELDS.map((f) => [f, Math.abs(mean(zero[f]) - nominal[f]) > 1e-9 * Math.max(1, Math.abs(nominal[f]))])) as Record<MoneyField, boolean>);
@@ -185,9 +186,9 @@ export function moneyTrust(net: SandboxNet, reps: readonly RunResult[], warmup: 
 
 const FIELD_WORD: Record<MoneyField, string> = { revenue: 'Выручка', totalCost: 'Затраты', payroll: 'ФОТ', profit: 'Прибыль', losses: 'Потери' };
 
-/** Строки раздела денег отчёта аналитика: сумма — интервал по повторам, по вилкам цен; источники входов. */
+/** Lines of the money section of the analyst report: the amount — the interval over replications and over price ranges; the input sources. */
 export function moneyTrustLines(t: MoneyTrust, fields: readonly MoneyField[] = ['revenue', 'totalCost', 'payroll', 'profit', 'losses']): string[] {
-  // мелкие цены (0,2 за визит) округление до рубля превратило бы в «0» — до 4 значащих
+  // rounding small prices (0.2 per visit) to a whole currency unit would turn them into "0" — keep up to 4 significant digits
   const m = (x: number): string => (Math.abs(x) >= 100 || x === 0 ? moneyIn(x, t.currency) : `${numWord(x)} ${t.currency}`);
   const L: string[] = [];
   for (const f of fields) {

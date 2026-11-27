@@ -1,5 +1,5 @@
 /**
- * П10: отделы — замки на числа раздела (ответ посчитан руками), на «без отделов — бит-в-бит» и на предупреждения.
+ * Departments — locks on the numbers of the section (the answer is computed by hand), on "without departments — bit for bit" and on warnings.
  */
 import { describe, it, expect } from 'vitest';
 import type { RunResult } from '@ops/core';
@@ -14,7 +14,7 @@ import { migrate } from '../contract/migrate.js';
 import { opsReport, opsExplain } from '../cli/ops-more.js';
 import { opsRunScene, type OpsRunArgs } from '../cli/ops-run.js';
 
-/** продажи: S1, S3 (возврат); склад: S2. Анна (продажи) умеет S1, S2 (вдвое быстрее), S3; Боб (склад) — S2. */
+/** sales: S1, S3 (return); warehouse: S2. Anna (sales) can do S1, S2 (twice as fast), S3; Bob (warehouse) — S2. */
 const NET: SandboxNet = {
   source: { lambda: 0.5, cv: 1, route: 'S1' },
   departments: [{ id: 'sales', title: 'Продажи' }, { id: 'ops', title: 'Склад' }],
@@ -30,7 +30,7 @@ const NET: SandboxNet = {
   costs: { unitsPerWeek: 168 },
 };
 
-/** журнал руками: заявка 1 — S1 [0;1;3], S2 [3;5;6]; заявка 2 — S1 [10;10;12], S2 [13;14;15], S3 [15;15;16] */
+/** a log by hand: job 1 — S1 [0;1;3], S2 [3;5;6]; job 2 — S1 [10;10;12], S2 [13;14;15], S3 [15;15;16] */
 const REP = {
   departures: 2,
   leadMean: 6,
@@ -53,22 +53,22 @@ describe('П10: отделы — числа раздела (ответ рука�
   it('время в отделе на проход, ожидание/работа и доля времени прохода', () => {
     const sales = r.departments.find((d) => d.id === 'sales')!;
     const ops = r.departments.find((d) => d.id === 'ops')!;
-    // продажи: (3 + 2 + 1) / 2 ушедших = 3; ожидание (1 + 0 + 0) / 2 = 0.5; работа 2.5; доля 3 / 6
+    // sales: (3 + 2 + 1) / 2 departed = 3; waiting (1 + 0 + 0) / 2 = 0.5; work 2.5; share 3 / 6
     expect(sales.timePerPass).toBeCloseTo(3, 12);
     expect(sales.waitPerPass).toBeCloseTo(0.5, 12);
     expect(sales.workPerPass).toBeCloseTo(2.5, 12);
     expect(sales.leadShare).toBeCloseTo(0.5, 12);
-    // склад: (3 + 2) / 2 = 2.5; ожидание 1.5; доля 2.5 / 6
+    // warehouse: (3 + 2) / 2 = 2.5; waiting 1.5; share 2.5 / 6
     expect(ops.timePerPass).toBeCloseTo(2.5, 12);
     expect(ops.waitPerPass).toBeCloseTo(1.5, 12);
     expect(ops.leadShare).toBeCloseTo(2.5 / 6, 12);
-    // стык 13 − 12 = 1 на 12 часов прохода — вне шагов
+    // the handoff gap 13 − 12 = 1 over 12 hours of pass time — outside the steps
     expect(r.unaccountedShare).toBeCloseTo(1 / 12, 12);
     expect(sales.steps).toEqual(['S1', 'S3']);
     expect(sales.people).toEqual(['ann']);
     expect(sales.peopleLoad).toBeCloseTo(0.5, 12);
     expect(ops.peopleLoad).toBeCloseTo(0.2, 12);
-    // все шаги в отделах — строки «без отдела» нет
+    // all steps are in departments — there is no "without a department" row
     expect(r.departments.map((d) => d.id)).toEqual(['sales', 'ops']);
   });
 
@@ -84,12 +84,12 @@ describe('П10: отделы — числа раздела (ответ рука�
     const os = r.handoffs[1]!;
     expect(os.perUnit).toBeCloseTo(1 / 100, 12);
     expect(os.entryWait).toBe(0);
-    expect(os.top).toBe(false); // потерь нет — не топ
+    expect(os.top).toBe(false); // no losses — not the top
   });
 
   it('работа человека в чужом отделе — доля его рабочего времени с поправкой на скорость', () => {
     const ann = r.people.find((p) => p.id === 'ann')!;
-    // S1: 2 × 2 = 4; S3: 1 × 1 = 1; S2: 1 × 1 / 2 / 0.75 = 2/3 → чужое 2/3 из 17/3
+    // S1: 2 × 2 = 4; S3: 1 × 1 = 1; S2: 1 × 1 / 2 / 0.75 = 2/3 → foreign work 2/3 of 17/3
     expect(ann.foreignShare).toBeCloseTo(2 / 17, 12);
     expect(ann.bySteps.find((x) => x.step === 'S2')!.timeShare).toBeCloseTo(2 / 17, 12);
     const bob = r.people.find((p) => p.id === 'bob')!;
@@ -99,14 +99,14 @@ describe('П10: отделы — числа раздела (ответ рука�
 
   it('окно: визит, законченный до прогрева, не считается', () => {
     const w = departmentsFromReps(NET, [REP], { warmup: 4, horizon: 100 });
-    // заявка 1 у S1 закончена в 3 < 4 — не в окне; её S2 (конец 6) — в окне, но передача не считается (поступление 3 < 4)
+    // job 1 at S1 ended at 3 < 4 — not in the window; its S2 (end 6) is in the window, but the handoff is not counted (arrival 3 < 4)
     expect(w.departments.find((d) => d.id === 'sales')!.timePerPass).toBeCloseTo((2 + 1) / 2, 12);
     expect(w.handoffs.find((h) => h.from === 'sales')!.perUnit).toBeCloseTo(1 / 96, 12);
   });
 
   it('окно: визит, законченный после горизонта, не считается', () => {
     const w = departmentsFromReps(NET, [REP], { warmup: 0, horizon: 15.5 });
-    // S3 заявки 2 закончен в 16 > 15.5 — ни времени продаж, ни передачи склад → продажи
+    // S3 of job 2 ended at 16 > 15.5 — neither sales time nor the warehouse → sales handoff
     expect(w.departments.find((d) => d.id === 'sales')!.timePerPass).toBeCloseTo((3 + 2) / 2, 12);
     expect(w.handoffs.map((h) => `${h.from}>${h.to}`)).toEqual(['sales>ops']);
   });
@@ -119,7 +119,7 @@ describe('П10: отделы — числа раздела (ответ рука�
 
   it('параллельные визиты: предшественник — последний ЗАКОНЧЕННЫЙ до поступления', () => {
     const net: SandboxNet = { ...NET, stations: NET.stations.map((s) => (s.id === 'S3' ? { ...s, department: 'ops' } : s)) };
-    // S1 (продажи) идёт 0…5, параллельно S2 (склад) 0…2; S3 (склад) поступает в 2 — после S2, а не после S1
+    // S1 (sales) runs 0…5, in parallel S2 (warehouse) 0…2; S3 (warehouse) arrives at 2 — after S2, not after S1
     const rep = { ...REP, eventLog: [
       { id: 7, node: 'S1', arrival: 0, start: 0, end: 5 },
       { id: 7, node: 'S2', arrival: 0, start: 0, end: 2 },
@@ -233,7 +233,7 @@ describe('П10: отделы в ops report / explain / run', () => {
     expect('departments' in a.result!).toBe(false);
     expect(a.result!.sections.some((s) => s.title === 'Отделы и передачи между ними')).toBe(false);
     expect(a.result!.markdown.includes('Отделы и передачи')).toBe(false);
-    // с отделами: тот же отчёт + раздел перед «Откуда числа»
+    // with departments: the same report + a section before the provenance section
     const sec = b.result!.sections.find((s) => s.title === 'Отделы и передачи между ними')!;
     expect(sec).toBeDefined();
     expect(b.result!.sections.filter((s) => s !== sec)).toEqual(a.result!.sections);
@@ -241,10 +241,10 @@ describe('П10: отделы в ops report / explain / run', () => {
     expect(b.result!.markdown.replace(md, '')).toBe(a.result!.markdown);
     expect(b.result!.labels).toEqual(a.result!.labels);
     expect(b.meta).toEqual(a.meta);
-    // обезличенный отчёт: имён людей нет ни в разделе, ни в JSON
+    // an anonymized report: no people's names in either the section or the JSON
     expect(JSON.stringify(b.result!.departments).includes('Анна')).toBe(false);
     expect(sec.lines.join('\n').includes('Анна')).toBe(false);
-    // поток: всё, что вошло, передаётся продажи → склад; ≈ λ × 168 в неделю (шум прогона — в пределах 15%)
+    // flow: everything that entered is handed sales → warehouse; ≈ λ × 168 per week (run noise — within 15%)
     const so = b.result!.departments!.handoffs.find((h) => h.from === 'sales' && h.to === 'ops')!;
     expect(Math.abs(so.perWeek! / (0.5 * 168) - 1)).toBeLessThan(0.15);
     const os = b.result!.departments!.handoffs.find((h) => h.from === 'ops' && h.to === 'sales')!;
@@ -313,7 +313,7 @@ describe('П10: отдел шага с экрана', () => {
   });
 
   it('Б-300: инспектор шага передаёт полю «Отдел» фазу диагноза (СТОП → список)', async () => {
-    // SSR-рендер инспектора видит только начальное состояние сторов (zustand: снимок сервера) — сверяем исходник
+    // an SSR render of the inspector sees only the initial state of the stores (zustand: the server snapshot) — we check the source
     const { readFileSync } = await import('node:fs');
     const strip = (x: string): string => x.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
     const src = strip(readFileSync(new URL('../components/SandboxPanel.tsx', import.meta.url), 'utf8'));
@@ -324,10 +324,10 @@ describe('П10: отдел шага с экрана', () => {
 });
 
 /**
- * Б-178: дороги и скрытые узлы без отдела — правила по умолчанию (решение по умолчанию, владельцу подтвердить):
- *  • дорога без отдела — её время «на стыке» у передачи и «вне шагов» в итоге (как было);
- *  • `transits[].department` — время в пути в отдел дороги, если путь шаг → дорога → шаг однозначен; передача та же;
- *  • согласование — отдел согласующего (нет домашнего отдела — отдел шага); планёрка и агент — отдел шага.
+ * Roads and hidden nodes without a department — default rules:
+ *  • a road without a department — its time is "at the handoff" for the handoff and "outside the steps" in the total (as before);
+ *  • `transits[].department` — travel time goes to the road's department if the path step → road → step is unambiguous; the handoff is the same;
+ *  • approval — the approver's department (no home department — the step's department); a stand-up meeting and an agent — the step's department.
  */
 describe('Б-178: дороги и скрытые узлы — чей отдел (замок правил)', () => {
   const ROAD: SandboxNet = {
@@ -339,7 +339,7 @@ describe('Б-178: дороги и скрытые узлы — чей отдел 
     ],
     transits: [{ id: 'T', label: 'Курьер', meanTime: 3, cv: 0, out: [{ to: 'S2', prob: 1 }] }],
   };
-  /** заявка 1: S1 [0;0;1], дорога 3, S2 [4;5;6] — проход 6 */
+  /** job 1: S1 [0;0;1], road 3, S2 [4;5;6] — pass time 6 */
   const rep = { departures: 1, leadMean: 6, resources: [], eventLog: [
     { id: 1, node: 'S1', arrival: 0, start: 0, end: 1 },
     { id: 1, node: 'S2', arrival: 4, start: 5, end: 6 },

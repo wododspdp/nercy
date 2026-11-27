@@ -1,112 +1,113 @@
 /**
- * Ф50-Б1 — Erlang A (M/M/c+M): очередь, из которой УХОДЯТ, не дождавшись.
+ * Erlang A (M/M/c+M): a queue that customers ABANDON before being served.
  *
- * Зачем отдельная модель. Вся аналитика проекта до сих пор считала очередь, в
- * которой клиент ждёт сколько угодно (Erlang C, M/M/c, Кингман). В реальном
- * потоке заявок это неверно ровно там, где интереснее всего: при перегрузке
- * человек не стоит в очереди бесконечно — он уходит. Модель без терпения в этом
- * режиме даёт Wq → ∞ и «система нестабильна», хотя живая система работает и
- * платит за перегрузку не ожиданием, а ПОТЕРЕЙ заявок. Это разные диагнозы и
- * разные решения: во втором случае «добавить буфер» бессмысленно.
+ * Why a separate model. The rest of the analytics assumes a queue where a
+ * customer waits indefinitely (Erlang C, M/M/c, Kingman). In a real job flow
+ * that is wrong exactly where it matters most: under overload a person does
+ * not stand in the queue forever — they leave. A model without patience gives
+ * Wq → ∞ and "the system is unstable" in this regime, although the live system
+ * works and pays for overload not with waiting but with LOST jobs. These are
+ * different diagnoses and different decisions: in the second case "add a
+ * buffer" is pointless.
  *
- * Модель: пуассоновский вход λ, экспоненциальное обслуживание μ, c приборов,
- * терпение каждого клиента ~ Exp(θ) (среднее время терпения 1/θ). Клиент,
- * дождавшийся начала обслуживания, уже не уходит.
+ * Model: Poisson arrivals λ, exponential service μ, c servers, each customer's
+ * patience ~ Exp(θ) (mean patience 1/θ). A customer who has entered service no
+ * longer abandons.
  *
- * Процесс размножения-гибели по числу заявок в системе n:
- *   рождение:  λ           (при любом n)
- *   гибель:    n·μ         при n ≤ c   (обслуживают)
- *              c·μ + (n−c)·θ  при n > c (обслуживают + уходят из очереди)
+ * Birth-death process over the number of jobs in the system n:
+ *   birth:  λ              (for any n)
+ *   death:  n·μ            for n ≤ c  (service)
+ *           c·μ + (n−c)·θ  for n > c  (service + abandonment from the queue)
  *
- * Отсюда p_n через произведение отношений — точное решение, не приближение.
+ * Hence p_n as a product of ratios — an exact solution, not an approximation.
  *
- * ⚠ ГЛАВНОЕ СВОЙСТВО, ради которого модель и нужна: цепочка ЭРГОДИЧНА ПРИ ЛЮБОЙ
- * загрузке, включая ρ ≥ 1. Знаменатель гибели растёт с n неограниченно (каждый
- * лишний в очереди добавляет θ), поэтому ряд сходится всегда. «Очередь уходит в
- * бесконечность» — свойство модели БЕЗ терпения, а не реальности.
+ * KEY PROPERTY, the reason the model is needed: the chain is ERGODIC AT ANY
+ * load, including ρ ≥ 1. The death rate grows without bound in n (each extra
+ * job in the queue adds θ), so the series always converges. "The queue goes
+ * to infinity" is a property of the model WITHOUT patience, not of reality.
  *
- * АНТИ-ЦИРКУЛЯРНОСТЬ (правило проекта): здесь реализован рекуррентный маршрут
- * (произведение отношений). Проверяется он ДРУГИМ маршрутом — прямым решением
- * уравнений баланса усечённой цепи через `solveLinear` (Гаусс с выбором главного
- * элемента) в замках, плюс предельным переходом θ→0 к независимо реализованному
- * Erlang C.
+ * ANTI-CIRCULARITY (project rule): this file implements the recurrent route
+ * (product of ratios). It is checked by a DIFFERENT route — a direct solution
+ * of the balance equations of the truncated chain via `solveLinear` (Gauss
+ * with pivoting) in the tests, plus the limit θ→0 to the independently
+ * implemented Erlang C.
  */
 
 /**
- * Предел числа состояний. Хвост p_n убывает быстрее геометрического (знаменатель
- * растёт линейно по n), поэтому обрыв на этом месте — не приближение, а защита
- * от бесконечного цикла при вырожденном вводе.
+ * Limit on the number of states. The tail p_n decays faster than geometrically
+ * (the denominator grows linearly in n), so cutting off here is not an
+ * approximation but a guard against an infinite loop on degenerate input.
  */
 export const ERLANG_A_MAX_STATES = 100_000;
 
-/** Относительный вклад хвоста, ниже которого суммирование прекращается. */
+/** Relative tail contribution below which the summation stops. */
 const TAIL_EPS = 1e-14;
 
 export interface ErlangAResult {
-  /** доля клиентов, ушедших НЕ ДОЖДАВШИСЬ обслуживания */
+  /** share of customers who left WITHOUT being served */
   pAbandon: number;
-  /** доля клиентов, которым пришлось ждать (прибор не был свободен сразу) */
+  /** share of customers who had to wait (no server was free on arrival) */
   pWait: number;
-  /** среднее число ждущих в очереди */
+  /** mean number waiting in the queue */
   Lq: number;
-  /** среднее время в очереди по ВСЕМ пришедшим (и ушедшим тоже): Lq/λ */
+  /** mean time in the queue over ALL arrivals (including those who abandoned): Lq/λ */
   Wq: number;
   /**
-   * ВЕРХНЯЯ ГРАНИЦА среднего ожидания у тех, кто дождался: Lq/throughput.
-   * Это НЕ точное E[Wq | дождался]: в Lq входит и время, которое провели в очереди
-   * ушедшие, а делится оно только на дождавшихся. Точная формула требует
-   * распределения виртуального ожидания и в Б1 не выводится — поэтому величина
-   * названа границей, а не «временем ожидания». Выдать её за точное значило бы
-   * повторить дефект «W выдали за τ» из Ф40 в новой одежде.
+   * UPPER BOUND on the mean wait of those who were served: Lq/throughput.
+   * This is NOT the exact E[Wq | served]: Lq also includes the time spent in the
+   * queue by those who abandoned, while it is divided only by those served. The
+   * exact formula needs the virtual waiting-time distribution and is not derived
+   * here — hence the value is named a bound, not a "waiting time". Presenting it
+   * as exact would be passing off one quantity as another.
    */
   WqServedUpper: number;
-  /** фактический поток обслуженных: λ·(1−pAbandon) */
+  /** actual served flow: λ·(1−pAbandon) */
   throughput: number;
-  /** доля занятости приборов по ФАКТИЧЕСКИ обслуженным: λ(1−pAbandon)/(cμ) */
+  /** server utilization by jobs ACTUALLY served: λ(1−pAbandon)/(cμ) */
   rhoEffective: number;
-  /** среднее число заявок в системе (очередь + на обслуживании) */
+  /** mean number of jobs in the system (queue + in service) */
   L: number;
-  /** сколько состояний реально просуммировано — чтобы обрыв был виден, а не подразумевался */
+  /** how many states were actually summed — so that the cut-off is visible, not implied */
   states: number;
 }
 
 /**
- * Erlang A: M/M/c+M с экспоненциальным терпением.
+ * Erlang A: M/M/c+M with exponential patience.
  *
- * @param lambda интенсивность входящего потока (>0)
- * @param mu     интенсивность обслуживания ОДНОГО прибора (>0)
- * @param c      число приборов (целое ≥1)
- * @param theta  интенсивность ухода из очереди (>0); среднее терпение = 1/theta
+ * @param lambda arrival rate (>0)
+ * @param mu     service rate of ONE server (>0)
+ * @param c      number of servers (integer ≥1)
+ * @param theta  abandonment rate from the queue (>0); mean patience = 1/theta
  */
 export function erlangA(lambda: number, mu: number, c: number, theta: number): ErlangAResult {
   if (!Number.isFinite(lambda) || lambda <= 0) throw new Error('erlangA: λ должно быть положительным');
   if (!Number.isFinite(mu) || mu <= 0) throw new Error('erlangA: μ должно быть положительным');
   if (!Number.isInteger(c) || c < 1) throw new Error('erlangA: c должно быть целым ≥ 1');
   if (!Number.isFinite(theta) || theta <= 0) {
-    // θ=0 — это уже другая модель (Erlang C), и она НЕ является предельным случаем
-    // с точки зрения кода: при θ=0 и ρ≥1 ряд расходится. Отказ вместо тихого NaN.
+    // θ=0 is a different model (Erlang C), and it is NOT a limiting case as far as
+    // the code is concerned: at θ=0 and ρ≥1 the series diverges. Throw instead of a silent NaN.
     throw new Error('erlangA: θ должно быть положительным; терпение ∞ — это Erlang C (erlangC/mmc)');
   }
 
   /**
-   * Ненормированные веса w_n = p_n / p_0, считаются рекуррентно.
-   * Нормировка в конце — иначе a^n/n! переполняется уже при a ≳ 170 (та же грабля,
-   * что чинили в erlangC и mmck: Math.pow улетал в ∞ и давал NaN).
+   * Unnormalized weights w_n = p_n / p_0, computed recurrently.
+   * Normalization comes last — otherwise a^n/n! overflows already at a ≳ 170 (the
+   * same pitfall as in erlangC and mmck: Math.pow went to ∞ and produced NaN).
    */
   let w = 1;          // w_0
   let sumAll = 1;     // Σ w_n
-  let sumBusy = 0;    // Σ_{n≥c} w_n — все состояния, где свободного прибора нет
-  let sumQueue = 0;   // Σ_{n>c} (n−c)·w_n — длина очереди
+  let sumBusy = 0;    // Σ_{n≥c} w_n — all states with no free server
+  let sumQueue = 0;   // Σ_{n>c} (n−c)·w_n — queue length
   let sumL = 0;       // Σ n·w_n
   let states = 1;
 
   /**
-   * ПЕРЕМАСШТАБИРОВАНИЕ (находка ревью, HIGH-1). Веса растут, пока λ больше
-   * текущей интенсивности гибели, и на больших c улетают в Infinity: замер
-   * ревью — `erlangA(700,1,720,0.5)` считался, а `erlangA(720,1,740,0.5)`
-   * возвращал СПЛОШНОЙ NaN. Молчаливый NaN в ЭТАЛОНЕ хуже отказа: на нём стоит
-   * риск-гейт блока, и «полоса не сошлась» выглядело бы как дефект движка.
-   * Держим все накопители в одном масштабе и делим их, когда вес разрастается.
+   * RESCALING. The weights grow while λ exceeds the current death rate and on
+   * large c overflow to Infinity: `erlangA(700,1,720,0.5)` was computed, while
+   * `erlangA(720,1,740,0.5)` returned NaN everywhere. A silent NaN in a
+   * REFERENCE is worse than a throw: gates downstream rely on it, and a
+   * mismatch would look like an engine defect. All accumulators are kept on one
+   * scale and divided together when the weight grows too large.
    */
   const RESCALE_AT = 1e250;
   const rescale = (): void => {
@@ -123,14 +124,14 @@ export function erlangA(lambda: number, mu: number, c: number, theta: number): E
     if (n > c) sumQueue += (n - c) * w;
     states = n + 1;
     if (w > RESCALE_AT) rescale();
-    // хвост исчерпан: и сам вес, и его вклад в очередь пренебрежимо малы
+    // tail exhausted: both the weight itself and its contribution to the queue are negligible
     if (n > c && w < TAIL_EPS * sumAll && (n - c) * w < TAIL_EPS * Math.max(sumQueue, 1e-300)) break;
   }
   /**
-   * Упор в потолок состояний — это НЕДОСЧИТАННЫЙ хвост, а не «получилось».
-   * Замер ревью: при θ=1e-4 ряд не сходился за 100 000 состояний и все метрики
-   * выходили NaN без единого слова. Теперь это громкий отказ: эталон, который
-   * молча отдаёт NaN, отравляет всё, что на него опирается.
+   * Hitting the state ceiling means an UNSUMMED tail, not "it worked".
+   * At θ=1e-4 the series did not converge within 100 000 states and all metrics
+   * came out as NaN without a word. Now it is a loud failure: a reference that
+   * silently returns NaN poisons everything that relies on it.
    */
   if (states >= ERLANG_A_MAX_STATES) {
     throw new Error(
@@ -149,18 +150,19 @@ export function erlangA(lambda: number, mu: number, c: number, theta: number): E
   const pWait = sumBusy * p0;
 
   /**
-   * Доля ушедших. По закону сохранения потока: поток уходов = θ·Lq (каждый ждущий
-   * уходит с интенсивностью θ), значит доля от входящего потока = θ·Lq/λ.
-   * Это ТОЖДЕСТВО процесса, а не приближение; в замках оно проверяется вторым
-   * маршрутом — балансом λ = throughput + уходы на решении усечённой цепи.
+   * Share of abandoned customers. By flow conservation: abandonment flow = θ·Lq
+   * (each waiting customer leaves at rate θ), so its share of the arrival flow is
+   * θ·Lq/λ. This is an IDENTITY of the process, not an approximation; the tests
+   * check it by a second route — the balance λ = throughput + abandonment on the
+   * solution of the truncated chain.
    */
   const pAbandon = (theta * Lq) / lambda;
   const throughput = lambda * (1 - pAbandon);
 
   /**
-   * Wq по ВСЕМ пришедшим (Литтл для очереди: в очереди стоят и те, кто уйдёт).
-   * Делить ту же Lq на throughput — уже ДРУГАЯ величина, и она завышает: см.
-   * комментарий у поля `WqServedUpper`.
+   * Wq over ALL arrivals (Little's law for the queue: it also holds those who
+   * will abandon). Dividing the same Lq by throughput is a DIFFERENT quantity
+   * and it overestimates: see the comment on the `WqServedUpper` field.
    */
   const Wq = Lq / lambda;
 
@@ -178,9 +180,9 @@ export function erlangA(lambda: number, mu: number, c: number, theta: number): E
 }
 
 /**
- * Веса состояний усечённой цепи (ненормированные, w_0 = 1) — вспомогательный
- * маршрут для замков: по ним строятся уравнения баланса, которые решаются
- * НЕЗАВИСИМЫМ алгоритмом (Гаусс), а не тем же произведением отношений.
+ * State weights of the truncated chain (unnormalized, w_0 = 1) — an auxiliary
+ * route for the tests: they are used to build balance equations solved by an
+ * INDEPENDENT algorithm (Gauss), not by the same product of ratios.
  */
 export function erlangAWeights(
   lambda: number, mu: number, c: number, theta: number, nMax: number,

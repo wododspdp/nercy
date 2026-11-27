@@ -1,8 +1,9 @@
 /**
- * ЭКРАН РЕЗУЛЬТАТА С ПУСТЫМ КОНФИГОМ СТАТЕЙ — блока «Почитать про главное» нет.
+ * RESULT SCREEN WITH AN EMPTY ARTICLE CONFIG — no "Read about the main issue" block.
  *
- * Конфиг подменяется модулем на ЗАВЕДОМО пустой, а не читается боевой: когда
- * владелец впишет статьи, этот замок не должен покраснеть на исправном коде.
+ * The config is mocked as a module with a KNOWN-empty one rather than read
+ * from production: once articles are added to the config, this test must not
+ * fail on correct code.
  */
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';

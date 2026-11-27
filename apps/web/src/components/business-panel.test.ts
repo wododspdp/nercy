@@ -1,21 +1,21 @@
 /**
- * Ф54 п.3 — ЗАМКИ НА ЭКРАН задач по замеренным данным бизнеса.
+ * LOCKS ON THE SCREEN of tasks on measured business data.
  *
- * ЗАМЕР ПЕРЕД ПРАВКОЙ: грепом по `apps/web/src` единственным потребителем
- * `BUSINESS_TASKS` был собственный тест логики. Четыре задачи существовали и
- * были недостижимы человеку — «код есть» ≠ «видно».
+ * Before the screen existed the only consumer of `BUSINESS_TASKS` in
+ * `apps/web/src` was its own logic test. Four tasks existed and were
+ * unreachable for a person — "the code exists" ≠ "it is visible".
  *
- * Что здесь заперто и чего НЕ проверяет `logic/business-tasks.test.ts`:
- *   • ПРОИСХОЖДЕНИЕ каждого числа видно СЛОВОМ (замер против условного) —
- *     инвариант пакета «смешивать их молча запрещено» живёт на экране;
- *   • ГРАНИЦЫ кейса напечатаны, а не подразумеваются;
- *   • напечатаны ВСЕ входные данные, без которых ответ не посчитать (доли
- *     ветвлений потока, смены, параметры сцен) — иначе задача нерешаема и
- *     «неверно» означает недостачу данных, а не незнание;
- *   • вердикт на экране РАЗЛИЧАЕТ верный ответ и правдоподобно-неверный.
+ * What is locked here and NOT checked by `logic/business-tasks.test.ts`:
+ *   • the PROVENANCE of every number is visible as a WORD (measured versus
+ *     conditional) — the package invariant "mixing them silently is forbidden" lives on screen;
+ *   • the case BOUNDS are printed, not implied;
+ *   • ALL inputs without which the answer cannot be computed are printed (flow
+ *     branching shares, shifts, scene parameters) — otherwise the task is
+ *     unsolvable and "wrong" means missing data, not ignorance;
+ *   • the verdict on screen TELLS a correct answer from a plausible wrong one.
  *
- * Видимость проверяется `visibleText` (без содержимого `<details>` и без
- * атрибутов): `toContain` по полной разметке к разнице слеп по построению.
+ * Visibility is checked with `visibleText` (without `<details>` content and
+ * without attributes): `toContain` on the full markup is blind to the difference by construction.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -38,12 +38,12 @@ function render(task: BusinessTask, verdicts: BusinessVerdict[] | null = null): 
 const vis = (task: BusinessTask, v: BusinessVerdict[] | null = null): string => visibleText(render(task, v));
 
 /**
- * Текст, как его ПРОЧИТАЕТ человек: пробелы схлопнуты (React ставит границу
- * тега между подписью и числом), сущности развёрнуты обратно.
+ * The text as a person will READ it: whitespace collapsed (React puts a tag
+ * boundary between a label and a number), entities decoded back.
  *
- * 🔴 Про сущности: разбор задачи начинается со слов «ρ > 1», и React отдаёт это
- * как `&gt;`. Замок, сравнивающий с исходной строкой, краснел бы НЕ ПОТОМУ, что
- * строки нет на экране, — то есть врал бы про предмет проверки.
+ * About entities: the task breakdown starts with "ρ > 1", and React emits that as
+ * `&gt;`. A lock comparing with the source string would fail NOT BECAUSE the
+ * line is missing on screen — it would lie about what it checks.
  */
 const tight = (s: string): string => s
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
@@ -76,14 +76,14 @@ describe('🔴 каждая задача целиком доезжает до э
     it(`«${task.title}»: условие, все числа, все вопросы — на виду`, () => {
       const v = tight(vis(task));
       expect(v).toContain(task.title);
-      // условие печатается целиком, а не первой строкой
+      // the statement is printed in full, not just its first line
       for (const line of task.narrative.split('\n').filter((l) => l.trim() !== '')) {
         expect(v, `строка условия пропала: ${line}`).toContain(tight(line));
       }
       for (const f of task.figures) {
         expect(v, `величина ${f.label} пропала`).toContain(f.label);
         expect(v, `значение ${f.label} пропало`).toContain(String(f.value));
-        // первоисточник числа — часть самого числа: без него «замер» это слово
+        // the original source of a number is part of the number: without it "measured" is just a word
         expect(v, `источник ${f.label} пропал`).toContain(f.source);
       }
       for (const q of task.questions) expect(v, `вопрос ${q.id} пропал`).toContain(q.prompt);
@@ -99,14 +99,13 @@ describe('🔴 каждая задача целиком доезжает до э
 
 describe('🔴 замер против условного: различие ВИДНО СЛОВОМ, а не значком и не цветом', () => {
   /**
-   * 🔴 ЭТОТ ЗАМОК БЫЛ СЛЕП, И ЭТО ПОКАЗАЛА МУТАЦИЯ. Первая версия проверяла
-   * `toContain('УСЛОВНОЕ')` — и ПЕРЕЖИЛА мутацию «печатать все числа как
-   * замер»: слово «УСЛОВНОЕ» стоит ещё и в тексте условия задачи («Поток 30
-   * отправлений в сутки — УСЛОВНОЕ число»). Присутствие слова на экране не
-   * значит, что помечено ТО САМОЕ число.
+   * THIS LOCK WAS BLIND, AND A MUTATION SHOWED IT. The first version checked that
+   * the "conditional" word is present — and SURVIVED the mutation "print all
+   * numbers as measured": the same word also stands in the task statement text.
+   * The presence of a word on screen does not mean THAT VERY number is marked.
    *
-   * Поэтому считается КОЛИЧЕСТВО пометок и сверяется с составом задачи. Подмена
-   * пометки у одного числа меняет оба счёта сразу.
+   * So the NUMBER of marks is counted and checked against the task composition.
+   * Swapping the mark of one number changes both counts at once.
    */
   const times = (hay: string, needle: string): number => hay.split(needle).length - 1;
 
@@ -121,8 +120,8 @@ describe('🔴 замер против условного: различие ВИ
   }
 
   it('🔴 сцена не вырождена: есть задача СМЕШАННОГО состава', () => {
-    // если бы у всех задач числа были одного рода, счёт выше зеленел бы и на
-    // экране, который печатает одно слово на всех
+    // if all tasks had numbers of one kind, the count above would be green even on
+    // a screen that prints one word for all
     expect(leg.figures.some((f) => f.kind === 'замер')).toBe(true);
     expect(leg.figures.some((f) => f.kind === 'условное')).toBe(true);
   });
@@ -141,7 +140,7 @@ describe('🔴 замер против условного: различие ВИ
 describe('🔴 задача обязана быть РЕШАЕМОЙ: всё нужное для счёта — на экране', () => {
   it('нагрузочная: ВСЕ доли ветвлений и все τ, включая те, чего нет в легенде', () => {
     const v = tight(vis(load));
-    // легенда не называет доли дожимов — без них спрос на труд не посчитать
+    // the legend does not name the follow-up shares — without them labour demand cannot be computed
     for (const n of load.flow) {
       expect(v, `узла ${n.id} нет на экране`).toContain(n.id);
       expect(v, `τ узла ${n.id} нет на экране`).toContain(String(n.tauHours));
@@ -184,8 +183,8 @@ describe('🔴 задача обязана быть РЕШАЕМОЙ: всё н�
   });
 
   it('🔴 сцена БЕЗ дороги названа словами, а не пустой ячейкой', () => {
-    // «дороги нет» — это факт сцены, ради которого задача и построена;
-    // пустое место читалось бы как «забыли напечатать»
+    // "no road" is a fact of the scene the task is built for;
+    // a blank would read as "forgot to print"
     const noRoad = Object.values(leg.scenes).find((n) => (n.transits ?? []).length === 0);
     expect(noRoad, 'в задаче «дорога или станция» обязана быть сцена без дороги').toBeDefined();
     expect(vis(leg)).toContain('дороги нет');
@@ -198,13 +197,13 @@ describe('🔴 задача обязана быть РЕШАЕМОЙ: всё н�
 });
 
 describe('🔴 вердикт на экране РАЗЛИЧАЕТ верный ответ и правдоподобно-неверный', () => {
-  // эталон считает движок/уравнения задачи, не автор теста
+  // the reference is computed by the engine / the task equations, not by the test author
   const truth = checkBusiness(load, {});
   const right: Record<string, number> = {};
   const wrong: Record<string, number> = {};
   for (const t of truth) {
     right[t.question] = t.expected;
-    // соседнее правдоподобное: та же величина, промах за полосой допуска
+    // a neighbouring plausible value: the same quantity, a miss beyond the tolerance band
     wrong[t.question] = t.expected + t.band * 2 + 1;
   }
 

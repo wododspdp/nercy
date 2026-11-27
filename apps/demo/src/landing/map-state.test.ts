@@ -1,10 +1,11 @@
 /**
- * ЗАМКИ НА РЕШЕНИЯ КАРТЫ.
+ * LOCKS ON THE MAP DECISIONS.
  *
- * 🔴 ПОЯВИЛИСЬ ПОСЛЕ РЕВЬЮ, КОТОРОЕ ВЫКЛЮЧИЛО ФИЧУ ЦЕЛИКОМ И ОСТАЛОСЬ ЗЕЛЁНЫМ.
- * Проверяется не «функция вызвана», а сами переходы: что делает отметка пункта,
- * что делает повторное нажатие, что происходит с фокусом и зоной, и что
- * состояние действительно берётся из ссылки.
+ * 🔴 ADDED AFTER THE WHOLE FEATURE COULD BE SWITCHED OFF WITH THE SUITE STAYING
+ * GREEN. What is checked is not "the function was called" but the transitions
+ * themselves: what checking an item does, what a repeated tap does, what
+ * happens to the focus and the zone, and that the state really comes from the
+ * link.
  */
 import { describe, expect, it } from 'vitest';
 import { parseLink } from '../logic/deep-link.js';
@@ -26,9 +27,9 @@ describe('отметка пункта', () => {
   });
 
   /**
-   * 🔴 ЧУЖОЙ ID НЕ МЕНЯЕТ СОСТОЯНИЕ. Карточки болей на странице и конфиг карты
-   * живут в разных файлах: опечатка в разметке не должна ни ронять секцию, ни
-   * отмечать несуществующее.
+   * 🔴 A FOREIGN ID DOES NOT CHANGE THE STATE. The pain cards on the page and
+   * the map config live in different files: a typo in the markup must neither
+   * crash the section nor check something that does not exist.
    */
   it('неизвестный пункт не меняет ничего', () => {
     const s = togglePain({ ...пусто, picked: ['chat-leads'] }, 'leads-intake');
@@ -38,8 +39,8 @@ describe('отметка пункта', () => {
   });
 
   /**
-   * Выбранный участок мог перестать гореть, а подсветка зоны пришла из ссылки —
-   * человек начал выбирать сам, значит и то и другое уходит.
+   * The selected node may have stopped being lit, and the zone highlight came
+   * from the link — the visitor started choosing personally, so both go away.
    */
   it('отметка снимает фокус участка и подсветку зоны', () => {
     const s = togglePain({ ...пусто, focus: 'traffic', zone: 'money' }, 'chat-leads');
@@ -71,8 +72,9 @@ describe('нажатие на участок', () => {
 
 describe('состояние из ссылки', () => {
   /**
-   * 🔴 ИМЕННО ЭТО РЕВЬЮ И ВЫКЛЮЧИЛО: `picked: []` вместо разбора адреса. Приход
-   * по ссылке из видео превращался в пустую карту, и ни один тест не падал.
+   * 🔴 EXACTLY WHAT COULD BE SWITCHED OFF UNNOTICED: `picked: []` instead of
+   * parsing the address. An arrival from a video link turned into an empty map,
+   * and no test failed.
    */
   it('боли из адреса становятся отмеченными', () => {
     const s = stateFromLink(пусто, parseLink('?pain=chat-leads,no-status'));
@@ -87,9 +89,9 @@ describe('состояние из ссылки', () => {
   });
 
   /**
-   * 🔴 `gclid` — ЭТО ТОЖЕ МЕТКА. Автотегирование Google Ads не спрашивает
-   * разрешения и ставит именно его; ревью замерило, что он сохранялся на
-   * лендинге и терялся на переходе в диагност — там, где считается конверсия.
+   * 🔴 `gclid` IS A TAG TOO. Google Ads auto-tagging does not ask permission
+   * and sets exactly this one; it was preserved on the landing page and lost on
+   * the transition to the diagnostic — right where the conversion is counted.
    */
   it('в диагност уезжают все метки, а не только utm_*', () => {
     const s = stateFromLink(пусто, parseLink('?pain=chat-leads&gclid=G1&fbclid=F2&ref=friend&utm_source=yt'));

@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-Прогон SimPy-реализации по общему спеку scenarios.json.
+Runs the SimPy implementation on the shared spec scenarios.json.
 
-Запуск:  tools/crossval/.venv/Scripts/python.exe tools/crossval/run_simpy.py [--workers N] [--R N]
-Выход:   tools/crossval/out/simpy_results.json  (по метрике массив из R чисел)
+Run:     tools/crossval/.venv/Scripts/python.exe tools/crossval/run_simpy.py [--workers N] [--R N]
+Output:  tools/crossval/out/simpy_results.json  (per metric, an array of R numbers)
 """
 from __future__ import annotations
 

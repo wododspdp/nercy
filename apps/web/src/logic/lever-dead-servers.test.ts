@@ -1,8 +1,8 @@
 /**
- * Б-681 (поток П5 волны U1, кейс ресторана): `set <шаг>.servers` у шага со сменами (`staffing`) физики не меняет —
- * число людей по часам ядро берёт из ступеней смены. Раньше `ops variant` писал «изменены числа: HOT.servers», а
- * `compare` давал базу бит-в-бит. Теперь — честный отказ с причиной (validate: L022, variant: invalid), как у торнадо.
- * Вход — модель кейса ресторана дословно (ветка casesA) с её же рычагом `cook4`.
+ * Restaurant case: `set <step>.servers` on a step with shifts (`staffing`) does not change the physics —
+ * the core takes the head count per hour from the shift steps. `ops variant` used to report "numbers changed: HOT.servers" while
+ * `compare` returned the baseline bit-for-bit. Now it is an honest refusal with a reason (validate: L022, variant: invalid), as in the tornado.
+ * The input is the restaurant case model verbatim with its own `cook4` lever.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';

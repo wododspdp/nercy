@@ -1,7 +1,7 @@
 /**
- * Б-623 (сливающий U1): `ops apply-fit` в хабе `ops`; `ops discover --fit-out` — разбиение «по часам суток» с часами
- * журнала, ⚠ неоднородности работы отдельными строками (предупреждения конверта), ровность прихода в отчёте и в файле
- * подбора, подсказка «перенести форму — ops apply-fit». Журналы — настоящим производителем (прогон → `modelLogCsv`).
+ * `ops apply-fit` in the `ops` hub; `ops discover --fit-out` — the "by hour of day" split with journal hours, work
+ * heterogeneity warnings as separate lines (envelope warnings), arrival evenness in the report and in the fit file,
+ * the hint "to transfer the shape use ops apply-fit". Journals come from the real producer (run → `modelLogCsv`).
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -16,9 +16,9 @@ const A = { net: 'l.csv', out: '-', full: false, unit: 'hour' } as const;
 const csvOf = (net: SandboxNet, horizon: number, seed = 5) => modelLogCsv(simulate(toNetworkCfg(net), { seed, warmup: 0, horizon, telemetry: { bucket: 100, eventLog: true } }));
 const day = (rates: Array<[number, number]>) => ({ kind: 'piecewise' as const, steps: rates.map(([until, rate]) => ({ until, rate })), after: 'repeat' as const });
 
-/** приход с пиком днём (λ 4 против 0,5), работа ровная */
+/** arrivals with a daytime peak (λ 4 against 0.5), even work */
 const peak: SandboxNet = { source: { lambda: 2, cv: 1, profile: day([[8, 0.5], [18, 4], [24, 0.5]]) }, stations: [{ id: 'S', serviceMean: 0.1, serviceCv: 1, servers: 5, out: [{ to: SANDBOX_SINK, prob: 1 }] }] };
-/** два типа заявок: b вдвое дольше на шаге — неоднородность работы по типам */
+/** two job types: b takes twice as long at the step — work heterogeneity by type */
 const twoTypes: SandboxNet = {
   source: { lambda: 0.8, cv: 1, classes: [{ id: 'a', share: 0.5, priority: 1, serviceMean: 0.5 }, { id: 'b', share: 0.5, priority: 1, serviceMean: 1 }] },
   stations: [{ id: 'S', serviceMean: 0.5, serviceCv: 0.6, shape: 'gamma', servers: 3, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
@@ -34,7 +34,7 @@ describe('Б-623: ops discover --fit-out после слияния u1p2', () => 
     const h = P.fits!.doc.arrival.find((t) => t.by === 'часы суток')!;
     expect(h.heterogeneous).toBe(true);
     expect(P.fits!.doc.arrival.map((t) => t.by)).toEqual(['часы суток', 'дни недели', 'типы по часам']);
-    // черновик действительно с профилем прихода — подпись «несёт профиль» не врёт
+    // the draft really has an arrival profile — the "carries a profile" label does not lie
     expect(importSandbox(P.netText!).net.source.profile).toBeDefined();
   });
 

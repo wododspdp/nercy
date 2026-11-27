@@ -1,16 +1,16 @@
 /**
- * Замки на АГРЕГАТ сборки по репликациям (BLOCKER 1 и 2 независимого ревью).
+ * Locks on the assembly AGGREGATE over replications.
  *
- * Дефект был не в движке, а в усреднении. Репликация, не собравшая в окне ни
- * одной заявки, отдаёт assemblyMean = 0 и попадала в среднее наравне с
- * остальными, тогда как времена ветвей усреднялись только по дошедшим. На экране
- * это дало сборку 2542 против медленнейшей ветви 2689 — число ВНЕ рамки, которую
- * панель сама же рисует, и подпись «в 0.97× дольше», то есть сборка выглядела
- * БЫСТРЕЕ ветви. Занижение доходило до −80%.
+ * The defect was not in the engine but in the averaging. A replication that assembled not a single
+ * job in the window gives assemblyMean = 0 and went into the mean on a par with
+ * the rest, while branch times were averaged only over those that arrived. On screen
+ * this gave an assembly of 2542 against the slowest branch at 2689 — a number OUTSIDE the bounds
+ * the panel itself draws, and the caption "0.97× longer", i.e. the assembly looked
+ * FASTER than a branch. The understatement reached −80%.
  *
- * Здесь запирается инвариант, а не реализация: `max_i W_i ≤ W_сборки ≤ Σ_i W_i`.
- * Он выведен независимо от кода агрегатора (см. @ops/analytic/forkjoin), поэтому
- * тест не может «согласиться» с неверным усреднением.
+ * What is locked here is the invariant, not the implementation: `max_i W_i ≤ W_assembly ≤ Σ_i W_i`.
+ * It is derived independently of the aggregator code (see @ops/analytic/forkjoin), so
+ * the test cannot "agree" with a wrong averaging.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type RunResult } from '@ops/core';
@@ -51,14 +51,14 @@ describe('агрегат сборки не выходит за собствен�
 
   it('РЕЖИМ ДЕФЕКТА: часть репликаций без сборок — рамка всё равно держится', () => {
     /*
-     * Ровно тот случай, что поймало ревью: медленная ветвь при редком потоке →
-     * в части репликаций за окно не собирается ничего. Наивное среднее по ВСЕМ
-     * репликациям (включая нули) роняло сборку ниже медленнейшей ветви.
+     * Exactly the case that was caught: a slow branch at a sparse flow →
+     * in some replications nothing is assembled within the window. A naive mean over ALL
+     * replications (including zeros) dropped the assembly below the slowest branch.
      */
     const reps = run(netWith(0.01, 3000), 5, 8000);
     const perRep = reps.map((r) => (r.joins ?? []).find((j) => j.id === 'JS1'));
     const empty = perRep.filter((j) => j !== undefined && j.assembled === 0).length;
-    expect(empty).toBeGreaterThan(0); // сцена воспроизведена, а не предположена
+    expect(empty).toBeGreaterThan(0); // the scene is reproduced, not assumed
 
     const a = aggregateJoins(reps).find((x) => x.id === 'JS1')!;
     const known = a.branchSojournMean.filter((x) => Number.isFinite(x));
@@ -67,14 +67,14 @@ describe('агрегат сборки не выходит за собствен�
       expect(a.assemblyMean).toBeGreaterThanOrEqual(slowest * 0.999);
     }
 
-    // и показываем, ПОЧЕМУ наивное среднее было неверным: оно ниже честного
+    // and we show WHY the naive mean was wrong: it is below the honest one
     const naive = perRep.reduce((s, j) => s + (j?.assemblyMean ?? 0), 0) / perRep.length;
     if (a.assembled > 0) expect(naive).toBeLessThan(a.assemblyMean);
   });
 
   it('число ветвей берётся МАКСИМУМОМ по репликациям, а не из нулевой', () => {
-    // при редкой сборке в нулевой репликации ветвей может не быть вовсе —
-    // отсюда на экране были «0 ветви» и рамка «∞ ≤ сборка ≤ 0.00»
+    // with rare assembly a zero replication may have no branches at all —
+    // hence the screen showed "0 branches" and the bounds "∞ ≤ assembly ≤ 0.00"
     const reps = run(netWith(0.01, 7000), 5, 8000);
     const lens = reps.map((r) => (r.joins ?? []).find((j) => j.id === 'JS1')?.branchSojournMean.length ?? 0);
     const a = aggregateJoins(reps).find((x) => x.id === 'JS1')!;
@@ -87,15 +87,15 @@ describe('агрегат сборки не выходит за собствен�
     const a = aggregateJoins(reps).find((x) => x.id === 'JS1')!;
     if (a.assembled === 0) {
       expect(Number.isNaN(a.assemblyMean)).toBe(true);
-      // ноль здесь означал бы «сборка мгновенная» — самое опасное из возможных врак
+      // a zero here would mean "the assembly is instant" — the most dangerous lie possible
       expect(a.assemblyMean).not.toBe(0);
     }
   });
 
   it('ветвь БЕЗ наблюдений даёт NaN, а не 0 — иначе «средняя ветвь» врёт вниз', () => {
-    // мутация «den > 0 ? num/den : 0» выживала: сцена не была воспроизведена ни
-    // одним тестом. Ноль здесь тянет среднюю ветвь вниз, и сборка снова
-    // оказывается «дольше средней» по фальшивой причине.
+    // the mutation "den > 0 ? num/den : 0" survived: the scene was not reproduced by
+    // any test. A zero here pulls the mean branch down, and the assembly again
+    // comes out "longer than the mean" for a false reason.
     const fake = (counts: number[], means: number[]): RunResult => ({
       joins: [{
         id: 'J', assembled: 5, branchesAbsorbed: 10, lateBranches: 0, orphanBranches: 0,
@@ -111,8 +111,8 @@ describe('агрегат сборки не выходит за собствен�
   });
 
   it('барьер, отсутствующий в НУЛЕВОЙ репликации, всё равно попадает в агрегат', () => {
-    // мутация «joinIdsOf только по нулевой репликации» выживала: барьер,
-    // не сработавший в первой реплике, исчезал бы из отчёта целиком
+    // the mutation "joinIdsOf only from replication zero" survived: a barrier
+    // that did not fire in the first replication would vanish from the report entirely
     const rep = (ids: string[]): RunResult => ({
       joins: ids.map((id) => ({
         id, assembled: 3, branchesAbsorbed: 6, lateBranches: 0, orphanBranches: 0,
@@ -127,8 +127,8 @@ describe('агрегат сборки не выходит за собствен�
   });
 
   it('взвешивание по assembled, а не простое среднее по репликациям', () => {
-    // синтетика: две репликации с разным весом; простое среднее дало бы 150,
-    // взвешенное — 110 (9 сборок по 100 и 1 по 200)
+    // synthetic: two replications with different weights; a plain mean would give 150,
+    // the weighted one — 110 (9 assemblies of 100 and 1 of 200)
     const fake = (assembled: number, assemblyMean: number): RunResult => ({
       joins: [{
         id: 'J', assembled, branchesAbsorbed: assembled * 2, lateBranches: 0, orphanBranches: 0,

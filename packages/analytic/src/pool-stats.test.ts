@@ -6,7 +6,7 @@ describe('ranks: дробные ранги с усреднением связо�
     expect(ranks([10, 30, 20])).toEqual([1, 3, 2]);
   });
   it('связки усредняются', () => {
-    // [5,5,9] → ранги первых двух = (1+2)/2 = 1.5, третий = 3
+    // [5,5,9] → ranks of the first two = (1+2)/2 = 1.5, the third = 3
     expect(ranks([5, 5, 9])).toEqual([1.5, 1.5, 3]);
   });
 });
@@ -22,7 +22,7 @@ describe('spearman: ранговая корреляция', () => {
     expect(spearman([1, 2, 3, 4], [1, 4, 9, 16])).toBeCloseTo(1, 10);
   });
   it('перестановка среднего порядка < 1', () => {
-    // истинный порядок [1,2,3,4], игрок перепутал 2↔3
+    // true order [1,2,3,4], the player swapped 2↔3
     const r = spearman([1, 2, 3, 4], [1, 3, 2, 4]);
     expect(r).toBeLessThan(1);
     expect(r).toBeGreaterThan(0.5);
@@ -59,7 +59,7 @@ describe('calibration: номинал в биномиальном CI покры�
     expect(v.coverage).toBeCloseTo(0.2, 10);
   });
   it('малая выборка не наказывается зря (широкий CI)', () => {
-    // 2/3 при номинале 0.8: CI широкий, номинал внутри → ok
+    // 2/3 at a nominal 0.8: the CI is wide, the nominal is inside → ok
     expect(calibration(2, 3, 0.8).ok).toBe(true);
   });
   it('n=0 бросает', () => {

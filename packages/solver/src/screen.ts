@@ -4,7 +4,7 @@ import type { Task } from '@ops/tasks';
 import { buildNetwork, fullConfig } from './build-network.js';
 import { solveTask, DEFAULT_SOLVE_OPTS, type SolveOpts } from './solve.js';
 
-/** Максимальная стоимость конфигурации (все серверы+буферы по max). */
+/** Maximum configuration cost (all servers + buffers at max). */
 export function maxConfigCost(task: Task): number {
   let cost = 0;
   for (const st of task.stations) {
@@ -17,9 +17,9 @@ export function maxConfigCost(task: Task): number {
 export interface ScreenResult {
   accepted: boolean;
   solvable: boolean;
-  /** стартовая (min) конфигурация НЕ проходит SLO */
+  /** the starting (min) configuration does NOT meet the SLO */
   nontrivial: boolean;
-  /** «тупое закидывание мощностью» (max-конфиг) выходит за бюджет */
+  /** "brute-force capacity" (the max configuration) exceeds the budget */
   bruteOvershoots: boolean;
   startPassRate: number;
   maxCost: number;
@@ -27,11 +27,11 @@ export interface ScreenResult {
 }
 
 /**
- * Скрининг задачи для пайплайна генерации (Прил. A требования):
- *  - solvable (solver находит проходящую конфигурацию в бюджете);
- *  - нетривиальна (стартовая min НЕ проходит SLO);
- *  - закидывание мощностью НЕ пробивает бюджет (max-конфиг дороже budget).
- * LLM не участвует — только движок/solver.
+ * Task screening for the generation pipeline:
+ *  - solvable (the solver finds a passing configuration within budget);
+ *  - non-trivial (the starting min configuration does NOT meet the SLO);
+ *  - throwing capacity at it does NOT fit the budget (the max configuration costs more than budget).
+ * No LLM involved — engine/solver only.
  */
 export function screenTask(task: Task, opts: SolveOpts = DEFAULT_SOLVE_OPTS): ScreenResult {
   const sol = solveTask(task, opts);
@@ -43,9 +43,9 @@ export function screenTask(task: Task, opts: SolveOpts = DEFAULT_SOLVE_OPTS): Sc
     warmup: opts.warmup,
     horizon: opts.horizon,
   });
-  // Ф54-rt: «старт проходит» обязано учитывать потери тем же правилом, что и
-  // отбор конфигураций — иначе один и тот же вердикт скажет «нерешаема» и
-  // «тривиальна, старт проходит» одновременно (замер ревью)
+  // "the start passes" must account for losses by the same rule as configuration
+  // selection — otherwise the same verdict would say both "unsolvable" and
+  // "trivial, the start passes" at once
   const startPassRate = passRateWithLoss(startRes, task.slo.p95LeadTime, task.slo.maxLossRate);
   const nontrivial = startPassRate < task.slo.passRate;
 

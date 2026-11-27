@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Прогон кейса через CLI. Запуск из корня репозитория: bash docs/cases/warehouse-delivery/run-all.sh
-# Окно: разогрев 1 неделя, горизонт 5 недель (часы), 5 повторов, сид 1 — выходы детерминированы.
+# Runs the case through the CLI. Run from the repository root: bash docs/cases/warehouse-delivery/run-all.sh
+# Window: warm-up 1 week, horizon 5 weeks (in hours), 5 replications, seed 1 — the outputs are deterministic.
 set -u
 D=docs/cases/warehouse-delivery
 O=$D/out

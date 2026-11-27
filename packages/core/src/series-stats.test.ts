@@ -1,12 +1,12 @@
 /**
- * Ф51-Б5 — замки на транзиентную статистику.
+ * Tests for transient statistics.
  *
- * ⚠ АНТИ-ЦИРКУЛЯРНОСТЬ. Ни одна величина здесь не сверяется с числом,
- * посчитанным ЕЮ ЖЕ. Маршруты независимые:
- *   • автокорреляция — процессы с ИЗВЕСТНОЙ автокорреляцией (белый шум → 0,
- *     детерминированная периодика → пики, AR(1) с φ → φ^k) плюс сверка лага 1 с
- *     ЧУЖОЙ реализацией `lag1Autocorrelation` из `@ops/analytic`;
- *   • доля перегруза и пики — ряды, посчитанные РУКАМИ на бумаге.
+ * ⚠ ANTI-CIRCULARITY. No quantity here is checked against a number computed
+ * BY ITSELF. The routes are independent:
+ *   • autocorrelation — processes with KNOWN autocorrelation (white noise → 0,
+ *     deterministic periodicity → peaks, AR(1) with φ → φ^k) plus a check of lag 1 against
+ *     a FOREIGN implementation, `lag1Autocorrelation` from `@ops/analytic`;
+ *   • overload share and peaks — series computed BY HAND on paper.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -17,11 +17,11 @@ import type { SeriesPoint } from './sim.js';
 import { mulberry32 } from './rng.js';
 import { lag1Autocorrelation } from '@ops/analytic';
 
-/** Ряд из готовых значений с шагом 1 — «бумажный» вход. */
+/** A series of given values with step 1 — a "paper" input. */
 const ramp = (values: number[], step = 1): LoadPoint[] =>
   values.map((value, i) => ({ t: i * step, dt: step, value }));
 
-/** Стандартное нормальное по Боксу–Мюллеру: нужен ИМЕННО белый шум. */
+/** Standard normal via Box–Muller: white noise SPECIFICALLY is needed. */
 function whiteNoise(n: number, seed: number): number[] {
   const rng = mulberry32(seed);
   const out: number[] = [];
@@ -35,7 +35,7 @@ function whiteNoise(n: number, seed: number): number[] {
   return out;
 }
 
-/** AR(1): x_t = φ·x_{t−1} + ε. Теория: ρ_k = φ^k. */
+/** AR(1): x_t = φ·x_{t−1} + ε. Theory: ρ_k = φ^k. */
 function ar1(n: number, phi: number, seed: number): number[] {
   const eps = whiteNoise(n, seed);
   const out: number[] = [];
@@ -56,18 +56,18 @@ describe('Ф51-Б5: автокорреляция — процессы с ИЗВ�
     for (let k = 1; k <= 20; k++) {
       expect(Math.abs(acf[k]!)).toBeLessThan(noise);
     }
-    // ЧИСЛО: максимум по 20 лагам
+    // NUMBER: the maximum over 20 lags
     const worst = Math.max(...acf.slice(1).map(Math.abs));
-    expect(worst).toBeLessThan(0.032); // порог шума = 0.0316
+    expect(worst).toBeLessThan(0.032); // noise threshold = 0.0316
   });
 
   it('детерминированная периодика: пики РОВНО на кратных периоду', () => {
-    // косинус с периодом 12: теория даёт ρ_k = cos(2πk/12)
+    // a cosine with period 12: theory gives ρ_k = cos(2πk/12)
     const period = 12;
     const xs = Array.from({ length: 1_200 }, (_, i) => Math.cos((2 * Math.PI * i) / period));
     const acf = autocorrelation(xs, 24);
-    for (const k of [12, 24]) expect(acf[k]!).toBeGreaterThan(0.95); // максимум на периоде
-    for (const k of [6, 18]) expect(acf[k]!).toBeLessThan(-0.95); // противофаза
+    for (const k of [12, 24]) expect(acf[k]!).toBeGreaterThan(0.95); // maximum at the period
+    for (const k of [6, 18]) expect(acf[k]!).toBeLessThan(-0.95); // antiphase
     expect(acf[3]!).toBeCloseTo(Math.cos((2 * Math.PI * 3) / period), 2); // ≈ 0
   });
 
@@ -78,7 +78,7 @@ describe('Ф51-Б5: автокорреляция — процессы с ИЗВ�
     for (let k = 1; k <= 6; k++) {
       expect(acf[k]!).toBeCloseTo(phi ** k, 1);
     }
-    // ЧИСЛО: r₁ измеренный против теоретического 0.8
+    // NUMBER: measured r₁ against the theoretical 0.8
     expect(Math.abs(acf[1]! - phi)).toBeLessThan(0.02);
   });
 
@@ -110,7 +110,7 @@ describe('Ф51-Б5: сводка автокорреляции честна пр�
   it('на AR(1) эффективное n падает предсказуемо: τ ≈ (1+φ)/(1−φ)', () => {
     const phi = 0.8;
     const s = autocorrSummary(ramp(ar1(20_000, phi, 5)), 200);
-    // внешняя формула интегрального времени AR(1): (1+φ)/(1−φ) = 9
+    // the external formula for the integrated time of AR(1): (1+φ)/(1−φ) = 9
     expect(s.tau).toBeGreaterThan(7);
     expect(s.tau).toBeLessThan(11);
     expect(s.effectiveN).toBeLessThan(s.n / 7);
@@ -121,12 +121,12 @@ describe('Ф51-Б5: сводка автокорреляции честна пр�
     const s = autocorrSummary(ramp(whiteNoise(5_000, 31337)), 100);
     expect(s.tau).toBeLessThan(1.3);
     expect(s.ciWidening).toBeLessThan(1.15);
-    expect(s.memoryLag).toBe(1); // забывает мгновенно
+    expect(s.memoryLag).toBe(1); // forgets instantly
   });
 });
 
 describe('Ф51-Б5: перегруз и пики — ряд, посчитанный руками', () => {
-  /** 10 бакетов по 1: три подряд выше 0.9, потом провал, потом два выше. */
+  /** 10 buckets of 1: three in a row above 0.9, then a dip, then two above. */
   const hand = ramp([0.5, 0.95, 1.2, 1.0, 0.4, 0.4, 0.4, 0.91, 1.5, 0.2]);
 
   it('доля времени в перегрузе = 5/10, эпизодов два', () => {
@@ -142,25 +142,25 @@ describe('Ф51-Б5: перегруз и пики — ряд, посчитанн�
     expect(s.longest!.duration).toBe(3);
     expect(s.longest!.depth).toBeCloseTo(1.2, 12);
     expect(s.deepest!.depth).toBeCloseTo(1.5, 12);
-    expect(s.deepest!.duration).toBe(2); // самый глубокий — НЕ самый длинный
-    // площадь превышения: (0.05+0.3+0.1)·1 = 0.45 против (0.01+0.6)·1 = 0.61
+    expect(s.deepest!.duration).toBe(2); // the deepest is NOT the longest
+    // excess area: (0.05+0.3+0.1)·1 = 0.45 versus (0.01+0.6)·1 = 0.61
     expect(s.episodes[0]!.excessArea).toBeCloseTo(0.45, 12);
     expect(s.episodes[1]!.excessArea).toBeCloseTo(0.61, 12);
-    expect(s.heaviest).toBe(s.episodes[1]); // тяжелее КОРОТКИЙ, но глубокий
+    expect(s.heaviest).toBe(s.episodes[1]); // the SHORT but deep one is heavier
   });
 
   it('среднее прячет перегруз: 0.746 против «половину времени выше 0.9»', () => {
     const s = overloadStats(hand, 0.9);
     expect(s.mean).toBeCloseTo(0.746, 12);
-    expect(s.mean).toBeLessThan(0.9); // среднее говорит «запас есть»
-    expect(s.share).toBe(0.5); // а половину окна запаса не было
+    expect(s.mean).toBeLessThan(0.9); // the mean says "there is slack"
+    expect(s.share).toBe(0.5); // yet for half the window there was none
   });
 
   it('разрыв во времени РВЁТ эпизод (два прогона не склеиваются в один пик)', () => {
     const broken: LoadPoint[] = [
       { t: 0, dt: 1, value: 1.1 },
       { t: 1, dt: 1, value: 1.1 },
-      { t: 100, dt: 1, value: 1.1 }, // дыра
+      { t: 100, dt: 1, value: 1.1 }, // a gap
     ];
     const s = overloadStats(broken, 0.9);
     expect(s.episodes.length).toBe(2);
@@ -179,7 +179,7 @@ describe('Ф51-Б5: перегруз и пики — ряд, посчитанн�
       { t: 9, dt: 1, value: 2.0 },
     ];
     const s = overloadStats(pts, 0.9);
-    expect(s.share).toBeCloseTo(0.1, 12); // а не 0.5 «один бакет из двух»
+    expect(s.share).toBeCloseTo(0.1, 12); // not 0.5 "one bucket out of two"
     expect(s.mean).toBeCloseTo(0.29, 12);
   });
 });
@@ -191,11 +191,11 @@ describe('Ф51-Б5: ρ(t) из ряда — знаменатель и числи
 
   it('заблокированный сервер входит в занятость (урок Ф23)', () => {
     const s = utilizationSeries([pt({ busy: 1, blocked: 3 })], 'A', 4);
-    expect(s[0]!.value).toBe(1); // а не 0.25 «запас есть»
+    expect(s[0]!.value).toBe(1); // not 0.25 "there is slack"
   });
 
   it('делится на МОЩНОСТЬ МОМЕНТА, если ряд её несёт', () => {
-    // штат 7, в смене 2: замер Ф23 давал 0.239 вместо 0.915
+    // headcount 7, 2 on shift: this used to give 0.239 instead of 0.915
     const s = utilizationSeries([pt({ busy: 1.83, servers: 2 })], 'A', 7);
     expect(s[0]!.value).toBeCloseTo(0.915, 12);
   });
@@ -205,17 +205,17 @@ describe('Ф51-Б5: ρ(t) из ряда — знаменатель и числи
   });
 
   /**
-   * 🔴 РЕВЬЮ: «знаменателя НЕ ПЕРЕДАЛИ» и «мощности НЕ БЫЛО» — разные вещи, а
-   * гард `!(c > 0)` их не различал. Ночная смена (`servers: 0`, ровно пресет
-   * «+ рабочий день») роняла разбор ряда, а ErrorBoundary в приложении нет —
-   * падал весь экран, то есть числа, с которыми сверяется выгрузка, не
-   * существовали вовсе.
+   * 🔴 "NO denominator was PASSED" and "there WAS NO capacity" are different things, and
+   * the guard `!(c > 0)` did not tell them apart. A night shift (`servers: 0`, exactly the
+   * "+ working day" preset) crashed series analysis, and the app has no ErrorBoundary —
+   * the whole screen went down, i.e. the numbers the export is checked against did not
+   * exist at all.
    */
   it('нулевая МОЩНОСТЬ — состояние системы: бакет не идёт в знаменатель', () => {
     const ночь = utilizationSeries([pt({ busy: 0, servers: 0 })], 'A', 3);
-    expect(ночь).toHaveLength(0); // а не бросок и не Infinity
+    expect(ночь).toHaveLength(0); // not a throw and not Infinity
 
-    // смешанные сутки: считается только сменное время, как у занятости человека
+    // a mixed day: only shift time counts, as with a person's utilization
     const сутки = utilizationSeries([
       pt({ t: 0, dt: 8, busy: 0, servers: 0 }),
       pt({ t: 8, dt: 10, busy: 1.5, servers: 3 }),
@@ -224,7 +224,7 @@ describe('Ф51-Б5: ρ(t) из ряда — знаменатель и числи
     expect(сутки).toHaveLength(1);
     expect(сутки[0]!.value).toBeCloseTo(0.5, 12);
 
-    // 🔴 и дообслуживание в нулевую смену не даёт бесконечности
+    // 🔴 and finishing service into a zero shift does not give infinity
     expect(utilizationSeries([pt({ busy: 0.4, servers: 0 })], 'A', 3)).toHaveLength(0);
   });
 

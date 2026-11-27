@@ -1,7 +1,7 @@
 /**
- * Б-9: детерминированное сравнение строк — по кодовым единицам UTF-16, без локали. `localeCompare` без локали берёт
- * правила ICU среды (язык ОС, версия Node), и порядок ничьих «плыл» между машинами: discover, профили журнала,
- * разбор ошибок. Здесь порядок один везде.
+ * Deterministic string comparison — by UTF-16 code units, locale-free. `localeCompare` without a locale uses the
+ * environment's ICU rules (OS language, Node version), so the order of ties drifted between machines: discover,
+ * log profiles, error analysis. Here the order is the same everywhere.
  */
 export function cmpCode(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;

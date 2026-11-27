@@ -4,36 +4,35 @@ import { singleStationNet } from './builders.js';
 import { kingmanWqMultiServer, checkPinnedBand } from '@ops/analytic';
 
 /**
- * Аппроксимация Sakasegawa (многосерверный Кингман) для G/G/c ранее НЕ имела
- * DES-оракула. Ф6: DES G/G/c (lognormal вход+сервис) против Sakasegawa в
- * ЗАКРЕПЛЁННОЙ полосе (R6: число в тесте, не проза).
+ * The Sakasegawa approximation (multi-server Kingman) for G/G/c previously had NO
+ * DES oracle. Here: DES G/G/c (lognormal arrivals + service) against Sakasegawa
+ * within a PINNED band (a number in the test, not prose).
  *
- * ЗАДОКУМЕНТИРОВАННОЕ РАСХОЖДЕНИЕ (числом, ENFORCED по 3 сидам). Полная таблица
- * с обоснованием — docs/validation-discrepancies.md. При НИЗКОЙ вариабельности
- * (ca²=0.25, cs²=0.5625) Sakasegawa СИСТЕМАТИЧЕСКИ ПЕРЕОЦЕНИВАЕТ Wq; разрыв
- * сжимается с ростом ρ (интерполяция калибрована к M/M/c):
+ * DOCUMENTED DISCREPANCY (as numbers, ENFORCED on 3 seeds). At LOW variability
+ * (ca²=0.25, cs²=0.5625) Sakasegawa SYSTEMATICALLY OVERESTIMATES Wq; the gap
+ * shrinks as ρ grows (the interpolation is calibrated to M/M/c):
  *     c=2 ρ=0.70 → ≈30% | c=2 ρ=0.85 → ≈13% | c=2 ρ=0.90 → ≈8% | c=3 ρ=0.80 → ≈23%
- * DES доверенный: M/M/2 валидирован против Erlang C ±6% (mmc.test.ts).
+ * The DES is trusted: M/M/2 is validated against Erlang C within ±6% (mmc.test.ts).
  *
- * Полоса ДВУСТОРОННЯЯ [relLo, relHi] с relLo>0 — сильнее одностороннего «≤hi»:
- * сломанный движок, вернувший ≈Sak (relDiff→0), ПРОВАЛИТСЯ, а не пролезет.
- * Каждый сид проверяется ОТДЕЛЬНО → робастность закреплена, а не заявлена.
+ * The band is TWO-SIDED [relLo, relHi] with relLo>0 — stronger than a one-sided "≤hi":
+ * a broken engine returning ≈Sak (relDiff→0) will FAIL rather than slip through.
+ * Each seed is checked SEPARATELY → robustness is pinned, not merely claimed.
  */
 describe('Sakasegawa G/G/c vs DES в закреплённой полосе', () => {
   const cvA = 0.5;
   const cvS = 0.75;
   const seeds = [1313, 7, 2024] as const;
 
-  // [c, ρ, horizon, [relLo, relHi]]. Полосы впритык к наблюдаемому + скромный запас.
+  // [c, ρ, horizon, [relLo, relHi]]. The bands are tight around the observed values + a modest margin.
   const configs: Array<[c: number, rho: number, horizon: number, band: [number, number]]> = [
-    [2, 0.70, 400_000, [0.25, 0.35]], // набл. 29.6–31.0%
-    [2, 0.85, 600_000, [0.08, 0.18]], // набл. 12.3–13.9%
-    [2, 0.90, 800_000, [0.04, 0.13]], // набл. 6.6–9.5%
-    [3, 0.80, 500_000, [0.17, 0.28]], // набл. 22.0–23.8%
+    [2, 0.70, 400_000, [0.25, 0.35]], // observed 29.6–31.0%
+    [2, 0.85, 600_000, [0.08, 0.18]], // observed 12.3–13.9%
+    [2, 0.90, 800_000, [0.04, 0.13]], // observed 6.6–9.5%
+    [3, 0.80, 500_000, [0.17, 0.28]], // observed 22.0–23.8%
   ];
 
   for (const [c, rho, horizon, [lo, hi]] of configs) {
-    const lambda = rho * c; // μ=1 на сервер → ρ = λ/(c·μ)
+    const lambda = rho * c; // μ=1 per server → ρ = λ/(c·μ)
     const wqK = kingmanWqMultiServer(rho, cvA * cvA, cvS * cvS, 1, c);
 
     for (const seed of seeds) {

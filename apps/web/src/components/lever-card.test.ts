@@ -1,7 +1,7 @@
 /**
- * W4b (М5, сквозная проверка private reference case 24.11): «что изменить» — из рычагов САМОЙ модели (`net.levers`) в CLI
- * (`ops optimize`: карточка в конверте и в логе) и во вкладке «Решение»; деньги карточки решения — в валюте модели
- * (только подпись: число то же). Вход — настоящий перебор `optimize` (через `opsOptimizeRun`) и `buildDecision`.
+ * "What to change" comes from the levers of the MODEL ITSELF (`net.levers`) in the CLI
+ * (`ops optimize`: the card in the envelope and in the log) and in the decision tab; the decision card money is in the model
+ * currency (the label only: the number is the same). The input is a real `optimize` search (through `opsOptimizeRun`) and `buildDecision`.
  */
 import { describe, it, expect } from 'vitest';
 import React from 'react';
@@ -39,9 +39,9 @@ describe('W4b М5: карточка «что изменить» из рычаг�
     expect(sp(c.verdict)).toBe(`Сделать: «Второй человек на выдаче» — 100 ₾/нед; время прохода (p95) ${r.report!.base.mean.toLocaleString('ru-RU', { maximumFractionDigits: 2 }).replace(SP, ' ')} → ${best.mean.toLocaleString('ru-RU', { maximumFractionDigits: 2 }).replace(SP, ' ')} ед. времени (−${Math.abs(Math.round((best.mean / r.report!.base.mean - 1) * 100))} %)`);
     const L = c.lines.map(sp).join('\n');
     expect(L).toContain('★ «Второй человек на выдаче»: 100 ₾/нед →');
-    expect(L).not.toContain('«Медленнее»'); // не на Парето: дороже ничего, а хуже базы
+    expect(L).not.toContain('«Медленнее»'); // not on the Pareto front: nothing costs more, and it is worse than the base
     expect(L).toContain('Метод: перебор рычагов модели');
-    // ревью W4: порог `--min-effect` из CLI доходит до карточки
+    // the `--min-effect` threshold from the CLI reaches the card
     const hi = await opsOptimizeRun(exportSandbox(net), 'n.json', { ...A, minEffect: 99.9 });
     expect(hi.card!.verdict).toMatch(/^Не существенно: лучший набор «Второй человек на выдаче».*меньше порога существенности 99,9 % от базы/);
   }, 120_000);
@@ -56,11 +56,11 @@ describe('W4b М5: карточка «что изменить» из рычаг�
     expect(c.lines.join('\n')).toContain('от базы не отличить');
     expect(c.lines.at(-1)).toContain('(валюта не задана: costs.currency)');
     expect(c.verdict).toContain('100/нед');
-    // при перепроверке итог — `final`, не лидер первых прогонов; итог хуже базы — «Менять нечего», а не «Сделать»
+    // on re-check the outcome is `final`, not the leader of the first runs; an outcome worse than the base — "nothing to change", not "do"
     const fin = { levers: ['второй'], cost: 100, mean: 5.5, lo: 5.4, hi: 5.6, R: 30, screening: base };
     expect(leverCard(net, { ...rep, rows: [...rep.rows, near], best: near, recheck: {} as never, final: fin }).verdict).toMatch(/^Менять нечего/);
     expect(leverCard(net, { ...rep, rows: [...rep.rows, near], best: rep.best, recheck: {} as never, final: { ...fin, mean: 4, lo: 3.9, hi: 4.1 } }).verdict).toMatch(/^Сделать: «Второй человек на выдаче» — 100 ₾\/нед; время прохода \(p95\) 5 → 4 /);
-    // строка «без изменений» — не рычаг (её нет), вне бюджета — сказано, около нуля — с десятыми («−0,2 %», а не «±0 %»)
+    // the "no change" row is not a lever (there is none), out of budget — said so, near zero — with tenths ("−0,2 %", not "±0 %")
     const far = { levers: ['хуже'], cost: 10, mean: 4.99, lo: 4.9, hi: 5.08, deltaPct: -0.2, pareto: true, inBudget: false };
     const c2 = leverCard(net, { ...rep, rows: [...rep.rows, far], best: far });
     const L2 = c2.lines.map(sp).join('\n');
@@ -72,13 +72,13 @@ describe('W4b М5: карточка «что изменить» из рычаг�
     const base = { mean: 5, lo: 4.98, hi: 5.02 };
     const row0 = { levers: [], cost: 0, ...base, deltaPct: 0, pareto: true, inBudget: true };
     const rep = { objective: 'leadP95', base, rows: [row0], best: row0, search: 'полный перебор' as const, evals: 1, notes: [] };
-    // −0,4 %, различимо (ДИ не перекрываются) — раньше «Сделать: … (±0 %)»
+    // −0,4 %, distinguishable (the CIs do not overlap) — earlier "do: … (±0 %)"
     const tiny = { levers: ['второй'], cost: 100, mean: 4.98, lo: 4.97, hi: 4.975, deltaPct: -0.4, pareto: true, inBudget: true };
     const c = leverCard(net, { ...rep, rows: [row0, tiny], best: tiny });
     expect(sp(c.verdict)).toBe('Не существенно: лучший набор «Второй человек на выдаче» — 100 ₾/нед; время прохода (p95) 5 → 4,98 ед. времени (−0,4 %) — меньше порога существенности 5 % от базы (--min-effect); менять ради этого не нужно');
-    // порог задан флагом — 0,3 %: это уже «Сделать»
+    // the threshold is set by the flag — 0,3 %: this is already "do"
     expect(leverCard(net, { ...rep, rows: [row0, tiny], best: tiny }, 0.3).verdict).toMatch(/^Сделать: «Второй человек на выдаче»/);
-    // ровно на пороге (−5 %) — существенно; чуть меньше (−4,9 %) — нет
+    // exactly at the threshold (−5 %) — material; slightly less (−4,9 %) — not
     const at = (m: number): string => leverCard(net, { ...rep, rows: [row0, { ...tiny, mean: m, lo: m - 0.01, hi: m + 0.01 }], best: { ...tiny, mean: m, lo: m - 0.01, hi: m + 0.01 } }).verdict;
     expect(at(4.75)).toMatch(/^Сделать/);
     expect(at(4.755)).toMatch(/^Не существенно/);
@@ -88,7 +88,7 @@ describe('W4b М5: карточка «что изменить» из рычаг�
     const r = await opsOptimizeRun(exportSandbox(net), 'n.json', A);
     const html = renderToStaticMarkup(React.createElement(LeverCardView, { card: r.card! }));
     for (const l of [r.card!.verdict, ...r.card!.lines]) expect(html).toContain(l.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
-    // контейнер читает стор (в браузере); в рендер-тесте — тот же вид с теми же данными
+    // the container reads the store (in the browser); in a render test — the same view with the same data
     const view = (n: SandboxNet, lc: { net: SandboxNet; card: typeof r.card } | null): string =>
       sp(renderToStaticMarkup(React.createElement(ModelLeversView, { net: n, run: { seed: 9, replications: 4, warmup: 200, horizon: 10200 }, leverCard: (lc === null ? null : { ...lc, run: { seed: 9, replications: 4, warmup: 200, horizon: 10200 } }) as never, running: false, onBuild: () => {} })));
     const panel = view(net, { net, card: r.card! });
@@ -96,13 +96,13 @@ describe('W4b М5: карточка «что изменить» из рычаг�
     expect(panel).toContain('«Медленнее» — 10 ₾/нед');
     expect(panel).toContain('data-testid="lever-card"');
     expect(panel).toContain('Перебрать рычаги модели');
-    // модель сменилась — карточка не показывается как свежая
+    // the model changed — the card is not shown as fresh
     const stale = view({ ...net }, { net, card: r.card! });
     expect(stale).not.toContain('data-testid="lever-card"');
     expect(stale).toContain('Модель изменилась после перебора');
-    // без рычагов модели — блока нет
+    // no model levers — no block
     expect(view({ ...net, levers: undefined }, null)).toBe('');
-    // панель целиком рендерится (контейнер подключён)
+    // the whole panel renders (the container is wired)
     expect(renderToStaticMarkup(React.createElement(DecisionPanel))).toContain('Артефакт решения');
   }, 120_000);
 
@@ -141,7 +141,7 @@ describe('W4b М5: деньги карточки решения — в валю�
     expect(md.split('\n').filter((l) => l.includes('$'))).toEqual([]);
     expect(md).toContain(' ₾');
     expect(renderDecisionMarkdown(usd)).toContain('$');
-    // текст вердикта — та же фраза, другая подпись
+    // the verdict text is the same phrase with another label
     expect(gel.verdict.text.replace(/ ₾/g, '').replace(/\$/g, '')).toBe(usd.verdict.text.replace(/\$/g, ''));
   }, 120_000);
 });

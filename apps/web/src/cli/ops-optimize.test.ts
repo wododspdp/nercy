@@ -1,5 +1,5 @@
 /**
- * `ops optimize` — каждый вариант идёт тем же прогоном, что `ops run` и кнопка ▶ (хранилище, сид).
+ * `ops optimize` — every candidate goes through the same run as `ops run` and the ▶ button (store, seed).
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';

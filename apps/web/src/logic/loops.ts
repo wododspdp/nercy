@@ -1,12 +1,13 @@
 /**
- * Циклы 07.11 (владелец: «продумать циклы — функционала будто нет»). Возврат на доработку движок считал верно, но
- * экран молчал. Здесь — какие возвраты есть и во сколько раз петля умножает проходы участка.
+ * Rework loops. The engine always computed a return for rework correctly, but
+ * the screen said nothing. This file answers which returns exist and by how much a loop multiplies the passes through a section.
  *
- * Ревью шага 1: первый критерий «возврат = ребро на шаг не дальше от входа» (BFS) записывал в возвраты выходы в SINK,
- * пропуски шага и связи между параллельными ветками. Теперь возврат — ОБРАТНОЕ ребро обхода в глубину от входа по
- * рёбрам с ненулевой долей (ребро на шаг, который сейчас на пути обхода, — из него снова дойти до источника ребра).
- * Сток и мёртвая очередь — не шаги. Повтор попытки (самопетля с политикой повторов) помечен `retry` — это не доработка.
- * Один и тот же ответ берут холст (дуга «↩») и сводка.
+ * An earlier criterion "a return = an edge to a step no farther from the entry" (BFS) classified exits to SINK,
+ * step skips and links between parallel branches as returns. Now a return is a BACK edge of a depth-first traversal
+ * from the entry over edges with a non-zero share (an edge to a step currently on the traversal path — from it the
+ * edge's source can be reached again). The sink and the dead-letter queue are not steps. A retry (a self-loop with a
+ * retry policy) is marked `retry` — it is not rework.
+ * The canvas (the "↩" arc) and the summary use the same answer.
  */
 import { visitRatios, sourceRoute, hasTagRoutes, hasTimeRoutes, hasClassRoutes, SANDBOX_SINK, SANDBOX_DLQ, type SandboxNet } from './sandbox.js';
 
@@ -14,7 +15,7 @@ export interface LoopEdge { from: string; to: string; prob: number; self: boolea
 
 type FlowEdge = { to: string; prob: number; retry: boolean };
 
-/** Рёбра всех узлов сети, по которым идёт поток (доля > 0, не в сток и не в мёртвую очередь). */
+/** Edges of all network nodes that carry flow (share > 0, not to the sink and not to the dead-letter queue). */
 function flowEdges(net: SandboxNet): Map<string, FlowEdge[]> {
   const m = new Map<string, FlowEdge[]>();
   const add = (id: string, es: ReadonlyArray<{ to: string; prob: number; retry?: unknown }>) =>
@@ -26,7 +27,7 @@ function flowEdges(net: SandboxNet): Map<string, FlowEdge[]> {
   return m;
 }
 
-/** Расстояние шага от входа (число переходов по рёбрам с потоком) — для порядка целей в «↩ Возврат на доработку». */
+/** Distance of a step from the entry (the number of transitions over edges with flow) — for ordering targets in "↩ Return for rework". */
 export function distFromEntry(net: SandboxNet): Map<string, number> {
   const g = flowEdges(net);
   const dist = new Map<string, number>();
@@ -41,19 +42,19 @@ export function distFromEntry(net: SandboxNet): Map<string, number> {
 }
 
 /**
- * Обратные рёбра обхода в глубину от входа (итеративно — сеть 200+ узлов не переполнит стек).
- * Ревью шага 2: какое ребро цикла станет «возвратом», зависело от порядка выходов — правка рёбер переворачивала
- * ответ, и прямая связь 50% подписывалась «↩». Обход канонический: сначала шаги ближе ко входу, при равенстве — по
- * id; тогда возвратом становится ребро на шаг, к которому поток пришёл раньше.
+ * Back edges of a depth-first traversal from the entry (iterative — a network of 200+ nodes will not overflow the stack).
+ * Which edge of a cycle becomes the "return" used to depend on the order of exits — editing edges flipped
+ * the answer, and a direct 50% link was labelled "↩". The traversal is canonical: steps closer to the entry first, ties
+ * by id; then the return is the edge to the step the flow reached earlier.
  */
 export function loopEdges(net: SandboxNet): LoopEdge[] {
   const raw = flowEdges(net);
   const dist = distFromEntry(net);
   const g = new Map<string, FlowEdge[]>();
-  // повторное ревью: при равном расстоянии решал id — основная связь 100% могла получить «↩»; сначала большая доля
+  // at equal distance the id used to decide — the main 100% link could get "↩"; the larger share goes first
   for (const [k, es] of raw) g.set(k, [...es].sort((a, b) => (dist.get(a.to) ?? Infinity) - (dist.get(b.to) ?? Infinity) || b.prob - a.prob || (a.to < b.to ? -1 : a.to > b.to ? 1 : 0)));
   const out: LoopEdge[] = [];
-  const state = new Map<string, 1 | 2>(); // 1 — на пути обхода, 2 — пройден
+  const state = new Map<string, 1 | 2>(); // 1 — on the traversal path, 2 — finished
   const start = sourceRoute(net);
   const stack: Array<{ v: string; i: number }> = [{ v: start, i: 0 }];
   state.set(start, 1);
@@ -70,13 +71,13 @@ export function loopEdges(net: SandboxNet): LoopEdge[] {
 }
 
 /**
- * Шаги, на которые можно «вернуть» заявку с шага `id`: те, из которых `id` достижим (настоящее «назад»), и он сам.
- * Ревью шага 2: прежний список по расстоянию от входа предлагал соседнюю ветку и прятал шаг выше по потоку при
- * пропуске шага. Порядок — ближние к шагу сначала (по расстоянию от входа по убыванию), при равенстве — по id.
+ * Steps a job can be "returned" to from step `id`: those from which `id` is reachable (a real "back"), and the step itself.
+ * An earlier list by distance from the entry offered a neighbouring branch and hid an upstream step when
+ * a step was skipped. Order — steps nearest to this one first (by distance from the entry, descending), ties by id.
  */
 export function reworkTargets(net: SandboxNet, id: string): string[] {
-  // повторное ревью: достижимость по ВСЕМ рёбрам при уже существующей петле делала «предками» шаги ниже по потоку —
-  // выбор по умолчанию переписывал основную связь. Считаем без существующих возвратов.
+  // reachability over ALL edges with an already existing loop made downstream steps "ancestors" —
+  // the default choice overwrote the main link. Computed without the existing returns.
   const back = backEdgeKeys(net);
   const g = new Map<string, FlowEdge[]>();
   for (const [k, es] of flowEdges(net)) g.set(k, es.filter((e) => !back.has(`${k}->${e.to}`)));
@@ -98,36 +99,36 @@ export function reworkTargets(net: SandboxNet, id: string): string[] {
     .map((s) => s.id);
 }
 
-/** Ключи «from->to» возвратов — холст рисует их дугой «↩» (тот же ответ, что в сводке). */
+/** Keys "from->to" of returns — the canvas draws them as a "↩" arc (the same answer as in the summary). */
 export function backEdgeKeys(net: SandboxNet): Set<string> {
   return new Set(loopEdges(net).map((e) => `${e.from}->${e.to}`));
 }
 
-/** Почему число проходов здесь формулой не считается; null — считается честно. */
+/** Why the number of passes cannot be computed by a formula here; null — it can be computed honestly. */
 export function loopFormulaRefusal(net: SandboxNet): string | null {
   if ((net.forks?.length ?? 0) > 0 || (net.joins?.length ?? 0) > 0 || (net.transits?.length ?? 0) > 0) return 'в сети есть развилки, сборки или дороги';
   if (hasTimeRoutes(net)) return 'у связей есть окна времени';
   if (hasClassRoutes(net)) return 'у связей есть доли по типам заявок';
   if (hasTagRoutes(net)) return 'доли связей зависят от пути заявки';
-  // ревью шага 1 (п. 5): отказы на входе и уходы по терпению режут поток — «во столько раз» перестаёт быть верным
+  // rejections at the input and abandonment by patience cut the flow — "this many times" stops being true
   if (net.stations.some((s) => s.inputCap !== undefined)) return 'у шагов ограничены места ожидания — отказы режут поток';
-  if ((net.source.patienceMean !== undefined && net.source.patienceMean > 0) || net.stations.some((s) => (s.patienceMean ?? 0) > 0)) return 'заявки уходят, не дождавшись — уходы режут поток'; // U2-П9: и своё терпение шага
+  if ((net.source.patienceMean !== undefined && net.source.patienceMean > 0) || net.stations.some((s) => (s.patienceMean ?? 0) > 0)) return 'заявки уходят, не дождавшись — уходы режут поток'; // a step's own patience counts too
   if (net.stations.some((s) => s.out.some((e) => e.retry !== undefined && e.to !== s.id))) return 'у связей есть повторы с уходом в мёртвую очередь';
   return null;
 }
 
 /**
- * Во сколько раз возврат умножает проходы своей цели: проходы цели С возвратом / БЕЗ него (доля возврата → 0,
- * остальные доли как были — это «первый проход»). Для одиночного возврата с долей p — ровно 1/(1 − p).
- * null — формула здесь не честна (`loopFormulaRefusal`) или уравнения не решаются (петля без выхода).
+ * By how much a return multiplies the passes through its target: passes of the target WITH the return / WITHOUT it
+ * (the return share → 0, the other shares unchanged — that is the "first pass"). For a single return with share p — exactly 1/(1 − p).
+ * null — the formula is not honest here (`loopFormulaRefusal`) or the equations cannot be solved (a loop without an exit).
  */
 export function loopMultiplier(net: SandboxNet, edge: { from: string; to: string }): number | null {
   return loopMultiplierInto(net, edge.to, [edge]);
 }
 
 /**
- * Ревью шага 2: при двух возвратах на один шаг множители рёбер «по одному» не складывались в фактические проходы.
- * Множитель ЦЕЛИ: проходы цели со всеми её возвратами / без них (все обнулены разом).
+ * With two returns to one step, the per-edge multipliers did not add up to the actual passes.
+ * The multiplier of the TARGET: passes of the target with all its returns / without them (all zeroed at once).
  */
 export function loopMultiplierInto(net: SandboxNet, target: string, edges: ReadonlyArray<{ from: string; to: string }>): number | null {
   if (loopFormulaRefusal(net) !== null) return null;

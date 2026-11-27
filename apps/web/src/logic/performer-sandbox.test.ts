@@ -1,6 +1,6 @@
 /**
- * U2-П2 (Б-505): свой разброс человека (`skillCv`) и раздача «дольше всех без работы» (`dispatch idle`) в
- * интерфейсном слое — круг через файл, проводка в движок, отказы до прогона, старые сети бит-в-бит.
+ * A person's own variability (`skillCv`) and "longest idle" dispatch (`dispatch idle`) in the
+ * interface layer — file round trip, wiring into the engine, refusals before the run, old networks bit-for-bit.
  */
 import { describe, it, expect } from 'vitest';
 import { validateSandbox, toNetworkCfg, exportSandbox, importSandbox, type SandboxNet } from './sandbox.js';
@@ -51,11 +51,11 @@ describe('U2-П2: свой разброс человека в модели', () 
   });
 
   it('отказы до прогона: шаг без навыка, cv < 0, форма по квантилям, время типов заявок', () => {
-    // ревью U2-П2 (MED): без навыка (шаг удалён / навык снят) — мёртвое поле, не отказ; в движок не идёт
+    // without the skill (step deleted / skill removed) it is a dead field, not a refusal; it does not reach the engine
     expect(errors(net({ skillCv: { X: 0.3 } }))).toEqual([]);
     expect(toNetworkCfg(net({ skillCv: { X: 0.3 } })).resources!.some((r) => r.serviceAt !== undefined)).toBe(false);
     expect(errors(net({ skillCv: { L: -1 } })).join('\n')).toMatch(/нужно cv ≥ 0/);
-    expect(errors(net({ concurrency: 2 }, { dispatch: { mode: 'idle' } })).join('\n')).toMatch(/нескольких делах в руках/); // ревью: отказ уже в песочнице
+    expect(errors(net({ concurrency: 2 }, { dispatch: { mode: 'idle' } })).join('\n')).toMatch(/нескольких делах в руках/); // the refusal happens already in the sandbox
     expect(errors(net({ skillCv: { L: 0.3 } }, { shape: 'quantiles', serviceQuantiles: [[0, 0.5], [0.5, 1], [1, 2]] })).join('\n')).toMatch(/по квантилям журнала/);
     const cls = net({ skillCv: { L: 0.3 } });
     cls.source.classes = [{ id: 'x', share: 1, priority: 1, serviceMean: 2 }];

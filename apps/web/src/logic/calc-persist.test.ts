@@ -1,11 +1,11 @@
 /**
- * Б-303 (мандат владельца 24.11): замки «посчитанное не пропадает при перезагрузке».
- *  • хэш модели — тот же после экспорта → импорта (как черновик при перезагрузке), другой после правки отделов,
- *    дохода, подписи, числа;
- *  • упаковка несёт NaN/∞ (расчёт отделов их содержит) — результат после разбора тот же;
- *  • сверка: та же модель и прогон — свежо / сохранено (прогона ещё нет) / устарело (другие повторы);
- *    запись ДРУГОЙ модели не показывается (не подсовываем чужое);
- *  • «перезагрузка» — новый стор над тем же хранилищем: посчитанное на месте; правка модели — нет.
+ * Locks on "what was computed does not vanish on reload".
+ *  • the model hash is the same after export → import (like a draft on reload), different after editing departments,
+ *    income, a label, a number;
+ *  • the packing carries NaN/∞ (the department computation contains them) — the result after parsing is the same;
+ *  • reconciliation: the same model and run — fresh / saved (no run yet) / stale (other replications);
+ *    a record of ANOTHER model is not shown (nothing foreign is slipped in);
+ *  • "reload" — a new store over the same storage: what was computed is in place; a model edit — it is not.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import React from 'react';
@@ -80,7 +80,7 @@ describe('Б-303: упаковка', () => {
     const back = unpackCalcData(packCalcData(dm));
     expect(back).toEqual(dm);
     expect(isOrgDm(back)).toBe(true);
-    // таблицы по восстановленному — те же, что по живому
+    // the tables from the restored one are the same as from the live one
     expect(orgView(RENTAL_LIKE, (back as NonNullable<OrgDm>).dep, (back as NonNullable<OrgDm>).mot, { anonymize: false }))
       .toEqual(orgView(RENTAL_LIKE, dm!.dep, dm!.mot, { anonymize: false }));
   });
@@ -144,7 +144,7 @@ describe('Б-303: перезагрузка — новый стор над тем
     const m = new Mem();
     const s1 = createCalcStore<OrgDm>(ORG_SLOT, isOrgDm, () => m);
     s1.getState().put(RENTAL_LIKE, orgKey(RENTAL_LIKE, W, REPS), dm);
-    // «перезагрузка»: новый стор, сеть — из черновика (экспорт → импорт)
+    // "reload": a new store, the network from the draft (export → import)
     const s2 = createCalcStore<OrgDm>(ORG_SLOT, isOrgDm, () => m);
     ensureSaved(s2, ORG_SLOT, isOrgDm, () => m);
     const net = reload(RENTAL_LIKE);
@@ -154,11 +154,11 @@ describe('Б-303: перезагрузка — новый стор над тем
     expect(before.net).toBe(net);
     expect(orgCalcFor(s2.getState(), net, W, { replications: REPS }).state).toBe('fresh');
     expect(orgCalcFor(s2.getState(), net, W, { replications: REPS + 1 }).state).toBe('stale');
-    // правка модели после перезагрузки: чужое не показываем — ни таблиц, ни «свежо»
+    // a model edit after reload: nothing foreign is shown — neither tables nor "fresh"
     const edited = updateDepartment(net, 'senior', { title: 'Старшие' });
     expect(orgCalcFor(s2.getState(), edited, W, null)).toEqual({ state: 'no-run', net: null, dm: null });
     expect(orgCalcFor(s2.getState(), edited, W, { replications: REPS })).toEqual({ state: 'none', net: null, dm: null });
-    // другой сид — тоже не наше
+    // another seed is not ours either
     expect(orgCalcFor(s2.getState(), net, { ...W, seed: 6 }, { replications: REPS }).state).toBe('none');
   });
 

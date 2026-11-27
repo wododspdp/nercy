@@ -1,11 +1,11 @@
 /**
- * Ф45 — тесты механики «Цена одной оптики».
+ * Tests of the "Price of a single lens" mechanic.
  *
- * Главное здесь не «функция вернула объект», а замер анти-чита: механика
- * бессмысленна, если её проходит стратегия, не понимающая предмета. Проверка
- * идёт на СОТНЯХ сидов, а не на одном удобном: одиночный инстанс скрывает
- * везение (в Ф31 стратегия «называть только CSL» давала 71% и упала до 0%
- * только на наборе с гарантированным составом).
+ * The point here is not "the function returned an object" but measuring the anti-cheat: the mechanic
+ * is meaningless if a strategy that does not understand the subject passes it. The check
+ * runs on HUNDREDS of seeds, not on one convenient seed: a single instance hides
+ * luck (a "name only CSL" strategy once scored 71% and dropped to 0%
+ * only on a set with a guaranteed composition).
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -13,13 +13,13 @@ import {
   ENOUGH_TOLERANCE_PCT, PASS_THRESHOLD, answerOfOptic,
   type OpticsAnswer, type OpticsSituation, type Optic,
 } from './optics-task.js';
-// ядро импортируется НАПРЯМУЮ: замок на физику обязан ломаться от сдвига ядра,
-// а не проверять механику её же собственными глазами
+// the core is imported DIRECTLY: a lock on the physics must break when the core shifts,
+// not check the mechanic through its own eyes
 import { bufferThreeWays, capacityByQueueing, capacityByMoney, variabilityThreeWays } from '@ops/analytic';
 
 const SEEDS = 200;
 
-/** Прогон стратегии по многим наборам: доля сданных и средний балл. */
+/** Running a strategy over many sets: the share passed and the mean score. */
 function runStrategy(
   strategy: (s: OpticsSituation) => OpticsAnswer,
   seeds = SEEDS,
@@ -36,9 +36,9 @@ function runStrategy(
 }
 
 /**
- * Эталонный игрок: называет минимально достаточную дисциплину и даёт ЕЁ ответ.
- * После BLOCKER-2 это не одно и то же, что «дать оптимум»: если хватает
- * простого правила, эталонный ответ — число простого правила.
+ * The reference player: names the minimally sufficient discipline and gives ITS answer.
+ * This is not the same as "give the optimum": if a
+ * simple rule is enough, the reference answer is the simple rule's number.
  */
 const perfect = (s: OpticsSituation): OpticsAnswer =>
   ({ optic: s.minimalOptic, value: answerOfOptic(s, s.minimalOptic) ?? NaN });
@@ -50,8 +50,8 @@ describe('генерация: состав набора гарантирован
       const c = describeSetComposition(generateOpticsSet(seed, 8));
       if (!c.guaranteed) notGuaranteed++;
     }
-    // допускаем редкие вырожденные наборы, но они обязаны быть именно редкими,
-    // иначе гарантия состава — фикция
+    // rare degenerate sets are allowed, but they must be rare indeed,
+    // otherwise the composition guarantee is a fiction
     expect(notGuaranteed / SEEDS).toBeLessThan(0.05);
   });
 
@@ -70,18 +70,18 @@ describe('генерация: состав набора гарантирован
   });
 
   /**
-   * ЗАМОК против чита, который поймал замер: при жёстком плане состава
-   * последовательность верных дисциплин была одна и та же на всех сидах
-   * (queueing, spc, money, money, queueing, spc), её можно выучить и сдавать
-   * набор, ничего не считая. Стратегия «число верно, дисциплина по циклу»
-   * сдавала тогда 50% наборов.
+   * A LOCK against a cheat caught by measurement: with a rigid composition plan
+   * the sequence of correct disciplines was the same on all seeds
+   * (queueing, spc, money, money, queueing, spc); it could be memorized and the set
+   * passed without computing anything. The strategy "the number is right, the discipline by cycle"
+   * passed 50% of the sets then.
    */
   it('ЗАМОК: последовательность верных дисциплин НЕ одинакова на разных сидах', () => {
     const patterns = new Set<string>();
     for (let seed = 1; seed <= 60; seed++) {
       patterns.add(generateOpticsSet(seed, 8).map((s) => s.minimalOptic).join(','));
     }
-    // если бы порядок был фиксирован, здесь была бы ровно одна строка
+    // if the order were fixed, there would be exactly one row here
     expect(patterns.size).toBeGreaterThan(10);
   });
 
@@ -114,7 +114,7 @@ describe('АНТИ-ЧИТ: стратегии без понимания пред
 
   it('«всегда считай деньги»: число верное, но набор НЕ сдан', () => {
     const r = runStrategy((s) => ({ optic: 'money', value: s.optimum }));
-    // числа все верны — и всё равно провал: избыточная дисциплина тоже ошибка
+    // all numbers are right — and still a fail: an excessive discipline is an error too
     expect(r.passRate).toBeLessThan(0.5);
     expect(r.meanScore).toBeLessThan(PASS_THRESHOLD);
   });
@@ -130,7 +130,7 @@ describe('АНТИ-ЧИТ: стратегии без понимания пред
 
   it('«знаю оптику, но не считаю»: объявляет верно, число берёт от простой оптики', () => {
     const r = runStrategy((s) => ({ optic: s.minimalOptic, value: s.simpleAnswer }));
-    // на «хватает простого» это совпадает с оптимумом, на остальных — нет
+    // on "the simple one is enough" this coincides with the optimum, on the rest it does not
     expect(r.passRate).toBeLessThan(1);
     expect(r.meanScore).toBeLessThan(1);
   });
@@ -150,14 +150,14 @@ describe('АНТИ-ЧИТ: стратегии без понимания пред
 
 describe('вердикт различает ДВЕ разные ошибки', () => {
   const set = generateOpticsSet(11, 8);
-  // именно БУФЕРНАЯ: к вариабельности «расчёт очередей» неприменим вовсе,
-  // и тест проверял бы неприменимость, а не расхождение половин
+  // specifically the BUFFER kind: "queueing calculation" does not apply to variability at all,
+  // and the test would check inapplicability rather than the halves diverging
   const needMoney = set.find((s) => !s.simpleIsEnough && s.kind === 'buffer')!;
   const simpleOk = set.find((s) => s.simpleIsEnough)!;
 
   it('«не та дисциплина» и «не то число» — разные поля, а не один флаг', () => {
-    // объявил простое правило и дал ЕГО ответ: число для этой дисциплины верное,
-    // но дисциплина здесь недостаточна — половины расходятся
+    // declared the simple rule and gave ITS answer: the number is right for this discipline,
+    // but the discipline is insufficient here — the halves diverge
     const v = gradeOpticsSet([needMoney], [{ optic: 'queueing', value: needMoney.simpleAnswer }]);
     const p = v.perSituation[0]!;
     expect(p.valueCorrect).toBe(true);
@@ -167,10 +167,10 @@ describe('вердикт различает ДВЕ разные ошибки', (
   });
 
   /**
-   * Ревью Ф45 (BLOCKER-2): раньше число ВСЕГДА сверялось с денежным оптимумом,
-   * поэтому честный игрок, назвавший достаточную простую дисциплину и давший ЕЁ
-   * число, получал «не то число» и не сдавал, а обходчик с оптимумом сдавал.
-   * Полная инверсия стимулов — этот тест её и стережёт.
+   * The number used to be ALWAYS compared with the money optimum,
+   * so an honest player who named a sufficient simple discipline and gave ITS
+   * number got "wrong number" and failed, while a bypasser with the optimum passed.
+   * A complete inversion of incentives — this test guards against it.
    */
   it('ЗАМОК: ответ ПРОСТОЙ дисциплины засчитывается там, где её достаточно', () => {
     const v = gradeOpticsSet([simpleOk], [{ optic: simpleOk.minimalOptic, value: simpleOk.simpleAnswer }]);
@@ -191,14 +191,14 @@ describe('вердикт различает ДВЕ разные ошибки', (
 });
 
 /**
- * ЗАМОК НА ФИЗИКУ. Мутационный пруф вскрыл, что все остальные тесты этого файла
- * поломку ядра НЕ ловят: генератор проверяет род ситуации замером и подстраивает
- * цены, поэтому при сломанном ядре он просто найдёт другие — механика остаётся
- * согласованной сама с собой, будучи оторванной от физики.
+ * A LOCK ON THE PHYSICS. Mutation testing revealed that all other tests in this file
+ * do NOT catch a broken core: the generator checks the kind of situation by measurement and adjusts
+ * the prices, so with a broken core it simply finds other ones — the mechanic stays
+ * self-consistent while detached from the physics.
  *
- * Поэтому здесь ситуация задана ЖЁСТКО, а числа прибиты по замеру Ф44
- * (`docs/plans/phase44-crossdisc.md`, вывод пробника Ф45). Любой сдвиг ядра
- * ломает этот тест — в отличие от всех прочих.
+ * So here the situation is HARD-CODED and the numbers are pinned from an earlier
+ * measurement. Any shift of the core
+ * breaks this test — unlike all the others.
  */
 describe('ЗАМОК: механика привязана к ядру, а не только к себе', () => {
   const SYS = { lambda: 0.9, mu: 1, c: 1, lossTarget: 0.01, serviceTarget: 0.95, maxK: 80 };
@@ -217,11 +217,11 @@ describe('ЗАМОК: механика привязана к ядру, а не �
   });
 
   /**
-   * Ревью Ф45 (HIGH-1): замок держал только буфер. Две мутации в ядре
-   * вариабельности проходили при 20/20 зелёных — снятие множителя λ в цене
-   * ожидания (ломает «платят ВСЕ заявки») и обнуление слагаемого ложной
-   * остановки (ломает воронку Деминга). Половина физики механики держалась ни
-   * на чём. Числа прибиты по замеру Ф44 (`docs/plans/phase44-variability.md`).
+   * The lock used to hold only the buffer. Two mutations in the variability
+   * core passed with all tests green — removing the λ factor in the waiting
+   * price (breaks "ALL jobs pay") and zeroing the false-stop term
+   * (breaks Deming's funnel). Half of the mechanic's physics rested on
+   * nothing. The numbers are pinned from an earlier measurement.
    */
   it('прибитые числа ядра ВАРИАБЕЛЬНОСТИ: рост очереди, апостериор, порог', () => {
     const process = {
@@ -233,31 +233,31 @@ describe('ЗАМОК: механика привязана к ядру, а не �
       fixProbability: 0.9, specialCauseRate: 0.02, arl0: 91.5,
     };
     const v = variabilityThreeWays(process, prices);
-    // множитель Кингмана 1.0 → 1.625 при cv 1.0→1.5 (SCV 1→2.25)
+    // the Kingman factor 1.0 → 1.625 at cv 1.0→1.5 (SCV 1→2.25)
     expect(v.impact.wqRatio).toBeCloseTo(1.625, 3);
-    // P(причина|сигнал) = s/(s + 1/ARL0) = 0.02/(0.02 + 1/91.5)
+    // P(cause|signal) = s/(s + 1/ARL0) = 0.02/(0.02 + 1/91.5)
     expect(v.pRealCause).toBeCloseTo(0.02 / (0.02 + 1 / 91.5), 6);
     /*
-     * Цена выросшего ожидания = цена × λ × горизонт × Δ Wq: платят ВСЕ заявки.
-     * Изолировать λ сравнением двух систем НЕЛЬЗЯ — при фиксированной загрузке
-     * произведение λ·Wq постоянно по закону Литтла, и первая версия этого теста
-     * ждала отношения 2, получая 1. Поэтому число ПРИБИТО: 100 × 10 × 50 × 0.2.
-     * Снятие любого сомножителя его меняет.
+     * The price of the increased waiting = price × λ × horizon × Δ Wq: ALL jobs pay.
+     * λ CANNOT be isolated by comparing two systems — at fixed utilization
+     * the product λ·Wq is constant by Little's law, and the first version of this test
+     * expected a ratio of 2 and got 1. So the number is PINNED: 100 × 10 × 50 × 0.2.
+     * Removing any factor changes it.
      */
     expect(v.impact.deltaWq).toBeCloseTo(0.2, 9);
     expect(v.excessCost).toBeCloseTo(10_000, 6);
-    // цена ложной остановки — из воронки Деминга (удвоение дисперсии)
+    // the price of a false stop — from Deming's funnel (variance doubling)
     expect(v.falseStopCost).toBeCloseTo(8_000, 6);
     expect(v.stopCostThreshold).toBeCloseTo(2992.932862, 5);
     /*
-     * Ожидаемая стоимость ОСТАНОВКИ прибита отдельно: замок по одному лишь
-     * порогу мутацию «обнулить слагаемое ложной остановки в expectedCostOfAction»
-     * не ловил — порог считается другой функцией. Число = 500 + 0.6466·0.1·10000
+     * The expected cost of a STOP is pinned separately: a lock on the threshold
+     * alone did not catch the mutation "zero the false-stop term in expectedCostOfAction"
+     * — the threshold is computed by another function. The number = 500 + 0.6466·0.1·10000
      * + 0.3534·8000.
      */
     expect(v.byMoney.expectedCost).toBeCloseTo(3973.498233, 5);
     expect(v.bySpc.action).toBe('stop');
-    // ложная остановка входит в решение: без неё порог был бы выше
+    // the false stop is part of the decision: without it the threshold would be higher
     expect(v.stopCostThreshold).toBeLessThan(v.pRealCause * prices.fixProbability * v.excessCost);
   });
 
@@ -286,9 +286,9 @@ describe('цена ответа считается ядром, а не прип�
   });
 
   it('ответ «поставь максимум» НЕ получает оценку оптимального', () => {
-    // первая редакция брала прибыль из вердикта с урезанным диапазоном, и это
-    // был максимум при ёмкости ≤ K, а не прибыль ПРИ K — ответ «90 мест»
-    // оценивался бы как оптимальный
+    // the first version took profit from a verdict with a truncated range, and that
+    // was the maximum at capacity ≤ K, not the profit AT K — the answer "90 seats"
+    // would be graded as optimal
     const s = generateOpticsSet(3, 8).find((x) => x.kind === 'buffer' && !x.simpleIsEnough)!;
     expect(costOfAnswerPct(s, 90)).toBeGreaterThan(ENOUGH_TOLERANCE_PCT);
   });

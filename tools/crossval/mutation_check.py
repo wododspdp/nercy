@@ -1,26 +1,26 @@
 # -*- coding: utf-8 -*-
 """
-МУТАЦИОННЫЙ ПРУФ схемы сравнения.
+MUTATION PROOF of the comparison scheme.
 
-«TS и SimPy сошлись» — утверждение без цены, пока не показано, что схема способна НЕ сойтись.
-Здесь в SimPy-модель по одному вносятся дефекты постановки, и проверяется, что сравнение
-с TS-движком переходит в «РАСХОЖДЕНИЕ» — на тех метриках, на которых обязано.
+"TS and SimPy agree" is a worthless claim until it is shown that the scheme is able to DISAGREE.
+Here defects of the problem statement are injected into the SimPy model one at a time, and we check
+that the comparison with the TS engine turns into "РАСХОЖДЕНИЕ" (discrepancy) — on the metrics where it must.
 
-Мутанты (каждый ломает РОВНО ОДИН конъюнкт постановки):
-  service+2%      — среднее время обслуживания завышено на 2% (параметрическая ошибка);
-  lifo            — дисциплина LIFO вместо FIFO (число в системе от дисциплины не зависит,
-                    а ожидания и хвост — зависят: мутант проверяет, что метрики ловят именно то,
-                    что должны, а не всё подряд);
-  rework_requeue  — повторно обрабатываемая заявка встаёт в ХВОСТ очереди вместо немедленного
-                    возврата на свой сервер (ровно та тонкость sim.ts, из-за которой можно было
-                    промоделировать «не ту» систему и списать разницу на движок);
-  no_blocking     — при полном узле-приёмнике заявка выбрасывается вместо блокировки апстрима;
-  join_any        — барьер выпускает родителя по ПЕРВОЙ пришедшей ветви, а не по всем;
-  fork_serial     — ветви обходятся последовательно, а не параллельно;
-  ignore_priority — классы уравнены в приоритете, дисциплина вырождается в чистый FIFO
-                    (агрегаты обязаны остаться на месте — закон сохранения Клейнрока).
+Mutants (each breaks EXACTLY ONE conjunct of the problem statement):
+  service+2%      — the mean service time is overstated by 2% (a parametric error);
+  lifo            — LIFO discipline instead of FIFO (the number in system does not depend on the
+                    discipline, while waits and the tail do: the mutant checks that the metrics catch
+                    exactly what they should, not everything at once);
+  rework_requeue  — a reworked request joins the TAIL of the queue instead of returning to its own
+                    server immediately (exactly the sim.ts subtlety that could lead to modelling
+                    "the wrong" system and blaming the difference on the engine);
+  no_blocking     — when the receiving node is full, the request is dropped instead of blocking upstream;
+  join_any        — the barrier releases the parent on the FIRST arrived branch, not on all of them;
+  fork_serial     — branches are traversed sequentially, not in parallel;
+  ignore_priority — classes are equalised in priority, the discipline degenerates to pure FIFO
+                    (the aggregates must stay in place — Kleinrock's conservation law).
 
-Запуск: tools/crossval/.venv/Scripts/python.exe tools/crossval/mutation_check.py [--R N]
+Run: tools/crossval/.venv/Scripts/python.exe tools/crossval/mutation_check.py [--R N]
 """
 from __future__ import annotations
 
@@ -38,52 +38,52 @@ from stats_util import Welch  # noqa: E402
 
 TOL = 0.10
 
-# мутант -> (сценарий, метрики, которые ОБЯЗАНЫ поймать дефект, метрики, которых он НЕ должен трогать)
+# mutant -> (scenario, metrics that MUST catch the defect, metrics it must NOT touch)
 #
-# Разделение сделано ПО ФИЗИКЕ, а не подогнано под результат. Ключ — закон Литтла:
-# при work-conserving-дисциплине число в системе L(t) не зависит от порядка обслуживания,
-# поэтому L, Lq, ρ, throughput, а с ними (через L = λ·W) и СРЕДНИЕ W, Wq к перестановке
-# порядка слепы по построению. Дефект дисциплины виден только в ХВОСТАХ (p50/p95).
-# Ожидание «lifo сдвинет средний Wq» было бы ошибкой автора, а не свойством схемы.
+# The split is made BY PHYSICS, not fitted to the result. The key is Little's law:
+# under a work-conserving discipline the number in system L(t) does not depend on the service
+# order, so L, Lq, ρ, throughput, and with them (via L = λ·W) the MEAN W and Wq are blind to a
+# reordering by construction. A discipline defect is visible only in the TAILS (p50/p95).
+# Expecting "lifo shifts the mean Wq" would be the author's mistake, not a property of the scheme.
 PLAN = [
-    # параметрическая ошибка: сдвигает всё, что зависит от загрузки
+    # a parametric error: shifts everything that depends on the load
     ("service+2%", "C1_mm1",
      ["A.rho", "A.Lq", "A.Wq", "leadMean"], []),
-    # перестановка порядка: только хвосты
+    # reordering: tails only
     ("lifo", "C1_mm1",
      ["A.WqP95", "leadP95"],
      ["A.rho", "A.Lq", "A.Wq", "Lsystem", "leadMean", "throughput"]),
-    # та самая тонкость sim.ts: повтор идёт в хвост очереди вместо своего сервера.
-    # Средние к ней слепы (тот же закон Литтла) — ловится распределением ожиданий.
+    # the sim.ts subtlety: the repeat goes to the tail of the queue instead of its own server.
+    # The means are blind to it (the same Little's law) — it is caught by the distribution of waits.
     ("rework_requeue", "N2_rework_lognormal",
      ["A.WqP50", "A.WqP95"],
      ["A.rho", "A.Lq", "A.Wq", "Lsystem", "leadMean", "throughput"]),
-    # правило блокировки: меняет саму физику, видно везде
+    # the blocking rule: changes the physics itself, visible everywhere
     ("no_blocking", "N1_tandem_blocking",
      ["throughput", "A.blockedShare", "A.Lq", "leadMean"], []),
-    # Ф27, правило барьера: максимум подменён минимумом (ждём ПЕРВУЮ ветвь, а не все).
-    # Загрузка станций к этому слепа — работа-то делается вся; ловится ровно тем, что
-    # описывает сборку. Без этого мутанта зелёный вердикт по F* ничего не стоил бы.
+    # the barrier rule: maximum replaced by minimum (wait for the FIRST branch, not all).
+    # Station utilisation is blind to this — all the work is still done; it is caught exactly by
+    # what describes the assembly. Without this mutant a green verdict on F* would be worth nothing.
     ("join_any", "F1_forkjoin_asym",
      ["J.assemblyMean", "leadMean", "leadP95", "Lsystem", "J.Lbarrier"],
      ["A.rho", "B.rho", "A.Wq", "B.Wq", "throughput",
       "J.branchSojournMean[0]", "J.branchSojournMean[1]"]),
-    # Ф27, самая правдоподобная ошибка модели: ветви идут последовательно, а не параллельно.
-    # Суммарная работа та же, ρ та же — расходится только время сборки (Σ вместо max).
+    # the most plausible modelling error: branches run sequentially, not in parallel.
+    # Total work is the same, ρ is the same — only the assembly time differs (Σ instead of max).
     ("fork_serial", "F2_forkjoin_k2_homog",
      ["J.assemblyMean", "leadMean", "leadP95", "Lsystem"],
      ["A.rho", "throughput"]),
-    # Ф50-Б6, правило приоритета: классы уравнены, дисциплина вырождается в чистый FIFO.
+    # the priority rule: classes are equalised, the discipline degenerates to pure FIFO.
     #
-    # Разделение снова по ФИЗИКЕ, и здесь оно особенно жёсткое — ЗАКОН СОХРАНЕНИЯ
-    # КЛЕЙНРОКА. В P1 у классов ОДИНАКОВОЕ обслуживание, поэтому при любой
-    # невытесняющей work-conserving дисциплине агрегатные Wq, Lq, Lsystem, ρ и
-    # throughput ОБЯЗАНЫ остаться прежними — приоритет не создаёт мощности, он
-    # только перераспределяет ожидание между классами. Значит:
-    #   • поймать дефект обязаны ТОЛЬКО метрики классов (VIP ускоряется, STD тормозит);
-    #   • агрегаты обязаны НЕ шелохнуться.
-    # Мутант, который сдвинул бы агрегатное Wq, означал бы ошибку в модели, а не
-    # в дисциплине. Это и есть проверка, что замок смотрит на приоритет, а не «на всё».
+    # The split is again by PHYSICS, and here it is especially strict — KLEINROCK'S
+    # CONSERVATION LAW. In P1 the classes have THE SAME service, so under any
+    # non-preemptive work-conserving discipline the aggregate Wq, Lq, Lsystem, ρ and
+    # throughput MUST stay the same — priority creates no capacity, it only
+    # redistributes waiting between classes. Hence:
+    #   • ONLY the class metrics must catch the defect (VIP speeds up, STD slows down);
+    #   • the aggregates must NOT move.
+    # A mutant that shifted the aggregate Wq would mean an error in the model, not
+    # in the discipline. This checks that the lock looks at priority, not "at everything".
     ("ignore_priority", "P1_priority_equal_service",
      ["A.cls[VIP].Wq", "A.cls[STD].Wq"],
      ["A.rho", "A.Lq", "A.Wq", "Lsystem", "leadMean", "throughput"]),

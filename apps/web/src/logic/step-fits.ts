@@ -1,32 +1,33 @@
 /**
- * П5.4 — подбор формы времени РАБОТЫ по шагам журнала (конец − начало) и график «данные против подобранного».
- * Схема здесь не меняется: форму в схему переносит `ops apply-fit` (Б-51) по файлу `--fit-out`. Числа — кодом (`fit-dist.ts`).
- * Б-507: у шага с ≥ 50 наблюдениями — точки эмпирической формы (квантили журнала) для `shape: quantiles`.
- * Б-52: проверка неоднородности времени работы по типам заявок, исполнителям и часам суток (`heterogeneity.ts`).
+ * Fitting the shape of the WORK time per log step (end − start) and the "data versus fitted" chart.
+ * The scheme is not changed here: `ops apply-fit` transfers the shape into the scheme from the `--fit-out` file.
+ * The numbers are computed in code (`fit-dist.ts`).
+ * A step with ≥ 50 observations also gets the points of the empirical shape (log quantiles) for `shape: quantiles`.
+ * Heterogeneity of the work time is checked by job type, worker and hour of day (`heterogeneity.ts`).
  */
 import type { LogRecord } from './import-log.js';
 import { fitShapes, qqTable, empiricalPoints, SHAPE_LABEL, type ShapeFit, type ShapeReport } from './fit-dist.js';
 import { serviceSplits, splitLine, fmtP, type SplitTest } from './heterogeneity.js';
 import type { WeekClock } from './log-profile.js';
 import { quantilePointsMoments } from '@ops/core';
-import { performerSpeeds, performersLine, type StepPerformers } from './performer-speeds.js'; // U2-П2
+import { performerSpeeds, performersLine, type StepPerformers } from './performer-speeds.js';
 
 export interface StepFitRow {
   step: string;
-  /** наблюдений «конец − начало» */
+  /** number of "end − start" observations */
   n: number;
-  /** подбор не сделан — почему */
+  /** no fit was made — why */
   refused?: string;
   best?: FitOut;
   candidates?: FitOut[];
   tail?: ShapeReport['tail'];
   notes?: string[];
   qq?: Array<{ p: number; data: number; fitted: number }>;
-  /** Б-507: точки эмпирической формы `[q, x]` (единицы модели) и их среднее/cv; или почему их нет */
+  /** points of the empirical shape `[q, x]` (model units) and their mean/cv; or why there are none */
   quantiles?: { points: Array<[number, number]>; mean: number; cv: number } | { refused: string };
-  /** Б-52: проверки неоднородности времени работы (тип заявки, исполнитель, часы суток) */
+  /** heterogeneity checks of the work time (job type, worker, hour of day) */
   splits?: SplitTest[];
-  /** U2-П2 (Б-505): скорость по исполнителям (только если в журнале есть колонка исполнителя) */
+  /** speed per worker (only if the log has a worker column) */
   performers?: StepPerformers;
 }
 
@@ -34,7 +35,7 @@ export interface FitOut { kind: string; label: string; params: Record<string, nu
 
 const outOf = (f: ShapeFit): FitOut => ({ kind: f.kind, label: SHAPE_LABEL[f.kind], params: f.params, mean: f.mean, cv: f.cv, aic: f.aic, ks: f.ks, fits: f.fits });
 
-/** Выборки работы по шагам (в единицах модели), шаги — по имени. */
+/** Work-time samples per step (in model units), steps sorted by name. */
 export function serviceSamples(records: readonly LogRecord[], unitSec: number): Map<string, number[]> {
   const m = new Map<string, number[]>();
   for (const r of records) {
@@ -47,12 +48,12 @@ export function serviceSamples(records: readonly LogRecord[], unitSec: number): 
 }
 
 /**
- * `clock` — часы журнала (как у `discoverNet`): без него разбиение «по часам суток» пропускается с причиной.
+ * `clock` — the log clock (as in `discoverNet`): without it the "by hour of day" split is skipped with a reason.
  */
 export function stepFits(records: readonly LogRecord[], unitSec: number, clock?: WeekClock): { rows: StepFitRow[]; fits: Map<string, { xs: number[]; rep: ShapeReport }> } {
   const rows: StepFitRow[] = [];
   const fits = new Map<string, { xs: number[]; rep: ShapeReport }>();
-  // U2-П2 (Б-505): без колонки исполнителя список пуст — блока нет, файл подбора прежний до бита
+  // without a worker column the list is empty — no block, and the fit file stays bit-for-bit the same
   const perf = new Map(performerSpeeds(records, unitSec).map((x) => [x.step, x]));
   for (const [step, xs] of serviceSamples(records, unitSec)) {
     const splits = serviceSplits(records.filter((r) => r.node === step), unitSec, clock);
@@ -68,7 +69,7 @@ export function stepFits(records: readonly LogRecord[], unitSec: number, clock?:
   return { rows, fits };
 }
 
-/** Строка консоли по шагу. */
+/** Console line for a step. */
 export function fitLine(r: StepFitRow): string {
   if (r.best === undefined) return `форма работы «${r.step}»: не подобрана — ${r.refused ?? ''}`;
   const p = Object.entries(r.best.params).map(([k, v]) => `${k}=${+v.toPrecision(3)}`).join(', ');
@@ -78,19 +79,19 @@ export function fitLine(r: StepFitRow): string {
     + (het.length > 0 ? `; ⚠ НЕОДНОРОДНО: ${het.join(', ')}` : '');
 }
 
-/** Б-52: строка формы + строки-предупреждения по неоднородным разбиениям (для отчёта, где ⚠ — предупреждение). */
+/** The shape line + warning lines for heterogeneous splits (for the report, where ⚠ marks a warning). */
 export function fitLines(r: StepFitRow): string[] {
   return [fitLine(r), ...(r.splits ?? []).map((s) => splitLine(r.step, s)).filter((x): x is string => x !== undefined),
-    // U2-П2 (Б-505): различимые скорости людей — строкой отчёта (без ⚠: это не предупреждение, а находка с интервалом)
-    ...(r.performers?.verdict === 'distinct' || r.performers?.mix?.verdict === 'distinct' ? [performersLine(r.performers)] : []) /* U3-П13 (Б-722): и скрытая составом разница */];
+    // distinguishable speeds of people go as a report line (no ⚠: not a warning but a finding with an interval)
+    ...(r.performers?.verdict === 'distinct' || r.performers?.mix?.verdict === 'distinct' ? [performersLine(r.performers)] : []) /* also a difference hidden by the task mix */];
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const num = (x: number) => (Math.round(x * 100) / 100).toFixed(2);
 
 /**
- * SVG: по панели на шаг — эмпирическая функция распределения журнала (ступеньки) против CDF выбранной формы.
- * Ось x — от 0 до p99 журнала × 1,2 (дальний хвост — в таблице квантилей отчёта).
+ * SVG: one panel per step — the empirical distribution function of the log (steps) against the CDF of the chosen shape.
+ * The x axis runs from 0 to the log's p99 × 1.2 (the far tail is in the report's quantile table).
  */
 export function fitsSvg(fits: Map<string, { xs: number[]; rep: ShapeReport }>, title: string): string {
   const W = 360; const H = 220; const pad = { l: 44, r: 12, t: 34, b: 34 };
@@ -105,7 +106,7 @@ export function fitsSvg(fits: Map<string, { xs: number[]; rep: ShapeReport }>, t
     const pw = W - pad.l - pad.r; const ph = H - pad.t - pad.b;
     const X = (x: number) => ox + pad.l + Math.min(1, x / xmax) * pw;
     const Y = (f: number) => oy + pad.t + (1 - f) * ph;
-    // ЭФР: не более 400 точек ступенек (прореживание по рангу)
+    // ECDF: at most 400 step points (thinned by rank)
     const stepN = Math.min(sorted.length, 400);
     const emp: string[] = [`${num(X(0))},${num(Y(0))}`];
     for (let k = 0; k < stepN; k++) {

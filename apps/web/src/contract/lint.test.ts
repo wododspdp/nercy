@@ -1,7 +1,7 @@
 /**
- * П1 шаг 1.3 — приёмка линтера: набор намеренно испорченных моделей, по одной на код; каждая ловится РОВНО своим
- * кодом (чистая база — ноль находок, порча добавляет только свой код). Плюс: заготовки чисты от ошибок, путь — JSON
- * Pointer, который реально указывает в пакет, вывод детерминирован.
+ * Linter acceptance: a set of deliberately broken models, one per code; each is caught by EXACTLY its own
+ * code (the clean base — zero findings, the damage adds only its own code). Plus: the templates are free of errors, the path is a JSON
+ * Pointer that really points into the package, the output is deterministic.
  */
 import { describe, it, expect } from 'vitest';
 import { lintPackage, type LintCode, type LintReport } from './lint.js';
@@ -15,7 +15,7 @@ import type { ParamMark } from '../logic/param-marks.js';
 const OPTS = { packageId: 'lint', createdAt: '2026-11-16T00:00:00Z' };
 const M: ParamMark = { tag: 'measured', sources: [{ kind: 'observation', note: 'хронометраж' }] };
 
-/** чистая база: тандем S1 → S2 → SINK, ρ = 0,4 / 0,6, все числа помечены */
+/** the clean base: a tandem S1 → S2 → SINK, ρ = 0.4 / 0.6, all numbers marked */
 function base(): SandboxNet {
   return {
     source: { lambda: 0.8, cv: 1, route: 'S1' },
@@ -28,23 +28,23 @@ function base(): SandboxNet {
 }
 const pkgOf = (net: SandboxNet): ModelPackage =>
   migrate({ kind: SANDBOX_EXPORT_KIND, version: SANDBOX_EXPORT_VERSION, net, positions: {} }, OPTS);
-/** правка пакета руками — манифест пересчитан (иначе законно добавится L017) */
+/** a manual package edit — the manifest is recomputed (otherwise L017 would legitimately be added) */
 const rehash = (p: ModelPackage): ModelPackage => ({ ...p, manifest: { ...p.manifest, hashes: { model: fnv(p.model), parameters: fnv(p.parameters) } } });
 const codes = (r: LintReport): LintCode[] => [...new Set(r.issues.map((i) => i.code))].sort();
 const mark = (n: SandboxNet, paths: string[]): SandboxNet => ({ ...n, params: { ...n.params, ...Object.fromEntries(paths.map((p) => [p, M])) } });
 
-/** порча → какой код обязан появиться (и только он), с каким уровнем */
+/** damage → which code must appear (and only it), at which level */
 const CASES: Array<[LintCode, 'error' | 'warn', () => unknown]> = [
   ['L000_SHAPE', 'error', () => ({ ...pkgOf(base()), contractVersion: '2.0.0' })],
   ['L001_UNREACHABLE', 'error', () => { const n = base(); n.stations.push({ id: 'S9', serviceMean: 0.1, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] }); return pkgOf(mark(n, ['S9.serviceMean', 'S9.serviceCv', 'S9.servers'])); }],
   ['L002_DEAD_END', 'error', () => { const n = base(); n.stations[1]!.out = []; return pkgOf(n); }],
   ['L003_SHARES_NOT_ONE', 'error', () => { const n = base(); n.stations[0]!.out = [{ to: 'S2', prob: 0.9 }]; return pkgOf(n); }],
   ['L004_NO_STAFF_AT_ARRIVAL', 'warn', () => { const n = base(); n.stations[0]!.servers = 2; n.stations[0]!.staffing = { steps: [{ until: 2, servers: 0 }, { until: 24, servers: 2 }], period: 24 }; return pkgOf(n); }],
-  ['L005_SHIFTS_DONT_COVER', 'error', () => { // полный штат 2 → ρ 0,6; средняя мощность (4·2+20·1)/24 → ρ 1,03; нулевых окон нет
+  ['L005_SHIFTS_DONT_COVER', 'error', () => { // full staff 2 → ρ 0.6; mean capacity (4·2+20·1)/24 → ρ 1.03; no zero windows
     const n = base(); n.stations[0]!.serviceMean = 1.5; n.stations[0]!.servers = 2; n.stations[0]!.staffing = { steps: [{ until: 4, servers: 2 }, { until: 24, servers: 1 }], period: 24 }; return pkgOf(n); }],
   ['L006_OVERLOAD', 'error', () => { const n = base(); n.stations[1]!.serviceMean = 1.5; return pkgOf(n); }],
   ['L007_PARAM_NO_SOURCE', 'warn', () => { const n = base(); delete n.params!['S2.serviceCv']; return pkgOf(n); }],
-  // разброс −1 ловит уже схема (L000); время 0 форма допускает, смысл — нет
+  // a spread of −1 is caught by the schema already (L000); a time of 0 passes the shape but not the meaning
   ['L008_BAD_DISTRIBUTION', 'error', () => { const n = base(); n.stations[0]!.serviceMean = 0; return pkgOf(n); }],
   ['L009_SKILL_NOBODY_HAS', 'error', () => {
     const n = base();
@@ -57,7 +57,7 @@ const CASES: Array<[LintCode, 'error' | 'warn', () => unknown]> = [
   ['L010_RETURN_LOOP_NO_EXIT', 'error', () => { const n = base(); n.stations[1]!.out = [{ to: 'S1', prob: 1 }]; return pkgOf(n); }],
   ['L011_MONEY_NO_TIME_UNIT', 'warn', () => { const n = base(); n.costs = { waitPerHour: { '*': 100 } } as SandboxNet['costs']; return pkgOf(n); }],
   ['L012_PARAM_GAP', 'warn', () => { const n = base(); n.params!['S2.serviceCv'] = { tag: 'gap' }; return pkgOf(n); }],
-  ['L015_LEGACY_MISMATCH', 'error', () => { // смысл «условно · черновик», а сырьё говорит «замер · решено»
+  ['L015_LEGACY_MISMATCH', 'error', () => { // the meaning is "conditional · draft", while the raw data says "measurement · decided"
     const p = pkgOf(base());
     p.parameters['S1.serviceMean'] = { ...p.parameters['S1.serviceMean']!, legacy0x: { tag: 'measured', decided: true, sources: [{ kind: 'observation', note: 'хронометраж' }] }, source: 'assumed', status: 'assumed', confidence: 'draft' };
     return rehash(p);
@@ -101,7 +101,7 @@ describe('П1.3 линтер пакета: коды, пути, подсказк�
     n.stations = n.stations.map((s) => ({ ...s, staffedBy: 'pool' as const }));
     n.resources = [{ id: 'P1', skills: { S1: 1, S2: 1 } }];
     delete n.params!['S1.servers']; delete n.params!['S2.servers'];
-    const r = lintPackage(pkgOf(n)); // спрос 0,8·(0,5+0,75) = 1,0 человеко-часа на 1 человека
+    const r = lintPackage(pkgOf(n)); // demand 0.8·(0.5+0.75) = 1.0 person-hours for 1 person
     expect(codes(r)).toEqual(['L006_OVERLOAD']);
     expect(r.issues[0]).toMatchObject({ level: 'error', path: '/model/resources' });
   });
@@ -110,7 +110,7 @@ describe('П1.3 линтер пакета: коды, пути, подсказк�
     const r = lintPackage(CASES.find((c) => c[0] === 'L002_DEAD_END')![2]());
     const paths = r.issues.filter((i) => i.code === 'L002_DEAD_END').map((i) => i.path);
     expect(paths).toContain('/model/stations/1');
-    expect(new Set(paths).size).toBe(paths.length); // S1 за тупиком — своя находка, но на узел не больше одной
+    expect(new Set(paths).size).toBe(paths.length); // S1 behind the dead end is its own finding, but no more than one per node
   });
 
   it('путь — JSON Pointer, который реально указывает в пакет', () => {
@@ -131,9 +131,9 @@ describe('П1.3 линтер пакета: коды, пути, подсказк�
   });
 
   describe('ревью 8a9e9b3: где ρ = λ·τ/c не описывает физику — L014, а не L006 (ни ложного отказа, ни ложного «ок»)', () => {
-    /** перегруженная по формуле база: S2 τ = 1,5 → ρ = 1,2 */
+    /** a base overloaded by the formula: S2 τ = 1.5 → ρ = 1.2 */
     const over = (): SandboxNet => { const n = base(); n.stations[1]!.serviceMean = 1.5; return n; };
-    // Б-14: дорога и профиль с повтором из этого списка ушли — поток через них считается, L006 вернулся (ниже)
+    // a road and a profile with repeat left this list — the flow through them is computed, L006 is back (below)
     const COND: Array<[string, (n: SandboxNet) => void]> = [
       ['профиль прихода', (n) => { n.source = { ...n.source, profile: { kind: 'piecewise', steps: [{ until: 10, rate: 0.8 }], after: 'zero' } } as SandboxNet['source']; }],
       ['терпение', (n) => { n.source = { ...n.source, patienceMean: 2 } as SandboxNet['source']; }],
@@ -158,7 +158,7 @@ describe('П1.3 линтер пакета: коды, пути, подсказк�
       });
     }
 
-    // Б-355: подсказка — по фактической причине, а не «при маршрутах по классам / времени / меткам» на всё
+    // the hint follows the actual reason, not "on routes by class / time / tag" for everything
     const hint = (n: SandboxNet): string | undefined => lintPackage(pkgOf(n)).issues.find((i) => i.code === 'L014_LOAD_NOT_CHECKED')?.hint;
     const BASE_HINT = 'аналитикой загрузку здесь не посчитать (причина — в тексте): её покажет только прогон (ops run)';
     const FIXABLE: Array<[string, string, (n: SandboxNet) => void]> = [
@@ -228,7 +228,7 @@ describe('Б-11: L004 видит хвост расписания смен (по�
     expect(l004(lintPackage(pkgOf(withStaff({ steps: [{ until: 18, servers: 2 }, { until: 24, servers: 1 }], period: 24 }))))).toEqual([]);
   });
 
-  // Б-250: с профилем прихода L004 больше не глушится выходом по L014 (загрузка по-прежнему «не проверена»)
+  // with an arrival profile L004 is no longer muted by the L014 exit (the load is still "not checked")
   const daily = (steps: Array<[number, number]>): NonNullable<SandboxNet['source']['profile']> =>
     ({ kind: 'piecewise', after: 'repeat', steps: steps.map(([until, rate]) => ({ until, rate })) });
   const DAY = { steps: [{ until: 8, servers: 0 }, { until: 22, servers: 2 }, { until: 24, servers: 0 }], period: 24 };
@@ -250,7 +250,7 @@ describe('Б-11: L004 видит хвост расписания смен (по�
     const tail = { steps: [{ until: 18, servers: 2 }], period: 24 };
     expect(l004(lintPackage(pkgOf(withStaff(tail, daily([[18, 0.8], [24, 0.2]]))))).map((i) => i.path)).toEqual(['/model/stations/0/staffing']);
     expect(l004(lintPackage(pkgOf(withStaff(tail, daily([[18, 0.8], [24, 0]])))))).toEqual([]);
-    // без периода людей 0 после 10 навсегда; в тот же день с 10 до 24 заявок нет, но профиль повторяется — утром следующих суток придут
+    // without a period 0 people after 10 forever; on the same day there are no items from 10 to 24, but the profile repeats — they come next morning
     const forever = l004(lintPackage(pkgOf(withStaff({ steps: [{ until: 10, servers: 2 }] }, daily([[8, 0.8], [24, 0]])))));
     expect(forever.map((i) => i.path)).toEqual(['/model/stations/0/staffing']);
     expect(forever[0]!.text).toContain('после 10 ступеней нет и периода нет');
@@ -290,13 +290,13 @@ describe('Б-11: L004 видит хвост расписания смен (по�
     const rep = lintPackage(pkgOf(n));
     expect(rep.issues.filter((i) => i.level === 'error')).toEqual([]);
     expect(rep.issues.some((i) => i.code === 'L014_LOAD_NOT_CHECKED')).toBe(true);
-    // Б-290: шаг S1 — вход, ночью заявки приходят и к нему: L004 больше не молчит
+    // step S1 is the entry, at night items arrive at it too: L004 is no longer silent
     expect(l004(rep).map((i) => i.path)).toEqual(['/model/stations/0/staffing/steps/0', '/model/stations/0/staffing/steps/2']);
   });
 
   it('Б-250: без L014 (нет профиля и прочего) — порядок находок прежний: L004 рядом со своим шагом', () => {
     const n = withStaff(DAY);
-    n.stations[1]!.serviceMean = 1.24; // S2: ρ = 0,99 — L006 на грани
+    n.stations[1]!.serviceMean = 1.24; // S2: ρ = 0.99 — L006 on the edge
     const rep = lintPackage(pkgOf(n));
     expect(rep.issues.some((i) => i.code === 'L014_LOAD_NOT_CHECKED')).toBe(false);
     expect(rep.issues.filter((i) => i.code === 'L004_NO_STAFF_AT_ARRIVAL' || i.code === 'L006_OVERLOAD').map((i) => [i.code, i.path])).toEqual([
@@ -308,7 +308,7 @@ describe('Б-11: L004 видит хвост расписания смен (по�
 });
 
 describe('Б-291: L004 сравнивает смену шага с приходом НА ШАГ (смены вышестоящих, дороги), а не в систему', () => {
-  /** ошибок нет (иначе до L004 не дошло бы и «молчит» было бы пустым) */
+  /** no errors (otherwise L004 would not be reached and "silent" would be empty) */
   const l004 = (n: SandboxNet): Array<[string, string]> => {
     const r = lintPackage(pkgOf(n));
     expect(r.issues.filter((i) => i.level === 'error'), JSON.stringify(r.issues, null, 1)).toEqual([]);
@@ -316,7 +316,7 @@ describe('Б-291: L004 сравнивает смену шага с приход�
   };
   const day = (on: number, off: number, servers = 2): NonNullable<SandboxNet['stations'][number]['staffing']> =>
     ({ steps: [{ until: on, servers: 0 }, { until: off, servers }, { until: 24, servers: 0 }], period: 24 });
-  /** S1 (8–22) → S2 (смены задаются) → SINK, постоянный поток */
+  /** S1 (8–22) → S2 (shifts are given) → SINK, constant flow */
   const chain = (s2: NonNullable<SandboxNet['stations'][number]['staffing']>): SandboxNet => {
     const n = base();
     n.stations[0]!.servers = 2; n.stations[0]!.staffing = day(8, 22);
@@ -329,7 +329,7 @@ describe('Б-291: L004 сравнивает смену шага с приход�
       ['/model/stations/0/staffing/steps/0', '«S1»: с 0 до 8 людей 0, а заявки приходят'],
       ['/model/stations/0/staffing/steps/2', '«S1»: с 22 до 24 людей 0, а заявки приходят'],
       ['/model/stations/1/staffing/steps/0', '«S2»: с 0 до 9 людей 0, а заявки приходят с 8 до 9'],
-      // Б-350: начатое у S1 доделывается после 22 — до S2 доходит до 22 + 0,5·(1 + 2·1) = 23,5
+      // work started at S1 is finished after 22 — it reaches S2 until 22 + 0.5·(1 + 2·1) = 23.5
       ['/model/stations/1/staffing/steps/2', '«S2»: с 18 до 24 людей 0, а заявки приходят с 18 до 23.5'],
     ]);
   });
@@ -353,7 +353,7 @@ describe('Б-291: L004 сравнивает смену шага с приход�
     n.stations[0]!.out = [{ to: 'T1', prob: 1 }];
     n.transits = [{ id: 'T1', meanTime: 2, cv: 0, out: [{ to: 'S2', prob: 1 }] }] as SandboxNet['transits'];
     expect(l004(n).filter((x) => x[1].startsWith('«S2»'))).toEqual([
-      ['/model/stations/1/staffing/steps/2', '«S2»: с 18 до 24 людей 0, а заявки приходят с 18 до 21.5'], // Б-350: + хвост работы S1 (1,5)
+      ['/model/stations/1/staffing/steps/2', '«S2»: с 18 до 24 людей 0, а заявки приходят с 18 до 21.5'], // + the work tail of S1 (1.5)
     ]);
   });
 
@@ -380,14 +380,14 @@ describe('Б-291: L004 сравнивает смену шага с приход�
     const n = chain(day(8, 18));
     n.stations[0]!.staffing = day(8, 18);
     expect(l004(n).filter((x) => x[1].startsWith('«S2»'))).toEqual([]);
-    // дорабатывают хотя бы одну заявку (τ S1 = 0,5) — до S2 доходит после 18; Б-350: до 18 + хвост работы 0,5·3 = 19,5
+    // at least one item is worked off (τ of S1 = 0.5) — it reaches S2 after 18; until 18 + the work tail 0.5·3 = 19.5
     n.stations[0]!.finishQueue = true;
     expect(l004(n).filter((x) => x[1].startsWith('«S2»'))).toEqual([['/model/stations/1/staffing/steps/2', '«S2»: с 18 до 24 людей 0, а заявки приходят с 18 до 19.5']]);
   });
 
   describe('Б-350: начатая работа доделывается — выпуск шага продлён на хвост работы (среднее·(1 + 2·cv))', () => {
     const S2 = (n: SandboxNet): string | undefined => l004(n).find((x) => x[1].startsWith('«S2»'))?.[1];
-    /** конец окна прихода на S2 в первые сутки по окнам с хвостом (`spill`) */
+    /** the end of the arrival window at S2 on the first day by the windows with the tail (`spill`) */
     const spillEnd = (n: SandboxNet, upTo = 24): number => {
       const w = arrivalWindows(n)!;
       return Math.max(...w.spill['S2']!.filter(([a]) => a < upTo).map(([, b]) => b));
@@ -414,20 +414,20 @@ describe('Б-291: L004 сравнивает смену шага с приход�
       n.stations[0]!.staffedBy = 'pool'; delete n.stations[0]!.staffing;
       n.resources = [{ id: 'P1', skills: { S1: 1 }, staffing: day(8, 22, 1) }, { id: 'P2', skills: { S1: 0.5 }, staffing: day(8, 22, 1) }];
       expect(spillEnd(n, 23)).toBeCloseTo(25, 9);
-      n.resources[1]!.skills = { S1: 2 }; // быстрее — хвост не короче, чем у самого медленного (P1, скорость 1)
+      n.resources[1]!.skills = { S1: 2 }; // faster — the tail is no shorter than that of the slowest (P1, speed 1)
       expect(spillEnd(n, 23)).toBeCloseTo(23.5, 9);
     });
     it('в одном окне без людей: хвост, касающийся прихода, — в тексте; отдельный «доделанный к концу» кусок — нет', () => {
-      // S1 всегда; приход 0–10 и 15–17; S2 — люди только с 0 до 10. В окне 10–24: хвост от 10 до 11,5 — «доделанное»
-      // (прихода без хвоста там нет), с 15 до 17 — приход, и его хвост до 18,5
+      // S1 always; arrival 0–10 and 15–17; S2 — people only from 0 to 10. In the window 10–24: the tail from 10 to 11.5 is "finished work"
+      // (there is no arrival without the tail there), from 15 to 17 — arrival, and its tail until 18.5
       const n = base();
       n.source = { ...n.source, profile: { kind: 'piecewise', after: 'repeat', steps: [{ until: 10, rate: 0.8 }, { until: 15, rate: 0 }, { until: 17, rate: 0.8 }, { until: 24, rate: 0 }] } };
       n.stations[1]!.servers = 2; n.stations[1]!.staffing = { steps: [{ until: 10, servers: 2 }, { until: 24, servers: 0 }], period: 24 };
       expect(S2(n)).toBe('«S2»: с 10 до 24 людей 0, а заявки приходят с 15 до 18.5');
     });
     it('вышестоящий работает всегда, но приход кончился (как ACT у private reference case): «доделанное к концу» новой находки не рождает', () => {
-      // приход только с 0 до 7; S1 без смен; S2 — с 0 до 7. Хвост работы S1 доходит до S2 после 7 (spill), но
-      // прихода «по-настоящему» (без хвоста) там нет — молчим, как раньше: по DES это единицы заявок за недели
+      // arrival only from 0 to 7; S1 without shifts; S2 — from 0 to 7. The work tail of S1 reaches S2 after 7 (spill), but
+      // there is no "real" arrival (without the tail) there — silent, as before: by DES that is a few items over weeks
       const n = base();
       n.source = { ...n.source, profile: { kind: 'piecewise', after: 'repeat', steps: [{ until: 7, rate: 0.8 }, { until: 24, rate: 0 }] } };
       n.stations[1]!.servers = 2; n.stations[1]!.staffing = { steps: [{ until: 7, servers: 2 }, { until: 24, servers: 0 }], period: 24 };
@@ -436,9 +436,9 @@ describe('Б-291: L004 сравнивает смену шага с приход�
       expect(S2(n)).toBeUndefined();
     });
     it('ревью В3: переделка на себя у шага без смен и долгая пауза прихода — окна сходятся, L004 не пропадает', () => {
-      // приход пн–пт 9–18 (цикл 168), S1 без смен с переделкой на себя (τ 0,05, cv 1: хвост 0,15). Хвост раньше
-      // прибавлялся на каждом проходе петли (+0,15 за проход) — пауза выходных (63 ч) требовала > MAX_ITER проходов,
-      // arrivalWindows → null, L004 у S2 пропадал. Теперь хвост — один раз на выпуск.
+      // arrival Mon–Fri 9–18 (cycle 168), S1 without shifts with rework onto itself (τ 0.05, cv 1: tail 0.15). The tail used to be
+      // added on every pass of the loop (+0.15 per pass) — the weekend pause (63 h) needed > MAX_ITER passes,
+      // arrivalWindows → null, L004 at S2 vanished. Now the tail is added once per release.
       const n = base();
       const steps: Array<{ until: number; rate: number }> = [];
       for (let d = 0; d < 5; d++) steps.push({ until: 24 * d + 9, rate: 0 }, { until: 24 * d + 18, rate: 0.8 });
@@ -450,14 +450,14 @@ describe('Б-291: L004 сравнивает смену шага с приход�
       n.stations[1]!.staffing = { steps: [{ until: 58, servers: 2 }, { until: 67, servers: 0 }, { until: 168, servers: 2 }], period: 168 };
       const w = arrivalWindows(n);
       expect(w).not.toBeNull();
-      // хвост S1 — один раз: приход на S2 в среду — с 57 (9:00) до 66,15 (18:00 + 0,15), а не дальше
+      // the tail of S1 — once: arrival at S2 on Wednesday — from 57 (9:00) to 66.15 (18:00 + 0.15), and no further
       expect(w!.spill['S2']!.filter(([a]) => a >= 48 && a < 72)).toEqual([[57, expect.closeTo(66.15, 9)]]);
       expect(S2(n)).toBe('«S2»: ср с 10 до 19 людей 0, а заявки приходят ср с 10 до 18.15');
     });
   });
 
   describe('Б-436: свои смены шага на недельном цикле — часы по суткам, а не часы недели', () => {
-    /** S2: люди всегда, кроме ступеней [с; до) с 0 людей; цикл 168 */
+    /** S2: people always, except the steps [from; to) with 0 people; cycle 168 */
     const weekOff = (offs: Array<[number, number]>, tailFrom?: number): NonNullable<SandboxNet['stations'][number]['staffing']> => {
       const steps: Array<{ until: number; servers: number }> = [];
       for (const [a, b] of offs) steps.push({ until: a, servers: 2 }, { until: b, servers: 0 });
@@ -468,7 +468,7 @@ describe('Б-291: L004 сравнивает смену шага с приход�
     const always = (s2: NonNullable<SandboxNet['stations'][number]['staffing']>): SandboxNet => {
       const n = chain(s2); n.stations[0]!.staffing = undefined; return n;
     };
-    /** тот же пакет, но model.timeUnit другой (манифест пересчитан) */
+    /** the same package but with another model.timeUnit (the manifest is recomputed) */
     const withUnit = (n: SandboxNet, unit: 'minute' | 'hour'): string[] => {
       const pk = pkgOf(n);
       return lintPackage(rehash({ ...pk, model: { ...pk.model, timeUnit: unit } })).issues
@@ -479,7 +479,7 @@ describe('Б-291: L004 сравнивает смену шага с приход�
       expect(S2(always(weekOff([[58, 67]])))).toEqual(['«S2»: ср с 10 до 19 людей 0, а заявки приходят']);
     });
     it('ступень через полночь — по дням; приход в часть окна — тоже по дням', () => {
-      const n = chain(weekOff([[115, 128]])); // S1 — с 8 до 22 каждый день, хвост работы до 23,5
+      const n = chain(weekOff([[115, 128]])); // S1 — from 8 to 22 every day, the work tail until 23.5
       expect(S2(n)).toEqual(['«S2»: пт с 19 до 24; сб с 0 до 8 людей 0, а заявки приходят пт с 19 до 23.5']);
     });
     it('хвост цикла после последней ступени — с днём недели в скобках', () => {
@@ -495,7 +495,7 @@ describe('Б-291: L004 сравнивает смену шага с приход�
       expect(withUnit(n, 'minute')).toEqual(['«S2»: с 58 до 67 людей 0, а заявки приходят']);
     });
     it('ревью В3: минутная модель с недельным циклом 10080 — прежний перечень, не «ср с 540 до 1080» (минуты без подписи)', () => {
-      // S2: людей 0 в среду с 10:00 до 19:00 = минуты 3480–4020 недели
+      // S2: 0 people on Wednesday from 10:00 to 19:00 = minutes 3480–4020 of the week
       const s2 = { steps: [{ until: 3480, servers: 2 }, { until: 4020, servers: 0 }, { until: 10080, servers: 2 }], period: 10080 };
       const n = always(s2);
       expect(withUnit(n, 'minute')).toEqual(['«S2»: с 3480 до 4020 людей 0, а заявки приходят']);
@@ -506,7 +506,7 @@ describe('Б-291: L004 сравнивает смену шага с приход�
       const n = always(weekOff([[58, 67]]));
       n.costs = { unitsPerWeek: 10080 };
       expect(S2(n)).toEqual(['«S2»: с 58 до 67 людей 0, а заявки приходят']);
-      // и наоборот: unitsPerWeek 168 при timeUnit «минуты» (это L016) — неделя 168, свёртка
+      // and the reverse: unitsPerWeek 168 with timeUnit "minutes" (that is L016) — the week is 168, folded by day
       n.costs = { unitsPerWeek: 168 };
       expect(withUnit(n, 'minute')).toEqual(['«S2»: ср с 10 до 19 людей 0, а заявки приходят']);
     });
@@ -532,7 +532,7 @@ describe('Б-291: L004 сравнивает смену шага с приход�
 });
 
 describe('Б-290: L004 при маршрутах по времени суток — приход на шаг по окнам рёбер', () => {
-  /** ошибок нет (иначе до L004 не дошло бы и «молчит» было бы пустым) */
+  /** no errors (otherwise L004 would not be reached and "silent" would be empty) */
   const l004 = (n: SandboxNet): Array<[string, string]> => {
     const r = lintPackage(pkgOf(n));
     expect(r.issues.filter((i) => i.level === 'error'), JSON.stringify(r.issues, null, 1)).toEqual([]);
@@ -540,7 +540,7 @@ describe('Б-290: L004 при маршрутах по времени суток 
   };
   const day = (on: number, off: number): NonNullable<SandboxNet['stations'][number]['staffing']> =>
     ({ steps: [{ until: on, servers: 0 }, { until: off, servers: 2 }, { until: 24, servers: 0 }], period: 24 });
-  /** S1 круглосуточно; днём (8–22) → S2, ночью → S3 */
+  /** S1 around the clock; by day (8–22) → S2, at night → S3 */
   const split = (s2: NonNullable<SandboxNet['stations'][number]['staffing']>, s3: NonNullable<SandboxNet['stations'][number]['staffing']>): SandboxNet => {
     const n = base();
     n.stations[0]!.out = [
@@ -566,7 +566,7 @@ describe('Б-290: L004 при маршрутах по времени суток 
     ]);
   });
 
-  /** классы: «a» приходит днём и идёт на S2, «b» — ночью и мимо S2 */
+  /** classes: "a" arrives by day and goes to S2, "b" — at night and past S2 */
   const byClass = (edge: (n: SandboxNet) => void): SandboxNet => {
     const n = base();
     n.source = { ...n.source, classes: [
@@ -588,14 +588,14 @@ describe('Б-290: L004 при маршрутах по времени суток 
       { to: 'S2', prob: 1, when: { period: 24, windows: [[8, 22]] } },
       { to: 'S3', prob: 0, when: { period: 24, windows: [[22, 8]] } },
     ];
-    n.stations[1]!.out = [{ to: 'S3', prob: 0.1 }, { to: SANDBOX_SINK, prob: 0.9 }]; // днём S3 достижим и через S2
+    n.stations[1]!.out = [{ to: 'S3', prob: 0.1 }, { to: SANDBOX_SINK, prob: 0.9 }]; // by day S3 is reachable through S2 as well
     n.params = { ...n.params, 'S2.to.S3': M, 'S2.to.SINK': M };
     expect(l004(n).map((x) => x[0])).toEqual(['/model/stations/2/staffing/steps/0', '/model/stations/2/staffing/steps/2']);
   });
 
   it('ребро с долей 0, открытое меткой пути (probByTag), — поток с меткой доходит', () => {
     const n = base();
-    // S1 → S2 (днём, без меток) → S4; S1 → S3 с меткой «t» круглосуточно; S3 → S4 только по метке
+    // S1 → S2 (by day, without tags) → S4; S1 → S3 with tag "t" around the clock; S3 → S4 only by the tag
     n.stations[0]!.out = [{ to: 'S2', prob: 0.5 }, { to: 'S3', prob: 0.5, tag: 't' }];
     n.stations[1]!.servers = 2; n.stations[1]!.staffing = day(8, 22);
     n.stations[1]!.out = [{ to: 'S4', prob: 0.1 }, { to: SANDBOX_SINK, prob: 0.9 }];
@@ -657,12 +657,12 @@ describe('Б-11: L004 у шагов ОБЩЕГО ПУЛА — часы, когд
   it('разные циклы (сутки и неделя) — НОК 168: первые сутки закрыты недельной сменой, дальше ночи пустые', () => {
     const week: NonNullable<Res['staffing']> = { steps: [{ until: 24, servers: 1 }, { until: 168, servers: 0 }], period: 168 };
     const rep = l004(pool([{ id: 'P1', skills: { S1: 1, S2: 1 }, staffing: DAY(8, 20) }, { id: 'P3', skills: { S2: 1 }, staffing: week }, { id: 'P2', skills: { S1: 1 } }]));
-    // Б-352: цикл = неделя — по суткам (было «с 24 до 32, с 44 до 56, … и ещё 1 (цикл смен 168)»)
+    // the cycle = a week — by day (it used to be a list of week hours ending in "… and 1 more (shift cycle 168)")
     expect(rep).toEqual([['/model/stations/1', '«S2»: ни у кого из людей пула с навыком шага нет смены вт–вс с 0 до 8 и с 20 до 24, а заявки приходят']]);
   });
 
   describe('Б-352: недельный цикл смен — по суткам, а не простынёй часов недели', () => {
-    /** недельная смена: по дню недели (0 = пн) — часы [с; до) или null (выходной) */
+    /** a weekly shift: by weekday (0 = Mon) — hours [from; to) or null (a day off) */
     const weekly = (days: Array<[number, number] | null>): NonNullable<Res['staffing']> => {
       const steps: Array<{ until: number; servers: number }> = [];
       days.forEach((d, k) => {
@@ -683,7 +683,7 @@ describe('Б-11: L004 у шагов ОБЩЕГО ПУЛА — часы, когд
         .toBe('«S2»: ни у кого из людей пула с навыком шага нет смены пн–пт с 0 до 9 и с 18 до 24; сб, вс весь день, а заявки приходят');
     });
     it('дни не подряд — через запятую; два подряд — тоже через запятую (не «ср–чт»)', () => {
-      // P1 — всегда, кроме пн с 0 до 12 и всей ср и чт
+      // P1 — always, except Mon from 0 to 12 and all of Wed and Thu
       const off: Array<[number, number] | null> = [[12, 24], [0, 24], null, null, [0, 24], [0, 24], [0, 24]];
       expect(S2([{ id: 'P1', skills: { S2: 1 }, staffing: weekly(off) }]))
         .toBe('«S2»: ни у кого из людей пула с навыком шага нет смены пн с 0 до 12; ср, чт весь день, а заявки приходят');
@@ -693,7 +693,7 @@ describe('Б-11: L004 у шагов ОБЩЕГО ПУЛА — часы, когд
       expect(S2([{ id: 'P1', skills: { S2: 1 }, staffing: weekly(off) }]))
         .toBe('«S2»: ни у кого из людей пула с навыком шага нет смены пн, ср, пт весь день, а заявки приходят');
     });
-    /** одинаковые сутки 7 раз: ступени суток [до, людей] → недельная смена */
+    /** the same day 7 times: the day's steps [until, people] → a weekly shift */
     const sameDays = (day: Array<[number, number]>): NonNullable<Res['staffing']> =>
       ({ steps: [0, 1, 2, 3, 4, 5, 6].flatMap((k) => day.map(([u, s]) => ({ until: 24 * k + u, servers: s }))), period: 168 });
     it('каждый день, но пусто не до конца суток — через полночь НЕ склеивает («с 0 до 8 и с 12 до 13»)', () => {
@@ -720,7 +720,7 @@ describe('Б-11: L004 у шагов ОБЩЕГО ПУЛА — часы, когд
 });
 
 describe('Б-14 / Б-18: ρ при профиле прихода и через дороги / развилки — L006 вернулся, где поток считается', () => {
-  /** S1 → S2 → SINK; S2 τ = 1,5 → при λ 0,8 ρ = 1,2 */
+  /** S1 → S2 → SINK; S2 τ = 1.5 → at λ 0.8 ρ = 1.2 */
   const over = (): SandboxNet => { const n = base(); n.stations[1]!.serviceMean = 1.5; return n; };
   const rep = (n: SandboxNet): LintReport => lintPackage(pkgOf(n));
   const l006 = (r: LintReport): Array<[string, string, string]> => r.issues.filter((i) => i.code === 'L006_OVERLOAD').map((i) => [i.level, i.path, i.text]);
@@ -744,7 +744,7 @@ describe('Б-14 / Б-18: ρ при профиле прихода и через �
     expect(r.ok).toBe(false);
   });
 
-  /** вход F → ветви S1 и S2 → сборка J → SINK */
+  /** entry F → branches S1 and S2 → join J → SINK */
   const forked = (): SandboxNet => {
     const n = over();
     n.source = { ...n.source, route: 'F' };
@@ -757,7 +757,7 @@ describe('Б-14 / Б-18: ρ при профиле прихода и через �
   it('развилка и сборка: каждой ветви — весь поток; за сборкой — поток развилки', () => {
     const n = forked();
     expect(l006(rep(n))).toEqual([['error', '/model/stations/1', '«S2»: загрузка ρ = 1.20 ≥ 1']]);
-    // за сборкой — ещё шаг: поток там = поток развилки (0,8), а не сумма ветвей (1,6)
+    // one more step behind the join: the flow there = the fork flow (0.8), not the sum of the branches (1.6)
     n.stations[1]!.serviceMean = 0.75;
     n.joins![0]!.out = [{ to: 'S3', prob: 1 }];
     n.stations.push({ id: 'S3', serviceMean: 1.2, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] });
@@ -778,7 +778,7 @@ describe('Б-14 / Б-18: ρ при профиле прихода и через �
     n.stations.unshift({ id: 'S0', serviceMean: 0.1, serviceCv: 1, servers: 1, out: [{ to: 'F', prob: 0.5 }, { to: 'J', prob: 0.5 }] });
     expect(l014(rep(mark(n, ['S0.serviceMean', 'S0.serviceCv', 'S0.servers', 'S0.to.F', 'S0.to.J'])))).toMatch(/не из ветвей её развилки/);
   });
-  // «развилка внутри ветки другой развилки» до загрузки не доходит: её отклоняет валидатор (ветвь уходит мимо барьера)
+  // "a fork inside a branch of another fork" never gets to the load check: the validator rejects it (a branch bypasses the barrier)
   it('вместимость дороги — L014 с причиной', () => {
     const n = over();
     n.stations[0]!.out = [{ to: 'T1', prob: 1 }];
@@ -796,19 +796,19 @@ describe('Б-14 / Б-18: ρ при профиле прихода и через �
     expect(l006(rep(n))).toEqual([]);
   });
   it('профиль «держать последнюю» (hold): в долгую — λ последней ступени', () => {
-    const n = over(); // ступени 0,1 → 0,8 и дальше 0,8: S2 ρ = 1,2 (по средней ступеней было бы 0,68)
+    const n = over(); // steps 0.1 → 0.8 and then 0.8: S2 ρ = 1.2 (by the mean of the steps it would be 0.68)
     n.source = { ...n.source, profile: daily([[10, 0.1], [20, 0.8]], 'hold') };
     expect(l006(rep(n)).map((x) => `${x[0]} ${x[2]}`)).toEqual(['error «S2»: загрузка ρ = 1.20 ≥ 1']);
   });
   it('пик профиля на входе: в среднем справляемся, в пик — нет: L006 предупреждением; шаг ниже по пути — молчит (пик сглажен)', () => {
-    const n = base(); // λ̄ = 1, пик 1,6; S1 τ 0,75 → ρ̄ 0,75, в пик 1,2; S2 τ 0,75 — тоже 0,75 в среднем
+    const n = base(); // λ̄ = 1, peak 1.6; S1 τ 0.75 → ρ̄ 0.75, at the peak 1.2; S2 τ 0.75 — also 0.75 on average
     n.stations[0]!.serviceMean = 0.75;
     n.source = { ...n.source, profile: daily([[12, 0.4], [24, 1.6]]) };
     expect(l006(rep(n))).toEqual([['warn', '/model/stations/0', '«S1»: в пик прихода (λ = 1.6) ρ = 1.20 ≥ 1 при среднем 0.75 — очередь копится в пик и рассасывается после']]);
   });
   it('синусоида: средняя — основание, пик — основание + амплитуда', () => {
     const n = base();
-    n.stations[0]!.serviceMean = 0.9; // λ̄ 0,8 → ρ̄ 0,72; пик 1,2 → 1,08
+    n.stations[0]!.serviceMean = 0.9; // λ̄ 0.8 → ρ̄ 0.72; peak 1.2 → 1.08
     n.source = { ...n.source, profile: { kind: 'sinusoid', base: 0.8, amp: 0.4, period: 24 } };
     expect(l006(rep(n)).map((x) => x[2])).toEqual(['«S1»: в пик прихода (λ = 1.2) ρ = 1.08 ≥ 1 при среднем 0.72 — очередь копится в пик и рассасывается после']);
   });
@@ -825,7 +825,7 @@ describe('Б-14 / Б-18: ρ при профиле прихода и через �
     expect(l006(rep(n))).toEqual([]);
   });
   it('у всех классов свой профиль — общий source.lambda в поток не входит (как в движке)', () => {
-    const n = over(); // λ̄ = 0,3 + 0,3 = 0,6 → S2 ρ = 0,9; с source.lambda 0,8 сверху было бы 2,1
+    const n = over(); // λ̄ = 0.3 + 0.3 = 0.6 → S2 ρ = 0.9; with source.lambda 0.8 on top it would be 2.1
     n.source = { ...n.source, classes: [
       { id: 'a', share: 1, priority: 0, profile: daily([[24, 0.3]]) },
       { id: 'b', share: 1, priority: 0, profile: daily([[24, 0.3]]) },
@@ -843,7 +843,7 @@ describe('Б-14 / Б-18: ρ при профиле прихода и через �
     expect(l014(rep(n))).toMatch(/свой профиль прихода и своё время/);
   });
   it('повтор «в себя» с пределом попыток: поток с уходом в DLQ (p_eff), как у visitRatios', () => {
-    const n = base(); // S2: петля p 0,5, 1 повтор → v = 1,5 (а не 2): ρ = 0,8·1,5·0,7 = 0,84, а не 1,12
+    const n = base(); // S2: a loop with p 0.5, 1 retry → v = 1.5 (not 2): ρ = 0.8·1.5·0.7 = 0.84, not 1.12
     n.stations[1]!.serviceMean = 0.7;
     n.stations[1]!.out = [{ to: 'S2', prob: 0.5, retry: { maxAttempts: 1 } }, { to: SANDBOX_SINK, prob: 0.5 }];
     const r = rep(mark(n, ['S2.to.S2', 'S2.to.SINK']));

@@ -1,13 +1,14 @@
 /**
- * Ревью 23.11 (ветка d2-money-compare) — замки на две починки ядра (решение владельца 22.11: «буфер соблюдается
- * всегда», «как в реальной жизни, даже если результаты хуже»):
+ * Regression tests for two engine fixes (design decisions: "the buffer is always respected",
+ * "as in real life, even if the results are worse"):
  *
- *  Б-231 (MEDIUM) → своя станция со сменой стояла вечно. Передача кабинета вместе с заявкой (П2.7) у СВОЕЙ цели
- *    проверялась только в миг завершения у источника; ночью у цели нет прибора — заявка вставала, держа кабинет,
- *    а утром её никто не будил (Б-166 будил только цели из пула). Сеть C ревьюера: 0 уходов на 3000 ч.
- *  Б-230 / Б-232 / Б-233 (MEDIUM) → fork в шаги пула нарушал буфер: ветви проверялись порознь (один свободный
- *    человек засчитывался обеим); fork принимал следующую заявку посреди расщепления текущей; держащий готовую
- *    заявку перед fork не считался исполнителем ветви, а освобождённого его забирала старшая заявка соседа.
+ *  1) An own-server station with a shift stood forever. Handing the room over together with the item to an OWN-server
+ *    target was checked only at the instant of completion at the source; at night the target has no server — the
+ *    item stopped while holding the room, and in the morning nobody woke it (only pooled targets were woken).
+ *    Measured on the reproduction network: 0 departures over 3000 h.
+ *  2) A fork into pool steps violated the buffer: branches were checked separately (one free person was counted for
+ *    both); the fork accepted the next item in the middle of splitting the current one; the holder of a finished
+ *    item in front of the fork was not counted as a branch performer, and once freed was taken by a neighbour's older item.
  */
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
@@ -16,7 +17,7 @@ import { simulate, type NetworkCfg, type RunResult } from './index.js';
 const E = (mean: number) => ({ kind: 'exponential' as const, mean });
 const SH = { period: 24, steps: [{ until: 8, servers: 0 }, { until: 20, servers: 1 }, { until: 24, servers: 0 }] };
 
-/** наибольшее число одновременно ЖДУЩИХ (пришли, не начаты) визитов шага — по журналу событий */
+/** the largest number of simultaneously WAITING (arrived, not started) visits of a step — per the event log */
 function maxWaiting(r: RunResult, node: string): number {
   const ev: Array<[number, number]> = [];
   for (const v of r.eventLog!) if (v.node === node && v.start > v.arrival + 1e-12) { ev.push([v.arrival, 1]); ev.push([v.start, -1]); }
@@ -28,7 +29,7 @@ function maxWaiting(r: RunResult, node: string): number {
 }
 const log = (seed: number, horizon: number) => ({ seed, warmup: 0, horizon, telemetry: { bucket: 100, eventLog: true } });
 
-/** сеть C ревьюера: O (свои ×oSrv, кабинет) → T (свой ×1, тот же кабинет, буфер tCap, смена 8–20), кабинетов rooms */
+/** reproduction network: O (own ×oSrv, room) → T (own ×1, the same room, buffer tCap, shift 8–20), `rooms` rooms */
 function ownShiftNet(opts: { tCap?: number; rooms?: number; oSrv?: number; tPool?: boolean } = {}): NetworkCfg {
   const T: Record<string, unknown> = {
     id: 'T', kind: 'station', servers: 1, needs: ['room'], inputCap: opts.tCap ?? 0, service: E(0.5), out: [{ to: 'K', prob: 1 }],
@@ -102,7 +103,7 @@ describe('Б-231: своя цель со сменой — заявку с каб
   });
 });
 
-/** S → F[FA, FB] → J → K, ветви из пула с буфером cap; люди — по навыкам */
+/** S → F[FA, FB] → J → K, pooled branches with buffer cap; people — by skills */
 function forkPoolNet(people: Array<Record<string, number>>, cap = 0, ia = 3): NetworkCfg {
   return {
     nodes: [
@@ -123,7 +124,7 @@ describe('Б-230: fork в шаги пула — ветви проверяютс�
     const r = simulate(forkPoolNet([{ FA: 1, FB: 1 }]), log(1, 2000));
     expect(maxWaiting(r, 'FA')).toBe(0);
     expect(maxWaiting(r, 'FB')).toBe(0);
-    // цена буфера 0, названная владельцу: одного человека на две ветви без места не хватает никогда
+    // the stated price of buffer 0: one person is never enough for two branches without a place
     expect(r.departures).toBe(0);
     expect(r.dropped).toBe(r.arrivals);
   });
@@ -165,7 +166,7 @@ describe('Б-230: fork в шаги пула — ветви проверяютс�
     expect(r.departures).toBeGreaterThan(0.5 * r.arrivals);
     expect(maxWaiting(r, 'FA') + maxWaiting(r, 'FB')).toBe(0);
   });
-  /** F[A × copies] — одна и та же своя станция в нескольких ветвях */
+  /** F[A × copies] — the same own-server station in several branches */
   const dupNet = (copies: number, servers: number, cap: number): NetworkCfg => ({
     nodes: [
       { id: 'S', kind: 'source', interarrival: E(2), route: 'F' },
@@ -199,15 +200,15 @@ describe('Б-230: fork в шаги пула — ветви проверяютс�
 });
 
 /**
- * Сети фаззера ревью (fuzz2.ts, сид = номер, окно 1500 ч): числа — замер этой ветки (`82c0db0`). Каждая стережёт
- * условие, которое замки выше не различают (мутации выжили на них, различил прогон 300 сетей фаззера):
- *  № 231 — после передачи кабинета источник из пула раздаёт освободившегося человека (`pump(u)`);
- *  № 18  — держащий при многозадачности отдаёт в fork одну руку (`+1` к рукам держащего);
- *  № 300 — держащий вне смены в fork сам не отдаёт (`r.available`, как Ф50-Б3 у шага);
- *  № 281 — пока ветви входят, заявки из блокировки не впускаются (иначе N1 получал заявку сверх буфера 0);
- *  № 101 — после расщепления — обычная раздача пула;
- *  № 94  — держащий, отдав заявку в fork при завершении, — под защитой расщепления (`splitHeld`);
- *  № 55  — ветви с общим человеком — под защитой расщепления без держащего.
+ * Networks from a fuzzer (seed = number, window 1500 h): the numbers are measurements. Each guards a condition the
+ * tests above do not distinguish (mutations survived them; a run of 300 fuzzer networks told them apart):
+ *  No. 231 — after handing the room over, a pooled source step dispatches the freed person (`pump(u)`);
+ *  No. 18  — a multitasking holder gives one hand to the fork (`+1` to the holder's hands);
+ *  No. 300 — an off-shift holder does not hand over into the fork themselves (`r.available`, as at a step);
+ *  No. 281 — while branches are entering, blocked items are not let in (otherwise N1 got an item beyond buffer 0);
+ *  No. 101 — after the split — ordinary pool dispatch;
+ *  No. 94  — a holder that gave the item to the fork at completion is under the split guard (`splitHeld`);
+ *  No. 55  — branches sharing a person are under the split guard without a holder.
  */
 describe('Б-231…Б-233: сети фаззера — числа этой ветки', () => {
   const sumWait = (r: RunResult): number => { let w = 0; for (const v of r.eventLog!) w += v.start - v.arrival; return w; };

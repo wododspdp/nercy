@@ -1,6 +1,6 @@
 /**
- * Д4: ФОТ из людей и смен — ставка × оплачиваемое время (смены шага / смена человека пула × вероятность выйти;
- * «по звонку» не оплачивается); без ставки — учебная цена прибора, помечено.
+ * Payroll from people and shifts — rate × paid time (step shifts / pool person's shift × show-up probability;
+ * "on call" is not paid); without a rate — the teaching server price, marked as such.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -52,7 +52,7 @@ describe('Д4: оплачиваемое время — как у движка, �
     const p = payroll(pool(), 24, 2, 0);
     expect(p.lines.find((l) => l.id === 'R2')!.paid).toBeCloseTo(6, 12);
     expect(p.lines.find((l) => l.id === 'R1')!.paid).toBe(24);
-    // окно со смещением: 6–18 → в смене 6–12 (×0.5) = 3
+    // offset window: 6–18 → in the 6–12 shift (×0.5) = 3
     expect(payroll(pool(), 12, 2, 6).lines.find((l) => l.id === 'R2')!.paid).toBeCloseTo(3, 12);
   });
   it('ревью M3: внешний исполнитель — не в ФОТ, назван', () => {
@@ -67,7 +67,7 @@ describe('Д4: оплачиваемое время — как у движка, �
     const all = { ...net0(), stations: net0().stations.map((s) => ({ ...s, rate: 10 })) };
     expect(meanRate(all, 1, 0, 24)).toEqual({ rate: 10, known: true });
     const half = { ...net0(), stations: net0().stations.map((s, i) => (i === 0 ? { ...s, rate: 10 } : s)) };
-    // S1: 2 чел. × 10; S2: 1/3 чел. × 1 → (20 + 1/3) / (7/3)
+    // S1: 2 people × 10; S2: 1/3 person × 1 → (20 + 1/3) / (7/3)
     expect(meanRate(half, 1, 0, 24).rate).toBeCloseTo((20 + 1 / 3) / (7 / 3), 12);
     expect(meanRate(half, 1, 0, 24).known).toBe(false);
   });
@@ -121,7 +121,7 @@ describe('Д4: ставка в файле, хэше, проверке', () => {
     expect(JSON.stringify(hashableNet(n))).toBe(JSON.stringify(hashableNet(plain as SandboxNet)));
     const bad = { ...net0(), stations: net0().stations.map((s, i) => (i === 0 ? { ...s, rate: -1 } : s)) };
     expect(validateSandbox(bad).some((i) => i.severity === 'error' && /ставка/.test(i.text))).toBe(true);
-    // ревью M5: ставка строкой или Infinity в файле — громкий отказ, не молчаливая учебная цена
+    // a rate given as a string or Infinity in the file — a loud refusal, not a silent teaching price
     const txt = exportSandbox(n);
     expect(() => importSandbox(txt.replace('"rate": 3', '"rate": "15"'))).toThrow(/ставка «15» — нужно число/);
     expect(() => importSandbox(txt.replace('"rate": 10', '"rate": "x"'))).toThrow(/ставка «x» — нужно число/);

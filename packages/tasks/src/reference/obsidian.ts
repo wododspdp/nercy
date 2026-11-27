@@ -22,13 +22,14 @@ import {
 } from '../glossary.js';
 
 /**
- * Генератор Obsidian-vault из справочника (Ф17 → экспорт).
- * ИНВАРИАНТ: контент — ТОЛЬКО перекладка данных packages/tasks/src/reference/*
- * (+ старый GLOSSARY) в markdown; ничего не сочиняется.
- * buildVault() — чистая функция без FS: Map<relPath, content> (relPath — POSIX).
+ * Obsidian vault generator for the reference.
+ * INVARIANT: the content is ONLY a transfer of the data in
+ * packages/tasks/src/reference/* (+ the old GLOSSARY) into markdown; nothing is
+ * made up.
+ * buildVault() is a pure function without FS: Map<relPath, content> (relPath is POSIX).
  */
 
-// ── Маппинг групп/категорий → root/layer теги Obsidian ────────────────────
+// ── Mapping of groups/categories → Obsidian root/layer tags ───────────────
 export const TERM_GROUP_TAG: Record<TermGroup, string> = {
   flow: 'ops/flow',
   cybernetics: 'ops/cybernetics',
@@ -41,21 +42,21 @@ export const TERM_GROUP_TAG: Record<TermGroup, string> = {
   simulation: 'ops/simulation',
   lean: 'ops/lean',
   reliability: 'ops/reliability',
-  // Ф46 — раздел 6 корпуса
+  // corpus section 6
   spc: 'ops/spc',
   inventory: 'ops/inventory',
   optimization: 'ops/optimization',
   toc: 'ops/toc',
   finance: 'ops/finance',
   crossdisc: 'ops/crossdisc',
-  // Ф52 — раздел 7 корпуса (механики движка, у которых карточек не было)
+  // corpus section 7 (engine mechanics that had no cards)
   discipline: 'ops/queue-discipline',
   distsys: 'ops/distributed-systems',
   stochastic: 'ops/stochastic-processes',
   delay: 'ops/delay-node',
-  // С2 (06.11) — раздел 9 корпуса: механизмы инструмента
+  // corpus section 9: tool mechanisms
   mechanisms: 'ops/tool-mechanisms',
-  // П2 (22.11) — раздел 11 корпуса: механики процесса П2
+  // corpus section 11: process mechanics
   process: 'ops/process-mechanisms',
 };
 
@@ -70,7 +71,7 @@ export const METRIC_CATEGORY_TAG: Record<MetricCategory, string> = {
   customer: 'ops/service',
   'process-mining': 'ops/process-mining',
   dora: 'ops/dora',
-  // Ф46 — раздел 6 корпуса
+  // corpus section 6
   toc: 'ops/toc',
   optimization: 'ops/optimization',
 };
@@ -87,20 +88,20 @@ export const PRINCIPLE_GROUP_TAG: Record<PrincipleGroup, string> = {
   'team-topologies': 'ops/org-design',
   meadows: 'ops/systems',
   misc: 'ops/misc',
-  // Ф46 — раздел 6 корпуса
+  // corpus section 6
   'lp-duality': 'ops/optimization',
   kaplan: 'ops/finance',
   'corporate-finance': 'ops/finance',
   crossdisc: 'ops/crossdisc',
-  // С3 (06.11) — раздел 10 корпуса
+  // corpus section 10
   'problem-solving': 'ops/problem-solving',
-  // С2 (06.11) — раздел 9 корпуса
+  // corpus section 9
   'tool-mechanisms': 'ops/tool-mechanisms',
-  // П2 (22.11) — раздел 11 корпуса
+  // corpus section 11
   'process-mechanisms': 'ops/process-mechanisms',
 };
 
-// ── Резолвер id → путь файла (по ВСЕМ коллекциям + GLOSSARY + источники) ──
+// ── Resolver id → file path (over ALL collections + GLOSSARY + sources) ───
 function buildPathById(): Map<string, string> {
   const m = new Map<string, string>();
   const put = (id: string, rel: string) => {
@@ -113,20 +114,20 @@ function buildPathById(): Map<string, string> {
   for (const f of REF_FORMULAS) put(f.id, `formulas/${f.id}.md`);
   for (const p of REF_PRINCIPLES) put(p.id, `principles/${p.group}/${p.id}.md`);
   for (const sid of Object.keys(REF_SOURCES)) put(sid, `sources/${sid}.md`);
-  // аудит: источники старого GLOSSARY, которых нет в REF_SOURCES (queueing-gh, law-sim,
-  // mit-6041, hayes-wheelwright) — тоже файлы, чтобы ссылки core-* не были плейн-текстом
+  // sources of the old GLOSSARY that are missing from REF_SOURCES (queueing-gh, law-sim,
+  // mit-6041, hayes-wheelwright) are files too, so that core-* links are not plain text
   for (const sid of Object.keys(GLOSSARY_SOURCES)) if (!m.has(sid)) put(sid, `sources/${sid}.md`);
   return m;
 }
 
 const fileBase = (rel: string): string => rel.split('/').pop()!.replace(/\.md$/, '');
 
-// ── Markdown-хелперы ──────────────────────────────────────────────────────
-/** Экранирование строки для двойных кавычек YAML. */
+// ── Markdown helpers ──────────────────────────────────────────────────────
+/** Escapes a string for YAML double quotes. */
 const yq = (s: string): string => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 function frontmatter(title: string, type: string, tags: string[], rawAliases: string[]): string {
-  const aliases = [...new Set(rawAliases)]; // аудит: en===ru давал дубль alias внутри файла
+  const aliases = [...new Set(rawAliases)]; // en===ru used to produce a duplicate alias inside the file
   const lines = ['---', `title: ${yq(title)}`, `type: ${type}`, 'tags:'];
   for (const t of tags) lines.push(`  - ${t}`);
   if (aliases.length > 0) {
@@ -139,16 +140,16 @@ function frontmatter(title: string, type: string, tags: string[], rawAliases: st
 
 const VERIFY_LINE = '> [verify] — запись не сверена с первоисточником корпуса.';
 
-/** Пара EN/RU без дубля, если совпадают. */
+/** An EN/RU pair without a duplicate when they are equal. */
 const enRu = (en: string, ru: string): string => (en === ru ? en : `${en} / ${ru}`);
 
 function doc(fm: string, h1: string, body: Array<string | undefined | false>): string {
-  // '' — намеренная пустая строка-разделитель; выбрасываем только undefined/false
+  // '' is a deliberate empty separator line; only undefined/false are dropped
   const rows = body.filter((x): x is string => typeof x === 'string');
   return `${fm}\n\n# ${h1}\n\n${rows.join('\n')}\n`;
 }
 
-// ── Сборка vault ──────────────────────────────────────────────────────────
+// ── Vault assembly ────────────────────────────────────────────────────────
 export function buildVault(): Map<string, string> {
   const pathById = buildPathById();
   const link = (id: string): string => {
@@ -158,12 +159,12 @@ export function buildVault(): Map<string, string> {
   };
   const links = (ids: string[] | undefined): string | undefined =>
     ids && ids.length > 0 ? ids.map(link).join(', ') : undefined;
-  /** Источник старого GLOSSARY: wiki-link, если id есть в REF_SOURCES, иначе плейн-лейбл. */
+  /** A source of the old GLOSSARY: a wiki-link if the id is in REF_SOURCES, otherwise a plain label. */
   const glossarySource = (sid: string): string =>
     pathById.has(sid) ? link(sid) : (GLOSSARY_SOURCES[sid]?.label ?? sid);
   const benchmark = (b: RefBenchmark): string => {
     const parts = [b.value];
-    // аудит: sourceId БЕЗ year терял атрибуцию (m-oee, m-toil) — каждый атом отдельно
+    // a sourceId WITHOUT a year used to lose the attribution (m-oee, m-toil) — each atom is handled separately
     if (b.year !== undefined && b.sourceId) parts.push(`(${b.year}, ${link(b.sourceId)})`);
     else if (b.year !== undefined) parts.push(`(${b.year})`);
     else if (b.sourceId) parts.push(`(${link(b.sourceId)})`);
@@ -177,7 +178,7 @@ export function buildVault(): Map<string, string> {
     vault.set(rel, content);
   };
 
-  // ── /glossary/ — термины EN↔RU ──────────────────────────────────────────
+  // ── /glossary/ — EN↔RU terms ────────────────────────────────────────────
   for (const t of REF_TERMS) {
     const fm = frontmatter(enRu(t.en, t.ru), 'term', [TERM_GROUP_TAG[t.group], 'type/term'], [t.en, t.ru]);
     put(pathById.get(t.id)!, doc(fm, enRu(t.en, t.ru), [
@@ -187,7 +188,7 @@ export function buildVault(): Map<string, string> {
     ]));
   }
 
-  // ── /glossary/core-* — старый GLOSSARY (чтобы ссылки не висели) ─────────
+  // ── /glossary/core-* — the old GLOSSARY (so that links do not dangle) ───
   for (const g of GLOSSARY) {
     const fm = frontmatter(g.term, 'core', ['ops/core', 'type/core'], [g.term]);
     put(pathById.get(g.id)!, doc(fm, g.term, [
@@ -261,7 +262,7 @@ export function buildVault(): Map<string, string> {
       s.note && `**Заметка:** ${s.note}`,
     ]));
   }
-  // источники только-GLOSSARY (нет в REF_SOURCES) — файлы из их лейблов, ничего не сочиняем
+  // GLOSSARY-only sources (not in REF_SOURCES) — files from their labels, nothing is made up
   for (const s of Object.values(GLOSSARY_SOURCES)) {
     if (REF_SOURCES[s.id]) continue;
     const fm = frontmatter(s.label, 'source', ['ops/sources', 'type/source'], []);

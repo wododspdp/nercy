@@ -1,6 +1,6 @@
 /**
- * П3 (план `docs/plans/03-sensitivity.md`): приоритет меток в торнадо (3.1), переворот вердикта по вилкам (3.2),
- * неопределённость входа (3.3), «держится» и «что измерить» (3.4). Числа — только движок; тот же сид — те же байты.
+ * Sensitivity: mark priority in the tornado, verdict flip over ranges,
+ * input uncertainty, "holds" and "what to measure". Numbers come only from the engine; same seed — same bytes.
  */
 import { describe, it, expect } from 'vitest';
 import { replicate } from '@ops/core';
@@ -48,8 +48,8 @@ describe('П3 шаг 3.1: торнадо — приоритет меток «у�
 });
 
 /*
- * Сцена переворота: база — один быстрый мастер (τ = 1), вариант — два медленных (τ = 1,7). При малом потоке вариант
- * ХУЖЕ (дольше сама работа), при большом — ЛУЧШЕ (база тонет в очереди). Поток — допущение с вилкой 0,2…0,9.
+ * The flip scene: the baseline is one fast worker (τ = 1), the variant is two slow ones (τ = 1.7). At low flow the variant
+ * is WORSE (the work itself takes longer), at high flow it is BETTER (the baseline drowns in the queue). The flow is an assumption with the range 0.2…0.9.
  */
 const mm = (servers: number, tau: number, params?: SandboxNet['params']): SandboxNet => ({
   source: { lambda: 0.3, cv: 1, route: 'S1' },
@@ -72,14 +72,14 @@ describe('П3 шаг 3.2: переворот вердикта по вилкам 
     expect(c.edges.map((e) => [e.side, e.verdict])).toEqual([['lo', 'worse'], ['hi', 'better']]);
     expect(c.flips).toBe(true);
     expect(c.threshold!.side).toBe('hi');
-    // порог — между числом и краем, «держится» ближе к числу, чем «переворот»
+    // the threshold lies between the number and the bound; "holds" is closer to the number than "flips"
     expect(c.threshold!.holdsUpTo).toBeGreaterThanOrEqual(0.3);
     expect(c.threshold!.flipsAt).toBeLessThanOrEqual(0.9);
     expect(c.threshold!.holdsUpTo).toBeLessThan(c.threshold!.flipsAt);
     expect(c.threshold!.flipsAt - c.threshold!.holdsUpTo).toBeLessThanOrEqual((0.9 - 0.3) / 16 + 1e-12);
     expect(c.fragility).toBeGreaterThan(0);
     expect(c.fragility).toBeLessThan(1);
-    // вердикт на пороге — тот же движок: прямой прогон в «держится» и в «переворот» подтверждает
+    // the verdict at the threshold is the same engine: a direct run at "holds" and at "flips" confirms it
     const r = compareRobustness(specsOf(LAMBDA)[0]!.net, rep);
     expect(r.holds).toBe(false);
     expect(r.text).toContain('Вывод держится, если source.lambda ≤');
@@ -93,7 +93,7 @@ describe('П3 шаг 3.2: переворот вердикта по вилкам 
     const r = compareRobustness(specsOf({ 'source.lambda': { tag: 'assumed' } })[0]!.net, rep);
     expect(r.holds).toBe(true);
     expect(r.text.startsWith('Вывод держится')).toBe(true);
-    // Б-45: числа вовсе без метки — тоже названы, после чисел с меткой
+    // numbers with no mark at all are named too, after the marked ones
     expect(r.notChecked.map((x) => x.path)).toEqual(['source.lambda', 'S1.servers', 'S1.serviceCv', 'S1.serviceMean', 'source.cv']);
   }, 60_000);
 
@@ -107,7 +107,7 @@ describe('П3 шаг 3.2: переворот вердикта по вилкам 
   }, 120_000);
 
   it('ревью п.9: переворот — по вердикту С ПОРОГОМ (тем, что печатает compare): «не существенно» ↔ «хуже» на краю вилки', () => {
-    // вариант хуже на +43 % (λ=0,25) … +36 % (λ=0,3, число) … +28 % (λ=0,35); статистически везде «хуже» — без порога держится
+    // the variant is worse by +43 % (λ=0.25) … +36 % (λ=0.3, the number) … +28 % (λ=0.35); statistically "worse" everywhere — holds without a threshold
     const P = { 'source.lambda': { tag: 'assumed' as const, lo: 0.25, hi: 0.35 } };
     const hi40 = verdictFlips(specsOf(P), { ...FCFG, minEffectPct: 40 });
     const c = hi40.checks[0]!;
@@ -115,21 +115,21 @@ describe('П3 шаг 3.2: переворот вердикта по вилкам 
     expect(c.edges.map((e) => [e.side, e.verdict])).toEqual([['lo', 'worse'], ['hi', 'immaterial']]);
     expect(c.flips).toBe(true);
     expect(c.threshold).toMatchObject({ side: 'lo', verdictBeyond: 'worse' });
-    // бисекция — по тому же вердикту с порогом: 40 % пересекается около λ = 0,27 (прогон: 0,275 / 0,272)
+    // bisection uses the same verdict with a threshold: 40 % is crossed near λ = 0.27 (run: 0.275 / 0.272)
     expect(c.threshold!.holdsUpTo).toBeGreaterThan(0.26);
     expect(c.threshold!.holdsUpTo).toBeLessThan(0.29);
     expect(Math.abs(c.threshold!.holdsUpTo - c.threshold!.flipsAt)).toBeLessThanOrEqual(0.05 / 16 + 1e-12);
     const r = compareRobustness(specsOf(P)[0]!.net, hi40);
     expect(r.holds).toBe(false);
     expect(r.holdsIf[0]).toMatch(/^«два медленных: не существенно» держится, если source\.lambda ≥ .* — «хуже»/);
-    // порог ниже сдвига числа: «хуже» на числе, на верхнем краю (+28 %) — «не существенно»
+    // threshold below the shift at the number: "worse" at the number, "not material" at the upper bound (+28 %)
     const c30 = verdictFlips(specsOf(P), { ...FCFG, minEffectPct: 30 }).checks[0]!;
     expect(c30.nominal.verdict).toBe('worse');
     expect(c30.edges.map((e) => [e.side, e.verdict])).toEqual([['lo', 'worse'], ['hi', 'immaterial']]);
     expect(c30.threshold).toMatchObject({ side: 'hi', verdictBeyond: 'immaterial' });
     expect(c30.threshold!.holdsUpTo).toBeGreaterThan(0.31);
     expect(c30.threshold!.holdsUpTo).toBeLessThan(0.345);
-    // без порога — прежний статистический вердикт (замок выше: держится)
+    // without a threshold — the previous statistical verdict (lock above: holds)
     expect(verdictFlips(specsOf(P), FCFG).checks[0]!.flips).toBe(false);
   }, 180_000);
 
@@ -181,7 +181,7 @@ describe('П3 шаг 3.3: неопределённость входа — вло
     expect(triangular(0, 1, 2, 4)).toBe(1);
     expect(triangular(1 / 3, 1, 2, 4)).toBeCloseTo(2, 12);
     expect(triangular(0.999999999, 1, 2, 4)).toBeCloseTo(4, 3);
-    // вероятное вне вилки прижато к краю (4): вся масса слева, F(c) = 1
+    // a mode outside the range is clamped to the bound (4): all mass on the left, F(c) = 1
     expect(triangular(0.5, 1, 9, 4)).toBeCloseTo(1 + Math.sqrt(0.5 * 3 * 3), 12);
     expect(triangular(0.5, 2, 2, 2)).toBe(2);
     expect(quantile([3, 1, 2, 4], 0.5)).toBe(2.5);
@@ -252,21 +252,21 @@ describe('П3 шаг 3.4: «что измерить» — по ценности 
   it('Б-45: число вовсе без метки попадает в «Не проверено» — по размаху торнадо; подтверждённое замером — нет', () => {
     const { 'S2.serviceCv': _a, 'S1.servers': _b, ...rest } = allMeasured();
     const net = two(rest);
-    // без метки: S2.serviceCv (размах 9) и S1.servers (размах 2) — сильнее двигает итог, раньше в списке
+    // unmarked: S2.serviceCv (span 9) and S1.servers (span 2) — the one that moves the result more comes first
     const r = modelRobustness(net, tor([entry('S1.c', 'servers', 'S1', 2, true), entry('S2.cv', 'cv', 'S2', 9, true)]), null);
-    // сперва числа с меткой (как было), потом без метки
+    // first the marked numbers (as before), then the unmarked
     expect(r.notChecked.slice(-2)).toEqual([{ path: 'S2.serviceCv', why: UNMARKED_WHY, unmarked: true }, { path: 'S1.servers', why: UNMARKED_WHY, unmarked: true }]);
     expect(r.notChecked.slice(0, -2).every((x) => x.why !== UNMARKED_WHY && x.unmarked === undefined)).toBe(true);
-    // в строках отчёта — отдельной строкой, а не в «И ещё не проверено: N» (там только числа с меткой)
+    // in the report lines — a separate line, not inside the "also not checked: N" line (that one counts only marked numbers)
     const lines = robustnessLines(r).holds;
     expect(lines).toContain('Не проверено — 2 числа без метки (откуда — не сказано, вилки нет): S2.serviceCv, S1.servers (сильнее двигают итог — первыми).');
     expect(lines).toContain(`И ещё не проверено: ${r.notChecked.length - 2 - 3}.`);
-    // у каждого числа метка — строк «без метки» нет
+    // every number has a mark — no "unmarked" lines
     expect(modelRobustness(two(allMeasured()), tor([]), null).notChecked.filter((x) => x.why === UNMARKED_WHY)).toEqual([]);
-    // сравнение — тот же список (порядок без торнадо — по пути)
+    // comparison — the same list (without a tornado the order is by path)
     const c = compareRobustness(net, { metric: 'leadMean', R: 3, seed: 1, notChecked: [], checks: [] });
     expect(c.notChecked.filter((x) => x.why === UNMARKED_WHY).map((x) => x.path)).toEqual(['S1.servers', 'S2.serviceCv']);
-    // число из журнала (замер, `provenance`) без метки — подтверждено, не называется; не из журнала — называется
+    // a number from the log (measured, `provenance`) without a mark is confirmed and not named; one not from the log is named
     const est = (value: number, lo: number, hi: number) => ({ value, ci: { lo, hi }, n: 120 });
     const logged: SandboxNet = {
       source: { lambda: 2.4, cv: 1, route: 'S1' },
@@ -277,7 +277,7 @@ describe('П3 шаг 3.4: «что измерить» — по ценности 
       },
     };
     expect(compareRobustness(logged, { metric: 'leadMean', R: 3, seed: 1, notChecked: [], checks: [] }).notChecked.map((x) => x.path)).toEqual(['S1.servers', 'source.cv']);
-    // единица времени — не число процесса: без метки тоже не называется
+    // the time unit is not a process number: it is not named even without a mark
     expect(compareRobustness({ ...two(allMeasured()), costs: { unitsPerWeek: 40 } }, { metric: 'leadMean', R: 3, seed: 1, notChecked: [], checks: [] }).notChecked.map((x) => x.path)).not.toContain('costs.unitsPerWeek');
   });
   it('живое торнадо по вилкам → тот же сид, те же байты', () => {
@@ -291,8 +291,8 @@ describe('П3 шаг 3.4: «что измерить» — по ценности 
 });
 
 /*
- * Б-41: сочетания допущений. Поток 0,25…0,5 и разброс прихода 0,5…2 — каждое на краю вердикт «хуже» не меняет, а вместе
- * (больше заявок и рванее приход) база тонет в очереди и вариант «лучше». Поток 0,25…0,6 — переворот уже поодиночке.
+ * Combinations of assumptions. Flow 0.25…0.5 and arrival variability 0.5…2 — each at its bound keeps the verdict "worse", but together
+ * (more jobs and a burstier arrival) the baseline drowns in the queue and the variant is "better". Flow 0.25…0.6 flips already on its own.
  */
 describe('Б-41: пары краёв и доля наборов входа, где вердикт держится', () => {
   const PAIR = { 'source.lambda': { tag: 'assumed' as const, lo: 0.25, hi: 0.5 }, 'source.cv': { tag: 'assumed' as const, lo: 0.5, hi: 2 } };
@@ -304,13 +304,13 @@ describe('Б-41: пары краёв и доля наборов входа, гд
     expect(rep.pairs!.flips).toHaveLength(1);
     const f = rep.pairs!.flips[0]!;
     expect(f).toMatchObject({ paths: ['source.cv', 'source.lambda'], values: [2, 0.5], nominal: 'worse', verdict: 'better', variantLabel: 'два медленных' });
-    // прямой прогон угла — тот же движок, те же повторы
+    // a direct run of the corner — same engine, same replications
     const corner = specs.map((s) => ({ ...s, net: withParam(withParam(s.net, 'source.cv', 2), 'source.lambda', 0.5) }));
     const direct = scenarioReport(corner, { seed: FCFG.seed, R: rep.R, warmup: FCFG.warmup, horizon: FCFG.horizon, metric: 'leadMean' });
     expect(direct.rows[1]!.verdict).toBe('better');
     expect(direct.rows[1]!.diff).toBe(f.diff);
     const r = compareRobustness(specs[0]!.net, rep);
-    // по одному — держится (смысл holds прежний), вместе — нет
+    // one at a time — holds (the meaning of holds is unchanged), together — does not
     expect(r.holds).toBe(true);
     expect(r.jointHolds).toBe(false);
     expect(r.headline.startsWith('Вывод держится по одному, в сочетании — нет: ')).toBe(true);
@@ -318,7 +318,7 @@ describe('Б-41: пары краёв и доля наборов входа, гд
     expect(r.headline).toContain('два края вместе переворачивают: source.cv = 2 и source.lambda = 0.5 → «два медленных: лучше»');
     expect(r.holdsIf.some((h) => h.startsWith('«два медленных: хуже» не держится, если вместе source.cv = 2 и source.lambda = 0.5'))).toBe(true);
     expect(r.measureFirst.find((m) => m.path === 'source.lambda')!.why).toContain('вместе с source.cv на краю — «лучше»');
-    // без сочетаний — по одному, как до Б-41: проверки те же байты
+    // without combinations — one at a time, as before: the checks are the same bytes
     const solo = verdictFlips(specs, { ...FCFG, joint: false });
     expect(solo.pairs).toBeUndefined();
     expect(solo.input).toBeUndefined();
@@ -330,7 +330,7 @@ describe('Б-41: пары краёв и доля наборов входа, гд
     const P = { 'source.lambda': { tag: 'assumed' as const, lo: 0.25, hi: 0.6 }, 'source.cv': { tag: 'assumed' as const, lo: 0.5, hi: 2 } };
     const rep = verdictFlips(specsOf(P), FCFG);
     const v = rep.input!.byVariant[0]!;
-    // поток переворачивает и по одному — в пары он не идёт (пара «поодиночке держится» — только cv, пар нет)
+    // the flow flips on its own too — it does not go into pairs (a pair needs "holds on its own" — only cv qualifies, so no pairs)
     expect(rep.checks.find((c) => c.path === 'source.lambda')!.flips).toBe(true);
     expect(rep.pairs).toEqual({ checked: 0, flips: [] });
     expect(rep.input!.samples).toBe(VERDICT_SAMPLES);
@@ -342,7 +342,7 @@ describe('Б-41: пары краёв и доля наборов входа, гд
     expect(r.headline).toContain('все вилки сразу (16 наборов входа): «два медленных: хуже» держится в 14 из 16');
     expect(r.jointHolds).toBe(false);
     expect(JSON.stringify(verdictFlips(specsOf(P), FCFG))).toBe(JSON.stringify(rep));
-    // наборов — сколько задано
+    // as many sample sets as requested
     expect(verdictFlips(specsOf(P), { ...FCFG, samples: 4 }).input!.byVariant[0]!.valid).toBe(4);
   }, 120_000);
 
@@ -373,21 +373,21 @@ describe('Б-41: пары краёв и доля наборов входа, гд
     const pf = { paths: ['source.cv', 'source.lambda'] as [string, string], values: [2, 0.5] as [number, number], variantId: 'v1', variantLabel: 'B', nominal: 'worse' as const, verdict: 'better' as const, diff: -1 };
     const rep = (checks: FlipCheck[], flips: typeof pf[], valid: number, held: number): FlipReport => ({ metric: 'leadMean', R: 3, seed: 1, notChecked: [], checks, pairs: { checked: 1, flips }, input: share(valid, held) });
     const NO = /^Вывод держится по одному, в сочетании — нет: каждое допущение в пределах своей вилки вердикт не меняет \(source\.cv\), а вместе — меняют; /;
-    // пара краёв переворачивает
+    // a pair of bounds flips
     expect(compareRobustness(net, rep([ok1], [pf], 16, 16)).headline).toMatch(NO);
-    // во всех наборах — не всегда
+    // in all sample sets — not always
     const r = compareRobustness(net, rep([ok1], [], 16, 15));
     expect(r.headline).toMatch(NO);
     expect(r.headline).toContain('держится в 15 из 16');
     expect(r.text.startsWith('Вывод держится по одному, в сочетании — нет')).toBe(true);
-    // наборы не посчитаны — не «нет», а «не проверено»
+    // sample sets were not computed — not "no" but "not checked"
     expect(compareRobustness(net, rep([ok1], [], 0, 0)).headline).toMatch(/^Вывод держится по одному, в сочетании — не проверено: /);
-    // держится и в сочетании — прежний текст; не держится по одному — прежний «держится, если»
+    // holds in combination too — the previous text; does not hold one at a time — the previous "holds if"
     expect(compareRobustness(net, rep([ok1], [], 16, 16)).headline).toMatch(/^Вывод держится: каждое допущение/);
     expect(compareRobustness(net, rep([flip1], [pf], 16, 10)).headline).toMatch(/^Вывод держится, если source\.cv ≤ 1\.5/);
-    // края по одному не поставлены ни у одного числа, а наборы входа посчитаны и вердикт меняют — не «у допущений нет вилок»
+    // no single-number bounds were set for any number, yet input sample sets were computed and change the verdict — not "assumptions have no ranges"
     expect(compareRobustness(net, rep([], [], 16, 15)).headline).toMatch(/^Вывод держится по одному, в сочетании — нет: каждое допущение в пределах своей вилки вердикт не меняет, а вместе — меняют/);
-    // без сочетаний (joint: false) — прежний текст
+    // without combinations (joint: false) — the previous text
     const solo: FlipReport = { metric: 'leadMean', R: 3, seed: 1, notChecked: [], checks: [ok1] };
     expect(compareRobustness(net, solo).headline).toMatch(/^Вывод держится: каждое допущение/);
   });
@@ -406,7 +406,7 @@ describe('Б-41: пары краёв и доля наборов входа, гд
   }, 120_000);
 });
 
-/* ── замки по выжившим мутантам (мутационный прогон П3) ── */
+/* ── locks added for mutants that survived mutation testing ── */
 describe('П3: замки по мутациям', () => {
   it('3.1: рычаг без пути метки (буфер) — не слабый', () => {
     expect(isWeakMark(two(), { id: 'S1.buffer', label: 'b', kind: 'buffer', nodeId: 'S1', value: 3 })).toBe(false);

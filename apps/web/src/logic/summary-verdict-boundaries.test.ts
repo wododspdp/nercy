@@ -1,13 +1,13 @@
 /**
- * 🔴 УСЛОВИЯ СДАЧИ, КОТОРЫЕ НЕ СТЕРЁГ НИКТО (проверка 17.09, мутационный аудит).
+ * PASS CONDITIONS THAT NOBODY GUARDED (found by a mutation audit).
  *
- * На целевых 284 тестах выжили: `>=`→`>` у порога доли реплик, `<=`→`<` у бюджета,
- * снятие `&& withinBudget` из вердикта и выключенный джиттер λ на скрытом прогоне.
- * Каждое — реальный сценарий, а не косметика:
- *  - порог ровно 0.90 — это сетка R=20 (18/20), честный ответ живёт на кромке;
- *  - без бюджета сдавались 30 решений дороже бюджета в 13 задачах банка;
- *  - без джиттера «скрытые сиды» перестают отличаться от практики по λ.
- * Сцены — руками собранные репликации: граница задаётся ТОЧНО, не шумом движка.
+ * On the target tests these survived: `>=`→`>` at the replication-share threshold, `<=`→`<` at the budget,
+ * removing `&& withinBudget` from the verdict, and a switched-off λ jitter on the hidden run.
+ * Each is a real scenario, not cosmetics:
+ *  - a threshold of exactly 0.90 is the R=20 grid (18/20), the honest answer lives on the edge;
+ *  - without the budget, 30 solutions costlier than the budget passed in 13 tasks of the bank;
+ *  - without jitter the "hidden seeds" stop differing from practice in λ.
+ * The scenes are replications assembled by hand: the boundary is set EXACTLY, not by engine noise.
  */
 import { describe, it, expect } from 'vitest';
 import type { RunResult } from '@ops/core';
@@ -20,7 +20,7 @@ import { HIDDEN } from './profiles.js';
 const cafe = CURATED.find((t) => t.id === 't1-little-cafe')!;
 const good = { servers: { BAR: 2 }, buffer: {} };
 
-/** R репликаций: первые `ok` укладываются в SLO, остальные — нет. Потерь нет. */
+/** R replications: the first `ok` fit the SLO, the rest do not. No losses. */
 function reps(total: number, ok: number, slo: number): RunResult[] {
   return Array.from({ length: total }, (_, i) => ({
     leadP95: i < ok ? slo * 0.9 : slo * 1.5,
@@ -71,9 +71,9 @@ describe('🔴 скрытый прогон действительно качае
     const withJ = simulateTask(cafe, good, opts);
     const noJ = simulateTask(cafe, good, { ...opts, jitter: 0 });
     const ratios = withJ.map((r, i) => r.arrivals / noJ[i]!.arrivals);
-    // хотя бы одна реплика заметно отличается — иначе джиттер выключен
+    // at least one replication differs noticeably — otherwise the jitter is off
     expect(ratios.some((x) => Math.abs(x - 1) > 0.02)).toBe(true);
-    // и ни одна не уходит за номинал ± джиттер с запасом на шум счёта
+    // and none goes beyond nominal ± jitter with a margin for computation noise
     for (const x of ratios) expect(Math.abs(x - 1)).toBeLessThan((HIDDEN.jitter ?? 0) + 0.05);
   });
 });

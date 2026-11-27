@@ -1,74 +1,74 @@
 /**
- * «Калькулятор» (владелец 11–12.11: «стабильно и безальтернативно»): одни вводные — одно число.
+ * "Calculator" behaviour (owner requirement: stable and unambiguous): same inputs — same number.
  *
- * Замер 12.11 (5 повторов, окно 8000): тот же сид — бит-в-бит, но СМЕНА СИДА двигала главное число мастерской
- * на 8,8% (p95 27,5…30,0 ч) — на экране был бы то один ответ, то другой. Поэтому:
- *  1. прогон сам добирает повторы, пока главные числа не перестанут зависеть от сида (точность ±1% по 95%-му
- *     интервалу) — до потолка повторов и событий; не дотянул — так и сказано;
- *  2. число печатается только теми знаками, которые держатся при смене сида (единица округления ≥ 2·полуширина).
- * Повторы добавляются с продолжением номеров (тот же сид → те же повторы), значит повтор по выгрузке (сид + число
- * повторов в шапке) даёт тот же результат.
+ * Measured (5 replications, window 8000): the same seed is bit-identical, but CHANGING THE SEED moved the workshop's
+ * headline number by 8.8% (p95 27.5…30.0 h) — the screen would show one answer, then another. Therefore:
+ *  1. the run itself adds replications until the headline numbers stop depending on the seed (precision ±1% by the 95%
+ *     interval) — up to the replication and event caps; if it falls short, it says so;
+ *  2. a number is printed only with the digits that hold when the seed changes (rounding unit ≥ 2·half-width).
+ * Replications are added by continuing the numbering (same seed → same replications), so a rerun from an export (seed + number
+ * of replications in the header) gives the same result.
  */
 import { tCritical95 } from '@ops/analytic';
 import { quantileSorted } from '@ops/core';
 
 /**
- * М1 / Б-382: меньше стольких наблюдений ожидания на шаге за весь прогон — шаг «редкий»: «Сводка» не называет его
- * «дольше всего ждут», добор точности за ним не гонится. 20 — тот же порог, что `STATION_TAIL_MIN` у таблицы шагов
- * (ниже p95 совпадает с максимумом, среднее — горстка). Одна константа на оба места (`system-headline.ts` её
- * переэкспортирует).
+ * Fewer than this many waiting observations on a step over the whole run — the step is "rare": the Summary does not name it
+ * as "longest wait", and precision top-up does not chase it. 20 is the same threshold as `STATION_TAIL_MIN` of the step table
+ * (below it p95 coincides with the maximum and the mean is a handful). One constant for both places (`system-headline.ts`
+ * re-exports it).
  */
 export const HEADLINE_WAIT_MIN_OBS = 20;
 
-/** цель: полуширина 95%-го интервала ≤ 1% от числа */
+/** target: half-width of the 95% interval ≤ 1% of the number */
 export const PRECISION_TARGET = 0.01;
 /**
- * Хвост (95 из 100) — ±2%: замер 12.11, мастерская — разброс p95 от повтора к повтору ~12%, на ±1% нужно ~530
- * повторов. Квантиль хвоста по природе точен хуже среднего; ±2% от 30 ч — это ±0,6 ч.
+ * Tail (95 out of 100) — ±2%: measured on the workshop, p95 spread between replications is ~12%, ±1% needs ~530
+ * replications. A tail quantile is inherently less precise than the mean; ±2% of 30 h is ±0.6 h.
  */
 export const PRECISION_TARGET_TAIL = 0.02;
 export const targetOf = (key: string): number => (key === 'leadP95' ? PRECISION_TARGET_TAIL : PRECISION_TARGET);
-/** потолок повторов, которые прогон добирает сам (и не больше PRECISION_EVENT_CAP событий) */
+/** cap on replications the run adds by itself (and no more than PRECISION_EVENT_CAP events) */
 export const PRECISION_MAX_REPS = 200;
 /**
- * Б-3/Б-75 (решение владельца 24.11): потолок повторов ЗАМКОВ точности — мастерская (p95 ±2%) и банк (±1%) за 200
- * повторов дотягивают не на всех сидах. Цель не трогаем; умолчание продукта (UI/CLI) — PRECISION_MAX_REPS.
- * В продукт не подключено: только тесты ставят его через `precisionMaxReps` стора.
+ * Replication cap for precision LOCK tests — the workshop (p95 ±2%) and the bank (±1%) do not reach the target within 200
+ * replications on every seed. The target is untouched; the product default (UI/CLI) is PRECISION_MAX_REPS.
+ * Not wired into the product: only tests set it via the store's `precisionMaxReps`.
  */
 export const PRECISION_LOCK_MAX_REPS = 400;
-/** Б-8: сколько значащих цифр числа `stableNum` пишет самое большее (при hw → 0). */
+/** The maximum number of significant digits `stableNum` writes (as hw → 0). */
 export const STABLE_MAX_SIG = 6;
-/** потолок событий на весь добор (замер: ~2–4 с) — тяжёлая сеть не повесит вкладку */
+/** event cap for the whole top-up (measured: ~2–4 s) — a heavy network will not hang the tab */
 export const PRECISION_EVENT_CAP = 20_000_000;
 /**
- * Б-75: потолок событий ЗАМКОВ точности — в той же пропорции, что повторы (400/200). Замер 24.11: банк упирался не в
- * 400 повторов, а в 20 млн событий (~70 тыс. на повтор → 287 повторов). В продукт не подключено (стор: `precisionEventCap`).
+ * Event cap for precision LOCK tests — in the same proportion as replications (400/200). Measured: the bank hit not
+ * 400 replications but 20M events (~70k per replication → 287 replications). Not wired into the product (store: `precisionEventCap`).
  */
 export const PRECISION_LOCK_EVENT_CAP = 40_000_000;
 /**
- * Б-310 (решение владельца 24.11, вариант «а»): потолки МЕДЛЕННОГО замка точности банка — 800 повторов / 80 млн событий
- * (замер 24.11: банку нужно 429…800 повторов на сидах 1–5, ~70 тыс. событий на повтор). Тест — вне общего прогона
- * (`pnpm test:slow`, ~10 мин). В продукт не подключено (стор: `precisionMaxReps` / `precisionEventCap`).
+ * Caps of the SLOW bank precision lock — 800 replications / 80M events
+ * (measured: the bank needs 429…800 replications on seeds 1–5, ~70k events per replication). The test is outside the common run
+ * (`pnpm test:slow`, ~10 min). Not wired into the product (store: `precisionMaxReps` / `precisionEventCap`).
  */
 export const PRECISION_LOCK_SLOW_MAX_REPS = 800;
 export const PRECISION_LOCK_SLOW_EVENT_CAP = 80_000_000;
 
 export interface MetricPrecision {
   mean: number;
-  /** полуширина 95%-го интервала среднего по повторам (абсолютная) */
+  /** half-width of the 95% interval of the mean across replications (absolute) */
   hw: number;
-  /** hw / масштаб (по умолчанию |mean|) */
+  /** hw / scale (|mean| by default) */
   rel: number;
-  /** масштаб, к которому отнесена точность (ожидание — к типичному проходу); нет — |mean| */
+  /** the scale precision is related to (waiting — to the typical flow time); absent — |mean| */
   scale?: number;
 }
 
 export interface RunPrecision {
   reps: number;
-  /** самая неточная из главных величин относительно СВОЕЙ цели (excess = rel / цель; ≤ 1 — дотянули) */
+  /** the least precise headline quantity relative to ITS OWN target (excess = rel / target; ≤ 1 — reached) */
   worst: { key: string; rel: number; excess: number };
   met: boolean;
-  /** почему не дотянули (потолок повторов / событий) — null, если цель достигнута */
+  /** why the target was not reached (replication / event cap) — null if it was */
   capped: string | null;
   byKey: Record<string, MetricPrecision>;
 }
@@ -84,21 +84,21 @@ export function metricPrecision(xs: readonly number[]): MetricPrecision {
   return { mean: m, hw, rel: m !== 0 ? hw / Math.abs(m) : hw === 0 ? 0 : Infinity };
 }
 
-/** Повтор прогона — только то, что нужно для точности главных чисел. */
+/** A run replication — only what is needed for the precision of the headline numbers. */
 export interface PrecisionRep {
   leadP50: number;
   leadP95: number;
   throughput: number;
-  /** `served` — наблюдений ожидания на шаге за повтор (Б-382: порог «редкого» шага, как у «Сводки») */
+  /** `served` — waiting observations on the step per replication (the "rare" step threshold, as in the Summary) */
   stations: ReadonlyArray<{ id: string; Wq: number; served?: number }>;
-  /** времена прохода повтора — для квантиля ОБЪЕДИНЁННОЙ выборки (его печатает «Сводка») */
+  /** flow times of the replication — for the quantile of the POOLED sample (the Summary prints it) */
   leadTimes?: readonly number[];
 }
 
 /**
- * Ревью 87ba3fb №4: «Сводка» печатает квантиль ОБЪЕДИНЁННОЙ выборки, а разброс известен по квантилям повторов.
- * Точность — вокруг напечатанного числа: к полуширине среднего по повторам прибавлена разница «объединённый −
- * средний» (замер: мастерская p95 −0,43%). Оценка консервативная: она не меньше расхождения двух оценок.
+ * The Summary prints the quantile of the POOLED sample, while spread is known from per-replication quantiles.
+ * Precision is around the printed number: the difference "pooled − mean" is added to the half-width of the mean across
+ * replications (measured: workshop p95 −0.43%). The estimate is conservative: it is no less than the gap between the two estimates.
  */
 function pooledAround(p: MetricPrecision, pooled: number): MetricPrecision {
   if (!Number.isFinite(pooled) || !Number.isFinite(p.mean)) return p;
@@ -107,8 +107,8 @@ function pooledAround(p: MetricPrecision, pooled: number): MetricPrecision {
 }
 
 /**
- * Главные числа «Сводки»: время прохода (обычно / 95 из 100), выход, ожидание на шаге, где ждут дольше всех.
- * Шаг для ожидания выбирается по среднему всех повторов — тот же, что назовёт «Сводка».
+ * Headline numbers of the Summary: flow time (typical / 95 out of 100), output, waiting at the step with the longest wait.
+ * The step for waiting is chosen by the mean over all replications — the same one the Summary names.
  */
 export function headlinePrecision(reps: readonly PrecisionRep[]): Record<string, MetricPrecision> {
   const out: Record<string, MetricPrecision> = {
@@ -131,10 +131,10 @@ export function headlinePrecision(reps: readonly PrecisionRep[]): Record<string,
   }
   const ids = reps[0]?.stations.map((s) => s.id) ?? [];
   /*
-   * Б-382 (решение владельца «а», 24.11): шаг для ожидания — ТОТ ЖЕ, что назовёт «Сводка»: шаг с наблюдениями за
-   * весь прогон меньше HEADLINE_WAIT_MIN_OBS — «редкий», главным не выбирается (добор гнался за шагом private reference case с 3
-   * наблюдениями за повтор — число, которое «Сводка» и не печатает). Все шаги редкие или числа наблюдений нет — как
-   * раньше (у «Сводки» так же: NaN < порога ложно).
+   * The step for waiting is THE SAME one the Summary names: a step with fewer than HEADLINE_WAIT_MIN_OBS observations over
+   * the whole run is "rare" and is not chosen as the headline (the top-up used to chase a private reference case step with 3
+   * observations per replication — a number the Summary does not even print). All steps rare or no observation counts — as
+   * before (the Summary behaves the same: NaN < threshold is false).
    */
   let best: { id: string; p: MetricPrecision } | null = null;
   let bestThin: { id: string; p: MetricPrecision } | null = null;
@@ -148,9 +148,9 @@ export function headlinePrecision(reps: readonly PrecisionRep[]): Record<string,
   }
   if (best === null) best = bestThin;
   /*
-   * Замер 12.11 (клиника): ожидание 0,1 ч при проходе 0,42 ч — ±1% от САМОГО ожидания не набиралось и за 100
-   * повторов, хотя для ответа это сотые доли часа. Точность ожидания — от МАСШТАБА времени системы (типичный
-   * проход), а не от самого ожидания: «0,1 ч ± 0,004» — уже ответ.
+   * Measured (clinic): waiting 0.1 h at a flow time of 0.42 h — ±1% of the waiting ITSELF was not reached even in 100
+   * replications, although for the answer that is hundredths of an hour. Waiting precision is relative to the system's TIME SCALE
+   * (typical flow time), not to the waiting itself: "0.1 h ± 0.004" is already an answer.
    */
   if (best !== null) {
     const scale = Math.max(best.p.mean, Number.isFinite(out.leadP50!.mean) ? out.leadP50!.mean : 0);
@@ -162,7 +162,7 @@ export function headlinePrecision(reps: readonly PrecisionRep[]): Record<string,
 export function worstOf(byKey: Record<string, MetricPrecision>): { key: string; rel: number; excess: number } {
   let worst = { key: '', rel: 0, excess: 0 };
   for (const [key, p] of Object.entries(byKey)) {
-    const rel = Number.isNaN(p.rel) ? 0 : p.rel; // NaN — величины нет вовсе (никто не дошёл): точность не про неё
+    const rel = Number.isNaN(p.rel) ? 0 : p.rel; // NaN — the quantity does not exist at all (nobody got through): precision is not about it
     const excess = rel / targetOf(key);
     if (excess > worst.excess) worst = { key, rel, excess };
   }
@@ -170,12 +170,12 @@ export function worstOf(byKey: Record<string, MetricPrecision>): { key: string; 
 }
 
 /**
- * Сколько всего повторов нужно, чтобы дотянуть до цели (оценка по √R), с запасом 20%; не меньше удвоения
- * шага +5 и не больше потолка. Детерминированно: зависит только от уже посчитанных повторов.
+ * How many replications in total are needed to reach the target (estimate by √R), with a 20% margin; at least doubling
+ * plus 5 and at most the cap. Deterministic: depends only on the replications already computed.
  */
 /**
- * Меньше 10 повторов — точность не объявляется: по 5 повторам сама оценка разброса гуляет ~±50% (замер 12.11: склад
- * «дотягивал» за 5, а выход у соседних сидов расходился на 2,7%).
+ * With fewer than 10 replications precision is not declared: on 5 replications the spread estimate itself wanders ~±50% (measured: the warehouse
+ * "reached" the target in 5 while the output of neighbouring seeds differed by 2.7%).
  */
 export const PRECISION_MIN_REPS = 10;
 
@@ -186,29 +186,29 @@ export function nextReps(current: number, excess: number, maxReps: number): numb
   return Math.min(maxReps, Math.max(current + 5, need));
 }
 
-/** Потолок повторов по событиям: на сколько повторов хватит PRECISION_EVENT_CAP при данной цене одного. */
+/** Replication cap by events: how many replications PRECISION_EVENT_CAP affords at the given cost of one. */
 export function maxRepsByEvents(eventsPerRep: number, floor: number, maxReps: number = PRECISION_MAX_REPS, eventCap: number = PRECISION_EVENT_CAP): number {
   if (!(eventsPerRep > 0)) return maxReps;
   return Math.max(floor, Math.min(maxReps, Math.floor(eventCap / eventsPerRep)));
 }
 
 /**
- * Шаг округления — наименьшая степень 10, не меньше `min` (то есть от min до 10·min).
- * Владелец 16.11, дважды:
- *  1) было «ряд 1–2–5, не меньше min» — при шаге 2 p95 29,00 печаталось «28», 29,01 — «30», рядом «Подробно: 29,0»:
- *     шаг 2 или 5 печатает целое, не совпадающее с обычным округлением значения, — читается как ошибка;
- *  2) ревью `bcd579d`: «ближайшая степень 10» давала шаг МЕНЬШЕ 2·hw (до 0,63·hw) — ожидание мастерской печаталось
- *     3,9 / 4,0 / 4,1 на разных сидах. Выбор владельца: только степени 10 И шаг ≥ 2·hw (p95 29 → «30» — честнее).
- * Точные степени 10 — сами себе шаг: `Math.log10` в V8 точен на 1e-20…1e20 (проверено 16.11), поправка не нужна.
+ * Rounding unit — the smallest power of 10 not less than `min` (i.e. from min to 10·min).
+ * Two earlier variants were rejected:
+ *  1) "series 1–2–5, not less than min" — with unit 2, p95 29.00 printed as "28", 29.01 as "30", next to "Details: 29.0":
+ *     a unit of 2 or 5 prints an integer that differs from ordinary rounding of the value — it reads as an error;
+ *  2) "the nearest power of 10" gave a unit SMALLER than 2·hw (down to 0.63·hw) — the workshop waiting printed as
+ *     3.9 / 4.0 / 4.1 on different seeds. Chosen: powers of 10 only AND unit ≥ 2·hw (p95 29 → "30" is more honest).
+ * Exact powers of 10 are their own unit: `Math.log10` in V8 is exact on 1e-20…1e20 (checked), no correction needed.
  */
 export function roundingUnit(min: number): number {
   return 10 ** Math.ceil(Math.log10(min));
 }
 
 /**
- * Полуширина, по которой выбираются знаки. Замер 12.11: знаки от ФАКТИЧЕСКОЙ полуширины прыгали между сидами
- * («0,8» ↔ «0,82») — шум выбирал формат. Поэтому при достигнутой цели знаки — от ЦЕЛИ (±1% масштаба) и зависят
- * только от самого числа; не дотянули — от фактической (честно грубее).
+ * The half-width used to choose digits. Measured: digits from the ACTUAL half-width jumped between seeds
+ * ("0.8" ↔ "0.82") — noise picked the format. So when the target is reached, digits come from the TARGET (±1% of the scale) and depend
+ * only on the number itself; when not reached — from the actual one (honestly coarser).
  */
 export function displayHw(p: MetricPrecision | undefined, met: boolean, key: string): number | undefined {
   if (p === undefined || !Number.isFinite(p.mean)) return undefined;
@@ -217,8 +217,8 @@ export function displayHw(p: MetricPrecision | undefined, met: boolean, key: str
 }
 
 /**
- * Число теми знаками, что держатся при смене сида: шаг округления — степень 10, не меньше 2·hw.
- * Без оценки точности — как раньше (1 знак).
+ * A number with the digits that hold when the seed changes: the rounding unit is a power of 10 not less than 2·hw.
+ * Without a precision estimate — as before (1 decimal).
  */
 export function stableNum(x: number, hw: number | undefined, fallbackDigits = 1): string {
   if (!Number.isFinite(x)) return '—';
@@ -228,35 +228,35 @@ export function stableNum(x: number, hw: number | undefined, fallbackDigits = 1)
   let unit = roundingUnit(2 * hw);
   let digits = Math.max(0, -Math.floor(Math.log10(unit) + 1e-9));
   /*
-   * Б-8: hw → 0 (повторы совпали до шума плавающей точки) давал шаг 1e-17 и десятки знаков, а hw < 5e-101 —
-   * RangeError у toLocaleString (больше 100 знаков). Точность лучше STABLE_MAX_SIG значащих цифр числа не пишется:
-   * шаг не мельче 10^(порядок − SIG + 1). Обычные полуширины (≥ 1e-6 от числа) этой границы не касаются.
+   * hw → 0 (replications matched up to floating-point noise) gave a unit of 1e-17 and dozens of digits, and hw < 5e-101 —
+   * a RangeError in toLocaleString (more than 100 digits). Precision finer than STABLE_MAX_SIG significant digits is not written:
+   * the unit is no finer than 10^(order − SIG + 1). Ordinary half-widths (≥ 1e-6 of the number) never touch this bound.
    */
   const ax = Math.abs(x);
   const capDigits = ax > 0 ? Math.max(0, STABLE_MAX_SIG - 1 - Math.floor(Math.log10(ax))) : STABLE_MAX_SIG;
   if (digits > capDigits) { digits = capDigits; unit = 10 ** -capDigits; }
   /*
-   * М1 (сквозная private reference case 24.11, решение владельца «4,3 ч, а не 0»): шум больше самого числа (шаг 10 у ожидания
-   * 4,34) — округление стирало ВСЕ значащие цифры, и ненулевое печаталось «0». Шаг крупнее числа — две значащие
-   * цифры: число ненадёжно, но не ноль (ненадёжность называет точность прогона).
+   * Noise larger than the number itself (unit 10 for a waiting of
+   * 4.34) — rounding erased ALL significant digits and a non-zero value printed as "0". When the unit exceeds the number, print two significant
+   * digits: the number is unreliable but not zero (the unreliability is stated by the run precision).
    */
   if (ax > 0 && unit > ax) {
     unit = 10 ** (Math.floor(Math.log10(ax)) - 1);
     digits = Math.max(0, -Math.floor(Math.log10(unit) + 1e-9));
   }
   const v = Math.round(x / unit) * unit;
-  // нули в конце пишутся: «0,10» и «0,09» — одна точность; «0,1» рядом с «0,09» читалось как разная
+  // trailing zeros are written: "0.10" and "0.09" have the same precision; "0.1" next to "0.09" read as a different one
   return v.toLocaleString('ru-RU', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 }
 
 /**
- * Итог добора: цель достигнута, только если худшая величина в пределах своей цели И повторов не меньше 10
- * (по меньшему числу сама оценка разброса ненадёжна — тяжёлая сеть, упёршаяся в потолок событий, «точной» не
- * объявляется). Не дотянули — названа причина.
+ * Top-up outcome: the target is reached only if the worst quantity is within its target AND there are at least 10 replications
+ * (with fewer the spread estimate itself is unreliable — a heavy network that hit the event cap is not declared
+ * "precise"). If not reached, the reason is named.
  */
 export function precisionVerdict(reps: number, byKey: Record<string, MetricPrecision>, cap: number, maxReps: number = PRECISION_MAX_REPS): RunPrecision {
   const worst = worstOf(byKey);
-  // ревью 87ba3fb №5: никто не дошёл до выхода — времени прохода нет, «точно» над прочерками было бы ложью
+  // nobody reached the exit — there is no flow time, and "precise" above dashes would be a lie
   const nobody = !Number.isFinite(byKey['leadP50']?.mean ?? NaN);
   const met = !nobody && !(worst.excess > 1) && reps >= PRECISION_MIN_REPS;
   return {
@@ -266,7 +266,7 @@ export function precisionVerdict(reps: number, byKey: Record<string, MetricPreci
   };
 }
 
-/** «точность ±1%» словами — для подписи прогона. */
+/** "precision ±1%" in words — for the run caption. */
 export function precisionNote(p: RunPrecision): string {
   const pctTxt = (r: number): string => `${r < 0.001 ? '<0,1' : (Math.ceil(r * 1000) / 10).toLocaleString('ru-RU')}%`;
   if (p.met) return `точность главных чисел — в пределах цели ±1% (хвост ±2%), ${p.reps} повторов`;

@@ -1,6 +1,6 @@
 /**
- * А2: утверждения — фраза + шаг/число + кто + когда; живая лента. Утверждение — не модель: в модель число идёт
- * только принятием (А1 `enterNumber`). Сырое не теряется (шаг удалили — запись в ленте осталась).
+ * Claims — a phrase + step/number + who + when; a live feed. A claim is not the model: a number gets into the model
+ * only by acceptance (`enterNumber`). Raw input is never lost (the step was deleted — the feed entry stays).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';

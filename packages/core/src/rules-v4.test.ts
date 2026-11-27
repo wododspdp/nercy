@@ -1,15 +1,15 @@
 /**
- * В4 — контур «порог → реакция → задержка». Замки:
- *  1. обратная совместимость: правило без новых полей и правило с `delay: 0` — те же числа; «+люди», которое
- *     никогда не срабатывает, не меняет физику;
- *  2. «+люди на шаг» реально добавляет мощность: перегруженный шаг без правила копит очередь, с правилом — нет;
- *  3. ИНВАРИАНТ мощности: средняя мощность шага = база (смена) + добавленное человеко-время ÷ окно. Двойное
- *     включение (устаревшее событие реакции) или забытое снятие людей его ломают;
- *  4. задержка ухудшает контур (очередь больше), а задержка дольше прогона = реакции нет совсем;
- *  5. тревога, рассосавшаяся за время задержки, снимается и считается;
- *  6. «придержать вход» с задержкой начинает держать позже — держит меньше заявок;
- *  7. загрузка шага делится на интеграл мощности (с добавленными людьми), ρ ≤ 1;
- *  8. отказы — громко и словами.
+ * The loop "threshold → reaction → delay". The tests:
+ *  1. backward compatibility: a rule without the new fields and a rule with `delay: 0` give the same numbers; a
+ *     "+people" rule that never fires does not change the physics;
+ *  2. "+people on a step" really adds capacity: an overloaded step without the rule builds a queue, with it — does not;
+ *  3. capacity INVARIANT: mean capacity of the step = base (shift) + added person-time ÷ window. A double
+ *     engagement (a stale reaction event) or forgetting to remove the people breaks it;
+ *  4. a delay worsens the loop (a larger queue), and a delay longer than the run = no reaction at all;
+ *  5. an alarm that cleared by itself during the delay is cancelled and counted;
+ *  6. "hold the entry" with a delay starts holding later — it holds fewer items;
+ *  7. the step's utilization is divided by the capacity integral (with the added people), ρ ≤ 1;
+ *  8. rejections are loud and in words.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type RunCfg, type TriggerRule } from './sim.js';
@@ -17,7 +17,7 @@ import { simulate, type NetworkCfg, type RunCfg, type TriggerRule } from './sim.
 const RUN: RunCfg = { seed: 77, warmup: 500, horizon: 20500 };
 const WINDOW = RUN.horizon - RUN.warmup;
 
-/** вход λ = 1 → шаг S (1 человек, время 1.5 — перегрузка ×1.5) → выход */
+/** entry λ = 1 → step S (1 person, time 1.5 — overloaded ×1.5) → exit */
 function overloaded(rules?: TriggerRule[], opts: { cvExp?: boolean; staffing?: NetworkCfg['nodes'][number] extends never ? never : unknown } = {}): NetworkCfg {
   return {
     nodes: [
@@ -42,7 +42,7 @@ describe('В4: обратная совместимость', () => {
     expect(b.throughput).toBe(a.throughput);
     expect(rule(b).fired).toBe(0);
     expect(rule(b).addedTime).toBe(0);
-    expect(S(b).rho).toBeCloseTo(S(a).rho, 9); // знаменатель — интеграл мощности, численно тот же
+    expect(S(b).rho).toBeCloseTo(S(a).rho, 9); // the denominator is the capacity integral, numerically the same
   });
 
   it('задержка 0 — то же, что без поля (ключ «снято» появляется, числа — те же)', () => {
@@ -72,7 +72,7 @@ describe('🔴 В4: «+люди на шаг»', () => {
     for (const delay of [undefined, 0.7, 3]) {
       const r = simulate(overloaded([boost(delay === undefined ? {} : { delay })], { cvExp: true }), RUN);
       const st = S(r);
-      // ревью 6aef862 (H2): добавленное = включено × add + ОПЛАЧЕННЫЙ хвост доработки снятых людей
+      // added = engaged × add + the PAID tail of removed people finishing their work
       expect(rule(r).addedTime).toBeGreaterThanOrEqual(rule(r).activeShare * WINDOW - 1e-6);
       expect(st.serversMean).toBeCloseTo(1 + rule(r).addedTime! / WINDOW, 9);
       expect(st.serversMax).toBe(2);
@@ -90,7 +90,7 @@ describe('🔴 В4: «+люди на шаг»', () => {
   it('загрузка — по интегралу мощности: заняты ÷ (база + добавленные)', () => {
     const r = simulate(overloaded([boost()]), RUN);
     const st = S(r);
-    // время 1.5 детерминировано: занятость = 1.5 × обслуженных ≈ поток × окно × 1.5
+    // time 1.5 is deterministic: busy time = 1.5 × served ≈ throughput × window × 1.5
     expect(st.rho).toBeCloseTo((r.throughput * WINDOW * 1.5) / (st.serversMean! * WINDOW), 1);
     expect(st.rho).toBeLessThan(1);
   });
@@ -111,7 +111,7 @@ describe('🔴 В4: задержка реакции', () => {
   });
 
   it('тревога, рассосавшаяся за время задержки, снимается и считается', () => {
-    // поток ниже мощности: очередь > 1 бывает, но обычно сама уходит — при задержке тревоги снимаются
+    // flow below capacity: the queue does exceed 1 at times but usually drains by itself — with a delay the alarms are cancelled
     const light: NetworkCfg = {
       nodes: [
         { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 1 }, route: 'S' },
@@ -123,13 +123,13 @@ describe('🔴 В4: задержка реакции', () => {
     const r = simulate(light, RUN);
     expect(rule(r).cancelled).toBeGreaterThan(50);
     expect(rule(r).fired).toBeGreaterThan(10);
-    // без задержки снимать нечего
+    // without a delay there is nothing to cancel
     const instant = simulate({ ...light, rules: [boost({ delay: 0 }, 1, 0)] }, RUN);
     expect(rule(instant).cancelled).toBe(0);
   });
 
   it('🔴 ревью 6aef862 (H1): «придержать вход» с задержкой держит потолок при выпуске отложенных', () => {
-    // репро ревью: S (эксп. 1.5) → T (эксп. 0.9), λ = 1, wip > 4 → придержать; с задержкой было 1723 в системе
+    // reproduction: S (exp. 1.5) → T (exp. 0.9), λ = 1, wip > 4 → hold; with a delay there used to be 1723 in the system
     const tandem = (delay?: number): NetworkCfg => ({
       nodes: [
         { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 1 }, route: 'S' },
@@ -143,7 +143,7 @@ describe('🔴 В4: задержка реакции', () => {
     expect(now.Lsystem).toBeLessThan(5);
     for (const d of [0.001, 1, 3]) {
       const late = simulate(tandem(d), RUN);
-      // задержка добавляет перелёт за потолок (новые входят, пока реагируем), но не сброс всей очереди
+      // a delay adds overshoot above the cap (new items enter while we react), but not a release of the whole queue
       expect(late.Lsystem).toBeLessThan(10);
       expect(late.Lsystem).toBeGreaterThanOrEqual(now.Lsystem - 0.5);
       expect(rule(late).fired).toBeGreaterThan(10);
@@ -157,7 +157,7 @@ describe('В4: «+люди» поверх смены', () => {
     const st = net.nodes.find((n) => n.id === 'S')! as Extract<NetworkCfg['nodes'][number], { kind: 'station' }>;
     st.staffing = { period: 24, steps: [{ until: 12, servers: 2 }, { until: 24, servers: 1 }] };
     const r = simulate(net, RUN);
-    const base = (2 * 12 + 1 * 12) / 24; // окно кратно периоду с точностью до прогрева
+    const base = (2 * 12 + 1 * 12) / 24; // the window is a multiple of the period up to the warm-up
     const noRule = simulate({ ...net, rules: [] }, RUN);
     expect(S(noRule).serversMean).toBeCloseTo(base, 2);
     expect(S(r).serversMean).toBeCloseTo(S(noRule).serversMean! + rule(r).addedTime! / WINDOW, 9);
@@ -190,7 +190,7 @@ describe('В4: отказы — громко', () => {
 });
 
 describe('🔴 В4: тревога и её событие реакции (детерминированные всплески)', () => {
-  /** приход ровно раз в 1; шаг: 5 ед. без людей (очередь копится до 5) → 5 ед. трое (рассасывается за ~1) */
+  /** an arrival exactly every 1; the step: 5 units without people (the queue builds up to 5) → 5 units with three (drains in ~1) */
   const bursts = (delay: number, offLen = 5, period = 10): NetworkCfg => ({
     nodes: [
       { id: 'SRC', kind: 'source', interarrival: { kind: 'deterministic', mean: 1 }, route: 'S' },
@@ -203,14 +203,14 @@ describe('🔴 В4: тревога и её событие реакции (дет
 
   it('снятая тревога людей не добавляет: каждая из 100 снята, реакций 0', () => {
     for (const d of [4, 9.5, 10.3, 10.5, 10.7, 12]) {
-      // d > 10 — событие реакции первой тревоги приходит, когда идёт уже СЛЕДУЮЩАЯ: включать по нему нельзя
+      // d > 10 — the reaction event of the first alarm arrives when the NEXT one is already active: it must not engage
       const r = simulate(bursts(d), RUN_B);
       expect([d, rule(r).fired, rule(r).cancelled, rule(r).addedTime]).toEqual([d, 0, 100, 0]);
     }
   });
 
   it('включились — работа начинается сразу: ожидание при свободном человеке («прочее») — 0', () => {
-    // 10 ед. без людей: тревога не снимается, реакция через 0.5 застаёт очередь
+    // 10 units without people: the alarm is not cancelled, the reaction after 0.5 finds a queue
     const r = simulate(bursts(0.5, 10, 20), RUN_B);
     expect(rule(r).fired).toBeGreaterThan(10);
     expect(S(r).waitCause!.other).toBe(0);
@@ -233,7 +233,7 @@ describe('🔴 ревью 6aef862 (H2): снятые люди дорабатыв
       const r = simulate(overloaded([{ ...boost(delay === undefined ? {} : { delay }), then: { kind: 'staff', station: 'S', add: 3 } }], { cvExp }), RUN);
       expect(S(r).rho).toBeLessThanOrEqual(1 + 1e-9);
       expect(S(r).serversMean).toBeCloseTo(1 + rule(r).addedTime! / WINDOW, 9);
-      // хвост есть: оплачено больше, чем «включено × 3»
+      // there is a tail: more is paid than "engaged × 3"
       expect(rule(r).addedTime!).toBeGreaterThan(3 * rule(r).activeShare * WINDOW);
     }
   });

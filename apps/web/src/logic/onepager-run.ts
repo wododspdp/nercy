@@ -1,7 +1,7 @@
 /**
- * Е5: вход отчёта из состояния прогона — те же источники, что у экранов (итог словами — как «Сводка», деньги — как
- * экономика прогона, согласования/планёрки/контуры — итоги прогона, решение — карточка решения). Ничего не считает
- * заново, кроме среднего экономики по повторам (тем же `evaluateEconomics`, что и экран денег).
+ * The report input built from the run state — the same sources as the screens (the result in words — as in "Summary", the
+ * money — as the run economics, approvals/meetings/loops — the run summaries, the decision — the decision card). It recomputes
+ * nothing except the mean of the economics over replications (with the same `evaluateEconomics` as the money screen).
  */
 import type { SandboxNet } from './sandbox.js';
 import type { SandboxRunResult } from '../sandbox-store.js';
@@ -32,12 +32,12 @@ export function onePagerFromRun(a: {
     unitKnown = h.unitKnown;
   }
   const reps = result?.ctx.reps ?? [];
-  // сквозной прогон private reference case (11.11): без своих цен отчёт печатал «прибыль» — суммы по учебным ценам
-  // тренажёра заказчику не показываются вовсе (оговорка остаётся в условностях)
+  // without own prices the report used to print "profit −$11,571" — amounts at the simulator's teaching prices
+  // are not shown to a customer at all (the caveat stays in the assumptions)
   const noPrices = trainingPricesNote(a.economics)?.startsWith('Цены не заданы') === true;
   const ev = reps.length > 0 ? evaluateEconomics(net, reps, a.economics, a.run.warmup) : null;
   const e = noPrices ? null : ev;
-  // Б-2: потери — та же строка, что на экране денег; по своим ценам сети показываются и без цен экрана денег
+  // losses — the same line as on the money screen; with the network's own prices they are shown even without money-screen prices
   const losses = ev !== null && (!noPrices || ev.losses.source === 'costs') ? lossesText(ev.losses, ev.lost) : null;
   const rec = a.decision?.recommended ?? null;
   return {
@@ -57,7 +57,7 @@ export function onePagerFromRun(a: {
       recommended: rec?.intervention.label ?? null,
       verdict: a.decision.verdict.text,
       payback: rec?.payback !== undefined ? paybackText(rec.payback, a.decision.baseline.windowLen) : null,
-      // ревью Е5 (M2): оговорки карточки — до чисел отчёта
+      // the card's caveats go before the report numbers
       notes: [
         ...(a.decision.marksNote !== null ? [a.decision.marksNote] : []),
         ...(a.decision.confidenceNote !== null ? [a.decision.confidenceNote] : []),
@@ -68,7 +68,7 @@ export function onePagerFromRun(a: {
     people: (net.resources ?? []).map((r) => ({ id: r.id, ...(r.label !== undefined ? { label: r.label } : {}) })),
     steps: net.stations.map((s) => ({ id: s.id, ...(s.label !== undefined ? { label: s.label } : {}) })),
     anonymize: a.anonymize,
-    // W4b (М2): отделы/роли и узлы обезличивание не трогает — CLI и панель «Отчёт» берут одно и то же
+    // anonymization does not touch departments/roles and nodes — the CLI and the "Report" panel take the same list
     ...(anonKeep(net).length > 0 ? { keep: anonKeep(net) } : {}),
   };
 }

@@ -1,12 +1,12 @@
 /**
- * Ревью 07.11 (кнопка «＋ шаг после»): вставка шага после узла не переносит его петли — переделку на месте и
- * возврат назад — в новый шаг. Поток вперёд уходит в новый шаг; доли сохраняются.
+ * "＋ step after" button: inserting a step after a node must not move the node's loops (in-place rework and
+ * return to an earlier step) onto the new step. Forward flow goes to the new step; shares are preserved.
  */
 import { describe, it, expect } from 'vitest';
 import { addStation as addRaw, addStationRetryNote, validateSandbox, SANDBOX_SINK, type SandboxNet } from './sandbox.js';
 import { loopEdges } from './loops.js';
 
-/** как стор: петли узла — те, что рисует холст */
+/** same as the store: a node's loops are the ones the canvas draws */
 const loopTo = (n: SandboxNet, id: string) => new Set(loopEdges(n).filter((l) => l.from === id).map((l) => l.to));
 const addStation = (n: SandboxNet, id: string) => addRaw(n, id, loopTo(n, id));
 

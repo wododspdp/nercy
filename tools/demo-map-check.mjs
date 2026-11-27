@@ -1,37 +1,37 @@
 #!/usr/bin/env node
 /**
- * БРАУЗЕРНЫЙ ЗАМОК КАРТЫ-СОТ: прямоугольники в настоящем браузере, а не
- * переменные в разметке.
+ * BROWSER LOCK FOR THE HONEYCOMB MAP: rectangles in a real browser, not
+ * variables in the markup.
  *
- * Зачем отдельно от vitest. Три находки владельца (iPhone, Threads, 375 px,
- * 24.09) были видны только на экране: чёрная рамка фокуса после тапа, имя
- * участка поверх соседних сот и подписи зоны, подпись левой зоны за краем
- * карты. Разметка при этом валидна — SSR-замки в `map-state.test.ts` и оценки
- * в `honeycomb.test.ts` стерегут причину, а этот скрипт меряет СЛЕДСТВИЕ.
+ * Why separate from vitest. Three defects (iPhone, in-app browser, 375 px) were
+ * visible only on screen: a black focus frame after a tap, the area name on top
+ * of neighbouring cells and the zone label, and the left zone label past the map
+ * edge. The markup was valid all along — the SSR locks in `map-state.test.ts` and
+ * the estimates in `honeycomb.test.ts` guard the cause; this script measures the EFFECT.
  *
- * Что делает, на 360/375/390 px с эмуляцией тач-устройства (touch + mobile):
- *  - тапает КАЖДУЮ из 18 сот касанием (Input.dispatchTouchEvent) и проверяет:
- *    сота выбрана, у неё нет outline (outlineStyle none или ширина 0), на
- *    карте нет строки имени участка, подпись активной зоны целиком внутри
- *    видимой области карты (svg) и экрана (clientWidth) с полем 4 px и не
- *    пересекает ни одной соты; остальная карта гаснет (класс focused);
- *  - то же для подписи каждой зоны с ШИРОКИМ шрифтом (трекинг 0.2em): на
- *    iPhone шрифт шире, чем в Chromium, и без запаса замок был бы зелёным
- *    на дефекте с экрана владельца;
- *  - повторным тапом снимает выбор — и проверяет, что выбора нет;
- *  - с клавиатуры (Tab) проверяет, что у соты в фокусе виден контур
- *    `.hx-focus` (stroke не none) и по-прежнему нет прямоугольной рамки.
+ * What it does, at 360/375/390 px with touch-device emulation (touch + mobile):
+ *  - taps EACH of the 18 cells by touch (Input.dispatchTouchEvent) and checks:
+ *    the cell is selected, it has no outline (outlineStyle none or width 0), the
+ *    map has no area-name line, the active zone label is entirely inside the
+ *    visible area of the map (svg) and the screen (clientWidth) with a 4 px
+ *    margin and overlaps no cell; the rest of the map dims (class focused);
+ *  - the same for each zone label with a WIDE font (tracking 0.2em): on an
+ *    iPhone the font is wider than in Chromium, and without the margin the lock
+ *    would be green on a defect seen on a real device;
+ *  - a second tap clears the selection — and checks that nothing is selected;
+ *  - from the keyboard (Tab) checks that the focused cell shows the
+ *    `.hx-focus` outline (stroke is not none) and still has no rectangular frame.
  *
- * Запуск: поднять dev-сервер (`pnpm --filter @ops/demo dev -- --port 5490`),
- * затем из корня репо `node tools/demo-map-check.mjs [http://127.0.0.1:5490]`.
+ * Run: start the dev server (`pnpm --filter @ops/demo dev -- --port 5490`),
+ * then from the repo root `node tools/demo-map-check.mjs [http://127.0.0.1:5490]`.
  *
- * Почему в корневом `tools/`, а не в `apps/demo/tools/`: гард демо
- * (`guard.test.ts`) запрещает сетевые вызовы во всём, что лежит в каталоге
- * демо, — а этому скрипту нужно спросить у локального браузера адрес отладки.
- * Это инструмент разработчика, а не код страницы; обходить гард ради него
- * было бы хуже, чем держать скрипт рядом с остальными инструментами репо.
- * Код выхода 1 — хотя бы одно нарушение; 2 — окружение (нет браузера/сервера).
- * Без зависимостей: Chrome/Edge по CDP через встроенный WebSocket Node.
+ * Why in the root `tools/` and not in `apps/demo/tools/`: the demo guard
+ * (`guard.test.ts`) forbids network calls in everything inside the demo
+ * directory — and this script has to ask the local browser for its debug address.
+ * It is a developer tool, not page code; bypassing the guard for it would be
+ * worse than keeping the script next to the other repo tools.
+ * Exit code 1 — at least one violation; 2 — environment (no browser/server).
+ * No dependencies: Chrome/Edge over CDP through Node's built-in WebSocket.
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -39,7 +39,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const BASE = process.argv[2] ?? 'http://127.0.0.1:5490';
-// ответы, при которых открывается экран результата «Как есть» с 14 задетыми участками
+// answers that open the "As is" result screen with 14 affected areas
 const HASH = '#pain=chat-leads,late-payments,no-onboarding,manual-report&employees=xl&leads=few&check=xs&margin=thin&cur=USD';
 const WIDTHS = [360, 375, 390];
 
@@ -63,10 +63,10 @@ if (!exe) {
 }
 
 /**
- * 🔴 СВОЙ БРАУЗЕР НА КАЖДУЮ ШИРИНУ. На одном браузере второй прогон вешал
- * `Input.dispatchTouchEvent` без ответа: после смены метрик и перехода
- * эмуляция касаний не переживала прошлую ширину. Чистый запуск дороже на
- * секунду, зато ширины не делят ни состояние, ни фокус.
+ * A SEPARATE BROWSER FOR EACH WIDTH. In a shared browser the second run hung
+ * `Input.dispatchTouchEvent` with no reply: after changing metrics and navigating,
+ * touch emulation did not survive the previous width. A clean start costs an extra
+ * second, but the widths share neither state nor focus.
  */
 async function openBrowser() {
   const profile = mkdtempSync(join(tmpdir(), 'map-check-'));
@@ -93,14 +93,14 @@ async function closeBrowser(b) {
   try {
     ws?.close();
   } catch {
-    /* соединение уже закрыто */
+    /* the connection is already closed */
   }
   b.chrome.kill();
   await sleep(300);
   try {
     rmSync(b.profile, { recursive: true, force: true, maxRetries: 5 });
   } catch {
-    /* профиль держит завершающийся браузер — не повод ронять вердикт */
+    /* the profile is held by the exiting browser — no reason to fail the verdict */
   }
 }
 
@@ -112,7 +112,7 @@ function send(method, params = {}) {
   ws.send(JSON.stringify({ id, method, params }));
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject, method });
-    // ответ, потерянный при смене документа, не должен вешать прогон навсегда
+    // a reply lost on a document change must not hang the run forever
     setTimeout(() => {
       if (pending.delete(id)) reject(new Error(`${method}: нет ответа 10 с`));
     }, 10_000);
@@ -138,7 +138,7 @@ async function key(k, code, vk, modifiers = 0) {
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers });
 }
 
-/** Замер в странице: всё, что проверяется после тапа по соте i. */
+/** In-page measurement: everything that is checked after tapping cell i. */
 function measure(i) {
   const inter = (a, b) =>
     Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
@@ -165,10 +165,10 @@ function measure(i) {
       left: +c.left.toFixed(1),
       right: +c.right.toFixed(1),
       /*
-       * Поле у края — 4 px, а не ноль. На iPhone подпись «ЛЮДИ И ПРАВИЛА»
-       * обрезалась краем, а в Chromium та же строка стояла в 1.5 px от края и
-       * формально «влезала»: шрифт Chromium уже системного на iOS. Замок без
-       * поля был бы зелёным на дефекте с экрана владельца.
+       * The edge margin is 4 px, not zero. On an iPhone the label «ЛЮДИ И ПРАВИЛА»
+       * was cut off by the edge, while in Chromium the same line sat 1.5 px from the
+       * edge and formally "fit": Chromium's font is narrower than the iOS system font.
+       * A lock without a margin would be green on a defect seen on a real device.
        */
       outside:
         c.left < Math.max(svg.left, 0) + 4 ||
@@ -188,7 +188,7 @@ function measure(i) {
 const failures = [];
 const fail = (w, msg) => failures.push(`[${w}px] ${msg}`);
 
-/** Одна ширина в своём браузере. Нарушения копятся в `failures`. */
+/** One width in its own browser. Violations accumulate in `failures`. */
 async function checkWidth(width) {
   await send('Page.enable');
   await send('Runtime.enable');
@@ -204,7 +204,7 @@ async function checkWidth(width) {
     fail(width, `на карте ${n} сот вместо 18 — экран результата не открылся`);
     return;
   }
-  await sleep(1200); // каскад зажигания
+  await sleep(1200); // the light-up cascade
 
   let caps = 0;
   for (let i = 0; i < n; i++) {
@@ -235,10 +235,10 @@ async function checkWidth(width) {
   }
 
   /*
-   * ШИРОКИЙ ШРИФТ. Дефект с края карты владелец видел на iPhone, где шрифт
-   * подписи шире, чем в Chromium. Раскладка обязана выдерживать запас: трекинг
-   * подписи зоны удваивается (0.08em → 0.2em, строка шире примерно на 15 %),
-   * и по одной соте каждой зоны проверяется то же — в кадре и не на сотах.
+   * WIDE FONT. The map-edge defect was seen on an iPhone, where the label font is
+   * wider than in Chromium. The layout must hold a margin: the zone label tracking
+   * is more than doubled (0.08em → 0.2em, the line gets about 15 % wider), and one
+   * cell of each zone is checked the same way — in frame and not over cells.
    */
   await evaluate(() => {
     const s = document.createElement('style');
@@ -264,7 +264,7 @@ async function checkWidth(width) {
     await sleep(250);
   }
 
-  // клавиатура: от переключателя режимов Tab ведёт на первую соту
+  // keyboard: from the mode switch, Tab leads to the first cell
   await evaluate(() => {
     document.activeElement?.blur?.();
     [...document.querySelectorAll('.switch button')].pop().focus();

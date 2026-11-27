@@ -1,21 +1,23 @@
 /**
- * U3-П6 (этап 9 роудмапа «доверие») — ВОПРОСЫ ДЛЯ ПОЛЯ и обратный импорт ответов.
+ * FIELD QUESTIONS and the import of their answers back into the model.
  *
- *   • План вопросов — из ценности информации (`ops readiness --voi`, `logic/voi.ts`): что не измерено, что важнее
- *     замерить (порядок отчёта voi: числа, меняющие выбор, → не вошедшие в сетку по лимиту → двигающие только итог),
- *     сколько наблюдений (объём из voi, где он посчитан; иначе — объём по умолчанию, так и помечено у аналитика).
- *   • Документ исполнителю (полевому сотруднику) — ОТДЕЛЬНО: вопрос простыми словами, кого спросить (роль), что замерить
- *     и как, сколько раз, форма ответа. В нём нет модели, формул, чисел модели, методики, внутренних id — каждая строка
- *     проходит фильтр утечек страницы собственника (`ownerLeaks`, U2-П6); вопрос с утечкой не печатается, а уходит
- *     аналитику в «не спрошено» с причиной.
- *   • Бланк ответов — фиксированный (CSV `;` с BOM или JSON): бланк, вопрос, №, значение, единица, дата, заметка.
- *   • Импорт: бланк → привязка к числам модели через план (ключ — номер бланка + номер вопроса) → новое число и
- *     метка с интервалом (95 %) и источником «наблюдение: замер в поле, дата, N наблюдений». Набрано меньше, чем просили,
- *     — число и вилка обновляются, но метка остаётся «не замер» (ценность информации продолжает его учитывать).
- *     Непонятые строки и неполные вопросы — отдельными списками с причиной. Повторный импорт того же бланка — тот же
- *     результат (источник этого бланка и вопроса заменяется, а не дописывается).
+ *   • The question plan comes from the value of information (`ops readiness --voi`, `logic/voi.ts`): what is not
+ *     measured, what matters most to measure (the VOI report order: numbers that change the choice → numbers left out
+ *     of the grid by the limit → numbers that only move the total), and how many observations (the sample size from
+ *     VOI where it was computed; otherwise a default size, flagged as such for the analyst).
+ *   • The document for the field worker is SEPARATE: the question in plain words, whom to ask (a role), what to measure
+ *     and how, how many times, and the answer format. It contains no model, formulas, model numbers, methodology or
+ *     internal ids — every line passes the owner-page leak filter (`ownerLeaks`); a question with a leak is not
+ *     printed and goes to the analyst's "not asked" list with the reason.
+ *   • The answer form is fixed (`;`-separated CSV with BOM, or JSON): form, question, no., value, unit, date, note.
+ *   • Import: form → binding to model numbers through the plan (key = form number + question number) → a new number
+ *     and a mark with a 95 % interval and the source "observation: field measurement, date, N observations". If fewer
+ *     observations were collected than asked, the number and the range are updated but the mark stays "not measured"
+ *     (the value of information keeps counting it). Unparsed rows and incomplete questions go to separate lists with
+ *     the reason. Re-importing the same form gives the same result (the source of this form and question is replaced,
+ *     not appended).
  *
- * LLM здесь ничего не считает. Формулы интервалов — только при выполненных условиях (наблюдений ≥ минимума).
+ * The LLM computes nothing here. Interval formulas are applied only when their conditions hold (observations ≥ minimum).
  */
 import { tCritical95 } from '@ops/analytic';
 import { sourceRoute, validateSandbox, type SandboxNet } from './sandbox.js';
@@ -27,52 +29,52 @@ import type { VoiReport } from './voi.js';
 import type { SourceTag } from './vars/types.js';
 import { fnv } from '../contract/migrate.js';
 
-/* ── константы ────────────────────────────────────────────────────────── */
+/* ── constants ────────────────────────────────────────────────────────── */
 
-/** Наблюдений по умолчанию, когда объём не посчитан по решению (число не меняет выбор / формула не применима). */
+/** Default number of observations when the sample size is not derived from the decision (the number does not change the choice / the formula does not apply). */
 export const FIELD_DEFAULT_N = { duration: 10, flow: 7, route: 30, mix: 30, presence: 20, count: 5 } as const;
-/** Сколько строк бланка заполнить заранее у одного вопроса (больше — дописывают строки сами). */
+/** How many form rows to prefill per question (beyond that, people add rows themselves). */
 export const FIELD_PREFILL_MAX = 300;
-/** Вопросов в документе по умолчанию. */
+/** Default number of questions in the document. */
 export const FIELD_MAX_QUESTIONS = 12;
-/** Меньше этого — интервал не строится, ответ не импортируется. */
+/** Below this, no interval is built and the answer is not imported. */
 export const FIELD_MIN_OBS = 2;
 export const FORM_COLUMNS = ['бланк', 'вопрос', '№', 'значение', 'единица', 'дата', 'заметка'] as const;
 export const FIELD_FORM_KIND = 'ops-field-form';
 export const FIELD_SOURCE_PREFIX = 'замер в поле';
 const BOM = String.fromCharCode(0xfeff);
 
-/* ── типы ─────────────────────────────────────────────────────────────── */
+/* ── types ────────────────────────────────────────────────────────────── */
 
 export type FieldKind = 'duration' | 'flow' | 'route' | 'mix' | 'presence' | 'count';
 export type FieldPriority = 1 | 2;
 
-export interface FieldOption { n: number; label: string; /** число модели, которое этот вариант задаёт */ path: string }
+export interface FieldOption { n: number; label: string; /** the model number this option sets */ path: string }
 
 export interface FieldQuestion {
   id: string;
   kind: FieldKind;
   priority: FieldPriority;
-  /** узел модели (только аналитику) */
+  /** model node (analyst only) */
   node: { kind: 'step' | 'transit' | 'class' | 'source' | 'person'; id: string };
-  /** числа модели, которые обновит ответ */
+  /** model numbers the answer will update */
   paths: string[];
-  /** значения этих чисел, когда составлялись вопросы */
+  /** values of those numbers at the time the questions were composed */
   was: Record<string, number>;
   question: string;
   whom: string;
   how: string;
   answer: string;
-  /** наблюдений (для потока — дней) */
+  /** observations (for flow — days) */
   asked: number;
-  /** откуда объём: из ценности информации, по умолчанию, или правило разброса (≥ CV_MIN_N) */
+  /** where the sample size comes from: the value of information, the default, or the spread rule (≥ CV_MIN_N) */
   askedFrom: 'decision' | 'default' | 'cv';
-  /** единица ответа — фиксированная, печатается в бланке */
+  /** answer unit — fixed, printed in the form */
   unit: string;
-  /** значение ответа × k → единицы модели (время, поток в день → поток модели) */
+  /** answer value × k → model units (time; flow per day → model flow) */
   k?: number;
   options?: FieldOption[];
-  /** оговорки аналитику (не в документ) */
+  /** caveats for the analyst (not for the document) */
   caveats?: string[];
 }
 
@@ -83,17 +85,17 @@ export interface FieldPlan {
   blank: string;
   questions: FieldQuestion[];
   notAsked: FieldNotAsked[];
-  /** решение и стоп из ценности информации — аналитику */
+  /** the decision and the stop verdict from the value of information — for the analyst */
   decision: string | null;
   stop: { stop: boolean; why: string };
   metric: string;
-  /** псевдоним роли → кто это в модели (аналитику: документ имён не печатает) */
+  /** role alias → who that is in the model (for the analyst: the document prints no names) */
   whoIs: Record<string, string>;
-  /** часов в единице времени модели на момент вопросов: импорт в модель с другой единицей — отказ (ревью U3-П6) */
+  /** hours per model time unit when the questions were composed: importing into a model with a different unit is refused */
   hoursPerUnit?: number | null;
 }
 
-/* ── слова ────────────────────────────────────────────────────────────── */
+/* ── wording ──────────────────────────────────────────────────────────── */
 
 const trim = (s: string | undefined): string => (s ?? '').trim();
 const ru = (x: number): string => x.toLocaleString('ru-RU', { maximumFractionDigits: 0 });
@@ -106,7 +108,7 @@ function stepWord(net: SandboxNet, sid: string): string | null {
   return l !== '' ? `«${l}»` : `участок №${i + 1}`;
 }
 
-/** Кто работает на шаге — роль (отдел, псевдонимы людей пула), не имя. */
+/** Who works at the step — a role (department, aliases of pool people), never a name. */
 function stepRole(net: SandboxNet, sid: string, alias: ReadonlyMap<string, string>): string {
   const st = net.stations.find((s) => s.id === sid)!;
   const w = stepWord(net, sid)!;
@@ -119,30 +121,31 @@ function stepRole(net: SandboxNet, sid: string, alias: ReadonlyMap<string, strin
 
 const INTAKE = 'тот, кто принимает обращения (администратор, диспетчер, приёмка)';
 
-/** Единица ответа для времени: по величине числа в часах. */
+/** Answer unit for a time: chosen by the magnitude of the number in hours. */
 function durationUnit(hours: number): { unit: string; perHour: number; word: string } {
   if (hours < 2) return { unit: 'мин', perHour: 60, word: 'минутах' };
   if (hours < 72) return { unit: 'ч', perHour: 1, word: 'часах' };
   return { unit: 'дн', perHour: 1 / 24, word: 'днях' };
 }
 
-/* ── план вопросов ────────────────────────────────────────────────────── */
+/* ── question plan ────────────────────────────────────────────────────── */
 
 export interface FieldPlanOpts {
-  /** часов в единице времени модели; null — единица не задана (время и поток не спрашиваются) */
+  /** hours per model time unit; null — the unit is not set (time and flow are not asked) */
   hoursPerUnit: number | null;
   max?: number;
-  /** U3-П5 ↔ П6: пробелы черновика (`ops draft`, gaps.json) — хвостом после ценности информации */
+  /** gaps of the draft (`ops draft`, gaps.json) — appended after the value-of-information items */
   gaps?: ReadonlyArray<{ path: string; kind: string }>;
 }
 
-/** Вид файла пробелов черновика `ops draft` (U3-П5). */
+/** `kind` of the draft gaps file written by `ops draft`. */
 export const DRAFT_GAPS_KIND = 'ops-architect/draft-gaps';
 
 /**
- * Пробелы черновика (gaps.json `ops draft`) → пути для вопросов: «не хватает для уверенного ответа» (missing) — раньше
- * прочих; «время восстановлено» и «не сошлось со сверкой по времени шага» — к времени шага; ожидание и сквозные метрики
- * сверки — не число модели (в «не спрошено» с причиной). Ошибка формата — строка причины.
+ * Draft gaps (gaps.json of `ops draft`) → paths for questions: "not enough for a confident answer" (missing) goes
+ * before the rest; "time restored" and "does not reconcile with the step time" map to the step time; waiting and
+ * end-to-end reconciliation metrics are not model numbers (they go to "not asked" with the reason). A format error
+ * is returned as a reason string.
  */
 export function draftGapPaths(raw: unknown): { gaps: Array<{ path: string; kind: string }>; skipped: FieldNotAsked[] } | { error: string } {
   const o = raw as { kind?: unknown; nodes?: unknown } | null;
@@ -165,9 +168,9 @@ export function draftGapPaths(raw: unknown): { gaps: Array<{ path: string; kind:
 type DraftQ = Omit<FieldQuestion, 'id' | 'priority'>;
 interface Draft { key: string; q: DraftQ; priority: FieldPriority }
 
-/** Порядок путей по ценности информации: меняющие выбор → лимит сетки → двигающие только итог. */
+/** Path order by value of information: choice-changing → cut by the grid limit → moving only the total. */
 export function voiOrder(v: VoiReport): Array<{ path: string; priority: FieldPriority; n: number | null }> {
-  // ревью слияния U3 (M2): переключение только пробой внутри вилки (U3-П2, Б-703) — тоже «меняет выбор», как у VOI «мерить первым»
+  // a switch found only by a probe inside the range also "changes the choice", same as VOI's "measure first"
   const moves = (i: VoiReport['items'][number]): boolean => i.switchShare > 0 || i.evppi > 0 || i.interiorSwitch !== undefined;
   const changing = v.items.filter(moves);
   const quiet = v.items.filter((i) => !moves(i));
@@ -183,7 +186,7 @@ function draftFor(net: SandboxNet, path: string, n: number | null, priority: Fie
   const hpu = o.hoursPerUnit;
   const noUnit = { why: 'единица времени модели не задана (costs.unitsPerWeek / timeUnit) — время и поток в поле не перевести в числа модели' };
   const from = (x: number | null): FieldQuestion['askedFrom'] => (x !== null ? 'decision' : 'default');
-  // время шага (+ разброс)
+  // step time (+ spread)
   let m = /^([^.]+)\.(serviceMean|serviceCv)$/.exec(path);
   if (m !== null && m[1] !== 'source' && net.stations.some((s) => s.id === m![1])) {
     if (hpu === null) return noUnit;
@@ -193,7 +196,7 @@ function draftFor(net: SandboxNet, path: string, n: number | null, priority: Fie
     const isCv = m[2] === 'serviceCv';
     const dead = isCv ? deadCvProblem(net, path) : null;
     if (dead !== null) return { why: dead };
-    // у типов обращений своё время на шаге входа — число шага действует не на все заявки, замер «по всем» смешал бы типы
+    // classes have their own time at the entry step — the step number does not apply to every job, and an "all jobs" measurement would mix the classes
     if (sid === sourceRoute(net) && (net.source.classes ?? []).some((c) => c.serviceMean !== undefined || c.serviceCv !== undefined)) {
       return { why: 'у типов обращений своё время на этом шаге — общее время шага действует не на все заявки; замер нужен по типам (шаблона нет)' };
     }
@@ -210,7 +213,7 @@ function draftFor(net: SandboxNet, path: string, n: number | null, priority: Fie
       ...(caveats.length > 0 ? { caveats } : {}),
     };
   }
-  // дорога
+  // transit
   m = /^([^.]+)\.(meanTime|cv)$/.exec(path);
   if (m !== null && (net.transits ?? []).some((t) => t.id === m![1])) {
     if (hpu === null) return noUnit;
@@ -221,7 +224,7 @@ function draftFor(net: SandboxNet, path: string, n: number | null, priority: Fie
     const isCv = m[2] === 'cv';
     return {
       key: `dur:${t.id}`, kind: 'duration', node: { kind: 'transit', id: t.id }, paths: [path], was: {},
-      // дорога в модели — любая задержка без людей (доставка, ожидание клиента, сушка): спрашиваем по сути, не «дорога»
+      // a transit in the model is any delay without people (delivery, waiting for the client, drying): ask about what it is, not about "transit"
       question: `Сколько времени проходит на этапе ${w}?`,
       whom: 'тот, кто ведёт заявку на этом этапе (или записи, где видно начало и конец этапа)',
       how: 'Для каждой заявки отметьте, когда она попала на этот этап и когда вышла с него (по часам или по записям в программе). Разные заявки, в разные дни.',
@@ -229,7 +232,7 @@ function draftFor(net: SandboxNet, path: string, n: number | null, priority: Fie
       asked: isCv ? (priority === 1 ? CV_MIN_N : FIELD_DEFAULT_N.duration) : n ?? FIELD_DEFAULT_N.duration, askedFrom: isCv && priority === 1 ? 'cv' : from(n), unit: u.unit, k: 1 / u.perHour / hpu,
     };
   }
-  // поток
+  // flow
   if (path === 'source.lambda') {
     if (hpu === null) return noUnit;
     if ((net.source.classes ?? []).some((c) => c.profile !== undefined)) return { why: 'у типов обращений свой профиль прихода — общий поток или доли типов в числа модели не перевести (поток типа задаёт его профиль)' };
@@ -247,12 +250,12 @@ function draftFor(net: SandboxNet, path: string, n: number | null, priority: Fie
       how: `Считайте все обращения за каждый день целиком, дни подряд${weekly ? ', захватив полные недели вместе с выходными' : ''}. Если обращения записываются в программе или журнале — возьмите число оттуда за эти же дни.`,
       answer: 'Одна строка бланка — один день: сколько обращений пришло за этот день (целое число), в колонке «дата» — какой это день.',
       asked: days, askedFrom: from(n), unit: 'обращений за день',
-      // новое λ = λ × (наблюдено в день ÷ ожидалось в день)
+      // new λ = λ × (observed per day ÷ expected per day)
       k: net.source.lambda / perDay,
       ...(pr !== undefined ? { caveats: ['приход по профилю: замер меняет масштаб всего профиля (форма по часам — как в модели)'] } : {}),
     };
   }
-  // куда дальше (доли выходов шага)
+  // where next (shares of the step's exits)
   m = /^([^.]+)\.to\.(.+)$/.exec(path);
   if (m !== null) {
     const sid = m[1]!;
@@ -278,7 +281,7 @@ function draftFor(net: SandboxNet, path: string, n: number | null, priority: Fie
       asked: n ?? FIELD_DEFAULT_N.route, askedFrom: from(n), unit: 'номер варианта', options,
     };
   }
-  // типы обращений
+  // classes (request types)
   m = /^class\.([^.]+)\.share$/.exec(path);
   if (m !== null) {
     const cls = net.source.classes ?? [];
@@ -298,14 +301,14 @@ function draftFor(net: SandboxNet, path: string, n: number | null, priority: Fie
       asked: n ?? FIELD_DEFAULT_N.mix, askedFrom: from(n), unit: 'номер варианта', options,
     };
   }
-  // выход на смену
+  // shift presence
   m = /^person\.([^.]+)\.presence$/.exec(path);
   if (m !== null) {
     const who = alias.get(m[1]!);
     if (who === undefined) return { why: 'человека нет в пуле' };
     return {
       key: `pres:${m[1]}`, kind: 'presence', node: { kind: 'person', id: m[1]! }, paths: [path], was: {},
-      // в модели присутствие — доля времени смены на месте (средняя по часам), не явка: спрашиваем случайными проверками
+      // presence in the model is the share of shift time spent at the workplace (averaged over hours), not attendance: ask via random spot checks
       question: `Бывает ли ${who} на месте в рабочее время — или часто отходит, отсутствует?`,
       whom: 'старший смены (или тот, кто видит рабочее место)',
       how: 'В случайные моменты рабочего времени по графику — разные часы, разные дни, не по договорённости — посмотрите: на месте ли этот человек и может ли сразу взять работу.',
@@ -313,7 +316,7 @@ function draftFor(net: SandboxNet, path: string, n: number | null, priority: Fie
       asked: n ?? FIELD_DEFAULT_N.presence, askedFrom: from(n), unit: 'да/нет',
     };
   }
-  // сколько людей или мест
+  // how many people or places
   m = /^([^.]+)\.servers$/.exec(path);
   if (m !== null && net.stations.some((s) => s.id === m![1])) {
     const sid = m[1]!;
@@ -329,7 +332,7 @@ function draftFor(net: SandboxNet, path: string, n: number | null, priority: Fie
   return { why: 'для этого числа полевой вопрос автоматически не составляется (ставка — из документа, разброс без времени шага, поток типа, числа ИИ-помощника, сдвиг записи, вместимость) — спросите отдельно' };
 }
 
-/** Строки документа одного вопроса (первая — сам вопрос). */
+/** Document lines of one question (the first is the question itself). */
 export function questionLines(q: Pick<FieldQuestion, 'question' | 'whom' | 'how' | 'answer' | 'asked' | 'kind' | 'options'>): string[] {
   const howMany = q.kind === 'flow' ? `${ru(q.asked)} дн. подряд` : `${ru(q.asked)} наблюдений`;
   return [
@@ -343,8 +346,9 @@ export function questionLines(q: Pick<FieldQuestion, 'question' | 'whom' | 'how'
 }
 
 /**
- * План вопросов по ценности информации. Порядок — `voiOrder`; числа одного узла (время шага и его разброс, доли
- * выходов шага, доли типов) — один вопрос; не составленные и с утечкой — `notAsked` с причиной.
+ * Question plan by value of information. The order is `voiOrder`; numbers of one node (a step's time and its spread,
+ * a step's exit shares, class shares) form one question; questions that could not be composed or that leak go to
+ * `notAsked` with the reason.
  */
 export function fieldPlan(net: SandboxNet, voi: VoiReport, o: FieldPlanOpts): FieldPlan {
   const alias = roleAliases(net);
@@ -361,7 +365,7 @@ export function fieldPlan(net: SandboxNet, voi: VoiReport, o: FieldPlanOpts): Fi
     const prev = drafts.find((x) => x.key === d.key);
     if (prev !== undefined) {
       for (const p of d.paths) if (!prev.q.paths.includes(p)) prev.q.paths.push(p);
-      // объём поднимает только число, от которого зависит выбор (разброс «если будет время» не раздувает замер до 100)
+      // only a number the choice depends on raises the sample size (an "if there is time" spread does not inflate the measurement to 100)
       if (priority <= prev.priority && d.asked > prev.q.asked) { prev.q.asked = d.asked; prev.q.askedFrom = d.askedFrom; }
       continue;
     }
@@ -371,7 +375,7 @@ export function fieldPlan(net: SandboxNet, voi: VoiReport, o: FieldPlanOpts): Fi
     if (drafts.length >= max) { notAsked.push({ path, why: `лимит вопросов (${max}) — вопрос ниже по ценности; поднимите --max` }); continue; }
     drafts.push({ key, q, priority });
   }
-  // время шага и разброс — один замер (среднее — всегда); доли выходов — все выходы шага
+  // step time and spread are one measurement (the mean is always included); exit shares cover all exits of the step
   for (const { q } of drafts) {
     if (q.kind === 'duration' && q.node.kind === 'step' && !q.paths.includes(`${q.node.id}.serviceMean`)) q.paths.unshift(`${q.node.id}.serviceMean`);
     if (q.kind === 'duration' && q.node.kind === 'transit' && !q.paths.includes(`${q.node.id}.meanTime`)) q.paths.unshift(`${q.node.id}.meanTime`);
@@ -388,11 +392,11 @@ export function fieldPlan(net: SandboxNet, voi: VoiReport, o: FieldPlanOpts): Fi
   };
 }
 
-/* ── документ и бланк ─────────────────────────────────────────────────── */
+/* ── document and form ────────────────────────────────────────────────── */
 
 const PRIORITY_WORD: Record<FieldPriority, string> = { 1: 'в первую очередь', 2: 'если будет время' };
 
-/** Документ исполнителю (markdown): без модели, чисел модели, методики, id. */
+/** Document for the field worker (markdown): no model, model numbers, methodology or ids. */
 export function fieldMarkdown(plan: FieldPlan, o: { title?: string; date?: string } = {}): string {
   const L: string[] = [];
   L.push(`# ${o.title ?? 'Задание: что узнать и замерить на месте'}`, '');
@@ -415,7 +419,7 @@ export function fieldMarkdown(plan: FieldPlan, o: { title?: string; date?: strin
 
 const csvCell = (s: string): string => (/[;"\n\r,]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
-/** Бланк ответов (CSV `;`, BOM — открывается в Excel): заранее заполнены бланк, вопрос, №, единица. */
+/** Answer form (`;`-separated CSV with BOM so that Excel opens it): form, question, no. and unit are prefilled. */
 export function fieldFormCsv(plan: FieldPlan): string {
   const rows: string[] = [FORM_COLUMNS.join(';')];
   for (const q of plan.questions) {
@@ -438,13 +442,13 @@ export function fieldFormJson(plan: FieldPlan): FieldFormJson {
   };
 }
 
-/** Все утечки документа (замок для тестов и для CLI: документ с утечкой не пишется). */
+/** All leaks in the document (a lock for tests and for the CLI: a document with a leak is not written). */
 export function fieldDocLeaks(md: string, net: SandboxNet): Array<{ line: string; leaks: Leak[] }> {
   const ctx = leakContext([net]);
   return md.split('\n').map((line) => ({ line, leaks: ownerLeaks(line.replace(/^#+\s*/, '').replace(/^-\s*/, ''), ctx) })).filter((x) => x.leaks.length > 0);
 }
 
-/* ── разбор бланка ────────────────────────────────────────────────────── */
+/* ── form parsing ─────────────────────────────────────────────────────── */
 
 export interface FieldRow { line: number; blank: string; question: string; n: string; value: string; unit: string; date: string; note: string }
 
@@ -470,7 +474,7 @@ function splitCsv(text: string, sep: string): string[][] {
   return out;
 }
 
-/** Бланк (CSV или JSON) → строки. Шапка не та — ошибка (формат фиксированный). */
+/** Form (CSV or JSON) → rows. A wrong header is an error (the format is fixed). */
 export function parseFieldForm(text: string): { rows: FieldRow[] } | { error: string } {
   const t = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   if (/^\s*\{/.test(t)) {
@@ -496,7 +500,7 @@ export function parseFieldForm(text: string): { rows: FieldRow[] } | { error: st
   return { rows };
 }
 
-/* ── импорт ответов ───────────────────────────────────────────────────── */
+/* ── answer import ────────────────────────────────────────────────────── */
 
 export interface FieldRejectedRow { line: number; question: string; why: string }
 export interface FieldNotImported { question: string; path?: string; why: string }
@@ -506,12 +510,12 @@ export interface FieldApplied {
   question: string;
   node: FieldQuestion['node'];
   paths: string[];
-  /** наблюдений принято (для потока — дней) */
+  /** observations accepted (for flow — days) */
   n: number;
   asked: number;
-  /** набрано не меньше, чем просили → метка «замер» */
+  /** at least as many collected as asked → the mark becomes "measured" */
   full: boolean;
-  /** значение каждого числа и 95 % интервал — в единицах модели */
+  /** value of each number and its 95 % interval — in model units */
   values: Record<string, { value: number; lo: number; hi: number }>;
   date: string | null;
 }
@@ -520,7 +524,7 @@ export interface FieldImport {
   applied: FieldApplied[];
   rejectedRows: FieldRejectedRow[];
   notImported: FieldNotImported[];
-  /** просили больше, чем набрано (импортировано, но не «замер») */
+  /** more was asked than collected (imported, but not "measured") */
   short: Array<{ question: string; got: number; asked: number }>;
   diff: FieldValueChange[];
 }
@@ -530,7 +534,7 @@ const parseNum = (s: string): number | null => (NUM.test(s) ? Number(s.replace('
 const YES = ['да', 'yes', 'вышел'];
 const NO = ['нет', 'no', 'не вышел'];
 
-/** Дата бланка → ГГГГ-ММ-ДД; null — не разобрана. */
+/** Form date → YYYY-MM-DD; null — not parsed. */
 export function fieldDate(s: string): string | null {
   let y: string; let mo: string; let d: string;
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
@@ -543,7 +547,7 @@ export function fieldDate(s: string): string | null {
   return `${y}-${mo}-${d}`;
 }
 
-/** 95 % интервал Уилсона для доли k из n (n > 0). */
+/** 95 % Wilson interval for a share of k out of n (n > 0). */
 export function wilson95(k: number, n: number): { lo: number; hi: number } {
   const z = 1.959964; const p = k / n; const z2 = z * z;
   const c = (p + z2 / (2 * n)) / (1 + z2 / n);
@@ -551,7 +555,7 @@ export function wilson95(k: number, n: number): { lo: number; hi: number } {
   return { lo: Math.max(0, c - h), hi: Math.min(1, c + h) };
 }
 
-/** Среднее и 95 % t-интервал (n ≥ 2), стандартное отклонение. */
+/** Mean with a 95 % t-interval (n ≥ 2), and the standard deviation. */
 export function meanCi(xs: readonly number[]): { mean: number; lo: number; hi: number; sd: number } {
   const n = xs.length;
   const mean = xs.reduce((a, b) => a + b, 0) / n;
@@ -566,14 +570,14 @@ const snap = (net: SandboxNet, p: string): FieldSnap => {
   return { value: v === undefined ? null : v, tag: m?.tag ?? null, ...(m?.lo !== undefined ? { lo: m.lo } : {}), ...(m?.hi !== undefined ? { hi: m.hi } : {}), ...(m?.sources !== undefined ? { sources: m.sources.map((x) => `${x.note ?? ''}${x.date !== undefined ? ` @${x.date}` : ''}`) } : {}) };
 };
 
-/** Источник этого бланка и вопроса (по нему повторный импорт заменяет, а не дописывает). */
+/** Source key of this form and question (re-import uses it to replace rather than append). */
 const sourceKey = (blank: string, qid: string): string => `(бланк ${blank}, ${qid})`;
 
 function fieldMark(net: SandboxNet, path: string, full: boolean, lo: number, hi: number, src: SourceTag, key: string): ParamMark {
   const old = markOf(net, path);
   const keep = (old?.sources ?? []).filter((s) => !(s.note ?? '').includes(key));
   const tag: ParamTag = full ? 'measured' : old?.tag === 'interview' ? 'interview' : 'assumed';
-  // след цепочки и «решено» — как были (ревью U3-П6); `at` и старый текстовый `source` относятся к прежнему числу — не переносим
+  // the provenance trail and "decided" are kept as they were; `at` and the old text `source` belong to the previous number — not carried over
   return {
     tag, lo: sig(Math.min(lo, hi)), hi: sig(Math.max(lo, hi)), sources: [...keep, src],
     ...(old?.decided !== undefined ? { decided: old.decided } : {}), ...(old?.trail !== undefined ? { trail: old.trail } : {}),
@@ -581,8 +585,8 @@ function fieldMark(net: SandboxNet, path: string, full: boolean, lo: number, hi:
 }
 
 /**
- * Заполненный бланк → новая сеть. План — ключ (номер бланка, вопросы и их числа). Числа модели меняются только
- * у импортированных вопросов; всё прочее — как было.
+ * Filled form → new network. The plan is the key (form number, questions and their numbers). Model numbers change
+ * only for imported questions; everything else stays as it was.
  */
 export function applyFieldAnswers(net0: SandboxNet, plan: FieldPlan, rows: readonly FieldRow[], o: { date?: string; hoursPerUnit?: number | null } = {}): FieldImport {
   const rejectedRows: FieldRejectedRow[] = [];
@@ -593,7 +597,7 @@ export function applyFieldAnswers(net0: SandboxNet, plan: FieldPlan, rows: reado
   const qOf = new Map(plan.questions.map((q) => [q.id, q]));
   for (const r of rows) {
     const rej = (why: string): void => { rejectedRows.push({ line: r.line, question: r.question, why }); };
-    if (r.value === '' && r.note === '') continue; // незаполненная заготовка — не ответ
+    if (r.value === '' && r.note === '') continue; // an unfilled prefilled row is not an answer
     if (r.blank !== plan.blank) { rej(`бланк «${r.blank}» — не этого набора вопросов (ждали «${plan.blank}»)`); continue; }
     const q = qOf.get(r.question);
     if (q === undefined) { rej(`вопроса «${r.question}» в наборе нет`); continue; }
@@ -662,7 +666,7 @@ export function applyFieldAnswers(net0: SandboxNet, plan: FieldPlan, rows: reado
         const main = q.paths[0]!;
         if (q.kind === 'flow' && !(c.mean > 0)) { fail('за все дни — ни одного обращения: поток 0 модель не принимает'); continue; }
         const value = sig(c.mean * k);
-        // нижний край t-интервала ≤ 0 у положительного числа — край по наименьшему наблюдению (поток: десятая часть)
+        // the lower edge of the t-interval is ≤ 0 for a positive number — use the smallest observation as the edge (flow: at least one tenth of the value)
         const lo = c.lo > 0 ? c.lo * k : q.kind === 'flow' ? Math.max(Math.min(...xs) * k, value / 10) : Math.min(...xs) * k;
         values[main] = { value, lo: sig(lo), hi: sig(c.hi * k) };
         next = withParam(next, main, value);
@@ -674,7 +678,7 @@ export function applyFieldAnswers(net0: SandboxNet, plan: FieldPlan, rows: reado
           else if (dead !== null) cvSkip.push({ question: q.id, path: cvPath, why: dead });
           else {
             const cv = sig(c.sd / c.mean);
-            // интервал cv — нормальное приближение SE(cv) ≈ cv/√(2n) (n ≥ CV_MIN_N)
+            // cv interval — normal approximation SE(cv) ≈ cv/√(2n) (n ≥ CV_MIN_N)
             const h = 1.959964 * cv / Math.sqrt(2 * n);
             values[cvPath] = { value: cv, lo: sig(Math.max(0, cv - h)), hi: sig(cv + h) };
             next = withParam(next, cvPath, cv);
@@ -697,11 +701,11 @@ export function applyFieldAnswers(net0: SandboxNet, plan: FieldPlan, rows: reado
         next = withParam(next, p, value);
         next = setMark(next, p, fieldMark(next, p, full, Math.max(w.lo, 1e-6), w.hi, src, key));
       } else {
-        // route / mix: доли всех вариантов сразу (Σ = 1)
+        // route / mix: shares of all options at once (Σ = 1)
         const opts = q.options!;
         const counts = opts.map((op) => xs.filter((x) => x === op.n).length);
         if (q.kind === 'mix' && counts.some((c) => c === 0)) { fail(`тип ${opts.filter((_, i) => counts[i] === 0).map((op) => op.label).join(', ')} не встретился ни разу — долю 0 модель не принимает; наберите больше обращений`); continue; }
-        // доли без округления, последняя — остаток: сумма ровно 1 (округлённые трети давали Σ = 0,999999 — отказ проверки)
+        // shares are not rounded and the last one is the remainder, so the sum is exactly 1 (rounded thirds gave Σ = 0.999999 and failed validation)
         const shares = counts.map((c) => sig(c / n));
         shares[shares.length - 1] = 1 - shares.slice(0, -1).reduce((x, y) => x + y, 0);
         if (q.kind === 'route') {

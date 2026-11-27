@@ -1,30 +1,30 @@
 /**
- * Ф32, М32.1 — «формулировщик»: собрать модель из словесной постановки.
+ * The "formulator": build a model from a verbal problem statement.
  *
- * Самая частая ошибка в ЛП — не в решении, а в ПОСТАНОВКЕ: забытое ограничение
- * даёт красивый план, который невозможно выполнить, а лишнее — отрезает деньги,
- * которых никто не заметит. Решатель обе ошибки исполнит безупречно.
+ * The most common mistake in LP is not in the solution but in the FORMULATION: a forgotten constraint
+ * gives a beautiful plan that cannot be carried out, and an extra one cuts off money
+ * nobody will notice. The solver executes both mistakes flawlessly.
  *
- * Как судим. Не сравнением текста модели с эталоном (одна и та же задача
- * записывается по-разному) и не близостью коэффициентов (гладкий параметр
- * игрируем подбором), а **кросс-подстановкой решений**:
+ * How it is graded. Not by comparing the model text with a reference (the same problem
+ * can be written in different ways) and not by closeness of coefficients (a smooth parameter
+ * can be gamed by trial and error), but by **cross-substitution of solutions**:
  *
- * - решение игрока подставляем в ЭТАЛОННУЮ модель: допустимо ли оно вообще?
- * - решение эталона подставляем в модель игрока: не отрезал ли он оптимум?
+ * - the player's solution is substituted into the REFERENCE model: is it feasible at all?
+ * - the reference solution is substituted into the player's model: did the player cut off the optimum?
  *
- * Отсюда ровно три исхода, и каждый означает свою ошибку моделирования.
+ * This gives exactly three outcomes, and each one means its own modelling mistake.
  */
 import { simplexMax, kktCertificate, type LpResult } from '@ops/analytic';
 import { mulberry32 } from '@ops/core';
 
 export interface Constraint {
   id: string;
-  /** человекочитаемая запись, которую видит игрок */
+  /** human-readable notation shown to the player */
   label: string;
-  /** коэффициенты при переменных */
+  /** coefficients of the variables */
   coef: number[];
   rhs: number;
-  /** правда ли это ограничение следует из постановки */
+  /** whether this constraint really follows from the statement */
   correct: boolean;
 }
 
@@ -32,9 +32,9 @@ export interface ModelScenario {
   context: string;
   products: string[];
   profit: number[];
-  /** пул ограничений: правильные вперемешку с дистракторами */
+  /** constraint pool: correct ones mixed with distractors */
   pool: Constraint[];
-  /** id ограничений, которые реально следуют из постановки */
+  /** ids of the constraints that really follow from the statement */
   correctIds: string[];
 }
 
@@ -43,15 +43,15 @@ export type ModelKind = 'equivalent' | 'feasible-suboptimal' | 'infeasible';
 export interface ModelVerdict {
   kind: ModelKind;
   pass: boolean;
-  /** решение эталонной модели */
+  /** solution of the reference model */
   refZ: number;
-  /** решение модели игрока (в её собственных ограничениях) */
+  /** solution of the player's model (under its own constraints) */
   playerZ: number;
-  /** ценность решения игрока, посчитанная по ЭТАЛОННЫМ правилам */
+  /** value of the player's solution computed by the REFERENCE rules */
   playerZunderRef: number;
-  /** допустимо ли решение игрока в эталоне */
+  /** whether the player's solution is feasible in the reference model */
   playerFeasibleInRef: boolean;
-  /** допустимо ли эталонное решение в модели игрока */
+  /** whether the reference solution is feasible in the player's model */
   refFeasibleInPlayer: boolean;
   missing: string[];
   extra: string[];
@@ -64,20 +64,20 @@ function feasible(coefs: readonly Constraint[], x: readonly number[], tol = 1e-6
 
 function solveWith(sc: ModelScenario, chosen: readonly Constraint[]): LpResult {
   if (chosen.length === 0) {
-    // без ограничений задача не ограничена — это отдельный, честный исход
+    // without constraints the problem is unbounded — a separate, honest outcome
     return { status: 'unbounded', x: [], z: Number.POSITIVE_INFINITY, dual: [], reducedCosts: [], iterations: 0 };
   }
   return simplexMax(sc.profit, chosen.map((c) => c.coef), chosen.map((c) => c.rhs));
 }
 
 /**
- * Вердикт по ПОВЕДЕНИЮ модели.
+ * A verdict on the BEHAVIOUR of the model.
  *
- * Заметьте, чего здесь нет: сравнения списка выбранных ограничений с эталонным.
- * Лишнее ограничение, которое не связывает, поведение не меняет — и модель
- * остаётся верной, хотя запись отличается. Наоборот, «правильный» набор с
- * опечаткой в коэффициенте даст другое поведение и будет отвергнут. Судим то,
- * что модель ДЕЛАЕТ, а не то, как она выглядит.
+ * Note what is absent here: a comparison of the list of chosen constraints with the reference list.
+ * An extra constraint that does not bind does not change behaviour — and the model
+ * stays correct although the notation differs. Conversely, a "correct" set with
+ * a typo in a coefficient behaves differently and is rejected. We judge what
+ * the model DOES, not how it looks.
  */
 export function gradeModel(sc: ModelScenario, chosenIds: readonly string[]): ModelVerdict {
   const correct = sc.pool.filter((c) => sc.correctIds.includes(c.id));
@@ -94,7 +94,7 @@ export function gradeModel(sc: ModelScenario, chosenIds: readonly string[]): Mod
   const player = solveWith(sc, chosen);
   const TOL = 1e-6;
 
-  // модель игрока не ограничивает вовсе — план бесконечен, значит что-то забыто
+  // the player's model does not bound the problem at all — the plan is infinite, so something was forgotten
   if (player.status !== 'optimal') {
     return {
       kind: 'infeasible', pass: false, refZ: ref.z, playerZ: Number.POSITIVE_INFINITY,
@@ -137,15 +137,15 @@ export function gradeModel(sc: ModelScenario, chosenIds: readonly string[]): Mod
 }
 
 /**
- * Три продукта, а не два — и это не косметика.
+ * Three products, not two — and this is not cosmetic.
  *
- * При двух переменных и трёх ограничениях одно из них почти всегда избыточно
- * (оптимум лежит в вершине, где пересекаются ровно два), поэтому его пропуск
- * НИЧЕМ не наказывается: модель ведёт себя так же. Задача «собери все нужные
- * ограничения» тогда неотличима от «собери любые два» — что и уронило первую
- * версию генератора, не сумевшую найти ни одного честного инстанса за 500 попыток.
- * В трёх измерениях все три ограничения могут связывать одновременно, оставаясь
- * невырожденными.
+ * With two variables and three constraints one of them is almost always redundant
+ * (the optimum lies at a vertex where exactly two intersect), so omitting it
+ * is NOT punished in any way: the model behaves the same. The task "collect all the needed
+ * constraints" is then indistinguishable from "collect any two" — which is what broke the first
+ * version of the generator: it could not find a single honest instance in 500 attempts.
+ * In three dimensions all three constraints can bind at once while staying
+ * non-degenerate.
  */
 const SCENES = [
   {
@@ -161,33 +161,33 @@ const SCENES = [
 ];
 
 /**
- * Генератор, конструирующий задачу ОТ РЕШЕНИЯ.
+ * A generator that constructs the problem FROM THE SOLUTION.
  *
- * Перебор случайных коэффициентов не работает — замер показал это ясно: пропуск
- * любого ограничения давал эквивалентную модель в 40 случаях из 40, потому что
- * при случайных данных одно из трёх ограничений всегда оказывается неактивным, и
- * его отсутствие ничего не меняет. Задача «собери все нужные ограничения» тогда
- * не имеет смысла.
+ * Sampling random coefficients does not work — a measurement showed this clearly: omitting
+ * any constraint gave an equivalent model in 40 cases out of 40, because
+ * with random data one of the three constraints always turns out inactive, and
+ * its absence changes nothing. The task "collect all the needed constraints" then
+ * makes no sense.
  *
- * Поэтому строим наоборот. Выбираем желаемую точку `x* > 0` и матрицу `A > 0`,
- * кладём `b = A·x*` — теперь ВСЕ ограничения активны в этой точке. Выбираем
- * `y > 0` и кладём `c = Aᵀy` — тогда `x*` оптимален по построению (условия KKT
- * выполнены: прямая допустимость равенством, двойственная точно, комплементарность
- * тривиально), а `y` и есть теневые цены.
+ * So we build it the other way round. Choose the desired point `x* > 0` and a matrix `A > 0`,
+ * set `b = A·x*` — now ALL constraints are active at this point. Choose
+ * `y > 0` and set `c = Aᵀy` — then `x*` is optimal by construction (the KKT conditions
+ * hold: primal feasibility with equality, dual feasibility exactly, complementary slackness
+ * trivially), and `y` are the shadow prices.
  *
- * Дистракторы строятся так же от `x*`: ограничение вида `x_j ≤ x*_j − 1`
- * гарантированно отрезает оптимум, то есть заведомо значимо.
+ * Distractors are built from `x*` in the same way: a constraint of the form `x_j ≤ x*_j − 1`
+ * is guaranteed to cut off the optimum, that is, it certainly matters.
  */
 export function generateModelTask(seed: number): ModelScenario {
   const rng = mulberry32(seed * 7717 + 23);
   for (let attempt = 0; attempt < 200; attempt++) {
     const scene = SCENES[Math.floor(rng() * SCENES.length)]!;
     const n = 3;
-    // желаемое решение: положительное и «некруглое», чтобы не угадывалось
+    // the desired solution: positive and "not round", so that it cannot be guessed
     const xStar = [2 + Math.floor(rng() * 5), 2 + Math.floor(rng() * 5), 1 + Math.floor(rng() * 4)];
     const A = [0, 1, 2].map(() => [1 + Math.floor(rng() * 3), 1 + Math.floor(rng() * 3), 1 + Math.floor(rng() * 3)]);
-    const y = [0, 1, 2].map(() => 1 + Math.floor(rng() * 3)); // теневые цены > 0
-    // c = Aᵀy делает x* оптимальным по построению
+    const y = [0, 1, 2].map(() => 1 + Math.floor(rng() * 3)); // shadow prices > 0
+    // c = Aᵀy makes x* optimal by construction
     const profit = Array.from({ length: n }, (_, j) => A.reduce((acc, row, i) => acc + row[j]! * y[i]!, 0));
     const b = A.map((row) => row.reduce((acc, a, j) => acc + a * xStar[j]!, 0));
 
@@ -201,7 +201,7 @@ export function generateModelTask(seed: number): ModelScenario {
       correct: true,
     }));
 
-    // дистракторы отрезают оптимум по построению: лимит НИЖЕ, чем нужно
+    // distractors cut off the optimum by construction: the limit is LOWER than needed
     const cut0 = Math.max(0, xStar[0]! - 1);
     const cut2 = Math.max(0, xStar[2]! - 1);
     const distractors: Constraint[] = [
@@ -236,7 +236,7 @@ export function generateModelTask(seed: number): ModelScenario {
   throw new Error('generateModelTask: не удалось подобрать честный инстанс');
 }
 
-/** Проверка обоих инвариантов — тем же кодом, что судит игрока. */
+/** Checks both invariants — with the same code that grades the player. */
 export function isModelTaskHonest(sc: ModelScenario): boolean {
   const all = sc.correctIds;
   let refZ: number;
@@ -249,13 +249,13 @@ export function isModelTaskHonest(sc: ModelScenario): boolean {
   }
   if (!(refZ > 0)) return false;
 
-  // каждое правильное — необходимо: без него модель разрешает недопустимое
+  // every correct constraint is necessary: without it the model allows an infeasible plan
   for (const id of all) {
     const without = all.filter((x) => x !== id);
     const v = gradeModel(sc, without);
     if (v.kind !== 'infeasible') return false;
   }
-  // каждый дистрактор — значим: с ним оптимум падает
+  // every distractor matters: with it the optimum drops
   for (const d of sc.pool.filter((c) => !c.correct)) {
     const v = gradeModel(sc, [...all, d.id]);
     if (v.kind !== 'feasible-suboptimal') return false;

@@ -2,32 +2,32 @@ import { z } from 'zod';
 import { PRINCIPLE_TAGS, SYLLABUS_TAGS, DOMAINS } from './constants.js';
 
 /**
- * TaskDSL (design-режим v1) + точки расширения v2 (mode, runBudget).
- * Уточнение скелета промта: топология фиксирована, решаемые переменные —
- * число серверов и ёмкость буфера на станцию (лестница capacity), с ценами.
- * Это делает пространство решений дискретным и solver-пригодным.
+ * TaskDSL (design mode v1) + v2 extension points (mode, runBudget).
+ * The topology is fixed; the decision variables are the number of servers and
+ * the buffer capacity per station (a capacity ladder), with prices.
+ * That makes the decision space discrete and solver-friendly.
  */
 
 /**
- * Ф54-rt — ПОВТОР НА РЕБРЕ и мёртвая очередь.
+ * RETRY ON AN EDGE and the dead-letter queue.
  *
- * Проход по ребру = попытка обработки. Исчерпание попыток уводит единицу в
- * `dlq` — ВИДИМУЮ потерю, а не тихое исчезновение. Пауза перед следующей
- * попыткой задаётся `backoffMean` (0 — без паузы).
+ * Traversing the edge = a processing attempt. Exhausting the attempts sends the
+ * unit to `dlq` — a VISIBLE loss, not a silent disappearance. The pause before
+ * the next attempt is set by `backoffMean` (0 — no pause).
  *
- * Зачем в задачах. Физика есть в движке с Ф29, эталон — в `@ops/analytic/retry`,
- * а учебных задач на неё было НОЛЬ: «недоставка → повтор → возврат» поставить
- * было нечем. При этом ошибка тут ровно того рода, ради которого существует
- * тренажёр: повторы выглядят как «бесплатная надёжность», пока не посчитаешь,
- * что каждая попытка занимает мощность, а не создаёт её.
+ * Why tasks need it. The physics is in the engine and the reference is in
+ * `@ops/analytic/retry`, yet there were ZERO training tasks on it: there was no
+ * way to pose "delivery failed → retry → return". And the mistake here is
+ * exactly the kind the trainer exists for: retries look like "free reliability"
+ * until you work out that every attempt consumes capacity rather than creating it.
  */
 export const RetrySchema = z
   .object({
-    /** максимум проходов по ребру; на следующем единица уходит в dlq */
+    /** maximum traversals of the edge; on the next one the unit goes to dlq */
     maxAttempts: z.number().int().positive().max(20),
-    /** средняя пауза перед попыткой (0 = без паузы) */
+    /** mean pause before an attempt (0 = no pause) */
     backoffMean: z.number().nonnegative().default(0),
-    /** куда уходят исчерпавшие попытки; узел появляется в сети как мёртвая очередь */
+    /** where exhausted attempts go; the node appears in the network as a dead-letter queue */
     dlq: z.string().min(1),
   })
   .strict();
@@ -36,22 +36,22 @@ export const EdgeSchema = z
   .object({
     to: z.string().min(1),
     prob: z.number().min(0).max(1),
-    /** Ф54-rt: политика повторов на этом ребре. Без поля — как раньше. */
+    /** Retry policy on this edge. Without the field — no retries. */
     retry: RetrySchema.optional(),
   })
   .strict();
 
-/** Диапазон решения по серверам станции. min==max → не редактируется. */
+/** Decision range for a station's servers. min==max → not editable. */
 export const ServerDecisionSchema = z
   .object({
     min: z.number().int().positive(),
-    max: z.number().int().positive().max(16), // верхняя граница — против взрыва перебора
+    max: z.number().int().positive().max(16), // upper bound — guards against an enumeration blow-up
     costPerServer: z.number().nonnegative(),
   })
   .strict()
   .refine((s) => s.max >= s.min, { message: 'servers.max ≥ min' });
 
-/** Диапазон решения по буферу. Отсутствует → буфер ∞ и не решается. */
+/** Decision range for the buffer. Absent → buffer ∞ and not a decision. */
 export const BufferDecisionSchema = z
   .object({
     min: z.number().int().nonnegative(),
@@ -73,48 +73,49 @@ export const TaskStationSchema = z
   .strict();
 
 /**
- * Ф54-tr — УЗЕЛ-ЗАДЕРЖКА В ЗАДАЧЕ (дорога, M/G/∞).
+ * A DELAY NODE IN A TASK (transit, M/G/∞).
  *
- * Зачем отдельный вид узла, а не станция с большим числом приборов. Дорога не
- * имеет очереди и не имеет мощности: сколько единиц въехало, столько и едет
- * одновременно. Смоделировать её станцией — значит либо выдумать число приборов
- * (и получить очередь там, где её не бывает), либо поставить их «побольше» и
- * сделать вид, что это то же самое. Ошибка эта уже стоила капстоуна: доставку
- * моделировали станцией с очередью, и время прохода росло от нагрузки, хотя
- * плечо доставки от неё не зависит.
+ * Why a separate node kind rather than a station with many servers. A transit
+ * has no queue and no capacity: as many units as entered travel at once.
+ * Modelling it as a station means either inventing a number of servers (and
+ * getting a queue where there is none) or setting "plenty" of them and
+ * pretending it is the same thing. That mistake has been made before: delivery
+ * was modelled as a station with a queue, and pass time grew with load although
+ * a delivery leg does not depend on it.
  *
- * Физика в движке с Ф53 (`TransitCfg`), в конструкторе — с тех же пор. В банке
- * задач дороги не было: `buildNetwork` знал три вида узлов из семи, и учебный
- * контур не мог поставить задачу, где ОСНОВНАЯ часть времени цикла — путь.
+ * The physics is in the engine (`TransitCfg`) and in the constructor. The task
+ * bank had no transits: `buildNetwork` knew three node kinds out of seven, and
+ * the training loop could not pose a task where MOST of the cycle time is travel.
  *
- * Решаемых переменных у дороги нет: это часть постановки, а не рычаг. Поэтому
- * ни `servers`, ни `buffer`, ни цены здесь не появляются.
+ * A transit has no decision variables: it is part of the task statement, not a
+ * lever. So neither `servers`, nor `buffer`, nor prices appear here.
  */
 export const TaskTransitSchema = z
   .object({
     id: z.string().min(1),
-    /** среднее время в пути */
+    /** mean time in transit */
     meanTime: z.number().positive(),
-    /** разброс времени в пути; для среднего числа «в пути» форма не важна (M/G/∞), для p95 — важна */
+    /** spread of the time in transit; the shape does not matter for the mean number "in transit" (M/G/∞), but it does for p95 */
     cv: z.number().nonnegative().default(1),
     out: z.array(EdgeSchema).min(1),
   })
   .strict();
 
 /**
- * Ф54-fj — РАСЩЕПЛЕНИЕ И СБОРКА в задаче (fork/join, физика с Ф27).
+ * FORK AND JOIN in a task.
  *
- * Заявка расщепляется на ветви, ветви идут параллельно, а дальше единица ждёт
- * САМУЮ МЕДЛЕННУЮ из них. Это не «две станции подряд» и не вероятностный сплит:
- * время сборки — максимум по ветвям, а не сумма и не среднее, и именно поэтому
- * «ускорили одну ветвь» часто не даёт ничего.
+ * A request is split into branches, the branches run in parallel, and then the
+ * unit waits for the SLOWEST of them. This is neither "two stations in a row"
+ * nor a probabilistic split: the join time is the maximum over the branches,
+ * not the sum and not the mean, which is exactly why "we sped up one branch"
+ * often gives nothing.
  *
- * `require` — сколько ветвей достаточно (m из k). Без него ждём все.
+ * `require` — how many branches are enough (m of k). Without it all are awaited.
  */
 export const TaskForkSchema = z
   .object({
     id: z.string().min(1),
-    /** узлы-ветви: каждая получает свою копию заявки */
+    /** branch nodes: each receives its own copy of the request */
     branches: z.array(z.string().min(1)).min(2),
   })
   .strict();
@@ -122,7 +123,7 @@ export const TaskForkSchema = z
 export const TaskJoinSchema = z
   .object({
     id: z.string().min(1),
-    /** сколько ветвей достаточно для сборки; без поля — все */
+    /** how many branches are enough for the join; without the field — all */
     require: z.number().int().positive().optional(),
     out: z.array(EdgeSchema).min(1),
   })
@@ -136,33 +137,33 @@ export const FrontierPointSchema = z
   .object({ cost: z.number().nonnegative(), p95: z.number().nonnegative() })
   .strict();
 
-/** Стационарный спрос (v1/v2): постоянный λ, известный CV. */
+/** Stationary demand (v1/v2): constant λ, known CV. */
 export const StationaryDemandSchema = z
   .object({ lambda: z.number().positive(), cv: z.number().nonnegative() })
   .strict();
 
 /**
- * ХУК v3 (§1, зарезервировано — поведение появится в Ф11 «DemandDSL + F-режим»).
- * Нестационарный спрос: кусочно-постоянная λ, тренд, недельная сезонность+синусоида,
- * всплески (маркетинг-события). Истину всегда знает движок (LLM не считает).
- * ⚠ ПОКА НЕ ИСПОЛЬЗУЕТСЯ: TaskDSL.demand остаётся StationaryDemand до Ф11, когда
- * demand станет z.union([Stationary, DemandSpec]) + резолвер (иначе ripple по 9 узлам
- * чтения demand.lambda ради ветки без поведения — премьеждевременно).
+ * v3 HOOK (reserved — TaskDSL does not use it yet).
+ * Non-stationary demand: piecewise-constant λ, trend, weekly seasonality + sinusoid,
+ * spikes (marketing events). The truth is always known to the engine (an LLM does not compute).
+ * NOT USED YET: TaskDSL.demand stays StationaryDemand until demand becomes
+ * z.union([Stationary, DemandSpec]) + a resolver (otherwise a ripple across 9 places
+ * that read demand.lambda for a branch with no behaviour — premature).
  */
 export const DemandSpecSchema = z
   .object({
     kind: z.literal('spec'),
-    /** кусочно-постоянная λ: [{ from, lambda }] */
+    /** piecewise-constant λ: [{ from, lambda }] */
     segments: z.array(z.object({ from: z.number().nonnegative(), lambda: z.number().positive() }).strict()).optional(),
-    /** линейный тренд λ(t) = base + slope·t */
+    /** linear trend λ(t) = base + slope·t */
     trend: z.object({ base: z.number().positive(), slope: z.number() }).strict().optional(),
-    /** сезонность: недельный профиль (мультипликаторы) + синусоида */
+    /** seasonality: weekly profile (multipliers) + sinusoid */
     seasonal: z.object({
       weekly: z.array(z.number().nonnegative()).optional(),
       sinAmp: z.number().nonnegative().optional(),
       sinPeriod: z.number().positive().optional(),
     }).strict().optional(),
-    /** всплески-события: [{ at, magnitude, label }] */
+    /** spike events: [{ at, magnitude, label }] */
     spikes: z.array(z.object({ at: z.number().nonnegative(), magnitude: z.number(), label: z.string() }).strict()).optional(),
     cv: z.number().nonnegative().default(1),
   })
@@ -176,36 +177,36 @@ export const TaskDSL = z
     tier: z.union([z.literal(1), z.literal(2)]),
     title: z.string().min(1),
     domain: z.enum(DOMAINS),
-    narrative: z.string(), // ≤6 строк — проверяется отдельно (validate)
+    narrative: z.string(), // ≤6 lines — checked separately (validate)
     source: TaskSourceSchema,
     stations: z.array(TaskStationSchema).min(1),
     /**
-     * Ф54-tr: узлы-задержки (дорога). Отсутствие поля = задача как раньше,
-     * побитово: ни один существующий прогон не сдвигается.
+     * Delay nodes (transits). Without the field the task is as before, bit for
+     * bit: no existing run shifts.
      */
     transits: z.array(TaskTransitSchema).optional(),
-    /** Ф54-fj: расщепление и сборка. Отсутствие полей = задача как раньше. */
+    /** Fork and join. Without the fields the task is as before. */
     forks: z.array(TaskForkSchema).optional(),
     joins: z.array(TaskJoinSchema).optional(),
-    // Ф11: demand → z.union([StationaryDemandSchema, DemandSpecSchema]) + резолвер.
-    // Пока стационарный (нестационарный спрос не имеет поведения до Ф11).
+    // Planned: demand → z.union([StationaryDemandSchema, DemandSpecSchema]) + a resolver.
+    // Stationary for now (non-stationary demand has no behaviour here yet).
     demand: StationaryDemandSchema,
     slo: z
       .object({
         p95LeadTime: z.number().positive(),
         passRate: z.number().min(0).max(1).default(0.9),
         /**
-         * 🔴 Ф54-rt (найдено независимым ревью, BLOCKER): ДОПУСТИМАЯ ДОЛЯ ПОТЕРЬ.
+         * ALLOWED LOSS SHARE.
          *
-         * p95 считается по ВЫЖИВШИМ. Пока потерь не было, это ничего не значило;
-         * с появлением мёртвой очереди это стало рычагом: чем меньше мощности,
-         * тем больше заявок отваливается и тем КОРОЧЕ p95 у оставшихся. Замер
-         * ревьюера: солвер называл лучшим решением конфигурацию, выбрасывающую
-         * 34.5 % спроса — она была вдвое дешевле, а p95 отличался на 7 %.
+         * p95 is computed over SURVIVORS. While there were no losses that meant
+         * nothing; with the dead-letter queue it became a lever: the less capacity,
+         * the more requests drop out and the SHORTER the p95 of the rest. Measured:
+         * the solver called best a configuration that threw away 34.5 % of demand — it
+         * was half the cost, and p95 differed by 7 %.
          *
-         * Потерянная заявка SLO не выполнила. Поэтому по умолчанию НОЛЬ: если
-         * терять допустимо, автор обязан назвать сколько — это решение, а не
-         * побочный эффект. Для задач без DLQ поле не меняет ничего.
+         * A lost request did not meet the SLO. Hence the default is ZERO: if losing is
+         * acceptable, the author must say how much — it is a decision, not a side
+         * effect. For tasks without a DLQ the field changes nothing.
          */
         maxLossRate: z.number().min(0).max(1).default(0),
       })
@@ -222,16 +223,16 @@ export const TaskDSL = z
     syllabusTags: z.array(z.enum(SYLLABUS_TAGS)).optional(),
     frontier: z.array(FrontierPointSchema).default([]),
     solutionExists: z.boolean().default(true),
-    // v2 extension points (default → v1-совместимо):
+    // v2 extension points (defaults keep v1 compatibility):
     mode: z.enum(['design', 'predict', 'estimate']).default('design'),
     runBudget: z.number().int().positive().optional(),
-    /** predict-режим: фокусная станция worksheet для ρ/Wq (CT/L/p95 — системные).
-     *  Отсутствует → берётся bottleneck по оценке. */
+    /** predict mode: the focus station of the worksheet for ρ/Wq (CT/L/p95 are system-wide).
+     *  Absent → the estimated bottleneck is used. */
     predictStationId: z.string().optional(),
-    // ── ХУКИ v3 (§1, зарезервировано — поведение в фазах 10–16) ──────────────
-    /** M-уровень неопределённости постановки: M1 дано всё … M5 multi-stage. */
+    // ── v3 HOOKS (reserved) ─────────────────────────────────────────────────
+    /** M-level of uncertainty in the task statement: M1 everything given … M5 multi-stage. */
     mLevel: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional(),
-    /** капстоун-кейс (многодневный M5, Ф16). */
+    /** capstone case (multi-day M5). */
     capstone: z.boolean().optional(),
   })
   .strict();
@@ -243,7 +244,7 @@ export type TaskFork = z.infer<typeof TaskForkSchema>;
 export type TaskJoin = z.infer<typeof TaskJoinSchema>;
 export type Edge = z.infer<typeof EdgeSchema>;
 
-/** Решение игрока/солвера: число серверов и ёмкость буфера на станцию. */
+/** The player's/solver's decision: number of servers and buffer capacity per station. */
 export interface Config {
   servers: Record<string, number>;
   buffer: Record<string, number>;

@@ -1,6 +1,6 @@
 /**
- * U2-П8 (Б-841): `--joint-budget n|all` у `ops compare` и `ops report --vs` — бюджет событий сочетаний допущений
- * (`JOINT_EVENT_BUDGET` по умолчанию). 0 — сочетаний нет, и это «не проверено» в выводе; all — без бюджета.
+ * `--joint-budget n|all` of `ops compare` and `ops report --vs` — event budget for combinations of assumptions
+ * (`JOINT_EVENT_BUDGET` by default). 0 — no combinations, reported as "not checked"; all — no budget.
  */
 import { describe, it, expect } from 'vitest';
 import { parseOpsArgs } from './ops-run.js';
@@ -40,7 +40,7 @@ describe('🔴 Б-841: --joint-budget', () => {
     expect(r.jointBudget).toMatchObject({ events: 0, spent: 0, samples: 0, planned: 16 });
     expect(r.text).toContain('не проверено 16 из 16 наборов входа — бюджет событий сочетаний');
     expect(r.jointHolds).toBe(false);
-    // по одному — те же проверки
+    // one at a time — the same checks
     expect(JSON.stringify(r.flips)).toBe(JSON.stringify(def.result!.robustness.flips));
   }, 180_000);
 });

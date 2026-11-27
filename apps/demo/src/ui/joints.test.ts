@@ -1,15 +1,16 @@
 /**
- * ЗАМКИ ПО ФИНАЛЬНОМУ АУДИТУ СТЫКОВ (24.09): восемь веток слиты в одну, и
- * каждая была зелёной сама по себе. Дефекты ниже живут на СТЫКАХ: режим
- * получателя одной ветки и тексты другой, печать одной и кнопка другой, «до
- * $X» приговора и годовая сумма рамки роста.
+ * INTEGRATION TESTS FOR SEAMS BETWEEN FEATURES: eight branches were merged
+ * into one, each green on its own. The defects below live at the SEAMS: one
+ * branch's recipient mode and another's copy, one's print and another's
+ * button, the verdict's "up to $X" and the yearly amount of the growth frame.
  *
- * Все замки — по экрану или по сетке пресетов (625 раскладов × 3 валюты), не
- * по форме кода. Боевые конфиги контакта и статей пусты, поэтому здесь они
- * подменены: иначе сообщение команде и блок статьи не рисовались бы вовсе, и
- * замок на них был бы слеп.
+ * All tests work on the screen or on the preset grid (625 combinations × 3
+ * currencies), not on the shape of the code. The production contact and
+ * article configs are empty, so they are mocked here: otherwise the message
+ * to the team and the article block would not render at all and the tests
+ * would be blind to them.
  *
- * Файл `.test.ts`, а не `.tsx`: корневой vitest собирает только `.test.ts`.
+ * The file is `.test.ts`, not `.tsx`: the root vitest only collects `.test.ts`.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -94,7 +95,7 @@ const text = (html: string): string =>
     .replace(/&gt;/g, '>')
     .replace(/\s+/g, ' ');
 
-/** Вырезать элементы, у которых в `class` есть слово `cls`, со всем содержимым (с учётом вложенности). */
+/** Cut out elements whose `class` contains the word `cls`, with all their content (nesting-aware). */
 function cut(html: string, cls: string): string {
   let out = html;
   for (;;) {
@@ -116,7 +117,7 @@ function cut(html: string, cls: string): string {
   }
 }
 
-/** Все элементы с классом `cls` — их внутренности (первый уровень совпадения). */
+/** All elements with class `cls` — their inner HTML (first level of matching). */
 function inners(html: string, cls: string): string[] {
   const out: string[] = [];
   const re = new RegExp(`<(\\w+)\\b[^>]*class="[^"]*(?<![\\w-])${cls}(?![\\w-])[^"]*"[^>]*>`, 'g');
@@ -136,7 +137,7 @@ function inners(html: string, cls: string): string[] {
   return out;
 }
 
-/** Правила внутри `@media print`, без комментариев. */
+/** Rules inside `@media print`, without comments. */
 function printHidden(): string[] {
   const css = readFileSync(join(here, '..', 'print.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ');
   const start = css.indexOf('@media print');
@@ -161,12 +162,12 @@ function printHidden(): string[] {
   return classes;
 }
 
-/** Что останется на бумаге: вырезано всё, что `@media print` прячет по классу. */
+/** What remains on paper: everything `@media print` hides by class is cut out. */
 function paper(html: string): string {
   return printHidden().reduce((h, cls) => cut(h, cls), html);
 }
 
-/** Полные уточнения: по одному СВОЕМУ коэффициенту на каждую строку. */
+/** Full refinements: one OWN coefficient for every row. */
 function refineAll(ids: readonly string[]): Refinements {
   return Object.fromEntries(ids.map((id) => [id, refineChoices(id)[1]!]).filter(([, r]) => r !== undefined));
 }
@@ -174,17 +175,19 @@ function refineAll(ids: readonly string[]): Refinements {
 // ────────────────────────────────────────────────────────────────────────────
 
 /**
- * 🔴 РЕЖИМ ПОЛУЧАТЕЛЯ ДОХОДИТ ДО СОСЕДЕЙ ПРИГОВОРА. Аудит: под «По этим
- * ответам…» стояли «по вашим ответам» (блок расхождения), «вы сейчас платите»
- * (рамка роста), «ваш расчёт» (строка точности при `ref=` в ссылке), «вашей
- * компании» (срез), «в вашем расчёте» (статья), «предел вашей прибыли»
- * (множитель разбора). Получатель снова читал чужие цифры как свои.
+ * 🔴 RECIPIENT MODE REACHES THE VERDICT'S NEIGHBOURS. Under "By these
+ * answers…" the screen used to say "by your answers" (discrepancy block),
+ * "you currently pay" (growth frame), "your estimate" (precision line with
+ * `ref=` in the link), "your company" (cut-off), "in your estimate"
+ * (article), "the ceiling of your profit" (breakdown factor). The recipient
+ * again read someone else's numbers as their own.
  *
- * Проверяется ЭКРАН ЦЕЛИКОМ, кроме мест, где «вы» — это сам читатель, а не
- * отправитель: плашка («вам переслали»), блок разговора («на ваших цифрах» —
- * приглашение ему самому), хвост с PDF («файл собирает ваш браузер»), карта
- * (шаблон процесса «Ваш бизнес») и список первых шагов (общий совет «выпишите…
- * ваша утечка»). Всё остальное — утверждения о ЧУЖОМ расчёте.
+ * The WHOLE SCREEN is checked, except places where "you" is the reader, not
+ * the sender: the recipient note ("forwarded to you"), the conversation block
+ * ("on your numbers" — an invitation to the reader), the PDF tail ("the file
+ * is built by your browser"), the map (the "Your business" process template)
+ * and the first-steps list (general advice: "write down… your leak").
+ * Everything else is a statement about SOMEONE ELSE's estimate.
  */
 describe('режим получателя: ни одного «ваш» о чужом расчёте', () => {
   const ВТОРОЕ_ЛИЦО = /(?<![а-яё])(ваш[а-яё]*|вы|вам|вас)(?![а-яё])/i;
@@ -202,7 +205,7 @@ describe('режим получателя: ни одного «ваш» о чу�
           [THREE, { [THREE[0]!]: refineChoices(THREE[0]!)[1]! }],
           [THREE, refineAll(THREE)],
         ] as const) {
-          // полная сетка — в долларах; в двух других валютах — каждый пятый расклад
+          // full grid in dollars; in the other two currencies — every fifth combination
           if (code !== 'USD' && GRID.indexOf(c) % 5 !== 0) continue;
           const html = screen(scale, ids, c, refinements);
           const t = claims(html);
@@ -219,7 +222,7 @@ describe('режим получателя: ни одного «ваш» о чу�
         }
       }
     }
-    // каждая фраза, которую чинили, на сетке ВСТРЕЧАЕТСЯ — иначе замок слеп
+    // every phrase that was fixed actually OCCURS on the grid — otherwise the test is blind
     for (const [k, n] of Object.entries(видели)) expect(n, `на сетке ни разу не было «${k}» — замок слеп`).toBeGreaterThan(0);
   });
 
@@ -256,8 +259,9 @@ describe('режим получателя: ни одного «ваш» о чу�
 });
 
 /**
- * ПЛАШКА ПОЛУЧАТЕЛЯ — СВОЙ ВИД. Аудит: на классе `.gap` она выглядела блоком
- * расхождения, «Пройти самому» унаследовал `.restart` и стоял по центру.
+ * THE RECIPIENT NOTE HAS ITS OWN LOOK. With the `.gap` class it looked like
+ * the discrepancy block, and "Do it yourself" inherited `.restart` and sat
+ * centred.
  */
 describe('плашка получателя', () => {
   const scale = buildScale({ employees: 'xl', leads: 'few', check: 'xs', margin: 'thin' }, 'USD');
@@ -268,7 +272,7 @@ describe('плашка получателя', () => {
     const section = /^<section class="([^"]*)"/.exec(html);
     expect(section, 'плашка не секция').not.toBeNull();
     expect(section![1]!.split(/\s+/)).toEqual(['received']);
-    // тот самый абзац, где стоят ответы отправителя, — кнопка обязана быть В НЁМ
+    // the very paragraph that holds the sender's answers — the button must be INSIDE it
     const p = /<p>([\s\S]*?)<\/p>/.exec(html);
     expect(p, 'текста плашки нет').not.toBeNull();
     expect(text(p![1]!)).toContain(COPY.received.note(answersText(scale)));
@@ -301,8 +305,9 @@ describe('плашка получателя', () => {
 });
 
 /**
- * 🔴 «ПОПРАВИТЬ ОТВЕТЫ» ПЕЧАТАЛОСЬ (аудит: 42% раскладов). Кнопка блока
- * расхождения носила свой класс, которого не было в списке `@media print`.
+ * 🔴 "FIX THE ANSWERS" USED TO BE PRINTED (42% of combinations). The
+ * discrepancy block's button had its own class that was missing from the
+ * `@media print` list.
  */
 describe('печать: кнопка блока расхождения', () => {
   it('на листе нет «Поправить ответы», хотя на экране она есть; вопрос остаётся', () => {
@@ -322,10 +327,10 @@ describe('печать: кнопка блока расхождения', () => {
 });
 
 /**
- * ОДНО ОПИСАНИЕ ОТВЕТОВ НА ЛИСТЕ. Аудит: шапка «60 человек · 12 заявок · чек
- * ≈$60 · маржа 10%» (значения) и плашка «штат больше 40, заявок до 20, чек
- * ≈$60» (подписи, без маржи) — два разных описания одних ответов на одной
- * бумаге.
+ * ONE DESCRIPTION OF THE ANSWERS PER SHEET. The header "60 people · 12 leads
+ * · bill ≈$60 · margin 10%" (values) and the note "headcount over 40, up to
+ * 20 leads, bill ≈$60" (labels, no margin) were two different descriptions of
+ * the same answers on one sheet of paper.
  */
 describe('шапка и плашка описывают ответы одной строкой', () => {
   it('по сетке в трёх валютах: одна и та же строка, с маржой, подписями пресетов', () => {
@@ -339,7 +344,7 @@ describe('шапка и плашка описывают ответы одной 
         const answers = / · (штат .+)$/.exec(head)?.[1];
         expect(answers, `${code} ${JSON.stringify(c)}: в шапке нет ответов`).toBeDefined();
         expect(note, `${code} ${JSON.stringify(c)}: плашка описывает ответы иначе, чем шапка`).toContain(`переслали: ${answers}.`);
-        // подписи, как на кнопках, — и маржа названа
+        // labels as on the buttons — and the margin is named
         const label = (q: string): string => SCALE_QUESTIONS.find((x) => x.id === q)!.presets.find((p) => p.id === c[q as keyof PresetChoice])!.label;
         expect(answers).toBe(
           `штат ${label('employees')}, заявок ${label('leads')} в месяц, чек ≈${formatMoney(scale.check, scale.currency)}, маржа ${label('margin')}`,
@@ -349,8 +354,9 @@ describe('шапка и плашка описывают ответы одной 
 });
 
 /**
- * СТРОКИ РАЗБОРА БЕЗ «$0–…». Аудит: «$0–1» и «$0–0» в 160 раскладах из 1875
- * при приговоре «$200–700». Сумма строки собрана ЗДЕСЬ, независимо от кода.
+ * BREAKDOWN ROWS WITHOUT "$0–…". "$0–1" and "$0–0" appeared in 160 of 1875
+ * combinations next to a verdict of "$200–700". The row amount is built HERE,
+ * independently of the code under test.
  */
 describe('суммы строк разбора', () => {
   function expected(range: { low: number; high: number }, currency: ScaleAnswers['currency']): string {
@@ -394,9 +400,10 @@ describe('суммы строк разбора', () => {
 });
 
 /**
- * ГОД И МЕСЯЦ ГОВОРЯТ ОДНО. Аудит: «до ₽15k» в месяц над «₽50–150k» за год
- * (905 из 21 860). Решение и обоснование — у `yearRange`: год наследует «до»,
- * месяц низ не поднимает (округление только расширяет вилку).
+ * YEAR AND MONTH SAY THE SAME THING. "up to ₽15k" per month stood above
+ * "₽50–150k" per year (905 of 21,860). The decision and its rationale are in
+ * `yearRange`: the year inherits "up to", and the month does not raise the
+ * lower bound (rounding only widens the range).
  */
 describe('рамка роста согласована с приговором', () => {
   it('«до» в приговоре ⇔ «до» в годовой сумме — по сетке × 3 валюты × наборы', () => {
@@ -411,9 +418,9 @@ describe('рамка роста согласована с приговором',
           const month = verdictMoney(est);
           const year = moneyRangeText(yearRange(est), est.currency);
           expect(year.startsWith('до '), `${code} ${JSON.stringify(c)} ${ids.join(',')}: ${month} / год ${year}`).toBe(month.startsWith('до '));
-          // верх года — это верх месяца × 12, округлённый вверх: «до» не ужимает сумму
+          // the year's upper bound is the month's upper bound × 12, rounded up: "up to" does not shrink the amount
           expect(yearRange(est).high).toBeGreaterThanOrEqual(est.money.high * 12);
-          // спорный случай прежней формулы: месяц «до», а год с ненулевым низом
+          // the disputed case of the old formula: the month is "up to" while the year has a non-zero lower bound
           const прежний = roundRange(scaleRange(est.money, 12), est.currency.step * 10);
           if (month.startsWith('до ') && прежний.low > 0) {
             спорных++;
@@ -429,9 +436,9 @@ describe('рамка роста согласована с приговором',
 });
 
 /**
- * УДВОЕНИЕ, КОТОРОЕ НИЧЕГО НЕ МЕНЯЕТ. Аудит: «если поток удвоится, потери
- * станут $X» при приговоре $X (20 раскладов из 1875) — строка опровергала
- * собственный тезис. Удвоение посчитано ЗДЕСЬ тем же расчётом.
+ * A DOUBLING THAT CHANGES NOTHING. "If the flow doubles, losses will become
+ * $X" next to a verdict of $X (20 of 1875 combinations) — the line refuted
+ * its own claim. The doubling is computed HERE with the same estimate.
  */
 describe('строка удвоения', () => {
   it('стоит ⇔ удвоенный поток меняет число', () => {
@@ -446,7 +453,7 @@ describe('строка удвоения', () => {
           const same = doubled === verdictMoney(est);
           if (same) видели.same++;
           else видели.diff++;
-          // рендер — на всех одинаковых и на каждом десятом разном
+          // render on all the identical ones and on every tenth differing one
           if (!same && (видели.diff % 10 !== 1)) continue;
           const growth = text(inners(screen(scale, ids, null), 'growth')[0] ?? '');
           expect(growth.includes('Если поток заявок удвоится'), `${code} ${JSON.stringify(c)} ${ids.length}: ${doubled}`).toBe(!same);
@@ -457,7 +464,7 @@ describe('строка удвоения', () => {
   });
 });
 
-/** СКЛОНЕНИЯ, которые аудит нашёл на экране и в сообщении команде. */
+/** Russian plural/case forms that were found wrong on the screen and in the message to the team. */
 describe('склонения', () => {
   it('строка точности: «Все 2 строки», «Все 5 строк», «из 2 строк», одна строка — без «все»', () => {
     for (const f of [COPY.result.precision, COPY.received.precision]) {

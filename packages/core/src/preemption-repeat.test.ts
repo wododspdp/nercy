@@ -5,23 +5,23 @@ import type { Dist } from './dist.js';
 import { preemptiveResumeWq, cobhamWq, type PriorityClass } from '@ops/analytic';
 
 /**
- * П2 шаг 2.4 — ПРЕРЫВАНИЕ С ПЕРЕЗАПУСКОМ (`preemption: 'repeat'`) и ЦЕНА ПРЕРЫВАНИЯ
- * (`preemptionSetup`, метрика `preemptLost`).
+ * PREEMPTION WITH RESTART (`preemption: 'repeat'`) and the COST OF AN INTERRUPTION
+ * (`preemptionSetup`, metric `preemptLost`).
  *
- * Дисциплина — preemptive-repeat-IDENTICAL: прерванная заявка начинает ТОТ ЖЕ объём
- * работы заново. Известные ответы (принцип 4):
- *   • высокий класс не видит низших ни при resume, ни при repeat → Wq_hi = формула
- *     `preemptiveResumeWq` (M/G/1 только своего класса);
- *   • низший класс экспоненциальный (m), прерывания — пуассоновские (λ_H): время прибора
- *     на заявку при identical = E[(e^{λ_H·S} − 1)/λ_H] = m/(1 − λ_H·m). Значит
- *     ρ = ρ_H + λ_L·m/(1 − λ_H·m) (а у resume и у repeat-different — ρ_H + λ_L·m:
- *     замок РАЗЛИЧАЕТ identical от «нового сэмпла»);
- *   • потеря `preemptLost` / окно = λ_L·(m/(1 − λ_H·m) − m);
- *   • тождество учёта: ρ = полезная загрузка + preemptLost/окно (и с переналадкой);
- *   • repeat ≥ resume по Wq низшего класса — на каждом сиде.
+ * The discipline is preemptive-repeat-IDENTICAL: an interrupted item starts THE SAME amount
+ * of work over again. Known answers:
+ *   • the high class sees no lower ones under either resume or repeat → Wq_hi = the formula
+ *     `preemptiveResumeWq` (M/G/1 of its own class only);
+ *   • the lower class is exponential (m), interruptions are Poisson (λ_H): server time per
+ *     item under identical = E[(e^{λ_H·S} − 1)/λ_H] = m/(1 − λ_H·m). Hence
+ *     ρ = ρ_H + λ_L·m/(1 − λ_H·m) (while for resume and repeat-different — ρ_H + λ_L·m:
+ *     the test DISTINGUISHES identical from "a fresh sample");
+ *   • the loss `preemptLost` / window = λ_L·(m/(1 − λ_H·m) − m);
+ *   • accounting identity: ρ = useful load + preemptLost/window (with the setup penalty too);
+ *   • repeat ≥ resume in the lower class's Wq — on every seed.
  *
- * Сцена невырожденная: у высокого класса lognormal cv = 2 (формула Wq_hi видит E[S²]),
- * у низшего — экспонента (иначе формулы загрузки у repeat нет в замкнутом виде).
+ * The scene is non-degenerate: the high class is lognormal with cv = 2 (the Wq_hi formula sees E[S²]),
+ * the lower one is exponential (otherwise the repeat load formula has no closed form).
  */
 const LH = 0.3; const TH = 0.5; const CVH = 2;
 const LL = 0.2; const ML = 1.5;
@@ -147,7 +147,7 @@ describe('П2.4 repeat × темп по времени суток: переза�
   it('ровная работа 1 × темп 2 = ровная работа 2 без темпа — бит-в-бит', () => {
     const run: RunCfg = { seed: 5, warmup: 100, horizon: 30_000 };
     const det = (mean: number): Dist => ({ kind: 'deterministic', mean });
-    // ровные времена у ОБОИХ классов: 0,5·2 === 1 и 1·2 === 2 в IEEE — сцены обязаны совпасть целиком
+    // even times for BOTH classes: 0.5·2 === 1 and 1·2 === 2 in IEEE — the scenes must coincide entirely
     const a = simulate(scene({ preemption: 'repeat', servicePace: { period: 24, steps: [{ until: 24, factor: 2 }] } }, det(1), det(0.5)), run);
     const b = simulate(scene({ preemption: 'repeat' }, det(2), det(1)), run);
     expect(a.stations[0]!.preemptions).toBeGreaterThan(100);
@@ -174,7 +174,7 @@ describe('П2.4 проверки громкие, на старте', () => {
 });
 
 describe('П2.4 сеть с resume без нового поля — отпечаток прежний', () => {
-  /** sha снят с движка fc7e24a (до П2.4) на этой же сцене — прямым сравнением со старым модулем. */
+  /** the sha was taken from the engine before `repeat` was added, on this same scene — by direct comparison with the old module. */
   const fp = (r: unknown): string => createHash('sha256').update(JSON.stringify(r)).digest('hex');
   it('resume, 2 класса, seed 4242', () => {
     expect(fp(simulate(scene({ preemption: 'resume' }), { seed: 4242, warmup: 500, horizon: 20_000 })))

@@ -21,18 +21,18 @@ describe('Ф24: цена загрузки — ручные числа', () => {
   it('кривая себестоимости имеет ВНУТРЕННИЙ минимум, а не край', () => {
     const mu = 1;
     const k = 1;
-    const h = 0.31; // соотношение из корпуса: при нём полная себестоимость даёт «до 3×»
+    const h = 0.31; // ratio from the reference corpus: with it, full unit cost gives "up to 3×"
     const grid = Array.from({ length: 97 }, (_, i) => 0.02 + i * 0.01);
     const costs = grid.map((rho) => unitCostAtUtilization(rho, mu, k, h));
     const minIdx = costs.indexOf(Math.min(...costs));
-    expect(minIdx).toBeGreaterThan(0); // минимум не на левом краю
-    expect(minIdx).toBeLessThan(grid.length - 1); // и не на правом
-    // и он совпадает с замкнутой формой ρ* = 1/(1+√(h/k))
+    expect(minIdx).toBeGreaterThan(0); // the minimum is not at the left edge
+    expect(minIdx).toBeLessThan(grid.length - 1); // nor at the right one
+    // and it matches the closed form ρ* = 1/(1+√(h/k))
     expect(grid[minIdx]!).toBeCloseTo(optimalUtilization(h, k), 2);
   });
 
   it('оптимальная загрузка зависит ТОЛЬКО от отношения цен (μ сокращается)', () => {
-    // в ресёрче v5 формула была записана с лишним μ — проверяем, что его нет
+    // an earlier write-up of the formula had a spurious μ — check that it is absent
     const rho1 = optimalUtilization(0.31, 1);
     for (const mu of [0.5, 1, 7]) {
       const grid = Array.from({ length: 197 }, (_, i) => 0.01 + i * 0.005);
@@ -45,7 +45,7 @@ describe('Ф24: цена загрузки — ручные числа', () => {
   it('дороже ожидание — ниже оптимальная загрузка', () => {
     expect(optimalUtilization(0.01, 1)).toBeGreaterThan(optimalUtilization(1, 1));
     expect(optimalUtilization(1, 1)).toBeCloseTo(0.5, 12); // h=k → ρ*=1/2
-    expect(optimalUtilization(0, 1)).toBe(1); // ожидание бесплатно → грузи под завязку
+    expect(optimalUtilization(0, 1)).toBe(1); // waiting is free → load to the limit
   });
 });
 
@@ -53,7 +53,7 @@ describe('Ф24: сколько серверов — из цен, а не из SL
   it('оптимум по деньгам совпадает с прямым перебором стоимости', () => {
     const lambda = 100;
     const mu = 1;
-    const opt = optimalStaffing(lambda, mu, 1, 2); // ожидание вдвое дороже сервера
+    const opt = optimalStaffing(lambda, mu, 1, 2); // waiting costs twice as much as a server
     const costOf = (c: number): number => c * 1 + 2 * mmc(lambda, mu, c).Lq;
     for (let c = opt.minStable; c <= opt.servers + 10; c++) {
       expect(costOf(c)).toBeGreaterThanOrEqual(opt.cost - 1e-9);
@@ -66,18 +66,18 @@ describe('Ф24: сколько серверов — из цен, а не из SL
       expect(b).toBeGreaterThan(0.3);
       expect(b).toBeLessThan(2);
     }
-    // при этом абсолютный запас растёт: √R, а не пропорционально
+    // yet the absolute safety margin grows as √R, not proportionally
     const s10 = optimalStaffing(10, 1, 1, 2);
     const s1000 = optimalStaffing(1000, 1, 1, 2);
     expect(s10.servers - 10).toBeLessThan(s1000.servers - 1000);
-    expect((s1000.servers - 1000) / (s10.servers - 10)).toBeLessThan(20); // не ×100
+    expect((s1000.servers - 1000) / (s10.servers - 10)).toBeLessThan(20); // not ×100
   });
 
   it('формула c* = R + β√R воспроизводит перебор с точностью до сервера', () => {
     const R = 100;
     const opt = optimalStaffing(R, 1, 1, 2);
     expect(squareRootStaffing(R, opt.beta)).toBeCloseTo(opt.servers, 9);
-    expect(opt.servers).toBeGreaterThan(R); // запас есть
+    expect(opt.servers).toBeGreaterThan(R); // there is a margin
     expect(opt.rho).toBeLessThan(1);
   });
 
@@ -107,7 +107,7 @@ describe('Ф41: окупаемость — границы, на которых �
     const p = paybackPeriod(1000, -200);
     expect(p.kind).toBe('never');
     expect(p.periods).toBe(Number.POSITIVE_INFINITY);
-    // именно этого требует DoD-5: отрицательный срок читался бы как прошедший
+    // a negative period would read as "already paid back in the past"
     expect(p.periods).not.toBeLessThan(0);
     expect(paybackPeriod(1000, 0).kind).toBe('never');
   });
@@ -122,8 +122,8 @@ describe('Ф41: окупаемость — границы, на которых �
     const p = paybackPeriod(1000, 100, { lo: -50, hi: 300 });
     expect(p.kind).toBe('uncertain');
     expect(p.periods).toBeCloseTo(10, 12);
-    expect(p.range!.lo).toBeCloseTo(1000 / 300, 12); // при лучшем исходе — быстро
-    expect(p.range!.hi).toBe(Number.POSITIVE_INFINITY); // при худшем — никогда
+    expect(p.range!.lo).toBeCloseTo(1000 / 300, 12); // in the best outcome — quickly
+    expect(p.range!.hi).toBe(Number.POSITIVE_INFINITY); // in the worst outcome — never
   });
 
   it('интервал целиком положителен → срок диапазоном, БОЛЬШЕЙ выгоде — меньший срок', () => {
@@ -147,7 +147,7 @@ describe('Ф41 · ревью M-13: бесплатно ≠ «выгода гар�
     const p = paybackPeriod(0, 100, { lo: -50, hi: 300 });
     expect(p.kind).toBe('immediate');
     expect(p.periods).toBe(0);
-    // возвращать нечего, но при неблагоприятном исходе выгоды может не быть вовсе
+    // nothing to pay back, but in the unfavourable outcome there may be no gain at all
     expect(p.range).toEqual({ lo: 0, hi: Number.POSITIVE_INFINITY });
   });
 

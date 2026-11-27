@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 /**
- * Загрузка .env вручную (без зависимостей): apps/proxy/.env → process.env,
- * не перетирая уже заданные переменные. Секрет только из env/файла, не в коде.
+ * Loads .env by hand (no dependencies): apps/proxy/.env → process.env,
+ * without overwriting variables that are already set. The secret comes only from env/the file, never from code.
  */
 function loadEnv(): void {
   const here = dirname(fileURLToPath(import.meta.url));

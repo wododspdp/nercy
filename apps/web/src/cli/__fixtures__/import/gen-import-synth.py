@@ -1,14 +1,14 @@
-"""U2-П5: СИНТЕТИЧЕСКИЕ выгрузки для тестов ops import (детерминированно, без сети и без настоящих данных).
+"""SYNTHETIC exports for the ops import tests (deterministic, without network and without real data).
 
-rentprog-bookings.synth.json — форма ответа all_bookings публичного API RentProg (поля и типы — как в клиенте
-proto/rentprog.py of the reference bot and its test bk(): id, state, active/in_rent/ride, start_date/end_date «DD-MM-YYYY H:mm»,
-car{id,number,code}, car_name, car_code, location_*, deposit, ПДн клиента first_name/last_name/client{phone}).
-Значения выдуманы. Две страницы (массив страниц), на стыке — повтор брони, как при сдвиге страниц.
+rentprog-bookings.synth.json — the shape of the all_bookings response of the public RentProg API (fields and types as in the client
+proto/rentprog.py of the reference bot and its test bk(): id, state, active/in_rent/ride, start_date/end_date "DD-MM-YYYY H:mm",
+car{id,number,code}, car_name, car_code, location_*, deposit, the customer's personal data first_name/last_name/client{phone}).
+The values are invented. Two pages (an array of pages), with a booking repeated at the boundary, as when pages shift.
 
-clinic-visits.synth.csv — выгрузка МИС клиники «строка = визит на шаг» (; и дата ДД.ММ.ГГГГ ЧЧ:ММ, как русский Excel).
-autoservice-orders.synth.csv — выгрузка автосервиса «строка = заказ-наряд», у каждого шага свои колонки (ISO без пояса).
+clinic-visits.synth.csv — a clinic system export "row = a visit to a step" (; and a DD.MM.YYYY HH:MM date, as in Russian-locale Excel).
+autoservice-orders.synth.csv — a car service export "row = a work order", every step has its own columns (ISO without a time zone).
 
-Запуск: python -X utf8 gen-import-synth.py  (пишет файлы рядом)
+Run: python -X utf8 gen-import-synth.py  (writes the files next to itself)
 """
 import json
 import os
@@ -49,13 +49,13 @@ def rentprog():
             "responsible_id": 11, "client_id": 50000 + i,
             "first_name": "Тест", "last_name": "Тестов", "client": {"phone": "+000000000"},
         })
-    # особые случаи
-    rows[8]["start_date"] = "31-02-2026 10:00"            # нет такой даты
-    rows[9]["end_date"] = "01-10-2026 8:00"               # приёмка раньше выдачи (время назад)
-    rows[10]["ride"] = "yes"                              # флаг не булев — вне описанных значений
-    rows[11]["start_date"] = "2026-10-03T12:00:00+04:00"  # ISO с поясом (второй формат)
+    # special cases
+    rows[8]["start_date"] = "31-02-2026 10:00"            # no such date
+    rows[9]["end_date"] = "01-10-2026 8:00"               # return before pickup (time goes backwards)
+    rows[10]["ride"] = "yes"                              # the flag is not boolean — outside the described values
+    rows[11]["start_date"] = "2026-10-03T12:00:00+04:00"  # ISO with a time zone (the second format)
     rows[11]["end_date"] = "2026-10-05T12:30:00+04:00"
-    pages = [rows[:30], [rows[29]] + rows[30:]]          # бронь 29 — на стыке страниц дважды
+    pages = [rows[:30], [rows[29]] + rows[30:]]          # booking 29 — twice at the page boundary
     with open(os.path.join(HERE, "rentprog-bookings.synth.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(pages, f, ensure_ascii=False, indent=1)
         f.write("\n")
@@ -70,7 +70,7 @@ def clinic():
     for i in range(60):
         vid = f"V{1000 + i}"
         kind = "первичный" if i % 3 else "повторный"
-        t = t + timedelta(minutes=rnd.randint(30, 90))  # ~3 дня: discover требует журнал не короче суток
+        t = t + timedelta(minutes=rnd.randint(30, 90))  # ~3 days: discover requires a journal of at least one day
         if t.hour >= 19:
             t = (t + timedelta(days=1)).replace(hour=8, minute=0)
         a = t
@@ -84,13 +84,13 @@ def clinic():
             a3 = e2
             s3 = a3 + timedelta(minutes=rnd.randint(0, 8)); e3 = s3 + timedelta(minutes=rnd.randint(1, 4))
             lines.append(f"{vid};{kind};Касса;Кассир;{fmt(a3)};{fmt(s3)};{fmt(e3)};Принят;")
-    # особые случаи
-    lines.append(f"V2000;первичный;Регистратура;Администратор;{fmt(base)};;;Отменён;звонок")          # отмена — исключение
-    lines.append(f"V2001;первичный;Регистратура;Администратор;05.11.2026 10:30;05.11.2026 10:20;05.11.2026 10:40;Принят;")  # взято раньше прихода
-    lines.append(f"V2001;первичный;Приём;Врач-1;05.11.2026 10:40;05.11.2026 10:45;05.11.2026 11:00;Принят;")               # её второй шаг — заявка целиком
-    lines.append(f";первичный;Приём;Врач-2;05.11.2026 12:00;05.11.2026 12:05;05.11.2026 12:20;Принят;")                  # нет номера
-    lines.append(f"V2002;первичный;Приём;Врач-2;05.11.2026 13:00;05.11.2026 13:05;05.11.2026 13:20;Перенесён;")         # статус не описан
-    lines.append(f"V2003;первичный;Приём;Врач-3;5 ноября 13:00;05.11.2026 13:05;05.11.2026 13:20;Принят;")              # время не тем форматом
+    # special cases
+    lines.append(f"V2000;первичный;Регистратура;Администратор;{fmt(base)};;;Отменён;звонок")          # a cancellation — an exclusion
+    lines.append(f"V2001;первичный;Регистратура;Администратор;05.11.2026 10:30;05.11.2026 10:20;05.11.2026 10:40;Принят;")  # taken before arrival
+    lines.append(f"V2001;первичный;Приём;Врач-1;05.11.2026 10:40;05.11.2026 10:45;05.11.2026 11:00;Принят;")               # its second step — the whole item
+    lines.append(f";первичный;Приём;Врач-2;05.11.2026 12:00;05.11.2026 12:05;05.11.2026 12:20;Принят;")                  # no number
+    lines.append(f"V2002;первичный;Приём;Врач-2;05.11.2026 13:00;05.11.2026 13:05;05.11.2026 13:20;Перенесён;")         # the status is not described
+    lines.append(f"V2003;первичный;Приём;Врач-3;5 ноября 13:00;05.11.2026 13:05;05.11.2026 13:20;Принят;")              # the time is in the wrong format
     with open(os.path.join(HERE, "clinic-visits.synth.csv"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
 
@@ -109,7 +109,7 @@ def autoservice():
         ra = e; rs = ra + timedelta(minutes=rnd.randint(10, 120)); re = rs + timedelta(minutes=rnd.randint(40, 180))
         ga = re; gs = ga + timedelta(minutes=rnd.randint(5, 60))
         kind = "ТО" if i % 2 else "ремонт"
-        if i % 9 == 4:  # диагностика без ремонта: шаг «ремонт» пуст
+        if i % 9 == 4:  # diagnostics without a repair: the repair step is empty
             lines.append(f"ЗН-{500 + i},{kind},{iso(a)},{iso(s)},{iso(e)},Приёмщик-1,,,,,{iso(e)},{iso(e + timedelta(minutes=10))}")
             continue
         lines.append(f"ЗН-{500 + i},{kind},{iso(a)},{iso(s)},{iso(e)},Приёмщик-{1 + i % 2},{iso(ra)},{iso(rs)},{iso(re)},Механик-{1 + i % 3},{iso(ga)},{iso(gs)}")

@@ -1,11 +1,11 @@
 /**
- * В8 — согласование как свойство шага. Замки:
- *  1. развёртка ≡ нарисованное руками: та же сеть со скрытым шагом, построенная вручную, даёт побитово те же числа;
- *  2. доли (общая, по типам, по меткам) делятся пропорционально — суммы сохраняются; доля 1 — только через согласование;
- *  3. итоги: согласовано ≈ доля × ушедших, время = ожидание + согласование, доля пути, загрузка согласующего;
- *     согласующий, занятый основной работой, — дольше ждут;
- *  4. проверки до прогона — словами; разделение обязанностей — предупреждение;
- *  5. файл, стор (удаление согласующего снимает согласование и говорит об этом), экран.
+ * Approval as a property of a step. Locks:
+ *  1. the expansion ≡ the hand-drawn one: the same network with a hidden step built by hand gives bitwise the same numbers;
+ *  2. shares (overall, by type, by mark) are split proportionally — the sums are preserved; share 1 — only through approval;
+ *  3. totals: approved ≈ share × departed, time = waiting + approval, share of the path, the approver's utilization;
+ *     an approver busy with their main work — longer waits;
+ *  4. pre-run checks — in words; segregation of duties — a warning;
+ *  5. the file, the store (removing the approver removes the approval and says so), the screen.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createElement } from 'react';
@@ -20,7 +20,7 @@ import { ApprovalEditorView, ApprovalResultsView } from '../components/SandboxPa
 
 const RUN = { seed: 11, warmup: 200, horizon: 10200 };
 
-/** вход → «Бронь» (люди пула) → выход; Старший — отдельный человек; Менеджер ведёт бронь */
+/** entry → "Booking" (pool people) → exit; the Senior is a separate person; the Manager handles the booking */
 function net(approval?: Partial<SandboxApproval>, opts: { seniorDoesBooking?: boolean } = {}): SandboxNet {
   return {
     source: { lambda: 0.6, cv: 1 },
@@ -31,7 +31,7 @@ function net(approval?: Partial<SandboxApproval>, opts: { seniorDoesBooking?: bo
     }],
     resources: [
       { id: 'mgr', label: 'Менеджер', skills: { B: 1 } },
-      // Старший без дел (ни шага, ни согласования) — лишний человек, сеть невалидна: в сцене без согласования его нет
+      // a Senior without work (neither a step nor an approval) is an extra person, the network is invalid: in the scene without approval they are absent
       ...(approval !== undefined || opts.seniorDoesBooking ? [{ id: 'senior', label: 'Старший', skills: opts.seniorDoesBooking ? { B: 1 } : {} }] : []),
     ],
   };
@@ -81,7 +81,7 @@ describe('В8: доли делятся пропорционально', () => {
     ]);
     expect(b.out[3]!.when).toEqual({ period: 24, windows: [[9, 18]] });
     expect(b.out.reduce((a, e) => a + e.prob, 0)).toBeCloseTo(1, 12);
-    // после согласования — туда же, куда вело ребро
+    // after approval — to where the edge led
     expect(ex.stations.find((s) => s.id === approvalNodeId('B', 1))!.out).toEqual([{ to: SANDBOX_SINK, prob: 1 }]);
     expect(ex.resources!.find((r) => r.id === 'senior')!.skills).toEqual({ [approvalNodeId('B', 0)]: 1, [approvalNodeId('B', 1)]: 1 });
     expect(ex.resources!.find((r) => r.id === 'mgr')!.skills).toEqual({ B: 1 });
@@ -106,9 +106,9 @@ describe('🔴 В8: итоги согласования', () => {
     expect(s!.leadShare).toBeGreaterThan(0.1);
     expect(s!.leadShare).toBeLessThan(1);
     expect(s!.byLabel).toBe('Старший');
-    // загрузка согласующего ≈ поток согласований × время согласования
+    // the approver's utilization ≈ the approval flow × the approval time
     expect(s!.approverUtil).toBeCloseTo(0.6 * 0.7 * 0.5, 1);
-    // время прохода выросло против сети без согласования
+    // the pass time grew against the network without approval
     expect(r.leadMean).toBeGreaterThan(simulate(toNetworkCfg(net()), RUN).leadMean + 0.3);
   });
 
@@ -234,7 +234,7 @@ describe('В8: согласующему платят', () => {
     const p = payroll(own, 100, 1);
     const line = p.lines.find((l) => l.id === 'senior');
     expect(line?.cost).toBeCloseTo(300, 9);
-    // и прогон проходит: развёртка включает пул
+    // and the run passes: the expansion includes the pool
     expect(simulate(toNetworkCfg(own), RUN).departures).toBeGreaterThan(1000);
   });
 });
@@ -248,7 +248,7 @@ describe('В8: добивка мутаций', () => {
     expect(hidden.serviceCv).toBe(0.3);
     expect(hidden.serviceMean).toBe(0.5);
     expect(hidden.out).toEqual([{ to: 'C', prob: 1 }]);
-    // и в прогоне: всё, что прошло согласование, дошло до C
+    // and in the run: everything that passed approval reached C
     const r = simulate(toNetworkCfg(n), RUN);
     const c = r.stations.find((s) => s.id === 'C')!;
     expect(c.served).toBeGreaterThan(r.departures * 0.95);
@@ -283,7 +283,7 @@ describe('🔴 ревью 9d7ca8a: потребители видят развё�
     const { analyticOverlay } = await import('./sandbox.js');
     const n = net({ share: 1, mean: 1 }, { seniorDoesBooking: true });
     n.source.lambda = 1.2;
-    // без развёртки было ρ = 0.6 и Wq = 0.60 при Wq движка 714: формула для B обязана совпасть с развёрнутой
+    // without the expansion it was ρ = 0.6 and Wq = 0.60 at an engine Wq of 714: the formula for B must match the expanded one
     expect(analyticOverlay(n).stations['B']).toEqual(analyticOverlay(expandApprovals(n)).stations['B']);
     const raw = analyticOverlay({ ...n, stations: n.stations.map(({ approval: _a, ...st }) => st) }).stations['B'];
     expect(analyticOverlay(n).stations['B']).not.toEqual(raw);
@@ -360,7 +360,7 @@ describe('🔴 браузерный пруф В8: экраны итогов не
     const rep = simulate(toNetworkCfg(n), { ...RUN, telemetry: { bucket: 100 } });
     expect(rep.series!.some((p) => p.node === approvalNodeId('B', 0))).toBe(true);
     const ctx = buildRunContext({ source: 'sandbox', title: 'т', net: n, reps: [rep], meta: { seed: RUN.seed, replications: 1, warmup: RUN.warmup, horizon: RUN.horizon, source: 'тест' } as never });
-    // до правки: «utilizationSeries: не задано число приборов узла «B~согласование~0»» — белый экран
+    // before the fix: utilizationSeries reported that the server count of B's approval node was not set — a white screen
     expect(() => renderToStaticMarkup(createElement(TransientTool, { ctx }))).not.toThrow();
     expect(sceneOf(n).serversById[approvalNodeId('B', 0)]).toBe(1);
   });

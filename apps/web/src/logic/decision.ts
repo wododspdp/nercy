@@ -1,14 +1,15 @@
 /**
- * Ф41 — артефакт решения: что менять, сколько это стоит, чем рискуем.
+ * Decision artifact: what to change, what it costs, what we risk.
  *
- * Это выход инструмента, а не ещё одна таблица метрик. Отличие принципиальное:
- * таблица показывает состояние, артефакт делает УТВЕРЖДЕНИЕ — и потому обязан
- * нести с собой всё, чем это утверждение можно оспорить: интервалы замера,
- * допущения, сценарий, в котором вердикт переворачивается, и границу применимости.
+ * This is the tool's output, not one more metrics table. The difference is
+ * fundamental: a table shows a state, the artifact makes a CLAIM — and so it
+ * must carry everything that claim can be challenged with: measurement
+ * intervals, assumptions, the scenario in which the verdict flips, and the
+ * limits of applicability.
  *
- * Числа считает только движок и `@ops/analytic`. Языковая модель здесь не
- * участвует вообще — даже как редактор текста отчёта: редактор текста в одном
- * шаге от редактора выводов.
+ * Numbers are computed only by the engine and `@ops/analytic`. A language
+ * model takes no part here at all — not even as an editor of the report text:
+ * a text editor is one step away from an editor of conclusions.
  */
 import { meanRate } from './payroll.js';
 import { ENGINE_VERSION, hashNetwork, type RunResult } from '@ops/core';
@@ -37,53 +38,53 @@ const sd = (xs: number[]): number => {
 
 export interface Outcome {
   economics: EconomicsResult;
-  /** прибыль по КАЖДОЙ репликации — без этого нельзя посчитать парную разность */
+  /** profit for EACH replication — without it the paired difference cannot be computed */
   profitPerRep: number[];
   lossShare: number;
   leadP95: number;
   windowLen: number;
-  /** самая загруженная станция — для сверки с экономически оптимальной загрузкой */
+  /** the busiest station — for comparison with the economically optimal utilisation */
   maxRho: number;
   /**
-   * Б-410: ЧЕЙ это `maxRho` — станции или человека общего пула (`resources`). Пустой `id` — ни одной определённой
-   * загрузки не нашлось (тогда `maxRho` = 0).
+   * WHOSE `maxRho` this is — a station's or a shared-pool person's (`resources`). An empty `id` means no defined
+   * utilisation was found (then `maxRho` = 0).
    */
   maxRhoOf: { kind: 'station' | 'resource'; id: string };
-  /** сколько заявок ВОШЛО: отличает «срезали на входе» от «не успели обслужить» */
+  /** how many requests ARRIVED: tells "cut at the entry" from "not served in time" */
   arrivals: number;
-  /** сеть, на которой это посчитано — нужна отчёту для хеша и провенанса */
+  /** the network this was computed on — the report needs it for the hash and provenance */
   net: SandboxNet;
 }
 
 function outcomeOf(net: SandboxNet, reps: RunResult[], spec: EconomicsSpec, warmup = 0): Outcome {
-  // ревью 340b150: ФОТ по сменам — на реальном окне [warmup, warmup + windowLen]
+  // payroll by shifts — over the real window [warmup, warmup + windowLen]
   const economics = evaluateEconomics(net, reps, spec, warmup);
   const profitPerRep = reps.map((r) => evaluateRunEconomics(net, r, spec, warmup).profit);
   const arrivals = reps.reduce((a, r) => a + r.arrivals, 0);
-  // П6 6.1: доля потерь — из единого источника, тем же базисом, что у экономики
+  // loss share — from the single source, on the same basis as the economics
   const lost = reps.reduce((a, r) => a + lostCount(r, ECONOMICS_LOSS_BASIS), 0);
   /**
-   * Загрузка самого занятого узла = максимум по станциям от СРЕДНЕГО по репликациям.
-   * Максимум-от-максимума (как было) смещён вверх: он берёт самую неудачную
-   * репликацию самой занятой станции и подписывает это как «узел работает на X»
-   * (ревью Ф41, L-20).
+   * Utilisation of the busiest node = the maximum over stations of the MEAN over
+   * replications. A max-of-max is biased upwards: it takes the unluckiest
+   * replication of the busiest station and labels it "the node runs at X".
    */
   const rhoSum = new Map<string, number>();
   for (const r of reps) for (const s of r.stations) rhoSum.set(s.id, (rhoSum.get(s.id) ?? 0) + s.rho);
   let maxRho = 0;
   let maxRhoOf: Outcome['maxRhoOf'] = { kind: 'station', id: '' };
-  // ревью волны 1 (3а): «не определена» — ни одной КОНЕЧНОЙ загрузки (пустой id), а не «все нули»: первая
-  // определённая (даже 0) занимает место, дальше — только строго больше (значение максимума то же, что раньше)
+  // "undefined" means no FINITE utilisation at all (empty id), not "all zeros": the first defined one
+  // (even 0) takes the slot, after that only a strictly larger one replaces it
   for (const [id, total] of rhoSum) {
     const avg = total / Math.max(1, reps.length);
     if (Number.isFinite(avg) && (avg > maxRho || maxRhoOf.id === '')) { maxRho = avg; maxRhoOf = { kind: 'station', id }; }
   }
   /**
-   * Б-410: у шагов общего пула `rho` станции = NaN (знаменатель «приборы станции × время» не существует), и
-   * максимум по станциям молча давал 0 — «самый загруженный узел работает на 0.00» при живой очереди, и вывод
-   * «мощность избыточна». Загрузка людей пула — `RunResult.resources[].utilization` (доля СМЕННОГО времени в
-   * работе): та же величина, что ρ у прибора, и сравнивается с тем же ρ*. Среднее по репликациям, где она
-   * определена (человек без смены — `utilizationUndefined`, NaN — пропускается, а не считается нулём).
+   * For shared-pool steps the station `rho` is NaN (the denominator "station servers × time" does not exist), and a
+   * maximum over stations silently gave 0 — "the busiest node runs at 0.00" with a live queue, and the conclusion
+   * "capacity is excessive". The load of pool people is `RunResult.resources[].utilization` (the share of SHIFT time
+   * spent working): the same quantity as a server's ρ, compared against the same ρ*. It is the mean over the
+   * replications where it is defined (a person without a shift — `utilizationUndefined`, NaN — is skipped, not
+   * counted as zero).
    */
   const utilSum = new Map<string, { sum: number; n: number }>();
   for (const r of reps) {
@@ -111,10 +112,10 @@ function outcomeOf(net: SandboxNet, reps: RunResult[], spec: EconomicsSpec, warm
 }
 
 /**
- * Б-410: кто «самый загруженный» — словами. Станция — прежняя фраза бит-в-бит; человек общего пула — названный
- * («загрузка» человека — доля его СМЕННОГО времени в работе, не доля суток).
- * Ревью волны 1 (3б): `names: false` — без имени человека (Markdown-выгрузка листа: флага «без имён» у листа нет,
- * на экране имя можно, в файле — нет).
+ * Who is "the busiest" — in words. A station keeps the original phrase bit for bit; a shared-pool person is named
+ * (a person's "utilisation" is the share of their SHIFT time spent working, not of the whole day).
+ * `names: false` — without the person's name (for the Markdown export of the sheet: the sheet has no "no names"
+ * flag; a name is fine on screen but not in a file).
  */
 function busiestWho(net: SandboxNet, of: Outcome['maxRhoOf'], names = true): string {
   if (of.kind !== 'resource') return 'самый загруженный узел';
@@ -124,11 +125,11 @@ function busiestWho(net: SandboxNet, of: Outcome['maxRhoOf'], names = true): str
 }
 
 /**
- * Б-421 (итог ревью волны 2, решение главного): ρ* листа решения — по ТОЙ ЖЕ цене ожидания, что таблица Δприбыли
- * (`spec.costOfDelayPerUnitTime` из `economicsOf`; деньги без «да» владельца не меняем). Если в модели есть общая
- * цена часа ожидания (`costs.waitPerHour["*"]` — та, что у потерь и отделов), своей цены экрана денег
- * (`costs.costOfDelayPerUnitTime`) нет и цены расходятся — цена модели названа одной строкой-пометкой (число, которое
- * лист НЕ использует); иначе null. Цены только по классам (без `*`) одной цены не дают — пометки нет.
+ * The decision sheet's ρ* uses THE SAME waiting price as the Δprofit table (`spec.costOfDelayPerUnitTime` from
+ * `economicsOf`). If the model has a general price per hour of waiting (`costs.waitPerHour["*"]` — the one used
+ * by losses and departments), has no money-screen price of its own (`costs.costOfDelayPerUnitTime`), and the two
+ * prices differ — the model's price is reported as a one-line note (a number the sheet does NOT use); otherwise
+ * null. Per-class prices only (no `*`) do not yield a single price — no note.
  */
 export function waitPriceGap(net: Pick<SandboxNet, 'costs'>, spec: Pick<EconomicsSpec, 'costOfDelayPerUnitTime'>): number | null {
   const c = net.costs;
@@ -139,12 +140,12 @@ export function waitPriceGap(net: Pick<SandboxNet, 'costs'>, spec: Pick<Economic
 }
 
 /**
- * Разница прибыли — ПАРНЫМИ разностями по репликациям (CRN).
+ * Profit difference — by PAIRED differences over replications (CRN).
  *
- * Урок Ф24: сравнивать два независимых средних здесь нельзя, точки гоняются на
- * одних и тех же сидах. И делитель SE — число РЕПЛИКАЦИЙ, а не число вариантов:
- * в Ф24 на этом месте добавление конфигураций «доказывало» значимость, не неся
- * никакой информации о сравниваемой паре.
+ * Two independent means must not be compared here: the points run on the same
+ * seeds. And the SE divisor is the number of REPLICATIONS, not the number of
+ * variants: otherwise adding configurations would "prove" significance while
+ * carrying no information about the pair being compared.
  */
 export function pairedGain(variant: number[], baseline: number[]): { gain: number; se: number; pairs: number } {
   const pairs = Math.min(variant.length, baseline.length);
@@ -163,99 +164,101 @@ export interface ScenarioGain {
 
 export interface EvaluatedIntervention {
   intervention: Intervention;
-  /** Δприбыли на базовом сценарии (точечные оценки) */
+  /** Δprofit on the base scenario (point estimates) */
   gain: number;
-  /** SE парной разности — ШУМ ПРОГОНА, лечится репликациями */
+  /** SE of the paired difference — RUN NOISE, cured by replications */
   se: number;
-  /** Δ по всем посчитанным сценариям, включая базовый */
+  /** Δ over all computed scenarios, including the base */
   perScenario: ScenarioGain[];
-  /** размах Δ по сценариям — НЕОПРЕДЕЛЁННОСТЬ ПАРАМЕТРОВ, репликациями не лечится */
+  /** range of Δ across scenarios — PARAMETER UNCERTAINTY, not cured by replications */
   range?: { lo: number; hi: number; loScenario: ScenarioId; hiScenario: ScenarioId };
-  /** сценарии, где выгода исчезает (Δ ≤ 0), хотя на базе она была */
+  /** scenarios where the gain disappears (Δ ≤ 0) although it existed on the base */
   flips: ScenarioId[];
   /**
-   * Сценарии, где ЛИДИРУЕТ уже другая интервенция.
+   * Scenarios where a DIFFERENT intervention takes the lead.
    *
-   * Этого вида неустойчивости не было в плане — его нашёл замер: при c=3 и λ 2.4→3.2
-   * лидер менялся с «обработка быстрее» на «+1 прибор», при этом обе выгоды
-   * оставались положительными, то есть проверка «Δ сменил знак» молчала. Сменившийся
-   * ответ — такая же неустойчивость, как исчезнувшая выгода.
+   * This kind of instability was found by measurement: at c=3 and λ 2.4→3.2 the
+   * leader changed from "faster processing" to "+1 server" while both gains
+   * stayed positive, so the "Δ changed sign" check was silent. A changed answer
+   * is as much an instability as a vanished gain.
    */
   leaderChanges: ScenarioId[];
   /**
-   * Несёт ли модель операционную цену этого рычага. Для `false` Δприбыли — это
-   * ВЕРХНЯЯ ГРАНИЦА выгоды: цена внедрения в модель не входит.
+   * Whether the model carries the operating cost of this lever. For `false`,
+   * Δprofit is an UPPER BOUND on the gain: the cost of implementation is not in
+   * the model.
    */
   paidInModel: boolean;
-  /** доля потерянного потока в этом варианте (на базовом сценарии) */
+  /** share of lost flow in this variant (on the base scenario) */
   lossShare: number;
   /**
-   * Сколько заявок ДОВЕДЕНО до выхода. Без этого «срезать спрос» выглядит чистым:
-   * уронённых ноль, потому что их и не впустили (ревью Ф41, BLOCKER B-1).
+   * How many requests were BROUGHT to the exit. Without this, "cut demand" looks
+   * clean: zero dropped, because they were never let in.
    */
   served: number;
-  /** сколько заявок вошло — без этого «меньше обслужено» неотличимо от «меньше принято» */
+  /** how many requests arrived — without it "fewer served" is indistinguishable from "fewer admitted" */
   arrivals: number;
   leadP95: number;
   payback?: PaybackResult;
-  /** П6 6.2: доля репликаций, окупивших разовую цену за горизонт (только при `DecisionInput.paybackHorizon`) */
+  /** share of replications that paid back the one-off cost within the horizon (only with `DecisionInput.paybackHorizon`) */
   paybackProb?: PaybackProbability;
-  /** финалист ли — то есть считались ли для него сценарии */
+  /** whether it is a finalist — i.e. whether scenarios were computed for it */
   robustnessChecked: boolean;
 }
 
 export type VerdictKind = 'act' | 'act-but-unstable' | 'no-gain' | 'no-candidates';
 
 export interface DecisionArtifact {
-  /** W4b (М5): валюта модели (`costs.currency`) — подпись денег карточки; нет — «$» */
+  /** the model's currency (`costs.currency`) — the money label of the card; absent — "$" */
   currency?: string;
   verdict: { kind: VerdictKind; text: string };
-  /** рекомендуемая интервенция (не выдаётся, если выгода в пределах шума) */
+  /** the recommended intervention (not issued if the gain is within noise) */
   recommended: EvaluatedIntervention | null;
   ranked: EvaluatedIntervention[];
   /**
-   * Рычаги, чью цену модель НЕ несёт: их Δприбыли — верхняя граница выгоды.
-   * Показываются отдельным списком с вопросом «сколько стоит этого добиться»,
-   * а не смешиваются с оплаченными в общем рейтинге.
+   * Levers whose cost the model does NOT carry: their Δprofit is an upper bound
+   * on the gain. They are shown as a separate list with the question "what does
+   * it cost to achieve this" rather than mixed with paid ones in a common ranking.
    */
   upperBoundOnly: EvaluatedIntervention[];
   /**
-   * Почему рекомендация именно такая: оптимальная загрузка ПРИ ЭТИХ ЦЕНАХ против
-   * фактической. Без этого вердикт выглядит открытием, будучи следствием прайса —
-   * замер показал, что при дефолтных ценах «+1 прибор» лидирует в 93% случайных
-   * сетей просто потому, что ρ* = 0.37, а сети живут при ρ ≈ 0.45…0.95.
+   * Why the recommendation is what it is: the optimal utilisation AT THESE
+   * PRICES against the actual one. Without it the verdict looks like a discovery
+   * while being a consequence of the price list — a measurement showed that at
+   * default prices "+1 server" leads in 93% of random networks simply because
+   * ρ* = 0.37 while networks live at ρ ≈ 0.45…0.95.
    */
   economicContext: {
     rhoStar: number;
-    /** NaN — загрузка не определена ни у шагов, ни у людей пула (ревью волны 1, 3а) */
+    /** NaN — utilisation is defined neither for steps nor for pool people */
     rhoActual: number;
     text: string;
-    /** ревью волны 1 (3б): тот же текст без имени человека — для Markdown-выгрузки; нет поля — текст без имён и так */
+    /** the same text without the person's name — for the Markdown export; absent — the text has no names anyway */
     textNoNames?: string;
     /**
-     * Б-421 (ревью волны 2): в модели своя цена часа ожидания (`costs.waitPerHour`), а деньги листа — по другой;
-     * одна строка-пометка на листе и в Markdown. Нет поля — расхождения нет (`waitPriceGap`)
+     * The model has its own price per hour of waiting (`costs.waitPerHour`) while the sheet's money uses another;
+     * a one-line note on the sheet and in Markdown. Absent — no discrepancy (`waitPriceGap`)
      */
     waitNote?: string;
   };
   baseline: Outcome;
   scenarios: ScenarioSet;
-  /** предупреждения: цены, деградация, потеря потока */
+  /** warnings: prices, degradation, lost flow */
   warnings: string[];
-  /** что ДОПУЩЕНО, а не измерено */
+  /** what is ASSUMED rather than measured */
   assumptions: string[];
-  /** диагнозы честности данных (блок A); `stop` — в шапку */
+  /** data honesty diagnoses (block A); `stop` ones go to the header */
   diagnoses: Diagnosis[];
   bottleneck: { node: string | null; migrations: number };
   meta: RunExportMeta;
   spec: EconomicsSpec;
-  /** сколько прогонов DES потрачено — чтобы цена ответа была видна */
+  /** how many DES runs were spent — so that the cost of the answer is visible */
   runsUsed: number;
-  /** аудит 07.11: какие цены остались учебными — читать до вердикта; null — все цены свои */
+  /** which prices are still tutorial defaults — to be read before the verdict; null — all prices are the user's own */
   pricesNote: string | null;
-  /** честность 07.11: какие числа модели не на замере («не задано», «условно», «из интервью»); null — таких нет */
+  /** which model numbers are not measured ("not set", "assumed", "from interview"); null — none */
   marksNote: string | null;
-  /** Б4: уверенность помеченных чисел (черновик / подтверждено / решено); null — меток нет */
+  /** confidence of marked numbers (draft / confirmed / decided); null — no marks */
   confidenceNote: string | null;
 }
 
@@ -264,23 +267,23 @@ export interface DecisionInput {
   spec: EconomicsSpec;
   candidates: Intervention[];
   scenarios: ScenarioSet;
-  /** прогон одной сети: R репликаций на общих сидах (CRN обеспечивает вызывающий) */
+  /** run of one network: R replications on common seeds (the caller ensures CRN) */
   run: (net: SandboxNet, tag: string) => Promise<RunResult[]>;
   meta: RunExportMeta;
   bottleneck?: { node: string | null; migrations: number };
   /**
-   * Сквозной прогон private reference case (11.11): ГЛАВНАЯ причина ожидания, если её лекарства в каталоге рычагов нет («нет в
-   * смене» — лечится сменами, а рычаги карточки — про мощность и скорость). Встаёт первой оговоркой: без неё «текущая
-   * конфигурация лучше всех рассмотренных» читалось как «делать нечего».
+   * The MAIN cause of waiting when the lever catalogue has no cure for it ("not on shift" is cured by shifts, while
+   * the card's levers are about capacity and speed). It becomes the first caveat: without it "the current
+   * configuration beats everything considered" reads as "there is nothing to do".
    */
   causeNote?: string;
   diagnoses?: Diagnosis[];
   assumptions?: string[];
-  /** сколько интервенций проверять на робастность (защита от взрыва прогонов) */
+  /** how many interventions to check for robustness (protection against a run explosion) */
   maxFinalists?: number;
   /**
-   * П6 6.2: горизонт окупаемости в единицах модельного времени («за N месяцев» → N × единиц в месяце). Задан —
-   * у финалистов с разовой ценой появляется `paybackProb`; не задан — артефакт прежний до бита.
+   * Payback horizon in model time units ("within N months" → N × units per month). When set, finalists with a
+   * one-off cost get `paybackProb`; when not set, the artifact is bit-for-bit unchanged.
    */
   paybackHorizon?: number;
   onProgress?: (done: number, total: number, what: string) => void;
@@ -289,12 +292,12 @@ export interface DecisionInput {
 export const DEFAULT_MAX_FINALISTS = 4;
 
 /**
- * Отбор финалистов: топ-N по выгоде ПЛЮС все, чей интервал ±2·SE пересекается с
- * интервалом лидера.
+ * Finalist selection: the top N by gain PLUS everyone whose ±2·SE interval
+ * overlaps the leader's interval.
  *
- * Отсекать по точке нельзя — это ровно тот дефект, ради которого пишется фаза:
- * интервенция, отставшая на величину меньше шума, отстала недоказуемо, и выкинуть
- * её значило бы принять шум за результат.
+ * Cutting off by the point estimate is not allowed: an intervention that
+ * trails by less than the noise trails unprovably, and discarding it would
+ * mean taking noise for a result.
  */
 export function pickFinalists(ranked: EvaluatedIntervention[], maxFinalists: number): EvaluatedIntervention[] {
   if (ranked.length === 0) return [];
@@ -302,11 +305,11 @@ export function pickFinalists(ranked: EvaluatedIntervention[], maxFinalists: num
   const leaderLo = leader.gain - 2 * leader.se;
   const out: EvaluatedIntervention[] = [];
   /**
-   * Без `break`: `ranked` отсортирован по ТОЧКЕ, а пересечение зависит ещё и от
-   * ширины интервала, поэтому оно НЕ монотонно (ревью Ф41, M-8). Ранний выход
-   * терял именно тех, ради кого правило писалось, — отставших с широким
-   * интервалом, то есть самых недоказуемо отставших. Список кандидатов измеряется
-   * десятками, полный проход ничего не стоит.
+   * No `break`: `ranked` is sorted by the POINT estimate, while overlap also
+   * depends on the interval width, so it is NOT monotone. An early exit lost
+   * exactly those the rule was written for — trailing ones with a wide
+   * interval, i.e. the most unprovably trailing. The candidate list has tens of
+   * items; a full pass costs nothing.
    */
   for (const iv of ranked) {
     if (out.length < maxFinalists || iv.gain + 2 * iv.se >= leaderLo) out.push(iv);
@@ -316,10 +319,10 @@ export function pickFinalists(ranked: EvaluatedIntervention[], maxFinalists: num
 
 export async function buildDecision(input: DecisionInput): Promise<DecisionArtifact> {
   const { net, spec, candidates, scenarios, run, meta } = input;
-  // W4b (М5): подпись валюты — из модели (`costs.currency`); числа те же. Нет валюты — «$», как было
+  // currency label — from the model (`costs.currency`); the numbers are the same. No currency — "$"
   const currency = net.costs?.currency;
   const money = (x: number): string => moneyIn(x, currency);
-  /** цена без округления до целого (ставки бывают дробными) — с подписью валюты модели */
+  /** price without rounding to an integer (rates can be fractional) — with the model's currency label */
   const cur = (x: number): string => (currency !== undefined && currency !== '' && currency !== '$' ? `${x} ${currency}` : `$${x}`);
   const maxFinalists = input.maxFinalists ?? DEFAULT_MAX_FINALISTS;
   const base = scenarios.scenarios.find((s) => s.id === 'base') ?? { id: 'base' as const, label: 'база', net, shifts: [] };
@@ -327,10 +330,10 @@ export async function buildDecision(input: DecisionInput): Promise<DecisionArtif
 
   let runsUsed = 0;
   /**
-   * Оценка на фазе 1 заведомо приблизительна: финалистов может оказаться БОЛЬШЕ квоты
-   * (правило пересечения интервалов ±2·SE их добирает). Поэтому total пересчитывается,
-   * как только состав финалистов известен — счётчик «45 из 41» подрывал бы доверие
-   * к отчёту раньше, чем читатель дойдёт до вердикта.
+   * The phase-1 estimate is knowingly approximate: there may be MORE finalists than the quota
+   * (the ±2·SE interval-overlap rule adds them). So total is recomputed as soon as the
+   * finalist set is known — a counter reading "45 of 41" would undermine trust in the
+   * report before the reader reaches the verdict.
    */
   let totalEstimate = 1 + candidates.length + others.length * (1 + Math.min(maxFinalists, candidates.length));
   const progress = (what: string): void => {
@@ -338,19 +341,19 @@ export async function buildDecision(input: DecisionInput): Promise<DecisionArtif
     input.onProgress?.(runsUsed, totalEstimate, what);
   };
 
-  /* ── фаза 1: отбор на базовом сценарии ── */
+  /* ── phase 1: selection on the base scenario ── */
   const baseReps = await run(base.net, 'база');
   progress('база');
   const baseline = outcomeOf(base.net, baseReps, spec, meta.warmup);
 
   /**
-   * Неприменимые рычаги и пропуски сценариев НЕ исчезают: они собираются сюда и
-   * попадают в отчёт. Молчаливый `continue` был бы тем же дефектом, что закрывал
-   * парсер Ф40 — потеря, задокументированная как норма.
+   * Inapplicable levers and skipped scenarios do NOT disappear: they are collected
+   * here and go into the report. A silent `continue` would be a loss documented
+   * as the norm.
    */
   const skipped: string[] = [];
   const evaluated: EvaluatedIntervention[] = [];
-  /** П6 6.2: парные Δприбыли по репликациям на базе — вне артефакта, чтобы без горизонта он не менялся */
+  /** paired Δprofit per replication on the base — kept outside the artifact so that it does not change without a horizon */
   const baseDiffs = new Map<Intervention, number[]>();
   for (const iv of candidates) {
     let variantNet: SandboxNet;
@@ -383,12 +386,12 @@ export async function buildDecision(input: DecisionInput): Promise<DecisionArtif
   }
   evaluated.sort((a, b) => b.gain - a.gain);
 
-  /* ── фаза 2: робастность финалистов по сценариям параметров ── */
+  /* ── phase 2: robustness of finalists across parameter scenarios ── */
   /**
-   * Финалисты набираются ПО ГРУППАМ: оплаченные моделью рычаги отдельно от тех,
-   * чью цену модель не несёт. Иначе бесплатные рычаги, систематически выигрывающие
-   * по Δприбыли (замер: 70% лидерства), забили бы весь бюджет прогонов, и ни один
-   * оплаченный вариант не получил бы проверки на робастность.
+   * Finalists are picked PER GROUP: levers paid for in the model separately from
+   * those whose cost the model does not carry. Otherwise free levers, which
+   * systematically win on Δprofit (measured: 70% of leads), would use up the
+   * whole run budget and no paid variant would get a robustness check.
    */
   const paidRanked = evaluated.filter((e) => e.paidInModel);
   const freeRanked = evaluated.filter((e) => !e.paidInModel);
@@ -404,10 +407,11 @@ export async function buildDecision(input: DecisionInput): Promise<DecisionArtif
         variantNet = applyIntervention(sc.net, ev.intervention);
       } catch (e) {
         /**
-         * Пропуск сценария у ФИНАЛИСТА опаснее, чем пропуск кандидата: диапазон
-         * «по сценариям» посчитается по неполному набору и окажется УЖЕ реального,
-         * то есть риск будет занижен. Сценарии двигают только числа, структуру не
-         * трогают, поэтому попасть сюда нечем — но если попадём, это будет сказано.
+         * A skipped scenario for a FINALIST is more dangerous than a skipped candidate:
+         * the "across scenarios" range would be computed on an incomplete set and come
+         * out NARROWER than the real one, i.e. the risk would be understated.
+         * Scenarios move only numbers and leave the structure alone, so nothing should
+         * land here — but if it does, it will be reported.
          */
         skipped.push(`«${ev.intervention.label}» не проверен в сценарии «${sc.label}»: ${e instanceof Error ? e.message : String(e)} — диапазон по сценариям НЕПОЛНЫЙ и занижает риск`);
         continue;
@@ -430,21 +434,21 @@ export async function buildDecision(input: DecisionInput): Promise<DecisionArtif
       if (p.gain > hi.gain) hi = p;
     }
     ev.range = { lo: lo.gain, hi: hi.gain, loScenario: lo.scenarioId, hiScenario: hi.scenarioId };
-    // переворот считается только для тех, у кого выгода на базе БЫЛА: если её не
-    // было и там, «переворот» — не новость, а повтор того же вывода
+    // a flip counts only for those that HAD a gain on the base: if there was none
+    // there either, a "flip" is not news but the same conclusion repeated
     ev.flips = ev.gain > 0 ? ev.perScenario.filter((p) => p.gain <= 0).map((p) => p.scenarioId) : [];
   }
 
-  /* ── окупаемость ── */
+  /* ── payback ── */
   for (const ev of finalists) {
     const capex = ev.intervention.capex;
     if (capex === undefined) continue;
     const win = baseline.windowLen;
     if (!(win > 0)) continue;
     /**
-     * Границы выгоды берутся ШИРЕ из двух источников — шума прогона (±2·SE) и
-     * разброса по сценариям. Взять один значило бы занизить неопределённость
-     * ровно на величину второго.
+     * The gain bounds take the WIDER of two sources — run noise (±2·SE) and the
+     * spread across scenarios. Taking one would understate the uncertainty by
+     * exactly the size of the other.
      */
     const lo = Math.min(ev.gain - 2 * ev.se, ev.range?.lo ?? Number.POSITIVE_INFINITY);
     const hi = Math.max(ev.gain + 2 * ev.se, ev.range?.hi ?? Number.NEGATIVE_INFINITY);
@@ -455,34 +459,33 @@ export async function buildDecision(input: DecisionInput): Promise<DecisionArtif
     }
   }
 
-  /* ── вердикт ── */
+  /* ── verdict ── */
   const warnings: string[] = input.causeNote !== undefined ? [input.causeNote] : [];
   /*
-   * ⚠ ЗДЕСЬ БЫЛ `best = finalists.find((e) => e.paidInModel)` — выбор
-   * рекомендации ДО гарда деградации: первый оплаченный рычаг без сортировки
-   * и без проверки, не режет ли он поток. Ровно это и был BLOCKER Ф41
-   * («Менять: срезать спрос на 20%», и ни слова про пятую часть клиентов).
-   * Значение перестало читаться, когда появились `clean` и `recommendedRaw`
-   * ниже. Убрано намеренно: живая переменная с таким именем — приглашение
-   * вернуть прежнее поведение. Замок на замену: decision.test.ts, «Ф41 ·
-   * ревью B-1/B-2: „срезать спрос“ — это тоже потеря клиентов».
+   * ⚠ Do NOT pick the recommendation here as `finalists.find((e) => e.paidInModel)`
+   * — i.e. BEFORE the degradation guard: the first paid lever, unsorted and
+   * without checking whether it cuts the flow. That produced the verdict
+   * "Менять: срезать спрос на 20%" (cut demand by 20%) without a word about a
+   * fifth of the customers. The recommendation comes from `clean` /
+   * `recommendedRaw` below; a variable named `best` at this point would be an
+   * invitation to bring the old behaviour back. Locked by decision.test.ts
+   * (the "срезать спрос" tests).
    */
   /**
-   * Деградация: интервенция может выигрывать по деньгам, ТЕРЯЯ поток (время в
-   * системе оплачивают все заявки, поэтому отсечение части разгружает остальных).
-   * Ф24 закрыл это на U-кривой; здесь тот же гард обязателен, иначе артефакт
-   * порекомендует ронять клиентов, не сказав этого вслух.
+   * Degradation: an intervention can win on money while LOSING flow (all
+   * requests pay for time in the system, so cutting some off relieves the rest).
+   * This guard is mandatory, otherwise the artifact would recommend dropping
+   * customers without saying so.
    *
-   * 🔴 Ревью Ф41 (BLOCKER): доли `dropped` НЕДОСТАТОЧНО. Рычаг «срезать спрос»
-   * режет поток НА ИСТОЧНИКЕ — уронённых ноль, `arrivals` уже уменьшены, и
-   * `lossShare` выходит ровно 0.0000. Замер: λ=3.8, c=4, дорогой прибор →
-   * вердикт «Менять: срезать спрос на 20%», прибыль $123 158, и НИ СЛОВА о том,
-   * что пятая часть клиентов не обслужена. Тот же чит, что закрывали в Ф24,
-   * только через другую дверь.
+   * 🔴 The `dropped` share is NOT ENOUGH. The "cut demand" lever cuts the flow
+   * AT THE SOURCE — zero dropped, `arrivals` already reduced, and `lossShare`
+   * comes out exactly 0.0000. Measured: λ=3.8, c=4, an expensive server →
+   * verdict "Менять: срезать спрос на 20%", profit $123 158, and NOT A WORD
+   * about a fifth of the customers not being served.
    *
-   * Поэтому меряем ОБСЛУЖЕННЫХ относительно базы: сколько заявок довели до
-   * выхода. Это ловит и «уронить», и «не впустить» — а разница между ними
-   * клиенту не видна.
+   * So we measure the SERVED count relative to the base: how many requests were
+   * brought to the exit. This catches both "dropped" and "not let in" — the
+   * customer cannot tell the difference.
    */
   const servedShortfall = (ev: EvaluatedIntervention): number =>
     baseline.economics.served > 0 ? (baseline.economics.served - ev.served) / baseline.economics.served : 0;
@@ -490,16 +493,16 @@ export async function buildDecision(input: DecisionInput): Promise<DecisionArtif
     ev.lossShare > Math.max(MAX_LOSS_SHARE, baseline.lossShare + 1e-12) ||
     servedShortfall(ev) > MAX_LOSS_SHARE;
   /**
-   * Рекомендация берётся ТОЛЬКО из рычагов, чью цену модель несёт. «Ускорить
-   * обработку на 20%» в модели бесплатно — если бы это было бесплатно и в жизни,
-   * это уже было бы сделано. Такие варианты уходят в отдельный список верхних границ.
+   * The recommendation comes ONLY from levers whose cost the model carries. "Speed
+   * up processing by 20%" is free in the model — if it were free in real life, it
+   * would already have been done. Such variants go to a separate list of upper bounds.
    */
-  // сортировка ЯВНАЯ: полагаться на порядок конкатенации групп нельзя — мутационный
-  // пруф показал, что при таком порядке снятие фильтра `paidInModel` проходило мимо тестов
+  // the sort is EXPLICIT: relying on the concatenation order of the groups is unsafe — mutation
+  // testing showed that with that order, removing the `paidInModel` filter went unnoticed by tests
   const clean = finalists.filter((ev) => ev.paidInModel && !degrades(ev)).sort((a, b) => b.gain - a.gain);
   const recommendedRaw = clean[0] ?? null;
-  // список ТОТ ЖЕ, что печатается в отчёте: раньше поле артефакта и таблица
-  // Markdown собирались по разным правилам под одним названием (ревью Ф41, L-19)
+  // THE SAME list that is printed in the report: the artifact field and the Markdown
+  // table must not be built by different rules under one name
   const upperBoundOnly = evaluated.filter((ev) => !ev.paidInModel);
   const significantUpper = upperBoundOnly.filter((ev) => ev.gain > 2 * ev.se);
   if (significantUpper.length > 0) {
@@ -511,17 +514,17 @@ export async function buildDecision(input: DecisionInput): Promise<DecisionArtif
     );
   }
 
-  /** Все деградирующие финалисты, а не только лучший: молчать нельзя ни о ком. */
+  /** All degrading finalists, not only the best one: none may be passed over in silence. */
   for (const bad of finalists.filter((ev) => ev.paidInModel && degrades(ev))) {
     const gap = recommendedRaw ? bad.gain - recommendedRaw.gain : 0;
     const short = servedShortfall(bad);
-    // причина называется ЯВНО: «уронили» и «не впустили» — разные механизмы,
-    // но клиенту одинаково не помогли, и путать их в отчёте нельзя
+    // the reason is named EXPLICITLY: "dropped" and "not let in" are different mechanisms,
+    // but neither helped the customer, and the report must not confuse them
     /**
-     * Недообслуживание бывает трёх видов, и путать их в отчёте нельзя:
-     * заявки ОТБРОШЕНЫ (буфер/DLQ), НЕ ВПУЩЕНЫ (срезан спрос на источнике) или
-     * НЕ УСПЕЛИ выйти (перегруз, очередь висит на горизонте). Первая версия
-     * подписывала все три как «срезан на входе» — и врала на перегруженной сети.
+     * Under-service comes in three kinds that the report must not confuse:
+     * requests DROPPED (buffer/DLQ), NOT LET IN (demand cut at the source) or
+     * NOT OUT IN TIME (overload, the queue is still there at the horizon).
+     * Labelling all three "cut at the entry" would be false on an overloaded network.
      */
     const inflowCut = baseline.arrivals > 0 && (baseline.arrivals - bad.arrivals) / baseline.arrivals > MAX_LOSS_SHARE;
     const how = bad.lossShare > MAX_LOSS_SHARE
@@ -538,10 +541,10 @@ export async function buildDecision(input: DecisionInput): Promise<DecisionArtif
   }
 
   /**
-   * Смена лидера по сценариям — вторая форма неустойчивости, найденная замером.
-   * Сравниваются только сопоставимые варианты (оплаченные моделью, без деградации):
-   * иначе «лидером» в сценарии объявлялся бы бесплатный рычаг, которого нет в
-   * рекомендации по построению.
+   * A change of leader across scenarios — the second form of instability, found by measurement.
+   * Only comparable variants are compared (paid for in the model, no degradation):
+   * otherwise a free lever, which by construction is not in the recommendation,
+   * would be declared the "leader" in a scenario.
    */
   const comparable = finalists.filter((ev) => ev.paidInModel && !degrades(ev));
   if (recommendedRaw && comparable.length > 1) {
@@ -562,19 +565,19 @@ export async function buildDecision(input: DecisionInput): Promise<DecisionArtif
   }
 
   /**
-   * Экономический контекст: при ЭТИХ ценах оптимальная загрузка равна
-   * ρ* = 1/(1+√(h/k)) и от физики системы не зависит вовсе (μ сокращается, Ф24).
-   * Замер показал, зачем это в отчёте: при дефолтных ценах ρ*=0.37, и потому
-   * «+1 прибор» лидировал в 93% случайных сетей — не как открытие про систему,
-   * а как следствие прайса. Читатель обязан видеть, чем задан ответ.
+   * Economic context: at THESE prices the optimal utilisation is
+   * ρ* = 1/(1+√(h/k)) and does not depend on the physics of the system at all (μ cancels out).
+   * A measurement showed why the report needs this: at default prices ρ*=0.37, which is why
+   * "+1 server" led in 93% of random networks — not as a discovery about the system
+   * but as a consequence of the price list. The reader must see what determines the answer.
    */
   let economicContext: DecisionArtifact['economicContext'];
   try {
-    // ревью 340b150 (M4): цена человека — ставка из ФОТ (средняя по оплачиваемому времени), а не учебный «прибор»
+    // the price of a person is the payroll rate (mean over paid time), not the tutorial "server" price
     const mr = meanRate(net, spec.costPerServer, meta.warmup, meta.horizon - meta.warmup);
-    // Б-421 (ревью волны 2): ρ* — по той же цене ожидания, что таблица Δприбыли; цена модели — пометкой ниже
+    // ρ* uses the same waiting price as the Δprofit table; the model's price is given as a note below
     const rhoStar = optimalUtilization(spec.costOfDelayPerUnitTime, mr.rate);
-    // ревью волны 1 (3а): загрузки нет ни у шагов, ни у людей пула — числа «0.00» и вывода об избытке нет
+    // utilisation is defined neither for steps nor for pool people — no "0.00" number and no excess-capacity conclusion
     const loadKnown = baseline.maxRhoOf.id !== '';
     const rhoActual = loadKnown ? baseline.maxRho : NaN;
     const head =
@@ -599,10 +602,10 @@ export async function buildDecision(input: DecisionInput): Promise<DecisionArtif
   }
 
   /**
-   * Оценён ли вообще шум прогона. При R=1 парных разностей нет, `pairedGain`
-   * честно отдаёт se=0 — но порог значимости `gain ≤ 2·se` превращается в
-   * `gain ≤ 0`, и ЛЮБАЯ выгода объявляется доказанной (ревью Ф41, H-7).
-   * Ноль здесь означает «не измерено», и вердикт обязан это сказать.
+   * Whether run noise was estimated at all. At R=1 there are no paired differences and
+   * `pairedGain` honestly returns se=0 — but the significance threshold `gain ≤ 2·se`
+   * turns into `gain ≤ 0`, and ANY gain would be declared proven.
+   * Zero here means "not measured", and the verdict must say so.
    */
   const noiseEstimated = baseline.profitPerRep.length > 1;
 
@@ -612,10 +615,10 @@ export async function buildDecision(input: DecisionInput): Promise<DecisionArtif
     verdict = { kind: 'no-candidates', text: 'Ни одна интервенция из словаря к этой сети неприменима — менять нечего.' };
   } else if (!recommendedRaw) {
     /**
-     * Пустая рекомендация при непустом рейтинге — это НЕ «выгоды нет». Причина
-     * другая, и называть её обязательно (ревью Ф41, H-6): раньше здесь печаталось
-     * «не даёт выгоды, отличимой от шума» даже когда лучший вариант зарабатывал
-     * $13 326 при 2·SE = $0 и был отсеян за потерю 29.7% потока.
+     * An empty recommendation with a non-empty ranking is NOT "no gain". The reason
+     * is different and must be named: otherwise the report would print "no gain
+     * distinguishable from noise" even when the best variant earned $13 326 at
+     * 2·SE = $0 and was filtered out for losing 29.7% of the flow.
      */
     const degraded = finalists.filter((ev) => ev.paidInModel && degrades(ev));
     const freeOnly = evaluated.every((ev) => !ev.paidInModel);
@@ -638,9 +641,9 @@ export async function buildDecision(input: DecisionInput): Promise<DecisionArtif
         ? `Шум прогона НЕ ОЦЕНЁН: репликация всего одна, парных разностей нет, и 2·SE = $0 означает «не измерено», а не «нулевая погрешность». ` +
           `Лучший вариант — «${b.intervention.label}» (${money(b.gain)}), но доказать, что это не случайность одного прогона, нечем: подними число репликаций.`
         : b.gain <= 0
-          // «лучшая — минус два миллиона» читается как насмешка: при отрицательной
-          // выгоде честнее сказать, что улучшений не нашлось вовсе. Сквозной прогон private reference case: при выгоде ровно 0
-          // («УХУДШАЕТ на $0») — не меняет результат
+          // "the best one is minus two million" reads as mockery: with a negative gain it is more
+          // honest to say that no improvement was found at all. With a gain of exactly 0 the wording
+          // is "does not change the result" (not "worsens by $0")
           ? `Ни одна из ${evaluated.length} рассмотренных интервенций не улучшает ситуацию: даже лучшая — ` +
             (Math.round(b.gain) === 0
               ? `«${b.intervention.label}» — результат не меняет. Среди рассмотренных изменений лучше текущей конфигурации нет.`
@@ -706,7 +709,7 @@ export async function buildDecision(input: DecisionInput): Promise<DecisionArtif
   };
 }
 
-/* ─────────────────────────── рендер артефакта ─────────────────────────── */
+/* ─────────────────────────── artifact rendering ─────────────────────────── */
 
 const fmtNum = (x: number, d = 2): string => (Number.isFinite(x) ? x.toFixed(d) : '—');
 
@@ -731,16 +734,15 @@ export function paybackText(p: PaybackResult, windowLen: number): string {
 }
 
 /**
- * Б-360/Б-420: подпись входа блока «держится» — ОДНА строка на Markdown и лист на экране (`components/DecisionPanel.tsx`
- * её импортирует; второй копии нет).
+ * Caption for the input of the "holds" block — ONE string for both Markdown and the on-screen sheet
+ * (`components/DecisionPanel.tsx` imports it; there is no second copy).
  */
 export const DECISION_MD_ROBUST_BASIS = 'По сценариям интервалов замера этой карточки (Δприбыли — в таблице выше), без нового прогона. У «Чувствительности» и «Отчёта» вход другой — вилки меток чисел.';
 
 /**
- * Markdown-отчёт. Порядок разделов тот же, что на экране: вердикт → что менять →
- * сколько стоит → чем рискуем → воспроизводимость. Раздел рисков не сворачивается
- * и не уезжает в подвал — предупреждение, до которого надо доскроллить, не
- * предупреждение (правило вкладки 📥 из Ф40).
+ * Markdown report. The section order matches the screen: verdict → what to change →
+ * what it costs → what we risk → reproducibility. The risks section is never collapsed
+ * or moved to the bottom — a warning you have to scroll to is not a warning.
  */
 export function renderDecisionMarkdown(a: DecisionArtifact): string {
   const money = (x: number): string => moneyIn(x, a.currency);
@@ -748,7 +750,7 @@ export function renderDecisionMarkdown(a: DecisionArtifact): string {
   const win = a.baseline.windowLen;
   L.push('# Артефакт решения');
   L.push('');
-  // аудит 07.11: учебные цены — до вердикта, иначе суммы читаются как деньги бизнеса
+  // tutorial prices are flagged before the verdict, otherwise the amounts read as the business's money
   if (a.pricesNote) {
     L.push(`> ⚠ ${a.pricesNote}`);
     L.push('');
@@ -781,7 +783,7 @@ export function renderDecisionMarkdown(a: DecisionArtifact): string {
     if (a.bottleneck.node) {
       L.push(
         (approvalOwner(a.bottleneck.node) !== null
-          // ревью 9d7ca8a (H3): затор на согласовании — рычагов для него в каталоге нет, и это сказано
+          // a jam at an approval — the catalogue has no levers for it, and this is stated
           ? `Узкое место по записи прогона — ${nodeTitle(a.bottleneck.node)}: рычагов согласования в каталоге нет `
             + '(снизить долю согласований, второй согласующий — правкой схемы и сравнением вариантов)'
           : `Узкое место по записи прогона — «${a.bottleneck.node}»`) +
@@ -796,7 +798,7 @@ export function renderDecisionMarkdown(a: DecisionArtifact): string {
 
   L.push('## Сколько это стоит');
   L.push('');
-  // ревью волны 1 (3б): в файле — без имени человека (на экране лист его называет)
+  // in the file — without the person's name (the on-screen sheet names them)
   L.push(`_${a.economicContext.textNoNames ?? a.economicContext.text}_`);
   if (a.economicContext.waitNote !== undefined) {
     L.push('');
@@ -806,9 +808,9 @@ export function renderDecisionMarkdown(a: DecisionArtifact): string {
   const row = (ev: EvaluatedIntervention): string => {
     const range = ev.range ? `${money(ev.range.lo)}…${money(ev.range.hi)}` : '_не считался_';
     /**
-     * Три РАЗНЫХ состояния, которые нельзя схлопывать в одну фразу (ревью Ф41, M-14):
-     * цена не задана · цена задана, но робастность не считалась (не финалист) ·
-     * срок посчитан.
+     * Three DIFFERENT states that must not be collapsed into one phrase:
+     * no price set · price set but robustness not computed (not a finalist) ·
+     * payback period computed.
      */
     const pay = ev.payback
       ? paybackText(ev.payback, win)
@@ -874,7 +876,7 @@ export function renderDecisionMarkdown(a: DecisionArtifact): string {
     }
     L.push('');
   }
-  // Б-360: «держится / что измерить» — те же строки (`robustnessLines`) и тот же вход, что блок карточки на экране
+  // "holds / what to measure" — the same lines (`robustnessLines`) and the same input as the card's block on screen
   const robust = decisionRobustness(a);
   if (robust !== null) {
     const rl = robustnessLines(robust);
@@ -913,8 +915,7 @@ export function renderDecisionMarkdown(a: DecisionArtifact): string {
   L.push(`- seed: ${a.meta.seed} · репликаций: ${a.meta.replications} · разогрев: ${a.meta.warmup} · горизонт: ${a.meta.horizon}`);
   L.push(`- прогонов DES потрачено: ${a.runsUsed}`);
   L.push(`- источник: ${a.meta.source}`);
-  // хеш сети и версия движка: без них «воспроизводимость» — обещание без опоры
-  // (тот же комплект, что в выгрузке Ф22), ревью Ф41 H-5
+  // network hash and engine version: without them "reproducibility" is a promise with nothing behind it
   L.push(`- версия движка: ${ENGINE_VERSION} · хеш сети: ${hashNetwork(toNetworkCfg(a.baseline.net))}`);
 
   const prov = a.baseline.net.provenance;
@@ -924,9 +925,8 @@ export function renderDecisionMarkdown(a: DecisionArtifact): string {
     L.push('### Параметры, на которых всё построено');
     L.push('');
     /**
-     * Раздел обязателен: раньше отчёт писал «интервалы ниже», а ниже не было
-     * ничего (ревью Ф41, H-5). Обещание интервала без интервала хуже, чем его
-     * отсутствие, — читатель решает, что интервал видел.
+     * This section is mandatory: a report that says "intervals below" with nothing
+     * below is worse than no promise — the reader concludes they saw the interval.
      */
     L.push('| узел | наблюдений | λ | τ | cv обслуживания | приборов |');
     L.push('|---|---|---|---|---|---|');

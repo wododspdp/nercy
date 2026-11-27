@@ -15,7 +15,7 @@ describe('screenTask (гейт генерации)', () => {
   });
 
   it('тривиальная (старт проходит) отклоняется', () => {
-    // budget огромный, старт уже min=2 сервера при слабой нагрузке → проходит
+    // the budget is huge, the start is already min=2 servers under light load → passes
     const raw = {
       id: 'gen-trivial', tier: 1, title: 'x', domain: 'classic', narrative: 'a',
       source: { id: 'SRC', route: 'A' },
@@ -33,7 +33,7 @@ describe('screenTask (гейт генерации)', () => {
   });
 
   it('закидывание мощностью влезает в бюджет → отклоняется', () => {
-    // t2-frontier-tradeoff: max 5×100=500 == budget 500 (не >)
+    // t2-frontier-tradeoff: max 5×100=500 == budget 500 (not >)
     const ft = CURATED.find((t) => t.id === 't2-frontier-tradeoff')!;
     const r = screenTask(ft, OPTS);
     expect(maxConfigCost(ft)).toBe(500);

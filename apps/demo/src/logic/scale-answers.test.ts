@@ -17,7 +17,7 @@ describe('ответы масштаба', () => {
     const base = SCALE_QUESTIONS.find((q) => q.id === 'check')!.presets.find((p) => p.id === INITIAL_CHOICE.check)!.value;
     const converted = buildScale(INITIAL_CHOICE, 'GEL').check;
     expect(converted).toBe(checkInCurrency(base, gel));
-    // 1200 × 2,7 = 3240 → на экране «3200», а не «3240»
+    // 1200 × 2.7 = 3240 → shown as "3200", not "3240"
     expect(converted % 100).toBe(0);
   });
 

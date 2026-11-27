@@ -1,6 +1,6 @@
 /**
- * Б-9: порядок строк не зависит от локали/ICU среды. Два замка: поведение (кодовое сравнение — «B» < «b» < «а»,
- * чего не даёт ни одна локаль ICU) и исходники (нет `localeCompare` без явной локали в коде приложения).
+ * Row order does not depend on the locale/ICU of the environment. Two locks: behaviour (code-unit comparison puts Latin upper case < Latin lower case < Cyrillic,
+ * which no ICU locale gives) and sources (no `localeCompare` without an explicit locale in the application code).
  */
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -30,7 +30,7 @@ describe('Б-9: детерминированное сравнение строк
         if (statSync(p).isDirectory()) { walk(p); continue; }
         if (!/\.(ts|tsx)$/.test(n) || /\.test\.tsx?$/.test(n)) continue;
         readFileSync(p, 'utf8').split('\n').forEach((line, i) => {
-          // вызов с одним аргументом или с локалью undefined
+          // a call with one argument or with the locale undefined
           if (/\.localeCompare\(([^(),]|\([^()]*\))*\)|\.localeCompare\([^,]*,\s*undefined/.test(line)) bad.push(`${relative(roots[0]!, p)}:${i + 1}`);
         });
       }

@@ -1,16 +1,16 @@
 /**
- * Ф41 — словарь интервенций: чем вообще можно чинить систему.
+ * The vocabulary of interventions: what a system can be fixed with at all.
  *
- * Ранжируются КОНКРЕТНЫЕ интервенции с величинами («+1 прибор на ПРИЁМ»,
- * «τ −20%»), а не абстрактные параметры. Это прямое следствие урока Ф15: у
- * гладкой модели очереди ранг параметров по влиянию почти фиксирован структурно
- * (дискретный шаг c=+1 доминирует почти всегда), поэтому «проранжируй параметры»
- * игрируется одним зашитым ответом. Ранг интервенций зависит от их масштабов —
- * его приходится считать, а не помнить.
+ * What gets ranked are CONCRETE interventions with magnitudes ("+1 server at INTAKE",
+ * "τ −20%"), not abstract parameters. For a smooth queueing model the rank of
+ * parameters by influence is almost fixed structurally (the discrete step c=+1
+ * dominates almost always), so "rank the parameters" can be gamed with one
+ * hard-coded answer. The rank of interventions depends on their scales —
+ * it has to be computed, not remembered.
  *
- * Модуль ЧИСТЫЙ и без функций внутри данных: интервенция — запись, применение —
- * отдельная функция. Замыкание, таскающее сеть за собой, рано или поздно
- * применилось бы к устаревшей копии.
+ * The module is PURE and has no functions inside data: an intervention is a record,
+ * applying it is a separate function. A closure dragging the network along would
+ * sooner or later be applied to a stale copy.
  */
 import { MAX_SERVERS, SANDBOX_DLQ, type SandboxNet, type SandboxStation } from './sandbox.js';
 import { bottleneckTrace, type HeatFrame } from './heatmap.js';
@@ -25,37 +25,37 @@ export type LeverKind =
   | 'retry-backoff';
 
 export interface Intervention {
-  /** уникальный id: рычаг + узел */
+  /** unique id: lever + node */
   id: string;
   kind: LeverKind;
-  /** узел, к которому применяется (у `shed-demand` — нет) */
+  /** the node it applies to (`shed-demand` has none) */
   stationId?: string;
-  /** величина рычага: +1 прибор, +5 слотов, 0.2 = «на 20%» */
+  /** lever magnitude: +1 server, +5 slots, 0.2 = "by 20%" */
   amount: number;
   label: string;
   /**
-   * Разовая цена внедрения. `undefined` — НЕ ноль, а «не задана»: срок
-   * окупаемости в этом случае не считается вовсе. Ноль означал бы «окупается
-   * сразу», то есть выдавал бы незнание за хорошую новость.
+   * One-off implementation price. `undefined` is NOT zero but "not set": the payback
+   * period is then not computed at all. Zero would mean "pays back immediately",
+   * i.e. it would pass ignorance off as good news.
    */
   capex?: number;
 }
 
-/** Потолок числа приборов — тот же, что у U-кривой Ф24, чтобы ответы были сравнимы. */
+/** Cap on the number of servers — the same as for the economics U-curve, so that answers are comparable. */
 export { MAX_SERVERS };
 
 /**
- * Несёт ли модель ОПЕРАЦИОННУЮ цену рычага.
+ * Whether the model carries the OPERATING price of the lever.
  *
- * Асимметрия, вскрытая замером (30 случайных сетей): за приборы и буфер экономика
- * Ф24 платит каждый шаг (`serverCost`, `bufferCost`), а за «τ −20%» и «cv −0.3» —
- * не платит НИЧЕГО. В сравнении по Δприбыли бесплатный рычаг побеждал в 70%
- * случаев просто потому, что бесплатный.
+ * An asymmetry revealed by measurement (30 random networks): the economics pays for
+ * servers and buffer on every step (`serverCost`, `bufferCost`), but pays NOTHING for
+ * "τ −20%" and "cv −0.3". In a comparison by Δprofit the free lever won in 70% of
+ * cases simply because it was free.
  *
- * Мешать эти рычаги в один рейтинг нельзя: для «оплаченных» Δприбыли — полный
- * ответ, для «неоплаченных» — лишь ВЕРХНЯЯ ГРАНИЦА выгоды, из которой ещё
- * вычитается цена того, чтобы этого добиться. Артефакт обязан показывать их
- * раздельно и спрашивать цену, а не выдавать «ускорьтесь на 20%» за находку.
+ * These levers must not be mixed into one ranking: for the "paid" ones Δprofit is the
+ * full answer, for the "unpaid" ones it is only an UPPER BOUND of the gain, from which
+ * the price of achieving it still has to be subtracted. The artifact must show them
+ * separately and ask for the price instead of presenting "speed up by 20%" as a finding.
  */
 export const LEVER_PAYS_IN_MODEL: Record<LeverKind, boolean> = {
   'add-server': true,
@@ -72,13 +72,13 @@ export function paysInModel(iv: Intervention): boolean {
 }
 
 export interface LeverScales {
-  /** насколько ускоряем обработку, доля (0.2 = на 20% быстрее) */
+  /** how much faster the processing gets, a fraction (0.2 = 20% faster) */
   fasterPct: number;
-  /** абсолютное снижение cv обслуживания */
+  /** absolute reduction of the service cv */
   cvDrop: number;
-  /** насколько срезаем спрос, доля */
+  /** how much demand is shed, a fraction */
   shedPct: number;
-  /** сколько слотов добавляем в буфер */
+  /** how many slots are added to the buffer */
   bufferAdd: number;
 }
 
@@ -96,11 +96,11 @@ function mapStation(net: SandboxNet, id: string, f: (s: SandboxStation) => Sandb
 export class InterventionError extends Error {}
 
 /**
- * Применение интервенции к сети. Чистая функция: возвращает НОВУЮ сеть.
+ * Applies an intervention to a network. A pure function: returns a NEW network.
  *
- * Провенанс переносится вместе с сетью — и это НЕ противоречие: сверка
- * «число в сети ↔ число замера» (`uncertainty.ts`) делается по БАЗОВОЙ сети,
- * а варианты интервенций уходят только в движок.
+ * Provenance is carried along with the network — and that is NOT a contradiction: the
+ * reconciliation "number in the network ↔ measured number" (`uncertainty.ts`) is done on
+ * the BASE network, while intervention variants only go to the engine.
  */
 export function applyIntervention(net: SandboxNet, iv: Intervention): SandboxNet {
   const need = (): string => {
@@ -135,10 +135,10 @@ export function applyIntervention(net: SandboxNet, iv: Intervention): SandboxNet
       const id = need();
       const st = net.stations.find((s) => s.id === id)!;
       /**
-       * Пауза перед повтором с полным джиттером (Brooker/AWS) — физика Ф29:
-       * без паузы повтор при отказе «занято» бесполезен, а лавина повторов топит
-       * систему сильнее исходного сбоя. База берётся от времени обслуживания узла:
-       * ждать заметно меньше, чем длится обработка, бессмысленно.
+       * A pause before a retry with full jitter (Brooker/AWS):
+       * without a pause a retry after a "busy" refusal is useless, and a retry storm sinks
+       * the system harder than the original failure. The base is taken from the node's
+       * service time: waiting noticeably less than the processing takes is pointless.
        */
       return mapStation(net, id, (s) => ({
         ...s,
@@ -157,12 +157,12 @@ export function applyIntervention(net: SandboxNet, iv: Intervention): SandboxNet
 }
 
 /**
- * Узлы, на которых имеет смысл чинить — из СЛЕДА затора (Ф23), а не из средней
- * загрузки. В стохастической системе горлышко переезжает (Roser et al.), и узел,
- * лидировавший треть времени, — такой же кандидат, как «главный»: средняя загрузка
- * этого не показывает, запись показывает.
+ * Nodes worth fixing — taken from the bottleneck TRACE, not from mean utilization.
+ * In a stochastic system the bottleneck migrates (Roser et al.), and a node that
+ * led a third of the time is as much a candidate as the "main" one: mean utilization
+ * does not show this, the recording does.
  *
- * `minShare` — доля времени лидерства, ниже которой узел не рассматривается.
+ * `minShare` — the share of leading time below which a node is not considered.
  */
 export function focusFromTimeline(timeline: HeatFrame[], minShare = 0.15): string[] {
   const spans = bottleneckTrace(timeline);
@@ -182,22 +182,22 @@ export function focusFromTimeline(timeline: HeatFrame[], minShare = 0.15): strin
 }
 
 export interface CandidateOptions {
-  /** узлы-кандидаты; пусто — берутся все станции сети */
+  /** candidate nodes; empty — all stations of the network are taken */
   focus?: string[];
   scales?: Partial<LeverScales>;
   capex?: Partial<Record<LeverKind, number>>;
-  /** потолок числа интервенций (защита от взрыва прогонов) */
+  /** cap on the number of interventions (protection against an explosion of runs) */
   max?: number;
 }
 
 const fmtPct = (x: number): string => `${Math.round(x * 100)}%`;
 
 /**
- * Генерация кандидатов. Рычаг предлагается только там, где он ФИЗИЧЕСКИ применим:
- * убрать прибор можно лишь при c≥2, расширить буфер — лишь при конечном буфере,
- * снизить разброс — лишь когда есть что снижать. Иначе список «рекомендаций»
- * наполовину состоял бы из вариантов, эквивалентных бездействию, и рейтинг
- * выглядел бы содержательнее, чем он есть.
+ * Candidate generation. A lever is offered only where it is PHYSICALLY applicable:
+ * a server can be removed only when c≥2, the buffer widened only when it is finite,
+ * the spread reduced only when there is something to reduce. Otherwise half of the
+ * "recommendations" would be variants equivalent to doing nothing, and the ranking
+ * would look more substantial than it is.
  */
 export function candidateInterventions(net: SandboxNet, opts: CandidateOptions = {}): Intervention[] {
   const sc: LeverScales = { ...DEFAULT_SCALES, ...opts.scales };
@@ -213,12 +213,10 @@ export function candidateInterventions(net: SandboxNet, opts: CandidateOptions =
   for (const st of targets) {
     const name = st.label ?? st.id;
     /**
-     * 🔴 Ф50-Б3 (ревью, HIGH): у станции из пула приборов НЕТ — её мощность это
-     * люди с навыком, и `servers` движок переписывает. Рычаги «+1/−1 прибор»
-     * там физически неприменимы: замер ревьюера показал одинаковую физику при
-     * растущей цене, то есть «−1 прибор» выглядел бы бесплатной экономией.
-     * Правило этого модуля («рычаг предлагается только там, где применим»)
-     * здесь просто не знало про пул.
+     * A pool-staffed station has NO servers of its own — its capacity is people with a
+     * skill, and the engine overwrites `servers`. The "+1/−1 server" levers are physically
+     * inapplicable there: a measurement showed identical physics at a growing price, so
+     * "−1 server" would look like free savings.
      */
     const pooled = st.staffedBy === 'pool';
     if (!pooled && st.servers < MAX_SERVERS) {
@@ -237,7 +235,7 @@ export function candidateInterventions(net: SandboxNet, opts: CandidateOptions =
       const to = Math.max(0, st.serviceCv - sc.cvDrop);
       push({ id: `less-variable:${st.id}`, kind: 'less-variable', stationId: st.id, amount: sc.cvDrop, label: `меньше разброса на «${name}» (cv ${st.serviceCv.toFixed(2)}→${to.toFixed(2)})` });
     }
-    // Ф29: пауза добавляется только там, где повторы уже есть и они БЕЗ паузы
+    // a pause is added only where retries already exist and they have NO pause
     if (st.out.some((e) => e.retry && !e.retry.backoff && e.to !== SANDBOX_DLQ)) {
       push({ id: `retry-backoff:${st.id}`, kind: 'retry-backoff', stationId: st.id, amount: 0, label: `пауза с джиттером перед повтором на «${name}»` });
     }

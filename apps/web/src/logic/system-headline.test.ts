@@ -1,4 +1,4 @@
-/** UX-аудит 06.11: итог прогона словами бизнеса. Числа — из прогона, здесь только подача. */
+/** The run summary in business words. The numbers come from the run; this is presentation only. */
 import { describe, it, expect } from 'vitest';
 import { systemHeadline, timeUnit } from './system-headline.js';
 
@@ -37,7 +37,7 @@ describe('systemHeadline', () => {
   it('потери — три канала (ушедшие, мёртвая очередь, не принятые на вход); dropped — среднее на повтор', () => {
     const h = systemHeadline({ ...base, abandonedShare: 0.196, dlqShare: 0.3, dropped: 3 }, net, 'S2');
     expect(h.lines.find((l) => l.key === 'losses')).toMatchObject({ value: 'уходят, не дождавшись: 19,6% · гибнут после повторов: 30% · не приняты на вход: 3 в среднем за повтор прогона', zone: 'red' });
-    // только мёртвая очередь — строка «Теряем» всё равно есть (ревью: DLQ не показывалась)
+    // only a dead-letter queue — the "losses" line is still there
     expect(systemHeadline({ ...base, dlqShare: 0.3 }, net, 'S2').lines.some((l) => l.key === 'losses')).toBe(true);
   });
 
@@ -69,27 +69,27 @@ describe('systemHeadline', () => {
   });
 
   it('М1 (сквозная private reference case 24.11): шаг с горсткой наблюдений «дольше всего ждут» не называется — он в примечании', () => {
-    // private reference case: «Старший: отдельное решение по залогу» — 3 наблюдения за прогон, ожидание 4,34 ч
+    // private reference case: the senior's separate deposit decision step — 3 observations per run, wait 4.34 h
     const geo = {
       ...base, replications: 30,
       perStation: [{ id: 'S1', rho: 0.39, wq: 0.226, served: 40 }, { id: 'S2', rho: 0.87, wq: 4.34, served: 0.1 }, { id: 'S3', rho: 0.55, wq: 0.75, served: 2 }],
     };
     const h = systemHeadline(geo, { ...net, costs: { unitsPerWeek: 168 } }, null);
     const lw = h.lines.find((l) => l.key === 'longest-wait')!;
-    expect(lw.value).toBe('S3 — 0,8 ч'); // 2 × 30 = 60 наблюдений ≥ 20
+    expect(lw.value).toBe('S3 — 0,8 ч'); // 2 × 30 = 60 observations ≥ 20
     expect(lw.note).toMatch(/дольше ждут на «Проверка» \(4,3 ч\), но там всего 3 наблюдений за прогон — по ним не судим/);
-    // ровно на пороге — уже судим (20 наблюдений)
+    // exactly at the threshold — already judged (20 observations)
     const edge = { ...geo, perStation: geo.perStation.map((s) => (s.id === 'S2' ? { ...s, served: 20 / 30 } : s)) };
     expect(systemHeadline(edge, net, null).lines.find((l) => l.key === 'longest-wait')!.value).toBe('«Проверка» — 4,3 ед. времени');
-    // надёжный шаг один — он и назван
+    // only one reliable step — it is the one named
     const one = { ...geo, perStation: geo.perStation.map((s) => (s.id === 'S1' ? { ...s, served: 0.1 } : s)) };
     expect(systemHeadline(one, net, null).lines.find((l) => l.key === 'longest-wait')!.value).toBe('S3 — 0,8 ед. времени');
-    // все шаги редкие — называется самый долгий, с пометкой
+    // all steps are rare — the longest is named, with a note
     const allThin = { ...geo, perStation: geo.perStation.map((s) => ({ ...s, served: 0.1 })) };
     const t = systemHeadline(allThin, net, null).lines.find((l) => l.key === 'longest-wait')!;
     expect(t.value).toBe('«Проверка» — 4,3 ед. времени');
     expect(t.note).toMatch(/всего 3 наблюдений за прогон — число ненадёжно/);
-    // числа наблюдений нет (старый результат) — как раньше
+    // no observation count (an old result) — as before
     const old = { ...base, perStation: geo.perStation.map(({ served: _s, ...x }) => x) };
     expect(systemHeadline(old, net, null).lines.find((l) => l.key === 'longest-wait')).toMatchObject({ value: '«Проверка» — 4,3 ед. времени', note: 'в среднем в очереди до начала работы' });
     const asBefore = { value: '«Проверка» — 4,3 ед. времени', note: 'в среднем в очереди до начала работы' };

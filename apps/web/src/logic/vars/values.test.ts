@@ -45,7 +45,7 @@ describe('sourcesDisagree', () => {
     expect(d.spread).toBeCloseTo(30 / 130, 12);
     expect(d.disagree).toBe(true);
     expect(sourcesDisagree([v(100), v(110)], 0.2).disagree).toBe(false);
-    // ровно на пороге — не расхождение (строго больше)
+    // exactly at the threshold — not a disagreement (strictly greater)
     expect(sourcesDisagree([v(80), v(100)], 0.2).disagree).toBe(false);
   });
   it('меньше двух значений, нули — без расхождения', () => {

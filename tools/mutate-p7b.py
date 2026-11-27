@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-Мутационный прогон замков П7б (B2B-воронка, люди в динамике, ops funnel / ops staff-dynamics).
+Mutation run for the locks of the B2B funnel and staff dynamics modules (ops funnel / ops staff-dynamics).
 
-Как у mutate-gpi.py: файл читается как есть (newline=''), шаблон обязан встречаться РОВНО один раз
-(иначе SKIPPED, не «убита»); база прогоняется первой и должна быть зелёной; после каждой мутации
-файл восстанавливается из памяти; тот же раннер, что у базы.
+As in mutate-gpi.py: the file is read as is (newline=''), the pattern must occur EXACTLY once
+(otherwise SKIPPED, not "killed"); the baseline runs first and must be green; after each mutation
+the file is restored from memory; the same runner as for the baseline.
 
-Запуск: python tools/mutate-p7b.py
+Run: python tools/mutate-p7b.py
 """
 import io, subprocess, sys, os
 
@@ -21,7 +21,7 @@ S = 'apps/web/src/logic/staff-dynamics.ts'
 C = 'apps/web/src/cli/ops-funnel.ts'
 
 MUTANTS = [
-    # ── воронка: проверка входа ──
+    # ── funnel: input validation ──
     ('F1 вид файла не проверяется', F, "if (raw['kind'] !== FUNNEL_KIND)", "if (false)"),
     ('F2 поток лидов 0 принят', F, "leads['rate'] <= 0)", "leads['rate'] < 0)"),
     ('F3 cv прихода 0 принят', F, "leads['cv'] <= 0)", "leads['cv'] < 0)"),
@@ -39,7 +39,7 @@ MUTANTS = [
     ('F15 длина конверсий типа не проверяется', F, "conv.length !== K", "false"),
     ('F16 отрицательная цена сделки типа принята', F, "(!isNum(c['dealValue']) || c['dealValue'] < 0)", "(!isNum(c['dealValue']))"),
     ('F17 доля типа 0 принята', F, "c['share'] <= 0)", "c['share'] < 0)"),
-    # ── воронка: формула ──
+    # ── funnel: formula ──
     ('F18 дошедшие считают и конверсию самого этапа', F, "prod(c.conv.slice(0, i))", "prod(c.conv.slice(0, i + 1))"),
     ('F19 нагрузка продавцов включает ожидание клиента', F, "const load = arrivalRate * s.work.mean;", "const load = arrivalRate * (s.work.mean + (s.delay?.mean ?? 0));"),
     ('F20 Эрланг C при любом cv работы', F, "exactLeads && (s.work.cv ?? 1) === 1 && rho! < 1", "exactLeads && rho! < 1"),
@@ -50,7 +50,7 @@ MUTANTS = [
     ('F25 цикл с очередями без Σ Wq', F, "cycle: allWq ? cycleNoQueue + stages.reduce((a, s) => a + s.wq!, 0) : null", "cycle: allWq ? cycleNoQueue : null"),
     ('F26 Литтл без λ', F, "wipNoQueue: lam * leadTimeNoQueue", "wipNoQueue: leadTimeNoQueue"),
     ('F27 выручка без цены', F, "revenueRate: wonRate * c.value", "revenueRate: wonRate"),
-    # ── воронка: сеть ──
+    # ── funnel: network ──
     ('F28 ребро с долей 0 вперёд ставится', F, "if (p > 0) edges.push", "if (true) edges.push"),
     ('F29 ребро отказа с долей 0 ставится', F, "if (p < 1) edges.push", "if (true) edges.push"),
     ('F30 метка выигрыша на каждом этапе', F, "const win = i + 1 === K ?", "const win = true ?"),
@@ -59,11 +59,11 @@ MUTANTS = [
     ('F33 неограниченные продавцы — шаг, а не дорога', F, "if (pool === undefined && s.sellers === 'unlimited')", "if (false)"),
     ('F34 экспонента подменена гаммой', F, "if (cv === 1) return { kind: 'exponential', mean: t.mean };", ""),
     ('F35 пул без людей', F, "net.resources = Array.from", "void net; ([] as unknown[]).concat(Array.from"),
-    # ── воронка: прогон ──
+    # ── funnel: run ──
     ('F36 время цикла — без веса числа выигранных', F, "return a + (t !== undefined ? t.departed * t.leadMean : 0); }, 0) / n", "return a + (t !== undefined ? t.leadMean : 0); }, 0) / n"),
     ('F37 поток выигранных не делится на окно', F, "wonRate: ms(runs.map((r) => wonOf(r) / r.windowLen)),", "wonRate: ms(runs.map((r) => wonOf(r) / r.departures)),"),
     ('F38 СКО по репликациям — n вместо n−1', F, "(b - m) * (b - m), 0) / (n - 1))", "(b - m) * (b - m), 0) / n)"),
-    # ── люди: формулы ──
+    # ── staff: formulas ──
     ('S1 доля вакантных без нормировки', S, "const vacancyShare = mu * D / (1 + mu * D);", "const vacancyShare = mu * D;"),
     ('S2 выработка за стаж: μT вместо μ²T', S, "(1 - e) / (mu * mu * T)", "(1 - e) / (mu * T)"),
     ('S3 ступенька: без выработки после T', S, "return r0 * (1 - e) / mu + e / mu;", "return r0 * (1 - e) / mu;"),
@@ -74,14 +74,14 @@ MUTANTS = [
     ('S8 отсутствие от штата, а не от работающих', S, "const absence = (employed - ramp) * a;", "const absence = employed * a;"),
     ('S9 наймы без нормировки', S, "hiresPerTime: N * mu / (1 + mu * D)", "hiresPerTime: N * mu"),
     ('S10 μ=0: потеря на наём — ноль', S, ": rampIntegralLoss(spec.rampUp);", ": 0;"),
-    # ── люди: траектория ──
+    # ── staff: trajectory ──
     ('S11 траектория без разгона', S, "eff[k]! += hireAt === -Infinity ? b - a :", "eff[k]! += true ? b - a :"),
     ('S12 новичок не обнуляет разгон', S, "        hireAt = t;\n", "\n"),
     ('S13 траектория без отсутствия и переработок', S, "const mult = (1 - ((spec.absence?.vacation ?? 0) + (spec.absence?.sick ?? 0))) * (1 + (spec.overtime ?? 0));", "const mult = 1;"),
     ('S14 floor работает как round', S, "path.rounding === 'floor' ? (x: number) => Math.floor(x + 1e-9)", "path.rounding === 'floor' ? (x: number) => Math.round(x)"),
     ('S15 одинаковые ступени не склеиваются', S, "last !== undefined && last.servers === st.servers", "false"),
     ('S16 срок найма не задерживает', S, "t = leave + sample(hd, rng);", "t = leave;"),
-    # ── люди: проверка входа ──
+    # ── staff: input validation ──
     ('S17 отпуск + больничный ≥ 1 принят', S, "if (s >= 1) out.push(", "if (s > 1) out.push("),
     ('S18 шаг больше горизонта принят', S, "p['step'] <= 0 || p['step'] > p['horizon']", "p['step'] <= 0"),
     ('S19 сетка больше 10 000 принята', S, "p['horizon'] / p['step'] > 10_000", "false"),
@@ -92,8 +92,8 @@ MUTANTS = [
     ('C1 перегруз выдаётся за ответ', C, "if (formula.maxRho >= 1) {", "if (formula.maxRho > 1.5) {"),
     ('C2 подсказка числа продавцов этапа на 1 больше', C, "нужно не меньше ${Math.floor(s.load) + 1}", "нужно не меньше ${Math.floor(s.load) + 2}"),
     ('C3 метка объекта не покрывает его числа', C, "p === m || p.startsWith(`${m}/`)", "p === m"),
-    # C4 «метки считаются числами-допущениями» снят как ЭКВИВАЛЕНТНЫЙ: после проверки меток (markOk) чисел в
-    # метках нет — фильтр 'marks' в numberPaths ничего не меняет на годном входе. Стережём саму проверку меток:
+    # C4 "marks are counted as assumption numbers" was dropped as EQUIVALENT: after the mark check (markOk) there are
+    # no numbers in marks — the 'marks' filter in numberPaths changes nothing on valid input. The mark check itself is guarded:
     ('C4a статус метки не проверяется', F, "isObj(m) && typeof m['status'] === 'string' &&", "isObj(m) &&"),
     ('C4b источник метки не проверяется', F, "(m['source'] === undefined || typeof m['source'] === 'string')", "true"),
     ('C4c путь метки без экранирования /', F, "`/marks/${k.replace(/~/g, '~0').replace(/\//g, '~1')}`", "`/marks/${k}`"),

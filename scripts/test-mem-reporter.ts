@@ -1,7 +1,7 @@
 /**
- * U2-П8: репортер главного процесса vitest (`vitest.full.config.ts`): в конце стадии пишет пик RSS ГЛАВНОГО
- * процесса (Vite-сервер, граф модулей, репортеры) в `$OPS_MEM_DIR/main.json` — его сверяет `scripts/test-full.ts`
- * с `MAIN_MB`, и список файлов, пропущенных целиком (`isSkippedFile`). Без `OPS_MEM_DIR` молчит.
+ * Reporter of the main vitest process (`vitest.full.config.ts`): at the end of a stage it writes the peak RSS of
+ * the MAIN process (Vite server, module graph, reporters) to `$OPS_MEM_DIR/main.json` — `scripts/test-full.ts`
+ * compares it with `MAIN_MB` — and the list of files skipped entirely (`isSkippedFile`). Silent without `OPS_MEM_DIR`.
  */
 import { renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,7 +14,7 @@ export default class MemMainReporter {
     const out = join(dir, 'main.json');
     writeFileSync(`${out}.tmp`, JSON.stringify({
       maxRssMb: process.resourceUsage().maxRSS / 1024,
-      // файлы, где не запустился ни один тест: у них проба не пишет запись (afterAll не зовётся) — сторож их не винит
+      // files where no test started: the probe writes no record for them (afterAll is not called) — the guard does not blame them
       skipped: files.filter(isSkippedFile).map((f) => (f.filepath ?? '').replace(/\\/g, '/')),
     }));
     renameSync(`${out}.tmp`, out);

@@ -1,4 +1,4 @@
-/** Ревью a69554e (А2): сырое не теряется и не приклеивается к чужому; импорт и запись строже. */
+/** Raw input is not lost and not attached to a foreign target; import and write are stricter. */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { addClaim, acceptClaim, parseClaims, type Claim } from './claims.js';
 import { setMark } from './param-marks.js';
@@ -90,7 +90,7 @@ describe('А2 ревью: сырое не теряется и не прикле�
     expect(cl.props['about']).toBe('source');
     expect(pickTarget('source')).toBe('SRC');
     expect(pickTarget('S1')).toBe('S1');
-    // замок на вызов (стор в SSR не читается): лента выбирает через pickTarget
+    // a lock on the call (the store is not read in SSR): the feed selects through pickTarget
     const { readFileSync } = await import('node:fs');
     const { resolve } = await import('node:path');
     const raw = readFileSync(resolve(process.cwd(), 'apps/web/src/components/designer/claims-ui.tsx'), 'utf8');

@@ -1,35 +1,35 @@
 /**
- * Общий визуальный слой узла: покраска, значок уровня, полоса очереди.
+ * Shared visual layer of a node: colouring, level icon, queue bar.
  *
- * Этап 2 слияния (вариант «а» из docs/plans/merge-canvas.md): холст и редакторы
- * узлов у вкладок разные — в задаче степперы в границах, в песочнице полный
- * микроменеджмент — а ВИД узла обязан быть одинаковым. Иначе один и тот же затор
- * в двух вкладках выглядит по-разному, и игрок учится читать не систему, а UI.
+ * The canvas and the node editors differ between tabs — a task has steppers
+ * within bounds, the sandbox has full micromanagement — but the LOOK of a node
+ * must be the same. Otherwise the same jam looks different in two tabs, and
+ * the player learns to read the UI, not the system.
  *
- * Два канала (правило Ф23): цвет = занятость `(busy+blocked)/c`, толщина полосы =
- * длина очереди. Значок и штриховка — не-цветовой канал (WCAG 1.4.1).
+ * Two channels: colour = occupancy `(busy+blocked)/c`, bar thickness = queue
+ * length. The icon and hatching are the non-colour channel (WCAG 1.4.1).
  */
 import { heatOf, heatTextColor, queueScale, type HeatStyle } from '../logic/heatmap.js';
 import type { RunContext } from '../logic/run-context.js';
 
 export interface NodeHeat {
-  /** стиль уровня: цвет + значок + штриховка */
+  /** level style: colour + icon + hatching */
   heat: HeatStyle | null;
-  /** true — показан МОМЕНТ записи, а не итог прогона */
+  /** true — a MOMENT of the recording is shown, not the run summary */
   live: boolean;
-  /** занятость для подписи (в режиме кадра) либо ρ итогов */
+  /** occupancy for the label (in frame mode) or ρ of the summary */
   rho: number | undefined;
-  /** очередь: мгновенная в кадре, средняя в итогах */
+  /** queue: instantaneous in a frame, mean in the summary */
   qLen: number | undefined;
-  /** доля заблокированных серверов (0..1) */
+  /** share of blocked servers (0..1) */
   blocked: number;
-  /** заполнение полосы очереди 0..1 */
+  /** queue bar fill 0..1 */
   fill: number;
 }
 
 /**
- * Состояние узла для отрисовки. `fallback` — то, что показывать без записи
- * (итоги прогона); при заданном кадре берётся момент.
+ * Node state for drawing. `fallback` is what to show without a recording
+ * (run summary); with a frame given the moment is taken.
  */
 export function nodeHeat(
   ctx: RunContext | null,
@@ -62,11 +62,11 @@ export function nodeHeat(
 }
 
 /**
- * Значок уровня — тот самый не-цветовой канал.
+ * The level icon — the non-colour channel.
  *
- * 🔴 Ревью 18.09: значок красился ЗАЛИВКОЙ ступени, и «загружен» (#eab308) дал
- * контраст 1.92:1 — символ это ТЕКСТ, ему нужен порог 4.5:1, а не 3:1 рамки.
- * Форма значка (·/▪/▲/⛔/∞) от этого не меняется: канал остаётся не-цветовым.
+ * The icon used to be painted with the level FILL, and "loaded" (#eab308) gave
+ * a 1.92:1 contrast — a symbol is TEXT and needs the 4.5:1 threshold, not the
+ * 3:1 of a border. The icon shape (·/▪/▲/⛔/∞) is unaffected: the channel stays non-colour.
  */
 export function HeatMark({ heat }: { heat: HeatStyle | null }): JSX.Element | null {
   if (!heat) return null;
@@ -77,7 +77,7 @@ export function HeatMark({ heat }: { heat: HeatStyle | null }): JSX.Element | nu
   );
 }
 
-/** Полоса очереди: РАЗМЕР отвечает за длину очереди, цвет — за загрузку. */
+/** Queue bar: SIZE stands for queue length, colour — for utilisation. */
 export function QueueBar({ heat, fill }: { heat: HeatStyle | null; fill: number }): JSX.Element {
   const pattern =
     heat?.pattern === 'solid' ? 'repeating-linear-gradient(90deg, rgba(255,255,255,.5) 0 2px, transparent 2px 4px)'
@@ -89,8 +89,8 @@ export function QueueBar({ heat, fill }: { heat: HeatStyle | null; fill: number 
     <div style={{ height: 6, background: 'var(--surface-sunken)', borderRadius: 3, overflow: 'hidden', margin: '2px 0' }}>
       <div
         style={{
-          /* NaN-заливка молча схлопывалась в 0 % и читалась как «пусто»:
-             при неопределённой загрузке полоса не рисуется вовсе */
+          /* a NaN fill silently collapsed to 0 % and read as "empty":
+             with undefined utilisation the bar is not drawn at all */
           height: '100%',
           width: Number.isFinite(fill) ? `${Math.round(fill * 100)}%` : 0,
           background: heat?.color ?? 'var(--ink-3)',
@@ -101,33 +101,34 @@ export function QueueBar({ heat, fill }: { heat: HeatStyle | null; fill: number 
   );
 }
 
-/** Строка метрик узла — одинаковая в обеих вкладках. */
+/** Node metrics line — the same in both tabs. */
 export function NodeMetrics({ state, extra }: { state: NodeHeat; extra?: string }): JSX.Element | null {
   if (state.rho === undefined) return null;
   /**
-   * 🔴 ЛОЖНО-ЗЕЛЁНОЕ ЧИСЛО. При общем пуле движок возвращает `rho = NaN`
-   * (`rhoUndefined: 'shared-pool'`): доля занятых ПРИБОРОВ станции не существует
-   * как величина, потому что приборы ей не принадлежат — людей делят станции.
+   * A FALSELY GREEN NUMBER. With a shared pool the engine returns `rho = NaN`
+   * (`rhoUndefined: 'shared-pool'`): the share of busy SERVERS of a station does
+   * not exist as a quantity, because the servers do not belong to it — people are
+   * shared between stations.
    *
-   * Панель печатала `NaN.toFixed(2)` и рисовала полоску заливки, и «занят=0.18»
-   * читалось как «свободен», когда человек забит под завязку. Замер на кейсе
-   * sales-team case: PUSH1 `rho=NaN` при очереди 4739 карточек и вердикте движка
-   * «расходится (ρ≥1)» — то есть узел насыщен, а панель показывала спокойствие.
+   * The panel printed `NaN.toFixed(2)` and drew the fill bar, and "busy=0.18"
+   * read as "free" while the person was fully loaded. Measured on the sales-team
+   * case: PUSH1 had `rho=NaN` with a queue of 4739 cards and the engine verdict
+   * "diverges (ρ≥1)" — the node was saturated while the panel showed calm.
    *
-   * Здесь величина НЕ печатается вовсе: вместо неё — прямое указание, по чему
-   * судить о загрузке (очередь), потому что молчание хуже отказа.
+   * The quantity is NOT printed here at all: instead there is a direct pointer to
+   * what to judge the load by (the queue), because silence is worse than a refusal.
    */
   if (!Number.isFinite(state.rho)) {
     return (
       <div className="m muted" title="приборы станции ей не принадлежат: людей делят станции. Смотри очередь и вердикт прогона">
-        {/* 🔴 Ревью Ф52: указание «по чему судить» жило ТОЛЬКО в `title`, то есть
-            открывалось наведением мыши. Обещание комментария «молчание хуже
-            отказа» держалось на честном слове, а замок сертифицировал строку,
-            которой на экране нет. Слово стоит в видимом тексте. */}
-        {/* 🔴 Ревью Ф52: одной строкой указание растило узел с 318 до 436 px и
-            полностью накрывало соседа (шаг раскладки 210 px, у узла нет
-            max-width, текст не переносится). Двумя строками ширина берётся по
-            САМОЙ ДЛИННОЙ — она короче прежней, а слова остаются на экране. */}
+        {/* The "what to judge by" instruction used to live ONLY in `title`, i.e. it
+            opened on mouse hover. The "silence is worse than a refusal" promise
+            rested on trust, and the lock certified a line that is not on
+            screen. The word is in the visible text. */}
+        {/* As one line the instruction grew the node from 318 to 436 px and fully
+            covered its neighbour (layout step 210 px, the node has no
+            max-width, the text does not wrap). As two lines the width follows the
+            LONGEST one — shorter than before, and the words stay on screen. */}
         <div>загрузка не определена (общий пул)</div>
         <div>судить по очереди: {state.live ? 'q' : 'Lq'}={(state.qLen ?? 0).toFixed(1)}</div>
       </div>

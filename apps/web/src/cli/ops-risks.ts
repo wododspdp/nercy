@@ -1,12 +1,12 @@
 /**
- * U3-П3 (этап 8): `ops risks <модель.json>` — риски на узле (лучший / средний / худший — движком, по повторам и вилкам
- * неизмеренных чисел), цена хаоса по узлам (двойник без разброса или с уменьшенным cv) и вклад риск-событий
- * (поломки, неявки, пики потока по часам). Логика — `logic/node-risks.ts`; конверт — общий (`envelope.ts`).
+ * `ops risks <model.json>` — risks per node (best / mean / worst — by the engine, over replications and ranges of
+ * unmeasured numbers), price of chaos per node (a twin without spread or with reduced cv) and the contribution of
+ * risk events (breakdowns, no-shows, hourly flow peaks). Logic — `logic/node-risks.ts`; envelope — shared (`envelope.ts`).
  *
- *   ops risks <модель.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--samples k] [--default-rel r]
+ *   ops risks <model.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--samples k] [--default-rel r]
  *        [--cv-factor f] [--no-chaos] [--no-events] [--out f|-]
  *
- * `--samples 0` или `--default-rel 0` без меток-вилок — мир один (числа как в модели), разброс — только случайность.
+ * `--samples 0`, or `--default-rel 0` without range marks — one world (numbers as in the model), the spread is pure randomness.
  */
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -75,7 +75,7 @@ export function opsRisks(text: string, a: RisksArgs, log: (s: string) => void = 
   const l = loadNet(text);
   if (Array.isArray(l)) return envelope('invalid', meta, l);
   const samples = Math.trunc(a.samples ?? RISK_SAMPLES);
-  // оценка до счёта: прогонов (база + миры + двойники) × событий прогона
+  // estimate before computing: runs (base + worlds + twins) × events per run
   const twins = (a.chaos ? chaosNodes(l.net).length + 1 : 0) + (a.events ? 3 : 0);
   const est = estimateEventCount(l.net, horizon, R) * (1 + samples + twins);
   log(`ops: risks — до ${1 + samples + twins} наборов × R ${R}, ≈ ${Math.round(est / 1e6)} млн событий (≈ ${Math.max(1, Math.round(est / 4e5))} с)`);

@@ -1,8 +1,8 @@
 /**
- * UX-аудит 06.11 (CDP): черновик сети не сохранялся вообще — в localStorage был только `ui.view`, перезагрузка
- * или закрытая вкладка стирали собранную схему, если её не сохранили руками через «Версии». Здесь — чистая часть
- * автосохранения: ключ, обёртка записи, разбор. Хранилище — localStorage браузера (локальный инструмент, один
- * пользователь); секреты сюда не попадают — запись строится тем же экспортом, что отказывает при секрете в слоях.
+ * The network draft used not to be saved at all — localStorage held only `ui.view`, and a reload or a closed tab
+ * erased the assembled diagram unless it was saved by hand through "Версии" (Versions). This is the pure part of
+ * autosave: the key, the record wrapper, the parsing. The storage is the browser's localStorage (a local tool, one
+ * user); secrets do not get here — the record is built by the same export that refuses when layers hold a secret.
  */
 export const DRAFT_KEY = 'designer.draft.v1';
 export const DRAFT_DEBOUNCE_MS = 600;
@@ -13,7 +13,7 @@ export interface DraftStorage {
   removeItem(k: string): void;
 }
 
-/** localStorage, если он есть и доступен (в тестах node и в приватном режиме — нет). */
+/** localStorage, if it exists and is accessible (not in node tests or in private mode). */
 export function draftStorage(): DraftStorage | null {
   try {
     return typeof localStorage !== 'undefined' ? localStorage : null;
@@ -29,7 +29,7 @@ export function packDraft(text: string, at: Date): string {
   return JSON.stringify(rec);
 }
 
-/** Битая или чужая запись — null (не ронять старт приложения). */
+/** A broken or foreign record — null (must not crash application start). */
 export function unpackDraft(raw: string | null): DraftRecord | null {
   if (raw === null) return null;
   try {
@@ -42,7 +42,7 @@ export function unpackDraft(raw: string | null): DraftRecord | null {
   }
 }
 
-/** «06.11 21:40» — когда сохранён черновик (для сообщения о восстановлении). */
+/** "06.11 21:40" — when the draft was saved (for the restore message). */
 export function draftTime(at: string): string {
   const d = new Date(at);
   const p = (n: number) => String(n).padStart(2, '0');

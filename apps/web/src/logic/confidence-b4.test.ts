@@ -1,7 +1,7 @@
 /**
- * Б4: уверенность числа видна на узле, в окне шага и в карточке решения.
- * Правило: «решено» ставит человек; «подтверждено» — журнал или два источника РАЗНОГО вида от РАЗНЫХ ролей
- * (один человек под двумя видами — всё ещё черновик); остальное — черновик.
+ * The confidence of a number is visible on the node, in the step window and in the decision card.
+ * The rule: "decided" is set by a person; "confirmed" — by a log or by two sources of DIFFERENT kinds from DIFFERENT roles
+ * (one person under two kinds is still a draft); everything else is a draft.
  */
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -142,7 +142,6 @@ describe('Б4: «решено» в окне шага', () => {
   });
 });
 
-// ревью 90383e1
 describe('Б4: ревью — «решено» не переживает правку и не рождается из «не задано»', () => {
   const edit = (net: SandboxNet, id: string, cv: number): SandboxNet => ({ ...net, stations: net.stations.map((s) => (s.id === id ? { ...s, serviceCv: cv } : s)) });
   it('HIGH-1: «условно»/«из интервью» без источников + «решено» → правка числа снимает «решено»', () => {

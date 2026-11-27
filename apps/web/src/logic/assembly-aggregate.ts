@@ -1,42 +1,46 @@
 /**
- * Ф27 — агрегат метрик сборки по репликациям (React-free).
+ * Aggregate of assembly (join) metrics over replications (React-free).
  *
- * Живёт отдельным модулем по двум причинам. Первая — правило проекта: логика в
- * `logic/*`, без React. Вторая важнее: пока эта арифметика жила внутри стора,
- * тест мог проверять только СВОЮ копию формулы, а значит согласился бы с любой
- * ошибкой в продукте. Ревью поймало ровно такую ошибку живым замером.
+ * It lives in its own module for two reasons. First, the project rule: logic
+ * goes in `logic/*`, without React. The second matters more: while this
+ * arithmetic lived inside the store, a test could only check ITS OWN copy of the
+ * formula and would therefore agree with any bug in the product. Exactly such a
+ * bug was caught by a live measurement.
  *
- * Что было неверно. Репликация, не собравшая в окне ни одной заявки, отдаёт
- * `assemblyMean = 0` и попадала в среднее наравне с остальными, тогда как времена
- * ветвей усреднялись только по дошедшим. На экране: сборка 2542 против
- * медленнейшей ветви 2689 — число ВНЕ рамки `max ≤ сборка ≤ Σ`, которую панель
- * сама же рисует, и подпись «в 0.97× дольше», то есть сборка выглядела БЫСТРЕЕ
- * ветви — обратное уроку фазы. Занижение доходило до −80% (5528 → 1106).
+ * What was wrong. A replication that assembled no request within the window
+ * returns `assemblyMean = 0` and was averaged on a par with the others, whereas
+ * branch times were averaged only over arrivals. On screen: assembly 2542
+ * against a slowest branch of 2689 — a number OUTSIDE the `max ≤ assembly ≤ Σ`
+ * frame that the panel itself draws, and a caption "0.97× longer", i.e. the
+ * assembly looked FASTER than a branch — the opposite of the lesson. The
+ * understatement reached −80% (5528 → 1106).
  *
- * Принципы агрегата:
- *  • время сборки взвешивается по числу СОБРАННЫХ родителей: репликации без
- *    сборок нечего сказать о времени сборки, и голоса у неё нет;
- *  • время ветви усредняется по её СВОИМ наблюдениям (`branchSojournCount`);
- *  • число ветвей — максимум по репликациям, а не из нулевой (иначе «0 ветви»);
- *  • нет данных → `NaN`, а не 0. Ноль означал бы «сборка мгновенная» — самое
- *    опасное из возможных врак, потому что выглядит как хороший результат.
+ * Principles of the aggregate:
+ *  • assembly time is weighted by the number of ASSEMBLED parents: a
+ *    replication without assemblies has nothing to say about assembly time and
+ *    gets no vote;
+ *  • a branch's time is averaged over ITS OWN observations (`branchSojournCount`);
+ *  • the branch count is the maximum over replications, not taken from
+ *    replication zero (otherwise "0 branches");
+ *  • no data → `NaN`, not 0. Zero would mean "assembly is instant" — the most
+ *    dangerous lie possible, because it looks like a good result.
  */
 import type { RunResult, JoinMetrics } from '@ops/core';
 
 export interface AggregatedJoin {
   id: string;
-  /** собранных родителей суммарно по репликациям; 0 → времена = NaN */
+  /** parents assembled, summed over replications; 0 → times = NaN */
   assembled: number;
   assemblyMean: number;
   assemblyP95: number;
-  /** по индексу ветви; NaN — ветвь в окне не наблюдалась */
+  /** indexed by branch; NaN — the branch was not observed within the window */
   branchSojournMean: number[];
   branchWaitMean: number;
   lateBranches: number;
   orphanBranches: number;
 }
 
-/** id барьеров, встреченные ХОТЯ БЫ в одной репликации (не только в нулевой). */
+/** ids of join barriers seen in AT LEAST one replication (not only in replication zero). */
 export function joinIdsOf(reps: readonly RunResult[]): string[] {
   const seen: string[] = [];
   for (const r of reps) {
@@ -77,7 +81,7 @@ export function aggregateJoins(reps: readonly RunResult[]): AggregatedJoin[] {
         return den > 0 ? num / den : NaN;
       }),
       branchWaitMean: weighted((j) => j.branchWaitMean),
-      // счётчики — именно среднее ПО РЕПЛИКАЦИЯМ: «сколько такого бывает за прогон»
+      // counters are a plain mean OVER REPLICATIONS: "how many of these happen per run"
       lateBranches: plainMean(mine.map((j) => j.lateBranches)),
       orphanBranches: plainMean(mine.map((j) => j.orphanBranches)),
     };

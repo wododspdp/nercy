@@ -7,7 +7,7 @@ import { toNetworkCfg, validateSandbox, sandboxTelemetryPlan } from './sandbox.j
 const cfg = toNetworkCfg(scaleNet({ stations: 12, people: 0, lambda: 2 }));
 const runs: RunCfg[] = Array.from({ length: 6 }, (_, r) => ({ seed: 7, replication: r, warmup: 20, horizon: 200 }));
 
-/** «Воркеры» с разной задержкой: реплики завершаются НЕ по порядку. */
+/** "Workers" with different delays: replications finish OUT of order. */
 function jittered(parallel: number, log: { live: number; max: number }): RepExecutor {
   return {
     parallel,
@@ -16,7 +16,7 @@ function jittered(parallel: number, log: { live: number; max: number }): RepExec
       log.max = Math.max(log.max, log.live);
       await new Promise((r) => setTimeout(r, ((run.replication ?? 0) * 7) % 5));
       log.live--;
-      return structuredClone(simulate(c, run)); // как через postMessage
+      return structuredClone(simulate(c, run)); // as through postMessage
     },
   };
 }
@@ -28,7 +28,7 @@ describe('Ф5а: пул реплик', () => {
     const par = await runReplications(cfg, runs, jittered(4, log));
     expect(par.map((r) => r.stations.map((s) => [s.id, s.rho, s.Wq]))).toEqual(seq.map((r) => r.stations.map((s) => [s.id, s.rho, s.Wq])));
     expect(par.map((r) => r.arrivals)).toEqual(seq.map((r) => r.arrivals));
-    expect(log.max).toBe(4); // больше «воркеров», чем есть, не занимается
+    expect(log.max).toBe(4); // no more "workers" than exist are engaged
   });
 
   it('прогресс доходит до R/R; ошибка реплики — ошибка прогона', async () => {
@@ -54,7 +54,7 @@ describe('Ф5а: прогон стора — через исполнитель; 
     const { SANDBOX_EVENT_BUDGET, estimateEventCount } = await import('./sandbox.js');
     const S = useSandboxStore.getState;
     try {
-      // сеть, где R=5 даёт между 1× и 4× бюджета
+      // a network where R=5 gives between 1× and 4× the budget
       const net = scaleNet({ stations: 60, people: 0, lambda: 2 });
       const horizon = Math.ceil(1.5 * SANDBOX_EVENT_BUDGET / estimateEventCount(net, 1, 5));
       const ev = estimateEventCount(net, horizon, 5);
@@ -66,14 +66,14 @@ describe('Ф5а: прогон стора — через исполнитель; 
       useSandboxStore.setState({ replications: 5 });
       S().importJson(JSON.stringify({ net, positions: {} }));
       S().setRunWindow(S().warmup, horizon);
-      expect(heavy()).toBe(true); // главный поток — прежний бюджет
+      expect(heavy()).toBe(true); // the main thread — the previous budget
       let calls = 0;
       const pool: RepExecutor = { parallel: 4, run: async (c, r) => { calls++; return simulate(c, r); } };
       setRepExecutorFactory(() => pool, 4);
-      S().setRunWindow(S().warmup, horizon); // пересчёт проверки
+      S().setRunWindow(S().warmup, horizon); // recompute the check
       expect(heavy()).toBe(false);
-      S().setRunWindow(50, 400); // сам прогон — коротко
-      useSandboxStore.setState({ autoPrecision: false }); // тест про ровно R реплик через пул (без добора точности)
+      S().setRunWindow(50, 400); // the run itself — short
+      useSandboxStore.setState({ autoPrecision: false }); // the test is about exactly R replications through the pool (without adding replications for precision)
       await S().run();
       expect(calls).toBe(5);
       expect(S().result).not.toBeNull();
@@ -85,7 +85,7 @@ describe('Ф5а: прогон стора — через исполнитель; 
 });
 
 describe('ревью 5а: пул воркеров переживает сбой; отмена и стоп после ошибки', () => {
-  /** Поддельный Worker: отвечает эхом; `crash` — вместо ответа событие error. */
+  /** A fake Worker: echoes back; `crash` — an error event instead of a reply. */
   class FakeWorker extends EventTarget {
     static made = 0;
     terminated = false;
@@ -125,7 +125,7 @@ describe('ревью 5а: пул воркеров переживает сбой;
     await expect(busy).resolves.toBe(2);
     await expect(queued).rejects.toThrow('отменено');
     let started = 0;
-    // две дорожки: реплика 1 падает сразу, дорожка с медленной репликой 0 после неё не берёт новых
+    // two lanes: replication 1 fails at once, the lane with the slow replication 0 takes no new ones after that
     const exec: RepExecutor = {
       parallel: 2,
       run: async (c, r) => {
@@ -136,7 +136,7 @@ describe('ревью 5а: пул воркеров переживает сбой;
       },
     };
     await expect(runReplications(cfg, runs, exec)).rejects.toThrow('упала');
-    await new Promise((res) => setTimeout(res, 100)); // дать живой дорожке шанс взять следующие
-    expect(started).toBe(2); // 0 и 1; 2..5 не начинались
+    await new Promise((res) => setTimeout(res, 100)); // give the live lane a chance to take the next ones
+    expect(started).toBe(2); // 0 and 1; 2..5 never started
   });
 });

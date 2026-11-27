@@ -1,13 +1,14 @@
 /**
- * Калькулятор 12.11, вариант 1 (владелец: «по порядку»): сравнение вариантов — в окне «Сводки» и с добором точности.
+ * Variant comparison — on the Summary's window and with automatic precision top-up.
  *
- * Было: своё окно (22000) и 5 повторов → «как есть» мастерской в сравнении 31,2 ч при 30 ч в «Сводке» — одно и то же
- * число на двух экранах разное. Стало:
- *  - окно и сид — как у «Сводки»; повтор r — тот же `simulate(seed, replication r)`, поэтому у «как есть» первые
- *    повторы совпадают со «Сводкой» бит-в-бит;
- *  - повторы считаются через исполнитель прогона (воркеры) — вкладка не замирает;
- *  - добор, пока КАЖДАЯ разница не решена: «лучше/хуже» значимо, или интервал разности уже ≤ цели (±1%, хвост ±2%)
- *    от базы — «практически равны»; и пока сама база не точна, как в «Сводке». Потолки — те же, что у «Сводки».
+ * With its own window (22000) and 5 replications the comparison showed the workshop's "as is" at 31.2 h against
+ * 30 h in the Summary — the same number differing between two screens. Therefore:
+ *  - window and seed are the Summary's; replication r is the same `simulate(seed, replication r)`, so for "as is"
+ *    the first replications match the Summary bit for bit;
+ *  - replications run through the run executor (workers) — the tab does not freeze;
+ *  - replications are added until EVERY difference is resolved: "better/worse" is significant, or the difference
+ *    interval is already ≤ the target (±1%, tail ±2%) of the base — "practically equal"; and until the base itself
+ *    is as precise as in the Summary. The caps are the same as the Summary's.
  */
 import { toNetworkCfg, validateSandbox, estimateEventCount } from './sandbox.js';
 import { runReplications, type RepExecutor } from './rep-pool.js';
@@ -25,26 +26,27 @@ export interface CompareAutoCfg {
   horizon: number;
   metric: CompareMetricId;
   economics: EconomicsSpec;
-  /** с чего начать (не меньше 10); обычно — сколько повторов понадобилось «Сводке» */
+  /** where to start (at least 10); usually the number of replications the Summary needed */
   startR?: number;
-  /** false — ровно startR повторов, без добора (поле R задано явно) */
+  /** false — exactly startR replications, no top-up (the R field was set explicitly) */
   auto?: boolean;
 }
 
 export interface ComparePrecision {
   reps: number;
   met: boolean;
-  /** что не решено, если не дотянули */
+  /** what remains unresolved if the cap was reached */
   note: string;
   /**
-   * Ревью c788f80 №1: что ПЕЧАТАТЬ в колонке значения — та же оценка и те же повторы, что у «Сводки» (первые
-   * `display.R`): p95 — квантиль объединённой выборки, остальное — среднее по повторам. Вердикт — по всем повторам.
-   * Было: среднее p95 по повторам → «28» в «Сводке» и «30» в сравнении (мастерская, сид 3).
+   * What to PRINT in the value column — the same estimator and the same replications as the Summary (the first
+   * `display.R`): p95 is a quantile of the pooled sample, the rest is the mean over replications. The verdict uses
+   * all replications. (Averaging p95 over replications gave "28" in the Summary and "30" in the comparison —
+   * workshop, seed 3.)
    */
   display: { R: number; value: Record<string, number> };
 }
 
-/** Значение метрики по первым R повторам — оценкой «Сводки» (p95 — объединённая выборка). */
+/** Metric value over the first R replications — using the Summary's estimator (p95 — pooled sample). */
 export function displayValue(reps: readonly RunResult[], R: number, metric: CompareMetricId, pick: (r: RunResult) => number): number {
   const head = reps.slice(0, R);
   if (head.length === 0) return NaN;
@@ -58,12 +60,12 @@ export function displayValue(reps: readonly RunResult[], R: number, metric: Comp
   return head.reduce((a, r) => a + pick(r), 0) / head.length;
 }
 
-/** Цель точности для метрики сравнения: хвост (p95) — ±2%, остальное — ±1%. */
+/** Precision target for a comparison metric: tail (p95) — ±2%, the rest — ±1%. */
 export const compareTarget = (metric: CompareMetricId): number => targetOf(metric);
 
 /**
- * Сколько всего повторов нужно по готовому отчёту (≤ R — достаточно). Чистая функция: решение о доборе проверяется
- * без прогонов.
+ * How many replications are needed in total given a finished report (≤ R — enough). A pure function: the top-up
+ * decision can be tested without runs.
  */
 export function compareNeed(report: ScenarioReport, metric: CompareMetricId, R: number): { want: number; unresolved: string[] } {
   const target = compareTarget(metric);
@@ -72,36 +74,36 @@ export function compareNeed(report: ScenarioReport, metric: CompareMetricId, R: 
   const scale = Math.abs(base.mean);
   const unresolved: string[] = [];
   let want = R;
-  // ревью c788f80 №5: база около нуля (нет потерь, прибыль ≈ 0) — «±1% от нуля» не определён; добирать повторы до
-  // потолка бессмысленно — сказать и остановиться
+  // the base is near zero (no losses, profit ≈ 0) — "±1% of zero" is undefined; topping up to the cap is
+  // pointless — say so and stop
   if (!(scale > 0)) {
     const open = report.rows.filter((r) => r.id !== base.id && r.verdict === 'indistinguishable' && !(r.ciHi - r.ciLo === 0));
     return { want: R, unresolved: open.map((r) => `«${r.label}»: база около нуля — точность в процентах не определена`) };
   }
-  // база — как в «Сводке»
+  // the base — as in the Summary
   const bp = metricPrecision(base.perRep);
   const baseExcess = scale > 0 ? bp.hw / scale / target : 0;
   if (baseExcess > 1) { unresolved.push(`база «${base.label}» ±${(100 * bp.hw / scale).toFixed(1)}%`); want = Math.max(want, nextReps(R, baseExcess, Number.MAX_SAFE_INTEGER)); }
   for (const row of report.rows) {
     if (row.id === base.id || row.verdict === 'not-run' || row.verdict === 'better' || row.verdict === 'worse') continue;
-    // «неразличимы», но интервал разности уже уже цели — практически равны, решено.
-    // (`diff` — сама разность; полуширина — из границ интервала)
+    // "indistinguishable", but the difference interval is already narrower than the target — practically equal, resolved.
+    // (`diff` is the difference itself; the half-width comes from the interval bounds)
     const half = (row.ciHi - row.ciLo) / 2;
     if (Number.isFinite(half) && half <= target * scale) continue;
     unresolved.push(`«${row.label}» против базы`);
     const need = row.replicationsNeeded !== null && Number.isFinite(row.replicationsNeeded) ? row.replicationsNeeded : R * 2;
-    // интервал разности ~1/√R — сколько нужно, чтобы он сжался до цели (если эффект нулевой, значимость не наступит)
+    // the difference interval shrinks as ~1/√R — how many are needed for it to reach the target (with a zero effect, significance never comes)
     const shrink = Number.isFinite(half) && scale > 0 ? Math.ceil(R * (half / (target * scale)) ** 2 * 1.2) : R * 2;
     want = Math.max(want, Math.min(need, shrink), R + 5);
   }
   return { want, unresolved };
 }
 
-/** Общий потолок повторов на ВАРИАНТ: события всех вариантов за повтор — в общий бюджет добора. */
+/** Overall replication cap per VARIANT: events of all variants per replication count against the shared top-up budget. */
 export function compareCap(specs: readonly ScenarioSpec[], horizon: number, floor: number): number {
   let perRep = 0;
   for (const s of specs) {
-    try { perRep += estimateEventCount(s.net, horizon, 1); } catch { /* вырожденная сеть — её отклонит проверка */ }
+    try { perRep += estimateEventCount(s.net, horizon, 1); } catch { /* a degenerate network — validation will reject it */ }
   }
   return maxRepsByEvents(perRep, floor);
 }
@@ -112,12 +114,12 @@ export async function autoCompare(
   exec: RepExecutor,
   onProgress?: (text: string) => void,
   withAllMetrics = false,
-  // U2-П7 (Б-823): повторы итога (по сценарию, ровно `precision.reps`) — вторая метрика (потери) без нового прогона
+  // replications of the final result (per scenario, exactly `precision.reps`) — allow a second metric (losses) without a new run
 ): Promise<{ report: ScenarioReport; multi: MultiMetricReport | null; precision: ComparePrecision; reps: PrecomputedReps }> {
   const auto = cfg.auto !== false;
   const startR = Math.max(auto ? PRECISION_MIN_REPS : 1, Math.trunc(cfg.startR ?? PRECISION_MIN_REPS));
   const cap = auto ? Math.max(startR, compareCap(specs, cfg.horizon, startR)) : startR;
-  // только проходящие проверку: остальные отчёт отклонит сам (с причиной), прогонять их нечего
+  // only those passing validation: the report rejects the rest itself (with a reason), there is no point running them
   const valid = specs.filter((s) => validateSandbox(s.net, { horizon: cfg.horizon, replications: startR, eventBudget: Infinity }).every((i) => i.severity !== 'error'));
   const reps = new Map<string, RunResult[]>(valid.map((s) => [s.id, []]));
   const runCfg = (R: number) => ({ seed: cfg.seed, R, warmup: cfg.warmup, horizon: cfg.horizon, metric: cfg.metric, economics: cfg.economics });
@@ -131,7 +133,7 @@ export async function autoCompare(
       have.push(...await runReplications(toNetworkCfg(s.net), runs, exec, (d) => onProgress?.(`«${s.label}»: повторы ${base + d}/${R}…`)));
     }
   };
-  // ревью c788f80 №4: «вердикт по всем метрикам» — добор и «решено» по КАЖДОЙ из пяти (прибыль в семью не входит)
+  // "verdict across all metrics" — top-up and "resolved" for EACH of the five (profit is not part of the family)
   const metrics: CompareMetricId[] = withAllMetrics ? SCENARIO_METRICS.map((m) => m.id) : [cfg.metric];
   let R = startR;
   for (;;) {

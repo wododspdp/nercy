@@ -1,7 +1,7 @@
 /**
- * П2.2 (ядро): темп шага при ВЫТЕСНЕНИИ. Возобновлённая заявка берёт остаток работы, уже умноженный на темп в
- * момент первого начала, — второй раз не умножается. Известный ответ: темп 2 круглые сутки при ровном времени
- * (deterministic) = вдвое большее время, бит-в-бит, и при вытеснении тоже.
+ * Step pace under PREEMPTION. A resumed item takes the remaining work, which was already multiplied by the pace at
+ * the moment it first started — it is not multiplied a second time. Known answer: pace 2 around the clock with even
+ * (deterministic) time = twice the time, bit-for-bit, under preemption too.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg } from './index.js';

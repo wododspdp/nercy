@@ -1,29 +1,28 @@
 /**
- * SRE-метрики (корпус 2.15). Чистые функции.
+ * SRE metrics (corpus 2.15). Pure functions.
  *   Error budget = 1 − SLO.  Availability = MTBF/(MTBF + MTTR).
  */
 
-/** Бюджет ошибок: доля времени/запросов, которую МОЖНО потратить на отказ. */
+/** Error budget: the share of time/requests that MAY be spent on failure. */
 export function errorBudget(slo: number): number {
   if (!(slo >= 0 && slo <= 1)) throw new Error('errorBudget: slo в [0,1]');
   return 1 - slo;
 }
 
 /**
- * Доступность из MTBF/MTTR: A = MTBF/(MTBF + MTTR).
+ * Availability from MTBF/MTTR: A = MTBF/(MTBF + MTTR).
  *
- * 🔴 Аудит 15.09.2026: здесь `mtbf` — НАРАБОТКА ДО ОТКАЗА (MTTF), то есть время
- * РАБОТЫ между двумя ремонтами, а не «время между отказами» в буквальном смысле.
- * Разница не косметическая. В индустрии ходит тождество MTBF = MTTF + MTTR: если
- * подставить сюда такой MTBF, время ремонта попадёт в знаменатель ДВАЖДЫ и
- * доступность окажется завышенной. Замер: MTTF = 100, MTTR = 10 → правильный
- * ответ 100/110 = 0.9091, а подстановка «времени между отказами» 110 даёт
- * 110/120 = 0.9167. Формула самосогласована ТОЛЬКО при трактовке mtbf = MTTF,
- * и прежняя глосса выбирала ровно ту трактовку, при которой формула ломается.
+ * Here `mtbf` is the time TO failure (MTTF): the UPTIME between two repairs,
+ * not the literal "time between failures". The difference is not cosmetic.
+ * The identity MTBF = MTTF + MTTR is common in the industry; plug that MTBF
+ * in and the repair time enters the denominator TWICE, overstating
+ * availability. Example: MTTF = 100, MTTR = 10 → the correct answer is
+ * 100/110 = 0.9091, while the "time between failures" 110 gives
+ * 110/120 = 0.9167. The formula is self-consistent ONLY when mtbf = MTTF.
  *
- * MTTR — среднее время восстановления (одни единицы измерения у обоих).
- * Модель предполагает, что отказы и ремонты чередуются, а доля аптайма считается
- * на длинном горизонте (стационарная готовность), а не за одно окно.
+ * MTTR is the mean time to repair (same units for both).
+ * The model assumes failures and repairs alternate and the uptime share is
+ * taken over a long horizon (steady-state availability), not a single window.
  */
 export function availabilityFromMtbf(mtbf: number, mttr: number): number {
   if (mtbf <= 0) throw new Error('availabilityFromMtbf: mtbf > 0');

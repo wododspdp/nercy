@@ -1,9 +1,9 @@
 /**
- * Б-205 / Б-180 / Б-20 / Б-44 (23.11.2026): замки UI мотивации и панели «Отчёт».
- *  • правка отделов/дохода/людей — чистые функции; итог читает тот же `motivationFromDepartments`, что CLI;
- *  • редактор показывает поля дохода роли и человека, роль-источник, присутствие, отдел человека;
- *  • панель «Отчёт» показывает те же разделы, что `ops report` (отделы, мотивация, «держится/измерить», метки),
- *    гипотеза помечена как гипотеза.
+ * Locks on the motivation UI and the report panel.
+ *  • edits of departments/income/people are pure functions; the outcome is read by the same `motivationFromDepartments` as the CLI;
+ *  • the editor shows the income fields of a role and a person, the source role, presence, the person's department;
+ *  • the report panel shows the same sections as `ops report` (departments, motivation, "holds/measure", marks),
+ *    a hypothesis is marked as a hypothesis.
  */
 import { describe, expect, it } from 'vitest';
 import React from 'react';
@@ -170,7 +170,7 @@ describe('Б-20/Б-44/Б-205: панель «Отчёт» — те же разд
     const html = renderToStaticMarkup(React.createElement(OnePagerView, { input: reportPanelInput(input0, st.net, x), onToggle: () => {}, onPrint: () => {}, onMarkdown: () => {}, extrasState: 'fresh', onCompute: () => {} }));
     expect(html).toContain('data-hypothesis');
     expect(html).toContain('гипотеза, не расчёт');
-    // обезличенный: имён людей нет нигде
+    // anonymised: people's names are nowhere
     expect(html).not.toMatch(/Менеджер [АБВ]|Старший Г/);
   }, 300_000);
 

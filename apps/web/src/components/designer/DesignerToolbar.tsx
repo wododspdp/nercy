@@ -1,7 +1,7 @@
 /**
- * ИНСТРУМЕНТЫ ПРОЕКТИРОВЩИКА: органы прогона (полоса сверху) и лоток «Узлы и связи» (нижняя панель).
- * Блок 2 (В2): прежняя полоса инструментов с лотками пресетов/JSON/переменных/слоя удалена — эти
- * панели живут в нижней панели `DesignerPanel`.
+ * DESIGNER TOOLS: run controls (the top strip) and the "nodes and edges" tray (the bottom panel).
+ * The earlier toolbar with trays for presets/JSON/variables/layer is removed — those
+ * panels live in the bottom panel of `DesignerPanel`.
  */
 import { useEffect, useRef } from 'react';
 import { useSandboxStore } from '../../sandbox-store.js';
@@ -11,11 +11,11 @@ import { NodesPanel } from '../sandbox-tools.js';
 import { MotivationEditor } from '../MotivationEditor.js';
 
 /**
- * Органы прогона. TODO(слияние, Ф-П7): это КОПИЯ ряда `appbar__row` из
- * `SandboxPanel.tsx`. Вынести его в общий компонент нельзя без правки замков
- * `ui-layout.test.ts`: они читают исходник Конструктора и требуют, чтобы
- * «▶ Прогон схемы», «↶ (», «↺ Сброс», «⚙ Параметры» стояли литералами внутри
- * его шапки. При паритете — один компонент и перенос замков на него.
+ * Run controls. TODO: this is a COPY of the `appbar__row` row from
+ * `SandboxPanel.tsx`. It cannot be moved to a shared component without changing the locks in
+ * `ui-layout.test.ts`: they read the sandbox source and require the run, undo,
+ * reset and parameters button labels to stand as literals inside
+ * its header. At parity — one component and the locks moved onto it.
  */
 export function RunControls(): JSX.Element {
   const seed = useSandboxStore((s) => s.seed);
@@ -29,11 +29,11 @@ export function RunControls(): JSX.Element {
   const undoDepth = useSandboxStore((s) => s.undoStack.length);
   const redo = useSandboxStore((s) => s.redo);
   const redoDepth = useSandboxStore((s) => s.redoStack.length);
-  // UX-аудит 07.11: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y — как в любом редакторе; в полях ввода — их собственная отмена
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y — as in any editor; input fields keep their own undo
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const a = undoHotkey(e);
-      // ревью-2 07.11: открыто модальное окно (решение, подтверждение) — история сети не трогается
+      // a modal window is open (decision, confirmation) — the network history is not touched
       if (a === null || isTextTarget(e.target) || document.querySelector('[aria-modal="true"], dialog[open]') !== null) return;
       e.preventDefault();
       if (a === 'undo') useSandboxStore.getState().undo(); else useSandboxStore.getState().redo();
@@ -43,7 +43,7 @@ export function RunControls(): JSX.Element {
   }, []);
   const issues = useSandboxStore((s) => s.issues);
   const hasErrors = issues.some((i) => i.severity === 'error');
-  // UX-аудит 06.11: Esc и клик мимо закрывают «Параметры» (раньше висели, пока не нажмёшь снова)
+  // Esc and a click outside close the parameters popup (it used to stay until pressed again)
   const popRef = useRef<HTMLDetailsElement>(null);
   useDismissDetails(popRef);
   return (
@@ -61,7 +61,7 @@ export function RunControls(): JSX.Element {
         </div>
       </details>
       <button className="go" disabled={running || hasErrors} onClick={() => void run()}>▶ Прогон схемы</button>
-      {/* UX-аудит 07.11: счётчик «↶ (N)» был шумом — глубина ушла в подсказку; есть повтор отменённого */}
+      {/* the undo counter was noise — the depth went into the tooltip; redo is available */}
       <button className="icon" title={undoDepth === 0 ? 'отменять нечего' : `отменить последнюю правку сети (Ctrl+Z) · можно отменить ещё ${undoDepth}`} disabled={undoDepth === 0} onClick={() => undo()}>↶ Отменить</button>
       <button className="icon" title={redoDepth === 0 ? 'повторять нечего' : `вернуть отменённое (Ctrl+Shift+Z) · можно вернуть ${redoDepth}`} disabled={redoDepth === 0} onClick={() => redo()}>↷ Вернуть</button>
       <button className="icon" title="вернуть стартовую сеть" onClick={() => reset()}>↺ Сброс</button>
@@ -69,7 +69,7 @@ export function RunControls(): JSX.Element {
   );
 }
 
-/** Лоток «Узлы и связи»: список узлов, пулы людей, правила. */
+/** The "nodes and edges" tray: the node list, people pools, rules. */
 export function NetTray(): JSX.Element {
   return (
     <div className="designer-tray panel">
@@ -83,7 +83,7 @@ export function NetTray(): JSX.Element {
   );
 }
 
-/** UX-аудит 07.11: клавиша → действие истории. По физической клавише (`code`), чтобы работало и в русской раскладке. */
+/** Key → history action. By the physical key (`code`), so that it works in a non-Latin layout too. */
 export function undoHotkey(e: { code: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }): 'undo' | 'redo' | null {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
   if (e.code === 'KeyZ') return e.shiftKey ? 'redo' : 'undo';
@@ -91,7 +91,7 @@ export function undoHotkey(e: { code: string; ctrlKey: boolean; metaKey: boolean
   return null;
 }
 
-/** фокус в поле ввода — Ctrl+Z принадлежит полю (отмена набранного), не сети */
+/** focus is in an input field — Ctrl+Z belongs to the field (undo of typing), not to the network */
 export function isTextTarget(t: EventTarget | null): boolean {
   const el = t as { tagName?: string; isContentEditable?: boolean } | null;
   if (el === null || typeof el !== 'object') return false;

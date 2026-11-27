@@ -1,8 +1,8 @@
 /**
- * Журнал событий модели (`telemetry.eventLog`). Судьи:
- *  - средняя по визитам «начало − поступление» = Wq станции, посчитанный движком своим путём;
- *  - средняя «конец − начало» ≈ заданное время работы;
- *  - только учёт: с флагом и без — те же числа до бита.
+ * Model event log (`telemetry.eventLog`). Judges:
+ *  - the mean over visits of "start − arrival" = the station's Wq computed by the engine its own way;
+ *  - the mean of "end − start" ≈ the configured service time;
+ *  - bookkeeping only: with the flag and without it — the same numbers to the bit.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg } from './sim.js';
@@ -56,20 +56,20 @@ describe('журнал модели: ветви расщепителя (ревь
     const r = simulate(fj, { seed: 2, warmup: 0, horizon: 2000, telemetry: { bucket: 100, eventLog: true } });
     const log = r.eventLog!;
     const atC = new Set(log.filter((e) => e.node === 'C').map((e) => e.id));
-    // каждая заявка, дошедшая до C, имеет в журнале и свои ветви B0, B1 под тем же номером
+    // every item that reached C also has its branches B0, B1 in the log under the same id
     const ids = new Set(log.map((e) => e.id));
-    expect(ids.size).toBeLessThanOrEqual(atC.size + 5); // + несобранные к концу окна
+    expect(ids.size).toBeLessThanOrEqual(atC.size + 5); // + those not yet joined by the end of the window
     const one = [...atC][10]!;
     expect(log.filter((e) => e.id === one).map((e) => e.node).sort()).toEqual(['B0', 'B1', 'C']);
   });
 });
 
 /**
- * Б-176 / Б-177: журнал знает исполнителя визита пула (`by`) и отдаёт визиты, НЕ законченные к концу окна
- * (`eventLogOpen`). Только учёт. Сеть детерминированная — ответ руками.
+ * The log knows the performer of a pool visit (`by`) and exposes visits NOT finished by the end of the window
+ * (`eventLogOpen`). Bookkeeping only. The network is deterministic — the answer is computed by hand.
  */
 describe('журнал модели: исполнитель и открытые визиты (Б-176, Б-177)', () => {
-  // приход каждые 2, A — 3 ед. на одном приборе (очередь растёт), B — 1 ед. у людей пула «a», «b»
+  // an arrival every 2, A — 3 units on one server (the queue grows), B — 1 unit by pool people "a", "b"
   const det: NetworkCfg = {
     nodes: [
       { id: 'SRC', kind: 'source', interarrival: { kind: 'deterministic', mean: 2 }, route: 'A' },
@@ -86,23 +86,23 @@ describe('журнал модели: исполнитель и открытые 
     const first = r.eventLog!.find((e) => e.node === 'A')!.arrival;
     const doneA = r.eventLog!.filter((e) => e.node === 'A');
     const doneB = r.eventLog!.filter((e) => e.node === 'B');
-    // исполнитель пула записан: взято человеком (счётчик движка) = законченные им + открытые у него в работе
+    // the pool performer is recorded: taken by a person (engine counter) = finished by them + open in their hands
     expect(doneB.every((e) => e.by === 'a' || e.by === 'b')).toBe(true);
     for (const who of ['a', 'b']) {
       const served = r.resources!.find((x) => x.id === who)!.servedByStation.find((x) => x.station === 'B')?.served ?? 0;
       expect(doneB.filter((e) => e.by === who).length + r.eventLogOpen!.filter((o) => o.node === 'B' && o.by === who).length, who).toBe(served);
     }
     expect(r.eventLogOpen!.filter((o) => o.node === 'B' && o.start !== undefined).every((o) => o.by !== undefined)).toBe(true);
-    expect(doneA.some((e) => 'by' in e)).toBe(false); // не пул — исполнителя нет
+    expect(doneA.some((e) => 'by' in e)).toBe(false); // not a pool — no performer
     const open = r.eventLogOpen!;
-    // каждая пришедшая заявка — либо закончила A, либо открыта на A; закончившая A и не закончившая B — открыта на B
+    // every arrived item either finished A or is open at A; one that finished A but not B is open at B
     const arrivedA = Math.floor((11.5 - first) / 2) + 1;
     expect(open.filter((o) => o.node === 'A').length).toBe(arrivedA - doneA.length);
-    expect(open.filter((o) => o.node === 'A' && o.start !== undefined).length).toBe(1); // одна в работе, прочие ждут
+    expect(open.filter((o) => o.node === 'A' && o.start !== undefined).length).toBe(1); // one in service, the rest waiting
     expect(open.filter((o) => o.node === 'A' && o.start === undefined).length).toBe(arrivedA - doneA.length - 1);
     expect(open.filter((o) => o.node === 'B').length).toBe(doneA.length - doneB.length);
     for (const o of open) expect(o.arrival).toBeLessThanOrEqual(11.5);
-    // ни одна открытая не дублирует законченную на том же шаге
+    // no open visit duplicates a finished one at the same step
     for (const o of open) expect(r.eventLog!.some((e) => e.id === o.id && e.node === o.node)).toBe(false);
   });
 
@@ -125,7 +125,7 @@ describe('журнал модели: исполнитель и открытые 
     } as NetworkCfg;
     const r = simulate(imp, { seed: 1, warmup: 0, horizon: 3.7, telemetry: { bucket: 3.7, eventLog: true } });
     expect(r.abandoned).toBeGreaterThan(0);
-    // в работе одна, в очереди — только пришедшая меньше 0,5 назад (у остальных терпение кончилось)
+    // one in service, and in the queue only the one that arrived less than 0.5 ago (the others ran out of patience)
     const open = r.eventLogOpen!;
     expect(open.filter((o) => o.start !== undefined).length).toBe(1);
     for (const o of open.filter((x) => x.start === undefined)) expect(3.7 - o.arrival).toBeLessThan(0.5 + 1e-9);

@@ -1,6 +1,6 @@
 /**
- * П1 — `ops backtest`: журнал прошлого (CSV) против той же схемы, прогнанной тем же путём, что `ops run`.
- * Журнал — от самой модели (известная истина), время числами в часах (`--unit hour`).
+ * `ops backtest`: a journal of the past (CSV) against the same model run along the same path as `ops run`.
+ * The journal comes from the model itself (known truth); times are numbers in hours (`--unit hour`).
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -40,13 +40,13 @@ describe('П1: ops backtest', () => {
     const env = JSON.parse(readFileSync(join(dir, 'r.json'), 'utf-8'));
     expect(env.result.verdict).toBe('похоже');
     expect(lines.join('\n')).toMatch(/ПОХОЖЕ: совпало \d+ из \d+/);
-    // Б-335: итог сверки — ПЕРВОЙ строкой журнала, общая строка «— ok» после; тот же текст — в result.summary (первым полем)
+    // the check summary is the FIRST log line, the generic "— ok" line follows; the same text is in result.summary (first field)
     expect(lines[0]).toMatch(/^ops: модель против прошлого — ПОХОЖЕ: совпало \d+ из \d+ \(допуск/);
     expect(lines[1]).toBe('ops: ops backtest — ok');
     expect(lines.filter((l) => l.includes('модель против прошлого'))).toHaveLength(1);
     expect(`ops: ${env.result.summary}`).toBe(lines[0]);
     expect(Object.keys(env.result)[0]).toBe('summary');
-    // отказ — без итога: в журнале нет строки сверки, в конверте нет result
+    // refusal — no summary: the log has no check line, the envelope has no result
     const badLines: string[] = [];
     writeFileSync(join(dir, 'empty.csv'), CSV.split('\n')[0] + '\n');
     expect(await opsMain(['backtest', join(dir, 'n.json'), '--log', join(dir, 'empty.csv'), '--out', join(dir, 'r2.json'), '--unit', 'hour', '--R', '3'], (s) => badLines.push(s))).not.toBe(0);

@@ -1,19 +1,21 @@
 /**
- * Ф50-Б3 — РЕСУРС КАК СУЩНОСТЬ: пул исполнителей и квалификация.
+ * RESOURCE AS AN ENTITY: a pool of performers and their skills.
  *
- * До сих пор прибор принадлежал станции (`servers: 3` — счётчик ВНУТРИ узла).
- * Это модель конвейера, где у каждого станка свой оператор. В отделе продаж
- * наоборот: людей меньше, чем направлений, и один человек закрывает несколько
- * станций — с РАЗНОЙ скоростью, потому что квалификация у него разная.
+ * Originally a server belonged to its station (`servers: 3` is a counter INSIDE
+ * the node). That is the conveyor model, where every machine has its own
+ * operator. A sales department is the opposite: there are fewer people than
+ * lines of work, and one person covers several stations — at DIFFERENT speeds,
+ * because their skill level differs per station.
  *
- * Здесь — чистая часть: проверка конфигурации и порядок выбора. Физика захвата
- * живёт в `sim.ts`, но правила выбора вынесены сюда, чтобы их можно было
- * проверить на бумаге, не гоняя симулятор.
+ * This module is the pure part: configuration checks and selection order. The
+ * mechanics of seizing a performer live in `sim.ts`, but the selection rules are
+ * kept here so they can be verified on paper without running the simulator.
  *
- * ⚠ Случайности в этом модуле НЕТ и не будет: и выбор исполнителя, и выбор
- * заявки полностью детерминированы. Это сильнее инварианта «новая случайность —
- * из отдельного потока ГСЧ»: поток вообще не появляется, значит бит-в-бит
- * воспроизводимость прежних прогонов не может пострадать в принципе.
+ * ⚠ There is NO randomness in this module and there never will be: both the
+ * choice of performer and the choice of item are fully deterministic. This is
+ * stronger than the invariant "new randomness comes from a separate RNG
+ * stream": no stream appears at all, so bit-for-bit reproducibility of earlier
+ * runs cannot be affected in principle.
  */
 import type { ClassCfg, Edge, NetworkCfg, ResourceCfg, StationCfg } from './sim.js';
 import type { Dist } from './dist.js';
@@ -23,24 +25,24 @@ import { sample, timeDistProblem } from './dist.js';
 export class ResourceError extends Error {}
 
 /**
- * Ф50-Б3 (ревью, HIGH): навык проверяется ТОЛЬКО по собственным ключам.
+ * A skill is looked up ONLY among own keys.
  *
- * `skills['toString']` — унаследованная функция, а не undefined: станция с таким
- * id проходила проверку «есть ли кому здесь работать», попадала в ранг
- * несуществующим исполнителем, и длительность считалась как `dur / функция`,
- * то есть NaN. Замер ревьюера: TH = 0 при 1003 «обслуженных» и без единого
- * исключения. Служебные имена прототипа в этом проекте уже ломали хранилища
- * (взлом-аудит-5), здесь тот же класс через другую дверь.
+ * `skills['toString']` is an inherited function, not undefined: a station with
+ * such an id would pass the "is there anyone to work here" check, enter the
+ * ranking with a non-existent performer, and the duration would be computed as
+ * `dur / function`, i.e. NaN. Measured effect: TH = 0 with 1003 "served" items
+ * and not a single exception. Prototype property names have broken storages in
+ * this project before; this is the same class of bug through another door.
  */
 export function skillOf(skills: Record<string, number>, station: string): number | undefined {
   return Object.prototype.hasOwnProperty.call(skills, station) ? skills[station] : undefined;
 }
 
 /**
- * Проверка пула. Отказ ГРОМКИЙ на старте (jidoka), потому что все ошибки этого
- * рода тихие: станция без единого исполнителя не падает — она просто НИКОГДА
- * никого не обслуживает, и по итогам прогона это выглядит как «очередь растёт»,
- * то есть как вывод о бизнесе, а не как испорченный ввод.
+ * Pool validation. It fails LOUDLY at start (jidoka), because every error of
+ * this kind is silent: a station without a single performer does not crash — it
+ * simply NEVER serves anyone, and after the run this looks like "the queue is
+ * growing", i.e. like a conclusion about the business rather than broken input.
  */
 export function validateResources(net: NetworkCfg): void {
   const list = net.resources;
@@ -56,13 +58,13 @@ export function validateResources(net: NetworkCfg): void {
   for (const [i, r] of list.entries()) {
     const where = `ресурс ${i + 1}${typeof r?.id === 'string' && r.id !== '' ? ` («${r.id}»)` : ''}`;
     if (r === null || typeof r !== 'object') throw new ResourceError(`${where}: не объект`);
-    // Ревью-Б3 (LOW): `trim` — чтобы ядро и интерфейс сходились в том, что
-    // считать пустым id: UI ругался на строку из пробелов, ядро её принимало
+    // `trim` — so that the core and the UI agree on what counts as an empty id:
+    // the UI rejected a whitespace-only string while the core accepted it
     if (typeof r.id !== 'string' || r.id.trim() === '') throw new ResourceError(`${where}: пустой id`);
     if (seen.has(r.id)) throw new ResourceError(`${where}: id повторяется — исполнители обязаны различаться`);
     seen.add(r.id);
-    // id ресурса и id узла в одном пространстве имён спутали бы человека со
-    // станцией в метриках и в интерфейсе — это разные сущности
+    // a resource id and a node id in one namespace would mix up a person and a
+    // station in metrics and in the UI — they are different entities
     if (nodeIds.has(r.id)) throw new ResourceError(`${where}: id совпадает с id узла сети — человек это не станция`);
 
     const skills = r.skills;
@@ -85,9 +87,9 @@ export function validateResources(net: NetworkCfg): void {
       }
     }
 
-    /* Ф50-Б4: многозадачность. Дробное «полтора дела в руках» и отрицательная
-       цена переключения — это не модель, а испорченный ввод; молча округлить
-       значило бы посчитать другую систему, чем задал человек. */
+    /* Multitasking. A fractional "one and a half tasks in hand" and a negative
+       switch cost are not a model but broken input; rounding silently would
+       mean simulating a different system from the one the user specified. */
     if (r.concurrency !== undefined) {
       if (!Number.isInteger(r.concurrency) || r.concurrency < 1) {
         throw new ResourceError(
@@ -109,7 +111,7 @@ export function validateResources(net: NetworkCfg): void {
       }
     }
 
-    // П3б (Б-90): исход прохода у агента пула — доли на проход, эскалация — на станцию сети
+    // Per-pass outcome of a pool agent: shares are per pass; escalation goes to a station of this network
     if (r.agent !== undefined) {
       const ag = r.agent as { reworkShare?: unknown; escalateShare?: unknown; escalateTo?: unknown };
       if (ag === null || typeof ag !== 'object') throw new ResourceError(`${where}: исход агента — объект { reworkShare?, escalateShare?, escalateTo? }`);
@@ -128,8 +130,8 @@ export function validateResources(net: NetworkCfg): void {
         if (to === undefined || to.kind !== 'station') {
           throw new ResourceError(`${where}: агент, эскалация «${String(ag.escalateTo)}» — нужна станция этой сети (куда уходят проходы к людям)`);
         }
-        // Б-188 (ревью 7a6d8d8, LOW): эскалация в шаг параллельных веток с шага вне их — заявка дошла бы до барьера,
-        // не пройдя через fork, и прогон упал бы посреди окна. Отказ сразу, словами.
+        // Escalating into a parallel-branch step from a step outside the branches: the item would reach the
+        // join barrier without having gone through the fork, and the run would crash mid-window. Reject up front, in words.
         const bad = escalationIntoBranches(net, to.id, Object.keys(r.skills ?? {}));
         if (bad !== undefined) {
           throw new ResourceError(`${where}: агент, эскалация «${to.id}» — этот шаг ведёт на барьер «${bad.join}» параллельных веток, `
@@ -139,7 +141,7 @@ export function validateResources(net: NetworkCfg): void {
       }
     }
 
-    // U2-П2 (Б-505): своя форма времени человека — только на станциях его навыка, распределение — пробным сэмплом
+    // A person's own service-time shape: only on stations they have a skill for; the distribution is probed with a trial sample
     if (r.serviceAt !== undefined) validateOwnService(net, r, where);
 
     if (r.presenceBlock !== undefined) {
@@ -151,15 +153,15 @@ export function validateResources(net: NetworkCfg): void {
       }
     }
     if (r.staffing !== undefined) {
-      // ступени и период проверяет общая арифметика Б2, а вот значение «в смене»
-      // у ЧЕЛОВЕКА двоичное: 0 или 1. Тройка здесь означала бы, что один человек
-      // работает за троих, и мощность пула выросла бы втихую
+      // steps and period are checked by the shared staffing arithmetic, but the
+      // "on shift" value of a PERSON is binary: 0 or 1. A 3 here would mean one
+      // person works for three, and the pool capacity would grow silently
       validateStaffing(r.staffing);
-      // У6: дежурство «по звонку» с многозадачностью не согласовано (отклик в PS делился бы между делами)
+      // on-call duty is not reconciled with multitasking (under PS the response would be shared between tasks)
       if (r.staffing.steps.some((x) => x.onCall !== undefined) && ((r.concurrency ?? 1) > 1 || (r.switchCost ?? 0) > 0)) {
         throw new ResourceError(`${where}: «по звонку» вместе с несколькими делами в руках не поддержан — отклик делился бы между делами; задайте одно дело в руках`);
       }
-      // П2.3: перерыв — тоже ступень (развёрнутая), и у человека на нём тоже только 0 или 1
+      // a break is also a step (after expansion), and a person on it is likewise only 0 or 1
       for (const [j, stp] of expandBreaks(r.staffing).steps.entries()) {
         if (stp.servers !== 0 && stp.servers !== 1) {
           throw new ResourceError(
@@ -170,7 +172,7 @@ export function validateResources(net: NetworkCfg): void {
     }
   }
 
-  // станция из пула без единого исполнителя обслужит РОВНО НОЛЬ заявок
+    // a pooled station without a single performer will serve EXACTLY ZERO items
   for (const sid of pooled) {
     if (!list.some((r) => skillOf(r.skills, sid) !== undefined)) {
       throw new ResourceError(
@@ -182,9 +184,9 @@ export function validateResources(net: NetworkCfg): void {
 }
 
 /**
- * U2-П2 (Б-505): `ResourceCfg.serviceAt` — своя форма времени человека. Ошибки тихие: ключ без навыка не
- * сработал бы никогда (у человека нет работы на той станции); класс со своим временем на той же станции
- * сделал бы неясным, чьё время действует (класса или человека) — отказ, а не выбор молча.
+ * `ResourceCfg.serviceAt` — a person's own service-time shape. The errors are silent: a key without a skill
+ * would never fire (the person has no work at that station); a class with its own time on the same station
+ * would make it unclear whose time applies (the class's or the person's) — reject rather than pick silently.
  */
 function validateOwnService(net: NetworkCfg, r: ResourceCfg, where: string): void {
   const at = r.serviceAt as unknown;
@@ -194,7 +196,7 @@ function validateOwnService(net: NetworkCfg, r: ResourceCfg, where: string): voi
     if (skillOf(r.skills, sid) === undefined) {
       throw new ResourceError(`${where}: своя форма времени на «${sid}», а навыка на эту станцию нет — человек там не работает, форма не сработала бы`);
     }
-    // ревью U2-П2 (LOW): те же проверки формы, что у времени шага (cv < 0 / NaN иначе молча давали бы среднее)
+    // the same shape checks as for a step's time (otherwise cv < 0 / NaN would silently yield the mean)
     const bad = timeDistProblem(d);
     if (bad !== undefined) throw new ResourceError(`${where}, своя форма времени на «${sid}»: ${bad}`);
     let probe: number;
@@ -210,8 +212,8 @@ function validateOwnService(net: NetworkCfg, r: ResourceCfg, where: string): voi
 }
 
 /**
- * Проверка станции, объявившей себя пулевой. Отдельно от `validateResources`,
- * потому что срабатывает и когда пул вовсе не задан.
+ * Validation of a station that declared itself pooled. Separate from
+ * `validateResources` because it also fires when no pool is defined at all.
  */
 export function validatePooledStations(net: NetworkCfg): void {
   for (const n of net.nodes) {
@@ -229,15 +231,15 @@ export function validatePooledStations(net: NetworkCfg): void {
 }
 
 /**
- * Порядок, в котором станция разбирает свободных исполнителей: сначала САМЫЙ
- * БЫСТРЫЙ по этому навыку, при равной скорости — по порядку объявления в пуле.
+ * The order in which a station goes through free performers: the FASTEST at
+ * this skill first; at equal speed — in order of declaration in the pool.
  *
- * Почему детерминированно и почему именно так. Случайный выбор потребовал бы
- * нового потока ГСЧ и лишил бы результат воспроизводимости на ровном месте;
- * «первый свободный» же означал бы, что медленный новичок систематически
- * перехватывает работу у мастера, и эффект квалификации в замере пропал бы.
+ * Why deterministic, and why this order. A random choice would require a new
+ * RNG stream and would cost reproducibility for no reason; "first free" would
+ * mean a slow novice systematically takes work away from the expert, and the
+ * effect of skill would vanish from the measurement.
  *
- * Возвращает ИНДЕКСЫ в массиве `resources` — стабильный ключ, не строка.
+ * Returns INDICES into the `resources` array — a stable key, not a string.
  */
 export function rankResourcesForStation(net: NetworkCfg, stationId: string): number[] {
   const list = net.resources ?? [];
@@ -246,19 +248,20 @@ export function rankResourcesForStation(net: NetworkCfg, stationId: string): num
   return idx.sort((a, b) => {
     const sa = skillOf(list[a]!.skills, stationId)!;
     const sb = skillOf(list[b]!.skills, stationId)!;
-    if (sa !== sb) return sb - sa; // быстрее — раньше
-    return a - b;                  // ничья — порядок объявления
+    if (sa !== sb) return sb - sa; // faster goes first
+    return a - b;                  // tie — declaration order
   });
 }
 
 /**
- * Принадлежит ли мощность станции ей ОДНОЙ.
+ * Whether a station's capacity belongs to it ALONE.
  *
- * Это водораздел для загрузки ρ. Если каждый исполнитель станции работает
- * ТОЛЬКО на неё, серверо-время однозначно её, и ρ считается как всегда. Как
- * только исполнитель делится между станциями, «доля занятых приборов станции»
- * перестаёт существовать как величина: знаменатель принадлежит нескольким
- * узлам сразу. Тогда честный ответ — NaN и подпись, а не правдоподобное число.
+ * This is the watershed for utilization ρ. If every performer of the station
+ * works ONLY for it, the server-time is unambiguously its own and ρ is computed
+ * as usual. As soon as a performer is shared between stations, "the share of
+ * the station's busy servers" stops existing as a quantity: the denominator
+ * belongs to several nodes at once. The honest answer then is NaN with a note,
+ * not a plausible-looking number.
  */
 export function hasExclusiveCapacity(net: NetworkCfg, stationId: string): boolean {
   const list = net.resources ?? [];
@@ -267,18 +270,18 @@ export function hasExclusiveCapacity(net: NetworkCfg, stationId: string): boolea
   return mine.every((r) => Object.keys(r.skills).length === 1);
 }
 
-/** Сколько исполнителей вообще умеют работать на станции (штатная мощность). */
+/** How many performers are able to work at the station at all (nominal capacity). */
 export function skilledCount(net: NetworkCfg, stationId: string): number {
   return (net.resources ?? []).filter((r) => skillOf(r.skills, stationId) !== undefined).length;
 }
 
 /**
- * Ф50-Б5 — проверка триггерных правил.
+ * Validation of trigger rules.
  *
- * Все ошибки этого рода ТИХИЕ: правило на несуществующую станцию просто никогда
- * не сработает, а порог отпускания выше порога включения даст вечно включённое
- * правило — и то и другое выглядит как «верёвка не помогает», то есть как вывод
- * о системе, а не как испорченный ввод.
+ * All errors of this kind are SILENT: a rule on a non-existent station simply
+ * never fires, and a release threshold above the trigger threshold gives a rule
+ * that stays on forever — both look like "the rope does not help", i.e. like a
+ * conclusion about the system rather than broken input.
  */
 export function validateRules(net: NetworkCfg): void {
   const list = net.rules;
@@ -325,7 +328,7 @@ export function validateRules(net: NetworkCfg): void {
         throw new ResourceError(`${where}: придерживать нечего — источника «${t.source}» в сети нет`);
       }
     } else if (t.kind === 'staff') {
-      // В4: «+люди на шаг»
+      // "+people on a step"
       const st = net.nodes.find((n) => n.kind === 'station' && n.id === t.station);
       if (st === undefined) throw new ResourceError(`${where}: людей добавлять некуда — шага «${t.station}» в сети нет`);
       if ((st as { staffedBy?: string }).staffedBy === 'pool') {
@@ -340,7 +343,7 @@ export function validateRules(net: NetworkCfg): void {
     } else {
       throw new ResourceError(`${where}: действие «${String((t as { kind?: unknown }).kind)}» неизвестно`);
     }
-    // В4: задержка реакции — конечная, ≥ 0
+    // reaction delay — finite, ≥ 0
     if (r.delay !== undefined && (typeof r.delay !== 'number' || !Number.isFinite(r.delay) || r.delay < 0)) {
       throw new ResourceError(`${where}: задержка реакции ${String(r.delay)} — нужно конечное число ≥ 0`);
     }
@@ -348,36 +351,37 @@ export function validateRules(net: NetworkCfg): void {
 }
 
 /**
- * Ф50-Б6 — проверка классов заявок.
+ * Validation of item classes.
  *
- * Ошибки здесь тихие ровно так же, как у правил: класс с нулевой долей просто
- * никогда не появится, а два класса с одним приоритетом дадут дисциплину,
- * зависящую от порядка объявления, — и результат будет выглядеть выводом о
- * системе, а не следствием испорченного ввода.
+ * Errors here are silent in exactly the same way as for rules: a class with a
+ * zero share simply never appears, and two classes with the same priority
+ * would give a discipline that depends on declaration order — and the result
+ * would look like a conclusion about the system, not a consequence of broken
+ * input.
  */
 export function validateClasses(net: NetworkCfg): void {
   /**
-   * 🔴 Ревью Б6 (BLOCKER, найдено Codex): классы читались у ПЕРВОГО источника с
-   * ними, а заявки остальных источников молча падали в ПОСЛЕДНИЙ класс чужого
-   * набора — метрики по классам выглядели валидными, но состав потока был
-   * неверным. Это ровно то «правдоподобное число», против которого написан
-   * весь блок. Пока движок не умел вести несколько наборов, сеть с классами и
-   * несколькими источниками была запрещена целиком.
+   * 🔴 Historical bug: classes used to be read from the FIRST source that had
+   * them, and items of the other sources silently fell into the LAST class of
+   * a foreign set — per-class metrics looked valid, but the composition of the
+   * flow was wrong. That is exactly the "plausible number" this whole block is
+   * written against. While the engine could not handle several class sets, a
+   * network with classes and several sources was forbidden altogether.
    *
-   * Ф54-cls СНИМАЕТ запрет: класс теперь берётся из СОБСТВЕННОГО источника
-   * заявки, а набор классов — объединение по всем источникам. Запрет заменён
-   * тремя проверками, каждая из которых стережёт ровно тот способ, каким тихая
-   * порча могла бы вернуться. Убрать любую из них — значит снова получить
-   * правдоподобные метрики на неверном составе потока.
+   * That ban is LIFTED: a class is now taken from the item's OWN source, and
+   * the class set is the union over all sources. The ban is replaced by three
+   * checks, each guarding exactly the way silent corruption could come back.
+   * Removing any of them means plausible metrics on a wrong flow composition
+   * again.
    */
   const allSources = net.nodes.filter((n) => n.kind === 'source');
   const withClasses = allSources.filter((n) => n.classes !== undefined);
   if (withClasses.length > 0) {
     /**
-     * (1) Источник БЕЗ классов рядом с источником С классами. Его заявки не
-     * получили бы `cls` вовсе, а `enqueue` кладёт такую запись на полку
-     * ПОСЛЕДНЕГО класса — та же порча, только через другую дверь: поток
-     * «самотёком» полностью зачёлся бы как самый неважный класс.
+     * (1) A source WITHOUT classes next to a source WITH classes. Its items
+     * would get no `cls` at all, and `enqueue` puts such an entry on the shelf
+     * of the LAST class — the same corruption through another door: the
+     * unclassified flow would be counted entirely as the least important class.
      */
     const without = allSources.filter((n) => n.classes === undefined);
     if (without.length > 0) {
@@ -409,11 +413,11 @@ export function validateClasses(net: NetworkCfg): void {
         throw new ResourceError(`${where}: приоритет ${String(c.priority)} — нужно конечное число`);
       }
       /**
-       * 🔴 Ревью Б6 (HIGH, найдено Codex): своё распределение класса уходило в
-       * `sample` без единой проверки. Отрицательное среднее давало
-       * ОТРИЦАТЕЛЬНУЮ длительность и планировало завершение В ПРОШЛОМ — вместо
-       * громкого отказа до прогона. Проверяем тем же приёмом, что и терпение
-       * источника: пробный сэмпл с фиксированным квантилем.
+       * 🔴 A class's own distribution used to go into `sample` without a single
+       * check. A negative mean gave a NEGATIVE duration and scheduled the
+       * completion IN THE PAST — instead of a loud rejection before the run.
+       * Checked the same way as source patience: a trial sample at a fixed
+       * quantile.
        */
       if (c.service !== undefined) {
         let probe: number;
@@ -433,18 +437,18 @@ export function validateClasses(net: NetworkCfg): void {
     }
     if (!(shareSum > 0)) throw new ResourceError(`источник «${n.id}»: сумма долей классов должна быть > 0`);
     /**
-     * В5: одинаковый приоритет у двух классов больше НЕ ошибка. Раньше он был
-     * неопределённостью дисциплины (кто важнее, решал бы порядок в массиве); теперь
-     * у него своё правило — ОДНА общая очередь по времени прихода, без обгонов и
-     * вытеснения между равными («вид случая»). Порядок в списке по-прежнему не решает
-     * ничего — это стережёт замок «переставили источники — числа те же».
+     * The same priority for two classes is NOT an error. It used to be an
+     * ambiguity of the discipline (array order would decide who matters more);
+     * now it has its own rule — ONE shared queue ordered by arrival time, with no
+     * overtaking and no preemption between equals. Order in the list still decides
+     * nothing — guarded by the test "sources reordered — numbers unchanged".
      */
   }
 
   /**
-   * Ф54-cls, проверки (2) и (3) — уже по ОБЪЕДИНЕНИЮ классов всех источников.
-   * Внутристочниковые проверки выше их не заменяют: обе ошибки возникают именно
-   * на стыке двух корректных по отдельности источников.
+   * Checks (2) and (3) run over the UNION of classes of all sources. The
+   * per-source checks above do not replace them: both errors arise exactly at
+   * the junction of two sources that are each correct on their own.
    */
   const seenGlobal = new Map<string, { c: ClassCfg; src: string }>();
   for (const n of withClasses) {
@@ -452,11 +456,10 @@ export function validateClasses(net: NetworkCfg): void {
       const prev = seenGlobal.get(c.id);
       if (prev !== undefined) {
         /**
-         * (2) Один id, разные свойства. Класс «срочный» у двух источников — это
-         * ОДНА полка очереди и ОДНА строка метрик. Если приоритет или своё
-         * обслуживание у них разные, то на полку легли бы заявки с несовпадающей
-         * физикой, а на экране была бы одна строка — с числом, которое ничего не
-         * описывает.
+         * (2) Same id, different properties. A class "urgent" at two sources is
+         * ONE queue shelf and ONE metrics row. If their priority or own service
+         * differ, the shelf would hold items with mismatching physics while the
+         * screen shows a single row — with a number that describes nothing.
          */
         if (prev.c.priority !== c.priority) {
           throw new ResourceError(
@@ -471,7 +474,7 @@ export function validateClasses(net: NetworkCfg): void {
             + 'метрики класса усреднили бы две разные физики в одно правдоподобное число',
           );
         }
-        // В5: время «вид × станция» — тоже свойство полки: две записи = две физики
+        // per-class time at a station ("class × station") is also a property of the shelf: two entries = two physics
         if (!sameServiceAt(prev.c.serviceAt, c.serviceAt)) {
           throw new ResourceError(
             `класс «${c.id}» объявлен у источников «${prev.src}» и «${n.id}» с РАЗНЫМ временем по станциям `
@@ -482,9 +485,10 @@ export function validateClasses(net: NetworkCfg): void {
       }
       seenGlobal.set(c.id, { c, src: n.id });
       /*
-       * (3) До В5 здесь был запрет на ОДИН приоритет у разных классов разных источников.
-       * Теперь это общая очередь по приходу (см. выше), порядок обхода источников её не
-       * меняет: выбор внутри уровня идёт по номеру постановки, а не по номеру полки.
+       * (3) There used to be a ban on the SAME priority for different classes of different
+       * sources. Now that is a shared queue by arrival (see above), and the order in which
+       * sources are visited does not change it: selection within a level goes by enqueue
+       * sequence number, not by shelf number.
        */
     }
   }
@@ -493,9 +497,10 @@ export function validateClasses(net: NetworkCfg): void {
 }
 
 /**
- * В5: проверка `ClassCfg.serviceAt` — объект «станция → распределение». Ключ обязан быть
- * СТАНЦИЕЙ: опечатка в имени иначе молча оставила бы виду время станции, и число вышло бы
- * правдоподобным. Распределение — тем же пробным сэмплом, что у `service` класса.
+ * Validation of `ClassCfg.serviceAt` — an object "station → distribution". The key must be a
+ * STATION: otherwise a typo in the name would silently leave the class with the station's time,
+ * and the number would look plausible. The distribution is probed with the same trial sample as
+ * the class's `service`.
  */
 function validateServiceAt(net: NetworkCfg, at: unknown, where: string): void {
   if (at === null || typeof at !== 'object' || Array.isArray(at)) {
@@ -521,7 +526,7 @@ function validateServiceAt(net: NetworkCfg, at: unknown, where: string): void {
   }
 }
 
-/** В5: совпадают ли два (необязательных) набора «станция → время» — по ключам, без учёта порядка. */
+/** Whether two (optional) "station → time" maps are equal — by keys, regardless of order. */
 function sameServiceAt(a: Record<string, Dist> | undefined, b: Record<string, Dist> | undefined): boolean {
   if (a === undefined || b === undefined) return a === b;
   const ka = Object.keys(a);
@@ -529,7 +534,7 @@ function sameServiceAt(a: Record<string, Dist> | undefined, b: Record<string, Di
   return ka.every((k) => Object.hasOwn(b, k) && sameDist(a[k], b[k]));
 }
 
-/** Совпадают ли два (необязательных) распределения покомпонентно. */
+/** Whether two (optional) distributions are equal component-wise. */
 function sameDist(a: Dist | undefined, b: Dist | undefined): boolean {
   if (a === undefined || b === undefined) return a === b;
   if (a.kind !== b.kind) return false;
@@ -540,11 +545,13 @@ function sameDist(a: Dist | undefined, b: Dist | undefined): boolean {
 }
 
 /**
- * У7 — проверка режима раздачи работы. Ошибки тихие: опечатка в id человека — порядок/доля
- * не применились бы; человек без навыка на станции в «своих» — заявки ждали бы его вечно;
- * режим на станции со своими приборами — поле ничего не значило бы.
- * Границы первой версии «ждать своего» названы вслух: классы, вытеснение и конечный буфер
- * станции с ней не согласованы (порядок выдачи и приём по ёмкости рассчитаны на «любой свободный»).
+ * Validation of the work dispatch mode. The errors are silent: a typo in a person's id — the
+ * order/share would not apply; a person without a skill for the station among its "own" people —
+ * items would wait for them forever; a mode on a station with its own servers — the field would
+ * mean nothing.
+ * Limits of the first version of "wait for one's own performer" are stated explicitly: classes,
+ * preemption and a finite station buffer are not reconciled with it (the dispatch order and
+ * capacity-based admission assume "any free performer").
  */
 export function validateDispatch(net: NetworkCfg): void {
   for (const n of net.nodes) {
@@ -584,8 +591,8 @@ export function validateDispatch(net: NetworkCfg): void {
       continue;
     }
     if (d.mode === 'weighted') {
-      // Б-273: случайный свободный по весам. Опечатка в id — вес молча не применился бы; вес < 0 / NaN — розыгрыш
-      // без смысла; все веса 0 — то же, что «первый свободный», но выглядело бы розыгрышем
+      // Random free performer by weights. A typo in an id — the weight would silently not apply; weight < 0 / NaN —
+      // a meaningless draw; all weights 0 — the same as "first free", but it would look like a draw
       const w = d.weights;
       if (typeof w !== 'object' || w === null || Array.isArray(w)) throw new ResourceError(`${where}: веса — объект «человек → вес»`);
       for (const [id, v] of Object.entries(w as Record<string, unknown>)) {
@@ -612,8 +619,8 @@ export function validateDispatch(net: NetworkCfg): void {
       continue;
     }
     if (d.mode === 'idle') {
-      // U2-П2 (Б-505): «дольше всех без работы» определено для человека с одним делом в руках: при нескольких
-      // делах «свободен» значит «есть свободные руки», и момент «стал без работы» теряет смысл
+      // "Idle the longest" is defined for a person with one task in hand: with several tasks "free" means
+      // "has free hands", and the moment "became idle" loses its meaning
       const multi = (net.resources ?? []).find((r) => skillOf(r.skills, n.id) !== undefined && (r.concurrency ?? 1) > 1);
       if (multi !== undefined) throw new ResourceError(`${where}: «дольше всех без работы» при нескольких делах в руках («${multi.id}», дел ${multi.concurrency}) не поддержан — у такого человека нет момента «остался без работы»`);
       continue;
@@ -623,11 +630,11 @@ export function validateDispatch(net: NetworkCfg): void {
 }
 
 /**
- * Ф54-cls — проверка МАРШРУТОВ ПО ТИПУ ЗАЯВКИ (`Edge.classes`).
+ * Validation of ROUTES BY ITEM CLASS (`Edge.classes`).
  *
- * Все три ошибки здесь тихие ровно в том смысле, который этот проект считает
- * худшим: сеть прогоняется, числа выходят правдоподобные, а описывают они не ту
- * систему, которую собрал человек.
+ * All three errors here are silent in exactly the sense this project considers
+ * the worst: the network runs, the numbers come out plausible, but they describe
+ * a different system from the one the user built.
  */
 export function validateClassRoutes(net: NetworkCfg, known: Set<string>): void {
   validateTimeRoutes(net, known);
@@ -639,8 +646,9 @@ export function validateClassRoutes(net: NetworkCfg, known: Set<string>): void {
       if (e.classes === undefined) continue;
       const where = `узел «${n.id}», ребро ${i + 1} → «${e.to}»`;
       /**
-       * (а) Маршрут по классу в сети БЕЗ классов. Поле молча ничего не значило
-       * бы: на экране «срочные едут отдельно», в физике — общий поток.
+       * (a) A class route in a network WITHOUT classes. The field would silently
+       * mean nothing: on screen "urgent items go separately", in the physics —
+       * one shared flow.
        */
       if (known.size === 0) {
         throw new ResourceError(
@@ -655,8 +663,8 @@ export function validateClassRoutes(net: NetworkCfg, known: Set<string>): void {
         );
       }
       /**
-       * (б) Опечатка в id. Неизвестный класс = ребро, доступное никому: часть
-       * потока упёрлась бы в развилку, где для неё нет ни одного выхода.
+       * (b) A typo in an id. An unknown class = an edge open to nobody: part of
+       * the flow would run into a branch point with no exit for it.
        */
       for (const cid of e.classes) {
         if (!known.has(cid)) {
@@ -670,19 +678,18 @@ export function validateClassRoutes(net: NetworkCfg, known: Set<string>): void {
   }
 
   /**
-   * (в) Класс без единого доступного выхода на узле, КУДА ЭТОТ КЛАСС ДОХОДИТ.
+   * (c) A class without a single open exit at a node THAT THIS CLASS REACHES.
    *
-   * 🔴 Переписано после независимого ревью (HIGH, ложный отказ): раньше выход
-   * требовался от КАЖДОГО класса на КАЖДОМ размеченном узле, без учёта того,
-   * попадает ли класс туда вообще. Из-за этого нельзя было собрать вторую
-   * ступень маршрута: «срочные → FAST, обычные → SLOW, а SLOW делит СВОЙ поток
-   * между двумя складами» отказывало словами «для класса „срочный" не открыто
-   * ни одно ребро на SLOW» — при том что срочные в SLOW не приходят никогда.
-   * Фича работала ровно на одну развилку, а причина отказа была недоказанным
-   * утверждением «дошли бы до узла».
+   * 🔴 Rewritten after a false rejection: an exit used to be required for EVERY
+   * class at EVERY annotated node, regardless of whether the class gets there at
+   * all. That made a second routing stage impossible: "urgent → FAST, regular →
+   * SLOW, and SLOW splits ITS flow between two warehouses" was rejected with
+   * "no edge is open for class 'urgent' at SLOW" — although urgent items never
+   * arrive at SLOW. The feature worked for exactly one branch point, and the
+   * reason for rejection was the unproven claim "they would reach the node".
    *
-   * Теперь достижимость СЧИТАЕТСЯ: обход от входа источника по рёбрам,
-   * доступным этому классу. Требование остаётся ровно там, где оно истинно.
+   * Reachability is now COMPUTED: a traversal from the source entry along the
+   * edges open to this class. The requirement stays exactly where it is true.
    */
   for (const cid of known) {
     for (const nodeId of reachableFor(net, cid)) {
@@ -690,7 +697,7 @@ export function validateClassRoutes(net: NetworkCfg, known: Set<string>): void {
       if (node === undefined) continue;
       const out = 'out' in node && Array.isArray(node.out) ? node.out : [];
       if (out.length === 0 || !out.some((e) => e.classes !== undefined || e.probByClass !== undefined)) continue;
-      // У5: закрывает только ЯВНЫЙ ноль из probByClass; общий prob 0 — как до У5 (сети прежние)
+      // only an EXPLICIT zero from probByClass closes an edge; a shared prob of 0 keeps the old behaviour (existing networks unchanged)
       if (!out.some((e) => openFor(e, cid) && !zeroFor(e, cid))) {
         throw new ResourceError(
           `узел «${node.id}»: для класса «${cid}» не открыто ни одно исходящее ребро — `
@@ -702,10 +709,11 @@ export function validateClassRoutes(net: NetworkCfg, known: Set<string>): void {
 }
 
 /**
- * У8 — проверка маршрута по времени. Тихие ошибки, которые она закрывает: окно вне цикла
- * или пустое (ребро не открывалось бы никогда), разные циклы на одной развилке (стыков не
- * сопоставить), и главное — МОМЕНТ, когда классу, дошедшему до узла, некуда идти: заявка
- * упала бы посреди прогона или, хуже, застряла. Проверяется по отрезкам между границами окон.
+ * Validation of time-based routes. Silent errors it closes: a window outside the cycle or an
+ * empty one (the edge would never open), different cycles at one branch point (boundaries cannot
+ * be matched), and most importantly — a MOMENT when a class that reached the node has nowhere
+ * to go: the item would crash the run midway or, worse, get stuck. Checked per segment between
+ * window boundaries.
  */
 export function validateTimeRoutes(net: NetworkCfg, known: Set<string>): void {
   for (const n of net.nodes) {
@@ -723,12 +731,12 @@ export function validateTimeRoutes(net: NetworkCfg, known: Set<string>): void {
       if (!Array.isArray(w.windows) || w.windows.length === 0) throw new ResourceError(`${where}: окон нет — ребро не открывалось бы никогда`);
       for (const win of w.windows) {
         const ok = Array.isArray(win) && win.length === 2 && win.every((x) => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= w.period!) && win[0] !== win[1]
-          // У8 (ревью LOW): начало окна = конец цикла — окно [24, 0] не открывалось бы никогда; пишите 0
+          // window start = end of cycle — a window [24, 0] would never open; write 0 instead
           && win[0] !== w.period;
         if (!ok) throw new ResourceError(`${where}: окно ${JSON.stringify(win)} — нужно [с, до] внутри [0; ${w.period}], с ≠ до (через конец цикла — с > до)`);
       }
     }
-    // границы окон делят цикл на отрезки; внутри отрезка набор открытых рёбер постоянен
+    // window boundaries split the cycle into segments; within a segment the set of open edges is constant
     const cuts = new Set<number>([0]);
     for (const e of gated) for (const [a, b] of e.when!.windows) { cuts.add(a % period!); cuts.add(b % period!); }
     const pts = [...cuts].sort((a, b) => a - b);
@@ -748,8 +756,8 @@ export function validateTimeRoutes(net: NetworkCfg, known: Set<string>): void {
 }
 
 /**
- * У9 — проверка памяти пути. Тихие ошибки: опечатка в метке последствия (вес не применился
- * бы никогда — «пропуск ничего не стоит»), пустая метка, вес < 0 / не число.
+ * Validation of path memory (tags). Silent errors: a typo in a consequence tag (the weight would
+ * never apply — "a skip costs nothing"), an empty tag, a weight < 0 / not a number.
  */
 export function validateTags(net: NetworkCfg, known: Set<string> = new Set()): void {
   const defined = new Set<string>();
@@ -777,12 +785,12 @@ export function validateTags(net: NetworkCfg, known: Set<string> = new Set()): v
     }
   }
   /*
-   * У9 (ревью MED): у помеченных на узле обязан остаться выход с весом > 0 — по ТОЙ ЖЕ
-   * арифметике, что розыгрыш движка: для каждого класса, доходящего до узла, и каждого
-   * отрезка времени (окна У8) — открытые рёбра (classes, окно, не явный ноль) и их вес
-   * (метка ?? доля класса ?? prob). Раньше ребро без probByTag считалось с весом 1 и
-   * classes/окна не учитывались: проверка была зелёной, а движок бросал «некуда идти» или
-   * молча уводил помеченных по ребру с prob 0.
+   * Tagged items must keep an exit with weight > 0 at the node — by THE SAME arithmetic as
+   * the engine's draw: for every class reaching the node and every time segment (route time
+   * windows) — the open edges (classes, window, no explicit zero) and their weight
+   * (tag ?? class share ?? prob). Previously an edge without probByTag counted with weight 1
+   * and classes/windows were ignored: the check was green while the engine threw "nowhere to
+   * go" or silently sent tagged items along an edge with prob 0.
    */
   for (const n of net.nodes) {
     const out = 'out' in n && Array.isArray(n.out) ? n.out : [];
@@ -811,7 +819,7 @@ export function validateTags(net: NetworkCfg, known: Set<string> = new Set()): v
   }
 }
 
-/** У8/У9: середины отрезков между границами окон узла (без окон — один «любой момент»). */
+/** Midpoints of the segments between the node's window boundaries (no windows — a single "any moment"). */
 function segmentMids(out: Edge[]): Array<number | undefined> {
   const gated = out.filter((e) => e.when !== undefined);
   if (gated.length === 0) return [undefined];
@@ -822,18 +830,18 @@ function segmentMids(out: Edge[]): Array<number | undefined> {
   return pts.map((p, k) => (p + (k + 1 < pts.length ? pts[k + 1]! : period)) / 2);
 }
 
-/** Ф54-cls: открыто ли ребро классу по списку `classes`. */
+/** Whether the edge is open to the class per its `classes` list. */
 const openFor = (e: Edge, cid: string): boolean => e.classes === undefined || e.classes.includes(cid);
-/** У5: ребро закрыто классу ЯВНЫМ нулём своей доли. */
+/** The edge is closed to the class by an EXPLICIT zero of its own share. */
 const zeroFor = (e: Edge, cid: string): boolean => (
   e.probByClass !== undefined && Object.hasOwn(e.probByClass, cid) && e.probByClass[cid] === 0
 );
 
 /**
- * У5 — проверка своей доли ребра у класса. Тихие ошибки, которые она закрывает:
- * поле в сети без классов (ничего бы не значило), опечатка в id класса (доля никогда
- * не применилась бы), доля класса, которому ребро закрыто `classes` (противоречие:
- * какая из двух настроек правда?), и не-число/отрицательный вес.
+ * Validation of a class's own share on an edge. Silent errors it closes: the field in a
+ * network without classes (it would mean nothing), a typo in a class id (the share would never
+ * apply), a share for a class the edge is closed to by `classes` (a contradiction: which of
+ * the two settings is true?), and a non-number / negative weight.
  */
 function validateProbByClass(e: Edge, where: string, known: Set<string>): void {
   const p = e.probByClass!;
@@ -857,11 +865,11 @@ function validateProbByClass(e: Edge, where: string, known: Set<string>): void {
 }
 
 /**
- * Ф54-cls — узлы, куда РЕАЛЬНО попадают заявки класса `cid`.
+ * Nodes that items of class `cid` ACTUALLY reach.
  *
- * Обход в ширину от входов источников по рёбрам, доступным этому классу.
- * Расщепитель (fork) раскрывается по всем ветвям: ветви наследуют класс
- * родителя, поэтому доступность считается так же, как у обычного ребра.
+ * Breadth-first traversal from source entries along the edges open to this
+ * class. A fork is expanded into all its branches: branches inherit the
+ * parent's class, so openness is computed the same way as for a regular edge.
  */
 function reachableFor(net: NetworkCfg, cid: string): Set<string> {
   const byId = new Map(net.nodes.map((n) => [n.id, n]));
@@ -869,7 +877,7 @@ function reachableFor(net: NetworkCfg, cid: string): Set<string> {
   const queue: string[] = [];
   for (const n of net.nodes) {
     if (n.kind !== 'source') continue;
-    // класс попадает во вход источника, только если этот источник его порождает
+    // a class enters a source's entry only if that source generates it
     if (n.classes !== undefined && !n.classes.some((c) => c.id === cid)) continue;
     if (typeof n.route === 'string') queue.push(n.route);
   }
@@ -886,10 +894,10 @@ function reachableFor(net: NetworkCfg, cid: string): Set<string> {
     const out = 'out' in node && Array.isArray(node.out) ? node.out : [];
     for (const e of out) {
       if (!openFor(e, cid)) continue;
-      // У5: вес 0 для класса — ребро ему закрыто (ставим только явный ноль из probByClass, общий prob 0 — как раньше)
+      // weight 0 for the class — the edge is closed to it (only an explicit zero from probByClass counts; a shared prob of 0 behaves as before)
       if (zeroFor(e, cid)) continue;
       queue.push(e.to);
-      // повтор уводит в мёртвую очередь — она тоже узел, но своих выходов не имеет
+      // a retry may lead to the dead-letter queue — it is a node too, but has no exits of its own
       if (e.retry?.dlq !== undefined) queue.push(e.retry.dlq);
     }
   }
@@ -897,10 +905,11 @@ function reachableFor(net: NetworkCfg, cid: string): Set<string> {
 }
 
 /**
- * Б-188: эскалация агента в шаг внутри параллельных веток. Шаг `to` «ведёт на барьер», если по рёбрам `out` (и уходу
- * повтора в мёртвую очередь) из него достижим барьер, не проходя через fork. Шаг агента «внутри веток», если он достижим
- * из ветвей какого-нибудь fork до барьера — там заявка сама ветвь, и барьер её соберёт. Возвращает первый шаг агента
- * вне веток и барьер, на который пришла бы его эскалация; иначе undefined.
+ * Agent escalation into a step inside parallel branches. Step `to` "leads to a join barrier" if a barrier is reachable
+ * from it along `out` edges (and a retry's exit to the dead-letter queue) without passing through a fork. An agent's
+ * step is "inside the branches" if it is reachable from the branches of some fork before the barrier — there the item
+ * is itself a branch, and the barrier will collect it. Returns the first agent step outside the branches together with
+ * the barrier its escalation would arrive at; otherwise undefined.
  */
 function escalationIntoBranches(net: NetworkCfg, to: string, agentSteps: string[]): { from: string; join: string } | undefined {
   const byId = new Map(net.nodes.map((n) => [n.id, n]));
@@ -914,7 +923,7 @@ function escalationIntoBranches(net: NetworkCfg, to: string, agentSteps: string[
     }
     return r;
   };
-  // барьер впереди шага `to`, без fork по пути
+  // the barrier ahead of step `to`, with no fork on the way
   let join: string | undefined;
   {
     const seen = new Set<string>();
@@ -930,7 +939,7 @@ function escalationIntoBranches(net: NetworkCfg, to: string, agentSteps: string[
     }
   }
   if (join === undefined) return undefined;
-  // шаги внутри веток: от ветвей каждого fork до барьера
+  // steps inside the branches: from the branches of each fork up to the barrier
   const inside = new Set<string>();
   for (const f of net.nodes) {
     if (f.kind !== 'fork') continue;
@@ -951,12 +960,12 @@ function escalationIntoBranches(net: NetworkCfg, to: string, agentSteps: string[
   return from === undefined ? undefined : { from, join };
 }
 
-/** Есть ли в сети хоть одна станция, работающая от пула. */
+/** Whether the network has at least one station staffed from the pool. */
 export function usesPool(net: NetworkCfg): boolean {
   return net.nodes.some((n) => n.kind === 'station' && n.staffedBy === 'pool');
 }
 
-/** Список станций ресурса в порядке объявления навыков — для метрик и подписей. */
+/** The resource's stations in skill declaration order — for metrics and labels. */
 export function stationsOfResource(r: ResourceCfg): string[] {
   return Object.keys(r.skills);
 }

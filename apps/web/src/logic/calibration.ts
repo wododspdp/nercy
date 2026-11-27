@@ -1,40 +1,44 @@
 /**
- * У11 — КАЛИБРОВКА ПО ЗАМЕРУ. «Задержка решения старшего 4–10 ч — сходится ли модель?»
+ * CALIBRATION AGAINST MEASUREMENTS. "The senior's decision delay is 4–10 h — does the model agree?"
  *
- * Цели калибровки (`net.calibration`): показатель модели и замеренное значение с допуском.
- * Подгоняются ТОЛЬКО допущения — числа с меткой «условно»/«интервью» и вилкой (У2); замер
- * не трогается. Подгонка не выходит из вилки по построению: поиск идёт внутри [мин; макс].
- * Если в вилке совпадения нет — это ответ, а не повод расширить вилку молча: отчёт говорит
- * «осталось расхождение» и какое допущение упёрлось в край.
+ * Calibration targets (`net.calibration`): a model indicator and a measured value with a tolerance.
+ * ONLY assumptions are fitted — numbers marked "assumed"/"interview" that carry a range; measured
+ * numbers are never touched. The fit cannot leave the range by construction: the search runs inside
+ * [min; max]. If there is no match within the range, that is an answer, not a reason to widen the
+ * range silently: the report says "a discrepancy remains" and which assumption hit the edge.
  *
- * Совпадение — по решению владельца (план, вопрос 6): цель внутри 95% ДИ модели по
- * репликациям (или в пределах допуска цели, если он шире). Поиск — по одним и тем же
- * случайным числам (тот же сид на каждом шаге): разница между шагами — от параметра, а не от шума.
+ * A match means: the target lies within the model's 95% CI over replications (or within the target's
+ * tolerance, if that is wider). The search uses common random numbers (the same seed at every step):
+ * the difference between steps comes from the parameter, not from noise.
  *
- * Поиск — покоординатный (pattern search) в нормированном кубе вилок: шаг ¼ вилки, улучшение —
- * принять, нет улучшения ни по одной координате — шаг пополам. Без градиентов: модель шумная
- * и ступенчатая (целые приборы), градиент там врёт.
+ * The search is coordinate-wise (pattern search) in the normalised cube of ranges: step ¼ of the
+ * range; an improvement is accepted; no improvement on any coordinate halves the step. No gradients:
+ * the model is noisy and stepwise (integer servers), and a gradient lies there.
  *
- * У11+ (private reference case) — цели по КВАНТИЛЯМ и ДОЛЯМ, а не только по средним:
- *  • `lead.<класс>.p50|p95` — время прохода класса (`leadByClass`, прогон песочницы включает его всегда);
- *  • `<шаг>.wqP95`, `<шаг>.<класс>.wqP95` — p95 ожидания шага, общий и по классу (`byClass`);
- *  • `share.<человек>@<шаг1,шаг2,…>` — доля работы человека: его `servedByStation` на этих шагах / Σ `served`
- *    этих шагов. Обе величины — «взято в обслуживание в окне», считаются в один и тот же момент старта под одним
- *    условием окна (замок — Σ людей по шагу = served шага на живом движке). ⚠ Исключение движка — вытеснение
- *    (возобновление считается человеку вторым разом, шагу — нет), но у `SandboxNet` вытеснения нет;
- *  • `lead.over:<X>` — доля дошедших за окно с временем прохода СТРОГО > X (из сырых `leadTimes`). Знаменатель —
- *    дошедшие (метрика по выжившим: ушедшие по нетерпению и застрявшие не входят);
- *  • `lead.<класс>.over:<X>` — имя зарезервировано: движок поштучного времени прохода по классу не отдаёт; такая
- *    цель исключается с предупреждением, остальные калибруются;
- *  • `lag[.<класс>].p50|p95|over:<X>|early:<X>` — опоздание к плану (приход по записи, `RunResult.appointment`):
- *    знаменатель долей — измеренные заявки (ушедшие до шага замера не входят — предупреждение, если их > 10%).
- * ⚠ Квантиль (p95) считается внутри репликации и усредняется по репликациям — при малой выборке в репликации
- *    это СМЕЩЕНИЕ вниз (проба ревью: ≈25 заявок — −19%, ≈100 — −5%, ≈1000 — −0.5%); при n < 200 на репликацию —
- *    предупреждение. p50 и доли почти не смещены.
- * Совпадение у всех видов одно: |среднее по репликациям − цель| ≤ max(допуск, ½ 95% ДИ). ДИ — t-интервал по
- * значениям показателя В КАЖДОЙ репликации (квантиль/доля считается внутри репликации, ДИ — по их разбросу;
- * бутстрепа квантиля внутри одной репликации нет). При R < 2 ДИ нулевой — решает только допуск. У долей допуск —
- * в абсолютных долях (0.03 = ±3 п.п.), цель и допуск — от 0 до 1.
+ * Targets on QUANTILES and SHARES, not only on means:
+ *  • `lead.<class>.p50|p95` — lead time of a class (`leadByClass`; a sandbox run always includes it);
+ *  • `<step>.wqP95`, `<step>.<class>.wqP95` — p95 of the step wait, overall and per class (`byClass`);
+ *  • `share.<person>@<step1,step2,…>` — a person's share of work: their `servedByStation` on these steps / Σ
+ *    `served` of these steps. Both quantities are "taken into service within the window", counted at the same
+ *    start moment under the same window condition (locked by a test: Σ over people on a step = the step's served,
+ *    on the live engine). ⚠ Engine exception — preemption (a resumption counts for the person a second time but
+ *    not for the step), but `SandboxNet` has no preemption;
+ *  • `lead.over:<X>` — share of requests completed within the window with lead time STRICTLY > X (from the raw
+ *    `leadTimes`). The denominator is completed requests (a survivors metric: reneged and stuck requests are not
+ *    included);
+ *  • `lead.<class>.over:<X>` — the name is reserved: the engine does not expose per-request lead time by class;
+ *    such a target is excluded with a warning and the rest are calibrated;
+ *  • `lag[.<class>].p50|p95|over:<X>|early:<X>` — lateness against plan (appointment arrivals,
+ *    `RunResult.appointment`): the denominator of the shares is measured requests (those that left before the
+ *    measuring step are not included — a warning if they exceed 10%).
+ * ⚠ A quantile (p95) is computed within a replication and averaged over replications — with a small sample per
+ *    replication this is BIASED downwards (measured: ≈25 requests — −19%, ≈100 — −5%, ≈1000 — −0.5%); a warning
+ *    is issued at n < 200 per replication. p50 and shares are almost unbiased.
+ * The match rule is the same for all kinds: |mean over replications − target| ≤ max(tolerance, ½ 95% CI). The CI
+ * is a t-interval over the indicator's values IN EACH replication (the quantile/share is computed within a
+ * replication, the CI from their spread; there is no bootstrap of a quantile within one replication). At R < 2
+ * the CI is zero and only the tolerance decides. For shares the tolerance is in absolute share units
+ * (0.03 = ±3 p.p.); target and tolerance are in 0..1.
  */
 import { carryMarks } from './mark-trail.js';
 import { confidenceIntervalT } from '@ops/analytic';
@@ -45,20 +49,20 @@ import { tagOf } from './origin.js';
 
 export interface CalTarget {
   /**
-   * `leadP50` | `leadP95` | `throughput` | `<станция>.wq|rho|wqP95` | `<станция>.<класс>.wqP95` |
-   * `lead.<класс>.p50|p95` | `lead.over:<X>` | `share.<человек>@<шаг,…>` | зарезервированы: `lead.<класс>.over:<X>`,
-   * `lag[.<класс>].p50|p95|over:<X>|early:<X>` (см. шапку файла)
+   * `leadP50` | `leadP95` | `throughput` | `<station>.wq|rho|wqP95` | `<station>.<class>.wqP95` |
+   * `lead.<class>.p50|p95` | `lead.over:<X>` | `share.<person>@<step,…>` | reserved: `lead.<class>.over:<X>`,
+   * `lag[.<class>].p50|p95|over:<X>|early:<X>` (see the file header)
    */
   metric: string;
-  /** замеренное значение (в единицах модели; доля — от 0 до 1) */
+  /** measured value (in model units; a share is in 0..1) */
   target: number;
-  /** допуск замера (±, в единицах показателя; у доли — абсолютные доли); совпадение — если цель в пределах max(допуск, ½ ДИ) */
+  /** measurement tolerance (±, in the indicator's units; for a share — absolute share units); a match is a target within max(tolerance, ½ CI) */
   tol?: number;
-  /** откуда замер — для отчёта */
+  /** where the measurement comes from — for the report */
   source?: string;
 }
 
-/** Разобранное имя показателя. */
+/** Parsed indicator name. */
 export type MetricSpec =
   | { kind: 'lead'; q: 'p50' | 'p95' }
   | { kind: 'throughput' }
@@ -74,12 +78,12 @@ const NUM = '(\\d+(?:\\.\\d+)?)';
 const LEAD = new RegExp(`^lead(?:\\.([^.]+))?\\.(?:(p50|p95)|over:${NUM})$`);
 const LAG = new RegExp(`^lag(?:\\.([^.]+))?\\.(?:(p50|p95)|(over|early):${NUM})$`);
 
-/** Разбор имени показателя: вид или причина отказа (для предупреждения при загрузке). */
+/** Parses an indicator name: its kind, or the reason for refusal (for a load-time warning). */
 export function parseMetric(m: string): MetricSpec | { why: string } {
   if (m === 'leadP50') return { kind: 'lead', q: 'p50' };
   if (m === 'leadP95') return { kind: 'lead', q: 'p95' };
   if (m === 'throughput') return { kind: 'throughput' };
-  // станция по имени «share» с полем (`share.wq`) — станция; доля человека всегда с «@»
+  // a station named "share" with a field (`share.wq`) is a station; a person's share always contains "@"
   if (m.startsWith('share.') && m.includes('@')) {
     const at = m.indexOf('@');
     const person = m.slice('share.'.length, at);
@@ -92,7 +96,7 @@ export function parseMetric(m: string): MetricSpec | { why: string } {
     if (new Set(stations).size !== stations.length) return { why: `share: повтор шага в списке «${list}» — served посчитался бы дважды` };
     return { kind: 'share', person, stations };
   }
-  // ревью 5632899: станция с именем «lead» / «lag» (lead.wq) — показатель станции, а не отказ разбора
+  // a station named "lead" / "lag" (lead.wq) is a station indicator, not a parse failure
   const stn = /^([^.]+)\.(wq|rho|wqP95)$/.exec(m);
   if (stn !== null) return { kind: 'station', station: stn[1]!, field: stn[2] as 'wq' | 'rho' | 'wqP95' };
   if (m.startsWith('lead.')) {
@@ -111,7 +115,7 @@ export function parseMetric(m: string): MetricSpec | { why: string } {
     const g = LAG.exec(m);
     if (g === null) return { why: 'нужно lag.<класс>.p50|p95|over:<X>|early:<X> (класс можно опустить)' };
     const stat = (g[2] ?? g[3]) as 'p50' | 'p95' | 'over' | 'early';
-    // ревью 5632899: over:0 — «позже плана вообще» (порог 0 законен в движке); early:0 совпал бы с ним — нельзя
+    // over:0 means "later than planned at all" (a zero threshold is valid in the engine); early:0 would coincide with it — not allowed
     if (g[4] !== undefined && !(Number(g[4]) > 0 || (g[3] === 'over' && Number(g[4]) === 0))) return { why: 'lag: порог — число > 0 (over:0 — «позже плана вообще»)' };
     return { kind: 'lag', ...(g[1] !== undefined ? { cls: g[1] } : {}), stat, ...(g[4] !== undefined ? { x: Number(g[4]) } : {}) };
   }
@@ -121,8 +125,8 @@ export function parseMetric(m: string): MetricSpec | { why: string } {
 }
 
 /**
- * Ревью 5632899 (MED): предупреждения о выборке — квантиль при малом n на репликацию смещён вниз; у опоздания к
- * плану ушедшие до замера не входят в знаменатель.
+ * Sample warnings — a quantile at small n per replication is biased downwards; for lateness against plan,
+ * requests that left before the measuring step are not in the denominator.
  */
 export function sampleWarnings(reps: readonly RunResult[], metric: string): string[] {
   const s = parseMetric(metric);
@@ -151,12 +155,12 @@ export function sampleWarnings(reps: readonly RunResult[], metric: string): stri
   return out;
 }
 
-/** Показатель — доля (цель и допуск в [0;1]). */
+/** The indicator is a share (target and tolerance in [0;1]). */
 function isShareMetric(s: MetricSpec): boolean {
   return s.kind === 'share' || s.kind === 'leadOver' || (s.kind === 'lag' && (s.stat === 'over' || s.stat === 'early'));
 }
 
-/** Разбор целей калибровки из файла: битые называются и отбрасываются, годные остаются. */
+/** Parses calibration targets from a file: broken ones are named and dropped, valid ones are kept. */
 export function parseCalibration(raw: unknown, warnings: string[]): CalTarget[] | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (!Array.isArray(raw)) { warnings.push('net.calibration — не список, цели калибровки не загружены'); return undefined; }
@@ -171,7 +175,7 @@ export function parseCalibration(raw: unknown, warnings: string[]): CalTarget[] 
     if (typeof o['target'] !== 'number' || !Number.isFinite(o['target'])) return bad('цель — не число');
     if (o['tol'] !== undefined && !(typeof o['tol'] === 'number' && Number.isFinite(o['tol']) && o['tol'] >= 0)) return bad('допуск — нужно число ≥ 0');
     if (isShareMetric(spec)) {
-      // «15» вместо «0.15» — частая ошибка переноса из отчёта в процентах
+      // "15" instead of "0.15" is a common mistake when copying from a percentage report
       if (!(o['target'] >= 0 && o['target'] <= 1)) return bad(`доля — от 0 до 1 (получено ${o['target']}; проценты делите на 100)`);
       if (o['tol'] !== undefined && !((o['tol'] as number) <= 1)) return bad('допуск доли — от 0 до 1 (абсолютные доли: 0.03 = ±3 п.п.)');
     }
@@ -182,17 +186,19 @@ export function parseCalibration(raw: unknown, warnings: string[]): CalTarget[] 
 }
 
 /**
- * Показатель одной репликации или причина, почему его нет. `absent: true` — движок такого показателя пока НЕ ОТДАЁТ
- * (не опечатка): цель исключается с предупреждением. Без `absent` — опечатка/несовместимость: отказ калибровки.
+ * The indicator of one replication, or the reason it is missing. `absent: true` — the engine does NOT EXPOSE such
+ * an indicator yet (not a typo): the target is excluded with a warning. Without `absent` — a typo/incompatibility:
+ * calibration is refused.
  */
 export type MetricRead = { value: number } | { why: string; absent?: true };
 
-/** «Опоздание к плану» из прихода по записи (`RunResult.appointment`). */
+/** "Lateness against plan" from appointment arrivals (`RunResult.appointment`). */
 export function lagOf(rep: RunResult, spec: Extract<MetricSpec, { kind: 'lag' }>): MetricRead {
   /*
-   * Приход по записи (движок, `RunResult.appointment`): по классу (или источнику без классов) — p50/p95 опоздания к
-   * плану и доли за порогами `appointment.thresholds` (отрицательный порог t — «раньше плана сильнее |t|», x < t;
-   * неотрицательный — «позже t», x > t). `early:X` — порог −X, `over:X` — порог X.
+   * Appointment arrivals (engine, `RunResult.appointment`): per class (or per source without classes) — p50/p95 of
+   * lateness against plan and shares beyond the thresholds `appointment.thresholds` (a negative threshold t means
+   * "earlier than planned by more than |t|", x < t; a non-negative one means "later than t", x > t). `early:X` is
+   * threshold −X, `over:X` is threshold X.
    */
   const groups = rep.appointment;
   if (groups === undefined || groups.length === 0) return { why: '«опоздание к плану»: в сети нет прихода по записи (source/classes[].appointment) — мерить не от чего' };
@@ -202,7 +208,7 @@ export function lagOf(rep: RunResult, spec: Extract<MetricSpec, { kind: 'lag' }>
       ? `«опоздание к плану»: класса «${spec.cls}» нет среди приходов по записи (есть: ${groups.map((x) => x.id).join(', ')})`
       : `«опоздание к плану»: приходов по записи несколько (${groups.map((x) => x.id).join(', ')}) — укажи класс: lag.<класс>.…` };
   }
-  // ревью 5632899: шаг замера не на пути класса — n = 0, все показатели NaN; причина — не «не число вообще»
+  // the measuring step is not on the class's path — n = 0, all indicators NaN; say so instead of "not a number at all"
   if (g.n === 0) return { why: `«опоздание к плану»: у «${g.id}» на шаге «${g.station}» не измерено ни одной заявки — шаг не на пути класса?` };
   if (spec.stat === 'p50') return { value: g.p50 };
   if (spec.stat === 'p95') return { value: g.p95 };
@@ -242,7 +248,7 @@ export function metricRead(rep: RunResult, metric: string): MetricRead {
       if (s.cls !== undefined) {
         return { absent: true, why: `«${metric}»: доля класса выше порога — движок не отдаёт время прохода по классу поштучно (только p50/p95); пока только общий lead.over:<X>` };
       }
-      // дошедших нет — 0/0 = NaN: показатель не определён (как p95 пустой выборки), не «ноль за порогом»
+      // no completed requests — 0/0 = NaN: the indicator is undefined (like p95 of an empty sample), not "zero beyond the threshold"
       return { value: rep.leadTimes.filter((x) => x > s.x).length / rep.leadTimes.length };
     }
     case 'share': {
@@ -256,13 +262,13 @@ export function metricRead(rep: RunResult, metric: string): MetricRead {
         all += st.served;
         mine += p.servedByStation.find((x) => x.station === id)?.served ?? 0;
       }
-      return { value: mine / all }; // на шагах никто не обслужен — 0/0 = NaN (не определено), не «доля 0»
+      return { value: mine / all }; // nobody was served on these steps — 0/0 = NaN (undefined), not "share 0"
     }
     case 'lag': return lagOf(rep, s);
   }
 }
 
-/** Показатель одной репликации; `undefined` — показателя нет (опечатка, или движок его не отдаёт — см. `metricRead`). */
+/** The indicator of one replication; `undefined` — there is none (a typo, or the engine does not expose it — see `metricRead`). */
 export function metricOf(rep: RunResult, metric: string): number | undefined {
   const r = metricRead(rep, metric);
   return 'value' in r ? r.value : undefined;
@@ -283,7 +289,7 @@ function measure(reps: readonly RunResult[], metric: string): MetricFit {
   return { mean: m, lo: ci.lo, hi: ci.hi };
 }
 
-/** Совпало ли: цель в пределах max(допуск, ½ ширины ДИ) от среднего модели. */
+/** Whether it matched: the target is within max(tolerance, ½ CI width) of the model mean. */
 export function matched(fit: MetricFit, t: CalTarget): boolean {
   if (!Number.isFinite(fit.mean)) return false;
   const half = Number.isFinite(fit.hi) ? (fit.hi - fit.lo) / 2 : 0;
@@ -297,47 +303,47 @@ export interface CalParam {
   lo: number;
   hi: number;
   fitted: number;
-  /** подгонка упёрлась в край вилки — может быть, вилка неверна (решает человек) */
+  /** the fit hit the edge of the range — the range may be wrong (a human decides) */
   atBound: 'lo' | 'hi' | null;
 }
 
 export interface CalReport {
   status: 'matched' | 'partial' | 'refused';
   reason?: string;
-  /** оговорки к результату (малое R, исключённые числа) — показывать рядом со статусом */
+  /** caveats for the result (small R, excluded numbers) — to be shown next to the status */
   warnings?: string[];
   params: CalParam[];
   targets: Array<{ metric: string; target: number; tol?: number; source?: string; base: MetricFit; fitted: MetricFit; matched: boolean }>;
   evals: number;
-  /** сеть с подогнанными числами (метка числа остаётся «условно», источник дописан) */
+  /** the network with fitted numbers (the number's mark stays "assumed", the source is appended) */
   net?: SandboxNet;
 }
 
 export type RunReps = (net: SandboxNet) => Promise<RunResult[]>;
 
 /**
- * Свободные числа калибровки: допущения (не замер) с вилкой, путь которых есть в сети.
- * Ревью У11 (HIGH): число приборов — целое, и `withParam` его округляет; при нецелой вилке
- * округление выводило значение ЗА вилку (вилка 1.2–1.4 → 1). Поэтому у приборов вилка сжимается
- * до целых внутри неё; нет ни одного целого — число не подгоняется, и это сказано.
+ * Free calibration numbers: assumptions (not measurements) with a range whose path exists in the network.
+ * A server count is an integer and `withParam` rounds it; with a non-integer range the rounding pushed the
+ * value OUTSIDE the range (range 1.2–1.4 → 1). So for servers the range is shrunk to the integers inside
+ * it; if there is none, the number is not fitted, and this is reported.
  */
 export function freeParams(net: SandboxNet, notes: string[] = []): Array<{ path: string; mark: ParamMark; base: number; lo: number; hi: number }> {
   const out = [];
   const shareOwners = new Set<string>();
   for (const [path, mark] of Object.entries(net.params ?? {})) {
-    // Б1 шаг 2: замер не подгоняется — но поправленный после замера «замер» уже «условно» (`tagOf`), его можно
+    // a measurement is not fitted — but a "measured" number adjusted after measurement is already "assumed" (`tagOf`) and can be
     if (tagOf(net, path) === 'measured' || mark.lo === undefined || mark.hi === undefined) continue;
     const base = paramValue(net, path);
     if (base === undefined || !(mark.hi > mark.lo)) continue;
-    // ревью слияния U1 (M1): cv шага с формой по квантилям в симуляции не действует — «подогнанное» значение было бы произвольным
+    // the cv of a step with a quantile-defined shape has no effect in simulation — a "fitted" value would be arbitrary
     const deadCv = deadCvProblem(net, path);
     if (deadCv !== null) { notes.push(`${deadCv} — не подгоняется`); continue; }
     /*
-     * Б2: доля перехода двигается с перенормировкой остальных выходов шага — значит двигает и их числа. Поэтому:
-     * сдвиг невозможен (доли по классам) — не подгоняется; у соседнего выхода «замер» — подгонка тронула бы замер;
-     * вторая доля того же шага — её подгонка сдвигала бы первую (одна свободная доля на шаг).
+     * A transition share moves with renormalisation of the step's other exits — so it moves their numbers too. Hence:
+     * the shift is impossible (shares by class) — not fitted; a neighbouring exit is "measured" — the fit would touch
+     * a measurement; a second share of the same step — fitting it would shift the first (one free share per step).
      */
-    // пункт 1: сдвиг клиента (приход по записи) — подгоняется, если края вилки приложимы (у exponential/lognormal сдвиг — только 0)
+    // the customer shift (appointment arrivals) is fitted if the range edges are applicable (for exponential/lognormal the shift can only be 0)
     if (lateParamOf(path) !== null) {
       const why = rangeProblem(net, path, mark);
       if (why !== null) { notes.push(`${why} — не подгоняется`); continue; }
@@ -347,15 +353,16 @@ export function freeParams(net: SandboxNet, notes: string[] = []): Array<{ path:
       const why = shareMoveProblem(net, path);
       if (why !== null) { notes.push(`${path}: ${why} — не подгоняется`); continue; }
       /*
-       * Аудит 41217ee (HIGH-1): доля, которую к краю вилки не сдвинуть (единственный выход, соседи с долей 0), роняла
-       * `build` исключением «отдать некому» — и CLI отказывал в калибровке ЦЕЛИКОМ. Проверка — на обоих краях (сдвиг
-       * вниз невозможен ровно тогда, когда соседи нулевые, — внутренние точки вилки края не хуже). Одна доля на шаг —
-       * значит соседей двигает только она: проверка на базовой сети верна и для `build`.
+       * A share that cannot be moved to the range edge (a single exit, neighbours with share 0) used to crash `build`
+       * with a "nobody to give to" exception — and the CLI refused the WHOLE calibration. The check is done at both
+       * edges (a downward shift is impossible exactly when the neighbours are zero; interior points of the range are no
+       * worse than the edges). One share per step means only it moves the neighbours: the check on the base network is
+       * valid for `build` as well.
        */
       const edgeWhy = rangeProblem(net, path, mark);
       if (edgeWhy !== null) { notes.push(`${path}: ${edgeWhy} — не подгоняется`); continue; }
       const sib = net.stations.find((s) => s.id === edge.from)!.out
-        .map((e) => edgePath(edge.from, e.to)).find((p) => tagOf(net, p) === 'measured'); // сама доля — не «замер» (отсеяна выше)
+        .map((e) => edgePath(edge.from, e.to)).find((p) => tagOf(net, p) === 'measured'); // the share itself is not "measured" (filtered out above)
       if (sib !== undefined) { notes.push(`${path}: у соседнего выхода ${sib} «замер» — подгонка доли сдвинула бы его; не подгоняется`); continue; }
       if (shareOwners.has(edge.from)) { notes.push(`${path}: у шага ${edge.from} уже подгоняется другая доля — вторая сдвигала бы первую; не подгоняется`); continue; }
       shareOwners.add(edge.from);
@@ -372,10 +379,11 @@ export function freeParams(net: SandboxNet, notes: string[] = []): Array<{ path:
 }
 
 /**
- * Б-502: вес распределения работы на шаге (`dispatch: {mode:'weighted', weights}`) — подгоняется по ЯВНОЙ вилке
- * (`opts.weights`, CLI `--fit-weight`): в `net.params` путь веса не размечается (разметка путей — param-marks.ts),
- * значит ни метки, ни следа у веса нет — подогнанный вес виден только в отчёте (`params[]`), это сказано.
- * Цель для веса — `share.<человек>@<шаг>` (доля работы человека, в т. ч. из журнала: `ops calibrate --log --share`).
+ * A work-distribution weight on a step (`dispatch: {mode:'weighted', weights}`) is fitted over an EXPLICIT range
+ * (`opts.weights`, CLI `--fit-weight`): weight paths are not marked in `net.params` (path marking lives in
+ * param-marks.ts), so a weight has neither a mark nor a trail — the fitted weight is visible only in the report
+ * (`params[]`), and this is stated. The target for a weight is `share.<person>@<step>` (the person's share of
+ * work, possibly from a log: `ops calibrate --log --share`).
  */
 export interface WeightRange { station: string; person: string; lo: number; hi: number }
 const W_MID = '.dispatch.weights.';
@@ -384,12 +392,12 @@ function weightOf(path: string): { station: string; person: string } | null {
   const i = path.indexOf(W_MID);
   return i <= 0 ? null : { station: path.slice(0, i), person: path.slice(i + W_MID.length) };
 }
-/** число по пути калибровки: вес распределения — здесь, прочее — `paramValue` */
+/** value at a calibration path: a distribution weight is read here, everything else via `paramValue` */
 function calValue(net: SandboxNet, path: string): number | undefined {
   const w = weightOf(path);
   if (w === null) return paramValue(net, path);
   const d = net.stations.find((s) => s.id === w.station)?.dispatch;
-  // читается только после `withCal` (вес уже записан); вес по умолчанию (1, Б-273) — в `freeWeights`
+  // read only after `withCal` (the weight is already written); the default weight (1) is handled in `freeWeights`
   return d?.mode === 'weighted' ? d.weights[w.person] : undefined;
 }
 function withCal(net: SandboxNet, path: string, value: number): SandboxNet {
@@ -397,7 +405,7 @@ function withCal(net: SandboxNet, path: string, value: number): SandboxNet {
   if (w === null) return withParam(net, path, value);
   return { ...net, stations: net.stations.map((s) => (s.id === w.station && s.dispatch?.mode === 'weighted' ? { ...s, dispatch: { ...s.dispatch, weights: { ...s.dispatch.weights, [w.person]: value } } } : s)) };
 }
-/** вилки весов → свободные числа (непригодная вилка — заметка, не число) */
+/** weight ranges → free numbers (an unusable range becomes a note, not a number) */
 export function freeWeights(net: SandboxNet, ranges: readonly WeightRange[], notes: string[] = []): Array<{ path: string; mark: ParamMark; base: number; lo: number; hi: number }> {
   const out = [];
   const seen = new Set<string>();
@@ -418,7 +426,7 @@ export function freeWeights(net: SandboxNet, ranges: readonly WeightRange[], not
   return out;
 }
 
-/** Меньше — ДИ по репликациям так широк, что «совпало» почти ничего не значит. */
+/** Below this, the CI over replications is so wide that a "match" means almost nothing. */
 export const MIN_REPS_FOR_MATCH = 5;
 
 export async function calibrate(net: SandboxNet, run: RunReps, opts: { budget?: number; weights?: readonly WeightRange[] } = {}): Promise<CalReport> {
@@ -431,20 +439,20 @@ export async function calibrate(net: SandboxNet, run: RunReps, opts: { budget?: 
   if (targets.length === 0) return empty('целей калибровки нет — задайте net.calibration (показатель, замер, допуск)');
   if (free.length === 0) return empty('подгонять нечего: нет допущений («условно»/«интервью») с вилкой мин–макс — замер не подгоняется');
 
-  // цели с несуществующей станцией — отказ ДО прогонов: молча «не совпало» было бы ложью о модели
+  // targets naming a non-existent station are refused BEFORE any runs: a silent "no match" would be a lie about the model
   const probe = await run(net);
   let evals = 1;
   const live: CalTarget[] = [];
   for (const t of targets) {
     const r0 = probe.length > 0 ? metricRead(probe[0]!, t.metric) : undefined;
-    // У11+: показатель, которого движок пока не отдаёт (опоздание к плану), — не опечатка: цель исключается,
-    // остальные калибруются; молча «не совпало» было бы ложью о модели, отказ целиком — потерей годных целей
+    // an indicator the engine does not expose yet (lateness against plan) is not a typo: the target is excluded and
+    // the rest are calibrated; a silent "no match" would be a lie about the model, a full refusal would lose valid targets
     if (r0 !== undefined && 'why' in r0 && r0.absent === true) { warnings.push(`цель ${t.metric}: ${r0.why} — не калибруется`); continue; }
     live.push(t);
     for (const w of sampleWarnings(probe, t.metric)) warnings.push(w);
     if (r0 !== undefined && 'why' in r0) return empty(r0.why);
-    // ревью У11 (MED): показатель есть, но НЕ ОПРЕДЕЛЁН (ρ станции общего пула — NaN): поиск
-    // сжёг бы весь бюджет на «расхождение» без объяснения
+    // the indicator exists but is UNDEFINED (ρ of a shared-pool station is NaN): the search
+    // would burn the whole budget on a "discrepancy" with no explanation
     if (probe.length > 0 && probe.every((r) => !Number.isFinite(metricOf(r, t.metric)!))) {
       return empty(`показатель «${t.metric}» в этой модели не определён (не число — например ρ станции общего пула: мощность делят несколько станций); выберите другой показатель`);
     }
@@ -457,7 +465,7 @@ export async function calibrate(net: SandboxNet, run: RunReps, opts: { budget?: 
   const score = (reps: readonly RunResult[]): { f: number; fits: MetricFit[]; hits: number } => {
     const fits = targets.map((t) => measure(reps, t.metric));
     const hits = targets.filter((t, i) => matched(fits[i]!, t)).length;
-    // относительная ошибка; совпавшая цель не тянет поиск дальше (внутри допуска — 0)
+    // relative error; a matched target does not pull the search further (inside the tolerance it is 0)
     const f = targets.reduce((acc, t, i) => {
       const fit = fits[i]!;
       if (!Number.isFinite(fit.mean)) return acc + 1e6;
@@ -468,9 +476,9 @@ export async function calibrate(net: SandboxNet, run: RunReps, opts: { budget?: 
     return { f, fits, hits };
   };
   /*
-   * Ревью У11 (MED): принимать шаг только по сумме ошибок — значит позволять поиску «разлюбить»
-   * уже совпавшую цель (совпавшая весит 0 и ничего не защищает). Порядок: сначала больше совпавших
-   * целей, при равенстве — меньше ошибка несовпавших.
+   * Accepting a step by the error sum alone lets the search abandon an already matched target (a matched
+   * target weighs 0 and protects nothing). Order: more matched targets first; on a tie, a smaller error of
+   * the unmatched ones.
    */
   const better = (a: { f: number; hits: number }, b: { f: number; hits: number }): boolean => a.hits > b.hits || (a.hits === b.hits && a.f < b.f);
   const build = (u: number[]): SandboxNet => free.reduce((n, p, i) => withCal(n, p.path, p.lo + u[i]! * (p.hi - p.lo)), net);
@@ -478,15 +486,15 @@ export async function calibrate(net: SandboxNet, run: RunReps, opts: { budget?: 
 
   const base = score(probe);
   let u = free.map((p) => clamp((p.base - p.lo) / (p.hi - p.lo)));
-  // стартовая точка — база (она внутри вилки или прижата к краю); её оценка — уже сделанный прогон
+  // the starting point is the base (it is inside the range or clamped to its edge); its score is the run already made
   let best = base;
   if (free.some((p, i) => p.lo + u[i]! * (p.hi - p.lo) !== p.base)) {
     best = score(await run(build(u)));
     evals++;
   }
   let step = 0.25;
-  // ⚠ `evals < budget` здесь дублирует проверку внутреннего цикла (мутация «убрать» эквивалентна —
-  // поведение то же); оставлено, чтобы граница бюджета читалась в условии самого поиска
+  // ⚠ `evals < budget` here duplicates the inner loop's check (removing it is an equivalent mutation —
+  // same behaviour); kept so that the budget limit is readable in the search condition itself
   while (step >= 1 / 128 && evals < budget && best.f > 0) {
     let improved = false;
     for (let i = 0; i < free.length && evals < budget; i++) {
@@ -494,7 +502,7 @@ export async function calibrate(net: SandboxNet, run: RunReps, opts: { budget?: 
         const v = clamp(u[i]! + dir * step);
         if (v === u[i]) continue;
         const cand = [...u]; cand[i] = v;
-        // целочисленное число (приборы) может не сдвинуться — такой шаг не тратит прогон
+        // an integer number (servers) may not move — such a step does not spend a run
         if (calValue(build(cand), free[i]!.path) === calValue(build(u), free[i]!.path)) continue;
         const s = score(await run(build(cand)));
         evals++;
@@ -506,22 +514,23 @@ export async function calibrate(net: SandboxNet, run: RunReps, opts: { budget?: 
   }
 
   /*
-   * Пункт 1 (сдвиг клиента): фаза 2 — СЦЕПЛЕННЫЕ числа. Замер 09.11: цели lag.p50 и lag.over:3 при подгонке
-   * lateShift и lateScale — p50 = shift + scale·m зависит от обоих; фаза 1 «совпала» по p50 и застряла: любой шаг
-   * по одной координате ломал совпавшую цель (правило «сначала больше совпавших»), а цель over:3 оставалась мимо.
-   * Двигаться нужно вдоль гребня — по диагонали (замок: мутация «без диагоналей» роняет живую калибровку). Ошибка
-   * фазы 2 у совпавшей цели не обнуляется — НЕСУЩЕЕ (ревью e276393: мутация «обнулять» проваливает 6 из 12
-   * сочетаний сидов; тест держит два сочетания).
-   * Фаза 2 включается только если фаза 1 не свела все цели, чисел ≥ 2 и хоть одно не упёрлось в край вилки (ревью
-   * e276393 L1: в углу куба фаза 2 жгла весь бюджет без пользы); диагонали — первыми; идёт по сумме квадратов ошибок ВСЕХ целей
-   * в единицах допуска (нет допуска — 0.1% цели) по координатам и парам (±,±). Итог берётся, только если он лучше
-   * фазы 1 по прежнему правилу (`better`) — совпавшую цель фаза 2 не отдаёт (замок ревью У11 держится).
+   * Phase 2 — COUPLED numbers (motivated by the customer shift). Measured case: targets lag.p50 and lag.over:3 while
+   * fitting lateShift and lateScale — p50 = shift + scale·m depends on both; phase 1 "matched" p50 and got stuck:
+   * any step along a single coordinate broke the matched target (the "more matched first" rule) while the over:3
+   * target stayed off. The search has to move along the ridge — diagonally (locked by a test: the "no diagonals"
+   * mutation breaks a live calibration). In phase 2 the error of a matched target is NOT zeroed — this is
+   * LOAD-BEARING (the "zero it" mutation fails 6 of 12 seed combinations; the test holds two of them).
+   * Phase 2 starts only if phase 1 did not match all targets, there are ≥ 2 numbers and at least one is not at a
+   * range edge (in a corner of the cube phase 2 burned the whole budget for nothing); diagonals go first; it
+   * minimises the sum of squared errors of ALL targets in tolerance units (no tolerance — 0.1% of the target) over
+   * coordinates and pairs (±,±). The result is taken only if it beats phase 1 under the same rule (`better`) —
+   * phase 2 never gives up a matched target.
    */
   if (best.hits < targets.length && free.length >= 2 && evals < budget && u.some((x) => x > 0 && x < 1)) {
     const unit = targets.map((t) => Math.max(t.tol ?? 0, Math.abs(t.target) * 1e-3, 1e-9));
     const ls = (fits: readonly MetricFit[]): number => fits.reduce((a, fit, i) => a + (Number.isFinite(fit.mean) ? ((fit.mean - targets[i]!.target) / unit[i]!) ** 2 : Infinity), 0);
     const dirs: number[][] = [];
-    // диагонали — первыми: осевые направления фаза 1 уже прошла (ревью e276393 L1)
+    // diagonals first: phase 1 has already covered the axis directions
     for (let i = 0; i < free.length; i++) for (let j = i + 1; j < free.length; j++) {
       for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) { const v = free.map(() => 0); v[i] = a; v[j] = b; dirs.push(v); }
     }
@@ -539,7 +548,7 @@ export async function calibrate(net: SandboxNet, run: RunReps, opts: { budget?: 
         evals++;
         if (better(s, best)) { best = s; u = cand; }
         const l = ls(s.fits);
-        // удачное направление — первым в следующем круге: вдоль гребня идём им же, а не перебором всех заново
+        // a successful direction goes first in the next round: we keep following the ridge instead of retrying everything
         if (l < cur) { cur = l; w = cand; moved = true; dirs.splice(dirs.indexOf(d), 1); dirs.unshift(d); break; }
       }
       if (!moved) step2 /= 2;
@@ -552,11 +561,11 @@ export async function calibrate(net: SandboxNet, run: RunReps, opts: { budget?: 
     const eps = (p.hi - p.lo) * 1e-9;
     return { path: p.path, mark: p.mark, base: p.base, lo: p.lo, hi: p.hi, fitted, atBound: fitted <= p.lo + eps ? 'lo' : fitted >= p.hi - eps ? 'hi' : null };
   });
-  // метка числа остаётся допущением; источник дописан — видно, что число подогнано, а не замерено
+  // the number's mark stays an assumption; the source is appended — it shows the number was fitted, not measured
   const note = `подогнано калибровкой к ${targets.map((t) => `${t.metric}=${t.target}`).join(', ')}`;
   /*
-   * П1.6: след подгонки — у каждого изменённого числа (и у доли, перенормированной вслед за подогнанной соседкой:
-   * раньше она менялась молча и теряла источник) запись «подгонка: было → стало», прежняя метка — в `was`.
+   * Fit trail — every changed number (including a share renormalised after its fitted neighbour, which would
+   * otherwise change silently and lose its source) gets a record "fit: was → now", with the previous mark in `was`.
    */
   const fittedPaths = new Set(params.map((p) => p.path));
   const carried = carryMarks(net, fittedNet, 'calibration', note, (path) => {
@@ -569,11 +578,11 @@ export async function calibrate(net: SandboxNet, run: RunReps, opts: { budget?: 
   for (const p of params) {
     const prev = outNet.params![p.path];
     if (prev === undefined) continue;
-    // прежний свободный текст источника + запись подгонки (как до П1.6: «со слов старшего; подогнано калибровкой …»)
-    // ревью П1.6 (LOW-10): источник из следа — только если след дописан ЭТИМ шагом; иначе вернулся бы источник
-    // прошлого шага к числу, которое подгонка не сдвинула
+    // the previous free-text source + the fit record (e.g. "со слов старшего; подогнано калибровкой …");
+    // the source is taken from the trail only if the trail was appended by THIS step; otherwise the source of a
+    // previous step would come back for a number the fit did not move
     const last = prev.trail?.[prev.trail.length - 1];
-    const grew = last !== undefined && last !== net.params?.[p.path]?.trail?.at(-1); // по записи, не по длине: след обрезается до TRAIL_MAX
+    const grew = last !== undefined && last !== net.params?.[p.path]?.trail?.at(-1); // compare by record, not by length: the trail is truncated to TRAIL_MAX
     const was = grew ? last.was.source : prev.source;
     outNet.params![p.path] = { ...prev, source: `${was ? `${was}; ` : ''}${note}`.slice(0, 200) };
   }

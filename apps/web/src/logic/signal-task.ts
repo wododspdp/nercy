@@ -1,17 +1,17 @@
 /**
- * Ф30, М30.2 — «сигнал или шум»: различить особую причину и обычную вариацию.
+ * "Signal or noise": telling a special cause from common variation.
  *
- * Механика, ради которой писалась вся Ф30. Воронка Деминга показывает ЦЕНУ
- * вмешательства в стабильный процесс; здесь игрок должен решить, стабилен ли
- * процесс вообще — то есть ответить на вопрос, который в жизни задают раньше
- * всех остальных и почти всегда неправильно.
+ * The Deming funnel shows the COST of intervening in a stable process; here the
+ * player has to decide whether the process is stable at all — i.e. answer the
+ * question that in real life is asked before all others and almost always
+ * answered wrongly.
  *
- * Два урока разом:
- * - реакция на шум вредна (это уже измерено в воронке);
- * - НО пропуск настоящего сдвига вреден тоже, и «никогда не трогать» — не
- *   мудрость, а вторая половина той же ошибки.
+ * Two lessons at once:
+ * - reacting to noise is harmful (already measured in the funnel);
+ * - BUT missing a real shift is harmful too, and "never touch it" is not
+ *   wisdom but the other half of the same mistake.
  *
- * Поэтому зачёт устроен так, что обе константные политики проваливаются.
+ * So the grading is arranged so that both constant policies fail.
  */
 import { detectRules, arlShewhart, xmrLimits, sigmaFromMr, ALL_SPC_RULES } from '@ops/analytic';
 import { mulberry32 } from '@ops/core';
@@ -19,20 +19,20 @@ import { mulberry32 } from '@ops/core';
 export type SignalAnswer = 'stable' | 'up' | 'down';
 
 export interface SignalSeries {
-  /** значения, которые видит игрок */
+  /** values the player sees */
   values: number[];
-  /** истина (скрыта): стабилен или сдвиг с точки `shiftAt` */
+  /** truth (hidden): stable, or a shift starting at point `shiftAt` */
   truth: SignalAnswer;
-  /** индекс, с которого начался сдвиг (undefined у стабильного) */
+  /** index at which the shift began (undefined for a stable series) */
   shiftAt?: number;
-  /** величина сдвига в сигмах */
+  /** shift size in sigmas */
   deltaSigma?: number;
-  /** параметры процесса — показываются игроку, это ИЗУЧЕННЫЙ процесс */
+  /** process parameters — shown to the player; this is a STUDIED process */
   center: number;
   sigma: number;
 }
 
-/** Нормальный шум из детерминированного потока: истину задаёт генератор, не формула. */
+/** Normal noise from a deterministic stream: the truth is set by the generator, not by a formula. */
 function gaussStream(seed: number): () => number {
   const rng = mulberry32(seed);
   let spare: number | null = null;
@@ -57,9 +57,10 @@ export interface SignalOptions {
 }
 
 /**
- * Один ряд. Сдвиг ставится так, чтобы у карты был ШАНС его увидеть: хвост после
- * сдвига берётся не короче ARL(δ) — иначе задача нерешаема, и честный игрок
- * получает провал за то, чего в данных нет («ложь честному» из взлом-аудита).
+ * One series. The shift is placed so that the chart has a CHANCE to see it: the
+ * tail after the shift is no shorter than ARL(δ) — otherwise the task is
+ * unsolvable, and an honest player is failed for something the data does not
+ * contain.
  */
 export function generateSignalSeries(seed: number, kind: SignalAnswer, opts: SignalOptions = {}): SignalSeries {
   const rng = mulberry32(seed * 31 + 7);
@@ -77,9 +78,9 @@ export function generateSignalSeries(seed: number, kind: SignalAnswer, opts: Sig
     };
   }
 
-  const deltaSigma = 1.5 + rng() * 1.5; // 1.5…3σ — сдвиг, который карта способна поймать
+  const deltaSigma = 1.5 + rng() * 1.5; // 1.5…3σ — a shift the chart is able to catch
   const arl = arlShewhart(deltaSigma);
-  // хвоста должно хватить на обнаружение с запасом
+  // the tail must be long enough for detection, with a margin
   const minTail = Math.min(length - 10, Math.ceil(Math.max(arl * 1.5, 12)));
   const shiftAt = Math.max(8, length - minTail - Math.floor(rng() * 5));
   const sign = kind === 'up' ? 1 : -1;
@@ -89,9 +90,10 @@ export function generateSignalSeries(seed: number, kind: SignalAnswer, opts: Sig
 }
 
 /**
- * Что увидела бы КАРТА на этом ряду — независимый маршрут, которым проверяется
- * решаемость задачи. Пределы строятся по НАЧАЛЬНОМУ участку (до сдвига карта
- * ещё не знает о нём), как это и делается на практике.
+ * What a CONTROL CHART would see on this series — an independent route used to
+ * check that the task is solvable. The limits are built from the INITIAL
+ * segment (before the shift the chart does not know about it yet), as is done
+ * in practice.
  */
 export function whatChartSees(s: SignalSeries): { detected: boolean; firstSignalAt: number | null } {
   const baseline = s.values.slice(0, Math.max(8, Math.floor(s.values.length * 0.25)));
@@ -106,19 +108,19 @@ export function whatChartSees(s: SignalSeries): { detected: boolean; firstSignal
   };
 }
 
-/** Состав набора: обе константные политики обязаны провалиться. */
+/** Composition of the set: both constant policies must fail. */
 export const SIGNAL_SET_SIZE = 6;
 export const SIGNAL_MIN_STABLE = 2;
 export const SIGNAL_MIN_SHIFTED = 2;
 
 /**
- * Набор с ГАРАНТИРОВАННЫМ составом — прямое применение урока Ф31: на одном ряду
- * «всегда стабилен» и «всегда сдвиг» неотличимы от понимания, потому что каждая
- * из них права примерно в половине случаев.
+ * A set with a GUARANTEED composition: on a single series "always stable" and
+ * "always shifted" are indistinguishable from understanding, because each of
+ * them is right in about half of the cases.
  *
- * Дополнительно каждый сдвинутый ряд проверяется на РЕШАЕМОСТЬ: если карта его
- * не видит, ряд отбраковывается. Задача, где сигнала нет в данных, наказывала бы
- * честного игрока за чужую ошибку.
+ * In addition every shifted series is checked for SOLVABILITY: if the chart
+ * does not see it, the series is rejected. A task where the signal is not in
+ * the data would punish an honest player for someone else's mistake.
  */
 export function generateSignalSet(seed: number, size = SIGNAL_SET_SIZE): SignalSeries[] {
   const out: SignalSeries[] = [];
@@ -138,7 +140,7 @@ export function generateSignalSet(seed: number, size = SIGNAL_SET_SIZE): SignalS
       center: 50 + Math.floor(rng() * 200),
       sigma: 2 + rng() * 6,
     });
-    if (kind !== 'stable' && !whatChartSees(s).detected) continue; // нерешаемый — выбрасываем
+    if (kind !== 'stable' && !whatChartSees(s).detected) continue; // unsolvable — discard
     if (kind === 'stable') stable++;
     else shifted++;
     out.push(s);
@@ -152,9 +154,9 @@ export interface SignalVerdict {
     answer: SignalAnswer;
     truth: SignalAnswer;
     ok: boolean;
-    /** ошибка I рода: тревога на стабильном процессе */
+    /** type I error: an alarm on a stable process */
     falseAlarm: boolean;
-    /** ошибка II рода: пропущенный сдвиг */
+    /** type II error: a missed shift */
     missed: boolean;
     deltaSigma?: number;
   }>;
@@ -165,9 +167,9 @@ export interface SignalVerdict {
 }
 
 /**
- * Зачёт — за ВЕСЬ набор. Ошибки разделены по родам не для красоты: они лечатся
- * противоположными способами, и человек, который их путает, будет крутить порог
- * не в ту сторону.
+ * Grading is for the WHOLE set. The errors are split by type for a reason: they
+ * are cured in opposite ways, and a person who confuses them will turn the
+ * threshold the wrong way.
  */
 export function gradeSignalSet(set: readonly SignalSeries[], answers: readonly SignalAnswer[]): SignalVerdict {
   const perSeries = set.map((s, i) => {

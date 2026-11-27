@@ -1,32 +1,34 @@
 /**
- * Ф51-Б5 — ТРАНЗИЕНТНАЯ СТАТИСТИКА РЯДА: то, чего среднее не показывает.
+ * TRANSIENT STATISTICS OF A SERIES: what the mean does not show.
  *
- * Ряд Ф21 отвечает на вопрос «что было в среднем». Решения принимаются не по
- * нему: система с ρ̄ = 0.62 может треть окна стоять в перегрузе, а вторую треть
- * простаивать, и обе трети спрятаны в одном числе. Здесь считаются три вещи,
- * которых в агрегатах нет:
+ * The telemetry series answers "what happened on average". Decisions are not
+ * made on that: a system with ρ̄ = 0.62 may spend a third of the window
+ * overloaded and another third idle, and both thirds are hidden in one number.
+ * Three things are computed here that the aggregates do not contain:
  *
- *  1. **Доля времени в перегрузке** (`ρ(t) > порог`) — сколько окна система
- *     провела там, где очередь не рассасывается.
- *  2. **Длительность и глубина пиков** — перегруз на 5 минут и перегруз на 5
- *     часов требуют РАЗНЫХ решений (буфер против мощности), а в средней они
- *     неразличимы.
- *  3. **Автокорреляция очереди** — она объясняет, ПОЧЕМУ средних недостаточно:
- *     соседние наблюдения не независимы, и доверительный интервал, посчитанный
- *     по формуле для независимых, у́же реального.
+ *  1. **Share of time in overload** (`ρ(t) > threshold`) — how much of the
+ *     window the system spent where the queue does not drain.
+ *  2. **Duration and depth of peaks** — a 5-minute overload and a 5-hour
+ *     overload call for DIFFERENT decisions (buffer versus capacity), yet they
+ *     are indistinguishable in the mean.
+ *  3. **Autocorrelation of the queue** — it explains WHY means are not enough:
+ *     neighbouring observations are not independent, and a confidence interval
+ *     computed by the formula for independent ones is narrower than the real
+ *     one.
  *
- * ⚠ ГЛАВНАЯ ЧЕСТНАЯ ОГОВОРКА. Точка ряда — это СРЕДНЕЕ за бакет, а не мгновенный
- * снимок. Значит «доля времени в перегрузе» здесь — доля БАКЕТОВ, взвешенная по
- * их длительности. Пик короче бакета усредняется и исчезает: чем крупнее бакет,
- * тем меньше перегруза видно. Это не дефект счёта, а свойство разрешения, и
- * потому величина всегда возвращается ВМЕСТЕ с бакетом, которым она измерена
- * (`bucket` в `OverloadStats`) — число без разрешения бессмысленно.
+ * ⚠ THE MAIN CAVEAT. A series point is the AVERAGE over a bucket, not an
+ * instantaneous snapshot. So "share of time in overload" here is the share of
+ * BUCKETS, weighted by their duration. A peak shorter than a bucket is averaged
+ * away: the coarser the bucket, the less overload is visible. This is not a
+ * computation defect but a property of the resolution, which is why the value
+ * is always returned TOGETHER with the bucket it was measured with (`bucket` in
+ * `OverloadStats`) — a number without its resolution is meaningless.
  *
- * Чистые функции: ни DOM, ни ГСЧ, ни второго числового стека (запрет фазы Ф51).
+ * Pure functions: no DOM, no RNG, no second numeric stack.
  */
 import type { SeriesPoint } from './sim.js';
 
-/** Точка «величина, действовавшая на отрезке [t, t+dt)». */
+/** A point "value in effect on the interval [t, t+dt)". */
 export interface LoadPoint {
   t: number;
   dt: number;
@@ -34,18 +36,19 @@ export interface LoadPoint {
 }
 
 /**
- * Утилизация узла во времени: `(busy + blocked) / c(t)`.
+ * Node utilization over time: `(busy + blocked) / c(t)`.
  *
- * 🔴 Числитель — СУММА занятых и заблокированных. Ф23 ловила обратное: пока цвет
- * считался по одному `busy`, заблокированный узел (истинное узкое место) горел
- * «запас есть» в 98 кадрах из 100 — сервер, держащий готовую работу у закрытой
- * двери, никого не берёт и свободным не является.
+ * 🔴 The numerator is the SUM of busy and blocked. The opposite was once a
+ * bug: while the colour was computed from `busy` alone, a blocked node (the
+ * true bottleneck) showed "has slack" in 98 frames out of 100 — a server
+ * holding finished work at a closed door takes nobody and is not free.
  *
- * 🔴 Знаменатель — МОЩНОСТЬ МОМЕНТА (`point.servers`, если ряд её несёт), а не
- * штат. Там же, в Ф23: станция со штатом 7 и сменой в 2 прибора при ρ = 0.915
- * показывалась как 0.239, то есть «свободна».
+ * 🔴 The denominator is the capacity AT THAT MOMENT (`point.servers`, if the
+ * series carries it), not the headcount. Same bug family: a station with a
+ * headcount of 7 and a shift of 2 servers at ρ = 0.915 was shown as 0.239,
+ * i.e. "free".
  *
- * @param servers запасное число приборов для сетей без расписания смен
+ * @param servers fallback number of servers for networks without a shift schedule
  */
 export function utilizationSeries(
   series: readonly SeriesPoint[],
@@ -62,27 +65,29 @@ export function utilizationSeries(
       );
     }
     /**
-     * 🔴 РЕВЬЮ: НУЛЕВАЯ СМЕНА РОНЯЛА ВЕСЬ ЭКРАН.
+     * 🔴 A ZERO SHIFT USED TO CRASH THE WHOLE SCREEN.
      *
-     * `c === 0` — не отсутствие данных, а СОСТОЯНИЕ СИСТЕМЫ: ночью приборов нет
-     * (пресет «+ рабочий день» ставит `servers: 0` с 22 до 8). Прежний гард
-     * `!(c > 0)` не различал «знаменатель не передали» и «мощности не было», и
-     * на любой сети со сменой в ноль разбор ряда БРОСАЛ. ErrorBoundary в
-     * приложении нет — падал весь рендер, то есть числа, с которыми сверяется
-     * выгрузка, не существовали вовсе.
+     * `c === 0` is not missing data but a STATE OF THE SYSTEM: at night there
+     * are no servers (the "+ working day" preset sets `servers: 0` from 22 to
+     * 8). The former guard `!(c > 0)` did not distinguish "no denominator was
+     * passed" from "there was no capacity", and series analysis THREW on any
+     * network with a zero shift. The app has no ErrorBoundary — the whole
+     * render crashed, i.e. the numbers the export is checked against did not
+     * exist at all.
      *
-     * Такие бакеты не дают вклада в занятость: доля считается от СМЕННОГО
-     * времени, а не от календаря — та же конвенция, что у `ResourceMetrics
-     * .utilization` («работал полсмены без передышки» не равно «загружен на 20 %»).
-     * Само отсутствие мощности видно по каналу `servers` в ряду и выгрузке.
+     * Such buckets contribute nothing to utilization: the share is taken of
+     * SHIFT time, not calendar time — the same convention as
+     * `ResourceMetrics.utilization` ("worked half a shift without a pause" is
+     * not "20 % loaded"). The absence of capacity itself is visible through
+     * the `servers` channel in the series and the export.
      */
     if (c === 0) continue;
     /**
-     * 🔴 РЕВЬЮ-2 (LOW): прежний гард `!(c > 0)` заодно ловил мусор, и, разделив
-     * «мощности не было» от «знаменателя не передали», я потерял третий случай:
-     * `c = NaN` давало `value: NaN`, `c = -2` — занятость −0.5, и оба проходили
-     * молча. Отрицательного или неопределённого числа приборов не бывает — это
-     * ошибка данных, а не состояние системы.
+     * 🔴 The former guard `!(c > 0)` also caught garbage, and separating "there
+     * was no capacity" from "no denominator was passed" lost a third case:
+     * `c = NaN` gave `value: NaN`, `c = -2` gave utilization −0.5, and both
+     * passed silently. A negative or undefined number of servers does not
+     * exist — it is a data error, not a state of the system.
      */
     if (!(c > 0)) {
       throw new Error(
@@ -94,7 +99,7 @@ export function utilizationSeries(
   return out;
 }
 
-/** Ряд произвольной величины точки (очередь, приходы, уходы) по одному узлу. */
+/** Series of an arbitrary point value (queue, arrivals, departures) for one node. */
 export function pointSeries(
   series: readonly SeriesPoint[],
   node: string,
@@ -105,7 +110,7 @@ export function pointSeries(
   return out;
 }
 
-/** Среднее по окну, взвешенное по длительности бакета (точное среднее). */
+/** Window average weighted by bucket duration (the exact mean). */
 export function timeAverage(pts: readonly LoadPoint[]): number {
   let num = 0;
   let den = 0;
@@ -116,57 +121,58 @@ export function timeAverage(pts: readonly LoadPoint[]): number {
   return den > 0 ? num / den : NaN;
 }
 
-/** Один эпизод перегрузa: непрерывный отрезок, где величина держалась выше порога. */
+/** One overload episode: a continuous stretch where the value stayed above the threshold. */
 export interface Episode {
   from: number;
   to: number;
-  /** длительность эпизода = Σ dt его бакетов */
+  /** episode duration = Σ dt of its buckets */
   duration: number;
-  /** ГЛУБИНА: максимум величины внутри эпизода (например ρ = 1.34) */
+  /** DEPTH: maximum of the value within the episode (e.g. ρ = 1.34) */
   depth: number;
   /**
-   * ПЛОЩАДЬ превышения `∫(value − threshold)dt`. Именно она, а не глубина,
-   * измеряет «сколько работы накопилось сверх мощности»: ρ = 1.02 сутки — это
-   * больше долга, чем ρ = 2.0 на минуту.
+   * AREA of the excess `∫(value − threshold)dt`. It is this, not the depth,
+   * that measures "how much work piled up beyond capacity": ρ = 1.02 for a day
+   * is more debt than ρ = 2.0 for a minute.
    */
   excessArea: number;
-  /** сколько бакетов вошло в эпизод (разрешение важнее, чем кажется) */
+  /** how many buckets the episode spans (resolution matters more than it seems) */
   buckets: number;
 }
 
 export interface OverloadStats {
   threshold: number;
-  /** длительность бакета, которой измерено; без неё доля не имеет смысла */
+  /** bucket duration the stats were measured with; without it the share is meaningless */
   bucket: number;
-  /** суммарное время выше порога */
+  /** total time above the threshold */
   time: number;
-  /** длина окна наблюдения */
+  /** length of the observation window */
   total: number;
-  /** доля окна выше порога */
+  /** share of the window above the threshold */
   share: number;
   episodes: Episode[];
-  /** самый ДЛИННЫЙ эпизод (не самый глубокий) */
+  /** the LONGEST episode (not the deepest) */
   longest: Episode | null;
-  /** самый ГЛУБОКИЙ эпизод */
+  /** the DEEPEST episode */
   deepest: Episode | null;
-  /** эпизод с наибольшей накопленной перегрузкой (площадь) */
+  /** the episode with the largest accumulated overload (area) */
   heaviest: Episode | null;
-  /** среднее по окну — то самое число, которое всё это прячет */
+  /** window mean — the very number that hides all of this */
   mean: number;
-  /** максимум по бакетам */
+  /** maximum over buckets */
   max: number;
 }
 
 /**
- * Эпизоды выше порога + доля времени в них.
+ * Episodes above the threshold + the share of time spent in them.
  *
- * Порог 0.9 по умолчанию — та же граница, что у «насыщен» в тепловой карте Ф23
- * (`heatOf`): выше неё очередь по Кингману растёт нелинейно, и запас мощности
- * кончился.
+ * The default threshold 0.9 is the same boundary as "saturated" in the heat
+ * map (`heatOf`): above it the queue grows non-linearly by Kingman, and the
+ * capacity margin is gone.
  *
- * Соседние бакеты склеиваются в один эпизод, только если они РЕАЛЬНО соседние:
- * разрыв во времени (отфильтрованный ряд, разные прогоны) рвёт эпизод. Иначе
- * два получасовых перегруза с суточной паузой посчитались бы одним суточным.
+ * Neighbouring buckets are merged into one episode only if they are REALLY
+ * adjacent: a gap in time (a filtered series, different runs) breaks the
+ * episode. Otherwise two half-hour overloads a day apart would count as one
+ * day-long overload.
  */
 export function overloadStats(pts: readonly LoadPoint[], threshold = 0.9): OverloadStats {
   const episodes: Episode[] = [];
@@ -218,12 +224,13 @@ export function overloadStats(pts: readonly LoadPoint[], threshold = 0.9): Overl
 }
 
 /**
- * Максимальный ПРЕФИКС ряда с равным шагом.
+ * The longest PREFIX of the series with an equal step.
  *
- * Автокорреляция определена для равномерной сетки; последний бакет окна почти
- * всегда короче остальных (`horizon − warmup` редко делится на `bucket` нацело),
- * и молча включить его значило бы приписать хвосту вес полного бакета. Функция
- * возвращает, сколько точек отброшено, — молчаливое усечение здесь запрещено.
+ * Autocorrelation is defined on a uniform grid; the last bucket of the window
+ * is almost always shorter than the rest (`horizon − warmup` is rarely a
+ * multiple of `bucket`), and including it silently would give the tail the
+ * weight of a full bucket. The function returns how many points were dropped —
+ * silent truncation is forbidden here.
  */
 export function equalStepValues(pts: readonly LoadPoint[]): { values: number[]; step: number; dropped: number } {
   if (pts.length === 0) return { values: [], step: NaN, dropped: 0 };
@@ -239,13 +246,13 @@ export function equalStepValues(pts: readonly LoadPoint[]): { values: number[]; 
 }
 
 /**
- * Автокорреляционная функция `r_k`, k = 0…maxLag (r₀ ≡ 1).
+ * Autocorrelation function `r_k`, k = 0…maxLag (r₀ ≡ 1).
  *
- * Оценка СМЕЩЁННАЯ (знаменатель — полная сумма квадратов, числитель — сумма по
- * n−k парам): это стандартный вид, у которого матрица автоковариаций
- * положительно определена, и ровно он используется в `@ops/analytic`
- * (`lag1Autocorrelation`) — на лаге 1 обе реализации обязаны совпадать до бита,
- * и это проверяется замком независимым маршрутом.
+ * The estimator is BIASED (the denominator is the full sum of squares, the
+ * numerator a sum over n−k pairs): this is the standard form whose
+ * autocovariance matrix is positive definite, and exactly the one used in
+ * `@ops/analytic` (`lag1Autocorrelation`) — at lag 1 both implementations must
+ * agree to the bit, and a test verifies this by an independent route.
  */
 export function autocorrelation(xs: readonly number[], maxLag: number): number[] {
   const n = xs.length;
@@ -259,8 +266,8 @@ export function autocorrelation(xs: readonly number[], maxLag: number): number[]
   const out: number[] = [];
   for (let k = 0; k <= kMax; k++) {
     if (!(den > 0)) {
-      // постоянный ряд: корреляции нет НЕ потому, что независимы, а потому, что
-      // нет разброса. Ноль на лаге ≥1 честнее выдуманной единицы
+      // constant series: there is no correlation NOT because the values are
+      // independent but because there is no spread. Zero at lag ≥1 is more honest than a made-up one
       out.push(k === 0 ? 1 : 0);
       continue;
     }
@@ -272,41 +279,43 @@ export function autocorrelation(xs: readonly number[], maxLag: number): number[]
 }
 
 export interface AutocorrSummary {
-  /** число наблюдений, по которым считалось (без хвостового бакета) */
+  /** number of observations used (without the tail bucket) */
   n: number;
-  /** отброшено точек неравного шага */
+  /** points of unequal step that were dropped */
   dropped: number;
-  /** r₁ — «насколько сегодняшний бакет похож на вчерашний» */
+  /** r₁ — "how similar the current bucket is to the previous one" */
   r1: number;
-  /** вся ACF, k = 0…maxLag */
+  /** the whole ACF, k = 0…maxLag */
   acf: number[];
-  /** порог значимости белого шума ±2/√n */
+  /** white-noise significance threshold ±2/√n */
   noise: number;
   /**
-   * Интегральное время автокорреляции `τ = 1 + 2·Σ r_k` по начальной
-   * ПОЛОЖИТЕЛЬНОЙ последовательности (окно обрывается на первом r_k ≤ 0 —
-   * приём Гейера: дальше в сумму идёт один шум).
+   * Integrated autocorrelation time `τ = 1 + 2·Σ r_k` over the initial
+   * POSITIVE sequence (the window is cut at the first r_k ≤ 0 — Geyer's
+   * device: beyond that only noise enters the sum).
    */
   tau: number;
-  /** эффективное число независимых наблюдений `n / τ` */
+  /** effective number of independent observations `n / τ` */
   effectiveN: number;
   /**
-   * Во сколько раз честный доверительный интервал ШИРЕ наивного `√(n/n_eff)`.
-   * Это и есть ответ на «почему средних недостаточно»: 400 бакетов при τ = 12
-   * несут информации как 33 независимых, и «±2%» на самом деле «±7%».
+   * How many times the honest confidence interval is WIDER than the naive one:
+   * `√(n/n_eff)`. This is the answer to "why means are not enough": 400 buckets
+   * at τ = 12 carry as much information as 33 independent ones, and "±2%" is
+   * really "±7%".
    */
   ciWidening: number;
   /**
-   * Первый лаг, на котором корреляция падает ниже шума, — «через сколько
-   * бакетов система забывает своё состояние». null, если не забывает в окне.
+   * The first lag at which the correlation drops below the noise — "after how
+   * many buckets the system forgets its state". null if it does not forget
+   * within the window.
    */
   memoryLag: number | null;
 }
 
 /**
- * Сводка по автокорреляции ряда (обычно — очереди).
+ * Autocorrelation summary of a series (usually the queue).
  *
- * @param maxLag сколько лагов считать; по умолчанию — n/4, дальше оценка сама шум
+ * @param maxLag how many lags to compute; default n/4 — beyond that the estimate is itself noise
  */
 export function autocorrSummary(pts: readonly LoadPoint[], maxLag?: number): AutocorrSummary {
   const { values, dropped } = equalStepValues(pts);

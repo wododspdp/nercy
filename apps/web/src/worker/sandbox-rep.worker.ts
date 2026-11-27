@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-// Фаза 5а: одна реплика прогона песочницы — вне главного потока (logic/rep-pool.ts)
+// one replication of a sandbox run — off the main thread (logic/rep-pool.ts)
 import { simulate, type NetworkCfg, type RunCfg } from '@ops/core';
 
 self.onmessage = (ev: MessageEvent) => {

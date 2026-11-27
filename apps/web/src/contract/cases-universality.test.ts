@@ -1,11 +1,11 @@
 /**
- * Кейсы универсальности (docs/cases/clinic, autoservice, restaurant): ops-architect на НЕ-прокатных бизнесах.
+ * Universality cases (docs/cases/clinic, autoservice, restaurant): ops-architect on NON-rental businesses.
  *
- * Замок: (1) пакет каждого кейса — по схеме контракта и проходит `ops validate` (код 0, `ok`); (2) `ops run` на сиде
- * детерминирован — два прогона с одним сидом совпадают бит-в-бит, другой сид даёт другое; (3) выходы, записанные
- * в кейс (`out/run.json`, сид 1, R = 5), воспроизводятся тем же CLI бит-в-бит — README и GAPS кейса цитируют их числа.
+ * The lock: (1) the package of each case matches the contract schema and passes `ops validate` (code 0, `ok`); (2) `ops run` on a seed
+ * is deterministic — two runs with one seed match bit for bit, another seed gives another result; (3) the outputs recorded
+ * in the case (`out/run.json`, seed 1, R = 5) are reproduced by the same CLI bit for bit — the case README and GAPS quote their numbers.
  *
- * Чего тест НЕ доказывает: что числа кейсов верны для реальных бизнесов — все они допущения (см. README кейса).
+ * What the test does NOT prove: that the case numbers are right for real businesses — they are all assumptions (see the case README).
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';

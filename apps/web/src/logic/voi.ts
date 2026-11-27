@@ -1,25 +1,25 @@
 /**
- * U2-П1 — ценность информации по РЕШЕНИЮ (этап 1 роудмапа «доверие», `ops readiness --voi`). Б-42: эвристика
- * «размах × вес источника» (`robustness.ts`, `MeasureItem.score`) отвечала «что сильнее двигает итог»; здесь вопрос
- * другой — «какой замер может ПОМЕНЯТЬ ВЫБОР между вариантами и сколько стоит не знать число».
+ * Value of information for a DECISION (`ops readiness --voi`). The heuristic
+ * "spread × source weight" (`robustness.ts`, `MeasureItem.score`) answers "what moves the result most"; the question here is
+ * different — "which measurement can CHANGE THE CHOICE between variants, and what does it cost not to know the number".
  *
- *   • Решение — то же правило, что печатает `ops compare`: вариант рекомендуется, только если он лучше базы значимо
- *     и существенно (`materialVerdict`, порог `--min-effect`); из таких — лучший по среднему; иначе — «оставить базу».
- *   • Неизмеренные числа — с меткой не «замер» и не подтверждённые журналом. Вилка — из метки (мин–макс); нет вилки —
- *     ДОПУЩЕНИЕ ±`VOI_DEFAULT_REL` (так и подписано в выводе). Мёртвые числа (не действуют в симуляции) — вне счёта,
- *     с причиной.
- *   • Отсев: число на ОБОИХ краях вилки (по одному, прочие — как в модели) — меняется ли рекомендация. Не меняется —
- *     EVPPI = 0 (замер выбор не поменяет), остаётся только размах метрики («двигает итог, но не решение»).
- *   • Меняется — сетка из `VOI_GRID.length` равновероятных точек (квантили треугольного мин/вероятное/макс):
- *     EVPPI = средняя по точкам потеря рекомендации «как сейчас» против рекомендации при знании числа — только там,
- *     где парная разность (общие случайные числа) значима; в шуме — 0. Порог выбора — бисекцией.
- *   • Сколько наблюдений: CI замера (95 %, t-поправка) уже расстояния от текущего числа до порога. Формула — только
- *     для среднего (время шага/дороги), потока (интервалы между приходами) и доли (биномиальная), при выполненных
- *     условиях; иначе отказ с причиной.
- *   • Стоп: совместная EVPI (все вилки сразу, `VOI_JOINT_SAMPLES` наборов) ≤ порога существенности → «дальше мерить
- *     не окупается».
+ *   • Decision — the same rule `ops compare` prints: a variant is recommended only if it is better than the baseline significantly
+ *     and materially (`materialVerdict`, threshold `--min-effect`); among those — the best by mean; otherwise "keep the baseline".
+ *   • Unmeasured numbers — those whose mark is not `measured` and that are not confirmed by the journal. The range comes from the mark (min–max); no range —
+ *     an ASSUMPTION of ±`VOI_DEFAULT_REL` (labelled as such in the output). Dead numbers (with no effect in the simulation) are left out,
+ *     with a reason.
+ *   • Screening: the number at BOTH edges of its range (one at a time, the rest as in the model) — does the recommendation change? If not —
+ *     EVPPI = 0 (a measurement will not change the choice), only the metric spread remains ("moves the result but not the decision").
+ *   • If it does — a grid of `VOI_GRID.length` equiprobable points (quantiles of the triangular min/likely/max):
+ *     EVPPI = mean over the points of the loss of the "as now" recommendation against the recommendation given the number — only where
+ *     the paired difference (common random numbers) is significant; within noise — 0. The choice threshold is found by bisection.
+ *   • How many observations: the measurement CI (95 %, t-correction) must be narrower than the distance from the current number to the threshold. A formula exists only
+ *     for a mean (step/route time), a flow (inter-arrival intervals) and a share (binomial), when the conditions
+ *     hold; otherwise a refusal with a reason.
+ *   • Stop: joint EVPI (all ranges at once, `VOI_JOINT_SAMPLES` sets) ≤ materiality threshold → "further measuring
+ *     does not pay off".
  *
- * Всё детерминировано сидом (CRN движка + mulberry32 розыгрыша). LLM здесь ничего не считает.
+ * Everything is deterministic in the seed (engine CRN + mulberry32 for the draws). No LLM computes anything here.
  */
 import { tCritical95 } from '@ops/analytic';
 import { validateSandbox, type SandboxNet } from './sandbox.js';
@@ -30,45 +30,45 @@ import { markablePaths, unreadNumber, unreadPaths } from './assumptions.js';
 import { numWord, rng, specsAt, triangular } from './robustness.js';
 import { materialVerdict, metricInCurrency, scenarioMetric, scenarioReport, type CompareMetricId, type ScenarioReport, type ScenarioSpec } from './scenarios.js';
 import type { EconomicsSpec } from './economics.js';
-import { basisOf, isPriorMark } from './industry-priors.js'; // U3-P9
-import { payroll } from './payroll.js'; // U3-П1 (ревью M3)
+import { basisOf, isPriorMark } from './industry-priors.js';
+import { payroll } from './payroll.js';
 import { COMPARE_MIN_EFFECT_PCT } from './materiality.js';
-import { singleOfVoi, type SingleAssumption } from './single-assumption.js'; // U3-П1
+import { singleOfVoi, type SingleAssumption } from './single-assumption.js';
 
-/* ── константы метода ─────────────────────────────────────────────────── */
+/* ── method constants ─────────────────────────────────────────────────── */
 
-/** Вилка числа без вилки — ДОПУЩЕНИЕ: ±25 % от значения (доли и присутствие — внутри 0…1). */
+/** Range of a number without a range — an ASSUMPTION: ±25 % of the value (shares and presence stay within 0…1). */
 export const VOI_DEFAULT_REL = 0.25;
-/** Равновероятные точки сетки (середины пяти равных по вероятности долей треугольного распределения). */
+/** Equiprobable grid points (midpoints of five equal-probability slices of the triangular distribution). */
 export const VOI_GRID: readonly number[] = [0.1, 0.3, 0.5, 0.7, 0.9];
-/** Повторов на точку по умолчанию (CLI `--R` перекрывает). */
+/** Default replications per point (CLI `--R` overrides). */
 export const VOI_R = 20;
-/** Сколько чисел, меняющих рекомендацию на краях, идут в сетку (первые — с большей потерей на краю). */
+/** How many numbers that change the recommendation at the edges go to the grid (those with the larger edge loss first). */
 export const VOI_MAX_PARAMS = 8;
-/** Наборов «все вилки сразу» для совместной EVPI. */
+/** Number of "all ranges at once" sets for the joint EVPI. */
 export const VOI_JOINT_SAMPLES = 16;
-/** Шагов бисекции порога выбора. */
+/** Bisection steps for the choice threshold. */
 export const VOI_BISECT_STEPS = 4;
-/** Больше наблюдений — «замером не снять». */
+/** More observations than this — "cannot be resolved by measuring". */
 export const VOI_N_MAX = 10000;
-/** Нормальное приближение доли: n·p и n·(1 − p) не меньше этого. */
+/** Normal approximation of a share: n·p and n·(1 − p) at least this. */
 export const VOI_BINOM_MIN = 10;
-/** cv > 1 (тяжёлый хвост) — нормальное приближение среднего не раньше этого n. */
+/** cv > 1 (heavy tail) — normal approximation of the mean not before this n. */
 export const VOI_HEAVY_MIN_N = 30;
 
-/* ── типы ─────────────────────────────────────────────────────────────── */
+/* ── types ────────────────────────────────────────────────────────────── */
 
 export type VoiExcludeKind = 'measured' | 'dead' | 'structural' | 'unmovable' | 'limit' | 'metric';
 
 export interface VoiExcluded { path: string; kind: VoiExcludeKind; why: string }
 
 export interface VoiSampleSize {
-  /** наблюдений; null — формула не применена (см. `refused`); 0 — замер не нужен (выбор в вилке не меняется) */
+  /** observations; null — the formula was not applied (see `refused`); 0 — no measurement needed (the choice does not change within the range) */
   n: number | null;
-  /** что считать одним наблюдением */
+  /** what counts as one observation */
   unit: string;
   formula?: string;
-  /** условия, при которых формула верна, и какие её входы — сами допущения */
+  /** conditions under which the formula holds, and which of its inputs are themselves assumptions */
   conditions: string[];
   refused?: string;
 }
@@ -76,11 +76,11 @@ export interface VoiSampleSize {
 export interface VoiGridPoint {
   q: number;
   value: number;
-  /** id рекомендации в этой точке; null — набор не посчитан (сеть не прошла проверку) */
+  /** id of the recommendation at this point; null — the set was not computed (the network failed validation) */
   recommended: string | null;
-  /** потеря рекомендации «как сейчас» против рекомендации точки (единицы метрики, ≥ 0; в шуме — 0) */
+  /** loss of the "as now" recommendation against the point's recommendation (metric units, ≥ 0; within noise — 0) */
   regret: number;
-  /** рекомендация другая, но разность в шуме прогона */
+  /** the recommendation differs, but the difference is within run noise */
   soft?: true;
 }
 
@@ -89,25 +89,25 @@ export interface VoiItem {
   value: number;
   lo: number;
   hi: number;
-  /** `mark` — вилка из метки; `default` — ДОПУЩЕНИЕ ±VOI_DEFAULT_REL (вилки у числа нет); U3-P9: `prior` — приор отрасли (разброс между бизнесами, не замер) */
+  /** `mark` — range from the mark; `default` — an ASSUMPTION of ±VOI_DEFAULT_REL (the number has no range); `prior` — industry prior (spread between businesses, not a measurement) */
   rangeBasis: 'mark' | 'default' | 'prior';
   tag: ParamTag | null;
-  /** ожидаемая потеря от выбора без замера (EVPPI), единицы метрики; 0 — замер выбор не меняет */
+  /** expected loss from choosing without the measurement (EVPPI), metric units; 0 — the measurement does not change the choice */
   evppi: number;
-  /** EVPPI в долях |итога рекомендации| */
+  /** EVPPI as a share of |the recommendation's result| */
   evppiRel: number | null;
-  /** доля вероятности вилки, где рекомендация другая (по сетке; без сетки — 0) */
+  /** share of the range's probability where the recommendation differs (over the grid; without a grid — 0) */
   switchShare: number;
-  /** размах метрики рекомендации «как сейчас» между краями вилки — «двигает итог», не «меняет решение» */
+  /** spread of the "as now" recommendation's metric between the range edges — "moves the result", not "changes the decision" */
   spread: number;
-  /** рекомендация на краях вилки */
+  /** recommendation at the range edges */
   edges: { lo: string | null; hi: string | null };
-  /** порог выбора: между `holdsUpTo` (рекомендация как сейчас) и `flipsAt` (другая — `beyond`) */
+  /** choice threshold: between `holdsUpTo` (recommendation as now) and `flipsAt` (a different one — `beyond`) */
   threshold: { side: 'lo' | 'hi'; holdsUpTo: number; flipsAt: number; at: number; beyond: string } | null;
   grid?: VoiGridPoint[];
   /**
-   * U3-П2 (Б-703): края дали ту же рекомендацию, а точка внутри вилки — другую (немонотонное переключение);
-   * поле есть только при `interior > 0` и найденном переключении
+   * The edges gave the same recommendation but a point inside the range gave another (non-monotonic switch);
+   * the field is present only with `interior > 0` and a switch found
    */
   interiorSwitch?: { value: number; recommended: string };
   sample: VoiSampleSize;
@@ -128,58 +128,58 @@ export interface VoiReport {
   minEffectPct: number;
   defaultRel: number;
   alternatives: VoiAlternative[];
-  /** рекомендация при числах «как в модели»; null — развилки нет (один вариант) */
+  /** recommendation with the numbers "as in the model"; null — no fork (a single variant) */
   decision: { id: string; label: string; text: string } | null;
   decisionWhy?: string;
-  /** по убыванию EVPPI, потом доли переключения, потом размаха */
+  /** by descending EVPPI, then switch share, then spread */
   items: VoiItem[];
-  /** что мерить первым (путь) — только число, которое меняет выбор; null — такого нет */
+  /** what to measure first (path) — only a number that changes the choice; null — there is none */
   measureFirst: string | null;
-  /** как упорядочил бы чистый размах метрики (для сравнения: размах ≠ ценность для решения) */
+  /** how the pure metric spread would order them (for comparison: spread ≠ value for the decision) */
   spreadOrder: string[];
   joint: { samples: number; valid: number; switchShare: number; evpi: number; evpiRel: number | null } | null;
   stop: { stop: boolean; why: string;
     /**
-     * U3-П1 (этап 7): порог стопа — откуда и почему. Потеря выбора без замеров сравнивается с порогом существенности
-     * решения (`--min-effect` % от среднего базы; по умолчанию — конфиг `COMPARE_MIN_EFFECT_PCT`, logic/materiality.ts)
+     * Stop threshold — where it comes from and why. The loss of choosing without measurements is compared with the decision's
+     * materiality threshold (`--min-effect` % of the baseline mean; by default — the config `COMPARE_MIN_EFFECT_PCT`, logic/materiality.ts)
      */
     threshold?: VoiStopThreshold };
   excluded: VoiExcluded[];
-  /** U3-П1: держится ли рекомендация на одном допущении (по порогам выбора чисел, по одному); null — развилки нет */
+  /** whether the recommendation rests on a single assumption (by the numbers' choice thresholds, one at a time); null — no fork */
   single?: SingleAssumption | null;
-  /** U3-П1 (Б-702): цена рычагов вариантов в решении — вычтена ли из прибыли и почему */
+  /** cost of the variants' levers in the decision — whether it was subtracted from profit and why */
   leverCost?: VoiLeverCost[];
-  /** прогонов набора (точек × все варианты × R повторов) */
+  /** runs of the set (points × all variants × R replications) */
   runs: number;
-  /** U3-П2 (Б-703): точек внутри вилки с каждой стороны (только при `interior > 0`) */
+  /** points inside the range on each side (only with `interior > 0`) */
   interior?: number;
   method: string;
   text: string[];
 }
 
-/** U3-П1: порог стопа «дальше мерить не окупается». */
+/** Stop threshold for "further measuring does not pay off". */
 export interface VoiStopThreshold {
-  /** порог в единицах метрики */
+  /** threshold in metric units */
   value: number;
   unit: string;
-  /** % от среднего базы */
+  /** % of the baseline mean */
   pct: number;
-  /** откуда процент: флаг `--min-effect` или конфиг по умолчанию */
+  /** where the percentage comes from: the `--min-effect` flag or the default config */
   from: 'flag' | 'config';
-  /** где конфиг: имя константы и файл */
+  /** where the config is: constant name and file */
   config: string;
-  /** обоснование порога словами */
+  /** rationale for the threshold in words */
   basis: string;
 }
 
-/** U3-П1 (Б-702): цена рычага варианта (в неделю, оценка заказчика) в решении. */
+/** Cost of a variant's lever (per week, the customer's estimate) in the decision. */
 export interface VoiLeverCost {
   id: string;
   label: string;
   perWeek: number;
-  /** за окно расчёта (горизонт − прогрев); null — единица времени не задана (costs.unitsPerWeek) */
+  /** per computation window (horizon − warm-up); null — the time unit is not set (costs.unitsPerWeek) */
   perWindow: number | null;
-  /** вычтена из прибыли варианта во всех точках расчёта */
+  /** subtracted from the variant's profit at all computation points */
   applied: boolean;
   why: string;
 }
@@ -197,27 +197,27 @@ export interface VoiCfg {
   maxParams?: number;
   jointSamples?: number;
   /**
-   * U3-П2 (Б-703): точек ВНУТРИ вилки с каждой стороны от числа у кандидатов с одинаковой рекомендацией на обоих краях
-   * (равномерно между числом и краем). 0 / нет — как раньше (немонотонное переключение не ловится, так и сказано в `method`).
+   * Points INSIDE the range on each side of the number, for candidates with the same recommendation at both edges
+   * (evenly between the number and the edge). 0 / absent — none (a non-monotonic switch is not caught, and `method` says so).
    */
   interior?: number;
-  /** U3-П1: процент порога пришёл флагом (`--min-effect`), а не из конфига по умолчанию */
+  /** the threshold percentage came from the flag (`--min-effect`), not from the default config */
   minEffectFrom?: 'flag' | 'config';
   /**
-   * U3-П1 (Б-702): цена рычагов вариантов в неделю — id варианта → цена и откуда она уже может быть в модели. Только у
-   * метрики «прибыль» вычитается `perWeek × недель окна` (иначе по прибыли рычаг выигрывает бесплатно), если её нет в
-   * ФОТ модели (`inModel`); у метрики времени не вычитается — сказано в выводе. Нет поля — как было.
+   * Cost of the variants' levers per week — variant id → cost and whether it may already be in the model. Only for
+   * the "profit" metric is `perWeek × weeks in the window` subtracted (otherwise the lever wins on profit for free), unless it is already in the
+   * model's payroll (`inModel`); for a time metric it is not subtracted — the output says so. No field — nothing is subtracted.
    */
   leverCosts?: Readonly<Record<string, { label: string; perWeek: number; inModel: boolean }>>;
 }
 
 /**
- * U3-П1 (Б-702): ставка нанятого — уже ФОТ модели? Вариант добавил человека со ставкой или людей на шаг со ставкой —
- * цена рычага в прибыли уже есть (вычесть её ещё раз — двойной счёт).
+ * Is the hire's rate already in the model's payroll? If the variant added a person with a rate, or people to a step with a rate,
+ * the lever's cost is already in profit (subtracting it again would be double counting).
  */
 export function leverCostInModel(base: SandboxNet, variant: SandboxNet): boolean {
-  // ревью U3-П1 (M3): тот же ФОТ, что в прибыли (`payroll`: смены, пул, внешние, обед), за неделю с начала; без своей
-  // цены прибора в файле учебная цена — не деньги бизнеса, её рост «ценой в модели» не считается (0)
+  // the same payroll as in profit (`payroll`: shifts, pool, external, lunch), for a week from the start; without an own
+  // server price in the file the tutorial price is not the business's money, so its growth does not count as "cost in the model" (0)
   const window = base.costs?.unitsPerWeek ?? 168;
   const fallback = base.costs?.costPerServer ?? 0;
   const b = payroll(base, window, fallback).total;
@@ -225,7 +225,7 @@ export function leverCostInModel(base: SandboxNet, variant: SandboxNet): boolean
   return v > b + 1e-9 * Math.max(1, Math.abs(b));
 }
 
-/** U3-П1 (Б-702): отчёт сравнения с ценой рычагов, вычтенной из прибыли вариантов (вердикт пары — тем же порогом, что у движка). */
+/** Comparison report with the levers' cost subtracted from the variants' profit (the pair verdict uses the same threshold as the engine). */
 export function withLeverCost(rep: ScenarioReport, perWindow: ReadonlyMap<string, number>): ScenarioReport {
   if (perWindow.size === 0) return rep;
   const rows = rep.rows.map((r) => {
@@ -234,8 +234,8 @@ export function withLeverCost(rep: ScenarioReport, perWindow: ReadonlyMap<string
     const diff = r.diff - c; const ciLo = r.ciLo - c; const ciHi = r.ciHi - c;
     if (r.verdict === 'not-run') return { ...r, mean: r.mean - c, diff, ciLo, ciHi };
     const half = (r.ciHi - r.ciLo) / 2;
-    // тот же порог, что у движка: |разность| > половины интервала. Интервал нулевой (ревью M2): движок различает только
-    // точную пару — тогда и до вычета вердикт был «лучше/хуже»; нулевой разброс неточной пары он держит «неразличимо»
+    // the same threshold as the engine: |difference| > half the interval. Zero interval: the engine distinguishes only
+    // an exact pair — then the verdict was "better/worse" before the subtraction too; a zero spread of a non-exact pair it keeps "indistinguishable"
     const exact = half === 0 && r.verdict !== 'indistinguishable';
     const significant = Number.isFinite(half) && (half > 0 ? Math.abs(diff) > half : exact && diff !== 0);
     const verdict = significant ? (diff > 0 ? 'better' as const : 'worse' as const) : 'indistinguishable' as const;
@@ -248,43 +248,43 @@ export function withLeverCost(rep: ScenarioReport, perWindow: ReadonlyMap<string
   return { ...rep, rows, run: { ...rep.run, scenarios } };
 }
 
-/* ── кандидаты ────────────────────────────────────────────────────────── */
+/* ── candidates ───────────────────────────────────────────────────────── */
 
-interface Cand { path: string; value: number; lo: number; hi: number; basis: 'mark' | 'default' | 'prior' /* U3-P9 */; tag: ParamTag | null }
+interface Cand { path: string; value: number; lo: number; hi: number; basis: 'mark' | 'default' | 'prior'; tag: ParamTag | null }
 
 const isInt = (path: string): boolean => /\.servers$/.test(path);
-// ревью U2-П1 (п.9): доли агента (переделка, эскалация) и пригодность подзадачи — тоже 0…1
+// agent shares (rework, escalation) and subtask suitability are 0…1 too
 const isShareLike = (path: string): boolean => /\.to\./.test(path) || /^class\.[^.]+\.share$/.test(path) || /^person\.[^.]+\.presence$/.test(path)
   || /\.agent\.(reworkShare|escalateShare)$/.test(path) || /\.sub\.[^.]+\.fit$/.test(path);
 const isMoney = (path: string): boolean => (/\.rate$/.test(path) && (path.startsWith('person.') || !path.includes('.to.'))) || /\.agent\.costPerCall$/.test(path);
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
 
-/** Неизмеренные живые числа модели с вилкой (метка или допущение ±rel); прочие — в `excluded` с причиной. */
+/** Unmeasured live numbers of the model with a range (mark or the ±rel assumption); the others go to `excluded` with a reason. */
 export function voiCandidates(net: SandboxNet, metric: CompareMetricId, rel: number, excluded: VoiExcluded[]): Cand[] {
   const out: Cand[] = [];
   const paths = markablePaths(net);
   if (net.source.profile !== undefined && !paths.includes('source.lambda')) paths.push('source.lambda');
-  // `markablePaths` молча отбрасывает числа, которые движок не читает, — назвать их (мёртвые), а не потерять
-  // U3-П2 (Б-701): тот же список, что readiness называет в `unread` (`unreadPaths`), — один источник правды
+  // `markablePaths` silently drops numbers the engine does not read — name them (dead) instead of losing them;
+  // the same list readiness reports in `unread` (`unreadPaths`) — a single source of truth
   for (const { path: p } of unreadPaths(net)) if (!paths.includes(p)) paths.push(p);
   for (const path of paths) {
     const value = paramValue(net, path);
     if (value === undefined || !Number.isFinite(value)) continue;
-    if (path === 'costs.unitsPerWeek') continue; // единица времени — не число процесса
+    if (path === 'costs.unitsPerWeek') continue; // the time unit is not a process number
     const o = originOf(net, path);
-    // U3-P9 (ревью M4): у числа с вилкой приора журнал — замер (как в `ops priors apply`), приор больше не в счёт
+    // for a number with a prior range, a journal counts as a measurement (as in `ops priors apply`), the prior no longer applies
     if (o.tag === 'measured' || meaningOf(net, path).status === 'confirmed' || (isPriorMark(net.params?.[path]) && basisOf(net, path) === 'measured')) {
       excluded.push({ path, kind: 'measured', why: 'уже измерено (замер или журнал) — в ценность информации не входит' });
       continue;
     }
-    // мёртвые числа: движок их не читает (λ при профиле — масштаб профиля, он действует)
+    // dead numbers: the engine does not read them (λ with a profile is the profile's scale, it does act)
     const dead = deadCvProblem(net, path) ?? (path !== 'source.lambda' && unreadNumber(net, path) ? `«${path}» в симуляции не действует (задаёт профиль или расписание)` : null);
     if (dead !== null) { excluded.push({ path, kind: 'dead', why: dead }); continue; }
     if (isMoney(path) && metric !== 'profit') { excluded.push({ path, kind: 'metric', why: `ставка — деньги: на метрику «${metric}» не действует` }); continue; }
     const mark = net.params?.[path];
     let lo: number; let hi: number; let basis: Cand['basis'];
     if (mark?.lo !== undefined && mark.hi !== undefined) {
-      lo = Math.min(mark.lo, mark.hi); hi = Math.max(mark.lo, mark.hi); basis = isPriorMark(mark) ? 'prior' : 'mark'; // U3-P9: вилка из приора отрасли
+      lo = Math.min(mark.lo, mark.hi); hi = Math.max(mark.lo, mark.hi); basis = isPriorMark(mark) ? 'prior' : 'mark'; // range from the industry prior
     } else {
       if (isInt(path)) { excluded.push({ path, kind: 'structural', why: 'число людей/мест — структура (пересчитывается, а не оценивается); сомневаетесь — задайте вилку' }); continue; }
       if (value === 0) { excluded.push({ path, kind: 'unmovable', why: 'число 0: относительная вилка пуста — задайте вилку (мин–макс)' }); continue; }
@@ -305,12 +305,12 @@ export function voiCandidates(net: SandboxNet, metric: CompareMetricId, rel: num
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-/* ── объём выборки ────────────────────────────────────────────────────── */
+/* ── sample size ──────────────────────────────────────────────────────── */
 
 const Z95 = 1.959964;
 /**
- * Наименьшее n, при котором 95 % полуширина t·σ/√n ≤ δ (t — Стьюдент, n − 1 степеней). Старт — нормальная оценка
- * (t ≥ z, меньше не бывает), дальше — по одному: итерация n ← (t·σ/δ)² у малых n колеблется (6 ↔ 7).
+ * Smallest n at which the 95 % half-width t·σ/√n ≤ δ (t — Student, n − 1 degrees of freedom). Start from the normal estimate
+ * (t ≥ z, it cannot be less), then step by one: the iteration n ← (t·σ/δ)² oscillates at small n (6 ↔ 7).
  */
 export function nForHalfWidth(sigma: number, delta: number): number {
   let n = Math.max(2, Math.ceil((Z95 * sigma / delta) ** 2));
@@ -325,8 +325,8 @@ const tagWord = (net: SandboxNet, path: string): string => {
 };
 
 /**
- * Сколько наблюдений нужно, чтобы 95 % интервал числа стал уже расстояния `delta` от текущего значения до порога
- * выбора («если замер подтвердит текущее число, вывод перестанет от него зависеть»). Только при выполненных условиях.
+ * How many observations are needed for the number's 95 % interval to become narrower than the distance `delta` from the current value to the choice
+ * threshold ("if the measurement confirms the current number, the conclusion stops depending on it"). Only when the conditions hold.
  */
 export function sampleSizeFor(net: SandboxNet, path: string, value: number, delta: number, at?: number): VoiSampleSize {
   const refuse = (unit: string, why: string, conditions: string[] = []): VoiSampleSize => ({ n: null, unit, conditions, refused: why });
@@ -334,7 +334,7 @@ export function sampleSizeFor(net: SandboxNet, path: string, value: number, delt
   const cap = (n: number, unit: string, formula: string, conditions: string[]): VoiSampleSize => (n > VOI_N_MAX
     ? refuse(unit, `нужно больше ${VOI_N_MAX} наблюдений (${n}): число у самой границы выбора, варианты почти равноценны — замером развилку не снять, решайте по другим основаниям`, conditions)
     : { n, unit, formula, conditions });
-  // среднее времени: шаг, свой класс, дорога
+  // mean of a time: step, own class, route
   const mean = /^(.+)\.serviceMean$/.exec(path) ?? /^(.+)\.meanTime$/.exec(path);
   if (mean !== null) {
     const owner = mean[1]!;
@@ -344,7 +344,7 @@ export function sampleSizeFor(net: SandboxNet, path: string, value: number, delt
     else if (path.endsWith('.meanTime')) { cv = net.transits?.find((t) => t.id === owner)?.cv; cvPath = `${owner}.cv`; }
     else {
       const st = net.stations.find((s) => s.id === owner);
-      // ревью U2-П1 (п.4): у формы «по квантилям» разброс задают точки, serviceCv не действует — σ из него не брать
+      // with the "by quantiles" shape the spread is set by the points and serviceCv has no effect — do not take σ from it
       if (st?.shape === 'quantiles') return refuse('выполнений шага', 'форма «по квантилям журнала»: разброс задают точки, а не cv — нормальная формула объёма к ним не применяется; ориентир — журнал, из которого точки сняты');
       cv = st?.serviceCv; cvPath = `${owner}.serviceCv`;
     }
@@ -361,13 +361,13 @@ export function sampleSizeFor(net: SandboxNet, path: string, value: number, delt
     if (cv > 1) { n = Math.max(n, VOI_HEAVY_MIN_N); conditions.push(`cv > 1 (тяжёлый хвост): не меньше ${VOI_HEAVY_MIN_N} наблюдений`); }
     return cap(n, unit, `n = (t·cv·μ/δ)², δ = ${numWord(delta)}`, conditions);
   }
-  // поток: интервалы между приходами
+  // flow: inter-arrival intervals
   if (path === 'source.lambda' || /^class\.[^.]+\.lambda$/.test(path)) {
     if (!(value > 0)) return refuse('приходов', 'поток 0 — нечего наблюдать');
     const profile = path === 'source.lambda' ? net.source.profile !== undefined : true;
     const cva = profile ? 1 : net.source.cv;
     if (!(cva > 0)) return refuse('приходов', 'source.cv = 0 (приход по часам ровно): разброса нет — хватит одного честного подсчёта за период');
-    // ревью U2-П1 (п.3): λ̂ = 1/ḡ — граница интервала λ не переходит порог λₜ ⇔ относительная полуширина ≤ |λₜ − λ|/λₜ
+    // λ̂ = 1/ḡ — the bound of the λ interval does not cross the threshold λₜ ⇔ relative half-width ≤ |λₜ − λ|/λₜ
     const lt = at !== undefined && at > 0 ? at : value;
     const rel = delta / lt;
     const n = nForHalfWidth(cva, rel);
@@ -379,7 +379,7 @@ export function sampleSizeFor(net: SandboxNet, path: string, value: number, delt
     ];
     return cap(n, 'приходов (подряд, с отметкой времени)', `n = (t·cvₐ·λ/δ)², δ = ${numWord(delta)}`, conditions);
   }
-  // доля: биномиальная
+  // share: binomial
   if (isShareLike(path)) {
     const p = value;
     const unit = path.startsWith('person.') ? 'случайных проверок «на месте ли» (в разные часы смены)' : path.startsWith('class.') ? 'заявок (какого они типа)' : `заявок, вышедших из «${path.slice(0, path.indexOf('.to.'))}» (куда ушла)`;
@@ -396,12 +396,12 @@ export function sampleSizeFor(net: SandboxNet, path: string, value: number, delt
   return refuse('наблюдений', 'для этого числа формулы объёма выборки нет — замерьте и посмотрите, сузилась ли вилка');
 }
 
-/* ── решение ──────────────────────────────────────────────────────────── */
+/* ── decision ─────────────────────────────────────────────────────────── */
 
-/** Рекомендация точки и сырьё для парных разностей (экспорт — для замков). */
+/** Recommendation at a point and raw material for paired differences (exported for the lock tests). */
 export interface Decided { id: string; sign: number; means: Map<string, number>; per: Map<string, number[]>; keys: Map<string, string | undefined>; baseMean: number }
 
-/** Рекомендация по отчёту сравнения — правило `ops compare`: значимо и существенно лучше базы, из таких — лучший. */
+/** Recommendation from a comparison report — the `ops compare` rule: significantly and materially better than the baseline; among those — the best. */
 export function decide(rep: ScenarioReport, baseId: string, lowerIsBetter: boolean, minEffectPct: number): Decided {
   const sign = lowerIsBetter ? -1 : 1;
   const baseRow = rep.rows.find((r) => r.id === baseId)!;
@@ -419,7 +419,7 @@ export function decide(rep: ScenarioReport, baseId: string, lowerIsBetter: boole
   return { id: best, sign, means, per, keys, baseMean: baseRow.mean };
 }
 
-/** Потеря рекомендации `d0` против `d` в этой точке: парная разность значима (95 %, t) — она; иначе 0 (в шуме). */
+/** Loss of recommendation `d0` against `d` at this point: the paired difference if it is significant (95 %, t); otherwise 0 (within noise). */
 export function regretOf(dd: Decided, d0: string): { regret: number; soft: boolean } {
   if (dd.id === d0) return { regret: 0, soft: false };
   const a = dd.per.get(d0) ?? []; const b = dd.per.get(dd.id) ?? [];
@@ -434,23 +434,23 @@ export function regretOf(dd: Decided, d0: string): { regret: number; soft: boole
   return sig ? { regret: m, soft: false } : { regret: 0, soft: true };
 }
 
-/* ── стоп-критерий ────────────────────────────────────────────────────── */
+/* ── stop criterion ───────────────────────────────────────────────────── */
 
 export interface VoiStopIn {
   hasDecision: boolean;
   candidates: number;
   joint: VoiReport['joint'];
-  /** наибольшая EVPPI одного числа */
+  /** largest EVPPI of a single number */
   maxItem: number;
-  /** хоть одно число по одному меняет рекомендацию где-то в вилке */
+  /** at least one number alone changes the recommendation somewhere in its range */
   anySwitch: boolean;
-  /** ревью U2-П1 (п.6): чисел, меняющих выбор на краю, не вошедших в сетку (лимит) — их потеря не посчитана */
+  /** numbers that change the choice at an edge but did not make it into the grid (limit) — their loss is not computed */
   capped: number;
-  /** U3-П2 (Б-703, ревью п.3): числа, у которых проба внутри вилки меняет выбор, а сетка прошла мимо (EVPPI по сетке 0 — занижена) */
+  /** numbers for which a probe inside the range changes the choice while the grid missed it (EVPPI over the grid is 0 — understated) */
   interiorMissed?: readonly string[];
-  /** повторов на точку (для подсказки «поднимите --R») */
+  /** replications per point (for the "raise --R" hint) */
   R: number;
-  /** порог существенности в единицах метрики (`--min-effect` % от среднего базы) */
+  /** materiality threshold in metric units (`--min-effect` % of the baseline mean) */
   material: number;
   best: { path: string; evppi: number; n: number | null } | null;
   unit: string;
@@ -459,21 +459,21 @@ export interface VoiStopIn {
 }
 
 /**
- * «Дальше мерить не окупается»: (1) ни одно число — ни по одному, ни все сразу — выбор не меняет; или (2) и совместная
- * EVPI, и наибольшая EVPPI числа — не больше порога существенности (ожидаемая потеря от выбора без замеров мала).
+ * "Further measuring does not pay off": (1) no number — neither alone nor all at once — changes the choice; or (2) both the joint
+ * EVPI and the largest EVPPI of a number are at most the materiality threshold (the expected loss of choosing without measurements is small).
  */
 export function voiStop(x: VoiStopIn): VoiReport['stop'] {
   const j = x.joint;
   if (!x.hasDecision) return { stop: false, why: 'развилки нет (один вариант): ценность информации для решения не определена — ниже только размах метрики; дайте варианты файлами или рычаги в модели' };
   if (x.candidates === 0) return { stop: true, why: 'неизмеренных живых чисел нет — мерить нечего' };
-  // U3-П2 (Б-703): переключение поймано пробой внутри вилки, сетка его не видит — «не окупается» не доказано
+  // the switch was caught by a probe inside the range and the grid does not see it — "does not pay off" is not proven
   if (x.interiorMissed !== undefined && x.interiorMissed.length > 0 && x.maxItem <= x.material) {
     return { stop: false, why: `не доказано «не окупается»: у ${x.interiorMissed.join(', ')} выбор меняется внутри вилки (проба --voi-interior), а сетка ${VOI_GRID.length} точек прошла мимо — потеря по сетке занижена; мерить ${x.interiorMissed[0]} или поднять --voi-interior` };
   }
   if (j !== null && j.valid > 0 && j.switchShare === 0 && x.maxItem === 0 && !x.anySwitch && x.capped === 0) {
     return { stop: true, why: `дальше мерить не окупается: ни одно число в своей вилке — ни по одному, ни все сразу (${j.valid} наборов) — рекомендацию «${x.decisionLabel}» не меняет` };
   }
-  // ревью U2-П1 (п.1): выбор меняется, а потеря везде «в шуме» (0) — это «не различить при R», а не «знание не нужно»
+  // the choice changes but the loss is "within noise" (0) everywhere — that is "cannot distinguish at this R", not "knowledge is not needed"
   const noisy = (x.anySwitch && x.maxItem === 0) || (j !== null && j.switchShare > 0 && j.evpi === 0);
   if (noisy) return { stop: false, why: `не различить: рекомендация в вилке меняется, но разница вариантов там в шуме прогона (R = ${x.R}) — поднимите --R; «не окупается» при таком R не доказано` };
   if (x.capped > 0) return { stop: false, why: `не все числа, меняющие выбор, посчитаны (лимит сетки, ещё ${x.capped}) — «не окупается» не доказано` };
@@ -488,7 +488,7 @@ export function voiStop(x: VoiStopIn): VoiReport['stop'] {
   };
 }
 
-/* ── главный расчёт ───────────────────────────────────────────────────── */
+/* ── main computation ─────────────────────────────────────────────────── */
 
 export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg): VoiReport | { refused: string } {
   const base = specs.find((s) => s.baseline === true) ?? specs[0]!;
@@ -498,7 +498,7 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
   const runCfg = { seed: cfg.seed, R, warmup: cfg.warmup, horizon: cfg.horizon, metric: cfg.metric, ...(cfg.economics !== undefined ? { economics: cfg.economics } : {}), ...(cfg.eventBudget !== undefined ? { eventBudget: cfg.eventBudget } : {}) };
   const excluded: VoiExcluded[] = [];
   const cands = voiCandidates(base.net, cfg.metric, rel, excluded);
-  // U3-П1 (Б-702): цена рычагов — за окно, только у прибыли и если её нет в ФОТ модели
+  // cost of levers — per window, only for profit and only if it is not in the model's payroll
   const upw = base.net.costs?.unitsPerWeek;
   const weeks = upw !== undefined && upw > 0 ? (cfg.horizon - cfg.warmup) / upw : null;
   const costPerWindow = new Map<string, number>();
@@ -524,7 +524,7 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
       const ss = specsAt(specs, base, vals);
       if (!ss.some((x) => validateSandbox(x.net, { horizon: cfg.horizon, replications: 1, ...(cfg.eventBudget !== undefined ? { eventBudget: cfg.eventBudget } : {}) }).some((i) => i.severity === 'error'))) {
         runs++;
-        const rep = withLeverCost(scenarioReport(ss, runCfg), costPerWindow); // U3-П1 (Б-702)
+        const rep = withLeverCost(scenarioReport(ss, runCfg), costPerWindow);
         if (rep.rows.every((r) => Number.isFinite(r.mean))) d = decide(rep, base.id, def.lowerIsBetter, cfg.minEffectPct);
       }
     } catch { d = null; }
@@ -543,7 +543,7 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
   const relTo = (x: number): number | null => (Number.isFinite(u0) && u0 !== 0 ? x / Math.abs(u0) : null);
   const hasDecision = specs.length >= 2;
 
-  /* отсев: края */
+  /* screening: edges */
   interface Screened { c: Cand; dlo: Decided | null; dhi: Decided | null; edgeRegret: number; spread: number; inner?: { value: number; d: Decided } }
   const interior = Math.max(0, Math.min(4, Math.trunc(cfg.interior ?? 0)));
   const screened: Screened[] = cands.map((c) => {
@@ -552,7 +552,7 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
     const m = (d: Decided | null): number => (d === null ? NaN : d.means.get(d0)!);
     const spread = Math.abs(m(dhi) - m(dlo));
     let edgeRegret = Math.max(dlo === null ? 0 : regretOf(dlo, d0).regret, dhi === null ? 0 : regretOf(dhi, d0).regret);
-    // U3-П2 (Б-703): края дали прежний выбор — пробы внутри вилки (между числом и каждым краем), ближние к числу первыми
+    // the edges gave the previous choice — probes inside the range (between the number and each edge), nearest to the number first
     let inner: Screened['inner'];
     if (interior > 0 && hasDecision && dlo !== null && dhi !== null && dlo.id === d0 && dhi.id === d0) {
       const probes: number[] = [];
@@ -570,7 +570,7 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
     }
     return { c, dlo, dhi, edgeRegret, spread: Number.isFinite(spread) ? spread : NaN, ...(inner !== undefined ? { inner } : {}) };
   });
-  // ревью U2-П1 (п.2): край не посчитан — о выборе на нём ничего не известно; не «та же рекомендация», а вне счёта
+  // an edge was not computed — nothing is known about the choice there; not "the same recommendation" but left out
   for (const s of screened) if (s.dlo === null || s.dhi === null) excluded.push({ path: s.c.path, kind: 'unmovable', why: `край вилки ${s.dlo === null ? numWord(s.c.lo) : numWord(s.c.hi)} не посчитан (сеть на краю не прошла проверку или метрика не определена) — выбор там неизвестен` });
   const switching = screened.filter((s) => hasDecision && ((s.dlo !== null && s.dlo.id !== d0) || (s.dhi !== null && s.dhi.id !== d0) || s.inner !== undefined))
     .sort((a, b) => b.edgeRegret - a.edgeRegret || (a.c.path < b.c.path ? -1 : 1));
@@ -585,7 +585,7 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
     const c = s.c;
     const edges = { lo: s.dlo?.id ?? null, hi: s.dhi?.id ?? null };
     const basisWord = c.basis === 'default' ? `вилка ±${Math.round(rel * 100)} % — ДОПУЩЕНИЕ (у числа нет вилки)`
-      // U3-P9 (ревью M3): вилка приора — словами, синтетика названа
+      // prior range — in words, synthetic data is named
       : c.basis === 'prior' ? `вилка приора отрасли — разброс между бизнесами, не замер этого${/СИНТЕТИКА/.test(base.net.params?.[c.path]?.source ?? '') ? ' (СИНТЕТИКА — показ механизма, не знание)' : ''}`
         : 'вилка из метки';
     if (!gridded.has(c.path)) {
@@ -597,7 +597,7 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
       });
       continue;
     }
-    // сетка: равновероятные точки треугольного распределения
+    // grid: equiprobable points of the triangular distribution
     const grid: VoiGridPoint[] = VOI_GRID.map((q) => {
       let v = triangular(q, c.lo, c.value, c.hi);
       if (isInt(c.path)) v = Math.min(c.hi, Math.max(c.lo, Math.round(v)));
@@ -609,14 +609,14 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
     const valid = grid.filter((g) => g.recommended !== null);
     const evppi = valid.length === 0 ? 0 : valid.reduce((a, g) => a + g.regret, 0) / valid.length;
     const switchShare = valid.length === 0 ? 0 : valid.filter((g) => g.recommended !== d0).length / valid.length;
-    // порог: ближайшая к числу точка с другой рекомендацией (сетка + края), бисекция от числа к ней
+    // threshold: the point nearest to the number with a different recommendation (grid + edges), bisection from the number to it
     const pts = [...grid.map((g) => ({ value: g.value, id: g.recommended })), { value: c.lo, id: edges.lo }, { value: c.hi, id: edges.hi }, ...(s.inner !== undefined ? [{ value: s.inner.value, id: s.inner.d.id as string | null }] : [])]
       .filter((p) => p.id !== null && p.id !== d0)
       .sort((a, b) => Math.abs(a.value - c.value) - Math.abs(b.value - c.value) || a.value - b.value);
     let threshold: VoiItem['threshold'] = null;
     if (pts.length > 0) {
       const far = pts[0]!;
-      // ближняя к числу точка с прежней рекомендацией на той же стороне
+      // the point nearest to the number with the previous recommendation on the same side
       const sameSide = (v: number): boolean => (far.value - c.value) * (v - c.value) > 0;
       const keep = grid.filter((g) => g.recommended === d0 && sameSide(g.value) && Math.abs(g.value - c.value) < Math.abs(far.value - c.value))
         .sort((a, b) => Math.abs(b.value - c.value) - Math.abs(a.value - c.value));
@@ -648,7 +648,7 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
   items.sort((a, b) => b.evppi - a.evppi || b.switchShare - a.switchShare || (Number.isFinite(b.spread) ? b.spread : -1) - (Number.isFinite(a.spread) ? a.spread : -1) || (a.path < b.path ? -1 : 1));
   const spreadOrder = [...items].sort((a, b) => (Number.isFinite(b.spread) ? b.spread : -1) - (Number.isFinite(a.spread) ? a.spread : -1) || (a.path < b.path ? -1 : 1)).map((x) => x.path);
 
-  /* совместная EVPI: все вилки сразу */
+  /* joint EVPI: all ranges at once */
   let joint: VoiReport['joint'] = null;
   if (hasDecision && cands.length > 0) {
     const N = Math.max(2, Math.trunc(cfg.jointSamples ?? VOI_JOINT_SAMPLES));
@@ -670,10 +670,10 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
     joint = { samples: N, valid, switchShare: valid > 0 ? sw / valid : NaN, evpi, evpiRel: relTo(evpi) };
   }
 
-  /* стоп-критерий */
-  // ревью U2-П1 (п.10): порог — от среднего базы, как у правила решения (materialVerdict)
+  /* stop criterion */
+  // the threshold is taken from the baseline mean, as in the decision rule (materialVerdict)
   const material = Math.abs(nominal.baseMean) * cfg.minEffectPct / 100;
-  // U3-П2 (Б-703): число с переключением только в пробе — тоже кандидат «мерить первым» (после посчитанных сеткой)
+  // a number with a switch only in a probe is also a "measure first" candidate (after those computed by the grid)
   const best = items.find((x) => x.evppi > 0) ?? items.find((x) => x.switchShare > 0) ?? items.find((x) => x.interiorSwitch !== undefined) ?? null;
   const interiorMissed = items.filter((x) => x.interiorSwitch !== undefined && x.switchShare === 0).map((x) => x.path);
   const maxItem = items.reduce((m, x) => Math.max(m, x.evppi), 0);
@@ -690,7 +690,7 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
     minEffectPct: cfg.minEffectPct, defaultRel: rel, alternatives: altOut, decision, ...(hasDecision ? {} : { decisionWhy: 'один вариант — выбирать не из чего' }),
     items, measureFirst, spreadOrder, joint, stop, excluded, runs, ...(interior > 0 ? { interior } : {}), method, text: [],
   };
-  // U3-П1 (этап 7): порог стопа — откуда и почему; держится ли рекомендация на одном допущении; цена рычагов
+  // stop threshold — where it comes from and why; whether the recommendation rests on a single assumption; cost of levers
   rep.stop.threshold = {
     value: material, unit: def.unit, pct: cfg.minEffectPct, from: cfg.minEffectFrom ?? 'config',
     config: `COMPARE_MIN_EFFECT_PCT = ${COMPARE_MIN_EFFECT_PCT} % (logic/materiality.ts)`,
@@ -702,13 +702,13 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
   return rep;
 }
 
-/** Человеческий текст (stderr CLI и отчёт): решение, что мерить, сколько, стоп, что исключено. */
+/** Human-readable text (CLI stderr and the report): decision, what to measure, how much, stop, what is excluded. */
 export function voiText(r: VoiReport): string[] {
   const L: string[] = [];
   L.push(`Ценность информации по метрике «${r.metricLabel}» (${r.unit}), ${r.R} повторов на точку, сид ${r.seed}`);
   L.push(r.decision === null ? `Решение: ${r.decisionWhy}` : `Решение сейчас: ${r.decision.text}`);
   L.push(`${r.stop.stop ? 'СТОП' : 'Дальше'}: ${r.stop.why}`);
-  // U3-П1: порог стопа с источником и обоснованием; держится ли на одном допущении; цена рычагов
+  // stop threshold with its source and rationale; whether it rests on a single assumption; cost of levers
   const th = r.stop.threshold;
   if (th !== undefined) L.push(`Порог стопа: ${numWord(th.value)} ${th.unit} = ${numWord(th.pct)} % от среднего базы (${th.from === 'flag' ? 'флаг --min-effect' : `конфиг ${th.config}`}); обоснование: ${th.basis}`);
   if (r.single !== undefined && r.single !== null) L.push(r.single.text);
@@ -724,7 +724,7 @@ export function voiText(r: VoiReport): string[] {
   if (r.spreadOrder.length > 0) L.push(`Для сравнения — по размаху метрики первым было бы: ${r.spreadOrder.slice(0, 3).join(', ')} (размах ≠ ценность для решения)`);
   if (r.joint !== null) L.push(`Все вилки сразу: ${r.joint.valid} наборов из ${r.joint.samples}, выбор другой в ${Math.round(r.joint.switchShare * 100)} %, EVPI ${numWord(r.joint.evpi)} ${r.unit}`);
   if (r.items.some((x) => x.rangeBasis === 'default')) L.push(`⚠ у чисел без вилки вилка ±${Math.round(r.defaultRel * 100)} % — допущение, не знание; задайте свои вилки — ответ станет точнее`);
-  // U3-P9: вилка из приора отрасли — разброс между бизнесами отрасли, а не знание об этом бизнесе
+  // range from an industry prior — the spread between businesses of the industry, not knowledge about this business
   const pri = r.items.filter((x) => x.rangeBasis === 'prior');
   if (pri.length > 0) L.push(`ⓘ вилка из приора отрасли (${pri.map((x) => x.path).slice(0, 6).join(', ')}) — разброс между бизнесами отрасли, не замер этого бизнеса; замер её заменит${pri.some((x) => /СИНТЕТИКА/.test(x.why)) ? ' ⚠ СИНТЕТИКА — показ механизма, не знание об отрасли' : ''}`);
   if (r.excluded.length > 0) L.push(`Вне счёта (${r.excluded.length}): ${r.excluded.slice(0, 6).map((e) => `${e.path} — ${e.why}`).join('; ')}${r.excluded.length > 6 ? `; и ещё ${r.excluded.length - 6}` : ''}`);

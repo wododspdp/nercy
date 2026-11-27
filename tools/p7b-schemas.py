@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""П7б: схемы входа воронки/людей + конверт ops funnel / ops staff-dynamics в output.schema.json.
+"""Input schemas for the funnel/staff modules + the ops funnel / ops staff-dynamics envelope in output.schema.json.
 
-Запуск: python tools/p7b-schemas.py  (из корня). Пишет CRLF, атомарно (temp + os.replace), без невидимых символов.
-Повторный запуск идемпотентен: инструмент и правило конверта не дублируются.
+Run: python tools/p7b-schemas.py  (from the root). Writes CRLF, atomically (temp + os.replace), without invisible characters.
+A repeated run is idempotent: the tool and the envelope rule are not duplicated.
 """
 import json, os
 
@@ -89,7 +89,7 @@ staff = {
 write(os.path.join(C, 'funnel.schema.json'), funnel)
 write(os.path.join(C, 'staff-dynamics.schema.json'), staff)
 
-# ── конверт вывода ──
+# ── output envelope ──
 p = os.path.join(C, 'output.schema.json')
 raw = open(p, encoding='utf-8', newline='').read()
 d = json.loads(raw)

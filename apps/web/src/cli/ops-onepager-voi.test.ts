@@ -1,7 +1,7 @@
 /**
- * U2-П6 (доделка): «что замерить первым» на странице собственника — по РЕШЕНИЮ (ценность информации `logic/voi.ts`,
- * Б-801); отказ/дорого — порядок по размаху с честной пометкой; название варианта-рычага с человеком — по действию
- * («Цех: смена 12–21»). Вход — настоящие кейсы и настоящий `valueOfInformation` / `ops readiness --voi`.
+ * "What to measure first" on the owner page — by the DECISION (value of information, `logic/voi.ts`); refused or too
+ * expensive — order by swing with an honest note; a lever-variant name containing a person is replaced by the action
+ * (department: shift hours). The input is real cases and the real `valueOfInformation` / `ops readiness --voi`.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -27,7 +27,7 @@ const B2B_V = [rd('b2b-sales/net-sdr3.json'), rd('b2b-sales/net-ae4.json')];
 describe('U2-П6 / Б-801: «что замерить» по решению', () => {
   it('b2b: страница говорит то же, что ops readiness --voi (решение и стоп), словами и без утечек', async () => {
     expect(voiCost(netOf(B2B.text), 'leadP95', 2, W.replications, W.horizon)).toBeLessThan(ONEPAGER_VOI_BUDGET);
-    // объём ∝ (вариантов + 1) × R × окно: каждый набор гоняет базу и все варианты
+    // workload ∝ (variants + 1) × R × window: every set runs the base and all variants
     const c0 = voiCost(netOf(B2B.text), 'leadP95', 0, 4, 1000);
     expect(c0).toBeGreaterThan(0);
     expect(voiCost(netOf(B2B.text), 'leadP95', 2, 4, 1000)).toBeCloseTo(3 * c0, 6);
@@ -36,7 +36,7 @@ describe('U2-П6 / Б-801: «что замерить» по решению', () 
     expect(doc.status).toBe('ok');
     const r = doc.result!;
     const hold = r.sections.find((s) => s.title === 'На чём держится')!.lines;
-    // настоящий производитель: та же команда аналитика с теми же файлами, R, сидом и окном
+    // the real producer: the same analyst command with the same files, R, seed and window
     const ref = await opsReadinessVoi([B2B, ...B2B_V], { net: B2B.file, out: '-', ...W, metric: 'leadP95' } as never);
     expect(ref.status).toBe('ok');
     const v = ref.result!.voi;
@@ -61,7 +61,7 @@ describe('U2-П6 / Б-801: «что замерить» по решению', () 
     expect(dear.result!.dropped).toEqual([]);
     const off = await opsOnePager(B2B, B2B_V, args(B2B.file, B2B_V.map((v) => v.file), { voiBudget: 0 }));
     expect(off.result!.sections[2]!.lines.some((l) => l.endsWith('не удалось: этот расчёт выключен.'))).toBe(true);
-    // без вариантов выбора нет — ценность информации не считается, страница прежняя (без пометки)
+    // without variants there is no choice — value of information is not computed, the page is unchanged (no note)
     const solo = await opsOnePager(B2B, [], args(B2B.file, []));
     expect(solo.result!.sections[2]!.lines.some((l) => /не удалось|При нынешних/.test(l))).toBe(false);
   }, 300_000);
@@ -76,7 +76,7 @@ describe('U2-П6 / Б-801: «что замерить» по решению', () 
     const nameOf = (id: string): string => (id === 'v0' ? 'как сейчас' : `Вариант ${id.slice(1)}`);
     const ov = (x: VoiReport): OwnerVoi => ownerVoi(x, net, alias, null, null, nameOf);
     const it0 = v.items[0]!;
-    // число, меняющее выбор: порог, допущение, объём
+    // a number that changes the choice: threshold, assumption, sample size
     const sw = { ...it0, switchShare: 0.4, evppi: 3, rangeBasis: 'default' as const, threshold: { side: 'hi' as const, holdsUpTo: it0.value, flipsAt: it0.hi, at: it0.hi, beyond: 'v2' }, sample: { n: 120, unit: 'x', conditions: [] } };
     const go = ov({ ...v, decision: { id: 'v1', label: 'В1', text: '' }, stop: { stop: false, why: '' }, items: [sw], joint: v.joint === null ? null : { ...v.joint, switchShare: 0.4, evpi: 3 }, excluded: [] });
     expect(go).toMatchObject({ decision: 'Вариант 1', stop: null, caution: null });
@@ -85,17 +85,17 @@ describe('U2-П6 / Б-801: «что замерить» по решению', () 
     expect(L[0]).toBe('При нынешних числах выгоднее «Вариант 1».');
     expect(L[1]).toMatch(/^Замерить первым: .+ — от этого зависит, какой вариант выбрать\.$/);
     expect(L[2]).toMatch(/ \(пределы — наше допущение\); если окажется больше нынешнего — выгоднее «Вариант 2»; хватит ≈ 120 /);
-    // стоп: ни одно число не меняет выбор / меняет, но потеря мала / мерить нечего
+    // stop: no number changes the choice / it does but the loss is small / nothing to measure
     expect(ov({ ...v, stop: { stop: true, why: '' }, items: [{ ...it0, switchShare: 0, evppi: 0 }] }).stop).toBe('nothing-changes');
     expect(ov({ ...v, stop: { stop: true, why: '' }, items: [sw] }).stop).toBe('small-loss');
     expect(ov({ ...v, stop: { stop: true, why: '' }, items: [] }).stop).toBe('nothing-left');
     expect(voiLines(ov({ ...v, stop: { stop: true, why: '' }, items: [sw] })).some((l) => l.startsWith('Замерить первым'))).toBe(false);
-    // оговорки: в шуме / лимит / только все вместе
+    // caveats: within noise / limit / only all together
     const quiet = { ...it0, switchShare: 0, evppi: 0 };
     expect(ov({ ...v, stop: { stop: false, why: '' }, items: [{ ...sw, evppi: 0 }], excluded: [] }).caution).toBe('noisy');
     expect(ov({ ...v, stop: { stop: false, why: '' }, items: [sw], joint: null, excluded: [{ path: 'x', kind: 'limit', why: '' }] }).caution).toBe('capped');
     expect(ov({ ...v, stop: { stop: false, why: '' }, items: [quiet], excluded: [], joint: { samples: 16, valid: 16, switchShare: 0.2, evpi: 1, evpiRel: null } }).caution).toBe('joint-only');
-    // объём: у самой границы — «почти равноценны»; формулы нет — «заранее не сказать»
+    // sample size: right at the boundary — "almost equivalent"; no formula — "cannot be said in advance"
     expect(ov({ ...v, items: [{ ...sw, sample: { n: null, unit: '', conditions: [], refused: 'нужно больше 10000 наблюдений (12000): …' } }] }).items[0]!.nNote).toBe('too-close');
     expect(ov({ ...v, items: [{ ...sw, sample: { n: null, unit: '', conditions: [], refused: 'для этого числа формулы объёма выборки нет' } }] }).items[0]!.nNote).toBe('unknown');
     expect(ov({ ...v, decision: null }).decision).toBe('как сейчас');
@@ -119,10 +119,10 @@ describe('U2-П6: название варианта-рычага с челове
     expect(leverOwnerName({ label: `Ещё как ${L}`, ops: [{ hire: { id: 'n', like: p.id, hours: [[9, 18]], daily: true } }] }, net)).toMatch(/: ещё сотрудник 9–18$/);
     expect(leverOwnerName({ label: `${L} по понедельникам`, ops: [{ resource: p.id, hours: [[30, 40]], mode: 'present' }] }, net)).toBeNull();
     expect(leverOwnerName({ label: `${L} быстрее`, ops: [{ set: 'x', value: 1 }] }, net)).toBeNull();
-    // смена + неизвестное действие — словами не свести целиком: null (не половина названия)
+    // shift + an unknown action — cannot be put into words as a whole: null (not half of a name)
     expect(leverOwnerName({ label: `${L} и быстрее`, ops: [{ resource: p.id, hours: [[9, 18]], daily: true, mode: 'present' }, { set: 'x', value: 1 }] }, net)).toBeNull();
     expect(leverOwnerName({ label: 'Без людей', ops: [{ resource: p.id, hours: [[9, 18]], daily: true, mode: 'present' }] }, net)).toBeNull();
-    // одинаковые части не повторяются
+    // identical parts are not repeated
     expect(leverOwnerName({ label: L, ops: [{ resource: p.id, hours: [[9, 18]], daily: true, mode: 'present' }, { resource: p.id, hours: [[9, 18]], daily: true, mode: 'present' }] }, net)).not.toMatch(/;/);
   });
 });

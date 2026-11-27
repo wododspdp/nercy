@@ -1,22 +1,20 @@
 /**
- * Фаза 7 «Ядро-2» (§3в.2 плана): объектная модель событий — OCEL 2.0.
+ * The object-centric event model — OCEL 2.0.
  *
- * Объекты разных типов (заявка, груз, документ, платёж, консоль, сделка…),
- * связи объект ↔ объект с квалификатором, события, касающиеся нескольких
- * объектов. Три потока — работа, данные, деньги (нейтрально, решение владельца 29.09) — задаются
- * типом объекта (`flow`). Прежнее `material` читается как алиас `work`.
+ * Objects of different types (job, cargo, document, payment, consolidation, deal…),
+ * object ↔ object relationships with a qualifier, events that touch several
+ * objects. Three flows — work, data, money — are set by
+ * the object type (`flow`). The older `material` is read as an alias of `work`.
  *
- * Здесь: разбор OCEL 2.0 JSON (allow-list, мусор — громко, id сохраняются),
- * выгрузка без потерь (круг import → export → import — то же), свёртки по
- * связанным объектам («ТНВТ консоли = Σ ТНВТ сделок») с порогами на двух
- * уровнях, маршрут по id случая (варианты).
+ * Here: parsing of OCEL 2.0 JSON (an allow-list, garbage is a loud error, ids are preserved),
+ * lossless export (the round trip import → export → import gives the same), rollups over
+ * related objects ("the consolidation's value = Σ of the values of its deals") with thresholds on two
+ * levels, a route by case id (variants).
  *
- * Плюс импорт CSV (ниже). Не здесь (записано): связи формул переменных по
- * объектам (область «объект» в движке переменных), замер на 17 МБ данных sales-team case
- * (test-data — только с твоего «да»).
+ * Plus CSV import (below). Not here: links of variable formulas across
+ * objects (the "object" scope in the variable engine).
  *
- * Время сравнивается МОМЕНТОМ (`ms`), не строкой: «09:00+03:00» раньше «07:00Z»
- * (ревью фазы 7, HIGH).
+ * Time is compared as a MOMENT (`ms`), not as a string: "09:00+03:00" is earlier than "07:00Z".
  */
 
 import { parseCsvReport, detectDelimiter } from './import-log.js';
@@ -27,7 +25,7 @@ export type Flow = 'work' | 'data' | 'money';
 
 export interface OcelType { name: string; attributes: Array<{ name: string; type: OcelAttrType }>; flow?: Flow }
 export interface OcelRel { objectId: string; qualifier: string }
-/** `time` необязателен: без него — значение «всегда» (круг импорт → выгрузка его не добавляет) */
+/** `time` is optional: without it the value is "always" (the import → export round trip does not add it) */
 export interface OcelObjAttr { name: string; time?: string; value: string | number | boolean }
 export interface OcelObject { id: string; type: string; attributes: OcelObjAttr[]; relationships: OcelRel[] }
 export interface OcelEvent {
@@ -39,12 +37,12 @@ export interface OcelEvent {
 }
 export interface Ocel { objectTypes: OcelType[]; eventTypes: OcelType[]; objects: OcelObject[]; events: OcelEvent[] }
 
-/* ───────────── разбор ───────────── */
+/* ───────────── parsing ───────────── */
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const TYPES: readonly OcelAttrType[] = ['string', 'float', 'integer', 'boolean', 'time'];
 const FLOWS: readonly Flow[] = ['work', 'data', 'money'];
-/** Алиасы прежних имён потоков (В7: живут до паритета, потом удаляются). */
+/** Aliases of older flow names (kept for compatibility until they can be removed). */
 const FLOW_ALIAS: Readonly<Record<string, Flow>> = { material: 'work' };
 
 function str(x: unknown, where: string): string {
@@ -53,13 +51,13 @@ function str(x: unknown, where: string): string {
 }
 const ISO = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|z|[+-]\d{2}(?::?\d{2})?)?)?$/;
 /**
- * Ревью ФИНАЛА-3: ISO 8601 допускает пояс «±hh» (Date.parse его не понимает — приводим к «±hh:00») и строчную «z»
- * (понимает). Время БЕЗ пояса — UTC (Date.parse взял бы пояс машины: результат зависел бы от компьютера).
+ * ISO 8601 allows the zone "±hh" (Date.parse does not understand it — it is converted to "±hh:00") and a lowercase "z"
+ * (which it does understand). A time WITHOUT a zone is UTC (Date.parse would take the machine's zone: the result would depend on the computer).
  */
 export const hasZone = (t: string): boolean => !/[T ]\d{2}:\d{2}/.test(t) || /(Z|z|[+-]\d{2}(?::?\d{2})?)$/.test(t);
 const norm = (t: string): string => (hasZone(t) ? t : `${t}Z`).replace(/([+-]\d{2})$/, (_m, h: string) => (/[T ]\d{2}:\d{2}/.test(t) ? `${h}:00` : h));
 
-/** Строгое ISO 8601 (ревью: `Date.parse` пропускал «1», «Sep 1 2026», «2026-02-30»). */
+/** Strict ISO 8601 (`Date.parse` accepted "1", "Sep 1 2026", "2026-02-30"). */
 export function isIsoTime(t: string): boolean {
   const m = ISO.exec(t);
   if (m === null || Number.isNaN(Date.parse(norm(t)))) return false;
@@ -68,12 +66,12 @@ export function isIsoTime(t: string): boolean {
   return probe.getUTCFullYear() === y && probe.getUTCMonth() === mo - 1 && probe.getUTCDate() === d;
 }
 
-/** Момент времени, мс — для сравнения (строки с разными поясами строкой не сравниваются). */
+/** A moment in time, ms — for comparison (strings with different zones cannot be compared as strings). */
 export const ms = (t: string): number => Date.parse(norm(t));
 
 /**
- * Исполнитель из значения атрибута (ревью ФИНАЛА-3): строка — без пробелов по краям; число — его строка
- * (номер сотрудника — тоже исполнитель); да/нет и прочее — пусто («false» исполнителем не бывает).
+ * A performer from an attribute value: a string — trimmed; a number — its string
+ * (an employee number is a performer too); yes/no and anything else — empty ("false" is never a performer).
  */
 export function actorValue(v: string | number | boolean | undefined): string {
   if (typeof v === 'string') return v.trim();
@@ -87,7 +85,7 @@ function time(x: unknown, where: string, report: OcelImportReport | null = null)
   return t;
 }
 
-/** allow-list полей: незнакомое поле — громко (молча выбросить = потерять при круге). Режим «отчёт» — игнор и счёт. */
+/** allow-list of fields: an unknown field is a loud error (dropping it silently = losing it in the round trip). In "report" mode it is ignored and counted. */
 function onlyKeys(o: Record<string, unknown>, allowed: readonly string[], where: string, report: OcelImportReport | null = null): void {
   for (const k of Object.keys(o)) {
     if (allowed.includes(k)) continue;
@@ -96,16 +94,16 @@ function onlyKeys(o: Record<string, unknown>, allowed: readonly string[], where:
   }
 }
 /**
- * «Всё или ничего» → локально (решение владельца 01.10, docs/plans/rationale-local-refusals.md): в режиме «отчёт»
- * дефект одной записи отбрасывает ЭТУ запись (или поле), вид — в `report.dropped`, примеры — в `droppedExamples`.
+ * Refusals are local rather than "all or nothing": in "report" mode
+ * a defect in one record drops THAT record (or field); the kind goes to `report.dropped`, examples to `droppedExamples`.
  */
 function dropped(report: OcelImportReport, kind: string, example: string): void {
   report.dropped[kind] = (report.dropped[kind] ?? 0) + 1;
   if (report.droppedExamples.length < 5) report.droppedExamples.push(`${kind}: ${example.length > 120 ? `${example.slice(0, 120)}…` : example}`);
 }
-/** Отказ, который и в режиме «отчёт» роняет вход целиком (спорный класс: целостность ссылок — вопрос владельцу). */
+/** A refusal that fails the whole input even in "report" mode (a debatable class: referential integrity). */
 class OcelIntegrityError extends Error {}
-/** Режим «отчёт»: запись с дефектом — отброшена (вид — в отчёте); строгий режим и отказы целостности — громко. */
+/** "Report" mode: a defective record is dropped (the kind goes to the report); strict mode and integrity refusals are loud. */
 function lenient<T>(report: OcelImportReport | null, kind: string, fn: () => T): T | null {
   if (report === null) return fn();
   try {
@@ -122,21 +120,21 @@ function val(x: unknown, where: string): string | number | boolean {
   throw new Error(`OCEL: ${where} — значение должно быть строкой, конечным числом или да/нет`);
 }
 /**
- * Режим «отчёт»: значение не записано — `null`, или пустая строка у нестрокового объявленного
- * типа. Такое значение не становится атрибутом и считается в отчёте. В строгом режиме — false
- * (дальше `val` / сверка типа кричат, как раньше).
+ * "Report" mode: the value is not recorded — `null`, or an empty string for a declared non-string
+ * type. Such a value does not become an attribute and is counted in the report. In strict mode — false
+ * (then `val` / the type check raise an error).
  */
 function unrecorded(report: OcelImportReport | null, declared: OcelAttrType | undefined, v: unknown, key: string): boolean {
   if (report === null) return false;
-  // ФИНАЛ-3 (01.10): null и у НЕобъявленного атрибута — незаписанное значение, не отказ всего лога
-  // (значения нет — в undeclaredAttributes не идёт: там только оставленные значения)
-  // повторное ревью: атрибут без ключа value — тоже незаписанное значение
+  // null for an UNDECLARED attribute is also an unrecorded value, not a refusal of the whole log
+  // (there is no value — it does not go to undeclaredAttributes: only kept values go there);
+  // an attribute without a value key is an unrecorded value too
   if (v !== null && v !== undefined && !(declared !== undefined && v === '' && declared !== 'string')) return false;
   bump(report.missingValues, key);
   return true;
 }
 const bump = (r: Record<string, number>, key: string): void => { r[key] = (r[key] ?? 0) + 1; };
-/** режим «отчёт»: значение-массив/объект не подходит ни к одному типу OCEL — отброшено, посчитано (строгий — громко в val) */
+/** "report" mode: an array/object value fits no OCEL type — dropped and counted (strict mode — a loud error in val) */
 function composite(report: OcelImportReport | null, v: unknown, key: string): boolean {
   if (report === null || typeof v !== 'object' || v === null) return false;
   bump(report.typeMismatchValues, key);
@@ -174,8 +172,8 @@ function types(x: unknown, where: string, report: OcelImportReport | null = null
       const name = str(t['name'], `${where}[${i}].name`);
       const prev = seen.get(name);
       if (prev !== undefined) {
-        // владелец 01.10: одинаковые объявления — схлопнуть; РАЗНЫЕ — спорно (снять объявление = сменить приведение
-        // значений во всём логе): отказ целиком, вопрос владельцу
+        // identical declarations are collapsed; DIFFERENT ones are debatable (removing a declaration = changing the coercion
+        // of values across the whole log): the whole input is refused
         if (report !== null && prev === canonicalJson(t)) { dropped(report, `дубль объявления типа (${where}) — одинаковые схлопнуты`, `«${name}»`); return null; }
         throw new OcelIntegrityError(`OCEL: ${where} — тип «${name}» повторяется`);
       }
@@ -213,15 +211,15 @@ function types(x: unknown, where: string, report: OcelImportReport | null = null
 }
 
 /**
- * Дубли id объектов/событий (владелец 01.10, docs/plans/rationale-owner-answers-1001.md), режим «отчёт»: одинаковые
- * записи — одна, разные — отброшены все версии (ссылки на id станут битыми и войдут в счёт); конфликтов больше порога —
- * выгрузка битая, отказ целиком. Строгий режим — без изменений (дубль — громкая ошибка при разборе).
+ * Duplicate object/event ids, "report" mode: identical
+ * records become one, different ones — all versions are dropped (references to the id become dangling and are counted); with more
+ * conflicts than the threshold the export is considered broken and refused as a whole. Strict mode is unchanged (a duplicate is a loud parsing error).
  */
 function dedupeRecords(list: unknown[], what: 'объект' | 'событие', report: OcelImportReport | null): Set<number> | null {
   if (report === null) return null;
   const idOf = (x: unknown): string | undefined => (isObj(x) && typeof x['id'] === 'string' ? x['id'] : undefined);
   const { keep, collapsed, conflicts } = dedupeById(list, idOf);
-  // ревью 01.10: в счёт — записи, а не id (конфликт из 3 версий — 3 отброшенных; схлопнутых — лишние копии)
+  // records are counted, not ids (a conflict of 3 versions — 3 dropped; for collapsed ones — the extra copies)
   const per = new Map<string, number>();
   for (const x of list) { const id = idOf(x); if (id !== undefined) per.set(id, (per.get(id) ?? 0) + 1); }
   if (overThreshold(conflicts.length, list.length)) {
@@ -233,48 +231,48 @@ function dedupeRecords(list: unknown[], what: 'объект' | 'событие',
 }
 
 /**
- * Отчёт импорта в режиме «отчёт» (экзамен 30.09, раунд 1): реальные экспорты OCEL 2.0 содержат
- * незаписанные значения (`null`, пустая строка у нестрокового типа) и ссылки на объекты вне файла.
- * Строгий режим отвергал такой лог целиком; режим «отчёт» НЕ молчит — всё посчитано здесь:
- * незаписанное значение не становится атрибутом, битая ссылка не идёт в модель, но входит в счёт.
+ * The import report of "report" mode: real OCEL 2.0 exports contain
+ * unrecorded values (`null`, an empty string for a non-string type) and references to objects outside the file.
+ * Strict mode rejected such a log as a whole; "report" mode is NOT silent — everything is counted here:
+ * an unrecorded value does not become an attribute, a dangling reference does not enter the model but is counted.
  */
 export interface OcelImportReport {
-  /** связей событие→объект в файле (включая битые) */
+  /** event→object relationships in the file (including dangling ones) */
   e2o: number;
-  /** связей объект→объект в файле (включая битые) */
+  /** object→object relationships in the file (including dangling ones) */
   o2o: number;
   e2oDangling: number;
   o2oDangling: number;
-  /** «тип.атрибут» → сколько незаписанных значений отброшено */
+  /** "type.attribute" → how many unrecorded values were dropped */
   missingValues: Record<string, number>;
-  /** первые битые ссылки — для человека */
+  /** the first dangling references — for the human */
   danglingExamples: string[];
-  /** ФИНАЛ-3: «тип.атрибут» → значений число/да-нет у объявленного string, взята их строка (без потерь) */
+  /** "type.attribute" → number/boolean values of a declared string, their string form is taken (lossless) */
   coercedValues: Record<string, number>;
-  /** «тип.атрибут» → значений, не подошедших к объявленному типу иначе; в модель не идут */
+  /** "type.attribute" → values that do not fit the declared type in any other way; they do not enter the model */
   typeMismatchValues: Record<string, number>;
-  /** «тип.атрибут» → значений атрибута, не объявленного в типе; значение остаётся */
+  /** "type.attribute" → values of an attribute not declared in the type; the value is kept */
   undeclaredAttributes: Record<string, number>;
-  /** первые случаи приведения/отброса — для человека */
+  /** the first cases of coercion/dropping — for the human */
   typeExamples: string[];
-  /** меток времени без пояса (читаются как UTC) */
+  /** timestamps without a zone (read as UTC) */
   timesWithoutZone: number;
-  /** «всё или ничего» → локально: вид отброшенного/пропущенного → число */
+  /** local refusals: the kind of what was dropped/skipped → count */
   dropped: Record<string, number>;
-  /** первые случаи — для человека */
+  /** the first cases — for the human */
   droppedExamples: string[];
-  /** типы, не объявленные в objectTypes/eventTypes, но встреченные у записей — объявлены неявно (без атрибутов) */
+  /** types not declared in objectTypes/eventTypes but found on records — declared implicitly (without attributes) */
   implicitTypes: string[];
-  /** владелец 01.10: типы, отличающиеся только регистром, — группы имён (предупреждение; не сливаются) */
+  /** types that differ only in letter case — groups of names (a warning; they are not merged) */
   caseClashTypes: string[];
 }
 
-/** OCEL 2.0 JSON → модель. Висячая ссылка, дубль id, неизвестный тип, `null` в значении — громкая ошибка. */
+/** OCEL 2.0 JSON → model. A dangling reference, a duplicate id, an unknown type, `null` in a value — a loud error. */
 export function parseOcel(text: string): Ocel {
   return parseWith(text, null);
 }
 
-/** OCEL 2.0 JSON → модель + отчёт: незаписанные значения и битые ссылки посчитаны, а не роняют импорт. */
+/** OCEL 2.0 JSON → model + report: unrecorded values and dangling references are counted instead of failing the import. */
 export function parseOcelReport(text: string): { ocel: Ocel; report: OcelImportReport } {
   const dict = (): Record<string, number> => Object.create(null) as Record<string, number>;
   const report: OcelImportReport = {
@@ -295,7 +293,7 @@ function parseWith(text: string, report: OcelImportReport | null): Ocel {
   const eventTypes = types(raw['eventTypes'], 'eventTypes', report);
   const oT = new Set(objectTypes.map((t) => t.name));
   const eT = new Set(eventTypes.map((t) => t.name));
-  /** режим «отчёт»: тип записи не объявлен — объявить неявно (без атрибутов), посчитать */
+  /** "report" mode: the record's type is not declared — declare it implicitly (without attributes) and count it */
   const implicit = (list: OcelType[], known: Set<string>, type: string, kind: string): boolean => {
     if (report === null) return false;
     known.add(type);
@@ -307,7 +305,7 @@ function parseWith(text: string, report: OcelImportReport | null): Ocel {
   const eDeclRaw = new Map(eventTypes.map((t) => [t.name, new Map(t.attributes.map((a) => [a.name, a.type]))]));
   if (!Array.isArray(raw['objects']) || !Array.isArray(raw['events'])) throw new Error('OCEL: нужны массивы objects и events');
   const ids = new Set<string>();
-  /** атрибуты записи: не массив — пусто; атрибут с дефектом (нет имени, время не ISO, мусор в значении) — отброшен */
+  /** attributes of a record: not an array — empty; a defective attribute (no name, time not ISO, garbage in the value) is dropped */
   const attrList = (x: unknown, where: string): unknown[] => {
     if (Array.isArray(x)) return x;
     if (report === null) throw new Error(`OCEL: ${where}.attributes — массив`);
@@ -321,7 +319,7 @@ function parseWith(text: string, report: OcelImportReport | null): Ocel {
       if (!isObj(o)) throw new Error(`OCEL: objects[${i}] — объект`);
       onlyKeys(o, ['id', 'type', 'attributes', 'relationships'], `objects[${i}]`, report);
       const id = str(o['id'], `objects[${i}].id`);
-      // строгий режим: дубль id — громко (режим «отчёт» разобрал дубли заранее — dedupeRecords)
+      // strict mode: a duplicate id is a loud error ("report" mode resolved duplicates beforehand — dedupeRecords)
       if (ids.has(id)) throw new OcelIntegrityError(`OCEL: объект «${id}» повторяется`);
       const type = str(o['type'], `objects[${i}].type`);
       if (!oT.has(type) && !implicit(objectTypes, oT, type, 'тип объекта')) throw new Error(`OCEL: объект «${id}» — тип «${type}» не объявлен`);
@@ -353,7 +351,7 @@ function parseWith(text: string, report: OcelImportReport | null): Ocel {
       if (!isObj(e)) throw new Error(`OCEL: events[${i}] — объект`);
       onlyKeys(e, ['id', 'type', 'time', 'attributes', 'relationships'], `events[${i}]`, report);
       const id = str(e['id'], `events[${i}].id`);
-      // строгий режим: дубль id события — громко (режим «отчёт» — dedupeRecords)
+      // strict mode: a duplicate event id is a loud error ("report" mode — dedupeRecords)
       if (evIds.has(id)) throw new OcelIntegrityError(`OCEL: событие «${id}» повторяется`);
       const type = str(e['type'], `events[${i}].type`);
       const t = time(e['time'], `events[${i}].time`, report);
@@ -378,7 +376,7 @@ function parseWith(text: string, report: OcelImportReport | null): Ocel {
     return one === null ? [] : [one];
   });
   if (report !== null) {
-    // владелец 01.10: типы, отличающиеся только регистром («Order»/«order»), — предупреждение, не слияние
+    // types that differ only in letter case ("Order"/"order") — a warning, not a merge
     const clash = (list: OcelType[], kind: string): void => {
       const by = new Map<string, string[]>();
       for (const t of list) { const k = t.name.toLowerCase(); by.set(k, [...(by.get(k) ?? []), t.name]); }
@@ -386,7 +384,7 @@ function parseWith(text: string, report: OcelImportReport | null): Ocel {
     };
     clash(objectTypes, 'тип объекта');
     clash(eventTypes, 'тип события');
-    // режим «отчёт»: битая ссылка входит в счёт и в примеры, но не в модель
+    // "report" mode: a dangling reference is counted and goes to the examples, but not into the model
     const keep = (from: string, list: OcelRel[], kind: 'e2o' | 'o2o'): OcelRel[] => list.filter((r) => {
       report[kind]++;
       if (ids.has(r.objectId)) return true;
@@ -403,7 +401,7 @@ function parseWith(text: string, report: OcelImportReport | null): Ocel {
   for (const e of events) for (const r of e.relationships) {
     if (!ids.has(r.objectId)) throw new Error(`OCEL: событие «${e.id}» ссылается на несуществующий объект «${r.objectId}»`);
   }
-  // ревью (MED): атрибут обязан быть объявлен в типе, значение — подходить к объявленному типу
+  // an attribute must be declared in the type, and the value must fit the declared type
   const declared = (list: OcelType[]): Map<string, Map<string, OcelAttrType>> =>
     new Map(list.map((t) => [t.name, new Map(t.attributes.map((a) => [a.name, a.type]))]));
   const oDecl = declared(objectTypes);
@@ -415,8 +413,8 @@ function parseWith(text: string, report: OcelImportReport | null): Ocel {
     const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
     return Number.isFinite(n) && (ty === 'float' || Number.isInteger(n));
   };
-  // ФИНАЛ-3 (rationale-import-type-mismatch.md): в режиме «отчёт» расхождение значения и объявления не роняет лог —
-  // без потерь приводится к string, иначе отбрасывается; необъявленный атрибут остаётся; всё посчитано
+  // in "report" mode a mismatch between a value and its declaration does not fail the log —
+  // it is coerced to string when lossless, otherwise dropped; an undeclared attribute is kept; everything is counted
   const short = (v: string | number | boolean): string => { const j = JSON.stringify(v); return j.length > 40 ? `${j.slice(0, 40)}…` : j; };
   const example = (x: string): void => { if (report !== null && report.typeExamples.length < 5) report.typeExamples.push(x); };
   const settle = <A extends { name: string; value: string | number | boolean }>(decl: Map<string, OcelAttrType> | undefined, typeName: string, a: A, where: string): A[] => {
@@ -444,20 +442,20 @@ function parseWith(text: string, report: OcelImportReport | null): Ocel {
   return { objectTypes, eventTypes, objects, events };
 }
 
-/** Модель → OCEL 2.0 JSON (порядок как в модели; id не меняются). */
+/** Model → OCEL 2.0 JSON (the order is as in the model; ids do not change). */
 export function exportOcel(m: Ocel): string {
   return JSON.stringify(m, null, 2);
 }
 
-/* ───────────── свёртки по связям ───────────── */
+/* ───────────── rollups over relationships ───────────── */
 
-/** Последнее (по времени) значение числового атрибута объекта; нет — undefined. */
+/** The latest (by time) value of an object's numeric attribute; none — undefined. */
 export function objAttr(o: OcelObject, name: string): number | undefined {
   let best: OcelObjAttr | undefined;
   const at = (a: OcelObjAttr): number => (a.time === undefined ? -Infinity : ms(a.time));
   for (const a of o.attributes) if (a.name === name && (best === undefined || at(a) >= at(best))) best = a;
   const v = best?.value;
-  // число строкой («12.5») — число (тип проверен при разборе)
+  // a number as a string ("12.5") is a number (the type was checked during parsing)
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
   return Number.isFinite(n) ? n : undefined;
 }
@@ -465,11 +463,11 @@ export function objAttr(o: OcelObject, name: string): number | undefined {
 export type Agg = 'sum' | 'avg' | 'count' | 'min' | 'max';
 
 export interface Rollup {
-  /** тип объекта-родителя (консоль) */
+  /** type of the parent object (consolidation) */
   parent: string;
-  /** тип объекта-ребёнка (сделка) */
+  /** type of the child object (deal) */
   child: string;
-  /** квалификатор связи (пусто — любой); связь в любую сторону */
+  /** relationship qualifier (empty — any); the relationship may point either way */
   qualifier?: string;
   attr: string;
   agg: Agg;
@@ -478,9 +476,9 @@ export interface Rollup {
 export interface RollupRow { parentId: string; value: number | null; children: string[]; missing: string[] }
 
 /**
- * Свёртка по связанным объектам: для каждого родителя — агрегат атрибута детей.
- * Связь берётся с обеих сторон (консоль → сделки или сделка → консоль). Ребёнок
- * без атрибута — в `missing` (громко: «Σ» по неполным данным — не число, а null).
+ * Rollup over related objects: for every parent — an aggregate of a child attribute.
+ * The relationship is taken from both sides (consolidation → deals or deal → consolidation). A child
+ * without the attribute goes to `missing` (loudly: a "Σ" over incomplete data is not a number but null).
  */
 export function rollup(m: Ocel, r: Rollup): RollupRow[] {
   const byId = new Map(m.objects.map((o) => [o.id, o]));
@@ -490,10 +488,10 @@ export function rollup(m: Ocel, r: Rollup): RollupRow[] {
   const sameType = r.parent === r.child;
   for (const o of m.objects) {
     for (const x of o.relationships) {
-      if (!q(x) || x.objectId === o.id) continue; // связь с собой — не ребёнок себя (ревью)
+      if (!q(x) || x.objectId === o.id) continue; // a relationship to itself — an object is not its own child
       const other = byId.get(x.objectId)!;
       if (o.type === r.parent && other.type === r.child) link(o.id, other.id);
-      // один тип у родителя и ребёнка: направление — только «родитель → ребёнок» (как записано)
+      // the parent and the child have the same type: the direction is only "parent → child" (as recorded)
       if (!sameType && o.type === r.child && other.type === r.parent) link(other.id, o.id);
     }
   }
@@ -508,7 +506,7 @@ export function rollup(m: Ocel, r: Rollup): RollupRow[] {
     }
     let value: number | null;
     if (r.agg === 'count') value = children.length;
-    else if (children.length === 0) value = r.agg === 'sum' ? 0 : null; // Σ по пустому = 0; среднее/мин/макс — нет
+    else if (children.length === 0) value = r.agg === 'sum' ? 0 : null; // Σ over an empty set = 0; mean/min/max — none
     else if (missing.length > 0 || vals.length === 0) value = null;
     else if (r.agg === 'sum') value = vals.reduce((a, b) => a + b, 0);
     else if (r.agg === 'avg') value = vals.reduce((a, b) => a + b, 0) / vals.length;
@@ -527,8 +525,8 @@ const zoneOf = (v: number | null | undefined, t: Threshold): Zone =>
     : (t.max !== undefined && v > t.max) || (t.min !== undefined && v < t.min) ? 'red' : 'ok');
 
 /**
- * Пороги на ДВУХ уровнях: у каждой сделки свой, у консоли — свой по свёртке.
- * Консоль краснеет независимо от сделок (все сделки в норме, а сумма — нет).
+ * Thresholds on TWO levels: every deal has its own, and the consolidation has its own on the rollup.
+ * The consolidation turns red independently of the deals (all deals are fine, but the sum is not).
  */
 export function twoLevelZones(m: Ocel, r: Rollup, child: Threshold, parent: Threshold): {
   children: Record<string, Zone>;
@@ -541,11 +539,11 @@ export function twoLevelZones(m: Ocel, r: Rollup, child: Threshold, parent: Thre
   return { children, parents };
 }
 
-/* ───────────── маршрут по id случая ───────────── */
+/* ───────────── route by case id ───────────── */
 
 /**
- * Маршрут объекта: типы событий, касавшихся его, по времени (равное время — по
- * id события). Варианты — одинаковые маршруты, по убыванию числа случаев.
+ * Route of an object: the types of the events that touched it, in time order (equal times — by
+ * event id). Variants are identical routes, in descending order of the number of cases.
  */
 export function routesOf(
   m: Ocel,
@@ -556,7 +554,7 @@ export function routesOf(
   const evs = new Map<string, OcelEvent[]>();
   for (const e of m.events) {
     if (!isRouteEvent(e)) continue;
-    // событие с объектом дважды (разные квалификаторы, «o1;o1» в CSV) — в маршруте один раз
+    // an event listing the object twice (different qualifiers, "o1;o1" in CSV) appears in the route once
     for (const oid of new Set(e.relationships.map((r) => r.objectId))) {
       if (want.has(oid)) evs.set(oid, [...(evs.get(oid) ?? []), e]);
     }
@@ -577,38 +575,38 @@ export function routesOf(
   return { routes, variants };
 }
 
-/* ───────────── импорт CSV (плоский лог событий с колонками объектов) ───────────── */
+/* ───────────── CSV import (a flat event log with object columns) ───────────── */
 
 
 /**
- * CSV → OCEL: колонки `event_id`, `activity`, `timestamp` и по колонке на тип
- * объекта `object:<тип>` (id через «;»). Объекты создаются по первым
- * упоминаниям (без атрибутов), типы — по колонкам. Нет обязательной колонки,
- * пустой id события, дубль id, не время — громкая ошибка со строкой.
+ * CSV → OCEL: the columns `event_id`, `activity`, `timestamp` and one column per object
+ * type `object:<type>` (ids separated by ";"). Objects are created on first
+ * mention (without attributes), types — from the columns. A missing required column,
+ * an empty event id, a duplicate id, a non-time — a loud error with the row.
  */
 export function parseOcelCsv(text: string): Ocel {
   const r = parseOcelCsvReport(text);
   if (r.rejected.length > 0) throw new Error(r.rejected[0]!.reason);
-  // строгий разбор: и одинаковый повтор event_id — громко
+  // strict parsing: an identical repeat of event_id is a loud error too
   if (r.warnings.length > 0) throw new Error(r.warnings[0]!);
   return r.ocel;
 }
 
 /**
- * «Всё или ничего» → локально (01.10): строка с пустым event_id/activity, временем не ISO или конфликтом типа объекта —
- * в `rejected` (номер строки и причина), остальные строки читаются. Лишние ячейки (колонки сдвинулись) — по-прежнему
- * отказ целиком. Повтор event_id (владелец 01.10): одинаковые строки — одна (в `warnings`), разные — все строки этого
- * id в `rejected`; конфликтов больше порога — выгрузка битая, отказ целиком.
+ * Refusals are local rather than "all or nothing": a row with an empty event_id/activity, a non-ISO time or an object type
+ * conflict goes to `rejected` (the row number and the reason), the other rows are read. Extra cells (shifted columns) still
+ * refuse the whole input. A repeated event_id: identical rows become one (reported in `warnings`), different ones — all rows of that
+ * id go to `rejected`; with more conflicts than the threshold the export is considered broken and refused as a whole.
  */
 export function parseOcelCsvReport(text: string): { ocel: Ocel; rejected: Array<{ line: number; reason: string }>; warnings: string[]; multilineLines: number[] } {
   const rejected: Array<{ line: number; reason: string }> = [];
   const warnings: string[] = [];
   const firstLine = text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] ?? '';
   const delim = detectDelimiter(firstLine);
-  // id объектов в ячейке — через «;» или «|»; при разделителе файла «;» — только «|» или в кавычках
-  // (ревью, MED: иначе «o1;o2» разъезжается по колонкам — ловится проверкой длины строки ниже)
+  // object ids in a cell are separated by ";" or "|"; when the file delimiter is ";" — only "|" or quoted
+  // (otherwise "o1;o2" spreads across columns — caught by the row length check below)
   const idSep = /[;|]/;
-  // ревью 01.10: номер строки ФАЙЛА (после многострочного поля номер записи отстаёт) и список многострочных записей
+  // the row number of the FILE (after a multi-line field the record number lags behind) and the list of multi-line records
   const { rows, lines, multiline } = parseCsvReport(text, delim);
   if (rows.length < 2) throw new Error('OCEL CSV: нужна шапка и хотя бы одна строка');
   const head = rows[0]!.map((h) => h.trim());
@@ -629,7 +627,7 @@ export function parseOcelCsvReport(text: string): { ocel: Ocel; rejected: Array<
   const objects = new Map<string, OcelObject>();
   const events: OcelEvent[] = [];
   const acts = new Set<string>();
-  // дубли event_id — заранее: одинаковые строки (без хвостовых пустых ячеек) — одна, разные — отброшены все
+  // duplicate event_ids — resolved beforehand: identical rows (ignoring trailing empty cells) become one, different ones are all dropped
   const body = rows.slice(1);
   const rowKey = (r: string[]): string[] => { const t = r.map((c) => c.trim()); while (t.length > 0 && t[t.length - 1] === '') t.pop(); return t; };
   const nonEmpty = body.filter((r) => !r.every((c) => c.trim() === '')).length;
@@ -658,7 +656,7 @@ export function parseOcelCsvReport(text: string): { ocel: Ocel; rejected: Array<
     if (act === '') return reject('пустая activity');
     const t = (r[iTime] ?? '').trim();
     if (!isIsoTime(t)) return reject(`«${t}» не время ISO 8601`);
-    // объекты строки — сначала проверить все, потом записать: отказанная строка не оставляет объектов
+    // objects of a row — check all first, then write: a rejected row leaves no objects behind
     const rowObjs: Array<{ oid: string; type: string }> = [];
     for (const { h, i } of objCols) {
       const type = h.slice('object:'.length);

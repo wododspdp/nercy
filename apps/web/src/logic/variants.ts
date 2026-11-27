@@ -1,23 +1,23 @@
 /**
- * И7 — ВАРИАНТЫ «как есть / как может быть» (владелец 06.11: «создать альтернативы —
- * как есть и как может быть, несколько вариантов, переключая сравнить неправильный и
- * правильный процесс или несколько решений, чтобы сверить риски»).
+ * VARIANTS "as-is / as it could be": create alternatives —
+ * as-is and as it could be, several variants — and switch between them to compare a wrong and
+ * a right process or several solutions, to check the risks.
  *
- * Здесь — только отличия варианта от «как есть»: что на холсте пометить «Δ». Сравнение
- * рисков считает существующий `ScenarioCompare` (поправка на множественность, «различить
- * нельзя» — ответ), не эта функция.
+ * Here — only the differences of a variant from "as-is": what to mark with "Δ" on the canvas. Risk
+ * comparison is done by the existing `ScenarioCompare` (multiplicity correction, "cannot
+ * distinguish" as an answer), not by this function.
  */
 import type { SandboxNet, SandboxStation } from './sandbox.js';
 
 export type NodeDiff = 'new' | 'changed';
 
-/** Физика станции без косметики (подпись и ключи рёбер не меняют процесс). */
+/** Station physics without cosmetics (label and edge keys do not change the process). */
 function physics(st: SandboxStation): string {
   const { label: _l, ...rest } = st;
   return JSON.stringify({ ...rest, out: rest.out.map(({ key: _k, ...e }) => e) });
 }
 
-/** Чем станции варианта отличаются от «как есть»: новая или изменённая. Удалённые — в `removed`. */
+/** How the variant's stations differ from "as-is": new or changed. Removed ones go to `removed`. */
 export function diffVariant(base: SandboxNet, cur: SandboxNet): { nodes: Record<string, NodeDiff>; removed: string[]; source: boolean } {
   const b = new Map(base.stations.map((s) => [s.id, physics(s)]));
   const nodes: Record<string, NodeDiff> = {};

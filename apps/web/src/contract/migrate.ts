@@ -1,17 +1,17 @@
 /**
- * П1 шаг 1.2: миграция файла конструктора 0.x (`ops-architect/sandbox-net`, version 1) ⇄ «Пакет модели» 1.0.0.
+ * Migration of a constructor file 0.x (`ops-architect/sandbox-net`, version 1) ⇄ model package 1.0.0.
  *
- * Два требования, и оба — замки (`migrate.test.ts`):
- *  1. БЕЗ ПОТЕРЬ: `unmigrate(migrate(x))` возвращает ту же сеть, раскладку и «Людей» (глубокое равенство и тот же
- *     `hashNetwork`) — значит, результаты существующих моделей не меняются;
- *  2. ЧЕСТНЫЙ СМЫСЛ: живые поля метки (`source/status/confidence/sources/note/date`) — то, что говорит `originOf`:
- *     поправленный после замера параметр уезжает «условно» и без улик о прежнем числе; вид источника — по таблице Р2
- *     (наблюдение → замер, система → журнал, аналитика → оценка эксперта). Сырая метка 0.x — в служебном `legacy0x`.
+ * Two requirements, both locked (`migrate.test.ts`):
+ *  1. LOSSLESS: `unmigrate(migrate(x))` returns the same network, layout and people (deep equality and the same
+ *     `hashNetwork`) — so the results of existing models do not change;
+ *  2. HONEST MEANING: the live fields of a mark (`source/status/confidence/sources/note/date`) are what `originOf` says:
+ *     a parameter corrected after a measurement goes out as "conditional" and without evidence of the earlier number; the source kind — by the table
+ *     (observation → measurement, system → log, analytics → expert estimate). The raw 0.x mark is in the service field `legacy0x`.
  *
- * Ревью 71fcdcb: пакет агента (без `legacy0x`) переводится назад ПО СМЫСЛУ; числа журнала без метки (файлы до Б1) —
- * в пакете с `legacy0x.absent`; единица времени — из `costs.unitsPerWeek`, если она там есть.
+ * An agent's package (without `legacy0x`) is translated back BY MEANING; journal numbers without a mark (older files) —
+ * in the package with `legacy0x.absent`; the time unit — from `costs.unitsPerWeek` if it is there.
  *
- * Детерминизм: ни часов, ни случайности внутри — дату и id пакета передаёт вызывающий.
+ * Determinism: no clock and no randomness inside — the caller passes the date and the package id.
  */
 import { hashNetwork } from '@ops/core';
 import type { SandboxNet, SandboxExport, PeopleExport, SandboxProvenance, XY } from '../logic/sandbox.js';
@@ -52,7 +52,7 @@ export interface PackageMark {
   question?: string;
   note?: string;
   sources?: SourceTag[];
-  /** П1.6: след шагов цепочки, менявших число */
+  /** the trail of chain steps that changed the number */
   trail?: TrailEntry[];
   legacy0x?: Legacy0x;
 }
@@ -77,14 +77,14 @@ export interface MigrateOpts { packageId: string; createdAt: string }
 
 export const fnv = (x: unknown): string => `fnv64:${hashNetwork(x)}`;
 
-/** Р2: вид источника паспорта → источник контракта. */
+/** The passport source kind → the contract source. */
 const KIND_TO_SOURCE: Record<SourceKind, MarkSource> = {
   log: 'log', system: 'log', observation: 'measurement', document: 'document', analytics: 'expert', interview: 'interview',
 };
-/** самый сильный вид, если источников несколько */
+/** the strongest kind if there are several sources */
 const SOURCE_RANK: readonly MarkSource[] = ['log', 'measurement', 'document', 'expert', 'interview'];
 
-/** `costs.unitsPerWeek` → единица времени (если записана). */
+/** `costs.unitsPerWeek` → the time unit (if recorded). */
 export function timeUnitOfWeek(unitsPerWeek: number | undefined): TimeUnit | null {
   switch (unitsPerWeek) {
     case 10080: return 'minute';
@@ -95,7 +95,7 @@ export function timeUnitOfWeek(unitsPerWeek: number | undefined): TimeUnit | nul
   }
 }
 
-/** Смысл числа по пути — то, что видит любой экран (`originOf`). Без сырья 0.x. */
+/** The meaning of a number by path — what any screen sees (`originOf`). Without raw 0.x data. */
 export function meaningOf(net: SandboxNet, path: string): Omit<PackageMark, 'legacy0x'> {
   const o = originOf(net, path);
   const m = net.params?.[path];
@@ -138,7 +138,7 @@ function legacyOf(m: ParamMark): Legacy0x {
   };
 }
 
-/** Метка 1.0 → метка 0.x: из сырья, если оно есть; иначе (пакет агента) — по смыслу. null — метки в 0.x не было. */
+/** Mark 1.0 → mark 0.x: from the raw data if present; otherwise (an agent's package) — by meaning. null — there was no mark in 0.x. */
 function unmark(p: PackageMark): ParamMark | null {
   const l = p.legacy0x;
   if (l?.absent === true) return null;
@@ -169,14 +169,14 @@ function unmark(p: PackageMark): ParamMark | null {
   };
 }
 
-/** Пути, которые описывает журнал без метки (файлы до Б1): смысл есть, метки нет. */
+/** Paths the journal describes without a mark (older files): there is a meaning but no mark. */
 function journalOnlyPaths(net: SandboxNet): string[] {
   if (net.provenance === undefined) return [];
   const cand = ['source.lambda', 'source.cv', ...net.stations.flatMap((s) => [`${s.id}.serviceMean`, `${s.id}.serviceCv`])];
   return cand.filter((p) => net.params?.[p] === undefined && originOf(net, p).tag !== undefined);
 }
 
-/** Файл конструктора 0.x → пакет 1.0.0. */
+/** Constructor file 0.x → package 1.0.0. */
 export function migrate(exp: SandboxExport, opts: MigrateOpts): ModelPackage {
   const { params, provenance, idSeq, edgeSeq, personSeq, ...rest } = exp.net;
   const counters = {
@@ -187,9 +187,9 @@ export function migrate(exp: SandboxExport, opts: MigrateOpts): ModelPackage {
   const known = timeUnitOfWeek(exp.net.costs?.unitsPerWeek);
   const model = { timeUnit: known ?? 'hour', ...rest, ...(Object.keys(counters).length > 0 ? { counters } : {}) };
   const parameters: Record<string, PackageMark> = {};
-  // Б-387: порядок меток — как в файле 0.x (не по алфавиту). Потребители (`ops report` «Не проверено», перебор) идут по
-  // `net.params` в порядке ключей: сортировка при переводе меняла, какая вилка названа первой, — числа те же, текст
-  // другой. Пути журнала без метки (в 0.x их нет в `params`) — следом, по алфавиту; назад они не едут (`absent`)
+  // the order of marks is as in the 0.x file (not alphabetical). Consumers (`ops report` "not checked", the search) walk
+  // `net.params` in key order: sorting during translation changed which range was named first — the same numbers, another
+  // text. Journal paths without a mark (absent from `params` in 0.x) follow, alphabetically; they do not travel back (`absent`)
   const own = Object.keys(params ?? {});
   const paths = [...own, ...journalOnlyPaths(exp.net).filter((p) => !own.includes(p)).sort()];
   for (const path of paths) {
@@ -221,9 +221,9 @@ export function migrate(exp: SandboxExport, opts: MigrateOpts): ModelPackage {
   };
 }
 
-/** Пакет 1.0.0 → файл конструктора 0.x (для мигрированного — тот же, что был до миграции). */
+/** Package 1.0.0 → constructor file 0.x (for a migrated one — the same as before migration). */
 export function unmigrate(pkg0: ModelPackage): SandboxExport {
-  // П1.7: у конструктора блоков нет — он получает раскрытую модель (те же примитивы, что ручная сборка)
+  // the constructor has no blocks — it gets the expanded model (the same primitives as a manual assembly)
   const ex = expandBlocks(pkg0);
   if (ex.issues.length > 0) throw new Error(`составные блоки не раскрыты: ${ex.issues.map((i) => `${i.code} ${i.path}: ${i.text}`).join(' | ')}`);
   const pkg = ex.pkg;
@@ -234,10 +234,10 @@ export function unmigrate(pkg0: ModelPackage): SandboxExport {
     const pm = pkg.parameters[p]!;
     const m = unmark(pm);
     if (m === null) continue;
-    // слепая приёмка П1 (21.11): метка пакета агента говорит, к какому числу она относится (`value`), — это и есть
-    // число замера. Без `at` импорт привязывал КАЖДУЮ метку к числу файла с предупреждением «метки без своего числа».
-    // Привязка — только если число модели совпадает со значением метки (иначе — прежнее предупреждение); `at` —
-    // действующее число (при профиле λ — средняя профиля), как у меток конструктора
+    // a mark in an agent's package says which number it refers to (`value`) — that is the
+    // measured number. Without `at` the import bound EVERY mark to the file's number with a warning "marks without their own number".
+    // The binding happens only if the model number matches the mark value (otherwise — the earlier warning); `at` is
+    // the effective number (with a λ profile — the profile mean), as for constructor marks
     const v = paramValue(net, p);
     if (m.at === undefined && pm.legacy0x?.tag === undefined && pm.value?.kind === 'point' && v !== undefined && sameMarkedNumber(p, v, pm.value.value)) {
       const at = markedNumber(net, p);

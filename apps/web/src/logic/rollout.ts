@@ -1,9 +1,9 @@
 /**
- * Д3 — внедрение и окупаемость вилкой. Цена внедрения — свойство ПЕРЕХОДА от «Как есть» к варианту, поэтому живёт
- * у варианта (не в сети): статьи «название · от · до», сумма — вилкой. Окупаемость — из разницы прибыли с базой
- * (интервал сравнения Д2, уже с поправкой на множественность) и вилки цены:
- *   лучший случай = мин. цена ÷ макс. выгода; худший = макс. цена ÷ мин. выгода.
- * Интервал выгоды накрывает ноль — худший случай «не окупается», а не число. Числа — только детерминированным кодом.
+ * Rollout and payback as a range. The rollout price is a property of the TRANSITION from "As is" to a variant, so it lives
+ * with the variant (not in the network): items "name · from · to", the total is a range. Payback comes from the profit difference with the base
+ * (the comparison interval, already corrected for multiplicity) and the price range:
+ *   best case = min price ÷ max gain; worst = max price ÷ min gain.
+ * If the gain interval covers zero, the worst case is "does not pay back", not a number. Numbers come only from deterministic code.
  */
 
 import { timeUnit } from './system-headline.js';
@@ -16,11 +16,11 @@ export interface RolloutLine {
 
 export interface Range { lo: number; hi: number }
 
-/** Разбор строки ввода. Пустое «до» — точка (= «от»). Отказ — словами, без молчаливой подстановки. */
+/** Parse an input row. An empty "to" is a point (= "from"). A refusal is in words, with no silent substitution. */
 export function parseRolloutLine(label: string, loText: string, hiText: string): { line: RolloutLine } | { error: string } {
   const name = label.trim();
   if (name === '') return { error: 'назови статью (обучение, доработка CRM, найм…)' };
-  // ревью Д3 (L3): только обычная запись суммы — «0x10», «1e9», «-0» молча числами не становятся
+  // only ordinary notation of an amount — "0x10", "1e9", "-0" do not silently become numbers
   const clean = (t: string): string => t.trim().replace(/\s/g, '').replace(',', '.');
   const num = (t: string): number => (/^\d+(\.\d+)?$/.test(clean(t)) ? Number(clean(t)) : NaN);
   if (loText.trim() === '') return { error: 'укажи сумму «от»' };
@@ -32,7 +32,7 @@ export function parseRolloutLine(label: string, loText: string, hiText: string):
   return { line: { label: name, lo, hi } };
 }
 
-/** Сумма статей вилкой; статей нет — null («цена не задана», а не ноль). */
+/** Sum of the items as a range; no items — null ("price not set", not zero). */
 export function rolloutTotal(lines: readonly RolloutLine[] | undefined): Range | null {
   if (lines === undefined || lines.length === 0) return null;
   return lines.reduce((a, l) => ({ lo: a.lo + l.lo, hi: a.hi + l.hi }), { lo: 0, hi: 0 });
@@ -46,13 +46,13 @@ export type Payback =
   | { kind: 'range'; best: number; worst: number };
 
 /**
- * Окупаемость в единицах модельного времени.
- * @param gain разница прибыли варианта с базой ЗА ОКНО: интервал (у точной разницы — точка)
- * @param window длина окна, за которое посчитана разница
+ * Payback in model time units.
+ * @param gain profit difference of the variant vs the base OVER THE WINDOW: an interval (a point for an exact difference)
+ * @param window length of the window the difference was computed over
  */
 export function paybackRange(cost: Range | null, gain: { lo: number; hi: number }, window: number): Payback {
   if (cost === null) return { kind: 'no-cost' };
-  // выгода не измерена (сценарий не прогнан) — это «не измерено», а не «не окупается»
+  // the gain is not measured (the scenario was not run) — that is "not measured", not "does not pay back"
   if (!(window > 0) || !Number.isFinite(gain.lo) || !Number.isFinite(gain.hi)) return { kind: 'unmeasured' };
   const gHi = gain.hi / window;
   const gLo = gain.lo / window;
@@ -62,11 +62,11 @@ export function paybackRange(cost: Range | null, gain: { lo: number; hi: number 
   return { kind: 'range', best, worst: cost.hi / gLo };
 }
 
-// ревью Д3 (L2): мелкое не округляется в «0» — 0,03 нед. остаётся 0,03
+// small values are not rounded to "0" — 0.03 weeks stays 0.03
 const n = (x: number): string => x.toLocaleString('ru-RU', { maximumFractionDigits: x >= 10 ? 0 : x >= 1 ? 1 : 2 });
 
-/** Срок словами: недели, если единица задана; иначе единицы модели — и это сказано. */
-// ревью Д3 (L1): «нед.» — только при единице, которую знает весь продукт (timeUnit), иначе «ед. времени», как везде
+/** A duration in words: weeks if the unit is set; otherwise model units — and that is stated. */
+// "weeks" («нед.») only with a unit the whole product knows (timeUnit), otherwise "time units", as everywhere
 const weeks = (u: number | undefined): u is number => u !== undefined && u > 0 && timeUnit(u).known;
 const unitWord = (u: number | undefined): string => (weeks(u) ? 'нед.' : 'ед. времени');
 const amount = (t: number, u: number | undefined): string => n(weeks(u) ? t / u : t);
@@ -84,11 +84,11 @@ export function paybackText(p: Payback, unitsPerWeek: number | undefined, window
     case 'uncertain':
       return `от ${durationText(p.best, unitsPerWeek)} — или не окупится: выгода может быть нулевой`;
     case 'range': {
-      // единица — один раз в конце: «0,5 … 1 нед.»
+      // the unit appears once at the end: «0,5 … 1 нед.»
       const span = p.best === p.worst
         ? durationText(p.best, unitsPerWeek)
         : `${p.best === 0 ? 'сразу' : amount(p.best, unitsPerWeek)} … ${durationText(p.worst, unitsPerWeek)}`;
-      // дольше окна наблюдения — это продление наблюдённой выгоды, а не наблюдение
+      // longer than the observation window — an extrapolation of the observed gain, not an observation
       const beyond = p.worst > window ? ' (дольше окна прогона — допущение, что выгода держится)' : '';
       return `${span}${beyond}`;
     }
@@ -96,10 +96,10 @@ export function paybackText(p: Payback, unitsPerWeek: number | undefined, window
 }
 
 /**
- * Ячейка «окупаемость» строки сравнения. Ревью Д3:
- *  • H1 — база отчёта не «Как есть» (он не прогнан, базой стал первый исправный) — разница НЕ от «Как есть», а цена —
- *    за переход от него: делить одно на другое нельзя, причина словами;
- *  • M1 — разброс разности ровно ноль, а разница не точная — «шум не измерен», интервал-точка ложный: не измерено.
+ * The "payback" cell of a comparison row. Two cases are refused:
+ *  • the report base is not "As is" (it was not run, the first valid scenario became the base) — the difference is NOT from "As is", while the price is
+ *    for the transition from it: one cannot be divided by the other, the reason is given in words;
+ *  • the spread of the difference is exactly zero but the difference is not exact — "noise not measured", a point interval would be false: not measured.
  */
 export function paybackCell(
   row: { id: string; ciLo: number; ciHi: number },

@@ -1,75 +1,77 @@
 /**
- * Ф44, стык 2: «вариабельность». SPC × Кингман × деньги.
+ * Cross-discipline junction "variability": SPC × Kingman × money.
  *
- * Контрольная карта дала сигнал: разброс процесса вырос (cv обслуживания
- * поднялся, скажем, с 1.0 до 1.5). Один вопрос — **останавливать процесс и
- * искать причину или терпеть** — имеет три разных ответа, и расходятся они не
- * стилистически, а в деньгах.
+ * A control chart signalled: the process spread has grown (service cv went,
+ * say, from 1.0 to 1.5). One question — **stop the process and look for the
+ * cause, or tolerate it** — has three different answers, and they differ not
+ * in style but in money.
  *
- * Три оптики:
- *  • SPC — «есть сигнал → вмешаться». Правила Western Electric честно ловят
- *    изменение, но дисциплина НИЧЕГО не говорит о цене остановки и о том, что
- *    на стабильном процессе сигнал приходит впустую раз в ARL₀ наблюдений.
- *  • ОЧЕРЕДИ — Кингман: множитель вариабельности (ca²+cs²)/2 входит в Wq
- *    линейно, поэтому cv 1.0→1.5 (SCV 1→2.25) поднимает ожидание ровно в
- *    (1+2.25)/2 = **1.625 раза**. Дисциплина точно считает, НАСКОЛЬКО стало
- *    хуже, и не говорит, что с этим делать; типовое инженерное правило («рост
- *    больше чем в полтора раза — вмешиваемся») цен не видит.
- *  • ДЕНЬГИ — сравнить стоимость остановки с накопленной за время до следующей
- *    проверки стоимостью выросшего ожидания, которое оплачивают ВСЕ заявки, и
- *    с ценой ложной остановки. Ответ появляется только здесь.
+ * Three lenses:
+ *  • SPC — "there is a signal → intervene". The Western Electric rules do
+ *    detect the change, but the discipline says NOTHING about the cost of a
+ *    stop, nor that on a stable process a signal fires in vain once every
+ *    ARL₀ observations.
+ *  • QUEUEING — Kingman: the variability multiplier (ca²+cs²)/2 enters Wq
+ *    linearly, so cv 1.0→1.5 (SCV 1→2.25) raises the wait by exactly
+ *    (1+2.25)/2 = **1.625 times**. The discipline computes precisely HOW MUCH
+ *    worse things got and does not say what to do about it; the typical
+ *    engineering rule ("growth above 1.5× — intervene") does not see prices.
+ *  • MONEY — compare the cost of a stop with the cost of the increased wait
+ *    accumulated until the next inspection, which ALL jobs pay, and with the
+ *    cost of a false stop. The answer appears only here.
  *
- * **Главный урок, который здесь измеряется:** ратио ожидания от загрузки не
- * зависит (1.625× и на ρ=0.5, и на ρ=0.95), а ДЕНЬГИ зависят — тот же сигнал
- * стоит копейки на ненагруженном участке и разорителен на загруженном. И
- * второе: «вмешиваться на каждый сигнал» проигрывает не потому, что остановка
- * дорога, а потому, что сигнал часто ложный (ARL₀) — а вмешательство в
- * стабильный процесс само добавляет разброс (воронка Деминга, правило 2).
+ * **The main lesson measured here:** the wait ratio does not depend on the
+ * utilization (1.625× both at ρ=0.5 and at ρ=0.95), but the MONEY does — the
+ * same signal costs pennies on an idle section and is ruinous on a loaded one.
+ * Second: "intervene on every signal" loses not because a stop is expensive
+ * but because the signal is often false (ARL₀) — and intervening in a stable
+ * process itself adds spread (Deming's funnel, rule 2).
  *
- * Замер, на котором построена фаза (`docs/plans/phase44-variability.md`):
- * при производной цене ложной остановки (удвоение дисперсии) граница ложится
- * не на цену остановки, а на ЧАСТОТУ настоящих особых причин — оптика «сигнал
- * → стоп» права ровно тогда, когда настоящие причины приходят не реже ложных
- * тревог карты. При явно заданной (маленькой) цене ложной остановки решает уже
- * цена остановки, и граница считается в деньгах.
+ * Measured result behind this module: with a derived false-stop cost (variance
+ * doubling) the boundary lies not on the stop cost but on the FREQUENCY of
+ * real special causes — the "signal → stop" lens is right exactly when real
+ * causes arrive at least as often as the chart's false alarms. With an
+ * explicitly given (small) false-stop cost the stop cost decides, and the
+ * boundary is computed in money.
  */
 import { kingmanWq, kingmanWqMultiServer } from './queues.js';
 import { funnelVariance } from './spc.js';
 
-/* ───────────────────────────── процесс и его ожидание ───────────────────────── */
+/* ───────────────────────────── process and its wait ─────────────────────────── */
 
 export interface VariabilityProcess {
-  /** интенсивность прихода λ */
+  /** arrival rate λ */
   lambda: number;
-  /** среднее время обслуживания на ОДНОМ приборе, τ */
+  /** mean service time on ONE server, τ */
   meanServiceTime: number;
-  /** число приборов c */
+  /** number of servers c */
   servers: number;
-  /** cv межприходных интервалов ДО сигнала */
+  /** cv of inter-arrival times BEFORE the signal */
   cvArrivalBase: number;
-  /** cv времени обслуживания ДО сигнала */
+  /** cv of service time BEFORE the signal */
   cvServiceBase: number;
   /**
-   * cv межприходных интервалов ПОСЛЕ сигнала — то, что показала карта.
-   * Это ОЦЕНКА: если сигнал ложный, истинное cv не менялось, и терпеть ничего
-   * не стоит. Ровно поэтому ниже всё умножается на P(причина реальна | сигнал).
+   * cv of inter-arrival times AFTER the signal — what the chart showed.
+   * This is an ESTIMATE: if the signal is false, the true cv did not change and
+   * tolerating costs nothing. That is exactly why everything below is multiplied
+   * by P(cause is real | signal).
    */
   cvArrivalNow: number;
-  /** cv времени обслуживания ПОСЛЕ сигнала */
+  /** cv of service time AFTER the signal */
   cvServiceNow: number;
 }
 
 export interface WaitingImpact {
   rho: number;
-  /** множитель вариабельности (ca²+cs²)/2 до сигнала */
+  /** variability multiplier (ca²+cs²)/2 before the signal */
   vBase: number;
-  /** он же после сигнала */
+  /** the same after the signal */
   vNow: number;
   wqBase: number;
   wqNow: number;
-  /** во сколько раз выросло ожидание; при wqBase=0 → Infinity (или 1, если рост нулевой) */
+  /** how many times the wait grew; at wqBase=0 → Infinity (or 1 if there is no growth) */
   wqRatio: number;
-  /** прирост ожидания на ОДНУ заявку */
+  /** wait increase per ONE job */
   deltaWq: number;
 }
 
@@ -85,7 +87,7 @@ function checkProcess(p: VariabilityProcess): void {
   }
 }
 
-/** Загрузка ρ = λ·τ/c. Бросает, если система нестационарна. */
+/** Utilization ρ = λ·τ/c. Throws if the system is not stationary. */
 export function processUtilization(p: VariabilityProcess): number {
   checkProcess(p);
   const rho = (p.lambda * p.meanServiceTime) / p.servers;
@@ -94,10 +96,10 @@ export function processUtilization(p: VariabilityProcess): number {
 }
 
 /**
- * Ожидание при заданной паре SCV — Кингман (c=1) / Sakasegawa (c>1).
- * При c=1 многосерверная форма алгебраически совпадает с односерверной
- * (показатель √(2·2)−1 = 1), и это запинено тестом: маршрут выбран явно, чтобы
- * не делать вид, будто это две независимые проверки.
+ * Wait for a given SCV pair — Kingman (c=1) / Sakasegawa (c>1).
+ * At c=1 the multi-server form coincides algebraically with the single-server
+ * one (exponent √(2·2)−1 = 1), and a test pins this: the route is chosen
+ * explicitly so as not to pretend these are two independent checks.
  */
 function wqAt(p: VariabilityProcess, rho: number, ca2: number, cs2: number): number {
   return p.servers === 1
@@ -106,11 +108,11 @@ function wqAt(p: VariabilityProcess, rho: number, ca2: number, cs2: number): num
 }
 
 /**
- * Насколько выросло ожидание из-за роста вариабельности.
+ * How much the wait grew because of the variability growth.
  *
- * Ключевое наблюдение, которое здесь становится числом: `wqRatio` равен
- * отношению множителей вариабельности и НЕ зависит ни от ρ, ни от τ, ни от c —
- * а `deltaWq` (то, за что платят) зависит от них всех.
+ * The key observation that becomes a number here: `wqRatio` equals the ratio
+ * of the variability multipliers and does NOT depend on ρ, τ or c — while
+ * `deltaWq` (what is actually paid for) depends on all of them.
  */
 export function waitingImpact(p: VariabilityProcess): WaitingImpact {
   const rho = processUtilization(p);
@@ -125,25 +127,25 @@ export function waitingImpact(p: VariabilityProcess): WaitingImpact {
   return { rho, vBase, vNow, wqBase, wqNow, wqRatio, deltaWq };
 }
 
-/* ─────────────────────────────────── деньги ─────────────────────────────────── */
+/* ─────────────────────────────────── money ──────────────────────────────────── */
 
 export interface VariabilityPrices {
-  /** цена единицы времени ожидания для ОДНОЙ заявки */
+  /** cost of a unit of waiting time for ONE job */
   costOfDelayPerUnitTime: number;
-  /** всё-в-одном стоимость остановки и расследования (простой + люди) */
+  /** all-in cost of a stop and investigation (downtime + people) */
   stopCost: number;
-  /** время до следующей плановой проверки: столько живём с выросшим разбросом, если терпим */
+  /** time until the next scheduled inspection: how long we live with the increased spread if we tolerate it */
   horizon: number;
-  /** вероятность, что расследование действительно найдёт и устранит особую причину */
+  /** probability that the investigation actually finds and removes the special cause */
   fixProbability: number;
-  /** доля наблюдений карты, на которых реально возникает особая причина */
+  /** share of chart observations at which a special cause really occurs */
   specialCauseRate: number;
-  /** ARL₀ применяемого набора правил (см. `IN_CONTROL_ARL` в spc.ts) */
+  /** ARL₀ of the rule set in use (see `IN_CONTROL_ARL` in spc.ts) */
   arl0: number;
   /**
-   * Цена ложной остановки, если её задают явно. Если не задана — считается из
-   * воронки Деминга (см. `falseStopCost`), и тогда она РАСТЁТ вместе с ценой
-   * ожидания, что качественно меняет вид границы.
+   * Cost of a false stop, if given explicitly. If not given, it is derived from
+   * Deming's funnel (see `falseStopCost`), and then it GROWS together with the
+   * cost of waiting, which qualitatively changes the shape of the boundary.
    */
   falseStopCostOverride?: number;
 }
@@ -161,10 +163,10 @@ function checkPrices(pr: VariabilityPrices): void {
 }
 
 /**
- * Стоимость жизни с выросшим разбросом до следующей проверки.
- * Платят ВСЕ заявки за горизонт (λ·H штук), а не только «плохие»:
+ * Cost of living with the increased spread until the next inspection.
+ * ALL jobs over the horizon pay (λ·H of them), not only the "bad" ones:
  *   `costOfDelay · λ · H · ΔWq`.
- * Может быть отрицательной, если разброс УПАЛ — тогда терпеть выгодно буквально.
+ * Can be negative if the spread DROPPED — then tolerating is literally profitable.
  */
 export function excessWaitingCost(p: VariabilityProcess, pr: VariabilityPrices): number {
   checkPrices(pr);
@@ -172,16 +174,16 @@ export function excessWaitingCost(p: VariabilityProcess, pr: VariabilityPrices):
 }
 
 /**
- * P(особая причина реальна | карта дала сигнал) — здесь и входит ARL.
+ * P(special cause is real | the chart signalled) — this is where ARL enters.
  *
- * На стабильном процессе набор правил кричит в среднем раз в ARL₀ наблюдений
- * впустую, настоящие причины приходят с частотой `specialCauseRate`. Отношение
- * потоков и даёт апостериорную вероятность:
+ * On a stable process the rule set fires in vain on average once every ARL₀
+ * observations; real causes arrive at rate `specialCauseRate`. The ratio of
+ * the two streams gives the posterior probability:
  *   `P = s / (s + 1/ARL₀)`.
- * Для четырёх правил Western Electric ARL₀ = 91.5 (замер, см. `IN_CONTROL_ARL`),
- * то есть ложная тревога приходит раз в 91.5 наблюдения — и если настоящие
- * причины реже этого, то БОЛЬШИНСТВО сигналов ложные, каким бы дорогим ни было
- * ожидание.
+ * For the four Western Electric rules ARL₀ = 91.5 (measured, see
+ * `IN_CONTROL_ARL`), i.e. a false alarm arrives once per 91.5 observations —
+ * and if real causes are rarer than that, MOST signals are false, however
+ * expensive the waiting is.
  */
 export function posteriorRealCause(pr: VariabilityPrices): number {
   checkPrices(pr);
@@ -191,15 +193,14 @@ export function posteriorRealCause(pr: VariabilityPrices): number {
 }
 
 /**
- * Цена ЛОЖНОЙ остановки. Это не только зря потраченная смена: вмешательство в
- * стабильный процесс само добавляет разброс — воронка Деминга, правило 2,
- * `funnelVariance(2, σ²) = 2σ²`. Удвоенная дисперсия обслуживания удваивает cs²,
- * поднимает множитель Кингмана и оплачивается всеми заявками до следующей
- * проверки.
+ * Cost of a FALSE stop. It is not only a wasted shift: intervening in a stable
+ * process itself adds spread — Deming's funnel, rule 2,
+ * `funnelVariance(2, σ²) = 2σ²`. Doubled service variance doubles cs², raises
+ * the Kingman multiplier and is paid by all jobs until the next inspection.
  *
- * Возвращает стоимость остановки ПЛЮС наведённое ожидание. Если задан
- * `falseStopCostOverride` — берётся он (случай «остановка только смотрит и
- * ничего не крутит», tampering отсутствует).
+ * Returns the stop cost PLUS the induced waiting. If `falseStopCostOverride`
+ * is set, it is used instead (the case "the stop only looks and adjusts
+ * nothing", no tampering).
  */
 export function falseStopCost(p: VariabilityProcess, pr: VariabilityPrices): number {
   checkPrices(pr);
@@ -214,12 +215,12 @@ export function falseStopCost(p: VariabilityProcess, pr: VariabilityPrices): num
 export type VariabilityAction = 'stop' | 'tolerate';
 
 /**
- * Ожидаемая стоимость действия за горизонт (меньше — лучше).
+ * Expected cost of an action over the horizon (lower is better).
  *
- *  терпеть: `P·excess`                       — если сигнал ложный, терпеть бесплатно;
- *  стоп:    `stopCost + P·(1−p_fix)·excess + (1−P)·falseStop`
- *           — платим всегда, лечим с вероятностью p_fix, а на ложной тревоге
- *             ещё и портим стабильный процесс.
+ *  tolerate: `P·excess`                      — if the signal is false, tolerating is free;
+ *  stop:     `stopCost + P·(1−p_fix)·excess + (1−P)·falseStop`
+ *            — we always pay, cure with probability p_fix, and on a false
+ *              alarm also damage a stable process.
  */
 export function expectedCostOfAction(
   p: VariabilityProcess,
@@ -233,34 +234,34 @@ export function expectedCostOfAction(
 }
 
 /**
- * ПОРОГ по стоимости остановки: останавливаться выгодно, пока
+ * THRESHOLD on the stop cost: stopping pays off while
  * `stopCost < P·p_fix·excess − (1−P)·falseStop`.
  *
- * От самого `pr.stopCost` величина не зависит — это граница ДЛЯ него. Порог
- * может оказаться отрицательным: тогда останавливаться невыгодно даже бесплатно,
- * потому что ожидаемый вред от вмешательства в (скорее всего) стабильный процесс
- * перевешивает ожидаемую пользу от починки.
+ * The value does not depend on `pr.stopCost` itself — it is the boundary FOR
+ * it. The threshold may be negative: then stopping does not pay off even for
+ * free, because the expected harm of intervening in a (most likely) stable
+ * process outweighs the expected benefit of the fix.
  */
 export function stopCostThreshold(p: VariabilityProcess, pr: VariabilityPrices): number {
   const pReal = posteriorRealCause(pr);
   return pReal * pr.fixProbability * excessWaitingCost(p, pr) - (1 - pReal) * falseStopCost(p, pr);
 }
 
-/* ─────────────────────────────────── оптики ─────────────────────────────────── */
+/* ─────────────────────────────────── lenses ─────────────────────────────────── */
 
 export interface LensVerdict {
   action: VariabilityAction;
-  /** ожидаемая стоимость этого решения за горизонт */
+  /** expected cost of this decision over the horizon */
   expectedCost: number;
-  /** число, на которое смотрела дисциплина, принимая решение */
+  /** the number the discipline looked at when making the decision */
   basis: number;
   reason: string;
 }
 
 /**
- * Оптика SPC: «сигнал на карте → вмешаться». Цен не видит вовсе, поэтому
- * `basis` здесь двоичный. Это не карикатура: правила Western Electric так и
- * формулируются — «out of control → find the assignable cause».
+ * SPC lens: "signal on the chart → intervene". It does not see prices at all,
+ * so `basis` is binary here. This is not a caricature: the Western Electric
+ * rules are worded exactly so — "out of control → find the assignable cause".
  */
 export function lensSpc(
   p: VariabilityProcess,
@@ -279,10 +280,10 @@ export function lensSpc(
 }
 
 /**
- * Оптика ОЧЕРЕДЕЙ: считает, во сколько раз выросло ожидание, и вмешивается,
- * если рост превысил инженерный допуск. Точна в диагнозе и слепа к деньгам:
- * рост в 1.16 раза на дорогом участке может стоить дороже, чем рост в 3 раза
- * на дешёвом.
+ * QUEUEING lens: computes how many times the wait grew and intervenes if the
+ * growth exceeds the engineering tolerance. Accurate in diagnosis and blind
+ * to money: a 1.16× growth on an expensive section may cost more than a 3×
+ * growth on a cheap one.
  */
 export function lensQueueing(
   p: VariabilityProcess,
@@ -300,7 +301,7 @@ export function lensQueueing(
   };
 }
 
-/** Оптика ДЕНЕГ: действие с меньшей ожидаемой стоимостью. */
+/** MONEY lens: the action with the lower expected cost. */
 export function lensMoney(p: VariabilityProcess, pr: VariabilityPrices): LensVerdict {
   const cStop = expectedCostOfAction(p, pr, 'stop');
   const cTol = expectedCostOfAction(p, pr, 'tolerate');
@@ -315,26 +316,26 @@ export function lensMoney(p: VariabilityProcess, pr: VariabilityPrices): LensVer
 
 export interface VariabilityVerdict {
   impact: WaitingImpact;
-  /** P(особая причина реальна | сигнал) */
+  /** P(special cause is real | signal) */
   pRealCause: number;
-  /** стоимость выросшего ожидания за горизонт, если причина реальна */
+  /** cost of the increased wait over the horizon if the cause is real */
   excessCost: number;
-  /** цена ложной остановки (включая наведённый разброс) */
+  /** cost of a false stop (including the induced spread) */
   falseStopCost: number;
-  /** граница по стоимости остановки: ниже — вмешиваться, выше — терпеть */
+  /** boundary on the stop cost: below — intervene, above — tolerate */
   stopCostThreshold: number;
   bySpc: LensVerdict;
   byQueueing: LensVerdict;
   byMoney: LensVerdict;
-  /** переплата однодисциплинарной оптики в деньгах */
+  /** overpayment of the single-discipline lens, in money */
   regretSpc: number;
   regretQueueing: number;
-  /** она же в % от стоимости оптимального решения; Infinity, если оптимум ≈ 0 */
+  /** the same as % of the optimal decision's cost; Infinity if the optimum ≈ 0 */
   regretSpcPct: number;
   regretQueueingPct: number;
 }
 
-/** Все три ответа сразу и цена каждой однодисциплинарной оптики. */
+/** All three answers at once and the cost of each single-discipline lens. */
 export function variabilityThreeWays(
   p: VariabilityProcess,
   pr: VariabilityPrices,
@@ -364,20 +365,20 @@ export function variabilityThreeWays(
   };
 }
 
-/* ───────────────────── где оптика SPC перестаёт быть неправой ───────────────── */
+/* ───────────────────── where the SPC lens stops being wrong ─────────────────── */
 
-/** Совпало ли решение оптики SPC («стоп») с денежным при данных ценах. */
+/** Whether the SPC lens decision ("stop") matches the money decision at the given prices. */
 function spcIsRight(p: VariabilityProcess, pr: VariabilityPrices): boolean {
   return lensMoney(p, pr).action === 'stop';
 }
 
 /**
- * При какой частоте настоящих особых причин правило «сигнал → стоп» становится
- * правым. Бисекция по `specialCauseRate`: чем чаще настоящие причины, тем выше
- * P(причина|сигнал) и тем меньше доля ложных остановок.
+ * At what frequency of real special causes the "signal → stop" rule becomes
+ * right. Bisection over `specialCauseRate`: the more frequent real causes are,
+ * the higher P(cause|signal) and the smaller the share of false stops.
  *
- * `null`, если на всём диапазоне оптика по одну сторону — молчаливо вернуть
- * границу перебора значило бы выдать край за ответ.
+ * `null` if the lens stays on one side over the whole range — silently
+ * returning the search bound would pass off an edge as the answer.
  */
 export function specialCauseRateWhereSpcLensBecomesRight(
   p: VariabilityProcess,
@@ -396,12 +397,13 @@ export function specialCauseRateWhereSpcLensBecomesRight(
 }
 
 /**
- * При какой цене ожидания правило «сигнал → стоп» становится правым.
+ * At what cost of waiting the "signal → stop" rule becomes right.
  *
- * ⚠ Работает НЕ всегда, и это содержательный результат, а не дефект: если цена
- * ложной остановки производная (воронка Деминга), рост цены ожидания дорожает
- * ОБЕ стороны сравнения, и знак решения задаётся частотой причин, а не деньгами.
- * Тогда функция вернёт `null` — честнее, чем выдать край диапазона.
+ * Warning: this does NOT always work, and that is a substantive result, not a
+ * defect: if the false-stop cost is derived (Deming's funnel), a higher cost
+ * of waiting makes BOTH sides of the comparison more expensive, and the sign
+ * of the decision is set by the frequency of causes, not by money. The
+ * function then returns `null` — more honest than returning the range edge.
  */
 export function delayPriceWhereSpcLensBecomesRight(
   p: VariabilityProcess,

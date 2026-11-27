@@ -1,6 +1,6 @@
 /**
- * П7 — люди в динамике: стационар по точной формуле (доля вакантных μD/(1+μD), выработка за стаж — интеграл
- * разгона с весом e^{−μτ}), траектория Монте-Карло → стационар, ступени staffing принимает ядро.
+ * People in dynamics: the steady state by the exact formula (vacancy share μD/(1+μD), output over tenure — the integral
+ * of the ramp-up with weight e^{−μτ}), the Monte Carlo trajectory → the steady state, the staffing steps are accepted by the core.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg } from '@ops/core';
@@ -10,7 +10,7 @@ const base = (over: Partial<StaffSpec> = {}): StaffSpec => ({
   kind: STAFF_KIND, positions: 20, attrition: { rate: 0.05 }, hiring: { mean: 4 }, rampUp: { time: 6 },
   absence: { vacation: 0.08, sick: 0.04 }, overtime: 0.1, ...over,
 });
-/** численный ∫_0^∞ r(τ)e^{−μτ}dτ (трапеции на мелкой сетке до 60/μ) */
+/** numeric ∫_0^∞ r(τ)e^{−μτ}dτ (trapezoids on a fine grid up to 60/μ) */
 const numericTenure = (r: StaffRamp, mu: number): number => {
   const H = 60 / mu; const n = 400_000; const h = H / n; let s = 0;
   for (let i = 0; i <= n; i++) { const t = i * h; s += (i === 0 || i === n ? 0.5 : 1) * rampAt(r, t) * Math.exp(-mu * t); }
@@ -39,7 +39,7 @@ describe('П7 люди: разгон', () => {
 
   it('выработка за стаж E∫_0^X r = ∫ r·e^{−μτ} — закрытая форма равна численному интегралу', () => {
     for (const r of [{ time: 6 }, { time: 6, start: 0.3 }, { time: 6, shape: 'step' as const }, { time: 6, shape: 'step' as const, start: 0.4 }, { time: 0.5 }]) {
-      // у ступеньки скачок в T: трапеции ошибаются на O(h) — допуск шире, чем у гладкой линии
+      // a step has a jump at T: trapezoids err by O(h) — the tolerance is wider than for a smooth line
       const tol = 'shape' in r ? 2e-4 : 1e-6;
       for (const mu of [0.05, 0.5]) expect(rel(tenureOutput(r, mu), numericTenure(r, mu)), JSON.stringify(r) + mu).toBeLessThan(tol);
     }
@@ -94,7 +94,7 @@ describe('П7 люди: траектория', () => {
     const eff = tail.reduce((a, x) => a + x.effective, 0) / tail.length;
     expect(rel(empl, s.employed)).toBeLessThan(0.01);
     expect(rel(eff, s.effective)).toBeLessThan(0.01);
-    // в старте все на местах и разогнаны: первая ступень выше стационара
+    // at the start everyone is in place and ramped up: the first step is above the steady state
     expect(p.series[0]!.employed).toBeGreaterThan(s.employed);
   });
 

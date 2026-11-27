@@ -1,22 +1,22 @@
 /**
- * «ⓘ зачем это» — пояснение, свёрнутое по умолчанию.
+ * "ⓘ why" — an explanation collapsed by default.
  *
- * ЗАЧЕМ. Замер живого экрана (2026-08-06): правая колонка Конструктора — 23
- * панели, **8116 px при окне 914**, то есть почти девять экранов прокрутки, и
- * 6465 символов поясняющей прозы. Проза нужна — тренажёр учит, а не только
- * считает, — но она не должна стоять между человеком и числом.
+ * WHY. Measured on a live screen: the sandbox's right column was 23 panels,
+ * **8116 px in a 914 window**, i.e. almost nine screens of scrolling, and 6465
+ * characters of explanatory prose. The prose is needed — the trainer teaches, it
+ * does not only compute — but it must not stand between a person and a number.
  *
- * 🔴 ГРАНИЦА, КОТОРУЮ НЕЛЬЗЯ ПЕРЕЙТИ. Сворачивать можно ТОЛЬКО объяснения:
- * «почему так считается», «откуда взялась формула», «чем это грозит вообще».
- * Числа, вердикты и предупреждения остаются на виду всегда — правило `Panel.tsx`
- * действует и здесь: «предупреждение, до которого надо доскроллить, не
- * предупреждение», а спрятанное за клик — тем более.
+ * A BOUNDARY THAT MUST NOT BE CROSSED. ONLY explanations may be collapsed: "why it
+ * is computed this way", "where the formula comes from", "what this threatens in
+ * general". Numbers, verdicts and warnings always stay in view — the `Panel.tsx`
+ * rule applies here too: "a warning you have to scroll to is not a warning", and
+ * one hidden behind a click even less so.
  */
 import type { ReactNode } from 'react';
 
 export function Why({ children, label = 'зачем это' }: {
   children: ReactNode;
-  /** короткая подпись у треугольника: чем конкретнее, тем реже лишний клик */
+  /** a short label next to the triangle: the more specific, the fewer needless clicks */
   label?: string;
 }): JSX.Element {
   return (
@@ -28,36 +28,34 @@ export function Why({ children, label = 'зачем это' }: {
 }
 
 /**
- * ВИДИМАЯ часть разметки: всё, что НЕ спрятано под «ⓘ».
+ * The VISIBLE part of the markup: everything NOT hidden under "ⓘ".
  *
- * 🔴 Зачем. `<details>` держит содержимое в DOM и в статическом рендере, поэтому
- * `renderToStaticMarkup(...).toContain('знаменатель')` зеленеет одинаково и
- * когда строка на виду, и когда она за кликом. Ревьюер показал это числом: из-за
- * такой слепоты под ⓘ незаметно уехали разрешение ряда, число корзин и
- * знаменатель зелёного закона, а мутация «сворачивать разбор ЛЮБОГО закона, в
- * том числе провалившегося» пережила весь набор.
+ * Why. `<details>` keeps its content in the DOM and in a static render, so a
+ * `toContain` check on `renderToStaticMarkup(...)` is equally green when the
+ * line is in view and when it is behind a click. Because of that blindness the
+ * series resolution, the bucket count and the denominator of a green law
+ * slipped under ⓘ unnoticed, and the mutation "collapse the breakdown of ANY
+ * law, including a failed one" survived the whole suite.
  *
- * Замки, которые проверяют ВИДИМОСТЬ, обязаны смотреть на этот текст, а не на
- * полную разметку.
+ * Locks that check VISIBILITY must look at this text, not at the full markup.
  */
 export function visibleMarkup(html: string): string {
   /*
-   * <details> вырезается целиком вместе с содержимым; summary тоже уходит — он
-   * лишь подпись «ⓘ …», а не то, что мы считаем показанным.
+   * <details> is cut out whole together with its content; summary goes too — it
+   * is only the "ⓘ …" label, not something we count as shown.
    *
-   * 🔴 Ревью Ф52: одна нежадная замена ЛОМАЕТСЯ НА ВЛОЖЕННОСТИ — `[\s\S]*?`
-   * закрывается на ПЕРВОМ `</details>`, и текст, спрятанный под ВНЕШНИМ блоком,
-   * объявлялся видимым (замер: `visibleText` вернул «СПРЯТАНО-СНАРУЖИ-ПОСЛЕ»).
-   * Сейчас вложенности среди компонентов нет, но инструмент проверки не имеет
-   * права зависеть от того, что её не появится. Режем ВНУТРЕННИЙ блок и
-   * повторяем, пока есть что резать.
+   * A single non-greedy replace BREAKS ON NESTING — `[\s\S]*?` closes on the FIRST
+   * `</details>`, and text hidden under the OUTER block was declared visible.
+   * There is no nesting among the components now, but a checking tool must not
+   * depend on none appearing. We cut the INNER block and repeat while there is
+   * something to cut.
    */
   const inner = /<details\b[^>]*>(?:(?!<details\b)[\s\S])*?<\/details>/;
-  /* 🔴 Ревью Ф52: предохранитель стоял КОНСТАНТОЙ 100, и на 101 блоке помощник
-     МОЛЧА переставал резать — прежняя глобальная замена такого потолка не
-     имела, то есть починка вложенности завела новую дыру. Предел берётся по
-     числу самих блоков: цикл не может выполниться чаще, чем их есть, и потолок
-     перестаёт быть выдуманным числом. */
+  /* The safety limit used to be the CONSTANT 100, and on the 101st block the helper
+     SILENTLY stopped cutting — the earlier global replace had no such ceiling,
+     so the nesting fix introduced a new hole. The limit is taken from the number
+     of blocks themselves: the loop cannot run more often than there are blocks,
+     and the ceiling stops being an invented number. */
   let out = html;
   const guard = (html.match(/<details\b/g)?.length ?? 0) + 1;
   for (let i = 0; i < guard && inner.test(out); i++) out = out.replace(inner, ' ');
@@ -65,17 +63,17 @@ export function visibleMarkup(html: string): string {
 }
 
 /**
- * Элементы без закрывающего тега — их нельзя класть на стек вложенности.
+ * Elements without a closing tag — they must not be pushed onto the nesting stack.
  */
 const VOID_TAGS = new Set([
   'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
   'link', 'meta', 'param', 'source', 'track', 'wbr',
 ]);
 
-/** Спрятан ли элемент: булев `hidden` либо `style` с `display:none` / `visibility:hidden`. */
+/** Whether an element is hidden: the boolean `hidden` or a `style` with `display:none` / `visibility:hidden`. */
 function attrsSayHidden(attrs: string): boolean {
-  // `aria-hidden` НЕ считается: такой элемент на экране виден, он спрятан от
-  // скринридера. Поэтому якорь — начало атрибута, а не вхождение подстроки.
+  // `aria-hidden` does NOT count: such an element is visible on screen, it is hidden from
+  // a screen reader. So the anchor is the start of an attribute, not a substring match.
   if (/(^|\s)hidden(\s|=|$)/i.test(attrs)) return true;
   const st = /(^|\s)style\s*=\s*("([^"]*)"|'([^']*)')/i.exec(attrs);
   const css = st === null ? '' : (st[3] ?? st[4] ?? '');
@@ -83,26 +81,25 @@ function attrsSayHidden(attrs: string): boolean {
 }
 
 /**
- * ВЫРЕЗАЕТ СПРЯТАННЫЕ ПОДДЕРЕВЬЯ (`hidden`, `display:none`, `visibility:hidden`).
+ * CUTS OUT HIDDEN SUBTREES (`hidden`, `display:none`, `visibility:hidden`).
  *
- * 🔴 Аудит 15.09, замер: мутация «показать интервал внутри
- * `<span hidden style={{display:'none'}}>`» пережила ВСЕ ПЯТЬ экранных тестов
- * строки вердикта. `visibleMarkup` режет только `<details>`, а срез тегов в
- * `visibleText` честно выкидывал атрибуты — и вместе с ними признак, что текст
- * не показывают. То есть инструмент «видимый текст» считал видимым текст,
- * которого на экране нет физически: это та же дыра, что и с `title`, только с
- * другой стороны.
+ * Measured: the mutation "show the interval inside
+ * `<span hidden style={{display:'none'}}>`" survived ALL FIVE screen tests of the
+ * verdict line. `visibleMarkup` cuts only `<details>`, and the tag stripping in
+ * `visibleText` threw away the attributes — and with them the sign that the text
+ * is not shown. So the "visible text" tool counted as visible a text that is
+ * physically not on screen: the same hole as with `title`, from the other side.
  *
- * Разбор идёт тегами со стеком вложенности, а не регуляркой: у регулярки нет
- * способа найти ПАРНЫЙ закрывающий тег, и на `<span hidden><span>…</span>x</span>`
- * она отрезала бы не то. `>` внутри значения атрибута учтён — конец тега ищется
- * с оглядкой на кавычки (ровно та же грабля, что в `visibleText` ниже).
+ * Parsing goes tag by tag with a nesting stack, not by a regex: a regex has no
+ * way to find the MATCHING closing tag, and on `<span hidden><span>…</span>x</span>`
+ * it would cut the wrong thing. A `>` inside an attribute value is handled — the
+ * tag end is searched with regard to quotes (the same pitfall as in `visibleText` below).
  */
 export function stripHidden(html: string): string {
   let out = '';
   let i = 0;
   const stack: string[] = [];
-  /** глубина стека, на которой началось спрятанное поддерево; null — ничего не прячем */
+  /** stack depth at which the hidden subtree started; null — nothing is being hidden */
   let hideAt: number | null = null;
 
   while (i < html.length) {
@@ -156,7 +153,7 @@ export function stripHidden(html: string): string {
         stack.push(name);
       }
       i = j + 1;
-      continue; // сам спрятанный тег на экран тоже не попадает
+      continue; // the hidden tag itself does not reach the screen either
     }
     if (!selfClose) stack.push(name);
     if (hideAt === null) out += raw;
@@ -166,28 +163,27 @@ export function stripHidden(html: string): string {
 }
 
 /**
- * ВИДИМЫЙ ТЕКСТ: `visibleMarkup` плюс срез самих тегов вместе с атрибутами.
+ * VISIBLE TEXT: `visibleMarkup` plus stripping of the tags together with their attributes.
  *
- * 🔴 Зачем понадобился ВТОРОЙ инструмент. `visibleMarkup` режет только `<details>`,
- * а текст живёт ещё и в атрибутах — `title`, `aria-label`, `data-*`. Замер Ф52:
- * замок «причина запрета видна на экране» ЗЕЛЕНЕЛ при мутации «не печатать
- * причины вовсе», потому что та же строка стояла в `title` кнопки; мутация
- * выжила единственной из шестнадцати. Подсказка при наведении — не текст на
- * экране: её не видно ни на ощупь, ни с клавиатуры, ни на телефоне.
+ * Why a SECOND tool was needed. `visibleMarkup` cuts only `<details>`, while text
+ * also lives in attributes — `title`, `aria-label`, `data-*`. Measured: the lock
+ * "the reason for the ban is visible on screen" stayed GREEN under the mutation
+ * "do not print reasons at all", because the same string stood in the button's
+ * `title`; that mutation was the only survivor of sixteen. A hover hint is not
+ * on-screen text: it is seen neither by touch, nor from a keyboard, nor on a phone.
  *
- * Замки на то, что человек ПРОЧИТАЕТ, смотрят сюда. `visibleMarkup` остаётся для
- * проверок про свёрнутость, где атрибуты как раз важны (`data-testid`).
+ * Locks on what a person will READ look here. `visibleMarkup` stays for checks
+ * about collapsing, where attributes do matter (`data-testid`).
  */
 export function visibleText(html: string): string {
   /*
-   * 🔴 Ревью Ф52: `replace(/<[^>]*>/g, ' ')` РВЁТСЯ НА `>` ВНУТРИ ЗНАЧЕНИЯ
-   * АТРИБУТА — `<button title="стоимость > бюджета">` давал видимый текст
-   * ` бюджета">Сдать `, то есть хвост подсказки протекал как надпись на экране.
-   * Через React такой байт не проходит (он экранирует `>` в `&gt;`), но
-   * `collapse-boundary.test.ts` кормит этот инструмент рукописной разметкой, и
-   * инструмент проверки не имеет права врать ни на каком входе.
+   * `replace(/<[^>]*>/g, ' ')` BREAKS ON A `>` INSIDE AN ATTRIBUTE VALUE — a button
+   * whose `title` contains " > " gave visible text made of the tail of the hint,
+   * i.e. the hint leaked as on-screen text. Such a byte does not come through
+   * React (it escapes `>` as `&gt;`), but `collapse-boundary.test.ts` feeds this
+   * tool hand-written markup, and a checking tool must not lie on any input.
    *
-   * Поэтому теги снимаются разбором с учётом кавычек, а не регуляркой.
+   * So tags are removed by a quote-aware parse, not by a regex.
    */
   const src = stripHidden(visibleMarkup(html));
   let out = '';

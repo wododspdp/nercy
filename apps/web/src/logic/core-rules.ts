@@ -1,20 +1,21 @@
 /**
- * Фаза 6 (§3в.6 плана): ПРАВИЛА — объект ядра рядом с переменной (заменяют юр-слой).
+ * RULES — a core object alongside the variable (they replace the legal layer).
  *
- * Одно правило — один объект. Механика:
- *  • старшинство: правило с бо́льшим старшинством ПЕРЕБИВАЕТ младшее на той же
- *    цели и в том же предмете («рецептурные — своя цена поверх всех тарифов») —
- *    это не противоречие;
- *  • противоречие — только при РАВНОМ старшинстве и несовместимых требованиях;
- *  • матрица по узлу «записано × соблюдается»;
- *  • правило, выраженное числом, — ограничение на переменную (проверка по
- *    вычисленным значениям);
- *  • граница: цена соблюдения против пользы — только для внутренних правил и
- *    рекомендаций; закон и договор — ограничения, их не «взвешивают».
+ * One rule — one object. Mechanics:
+ *  • precedence: a rule with higher precedence OVERRIDES a lower one on the
+ *    same target and the same subject ("prescription items have their own
+ *    price above all tariffs") — this is not a contradiction;
+ *  • a contradiction arises only at EQUAL precedence with incompatible requirements;
+ *  • a per-node matrix "written down × followed";
+ *  • a rule expressed as a number is a constraint on a variable (checked
+ *    against computed values);
+ *  • the boundary: cost of compliance versus benefit applies only to internal
+ *    rules and recommendations; law and contract are constraints and are not
+ *    "weighed".
  *
- * Хранение (решение ночи Н20): в значениях системы, пространство `legal`, цель
- * `@system`, поле `rule:<id>` = JSON паспорта — так правила сами едут в «💾»,
- * выгрузку, снимок версии и смысловой диф.
+ * Storage: in the system values, namespace `legal`, target `@system`, field
+ * `rule:<id>` = the passport JSON — so rules automatically travel with saving,
+ * export, version snapshots and the semantic diff.
  */
 import type { SourceTag } from './vars/types.js';
 import type { LayerValues } from './layers/types.js';
@@ -26,10 +27,10 @@ export type RuleCategory =
   | 'tariff' | 'limit' | 'routing' | 'format' | 'naming' | 'rounding' | 'order' | 'calc' | 'threshold'
   | 'heuristic' | 'priority' | 'escalation' | 'sod' | 'access' | 'decision-right' | 'deadline' | 'other';
 
-/** Где действует: узел, ребро (цель значений ребра), объект, вид случая, вся система. */
+/** Where it applies: a node, an edge (the target of edge values), an object, a case kind, the whole system. */
 export interface RuleScope { kind: 'node' | 'edge' | 'object' | 'case-kind' | 'system'; id: string }
 
-/** Требование: число, диапазон или текст (текст сравнить нельзя — «нужен разбор», не противоречие). */
+/** Requirement: a number, a range or text (text cannot be compared — "needs review", not a contradiction). */
 export type RuleRequirement =
   | { kind: 'value'; value: number | string; unit?: string }
   | { kind: 'range'; min?: number; max?: number; unit?: string }
@@ -37,7 +38,7 @@ export type RuleRequirement =
 
 export interface CoreRule {
   id: string;
-  /** как в регламенте/договоре */
+  /** as written in the policy/contract */
   text: string;
   formal: boolean;
   hardness: RuleHardness;
@@ -45,28 +46,29 @@ export interface CoreRule {
   where: RuleScope[];
   owner?: string;
   reason?: string;
-  /** жива ли причина; undefined — не проверяли */
+  /** whether the reason still holds; undefined — not checked */
   reasonAlive?: boolean;
   /**
-   * Трактовка импорта (У8, владелец 29.09): что выведено НЕ из полей, а из текста правила
-   * («вид случая из текста: «Косметика»»). Правило с трактовкой требует подтверждения человека.
+   * Import interpretation: what was derived NOT from fields but from the rule text
+   * (e.g. "вид случая из текста: «Косметика»" — case kind taken from the text). A rule with an
+   * interpretation requires human confirmation.
    */
   interpretation?: string;
-  /** трактовку подтвердил владелец; undefined/false — не подтверждено */
+  /** the interpretation was confirmed by the owner; undefined/false — not confirmed */
   interpretationConfirmed?: boolean;
-  /** больше — старше; равное — сравниваются требования */
+  /** larger — higher precedence; equal — the requirements are compared */
   precedence: number;
-  /** предмет требования — ключ сравнения («цена», «срок согласования», «кто подписывает») */
+  /** subject of the requirement — the comparison key ("price", "approval deadline", "who signs") */
   subject: string;
   requirement: RuleRequirement;
   category: RuleCategory;
   written: boolean;
   enforced: RuleEnforced;
-  /** «числом — ограничение на переменную»: границы в единице паспорта переменной */
+  /** "as a number — a constraint on a variable": bounds in the unit of the variable's passport */
   varConstraint?: { varId: string; min?: number; max?: number };
 }
 
-/* ───────────── проверка паспорта ───────────── */
+/* ───────────── passport validation ───────────── */
 
 const HARDNESS: readonly RuleHardness[] = ['law', 'internal', 'advice'];
 const ENFORCED: readonly RuleEnforced[] = ['yes', 'partial', 'no', 'unknown'];
@@ -77,8 +79,8 @@ const CATEGORIES: readonly RuleCategory[] = [
 const SCOPES: readonly RuleScope['kind'][] = ['node', 'edge', 'object', 'case-kind', 'system'];
 
 /**
- * Форма паспорта (ревью Ф6, MED): правило из файла/значений могло прийти с
- * «precedence: "5"» и молча исчезнуть из разбора, без `where` — уронить всё.
+ * Passport shape: a rule from a file/values could arrive with `precedence: "5"` and
+ * silently drop out of resolution, or without `where` and crash everything.
  */
 function shapeIssues(r: CoreRule): string[] {
   const out: string[] = [];
@@ -122,9 +124,9 @@ export function ruleIssues(r: CoreRule): string[] {
   return out;
 }
 
-/* ───────────── старшинство и противоречия ───────────── */
+/* ───────────── precedence and contradictions ───────────── */
 
-/** Совместимы ли два требования одного предмета (оба можно выполнить разом). */
+/** Whether two requirements on one subject are compatible (both can be met at once). */
 export function compatible(a: RuleRequirement, b: RuleRequirement): boolean | 'unknown' {
   if (a.kind === 'text' || b.kind === 'text') return 'unknown';
   if ((a.unit ?? '') !== (b.unit ?? '')) return 'unknown';
@@ -142,32 +144,32 @@ export function compatible(a: RuleRequirement, b: RuleRequirement): boolean | 'u
 const scopeKey = (s: RuleScope): string => `${s.kind}:${s.id}`;
 
 export interface RuleResolution {
-  /** цель «вид:id» и предмет */
+  /** target "kind:id" and subject */
   scope: string;
   subject: string;
-  /** действующие (старшие) правила */
+  /** effective (highest-precedence) rules */
   effective: string[];
-  /** перебитые старшими: id → кем */
+  /** overridden by higher-precedence rules: id → by which */
   overridden: Array<{ id: string; by: string[] }>;
-  /** противоречия: пары одного старшинства с несовместимыми требованиями */
+  /** contradictions: pairs of equal precedence with incompatible requirements */
   contradictions: Array<[string, string]>;
-  /** пары, которые сравнить нельзя (текст, разные единицы) — нужен разбор человеком */
+  /** pairs that cannot be compared (text, different units) — need human review */
   needsReview: Array<[string, string]>;
   /**
-   * Ревью У8: решение группы опирается на НЕПОДТВЕРЖДЁННУЮ трактовку (вид случая, старшинство
-   * выведены из текста) — это правила группы; пусто — поля нет. Трактовку подтверждает владелец.
+   * The group's resolution relies on an UNCONFIRMED interpretation (case kind or precedence
+   * derived from text) — these are the group's rules; empty — the field is absent. The owner confirms an interpretation.
    */
   unconfirmed?: string[];
 }
 
-/** Подтвердить трактовку правила (владелец): до этого разбор помечает её `unconfirmed`. */
+/** Confirms a rule's interpretation (the owner): until then resolution flags it as `unconfirmed`. */
 export function confirmInterpretation(r: CoreRule): CoreRule {
   return r.interpretation === undefined ? r : { ...r, interpretationConfirmed: true };
 }
 
 /**
- * Разбор по каждой паре (цель, предмет). Правила вида «вся система» действуют
- * на каждой цели, где есть хоть одно правило того же предмета.
+ * Resolution per (target, subject) pair. "Whole system" rules apply on every
+ * target that has at least one rule on the same subject.
  */
 export function resolveRules(rules: readonly CoreRule[]): RuleResolution[] {
   const groups = new Map<string, { scope: string; subject: string; rules: CoreRule[] }>();
@@ -180,9 +182,9 @@ export function resolveRules(rules: readonly CoreRule[]): RuleResolution[] {
   const global = rules.filter((r) => r.where.some((s) => s.kind === 'system'));
   for (const r of rules) for (const s of r.where) if (s.kind !== 'system') add(scopeKey(s), r);
   for (const g of [...groups.values()]) for (const r of global) if (r.subject === g.subject) add(g.scope, r);
-  // ревью утра 29.09 (HIGH): множество предметов — ДО цикла; раньше второе системное правило
-  // того же предмета находило группу «system:*», созданную первым, и молча выпадало из разбора
-  // (на регламенте sales-team case — 2 из 124 правил, противоречие 15 против 20 GEL/кг не было видно)
+  // the set of subjects is built BEFORE the loop; otherwise a second system-wide rule on the same
+  // subject would find the "system:*" group created by the first and silently drop out of resolution
+  // (on the sales-team case policy — 2 of 124 rules; the contradiction 15 vs 20 GEL/kg was invisible)
   const scoped = new Set([...groups.values()].map((g) => g.subject));
   for (const r of global) if (!scoped.has(r.subject)) add('system:*', r);
 
@@ -214,7 +216,7 @@ export function resolveRules(rules: readonly CoreRule[]): RuleResolution[] {
   return out;
 }
 
-/* ───────────── матрица «записано × соблюдается» ───────────── */
+/* ───────────── the "written down × followed" matrix ───────────── */
 
 export type RuleMatrix = Record<'written' | 'unwritten', Record<RuleEnforced, string[]>>;
 
@@ -230,17 +232,17 @@ export function ruleMatrix(rules: readonly CoreRule[], scope?: RuleScope): RuleM
   return m;
 }
 
-/** Цена соблюдения против пользы — только для внутренних правил и рекомендаций. */
+/** Cost of compliance versus benefit — only for internal rules and recommendations. */
 export const costBenefitApplies = (r: CoreRule): boolean => r.hardness !== 'law';
 
-/* ───────────── ограничения на переменные ───────────── */
+/* ───────────── constraints on variables ───────────── */
 
 export interface VarViolation { ruleId: string; instance: string; value: number; bound: 'min' | 'max'; limit: number }
 
 /**
- * Нарушения ограничений по вычисленным значениям: `values` — экземпляр
- * «varId@цель» → число (в единице паспорта). Нет значения — не нарушение
- * (и не «соблюдено»): такие экземпляры возвращаются в `unknown`.
+ * Constraint violations against computed values: `values` — instance
+ * "varId@target" → number (in the passport unit). A missing value is not a violation
+ * (and not "satisfied" either): such instances are returned in `unknown`.
  */
 export function varViolations(
   rules: readonly CoreRule[],
@@ -255,7 +257,7 @@ export function varViolations(
     if (insts.length === 0) { unknown.push({ ruleId: r.id, varId: c.varId }); continue; }
     for (const k of insts.sort()) {
       const v = values.get(k)!;
-      // ревью (LOW): не-число — не «соблюдено», а неизвестно
+      // a non-number is not "satisfied" but unknown
       if (!Number.isFinite(v)) { unknown.push({ ruleId: r.id, varId: c.varId }); continue; }
       if (c.min !== undefined && v < c.min) violations.push({ ruleId: r.id, instance: k, value: v, bound: 'min', limit: c.min });
       if (c.max !== undefined && v > c.max) violations.push({ ruleId: r.id, instance: k, value: v, bound: 'max', limit: c.max });
@@ -264,19 +266,19 @@ export function varViolations(
   return { violations, unknown };
 }
 
-/* ───────────── хранение в значениях системы ───────────── */
+/* ───────────── storage in system values ───────────── */
 
 export const RULE_FIELD_PREFIX = 'rule:';
 
-/** Правила системы из значений (битый JSON — громкая ошибка с id). */
-/** Строгое чтение (совместимость): первая отказанная запись — громко. Продукт — `rulesFromValuesReport`. */
+/** System rules from values (broken JSON — a loud error with the id). */
+/** Strict read (kept for compatibility): the first rejected record throws. The product uses `rulesFromValuesReport`. */
 export function rulesFromValues(values: LayerValues, systemId: string): CoreRule[] {
   const r = rulesFromValuesReport(values, systemId);
   if (r.rejected.length > 0) throw new Error(r.rejected[0]!.reason);
   return r.items;
 }
 
-/** «Всё или ничего» → локально (01.10): правило с дефектом — в `rejected` (ключ и причина), остальные читаются. */
+/** Local failure instead of "all or nothing": a defective rule goes to `rejected` (key and reason), the rest are read. */
 export function rulesFromValuesReport(values: LayerValues, systemId: string): { items: CoreRule[]; rejected: Array<{ key: string; reason: string }> } {
   const f = values[layerKey(systemId, 'legal', '@system')] ?? {};
   const rejected: Array<{ key: string; reason: string }> = [];
@@ -298,7 +300,7 @@ export function rulesFromValuesReport(values: LayerValues, systemId: string): { 
   return { rejected, items: out.sort((a, b) => (a.id < b.id ? -1 : 1)) };
 }
 
-/** Записать/удалить правило в значениях системы (новый объект значений). */
+/** Writes/deletes a rule in the system values (returns a new values object). */
 export function putRule(values: LayerValues, systemId: string, rule: CoreRule | { id: string; delete: true }): LayerValues {
   const key = layerKey(systemId, 'legal', '@system');
   const fields = { ...(values[key] ?? {}) };

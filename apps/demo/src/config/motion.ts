@@ -1,22 +1,23 @@
 /**
- * ТАЙМИНГИ АНИМАЦИИ. Правится владельцем — экран снимается на видео, и ритм
- * подбирается под монтаж, а не под код.
+ * ANIMATION TIMINGS. Edited by the site owner — the screen is recorded on
+ * video, and the rhythm is tuned for the edit, not for the code.
  *
- * Все значения в миллисекундах. При `prefers-reduced-motion: reduce` анимация
- * не «ускоряется», а выключается: карта показывается сразу в конечном виде
- * (движение — не единственный носитель смысла, цвет и значок остаются).
+ * All values are in milliseconds. With `prefers-reduced-motion: reduce` the
+ * animation is not "sped up" but turned off: the map is shown in its final
+ * state at once (motion is not the only carrier of meaning; colour and glyph
+ * remain).
  */
 export const MOTION = {
-  /** пауза перед тем, как загорится первый больной узел */
+  /** pause before the first affected node lights up */
   cascadeStart: 400,
-  /** шаг каскада: узел → то, что он тянет за собой. ТЗ: 0,4–0,7 с */
+  /** cascade step: a node → what it drags along. Target: 0.4–0.7 s */
   cascadeStep: 550,
-  /** разбег внутри одного шага, чтобы узлы зажигались не разом */
+  /** stagger within one step, so that nodes do not light up all at once */
   cascadeStagger: 120,
-  /** длительность зажигания одного узла */
+  /** duration of lighting up one node */
   nodeIgnite: 420,
-  /** переключение «как есть» ↔ «как может быть». ТЗ: 1–2 с */
+  /** switch between "as is" ↔ "as it could be". Target: 1–2 s */
   compareSwitch: 1200,
-  /** появление крупного числа на экране результата */
+  /** reveal of the large number on the result screen */
   heroReveal: 700,
 } as const;

@@ -1,6 +1,6 @@
 /**
- * В3, ревью: ВСЕ действия, заменяющие сеть целиком, проходят один гард — перечень потерь + подтверждение.
- * Отказ — сеть и работа целы, сообщение говорит об отмене. Терять нечего — не спрашиваем.
+ * ALL actions that replace the whole network go through one guard — a list of losses + a confirmation.
+ * On refusal the network and the work are intact and the message says it was cancelled. Nothing to lose — we do not ask.
  */
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -108,7 +108,7 @@ describe('В3 (ревью): перечень потерь честный', () =>
     expect(st().message).toMatch(/сняты/);
     useSandboxStore.setState({ result: null, curve: null, decision: null, message: 'x' });
     st().setSeed(st().seed + 1);
-    expect(st().message).toBe('x'); // снимать нечего — сообщение не трогаем
+    expect(st().message).toBe('x'); // nothing to remove — the message is not touched
   });
 });
 
@@ -221,12 +221,12 @@ describe('В3 (ревью-2): долгие действия — вопрос п�
     expect(asked[0]).not.toContain('снимет');
     expect(netJson()).toBe(before);
     expect(st().result).toEqual({ marker: 1 });
-    // ревью-3 (С2): несохранённое значение слоя, которого нет в версии, — названо В ВОПРОСЕ
+    // an unsaved layer value absent from the version is named IN THE QUESTION
     st().setLayerField('finance', st().net.stations[0]!.id, 'opex', 123);
     asked = [];
     await st().rollbackTo(commits[0]!.id);
     expect(asked[0]).toMatch(/снимет 1 значений слоёв/);
-    // ревью-3 (Н3): пока читалась версия, открыта другая сеть — снимок на неё не ложится, вопроса нет
+    // while the version was being read another network was opened — the snapshot is not applied to it, no question
     asked = [];
     const p = st().rollbackTo(commits[0]!.id);
     useSandboxStore.setState({ systemId: 'net:Другая' });
@@ -291,7 +291,7 @@ describe('замки по выжившим мутациям (прогон 30.09)
     setReplaceConfirm(() => false);
     setReplaceConfirm(null);
     st().applyPreset(SANDBOX_PRESETS[2]!.id);
-    expect(st().result).toBeNull(); // пропущено браузерной веткой (нет window → true)
+    expect(st().result).toBeNull(); // skipped by the browser branch (no window → true)
   });
 
   it('челлендж чистит ↶ — правки сети теряются и называются (он НЕ «отменяемый»)', () => {
@@ -347,7 +347,7 @@ describe('В3 (ревью-3): цепочки и связь с задачей', (
   it('В1: черновик правился → задача (↶ хранит черновик) → сброс — спрашивает «история ↶»', () => {
     st().addStation(null);
     st().loadFromTask(task, fullConfig(task));
-    expect(asked).toEqual([]); // правки уходят в ↶ — не потеря
+    expect(asked).toEqual([]); // edits go into ↶ — not a loss
     answer = false;
     st().reset();
     expect(asked).toHaveLength(1);

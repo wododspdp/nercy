@@ -1,18 +1,18 @@
 /**
- * Б-332 / Б-334 (w3-speed 24.11): замки проверенной заготовки × 5 сидов — ОДИН файл на заготовку
- * (`template-lock.<id>.test.ts`, свой воркер в общем прогоне), тело — здесь. Не тест (vitest его не собирает).
+ * Locks of a verified template × 5 seeds — ONE file per template
+ * (`template-lock.<id>.test.ts`, its own worker in the full run); the body is here. Not a test (vitest does not collect it).
  *
- * Что было (замер 24.11, `--maxWorkers=5`): два замка гоняли ОДИН И ТОТ ЖЕ прогон стора (сброс → заготовка → сид →
- * ▶) в разных файлах — «одна запись при любом сиде» в precision.test.ts и «как есть = p95 „Сводки“» в
- * compare-auto.test.ts; все заготовки, кроме банка, сидели в одном compare-auto.test.ts (17 мин на одном воркере —
- * хвост прогона). Теперь:
- *   · один прогон стора на сид — общий для обоих замков (проверки те же, в том же порядке данных);
- *   · копия «Как есть» в сравнении (`structuredClone` той же сети → тот же `NetworkCfg` и те же `RunCfg`) берёт
- *     повторы базы из памяти (`memoExecutor`): `simulate` — чистая функция, повтор тех же входов даёт те же числа.
- *     Что копия, прогнанная по-настоящему, неотличима от базы — стережёт отдельный тест клиники в compare-auto.test.ts
- *     (там `syncExecutor` без памяти);
- *   · стоимость замка (событий на 5 сидах) — под бюджетом `LOCK_EVENT_BUDGET`: следующая тяжёлая заготовка не
- *     удлинит прогон молча — тест упадёт и скажет, что делать (`template-lock.guard.test.ts` стережёт реестры).
+ * Background (measured with `--maxWorkers=5`): two locks ran THE SAME store run (reset → template → seed →
+ * ▶) in different files — "one notation at any seed" in precision.test.ts and "as-is = p95 of the Summary" in
+ * compare-auto.test.ts; all templates except the bank sat in a single compare-auto.test.ts (17 min on one worker —
+ * the tail of the run). Now:
+ *   · one store run per seed — shared by both locks (same checks, same data order);
+ *   · the "as-is" copy in the comparison (`structuredClone` of the same network → same `NetworkCfg` and same `RunCfg`) takes
+ *     the baseline's replications from memory (`memoExecutor`): `simulate` is a pure function, repeating the same inputs gives the same numbers.
+ *     That a copy run for real is indistinguishable from the baseline is guarded by a separate clinic test in compare-auto.test.ts
+ *     (it uses `syncExecutor` without memory);
+ *   · the lock's cost (events over 5 seeds) stays under `LOCK_EVENT_BUDGET`: the next heavy template will not
+ *     silently lengthen the run — the test fails and says what to do (`template-lock.guard.test.ts` guards the registries).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -30,33 +30,33 @@ import { roundingUnit, displayHw } from './precision.js';
 import { estimateEventCount } from './sandbox.js';
 
 export const LOCK_SEEDS = [1, 2, 3, 4, 5] as const;
-/** имя файла замков заготовки: по одному на каждую проверенную (`template-lock.guard.test.ts`) */
+/** name of a template's lock file: one per verified template (`template-lock.guard.test.ts`) */
 export const lockFileName = (id: string): string => `template-lock.${id}.test.ts`;
 /**
- * Б-320: исключены из замка «одна запись × 5 сидов» при потолке ПРОДУКТА (200): банк ±1% за 200 не добирает
- * (±1,3% на сиде 1); его замок точности — медленный, при потолке 800 / 80 млн (`precision-lock-bank.slow.test.ts`,
- * `pnpm test:slow`, Б-310). Каждое исключение обязано иметь медленный замок (guard).
+ * Excluded from the "one notation × 5 seeds" lock at the PRODUCT cap (200): the bank does not reach ±1% within 200
+ * (±1.3% on seed 1); its precision lock is slow, at a cap of 800 / 80M (`precision-lock-bank.slow.test.ts`,
+ * `pnpm test:slow`). Every exclusion must have a slow lock (guard).
  */
 export const SLOW_LOCKED: readonly string[] = ['biz-bank'];
 /**
- * Б-334: бюджет файла замков — событий DES за прогоны стора на 5 сидах (повторов после добора × событий на повтор,
- * `estimateEventCount`). Детерминирован (не время — оно плавает под нагрузкой). Замер 24.11 (w3-speed, млн событий;
- * время файла — под чужой нагрузкой, 5 воркеров): склад 9,2 (72 с) · клиника 26,4 (56 с) · мастерская 30,0 (129 с) ·
- * кафе 47,3 (406 с) · банк 69,7 (505 с — самый долгий файл общего прогона). Бюджет 80 млн ≈ банк + 15%: файл
- * заметно тяжелее банка удлинил бы стену прогона. Тяжелее — тест падает: разбей замок или вынеси в медленный
- * набор и внеси в `LOCK_BUDGET_EXCEPTIONS` (у каждого исключения — медленный замок, guard проверяет).
- * ⚠ События — приближение времени, не время: событие кафе в замере ~2× дороже события банка.
+ * Budget of a lock file — DES events over the store runs on 5 seeds (replications after top-up × events per replication,
+ * `estimateEventCount`). Deterministic (not time — that fluctuates under load). Measured (millions of events;
+ * file time under foreign load, 5 workers): warehouse 9.2 (72 s) · clinic 26.4 (56 s) · workshop 30.0 (129 s) ·
+ * cafe 47.3 (406 s) · bank 69.7 (505 s — the longest file of the full run). Budget 80M ≈ bank + 15%: a file
+ * noticeably heavier than the bank would lengthen the wall time of the run. Heavier — the test fails: split the lock or move it to the slow
+ * suite and add it to `LOCK_BUDGET_EXCEPTIONS` (every exception has a slow lock, the guard checks).
+ * ⚠ Events approximate time, they are not time: a cafe event in the measurement is ~2× more expensive than a bank event.
  */
 export const LOCK_EVENT_BUDGET = 80_000_000;
 export const LOCK_BUDGET_EXCEPTIONS: readonly string[] = [];
 
 /**
- * Повторы по одним и тем же (сеть, повтор) — из памяти: `simulate` чистая, числа те же; копия-клон не гоняется дважды.
+ * Replications for the same (network, replication) come from memory: `simulate` is pure, the numbers are the same; the cloned copy is not run twice.
  *
- * U3-П12 (Б-842, память): было — в памяти КОПИЯ каждого повтора (`structuredClone`) и ещё копия на выдачу: у кафе
- * повтор ≈ 1,3 МБ (`leadTimes` — время каждой заявки), × до 200 повторов × 3 набора (база, память, копия) + повторы
- * прогона стора — пик кучи 946 МБ. Теперь копия получает ТОТ ЖЕ объект, что база (сравнение повторы не меняет —
- * только читает), и запись памяти отдаётся один раз (ключ (сеть, повтор) у копии ровно один): наборов 1 вместо 3.
+ * Memory note: this used to keep a COPY of every replication (`structuredClone`) plus another copy on return: for the cafe
+ * a replication is ≈ 1.3 MB (`leadTimes` — the time of every job), × up to 200 replications × 3 sets (baseline, memory, copy) + the
+ * store-run replications — a heap peak of 946 MB. Now the copy gets THE SAME object as the baseline (the comparison does not modify replications —
+ * it only reads them), and a memory entry is handed out once (the copy has exactly one (network, replication) key): 1 set instead of 3.
  */
 export function memoExecutor(): RepExecutor & { hits: number } {
   const memo = new Map<string, RunResult>();
@@ -86,7 +86,7 @@ interface SeedLock {
   row: Array<{ v: number; d: number }>;
   units: number[];
   events: number;
-  /** «как есть» в сравнении: значение и полуширина; «Сводка» — p95 и его текст; ячейка таблицы */
+  /** "as-is" in the comparison: value and half-width; Summary — p95 and its text; table cell */
   cmpValue: number | undefined;
   leadP95: number;
   hw: number | undefined;
@@ -95,7 +95,7 @@ interface SeedLock {
   memoHits: number;
 }
 
-/** один прогон стора на сид (как пользователь: «↺ Сброс» → кнопка заготовки → сид → ▶) и всё, что из него берут замки */
+/** one store run per seed (as a user would: "↺ Reset" → template button → seed → ▶) and everything the locks take from it */
 async function runSeeds(t: BusinessTemplate, withPrecision: boolean): Promise<SeedLock[]> {
   (globalThis as { confirm?: () => boolean }).confirm = () => true;
   const out: SeedLock[] = [];
@@ -104,7 +104,7 @@ async function runSeeds(t: BusinessTemplate, withPrecision: boolean): Promise<Se
     const loadedIds = useSandboxStore.getState().net.stations.map((x) => x.id);
     await useSandboxStore.getState().run();
     const s = useSandboxStore.getState(); const r = s.result!;
-    // замок «одна запись»: строки «Сводки» и шаг округления каждого числа (ревью 87ba3fb №7)
+    // "one notation" lock: Summary rows and the rounding step of each number
     let row: Array<{ v: number; d: number }> = []; let units: number[] = [];
     if (withPrecision) {
       const lines = systemHeadline(r, s.net, r.agreement.bySeries ?? null).lines.filter((l) => ['lead', 'output', 'longest-wait'].includes(l.key));
@@ -112,7 +112,7 @@ async function runSeeds(t: BusinessTemplate, withPrecision: boolean): Promise<Se
       const wqKey = Object.keys(r.precision!.byKey).find((k) => k.startsWith('wq:'))!;
       units = [wqKey, 'leadP50', 'leadP95', 'throughput'].map((k) => roundingUnit(2 * displayHw(r.precision!.byKey[k], r.precision!.met, k)!));
     }
-    // замок «как есть = p95 „Сводки“» (ревью c788f80 №1) — на том же прогоне, пока стор на этом сиде
+    // "as-is = p95 of the Summary" lock — on the same run, while the store is on this seed
     const summaryP95 = systemHeadline(r, s.net, r.agreement.bySeries ?? null).lines.find((l) => l.key === 'lead')!.note!.match(/не дольше (\S+)/)![1]!;
     const specs: ScenarioSpec[] = [{ id: 'a', label: 'Как есть', net: s.net, baseline: true }, { id: 'b', label: 'Копия', net: structuredClone(s.net) }];
     const exec = memoExecutor();
@@ -134,7 +134,7 @@ async function runSeeds(t: BusinessTemplate, withPrecision: boolean): Promise<Se
   return out;
 }
 
-/** Набор замков заготовки `id` — вызывается из её файла `template-lock.<id>.test.ts`. */
+/** Lock suite of template `id` — called from its file `template-lock.<id>.test.ts`. */
 export function templateLockSuite(id: string): void {
   const t = BUSINESS_TEMPLATES.find((x) => x.id === id);
   const withPrecision = !SLOW_LOCKED.includes(id);
@@ -145,16 +145,16 @@ export function templateLockSuite(id: string): void {
     beforeAll(async () => { runs = await runSeeds(t, withPrecision); }, 1_800_000);
 
     if (withPrecision) {
-      // 🔴 калькулятор: одна запись при любом сиде (было: precision.test.ts, «три заготовки × 5 сидов»)
+      // one notation at any seed (formerly in precision.test.ts, "three templates × 5 seeds")
       it(`${t.label}: формат одинаковый, числа расходятся не больше чем на шаг округления`, () => {
         expect(runs.length).toBe(LOCK_SEEDS.length);
         const rows = runs.map((x) => x.row); const units = runs.map((x) => x.units);
         for (const x of runs) expect(x.met, `${t.id} seed ${x.seed}: ${x.message}`).toBe(true);
         for (let k = 0; k < rows[0]!.length; k++) {
           const col = rows.map((r) => r[k]!);
-          // формат (число знаков) одинаковый на всех сидах
+          // the format (number of digits) is the same on all seeds
           expect(new Set(col.map((c) => c.d)).size, `${t.id}: знаки числа №${k}: ${col.map((c) => c.v).join(' / ')}`).toBe(1);
-          // расхождение — не больше ОДНОГО шага округления этого числа (а не «5·10^−d»: ревью 87ba3fb №7)
+          // the spread is at most ONE rounding step of this number (not "5·10^−d")
           const span = Math.max(...col.map((c) => c.v)) - Math.min(...col.map((c) => c.v));
           const step = Math.max(...units.map((u) => u[k]!));
           expect(span, `${t.id}: число №${k} ${col.map((c) => c.v).join(' / ')} (шаг ${step})`).toBeLessThanOrEqual(step + 1e-9);
@@ -162,21 +162,21 @@ export function templateLockSuite(id: string): void {
       });
     }
 
-    // 🔴 ревью c788f80 №1: «как есть» в таблице сравнения — ТОТ ЖЕ текст, что p95 в «Сводке» (было: compare-auto.test.ts
-    // и compare-auto-bank.test.ts)
+    // "as-is" in the comparison table is THE SAME text as p95 in the Summary (formerly in compare-auto.test.ts
+    // and compare-auto-bank.test.ts)
     it(`${t.label}: «как есть» в сравнении — тот же текст, что p95 в «Сводке» (× 5 сидов)`, () => {
       expect(runs.length).toBe(LOCK_SEEDS.length);
       for (const x of runs) {
-        // Б-322: заготовка реально загружена (а не молчаливый отказ и сеть по умолчанию)
+        // the template is actually loaded (not a silent refusal and the default network)
         expect(x.loadedIds, t.id).toEqual(t.make().stations.map((s) => s.id));
-        // значение «как есть» — та же оценка по тем же повторам, что «Сводка» (бит-в-бит)
+        // the "as-is" value is the same estimate over the same replications as the Summary (bit for bit)
         expect(x.cmpValue).toBe(x.leadP95);
         expect(x.hw).toBeDefined();
         expect(x.cell, `${t.id} сид ${x.seed}: «Сводка» ${x.summaryP95}, сравнение ${x.cell}`).toBe(x.summaryP95);
       }
     });
 
-    // Б-334: стоимость замка — под бюджетом (иначе следующая тяжёлая заготовка молча удлиняет общий прогон)
+    // the lock's cost is under budget (otherwise the next heavy template silently lengthens the full run)
     it(`${id}: стоимость замка (событий DES на ${LOCK_SEEDS.length} сидах) — в бюджете общего прогона`, () => {
       expect(runs.length).toBe(LOCK_SEEDS.length);
       const cost = runs.reduce((a, x) => a + x.events, 0);

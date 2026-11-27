@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-// Фаза 5а: кусок выборок Монте-Карло переменных — вне главного потока (engine.ts, monteCarloParallel)
+// a chunk of Monte Carlo samples of variables — off the main thread (engine.ts, monteCarloParallel)
 import { evalMonteCarloChunk, type McChunk } from '../logic/vars/engine.js';
 
 self.onmessage = (ev: MessageEvent) => {

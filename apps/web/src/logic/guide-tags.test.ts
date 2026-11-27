@@ -1,4 +1,4 @@
-/** Методички С3/С5 (07.11): подписи меток в тексте методичек совпадают с метками продукта (TAG_LABEL). */
+/** Guides: tag labels in the guide texts match the product's tag labels (TAG_LABEL). */
 import { describe, it, expect } from 'vitest';
 import { GUIDE_TAG_LABELS } from '@ops/tasks';
 import { PARAM_TAGS, TAG_LABEL } from './param-marks.js';

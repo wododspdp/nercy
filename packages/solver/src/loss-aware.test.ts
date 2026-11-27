@@ -1,15 +1,14 @@
 /**
- * Ф54-rt/tr — ПОТЕРИ И ПЛЕЧО В ГЛАЗАХ СОЛВЕРА.
+ * LOSSES AND TRANSITS AS THE SOLVER SEES THEM.
  *
- * Все три замка ниже написаны по находкам НЕЗАВИСИМОГО РЕВЬЮ, и все три ловят
- * один класс дефекта: числа сходятся, набор зелёный, а решение принимается по
- * системе, которой нет.
+ * All three locks below catch one class of defect: the numbers add up, the
+ * suite is green, and the decision is made for a system that does not exist.
  *
- *  1. λ уравнений не знала про отсечку повторов → нагрузка завышалась в разы,
- *     и решаемая задача объявлялась нерешаемой;
- *  2. p95 считался ПО ВЫЖИВШИМ → выбрасывать треть спроса было «выгодно»;
- *  3. время в пути не входило в эталон времени цикла → predict-режим ставил
- *     жёлтый вердикт за ПРАВИЛЬНЫЙ ответ.
+ *  1. the traffic equations' λ did not know about the retry cutoff → load was
+ *     overstated several times over and a solvable task was declared unsolvable;
+ *  2. p95 was computed OVER SURVIVORS → dropping a third of demand "paid off";
+ *  3. transit time was not part of the cycle-time reference → predict mode gave
+ *     a yellow verdict for the CORRECT answer.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, replicate } from '@ops/core';
@@ -22,7 +21,7 @@ import { solveTask, DEFAULT_SOLVE_OPTS } from './solve.js';
 
 const RUN = { seed: 5150, warmup: 2000, horizon: 42000 };
 
-/** Петля повторов с высокой долей неудач — там завышение λ максимально. */
+/** A retry loop with a high failure share — where the λ overstatement is largest. */
 function loopTask(pFail: number, maxAttempts: number, maxLossRate = 1): Task {
   return TaskDSL.parse({
     id: 't-loop',
@@ -53,10 +52,10 @@ function loopTask(pFail: number, maxAttempts: number, maxLossRate = 1): Task {
 describe('🔴 λ уравнений знает про отсечку повторов', () => {
   it('поток по узлу с петлёй сходится с замером, а не завышается в разы', () => {
     /*
-     * Замер ревьюера ДО починки (p=0.9, maxAttempts=1): уравнения давали
-     * λ = 8.0 при фактических 1.52 — завышение в 5.25 раза. Следствие было не
-     * «неточность»: solveTask резал ВСЕ конфигурации по ρ≥1 и объявлял задачу
-     * нерешаемой, хотя стартовая конфигурация укладывалась в SLO вчетверо.
+     * Measured BEFORE the fix (p=0.9, maxAttempts=1): the equations gave λ = 8.0
+     * against an actual 1.52 — overstated 5.25 times. The consequence was not
+     * "imprecision": solveTask cut ALL configurations by ρ≥1 and declared the task
+     * unsolvable, although the starting configuration met the SLO four times over.
      */
     const t = loopTask(0.9, 1);
     const λ = solveTraffic(t)['ПРИЁМ']!;
@@ -64,12 +63,12 @@ describe('🔴 λ уравнений знает про отсечку повто
     const факт = (r.stations.find((s) => s.id === 'ПРИЁМ')!.served) / (RUN.horizon - RUN.warmup);
     expect(λ).toBeGreaterThan(факт * 0.8);
     expect(λ).toBeLessThan(факт * 1.25);
-    // и это НЕ совпадает с наивным λ/(1−p): иначе замок не различал бы две формулы
+    // and it does NOT equal the naive λ/(1−p): otherwise the lock would not tell the two formulas apart
     expect(λ).toBeLessThan(0.8 / (1 - 0.9) * 0.5);
   });
 
   it('без повторов формула прежняя (бит-в-бит для существующих задач)', () => {
-    // защита от «поправили везде»: у ребра без retry доля берётся как есть
+    // guard against "fixed it everywhere": for an edge without retry the share is taken as is
     const t = loopTask(0.9, 1);
     const noRetry = JSON.parse(JSON.stringify(t)) as Task;
     delete (noRetry.stations[0]!.out[1] as { retry?: unknown }).retry;
@@ -84,22 +83,22 @@ describe('🔴 потерянная заявка НЕ считается вып�
 
   it('конфигурация с потерями НЕ проходит, пока автор не разрешил терять', () => {
     /*
-     * Замер ревьюера ДО починки: солвер называл лучшим решением конфигурацию,
-     * выбрасывающую 34.5 % спроса — она была вдвое дешевле, а p95 отличался на
-     * 7 %, потому что p95 берётся по ВЫЖИВШИМ. Тот же класс дефекта («метрика по
-     * выжившим») в этом проекте ловили четырежды.
+     * Measured BEFORE the fix: the solver named as best a configuration that
+     * dropped 34.5 % of demand — it was half the price and p95 differed by 7 %,
+     * because p95 is taken OVER SURVIVORS. The same class of defect (a "metric
+     * over survivors") has been caught in this project four times.
      */
-    const t = loopTask(0.5, 2, 0); // терять нельзя
+    const t = loopTask(0.5, 2, 0); // losses are not allowed
     const rs = reps(t);
     const потери = rs[0]!.dlqCount / (rs[0]!.departures + rs[0]!.dlqCount);
-    expect(потери).toBeGreaterThan(0.05); // сцена не вырождена: потери реальны
-    expect(rs.every((r) => r.leadP95 <= 30)).toBe(true); // по выжившим SLO выполнен
-    // и всё равно НЕ проходит — именно потому, что потери не разрешены
+    expect(потери).toBeGreaterThan(0.05); // the scene is not degenerate: the losses are real
+    expect(rs.every((r) => r.leadP95 <= 30)).toBe(true); // over survivors the SLO is met
+    // and it still does NOT pass — precisely because losses are not allowed
     expect(passRateWithLoss(rs, 30, 0)).toBe(0);
   });
 
   it('но с НАЗВАННЫМ допуском та же конфигурация проходит', () => {
-    // обратная сторона: правило не «запретить потери вообще», а «назови сколько»
+    // the other side: the rule is not "forbid losses altogether" but "state how much"
     const rs = reps(loopTask(0.5, 2, 1));
     expect(passRateWithLoss(rs, 30, 0.5)).toBe(1);
   });
@@ -122,9 +121,10 @@ describe('🔴 потерянная заявка НЕ считается вып�
 describe('🔴 находки мутаций: сцены, которых не хватало', () => {
   it('отсечка применяется ТОЛЬКО к петле, а не к любому ребру с retry', () => {
     /*
-     * Мутация «применять отсечку и к не-петле» выжила: сцен с retry на ребре
-     * A→B не было. На прямом ребре `prob` — это доля маршрутизации, и
-     * корректировать её нельзя (в конструкторе этот же дефект уже ловили).
+     * The mutation "apply the cutoff to a non-loop too" survived: there were no
+     * scenes with retry on an A→B edge. On a forward edge `prob` is the routing
+     * share and must not be adjusted (the same defect was already caught in the
+     * builder).
      */
     const t = TaskDSL.parse({
       id: 't-fwd', tier: 1, title: 'Повтор на прямом ребре', domain: 'classic', narrative: '.',
@@ -139,16 +139,16 @@ describe('🔴 находки мутаций: сцены, которых не х
       demand: { lambda: 0.8, cv: 1 }, slo: { p95LeadTime: 30 }, budget: 100, principleTags: ['little'],
     }) as Task;
     /*
-     * prob НАМЕРЕННО < 1: при prob = 1 формула отсечки вырождается (возвращает
-     * ту же единицу), и мутация «применять отсечку везде» пережила первую
-     * версию замка, ничего не сломав. Здесь половина потока идёт в B, и
-     * ошибочная корректировка сразу занизила бы λ.
+     * prob is DELIBERATELY < 1: at prob = 1 the cutoff formula degenerates (returns
+     * the same one), and the mutation "apply the cutoff everywhere" survived the
+     * first version of the lock without breaking anything. Here half the flow goes
+     * to B, and a wrong adjustment would immediately understate λ.
      */
     expect(solveTraffic(t)['B']).toBeCloseTo(0.4, 6);
   });
 
   it('репликация с превышением p95 не проходит ДАЖЕ без потерь', () => {
-    // мутация «не проверять p95» выжила: не было сцены, где SLO нарушен, а потерь нет
+    // the mutation "do not check p95" survived: there was no scene where the SLO is violated with no losses
     const t = loopTask(0.1, 5, 1);
     const rs = replicate(buildNetwork(t, fullConfig(t)), { seed: RUN.seed, R: 3, warmup: RUN.warmup, horizon: RUN.horizon });
     const p95 = rs[0]!.leadP95;
@@ -158,27 +158,27 @@ describe('🔴 находки мутаций: сцены, которых не х
 
   it('доля потерь считается от ПРОШЕДШИХ, а не от доставленных', () => {
     /*
-     * Мутация «знаменатель = departures» выжила: при малых потерях разница
-     * незаметна. Здесь потери велики, и знаменатели расходятся заметно —
-     * допуск выбран между двумя значениями доли.
+     * The mutation "denominator = departures" survived: with small losses the
+     * difference is invisible. Here the losses are large and the denominators
+     * diverge noticeably — the tolerance is chosen between the two share values.
      */
     const t = loopTask(0.7, 1, 1);
     const rs = replicate(buildNetwork(t, fullConfig(t)), { seed: RUN.seed, R: 3, warmup: RUN.warmup, horizon: RUN.horizon });
     const r = rs[0]!;
     const верно = r.dlqCount / (r.departures + r.dlqCount);
     const неверно = r.dlqCount / r.departures;
-    expect(неверно).toBeGreaterThan(верно * 1.2); // сцена различает формулы
-    // допуск ровно между ними: верная формула проходит, ошибочная — нет
+    expect(неверно).toBeGreaterThan(верно * 1.2); // the scene tells the formulas apart
+    // the tolerance is exactly between them: the correct formula passes, the wrong one does not
     const порог = (верно + неверно) / 2;
     expect(passRateWithLoss(rs, 1e9, порог)).toBe(1);
   });
 
   it('🔴 СОЛВЕР целиком не называет решением конфигурацию с потерями', () => {
     /*
-     * Мутация «solve: вердикт снова без потерь» выжила, потому что замки звали
-     * `passRateWithLoss` напрямую — то есть проверяли функцию, а не решение,
-     * которое принимает солвер. Это и есть та дыра, из-за которой дефект жил
-     * под 24 зелёными замками.
+     * The mutation "solve: the verdict ignores losses again" survived because the
+     * locks called `passRateWithLoss` directly — they checked the function, not the
+     * decision the solver makes. That is the very hole that let the defect live
+     * under 24 green locks.
      */
     const t = loopTask(0.5, 2, 0);
     const res = solveTask(t, { ...DEFAULT_SOLVE_OPTS, R: 4, warmup: 1000, horizon: 12000, verifyLimit: 6 });
@@ -207,16 +207,16 @@ describe('🔴 время в пути входит в эталон времен�
 
   it('эталон CT сходится с замером DES, а не отстаёт втрое', () => {
     /*
-     * Замер ревьюера ДО починки: эталон 2.4416 против DES 7.2947 (×2.99).
-     * Человек, ответивший ВЕРНО, получал «расхождение 198 %» и жёлтый вердикт —
-     * тренажёр учил неверному числу.
+     * Measured BEFORE the fix: reference 2.4416 against DES 7.2947 (×2.99).
+     * A person who answered CORRECTLY got "198 % discrepancy" and a yellow verdict —
+     * the trainer was teaching the wrong number.
      */
     const t = roadTask();
     const est = estimateConfig(t, fullConfig(t), solveTraffic(t));
     const des = simulate(buildNetwork(t, fullConfig(t)), RUN).leadMean;
     expect(est.meanLead).toBeGreaterThan(des * 0.8);
     expect(est.meanLead).toBeLessThan(des * 1.2);
-    // и НЕ совпадает с прежним значением «только станции» (≈2.44)
+    // and it does NOT equal the former "stations only" value (≈2.44)
     expect(est.meanLead).toBeGreaterThan(5);
   });
 

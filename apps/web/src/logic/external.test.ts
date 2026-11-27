@@ -1,4 +1,4 @@
-/** Фаза 6: внешние участники — паспорт «чёрного ящика» и внешнего исполнителя. */
+/** External participants — the passport of a "black box" and of an external performer. */
 import { describe, it, expect } from 'vitest';
 import { SANDBOX_SINK, exportSandbox, importSandbox, toNetworkCfg, validateSandbox, type SandboxNet } from './sandbox.js';
 

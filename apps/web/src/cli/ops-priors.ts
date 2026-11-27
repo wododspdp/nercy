@@ -1,15 +1,15 @@
 /**
- * U3-П9 (этап 12): отраслевые приоры — `logic/industry-priors.ts`.
+ * Industry priors — `logic/industry-priors.ts`.
  *
- *   ops priors build <карточка.json>… [--store f] [--aggregate]
+ *   ops priors build <card.json>… [--store f] [--aggregate]
  *   ops priors status [--store f] [--industry id] [--allow-synthetic] [--min-cases n]
- *   ops priors apply <net.json> --out <f> (--industry id | --card карточка.json) [--store f] [--allow-synthetic] [--min-cases n]
+ *   ops priors apply <net.json> --out <f> (--industry id | --card card.json) [--store f] [--allow-synthetic] [--min-cases n]
  *
- * Хранилище по умолчанию — ВНЕ репозитория: `$OPS_PRIORS_STORE`, иначе `~/.ops-architect/industry-priors.json`.
- * Решение (этап 12, п.4): в полном хранилище — имена кейсов и пути чисел (это «чёрный ящик» владельца, нужен ответ
- * «какой кейс дал это число»); класть его в git-репозиторий, если в нём есть РЕАЛЬНЫЙ кейс, — отказ. В репозиторий —
- * только `--aggregate`: по отрасли и типу числа — отсортированные медианы кейсов, без имён и путей. Метка приора в
- * модели клиента имён других кейсов не несёт никогда (только отрасль и число кейсов).
+ * The default store is OUTSIDE the repository: `$OPS_PRIORS_STORE`, otherwise `~/.ops-architect/industry-priors.json`.
+ * The full store holds case names and number paths (it is the owner's "black box" and must answer "which case gave
+ * this number"); placing it inside a git repository when it contains a REAL case is refused. Only `--aggregate` may
+ * go into a repository: per industry and number type — sorted case medians, without names and paths. A prior mark in
+ * a client's model never carries names of other cases (only the industry and the number of cases).
  */
 import { readFileSync, existsSync, mkdirSync, statSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
@@ -33,12 +33,12 @@ export const PRIORS_USAGE = 'usage: ops priors build <карточка.json>… 
 
 export const defaultStorePath = (): string => process.env[PRIORS_STORE_ENV] ?? join(homedir(), PRIORS_STORE_DEFAULT);
 
-/** Путь внутри рабочего дерева git (есть `.git` — каталог или файл worktree — у него или у предка). */
+/** Path inside a git working tree (it or an ancestor has `.git` — a directory or a worktree file). */
 export function insideGitRepo(path: string): boolean {
   let d = dirname(resolve(path));
-  // ревью LOW: каталог-ссылка (junction) снаружи внутрь репозитория — по настоящему пути ближайшего существующего предка
+  // a directory link (junction) from outside into a repository — resolved by the real path of the nearest existing ancestor
   for (let x = d; ; x = dirname(x)) {
-    if (existsSync(x)) { try { d = join(realpathSync.native(x), relative(x, d)); } catch { /* как есть */ } break; }
+    if (existsSync(x)) { try { d = join(realpathSync.native(x), relative(x, d)); } catch { /* as is */ } break; }
     if (dirname(x) === x) break;
   }
   for (;;) {
@@ -49,16 +49,16 @@ export function insideGitRepo(path: string): boolean {
   }
 }
 
-/** Единица времени модели: у пакета — `model.timeUnit`, у файла 0.x — по `costs.unitsPerWeek`; null — не записана. */
+/** Model time unit: `model.timeUnit` for a package, by `costs.unitsPerWeek` for a 0.x file; null — not recorded. */
 export function unitOfModel(text: string, net: SandboxNet): TimeUnit | null {
   try {
     const raw = JSON.parse(text) as { kind?: unknown; model?: { timeUnit?: TimeUnit }; assumptions?: Array<{ id?: unknown }> };
     if (raw.kind === PACKAGE_KIND) {
-      // ревью M2: миграция из 0.x без единицы пишет «час» наугад (допущение migration-time-unit) — это не знание
+      // migration from 0.x without a unit writes "hour" as a guess (assumption migration-time-unit) — that is not knowledge
       if ((raw.assumptions ?? []).some((a) => a?.id === MIGRATION_TIME_UNIT_ID)) return null;
       if (raw.model?.timeUnit !== undefined) return raw.model.timeUnit;
     }
-  } catch { /* ниже */ }
+  } catch { /* below */ }
   return timeUnitOfWeek(net.costs?.unitsPerWeek);
 }
 
@@ -69,7 +69,7 @@ function loadModel(text: string): { net: SandboxNet; imp: ReturnType<typeof impo
   if ('error' in t) return t.error;
   let imp: ReturnType<typeof importSandbox>;
   try { imp = importSandbox(t.text); } catch (e) { return `модель не загружена: ${e instanceof Error ? e.message : String(e)}`; }
-  // ревью H2: импорт молча отбросил часть модели (журнал, описания узлов…) — приор поверх потерянного журнала не кладём
+  // import silently dropped part of the model (journal, node descriptions…) — no prior is placed on top of a lost journal
   const lost = [...imp.warnings.filter((w) => !isImportNote(w)), ...imp.peopleWarnings];
   if (lost.length > 0) return `при загрузке модели часть отброшена — приоры не строю и не применяю: ${lost.slice(0, 3).join(' | ')}${lost.length > 3 ? ` и ещё ${lost.length - 3}` : ''}`;
   return { net: imp.net, imp, ...(pkg !== undefined ? { pkg } : {}) };
@@ -95,7 +95,7 @@ export function parsePriorsArgs(argv: readonly string[]): { ok: true; a: PArgs }
       else if (x === '--out' && sub === 'apply') a.out = v;
       else if (x === '--min-cases' && sub !== 'build') {
         const n = Number(v);
-        // порог в конфиге: CLI может только поднять его (опустить гейт флагом нельзя)
+        // the threshold is in the config: the CLI can only raise it (the gate cannot be lowered by a flag)
         if (!Number.isInteger(n) || n < PRIORS_CONFIG.minCases) return { ok: false, error: `--min-cases: целое ≥ ${PRIORS_CONFIG.minCases} (порог конфига; опустить нельзя)` };
         a.minCases = n;
       } else return { ok: false, error: `${x}: неизвестный флаг для ops priors ${sub}` };
@@ -123,7 +123,7 @@ function build(a: PArgs): OpsDoc<BuildResult> {
   const meta = opsMeta('priors build', { store: basename(a.store), aggregated: a.aggregate });
   const errors: OpsIssue[] = []; const warnings: OpsIssue[] = [];
   const cases: StoreCase[] = [];
-  const seenModel = new Map<string, string>(); // ревью M6: одна и та же модель под двумя caseId — один бизнес, не два
+  const seenModel = new Map<string, string>(); // the same model under two caseIds is one business, not two
   for (const f of a.files) {
     const t = readText(f);
     if (typeof t !== 'string') { errors.push(issue('E_READ', t.error)); continue; }
@@ -146,7 +146,7 @@ function build(a: PArgs): OpsDoc<BuildResult> {
     cases.push({ caseId: card.caseId, industry: card.industry, origin: card.origin, points: pts.points, skipped: pts.skipped });
   }
   if (errors.length > 0) return envelope('invalid', meta, errors, warnings);
-  // пустая сборка не затирает хранилище (карточки дали 0 кейсов — это отказ, а не «кейсов нет»)
+  // an empty build does not wipe the store (cards yielding 0 cases is a refusal, not "no cases")
   if (cases.length === 0) return envelope('refused', meta, [issue('E_PRIOR_EMPTY', 'ни одного кейса — хранилище не перезаписано')], warnings);
   const hasReal = cases.some((c) => c.origin === 'real');
   if (hasReal && !a.aggregate && insideGitRepo(a.store)) {
@@ -173,7 +173,7 @@ function build(a: PArgs): OpsDoc<BuildResult> {
 
 function loadStore(path: string): { agg: ReturnType<typeof storeAggregate>; store: PriorStore } | string {
   if (!existsSync(path)) return `хранилища приоров нет (${basename(path)}) — соберите: ops priors build <карточки> --store …`;
-  try { if (statSync(path).isDirectory()) return `--store указывает на каталог`; } catch { /* ниже */ }
+  try { if (statSync(path).isDirectory()) return `--store указывает на каталог`; } catch { /* below */ }
   const t = readText(path);
   if (typeof t !== 'string') return t.error;
   const s = parseStore(t);
@@ -229,16 +229,16 @@ function apply(a: PArgs): OpsDoc<ApplyResult> {
   const r = applyPriors(m.net, unit, labels, s.agg, industry, cfg);
   const applied = r.items.filter((x) => x.status === 'applied');
   const base = { industry, gate: r.gate, items: r.items, applied: applied.length };
-  // ГЕЙТ: не выполнен — модель не пишется, отказ с причиной
-  if (!r.gate.ok) return envelope('refused', meta, [issue('E_PRIOR_GATE', r.gate.why)]); // Б-1161: отказ — без result (контракт)
+  // GATE: not passed — the model is not written, refusal with a reason
+  if (!r.gate.ok) return envelope('refused', meta, [issue('E_PRIOR_GATE', r.gate.why)]); // a refusal has no result (contract)
   const warnings = r.items.filter((x) => x.status === 'refused' || x.status === 'dead').map((x) => warnIssue('W_PRIOR_SKIP', `${x.path}: ${x.why}`, x.path));
-  if (applied.length === 0) return envelope('refused', meta, [issue('E_PRIOR_NONE', 'ни одно число не получило приор — модель не записана')], warnings); // Б-1161: причины по числам — в warnings
+  if (applied.length === 0) return envelope('refused', meta, [issue('E_PRIOR_NONE', 'ни одно число не получило приор — модель не записана')], warnings); // per-number reasons go to warnings
   const bad = validateSandbox(r.net).filter((i) => i.severity === 'error');
   if (bad.length > 0) return envelope('invalid', meta, bad.map((i) => issue('E_MODEL', i.text)), warnings);
   let text: string;
   if (m.pkg === undefined) text = exportSandbox(r.net, m.imp.positions, m.imp.people);
   else {
-    // пакет → пакет: метки затронутых чисел — заново из сети; прочие метки, допущения, вид — как во входе
+    // package → package: marks of affected numbers are rebuilt from the network; other marks, assumptions, form — as in the input
     const mg = migrate({ kind: SANDBOX_EXPORT_KIND, version: SANDBOX_EXPORT_VERSION, net: r.net, positions: m.imp.positions, ...(Object.keys(m.imp.people).length > 0 ? { people: m.imp.people } : {}) }, { packageId: m.pkg.manifest.packageId, createdAt: m.pkg.manifest.createdAt });
     const { blockUses: _b, ...rest } = mg.model as Record<string, unknown>;
     const model = { ...rest, timeUnit: m.pkg.model.timeUnit } as ModelPackage['model'];

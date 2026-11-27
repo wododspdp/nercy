@@ -1,4 +1,4 @@
-/** Б1: одно «откуда число» — метка числа и журнал сведены в одну запись; источник и уверенность как у переменных. */
+/** One "where the number comes from" — the number's mark and the journal are merged into one record; source and confidence as for variables. */
 import { describe, it, expect } from 'vitest';
 import { originOf, journalOf, tagOf, sameJournalNumber, markJournalNumbers } from './origin.js';
 import { marksNote, assumedCount, gapCount } from './param-marks.js';
@@ -131,7 +131,7 @@ describe('метка числа: источники в формате паспо
   });
   it('setMark: источники и «решено» записываются, пустой список — не пишется', () => {
     const n = setMark(net(), 'S1.serviceMean', { tag: 'interview', sources: [{ kind: 'interview', role: 'диспетчер' }], decided: true });
-    // ревью 0a9bb7b: метка с источником помнит своё число
+    // a mark with a source remembers its number
     expect(n.params!['S1.serviceMean']).toEqual({ tag: 'interview', sources: [{ kind: 'interview', role: 'диспетчер' }], decided: true, at: paramValue(net(), 'S1.serviceMean') });
     expect(setMark(net(), 'S1.serviceMean', { tag: 'assumed', sources: [] }).params!['S1.serviceMean']).toEqual({ tag: 'assumed' });
   });
@@ -160,7 +160,6 @@ describe('анализ «Идти МЕРЯТЬ» читает журнал че�
   });
 });
 
-// ревью b873162 / c7f592e
 describe('Б1 — ревью шага 1', () => {
   it('метка «из журнала» при поправленном числе: журнал снят, «замер» → «условно», черновик, причина названа', () => {
     const mark = { tag: 'measured' as const, sources: [{ kind: 'log' as const, note: 'журнал: 40 визитов' }], at: 0.5 };
@@ -179,7 +178,7 @@ describe('Б1 — ревью шага 1', () => {
     const n0 = net({ params: { 'S1.serviceMean': { tag: 'measured', sources: [{ kind: 'log' }] }, 'S2.serviceMean': { tag: 'interview', sources: [{ kind: 'interview', role: 'склад' }] }, 'S2.serviceCv': { tag: 'interview', source: 'Анна' } } });
     const n = stampLogMarks(n0);
     expect(n.params!['S1.serviceMean']!.at).toBe(0.5);
-    // ревью 0a9bb7b: ручные источники тоже о конкретном числе
+    // manual sources are also about a specific number
     expect(n.params!['S2.serviceMean']!.at).toBe(paramValue(n0, 'S2.serviceMean'));
     expect(n.params!['S2.serviceCv']!.at).toBeUndefined();
   });
@@ -205,7 +204,7 @@ describe('Б1 — ревью шага 1', () => {
   });
   it('вилка-точка, равная числу с точностью float: плеч нет и в исполнителе, эластичность не считается', () => {
     expect(rangeArms(0.1 + 0.2, { lo: 0.3, hi: 0.3 }, false)).toMatchObject({ down: 0, up: 0 });
-    // база чуть НИЖЕ края (0.7−0.4 = 0.29999999999999993): верхний край — это база, плеча вверх нет
+    // the base is slightly BELOW the edge (0.7−0.4 = 0.29999999999999993): the upper edge is the base, there is no upward arm
     expect(rangeArms(0.7 - 0.4, { lo: 0.3, hi: 0.3 }, false)).toMatchObject({ down: 0, up: 0 });
     const one = rangeArms(0.7 - 0.4, { lo: 0.2, hi: 0.3 }, false);
     expect(one.up).toBe(0);
@@ -222,7 +221,7 @@ describe('Б1 — ревью шага 1', () => {
   });
 });
 
-// ревью a5061b5 (adversarial): «замер» помнит своё число на всех путях, не только у ops discover
+// "measured" remembers its number on all paths, not only for ops discover
 describe('Б1 — ревью a5061b5', () => {
   const edit = (n: SandboxNet, id: string, patch: Record<string, number>): SandboxNet =>
     ({ ...n, stations: n.stations.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
@@ -271,7 +270,7 @@ describe('Б1 — ревью a5061b5', () => {
   it('человек выбрал «замер» у поправленного числа: замер о НОВОМ числе, журнал, его текст и прежние ручные источники сняты', () => {
     const n0 = net({ params: { 'S1.serviceMean': { tag: 'measured', source: 'журнал: 40 визитов', sources: [{ kind: 'log' }, { kind: 'interview', note: 'Анна' }], at: 0.5, decided: true } } });
     const n = retagMark(edit(n0, 'S1', { serviceMean: 5 }), 'S1.serviceMean', 'measured');
-    // ревью 0a9bb7b: «интервью · Анна» было о прежнем числе — как и журнал
+    // the interview source was about the previous number — like the journal
     expect(n.params!['S1.serviceMean']).toEqual({ tag: 'measured', at: 5 });
     expect(originOf(n, 'S1.serviceMean').tag).toBe('measured');
   });
@@ -290,7 +289,7 @@ describe('Б1 — ревью a5061b5', () => {
     const n = edit(net({ params: { 'S1.serviceMean': { tag: 'interview', sources: [{ kind: 'log' }, { kind: 'interview' }], at: 0.5 } } }), 'S1', { serviceMean: 5 });
     const o = originOf(n, 'S1.serviceMean');
     expect(o.tag).toBe('interview');
-    // ревью 0a9bb7b: ручной источник тоже о прежнем числе
+    // a manual source is also about the previous number
     expect(o.sources).toEqual([]);
     expect(o.confidence).toBe('draft');
   });
@@ -328,7 +327,7 @@ describe('Б1 — ревью a5061b5: редактор меток идёт че�
   });
 });
 
-// Б1 шаг 2 (находка H2 ревью 09.11): все читатели видят метку через originOf
+// all readers see the mark through originOf
 describe('Б1 шаг 2: поправленный «замер» нигде не выдаётся за замер', () => {
   const stale = (): SandboxNet => {
     const n0 = net({ params: { 'S1.serviceMean': { tag: 'measured', sources: [{ kind: 'log' }], at: 0.5, lo: 3, hi: 7 } } });
@@ -363,18 +362,18 @@ describe('Б1 шаг 2: поправленный «замер» нигде не 
     expect(html).toMatch(/data-path="S1\.serviceMean" data-tag="assumed"/);
     expect(html).toMatch(/data-note="stale">⚠ число правлено после замера \(было 0\.5, стало 5\)/);
     expect(html).toContain('1 из 3 названо · 1 не задано');
-    // выбор «условно» у поправленного должен сработать: выбран пункт-подсказка, а не «условно»
+    // choosing "assumed" for a corrected number must work: the hint option is selected, not "assumed"
     expect(html).toMatch(/<option value="__stale" disabled="" selected="">условно — правлено после замера, выбери метку<\/option>/);
     expect(html).not.toMatch(/<option value="assumed" selected="">/);
   });
   it('originsFor (данные редактора): тег и причина — из originOf; обёртка отдаёт именно их', async () => {
     const { originsFor } = await import('../components/designer/layers-ui.js');
     expect(originsFor(stale(), ['S1.serviceMean'])).toEqual({
-      // Б4: и уверенность — у поправленного числа источники сняты, значит черновик
+      // and confidence: a corrected number has its sources removed, so it is a draft
       'S1.serviceMean': { tag: 'assumed', confidence: 'draft', staleNote: 'число правлено после журнала (было 0.5, стало 5): журнал о нём не говорит' },
     });
     expect(originsFor(net({ params: { 'S1.serviceMean': { tag: 'interview' } } }), ['S1.serviceMean'])).toEqual({ 'S1.serviceMean': { tag: 'interview', confidence: 'draft' } });
-    // стор в SSR не читается (отдаёт начальное состояние) — замок на вызов, комментарии вырезаны
+    // the store is not read in SSR (it gives the initial state) — a lock on the call, comments stripped
     const { readFileSync } = await import('node:fs');
     const { resolve } = await import('node:path');
     const raw = readFileSync(resolve(process.cwd(), 'apps/web/src/components/designer/layers-ui.tsx'), 'utf8');
@@ -384,7 +383,7 @@ describe('Б1 шаг 2: поправленный «замер» нигде не 
   it('uncertainty и origin — одно правило «то же число» (sig4-округление — то же, правка — нет)', () => {
     expect(sameJournalNumber(0.6, 0.60004)).toBe(true);
     expect(sameJournalNumber(0.6, 0.61)).toBe(false);
-    // ручная правка на 0,8% — уже не то число (допуск 1e-3, а не 1e-2)
+    // a manual edit by 0.8% is already not the same number (tolerance 1e-3, not 1e-2)
     expect(sameJournalNumber(0.6, 0.6048)).toBe(false);
     expect(sameJournalNumber(0, 5e-7)).toBe(true);
   });

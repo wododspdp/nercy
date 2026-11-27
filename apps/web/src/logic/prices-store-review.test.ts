@@ -1,9 +1,9 @@
 /**
- * Ревью слияния w3-money (Б-375): цены экрана денег живут в `net.costs` — инвариант «экран == net.costs» ВСЕГДА.
- *  №2: цены — деньги, не физика (как ставка): правятся мимо истории; ↶/↷ правки внутри сети их не откатывают;
- *      откат ЗАМЕНЫ сети возвращает прежнюю сеть с её ценами;
- *  №3: одна проверка цены на экране и при разборе файла — принятое экраном переживает выгрузку/загрузку;
- *  №5: правка цены помечает сцену изменённой (как ставка).
+ * The money screen's prices live in `net.costs` — the invariant "screen == net.costs" holds ALWAYS.
+ *  - prices are money, not physics (like a rate): they are edited outside history; ↶/↷ of in-network edits do not roll them back;
+ *      undoing a network REPLACEMENT restores the previous network with its prices;
+ *  - one price check for the screen and for file parsing — what the screen accepted survives export/import;
+ *  - editing a price marks the scene as modified (like a rate).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { economicsOf, DEFAULT_ECONOMICS } from './economics.js';
@@ -16,7 +16,7 @@ const netA = (costs?: SandboxNet['costs']): SandboxNet => ({
   stations: [{ id: 'S1', label: 'Касса', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
   ...(costs !== undefined ? { costs } : {}),
 });
-/** инвариант ревью: что на экране — то и в сети (и уедет в файл) */
+/** the invariant: what is on screen is in the network (and goes to the file) */
 const screenIsNet = (): void => { expect(S().economics).toEqual(economicsOf(S().net)); };
 
 describe('ревью слияния w3-money: цены экрана == net.costs всегда', () => {
@@ -27,8 +27,8 @@ describe('ревью слияния w3-money: цены экрана == net.costs
     S().setEconomics({ lostPenalty: 100 });
     screenIsNet();
     S().undo();
-    expect(S().net.stations[0]!.servers).toBe(1); // физика откатилась
-    expect(S().economics.lostPenalty).toBe(100); // цена — нет (мимо истории, как ставка)
+    expect(S().net.stations[0]!.servers).toBe(1); // the physics was rolled back
+    expect(S().economics.lostPenalty).toBe(100); // the price was not (outside history, like a rate)
     expect(S().net.costs?.lostPenalty).toBe(100);
     screenIsNet();
     expect(JSON.parse(exportSandbox(S().net)).net?.costs?.lostPenalty ?? JSON.parse(exportSandbox(S().net)).costs?.lostPenalty).toBe(100);
@@ -55,7 +55,7 @@ describe('ревью слияния w3-money: цены экрана == net.costs
   it('№2: цены находок (не экрана) по-прежнему идут историей — ↶ их откатывает', () => {
     S().setNetExtras({ costs: { ...(S().net.costs ?? {}), perLost: 30 } });
     S().setEconomics({ revenuePerUnit: 12 });
-    S().undo(); // откат правки цен находок
+    S().undo(); // undo of a findings price edit
     expect(S().net.costs?.perLost).toBeUndefined();
     expect(S().net.costs?.revenuePerUnit).toBe(12);
     screenIsNet();
@@ -71,7 +71,7 @@ describe('ревью слияния w3-money: цены экрана == net.costs
     S().setEconomics({ costPerVisit: Number.NaN });
     expect(S().economics.costPerVisit).toBe(DEFAULT_ECONOMICS.costPerVisit);
     screenIsNet();
-    // принятое экраном переживает выгрузку/загрузку
+    // what the screen accepted survives export/import
     S().setEconomics({ costPerVisit: 0, sloLeadTime: 0.5 });
     const before = S().economics;
     S().importJson(exportSandbox(S().net));

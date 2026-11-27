@@ -1,7 +1,7 @@
 /**
- * Б-413 (24.11): CLI `ops compare` и `ops optimize` называют единицу своих чисел; у денег — валюта модели
- * (`net.costs.currency`, напр. ₾), без неё — «$», как было. Числа те же бит-в-бит (меняется только подпись).
- * Вход — настоящие команды (`opsCompare`, `opsMain`), модель — шаблон бизнеса.
+ * CLI `ops compare` and `ops optimize` name the unit of their numbers; money uses the model currency
+ * (`net.costs.currency`, e.g. ₾), "$" without it. The numbers are bit-for-bit the same (only the label changes).
+ * The input is the real commands (`opsCompare`, `opsMain`); the model is a business template.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -28,9 +28,9 @@ describe('Б-413: валюта модели в CLI', () => {
     expect(gel.unit).toBe('₾ за окно');
     expect(usd.unit).toBe('$ за окно');
     expect(JSON.stringify(gel.rows)).toBe(JSON.stringify(usd.rows));
-    // валюта — у базы (первого файла): «$» явно — как без валюты
+    // the currency comes from the base (first file): an explicit "$" behaves like no currency
     expect((await opsCompare(pair('$'), { ...RUN, metric: 'profit' })).result!.unit).toBe('$ за окно');
-    // не деньги — своя единица, валюта не при чём
+    // not money — own unit, the currency is irrelevant
     expect((await opsCompare(pair('₾'), { ...RUN, metric: 'leadP95' })).result!.unit).toBe('ед. времени');
   }, 240_000);
 
@@ -66,17 +66,17 @@ describe('Б-413: валюта модели в CLI', () => {
     expect(G).toMatch(/, бюджет 50 ₾\/нед ·/);
     expect(G).toMatch(/★ быстрее — цена 30[.,0-9]* ₾\/нед → \S+ \[\S+; \S+\] ч \(/);
     expect(G).toMatch(/ops: база: \S+ \[\S+; \S+\] ч$/m);
-    // без валюты — цена без подписи (не «$»: цена рычага — в чём задана); без единицы времени — «ед. времени»
+    // without a currency the price has no label (not "$": a lever price is in whatever it was set in); without a time unit — a generic "time unit" label
     const plain = await run(net, 'p.json');
     const P = plain.join('\n');
     expect(P).toMatch(/, бюджет 50\/нед ·/);
     expect(P).toMatch(/★ быстрее — цена 30[.,0-9]*\/нед → \S+ \[\S+; \S+\] ед\. времени \(/);
     expect(P).toMatch(/ops: база: \S+ \[\S+; \S+\] ед\. времени$/m);
     expect(P).not.toMatch(/\$/);
-    // числа те же: строки совпадают после снятия подписей
+    // the numbers are the same: lines match once labels are stripped
     const strip = (xs: string[]) => xs.filter((l) => !l.includes('Что изменить')).map((l) => l.replace(/ ₾/g, '').replace(/\] (ч|ед\. времени)/g, ']'));
     expect(strip(gel)).toEqual(strip(plain));
-    // цель «деньги» без валюты — единицы нет: строка кончается скобкой, без висящего пробела
+    // "money" objective without a currency — no unit: the line ends with a bracket, no dangling space
     const money = await run({ ...net, optimize: { objective: 'money' }, costs: { waitPerHour: { '*': 1 } } } as SandboxNet, 'm.json');
     expect(money.join('\n')).toMatch(/ops: база: [^[\n]+ \[[^\]\n]+\]$/m);
   }, 240_000);

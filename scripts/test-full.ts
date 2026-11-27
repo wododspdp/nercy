@@ -1,14 +1,16 @@
 /**
- * U2-П8: полный прогон с бюджетом памяти — `pnpm test:full` (бюджет и стадии — `vitest.budget.ts`).
+ * Full run with a memory budget — `pnpm test:full` (budget and stages: `vitest.budget.ts`).
  *
- *   pnpm test:full                      — стадия light, затем heavy; сторож после каждой
- *   pnpm test:full --stage heavy [файлы…] — одна стадия (с фильтрами — только эти её файлы)
- *   pnpm test:full --measure <файлы…>   — замер: каждый файл своим процессом, по одному; печатает пики RSS,
- *                                          сторож — по бюджету ТЯЖЁЛОЙ стадии (файл тяжелее — делить)
- *   --report <путь.json>                — записать сводку (пики по файлам, главный процесс, нарушения)
+ *   pnpm test:full                        — the light stage, then heavy; the guard runs after each
+ *   pnpm test:full --stage heavy [files…] — one stage (with filters — only those of its files)
+ *   pnpm test:full --measure <files…>     — measurement: each file in its own process, one at a time; prints RSS
+ *                                           peaks; the guard uses the HEAVY-stage budget (a heavier file must be split)
+ *   --report <path.json>                  — write a summary (peaks per file, main process, violations)
  *
- * Выход ≠ 0: упал тест, файл вышел за бюджет стадии, файл не оставил записи пробы (убит/упал до конца; кроме
- * пропущенных целиком — их отчитывает репортер) или главный процесс вышел за `MAIN_MB`. Выборка, не задевшая стадию, — не ошибка. Проверки тестов — те же, что у `pnpm test` (`vitest.full.config.ts`).
+ * Exit ≠ 0: a test failed, a file went over the stage budget, a file left no probe record (killed/crashed before
+ * the end; except files skipped entirely — the reporter accounts for those) or the main process exceeded `MAIN_MB`.
+ * A selection that does not touch the stage is not an error. Test checks are the same as in `pnpm test`
+ * (`vitest.full.config.ts`).
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -25,7 +27,7 @@ const argv = process.argv.slice(2);
 const opt = (name: string): string | undefined => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
 const measureAt = argv.indexOf('--measure');
 const measureFiles = measureAt >= 0 ? argv.slice(measureAt + 1).filter((x) => !x.startsWith('--')) : [];
-/** `--stage s <фильтры…>` — стадия только по этим файлам (проверка сторожа на выборке); без фильтров — вся стадия */
+/** `--stage s <filters…>` — the stage restricted to these files (guard check on a selection); no filters — the whole stage */
 const stageFilters = argv.filter((x, i) => !x.startsWith('--') && !['--stage', '--report'].includes(argv[i - 1] ?? '') && measureAt < 0);
 const only = opt('--stage') as Stage | undefined;
 const reportPath = opt('--report');
@@ -55,7 +57,7 @@ function runStage(stage: Stage | 'measure', filters: string[]): StageResult {
   console.log(`\n── стадия ${stage}: файлов ${files.length}; свободно ${Math.round(freemem() / 1048576)} МБ ──`);
   if (files.length === 0) {
     rmSync(dir, { recursive: true, force: true });
-    // выборка с фильтром не задела стадию (напр. `--stage heavy` с лёгкими файлами) — не ошибка; пустая стадия целиком — ошибка
+    // a filtered selection that missed the stage (e.g. `--stage heavy` with light files) is not an error; an entirely empty stage is
     const empty: MemViolation[] = filters.length > 0 ? [] : [{ file: `(стадия ${stage})`, why: 'нет ни одного файла — сбор сломан' }];
     console.log(filters.length > 0 ? '   выборка не задевает стадию — пропуск' : `   ⛔ ${empty[0]!.why}`);
     return { stage, exit: 0, files: 0, main: null, top: [], violations: empty };

@@ -1,15 +1,15 @@
 /**
- * ЗАМОК ЗОНЫ НАЖАТИЯ строки разбора.
+ * REGRESSION TESTS FOR THE CLICK AREA of a breakdown row.
  *
- * Дефект, ради которого замок стоит: строка леджера показывала курсор-палец и
- * подсветку по наведению на всей площади, а обработчик висел на полоске
- * «название + сумма». Замер на живой странице: клик ловили 27,6% площади,
- * клик в геометрический центр строки не раскрывал ничего. Человек читал это как
- * «открывается после нескольких кликов».
+ * The defect behind these tests: a ledger row showed a pointer cursor and a
+ * hover highlight over its full area, while the handler sat on the "name +
+ * amount" strip. Measured on the live page: 27.6% of the area caught the
+ * click, and a click in the geometric centre of the row expanded nothing.
+ * People read it as "opens after several clicks".
  *
- * Тест держит инвариант СТРУКТУРНО (разметка) и СТИЛЕВО (в css нет правила,
- * которое вернёт курсор контейнеру): рендер даёт разметку, где сомножители
- * лежат ВНУТРИ кнопки, а не рядом с ней.
+ * The invariant is held STRUCTURALLY (markup) and in STYLE (the css has no
+ * rule that gives the cursor back to the container): the render produces
+ * markup where the factors sit INSIDE the button, not next to it.
  */
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
@@ -66,24 +66,24 @@ describe('строка разбора нажимается целиком', () =
     expect(markup(null)).toContain('aria-expanded="false"');
     expect(markup(null)).toContain('lrow-cue');
     expect(markup('s-test')).toContain('aria-expanded="true"');
-    // раскрытый блок стоит ПОСЛЕ кнопки: кнопка внутри кнопки — невалидная разметка,
-    // а варианты уточнения в нём кнопки настоящие
+    // the expanded block comes AFTER the button: a button inside a button is invalid markup,
+    // and the refinement options in it are real buttons
     const html = markup('s-test');
     expect(html.indexOf('class="why"')).toBeGreaterThan(html.indexOf('</button>'));
   });
 
   /**
-   * 🔴 ЗАМОК ЧИТАЕТ КАСКАД, А НЕ НАПИСАНИЕ СЕЛЕКТОРА. Прежняя версия смотрела
-   * ровно строку `.opsdx .lrow {`, и ревью показало две мутации, проходившие
-   * мимо: правило с ДРУГИМ, более длинным селектором (`.opsdx .ledger .lrow`)
-   * возвращало курсор-палец на всю площадь, а позднее правило
-   * `.opsdx .lrow .lrow-head { padding: 0 }` снимало поля с кнопки — мёртвый
-   * край возвращался. Поэтому здесь собираются ВСЕ правила, применимые к
-   * элементу, и берётся последнее объявление, как это сделал бы браузер.
+   * 🔴 THE TEST READS THE CASCADE, NOT THE SPELLING OF A SELECTOR. An earlier
+   * version looked at exactly the line `.opsdx .lrow {`, and two mutations
+   * slipped past it: a rule with a DIFFERENT, longer selector
+   * (`.opsdx .ledger .lrow`) put the pointer cursor back on the whole area, and
+   * a later rule `.opsdx .lrow .lrow-head { padding: 0 }` removed the button's
+   * padding — the dead edge returned. So ALL rules that apply to the element
+   * are collected and the last declaration wins, as it would in a browser.
    */
   it('контейнер строки не изображает нажимаемое: ни курсора, ни ховера', () => {
     const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
-    // курсор на самой строке (не на кнопке) не должен появиться ни из какого правила
+    // a cursor on the row itself (not on the button) must not come from any rule
     for (const { selector, body } of rulesFor(css, /\.lrow(?![-\w])/)) {
       if (/\.lrow-head/.test(selector)) continue;
       expect(body, `правило «${selector}» обещает нажатие всей строкой`).not.toMatch(/cursor:\s*pointer/);
@@ -91,22 +91,23 @@ describe('строка разбора нажимается целиком', () =
         expect(body, `ховер на «${selector}» подсвечивает то, что не нажимается`).not.toMatch(/background/);
       }
     }
-    // а поля кнопки — итог каскада, а не наличие строки где-то в файле
+    // and the button padding is the result of the cascade, not the presence of a line somewhere in the file
     const padding = lastDeclaration(rulesFor(css, /\.lrow-head(?![-\w])/), 'padding');
     expect(padding, 'поля строки не доехали до кнопки').toMatch(/var\(--sp-4\)/);
   });
 });
 
 /**
- * 🔴 ЗАМКИ ПО РЕВЬЮ. Прежний набор держал ТОЛЬКО разметку: три мутации
- * переживали прогон — снять `onClick` с кнопки (строка не открывалась вообще),
- * вынести название и сумму ЗА кнопку (мёртвой становилась полоска, куда человек
- * и целится) и стереть знак `+`/`−`. Дефект 27,6 % площади был найден живым
- * замером, но замером и остался.
+ * 🔴 The earlier suite covered ONLY the markup, and three mutations survived
+ * it: removing `onClick` from the button (the row did not open at all),
+ * moving the name and the amount OUTSIDE the button (the strip people aim at
+ * went dead) and deleting the `+`/`−` sign. The 27.6% defect was found by a
+ * live measurement and had no test.
  *
- * Здесь обработчик ВЫЗЫВАЕТСЯ: React в node-окружении рендерится строкой, зато
- * сам элемент — обычный объект, и его `props.onClick` доступен. Это дешевле
- * браузера и ловит ровно то, что переживало разметочный замок.
+ * Here the handler is actually CALLED: in a node environment React renders to
+ * a string, but the element itself is a plain object and its `props.onClick`
+ * is reachable. This is cheaper than a browser and catches exactly what
+ * survived the markup test.
  */
 describe('строка разбора действительно нажимается', () => {
   it('нажатие зовёт onToggle именно с этой строкой', () => {
@@ -157,7 +158,7 @@ describe('строка разбора действительно нажимае�
   });
 });
 
-/** Знак раскрытия как ВИДИМЫЙ текст: `title`/`aria` тут не считаются. */
+/** The expand sign as VISIBLE text: `title`/`aria` do not count here. */
 function visibleSigns(html: string): string {
   const m = /<span class="lrow-cue"[^>]*>([^<]*)<\/span>/.exec(html);
   return (m?.[1] ?? '').trim();
@@ -165,11 +166,11 @@ function visibleSigns(html: string): string {
 
 
 /**
- * Правила таблицы стилей, чей селектор подходит под образец.
+ * Stylesheet rules whose selector matches the pattern.
  *
- * Комментарии срезаются ПЕРВЫМ делом: в этом файле их много, они многострочные
- * и внутри них встречаются и имена классов, и двоеточия — без вырезания замок
- * ловил комментарий вместо правила и терял объявление, стоящее за ним.
+ * Comments are stripped FIRST: this file has many, they are multi-line and
+ * contain both class names and colons — without stripping, the test matched a
+ * comment instead of a rule and lost the declaration that followed it.
  */
 function rulesFor(css: string, needle: RegExp): Array<{ selector: string; body: string }> {
   const out: Array<{ selector: string; body: string }> = [];
@@ -181,7 +182,7 @@ function rulesFor(css: string, needle: RegExp): Array<{ selector: string; body: 
   return out;
 }
 
-/** Последнее объявление свойства — то, что и увидит браузер. */
+/** The last declaration of a property — what the browser will see. */
 function lastDeclaration(rules: Array<{ selector: string; body: string }>, prop: string): string {
   let value = '';
   for (const r of rules) {

@@ -1,20 +1,20 @@
 /**
- * U2-П2 (Б-505): `ops slow` — вариант «ОБУЧИТЬ или ЗАМЕНИТЬ МЕДЛЕННОГО» на шаге из пула людей, для `ops compare`.
+ * `ops slow` — the "TRAIN or REPLACE THE SLOW ONE" variant at a step served by a people pool, for `ops compare`.
  *
- *   ops slow <модель.json> --step S --out <вариант.json> [--person P] [--mode train|replace] [--to median|<скорость>] [--as-lever <цена в неделю>]
+ *   ops slow <model.json> --step S --out <variant.json> [--person P] [--mode train|replace] [--to median|<speed>] [--as-lever <price per week>]
  *
- * Медленный — человек с наименьшей скоростью (`skills[S]`) на шаге (ничья — первый по пулу), или `--person`.
- * Целевая скорость — медиана скоростей КОЛЛЕГ на этом шаге (`--to median`, по умолчанию) или число. Это ДОПУЩЕНИЕ,
- * а не замер: «после обучения он работает как типичный коллега» — так и записано в допущениях пакета.
- *  - `train` (по умолчанию): у того же человека скорость на шаге = цель; остальные шаги, смены, свой разброс — как
- *    были (обучение меняет темп, не разброс — сказано);
- *  - `replace`: человек уходит, на его место — новый (`<id>-new`) с теми же сменами, многозадачностью и ставкой, но
- *    скорость на КАЖДОМ его шаге — медиана коллег там (шаг без коллег — прежняя, сказано); ссылки на него в раздаче
- *    работы (порядок, доли, веса) и в согласовании переходят к новому;
- *  - `--as-lever <цена>`: вместо файла варианта — рычаг `train-slow-<P>-<S>` в `net.levers` той же модели (правка
- *    `person.P.skill.S`) с ЗАДАННОЙ ценой в неделю — тогда его перебирают `ops optimize` и `ops report --levers`.
- *    Цена не выдумывается: без числа отказ. Для `replace` рычага нет (рычаг не умеет убрать человека).
- * Цена обучения/замены в вариант не входит — сравнение (`ops compare`) показывает эффект в модели, не окупаемость.
+ * The slow one is the person with the lowest speed (`skills[S]`) at the step (tie — first in the pool), or `--person`.
+ * The target speed is the median speed of the PEERS at this step (`--to median`, the default) or a number. It is an
+ * ASSUMPTION, not a measurement: "after training they work like a typical peer" — recorded as such in the package assumptions.
+ *  - `train` (default): the same person gets speed = target at the step; other steps, shifts and own spread stay
+ *    (training changes pace, not spread — this is stated);
+ *  - `replace`: the person leaves and a new one (`<id>-new`) takes the place with the same shifts, multitasking and
+ *    rate, but the speed at EACH of their steps is the peers' median there (a step without peers keeps the old speed —
+ *    stated); references to the person in dispatch (order, shares, weights) and in approval move to the new one;
+ *  - `--as-lever <price>`: instead of a variant file — a lever `train-slow-<P>-<S>` in `net.levers` of the same model
+ *    (an edit of `person.P.skill.S`) with the GIVEN price per week — then `ops optimize` and `ops report --levers`
+ *    include it. The price is never invented: no number — refusal. `replace` has no lever (a lever cannot remove a person).
+ * The cost of training/replacement is not part of the variant — `ops compare` shows the effect in the model, not the payback.
  */
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -31,7 +31,7 @@ export interface SlowResult {
   text?: string;
   errors: string[];
   warnings: string[];
-  /** кто, с какой скорости, на какую; новый id (replace) */
+  /** who, from which speed, to which; the new id (replace) */
   change?: { person: string; from: number; to: number; mode: SlowMode; newId?: string; steps: Array<{ step: string; from: number; to: number }> };
   format?: 'package' | 'sandbox-net-0.x';
 }
@@ -43,12 +43,12 @@ const median = (xs: readonly number[]): number => {
 };
 const sig = (x: number): number => +x.toPrecision(4);
 const skillOn = (r: SandboxResource, step: string): number | undefined => (Object.hasOwn(r.skills, step) ? r.skills[step] : undefined);
-/** скорости коллег (кроме `id`) на шаге */
+/** speeds of the peers (everyone but `id`) at the step */
 const peers = (net: SandboxNet, step: string, id: string): number[] => (net.resources ?? []).filter((r) => r.id !== id && skillOn(r, step) !== undefined).map((r) => r.skills[step]!);
 
 /**
- * U3-П13 (Б-724): пути `person.<старый>.…` → `person.<новый>.…`; навыки и свой разброс (`skill.`/`skillCv.`) — null
- * (снять: скорости у замены свои). Путь не про этого человека — в карте его нет.
+ * Paths `person.<old>.…` → `person.<new>.…`; skills and own spread (`skill.`/`skillCv.`) → null (dropped: the
+ * replacement has its own speeds). A path not about this person is absent from the map.
  */
 export function renamePersonPaths(paths: readonly string[], oldId: string, newId: string): Map<string, string | null> {
   const pre = `person.${oldId}.`;
@@ -61,13 +61,13 @@ export function renamePersonPaths(paths: readonly string[], oldId: string, newId
   return m;
 }
 
-/** Чистая часть: модель → вариант (или модель с рычагом). */
+/** Pure part: model → variant (or model with a lever). */
 export function opsSlowApply(text: string, opts: SlowOpts): SlowResult {
   const mode = opts.mode ?? 'train';
   const warnings: string[] = [];
   const fail = (e: string): SlowResult => ({ code: 1, errors: [e], warnings });
   let inPkg: ModelPackage | undefined;
-  try { const k = (JSON.parse(text) as { kind?: unknown } | null)?.kind; if (k === PACKAGE_KIND) inPkg = JSON.parse(text) as ModelPackage; } catch { /* разбор ниже скажет */ }
+  try { const k = (JSON.parse(text) as { kind?: unknown } | null)?.kind; if (k === PACKAGE_KIND) inPkg = JSON.parse(text) as ModelPackage; } catch { /* the parse below will report it */ }
   const t = packageAsSandboxText(text);
   if ('error' in t) return fail(t.error);
   let imp: ReturnType<typeof importSandbox>;
@@ -137,8 +137,8 @@ export function opsSlowApply(text: string, opts: SlowOpts): SlowResult {
     };
     if (JSON.stringify(net0.levers ?? []).includes(`"${who.id}"`) || JSON.stringify(net0.levers ?? []).includes(`person.${who.id}.`)) warnings.push(`рычаги модели ссылаются на «${who.id}» — в варианте его нет, такие рычаги к варианту не применить`);
     if (who.skillCv !== undefined) warnings.push(`свой разброс «${who.id}» у замены не перенесён: у нового человека разброс — шага (допущение)`);
-    // U3-П13 (Б-724): флаг «Людей» (service — служебная роль) едет к замене; пути меток person.<старый>.… —
-    // навыки (их больше нет: у замены свои скорости — допущение) снимаются, прочее (ставка, смены) — на нового
+    // the People flag (service — a service role) moves to the replacement; mark paths person.<old>.… — skills are
+    // dropped (they no longer exist: the replacement's speeds are an assumption), the rest (rate, shifts) moves to the new one
     if (imp.people[who.id] !== undefined) {
       const { [who.id]: oldFields, ...restPeople } = imp.people;
       imp = { ...imp, people: { ...restPeople, [newId]: oldFields! } };
@@ -162,7 +162,7 @@ export function opsSlowApply(text: string, opts: SlowOpts): SlowResult {
   const { blockUses: _b, ...rest } = m.model as Record<string, unknown>;
   const model = { ...rest, timeUnit: inPkg.model.timeUnit } as ModelPackage['model'];
   const aid = `slow-${mode}-${who.id}-${opts.step}`;
-  // U3-П13 (Б-724): старые допущения пакета — пути на ушедшего человека переписаны (навыки — сняты)
+  // old package assumptions — paths to the departed person are rewritten (skills dropped)
   const kept = newId === undefined ? inPkg.assumptions : inPkg.assumptions.flatMap((a) => {
     const ap = (a as { paths?: string[] }).paths;
     if (ap === undefined) return [a];
@@ -172,7 +172,7 @@ export function opsSlowApply(text: string, opts: SlowOpts): SlowResult {
     return [{ ...a, paths }];
   });
   const assumptions = [...kept.filter((a) => a.id !== aid), { id: aid, text: asm, paths: steps.map((s) => `person.${newId ?? who.id}.skill.${s.step}`), origin: 'human' as const }];
-  // U3-П13 (Б-724): параметры пакета (person.<старый>.…) и флаг «Людей» в view — тем же правилом
+  // package parameters (person.<old>.…) and the People flag in view — by the same rule
   let parameters = inPkg.parameters;
   let view = (inPkg as { view?: { people?: Record<string, unknown> } }).view;
   if (newId !== undefined) {

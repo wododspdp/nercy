@@ -1,8 +1,9 @@
 /**
- * U2-П5: `ops import` — сырая выгрузка → общий журнал событий → ops discover даёт модель.
- * Судьи: синтетические выгрузки той же формы, что у настоящих систем (`__fixtures__/import/gen-import-synth.py`: RentProg —
- * форма all_bookings по клиенту RentProg API (private reference case); МИС клиники «строка = визит»; автосервис «строка = заказ-наряд»),
- * НАСТОЯЩИЙ писатель журнала модели (`modelLogCsv` симулятора) и настоящий разбор CSV (`parseCsvReport` через csvTable).
+ * `ops import` — raw export → generic event journal → ops discover yields a model.
+ * Judges: synthetic exports of the same form as real systems (`__fixtures__/import/gen-import-synth.py`: RentProg —
+ * the all_bookings form of the RentProg API client (private reference case); a clinic system with "row = visit"; a car
+ * service with "row = work order"), the REAL writer of the model journal (the simulator's `modelLogCsv`) and the real
+ * CSV parser (`parseCsvReport` via csvTable).
  */
 import { describe, it, expect } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -31,7 +32,7 @@ const AUTO_MAP = JSON.parse(rd('autoservice-orders.map.json')) as ImportMapping;
 const schema = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../contract/output.schema.json', import.meta.url)), 'utf8')) as object;
 const check = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true }).compile(schema);
 
-/** черновик discover по журналу (как ops discover: часы, ISO) */
+/** discover draft from a journal (as ops discover: hours, ISO) */
 const discover = (csv: string) => {
   const p = parseLog(csv);
   expect(p.unrecognized).toEqual([]);
@@ -40,7 +41,7 @@ const discover = (csv: string) => {
 const sumOk = (r: ImportReport): void => { expect(r.rows.used + r.rows.rejected + r.rows.excluded).toBe(r.rows.total); };
 const codes = (r: ImportReport): Record<string, number> => Object.fromEntries(r.rejected.map((x) => [x.code, x.n]));
 const refusal = (f: () => unknown): string[] => { try { f(); } catch (e) { if (e instanceof ImportRefusal) return e.reasons; throw e; } throw new Error('ожидался отказ'); };
-/** маленькая таблица через настоящий разбор CSV */
+/** a small table through the real CSV parser */
 const tbl = (lines: string[]) => csvTable(lines.join('\n') + '\n');
 const LONG: ImportMapping = { case: 'id', step: 'step', arrival: 'a', start: 's', end: 'e', time: { format: 'iso', tz: 'UTC' } };
 
@@ -54,20 +55,20 @@ describe('U2-П5: RentProg (форма all_bookings) → журнал → discov
     const r = importEvents(rentprogTable(RP), RENTPROG_MAPPING, { adapter: 'rentprog', tz: '+04:00' });
     const rep = r.report;
     sumOk(rep);
-    // 48 броней + повтор на стыке страниц
+    // 48 bookings + a repeat at a page boundary
     expect(rep.rows).toEqual({ total: 49, used: 33, rejected: 3, excluded: 13 });
     expect(codes(rep)).toEqual({ 'bad-time': 1, 'end-before-start': 1, 'out-of-domain': 1 });
     expect(rep.rejected.find((x) => x.code === 'bad-time')!.examples[0]!.text).toMatch(/31-02-2026 10:00/);
     expect(Object.fromEntries(rep.excluded.map((x) => [x.reason.slice(0, 9), x.n]))).toEqual({ 'отменена ': 6, 'не выдана': 6, 'полный ду': 1 });
     expect(rep.events).toEqual({ built: 34, duplicates: 1, written: 33 });
     expect(rep.cases).toBe(33);
-    // выданные и не принятые — без «завершено» (не факт по ride)
+    // handed out and not yet returned — no "finished" (ride does not make it a fact)
     expect(rep.missing.end).toBe(6);
     expect(rep.missing.endNotFact).toBe(6);
     expect(rep.tz.applied).toBe('+04:00');
-    expect(rep.tz.ownOffset).toBe(3); // бронь с ISO-датами: поступление, взято, завершено
+    expect(rep.tz.ownOffset).toBe(3); // a booking with ISO dates: arrival, taken, finished
     expect(rep.questions.length).toBe(3);
-    // пояс применён: 21-10-2026 15:00 (+04) → 11:00Z; все времена — план → «восстановлено»
+    // zone applied: 21-10-2026 15:00 (+04) → 11:00Z; all times are planned → "restored"
     const e1 = r.events.find((e) => e.case === '7001')!;
     expect(new Date(e1.arrival * 1000).toISOString()).toBe('2026-10-21T11:00:00.000Z');
     expect(e1.restored).toEqual(['arrival', 'start', 'end']);
@@ -87,7 +88,7 @@ describe('U2-П5: RentProg (форма all_bookings) → журнал → discov
     expect(d.report.cases).toBe(33);
     expect(d.report.steps[0]!.servers).toBeGreaterThanOrEqual(2);
     expect(d.report.errors).toEqual([]);
-    // калибровка не берёт плановые времена: у визитов всё «восстановлено»
+    // calibration does not take planned times: everything in the visits is "restored"
     const ev = readEventsCsv(csv);
     if ('error' in ev) throw new Error(ev.error);
     expect(ev.events.every((e) => (e.restored ?? []).join() === (e.end !== undefined ? 'arrival,start,end' : 'arrival,start'))).toBe(true);
@@ -116,7 +117,7 @@ describe('U2-П5: общий CSV с маппингом — клиника (ст�
     expect(rep.excluded).toEqual([{ reason: 'визит отменён', n: 1 }]);
     expect(rep.unusedColumns).toEqual(['Комментарий']);
     expect(rep.tz).toEqual({ applied: 'Europe/Moscow', ownOffset: 0, converted: 176 * 3 });
-    // номер строки файла: заголовок — 1
+    // file line number: the header is 1
     const lines = CLINIC.trimEnd().split('\n');
     const ex = rep.rejected.find((x) => x.code === 'no-case')!.examples[0]!;
     expect(lines[ex.line - 1]!.startsWith(';первичный;Приём')).toBe(true);
@@ -124,7 +125,7 @@ describe('U2-П5: общий CSV с маппингом — клиника (ст�
   it('исход по словарю: «Ушёл без приёма» → не выполнено; Москва UTC+3', () => {
     expect(r.events.filter((e) => e.outcome !== 'выполнено').map((e) => e.outcome)).toEqual(Array(4).fill('не выполнено (Ушёл без приёма)'));
     const v = r.events.find((e) => e.case === 'V1000' && e.step === 'Регистратура')!;
-    expect(new Date(v.arrival * 1000).toISOString()).toBe('2026-11-02T06:29:00.000Z') // 02.11.2026 09:29 по Москве (UTC+3);
+    expect(new Date(v.arrival * 1000).toISOString()).toBe('2026-11-02T06:29:00.000Z') // 02.11.2026 09:29 Moscow time (UTC+3);
     expect(v.by).toBe('Администратор');
     expect(v.cls).toBe('повторный');
   });
@@ -146,7 +147,7 @@ describe('U2-П5: общий CSV — автосервис (строка = зак
     sumOk(r.report);
     expect(r.report.rows).toEqual({ total: 40, used: 40, rejected: 0, excluded: 0 });
     expect(r.report.events.written).toBe(36 * 3 + 4 * 2);
-    expect(r.report.missing.start).toBe(40); // у «Выдачи» нет «взято»
+    expect(r.report.missing.start).toBe(40); // the hand-out stage has no "taken" time
     const d = discover(r.csv);
     const edge = (f: string, t: string) => d.report.edges.find((e) => e.from === f && e.to === t)?.n;
     expect([edge('Приёмка', 'Ремонт'), edge('Приёмка', 'Выдача'), edge('Ремонт', 'Выдача')]).toEqual([36, 4, 36]);
@@ -342,7 +343,7 @@ describe('U2-П5: находки ревью (опровергатель)', () =>
     const r = importEvents(tbl(['id,a,e,b', '1,2026-01-01T10:00,2026-01-01T11:00,', '1,2026-01-02T10:00,2026-01-02T11:00,', '2,2026-01-01T10:00,,']), W, { adapter: 'csv' });
     expect(codes(r.report)).toEqual({ 'conflict-duplicate': 2 });
     expect(r.events.map((e) => e.case)).toEqual(['2']);
-    // частичное совпадение: шаг A тот же, шаг B новый — тоже противоречие (не «срезать A как дубль»)
+    // partial match: step A is the same, step B is new — also a contradiction (not "drop A as a duplicate")
     const p = importEvents(tbl(['id,a,e,b', '1,2026-01-01T10:00,2026-01-01T11:00,', '1,2026-01-01T10:00,2026-01-01T11:00,2026-01-01T12:00', '2,2026-01-01T10:00,,']), W, { adapter: 'csv' });
     expect(codes(p.report)).toEqual({ 'conflict-duplicate': 2 });
     sumOk(p.report);

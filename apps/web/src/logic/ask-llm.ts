@@ -1,13 +1,13 @@
 /**
- * U3-П10 (этап 13): LLM — подключаемый провайдер. LLM только СОБИРАЕТ команды и ПЕРЕСКАЗЫВАЕТ вывод;
- * всё, что она отдала, проходит детерминированные проверки (`ask-plan.ts`, `ask-retell.ts`) — доверия к ней нет.
+ * The LLM is a pluggable provider. The LLM only ASSEMBLES commands and RETELLS output; everything it returns
+ * goes through deterministic checks (`ask-plan.ts`, `ask-retell.ts`) — it is not trusted.
  *
- * Провайдеры:
- *   - `StubProvider` — записанные ответы (тесты, демо): детерминированно, без сети;
- *   - `ClaudeProvider` — Claude API (Messages API, POST /v1/messages). Ключ — ТОЛЬКО из окружения
- *     (`ANTHROPIC_API_KEY`); без ключа — понятный отказ. Ключ не попадает ни в лог, ни в текст ошибки.
- *     Модель — `claude-opus-5-5` (по умолчанию) или `claude-sonnet-5-5` (`OPS_ASK_MODEL`); иное — отказ.
- *     Сырой HTTP через `fetch`, а не SDK: в lockfile репозитория SDK нет, установка — офлайн (решение потока, отчёт).
+ * Providers:
+ *   - `StubProvider` — recorded answers (tests, demo): deterministic, no network;
+ *   - `ClaudeProvider` — Claude API (Messages API, POST /v1/messages). The key comes ONLY from the environment
+ *     (`ANTHROPIC_API_KEY`); without a key — a clear refusal. The key never reaches a log or an error message.
+ *     Model — `claude-opus-5-5` (default) or `claude-sonnet-5-5` (`OPS_ASK_MODEL`); anything else is refused.
+ *     Raw HTTP via `fetch` rather than the SDK: the SDK is not in the repository lockfile and installs are offline.
  */
 import { ASK_PLAN_FORMAT } from './ask-plan.js';
 import { catalogText } from './ask-catalog.js';
@@ -18,7 +18,7 @@ export interface LlmProvider { readonly name: string; complete(req: LlmRequest):
 
 export class AskLlmError extends Error {}
 
-/** запись заглушки: на реплику — ответ плана и (по желанию) пересказа; `planAfterAnswer` — после ответа владельца */
+/** stub record: for an utterance — the plan answer and (optionally) the retelling; `planAfterAnswer` — after the owner's reply */
 export interface StubRecord { utterance: string; plan: string; retell?: string; planAfterAnswer?: string }
 
 export class StubProvider implements LlmProvider {
@@ -76,7 +76,7 @@ export class ClaudeProvider implements LlmProvider {
           system: req.system,
           messages: [{ role: 'user', content: req.user }],
           output_config: { effort: req.purpose === 'plan' ? 'medium' : 'low' },
-          // без server-side fallbacks: отвечать должна только разрешённая модель (правило этапа 13), отказ — отказ
+          // no server-side fallbacks: only the allowed model may answer; a refusal stays a refusal
         }),
       });
     } catch (e) {
@@ -94,7 +94,7 @@ export class ClaudeProvider implements LlmProvider {
   }
 }
 
-/** текст ошибки API без эха запроса (в нём нет ключа, но и тело запроса не повторяем) */
+/** API error text without echoing the request (it contains no key, but the request body is not repeated either) */
 function safeErr(body: string): string {
   try {
     const m = (JSON.parse(body) as { error?: { message?: string } }).error?.message;
@@ -102,7 +102,7 @@ function safeErr(body: string): string {
   } catch { return ''; }
 }
 
-/* ── подсказки LLM ────────────────────────────────────────────────── */
+/* ── LLM prompts ──────────────────────────────────────────────────── */
 
 export function planSystem(): string {
   return [

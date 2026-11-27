@@ -1,18 +1,18 @@
-/** Журнальная оценка эпизода (движок ставит сам). */
+/** Journal grade of an episode (assigned by the engine itself). */
 export type Journal = '🟢' | '🟡' | '🔴';
 
 export interface EpisodeOutcome {
-  /** число проваленных visible-прогонов до успеха */
+  /** number of failed visible runs before success */
   fails: number;
-  /** прошёл ли hidden-зачёт */
+  /** whether the hidden check passed */
   hiddenPass: boolean;
-  /** был ли хоть один неверный диагноз */
+  /** whether there was at least one wrong diagnosis */
   anyWrongDiagnosis: boolean;
 }
 
 /**
- * 🟢 pass с первой попытки; 🟡 pass после ≥2 фейлов;
- * 🔴 fail + неверный диагноз (или так и не сдал).
+ * 🟢 pass on the first attempt; 🟡 pass after ≥2 fails;
+ * 🔴 fail + wrong diagnosis (or never passed).
  */
 export function gradeEpisode(o: EpisodeOutcome): Journal {
   if (!o.hiddenPass) return o.anyWrongDiagnosis ? '🔴' : '🟡';

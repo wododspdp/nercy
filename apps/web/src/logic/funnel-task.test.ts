@@ -14,9 +14,9 @@ describe('Ф30 · М30.1 воронка Деминга: эталон = алге�
     const truth = funnelTruth(sc);
     const v1 = variance(simulateFunnel(sc, 1, 40_000, 111));
     const v2 = variance(simulateFunnel(sc, 2, 40_000, 111));
-    // правило 1: дисперсия = σ² = 4
+    // rule 1: variance = σ² = 4
     expect(v1).toBeCloseTo(truth.variance[1], 0);
-    // правило 2: РОВНО вдвое хуже — не «немного хуже»
+    // rule 2: EXACTLY twice as bad — not "slightly worse"
     expect(v2 / v1).toBeGreaterThan(1.8);
     expect(v2 / v1).toBeLessThan(2.2);
     expect(truth.ratioToBaseline[2]).toBe(2);
@@ -25,7 +25,7 @@ describe('Ф30 · М30.1 воронка Деминга: эталон = алге�
   it('правило 4 — случайное блуждание: разброс растёт с числом шагов', () => {
     const at = (steps: number): number => {
       const sc = { sigma: 1, steps, rules: [4] as FunnelRule[], context: '' };
-      // дисперсия ПОЗИЦИИ после `steps` шагов, по 400 независимым прогонам
+      // the variance of the POSITION after `steps` steps, over 400 independent runs
       const ends = Array.from({ length: 400 }, (_, k) => {
         const path = simulateFunnel(sc, 4, steps, 5000 + k * 31);
         return path[path.length - 1]!;
@@ -34,7 +34,7 @@ describe('Ф30 · М30.1 воронка Деминга: эталон = алге�
     };
     const v10 = at(10);
     const v40 = at(40);
-    // Var(n) = n·σ² ⇒ учетверение шагов учетверяет дисперсию
+    // Var(n) = n·σ² ⇒ quadrupling the steps quadruples the variance
     expect(v40 / v10).toBeGreaterThan(2.5);
     expect(v40 / v10).toBeLessThan(6);
   });
@@ -42,10 +42,10 @@ describe('Ф30 · М30.1 воронка Деминга: эталон = алге�
   it('ответ зависит И от σ, И от числа шагов — одного числа из условия не хватает', () => {
     for (const sigma of [0.5, 2, 17]) {
       const t = funnelTruth({ sigma, steps: 12, rules: [1, 2, 4], context: '' });
-      // отношения дисперсий по-прежнему константны — поэтому их и НЕ спрашиваем
+      // the variance ratios are still constant — which is why we do NOT ask for them
       expect(t.ratioToBaseline[2]).toBe(2);
       expect(t.ratioToBaseline[4]).toBe(12);
-      // а спрашиваемое СКО не совпадает ни с σ, ни с числом шагов
+      // and the SD we ask for matches neither σ nor the number of steps
       expect(t.sd[2]).toBeCloseTo(sigma * Math.SQRT2, 9);
       expect(t.sd[4]).toBeCloseTo(sigma * Math.sqrt(12), 9);
       expect(t.sd[4]).not.toBeCloseTo(12, 3);
@@ -54,12 +54,12 @@ describe('Ф30 · М30.1 воронка Деминга: эталон = алге�
 
   it('🔴 ЧИТЕРЫ, найденные ревью: ни один не проходит (замер на сидах UI)', () => {
     /**
-     * Первая редакция спрашивала ОТНОШЕНИЕ и читалась на 100%: эталон правила 2
-     * был константой 2.0, а эталон правила 4 равнялся числу шагов, напечатанному
-     * в условии. Теперь спрашивается СКО в абсолютных единицах — проверяем
-     * КАЖДУЮ стратегию, которой это ловилось.
+     * The first version asked for the RATIO and was readable off the statement 100% of the time: the reference for rule 2
+     * was the constant 2.0, and the reference for rule 4 equalled the number of steps printed
+     * in the statement. Now the SD in absolute units is asked — we check
+     * EVERY strategy that used to pass.
      */
-    const seeds = Array.from({ length: 300 }, (_, i) => (i + 1) * 613 + 29); // ровно то, что даёт UI
+    const seeds = Array.from({ length: 300 }, (_, i) => (i + 1) * 613 + 29); // exactly what the UI produces
     const rate = (policy: (sc: ReturnType<typeof generateFunnel>) => Partial<Record<FunnelRule, number>>): number => {
       let passed = 0;
       for (const seed of seeds) {
@@ -68,17 +68,17 @@ describe('Ф30 · М30.1 воронка Деминга: эталон = алге�
       }
       return passed / seeds.length;
     };
-    // стратегия, пробившая первую редакцию: «отношения» 1 / 2 / steps
+    // the strategy that broke the first version: "ratios" 1 / 2 / steps
     expect(rate((sc) => ({ 1: 1, 2: 2, 4: sc.steps }))).toBe(0);
-    // «повторить напечатанные числа»: σ и число шагов
+    // "repeat the printed numbers": σ and the number of steps
     expect(rate((sc) => ({ 1: sc.sigma, 2: sc.sigma, 4: sc.steps }))).toBe(0);
-    // «вмешательство нейтрально»: везде σ
+    // "the intervention is neutral": σ everywhere
     expect(rate((sc) => ({ 1: sc.sigma, 2: sc.sigma, 4: sc.sigma }))).toBe(0);
-    // «удвоить всё»
+    // "double everything"
     expect(rate((sc) => ({ 1: sc.sigma, 2: 2 * sc.sigma, 4: 2 * sc.sigma }))).toBe(0);
-    // «перепутать дисперсию и разброс» — правдоподобная ошибка, тоже не проходит
+    // "confuse variance with spread" — a plausible error, does not pass either
     expect(rate((sc) => ({ 1: sc.sigma, 2: 2 * sc.sigma, 4: sc.steps * sc.sigma }))).toBe(0);
-    // ЧЕСТНЫЙ маршрут (σ, σ√2, σ√n) проходит везде
+    // the HONEST route (σ, σ√2, σ√n) passes everywhere
     expect(rate((sc) => ({ 1: sc.sigma, 2: sc.sigma * Math.SQRT2, 4: sc.sigma * Math.sqrt(sc.steps) }))).toBe(1);
   });
 

@@ -1,66 +1,66 @@
 /**
- * СПРАВОЧНИК → ПЕРЕМЕННЫЕ: одна величина — одна переменная, остальное — алиасы.
+ * REFERENCE CATALOG → VARIABLES: one quantity is one variable, the rest are aliases.
  *
- * Аудит docs/audit/inventory-tabs.md §4.4 нашёл дубли по именам среди 456
- * записей справочника (REF_TERMS, REF_FORMULAS, REF_METRICS, REF_PRINCIPLES,
- * GLOSSARY). Здесь группировка воспроизводится ДЕТЕРМИНИРОВАННЫМ кодом; сам
- * справочник (@ops/tasks) только читается и не меняется.
+ * An audit found name duplicates among the 456
+ * reference entries (REF_TERMS, REF_FORMULAS, REF_METRICS, REF_PRINCIPLES,
+ * GLOSSARY). Here the grouping is reproduced by DETERMINISTIC code; the reference
+ * catalog itself (@ops/tasks) is only read, never modified.
  *
- * ── Идентификаторы ────────────────────────────────────────────────────────
- * id записей REF_* берутся как есть (t-/m-/f-/p-). Записи старого GLOSSARY
- * получают префикс `core:` (как в аудите: core:little, core:wip): их голые id
- * (`little`, `wip`) — отдельное пространство имён.
+ * ── Identifiers ───────────────────────────────────────────────────────────
+ * ids of REF_* entries are taken as is (t-/m-/f-/p-). Entries of the old GLOSSARY
+ * get the prefix `core:` (as in the audit: core:little, core:wip): their bare ids
+ * (`little`, `wip`) are a separate namespace.
  *
- * ── Имена записи ──────────────────────────────────────────────────────────
- * REF_*: `en` и `ru`. GLOSSARY: `term` (одно имя, язык смешанный).
+ * ── Entry names ───────────────────────────────────────────────────────────
+ * REF_*: `en` and `ru`. GLOSSARY: `term` (one name, mixed language).
  *
- * ── Нормализация имени (normalizeName) ────────────────────────────────────
- *  1. NFKC, нижний регистр, ё→е;
- *  2. содержимое круглых скобок ВЫРЕЗАЕТСЯ вместе со скобками
- *     («WIP (Work in Process)» → «wip»): в скобках живут расшифровки и
- *     уточнения, а не имя;
- *  3. апострофы удаляются без пробела («Little's» → «littles»);
- *  4. любая последовательность не-букв и не-цифр → один пробел
- *     («Drum-Buffer-Rope» → «drum buffer rope», «Cp / Cpk» → «cp cpk»);
- *  5. служебные слова-артикли `the`, `a`, `an` выбрасываются;
- *  6. пустой результат — не ключ.
+ * ── Name normalization (normalizeName) ────────────────────────────────────
+ *  1. NFKC, lower case, ё→е;
+ *  2. the content of parentheses is CUT OUT together with the parentheses
+ *     ("WIP (Work in Process)" → "wip"): parentheses hold expansions and
+ *     clarifications, not the name;
+ *  3. apostrophes are removed without a space ("Little's" → "littles");
+ *  4. any run of non-letters and non-digits → one space
+ *     ("Drum-Buffer-Rope" → "drum buffer rope", "Cp / Cpk" → "cp cpk");
+ *  5. the articles `the`, `a`, `an` are dropped;
+ *  6. an empty result is not a key.
  *
- * ── Что склеивается ───────────────────────────────────────────────────────
- * Две записи — одна группа, если у них совпал хотя бы один нормализованный
- * ключ. Группы объединяются транзитивно (union-find): A~B по EN-имени и B~C
- * по RU-имени дают одну группу {A,B,C}.
+ * ── What gets merged ──────────────────────────────────────────────────────
+ * Two entries form one group if at least one normalized key
+ * matches. Groups are merged transitively (union-find): A~B by the EN name and B~C
+ * by the RU name give one group {A,B,C}.
  *
- * Два исключения (обе — против ЛОЖНОЙ склейки, обе под тестом):
- *  · GENERIC_KEYS: ключ из одного родового слова («law», «закон») не склеивает.
- *    После вырезания скобок «Law (Utilization)», «Law (Capacity)» и ещё два
- *    закона Factory Physics превращаются в голое «law» — это разные законы.
- *  · KEY_EXCLUSIONS: запись не отдаёт конкретный ключ. m-throughput-money
- *    («Throughput (T, throughput accounting)», единица `$/time`) — проход ToC в
- *    деньгах; по ключу «throughput» он склеился бы с m-throughput (TH, `units/time`).
- *    Разная единица — разные величины.
+ * Two exceptions (both against FALSE merging, both under test):
+ *  · GENERIC_KEYS: a key made of one generic word ("law", «закон») does not merge.
+ *    After cutting the parentheses, "Law (Utilization)", "Law (Capacity)" and two more
+ *    Factory Physics laws turn into a bare "law", yet they are different laws.
+ *  · KEY_EXCLUSIONS: an entry does not contribute a specific key. m-throughput-money
+ *    ("Throughput (T, throughput accounting)", unit `$/time`) is ToC throughput in
+ *    money; by the key "throughput" it would merge with m-throughput (TH, `units/time`).
+ *    A different unit means different quantities.
  *
- * ── Почему не 61, а меньше (см. тест) ─────────────────────────────────────
- * Аудит считал «группой» каждое РАЗЛИЧНОЕ множество записей с общим именем
- * (без транзитивного слияния): при правилах 1–6 и без исключений таких
- * множеств ровно 61. Одна и та же пара обычно совпадает и по EN, и по RU, а
- * множества разного состава (например, {t-arl, m-arl} по «arl» и
- * {t-arl, m-arl, f-arl-shewhart} по RU-имени) — это одна величина. После
- * union-find остаётся 50 групп (119 записей); исключения число групп не
- * меняют (50, 115 записей) — см. тест «ФАКТ после union-find».
+ * ── Why fewer than 61 (see the test) ──────────────────────────────────────
+ * The audit counted as a "group" every DISTINCT set of entries sharing a name
+ * (without transitive merging): under rules 1–6 and without exceptions there are
+ * exactly 61 such sets. The same pair usually matches by both EN and RU, and
+ * sets of different composition (e.g. {t-arl, m-arl} by "arl" and
+ * {t-arl, m-arl, f-arl-shewhart} by the RU name) are one quantity. After
+ * union-find 50 groups remain (119 entries); the exceptions do not change the
+ * number of groups (50, 115 entries); see the test «ФАКТ после union-find».
  *
- * ── Каноническая запись группы ────────────────────────────────────────────
- * Приоритет вида: metric > formula > term > principle > core; при равенстве —
- * меньший id (сравнение строк по кодам, без локали).
- * Почему метрика выше формулы: переменная — это величина с ЕДИНИЦЕЙ и
- * ОПРЕДЕЛЕНИЕМ. Оба поля в справочнике есть только у метрики (RefMetric.unit,
- * RefMetric.definition). Формула (RefFormula) — отношение между несколькими
- * величинами, у неё нет ни единицы, ни определения. Термин — определение без
- * единицы; принцип — закон/эвристика; core — старый упрощённый глоссарий.
+ * ── Canonical entry of a group ────────────────────────────────────────────
+ * Kind priority: metric > formula > term > principle > core; on a tie the
+ * smaller id (string comparison by code units, no locale).
+ * Why a metric outranks a formula: a variable is a quantity with a UNIT and a
+ * DEFINITION. Only a metric has both fields in the reference catalog (RefMetric.unit,
+ * RefMetric.definition). A formula (RefFormula) is a relation between several
+ * quantities and has neither a unit nor a definition. A term is a definition without
+ * a unit; a principle is a law/heuristic; core is the old simplified glossary.
  *
  * ── variable / concept ───────────────────────────────────────────────────
- * Группа — `variable`, если в ней есть метрика или формула; иначе `concept`
- * (понятие, закон, эвристика: не величина). concept-группы в каталог
- * переменных не попадают, но их алиасы связываются (canonicalOf работает).
+ * A group is a `variable` if it contains a metric or a formula; otherwise a `concept`
+ * (a notion, law or heuristic: not a quantity). concept groups do not enter the
+ * variable catalog, but their aliases are still linked (canonicalOf works).
  */
 
 import {
@@ -72,18 +72,18 @@ import {
 } from '@ops/tasks';
 import type { VarDef } from './types.js';
 
-/* ── записи справочника в одном виде ──────────────────────────────────── */
+/* ── reference entries in one shape ───────────────────────────────────── */
 
 export type RefKind = 'metric' | 'formula' | 'term' | 'principle' | 'core';
 
-/** Порядок = приоритет канонической записи (меньше — сильнее). */
+/** Order = priority of the canonical entry (lower is stronger). */
 export const KIND_PRIORITY: readonly RefKind[] = ['metric', 'formula', 'term', 'principle', 'core'];
 
 export interface RefRecord {
   id: string;
   kind: RefKind;
   names: string[];
-  /** определение КАК ЕСТЬ (метрика/термин/core), у формулы и принципа — нет */
+  /** the definition AS IS (metric/term/core); a formula and a principle have none */
   definition?: string;
   unit?: string;
 }
@@ -101,7 +101,7 @@ function collectRecords(): RefRecord[] {
 export const REF_RECORDS: readonly RefRecord[] = collectRecords();
 const BY_ID = new Map(REF_RECORDS.map((r) => [r.id, r]));
 
-/* ── нормализация ─────────────────────────────────────────────────────── */
+/* ── normalization ────────────────────────────────────────────────────── */
 
 const STOP_WORDS = new Set(['the', 'a', 'an']);
 
@@ -116,10 +116,10 @@ export function normalizeName(name: string): string {
     .join(' ');
 }
 
-/** Ключ из одного родового слова не идентифицирует величину. */
+/** A key made of one generic word does not identify a quantity. */
 export const GENERIC_KEYS: ReadonlySet<string> = new Set(['law', 'закон']);
 
-/** Запись → ключи, которые она НЕ отдаёт (с причиной). */
+/** Entry → the keys it does NOT contribute (with the reason). */
 export const KEY_EXCLUSIONS: Readonly<Record<string, { keys: string[]; why: string }>> = {
   'm-throughput-money': {
     keys: ['throughput'],
@@ -128,11 +128,11 @@ export const KEY_EXCLUSIONS: Readonly<Record<string, { keys: string[]; why: stri
 };
 
 export interface GroupingOptions {
-  /** применять GENERIC_KEYS и KEY_EXCLUSIONS (false — «как в аудите») */
+  /** apply GENERIC_KEYS and KEY_EXCLUSIONS (false = "as in the audit") */
   exclusions: boolean;
 }
 
-/** Нормализованный ключ → множество id записей с таким именем. */
+/** Normalized key → the set of ids of entries with that name. */
 export function collectNameKeys(opts: GroupingOptions = { exclusions: true }): Map<string, Set<string>> {
   const keys = new Map<string, Set<string>>();
   for (const r of REF_RECORDS) {
@@ -160,7 +160,7 @@ export class UnionFind {
       if (p === root) break;
       root = p;
     }
-    // сжатие пути
+    // path compression
     let cur = x;
     while (cur !== root) {
       const next = this.parent.get(cur) ?? cur;
@@ -176,7 +176,7 @@ export class UnionFind {
   }
 }
 
-/** Классы эквивалентности (только размер ≥ 2), каждый — отсортированный список id. */
+/** Equivalence classes (size ≥ 2 only), each a sorted list of ids. */
 export function groupIds(opts: GroupingOptions = { exclusions: true }): string[][] {
   const uf = new UnionFind();
   for (const ids of collectNameKeys(opts).values()) {
@@ -200,7 +200,7 @@ function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/* ── каноническая запись ──────────────────────────────────────────────── */
+/* ── canonical entry ──────────────────────────────────────────────────── */
 
 export function pickCanonical(ids: readonly string[]): string {
   let best = ids[0]!;
@@ -212,13 +212,13 @@ export function pickCanonical(ids: readonly string[]): string {
   return best;
 }
 
-/* ── экспорт групп ────────────────────────────────────────────────────── */
+/* ── exporting groups ─────────────────────────────────────────────────── */
 
 export interface ReferenceGroup {
   canonical: string;
   aliases: string[];
   kind: 'variable' | 'concept';
-  /** исходные имена всех записей группы (без повторов, в порядке id) */
+  /** original names of all entries of the group (deduplicated, in id order) */
   names: string[];
 }
 
@@ -245,28 +245,28 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = buildGroups();
 const GROUP_OF = new Map<string, ReferenceGroup>();
 for (const g of REFERENCE_GROUPS) for (const id of [g.canonical, ...g.aliases]) GROUP_OF.set(id, g);
 
-/** Каноническая запись для id; вне групп — сам id. Идемпотентна. */
+/** Canonical entry for an id; outside groups, the id itself. Idempotent. */
 export function canonicalOf(id: string): string {
   return GROUP_OF.get(id)?.canonical ?? id;
 }
 
-/** Все НЕканонические записи группы, в которую входит id ([] вне групп). */
+/** All NON-canonical entries of the group containing id ([] outside groups). */
 export function aliasesOf(id: string): string[] {
   return [...(GROUP_OF.get(id)?.aliases ?? [])];
 }
 
-/* ── черновые паспорта переменных ─────────────────────────────────────── */
+/* ── draft variable definitions ───────────────────────────────────────── */
 
 export type ReferenceVarSeed = Pick<VarDef, 'id' | 'name' | 'meaning' | 'unit' | 'scope' | 'kind' | 'aliases'> & {
-  /** запись справочника, из которой взят паспорт */
+  /** the reference entry the definition was taken from */
   source: string;
-  /** откуда взято определение (id записи) — если не из канонической */
+  /** where the meaning text was taken from (entry id), if not from the canonical entry */
   meaningFrom?: string;
-  /** что владельцу уточнить */
+  /** what the owner should clarify */
   notes: string[];
 };
 
-/** id справочника → id переменной: [a-z0-9_]. */
+/** reference id → variable id: [a-z0-9_]. */
 export function toVarId(refId: string): string {
   return refId.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 }
@@ -277,10 +277,10 @@ function ruName(r: RefRecord): string {
 }
 
 /**
- * Паспорта-черновики: по одной переменной на каждую variable-группу и на каждую
- * метрику/формулу вне групп. concept-группы и одиночные термины/принципы сюда
- * не входят. Определение и единица — ДОСЛОВНО из справочника; единицы нет —
- * пустая строка и пометка. Ничего не выдумывается.
+ * Draft definitions: one variable per variable group and per
+ * metric/formula outside groups. concept groups and standalone terms/principles are not
+ * included. The definition and the unit are taken VERBATIM from the reference catalog; with no unit,
+ * an empty string and a note. Nothing is invented.
  */
 export function REFERENCE_VARIABLE_SEEDS(): ReferenceVarSeed[] {
   const out: ReferenceVarSeed[] = [];
@@ -298,7 +298,7 @@ export function REFERENCE_VARIABLE_SEEDS(): ReferenceVarSeed[] {
     let meaning = c.definition ?? '';
     let meaningFrom: string | undefined;
     if (meaning === '') {
-      // у формулы определения нет — берём дословно у записи той же группы по приоритету
+      // a formula has no definition: take it verbatim from an entry of the same group, by priority
       const donor = members
         .filter((id) => id !== canonical && BY_ID.get(id)!.definition)
         .sort((a, b) => KIND_PRIORITY.indexOf(BY_ID.get(a)!.kind) - KIND_PRIORITY.indexOf(BY_ID.get(b)!.kind) || cmp(a, b))[0];

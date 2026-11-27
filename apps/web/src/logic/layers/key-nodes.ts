@@ -1,17 +1,17 @@
 /**
- * Режим «Все слои»: ключевой узел — тот, где красных слоёв не меньше порога.
+ * "All layers" mode: a key node is one where the number of red layers reaches the threshold.
  *
- * Порог = min(config.keyNodeMinRed, число включённых АКТИВНЫХ слоёв): при двух
- * включённых слоях требовать три красных значит, что ключевых не бывает никогда.
- * `soon`-слои не считаются ни в пороге, ни в красных (их зона всегда `none`).
+ * Threshold = min(config.keyNodeMinRed, number of enabled ACTIVE layers): with two
+ * enabled layers, requiring three red ones would mean there are never any key nodes.
+ * `soon` layers count neither towards the threshold nor as red (their zone is always `none`).
  */
 import type { LayerId, LayerInput, LayersConfig } from './types.js';
 import { layerById } from './registry.js';
 
 /**
- * Эффективный порог. При 0 включённых активных слоях → 0, что означает
- * «ключевых узлов нет» (см. `keyNodes`); иначе значение ≥ 1, даже если в
- * конфиге keyNodeMinRed < 1 (иначе ключевым стал бы каждый узел).
+ * Effective threshold. With 0 enabled active layers → 0, which means
+ * "there are no key nodes" (see `keyNodes`); otherwise a value ≥ 1, even if
+ * keyNodeMinRed < 1 in the config (otherwise every node would become key).
  */
 export function effectiveKeyThreshold(config: LayersConfig, enabledActiveCount: number): number {
   if (enabledActiveCount <= 0) return 0;
@@ -19,9 +19,9 @@ export function effectiveKeyThreshold(config: LayersConfig, enabledActiveCount: 
 }
 
 /**
- * Слои, которые СЧИТАЮТСЯ: включённые, активные, без повторов и с данными. Слой без
- * данных (`hasData` → false) нейтрален — ни в пороге, ни в красных (решение владельца
- * 29.09: выключение «Систем» по умолчанию прятало этот баг, а не чинило).
+ * Layers that COUNT: enabled, active, deduplicated and with data. A layer without
+ * data (`hasData` → false) is neutral — it counts neither towards the threshold nor as red
+ * (disabling the "Systems" layer by default only hid this bug instead of fixing it).
  */
 export function countedLayers(input: LayerInput, enabled: LayerId[]): LayerId[] {
   return [...new Set(enabled)].filter((id) => {
@@ -30,16 +30,16 @@ export function countedLayers(input: LayerInput, enabled: LayerId[]): LayerId[] 
   });
 }
 
-/** Слои (из включённых активных), в которых узел `targetId` в красной зоне. */
+/** Layers (among the enabled active ones) in which node `targetId` is in the red zone. */
 export function redLayersAt(input: LayerInput, enabled: LayerId[], targetId: string): LayerId[] {
   return countedLayers(input, enabled).filter((id) => layerById(id)!.zone(input, targetId) === 'red');
 }
 
 /**
- * Порог узла (ревью слоя «Люди», HIGH): считаются слои, ПРИМЕНИМЫЕ к узлу — зона не `none`.
- * Слой с данными, но не про этот узел («Люди» на станции со своими приборами), порог узла
- * не поднимает: иначе станция вне пула не могла стать ключевой. Узел, к которому применим
- * лишь один слой из нескольких, ключевым не считается — ключевой узел = схождение слоёв.
+ * Node threshold: only layers APPLICABLE to the node count — those whose zone is not `none`.
+ * A layer that has data but is not about this node ("People" on a station with its own servers)
+ * does not raise the node's threshold: otherwise a station outside the pool could never become key.
+ * A node to which only one of several layers applies is not key — a key node is where layers converge.
  */
 export function keyThresholdAt(input: LayerInput, enabled: LayerId[], targetId: string): number {
   const counted = countedLayers(input, enabled);
@@ -48,7 +48,7 @@ export function keyThresholdAt(input: LayerInput, enabled: LayerId[], targetId: 
   return effectiveKeyThreshold(input.config, here);
 }
 
-/** Id узлов, у которых красных слоёв ≥ порога узла. */
+/** Ids of the nodes whose number of red layers is ≥ the node threshold. */
 export function keyNodes(input: LayerInput, enabled: LayerId[], nodeIds: string[]): string[] {
   return nodeIds.filter((id) => {
     const t = keyThresholdAt(input, enabled, id);

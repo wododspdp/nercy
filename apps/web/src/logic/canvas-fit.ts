@@ -1,9 +1,9 @@
 /**
- * UX-аудит 06.11: «вписать всё» сжимало цепочку из пяти шагов до масштаба 0,6 — текст узла 12,5 px
- * становился ≈ 7 px, на 1920 граф был островком в центре, на 1280 уезжал за левый край, после
- * добавления шага новые узлы оставались за краем. Здесь — ЧИТАЕМОЕ вписывание: масштаб не ниже
- * READABLE_MIN_ZOOM; не помещается — граф прижат к левому краю (процесс читается с начала), а
- * «показать всё целиком» остаётся у кнопки ⛶.
+ * "Fit all" used to shrink a five-step chain to zoom 0.6 — 12.5 px node text became ≈ 7 px; at 1920 the
+ * graph was an island in the centre, at 1280 it ran off the left edge, and after adding a step the new
+ * nodes stayed off-screen. This module implements a READABLE fit: zoom never drops below
+ * READABLE_MIN_ZOOM; if the graph does not fit, it is aligned to the left edge (the process reads from
+ * its start), and "show everything" remains available via the ⛶ button.
  */
 export const READABLE_MIN_ZOOM = 0.85;
 export const READABLE_MAX_ZOOM = 1.15;
@@ -19,15 +19,15 @@ export function readableViewport(b: Bounds, size: Size, min = READABLE_MIN_ZOOM,
   const zoom = Math.min(max, Math.max(min, fit));
   const w = b.width * zoom;
   const h = b.height * zoom;
-  // помещается — по центру; нет — начало процесса у левого края (и верх у верхнего)
+  // fits — centre it; does not fit — the start of the process goes to the left edge (and the top to the top edge)
   const x = w <= size.w - 2 * pad ? (size.w - w) / 2 - b.x * zoom : pad - b.x * zoom;
   const y = h <= size.h - 2 * pad ? (size.h - h) / 2 - b.y * zoom : pad - b.y * zoom;
   return { x, y, zoom };
 }
 
 /**
- * UX-аудит 06.11 (CDP): добавили шаг — он выбран, но читаемое вписывание оставило его за краем.
- * Сдвиг вида, чтобы прямоугольник узла (в координатах холста) целиком попал в кадр; масштаб тот же.
+ * A newly added step is selected, but the readable fit may leave it off-screen.
+ * Shifts the view so that the node's rectangle (in canvas coordinates) is fully in frame; the zoom is unchanged.
  */
 export function keepInView(v: Viewport, node: Bounds, size: Size, pad = FIT_PAD): Viewport {
   const l = node.x * v.zoom + v.x;
@@ -43,12 +43,12 @@ export function keepInView(v: Viewport, node: Bounds, size: Size, pad = FIT_PAD)
   return { x: v.x + dx, y: v.y + dy, zoom: v.zoom };
 }
 
-/** Размер узла-линзы по CSS — для узлов, которые React Flow ещё не измерил (за кадром их не меряют). */
+/** Lens node size per CSS — for nodes React Flow has not measured yet (off-screen nodes are not measured). */
 export const NODE_FALLBACK = { width: 250, height: 80 } as const;
 
 /**
- * Границы набора узлов. CDP 06.11: ожидание «все узлы измерены» блокировало вписывание через раз —
- * новый узел за кадром не измеряется, и набор пропускался. Неизмеренный узел — размер по CSS.
+ * Bounds of a set of nodes. Waiting for "all nodes measured" blocked the fit every other time — a new
+ * off-screen node is never measured, so the set was skipped. An unmeasured node gets its CSS size.
  */
 export function boundsOf(nodes: ReadonlyArray<{ x: number; y: number; width?: number | undefined; height?: number | undefined }>): Bounds | null {
   if (nodes.length === 0) return null;
@@ -63,9 +63,9 @@ export function boundsOf(nodes: ReadonlyArray<{ x: number; y: number; width?: nu
 }
 
 /**
- * Ревью UX (С5): перевписывание сбивало ручной сдвиг при каждой смене набора узлов на холсте — переключение линзы
- * (скрытые / боковые узлы), удаление шага, откат. Вписываем только при первом показе и когда в СЕТИ появился новый
- * шаг (его надо показать); удаление и смена линзы вид не трогают.
+ * Re-fitting used to discard the user's manual pan on every change of the node set on the canvas — switching
+ * the lens (hidden / side nodes), deleting a step, undo. We fit only on first display and when a new step
+ * appears in the NETWORK (it has to be shown); deletion and lens changes leave the view alone.
  */
 export function shouldRefit(prev: readonly string[] | null, next: readonly string[]): boolean {
   if (next.length === 0) return false;
@@ -75,9 +75,9 @@ export function shouldRefit(prev: readonly string[] | null, next: readonly strin
 }
 
 /**
- * CDP 07.11: после «Сброса» / загрузки сети вид оставался там, где была прежняя длинная цепочка, — ни одного шага в
- * кадре, а id новых шагов (S2, S3) совпадали с прежними, и «новым шагом» не считались. Ни одного шага в кадре —
- * вписать заново.
+ * After "Reset" / loading a network the view stayed where the previous long chain had been — no step in frame,
+ * while the new steps' ids (S2, S3) coincided with the old ones and did not count as "new". If no step is in
+ * frame, fit again.
  */
 export function noneInView(v: Viewport, boxes: readonly Bounds[], size: Size): boolean {
   if (boxes.length === 0) return false;

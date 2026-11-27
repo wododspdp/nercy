@@ -6,18 +6,18 @@ export interface LlmOpts {
   retries?: number;
 }
 
-/** Тип функции LLM — для инъекции мока в тестах (сеть не дёргается). */
+/** LLM function type — lets tests inject a mock (no network calls). */
 export type LlmFn = (system: string, userText: string, opts?: LlmOpts) => Promise<string>;
 
 /**
- * НЕУСТРАНИМЫЙ ОТКАЗ КОНФИГУРАЦИИ — отдельный тип, а не обычная ошибка.
+ * AN UNRECOVERABLE CONFIGURATION FAILURE — a separate type, not an ordinary error.
  *
- * Аудит 15.09: без ключа `/api/llm/generate` отдавал HTTP 200 и
+ * Without a key `/api/llm/generate` returned HTTP 200 and
  * `{ok:false, attempts:4, rejections:["#1: сбой — ANTHROPIC_API_KEY не задан", …×4]}`,
- * тогда как `/api/llm/explain` на том же инстансе честно отдавал 502. Отказ
- * настройки выглядел как «модель четыре раза сгенерила брак» — и на него
- * тратилось 4 попытки × (1 + 2 ретрая). Повтор не лечит отсутствие ключа:
- * такую ошибку цикл обязан пропускать наружу, а не складывать в счётчик.
+ * while `/api/llm/explain` on the same instance honestly returned 502. A configuration
+ * failure looked like "the model generated garbage four times" — and 4 attempts ×
+ * (1 + 2 retries) were spent on it. Retrying does not cure a missing key:
+ * the loop must let such an error propagate instead of adding it to the counter.
  */
 export class LlmConfigError extends Error {
   constructor(message: string) {
@@ -27,8 +27,8 @@ export class LlmConfigError extends Error {
 }
 
 /**
- * Вызов Anthropic Messages API (claude-sonnet-5). Ключ из env.
- * Ретраи с backoff на 429/5xx/сетевые; таймаут через AbortController.
+ * Calls the Anthropic Messages API (claude-sonnet-5). The key comes from env.
+ * Retries with backoff on 429/5xx/network errors; timeout via AbortController.
  */
 export const callAnthropic: LlmFn = async (system, userText, opts = {}) => {
   const key = CONFIG.apiKey;
@@ -52,7 +52,7 @@ export const callAnthropic: LlmFn = async (system, userText, opts = {}) => {
         body: JSON.stringify({
           model: CONFIG.model,
           max_tokens: maxTokens,
-          // temperature НЕ отправляем: модели Claude 5 (claude-sonnet-5) его депрекейтнули
+          // temperature is NOT sent: Claude 5 models (claude-sonnet-5) deprecated it
           system,
           messages: [{ role: 'user', content: userText }],
         }),

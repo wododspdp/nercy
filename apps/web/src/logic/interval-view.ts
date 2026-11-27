@@ -1,33 +1,33 @@
 /**
- * Ф42 — как показывать интервал, чтобы его нельзя было прочитать неправильно.
+ * How to show an interval so that it cannot be misread.
  *
- * Чистая логика без React: степень широты интервала и геометрия его отрисовки
- * считаются здесь и здесь же тестируются.
+ * Pure logic without React: the width grade of an interval and the geometry of its
+ * rendering are computed here and tested here.
  *
- * Правило фазы: **широкий интервал обязан выглядеть тревожно, а не аккуратно.**
- * Поэтому степень широты — не украшение, а канал информации, и она кодируется
- * ДВУМЯ независимыми каналами (подпись + геометрия), а не цветом (WCAG 1.4.1).
+ * The rule: **a wide interval must look alarming, not neat.**
+ * So the width grade is not decoration but an information channel, and it is encoded
+ * by TWO independent channels (label + geometry), not by colour (WCAG 1.4.1).
  */
 
-/** Степень широты — по отношению ширины интервала к самой оценке. */
+/** Width grade — by the ratio of the interval width to the estimate itself. */
 export type IntervalGrade = 'narrow' | 'moderate' | 'wide' | 'wider-than-estimate' | 'unbounded';
 
 export interface GradeInfo {
   grade: IntervalGrade;
-  /** (hi−lo)/|value|. Infinity, если оценка нулевая или граница бесконечна. */
+  /** (hi−lo)/|value|. Infinity if the estimate is zero or a bound is infinite. */
   relative: number;
-  /** Подпись — второй канал помимо геометрии. */
+  /** Label — the second channel besides geometry. */
   label: string;
-  /** Значок — третий канал; для спокойных степеней его нет. */
+  /** Icon — the third channel; calm grades have none. */
   icon: string;
 }
 
 /**
- * Пороги выбраны так, чтобы «широкий» начинался там, где интервал перестаёт
- * позволять принять решение: при ширине больше половины оценки верхняя и нижняя
- * границы отличаются в полтора раза и более, и рекомендация на одной границе
- * может не совпадать с рекомендацией на другой (это ровно то, что Ф41 проверяет
- * прогонами по сценариям).
+ * The thresholds are chosen so that "wide" starts where the interval stops
+ * supporting a decision: with a width above half of the estimate the upper and lower
+ * bounds differ by a factor of 1.5 or more, and the recommendation at one bound
+ * may differ from the recommendation at the other (exactly what the scenario
+ * runs of the recommendation check).
  */
 export function gradeInterval(value: number, lo: number, hi: number): GradeInfo {
   if (!Number.isFinite(lo) || !Number.isFinite(hi) || !Number.isFinite(value) || value === 0) {
@@ -44,33 +44,33 @@ export function gradeInterval(value: number, lo: number, hi: number): GradeInfo 
   return { grade: 'narrow', relative, label: 'узкий интервал', icon: '' };
 }
 
-/** Домен оси. Пустой домен схлопнут не будет: иначе делить не на что. */
+/** Axis domain. An empty domain is never collapsed: otherwise there is nothing to divide by. */
 export interface Domain { min: number; max: number }
 
 /**
- * Полуширина относительной шкалы: ось идёт от −50% до +50% от оценки.
+ * Half-width of the relative scale: the axis runs from −50% to +50% of the estimate.
  *
- * Абсолютная шкала здесь была ошибкой первого захода: у λ, τ, cv и W разные
- * единицы и разные порядки, поэтому длина уса в абсолютных координатах ничего
- * не сообщала — сравнить строки между собой было нельзя, а без сравнения
- * картинка не давала ничего сверх текста. На относительной шкале длина уса
- * означает одно и то же в каждой строке: «на сколько процентов гуляет оценка».
+ * An absolute scale was a mistake of the first attempt: λ, τ, cv and W have different
+ * units and different orders of magnitude, so whisker length in absolute coordinates
+ * conveyed nothing — rows could not be compared with each other, and without comparison
+ * the picture added nothing to the text. On a relative scale whisker length
+ * means the same in every row: "by what percentage the estimate wanders".
  */
 export const REL_SPAN = 0.5;
 
 export interface RelWhisker {
-  /** Отклонение границы от оценки в долях оценки; знак сохранён. */
+  /** Deviation of the bound from the estimate as a fraction of the estimate; the sign is kept. */
   loRel: number;
   hiRel: number;
-  /** Позиция [0..1] на относительной оси после зажима. */
+  /** Position [0..1] on the relative axis after clamping. */
   loPos: number;
   hiPos: number;
-  /** Граница вышла за шкалу — ус упирается в край, и это само по себе сигнал. */
+  /** The bound went off the scale — the whisker hits the edge, which is a signal in itself. */
   loClamped: boolean;
   hiClamped: boolean;
 }
 
-/** Раскладка уса на относительной шкале. Асимметрия интервала сохраняется. */
+/** Layout of a whisker on the relative scale. The asymmetry of the interval is preserved. */
 export function relWhisker(value: number, lo: number, hi: number): RelWhisker {
   const bad = !Number.isFinite(value) || value === 0;
   const rel = (b: number): number => {
@@ -90,17 +90,17 @@ export function relWhisker(value: number, lo: number, hi: number): RelWhisker {
 }
 
 /**
- * Домен для величины со знаком (Δприбыли).
+ * Domain for a signed quantity (Δprofit).
  *
- * Обязателен ровно один инвариант: **ноль в кадре и не на самом краю** — за ним
- * выгода становится убытком, и «интервал дотягивается до нуля» должно читаться
- * геометрией, а не подписью.
+ * Exactly one invariant is mandatory: **zero is in the frame and not at the very edge** —
+ * beyond it a gain becomes a loss, and "the interval reaches zero" must be read from
+ * the geometry, not from a label.
  *
- * Симметричным домен НЕ делается. Первая редакция брала ±max по модулю, и на
- * типичном артефакте (все выгоды положительные) ровно половина кадра всегда
- * пустовала — замер геометрии показал планки в диапазоне x 124…188 при ширине
- * 210 и нуле на 105. Половина ширины впустую — это вдвое меньше разрешения там,
- * где варианты как раз и надо сравнивать между собой.
+ * The domain is NOT made symmetric. The first version took ±max by absolute value, and
+ * on a typical artifact (all gains positive) exactly half of the frame was always
+ * empty — a geometry measurement showed bars in the x range 124…188 with a width of
+ * 210 and zero at 105. Half the width wasted means half the resolution exactly
+ * where the variants need to be compared with each other.
  */
 export function signedDomain(values: Array<{ lo: number; hi: number }>): Domain {
   let lo = 0;
@@ -111,12 +111,12 @@ export function signedDomain(values: Array<{ lo: number; hi: number }>): Domain 
   }
   const span = hi - lo;
   if (!(span > 0)) return { min: -1, max: 1 };
-  // отступ с каждой стороны, чтобы ни ноль, ни крайняя засечка не липли к рамке
+  // padding on each side so that neither zero nor the outermost tick sticks to the frame
   const pad = span * 0.08;
   return { min: lo - pad, max: hi + pad };
 }
 
-/** Доля [0..1] позиции точки на домене. За пределы не выходит — иначе ус уедет из кадра. */
+/** Fraction [0..1] of a point's position on the domain. It never leaves the range — otherwise the whisker would leave the frame. */
 export function fraction(domain: Domain, v: number): number {
   const span = domain.max - domain.min;
   if (!(span > 0) || !Number.isFinite(v)) return 0;
@@ -124,7 +124,7 @@ export function fraction(domain: Domain, v: number): number {
   return f < 0 ? 0 : f > 1 ? 1 : f;
 }
 
-/** Пересекает ли интервал ноль — то есть меняется ли знак вывода на границах. */
+/** Whether the interval crosses zero — i.e. whether the sign of the conclusion changes between the bounds. */
 export function crossesZero(lo: number, hi: number): boolean {
   return Number.isFinite(lo) && Number.isFinite(hi) && lo <= 0 && hi >= 0;
 }

@@ -1,14 +1,14 @@
 /**
- * П3 — РЕДАКТОРЫ МЕХАНИЗМОВ В ОКНЕ «СХЕМА». Раньше механизмы У5–У12 жили только в JSON и командах
- * `pnpm ops …`; здесь их правят в инспекторе и нижней панели — короткими строками для фаундера, а не
- * формами из десятков полей. Разбор строк — чистые функции `logic/mechanisms-edit.ts` (тесты);
- * виды — на пропсах (SSR-тесты), обёртки — над действиями хранилища (с откатом и проверкой схемы).
+ * MECHANISM EDITORS IN THE DIAGRAM WINDOW. Earlier the mechanisms lived only in JSON and the
+ * `pnpm ops …` commands; here they are edited in the inspector and the bottom panel — as short lines for a founder, not
+ * forms of dozens of fields. Line parsing — the pure functions of `logic/mechanisms-edit.ts` (tested);
+ * the views take props (SSR tests), the wrappers sit over store actions (with undo and schema validation).
  *
- *  - связь: своя доля у типа заявки, окна времени, метка пути и последствие (У5, У8, У9);
- *  - шаг из общих людей: режим раздачи работы (У7) и доступность каждого человека — строки смен,
- *    вероятность «на месте», «по звонку», связность (У6);
- *  - схема: цели калибровки (У11), цены находок (У12), рычаги и цель оптимизации; итоги прогона —
- *    деньги по находкам и время прохода по типам заявок.
+ *  - edge: a request type's own share, time windows, the path mark and its consequence;
+ *  - step staffed from shared people: the work dispatch mode and each person's availability — shift lines,
+ *    the "present" probability, "on call", correlation;
+ *  - diagram: calibration targets, finding prices, levers and the optimisation goal; run totals —
+ *    money by finding and pass time by request type.
  */
 import { useState, type JSX } from 'react';
 import { useSandboxStore } from '../../sandbox-store.js';
@@ -27,14 +27,14 @@ import { RefLink } from '../RefLink.js';
 const NL = String.fromCharCode(10);
 const msg = (x: unknown) => (x instanceof Error ? x.message : String(x));
 
-/* ── связь ─────────────────────────────────────────────────────────────── */
+/* ── edge ─────────────────────────────────────────────────────────────── */
 
 export function EdgeMechanismsView({ from, to, edges, classIds, tags, onPatch }: {
   from: string;
   to: string;
   edges: Array<{ index: number; edge: SandboxEdge }>;
   classIds: string[];
-  /** метки, которые ставят рёбра схемы (для последствий) */
+  /** marks set by the diagram's edges (for consequences) */
   tags: string[];
   onPatch: (index: number, patch: Partial<SandboxEdge>) => void;
 }): JSX.Element {
@@ -43,7 +43,7 @@ export function EdgeMechanismsView({ from, to, edges, classIds, tags, onPatch }:
     <details className="panel dsec" data-sec="edge-mech" open>
       <summary><b>Правила связи</b> <span className="muted">{from} → {to}</span></summary>
       {edges.map(({ index, edge }) => (
-        // ревью-2 П3: ключ — сама связь, а не номер: иначе React переносил состояние полей с одной связи на другую
+        // the key is the edge itself, not its number: otherwise React moved field state from one edge to another
         <div key={`${from}>${to}#${index}`} className="mech" data-edge={index}>
           {edges.length > 1 && <div className="muted">ребро {index + 1}</div>}
           <div className="mech__row">
@@ -60,7 +60,7 @@ export function EdgeMechanismsView({ from, to, edges, classIds, tags, onPatch }:
                         const v = numIn(e.target.value, `доля типа ${c}`);
                         const next = { ...(edge.probByClass ?? {}) };
                         setErr('');
-                        if (v === edge.probByClass?.[c]) return; // ревью-2 П3: без правки — без патча (не сбрасывать прогон)
+                        if (v === edge.probByClass?.[c]) return; // no edit — no patch (do not reset the run)
                         if (v === undefined) delete next[c]; else next[c] = v;
                         onPatch(index, { probByClass: Object.keys(next).length > 0 ? next : undefined });
                       } catch (x) { setErr(msg(x)); }
@@ -69,7 +69,7 @@ export function EdgeMechanismsView({ from, to, edges, classIds, tags, onPatch }:
               ))}
             </div>
           )}
-          {/* ревью-3 П3: БЕЗ ключа по окнам — пересоздание строки на каждой правке съедало выбор цикла и фокус */}
+          {/* NO key by windows — recreating the row on every edit ate the cycle selection and the focus */}
           <EdgeWhenRow edge={edge} onWhen={(w) => onPatch(index, { when: w })} onErr={setErr} />
           <div className="mech__row" data-mech="tag">
             <span title="проход по ребру ставит заявке метку пути — например «без акта»">метка пути</span>
@@ -87,7 +87,7 @@ export function EdgeMechanismsView({ from, to, edges, classIds, tags, onPatch }:
                         const v = numIn(e.target.value, `доля при метке ${t}`);
                         const next = { ...(edge.probByTag ?? {}) };
                         setErr('');
-                        if (v === edge.probByTag?.[t]) return; // ревью-2 П3: без правки — без патча
+                        if (v === edge.probByTag?.[t]) return; // no edit — no patch
                         if (v === undefined) delete next[t]; else next[t] = v;
                         onPatch(index, { probByTag: Object.keys(next).length > 0 ? next : undefined });
                       } catch (x) { setErr(msg(x)); }
@@ -104,11 +104,11 @@ export function EdgeMechanismsView({ from, to, edges, classIds, tags, onPatch }:
 }
 
 /**
- * Окна времени связи. Ревью П3: цикл держим в состоянии — выбор «неделя» до ввода окон не терялся бы
- * (раньше окна молча сохранялись с циклом 24), а смена цикла у заданных окон перепроверяет их под новый цикл.
+ * Time windows of an edge. The cycle is kept in state — a "week" choice made before entering windows is not lost
+ * (earlier windows were silently saved with cycle 24), and a cycle change with windows set re-validates them for the new cycle.
  */
 function EdgeWhenRow({ edge, onWhen, onErr }: { edge: SandboxEdge; onWhen: (w: SandboxEdge['when']) => void; onErr: (m: string) => void }): JSX.Element {
-  // ревью-3 П3: окна заданы — цикл берётся ИЗ СЕТИ (откат и внешняя правка видны сразу); окон нет — черновой выбор строки
+  // windows are set — the cycle is taken FROM THE NETWORK (undo and an external edit show at once); no windows — the row's draft choice
   const [draft, setDraft] = useState<number>(24);
   const period = edge.when?.period ?? draft;
   const setPeriod = setDraft;
@@ -119,7 +119,7 @@ function EdgeWhenRow({ edge, onWhen, onErr }: { edge: SandboxEdge; onWhen: (w: S
         onChange={(e) => {
           const p = Number(e.target.value);
           if (edge.when !== undefined) {
-            // ревью-2 П3: окна ПЕРЕВОДЯТСЯ в новый цикл (сутки → неделя: каждый день), а не перечитываются как есть
+            // windows are CONVERTED into the new cycle (day → week: every day), not re-read as is
             try { onWhen({ period: p, windows: changePeriod(edge.when.windows, edge.when.period, p) }); onErr(''); }
             catch (x) { onErr(msg(x)); return; }
           }
@@ -135,7 +135,7 @@ function EdgeWhenRow({ edge, onWhen, onErr }: { edge: SandboxEdge; onWhen: (w: S
           try {
             const w = { period, windows: parseWindows(t, period) };
             onErr('');
-            if (!sameWhen(w, edge.when)) onWhen(w); // ревью-2 П3: без правки — без патча
+            if (!sameWhen(w, edge.when)) onWhen(w); // no edit — no patch
           } catch (x) { onErr(msg(x)); }
         }} />
     </div>
@@ -153,7 +153,7 @@ export function EdgeMechanisms({ from, to }: { from: string; to: string }): JSX.
   return <EdgeMechanismsView from={from} to={to} edges={edges} classIds={(net.source.classes ?? []).map((c) => c.id)} tags={tags} onPatch={(i, p) => setEdge(from, i, p)} />;
 }
 
-/* ── шаг из общих людей: раздача работы и доступность ─────────────────── */
+/* ── step staffed from shared people: work dispatch and availability ─────────────────── */
 
 export function StationPeopleView({ station, people, onDispatch, onShift, onBlock }: {
   station: SandboxStation;
@@ -176,7 +176,7 @@ export function StationPeopleView({ station, people, onDispatch, onShift, onBloc
             if (m === 'any') onDispatch(undefined);
             else if (m === 'priority') onDispatch({ mode: 'priority', order: people.map((p) => p.id) });
             else if (m === 'weighted') onDispatch({ mode: 'weighted', weights: Object.fromEntries(people.map((p) => [p.id, 1])) });
-            else if (m === 'idle') onDispatch({ mode: 'idle' }); // U2-П2 (Б-505)
+            else if (m === 'idle') onDispatch({ mode: 'idle' });
             else onDispatch({ mode: 'owner', shares: Object.fromEntries(people.map((p) => [p.id, 1])) });
           }}>
           <option value="any">любой свободный</option>
@@ -192,7 +192,7 @@ export function StationPeopleView({ station, people, onDispatch, onShift, onBloc
           <input aria-label="порядок людей" defaultValue={d.order.join(', ')} key={d.order.join()}
             onBlur={(e) => {
               const order = e.target.value.split(',').map((x) => x.trim()).filter((x) => x !== '');
-              if (order.join(NL) !== d.order.join(NL)) onDispatch({ mode: 'priority', order }); // ревью-2 П3: без правки — без патча
+              if (order.join(NL) !== d.order.join(NL)) onDispatch({ mode: 'priority', order }); // no edit — no patch
             }} />
         </div>
       )}
@@ -206,7 +206,7 @@ export function StationPeopleView({ station, people, onDispatch, onShift, onBloc
                   try {
                     const v = numIn(e.target.value, `доля ${p.id}`) ?? 0;
                     setErr('');
-                    if (v !== (d.shares[p.id] ?? 0)) onDispatch({ mode: 'owner', shares: { ...d.shares, [p.id]: v } }); // ревью-2 П3: без правки — без патча
+                    if (v !== (d.shares[p.id] ?? 0)) onDispatch({ mode: 'owner', shares: { ...d.shares, [p.id]: v } }); // no edit — no patch
                   }
                   catch (x) { setErr(msg(x)); }
                 }} />
@@ -224,7 +224,7 @@ export function StationPeopleView({ station, people, onDispatch, onShift, onBloc
                   try {
                     const v = numIn(e.target.value, `вес ${p.id}`) ?? 1;
                     setErr('');
-                    if (v !== (d.weights[p.id] ?? 1)) onDispatch({ ...d, weights: { ...d.weights, [p.id]: v } }); // без правки — без патча
+                    if (v !== (d.weights[p.id] ?? 1)) onDispatch({ ...d, weights: { ...d.weights, [p.id]: v } }); // no edit — no patch
                   }
                   catch (x) { setErr(msg(x)); }
                 }} />
@@ -237,7 +237,7 @@ export function StationPeopleView({ station, people, onDispatch, onShift, onBloc
           onShift={(st, drop) => onShift(p.id, st, drop)} onBlock={(b) => onBlock(p.id, b)} />
       ))}
       {err !== '' && <div className="mech__err" role="alert">⛔ {err}</div>}
-      {/* ревью С4: ссылки — в строке без класса hint (выключатель подсказок прятал единственный вход в эти карточки) */}
+      {/* links are in a row without the hint class (the hints switch used to hide the only entry to these cards) */}
       <div className="mech__row" data-mech="refs">
         <span>в Справочнике</span>
         <span><RefLink id={REF_LINK.shifts}>смены</RefLink> · <RefLink id={REF_LINK.presence}>«на месте»</RefLink> · <RefLink id={REF_LINK.onCall}>«по звонку»</RefLink></span>
@@ -256,14 +256,14 @@ function PersonAvailabilityView({ person, onShift, onBlock, onErr }: {
   return (
     <div className="mech" data-person={person.id}>
       <div className="mech__row"><b>{person.label ?? person.id}</b><span className="muted" data-mech="summary">{staffingSummary(person)}</span></div>
-      {/* ревью П3 (HIGH): строки ЗАМЕНЯЮТ всё расписание — сказано в подсказке; пустое поле ничего не меняет */}
+      {/* the lines REPLACE the whole schedule — said in the hint; an empty field changes nothing */}
       <textarea aria-label={`смены ${person.id}`} rows={2} placeholder="новое расписание: будни 9-18 на месте (заменит текущее)" defaultValue=""
         onBlur={(e) => {
           try {
-            // ревью П3 (HIGH): связность без вероятности «на месте» ядро отвергает — applyShiftText снимает её вместе с правкой
+            // the core rejects correlation without a "present" probability — applyShiftText removes it together with the edit
             const r = applyShiftText(person, e.target.value);
             if (r === null) return;
-            // ревью-2 П3: расписание и снятие связности — ОДНА правка (одна запись отмены; откат не даёт невалидную сеть)
+            // the schedule and the removal of correlation are ONE edit (one undo entry; undo does not give an invalid network)
             onShift(r.staffing, r.dropBlock);
             onErr(r.note ?? '');
             e.target.value = '';
@@ -299,11 +299,11 @@ export function StationPeople({ nodeId }: { nodeId: string }): JSX.Element | nul
   return <StationPeopleView station={st} people={people} onDispatch={(d) => updateStation(nodeId, { dispatch: d })} onShift={setResourceShift} onBlock={setResourceBlock} />;
 }
 
-/* ── схема: цели, цены, рычаги; итоги ─────────────────────────────────── */
+/* ── diagram: targets, prices, levers; totals ─────────────────────────────────── */
 
 /**
- * Ревью UX (В2): цена в поле — за ЕДИНИЦУ модельного времени. При «единица = минута» подпись «час ожидания» заставляла
- * вписать цену часа, и деньги в неделю выходили в 60 раз больше. Подпись следует за выбранной единицей.
+ * The price in the field is per UNIT of model time. With "unit = minute" an "hour of waiting" label made people
+ * enter the hourly price, and weekly money came out 60 times larger. The label follows the chosen unit.
  */
 export function unitPriceLabel(unitsPerWeek: number | undefined): string {
   switch (unitsPerWeek) {
@@ -322,7 +322,7 @@ export function NetMechanismsView({ net, onPatch, result }: {
   const [err, setErr] = useState('');
   const guard = (f: () => void) => { try { f(); setErr(''); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } };
   const c = net.costs;
-  /** пустые цены = цен нет (иначе «деньги» считались бы по пустому объекту) */
+  /** empty prices = no prices (otherwise "money" would be computed from an empty object) */
   const edit = (f: CostField, raw: string) => guard(() => { const next = editCosts(c, f, raw); if (next !== null) onPatch({ costs: next }); });
   const f1 = (x: number) => (Number.isFinite(x) ? x.toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—');
   const f0 = (x: number) => (Number.isFinite(x) ? Math.round(x).toLocaleString('ru-RU') : '—');
@@ -342,8 +342,8 @@ export function NetMechanismsView({ net, onPatch, result }: {
       <section data-sec="costs">
         <div className="sec-title">Цены находок</div>
         <div className="mech__row">
-          {/* ревью П3: пустое поле снимает значение (а не оставляет старое под пустым полем); мусор — ошибка; без правки — без патча */}
-          {/* UX-аудит 06.11: единица модельного времени — от неё «ч / мин / дн» в сводке и «в неделю» в деньгах */}
+          {/* an empty field clears the value (rather than leaving the old one under an empty field); garbage is an error; no edit — no patch */}
+          {/* the unit of model time — it gives "h / min / d" in the summary and "per week" in money */}
           <label className="mech__cell">единица времени
             <select aria-label="единица времени" value={Object.entries(UNIT_PER_WEEK).find(([, v]) => v === c?.unitsPerWeek)?.[0] ?? (c?.unitsPerWeek !== undefined ? 'other' : '')}
               onChange={(e) => { if (e.target.value !== 'other') guard(() => { const next = editCosts(c, 'unit', e.target.value); if (next !== null) onPatch({ costs: next }); }); }}>
@@ -388,7 +388,7 @@ export function NetMechanismsView({ net, onPatch, result }: {
           <label className="mech__cell">бюджет/нед <input aria-label="бюджет оптимизации" defaultValue={net.optimize?.budget ?? ''} key={`b${net.optimize?.budget ?? ''}`}
             onBlur={(e) => guard(() => {
               const v = numIn(e.target.value, 'бюджет');
-              if (v === net.optimize?.budget) return; // ревью П3: пустой blur не создаёт optimize и не сбрасывает прогон
+              if (v === net.optimize?.budget) return; // an empty blur does not create optimize and does not reset the run
               const { budget: _b, ...rest } = net.optimize ?? { objective: 'leadP95' };
               onPatch({ optimize: v !== undefined ? { ...rest, budget: v } : rest });
             })} /></label>
@@ -429,11 +429,11 @@ export function NetMechanisms(): JSX.Element {
   return <NetMechanismsView net={net} onPatch={setNetExtras} result={result === null ? null : { ...(result.money !== undefined ? { money: result.money } : {}), ...(result.leadByClass !== undefined ? { leadByClass: result.leadByClass } : {}) }} />;
 }
 
-/* ── циклы, шаг 2: возврат на доработку одним действием ───────────────── */
+/* ── cycles: return for rework in one action ───────────────── */
 
 /**
- * Возврат на доработку: «на какой шаг» и доля — остальные выходы шага делят остаток сами (logic/rework.ts).
- * В списке сначала шаги ближе ко входу (обычный возврат — назад), затем «этот же шаг» (переделка на месте).
+ * Return for rework: "to which step" and the share — the step's other exits split the remainder themselves (logic/rework.ts).
+ * The list has steps closer to the entry first (the usual return — backwards), then "this same step" (rework in place).
  */
 export function ReworkEditorView({ station, targets, onAdd }: {
   station: SandboxStation;
@@ -469,24 +469,24 @@ export function ReworkEditor({ nodeId }: { nodeId: string }): JSX.Element | null
   const st = net.stations.find((s) => s.id === nodeId);
   if (st === undefined) return null;
   const name = (s: SandboxStation) => (s.label?.trim() ? `${s.label} (${s.id})` : s.id);
-  // ревью шага 2: цели — шаги, из которых этот достижим (настоящее «назад»), как у детектора возвратов
+  // targets are steps from which this one is reachable (a real "backwards"), as in the return detector
   const back = reworkTargets(net, nodeId).map((id) => net.stations.find((s) => s.id === id)!);
   const targets = [...back.map((s) => ({ id: s.id, label: name(s) })), { id: st.id, label: `${name(st)} — этот же шаг` }];
   return <ReworkEditorView key={nodeId} station={st} targets={targets} onAdd={(to, p) => addRework(nodeId, to, p)} />;
 }
 
-/* ── циклы, шаг 3: повтор попытки словами ─────────────────────────────── */
+/* ── cycles: retrying an attempt in words ─────────────────────────────── */
 
 /**
- * «Не получилось 30% → повторить через 1 ч, до 3 раз, потом — потерян». Самопетля с политикой повторов: число
- * повторов N (всего N + 1 попыток), пауза постоянная, исчерпание — мёртвая очередь. Уже заданные повторы шага
- * (и на выходах вперёд) — предложениями, а не значком 🔁.
+ * "30% failed → retry in 1 h, up to 3 times, then lost". A self-loop with a retry policy: the number of
+ * retries N (N + 1 attempts in total), a constant pause, exhaustion — a dead-letter queue. Retries already set for the step
+ * (and on forward exits) are shown as sentences, not as an icon.
  */
 export function RetryEditorView({ station, unit, lines, current, onSet, onRemove }: {
   station: SandboxStation;
   unit: string;
   lines: string[];
-  /** pause null — у повтора растущая пауза (правится в «Исходящих рёбрах»); при «Изменить» она сохраняется */
+  /** pause null — the retry has a growing pause (edited in the outgoing edges); "edit" keeps it */
   current: { p: number; repeats: number; pause: number | null } | null;
   onSet: (p: number, repeats: number, pause: number | null) => void;
   onRemove: () => void;
@@ -514,7 +514,7 @@ export function RetryEditorView({ station, unit, lines, current, onSet, onRemove
       <div className="mech__row">
         <button type="button" onClick={() => {
           try {
-            // ревью шага 3: чтение полей — чистая функция с тестом (растущая пауза → null; пустая пауза — ошибка)
+            // reading the fields is a pure tested function (a growing pause → null; an empty pause is an error)
             const v = readRetryForm({ share, repeats, pause, grow });
             setErr('');
             onSet(v.p, v.repeats, v.pause);
@@ -541,7 +541,7 @@ export function RetryEditor({ nodeId }: { nodeId: string }): JSX.Element | null 
   const self = st.out.find((e) => e.to === st.id && e.retry !== undefined);
   const b = self?.retry?.backoff;
   const current = self === undefined ? null : { p: self.prob, repeats: self.retry!.maxAttempts, pause: b === undefined ? 0 : b.kind === 'const' ? b.delay : null };
-  // ревью шага 3 (Д5): в ключе и пауза — отмена, изменившая только паузу, пересоздаёт поля
+  // the pause is in the key too — an undo that changed only the pause recreates the fields
   const key = `${nodeId}:${self ? `${self.prob}:${self.retry!.maxAttempts}:${JSON.stringify(b ?? null)}` : 'none'}`;
   return <RetryEditorView key={key} station={st} unit={unit} lines={lines} current={current}
     onSet={(p, n, w) => setRetryLoop(nodeId, p, n, w)} onRemove={() => removeRetryLoop(nodeId)} />;

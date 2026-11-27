@@ -1,40 +1,41 @@
 /**
- * U2-П2 (Б-505): `ops apply-fit … --performers speed|speed+cv [--to-pool]` — перенос СКОРОСТИ ПО ИСПОЛНИТЕЛЮ из
- * файла подбора (`ops discover --fit-out`, блок `performers` шага) в модель тем же путём, что форма (Б-51).
+ * `ops apply-fit … --performers speed|speed+cv [--to-pool]` — transfers PER-PERFORMER SPEED from the fit file
+ * (`ops discover --fit-out`, the step's `performers` block) into the model along the same path as the shape.
  *
- * Что переносится:
- *  - только у шага с вердиктом «исполнители различимы» (`distinct`): иначе шаг не тронут, причина — вердикт подбора
- *    (неразличимы → общая форма шага; проверить нельзя → почему);
- *  - шаг из пула людей: `skills[шаг]` человека пула, которого журнал называет (совпадение id или подписи без учёта
- *    регистра и пробелов) = оценка скорости (среднее шага ÷ среднее человека); `speed+cv` — ещё и свой разброс
- *    (`skillCv[шаг]`), кроме шага с формой по квантилям. Человек журнала без пары в пуле — предупреждение, не выдумка;
- *    человек пула без работ в журнале — скорость прежняя, сказано;
- *  - шаг со своими людьми (`servers`): без `--to-pool` — не тронут (скорость задаётся только человеку пула); с
- *    `--to-pool` — шаг переводится на пул: люди журнала становятся людьми пула (есть в пуле — добавляется навык, нет
- *    — новый человек с подписью из журнала), мощность шага = число людей (сказано: было `servers`, смены людей не
- *    заданы — круглосуточно). Шаг со сменами станции не переводится (смены принадлежали бы людям — их нет в журнале).
- * Правило выбора свободного (`dispatch`) не меняется: оно — допущение модели, его называет предупреждение вместе с
- * долями работы по журналу.
+ * What is transferred:
+ *  - only for a step with the verdict "performers are distinguishable" (`distinct`): otherwise the step is left
+ *    untouched and the reason is the fit verdict (indistinguishable → shared step shape; cannot check → why);
+ *  - a step served from the people pool: `skills[step]` of the pool person named by the journal (id or label match,
+ *    ignoring case and spaces) = the speed estimate (step mean ÷ person mean); `speed+cv` also sets the person's own
+ *    spread (`skillCv[step]`), except for a step with a quantile shape. A journal person without a match in the pool
+ *    yields a warning, not an invention; a pool person without work in the journal keeps the old speed, and this is said;
+ *  - a step with its own people (`servers`): without `--to-pool` it is left untouched (speed can be set only for a pool
+ *    person); with `--to-pool` the step is moved to the pool: journal people become pool people (existing ones get the
+ *    skill, new ones are created with the journal label), step capacity = number of people (reported: was `servers`,
+ *    people shifts are not set — round the clock). A step with station shifts is not moved (the shifts would belong to
+ *    people, and those are not in the journal).
+ * The dispatch rule (`dispatch`) is not changed: it is a model assumption, named by a warning together with the
+ * work shares from the journal.
  */
 import type { SandboxNet, SandboxResource } from '../logic/sandbox.js';
 import type { StepFitRow } from '../logic/step-fits.js';
 import { personKey, type StepPerformers } from '../logic/performer-speeds.js';
-import type { PresenceResult } from '../logic/log-profile.js'; // U3-П5 (Б-721)
-import { checkDispatch, modelPersonOf, type DispatchCheck } from '../logic/dispatch-check.js'; // U3-П13 (Б-723)
+import type { PresenceResult } from '../logic/log-profile.js';
+import { checkDispatch, modelPersonOf, type DispatchCheck } from '../logic/dispatch-check.js';
 
 export type PerformersMode = 'speed' | 'speed+cv';
 export const PERFORMERS_MODES: readonly PerformersMode[] = ['speed', 'speed+cv'];
 /**
- * U3-П13 (Б-722): поправка на состав заявок (блок `mix` подбора — только у журнала с типом заявки). `adjust` (по
- * умолчанию) — разница объясняется составом заявок → шаг не тронут (отказ с причиной), различимы и с поправкой →
- * переносится скорость С ПОПРАВКОЙ; `raw` — прежний перенос сырой скорости (сказано предупреждением).
- * Журнал без типа заявки — блока нет, перенос прежний до бита.
+ * Job-mix adjustment (the `mix` block of the fit — only for a journal with a job type). `adjust` (default): if the
+ * difference is explained by the job mix, the step is left untouched (refusal with a reason); if performers remain
+ * distinguishable after the adjustment, the ADJUSTED speed is transferred. `raw` — transfers the raw speed (with a
+ * warning). A journal without a job type has no such block, and the transfer is bit-for-bit as without the option.
  */
 export type PerformersMix = 'adjust' | 'raw';
 export const PERFORMERS_MIX: readonly PerformersMix[] = ['adjust', 'raw'];
 /**
- * U3-П13 (Б-723): сверка правила выбора свободного с долями журнала (`logic/dispatch-check.ts`, прогон движка).
- * `check` — только сказать; `auto` — поставить правило, которое журнал подтверждает (`fits`). Нет флага — прежнее.
+ * Checks the dispatch rule against the journal shares (`logic/dispatch-check.ts`, an engine run).
+ * `check` — report only; `auto` — set the rule the journal confirms (`fits`). No flag — nothing is checked.
  */
 export type PerformersDispatch = 'check' | 'auto';
 export const PERFORMERS_DISPATCH: readonly PerformersDispatch[] = ['check', 'auto'];
@@ -43,16 +44,16 @@ export interface PerformerRow {
   step: string;
   status: 'applied' | 'kept';
   why: string;
-  /** человек модели → скорость (и cv), что записано */
+  /** model person → the speed (and cv) that was written */
   set?: Array<{ id: string; speed: number; lo: number; hi: number; cv?: number }>;
-  /** U3-П13 (Б-723): сверка правила выбора с журналом (только с --performers-dispatch) */
+  /** dispatch rule check against the journal (only with --performers-dispatch) */
   dispatch?: DispatchCheck;
 }
 
 const sig = (x: number): number => +x.toPrecision(4);
 const r3 = (x: number): string => String(+x.toPrecision(3));
 
-/** Слово правила выбора свободного у шага (для предупреждения). */
+/** Word for the step's dispatch rule (for the warning). */
 export function dispatchWord(d: SandboxNet['stations'][number]['dispatch']): string {
   if (d === undefined || d.mode === 'any') return 'быстрые первыми (по умолчанию)';
   if (d.mode === 'idle') return 'дольше всех без работы';
@@ -62,11 +63,11 @@ export function dispatchWord(d: SandboxNet['stations'][number]['dispatch']): str
 }
 
 /**
- * U3-П5 (Б-721): `presence` — присутствие людей журнала по часам недели из файла подбора (ступени в ЧАСАХ), `unitPerHour`
- * — единиц модели в часе. Новому человеку пула (--to-pool) ставится смена по следам журнала, а не круглосуточно; нет
- * присутствия в файле (старый файл подбора) — как прежде, круглосуточно с предупреждением.
+ * `presence` — presence of journal people by hour of week from the fit file (steps in HOURS); `unitPerHour` — model
+ * units per hour. A new pool person (--to-pool) gets a shift from the journal traces instead of round the clock; with
+ * no presence in the file (old fit file) — round the clock with a warning, as before.
  */
-export function applyPerformers(net0: SandboxNet, rowsIn: readonly StepFitRow[], opts: { mode: PerformersMode; toPool: boolean; steps?: ReadonlySet<string>; file: string; presence?: readonly PresenceResult[]; unitPerHour?: number; mix?: PerformersMix; dispatch?: PerformersDispatch /* U3-П13 */ }):
+export function applyPerformers(net0: SandboxNet, rowsIn: readonly StepFitRow[], opts: { mode: PerformersMode; toPool: boolean; steps?: ReadonlySet<string>; file: string; presence?: readonly PresenceResult[]; unitPerHour?: number; mix?: PerformersMix; dispatch?: PerformersDispatch /* optional */ }):
   { net: SandboxNet; rows: PerformerRow[]; warnings: string[]; assumptions: Array<{ id: string; text: string; paths: string[] }> } {
   const net: SandboxNet = { ...net0, stations: net0.stations.map((s) => ({ ...s })), ...(net0.resources !== undefined ? { resources: net0.resources.map((r) => ({ ...r, skills: { ...r.skills }, ...(r.skillCv ? { skillCv: { ...r.skillCv } } : {}) })) } : {}) };
   const rows: PerformerRow[] = [];
@@ -89,8 +90,8 @@ export function applyPerformers(net0: SandboxNet, rowsIn: readonly StepFitRow[],
     const pf = row.performers as StepPerformers | undefined;
     if (pf === undefined) continue;
     const st = net.stations.find((s) => s.id === row.step);
-    if (st === undefined) continue; // о шаге не из модели уже сказал перенос формы
-    // U3-П13 (Б-722): поправка на состав заявок — при adjust решает она (и «медленный на тяжёлых», и скрытая составом разница)
+    if (st === undefined) continue; // a step missing from the model was already reported by the shape transfer
+    // job-mix adjustment — with adjust it decides (both "slow on heavy jobs" and a difference hidden by the mix)
     const mx = pf.mix;
     const useMix = mx !== undefined && (opts.mix ?? 'adjust') === 'adjust';
     const decides = useMix && mx.verdict !== 'refused';
@@ -117,18 +118,18 @@ export function applyPerformers(net0: SandboxNet, rowsIn: readonly StepFitRow[],
       }
       st.staffedBy = 'pool';
       net.resources ??= [];
-      // U3-П5 (Б-721): смены — по следам журнала, если файл подбора их несёт
+      // shifts follow the journal traces if the fit file carries them
       const withShift = opts.presence !== undefined && people.every((p) => findPerson(p.id) !== undefined || opts.presence!.some((x) => personKey(x.resource) === personKey(p.id)));
       warnings.push(`шаг «${row.step}» переведён на пул: ${people.length} чел. из журнала вместо servers ${st.servers} — мощность шага теперь число людей, `
         + (withShift ? 'смены новых людей — по следам в журнале (час без событий засчитан как «не было» — оценка снизу); ' : 'круглосуточно (смены людей не заданы — задайте); ')
         + 'люди журнала, работающие и на других шагах пула, делят себя между шагами');
-      // ревью U2-П2 (MED): выпавшие из оценки — тоже люди шага; без них мощность занижена
+      // people dropped from the estimate are still people of the step; without them capacity is understated
       const out = [...(pf.small ?? []).map((id) => `${id} (< 10 работ)`), ...(pf.multitask ?? []).map((m) => `${m.id} (несколько дел в руках)`)];
       if (out.length > 0) warnings.push(`шаг «${row.step}»: в журнале работали ещё ${out.join(', ')} — в пул не добавлены (скорость не оценена); мощность шага может быть занижена — добавьте их руками`);
     }
     const base = pf.base?.mean;
     if (base !== undefined && st.serviceMean > 0) {
-      // база скоростей — среднее шага по журналу (ч); схема — в своей единице: сравнение только при часах
+      // the speed baseline is the journal step mean (h); the model uses its own unit: compare only when it is hours
       const gap = base / st.serviceMean - 1;
       if (Math.abs(gap) > 0.1 && (net.costs?.unitsPerWeek ?? 168) === 168) warnings.push(`шаг «${row.step}»: скорости — относительно среднего журнала ${r3(base)} ч, а serviceMean схемы ${st.serviceMean} (${gap > 0 ? '+' : ''}${(gap * 100).toFixed(0)}%) — время человека = serviceMean ÷ скорость`);
     }
@@ -141,7 +142,7 @@ export function applyPerformers(net0: SandboxNet, rowsIn: readonly StepFitRow[],
           continue;
         }
         r = { id: newId(), label: p.id, skills: {} };
-        // U3-П5 (Б-721): смена нового человека — по его следам в журнале (ступени часов → единицы модели)
+        // a new person's shift follows their traces in the journal (hour steps → model units)
         const pr = opts.presence?.find((x) => personKey(x.resource) === personKey(p.id));
         if (pr !== undefined) {
           const k = opts.unitPerHour ?? 1;
@@ -167,14 +168,14 @@ export function applyPerformers(net0: SandboxNet, rowsIn: readonly StepFitRow[],
     const shares = people.map((p) => `${p.id} ${(p.share * 100).toFixed(0)}%`).join(', ');
     warnings.push(`шаг «${row.step}»: правило выбора свободного — ${dispatchWord(st.dispatch)}; по журналу доли работы ${shares} — если работу в жизни берут по очереди, задайте dispatch {mode:'idle'} (допущение модели, не из журнала)`);
     const words = set.map((x) => `${x.id} ×${x.speed} [${r3(x.lo)}; ${r3(x.hi)}]${x.cv !== undefined ? ` cv ${x.cv}` : ''}`).join('; ');
-    const mixWord = adj !== undefined ? ` (с поправкой на тип заявки: ${mx!.why})` : ''; // U3-П13 (Б-722)
-    // U3-П13 (Б-723): сверка правила выбора с журналом — по запросу (прогон движка)
+    const mixWord = adj !== undefined ? ` (с поправкой на тип заявки: ${mx!.why})` : '';
+    // dispatch rule check against the journal — on request (an engine run)
     let dc: DispatchCheck | undefined;
     if (opts.dispatch !== undefined) {
       dc = checkDispatch(net, row.step, pf, modelPersonOf(net));
       warnings.push(`шаг «${row.step}»: сверка правила выбора с журналом — ${dc.why}`);
       const curMode = st.dispatch?.mode ?? 'any';
-      // ревью U3-П13 (M5): сверяются только any и idle — правило иного вида (веса, приоритет…) auto не затирает
+      // only `any` and `idle` are checked — auto does not overwrite a rule of another kind (weights, priority…)
       if (opts.dispatch === 'auto' && curMode !== 'any' && curMode !== 'idle') warnings.push(`шаг «${row.step}»: правило выбора «${curMode}» не тронуто — сверка сравнивает только any и idle (--performers-dispatch auto меняет лишь их)`);
       else if (opts.dispatch === 'auto' && dc.verdict === 'fits' && dc.best !== undefined && curMode !== dc.best) {
         st.dispatch = { mode: dc.best };

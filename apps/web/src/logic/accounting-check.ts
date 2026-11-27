@@ -1,33 +1,34 @@
 /**
- * П6 шаг 6.4 — РЕЖИМ ПИЛОТА: СВЕРКА ДЕНЕГ МОДЕЛИ С БУХГАЛТЕРИЕЙ. Модель говорит «ФОТ 12 300 в неделю, выручка
- * 48 000»; бухгалтерия за ту же неделю — 16 000 и 45 000. Расхождение больше допуска НАЗЫВАЕТСЯ словами
- * («модель занижает ФОТ на 23%»), а не растворяется: это главный сигнал, что модель ещё не равна бизнесу
- * (не все люди внесены, ставки не те, выручка с заявки другая).
+ * PILOT MODE: RECONCILING THE MODEL'S MONEY WITH ACCOUNTING. The model says "payroll 12,300 per week, revenue
+ * 48,000"; accounting for the same week says 16,000 and 45,000. A gap beyond the tolerance is SPELLED OUT
+ * ("the model understates payroll by 23%") rather than dissolved: it is the main signal that the model does
+ * not yet match the business (not everyone is entered, rates are wrong, revenue per order differs).
  *
- * Деньги модели — из того же `evaluateEconomics`, что и экран денег (ФОТ = `serverCost`, выручка = `revenue`), за
- * окно прогона, приведённые к периоду факта: значение / окно × период. Факт вводит человек. LLM не считает.
+ * The model's money comes from the same `evaluateEconomics` as the money screen (payroll = `serverCost`,
+ * revenue = `revenue`) over the run window, scaled to the period of the actuals: value / window × period.
+ * The actuals are entered by a person. The LLM computes nothing.
  */
 import type { RunResult } from '@ops/core';
 import type { SandboxNet } from './sandbox.js';
 import { evaluateEconomics, type EconomicsSpec } from './economics.js';
 
 export interface AccountingFact {
-  /** длина периода факта в единицах модельного времени (неделя в часах — 168) */
+  /** length of the actuals period in model time units (a week in hours is 168) */
   period: number;
-  /** подпись периода: «октябрь 2026», «неделя 45» */
+  /** period label, e.g. "October 2026", "week 45" */
   label?: string;
   currency?: string;
-  /** факт ФОТ за период */
+  /** actual payroll for the period */
   payroll?: number;
-  /** факт выручки за период */
+  /** actual revenue for the period */
   revenue?: number;
-  /** допустимое расхождение, доля (по умолчанию 0.1 = 10%) */
+  /** allowed discrepancy, as a share (default 0.1 = 10%) */
   tolerance?: number;
 }
 
 export const DEFAULT_TOLERANCE = 0.1;
 
-/** Разбор факта из файла: битые поля названы и отброшены; без периода или без единой суммы — нет сверки. */
+/** Parses the actuals from a file: broken fields are named and dropped; no period or no amount at all means no reconciliation. */
 export function parseAccounting(raw: unknown, warnings: string[]): AccountingFact | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw !== 'object' || Array.isArray(raw)) { warnings.push('accounting — не объект, сверка с бухгалтерией не загружена'); return undefined; }
@@ -52,12 +53,12 @@ export function parseAccounting(raw: unknown, warnings: string[]): AccountingFac
 
 export interface ReconcileLine {
   item: 'payroll' | 'revenue';
-  /** модель, приведённая к периоду факта */
+  /** the model, scaled to the period of the actuals */
   model: number;
   fact: number;
-  /** модель − факт */
+  /** model − actual */
   diff: number;
-  /** (модель − факт) / факт; факт 0 при модели > 0 — Infinity */
+  /** (model − actual) / actual; actual 0 with model > 0 gives Infinity */
   share: number;
   ok: boolean;
   text: string;
@@ -65,7 +66,7 @@ export interface ReconcileLine {
 
 export interface Reconciliation {
   lines: ReconcileLine[];
-  /** все строки в допуске */
+  /** all rows are within tolerance */
   ok: boolean;
   tolerance: number;
 }
@@ -76,7 +77,7 @@ function fmt(x: number, cur: string): string {
   return `${Math.round(x).toLocaleString('ru-RU')}${cur ? ` ${cur}` : ''}`;
 }
 
-/** Сверка: модель за окно (`window`) против факта за период. */
+/** Reconciliation: the model over the window (`window`) against the actuals for the period. */
 export function reconcileWithAccounting(model: { payroll: number; revenue: number; window: number }, fact: AccountingFact): Reconciliation {
   if (!(model.window > 0)) throw new Error(`reconcileWithAccounting: окно модели должно быть > 0, получено ${model.window}`);
   const tolerance = fact.tolerance ?? DEFAULT_TOLERANCE;
@@ -101,7 +102,7 @@ export function reconcileWithAccounting(model: { payroll: number; revenue: numbe
   return { lines, ok: lines.every((l) => l.ok), tolerance };
 }
 
-/** Деньги модели для сверки — тем же расчётом, что экран денег (среднее по репликациям, за окно прогона). */
+/** The model's money for reconciliation — same calculation as the money screen (mean over replications, over the run window). */
 export function modelMoneyForAccounting(net: SandboxNet, reps: RunResult[], spec: EconomicsSpec, warmup = 0): { payroll: number; revenue: number; window: number } {
   if (reps.length === 0) throw new Error('modelMoneyForAccounting: нет репликаций');
   const e = evaluateEconomics(net, reps, spec, warmup);

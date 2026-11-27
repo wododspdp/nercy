@@ -1,20 +1,21 @@
 /**
- * Ф50-Б3 — аналитика ресурсного пула: РАМКА вместо выдуманного числа.
+ * Resource-pool analytics: an ENVELOPE instead of an invented number.
  *
- * Закрытой формы для skill-based маршрутизации (разные навыки, разные скорости,
- * частичное перекрытие) НЕ существует — это открытая задача теории очередей, а
- * не пробел нашей реализации. Поэтому модуль устроен так:
+ * There is NO closed form for skill-based routing (different skills, different
+ * speeds, partial overlap) — it is an open problem of queueing theory, not a gap
+ * in this implementation. So the module works as follows:
  *
- *  · где форма ЕСТЬ (все умеют всё, скорости равны) — отдаётся ТОЧКА (M/M/c);
- *  · где формы нет, но известен порядок — отдаётся РАМКА: пул не хуже раздельных
- *    и не лучше полного объединения;
- *  · где не выводится и рамка — `applicable: false` и НАЗВАННАЯ причина.
+ *  · where a form EXISTS (everyone can do everything, equal speeds) — it returns
+ *    a POINT (M/M/c);
+ *  · where there is no form but the ordering is known — it returns an ENVELOPE:
+ *    the pool is no worse than separate lines and no better than full pooling;
+ *  · where even the envelope cannot be derived — `applicable: false` and a NAMED reason.
  *
- * Молчание здесь запрещено: пустой оверлей рядом с честным замером читается как
- * «всё хорошо» — худший вид вранья (урок Ф27, повторённый в Б2).
+ * Silence is forbidden here: an empty overlay next to an honest measurement reads
+ * as "all is well" — the worst kind of lie.
  *
- * ⚠ Рамка — это про ОЖИДАНИЕ Wq в стационаре, при пуассоновском входе и
- * экспоненциальном обслуживании. Разброс обслуживания рамку не сохраняет.
+ * Note: the envelope is about the EXPECTED Wq in steady state, with Poisson
+ * arrivals and exponential service. Service variability breaks the envelope.
  */
 import { mm1, mmc } from './queues.js';
 
@@ -22,56 +23,56 @@ export class PoolingError extends Error {}
 
 export interface PoolingLine {
   id: string;
-  /** интенсивность входа на эту линию */
+  /** arrival rate into this line */
   lambda: number;
-  /** среднее время обслуживания при скорости 1 */
+  /** mean service time at speed 1 */
   meanService: number;
   /**
-   * Ревью-Б3 (BLOCKER): КОЭФФИЦИЕНТ ВАРИАЦИИ обслуживания. Раньше входа для него
-   * не было вовсе, и модуль безусловно объявлял «значение ТОЧНОЕ» — при Cv=2
-   * замер DES давал Wq = 4.57 против «точных» 1.78 и ВЫХОДИЛ ЗА верхнюю границу
-   * 4.00. Оговорка про экспоненциальное обслуживание жила в комментарии, а
-   * защиты в коде не было: комментарий не проверяется ничем.
+   * COEFFICIENT OF VARIATION of service. Without this input the module would
+   * unconditionally declare "the value is EXACT" — at Cv=2 a DES measurement gave
+   * Wq = 4.57 against the "exact" 1.78 and fell OUTSIDE the upper bound of 4.00.
+   * A caveat about exponential service in a comment is not a guard: nothing
+   * checks a comment.
    *
-   * Не задан — считается 1 (экспоненциальное), как и было; задан и ≠ 1 —
-   * формула объявляет себя неприменимой.
+   * Not set — treated as 1 (exponential); set and ≠ 1 — the formula declares
+   * itself not applicable.
    */
   serviceCv?: number;
-  /** КВ межприходного интервала; ≠ 1 означает не-пуассоновский вход */
+  /** CV of the interarrival time; ≠ 1 means non-Poisson arrivals */
   arrivalCv?: number;
 }
 
 export interface PoolingPerson {
   id: string;
-  /** линия → относительная скорость */
+  /** line → relative speed */
   skills: Record<string, number>;
 }
 
 export interface PoolingVerdict {
-  /** можно ли дать хотя бы РАМКУ */
+  /** whether at least an ENVELOPE can be given */
   applicable: boolean;
-  /** почему нельзя, либо чем ограничена рамка — всегда заполнено */
+  /** why not, or what limits the envelope — always filled in */
   reason: string;
   /**
-   * ТОЧНОЕ значение Wq. Не null только в одном случае: полное объединение с
-   * равными скоростями, где сеть — в точности M/M/c.
+   * EXACT value of Wq. Non-null in one case only: full pooling with equal speeds,
+   * where the network is exactly M/M/c.
    */
   exactWq: number | null;
-  /** нижняя граница Wq (полное объединение всех людей на общий поток) */
+  /** lower bound on Wq (all people fully pooled on the merged flow) */
   lowerWq: number;
-  /** верхняя граница Wq (линии работают порознь, каждая своими людьми) */
+  /** upper bound on Wq (lines work separately, each with its own people) */
   upperWq: number;
   /**
-   * Отношение НИЖНЕЙ границы к ВЕРХНЕЙ (`lowerWq / upperWq`), то есть «какую
-   * долю раздельного ожидания оставляет объединение»: 0.44 читается как
-   * «пул экономит 56% ожидания». Ревью-Б3 (LOW): прежнее описание («во сколько
-   * раз пул быстрее») читалось обратно значению. При бесконечной верхней
-   * границе величина не определена — NaN, а не ноль.
+   * Ratio of the LOWER bound to the UPPER one (`lowerWq / upperWq`), i.e. "what
+   * share of the separate-lines wait remains after pooling": 0.44 reads as
+   * "the pool saves 56% of the wait". Not "how many times faster the pool is" —
+   * that would read opposite to the value. With an infinite upper bound the
+   * quantity is undefined — NaN, not zero.
    */
   boundRatio: number;
 }
 
-/** Проверка входа. Тихий NaN здесь превратился бы в «оценку» на экране. */
+/** Input validation. A silent NaN here would turn into an "estimate" on screen. */
 function validate(lines: PoolingLine[], people: PoolingPerson[]): void {
   if (!Array.isArray(lines) || lines.length === 0) throw new PoolingError('пул: нет ни одной линии');
   if (!Array.isArray(people) || people.length === 0) throw new PoolingError('пул: нет ни одного человека');
@@ -90,8 +91,8 @@ function validate(lines: PoolingLine[], people: PoolingPerson[]): void {
   }
   const seen = new Set<string>();
   for (const p of people) {
-    // Ревью-Б3 (LOW): негодная ФОРМА входа обязана падать своим типом ошибки, а
-    // не TypeError из Object.keys(null) — «падает громко» держалось на happy-path
+    // A malformed input SHAPE must fail with the module's own error type, not with
+    // a TypeError from Object.keys(null) — otherwise "fails loudly" holds only on the happy path
     if (p === null || typeof p !== 'object') throw new PoolingError('пул: человек не объект');
     if (typeof p.id !== 'string' || p.id === '') throw new PoolingError('пул: человек без id');
     if (seen.has(p.id)) throw new PoolingError(`пул: человек «${p.id}» повторяется`);
@@ -112,8 +113,8 @@ function validate(lines: PoolingLine[], people: PoolingPerson[]): void {
 }
 
 /**
- * Рамка для пула. Возвращает вердикт ВСЕГДА (кроме негодного входа — тот падает
- * громко): либо число, либо границы, либо честное «не выводится, потому что…».
+ * Envelope for a pool. ALWAYS returns a verdict (except for invalid input, which
+ * fails loudly): a number, bounds, or an honest "cannot be derived because…".
  */
 export function poolingBounds(lines: PoolingLine[], people: PoolingPerson[]): PoolingVerdict {
   validate(lines, people);
@@ -123,10 +124,10 @@ export function poolingBounds(lines: PoolingLine[], people: PoolingPerson[]): Po
   };
 
   /**
-   * Ревью-Б3 (BLOCKER): разброс закрывает формулу ПЕРВЫМ делом. M/M/c знает
-   * только экспоненциальное обслуживание и пуассоновский вход; при Cv=2 «точное»
-   * число ошибалось в 2.6 раза, причём замер выходил за верхнюю границу — то
-   * есть рамка переставала быть рамкой.
+   * Variability rules out the formula FIRST. M/M/c knows only exponential service
+   * and Poisson arrivals; at Cv=2 the "exact" number was off by a factor of 2.6,
+   * and the measurement fell outside the upper bound — the envelope stopped being
+   * an envelope.
    */
   const cvBad = lines.filter((l) => (l.serviceCv ?? 1) !== 1 || (l.arrivalCv ?? 1) !== 1);
   if (cvBad.length > 0) {
@@ -146,10 +147,10 @@ export function poolingBounds(lines: PoolingLine[], people: PoolingPerson[]): Po
   const m = lines.length;
   const k = people.length;
   /**
-   * Скорость ЧЕЛОВЕКА, а не навыка. Раздельная схема ставит человека на линию,
-   * поэтому границу надо считать по людям: суммирование по навыкам считало бы
-   * одного и того же сотрудника столько раз, на скольких линиях он умеет
-   * работать, и верхняя граница уезжала бы вверх (замер ошибки: 4.33 вместо 2.17).
+   * Speed of a PERSON, not of a skill. The separate scheme puts a person on a
+   * line, so the bound must be computed per person: summing over skills would
+   * count the same employee once per line they can work on, and the upper bound
+   * would drift upwards (measured error: 4.33 instead of 2.17).
    */
   const perPerson = people.map((p) => Object.values(p.skills));
   if (perPerson.some((ss) => ss.some((s) => s !== ss[0]))) {
@@ -170,14 +171,14 @@ export function poolingBounds(lines: PoolingLine[], people: PoolingPerson[]): Po
   const symmetric = lines.every((l) => l.lambda === lines[0]!.lambda && l.meanService === lines[0]!.meanService);
 
   /**
-   * Ревью-Б3 (MEDIUM): ТОЧКА считается ДО проверок, которые нужны только
-   * ВЕРХНЕЙ границе. Раньше модуль отказывал там, где закрытая форма есть:
-   *  · 3 человека на 2 линии, все умеют всё → это в точности M/M/3 (Wq 0.1956),
-   *    а ответом было «людей не делится нацело»;
-   *  · линии с разной λ при полном пуле → суперпозиция пуассонов даёт M/M/2
-   *    (Wq 1.7778 против замера DES 1.8099), а ответом было «линии различаются».
-   * Прятать существующий якорь не лучше, чем выдумывать несуществующий: и то,
-   * и другое оставляет человека без единственной проверки правдоподобия.
+   * The POINT is computed BEFORE the checks that only the UPPER bound needs.
+   * Otherwise the module refuses where a closed form exists:
+   *  · 3 people on 2 lines, everyone can do everything → exactly M/M/3 (Wq 0.1956),
+   *    not "people do not divide evenly";
+   *  · lines with different λ under full pooling → the superposition of Poisson
+   *    flows gives M/M/2 (Wq 1.7778 vs a DES measurement of 1.8099), not "the lines differ".
+   * Hiding an existing anchor is no better than inventing a non-existent one:
+   * either way the user is left without the only plausibility check.
    */
   const sameTau = lines.every((l) => l.meanService === lines[0]!.meanService);
   if (uniform && everyoneKnowsAll && sameTau) {
@@ -250,14 +251,14 @@ export function poolingBounds(lines: PoolingLine[], people: PoolingPerson[]): Po
   }
 
   /**
-   * НИЖНЯЯ граница — полное объединение, где все работают со скоростью самого
-   * быстрого. Мощность здесь заведомо завышена, поэтому ожидание заведомо не
-   * больше настоящего: это корректная, хотя и не тугая граница.
+   * LOWER bound — full pooling where everyone works at the speed of the fastest.
+   * Capacity is knowingly overstated here, so the wait is knowingly no larger
+   * than the real one: a valid, though not tight, bound.
    *
-   * ⚠ Соблазн взять «один прибор суммарной мощности» (суперсервер) — ЛОВУШКА:
-   * он выигрывает по времени В СИСТЕМЕ, но проигрывает по ОЖИДАНИЮ. Замер:
-   * M/M/1 при μ=2, λ=1.6 даёт Wq = 2.00, тогда как M/M/2 при μ=1 — 1.78.
-   * Такая «граница» была бы ВЫШЕ истины и молча ломала бы рамку.
+   * The temptation to take "one server of the total capacity" (a superserver) is
+   * a TRAP: it wins on time IN SYSTEM but loses on WAITING. Measured: M/M/1 with
+   * μ=2, λ=1.6 gives Wq = 2.00, while M/M/2 with μ=1 gives 1.78. Such a "bound"
+   * would lie ABOVE the truth and silently break the envelope.
    */
   const muPool = fastest / tau;
   const rhoPool = (m * lam) / (muPool * k);
@@ -272,10 +273,10 @@ export function poolingBounds(lines: PoolingLine[], people: PoolingPerson[]): Po
   const lowerWq = mmc(m * lam, muPool, k).Wq;
 
   /**
-   * ВЕРХНЯЯ граница — линии работают порознь СВОИМИ людьми и со СВОИМИ
-   * скоростями (по человеку на линию при разнородном составе). Если хоть одна
-   * линия в одиночку не вывозится, верхней границы нет: раздельная схема
-   * взрывается, и об этом надо сказать, а не подставлять большое число.
+   * UPPER bound — the lines work separately with THEIR OWN people at THEIR OWN
+   * speeds (one person per line for a heterogeneous crew). If even one line cannot
+   * cope on its own, there is no upper bound: the separate scheme blows up, and
+   * that must be said rather than replaced by a large number.
    */
   let upperWq: number;
   if (uniform) {
@@ -314,8 +315,8 @@ export function poolingBounds(lines: PoolingLine[], people: PoolingPerson[]): Po
   }
 
   if (uniform && everyoneKnowsAll) {
-    // ровно M/M/c — здесь рамка вырождается в точку, и это надо СКАЗАТЬ,
-    // иначе читатель решит, что число такое же приблизительное, как соседнее
+    // exactly M/M/c — here the envelope collapses to a point, and this must be SAID,
+    // otherwise the reader will assume the number is as approximate as its neighbour
     return {
       applicable: true,
       reason: 'все умеют всё и работают с равной скоростью — это в точности M/M/c, значение ТОЧНОЕ.',

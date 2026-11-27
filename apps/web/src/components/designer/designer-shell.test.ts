@@ -1,6 +1,6 @@
 /**
- * Ф-П1 «Каркас» Проектировщика: реестр экранов, общий Tabs, четыре зоны,
- * вынос «Сети»/«Пресетов» в инструменты, «Узла» — в инспектор.
+ * The designer skeleton: the screen registry, the shared Tabs, four zones,
+ * networks/presets moved into the tools, the node — into the inspector.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createElement } from 'react';
@@ -110,7 +110,7 @@ describe('инструменты: «Сеть» и «Пресеты» Конст�
   });
 
   it('«Версии» — пресеты и мои сети (нижняя панель)', () => {
-    // место применения стережёт поведенческий тест BottomContent ниже
+    // the place of use is guarded by the behavioural BottomContent test below
     const t = flat(createElement('div', null, createElement(SavedNetsPanel), createElement(PresetsPanel)));
     expect(t).toContain('Пресеты');
     expect(t).toContain('Мои сети');

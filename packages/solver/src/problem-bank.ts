@@ -2,12 +2,14 @@ import type { Problem } from '@ops/tasks';
 import { buildProblem } from './problem-oracle.js';
 
 /**
- * Банк задач теорминимума (Ф8). Каждая задача — полное УСЛОВИЕ: контекст (легенда),
- * вводные (given), цель (goal). ВЫВОД (takeaway) — черновик автора, владелец правит
- * (для ловушек: «нерешаемо → пересмотри цель»). Показывается после ответа.
+ * Problem bank for the theory minimum. Every problem is a full STATEMENT: context
+ * (legend), inputs (given), goal. The TAKEAWAY is the author's draft, edited by
+ * the owner (for traps: "unsolvable → revisit the goal"). It is shown after the
+ * answer.
  *
- *  - VALUE-задачи: эталон заполняет oracle (движок), не автор — инвариант.
- *  - CHOICE-ловушки применимости: курируемые, ПРИНЯТЫ владельцем (10 шт., 2/блок).
+ *  - VALUE problems: the reference is filled in by the oracle (the engine), not
+ *    the author — an invariant.
+ *  - CHOICE applicability traps: curated and accepted by the owner (10, 2 per block).
  */
 
 const RAW_VALUE: unknown[] = [
@@ -143,9 +145,9 @@ const RAW_VALUE: unknown[] = [
     principleTags: ['toc'], syllabusTags: ['goldratt-goal'],
   },
 
-  // ── ДОБОР ШАБЛОНОВ (ревью: повторение без свежих структур вырождается в
-  //    узнавание «ага, это про кофейню»). Каждая задача — ДРУГАЯ грань темы,
-  //    а не те же числа: обратный ход, потери, многосерверность, оборот.
+  // ── EXTRA TEMPLATES (repetition without fresh structures degenerates into
+  //    recognition: "ah, this is the coffee shop one"). Every problem is a DIFFERENT
+  //    facet of the topic, not the same numbers: inverse direction, losses, multi-server, turnover.
   {
     id: 'g-little-4', block: 'little',
     context: 'Склад отгрузок: считаем не длину очереди, а время оборота заявки.',
@@ -163,11 +165,11 @@ const RAW_VALUE: unknown[] = [
     statement: 'M/M/1/K: λ={lambda}, μ=1, вместимость K={K}.',
     goal: 'Найди фактическую пропускную способность (throughput).',
     given: { lambda: 1.6, mu: 1, K: 2 },
-    // РЕВЬЮ: прежняя сетка уходила в зону малых потерь, где throughput ≈ λ и
-    // наивный ответ «сколько пришло, столько и прошло» проходил допуск ±10% —
-    // задача засчитывала ровно то заблуждение, против которого направлена.
-    // Диапазон подобран ЧИСЛЕННО (не на глаз): 27 живых инстансов из 35,
-    // 27 различных ответов, утечка наивного ответа — ноль.
+    // The former grid fell into the low-loss zone, where throughput ≈ λ and the
+    // naive answer "what came in went out" passed the ±10% tolerance —
+    // the problem credited exactly the misconception it targets.
+    // The range was chosen NUMERICALLY (not by eye): 27 live instances out of 35,
+    // 27 distinct answers, zero leakage of the naive answer.
     vary: { lambda: { min: 1.2, max: 2.4, step: 0.2 }, K: { min: 1, max: 5, step: 1 } },
     ask: { kind: 'value', expr: 'mm1k.throughput' },
     takeaway: 'При потерях в Литтла подставляется λ_eff = throughput, а не входной λ. Иначе L завышен.',
@@ -179,7 +181,7 @@ const RAW_VALUE: unknown[] = [
     statement: 'M/M/c: λ={lambda}, μ=1, c=3.',
     goal: 'Найди среднее ожидание в очереди Wq.',
     given: { lambda: 2.4, mu: 1, c: 3 },
-    // c=3 и своя зона λ — иначе задача повторяет g-toc-3 (λ=1.5, c=2) числом
+    // c=3 and its own λ zone — otherwise the problem repeats g-toc-3 (λ=1.5, c=2) numerically
     vary: { lambda: { min: 2, max: 2.8, step: 0.1 } },
     ask: { kind: 'value', expr: 'mmc.Wq' },
     takeaway: 'При том же ρ ожидание падает с ростом числа серверов: три поста при ρ=0.8 держат заметно меньшую очередь, чем один при ρ=0.8. Масштаб сам работает буфером.',
@@ -191,7 +193,7 @@ const RAW_VALUE: unknown[] = [
     statement: 'ρ={rho}, Ca²=1, Cs²={cs2}, τ=1.',
     goal: 'Найди Wq по Кингману.',
     given: { rho: 0.8, ca2: 1, cs2: 0.25, tau: 1 },
-    // cs2 строго < 1: при Cs²=1 сервис ровно экспоненциальный и легенда «стало РОВНЕЕ» ложна
+    // cs2 strictly < 1: at Cs²=1 service is exactly exponential and the legend "it became SMOOTHER" is false
     vary: { rho: { min: 0.6, max: 0.9, step: 0.05 }, cs2: { min: 0.1, max: 0.7, step: 0.1 } },
     ask: { kind: 'value', expr: 'kingman.Wq' },
     takeaway: 'Wq линейна по Cs²: наклон (ρ/(1−ρ))·τ/2 постоянен. Но ОТНОСИТЕЛЬНОЕ снижение меньше — Ca² остаётся в сумме, поэтому Cs² 1→0.5 режет ожидание на четверть, а не вдвое.',
@@ -214,8 +216,8 @@ const RAW_VALUE: unknown[] = [
     statement: 'Предложенная нагрузка a={a} эрланг, агентов c={c}.',
     goal: 'Найди вероятность ожидания (Erlang C).',
     given: { a: 3, c: 5 },
-    // a заметно ниже c, но не настолько, чтобы P(ожидания) ушла в 10⁻⁴:
-    // такой хвост Эрланга вручную с точностью 10% не берётся, а легенда теряет смысл
+    // a is noticeably below c, but not so much that P(wait) drops to 10⁻⁴:
+    // such an Erlang tail cannot be computed by hand to 10%, and the legend loses its point
     vary: { a: { min: 2.5, max: 4.5, step: 0.5 }, c: { min: 3, max: 5, step: 1 } },
     ask: { kind: 'value', expr: 'erlangC' },
     takeaway: 'Erlang C отвечает «будет ли ждать», а не «сколько». Для SLA нужны обе величины.',
@@ -238,7 +240,7 @@ const RAW_VALUE: unknown[] = [
     statement: 'M/M/1 без ограничения ёмкости: λ={lambda}, μ=1.',
     goal: 'Найди среднюю длину очереди Lq.',
     given: { lambda: 0.9, mu: 1 },
-    // шаг 0.02 вместо 0.05: с прежней сеткой анти-заучивание оставляло 4 инстанса
+    // step 0.02 instead of 0.05: with the former grid the anti-memorization filter left 4 instances
     vary: { lambda: { min: 0.7, max: 0.96, step: 0.02 } },
     ask: { kind: 'value', expr: 'mm1.Lq' },
     takeaway: 'Без ограничения ёмкости очередь конечна лишь при ρ<1 и растёт как ρ²/(1−ρ). Конечный холл обрезает этот хвост, но платит потерями — выбор не «лучше/хуже», а чем платить.',
@@ -268,7 +270,7 @@ const RAW_VALUE: unknown[] = [
   },
 ];
 
-// ── ЛОВУШКИ применимости (choice, ПРИНЯТЫ владельцем; 2/блок) ─────────────
+// ── Applicability TRAPS (choice, accepted by the owner; 2 per block) ─────────
 const RAW_TRAPS: unknown[] = [
   {
     id: 't-little-1', block: 'little', trap: true,
@@ -382,7 +384,7 @@ const RAW_TRAPS: unknown[] = [
   },
 ];
 
-// ── Задачник Ф9: Статистика (sample) + Newsvendor (given) ────────────────
+// ── Problem set: Statistics (sample) + Newsvendor (given) ────────────────
 const RAW_STATS: unknown[] = [
   {
     id: 's-stat-1', block: 'statistics',
@@ -437,7 +439,7 @@ const RAW_NEWSVENDOR: unknown[] = [
   },
 ];
 
-// ── Forecasting (Ф11): концепты MASE/бейслайн/интервал (choice, курируемые) ─────
+// ── Forecasting: MASE/baseline/interval concepts (choice, curated) ─────
 const RAW_FORECASTING: unknown[] = [
   {
     id: 's-fc-1', block: 'forecasting',
@@ -474,7 +476,7 @@ const RAW_FORECASTING: unknown[] = [
   },
 ];
 
-// ── Ф14: Марков (value) ──────────────────────────────────────────────────
+// ── Markov (value) ───────────────────────────────────────────────────────
 const RAW_MARKOV: unknown[] = [
   {
     id: 's-mk-1', block: 'markov',
@@ -502,7 +504,7 @@ const RAW_MARKOV: unknown[] = [
   },
 ];
 
-// ── Ф14: Деривации-пазлы (order — восстанови порядок вывода) ──────────────
+// ── Derivation puzzles (order — restore the order of the derivation) ──────
 const RAW_DERIVATIONS: unknown[] = [
   {
     id: 's-dv-1', block: 'derivations',
@@ -536,7 +538,7 @@ const RAW_DERIVATIONS: unknown[] = [
   },
 ];
 
-// ── Ф14: Sim-грамотность (value: репликации; choice: warmup/независимость) ─
+// ── Simulation literacy (value: replications; choice: warm-up/independence) ─
 const RAW_SIMLIT: unknown[] = [
   {
     id: 's-sl-1', block: 'sim-literacy',
@@ -569,23 +571,22 @@ const RAW_SIMLIT: unknown[] = [
 ];
 
 /* ══════════════════════════════════════════════════════════════════════════
- * Ф43 — ТРИ ЯДРА v5 СТАНОВЯТСЯ ПРЕДМЕТАМИ.
+ * THREE CORES BECOME SUBJECTS.
  *
- * `spc.ts`, `inventory.ts`, `lp.ts` были написаны, покрыты тестами и получили
- * механики — но ни один не был gate-блоком. Задач по ним не существовало, а
- * планировщик «Сегодня» ходит РОВНО по GATE_BLOCKS: тема, которой нет в списке,
- * не показывается никогда.
+ * `spc.ts`, `inventory.ts`, `lp.ts` were written, covered by tests and given
+ * mechanics — but none was a gate block. There were no problems on them, and
+ * the "Today" planner walks EXACTLY over GATE_BLOCKS: a topic missing from the
+ * list is never shown.
  *
- * Задачи здесь СПЕЦИАЛЬНО построены вокруг того, что ломает интуицию, а не
- * вокруг подстановки в формулу. Числа-якоря взяты из уже проверенных замеров
- * (docs/plans/phase30-spc-inventory.md, phase32-lp.md, phase30-v5-addendum.md
- * §4.1–4.3), а не изобретены заново: эталон в любом случае ставит движок.
+ * The problems here are DELIBERATELY built around what breaks intuition, not
+ * around plugging into a formula. The anchor numbers come from measurements
+ * already verified, not invented anew: the reference is set by the engine anyway.
  * ══════════════════════════════════════════════════════════════════════════ */
 
 /**
- * Один и тот же ряд в задачах 2 и 3 — это не экономия, а конструкция: Cpk и Ppk
- * обязаны разойтись на ОДНИХ данных, иначе урок «расхождение — сигнал, а не шум»
- * подменяется уроком «разные данные дают разные числа».
+ * The same series in problems 2 and 3 is not economy but design: Cpk and Ppk
+ * must diverge on the SAME data, otherwise the lesson "divergence is a signal,
+ * not noise" is replaced by "different data give different numbers".
  */
 const SPC_DRIFT_SERIES = [20, 22, 21, 23, 22, 28, 29, 27];
 
@@ -597,11 +598,11 @@ const RAW_SPC: unknown[] = [
     goal: 'Найди верхний предел UCL X-карты individuals.',
     given: {},
     /**
-     * Ряд СО СДВИГОМ выбран замером, а не для сюжета. На стабильном ряде
-     * (20,22,21,23,22,21,23,20) наивное «UCL = X̄ + 3s» даёт 25.09 против верных
-     * 26.06 — 3.7%, то есть неверный метод проходит грейдер ±10% и задача
-     * засчитывает ровно то заблуждение, против которого направлена. Здесь тот же
-     * наивный ход даёт 28.07 против 23.45 (19.7%) и честно проваливается.
+     * A series WITH A SHIFT was chosen by measurement, not for the story. On a
+     * stable series (20,22,21,23,22,21,23,20) the naive "UCL = X̄ + 3s" gives 25.09
+     * against the correct 26.06 — 3.7%, so the wrong method passes the ±10% grader
+     * and the problem credits exactly the misconception it targets. Here the same
+     * naive move gives 28.07 against 23.45 (19.7%) and fails honestly.
      */
     sample: [15, 16, 15, 17, 16, 22, 23, 21],
     ask: { kind: 'value', expr: 'spc.xmrUcl' },
@@ -637,8 +638,8 @@ const RAW_SPC: unknown[] = [
     statement: 'Карта с пределами ±3σ. Среднее сместилось на δ={delta} сигм (δ=0 — процесс не менялся).',
     goal: 'Найди ARL — среднее число точек до первого сигнала.',
     given: { delta: 1 },
-    // сетка 0…3 с шагом 0.5: замер показал, что шаг 1 давал ВСЕГО 2 живых
-    // инстанса на 60 сидах (три узла сетки — слишком мало для реиграбельности)
+    // grid 0…3 with step 0.5: measurement showed step 1 gave ONLY 2 live
+    // instances over 60 seeds (three grid nodes are too few for replayability)
     vary: { delta: { min: 0, max: 3, step: 0.5 } },
     ask: { kind: 'value', expr: 'spc.arl' },
     takeaway:
@@ -694,7 +695,7 @@ const RAW_SPC_TRAPS: unknown[] = [
   },
 ];
 
-// ── Ф43: запасы (ядро inventory.ts) ───────────────────────────────────────
+// ── Inventory (the inventory.ts core) ─────────────────────────────────────
 const RAW_INVENTORY: unknown[] = [
   {
     id: 's-inv-1', block: 'inventory',
@@ -712,12 +713,13 @@ const RAW_INVENTORY: unknown[] = [
     id: 's-inv-2', block: 'inventory',
     context: 'Дистрибьютор держит одну политику пополнения и отчитывается «уровнем сервиса».',
     /**
-     * ЗАМЕР ПЕРЕБИЛ ПЛАН. Канонический якорь фазы 31 (SS=1000 → CSL 92.1%,
-     * fill 99.75%) в гейт не годится: разрыв 7.6 п.п. МЕНЬШЕ грейдерского допуска
-     * ±10%, поэтому ответ «CSL» засчитывался бы за fill rate и наоборот — урок
-     * «это РАЗНЫЕ метрики» был бы непроверяемым по построению. При SS=500 те же
-     * формулы дают 76.0% и 99.0%, и обе подмены грейдер валит. Якорь плана
-     * никуда не делся — он запинен в problem.test.ts как проверка оракула.
+     * MEASUREMENT OVERRULED THE PLAN. The canonical anchor (SS=1000 → CSL 92.1%,
+     * fill 99.75%) does not work as a gate problem: the 7.6 p.p. gap is SMALLER
+     * than the ±10% grader tolerance, so the answer "CSL" would be credited as fill
+     * rate and vice versa — the lesson "these are DIFFERENT metrics" would be
+     * uncheckable by construction. At SS=500 the same formulas give 76.0% and
+     * 99.0%, and the grader fails both substitutions. The original anchor is still
+     * pinned in problem.test.ts as an oracle check.
      */
     statement: 'D̄=2500 шт/нед, σ_D=500, срок L=2 нед (стабилен, σ_L=0), партия Q=10000, страховой запас SS=500.',
     goal: 'Найди уровень сервиса ПО ЦИКЛАМ (CSL) — долю циклов пополнения без дефицита.',
@@ -799,11 +801,11 @@ const RAW_INVENTORY_TRAPS: unknown[] = [
   },
 ];
 
-// ── Ф43: ЛП (ядро lp.ts) ──────────────────────────────────────────────────
+// ── LP (the lp.ts core) ───────────────────────────────────────────────────
 /**
- * Wyndor Glass (Hillier & Lieberman, гл. 3) — канонический якорь: x*=(2,6),
- * Z*=36, теневые y*=(0, 1.5, 1), проверено комплементарной нежёсткостью вручную.
- * Матрица разложена в плоские ключи `given` (см. REQUIRED_GIVEN в problem.ts).
+ * Wyndor Glass (Hillier & Lieberman, ch. 3) — the canonical anchor: x*=(2,6),
+ * Z*=36, shadow prices y*=(0, 1.5, 1), verified by hand via complementary slackness.
+ * The matrix is flattened into `given` keys (see REQUIRED_GIVEN in problem.ts).
  */
 const WYNDOR = {
   n: 2, m: 3,
@@ -922,7 +924,7 @@ export const PROBLEM_BANK: Problem[] = [
   ...RAW_MARKOV.map((r) => buildProblem(r, 'problem-markov')),
   ...RAW_DERIVATIONS.map((r) => buildProblem(r, 'problem-derivations')),
   ...RAW_SIMLIT.map((r) => buildProblem(r, 'problem-simlit')),
-  // Ф43 — три ядра v5 как предметы
+  // the three cores as subjects
   ...RAW_SPC.map((r) => buildProblem(r, 'problem-spc')),
   ...RAW_SPC_TRAPS.map((r) => buildProblem(r, 'problem-spc-trap')),
   ...RAW_INVENTORY.map((r) => buildProblem(r, 'problem-inventory')),
@@ -931,7 +933,7 @@ export const PROBLEM_BANK: Problem[] = [
   ...RAW_LP_TRAPS.map((r) => buildProblem(r, 'problem-lp-trap')),
 ];
 
-/** Задачи одного gate-блока. */
+/** Problems of one gate block. */
 export function problemsOfBlock(block: string): Problem[] {
   return PROBLEM_BANK.filter((p) => p.block === block);
 }

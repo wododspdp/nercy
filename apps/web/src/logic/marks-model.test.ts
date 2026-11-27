@@ -1,7 +1,7 @@
 /**
- * Б2/Б3 (вариант 1 владельца 11.11): метки у ставок (шага и человека), у времени и доли типа заявок, у единицы
- * времени. Замки: чтение/запись числа и границы; первый ввод незаданного числа; метка живёт, пока жив хозяин;
- * откат возвращает метку; слова и группы в «Списке допущений»; файл; поля формы «число модели».
+ * Marks on rates (of a step and of a person), on the time and share of a job type, on the time
+ * unit. Locks: reading/writing the number and the bounds; the first entry of an unset number; a mark lives while its owner lives;
+ * undo restores the mark; words and groups in the "List of assumptions"; the file; fields of the "model number" form.
  */
 import { describe, it, expect } from 'vitest';
 import { paramValue, withParam, setMark, pruneMarks, restoreMarks, valueProblem, markOwnerWord, liveMarks } from './param-marks.js';
@@ -177,7 +177,7 @@ describe('🔴 ревью 532ba06', () => {
   it('M4: ↶ после ввода ставки не снимает её метку (ставка вне истории — метка остаётся при числе)', () => {
     const before = net();
     const edited = enterNumber(before, 'S1.rate', { value: 50, kind: 'observation', role: 'бухгалтер', date: '', note: '' }).net;
-    // стор держит текущую ставку при откате (keepDescriptions) — симулируем: откат сети к «до», ставка — текущая
+    // the store keeps the current rate on undo (keepDescriptions) — simulated: the network reverts to "before", the rate stays current
     const restored = { ...before, stations: before.stations.map((s) => (s.id === 'S1' ? { ...s, rate: 50 } : s)) };
     const back = restoreMarks(restored, before.params, edited);
     expect(tagOf(back, 'S1.rate')).toBe('measured');

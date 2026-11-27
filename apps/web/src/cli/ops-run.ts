@@ -1,21 +1,21 @@
 /**
- * У1 — ПРОГОН ИЗ КОМАНДНОЙ СТРОКИ (план docs/plans/universal-tools-plan.md).
+ * COMMAND-LINE RUN.
  *
  *   pnpm ops run <net.json> --out <result.json> [--R 30] [--seed N] [--warmup T] [--horizon T] [--full]
  *
- * Тот же путь, что кнопка «▶ Прогон схемы»: не копия логики, а ВЫЗОВ хранилища
- * Проектировщика (`useSandboxStore`): `importJson` → сеттеры сида/R/окна → `run()`.
- * В Node воркеров нет — реплики идут через `syncExecutor`, числа те же (Ф5а: свой
- * поток ГСЧ на реплику, порядок тот же).
+ * The same path as the ▶ run button: not a copy of the logic but a CALL to the designer store
+ * (`useSandboxStore`): `importJson` → seed/R/window setters → `run()`.
+ * Node has no web workers — replications go through `syncExecutor` (or the CLI pool); the numbers
+ * are the same (each replication has its own RNG stream, the order is the same).
  *
- * Коды выхода: 0 — прогон есть; 1 — сеть не принята (импорт отклонён или ошибки
- * проверки); 2 — ошибка аргументов (в т. ч. значение, которое хранилище не приняло
- * бы молча — см. `applyRunSettings`; выход некуда записать); 3 — результат посчитан,
- * но записать не удалось. ⚠ `pnpm` любой ненулевой код сводит к 1 — судья `status` в файле.
+ * Exit codes: 0 — the run exists; 1 — the network was not accepted (import rejected or validation
+ * errors); 2 — argument error (including a value the store would silently not accept — see
+ * `applyRunSettings`; nowhere to write the output); 3 — the result was computed but could not be
+ * written. ⚠ `pnpm` collapses any non-zero code to 1 — the judge is `status` in the file.
  *
- * Выходной файл пишется ВСЕГДА, когда известен путь: при отказе — `status` и причины.
- * Запись атомарная (временный файл + rename) — оборванный прогон не оставит полфайла.
- * Время запуска в выход НЕ пишется: два прогона одной сцены дают одинаковые байты.
+ * The output file is ALWAYS written when the path is known: on refusal it holds `status` and reasons.
+ * Writing is atomic (temp file + rename) — an interrupted run leaves no half file.
+ * The start time is NOT written: two runs of the same scene give identical bytes.
  */
 import { leverCard, objectiveWords, type LeverCard } from '../logic/lever-card.js';
 import { renameSync, writeFileSync, readFileSync, unlinkSync, statSync } from 'node:fs';
@@ -23,7 +23,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { ENGINE_VERSION, hashNetwork, latenessAcrossReps, type AppointmentMetrics } from '@ops/core';
 import { useSandboxStore, SANDBOX_DEFAULTS, setRepExecutorFactory, type SandboxRunResult } from '../sandbox-store.js';
 import { syncExecutor, type RepExecutor } from '../logic/rep-pool.js';
-import { cliRepExecutor } from '../logic/replicate-hook.js'; // U3-П12 (Б-845)
+import { cliRepExecutor } from '../logic/replicate-hook.js';
 import { hasDepartments, primeDepartmentsRun, clearDepartmentsRun, type RepLogs } from '../logic/departments.js';
 import { importSandbox, toNetworkCfg, exportSandbox, validateSandbox, hasClassProfile, SANDBOX_EXPORT_KIND, SANDBOX_EXPORT_VERSION, type SandboxNet } from '../logic/sandbox.js';
 import { sweepPlan } from '../logic/param-marks.js';
@@ -31,14 +31,14 @@ import { tagOf } from '../logic/origin.js';
 import { parseSceneSet, expandScenes } from '../logic/scenes.js';
 import { mainWaitCause } from '../logic/layers/lens.js';
 import { parseLog, type LogRecord } from '../logic/import-log.js';
-import { parseRestored } from '../logic/event-journal.js'; // U3-П5 (Б-781)
+import { parseRestored } from '../logic/event-journal.js';
 import { applyLogToNet, presenceFromLog, type PresenceResult } from '../logic/log-profile.js';
 import { calibrate, type CalReport } from '../logic/calibration.js';
 import { applyLeversMarked, optimize, staffingChanges, type OptimizeCtx, type OptReport } from '../logic/optimize.js';
 import { backtest, type BacktestReport } from '../logic/backtest.js';
 import { discoverNet } from '../logic/discover.js';
 import { splitLogByTime, holdoutProblem, cutLabel, HOLDOUT_DEFAULT, type LogSplit } from '../logic/holdout.js';
-import { splitMark, guardSplit } from '../logic/log-split.js'; // U3-П5 (Б-50)
+import { splitMark, guardSplit } from '../logic/log-split.js';
 import { stepFits, fitLines, fitsSvg, type StepFitRow } from '../logic/step-fits.js';
 import { arrivalTests, arrivalLine, type ArrivalTest } from '../logic/heterogeneity.js';
 import type { RunResult } from '@ops/core';
@@ -48,12 +48,12 @@ import { envelope, opsMeta, issue, warnIssue, fromRunRefusal, type OpsDoc, type 
 import { CONTRACT_VERSION } from '../contract/validate.js';
 
 /**
- * П1 шаг 1.4: бюджет событий CLI — ПОСТОЯННЫЙ множитель, а не «ядра − 1» этой машины. Было: на 1 ядре та же сеть и
- * тот же сид давали отказ, на 16 — результат, и `meta.budgetParallel` расходился (принцип 1 «бит-в-бит», находка 9
- * аудита 16.11). 8 = потолок пула UI, поэтому на машинах с ≥ 9 ядрами (и на этой, 16) всё как раньше.
+ * CLI event budget — a CONSTANT multiplier, not "cores − 1" of this machine. With a core-based multiplier the same
+ * network and seed were refused on 1 core and computed on 16, and `meta.budgetParallel` differed (breaking
+ * bit-for-bit reproducibility). 8 = the UI pool ceiling, so on machines with ≥ 9 cores nothing changes.
  */
 export const CLI_BUDGET_PARALLEL = 8;
-/** коды, при которых прогон не идёт: перегруз и смены, не покрывающие поток (решение владельца Р4) */
+/** codes that block a run: overload and shifts that do not cover the flow */
 const RUN_BLOCKING: ReadonlySet<string> = new Set(['L005_SHIFTS_DONT_COVER', 'L006_OVERLOAD']);
 
 export const OPS_USAGE =
@@ -68,8 +68,8 @@ export const OPS_USAGE =
   + '       ops discover <журнал.csv> --out <черновик.json> [--unit sec|min|hour|ms] [--tz часы_от_UTC] [--holdout [доля]] [--fit-out <формы.json>] [--plot <формы.svg>]\n'
   + '       ops apply-fit <модель.json> --fits <формы.json> --out <модель-с-формой.json> [--shape auto|best|quantiles] [--steps A,B]   (Б-51/Б-507: форма работы из discover --fit-out в схему)\n'
   + '         [--performers speed|speed+cv [--to-pool]] [--shape none]   (U2-П2/Б-505: скорость по исполнителю из журнала — только если люди различимы)\n'
-  + '         [--performers-mix adjust|raw] [--performers-dispatch check|auto]   (U3-П13/Б-722, Б-723: сверка правила выбора с долями журнала; Б-722: журнал с типом заявки — скорость с поправкой на состав заявок; «медленный» на тяжёлых — не переносится)\n' // U3-П13
-  + '       ops search <модель.json> [--metric m] [--budget n] [--slo-within t --slo-share p] [--finalists k] [--log журнал.csv [--holdout д]] [--gate-config f] [--min-effect %] [--R n] [--seed n] [--out f]   (U3-П7: поиск по рычагам; рекомендация — только при гейте backtest + доля измеренных, иначе гипотезы)\n'  // U3-П7
+  + '         [--performers-mix adjust|raw] [--performers-dispatch check|auto]   (U3-П13/Б-722, Б-723: сверка правила выбора с долями журнала; Б-722: журнал с типом заявки — скорость с поправкой на состав заявок; «медленный» на тяжёлых — не переносится)\n'
+  + '       ops search <модель.json> [--metric m] [--budget n] [--slo-within t --slo-share p] [--finalists k] [--log журнал.csv [--holdout д]] [--gate-config f] [--min-effect %] [--R n] [--seed n] [--out f]   (U3-П7: поиск по рычагам; рекомендация — только при гейте backtest + доля измеренных, иначе гипотезы)\n'
   + '       ops slow <модель.json> --step S --out <вариант.json> [--person P] [--mode train|replace] [--to median|скорость] [--as-lever цена]   (U2-П2/Б-505: обучить/заменить медленного → ops compare)\n'
   + '       --holdout: журнал режется по времени — числа схемы по ранней части (log/discover), сверка по поздней (backtest); доля поздней 0.05…0.5, без числа 0.25\n'
   + '       ops validate <пакет.json | net.json> [--out <отчёт.json>]   (без --out — JSON в stdout)\n'
@@ -79,16 +79,16 @@ export const OPS_USAGE =
   + '          у «неразличимо» по 2 угла) и 16 наборов «все вилки сразу»; каждый такой прогон — все варианты на 30 повторах (≤ --R).\n'
   + '          Это основная цена compare. «держится по одному, в сочетании — нет» — вывод хрупкий к совпадению допущений)\n'
   + '       ops agent-step <net.json> --step X --speed k [--cv c] [--parallel n] [--escalate p] [--handoff t] [--rework q] [--cost c] [--slot-rate r — за ОДИН слот, × --parallel] [--people n] [--measured ключи] [--range ключ=мин..макс]… [--metric m] [--variant-out f] [--out f] [--R n] [--seed n] [--warmup t] [--horizon t]   (U2-P3: агент на шаг X против базы)\n'
-  + '         [--harder k] [--agent-hours с..до|step] [--mixed]   (U3-П13: Б-742 переданные агентом сложнее средней; Б-743 агент в рабочие часы; Б-740 агент рядом с людьми шага пула)\n' // U3-П13
-  // U2-П8 (Б-841): бюджет сочетаний из CLI
-  + '         [--variant-ranges] — compare: проверить и вилки чисел, которых нет в базе (числа агента из agent-step --variant-out) (U3-П13/Б-741)\n' // U3-П13
+  + '         [--harder k] [--agent-hours с..до|step] [--mixed]   (U3-П13: Б-742 переданные агентом сложнее средней; Б-743 агент в рабочие часы; Б-740 агент рядом с людьми шага пула)\n'
+  // budget for combinations, from the CLI
+  + '         [--variant-ranges] — compare: проверить и вилки чисел, которых нет в базе (числа агента из agent-step --variant-out) (U3-П13/Б-741)\n'
   + '         [--joint-budget n|all] — бюджет событий DES на сочетания (по умолчанию 30 млн; all — без бюджета); не влезшее — «не проверено» в выводе (compare, report --vs)\n'
   + '       ops directions <net.json> [--out f] [--metric …] [--R n] [--seed n] [--warmup t] [--horizon t] [--min-effect %]   (только люди / только агенты / смешанно)\n'
   + '       ops diff <a.json> <b.json> [--out f]\n'
   + '       ops report <net.json> [--out f] [--date ДД.ММ.ГГГГ] [--names] [--levers] [--presence-gap] [--vs вариант.json [--metric m] [--min-effect %]] [--R n] [--seed n] [--warmup t] [--horizon t]\n'
   + '       ops report <net.json> --onepager [--vs вариант.json[=Название]]… [--metric m] [--min-effect %] [--forecasts f.jsonl] [--md f.md] [--html f.html] [--out f] [--date ДД.ММ.ГГГГ] [--title «…»] [--R n] [--seed n] [--warmup t] [--horizon t]   (U2-P6: одна страница для собственника — без имён и внутренней кухни)\n'
   + '       ops readiness <net.json> [--out f]\n'
-  // U2-P1: ценность информации по решению
+  // value of information for the decision
   + '       ops readiness <net.json> [вариант.json…] --voi [--metric m] [--min-effect %] [--R n] [--seed n] [--warmup t] [--horizon t] [--out f]   (что мерить первым, сколько наблюдений, стоп; варианты — файлы или рычаги модели)\n'
   + '       ops visits <net.json> --out <журнал.csv> [--rep k] [--names] [--R n] [--seed n] [--warmup t] [--horizon t]   (Б-304: журнал визитов модели, все повторы; --rep k — один, его читают log/backtest; конверт — в stdout)\n'
   + '       ops variant <net.json> --levers id[,id…] --out <вариант.json>   (рычаги из net.levers; след в метках; пакет 1.0 → пакет 1.0)\n'
@@ -98,91 +98,91 @@ export const OPS_USAGE =
   + '       вывод всех команд — единый конверт {status, code, meta, errors[], warnings[], result?} (contract/output.schema.json);\n'
   + '       --legacy и --envelope убраны (Б-263): формат всегда конверт; --out - — в stdout у всех команд\n'
   + '       ops calibrate-journal <journal.jsonl|события.csv> --model <net.json> [--map вид=шаг[,…]] [--tz ч] [--with-restored] [--events-out f.csv] [--out f] [--net-out <net.json>] [--write]   (Б-495/У-2: журнал бота «Смена» или общий журнал событий)\n'
-  + '       ops money <net.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--out f]   (U3-П4: обход — во что обходится и во что обойдётся запрет; ABC классов по выручке/марже/нагрузке; цикл денег)\n' // U3-П4
+  + '       ops money <net.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--out f]   (U3-П4: обход — во что обходится и во что обойдётся запрет; ABC классов по выручке/марже/нагрузке; цикл денег)\n'
   + '       ops forecast record <net.json> --metric <wait|response>><порог><m|h|d>@<шаги|approval>|senior-response-30m --horizon-days n --forecasts <f.jsonl> [--step id] [--at ISO]  |  ops forecast check <f.jsonl> <journal.jsonl|события.csv> [--id k]\n'
-  + '         forecast — реестр прогнозов (U2-П4): запись с хэшем цепочки, без --at — окно с момента записи, повтор окна — отказ; check → попадание в 80 % интервал, track record, критерий ≥ 10 и ≥ 70 %\n' // U2-П4
-  + '       ops priors build <карточка.json>… [--store f] [--aggregate]  |  ops priors status [--store f] [--industry id]  |  ops priors apply <net.json> --out f (--industry id | --card карточка.json) [--store f] [--allow-synthetic]\n' // U3-P9
-  + '         priors — отраслевые приоры (этап 12): вилка неизмеренного числа из ≥ 3 РЕАЛЬНЫХ кейсов отрасли (синтетика не засчитывается); замер/журнал перекрывает приор; хранилище — вне репозитория\n' // U3-P9
+  + '         forecast — реестр прогнозов (U2-П4): запись с хэшем цепочки, без --at — окно с момента записи, повтор окна — отказ; check → попадание в 80 % интервал, track record, критерий ≥ 10 и ≥ 70 %\n'
+  + '       ops priors build <карточка.json>… [--store f] [--aggregate]  |  ops priors status [--store f] [--industry id]  |  ops priors apply <net.json> --out f (--industry id | --card карточка.json) [--store f] [--allow-synthetic]\n'
+  + '         priors — отраслевые приоры (этап 12): вилка неизмеренного числа из ≥ 3 РЕАЛЬНЫХ кейсов отрасли (синтетика не засчитывается); замер/журнал перекрывает приор; хранилище — вне репозитория\n'
   + '       ops funnel <funnel.json> [--out f] [--seed n] [--R n] [--warmup t] [--horizon t] [--no-sim]   (П7: B2B-воронка)\n'
   + '       ops staff-dynamics <staff.json> [--out f] [--seed n] [--runs n]   (П7: люди в динамике)\n'
-  + '       ops import <выгрузка> --adapter rentprog|csv|bot [--map <маппинг.json>] [--tz пояс] --out <журнал.csv> [--report f|-]   (U2-П5: сырые данные клиента → журнал событий + отчёт о качестве)\n' // U2-П5
-  + '       ops draft <выгрузка> --adapter rentprog|csv|bot|events [--map <маппинг.json>] [--tz пояс] --dir <каталог> [--holdout д] [--R n] [--seed n] [--no-voi]   (U3-П5: import → discover → apply-fit → validate → backtest → readiness --voi одной командой; время стадий, отчёт, gaps.json)\n' // U3-П5
-  + '       ops lab <модель.json> --knob вид[:цель]=v1,v2,…[|Подпись] (1–5 раз: people|hours:<отдел|человек>, flow, share:<тип>, servers:<шаг>) --out <страница.html> [--json f] [--title «…»] [--date …] [--budget n|all] [--R n] [--seed n] [--warmup t] [--horizon t]   (U3-П11: лаборатория для клиента — только таблица результатов, без модели)\n' // U3-П11
-  + '       ops ask "<реплика>" --model <модель.json> [--file f]… [--answer «…»]… [--yes] [--plan-only] [--work <папка>] [--out f] [--provider claude|stub] [--stub <записи.json>]   (U3-П10: вопрос словами → команды ops, показ, запуск по подтверждению, пересказ; числа — только из реплики/модели/вывода)\n' // U3-П10
-  + '       ops risks <модель.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--samples k] [--default-rel r] [--cv-factor f] [--no-chaos] [--no-events] [--out f]   (U3-П3: риски узла лучш/сред/худш движком, цена хаоса по узлам, вклад поломок/неявок/пиков)\n' // U3-P3
-  + '       ops twin <net.json> <журнал.csv|journal.jsonl> [--window-days 7] [--alpha 0.05] [--since ISO] [--recal-out <новая.json>] [--forecasts f.jsonl] [--state f]   (U3-П8: живой двойник — журнал окнами против модели, дрейф CUSUM, перекалибровка с diff)\n' // U3-П8
-  + '       ops field-questions <net.json> [вариант.json…] [--voi <конверт readiness --voi>] [--max n] [--md задание.md] [--form бланк.csv|json] [--out f]  |  ops field-answers <net.json> --questions <конверт field-questions> --answers <бланк> [--net-out f] [--date ГГГГ-ММ-ДД]   (U3-П6: вопросы для поля исполнителю — без модели и чисел; ответы обратно в модель с источником и интервалом)\n' // U3-П6
+  + '       ops import <выгрузка> --adapter rentprog|csv|bot [--map <маппинг.json>] [--tz пояс] --out <журнал.csv> [--report f|-]   (U2-П5: сырые данные клиента → журнал событий + отчёт о качестве)\n'
+  + '       ops draft <выгрузка> --adapter rentprog|csv|bot|events [--map <маппинг.json>] [--tz пояс] --dir <каталог> [--holdout д] [--R n] [--seed n] [--no-voi]   (U3-П5: import → discover → apply-fit → validate → backtest → readiness --voi одной командой; время стадий, отчёт, gaps.json)\n'
+  + '       ops lab <модель.json> --knob вид[:цель]=v1,v2,…[|Подпись] (1–5 раз: people|hours:<отдел|человек>, flow, share:<тип>, servers:<шаг>) --out <страница.html> [--json f] [--title «…»] [--date …] [--budget n|all] [--R n] [--seed n] [--warmup t] [--horizon t]   (U3-П11: лаборатория для клиента — только таблица результатов, без модели)\n'
+  + '       ops ask "<реплика>" --model <модель.json> [--file f]… [--answer «…»]… [--yes] [--plan-only] [--work <папка>] [--out f] [--provider claude|stub] [--stub <записи.json>]   (U3-П10: вопрос словами → команды ops, показ, запуск по подтверждению, пересказ; числа — только из реплики/модели/вывода)\n'
+  + '       ops risks <модель.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--samples k] [--default-rel r] [--cv-factor f] [--no-chaos] [--no-events] [--out f]   (U3-П3: риски узла лучш/сред/худш движком, цена хаоса по узлам, вклад поломок/неявок/пиков)\n'
+  + '       ops twin <net.json> <журнал.csv|journal.jsonl> [--window-days 7] [--alpha 0.05] [--since ISO] [--recal-out <новая.json>] [--forecasts f.jsonl] [--state f]   (U3-П8: живой двойник — журнал окнами против модели, дрейф CUSUM, перекалибровка с diff)\n'
+  + '       ops field-questions <net.json> [вариант.json…] [--voi <конверт readiness --voi>] [--max n] [--md задание.md] [--form бланк.csv|json] [--out f]  |  ops field-answers <net.json> --questions <конверт field-questions> --answers <бланк> [--net-out f] [--date ГГГГ-ММ-ДД]   (U3-П6: вопросы для поля исполнителю — без модели и чисел; ответы обратно в модель с источником и интервалом)\n'
   + '       ops sweep … = ops run … --sweep;  ops check-history … = ops backtest …\n'
   + '       ops --help | ops --version\n'
   + 'коды выхода: 0 — готово, 1 — вход отклонён (ошибки модели/линтера), 2 — аргументы, 3 — не записан результат';
 
 export interface OpsRunArgs {
-  /** У4: `run` — одна сеть; `scenes` — набор сцен по шаблону (`net` — файл набора, `template` — сеть) */
+  /** `run` — one network; `scenes` — a set of scenes over a template (`net` — the set file, `template` — the network) */
   cmd?: 'run' | 'scenes' | 'log' | 'calibrate' | 'optimize' | 'backtest' | 'discover' | 'validate' | 'explain' | 'compare' | 'diff' | 'report' | 'readiness' | 'variant' | 'directions' | 'visits';
-  /** Б-304: один повтор журнала визитов (с 1; только visits) */
+  /** one replication of the visit journal (from 1; visits only) */
   rep?: number;
-  /** U2-P1: `ops readiness --voi` — ценность информации по решению */
+  /** `ops readiness --voi` — value of information for the decision */
   voi?: boolean;
-  /** U3-П2 (Б-703): `--voi-interior k` — k точек внутри вилки с каждой стороны у чисел с одинаковыми краями */
+  /** `--voi-interior k` — k points inside the range on each side for numbers whose edges agree */
   voiInterior?: number;
-  /** П1.6: рычаги варианта (только variant) — id из net.levers по порядку */
+  /** variant levers (variant only) — ids from net.levers in order */
   levers?: string[];
-  /** П1.5: файлы compare (база первой) и diff (ровно два); `net` — первый из них */
+  /** files of compare (base first) and diff (exactly two); `net` is the first of them */
   nets?: string[];
-  /** П1.5: метрика сравнения (compare, directions; report — только с --vs) */
+  /** comparison metric (compare, directions; report — only with --vs) */
   metric?: string;
-  /** Б-40: report — файл варианта: решение «вариант против базы» (тот же путь, что ops compare) */
+  /** report — the variant file: the "variant versus base" decision (same path as ops compare) */
   vs?: string;
-  /** П1.5: дата отчёта словами (только report) — без неё «дата не указана»: выход бит-в-бит */
+  /** report date in words (report only) — without it the report says the date is not set: bit-for-bit output */
   date?: string;
-  /** П1.5: отчёт с именами людей (по умолчанию обезличен) */
+  /** report with people names (anonymised by default) */
   names?: boolean;
-  /** П1.5: explain без торнадо (рычагов) — быстро */
+  /** explain without the tornado (levers) — fast */
   noLevers?: boolean;
-  /** Б-395: report + раздел «Что изменить — рычаги модели» (тот же перебор, что ops optimize; медленно) */
+  /** report + the "what to change — model levers" section (the same search as ops optimize; slow) */
   reportLevers?: boolean;
-  /** Б-394: report + раздел «Цена недобора присутствия ролей» (второй прогон на роль с недобором; медленно) */
+  /** report + the "cost of role presence shortfall" section (a second run per role with a shortfall; slow) */
   presenceGap?: boolean;
-  /** Б-206: explain обезличен (id и подписи людей → «Сотрудник N» во всём конверте, как `ops report` по умолчанию) */
+  /** explain anonymised (people ids and labels → "Employee N" in Russian across the envelope, as `ops report` by default) */
   anonymize?: boolean;
-  /** П1: журнал прошлого периода (backtest); Б-53: общий журнал событий — цели калибровки (calibrate) */
+  /** journal of a past period (backtest); generic event journal — calibration targets (calibrate) */
   log?: string;
-  /** Б-509: калибровка по окнам журнала — число окон равной длины (только calibrate --log) */
+  /** calibration over journal windows — number of equal-length windows (calibrate --log only) */
   windows?: number;
-  /** Б-509: номера отложенных окон (с 1; по умолчанию последнее) */
+  /** numbers of the hold-out windows (from 1; the last one by default) */
   testWindows?: number[];
-  /** Б-502: цели «доля человека на шагах» из журнала — `человек@шаг,шаг` */
+  /** "share of a person at steps" targets from the journal — `person@step,step` */
   share?: string[];
-  /** Б-502: вилки весов распределения для подгонки — `шаг@человек=мин:макс` */
+  /** ranges of dispatch weights to fit — `step@person=min:max` */
   fitWeights?: Array<{ station: string; person: string; lo: number; hi: number }>;
   /**
-   * П5.1: доля ПОЗДНЕЙ части журнала по времени, отложенной для проверки. log/discover берут числа только с ранней
-   * (обучающей) части, backtest сверяет только с поздней. Нет — весь журнал (как было).
+   * Share of the LATE part of the journal (by time) held out for checking. log/discover take numbers only from the
+   * early (training) part, backtest checks against the late part only. Absent — the whole journal.
    */
   holdout?: number;
-  /** П5.4: подбор формы времени работы по шагам → JSON (только discover; схема не меняется) */
+  /** service-time shape fit per step → JSON (discover only; the model does not change) */
   fitOut?: string;
-  /** П5.4: график «журнал против подобранной формы» → SVG (только discover) */
+  /** "journal versus fitted shape" chart → SVG (discover only) */
   plot?: string;
-  /** У11: куда записать сеть с подогнанными числами (calibrate); П1.6: сеть лучшего набора рычагов (optimize) */
+  /** where to write the network with fitted numbers (calibrate) or the network of the best lever set (optimize) */
   netOut?: string;
-  /** У11: предел числа прогонов поиска */
+  /** limit on the number of search runs */
   budget?: number;
-  /** П4.1: SLO «доля в сроке ≥ p» поверх net.optimize.slo (только optimize, парой) */
+  /** SLO "share within deadline ≥ p" on top of net.optimize.slo (optimize only, as a pair) */
   sloWithin?: number;
   sloShare?: number;
-  /** П4.2: перепроверить k лучших на новом сиде; `recheckR` — первая пачка перепроверки */
+  /** recheck the k best on a new seed; `recheckR` — the first recheck batch */
   recheck?: number;
   recheckR?: number;
-  /** п.9 сквозной 24.11: порог существенности compare, % от среднего базы (по умолчанию `COMPARE_MIN_EFFECT_PCT`) */
+  /** compare materiality threshold, % of the base mean (`COMPARE_MIN_EFFECT_PCT` by default) */
   minEffect?: number;
-  /** U2-П8 (Б-841): бюджет событий сочетаний compare / report --vs (`--joint-budget n|all`; all — Infinity) */
+  /** event budget for combinations in compare / report --vs (`--joint-budget n|all`; all — Infinity) */
   jointBudget?: number;
-  /** U3-П13 (Б-741): compare — проверять и числа с вилкой, которых нет в базе (ввёл вариант, `--variant-ranges`) */
+  /** compare — also check numbers with a range that the base does not have (introduced by the variant, `--variant-ranges`) */
   variantRanges?: boolean;
-  /** У10: часовой пояс журнала (ч от UTC) — для часа недели у ISO-меток */
+  /** journal time zone (h from UTC) — for the hour of week of ISO stamps */
   tz?: number;
-  /** У10: единица ЧИСЛОВЫХ меток журнала (ISO — не нужна) */
+  /** unit of NUMERIC journal stamps (not needed for ISO) */
   unit?: 'sec' | 'min' | 'hour' | 'ms';
   template?: string;
   net: string;
@@ -191,16 +191,16 @@ export interface OpsRunArgs {
   seed?: number;
   warmup?: number;
   horizon?: number;
-  /** с сырыми репликами и рядами (`reps`, `ctx`, `timeline`) — мегабайты */
+  /** with raw replications and series (`reps`, `ctx`, `timeline`) — megabytes */
   full: boolean;
-  /** У2: перебор по вилкам `net.params` — каждый параметр на мин и макс при прочих базовых */
+  /** sweep over `net.params` ranges — each parameter at min and max with the rest at base */
   sweep?: boolean;
 }
 
 /**
- * Б-263 / Б-222 (владелец 24.11, «пользователь один» — совместимость не нужна): `--legacy` (прежний вид вывода Б-12) и
- * `--envelope` (no-op) убраны. Формат вывода всегда конверт `{status, code, meta, errors[], warnings[], result?}`
- * (contract/output.schema.json); флаг — ошибка аргументов (код 2, конверт E_ARGS) с подсказкой.
+ * `--legacy` (the old output form) and `--envelope` (a no-op) were removed. The output format is always the envelope
+ * `{status, code, meta, errors[], warnings[], result?}` (contract/output.schema.json); the flag is an argument error
+ * (code 2, E_ARGS envelope) with a hint.
  */
 export const FLAG_REMOVED = (flag: string): string => `флаг ${flag} убран: формат вывода всегда конверт (contract/output.schema.json) — уберите флаг`;
 
@@ -211,16 +211,16 @@ export type ParsedArgs ={ ok: true; args: OpsRunArgs } | { ok: false; error: str
 const NUM_FLAGS = { '--windows': 'windows', '--rep': 'rep', '--R': 'replications', '--seed': 'seed', '--warmup': 'warmup', '--horizon': 'horizon', '--tz': 'tz', '--budget': 'budget', '--slo-within': 'sloWithin', '--slo-share': 'sloShare', '--recheck': 'recheck', '--recheck-R': 'recheckR', '--min-effect': 'minEffect' } as const;
 type NumFlag = keyof typeof NUM_FLAGS;
 const INT_FLAGS: ReadonlySet<string> = new Set(['--windows', '--rep', '--R', '--seed', '--budget', '--recheck', '--recheck-R']);
-/** П4: флаги решения — только у ops optimize */
+/** decision flags — ops optimize only */
 const OPT_FLAGS: ReadonlySet<string> = new Set(['--slo-within', '--slo-share', '--recheck', '--recheck-R']);
 
 /**
- * Строгий разбор: неизвестный флаг, повтор, пропущенное значение, «1,5», «30abc» —
- * ошибка, а не тихое значение по умолчанию (`parseFloat('30abc')` = 30 — тихая ложь).
+ * Strict parsing: an unknown flag, a repeat, a missing value, "1,5", "30abc" are errors,
+ * not a silent default (`parseFloat('30abc')` = 30 would be a silent lie).
  */
 export function parseOpsArgs(argv: readonly string[]): ParsedArgs {
   const rest = [...argv];
-  // путь выхода ищем первым — чтобы даже при ошибке аргументов было куда написать отказ
+  // look for the output path first — so that even an argument error has somewhere to write the refusal
   let out: string | undefined;
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i]!;
@@ -248,11 +248,11 @@ export function parseOpsArgs(argv: readonly string[]): ParsedArgs {
   let metric: string | undefined;
   let date: string | undefined;
   let vs: string | undefined;
-  let voi = false; // U2-P1
-  let voiInterior: number | undefined; // U3-П2 (Б-703)
+  let voi = false;
+  let voiInterior: number | undefined;
   let levers: string[] | undefined;
-  let jointBudget: number | undefined; // U2-П8 (Б-841)
-  let variantRanges = false; // U3-П13 (Б-741)
+  let jointBudget: number | undefined;
+  let variantRanges = false;
   let unit: OpsRunArgs['unit'];
   let holdout: number | undefined;
   let fitOut: string | undefined;
@@ -267,20 +267,20 @@ export function parseOpsArgs(argv: readonly string[]): ParsedArgs {
     if (!a.startsWith('-')) { positional.push(a); continue; }
     if (seen.has(a)) return fail(`флаг ${a} указан дважды`);
     seen.add(a);
-    // Б-263 (владелец 24.11): флаги совместимости Б-12 убраны — формат вывода всегда конверт
+    // compatibility flags were removed — the output format is always the envelope
     if (a === '--envelope' || a === '--legacy') return fail(FLAG_REMOVED(a));
     if (a === '--full' || a === '--sweep') {
       if (val !== undefined) return fail(`${a} не принимает значения`);
       if (a === '--full') full = true; else sweep = true;
       continue;
     }
-    // Б-395: --levers у report — без значения (у variant — список рычагов, ниже)
+    // --levers for report takes no value (for variant it is a lever list, below)
     if (a === '--levers' && cmd === 'report') {
       if (val !== undefined) return fail(`${a} не принимает значения`);
       reportLevers = true;
       continue;
     }
-    // Б-394: --presence-gap у report — без значения
+    // --presence-gap for report takes no value
     if (a === '--presence-gap' && cmd === 'report') {
       if (val !== undefined) return fail(`${a} не принимает значения`);
       presenceGap = true;
@@ -301,7 +301,7 @@ export function parseOpsArgs(argv: readonly string[]): ParsedArgs {
       holdout = h;
       continue;
     }
-    // Б-509 / Б-502: окна и доли — только у калибровки по журналу
+    // windows and shares — only for journal calibration
     if (a === '--fit-weight') {
       if (cmd !== 'calibrate') return fail('--fit-weight — только для ops calibrate');
       if (val === undefined) { val = rest[i + 1]; if (val === undefined || val.startsWith('--')) return fail('у флага --fit-weight нет значения'); i++; }
@@ -343,7 +343,7 @@ export function parseOpsArgs(argv: readonly string[]): ParsedArgs {
       levers = ids;
       continue;
     }
-    // U2-П8 (Б-841): --joint-budget n|all — бюджет событий сочетаний (compare, report --vs)
+    // --joint-budget n|all — event budget for combinations (compare, report --vs)
     if (a === '--joint-budget') {
       if (cmd !== 'compare' && cmd !== 'report') return fail('--joint-budget — только для ops compare и ops report --vs');
       if (val === undefined) { val = rest[i + 1]; if (val === undefined || val.startsWith('--')) return fail('у флага --joint-budget нет значения'); i++; }
@@ -352,22 +352,22 @@ export function parseOpsArgs(argv: readonly string[]): ParsedArgs {
       jointBudget = n;
       continue;
     }
-    // U3-П13 (Б-741): --variant-ranges — compare проверяет и вилки чисел, которых нет в базе (ввёл вариант)
+    // --variant-ranges — compare also checks ranges of numbers the base does not have (introduced by the variant)
     if (a === '--variant-ranges') {
       if (cmd !== 'compare') return fail('--variant-ranges — только для ops compare');
       if (val !== undefined) return fail('--variant-ranges — без значения');
       variantRanges = true;
       continue;
     }
-    // Б-40: --vs вариант.json — только у report, значение обязательно
-    // U2-P1: --voi у readiness — без значения
+    // --vs variant.json — report only, a value is required
+    // --voi for readiness takes no value
     if (a === '--voi') {
       if (cmd !== 'readiness') return fail('--voi — только для ops readiness');
       if (val !== undefined) return fail('--voi — без значения');
       voi = true;
       continue;
     }
-    // U3-П2 (Б-703): точки ВНУТРИ вилки у чисел с одинаковой рекомендацией на краях (немонотонное переключение)
+    // points INSIDE the range for numbers with the same recommendation at both edges (non-monotonic switching)
     if (a === '--voi-interior') {
       if (cmd !== 'readiness') return fail('--voi-interior — только для ops readiness --voi');
       if (val === undefined) { val = rest[i + 1]; if (val === undefined || val.startsWith('--')) return fail('у флага --voi-interior нет значения'); i++; }
@@ -383,7 +383,7 @@ export function parseOpsArgs(argv: readonly string[]): ParsedArgs {
       vs = val;
       continue;
     }
-    if ((a === '--metric' && (cmd === 'compare' || cmd === 'directions' || cmd === 'report' || cmd === 'readiness' /* U2-P1: только с --voi, проверка ниже */)) || (a === '--date' && cmd === 'report')) {
+    if ((a === '--metric' && (cmd === 'compare' || cmd === 'directions' || cmd === 'report' || cmd === 'readiness' /* readiness: only with --voi, checked below */)) || (a === '--date' && cmd === 'report')) {
       if (val === undefined) { val = rest[i + 1]; if (val === undefined || val.startsWith('--')) return fail(`у флага ${a} нет значения`); i++; }
       if (a === '--metric') metric = val; else date = val;
       continue;
@@ -392,10 +392,10 @@ export function parseOpsArgs(argv: readonly string[]): ParsedArgs {
     if (a === '--budget' && cmd !== 'calibrate') return fail('--budget — только для ops calibrate');
     if (a === '--rep' && cmd !== 'visits') return fail('--rep — только для ops visits');
     if (OPT_FLAGS.has(a) && cmd !== 'optimize') return fail(`${a} — только для ops optimize`);
-    if (a === '--min-effect' && cmd !== 'compare' && cmd !== 'directions' && cmd !== 'report' && cmd !== 'readiness' /* U2-P1 */) return fail('--min-effect — только для ops compare, ops directions и ops report --vs');
+    if (a === '--min-effect' && cmd !== 'compare' && cmd !== 'directions' && cmd !== 'report' && cmd !== 'readiness' /* readiness --voi */) return fail('--min-effect — только для ops compare, ops directions и ops report --vs');
     if (a === '--unit' && cmd !== 'log' && cmd !== 'backtest' && cmd !== 'discover' && cmd !== 'calibrate') return fail('--unit — только для ops log, backtest, discover и calibrate --log');
     if (a === '--windows' && cmd !== 'calibrate') return fail('--windows — только для ops calibrate --log');
-    // У10: часовой пояс — только у журнала; прогонные флаги у журнала ничего не значили бы
+    // the time zone belongs to the journal only; run flags would mean nothing for a journal
     if (a === '--tz' && cmd !== 'log' && cmd !== 'discover') return fail('--tz — только для ops log и ops discover');
     if ((cmd === 'log' || cmd === 'discover') && a in NUM_FLAGS && a !== '--tz') return fail(`${a} — флаг прогона, у ops ${cmd} его нет`);
     if (val === undefined) {
@@ -411,28 +411,28 @@ export function parseOpsArgs(argv: readonly string[]): ParsedArgs {
       if (val !== 'sec' && val !== 'min' && val !== 'hour' && val !== 'ms') return fail(`--unit: sec | min | hour | ms, получено «${val}»`);
       unit = val; continue;
     }
-    // только десятичная запись: «1,5», «1e3», «0x10», пробелы — отказ (Number('0x10') = 16 — тихая ложь)
+    // decimal notation only: "1,5", "1e3", "0x10", spaces are refused (Number('0x10') = 16 would be a silent lie)
     if (!/^-?\d+(\.\d+)?$/.test(val)) return fail(`${a}: «${val}» — не число (десятичная точка, без единиц)`);
     const n = Number(val);
     if (INT_FLAGS.has(a) && !Number.isInteger(n)) return fail(`${a}: нужно целое, получено ${val}`);
-    // ревью У1: движок берёт сид по модулю 2^32 (`seed >>> 0`) — 42 и 4294967338 дают
-    // ОДИН прогон, а meta называла бы разные. Принимаем только то, что движок различает.
+    // the engine takes the seed modulo 2^32 (`seed >>> 0`) — 42 and 4294967338 give ONE run while meta would
+    // name different ones. Accept only what the engine distinguishes.
     if (a === '--seed' && !(n >= 0 && n <= 0xffffffff)) return fail(`--seed: нужно целое 0…4294967295, получено ${val}`);
     if (!Number.isSafeInteger(Math.trunc(n))) return fail(`${a}: «${val}» вне допустимого диапазона`);
     nums[NUM_FLAGS[a as NumFlag]] = n;
   }
-  // П1.4: validate без --out пишет JSON в stdout («-») — агенту не нужен файл, чтобы проверить пакет
-  // П1.5: у команд агента без --out — тоже stdout
+  // validate without --out writes JSON to stdout ("-") — an agent needs no file to check a package;
+  // agent commands without --out also write to stdout
   const TO_STDOUT: ReadonlySet<string> = new Set(['validate', 'explain', 'compare', 'diff', 'report', 'readiness', 'directions']);
   if (out === undefined && TO_STDOUT.has(cmd)) out = '-';
   if (out === undefined) return fail('нет пути выхода: --out <result.json>');
-  // U2-P1: у readiness метрика, порог и флаги прогона — только с --voi (прогон есть только там)
-  if (voiInterior !== undefined && !voi) return fail('--voi-interior — только вместе с --voi'); // U3-П2 (Б-703)
+  // for readiness the metric, threshold and run flags apply only with --voi (there is a run only then)
+  if (voiInterior !== undefined && !voi) return fail('--voi-interior — только вместе с --voi');
   if (cmd === 'readiness' && !voi && (metric !== undefined || nums.minEffect !== undefined)) return fail(`${metric !== undefined ? '--metric' : '--min-effect'} у ops readiness — только вместе с --voi`);
-  if (cmd === 'readiness' && voi && (sweep || full)) return fail('ops readiness --voi: --sweep и --full — только для ops run');  if ((cmd === 'validate' || cmd === 'diff' || (cmd === 'readiness' && !voi /* U2-P1 */)) && (sweep || full || Object.keys(nums).length > 0)) return fail(`ops ${cmd}: флаги прогона не нужны — команда без прогона`);
+  if (cmd === 'readiness' && voi && (sweep || full)) return fail('ops readiness --voi: --sweep и --full — только для ops run');  if ((cmd === 'validate' || cmd === 'diff' || (cmd === 'readiness' && !voi /* readiness without --voi */)) && (sweep || full || Object.keys(nums).length > 0)) return fail(`ops ${cmd}: флаги прогона не нужны — команда без прогона`);
   if ((cmd === 'explain' || cmd === 'compare' || cmd === 'report' || cmd === 'directions' || cmd === 'visits') && (sweep || full)) return fail(`ops ${cmd}: --sweep и --full — только для ops run`);
-  // Б-40: у report метрика и порог — о сравнении с вариантом; без --vs они ничего бы не значили — отказ, а не молча
-  if (cmd === 'report' && vs === undefined && jointBudget !== undefined) return fail('--joint-budget у ops report — только вместе с --vs <вариант.json>'); // U2-П8 (Б-841)
+  // for report the metric and threshold are about the comparison with a variant; without --vs they mean nothing — refuse rather than ignore
+  if (cmd === 'report' && vs === undefined && jointBudget !== undefined) return fail('--joint-budget у ops report — только вместе с --vs <вариант.json>');
   if (cmd === 'report' && vs === undefined && (metric !== undefined || nums.minEffect !== undefined)) return fail(`${metric !== undefined ? '--metric' : '--min-effect'} у ops report — только вместе с --vs <вариант.json>`);
   if (vs !== undefined && ((out !== '-' && resolve(vs) === resolve(out)) || positional.some((x) => resolve(x) === resolve(vs!)))) return fail('--vs совпадает с --out или с базой — вариант должен быть отдельным файлом');
   if (cmd === 'variant' && levers === undefined) return fail('ops variant: нужны рычаги --levers id[,id…] (из net.levers)');
@@ -449,7 +449,7 @@ export function parseOpsArgs(argv: readonly string[]): ParsedArgs {
   if (cmd === 'calibrate' && holdout !== undefined && nums.windows !== undefined) return fail('--holdout и --windows — одно из двух (отложенная часть — последняя доля или окна)');
   if (testWindows !== undefined && nums.windows === undefined) return fail('--test-windows — только вместе с --windows <k>');
   if (nums.budget !== undefined && nums.budget < 2) return fail(`--budget: нужно ≥ 2 прогонов, получено ${nums.budget}`);
-  // Б-31: stdout один — в него идёт отчёт (--out -), сеть рядом туда не поместить
+  // there is one stdout — the report goes there (--out -), the network cannot share it
   if (netOut === '-') return fail('--net-out -: stdout занят отчётом — укажите файл сети');
   if ((nums.sloWithin === undefined) !== (nums.sloShare === undefined)) return fail('SLO задаётся парой: --slo-within <срок> --slo-share <доля>');
   if (nums.sloWithin !== undefined && !(nums.sloWithin > 0)) return fail(`--slo-within: нужен срок > 0, получено ${nums.sloWithin}`);
@@ -464,11 +464,11 @@ export function parseOpsArgs(argv: readonly string[]): ParsedArgs {
   if (cmd === 'scenes' && sweep) return fail('--sweep — только для ops run');
   if (cmd === 'compare' && positional.length < 2) return fail(`ops compare: нужны база и хотя бы один вариант, получено файлов ${positional.length}`);
   if (cmd === 'diff' && positional.length !== 2) return fail(`ops diff: нужны ровно два файла, получено ${positional.length}`);
-  if (cmd === 'readiness' && voi && positional.length < 1) return fail('ops readiness --voi: нужна база (и, по желанию, файлы вариантов)'); // U2-P1
-  if (cmd !== 'compare' && cmd !== 'diff' && !(cmd === 'readiness' && voi) /* U2-P1 */ && positional.length !== 1) return fail(`нужен ровно один файл сети, получено ${positional.length}`);
-  // ревью У1: выход поверх входа стёр бы сеть
+  if (cmd === 'readiness' && voi && positional.length < 1) return fail('ops readiness --voi: нужна база (и, по желанию, файлы вариантов)');
+  if (cmd !== 'compare' && cmd !== 'diff' && !(cmd === 'readiness' && voi) /* readiness --voi */ && positional.length !== 1) return fail(`нужен ровно один файл сети, получено ${positional.length}`);
+  // an output over the input would erase the network
   if (out !== '-' && positional.some((x) => resolve(x) === resolve(out!))) return fail('--out совпадает с файлом сети — результат стёр бы сеть');
-  // П5.4: файлы подбора не должны стирать журнал, черновик или друг друга
+  // fit files must not overwrite the journal, the draft or each other
   for (const [flag, path] of [['--fit-out', fitOut], ['--plot', plot]] as const) {
     if (path === undefined) continue;
     if ([...positional, out, ...(flag === '--plot' && fitOut !== undefined ? [fitOut] : [])].some((x) => resolve(x) === resolve(path))) return fail(`${flag} совпадает с журналом, --out или другим файлом подбора — стёр бы его`);
@@ -478,13 +478,13 @@ export function parseOpsArgs(argv: readonly string[]): ParsedArgs {
   if (nums.warmup !== undefined && nums.warmup < 0) return fail(`--warmup: нужно ≥ 0, получено ${nums.warmup}`);
   const extra: Partial<OpsRunArgs> = {
     ...(cmd === 'compare' || cmd === 'diff' ? { nets: positional } : {}),
-    ...(voi ? { voi: true, nets: positional } : {}), // U2-P1
-    ...(voiInterior !== undefined ? { voiInterior } : {}), // U3-П2 (Б-703)
+    ...(voi ? { voi: true, nets: positional } : {}),
+    ...(voiInterior !== undefined ? { voiInterior } : {}),
     ...(metric !== undefined ? { metric } : {}), ...(date !== undefined ? { date } : {}), ...(vs !== undefined ? { vs } : {}),
     ...(names ? { names } : {}), ...(noLevers ? { noLevers } : {}), ...(reportLevers ? { reportLevers } : {}), ...(presenceGap ? { presenceGap } : {}), ...(anonymize ? { anonymize } : {}),
     ...(levers !== undefined ? { levers } : {}),
-    ...(jointBudget !== undefined ? { jointBudget } : {}), // U2-П8 (Б-841)
-    ...(variantRanges ? { variantRanges } : {}), // U3-П13 (Б-741)
+    ...(jointBudget !== undefined ? { jointBudget } : {}),
+    ...(variantRanges ? { variantRanges } : {}),
     ...(holdout !== undefined ? { holdout } : {}),
     ...(fitOut !== undefined ? { fitOut } : {}),
     ...(plot !== undefined ? { plot } : {}),
@@ -495,19 +495,19 @@ export function parseOpsArgs(argv: readonly string[]): ParsedArgs {
   return { ok: true, args: { ...extra, ...(cmd === 'scenes' || cmd === 'log' ? { cmd, template: template! } : {}), ...(cmd !== 'run' && cmd !== 'scenes' && cmd !== 'log' ? { cmd } : {}), ...(logPath !== undefined ? { log: logPath } : {}), ...(netOut !== undefined ? { netOut } : {}), net: positional[0]!, out, full, ...(sweep ? { sweep } : {}), ...(unit !== undefined ? { unit } : {}), ...nums } };
 }
 
-/** Тяжёлые поля результата — только по `--full`. */
+/** Heavy result fields — only with `--full`. */
 const HEAVY = ['reps', 'ctx', 'timeline'] as const;
 
 export interface SweepRow {
   path: string;
   tag: string;
   base: number;
-  /** Б-13: `lint` — ошибки загрузки линтера на этом краю (L005/L006…): число посчитано, но про перегруженную сеть */
+  /** `lint` — linter load errors at this edge (L005/L006…): the number is computed but describes an overloaded network */
   lo: { value: number; leadP95: number; bottleneck: string | null; lint?: string[] };
   hi: { value: number; leadP95: number; bottleneck: string | null; lint?: string[] };
-  /** |p95(макс) − p95(мин)| — насколько вывод чувствителен к этому допущению */
+  /** |p95(max) − p95(min)| — how sensitive the conclusion is to this assumption */
   swing: number;
-  /** узкое место на краю вилки не то, что в базе — вывод «ломается» */
+  /** the bottleneck at the range edge differs from the base — the conclusion "breaks" */
   flips: boolean;
 }
 
@@ -516,22 +516,22 @@ export interface OpsRunDoc {
   meta: Record<string, unknown>;
   errors?: string[];
   /**
-   * `appointment` — приход по записи: «опоздание к плану» по классам, свёрнутое по репликациям
-   * (`latenessAcrossReps` ядра; есть только у сетей с `source.appointment` / `classes[].appointment`).
+   * `appointment` — arrivals by appointment: "lateness to plan" per class, folded over replications
+   * (the core's `latenessAcrossReps`; only for networks with `source.appointment` / `classes[].appointment`).
    */
   result?: Partial<SandboxRunResult> & { appointment?: AppointmentMetrics[] };
-  /** У2: перебор по вилкам; отсортирован по `swing` (сильнейшее допущение — первым) */
+  /** sweep over ranges; sorted by `swing` (the strongest assumption first) */
   sweep?: SweepRow[];
-  /** П1.4: машинные находки линтера (код, путь, подсказка) — ошибки, из-за которых отказ */
+  /** machine-readable linter findings (code, path, hint) — the errors that caused the refusal */
   issues?: LintIssue[];
-  /** П1.4: предупреждения линтера — раньше в выход не попадали вовсе; Б-186: и тупик прогона (`E_DEADLOCK`) */
+  /** linter warnings, and the run deadlock (`E_DEADLOCK`) */
   warnings?: Array<LintIssue | OpsIssue>;
 }
 
 /**
- * Б-186 (ревью ветки, LOW): тупик прогона не молчит и в CLI. Ядро кладёт `deadlock` в каждый повтор, где поток встал
- * навсегда; здесь — одно предупреждение на прогон (сколько повторов встало, шаги и момент первого). Поле добавляется
- * к прежним предупреждениям, вид конверта не меняется; без тупика выход прежний до бита.
+ * A run deadlock is not silent in the CLI either. The core puts `deadlock` into every replication where the flow
+ * stalled for good; here it becomes one warning per run (how many replications stalled, the steps and the first
+ * moment). It is added to the other warnings, the envelope shape does not change; without a deadlock the output is unchanged.
  */
 export function deadlockIssue(reps: readonly RunResult[] | undefined): OpsIssue | undefined {
   const dead = (reps ?? []).filter((r) => r.deadlock !== undefined);
@@ -546,14 +546,14 @@ export function deadlockIssue(reps: readonly RunResult[] | undefined): OpsIssue 
 }
 
 /**
- * Сид, R и окно — через СЕТТЕРЫ хранилища (как поля в UI), затем ЧТЕНИЕ НАЗАД.
- * Сеттер вправе отказать (окно короче MIN_OBSERVED_WINDOW, идёт расчёт) — тогда в
- * хранилище остаётся прежнее значение, и прогон молча шёл бы не с тем, что просили.
+ * Seed, R and window go through the store SETTERS (like the UI fields), then are READ BACK.
+ * A setter may refuse (window shorter than MIN_OBSERVED_WINDOW, a calculation in progress) — then the
+ * store keeps the old value and the run would silently use something other than what was asked.
  */
 function applyRunSettings(want: { seed: number; replications: number; warmup: number; horizon: number }, explicitR = true): string | null {
   const st = useSandboxStore.getState();
   st.setSeed(want.seed);
-  // калькулятор 12.11 (ревью 87ba3fb №1): без --R — как кнопка ▶ (добор точности), с --R — ровно столько повторов
+  // without --R — like the ▶ button (precision top-up); with --R — exactly that many replications
   if (explicitR) { st.setReplications(want.replications); useSandboxStore.setState({ autoPrecision: false }); }
   else useSandboxStore.setState({ replications: want.replications, autoPrecision: true });
   st.setRunWindow(want.warmup, want.horizon);
@@ -566,8 +566,8 @@ function applyRunSettings(want: { seed: number; replications: number; warmup: nu
 }
 
 /**
- * Ревью 8a9e9b3 (MED-13): «у числа нет метки» на каждое число — 20–40 строк шума в каждом `ops run`. В выходе прогона —
- * одной строкой со счётом и путями в `paramIds`; поштучно — у `ops validate`.
+ * "The number has no mark" for every number is 20–40 lines of noise in each `ops run`. In the run output it is one
+ * line with a count and the paths in `paramIds`; itemised output is in `ops validate`.
  */
 function collapseNoSource(ws: LintIssue[]): LintIssue[] {
   const noSrc = ws.filter((w) => w.code === 'L007_PARAM_NO_SOURCE');
@@ -579,35 +579,35 @@ function collapseNoSource(ws: LintIssue[]): LintIssue[] {
   ];
 }
 
-/** Прогон одной сцены. Чистый от файловой системы: текст сети на вход, документ на выход. */
+/** Run of one scene. Free of the file system: network text in, document out. */
 export async function opsRunScene(
   textIn: string,
   file: string,
   a: OpsRunArgs,
   /**
-   * Ревью 8a9e9b3 (HIGH-5): проверка линтера с отказом — ТОЛЬКО у команды `ops run`. scenes / optimize / calibrate /
-   * backtest зовут эту же функцию на кандидатах: один перегруженный рычаг валил весь перебор (evals=0, таблицы нет).
+   * The linter gate with refusal applies ONLY to the `ops run` command. scenes / optimize / calibrate / backtest call
+   * this same function on candidates: one overloaded lever would otherwise bring down the whole search (evals=0, no table).
    */
   /**
-   * Б-181: `departmentsLog` — у модели с отделами основной прогон пишет журнал визитов (только учёт), раздел «Отделы»
-   * (`departmentsRun`) берёт его, а не гоняет те же повторы второй раз. Только explain / report.
+   * `departmentsLog` — for a model with departments the main run writes a visit journal (accounting only); the
+   * departments section (`departmentsRun`) takes it instead of running the same replications again. explain / report only.
    */
   opts: { lintGate?: boolean; firstReplication?: number; departmentsLog?: boolean } = {},
 ): Promise<{ code: 0 | 1 | 2; doc: OpsRunDoc }> {
   clearDepartmentsRun();
   if ((opts.firstReplication ?? 0) === 0) return opsRunSceneAt(textIn, file, a, opts);
-  // ревью волны 2 (Б-82): исполнитель со сдвигом номеров повторов — только на этот прогон; после (и при отказе /
-  // исключении) — обычный, иначе следующий прогон процесса (калькулятор, сравнение) шёл бы со сдвинутых повторов
+  // the executor with shifted replication numbers is for this run only; afterwards (also on refusal / exception) the
+  // regular one is restored, otherwise the next run of the process (calculator, comparison) would use shifted replications
   try {
     return await opsRunSceneAt(textIn, file, a, opts);
   } finally {
-    setRepExecutorFactory(() => cliRepExecutor(), CLI_BUDGET_PARALLEL); // U3-П12 (Б-845): пул CLI или прежний syncExecutor
+    setRepExecutorFactory(() => cliRepExecutor(), CLI_BUDGET_PARALLEL); // CLI pool or the sync executor
   }
 }
 
 /**
- * Б-181: исполнитель основного прогона с журналом визитов (только учёт). Журнал больше предела движка — этот повтор
- * без журнала (раздел тогда прогонит повторы сам и откажет, как было), прогон не падает.
+ * Executor of the main run with a visit journal (accounting only). If the journal exceeds the engine limit, this
+ * replication goes without a journal (the section then runs the replications itself and refuses); the run does not fail.
  */
 const loggingExecutor: RepExecutor = {
   parallel: syncExecutor.parallel,
@@ -635,26 +635,26 @@ async function opsRunSceneAt(
   };
   const meta: Record<string, unknown> = { tool: 'ops run', engine: ENGINE_VERSION, file: basename(file), ...want };
   /*
-   * Ревью У1 (MED): бюджет событий в UI — «на волну воркеров»: 2 млн × min(пул, R),
-   * пул = min(8, ядер − 1) (main.tsx). Без этого CLI отказывал сетям, которые кнопка ▶
-   * на ЭТОЙ ЖЕ машине прогоняет. Множитель — тот же расчёт; реплики идут по одной
-   * (syncExecutor): числа от исполнителя не зависят (своя ГСЧ на реплику).
+   * The UI event budget is "per wave of workers": 2M × min(pool, R), pool = min(8, cores − 1) (main.tsx).
+   * Without the same multiplier the CLI would refuse networks that the ▶ button runs on THE SAME machine.
+   * Replications go one at a time (syncExecutor): the numbers do not depend on the executor
+   * (own RNG per replication).
    */
   const pool = CLI_BUDGET_PARALLEL;
   /*
-   * Б-82: добор перепроверки — повторы с номера `firstReplication` (R повторов прогона = номера first…first+R−1).
-   * Номер повтора задаёт его поток ГСЧ, поэтому повтор k здесь — тот же, что повтор k пачки с нуля.
+   * Recheck top-up — replications from number `firstReplication` (R replications of the run = numbers first…first+R−1).
+   * The replication number selects its RNG stream, so replication k here is the same as replication k of a batch from scratch.
    */
   const first = opts.firstReplication ?? 0;
-  // U3-П12 (Б-845): исполнитель — пул CLI (`--workers`) или прежний syncExecutor; номер повтора задаёт сид — числа те же
+  // executor — the CLI pool (`--workers`) or syncExecutor; the replication number sets the seed — the numbers are the same
   const baseExec = cliRepExecutor();
   setRepExecutorFactory(() => (first > 0 ? { parallel: baseExec.parallel, run: (cfg, run) => baseExec.run(cfg, { ...run, replication: (run.replication ?? 0) + first }) } : baseExec), pool);
   meta['budgetParallel'] = pool;
   const st0 = useSandboxStore.getState();
-  // прошлый челлендж в этом процессе подменил бы источник импортированной сети
+  // a previous challenge in this process would replace the source of the imported network
   if (st0.challenge !== null) st0.exitChallenge();
 
-  // ревью 8a9e9b3 (MED-6): пакет 1.0 — тот же вход, что у validate («validate ok, run — файл другого вида» было)
+  // a 1.0 package is the same input as for validate (so "validate ok, run — wrong file kind" cannot happen)
   let kind: unknown;
   try { kind = (JSON.parse(text) as { kind?: unknown } | null)?.kind; } catch { kind = undefined; }
   if (kind === PACKAGE_KIND) {
@@ -669,12 +669,12 @@ async function opsRunSceneAt(
   const netBefore = useSandboxStore.getState().net;
   useSandboxStore.getState().importJson(text);
   const afterImport = useSandboxStore.getState();
-  // ревью У1: отказ узнаём не только по «⛔» — ранний выход импорта с другим текстом
-  // (отмена замены, блокировка диагноза) оставил бы ПРЕЖНЮЮ сеть, и CLI прогнал бы её
+  // a refusal is detected not only by "⛔": an early import exit with another text (replacement cancelled,
+  // diagnosis lock) would leave the PREVIOUS network, and the CLI would run it
   if (afterImport.message.startsWith('⛔') || afterImport.net === netBefore) {
     return { code: 1, doc: { status: 'rejected', meta, errors: [afterImport.message] } };
   }
-  // предупреждения импорта — в выход списком (что из файла не загружено)
+  // import warnings go to the output as a list (what was not loaded from the file)
   const { warnings } = importSandbox(text);
   meta['importWarnings'] = warnings;
   meta['netHash'] = hashNetwork(toNetworkCfg(afterImport.net));
@@ -684,8 +684,8 @@ async function opsRunSceneAt(
 
   const errors = useSandboxStore.getState().issues.filter((i) => i.severity === 'error').map((i) => i.text);
   if (errors.length > 0) return { code: 1, doc: { status: 'rejected', meta, errors } };
-  // П1.4: линтер контракта — перегруз (ρ ≥ 1) больше не «ok» (аудит 16.11: λ=9 при ρ=1,8 уходило числом p50).
-  // Только при `lintGate` (команда run); там, где ρ ненадёжна, линтер даёт L014 и не блокирует (ревью 8a9e9b3)
+  // contract linter — overload (ρ ≥ 1) is no longer "ok" (λ=9 at ρ=1.8 used to come out as a p50 number).
+  // Only with `lintGate` (the run command); where ρ is unreliable the linter gives L014 and does not block
   const lint = opts.lintGate === true
     ? lintPackage(migrate(
       { kind: SANDBOX_EXPORT_KIND, version: SANDBOX_EXPORT_VERSION, net: useSandboxStore.getState().net, positions: {} },
@@ -698,17 +698,17 @@ async function opsRunSceneAt(
     return { code: 1, doc: { status: 'rejected', meta, errors: blocking.map((i) => `${i.code}: ${i.text}`), issues: blocking, warnings: lintWarnings } };
   }
 
-  // Б-181: журнал визитов в основном прогоне — только модели с отделами, только повторы с нуля (их и гоняет раздел)
+  // visit journal in the main run — only for models with departments, only replications from zero (the ones the section runs)
   const logNet = opts.departmentsLog === true && first === 0 && hasDepartments(useSandboxStore.getState().net) ? useSandboxStore.getState().net : null;
   if (logNet === null) await useSandboxStore.getState().run();
   else {
     setRepExecutorFactory(() => loggingExecutor, pool);
-    try { await useSandboxStore.getState().run(); } finally { setRepExecutorFactory(() => cliRepExecutor(), pool); } // U3-П12
+    try { await useSandboxStore.getState().run(); } finally { setRepExecutorFactory(() => cliRepExecutor(), pool); }
   }
   const done = useSandboxStore.getState();
   if (done.result === null) return { code: 1, doc: { status: 'rejected', meta, errors: [done.message] } };
   if (logNet !== null) {
-    // журналы — из итогов повторов в отдельную память (итоги повторов — прежнего вида, `--full` бит-в-бит)
+    // journals move from the replication results into separate memory (replication results keep their shape, `--full` is bit-for-bit)
     const logs: RepLogs[] = done.result.reps.map((r) => {
       const l: RepLogs = r.eventLog !== undefined ? { eventLog: r.eventLog, ...(r.eventLogOpen !== undefined ? { eventLogOpen: r.eventLogOpen } : {}) } : {};
       delete r.eventLog;
@@ -718,21 +718,21 @@ async function opsRunSceneAt(
     primeDepartmentsRun(logNet, want, done.result.reps, logs);
   }
   meta['sloThreshold'] = done.sloThreshold;
-  // калькулятор 12.11: в шапке — фактически посчитанные повторы (без --R прогон добирает точность)
+  // the header has the actually computed replications (without --R the run tops up precision)
   meta['replications'] = done.result.replications;
   const baseResult = done.result;
   const dead = deadlockIssue(baseResult.reps);
   const runWarnings: Array<LintIssue | OpsIssue> = dead !== undefined ? [...lintWarnings, dead] : lintWarnings;
-  // приход по записи: свёртка из СЫРЫХ реплик до того, как `reps` срежется как тяжёлое
+  // arrivals by appointment: folded from RAW replications before `reps` is cut as heavy
   const appointment = latenessAcrossReps(baseResult.reps);
   const result: NonNullable<OpsRunDoc['result']> = { ...baseResult, ...(appointment !== undefined ? { appointment } : {}) };
   if (!a.full) for (const k of HEAVY) delete (result as Record<string, unknown>)[k];
   if (a.sweep !== true) return { code: 0, doc: { status: 'ok', meta, result, ...(runWarnings.length > 0 ? { warnings: runWarnings } : {}) } };
 
   /*
-   * У2: перебор по вилкам. Тот же путь, что базовый прогон (импорт → тот же сид/R/окно → run),
-   * только одно число на краю вилки. Общие случайные числа (тот же сид) — разница от
-   * допущения, а не от шума.
+   * Sweep over ranges. The same path as the base run (import → same seed/R/window → run),
+   * with one number at a range edge. Common random numbers (same seed) — the difference comes from
+   * the assumption, not from noise.
    */
   const baseNet = done.net;
   const baseBottleneck = baseResult.agreement.bySeries ?? null;
@@ -747,9 +747,9 @@ async function opsRunSceneAt(
     return r === null ? useSandboxStore.getState().message : { leadP95: r.leadP95, bottleneck: r.agreement.bySeries ?? null };
   };
   const errs: string[] = [];
-  // Б-13: край вилки линтером не проверялся — перегруз на краю отдавал число как обычное; строка помечается, не блокируется
+  // a range edge is not gated by the linter — overload at an edge would look like an ordinary number; the row is flagged, not blocked
   const lintAt = (net: typeof baseNet): { lint?: string[] } => { const c = edgeLoadErrors(net); return c.length > 0 ? { lint: c } : {}; };
-  // Б2: доля перехода с вилкой идёт строкой с тегом, как прочие числа; несдвигаемая (доли по классам) — в sweepErrors
+  // a transition share with a range is a row with a tag like other numbers; a non-shiftable one (shares by class) goes to sweepErrors
   for (const p of sweepPlan(baseNet, errs)) {
     const lo = await runAt(p.lo.net);
     const hi = await runAt(p.hi.net);
@@ -761,16 +761,16 @@ async function opsRunSceneAt(
       flips: lo.bottleneck !== baseBottleneck || hi.bottleneck !== baseBottleneck,
     });
   }
-  // NaN в разбросе (нет данных) — в конец, а не ломать сортировку
+  // NaN in the swing (no data) goes to the end instead of breaking the sort
   rows.sort((x, y) => (Number.isFinite(y.swing) ? y.swing : -1) - (Number.isFinite(x.swing) ? x.swing : -1));
-  // ревью У2: хранилище — снова на базовой сети (иначе в том же процессе осталась бы сеть на краю вилки)
+  // the store is back on the base network (otherwise a network at a range edge would stay in the same process)
   useSandboxStore.getState().importJson(exportSandbox(baseNet, done.positions));
   meta['sweepBaseBottleneck'] = baseBottleneck;
   if (errs.length > 0) meta['sweepErrors'] = errs;
   return { code: 0, doc: { status: 'ok', meta, result, sweep: rows, ...(runWarnings.length > 0 ? { warnings: runWarnings } : {}) } };
 }
 
-/** NaN/±∞ в JSON молча стали бы null — пишем строкой, чтобы «нет данных» не читалось нулём. */
+/** NaN/±∞ would silently become null in JSON — written as strings so that "no data" does not read as zero. */
 export function toJson(doc: unknown): string {
   return JSON.stringify(doc, (_k, v: unknown) => (typeof v === 'number' && !Number.isFinite(v) ? String(v) : v), 2) + '\n';
 }
@@ -778,34 +778,34 @@ export function toJson(doc: unknown): string {
 export function writeAtomic(path: string, text: string): void {
   const tmp = `${path}.tmp-${process.pid}`;
   writeFileSync(tmp, text, 'utf-8');
-  try { renameSync(tmp, path); } catch (e) { try { unlinkSync(tmp); } catch { /* уже нет */ } throw e; }
+  try { renameSync(tmp, path); } catch (e) { try { unlinkSync(tmp); } catch { /* already gone */ } throw e; }
 }
 
-/** Б-31: «-» — stdout у ВСЕХ команд (было: файл с именем «-» в текущем каталоге у run/scenes/calibrate/…). */
+/** "-" means stdout for ALL commands (not a file named "-" in the current directory). */
 export function putOut(out: string, text: string, stdout: (s: string) => void): void {
   if (out === '-') stdout(text);
   else writeAtomic(out, text);
 }
 
-/** Путь выхода годен: не каталог, родительский каталог существует. null — годен. */
+/** The output path is usable: not a directory, the parent directory exists. null — usable. */
 export function outPathError(out: string): string | null {
-  try { if (statSync(out).isDirectory()) return `--out указывает на каталог: ${out}`; } catch { /* файла нет — нормально */ }
+  try { if (statSync(out).isDirectory()) return `--out указывает на каталог: ${out}`; } catch { /* no file — fine */ }
   try { if (!statSync(dirname(resolve(out))).isDirectory()) return `--out: нет каталога ${dirname(resolve(out))}`; } catch {
     return `--out: нет каталога ${dirname(resolve(out))}`;
   }
   return null;
 }
 
-/** «не читается» — в конверте имя файла и код ОС, без абсолютного пути (как у команд агента) */
+/** "unreadable" — the envelope has the file name and the OS code, no absolute path (as in the agent commands) */
 export function readIssue(file: string, e: unknown): OpsIssue {
   const why = (e as { code?: unknown }).code;
   return issue('E_READ', `файл «${basename(file)}» не читается${typeof why === 'string' ? ` (${why})` : ''}`);
 }
 
 /**
- * Б-12: конверт старой команды → --out (файл или stdout). Код выхода = `doc.code`; 3 — не записан.
- * Б-335: `headline` — собственный итог команды (backtest: «похоже / не похоже»); печатается ПЕРВОЙ строкой журнала,
- * перед общей строкой «ops: … — ok». stdout (конверт) не меняется.
+ * Envelope of an older command → --out (file or stdout). Exit code = `doc.code`; 3 — not written.
+ * `headline` — the command's own summary (backtest: "similar / not similar"); printed as the FIRST log line,
+ * before the generic "ops: … — ok" line. stdout (the envelope) does not change.
  */
 export function emitEnvelope(doc: OpsDoc, out: string, log: (s: string) => void, stdout: (s: string) => void, headline?: string): number {
   try { putOut(out, toJson(doc), stdout); } catch (e) { log(`ops: результат не записан в ${out}: ${e instanceof Error ? e.message : String(e)}`); return 3; }
@@ -815,8 +815,8 @@ export function emitEnvelope(doc: OpsDoc, out: string, log: (s: string) => void,
 }
 
 /**
- * Б-12: команда, у которой --out — ФАЙЛ-артефакт (сеть: discover, log, variant). Артефакт пишется в --out, конверт — в
- * stdout; при `--out -` артефакт едет внутри конверта (`result.net`), stdout один.
+ * A command whose --out is a FILE artefact (a network: discover, log, variant). The artefact goes to --out, the
+ * envelope to stdout; with `--out -` the artefact travels inside the envelope (`result.net`) since there is one stdout.
  */
 export function emitArtifactEnvelope(
   doc: OpsDoc<Record<string, unknown>>, artifact: string | undefined, out: string, log: (s: string) => void, stdout: (s: string) => void,
@@ -831,26 +831,26 @@ export function emitArtifactEnvelope(
   return emitEnvelope(doc, '-', log, stdout);
 }
 
-/** Б-12: документ `ops run` → конверт. Отказы — та же свёртка, что у команд агента (`fromRunRefusal`). */
+/** `ops run` document → envelope. Refusals are folded the same way as in the agent commands (`fromRunRefusal`). */
 export function runEnvelope(code: 0 | 1 | 2, doc: OpsRunDoc): OpsDoc {
   if (code !== 0 || doc.result === undefined) return fromRunRefusal('run', { code, doc });
   return envelope('ok', opsMeta('run', { ...doc.meta, tool: 'ops run' }), [], (doc.warnings ?? []) as OpsIssue[], { ...doc.result, ...(doc.sweep !== undefined ? { sweep: doc.sweep } : {}) });
 }
 
-/* ── П1.4: ops validate ─────────────────────────────────────────────────── */
+/* ── ops validate ───────────────────────────────────────────────────────── */
 
 export interface ValidateDoc {
   status: 'ok' | 'invalid';
-  /** Б-12: код выхода в самом документе — как у конверта остальных команд */
+  /** exit code in the document itself — as in the envelope of the other commands */
   code: 0 | 1;
   meta: { tool: 'ops validate'; engine: string; contract: string; file: string; input: 'package' | 'sandbox-net-0.x' | 'unknown' };
   errors: LintIssue[];
   warnings: LintIssue[];
-  /** Б-12: у `ok` — что проверено (конверт: `ok` всегда с result) */
+  /** for `ok` — what was checked (envelope: `ok` always has a result) */
   result?: { input: 'package' | 'sandbox-net-0.x' | 'unknown' };
 }
 
-/** Проверка без прогона: пакет 1.0 — как есть; файл конструктора 0.x — через миграцию. Чистая: текст → документ. */
+/** Check without a run: a 1.0 package as is; a 0.x designer file via migration. Pure: text → document. */
 export function opsValidate(text: string, file: string): { code: 0 | 1; doc: ValidateDoc } {
   const meta: ValidateDoc['meta'] = { tool: 'ops validate', engine: ENGINE_VERSION, contract: CONTRACT_VERSION, file: basename(file), input: 'unknown' };
   const shapeFail = (why: string): { code: 1; doc: ValidateDoc } => ({
@@ -866,7 +866,7 @@ export function opsValidate(text: string, file: string): { code: 0 | 1; doc: Val
     meta.input = 'sandbox-net-0.x';
     let imp: ReturnType<typeof importSandbox>;
     try { imp = importSandbox(text); } catch (e) { return shapeFail(`файл конструктора не загружен: ${e instanceof Error ? e.message : String(e)}`); }
-    // Б-24: рычаг, который импорт 0.x отбросил (нет id / цены / правок), — не молча: в пакет он уже не попадёт
+    // a lever dropped by the 0.x import (no id / price / edits) is reported, not silent: it will not get into the package
     for (const w of imp.warnings) {
       const m = /^net\.levers(?:\[(\d+)\])?/.exec(w);
       if (m !== null) dropped.push({ code: 'L022_LEVER_BROKEN', level: 'error', path: `/model/levers${m[1] !== undefined ? `/${m[1]}` : ''}`, text: w, hint: lintHint('L022_LEVER_BROKEN') });
@@ -888,7 +888,7 @@ export function opsValidate(text: string, file: string): { code: 0 | 1; doc: Val
 async function opsValidateMain(a: OpsRunArgs, log: (s: string) => void, stdout: (s: string) => void): Promise<number> {
   let text: string;
   try { text = readFileSync(a.net, 'utf-8'); } catch (e) {
-    // Б-12: «не читается» — конверт `error` с кодом 2 (было: только строка в stderr и код 1, как у «невалидно»)
+    // "unreadable" — an `error` envelope with code 2 (not just a stderr line and code 1 like "invalid")
     log(`ops: файл не читается: ${e instanceof Error ? e.message : String(e)}`);
     return emitEnvelope(envelope('error', opsMeta('validate', { file: basename(a.net) }), [readIssue(a.net, e)]), a.out, log, stdout);
   }
@@ -898,15 +898,15 @@ async function opsValidateMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
   return code;
 }
 
-/** Точка входа: argv без `node` и имени скрипта. Возвращает код выхода. */
+/** Entry point: argv without `node` and the script name. Returns the exit code. */
 export async function opsMain(
   argv: readonly string[],
   log: (s: string) => void = (s) => process.stderr.write(s + '\n'),
   stdout: (s: string) => void = (s) => process.stdout.write(s),
-  /** U3-П12 (Б-845): потоков пула повторов без флага и `OPS_WORKERS` (точка входа CLI — auto; тесты — 1, как было) */
+  /** threads of the replication pool without the flag and `OPS_WORKERS` (CLI entry — auto; tests — 1) */
   mainOpts: { defaultWorkers?: number | 'auto'; pooled?: boolean } = {},
 ): Promise<number> {
-  // U3-П12 (Б-845): --workers n|auto / OPS_WORKERS — пул повторов на весь вызов; числа от числа потоков не зависят
+  // --workers n|auto / OPS_WORKERS — replication pool for the whole call; the numbers do not depend on the thread count
   if (mainOpts.pooled !== true) {
     const { takeWorkers } = await import('./ops-workers.js');
     const wk = takeWorkers(argv, process.env['OPS_WORKERS'], mainOpts.defaultWorkers ?? 1);
@@ -914,69 +914,69 @@ export async function opsMain(
     argv = wk.argv;
     if (wk.n > 1) {
       const { useSimPool } = await import('./sim-pool.js');
-      // потоки поднимаются при первом задании (`--help`, validate — без пула); в лог — когда поднялись
+      // threads start on the first job (`--help`, validate — no pool); logged when started
       const pool = await useSimPool(wk.n, { onStart: (n, engine) => log(`ops: повторы — ${n} потоков (--workers ${wk.spec}, движок ${engine === 'bundle' ? 'собран' : 'tsx'}; числа те же, что подряд)`) });
       try { return await opsMain(argv, log, stdout, { pooled: true }); } finally {
-        // поток упал (память) — его повторы досчитаны здесь же, числа те же; сказать, почему было медленнее
+        // a thread crashed (memory) — its replications were finished here, the numbers are the same; say why it was slower
         if (pool !== null && pool.fallbacks > 0) log(`ops: ${pool.fallbacks} повтор(ов) досчитано в главном потоке — поток пула упал (нехватка памяти?); числа те же`);
         await useSimPool(1);
       }
     }
   }
-  // П1.4: справка и версия — для агента, без файла и без «первым словом ожидалась команда»
+  // help and version — for an agent, without a file and without "a command was expected as the first word"
   if (argv.length === 1 && (argv[0] === '--help' || argv[0] === '-h' || argv[0] === 'help')) { stdout(OPS_USAGE + '\n'); return 0; }
   if (argv.length === 1 && argv[0] === '--version') { stdout(JSON.stringify({ engine: ENGINE_VERSION, contract: CONTRACT_VERSION }) + '\n'); return 0; }
-  // П1.5: отдельные имена — алиасы (`sweep` = run --sweep, `check-history` = backtest), логика одна
-  // ревью П1.5 (LOW): `ops sweep --help` — справка; `--sweep` у алиаса не дублируется
+  // separate names are aliases (`sweep` = run --sweep, `check-history` = backtest), one logic;
+  // `ops sweep --help` prints help; `--sweep` is not duplicated for the alias
   if (argv.length === 2 && (argv[1] === '--help' || argv[1] === '-h')) { stdout(OPS_USAGE + '\n'); return 0; }
-  // П7 (часть Б): модули воронки и людей — свой разбор аргументов в ops-funnel.ts
+  // funnel and staff modules — own argument parsing in ops-funnel.ts
   if (argv[0] === 'funnel' || argv[0] === 'staff-dynamics') return (await import('./ops-funnel.js')).opsModulesMain(argv, log, stdout);
-  // М6/М7/п.8 (сквозная private reference case 24.11): 0.x → пакет 1.0 с единицей, валютой, метками .meta.json, черновиком отделов
+  // 0.x → 1.0 package with unit, currency, .meta.json marks, departments draft
   if (argv[0] === 'migrate') return (await import('./ops-migrate.js')).opsMigrateMain(argv, log, stdout);
-  // Б-495: журнал бота «Смена» → времена шагов; прогноз вперёд с проверкой по журналу — свой разбор аргументов
+  // shift-bot journal → step times; forward forecast checked against the journal — own argument parsing
   if (argv[0] === 'calibrate-journal') return (await import('./ops-calibrate-journal.js')).opsCalibrateJournalMain(argv, log, stdout);
   if (argv[0] === 'forecast') return (await import('./ops-forecast.js')).opsForecastMain(argv, log, stdout);
-  // U2-П5: сырая выгрузка клиента → общий журнал событий — свой разбор аргументов
-  if (argv[0] === 'import') return (await import('./ops-import.js')).opsImportMain(argv, log, stdout); // U2-П5
-  if (argv[0] === 'draft') return (await import('./ops-draft.js')).opsDraftMain(argv, log, stdout); // U3-П5: сырой файл → черновик одной командой
-  if (argv[0] === 'priors') return (await import('./ops-priors.js')).opsPriorsMain(argv, log, stdout); // U3-P9: отраслевые приоры
-  if (argv[0] === 'twin') return (await import('./ops-twin.js')).opsTwinMain(argv, log, stdout); // U3-П8: живой двойник
-  // U3-П6: вопросы для поля и импорт ответов — свой разбор аргументов (ops-field.ts)
-  if (argv[0] === 'field-questions' || argv[0] === 'field-answers') return (await import('./ops-field.js')).opsFieldMain(argv, log, stdout); // U3-П6
-  // Б-51/Б-507 (Б-623): форма времени работы из ops discover --fit-out → в схему — свой разбор аргументов
+  // raw client export → generic event journal — own argument parsing
+  if (argv[0] === 'import') return (await import('./ops-import.js')).opsImportMain(argv, log, stdout);
+  if (argv[0] === 'draft') return (await import('./ops-draft.js')).opsDraftMain(argv, log, stdout); // raw file → draft in one command
+  if (argv[0] === 'priors') return (await import('./ops-priors.js')).opsPriorsMain(argv, log, stdout); // industry priors
+  if (argv[0] === 'twin') return (await import('./ops-twin.js')).opsTwinMain(argv, log, stdout); // live twin
+  // field questions and answer import — own argument parsing (ops-field.ts)
+  if (argv[0] === 'field-questions' || argv[0] === 'field-answers') return (await import('./ops-field.js')).opsFieldMain(argv, log, stdout);
+  // service-time shape from ops discover --fit-out → into the model — own argument parsing
   if (argv[0] === 'apply-fit') return (await import('./ops-apply-fit.js')).opsApplyFitMain(argv, log, stdout);
-  // U2-P6: страница собственника — ops report … --onepager (свой разбор аргументов, logic/owner-page.ts)
+  // owner page — ops report … --onepager (own argument parsing, logic/owner-page.ts)
   if (argv[0] === 'report' && argv.includes('--onepager')) return (await import('./ops-onepager.js')).opsOnePagerMain(argv, log, stdout);
-  // U2-P3: «поставить ИИ-агента на шаг X» — вариант против базы, вердикт и допущения агента (ops-agent-step.ts)
+  // "put an AI agent on step X" — variant versus base, verdict and agent assumptions (ops-agent-step.ts)
   if (argv[0] === 'agent-step') return (await import('./ops-agent-step.js')).opsAgentStepMain(argv, log, stdout);
-  // U3-P3: риски на узле и цена хаоса — свой разбор аргументов (ops-risks.ts)
-  if (argv[0] === 'risks') return (await import('./ops-risks.js')).opsRisksMain(argv, log, stdout); // U3-P3
-  // U2-П2 (Б-505): вариант «обучить/заменить медленного» на шаге пула (или рычаг с ценой) — для ops compare
+  // risks per node and the price of chaos — own argument parsing (ops-risks.ts)
+  if (argv[0] === 'risks') return (await import('./ops-risks.js')).opsRisksMain(argv, log, stdout);
+  // the "train/replace the slow one" variant at a pool step (or a lever with a price) — for ops compare
   if (argv[0] === 'slow') return (await import('./ops-slow.js')).opsSlowMain(argv, log, stdout);
-  // U3-П4: слои денег движком — обход (отслеживать vs запретить), ABC классов и маршрутов, цикл денег
-  if (argv[0] === 'money') return (await import('./ops-money.js')).opsMoneyMain(argv, log, stdout); // U3-П4
-  // U3-П10 (этап 13): разговорный вход — реплика владельца → команды ops (белый список) → подтверждение → пересказ
-  if (argv[0] === 'ask') return (await import('./ops-ask.js')).opsAskMain(argv, log, stdout); // U3-П10
-  // U3-П11 (этап 14): лаборатория для клиента — сетка ручек → статическая страница (ops-lab.ts, logic/lab.ts)
-  if (argv[0] === 'lab') return (await import('./ops-lab.js')).opsLabMain(argv, log, stdout); // U3-П11
-  // U3-П7 (этап 10): поиск вариантов по рычагам с гейтом рекомендаций — свой разбор аргументов (ops-search.ts)
+  // money layers by the engine — bypass (track vs ban), ABC of classes and routes, cash cycle
+  if (argv[0] === 'money') return (await import('./ops-money.js')).opsMoneyMain(argv, log, stdout);
+  // conversational entry — owner's utterance → ops commands (whitelist) → confirmation → retelling
+  if (argv[0] === 'ask') return (await import('./ops-ask.js')).opsAskMain(argv, log, stdout);
+  // client-facing lab — knob grid → static page (ops-lab.ts, logic/lab.ts)
+  if (argv[0] === 'lab') return (await import('./ops-lab.js')).opsLabMain(argv, log, stdout);
+  // variant search over levers with a recommendation gate — own argument parsing (ops-search.ts)
   if (argv[0] === 'search') return (await import('./ops-search.js')).opsSearchMain(argv, log, stdout);
   if (argv[0] === 'sweep') argv = ['run', ...argv.slice(1).filter((x) => x !== '--sweep'), '--sweep'];
   else if (argv[0] === 'check-history') argv = ['backtest', ...argv.slice(1)];
-  // П7: модули «Запасы» и «Проекты» — свой разбор аргументов и вход (не сеть), конверт тот же
+  // inventory and project modules — own argument parsing and input (not a network), same envelope
   if (argv[0] === 'inventory' || argv[0] === 'project') {
     const { opsModulesMain } = await import('./ops-modules.js');
     return opsModulesMain(argv, log, stdout);
   }
   /**
-   * ревью П1.5 (MED): ошибка аргументов у команд агента — тот же конверт (файл или stdout), а не старый «args» молча.
-   * Б-12 / Б-263: у validate и у старых команд — тоже (прежнего вида больше нет); `meta.tool` — команда, а не «ops run».
+   * An argument error in any command — agent commands, validate and the older ones — yields the same envelope (file
+   * or stdout); `meta.tool` is the command, not "ops run".
    */
   const agentArgsError = (cmd: string, out: string | undefined, error: string): number => {
     const meta = (ALL_CMDS as readonly string[]).includes(cmd) ? opsMeta(cmd) : { ...opsMeta('run'), tool: 'ops' };
     const json = toJson(envelope('error', meta, [issue('E_ARGS', error)]));
     if (out === undefined || out === '-') stdout(json);
-    else { try { writeAtomic(out, json); } catch { /* некуда — код 2 всё равно */ } }
+    else { try { writeAtomic(out, json); } catch { /* nowhere to write — exit code 2 anyway */ } }
     return 2;
   };
   const p = parseOpsArgs(argv);
@@ -984,7 +984,7 @@ export async function opsMain(
     log(`ops: ${p.error}\n${OPS_USAGE}`);
     return agentArgsError(argv[0] ?? 'run', p.out, p.error);
   }
-  // выход некуда записать — сказать ДО прогона, а не после минуты счёта
+  // nowhere to write the output — say so BEFORE the run, not after a minute of computing
   const outErr = p.args.out === '-' ? null : outPathError(p.args.out);
   if (outErr !== null) {
     log(`ops: ${outErr}\n${OPS_USAGE}`);
@@ -1017,7 +1017,7 @@ export async function opsMain(
     const r = doc.result!;
     log(`ops: ${doc.meta['file']} · R=${doc.meta['replications']} seed=${doc.meta['seed']} · p50=${r.leadP50} p95=${r.leadP95} → ${p.args.out}`);
     for (const w of doc.warnings ?? []) if (w.code === 'E_DEADLOCK') log(`ops: ⛔ ${w.text}`);
-    // У12: деньги на находках — самые дорогие сверху; итог и ДИ — по репликациям
+    // money on findings — the most expensive first; total and CI over replications
     if (r.money !== undefined) {
       const cur = r.money.currency !== '' ? ` ${r.money.currency}` : '';
       const fmt = (x: number) => Math.round(x).toLocaleString('ru-RU');
@@ -1030,7 +1030,7 @@ export async function opsMain(
         log(`ops:   ${what}: ${fmt(l.perWeek)}${cur}/нед ${ci(l.lo, l.hi)}${causes}`);
       }
       for (const n of r.money.notes) log(`ops:   ⚠ ${n}`);
-      // Б-2: потери — та же формула и цены, что у экрана денег и отчёта (losses.ts)
+      // losses — the same formula and prices as the money screen and the report (losses.ts)
       const L = r.money.losses;
       if (L !== undefined) {
         const lostPart = L.lost !== null ? `потерянные ${fmt(L.lost)}${cur} (за окно потеряно ${fmt(L.lostCount)} заявок)` : `потерянные — цены потери нет (за окно потеряно ${fmt(L.lostCount)} заявок)`;
@@ -1042,7 +1042,7 @@ export async function opsMain(
   }
   return outDoc.code;
 }
-/* ── У4: сцены по шаблону ─────────────────────────────────────────────── */
+/* ── scenes over a template ───────────────────────────────────────────── */
 
 export interface SceneRow {
   name: string;
@@ -1052,17 +1052,17 @@ export interface SceneRow {
   leadP95?: number;
   throughput?: number;
   bottleneck?: string | null;
-  /** главная причина ожидания у узкого места (У3) */
+  /** main wait cause at the bottleneck */
   bottleneckWait?: string | null;
   errors?: string[];
   /**
-   * Б-242 (ревью слияния 23.11, LOW): тупик прогона сцены (`E_DEADLOCK`, как у `ops run`) — раньше строка сцены его
-   * теряла, и стоящая сеть читалась как «поток мал». Поле есть только при тупике (без него строки прежние до бита).
+   * Deadlock of a scene run (`E_DEADLOCK`, as in `ops run`) — without it a stalled network would read as "low flow".
+   * Present only on a deadlock (otherwise rows are unchanged).
    */
   warnings?: OpsIssue[];
 }
 
-/** Прогон набора сцен: каждая — тем же путём, что `ops run` (тот же сид/R/окно). */
+/** Run of a scene set: each along the same path as `ops run` (same seed/R/window). */
 export async function opsScenesRun(setText: string, templateText: string, a: OpsRunArgs): Promise<{ code: 0 | 1; rows: SceneRow[]; error?: string }> {
   let scenes;
   try {
@@ -1086,26 +1086,26 @@ export async function opsScenesRun(setText: string, templateText: string, a: Ops
   return { code: rows.every((x) => x.status === 'ok') ? 0 : 1, rows };
 }
 
-/** П5.4: файл подбора формы (`ops discover --fit-out`) */
-export interface FitsDoc { meta: Record<string, unknown>; steps: StepFitRow[]; /** Б-52: ровность прихода (часы суток / дни недели / типы по часам) */ arrival: ArrivalTest[]; /** U3-П5 (Б-721): присутствие людей журнала по часам недели (ступени в часах) — для apply-fit --to-pool */ presence?: PresenceResult[] }
+/** shape fit file (`ops discover --fit-out`) */
+export interface FitsDoc { meta: Record<string, unknown>; steps: StepFitRow[]; /** arrival evenness (hours of day / days of week / types by hour) */ arrival: ArrivalTest[]; /** presence of journal people by hour of week (steps in hours) — for apply-fit --to-pool */ presence?: PresenceResult[] }
 
-/* ── П5.1: отложенная выборка — строки отчёта ───────────────────────── */
+/* ── hold-out sample — report lines ─────────────────────────────────── */
 
-/** Что взято для чисел схемы (log / discover). */
+/** What was taken for the model numbers (log / discover). */
 export function trainLine(sp: LogSplit, iso: boolean, originSec: number): string {
   return `числа — по ОБУЧАЮЩЕЙ части журнала: ${sp.trainCases} заявок, поступивших до ${cutLabel(sp, iso, originSec)}; `
     + `последние ${(sp.holdout * 100).toFixed(0)}% окна (${sp.testCases} заявок) отложены для ops backtest --holdout ${sp.holdout}`;
 }
 
-/** На чём шла сверка (backtest). */
+/** What the check ran on (backtest). */
 export function testLine(sp: LogSplit, iso: boolean, originSec: number): string {
   return `сверка — только по ОТЛОЖЕННОЙ части журнала: ${sp.testCases} заявок, поступивших с ${cutLabel(sp, iso, originSec)} (последние ${(sp.holdout * 100).toFixed(0)}% окна); `
     + `${sp.trainCases} ранних заявок не сверяются — по ним строилась схема${sp.straddling > 0 ? `; ${sp.straddling} из них ещё в работе после среза (заняты, но в сверке не видны)` : ''}`;
 }
 
-/* ── П2: черновик схемы из журнала ───────────────────────────────────── */
+/* ── model draft from a journal ──────────────────────────────────────── */
 
-/** U3-П5 (Б-781): визиты с восстановленными временами (колонка «восстановлено»), всего и по шагам */
+/** visits with restored times (the "restored" column), total and per step */
 export interface RestoredCount { n: number; of: number; bySteps: Record<string, { n: number; of: number; fields: string[] }> }
 
 export function restoredCount(records: readonly LogRecord[]): RestoredCount | undefined {
@@ -1130,17 +1130,17 @@ export function restoredLine(c: RestoredCount): string {
   return `⚠ ${c.n} из ${c.of} визитов с восстановленными временами (плановые или вписанные задним числом, не замер) — черновик построен в том числе по ним, а калибровка (calibrate-journal) их исключает; по шагам: ${steps}`;
 }
 
-/** U3-П5 (Б-721): присутствие людей по следам журнала (как у ops log) — только если в журнале есть исполнитель */
+/** presence of people from journal traces (as in ops log) — only if the journal has a performer */
 function fitPresence(records: readonly LogRecord[], clock: { unitSec: number; iso: boolean; originSec: number; tzOffsetH: number }): { presence?: PresenceResult[] } {
   if (!records.some((r) => r.resource !== undefined)) return {};
-  // ревью: без spread — на сотнях тысяч строк Math.min(...) падает RangeError
+  // no spread — on hundreds of thousands of rows Math.min(...) throws RangeError
   let from = Infinity; let to = -Infinity;
   for (const r of records) { from = Math.min(from, r.arrival); to = Math.max(to, r.arrival, r.start ?? -Infinity, r.end ?? -Infinity); }
   if (!(to - from >= 24 * 3600)) return {};
   return { presence: presenceFromLog(records, { from, to }, clock) };
 }
 
-/** Черновик пишется всегда (это материал для правки человеком); ошибки проверки — в отчёте и кодом 1. */
+/** The draft is always written (it is material for a human to edit); validation errors go to the report and exit code 1. */
 export function opsDiscoverApply(csv: string, a: OpsRunArgs): { code: 0 | 1; netText?: string; report: string[]; fits?: { doc: FitsDoc; svg: string }; restored?: RestoredCount } {
   const report: string[] = [];
   let parsed;
@@ -1149,7 +1149,7 @@ export function opsDiscoverApply(csv: string, a: OpsRunArgs): { code: 0 | 1; net
   if (parsed.unrecognized.length > 0) report.push(`⚠ не разобрано строк: ${parsed.unrecognized.length} из ${parsed.totalRows}`);
   if (parsed.mapping.unmapped.length > 0) report.push(`⚠ колонки не распознаны и не использованы: ${parsed.mapping.unmapped.map((u) => `«${u.title}»`).join(', ')}`);
   let records = parsed.records;
-  let dSplit: LogSplit | undefined; // U3-П5 (Б-50)
+  let dSplit: LogSplit | undefined;
   if (a.holdout !== undefined) {
     let sp: LogSplit;
     try { sp = splitLogByTime(parsed.records, a.holdout); } catch (e) { return { code: 1, report: [...report, `⛔ --holdout: ${e instanceof Error ? e.message : String(e)}`] }; }
@@ -1164,7 +1164,7 @@ export function opsDiscoverApply(csv: string, a: OpsRunArgs): { code: 0 | 1; net
   } catch (e) { return { code: 1, report: [...report, `⛔ ${e instanceof Error ? e.message : String(e)}`] }; }
   const r = d.report;
   report.push(`журнал${a.holdout !== undefined ? ' (обучающая часть)' : ''}: ${records.length} записей, ${r.cases} заявок; вход — «${r.entries[0]!.node}»`);
-  // U3-П5 (Б-781): восстановленные (плановые, вписанные задним числом) времена — не замер; черновик строится и по ним — сказать
+  // restored times (planned, entered after the fact) are not measurements; the draft is built on them too — say so
   const restored = restoredCount(records);
   if (restored !== undefined) report.push(restoredLine(restored));
   for (const s of r.steps) report.push(`шаг «${s.id}»: ${s.visits} визитов, работа ${Number.isFinite(s.serviceMean) ? s.serviceMean.toFixed(2) : '—'} ч (cv ${s.serviceCv.toFixed(2)}), одновременно до ${s.servers}`);
@@ -1177,11 +1177,11 @@ export function opsDiscoverApply(csv: string, a: OpsRunArgs): { code: 0 | 1; net
   if (r.errors.length > 0) report.push('черновик записан, но не проходит проверку схемы — поправьте перечисленное');
   let fits: { doc: FitsDoc; svg: string } | undefined;
   if (a.fitOut !== undefined || a.plot !== undefined) {
-    // П5.4: те же записи, что у черновика (с --holdout — только обучающая часть)
-    // Б-623: с часами журнала — иначе разбиение «по часам суток» пропускается; ⚠ неоднородности — отдельными строками (предупреждения конверта)
+    // the same records as for the draft (with --holdout — the training part only);
+    // with journal hours — otherwise the "by hour of day" split is skipped; heterogeneity warnings are separate lines (envelope warnings)
     const sf = stepFits(records, 3600, clock);
     for (const row of sf.rows) report.push(...fitLines(row));
-    // Б-52: ровность прихода; черновик discover несёт профиль по часам недели (общий или по типам заявок)
+    // arrival evenness; the discover draft carries a profile by hour of week (overall or per job type)
     const arrival = arrivalTests(records, clock);
     const hasProfile = d.net.source.profile !== undefined || hasClassProfile(d.net);
     for (const t of arrival) { const l = arrivalLine(t, hasProfile); if (l !== undefined) report.push(l); }
@@ -1192,14 +1192,14 @@ export function opsDiscoverApply(csv: string, a: OpsRunArgs): { code: 0 | 1; net
       svg: fitsSvg(sf.fits, `Время работы по шагам: журнал против подобранной формы — ${part}`),
     };
   }
-  // U3-П5 (Б-50): срез — в сеть; backtest по ней сверяет только позднюю часть
+  // the split goes into the network; backtest on it checks only the late part
   if (dSplit !== undefined) d.net.logSplit = splitMark(dSplit, parsed.timeMode === 'iso', parsed.originSec, cutLabel(dSplit, parsed.timeMode === 'iso', parsed.originSec), a.unit);
   return { code: r.errors.length > 0 ? 1 : 0, netText: exportSandbox(d.net), report, ...(fits !== undefined ? { fits } : {}), ...(restored !== undefined ? { restored } : {}) };
 }
 
 /**
- * Б-12: отчёт журнала (строки с ⚠ / ⛔ / ✓) → конверт. Код 0 — ok, строки отчёта в `result.report`, ⚠ — предупреждения;
- * код 1 — invalid: ⛔-строки (или весь отчёт, если их нет) — ошибки `code`.
+ * Journal report (lines with ⚠ / ⛔ / ✓) → envelope. Code 0 — ok, report lines in `result.report`, ⚠ lines are
+ * warnings; code 1 — invalid: ⛔ lines (or the whole report if there are none) are `code` errors.
  */
 function reportEnvelope(tool: string, meta: Record<string, unknown>, code: 0 | 1, report: string[], errCode: string): OpsDoc<Record<string, unknown>> {
   const m = opsMeta(tool, meta);
@@ -1220,7 +1220,7 @@ async function opsDiscoverMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
   for (const line of r.report) log(`ops: ${line}`);
   const c = emitArtifactEnvelope(reportEnvelope('discover', meta, r.code, r.report, 'E_LOG'), r.netText, a.out, log, stdout);
   if (c !== 0) return c;
-  // Б-330: подбор формы (--fit-out / --plot) раньше писался только в прежнем виде (--legacy) — в конверте молча терялся
+  // the shape fit (--fit-out / --plot) must also be written in envelope mode
   try {
     if (r.fits !== undefined && a.fitOut !== undefined) { writeAtomic(a.fitOut, toJson(r.fits.doc as never)); log(`ops: подбор формы → ${a.fitOut}`); }
     if (r.fits !== undefined && a.plot !== undefined) { writeAtomic(a.plot, r.fits.svg); log(`ops: график «журнал против формы» → ${a.plot}`); }
@@ -1231,11 +1231,11 @@ async function opsDiscoverMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
   return r.code;
 }
 
-/* ── П1: проверка модели на прошлом ─────────────────────────────────── */
+/* ── checking the model against the past ────────────────────────────── */
 
 /**
- * Окно прогона = длина журнала (в единицах модели, часы): модель смотрит тот же срок, что и прошлое.
- * Явный --horizon у backtest не принимается молча — окно задаёт журнал.
+ * Run window = journal length (in model units, hours): the model looks at the same span as the past.
+ * An explicit --horizon for backtest is not silently accepted — the journal sets the window.
  */
 export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs): Promise<{ code: 0 | 1; report?: BacktestReport; error?: string; split?: LogSplit & { iso: boolean; originSec: number } }> {
   let imp: ReturnType<typeof importSandbox>;
@@ -1249,7 +1249,7 @@ export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs
     try { sp = splitLogByTime(parsed.records, a.holdout); } catch (e) { return { code: 1, error: `--holdout: ${e instanceof Error ? e.message : String(e)}` }; }
     records = sp.test;
   }
-  // U3-П5 (Б-50): срез, записанный в сети, — сверка не по обучающей части
+  // a split recorded in the network — the check must not use the training part
   const guard = guardSplit(imp.net.logSplit, parsed.records, records, { iso: parsed.timeMode === 'iso', originSec: parsed.originSec, ...(a.holdout !== undefined ? { holdout: a.holdout } : {}), ...(a.unit !== undefined ? { unit: a.unit } : {}) });
   if (guard.kind === 'leak' || guard.kind === 'unit') return { code: 1, error: guard.error };
   if (guard.kind === 'net-cut') {
@@ -1260,17 +1260,17 @@ export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs
   const unitSec = 3600;
   const from = Math.min(...records.map((r) => r.arrival));
   const to = Math.max(...records.map((r) => r.end ?? r.arrival));
-  // хранилище принимает целый горизонт — окно округляется до целой единицы модели (часа)
+  // the store accepts an integer horizon — the window is rounded to a whole model unit (hour)
   const windowLen = Math.round((to - from) / unitSec);
   if (!((to - from) / unitSec >= 24)) return { code: 1, error: `${sp !== undefined ? 'отложенная часть журнала' : 'журнал'} покрывает ${windowLen.toFixed(2)} ч — для сверки нужен хотя бы день; если время числами — проверьте --unit${sp !== undefined ? ', или увеличьте --holdout' : ''}` };
   const warmup = a.warmup ?? SANDBOX_DEFAULTS.warmup;
   const { code, doc } = await opsRunScene(exportSandbox(imp.net, imp.positions), 'backtest.json', { ...a, full: true, warmup, horizon: warmup + windowLen });
   if (code !== 0 || doc.result?.reps === undefined) return { code: 1, error: `прогон модели отклонён: ${(doc.errors ?? []).join(' | ')}` };
   const report = backtest(imp.net, records, doc.result.reps, { unitSec, windowLen });
-  // ревью П1 (MED): журнал в минутах без --unit читался как секунды и тихо проходил порог «≥ суток»
+  // a journal in minutes without --unit would be read as seconds and quietly pass the "≥ a day" threshold
   if (parsed.timeMode === 'number' && a.unit === undefined) report.notes.unshift('числовые метки времени прочитаны как СЕКУНДЫ — если журнал в минутах или часах, укажите --unit');
   if (parsed.unrecognized.length > 0) report.notes.unshift(`в журнале не разобрано строк: ${parsed.unrecognized.length} из ${parsed.totalRows}`);
-  if (guardNote !== undefined) report.notes.unshift(guardNote); // U3-П5 (Б-50)
+  if (guardNote !== undefined) report.notes.unshift(guardNote);
   if (sp !== undefined) {
     const iso = parsed.timeMode === 'iso';
     report.notes.unshift(testLine(sp, iso, parsed.originSec));
@@ -1291,13 +1291,13 @@ async function opsBacktestMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
   const sp = r.split;
   const meta = {
     ...meta0,
-    // П5.1: на какой части журнала сверка — только с --holdout (без флага meta бит-в-бит прежняя)
+    // which part of the journal the check used — only with --holdout (without the flag meta is unchanged)
     ...(sp !== undefined ? { split: { part: 'holdout', holdout: sp.holdout, cut: cutLabel(sp, sp.iso, sp.originSec), trainCases: sp.trainCases, testCases: sp.testCases, testRecords: sp.test.length, straddling: sp.straddling } } : {}),
   };
-  // Б-335: итог сверки словами — первой строкой журнала и в `result.summary` (первое поле отчёта)
+  // check summary in words — the first log line and `result.summary` (first field of the report)
   const summary = r.report === undefined ? undefined
-    : `модель против прошлого${sp !== undefined || r.report.notes.some((n) => n.startsWith('сверка — по срезу, записанному в сети')) /* U3-П5 */ ? ' (отложенная часть журнала)' : ''} — ${r.report.verdict.toUpperCase()}: совпало ${r.report.matched} из ${r.report.total} (допуск ${r.report.tolPct}% или ½ ДИ модели)`;
-  // любой отказ backtest — про вход (сеть, журнал, окно, прогон модели): invalid
+    : `модель против прошлого${sp !== undefined || r.report.notes.some((n) => n.startsWith('сверка — по срезу, записанному в сети')) /* split from the network */ ? ' (отложенная часть журнала)' : ''} — ${r.report.verdict.toUpperCase()}: совпало ${r.report.matched} из ${r.report.total} (допуск ${r.report.tolPct}% или ½ ДИ модели)`;
+  // any backtest refusal is about the input (network, journal, window, model run): invalid
   const doc = r.report !== undefined
     ? envelope('ok', opsMeta('backtest', meta), [], r.report.notes.map((n) => warnIssue('E_BACKTEST', n)), { summary, ...r.report })
     : envelope('invalid', opsMeta('backtest', meta), [issue('E_BACKTEST', r.error ?? '')]);
@@ -1311,19 +1311,19 @@ async function opsBacktestMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
   return 0;
 }
 
-/* ── Оптимизация рычагов ────────────────────────────────────────────── */
+/* ── Lever optimisation ─────────────────────────────────────────────── */
 
 /**
- * Каждый вариант — тот же прогон, что `ops run` и кнопка ▶, на одном сиде (общие случайные числа).
- * Б-12: `invalid` — вход не загружен (форма пакета, файл конструктора); прочий отказ — поиск не смог посчитать.
+ * Every candidate is the same run as `ops run` and the ▶ button, on one seed (common random numbers).
+ * `invalid` — the input was not loaded (package shape, designer file); any other refusal — the search could not compute.
  */
 export async function opsOptimizeRun(text: string, file: string, a: OpsRunArgs): Promise<{ code: 0 | 1; report?: OptReport; card?: LeverCard; error?: string; netText?: string; invalid?: true; units?: { price: string; value: string } }> {
   let imp: ReturnType<typeof importSandbox>;
   const t = packageAsSandboxText(text);
   if ('error' in t) return { code: 1, error: t.error, invalid: true };
   try { imp = importSandbox(t.text); } catch (e) { return { code: 1, error: `сеть не загружена: ${e instanceof Error ? e.message : String(e)}`, invalid: true }; }
-  // П4.2: перепроверка зовёт с другим сидом и ровно `replications` повторов (без добора точности);
-  // Б-82: с `from` — только повторы from…replications−1 (добор KN не гоняет уже посчитанные)
+  // the recheck calls with another seed and exactly `replications` replications (no precision top-up);
+  // with `from` — only replications from…replications−1 (the KN top-up does not rerun computed ones)
   const runReps = async (n: SandboxNet, opts?: { seed: number; replications: number; from?: number }): Promise<RunResult[]> => {
     const from = opts?.from ?? 0;
     const { code, doc } = await opsRunScene(exportSandbox(n, imp.positions), file, { ...a, full: true, ...(opts !== undefined ? { seed: opts.seed, replications: opts.replications - from } : {}) }, from > 0 ? { firstReplication: from } : {});
@@ -1334,16 +1334,16 @@ export async function opsOptimizeRun(text: string, file: string, a: OpsRunArgs):
   const ctx: OptimizeCtx = {
     seed: a.seed ?? SANDBOX_DEFAULTS.seed,
     ...(a.sloWithin !== undefined && a.sloShare !== undefined ? { slo: { within: a.sloWithin, share: a.sloShare } } : {}),
-    // флаг поверх файла: k и R — из флагов, остальное (maxR, уверенность, δ) — из net.optimize.recheck, если есть
+    // flag over file: k and R come from the flags, the rest (maxR, confidence, δ) from net.optimize.recheck if present
     ...(a.recheck !== undefined ? { recheck: { ...imp.net.optimize?.recheck, top: a.recheck, ...(a.recheckR !== undefined ? { R: a.recheckR } : {}) } } : {}),
   };
   try {
     const report = await optimize(imp.net, runReps, windowLen, ctx);
-    // П1.6: сеть лучшего набора рычагов — со следом в метках изменённых чисел; П4.2: при перепроверке — ИТОГ после неё
+    // network of the best lever set — with a trace in the marks of changed numbers; with a recheck — the RESULT after it
     const pick = report.recheck !== undefined ? report.final : report.best;
     const best = pick !== undefined ? applyLeversMarked(imp.net, pick.levers, 'lever') : undefined;
-    // W4b (М5): карточка «что изменить» словами модели (подписи рычагов, валюта) — те же числа перебора
-    // Б-413: подписи печати — валюта цены рычага и единица цели, те же, что у карточки (числа те же)
+    // the "what to change" card in the model's words (lever labels, currency) — the same search numbers;
+    // print labels — currency of the lever price and unit of the objective, the same as on the card
     const cur = imp.net.costs?.currency;
     const units = { price: cur !== undefined && cur !== '' ? ` ${cur}` : '', value: objectiveWords(imp.net, report.objective).unit };
     return { code: 0, report, card: leverCard(imp.net, report, a.minEffect), units, ...(best !== undefined ? { netText: exportSandbox(best, imp.positions) } : {}) };
@@ -1374,15 +1374,15 @@ async function opsOptimizeMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
   if (r.report === undefined) { log(`ops: оптимизация отказана: ${r.error ?? ''}`); return 1; }
   const rep = r.report;
   const f = (x: number) => (Number.isFinite(x) ? (Math.abs(x) >= 100 ? Math.round(x).toLocaleString('ru-RU') : x.toFixed(2)) : '—');
-  // Б-413: цена рычага — в валюте модели (costs.currency), число цели — с её единицей; числа те же
+  // lever price in the model currency (costs.currency), the objective number with its unit; the numbers are the same
   const pu = r.units?.price ?? '';
   const vu = r.units !== undefined && r.units.value !== '' ? ` ${r.units.value}` : '';
   log(`ops: цель ${rep.objective}${rep.budget !== undefined ? `, бюджет ${rep.budget}${pu}/нед` : ''} · ${rep.search} · прогонов ${rep.evals}`);
   log(`ops: база: ${f(rep.base.mean)} [${f(rep.base.lo)}; ${f(rep.base.hi)}]${vu}`);
-  // Б-86: при перепроверке ★ — у ИТОГА (`final`), лидер первых прогонов назван словами; без перепроверки — как прежде
+  // with a recheck the ★ marks the RESULT (`final`) and the leader of the first runs is named in words; without a recheck — as before
   const sameLevers = (x: { levers: string[] }, y: { levers: string[] } | undefined): boolean => y !== undefined && x.levers.join('\u0000') === y.levers.join('\u0000');
   const starred = (row: (typeof rep.rows)[number]): boolean => (rep.recheck !== undefined ? sameLevers(row, rep.final) : row === rep.best);
-  // итог перепроверки печатается, даже если по первым прогонам он не на Парето (иначе ★ не у кого)
+  // the recheck result is printed even if it is not on the Pareto front of the first runs (otherwise nothing gets the ★)
   for (const row of rep.rows.filter((x) => x.pareto || starred(x))) {
     const firstLeader = rep.recheck !== undefined && row === rep.best && !starred(row) ? ' (лидер первых прогонов, не итог)' : '';
     log(`ops: ${starred(row) ? '★' : '·'} ${row.levers.length === 0 ? 'без изменений' : row.levers.join(' + ')} — цена ${f(row.cost)}${pu}/нед → ${f(row.mean)} [${f(row.lo)}; ${f(row.hi)}]${vu} (${row.deltaPct >= 0 ? '+' : ''}${row.deltaPct.toFixed(0)}%)${row.inBudget ? '' : ' (вне бюджета)'}${firstLeader}`);
@@ -1401,8 +1401,8 @@ async function opsOptimizeMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
 }
 
 /**
- * П1.6: пакет 1.0 — законный вход и у шагов цепочки (variant / calibrate / optimize), как у run и validate.
- * Не пакет — текст как есть. Пакет с битой формой — ошибка с кодами L000.
+ * A 1.0 package is a legitimate input for the chain steps too (variant / calibrate / optimize), as for run and
+ * validate. Not a package — the text as is. A package with a broken shape — an error with L000 codes.
  */
 export function packageAsSandboxText(text: string): { text: string } | { error: string } {
   let kind: unknown;
@@ -1415,9 +1415,9 @@ export function packageAsSandboxText(text: string): { text: string } | { error: 
   return { text: exportSandbox(back.net, back.positions, back.people) };
 }
 
-/* ── П1.6: вариант — рычаги из net.levers, след в метках ─────────── */
+/* ── variant — levers from net.levers, trace in the marks ─────────── */
 
-/** Б-23: в каком виде записан вариант — тем же словом, что `meta.input` у validate */
+/** the form the variant is written in — the same word as `meta.input` of validate */
 export type VariantFormat = 'package' | 'sandbox-net-0.x';
 export const VARIANT_FORMAT_LABEL: Record<VariantFormat, string> = {
   package: `пакет модели ${CONTRACT_VERSION} (${PACKAGE_KIND})`,
@@ -1425,9 +1425,9 @@ export const VARIANT_FORMAT_LABEL: Record<VariantFormat, string> = {
 };
 
 /**
- * Б-23: вариант пакета — снова пакет. Всё, что пакет несёт сверх модели (допущения, вид, манифест, метки нетронутых
- * чисел), — как во входе; модель — с применёнными рычагами; метки ИЗМЕНЁННЫХ чисел — со следом (через `migrate`);
- * единица времени — входа; хэши манифеста пересчитаны.
+ * A variant of a package is a package again. Everything the package carries beyond the model (assumptions, view,
+ * manifest, marks of untouched numbers) stays as in the input; the model has the levers applied; marks of CHANGED
+ * numbers carry the trace (via `migrate`); the time unit is the input's; manifest hashes are recomputed.
  */
 function variantPackage(inPkg: ModelPackage, net: SandboxNet, positions: Record<string, unknown>, changed: readonly string[]): ModelPackage {
   const m = migrate({ kind: SANDBOX_EXPORT_KIND, version: SANDBOX_EXPORT_VERSION, net, positions: positions as never }, { packageId: inPkg.manifest.packageId, createdAt: inPkg.manifest.createdAt });
@@ -1438,7 +1438,7 @@ function variantPackage(inPkg: ModelPackage, net: SandboxNet, positions: Record<
   return { ...inPkg, manifest: { ...inPkg.manifest, hashes: { model: fnv(model), parameters: fnv(parameters) } }, model, parameters };
 }
 
-/** U2-П7 (Б-822): сеть без рычагов `ids` (пустой список рычагов — без поля, как у модели, где их не задавали). */
+/** Network without the levers `ids` (an empty lever list — no field, as in a model that never had them). */
 export function withoutLevers(net: SandboxNet, ids: readonly string[]): SandboxNet {
   if (net.levers === undefined) return net;
   const { levers, ...rest } = net;
@@ -1446,7 +1446,7 @@ export function withoutLevers(net: SandboxNet, ids: readonly string[]): SandboxN
   return kept.length > 0 ? { ...rest, levers: kept } : rest;
 }
 
-/** Вариант без прогона: рычаги по порядку, у каждого изменённого числа — запись следа. Чистая от ФС. */
+/** Variant without a run: levers in order, every changed number gets a trace record. Free of the file system. */
 export function opsVariantApply(text: string, levers: readonly string[]): { code: 0 | 1; netText?: string; errors: string[]; changed: string[]; hours?: string[]; format?: VariantFormat } {
   let imp: ReturnType<typeof importSandbox>;
   const t = packageAsSandboxText(text);
@@ -1454,13 +1454,13 @@ export function opsVariantApply(text: string, levers: readonly string[]): { code
   try { imp = importSandbox(t.text); } catch (e) { return { code: 1, errors: [`сеть не загружена: ${e instanceof Error ? e.message : String(e)}`], changed: [] }; }
   let net: SandboxNet;
   try { net = applyLeversMarked(imp.net, levers, 'variant'); } catch (e) { return { code: 1, errors: [e instanceof Error ? e.message : String(e)], changed: [] }; }
-  // U2-П7 (Б-822, GAPS склада № 16): вариант — новое «как есть»; применённый рычаг уже сделан и из `levers` убран (иначе
-  // найм «n3» в варианте — L022 «человек уже есть» у validate/optimize/report, а scale применился бы второй раз).
-  // След — в метках изменённых чисел («рычаг «id», цена …»); оставшиеся рычаги — то, что ещё можно сделать
+  // a variant is the new "as is"; an applied lever is done and removed from `levers` (otherwise hiring "n3" in the
+  // variant gives L022 "the person already exists" in validate/optimize/report, and scale would apply a second time).
+  // The trace is in the marks of changed numbers ("lever «id», price …"); the remaining levers are what can still be done
   net = withoutLevers(net, levers);
   const n0 = imp.net.params ?? {};
   const changed = Object.keys(net.params ?? {}).filter((p) => (net.params![p]!.trail?.length ?? 0) > (n0[p]?.trail?.length ?? 0)).sort();
-  // Б2 (сквозная 24.11): рычаг часов меняет расписание людей, а не числа — печатается отдельно
+  // an hours lever changes people's schedules, not numbers — printed separately
   const hours = staffingChanges(imp.net, net);
   if (t.text !== text) {
     const pkg = variantPackage(JSON.parse(text) as ModelPackage, net, imp.positions, changed);
@@ -1488,15 +1488,15 @@ async function opsVariantMain(a: OpsRunArgs, log: (s: string) => void, stdout: (
   return 0;
 }
 
-/* ── У11: калибровка по замеру ─────────────────────────────────────── */
+/* ── calibration against a measurement ─────────────────────────────── */
 
 /**
- * Калибровка через ТОТ ЖЕ прогон, что `ops run` и кнопка ▶ (хранилище, бюджет, сид): каждый
- * шаг поиска — `opsRunScene` с сырыми репликами. Сид один на весь поиск — общие случайные числа.
+ * Calibration through THE SAME run as `ops run` and the ▶ button (store, budget, seed): every search
+ * step is an `opsRunScene` with raw replications. One seed for the whole search — common random numbers.
  */
 export async function opsCalibrateRun(text: string, file: string, a: OpsRunArgs): Promise<{ code: 0 | 1; report: CalReport; netText?: string; errors?: string[] }> {
   let imp: ReturnType<typeof importSandbox>;
-  // ревью У11 (LOW): битый файл ронял команду исключением без отчёта и кода выхода
+  // a broken file must not crash the command with an exception and no report or exit code
   const t = packageAsSandboxText(text);
   if ('error' in t) return { code: 1, report: { status: 'refused', reason: t.error, params: [], targets: [], evals: 0 }, errors: [t.error] };
   try { imp = importSandbox(t.text); } catch (e) {
@@ -1518,8 +1518,8 @@ export async function opsCalibrateRun(text: string, file: string, a: OpsRunArgs)
 }
 
 /**
- * Б-12: отчёт калибровки → конверт. `matched` / `partial` — `ok` (вердикт — `result.verdict`); `refused` — `refused`
- * с причиной `E_CALIBRATE`; вход не загружен (`errors` у загрузки) — `invalid`. Оговорки — предупреждения.
+ * Calibration report → envelope. `matched` / `partial` — `ok` (the verdict is `result.verdict`); `refused` — `refused`
+ * with reason `E_CALIBRATE`; input not loaded (`errors` from loading) — `invalid`. Caveats are warnings.
  */
 export function calibrateEnvelope(meta: Record<string, unknown>, r: { report: CalReport; errors?: string[] }): OpsDoc {
   const { net: _n, status, reason, warnings, ...rest } = r.report;
@@ -1531,7 +1531,7 @@ export function calibrateEnvelope(meta: Record<string, unknown>, r: { report: Ca
 }
 
 async function opsCalibrateMain(a: OpsRunArgs, log: (s: string) => void, stdout: (s: string) => void): Promise<number> {
-  // Б-53: цели из журнала — отдельный модуль (журнал, окна, проверка на отложенных окнах)
+  // targets from a journal — a separate module (journal, windows, check on hold-out windows)
   if (a.log !== undefined) return (await import('./ops-calibrate-log.js')).opsCalibrateLogMain(a, log, stdout);
   const meta = { tool: 'ops calibrate', engine: ENGINE_VERSION, file: basename(a.net), seed: a.seed ?? SANDBOX_DEFAULTS.seed, replications: a.replications ?? SANDBOX_DEFAULTS.replications };
   let text: string;
@@ -1556,11 +1556,11 @@ async function opsCalibrateMain(a: OpsRunArgs, log: (s: string) => void, stdout:
   return 0;
 }
 
-/* ── У10: журнал событий → числа схемы ─────────────────────────────── */
+/* ── event journal → model numbers ─────────────────────────────────── */
 
 /**
- * Применить журнал к схеме и записать новую схему. Чистая от ФС: текст журнала и схемы на вход.
- * Пустой или нераспознанный журнал — отказ, а не схема с нулями (пустая выгрузка не затирает).
+ * Apply a journal to a model and write the new model. Free of the file system: journal and model text in.
+ * An empty or unrecognised journal is refused rather than producing a model of zeros (an empty export does not overwrite).
  */
 export function opsLogApply(csv: string, tplText: string, tz: number, unit?: OpsRunArgs['unit'], holdout?: number): { code: 0 | 1; netText?: string; report: string[] } {
   const report: string[] = [];
@@ -1571,7 +1571,7 @@ export function opsLogApply(csv: string, tplText: string, tz: number, unit?: Ops
     report.push(`⚠ не разобрано строк: ${parsed.unrecognized.length} из ${parsed.totalRows} (первые: ${parsed.unrecognized.slice(0, 3).map((u) => `стр. ${u.line} — ${u.reason}`).join('; ')})`);
   }
   let records = parsed.records;
-  let lSplit: LogSplit | undefined; // U3-П5 (Б-50)
+  let lSplit: LogSplit | undefined;
   if (holdout !== undefined) {
     let sp: LogSplit;
     try { sp = splitLogByTime(parsed.records, holdout); } catch (e) { return { code: 1, report: [...report, `⛔ --holdout: ${e instanceof Error ? e.message : String(e)}`, 'схема не тронута'] }; }
@@ -1590,21 +1590,21 @@ export function opsLogApply(csv: string, tplText: string, tz: number, unit?: Ops
     return { code: 1, report };
   }
   report.push(`журнал${holdout !== undefined ? ' (обучающая часть)' : ''}: ${records.length} записей; колонки — ${Object.keys(parsed.mapping.fields).join(', ')}`);
-  // нераспознанная колонка — не молча: «завершено» без синонима выпадало, и отчёт об этом молчал
+  // an unrecognised column is reported: a "finished" column without a synonym used to drop out silently
   if (parsed.mapping.unmapped.length > 0) report.push(`⚠ колонки не распознаны и не использованы: ${parsed.mapping.unmapped.map((u) => `«${u.title}»`).join(', ')}`);
   for (const c of res.changes) report.push(`✓ ${c}`);
   for (const w of res.warnings) report.push(`⚠ ${w}`);
   for (const a of res.assumptions) report.push(`допущение: ${a}`);
   if (parsed.timeMode === 'number' && unit === undefined) report.push('допущение: числовые метки времени прочитаны как СЕКУНДЫ — если это часы или минуты, укажите --unit');
-  /* ревью У10 (HIGH): схема, которую инструмент сам отвергнет, — не результат. Раньше код 0 и
-     запись мёртвой схемы (λ = 0, недостижимые шаги) — теперь отказ с причинами, файл не пишется. */
+  /* a model that the tool itself would reject is not a result: instead of code 0 and a dead model
+     (λ = 0, unreachable steps) this is a refusal with reasons, and no file is written. */
   const errs = validateSandbox(res.net).filter((i) => i.severity === 'error');
   if (errs.length > 0) {
     for (const e of errs) report.push(`⛔ ${e.where !== undefined ? `«${e.where}»: ` : ''}${e.text}`);
     report.push('схема из журнала не прошла проверку — не записана');
     return { code: 1, report };
   }
-  // U3-П5 (Б-50): срез — в сеть; без --holdout прежний срез шаблона устарел (числа теперь по всему журналу) — снят
+  // the split goes into the network; without --holdout the template's old split is stale (numbers now use the whole journal) — dropped
   if (lSplit !== undefined) res.net.logSplit = splitMark(lSplit, parsed.timeMode === 'iso', parsed.originSec, cutLabel(lSplit, parsed.timeMode === 'iso', parsed.originSec), unit);
   else if (res.net.logSplit !== undefined) { delete res.net.logSplit; report.push('⚠ срез журнала из шаблона снят: числа теперь по всему журналу — сверка на нём же ничего не докажет'); }
   return { code: 0, netText: exportSandbox(res.net, imp.positions), report };
@@ -1631,12 +1631,12 @@ async function opsLogMain(a: OpsRunArgs, log: (s: string) => void, stdout: (s: s
   return 0;
 }
 
-/** Б-12: таблица сцен → конверт. Все сцены прошли — `ok` с `result.scenes`; иначе `invalid`, по находке на сцену. */
+/** Scene table → envelope. All scenes passed — `ok` with `result.scenes`; otherwise `invalid`, one finding per scene. */
 export function scenesEnvelope(meta: Record<string, unknown>, rows: SceneRow[], error?: string): OpsDoc {
   const m = opsMeta('scenes', meta);
   if (error !== undefined) return envelope('invalid', m, [issue('E_SCENES', error)]);
   const bad = rows.map((r, i) => [r, i] as const).filter(([r]) => r.status !== 'ok');
-  // Б-242: тупик сцены — и в предупреждениях конверта (путь — сцена), как у `ops run`
+  // a scene deadlock also goes into the envelope warnings (path — the scene), as in `ops run`
   const warns = rows.flatMap((r, i) => (r.warnings ?? []).map((w) => ({ ...w, path: `/scenes/${i}`, text: `сцена «${r.name}»: ${w.text}` })));
   if (bad.length === 0) return envelope('ok', m, [], warns, { scenes: rows });
   return envelope('invalid', m, bad.map(([r, i]) => issue('E_MODEL', `сцена «${r.name}»: ${(r.errors ?? []).join(' | ')}`, `/scenes/${i}`)), warns);

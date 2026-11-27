@@ -1,17 +1,17 @@
 /**
- * U3-П13 (Б-723) — СВЕРКА ПРАВИЛА ВЫБОРА СВОБОДНОГО С ЖУРНАЛОМ. Доли работы людей шага по журналу (блок `performers`
- * подбора) против долей, которые дают правила `any` (быстрые первыми) и `idle` (дольше всех без работы) на ЭТОЙ
- * модели (прогон движка, по журналу визитов — те же `by`, что пишет `ops visits`). Мера — полное расхождение долей
- * TVD = ½ Σ |журнал − модель|.
+ * CHECKING THE "PICK A FREE PERSON" RULE AGAINST THE LOG. Work shares of a step's people from the log (the
+ * `performers` block of the fit) against the shares produced by the rules `any` (fastest first) and `idle` (longest
+ * without work) on THIS model (an engine run, by the visit log — the same `by` that `ops visits` writes). The measure
+ * is the total variation distance of the shares, TVD = ½ Σ |log − model|.
  *
- * Вывод:
- *  - `fits` — лучшее правило отличается от худшего больше порога различения `DISPATCH_GAP` + 1/√n (n — работ в журнале)
- *    И его расхождение ≤ `DISPATCH_TVD_OK`: это правило журнал и подтверждает;
- *  - `none` — расхождение лучшего > `DISPATCH_TVD_OK`: ни одно правило не повторяет журнал (обычно — раздача
- *    руками/по весам: подогнать вес — `ops calibrate --fit-weight`, Б-502);
- *  - `indistinct` — правила дают почти одни доли (при этой нагрузке/скоростях журнал их не различает).
- * Пороги — допущение инструмента (не из данных), названы числом в выводе. Правило в модели меняет только
- * `--performers-dispatch auto` и только при `fits`.
+ * Conclusion:
+ *  - `fits` — the best rule differs from the worst by more than the discrimination threshold `DISPATCH_GAP` + 1/√n
+ *    (n — jobs in the log) AND its distance ≤ `DISPATCH_TVD_OK`: the log confirms this rule;
+ *  - `none` — the best rule's distance > `DISPATCH_TVD_OK`: no rule reproduces the log (usually work is handed out
+ *    by hand or by weights: to fit a weight use `ops calibrate --fit-weight`);
+ *  - `indistinct` — the rules give almost the same shares (at this load/these speeds the log cannot tell them apart).
+ * The thresholds are an assumption of the tool (not from data) and are stated as numbers in the output. The rule in
+ * the model is changed only by `--performers-dispatch auto` and only on `fits`.
  */
 import { visitLogRep } from './org-view.js';
 import { effectiveLambda, type SandboxNet, type SandboxStation } from './sandbox.js';
@@ -20,7 +20,7 @@ import { personKey } from './performer-speeds.js';
 
 export const DISPATCH_TVD_OK = 0.1;
 export const DISPATCH_GAP = 0.03;
-/** сколько работ шага набрать прогоном (горизонт — из λ шага) */
+/** how many jobs of the step to collect in the run (the horizon follows from the step's λ) */
 const SIM_VISITS = 3000;
 
 export type DispatchRule = 'any' | 'idle';
@@ -29,17 +29,17 @@ export interface DispatchCheck {
   verdict: 'fits' | 'none' | 'indistinct' | 'refused';
   why: string;
   best?: DispatchRule;
-  /** TVD каждого правила; доли модели по людям (id модели) */
+  /** TVD of each rule; model shares by person (model ids) */
   rules?: Array<{ rule: DispatchRule; tvd: number; shares: Record<string, number> }>;
-  /** доли журнала, переведённые на id модели */
+  /** log shares mapped to model ids */
   journal?: Record<string, number>;
 }
 
 const r3 = (x: number): string => String(+x.toFixed(3));
 
 /**
- * Сверка для шага пула `step` модели `net` (скорости уже перенесены). `nameOf` — человек журнала → id модели.
- * Модель не меняется.
+ * The check for pool step `step` of model `net` (speeds already transferred). `nameOf` — log person → model id.
+ * The model is not changed.
  */
 export function checkDispatch(net: SandboxNet, step: string, pf: StepPerformers, nameOf: (journalId: string) => string | undefined, seed = 1): DispatchCheck {
   const st = net.stations.find((s) => s.id === step);
@@ -90,7 +90,7 @@ export function checkDispatch(net: SandboxNet, step: string, pf: StepPerformers,
   return { step, verdict: 'fits', best: a!.rule, why: `доли журнала повторяет «${word(a!.rule)}» (${nums}; порог различения ${r3(gap)})`, rules, journal };
 }
 
-/** id человека модели по имени журнала (id или подпись, без регистра и пробелов) */
+/** model person id by log name (id or label, ignoring case and spaces) */
 export const modelPersonOf = (net: SandboxNet) => (name: string): string | undefined => {
   const k = personKey(name);
   return ((net.resources ?? []).find((r) => personKey(r.id) === k) ?? (net.resources ?? []).find((r) => r.label !== undefined && personKey(r.label) === k))?.id;

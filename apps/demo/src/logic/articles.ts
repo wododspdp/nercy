@@ -1,19 +1,19 @@
 /**
- * СТАТЬЯ ПО ГЛАВНОМУ СИМПТОМУ. Чистые функции, без React.
+ * ARTICLE FOR THE MAIN SYMPTOM. Pure functions, no React.
  *
- * «Главный симптом» — симптом самой дорогой НЕ поглощённой строки расчёта.
+ * The "main symptom" is the symptom of the most expensive NON-absorbed estimate line.
  *
- *  · Дороговизна — по ВЕРХНЕЙ границе денег строки (`amount.high`), то есть по
- *    тому числу, которое человек видит в разбивке ПОСЛЕ своих уточнений и
- *    потолков. Не по `baseHigh`: тот нужен только чтобы строки не прыгали из-под
- *    пальца, а «главное» обязано совпадать с деньгами на экране.
- *  · Поглощённые строки (`absorbed`) не участвуют вовсе: их узел уже посчитан
- *    более дорогим симптомом, в сумму они не входят — назвать такое «главным»
- *    значило бы спорить с собственной шапкой.
- *  · РАВЕНСТВО (частый случай: два симптома одной тяжести в одном канале дают
- *    побуквенно одинаковые суммы) решается ПОРЯДКОМ В `SYMPTOMS` — раньше в
- *    списке, значит выше. Не порядком кликов и не порядком в адресе: одна и та же
- *    ссылка `?pain=...` обязана давать одну и ту же статью у всех.
+ *  · Cost is measured by the UPPER bound of the line's money (`amount.high`),
+ *    i.e. the number the user sees in the breakdown AFTER their refinements and
+ *    caps. Not by `baseHigh`: that one only keeps lines from jumping under the
+ *    finger, while "main" must match the money on screen.
+ *  · Absorbed lines (`absorbed`) do not take part at all: their node is already
+ *    counted by a more expensive symptom and they are not in the total — calling
+ *    one of them "main" would contradict our own header.
+ *  · TIES (a common case: two symptoms of the same severity in one channel give
+ *    identical sums) are broken by ORDER IN `SYMPTOMS` — earlier in the list
+ *    means higher. Not by click order or order in the URL: the same
+ *    `?pain=...` link must give the same article for everyone.
  */
 import { ARTICLE_HOSTS, ARTICLES, type Article } from '../config/articles.js';
 import { SYMPTOMS } from '../config/symptoms.js';
@@ -22,7 +22,7 @@ import type { Estimate } from './estimate.js';
 const CONFIG_ORDER = new Map(SYMPTOMS.map((s, i) => [s.id, i]));
 const orderOf = (id: string): number => CONFIG_ORDER.get(id) ?? Number.MAX_SAFE_INTEGER;
 
-/** Симптомы посчитанных строк от самого дорогого к самому дешёвому, без повторов. */
+/** Symptoms of the counted lines from most to least expensive, without duplicates. */
 export function rankSymptoms(est: Estimate): string[] {
   const lines = est.lines
     .filter((l) => !l.absorbed)
@@ -38,25 +38,25 @@ export function rankSymptoms(est: Estimate): string[] {
   return out;
 }
 
-/** Главный симптом расчёта или `null`, если посчитанных строк нет. */
+/** Main symptom of the estimate, or `null` if there are no counted lines. */
 export function mainSymptom(est: Estimate): string | null {
   return rankSymptoms(est)[0] ?? null;
 }
 
 /**
- * Допустим ли адрес статьи.
+ * Whether an article URL is allowed.
  *
- * 🔴 ХОСТ СРАВНИВАЕТСЯ ЦЕЛИКОМ. Суффиксная проверка (`endsWith('example.com')`)
- * пропускает `evilexample.com`, а проверка вхождением — `example.com.evil.com`.
- * Имя хоста берётся разбором адреса, как его увидит браузер: у
- * `https://example.com@evil.com` хост — `evil.com`, и такой адрес не проходит.
- * Логин/пароль и нестандартный порт запрещены: в ссылке из конфига им
- * взяться неоткуда, кроме как по ошибке или подлогу.
+ * 🔴 THE HOST IS COMPARED EXACTLY. A suffix check (`endsWith('example.com')`)
+ * lets `evilexample.com` through, and a substring check lets `example.com.evil.com`
+ * through. The host name is taken by parsing the URL the way a browser sees it:
+ * for `https://example.com@evil.com` the host is `evil.com`, and such a URL is
+ * rejected. Credentials and a non-default port are forbidden: in a link from the
+ * config they can only appear by mistake or forgery.
  */
 export function isAllowedArticleUrl(url: string, hosts: readonly string[] = ARTICLE_HOSTS): boolean {
-  // пробелы и переводы строк — в том числе по краям, которые `new URL` молча срезал бы
+  // whitespace and line breaks — including at the edges, which `new URL` would silently trim
   if (typeof url !== 'string' || /\s/.test(url)) return false;
-  // схема проверяется по СЫРОЙ строке: разбор привёл бы `HTTPS:` к нижнему регистру
+  // the scheme is checked on the RAW string: parsing would lowercase `HTTPS:`
   if (!url.startsWith('https://')) return false;
   let u: URL;
   try {
@@ -73,15 +73,16 @@ export function isAllowedArticleUrl(url: string, hosts: readonly string[] = ARTI
 }
 
 /**
- * Метка источника, и ничего больше.
+ * The source tag, and nothing else.
  *
- * 🔴 ОТВЕТЫ В АДРЕС СТАТЬИ НЕ ИДУТ НИКОГДА. Первый экран обещает «ничего не
- * отправляется»; ни сумма, ни симптомы, ни штат в адрес не кладутся. Дописывается
- * ровно `utm_source=diagnost`: ссылка открывается с `rel="noreferrer"` (адрес
- * диагноста несёт `?pain=...`, то есть ответы, и отдавать его чужому серверу в
- * Referer нельзя), поэтому без метки канал вообще не узнал бы, что читатель
- * пришёл из диагноста, — а «диагност кормит канал» без замера не проверить.
- * Метка одинакова для всех и о человеке не говорит ничего.
+ * 🔴 ANSWERS NEVER GO INTO THE ARTICLE URL. The first screen promises "nothing
+ * is sent"; neither the sum, nor the symptoms, nor the headcount is put in the
+ * URL. Exactly `utm_source=diagnost` is appended: the link opens with
+ * `rel="noreferrer"` (the diagnostic's URL carries `?pain=...`, i.e. the answers,
+ * and must not leak to a third-party server via Referer), so without the tag the
+ * channel would never learn that the reader came from the diagnostic — and
+ * "the diagnostic feeds the channel" cannot be checked without measurement.
+ * The tag is the same for everyone and says nothing about the person.
  */
 export const ARTICLE_UTM: Readonly<Record<string, string>> = { utm_source: 'diagnost' };
 
@@ -92,22 +93,22 @@ export function articleHref(url: string): string {
 }
 
 export interface PickedArticle {
-  /** симптом, к которому относится статья */
+  /** the symptom the article belongs to */
   symptomId: string;
-  /** true — это главный симптом; false — фолбэк на следующий по дороговизне */
+  /** true — this is the main symptom; false — fallback to the next most expensive one */
   isMain: boolean;
   title: string;
   href: string;
 }
 
 /**
- * Статья для экрана результата: главного симптома, а если у него статьи нет —
- * следующего по дороговизне, у которого есть. Ни у одного нет — `null`, и блок
- * не рисуется. Запись с пустым заголовком или недопустимым адресом считается
- * отсутствующей: битая строка конфига не должна выйти на экран даже мимо замка.
+ * Article for the result screen: for the main symptom, or, if it has none, for
+ * the next most expensive symptom that has one. If none has one — `null`, and
+ * the block is not rendered. An entry with an empty title or a disallowed URL
+ * counts as missing: a broken config line must not reach the screen even past the lock.
  *
- * `articles` и `hosts` — точки подмены для тестов: боевой конфиг пуст, и иначе
- * правило выбора было бы нечем проверить.
+ * `articles` and `hosts` are substitution points for tests: the production
+ * config is empty, so otherwise there would be nothing to test the rule with.
  */
 export function pickArticle(
   est: Estimate,

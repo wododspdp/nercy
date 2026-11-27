@@ -50,13 +50,13 @@ describe('monteCarlo', () => {
     const one = monteCarlo(inp, f, { seed: 7 });
     expect(monteCarlo(inp, f, { seed: 7 })).toEqual(one);
     expect(monteCarlo(inp, f, { seed: 8 }).p50).not.toBe(one.p50);
-    // порядок ключей объекта не влияет
+    // the order of object keys does not matter
     expect(monteCarlo({ b: inp.b, a: inp.a }, f, { seed: 7 })).toEqual(one);
     expect(one.n).toBe(5000);
   });
 
   it('P50/P90 треугольного совпадают с аналитикой', () => {
-    // аналитика для a=0, c=2, b=10: F(c)=0.2;
+    // analytics for a=0, c=2, b=10: F(c)=0.2;
     //   P50 = 10 − √(0.5·10·8) = 10 − √40 ≈ 3.6754
     //   P90 = 10 − √(0.1·10·8) = 10 − √8  ≈ 7.1716
     const p50 = 10 - Math.sqrt(40);
@@ -98,7 +98,7 @@ describe('sumP50P90 — сумма по реестру', () => {
     expect(s.sumWorst).toBe(60 + 30 + 300 + 50 + 9);
     expect(s.p90).toBeLessThan(s.sumWorst);
     expect(s.p50).toBeLessThan(s.p90);
-    // P90 суммы и сумма P90 статей — разные вещи: P90 суммы меньше
+    // P90 of a sum and the sum of the items' P90 are different things: P90 of the sum is smaller
     const sumOfP90 = items.reduce<number>(
       (acc, it) => acc + (typeof it === 'number' ? it : triangularQuantile(it, 0.9)),
       0,

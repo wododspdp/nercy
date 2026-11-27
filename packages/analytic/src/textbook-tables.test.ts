@@ -10,19 +10,20 @@ import { confidenceInterval, confidenceIntervalT, tCritical95 } from './stats.js
 import { checkExact, checkAnalytic } from './tolerance.js';
 
 /**
- * БЛОКИРУЮЩАЯ валидация analytic против внешних якорей (Ф6).
+ * BLOCKING validation of analytic against external anchors.
  *
- * Принцип против циркулярности: НЕ «функция против самой себя», а против
- *  (1) опубликованных/ручных табличных чисел,
- *  (2) НЕЗАВИСИМОГО второго маршрута вывода (другой алгоритм → тот же ответ),
- *  (3) внешних теорем (Pollaczek–Khinchine, Бёрк, Erlang B) и z/t-таблиц.
- * Расхождения — числом (checkExact для тождеств, checkAnalytic для форм).
- * Аппроксимации G/G (Kingman/Sakasegawa) валидируются против DES в core — см.
- * docs/validation-discrepancies.md (расхождения задокументированы числом).
+ * Anti-circularity principle: NOT "a function against itself", but against
+ *  (1) published / hand-computed table values,
+ *  (2) an INDEPENDENT second derivation route (another algorithm → same answer),
+ *  (3) external theorems (Pollaczek–Khinchine, Burke, Erlang B) and z/t tables.
+ * Discrepancies are stated as numbers (checkExact for identities, checkAnalytic
+ * for closed forms). G/G approximations (Kingman/Sakasegawa) are validated
+ * against DES in core — see docs/validation-discrepancies.md (discrepancies are
+ * documented as numbers).
  */
 
 describe('Erlang B (M/M/c/c потери): опубликованная таблица (внешний якорь)', () => {
-  // Стандартные табличные значения телефонии (ручная рекурсия Erlang):
+  // Standard telephony table values (manual Erlang recursion):
   const table: Array<[a: number, c: number, expected: number]> = [
     [1, 1, 0.5],       // a/(1+a)
     [1, 2, 0.2],
@@ -37,8 +38,8 @@ describe('Erlang B (M/M/c/c потери): опубликованная табл
   }
 });
 
-// независимый маршрут для Erlang C: C = c·B/(c − a(1−B)) через packaged erlangB
-// (рекурсия Erlang B — ДРУГОЙ алгоритм, чем прямая сумма ряда в erlangC()).
+// independent route for Erlang C: C = c·B/(c − a(1−B)) via the packaged erlangB
+// (the Erlang B recursion is a DIFFERENT algorithm from the direct series sum in erlangC()).
 function erlangCviaB(a: number, c: number): number {
   const b = erlangB(a, c);
   return (c * b) / (c - a * (1 - b));
@@ -95,10 +96,10 @@ describe('M/M/c/K: два НЕЗАВИСИМЫХ предельных случа
 });
 
 describe('M/D/1 (детерминированный сервис): независимая форма Lq=ρ²/(2(1−ρ))', () => {
-  // Kingman(cs²=0) должен совпасть с классической M/D/1 (другая замкнутая форма).
+  // Kingman(cs²=0) must match the classic M/D/1 (a different closed form).
   for (const rho of [0.5, 0.7, 0.9] as const) {
     const te = 1; // μ=1 → λ=ρ
-    const lqMD1 = (rho * rho) / (2 * (1 - rho)); // независимая формула M/D/1
+    const lqMD1 = (rho * rho) / (2 * (1 - rho)); // independent M/D/1 formula
     const wqMD1 = lqMD1 / rho;                    // Wq=Lq/λ, λ=ρ
     it(`ρ=${rho}: kingmanWq(cs²=0) ≡ M/D/1 Wq=${wqMD1.toFixed(5)}`, () => {
       expect(checkExact(kingmanWq(rho, 1, 0, te), wqMD1).ok).toBe(true);
@@ -107,10 +108,10 @@ describe('M/D/1 (детерминированный сервис): незави�
 });
 
 describe('Kingman для M/G/1 (ca²=1): 2 НЕЗАВИСИМЫХ якоря на концах отрезка', () => {
-  // Kingman с ca²=1 алгебраически ТОЧНО = Pollaczek–Khinchine: Wq=(ρ/(1−ρ))·((1+cs²)/2)·te.
-  // Wq линеен по cs² → два независимых конца ПОЛНОСТЬЮ определяют прямую. Внутренние
-  // точки cs² валидируются НЕЗАВИСИМО через DES (core/kingman.test.ts «M/G/1 точен»),
-  // а не переписью той же VUT-формулы (устранение остатка циркулярности).
+  // Kingman with ca²=1 is algebraically EXACTLY Pollaczek–Khinchine: Wq=(ρ/(1−ρ))·((1+cs²)/2)·te.
+  // Wq is linear in cs² → two independent endpoints FULLY determine the line. Interior
+  // cs² points are validated INDEPENDENTLY through DES (the M/G/1 exactness test in core/kingman.test.ts),
+  // not by rewriting the same VUT formula (removes the remaining circularity).
   const rho = 0.7, te = 1;
   it('якорь cs²=0 (M/D/1): kingmanWq ≡ Lq/λ, Lq=ρ²/(2(1−ρ)) = 1.16667', () => {
     const mdq = (rho * rho) / (2 * (1 - rho)) / rho;
@@ -141,7 +142,7 @@ describe('SCV потока уходов (Whitt) — теорема Бёрка к
 describe('M/M/1/K: пин + НЕЗАВИСИМЫЙ маршрут (прямая нормировка)', () => {
   it('ρ=0.5, K=3: p0=0.53333, pK=0.066667, thr=0.46667 (ручной + нормировка)', () => {
     const r = mm1k(0.5, 1, 3);
-    let S = 0; for (let i = 0; i <= 3; i++) S += Math.pow(0.5, i); // независимая сумма
+    let S = 0; for (let i = 0; i <= 3; i++) S += Math.pow(0.5, i); // independent sum
     expect(checkExact(r.p0, 1 / S).ok).toBe(true);
     expect(checkExact(r.pK, Math.pow(0.5, 3) / S).ok).toBe(true);
     expect(checkExact(r.p0, 0.533333, 1e-4).ok).toBe(true);
@@ -185,7 +186,7 @@ describe('EOQ: пин + НЕЗАВИСИМАЯ проверка через ус�
     expect(checkAnalytic(eoq(12000, 100, 5), 692.820, 0.001).ok).toBe(true);
   });
   it('в точке Q* стоимость заказа D·K/Q = стоимость хранения h·Q/2 (др. соотношение)', () => {
-    // НЕ формула sqrt: балансное условие минимума суммарных издержек.
+    // NOT the sqrt formula: the balance condition for the minimum of total cost.
     for (const [D, K, h] of [[1000, 10, 2], [12000, 100, 5], [800, 25, 4]] as const) {
       const q = eoq(D, K, h);
       const orderCostRate = (D * K) / q;
@@ -196,7 +197,7 @@ describe('EOQ: пин + НЕЗАВИСИМАЯ проверка через ус�
 });
 
 describe('Pooling: пул M/M/2 режет ожидание против двух раздельных M/M/1', () => {
-  // λ=0.6, μ=1, m=2. Раздельно: Wq=mm1(0.6,1).Wq=ρ/(μ−λ)=0.6/0.4=1.5. Пул: mmc(1.2,1,2).Wq=0.5625.
+  // λ=0.6, μ=1, m=2. Separate: Wq=mm1(0.6,1).Wq=ρ/(μ−λ)=0.6/0.4=1.5. Pooled: mmc(1.2,1,2).Wq=0.5625.
   const p = poolingComparison(0.6, 1, 2);
   it(`separate=${p.wqSeparate.toFixed(4)}=1.5, pooled=${p.wqPooled.toFixed(4)}=0.5625, ratio=${p.ratio.toFixed(3)}`, () => {
     expect(checkExact(p.wqSeparate, 0.6 / 0.4).ok).toBe(true); // 1.5
@@ -225,6 +226,6 @@ describe('Доверительные интервалы: z (большие n) и
     expect(checkExact(ci.hi, 10 + 12.7062 * 2).ok).toBe(true);
     const zHalf = 1.959964 * 2;
     const tHalf = ci.hi - 10;
-    expect(tHalf).toBeGreaterThan(zHalf); // t шире z при малом n
+    expect(tHalf).toBeGreaterThan(zHalf); // t is wider than z for small n
   });
 });

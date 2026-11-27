@@ -1,11 +1,11 @@
 /**
- * Б-334 (w3-speed 24.11): реестры замков заготовок — громко, а не молча.
- *   · у КАЖДОЙ проверенной заготовки свой файл замков `template-lock.<id>.test.ts` (свой воркер в общем прогоне) и
- *     нет файлов-сирот — новая заготовка не ляжет хвостом в чужой файл;
- *   · каждое исключение (из замка «одна запись × 5 сидов» — SLOW_LOCKED, из бюджета — LOCK_BUDGET_EXCEPTIONS) —
- *     проверенная заготовка с медленным замком (`*.slow.test.ts`, грузит её кнопкой), иначе исключение = молча
- *     выпала из замка;
- *   · бюджет стоимости замка задан (не ноль, не бесконечность) — его применяет каждый файл замков.
+ * Template lock registries — loud, not silent.
+ *   · EVERY verified template has its own lock file `template-lock.<id>.test.ts` (its own worker in the full run) and
+ *     there are no orphan files — a new template will not end up at the tail of someone else's file;
+ *   · every exception (from the "one record × 5 seeds" lock — SLOW_LOCKED, from the budget — LOCK_BUDGET_EXCEPTIONS) is
+ *     a verified template with a slow lock (`*.slow.test.ts`, which loads it through the button); otherwise an exception means it silently
+ *     dropped out of the lock;
+ *   · the lock cost budget is set (not zero, not infinity) — every lock file applies it.
  */
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -16,7 +16,7 @@ import { SLOW_LOCKED, LOCK_BUDGET_EXCEPTIONS, LOCK_EVENT_BUDGET, lockFileName } 
 
 const here = dirname(fileURLToPath(import.meta.url));
 const files = readdirSync(here);
-/** тексты всех медленных замков рядом (`*.slow.test.ts`) */
+/** texts of all slow locks nearby (`*.slow.test.ts`) */
 const slowTexts = files.filter((f) => f.endsWith('.slow.test.ts')).map((f) => readFileSync(join(here, f), 'utf-8'));
 
 describe('🔴 Б-334: реестр замков заготовок', () => {
@@ -38,7 +38,7 @@ describe('🔴 Б-334: реестр замков заготовок', () => {
     expect(SLOW_LOCKED).toEqual(['biz-bank']);
     for (const id of SLOW_LOCKED) {
       expect(BUSINESS_TEMPLATES.map((t) => t.id), `${id}: исключение не из проверенных`).toContain(id);
-      // ревью 24.11: каждая исключённая заготовка обязана иметь медленный замок — иначе исключение = молча выпала из замка
+      // every excluded template must have a slow lock — otherwise an exception means it silently dropped out of the lock
       expect(slowTexts.some((s) => s.includes(`applyPreset('${id}')`)), `${id}: нет медленного замка (*.slow.test.ts)`).toBe(true);
     }
   });

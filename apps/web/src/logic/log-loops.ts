@@ -1,24 +1,25 @@
 /**
- * ПЕТЛИ — ПОИСК В ЛОГЕ (решение владельца 29.09).
+ * LOOPS — SEARCH IN A LOG.
  *
- *  1. Метрики и атрибуты объектов по периодам (день / неделя): объём (стартовавшие случаи),
- *     WIP (открытые на конец периода), время цикла (завершённые в периоде), доля переделок
- *     (завершённые с повтором шага маршрута), загрузка людей (событий на человека, служебные —
- *     отдельно и не считаются), средние числовых атрибутов объектов (цены и т. п.).
- *  2. Связи со сдвигом — УСЛОВНАЯ регрессия Грейнджера по рангам приращений: приёмник ~ прошлое
- *     всех рядов (1..maxLag) + день недели у дневных рядов; A «опережает» B, если частный
- *     коэффициент сдвига A значим. Есть одновременная связь A–B (|t| ≥ 2) — сдвиг обязан быть
- *     значим (тем же знаком) и в модели с одновременным A: общий шок и одновременная причина по данным неразличимы, связь выдаётся,
- *     только если устойчива при обоих прочтениях. Цена: общий шок глушит и настоящие сдвиги —
- *     «связи не найдено» не значит «её нет». Значимость — t против разброса t при циклических
- *     сдвигах A, поправка Бонферрони. Вырожденные ряды (константа, копия, больше половины
- *     пропусков) исключаются с пометкой, анализ идёт по остальным.
- *     Одновременные связи не выдаются: направление по ним не определить.
- *  3. Замкнутые цепочки связей → петля-КАНДИДАТ, тип по произведению знаков.
+ *  1. Metrics and object attributes by period (day / week): volume (cases started),
+ *     WIP (open at the end of the period), cycle time (cases finished in the period), rework share
+ *     (finished cases that repeated a route step), people load (events per person; service accounts are
+ *     kept separately and not counted), means of numeric object attributes (prices and so on).
+ *  2. Lagged links — a CONDITIONAL Granger regression on ranks of increments: receiver ~ the past
+ *     of all series (1..maxLag) + day of week for daily series; A "leads" B if the partial
+ *     coefficient of A's lag is significant. If there is a simultaneous A–B link (|t| ≥ 2), the lag must be
+ *     significant (with the same sign) in the model with simultaneous A as well: a common shock and a simultaneous
+ *     cause cannot be told apart from the data, so a link is reported only if it holds under both readings.
+ *     The price: a common shock also suppresses real lags — "no link found" does not mean "there is none".
+ *     Significance — t against the spread of t under cyclic shifts of A, with a Bonferroni correction.
+ *     Degenerate series (a constant, a copy, more than half missing) are excluded with a note, and
+ *     the analysis runs on the rest.
+ *     Simultaneous links are not reported: their direction cannot be determined.
+ *  3. Closed chains of links → a CANDIDATE loop, its type by the product of signs.
  *
- * Каждая находка — «кандидат: связь, а не причина»; подтверждает владелец (confirmed = false).
- * Мало точек — громкий отказ «данных недостаточно», а не «петель нет».
- * Контроль ложных срабатываний: на перемешанных рядах петель нет (тест обязателен).
+ * Every finding is "a candidate: a link, not a cause"; a human confirms it (confirmed = false).
+ * Too few points — a loud refusal "not enough data", not "no loops".
+ * False-positive control: there are no loops on shuffled series (the test is mandatory).
  */
 import { mulberry32 } from '@ops/core';
 import type { Ocel } from './ocel.js';
@@ -28,15 +29,15 @@ import { routePredicate, suggestRouteSelection, type RouteSelection } from './lo
 export type Period = 'day' | 'week';
 
 export interface LogSeries {
-  /** начало периода (ISO, UTC) */
+  /** period start (ISO, UTC) */
   periods: string[];
-  /** метрика → значение по периодам (NaN — не определено в периоде, например нет завершённых) */
+  /** metric → value by period (NaN — undefined in the period, for example no finished cases) */
   series: Record<string, number[]>;
-  /** служебные аккаунты, которые исключены из загрузки людей */
+  /** service accounts excluded from people load */
   service: string[];
   /**
-   * незакрытые на конце лога (последнее событие — в последнем периоде): не «завершены», в WIP до
-   * конца, во время цикла и переделки не идут (ревью: иначе хвост занижал цикл и WIP)
+   * cases not closed at the end of the log (the last event is in the last period): they are not "finished",
+   * they stay in WIP to the end and do not enter cycle time or rework (otherwise the tail lowered cycle time and WIP)
    */
   censored: number;
 }
@@ -48,13 +49,13 @@ const DAY = 24 * 3600 * 1000;
 function periodStart(t: number, period: Period): number {
   const d = Math.floor(t / DAY) * DAY;
   if (period === 'day') return d;
-  const dow = (new Date(d).getUTCDay() + 6) % 7; // понедельник = 0
+  const dow = (new Date(d).getUTCDay() + 6) % 7; // Monday = 0
   return d - dow * DAY;
 }
 
 /**
- * Ряды метрик лога по периодам для типа случая `caseType`. Исполнитель — атрибут события
- * `actorAttr`; служебный — по `isService` (подтверждённый список, слой «Люди»).
+ * Series of log metrics by period for case type `caseType`. The performer is the event attribute
+ * `actorAttr`; a service account is decided by `isService` (the confirmed list, the "People" layer).
  */
 export function logMetrics(
   m: Ocel,
@@ -110,7 +111,7 @@ export function logMetrics(
     volume[idx(s.first)]!++;
     const li = idx(s.last);
     if (li === n - 1) {
-      // последнее событие — в последнем периоде: неизвестно, завершён ли — открыт до конца лога
+      // the last event is in the last period: whether the case is finished is unknown — it is open to the end of the log
       censored++;
       for (let i = idx(s.first); i <= li; i++) wip[i]!++;
       continue;
@@ -118,7 +119,7 @@ export function logMetrics(
     done[li]!++;
     cycleSum[li]! += (s.last - s.first) / 3600000;
     if (new Set(s.steps).size < s.steps.length) rework[li]!++;
-    // открыт на конец периода i: стартовал до конца, закончил позже конца
+    // open at the end of period i: started before the end, finished after it
     for (let i = idx(s.first); i < li; i++) wip[i]!++;
   }
   const people = new Set<string>();
@@ -155,21 +156,21 @@ export function logMetrics(
   return { periods: starts.map((p) => new Date(p).toISOString()), series, service: [...service].sort(), censored };
 }
 
-/* ───────────── связи со сдвигом ───────────── */
+/* ───────────── lagged links ───────────── */
 
 export interface LaggedLink {
   from: string;
   to: string;
-  /** «from» опережает «to» на lag периодов */
+  /** "from" leads "to" by lag periods */
   lag: number;
   r: number;
-  /** p с поправкой Бонферрони */
+  /** p with a Bonferroni correction */
   p: number;
   sign: 1 | -1;
   n: number;
   /**
-   * Пометка для человека. Сейчас одна: сдвиг 1, проверенный только моделью БЕЗ одновременного
-   * контроля (одновременная связь слабее |t| 2), — ровно класс известного остатка шестого ревью.
+   * A note for the human. Currently there is one: lag 1 checked only by the model WITHOUT the simultaneous
+   * control (the simultaneous link is weaker than |t| 2) — exactly the class of the known residual error.
    */
   note?: typeof COMMON_CAUSE_NOTE;
   label: typeof CANDIDATE_LABEL;
@@ -177,24 +178,24 @@ export interface LaggedLink {
 }
 
 /**
- * Решение владельца 30.09: остаток «слабая одновременная причина → ложный сдвиг 1» (9–16 % при
- * номинале 5 %) принят, но ВИДИМО — каждая связь этого класса несёт пометку. Класс определяется
- * механизмом, а не данными: сдвиг 1 и модель с одновременным контролем не подключалась. Настоящие
- * связи этого класса тоже помечаются — «возможна», не «есть».
+ * The residual error "a weak simultaneous cause → a false lag 1" (9–16 % at a nominal
+ * 5 %) is accepted but made VISIBLE — every link of this class carries a note. The class is defined
+ * by the mechanism, not by the data: lag 1 and the model with the simultaneous control was not engaged. Real
+ * links of this class are marked too — "possible", not "present".
  */
 export const COMMON_CAUSE_NOTE = 'возможна общая одновременная причина';
 
 export interface LinkOpts {
   maxLag?: number;
-  /** уровень значимости на ВСЕ проверки вместе (Бонферрони) */
+  /** significance level for ALL tests together (Bonferroni) */
   alpha?: number;
-  /** минимум пар точек на связь после приращений и сдвига — меньше: «данных недостаточно» */
+  /** minimum number of point pairs per link after differencing and lagging — fewer: "not enough data" */
   minPoints?: number;
 }
 
 export const MIN_POINTS = 24;
 
-/** Φ(z) — нормальная функция распределения (Абрамовиц–Стиган 7.1.26, погрешность < 1.5e-7). */
+/** Φ(z) — the normal distribution function (Abramowitz–Stegun 7.1.26, error < 1.5e-7). */
 function phi(z: number): number {
   const x = Math.abs(z) / Math.SQRT2;
   const t = 1 / (1 + 0.3275911 * x);
@@ -202,7 +203,7 @@ function phi(z: number): number {
   return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
 }
 
-/** ln Γ(x) (Ланцош). */
+/** ln Γ(x) (Lanczos). */
 function lnGamma(x: number): number {
   const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
   let y = x;
@@ -212,7 +213,7 @@ function lnGamma(x: number): number {
   return -tmp + Math.log((2.5066282746310005 * ser) / x);
 }
 
-/** Регуляризованная неполная бета I_x(a, b) (непрерывная дробь, Numerical Recipes). */
+/** Regularized incomplete beta I_x(a, b) (continued fraction, Numerical Recipes). */
 function betaInc(x: number, a: number, b: number): number {
   if (x <= 0) return 0;
   if (x >= 1) return 1;
@@ -235,7 +236,7 @@ function betaInc(x: number, a: number, b: number): number {
   return x < (a + 1) / (a + b + 2) ? (bt * cf(x, a, b)) / a : 1 - (bt * cf(1 - x, b, a)) / b;
 }
 
-/** Двусторонний p Стьюдента с df степенями свободы (ревью: нормаль при df ≈ 30 давала 20 % ложных вместо 5 %). */
+/** Two-sided Student p with df degrees of freedom (the normal at df ≈ 30 gave 20 % false positives instead of 5 %). */
 function pStudent(t: number, df: number): number {
   return betaInc(df / (df + t * t), df / 2, 0.5);
 }
@@ -246,7 +247,7 @@ function diff(xs: number[]): number[] {
   return out;
 }
 
-/** Детерминированное зерно из строки (FNV-1a). */
+/** Deterministic seed from a string (FNV-1a). */
 function seedOf(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
@@ -265,7 +266,7 @@ function ranks(xs: number[]): number[] {
   return out;
 }
 
-/** Ранги по конечным значениям; не-число остаётся не-числом (сдвиг рангов = ранги сдвига). */
+/** Ranks over finite values; a non-number stays a non-number (shifting ranks = ranks of the shift). */
 function ranksKeepNaN(xs: number[]): number[] {
   const fin: number[] = [];
   const at: number[] = [];
@@ -276,7 +277,7 @@ function ranksKeepNaN(xs: number[]): number[] {
   return out;
 }
 
-/** Обратная матрица (Гаусс–Жордан с выбором ведущего); вырожденная — null. */
+/** Matrix inverse (Gauss–Jordan with pivoting); singular — null. */
 function invert(A: number[][]): number[][] | null {
   const n = A.length;
   const M = A.map((row, i) => [...row, ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))]);
@@ -298,16 +299,16 @@ function invert(A: number[][]): number[][] | null {
 }
 
 /**
- * УСЛОВНАЯ регрессия Грейнджера для пары «источник a → приёмник b» (ревью 29–30.09):
- * Δb(t) ~ 1 + [день недели] + прошлое (1..m) ВСЕХ рядов [+ одновременное значение САМОГО a].
- *  • частный коэффициент a на сдвиге L — его вклад при прочих: «эхо» автокоррелированного
- *    источника гасится, ряд-посредник не становится «причиной»;
- *  • одновременное a — контроль: одновременная связь a–b не протекает в сдвиг 1 со знаком ×φ.
- *    Только a, не все ряды: чужой ряд, совпавший во времени с запаздывающим a (w ≈ a две
- *    недели назад), перехватывал бы настоящую связь (замер: мощность 24/30 → 3/30);
- *  • день недели (у дневных рядов) — свои коэффициенты приёмника: недельная сезонность не связь.
- * Регрессоры с пропуском — средним (0 у центрированных рангов), строки выпадают только по пропуску
- * приёмника (ревью: пропуски в постороннем ряду резали строки всем и убивали настоящие петли).
+ * CONDITIONAL Granger regression for the pair "source a → receiver b":
+ * Δb(t) ~ 1 + [day of week] + the past (1..m) of ALL series [+ the simultaneous value of a ITSELF].
+ *  • the partial coefficient of a at lag L is its contribution given the rest: the "echo" of an autocorrelated
+ *    source is damped, and a mediator series does not become a "cause";
+ *  • simultaneous a is a control: a simultaneous a–b link does not leak into lag 1 with the sign ×φ.
+ *    Only a, not all series: another series coinciding in time with a lagged a (w ≈ a two
+ *    weeks ago) would intercept the real link (measured: power 24/30 → 3/30);
+ *  • day of week (for daily series) — the receiver's own coefficients: weekly seasonality is not a link.
+ * Regressors with a gap are filled with the mean (0 for centred ranks); rows are dropped only for a gap in the
+ * receiver (gaps in an unrelated series used to cut rows for everyone and killed real loops).
  */
 function grangerFit(
   reg: number[][], target: number[], ctrl: number, m: number, dow: number[] | null,
@@ -315,8 +316,8 @@ function grangerFit(
   const K = reg.length;
   const rows: number[][] = [];
   const ys: number[] = [];
-  // признак дня — только для дней, что есть среди строк приёмника, кроме базового (ревью: у времени
-  // цикла нет выходных — нулевой столбец делал матрицу вырожденной, пары молча выпадали)
+  // a day dummy only for days present among the receiver's rows, except the base one (cycle time has
+  // no weekends — a zero column made the matrix singular and pairs dropped out silently)
   const live: number[] = [];
   for (let t = m; t < target.length; t++) if (Number.isFinite(target[t]!)) live.push(t);
   const days = dow === null ? [] : [...new Set(live.map((t) => dow[t]!))].sort((a, b) => a - b).slice(1);
@@ -340,7 +341,7 @@ function grangerFit(
     }
   });
   for (let i = 0; i < k; i++) for (let j = 0; j < i; j++) XtX[i]![j] = XtX[j]![i]!;
-  // обратная — один раз: и коэффициенты, и их ошибки
+  // the inverse is computed once: for both the coefficients and their errors
   const inv = invert(XtX);
   if (inv === null) return null;
   const beta = inv.map((row) => row.reduce((acc, v, i) => acc + v * Xty[i]!, 0));
@@ -366,7 +367,7 @@ function grangerFit(
   return { t, beta: bs, n, k, tCtrl };
 }
 
-/** Вырожденные ряды (ревью): константа, копия другого, больше половины пропусков — вне модели, с причиной. */
+/** Degenerate series: a constant, a copy of another, more than half missing — left out of the model, with a reason. */
 function screen(names: string[], d: number[][]): { keep: number[]; excluded: Array<{ series: string; why: string }> } {
   const keep: number[] = [];
   const excluded: Array<{ series: string; why: string }> = [];
@@ -394,15 +395,15 @@ export function laggedLinks(s: LogSeries, opts: LinkOpts = {}): { links: LaggedL
   const alpha = opts.alpha ?? 0.05;
   const minPoints = opts.minPoints ?? MIN_POINTS;
   const all = Object.keys(s.series).sort();
-  // ранги приращений, центрированные: тренд — не связь, выбросы — не сила; пропуск в регрессоре = 0
+  // centred ranks of increments: a trend is not a link, outliers are not strength; a gap in a regressor = 0
   const centred = (xs: number[]): number[] => {
     const r = ranksKeepNaN(xs);
     const fin = r.filter(Number.isFinite);
     const mean = fin.reduce((acc, v) => acc + v, 0) / Math.max(1, fin.length);
     return r.map((v) => (Number.isFinite(v) ? v - mean : NaN));
   };
-  // отбор — в порядке, в каком ряды переданы (из копии и оригинала остаётся первый переданный),
-  // счёт — в алфавитном (детерминизм)
+  // screening — in the order the series were passed (of a copy and an original the first one passed stays),
+  // computation — in alphabetical order (determinism)
   const given = Object.keys(s.series);
   const dGiven = given.map((k) => centred(diff(s.series[k]!)));
   const scr = screen(given, dGiven);
@@ -414,13 +415,13 @@ export function laggedLinks(s: LogSeries, opts: LinkOpts = {}): { links: LaggedL
   const d = keep.map((i) => dAll[i]!);
   const reg = d.map((x) => x.map((v) => (Number.isFinite(v) ? v : 0)));
   const K = names.length;
-  // день недели — у дневных рядов (соседние периоды через сутки); приращение t — к периоду t + 1
-  // «дневной» — по медиане шагов, не по первой паре периодов (ревью)
+  // day of week — for daily series (neighbouring periods one day apart); increment t belongs to period t + 1.
+  // "Daily" is decided by the median step, not by the first pair of periods
   const steps = s.periods.slice(1).map((p, i) => ms(p) - ms(s.periods[i]!)).sort((x, y) => x - y);
   const daily = steps.length > 0 && Math.abs(steps[Math.floor(steps.length / 2)]! - 86400000) < 1000;
   const dow = daily ? s.periods.slice(1).map((p) => new Date(ms(p)).getUTCDay()) : null;
-  // параметров модели: свободный + день недели + прошлое всех + одновременный источник; на оценку —
-  // не меньше 30 степеней свободы (ревью: при 12 ложных связей было до 27 % вместо 5 %)
+  // model parameters: intercept + day of week + the past of all series + the simultaneous source; the estimate needs
+  // at least 30 degrees of freedom (with 12 there were up to 27 % false links instead of 5 %)
   const k = 1 + (daily ? 6 : 0) + K * maxLag + 1;
   const need = Math.max(minPoints, k + 30);
   const usable = s.periods.length - 1 - maxLag;
@@ -433,8 +434,8 @@ export function laggedLinks(s: LogSeries, opts: LinkOpts = {}): { links: LaggedL
     };
   }
   const tests = K * (K - 1) * maxLag;
-  // критический |z| с поправкой Бонферрони: разброс суррогатов ≥ 1, значит z ≤ |t| — пара, у которой
-  // даже |t| не дотягивает, значимой не станет, суррогаты для неё не считаются (скорость, смысл тот же)
+  // critical |z| with a Bonferroni correction: the spread of surrogates is ≥ 1, so z ≤ |t| — a pair whose
+  // |t| does not even reach it will not become significant, and no surrogates are computed for it (speed, same meaning)
   let lo = 0;
   let hi = 40;
   for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (2 * (1 - phi(mid)) * tests > alpha) lo = mid; else hi = mid; }
@@ -442,7 +443,7 @@ export function laggedLinks(s: LogSeries, opts: LinkOpts = {}): { links: LaggedL
   const links: LaggedLink[] = [];
   const insufficient: string[] = [];
   let tested = 0;
-  // «нулевой» разброс t — по циклическим сдвигам ОДНОГО источника (прочие ряды на месте)
+  // the "null" spread of t — over cyclic shifts of ONE source (the other series stay in place)
   const SHIFTS = 49;
   for (let bi = 0; bi < K; bi++) {
     for (let ai = 0; ai < K; ai++) {
@@ -450,20 +451,20 @@ export function laggedLinks(s: LogSeries, opts: LinkOpts = {}): { links: LaggedL
       const g0 = grangerFit(reg, d[bi]!, -1, maxLag, dow);
       if (g0 === null || g0.n - g0.k < 30) { insufficient.push(`${names[ai]} → ${names[bi]}`); continue; }
       tested++;
-      // есть одновременная связь (|t| ≥ 2) — сдвиг должен устоять и в модели с одновременным a:
-      // ПЕРЕСЕЧЕНИЕ двух моделей (пятое ревью: выбор ОДНОЙ модели по данным давал общему шоку 21 %
-      // ложных при номинале 5 %). Шестое ревью: слабая одновременная причина (t 0.3–1.9) у сильно
-      // автокоррелированного источника протекает в сдвиг 1 — 9–16 % ложных. Порог 1 или «всегда»
-      // не годятся: модель с контролем при таком источнике сама врёт (ранги + коллинеарность x(t) и
-      // x(t−1): связь φ = −0.9 выходит сдвигом 2 со знаком «−», петля третьего ревью 6/20). Известный остаток.
+      // there is a simultaneous link (|t| ≥ 2) — the lag must also hold in the model with simultaneous a:
+      // the INTERSECTION of two models (choosing ONE model from the data gave a common shock 21 %
+      // false positives at a nominal 5 %). A weak simultaneous cause (t 0.3–1.9) of a strongly
+      // autocorrelated source leaks into lag 1 — 9–16 % false positives. A threshold of 1 or "always"
+      // does not work: with such a source the model with the control is itself wrong (ranks + collinearity of x(t) and
+      // x(t−1): a link φ = −0.9 comes out as lag 2 with the sign "−", a loop in 6/20). A known residual error.
       const gc = grangerFit(reg, d[bi]!, ai, maxLag, dow);
-      // (у gc на параметр больше, df = df(g0) − 1: Стьюдент ниже это учитывает, отдельный порог не нужен)
+      // (gc has one more parameter, df = df(g0) − 1: Student below accounts for it, no separate threshold is needed)
       const models = gc !== null && Math.abs(gc.tCtrl) >= 2 ? [g0, gc] : [g0];
       if (!g0.t[ai]!.some((tv) => Number.isFinite(tv) && Math.abs(tv) > zCrit)) continue;
       const len = reg[ai]!.length;
-      // «нулевой» разброс t — по циклическим сдвигам источника, один на обе модели: сдвиг рвёт и
-      // одновременную связь, так что под нулём модель с контролем совпадает с моделью без него
-      // (мутация «суррогаты второй модели — без контроля» выжила — вторая серия была дублем)
+      // the "null" spread of t — over cyclic shifts of the source, one for both models: a shift also breaks
+      // the simultaneous link, so under the null the model with the control coincides with the model without it
+      // (the mutation "surrogates of the second model without the control" survived — the second series was a duplicate)
       const rng = mulberry32(seedOf(`${names[ai]}\u0000${names[bi]}`));
       const ss = new Array<number>(maxLag).fill(0);
       let cnt = 0;
@@ -488,14 +489,14 @@ export function laggedLinks(s: LogSeries, opts: LinkOpts = {}): { links: LaggedL
           const tv = g.t[ai]![l - 1]!;
           if (!Number.isFinite(tv)) { zMin = 0; pMax = 1; break; }
           const z = tv / sd[l - 1]!;
-          // Стьюдент с df = n − k (нормаль — только для порога пропуска суррогатов: она не строже Стьюдента)
+          // Student with df = n − k (the normal is used only for the threshold of skipping surrogates: it is not stricter than Student)
           pMax = Math.max(pMax, Math.min(1, pStudent(z, g.n - g.k) * tests));
           zMin = Math.min(zMin, Math.abs(z));
           signs.add(g.beta[ai]![l - 1]! > 0 ? 1 : -1);
         }
         if (pMax > alpha || signs.size !== 1 || zMin <= bestZ) continue;
         bestZ = zMin;
-        // r — частная корреляция сдвига L при прочих регрессорах (в строгой из моделей)
+        // r — the partial correlation of lag L given the other regressors (in the stricter of the models)
         const tv = gl.t[ai]![l - 1]!;
         const r = tv / Math.sqrt(tv * tv + (gl.n - gl.k));
         best = {
@@ -513,9 +514,9 @@ export function laggedLinks(s: LogSeries, opts: LinkOpts = {}): { links: LaggedL
   return { links, tests, insufficient, excluded };
 }
 
-/* ───────────── замкнутые цепочки → петли-кандидаты ───────────── */
+/* ───────────── closed chains → candidate loops ───────────── */
 
-/** Метрики, связанные тождеством Литтла (WIP = объём × время цикла) — петля только из них вероятно механическая. */
+/** Metrics tied by Little's identity (WIP = volume × cycle time) — a loop made only of them is probably mechanical. */
 export const LITTLE_METRICS: ReadonlySet<string> = new Set(['объём', 'WIP', 'время цикла, ч']);
 
 export interface LoopCandidate {
@@ -523,15 +524,15 @@ export interface LoopCandidate {
   nodes: string[];
   links: LaggedLink[];
   type: 'reinforcing' | 'balancing';
-  /** пометка для человека (например, «вероятна механическая связь: тождество Литтла») */
+  /** a note for the human (for example, "probably a mechanical link: Little's identity") */
   note?: string;
   label: typeof CANDIDATE_LABEL;
   confirmed: false;
 }
 
 /**
- * Пометка петли: тождество Литтла и/или (ревью 30.09) «возможна общая одновременная причина» — если
- * хоть одно звено несёт эту пометку, она не теряется на уровне петли.
+ * Loop note: Little's identity and/or "a common simultaneous cause is possible" — if
+ * at least one link carries that note, it is not lost at the loop level.
  */
 function loopNote(cyc: LaggedLink[]): { note?: string } {
   const notes = [

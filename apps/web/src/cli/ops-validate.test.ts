@@ -1,10 +1,10 @@
 /**
- * П1 шаг 1.4 — замки агентного CLI: `ops validate`, перегруз больше не «ok», справка и версия, машинные находки.
+ * Locks for the agent CLI: `ops validate`, overload is no longer "ok", help and version, machine-readable findings.
  */
 import { describe, it, expect, vi } from 'vitest';
 
-// П1.4: машина «на 2 ядра» — бюджет CLI обязан остаться 8 (на 16 ядрах старая формула min(8, ядра−1) тоже дала бы 8,
-// и мутант «вернуть зависимость от ядер» был бы здесь неотличим)
+// a "2-core" machine — the CLI budget must stay 8 (on 16 cores the old formula min(8, cores−1) would also give 8,
+// and the mutant "bring back the core dependency" would be indistinguishable here)
 vi.mock('node:os', async (orig) => ({ ...(await orig<typeof import('node:os')>()), availableParallelism: () => 2, cpus: () => [{}, {}] }));
 import { mkdtempSync, readFileSync, writeFileSync, rmSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,7 +17,7 @@ import { ENGINE_VERSION } from '@ops/core';
 
 const RUN = { seed: 7, replications: 2, warmup: 100, horizon: 1100 };
 const args = { net: 'n.json', out: 'x.json', full: false, ...RUN };
-/** репро находки 8 аудита 16.11: λ = 9 при одной станции τ = 0,2 → ρ = 1,8 */
+/** repro: λ = 9 at a single station with τ = 0.2 → ρ = 1.8 */
 const OVERLOAD: SandboxNet = {
   source: { lambda: 9, cv: 1, route: 'S1' },
   stations: [{ id: 'S1', serviceMean: 0.2, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
@@ -39,12 +39,12 @@ describe('П1.4: прогон перегруженной сети — отказ
     const net = SANDBOX_PRESETS.find((p) => p.id === 'preset-tandem3')!.make();
     const { code, doc } = await opsRunScene(exportSandbox(net), 't.json', args, GATE);
     expect(code).toBe(0);
-    expect(doc.meta['budgetParallel']).toBe(8); // машина «на 2 ядра» (mock) — бюджет тот же
+    expect(doc.meta['budgetParallel']).toBe(8); // a "2-core" machine (mock) — the budget is the same
 
     expect(doc.status).toBe('ok');
-    expect(doc.warnings?.length ?? 0).toBeGreaterThan(0); // пресет без меток — L007 на каждом числе
+    expect(doc.warnings?.length ?? 0).toBeGreaterThan(0); // a preset without marks — L007 on every number
     expect(doc.warnings!.every((w) => w.level === 'warn' && w.path.startsWith('/'))).toBe(true);
-    // ревью 8a9e9b3 (MED-13): «нет метки» — одной строкой со счётом, а не по строке на число
+    // "no mark" — one line with a count, not a line per number
     expect(doc.warnings!.filter((w) => w.code === 'L007_PARAM_NO_SOURCE')).toHaveLength(1);
   });
 
@@ -111,9 +111,9 @@ describe('П1.4: ops validate — проверка без прогона', () =>
       const o = join(dir, 'r.json');
       expect(await opsMain(['validate', f, '--out', o], () => {}, () => {})).toBe(1);
       expect(JSON.parse(readFileSync(o, 'utf8')).status).toBe('invalid');
-      // флаги прогона у validate — ошибка аргументов (код 2), а не молча проигнорированы
+      // run flags for validate are an argument error (code 2), not silently ignored
       expect(await opsMain(['validate', f, '--R', '5'], () => {}, () => {})).toBe(2);
-      // ревью MED-10: «-» — stdout, файл с именем «-» в текущем каталоге не появляется
+      // "-" is stdout, no file named "-" appears in the current directory
       expect(existsSync('-')).toBe(false);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });

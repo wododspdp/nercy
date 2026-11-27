@@ -1,18 +1,18 @@
 /**
- * Ф52 п.1: ГЕЙТ КНОПКИ СДАЧИ — РЕШЕНИЕ И ЭКРАН.
+ * GATE OF THE SUBMIT BUTTON — THE DECISION AND THE SCREEN.
  *
- * ЗАМЕР БАЗЫ: `throw new Error('МУТАНТ')` в теле `ChallengeSection` пережил весь
- * набор (158 файлов / 3325 тестов) — панель не исполнялась ничем.
+ * BASELINE: a `throw` in the body of `ChallengeSection` survived the whole suite —
+ * nothing executed the panel.
  *
- * Условие «можно ли сдавать» жило прямо в `disabled={...}`, и Ф51 чинила это
- * место ДВАЖДЫ: сперва кнопка гасла от валидации по окну КОНСТРУКТОРА (при R=50
- * — с горизонта ≈25 040, хотя сдача укладывалась в свой бюджет с запасом ×3.1),
- * потом тот же дефект переехал из сообщения обратно в `disabled`. Замки стояли
- * на `submitChallenge` — но они срабатывают ПОСЛЕ нажатия, а дефект в том, что
- * нажать нельзя.
+ * The "may submit" condition lived right in `disabled={...}` and was fixed TWICE:
+ * first the button was disabled by validation for the SANDBOX window (at R=50 —
+ * from a horizon of ≈25 040, although the submission fit its own budget with a
+ * ×3.1 margin), then the same defect moved from the message back into
+ * `disabled`. The locks stood on `submitChallenge` — but they fire AFTER the
+ * click, while the defect is that one cannot click.
  *
- * Здесь решение проверяется в чистом `challengeGate`, а печать его результата —
- * рендером `ChallengeActiveView`. Числа берутся из настоящих `CHALLENGES`.
+ * Here the decision is checked in the pure `challengeGate`, and the printing of
+ * its result — by rendering `ChallengeActiveView`. The numbers come from the real `CHALLENGES`.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -26,7 +26,7 @@ import { visibleText } from './Why.js';
 
 const ch = CHALLENGES[0]!;
 
-/** Сеть, собранная ПО правилам челленджа: спрос его, роли его, все этапы подряд. */
+/** A network built BY the challenge rules: its demand, its roles, all stages in a row. */
 function netFor(c: typeof ch): SandboxNet {
   return {
     source: { lambda: c.demand.lambda, cv: c.demand.cv },
@@ -34,7 +34,7 @@ function netFor(c: typeof ch): SandboxNet {
       id: `R${i + 1}`,
       serviceMean: r.mean,
       serviceCv: r.cv,
-      // мощности с запасом: сцена про ГЕЙТ, а не про то, проходит ли сборка SLO
+      // capacity with a margin: the scene is about the GATE, not about whether the build passes the SLO
       servers: Math.max(2, Math.ceil(c.demand.lambda * r.mean) + 1),
       out: [{ to: i + 1 < c.roles.length ? `R${i + 2}` : SANDBOX_SINK, prob: 1 }],
     })),
@@ -58,10 +58,10 @@ describe('🔴 гейт мерит СВОЁ окно, а не окно конс�
     expect(g.gateWindow).toEqual({
       horizon: CHALLENGE_RUN.horizon,
       replications: ch.hiddenSeeds,
-      // 🔴 ревью: бюджет тоже СВОЙ — гейт мерил против бюджета Конструктора
+      // the budget is also the challenge's OWN — the gate used to measure against the sandbox budget
       eventBudget: CHALLENGE_EVENT_BUDGET,
     });
-    expect(CHALLENGE_EVENT_BUDGET).toBeGreaterThan(SANDBOX_EVENT_BUDGET); // сцена не вырождена
+    expect(CHALLENGE_EVENT_BUDGET).toBeGreaterThan(SANDBOX_EVENT_BUDGET); // the scene is not degenerate
   });
 
   it('честная сборка пускается к сдаче', () => {
@@ -71,8 +71,8 @@ describe('🔴 гейт мерит СВОЁ окно, а не окно конс�
   });
 
   it('🔴 РЕПРО: гейт НЕ зависит от того, какое окно стоит в конструкторе', () => {
-    // у функции нет входа для окна конструктора вовсе — параметру неоткуда
-    // взяться, и прежний дефект «кнопка гаснет от чужого окна» невозможен
+    // the function has no input for the sandbox window at all — the parameter has nowhere
+    // to come from, and the earlier defect "the button is disabled by another window" is impossible
     const net = honestNet();
     const a = challengeGate(net, ch, { running: false });
     const b = challengeGate(net, ch, { running: false });
@@ -83,12 +83,12 @@ describe('🔴 гейт мерит СВОЁ окно, а не окно конс�
 
 describe('🔴 что действительно запирает кнопку', () => {
   it('🔴 идёт расчёт — нельзя, но это НЕ претензия к сборке', () => {
-    /* Ревью Ф52: «идёт расчёт» стояло в одном списке с ошибками и красилось тем
-       же ⛔ и алармовым цветом — нормальное состояние выглядело как отказ. */
+    /* "Computation in progress" used to stand in one list with errors and was painted with
+       the same ⛔ and alarm colour — a normal state looked like a refusal. */
     const g = challengeGate(honestNet(), ch, { running: true });
     expect(g.canSubmit).toBe(false);
     expect(g.busy).toBe(true);
-    expect(g.blockers).toEqual([]); // сборка в порядке, занята только машина
+    expect(g.blockers).toEqual([]); // the build is fine, only the machine is busy
   });
 
   it('занятость на экране — нейтральной строкой, а не красным ⛔', () => {
@@ -100,7 +100,7 @@ describe('🔴 что действительно запирает кнопку',
   });
 
   it('🔴 узел назван в претензии, а не потерян', () => {
-    // ревью: `where` отбрасывался, и ошибка печаталась второй раз безымянной
+    // `where` used to be dropped, and the error was printed a second time unnamed
     const net = honestNet();
     net.stations[0]!.out = [{ to: 'НЕТ-ТАКОГО', prob: 1 }];
     const g = challengeGate(net, ch, { running: false });
@@ -117,20 +117,20 @@ describe('🔴 что действительно запирает кнопку',
   });
 
   it('этап техпроцесса можно обойти — нельзя сдавать', () => {
-    /* ⚠ Сцену нельзя строить на `ch`: у первого челленджа РОЛЬ ОДНА, и обходить
-       нечего — первая версия этого теста была негодной, а не код. Берём
-       челлендж, у которого этапов правда несколько. */
-    /* И челлендж выбирается ЗАМЕРОМ, а не номером: у c2 прямая сборка упирается
-       в потолок приборов (λ·τ = 17.5 > 16), и негодная сцена молча выдала бы
-       «нельзя» по совсем другой причине. */
+    /* ⚠ The scene must not be built on `ch`: the first challenge has ONE ROLE and
+       there is nothing to bypass — the first version of this test was unfit, not
+       the code. We take a challenge that really has several stages. */
+    /* And the challenge is chosen by a MEASUREMENT, not by number: in c2 a straight build
+       hits the server ceiling (λ·τ = 17.5 > 16), and an unfit scene would silently
+       give "cannot" for a quite different reason. */
     const multi = CHALLENGES.find(
       (c) => c.roles.length >= 2 && challengeGate(netFor(c), c, { running: false }).canSubmit,
     )!;
     expect(multi).toBeDefined();
     expect(multi.roles.length).toBeGreaterThanOrEqual(2);
     const net = netFor(multi);
-    expect(challengeGate(net, multi, { running: false }).canSubmit).toBe(true); // сцена не вырождена
-    // первая станция отправляет всё сразу в SINK: следующий этап проходит мимо
+    expect(challengeGate(net, multi, { running: false }).canSubmit).toBe(true); // the scene is not degenerate
+    // the first station sends everything straight to SINK: the next stage is bypassed
     net.stations[0]!.out = [{ to: SANDBOX_SINK, prob: 1 }];
     const g = challengeGate(net, multi, { running: false });
     expect(g.canSubmit).toBe(false);
@@ -147,13 +147,13 @@ describe('🔴 что действительно запирает кнопку',
 });
 
 describe('🔴 гейт мерит бюджет СДАЧИ, а не Конструктора', () => {
-  /* Ревью Ф52: Ф52 починила ОКНО гейта и не заметила, что рядом стоит чужой
-     БЮДЖЕТ. Замер ревью: три кассы подряд → «~2 560 000 событий (бюджет
-     2 000 000)», кнопка погашена, а сдача укладывалась с запасом ×1.56, и
-     экран советовал «снизь λ» — параметр, залоченный челленджем. */
+  /* The gate WINDOW had been fixed without noticing the foreign BUDGET next to it.
+     Measured: three checkouts in a row → "~2 560 000 events (budget 2 000 000)",
+     the button disabled, while the submission fit with a ×1.56 margin, and the
+     screen advised "lower λ" — a parameter locked by the challenge. */
   it('🔴 сеть тяжелее бюджета Конструктора, но легче бюджета сдачи — пускаем', () => {
     const net = honestNet();
-    // удлиняем цепочку теми же ролями, пока не перевалим бюджет Конструктора
+    // lengthen the chain with the same roles until the sandbox budget is exceeded
     let n = 1;
     let events = 0;
     while (n < 12) {
@@ -175,14 +175,14 @@ describe('🔴 гейт мерит бюджет СДАЧИ, а не Констр
 });
 
 describe('🔴 что НЕ должно запирать кнопку', () => {
-  /* Ревью Ф52: мутация `.filter(i => i.severity === "error")` → `filter(() => true)`
-     ПЕРЕЖИЛА набор — сцены с ПРЕДУПРЕЖДЕНИЯМИ (без ошибок) в нём не было.
-     Это третий заход дефекта, который Ф51 чинила дважды: кнопка гаснет по
-     чужому поводу. */
+  /* The mutation `.filter(i => i.severity === "error")` → `filter(() => true)`
+     SURVIVED the suite — it had no scene with WARNINGS (and no errors).
+     This is the third occurrence of a defect fixed twice before: the button is
+     disabled for an unrelated reason. */
   it('🔴 предупреждения валидатора кнопку НЕ гасят — только ошибки', () => {
     const net = honestNet();
-    // конечный буфер: валидатор предупреждает («оверлей не учитывает потери»),
-    // но сдавать сборку с буфером законно — это осознанный выбор игрока
+    // a finite buffer: the validator warns ("the overlay ignores losses"),
+    // but submitting a build with a buffer is legitimate — the player's deliberate choice
     net.stations[0]!.inputCap = 5;
     const all = validateSandbox(net, { horizon: CHALLENGE_RUN.horizon, replications: ch.hiddenSeeds });
     const warns = all.filter((i) => i.severity !== 'error');
@@ -196,8 +196,8 @@ describe('🔴 что НЕ должно запирать кнопку', () => {
   });
 
   it('🔴 стоимость РОВНО в бюджет — это НЕ перерасход', () => {
-    /* Ревью Ф52: мутация `cost > budget` → `>=` пережила набор — сцены с точным
-       равенством не было, а она достижима. */
+    /* The mutation `cost > budget` → `>=` survived the suite — it had no scene with
+       exact equality, and one is reachable. */
     const net = honestNet();
     let found = false;
     for (let c = 1; c <= 16 && !found; c++) {
@@ -216,11 +216,11 @@ describe('🔴 что НЕ должно запирать кнопку', () => {
 describe('🔴 перерасход бюджета НЕ гасит кнопку — это осознанно', () => {
   it('дорогая сборка: цена названа, кнопка жива, оговорка на экране', () => {
     const net = honestNet();
-    for (const st of net.stations) st.servers = 12; // заведомо дороже бюджета
+    for (const st of net.stations) st.servers = 12; // certainly over budget
     const g = challengeGate(net, ch, { running: false });
     expect(g.overBudget).toBe(true);
     expect(g.cost).toBeGreaterThan(ch.budget);
-    expect(g.canSubmit).toBe(true); // сдать можно — вердикт скажет, на сколько мимо
+    expect(g.canSubmit).toBe(true); // submission is allowed — the verdict will say by how much it misses
 
     const html = render(net);
     expect(html).toContain('ch-over-budget');
@@ -247,13 +247,13 @@ describe('🔴 экран печатает решение модуля, а не 
     const html = render(net);
     expect(html).toContain('disabled');
     const blockers = challengeGate(net, ch, { running: false }).blockers;
-    /* 🔴 ЧЕРЕЗ `visibleText`, А НЕ `toContain` ПО РАЗМЕТКЕ. Замер: мутация «не
-       печатать причины вовсе» ПЕРЕЖИЛА первую версию этого замка — та же строка
-       стоит в `title` кнопки, и `toContain` находил её там. Подсказка при
-       наведении не читается ни с телефона, ни с клавиатуры. */
+    /* THROUGH `visibleText`, NOT `toContain` ON THE MARKUP. Measured: the mutation "do
+       not print reasons at all" SURVIVED the first version of this lock — the same
+       string stands in the button's `title`, and `toContain` found it there. A
+       hover hint cannot be read from a phone or a keyboard. */
     const seen = visibleText(html);
     for (const b of blockers) expect(seen).toContain(b);
-    // и в подсказке кнопки — та же причина, а не общее «нельзя»
+    // and the button hint carries the same reason, not a generic "cannot"
     expect(html).toContain('нельзя сдать');
   });
 
@@ -261,7 +261,7 @@ describe('🔴 экран печатает решение модуля, а не 
     const html = render(honestNet(), { running: true });
     expect(html).toContain('disabled');
     expect(html).toContain('идёт расчёт');
-    // подсказка кнопки при занятости — про расчёт, а не «нельзя сдать: …»
+    // when busy the button hint is about the computation, not "cannot submit: …"
     expect(html).not.toContain('нельзя сдать');
   });
 

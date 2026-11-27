@@ -1,19 +1,19 @@
 /**
- * Фаза 11 «Реестр и решения» (§7 плана).
+ * Findings registry and resolutions.
  *
- *  • находка: вид (потеря/риск), канал (время/деньги/риск/люди), оценка в
- *    деньгах/мес тремя точками, приоритет = деньги/мес ÷ стоимость решения,
- *    протокол (что видим, где, чем подтверждено) — ДО плана и рекомендаций;
- *  • статус «решено» — только при подтверждённой дельте снимков версий
- *    (было → стало, смысловой диф не пуст) и повторной диагностике;
- *  • сумма по реестру — Монте-Карло (P50/P90), худшие не складываются;
- *  • FAIR: ожидаемые потери в год = частота события угрозы × уязвимость ×
- *    величина потерь; кривая превышения потерь — Монте-Карло;
- *  • межслойное правило: вариант проходит, только если потери и риски падают
- *    И ни один слой не ушёл в красное (перенос проблемы в другой слой — не решение).
+ *  • a finding: kind (loss/risk), channel (time/money/risk/people), a three-point estimate in
+ *    money/month, priority = money/month ÷ cost of the fix,
+ *    protocol (what we see, where, what confirms it) — BEFORE the plan and recommendations;
+ *  • the "solved" status — only with a confirmed delta of version snapshots
+ *    (before → after, the semantic diff is not empty) and a repeated diagnosis;
+ *  • the registry total — Monte Carlo (P50/P90), worst cases are not added up;
+ *  • FAIR: expected annual loss = threat event frequency × vulnerability ×
+ *    loss magnitude; the loss exceedance curve — Monte Carlo;
+ *  • cross-layer rule: a variant passes only if losses and risks go down
+ *    AND no layer turned red (moving the problem to another layer is not a solution).
  *
- * Хранение — значения системы, пространство `registry`, цель `@system`, поле
- * `finding:<id>` = JSON (едет в «💾», выгрузку, версии и диф).
+ * Storage — system values, namespace `registry`, target `@system`, field
+ * `finding:<id>` = JSON (travels with save, export, versions and diff).
  */
 import { mulberry32 } from '@ops/core';
 import type { Range3, SourceTag } from './vars/types.js';
@@ -28,13 +28,13 @@ export type Channel = 'time' | 'money' | 'risk' | 'people';
 export type FindingStatus = 'open' | 'analyzed' | 'planned' | 'solved';
 
 export interface FindingProtocol {
-  /** что видим (факт, не вывод) */
+  /** what we see (a fact, not a conclusion) */
   observed: string;
-  /** где (узел/ребро/путь) */
+  /** where (node/edge/path) */
   where: string[];
-  /** чем подтверждено */
+  /** what confirms it */
   evidence: SourceTag[];
-  /** слой причины */
+  /** layer of the cause */
   causeLayer?: string;
 }
 
@@ -43,24 +43,24 @@ export interface Finding {
   title: string;
   kind: FindingKind;
   channel: Channel;
-  /** деньги в месяц: лучший / типичный / худший */
+  /** money per month: best / typical / worst */
   lossPerMonth: Range3;
-  /** стоимость решения (разово, деньги) — для приоритета */
+  /** cost of the fix (one-off, money) — for the priority */
   fixCost?: number;
   /**
-   * Исходная оценка FAIR (решение владельца 01.10): у находки из FAIR `lossPerMonth` — лишь показ (P10/P50/P90 ÷ 12);
-   * сумма реестра и приоритет считаются из этих трёх множителей (docs/plans/rationale-fair-registry.md).
+   * The original FAIR estimate: for a finding that came from FAIR, `lossPerMonth` is display only (P10/P50/P90 ÷ 12);
+   * the registry total and the priority are computed from these three factors.
    */
   fair?: FairInput;
   protocol: FindingProtocol;
   status: FindingStatus;
-  /** план и рекомендации: владелец, контроль, срок — только после протокола */
+  /** plan and recommendations: owner, control, due date — only after the protocol */
   plan?: { owner: string; control: string; due: string };
-  /** «решено»: снимки было/стало (id коммитов версий) и что изменилось */
+  /** "solved": before/after snapshots (version commit ids) and what changed */
   resolution?: { before: string; after: string; diffSummary: string };
 }
 
-/** Протокол заполнен: без этого — ни плана, ни рекомендаций (§7.5). */
+/** The protocol is filled in: without it there is no plan and no recommendations. */
 export function protocolComplete(f: Finding): boolean {
   const p = f.protocol;
   return p.observed.trim() !== '' && p.where.length > 0 && p.evidence.length > 0;
@@ -69,14 +69,14 @@ export function protocolComplete(f: Finding): boolean {
 const ORDER: FindingStatus[] = ['open', 'analyzed', 'planned', 'solved'];
 
 /**
- * Переход статуса. «разобрано» — нужен полный протокол; «в плане» — план с
- * владельцем, контролем и сроком; «решено» — дельта снимков: разные коммиты и
- * НЕпустой смысловой диф (повторная диагностика тем же методом = новый снимок).
+ * Status transition. "triaged" needs a complete protocol; "planned" — a plan with
+ * an owner, control and due date; "solved" — a snapshot delta: different commits and
+ * a NON-empty semantic diff (a repeated diagnosis by the same method = a new snapshot).
  */
 /**
- * Трогает ли смысловой диф МЕСТО находки (ревью Ф11, HIGH): узлы из `where`
- * добавлены/удалены/изменены, рёбра из/в них, значения и вычисленные цифры на
- * них. Правка самой находки (пространство registry) — не изменение модели.
+ * Whether the semantic diff touches the PLACE of the finding: nodes from `where`
+ * added/removed/changed, edges from/to them, values and computed figures on
+ * them. Editing the finding itself (the registry namespace) is not a model change.
  */
 export function diffTouches(d: SemanticDiff, where: readonly string[]): boolean {
   const w = new Set(where);
@@ -97,7 +97,7 @@ export function setFindingStatus(
   to: FindingStatus,
   ctx: { plan?: Finding['plan']; before?: string; after?: string; diff?: SemanticDiff } = {},
 ): Finding {
-  // ревью (MED): назад — только «переоткрыть» (в open), и тогда план и решение снимаются
+  // going back is only "reopen" (to open), and then the plan and the resolution are cleared
   if (to === 'open' && f.status !== 'open') {
     const { plan: _p, resolution: _r, ...rest } = f;
     return { ...rest, status: 'open' };
@@ -122,7 +122,7 @@ export function setFindingStatus(
     if (before === '' || after === '' || before === after) {
       throw new Error(`находка «${f.id}»: «решено» — только при дельте снимков (два разных коммита «было» и «стало»)`);
     }
-    // ревью (HIGH): диф считает не вызывающий строкой, а смысловой диф версий — и он обязан тронуть место находки
+    // the diff is not a string from the caller but the semantic diff of versions — and it must touch the place of the finding
     if (ctx.diff === undefined || ctx.diff.empty) {
       throw new Error(`находка «${f.id}»: снимки «было» и «стало» не различаются — повторная диагностика ничего не показала`);
     }
@@ -137,28 +137,28 @@ export function setFindingStatus(
 const triMean = (r: Range3): number => (r.best + r.typical + r.worst) / 3;
 
 /**
- * Средние годовые потери (решение владельца 01.10): FAIR — произведение средних независимых множителей (точно, без
- * выборки); прочие — 12 × среднее треугольника «в месяц». P50 у редкого дорогого риска мал — по нему не ранжируем.
+ * Mean annual loss: FAIR — the product of the means of independent factors (exact, no
+ * sampling); others — 12 × the mean of the "per month" triangle. P50 of a rare expensive risk is small — we do not rank by it.
  */
 export function meanAnnualLoss(f: Finding): number {
   return f.fair !== undefined ? triMean(f.fair.tef) * triMean(f.fair.vuln) * triMean(f.fair.lm) : 12 * triMean(f.lossPerMonth);
 }
 
-/** Приоритет: средние годовые потери ÷ стоимость решения; без стоимости — нет приоритета. */
+/** Priority: mean annual loss ÷ cost of the fix; no cost — no priority. */
 export function priorityOf(f: Finding): number | null {
   return f.fixCost !== undefined && f.fixCost > 0 ? meanAnnualLoss(f) / f.fixCost : null;
 }
 
 /**
- * Сумма по реестру в месяц — ОДИН прогон Монте-Карло: P50/P90 СУММЫ, худшие не складываются. FAIR-находка в
- * каждом розыгрыше — tef · vuln · lm ÷ 12 из исходной оценки (не треугольник по её квантилям: тот резал хвост).
+ * Registry total per month — ONE Monte Carlo run: P50/P90 of the SUM, worst cases are not added up. A FAIR finding in
+ * each draw is tef · vuln · lm ÷ 12 from the original estimate (not a triangle over its quantiles: that cut the tail).
  */
 export function registryTotal(fs: readonly Finding[], opts: { n?: number; seed?: number } = {}) {
-  // ревью (MED): решённые в сумму открытых потерь не входят
+  // solved findings are not part of the sum of open losses
   const open = fs.filter((f) => f.status !== 'solved');
-  // §6: розыгрыш = месяц из года — FAIR-находка разыгрывает год с числом событий (÷ 12), прочие — треугольник
+  // a draw = a month out of a year — a FAIR finding draws a year with an event count (÷ 12), others — a triangle
   const n = opts.n ?? 5000;
-  // §7: у каждой находки свой поток (seed из id) — порядок находок не меняет сумму
+  // every finding has its own stream (seed from id) — the order of findings does not change the sum
   const seedOf = (id: string): number => { let h = (opts.seed ?? 1) >>> 0; for (const ch of id) h = Math.imul(h ^ ch.codePointAt(0)!, 16777619) >>> 0; return h; };
   const streams = open.map((f) => mulberry32(seedOf(f.id)));
   const ys: Array<number | null> = [];
@@ -180,7 +180,7 @@ export function registryTotal(fs: readonly Finding[], opts: { n?: number; seed?:
     if (f.fair === undefined) { sumTypical += f.lossPerMonth.typical; sumWorst += Math.max(f.lossPerMonth.best, f.lossPerMonth.worst); }
     else { sumTypical += (f.fair.tef.typical * f.fair.vuln.typical * f.fair.lm.typical) / 12; sumWorst += (hi(f.fair.tef) * hi(f.fair.vuln) * hi(f.fair.lm)) / 12; }
   }
-  // ревью: находка кибер-слоя, ушедшая в реестр до исходной оценки, считается по треугольнику квантилей (хвост срезан)
+  // a cyber-layer finding that entered the registry before the original estimate existed is computed by the quantile triangle (tail cut off)
   const staleFair = open.filter((f) => f.fair === undefined && f.protocol.causeLayer === 'cyber').map((f) => f.id);
   return { ...res, sumTypical, sumWorst, staleFair };
 }
@@ -188,26 +188,26 @@ export function registryTotal(fs: readonly Finding[], opts: { n?: number; seed?:
 /* ───────────── FAIR ───────────── */
 
 export interface FairInput {
-  /** частота события угрозы в год (три точки) */
+  /** threat event frequency per year (three points) */
   tef: Range3;
-  /** уязвимость: доля событий, ставших потерей, 0..1 (три точки) */
+  /** vulnerability: share of events that became a loss, 0..1 (three points) */
   vuln: Range3;
-  /** величина потерь на событие, деньги (три точки) */
+  /** loss magnitude per event, money (three points) */
   lm: Range3;
 }
 
-/** Розыгрышей FAIR и seed — фиксированы: одни и те же оценки дают одни и те же деньги в реестре. */
+/** The number of FAIR draws and the seed are fixed: the same estimates give the same money in the registry. */
 export const FAIR_RUNS = 20_000;
 export const FAIR_SEED = 1;
 
 /**
- * Кэш Монте-Карло FAIR по оценке (решение владельца 01.10: пересчёт — не на каждое нажатие). Ключ — три множителя
- * по три точки; при переполнении кэш сбрасывается целиком (оценок в модели — единицы).
+ * FAIR Monte Carlo cache by estimate (recomputation must not happen on every keystroke). The key is the three factors
+ * at three points each; on overflow the cache is dropped entirely (a model has only a handful of estimates).
  */
 const FAIR_CACHE = new Map<string, ReturnType<typeof fairMonteCarlo>>();
 export const FAIR_CACHE_MAX = 256;
 let fairMisses = 0;
-/** для замков: сколько оценок в кэше и сколько раз Монте-Карло реально считался */
+/** for lock tests: how many estimates are cached and how many times Monte Carlo actually ran */
 export const fairCacheStats = (): { size: number; misses: number } => ({ size: FAIR_CACHE.size, misses: fairMisses });
 function fairMc(f: FairInput): ReturnType<typeof fairMonteCarlo> {
   const key = JSON.stringify([f.tef.best, f.tef.typical, f.tef.worst, f.vuln.best, f.vuln.typical, f.vuln.worst, f.lm.best, f.lm.typical, f.lm.worst]);
@@ -220,33 +220,33 @@ function fairMc(f: FairInput): ReturnType<typeof fairMonteCarlo> {
   return mc;
 }
 
-/** Годовые потери по FAIR для карточки (решение владельца 01.10, §6). */
+/** Annual FAIR loss for the card. */
 export interface FairSummary {
   p50: number;
   p90: number;
-  /** средние годовые потери (точно: E[TEF]·E[Vuln]·E[LM]) */
+  /** mean annual loss (exact: E[TEF]·E[Vuln]·E[LM]) */
   mean: number;
-  /** шанс хотя бы одного события за год */
+  /** chance of at least one event per year */
   pAny: number;
-  /** потери за год, если событие случилось: P50/P90 */
+  /** annual loss given that an event happened: P50/P90 */
   ifAny: { p50: number; p90: number } | null;
-  /** редкий риск: шанс события за год ниже 50 % (⇔ P50 = 0; при точной частоте — ниже ln 2) — карточка по шансу */
+  /** rare risk: the chance of an event per year is below 50 % (⇔ P50 = 0; with an exact frequency — below ln 2) — the card leads with the chance */
   rare: boolean;
 }
 
-/** Годовые потери пути/находки по FAIR (Монте-Карло с числом событий). */
+/** Annual loss of a path/finding by FAIR (Monte Carlo with an event count). */
 export function fairAnnual(f: FairInput): FairSummary {
   const mc = fairMc(f);
   const lef = triMean(f.tef) * triMean(f.vuln);
   return { p50: mc.p50, p90: mc.p90, mean: lef * triMean(f.lm), pAny: mc.pAny, ifAny: mc.ifAny, rare: mc.pAny < 0.5 || mc.p50 === 0 };
 }
 
-/** Строка карточки: редкий риск — шанс, ущерб если случится, среднее; частый — P50/P90 и среднее. */
+/** Card line: a rare risk — chance, damage if it happens, mean; a frequent one — P50/P90 and mean. */
 export function fairCardText(s: FairSummary): string {
   const m = (x: number): string => String(Math.round(x));
   const avg = `в среднем ≈ ${m(s.mean)} в год`;
   if (s.rare) {
-    // округление вниз: «редкий» не показывает «≈ 50 %»
+    // rounding down: a "rare" risk never shows "≈ 50 %"
     const pct = s.pAny < 0.001 ? '< 0.1 %' : `≈ ${Math.floor(s.pAny * 1000) / 10} %`;
     const ifs = s.ifAny === null ? 'если случится: нет оценки' : `если случится — потери за такой год: P50 ≈ ${m(s.ifAny.p50)}, P90 ≈ ${m(s.ifAny.p90)}`;
     return `редкий риск: шанс события за год ${pct}; ${ifs}; ${avg}`;
@@ -255,48 +255,48 @@ export function fairCardText(s: FairSummary): string {
 }
 
 /**
- * Решение владельца 01.10: деньги в карточке — не крайние границы (произведение всех лучших / всех худших точек
- * даёт невероятные хвосты), а квантили годовых потерь Монте-Карло FAIR ÷ 12: лучший — P10, типичный — P50,
- * худший — P90. Это ПОКАЗ: сумма реестра и приоритет считаются из исходной оценки (`Finding.fair`).
+ * Money on the card is not the extreme bounds (the product of all best / all worst points
+ * gives implausible tails) but quantiles of the annual FAIR Monte Carlo loss ÷ 12: best — P10, typical — P50,
+ * worst — P90. This is DISPLAY: the registry total and the priority are computed from the original estimate (`Finding.fair`).
  */
 export function fairMonthly(f: FairInput): Range3 {
   const mc = fairMc(f);
   return { best: mc.p10 / 12, typical: mc.p50 / 12, worst: mc.p90 / 12 };
 }
 
-/** Оценка FAIR: три множителя по три точки, не меньше 0, уязвимость — доля 0..1; иначе — громко. */
+/** FAIR estimate: three factors at three points each, not below 0, vulnerability is a share 0..1; otherwise fail loudly. */
 export function checkFair(x: FairInput): void {
   for (const k of ['tef', 'vuln', 'lm'] as const) {
     const r = (x as unknown as Record<string, unknown>)?.[k] as Range3 | undefined;
     if (r === undefined || r === null || typeof r !== 'object') throw new Error(`FAIR: ${k} — нужна оценка тремя точками`);
     const e = checkRange3(r);
     if (e !== null) throw new Error(`FAIR: ${k}: ${e.message}`);
-    // ревью (MED): частота и потери не бывают отрицательными
+    // frequency and loss are never negative
     if (Math.min(r.best, r.worst, r.typical) < 0) throw new Error(`FAIR: ${k} — не меньше 0`);
   }
   if (Math.max(x.vuln.best, x.vuln.worst, x.vuln.typical) > 1) throw new Error('FAIR: уязвимость — доля 0..1');
 }
 
-/** Точечная оценка FAIR по типичным значениям: ALE = TEF × Vuln × LM (ручная сверка). */
+/** FAIR point estimate from typical values: ALE = TEF × Vuln × LM (manual cross-check). */
 export function fairPoint(x: FairInput): { lef: number; ale: number } {
   const lef = x.tef.typical * x.vuln.typical;
   return { lef, ale: lef * x.lm.typical };
 }
 
 /**
- * Монте-Карло FAIR: годовые потери по выборкам; кривая превышения потерь —
- * P(потери > x) по квантилям. Уязвимость вне [0; 1] — громко.
+ * FAIR Monte Carlo: annual loss by sampling; the loss exceedance curve —
+ * P(loss > x) by quantiles. Vulnerability outside [0; 1] fails loudly.
  */
-/** Пороги приближений (rationale-fair-registry.md §6): Пуассон счётом — до λ = 30; сумма ущербов поштучно — до 1000 событий. */
+/** Approximation thresholds: Poisson by counting — up to λ = 30; summing damages one by one — up to 1000 events. */
 export const POISSON_EXACT_MAX = 30;
 export const SUM_EXACT_MAX = 1000;
 const normal01 = (rnd: () => number): number => Math.sqrt(-2 * Math.log(Math.max(rnd(), 1e-12))) * Math.cos(2 * Math.PI * rnd());
-/** дисперсия треугольного распределения (a, мода c, b) */
+/** variance of the triangular distribution (a, mode c, b) */
 const triVar = (r: Range3): number => {
   const a = Math.min(r.best, r.worst), b = Math.max(r.best, r.worst), c = r.typical;
   return (a * a + b * b + c * c - a * b - a * c - b * c) / 18;
 };
-/** Число событий за год ~ Пуассон(λ): счёт до e^−λ (Кнут); при λ > POISSON_EXACT_MAX — нормальное приближение. */
+/** Number of events per year ~ Poisson(λ): counting down to e^−λ (Knuth); for λ > POISSON_EXACT_MAX — normal approximation. */
 export function poisson(lambda: number, rnd: () => number): number {
   if (!(lambda > 0)) return 0;
   if (lambda > POISSON_EXACT_MAX) return Math.max(0, Math.round(lambda + Math.sqrt(lambda) * normal01(rnd)));
@@ -307,7 +307,7 @@ export function poisson(lambda: number, rnd: () => number): number {
   return k - 1;
 }
 
-/** Число событий за год БЕЗ нуля (усечённый Пуассон, ≥ 1): обращение функции распределения выше P(0). */
+/** Number of events per year WITHOUT zero (truncated Poisson, ≥ 1): inverting the distribution function above P(0). */
 export function poissonAtLeastOne(lambda: number, rnd: () => number): number {
   if (!(lambda > 0)) return 1;
   if (lambda > POISSON_EXACT_MAX) return Math.max(1, Math.round(lambda + Math.sqrt(lambda) * normal01(rnd)));
@@ -320,7 +320,7 @@ export function poissonAtLeastOne(lambda: number, rnd: () => number): number {
   return Math.max(1, k);
 }
 
-/** Годовые потери при заданном числе событий: сумма ущербов по каждому (при большом числе — нормальное приближение). */
+/** Annual loss for a given number of events: the sum of damages per event (normal approximation for a large count). */
 function lossOf(x: FairInput, events: number, rnd: () => number): number {
   if (events > SUM_EXACT_MAX) return Math.max(0, events * triMean(x.lm) + Math.sqrt(events * triVar(x.lm)) * normal01(rnd));
   let loss = 0;
@@ -333,8 +333,8 @@ function lossOf(x: FairInput, events: number, rnd: () => number): number {
 }
 
 /**
- * Решение владельца 01.10 (rationale-fair-registry.md §6): розыгрыш = год. Частота событий потерь λ = TEF · Vuln,
- * число событий N ~ Пуассон(λ), ущерб — по КАЖДОМУ событию (треугольник LM), годовые потери — их сумма.
+ * A draw = a year. Loss event frequency λ = TEF · Vuln,
+ * event count N ~ Poisson(λ), damage is drawn for EACH event (LM triangle), annual loss is their sum.
  */
 export function fairYear(x: FairInput, rnd: () => number): { events: number; loss: number; lambda: number } {
   const t = sampleRange3(x.tef, rnd);
@@ -346,9 +346,9 @@ export function fairYear(x: FairInput, rnd: () => number): { events: number; los
 
 export function fairMonteCarlo(x: FairInput, opts: { n?: number; seed?: number } = {}): {
   mean: number; p10: number; p50: number; p90: number; exceedance: Array<{ loss: number; prob: number }>;
-  /** шанс хотя бы одного события за год — точно: среднее 1 − e^−λ по розыгрышам λ (§7) */
+  /** chance of at least one event per year — exact: the mean of 1 − e^−λ over the λ draws */
   pAny: number;
-  /** потери за год, в котором было хотя бы одно событие (усечённый Пуассон, §7): P50/P90 */
+  /** loss in a year that had at least one event (truncated Poisson): P50/P90 */
   ifAny: { p50: number; p90: number } | null;
 } {
   checkFair(x);
@@ -368,8 +368,8 @@ export function fairMonteCarlo(x: FairInput, opts: { n?: number; seed?: number }
     lams.push(y.lambda);
     cum.push(pAnySum);
   }
-  // «если случится» (§8): частота из УСЛОВНОГО распределения при N ≥ 1 — перевыбор розыгрышей λ с весом 1 − e^−λ,
-  // затем число событий без нуля; устойчиво и для почти невозможного риска (без отбраковки)
+  // "if it happens": frequency from the CONDITIONAL distribution given N ≥ 1 — resampling λ draws with weight 1 − e^−λ,
+  // then an event count without zero; stable even for a nearly impossible risk (no rejection sampling)
   const hit: number[] = [];
   if (pAnySum > 0) {
     for (let i = 0; i < n; i++) {
@@ -392,11 +392,11 @@ export function fairMonteCarlo(x: FairInput, opts: { n?: number; seed?: number }
   };
 }
 
-/* ───────────── межслойное правило ───────────── */
+/* ───────────── cross-layer rule ───────────── */
 
 /**
- * Вариант решения проходит, только если потери+риски падают И ни один слой не
- * ушёл в красное там, где красного не было (перенос проблемы — не решение).
+ * A solution variant passes only if losses+risks go down AND no layer
+ * turned red where there was no red before (moving the problem is not a solution).
  */
 export function variantPasses(
   base: { loss: number; zones: Record<string, Record<string, Zone>> },
@@ -412,7 +412,7 @@ export function variantPasses(
   return { passes: reasons.length === 0, reasons };
 }
 
-/* ───────────── хранение ───────────── */
+/* ───────────── storage ───────────── */
 
 const KINDS: FindingKind[] = ['loss', 'risk'];
 const CHANNELS: Channel[] = ['time', 'money', 'risk', 'people'];
@@ -424,14 +424,14 @@ export function findingsFromValues(values: LayerValues, systemId: string): Findi
 }
 
 /**
- * «Всё или ничего» → локально (01.10): битая или ставшая невалидной находка — в `rejected` (id и причина), остальные
- * читаются. Отправка в реестр такую находку не перезаписывает (статус и план не теряются) и называет её.
+ * From "all or nothing" to local rejection: a broken or no-longer-valid finding goes to `rejected` (id and reason), the rest
+ * are read. Sending to the registry does not overwrite such a finding (status and plan are not lost) and names it.
  */
 export function findingsFromValuesReport(values: LayerValues, systemId: string): { findings: Finding[]; rejected: Array<{ id: string; reason: string }>; recomputed: Array<{ id: string; reason: string }> } {
   const f = values[layerKey(systemId, 'registry', '@system')] ?? {};
   const out: Finding[] = [];
   const rejected: Array<{ id: string; reason: string }> = [];
-  /** владелец 01.10: деньги карточки разошлись с оценкой FAIR — пересчёт по оценке, но громко (не тихо) */
+  /** the card's money diverged from the FAIR estimate — recomputed from the estimate, but loudly (not silently) */
   const recomputed: Array<{ id: string; reason: string }> = [];
   for (const [k, v] of Object.entries(f)) {
     if (!k.startsWith('finding:')) continue;
@@ -440,8 +440,8 @@ export function findingsFromValuesReport(values: LayerValues, systemId: string):
     let x: Finding;
     try { x = JSON.parse(v) as Finding; } catch { throw new Error(`${k}: битый JSON`); }
     if (x.id !== k.slice('finding:'.length)) throw new Error(`${k}: id внутри «${x.id}» не совпадает с ключом`);
-    // финальное ревью: исходная оценка первична — при чтении карточка пересчитывается из неё (смена числа
-    // розыгрышей или ГСЧ не делает реестр нечитаемым); сверка «показ = оценка» — только при записи
+    // the original estimate is primary — on read the card is recomputed from it (changing the number of
+    // draws or the RNG does not make the registry unreadable); the "display = estimate" check runs only on write
     if (x.fair !== undefined) {
       try { checkFair(x.fair); } catch (e) { throw new Error(`находка «${x.id}»: ${(e as Error).message}`); }
       const m = fairMonthly(x.fair);
@@ -472,7 +472,7 @@ function checkFinding(x: Finding): void {
   if (!ORDER.includes(x.status)) throw new Error(`находка «${x.id}»: статус неизвестен`);
   const e = checkRange3(x.lossPerMonth);
   if (e !== null) throw new Error(`находка «${x.id}»: оценка: ${e.message}`);
-  // ревью (HIGH): хранилище/импорт не обходят правила статусов
+  // storage/import do not bypass the status rules
   const i = ORDER.indexOf(x.status);
   if (i >= 1 && !protocolComplete(x)) throw new Error(`находка «${x.id}»: «${x.status}» без полного протокола`);
   if (i >= 2 && (x.plan === undefined || [x.plan.owner, x.plan.control, x.plan.due].some((v) => typeof v !== 'string' || v.trim() === ''))) {
@@ -488,7 +488,7 @@ function checkFinding(x: Finding): void {
   if (x.fixCost !== undefined && !(Number.isFinite(x.fixCost) && x.fixCost >= 0)) throw new Error(`находка «${x.id}»: стоимость решения — не меньше 0`);
   if (x.fair !== undefined) {
     try { checkFair(x.fair); } catch (e) { throw new Error(`находка «${x.id}»: ${(e as Error).message}`); }
-    // ревью: показ (квантили) и исходная оценка не расходятся — иначе карточка показывает одни деньги, а сумма — другие
+    // display (quantiles) and the original estimate must not diverge — otherwise the card shows one amount and the total another
     const m = fairMonthly(x.fair);
     if (m.best !== x.lossPerMonth.best || m.typical !== x.lossPerMonth.typical || m.worst !== x.lossPerMonth.worst) {
       throw new Error(`находка «${x.id}»: деньги в карточке разошлись с оценкой FAIR — пересчитайте (отправьте в реестр заново)`);
@@ -503,7 +503,7 @@ export function putFinding(values: LayerValues, systemId: string, x: Finding | {
   if ('delete' in x) delete fields[f];
   else {
     checkFinding(x);
-    // владелец 01.10: секретов в реестре не храним (модели уходят в git); id (собирает система) — только точные шаблоны
+    // no secrets are stored in the registry (models go to git); ids (assembled by the system) — exact patterns only
     const hit = findSecret(x, ID_PATHS);
     if (hit !== null) throw new Error(`реестр: находка «${redactSecrets(x.id)}» — ${hit.path === '' ? 'ключ поля' : `поле «${hit.path}»`}: ${hit.what}. Секреты не храним: только сведения о них. Не сохранено.`);
     fields[f] = JSON.stringify(x);

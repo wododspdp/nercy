@@ -1,69 +1,65 @@
 /**
- * Ф31 — запасы: страховой запас, два уровня сервиса, случайный лид-тайм.
+ * Inventory: safety stock, two service levels, random lead time.
  *
- * Третий предмет инструмента (после очередей и SPC), и у него своя физика.
- * В очереди буфер — это МЕСТО, где ждут; здесь запас — это ВЕЩЬ, которая стоит
- * денег каждый день и кончается в самый неудачный момент.
+ * The third subject of the tool (after queues and SPC), with physics of its
+ * own. In a queue a buffer is a PLACE where jobs wait; here stock is a THING
+ * that costs money every day and runs out at the worst moment.
  *
- * Главный концептуальный разрыв, которого в проекте не было нигде:
- * **CSL ≠ fill rate.** Одна и та же политика даёт «уровень сервиса 92.1%» и
- * «уровень сервиса 99.75%» — смотря что называть сервисом. Первое — доля циклов
- * без дефицита, второе — доля спроса, отгруженная с полки. Формулировка
- * «сервис 95%» без уточнения — неопределённая постановка, и на ней ломаются
- * реальные контракты, а не только учебные задачи.
+ * The main conceptual gap: **CSL ≠ fill rate.** One and the same policy gives
+ * a "service level of 92.1%" and a "service level of 99.75%" — depending on
+ * what is called service. The first is the share of cycles without a
+ * stockout, the second is the share of demand shipped from the shelf. "95%
+ * service" without qualification is an ill-defined statement, and real
+ * contracts break on it, not just textbook problems.
  *
- * ЭТАЛОН: всё здесь — замкнутые формы, DES не участвует. Поэтому риск
- * расхождения с движком равен нулю по построению.
+ * REFERENCE: everything here is closed-form, the DES is not involved. So the
+ * risk of a mismatch with the engine is zero by construction.
  */
 import { normCdf } from './spc.js';
 import { normInv } from './newsvendor.js';
 
-/** Плотность стандартной нормали φ(z). */
+/** Density of the standard normal φ(z). */
 export function normPdf(z: number): number {
   return Math.exp(-(z * z) / 2) / Math.sqrt(2 * Math.PI);
 }
 
 /**
- * Функция потерь стандартной нормали: `L(z) = φ(z) − z·(1−Φ(z))`.
+ * Standard normal loss function: `L(z) = φ(z) − z·(1−Φ(z))`.
  *
- * Смысл: ожидаемая нехватка (в единицах σ) при уровне запаса z сигм над средним.
- * Она и есть мост между «как часто не хватит» и «сколько именно не хватит» —
- * то есть между CSL и fill rate.
+ * Meaning: the expected shortage (in units of σ) at a stock level z sigmas
+ * above the mean. It is the bridge between "how often we run short" and "by
+ * how much" — i.e. between CSL and fill rate.
  *
- * Три независимых маршрута сверки (анти-циркулярность):
- * тождество `L(−z) = L(z) + z` · производная `dL/dz = −(1−Φ(z))` ·
- * закрытая форма `L(0) = 1/√(2π) = 0.398942`.
+ * Three independent verification routes (anti-circularity):
+ * the identity `L(−z) = L(z) + z` · the derivative `dL/dz = −(1−Φ(z))` ·
+ * the closed form `L(0) = 1/√(2π) = 0.398942`.
  */
 export function stdNormalLoss(z: number): number {
   if (!Number.isFinite(z)) throw new Error(`stdNormalLoss: z должно быть конечным, получено ${z}`);
   /**
-   * На дальнем хвосте `φ(z)` и `z·(1−Φ(z))` почти равны, и прямая разность теряет
-   * все значащие цифры: замер ревью дал `L(8) = −2.77e−16` — отрицательную
-   * «ожидаемую нехватку», из-за которой fill rate вылезал выше единицы. Поэтому
-   * при z ≥ 6 берём асимптотику, без вычитания близких величин.
+   * In the far tail `φ(z)` and `z·(1−Φ(z))` are almost equal, and the direct
+   * difference loses all significant digits: `L(8)` came out as −2.77e−16 — a
+   * negative "expected shortage" that pushed the fill rate above one. So for
+   * z ≥ 6 an asymptotic is used, with no subtraction of close quantities.
    *
-   * 🔴 Аудит 15.09: здесь стоял ряд `φ(z)·(1/z − 1/z³ + 3/z⁵)` — это разложение
-   * ХВОСТА `1−Φ(z)` (отношение Миллса), а не функции потерь. Проверка: при z=6
-   * он давал 9.8686e−10, тогда как сам хвост `1−Φ(6)` = 9.8659e−10 — то есть
-   * функция потерь возвращала хвост. Завышение ровно в ≈z раз (6.3× при z=6,
-   * 12.2× при z=12) и СКАЧОК ВВЕРХ на стыке: L(5.99)=1.57e−10 → L(6)=9.87e−10,
-   * хотя L обязана убывать — именно на её монотонности стоит бисекция в
-   * `safetyStockForFillRate`.
+   * Pitfall: the series `φ(z)·(1/z − 1/z³ + 3/z⁵)` is the expansion of the TAIL
+   * `1−Φ(z)` (Mills ratio), not of the loss function. Using it here overstates
+   * L by ≈z times (6.3× at z=6, 12.2× at z=12) and makes it JUMP UP at the
+   * junction: L(5.99)=1.57e−10 → L(6)=9.87e−10, although L must decrease — the
+   * bisection in `safetyStockForFillRate` relies on its monotonicity.
    *
-   * Верный ряд получается подстановкой того же разложения Миллса в L = φ − z·Q:
+   * The correct series comes from substituting the same Mills expansion into
+   * L = φ − z·Q:
    * `L(z) ≈ φ(z)·(1/z² − 3/z⁴ + 15/z⁶ − 105/z⁸ + 945/z¹⁰)`.
-   * 🔴 Аудит 15.09, второй круг: прежние числа этой строки («z=6 → 1.563495e−10
-   * против 1.563570e−10, 0.005 %») НЕ ВОСПРОИЗВОДЯТСЯ — значения 1.563495e−10 код
-   * не выдаёт ни на одной ветви. Пересчитано двумя независимыми маршрутами
-   * (erfc-эталон и квадратура ∫₀^∞ u·e^(−zu−u²/2) du, сошлись в 8 знаках):
-   *   z=6:  ряд 1.5637852e−10 против точного 1.5635698e−10 → +0.0138 %
-   *   z=7:  ряд 1.7603806e−13 против точного 1.7603260e−13 → +0.0031 %
-   *   z=8:  ряд 7.5503262e−17 против точного 7.5502624e−17 → +0.0008 %
-   * То есть ряд ЗАВЫШАЕТ, и точность растёт с z — вывод прежней строки верен,
-   * а её числа были не из этого кода.
+   * Accuracy, computed by two independent routes (an erfc reference and the
+   * quadrature ∫₀^∞ u·e^(−zu−u²/2) du, agreeing to 8 digits):
+   *   z=6:  series 1.5637852e−10 versus exact 1.5635698e−10 → +0.0138 %
+   *   z=7:  series 1.7603806e−13 versus exact 1.7603260e−13 → +0.0031 %
+   *   z=8:  series 7.5503262e−17 versus exact 7.5502624e−17 → +0.0008 %
+   * So the series OVERESTIMATES, and the accuracy improves with z.
    *
-   * Тесты этого не ловили, потому что останавливались ровно перед веткой:
-   * монотонность проверялась до z=5, таблица значений — до z=3.
+   * Tests must cover this branch explicitly: checks that stop at z=5
+   * (monotonicity) or z=3 (value table) never reach it.
    */
   if (z >= 6) {
     const iz2 = 1 / (z * z);
@@ -73,13 +69,14 @@ export function stdNormalLoss(z: number): number {
 }
 
 /**
- * СКО спроса за время поставки при СЛУЧАЙНОМ лид-тайме:
+ * Standard deviation of demand during lead time with a RANDOM lead time:
  * `σ_DDLT = √(L̄·σ_D² + D̄²·σ_L²)`.
  *
- * Второе слагаемое — то, что забывают. При D̄=100/день, σ_D=20, L̄=9, σ_L=3 оно
- * даёт 90 000 против 3 600 у первого: игнорирование разброса СРОКА занижает
- * страховой запас в 5.1 раза. Причина видна прямо в формуле — σ_L входит
- * умноженной на средний спрос, а он обычно много больше собственного разброса.
+ * The second term is the one people forget. At D̄=100/day, σ_D=20, L̄=9, σ_L=3
+ * it gives 90 000 versus 3 600 for the first: ignoring the spread of the LEAD
+ * TIME understates the safety stock 5.1 times. The reason is visible in the
+ * formula — σ_L is multiplied by the mean demand, which is usually much larger
+ * than its own spread.
  */
 export function sigmaDDLT(leadMean: number, sigmaDemand: number, demandMean: number, sigmaLead = 0): number {
   if (!(leadMean >= 0) || !(sigmaDemand >= 0) || !(sigmaLead >= 0)) {
@@ -89,40 +86,40 @@ export function sigmaDDLT(leadMean: number, sigmaDemand: number, demandMean: num
   return Math.sqrt(leadMean * sigmaDemand * sigmaDemand + demandMean * demandMean * sigmaLead * sigmaLead);
 }
 
-/** Страховой запас под заданный z: `SS = z·σ_DDLT`. */
+/** Safety stock for a given z: `SS = z·σ_DDLT`. */
 export function safetyStock(z: number, sigma: number): number {
   if (!(sigma >= 0)) throw new Error('safetyStock: σ_DDLT должно быть ≥0');
   return z * sigma;
 }
 
 /**
- * Уровень сервиса ПО ЦИКЛАМ: доля циклов пополнения, прошедших без дефицита.
- * Считает СОБЫТИЯ («не хватило хотя бы раз»), а не количество.
+ * CYCLE service level: the share of replenishment cycles without a stockout.
+ * Counts EVENTS ("ran short at least once"), not quantity.
  */
 export function cycleServiceLevel(z: number): number {
   return normCdf(z);
 }
 
-/** Обратная к CSL: сколько сигм нужно, чтобы доля циклов без дефицита была `csl`. */
+/** Inverse of CSL: how many sigmas are needed for the share of stockout-free cycles to be `csl`. */
 export function zForCycleServiceLevel(csl: number): number {
   if (!(csl > 0 && csl < 1)) throw new Error(`zForCycleServiceLevel: CSL должен быть в (0,1), получено ${csl}`);
   return normInv(csl);
 }
 
-/** Ожидаемая нехватка за цикл (в штуках): `ESC = σ_DDLT·L(z)`. */
+/** Expected shortage per cycle (in units): `ESC = σ_DDLT·L(z)`. */
 export function expectedShortagePerCycle(ss: number, sigma: number): number {
   if (!(sigma > 0)) return Math.max(0, -ss);
   return sigma * stdNormalLoss(ss / sigma);
 }
 
 /**
- * Уровень сервиса ПО ОБЪЁМУ: доля спроса, отгруженная сразу.
+ * VOLUME service level: the share of demand shipped immediately.
  * `fill rate = 1 − σ_DDLT·L(z)/Q`.
  *
- * Он почти всегда ВЫШЕ CSL, и разрыв тем больше, чем крупнее партия Q: редкий
- * дефицит в конце длинного цикла портит «долю циклов» целиком, а «долю спроса» —
- * лишь чуть-чуть. Именно поэтому спор «у нас сервис 92 или 99.75» — не спор о
- * фактах, а спор об определении.
+ * It is almost always HIGHER than CSL, and the gap grows with the lot size Q:
+ * a rare stockout at the end of a long cycle spoils the "share of cycles"
+ * entirely and the "share of demand" only slightly. That is why the argument
+ * "is our service 92 or 99.75" is not about facts but about the definition.
  */
 export function fillRate(ss: number, sigma: number, orderQty: number): number {
   if (!(orderQty > 0)) throw new Error('fillRate: размер заказа Q должен быть > 0');
@@ -130,24 +127,24 @@ export function fillRate(ss: number, sigma: number, orderQty: number): number {
 }
 
 /**
- * Обратная к fill rate — бисекцией, потому что закрытой формы нет: L(z) монотонно
- * убывает, поэтому корень единственный.
+ * Inverse of the fill rate — by bisection, since there is no closed form: L(z)
+ * decreases monotonically, so the root is unique.
  *
- * Границы поиска расширяются вниз СОЗНАТЕЛЬНО: требуемый fill rate может быть
- * достижим и при ОТРИЦАТЕЛЬНОМ страховом запасе (при большой партии дефицит
- * размазывается по большому объёму), и обрезать это нулём значило бы врать про
- * минимально необходимый запас.
+ * The search bounds are widened downwards DELIBERATELY: the required fill rate
+ * may be reachable with a NEGATIVE safety stock (with a large lot the shortage
+ * is spread over a large volume), and clamping at zero would misstate the
+ * minimum stock needed.
  */
 export function safetyStockForFillRate(target: number, sigma: number, orderQty: number): number {
   if (!(target > 0 && target < 1)) throw new Error(`safetyStockForFillRate: цель должна быть в (0,1), получено ${target}`);
   if (!(orderQty > 0)) throw new Error('safetyStockForFillRate: размер заказа Q должен быть > 0');
   if (!(sigma > 0)) return 0;
   /**
-   * Границы РАСШИРЯЮТСЯ, а не фиксируются: при крупной партии требуемый fill rate
-   * достигается и при сильно отрицательном запасе, и жёсткие ±10σ отдавали саму
-   * границу за «минимум» (замер ревью: target=0.95, Q=200000 → возвращалось
-   * −7071 при фактическом ответе ≈ −10000). Молча вернуть границу поиска — то же
-   * самое, что соврать про минимально необходимый запас.
+   * The bounds are WIDENED, not fixed: with a large lot the required fill rate
+   * is reached at a strongly negative stock, and a hard ±10σ returned the bound
+   * itself as the "minimum" (target=0.95, Q=200000 → −7071 was returned while
+   * the actual answer is ≈ −10000). Silently returning the search bound is the
+   * same as misstating the minimum stock needed.
    */
   let lo = -10 * sigma;
   let hi = 10 * sigma;
@@ -162,17 +159,16 @@ export function safetyStockForFillRate(target: number, sigma: number, orderQty: 
 }
 
 /**
- * Чувствительность суммарных затрат EOQ к промаху по размеру заказа:
+ * Sensitivity of the total EOQ cost to an error in the order size:
  * `TC(Q)/TC(Q*) = ½·(Q/Q* + Q* / Q)`.
  *
- * ⚠ Пробел в `Q* / Q` не косметика: без него получается последовательность,
- * закрывающая блочный комментарий прямо посреди формулы, и файл перестаёт
- * парситься. Тот же класс, что `*` со слэшем в CSS-комментарии.
+ * Note: the space in `Q* / Q` is not cosmetic: without it the sequence closes
+ * the block comment in the middle of the formula and the file stops parsing.
  *
- * Урок, который эта формула несёт, противоположен интуиции: кривая ПЛОСКАЯ.
- * Ошибка вдвое (в любую сторону!) стоит 25% затрат, ошибка на 20% — 1.7%.
- * То есть точность расчёта EOQ почти никогда не является узким местом, а вот
- * точность оценки спроса и срока — является (см. `sigmaDDLT`).
+ * The lesson of this formula is counter-intuitive: the curve is FLAT. An error
+ * of 2× (in either direction!) costs 25% of the cost, an error of 20% — 1.7%.
+ * So the precision of the EOQ calculation is almost never the bottleneck,
+ * while the precision of the demand and lead-time estimates is (see `sigmaDDLT`).
  */
 export function eoqCostRatio(q: number, qStar: number): number {
   if (!(q > 0) || !(qStar > 0)) throw new Error('eoqCostRatio: Q и Q* должны быть > 0');
@@ -180,35 +176,35 @@ export function eoqCostRatio(q: number, qStar: number): number {
 }
 
 export interface InventoryPolicy {
-  /** средний спрос за период */
+  /** mean demand per period */
   demandMean: number;
   sigmaDemand: number;
   leadMean: number;
   sigmaLead: number;
-  /** размер партии */
+  /** lot size */
   orderQty: number;
-  /** страховой запас */
+  /** safety stock */
   safetyStock: number;
 }
 
 export interface ServiceLevels {
   sigmaDDLT: number;
   z: number;
-  /** доля циклов без дефицита */
+  /** share of cycles without a stockout */
   cycleServiceLevel: number;
-  /** ожидаемая нехватка за цикл, штук */
+  /** expected shortage per cycle, units */
   expectedShortage: number;
-  /** доля спроса, отгруженная сразу */
+  /** share of demand shipped immediately */
   fillRate: number;
-  /** точка перезаказа: спрос за время поставки + страховой запас */
+  /** reorder point: demand during lead time + safety stock */
   reorderPoint: number;
 }
 
 /**
- * Оба уровня сервиса из ОДНОЙ политики — центральная функция фазы.
+ * Both service levels from ONE policy — the central function of the module.
  *
- * Возвращает их вместе намеренно: пока они считаются по отдельности, разрыв
- * между ними невидим, а он и есть предмет урока.
+ * They are returned together on purpose: while they are computed separately
+ * the gap between them is invisible, and the gap is the point of the lesson.
  */
 export function serviceLevels(p: InventoryPolicy): ServiceLevels {
   const sigma = sigmaDDLT(p.leadMean, p.sigmaDemand, p.demandMean, p.sigmaLead);
@@ -219,8 +215,8 @@ export function serviceLevels(p: InventoryPolicy): ServiceLevels {
     z,
     cycleServiceLevel: sigma > 0 ? cycleServiceLevel(z) : 1,
     expectedShortage: esc,
-    // ВЫЗОВ, а не копия формулы: дубль обходил проверку `Q > 0` и при Q=0 молча
-    // отдавал −Infinity, а при Q<0 — fill rate больше единицы (ревью, MED-10)
+    // a CALL, not a copy of the formula: a duplicate bypassed the `Q > 0` check and silently
+    // returned −Infinity at Q=0 and a fill rate above one at Q<0
     fillRate: fillRate(p.safetyStock, sigma, p.orderQty),
     reorderPoint: p.demandMean * p.leadMean + p.safetyStock,
   };

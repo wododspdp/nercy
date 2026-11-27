@@ -1,7 +1,7 @@
 /**
- * Е2 — проигрывание в Проектировщике: узел-линза читает выбранный кадр записи прогона.
- * Замки: момент = кадр записи (та же занятость, очередь, цвет, что у узла задачи/Конструктора); нет кадра — нет
- * момента (узел как был); вид печатает строку «в кадре» и красит рамку только при моменте.
+ * Playback in the designer: the lens node reads the selected frame of the run recording.
+ * Locks: the moment = the recording frame (the same occupancy, queue and colour as for a task/sandbox node); no frame —
+ * no moment (the node as it was); the view prints the "in frame" line and colours the frame only with a moment.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -39,7 +39,7 @@ describe('🔴 Е2: момент узла = кадр записи', () => {
         if (f > 0 && momentOf(ctx, f - 1, id)!.qLen !== m.qLen) differs = true;
       }
     }
-    expect(differs).toBe(true); // сцена не вырождена: кадры разные
+    expect(differs).toBe(true); // the scene is not degenerate: the frames differ
   });
   it('нет записи, нет кадра, кадр за концом, узла нет в кадре — момента нет', () => {
     expect(momentOf(null, 3, 'A')).toBeUndefined();

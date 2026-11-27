@@ -1,36 +1,37 @@
 /**
- * Ф26 — сравнение сценариев бок о бок.
+ * Side-by-side scenario comparison.
  *
- * Инструмент, которым нельзя сравнить два решения, — не инструмент: до этой
- * панели сеть можно было смотреть только по одной, и чтобы сравнить вариант,
- * приходилось переделать сеть и потерять предыдущую.
+ * A tool that cannot compare two decisions is not a tool: before this panel a
+ * network could be viewed only one at a time, and to compare a variant one had
+ * to rework the network and lose the previous one.
  *
- * Три правила подачи, каждое следует из замера фазы:
+ * Presentation rules, each following from a measurement:
  *
- * 1. **Метрика выбирается ДО прогона, а не переключается после.** Поправка на
- *    множественность считается по числу СЦЕНАРИЕВ; если дать переключать метрику
- *    на готовом отчёте, вернётся подглядывание — смотри все пять метрик и найдёшь
- *    «значимую». Поэтому смена метрики сбрасывает отчёт (§10 плана фазы).
- * 2. **Вердикт несёт РАЗМЕР разницы, а не только метку.** При сильной
- *    синхронизации значимость почти бесплатна: замер показал рост эффекта в
- *    7.9 раза при движении t всего с 11.5 до 16.2.
- * 3. **«Различить нельзя» — это ответ, а не отказ.** Средние всегда различны, и
- *    наивный порядок существует; вместо него показывается, сколько репликаций
- *    нужно, чтобы порядок появился.
- * 4. **Все метрики сразу — только вместе с поправкой на все метрики.** Правило 1
- *    запрещает переключать ось на готовом отчёте, потому что это подглядывание.
- *    Но человеку нужно знать не «изменилось ли p95», а «стало ли лучше», а это
- *    минимум пять осей. Разрешено ровно одно: показать ВСЕ пять одновременно,
- *    подняв порог по размеру всей семьи `(вариантов)×(метрик)`. Тогда «хоть
- *    где-то значимо» перестаёт быть бесплатным: замер на 80 A/A-наборах даёт
- *    17.5% наборов с ложной находкой без поправки против 3.8% с ней.
+ * 1. **The metric is chosen BEFORE the run, not switched after.** The multiplicity
+ *    correction is by the number of SCENARIOS; letting the metric be switched on a
+ *    finished report brings peeking back — look at all five metrics and you will
+ *    find a "significant" one. So changing the metric resets the report.
+ * 2. **The verdict carries the SIZE of the difference, not only a label.** With
+ *    strong synchronisation significance is almost free: a measurement showed the
+ *    effect growing 7.9 times while t moved only from 11.5 to 16.2.
+ * 3. **"Cannot be told apart" is an answer, not a refusal.** Means always differ
+ *    and a naive order exists; instead we show how many replications are needed
+ *    for an order to appear.
+ * 4. **All metrics at once — only together with a correction over all metrics.**
+ *    Rule 1 forbids switching the axis on a finished report because that is
+ *    peeking. But a person needs to know not "did p95 change" but "did it get
+ *    better", which is at least five axes. Exactly one thing is allowed: show ALL
+ *    five at once with the threshold raised for the whole family
+ *    `(variants)×(metrics)`. Then "significant somewhere" stops being free:
+ *    measured on 80 A/A sets, 17.5% of sets have a false finding without the
+ *    correction versus 3.8% with it.
  *
  * ─────────────────────────────────────────────────────────────────────────────
- * Ф52 п.1 — ПРОВОДКА. Панель разделена на ЧИСТУЮ `ScenarioCompareView` (данные
- * внутрь, разметка наружу, ни одного обращения к стору) и проводку стор→View.
- * Причина в замере: `throw new Error('МУТАНТ')` в теле этого компонента пережил
- * весь набор из 3325 тестов — то, что живёт в JSX, не проверялось ничем.
- * Решения экрана вынесены в `logic/scenario-screen.ts` и заперты рендером.
+ * WIRING. The panel is split into the PURE `ScenarioCompareView` (data in, markup
+ * out, not a single store access) and the store→View wiring. The reason is a
+ * measurement: a `throw` in the body of this component survived the whole test
+ * suite — what lives in JSX was checked by nothing. Screen decisions are in
+ * `logic/scenario-screen.ts` and locked by a render.
  */
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useSandboxStore, currentRepExecutor } from '../sandbox-store.js';
@@ -60,14 +61,14 @@ interface Slot {
 }
 
 /**
- * Расхождения «живая подпись против снимка» — всегда ПЕРЕД числами, не после.
+ * "Live label versus snapshot" mismatches always come BEFORE the numbers, not after.
  *
- * Проверки `notes.length === 0` тут намеренно НЕТ: пустой список и так не даёт
- * разметки, а мёртвая строка — это строка, которую нельзя убить мутацией.
+ * There is deliberately NO `notes.length === 0` check here: an empty list gives no
+ * markup anyway, and a dead line is a line no mutation can kill.
  */
 /**
- * Ревью c788f80 №1: полуширина, по которой «Сводка» печатает эту величину, — только если «Сводка» посчитана на тех
- * же окне, сиде и повторах, что колонка значений сравнения. Для метрик, которых в «Сводке» нет, — undefined.
+ * The half-width by which the summary prints this quantity — only if the summary was computed on the same window,
+ * seed and replications as the comparison's value column. For metrics the summary does not have — undefined.
  */
 export function summaryHwFor(
   result: { replications: number; meta: { seed: number; warmup: number; horizon: number }; precision?: { met: boolean; byKey: Record<string, import('../logic/precision.js').MetricPrecision> } } | null,
@@ -82,7 +83,7 @@ export function summaryHwFor(
   return displayHw(result.precision.byKey[key], result.precision.met, key);
 }
 
-/** пауза перед автосравнением: кадр с «считаю…» успевает отрисоваться до синхронного счёта */
+/** pause before the auto comparison: the "computing…" frame gets painted before the synchronous computation */
 export const AUTO_RUN_DELAY_MS = 30;
 
 function IntroWrap({ compact, children }: { compact: boolean; children: JSX.Element }): JSX.Element {
@@ -105,30 +106,30 @@ export function ScenarioCompareView({
   own, current, currentSeed, slots, metric, busy, err, report, multi,
   onAdd, onClear, onMetric, onRun, onRunAll, compactIntro = false, money = [], rollout, unitsPerWeek, precision = null, progress = '', summaryHw, currency,
 }: {
-  /** калькулятор 12.11: сколько повторов понадобилось и всё ли решено; null — без добора */
+  /** how many replications were needed and whether everything is decided; null — no top-up */
   precision?: ComparePrecision | null;
   /**
-   * Ревью c788f80 №1: полуширина, по которой «Сводка» выбрала знаки этой величины (если прогон «Сводки» — те же
-   * окно, сид и повторы). Тогда «как есть» печатается ТЕМИ ЖЕ знаками, что в «Сводке».
+   * The half-width by which the summary chose the digits of this quantity (if the summary run has the same window,
+   * seed and replications). Then "as is" is printed with THE SAME digits as in the summary.
    */
   summaryHw?: number;
-  /** что сейчас считается (добор идёт в фоне) */
+  /** what is being computed now (the top-up runs in the background) */
   progress?: string;
-  /** Д3: цена внедрения по варианту (вилка; null — не задана). Нет пропа — колонки окупаемости нет (Конструктор) */
+  /** rollout price per variant (a range; null — not set). No prop — no payback column (sandbox) */
   rollout?: Readonly<Record<string, Range | null>>;
-  /** Д3: единица времени сцены — срок в неделях; без неё — в единицах модели */
+  /** time unit of the scene — the term in weeks; without it — in model units */
   unitsPerWeek?: number;
-  /** Д2: что в деньгах условно (учебные цены, ставки не заданы) — до чисел */
+  /** what is conditional in the money (training prices, rates not set) — shown before the numbers */
   money?: string[];
-  /** Б-379: валюта модели (`costs.currency`) — подпись денег сравнения; нет — «$», числа те же */
+  /** model currency (`costs.currency`) — the label of comparison money; none — "$", the numbers are the same */
   currency?: string;
-  /** UX-аудит 07.11 (Проектировщик): абзац «как считается» свёрнут — над результатом его не читают */
+  /** designer: the "how it is computed" paragraph is collapsed — nobody reads it above the result */
   compactIntro?: boolean;
-  /** окно, на котором панель считает (своё, шире дефолтного) */
+  /** the window the panel computes on (its own, wider than the default) */
   own: RunWindow;
-  /** окно прогона в Конструкторе — живое */
+  /** the run window in the sandbox — live */
   current: RunWindow;
-  /** сид прогона — живой */
+  /** the run seed — live */
   currentSeed: number;
   slots: ReadonlyArray<{ id: string; label: string }>;
   metric: CompareMetricId;
@@ -144,32 +145,32 @@ export function ScenarioCompareView({
 }): JSX.Element {
   const slotIds = slots.map((s) => s.id);
   /**
-   * Подпись отчёта берётся ИЗ ОТЧЁТА: метрика, сид, окно и R — те, на которых
-   * числа посчитаны, а не те, что стоят в сторе сейчас.
+   * The report label is taken FROM THE REPORT: metric, seed, window and R are those the
+   * numbers were computed on, not those currently in the store.
    */
   const def = report === null ? null : metricInCurrency(scenarioMetric(report.run.metric), currency);
-  /** Д2: деньги — деньгами; «не измерено» остаётся подписью */
+  /** money is shown as money; "not measured" stays a label */
   const show = (x: number): string => (def?.format && Number.isFinite(x) ? def.format(x) : fmt(x));
   /**
-   * Калькулятор 12.11: значение варианта — теми же устойчивыми знаками, что «Сводка» (база = то же число на обоих
-   * экранах); разница и её интервал — точно (значимая разница бывает 0,01). Свой формат метрики (%, деньги) — как был.
+   * A variant's value uses the same stable digits as the summary (base = the same number on both screens); the
+   * difference and its interval are exact (a significant difference can be 0.01). A metric's own format (%, money) is kept.
    */
   const baseId = report?.comparison.baselineId;
   const baseShown = baseId !== undefined ? precision?.display.value[baseId] : undefined;
-  // ревью c788f80 №1: значение — оценкой и повторами «Сводки»; знаки — как у «Сводки» (её полуширина), иначе — по цели
+  // the value uses the summary's estimate and replications; the digits follow the summary (its half-width), otherwise — the target
   const showRow = (id: string, x: number): string => {
     const v = precision?.display.value[id];
     if (v === undefined || def?.format !== undefined || !Number.isFinite(v)) return show(x);
     const hw = summaryHw ?? (precision?.met && baseShown !== undefined ? compareTarget(metric) * Math.abs(baseShown) : undefined);
     return hw !== undefined ? stableNum(v, hw) : show(v);
   };
-  /** Д3: окупаемость — только у денег и только там, где у вариантов бывает цена внедрения */
+  /** payback — only for money and only where variants can have a rollout price */
   const showPayback = def?.id === 'profit' && rollout !== undefined;
   const window = report === null ? 0 : report.run.horizon - report.run.warmup;
   const showDiff = (x: number, d: number): string => (def?.format && Number.isFinite(x) ? `${x >= 0 ? '+' : ''}${def.format(x)}` : x.toFixed(d));
   /**
-   * Отчёт по снимкам, которых на экране уже нет, чисел не показывает: читать их
-   * не по чему. Остаётся причина словами.
+   * A report on snapshots that are no longer on screen shows no numbers: there is
+   * nothing to read them against. Only the reason in words remains.
    */
   const reportOrphan = report !== null && reportIsOrphan(reportScenarioIds(report), slotIds);
   const multiOrphan = multi !== null && reportIsOrphan(multiScenarioIds(multi), slotIds);
@@ -182,9 +183,9 @@ export function ScenarioCompareView({
         Разница считается парными разностями на общих случайных числах, поэтому
         она не тонет в шуме прогона.
         {' '}
-        {/* окно тут СВОЁ — раз так, оба окна обязаны быть названы ЧИСЛАМИ */}
+        {/* the window here is its OWN — so both windows must be stated as NUMBERS */}
         <span data-testid="sc-window">{ownWindowLine(own, current)}</span>
-        {/* условия СЛЕДУЮЩЕГО сравнения: сид тоже берётся из прогона, а не свой */}
+        {/* conditions of the NEXT comparison: the seed also comes from the run, not its own */}
         <span data-testid="sc-seed"> Сид прогона: {currentSeed}.</span>
         <Why label="почему числа совпадают со «Сводкой»">
           Окно и сид — как у прогона схемы, поэтому «как есть» здесь — то же число, что в «Сводке». Различить два
@@ -223,7 +224,7 @@ export function ScenarioCompareView({
           {busy ? 'считаю…' : '⚖ вердикт по ВСЕМ метрикам'}
         </button>
       </div>
-      {/* калькулятор 12.11: что считается сейчас и чем кончился добор */}
+      {/* what is being computed now and how the top-up ended */}
       {busy && progress !== '' && <div className="note muted" data-testid="sc-progress">{progress}</div>}
       {!busy && precision !== null && (report !== null || multi !== null) && (
         <div className={precision.met ? 'note muted' : 'note warn'} data-testid="sc-precision">
@@ -259,14 +260,14 @@ export function ScenarioCompareView({
             метрика: <b>{def.label}</b> ({def.lowerIsBetter ? 'меньше — лучше' : 'больше — лучше'}),
             R={report.run.R}, сид {report.run.seed}, окно: прогрев {report.run.warmup},
             горизонт {report.run.horizon}
-            {/* знаменатель метрики — на виду: «метрика по выжившим» без него читается как по всем */}
+            {/* the metric denominator is in view: without it "a metric over survivors" reads as over all */}
             <div data-testid="sc-denominator">знаменатель: {def.denominator}</div>
           </div>
 
           {money.map((t) => (
             <div key={t} className="note t-warn" data-testid="sc-money-note" style={{ marginTop: 6 }}>⚠ {t}</div>
           ))}
-          {/* UX-аудит 06.11: вывод одной фразой на вариант — до таблицы и статистики */}
+          {/* a one-phrase conclusion per variant — before the table and the statistics */}
           <div className="sc-headline" data-testid="sc-headline">
             {compareHeadline(report.rows, report.comparison.baselineId, def).map((h) => (
               <div key={h.id} className={`sc-headline__row sc-headline__row--${h.tone}`}>{h.tone === 'good' ? '✅ ' : h.tone === 'bad' ? '⚠ ' : '≈ '}{h.text}</div>
@@ -299,9 +300,9 @@ export function ScenarioCompareView({
                       : Number.isFinite(r.ciLo) ? `${showDiff(r.ciLo, 3)} … ${showDiff(r.ciHi, 3)}` : '—'}
                   </td>
                   {/*
-                    База сравнивается сама с собой, поэтому её разность тождественно
-                    ноль и вердикт выходил «различить нельзя» — формально верно и
-                    бессмысленно для читателя. Базу помечаем базой.
+                    The base is compared with itself, so its difference is identically
+                    zero and the verdict came out "cannot be told apart" — formally
+                    correct and meaningless for the reader. The base is marked as the base.
                   */}
                   {r.id === report.comparison.baselineId ? (
                     <td className="muted">база отсчёта</td>
@@ -418,7 +419,7 @@ export function ScenarioCompareView({
                           <td className="n">{fmtBudget(v)}</td>
                         </tr>
                         <tr>
-                          {/* вывод СЛОВАМИ: размер, интервал, бюджет и знаменатель метрики */}
+                          {/* the conclusion IN WORDS: size, interval, budget and the metric denominator */}
                           <td colSpan={4} className="note muted" style={{ paddingTop: 0 }}>{v.text}</td>
                         </tr>
                       </Fragment>
@@ -459,15 +460,15 @@ export function ScenarioCompareView({
   );
 }
 
-/** ПРОВОДКА: стор → чистая View. Решений здесь нет — только состояние и вызовы. */
-/** И7: `preset` — варианты Проектировщика («Как есть» первым = база сравнения); без него — слоты добавляются вручную. */
+/** WIRING: store → pure View. No decisions here — only state and calls. */
+/** `preset` — designer variants ("as is" first = the comparison base); without it slots are added by hand. */
 export function ScenarioCompare({ preset, autoRun = false, compactIntro = false, defaultMetric = 'leadP95', rollout, unitsPerWeek }: {
   rollout?: Readonly<Record<string, Range | null>>;
   unitsPerWeek?: number;
   preset?: ReadonlyArray<{ id: string; label: string; net: SandboxNet }>;
-  /** Д2: Проектировщик сравнивает варианты деньгами — открывается на прибыли */
+  /** the designer compares variants in money — it opens on profit */
   defaultMetric?: CompareMetricId;
-  /** UX-аудит 07.11 (Проектировщик): варианты уже есть — сравнить сразу, без второго клика «▶ сравнить» */
+  /** designer: the variants already exist — compare at once, without a second click */
   autoRun?: boolean;
   compactIntro?: boolean;
 }): JSX.Element {
@@ -492,7 +493,7 @@ export function ScenarioCompare({ preset, autoRun = false, compactIntro = false,
     setSlots((prev) => [...prev, {
       id: `s${n}-${Date.now().toString(36)}`,
       label: n === 1 ? 'база (текущая сеть)' : `вариант ${n - 1}`,
-      // снимок: дальнейшая правка сети на холсте не должна менять сохранённый сценарий
+      // a snapshot: later edits of the network on the canvas must not change the saved scenario
       net: JSON.parse(JSON.stringify(net)) as SandboxNet,
     }]);
     setReport(null);
@@ -504,11 +505,12 @@ export function ScenarioCompare({ preset, autoRun = false, compactIntro = false,
   }));
 
   /**
-   * Калькулятор 12.11: окно и сид — как у «Сводки», повторы — в фоне через исполнитель прогона, с добором до решения.
-   * Старт — сколько повторов понадобилось «Сводке» (база тогда сразу то же число); поле R задано явно — ровно оно.
+   * Window and seed are as in the summary; replications run in the background through the run executor, with a top-up
+   * until decided. The start is the number of replications the summary needed (the base is then the same number at
+   * once); an explicitly set R field means exactly that many.
    */
-  // ревью c788f80 №2/№3: у каждого запуска свой номер — результат устаревшего (сменили метрику, нажали ещё раз,
-  // очистили) отбрасывается, «занято» снимает только последний
+  // each launch has its own number — the result of a stale one (metric changed, clicked again, cleared) is
+  // discarded, and only the latest one clears "busy"
   const runSeq = useRef(0);
   const runAuto = async (all: boolean): Promise<void> => {
     const my = ++runSeq.current;
@@ -539,22 +541,22 @@ export function ScenarioCompare({ preset, autoRun = false, compactIntro = false,
   const run = (): void => { void runAuto(false); };
 
   /**
-   * Все метрики одним прогоном. Это НЕ обход правила 1: там запрещено
-   * переключать ось на готовом отчёте (поправка осталась бы от одной метрики),
-   * а здесь все оси считаются вместе и порог поднят по размеру всей семьи.
+   * All metrics in one run. This does NOT bypass rule 1: that rule forbids
+   * switching the axis on a finished report (the correction would stay for one
+   * metric), while here all axes are computed together and the threshold is raised for the whole family.
    */
   const runAllMetrics = (): void => {
     void runAuto(true);
   };
 
-  // один раз при открытии, если вариантов хватает; дальше — как раньше, по кнопке
+  // once on opening if there are enough variants; after that — on the button
   const [autoDone, setAutoDone] = useState(false);
-  // ревью 07.11: запуск — таймером с отменой. StrictMode вызывает эффект дважды с одним замыканием
-  // (autoDone ещё false) — первый таймер снимается очисткой, счёт идёт один раз; «считаю…» успевает отрисоваться.
+  // the launch is a timer with cancellation. StrictMode calls the effect twice with one closure (autoDone still
+  // false) — the first timer is cleared by the cleanup, the computation runs once; "computing…" gets painted.
   useEffect(() => {
     if (!autoRun || autoDone || slots.length < 2) return;
     setBusy(true);
-    // ревью c788f80 №2: счёт теперь асинхронный — очистка после старта не имеет права снимать «считаю…»
+    // the computation is asynchronous — a cleanup after the start must not clear "computing…"
     let fired = false;
     const t = setTimeout(() => { fired = true; setAutoDone(true); run(); }, AUTO_RUN_DELAY_MS);
     return () => { clearTimeout(t); if (!fired) setBusy(false); };
@@ -582,14 +584,14 @@ export function ScenarioCompare({ preset, autoRun = false, compactIntro = false,
       {...(rollout !== undefined ? { rollout } : {})}
       {...(unitsPerWeek !== undefined ? { unitsPerWeek } : {})}
       onAdd={addCurrent}
-      // ⚠ сносятся ОБА отчёта: прежде «очистить» оставляло отчёт по всем
-      // метрикам на экране, и он сравнивал снимки, которых уже нет
+      // ⚠ BOTH reports are dropped: earlier "clear" left the all-metrics report
+      // on screen, comparing snapshots that no longer exist
       onClear={() => { runSeq.current++; setBusy(false); setProgress(''); setPrecision(null); setSlots([]); setReport(null); setMulti(null); }}
       onMetric={(id) => {
-        // ревью c788f80 №3: идущий прогон — про прежнюю метрику; его результат отбрасывается
+        // the run in progress is about the previous metric; its result is discarded
         runSeq.current++; setBusy(false); setProgress(''); setPrecision(null);
         setMetric(id);
-        // отчёты сбрасываются намеренно: см. правило 1 в шапке файла
+        // the reports are reset on purpose: see rule 1 in the file header
         setReport(null);
         setMulti(null);
       }}

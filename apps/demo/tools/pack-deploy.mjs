@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * СБОРКА ДЕПЛОЙ-БАНДЛА: один самораспаковывающийся bash-скрипт со всем нужным.
+ * BUILDS THE DEPLOY BUNDLE: one self-extracting bash script with everything needed.
  *
  * Why one script instead of copying files one by one: the deploy is a single ssh
  * session that receives a ready bundle, so a half-copied tree never reaches the
@@ -9,7 +9,7 @@
  * The script sends NOTHING by itself: running ssh is the operator's action, this
  * only prepares `deploy-bundle.sh` and prints the command.
  *
- * Запуск: node tools/pack-deploy.mjs
+ * Run: node tools/pack-deploy.mjs
  */
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const app = join(here, '..');
 const out = join(app, 'deploy-bundle.sh');
 
-/** Что уезжает на сервер. Всё остальное (dist, node_modules) собирается там. */
+/** What is shipped to the server. Everything else (dist, node_modules) is built there. */
 const INCLUDE_FILES = [
   'package.json',
   'index.html',
@@ -34,14 +34,15 @@ const INCLUDE_FILES = [
   'tools/verify-bundle.mjs',
 ];
 /**
- * 🔴 КАТАЛОГАМИ, А НЕ ПОИМЁННО. `public/og.png` был вписан в список файлов —
- * и добавленные позже robots.txt, sitemap.xml, llms.txt молча остались бы на
- * локальной машине: бандл собрался бы «успешно», а на сервере краулер снова
- * получал бы index.html вместо robots. Перечисление руками устаревает тихо.
+ * 🔴 BY DIRECTORIES, NOT BY NAME. `public/og.png` used to be written into the
+ * file list — and robots.txt, sitemap.xml, llms.txt added later would silently
+ * stay on the local machine: the bundle would build "successfully", while on
+ * the server a crawler would again get index.html instead of robots. A
+ * hand-written list goes stale quietly.
  */
 const INCLUDE_DIRS = ['src', 'public'];
 
-/** Тесты на сервер не едут: они гоняются здесь, а образ должен быть тонким. */
+/** Tests are not shipped to the server: they run here, and the image must stay thin. */
 const SKIP = /\.test\.ts$/;
 
 function walk(dir) {
@@ -69,9 +70,9 @@ for (const file of files) {
 }
 
 /**
- * Файлы едут base64 — по двум причинам сразу: бинарная og.png не переживёт
- * heredoc, а `$` в любом текстовом файле не будет подставлен шеллом
- * (грабли scrypt-хэша в .env стоили отдельного расследования).
+ * Files travel as base64 — for two reasons at once: the binary og.png would
+ * not survive a heredoc, and `$` in any text file will not be expanded by the
+ * shell (a scrypt hash in .env once got mangled this way).
  */
 const body = parts
   .map(
@@ -117,8 +118,9 @@ echo "DEPLOY DONE"
 writeFileSync(out, script.replace(/健/g, ' жив'), 'utf8');
 
 /**
- * Замок на полноту: каждый файл из public обязан оказаться в бандле. Проверка
- * дешёвая, а пропуск обнаруживается только внешним аудитом уже на проде.
+ * Completeness lock: every file from public must end up in the bundle. The
+ * check is cheap, while an omission is only discovered by an external audit
+ * already in production.
  */
 const packed = new Set(parts.map((p) => p.rel));
 const missing = walk(join(app, 'public'))

@@ -36,7 +36,7 @@ const teleResults = [
   simulate(net, { seed: META.seed, warmup: META.warmup, horizon: META.horizon, telemetry: { bucket: 200 } }),
 ];
 
-/** Разбор CSV достаточный для проверок: без кавычек в наших данных не бывает. */
+/** A CSV parse sufficient for the checks: our data never contains quotes. */
 function parseCsv(text: string): { bom: boolean; header: string[]; rows: string[][] } {
   const bom = text.charCodeAt(0) === 0xfeff;
   const body = bom ? text.slice(1) : text;
@@ -69,8 +69,8 @@ describe('Ф22: выгрузку можно повторить', () => {
   });
 
   it('по выгрузке прогон воспроизводится бит-в-бит — ИМЕННО тем путём, которым ходит приложение', () => {
-    // ревью-2: тест проверял прогон БЕЗ телеметрии, а конструктор всегда гоняет С ней,
-    // и bucket в шапке отсутствовал — «воспроизводится» было ложью для любой реальной выгрузки
+    // the test checked a run WITHOUT telemetry while the builder always runs WITH it,
+    // and bucket was absent from the header — "reproducible" was a lie for any real export
     const meta = { ...META, replications: 1, telemetryBucket: 200 };
     const e = buildRunExport(net, teleResults, meta, { includeLeadTimes: true });
     const cfg = runCfgFromMeta(e.run);
@@ -80,8 +80,8 @@ describe('Ф22: выгрузку можно повторить', () => {
   });
 
   it('параметры, меняющие числа, попадают и в шапку, и в хэш прогона', () => {
-    // ревью-3: maxVisits менял throughput на 14% и dropped с 0 до 4699,
-    // а meta.csv двух прогонов был побайтово одинаков
+    // maxVisits changed throughput by 14% and dropped from 0 to 4699,
+    // while meta.csv of the two runs was byte for byte the same
     const loop: NetworkCfg = {
       nodes: [
         { id: 'SRC', kind: 'source', interarrival: { kind: 'exponential', mean: 1.4 }, route: 'A' },
@@ -97,24 +97,24 @@ describe('Ф22: выгрузку можно повторить', () => {
     const rBase = simulate(loop, runCfgFromMeta(base));
     const rCap = simulate(loop, runCfgFromMeta(capped));
     expect(rCap.dropped).toBeGreaterThan(0);
-    expect(rBase.throughput).not.toBeCloseTo(rCap.throughput, 3); // физика реально другая
-    expect(metaCsv(loop, base)).not.toBe(metaCsv(loop, capped)); // шапки различимы
-    expect(hashRun(loop, base)).not.toBe(hashRun(loop, capped)); // и хэш прогона тоже
-    expect(hashNetwork(loop)).toBe(hashNetwork(loop)); // сеть при этом одна и та же
+    expect(rBase.throughput).not.toBeCloseTo(rCap.throughput, 3); // the physics really differs
+    expect(metaCsv(loop, base)).not.toBe(metaCsv(loop, capped)); // the headers are distinguishable
+    expect(hashRun(loop, base)).not.toBe(hashRun(loop, capped)); // and the run hash too
+    expect(hashNetwork(loop)).toBe(hashNetwork(loop)); // while the network is one and the same
   });
 
   it('хэш не зависит от порядка ключей и различает близкие сети', () => {
-    // ревью-5: JSON.stringify чувствителен к порядку полей — физически одинаковые
-    // сети давали разные хэши; ревью-4: 32 бит мало для параметрических свипов
+    // JSON.stringify is sensitive to field order — physically identical
+    // networks gave different hashes; and 32 bits are too few for parametric sweeps
     const a = { nodes: [{ id: 'A', kind: 'sink' }] };
     const b = { nodes: [{ kind: 'sink', id: 'A' }] };
     expect(hashNetwork(a)).toBe(hashNetwork(b));
-    expect(hashNetwork(net)).toMatch(/^[0-9a-f]{16}$/); // 64 бита, не 32
+    expect(hashNetwork(net)).toMatch(/^[0-9a-f]{16}$/); // 64 bits, not 32
     const seen = new Map<string, number>();
     for (let i = 0; i < 20_000; i++) {
       const mean = 1 + i * 1e-6;
       const h = hashNetwork(tandemNet({ kind: 'exponential', mean: 1 }, [{ kind: 'lognormal', mean, cv: 0.5 }]));
-      expect(seen.has(h)).toBe(false); // на 32 битах свип давал коллизию
+      expect(seen.has(h)).toBe(false); // at 32 bits a sweep gave a collision
       seen.set(h, i);
     }
   });
@@ -131,19 +131,19 @@ describe('Ф22: CSV открывается в таблице без ручной
   it('BOM на месте, разделитель — запятая, десятичная точка', () => {
     for (const csv of [metaCsv(net, META), stationsCsv(net, results), leadTimesCsv(results), seriesCsv(teleResults)]) {
       const { bom, header } = parseCsv(csv);
-      expect(bom).toBe(true); // без BOM Excel ломает кириллицу в шапке
+      expect(bom).toBe(true); // without a BOM Excel breaks Cyrillic in the header
       expect(header.length).toBeGreaterThan(1);
-      expect(csv).not.toMatch(/\d+,\d+;/); // ни точки с запятой как разделителя, ни запятой в числах
+      expect(csv).not.toMatch(/\d+,\d+;/); // neither a semicolon as the separator nor a comma in numbers
     }
-    expect(stationsCsv(net, results)).toMatch(/\d\.\d/); // числа с точкой
+    expect(stationsCsv(net, results)).toMatch(/\d\.\d/); // numbers with a dot
   });
 
   it('таблица узлов: КАЖДАЯ колонка несёт своё значение, а не соседнее', () => {
-    // мутант «переставить Lq↔Wq и WqP50↔WqP95» проходил незамеченным: сверялись
-    // только node и rho первой строки
+    // the mutant "swap Lq↔Wq and WqP50↔WqP95" went unnoticed: only
+    // node and rho of the first row were compared
     const { header, rows } = parseCsv(stationsCsv(net, results));
-    // Ф51 (ревью HIGH-3): в таблице появился ЗНАМЕНАТЕЛЬ `servers` — без него
-    // занятость по выгрузке считалась без деления на приборы (ошибка ×c)
+    // the table got the DENOMINATOR `servers` — without it
+    // occupancy from the export was computed without dividing by the servers (an error of ×c)
     const cols = ['replication', 'node', 'servers', 'rho', 'Lq', 'Wq', 'WqP50', 'WqP95', 'blockedShare', 'served', 'delayContribution'];
     expect(header).toEqual(cols);
     expect(rows).toHaveLength(results.length * results[0]!.stations.length);
@@ -159,13 +159,13 @@ describe('Ф22: CSV открывается в таблице без ручной
         expect(Number(row[cols.indexOf(name)])).toBeCloseTo(value, 12);
       }
     });
-    // и значения по колонкам действительно различны — иначе перестановка не ловится
+    // and the values in the columns really differ — otherwise a swap is not caught
     expect(results[0]!.stations[0]!.Lq).not.toBeCloseTo(results[0]!.stations[0]!.Wq, 6);
   });
 
   it('шапка несёт версию движка, оба хэша и параметры физики — построчно', () => {
-    // мутант «выбросить engineVersion и netHash из meta.csv» проходил: проверялся
-    // только BOM и header.length > 1
+    // the mutant "drop engineVersion and netHash from meta.csv" passed: only
+    // BOM and header.length > 1 were checked
     const rows = parseCsv(metaCsv(net, META)).rows;
     const map = new Map(rows.map((r) => [r[0]!, r[1]!]));
     expect(map.get('seed')).toBe(String(META.seed));
@@ -179,8 +179,8 @@ describe('Ф22: CSV открывается в таблице без ручной
   });
 
   it('CSV не ломается на id со спецсимволами и различает NaN и бесконечность', () => {
-    // мутант «csvCell → String(x)» проходил: во всех тестовых сетях id были S0/S1,
-    // а числа конечными, поэтому ни экранирование, ни ветка NaN не исполнялись
+    // the mutant "csvCell → String(x)" passed: in all test networks the ids were S0/S1
+    // and the numbers finite, so neither the escaping nor the NaN branch was executed
     const weird: RunResult[] = [{
       ...results[0]!,
       stations: [
@@ -193,34 +193,34 @@ describe('Ф22: CSV открывается в таблице без ручной
     const csv = stationsCsv(net, weird);
     expect(csv).toContain('"S,1"');
     expect(csv).toContain('"S""2"');
-    expect(csv).toContain('"S\r3"'); // \r тоже обязан быть в кавычках
+    expect(csv).toContain('"S\r3"'); // \r must be quoted too
     expect(csv).toContain('Станция №4');
-    // NaN/∞ проверяем на станции с простым id — иначе наивный split(',') в парсере
-    // теста спотыкается о кавычки и колонки уезжают (артефакт теста, не выгрузки)
+    // NaN/∞ are checked on a station with a plain id — otherwise the naive split(',') in the test's
+    // parser trips over quotes and the columns shift (a test artifact, not an export one)
     const plain: RunResult[] = [{
       ...results[0]!,
       stations: [{ id: 'A', rho: 0.5, Lq: NaN, Wq: Infinity, WqP50: -Infinity, WqP95: 1, blockedShare: 0, delayContribution: 0, served: 0 }],
     }];
     const plainCsv = parseCsv(stationsCsv(net, plain));
     const cells = plainCsv.rows[0]!;
-    // по имени колонки, а не по счёту: вставка знаменателя двигала индексы
-    expect(cells[plainCsv.header.indexOf('Lq')]).toBe(''); // NaN — «наблюдений не было»
-    expect(cells[plainCsv.header.indexOf('Wq')]).toBe('Infinity'); // ∞ — «не ограничено», это ДРУГОЕ
+    // by column name, not by position: inserting the denominator shifted the indices
+    expect(cells[plainCsv.header.indexOf('Lq')]).toBe(''); // NaN — "there were no observations"
+    expect(cells[plainCsv.header.indexOf('Wq')]).toBe('Infinity'); // ∞ — "unbounded", which is DIFFERENT
     expect(cells[plainCsv.header.indexOf('WqP50')]).toBe('-Infinity');
-    // строк ровно 5 = шапка + 4 станции: ни \r, ни \n внутри кавычек таблицу не порвали
+    // exactly 5 lines = header + 4 stations: neither \r nor \n inside quotes tore the table
     expect(csv.trimEnd().split('\n')).toHaveLength(5);
   });
 
   it('серии — длинным форматом; t, dt и value несут настоящие числа', () => {
-    // мутант «dt всегда 0» проходил: проверялись только шапка, число строк и имена метрик
+    // the mutant "dt is always 0" passed: only the header, the row count and the metric names were checked
     const { header, rows } = parseCsv(seriesCsv(teleResults));
     expect(header).toEqual(['replication', 't', 'dt', 'node', 'metric', 'value']);
     /**
-     * Ф51-Б5 (долг выгрузки): каналов стало ПЯТЬ — добавлен `blocked`. Без него
-     * занятость экрана `(busy + blocked) / c` по таблице не восстанавливалась,
-     * и выгруженный ряд повторял дефект тепловой карты Ф23 «заблокированный
-     * узел выглядит свободным». Состав перечислен явно: замок обязан краснеть и
-     * когда канал ПРОПАДЁТ, и когда появится незаявленный.
+     * There are now FIVE channels — `blocked` was added. Without it
+     * the screen occupancy `(busy + blocked) / c` could not be reconstructed from the table,
+     * and the exported series repeated the heat-map defect "a blocked
+     * node looks free". The set is listed explicitly: the lock must go red both
+     * when a channel DISAPPEARS and when an undeclared one appears.
      */
     const CHANNELS = ['qLen', 'busy', 'blocked', 'arrivals', 'departures'] as const;
     expect(rows).toHaveLength(teleResults[0]!.series!.length * CHANNELS.length);
@@ -235,7 +235,7 @@ describe('Ф22: CSV открывается в таблице без ручной
       const metric = row[4] as (typeof CHANNELS)[number];
       expect(Number(row[5])).toBeCloseTo(p[metric], 12);
     });
-    // сумма dt по одному узлу == длине окна: ряд покрывает окно целиком
+    // the sum of dt over one node == the window length: the series covers the whole window
     const totalDt = pts.filter((p) => p.node === pts[0]!.node).reduce((a, p) => a + p.dt, 0);
     expect(totalDt).toBeCloseTo(teleResults[0]!.windowLen, 9);
   });
@@ -247,7 +247,7 @@ describe('Ф22: CSV открывается в таблице без ручной
     const parsed = JSON.parse(lean) as RunExport;
     expect(parsed.leadTimesIncluded).toBe(false);
     expect(parsed.replicationsData[0]!.leadTimes).toEqual([]);
-    // но сырьё не пропало — оно в своём CSV
+    // but the raw data is not lost — it is in its own CSV
     expect(parseCsv(leadTimesCsv(results)).rows.length).toBe(results.reduce((a, r) => a + r.leadTimes.length, 0));
   });
 
@@ -279,17 +279,17 @@ describe('Ф22 DoD: выгруженные серии сходятся с агр
     const pts = teleResults[0]!.series!;
     const arrivalsOf = (node: string): number => pts.filter((p) => p.node === node).reduce((a, p) => a + p.arrivals, 0);
     const departuresOf = (node: string): number => pts.filter((p) => p.node === node).reduce((a, p) => a + p.departures, 0);
-    // всё, что ушло с S0, пришло на S1 (промежуточных стоков в тандеме нет)
+    // everything that left S0 arrived at S1 (the tandem has no intermediate sinks)
     expect(Math.abs(arrivalsOf('S1') - departuresOf('S0'))).toBeLessThanOrEqual(1);
   });
 });
 
 /**
- * 🔴 ТРЕТЬЕ РЕВЬЮ Ф50-Б6: выгрузка выглядела ПОЛНОЙ, будучи класс-слепой.
+ * The export looked COMPLETE while being class-blind.
  *
- * `run.json` содержал `byClass` и `abandonedCls`, а `stations.csv` — тот самый,
- * что сделан «для Excel» — нет. Человек выгружал «таблицу по узлам» и молча
- * терял разрез по классам и уходы, то есть ровно то, ради чего блок делался.
+ * `run.json` contained `byClass` and `abandonedCls`, while `stations.csv` — the very one
+ * made "for Excel" — did not. A person exported "the table by nodes" and silently
+ * lost the breakdown by class and the abandonments, i.e. exactly what the feature was built for.
  */
 describe('Ф50-Б6 выгрузка: разрез по классам не теряется', () => {
   const withClasses: NetworkCfg = {
@@ -316,18 +316,18 @@ describe('Ф50-Б6 выгрузка: разрез по классам не те�
     expect(csv).not.toBeNull();
     const { header, rows } = parseCsv(csv);
     expect(header).toEqual(['replication', 'node', 'class', 'priority', 'Wq', 'WqP95', 'served', 'abandoned']);
-    // две репликации × одна станция × два класса
+    // two replications × one station × two classes
     expect(rows).toHaveLength(4);
     expect(rows.map((r) => r[2])).toEqual(['важный', 'обычный', 'важный', 'обычный']);
-    // уходы реально выгружены числом, а не пустой ячейкой
+    // abandonments are really exported as a number, not an empty cell
     for (const r of rows) expect(Number(r[7])).toBeGreaterThan(0);
   });
 
   /**
-   * 🔴 ЧЕТВЁРТОЕ РЕВЬЮ: мутация `abandonedCls ?? NaN` → `?? 0` выживала.
-   * Ноль в колонке «ушли» на сети БЕЗ терпения читается как «никто не уходил»,
-   * тогда как правда — «такой величины в этой модели нет вовсе». Это прямое
-   * нарушение инварианта проекта «нет данных = NaN и подпись, а не ноль».
+   * The mutation `abandonedCls ?? NaN` → `?? 0` survived.
+   * A zero in the "abandoned" column on a network WITHOUT patience reads as "nobody left",
+   * while the truth is "this model has no such quantity at all". That directly
+   * violates the project invariant "no data = NaN and a caption, not a zero".
    */
   it('без терпения колонка «ушли» ПУСТА, а не ноль', () => {
     const noPatience: NetworkCfg = JSON.parse(JSON.stringify(withClasses)) as NetworkCfg;
@@ -339,7 +339,7 @@ describe('Ф50-Б6 выгрузка: разрез по классам не те�
       expect(r[col], 'ноль соврал бы «никто не уходил»').toBe('');
       expect(r[col]).not.toBe('0');
     }
-    // а на сети С терпением там числа
+    // while on a network WITH patience there are numbers there
     const { rows: сУходами } = parseCsv(classesCsv(clsResults)!);
     for (const r of сУходами) expect(Number(r[col])).toBeGreaterThan(0);
   });
@@ -347,25 +347,25 @@ describe('Ф50-Б6 выгрузка: разрез по классам не те�
   it('файл появляется в комплекте выгрузки — и ТОЛЬКО когда классы есть', () => {
     const names = runExportFiles(withClasses, clsResults, META).map((f) => f.name);
     expect(names).toContain('classes.csv');
-    // на сети без классов лишнего файла нет (условность, как у полей движка)
+    // on a network without classes there is no extra file (conditional, like the engine fields)
     expect(runExportFiles(net, results, META).map((f) => f.name)).not.toContain('classes.csv');
     expect(classesCsv(results)).toBeNull();
   });
 });
 
 /**
- * 🔴 Ф51-Б1: ВЫГРУЗКА ОТДАВАЛА ТРИ ЧИСЛА ТАМ, ГДЕ НУЖНА ФОРМА.
+ * THE EXPORT GAVE THREE NUMBERS WHERE A SHAPE IS NEEDED.
  *
- * `run.json` и `stations.csv` несли `leadP50/leadP95` и `WqP50/WqP95`, то есть
- * ГРАНИЦЫ. Ни гистограммы, ни CDF, ни P99, ни максимума, ни доли за порогом, ни
- * единого сырого ожидания станции в выгрузке не было — форму приходилось
- * восстанавливать по `lead-times.csv` руками, а по станциям было нечего
- * восстанавливать вовсе.
+ * `run.json` and `stations.csv` carried `leadP50/leadP95` and `WqP50/WqP95`, i.e.
+ * BOUNDS. No histogram, no CDF, no P99, no maximum, no share beyond a threshold, not
+ * a single raw station wait was in the export — the shape had to be
+ * reconstructed from `lead-times.csv` by hand, and for stations there was nothing
+ * to reconstruct from at all.
  */
 describe('Ф51-Б1 выгрузка: форма распределения, а не три числа', () => {
   const DIST = { bins: 8, slo: [1.5, 3], stationReservoir: 50 };
   const distMeta: RunExportMeta = { ...META, replications: 1, telemetryBucket: 200, distribution: DIST };
-  // прогон делается ТЕМ ЖЕ путём, которым его повторит читатель выгрузки
+  // the run is made by THE SAME path by which a reader of the export will repeat it
   const distResults = [simulate(net, runCfgFromMeta(distMeta))];
 
   it('сцена не вырождена: форма посчитана, пороги посчитаны, выборка ожиданий собрана', () => {
@@ -379,15 +379,15 @@ describe('Ф51-Б1 выгрузка: форма распределения, а �
     }
   });
 
-  /* ── шапка ── */
+  /* ── header ── */
 
   it('шапка несёт ВСЕ три параметра наблюдения по отдельности', () => {
     const map = new Map(parseCsv(metaCsv(net, distMeta)).rows.map((r) => [r[0]!, r[1]!]));
     expect(map.get('distBins')).toBe('8');
-    expect(map.get('distSlo')).toBe('1.5;3'); // разделитель ';' — запятая уехала бы в соседнюю колонку
+    expect(map.get('distSlo')).toBe('1.5;3'); // the separator is ';' — a comma would spill into the next column
     expect(map.get('distStationReservoir')).toBe('50');
-    // без наблюдения строки ЕСТЬ и говорят «нет»: «поля нет» и «выключено»
-    // читатель шапки различать не обязан
+    // without observation the rows EXIST and say "no": a reader of the header need not
+    // distinguish "no field" from "switched off"
     const без = new Map(parseCsv(metaCsv(net, META)).rows.map((r) => [r[0]!, r[1]!]));
     expect(без.get('distBins')).toBe('нет');
     expect(без.get('distSlo')).toBe('нет');
@@ -395,8 +395,8 @@ describe('Ф51-Б1 выгрузка: форма распределения, а �
   });
 
   it('КАЖДЫЙ параметр наблюдения меняет и шапку, и хэш прогона', () => {
-    // мутант «класть в шапку только факт включения» иначе выживал бы: bins/slo/
-    // reservoir дают РАЗНЫЕ таблицы, а заголовок был бы у всех одинаковый
+    // the mutant "put only the fact of enabling into the header" would otherwise survive: bins/slo/
+    // reservoir give DIFFERENT tables while the header would be the same for all
     const пары: Array<[string, RunExportMeta]> = [
       ['bins', { ...distMeta, distribution: { ...DIST, bins: 40 } }],
       ['slo', { ...distMeta, distribution: { ...DIST, slo: [1.5, 4] } }],
@@ -407,7 +407,7 @@ describe('Ф51-Б1 выгрузка: форма распределения, а �
       expect(metaCsv(net, m), что).not.toBe(metaCsv(net, distMeta));
       expect(hashRun(net, m), что).not.toBe(hashRun(net, distMeta));
     }
-    // и это не «любая правка меняет хэш»: та же настройка другим объектом — тот же хэш
+    // and this is not "any edit changes the hash": the same setting as another object — the same hash
     expect(hashRun(net, { ...distMeta, distribution: { bins: 8, slo: [1.5, 3], stationReservoir: 50 } }))
       .toBe(hashRun(net, distMeta));
   });
@@ -416,27 +416,27 @@ describe('Ф51-Б1 выгрузка: форма распределения, а �
     const e = buildRunExport(net, distResults, distMeta, { includeLeadTimes: true });
     const again = simulate(e.net, runCfgFromMeta(e.run));
     expect(JSON.stringify(again)).toBe(JSON.stringify(e.replicationsData[0]));
-    // и повтор действительно НЕСЁТ форму, а не пустое поле
+    // and the repeat really CARRIES the shape, not an empty field
     expect(again.leadDist!.hist.counts.reduce((a, b) => a + b, 0)).toBe(again.leadDist!.n);
     expect(again.stations[0]!.waitSample!.values.length).toBeGreaterThan(0);
   });
 
   it('без настройки в шапке повтор даёт ДРУГОЙ результат — значит поле несущее', () => {
-    // мутант «не класть distribution в runCfgFromMeta» иначе выживал бы: тест выше
-    // сверяет повтор с выгрузкой, а обе стороны потеряли бы форму одинаково
+    // the mutant "do not put distribution into runCfgFromMeta" would otherwise survive: the test above
+    // compares the repeat with the export, and both sides would lose the shape equally
     const слепой = simulate(net, runCfgFromMeta({ ...distMeta, distribution: undefined }));
     expect(слепой.leadDist).toBeUndefined();
     expect(JSON.stringify(слепой)).not.toBe(JSON.stringify(distResults[0]));
-    // физика при этом ТА ЖЕ: потерялось наблюдение, а не прогон
+    // the physics is THE SAME: the observation was lost, not the run
     expect(JSON.stringify(слепой.leadTimes)).toBe(JSON.stringify(distResults[0]!.leadTimes));
-    // резервуар — тоже часть шапки: другой размер даёт другую выборку
+    // the reservoir is part of the header too: another size gives another sample
     const другой = simulate(net, runCfgFromMeta({ ...distMeta, distribution: { ...DIST, stationReservoir: 20 } }));
     expect(другой.stations[0]!.waitSample!.values).toHaveLength(20);
     expect(JSON.stringify(другой.stations[0]!.waitSample!.values))
       .not.toBe(JSON.stringify(distResults[0]!.stations[0]!.waitSample!.values));
   });
 
-  /* ── таблицы ── */
+  /* ── tables ── */
 
   it('форма выгружается длинным форматом, и КАЖДАЯ величина своя, а не соседняя', () => {
     const { bom, header, rows } = parseCsv(leadDistCsv(distResults)!);
@@ -454,9 +454,9 @@ describe('Ф51-Б1 выгрузка: форма распределения, а �
     expect(map.get('max')).toBeCloseTo(d.max, 12);
     expect(map.get('skewness')).toBeCloseTo(d.skewness, 12);
     expect(map.get('tailRatio')).toBeCloseTo(d.tailRatio, 12);
-    // величины действительно РАЗНЫЕ — иначе перестановка строк не ловится
+    // the quantities really DIFFER — otherwise a row swap is not caught
     expect(new Set([map.get('p50'), map.get('p95'), map.get('p99'), map.get('max')]).size).toBe(4);
-    // и P99/P50 — не переписанный p99, а отношение
+    // and P99/P50 is not a copied p99 but a ratio
     expect(map.get('tailRatio')).toBeCloseTo(map.get('p99')! / map.get('p50')!, 9);
   });
 
@@ -471,13 +471,13 @@ describe('Ф51-Б1 выгрузка: форма распределения, а �
       const hi = Number(r[3]);
       const count = Number(r[4]);
       expect(hi).toBeGreaterThan(lo);
-      if (i > 0) expect(lo).toBeCloseTo(Number(rows[i - 1]![3]), 12); // корзины стыкуются
+      if (i > 0) expect(lo).toBeCloseTo(Number(rows[i - 1]![3]), 12); // the bins are contiguous
       expect(count).toBe(h.counts[i]);
       expect(Number(r[5])).toBeCloseTo(count / h.n, 12);
       acc += count;
       expect(Number(r[6])).toBeCloseTo(acc / h.n, 12);
     });
-    expect(acc).toBe(h.n); // Σ корзин = число наблюдений
+    expect(acc).toBe(h.n); // Σ of bins = the number of observations
     expect(Number(rows[0]![2])).toBeCloseTo(h.lo, 12);
     expect(Number(rows[rows.length - 1]![3])).toBeCloseTo(h.hi, 12);
     expect(Number(rows[rows.length - 1]![6])).toBeCloseTo(1, 12);
@@ -489,28 +489,28 @@ describe('Ф51-Б1 выгрузка: форма распределения, а �
       'replication', 'threshold', 'over', 'completed', 'arrived', 'notCompleted',
       'overAmongCompleted', 'overAmongArrivedWorstCase',
     ]);
-    expect(rows).toHaveLength(2); // два порога × одна репликация
+    expect(rows).toHaveLength(2); // two thresholds × one replication
     const r0 = distResults[0]!;
     rows.forEach((row, i) => {
       const t = Number(row[1]);
       expect(t).toBe(DIST.slo[i]);
       let over = 0;
       for (const lt of r0.leadTimes) if (lt > t) over++;
-      expect(Number(row[2])).toBe(over); // независимый пересчёт по сырью
+      expect(Number(row[2])).toBe(over); // an independent recount from the raw data
       expect(Number(row[3])).toBe(r0.leadTimes.length);
       expect(Number(row[4])).toBe(r0.arrivals);
       expect(Number(row[5])).toBe(r0.arrivals - r0.leadTimes.length);
       expect(Number(row[6])).toBeCloseTo(over / r0.leadTimes.length, 12);
       /**
-       * Верхняя граница СТРОГО больше оценки по выжившим: недошедшие в этой сцене
-       * есть (проверено строкой выше), и мутант «второй знаменатель = первому»
-       * иначе проходил бы — а это ровно пятый рецидив «метрики по выжившим».
+       * The upper bound is STRICTLY greater than the estimate over survivors: this scene has
+       * jobs that did not finish (checked by the line above), and the mutant "the second denominator = the first"
+       * would otherwise pass — which is exactly a recurrence of "a metric over survivors".
        */
       expect(Number(row[5]), 'сцена без недошедших ничего не проверяет').toBeGreaterThan(0);
       expect(Number(row[7])).toBeGreaterThan(Number(row[6]));
       expect(Number(row[7])).toBeCloseTo((over + Number(row[5])) / r0.arrivals, 12);
     });
-    // пороги дают РАЗНЫЕ доли (иначе колонка threshold ничего не значит)
+    // the thresholds give DIFFERENT shares (otherwise the threshold column means nothing)
     expect(Number(rows[0]![2])).toBeGreaterThan(Number(rows[1]![2]));
   });
 
@@ -518,15 +518,15 @@ describe('Ф51-Б1 выгрузка: форма распределения, а �
     const { header, rows } = parseCsv(stationWaitsCsv(distResults)!);
     expect(header).toEqual(['replication', 'node', 'seen', 'capacity', 'index', 'wait']);
     const sts = distResults[0]!.stations;
-    expect(rows).toHaveLength(sts.length * 50); // резервуар 50 на станцию
+    expect(rows).toHaveLength(sts.length * 50); // a reservoir of 50 per station
     for (const st of sts) {
       const свои = rows.filter((r) => r[1] === st.id);
       expect(свои).toHaveLength(st.waitSample!.values.length);
-      // знаменатель НЕ теряется при фильтрации по узлу — он в каждой строке
+      // the denominator is NOT lost when filtering by node — it is in every row
       for (const r of свои) {
         expect(Number(r[2])).toBe(st.waitSample!.seen);
         expect(Number(r[3])).toBe(50);
-        expect(Number(r[2])).toBeGreaterThan(50); // выборка меньше генеральной — знаменатель нужен
+        expect(Number(r[2])).toBeGreaterThan(50); // the sample is smaller than the population — the denominator is needed
       }
       свои.forEach((r, i) => {
         expect(Number(r[4])).toBe(i);
@@ -550,14 +550,14 @@ describe('Ф51-Б1 выгрузка: форма распределения, а �
   });
 
   it('хвост ожидания станции попадает в stations.csv — и только когда он посчитан', () => {
-    // Ф50-Б6 повторяться не должен: «таблица для Excel» не имеет права терять то,
-    // ради чего блок делался. Но и пустых колонок на прогонах без наблюдения нет
+    // "A table for Excel" has no right to lose what
+    // the feature was built for. But there are no empty columns on runs without observation either
     const { header, rows } = parseCsv(stationsCsv(net, distResults));
     expect(header).toEqual([
       'replication', 'node', 'servers', 'rho', 'Lq', 'Wq', 'WqP50', 'WqP95', 'WqP99', 'WqMax',
       'blockedShare', 'served', 'delayContribution',
     ]);
-    // колонки ищутся ПО ИМЕНИ: жёсткие индексы ломались от вставки знаменателя
+    // columns are looked up BY NAME: hard indices broke when the denominator was inserted
     const iP99 = header.indexOf('WqP99');
     const iMax = header.indexOf('WqMax');
     const iP95 = header.indexOf('WqP95');
@@ -565,14 +565,14 @@ describe('Ф51-Б1 выгрузка: форма распределения, а �
       const st = distResults[0]!.stations[i]!;
       expect(Number(row[iP99])).toBeCloseTo(st.WqP99!, 12);
       expect(Number(row[iMax])).toBeCloseTo(st.WqMax!, 12);
-      // p99 и максимум — РАЗНЫЕ числа, и оба дальше p95
+      // p99 and the maximum are DIFFERENT numbers, and both are beyond p95
       expect(Number(row[iP99])).toBeGreaterThan(Number(row[iP95]));
       expect(Number(row[iMax])).toBeGreaterThan(Number(row[iP99]));
     });
     expect(parseCsv(stationsCsv(net, results)).header).not.toContain('WqP99');
   });
 
-  /* ── комплект ── */
+  /* ── the file set ── */
 
   it('новые файлы появляются ТОЛЬКО при наблюдении, и все с BOM', () => {
     const files = runExportFiles(net, distResults, distMeta);
@@ -596,22 +596,22 @@ describe('Ф51-Б1 выгрузка: форма распределения, а �
   it('файла долей нет, если порогов не задавали (выдумать порог выгрузка не вправе)', () => {
     const безПорога = [simulate(net, runCfgFromMeta({ ...distMeta, distribution: { bins: 8, stationReservoir: 50 } }))];
     expect(sloCsv(безПорога)).toBeNull();
-    // а форма и выборка при этом на месте — «нет порога» не отменяет распределения
+    // while the shape and the sample are in place — "no threshold" does not cancel the distribution
     expect(leadDistCsv(безПорога)).not.toBeNull();
     expect(stationWaitsCsv(безПорога)).not.toBeNull();
   });
 });
 
 /**
- * 🔴 РЕВЬЮ Ф51-Б1: ВЫГРУЗКА НЕ СОДЕРЖАЛА НИ ОДНОГО ЧИСЛА С ЭКРАНА.
+ * THE EXPORT DID NOT CONTAIN A SINGLE NUMBER FROM THE SCREEN.
  *
- * Панель считает форму по ОБЪЕДИНЁННОЙ выборке всех репликаций, а все три
- * таблицы блока писали строго по репликациям. Замер расхождения (дефолты
- * Конструктора, seed 42, бимодальная сцена): экран p95 = 7.4493 против реплик
- * {9.199, 6.595, 7.542, 8.575, 6.940}; экран n = 17 452 против
- * {3536, 3506, 3543, 3422, 3445}; экран «доля 3.048 %» против
- * {3.592, 2.424, 2.935, 3.098, 3.193} %. Подпись под панелью при этом обещала
- * «сырьё и ТА ЖЕ ФОРМА — в выгрузке».
+ * The panel computes the shape from the POOLED sample of all replications, while all three
+ * tables wrote strictly per replication. The measured divergence (Builder
+ * defaults, seed 42, a bimodal scene): screen p95 = 7.4493 against replications
+ * {9.199, 6.595, 7.542, 8.575, 6.940}; screen n = 17 452 against
+ * {3536, 3506, 3543, 3422, 3445}; screen "share 3.048 %" against
+ * {3.592, 2.424, 2.935, 3.098, 3.193} %. Meanwhile the caption under the panel promised
+ * "the raw data and THE SAME SHAPE are in the export".
  */
 describe('Ф51-Б1 ревью: пул на экране обязан быть и в выгрузке', () => {
   const DIST = { bins: 8, slo: [1.5, 3], stationReservoir: 50 };
@@ -635,10 +635,10 @@ describe('Ф51-Б1 ревью: пул на экране обязан быть и
     expect(pool.get('n')).toBe(pooled.n);
     expect(pool.get('max')).toBeCloseTo(pooled.max, 12);
     expect(pool.get('tailRatio')).toBeCloseTo(pooled.tailRatio, 12);
-    // и строки по репликациям НИКУДА не делись — пул их не заменяет
+    // and the per-replication rows went NOWHERE — the pool does not replace them
     expect(rows.filter((r) => r[0] === '0')).toHaveLength(10);
     expect(rows.filter((r) => r[0] === '2')).toHaveLength(10);
-    // ⚠ пул реально ОТЛИЧАЕТСЯ от любой реплики, иначе замок ничего не проверяет
+    // ⚠ the pool really DIFFERS from any replication, otherwise the lock checks nothing
     for (const rep of ['0', '1', '2']) {
       const p = rows.find((r) => r[0] === rep && r[1] === 'p95')!;
       expect(Number(p[2])).not.toBeCloseTo(pool.get('p95')!, 9);
@@ -655,7 +655,7 @@ describe('Ф51-Б1 ревью: пул на экране обязан быть и
       expect(Number(r[6])).toBeCloseTo(pooled.hist.cdf[i]!, 12);
     });
     expect(pool.reduce((a, r) => a + Number(r[4]), 0)).toBe(pooled.n);
-    // границы у реплик СВОИ — усреднить построчно нельзя, ради этого пул и нужен
+    // the replications have THEIR OWN edges — they cannot be averaged row by row, that is what the pool is for
     const края = poolResults.map((r) => r.leadDist!.hist.hi);
     expect(new Set(края).size).toBe(3);
   });
@@ -663,7 +663,7 @@ describe('Ф51-Б1 ревью: пул на экране обязан быть и
   it('slo.csv: доля с экрана есть строкой pool по КАЖДОМУ порогу', () => {
     const { rows } = parseCsv(sloCsv(poolResults, pooled)!);
     const pool = rows.filter((r) => r[0] === POOL_LABEL);
-    expect(pool).toHaveLength(2); // два порога
+    expect(pool).toHaveLength(2); // two thresholds
     pool.forEach((r, i) => {
       const s = pooled.slo[i]!;
       expect(Number(r[1])).toBe(s.threshold);
@@ -672,7 +672,7 @@ describe('Ф51-Б1 ревью: пул на экране обязан быть и
       expect(Number(r[4])).toBe(s.arrived);
       expect(Number(r[6])).toBeCloseTo(s.overAmongCompleted, 12);
     });
-    // знаменатель пула — СУММА по репликациям, а не первая из них
+    // the pool's denominator is the SUM over replications, not the first of them
     expect(Number(pool[0]![3])).toBe(poolResults.reduce((a, r) => a + r.leadTimes.length, 0));
     expect(Number(pool[0]![4])).toBe(poolResults.reduce((a, r) => a + r.arrivals, 0));
   });
@@ -689,26 +689,26 @@ describe('Ф51-Б1 ревью: пул на экране обязан быть и
       const f = files.find((x) => x.name === name)!;
       expect(parseCsv(f.content()).rows.some((r) => r[0] === POOL_LABEL), name).toBe(true);
     }
-    // и это ровно то число, что показывает панель
+    // and this is exactly the number the panel shows
     const строки = parseCsv(files.find((f) => f.name === 'lead-dist.csv')!.content()).rows;
     const p95 = строки.find((r) => r[0] === POOL_LABEL && r[1] === 'p95')!;
     expect(Number(p95[2])).toBeCloseTo(pooled.p95, 12);
   });
 
   /**
-   * 🔴 РЕВЬЮ: ПОВТОР ПО ВЫГРУЗКЕ ВОСПРОИЗВОДИЛ ТОЛЬКО НУЛЕВУЮ РЕПЛИКАЦИЮ.
-   * `runCfgFromMeta` не нёс `replication`, поэтому при `replications: 3` в шапке
-   * цикл повтора давал одно и то же три раза.
+   * A REPEAT FROM THE EXPORT REPRODUCED ONLY REPLICATION ZERO.
+   * `runCfgFromMeta` did not carry `replication`, so with `replications: 3` in the header
+   * the repeat loop gave the same thing three times.
    */
   it('повтор по шапке воспроизводит КАЖДУЮ репликацию, а не нулевую трижды', () => {
     const снова = [0, 1, 2].map((r) => simulate(net, runCfgFromMeta(poolMeta, r)));
-    // бит-в-бит с исходными
+    // bit for bit with the originals
     снова.forEach((r, i) => {
       expect(JSON.stringify(r.leadTimes)).toBe(JSON.stringify(poolResults[i]!.leadTimes));
     });
-    // и они ДЕЙСТВИТЕЛЬНО различны — иначе замок выше зелен и у сломанного кода
+    // and they REALLY differ — otherwise the lock above is green for broken code too
     expect(new Set(снова.map((r) => r.leadTimes.length)).size).toBeGreaterThan(1);
-    // без индекса — прежнее поведение: нулевая репликация
+    // without an index — the previous behaviour: replication zero
     const без = simulate(net, runCfgFromMeta(poolMeta));
     expect(JSON.stringify(без.leadTimes)).toBe(JSON.stringify(poolResults[0]!.leadTimes));
     expect('replication' in runCfgFromMeta(poolMeta)).toBe(false);
@@ -716,14 +716,14 @@ describe('Ф51-Б1 ревью: пул на экране обязан быть и
   });
 
   /**
-   * 🔴 РЕВЬЮ: ЛЕНЬ БЫЛА ОБЪЯВЛЕНА В ДОКЕ, НО НЕ СДЕЛАНА — пять таблиц
-   * собирались ДО единого клика, на каждый рендер панели.
+   * LAZINESS WAS DECLARED IN THE DOC BUT NOT DONE — five tables
+   * were built BEFORE a single click, on every render of the panel.
    */
   it('файлы собираются ЛЕНИВО: список строится без единой сборки CSV', () => {
     /*
-     * Оракул независимый: считаем обращения к `leadDist`/`stations`/`leadTimes`
-     * через геттеры на копии результатов. Прежний код давал 5+ обращений на
-     * ПОСТРОЕНИЕ СПИСКА; ленивый обязан дать ноль.
+     * An independent oracle: we count accesses to `leadDist`/`stations`/`leadTimes`
+     * through getters on a copy of the results. The previous code gave 5+ accesses for
+     * BUILDING THE LIST; the lazy one must give zero.
      */
     let обращений = 0;
     const шпион = poolResults.map((r) => {
@@ -735,14 +735,14 @@ describe('Ф51-Б1 ревью: пул на экране обязан быть и
     });
     const files = runExportFiles(net, шпион, poolMeta);
     const наСписок = обращений;
-    // список знает состав по ДЕШЁВОМУ признаку, но всё же смотрит в поле —
-    // допустимо не больше одного взгляда на репликацию на каждый признак
+    // the list knows its content by a CHEAP sign but still looks at the field —
+    // no more than one look per replication per sign is acceptable
     expect(наСписок).toBeLessThanOrEqual(шпион.length * 2);
     const до = обращений;
     files.find((f) => f.name === 'lead-dist.csv')!.content();
-    // а вот СБОРКА обязана читать данные — иначе «ленивый» файл просто пуст
+    // while the BUILD must read the data — otherwise the "lazy" file is simply empty
     expect(обращений).toBeGreaterThan(до);
-    // состав списка от лени не изменился
+    // the content of the list did not change because of laziness
     for (const n of ['lead-dist.csv', 'lead-hist.csv', 'slo.csv', 'station-waits.csv']) {
       expect(files.map((f) => f.name)).toContain(n);
     }
@@ -750,11 +750,11 @@ describe('Ф51-Б1 ревью: пул на экране обязан быть и
 });
 
 /**
- * 🔴 РЕВЬЮ MED-3: ХВОСТ СТАНЦИИ — МЕТРИКА ПО ДОЖДАВШИМСЯ, А ЗНАМЕНАТЕЛЬ НЕ БЫЛ
- * НАЗВАН НИГДЕ. `st.waits` наполняется при СТАРТЕ обслуживания, поэтому ушедшие
- * по нетерпению в `Wq*`/`WqMax` не входят, и `WqMax` упирается в само терпение.
- * Замер (терпение det=5, λ=1.6, μ=1): дождались 98 487, ушли 61 263 (38.3 %),
- * `WqMax = 4.999999`. В `stations.csv` колонки `abandoned` не было вовсе.
+ * THE STATION TAIL IS A METRIC OVER THOSE WHO WERE SERVED, AND THE DENOMINATOR WAS
+ * NAMED NOWHERE. `st.waits` is filled at the START of service, so those who abandoned
+ * out of impatience are not in `Wq*`/`WqMax`, and `WqMax` is capped by the patience itself.
+ * Measured (patience det=5, λ=1.6, μ=1): served 98 487, abandoned 61 263 (38.3 %),
+ * `WqMax = 4.999999`. `stations.csv` had no `abandoned` column at all.
  */
 describe('Ф51-Б1 ревью: знаменатель хвоста станции назван в выгрузке', () => {
   const сТерпением: NetworkCfg = {
@@ -773,31 +773,31 @@ describe('Ф51-Б1 ревью: знаменатель хвоста станци�
   it('сцена не вырождена: ушедших ДЕЙСТВИТЕЛЬНО много, и WqMax прижат к терпению', () => {
     expect(st.abandoned!).toBeGreaterThan(10_000);
     expect(st.abandoned! / (st.served + st.abandoned!)).toBeGreaterThan(0.3);
-    // ⚠ вот он, потолок: худшее ожидание не может превысить терпение 5
+    // ⚠ here is the ceiling: the worst wait cannot exceed the patience of 5
     expect(st.WqMax!).toBeLessThanOrEqual(5);
     expect(st.WqMax!).toBeGreaterThan(4.99);
-    // знаменатель хвоста — ровно дождавшиеся
+    // the tail's denominator is exactly those who were served
     expect(st.waitSample!.seen).toBe(st.served);
   });
 
   it('stations.csv несёт abandoned РЯДОМ с served — иначе «худший ждал 5.0» = «все»', () => {
     const { header, rows } = parseCsv(stationsCsv(сТерпением, потери));
     expect(header).toContain('abandoned');
-    // именно РЯДОМ: знаменатель, оторванный от числителя, теряется при фильтрации
+    // exactly NEXT to it: a denominator torn from the numerator is lost when filtering
     expect(header.indexOf('abandoned')).toBe(header.indexOf('served') + 1);
     const iA = header.indexOf('abandoned');
     const iS = header.indexOf('served');
     expect(Number(rows[0]![iA])).toBe(st.abandoned);
     expect(Number(rows[0]![iS])).toBe(st.served);
-    // и число не ноль и не пусто — иначе колонка есть, а правды в ней нет
+    // and the number is neither zero nor empty — otherwise the column exists but holds no truth
     expect(Number(rows[0]![iA])).toBeGreaterThan(10_000);
-    // хвост в тех же строках — читатель видит обе величины сразу
+    // the tail is in the same rows — the reader sees both quantities at once
     expect(header).toContain('WqMax');
     expect(Number(rows[0]![header.indexOf('WqMax')])).toBeLessThanOrEqual(5);
   });
 
   it('без терпения колонки abandoned НЕТ вовсе (условность, как у полей движка)', () => {
-    // ноль читался бы как «никто не уходил», а правда — «такой величины тут нет»
+    // a zero would read as "nobody left", while the truth is "there is no such quantity here"
     expect(parseCsv(stationsCsv(net, results)).header).not.toContain('abandoned');
   });
 });

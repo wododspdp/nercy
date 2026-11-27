@@ -5,11 +5,12 @@ import type { Task, Config } from '@ops/tasks';
 import { lostCount, type LossBasis } from './losses.js';
 
 /**
- * Б-376: что сводка задачи тренажёра считает потерей — мёртвая очередь + отказ на входе, БЕЗ ушедших не дождавшись.
- * Это определение `lossShare` из `@ops/solver` (pass-rate.ts), которым судит вердикт (`passRateWithLoss`) — строка
- * «потеряно» обязана совпадать с тем, за что не сдано. Это НЕ базис экономики (`ECONOMICS_LOSS_BASIS` = 'all', с
- * ушедшими, Б-60): у задач тренажёра терпения нет (`TaskDSL` его не знает), поэтому числа сейчас не расходятся,
- * но определения разные — и появись терпение в задачах, менять надо оба места (вердикт солвера и эту сводку) вместе.
+ * What the trainer task summary counts as a loss: dead-letter queue + rejection at the entrance, WITHOUT those who
+ * left without waiting. This is the definition of `lossShare` from `@ops/solver` (pass-rate.ts) that the verdict uses
+ * (`passRateWithLoss`) — the "lost" line must match what the task is failed for. It is NOT the economics basis
+ * (`ECONOMICS_LOSS_BASIS` = 'all', including those who left): trainer tasks have no patience (`TaskDSL` does not
+ * know it), so the numbers do not diverge today, but the definitions differ — and if patience appears in tasks,
+ * both places (the solver verdict and this summary) must be changed together.
  */
 export const TASK_LOSS_BASIS: LossBasis = 'dropped+dlq';
 
@@ -29,46 +30,47 @@ export interface RunSummary {
   pass: boolean;
   passRate: number;
   p95: number;
-  /** SD p95 между репликациями — для sim-допуска (predict-режим, Прил.E) */
+  /** SD of p95 across replications — for the sim tolerance (predict mode) */
   p95Sd: number;
   /**
-   * ДОВЕРИТЕЛЬНЫЙ ИНТЕРВАЛ на p95 (t-интервал по репликациям, 95 %).
+   * CONFIDENCE INTERVAL for p95 (t-interval over replications, 95 %).
    *
-   * Аудит 15.09: главное число продукта отдавалось голым средним. Замер на
-   * тридцати репликациях (ρ=0.85, cv=1.5): среднее 34.92 при min 30.53 и
-   * max 47.20 — разброс почти в полтора раза. Человек видел одно число и не имел
-   * способа узнать, что при следующем прогоне оно уедет; решение «уложились в
-   * SLO или нет» принималось по точке, лежащей внутри собственного шума.
+   * The main number of the product used to be shown as a bare mean. Measured on
+   * thirty replications (ρ=0.85, cv=1.5): mean 34.92 with min 30.53 and max
+   * 47.20 — a spread of almost 1.5×. The user saw one number and had no way to
+   * know that it would move on the next run; the decision "within SLO or not"
+   * was made from a point lying inside its own noise.
    *
-   * Интервал считает `@ops/analytic` (t по n−1 степеням свободы): ядро остаётся
-   * без статистики — инвариант проекта, ядро чистое.
+   * The interval is computed by `@ops/analytic` (t with n−1 degrees of freedom):
+   * the core stays free of statistics — a project invariant, the core is pure.
    *
-   * 🔴 ЧТО ЭТОТ ИНТЕРВАЛ НЕ ДЕЛАЕТ (независимое ревью 15.09). Его мишень —
-   * среднее p95 репликации ТАКОЙ ЖЕ длины, а не стационарный p95 системы.
-   * Замер покрытия истины по 200 наборов на сцену, в окне продукта (warmup 1 000,
-   * horizon 8 000): экспоненциальная ρ=0.6 → 91.5/96.0/95.5 % при R=5/20/100;
-   * ρ=0.85 cv=1.5 → 91.0/91.5/94.0 %; тяжёлый хвост cv=4 ρ=0.8 → 79.0/76.0/70.5 %.
-   * На тяжёлом хвосте покрытие ПАДАЕТ с ростом R: короткое окно даёт смещённую
-   * вниз оценку (−6.5 %), а интервал вокруг неё сжимается. Репликации давят шум,
-   * смещение давит длина окна. Поэтому ярлык «95 %» на экране назван НОМИНАЛЬНЫМ
-   * и стоит РЯДОМ с оговоркой, что это разброс МЕЖДУ репликациями
-   * (см. `p95-interval.ts` и `P95Line`), а не гарантия по истине.
+   * 🔴 WHAT THIS INTERVAL DOES NOT DO. Its target is the mean p95 of a
+   * replication of THE SAME length, not the stationary p95 of the system.
+   * Coverage of the truth measured over 200 sets per scene, in the product
+   * window (warmup 1 000, horizon 8 000): exponential ρ=0.6 → 91.5/96.0/95.5 %
+   * at R=5/20/100; ρ=0.85 cv=1.5 → 91.0/91.5/94.0 %; heavy tail cv=4 ρ=0.8 →
+   * 79.0/76.0/70.5 %. On the heavy tail the coverage DROPS as R grows: a short
+   * window gives a downward-biased estimate (−6.5 %), and the interval around
+   * it shrinks. Replications suppress noise; the bias is suppressed by the
+   * window length. So the "95 %" label on screen is called NOMINAL and stands
+   * NEXT to the caveat that this is the spread BETWEEN replications (see
+   * `p95-interval.ts` and `P95Line`), not a guarantee about the truth.
    */
   p95Ci: { lo: number; hi: number };
-  /** сколько репликаций стоит за интервалом — без этого ширина ни о чём не говорит */
+  /** how many replications are behind the interval — without it the width says nothing */
   replications: number;
   /**
-   * Уровень доверия интервала. Поле НЕОБЯЗАТЕЛЬНОЕ только ради рукописных
-   * сводок в тестах соседних модулей; `summarize` заполняет его всегда
-   * (замок — `p95-interval.test.ts`).
+   * Confidence level of the interval. The field is OPTIONAL only for the sake
+   * of hand-written summaries in tests of neighbouring modules; `summarize`
+   * always fills it (covered by `p95-interval.test.ts`).
    */
   p95CiLevel?: number;
   /**
-   * ПРИЗНАК «МАЛО ДАННЫХ». Присутствует ТОЛЬКО когда с интервалом что-то не так:
-   * годных репликаций меньше запрошенных, их меньше двух, или нижняя граница
-   * упёрлась в ноль. Само наличие поля и есть предупреждение — экран обязан его
-   * показать (аудит 15.09: R=1 давал `[NaN; NaN]`, R=3 — отрицательную границу,
-   * реплика без выходов — `p95 NaN`, и ни один из трёх случаев не был назван).
+   * "NOT ENOUGH DATA" FLAG. Present ONLY when something is wrong with the
+   * interval: fewer usable replications than requested, fewer than two, or the
+   * lower bound hit zero. The presence of the field is the warning itself — the
+   * screen must show it (R=1 used to give `[NaN; NaN]`, R=3 a negative bound, a
+   * replication without departures `p95 NaN`, and none of the three was named).
    */
   p95Weak?: { usable: number; clampedAtZero: boolean };
   slo: number;
@@ -76,20 +78,21 @@ export interface RunSummary {
   budget: number;
   withinBudget: boolean;
   stations: StationView[];
-  /** узел с макс. вкладом в задержку — истина движка для диагноза */
+  /** node with the largest contribution to the delay — the engine's ground truth for the diagnosis */
   bottleneck: string | null;
   /**
-   * 🔴 Ф54 (найдено независимым ревью): ДОРОГИ И ПОТЕРЬ НА ЭКРАНЕ НЕ БЫЛО.
+   * 🔴 TRAVEL AND LOSSES USED TO BE MISSING FROM THE SCREEN.
    *
-   * Замер ревьюера на задаче с плечом: человеку показывали два зелёных узла
-   * (ρ=0.40) и p95=12.8, тогда как 69 % времени цикла давала дорога, которой в
-   * таблице не существовало. Назвать её узким местом было нельзя в принципе:
-   * `bottleneck` выбирался только среди станций.
+   * Measured on a task with a transit leg: the user was shown two green nodes
+   * (ρ=0.40) and p95=12.8, while 69 % of the cycle time came from the transit,
+   * which did not exist in the table. It could not be named the bottleneck in
+   * principle: `bottleneck` was chosen among stations only.
    *
-   * Поля УСЛОВНЫЕ: у задачи без дороги/потерь их нет, и панели остаются теми же.
+   * The fields are CONDITIONAL: a task without transit/losses does not have
+   * them, and the panels stay the same.
    */
   transits?: Array<{ id: string; meanTime: number; inTransitMean: number; share: number }>;
-  /** сколько заявок потеряно (мёртвая очередь + отказ на входе) и какая это доля прошедших */
+  /** how many jobs were lost (dead-letter queue + rejection at the entrance) and what share of those that passed it is */
   loss?: { count: number; share: number; maxAllowed: number };
 }
 
@@ -106,7 +109,7 @@ function meanBy(rs: RunResult[], stationId: string, pick: (m: RunResult['station
   return n > 0 ? s / n : 0;
 }
 
-/** Агрегирует репликации в сводку для UI и диагноза. */
+/** Aggregates replications into a summary for the UI and the diagnosis. */
 export function summarize(
   task: Task,
   config: Config,
@@ -114,16 +117,17 @@ export function summarize(
   kind: 'visible' | 'hidden',
 ): RunSummary {
   /*
-   * 🔴 Проверка 17.09: вердикт судит ТЕМ ЖЕ критерием, что и солвер. Голый
-   * `passRate` смотрел только p95 выживших — задача с потерей 40.8 % спроса
-   * получала «СДАНО», а лимит `slo.maxLossRate` не участвовал вовсе.
+   * 🔴 The verdict uses THE SAME criterion as the solver. A bare `passRate`
+   * looked only at the p95 of survivors — a task losing 40.8 % of the demand
+   * got "PASSED", and the `slo.maxLossRate` limit was not involved at all.
    */
   const pr = passRateWithLoss(results, task.slo.p95LeadTime, task.slo.maxLossRate);
   /*
-   * Точка, интервал и признак «мало данных» приходят ИЗ ОДНОГО места
-   * (`p95Estimate`), по одному и тому же набору годных репликаций. Раньше среднее
-   * считал `acrossReps`, а интервал — отдельный вызов по сырому массиву: при
-   * реплике без выходов они расходились (среднее NaN, интервал NaN) и молчали оба.
+   * The point, the interval and the "not enough data" flag come FROM ONE place
+   * (`p95Estimate`), from one and the same set of usable replications. The
+   * mean used to come from `acrossReps` and the interval from a separate call
+   * on the raw array: with a replication without departures they diverged
+   * (mean NaN, interval NaN) and both stayed silent.
    */
   const est = p95Estimate(results.map((r) => r.leadP95));
   const p95 = est.p95;
@@ -131,7 +135,7 @@ export function summarize(
   const p95Weak = est.usable < est.replications || est.usable < 2 || est.clampedAtZero
     ? { usable: est.usable, clampedAtZero: est.clampedAtZero }
     : undefined;
-  // среднее время цикла — знаменатель для «какую долю занимает дорога»
+  // mean cycle time — the denominator for "what share the transit takes"
   const leadMean = acrossReps(results, (r) => r.leadMean).mean;
   const cost = configCost(task, config);
   const withinBudget = cost <= task.budget;
@@ -157,8 +161,9 @@ export function summarize(
   }
 
   /*
-   * Вклад дороги во время цикла: доля «сколько из среднего времени прохода
-   * заняла именно она». Без этого числа человек видит p95 и не видит причины.
+   * Contribution of a transit to the cycle time: the share "how much of the
+   * mean lead time it took". Without this number the user sees p95 and does not
+   * see the cause.
    */
   const transitViews = (task.transits ?? []).map((tr) => {
     const meanTime = meanTransit(results, tr.id, (m) => m.meanTime);
@@ -169,7 +174,7 @@ export function summarize(
       share: leadMean > 0 ? meanTime / leadMean : NaN,
     };
   });
-  // Б-376: потеря задачи тренажёра — базис `TASK_LOSS_BASIS` (см. его комментарий: тот же, что судит вердикт)
+  // loss of a trainer task uses the `TASK_LOSS_BASIS` basis (see its comment: the same one the verdict uses)
   const lost = results.reduce((a, r) => a + lostCount(r, TASK_LOSS_BASIS), 0) / Math.max(1, results.length);
   const departures = results.reduce((a, r) => a + r.departures, 0) / Math.max(1, results.length);
   const прошли = lost + departures;
@@ -197,7 +202,7 @@ export function summarize(
   };
 }
 
-/** Среднее по репликациям для метрики ДОРОГИ (её метрики условные — их может не быть). */
+/** Mean over replications for a TRANSIT metric (its metrics are conditional — they may be absent). */
 function meanTransit(rs: RunResult[], id: string, pick: (m: NonNullable<RunResult['transits']>[number]) => number): number {
   let s = 0;
   let n = 0;

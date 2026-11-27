@@ -1,68 +1,75 @@
 /**
- * Ф51-Б3 — ОТКУДА неопределённость, а не только ГДЕ долго.
+ * WHERE the uncertainty comes from, not only WHERE the time is spent.
  *
- * ── Три РАЗНЫХ вопроса, которые до сих пор сливались в один ──────────────────
+ * ── Three DIFFERENT questions that are easy to merge into one ────────────────
  *
- * `StationMetrics.delayContribution` отвечает ровно на один вопрос: ГДЕ КОПИТСЯ
- * ОЖИДАНИЕ. Это вопрос про УРОВЕНЬ. Из него не следует ни второй вопрос, ни
- * третий, и подмена одного другим — самая дорогая ошибка чтения отчёта:
+ * `StationMetrics.delayContribution` answers exactly one question: WHERE THE
+ * WAITING ACCUMULATES. That is a question about the LEVEL. Neither the second
+ * nor the third question follows from it, and substituting one for another is
+ * the most expensive mistake when reading the report:
  *
- *  1. ГДЕ ДОЛГО      → `delayContribution` (сумма ожиданий на узле).
- *  2. ЧТО ДВИГАЕТ РЕЗУЛЬТАТ → торнадо: на сколько процентов изменится итог, если
- *     параметр сдвинуть на процент (`tornado`). Это вопрос про ПРОИЗВОДНУЮ, и
- *     максимум производной не обязан стоять там же, где максимум уровня.
- *  3. КТО ИСТОЧНИК РАЗБРОСА → разложение дисперсии итога по узлам
- *     (`decomposeVariance`). Это вопрос про ВТОРОЙ МОМЕНТ, и он тоже свой.
+ *  1. WHERE IT IS SLOW → `delayContribution` (sum of waits at the node).
+ *  2. WHAT MOVES THE RESULT → tornado: by how many percent the outcome changes
+ *     when a parameter is shifted by one percent (`tornado`). That is a question
+ *     about the DERIVATIVE, and the maximum of the derivative need not sit where
+ *     the maximum of the level does.
+ *  3. WHO IS THE SOURCE OF THE SPREAD → decomposition of the outcome variance by
+ *     node (`decomposeVariance`). That is a question about the SECOND MOMENT,
+ *     and it is a separate one too.
  *
- * Замер сцены `DIVERGENT_SCENE` (см. `sensitivity.test.ts`) показывает все три
- * ответа РАЗНЫМИ узлами на одной сети — иначе фаза не имела бы смысла.
+ * The measurement on `DIVERGENT_SCENE` (see `sensitivity.test.ts`) shows all
+ * three answers as DIFFERENT nodes of one network — otherwise this module would
+ * be pointless.
  *
- * ── Почему эластичность считается ПРОГОНОМ, а не производной ─────────────────
+ * ── Why elasticity is computed by a RUN, not as a derivative ─────────────────
  *
- * Закрытых форм для этих сетей нет (в этом весь проект: Кингман — приближение и
- * только для одного узла). Поэтому δрезультат/δпараметр берётся ЧЕСТНО: сеть со
- * сдвинутым параметром прогоняется движком.
+ * These networks have no closed forms (that is the whole point of the project:
+ * Kingman is an approximation and only for a single node). So δresult/δparameter
+ * is taken the direct way: the network with the shifted parameter is run through
+ * the engine.
  *
- * ── CRN обязателен, иначе эффект тонет в шуме ────────────────────────────────
+ * ── CRN is mandatory, otherwise the effect drowns in noise ───────────────────
  *
- * Движок выводит субсиды как `hashSeed(root, rep, nodeId, поток)` (`sim.ts`).
- * Значит при ОДНОМ корневом сиде и ОДНИХ индексах репликаций сдвинутая сеть
- * получает ТЕ ЖЕ потоки случайности, что и база: разность «сдвиг вверх минус
- * сдвиг вниз» считается ПО РЕПЛИКАЦИИ и только потом усредняется — тот же
- * приём, что в `scenarios.ts` (парные разности на общих сидах).
+ * The engine derives sub-seeds as `hashSeed(root, rep, nodeId, stream)`
+ * (`sim.ts`). So with the SAME root seed and the SAME replication indices the
+ * shifted network gets THE SAME random streams as the base: the difference
+ * "shift up minus shift down" is computed PER REPLICATION and only then
+ * averaged — the same technique as in `scenarios.ts` (paired differences on
+ * common seeds).
  *
- * ⚠ Граница честности CRN НАЗЫВАЕТСЯ ЗАМЕРОМ, А НЕ ДОГАДКОЙ. Напрашивается
- * рассуждение «на приборах и буфере порядок потребления потоков плывёт, значит
- * выигрыш меньше, чем на τ/cv/λ». Ревью Ф51-Б3 его ПРОВЕРИЛО и ОПРОВЕРГЛО:
- * лучшим рычагом сети по выигрышу CRN оказался как раз буфер (×63.5), а худшими
- * — два τ/cv (×1.8). Поэтому выигрыш теперь МЕРЯЕТСЯ на каждом рычаге
- * (`TornadoEntry.crnGain`, оценка без единого лишнего прогона — см. `crnGainOf`),
- * а умозрительная метка strong/weak удалена. Подробности и таблица замера — над
- * `listSensitivityParams`.
+ * ⚠ How well CRN works is MEASURED, NOT GUESSED. The tempting argument is "for
+ * servers and buffer the order in which streams are consumed drifts, so the gain
+ * is smaller than for τ/cv/λ". That was CHECKED and REFUTED: the lever with the
+ * best CRN gain in the network turned out to be the buffer (×63.5), and the
+ * worst were two τ/cv levers (×1.8). So the gain is now MEASURED on every lever
+ * (`TornadoEntry.crnGain`, estimated without a single extra run — see
+ * `crnGainOf`), and the speculative strong/weak label was removed. Details and
+ * the measurement table are above `listSensitivityParams`.
  *
- * ── Сопоставимость параметров РАЗНОЙ РАЗМЕРНОСТИ ─────────────────────────────
+ * ── Comparability of parameters with DIFFERENT UNITS ─────────────────────────
  *
- * λ измеряется в 1/время, τ — во времени, cv безразмерен, приборы — штуки.
- * Складывать их сдвиги нельзя. Сопоставимость достигается ДВУМЯ шагами:
+ * λ is measured in 1/time, τ in time, cv is dimensionless, servers are a count.
+ * Their shifts cannot be added up. Comparability is achieved in TWO steps:
  *
- *  (а) КАЖДЫЙ параметр двигается на ОДНУ И ТУ ЖЕ ОТНОСИТЕЛЬНУЮ величину
- *      (`shift`, дефолт ±10 %), а не на «плюс единицу»;
- *  (б) отклик нормируется на базовое значение метрики, и в отчёт идёт
- *      БЕЗРАЗМЕРНАЯ эластичность E = (Δy/ȳ) / (Δθ/θ) — «на сколько процентов
- *      изменится итог, если параметр изменить на процент».
+ *  (a) EVERY parameter is moved by THE SAME RELATIVE amount (`shift`, default
+ *      ±10 %), not by "plus one unit";
+ *  (b) the response is normalised by the base value of the metric, and the
+ *      report shows the DIMENSIONLESS elasticity E = (Δy/ȳ) / (Δθ/θ) — "by how
+ *      many percent the outcome changes if the parameter changes by a percent".
  *
- * ⚠ Целочисленные параметры (приборы, буфер) округляются, и фактический сдвиг
- * получается НЕ равным номинальному: 1 прибор нельзя сдвинуть на 10 %. Поэтому
- * делится на ФАКТИЧЕСКИЙ сдвиг (`relUp`/`relDown`), а сам факт округления
- * помечается флагом `rounded` — ранг такого параметра получен на другом плече,
- * и молчать об этом нельзя.
+ * ⚠ Integer parameters (servers, buffer) are rounded, so the actual shift is
+ * NOT equal to the nominal one: 1 server cannot be shifted by 10 %. Therefore
+ * the division uses the ACTUAL shift (`relUp`/`relDown`), and the rounding
+ * itself is flagged with `rounded` — the rank of such a parameter was obtained
+ * on a different arm, and that must not be passed over in silence.
  *
- * ⚠ И всё равно: РАНГ ЗАДАЁТСЯ РАЗМЕРОМ СДВИГА. При ±1 % и ±30 % порядок может
- * отличаться (сети нелинейны, вблизи ρ→1 особенно). Величина `shift` печатается
- * в отчёте и в подписи UI — рейтинг без неё не имеет смысла.
+ * ⚠ And still: THE RANK IS DETERMINED BY THE SHIFT SIZE. At ±1 % and ±30 % the
+ * order may differ (the networks are non-linear, especially near ρ→1). The
+ * `shift` value is printed in the report and in the UI caption — a ranking
+ * without it is meaningless.
  */
 import { type RunResult } from '@ops/core';
-import { replicateReps } from './replicate-hook.js'; // U3-П12 (Б-845): пул повторов CLI, числа те же
+import { replicateReps } from './replicate-hook.js'; // CLI replication pool; the numbers are unchanged
 import { tCritical95 } from '@ops/analytic';
 import { QUANTILES_CV_DEAD, TAG_LABEL, deadCvProblem, edgePath, edgePathOf, extraParamOf, lateParamOf, paramValue, presenceMean, rangeProblem, shareLeverProblem, withParam, type ParamMark } from './param-marks.js';
 import { originOf, tagOf } from './origin.js';
@@ -72,14 +79,14 @@ import {
   type SandboxNet, type SandboxStation,
 } from './sandbox.js';
 
-/* ═══════════════════════ 0. метрики ═══════════════════════ */
+/* ═══════════════════════ 0. metrics ═══════════════════════ */
 
 export type SensMetricId = 'leadMean' | 'leadP95' | 'throughput' | 'Lsystem';
 
 export interface SensMetricDef {
   id: SensMetricId;
   label: string;
-  /** «меньше — лучше»: нужно только для словесной части вердикта */
+  /** "lower is better": only needed for the wording of the verdict */
   lowerIsBetter: boolean;
   pick: (r: RunResult) => number;
 }
@@ -97,34 +104,34 @@ export function sensMetric(id: SensMetricId): SensMetricDef {
   return m;
 }
 
-/* ═══════════════════════ 1. параметры сети ═══════════════════════ */
+/* ═══════════════════════ 1. network parameters ═══════════════════════ */
 
-/** W4b (М4): `presence` — присутствие человека пула в смене (`person.<id>.presence`, id рычага = путь метки). */
+/** `presence` — presence of a pool person in the shift (`person.<id>.presence`; the lever id equals the mark path). */
 export type SensParamKind = 'lambda' | 'sourceCv' | 'tau' | 'cv' | 'servers' | 'buffer' | 'route' | 'presence';
 
 /**
- * Один «рычаг» сети. Заблокированные рычаги в список ВХОДЯТ (с причиной):
- * пустое место в торнадо читается как «этот параметр не важен», а на деле он
- * может быть просто не сдвигаемым — и это другой ответ.
+ * One "lever" of the network. Blocked levers ARE included in the list (with a
+ * reason): an empty slot in the tornado reads as "this parameter does not
+ * matter", while in fact it may simply be non-shiftable — a different answer.
  */
 export interface SensParam {
-  /** стабильный ключ: `SRC.lambda`, `S1.tau`, `S1>S2.route` */
+  /** stable key: `SRC.lambda`, `S1.tau`, `S1>S2.route` */
   id: string;
   label: string;
   kind: SensParamKind;
-  /** узел-владелец (для сравнения с `delayContribution`) */
+  /** owning node (for comparison with `delayContribution`) */
   nodeId: string;
   value: number;
-  /** непустая строка = двигать нельзя, и вот почему */
+  /** non-empty string = must not be moved, and this is why */
   blocked?: string;
   /**
-   * Аудит 41217ee (MED-3): доля 0 с вилкой — относительный сдвиг от нуля не определён, но перебор её считает;
-   * торнадо «по вилкам» двигает её АБСОЛЮТНО до края вилки (`withParam`): размах есть, эластичности нет.
+   * A share of 0 with a range: a relative shift from zero is undefined, yet the sweep does cover it;
+   * the "by ranges" tornado moves it ABSOLUTELY to the edge of the range (`withParam`): there is a swing but no elasticity.
    */
   absolute?: true;
 }
 
-/** Целочисленные рычаги: их нельзя сдвинуть на произвольный процент. */
+/** Integer levers: they cannot be shifted by an arbitrary percentage. */
 const INT_KINDS: ReadonlySet<SensParamKind> = new Set<SensParamKind>(['servers', 'buffer']);
 
 export function isIntegerParam(kind: SensParamKind): boolean {
@@ -132,65 +139,68 @@ export function isIntegerParam(kind: SensParamKind): boolean {
 }
 
 /**
- * ⚠ ЗДЕСЬ БЫЛА ФУНКЦИЯ `crnStrengthOf(kind)`, ДЕЛИВШАЯ РЫЧАГИ НА strong/weak
- * ПО ВИДУ. Она УДАЛЕНА ревью Ф51-Б3 (H-4), потому что ЗАМЕР её опроверг.
+ * ⚠ THERE USED TO BE A FUNCTION `crnStrengthOf(kind)` HERE THAT SPLIT LEVERS
+ * INTO strong/weak BY KIND. It was REMOVED because a MEASUREMENT refuted it.
  *
- * Рассуждение было такое: τ и cv меняют длину обслуживания, но розыгрыш всё
- * равно один на заявку, поэтому нумерация не сбивается («strong»); приборы,
- * буфер и доли меняют, КТО и КОГДА попадёт на обслуживание («weak»). Звучит
- * убедительно — и не соответствует действительности.
+ * The reasoning was: τ and cv change the service length, but there is still one
+ * draw per job, so the numbering does not get out of step ("strong"); servers,
+ * buffer and shares change WHO gets served and WHEN ("weak"). It sounds
+ * convincing — and does not match reality.
  *
- * ЗАМЕР (выигрыш = SE эластичности на независимых сидах / SE на общих; сцена
- * SRC→A(буфер 20)→{B 0.6, C 0.4}→SINK, R=10, seed=42, 11 подвижных рычагов):
+ * MEASUREMENT (gain = SE of the elasticity on independent seeds / SE on common
+ * seeds; scene SRC→A(buffer 20)→{B 0.6, C 0.4}→SINK, R=10, seed=42, 11 movable
+ * levers):
  *
- *   «weak»   A.buffer      ×63.5   ← ЛУЧШИЙ рычаг сети носил подпись «CRN слабый»
- *   «strong» B.cv          ×46.4
- *   «strong» B.tau         ×33.8
- *   «strong» A.cv          ×20.8
- *   «strong» SRC.cv        ×17.3
- *   «strong» A.tau         ×7.4
- *   «strong» SRC.lambda    ×2.6
- *   «weak»   A>B.route     ×2.0
- *   «weak»   A>C.route     ×1.9
- *   «strong» C.tau         ×1.8
- *   «strong» C.cv          ×1.8   ← ХУДШИЙ рычаг сети носил подпись «CRN сильный»
+ *   "weak"   A.buffer      ×63.5   ← the BEST lever of the network was labelled "weak CRN"
+ *   "strong" B.cv          ×46.4
+ *   "strong" B.tau         ×33.8
+ *   "strong" A.cv          ×20.8
+ *   "strong" SRC.cv        ×17.3
+ *   "strong" A.tau         ×7.4
+ *   "strong" SRC.lambda    ×2.6
+ *   "weak"   A>B.route     ×2.0
+ *   "weak"   A>C.route     ×1.9
+ *   "strong" C.tau         ×1.8
+ *   "strong" C.cv          ×1.8   ← the WORST lever of the network was labelled "strong CRN"
  *
- * Средний выигрыш «слабых» 22.5 против 16.5 у «сильных»: метка не просто
- * бесполезна, она смотрит В ДРУГУЮ СТОРОНУ. На `divergentScene` то же самое:
- * «weak» FRAGILE.servers ×2.1 неотличим от «strong» FRAGILE.tau ×1.8, а «weak»
- * FRAGILE>SINK.route даёт ×0.66 — там CRN РЕАЛЬНО ХУЖЕ независимых сидов, и
- * старая подпись «слабый» не отличала «слабый» от «вредный».
+ * Mean gain of the "weak" ones is 22.5 versus 16.5 for the "strong" ones: the
+ * label is not merely useless, it points THE WRONG WAY. Same on
+ * `divergentScene`: "weak" FRAGILE.servers ×2.1 is indistinguishable from
+ * "strong" FRAGILE.tau ×1.8, and "weak" FRAGILE>SINK.route gives ×0.66 — there
+ * CRN is ACTUALLY WORSE than independent seeds, and the old "weak" label did
+ * not tell "weak" from "harmful".
  *
- * Собственный замок блока мерил ОДИН рычаг (FRAGILE.tau, ×2.65) и обобщал его
- * на таксономию из шести видов — ровно тот вид пруфа, который проект запрещает.
+ * The original regression test measured ONE lever (FRAGILE.tau, ×2.65) and
+ * generalised it to a taxonomy of six kinds — proof by a single example.
  *
- * Замена — `TornadoEntry.crnGain`: ИЗМЕРЕННЫЙ выигрыш, см. `pairedElasticity`.
- * Врущая подпись хуже отсутствующей, а измеренная лучше обеих.
+ * The replacement is `TornadoEntry.crnGain`: the MEASURED gain, see
+ * `pairedElasticity`. A lying label is worse than a missing one, and a measured
+ * one is better than both.
  */
 
 const stationLabel = (st: SandboxStation): string => (st.label ? `${st.id} «${st.label}»` : st.id);
 
 /**
- * Ф54-cls: «доля этого ребра ни на что не влияет».
+ * "The share of this edge affects nothing."
  *
- * Так бывает, когда узел размечен по классам и КАЖДОМУ классу доступен ровно
- * один выход: движок в этом случае не разыгрывает ребро вовсе (`pickEdge`
- * возвращает единственное доступное, не трогая ГСЧ), и сдвиг `prob` даёт
- * бит-в-бит тот же прогон.
+ * This happens when the node is tagged by class and EVERY class has exactly one
+ * available exit: the engine then does not draw the edge at all (`pickEdge`
+ * returns the only available one without touching the RNG), and shifting `prob`
+ * yields a bit-for-bit identical run.
  */
 function classRouteDead(net: SandboxNet, st: SandboxStation): boolean {
   if (!st.out.some((e) => e.classes !== undefined)) return false;
   const classes = net.source.classes ?? [];
   if (classes.length === 0) return false;
-  // рычаг честен, если хоть один класс реально выбирает между двумя доступными рёбрами
+  // the lever is genuine if at least one class really chooses between two available edges
   return !classes.some(
     (c) => st.out.filter((e) => (e.classes === undefined || e.classes.includes(c.id)) && e.prob > 0).length >= 2,
   );
 }
 
 /**
- * Все рычаги сети — и подвижные, и заблокированные.
- * Порядок стабилен: источник, затем станции в порядке сети.
+ * All levers of the network — both movable and blocked.
+ * The order is stable: the source, then stations in network order.
  */
 export function listSensitivityParams(net: SandboxNet): SensParam[] {
   const out: SensParam[] = [];
@@ -233,7 +243,7 @@ export function listSensitivityParams(net: SandboxNet): SensParam[] {
       kind: 'cv',
       nodeId: st.id,
       value: st.serviceCv,
-      // ревью слияния U1 (M1): при форме по квантилям cv мёртв — сдвиг дал бы «нулевой эффект», а не знание
+      // with a quantile-defined shape cv is dead — a shift would give a "zero effect", not knowledge
       ...(st.shape === 'quantiles'
         ? { blocked: QUANTILES_CV_DEAD }
         : st.serviceCv > 0
@@ -263,15 +273,15 @@ export function listSensitivityParams(net: SandboxNet): SensParam[] {
         : {}),
     });
     if (st.out.length >= 2) {
-      // аудит 41217ee (MED-4): два ребра в одну цель давали ДВА рычага с одним id (и сдвиг Σ = 1.4) — рычаг один на цель
+      // two edges to the same target used to produce TWO levers with one id (and a shifted Σ = 1.4) — one lever per target
       const seen = new Set<string>();
       for (const e of st.out) {
         if (seen.has(e.to)) continue;
         seen.add(e.to);
         const rest = st.out.reduce((a, x) => a + (x.to === e.to ? 0 : x.prob), 0);
         /*
-         * аудит 41217ee (MED-2): доли по типам заявок / меткам пути / окна времени — выход разыгрывается не по `prob`,
-         * сдвиг давал эластичность 0 и «неопределённость 0». Тот же текст, что у отказа перебора (`shareLeverProblem`).
+         * Shares by job type / path tags / time windows: the exit is not drawn by `prob`, so a shift
+         * gave elasticity 0 and "uncertainty 0". Same text as the sweep's refusal (`shareLeverProblem`).
          */
         const lever = shareLeverProblem(net, edgePath(st.id, e.to));
         out.push({
@@ -281,16 +291,16 @@ export function listSensitivityParams(net: SandboxNet): SensParam[] {
           nodeId: st.id,
           value: e.prob,
           /*
-           * 🔴 Ф54-cls (найдено независимым ревью): рычаг доли выдавался и на
-           * рёбрах, закрытых по классу. Замер ревьюера: сдвиг доли ПРИЁМ→FAST с
-           * 0.5 до 0.7 дал результат БИТ-В-БИТ тот же (TH 1.2003, p95 3.7397),
-           * потому что каждому классу доступно ровно одно ребро и розыгрыш
-           * вообще не происходит. Торнадо тратил R·2 прогонов на пустышку и
-           * ставил её в рейтинг рядом с настоящими рычагами.
+           * 🔴 The share lever used to be offered on class-restricted edges too.
+           * Measurement: shifting the share of the edge into FAST from 0.5 to 0.7
+           * gave a BIT-FOR-BIT identical result (TH 1.2003, p95 3.7397), because
+           * every class has exactly one available edge and no draw happens at
+           * all. The tornado spent R·2 runs on a dud and ranked it next to real
+           * levers.
            *
-           * Блокируется не «есть classes», а именно случай «у каждого типа
-           * здесь один выход»: пока хоть один класс выбирает между двумя
-           * доступными рёбрами, доля работает и рычаг честен.
+           * What is blocked is not "has classes" but precisely the case "every
+           * type has a single exit here": as long as at least one class chooses
+           * between two available edges, the share works and the lever is genuine.
            */
           ...(lever !== null ? { blocked: lever } : e.prob > 0 && rest > 0
             ? (classRouteDead(net, st)
@@ -302,9 +312,10 @@ export function listSensitivityParams(net: SandboxNet): SensParam[] {
     }
   }
   /*
-   * W4b (М4, сквозная проверка private reference case 24.11): присутствие людей пула — 92 % ожидания на private reference case («никого нет в
-   * смене»), а рычагов у торнадо не было: «что измерить» и «держится» его не видели. Рычаг — только у тех, чьё
-   * расписание задаёт вероятность «на месте» (иначе числа нет). Сдвиг — среднего по часам смен (форма сохраняется).
+   * Presence of pool people: it can account for most of the waiting ("nobody is on
+   * shift"), yet the tornado had no levers for it, so "what to measure" and "does it hold" could not see it.
+   * A lever exists only for people whose schedule defines a probability of being "on site" (otherwise there
+   * is no number). The shift is applied to the mean over shift hours (the shape is preserved).
    */
   for (const r of net.resources ?? []) {
     const p = presenceMean(r.staffing);
@@ -314,27 +325,27 @@ export function listSensitivityParams(net: SandboxNet): SensParam[] {
   return out;
 }
 
-/* ═══════════════════════ 2. сдвиг параметра ═══════════════════════ */
+/* ═══════════════════════ 2. parameter shift ═══════════════════════ */
 
 export type ShiftResult =
   | { ok: true; net: SandboxNet; actualRel: number; rounded: boolean }
   | { ok: false; reason: string };
 
 /**
- * Плечо засчитывается, только если ФАКТИЧЕСКИЙ сдвиг набрал хотя бы половину
- * запрошенного. Иначе получается тихая подмена: доля 0.995 при запросе +10 %
- * упирается в единицу и сдвигается на +0.5 %, а центральная разность делится на
- * почти целый размах — и «двустороннее» плечо на деле измеряет только нижнее.
- * Лучше честно объявить плечо несостоявшимся и посчитать одностороннюю оценку.
+ * An arm counts only if the ACTUAL shift reached at least half of the requested
+ * one. Otherwise a silent substitution happens: a share of 0.995 with a +10 %
+ * request hits one and shifts by +0.5 %, while the central difference divides by
+ * almost the full span — and the "two-sided" arm in fact measures only the lower
+ * one. Better to declare the arm failed and compute a one-sided estimate.
  */
 export const MIN_ARM_FRACTION = 0.5;
 
 const cloneStations = (net: SandboxNet): SandboxStation[] => net.stations.map((s) => ({ ...s, out: s.out.map((e) => ({ ...e })) }));
 
 /**
- * Сдвиг ОДНОГО параметра на относительную величину `rel` (0.1 = +10 %).
- * Возвращает ФАКТИЧЕСКИЙ относительный сдвиг: у целочисленных рычагов он не
- * равен запрошенному, и делить эластичность надо именно на фактический.
+ * Shift of ONE parameter by the relative amount `rel` (0.1 = +10 %).
+ * Returns the ACTUAL relative shift: for integer levers it differs from the
+ * requested one, and the elasticity must be divided by the actual one.
  */
 export function shiftParam(net: SandboxNet, paramId: string, rel: number): ShiftResult {
   if (!Number.isFinite(rel) || rel === 0) return { ok: false, reason: `сдвиг ${rel} не имеет смысла` };
@@ -342,7 +353,7 @@ export function shiftParam(net: SandboxNet, paramId: string, rel: number): Shift
   if (!param) return { ok: false, reason: `параметр «${paramId}» в этой сети не найден` };
   if (param.blocked !== undefined) return { ok: false, reason: param.blocked };
 
-  /** целочисленный сдвиг: округление + гарантия РЕАЛЬНОГО движения хотя бы на 1 */
+  /** integer shift: rounding + a guarantee of a REAL move by at least 1 */
   const intTarget = (value: number, min: number): number | null => {
     let next = Math.round(value * (1 + rel));
     if (next === value) next = value + (rel > 0 ? 1 : -1);
@@ -399,11 +410,11 @@ export function shiftParam(net: SandboxNet, paramId: string, rel: number): Shift
       const restOld = total - edge.prob;
       if (!(restOld > 0)) return { ok: false, reason: 'остальные рёбра нулевые: перераспределять нечего' };
       /*
-       * Доля живёт в симплексе: подняли одно ребро — обязаны опустить остальные,
-       * иначе сумма перестанет быть 1 и валидатор сети отвергнет сдвиг. Остальные
-       * рёбра ужимаются ПРОПОРЦИОНАЛЬНО — это единственный способ не внести
-       * посторонний эффект (иначе часть отклика была бы от произвольного выбора,
-       * какое ребро подвинуть за компанию).
+       * A share lives in a simplex: raising one edge forces the others down,
+       * otherwise the sum stops being 1 and the network validator rejects the
+       * shift. The other edges are shrunk PROPORTIONALLY — the only way not to
+       * introduce a side effect (otherwise part of the response would come from
+       * the arbitrary choice of which edge to move along).
        */
       const rawNew = edge.prob * (1 + rel);
       const capped = Math.min(Math.max(rawNew, 1e-6), total - 1e-6);
@@ -413,7 +424,7 @@ export function shiftParam(net: SandboxNet, paramId: string, rel: number): Shift
       return { ok: true, net: { ...net, stations }, actualRel: actual, rounded: Math.abs(actual - rel) > 1e-9 };
     }
     case 'presence': {
-      // вероятность не выше 1: плечо вверх упирается в «всегда на месте» — фактический сдвиг назван (MIN_ARM_FRACTION)
+      // a probability cannot exceed 1: the up arm hits "always on site" — the actual shift is reported (MIN_ARM_FRACTION)
       const target = Math.min(1, param.value * (1 + rel));
       if (!(target > 0)) return { ok: false, reason: 'присутствие 0 — человека нет вовсе (вероятность «на месте» нужна > 0)' };
       if (target === param.value) return { ok: false, reason: 'присутствие уже 1 (всегда на месте): вверх двигать некуда' };
@@ -424,35 +435,35 @@ export function shiftParam(net: SandboxNet, paramId: string, rel: number): Shift
   }
 }
 
-/* ═══════════════════════ 3. бюджет прогонов ═══════════════════════ */
+/* ═══════════════════════ 3. run budget ═══════════════════════ */
 
 /**
- * Торнадо — это МНОГО прогонов: базовый набор + два плеча на КАЖДЫЙ параметр.
- * Стоимость в симуляциях: R·(2·P+1). На сети из 4 станций рычагов 22, и при
- * R=10 это 450 прогонов — вкладка замёрзнет, если не поставить гейт.
+ * A tornado is MANY runs: the base set + two arms for EVERY parameter.
+ * Cost in simulations: R·(2·P+1). A network of 4 stations has 22 levers, and at
+ * R=10 that is 450 runs — the tab freezes unless a gate is in place.
  *
- * Гейт стоит на СОБЫТИЯХ, а не на числе прогонов: прогон короткой сети и прогон
- * сети с рекуррентными петлями отличаются на порядки. Считаем по той же оценке,
- * что и `validateSandbox` (`estimateEventCount`), и требуем, чтобы ВЕСЬ торнадо
- * уложился в бюджет.
+ * The gate is on EVENTS, not on the number of runs: a run of a short network and
+ * a run of a network with recurrent loops differ by orders of magnitude. We use
+ * the same estimate as `validateSandbox` (`estimateEventCount`) and require the
+ * WHOLE tornado to fit into the budget.
  *
- * Число 20 млн = 10 × `SANDBOX_EVENT_BUDGET` (2 млн на один прогон-набор).
- * ЗАМЕР, на котором оно выбрано (см. `sensitivity.test.ts` «бюджет назван
- * числом»): движок даёт ≈0.9–1.4 млн событий в секунду на этой машине, то есть
- * 20 млн ≈ 15–22 с непрерывного счёта. Это верхняя граница того, что человек
- * готов ждать, не считая вкладку зависшей.
+ * The number 20M = 10 × `SANDBOX_EVENT_BUDGET` (2M per run set). The MEASUREMENT
+ * it is based on (see the budget test in `sensitivity.test.ts`): the engine
+ * does ≈0.9–1.4M events per second on the development machine, so 20M ≈ 15–22 s
+ * of continuous computation. That is the upper bound of what a person is willing
+ * to wait without deciding the tab has hung.
  */
 export const TORNADO_EVENT_BUDGET = 20_000_000;
 
 /**
- * Второй гейт — по ЧИСЛУ РЫЧАГОВ. Событийный бюджет не спасает от сети из
- * 40 станций с крошечной λ: событий мало, а прогонов 1600, и накладные расходы
- * съедят вкладку. 16 рычагов = 4–5 станций; торнадо длиннее всё равно не
- * читается человеком (классические диаграммы обрезают на 10–15 полосах).
+ * The second gate is on the NUMBER OF LEVERS. The event budget does not protect
+ * against a network of 40 stations with a tiny λ: few events but 1600 runs, and
+ * the overhead will eat the tab. 16 levers = 4–5 stations; a longer tornado is
+ * unreadable for a human anyway (classic charts are cut at 10–15 bars).
  */
 export const TORNADO_MAX_PARAMS = 16;
 
-/** Относительный сдвиг по умолчанию. ±10 % — компромисс, названный числом. */
+/** Default relative shift. ±10 % is a compromise, stated as a number. */
 export const TORNADO_DEFAULT_SHIFT = 0.10;
 
 export interface SensRunCfg {
@@ -461,29 +472,30 @@ export interface SensRunCfg {
   warmup: number;
   horizon: number;
   metric: SensMetricId;
-  /** относительный сдвиг каждого параметра, дефолт `TORNADO_DEFAULT_SHIFT` */
+  /** relative shift of each parameter, default `TORNADO_DEFAULT_SHIFT` */
   shift?: number;
   maxVisits?: number;
-  /** ограничение на число рычагов; дефолт `TORNADO_MAX_PARAMS` */
+  /** limit on the number of levers; default `TORNADO_MAX_PARAMS` */
   maxParams?: number;
   /**
-   * Этап 1 (аудит 07.11): у параметра с вилкой в метке («замер / условно / интервью», мин–макс) плечи — ровно
-   * его вилка, а не ±shift; ранг — по размаху итога внутри вилок («что сильнее двигает итог при том, что мы
-   * про него знаем»). Без вилок — как раньше.
+   * For a parameter whose mark carries a range ("measured / assumed / interview", min–max) the arms are exactly
+   * that range rather than ±shift; the rank is by the swing of the outcome within the ranges ("what moves the
+   * outcome most given what we know about it"). Without ranges — the plain ±shift behaviour.
    */
   useRanges?: boolean;
   /**
-   * П3 шаг 3.1: под лимит рычагов первыми — числа со слабой меткой («условно», «оценка эксперта», «не задано»): их
-   * и мерить первыми. Ключ — ВНУТРИ прежней группы очереди (вилка вокруг числа / на краю / без вилки); порядок групп
-   * и порядок равных — прежние. Без флага — как раньше (результаты существующих моделей не меняются).
+   * Under the lever limit, numbers with a weak mark ("assumed", "expert estimate", "not set") go first: they
+   * are the ones to measure first. The key applies WITHIN each queue group (range around the number / at the
+   * edge / no range); the order of groups and of ties is unchanged. Without the flag the order is the default
+   * one (results of existing models do not change).
    */
   markPriority?: boolean;
 }
 
-/** Вилка параметра торнадо из метки сети (`net.params`). */
+/** Range of a tornado parameter taken from the network mark (`net.params`). */
 export interface ParamRange { lo: number; hi: number; tag: ParamMark['tag'] }
 
-/** Б1: путь числа сети для рычага торнадо; null — рычаг не из пяти чисел с происхождением (буфер, доля). */
+/** Path of the network number behind a tornado lever; null — the lever is not a number with provenance (buffer). */
 export function originPathOf(p: SensParam): string | null {
   switch (p.kind) {
     case 'lambda': return 'source.lambda';
@@ -491,7 +503,7 @@ export function originPathOf(p: SensParam): string | null {
     case 'tau': return `${p.nodeId}.serviceMean`;
     case 'cv': return `${p.nodeId}.serviceCv`;
     case 'servers': return `${p.nodeId}.servers`;
-    // Б2: доля перехода `S1>S2.route` ↔ метка `S1.to.S2`
+    // transition share `S1>S2.route` ↔ mark `S1.to.S2`
     case 'route': {
       const to = p.id.slice(p.nodeId.length + 1, -'.route'.length);
       return edgePath(p.nodeId, to);
@@ -501,31 +513,31 @@ export function originPathOf(p: SensParam): string | null {
   }
 }
 
-/** Тег числа рычага — из общего «откуда число» (метка, а без неё — журнал). */
+/** Tag of the lever's number — from the shared "where the number comes from" (the mark, or the log without one). */
 function markTagOf(net: SandboxNet, p: SensParam): ParamMark['tag'] | undefined {
   const path = originPathOf(p);
   return path === null ? undefined : originOf(net, path).tag;
 }
 
 /**
- * П3 шаг 3.1: число рычага со слабой меткой — «условно» (`assumed`), «не задано» (`gap`) или с источником «оценка
- * эксперта» (вид `analytics` в паспорте — `expert` в контракте), а также число без метки. Рычаг без пути метки
- * (буфер) — не слабый: о нём метка ничего не говорит.
+ * The lever's number has a weak mark: "assumed" (`assumed`), "not set" (`gap`), or a source of kind "expert
+ * estimate" (kind `analytics` in the passport — `expert` in the contract), or the number has no mark at all.
+ * A lever without a mark path (buffer) is not weak: the mark says nothing about it.
  */
 export function isWeakMark(net: SandboxNet, p: SensParam): boolean {
   const path = originPathOf(p);
   if (path === null) return false;
   const o = originOf(net, path);
-  // без метки — то же, что «условно» (так его читает контракт: `meaningOf` → source `assumed`)
+  // no mark is the same as "assumed" (that is how the contract reads it: `meaningOf` → source `assumed`)
   return o.tag === undefined || o.tag === 'assumed' || o.tag === 'gap' || o.sources.some((s) => s.kind === 'analytics');
 }
 
-/** Путь метки → id рычага торнадо (у них разные имена одних и тех же чисел). */
+/** Mark path → tornado lever id (they name the same numbers differently). */
 export function markPathToParamId(path: string): string | null {
-  // Б2: вилка доли перехода идёт в плечи рычага доли (сдвиг — `shiftParam`, остальные выходы ужимаются пропорционально)
+  // the range of a transition share goes into the arms of the share lever (shift — `shiftParam`, other exits shrink proportionally)
   const e = edgePathOf(path);
   if (e !== null) return `${e.from}>${e.to}.route`;
-  // W4b (М4): присутствие человека — id рычага совпадает с путём метки
+  // presence of a person: the lever id equals the mark path
   if (/^person\.[^.]+\.presence$/.test(path)) return path;
   const m =/^(.+)\.(lambda|cv|serviceMean|serviceCv|servers)$/.exec(path);
   if (m === null) return null;
@@ -537,39 +549,41 @@ export function markPathToParamId(path: string): string | null {
   return null;
 }
 
-/** Вилки меток сети по id рычагов торнадо; метки без мин и макс не входят. */
+/** Ranges of network marks keyed by tornado lever id; marks without min and max are not included. */
 export function paramRanges(net: SandboxNet): Map<string, ParamRange> {
   const out = new Map<string, ParamRange>();
   for (const [path, mark] of Object.entries(net.params ?? {})) {
     if (mark.lo === undefined || mark.hi === undefined) continue;
-    // аудит 41217ee: вилку, которую перебор не берёт (cv при профиле, неоднозначная / несдвигаемая доля), торнадо
-    // тоже не прикладывает — она названа в `unusedRanges`
+    // a range the sweep does not take (cv with a profile, an ambiguous / non-shiftable share) is not applied by
+    // the tornado either — it is reported in `unusedRanges`
     if (rangeProblem(net, path, mark) !== null) continue;
     const id = markPathToParamId(path);
-    // Б1 шаг 2: метка — через `tagOf` (поправленный «замер» в торнадо — «условно», не «(замер)»)
-    // (у числа с меткой tagOf не бывает undefined — запасной ветки нет)
+    // the tag goes through `tagOf` (a corrected "measured" shows in the tornado as "assumed", not "(measured)")
+    // (for a number with a mark tagOf is never undefined — there is no fallback branch)
     if (id !== null) out.set(id, { lo: mark.lo, hi: mark.hi, tag: tagOf(net, path)! });
   }
   return out;
 }
 
 /**
- * Аудит 41217ee (MED-3): вилка метки, которую торнадо не приложил ни к одному рычагу. Раньше пропадала молча
- * (рычага нет — единственный выход шага; рычаг заблокирован; доля 0) — и «неопределённость» читалась полной.
- * `acts` — число действует на итог (неучтённая вилка делает сумму неточности «не менее»); false — не действует
- * или двигать нечестно (cv при профиле, люди из пула): такие названы, но нижней границей итог не делают (как и раньше).
+ * A mark range the tornado did not apply to any lever. It used to vanish silently (no lever — the step's only
+ * exit; the lever is blocked; a share of 0) — and the "uncertainty" read as complete.
+ * `acts` — the number affects the outcome (an unaccounted range makes the uncertainty sum "at least"); false —
+ * it does not, or moving it is not legitimate (cv with a profile, people from the pool): those are named but do
+ * not turn the total into a lower bound.
  */
 export interface UnusedRange { path: string; paramId: string | null; why: string; acts: boolean }
 
-/** Доля 0 с годной вилкой: торнадо «по вилкам» двигает её абсолютно (`SensParam.absolute`). */
+/** A share of 0 with a usable range: the "by ranges" tornado moves it absolutely (`SensParam.absolute`). */
 function absoluteEligible(p: SensParam, ranged: ReadonlyMap<string, ParamRange>): boolean {
   const r = ranged.get(p.id);
   return p.kind === 'route' && p.blocked !== undefined && p.value === 0 && r !== undefined && Math.max(r.lo, r.hi) > 0;
 }
 
 /**
- * Вилки меток, не попавшие в торнадо. `useRanges` — торнадо «по вилкам» (только он двигает долю 0 абсолютно).
- * Вилка-точка (мин = макс) ничего о разбросе не говорит — не называется (как в `rangeOf`).
+ * Mark ranges that did not make it into the tornado. `useRanges` — the "by ranges" tornado (only it moves a
+ * share of 0 absolutely). A point range (min = max) says nothing about the spread and is not reported (as in
+ * `rangeOf`).
  */
 export function unusedRanges(net: SandboxNet, useRanges: boolean): UnusedRange[] {
   const out: UnusedRange[] = [];
@@ -580,8 +594,9 @@ export function unusedRanges(net: SandboxNet, useRanges: boolean): UnusedRange[]
     const id = markPathToParamId(path);
     const rp = rangeProblem(net, path, mark);
     if (rp !== null) {
-      // ревью e276393 L3: метка сдвига клиента без прихода по записи — мёртвая (о числе сети не говорит); вилка сдвига,
-      // которую приложить нельзя (сдвиг у exponential/lognormal), на итог не действует — не «не менее»
+      // a mark for the client shift without arrivals by appointment is dead (it says nothing about a network
+      // number); a shift range that cannot be applied (shift with exponential/lognormal) does not affect the
+      // outcome — no "at least"
       if (lateParamOf(path) !== null) {
         if (paramValue(net, path) === undefined) continue;
         out.push({ path, paramId: id, why: rp, acts: false });
@@ -591,16 +606,17 @@ export function unusedRanges(net: SandboxNet, useRanges: boolean): UnusedRange[]
       continue;
     }
     /*
-     * Пункт 1: сдвиг клиента (приход по записи). Рычага в торнадо нет сознательно: рычаги торнадо двигают число на
-     * ±% от базы, а база сдвига — 0 ч (относительный сдвиг от нуля не определён), и торнадо меряет время прохода, а
-     * не опоздание к плану (на него сдвиг действует через сдвиг прихода). Вилка честно уходит в перебор и калибровку;
-     * число на итог действует — неучтённая вилка делает сумму неточности «не менее».
+     * Client shift (arrival by appointment). The tornado deliberately has no lever for it: tornado levers move a
+     * number by ±% of the base, while the base of the shift is 0 h (a relative shift from zero is undefined), and
+     * the tornado measures lead time, not lateness against the plan (which the shift affects through the arrival
+     * shift). The range goes into the sweep and the calibration instead; the number does affect the outcome, so
+     * an unaccounted range makes the uncertainty sum "at least".
      */
     if (lateParamOf(path) !== null) {
       out.push({ path, paramId: null, why: 'сдвиг клиента: рычаг торнадо не заведён — вилка идёт в перебор и калибровку', acts: true });
       continue;
     }
-    // ревью 532ba06 (M3): вилки ставок, типа заявок и единицы — у торнадо рычага нет; раньше пропадали молча
+    // ranges of rates, job types and the time unit: the tornado has no lever for them; they used to vanish silently
     if (/^person\.[^.]+\.rate$|^[^.]+\.rate$/.test(path)) {
       out.push({ path, paramId: null, why: 'ставка: на время прохода не действует (деньги) — торнадо по времени её не считает', acts: false });
       continue;
@@ -609,8 +625,8 @@ export function unusedRanges(net: SandboxNet, useRanges: boolean): UnusedRange[]
       out.push({ path, paramId: null, why: 'тип заявок: рычага в торнадо нет — вилка идёт в перебор', acts: true });
       continue;
     }
-    // Б-17/Б-95/Б-141 (U1 П3): дорога, поток класса по профилю, числа агента, скорость в пуле — рычага в торнадо нет;
-    // вилка идёт в перебор и в переворот вердикта (`withParam`). Цена вызова агента — деньги, на время не действует
+    // travel, class flow by profile, agent numbers, speed in the pool — the tornado has no lever for them; the
+    // range goes into the sweep and into the verdict flip (`withParam`). Agent call price is money: no effect on time
     const extra = extraParamOf(path);
     if (extra !== null) {
       if (paramValue(net, path) === undefined) continue;
@@ -623,8 +639,9 @@ export function unusedRanges(net: SandboxNet, useRanges: boolean): UnusedRange[]
       continue;
     }
     const lever = id === null ? undefined : levers.find((p) => p.id === id);
-    // рычаг есть у каждого числа сети; нет — метка мёртвая (шага нет), о числе сети она не говорит (её снимет pruneMarks).
-    // Доля без рычага (единственный выход) сюда не доходит: её вилку не перебрать — отказ выше (`rangeProblem`)
+    // every network number has a lever; if not, the mark is dead (no such step) and says nothing about a network
+    // number (pruneMarks removes it). A share without a lever (single exit) does not get here: its range cannot
+    // be swept — refused above (`rangeProblem`)
     if (lever === undefined) continue;
     if (lever.blocked === undefined) continue;
     if (absoluteEligible(lever, ranged)) {
@@ -637,7 +654,7 @@ export function unusedRanges(net: SandboxNet, useRanges: boolean): UnusedRange[]
   return out;
 }
 
-/** Строка о вилках, которых торнадо не коснулся (пусто — таких нет). */
+/** A line about ranges the tornado did not touch (empty — there are none). */
 export function unusedRangeNote(u: { unusedRanges?: readonly UnusedRange[] }): string {
   const xs = u.unusedRanges ?? [];
   if (xs.length === 0) return '';
@@ -648,62 +665,64 @@ export function unusedRangeNote(u: { unusedRanges?: readonly UnusedRange[] }): s
 }
 
 export interface TornadoPlan {
-  /** рычаги, которые реально пойдут в торнадо */
+  /** levers that actually go into the tornado */
   params: SensParam[];
-  /** рычаги, которые двигать нельзя — с причинами (в отчёт, не в тишину) */
+  /** levers that cannot be moved — with reasons (reported, not silenced) */
   blocked: SensParam[];
-  /** рычаги, отрезанные лимитом `maxParams` */
+  /** levers cut off by the `maxParams` limit */
   dropped: SensParam[];
-  /** число прогонов движка: R·(2P+1) */
+  /** number of engine runs: R·(2P+1) */
   runs: number;
-  /** оценка суммарного числа событий */
+  /** estimate of the total number of events */
   events: number;
-  /** непустая строка = торнадо не запускается, и вот почему (с числами) */
+  /** non-empty string = the tornado is not started, and this is why (with numbers) */
   refusal?: string;
 }
 
 /**
- * План и гейт. Отдельная функция, потому что отказ обязан быть ВИДЕН ДО того,
- * как вкладка встанет: «⛔ дорого» с числом полезнее, чем 40 секунд белого экрана.
+ * Plan and gate. A separate function because a refusal must be VISIBLE BEFORE
+ * the tab stalls: "⛔ too expensive" with a number beats 40 seconds of a blank
+ * screen.
  */
 export function planTornado(net: SandboxNet, cfg: SensRunCfg): TornadoPlan {
-  // этап 1: параметры с вилкой — первыми, иначе лимит рычагов отрезает именно их (порядок внутри групп прежний)
+  // parameters with a range go first, otherwise the lever limit cuts off exactly them (order within groups is unchanged)
   const ranged = cfg.useRanges === true ? paramRanges(net) : new Map<string, ParamRange>();
-  // аудит 41217ee (MED-3): доля 0 с вилкой — рычаг абсолютного сдвига до края вилки (как в переборе)
+  // a share of 0 with a range gets a lever with an absolute shift to the edge of the range (as in the sweep)
   const all = listSensitivityParams(net).map((p): SensParam => {
     if (!absoluteEligible(p, ranged)) return p;
     const { blocked: _b, ...rest } = p;
     return { ...rest, absolute: true };
   });
   const free = all.filter((p) => p.blocked === undefined);
-  // ревью d2f0933: внутри группы с вилкой — от самой широкой (относительно числа), чтобы лимит резал узкие
+  // within the group with a range — widest first (relative to the number), so the limit cuts the narrow ones
   /*
-   * ревью dd3ed54 / 9038832: очередь под лимит рычагов —
-   *   0) вилка вокруг числа (по относительному разбросу, шире — раньше);
-   *   1) вилка «на краю»: в неточность не идёт, но торнадо она нужна (плечо до края — «а если правда там»);
-   *   2) рычаги без вилки — в прежнем порядке;
-   *   3) вилка без плеч (точка, нет целого): торнадо по ней пусто — в самый конец (ревью 1e5f9b1).
-   * Замер журнала, отрезанный лимитом, не теряется: splitUncertainty называет его, итог — «не менее» (H-3).
+   * The queue under the lever limit:
+   *   0) a range around the number (by relative spread, wider first);
+   *   1) a range "at the edge": it does not count towards the uncertainty, but the tornado needs it (an arm to
+   *      the edge — "what if the truth is there");
+   *   2) levers without a range — in the original order;
+   *   3) a range without arms (a point, no integer inside): the tornado gives nothing for it — at the very end.
+   * A log measurement cut off by the limit is not lost: splitUncertainty names it and the total becomes "at least".
    */
   const rank = (p: SensParam): number => {
     const r = ranged.get(p.id);
-    // W4b (М4): присутствие без вилки — раньше прочих рычагов без вилки: модель, где оно задано, ждёт «не в те часы»
-    // (private reference case — 92 % ожидания), и лимит рычагов не должен резать именно его
+    // presence without a range goes before other levers without a range: a model that sets it waits "at the
+    // wrong hours" (most of the waiting in a large model), and the lever limit must not cut exactly that one
     if (r === undefined) return p.kind === 'presence' ? 1.5 : 2;
-    // доля 0 — число на краю вилки: как вилка «на краю»
+    // a share of 0 is a number at the edge of its range: treated as a range "at the edge"
     if (p.absolute === true) return 1;
     const g = rangeOf(net, p);
     if (g !== null && g.inside) return 0;
-    // ревью 05edf2f: вилка без плеч (нулевая ширина, нет целого) торнадо ничего не даёт — место не занимает
+    // a range without arms (zero width, no integer inside) gives the tornado nothing — it takes no slot
     const arms = rangeArms(p.value, r, p.kind === 'servers');
-    // ревью 1e5f9b1: плечо −1.5e-16 (0.1+0.2 против вилки 0.3…0.3) — не плечо
+    // an arm of −1.5e-16 (0.1+0.2 against a range 0.3…0.3) is not an arm
     return Math.abs(arms.down) > ARM_EPS || Math.abs(arms.up) > ARM_EPS ? 1 : 3;
   };
   const spread = (p: SensParam): number => {
     const g = rangeOf(net, p);
     return g !== null && g.inside ? g.sd / p.value : 0;
   };
-  // П3 шаг 3.1: слабая метка (0) раньше сильной (1) — только с `markPriority`
+    // weak mark (0) before strong (1) — only with `markPriority`
   const weak = (p: SensParam): number => (cfg.markPriority === true && !isWeakMark(net, p) ? 1 : 0);
   const movable = [...free].sort((a, b) => rank(a) - rank(b) || weak(a) - weak(b) || (rank(a) === 0 ? spread(b) - spread(a) : 0));
   const blocked = all.filter((p) => p.blocked !== undefined);
@@ -727,56 +746,57 @@ export function planTornado(net: SandboxNet, cfg: SensRunCfg): TornadoPlan {
   return { params, blocked, dropped, runs, events, ...(refusal !== undefined ? { refusal } : {}) };
 }
 
-/* ═══════════════════════ 4. торнадо ═══════════════════════ */
+/* ═══════════════════════ 4. tornado ═══════════════════════ */
 
 export interface TornadoEntry {
   param: SensParam;
-  /** фактический относительный сдвиг вниз (< 0) и вверх (> 0); NaN — плечо не удалось */
+  /** actual relative shift down (< 0) and up (> 0); NaN — the arm failed */
   relDown: number;
   relUp: number;
-  /** причина, по которой плечо не удалось (NaN обязан называть причину) */
+  /** reason the arm failed (a NaN must name its reason) */
   downNote?: string;
   upNote?: string;
-  /** средние метрики на плечах */
+  /** mean metric values on the arms */
   yDown: number;
   yUp: number;
-  /** БЕЗРАЗМЕРНАЯ эластичность (Δy/ȳ)/(Δθ/θ) — центральная, либо односторонняя */
+  /** DIMENSIONLESS elasticity (Δy/ȳ)/(Δθ/θ) — central, or one-sided */
   elasticity: number;
-  /** SE эластичности по ПАРНЫМ (CRN) разностям */
+  /** SE of the elasticity from PAIRED (CRN) differences */
   elasticitySe: number;
-  /** |E| > t₉₅·SE — эффект отличим от шума прогона */
+  /** |E| > t₉₅·SE — the effect is distinguishable from run noise */
   significant: boolean;
-  /** одностороннее плечо (второе заблокировано) */
+  /** one-sided arm (the other one is blocked) */
   oneSided: boolean;
-  /** сдвиг округлён (целочисленный рычаг) — ранг получен на другом плече */
+  /** the shift was rounded (integer lever) — the rank was obtained on a different arm */
   rounded: boolean;
   /**
-   * ИЗМЕРЕННЫЙ выигрыш общих случайных чисел на этом рычаге (`crnGainOf`).
-   * Пришёл на смену умозрительной метке `crnStrength`, которую замер опроверг.
-   * NaN — мерить не из чего; < 1 — парность на этом рычаге ВРЕДИТ.
+   * MEASURED gain from common random numbers on this lever (`crnGainOf`).
+   * It replaced the speculative `crnStrength` label, which a measurement refuted.
+   * NaN — nothing to measure from; < 1 — pairing HURTS on this lever.
    */
   crnGain: number;
-  /** абсолютный размах итога между плечами, в единицах метрики (классическая полоса) */
+  /** absolute swing of the outcome between the arms, in metric units (the classic bar) */
   swing: number;
-  /** плечи взяты из вилки метки (этап 1), а не ±shift */
+  /** the arms come from the mark's range, not from ±shift */
   range?: ParamRange;
-  /** оговорка о вилке: база вне вилки, край вилки у целого числа совпал с базой */
+  /** caveat about the range: the base is outside the range, or the range edge of an integer coincided with the base */
   rangeNote?: string;
 }
 
 /**
- * Плечи по вилке (ревью 07.11). Плечо вниз — только к краю НИЖЕ базы, вверх — только к краю ВЫШЕ; если оба края
- * по одну сторону (база вне вилки, или мин = макс), плечо одно — до дальнего края, с оговоркой. У целых чисел
- * (люди) край округляется сам, чтобы плечо не уехало за вилку; совпал с базой — плеча нет (rel 0).
+ * Arms from a range. The down arm goes only to an edge BELOW the base, the up arm only to an edge ABOVE; if both
+ * edges are on one side (the base is outside the range, or min = max), there is a single arm — to the far edge,
+ * with a caveat. For integers (people) the edge is rounded here so that the arm does not leave the range; if it
+ * coincides with the base there is no arm (rel 0).
  */
 export function rangeArms(base: number, range: { lo: number; hi: number }, integer: boolean): { down: number; up: number; note?: string } {
-  // ревью cba0ad1: у целых — ближайшие целые ВНУТРИ вилки (как в калибровке), а не округление наружу
+  // for integers — the nearest integers INSIDE the range (as in the calibration), not rounding outwards
   let lo = integer ? Math.max(1, Math.ceil(Math.min(range.lo, range.hi))) : Math.min(range.lo, range.hi);
   let hi = integer ? Math.floor(Math.max(range.lo, range.hi)) : Math.max(range.lo, range.hi);
   if (integer && lo > hi) return { down: 0, up: 0, note: 'в вилке нет ни одного целого числа — двигать некуда; поправь вилку' };
   const rel = (x: number): number => x / base - 1;
-  // ревью c7f592e: допуск float — и в исполнителе, не только в очереди (0.1+0.2 против 0.3 давало плечо 2e-16 и
-  // «эластичность» шум/1e-16). Край, совпавший с базой, — это база.
+  // float tolerance applies here in the executor too, not only in the queue (0.1+0.2 against 0.3 gave an arm of
+  // 2e-16 and an "elasticity" of noise/1e-16). An edge that coincides with the base is the base.
   if (near(lo, base)) lo = base;
   if (near(hi, base)) hi = base;
   if (lo < base && hi > base) return { down: rel(lo), up: rel(hi) };
@@ -799,9 +819,9 @@ export interface TornadoReport {
   horizon: number;
   baseMean: number;
   baseSe: number;
-  /** значение метрики базовой сети ПО РЕПЛИКАЦИЯМ (сырьё для остальных блоков) */
+  /** metric value of the base network PER REPLICATION (raw material for the other blocks) */
   basePerRep: number[];
-  /** сырые результаты базового прогона — из них считается разложение дисперсии */
+  /** raw results of the base run — the variance decomposition is computed from them */
   baseReps: RunResult[];
   entries: TornadoEntry[];
   blocked: SensParam[];
@@ -809,7 +829,7 @@ export interface TornadoReport {
   runs: number;
   events: number;
   refusal?: string;
-  /** аудит 41217ee (MED-3): вилки меток, которых торнадо не коснулся, — с причиной */
+  /** mark ranges the tornado did not touch — with the reason */
   unusedRanges?: UnusedRange[];
 }
 
@@ -822,14 +842,15 @@ const sdOf = (xs: readonly number[]): number => {
 };
 
 /**
- * Максимум по ЧИСЛОВОМУ ключу, устойчивый к NaN (ревью Ф51-Б3, M-4).
+ * Maximum by a NUMERIC key, robust to NaN.
  *
- * Наивный `reduce` со сравнением `v > best` выбирает победителем ПЕРВЫЙ элемент,
- * если его ключ NaN: любое сравнение с NaN ложно, и ни один следующий кандидат
- * не может его сместить. Замер до починки: узел с NaN-долей объявлялся и
- * «источником разброса», и «узким местом», хотя единственный узел с настоящими
- * числами стоял рядом. Не-числа здесь ПРОПУСКАЮТСЯ: «не посчитано» не может
- * выиграть у посчитанного, а если не посчитан никто — ответ null, а не мусор.
+ * A naive `reduce` comparing `v > best` picks the FIRST element as the winner
+ * if its key is NaN: any comparison with NaN is false, and no later candidate
+ * can displace it. Measured before the fix: a node with a NaN share was declared
+ * both the "source of spread" and the "bottleneck", although the only node with
+ * real numbers stood right next to it. Non-numbers are SKIPPED here: "not
+ * computed" cannot beat a computed value, and if nobody is computed the answer
+ * is null, not garbage.
  */
 function maxByFinite<T>(xs: readonly T[], key: (x: T) => number): T | null {
   let best: T | null = null;
@@ -843,43 +864,44 @@ function maxByFinite<T>(xs: readonly T[], key: (x: T) => number): T | null {
 }
 
 export interface PairedElasticity {
-  /** безразмерная эластичность (Δy/ȳ)/(Δθ/θ) */
+  /** dimensionless elasticity (Δy/ȳ)/(Δθ/θ) */
   elasticity: number;
-  /** SE по парным (CRN) разностям */
+  /** SE from paired (CRN) differences */
   elasticitySe: number;
-  /** |E| > t₉₅·SE — эффект отличим от шума прогона */
+  /** |E| > t₉₅·SE — the effect is distinguishable from run noise */
   significant: boolean;
-  /** число пар, по которым посчитано */
+  /** number of pairs used */
   pairs: number;
   /**
-   * ИЗМЕРЕННЫЙ выигрыш общих случайных чисел на ЭТОМ рычаге: во сколько раз SE
-   * парной оценки у́же той, что дали бы независимые прогоны. NaN — мерить не из
-   * чего (разностей нет вовсе). См. `crnGainOf`.
+   * MEASURED gain from common random numbers on THIS lever: how many times the
+   * SE of the paired estimate is narrower than the one independent runs would
+   * give. NaN — nothing to measure from (no differences at all). See `crnGainOf`.
    */
   crnGain: number;
 }
 
 /**
- * ВЫИГРЫШ CRN, ИЗМЕРЕННЫЙ БЕЗ ЕДИНОГО ЛИШНЕГО ПРОГОНА.
+ * CRN GAIN, MEASURED WITHOUT A SINGLE EXTRA RUN.
  *
- * Тождество: Var(hi − lo) = Var(hi) + Var(lo) − 2·Cov(hi, lo). Если бы плечи
- * снимались на РАЗНЫХ сидах, ковариация была бы нулевой и разность имела бы
- * дисперсию Var(hi) + Var(lo). Значит отношение
+ * Identity: Var(hi − lo) = Var(hi) + Var(lo) − 2·Cov(hi, lo). If the arms were
+ * taken on DIFFERENT seeds, the covariance would be zero and the difference
+ * would have variance Var(hi) + Var(lo). So the ratio
  *     √(Var(hi) + Var(lo)) / SD(hi − lo)
- * и есть во сколько раз общие сиды сузили оценку — из ТЕХ ЖЕ чисел, что уже
- * посчитаны. Платить вторым набором прогонов (а это ещё R·2P симуляций и выход
- * за событийный бюджет) не нужно.
+ * is exactly how many times common seeds narrowed the estimate — from THE SAME
+ * numbers that are already computed. There is no need to pay for a second set
+ * of runs (another R·2P simulations and a blown event budget).
  *
- * ПРОВЕРКА ОЦЕНКИ ПЕРЕПРОГОНОМ (замер ревью Ф51-Б3): для каждого рычага двух
- * сцен выигрыш посчитан и этой формулой, и честным перепрогоном нижнего плеча
- * на трёх независимых сидах. Ранговая корреляция Спирмена = **0.991** на обеих
- * сценах (n=11 каждая), отношение оценок 0.81–1.07 на девяти рычагах из
- * одиннадцати. Расходится оценка только на рычагах-долях с обрезанным плечом
- * (A>B.route: ×2.04 против ×4.17) — там разности негауссовы, и обе оценки
- * шумны. Порядок рычагов формула воспроизводит, число — с точностью ±20 %.
+ * THE ESTIMATE WAS CHECKED BY RE-RUNNING: for every lever of two scenes the gain
+ * was computed both by this formula and by actually re-running the lower arm on
+ * three independent seeds. Spearman rank correlation = **0.991** on both scenes
+ * (n=11 each), the ratio of the estimates is 0.81–1.07 on nine levers out of
+ * eleven. The estimate diverges only on share levers with a clipped arm
+ * (A>B.route: ×2.04 versus ×4.17) — the differences are non-Gaussian there and
+ * both estimates are noisy. The formula reproduces the order of the levers, and
+ * the number to within ±20 %.
  *
- * < 1 означает, что на ЭТОМ рычаге парность ВРЕДИТ (плечи антикоррелированы).
- * Это не гипотетика: `FRAGILE>SINK.route` на `divergentScene` даёт ×0.66.
+ * < 1 means that pairing HURTS on THIS lever (the arms are anti-correlated).
+ * This is not hypothetical: `FRAGILE>SINK.route` on `divergentScene` gives ×0.66.
  */
 export function crnGainOf(hi: readonly number[], lo: readonly number[]): number {
   const n = Math.min(hi.length, lo.length);
@@ -888,28 +910,29 @@ export function crnGainOf(hi: readonly number[], lo: readonly number[]): number 
   for (let r = 0; r < n; r++) d.push(hi[r]! - lo[r]!);
   const sPaired = sdOf(d);
   const sIndep = Math.hypot(sdOf(hi.slice(0, n)), sdOf(lo.slice(0, n)));
-  // разностей нет вовсе (мёртвый рычаг, побитово те же прогоны): 0/0 — не «×∞»,
-  // а «сравнивать нечего», и это NaN, а не выдуманное число
+  // no differences at all (a dead lever, bitwise identical runs): 0/0 is not "×∞"
+  // but "nothing to compare", and that is NaN, not a made-up number
   if (!(sPaired > 0) || !Number.isFinite(sIndep)) return NaN;
   return sIndep / sPaired;
 }
 
 /**
- * Оценка эластичности по ПАРНЫМ разностям — вынесена отдельно, потому что на
- * ней стоит вся защита от ЛОЖНЫХ СРАБАТЫВАНИЙ, и её надо уметь запереть без
- * прогона движка.
+ * Elasticity estimate from PAIRED differences — factored out because all the
+ * protection against FALSE POSITIVES rests on it, and it must be testable
+ * without running the engine.
  *
- * `hi`/`lo` — значения метрики ПО РЕПЛИКАЦИЯМ на двух плечах, снятые на ОДНИХ
- * сидах; `span` — разность фактических относительных сдвигов (для одностороннего
- * плеча это просто сам сдвиг, а вторым массивом идёт база).
+ * `hi`/`lo` — metric values PER REPLICATION on the two arms, taken on THE SAME
+ * seeds; `span` — the difference of the actual relative shifts (for a one-sided
+ * arm it is just the shift itself, and the second array is the base).
  *
- * Нормировка на ОБЩЕЕ `baseMean`, а не на пореплекационное значение: деление на
- * шумный знаменатель делает оценку отношением двух случайных величин и вносит
- * смещение, которого в парной схеме быть не должно.
+ * Normalisation uses the COMMON `baseMean`, not the per-replication value:
+ * dividing by a noisy denominator turns the estimate into a ratio of two random
+ * variables and introduces a bias that a paired scheme must not have.
  *
- * Порог значимости — t₉₅·SE (правило проекта, то же, что в сравнении сценариев).
- * SE = 0 при НУЛЕВЫХ разностях означает «эффекта нет ВООБЩЕ» (побитово те же
- * прогоны) — это НЕ значимость, а её отсутствие, и ветка `se > 0` обязательна.
+ * The significance threshold is t₉₅·SE (the project rule, same as in scenario
+ * comparison). SE = 0 with ZERO differences means "NO effect AT ALL" (bitwise
+ * identical runs) — that is NOT significance but its absence, and the `se > 0`
+ * branch is mandatory.
  */
 export function pairedElasticity(
   hi: readonly number[],
@@ -944,10 +967,10 @@ function runNet(net: SandboxNet, cfg: SensRunCfg): RunResult[] {
 }
 
 /**
- * Торнадо. Прогоняет базу один раз и по два плеча на каждый подвижный рычаг.
+ * Tornado. Runs the base once and two arms for every movable lever.
  *
- * `onProgress` нужен только вкладке: R·(2P+1) прогонов — это секунды, и молчащий
- * интерфейс в это время неотличим от зависшего.
+ * `onProgress` is needed only by the UI tab: R·(2P+1) runs take seconds, and a
+ * silent interface during that time is indistinguishable from a hung one.
  */
 export function runTornado(
   net: SandboxNet,
@@ -993,9 +1016,10 @@ export function runTornado(
   let done = 1;
 
   /*
-   * Аудит 41217ee (MED-3): доля 0 с вилкой. Относительного сдвига от нуля нет — плечо одно, абсолютное, до верхнего
-   * края вилки, тем же `withParam`, что у перебора (остальные выходы ужимаются пропорционально). Эластичности нет
-   * (NaN, причина в `rangeNote`), есть размах от базы; значимость — по парным разностям с базой на тех же сидах.
+   * A share of 0 with a range. There is no relative shift from zero — a single absolute arm to the upper edge of
+   * the range, via the same `withParam` the sweep uses (other exits shrink proportionally). There is no elasticity
+   * (NaN, the reason is in `rangeNote`) but there is a swing from the base; significance comes from paired
+   * differences against the base on the same seeds.
    */
   const absoluteEntry = (param: SensParam, range: ParamRange): TornadoEntry => {
     const lo = Math.min(range.lo, range.hi);
@@ -1039,14 +1063,14 @@ export function runTornado(
 
   const entries: TornadoEntry[] = plan.params.map((param) => {
     /**
-     * Одно плечо: сдвиг → прогон → значения по репликациям.
+     * One arm: shift → run → per-replication values.
      *
-     * ⚠ Счётчик `done` растёт на КАЖДОЕ плечо, включая несостоявшиеся (ревью
-     * Ф51-Б3, L-4). Раньше он рос только на удавшихся, а знаменатель был всегда
-     * 2P+1 — на `divergentScene` полоса замирала на 23/27 и не доходила до
-     * конца НИКОГДА (три плеча из двадцати шести отказные по построению сцены:
-     * упёршаяся доля и два одноприборных узла). Прогресс, который штатно не
-     * дочитывается до конца, читается как «зависло».
+     * ⚠ The `done` counter grows on EVERY arm, including failed ones. It used
+     * to grow only on successful ones while the denominator was always 2P+1 —
+     * on `divergentScene` the bar stopped at 23/27 and NEVER reached the end
+     * (three arms out of twenty-six fail by construction of the scene: a share
+     * that hit its bound and two single-server nodes). Progress that routinely
+     * does not reach the end reads as "hung".
      */
     const arm = (rel: number): { rel: number; per: number[]; rounded: boolean; note?: string } => {
       onProgress?.(done, total, param.label);
@@ -1071,7 +1095,7 @@ export function runTornado(
       }
       return { rel: sh.actualRel, per: runNet(sh.net, cfg).map(metric.pick), rounded: sh.rounded };
     };
-    // вилка из метки — плечи ровно до её краёв (база > 0, иначе относительный сдвиг не определён)
+    // a range from the mark: the arms go exactly to its edges (base > 0, otherwise the relative shift is undefined)
     const range = ranges.get(param.id);
     if (param.absolute === true && range !== undefined) return absoluteEntry(param, range);
     const useRange = range !== undefined && param.value > 0;
@@ -1080,11 +1104,11 @@ export function runTornado(
     const up = arm(plan !== null ? plan.up : +shift);
 
     /*
-     * Парные разности НА ОБЩИХ СИДАХ (CRN): для каждой репликации r берётся
-     * (y⁺ᵣ − y⁻ᵣ), и только потом усредняется. Усреднять сначала, а вычитать
-     * потом — значит выбросить ровно ту корреляцию, ради которой CRN и заведён.
-     * Если одно плечо не состоялось, вторым членом пары идёт БАЗА — она снята на
-     * тех же сидах, значит парность сохраняется.
+     * Paired differences ON COMMON SEEDS (CRN): for each replication r we take
+     * (y⁺ᵣ − y⁻ᵣ) and only then average. Averaging first and subtracting
+     * afterwards would throw away exactly the correlation CRN exists for.
+     * If one arm failed, the second member of the pair is the BASE — it was
+     * taken on the same seeds, so the pairing is preserved.
      */
     let relDown = down.rel;
     let relUp = up.rel;
@@ -1119,7 +1143,7 @@ export function runTornado(
       oneSided,
       rounded: down.rounded || up.rounded,
       crnGain: est.crnGain,
-      // ревью 07.11: одно плечо — размах от базы (раньше NaN → такой рычаг тонул в ранге по вилкам)
+      // a single arm: swing from the base (it used to be NaN, and such a lever sank in the by-range ranking)
       swing: Number.isFinite(yUp) && Number.isFinite(yDown) ? Math.abs(yUp - yDown)
         : Number.isFinite(yUp) ? Math.abs(yUp - baseMean)
           : Number.isFinite(yDown) ? Math.abs(yDown - baseMean) : NaN,
@@ -1129,13 +1153,13 @@ export function runTornado(
   });
 
   /*
-   * Ранжирование по |E| — то есть по БЕЗРАЗМЕРНОЙ эластичности, а не по размаху
-   * в единицах метрики. Размах при равном относительном сдвиге даёт тот же
-   * порядок ровно до целочисленных рычагов, у которых фактический сдвиг другой;
-   * там |E| честнее. Незначимые уходят вниз: «эффект в пределах шума» не должен
-   * стоять выше измеренного эффекта из-за случайного всплеска.
+   * Ranking by |E| — i.e. by the DIMENSIONLESS elasticity, not by the swing in
+   * metric units. With an equal relative shift the swing gives the same order
+   * except for integer levers, whose actual shift differs; |E| is fairer there.
+   * Insignificant entries go to the bottom: "an effect within the noise" must
+   * not stand above a measured effect because of a random spike.
    */
-  // по вилкам — ранг по размаху итога (вилки разной ширины и есть предмет вопроса); иначе — по |E|, как раньше
+  // by ranges — rank by the swing of the outcome (ranges of different width are the very question); otherwise by |E|
   const byRange = entries.some((e) => e.range !== undefined);
   entries.sort((a, b) => {
     if (a.significant !== b.significant) return a.significant ? -1 : 1;
@@ -1149,69 +1173,69 @@ export function runTornado(
     return eb - ea;
   });
 
-  // полоса обязана дойти до конца: незакрытый прогресс неотличим от зависшего
+  // the bar must reach the end: unfinished progress is indistinguishable from a hang
   onProgress?.(total, total, 'готово');
   return { ...head, baseMean, baseSe, basePerRep, baseReps, entries };
 }
 
-/** Верхний рычаг торнадо (значимый); null — значимых нет. */
+/** Top tornado lever (a significant one); null — there are no significant ones. */
 export function tornadoTop(rep: TornadoReport): TornadoEntry | null {
   const e = rep.entries.find((x) => x.significant);
   return e ?? null;
 }
 
-/* ═══════════════════════ 5. разложение дисперсии ═══════════════════════ */
+/* ═══════════════════════ 5. variance decomposition ═══════════════════════ */
 
 export interface VarianceShare {
   nodeId: string;
   label: string;
-  /** Cov(y, xₖ)/Var(y) — доля дисперсии ИТОГА, приходящаяся на узел */
+  /** Cov(y, xₖ)/Var(y) — the share of the OUTCOME variance attributed to the node */
   share: number;
   covariance: number;
-  /** средний УРОВЕНЬ вклада узла в итог (для контраста с долей дисперсии) */
+  /** mean LEVEL of the node's contribution to the outcome (for contrast with the variance share) */
   meanLevel: number;
-  /** суммарное ожидание на узле (`delayContribution`), усреднённое по репликациям */
+  /** total waiting at the node (`delayContribution`), averaged over replications */
   delayContribution: number;
 }
 
 export interface VarianceDecomposition {
-  /** разложение определено ТОЛЬКО для аддитивной метрики — среднего времени */
+  /** the decomposition is defined ONLY for an additive metric — the mean lead time */
   metric: 'leadMean';
   varTotal: number;
   R: number;
   shares: VarianceShare[];
-  /** узел с максимальной ДОЛЕЙ ДИСПЕРСИИ — источник разброса */
+  /** node with the largest VARIANCE SHARE — the source of the spread */
   topVarianceNodeId: string | null;
-  /** узел с максимальным `delayContribution` — узкое место (ГДЕ ДОЛГО) */
+  /** node with the largest `delayContribution` — the bottleneck (WHERE IT IS SLOW) */
   bottleneckNodeId: string | null;
-  /** причина, по которой разложения нет */
+  /** reason there is no decomposition */
   note?: string;
 }
 
-/** Подпись остатка тождества: сюда падает обслуживание и краевые эффекты окна. */
+/** Label of the identity's residual: service and window edge effects end up here. */
 export const VARIANCE_RESIDUAL_ID = '(остаток)';
 
 /**
- * Разложение дисперсии ИТОГА по узлам — ТОЧНОЕ, без единого лишнего прогона.
+ * Decomposition of the OUTCOME variance by node — EXACT, without a single extra run.
  *
- * Идея. Для каждой репликации r определим вклад узла k в среднее время:
- *   xₖ(r) = delayContributionₖ(r) / departures(r)   — «сколько ожидания на узле k
- *   пришлось на одну ушедшую заявку»,
- * а остаток — ровно то, что не объяснено ожиданиями:
- *   res(r) = leadMean(r) − Σₖ xₖ(r)   (обслуживание + заявки, не успевшие уйти).
- * Тогда y(r) = Σₖ xₖ(r) + res(r) ТОЖДЕСТВЕННО, и по билинейности ковариации
+ * Idea. For each replication r define the contribution of node k to the mean time:
+ *   xₖ(r) = delayContributionₖ(r) / departures(r)   — "how much waiting at node k
+ *   falls on one departed job",
+ * and the residual is exactly what the waits do not explain:
+ *   res(r) = leadMean(r) − Σₖ xₖ(r)   (service + jobs that did not manage to leave).
+ * Then y(r) = Σₖ xₖ(r) + res(r) holds IDENTICALLY, and by bilinearity of covariance
  *   Var(y) = Σₖ Cov(y, xₖ) + Cov(y, res).
- * Доли складываются в 1 РОВНО — это не приближение и не эвристика.
+ * The shares sum to 1 EXACTLY — this is neither an approximation nor a heuristic.
  *
- * ⚠ Доля может быть ОТРИЦАТЕЛЬНОЙ: если ожидание на узле k растёт там, где итог
- * падает (переток нагрузки между узлами), ковариация отрицательна. Это не
- * ошибка — это узел, который итог СТАБИЛИЗИРУЕТ. Отрицательные доли не
- * обрезаются: обрезка сломала бы сумму, а сумма — единственная гарантия
- * честности разложения.
+ * ⚠ A share can be NEGATIVE: if the waiting at node k grows where the outcome
+ * falls (load flowing between nodes), the covariance is negative. That is not
+ * an error — it is a node that STABILISES the outcome. Negative shares are not
+ * clipped: clipping would break the sum, and the sum is the only guarantee that
+ * the decomposition is sound.
  *
- * ⚠ Разложение отвечает на вопрос «кто источник разброса ИТОГА», а НЕ «где
- * большое ожидание». Второй вопрос — это `delayContribution`, он тут же рядом
- * (`bottleneckNodeId`), чтобы расхождение было видно, а не воображалось.
+ * ⚠ The decomposition answers "who is the source of the OUTCOME spread", NOT
+ * "where the waiting is large". The second question is `delayContribution`, kept
+ * right here (`bottleneckNodeId`) so that the divergence is seen, not imagined.
  */
 export function decomposeVariance(reps: readonly RunResult[]): VarianceDecomposition {
   const R = reps.length;
@@ -1289,88 +1313,89 @@ export function decomposeVariance(reps: readonly RunResult[]): VarianceDecomposi
   };
 }
 
-/* ═══════════════════════ 6. два источника неопределённости ═══════════════════════ */
+/* ═══════════════════════ 6. two sources of uncertainty ═══════════════════════ */
 
 /**
- * ── КАК Я ПОНЯЛ РАЗДЕЛЕНИЕ (постановка владельца пришла ОБОРВАННОЙ) ─────────
+ * ── HOW THE SPLIT IS DEFINED ─────────────────────────────────────────────────
  *
- * В постановке фраза про это разделение обрывается на «…разделение двумя
- * геометриями — но считается только для одной метрики». Додумывать за владельца
- * я не стал; ниже — как разделение сделано, и что осталось неуточнённым.
+ * TWO sources of spread in the answer are separated, and they have DIFFERENT
+ * REMEDIES:
  *
- * Разделены ДВА источника разброса ответа, у которых РАЗНОЕ ЛЕКАРСТВО:
+ *  1. RUN NOISE (Monte-Carlo error). The parameters are treated as known
+ *     EXACTLY; the spread comes from the randomness of the simulation itself.
+ *     The estimate is the SE of the mean over replications: s/√R. It decreases
+ *     as 1/√R ⇒ it is CURED BY REPLICATIONS, and we can even say how many are
+ *     needed.
  *
- *  1. ШУМ ПРОГОНА (Monte-Carlo error). Параметры считаются ТОЧНО известными,
- *     разброс идёт от случайности самой симуляции. Оценка — SE среднего по
- *     репликациям: s/√R. Убывает как 1/√R ⇒ ЛЕЧИТСЯ РЕПЛИКАЦИЯМИ, и мы даже
- *     можем сказать, сколько их надо.
- *
- *  2. НЕОПРЕДЕЛЁННОСТЬ ПАРАМЕТРОВ (input uncertainty). Сами τ, cv, λ — не числа,
- *     а ОЦЕНКИ по конечной выборке (`SandboxNet.provenance`, Ф41), у каждой свой
- *     интервал. Перенос на выход — через уже посчитанные эластичности:
+ *  2. PARAMETER UNCERTAINTY (input uncertainty). τ, cv, λ themselves are not
+ *     numbers but ESTIMATES from a finite sample (`SandboxNet.provenance`),
+ *     each with its own interval. It is propagated to the output through the
+ *     elasticities already computed:
  *         SD_param = ȳ · √Σ_θ ( E_θ · SE(θ)/θ )²
- *     (дельта-метод: относительная ошибка параметра × эластичность = относительная
- *     ошибка выхода; слагаемые складываются в квадратуре, предполагая, что оценки
- *     параметров независимы — они снимались с разных узлов лога).
- *     Эта часть НЕ убывает с R ВОВСЕ ⇒ РЕПЛИКАЦИИ НЕ ПОМОГУТ, надо идти МЕРЯТЬ.
+ *     (delta method: relative error of the parameter × elasticity = relative
+ *     error of the output; the terms are added in quadrature, assuming the
+ *     parameter estimates are independent — they were taken from different
+ *     nodes of the log).
+ *     This part does NOT decrease with R AT ALL ⇒ REPLICATIONS WILL NOT HELP,
+ *     one has to go and MEASURE.
  *
- * Это и есть два принципиально разных ответа человеку. Отличить их «на глаз»
- * нельзя: обе выглядят как «число прыгает».
+ * These are two fundamentally different answers for the user. They cannot be
+ * told apart "by eye": both look like "the number jumps".
  *
- * ⚠ ЧТО ОСТАЛОСЬ НЕУТОЧНЁННЫМ (не додумываю):
- *  • «двумя геометриями» — в постановке не раскрыто. Возможно имелось в виду
- *    сравнение двух ТОПОЛОГИЙ сети (разделение считать на паре геометрий и
- *    сравнивать), возможно — что-то другое. Здесь разделение считается для ОДНОЙ
- *    сети; на паре сетей его надо звать дважды и сравнивать руками.
- *  • «считается только для одной метрики» — здесь оно считается для той метрики,
- *    которую человек выбрал в торнадо (`SensRunCfg.metric`), по одной за раз.
- *    Одновременный многометричный вариант НЕ сделан.
- *  • Корреляция между оценками параметров игнорируется (квадратура). Если τ и cv
- *    одного узла оценивались по одной выборке, они коррелированы, и сумма в
- *    квадратуре смещена. Провенанс корреляций не хранит — посчитать нечем.
+ * ⚠ KNOWN LIMITATIONS:
+ *  • The split is computed for ONE network. To compare two network topologies
+ *    it has to be called twice and compared by hand.
+ *  • It is computed for the metric chosen in the tornado (`SensRunCfg.metric`),
+ *    one at a time. A simultaneous multi-metric variant is NOT implemented.
+ *  • Correlation between parameter estimates is ignored (quadrature). If τ and
+ *    cv of one node were estimated from the same sample, they are correlated
+ *    and the quadrature sum is biased. Provenance does not store correlations,
+ *    so there is nothing to compute it from.
  */
 
 /**
- * Порог «часть разброса можно игнорировать». 0.2 доли ДИСПЕРСИИ значит, что её
- * полное устранение сожмёт суммарное СКО всего на 1 − √0.8 = 10.6 %. Меньше
- * десятой части — не повод менять действие, поэтому граница именно здесь, а не
- * «на глаз». Симметричная граница 0.8 — то же самое с другой стороны.
+ * Threshold for "this part of the spread can be ignored". A 0.2 share of the
+ * VARIANCE means that eliminating it completely shrinks the total SD by only
+ * 1 − √0.8 = 10.6 %. Less than a tenth is no reason to change the action, which
+ * is why the boundary is here and not set "by eye". The symmetric boundary 0.8
+ * is the same thing from the other side.
  */
 export const UNCERTAINTY_DOMINANCE = 0.8;
 export const UNCERTAINTY_NEGLIGIBLE = 0.2;
 
-/** Целевая полуширина ответа по умолчанию: ±2 % от значения метрики. */
+/** Default target half-width of the answer: ±2 % of the metric value. */
 export const UNCERTAINTY_TARGET_REL = 0.02;
 
 export interface ParamUncertaintyTerm {
   paramId: string;
   label: string;
-  /** эластичность из торнадо */
+  /** elasticity from the tornado */
   elasticity: number;
-  /** относительная SE замера параметра: SE(θ)/θ */
+  /** relative SE of the parameter measurement: SE(θ)/θ */
   relSe: number;
-  /** откуда неточность: замер журнала или вилка «мин–макс» из метки (условно / интервью) */
+  /** where the inaccuracy comes from: a log measurement or a "min–max" range from the mark (assumed / interview) */
   basis?: RelSeBasis;
-  /** вклад в относительную неопределённость выхода: |E·relSe| */
+  /** contribution to the relative uncertainty of the output: |E·relSe| */
   contribution: number;
-  /** причина, по которой вклад NaN */
+  /** reason the contribution is NaN */
   note?: string;
 }
 
 /**
- * ИЗМЕРЕННЫЙ рычаг, чей вклад в `paramSd` НЕ учтён (ревью Ф51-Б3, H-3).
+ * A MEASURED lever whose contribution to `paramSd` is NOT counted (see `OmittedLever` below).
  *
- * Такой рычаг — это дыра в ответе: лог знает его точность, но эластичности у
- * него нет, значит перенести неточность на выход нечем. Молчать об этом нельзя:
- * без списка «±X» читается как ПОЛНАЯ параметрическая неопределённость, хотя
- * это её ЧАСТЬ. Правило проекта: что отброшено, обязано быть НАЗВАНО.
+ * Such a lever is a hole in the answer: the log knows its accuracy, but it has
+ * no elasticity, so there is nothing to propagate the inaccuracy to the output
+ * with. This must not be silenced: without the list, "±X" reads as the FULL
+ * parametric uncertainty although it is only PART of it. Project rule: whatever
+ * is dropped must be NAMED.
  */
-/** Рычаг, у которого вилка не вокруг числа: число на краю или вне её. */
+/** A lever whose range is not around the number: the number is at its edge or outside it. */
 export interface ShiftedLever {
   paramId: string; label: string; lo: number; hi: number; value: number;
-  /** в торнадо есть ПОСЧИТАННАЯ полоса (ревью 1e5f9b1: рычаг без плеч в торнадо есть, а размаха нет) */
+  /** the tornado has a COMPUTED bar for it (a lever without arms is present in the tornado but has no swing) */
   inTornado: boolean;
-  /** не в торнадо из-за лимита рычагов (иначе — в торнадо, но плеча нет) */
+  /** not in the tornado because of the lever limit (otherwise — in the tornado, but without an arm) */
   cut?: boolean;
   integer?: boolean;
 }
@@ -1378,11 +1403,11 @@ export interface ShiftedLever {
 export interface OmittedLever {
   paramId: string;
   label: string;
-  /** относительная SE замера — то, что известно и НЕ использовано */
+  /** relative SE of the measurement — what is known and NOT used */
   relSe: number;
-  /** откуда неточность: журнал или вилка */
+  /** where the inaccuracy comes from: the log or a range */
   basis?: RelSeBasis;
-  /** почему эластичности нет */
+  /** why there is no elasticity */
   reason: string;
 }
 
@@ -1391,46 +1416,46 @@ export interface UncertaintySplit {
   metricLabel: string;
   mean: number;
   R: number;
-  /** ШУМ ПРОГОНА: SE среднего по репликациям */
+  /** RUN NOISE: SE of the mean over replications */
   runSe: number;
-  /** НЕОПРЕДЕЛЁННОСТЬ ПАРАМЕТРОВ: SD выхода от неточности замеров; NaN = не посчитана */
+  /** PARAMETER UNCERTAINTY: SD of the output due to measurement inaccuracy; NaN = not computed */
   paramSd: number;
   terms: ParamUncertaintyTerm[];
-  /** измеренные рычаги, НЕ вошедшие в `paramSd` — с причиной у каждого */
+  /** measured levers NOT included in `paramSd` — each with a reason */
   omitted: OmittedLever[];
-  /** аудит 41217ee (MED-3): вилки меток без рычага в торнадо (из `rep.unusedRanges`) — с причиной */
+  /** mark ranges without a lever in the tornado (from `rep.unusedRanges`) — with the reason */
   unusedRanges?: UnusedRange[];
-  /** сколько измеренных рычагов реально сложено в `paramSd` */
+  /** how many measured levers were actually summed into `paramSd` */
   counted: number;
-  /** рычаги «на замере», чья точность неизвестна — в сумму не вошли */
+  /** levers "on a measurement" whose accuracy is unknown — not included in the sum */
   unsized: Array<{ paramId: string; label: string }>;
-  /** рычаги с вилкой не вокруг числа (край / вне) — сдвиг, а не разброс; в сумму не вошли */
+  /** levers whose range is not around the number (edge / outside) — a shift, not a spread; not included in the sum */
   shifted: ShiftedLever[];
-  /** true = учтены НЕ все измеренные рычаги, `paramSd` — НИЖНЯЯ ГРАНИЦА */
+  /** true = NOT all measured levers are counted, `paramSd` is a LOWER BOUND */
   paramSdIsLowerBound: boolean;
-  /** √(runSe² + paramSd²); NaN если параметрическая часть не посчитана */
+  /** √(runSe² + paramSd²); NaN if the parametric part is not computed */
   totalSd: number;
-  /** доля ДИСПЕРСИИ, приходящаяся на неопределённость параметров */
+  /** share of the VARIANCE attributed to parameter uncertainty */
   paramShare: number;
-  /** целевая полуширина, к которой считается «сколько репликаций надо» */
+  /** target half-width for which "how many replications are needed" is computed */
   target: number;
-  /** сколько репликаций нужно для цели; null = целью репликаций не достичь */
+  /** how many replications the target needs; null = replications cannot reach the target */
   repsForTarget: number | null;
-  /** почему параметрическая часть NaN */
+  /** why the parametric part is NaN */
   paramNote?: string;
 }
 
 /**
- * Откуда известна неточность числа: `journal` — SE замера из журнала (провенанс Ф41),
- * `range` — вилка «мин–макс» из метки (`net.params`): условно / интервью / замер руками.
+ * How the inaccuracy of a number is known: `journal` — SE of the measurement from the log (provenance),
+ * `range` — a "min–max" range from the mark (`net.params`): assumed / interview / manual measurement.
  */
 export type RelSeBasis = { kind: 'journal' } | { kind: 'range'; tag: ParamMark['tag']; lo: number; hi: number };
 
 /**
- * Честность 07.11: «Идти МЕРЯТЬ» видит не только журнал, но и вилки из интерфейса.
- * Сначала замер журнала (он статистический); нет его — вилка метки. Вилка «мин–макс» читается
- * как равномерная: SD = (макс − мин)/√12 — грубое и явно подписанное допущение, а не замер.
- * Вилка нулевой ширины ничего не говорит о разбросе — не берётся.
+ * "Go and MEASURE" sees not only the log but also the ranges entered in the UI.
+ * The log measurement comes first (it is statistical); without it — the mark's range. A "min–max" range is read
+ * as uniform: SD = (max − min)/√12 — a crude and explicitly labelled assumption, not a measurement.
+ * A zero-width range says nothing about the spread and is not used.
  */
 export function paramRelSe(net: SandboxNet, param: SensParam): { relSe: number; note?: string; basis?: RelSeBasis } {
   const j = journalRelSe(net, param);
@@ -1443,28 +1468,29 @@ export function paramRelSe(net: SandboxNet, param: SensParam): { relSe: number; 
 }
 
 /**
- * Вилка рычага из метки: края, стоит ли число СТРОГО внутри и SD равномерного распределения на ней.
- * ревью d2f0933: число на краю или вне вилки — вилка говорит о СДВИГЕ («не меньше s», «не там»), а не о разбросе
- * вокруг числа (схема из журнала ставит людям вилку s…s+2 = «оценка снизу»).
- * ревью dd3ed54: люди — целые; дискретная равномерная на k значениях: SD = √((k²−1)/12), а не (макс−мин)/√12.
- * null — вилки нет, она нулевой ширины или число ≤ 0.
+ * Range of a lever from its mark: the edges, whether the number is STRICTLY inside, and the SD of a uniform
+ * distribution on it.
+ * A number at the edge or outside the range: the range speaks of a SHIFT ("at least s", "not there"), not of a
+ * spread around the number (the scheme built from a log gives people a range s…s+2 = "estimate from below").
+ * People are integers; discrete uniform on k values: SD = √((k²−1)/12), not (max−min)/√12.
+ * null — there is no range, it has zero width, or the number is ≤ 0.
  */
 export function rangeOf(net: SandboxNet, param: SensParam): { lo: number; hi: number; tag: ParamMark['tag']; inside: boolean; sd: number } | null {
   const r = paramRanges(net).get(param.id);
   if (r === undefined || !(param.value > 0)) return null;
   const rawLo = Math.min(r.lo, r.hi);
   const rawHi = Math.max(r.lo, r.hi);
-  // ревью 9038832: у людей края — целые, как в плечах торнадо (`rangeArms`): 1.5…3.2 = {2, 3}, людей не меньше 1
+  // for people the edges are integers, as in the tornado arms (`rangeArms`): 1.5…3.2 = {2, 3}, at least 1 person
   const integer = param.kind === 'servers';
   const lo = integer ? Math.max(1, Math.ceil(rawLo)) : rawLo;
   const hi = integer ? Math.floor(rawHi) : rawHi;
   /*
-   * ревью 05edf2f: у людей после округления может не остаться ширины (4 при 1.5…2.5 = {2}; 2.2…2.8 = ни одного
-   * целого). Это не «вилки нет», а СДВИГ: число не там, где вилка, — рычаг обязан попасть в список (inside=false).
-   * Молчать (null) — значит потерять его и снять «не менее».
+   * For people, rounding may leave no width (4 with 1.5…2.5 = {2}; 2.2…2.8 = no integer at all). That is not
+   * "no range" but a SHIFT: the number is not where the range is — the lever must get into the list
+   * (inside=false). Returning null silently would lose it and drop the "at least".
    */
   if (!(hi > lo)) {
-    // вилка-точка (или одно целое) = само число: о разбросе ничего. ревью 1e5f9b1: «равно» — с допуском на float
+    // a point range (or a single integer) equal to the number itself says nothing about the spread; "equal" is with a float tolerance
     if (hi === lo && near(param.value, lo)) return null;
     return hi >= lo ? { lo, hi, tag: r.tag, inside: false, sd: 0 } : { lo: rawLo, hi: rawHi, tag: r.tag, inside: false, sd: 0 };
   }
@@ -1474,21 +1500,22 @@ export function rangeOf(net: SandboxNet, param: SensParam): { lo: number; hi: nu
   return { lo, hi, tag: r.tag, inside, sd };
 }
 
-/** Относительный допуск «то же число» (float: 0.1 + 0.2 против 0.3). */
+/** Relative tolerance for "the same number" (float: 0.1 + 0.2 versus 0.3). */
 const ARM_EPS = 1e-9;
 function near(a: number, b: number): boolean {
   return Math.abs(a - b) <= ARM_EPS * Math.max(1, Math.abs(a), Math.abs(b));
 }
 
-/** relSe(θ) для рычага — только там, где параметр РЕАЛЬНО измерен (провенанс Ф41). */
+/** relSe(θ) for a lever — only where the parameter is ACTUALLY measured (provenance). */
 function journalRelSe(net: SandboxNet, param: SensParam): { relSe: number; note?: string } {
   /*
-   * Б1: оценка журнала — из общего «откуда число» (`originOf`), а не прямым чтением `net.provenance`. Заодно две
-   * старые дыры: cv входа брался у ПЕРВОГО шага с оценкой (чужой узел, как λ до ревью L-5), и число, правленное
-   * руками после импорта, сохраняло интервал журнала (в сценариях `uncertainty.ts` это уже проверялось, здесь — нет).
+   * The log estimate comes from the shared "where the number comes from" (`originOf`), not from reading
+   * `net.provenance` directly. This also closes two old holes: the input cv was taken from the FIRST step with an
+   * estimate (someone else's node), and a number edited by hand after import kept the log's interval (scenarios in
+   * `uncertainty.ts` already checked for that, this code did not).
    */
   const path = originPathOf(param);
-  // доля имеет путь метки (Б2), но журнал её с интервалом не оценивает — подпись прежняя
+  // a share has a mark path, but the log does not estimate it with an interval — the note stays the structural one
   if (path === null || param.kind === 'route') return { relSe: NaN, note: 'структурный параметр (буфер/доля) не измеряется журналом, а назначается' };
   if (!net.provenance) return { relSe: NaN, note: 'у сети нет происхождения параметров: SE замера неизвестна' };
   const o = originOf(net, path);
@@ -1498,9 +1525,9 @@ function journalRelSe(net: SandboxNet, param: SensParam): { relSe: number; note?
 }
 
 /**
- * Разделение источников неопределённости для ОДНОЙ выбранной метрики.
- * Требует готового торнадо: эластичности — это и есть мост от неточности входа
- * к неточности выхода.
+ * Split of the uncertainty sources for ONE chosen metric.
+ * Requires a finished tornado: the elasticities are the bridge from input
+ * inaccuracy to output inaccuracy.
  */
 export function splitUncertainty(
   net: SandboxNet,
@@ -1516,10 +1543,10 @@ export function splitUncertainty(
       ? Math.abs(e.elasticity * relSe)
       : NaN;
     /*
-     * Рычаг ИЗМЕРЕН, но эластичность не посчиталась (оба плеча не удались) —
-     * это отдельная причина пропуска, и подпись обязана назвать именно её, а не
-     * молчать: `paramRelSe` тут возвращает note=undefined, потому что с его
-     * точки зрения всё в порядке.
+     * The lever is MEASURED but its elasticity was not computed (both arms
+     * failed) — a separate reason for skipping, and the note must name exactly
+     * that instead of staying silent: `paramRelSe` returns note=undefined here
+     * because from its point of view everything is fine.
      */
     const why = note ?? (Number.isFinite(relSe) && !Number.isFinite(e.elasticity)
       ? 'замер есть, но эластичность НЕ ПОСЧИТАНА (плечи торнадо не удались) — перенести неточность на выход нечем'
@@ -1537,24 +1564,25 @@ export function splitUncertainty(
   const measured = terms.filter((t) => Number.isFinite(t.contribution));
 
   /*
-   * ⚠ H-3. `paramSd` складывается ТОЛЬКО из рычагов торнадо. За его бортом
-   * остаются три категории, и среди них бывают ИЗМЕРЕННЫЕ логом:
-   *   • отрезанные лимитом `maxParams` (`plan.dropped`),
-   *   • заблокированные (`plan.blocked`) — например λ под профилем λ(t),
-   *   • вошедшие, но без эластичности (плечи не удались).
-   * Раньше первые две категории не попадали в отчёт ВООБЩЕ, а `paramNote`
-   * ставился, только если измеренных ноль. Замер до починки: сеть из 6 станций,
-   * все с провенансом; лимит 16 отрезал 4 рычага, среди них ИЗМЕРЕННЫЙ S6.tau
-   * (relSe = 0.20), и вердикт печатал «⛔ РЕПЛИКАЦИИ НЕ ПОМОГУТ: останется
-   * ±3.59, идти МЕРЯТЬ τ S5» — число с урезанного набора, поданное как полная
-   * параметрическая неопределённость, без единого слова об отсечении.
+   * ⚠ `paramSd` is summed ONLY over the tornado levers. Three categories stay
+   * outside it, and some of them may be MEASURED by the log:
+   *   • cut off by the `maxParams` limit (`plan.dropped`),
+   *   • blocked (`plan.blocked`) — e.g. λ under a λ(t) profile,
+   *   • included but without an elasticity (the arms failed).
+   * The first two categories used to be absent from the report ALTOGETHER, and
+   * `paramNote` was set only when there were zero measured levers. Measured
+   * before the fix: a network of 6 stations, all with provenance; the limit of
+   * 16 cut off 4 levers, among them the MEASURED S6.tau (relSe = 0.20), and the
+   * verdict printed "replications will not help: ±3.59 remains, go and MEASURE
+   * τ S5" — a number from a truncated set presented as the full parametric
+   * uncertainty, without a word about the cut.
    */
   const omitted: OmittedLever[] = [];
   const collect = (params: readonly SensParam[], reason: string, blockedList = false): void => {
     for (const p of params) {
       const { relSe, basis } = paramRelSe(net, p);
-      // ревью d2f0933: заблокированный рычаг с одной лишь вилкой (люди из пула, cv под профилем λ(t)) — число
-      // не действует или его двигать нельзя; нижней границей итог из-за него не объявляем (как и до вилок)
+      // a blocked lever with only a range (people from the pool, cv under a λ(t) profile): the number has no
+      // effect or must not be moved; we do not declare the total a lower bound because of it
       if (blockedList && basis?.kind === 'range') continue;
       if (Number.isFinite(relSe)) omitted.push({ paramId: p.id, label: p.label, relSe, ...(basis !== undefined ? { basis } : {}), reason });
     }
@@ -1567,22 +1595,24 @@ export function splitUncertainty(
     }
   }
   /*
-   * ⚠ «Нет данных» — это NaN И ПОДПИСЬ, а не ноль. Сеть без провенанса не
-   * «идеально точна» — про её параметры просто ничего не известно, и подставить
-   * сюда 0 значило бы объявить руками собранную сеть точнее измеренной.
+   * ⚠ "No data" is NaN AND A NOTE, not zero. A network without provenance is
+   * not "perfectly accurate" — nothing is known about its parameters, and
+   * putting 0 here would declare a hand-built network more accurate than a
+   * measured one.
    */
   const paramSd = measured.length > 0
     ? Math.abs(mean) * Math.sqrt(measured.reduce((a, t) => a + t.contribution * t.contribution, 0))
     : NaN;
   /*
-   * ревью d2f0933 / dd3ed54: что ещё не вошло в сумму — по ВСЕМ подвижным рычагам (вошедшим в торнадо и отрезанным
-   * лимитом; заблокированные не действуют или их двигать нельзя):
-   *   • shifted — вилка есть, но число на её краю или вне: это сдвиг («не меньше s»), а не разброс;
-   *   • unsized — «на замере», но точность замера неизвестна (схема из журнала: τ измерено, SE не пишется).
-   * И то и другое делает сумму неполной: «не менее».
+   * What else is not in the sum — over ALL movable levers (those in the tornado and those cut off by the limit;
+   * blocked ones have no effect or must not be moved):
+   *   • shifted — there is a range, but the number is at its edge or outside: a shift ("at least s"), not a spread;
+   *   • unsized — "on a measurement", but the measurement accuracy is unknown (a scheme built from a log: τ is
+   *     measured, SE is not recorded).
+   * Both make the sum incomplete: "at least".
    */
   const pool = [...rep.entries.map((e) => e.param), ...rep.dropped];
-  // аудит 41217ee: у доли 0 (абсолютное плечо) эластичности нет по построению — полоса посчитана, если есть размах
+  // a share of 0 (absolute arm) has no elasticity by construction — the bar counts as computed if there is a swing
   const inTornado = new Set(rep.entries.filter((e) => Number.isFinite(e.elasticity) || (e.param.absolute === true && Number.isFinite(e.swing))).map((e) => e.param.id));
   const ranges = paramRanges(net);
   const unused = rep.unusedRanges ?? unusedRanges(net, false);
@@ -1593,7 +1623,7 @@ export function splitUncertainty(
     if (Number.isFinite(paramRelSe(net, p).relSe)) continue;
     const g = rangeOf(net, p);
     if (g !== null) shifted.push({ paramId: p.id, label: p.label, lo: g.lo, hi: g.hi, value: p.value, inTornado: inTornado.has(p.id), ...(cutIds.has(p.id) ? { cut: true } : {}), ...(p.kind === 'servers' ? { integer: true } : {}) });
-    // доля 0 с вилкой (rangeOf молчит при числе 0): число на краю вилки — сдвиг, а не разброс
+    // a share of 0 with a range (rangeOf is silent for a number of 0): the number is at the edge of the range — a shift, not a spread
     else if (p.absolute === true && ranges.has(p.id)) {
       const r = ranges.get(p.id)!;
       shifted.push({ paramId: p.id, label: p.label, lo: Math.min(r.lo, r.hi), hi: Math.max(r.lo, r.hi), value: p.value, inTornado: inTornado.has(p.id), ...(cutIds.has(p.id) ? { cut: true } : {}) });
@@ -1612,9 +1642,9 @@ export function splitUncertainty(
   const target = Math.abs(mean) * targetRel;
 
   /*
-   * Сколько репликаций нужно: SE ∝ 1/√R ⇒ R' = R·(SE/цель)². Но если цель уже
-   * перекрыта ПАРАМЕТРИЧЕСКОЙ частью, ответ «добавь прогонов» — ложь: сколько ни
-   * гоняй, ниже SD_param не опустишься. Тогда честно null.
+   * How many replications are needed: SE ∝ 1/√R ⇒ R' = R·(SE/target)². But if
+   * the target is already exceeded by the PARAMETRIC part, "add more runs" is a
+   * lie: no amount of runs gets below SD_param. Then the answer is null.
    */
   let repsForTarget: number | null = null;
   if (Number.isFinite(runSe) && target > 0) {
@@ -1645,33 +1675,34 @@ export function splitUncertainty(
   };
 }
 
-/* ═══════════════════════ 7. текст — ЧИСТЫЕ функции ═══════════════════════ */
+/* ═══════════════════════ 7. text — PURE functions ═══════════════════════ */
 
 /*
- * Компонентных тестов в проекте нет, поэтому весь текст, который человек читает
- * и по которому ДЕЙСТВУЕТ, живёт здесь чистыми функциями — и замки стоят на них,
- * а не на разметке. Замок на видимой строке через регулярку по JSX был бы
- * декорацией.
+ * The project has no component tests, so all the text a person reads and ACTS
+ * on lives here as pure functions — and the regression tests are on them, not
+ * on the markup. A test on a visible string via a regex over JSX would be
+ * decoration.
  */
 
 const fmt = (x: number, d = 2): string => (Number.isFinite(x) ? x.toFixed(d) : '—');
 const pct = (x: number, d = 0): string => (Number.isFinite(x) ? `${(x * 100).toFixed(d)} %` : '—');
 
 /**
- * Приписка об ОТСЕЧЁННЫХ рычагах — пустая строка, если отсекать было нечего.
+ * Note about levers that were LEFT OUT — an empty string if nothing was left out.
  *
- * Стоит отдельной функцией, потому что её обязаны печатать ВСЕ ветки вердикта:
- * приписка, которую видно только в одном исходе из четырёх, — это и есть
- * молчаливое отсечение, только замаскированное (ревью Ф51-Б3, H-3).
+ * It is a separate function because ALL branches of the verdict must print it:
+ * a note visible in only one outcome out of four is the same silent omission,
+ * just disguised.
  */
 export function omissionNote(u: UncertaintySplit): string {
   if (u.omitted.length === 0) return '';
   const named = u.omitted.slice(0, 3).map((o) => `${o.label} (${o.basis?.kind === 'range' ? 'по вилке' : 'SE'} ${pct(o.relSe, 1)})`).join(', ');
   const more = u.omitted.length > 3 ? ` и ещё ${u.omitted.length - 3}` : '';
   /*
-   * Хвост зависит от того, есть ли вообще что называть нижней границей: при
-   * paramSd = NaN фраза «±— это НИЖНЯЯ ГРАНИЦА» была бы бессмыслицей, а смысл
-   * там другой и более резкий — не посчитано НИЧЕГО при живых замерах на руках.
+   * The tail depends on whether there is anything to call a lower bound at all:
+   * with paramSd = NaN the phrase "±— is a LOWER BOUND" would be nonsense, and
+   * the meaning there is different and harsher — NOTHING was computed although
+   * the measurements are at hand.
    */
   const tail = Number.isFinite(u.paramSd)
     ? `Значит ±${fmt(u.paramSd)} — это НИЖНЯЯ ГРАНИЦА, а не полная неопределённость параметров.`
@@ -1680,7 +1711,7 @@ export function omissionNote(u: UncertaintySplit): string {
     `Причина первого: ${u.omitted[0]!.reason}. ${tail}`;
 }
 
-/** Оговорка: числа «на замере» без известной точности в сумму не вошли. */
+/** Caveat: numbers "on a measurement" without a known accuracy are not in the sum. */
 export function unsizedNote(u: UncertaintySplit): string {
   if (u.unsized.length === 0) return '';
   const named = u.unsized.slice(0, 3).map((x) => x.label).join(', ');
@@ -1688,7 +1719,7 @@ export function unsizedNote(u: UncertaintySplit): string {
   return ` ⚠ На замере, но точность замера неизвестна — в сумму не вошли: ${named}${more}. Задай им вилку «мин–макс» вокруг числа.`;
 }
 
-/** Оговорка: вилка не вокруг числа — это сдвиг, в сумму разброса не идёт. */
+/** Caveat: a range that is not around the number is a shift and does not go into the spread sum. */
 export function shiftedNote(u: UncertaintySplit): string {
   if (u.shifted.length === 0) return '';
   const named = u.shifted.slice(0, 3).map((x) => `${x.label} (${shiftedText(x)})`).join(', ');
@@ -1701,25 +1732,25 @@ export function shiftedNote(u: UncertaintySplit): string {
     (out === 0 ? ' — насколько это двигает итог, видно в торнадо.' : ` — в торнадо их ${out === u.shifted.length ? 'нет' : `нет у ${out}`} (${why}).`);
 }
 
-/** «число 1, вилка 1…3» (+ «не в торнадо») — общий текст для вердикта и списка. */
+/** "number 1, range 1…3" (+ "not in the tornado") — shared text for the verdict and the list. */
 export function shiftedText(x: ShiftedLever): string {
   const [v, lo, hi] = distinct(x.value, [x.lo, x.hi], x.integer === true);
   return `число ${v}, вилка ${lo}…${hi}${x.inTornado ? '' : ', не в торнадо'}`;
 }
 
-/** ревью 05edf2f: люди — целые, печатаются без дробной части («2», а не «2.00»). */
+/** People are integers and are printed without a fractional part ("2", not "2.00"). */
 function numText(v: number, integer: boolean, d = 2): string {
   return integer && Number.isInteger(v) ? String(v) : fmt(v, d);
 }
 
 /**
- * ревью 1e5f9b1: число и края вилки — столько знаков, чтобы разные числа и печатались разными (0.6123 против
- * 0.61 при 2 знаках — «0.61 вне вилки 0.61…0.61»). [число, край, край].
+ * The number and the range edges get as many digits as needed for different numbers to print differently
+ * (0.6123 versus 0.61 at 2 digits would read "0.61 outside the range 0.61…0.61"). [number, edge, edge].
  */
 function distinct(v: number, edges: readonly number[], integer: boolean): string[] {
   for (let d = 2; d <= 8; d++) {
     const t = numText(v, integer, d);
-    // ревью c7f592e: различимы и края между собой (0.6101…0.6102 — не «0.61…0.61», то есть не вилка-точка)
+    // the edges must be distinguishable from each other too (0.6101…0.6102 is not "0.61…0.61", i.e. not a point range)
     const all = [v, ...edges];
     const ok = all.every((a, i) => all.every((b, j) => j <= i || near(a, b) || numText(a, integer, d) !== numText(b, integer, d)));
     if (ok) return [t, ...edges.map((e) => numText(e, integer, d))];
@@ -1727,20 +1758,20 @@ function distinct(v: number, edges: readonly number[], integer: boolean): string
   return [String(v), ...edges.map(String)];
 }
 
-/** Пометка у «Идти МЕРЯТЬ»: число известно только вилкой — это не замер. */
+/** Remark next to "go and MEASURE": the number is known only by a range — that is not a measurement. */
 function basisNote(b: RelSeBasis | undefined): string {
   if (b === undefined || b.kind !== 'range') return '';
   return ` (сейчас только вилка ${fmt(b.lo)}…${fmt(b.hi)}, ${TAG_LABEL[b.tag]})`;
 }
 
-/** Оговорка: часть неточности взята из вилок, а не из журнала. */
+/** Caveat: part of the inaccuracy comes from ranges, not from the log. */
 export function rangeNote(u: UncertaintySplit): string {
   const n = u.terms.filter((t) => Number.isFinite(t.contribution) && t.basis?.kind === 'range').length;
   if (n === 0) return '';
   return ` ⚠ ${n} из ${u.counted} — по вилкам «мин–макс», не по журналу: вилка считается равномерной, это грубая оценка.`;
 }
 
-/** Строка вердикта по разделению источников неопределённости. */
+/** Verdict line for the split of uncertainty sources. */
 export function uncertaintyVerdict(u: UncertaintySplit): string {
   if (!(u.R >= 2)) return `Репликаций ${u.R}: шум прогона не оценён — сравнивать нечего.`;
   if (!Number.isFinite(u.runSe)) return 'Шум прогона не оценён (метрика не определена на репликациях).';
@@ -1758,8 +1789,8 @@ export function uncertaintyVerdict(u: UncertaintySplit): string {
       `Идти МЕРЯТЬ: ${worst?.label ?? 'параметры сети'}${worst !== undefined ? basisNote(worst.basis) : ''}.` + cut;
   }
   /*
-   * ревью 05edf2f: сумма неполная (сдвиги, неизмеренные, отрезанные) — малая доля ничего не доказывает: неучтённый
-   * рычаг может двигать итог сильнее шума. «✔ лечится репликациями» и «R=N» тут — ложное обещание.
+   * The sum is incomplete (shifts, unmeasured, cut off) — a small share proves nothing: an unaccounted lever may
+   * move the outcome more than the noise. "Cured by replications" and "R=N" would be a false promise here.
    */
   if (u.paramShare <= UNCERTAINTY_NEGLIGIBLE && u.paramSdIsLowerBound) {
     return `${head} ${tail} ⚠ В ПОСЧИТАННОЙ части почти всё — шум прогона, но сумма НЕПОЛНАЯ: рычаги ниже в неё не вошли ` +
@@ -1777,14 +1808,14 @@ export function uncertaintyVerdict(u: UncertaintySplit): string {
 }
 
 /**
- * Оговорка к доле дисперсии больше 100 % (ревью Ф51-Б3, M-3).
+ * Caveat for a variance share above 100 %.
  *
- * Тождество Var(y) = Σ Cov(y, xₖ) + Cov(y, res) допускает доли > 1, если
- * какие-то слагаемые ОТРИЦАТЕЛЬНЫ: узел, чьё ожидание растёт там, где итог
- * падает, разброс СТАБИЛИЗИРУЕТ. Замер: seed=7, R=6 на `divergentScene` даёт
- * RARE 1.097 при FRAGILE −0.134 — и человеку печаталось голое «110 % дисперсии
- * итога», то есть арифметическая нелепость без объяснения. Обрезать долю
- * нельзя (сломается сумма), значит остаётся объяснить.
+ * The identity Var(y) = Σ Cov(y, xₖ) + Cov(y, res) allows shares > 1 when some
+ * terms are NEGATIVE: a node whose waiting grows where the outcome falls
+ * STABILISES the spread. Measurement: seed=7, R=6 on `divergentScene` gives
+ * RARE 1.097 with FRAGILE −0.134 — and the user used to see a bare "110 % of the
+ * outcome variance", an arithmetic absurdity with no explanation. The share
+ * cannot be clipped (the sum would break), so it has to be explained.
  */
 export function overHundredNote(vd: VarianceDecomposition, share: number): string {
   if (!(Number.isFinite(share) && share > 1)) return '';
@@ -1796,7 +1827,7 @@ export function overHundredNote(vd: VarianceDecomposition, share: number): strin
     `вклад других ОТРИЦАТЕЛЕН (${who}) — они итог СТАБИЛИЗИРУЮТ. Обрезать долю до 100 % значило бы сломать сумму.`;
 }
 
-/** Строка про расхождение «где долго» и «кто источник разброса». */
+/** Line about the divergence between "where it is slow" and "who is the source of the spread". */
 export function divergenceVerdict(
   vd: VarianceDecomposition,
   rep: TornadoReport | null,
@@ -1823,11 +1854,12 @@ export function divergenceVerdict(
 }
 
 /**
- * Подпись про общие случайные числа — ПО ЗАМЕРУ, а не по виду рычага.
+ * Note about common random numbers — BY MEASUREMENT, not by lever kind.
  *
- * Пороги названы числами: ×1.2 — та граница, ниже которой сужение интервала
- * меньше, чем разброс самой оценки выигрыша (±20 % по проверке перепрогоном),
- * то есть говорить «CRN помог» не на чем.
+ * The thresholds are stated as numbers: ×1.2 is the boundary below which the
+ * narrowing of the interval is smaller than the spread of the gain estimate
+ * itself (±20 % per the re-run check), i.e. there is no basis to say "CRN
+ * helped".
  */
 export const CRN_GAIN_USEFUL = 1.2;
 
@@ -1838,16 +1870,16 @@ export function crnGainText(gain: number): string {
   return ` · CRN сузил SE в ${gain.toFixed(2)} раза`;
 }
 
-/** Однострочник для полосы торнадо (значимость обязана быть в тексте, а не в цвете). */
+/** One-liner for a tornado bar (significance must be in the text, not in the colour). */
 export function tornadoRowText(e: TornadoEntry): string {
   const sig = e.significant ? '' : ' · в пределах шума';
   const rounded = e.rounded ? ' · сдвиг округлён (целочисленный рычаг)' : '';
   const one = e.oneSided ? ' · одностороннее плечо' : '';
   if (!Number.isFinite(e.elasticity)) {
-    // ревью 1e5f9b1: у вилки причина своя («в вилке нет ни одного целого») — она главнее общей «плеча нет»
+    // a range has its own reason ("no integer inside the range") — it takes precedence over the generic "no arm"
     return `${e.param.label}: эластичность НЕ ПОСЧИТАНА — ${e.rangeNote ?? e.downNote ?? e.upNote ?? 'оба плеча не удались'}`;
   }
-  // ревью 05edf2f: у людей — те же целые края, что в плечах и в вердикте (1.5…3.2 → 2…3)
+  // for people — the same integer edges as in the arms and in the verdict (1.5…3.2 → 2…3)
   const int = e.param.kind === 'servers';
   const eLo = Math.min(e.range?.lo ?? 0, e.range?.hi ?? 0);
   const eHi = Math.max(e.range?.lo ?? 0, e.range?.hi ?? 0);
@@ -1858,7 +1890,7 @@ export function tornadoRowText(e: TornadoEntry): string {
   return `${e.param.label}: E = ${fmt(e.elasticity)} ± ${fmt(e.elasticitySe)}${byRange}${sig}${one}${rounded}${crnGainText(e.crnGain)}`;
 }
 
-/** Подпись под торнадо: без размера сдвига рейтинг не имеет смысла. */
+/** Caption under the tornado: without the shift size the ranking is meaningless. */
 export function tornadoCaption(rep: TornadoReport): string {
   if (rep.refusal !== undefined) return `⛔ Торнадо не построено: ${rep.refusal}`;
   const sig = rep.entries.filter((e) => e.significant).length;
@@ -1882,82 +1914,87 @@ export function tornadoCaption(rep: TornadoReport): string {
   );
 }
 
-/* ═══════════════════════ 8. эталонная сцена расхождения ═══════════════════════ */
+/* ═══════════════════════ 8. reference divergence scene ═══════════════════════ */
 
 /**
- * СЦЕНА, НА КОТОРОЙ ТРИ ОТВЕТА УКАЗЫВАЮТ НА ТРИ РАЗНЫХ УЗЛА.
- * Построена намеренно; замер — в `sensitivity.test.ts` (блок «DoD»).
+ * A SCENE WHERE THE THREE ANSWERS POINT AT THREE DIFFERENT NODES.
+ * Built on purpose; the measurement is in `sensitivity.test.ts` (the "DoD" block).
  *
- * Топология: SRC → SLOW → FRAGILE →(0.5 %)→ RARE → SINK, иначе прямо в SINK.
+ * Topology: SRC → SLOW → FRAGILE →(0.5 %)→ RARE → SINK, otherwise straight to SINK.
  *
- *  • `SLOW` — УЗКОЕ МЕСТО ПО УРОВНЮ. Одиночный прибор при ρ=0.78: через него
- *    проходят ВСЕ заявки, и суммарное ожидание (`delayContribution`) на нём
- *    больше всех. При этом ожидание копится ровно, от прогона к прогону мало
- *    пляшет и рычаг его посредственный (ρ далеко от единицы).
+ *  • `SLOW` — THE BOTTLENECK BY LEVEL. A single server at ρ=0.78: ALL jobs pass
+ *    through it, and the total waiting (`delayContribution`) there is the
+ *    largest. Yet the waiting accumulates evenly, varies little from run to
+ *    run, and its lever is mediocre (ρ is far from one).
  *
- *  • `RARE` — ИСТОЧНИК РАЗБРОСА. Заходит туда 1 заявка из 200, но сидит долго
- *    (τ=100 при τ соседей ≈1 и ≈9). Суммарное ожидание там МЕНЬШЕ, чем на
- *    `SLOW`, — узким местом его никто не назовёт. Но именно он швыряет итог от
- *    прогона к прогону: разброс среднего по узлу ∝ cv²/n, и при ≈90 визитах за
- *    окно (против ≈18 000 у соседей) он забирает бо́льшую часть дисперсии итога.
+ *  • `RARE` — THE SOURCE OF THE SPREAD. 1 job in 200 goes there, but stays long
+ *    (τ=100 against neighbours' τ ≈1 and ≈9). The total waiting there is
+ *    SMALLER than at `SLOW` — nobody would call it the bottleneck. But it is
+ *    what throws the outcome around from run to run: the spread of a node's
+ *    mean is ∝ cv²/n, and at ≈90 visits per window (versus ≈18 000 for the
+ *    neighbours) it takes most of the outcome variance.
  *
- *  • `FRAGILE` — РЫЧАГ. Многоприборный узел (12 приборов) при ρ≈0.78. Ожидания
- *    на нём меньше, чем на `SLOW` (много приборов хорошо усредняют), но он ближе
- *    всех к обрыву: относительное изменение его τ или числа приборов бьёт по
- *    итогу сильнее любого другого рычага. Плюс на нём висит развилка в `RARE` —
- *    самая чувствительная доля сети.
+ *  • `FRAGILE` — THE LEVER. A multi-server node (12 servers) at ρ≈0.78. The
+ *    waiting there is smaller than at `SLOW` (many servers average well), but
+ *    it is the closest to the cliff: a relative change of its τ or its server
+ *    count hits the outcome harder than any other lever. In addition it holds
+ *    the branch into `RARE` — the most sensitive share in the network.
  *
- * ⚠ Сцена НЕ вырождена: узлы различаются τ (0.78 / 9.36 / 100), числом приборов
- * (1 / 12 / 1) и долей потока (1 / 1 / 0.005). Сцена, где станции одинаковы, не
- * отличила бы «торнадо работает» от «торнадо вернуло первый узел».
+ * ⚠ The scene is NOT degenerate: the nodes differ in τ (0.78 / 9.36 / 100),
+ * server count (1 / 12 / 1) and flow share (1 / 1 / 0.005). A scene with
+ * identical stations could not tell "the tornado works" from "the tornado
+ * returned the first node".
  *
- * ── 🔴 ПОЧЕМУ ЗДЕСЬ ρ=0.78 И ОКНО 20 000, А НЕ 0.70 И 12 000 ────────────────
+ * ── 🔴 WHY ρ=0.78 AND A WINDOW OF 20 000 HERE, NOT 0.70 AND 12 000 ──────────
  *
- * Ревью Ф51-Б3 (H-1) поменяло ОДИН только сид 42 → 11 — и штатный DoD-тест
- * упал: `ГДЕ ДОЛГО` дал `RARE` вместо `SLOW`, три узла схлопнулись в два.
- * Свип по 16 сидам на СТАРОЙ сцене (ρ=0.70, окно 12 000, R=10):
+ * Changing ONLY the seed 42 → 11 made the regular DoD test fail: "where it is
+ * slow" gave `RARE` instead of `SLOW`, and three nodes collapsed into two.
+ * A sweep over 16 seeds on the OLD scene (ρ=0.70, window 12 000, R=10):
  *
- *   три разных узла — 11 сидов из 16;
- *   сломано 5: на сидах 2, 5, 11, 64 `delayContribution` у RARE ПЕРЕГНАЛ SLOW
- *   (отношение SLOW/RARE падало до 0.72 при заявленном «втрое больше»),
- *   на сиде 8 источником разброса оказался FRAGILE, а не RARE.
+ *   three different nodes — 11 seeds out of 16;
+ *   5 broken: on seeds 2, 5, 11, 64 the `delayContribution` of RARE OVERTOOK
+ *   SLOW (the SLOW/RARE ratio dropped to 0.72 against the claimed "three times
+ *   larger"), on seed 8 the source of the spread turned out to be FRAGILE, not
+ *   RARE.
  *
- * То есть DoD держался на везении сида — ровно тот дефект, который в проекте
- * уже случался (DoD оказывался артефактом seed=7) и записан как урок.
+ * So the DoD held by seed luck — a result that was an artefact of one seed.
  *
- * ПРИЧИНА, а не симптом. Уровень ожидания на RARE — это СУММА по ≈50 визитам за
- * старое окно, каждый из которых при cv=2 и τ=100 огромен: относительный
- * разброс такой суммы ∝ 1/√n ≈ 14 %, и хвост легко перекрывал полуторакратный
- * зазор до SLOW. Через SLOW за то же окно проходят ВСЕ заявки (≈10 000 тогда,
- * ≈18 000 теперь), и его сумма стоит как вкопанная — замер по 12 сидам на
- * нынешней сцене: 44 758–48 559, разброс 8 %.
+ * THE CAUSE, not the symptom. The waiting level at RARE is a SUM over ≈50
+ * visits per old window, each of them huge at cv=2 and τ=100: the relative
+ * spread of such a sum is ∝ 1/√n ≈ 14 %, and the tail easily covered the 1.5×
+ * gap to SLOW. ALL jobs pass through SLOW in the same window (≈10 000 then,
+ * ≈18 000 now), and its sum stands rock-solid — measured over 12 seeds on the
+ * current scene: 44 758–48 559, a spread of 8 %.
  *
- * ЧИНЕНО ДВУМЯ ЛЕЗВИЯМИ ПО ФИЗИКЕ, а не подбором сида:
+ * FIXED ON TWO FRONTS BY THE PHYSICS, not by picking a seed:
  *
- *  1. ОКНО 12 000 → 20 000. Визитов в RARE становится ≈90 вместо ≈50, и
- *     относительный разброс его УРОВНЯ падает в √(90/50) ≈ 1.34 раза. На ДОЛИ
- *     дисперсии окно почти не влияет: и числитель, и знаменатель — средние по
- *     окну, их дисперсии убывают одинаково, так что RARE остаётся источником
- *     разброса. Замер это подтверждает (см. ниже).
- *  2. ρ SLOW 0.70 → 0.78. Ожидание на M/G/1 растёт как ρ/(1−ρ)·(1+cv²)/2·τ, то
- *     есть на заявку с 1.63 до 2.77 (×1.7).
+ *  1. WINDOW 12 000 → 20 000. Visits to RARE become ≈90 instead of ≈50, and
+ *     the relative spread of its LEVEL drops by √(90/50) ≈ 1.34 times. The
+ *     window has almost no effect on the variance SHARES: both the numerator
+ *     and the denominator are window means, their variances decrease alike, so
+ *     RARE remains the source of the spread. The measurement confirms it (see
+ *     below).
+ *  2. ρ of SLOW 0.70 → 0.78. The waiting in M/G/1 grows as
+ *     ρ/(1−ρ)·(1+cv²)/2·τ, i.e. per job from 1.63 to 2.77 (×1.7).
  *
- * Вместе (больше заявок × дольше каждая) уровень SLOW поднимается с ≈14 700 до
- * ≈46 200 — замер даёт 46 230 на штатном сиде, и зазор до RARE перестаёт быть
- * полуторакратным.
+ * Together (more jobs × longer each) the level of SLOW rises from ≈14 700 to
+ * ≈46 200 — the measurement gives 46 230 on the regular seed, and the gap to
+ * RARE is no longer 1.5×.
  *
- * ЗАМЕР ПОСЛЕ ПОЧИНКИ (12 сидов, включая ВСЕ ПЯТЬ ломавших старую сцену):
+ * MEASUREMENT AFTER THE FIX (12 seeds, including ALL FIVE that broke the old scene):
  *
- *   три разных узла — 12 из 12;
- *   min SLOW/RARE по уровню = 1.21 (было 0.72), max = 4.47;
- *   min SLOW/FRAGILE = 2.11 (было 1.23);
- *   доля дисперсии RARE ≥ 0.437 (было 0.28), доля SLOW ≤ 0.345;
- *   min (доля RARE − доля FRAGILE) = 0.211 — источник разброса не «на волосок».
+ *   three different nodes — 12 out of 12;
+ *   min SLOW/RARE by level = 1.21 (was 0.72), max = 4.47;
+ *   min SLOW/FRAGILE = 2.11 (was 1.23);
+ *   variance share of RARE ≥ 0.437 (was 0.28), share of SLOW ≤ 0.345;
+ *   min (share of RARE − share of FRAGILE) = 0.211 — the source of the spread
+ *   is not decided "by a hair".
  *
- * ⚠ И ВСЁ РАВНО ЭТО УТВЕРЖДЕНИЕ ПРО СЦЕНУ, А НЕ ПРО МИР. Замок в тесте гоняет
- * ВСЕ 12 сидов, а не один: если следующая правка движка вернёт неустойчивость,
- * упадёт замок, а не пользователь. Формулировка «ВТРОЕ меньше» из прежнего
- * докблока УБРАНА как не соответствовавшая замеру (там было 1.54×).
+ * ⚠ AND STILL THIS IS A STATEMENT ABOUT THE SCENE, NOT ABOUT THE WORLD. The
+ * regression test runs ALL 12 seeds, not one: if a future engine change brings
+ * the instability back, the test fails, not the user. The wording "THREE TIMES
+ * smaller" from the earlier doc block was REMOVED because it did not match the
+ * measurement (it was 1.54×).
  */
 export function divergentScene(): SandboxNet {
   return {
@@ -1982,15 +2019,16 @@ export function divergentScene(): SandboxNet {
   };
 }
 
-/** Параметры прогона, на которых замерена `divergentScene` (и DoD, и бюджет). */
+/** Run parameters on which `divergentScene` was measured (both the DoD and the budget). */
 export const DIVERGENT_CFG: SensRunCfg = {
   seed: 42, R: 10, warmup: 2_000, horizon: 20_000, metric: 'leadMean',
 };
 
 /**
- * Сиды, на КАЖДОМ из которых сцена обязана давать три разных узла.
+ * Seeds on EACH of which the scene must yield three different nodes.
  *
- * Список НЕ случайный: 2, 5, 8, 11 и 64 — ровно те, на которых ломалась старая
- * сцена. Замок, собранный из сидов, где и так всё хорошо, не замок.
+ * The list is NOT random: 2, 5, 8, 11 and 64 are exactly the ones on which the
+ * old scene broke. A test built from seeds where everything is fine anyway is
+ * not a test.
  */
 export const DIVERGENT_SEEDS: readonly number[] = [42, 1, 2, 3, 5, 7, 8, 11, 13, 64, 99, 2026];

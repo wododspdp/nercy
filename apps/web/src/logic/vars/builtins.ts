@@ -1,18 +1,18 @@
 /**
- * ВСТРОЕННЫЕ ФУНКЦИИ формул — БЕЛЫЙ СПИСОК. Всё, чего здесь нет, в формуле
- * вызвать нельзя (разборщик отвечает 'unknown-fn').
+ * BUILT-IN formula FUNCTIONS: a WHITELIST. Anything not listed here cannot be
+ * called from a formula (the parser answers 'unknown-fn').
  *
- * У каждой функции — сигнатура единиц (`unit`) и вычисление (`call`).
- * Значения приходят в КАНОНИЧЕСКИХ единицах (час, деньги, шт, чел).
+ * Every function has a unit signature (`unit`) and an evaluation (`call`).
+ * Values arrive in CANONICAL units (hour, money, piece, person).
  *
- * Очереди: λ и μ — частоты (шт/время или 1/время); «шт» в частоте — счёт
- * событий, поэтому ожидание Wq — чистое ВРЕМЯ, а не «время/шт».
- * Число серверов c — безразмерное или «чел».
+ * Queues: λ and μ are frequencies (pieces/time or 1/time); "pieces" in a frequency is a count
+ * of events, so the wait Wq is pure TIME, not "time/piece".
+ * The number of servers c is dimensionless or in people.
  *
- * Источник (`source`):
+ * Source (`source`):
  *   'math'           — Math.*;
- *   '@ops/analytic'  — обёртка над функцией packages/analytic (эталоны проекта);
- *   'local'          — в analytic нет подходящей функции (причина — в doc).
+ *   '@ops/analytic'  — a wrapper around a packages/analytic function (the project's reference formulas);
+ *   'local'          — analytic has no suitable function (the reason is in doc).
  */
 import { erlangC, estimateCv, kingmanWq, kingmanWqMultiServer, little, mmc } from '@ops/analytic';
 import type { Dims, VarError } from './types.js';
@@ -23,21 +23,21 @@ export type Arity = number | [number, number] | 'var';
 
 export interface BuiltinDef {
   arity: Arity;
-  /** измерение результата по измерениям аргументов; consts — значения аргументов-констант (для степени) */
+  /** dimension of the result from the argument dimensions; consts are the values of constant arguments (for powers) */
   unit: (args: Dims[], consts?: (number | undefined)[]) => Dims | VarError;
-  /** агрегат получает массив значений по связи-множеству; прочие — числа */
+  /** an aggregate receives an array of values over a set relation; the others receive numbers */
   call: (args: (number | number[])[]) => number | VarError;
   doc: string;
   source: 'math' | '@ops/analytic' | 'local';
-  /** агрегат: единственный аргумент — ПУТЬ, значения по всем целям связи */
+  /** aggregate: the only argument is a PATH; values over all targets of the relation */
   aggregate?: boolean;
-  /** все аргументы одного измерения (литерал 0 подстраивается под остальных) */
+  /** all arguments share one dimension (a literal 0 adapts to the others) */
   sameArgs?: boolean;
-  /** округление: размерный аргумент — ошибка с подсказкой в единице аргумента (строит expr.ts) */
+  /** rounding: a dimensional argument is an error with a hint in the argument's unit (built by expr.ts) */
   rounder?: boolean;
   /**
-   * разрывная операция над РАЗМЕРНЫМ аргументом (mod, У9): хвост первого аргумента снимается
-   * к его выведенной точности, как у floor/ceil, но размерность не запрещена
+   * a discontinuous operation on a DIMENSIONAL argument (mod): the tail of the first argument is
+   * snapped to its inferred precision, as for floor/ceil, but a dimension is not forbidden
    */
   snapsArg?: boolean;
 }
@@ -59,7 +59,7 @@ function arr(a: number | number[] | undefined): number[] {
   return Array.isArray(a) ? a : typeof a === 'number' ? [a] : [];
 }
 
-/** Обёртка: analytic бросает Error на недопустимых входах → 'domain'. */
+/** Wrapper: analytic throws Error on invalid inputs → 'domain'. */
 function guard(name: string, f: () => number): number | VarError {
   try {
     const v = f();
@@ -70,7 +70,7 @@ function guard(name: string, f: () => number): number | VarError {
   }
 }
 
-/* ── правила единиц ───────────────────────────────────────────────────── */
+/* ── unit rules ───────────────────────────────────────────────────────── */
 
 function allSame(name: string) {
   return (args: Dims[]): Dims | VarError => {
@@ -117,7 +117,7 @@ function fits(k: Kind, d: Dims): boolean {
   }
 }
 
-/** Фиксированная сигнатура: виды аргументов → результат. `sameFreq` — все частоты одного измерения. */
+/** Fixed signature: argument kinds → result. `sameFreq`: all frequencies share one dimension. */
 function fixed(name: string, kinds: Kind[], result: Dims | ((a: Dims[]) => Dims)) {
   return (args: Dims[]): Dims | VarError => {
     let freq: Dims | undefined;
@@ -138,31 +138,31 @@ function fixed(name: string, kinds: Kind[], result: Dims | ((a: Dims[]) => Dims)
   };
 }
 
-/* Хвост на краю округления снимает `edgeSnap` (units.ts) — там же обоснование и цена. */
+/* The tail at a rounding edge is removed by `edgeSnap` (units.ts); the rationale and the cost are there. */
 
-/** −0 → 0: «ceil(-0.3)» и «round(-0.004, 2)» давали −0 (на экране «-0» при другом формате). */
+/** −0 → 0: "ceil(-0.3)" and "round(-0.004, 2)" gave −0 (shown as "-0" under another format). */
 function noNegZero(x: number): number {
   return x === 0 ? 0 : x;
 }
 
 /**
- * Округлять можно только безразмерное: «round(t)» у времени округлял бы часы
- * там, где человек думает о минутах, — молча. Так — громко (решение 30.09).
+ * Only dimensionless values can be rounded: "round(t)" on time would silently round hours
+ * where the user thinks in minutes. This way it is loud.
  */
 function rounderUnit(name: string, d: Dims): Dims | VarError {
   if (!isDimensionless(d)) {
-    // Точную подсказку в единице аргумента строит expr.ts (флаг rounder). Здесь — запасной
-    // текст без готовой формулы: заглушка «x» совпадала с настоящей переменной x, а канон «ч»
-    // при минутах давал 0 вместо 20 (ревью 30.09, третий заход)
+    // The exact hint in the argument's unit is built by expr.ts (the rounder flag). This is a fallback
+    // text without a ready formula: a placeholder "x" collided with a real variable x, and the canonical
+    // hour gave 0 instead of 20 for minutes
     return uerr(`${name}: округляется только безразмерное, а аргумент — ${dimensionName(d)}; раздели на единицу («… / 1[единица]»), округли и умножь обратно`);
   }
   return d;
 }
 
 /**
- * erlang_c(a, c): нагрузка a = λ/μ и число исполнителей c — одного вида.
- * При μ в шт/ч/исп нагрузка выходит в исполнителях («erlang_c(lam/mu, c)» при c в
- * исп — законно, ревью 30.09); при μ в шт/ч оба безразмерны. Проверяется a/c.
+ * erlang_c(a, c): the load a = λ/μ and the number of performers c have the same kind.
+ * With μ in pieces/h/performer the load comes out in performers ("erlang_c(lam/mu, c)" with c in
+ * performers is legitimate); with μ in pieces/h both are dimensionless. The ratio a/c is checked.
  */
 function erlangUnit(args: Dims[]): Dims | VarError {
   const [a, c] = [args[0] ?? D0, args[1] ?? D0];
@@ -174,9 +174,9 @@ function erlangUnit(args: Dims[]): Dims | VarError {
 }
 
 /**
- * Загрузка ρ = λ/(c·μ) обязана выйти безразмерной (решение 30.09): c — в
- * исполнителях (люди или места обслуживания), μ — в шт/ч на исполнителя, λ —
- * в шт/ч. Или c безразмерное и μ — просто частота. Проверяется само отношение.
+ * The utilization ρ = λ/(c·μ) must come out dimensionless: c is in
+ * performers (people or service places), μ in pieces/h per performer, λ in
+ * pieces/h. Or c is dimensionless and μ is a plain frequency. The ratio itself is checked.
  */
 function loadCheck(name: string, lam: Dims, c: Dims, mu: Dims): VarError | null {
   if (!isFrequency(lam)) return uerr(`${name}: λ — ожидается частота (шт/время), а она «${dimensionName(lam)}»`);
@@ -187,7 +187,7 @@ function loadCheck(name: string, lam: Dims, c: Dims, mu: Dims): VarError | null 
   return null;
 }
 
-/* ── белый список ─────────────────────────────────────────────────────── */
+/* ── whitelist ────────────────────────────────────────────────────────── */
 
 const math1 = (name: string, f: (x: number) => number, doc: string): BuiltinDef => ({
   arity: 1,
@@ -198,11 +198,11 @@ const math1 = (name: string, f: (x: number) => number, doc: string): BuiltinDef 
 });
 
 /**
- * Белый список. Объект без прототипа: `BUILTINS['constructor']` — undefined,
- * но проверка имени всё равно идёт через hasOwn (см. lookupBuiltin).
+ * The whitelist. A prototype-less object: `BUILTINS['constructor']` is undefined,
+ * but the name check still goes through hasOwn (see lookupBuiltin).
  */
 export const BUILTINS: Record<string, BuiltinDef> = Object.assign(Object.create(null) as Record<string, BuiltinDef>, {
-  /* математика */
+  /* math */
   min: {
     arity: 'var',
     sameArgs: true,
@@ -257,7 +257,7 @@ export const BUILTINS: Record<string, BuiltinDef> = Object.assign(Object.create(
       const k = a.length > 1 ? num(a[1]) : 0;
       if (!Number.isInteger(k) || k < -15 || k > 15) return derr(`round: число знаков — целое от −15 до 15, а не ${k}`);
       const f = Math.pow(10, k);
-      // половина — от нуля (У1): round(-2.5) = -3, как round(2.5) = 3
+      // half rounds away from zero: round(-2.5) = -3, just as round(2.5) = 3
       return noNegZero(roundHalfAway(snap(x * f, 0.5)) / f);
     },
     doc: 'round(x[, знаков]) — округление БЕЗРАЗМЕРНОГО: время — round(t / 1[мин]) * 1[мин]',
@@ -273,17 +273,17 @@ export const BUILTINS: Record<string, BuiltinDef> = Object.assign(Object.create(
     call: (a) => {
       const [x, y] = [num(a[0]), num(a[1])];
       if (y === 0) return derr('mod: деление на ноль');
-      // У9 (владелец 29.09): mod — разрывная операция, как floor: хвост частного снимается на краю
-      // целого, иначе mod(k − k3, 1[₾/мес]) при целой разности давал ≈1 вместо 0 в 153 из 300.
-      // Ревью: край — СТРОГИЙ (≤ 8 ulp частного: шум нескольких операций), а не «15-я значащая цифра»
-      // edgeSnap: та, как и 64 ulp, обнуляла
-      // mod(1e15 + 3, 7). Шум остатка — от |x| (mod(0.001, 1e12) = 0.001, не 0); результат — в [0, y)
+      // mod is a discontinuous operation, like floor: the tail of the quotient is removed at an integer
+      // edge, otherwise mod(k − k3, 1[₾/мес]) for an integer difference gave ≈1 instead of 0 in 153 of 300 cases.
+      // The edge is STRICT (≤ 8 ulp of the quotient: the noise of a few operations), not the "15th significant
+      // digit" of edgeSnap: that one, like 64 ulp, zeroed
+      // mod(1e15 + 3, 7). The remainder noise scales with |x| (mod(0.001, 1e12) = 0.001, not 0); the result is in [0, y)
       const q = x / y;
       const n = Math.round(q);
       const fq = Math.abs(q - n) <= 8 * Number.EPSILON * Math.abs(q) ? n : Math.floor(q);
       let r = x - y * fq;
-      if (Math.abs(r) <= 4 * Number.EPSILON * Math.abs(x)) r = 0; // единицы ulp(x): 64 обнуляли остаток 2 при x = 1e15
-      if (y > 0 ? r < 0 || r >= y : r > 0 || r <= y) r = x - y * Math.floor(q); // хвост вывел за [0, y)
+      if (Math.abs(r) <= 4 * Number.EPSILON * Math.abs(x)) r = 0; // a few ulp(x): 64 zeroed the remainder 2 at x = 1e15
+      if (y > 0 ? r < 0 || r >= y : r > 0 || r <= y) r = x - y * Math.floor(q); // the tail pushed it outside [0, y)
       if (y > 0 ? r < 0 || r >= y : r > 0 || r <= y) r = 0;
       return noNegZero(r);
     },
@@ -303,12 +303,12 @@ export const BUILTINS: Record<string, BuiltinDef> = Object.assign(Object.create(
     source: 'math',
   },
 
-  /* агрегаты по связи-множеству: аргумент — путь, значения по всем целям */
+  /* aggregates over a set relation: the argument is a path, values over all targets */
   sum: {
     arity: 1,
     aggregate: true,
     unit: (a) => a[0] ?? D0,
-    // сумма по связи — с десятичным выравниванием, как «+» в формуле (decimal.ts, решение 30.09)
+    // a sum over a relation uses decimal alignment, like "+" in a formula (decimal.ts)
     call: (a) => arr(a[0]).reduce((s, x) => decAdd(s, x), 0),
     doc: 'sum(связь.переменная) — сумма по всем целям связи (пусто → 0)',
     source: 'local',
@@ -320,7 +320,7 @@ export const BUILTINS: Record<string, BuiltinDef> = Object.assign(Object.create(
     call: (a) => {
       const xs = arr(a[0]);
       if (xs.length === 0) return derr('avg: у связи нет целей — среднее не определено');
-      // сумма — точно (как sum), деление — как есть: у частного нет конечной записи
+      // the sum is exact (as in sum), the division is left as is: a quotient has no finite decimal form
       return xs.reduce((s, x) => decAdd(s, x), 0) / xs.length;
     },
     doc: 'avg(связь.переменная) — среднее по целям связи (сумма — точно, как sum)',
@@ -347,7 +347,7 @@ export const BUILTINS: Record<string, BuiltinDef> = Object.assign(Object.create(
     source: '@ops/analytic',
   },
 
-  /* теория очередей и поток */
+  /* queueing theory and flow */
   little: {
     arity: 2,
     unit: fixed('little', ['freq', 'time'], (a) => mulDims(a[0]!, a[1]!)),
@@ -441,7 +441,7 @@ export const BUILTINS: Record<string, BuiltinDef> = Object.assign(Object.create(
   },
 } satisfies Record<string, BuiltinDef>);
 
-/** Поиск в белом списке только по СОБСТВЕННЫМ ключам (не прототип). */
+/** Looks up the whitelist by OWN keys only (not the prototype). */
 export function lookupBuiltin(name: string, fns: Record<string, BuiltinDef> = BUILTINS): BuiltinDef | undefined {
   return Object.prototype.hasOwnProperty.call(fns, name) ? fns[name] : undefined;
 }

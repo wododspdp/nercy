@@ -12,9 +12,9 @@ import {
 } from './sandbox.js';
 import { useSandboxStore, SANDBOX_DEFAULTS, UNDO_MAX, type SandboxRunResult } from '../sandbox-store.js';
 
-/* ── фикстуры ─────────────────────────────────────────────────────────── */
+/* ── fixtures ─────────────────────────────────────────────────────────── */
 
-/** Тандем S1 → S2 → S3 → SINK. */
+/** Tandem S1 → S2 → S3 → SINK. */
 function tandem3(): SandboxNet {
   return {
     source: { lambda: 0.5, cv: 1 },
@@ -26,7 +26,7 @@ function tandem3(): SandboxNet {
   };
 }
 
-/** Сплит: S0 → 0.3 A | 0.7 B → SINK. */
+/** Split: S0 → 0.3 A | 0.7 B → SINK. */
 function splitNet(): SandboxNet {
   return {
     source: { lambda: 0.8, cv: 1 },
@@ -38,7 +38,7 @@ function splitNet(): SandboxNet {
   };
 }
 
-/** Rework-петля: S1 → S2 → {0.2 назад в S1, 0.8 SINK}. */
+/** Rework loop: S1 → S2 → {0.2 back to S1, 0.8 SINK}. */
 function reworkNet(): SandboxNet {
   return {
     source: { lambda: 0.4, cv: 1 },
@@ -75,10 +75,10 @@ describe('sandbox: visitRatios', () => {
   });
 
   it('МУТАЦИЯ-РЕПРО: если бы петля игнорировалась, v был бы 1.0 — ассертим 1.25', () => {
-    // «мутант» visitRatios (игнор петли) вернул бы e_j = 1.0 на обеих станциях.
-    // Живой код обязан отличаться от мутанта минимум на вклад петли (0.25).
+    // a visitRatios "mutant" (ignoring the loop) would return e_j = 1.0 on both stations.
+    // The live code must differ from the mutant by at least the loop's contribution (0.25).
     const v = visitRatios(reworkNet());
-    expect(Math.abs(v['S1']! - 1.0)).toBeGreaterThan(0.2); // мутант убит
+    expect(Math.abs(v['S1']! - 1.0)).toBeGreaterThan(0.2); // the mutant is killed
     expect(v['S1']).toBeCloseTo(1 / (1 - 0.2), 6);
   });
 
@@ -105,7 +105,7 @@ describe('sandbox: validateSandbox', () => {
 
   it('дубль id ловится', () => {
     const net = tandem3();
-    net.stations[1]!.id = 'S1'; // дубль
+    net.stations[1]!.id = 'S1'; // a duplicate
     expect(errorsOf(net).some((e) => e.text.includes('дублирующийся'))).toBe(true);
   });
 
@@ -140,7 +140,7 @@ describe('sandbox: validateSandbox', () => {
 
   it('станция, недостижимая от источника, ловится', () => {
     const net = tandem3();
-    // S1 → S3, S2 висит в воздухе (в неё никто не ведёт)
+    // S1 → S3, S2 hangs in the air (nothing leads into it)
     net.stations[0]!.out = [{ to: 'S3', prob: 1 }];
     expect(errorsOf(net).some((e) => e.where === 'S2' && e.text.includes('недостижима'))).toBe(true);
   });
@@ -183,7 +183,7 @@ describe('sandbox: addStation / removeStation', () => {
     const s1 = next.stations.find((s) => s.id === 'S1')!;
     const added = next.stations.find((s) => s.id !== 'S1')!;
     expect(s1.out).toEqual([{ to: added.id, prob: 1 }]);
-    expect(added.out).toEqual([{ to: 'SINK', prob: 1 }]); // бывший out S1
+    expect(added.out).toEqual([{ to: 'SINK', prob: 1 }]); // the former out of S1
   });
 
   it('addStation(null) → перед SINK: все рёбра в SINK перенаправлены на новую', () => {
@@ -200,7 +200,7 @@ describe('sandbox: addStation / removeStation', () => {
     const next = removeStation(tandem3(), 'S2');
     expect(errorsOf(next)).toEqual([]);
     expect(next.stations.map((s) => s.id)).toEqual(['S1', 'S3']);
-    expect(next.stations.find((s) => s.id === 'S1')!.out).toEqual([{ to: 'S3', prob: 1 }]); // конкретная топология
+    expect(next.stations.find((s) => s.id === 'S1')!.out).toEqual([{ to: 'S3', prob: 1 }]); // a specific topology
   });
 
   it('removeStation(первая): источник переходит на её target', () => {
@@ -223,7 +223,7 @@ describe('sandbox: addStation / removeStation', () => {
 
   it('removeStation в rework-петле не создаёт тупиковых self-loop', () => {
     const next = removeStation(reworkNet(), 'S2');
-    expect(errorsOf(next)).toEqual([]); // SINK достижим
+    expect(errorsOf(next)).toEqual([]); // SINK is reachable
   });
 });
 
@@ -287,13 +287,13 @@ describe('sandbox: toNetworkCfg → @ops/core', () => {
     const cfg = toNetworkCfg(reworkNet());
     const a = replicate(cfg, RUN);
     const b = replicate(cfg, RUN);
-    expect(a).toEqual(b); // бит-в-бит
+    expect(a).toEqual(b); // bit for bit
     const c = replicate(cfg, { ...RUN, seed: 43 });
     expect(c[0]!.leadP95).not.toBe(a[0]!.leadP95);
   });
 });
 
-/* ── ФИКСЫ АУДИТА: репро-тесты ────────────────────────────────────────── */
+/* ── AUDIT FIXES: repro tests ────────────────────────────────────────── */
 
 describe('аудит-1 (HIGH): Wq оверлея для c>1 — Sakasegawa, не G/G/1 с τ/c', () => {
   it('M/M/4, λ=2, τ=1 (ρ=0.5): wq = kingmanWqMultiServer ≈ 0.112; мутант (τ/c) дал бы 0.250', () => {
@@ -306,7 +306,7 @@ describe('аудит-1 (HIGH): Wq оверлея для c>1 — Sakasegawa, не
     const sakasegawa = kingmanWqMultiServer(0.5, 1, 1, 1, 4); // ≈ 0.1117
     expect(sakasegawa).toBeCloseTo(0.1117, 3);
     expect(ov.stations['S1']!.wq).toBeCloseTo(sakasegawa, 9);
-    // мутант kingmanWq(ρ, ca², cs², τ/c) = ((1+1)/2)·(0.5/0.5)·0.25 = 0.250 — убит:
+    // the mutant kingmanWq(ρ, ca², cs², τ/c) = ((1+1)/2)·(0.5/0.5)·0.25 = 0.250 — killed:
     expect(Math.abs(ov.stations['S1']!.wq - 0.25)).toBeGreaterThan(0.1);
   });
 
@@ -317,7 +317,7 @@ describe('аудит-1 (HIGH): Wq оверлея для c>1 — Sakasegawa, не
 });
 
 describe('аудит-2 (HIGH): removeStation сплит-узла не теряет ветки', () => {
-  /** S1 → S2 → {S3: 0.5, S4: 0.5}; S3, S4 → SINK (репро аудита). */
+  /** S1 → S2 → {S3: 0.5, S4: 0.5}; S3, S4 → SINK (the audit repro). */
   function splitVictimNet(): SandboxNet {
     return {
       source: { lambda: 0.5, cv: 1 },
@@ -332,8 +332,8 @@ describe('аудит-2 (HIGH): removeStation сплит-узла не теряе
 
   it('репро аудита: remove(S2) → сеть валидна, S4 достижима, входящие p×out = {S3:.5, S4:.5}', () => {
     const next = removeStation(splitVictimNet(), 'S2');
-    // мутант (входящие → ПЕРВЫЙ target) дал бы S1.out=[{S3:1}] и ошибку
-    // «станция недостижима от источника» на S4 — оба ассерта его убивают:
+    // a mutant (incoming → the FIRST target) would give S1.out=[{S3:1}] and the error
+    // "station unreachable from the source" on S4 — both assertions kill it:
     expect(errorsOf(next)).toEqual([]);
     const s1out = [...next.stations.find((s) => s.id === 'S1')!.out].sort((a, b) => a.to.localeCompare(b.to));
     expect(s1out).toEqual([{ to: 'S3', prob: 0.5 }, { to: 'S4', prob: 0.5 }]);
@@ -341,7 +341,7 @@ describe('аудит-2 (HIGH): removeStation сплит-узла не теряе
 
   it('перемножение вероятностей: вход p=0.4 × out {S3:.5, S4:.5} → рёбра 0.2/0.2, дубли смержены', () => {
     const net = splitVictimNet();
-    // S1 → {S2: 0.4, S3: 0.6}: после remove(S2) S1 должен иметь S3: 0.6+0.4·0.5=0.8, S4: 0.4·0.5=0.2
+    // S1 → {S2: 0.4, S3: 0.6}: after remove(S2) S1 must have S3: 0.6+0.4·0.5=0.8, S4: 0.4·0.5=0.2
     net.stations[0]!.out = [{ to: 'S2', prob: 0.4 }, { to: 'S3', prob: 0.6 }];
     const next = removeStation(net, 'S2');
     expect(errorsOf(next)).toEqual([]);
@@ -353,7 +353,7 @@ describe('аудит-2 (HIGH): removeStation сплит-узла не теряе
 
   it('источник указывает на сплит-узел → удаление запрещено с понятной причиной', () => {
     const net: SandboxNet = {
-      source: { lambda: 0.5, cv: 1 }, // route по умолчанию = первая станция SP
+      source: { lambda: 0.5, cv: 1 }, // route by default = the first station SP
       stations: [
         { id: 'SP', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: 'A', prob: 0.5 }, { to: 'B', prob: 0.5 }] },
         { id: 'A', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: 'SINK', prob: 1 }] },
@@ -361,8 +361,8 @@ describe('аудит-2 (HIGH): removeStation сплит-узла не теряе
       ],
     };
     expect(removeStationBlockReason(net, 'SP')).toContain('несколько выходов');
-    expect(removeStation(net, 'SP')).toBe(net); // без изменений
-    // а НЕ-источниковый сплит-узел удалять можно:
+    expect(removeStation(net, 'SP')).toBe(net); // unchanged
+    // while a NON-source split node can be removed:
     expect(removeStationBlockReason(splitVictimNet(), 'S2')).toBeNull();
   });
 
@@ -376,7 +376,7 @@ describe('аудит-2 (HIGH): removeStation сплит-узла не теряе
 
 describe('аудит-3 (MED): cd² по Whitt с фактическим c', () => {
   it('ρ=0.8, ca²=1, cs²=4, c=4 → cd²=1.96; мутант (c=1-форма) дал бы 2.92', () => {
-    // λ=3.2, τ=1, c=4 → ρ=0.8; source cv=1 → ca²=1 на входе
+    // λ=3.2, τ=1, c=4 → ρ=0.8; source cv=1 → ca²=1 at the entry
     const net: SandboxNet = {
       source: { lambda: 3.2, cv: 1 },
       stations: [{ id: 'S1', serviceMean: 1, serviceCv: 2, servers: 4, out: [{ to: 'SINK', prob: 1 }] }],
@@ -386,7 +386,7 @@ describe('аудит-3 (MED): cd² по Whitt с фактическим c', () =
     expect(ov.stations['S1']!.ca2).toBeCloseTo(1, 9);
     expect(ov.stations['S1']!.cd2).toBeCloseTo(departureScv(0.8, 1, 4, 4), 9); // = 1.96
     expect(ov.stations['S1']!.cd2).toBeCloseTo(1.96, 6);
-    // мутант (1−ρ²)·ca² + ρ²·cs² = 0.36 + 2.56 = 2.92 — убит:
+    // the mutant (1−ρ²)·ca² + ρ²·cs² = 0.36 + 2.56 = 2.92 — killed:
     expect(Math.abs(ov.stations['S1']!.cd2 - 2.92)).toBeGreaterThan(0.5);
   });
 });
@@ -407,7 +407,7 @@ describe('аудит-4 (MED): сплит-коррекция Уитта в mergeC
     expect(cd0).toBeCloseTo(4.0, 6);
     expect(ov.stations['A']!.ca2).toBeCloseTo(1 + 0.1 * (cd0 - 1), 9); // = 1.3
     expect(ov.stations['B']!.ca2).toBeCloseTo(1 + 0.9 * (cd0 - 1), 9); // = 3.7
-    // мутант (ветка тянет cd² целиком) дал бы ca²(A) = 4.0 — убит:
+    // a mutant (the branch takes cd² entirely) would give ca²(A) = 4.0 — killed:
     expect(Math.abs(ov.stations['A']!.ca2 - cd0)).toBeGreaterThan(1);
   });
 });
@@ -418,9 +418,9 @@ describe('аудит-5 (MED): конечный inputCap — warn + пометк�
     net.stations[0]!.inputCap = 0;
     const issues = validateSandbox(net);
     expect(issues.filter((i) => i.severity === 'error')).toEqual([]);
-    // мутант (нет warn) — .some() === false:
+    // a mutant (no warning) — .some() === false:
     expect(issues.some((i) => i.severity === 'warn' && i.where === 'S1' && i.text.includes('верь DES'))).toBe(true);
-    // без inputCap предупреждения нет:
+    // without inputCap there is no warning:
     expect(validateSandbox(defaultSandboxNet()).some((i) => i.text.includes('верь DES'))).toBe(false);
   });
 
@@ -436,7 +436,7 @@ describe('аудит-5 (MED): конечный inputCap — warn + пометк�
 
 describe('аудит-6 (LOW): оверлей не зависит от порядка вставки нод', () => {
   it('две перестановки массива станций (сеть с петлёй) → идентичный оверлей', () => {
-    // асимметричные cv, чтобы фиксированная точка была чувствительна к порядку
+    // asymmetric cv so that the fixed point is sensitive to order
     const stations: SandboxNet['stations'] = [
       { id: 'S1', serviceMean: 1, serviceCv: 2, servers: 1, out: [{ to: 'S2', prob: 1 }] },
       { id: 'S2', serviceMean: 0.5, serviceCv: 0.3, servers: 2, out: [{ to: 'S1', prob: 0.2 }, { to: 'SINK', prob: 0.8 }] },
@@ -449,12 +449,12 @@ describe('аудит-6 (LOW): оверлей не зависит от поряд
     const a = analyticOverlay(netA);
     const b = analyticOverlay(netB);
     expect(a.approx).toBe(true);
-    // мутант (итерация по порядку массива) даёт расхождение ~единицы процентов — toEqual его убивает:
+    // a mutant (iterating in array order) gives a divergence of a few percent — toEqual kills it:
     expect(b.stations).toEqual(a.stations);
   });
 });
 
-/* ── store: находки 7 и 8 ─────────────────────────────────────────────── */
+/* ── store ─────────────────────────────────────────────── */
 
 describe('аудит-7/8 (LOW): sandbox-store', () => {
   beforeEach(() => {
@@ -462,14 +462,14 @@ describe('аудит-7/8 (LOW): sandbox-store', () => {
   });
 
   it('7: dropped в результате — СРЕДНЕЕ по репликациям, не сумма', async () => {
-    // inputCap=0, λ=0.9 → стабильные дропы у источника (репро аудита)
+    // inputCap=0, λ=0.9 → stable drops at the source (the audit repro)
     const capNet: SandboxNet = {
       source: { lambda: 0.9, cv: 1 },
       stations: [{ id: 'S1', serviceMean: 1, serviceCv: 1, servers: 1, inputCap: 0, out: [{ to: 'SINK', prob: 1 }] }],
     };
     useSandboxStore.setState({ net: capNet, issues: validateSandbox(capNet), result: null });
     useSandboxStore.getState().setReplications(3);
-    // осознанно: run стал async (фикс аудита-конструктора-1, чанки по репликации)
+    // deliberate: run became async (chunks per replication)
     await useSandboxStore.getState().run();
     const res = useSandboxStore.getState().result;
     expect(res).not.toBeNull();
@@ -479,9 +479,9 @@ describe('аудит-7/8 (LOW): sandbox-store', () => {
     const per = reps.map((r) => r.dropped);
     const sum = per.reduce((a, b) => a + b, 0);
     const avg = sum / per.length;
-    expect(sum).toBeGreaterThan(0); // дропы реально были — иначе тест ничего не проверяет
+    expect(sum).toBeGreaterThan(0); // drops really happened — otherwise the test checks nothing
     expect(res!.dropped).toBeCloseTo(avg, 9);
-    // мутант (сумма по репликациям) дал бы ≈ 3·avg — убит:
+    // a mutant (the sum over replications) would give ≈ 3·avg — killed:
     expect(res!.dropped).not.toBeCloseTo(sum, 0);
   });
 
@@ -490,25 +490,25 @@ describe('аудит-7/8 (LOW): sandbox-store', () => {
     useSandboxStore.setState({ result: fake });
     useSandboxStore.getState().setLabel('S1', 'касса');
     expect(useSandboxStore.getState().net.stations[0]!.label).toBe('касса');
-    // мутант (label через withNet-сброс) обнулил бы result — toBe(fake) его убивает:
+    // a mutant (label through the withNet reset) would null result — toBe(fake) kills it:
     expect(useSandboxStore.getState().result).toBe(fake);
     useSandboxStore.getState().updateStation('S1', { serviceMean: 2 });
-    expect(useSandboxStore.getState().result).toBeNull(); // числа по-прежнему сбрасывают
+    expect(useSandboxStore.getState().result).toBeNull(); // numbers still reset it
   });
 });
 
-/* ── UI-хелперы: находка 9 ────────────────────────────────────────────── */
+/* ── UI helpers ────────────────────────────────────────────── */
 
 describe('аудит-9 (LOW): fmtMetric', () => {
   it('NaN → «—» (нет данных), Infinity → «∞», число → toFixed', () => {
-    expect(fmtMetric(Number.NaN)).toBe('—'); // мутант (старый fmt) вернул бы '∞'
+    expect(fmtMetric(Number.NaN)).toBe('—'); // a mutant (the old fmt) would return '∞'
     expect(fmtMetric(Number.POSITIVE_INFINITY)).toBe('∞');
     expect(fmtMetric(1.2345)).toBe('1.23');
     expect(fmtMetric(1.2345, 1)).toBe('1.2');
   });
 });
 
-/* ── Ф19-1: драг нод — позиции как косметика ──────────────────────────── */
+/* ── node dragging — positions as cosmetics ──────────────────────────── */
 
 const FAKE_RESULT = {
   perStation: [], leadP50: 0, leadP95: 0, throughput: 0, dropped: 0, replications: 1,
@@ -530,9 +530,9 @@ describe('Ф19-1: sandboxLayoutPositions + позиции в store', () => {
   it('сохранённая позиция уважается; авто-раскладка остальных НЕ переезжает', () => {
     const base = sandboxLayoutPositions(tandem3());
     const pos = sandboxLayoutPositions(tandem3(), { S2: { x: 999, y: -5 } });
-    // мутант (игнор saved) вернул бы base.S2 — toEqual({999,-5}) его убивает:
+    // a mutant (ignoring saved) would return base.S2 — toEqual({999,-5}) kills it:
     expect(pos['S2']).toEqual({ x: 999, y: -5 });
-    // авто-позиции остальных идентичны раскладке без saved (слоты потребляются всегда):
+    // auto-positions of the rest are identical to the layout without saved (slots are always consumed):
     expect(pos['S1']).toEqual(base['S1']);
     expect(pos['S3']).toEqual(base['S3']);
     expect(pos['SINK']).toEqual(base['SINK']);
@@ -541,10 +541,10 @@ describe('Ф19-1: sandboxLayoutPositions + позиции в store', () => {
   it('store: setPosition НЕ инвалидирует result (позиция — косметика, как label)', () => {
     useSandboxStore.setState({ result: FAKE_RESULT });
     useSandboxStore.getState().setPosition('S1', { x: 10, y: 20 });
-    // мутант (setPosition через withNet-сброс) обнулил бы result — toBe его убивает:
+    // a mutant (setPosition through the withNet reset) would null result — toBe kills it:
     expect(useSandboxStore.getState().result).toBe(FAKE_RESULT);
     expect(useSandboxStore.getState().positions['S1']).toEqual({ x: 10, y: 20 });
-    // а правка ЧИСЕЛ по-прежнему сбрасывает result, но позиции переживают:
+    // while editing NUMBERS still resets result, but positions survive:
     useSandboxStore.getState().updateStation('S1', { serviceMean: 2 });
     expect(useSandboxStore.getState().result).toBeNull();
     expect(useSandboxStore.getState().positions['S1']).toEqual({ x: 10, y: 20 });
@@ -556,7 +556,7 @@ describe('Ф19-1: sandboxLayoutPositions + позиции в store', () => {
     useSandboxStore.getState().setPosition('S1', { x: 3, y: 4 });
     useSandboxStore.getState().setPosition('S2', { x: 1, y: 2 });
     useSandboxStore.getState().removeStation('S2');
-    // мутант (позиция не чистится) отдал бы её будущей S2 от freshId:
+    // a mutant (the position is not cleared) would hand it to a future S2 from freshId:
     expect(useSandboxStore.getState().positions['S2']).toBeUndefined();
     expect(useSandboxStore.getState().positions['S1']).toEqual({ x: 3, y: 4 });
     useSandboxStore.getState().reset();
@@ -564,7 +564,7 @@ describe('Ф19-1: sandboxLayoutPositions + позиции в store', () => {
   });
 });
 
-/* ── Ф19-2: addBranch (ветвление 50/50) ───────────────────────────────── */
+/* ── addBranch (a 50/50 branch) ───────────────────────────────── */
 
 describe('Ф19-2: addBranch', () => {
   const sortOut = (out: SandboxEdge[]): SandboxEdge[] => [...out].sort((a, b) => a.to.localeCompare(b.to));
@@ -577,8 +577,8 @@ describe('Ф19-2: addBranch', () => {
     const nova = next.stations.find((s) => s.id !== 'S1')!;
     expect(nova.id).toBe('S2'); // freshId
     expect(sortOut(s1.out)).toEqual([{ to: 'S2', prob: 0.5 }, { to: 'SINK', prob: 0.5 }]);
-    expect(nova.out).toEqual([{ to: 'SINK', prob: 1 }]); // прежний out родителя целиком
-    // дефолты новой — как в addStation:
+    expect(nova.out).toEqual([{ to: 'SINK', prob: 1 }]); // the parent's former out in full
+    // defaults of the new one — as in addStation:
     expect(nova.serviceMean).toBe(1);
     expect(nova.serviceCv).toBe(1);
     expect(nova.servers).toBe(1);
@@ -594,7 +594,7 @@ describe('Ф19-2: addBranch', () => {
       { to: 'B', prob: expect.closeTo(0.35, 9) },
       { to: nova.id, prob: expect.closeTo(0.5, 9) },
     ]);
-    // мутант (новая шлёт только на первый target) провалил бы toEqual полного набора:
+    // a mutant (the new one sends only to the first target) would fail toEqual of the full set:
     expect(sortOut(nova.out)).toEqual([{ to: 'A', prob: 0.3 }, { to: 'B', prob: 0.7 }]);
     expect(sumOut(s0.out)).toBeCloseTo(1, 9);
     expect(sumOut(nova.out)).toBeCloseTo(1, 9);
@@ -639,7 +639,7 @@ describe('Ф19-2: addBranch', () => {
     expect(r(nova, 'S1')).toEqual(retry);
     expect(r(nova, nova.id)).toEqual({ maxAttempts: 2 });
     expect(r(nova, 'S2')).toBeUndefined();
-    // копия — своя: правка повторов у копии не трогает родителя и исходную сеть
+    // the copy is its own: editing retries on the copy touches neither the parent nor the original network
     r(nova, 'S1')!.maxAttempts = 5;
     (r(nova, 'S1')!.backoff as { delay: number }).delay = 99;
     expect(r(p, 'S1')).toEqual(retry);
@@ -665,20 +665,20 @@ describe('Ф19-2: addBranch', () => {
     useSandboxStore.setState({ result: FAKE_RESULT });
     useSandboxStore.getState().addBranch('S1');
     const st = useSandboxStore.getState();
-    expect(st.result).toBeNull(); // топология изменилась → прогон устарел
+    expect(st.result).toBeNull(); // the topology changed → the run is stale
     expect(st.net.stations.map((s) => s.id)).toEqual(['S1', 'S2']);
     expect(st.selectedId).toBe('S2');
   });
 });
 
-/* ── Ф19-3: слияние с тренажёром ──────────────────────────────────────── */
+/* ── merging with the trainer ──────────────────────────────────────── */
 
 describe('Ф19-3: taskToSandboxNet / loadFromTask', () => {
-  const task0 = CURATED[0]!; // t1-little-cafe: BAR → OUT (сток задачи ≠ 'SINK')
+  const task0 = CURATED[0]!; // t1-little-cafe: BAR → OUT (the task's sink ≠ 'SINK')
 
   beforeEach(() => {
     useSandboxStore.getState().reset();
-    // добор точности — не предмет блока: с ним прогон стора ~4 с, под нагрузкой — за порог 15 с (замер 16.11)
+    // adding replications for precision is not the subject here: with it the store run takes ~4 s and under load exceeds the 15 s limit
     useSandboxStore.setState({ autoPrecision: false });
   });
 
@@ -689,8 +689,8 @@ describe('Ф19-3: taskToSandboxNet / loadFromTask', () => {
     expect(net.source.cv).toBe(task0.demand.cv);
     expect(net.source.route).toBe(task0.source.route);
     expect(net.stations.map((s) => s.id)).toEqual(task0.stations.map((s) => s.id));
-    // конвенция build-network: out.to вне станций (у curated 'OUT') = сток → маппится в 'SINK'.
-    // мутант (перенос 'OUT' как есть) дал бы error «ребро в несуществующий узел» выше.
+    // the build-network convention: out.to outside the stations ('OUT' in curated tasks) = sink → mapped to 'SINK'.
+    // a mutant (carrying 'OUT' over as is) would give the error "edge to a non-existent node" above.
     const ids = new Set(net.stations.map((s) => s.id));
     for (const st of net.stations) {
       for (const e of st.out) expect(e.to === 'SINK' || ids.has(e.to)).toBe(true);
@@ -700,7 +700,7 @@ describe('Ф19-3: taskToSandboxNet / loadFromTask', () => {
 
   it('servers — из Config (фактическое решение игрока), не servers.min задачи', () => {
     const st0 = task0.stations[0]!;
-    expect(st0.servers.max).toBeGreaterThan(st0.servers.min); // иначе тест ничего не различает
+    expect(st0.servers.max).toBeGreaterThan(st0.servers.min); // otherwise the test distinguishes nothing
     const cfg = fullConfig(task0, { servers: { [st0.id]: st0.servers.max } });
     const net = taskToSandboxNet(task0, cfg);
     expect(net.stations.find((s) => s.id === st0.id)!.servers).toBe(st0.servers.max);
@@ -723,7 +723,7 @@ describe('Ф19-3: taskToSandboxNet / loadFromTask', () => {
     expect(reps.length).toBe(2);
     const st0 = net.stations[0]!;
     const rho = reps.reduce((a, r) => a + (r.stations.find((x) => x.id === st0.id)?.rho ?? 0), 0) / reps.length;
-    // t1-little-cafe при servers.min: λ=0.8, τ=1, c=1 → ρ≈0.8 — узкое место в (0, 1):
+    // t1-little-cafe at servers.min: λ=0.8, τ=1, c=1 → ρ≈0.8 — the bottleneck is in (0, 1):
     expect(rho).toBeGreaterThan(0.5);
     expect(rho).toBeLessThan(1);
   });
@@ -735,22 +735,22 @@ describe('Ф19-3: taskToSandboxNet / loadFromTask', () => {
     expect(st.result).toBeNull();
     expect(st.positions).toEqual({});
     expect(st.origin).toEqual({
-      // осознанно: + modified:false (фикс аудита-конструктора-5)
+      // deliberate: + modified:false
       taskId: task0.id, title: task0.title, sloP95: task0.slo.p95LeadTime, budget: task0.budget, modified: false,
     });
     expect(st.net.stations.map((s) => s.id)).toEqual(task0.stations.map((s) => s.id));
     expect(st.selectedId).toBe(task0.stations[0]!.id);
-    // прогон загруженной сети через store не падает и даёт результат:
-    // (осознанно: run стал async — фикс аудита-конструктора-1)
+    // running the loaded network through the store does not fail and gives a result:
+    // (deliberate: run became async)
     await useSandboxStore.getState().run();
     expect(useSandboxStore.getState().result).not.toBeNull();
-    // «↺ Сброс» рвёт связь с задачей:
+    // "↺ Reset" breaks the link with the task:
     useSandboxStore.getState().reset();
     expect(useSandboxStore.getState().origin).toBeNull();
   });
 });
 
-/* ── АУДИТ КОНСТРУКТОРА (2-я волна, 8 находок) ────────────────────────── */
+/* ── builder audit fixes ────────────────────────── */
 
 describe('конструктор-аудит-1 (HIGH): бюджет событий + чанкованный run', () => {
   beforeEach(() => {
@@ -760,7 +760,7 @@ describe('конструктор-аудит-1 (HIGH): бюджет событи�
   it('estimateEventCount: M/M/1 = λ·horizon·2·R; rework учитывает Σv (петли)', () => {
     // M/M/1: Σv=1 → (1+1) = 2
     expect(estimateEventCount(defaultSandboxNet(), 8_000, 5)).toBeCloseTo(0.8 * 8_000 * 2 * 5, 6); // 64 000
-    // rework: v(S1)=v(S2)=1.25 → (1+2.5)=3.5 — мутант без visitRatios дал бы ×3
+    // rework: v(S1)=v(S2)=1.25 → (1+2.5)=3.5 — a mutant without visitRatios would give ×3
     expect(estimateEventCount(reworkNet(), 1_000, 2)).toBeCloseTo(0.4 * 1_000 * 3.5 * 2, 6); // 2 800
   });
 
@@ -768,26 +768,26 @@ describe('конструктор-аудит-1 (HIGH): бюджет событи�
     const net = defaultSandboxNet();
     net.source.lambda = 10_000; // 10000·8000·2·5 = 8·10⁸ >> 2·10⁶
     const errs = validateSandbox(net, { horizon: 8_000, replications: 5 }).filter((i) => i.severity === 'error');
-    // мутант (нет проверки бюджета) дал бы 0 ошибок — фриз вкладки на минуты:
+    // a mutant (no budget check) would give 0 errors — a tab freeze for minutes:
     expect(errs.some((e) => e.text.includes('слишком тяжёлая'))).toBe(true);
-    // структурная валидация БЕЗ run-параметров не блокирует (обратная совместимость):
+    // structural validation WITHOUT run parameters does not block (backward compatibility):
     expect(errorsOf(net)).toEqual([]);
-    // лёгкая сеть проходит и с параметрами:
+    // a light network passes with parameters too:
     expect(validateSandbox(defaultSandboxNet(), { horizon: 8_000, replications: 5 })
       .filter((i) => i.severity === 'error')).toEqual([]);
   });
 
   it('store.run (async, чанками): БИТ-В-БИТ = прежний синхронный replicate-путь; running переключается', async () => {
-    useSandboxStore.setState({ autoPrecision: false }); // замок пути «ровно R реплик» (добор точности — отдельно)
+    useSandboxStore.setState({ autoPrecision: false }); // a lock on the "exactly R replications" path (adding for precision is separate)
     const p = useSandboxStore.getState().run();
-    // running успел выставиться ДО завершения (прежний синхронный путь не отдавал кадр):
+    // running was set BEFORE completion (the previous synchronous path did not yield a frame):
     expect(useSandboxStore.getState().running).toBe(true);
     await p;
     expect(useSandboxStore.getState().running).toBe(false);
     const res = useSandboxStore.getState().result;
     expect(res).not.toBeNull();
-    // эталон ПРЕЖНЕГО пути: replicate(cfg, {seed, R, ...}) + mean — сидирование
-    // simulate(cfg, {seed, replication: r}) обязано совпасть бит-в-бит (toBe, не closeTo):
+    // the reference of the PREVIOUS path: replicate(cfg, {seed, R, ...}) + mean — the seeding of
+    // simulate(cfg, {seed, replication: r}) must match bit for bit (toBe, not closeTo):
     const reps = replicate(toNetworkCfg(defaultSandboxNet()), {
       seed: SANDBOX_DEFAULTS.seed, R: SANDBOX_DEFAULTS.replications,
       warmup: SANDBOX_DEFAULTS.warmup, horizon: SANDBOX_DEFAULTS.horizon,
@@ -797,7 +797,7 @@ describe('конструктор-аудит-1 (HIGH): бюджет событи�
     expect(res!.leadP50).toBe(avg(reps.map((r) => r.leadP50)));
     expect(res!.throughput).toBe(avg(reps.map((r) => r.throughput)));
     expect(res!.perStation[0]!.wq).toBe(avg(reps.map((r) => r.stations[0]!.Wq)));
-    // фиксация чисел (детерминизм seed=42, M/M/1 λ=0.8): изменение сидирования чанков её сломает
+    // pinning the numbers (determinism at seed=42, M/M/1 λ=0.8): a change in chunk seeding would break it
     expect([res!.leadP95, res!.throughput]).toMatchInlineSnapshot(`
       [
         15.516338102025282,
@@ -808,7 +808,7 @@ describe('конструктор-аудит-1 (HIGH): бюджет событи�
 
   it('store.run: правка сети ВО ВРЕМЯ чанкованного прогона → результат отброшен, не ложь про новую сеть', async () => {
     const p = useSandboxStore.getState().run();
-    useSandboxStore.getState().updateStation('S1', { serviceMean: 2 }); // между чанками
+    useSandboxStore.getState().updateStation('S1', { serviceMean: 2 }); // between chunks
     await p;
     expect(useSandboxStore.getState().result).toBeNull();
     expect(useSandboxStore.getState().message).toContain('изменилась во время прогона');
@@ -826,20 +826,20 @@ describe('конструктор-аудит-2 (MED): sandboxLayoutPositions — 
       ],
     };
     const pos = sandboxLayoutPositions(net);
-    // мутант (ветка «отвязанные → слой 0» ВНУТРИ while) присваивал C слой 0 до
-    // прихода волны BFS: x(C)=250=x(A); фикс держит C в честном слое 2 (x=670):
-    expect(pos['A']!.x).toBe(40 + 1 * 210); // слой 0 → 250
-    expect(pos['B']!.x).toBe(40 + 2 * 210); // слой 1 → 460
-    expect(pos['C']!.x).toBe(40 + 3 * 210); // слой 2 → 670
+    // a mutant (the branch "detached → layer 0" INSIDE the while) assigned C layer 0 before
+    // the BFS wave arrived: x(C)=250=x(A); the fix keeps C in its honest layer 2 (x=670):
+    expect(pos['A']!.x).toBe(40 + 1 * 210); // layer 0 → 250
+    expect(pos['B']!.x).toBe(40 + 2 * 210); // layer 1 → 460
+    expect(pos['C']!.x).toBe(40 + 3 * 210); // layer 2 → 670
     expect(pos['SINK']!.x).toBeGreaterThan(pos['C']!.x);
   });
 
   it('реально отвязанная станция (невалидная сеть) всё же видима — слой 0', () => {
     const net = tandem3();
-    net.stations[0]!.out = [{ to: 'S3', prob: 1 }]; // S2 отвязана
+    net.stations[0]!.out = [{ to: 'S3', prob: 1 }]; // S2 is detached
     const pos = sandboxLayoutPositions(net);
     expect(pos['S2']).toBeDefined();
-    expect(pos['S2']!.x).toBe(40 + 1 * 210); // слой 0
+    expect(pos['S2']!.x).toBe(40 + 1 * 210); // layer 0
   });
 });
 
@@ -848,16 +848,16 @@ describe('конструктор-аудит-3 (MED): taskToSandboxNet — ста
     const t = structuredClone(CURATED[0]) as Task; // t1-little-cafe: BAR → OUT
     t.stations[0]!.id = 'SINK';
     t.source.route = 'SINK';
-    const cfg = fullConfig(t); // servers keyed по 'SINK' (оригинальный id задачи)
+    const cfg = fullConfig(t); // servers are keyed by 'SINK' (the task's original id)
     const net = taskToSandboxNet(t, cfg);
-    // мутант (без rename) дал бы error «id «SINK» зарезервирован» — вечный тупик:
+    // a mutant (without the rename) would give the error "id SINK is reserved" — a permanent dead end:
     expect(errorsOf(net)).toEqual([]);
     const st = net.stations.find((s) => s.id === 'SINK_1');
     expect(st).toBeDefined();
     expect(st!.label).toBe('SINK (из задачи)');
-    expect(st!.servers).toBe(cfg.servers['SINK']); // конфиг игрока не потерян
-    expect(st!.out).toEqual([{ to: 'SINK', prob: 1 }]); // сток задачи ('OUT') → SANDBOX_SINK
-    expect(sourceRoute(net)).toBe('SINK_1'); // route переписан
+    expect(st!.servers).toBe(cfg.servers['SINK']); // the player's config is not lost
+    expect(st!.out).toEqual([{ to: 'SINK', prob: 1 }]); // the task's sink ('OUT') → SANDBOX_SINK
+    expect(sourceRoute(net)).toBe('SINK_1'); // route is rewritten
   });
 
   it('рёбра ДРУГИХ станций в переименованную переписываются (TRIAGE→WARD, WARD→SINK_1)', () => {
@@ -868,9 +868,9 @@ describe('конструктор-аудит-3 (MED): taskToSandboxNet — ста
     const net = taskToSandboxNet(t, cfg);
     expect(errorsOf(net)).toEqual([]);
     expect(net.stations.map((s) => s.id)).toEqual(['TRIAGE', 'SINK_1']);
-    // ребро TRIAGE указывает на ПЕРЕИМЕНОВАННУЮ станцию, а не в сток:
+    // the TRIAGE edge points to the RENAMED station, not to the sink:
     expect(net.stations.find((s) => s.id === 'TRIAGE')!.out).toEqual([{ to: 'SINK_1', prob: 1 }]);
-    // buffer из config тоже по оригинальному id:
+    // buffer from config is also keyed by the original id:
     expect(net.stations.find((s) => s.id === 'SINK_1')!.inputCap).toBe(3);
   });
 
@@ -885,22 +885,22 @@ describe('конструктор-аудит-3 (MED): taskToSandboxNet — ста
 describe('конструктор-аудит-4 (MED): sloRepsOk — per-replication счёт вместо лживого ✅/❌', () => {
   beforeEach(() => {
     useSandboxStore.getState().reset();
-    // добор точности — не предмет блока: с ним прогон стора ~4 с, под нагрузкой — за порог 15 с (замер 16.11)
+    // adding replications for precision is not the subject here: with it the store run takes ~4 s and under load exceeds the 15 s limit
     useSandboxStore.setState({ autoPrecision: false });
   });
 
   it('k/R считается по репликациям (SLO между 2-й и 3-й порядковой p95 → ровно 2/5)', async () => {
-    // эталонные p95 реплик того же прогона (replicate ≡ чанкованный run бит-в-бит):
+    // reference p95 of the replications of the same run (replicate ≡ the chunked run bit for bit):
     const reps = replicate(toNetworkCfg(defaultSandboxNet()), {
       seed: SANDBOX_DEFAULTS.seed, R: 5, warmup: SANDBOX_DEFAULTS.warmup, horizon: SANDBOX_DEFAULTS.horizon,
     });
     const p95s = reps.map((r) => r.leadP95).sort((a, b) => a - b);
-    expect(p95s[1]).not.toBe(p95s[2]); // иначе порог ничего не различает
+    expect(p95s[1]).not.toBe(p95s[2]); // otherwise the threshold distinguishes nothing
     const slo = (p95s[1]! + p95s[2]!) / 2;
     useSandboxStore.setState({ origin: { taskId: 't', title: 'т', sloP95: slo, budget: 0, modified: false }, autoPrecision: false });
     await useSandboxStore.getState().run();
     const res = useSandboxStore.getState().result!;
-    // мутант (бинарный mean(p95)-критерий) не выдаёт k вовсе; k обязан быть ровно 2:
+    // a mutant (a binary mean(p95) criterion) does not produce k at all; k must be exactly 2:
     expect(res.sloRepsOk).toBe(2);
     expect(res.replications).toBe(5);
   });
@@ -921,7 +921,7 @@ describe('конструктор-аудит-5 (MED): origin.modified — пла�
     useSandboxStore.getState().loadFromTask(task0, fullConfig(task0));
     expect(useSandboxStore.getState().origin!.modified).toBe(false);
     useSandboxStore.getState().addStation(null);
-    // мутант (origin не трогается в withNet) оставил бы false — плашка лгала бы:
+    // a mutant (origin untouched in withNet) would leave false — the badge would lie:
     expect(useSandboxStore.getState().origin!.modified).toBe(true);
   });
 
@@ -947,7 +947,7 @@ describe('конструктор-аудит-7 (LOW): setPosition — гард н
 
   it('GHOST игнорируется (нет ghost-ключа); SRC/SINK/станции двигаются', () => {
     useSandboxStore.getState().setPosition('GHOST', { x: 1, y: 2 });
-    // мутант (без гарда) накопил бы ключ GHOST в positions:
+    // a mutant (without the guard) would accumulate the GHOST key in positions:
     expect(useSandboxStore.getState().positions).not.toHaveProperty('GHOST');
     useSandboxStore.getState().setPosition('SRC', { x: 3, y: 4 });
     useSandboxStore.getState().setPosition('SINK', { x: 5, y: 6 });
@@ -976,7 +976,7 @@ describe('конструктор-аудит-8 (LOW): addBranch — self-петл
       { to: 'S2', prob: expect.closeTo(0.5, 9) },
       { to: 'SINK', prob: expect.closeTo(0.35, 9) },
     ]);
-    // мутант (копия петли на РОДИТЕЛЯ) дал бы S2.out = {S1:.3, SINK:.7} — toEqual убивает:
+    // a mutant (copying the loop onto the PARENT) would give S2.out = {S1:.3, SINK:.7} — toEqual kills it:
     expect(sortOut(s2.out)).toEqual([
       { to: 'S2', prob: expect.closeTo(0.3, 9) },
       { to: 'SINK', prob: expect.closeTo(0.7, 9) },
@@ -988,7 +988,7 @@ describe('конструктор-аудит-8 (LOW): addBranch — self-петл
   it('back-edge ОТ ДРУГОЙ станции (rework S2→S1) — прежнее поведение не тронуто (регрессия Ф19-2)', () => {
     const next = addBranch(reworkNet(), 'S2'); // S2 → {S1:0.2, SINK:0.8}; S1 ≠ parent
     const nova = next.stations.find((s) => !['S1', 'S2'].includes(s.id))!;
-    // копия указывает на S1 (чужая станция), НЕ на себя:
+    // the copy points to S1 (a foreign station), NOT to itself:
     expect([...nova.out].sort((a, b) => a.to.localeCompare(b.to))).toEqual([
       { to: 'S1', prob: expect.closeTo(0.2, 9) },
       { to: 'SINK', prob: expect.closeTo(0.8, 9) },
@@ -996,11 +996,11 @@ describe('конструктор-аудит-8 (LOW): addBranch — self-петл
   });
 });
 
-/* ── Ф20-полировка (б): пресеты ───────────────────────────────────────── */
+/* ── presets ───────────────────────────────────────── */
 
 describe('Ф20-б: SANDBOX_PRESETS', () => {
   it('5 пресетов с уникальными id; каждый make() даёт валидную сеть', () => {
-    expect(SANDBOX_PRESETS.length).toBe(5); // +1 Ф29: «Retry storm →DLQ»
+    expect(SANDBOX_PRESETS.length).toBe(5); // +1: "Retry storm →DLQ"
     expect(new Set(SANDBOX_PRESETS.map((p) => p.id)).size).toBe(5);
     for (const p of SANDBOX_PRESETS) {
       expect(errorsOf(p.make())).toEqual([]);
@@ -1012,7 +1012,7 @@ describe('Ф20-б: SANDBOX_PRESETS', () => {
       const a = p.make();
       const b = p.make();
       expect(b).toEqual(a);
-      expect(b).not.toBe(a); // нет разделяемой мутабельной ссылки
+      expect(b).not.toBe(a); // no shared mutable reference
     }
   });
 
@@ -1022,7 +1022,7 @@ describe('Ф20-б: SANDBOX_PRESETS', () => {
     const split = byId('preset-split-5050').stations[0]!;
     expect([...split.out].map((e) => e.prob).sort()).toEqual([0.5, 0.5]);
     const rw = byId('preset-rework-20');
-    expect(visitRatios(rw)['S1']).toBeCloseTo(1 / (1 - 0.2), 6); // петля 20% реально есть
+    expect(visitRatios(rw)['S1']).toBeCloseTo(1 / (1 - 0.2), 6); // the 20% loop really exists
     const pool = byId('preset-pool-mm3').stations[0]!;
     expect(pool.servers).toBe(3);
   });
@@ -1036,7 +1036,7 @@ describe('Ф20-б: SANDBOX_PRESETS', () => {
   });
 });
 
-/* ── Ф20-полировка (в): экспорт/импорт JSON ───────────────────────────── */
+/* ── JSON export/import ───────────────────────────── */
 
 describe('Ф20-в: exportSandbox / importSandbox', () => {
   it('round-trip: import(export(net, positions)) → те же данные', () => {
@@ -1067,7 +1067,7 @@ describe('Ф20-в: exportSandbox / importSandbox', () => {
     (raw['positions'] as Record<string, unknown>)['BAD'] = { x: 'nope' };
     const { net, positions } = importSandbox(JSON.stringify(raw));
     expect(net).toEqual(defaultSandboxNet());
-    expect(positions).toEqual({ S1: { x: 5, y: 6 } }); // BAD выброшен
+    expect(positions).toEqual({ S1: { x: 5, y: 6 } }); // BAD is discarded
   });
 
   it('принимает и голый SandboxNet (без обёртки {net})', () => {
@@ -1079,15 +1079,15 @@ describe('Ф20-в: exportSandbox / importSandbox', () => {
     useSandboxStore.getState().reset();
     const before = useSandboxStore.getState().net;
     useSandboxStore.getState().importJson('{битый');
-    expect(useSandboxStore.getState().net).toBe(before); // не изменилась
+    expect(useSandboxStore.getState().net).toBe(before); // unchanged
     expect(useSandboxStore.getState().message).toContain('⛔ Импорт отклонён');
-    // валидный текст — грузится:
+    // valid text loads:
     useSandboxStore.getState().importJson(exportSandbox(tandem3()));
     expect(useSandboxStore.getState().net.stations.length).toBe(3);
   });
 });
 
-/* ── Ф20-полировка (г): undo ──────────────────────────────────────────── */
+/* ── undo ──────────────────────────────────────────── */
 
 describe('Ф20-г: undo-стек', () => {
   beforeEach(() => {
@@ -1099,12 +1099,12 @@ describe('Ф20-г: undo-стек', () => {
     useSandboxStore.getState().updateStation('S1', { serviceMean: 3 });
     useSandboxStore.setState({ result: FAKE_RESULT });
     useSandboxStore.getState().undo();
-    // мутант (undo без инвалидации) оставил бы result — тогда числа лгут про сеть:
+    // a mutant (undo without invalidation) would keep result — then the numbers lie about the network:
     expect(useSandboxStore.getState().result).toBeNull();
     expect(useSandboxStore.getState().net.stations[0]!.serviceMean).toBe(2);
     useSandboxStore.getState().undo();
     expect(useSandboxStore.getState().net.stations[0]!.serviceMean).toBe(1);
-    // стек пуст → сообщение, сеть не меняется:
+    // the stack is empty → a message, the network does not change:
     useSandboxStore.getState().undo();
     expect(useSandboxStore.getState().net.stations[0]!.serviceMean).toBe(1);
     expect(useSandboxStore.getState().message).toContain('нечего');
@@ -1115,7 +1115,7 @@ describe('Ф20-г: undo-стек', () => {
       useSandboxStore.getState().updateStation('S1', { serviceMean: 1 + k });
     }
     expect(useSandboxStore.getState().undoStack.length).toBe(UNDO_MAX);
-    // откат всех 20 доводит до состояния serviceMean=1+5 (первые 5 вытеснены):
+    // undoing all 20 brings the state to serviceMean=1+5 (the first 5 were evicted):
     for (let k = 0; k < UNDO_MAX; k++) useSandboxStore.getState().undo();
     expect(useSandboxStore.getState().net.stations[0]!.serviceMean).toBe(6);
     expect(useSandboxStore.getState().undoStack.length).toBe(0);
@@ -1125,12 +1125,12 @@ describe('Ф20-г: undo-стек', () => {
     const net = tandem3();
     useSandboxStore.setState({ net, issues: validateSandbox(net), result: null, undoStack: [] });
     useSandboxStore.getState().setPosition('S2', { x: 9, y: 9 });
-    useSandboxStore.getState().addStation('S3'); // push tandem3 в стек; появилась S4
+    useSandboxStore.getState().addStation('S3'); // pushes tandem3 onto the stack; S4 appeared
     useSandboxStore.getState().select('S4');
-    useSandboxStore.getState().undo(); // S4 исчезла
+    useSandboxStore.getState().undo(); // S4 is gone
     expect(useSandboxStore.getState().net.stations.map((s) => s.id)).toEqual(['S1', 'S2', 'S3']);
-    expect(useSandboxStore.getState().positions['S2']).toEqual({ x: 9, y: 9 }); // позиция жива
-    expect(useSandboxStore.getState().selectedId).toBe('S1'); // не висит на призраке
+    expect(useSandboxStore.getState().positions['S2']).toEqual({ x: 9, y: 9 }); // the position is alive
+    expect(useSandboxStore.getState().selectedId).toBe('S1'); // does not hang on a ghost
   });
 
   it('reset очищает undo-стек', () => {
@@ -1141,7 +1141,7 @@ describe('Ф20-г: undo-стек', () => {
   });
 });
 
-/* ── Ф20-полировка (а): персист сетей ─────────────────────────────────── */
+/* ── persisting networks ─────────────────────────────────── */
 
 describe('Ф20-а: 💾 мои сети (store-обвязка; IndexedDB в node недоступен)', () => {
   beforeEach(() => {
@@ -1154,10 +1154,10 @@ describe('Ф20-а: 💾 мои сети (store-обвязка; IndexedDB в node
   });
 
   it('saveNet/loadNet/deleteNet/refreshNets в среде без IndexedDB не кидают (ошибка → message)', async () => {
-    // В браузере это Dexie put/get/delete (round-trip руками не проверить без
-    // fake-indexeddb — его в проекте нет); здесь фиксируем контракт устойчивости:
-    // никакого необработанного reject, падение уходит в message.
-    await expect(useSandboxStore.getState().saveNet('тест')).resolves.toBe(false); // Ф5: отказ сообщается результатом
+    // In the browser this is Dexie put/get/delete (a round trip cannot be checked by hand
+    // here); we pin the robustness contract:
+    // no unhandled reject, the failure goes into message.
+    await expect(useSandboxStore.getState().saveNet('тест')).resolves.toBe(false); // the refusal is reported by the result
     expect(useSandboxStore.getState().message.startsWith('⚠')).toBe(true);
     await expect(useSandboxStore.getState().loadNet('тест')).resolves.toBeUndefined();
     await expect(useSandboxStore.getState().deleteNet('тест')).resolves.toBeUndefined();
@@ -1166,10 +1166,10 @@ describe('Ф20-а: 💾 мои сети (store-обвязка; IndexedDB в node
   });
 });
 
-/* ── взлом-аудит-5 (MED): id '__proto__' — запрет + null-прототип хранилищ ── */
+/* ── id '__proto__' — a ban + null-prototype stores ── */
 
 describe('взлом-аудит-5 (MED): id __proto__/constructor/prototype', () => {
-  /** Сеть с единственной станцией «служебного» id (строится в обход валидации). */
+  /** A network with a single station with a "built-in" id (built bypassing validation). */
   const evilNet = (id: string): SandboxNet => ({
     source: { lambda: 0.5, cv: 1, route: id },
     stations: [{ id, serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: 'SINK', prob: 1 }] }],
@@ -1178,7 +1178,7 @@ describe('взлом-аудит-5 (MED): id __proto__/constructor/prototype', ()
   it('validateSandbox: служебные id → понятная ошибка «запрещён»', () => {
     for (const bad of ['__proto__', 'constructor', 'prototype']) {
       const errs = errorsOf(evilNet(bad));
-      // ДО фикса: сеть проходила валидацию, а visitRatios молча давала NaN
+      // BEFORE the fix: the network passed validation while visitRatios silently gave NaN
       expect(errs.some((i) => i.text.includes('запрещён'))).toBe(true);
     }
   });
@@ -1191,9 +1191,9 @@ describe('взлом-аудит-5 (MED): id __proto__/constructor/prototype', ()
   });
 
   it('глубинная защита: visitRatios/effectiveLambda с id __proto__ отдают ЧИСЛА', () => {
-    // Object.create(null): запись out['__proto__']=x — собственное свойство,
-    // а не подмена прототипа. ДО фикса: v['__proto__'] === Object.prototype →
-    // effectiveLambda = 0.5·Object.prototype = NaN без единой ошибки.
+    // Object.create(null): writing out['__proto__']=x is an own property,
+    // not a prototype substitution. BEFORE the fix: v['__proto__'] === Object.prototype →
+    // effectiveLambda = 0.5·Object.prototype = NaN without a single error.
     const net = evilNet('__proto__');
     expect(visitRatios(net)['__proto__']).toBe(1);
     expect(effectiveLambda(net)['__proto__']).toBeCloseTo(0.5, 12);
@@ -1212,34 +1212,34 @@ describe('взлом-аудит-5 (MED): id __proto__/constructor/prototype', ()
       '"stations":[{"id":"S1","serviceMean":1,"serviceCv":1,"servers":1,"out":[{"to":"SINK","prob":1}]}]},' +
       '"positions":{"__proto__":{"x":1,"y":2}}}';
     const { positions } = importSandbox(json);
-    // ДО фикса: positions['__proto__']={x,y} подменяла прототип локального
-    // объекта — ключ не появлялся в Object.keys, данные терялись
+    // BEFORE the fix: positions['__proto__']={x,y} replaced the prototype of the local
+    // object — the key did not appear in Object.keys, the data was lost
     expect(Object.keys(positions)).toContain('__proto__');
     expect(positions['__proto__']).toEqual({ x: 1, y: 2 });
   });
 });
 
 /**
- * РЕЗЕРВ ИМЁН — У ВСЕХ УЗЛОВ, А НЕ ТОЛЬКО У СТАНЦИЙ (независимое ревью 15.09).
+ * RESERVED NAMES — FOR ALL NODES, NOT ONLY STATIONS.
  *
- * Проверка «id зарезервирован» жила в цикле по станциям, а дорога, расщепитель
- * и барьер ложатся в тот же ПЛОСКИЙ список узлов движка.
+ * The "id is reserved" check lived in the loop over stations, while a road, a fork
+ * and a barrier go into the same FLAT list of engine nodes.
  *
- * ЗАМЕР НА ЧИСТОМ КОДЕ (до починки): сеть со станцией «ЦЕХ» и дорогой с id
- * «SINK» давала 0 ошибок валидации, а `toNetworkCfg` — узлы
- * `SRC:source | ЦЕХ:station | SINK:transit | SINK:sink`, то есть ДВА узла с
- * одним id: прогон тихо считал не ту сеть. Тот же JSON молча принимал
- * `importSandbox` — вход достижим руками, через импорт файла.
+ * MEASURED ON CLEAN CODE (before the fix): a network with one station and a road with the id
+ * "SINK" gave 0 validation errors, and `toNetworkCfg` gave the nodes
+ * `SRC:source | <station>:station | SINK:transit | SINK:sink`, i.e. TWO nodes with
+ * one id: the run silently computed the wrong network. The same JSON was silently accepted by
+ * `importSandbox` — the input is reachable by hand, through a file import.
  */
 describe('аудит 15.09: зарезервированный id у дороги/расщепителя/барьера — ошибка, а не молчание', () => {
-  /** Станция «ЦЕХ» + дорога с заданным id; дорога уводит в сток. */
+  /** One station + a road with the given id; the road leads to the sink. */
   const netWithTransit = (id: string): SandboxNet => ({
     source: { lambda: 0.5, cv: 1, route: 'ЦЕХ' },
     stations: [{ id: 'ЦЕХ', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: id, prob: 1 }] }],
     transits: [{ id, meanTime: 2, cv: 1, out: [{ to: 'SINK', prob: 1 }] }],
   });
 
-  /** Расщепитель и барьер с заданными id; ветви — станции A и B. */
+  /** A fork and a barrier with the given ids; the branches are stations A and B. */
   const netWithForkJoin = (forkId: string, joinId: string): SandboxNet => ({
     source: { lambda: 0.3, cv: 1, route: 'ПРИЁМ' },
     stations: [
@@ -1286,7 +1286,7 @@ describe('аудит 15.09: зарезервированный id у дорог�
   });
 });
 
-/** «Всё или ничего» → локально (01.10, docs/plans/rationale-local-refusals.md): описательные части сети. */
+/** "All or nothing" → local refusals: the descriptive parts of the network. */
 describe('импорт сети: описательные части — локально, ядро — целиком', () => {
   const base = (): Record<string, unknown> => JSON.parse(exportSandbox({
     source: { lambda: 0.5, cv: 1, route: 'S1' },

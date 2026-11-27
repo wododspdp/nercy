@@ -1,21 +1,21 @@
 /**
- * ОПТИМИЗАЦИЯ РЫЧАГОВ — инструмент сам ищет лучшее сочетание изменений под бюджет и кладёт итоги
- * рядом для сравнения (просьба владельца 07.11: «предлагать сценарии, которые реально можно сравнить,
- * и итоги оптимизации сравнивать»).
+ * LEVER OPTIMIZATION — the tool itself searches for the best combination of changes within a budget and puts
+ * the results side by side for comparison (the goal: scenarios that can really be compared, and
+ * optimization results that can be compared).
  *
- * Рычаг (`net.levers`) — набор правок с ценой в неделю:
- *  - числа: `{set: путь, value}` / `{scale: путь, by}` — те же пути, что сцены У4 и метки У2;
- *  - часы человека: `{resource, hours: [[с, до], …], mode: 'present' | 'onCall', presence?, response?}` —
- *    в эти часы недели (0–168, понедельник 00:00) человек на месте (с вероятностью) или по звонку;
- *  - найм: `{hire: {like: id, id: новый, hours?: [[с, до], …]}}` — копия человека (навыки), на месте в
- *    указанные часы (без часов — как у образца).
- * Цель (`net.optimize.objective`): `leadP95` | `leadP50` | `money` (У12, итог в неделю) | `<станция>.wq`;
- * меньше — лучше. Бюджет — предел суммарной цены рычагов в неделю.
+ * A lever (`net.levers`) is a set of edits with a price per week:
+ *  - numbers: `{set: path, value}` / `{scale: path, by}` — the same paths as in scenes and marks;
+ *  - a person's hours: `{resource, hours: [[from, to], …], mode: 'present' | 'onCall', presence?, response?}` —
+ *    in these hours of the week (0–168, Monday 00:00) the person is present (with a probability) or on call;
+ *  - hiring: `{hire: {like: id, id: new, hours?: [[from, to], …]}}` — a copy of a person (skills), present in
+ *    the given hours (without hours — as the model person).
+ * The objective (`net.optimize.objective`): `leadP95` | `leadP50` | `money` (the total per week) | `<station>.wq`;
+ * smaller is better. The budget is the limit on the total price of levers per week.
  *
- * Сравнимость — главное: каждый вариант считается на ОДНИХ И ТЕХ ЖЕ случайных числах (сид), поэтому
- * разница вариантов — от рычагов, а не от шума; у каждого — 95% ДИ по репликациям. Поиск: все
- * сочетания при ≤ 8 рычагах (≤ 256 прогонов), иначе — жадный по «эффект на единицу цены».
- * Итог: таблица всех посчитанных вариантов, граница Парето «цена — эффект» и лучший в бюджете.
+ * Comparability is the main point: every variant is computed on THE SAME random numbers (seed), so
+ * the difference between variants comes from the levers, not from noise; each has a 95% CI over replications. Search: all
+ * combinations with ≤ 8 levers (≤ 256 runs), otherwise greedy by "effect per unit of price".
+ * Result: a table of all computed variants, the "price — effect" Pareto frontier and the best one within the budget.
  */
 import { carryMarks, type TrailStepKind } from './mark-trail.js';
 import { confidenceIntervalT } from '@ops/analytic';
@@ -26,22 +26,22 @@ import { moneyOfFindings } from './findings-money.js';
 import type { SandboxNet } from './sandbox.js';
 
 /**
- * Б2 (сквозная 24.11): `hours` — часы НЕДЕЛИ 0–168 (понедельник 00:00); с `daily: true` — часы СУТОК 0–24, повторённые
- * на все 7 дней. Без флага смысл прежний бит-в-бит (обратная совместимость); `[[9, 18]]` без флага — только понедельник,
- * линтер предупреждает (`L043_LEVER_WEEK_HOURS`).
+ * `hours` — hours of the WEEK 0–168 (Monday 00:00); with `daily: true` — hours of the DAY 0–24, repeated
+ * on all 7 days. Without the flag the meaning is the week-hours one, bit for bit (backward compatibility); `[[9, 18]]` without
+ * the flag is Monday only, and the linter warns (`L043_LEVER_WEEK_HOURS`).
  */
 export type HoursOp = { resource: string; hours: Array<[number, number]>; daily?: boolean; mode: 'present' | 'onCall'; presence?: number; response?: number };
 export type HireOp = { hire: { like: string; id: string; hours?: Array<[number, number]>; daily?: boolean } };
 export type LeverOp = SceneOp | HoursOp | HireOp;
 export interface Lever { id: string; label?: string; cost: number; ops: LeverOp[] }
 /**
- * П4.1: ограничение «доля заявок в сроке ≥ p» (SLO). `within` — срок в единицах модели, `share` — доля (0; 1].
- * Доля — среди ЗАВЕРШЁННЫХ за окно (`leadTimes` репликации); ушедшие не дождавшись в знаменатель не входят.
+ * The constraint "share of jobs within the deadline ≥ p" (SLO). `within` — the deadline in model units, `share` — the share (0; 1].
+ * The share is among jobs COMPLETED within the window (the replication's `leadTimes`); those who left without waiting are not in the denominator.
  */
 export interface SloSpec { within: number; share: number }
 /**
- * П4.2–4.3: перепроверка `top` лучших на НОВОМ сиде и отбор KN. `R` — первая пачка перепроверки (n0),
- * `maxR` — потолок добора, `confidence` — 1 − α, `indifference` — зона безразличия δ в единицах цели.
+ * Recheck of the `top` best on a NEW seed and KN selection. `R` — the first batch of the recheck (n0),
+ * `maxR` — the cap on additional replications, `confidence` — 1 − α, `indifference` — the indifference zone δ in objective units.
  */
 export interface RecheckSpec { top: number; R?: number; maxR?: number; confidence?: number; indifference?: number }
 export interface OptimizeSpec { objective: string; budget?: number; slo?: SloSpec; recheck?: RecheckSpec }
@@ -52,16 +52,16 @@ export interface OptRow {
   mean: number;
   lo: number;
   hi: number;
-  /** изменение цели против базы (без рычагов), %; отрицательное — лучше */
+  /** change of the objective against the base (no levers), %; negative is better */
   deltaPct: number;
-  /** на границе Парето: дешевле с тем же или лучшим эффектом нет */
+  /** on the Pareto frontier: nothing is cheaper with the same or a better effect */
   pareto: boolean;
-  /** уложился в бюджет */
+  /** fits the budget */
   inBudget: boolean;
-  /** П4.1: доля в сроке (только при `optimize.slo`); `ok:false` — вариант отсечён, причина в `report.cut` */
+  /** share within the deadline (only with `optimize.slo`); `ok:false` — the variant is cut, the reason is in `report.cut` */
   slo?: SloBand;
 }
-/** Б-83: `edge` — ДИ доли в сроке накрывает порог (годен/негоден по среднему, но в пределах шума); ключ только при true */
+/** `edge` — the CI of the share within the deadline covers the threshold (ok / not ok by the mean, but within the noise); the key is present only when true */
 export interface SloBand { share: number; lo: number; hi: number; ok: boolean; edge?: true }
 export interface OptCut { levers: string[]; reason: string }
 export interface OptReport {
@@ -73,35 +73,35 @@ export interface OptReport {
   search: 'полный перебор' | 'жадный';
   evals: number;
   notes: string[];
-  /** П4.1: ограничение, с которым считали (поле есть только при SLO) */
+  /** the constraint the computation used (the field is present only with an SLO) */
   slo?: SloSpec;
-  /** П4.1: отсечённые SLO варианты с причиной числами */
+  /** variants cut by the SLO, with the reason in numbers */
   cut?: OptCut[];
-  /** П4.2: перепроверка лучших на новом сиде (поле есть только при `optimize.recheck`) */
+  /** recheck of the best on a new seed (the field is present only with `optimize.recheck`) */
   recheck?: RecheckReport;
-  /** П4.2: ИТОГ — только после перепроверки; `best` остаётся «лучшим по первым прогонам» */
+  /** the FINAL result — only after the recheck; `best` stays "the best by the first runs" */
   final?: FinalRow;
 }
 type Band = { mean: number; lo: number; hi: number };
 export interface RecheckCand {
   levers: string[];
   cost: number;
-  /** числа первых прогонов (поиск) */
+  /** numbers of the first runs (the search) */
   screening: Band;
-  /** числа перепроверки на последней пачке, в которой вариант участвовал */
+  /** recheck numbers on the last batch the variant took part in */
   mean: number;
   lo: number;
   hi: number;
   R: number;
   slo?: SloBand;
-  /** почему выбыл (нет — дошёл до конца) */
+  /** why it dropped out (absent — it reached the end) */
   out?: string;
 }
 export interface RecheckRound { R: number; alive: string[]; out: OptCut[] }
 export interface RecheckReport {
-  /** сид перепроверки: hashSeed(сид, 'p4-recheck') — поток, не пересекающийся с первыми прогонами */
+  /** recheck seed: hashSeed(seed, 'p4-recheck') — a stream that does not overlap with the first runs */
   seed: number;
-  /** первые прогоны — R на вариант; перепроверка — первая пачка и потолок */
+  /** the first runs — R per variant; the recheck — the first batch and the cap */
   screenR: number;
   R0: number;
   maxR: number;
@@ -110,35 +110,35 @@ export interface RecheckReport {
   method: string;
   candidates: RecheckCand[];
   rounds: RecheckRound[];
-  /** прогонов (вариант × пачка) на перепроверке; повторов всего */
+  /** runs (variant × batch) in the recheck; replications in total */
   evals: number;
   replications: number;
   selected?: string[];
-  /** итог не совпал с лучшим по первым прогонам */
+  /** the final result differs from the best by the first runs */
   changed: boolean;
-  /** уверенность достигнута (иначе итог по среднему, сказано в verdict) */
+  /** the confidence is reached (otherwise the result is by the mean, as the verdict says) */
   guaranteed: boolean;
   verdict: string;
-  /** что гарантирует отбор (или почему нет) — словами из посчитанных чисел */
+  /** what the selection guarantees (or why not) — in words built from the computed numbers */
   guarantee: string;
 }
 export interface FinalRow extends Band { levers: string[]; cost: number; R: number; slo?: SloBand; screening: Band }
 
 /**
- * Прогон варианта. `opts` — только у перепроверки (П4.2): другой сид и ровно столько повторов.
- * Без `opts` — как раньше (сид и R прогона, заданные снаружи).
- * Б-82: `from` — номер первого повтора: прогон, который его понимает, возвращает только повторы from…R−1 (R − from
- * штук); не понимает — все R (лишние отбрасываются). Повтор r — свой поток ГСЧ по (сид, r), так что добор «только
- * новых» даёт те же числа, что прогон пачки с нуля.
+ * A run of a variant. `opts` — only for the recheck: another seed and exactly this many replications.
+ * Without `opts` — the seed and R of the run set from outside.
+ * `from` — the number of the first replication: a run that understands it returns only replications from…R−1 (R − from
+ * of them); one that does not returns all R (the extra ones are dropped). Replication r has its own RNG stream by (seed, r), so
+ * adding "only the new ones" gives the same numbers as running the batch from scratch.
  */
 export type RunReps = (net: SandboxNet, opts?: { seed: number; replications: number; from?: number }) => Promise<RunResult[]>;
-/** П4: настройки вне файла сети — сид (для сида перепроверки) и флаги CLI поверх `net.optimize` */
+/** settings outside the network file — the seed (for the recheck seed) and CLI flags on top of `net.optimize` */
 export interface OptimizeCtx { seed?: number; slo?: SloSpec; recheck?: RecheckSpec }
 
 const isHours = (o: LeverOp): o is HoursOp => typeof o === 'object' && o !== null && 'resource' in o;
 const isHire = (o: LeverOp): o is HireOp => typeof o === 'object' && o !== null && 'hire' in o;
 
-/** Разбор рычагов из файла: битые названы и отброшены (а не молча «рычаг без эффекта»). */
+/** Parses levers from a file: broken ones are named and dropped (not silently "a lever with no effect"). */
 export function parseLevers(raw: unknown, warnings: string[]): Lever[] | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (!Array.isArray(raw)) { warnings.push('net.levers — не список, рычаги не загружены'); return undefined; }
@@ -168,7 +168,7 @@ export function parseOptimize(raw: unknown, warnings: string[]): OptimizeSpec | 
   return { objective: o['objective'], ...(typeof o['budget'] === 'number' ? { budget: o['budget'] } : {}), ...extra };
 }
 
-/** П4.1: битое ограничение названо и отброшено (а не молча «без SLO»). */
+/** A broken constraint is named and dropped (not silently "no SLO"). */
 export function checkSlo(raw: unknown, where: string, warnings: string[]): SloSpec | undefined {
   const o = raw as Record<string, unknown> | null;
   if (typeof o !== 'object' || o === null) { warnings.push(`${where} — нужен объект {within, share}, ограничение не задано`); return undefined; }
@@ -179,7 +179,7 @@ export function checkSlo(raw: unknown, where: string, warnings: string[]): SloSp
   return { within: w, share: s };
 }
 
-/** П4.2: битая перепроверка названа и отброшена. */
+/** A broken recheck spec is named and dropped. */
 export function checkRecheck(raw: unknown, where: string, warnings: string[]): RecheckSpec | undefined {
   const o = raw as Record<string, unknown> | null;
   if (typeof o !== 'object' || o === null) { warnings.push(`${where} — нужен объект {top, R?, maxR?, confidence?, indifference?}, перепроверка не задана`); return undefined; }
@@ -202,7 +202,7 @@ export function checkRecheck(raw: unknown, where: string, warnings: string[]): R
   };
 }
 
-/** П4.1: доля завершённых в срок — по каждой репликации. Нет времён прохода — громкий отказ, а не «0%». */
+/** The share completed within the deadline — per replication. No lead times — a loud failure, not "0%". */
 export function sloSharesOf(reps: readonly RunResult[], slo: SloSpec): number[] {
   return reps.map((r) => {
     if (!Array.isArray(r.leadTimes)) throw new Error('ограничение SLO требует времена прохода заявок (leadTimes) у прогона');
@@ -218,12 +218,12 @@ export function sloBandOf(shares: number[], slo: SloSpec): SloBand {
   const ci = shares.length < 2 ? { lo: NaN, hi: NaN } : confidenceIntervalT(shares);
   const lo = Number.isFinite(ci.lo) ? Math.max(0, ci.lo) : NaN;
   const hi = Number.isFinite(ci.hi) ? Math.min(1, ci.hi) : NaN;
-  // Б-83 (решение владельца 22.11.2026): на грани — порог внутри ДИ (lo < порог ≤ hi)
+  // on the edge — the threshold is inside the CI (lo < threshold ≤ hi)
   const edge = Number.isFinite(lo) && Number.isFinite(hi) && lo < slo.share && slo.share <= hi;
   return { share: m, lo, hi, ok: m >= slo.share, ...(edge ? { edge: true as const } : {}) };
 }
 
-/** доля → «82,0%» (код, а не модель: текст причины собран из посчитанных чисел) */
+/** a share → "82,0%" (code, not the model: the reason text is built from computed numbers) */
 export const pctText = (x: number): string => (Number.isFinite(x) ? `${(x * 100).toFixed(1).replace('.', ',')}%` : '—');
 export const numText = (x: number): string => (Number.isFinite(x) ? (Math.abs(x) >= 100 ? String(Math.round(x)) : x.toFixed(2).replace('.', ',')) : '—');
 export const comboText = (ids: readonly string[]): string => (ids.length === 0 ? 'без изменений' : ids.join(' + '));
@@ -233,13 +233,13 @@ export function sloReason(b: SloBand, slo: SloSpec): string {
 
 type Step = { until: number; servers: number; presence?: number; onCall?: { kind: 'deterministic'; mean: number } };
 /**
- * Цикл расписания, который ложится в неделю целым числом раз (сутки 24, 12, 8 …) — Б-383: заготовки склада и банка
- * держат смены с циклом 24, а рычаг часов отказывал («цикл 24, а часы рычага — по неделе»).
+ * A schedule cycle that fits into a week a whole number of times (a day of 24, 12, 8 …): the warehouse and bank
+ * templates keep shifts with a cycle of 24, and the hours lever must not refuse them.
  */
 const tilesWeek = (period: number): boolean => Number.isInteger(period) && period > 0 && 168 % period === 0;
 /**
- * расписание → 168 часовых ячеек (для правки часов) и обратно со склейкой. Б-383: цикл, кратный неделе (сутки), —
- * повторён на всю неделю: та же функция времени (t mod 24 = (t mod 168) mod 24).
+ * schedule → 168 hourly cells (for editing hours) and back with merging. A cycle that divides the week (a day) is
+ * repeated over the whole week: the same function of time (t mod 24 = (t mod 168) mod 24).
  */
 export function toHours(st: { period: number; steps: Step[] } | undefined): Array<Omit<Step, 'until'>> {
   if (st === undefined) return Array.from({ length: 168 }, () => ({ servers: 1 }));
@@ -256,20 +256,20 @@ const sameCell = (a: Omit<Step, 'until'>, b: Omit<Step, 'until'>): boolean =>
   a.servers === b.servers && a.presence === b.presence && JSON.stringify(a.onCall) === JSON.stringify(b.onCall);
 type Break = { from: number; to: number; servers?: number };
 /**
- * Ревью волны 2 (Б-383, Б-445): исходное расписание человека для правки часов — его 168 ячеек (до правки), границы
- * ступеней внутри цикла (`cuts`, 0 — начало цикла) и перерывы. Нужно `fromHours`, чтобы нетронутые часы остались теми
- * же ступенями: движок разыгрывает присутствие (presence < 1) на КАЖДОМ наступлении ступени, и склейка «21–24 + 0–09
- * следующего дня» меняла бы и физику, и поток `presRng`.
+ * A person's original schedule for editing hours — its 168 cells (before the edit), the step
+ * boundaries within the cycle (`cuts`, 0 — the start of the cycle) and the breaks. `fromHours` needs it so that untouched hours
+ * stay the same steps: the engine draws presence (presence < 1) at EVERY onset of a step, and merging "21–24 + 0–09
+ * of the next day" would change both the physics and the `presRng` stream.
  */
 export interface HoursOrigin { cells: Array<Omit<Step, 'until'>>; cuts: ReadonlySet<number>; period: number; breaks?: readonly Break[] }
 export function hoursOrigin(st: { period: number; steps: Step[]; breaks?: Break[] }): HoursOrigin {
   return { cells: toHours(st), cuts: new Set([0, ...st.steps.map((x) => x.until % st.period)]), period: st.period, ...(st.breaks !== undefined ? { breaks: st.breaks } : {}) };
 }
 /**
- * Перерывы исходного расписания — на результат правки, на каждый цикл в пределах результата (`len` — 168 или цикл).
- * Перерыв, ни одного часа которого правка не тронула, — как был; задетый — только там, где человек после правки на
- * месте (servers ≥ 1): обед там, где его больше нет на месте, не значит ничего, а перерыв с людьми (`servers` > 0) на
- * снятых часах вернул бы человека.
+ * Breaks of the original schedule — onto the result of the edit, for every cycle within the result (`len` — 168 or the cycle).
+ * A break none of whose hours the edit touched stays as it was; a touched one — only where the person is present after
+ * the edit (servers ≥ 1): lunch where the person is no longer present means nothing, and a break with people (`servers` > 0) in
+ * removed hours would bring the person back.
  */
 function carryBreaks(o: HoursOrigin, cells: ReadonlyArray<Omit<Step, 'until'>>, len: number): Break[] {
   const out: Break[] = [];
@@ -293,10 +293,10 @@ function carryBreaks(o: HoursOrigin, cells: ReadonlyArray<Omit<Step, 'until'>>, 
   return out;
 }
 /**
- * 168 ячеек → расписание. Б-383: `period` (цикл исходного расписания, например 24) — если неделя после правки
- * повторяет этот цикл (рычаг `daily` на суточной смене), расписание остаётся с прежним циклом; иначе — недельное.
- * Ревью волны 2: с `origin` граница исходной ступени (и начало цикла) сохраняется, если правка не тронула ни часа по
- * обе её стороны (нетронутые часы — те же ступени, что в базе, бит-в-бит); перерывы переносятся (`carryBreaks`).
+ * 168 cells → schedule. `period` (the cycle of the original schedule, e.g. 24) — if the week after the edit
+ * repeats this cycle (a `daily` lever on a daily shift), the schedule keeps its cycle; otherwise it becomes weekly.
+ * With `origin`, a boundary of an original step (and the start of the cycle) is kept if the edit touched no hour on
+ * either side of it (untouched hours are the same steps as in the base, bit for bit); breaks are carried over (`carryBreaks`).
  */
 export function fromHours(cells: Array<Omit<Step, 'until'>>, period = 168, origin?: HoursOrigin): { period: number; steps: Step[]; breaks?: Break[] } {
   const keep = (h: number): boolean => origin !== undefined && origin.cuts.has(h % origin.period)
@@ -315,7 +315,7 @@ const inHours = (h: number, hours: Array<[number, number]>, daily = false): bool
   const x = daily ? h % 24 : h;
   return hours.some(([a, b]) => (a < b ? x >= a && x < b : x >= a || x < b));
 };
-/** Б2: с `daily` границы окон — часы суток (0–24); иначе — недели (0–168, их проверяет схема) */
+/** with `daily` the window bounds are hours of the day (0–24); otherwise — of the week (0–168, checked by the schema) */
 function hoursProblem(hours: unknown, daily: unknown): string | null {
   if (daily !== undefined && typeof daily !== 'boolean') return `daily — true | false, получено «${String(daily)}»`;
   if (daily === true && Array.isArray(hours) && hours.some((w) => Array.isArray(w) && w.some((x) => typeof x === 'number' && (x < 0 || x > 24)))) {
@@ -324,8 +324,8 @@ function hoursProblem(hours: unknown, daily: unknown): string | null {
   return null;
 }
 /**
- * Ревью волны 2 (Б-383): часы рычага — часы недели (0–168); верно, только если единица времени модели — час.
- * До Б-383 модель в днях отсекал цикл ≠ 168; после — цикл 7 «ложится» в 168, и рычаг молча писал бы часы в дни.
+ * Lever hours are hours of the week (0–168); this is right only if the model's time unit is the hour.
+ * A cycle of 7 (a model in days) "fits" into 168, and without this check the lever would silently write hours into days.
  */
 function unitsProblem(net: SandboxNet): string | null {
   const u = net.costs?.unitsPerWeek;
@@ -334,9 +334,9 @@ function unitsProblem(net: SandboxNet): string | null {
 }
 
 /**
- * Б-460: рычаг часов правит расписание по ЦЕЛЫМ часам (`toHours` → 168 ячеек), и ступень с дробной границей
- * (`until: 8.5`) после правки сдвинулась бы к целому часу — и в часах, которые правка не трогала. Честный отказ
- * словами, а не молча другая смена. Перерывы (`breaks`) с дробными границами переносятся как есть — не причина.
+ * The hours lever edits a schedule by WHOLE hours (`toHours` → 168 cells), and a step with a fractional boundary
+ * (`until: 8.5`) would shift to a whole hour after the edit — even in hours the edit did not touch. An honest refusal
+ * in words, not silently another shift. Breaks (`breaks`) with fractional bounds are carried over as they are — not a reason.
  */
 function fractionalStepsProblem(staffing: unknown): string | null {
   const st = staffing as { period?: unknown; steps?: unknown } | undefined;
@@ -347,7 +347,7 @@ function fractionalStepsProblem(staffing: unknown): string | null {
   return `граница ступени смены не на целом часе (until: ${list}) — рычаг часов правит смену по целым часам и сдвинул бы её к целому часу (и в нетронутых часах); задайте границы ступеней целыми часами или правьте смену (staffing) числами модели`;
 }
 
-/** часов в неделю: на месте (servers ≥ 1) и по вызову; цикл не 168 — null */
+/** hours per week: present (servers ≥ 1) and on call; a cycle other than 168 — null */
 function weekHoursOf(staffing: unknown): { present: number; onCall: number } | null {
   let cells: Array<Omit<Step, 'until'>>;
   try { cells = toHours(staffing as never); } catch { return null; }
@@ -355,9 +355,9 @@ function weekHoursOf(staffing: unknown): { present: number; onCall: number } | n
 }
 
 /**
- * Б-384 (решение владельца «а», 24.11): часов недели, где человек был НА МЕСТЕ, а после правки — только по вызову.
- * Так работает движок (у старшего private reference case на месте стало меньше часов) — это верно, но неожиданно; печатается
- * словами там, где печатается изменение часов. Цикл не кратен неделе — 0 (сравнить нечего).
+ * Hours of the week where the person was PRESENT and after the edit is only on call.
+ * This is how the engine works (a senior's present hours can drop when a lever moves them on call) — correct but unexpected; it is
+ * printed in words where the change of hours is printed. A cycle that does not divide the week — 0 (nothing to compare).
  */
 function callReplacedPresence(before: unknown, after: unknown): number {
   let b: Array<Omit<Step, 'until'>>, a: Array<Omit<Step, 'until'>>;
@@ -366,8 +366,8 @@ function callReplacedPresence(before: unknown, after: unknown): number {
 }
 
 /**
- * Б2 (сквозная 24.11): что рычаг сделал с ЧАСАМИ людей — словами, по человеку (часы недели; рычаг часов меняет
- * расписание, а не числа `parameters`, и `ops variant` печатал «изменены числа: —»). Пусто — часы не тронуты.
+ * What a lever did to people's HOURS — in words, per person (hours of the week; an hours lever changes
+ * the schedule, not the `parameters` numbers, so a list of changed numbers alone would show nothing). Empty — hours are untouched.
  */
 export function staffingChanges(before: SandboxNet, after: SandboxNet): string[] {
   const was = new Map((before.resources ?? []).map((r) => [r.id, r]));
@@ -387,8 +387,8 @@ export function staffingChanges(before: SandboxNet, after: SandboxNet): string[]
 }
 
 /**
- * Б2: окна часов НЕДЕЛИ, целиком лежащие в первых сутках (0–24), почти всегда задуманы «каждый день», а дают только
- * понедельник. Текст предупреждения или null.
+ * Windows of WEEK hours that lie entirely within the first day (0–24) are almost always meant as "every day" but give only
+ * Monday. The warning text or null.
  */
 export function weekHoursHint(hours: unknown, daily: unknown): string | null {
   if (daily === true || !Array.isArray(hours) || hours.length === 0) return null;
@@ -400,8 +400,8 @@ export function weekHoursHint(hours: unknown, daily: unknown): string | null {
 const peopleHint = (net: SandboxNet): string => `люди схемы: ${(net.resources ?? []).map((r) => r.id).join(', ') || '—'}`;
 
 /**
- * Б-24: что не так с ОДНОЙ правкой рычага на этой сети (null — годна). Форма — те же четыре вида, что `LeverOp`
- * (и схема `leverOp` контракта); смысл — путь числа есть в ЭТОЙ сети, человек / образец есть, нанятый не занят.
+ * What is wrong with ONE edit of a lever on this network (null — valid). The form — the same four kinds as `LeverOp`
+ * (and the contract's `leverOp` schema); the meaning — the number's path exists in THIS network, the person / the model person exists, the hired id is not taken.
  */
 export function leverOpProblem(net: SandboxNet, op: unknown): string | null {
   if (typeof op !== 'object' || op === null || Array.isArray(op)) return 'правка — не объект';
@@ -436,17 +436,17 @@ export function leverOpProblem(net: SandboxNet, op: unknown): string | null {
   else if (typeof o['scale'] === 'string' && typeof o['by'] === 'number' && o['by'] > 0) path = o['scale'];
   else return `правка ${JSON.stringify(op)} — ожидалось { "set": путь, "value": число } | { "scale": путь, "by": число > 0 } | { "hire": {…} } | { "resource", "hours", "mode" }`;
   if (paramValue(net, path) === undefined) return `в сети нет «${path}» (${netPathsHint(net)})`;
-  // ревью слияния U1 (M1): как Б-681 — правка мёртвого числа (cv при форме по квантилям) — отказ, а не «изменено»
+  // editing a dead number (cv when the shape is given by quantiles) is a refusal, not "changed" — as for dead servers
   return deadServersProblem(net, path) ?? deadCvProblem(net, path);
 }
 
 /**
- * Б-681 (кейс ресторана, U1 П5): `set|scale <шаг>.servers` у шага, где число людей задаёт НЕ это поле, физики не
- * меняет — `ops variant` писал «изменены числа», а `compare` давал базу бит-в-бит. Тот же отказ с той же причиной,
- * что у торнадо (`sensitivity.ts`, `blocked`): при сменах число людей — из ступеней смены (ядро: `serversAt`),
- * у шага из пула своих приборов нет. Применять «осмысленно» нечего: ступени разные по часам, и «поставить 4»
- * не говорит, в какие часы. Лекарство называем: часы людей — рычаг { resource, hours, mode } (люди в пуле),
- * ступени смены шага — правкой модели (рычага на них в грамматике нет, Б-682).
+ * `set|scale <step>.servers` on a step where the number of people is NOT set by this field does not change the
+ * physics — `ops variant` would report "numbers changed" while `compare` gave the base bit for bit. The same refusal with the same reason
+ * as in the tornado (`sensitivity.ts`, `blocked`): with shifts the number of people comes from the shift steps (core: `serversAt`),
+ * and a step served from the pool has no servers of its own. There is nothing to apply "meaningfully": the steps differ by hour, and "set 4"
+ * does not say in which hours. The remedy is named: people's hours — the lever { resource, hours, mode } (people in the pool);
+ * the shift steps of a step — by editing the model (the grammar has no lever for them).
  */
 function deadServersProblem(net: SandboxNet, path: string): string | null {
   const m = /^(.+)\.servers$/.exec(path);
@@ -463,7 +463,7 @@ function deadServersProblem(net: SandboxNet, path: string): string | null {
   return null;
 }
 
-/** Б-24: все битые правки рычага — по порядку, каждая на сети после предыдущих годных (найм, потом его ставка). */
+/** All broken edits of a lever — in order, each on the network after the preceding valid ones (hiring, then the hire's rate). */
 export function leverProblems(net: SandboxNet, lever: Lever): Array<{ op: number; text: string }> {
   const out: Array<{ op: number; text: string }> = [];
   let n = net;
@@ -475,7 +475,7 @@ export function leverProblems(net: SandboxNet, lever: Lever): Array<{ op: number
   return out;
 }
 
-/** Применить правки рычага к сети (копия). Ошибка — громко: рычаг, молча не сделавший ничего, лгал бы в таблице. */
+/** Applies the lever's edits to the network (a copy). An error is loud: a lever that silently did nothing would lie in the table. */
 export function applyLever(net: SandboxNet, lever: Lever): SandboxNet {
   let next: SandboxNet = structuredClone(net);
   const where = `рычаг «${lever.id}»`;
@@ -494,8 +494,8 @@ export function applyLever(net: SandboxNet, lever: Lever): SandboxNet {
           ? { servers: 1, ...(op.presence !== undefined && op.presence < 1 ? { presence: op.presence } : {}) }
           : { servers: 0, onCall: { kind: 'deterministic', mean: op.response ?? 0.5 } };
       }
-      // Б-383: суточная смена после суточной правки остаётся суточной (цикл 24), иначе — недельная
-      // ревью волны 2: нетронутые часы — те же ступени, перерывы перенесены (`hoursOrigin`)
+      // a daily shift after a daily edit stays daily (cycle 24), otherwise — weekly;
+      // untouched hours are the same steps, breaks are carried over (`hoursOrigin`)
       r.staffing = fromHours(cells, st0?.period ?? 168, origin) as never;
     } else if (isHire(op)) {
       const like = (next.resources ?? []).find((x) => x.id === op.hire.like);
@@ -521,7 +521,7 @@ export function objectiveOf(net: SandboxNet, reps: readonly RunResult[], objecti
   if (objective === 'money') {
     const m = moneyOfFindings(net, reps, windowLen);
     if (m === undefined) throw new Error('цель «money» требует цен находок net.costs');
-    // ряд по репликациям: пересчёт по одной репликации — то же правило, что у итога денег
+    // the series over replications: recomputed per replication — the same rule as for the money total
     return reps.map((r) => moneyOfFindings(net, [r], windowLen)!.total.perWeek);
   }
   if (objective === 'leadP95') return reps.map((r) => r.leadP95);
@@ -557,7 +557,7 @@ export async function optimize(net: SandboxNet, run: RunReps, windowLen: number,
   const notes: string[] = [];
   if (levers.length === 0) throw new Error('рычагов нет — задайте net.levers (правки с ценой в неделю)');
   if (net.optimize === undefined) notes.push('цель не задана — взята leadP95 (p95 времени прохода)');
-  // проверка рычагов ДО прогонов: каждый применим к базе (опечатка — отказ, а не пустая строка таблицы)
+  // levers are checked BEFORE the runs: each must apply to the base (a typo is a refusal, not an empty table row)
   for (const l of levers) applyLever(net, l);
 
   let evals = 0;
@@ -602,8 +602,8 @@ export async function optimize(net: SandboxNet, run: RunReps, windowLen: number,
         if (gain > 0 && (pick === undefined || score > pick.score)) pick = { id: l.id, val: v, score };
       }
       if (pick === undefined) {
-        /* Ревью: рычаги, работающие только ВМЕСТЕ («ночная линия» одна — 0%, со «старшим вечером» —
-           −45%), одиночный жадный шаг не берёт никогда. Если ни один рычаг сам не помогает — пробуем пары. */
+        /* Levers that work only TOGETHER (a "night line" alone — 0%, with a "senior in the evening" —
+        −45%) are never taken by a single greedy step. If no lever helps by itself — pairs are tried. */
         let pair: { ids: string[]; val: number; score: number } | undefined;
         const rest = levers.filter((l) => !cur.includes(l.id));
         for (let i = 0; i < rest.length; i++) {
@@ -632,17 +632,17 @@ export async function optimize(net: SandboxNet, run: RunReps, windowLen: number,
     const cost = costOf(c);
     return { levers: c, cost, ...b, deltaPct: base.mean !== 0 ? (b.mean / base.mean - 1) * 100 : NaN, pareto: false, inBudget: spec.budget === undefined || cost <= spec.budget };
   });
-  // граница Парето: нет варианта дешевле-или-так-же И лучше-или-так-же (хотя бы в одном строго)
+  // Pareto frontier: no variant is cheaper-or-equal AND better-or-equal (strictly in at least one)
   for (const r of rows) r.pareto = !rows.some((o) => o !== r && o.cost <= r.cost && o.mean <= r.mean && (o.cost < r.cost || o.mean < r.mean));
   rows.sort((a, b) => a.cost - b.cost || a.mean - b.mean);
-  // П4.1: годен — в бюджете И держит SLO (без SLO условие второе всегда истинно — прежний выбор)
+  // eligible — within the budget AND holds the SLO (without an SLO the second condition is always true)
   const inB = rows.filter((r) => r.inBudget && (r.slo === undefined || r.slo.ok));
   const best = inB.reduce<OptRow | undefined>((acc, r) => (acc === undefined || r.mean < acc.mean ? r : acc), undefined);
   if (best !== undefined && best.levers.length > 0 && Number.isFinite(base.hi) && best.hi >= base.lo && best.lo <= base.hi) {
     notes.push('ДИ лучшего варианта пересекается с ДИ базы — выигрыш в пределах шума; нужно больше репликаций (--R)');
   }
   const cut: OptCut[] | undefined = slo === undefined ? undefined : rows.filter((r) => r.slo !== undefined && !r.slo.ok).map((r) => ({ levers: r.levers, reason: sloReason(r.slo!, slo) }));
-  // Б-83: варианты на грани — словами (ДИ доли в сроке накрывает порог: годность по среднему в пределах шума)
+  // variants on the edge — in words (the CI of the share within the deadline covers the threshold: eligibility by the mean is within the noise)
   const edgeRows = slo === undefined ? [] : rows.filter((r) => r.inBudget && r.slo?.edge === true);
   if (edgeRows.length > 0) {
     notes.push(`на грани SLO (ДИ доли в сроке накрывает ${pctText(slo!.share)} — годность в пределах шума, нужно больше репликаций): ${edgeRows.map((r) => comboText(r.levers)).join('; ')}`);
@@ -660,7 +660,7 @@ export async function optimize(net: SandboxNet, run: RunReps, windowLen: number,
       values: async (ids, R, seed, from) => {
         const n = netOf(ids);
         const got = await run(n, { seed, replications: R, ...(from > 0 ? { from } : {}) });
-        // прогон без поддержки `from` вернул пачку с нуля — берём только новые
+        // a run without `from` support returned the batch from scratch — only the new ones are taken
         const reps = got.length === R && from > 0 ? got.slice(from) : got;
         return { xs: objectiveOf(n, reps, spec.objective, windowLen), ...(slo !== undefined ? { shares: sloSharesOf(reps, slo) } : {}) };
       },
@@ -675,8 +675,8 @@ export async function optimize(net: SandboxNet, run: RunReps, windowLen: number,
 }
 
 /**
- * П4.3: константа KN h² = 2η(n0 − 1), η = ½[(2α/(k − 1))^(−2/(n0 − 1)) − 1] (Kim, Nelson 2001, ACM TOMACS 11(3)).
- * α — 1 − уверенность, k — число систем, n0 — повторов первой пачки.
+ * The KN constant h² = 2η(n0 − 1), η = ½[(2α/(k − 1))^(−2/(n0 − 1)) − 1] (Kim, Nelson 2001, ACM TOMACS 11(3)).
+ * α — 1 − confidence, k — the number of systems, n0 — replications in the first batch.
  */
 export function knH2(alpha: number, k: number, n0: number): number {
   const eta = 0.5 * (Math.pow((2 * alpha) / (k - 1), -2 / (n0 - 1)) - 1);
@@ -693,15 +693,15 @@ type RecheckEnv = {
   baseMean: number;
   slo: SloSpec | undefined;
   /**
-   * ряд цели (и доли в сроке) варианта на сиде перепроверки — повторы from…R−1 (Б-82: уже посчитанные 0…from−1 не
-   * гоняются заново). Вернуть все R (с нуля) тоже можно — лишние отброшены.
+   * the series of the objective (and of the share within the deadline) of a variant on the recheck seed — replications from…R−1
+   * (the already computed 0…from−1 are not rerun). Returning all R (from scratch) is also allowed — the extra ones are dropped.
    */
   values: (ids: string[], R: number, seed: number, from: number) => Promise<{ xs: number[]; shares?: number[] }>;
 };
 
 /**
- * П4.2: перепроверка `top` лучших (по первым прогонам, среди годных) на НОВОМ сиде, все кандидаты — на одном сиде
- * (общие случайные числа). Итог — по данным перепроверки; не совпал с лидером первых прогонов — `changed` и фраза.
+ * Recheck of the `top` best (by the first runs, among the eligible) on a NEW seed, all candidates on one seed
+ * (common random numbers). The result is by the recheck data; if it differs from the leader of the first runs — `changed` and a phrase.
  */
 export async function recheckTop(eligible: readonly OptRow[], best: OptRow | undefined, rs: RecheckSpec, env: RecheckEnv): Promise<{ recheck: RecheckReport; final?: FinalRow }> {
   const R0 = rs.R ?? Math.max(10, 2 * env.screenR);
@@ -717,7 +717,7 @@ export async function recheckTop(eligible: readonly OptRow[], best: OptRow | und
   const k = cands.length;
   const xs: number[][] = cands.map(() => []);
   const shares: number[][] = cands.map(() => []);
-  // S²ᵢₗ — дисперсия разности пары на первой пачке (n0 = R0), h² — константа KN
+  // S²ᵢₗ — the variance of the pair difference on the first batch (n0 = R0), h² — the KN constant
   const S2: number[][] = cands.map(() => cands.map(() => 0));
   const h2 = k >= 2 ? knH2(1 - confidence, k, R0) : NaN;
   const delta = indifference;
@@ -727,14 +727,14 @@ export async function recheckTop(eligible: readonly OptRow[], best: OptRow | und
     const round: RecheckRound = { R, alive: [], out: [] };
     for (const i of alive) {
       /*
-       * Б-82: добор — только НОВЫЕ повторы (было: пачка R = n0, 2·n0, … с нуля, повторы 0…n0−1 считались заново —
-       * ≈ 2× прогонов). Повтор r — свой поток ГСЧ, поэтому ряд «старые + новые» тот же, что пачка с нуля, бит-в-бит.
+       * Additional replications — only NEW ones (rerunning the batch R = n0, 2·n0, … from scratch would recompute
+       * replications 0…n0−1 — ≈ 2× the runs). Replication r has its own RNG stream, so the series "old + new" is the same as a batch from scratch, bit for bit.
        */
       const from = xs[i]!.length;
       const v = await env.values(cands[i]!.levers, R, env.seed, from);
       const fresh = v.xs.length === R && from > 0 ? v.xs.slice(from) : v.xs;
       const freshShares = v.shares === undefined ? undefined : v.shares.length === R && from > 0 ? v.shares.slice(from) : v.shares;
-      // прогон вправе молча взять другое R (добор точности, отказ сеттера) — тогда числа и гарантия KN были бы не те
+      // a run may silently take another R (extra precision, a setter's refusal) — then the numbers and the KN guarantee would be wrong
       if (fresh.length !== R - from) throw new Error(`перепроверка «${comboText(cands[i]!.levers)}»: просили ${R - from} повторов, получено ${v.xs.length}${from > 0 ? ` (добор повторов ${from}…${R - 1})` : ''}`);
       evalsN++; repsN += fresh.length;
       xs[i] = [...xs[i]!, ...fresh];
@@ -744,7 +744,7 @@ export async function recheckTop(eligible: readonly OptRow[], best: OptRow | und
     if (R === R0) {
       for (let i = 0; i < k; i++) for (let l = 0; l < k; l++) if (i !== l) S2[i]![l] = varianceOf(xs[i]!.slice(0, R0).map((x, r) => x - xs[l]![r]!));
     }
-    // SLO на данных перепроверки — раньше KN: негодный не участвует в отборе
+    // the SLO on the recheck data — before KN: an ineligible variant takes no part in the selection
     for (const i of [...alive]) {
       const c = cands[i]!;
       if (c.slo !== undefined && !c.slo.ok) {
@@ -753,7 +753,7 @@ export async function recheckTop(eligible: readonly OptRow[], best: OptRow | und
         alive.splice(alive.indexOf(i), 1);
       }
     }
-    // KN: i выбывает, если X̄ᵢ > X̄ₗ + W для какого-нибудь l из оставшихся на начало шага (меньше — лучше)
+    // KN: i drops out if X̄ᵢ > X̄ₗ + W for some l among those remaining at the start of the step (smaller is better)
     const W = (i: number, l: number) => Math.max(0, (delta / (2 * R)) * ((h2 * S2[i]![l]!) / (delta * delta) - R));
     const snap = [...alive];
     const gone: Array<{ i: number; reason: string }> = [];
@@ -775,12 +775,12 @@ export async function recheckTop(eligible: readonly OptRow[], best: OptRow | und
     round.alive = alive.map((i) => comboText(cands[i]!.levers));
     rounds.push(round);
     if (alive.length <= 1) { guaranteed = alive.length === 1; break; }
-    // треугольник KN закрыт у всех пар (W = 0), а выбывших нет — точное равенство средних: различить нечего, итог в пределах δ
+    // the KN triangle is closed for all pairs (W = 0) and nobody dropped out — exact equality of means: nothing to tell apart, the result is within δ
     if (alive.every((i) => alive.every((l) => l === i || W(i, l) === 0))) { guaranteed = true; break; }
     if (R >= maxR) break;
     R = Math.min(2 * R, maxR);
   }
-  // итог: меньшее среднее перепроверки; равенство — дешевле, затем порядок первых прогонов
+  // the result: the smaller recheck mean; a tie — the cheaper one, then the order of the first runs
   const win = alive.reduce<number | undefined>((acc, i) => {
     if (acc === undefined) return i;
     const a = cands[acc]!, c = cands[i]!;
@@ -810,18 +810,18 @@ export async function recheckTop(eligible: readonly OptRow[], best: OptRow | und
 }
 
 /**
- * П1.6: сеть с рычагами — для выхода цепочки (`ops variant`, `ops optimize --net-out`). Каждое число, которое рычаг
- * изменил, получает запись следа (`carryMarks`): шаг, было → стало, рычаг, прежняя метка. В поиске оптимизатора
- * (`evalCombo`) — без следа: метки на прогон не влияют, а след там никто не читает.
+ * A network with levers applied — for the output of a chain (`ops variant`, `ops optimize --net-out`). Every number a lever
+ * changed gets a trail record (`carryMarks`): the step, was → now, the lever, the previous mark. In the optimizer's search
+ * (`evalCombo`) — without a trail: marks do not affect a run, and nobody reads the trail there.
  */
 export function applyLeversMarked(net: SandboxNet, ids: readonly string[], step: TrailStepKind): SandboxNet {
   let out = net;
   for (const id of ids) {
     const lever = (net.levers ?? []).find((l) => l.id === id);
     if (lever === undefined) throw new Error(`рычага «${id}» нет в net.levers (есть: ${(net.levers ?? []).map((l) => l.id).join(', ') || '—'})`);
-    // ревью П1.6 (MED-2): ставка нанятого — копия ставки образца; метка «до» — метка образца, а не «без метки»
+    // the rate of the hired person is a copy of the model person's rate; the "before" mark is the model person's mark, not "no mark"
     const hired = new Map<string, string>();
-    // Б-26: скорости нанятого по шагам — тоже копия образца (след найма у человека без ставки — на них)
+    // the hired person's per-step speeds are also a copy of the model person's (the hiring trail of a person without a rate goes on them)
     for (const op of lever.ops) {
       if (!isHire(op)) continue;
       hired.set(`person.${op.hire.id}.rate`, `person.${op.hire.like}.rate`);

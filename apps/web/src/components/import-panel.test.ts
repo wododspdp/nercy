@@ -1,7 +1,7 @@
 /**
- * В2, браузерная проверка 30.09 на срезе sales-team case: отказ «Собрать сеть по этим замерам» рисовался в начале
- * панели — на 50 000 px выше кнопки, человек видел «ничего не произошло». Теперь — у кнопки.
- * Пруф — браузер (scratchpad factadopt.cjs: ошибка в 903–941 px при окне 950); здесь — замок на место.
+ * Browser check on a slice of the sales-team case: the refusal of "build a network from these measurements" was drawn at
+ * the top of the panel — 50 000 px above the button, and the person saw "nothing happened". Now it is at the button.
+ * The proof is in the browser (the error at 903–941 px in a 950 window); here is a lock on the place.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -21,9 +21,9 @@ describe('Факт: отказ сборки сети — у кнопки', () =>
     const err = src.indexOf('{buildError !== null && (');
     expect(btn).toBeGreaterThan(0);
     expect(err).toBeGreaterThan(btn);
-    expect(src.slice(btn, err)).not.toMatch(/est\.nodes\.map|StaffSection/); // между ними нет длинных блоков
+    expect(src.slice(btn, err)).not.toMatch(/est\.nodes\.map|StaffSection/); // no long blocks between them
     expect(src.slice(err, err + 300)).toMatch(/role="alert" data-build-error ref=\{buildErrRef\}/);
-    // прокрутка — эффектом по появлению отказа, не колбэком-рефом на каждый рендер
+    // scrolling — by an effect on the refusal appearing, not by a callback ref on every render
     expect(src).toMatch(/useEffect\(\(\) => \{ if \(buildError !== null\) buildErrRef\.current\?\.scrollIntoView\?\.\(\{ block: 'nearest' \}\); \}, \[buildError\]\);/);
   });
 
@@ -40,7 +40,7 @@ describe('раскладка на сети 200+ (браузерная прове
     const { short } = await import('./SandboxPanel.js');
     expect(short(0.50113636363636)).toBe('0.5011');
     expect(short(1)).toBe('1');
-    expect(short(12345.678)).toBe('12346'); // целую часть больших значений не искажаем
+    expect(short(12345.678)).toBe('12346'); // the integer part of large values is not distorted
     expect(short(999.94)).toBe('999.9');
     const sp = readFileSync(new URL('./SandboxPanel.tsx', import.meta.url), 'utf8');
     expect(sp).toContain('τ={short(st.serviceMean)} · cv={short(st.serviceCv)}');

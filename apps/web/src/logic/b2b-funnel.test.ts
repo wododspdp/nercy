@@ -1,6 +1,6 @@
 /**
- * П7 — B2B-воронка: каждая формула — тест; движок против формулы (поток выигранных λ·Π p, время цикла = Σ времён
- * этапов при неограниченных продавцах, Литтл, Эрланг C на этапе — сеть Джексона, выигрыш по типам лидов).
+ * B2B funnel: every formula is a test; engine against formula (won flow λ·Π p, cycle time = Σ of stage
+ * times with unlimited sellers, Little's law, Erlang C per stage — a Jackson network, wins by lead type).
  */
 import { describe, it, expect } from 'vitest';
 import { mmc } from '@ops/analytic';
@@ -184,7 +184,7 @@ describe('П7 воронка: движок против формулы', () => {
     const s = funnelSimulate(spec, RUN);
     for (const c of s.classes) expect(rel(c.wonRate.mean, f.classes.find((x) => x.id === c.id)!.wonRate), c.id).toBeLessThan(0.04);
     expect(rel(s.revenueRate.mean, f.revenueRate)).toBeLessThan(0.03);
-    // у неограниченных продавцов время цикла от типа не зависит — та же Σ
+    // with unlimited sellers the cycle time does not depend on the type — the same Σ
     for (const c of s.classes) expect(rel(c.cycle.mean, f.cycleNoQueue), c.id).toBeLessThan(0.03);
   });
 

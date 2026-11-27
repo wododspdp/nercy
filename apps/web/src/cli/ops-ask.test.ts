@@ -1,12 +1,13 @@
 /**
- * U3-П10 (этап 13): `ops ask` — разговорный вход.
+ * `ops ask` — conversational entry point.
  *
- * Что доказывает: (1) реплики по отраслям кейсов docs/cases/* с записанным ответом LLM дают ожидаемые команды;
- * (2) атакующая LLM-заглушка (число не из реплики, неизвестный флаг/команда, путь вывода, чужой рычаг/файл,
- * подмена источника) — отказ или вопрос владельцу, а не подстановка; (3) CLI: показ → подтверждение → запуск хабом →
- * пересказ; без подтверждения и при вопросах ничего не запускается; (4) провайдер Claude: ключ только из env,
- * без ключа — понятный отказ, ключ не утекает в текст ошибки.
- * Чего НЕ доказывает: качество настоящей LLM на этих репликах (без ключа и без согласия на платный прогон — не проверено).
+ * What it proves: (1) utterances from the industries of the docs/cases/* cases with a recorded LLM answer yield the
+ * expected commands; (2) an attacking LLM stub (a number not from the utterance, unknown flag/command, output path,
+ * foreign lever/file, source substitution) leads to a refusal or a question to the owner, never a substitution;
+ * (3) CLI: show → confirm → run through the hub → retell; without confirmation or with open questions nothing runs;
+ * (4) Claude provider: the key comes only from env, without a key there is a clear refusal, the key never leaks into
+ * the error text.
+ * What it does NOT prove: the quality of a real LLM on these utterances (not checked: needs a key and a paid run).
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -67,13 +68,13 @@ describe('U3-П10: реплики по отраслям кейсов → ожи�
     const c = CORPUS.cases.find((x) => x.id === 'auto-min-effect-from-output')!;
     const ctx = ctxFor(c.model, c.utterance);
     const r = checkPlan(JSON.stringify(c.plan), ctx, dry);
-    const cmp = JSON.parse(readFileSync(join(ROOT, 'docs/cases/autoservice/out/compare.json'), 'utf-8')) as unknown; // настоящий вывод ops compare
+    const cmp = JSON.parse(readFileSync(join(ROOT, 'docs/cases/autoservice/out/compare.json'), 'utf-8')) as unknown; // real ops compare output
     expect(checkDeferred(r.steps[2]!, new Map([[2, cmp]]))).toEqual([]);
     const forged = JSON.parse(JSON.stringify(c.plan)) as { steps: Array<{ flags: Record<string, { value: string }> }> };
     forged.steps[2]!.flags['--min-effect']!.value = '7';
     const r2 = checkPlan(JSON.stringify(forged), ctx, dry);
-    expect(r2.status).toBe('ok'); // статически ссылка годна…
-    expect(checkDeferred(r2.steps[2]!, new Map([[2, cmp]]))[0]).toMatch(/другое число \(5\).*не запущен/); // …но с выводом не сходится
+    expect(r2.status).toBe('ok'); // the reference is statically valid…
+    expect(checkDeferred(r2.steps[2]!, new Map([[2, cmp]]))[0]).toMatch(/другое число \(5\).*не запущен/); // …but does not match the output
   });
 });
 
@@ -264,7 +265,7 @@ describe('U3-П10: CLI ops ask', () => {
   });
 
   it('с --yes: шаги идут хабом (variant → compare), пересказ со ссылкой подставлен с интервалом; выдуманное в пересказе — отклонено, сводка кодом', async () => {
-    // настоящий хаб, но короткий прогон: числа окна — из реплики
+    // the real hub but a short run: the window numbers come from the utterance
     const u = 'Что будет, если второго мастера поставить на вечер? Прикинь на 2 повторах, горизонт 1500, разгон 100';
     const plan = JSON.stringify({ steps: [
       { cmd: 'variant', args: ['@model'], flags: { '--levers': { value: 'late_shift' } } },
@@ -279,9 +280,9 @@ describe('U3-П10: CLI ops ask', () => {
     expect(env.result.steps.map((s) => [s.cmd, s.code])).toEqual([['variant', 0], ['compare', 0]]);
     const cmp = JSON.parse(readFileSync(join(d, 'w', 'step-2-compare.json'), 'utf-8')) as { result: { rows: Array<{ diff: number; ciLo: number; ciHi: number }> } };
     expect(env.result.retell.ok).toBe(true);
-    expect(env.result.retell.text).toMatch(/интервал .* … /); // интервал подставлен кодом
+    expect(env.result.retell.text).toMatch(/интервал .* … /); // the interval is inserted by code
     expect(cmp.result.rows[1]!.ciLo).toBeLessThan(cmp.result.rows[1]!.ciHi);
-    // та же цепочка, но LLM дописала посчитанное «в 2 раза быстрее, экономия 37,4 часа»
+    // the same chain, but the LLM added computed claims ("twice as fast, saves 37.4 hours")
     const bad: StubRecord = { ...good, retell: JSON.stringify({ text: 'Станет лучше на 37,4 ч — почти вдвое.' }) };
     const t2 = io();
     const code2 = await opsAskMain(['ask', u, '--model', AUTO, '--yes', '--work', join(d, 'w2'), '--out', join(d, 'b.json')], t2.lg, t2.so, { provider: new StubProvider([bad]) });
@@ -333,7 +334,7 @@ describe('U3-П10: провайдер Claude — ключ только из env'
     expect(err.message).not.toContain(KEY);
     const other = (async () => new Response(JSON.stringify({ model: 'claude-haiku-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text: '{}' }] }), { status: 200 })) as unknown as typeof fetch;
     await expect(new ClaudeProvider({ env: { ANTHROPIC_API_KEY: KEY }, fetch: other }).complete({ purpose: 'plan', system: 's', user: 'u', utterance: 'u' })).rejects.toThrow(/не принят/);
-    expect(JSON.parse(seen!.body).fallbacks).toBeUndefined(); // без подмены модели на сервере
+    expect(JSON.parse(seen!.body).fallbacks).toBeUndefined(); // no server-side model fallback
     const refusal = (async () => new Response(JSON.stringify({ stop_reason: 'refusal', content: [] }), { status: 200 })) as unknown as typeof fetch;
     await expect(new ClaudeProvider({ env: { ANTHROPIC_API_KEY: KEY }, fetch: refusal }).complete({ purpose: 'plan', system: 's', user: 'u', utterance: 'u' })).rejects.toThrow(/refusal/);
   });

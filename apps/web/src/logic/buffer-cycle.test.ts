@@ -1,16 +1,16 @@
 /**
- * Б-189 / Б-171 (23.11.2026, умолчание: подсказка линтера, физика ядра не менялась) — замки L030 / L031.
+ * Regression locks for linter rules L030 / L031 (linter hints only; core physics is unchanged).
  *
- *  L030 — «круг без места для готового»: статический (по структуре) поиск круга держателей, которые могут ждать
- *    только друг друга. Сверка с ядром: на сетях корпуса ревью 22.11 (генератор — как у `review-b166-cycle.test.ts`)
- *    каждая находка L030 стоит на сети, где детектор Б-186 видит тупик, и наоборот; снятый предел буфера у одного шага
- *    круга убирает и находку, и тупик в прогоне.
- *  L031 — ребро «шаг пула → шаг пула без буфера», держатель без навыка на цель, человек цели общий с источником
- *    (сеть Б-171: бот эскалирует на B, h ведёт A и B, у h смена 9–18).
+ *  L030 — "a cycle with no room for finished work": a static (structural) search for a cycle of holders that can only
+ *    wait for each other. Checked against the core: on the corpus networks (same generator as `review-b166-cycle.test.ts`)
+ *    every L030 finding sits on a network where the core deadlock detector sees a deadlock, and vice versa; lifting the
+ *    buffer limit of one step in the cycle removes both the finding and the deadlock in the run.
+ *  L031 — an edge "pool step → pool step without a buffer", the holder has no skill for the target, and the target's
+ *    person is shared with the source (the bot escalates to B, h serves A and B, h works the 9–18 shift).
  *
- * Сети корпуса — `__fixtures__/b189-corpus.json`: `net` — вход движка (NetworkCfg, как его строит генератор корпуса),
- * `run` — сид и окно, на которых ядро показывает тупик (null — тупика нет). Линтер читает модель конструктора —
- * перевод `fromCfg` ниже сверяется обратным `toNetworkCfg` (тот же вход движка), чтобы замок не стоял на выдуманном входе.
+ * Corpus networks — `__fixtures__/b189-corpus.json`: `net` is the engine input (NetworkCfg, as the corpus generator builds it),
+ * `run` is the seed and window on which the core shows a deadlock (null — no deadlock). The linter reads the builder model —
+ * the `fromCfg` conversion below is checked by the inverse `toNetworkCfg` (same engine input), so the lock does not rest on a made-up input.
  */
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
@@ -25,7 +25,7 @@ type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 const CORPUS = JSON.parse(readFileSync(new URL('./__fixtures__/b189-corpus.json', import.meta.url), 'utf-8')) as
   Record<string, { run: { seed: number; horizon: number; steps: string[]; at: number } | null; net: NetworkCfg }>;
 
-/** вход движка корпуса → модель конструктора (сток «K» → SINK) */
+/** corpus engine input → builder model (sink "K" → SINK) */
 function fromCfg(cfg: NetworkCfg): SandboxNet {
   const sink = (to: string): string => (cfg.nodes.find((n) => n.id === to)?.kind === 'sink' ? SANDBOX_SINK : to);
   const edges = (out: Array<{ to: string; prob: number }>) => out.map((e) => ({ to: sink(e.to), prob: e.prob }));
@@ -115,7 +115,7 @@ describe('Б-189: L030 на сетях корпуса — находка там 
   });
 });
 
-/** классика: две свои станции без буфера с возвратом друг к другу (как `ownPairDeadlock` ядра) */
+/** the classic: two dedicated stations without buffers returning to each other (like the core's `ownPairDeadlock`) */
 function ownPair(capA: number | undefined, capB: number | undefined): SandboxNet {
   return {
     source: { lambda: 1, cv: 1, route: 'A' },
@@ -163,7 +163,7 @@ describe('Б-189: L030 — две свои станции с возвратом 
   });
 });
 
-/** № 243 в модели конструктора: N0 (пул) → N1 (свои ×2, буфер 0) → N2 (пул, буфер 0); один человек на N0 и N2 */
+/** corpus network 243 in the builder model: N0 (pool) → N1 (dedicated ×2, buffer 0) → N2 (pool, buffer 0); one person on N0 and N2 */
 function n243(): SandboxNet {
   return {
     source: { lambda: 1 / 1.937, cv: 1, route: 'N0' },
@@ -192,11 +192,11 @@ describe('Б-189: L030 — человек пула и свои приборы', 
   it('человек N2 не держит заявок к N1 (другой ведёт N0) — круга нет', () => {
     const n = n243();
     n.resources = [{ id: 'A0', skills: { N0: 1 } }, { id: 'R0', skills: { N2: 1 } }];
-    // A0 ждёт приборы N1, приборы N1 ждут R0, а R0 никого не ждёт — R0 вне круга, круг пуст
+    // A0 waits for N1's servers, N1's servers wait for R0, and R0 waits for nobody — R0 is outside the cycle, the cycle is empty
     expect(l030(n)).toEqual([]);
   });
   it('у держащего навык на цель-пул — продолжает сам (Ф50-Б3), ребро не держит', () => {
-    // N1 — тоже шаг пула, R0 умеет всё: человек сам доводит заявку, ждать некого
+    // N1 is a pool step too and R0 has every skill: the person carries the job through, there is nobody to wait for
     const n = n243();
     n.stations[1] = { ...n.stations[1]!, staffedBy: 'pool' };
     n.resources = [{ id: 'R0', skills: { N0: 1, N1: 1, N2: 1 } }];
@@ -230,7 +230,7 @@ describe('Б-189: L030 — человек пула и свои приборы', 
 });
 
 const DAY = { period: 24, steps: [{ until: 9, servers: 0 }, { until: 18, servers: 1 }, { until: 24, servers: 0 }] };
-/** сеть Б-171 (как `b161` в pool-fifo.test.ts): A (пул) → SINK; бот эскалирует четверть в B (пул, буфер 0); h ведёт A и B */
+/** the escalation network (like `b161` in pool-fifo.test.ts): A (pool) → SINK; the bot escalates a quarter to B (pool, buffer 0); h serves A and B */
 function b171(shift: boolean): SandboxNet {
   return {
     source: { lambda: 1 / 0.8, cv: 1, route: 'A' },
@@ -358,7 +358,7 @@ describe('Б-189: L030 — границы (замки мутаций)', () => {
     expect(l030(n)).toEqual([]);
   });
   it('навык человека на СВОЮ станцию не делает её заявки его заявками (её держат свои приборы)', () => {
-    // N0 (пул, A0) → N1 (свои, буфер 0) → N2 (пул, буфер 0, R0); Z (свои) → N1. У R0 «навык» на Z — круга нет
+    // N0 (pool, A0) → N1 (dedicated, buffer 0) → N2 (pool, buffer 0, R0); Z (dedicated) → N1. R0 has a "skill" for Z — no cycle
     const n: SandboxNet = {
       source: { lambda: 0.5, cv: 1, route: 'N0' },
       stations: [
@@ -370,8 +370,8 @@ describe('Б-189: L030 — границы (замки мутаций)', () => {
     expect(l030(n)).toEqual([]);
   });
   it('человек, чьё ожидание всегда разрешится, освобождается — и круг через общий с ним шаг распадается', () => {
-    // O (пул, R2) ↔ T (пул, R0 и R1), обе без буфера; R1 умеет O (продолжит сам), его другое ожидание — W (свои, буфер 0,
-    // уходит в сток: её прибор освободится) — R1 не застрянет, T всегда получит человека
+    // O (pool, R2) ↔ T (pool, R0 and R1), both without buffers; R1 has the skill for O (continues by itself), its other wait is W (dedicated, buffer 0,
+    // flows to the sink: its server will free up) — R1 will not get stuck, T always gets a person
     const n: SandboxNet = {
       source: { lambda: 0.5, cv: 1, route: 'O' },
       stations: [
@@ -381,7 +381,7 @@ describe('Б-189: L030 — границы (замки мутаций)', () => {
       resources: [{ id: 'R2', skills: { O: 1 } }, { id: 'R0', skills: { T: 1 } }, { id: 'R1', skills: { T: 1, O: 1, Q: 1 } }],
     };
     expect(l030(n)).toEqual([]);
-    // а если R1 не умеет O — он тоже держит готовое к O, круг R0/R1 ↔ R2 настоящий
+    // but if R1 has no skill for O, it also holds finished work for O, and the R0/R1 ↔ R2 cycle is real
     n.resources![2] = { id: 'R1', skills: { T: 1, Q: 1 } };
     expect(l030(n).map((p) => p.steps)).toEqual([['O', 'T']]);
   });
@@ -398,8 +398,8 @@ describe('Б-189: L030 — границы (замки мутаций)', () => {
 });
 
 describe('Б-213: L031 на сетях корпуса — только со сменой у общего человека', () => {
-  // корпус ревью 22.11 (900 сетей, генератор corpus.ts, сид 777): до Б-213 — 48 сетей (53 находки; без смены — 25),
-  // после — 23 сети (23 находки, все со сменой). Здесь — фикстура b189 (16 сетей): находки только на № 214 и 442.
+  // On the full corpus (900 networks, generator corpus.ts, seed 777) the rule fires on 23 networks (23 findings, all with a shift).
+  // Here — the b189 fixture (16 networks): findings only on networks 214 and 442.
   const strip = (net: NetworkCfg): NetworkCfg => {
     const n = structuredClone(net) as NetworkCfg & Any;
     for (const r of n.resources ?? []) delete r.staffing;

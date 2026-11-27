@@ -1,19 +1,19 @@
 /**
- * Ф51-Б5, ДОЛГ ВЫГРУЗКИ: разрезы ряда и потерянные каналы `blocked`/`servers`.
+ * Export of series slices and of the lost `blocked`/`servers` channels.
  *
- * Долг из хендоффа звучал коротко — «разрезы Б5 не выгружаются в series.csv».
- * Замеры показали, что дыра шире: в таблице ряда не было и `blocked`, то есть
- * ЗАНЯТОСТЬ, которую печатает экран `(busy + blocked) / c(t)`, по выгрузке не
- * восстанавливалась в принципе. Это тот самый дефект Ф23, из-за которого
- * заблокированный узел выглядел свободным, — только перенесённый в CSV.
+ * The known gap was stated briefly — "slices are not exported to series.csv".
+ * Measurements showed the hole is wider: the series table had no `blocked` either, i.e.
+ * the OCCUPANCY the screen prints, `(busy + blocked) / c(t)`, could not be
+ * reconstructed from the export at all. This is the same defect that made
+ * a blocked node look free — only moved into the CSV.
  *
- * Поэтому главный замок здесь — НЕ «в файле есть строки», а «число, посчитанное
- * ПО ВЫГРУЗКЕ, совпадает с числом ПАНЕЛИ». Файл, из которого нельзя пересчитать
- * экран, не является выгрузкой этого экрана.
+ * So the main lock here is NOT "the file has rows" but "the number computed
+ * FROM THE EXPORT matches the number in the PANEL". A file from which the screen
+ * cannot be recomputed is not an export of that screen.
  *
- * Второй замок — ПОКЛАССОВЫЙ, а не суммарный: урок Б5 числом — мутация «все
- * уходы в класс 0» проходит проверку `Σ = departures`, потому что сумма
- * сходится, а правда потеряна.
+ * The second lock is PER CLASS, not total: the lesson in a number — the mutation "all
+ * departures go to class 0" passes the check `Σ = departures`, because the sum
+ * matches while the truth is lost.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, singleStationNet, tandemNet, type NetworkCfg, type RunResult } from '@ops/core';
@@ -22,14 +22,14 @@ import { analyzeSeries, OVERLOAD_THRESHOLD } from './series-analysis.js';
 
 const CFG = { seed: 20260806, warmup: 500, horizon: 20_000, telemetry: { bucket: 200 } } as const;
 
-/** Разбор CSV: кавычек в этих данных не бывает (проверено замками export-run). */
+/** CSV parsing: these data never contain quotes (verified by the export-run locks). */
 function parseCsv(text: string): { header: string[]; rows: string[][] } {
   const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const lines = body.trimEnd().split('\n');
   return { header: lines[0]!.split(','), rows: lines.slice(1).map((l) => l.split(',')) };
 }
 
-/** Классы с РАЗНЫМ τ и разной долей — иначе разрез неотличим от общего ряда. */
+/** Classes with DIFFERENT τ and different shares — otherwise a slice is indistinguishable from the overall series. */
 function classesNet(): NetworkCfg {
   const net = singleStationNet(
     { kind: 'exponential', mean: 1 / 1.2 },
@@ -44,7 +44,7 @@ function classesNet(): NetworkCfg {
   return net;
 }
 
-/** Пул из двух неодинаковых людей: доли работы обязаны различаться. */
+/** A pool of two unequal people: their work shares must differ. */
 function poolNet(): NetworkCfg {
   const net = singleStationNet(
     { kind: 'exponential', mean: 1 / 1.2 },
@@ -61,9 +61,9 @@ function poolNet(): NetworkCfg {
 }
 
 /**
- * Тандем с ТЕСНЫМ буфером у второй станции: первая простаивает не потому, что
- * ей нечего делать, а потому, что её не принимают. Именно на такой сцене
- * `busy/c` и `(busy+blocked)/c` расходятся — на ней и проверяем выгрузку.
+ * A tandem with a TIGHT buffer at the second station: the first one is idle not because
+ * it has nothing to do but because it is not being accepted. On exactly such a scene
+ * `busy/c` and `(busy+blocked)/c` diverge — that is where we check the export.
  */
 function blockingNet(): NetworkCfg {
   return tandemNet(
@@ -80,7 +80,7 @@ const clsRun = simulate(classesNet(), { ...CFG, telemetry: { bucket: 200, byClas
 const poolRun = simulate(poolNet(), { ...CFG, telemetry: { bucket: 200, byResource: true } });
 const blockRun = simulate(blockingNet(), CFG);
 
-/* ───────────── 1. Сцены не вырождены: без этого замки ниже пусты ───────────── */
+/* ───────────── 1. The scenes are not degenerate: without this the locks below are empty ───────────── */
 
 describe('Ф51-Б5 выгрузка: сцены различающие', () => {
   it('на сцене с блокировкой busy/c и (busy+blocked)/c дают РАЗНЫЕ числа', () => {
@@ -89,7 +89,7 @@ describe('Ф51-Б5 выгрузка: сцены различающие', () => {
     const win = pts.reduce((a, p) => a + p.dt, 0);
     const busyOnly = pts.reduce((a, p) => a + p.busy * p.dt, 0) / win;
     const withBlocked = pts.reduce((a, p) => a + (p.busy + p.blocked) * p.dt, 0) / win;
-    // блокировка реальна, а не «0.001 %»: иначе замок на выгрузку ничего не ловит
+    // blocking is real, not "0.001 %": otherwise the export lock catches nothing
     expect(withBlocked - busyOnly).toBeGreaterThan(0.05);
   });
 
@@ -104,10 +104,10 @@ describe('Ф51-Б5 выгрузка: сцены различающие', () => {
   });
 });
 
-/* ───────────── 2. ГЛАВНОЕ: экран пересчитывается по выгрузке ───────────── */
+/* ───────────── 2. THE MAIN POINT: the screen is recomputed from the export ───────────── */
 
 describe('Ф51-Б5 выгрузка: число экрана восстанавливается ИЗ ТАБЛИЦЫ', () => {
-  /** Сборка «узел → ряд» строго из CSV, как это сделал бы человек в Excel. */
+  /** Building "node → series" strictly from the CSV, as a person would in a spreadsheet. */
   function seriesFromCsv(csv: string, node: string): Array<Record<string, number>> {
     const { header, rows } = parseCsv(csv);
     const iT = header.indexOf('t');
@@ -135,12 +135,12 @@ describe('Ф51-Б5 выгрузка: число экрана восстанав�
     const fromCsv = pts.reduce((a, p) => a + (p.busy! + p.blocked!) * p.dt!, 0) / win;
     expect(fromCsv).toBeCloseTo(panel.meanUtilization, 9);
 
-    // и доля времени в перегрузе — то же самое число, что печатает панель
+    // and the share of time in overload is the same number the panel prints
     const over = pts.filter((p) => (p.busy! + p.blocked!) >= OVERLOAD_THRESHOLD)
       .reduce((a, p) => a + p.dt!, 0) / win;
     expect(over).toBeCloseTo(panel.overload.share, 9);
 
-    // ⚠ мутация «выбросить blocked» обязана этот замок ронять: считаем «как было»
+    // ⚠ the mutation "drop blocked" must fail this lock: we compute "as it was"
     const naive = pts.reduce((a, p) => a + p.busy! * p.dt!, 0) / win;
     expect(Math.abs(naive - panel.meanUtilization)).toBeGreaterThan(0.05);
   });
@@ -150,21 +150,21 @@ describe('Ф51-Б5 выгрузка: число экрана восстанав�
     const iMetric = header.indexOf('metric');
     const pointCount = (blockRun.series ?? []).length;
     expect(rows.filter((r) => r[iMetric] === 'blocked')).toHaveLength(pointCount);
-    // пропуск нулевых строк сделал бы таблицу разреженной, и «нет строки»
-    // читалось бы как «нет наблюдения», а не как «блокировки не было»
+    // skipping zero rows would make the table sparse, and "no row"
+    // would read as "no observation" rather than "there was no blocking"
     expect(rows.filter((r) => r[iMetric] === 'busy')).toHaveLength(pointCount);
   });
 
   it('servers печатается только там, где мощность правда меняется', () => {
     const { rows, header } = parseCsv(seriesCsv([blockRun]));
     const iMetric = header.indexOf('metric');
-    // у сети без расписания поля нет в самом ряду — колонка нулей была бы ложью
+    // a network without a schedule has no such field in the series itself — a column of zeros would be a lie
     expect((blockRun.series ?? [])[0]!.servers).toBeUndefined();
     expect(rows.some((r) => r[iMetric] === 'servers')).toBe(false);
   });
 });
 
-/* ───────────── 3. Разрезы: ПОКЛАССОВО, а не суммой ───────────── */
+/* ───────────── 3. Slices: PER CLASS, not by sum ───────────── */
 
 describe('Ф51-Б5 выгрузка: разрезы отдельным файлом', () => {
   it('🔴 каждый класс в КАЖДОМ бакете совпадает с рядом (сумма не доказательство)', () => {
@@ -191,11 +191,11 @@ describe('Ф51-Б5 выгрузка: разрезы отдельным файл�
         });
       }
     }
-    // замок не пустой: сцена дала сотни сверенных значений
+    // the lock is not empty: the scene gave hundreds of compared values
     expect(checked).toBeGreaterThan(500);
 
-    // ⚠ ровно то, что не ловит Σ-замок: «переложить всё в класс 0» ломает
-    // поклассовое сравнение, оставляя сумму на месте
+    // ⚠ exactly what the Σ lock does not catch: "move everything into class 0" breaks
+    // the per-class comparison while leaving the sum in place
     const vipDep = rows.filter((r) => r[5] === 'VIP' && r[6] === 'departures')
       .reduce((a, r) => a + Number(r[7]), 0);
     const massDep = rows.filter((r) => r[5] === 'MASS' && r[6] === 'departures')
@@ -222,7 +222,7 @@ describe('Ф51-Б5 выгрузка: разрезы отдельным файл�
     for (const p of panel) {
       expect(byRes.get(p.id)! / grand).toBeCloseTo(p.workShare, 9);
     }
-    // человек и класс не склеены в одну колонку: вид разреза назван явно
+    // person and class are not glued into one column: the slice kind is named explicitly
     expect(new Set(parseCsv(seriesSlicesCsv([poolRun])!).rows.map((r) => r[4]))).toEqual(new Set(['resource']));
   });
 
@@ -237,9 +237,9 @@ describe('Ф51-Б5 выгрузка: разрезы отдельным файл�
   });
 
   it('🔴 признак наличия файла смотрит ПЕРВЫЙ БАКЕТ: пул на НЕ первой станции', () => {
-    // сеть, где разрез по людям есть только у второй станции: проверка первой
-    // ТОЧКИ объявила бы «разрезов нет» при полном ряде разрезов, а проход по
-    // всему ряду стоил бы 0.5 мс на каждый рендер там, где файла нет (ревью)
+    // a network where only the second station has a per-person slice: checking the first
+    // POINT would declare "no slices" with a full series of slices, while a pass over
+    // the whole series would cost 0.5 ms per render where there is no file
     const net = tandemNet(
       { kind: 'exponential', mean: 1 },
       [{ kind: 'exponential', mean: 0.6 }, { kind: 'exponential', mean: 0.6 }],

@@ -1,58 +1,51 @@
 /**
- * Ф50-Б6 — классы заявок и приоритеты: точные эталоны M/G/1.
+ * Job classes and priorities: exact M/G/1 references.
  *
- * Урок фазы, ради которого всё делается: **приоритет не создаёт мощность**.
- * Ускорение важного класса оплачивается замедлением остальных, и сумма оплаты
- * ФИКСИРОВАНА — это закон сохранения Клейнрока:
+ * The lesson all of this serves: **priority does not create capacity**.
+ * Speeding up the important class is paid for by slowing down the rest, and the
+ * total bill is FIXED — this is Kleinrock's conservation law:
  *
  *     Σ_k ρ_k · Wq_k = ρ · R / (1 − ρ),    R = Σ_i λ_i · E[S_i²] / 2
  *
- * Правая часть не зависит от дисциплины вовсе. Любая перестановка очереди
- * ПЕРЕКЛАДЫВАЕТ ожидание между классами, а взвешенная сумма остаётся той же.
+ * The right-hand side does not depend on the discipline at all. Any reordering
+ * of the queue REDISTRIBUTES the wait between classes; the weighted sum stays.
  *
- * 🔴 ГРАНИЦА, УТОЧНЁННАЯ РЕВЬЮ. Раньше здесь стояло «закон держится для любой
- * work-conserving дисциплины, в том числе preemptive-resume». Это НЕВЕРНО.
+ * BOUNDARY. It is NOT true that the law in this form holds for any
+ * work-conserving discipline, preemptive-resume included.
  *
- * Эта форма закона требует ещё и НЕВЫТЕСНЯЮЩЕЙ дисциплины: у вытесненной заявки
- * остаточная работа меньше полной S_k, и разложение
- * `E[V_k] = ρ_k·Wq_k + λ_k·E[S_k²]/2` ломается. Замер ревьюера на классах
- * {λ=0.4, τ=0.5, cv=2} и {λ=0.3, τ=2, cv=0.3}: инвариант 3.616 против
- * Σ ρ_k·Wq_k = 3.7525 — невязка 3.77%, а на Cobham 1e-16.
+ * This form also requires a NON-PREEMPTIVE discipline: a preempted job has less
+ * residual work than the full S_k, and the decomposition
+ * `E[V_k] = ρ_k·Wq_k + λ_k·E[S_k²]/2` breaks. Measured on the classes
+ * {λ=0.4, τ=0.5, cv=2} and {λ=0.3, τ=2, cv=0.3}: invariant 3.616 against
+ * Σ ρ_k·Wq_k = 3.7525 — a gap of 3.77%, versus 1e-16 for Cobham.
  *
- * Прежний замок это пропускал, потому что его сцена была вырожденной: у обоих
- * классов одинаковые τ и cv — единственный случай, где тождество выполняется
- * СЛУЧАЙНО.
+ * A degenerate scene hides this: when both classes have the same τ and cv, the
+ * identity holds BY ACCIDENT — the only case where it does.
  */
 
 export class PriorityError extends Error {}
 
 /**
- * «Класс почти голодает» — ЧУВСТВИТЕЛЬНОСТЬ, а не порог по σ.
+ * "The class is nearly starving" is a SENSITIVITY, not a threshold on σ.
  *
- * 🔴 ПОПРАВЛЕНО ТРЕТЬИМ РЕВЬЮ. Была константа `NEAR_STARVATION = 0.95` и
- * проверка `sigma >= NEAR_STARVATION`, а обоснование в докстринге было написано
- * про множитель `1/((1−σ_пред)(1−σ))`. Флаг и обоснование разошлись, и это
- * видно числом:
+ * A fixed threshold `sigma >= 0.95` disagrees with the actual rationale, which
+ * is about the factor `1/((1−σ_prev)(1−σ))`, and the numbers show it:
  *
- *   ρ₁=0.94, ρ₂=0.005 → σ=0.9450, множитель **303**, Wq=**286.4**, +2 п.п.
- *                       меняют ответ в 1.60 раза → флага НЕ БЫЛО;
- *   ρ₁=0.0001, ρ₂=0.95 → σ=0.9501, множитель 20, Wq=**19.0** → флаг БЫЛ.
+ *   ρ₁=0.94, ρ₂=0.005 → σ=0.9450, factor **303**, Wq=**286.4**, +2 p.p. change
+ *                       the answer by 1.60× → NOT flagged by the threshold;
+ *   ρ₁=0.0001, ρ₂=0.95 → σ=0.9501, factor 20, Wq=**19.0** → flagged.
  *
- * То есть ровно тот дефект, который блок объявил починенным («при σ=0.97
- * печаталось 254.6 без предупреждения»), просто сдвинутый на полпункта.
- *
- * Теперь критерий = само утверждение докстринга: «если добавить к загрузке
- * ДВА ПРОЦЕНТНЫХ ПУНКТА, ответ меняется хотя бы в полтора раза — печатать такое
- * число молча нельзя».
+ * So the criterion is the statement itself: "if adding TWO PERCENTAGE POINTS of
+ * load changes the answer by at least a factor of 1.5, such a number must not
+ * be printed silently".
  */
 export const SENSITIVITY_STEP = 0.02;
 export const SENSITIVITY_FACTOR = 1.5;
 
 /**
- * Во сколько раз вырастет Wq класса, если добавить `SENSITIVITY_STEP` загрузки.
- * Считается по той же форме `1/((1−σ_пред)(1−σ))`, что стоит в формуле Cobham —
- * не по соседней и не по упрощённой (расхождение обоснований в двух местах было
- * отдельной находкой ревью).
+ * By what factor a class's Wq grows if `SENSITIVITY_STEP` of load is added.
+ * Uses the same form `1/((1−σ_prev)(1−σ))` as the Cobham formula — not a
+ * neighbouring or simplified one, so the rationale is the same in both places.
  */
 export function loadSensitivity(sigmaPrev: number, sigma: number): number {
   if (sigmaPrev >= 1 || sigma >= 1) return Number.POSITIVE_INFINITY;
@@ -62,69 +55,67 @@ export function loadSensitivity(sigmaPrev: number, sigma: number): number {
   return ((1 - sigmaPrev) * (1 - sigma)) / ((1 - p2) * (1 - s2));
 }
 
-/** Класс ещё обслуживается, но его ожидание уже неустойчиво к паре пунктов загрузки. */
+/** The class is still served, but its wait is already unstable to a couple of points of load. */
 function isNearStarved(sigmaPrev: number, sigma: number, starved: boolean): boolean {
   return !starved && loadSensitivity(sigmaPrev, sigma) >= SENSITIVITY_FACTOR;
 }
 
 export interface PriorityClass {
   id: string;
-  /** интенсивность потока ЭТОГО класса */
+  /** arrival rate of THIS class */
   lambda: number;
-  /** среднее время обслуживания */
+  /** mean service time */
   meanService: number;
-  /** коэффициент вариации обслуживания (1 — экспоненциальное) */
+  /** coefficient of variation of service (1 — exponential) */
   cv?: number;
-  /** приоритет: МЕНЬШЕ = важнее (1 обслуживается раньше 2) */
+  /** priority: SMALLER = more important (1 is served before 2) */
   priority: number;
 }
 
 export interface PriorityResult {
-  /** классы в порядке приоритета (важные первыми) */
+  /** classes in priority order (important first) */
   classes: Array<{
     id: string;
     priority: number;
     rho: number;
-    /** ожидание в очереди; Infinity — класс не обслуживается (голодание) */
+    /** wait in queue; Infinity — the class is not served (starvation) */
     Wq: number;
-    /** true, если этот класс голодает: мощности до него не доходит */
+    /** true if this class starves: no capacity reaches it */
     starved: boolean;
     /**
-     * 🔴 Ф50-Б6 (LOW второго ревью): ГОЛОДАНИЕ — НЕ ОБРЫВ НА σ=1.
+     * STARVATION IS NOT A CLIFF AT σ=1.
      *
-     * Раньше класс объявлялся голодающим ровно при σ≥1, а при σ=0.97 печаталось
-     * «254.6» — число без единого предупреждения, хотя оно уже почти
-     * бессмысленно.
+     * Declaring a class starved only at σ≥1 would print "254.6" at σ=0.97 — a
+     * number without a single warning, although it is already almost meaningless.
      *
-     * Критерий — ЧУВСТВИТЕЛЬНОСТЬ (`loadSensitivity`), а не порог по σ: см.
-     * докстринг наверху файла и находку третьего ревью (Wq=286 печаталось
-     * молча, Wq=19 — с плашкой).
+     * The criterion is SENSITIVITY (`loadSensitivity`), not a threshold on σ: see
+     * the docstring of `SENSITIVITY_STEP` above.
      */
     nearStarved: boolean;
   }>;
-  /** суммарная загрузка */
+  /** total utilisation */
   rho: number;
-  /** остаточная работа R = Σ λ_i E[S_i²] / 2 */
+  /** residual work R = Σ λ_i E[S_i²] / 2 */
   residual: number;
   /**
-   * 🔴 Ф50-Б6 (MEDIUM второго ревью): ГРАНИЦА КАК ВЕЛИЧИНА, А НЕ КАК ПРОЗА.
+   * THE BOUNDARY AS A VALUE, NOT AS PROSE.
    *
-   * `true` — дисциплина РЕАЛИЗОВАНА в движке, и формулу есть с чем сверить
-   * замером (Cobham: невязка закона 1e-16, расхождение с DES меряется в тестах).
-   * `false` — формула есть, физики нет: вытеснение (`preemptive-resume`) в
-   * движке не реализовано, поэтому число НИКЕМ не проверено.
+   * `true` — the discipline is IMPLEMENTED in the engine, so the formula can be
+   * checked against a measurement (Cobham: conservation-law gap 1e-16; the
+   * discrepancy with DES is measured in tests).
+   * `false` — the formula exists but the physics does not, so the number has been
+   * verified by NO ONE.
    *
-   * Ревьюер назвал причину точно: «непроверяемый практикой код гниёт молча» —
-   * именно в `preemptiveResumeWq` жила ложная теорема о законе сохранения,
-   * прожившая до второго ревью. Пока физики нет, флаг обязан быть виден тому,
-   * кто возьмётся показывать это число человеку.
+   * Code that is not checked against practice rots silently, so while the physics
+   * is missing the flag must be visible to whoever is about to show the number to
+   * a user.
    */
   verifiedAgainstEngine: boolean;
-  /** какая дисциплина посчитана — чтобы вердикт не приписали чужой */
+  /** which discipline was computed — so the verdict is not attributed to another one */
   discipline: 'non-preemptive' | 'preemptive-resume';
 }
 
-/** E[S²] по среднему и КВ: Var + mean² = mean²(cv² + 1). */
+/** E[S²] from the mean and CV: Var + mean² = mean²(cv² + 1). */
 function secondMoment(mean: number, cv: number): number {
   return mean * mean * (cv * cv + 1);
 }
@@ -155,7 +146,7 @@ function validate(classes: PriorityClass[]): void {
   }
 }
 
-/** Остаточная работа R = Σ λ_i · E[S_i²] / 2 — общая для всех дисциплин. */
+/** Residual work R = Σ λ_i · E[S_i²] / 2 — common to all disciplines. */
 export function residualWork(classes: PriorityClass[]): number {
   validate(classes);
   let acc = 0;
@@ -163,7 +154,7 @@ export function residualWork(classes: PriorityClass[]): number {
   return acc;
 }
 
-/** Подряд идущие классы одного приоритета (после `ordered`) — уровни. */
+/** Consecutive classes of the same priority (after `ordered`) — levels. */
 function levels(list: PriorityClass[]): PriorityClass[][] {
   const out: PriorityClass[][] = [];
   for (const c of list) {
@@ -174,7 +165,7 @@ function levels(list: PriorityClass[]): PriorityClass[][] {
   return out;
 }
 
-/** Классы, отсортированные по важности; ничьи — по порядку объявления (порядок вывода; числа уровня — общие). */
+/** Classes sorted by importance; ties — in declaration order (output order only; a level's numbers are shared). */
 function ordered(classes: PriorityClass[]): PriorityClass[] {
   return classes
     .map((c, i) => ({ c, i }))
@@ -183,13 +174,13 @@ function ordered(classes: PriorityClass[]): PriorityClass[] {
 }
 
 /**
- * НЕВЫТЕСНЯЮЩИЙ приоритет (Cobham): начатое обслуживание не прерывается.
+ * NON-PREEMPTIVE priority (Cobham): service in progress is not interrupted.
  *
  *     Wq_k = R / ((1 − σ_{k−1}) · (1 − σ_k)),   σ_k = Σ_{i ≤ k} ρ_i
  *
- * ⚠ ГОЛОДАНИЕ названо словом, а не числом: когда σ доходит до 1, формула для
- * низших классов расходится, и «Wq = 1.8e6» на экране — бесполезная величина.
- * Такой класс помечается `starved`, а Wq у него Infinity.
+ * STARVATION is named in words, not as a number: when σ reaches 1 the formula
+ * diverges for the lower classes, and "Wq = 1.8e6" on screen is a useless value.
+ * Such a class is marked `starved` and its Wq is Infinity.
  */
 export function cobhamWq(classes: PriorityClass[]): PriorityResult {
   const R = residualWork(classes);
@@ -198,8 +189,8 @@ export function cobhamWq(classes: PriorityClass[]): PriorityResult {
 
   const out: PriorityResult['classes'] = [];
   let sigmaPrev = 0;
-  // В5 (ревью): классы РАВНОГО приоритета — один уровень с общей очередью по приходу (как в движке);
-  // для уровня σ растёт на сумму его ρ, и Wq у всех его классов одно
+  // classes of EQUAL priority form one level with a shared arrival-order queue (as in the engine);
+  // for a level σ grows by the sum of its ρ, and all its classes share one Wq
   for (const level of levels(list)) {
     const sigma = sigmaPrev + level.reduce((a, c) => a + c.lambda * c.meanService, 0);
     const starved = sigmaPrev >= 1 || sigma >= 1;
@@ -219,21 +210,22 @@ export function cobhamWq(classes: PriorityClass[]): PriorityResult {
     classes: out,
     rho: rhoTotal,
     residual: R,
-    // FCFS-внутри-класса без вытеснения — ровно то, что делает движок
+    // FCFS within a class without preemption — exactly what the engine does
     verifiedAgainstEngine: true,
     discipline: 'non-preemptive',
   };
 }
 
 /**
- * ВЫТЕСНЯЮЩИЙ приоритет с ВОЗОБНОВЛЕНИЕМ (preemptive-resume): важный класс
- * прерывает работу над менее важным, и та потом продолжается с места остановки.
+ * PREEMPTIVE priority with RESUME (preemptive-resume): the important class
+ * interrupts work on a less important one, which later continues from where it stopped.
  *
  *     W_k = E[S_k]/(1 − σ_{k−1}) + R_k / ((1 − σ_{k−1})(1 − σ_k)),
  *     R_k = Σ_{i ≤ k} λ_i E[S_i²] / 2
  *
- * Отличие от Cobham содержательное: высший класс НЕ ВИДИТ низших вовсе — в его
- * ожидание входит только остаточная работа своих же (и более важных) заявок.
+ * The difference from Cobham is substantive: the top class does NOT SEE the lower
+ * ones at all — its wait includes only the residual work of its own (and more
+ * important) jobs.
  */
 export function preemptiveResumeWq(classes: PriorityClass[]): PriorityResult {
   validate(classes);
@@ -243,7 +235,7 @@ export function preemptiveResumeWq(classes: PriorityClass[]): PriorityResult {
   const out: PriorityResult['classes'] = [];
   let sigmaPrev = 0;
   let Rk = 0;
-  // В5: уровень равного приоритета — члены друг друга не вытесняют; σ и R_k — по уровню целиком
+  // a level of equal priority — members do not preempt each other; σ and R_k are for the whole level
   for (const level of levels(list)) {
     const sigma = sigmaPrev + level.reduce((a, c) => a + c.lambda * c.meanService, 0);
     for (const c of level) Rk += (c.lambda * secondMoment(c.meanService, c.cv ?? 1)) / 2;
@@ -268,25 +260,24 @@ export function preemptiveResumeWq(classes: PriorityClass[]): PriorityResult {
     rho: rhoTotal,
     residual: residualWork(classes),
     /*
-     * ✅ ФИЗИКА ПОЯВИЛАСЬ. Раньше здесь стоял `false` с подписью «движок
-     * вытеснение не умеет, значит это число не сверено ни с одним замером».
-     * Теперь `StationCfg.preemption = 'resume'` реализовано в движке, и формула
-     * сверена с ЗАМЕРОМ, а не сама с собой.
+     * `StationCfg.preemption = 'resume'` is implemented in the engine, and the
+     * formula was checked against a MEASUREMENT, not against itself.
      *
-     * Замер (5 сидов, окно 360 000, ρ=0.8, классы {λ=0.4, τ=0.5, cv=2} и
-     * {λ=0.3, τ=2, cv=0.3}):
-     *   важный  — DES 0.3153 против формулы 0.3125;
-     *   низший  — DES 6.1447 против формулы 6.1500.
-     * Максимальное расхождение — **0.9%**.
+     * Measurement (5 seeds, window 360 000, ρ=0.8, classes {λ=0.4, τ=0.5, cv=2}
+     * and {λ=0.3, τ=2, cv=0.3}):
+     *   important — DES 0.3153 vs formula 0.3125;
+     *   lower     — DES 6.1447 vs formula 6.1500.
+     * Maximum discrepancy — **0.9%**.
      *
-     * И предсказание про закон сохранения тоже подтвердилось замером: невязка
-     * **3.70%** при ожидавшихся ~3.8%, тогда как невытесняющая дисциплина на
-     * ТОЙ ЖЕ сцене даёт 0.11% — разрыв в 33 раза. Это СВОЙСТВО ДИСЦИПЛИНЫ (у
-     * прерванной заявки остаточная работа меньше полной), а не ошибка формулы.
+     * The prediction about the conservation law was also confirmed: a gap of
+     * **3.70%** against the expected ~3.8%, while the non-preemptive discipline on
+     * the SAME scene gives 0.11% — a 33× difference. It is a PROPERTY OF THE
+     * DISCIPLINE (an interrupted job has less residual work than the full one), not
+     * an error of the formula.
      *
-     * Что доказывает, что это именно `resume`, а не `repeat`: загрузка 0.8009 у
-     * ОБЕИХ дисциплин при 86 549 прерываниях против нуля. Повтор работы поднял
-     * бы загрузку.
+     * What proves this is `resume` and not `repeat`: utilisation is 0.8009 under
+     * BOTH disciplines with 86 549 preemptions versus zero. Repeating work would
+     * have raised utilisation.
      */
     verifiedAgainstEngine: true,
     discipline: 'preemptive-resume',
@@ -294,25 +285,25 @@ export function preemptiveResumeWq(classes: PriorityClass[]): PriorityResult {
 }
 
 export interface ConservationResult {
-  /** Σ ρ_k · Wq_k — левая часть, считается по ЗАМЕРЕННЫМ ожиданиям */
+  /** Σ ρ_k · Wq_k — the left-hand side, computed from the MEASURED waits */
   weighted: number;
-  /** ρ·R/(1−ρ) — правая часть, НЕ зависящая от дисциплины */
+  /** ρ·R/(1−ρ) — the right-hand side, which does NOT depend on the discipline */
   invariant: number;
-  /** относительная невязка |Σ − инвариант| / инвариант */
+  /** relative gap |Σ − invariant| / invariant */
   gap: number;
-  /** применим ли закон вообще (work-conserving и ρ < 1) */
+  /** whether the law applies at all (work-conserving and ρ < 1) */
   applicable: boolean;
   reason: string;
 }
 
 /**
- * Проверка закона сохранения Клейнрока.
+ * Check of Kleinrock's conservation law.
  *
- * АНТИ-ЦИРКУЛЯРНОСТЬ: правая часть считается по ОСТАТОЧНОЙ РАБОТЕ (λ, E[S²]),
- * а не подстановкой Cobham в себя. Поэтому сравнение осмысленно и для ЗАМЕРА:
- * подставив сюда Wq из DES, получаем независимую проверку движка.
+ * ANTI-CIRCULARITY: the right-hand side is computed from RESIDUAL WORK (λ, E[S²]),
+ * not by substituting Cobham into itself. So the comparison is meaningful for a
+ * MEASUREMENT too: feeding in Wq from DES gives an independent check of the engine.
  *
- * @param wqByClass ожидания по классам: id → Wq (из формулы ИЛИ из замера)
+ * @param wqByClass waits by class: id → Wq (from a formula OR from a measurement)
  */
 export function conservationCheck(
   classes: PriorityClass[],

@@ -1,4 +1,4 @@
-// packages/core — DES-движок. Чистый TS, 0 DOM-зависимостей.
+// packages/core — the DES engine. Pure TS, no DOM dependencies.
 export * from './rng.js';
 export * from './dist.js';
 export * from './distribution.js';

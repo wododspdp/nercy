@@ -1,8 +1,8 @@
 import type { M5Task } from './m5.js';
 
 /**
- * Curated M5-задачи (Ф13). 6 этапов. Спрос/динамику держит движок. Одна задача —
- * необратимая ловушка (cheap-технология: дёшево, но потолок 3 → поздний рост не тянет).
+ * Curated M5 tasks. 6 stages. Demand/dynamics are held by the engine. One task is
+ * an irreversible trap (the cheap technology: inexpensive, but with a ceiling of 3 → it cannot carry late growth).
  */
 export const M5_TASKS: M5Task[] = [
   {

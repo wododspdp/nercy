@@ -1,197 +1,205 @@
 /**
- * Ф51-Б1 — РАСПРЕДЕЛЕНИЕ ВМЕСТО ТРЁХ ЧИСЕЛ.
+ * A DISTRIBUTION INSTEAD OF THREE NUMBERS.
  *
- * Движок собирал полный массив `leadTimes`, а наружу отдавал `leadMean` /
- * `leadP50` / `leadP95` — три числа, по которым форму восстановить нельзя.
- * По станциям было хуже: только `WqP50` / `WqP95`, сырых ожиданий нет даже в
- * выгрузке.
+ * The engine collected the full `leadTimes` array but exposed only `leadMean` /
+ * `leadP50` / `leadP95` — three numbers from which the shape cannot be
+ * recovered. Per station it was worse: only `WqP50` / `WqP95`, with no raw
+ * waits even in the export.
  *
- * 🔴 ЧЕМ ВРЁТ p95. Квантиль — это ГРАНИЦА, а не мера. Он отвечает «сколько ждёт
- * тот, кто ждёт дольше 95 % остальных», и НИЧЕГО не говорит о тех 5 %, что за
- * ним: их может быть 5 % по 6 секунд, а может — 3 % по минуте. На бимодальном
- * обслуживании («быстрые» + редкие «тяжёлые») вторая горка целиком прячется за
- * p95, и решение «SLO выполнен» покупается тем, что часть клиентов не посчитали.
- * Решение принимается по ДОЛЕ ЗА ПОРОГОМ, а не по p95, — порог задаётся снаружи,
- * потому что он про бизнес, а не про статистику.
+ * 🔴 HOW p95 LIES. A quantile is a BOUNDARY, not a measure. It answers "how long
+ * does the one who waits longer than 95 % of the others wait" and says NOTHING
+ * about the 5 % beyond it: they may be 5 % at 6 seconds each, or 3 % at a
+ * minute each. With bimodal service ("fast" + rare "heavy") the second hump
+ * hides entirely behind p95, and the verdict "SLO met" is bought by not counting
+ * part of the customers. The decision is made on the SHARE BEYOND A THRESHOLD,
+ * not on p95 — the threshold comes from outside, because it is about the
+ * business, not about statistics.
  *
- * ⚠ ВСЁ ЗДЕСЬ — НАБЛЮДЕНИЕ, НЕ ФИЗИКА. Единственная случайность блока —
- * резервуарная подвыборка, и она берётся из ОТДЕЛЬНОГО потока ГСЧ (субсид
- * `'reservoir'`), иначе поехали бы отпечатки Ф21/Ф27, стоящие на бит-в-бит
- * воспроизводимости.
+ * ⚠ EVERYTHING HERE IS OBSERVATION, NOT PHYSICS. The only randomness in this
+ * block is reservoir sampling, and it draws from a SEPARATE RNG stream (sub-seed
+ * `'reservoir'`); otherwise the fingerprints that rely on bit-for-bit
+ * reproducibility would shift.
  */
 import type { Rng } from './rng.js';
 
-/* ───────────────────────── Конфигурация ───────────────────────── */
+/* ───────────────────────── Configuration ───────────────────────── */
 
-/** Умолчание корзин гистограммы: хватает, чтобы увидеть вторую горку, и не раздувает выгрузку. */
+/** Default number of histogram bins: enough to see a second hump without bloating the export. */
 export const DEFAULT_HIST_BINS = 40;
 
 /**
- * Потолок корзин. Без него `bins: 1e7` давал бы массив на десятки МБ на КАЖДУЮ
- * репликацию — та же дыра, от которой у телеметрии стоит `SERIES_POINT_BUDGET`.
+ * Upper limit on bins. Without it `bins: 1e7` would give an array of tens of MB
+ * for EVERY replication — the same hole that `SERIES_POINT_BUDGET` closes for
+ * telemetry.
  */
 export const HIST_BINS_MAX = 10_000;
 
-/** Умолчание резервуара ожиданий на станцию. */
+/** Default size of the per-station wait reservoir. */
 export const DEFAULT_STATION_RESERVOIR = 1000;
 
 /**
- * 🔴 ГАРД ПАМЯТИ, НАЗВАННЫЙ ЧИСЛОМ. Полный массив ожиданий публиковать нельзя:
- * замер `export-run.ts` — R=50 / horizon=200 000 дают 249 МБ на одних leadTimes.
- * Резервуар на 1000 значений × 8 станций × 50 репликаций — это 400 000 чисел,
- * то есть ~3.2 МБ в памяти и ~7 МБ в JSON. Потолок ниже держит худший случай
- * (`stationReservoir` руками) в тех же пределах.
+ * 🔴 A MEMORY GUARD, STATED AS A NUMBER. The full array of waits must not be
+ * published: measured — R=50 / horizon=200 000 give 249 MB on leadTimes alone.
+ * A reservoir of 1000 values × 8 stations × 50 replications is 400 000 numbers,
+ * i.e. ~3.2 MB in memory and ~7 MB in JSON. The limit below keeps the worst case
+ * (a hand-set `stationReservoir`) within the same bounds.
  */
 export const STATION_RESERVOIR_MAX = 100_000;
 
 /**
- * Что считать по распределению. Поле `RunCfg.distribution` — ВКЛЮЧАТЕЛЬ фичи:
- * без него в результате не появляется ни одного нового ключа, и сеть идёт
- * бит-в-бит как прежде.
+ * What to compute for the distribution. The `RunCfg.distribution` field is the
+ * feature SWITCH: without it not a single new key appears in the result, and
+ * the network runs bit-for-bit as before.
  */
 export interface DistributionCfg {
-  /** число корзин гистограммы времени прохода (по умолчанию `DEFAULT_HIST_BINS`) */
+  /** number of bins of the lead-time histogram (default `DEFAULT_HIST_BINS`) */
   bins?: number;
   /**
-   * Пороги SLO: для каждого считается ДОЛЯ ЗА ПОРОГОМ. Пусто/не задано — долей
-   * нет вовсе (порог обязан приходить снаружи; выдумать его движок не вправе).
+   * SLO thresholds: for each one the SHARE BEYOND THE THRESHOLD is computed.
+   * Empty/not set — no shares at all (the threshold must come from outside; the
+   * engine has no right to invent it).
    */
   slo?: number[];
   /**
-   * Размер резервуара выборки ожиданий НА СТАНЦИЮ (по умолчанию
-   * `DEFAULT_STATION_RESERVOIR`). `0` — выборку не собирать.
+   * Size of the wait-sample reservoir PER STATION (default
+   * `DEFAULT_STATION_RESERVOIR`). `0` — do not collect a sample.
    */
   stationReservoir?: number;
 }
 
-/* ───────────────────────── Результаты ───────────────────────── */
+/* ───────────────────────── Results ───────────────────────── */
 
-/** Гистограмма + эмпирическая CDF на тех же границах. */
+/** Histogram + empirical CDF on the same edges. */
 export interface Histogram {
-  /** число наблюдений (знаменатель CDF) */
+  /** number of observations (the CDF denominator) */
   n: number;
-  /** левая граница первой корзины = минимум выборки */
+  /** left edge of the first bin = sample minimum */
   lo: number;
-  /** правая граница последней корзины = максимум выборки */
+  /** right edge of the last bin = sample maximum */
   hi: number;
-  /** ширина корзины; 0 — вся выборка в одной точке (`hi === lo`) */
+  /** bin width; 0 — the whole sample is a single point (`hi === lo`) */
   width: number;
-  /** правые границы корзин; `edges[bins-1]` равна `hi` ТОЧНО (без накопления ошибки) */
+  /** right edges of the bins; `edges[bins-1]` equals `hi` EXACTLY (no accumulated error) */
   edges: number[];
   /**
-   * Сколько наблюдений в корзине i (Σ counts = n).
+   * Number of observations in bin i (Σ counts = n).
    *
-   * 🔴 КОРЗИНЫ ПРАВОЗАКРЫТЫ: корзина i — это `(edges[i-1], edges[i]]`, а первая —
-   * `[lo, edges[0]]` (минимум обязан куда-то попасть). Наблюдение, попавшее РОВНО
-   * на границу, идёт в ЛЕВУЮ корзину — ту, чья правая граница ему равна.
+   * 🔴 BINS ARE RIGHT-CLOSED: bin i is `(edges[i-1], edges[i]]`, and the first is
+   * `[lo, edges[0]]` (the minimum has to land somewhere). An observation falling
+   * EXACTLY on an edge goes to the LEFT bin — the one whose right edge equals it.
    *
-   * Это не вкусовщина, а согласование с `sloShare`: там нарушитель — тот, кто
-   * СТРОГО больше порога (`v > t`), значит «уложились» = `v ≤ t`. При
-   * левозакрытых корзинах (`[edges[i-1], edges[i])`) те же данные давали бы на
-   * границе два РАЗНЫХ ответа: замер `histogram([0,1,2,3,4], 4)` при пороге 2
-   * печатал в `slo.csv` «уложились 60 %», а CDF на границе 2 — 40 %.
+   * This is not a matter of taste but consistency with `sloShare`: there a
+   * violator is one STRICTLY above the threshold (`v > t`), so "within" means
+   * `v ≤ t`. With left-closed bins (`[edges[i-1], edges[i])`) the same data would
+   * give two DIFFERENT answers at an edge: for `histogram([0,1,2,3,4], 4)` with
+   * threshold 2 the SLO report said "60 % within" while the CDF at edge 2 said
+   * 40 %.
    */
   counts: number[];
   /**
-   * Эмпирическая CDF: `cdf[i]` — доля наблюдений `≤ edges[i]`; `cdf[bins-1] === 1`.
+   * Empirical CDF: `cdf[i]` is the share of observations `≤ edges[i]`; `cdf[bins-1] === 1`.
    *
-   * ИНВАРИАНТ, на котором стоит замок: если порог совпал с границей корзины, то
-   * `1 − cdf[i]` РАВНА `sloShare(values, edges[i], …).overAmongCompleted` до
-   * последнего бита. Две величины на экране обязаны быть одной величиной.
+   * INVARIANT the regression test relies on: if a threshold coincides with a bin
+   * edge, `1 − cdf[i]` EQUALS `sloShare(values, edges[i], …).overAmongCompleted`
+   * to the last bit. Two quantities on screen must be one quantity.
    */
   cdf: number[];
 }
 
 /**
- * 🔴 ДОЛЯ ЗА SLO — И ЕЁ ЗНАМЕНАТЕЛЬ.
+ * 🔴 SHARE BEYOND SLO — AND ITS DENOMINATOR.
  *
- * Дефект «метрика по выжившим» в этом проекте рецидивировал ЧЕТЫРЕ раза, поэтому
- * доля публикуется ДВУМЯ числами с явно названными знаменателями:
- *  • `overAmongCompleted` — среди ДОШЕДШИХ до стока за окно. Тот, кто ушёл по
- *    нетерпению, попал в DLQ или ещё едет, сюда не входит — и это ровно та
- *    метрика по выжившим, которой одной верить нельзя;
- *  • `overAmongArrivedWorstCase` — среди ВСЕХ ПРИШЕДШИХ за окно, где каждый
- *    недошедший засчитан НАРУШИТЕЛЕМ. Это ВЕРХНЯЯ ГРАНИЦА, а не оценка: часть
- *    недошедших просто ещё в системе и уложится в срок.
- * Истина между ними; показывать надо обе.
+ * The "survivor metric" defect has recurred FOUR times in this project, so the
+ * share is published as TWO numbers with explicitly named denominators:
+ *  • `overAmongCompleted` — among those that REACHED the sink within the window.
+ *    Whoever abandoned, went to the DLQ or is still in transit is not included —
+ *    and that is exactly the survivor metric which must not be trusted alone;
+ *  • `overAmongArrivedWorstCase` — among ALL that ARRIVED within the window, with
+ *    every non-completed one counted as a VIOLATOR. This is an UPPER BOUND, not
+ *    an estimate: some of the non-completed are simply still in the system and
+ *    will make it in time.
+ * The truth is between them; both must be shown.
  */
 export interface SloShare {
-  /** порог (тот же, что задан снаружи) */
+  /** the threshold (the same one given from outside) */
   threshold: number;
-  /** наблюдений выше порога (строго `>`), среди дошедших */
+  /** observations above the threshold (strictly `>`), among the completed */
   over: number;
-  /** знаменатель №1: дошло до стока за окно */
+  /** denominator #1: reached the sink within the window */
   completed: number;
-  /** знаменатель №2: пришло в систему за окно */
+  /** denominator #2: arrived into the system within the window */
   arrived: number;
   /**
-   * `arrived − completed`. Может быть ОТРИЦАТЕЛЬНЫМ: окно не когорта, часть
-   * ушедших вошла ещё до `warmup`. Отрицательное значение — сигнал, что
-   * когортная трактовка здесь не работает, а не ошибка.
+   * `arrived − completed`. May be NEGATIVE: the window is not a cohort, some of
+   * the departed entered before `warmup`. A negative value signals that the
+   * cohort interpretation does not work here; it is not an error.
    */
   notCompleted: number;
-  /** `over / completed`; NaN, если дошедших нет */
+  /** `over / completed`; NaN if nothing completed */
   overAmongCompleted: number;
-  /** `(over + max(0, notCompleted)) / arrived`; NaN, если пришедших нет */
+  /** `(over + max(0, notCompleted)) / arrived`; NaN if nothing arrived */
   overAmongArrivedWorstCase: number;
 }
 
-/** Форма распределения одной величины. */
+/** Shape of the distribution of one quantity. */
 export interface DistributionSummary {
   n: number;
   mean: number;
-  /** выборочное СКО (знаменатель n−1); NaN при n < 2 */
+  /** sample standard deviation (denominator n−1); NaN for n < 2 */
   sd: number;
   p50: number;
   p90: number;
   p95: number;
   p99: number;
-  /** максимум выборки — «худший случай, который реально был» */
+  /** sample maximum — "the worst case that actually happened" */
   max: number;
   /**
-   * Асимметрия (Fisher–Pearson g₁ по популяционным моментам):
-   * `g₁ = (Σ(x−m)³/n) / (Σ(x−m)²/n)^{3/2}`. NaN при n < 3 или нулевом разбросе.
-   * Для логнормали с коэффициентом вариации `c` теория даёт `3c + c³` — на этом
-   * замок и стоит (независимый маршрут, а не проверка формулы самой собой).
+   * Skewness (Fisher–Pearson g₁ from population moments):
+   * `g₁ = (Σ(x−m)³/n) / (Σ(x−m)²/n)^{3/2}`. NaN for n < 3 or zero spread.
+   * For a lognormal with coefficient of variation `c` theory gives `3c + c³` —
+   * that is what the regression test checks (an independent route, not the
+   * formula verified against itself).
    */
   skewness: number;
   /**
-   * `p99 / p50` — во сколько раз хвост длиннее середины. NaN при `p50 = 0`.
-   * Именно эта величина отличает «все ждут примерно одинаково» (≈2) от
-   * «есть вторая горка» (десятки), тогда как средний и p95 могут совпадать.
+   * `p99 / p50` — how many times the tail is longer than the middle. NaN when
+   * `p50 = 0`. This is the quantity that tells "everyone waits about the same"
+   * (≈2) from "there is a second hump" (tens), while the mean and p95 may
+   * coincide.
    */
   tailRatio: number;
   hist: Histogram;
 }
 
-/** Сводка времени прохода + доли за порогами. */
+/** Lead-time summary + shares beyond the thresholds. */
 export interface LeadDistribution extends DistributionSummary {
-  /** по одному элементу на порог из `DistributionCfg.slo`; пусто, если порогов нет */
+  /** one element per threshold from `DistributionCfg.slo`; empty if there are no thresholds */
   slo: SloShare[];
 }
 
 /**
- * Ф51-Б1: равновероятная подвыборка ожиданий станции. Публикуется ВМЕСТО
- * полного массива — см. `STATION_RESERVOIR_MAX`.
+ * A uniform subsample of a station's waits. Published INSTEAD of the full
+ * array — see `STATION_RESERVOIR_MAX`.
  */
 export interface WaitSample {
-  /** сколько ожиданий наблюдалось ВСЕГО (знаменатель; выборка — не он) */
+  /** how many waits were observed IN TOTAL (the denominator; the sample is not it) */
   seen: number;
-  /** размер резервуара (сколько максимум могло попасть) */
+  /** reservoir size (the maximum that could be kept) */
   capacity: number;
   /**
-   * Значения. При `seen ≤ capacity` это вся генеральная совокупность, иначе —
-   * равновероятная выборка БЕЗ повторов (алгоритм R).
+   * The values. When `seen ≤ capacity` this is the whole population, otherwise
+   * a uniform sample WITHOUT replacement (algorithm R).
    */
   values: number[];
 }
 
-/* ───────────────────────── Вычисления ───────────────────────── */
+/* ───────────────────────── Computations ───────────────────────── */
 
 /**
- * Квантиль по УЖЕ отсортированному массиву (линейная интерполяция, тип 7).
- * Общая для движка и блока Ф51 — иначе `WqP95` станции и `p95` распределения
- * считались бы двумя разными формулами и расходились на ровном месте.
+ * Quantile of an ALREADY sorted array (linear interpolation, type 7).
+ * Shared by the engine and the distribution block — otherwise a station's
+ * `WqP95` and the distribution's `p95` would be computed by two different
+ * formulas and diverge for no reason.
  */
 export function quantileSorted(sorted: number[], q: number): number {
   const n = sorted.length;
@@ -204,7 +212,7 @@ export function quantileSorted(sorted: number[], q: number): number {
   return sorted[lo]! * (1 - frac) + sorted[hi]! * frac;
 }
 
-/** Проверка конфигурации — громкая (jidoka): кривая настройка обязана падать на старте. */
+/** Configuration check — loud (jidoka): a broken setting must fail at start. */
 export function validateDistributionCfg(cfg: DistributionCfg): void {
   if (cfg.bins !== undefined) {
     if (!Number.isInteger(cfg.bins) || cfg.bins < 1 || cfg.bins > HIST_BINS_MAX) {
@@ -225,7 +233,7 @@ export function validateDistributionCfg(cfg: DistributionCfg): void {
     }
   }
   for (const t of cfg.slo ?? []) {
-    // порог NaN молча давал бы «нарушителей 0 из 12000» — то есть выдуманный зелёный отчёт
+    // a NaN threshold would silently give "0 violators out of 12000" — i.e. a made-up green report
     if (!Number.isFinite(t) || t < 0) {
       throw new Error(`distribution.slo: порог должен быть конечным ≥ 0, получено ${t}`);
     }
@@ -233,14 +241,14 @@ export function validateDistributionCfg(cfg: DistributionCfg): void {
 }
 
 /**
- * Гистограмма равной ширины по диапазону [min, max] выборки.
+ * Equal-width histogram over the sample's [min, max] range.
  *
- * ⚠ Границы берутся ИЗ ДАННЫХ, а не задаются снаружи: гистограмма с обрезанным
- * хвостом — это ровно та ложь, от которой блок и лечит.
+ * ⚠ The edges come FROM THE DATA rather than from outside: a histogram with a
+ * cut-off tail is exactly the lie this block is meant to cure.
  *
- * ⚠ Корзины ПРАВОЗАКРЫТЫ (`(edges[i-1], edges[i]]`, первая — `[lo, edges[0]]`) —
- * см. док к `Histogram.counts`: иначе CDF на границе и доля за порогом дают на
- * одних и тех же данных разные ответы.
+ * ⚠ Bins are RIGHT-CLOSED (`(edges[i-1], edges[i]]`, the first is `[lo, edges[0]]`) —
+ * see the doc of `Histogram.counts`: otherwise the CDF at an edge and the share
+ * beyond a threshold give different answers on the same data.
  */
 export function histogram(sorted: number[], bins: number): Histogram {
   const n = sorted.length;
@@ -252,8 +260,8 @@ export function histogram(sorted: number[], bins: number): Histogram {
   const counts = new Array<number>(bins).fill(0);
   const edges = new Array<number>(bins).fill(0);
   if (hi === lo) {
-    // вырожденная выборка: ширина НОЛЬ, всё в первой корзине. Растягивать
-    // диапазон «для красоты» значило бы нарисовать разброс, которого нет
+    // degenerate sample: ZERO width, everything in the first bin. Stretching the
+    // range "for looks" would draw a spread that does not exist
     for (let i = 0; i < bins; i++) edges[i] = lo;
     counts[0] = n;
     const cdf = new Array<number>(bins).fill(1);
@@ -261,14 +269,14 @@ export function histogram(sorted: number[], bins: number): Histogram {
   }
   const width = (hi - lo) / bins;
   for (let i = 0; i < bins; i++) edges[i] = lo + width * (i + 1);
-  // последняя граница — РОВНО максимум: накопленная ошибка иначе оставляла бы
-  // максимум «за» гистограммой, и cdf последней корзины не была бы единицей
+  // the last edge is EXACTLY the maximum: accumulated error would otherwise leave
+  // the maximum "beyond" the histogram, and the last bin's cdf would not be one
   edges[bins - 1] = hi;
   for (const x of sorted) {
-    // ПРАВОЗАКРЫТО: `ceil(…) − 1` кладёт точное попадание на границу в ЛЕВУЮ
-    // корзину. `floor(…)` клал бы его в правую — и `cdf[i]` считала бы долю
-    // СТРОГО меньше границы, расходясь со `sloShare` (там `v > t`).
-    // Минимум даёт −1 (первая корзина закрыта слева), максимум — bins: клампим.
+    // RIGHT-CLOSED: `ceil(…) − 1` puts an exact hit on an edge into the LEFT
+    // bin. `floor(…)` would put it into the right one — and `cdf[i]` would be the
+    // share STRICTLY below the edge, diverging from `sloShare` (which uses `v > t`).
+    // The minimum gives −1 (the first bin is closed on the left), the maximum gives bins: clamp.
     let k = Math.ceil((x - lo) / width) - 1;
     if (k < 0) k = 0;
     if (k >= bins) k = bins - 1;
@@ -283,7 +291,7 @@ export function histogram(sorted: number[], bins: number): Histogram {
   return { n, lo, hi, width, edges, counts, cdf };
 }
 
-/** Форма распределения по массиву значений (массив НЕ мутируется). */
+/** Shape of the distribution of an array of values (the array is NOT mutated). */
 export function summarize(values: number[], bins: number = DEFAULT_HIST_BINS): DistributionSummary {
   const n = values.length;
   const sorted = [...values].sort((a, b) => a - b);
@@ -303,21 +311,21 @@ export function summarize(values: number[], bins: number = DEFAULT_HIST_BINS): D
     m2 += d * d;
     m3 += d * d * d;
   }
-  // ВЫБОРОЧНОЕ СКО: знаменатель n−1 (Бессель), а не n. Разница видна только на
-  // МАЛЕНЬКОЙ выборке — замок стоит на `[0, 10]`: честные 7.0711 против 5 у
-  // популяционной формулы. На 500 000 наблюдений обе дают одно и то же, поэтому
-  // мутант `m2/(n−1)` → `m2/n` пережил все прежние замки: маленькой выборки в
-  // них не было ни одной.
+  // SAMPLE standard deviation: denominator n−1 (Bessel), not n. The difference
+  // shows only on a SMALL sample — the test uses `[0, 10]`: the correct 7.0711
+  // versus 5 from the population formula. On 500 000 observations both give the
+  // same value, which is why the mutant `m2/(n−1)` → `m2/n` survived all earlier
+  // tests: none of them had a small sample.
   const sd = n > 1 ? Math.sqrt(m2 / (n - 1)) : NaN;
   const varPop = m2 / n;
   /**
-   * ⚠ Второго конъюнкта здесь НЕТ намеренно. `varPop === 0` означает, что все
-   * значения равны среднему, то есть `m3 === 0` тоже, и выражение само даёт
-   * `0 / 0 = NaN` — ровно то, что нужно. Прежний охранник `varPop > 0` был
-   * МЁРТВЫМ кодом: обе его ветки возвращали NaN, ни одна мутация его не убивала,
-   * а комментарий рядом уверял, что он «ловит деление на ноль». Замок на
-   * нулевой разброс стоит в `distribution.test.ts` и проверяет РЕЗУЛЬТАТ (NaN),
-   * а не наличие строчки.
+   * ⚠ There is deliberately NO second conjunct here. `varPop === 0` means all
+   * values equal the mean, so `m3 === 0` as well, and the expression itself
+   * yields `0 / 0 = NaN` — exactly what is needed. The former guard
+   * `varPop > 0` was DEAD code: both of its branches returned NaN and no
+   * mutation could kill it, while the comment next to it claimed it "catches
+   * division by zero". The zero-spread test lives in `distribution.test.ts` and
+   * checks the RESULT (NaN), not the presence of a line.
    */
   const skewness = n > 2 ? (m3 / n) / Math.pow(varPop, 1.5) : NaN;
   const p50 = quantileSorted(sorted, 0.5);
@@ -332,14 +340,14 @@ export function summarize(values: number[], bins: number = DEFAULT_HIST_BINS): D
     p99,
     max: sorted[n - 1]!,
     skewness,
-    // деление на ноль дало бы Infinity, а «середина мгновенна» — это не «хвост
-    // бесконечен»: величина в таком случае просто не определена
+    // division by zero would give Infinity, but "the middle is instantaneous" is
+    // not "the tail is infinite": the quantity is simply undefined in that case
     tailRatio: p50 > 0 ? p99 / p50 : NaN,
     hist: histogram(sorted, bins),
   };
 }
 
-/** Доля за порогом с ОБОИМИ знаменателями — см. док к `SloShare`. */
+/** Share beyond a threshold with BOTH denominators — see the doc of `SloShare`. */
 export function sloShare(values: number[], threshold: number, arrived: number): SloShare {
   let over = 0;
   for (const v of values) if (v > threshold) over++;
@@ -356,7 +364,7 @@ export function sloShare(values: number[], threshold: number, arrived: number): 
   };
 }
 
-/** Сводка времени прохода целиком: форма + доли за порогами. */
+/** Full lead-time summary: shape + shares beyond the thresholds. */
 export function leadDistribution(
   leadTimes: number[],
   arrived: number,
@@ -370,14 +378,13 @@ export function leadDistribution(
 }
 
 /**
- * Резервуарная подвыборка (алгоритм R Виттера) — равновероятная выборка
- * фиксированного размера из потока НЕИЗВЕСТНОЙ длины, за один проход и без
- * хранения потока.
+ * Reservoir sampling (Vitter's algorithm R) — a uniform sample of fixed size
+ * from a stream of UNKNOWN length, in one pass and without storing the stream.
  *
- * ⚠ ГСЧ — ОТДЕЛЬНЫЙ поток. Взять общий значило бы сдвинуть все последующие
- * розыгрыши обслуживания и маршрутизации, и бит-в-бит воспроизводимость, на
- * которой стоят отпечатки sha256 в `forkjoin.test.ts` и `telemetry.test.ts`,
- * рухнула бы от одного лишь ВКЛЮЧЕНИЯ наблюдения.
+ * ⚠ The RNG is a SEPARATE stream. Using the shared one would shift all
+ * subsequent service and routing draws, and the bit-for-bit reproducibility
+ * behind the sha256 fingerprints in `forkjoin.test.ts` and `telemetry.test.ts`
+ * would collapse merely from TURNING observation ON.
  */
 export class Reservoir {
   readonly capacity: number;
@@ -390,7 +397,7 @@ export class Reservoir {
     this.rng = rng;
   }
 
-  /** сколько значений прошло через выборку ВСЕГО */
+  /** how many values have passed through the sampler IN TOTAL */
   get seen(): number {
     return this.n;
   }
@@ -402,8 +409,8 @@ export class Reservoir {
       this.buf.push(x);
       return;
     }
-    // индекс в [0, n): попал внутрь резервуара — заменяем, иначе значение теряется.
-    // Вероятность остаться у любого из n одинакова — это и есть равновероятность
+    // index in [0, n): if it lands inside the reservoir — replace; otherwise the value is dropped.
+    // The probability of staying is the same for each of the n values — that is what uniform means
     const j = Math.floor(this.rng() * this.n);
     if (j < this.capacity) this.buf[j] = x;
   }

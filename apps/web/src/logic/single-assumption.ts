@@ -1,11 +1,12 @@
 /**
- * U3-П1 (этап 7): «вывод держится на одном допущении». Для главного вывода — вердикт `ops compare` / решение
- * `ops report --vs` / рекомендация `ops readiness --voi` — есть ли ОДНО неизмеренное число, при сдвиге которого в
- * пределах его вилки вывод переворачивается. Ничего не считает заново: берёт уже посчитанное —
- *   • compare / report --vs: переворот вердикта по вилкам (`verdictFlips` → `Robustness.flips`, порог бисекцией);
- *   • readiness --voi / onepager: края и порог выбора ценности информации (`VoiItem.threshold`).
- * Итог — одно из: «держится на допущении X (вилка …)», «держится на замере X» (переворачивает только измеренное),
- * «устойчив ко всем одиночным вилкам» (с честной оговоркой, сколько чисел без вилки не проверено), «не проверено».
+ * "The conclusion rests on a single assumption". For the main conclusion — the verdict of `ops compare` / the
+ * decision of `ops report --vs` / the recommendation of `ops readiness --voi` — is there ONE unmeasured number
+ * whose shift within its range flips the conclusion? Nothing is recomputed; it uses what is already computed:
+ *   • compare / report --vs: verdict flip by ranges (`verdictFlips` → `Robustness.flips`, threshold by bisection);
+ *   • readiness --voi / onepager: edges and the decision threshold of the value of information (`VoiItem.threshold`).
+ * The result is one of: "rests on assumption X (range …)", "rests on measurement X" (only a measured number
+ * flips it), "robust to all single ranges" (with a caveat on how many numbers without a range were not checked),
+ * "not checked".
  */
 import { numWord, verdictWord, type FlipCheck, type Robustness } from './robustness.js';
 import type { VoiReport } from './voi.js';
@@ -18,24 +19,24 @@ export interface SingleItem {
   value: number;
   lo: number;
   hi: number;
-  /** источник числа; `default-range` — вилка взята нами (VOI: ±25 % у числа без вилки) */
+  /** source of the number; `default-range` — the range was chosen by us (VOI: ±25 % for a number without a range) */
   source: MarkSource | 'default-range';
-  /** где вывод меняется: сторона и значение порога (между последним «держится» и первым «перевернулось») */
+  /** where the conclusion changes: the side and the threshold value (between the last "holds" and the first "flipped") */
   side: 'lo' | 'hi';
   at: number;
-  /** что становится выводом за порогом */
+  /** what the conclusion becomes beyond the threshold */
   beyond: string;
-  /** о каком варианте (compare) */
+  /** which variant it is about (compare) */
   variant?: string;
-  /** доля пути от числа до края, на которой вывод держится (0…1; меньше — хрупче); VOI — null */
+  /** fraction of the way from the number to the edge over which the conclusion holds (0…1; smaller — more fragile); VOI — null */
   fragility: number | null;
 }
 
 export interface SingleAssumption {
   kind: SingleKind;
-  /** неизмеренные числа, каждое по одному переворачивающее вывод (хрупкие первыми) */
+  /** unmeasured numbers, each of which flips the conclusion on its own (most fragile first) */
   items: SingleItem[];
-  /** проверено чисел с вилкой / не проверено (без вилки, лимит, отказ края) */
+  /** numbers with a range that were checked / not checked (no range, limit, edge refused) */
   checked: number;
   unchecked: number;
   text: string;
@@ -46,7 +47,7 @@ const SRC: Record<string, string> = { measurement: 'замер', log: 'журн�
 
 const itemText = (x: SingleItem): string => `${x.path} (вилка ${numWord(x.lo)}…${numWord(x.hi)}, сейчас ${numWord(x.value)}; ${SRC[x.source] ?? x.source}): при ${x.side === 'hi' ? '≥' : '≤'} ≈${numWord(x.at)} — ${x.beyond}`;
 
-/** «1 число», «3 числа», «25 чисел» */
+/** Russian plural form of the word "number" for a count (1 / 2–4 / 5+ forms) */
 export const numbers = (n: number): string => {
   const d = n % 10; const h = n % 100;
   return `${n} ${d === 1 && h !== 11 ? 'число' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? 'числа' : 'чисел'}`;
@@ -65,7 +66,7 @@ function verdictOf(items: SingleItem[], measuredOnly: SingleItem[], checked: num
   return { kind: 'unchecked', items: [], checked, unchecked, text: `${what}: «держится ли на одном допущении» не проверено — у чисел нет вилок${unchecked > 0 ? ` (${unchecked} без вилки)` : ''}; задайте вилки (мин–макс) неуверенным числам` };
 }
 
-/** compare / report --vs: переворот вердикта по вилкам (по одному). */
+/** compare / report --vs: verdict flip by ranges (one at a time). */
 export function singleOfCompare(r: Robustness): SingleAssumption {
   const flips: FlipCheck[] = (r.flips ?? []).filter((c) => c.flips && c.threshold !== null);
   const toItem = (c: FlipCheck): SingleItem => ({
@@ -79,7 +80,7 @@ export function singleOfCompare(r: Robustness): SingleAssumption {
   return verdictOf(un, me, r.checked.length, r.notChecked.length, 'Вывод', false);
 }
 
-/** readiness --voi / onepager: порог выбора у чисел ценности информации (по одному). */
+/** readiness --voi / onepager: decision threshold of the value-of-information numbers (one at a time). */
 export function singleOfVoi(v: VoiReport): SingleAssumption | null {
   if (v.decision === null) return null;
   const label = (id: string): string => v.alternatives.find((a) => a.id === id)?.label ?? id;
@@ -88,7 +89,7 @@ export function singleOfVoi(v: VoiReport): SingleAssumption | null {
     source: x.rangeBasis === 'default' ? 'default-range' as const : x.tag === 'interview' ? 'interview' as const : x.tag === 'gap' ? 'unset' as const : 'assumed' as const,
     side: x.threshold!.side, at: x.threshold!.at, beyond: `выгоднее «${label(x.threshold!.beyond)}»`, fragility: null,
   }));
-  // измеренные числа в ценность информации не входят (excluded: measured) — «держится на замере» здесь не бывает
+  // measured numbers are not part of the value of information (excluded: measured) — "rests on a measurement" cannot happen here
   const unchecked = v.excluded.filter((e) => e.kind !== 'measured' && e.kind !== 'dead' && e.kind !== 'metric').length;
   return verdictOf(items, [], v.items.length, unchecked, `Решение «${v.decision.label}»`, true);
 }

@@ -1,7 +1,8 @@
 /**
- * U3-П5 (Б-50): срез журнала хранится в сети (discover/log --holdout → `net.logSplit`), backtest по такой сети сверяет
- * только позднюю часть и ловит утечку «строил и сверял на одном» при другой доле. Вход — настоящий синтетический журнал
- * docs/cases/synthetic-log и настоящие discover/log; без среза в сети поведение прежнее.
+ * The journal split is stored in the network (discover/log --holdout → `net.logSplit`); backtest on such a network
+ * checks only the late part and catches the "built and checked on the same data" leak when the share differs. The
+ * input is the real synthetic journal docs/cases/synthetic-log and the real discover/log; without a split in the
+ * network the behaviour is unchanged.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -72,7 +73,7 @@ describe('Б-50: срез журнала в сети', () => {
     const g = guardSplit(s, [], [], { iso: false, originSec: 0 });
     expect(g.kind).toBe('unit');
     expect(guardSplit(s, [], [], { iso: false, originSec: 0, unit: 'hour' }).kind).not.toBe('unit');
-    // старый срез без unit — секунды
+    // an old split without unit — seconds
     expect(guardSplit({ ...s, unit: undefined }, [], [], { iso: false, originSec: 0 }).kind).not.toBe('unit');
   });
 

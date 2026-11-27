@@ -1,10 +1,10 @@
 /**
- * Ф-П2 «Механизм слоёв» на уровне стора и экрана: проекция на тот же id,
- * красная зона из конфига, ключевые узлы, осиротевшие значения удалённого
- * узла, слои в JSON-выгрузке, кольца и карточки.
+ * The layer mechanism at the store and screen level: projection onto the same id,
+ * the red zone from the config, key nodes, orphaned values of a removed
+ * node, layers in the JSON export, rings and cards.
  *
- * Чистая логика слоёв — `logic/layers/layers.test.ts`, миграция Dexie —
- * `db-migration.test.ts`. Здесь — стык логики со стором и видом.
+ * Pure layer logic — `logic/layers/layers.test.ts`, the Dexie migration —
+ * `db-migration.test.ts`. Here — the junction of logic with the store and the view.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createElement } from 'react';
@@ -20,7 +20,7 @@ import { DEFAULT_ECONOMICS } from '../../logic/economics.js';
 import { SANDBOX_SINK, type SandboxNet } from '../../logic/sandbox.js';
 import { LayerRing, LayerSectionsView } from './layers-ui.js';
 
-/** Сброс сети + слоёв: `reset()` (↺ Сброс) значения слоёв НЕ трогает — см. отчёт Ф-П2. */
+/** Reset of the network + layers: `reset()` (the reset button) does NOT touch layer values. */
 function fresh(): void {
   useSandboxStore.getState().reset();
   useSandboxStore.setState({ layerValues: {}, layerUndo: [], systemId: 'draft' });
@@ -46,7 +46,7 @@ function input(stations: StationMetrics[] | null, over: Partial<LayerInput> = {}
 }
 
 const m = (id: string, rho: number, lq = 0): StationMetrics => ({ id, rho, lq, wq: 0, served: 100 });
-/** S1 — перегружен и с самой длинной очередью (красный в обоих слоях), S2 — только ρ. */
+/** S1 is overloaded and has the longest queue (red in both layers), S2 — only ρ. */
 const RUN = [m('S1', 0.9, 8), m('S2', 0.88, 0.1), m('S3', 0.3, 0.2), m('S4', 0.2, 0.1), m('S5', 0.1, 0)];
 
 describe('проекция на тот же id — через стор', () => {
@@ -71,7 +71,7 @@ describe('проекция на тот же id — через стор', () => {
     }));
     expect(onS2).toMatch(/<input[^>]*value="7"/);
     expect(onS1).not.toMatch(/<input[^>]*value="7"/);
-    // унаследованная цена — подсказка в ПУСТОМ поле, а не значение: иначе не отличить «своё» от «сети»
+    // the inherited price is a placeholder in an EMPTY field, not a value: otherwise "own" cannot be told from "network"
     expect(onS1).toMatch(new RegExp(`<input[^>]*placeholder="${DEFAULT_ECONOMICS.costPerVisit} \\(сеть\\)"[^>]*value=""`));
   });
 
@@ -144,10 +144,10 @@ describe('удалённый узел: значения отсекаются, un
     useSandboxStore.getState().removeStation('S2');
     useSandboxStore.getState().addStation('S1');
     const s = useSandboxStore.getState();
-    // Ф4 (R1): удалённый id не переиспользуется — новая S3, и цены нет ни на S2, ни на ней
+    // a removed id is not reused — the new station is S3, and neither S2 nor it has a price
     expect(s.net.stations.map((x) => x.id)).toEqual(['S1', 'S3']);
     expect(projectToCanvas(s.layerValues, s.systemId, 'finance')['S2']).toBeUndefined();
-    // значения удалённого узла не висят нигде: вернуть их может только «↶» (снимок)
+    // values of a removed node hang nowhere: only undo (the snapshot) can bring them back
     expect(Object.keys(projectToCanvas(s.layerValues, s.systemId, 'finance'))).toEqual([]);
   });
 
@@ -185,7 +185,7 @@ describe('слои едут в JSON-выгрузке', () => {
     expect(s.message).toContain('📥 Импорт: сеть загружена');
     expect(s.message).toContain('⚠ Слои: не загружено 2 — неизвестный слой «magic»; «finance/S1.junk»: значение не число/строка/да-нет');
     expect(projectToCanvas(s.layerValues, s.systemId, 'finance')).toEqual({ S1: { unitCost: 3 } });
-    // нечитаемая структура слоёв — по-прежнему отказ целиком, сеть не тронута
+    // an unreadable layer structure is still refused as a whole, the network is untouched
     const before = s.net;
     useSandboxStore.getState().importJson(JSON.stringify({ ...good, layers: [1] }));
     expect(useSandboxStore.getState().message).toContain('⛔ Импорт отклонён');
@@ -257,7 +257,7 @@ describe('блок 2: вкладки слоёв — слои не наслаив
     expect((html('people').match(/ open=""/g) ?? []).length).toBe(1);
     expect(html('people')).toMatch(/<details class="panel layer-sec" open="" data-layer="people"/);
     expect(html(null)).not.toContain(' open=""');
-    expect(html(null)).not.toContain('data-layer="opsec"'); // «скоро» скрыт; «Кибер» — активный слой (блок 3);
+    expect(html(null)).not.toContain('data-layer="opsec"'); // "coming soon" is hidden; the cyber layer is an active layer;
   });
 });
 
@@ -273,7 +273,7 @@ describe('блок 2, ревью: разводка вкладок на холс�
     expect(canvasArgsFor('rules')).toMatchObject({ allLayers: false, active: null, flowView: false });
     expect(on('rules')).toEqual([]);
     expect(canvasArgsFor('fact')).toMatchObject({ allLayers: false, active: null, flowView: false });
-    expect(canvasArgsFor('flow')).toBe(canvasArgsFor('flow')); // стабилен для useMemo
+    expect(canvasArgsFor('flow')).toBe(canvasArgsFor('flow')); // stable for useMemo
   });
 
   it('decorateNodes передаёт узлу выделенный слой (или null) и флаг данных потока', () => {

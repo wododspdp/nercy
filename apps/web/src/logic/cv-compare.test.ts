@@ -17,22 +17,22 @@ describe('Ф23 §7e: дисперсия прихода при той же λ', (
     const [low, high] = cmp.rows;
     expect(low!.cv).toBe(1);
     expect(high!.cv).toBe(3);
-    expect(cmp.p95Ratio).toBeGreaterThan(1.5); // это не «немного хуже», это в разы
+    expect(cmp.p95Ratio).toBeGreaterThan(1.5); // this is not "slightly worse", it is several times worse
     expect(high!.maxLq).toBeGreaterThan(low!.maxLq * 1.5);
   });
 
   it('пропускная способность при этом почти та же — узел не стал слабее', () => {
     const [low, high] = cmp.rows;
-    // throughput определяется λ (система устойчива), а страдает ВРЕМЯ ожидания
+    // throughput is set by λ (the system is stable); it is the waiting TIME that suffers
     expect(Math.abs(high!.throughput - low!.throughput) / low!.throughput).toBeLessThan(0.1);
   });
 
   it('вердикт называет числа и разводит три разные вещи', () => {
     const text = cvVerdict(cmp);
-    expect(text).toContain('0.7'); // λ названа
+    expect(text).toContain('0.7'); // λ is named
     expect(text).toMatch(/цв=|cv=1/);
-    expect(text).toMatch(/батч|пачк/); // батчи — другая механика, и это сказано
-    expect(text).toMatch(/всплеск/); // λ(t) — тоже другая
+    expect(text).toMatch(/батч|пачк/); // batches are a different mechanism, and this is stated
+    expect(text).toMatch(/всплеск/); // λ(t) is a different one too
   });
 
   it('монотонность: чем выше cv, тем хуже p95', () => {
@@ -45,7 +45,7 @@ describe('Ф23 §7e: дисперсия прихода при той же λ', (
 
 describe('Ф23 §7e (ревью): сравнение не врёт и не морозит вкладку', () => {
   it('при ρ≥1 вердикт честно отказывается сравнивать, а не выдаёт «в 0.9× хуже»', () => {
-    // ревью-8: при ρ=1.2 p95 меряет размер завала, а не ожидание — знак эффекта случаен
+    // at ρ=1.2 p95 measures the size of the backlog, not the wait — the sign of the effect is random
     const overloaded: SandboxNet = {
       source: { lambda: 1.2, cv: 1 },
       stations: [{ id: 'S1', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
@@ -59,7 +59,7 @@ describe('Ф23 §7e (ревью): сравнение не врёт и не мо�
   });
 
   it('слишком тяжёлое сравнение отбивается тем же бюджетом, что и обычный прогон', () => {
-    // ревью-7: кнопка обходила гейт и морозила вкладку на 8 с там, где ▶ Прогон отказывал
+    // the button used to bypass the gate and freeze the tab for 8 s where ▶ Run refused
     const heavy: SandboxNet = {
       source: { lambda: 20, cv: 1 },
       stations: Array.from({ length: 6 }, (_, i) => ({
@@ -78,14 +78,14 @@ describe('Ф23 §7e (ревью): сравнение не врёт и не мо�
   });
 
   it('макс. Lq усредняется по репликациям, а не берётся выбросом', () => {
-    // ревью-L7: Math.max по ВСЕМ репликациям делал колонку шумной и несопоставимой
-    // с остальными (там средние). Проверяем: значение лежит между min и max по репликам
+    // Math.max over ALL replications made the column noisy and incomparable
+    // with the others (those are means). We check: the value lies between the min and max over replications
     const cmp = compareSourceCv(net, [1, 3], RUN);
     for (const row of cmp.rows) {
       expect(row.maxLq).toBeGreaterThan(0);
       expect(Number.isFinite(row.maxLq)).toBe(true);
     }
-    // устойчивость: другой сид не меняет знак эффекта
+    // robustness: another seed does not change the sign of the effect
     const other = compareSourceCv(net, [1, 3], { ...RUN, seed: 777 });
     expect(other.p95Ratio).toBeGreaterThan(1.5);
   });

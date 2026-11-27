@@ -1,7 +1,7 @@
 /**
- * Б-371 (решение владельца 24.11.2026, «а»): при параллельных ветках (кафе: кухня ∥ бар) очереди веток складываются —
- * ожидание клиента в деньгах завышено. Движок и числа НЕ меняются; на экране денег, в отчёте (та же `lossesText`) и в
- * CLI/деньгах находок (`notes`) — пометка. Сети без веток — без пометки, бит-в-бит.
+ * With parallel branches (cafe: kitchen ∥ bar) the branch queues add up, so
+ * the customer's wait in money is overstated. The engine and the numbers do NOT change; the money screen, the report (same `lossesText`) and
+ * the CLI/findings money (`notes`) carry a note. Networks without branches get no note, bit-for-bit.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type RunResult } from '@ops/core';
@@ -44,7 +44,7 @@ describe('Б-371: пометка «ожидание завышено при па
     const e = evaluateEconomics(FORK, rs, DEFAULT_ECONOMICS, W.warmup);
     const { parallelNote, ...rest } = e.losses;
     expect(parallelNote).toBeDefined();
-    // та же строка без пометки — ровно префикс строки с пометкой
+    // the same line without the note is exactly a prefix of the line with the note
     const plain = lossesText(rest, e.lost);
     expect(lossesText(e.losses, e.lost).startsWith(plain)).toBe(true);
     expect(plain).not.toContain('ветк');
@@ -66,7 +66,7 @@ describe('Б-371: пометка «ожидание завышено при па
     expect(free.losses.wait).toBe(0);
     expect('parallelNote' in free.losses).toBe(false);
     expect(lossesText(free.losses, free.lost)).not.toContain('ветк');
-    // та же сеть, цена ожидания > 0 — пометка есть (одиночный прогон и среднее)
+    // the same network, waiting price > 0 — the note is there (single run and mean)
     const paid = evaluateEconomics(net, rs, DEFAULT_ECONOMICS, W.warmup);
     expect(paid.losses.wait).toBeGreaterThan(0);
     expect(paid.losses.parallelNote).toBe(PARALLEL_WAIT_NOTE);
@@ -77,7 +77,7 @@ describe('Б-371: пометка «ожидание завышено при па
   it('заготовка «Кафе с доставкой» (кухня ∥ бар) — пометка есть', () => {
     const cafe = BUSINESS_TEMPLATES.find((t) => t.id === 'biz-cafe')!.make();
     expect(parallelWaitNote(cafe)).toBe(PARALLEL_WAIT_NOTE);
-    // проверка — как `hasForkJoin`: хватает любой половины (битая сеть с одним fork или одним join — тоже ветки)
+    // the check mirrors `hasForkJoin`: either half suffices (a broken network with only a fork or only a join still has branches)
     expect(parallelWaitNote({ joins: [{ id: 'J', out: [] }] } as unknown as SandboxNet)).toBe(PARALLEL_WAIT_NOTE);
     expect(parallelWaitNote({ forks: [{ id: 'F', branches: ['A', 'B'] }] } as unknown as SandboxNet)).toBe(PARALLEL_WAIT_NOTE);
   });

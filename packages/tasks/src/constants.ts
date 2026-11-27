@@ -1,6 +1,6 @@
 /**
- * Контролируемые словари тегов. LLM выбирает ТОЛЬКО из этих списков,
- * валидатор режет неизвестные (анти-drift: «mit-18.05» vs «MIT_18.05»).
+ * Controlled tag vocabularies. An LLM picks ONLY from these lists, and the
+ * validator rejects unknown ones (anti-drift: "mit-18.05" vs "MIT_18.05").
  */
 
 export const PRINCIPLE_TAGS = [
@@ -11,27 +11,28 @@ export const PRINCIPLE_TAGS = [
   'buffer',
   'toc',
   'cost_frontier',
-  'statistics', // Ф9 задачник: оценки, SE, CI
-  'newsvendor', // Ф9 задачник: newsvendor, EOQ
-  'forecasting', // Ф11 F-режим: прогноз, MASE, pinball
-  'markov', // Ф14: цепи, стационарное распределение
-  'derivations', // Ф14: деривации-пазлы
-  'sim-literacy', // Ф14: output analysis, репликации, warmup
+  'statistics', // problem set: estimates, SE, CI
+  'newsvendor', // problem set: newsvendor, EOQ
+  'forecasting', // forecasting mode: forecast, MASE, pinball
+  'markov', // chains, stationary distribution
+  'derivations', // derivation puzzles
+  'sim-literacy', // output analysis, replications, warm-up
   /**
-   * Ф43. Имя тега ОБЯЗАНО совпадать с именем gate-блока: `today.ts` берёт тему
-   * gate-эпизода как `principleTags[0]`, и тег «statistics» на задаче блока
-   * «spc» означал бы, что сданный spc навсегда остаётся «новой темой».
+   * The tag name MUST equal the gate block name: `today.ts` takes the topic of a
+   * gate episode as `principleTags[0]`, and a "statistics" tag on a problem of
+   * the "spc" block would mean a passed spc stays a "new topic" forever.
    */
-  'spc', // Ф30: контрольные карты, ARL, Cp/Cpk vs Pp/Ppk, воронка Деминга
-  'inventory', // Ф31: страховой запас, CSL vs fill rate, σ_DDLT
-  'lp', // Ф32: симплекс, двойственность, теневые цены, reduced costs
+  'spc', // control charts, ARL, Cp/Cpk vs Pp/Ppk, Deming's funnel
+  'inventory', // safety stock, CSL vs fill rate, σ_DDLT
+  'lp', // simplex, duality, shadow prices, reduced costs
   /**
-   * Ф46. Тег СТЫКОВ дисциплин. Заведён, потому что механика «Цена одной оптики»
-   * писала свои исходы в журнал под фолбэком `['little']` — междисциплинарная
-   * работа кормила планировщик законом Литтла. Плюс карточки стыков и финансов
-   * были в корпусе, но не попадали в подсказки: тегов для них не существовало.
+   * Tag for CROSS-DISCIPLINE links. Introduced because the "price of a single
+   * lens" mechanic logged its outcomes under the fallback `['little']` —
+   * cross-discipline work was feeding the scheduler Little's law. Also, the
+   * cross-discipline and finance cards were in the corpus but never reached the
+   * hints: no tags existed for them.
    */
-  'crossdisc', // Ф44/Ф45: буфер=запас, карта×Кингман, расширять vs арендовать
+  'crossdisc', // buffer = inventory, control chart × Kingman, elevate vs rent
   'finance', // Ф36/Ф38: TDABC, NPV/IRR/EAC/payback, цикл конверсии денег
 ] as const;
 export type PrincipleTag = (typeof PRINCIPLE_TAGS)[number];
@@ -57,7 +58,7 @@ export type SyllabusTag = (typeof SYLLABUS_TAGS)[number];
 export const DOMAINS = ['reconciliation', 'ticketing', 'agency', 'classic'] as const;
 export type Domain = (typeof DOMAINS)[number];
 
-/** Карта принцип → источник+глава (Приложение C) — для разбора и тегов. */
+/** Map principle → source + chapter — for the debrief and tags. */
 export const PRINCIPLE_SOURCES: Record<PrincipleTag, string> = {
   little: 'Hopp & Spearman, Factory Physics, ch. 7',
   kingman: 'H&S ch. 8–9; Reinertsen, PDF, ch. 3',

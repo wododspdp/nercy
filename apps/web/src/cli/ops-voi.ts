@@ -1,8 +1,8 @@
 /**
- * U2-П1: `ops readiness <net> [вариант.json…] --voi` — ценность информации по решению (`logic/voi.ts`). Конверт —
- * прежний `ops readiness` (числа и поля те же) плюс `result.voi`; человеческий текст — `result.voi.text` (CLI печатает
- * его в stderr). Варианты: файлы после базы (как у `ops compare`); без файлов — каждый рычаг модели (`net.levers`)
- * по одному, тем же путём, что `ops variant`. Нет ни того ни другого — развилки нет, только размах метрики.
+ * `ops readiness <net> [variant.json…] --voi` — value of information for the decision (`logic/voi.ts`). The envelope
+ * is the usual `ops readiness` (same numbers and fields) plus `result.voi`; the human text is `result.voi.text` (the
+ * CLI prints it to stderr). Variants: files after the base (as in `ops compare`); without files — each model lever
+ * (`net.levers`) one at a time, along the same path as `ops variant`. Neither — no fork, only the metric swing.
  */
 import { basename } from 'node:path';
 import { loadNet, opsReadiness, envelope, issue, type OpsDoc, type ReadinessResult } from './ops-more.js';
@@ -12,12 +12,12 @@ import { applyLeversMarked } from '../logic/optimize.js';
 import { COMPARE_METRICS, APPOINTMENT_METRIC, type CompareMetricId, type ScenarioSpec } from '../logic/scenarios.js';
 import { COMPARE_MIN_EFFECT_PCT } from '../logic/materiality.js';
 import { valueOfInformation, leverCostInModel, VOI_R, type VoiReport, type VoiCfg } from '../logic/voi.js';
-import { leverCostsOfVariant } from './ops-onepager.js'; // U3-П1 (Б-702)
+import { leverCostsOfVariant } from './ops-onepager.js';
 import type { OpsRunArgs } from './ops-run.js';
 
 export type ReadinessVoiResult = ReadinessResult & { voi: VoiReport };
 
-/** Метрика по умолчанию: у модели с выручкой — прибыль (решение в деньгах), иначе p95 времени (как compare). */
+/** Default metric: profit for a model with revenue (a decision in money), otherwise p95 of time (as compare). */
 export function voiDefaultMetric(net: { costs?: { revenuePerUnit?: number } }): CompareMetricId {
   return net.costs?.revenuePerUnit !== undefined ? 'profit' : 'leadP95';
 }
@@ -36,7 +36,7 @@ export async function opsReadinessVoi(inputs: ReadonlyArray<{ text: string; file
   const metric = (a.metric as CompareMetricId | undefined) ?? voiDefaultMetric(net);
   const specs: ScenarioSpec[] = [{ id: 'v0', label: basename(first.file), net, baseline: true }];
   let variantsFrom: 'files' | 'levers' | 'none' = 'none';
-  // U3-П1 (Б-702): цена рычага варианта (в неделю) — в решение по прибыли
+  // price of the variant's lever (per week) — goes into the profit decision
   const leverCosts: Record<string, NonNullable<VoiCfg['leverCosts']>[string]> = {};
   if (inputs.length > 1) {
     variantsFrom = 'files';
@@ -53,7 +53,7 @@ export async function opsReadinessVoi(inputs: ReadonlyArray<{ text: string; file
       try {
         const vnet = applyLeversMarked(net, [lv.id], 'variant');
         specs.push({ id: `lever:${lv.id}`, label: `рычаг «${lv.id}»${lv.label !== undefined ? ` (${lv.label})` : ''}`, net: vnet });
-        if (Number.isFinite(lv.cost)) leverCosts[`lever:${lv.id}`] = { label: `«${lv.id}»`, perWeek: lv.cost, inModel: leverCostInModel(net, vnet) }; // U3-П1
+        if (Number.isFinite(lv.cost)) leverCosts[`lever:${lv.id}`] = { label: `«${lv.id}»`, perWeek: lv.cost, inModel: leverCostInModel(net, vnet) };
       } catch (e) {
         doc.warnings.push({ code: 'E_LEVERS', level: 'warn', path: '/model/levers', paramId: lv.id, text: `рычаг «${lv.id}» не применён: ${e instanceof Error ? e.message : String(e)}` });
       }
@@ -62,12 +62,12 @@ export async function opsReadinessVoi(inputs: ReadonlyArray<{ text: string; file
   const seed = a.seed ?? SANDBOX_DEFAULTS.seed;
   const warmup = a.warmup ?? SANDBOX_DEFAULTS.warmup;
   const horizon = a.horizon ?? SANDBOX_DEFAULTS.horizon;
-  const R = Math.max(2, Math.trunc(a.replications ?? VOI_R)); // ревью U2-П1 (п.7): meta — то R, что посчитано
-  Object.assign(doc.meta, { voi: true, ...(a.voiInterior !== undefined ? { voiInterior: a.voiInterior } : {}) /* U3-П2 */, metric, seed, replications: R, warmup, horizon, variants: variantsFrom, ...(inputs.length > 1 ? { files: inputs.map((x) => basename(x.file)) } : {}) });
+  const R = Math.max(2, Math.trunc(a.replications ?? VOI_R)); // meta holds the R that was actually computed
+  Object.assign(doc.meta, { voi: true, ...(a.voiInterior !== undefined ? { voiInterior: a.voiInterior } : {}) , metric, seed, replications: R, warmup, horizon, variants: variantsFrom, ...(inputs.length > 1 ? { files: inputs.map((x) => basename(x.file)) } : {}) });
   const v = valueOfInformation(specs, {
     seed, R, warmup, horizon, metric, economics: economicsOf(net), minEffectPct: a.minEffect ?? COMPARE_MIN_EFFECT_PCT, eventBudget: Infinity,
-    ...(a.voiInterior !== undefined ? { interior: a.voiInterior } : {}), // U3-П2 (Б-703)
-    minEffectFrom: a.minEffect !== undefined ? 'flag' : 'config', ...(Object.keys(leverCosts).length > 0 ? { leverCosts } : {}), // U3-П1
+    ...(a.voiInterior !== undefined ? { interior: a.voiInterior } : {}),
+    minEffectFrom: a.minEffect !== undefined ? 'flag' : 'config', ...(Object.keys(leverCosts).length > 0 ? { leverCosts } : {}),
   });
   if ('refused' in v) return envelope('refused', doc.meta, [issue('E_VOI', v.refused)]) as OpsDoc<ReadinessVoiResult>;
   doc.result = { ...doc.result, voi: v };

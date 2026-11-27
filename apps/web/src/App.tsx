@@ -8,18 +8,18 @@ import { DEFAULT_VIEW, menuGroups, SCREEN_META } from './screens-meta.js';
 import { DRAFT_SYSTEM } from './logic/layers/system.js';
 
 /**
- * Шапка приложения. Слева — имя продукта и открытой сети; справа — подсказки и
- * меню «📖 Справочник ▾» (занятия, блоки, экраны «до слияния»).
+ * Application header. Left: product name and the open network; right: hints and
+ * the "📖 Reference ▾" menu with lessons, blocks and legacy screens.
  *
- * И1 (05.11): «задания и блоки — в справочник, вправо вверх, чтобы не мешало работе».
- * И1б (06.11): вкладки рабочего окна нет — «какой смысл, если это основное окно».
- * Вернуться к схеме с экрана из меню — «← К схеме» (появляется только там) или имя продукта.
+ * Lessons and blocks live in the reference menu so they do not get in the way of work.
+ * There is no tab for the main workspace: it is the default screen.
+ * To return to the canvas from a menu screen use the "← Back to canvas" link (shown only there) or the product name.
  */
 const MENU_GROUPS = menuGroups();
 
-/** Что открыто на холсте — словами человека, а не ключом хранилища. */
+/** What is open on the canvas, in human words rather than as a storage key. */
 export function netTitle(systemId: string, origin: SandboxOrigin | null): string {
-  // ревью И5 (MED): сохранённая сеть важнее задачи, из которой выросла (saveNet не сбрасывает origin)
+  // a saved network wins over the task it grew from (saveNet does not reset origin)
   if (systemId.startsWith('net:')) return systemId.slice(4);
   if (systemId.startsWith('task:') && origin !== null) return origin.title;
   if (systemId === DRAFT_SYSTEM) return 'черновик';
@@ -27,24 +27,24 @@ export function netTitle(systemId: string, origin: SandboxOrigin | null): string
 }
 
 /**
- * Метка рядом с именем. Флага «есть несохранённое» в хранилище нет, а `origin.modified` значит
- * «сеть ЗАДАЧИ правилась после загрузки» — поэтому метка только у сети задачи и словами, что она значит.
+ * Mark next to the name. The store has no "unsaved changes" flag, and `origin.modified` means
+ * "the TASK network was edited after loading" — so only a task network gets a mark, spelled out in words.
  */
 export function netMark(systemId: string, origin: SandboxOrigin | null): string {
   return systemId.startsWith('task:') && origin?.modified === true ? ' · правлена после загрузки задачи' : '';
 }
 
 /**
- * Меню справочника: родной `<details>` (открытие с клавиатуры — Enter/пробел на кнопке).
- * Закрытие — своё: `<details>` сам не закрывается ни по Esc, ни кликом мимо.
+ * Reference menu: a native `<details>` (opens from the keyboard with Enter/Space on the button).
+ * Closing is custom: `<details>` does not close on Esc or on an outside click by itself.
  */
 export function NavMenu({ view, onGo }: { view: View; onGo: (v: View) => void }): JSX.Element {
   const ref = useRef<HTMLDetailsElement>(null);
-  // ревью 07.11: учебный экран открыт из «Обучения» — подсвечивается «Обучение» (иначе не видно, где ты)
-  // Б-361: экран, у которого свой пункт меню (Конструктор), подсвечивается своим пунктом, а не «Обучением»
+  // a learning screen opened from "Learning" highlights "Learning" (otherwise you cannot see where you are);
+  // a screen with its own menu item (the designer) highlights that item instead
   const shownView: View = SCREEN_META[view].nav === null && TASK_VIEWS.includes(view) ? 'learn' : view;
   const active = MENU_GROUPS.flatMap((g) => g.items).find((it) => it.view === shownView);
-  // закрытие по Esc / клику мимо / уходу фокуса — общий хук (ревью И1: pointerdown с перехватом, см. use-dismiss)
+  // close on Esc / outside click / focus leaving — shared hook (pointerdown in the capture phase, see use-dismiss)
   useDismissDetails(ref);
   return (
     <details className="navmenu" ref={ref}>
@@ -52,8 +52,8 @@ export function NavMenu({ view, onGo }: { view: View; onGo: (v: View) => void })
         title="справочник, обучение, занятия, блоки">
         📖 Справочник{active && active.view !== 'gloss' ? <span className="topbar__wide">{' · '}<span className="navmenu__cur">{active.title}</span></span> : null} ▾
       </summary>
-      {/* Ревью И1 (LOW): не role="menu" — стрелок и roving tabindex нет, скринридер ждал бы их;
-          обычные кнопки в группах с подписью, переход — Tab. */}
+      {/* Not role="menu" — there are no arrow keys or roving tabindex, and a screen reader would expect them;
+          plain buttons in labelled groups, navigation by Tab. */}
       <div className="navmenu__body" aria-label="Справочник и занятия">
         {MENU_GROUPS.map((g, i) => (
           <div className="navmenu__group" key={g.label === '' ? `g${i}` : g.label}
@@ -73,11 +73,11 @@ export function NavMenu({ view, onGo }: { view: View; onGo: (v: View) => void })
   );
 }
 
-/** Шапка без обращений к хранилищу — данные внутрь, разметка наружу (тестируется рендером). */
+/** Header without store access: data in, markup out (tested by rendering). */
 export function AppNavView({ view, hints, net, mark, onGo, onToggleHints, expert = false, onToggleExpert = () => {} }: {
   view: View; hints: boolean; net: string; mark: string;
   onGo: (v: View) => void; onToggleHints: () => void;
-  /** решение владельца 07.11 (2а): «Эксперт» — обозначения λ/τ/cv на холсте; по умолчанию слова */
+  /** "Expert" mode shows the λ/τ/cv notation on the canvas; words by default */
   expert?: boolean; onToggleExpert?: () => void;
 }): JSX.Element {
   const onSchema = view === DEFAULT_VIEW;
@@ -98,9 +98,9 @@ export function AppNavView({ view, hints, net, mark, onGo, onToggleHints, expert
       )}
       <div className="topbar__right">
         {/*
-          Выключатель ОБЪЯСНЕНИЙ. Владелец: «подсказки полезные, но когда понимаешь
-          — мешают». Гасится слой `.hint`; предупреждения и оговорки к числам
-          остаются — это не подсказки.
+          The EXPLANATIONS switch: hints are useful, but once understood they get
+          in the way. The `.hint` layer is turned off; warnings and caveats to
+          numbers stay — they are not hints.
         */}
         <button
           className={`navtab hints-toggle${hints ? '' : ' sel'}`}
@@ -139,15 +139,15 @@ export function App(): JSX.Element {
   const view = useStore((s) => s.view);
   const hints = useStore((s) => s.hints);
 
-  // UX-аудит 06.11: черновик сети переживает перезагрузку (автосохранение в sandbox-store)
+  // the network draft survives a page reload (autosave in sandbox-store)
   useEffect(() => { restoreDraft(); }, []);
 
-  // слой пояснений гасится атрибутом на корне — одним правилом на весь продукт
+  // the explanation layer is switched off by an attribute on the root — one rule for the whole product
   useEffect(() => {
     document.documentElement.dataset['hints'] = hints ? 'on' : 'off';
   }, [hints]);
 
-  /* экран — из реестра: забытый вид не компилируется (см. screens.tsx) */
+  /* the screen comes from the registry: a forgotten view does not compile (see screens.tsx) */
   const Screen = SCREENS[view];
   const panel = <Screen />;
 

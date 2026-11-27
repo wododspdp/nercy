@@ -1,7 +1,7 @@
 /**
- * U2-П2 (Б-505): скорость по исполнителю из журнала. Журнал — визиты ДВИЖКА истинной модели (`modelLogCsv` полный,
- * тот же, что пишет `ops visits`), прочитанные настоящим парсером (`parseLog`). Истина известна: скорость каждого
- * задана в модели, и оценка обязана её накрыть интервалом.
+ * Per-performer speed from a log. The log is the ENGINE's visits of the true model (full `modelLogCsv`,
+ * the same one `ops visits` writes), read by the real parser (`parseLog`). The truth is known: everyone's speed
+ * is set in the model, and the estimate's interval must cover it.
  */
 import { describe, it, expect } from 'vitest';
 import { performerSpeeds, performersLine } from './performer-speeds.js';
@@ -19,7 +19,7 @@ describe('U2-П2: скорость по исполнителю из журнал
     const [s] = performerSpeeds(recs(journalOf(poolNet(truth, { lambda: 0.6 }))), 3600);
     expect(s!.verdict).toBe('distinct');
     expect(s!.people!.map((p) => p.id)).toEqual(['A', 'B', 'C']);
-    // истинная база = Σ доля_i · τ/скорость_i (τ = 1), истинная скорость_i = база · скорость_i
+    // true base = Σ share_i · τ/speed_i (τ = 1), true speed_i = base · speed_i
     const base = s!.people!.reduce((a, p) => a + p.share / truth[p.id]!, 0);
     for (const p of s!.people!) {
       const want = base * truth[p.id]!;
@@ -31,7 +31,7 @@ describe('U2-П2: скорость по исполнителю из журнал
     const sp = Object.fromEntries(s!.people!.map((p) => [p.id, p.speed]));
     expect(sp['B']! / sp['A']!).toBeGreaterThan(1.8);
     expect(sp['B']! / sp['A']!).toBeLessThan(2.2);
-    // экспонента: свой cv ≈ 1 у каждого
+    // exponential: each has its own cv ≈ 1
     for (const p of s!.people!) expect(p.cvLo).toBeLessThan(1.15), expect(p.cvHi).toBeGreaterThan(0.85);
     expect(performersLine(s!)).toMatch(/различимы.*B ×/);
   });

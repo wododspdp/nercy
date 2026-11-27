@@ -1,6 +1,6 @@
 /**
- * Ревью слияния w3-money №4: ОДНА валюта — таблицы цен сети (`net.costs.currency`) — на всех подписях денег, где цены
- * из этой таблицы: потери (и когда они по ценам экрана денег), отчёт «Деньги за окно». Нет валюты — «$», как раньше.
+ * ONE currency — that of the network's price table (`net.costs.currency`) — on all money captions whose prices come
+ * from this table: losses (also when they use the money screen's prices), the "Money over the window" report. No currency — "$", as before.
  */
 import { describe, it, expect } from 'vitest';
 import { lossPricesOf } from './losses.js';

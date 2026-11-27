@@ -1,10 +1,10 @@
 /**
- * ЗАМКИ НА ССЫЛКУ.
+ * LOCKS ON THE LINK.
  *
- * Ссылки уезжают в видео и живут дольше кода, поэтому проверяется не «функция
- * что-то вернула», а свойства, на которые опирается человек с той стороны:
- * чужой slug не ломает страницу, состояние переживает круг «адрес → карта →
- * адрес», метки источника доезжают до диагноста как есть.
+ * Links end up in videos and outlive the code, so we test not "the function
+ * returned something" but the properties the person on the other side relies
+ * on: an unknown slug does not break the page, state survives the round trip
+ * "URL → map → URL", and source tags reach the diagnostic unchanged.
  */
 import { describe, expect, it } from 'vitest';
 import { SYMPTOMS } from '../config/symptoms.js';
@@ -23,8 +23,8 @@ describe('разбор адреса', () => {
   });
 
   /**
-   * 🔴 ЧУЖОЙ SLUG — ЭТО НОРМА, А НЕ ОШИБКА. Старый ролик, опечатка, чужая
-   * рассылка: страница обязана открыться, просто без отметок.
+   * 🔴 AN UNKNOWN SLUG IS NORMAL, NOT AN ERROR. An old video, a typo, someone
+   * else's mailing: the page must open, just without marks.
    */
   it('молча отбрасывает неизвестное и не роняет остальное', () => {
     const s = parseLink('?pain=leads-intake,chat-leads,,%20');
@@ -55,16 +55,16 @@ describe('разбор адреса', () => {
 describe('адрес диагноста', () => {
   it('несёт выбранные боли тем же параметром', () => {
     const url = buildDiagnostUrl(БАЗА, ['chat-leads', 'no-status']);
-    // запятая остаётся читаемой: ссылку человек шлёт в мессенджер и читает глазами
+    // the comma stays readable: people send the link in a messenger and read it by eye
     expect(url).toBe('https://diagnost.example.com/?pain=chat-leads,no-status');
-    // и разбирается обратно — круг замкнулся
+    // and it parses back — the round trip is closed
     expect(parseLink(new URL(url).search).pains).toEqual(['chat-leads', 'no-status']);
   });
 
   /**
-   * 🔴 ЗАПЯТАЯ ЧИТАЕМАЯ. `URLSearchParams` кодирует её в `%2C` — формально верно,
-   * но ссылку человек шлёт в мессенджер: `?pain=chat-leads%2Cmanual-report`
-   * выглядит как ошибка (находка ревью).
+   * 🔴 THE COMMA IS READABLE. `URLSearchParams` encodes it as `%2C` — formally
+   * correct, but people send the link in a messenger:
+   * `?pain=chat-leads%2Cmanual-report` looks like an error.
    */
   it('в адресе стоит запятая, а не %2C', () => {
     expect(buildDiagnostUrl(БАЗА, ['chat-leads', 'no-status'])).not.toContain('%2C');
@@ -88,10 +88,10 @@ describe('адрес диагноста', () => {
   });
 
   /**
-   * 🔴 АДРЕС ПРИХОДИТ СНАРУЖИ. `mountOpsMap` вынесен глобалом на боевую
-   * страницу; `new URL` на мусоре бросает исключение и убивает всю отрисовку
-   * карты вместе с собой. Мусор обязан вернуться как есть — экранирование
-   * дальше по пути делает разметка.
+   * 🔴 THE URL COMES FROM OUTSIDE. `mountOpsMap` is exposed as a global on the
+   * production page; `new URL` throws on garbage and kills the whole map render
+   * with it. Garbage must come back as is — escaping further down the path is
+   * done by the markup.
    */
   it('мусорный адрес не роняет карту и не становится ссылкой', () => {
     const мусор = '" onmouseover="window.__PWN=1" x="';
@@ -101,8 +101,8 @@ describe('адрес диагноста', () => {
   });
 
   /**
-   * 🔴 `javascript:` ПАРСИТСЯ КАК ВАЛИДНЫЙ АДРЕС, и экранирование кавычек от
-   * него не спасает: опасна сама схема, браузер выполнит её при клике.
+   * 🔴 `javascript:` PARSES AS A VALID URL, and quote escaping does not help:
+   * the scheme itself is dangerous, the browser executes it on click.
    */
   it('чужая схема отбрасывается целиком', () => {
     for (const адрес of ['javascript:alert(1)', 'data:text/html,<script>x</script>', 'file:///etc/passwd']) {
@@ -125,26 +125,26 @@ describe('адрес самой страницы', () => {
   });
 
   /**
-   * 🔴 БОЛЬ ГЛАВНЕЕ ЗОНЫ — НАХОДКА РЕВЬЮ. Вместе они давали экран, который врёт
-   * в четыре голоса: сводка про зону, карта гасит всё вне неё, легенда под
-   * картой называет задетые участки (включая потушенные), расклад справа
-   * считает «6 из 18». Показываем что-то одно.
+   * 🔴 PAIN OUTRANKS ZONE. Together they produced a screen that lied four ways:
+   * the summary talks about the zone, the map dims everything outside it, the
+   * legend under the map names the affected areas (including dimmed ones), and
+   * the breakdown on the right counts "6 of 18". We show only one of the two.
    */
   it('боль вытесняет зону: вместе они дают противоречивый экран', () => {
     const s = parseLink('?pain=chat-leads&zone=sales');
     expect(s.pains).toEqual(['chat-leads']);
     expect(s.zone, 'зона осталась вместе с болью').toBeNull();
-    // и в адрес зона тоже не возвращается
+    // and the zone does not return to the URL either
     expect(selfQuery(['chat-leads'], 'sales')).not.toContain('zone=');
-    // а сама по себе зона по-прежнему работает
+    // while a zone on its own still works
     expect(parseLink('?zone=sales').zone).toBe('sales');
   });
 
   /**
-   * 🔴 ЧУЖИЕ ПАРАМЕТРЫ НЕ ТЕРЯЮТСЯ — НАХОДКА РЕВЬЮ. Реклама приводит человека с
-   * `gclid`/`fbclid`, автотегирование Google Ads не спрашивает разрешения.
-   * Прежняя версия собирала адрес заново из одних наших ключей, и первый клик
-   * по карте стирал атрибуцию: клик оплачен, источник потерян.
+   * 🔴 FOREIGN PARAMETERS ARE NOT LOST. Ads bring people in with `gclid`/`fbclid`;
+   * Google Ads auto-tagging does not ask permission. An earlier version rebuilt
+   * the URL from our own keys only, and the first click on the map erased the
+   * attribution: the click was paid for, the source lost.
    */
   it('чужие параметры переживают клик по карте', () => {
     const пришёл = parseLink('?pain=chat-leads&gclid=abc123&ref=friend&utm_source=yt');
@@ -153,25 +153,25 @@ describe('адрес самой страницы', () => {
     expect(адрес, 'gclid стёрт').toContain('gclid=abc123');
     expect(адрес, 'ref стёрт').toContain('ref=friend');
     expect(адрес).toContain('utm_source=yt');
-    // наши ключи не задваиваются
+    // our keys are not duplicated
     expect(адрес.match(/pain=/g)).toHaveLength(1);
   });
 
   /**
-   * 🔴 ЯЗЫК ЕДЕТ С ЧЕЛОВЕКОМ — НАХОДКА РЕВЬЮ. Грузиноязычный посетитель нажимал
-   * кнопку на грузинской странице и попадал на русский диагност: язык хранится
-   * у него в браузере, а не в ссылке.
+   * 🔴 THE LANGUAGE TRAVELS WITH THE USER. A Georgian-speaking visitor clicked
+   * the button on the Georgian page and landed on the Russian diagnostic: the
+   * language was stored in their browser, not in the link.
    */
   it('язык страницы доезжает до диагноста', () => {
     const url = buildDiagnostUrl(БАЗА, ['chat-leads'], [], 'ka');
     expect(new URL(url).searchParams.get('lang')).toBe('ka');
-    // без языка хвоста нет
+    // no language — no suffix
     expect(buildDiagnostUrl(БАЗА, ['chat-leads'])).not.toContain('lang=');
   });
 
   /**
-   * Каждый slug в отдельности обязан пережить круг: одна опечатка в конфиге —
-   * и ссылка из видео на эту боль открывает пустую карту.
+   * Every slug must survive the round trip individually: one typo in the config
+   * and a video link to that pain opens an empty map.
    */
   it('каждая боль и каждая зона переживают круг по одному', () => {
     for (const s of SYMPTOMS) {
@@ -183,9 +183,9 @@ describe('адрес самой страницы', () => {
   });
 
   /**
-   * 🔴 «СМОТРИ ВОТ СЮДА» ПЕРЕСЫЛАЕТСЯ ССЫЛКОЙ. Ревью замерило: клик по соте
-   * менял экран, но не адрес — кадр, который человек хочет показать коллеге,
-   * передать было нельзя.
+   * 🔴 "LOOK RIGHT HERE" IS SHARED AS A LINK. Clicking a cell used to change the
+   * screen but not the URL — the very frame a user wants to show a colleague
+   * could not be passed on.
    */
   it('выбранный участок переживает круг, чужой отбрасывается', () => {
     const назад = parseLink(selfQuery(['chat-leads'], null, [], null, 'traffic'));

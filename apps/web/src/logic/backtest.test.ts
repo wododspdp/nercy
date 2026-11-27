@@ -1,7 +1,7 @@
 /**
- * П1 — проверка модели на прошлом. Судья — журнал с ИЗВЕСТНОЙ истиной: его породила та же модель
- * на других случайных числах (`telemetry.eventLog`). Верная схема обязана дать «похоже»; схема с
- * искажённым временем одного шага — расхождение именно на этом шаге, остальное — в допуске.
+ * Backtest: checking the model against the past. The judge is a log with a KNOWN truth: it was produced by the same model
+ * on different random numbers (`telemetry.eventLog`). A correct model must give "similar"; a model with
+ * a distorted time on one step — a discrepancy on exactly that step, the rest within tolerance.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type RunResult } from '@ops/core';
@@ -17,7 +17,7 @@ const net = (bMean = 1.2): SandboxNet => ({
     { id: 'B', serviceMean: bMean, serviceCv: 1, servers: 2, out: [{ to: SANDBOX_SINK, prob: 1 }] },
   ],
 });
-// «прошлое»: одна длинная история той же модели (сид 101)
+// "the past": one long history of the same model (seed 101)
 const truth = simulate(toNetworkCfg(net()), { seed: 101, warmup: 0, horizon: W, telemetry: { bucket: 100, eventLog: true } });
 const LOG = modelLogRecords(truth, H);
 const reps = (n: SandboxNet): RunResult[] => [0, 1, 2, 3, 4].map((r) => simulate(toNetworkCfg(n), { seed: 7, replication: r, warmup: 200, horizon: 200 + W, telemetry: { bucket: 100, leadByClass: true } }));
@@ -77,21 +77,21 @@ describe('П1: находки ревью', () => {
     const rep = backtest(net(1.8), LOG, two, { unitSec: H, windowLen: W });
     expect(rep.notes.join(' ')).toMatch(/репликаций 2 < 5/);
     expect(rep.rows.find((r) => r.metric === 'B.wq')!.match).toBe(false);
-    // правило напрямую: при R < 5 совпадение = только допуск 15%, ширина ДИ не спасает
+    // the rule directly: at R < 5 a match is the 15% tolerance only, the CI width does not rescue
     for (const r of rep.rows) expect(r.match).toBe(Math.abs(r.model - r.log) <= 0.15 * Math.abs(r.log));
   });
 
   it('R < 5 на грани: строка вне допуска, но внутри широкого ДИ (t ≈ 12,7) — НЕ «совпало»', () => {
-    // искажение умеренное: часть строк выходит за 15%, но при двух репликациях ДИ огромен
+    // a moderate distortion: some rows exceed 15%, but with two replications the CI is huge
     const two = reps(net(1.45)).slice(0, 2);
     const rep = backtest(net(1.45), LOG, two, { unitSec: H, windowLen: W });
     const edge = rep.rows.filter((r) => Math.abs(r.model - r.log) > 0.15 * Math.abs(r.log) && Number.isFinite(r.hi) && Math.abs(r.model - r.log) <= (r.hi - r.lo) / 2);
-    expect(edge.length).toBeGreaterThan(0); // сцена действительно различает «с ДИ» и «без ДИ»
+    expect(edge.length).toBeGreaterThan(0); // the scene really distinguishes "with CI" from "without CI"
     for (const r of edge) expect(r.match).toBe(false);
   });
 
   it('показатель с малой выборкой показан, но в счёт «похоже» не идёт', () => {
-    const tiny = LOG.slice(0, 30); // ~15 заявок: время прохода по классам — меньше 20 наблюдений
+    const tiny = LOG.slice(0, 30); // ~15 jobs: lead time by class has fewer than 20 observations
     const rep = backtest(net(), tiny, reps(net()), { unitSec: H, windowLen: W });
     const low = rep.rows.filter((r) => r.lowN);
     expect(low.length).toBeGreaterThan(0);

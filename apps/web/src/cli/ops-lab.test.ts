@@ -1,9 +1,9 @@
 /**
- * U3-П11 (этап 14) — `ops lab`: лаборатория для клиента на трёх кейсах docs/cases/* (автосервис, поликлиника,
- * ресторан). Стережёт: методика не извлекается (в HTML нет имён, id узлов, ключей модели, формул, распределений,
- * внешних запросов), каждое число — с пределами, клетки с допущением — с пометкой, скрипт — только показ таблицы
- * (node --check, размер, работает на заглушке DOM), невидимых символов нет, база сетки = тот же движок, что
- * `ops compare` (бит-в-бит), бюджет — отказ до счёта.
+ * `ops lab`: a client-facing lab on three docs/cases/* cases (car service, clinic, restaurant). Guards: the
+ * methodology cannot be extracted (the HTML has no names, node ids, model keys, formulas, distributions or external
+ * requests), every number has bounds, cells with an assumption are flagged, the script only shows the table
+ * (node --check, size, works on a DOM stub), no invisible characters, the grid base = the same engine as
+ * `ops compare` (bit for bit), the budget refuses before computing.
  */
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
@@ -32,7 +32,7 @@ const LAB_CASES: Array<{ c: string; knobs: string[]; cells: number }> = [
 
 const run = (c: string, k: string[], extra: Partial<LabArgs> = {}) => opsLab(caseText(c), join(CASES, c, 'model.json'), { net: join(CASES, c, 'model.json'), knobs: knobs(...k), out: 'x.html', ...W, ...extra });
 
-/** Внешний скрипт страницы (не JSON-данные). */
+/** The page's external script (not the JSON data). */
 const scriptOf = (html: string): string => { const m = /<script>\n([\s\S]*?)\n<\/script>/.exec(html); if (m === null) throw new Error('нет скрипта'); return m[1]!; };
 const dataOf = (html: string): { knobs: Array<{ label: string; levels: string[]; now: number }>; cells: Array<{ h: string; l: string[]; n: number[] }>; notes: string[] } => {
   const m = /<script type="application\/json" id="d">([\s\S]*?)<\/script>/.exec(html);
@@ -40,7 +40,7 @@ const dataOf = (html: string): { knobs: Array<{ label: string; levels: string[];
   return JSON.parse(m[1]!);
 };
 
-/** Ключи и термины движка, которых на странице быть не должно ни в каком виде (даже в скрипте). */
+/** Engine keys and terms that must not appear on the page in any form (even in the script). */
 const ENGINE_KEYS = ['serviceMean', 'serviceCv', 'lambda', 'servers', 'staffing', 'interarrival', 'skills', 'profile', 'route', 'lognormal', 'gamma', 'weibull', 'exponential', 'empirical', 'replicat', 'warmup', 'horizon', 'seed', 'percentile', 'quantile', 'simulat', 'симуля', 'Монте', 'fetch(', 'XMLHttpRequest', 'http:', 'https:', 'src=', 'import(', 'eval(', 'new Function'];
 
 describe('U3-П11 ops lab: три кейса', () => {
@@ -51,19 +51,19 @@ describe('U3-П11 ops lab: три кейса', () => {
       const r = doc.result!;
       expect(r.cells).toBe(L.cells);
       expect(r.refused).toEqual([]);
-      // фильтру не пришлось снимать ни одной строки — тексты лаборатории сами по себе чистые
+      // the filter did not have to drop a single line — the lab texts are clean by themselves
       expect(r.dropped).toEqual([]);
       const html = r.html;
       const net = netOf(L.c);
       const d = dataOf(html);
       expect(d.cells.length).toBe(L.cells);
-      // 1) утечки в видимом тексте и во всех строках данных — тем же фильтром, что у страницы собственника
-      // должность, общая для подписей ≥ 2 людей («Механик» у «Механик 1/2/3»), — не имя (roleWords); полные подписи людей — ниже, сырым поиском
+      // 1) leaks in the visible text and in all data strings — with the same filter as the owner page;
+      // a job title shared by the labels of ≥ 2 people ("Mechanic" in "Mechanic 1/2/3") is not a name (roleWords); full people labels are searched raw below
       const ctx0 = leakContext([net], ['Что будет, если…', ...d.knobs.flatMap((k) => [k.label, ...k.levels])]);
       const ctx = { ...ctx0, common: [...(ctx0.common ?? []), ...roleWords(net)] };
       const strings = [...htmlVisibleText(html.replace(/<script[\s\S]*?<\/script>/g, ' ')).split('\n'), ...d.notes, ...d.cells.flatMap((c) => [c.h, ...c.l])].filter((s) => s.trim() !== '');
       for (const s of strings) expect(ownerLeaks(s, ctx), s).toEqual([]);
-      // 2) по всему HTML (вместе со скриптом и данными): имена людей, id людей/шагов/отделов, ключи движка
+      // 2) across the whole HTML (script and data included): people names, ids of people/steps/departments, engine keys
       const word = (w: string): RegExp => new RegExp(`(?<![\\p{L}\\p{N}_])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'u');
       for (const p of net.resources ?? []) {
         expect(word(p.id).test(html), `id человека ${p.id}`).toBe(false);
@@ -74,26 +74,26 @@ describe('U3-П11 ops lab: три кейса', () => {
       for (const lv of net.levers ?? []) expect(word(lv.id).test(html), `id рычага ${lv.id}`).toBe(false);
       const other = [...(net.rules ?? []), ...(net.forks ?? []), ...(net.joins ?? []), ...(net.transits ?? []), ...((net.assets ?? []) as Array<{ id: string }>)];
       for (const x of other) expect(word(x.id).test(html), `id узла ${x.id}`).toBe(false);
-      // id, совпавший со словом из названия шага или отдела («ТО» в «ТО на подъёмнике»), — уже название бизнеса (как leakContext)
+      // an id that coincides with a word of a step or department name is already a business name (as in leakContext)
       const ownText = [...d.knobs.flatMap((k) => [k.label, ...k.levels]), ...net.stations.map((x) => x.label ?? ''), ...(net.departments ?? []).map((x) => x.title ?? '')].join('\n');
       for (const c of net.source.classes ?? []) if (!word(c.id).test(ownText)) expect(word(c.id).test(html), `id типа обращений ${c.id}`).toBe(false);
       for (const k of ENGINE_KEYS) expect(html.includes(k), `ключ движка ${k}`).toBe(false);
       expect(/[λρμσΣ∫√∑]/u.test(html)).toBe(false);
-      // 3) невидимые символы (правило владельца)
+      // 3) invisible characters
       for (const code of LAB_INVISIBLE) expect(html.includes(String.fromCharCode(code)), `U+${code.toString(16)}`).toBe(false);
-      // 4) каждое «≈ число» — с пределами (или честным «точность не оценена»)
+      // 4) every "≈ number" has bounds (or an honest "precision not estimated")
       for (const c of d.cells) for (const l of [...c.l, c.h]) {
         for (const m of l.matchAll(/≈ [^(]*\(([^)]*)\)/g)) expect(/^от .+ до .+$|точность не оценена|разброс меньше/.test(m[1]!), l).toBe(true);
         expect(/≈ [^(;.]*[.;]?$/.test(l), `число без пределов: ${l}`).toBe(false);
         expect(/теряется \d/.test(l) && !/теряется 0%/.test(l), `потери без пределов: ${l}`).toBe(false);
       }
-      // 5) пометки: в «как сейчас» — ни одной пометки ручки; клетка с ручкой не на «сейчас» — допущение этой ручки
+      // 5) flags: "as is now" has no knob flags; a cell with a knob off "now" carries that knob's assumption
       const nowIdx = d.knobs.reduce((i, k) => i * k.levels.length + k.now, 0);
       expect(d.cells[nowIdx]!.l.some((l) => l.startsWith('Это нынешнее положение'))).toBe(true);
       expect(d.cells[nowIdx]!.n.map((i) => d.notes[i]!).filter((t) => t.includes('не как сейчас'))).toEqual([]);
       const next = (nowIdx + 1) % d.cells.length;
       expect(d.cells[next]!.n.map((i) => d.notes[i]!).some((t) => t.includes('не как сейчас') && t.includes('допущение'))).toBe(true);
-      // 6) «на чём держится» — на странице
+      // 6) the "what it rests on" section is on the page
       expect(htmlVisibleText(html)).toContain('На чём держится');
     });
   }
@@ -110,7 +110,7 @@ describe('U3-П11 ops lab: три кейса', () => {
       writeFileSync(f, js, 'utf8');
       execFileSync(process.execPath, ['--check', f]);
     } finally { rmSync(dir, { recursive: true, force: true }); }
-    // заглушка DOM: элементы по id, ползунок со слушателем input
+    // DOM stub: elements by id, a slider with an input listener
     const els = new Map<string, { textContent: string; value: string; children: string[]; on?: () => void }>();
     const el = (id: string) => { let e = els.get(id); if (e === undefined) { e = { textContent: '', value: '', children: [] }; els.set(id, e); } return e; };
     const dataText = /<script type="application\/json" id="d">([\s\S]*?)<\/script>/.exec(html)![1]!;
@@ -131,7 +131,7 @@ describe('U3-П11 ops lab: три кейса', () => {
     const d = dataOf(html);
     const nowIdx = d.knobs.reduce((i, k) => i * k.levels.length + k.now, 0);
     expect(el('res').children).toEqual(d.cells[nowIdx]!.l);
-    // ползунок «люди» на последний уровень → клетка (последний, «как сейчас» потока)
+    // the "people" slider to the last level → cell (last, "as is now" for the flow)
     el('k0').value = String(d.knobs[0]!.levels.length - 1);
     el('k0').on!();
     const idx = (d.knobs[0]!.levels.length - 1) * d.knobs[1]!.levels.length + d.knobs[1]!.now;
@@ -160,19 +160,19 @@ describe('U3-П11 ops lab: три кейса', () => {
     const base = g.cells[g.base]!;
     const mean = base.p95!.reduce((a, b) => a + b, 0) / base.p95!.length;
     expect(mean).toBe(cmp.result!.rows[0]!.mean);
-    // люди: 1, 2 (сейчас — механики одной специальности), 4; поток: 1, 1,25 → клетка (1 чел, 1,25) против (4 чел, 1,25)
+    // people: 1, 2 (now — mechanics of one speciality), 4; flow: 1, 1.25 → cell (1 person, 1.25) against (4 people, 1.25)
     const at = (p: number, f: number) => g.cells[p * 2 + f]!;
     const m = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
     expect(m(at(0, 1).p95!)).toBeGreaterThan(m(at(2, 1).p95!));
   });
 
   it('подпись владельца: должность из подписей людей не подменяется ролью; уникальная подпись человека — снимается', () => {
-    // «Механик 1/2/3» — «Механик» общее у троих: должность; страница печатает подпись как есть (было: «сотрудник 2 («Цех»)»)
+    // "Mechanic 1/2/3" — "Mechanic" is shared by three people: a job title; the page prints the label as is
     const ok = run('autoservice', ['people:shop=1|Механики (с диагностикой)']).result!;
     expect(ok.dropped).toEqual([]);
     expect(dataOf(ok.html).knobs[0]!.label).toBe('Механики (с диагностикой)');
     expect(htmlVisibleText(ok.html)).not.toMatch(/сотрудник \d/);
-    // «Мастер цеха» — подпись одного человека: в подписи ручки это имя → строка снята и названа аналитику
+    // "Shop foreman" is one person's label: inside a knob label it is a name → the line is dropped and reported to the analyst
     const bad = run('autoservice', ['people:shop=1|Мастер цеха и механики']).result!;
     expect(bad.dropped.length).toBeGreaterThan(0);
     expect(bad.html.includes('Мастер цеха')).toBe(false);
@@ -185,7 +185,7 @@ describe('U3-П11 ops lab: три кейса', () => {
     const html = doc.result!.html;
     expect(html.match(/<\/script>/g)!.length).toBe(2);
     expect(dataOf(html).knobs[0]!.label).toBe('Поток </script><b>x');
-    // сводка клетки с потерями: вход — настоящая сетка, потери по повторам заданы той же формы (доля по каждому повтору)
+    // summary of a cell with losses: the input is a real grid, per-replication losses are given in the same form (a share per replication)
     const net = netOf('clinic');
     const ks = knobs('flow=0.8').map((k) => bindKnob(net, k, 168) as LabKnob);
     const g = labGrid(net, ks, { seed: W.seed, R: W.replications, warmup: W.warmup, horizon: W.horizon }, 168);
@@ -221,51 +221,51 @@ describe('U3-П11 ops lab: три кейса', () => {
     const upw = net.costs!.unitsPerWeek!;
     const ppl = bindKnob(net, knobs('people:shop=1,5')[0]!, upw) as LabKnob;
     expect(ppl.levels).toEqual(['1', '2 (сейчас)', '5']);
-    // в цехе ещё мастер, механик без диагностики и электрик — в группу не входят (другие навыки), подпись это говорит
+    // the shop also has a foreman, a mechanic without diagnostics and an electrician — not in the group (other skills), and the label says so
     expect(ppl.label).toBe('«Цех»: сколько людей основной специальности');
     const mechs = (n: SandboxNet) => (n.resources ?? []).filter((r) => r.department === 'shop' && JSON.stringify(Object.keys(r.skills ?? {}).sort()) === JSON.stringify(['DIAG', 'LIFT_REP', 'LIFT_TO'])).length;
     expect(mechs(applyKnob(net, ppl, 5, upw))).toBe(5);
     expect(mechs(applyKnob(net, ppl, 1, upw))).toBe(1);
     expect(applyKnob(net, ppl, 2, upw)).toBe(net);
-    // конец дня: +2 ч и −1 ч у суточной смены 9–18
+    // end of day: +2 h and −1 h for a daily 9–18 shift
     const s = { period: 24, steps: [{ until: 9, servers: 0 }, { until: 18, servers: 1 }, { until: 24, servers: 0 }], breaks: [{ from: 13, to: 14 }] };
     expect(shiftDayEnd(s, 2, 24)).toEqual({ period: 24, steps: [{ until: 9, servers: 0 }, { until: 20, servers: 1 }, { until: 24, servers: 0 }], breaks: [{ from: 13, to: 14 }] });
     expect(shiftDayEnd(s, -5, 24)).toEqual({ period: 24, steps: [{ until: 9, servers: 0 }, { until: 13, servers: 1 }, { until: 18, servers: 0 }, { until: 24, servers: 0 }] });
-    // ревью п.6: за сменой — дежурство «на вызове»; раньше конец дня → снятые часы «нет на месте», а не дежурство
+    // after the shift comes an on-call duty; an earlier end of day turns the removed hours into "absent", not on-call
     const oc = { period: 24, steps: [{ until: 9, servers: 0 }, { until: 18, servers: 1 }, { until: 22, servers: 0, onCall: { kind: 'deterministic', mean: 0.5 } }, { until: 24, servers: 0 }] };
     expect((shiftDayEnd(oc, -2, 24) as { steps: unknown[] }).steps).toEqual([{ until: 9, servers: 0 }, { until: 16, servers: 1 }, { until: 18, servers: 0 }, oc.steps[2], oc.steps[3]]);
     expect(shiftDayEnd(s, -9, 24)).toMatch(/исчезает/);
     expect(shiftDayEnd({ ...s, period: 168 }, 1, 24)).toMatch(/не суточное/);
-    // ревью п.5: смена до полуночи — «на 3 ч позже» не молчаливая копия «как сейчас», а отказ
+    // a shift until midnight — "3 h later" is a refusal, not a silent copy of "as is now"
     expect(shiftDayEnd({ period: 24, steps: [{ until: 8, servers: 0 }, { until: 24, servers: 1 }] }, 3, 24)).toMatch(/позже конца суток/);
     expect(bindKnob(net, knobs('hours:shop=7')[0]!, upw)).toMatch(/позже конца суток/);
-    // доля: остальные делят остаток в прежней пропорции, Σ = 1
+    // share: the others split the remainder in the previous proportion, Σ = 1
     const cl = netOf('clinic');
     expect(bindKnob(cl, knobs('share:запись=0.5')[0]!, 168)).toMatch(/нет подписи/);
     const sh = bindKnob(cl, knobs('share:запись=0.5|Запись')[0]!, 168) as LabKnob;
     const after = applyKnob(cl, sh, 0.5, 168).source.classes!;
     expect(after.reduce((a, c) => a + c.share, 0)).toBeCloseTo(1, 12);
     expect(after.find((c) => c.id === 'запись')!.share).toBe(0.5);
-    // ревью п.3: share — вес; веса ×4 (сумма 4) — та же доля «сейчас» и та же раскладка после ручки
+    // share is a weight; weights ×4 (sum 4) give the same "now" share and the same split after the knob
     const cl4: SandboxNet = { ...cl, source: { ...cl.source, classes: cl.source.classes!.map((c) => ({ ...c, share: c.share * 4 })) } };
     const sh4 = bindKnob(cl4, knobs('share:запись=0.5|Запись')[0]!, 168) as LabKnob;
     expect(sh4.levels).toEqual(sh.levels);
     const after4 = applyKnob(cl4, sh4, 0.5, 168).source.classes!;
     after4.forEach((c, i) => expect(c.share).toBeCloseTo(after[i]!.share, 12));
-    // ревью п.2: у типов свои профили — поток масштабирует и их (средний поток ×1,2)
+    // the types have their own profiles — the flow knob scales them too (mean flow ×1.2)
     const prof: SandboxNet = { ...cl, source: { ...cl.source, classes: cl.source.classes!.map((c) => ({ ...c, profile: cl.source.profile! })) } };
     const fl = bindKnob(prof, knobs('flow=1.2')[0]!, 168) as LabKnob;
     expect(totalArrivalRate(applyKnob(prof, fl, 1.2, 168))).toBeCloseTo(totalArrivalRate(prof) * 1.2, 9);
-    // ревью п.9: убирая людей, цель ручки не трогаем
+    // when removing people the knob target itself is not touched
     const byPerson = bindKnob(net, knobs('people:mech2=1')[0]!, upw) as LabKnob;
     expect((applyKnob(net, byPerson, 1, upw).resources ?? []).map((r) => r.id)).toContain('mech2');
-    // ревью п.1: при «1 механик» конец дня двигается механику, а не мастеру цеха
+    // with "1 mechanic" the end of day moves for the mechanic, not for the shop foreman
     const hk = bindKnob(net, knobs('hours:shop=2')[0]!, upw) as LabKnob;
     const one = cellNet(net, [ppl, hk], [0, 1], upw);
     const endOf = (n: SandboxNet, id: string) => (n.resources!.find((r) => r.id === id)!.staffing as { steps: Array<{ until: number; servers: number }> }).steps.filter((x) => x.servers > 0).at(-1)!.until;
     expect(endOf(one, 'foreman')).toBe(18);
     expect(endOf(one, 'mech1')).toBe(20);
-    // отказы привязки
+    // binding refusals
     expect(bindKnob(net, knobs('people:nope=2')[0]!, upw)).toMatch(/ни человека, ни отдела/);
     expect(bindKnob(net, knobs('servers:LIFT_TO=2')[0]!, upw)).toMatch(/не действует/);
     expect(bindKnob(net, knobs('people:shop=2')[0]!, upw)).toMatch(/отличное от нынешнего/);

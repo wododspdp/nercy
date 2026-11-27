@@ -1,21 +1,21 @@
 /**
- * Ф42 — интервал как визуальный примитив, а не как скобки в тексте.
+ * An interval as a visual primitive, not as brackets in text.
  *
- * Продукт держится на тезисе «оценка без интервала есть выдумка с видом факта».
- * Пока интервал печатался текстом `0.644 [0.562 … 0.736]`, он весил на экране
- * столько же, сколько сноска, — то есть тезис проповедовался, но не соблюдался.
+ * The product rests on the thesis "an estimate without an interval is an
+ * invention that looks like a fact". While the interval was printed as text
+ * `0.644 [0.562 … 0.736]`, it carried as much visual weight as a footnote — the
+ * thesis was preached but not followed.
  *
- * Здесь интервал — геометрия: точка оценки и усы на общей числовой оси, где
- * ноль всегда в кадре. Широта интервала кодируется ТРЕМЯ каналами — длиной уса,
- * подписью и (у тревожных степеней) штриховкой со значком. Цветом одним —
- * никогда: WCAG 1.4.1.
+ * Here an interval is geometry: the estimate point and whiskers on a shared
+ * number axis where zero is always in frame. Interval width is encoded by THREE
+ * channels — whisker length, a label and (for alarming degrees) hatching with an
+ * icon. Never by colour alone: WCAG 1.4.1.
  *
- * Два РАЗНЫХ источника разброса рисуются разными формами и не смешиваются:
- *   • шум прогона (±2·SE, лечится репликациями) — сплошная планка с засечками;
- *   • неопределённость параметров (диапазон сценариев, лечится только новыми
- *     данными) — штрихованная полоса другой геометрии.
- * Нарисовать их одинаково значило бы повторить ровно ту ошибку, ради которой
- * писался блок A.
+ * Two DIFFERENT sources of spread are drawn with different shapes and are not mixed:
+ *   • run noise (±2·SE, cured by replications) — a solid bar with ticks;
+ *   • parameter uncertainty (the scenario range, cured only by new data) — a
+ *     hatched band of another geometry.
+ * Drawing them alike would repeat the very mistake this primitive was written to avoid.
  */
 import {
   gradeInterval, relWhisker, fraction, crossesZero, REL_SPAN,
@@ -25,10 +25,10 @@ import {
 const PLOT_W = 156;
 const PLOT_H = 26;
 const MID = PLOT_H / 2;
-/** Планка Δприбыли шире: на ней сравниваются варианты между собой. */
+/** The Δprofit bar is wider: variants are compared with each other on it. */
 const GAIN_W = 210;
 
-/** Штриховка тревожного интервала: второй канал поверх длины уса. */
+/** Hatching of an alarming interval: a second channel on top of whisker length. */
 function Hatch({ id, stroke }: { id: string; stroke: string }): JSX.Element {
   return (
     <defs>
@@ -48,14 +48,14 @@ function gradeStroke(g: GradeInfo['grade']): string {
 }
 
 /**
- * Оценка на ОТНОСИТЕЛЬНОЙ шкале: ось от −50% до +50% от самой оценки, точка
- * оценки строго по центру. Так длина уса значит одно и то же в каждой строке
- * («на сколько процентов гуляет оценка»), и строки становятся сравнимыми:
- * сразу видно, какая величина замерена хуже всех. Асимметрия интервала
- * (Garwood, бутстрап) сохраняется — усы разной длины.
+ * An estimate on a RELATIVE scale: the axis runs from −50% to +50% of the estimate
+ * itself, the estimate point is exactly in the centre. So whisker length means
+ * the same in every row ("by how many percent the estimate wanders"), and rows
+ * become comparable: the worst measured quantity is seen at once. Interval
+ * asymmetry (Garwood, bootstrap) is kept — the whiskers differ in length.
  *
- * Ус, упёршийся в край шкалы, получает стрелку: неопределённость больше
- * половины оценки — сама по себе новость, и обрезать её молча нельзя.
+ * A whisker that hits the scale edge gets an arrow: uncertainty above half of
+ * the estimate is news in itself and must not be cut silently.
  */
 export function Estimate({
   value, lo, hi, n, unit = '', digits = 3,
@@ -86,7 +86,7 @@ export function Estimate({
         aria-label={`оценка ${fmt(value)}, интервал от ${fmt(lo)} до ${fmt(hi)} — ${grade.label}`}
       >
         {alarming && <Hatch id={hatchId} stroke={stroke} />}
-        {/* шкала: концы и четверти — рецессивные, они не данные */}
+        {/* scale: ends and quarters are recessive, they are not data */}
         <line x1={px(0)} y1={MID} x2={px(1)} y2={MID} stroke="var(--line)" strokeWidth={1} />
         {[0, 0.25, 0.75, 1].map((p) => (
           <line key={p} x1={px(p)} y1={MID - 4} x2={px(p)} y2={MID + 4} stroke="var(--line)" strokeWidth={1} />
@@ -98,7 +98,7 @@ export function Estimate({
         )}
         <line x1={x0} y1={MID - 7} x2={x0} y2={MID + 7} stroke={stroke} strokeWidth={2} />
         <line x1={x1} y1={MID - 7} x2={x1} y2={MID + 7} stroke={stroke} strokeWidth={2} />
-        {/* ус за краем шкалы — стрелка, а не тихий обрез */}
+        {/* a whisker beyond the scale edge is an arrow, not a silent cut */}
         {w.loClamped && <path d={`M${x0 - 2},${MID} l6,-5 v10 z`} fill={stroke} />}
         {w.hiClamped && <path d={`M${x1 + 2},${MID} l-6,-5 v10 z`} fill={stroke} />}
         <circle cx={xc} cy={MID} r={5} fill="var(--surface)" />
@@ -108,10 +108,10 @@ export function Estimate({
         {fmt(lo)} … {fmt(hi)}{n === undefined ? '' : ` · n=${n}`}
       </span>
       {/*
-        Подпись степени стоит у ВСЕХ, а не только у тревожных: ревью Ф42 (LOW-1)
-        показало, что «узкий» и «умеренный» различались одной лишь длиной планки —
-        нечислового канала между ними не было. Значок остаётся привилегией
-        тревожных степеней, иначе спокойные строки начинают шуметь наравне с ними.
+        The degree label is on ALL rows, not only the alarming ones: "narrow" and
+        "moderate" differed only by bar length — there was no non-numeric channel
+        between them. The icon stays a privilege of the alarming degrees,
+        otherwise calm rows become as noisy as they are.
       */}
       <span className={`note ${cls}`}>
         {grade.icon === '' ? '' : `${grade.icon} `}{grade.label}
@@ -120,7 +120,7 @@ export function Estimate({
   );
 }
 
-/** Легенда шкалы: без неё «±50%» приходится угадывать по делениям. */
+/** Scale legend: without it "±50%" has to be guessed from the ticks. */
 export function RelScaleLegend(): JSX.Element {
   return (
     <span className="note muted">
@@ -131,11 +131,11 @@ export function RelScaleLegend(): JSX.Element {
 }
 
 /**
- * Величина со знаком и ДВА источника разброса, нарисованные раздельно.
+ * A signed quantity and TWO sources of spread, drawn separately.
  *
- * Верхняя дорожка — шум прогона: сплошная планка ±2·SE. Нижняя — диапазон по
- * сценариям: штрихованная полоса. Если сценариев нет, нижней дорожки нет вовсе,
- * и это честнее пустой планки: «неизвестно» ≠ «ноль».
+ * The upper track is run noise: a solid ±2·SE bar. The lower one is the range
+ * over scenarios: a hatched band. With no scenarios there is no lower track at
+ * all, which is more honest than an empty bar: "unknown" ≠ "zero".
  */
 export function GainInterval({
   value, se, scenarioLo, scenarioHi, domain, fmt,
@@ -173,11 +173,11 @@ export function GainInterval({
       }
     >
       <Hatch id={hatchId} stroke={flips ? 'var(--crit-mark)' : 'var(--serious-mark)'} />
-      {/* базовая ось — рецессивная, она не данные */}
+      {/* the base axis is recessive, it is not data */}
       <line x1={1} y1={H - 1} x2={GAIN_W - 1} y2={H - 1} stroke="var(--line)" strokeWidth={1} />
-      {/* ноль: за ним выгода становится убытком — линия обязана быть видна и сплошной */}
+      {/* zero: beyond it a gain becomes a loss — the line must be visible and solid */}
       <line x1={zeroX} y1={1} x2={zeroX} y2={H - 1} stroke="var(--line-strong)" strokeWidth={1} />
-      {/* дорожка 1 — шум прогона: сплошная планка с засечками */}
+      {/* track 1 — run noise: a solid bar with ticks */}
       <rect
         x={Math.min(px(noiseLo), px(noiseHi))} y={yNoise - 2}
         width={Math.max(1, Math.abs(px(noiseHi) - px(noiseLo)))} height={4}
@@ -186,17 +186,17 @@ export function GainInterval({
       <line x1={px(noiseLo)} y1={yNoise - 6} x2={px(noiseLo)} y2={yNoise + 6} stroke="var(--s1)" strokeWidth={2} />
       <line x1={px(noiseHi)} y1={yNoise - 6} x2={px(noiseHi)} y2={yNoise + 6} stroke="var(--s1)" strokeWidth={2} />
       {/*
-        Ревью Ф42 (LOW-3): `fraction()` зажимает координату молча, и планка,
-        не поместившаяся в домен, выглядела бы просто короткой. Сейчас это
-        недосягаемо — домен строится из тех же значений (`signedDomain`, замок в
-        тестах), — но домен приходит параметром, и первый же внешний домен открыл
-        бы дыру без предупреждения. Стрелка стоит на страже этого случая.
+        `fraction()` clamps the coordinate silently, and a bar that did not fit
+        the domain would just look short. This is unreachable now — the domain is
+        built from the same values (`signedDomain`, locked in tests) — but the
+        domain comes as a parameter, and the first external domain would open a
+        hole without a warning. The arrow guards that case.
       */}
       {noiseLo < domain.min && <path d={`M${px(domain.min) - 1},${yNoise} l7,-5 v10 z`} fill="var(--s1)" />}
       {noiseHi > domain.max && <path d={`M${px(domain.max) + 1},${yNoise} l-7,-5 v10 z`} fill="var(--s1)" />}
       <circle cx={px(value)} cy={yNoise} r={5} fill="var(--surface)" />
       <circle cx={px(value)} cy={yNoise} r={3.6} fill="var(--ink)" />
-      {/* дорожка 2 — сценарии: другая форма, штриховка. Рисуется только если есть. */}
+      {/* track 2 — scenarios: another shape, hatching. Drawn only if present. */}
       {hasScenarios && (
         <>
           <rect
@@ -212,7 +212,7 @@ export function GainInterval({
   );
 }
 
-/** Легенда к двум дорожкам: без неё формы читаются как украшение. */
+/** Legend for the two tracks: without it the shapes read as decoration. */
 export function SpreadLegend({ hasScenarios }: { hasScenarios: boolean }): JSX.Element {
   return (
     <div className="note muted" style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>

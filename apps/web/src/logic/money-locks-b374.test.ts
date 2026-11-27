@@ -1,14 +1,14 @@
 /**
- * Б-374: замок «деньги стыков ≤ ожидание в очередях».
+ * Lock: "handoff money ≤ waiting in queues".
  *
- * Деньги стыков отделов (`departments.ts`: ожидание на входе ДОЖДАВШИХСЯ передач × цена часа) и «деньги ожидания»
- * роли в «Мотивации» (`roleEntryLoss`) — РАЗРЕЗ той же очереди, что и стоимость ожидания экрана денег/потерь
- * (`losses.ts`: ∫Lq dt × цена часа, Б-272). Разрез не может быть больше целого: визит, поступивший и законченный в
- * окне, прождал целиком внутри окна, а ∫Lq по окну содержит ожидание ВСЕХ (и не дождавшихся к горизонту, и ушедших,
- * и первых визитов, которые не стыки). Сверка была задана словами в методе — теперь замок на реальных прогонах.
+ * Money of department handoffs (`departments.ts`: entry waiting of SERVED handoffs × hourly price) and the "waiting money"
+ * of a role in "Motivation" (`roleEntryLoss`) are a SLICE of the same queue as the waiting cost of the money/losses screen
+ * (`losses.ts`: ∫Lq dt × hourly price). A slice cannot exceed the whole: a visit that arrived and finished within
+ * the window waited entirely inside the window, while ∫Lq over the window holds the waiting of EVERYONE (those not served by the horizon, those who left,
+ * and first visits, which are not handoffs). The reconciliation was stated in words in the method — now it is a lock on real runs.
  *
- * Цена — одна общая «*» (при ценах по классам `losses.ts` делит Lq долями λ·Wq — это оценка, неравенство
- * поклассово не гарантировано, поэтому замок на общей цене).
+ * The price is a single common "*" (with per-class prices `losses.ts` splits Lq by λ·Wq shares — an estimate; the inequality
+ * is not guaranteed per class, so the lock uses the common price).
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type RunResult } from '@ops/core';
@@ -18,7 +18,7 @@ import { lossMoneyOfRun } from './losses.js';
 import { toNetworkCfg, SANDBOX_SINK, type SandboxNet } from './sandbox.js';
 import { RENTAL_LIKE } from './motivation-rental.fixture.js';
 
-/** продажи ↔ склад с возвратом в продажи; пул из двух людей */
+/** sales ↔ warehouse with a return to sales; a pool of two people */
 const POOL_NET: SandboxNet = {
   source: { lambda: 0.5, cv: 1, route: 'S1' },
   departments: [{ id: 'sales', title: 'Продажи' }, { id: 'ops', title: 'Склад' }],
@@ -34,7 +34,7 @@ const POOL_NET: SandboxNet = {
   costs: { unitsPerWeek: 168, waitPerHour: { '*': 3 } },
 };
 
-/** цепочка трёх отделов на своих серверах, загрузка высокая — очереди длинные */
+/** a chain of three departments on their own servers, high utilization — long queues */
 const CHAIN_NET: SandboxNet = {
   source: { lambda: 0.85, cv: 1, route: 'A' },
   departments: [{ id: 'a', title: 'Приём' }, { id: 'b', title: 'Склад' }, { id: 'c', title: 'Доставка' }],
@@ -67,24 +67,24 @@ describe('Б-374: деньги стыков и мотивации ≤ стоим
       const prices = { waitPerHour: net.costs!.waitPerHour! };
       const queue = reps.map((r) => lossMoneyOfRun(r, W, prices).wait);
       const upw = net.costs!.unitsPerWeek!;
-      // по каждому повтору отдельно (один повтор — один журнал)
+      // for each replication separately (one replication — one log)
       reps.forEach((r, i) => {
         const d1 = departmentsFromReps(net, [r], RUN);
         const hand = d1.handoffs.reduce((a, h) => a + h.money!.perUnit, 0);
         expect(hand, `повтор ${i}`).toBeGreaterThan(0);
         expect(hand, `повтор ${i}`).toBeLessThanOrEqual(queue[i]! + 1e-9);
       });
-      // среднее по повторам — как в отчёте
+      // the mean over replications — as in the report
       const dep = departmentsFromReps(net, reps, RUN);
       const handMean = dep.handoffs.reduce((a, h) => a + h.money!.perUnit, 0);
       const queueMean = mean(queue);
       expect(handMean).toBeLessThanOrEqual(queueMean + 1e-9);
-      // «деньги ожидания» ролей (Мотивация) — Σ по ролям ≤ той же очереди в неделю
+      // "waiting money" of roles (Motivation) — Σ over roles ≤ the same queue per week
       const roles = (net.departments ?? []).map((d) => roleEntryLoss(net, dep, d.id).waitMoneyPerWeek ?? 0);
       const rolesSum = roles.reduce((a, b) => a + b, 0);
       expect(rolesSum).toBeGreaterThan(0);
       expect(rolesSum).toBeLessThanOrEqual(queueMean * upw + 1e-6);
-      // и сами деньги ролей — тот же разрез, что деньги стыков в неделю (одна формула при общей цене)
+      // and the role money itself is the same slice as handoff money per week (one formula at a common price)
       expect(rolesSum).toBeCloseTo(handMean * upw, 6);
     });
   }

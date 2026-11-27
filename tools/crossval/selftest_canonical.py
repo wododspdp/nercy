@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """
-Самопроверка ИНТЕРПРЕТАТОРА (simpy_engine.py) отдельной, каноничной SimPy-моделью M/M/1,
-написанной в учебном стиле (`with resource.request() as req`), без слоёв приёма и блокировок.
+Self-test of the INTERPRETER (simpy_engine.py) against a separate, canonical SimPy M/M/1 model
+written in textbook style (`with resource.request() as req`), without admission and blocking layers.
 
-Зачем: интерпретатор универсален, а значит сам может содержать ошибку постановки.
-Каноничная модель — третий кодовый маршрут: если интерпретатор разойдётся с ней на M/M/1,
-сломан интерпретатор, и до сравнения движков дело не доходит.
+Why: the interpreter is generic, so it can itself contain an error in the problem statement.
+The canonical model is a third code route: if the interpreter disagrees with it on M/M/1,
+the interpreter is broken, and the engines are not compared at all.
 
-Запуск:  .venv/Scripts/python.exe tools/crossval/selftest_canonical.py
+Run:  .venv/Scripts/python.exe tools/crossval/selftest_canonical.py
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ R = 40
 
 
 def canonical_mm1(seed: int) -> dict[str, float]:
-    """Учебный SimPy M/M/1: один Resource(capacity=1), FIFO, `with request()`."""
+    """Textbook SimPy M/M/1: one Resource(capacity=1), FIFO, `with request()`."""
     env = simpy.Environment()
     server = simpy.Resource(env, capacity=1)
     rng_a = random.Random(f"canon|{seed}|arr")

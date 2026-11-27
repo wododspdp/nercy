@@ -1,12 +1,12 @@
 /**
- * U2-П7 — замки пробелов кейсов про вывод и проверки (docs/cases/*\/GAPS.md):
- *  Б-820 «Главное» называет рейс / дорогу / внешнего участника и сильнейший рычаг торнадо, если затор не главный;
- *  Б-821 validate ⊇ отказы run (проба движка) — инвариант по всем моделям кейсов и примерам контракта;
- *  Б-822 вариант с наймом проходит validate (применённый рычаг убран из levers);
- *  Б-823 compare не награждает уход клиентов (потери рядом, вердикт с учётом ушедших, предупреждение).
+ * Locks for case gaps about output and checks (docs/cases/*\/GAPS.md):
+ *  the headline names a trip / road / external party and the strongest tornado lever when the jam is not the main factor;
+ *  validate ⊇ run refusals (engine probe) — an invariant over all case models and contract examples;
+ *  a variant with a hire passes validate (the applied lever is removed from levers);
+ *  compare does not reward customers leaving (losses alongside, a verdict accounting for those who left, a warning).
  *
- * Вход — от настоящих производителей: закоммиченные выходы `ops run`/`ops explain` кейсов, модели кейсов, сам CLI.
- * Запуск: npx vitest run apps/web/src/logic/u2p7-gaps.test.ts --minWorkers=1 --maxWorkers=1
+ * The input comes from real producers: committed `ops run`/`ops explain` outputs of the cases, the case models, the CLI itself.
+ * Run: npx vitest run apps/web/src/logic/u2p7-gaps.test.ts --minWorkers=1 --maxWorkers=1
  */
 import { describe, it, expect } from 'vitest';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -38,7 +38,7 @@ async function ops(argv: string[]): Promise<{ code: number; env: any }> {
 }
 const netOf = (c: string, f = 'net.json') => unmigrate(readJson(join(CASES, c, f)) as ModelPackage).net;
 
-/* ── Б-820 ─────────────────────────────────────────────────────────────── */
+/* ── the headline ─────────────────────────────────────────────────────── */
 
 describe('Б-820: «Главное» видит рейс, дорогу и внешнего участника', () => {
   it('склад (GAPS № 1): первая строка — ждут утреннего рейса, а не «все заняты»', () => {
@@ -49,15 +49,15 @@ describe('Б-820: «Главное» видит рейс, дорогу и вне
     expect(h.lines[0]!.value).toMatch(/^ждут рейса «.+» — \d+% всего времени ожидания и пути \(≈ [\d,]+ ч в среднем на вышедшую заявку\)$/);
     const ts = timeShares(r, net)!;
     expect(ts.parts[0]).toMatchObject({ kind: 'trip', id: 'WAVE_AM' });
-    // та же шкала: Σ долей = 1; на заявку — по Литтлу (heldMean ÷ поток), GAPS: «утренний рейс — 7,6 ч на заявку»
+    // the same scale: Σ of shares = 1; per job — by Little (heldMean ÷ flow); GAPS: "the morning trip — 7.6 h per job"
     expect(ts.parts.reduce((a, p) => a + p.share, 0)).toBeCloseTo(1, 12);
     expect(ts.parts[0]!.perJob!).toBeCloseTo(r.perTransit.find((t: any) => t.id === 'WAVE_AM').heldMean / r.throughput, 12);
     expect(ts.parts[0]!.perJob!).toBeGreaterThan(7);
-    // ревью: доехавшие, но не принятые, — своя часть (в сумме знаменателя), не пропадают
+    // those that arrived but were not accepted are a part of their own (in the denominator sum), not lost
     const blk = r.perTransit.find((t: any) => t.id === 'WAVE_AM').blockedMean;
     expect(ts.parts.find((p) => p.kind === 'blocked' && p.id === 'WAVE_AM')!.count).toBe(blk);
     expect(ts.total).toBeCloseTo(ts.parts.reduce((a, p) => a + p.count, 0), 12);
-    // прежние строки — на месте и прежние (новая строка только добавлена)
+    // the previous lines are in place and unchanged (the new line is only added)
     expect(h.lines.slice(1).map((l) => l.key)).toEqual(runHeadline({ ...r, perTransit: [] }, net).lines.map((l) => l.key));
     expect(h.lines.slice(1)).toEqual(runHeadline({ ...r, perTransit: [] }, net).lines);
   });
@@ -91,7 +91,7 @@ describe('Б-820: «Главное» видит рейс, дорогу и вне
     expect(mf).toMatchObject({ paramId: 'SUPPLY.tau', bottleneck: 'ASM' });
     expect(mf.bottleneckElasticity).toBeCloseTo(ex.levers.find((x: any) => x.paramId === 'ASM.tau').elasticity, 12);
     expect(mf.text).toMatch(/Поставщик/);
-    // рычаг на заторе — не «главное»; слабее вдвое — тоже нет
+    // a lever on the jam is not "the main factor"; half as strong — not either
     expect(mainFactorOf(net, 'SUPPLY', ex.lever, ex.levers, ex.headline)).toBeNull();
     expect(mainFactorOf(net, ex.bottleneck.id, { ...ex.lever, elasticity: 0.19 }, ex.levers, ex.headline)).toBeNull();
     expect(mainFactorOf(net, ex.bottleneck.id, { ...ex.lever, elasticity: 0.21 }, ex.levers, ex.headline)).not.toBeNull();
@@ -106,9 +106,9 @@ describe('Б-820: «Главное» видит рейс, дорогу и вне
   });
 });
 
-/* ── Б-821 ─────────────────────────────────────────────────────────────── */
+/* ── validate ⊇ run refusals ───────────────────────────────────────────── */
 
-/** все модели кейсов и примеры контракта: пакеты 1.0 и файлы конструктора 0.x */
+/** all case models and contract examples: 1.0 packages and 0.x builder files */
 function allModels(): string[] {
   const out: string[] = [];
   for (const c of readdirSync(CASES)) {
@@ -117,7 +117,7 @@ function allModels(): string[] {
       if (!existsSync(d)) continue;
       for (const f of readdirSync(d)) {
         if (!f.endsWith('.json')) continue;
-        // Б-868 (бэклог ветки d2-money-compare, чинит другой поток): прогон пула со сменами виснет — run на нём замок не гоняет; проба — отдельным тестом
+        // a known issue: the run of a pool with shifts hangs — the lock does not run `run` on it; the probe has a separate test
         if (c === 'sales-team' && f === 'net-wait.json') continue;
         const kind = (() => { try { return readJson(join(d, f)).kind; } catch { return undefined; } })();
         if (kind === 'ops-architect/model-package' || kind === 'ops-architect/sandbox-net') out.push(join(d, f));
@@ -128,10 +128,10 @@ function allModels(): string[] {
   return out.sort();
 }
 
-/** сделанные руками сочетания, которые движок отвергает только на старте прогона */
+/** hand-made combinations that the engine rejects only at the start of a run */
 function mutants(dir: string): string[] {
   const files = [join(CASES, 'manufacturing/net-preempt.json')];
-  // ресурс-место, которое ни один шаг не требует: движок «был бы молча проигнорирован»
+  // a place resource that no step requires: the engine would "silently ignore" it
   const ghost = readJson(join(CASES, 'manufacturing/net.json'));
   ghost.model.assets.push({ id: 'ghost', capacity: 1 });
   const g = join(dir, 'ghost-asset.json');
@@ -154,13 +154,13 @@ describe('Б-821: validate ⊇ отказы run — инвариант по вс
     const p = engineProbe(net, { maxEvents: 2, maxMs: 60_000 });
     expect(p).toMatchObject({ limit: expect.stringMatching(/^проба не завершилась: больше 2 событий/) });
     expect(engineProbe(net)).toBeNull();
-    // Б-868: модель, на которой прогон виснет (пул + смены), — проба в пределе возвращается
+    // the model on which the run hangs (pool + shifts) — the probe returns within the limit
     const t0 = Date.now();
     const w = importSandbox(readFileSync(join(CASES, 'sales-team/net-wait.json'), 'utf8')).net;
     const pw = engineProbe(w);
     expect(pw === null || 'limit' in pw).toBe(true);
     expect(Date.now() - t0).toBeLessThan(20_000);
-    // в линтере предел — предупреждение L190, ошибок от пробы нет
+    // in the linter the limit is warning L190, the probe gives no errors
     const lim = lintPackage(readJson(join(CASES, 'manufacturing/net.json')));
     expect(lim.issues.filter((i) => /^движок отклонит/.test(i.text))).toEqual([]);
   }, 60_000);
@@ -179,21 +179,21 @@ describe('Б-821: validate ⊇ отказы run — инвариант по вс
       let ran = 0;
       for (const f of files) {
         const r = await ops(['run', f, '--out', '-', '--R', '1', '--seed', '1', '--warmup', '0', '--horizon', '100']);
-        // окно одно на все модели; код 2 (аргументы) замок обесценил бы — его быть не должно
+        // one window for all models; exit code 2 (arguments) would make the lock worthless — it must not occur
         expect({ f, code: r.code }).not.toEqual({ f, code: 2 });
         if (r.code === 0) { ran++; continue; }
         refusedByRun.push(f);
         const v = await ops(['validate', f]);
         expect({ f, status: v.env.status, run: r.env.errors }).toMatchObject({ f, status: 'invalid' });
       }
-      // замок не пустой: отказы run в наборе есть (оба мутанта)
+      // the lock is not empty: the set does contain run refusals (both mutants)
       expect(refusedByRun.length).toBeGreaterThanOrEqual(2);
       expect(ran).toBeGreaterThan(20);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }, 600_000);
 });
 
-/* ── Б-822 ─────────────────────────────────────────────────────────────── */
+/* ── a variant with a hire ─────────────────────────────────────────────── */
 
 describe('Б-822: вариант с наймом — законный рычаг', () => {
   const HIRE: Array<[string, string]> = [['warehouse-delivery', 'night3'], ['manufacturing', 'asm5'], ['b2b-sales', 'ae4'], ['b2b-sales', 'sdr3']];
@@ -211,14 +211,14 @@ describe('Б-822: вариант с наймом — законный рычаг
         const val = await ops(['validate', out]);
         expect(val.env.errors).toEqual([]);
         expect(val.env.status).toBe('ok');
-        // закоммиченный вариант кейса — тот же файл (перегенерирован этим же ops variant)
+        // the committed case variant is the same file (regenerated by the same ops variant)
         expect(v).toEqual(readJson(join(CASES, c, `net-${lever}.json`)));
       } finally { rmSync(dir, { recursive: true, force: true }); }
     });
   }
 });
 
-/* ── Б-823 ─────────────────────────────────────────────────────────────── */
+/* ── compare and losses ────────────────────────────────────────────────── */
 
 const loss = (verdict: LossDelta['verdict'], diff: number): LossDelta => ({ share: 0.3, diff, ciLo: diff - 0.001, ciHi: diff + 0.001, verdict, material: (verdict === 'better' || verdict === 'worse') && Math.abs(diff) >= LOSS_MATERIAL_PP });
 
@@ -230,10 +230,10 @@ describe('Б-823: вердикт с учётом ушедших', () => {
     expect(verdictWithLosses('leadP95', 'indistinguishable', loss('better', -0.05))).toBe('better');
     expect(verdictWithLosses('leadP95', 'better', loss('better', -0.05))).toBe('better');
     expect(verdictWithLosses('leadP95', 'worse', loss('worse', 0.05))).toBe('worse');
-    // несущественно (< 1 п.п.) или неразличимо — вердикт метрики
+    // insignificant (< 1 p.p.) or indistinguishable — the metric's verdict
     expect(verdictWithLosses('leadP95', 'better', loss('worse', 0.009))).toBe('better');
     expect(verdictWithLosses('leadP95', 'better', loss('indistinguishable', 0.2))).toBe('better');
-    // метрика, где ушедшие уже учтены, — как есть
+    // a metric where those who left are already accounted for — as is
     expect(verdictWithLosses('throughput', 'better', loss('worse', 0.29))).toBe('better');
     expect(verdictWithLosses('profit', 'better', loss('worse', 0.29))).toBe('better');
     expect(verdictWithLosses('leadP95', 'not-run', loss('worse', 0.29))).toBe('not-run');
@@ -253,7 +253,7 @@ describe('Б-823: вердикт с учётом ушедших', () => {
     expect(v.loss.verdict).toBe('worse');
     expect(v.loss.diff).toBeGreaterThan(0.1);
     expect(v.loss.ciLo).toBeGreaterThan(0);
-    // та же доля, что в строке (среднее по повторам ≈ объединённая)
+    // the same share as in the row (the mean over replications ≈ the pooled one)
     expect(v.loss.share).toBeCloseTo(v.lossShare, 1);
     expect(v.verdictWithLosses).toBe('trade-off');
     expect(r.env.result.warnings.some((w: string) => /куплено уходом клиентов/.test(w))).toBe(true);

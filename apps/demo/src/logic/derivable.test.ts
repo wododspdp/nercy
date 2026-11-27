@@ -1,21 +1,20 @@
 /**
- * ЗАМКИ НА ГЛАВНОЕ ОБЕЩАНИЕ СТРАНИЦЫ: «каждая строка раскладывается на
- * множители — можно пересчитать самому».
+ * LOCKS ON THE PAGE'S MAIN PROMISE: "every line breaks down into factors —
+ * you can recompute it yourself".
  *
- * 🔴 ЗАВЕДЕНО ПОСЛЕ ДВУХ НЕЗАВИСИМЫХ РЕВЬЮ, КОТОРЫЕ ПОЙМАЛИ ОБРАТНОЕ. Замеры на
- * боевом коде до правки:
- *   • «35 заявок × 13–20% × 22–30% × $1,2k» перемножается в $1 201–2 520, а
- *     справа стояло «$858–1,8k»;
- *   • «3–5 ч/нед × 4,33 × $10–$15» = $130–325, справа «$4–10» — расхождение 34×;
- *   • две строки с ПОБУКВЕННО одинаковыми множителями показывали $286–714 и
- *     $157–393.
- * Причина одна: сумма масштабировалась перекрытием и потолками, а подписи —
- * никогда. Скептик проверяет первую строку за двадцать секунд; поймав такое
- * расхождение, он не читает страницу дальше и прав.
+ * 🔴 The opposite was once true. Measurements on production code before the fix:
+ *   • "35 leads × 13–20% × 22–30% × $1.2k" multiplies to $1,201–2,520, while
+ *     the right side showed "$858–1.8k";
+ *   • "3–5 h/week × 4.33 × $10–$15" = $130–325, the right side showed "$4–10" —
+ *     a 34× discrepancy;
+ *   • two lines with LITERALLY identical factors showed $286–714 and $157–393.
+ * One cause: the sum was scaled by overlap and caps, the labels never were.
+ * A sceptic checks the first line in twenty seconds; having caught such a
+ * discrepancy they stop reading the page, and rightly so.
  *
- * Проверка идёт ПО ВСЕЙ СЕТКЕ ПРЕСЕТОВ (все комбинации ответов масштаба) и по
- * всем подмножествам симптомов, где перекрытия и потолки реально срабатывают —
- * выборочная проверка одного расклада именно эти случаи и пропускала.
+ * The check runs over THE WHOLE PRESET GRID (all combinations of scale answers)
+ * and over all symptom subsets where overlaps and caps actually trigger — a
+ * spot check of one configuration missed exactly those cases.
  */
 import { describe, expect, it } from 'vitest';
 import { CAPACITY, CURRENCIES, HOURLY_COST_BY_STAFF, PAYROLL_COVERAGE, RECOVERY, type Range } from '../config/estimates.js';
@@ -30,7 +29,7 @@ const ПОТОК = SYMPTOM_TO_NODE.filter((m) => m.channel === 'leak').map((m) =
 const ТРУД = SYMPTOM_TO_NODE.filter((m) => m.channel === 'time').map((m) => m.symptomId);
 const ТИПОВЫЕ = ['chat-leads', 'lost-followup', 'no-status', 'manual-report', 'bus-factor'];
 
-/** Полная сетка ответов масштаба: все комбинации всех пресетов. */
+/** Full grid of scale answers: all combinations of all presets. */
 function сетка(): ScaleAnswers[] {
   const out: ScaleAnswers[] = [];
   for (const employees of presets('employees'))
@@ -66,14 +65,14 @@ describe('число выводимое: строка равна произве�
         }
       }
     }
-    // страховка от «прогон ничего не проверил»: сетка обязана быть непустой
+    // guard against "the run checked nothing": the grid must be non-empty
     expect(проверено).toBeGreaterThan(10000);
   });
 
   /**
-   * Часы — произведение ТОЛЬКО множителей, помеченных `hourly`. Ставка часа и
-   * доля реализуемости переводят работу в деньги, но количества работы не
-   * меняют; перекрытие и предел рабочего времени — меняют.
+   * Hours are the product of ONLY the factors marked `hourly`. The hourly rate
+   * and the realisable share convert work into money but do not change the
+   * amount of work; the overlap and the working-time limit do.
    */
   it('часы равны произведению своих множителей, а не всех подряд', () => {
     for (const s of сетка()) {
@@ -91,24 +90,24 @@ describe('число выводимое: строка равна произве�
   });
 
   /**
-   * 🔴 ЗАМОК НА САМ СПОСОБ ПРАВКИ. Если кто-то снова изменит сумму строки
-   * напрямую (`line.amount = scaleRange(...)`), проверки выше покраснеют — но
-   * только если множитель ВООБЩЕ был добавлен. Здесь проверяется обратное:
-   * что перекрытие и потолки действительно ПОЯВЛЯЮТСЯ на экране подписью.
+   * 🔴 LOCK ON THE WAY OF EDITING ITSELF. If someone changes a line's sum
+   * directly again (`line.amount = scaleRange(...)`), the checks above turn red —
+   * but only if the factor was added AT ALL. Here we check the opposite: that
+   * the overlap and the caps really APPEAR on screen as a label.
    */
   it('перекрытие и потолок видны подписью, а не только числом', () => {
     const перекрытие = estimate(ПОТОК, { employees: 4, leads: 100, check: 1000, margin: 0.4, currency: USD });
     const подписи = перекрытие.lines.flatMap((l) => l.factors.map((f) => f.label));
     expect(подписи.some((l) => l.includes('остаток потока')), 'каскад перекрытия невидим на экране').toBe(true);
 
-    // сцена, где потолок гарантированно связывает: людей много, денег мало
+    // a scene where the cap is guaranteed to bind: many people, little money
     const упёрлось = estimate(ALL, { employees: 60, leads: 100, check: 300, margin: 0.6, currency: USD });
     expect(упёрлось.capped.time || упёрлось.capped.money).toBe(true);
     const подписи2 = упёрлось.lines.flatMap((l) => l.factors.map((f) => f.label));
     expect(подписи2.some((l) => l.startsWith('предел')), 'потолок срезал сумму молча').toBe(true);
   });
 
-  /** Доля реализуемости обязана стоять В СТРОКЕ: это ответ на «часы = зарплата». */
+  /** The realisable share must be IN THE LINE: it answers "hours = payroll". */
   it('в строке ручного труда виден множитель «превращается в деньги»', () => {
     const est = estimate(['manual-report'], { employees: 4, leads: 35, check: 1200, margin: 0.4, currency: USD });
     const f = est.lines[0]!.factors.find((x) => x.label === 'превращается в деньги');
@@ -120,15 +119,16 @@ describe('число выводимое: строка равна произве�
 
 describe('потолок остаётся аварийным срезом, а не формулой ответа', () => {
   /**
-   * 🔴 ЗАМЕР РЕВЬЮ ДО ПРАВКИ: при любых двух и более симптомах потолок связывал
-   * в 125 раскладах из 125, а в 46 из них итог равнялся РОВНО доле выручки.
-   * Страница отвечала не «столько теряет ваш процесс», а «доля × ваш оборот»:
-   * вторая галочка почти удваивала число, следующие двенадцать добавляли 15%.
+   * 🔴 MEASUREMENT BEFORE THE FIX: with any two or more symptoms the cap bound in
+   * 125 of 125 configurations, and in 46 of them the total was EXACTLY the
+   * revenue share. The page answered not "this is what your process loses" but
+   * "share × your turnover": the second tick nearly doubled the number, the next
+   * twelve added 15%.
    *
-   * Порог — из СОБСТВЕННОГО замера после правки: на согласованных раскладах
-   * типовой набор не упирается в потолок НИ РАЗУ (k = 1,00 даже в минимуме).
-   * Оставлен запас в 10%, чтобы замок ловил возврат к старому поведению, а не
-   * шум от правки одного коэффициента.
+   * The threshold comes from OUR OWN measurement after the fix: on consistent
+   * configurations the typical set NEVER hits the cap (k = 1.00 even at the
+   * minimum). A 10% margin is left so the lock catches a return to the old
+   * behaviour, not noise from tuning one coefficient.
    */
   it('на типовом наборе и согласованных ответах потолок почти не связывает', () => {
     const согласованные = сетка().filter((s) => consistencyOf(s).ok);
@@ -142,10 +142,10 @@ describe('потолок остаётся аварийным срезом, а н
   });
 
   /**
-   * 🔴 «ЗАЧЕМ ТОГДА ЧЕТЫРНАДЦАТЬ ПУНКТОВ». До правки на крупной компании первая
-   * галочка давала $8,9–19k, вторая $16–33k (упор в потолок), а следующие
-   * двенадцать добавляли 15%. Ответ обязан зависеть от того, что человек
-   * отметил, — иначе чек-лист декоративен.
+   * 🔴 "THEN WHY FOURTEEN ITEMS". Before the fix, for a large company the first
+   * tick gave $8.9–19k, the second $16–33k (hitting the cap), and the next
+   * twelve added 15%. The answer must depend on what the user ticked — otherwise
+   * the checklist is decorative.
    */
   it('итог растёт с числом отмеченных пунктов, а не упирается со второй галочки', () => {
     const s: ScaleAnswers = { employees: 25, leads: 260, check: 1200, margin: 0.4, currency: USD };
@@ -158,11 +158,11 @@ describe('потолок остаётся аварийным срезом, а н
   });
 
   /**
-   * 🔴 ЗАМОК ЗАВЕДЁН ПО ВЫЖИВШЕЙ МУТАЦИИ. Снятие потолка по прибыли для строк
-   * потока и рисков (`kMoney`) переживало весь набор: общий потолок `kTotal`
-   * подхватывал большинство раскладов, и разницы не было видно. Нужна сцена,
-   * где связывает ИМЕННО `kMoney` — много потерь потока при скромном ручном
-   * труде, то есть штат маленький, а поток большой.
+   * 🔴 LOCK ADDED AFTER A SURVIVING MUTATION. Removing the profit cap for flow
+   * and risk lines (`kMoney`) survived the whole suite: the overall cap `kTotal`
+   * picked up most configurations and no difference was visible. We need a scene
+   * where `kMoney` SPECIFICALLY binds — large flow losses with modest manual
+   * work, i.e. a small headcount and a large flow.
    */
   it('потолок по прибыли режет поток и риски отдельно от общего потолка', () => {
     const s: ScaleAnswers = { employees: 2, leads: 600, check: 1200, margin: 0.4, currency: USD };
@@ -172,11 +172,11 @@ describe('потолок остаётся аварийным срезом, а н
       .filter((l) => !l.absorbed && l.channel !== 'time')
       .reduce((a, l) => a + l.amount.high, 0);
     expect(поток).toBeLessThanOrEqual(monthlyProfit(s).high * CAPACITY.maxShareOfMargin + 1e-6);
-    // и предел обязан быть виден подписью в самой строке
+    // and the limit must be visible as a label in the line itself
     expect(est.lines.some((l) => l.factors.some((f) => f.label.startsWith('предел')))).toBe(true);
   });
 
-  /** Потолок часов остаётся: больше рабочего времени, чем есть, потерять нельзя. */
+  /** The hours cap stays: you cannot lose more working time than there is. */
   it('часы никогда не превышают доли фонда рабочего времени', () => {
     for (const s of сетка()) {
       const est = estimate(ALL, s);
@@ -188,11 +188,11 @@ describe('потолок остаётся аварийным срезом, а н
 
 describe('ставка часа зависит от размера компании', () => {
   /**
-   * 🔴 ЗАМОК ЗАВЕДЁН ПО ВЫЖИВШЕЙ МУТАЦИИ: сплющивание ступеней в одну ставку
-   * не поймал никто. Ревью поймало обратное на живом экране — компании из
-   * 16–40 человек показывалась ставка исполнителя маленькой фирмы, и читатель
-   * отвечал «у меня людей дешевле нет». Ставка видна прямо в строке, поэтому
-   * одна неверная цифра обесценивает весь столбик.
+   * 🔴 LOCK ADDED AFTER A SURVIVING MUTATION: collapsing the tiers into a single
+   * rate was caught by nothing. The opposite was caught on a live screen — a
+   * company of 16–40 people was shown a small firm's worker rate, and the reader
+   * replied "I have no cheaper people". The rate is visible right in the line,
+   * so one wrong figure devalues the whole column.
    */
   it('ступени строго растут и различимы на экране', () => {
     for (let i = 1; i < HOURLY_COST_BY_STAFF.length; i++) {
@@ -202,7 +202,7 @@ describe('ставка часа зависит от размера компан�
       expect(тек.high, `ступень ${i}: верх не вырос`).toBeGreaterThan(пред.high);
       expect(тек.low).toBeLessThan(тек.high);
     }
-    // и это доходит до строки расчёта, а не остаётся в конфиге
+    // and it reaches the estimate line instead of staying in the config
     const s = (employees: number): ScaleAnswers => ({ employees, leads: 35, check: 1200, margin: 0.4, currency: USD });
     const малый = estimate(['manual-report'], s(3)).lines[0]!.factors.find((f) => f.label === 'час работы')!;
     const крупный = estimate(['manual-report'], s(25)).lines[0]!.factors.find((f) => f.label === 'час работы')!;
@@ -213,9 +213,9 @@ describe('ставка часа зависит от размера компан�
 
 describe('гард согласованности ответов', () => {
   /**
-   * Расклад «10 человек / 100 заявок / чек $300» выбирается тремя нажатиями и
-   * выглядит правдоподобно, но по модели даёт фонд оплаты труда втрое выше
-   * выручки. Показывать на нём число нельзя ни при каких коэффициентах.
+   * The configuration "10 people / 100 leads / $300 check" is picked with three
+   * taps and looks plausible, but per the model it gives a payroll three times
+   * the revenue. No number may be shown for it under any coefficients.
    */
   it('ловит расклад, где прибыль не покрывает даже фонда оплаты труда', () => {
     const плохой: ScaleAnswers = { employees: 10, leads: 100, check: 300, margin: 0.22, currency: USD };
@@ -235,8 +235,9 @@ describe('гард согласованности ответов', () => {
   });
 
   /**
-   * Гард обязан быть привязан к ПАРАМЕТРУ, а не к порогу «на глаз»: проверяем,
-   * что решение меняется ровно на границе `PAYROLL_COVERAGE`, а не в стороне.
+   * The guard must be tied to the PARAMETER, not to an eyeballed threshold: we
+   * check that the decision flips exactly at the `PAYROLL_COVERAGE` boundary,
+   * not somewhere nearby.
    */
   it('решение меняется именно на границе PAYROLL_COVERAGE', () => {
     const s: ScaleAnswers = { employees: 4, leads: 100, check: 1000, margin: 0.4, currency: USD };
@@ -244,13 +245,13 @@ describe('гард согласованности ответов', () => {
     const нужнаяПрибыль = PAYROLL_COVERAGE * payroll;
     const текущая = monthlyProfit(s).high;
     expect(consistencyOf(s).ok).toBe(текущая >= нужнаяПрибыль);
-    // чуть ниже границы — отвергается, чуть выше — принимается
+    // just below the boundary — rejected, just above — accepted
     const k = нужнаяПрибыль / текущая;
     expect(consistencyOf({ ...s, margin: s.margin * k * 0.99 }).ok).toBe(false);
     expect(consistencyOf({ ...s, margin: s.margin * k * 1.01 }).ok).toBe(true);
   });
 
-  /** Гард не должен отсекать больше половины сетки — иначе он не гард, а фильтр. */
+  /** The guard must not cut off more than half of the grid — otherwise it is a filter, not a guard. */
   it('не отсекает большинство осмысленных раскладов', () => {
     const g = сетка();
     const ok = g.filter((s) => consistencyOf(s).ok);
@@ -260,8 +261,8 @@ describe('гард согласованности ответов', () => {
 
 describe('вероятность остаётся вероятностью', () => {
   /**
-   * 🔴 ЗАМЕР РЕВЬЮ: выбор «каждый месяц» давал `around(1)` и на экран выходила
-   * «вероятность в месяц 82–118%». Обрезка стояла ДО размытия вилки.
+   * 🔴 MEASURED: choosing "every month" gave `around(1)` and the screen showed
+   * "probability per month 82–118%". Clamping happened BEFORE the range was widened.
    */
   it('уточнение «каждый месяц» не даёт вероятности больше 100%', () => {
     const s: ScaleAnswers = { employees: 4, leads: 100, check: 1000, margin: 0.4, currency: USD };
@@ -271,9 +272,9 @@ describe('вероятность остаётся вероятностью', () 
       expect(f.mul.high, `${timesPerYear} раз в год дало ${(f.mul.high * 100).toFixed(0)}%`).toBeLessThanOrEqual(1);
       expect(f.mul.low).toBeGreaterThan(0);
       /**
-       * И на ЭКРАНЕ тоже: проверка `mul` ловит модель, но подпись собирается
-       * отдельным форматированием — ревью поймало «82–118%» именно глазами.
-       * Сотня допустима, всё что выше — нет.
+       * And ON SCREEN too: the `mul` check catches the model, but the label is built
+       * by separate formatting — "82–118%" was caught by eye. One hundred is
+       * allowed, anything above is not.
        */
       for (const n of f.value.match(/\d+/g) ?? []) {
         expect(Number(n), `на экране осталось «${f.value}»`).toBeLessThanOrEqual(100);
@@ -284,8 +285,8 @@ describe('вероятность остаётся вероятностью', () 
 
 describe('ручной труд зависит от потока заказов там, где работа на каждый заказ', () => {
   /**
-   * 🔴 ЗАМЕР РЕВЬЮ: «счета и договоры набиваем руками» показывал одинаковые
-   * 33–56 часов при 12 заявках в месяц и при 600.
+   * 🔴 MEASURED: "we type invoices and contracts by hand" showed the same 33–56
+   * hours at 12 leads a month and at 600.
    */
   it('документы по заказу растут с потоком, недельная сводка — нет', () => {
     const s = (leads: number): ScaleAnswers => ({ employees: 4, leads, check: 1200, margin: 0.4, currency: USD });

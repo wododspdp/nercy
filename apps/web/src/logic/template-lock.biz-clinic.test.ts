@@ -1,6 +1,6 @@
 /**
- * Б-332 (w3-speed 24.11): замки заготовки «biz-clinic» × 5 сидов — своим файлом (свой воркер в общем прогоне); тело —
- * `template-lock.helper.ts`, реестр «файл на каждую проверенную заготовку» — `template-lock.guard.test.ts`.
+ * Locks of the "biz-clinic" template × 5 seeds — in its own file (its own worker in the common run); the body is
+ * `template-lock.helper.ts`, the registry "a file per checked template" is `template-lock.guard.test.ts`.
  */
 import { templateLockSuite } from './template-lock.helper.js';
 

@@ -1,6 +1,6 @@
 /**
- * С4 (06.11): ссылка из окна «Схема» в карточку Справочника. С текстом — сам текст кликабелен
- * («нет в смене 62%» → «Причина ожидания»); без текста — значок 📖 рядом с подписью поля.
+ * A link from the diagram window to a reference card. With text — the text itself is clickable
+ * (e.g. an off-shift share → the "wait cause" card); without text — a 📖 icon next to the field label.
  */
 import type { JSX, ReactNode } from 'react';
 import { useStore } from '../store.js';

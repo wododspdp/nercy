@@ -1,16 +1,16 @@
 /**
- * ЗАМКИ ПО UX-АУДИТУ ХВОСТА ЭКРАНА И ПЕЧАТНОГО ЛИСТА (2026-09-24).
+ * REGRESSION TESTS FOR THE END OF THE RESULT SCREEN AND THE PRINTED SHEET.
  *
- * Каждый замок — на дефект, который аудит нашёл на живой странице или в PDF:
- *  1. На бумаге не было ни одного контакта: лист, пересланный партнёру, не вёл
- *     никуда. Теперь на печати стоит адрес разбора из той же цели, что у
- *     кнопки, а у ссылок статьи и оффера печатается их адрес.
- *  2. На бумаге оставались экранные призывы «Нажмите…» и блок «Переслать».
- *  3. На листе не было ни даты, ни ответов, на которых стоит расчёт.
- *  4. Строка оффера открывалась без `noreferrer` — мутация аудита выжила.
- *  5. `color-scheme: dark` на светлой странице красил браузерные умолчания.
+ * Each test covers a defect found on the live page or in the PDF:
+ *  1. There was no contact on paper: a sheet forwarded to a partner led
+ *     nowhere. Print now carries the review address from the same target as
+ *     the button, and article and offer links print their URL.
+ *  2. On-screen prompts "Click…" and the "Forward" block stayed on paper.
+ *  3. The sheet had neither a date nor the answers the estimate rests on.
+ *  4. The offer line opened without `noreferrer` — a mutation survived.
+ *  5. `color-scheme: dark` on a light page recoloured browser defaults.
  *
- * Файл `.test.ts`, а не `.tsx`: корневой vitest собирает только `.test.ts`.
+ * The file is `.test.ts`, not `.tsx`: the root vitest only collects `.test.ts`.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -32,7 +32,7 @@ const USD = CURRENCIES[0]!;
 const scale: ScaleAnswers = { employees: 4, leads: 35, check: 1200, margin: 0.4, currency: USD };
 const IDS = ['chat-leads', 'owner-decides-all', 'manual-report'];
 
-/** Копия приёма из `guard.test.ts`: замок читает КОД, а не комментарий рядом. */
+/** A copy of the technique from `guard.test.ts`: the test reads the CODE, not the comment next to it. */
 function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/.*$/gm, '$1');
 }
@@ -50,7 +50,7 @@ function screen(): string {
   );
 }
 
-/** Правила внутри `@media print` из `print.css`, без комментариев. */
+/** Rules inside `@media print` from `print.css`, without comments. */
 function printRules(): Array<{ selectors: string[]; body: string }> {
   const css = stripComments(readFileSync(join(here, '..', 'print.css'), 'utf8'));
   const start = css.indexOf('@media print');
@@ -76,9 +76,10 @@ function ruleFor(selector: string, prop: RegExp): boolean {
 }
 
 /**
- * Что останется на бумаге: разметка экрана без элементов с классом `no-print`
- * (и без всего внутри них). Разбор по тегам, без DOM: у каждого открывающего
- * тега с `no-print` ищется парный закрывающий с учётом вложенности.
+ * What remains on paper: the screen markup without elements with the
+ * `no-print` class (and everything inside them). Tag-based parsing without a
+ * DOM: for every opening tag with `no-print` the matching closing tag is
+ * found, nesting-aware.
  */
 function printable(html: string): string {
   let out = html;
@@ -110,7 +111,7 @@ describe('бумага ведёт к разговору', () => {
 
     const tg = buildCtaTarget(est, scale, '@ops_team', 'https://example.com/#contact')!;
     expect(tg.kind).toBe('telegram');
-    // на бумагу не уходит текст сообщения с расчётом — только адрес чата
+    // the message text with the estimate does not go to paper — only the chat address
     expect(ctaAddress(tg)).toBe('t.me/ops_team');
 
     const path = buildCtaTarget(est, scale, '', 'https://example.com/team')!;
@@ -122,9 +123,9 @@ describe('бумага ведёт к разговору', () => {
     const cta = buildCtaTarget(estimate(IDS, scale), scale)!;
     expect(cta, 'боевая цель разбора пропала — строке не из чего взять адрес').not.toBeNull();
     const line = COPY.pdf.contact(ctaAddress(cta));
-    // адрес — от БОЕВОЙ цели (24.09 владелец вписал личку), а не зашитая строка:
-    // замок ветвится по каналу, как result-cta-branches, и не краснеет от смены
-    // контакта; расчёт в поле ввода на бумагу не уходит
+    // the address comes from the PRODUCTION target, not a hard-coded string: the
+    // test branches by channel, like result-cta-branches, and does not fail when
+    // the contact changes; the estimate in the input field does not go to paper
     const handle = COPY.cta.telegram.trim().replace(/^@/, '');
     expect(line).toContain(handle !== '' ? `t.me/${handle}` : 'example.com/#contact');
     expect(line, 'на бумагу уехал текст сообщения с расчётом').not.toContain('text=');
@@ -150,7 +151,7 @@ describe('на бумаге нет экранного', () => {
     expect(html).toContain(COPY.result.precisionTap);
     const paper = printable(html);
     expect(paper).not.toMatch(/Нажмите|нажати/);
-    // смысловая часть подсказок остаётся и на бумаге
+    // the meaningful part of the hints stays on paper too
     expect(paper).toContain(COPY.result.breakdownHint);
     expect(paper).toContain(COPY.result.mapHint);
   });
@@ -180,10 +181,11 @@ describe('на бумаге нет экранного', () => {
   });
 
   /**
-   * 🔴 СТРОКА КАНАЛА АВТОРА — КНОПКА-ССЫЛКА «Читать канал», добавлена 24.09 в
-   * master мимо правила печати. На листе она не нажимается и адреса не несёт.
-   * Замок двойной: класс реально стоит на экране результата (иначе правило
-   * печати целилось бы в пустоту), и печать его прячет.
+   * 🔴 THE AUTHOR'S CHANNEL LINE is a "Read the channel" link-button that was
+   * once added without a print rule. On a sheet it cannot be clicked and
+   * carries no address. The test is twofold: the class is really present on the
+   * result screen (otherwise the print rule would target nothing), and print
+   * hides it.
    */
   it('строка канала автора с кнопкой на лист не попадает', () => {
     const html = screen();
@@ -193,9 +195,10 @@ describe('на бумаге нет экранного', () => {
   });
 
   /**
-   * Замер PDF в Chromium: `break-after: avoid` на заголовке и вводных строках
-   * ПО ОТДЕЛЬНОСТИ не удержал их с таблицей — браузер разорвал вводную строку
-   * посередине. Держит только обёртка `bhead`: одним куском и без разрыва после.
+   * Measured on a PDF in Chromium: `break-after: avoid` on the heading and the
+   * intro lines SEPARATELY did not keep them with the table — the browser broke
+   * an intro line in the middle. Only the `bhead` wrapper holds: one piece and
+   * no break after it.
    */
   it('заголовок блока и вводные строки не остаются внизу листа без таблицы', () => {
     expect(ruleFor('.opsdx .bhead', /(^|[^-])break-inside\s*:\s*avoid/), 'заголовок с вводными режется').toBe(true);
@@ -217,9 +220,9 @@ describe('на бумаге нет экранного', () => {
 
 describe('печатная шапка', () => {
   /*
-   * 🔴 ПОДПИСИ ПРЕСЕТОВ, А НЕ ЗНАЧЕНИЯ (аудит стыков). Шапка писала «4
-   * человека · 35 заявок · маржа 40%» — середины пресетов, которых человек не
-   * выбирал; плашка получателя на том же листе — «штат 3–5, заявок 20–50».
+   * 🔴 PRESET LABELS, NOT VALUES. The header used to say "4 people · 35 leads
+   * · margin 40%" — preset midpoints the person never picked; the recipient
+   * note on the same sheet said "headcount 3–5, leads 20–50".
    */
   it('дата и все четыре ответа, на которых стоит расчёт — подписями, как на кнопках', () => {
     const html = renderToStaticMarkup(PrintHead({ scale, date: new Date(2026, 8, 24, 12) }));
@@ -239,7 +242,7 @@ describe('печатная шапка', () => {
     expect(html).toContain('заявок до 20 в месяц');
     expect(html).toContain(`чек ≈${formatMoney(300, USD)}`);
     expect(html).toContain('маржа больше 70%');
-    // значение вне пресетов (из интерфейса не бывает) — числом, а не пустотой
+    // a value outside the presets (cannot come from the UI) — shown as a number, not as a blank
     const off = renderToStaticMarkup(PrintHead({ scale: { ...scale, employees: 21, margin: 0.25 }, date: new Date(2027, 0, 5, 12) }));
     expect(off).toContain('штат 21,');
     expect(off).toContain('маржа 25%');
@@ -271,9 +274,10 @@ describe('строка оффера', () => {
   }
 
   /**
-   * 🔴 ВЫЖИВШАЯ МУТАЦИЯ АУДИТА: `noopener noreferrer` → `noopener` не ловилась.
-   * Без `noreferrer` принимающая сторона получает адрес диагноста — а в нём
-   * (`?pain=…`) ответы человека. Токены проверяются целиком, не вхождением.
+   * 🔴 A SURVIVING MUTATION: `noopener noreferrer` → `noopener` was not caught.
+   * Without `noreferrer` the receiving side gets the diagnostic URL — and it
+   * (`?pain=…`) contains the person's answers. Tokens are checked as whole
+   * words, not by substring.
    */
   it('открывается в новой вкладке, без доступа к странице и без Referer', () => {
     const props = link().props as { target?: string; rel?: string };
@@ -302,7 +306,7 @@ describe('хвост экрана', () => {
   it('у «Переслать» нет видимого заголовка, повторяющего кнопку', () => {
     const html = renderToStaticMarkup(ShareResultView({ status: 'idle', url: '', onShare: () => {} }));
     expect(html).not.toMatch(/<h\d/);
-    // видимый текст — между тегами; атрибут aria-label глазу не виден
+    // visible text sits between tags; the aria-label attribute is not visible to the eye
     expect(html.split(`>${COPY.share.button}<`).length - 1, 'текст кнопки повторён на экране').toBe(1);
     expect(html).toContain(`aria-label="${COPY.share.title}"`);
   });

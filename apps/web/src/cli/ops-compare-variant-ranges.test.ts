@@ -1,8 +1,8 @@
 /**
- * U3-П13 (Б-741): `ops compare --variant-ranges` — «держится ли вывод» проверяет и вилки чисел, которых в БАЗЕ нет
- * (их ввёл вариант): числа агента из `ops agent-step --variant-out` (метки с вилкой на `S.agent.*`). Вход — настоящий
- * вариант agent-step (та же линия поддержки, что в `agent-step.test.ts`: край эскалации 0,6 переворачивает вердикт).
- * Без флага — как раньше: чисел варианта в проверке нет.
+ * `ops compare --variant-ranges` — the "does the conclusion hold" check also covers ranges of numbers that the BASE
+ * does not have (introduced by the variant): agent numbers from `ops agent-step --variant-out` (marks with a range on
+ * `S.agent.*`). The input is a real agent-step variant (the same support line as in `agent-step.test.ts`: the
+ * escalation edge 0.6 flips the verdict). Without the flag the variant's numbers are not checked.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -40,10 +40,10 @@ describe('U3-П13 (Б-741): compare проверяет вилки чисел в�
       expect(r.code, JSON.stringify(r.doc.errors)).toBe(0);
       const rb = r.doc.result.robustness;
       expect(rb.checked).toContain('S.agent.escalateShare');
-      expect(rb.checked).toContain('S.serviceCv'); // ревью M2: число есть в базе без вилки — вилка агента всё равно проверена
+      expect(rb.checked).toContain('S.serviceCv'); // the number exists in the base without a range — the agent's range is checked anyway
       expect(rb.holds).toBe(false);
       expect(rb.holdsIf.join('\n')).toMatch(/S\.agent\.escalateShare ≤/);
-      // флаг — только у compare
+      // the flag belongs to compare only
       const bad = await cli(['run', base, '--variant-ranges']);
       expect(bad.code).toBe(2);
     } finally { rmSync(dir, { recursive: true, force: true }); }

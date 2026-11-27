@@ -1,6 +1,6 @@
 /**
- * Контракт входа, ревью: сбой ОДНОГО раздела внутри examOutput обнуляет только его — поведенчески (модуль разбора
- * подменён так, что конкретная функция бросает), а не проверкой обёртки отдельно.
+ * Input contract: a failure of ONE section inside examOutput nulls only that section — behaviourally (the analysis module
+ * is substituted so that a specific function throws), not by checking the wrapper separately.
  */
 import { describe, it, expect, vi } from 'vitest';
 
@@ -43,7 +43,7 @@ describe('сбой одного раздела не роняет выход', ()
       expect(out['1_import']!.n_events).toBe(60);
       expect(out['6_replay']).not.toBeNull();
       if (dependent !== null) expect((out as Record<string, unknown>)[dependent]).toBeNull();
-      expect(out.input_check.analyst_status).toBe('ok'); // статус — только про решения
+      expect(out.input_check.analyst_status).toBe('ok'); // the status is only about decisions
       if (fn === 'anomalyScan') expect(out.input_check.refused.map((r) => r.section)).toContain('5_system_findings');
       if (fn === 'cutoffOf') expect(out.input_check.refused.map((r) => r.section)).toEqual(expect.arrayContaining(['4_bottlenecks', '3_params.arrival', '3_params.activities']));
       if (fn === 'loopScan') expect(out.input_check.refused.map((r) => r.section)).toEqual(expect.arrayContaining(['8_loops_unstable', '7_stability.loops']));

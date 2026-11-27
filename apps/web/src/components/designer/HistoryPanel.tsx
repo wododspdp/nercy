@@ -1,7 +1,7 @@
 /**
- * Фаза 5: история сохранённой сети — журнал версий ветки «Факт» (новые сверху),
- * «что/зачем/когда», метки с периодом данных, смысловой диф с предыдущей,
- * откат (новым коммитом). У черновика и задачи истории нет — так и сказано.
+ * History of a saved network — the version journal of the "fact" branch (newest first),
+ * "what/why/when", tags with a data period, a semantic diff with the previous version,
+ * rollback (as a new commit). A draft and a task have no history — and that is said.
  */
 import { useEffect, useState } from 'react';
 import { useSandboxStore } from '../../sandbox-store.js';
@@ -60,7 +60,7 @@ export function HistoryView(): JSX.Element {
     return <div className="note muted">История версий — у сохранённой сети: дай имя и нажми 💾.</div>;
   }
   if (history === null || history.systemId !== systemId) return <div className="note muted">История загружается…</div>;
-  // «всё или ничего» → локально (01.10): дыра в истории — журнал до неё + громкая строка обрыва
+  // "all or nothing" → local: a hole in the history — the journal up to it + a loud break line
   const { log, broken } = commitLogReport(history.commits, history.refs.find((r) => r.key === refKey(systemId, 'branch', MAIN_BRANCH))?.commit);
   const brokenNote = broken === null ? null : <div className="note t-crit" data-testid="history-broken">⛔ История обрывается: {broken}</div>;
   if (log.length === 0) return brokenNote ?? <div className="note muted">Версий пока нет.</div>;
@@ -91,7 +91,7 @@ export function HistoryView(): JSX.Element {
               )}
               {i > 0 && <button title="новая версия со снимком этой — история не переписывается" onClick={() => void rollbackTo(c.id)}>↶ вернуть эту</button>}
               <button onClick={() => {
-                // ревью Ф5 LOW-7: одна дата из двух — не молча «без периода»
+                // one date of two — not a silent "no period"
                 if ((tag.from === '') !== (tag.to === '')) { useSandboxStore.setState({ message: '⚠ Метка: период данных — обе даты или ни одной.' }); return; }
                 void tagVersion(c.id, tag.name, tag.from !== '' ? { from: tag.from, to: tag.to } : undefined);
               }}>🏷</button>

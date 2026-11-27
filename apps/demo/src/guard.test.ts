@@ -1,14 +1,14 @@
 /**
- * ГАРД НА КЛИЕНТСКОЕ В ИСХОДНИКАХ.
+ * GUARD AGAINST CLIENT-SPECIFIC CONTENT IN THE SOURCES.
  *
- * Второй, независимый от `tools/verify-bundle.mjs`, слой — и реализация поиска
- * здесь СВОЯ намеренно: две одинаковые реализации ломались бы одной опечаткой.
- * Тот проверяет то, что уехало на домен, этот — то, что мы написали, и ловит
- * проблему раньше сборки.
+ * A second layer, independent of `tools/verify-bundle.mjs` — and the search is
+ * implemented SEPARATELY here on purpose: two identical implementations would
+ * break on the same typo. That one checks what was shipped to the domain; this
+ * one checks what we wrote and catches the problem before the build.
  *
- * Заодно держится главный архитектурный запрет демо: НОЛЬ зависимостей на
- * пакеты кастомной версии. Стоит появиться `@ops/tasks` — и в публичный бандл
- * поедут curated-задачи и кейсы реальных компаний.
+ * It also holds the main architectural ban of the demo: ZERO dependencies on
+ * packages of the custom version. As soon as `@ops/tasks` appears, curated
+ * tasks and cases of real companies would go into the public bundle.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -41,13 +41,13 @@ if (existsSync(privateList)) {
 }
 
 /**
- * ВСЕ файлы, кроме явно исключённых.
+ * ALL files except the explicitly excluded ones.
  *
- * 🔴 БЫЛ БЕЛЫЙ СПИСОК `.ts|.tsx|.css|.html` — и это доказанная дыра. Ревью
- * положило `src/assets/badge.svg` с именами клиентов, Vite заинлайнил его в JS
- * как base64 (`assetsInlineLimit`), и оба гарда ответили «чисто», хотя строка
- * рендерилась на публичной странице. Белый список проверяет то, о чём мы
- * вспомнили; чёрный — всё, что положат.
+ * 🔴 THERE USED TO BE A WHITELIST `.ts|.tsx|.css|.html` — a proven hole. A
+ * `src/assets/badge.svg` with client names was inlined by Vite into JS as
+ * base64 (`assetsInlineLimit`), and both guards answered "clean" although the
+ * string was rendered on the public page. A whitelist checks what we remembered
+ * to list; a blacklist checks everything that gets added.
  */
 const SKIP_EXT = /\.(map|log)$/;
 
@@ -61,13 +61,13 @@ function sourceFiles(dir: string): string[] {
   return out;
 }
 
-/** Этот файл цитирует стоп-слова по долгу службы — себя он не проверяет. */
+/** This file quotes stop words as part of its job — it does not check itself. */
 const SELF = join(here, 'guard.test.ts');
 
 /**
- * Проверяется не только `src`. Всё перечисленное `tools/pack-deploy.mjs`
- * увозит на сервер, а значит любая клиентская строка оттуда уедет вместе с
- * ними — при том, что прежний скан этих файлов вообще не видел.
+ * Not only `src` is checked. Everything listed here is shipped to the server
+ * by `tools/pack-deploy.mjs`, so any client string in these files would ship
+ * with them — while the earlier scan did not see these files at all.
  */
 const EXTRA = ['index.html', 'nginx.conf', 'Dockerfile', 'docker-compose.demo.yml', 'README.md'].map((f) =>
   join(appRoot, f),
@@ -83,12 +83,13 @@ describe('в исходниках демо нет ничего клиентск�
   });
 
   /**
-   * Сканируется КОД без комментариев и без документации.
+   * The CODE is scanned, without comments and without documentation.
    *
-   * Причина не в удобстве: гард и README обязаны называть то, что запрещают, —
-   * иначе правило нельзя ни объяснить, ни проверить. Запрет «даже упоминать»
-   * заставил бы писать документацию эвфемизмами, а такой замок снимают целиком.
-   * Опасна СТРОКА В КОДЕ, она и проверяется.
+   * The reason is not convenience: the guard and the README must name what they
+   * forbid — otherwise the rule can be neither explained nor checked. A ban on
+   * "even mentioning" would force euphemisms into the documentation, and such a
+   * lock ends up removed entirely. The danger is a STRING IN CODE, and that is
+   * what is checked.
    */
   const scanned = files.filter((f) => !f.endsWith('.md'));
 
@@ -115,8 +116,9 @@ describe('в исходниках демо нет ничего клиентск�
   });
 
   /**
-   * Замок на сам приём: срез комментариев не должен превратиться в лазейку.
-   * Строка в КОДЕ обязана ловиться, даже если рядом есть комментарий с ней же.
+   * Lock on the technique itself: stripping comments must not become a loophole.
+   * A string in CODE must be caught even if a comment next to it contains the
+   * same string.
    */
   it('срез комментариев не прячет строку в коде', () => {
     const код = '// упоминание client-x в комментарии\nconst x = "client-x";';
@@ -143,18 +145,18 @@ describe('в исходниках демо нет ничего клиентск�
 });
 
 /**
- * Обращения к хранилищам и сети — по ИСПОЛЬЗОВАНИЮ, а не по упоминанию.
+ * Storage and network access — by USE, not by mention.
  *
- * Первая версия ловила голое слово `localStorage` и покраснела на комментарии
- * «состояние только в памяти: ни localStorage, ни куки». Замок, запрещающий
- * ОПИСЫВАТЬ запрет, заставляет коверкать документацию — и рано или поздно его
- * снимают целиком. Поэтому комментарии срезаются, а имена ищутся с точкой
- * вызова или скобкой.
+ * The first version caught the bare word `localStorage` and went red on the
+ * comment "state lives in memory only: no localStorage, no cookies". A lock
+ * that forbids DESCRIBING the ban forces the documentation to be mangled — and
+ * sooner or later gets removed entirely. So comments are stripped, and names
+ * are matched together with a call dot or a parenthesis.
  */
 /**
- * Срезает комментарии. Замки, которые ищут строку в исходнике, обязаны смотреть
- * на КОД: иначе комментарий, объясняющий требование, сам же его и «выполняет».
- * Поймано дважды — на `localStorage` и на `role="progressbar"`.
+ * Strips comments. Locks that look for a string in a source file must look at
+ * the CODE: otherwise a comment explaining the requirement "fulfils" it by
+ * itself. Caught twice — on `localStorage` and on `role="progressbar"`.
  */
 export function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/.*$/gm, '$1');
@@ -198,7 +200,7 @@ describe('гард сам по себе рабочий', () => {
     expect(rules.forbiddenImports.length).toBeGreaterThanOrEqual(5);
   });
 
-  /** Подсаженное слово дописывается к списку — так поиск проверяется и без приватного стоп-листа. */
+  /** A planted word is appended to the list — so the search is checked even without the private stop list. */
   const planted = [...rules.stopwords, 'planted-client'];
 
   it('поиск находит подсадку — проверка на «замок ищет, а не молчит»', () => {
@@ -214,10 +216,10 @@ describe('гард сам по себе рабочий', () => {
   });
 
   /**
-   * Замок на послабление для бинарников. Оно введено после ложной тревоги
-   * (трёхбуквенное стоп-слово в байтах og.png) и обязано оставаться УЗКИМ: только
-   * длинные маркеры и только для перечисленных расширений. Стоит кому-то добавить
-   * туда короткое слово — ложные срабатывания вернутся, и гард снова начнут отключать.
+   * Lock on the relaxation for binaries. It was introduced after a false alarm
+   * (a three-letter stop word in the bytes of og.png) and must stay NARROW: only
+   * long markers and only for the listed extensions. If someone adds a short
+   * word there, false positives return and people start disabling the guard again.
    */
   it('сокращённый список для бинарников состоит только из длинных маркеров', () => {
     for (const word of rules.binarySafe) {
@@ -238,10 +240,10 @@ describe('гард сам по себе рабочий', () => {
   });
 
   /**
-   * Служебные файлы обязаны ЛЕЖАТЬ физически. SPA-фолбэк nginx отдаёт index.html
-   * на любой неизвестный путь, поэтому их отсутствие не даёт 404 — краулер
-   * получает разметку страницы и сообщает «синтаксис не понят». Такую ошибку
-   * видно только внешним аудитом, а не глазами.
+   * Service files must physically EXIST. The nginx SPA fallback serves index.html
+   * for any unknown path, so their absence does not produce a 404 — the crawler
+   * gets the page markup and reports "syntax not understood". Such an error is
+   * visible only to an external audit, not to the eye.
    */
   it('robots.txt, sitemap.xml и llms.txt лежат в public', () => {
     for (const file of ['robots.txt', 'sitemap.xml', 'llms.txt']) {
@@ -256,16 +258,18 @@ describe('гард сам по себе рабочий', () => {
   });
 
   /**
-   * Индикатор шага — `role="progressbar"`. Замок grep-овый и потому слабый, но
-   * он стоит ровно там, где дефект уже случался: `aria-label` на голом `<span>`
-   * запрещён спецификацией, а поймать это можно было только внешним аудитом.
+   * The step indicator is `role="progressbar"`. The lock is grep-based and
+   * therefore weak, but it stands exactly where the defect already happened:
+   * `aria-label` on a bare `<span>` is forbidden by the spec, and only an
+   * external audit could catch it.
    */
   it('индикатор шага объявляет роль, а не вешает aria-label на голый span', () => {
     /**
-     * 🔴 ПРОВЕРЯЕТСЯ КОД БЕЗ КОММЕНТАРИЕВ. Первая версия искала строку во всём
-     * файле — и находила её в комментарии, который эту самую роль объясняет.
-     * Мутация «снять role с элемента» пережила зелёный тест: замок сертифицировал
-     * documentation, а не разметку. Тот же дефект, что был с `localStorage`.
+     * 🔴 THE CODE IS CHECKED WITHOUT COMMENTS. The first version looked for the
+     * string in the whole file — and found it in the comment that explains this
+     * very role. The mutation "remove role from the element" survived a green
+     * test: the lock certified the documentation, not the markup. The same defect
+     * as with `localStorage`.
      */
     const code = stripComments(readFileSync(join(appRoot, 'src', 'Diagnostic.tsx'), 'utf8'));
     expect(code).toContain('role="progressbar"');
@@ -273,9 +277,9 @@ describe('гард сам по себе рабочий', () => {
   });
 
   /**
-   * Деплой-бандл обязан собираться КАТАЛОГАМИ. Поимённый список уже однажды
-   * оставил три новых файла public на локальной машине — бандл при этом
-   * отчитался об успехе.
+   * The deploy bundle must be assembled BY DIRECTORIES. A list of file names
+   * once left three new public files on the local machine — while the bundle
+   * reported success.
    */
   it('деплой-бандл берёт public каталогом, а не по именам файлов', () => {
     const packer = stripComments(readFileSync(join(appRoot, 'tools', 'pack-deploy.mjs'), 'utf8'));

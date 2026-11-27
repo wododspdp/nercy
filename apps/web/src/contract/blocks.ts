@@ -1,18 +1,18 @@
 /**
- * П1 шаг 1.7: составные блоки — пользовательский узел из примитивов движка, без кода.
+ * Composite blocks — a user node made of engine primitives, without code.
  *
- * Библиотека — `pkg.blocks[]`: `{id, version, label?, entry, nodes: station[]}`. Внутри блока ребро ведёт к узлу
- * блока, в SINK или на выход блока `@exit`. Вызов — `pkg.model.blockUses[]`: `{id, block, version, out}`; на вызов
- * ссылаются, как на шаг (рёбра шагов, развилок, дорог и сборок, ветки развилок, `source.route`).
+ * The library is `pkg.blocks[]`: `{id, version, label?, entry, nodes: station[]}`. Inside a block an edge leads to a block
+ * node, to SINK or to the block exit `@exit`. A use is `pkg.model.blockUses[]`: `{id, block, version, out}`; a use is
+ * referenced like a step (edges of steps, forks, roads and joins, fork branches, `source.route`).
  *
- * Раскрытие (`expandBlocks`) — до любых проверок и прогона: движок блоков не знает, он видит ТЕ ЖЕ примитивы, что
- * ручная сборка. Правило ручной сборки (замок бит-в-бит):
- *   • узел блока → шаг `<вызов>/<узел>` (поля узла как есть), шаги блока — в конце `model.stations`, в порядке вызовов
- *     и узлов;
- *   • ребро на `@exit` с долей p → рёбра вызова `out` с долями p·q (одна цель — доли складываются);
- *   • ссылка на вызов → ссылка на `<вызов>/<entry>`.
- * Метки чисел шагов блока — обычные пути `<вызов>/<узел>.serviceMean` в `parameters`.
- * Дальше раскрытая модель идёт через те же проверки (`validateSandbox`, линтер) — «те же проверки, что у ручной».
+ * Expansion (`expandBlocks`) happens before any checks and the run: the engine does not know blocks, it sees THE SAME primitives as
+ * a manual assembly. The manual assembly rule (the bit-for-bit lock):
+ *   • a block node → a step `<use>/<node>` (node fields as is), block steps go at the end of `model.stations`, in the order of uses
+ *     and nodes;
+ *   • an edge to `@exit` with share p → the use's `out` edges with shares p·q (one target — the shares add up);
+ *   • a reference to a use → a reference to `<use>/<entry>`.
+ * Marks of block step numbers are ordinary paths `<use>/<node>.serviceMean` in `parameters`.
+ * After that the expanded model goes through the same checks (`validateSandbox`, the linter) — "the same checks as a manual one".
  */
 import type { LintIssue } from './lint.js';
 import type { ModelPackage } from './migrate.js';
@@ -35,7 +35,7 @@ export const BLOCK_HINT: Record<BlockCode, string> = {
 const SIMPLE_EDGE = (e: Edge): boolean => Object.keys(e).every((k) => k === 'to' || k === 'prob');
 const issue = (code: BlockCode, path: string, text: string): LintIssue => ({ code, level: 'error', path, text, hint: BLOCK_HINT[code] });
 
-/** Проверка описания блока (без вызова): то, что ловится до раскрытия. */
+/** Checks a block definition (without a use): what is caught before expansion. */
 function defProblems(b: BlockDef, at: string): LintIssue[] {
   const out: LintIssue[] = [];
   const ids = b.nodes.map((n) => n.id);
@@ -58,7 +58,7 @@ function defProblems(b: BlockDef, at: string): LintIssue[] {
   return out;
 }
 
-/** Все id, на которые ссылаются рёбра и ветки модели (для перенаправления на вход блока). */
+/** All ids that model edges and branches refer to (for redirecting to the block entry). */
 function retarget(model: Record<string, unknown>, from: string, to: string): void {
   const fix = (e: Edge): void => { if (e.to === from) e.to = to; };
   for (const key of ['stations', 'transits', 'joins', 'forks'] as const) {
@@ -69,7 +69,7 @@ function retarget(model: Record<string, unknown>, from: string, to: string): voi
   }
   const src = model['source'] as { route?: string; appointment?: { measureAt?: { station?: string } }; classes?: Array<{ appointment?: { measureAt?: { station?: string } } }> } | undefined;
   if (src?.route === from) src.route = to;
-  // ревью П1.7 (LOW-9): точка замера записи и правила тоже ссылаются на шаг — вызов блока для них = вход блока
+  // the appointment measurement point and the rules refer to a step too — for them a block use = the block entry
   for (const a of [src?.appointment, ...(src?.classes ?? []).map((c) => c.appointment)]) if (a?.measureAt?.station === from) a.measureAt.station = to;
   for (const r of (model['rules'] as Array<{ watch?: { station?: string }; react?: { station?: string } }> | undefined) ?? []) {
     if (r.watch?.station === from) r.watch.station = to;
@@ -78,8 +78,8 @@ function retarget(model: Record<string, unknown>, from: string, to: string): voi
 }
 
 /**
- * Раскрыть вызовы блоков. Ошибки — коды L018–L020 с путями JSON Pointer; при ошибке пакет возвращается как был
- * (раскрывать битое нельзя). Пакет без `blockUses` — тот же объект.
+ * Expands block uses. Errors — codes L018–L020 with JSON Pointer paths; on an error the package is returned as it was
+ * (a broken one must not be expanded). A package without `blockUses` — the same object.
  */
 export function expandBlocks(pkg: ModelPackage): { pkg: ModelPackage; issues: LintIssue[] } {
   const lib = ((pkg as { blocks?: BlockDef[] }).blocks ?? []);

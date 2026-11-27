@@ -1,10 +1,10 @@
-/** Этап 1 (аудит 07.11): вилки из меток чисел идут в торнадо — плечи до краёв вилки, ранг по размаху итога. */
+/** Ranges from number marks go into the tornado — arms to the edges of the range, rank by the swing of the outcome. */
 import { describe, it, expect } from 'vitest';
 import { runTornado, paramRanges, tornadoRowText, tornadoCaption, rangeArms } from './sensitivity.js';
 import { tornadoBars } from './sensitivity-view.js';
 import { SANDBOX_SINK, type SandboxNet } from './sandbox.js';
 
-// два шага: у S2 широкая вилка времени (0,3…1,2), у S1 — узкая (0,45…0,55); без вилок S1 загружен сильнее
+// two steps: S2 has a wide time range (0.3…1.2), S1 a narrow one (0.45…0.55); without ranges S1 is loaded more
 const net = (params?: SandboxNet['params']): SandboxNet => ({
   source: { lambda: 0.8, cv: 1, route: 'S1' },
   stations: [
@@ -66,15 +66,15 @@ describe('вилки в торнадо', () => {
     const [a, b] = rep.entries;
     expect(a!.param.id).toBe('S2.tau');
     expect(b!.param.id).toBe('S1.tau');
-    // по эластичности порядок был бы обратный — иначе тест ничего не различает
+    // by elasticity the order would be the reverse — otherwise the test distinguishes nothing
     expect(Math.abs(b!.elasticity)).toBeGreaterThan(Math.abs(a!.elasticity));
-    // ревью 07.11: полоса — по размаху, иначе нижняя строка шире верхней
+    // the bar is by swing, otherwise the lower row is wider than the upper one
     const bars = tornadoBars(rep);
     expect(parseFloat(bars[0]!.widthPct)).toBeGreaterThan(parseFloat(bars[1]!.widthPct));
   });
 });
 
-// ревью 07.11 (cd49c2e): односторонние плечи, полосы, целые числа, база вне вилки
+// one-sided arms, bars, integers, a base outside the range
 describe('вилки в торнадо — ревью', () => {
   it('рычаг с одним плечом (вилка людей от базы вверх) не тонет: размах от базы, место по размаху', () => {
     const n = net({ 'S2.servers': { tag: 'assumed', lo: 1, hi: 3 }, 'S1.serviceMean': { tag: 'measured', lo: 0.49, hi: 0.51 } });
@@ -84,11 +84,11 @@ describe('вилки в торнадо — ревью', () => {
     expect(sv.oneSided).toBe(true);
     expect(Number.isFinite(sv.swing)).toBe(true);
     expect(sv.swing).toBeCloseTo(Math.abs(sv.yUp - rep.baseMean), 12);
-    // раньше swing = NaN → место последнее; теперь выше узкой вилки S1 и не в хвосте
+    // previously swing = NaN → last place; now above the narrow range of S1 and not in the tail
     const ids = rep.entries.map((e) => e.param.id);
     expect(ids.indexOf('S2.servers')).toBeLessThan(ids.indexOf('S1.tau'));
     expect(ids.indexOf('S2.servers')).toBeLessThan(ids.length - 1);
-    // полоса — по размаху: шире, чем у S1.tau
+    // the bar is by swing: wider than that of S1.tau
     const bars = tornadoBars(rep);
     const w = (id: string): number => parseFloat(bars.find((x) => x.paramId === id)!.widthPct);
     expect(w('S2.servers')).toBeGreaterThan(w('S1.tau'));
@@ -118,7 +118,7 @@ describe('вилки в торнадо — ревью', () => {
     const point = rangeArms(0.6, { lo: 0.7, hi: 0.7 }, false);
     expect(point.down).toBe(0);
     expect(point.up).toBeCloseTo(0.7 / 0.6 - 1, 12);
-    // край вилки = база — оговорки нет (обычная вилка «от базы вверх»)
+    // a range edge = the base — no caveat (an ordinary range "from the base upwards")
     expect(rangeArms(1, { lo: 1, hi: 3 }, true)).toEqual({ down: 0, up: 2 });
   });
 

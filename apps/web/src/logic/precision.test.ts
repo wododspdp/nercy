@@ -1,7 +1,7 @@
 /**
- * Калькулятор 12.11 («стабильно и безальтернативно»): одни вводные — одно число.
- * Замер до: 5 повторов, смена сида двигала p95 мастерской на 8,8% (27,5…30,0 ч). После: прогон добирает повторы до
- * ±1% (хвост ±2%), знаки — только устойчивые; на разных сидах запись совпадает или отличается на 1 шаг округления.
+ * "Stable and unambiguous": the same inputs give the same number.
+ * Measured before: 5 replications, a seed change moved the workshop's p95 by 8.8% (27.5…30.0 h). After: the run adds replications up to
+ * ±1% (tail ±2%), only stable digits are shown; on different seeds the printed value matches or differs by 1 rounding step.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { simulate } from '@ops/core';
@@ -25,44 +25,44 @@ describe('точность: чистые функции', () => {
   });
 
   it('шаг округления — наименьшая степень 10 не меньше 2·hw; знаки по шагу, нули в конце пишутся', () => {
-    // точные степени — сами себе шаг
+    // exact powers are their own step
     expect([0.0084, 0.01, 0.011, 0.18, 0.6, 1, 1.16, 7, 1000].map(roundingUnit))
       .toEqual([0.01, 0.01, 0.1, 1, 1, 1, 10, 10, 1000]);
-    // 🔴 ревью bcd579d (MED): шаг НЕ меньше min и только степень 10 — на всём диапазоне, а не на выбранных точках
+    // the step is NOT smaller than min and is only a power of 10 — over the whole range, not at selected points
     for (let e = -6; e <= 6; e += 0.037) {
       const min = 10 ** e; const u = roundingUnit(min);
       expect(u, `min=${min}`).toBeGreaterThanOrEqual(min * (1 - 1e-12));
       expect(u, `min=${min}`).toBeLessThan(10 * min * (1 + 1e-12));
       expect(Math.abs(Math.log10(u) - Math.round(Math.log10(u))), `min=${min}`).toBeLessThan(1e-9);
     }
-    expect(stableNum(0.0968, 0.0042)).toBe('0,10'); // 2·0,0042 = 0,0084 → шаг 0,01 — «0,10», а не «0,1»
-    expect(stableNum(8.81, 0.176)).toBe('9'); // 2·0,176 = 0,35 → шаг 1
-    // находка 16.11 (мастерская, сид 3): p95 29,00, хвост ±2% → 2·0,58 = 1,16 → шаг 10 → «30»: не «28» и не прыгает
+    expect(stableNum(0.0968, 0.0042)).toBe('0,10'); // 2·0.0042 = 0.0084 → step 0.01 — "0,10", not "0,1"
+    expect(stableNum(8.81, 0.176)).toBe('9'); // 2·0.176 = 0.35 → step 1
+    // workshop, seed 3: p95 29.00, tail ±2% → 2·0.58 = 1.16 → step 10 → "30": not "28", and it does not jump
     expect(stableNum(28.9997, 0.58)).toBe('30');
     expect(stableNum(29.01, 0.58)).toBe('30');
-    expect(stableNum(13.17, 0.13)).toBe('13'); // 2·0,13 = 0,26 → шаг 1
-    expect(stableNum(1.234, undefined)).toBe('1,2'); // без оценки точности — прежний формат
+    expect(stableNum(13.17, 0.13)).toBe('13'); // 2·0.13 = 0.26 → step 1
+    expect(stableNum(1.234, undefined)).toBe('1,2'); // without a precision estimate — the previous format
     expect(stableNum(NaN, 1)).toBe('—');
-    // М1 (сквозная private reference case 24.11): шум больше числа (ожидание 4,34, шаг 10) — не «0», а две значащие цифры
+    // noise larger than the number (wait 4.34, step 10) — not "0" but two significant digits
     expect(stableNum(4.34, 2.6)).toBe('4,3');
     expect(stableNum(0.0434, 0.06)).toBe('0,043');
     expect(stableNum(434, 600)).toBe('430');
     expect(stableNum(-4.34, 2.6)).toBe('-4,3');
-    expect(stableNum(10, 2.6)).toBe('10'); // шаг = числу — прежнее правило
+    expect(stableNum(10, 2.6)).toBe('10'); // step = the number — the previous rule
     expect(stableNum(0, 2.6)).toBe('0');
   });
 
   it('Б-8: hw → 0 — не больше 6 значащих цифр и без RangeError (hw < 5e-101 раньше падал)', () => {
     expect(stableNum(13, 1e-17)).toBe('13,0000');
     expect(stableNum(13, 1e-200)).toBe('13,0000');
-    // шаг тоже крупнеет: иначе x / шаг переполнялся бы в ∞ и печаталось «∞»
+    // the step grows too: otherwise x / step would overflow to ∞ and "∞" would be printed
     expect(stableNum(13, 5e-324)).toBe('13,0000');
     expect(stableNum(1e10, 1e-300)).toBe((1e10).toLocaleString('ru-RU', { maximumFractionDigits: 0 }));
     expect(stableNum(0.0968, 1e-300)).toBe('0,0968000');
     expect(stableNum(1234567, 1e-12)).toBe((1234567).toLocaleString('ru-RU', { maximumFractionDigits: 0 }));
     expect(stableNum(0, 1e-150)).toBe('0,000000');
     expect(stableNum(-2.5, 4e-102)).toBe('-2,50000');
-    // граница не задевает обычные полуширины: 6 значащих цифр ровно — прежний формат
+    // the bound does not affect ordinary half-widths: exactly 6 significant digits — the previous format
     expect(stableNum(1.23456, 0.000004)).toBe('1,23456');
   });
 
@@ -71,30 +71,30 @@ describe('точность: чистые функции', () => {
     expect(displayHw(p, true, 'leadP50')).toBeCloseTo(0.1, 12);
     expect(displayHw(p, true, 'leadP95')).toBeCloseTo(0.2, 12);
     expect(displayHw(p, false, 'leadP50')).toBe(0.031);
-    expect(displayHw({ mean: 0.1, hw: 0.004, rel: 0.009, scale: 0.42 }, true, 'wq:X')).toBeCloseTo(0.0042, 12); // ожидание — от масштаба прохода
+    expect(displayHw({ mean: 0.1, hw: 0.004, rel: 0.009, scale: 0.42 }, true, 'wq:X')).toBeCloseTo(0.0042, 12); // waiting — from the scale of the pass
   });
 
   it('добор: не меньше 10 повторов; рост по √R с запасом; потолки повторов и событий', () => {
     expect(nextReps(5, 0.5, 200)).toBe(PRECISION_MIN_REPS);
     expect(nextReps(5, 3, 200)).toBe(54); // 5·3²·1,2
-    expect(nextReps(10, 0.9, 200)).toBe(10); // цель достигнута
-    expect(nextReps(10, 1.05, 200)).toBe(15); // минимум +5
-    expect(nextReps(10, 2, 200)).toBe(48); // 10·2²·1,2 — запас и после десятка
+    expect(nextReps(10, 0.9, 200)).toBe(10); // the target is reached
+    expect(nextReps(10, 1.05, 200)).toBe(15); // at least +5
+    expect(nextReps(10, 2, 200)).toBe(48); // 10·2²·1.2 — a margin even after ten
     expect(nextReps(40, 10, 200)).toBe(200);
     expect(nextReps(5, Infinity, 200)).toBe(PRECISION_MIN_REPS);
     expect(maxRepsByEvents(PRECISION_EVENT_CAP / 30, 5)).toBe(30);
     expect(maxRepsByEvents(10, 5)).toBe(PRECISION_MAX_REPS);
-    expect(maxRepsByEvents(PRECISION_EVENT_CAP, 5)).toBe(5); // не меньше того, что уже спросили
-    // Б-3/Б-75: потолки замка (400 повторов, 40 млн событий) — параметрами; умолчание — продукта
+    expect(maxRepsByEvents(PRECISION_EVENT_CAP, 5)).toBe(5); // not less than what was already requested
+    // the lock's ceilings (400 replications, 40 M events) are parameters; the default is the product's
     expect(maxRepsByEvents(10, 5, PRECISION_LOCK_MAX_REPS)).toBe(400);
     expect(maxRepsByEvents(70_000, 5)).toBe(200);
-    expect(maxRepsByEvents(70_000, 5, PRECISION_LOCK_MAX_REPS)).toBe(285); // 20 млн / 70 тыс. — потолок событий продукта
+    expect(maxRepsByEvents(70_000, 5, PRECISION_LOCK_MAX_REPS)).toBe(285); // 20 M / 70 k — the product's event ceiling
     expect(maxRepsByEvents(70_000, 5, PRECISION_LOCK_MAX_REPS, PRECISION_LOCK_EVENT_CAP)).toBe(400);
     expect(maxRepsByEvents(0, 5, PRECISION_LOCK_MAX_REPS)).toBe(400);
   });
 
   it('ревью 87ba3fb №4: полуширина p95 включает расхождение «объединённый − средний по повторам» (синтетика без разброса)', () => {
-    // у каждого повтора p95 = 5 (разброса нет, hw = 0), а объединённая выборка 1…100 даёт p95 ≈ 95
+    // every replication has p95 = 5 (no spread, hw = 0), while the pooled sample 1…100 gives p95 ≈ 95
     const leadTimes = Array.from({ length: 100 }, (_, i) => i + 1);
     const reps = Array.from({ length: 10 }, () => ({ leadP50: 50, leadP95: 5, throughput: 1, stations: [], leadTimes }));
     const by = headlinePrecision(reps);
@@ -104,7 +104,7 @@ describe('точность: чистые функции', () => {
   });
 
   it('Б-382: шаг ожидания для добора — тот же, что у «Сводки»: редкий (< 20 наблюдений за прогон) не выбирается', () => {
-    // RARE ждёт дольше (Wq 5), но 1 наблюдение на повтор × 10 = 10 < 20; COMMON — Wq 2, 50 на повтор
+    // RARE waits longer (Wq 5), but 1 observation per replication × 10 = 10 < 20; COMMON — Wq 2, 50 per replication
     const rep = (k: number, rareServed: number | undefined) => ({
       leadP50: 1, leadP95: 2, throughput: 1,
       stations: [
@@ -115,12 +115,12 @@ describe('точность: чистые функции', () => {
     const keyOf = (reps: ReturnType<typeof rep>[]) => Object.keys(headlinePrecision(reps)).filter((x) => x.startsWith('wq:'));
     expect(HEADLINE_WAIT_MIN_OBS).toBe(20);
     expect(keyOf(Array.from({ length: 10 }, (_, k) => rep(k, 1)))).toEqual(['wq:COMMON']);
-    // ровно на пороге (2 × 10 = 20) — уже не редкий
+    // exactly at the threshold (2 × 10 = 20) — no longer rare
     expect(keyOf(Array.from({ length: 10 }, (_, k) => rep(k, 2)))).toEqual(['wq:RARE']);
-    // числа наблюдений нет (старый вход) — как раньше, по самому долгому ожиданию
+    // no observation count (old input) — as before, by the longest wait
     expect(keyOf(Array.from({ length: 10 }, (_, k) => rep(k, undefined)))).toEqual(['wq:RARE']);
-    // все шаги редкие — самый долгий из редких (как «Сводка»)
-    const allThin = Array.from({ length: 5 }, (_, k) => ({ ...rep(k, 1), stations: rep(k, 1).stations.map((s) => ({ ...s, served: 1 })).reverse() })); // долгий — не первым
+    // all steps are rare — the longest of the rare ones (as in the "Summary")
+    const allThin = Array.from({ length: 5 }, (_, k) => ({ ...rep(k, 1), stations: rep(k, 1).stations.map((s) => ({ ...s, served: 1 })).reverse() })); // the long one is not first
     expect(keyOf(allThin)).toEqual(['wq:RARE']);
   });
 
@@ -149,7 +149,7 @@ describe('точность: чистые функции', () => {
     expect(few.capped).toBe('сеть тяжёлая — потолок 6 повторов по событиям');
     const loose = precisionVerdict(200, { leadP50: { mean: 1, hw: 0.03, rel: 0.03 } }, 200);
     expect([loose.met, loose.capped]).toEqual([false, 'потолок 200 повторов']);
-    // Б-3: при потолке замка причина называет его, а не продуктовые 200
+    // at the lock's ceiling the reason names it, not the product's 200
     expect(precisionVerdict(400, { leadP50: { mean: 1, hw: 0.03, rel: 0.03 } }, 400, PRECISION_LOCK_MAX_REPS).capped).toBe('потолок 400 повторов');
     expect(precisionVerdict(287, { leadP50: { mean: 1, hw: 0.03, rel: 0.03 } }, 287, PRECISION_LOCK_MAX_REPS).capped).toBe('сеть тяжёлая — потолок 287 повторов по событиям');
   });
@@ -181,19 +181,19 @@ describe('🔴 калькулятор: прогон стора сам добир
     expect([r.replications, r.meta.replications, r.precision!.reps]).toEqual([n, n, n]);
     expect(r.precision!.met).toBe(true);
     expect(s.message).toContain(`${n} повторов`);
-    // последний добранный повтор = голый движок с тем же сидом и его номером
+    // the last added replication = the bare engine with the same seed and its index
     const last = simulate(toNetworkCfg(s.net), { seed: s.seed, replication: n - 1, warmup: s.warmup, horizon: s.horizon });
     expect(r.ctx.reps[n - 1]!.leadP95).toBe(last.leadP95);
     expect(r.ctx.reps[n - 1]!.departures).toBe(last.departures);
-    // Б-4: добранные повторы — с той же телеметрией и распределением, что первые (иначе ряды/наблюдаемые узла → null,
-    // выгрузка молча теряет добранные повторы)
+    // added replications carry the same telemetry and distribution as the first ones (otherwise node series/observables → null,
+    // and the export silently loses the added replications)
     const keys0 = Object.keys(r.ctx.reps[0]!).sort().join(',');
     for (const [k, rep] of r.ctx.reps.entries()) {
       expect(Object.keys(rep).sort().join(','), `повтор ${k}`).toBe(keys0);
       expect(rep.series, `повтор ${k}`).toBeDefined();
       expect(rep.leadDist, `повтор ${k}`).toBeDefined();
     }
-    // те же вводные — то же число бит-в-бит
+    // the same inputs — the same number bit for bit
     const h1 = JSON.stringify(systemHeadline(r, s.net, r.agreement.bySeries ?? null).lines);
     useSandboxStore.getState().reset(); useSandboxStore.getState().applyPreset('biz-clinic');
     await useSandboxStore.getState().run();
@@ -248,6 +248,6 @@ describe('🔴 калькулятор: прогон стора сам добир
   }, 120_000);
 });
 
-// 🔴 калькулятор: одна запись при любом сиде (заготовка × 5 сидов) и исключение банка (SLOW_LOCKED) — Б-332 (w3-speed
-// 24.11): на заготовку свой файл `template-lock.<id>.test.ts` (тело — `template-lock.helper.ts`, один прогон стора на
-// сид — общий с замком «как есть = p95 „Сводки“»); реестры стережёт `template-lock.guard.test.ts`.
+// one printed value on any seed (template × 5 seeds) and the bank exception (SLOW_LOCKED):
+// each template has its own file `template-lock.<id>.test.ts` (the body is `template-lock.helper.ts`, one store run per
+// seed — shared with the lock "as is = the Summary's p95"); the registries are guarded by `template-lock.guard.test.ts`.

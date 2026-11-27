@@ -1,18 +1,18 @@
 /**
- * ЭКРАННЫЙ ЗАМОК НА НОВУЮ ФИЗИКУ (дорога, сборка, потери) — аудит 15.09.
+ * SCREEN LOCK ON THE NEW PHYSICS (road, assembly, losses).
  *
- * История. Ф54 завела проверку «схема задачи рисует дорогу своим глифом» —
- * и она была зелёной, пока сам рисовальщик (`logic/task-graph.ts` через
- * `GraphCanvas`) лежал несмонтированным с 30.07: App.tsx его не импортировал.
- * Замок стоял на функции, а не на фиче, и правки 11.08 «дорога, сборка и потери
- * ВИДНЫ на экране задачи» вносились в мёртвый файл. Человек в это время видел
- * задачу в живом конструкторе — без дороги вовсе.
+ * History. A check "the task diagram draws a road with its own glyph" existed —
+ * and it was green while the renderer itself (`logic/task-graph.ts` through
+ * `GraphCanvas`) lay unmounted: App.tsx did not import it.
+ * The lock stood on a function, not on the feature, and the edits "road, assembly and losses
+ * are VISIBLE on the task screen" went into a dead file. Meanwhile a person saw
+ * the task in the live constructor — with no road at all.
  *
- * Поэтому проверки перенесены на ЖИВОЙ путь (`sandboxLayout` из SandboxPanel,
- * который рисует то, на что смотрит игрок), а мёртвые модули удалены. Смысл
- * проверок сохранён дословно: дорога — не сток, её выходное ребро нарисовано,
- * ветви и барьер видны, мёртвая очередь читается как ПОТЕРЯ, а у задачи без
- * новой физики схема остаётся прежней.
+ * So the checks were moved onto the LIVE path (`sandboxLayout` from SandboxPanel,
+ * which draws what the player looks at), and the dead modules were removed. The meaning
+ * of the checks is kept verbatim: a road is not a sink, its outgoing edge is drawn,
+ * branches and the barrier are visible, a dead-letter queue reads as a LOSS, and a task without
+ * the new physics keeps its earlier diagram.
  */
 import { describe, it, expect } from 'vitest';
 import { CURATED, type Task, type Config } from '@ops/tasks';
@@ -56,8 +56,8 @@ describe('схема конструктора: дорога видна', () => {
         const label = labelOf(node!);
         expect(label).toContain('🛣');
         expect(label).not.toContain('▣');
-        // время в пути названо прямо в подписи, и число берётся ИЗ ЗАДАЧИ:
-        // литерал разъезжается с данными молча (Ф54 уже ждала 7 при плече 6)
+        // the travel time is named right in the label, and the number is taken FROM THE TASK:
+        // a literal drifts from the data silently (a check once expected 7 with a leg of 6)
         expect(label).toContain(tr.meanTime.toFixed(2));
       }
     });
@@ -97,7 +97,7 @@ describe('схема конструктора: сборка и потери', ()
       expect(labelOf(nodes.find((n) => n.id === j.id)!), `барьер ${j.id}`).toContain('⑃');
       expect(edges.some((e) => e.source === j.id), `выход барьера ${j.id}`).toBe(true);
     }
-    // сцена обязана существовать, а не молча выродиться в пустые циклы
+    // the scene must exist, not silently degenerate into empty loops
     expect((net.forks ?? []).length).toBeGreaterThan(0);
     expect((net.joins ?? []).length).toBeGreaterThan(0);
   });
@@ -110,9 +110,9 @@ describe('схема конструктора: сборка и потери', ()
     expect(dlq, 'узел мёртвой очереди на схеме').toBeDefined();
     const label = labelOf(dlq!);
     expect(label).toContain('потери');
-    expect(label).not.toContain('▣'); // не спутать с успешным выходом
+    expect(label).not.toContain('▣'); // not to be confused with a successful exit
 
-    // ребро в потери подписано ЧИСЛОМ попыток — именно его крутит игрок
+    // the edge into losses is labelled with the NUMBER of attempts — exactly what the player tunes
     const attempts = net.stations.flatMap((s) => s.out).find((e) => e.retry)?.retry?.maxAttempts;
     expect(attempts, 'в задаче есть ребро с повторами').toBeDefined();
     const вПотери = edges.find((e) => e.target === dlq!.id);
@@ -130,11 +130,11 @@ describe('схема конструктора: сборка и потери', ()
 
 describe('схема конструктора: вход потока не обязан быть станцией', () => {
   /*
-   * Сеть вправе начинаться с дороги (сперва везём, потом обрабатываем), с
-   * расщепителя или с барьера. Набор «известных» узлов для стрелки от источника
-   * состоял из одних станций — и на валидной сети такой вход висел БЕЗ ВХОДА:
-   * координаты выданы, узел нарисован, а откуда в него приходят заявки, не видно
-   * (найдено независимым ревью).
+   * A network may start with a road (first transport, then process), with a
+   * splitter or with a barrier. The set of "known" nodes for the arrow from the source
+   * consisted of stations only — and on a valid network such an entry hung WITHOUT AN INPUT:
+   * coordinates assigned, the node drawn, but where items come into it from is not
+   * visible.
    */
   const netFromRoad: SandboxNet = {
     source: { lambda: 0.5, cv: 1, route: 'ПОДВОЗ' },
@@ -154,9 +154,9 @@ describe('схема конструктора: вход потока не обя
 
 describe('схема конструктора: перетащенная мёртвая очередь остаётся где поставили', () => {
   /*
-   * Граф draggable, позиции узлов сохраняются — но DLQ позиционировался жёстко
-   * «под стоком» и сохранённую позицию игнорировал: узел молча возвращался на
-   * место, что читается как сломанный холст (найдено независимым ревью).
+   * The graph is draggable and node positions are saved — but the DLQ was positioned rigidly
+   * "under the sink" and ignored the saved position: the node silently went back to its
+   * place, which reads as a broken canvas.
    */
   const t = task('t1-retry-capacity');
 

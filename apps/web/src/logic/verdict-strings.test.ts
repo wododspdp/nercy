@@ -1,19 +1,19 @@
 /**
- * ЗАМОК: ЭКРАН СДАЧИ НЕ НАЗЫВАЕТ ЧИСЛО РЕПЛИКАЦИЙ ЛИТЕРАЛОМ.
+ * LOCK: THE SUBMISSION SCREEN DOES NOT STATE THE REPLICATION COUNT AS A LITERAL.
  *
- * Замер, ради которого замок написан (второй круг ревью 15.09). Профиль вердикта
- * перевели со ста репликаций на двадцать — а ЧЕТЫРЕ строки на экране продолжали
- * обещать «R=100»: сообщение о сдаче, тултип кнопки, плашка вердикта и подпись в
- * конструкторе. Ни один тест их не стерёг: число было вписано руками, и код с
- * экраном разъехались молча.
+ * The measurement this lock was written for. The verdict profile
+ * was switched from a hundred replications to twenty — while FOUR on-screen strings kept
+ * promising "R=100": the submission message, the button tooltip, the verdict banner and the caption in
+ * the builder. No test guarded them: the number was typed by hand, and code and
+ * screen drifted apart silently.
  *
- * Замок читает ИСХОДНИКИ и требует, чтобы рядом со словом «джиттер» (так помечены
- * все строки про сдачу) не стояло вписанное число репликаций. Значение обязано
- * приходить из `HIDDEN.R`.
+ * The lock reads the SOURCES and requires that no hard-coded replication count stands next to the word «джиттер» (jitter; it marks
+ * every submission-related string). The value must
+ * come from `HIDDEN.R`.
  *
- * ⚠ Ограничение честное: замок текстовый и видит только эти три файла. Он не
- * запрещает вписать число В ДРУГОМ месте и не проверяет, что на экране окажется
- * именно оно — это стерегут рендер-тесты соседей.
+ * ⚠ An honest limitation: the lock is textual and sees only these three files. It does not
+ * forbid hard-coding the number SOMEWHERE ELSE and does not check that the screen shows
+ * exactly that value — the neighbouring render tests guard that.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -41,13 +41,13 @@ describe('строки сдачи не врут о числе репликаци
 });
 
 /**
- * ЗАМОК: ЭКРАН НЕ ОБЕЩАЕТ НЕВОЗМОЖНОСТЬ ПОДБОРА.
+ * LOCK: THE SCREEN DOES NOT PROMISE THAT GUESSING IS IMPOSSIBLE.
  *
- * Замер: бот, который ничего не считает, но помнит свои пробы, сдаёт этап
- * капстоуна примерно за 45 попыток (статистика на 200 базах). То есть подбор
- * ВОЗМОЖЕН — он просто дорог, потому что каждая попытка сжигает сцену.
- * Строка «перебором этап не сдаётся» уже однажды заменила собой честную
- * оговорку про неограниченный оракул; замок держит, чтобы она не вернулась.
+ * Measured: a bot that computes nothing but remembers its tries passes a capstone
+ * stage in about 45 attempts (statistics on 200 bases). So guessing IS
+ * POSSIBLE — it is just expensive, because every attempt burns a scene.
+ * The string «перебором этап не сдаётся» ("the stage cannot be brute-forced") once replaced the honest
+ * caveat about an unlimited oracle; the lock keeps it from coming back.
  */
 describe('капстоун не обещает того, чего не доказано', () => {
   it('на экране нет обещания «перебором не сдаётся»', () => {

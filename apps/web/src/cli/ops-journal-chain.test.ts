@@ -1,8 +1,8 @@
 /**
- * Б-21: замок цепочки БЕЗ импорта журнала — общий журнал событий → `ops calibrate-journal --net-out` → метка
- * «замер · журнал» у числа → `ops report` показывает её в «Откуда числа». Раньше метки журнала проверялись только
- * через импорт (`ops log` / ImportPanel); путь калибровки по журналу до отчёта не был прогнан.
- * Мастерская (часы): приёмка → ремонт. Журнал — визиты ДВИЖКА истинной модели (приёмка 0,5 ч, ремонт 2 ч).
+ * End-to-end lock WITHOUT journal import — generic event journal → `ops calibrate-journal --net-out` → the mark
+ * "measured · journal" on the number → `ops report` shows it in the "where the numbers come from" section. Journal
+ * marks are otherwise checked only through import (`ops log` / ImportPanel); this covers calibration → report.
+ * Workshop (hours): acceptance → repair. The journal is ENGINE visits of the true model (acceptance 0.5 h, repair 2 h).
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -41,10 +41,10 @@ describe('Б-21: журнал → calibrate-journal → метка «замер 
     const L = r.result.labels;
     for (const p of ['priem.serviceMean', 'remont.serviceMean', 'priem.serviceCv', 'remont.serviceCv']) expect([p, L[p]!.source]).toEqual([p, 'log']);
     expect(L['remont.serviceMean']!.value).toEqual({ kind: 'point', value: remont });
-    expect(L['source.lambda']?.source).not.toBe('log'); // поток журнал здесь не ставил
+    expect(L['source.lambda']?.source).not.toBe('log'); // the journal did not set the flow here
     expect(r.result.markdown).toMatch(/remont\.serviceMean = [\d.]+: журнал/);
 
-    // число поправили руками после журнала — отчёт больше не зовёт его журналом
+    // the number was edited by hand after the journal — the report no longer attributes it to the journal
     const edited = { ...fit, net: { ...fit.net, stations: fit.net.stations.map((s) => (s.id === 'remont' ? { ...s, serviceMean: 3 } : s)) } };
     writeFileSync(join(d, 'edit.json'), JSON.stringify(edited));
     expect(await opsMain(['report', join(d, 'edit.json'), '--R', '2', '--warmup', '20', '--horizon', '400', '--out', join(d, 'r2.json')], () => {})).toBe(0);

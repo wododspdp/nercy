@@ -1,7 +1,7 @@
 /**
- * «Выжимка» (07.11): замок на структуру и ссылки. Каждая ссылка «Глубже» обязана вести в существующую
- * карточку Справочника — в тех же коллекциях, что открывает GlossaryPanel (термины, метрики, формулы,
- * принципы, ядро-глоссарий).
+ * Digest: a lock on structure and links. Every "deeper" link must lead to an existing reference
+ * card — in the same collections GlossaryPanel opens (terms, metrics, formulas, principles, the
+ * core glossary).
  */
 import { describe, it, expect } from 'vitest';
 import { DIGEST, DIGEST_MAX_CARDS, type DigestCard } from './digest.js';
@@ -95,9 +95,9 @@ describe('Выжимка: структура', () => {
       expect(get(id), id).toMatch(/не моделирует|не считает|в движке нет/);
       expect(get(id), id).toMatch(/Приближённо/);
     }
-    // карта «Системы» движком не прогоняется
+    // the Systems map is not run through the engine
     for (const id of ['d-auto-manual-transfer', 'd-auto-single-truth']) expect(get(id), id).toMatch(/карта/);
-    // окупаемость: цена одним числом, окупаемость вилкой, разложения и просадки нет
+    // payback: the price is a single number, payback is a range, there is no breakdown or dip
     expect(get('d-auto-payback')).toMatch(/одним числом/);
     expect(get('d-auto-payback')).toMatch(/вилкой/);
     expect(get('d-auto-payback')).toMatch(/просадки[^.]*в модели нет/);

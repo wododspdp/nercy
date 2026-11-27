@@ -25,7 +25,7 @@ import { SANDBOX_SINK, type SandboxNet } from './sandbox.js';
   costs: { unitsPerWeek: 168, currency: '₾', waitPerHour: { '*': 2 } },
 };
 
-/** та же модель без дохода (режим 2 — гипотеза по симптомам) */
+/** the same model without income (mode 2 — a hypothesis from symptoms) */
   ...RENTAL_LIKE,
   departments: [{ id: 'branch', title: 'Филиал' }, { id: 'senior', title: 'Старший' }],
 };

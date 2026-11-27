@@ -1,11 +1,11 @@
 /**
- * П3б (Б-90) — ИИ-агент как исполнитель ОБЩЕГО пула рядом с людьми: исход прохода зависит от того, кто обслужил.
+ * An AI agent as a performer in the SHARED pool next to people: the outcome of a pass depends on who served it.
  *
- * Замки сравнивают с ДРУГОЙ конфигурацией (известная сцена — ребро маршрута шага), а не с самим собой:
- *  - агент-единственный с долей эскалации p ≡ шаг с ребром p на шаг людей — бит-в-бит (тот же поток `routeRng`);
- *  - переделка q ≡ ребро-петля q; вместе — ребра [p, q, остаток];
- *  - агент скорости k ≡ шаг `servers: 1` со временем ÷ k;
- *  - в смешанном пуле эскалируют ТОЛЬКО проходы агента: поток к людям = escalated ≈ p · (обслужено агентом).
+ * The tests compare against ANOTHER configuration (a known scene — a routing edge of the step), not against itself:
+ *  - a sole agent with escalation share p ≡ a step with an edge p to the people's step — bit-for-bit (the same `routeRng` stream);
+ *  - rework q ≡ a loop edge q; together — edges [p, q, remainder];
+ *  - an agent of speed k ≡ a `servers: 1` step with time ÷ k;
+ *  - in a mixed pool ONLY the agent's passes escalate: flow to people = escalated ≈ p · (served by the agent).
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type RunCfg, type ResourceCfg } from './sim.js';
@@ -13,7 +13,7 @@ import { validateResources, ResourceError } from './resources.js';
 
 const RUN: RunCfg = { seed: 777, warmup: 0, horizon: 3000 };
 
-/** Вход → A (пул) → SINK; H — шаг людей (свои приборы) → SINK. */
+/** Entry → A (pool) → SINK; H — the people's step (own servers) → SINK. */
 function scene(resources: ResourceCfg[], outA: Array<{ to: string; prob: number }> = [{ to: 'SINK', prob: 1 }], meanA = 0.5): NetworkCfg {
   return {
     nodes: [
@@ -26,7 +26,7 @@ function scene(resources: ResourceCfg[], outA: Array<{ to: string; prob: number 
   };
 }
 
-/** Результат без полей ресурсов (у известной сцены их нет) — для бит-в-бит сравнения физики. */
+/** The result without resource fields (the known scene has none) — for a bit-for-bit comparison of the physics. */
 const physics = (net: NetworkCfg, run: RunCfg = RUN) => {
   const r = simulate(net, run);
   return JSON.stringify({ st: r.stations, d: r.departures, w: r.leadMean, lt: r.leadTimes, l: r.Lsystem, served: r.resources?.map((x) => x.served) });
@@ -52,7 +52,7 @@ describe('П3б агент в пуле: эквивалентность изве�
   });
 
   it('исход поверх развилки шага: остаток делят прежние выходы в прежней пропорции (среднее)', () => {
-    // A → X 0.5 / SINK 0.5; эскалация 0.2 → поток на X ≈ 0.8·0.5·λ
+    // A → X 0.5 / SINK 0.5; escalation 0.2 → flow to X ≈ 0.8·0.5·λ
     const net = scene([{ id: 'bot', skills: { A: 1 }, agent: { escalateShare: 0.2, escalateTo: 'H' } }], [{ to: 'X', prob: 0.5 }, { to: 'SINK', prob: 0.5 }]);
     net.nodes.splice(3, 0, { id: 'X', kind: 'station', servers: 3, service: { kind: 'exponential', mean: 1 }, out: [{ to: 'SINK', prob: 1 }] });
     const r = simulate(net, { seed: 5, warmup: 0, horizon: 40_000 });
@@ -103,12 +103,12 @@ describe('П3б смешанный пул: исход по тому, кто об
     const bot = r.resources!.find((x) => x.id === 'bot')!;
     const h1 = r.resources!.find((x) => x.id === 'h1')!;
     const toH = r.stations.find((s) => s.id === 'H')!.served;
-    expect(h1.served).toBeGreaterThan(1000); // человек реально обслуживал
+    expect(h1.served).toBeGreaterThan(1000); // the person really did serve
     expect(bot.escalated! / bot.served).toBeGreaterThan(0.4 * 0.97);
     expect(bot.escalated! / bot.served).toBeLessThan(0.4 * 1.03);
-    // в H приходит только эскалация (без прогрева; на горизонте — максимум 2 недоначатых)
+    // only escalations arrive at H (no warm-up; at the horizon — at most 2 not yet started)
     expect(Math.abs(toH - bot.escalated!)).toBeLessThanOrEqual(2);
-    // если бы эскалировали все проходы, в H пришло бы 0.4·(bot + h1)
+    // if all passes escalated, H would receive 0.4·(bot + h1)
     expect(toH).toBeLessThan(0.4 * (bot.served + h1.served) * 0.9);
     expect(h1).not.toHaveProperty('escalated');
     expect(bot.reworked).toBe(0);
@@ -124,7 +124,7 @@ describe('П3б смешанный пул: исход по тому, кто об
     const net = scene([{ id: 'bot', skills: { A: 1 }, agent: { escalateShare: 0.3, reworkShare: 0.2, escalateTo: 'H' } }]);
     const r = simulate(net, { seed: 3, warmup: 20_000, horizon: 24_000 });
     const b = r.resources![0]!;
-    // без гейта окна счётчики копили бы и прогрев — доля была бы ×6
+    // without the window gate the counters would also accumulate the warm-up — the share would be ×6
     expect(b.escalated! / b.served).toBeGreaterThan(0.3 * 0.9);
     expect(b.escalated! / b.served).toBeLessThan(0.3 * 1.1);
     expect(b.reworked! / b.served).toBeGreaterThan(0.2 * 0.9);
@@ -132,7 +132,7 @@ describe('П3б смешанный пул: исход по тому, кто об
   });
 
   it('пул только из людей рядом с агентом на ДРУГОЙ станции: её прогон не трогает ГСЧ маршрута людей', () => {
-    // B — шаг людей пула; агент на A. Проходы B люди → исход не разыгрывается: B делит маршрут как без агента
+    // B is a pool step served by people; the agent is on A. B's passes are done by people → no outcome is drawn: B splits its route as without the agent
     const base = scene([{ id: 'h1', skills: { A: 1, B: 1 } }, { id: 'bot', skills: { A: 1 } }]);
     base.nodes[1] = { ...(base.nodes[1] as object), out: [{ to: 'B', prob: 1 }] } as NetworkCfg['nodes'][number];
     base.nodes.splice(2, 0, { id: 'B', kind: 'station', servers: 1, staffedBy: 'pool', service: { kind: 'exponential', mean: 0.3 }, out: [{ to: 'SINK', prob: 0.5 }, { to: 'H', prob: 0.5 }] });
@@ -140,7 +140,7 @@ describe('П3б смешанный пул: исход по тому, кто об
     withAgent.resources![1]!.agent = { reworkShare: 0.0001 };
     const rb = simulate(base, RUN);
     const ra = simulate(withAgent, RUN);
-    // переделка 1e-4 почти не меняет картину, но поток на H — только из B (люди), розыгрыш B тот же поток
+    // rework 1e-4 barely changes the picture, but the flow to H comes only from B (people); B's draw uses the same stream
     expect(Math.abs(ra.stations.find((s) => s.id === 'H')!.served - rb.stations.find((s) => s.id === 'H')!.served)).toBeLessThan(rb.stations.find((s) => s.id === 'H')!.served * 0.05);
   });
 });
@@ -151,7 +151,7 @@ describe('П3б проверка исхода агента: отказ гром�
     expect(() => validateResources(net({ escalateShare: 1, escalateTo: 'H' }))).toThrow(/escalateShare = 1/);
     expect(() => validateResources(net({ reworkShare: -0.1 }))).toThrow(/reworkShare = -0.1/);
     expect(() => validateResources(net({ reworkShare: 'x' }))).toThrow(ResourceError);
-    // строка-число из чужого JSON — не доля (иначе u < '0.5' сравнивал бы строку)
+    // a numeric string from foreign JSON is not a share (otherwise u < '0.5' would compare a string)
     expect(() => validateResources(net({ reworkShare: '0.5' }))).toThrow(/reworkShare = 0.5/);
   });
   it('сумма долей ≥ 1 — ошибка; 0.99 — проходит', () => {

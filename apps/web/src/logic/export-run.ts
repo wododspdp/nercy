@@ -1,8 +1,8 @@
 /**
- * Ф22 — выгрузка прогона: JSON (полный) и CSV (для таблицы).
+ * Run export: JSON (full) and CSV (for a spreadsheet).
  *
- * ЧИСТЫЕ функции, без DOM. Правило фазы: выгрузка без `seed`, версии движка и хэша сети
- * бесполезна — цифры невозможно повторить, а значит и спорить с ними не о чем.
+ * PURE functions, no DOM. The rule: an export without the `seed`, the engine version and the
+ * network hash is useless — the numbers cannot be reproduced, so there is nothing to argue about.
  */
 import {
   ENGINE_VERSION, hashNetwork,
@@ -11,61 +11,64 @@ import {
 import { pooledLeadDist } from './dist-view.js';
 
 /**
- * 🔴 РЕВЬЮ: ВЫГРУЗКА НЕ СОДЕРЖАЛА НИ ОДНОГО ЧИСЛА С ЭКРАНА.
+ * 🔴 THE EXPORT USED TO CONTAIN NOT A SINGLE NUMBER FROM THE SCREEN.
  *
- * Панель распределения показывает форму по ОБЪЕДИНЁННОЙ выборке всех
- * репликаций (`pooledLeadDist`), а все три таблицы блока писались строго ПО
- * РЕПЛИКАЦИЯМ — пула не было нигде. Замер расхождения (дефолты Конструктора,
- * seed 42, бимодальная сцена): экран `p95 = 7.4493` против реплик
- * {9.199, 6.595, 7.542, 8.575, 6.940}; экран `n = 17 452` против
- * {3536, 3506, 3543, 3422, 3445}; экран «доля 3.048 %» против
- * {3.592, 2.424, 2.935, 3.098, 3.193} %. При этом подпись под панелью обещала
- * «сырьё и ТА ЖЕ ФОРМА — в выгрузке».
+ * The distribution panel shows the shape over the POOLED sample of all
+ * replications (`pooledLeadDist`), while all three tables of the block were
+ * written strictly PER REPLICATION — the pool was nowhere. The measured
+ * discrepancy (Builder defaults, seed 42, bimodal scene): screen `p95 = 7.4493`
+ * against replications {9.199, 6.595, 7.542, 8.575, 6.940}; screen `n = 17 452`
+ * against {3536, 3506, 3543, 3422, 3445}; screen "share 3.048 %" against
+ * {3.592, 2.424, 2.935, 3.098, 3.193} %. Meanwhile the caption under the panel
+ * promised "the raw data and THE SAME SHAPE are in the export".
  *
- * Пул пишется ОТДЕЛЬНОЙ группой строк с меткой `pool` в колонке `replication` —
- * не строкой «итого» и не заменой: обе величины законны и отвечают на разные
- * вопросы («сколько в одном прогоне» против «какова форма по всему замеру»).
- * Метка нечисловая намеренно: `-1` или `5` смешались бы с номерами реплик при
- * сортировке и суммировании в чужом инструменте.
+ * The pool is written as a SEPARATE group of rows with the label `pool` in the
+ * `replication` column — not as a "total" row and not as a replacement: both
+ * quantities are legitimate and answer different questions ("how much in one
+ * run" against "what is the shape over the whole measurement"). The label is
+ * non-numeric on purpose: `-1` or `5` would mix with replication numbers when
+ * sorting and summing in someone else's tool.
  */
 export const POOL_LABEL = 'pool';
 
 /**
- * Всё, что влияет на числа, обязано быть здесь. Ревью показало дыру: `maxVisits`
- * менял throughput на 14% и dropped с 0 до 4699, а шапки двух прогонов были
- * побайтово одинаковыми — «повторить по выгрузке» становилось невозможным.
+ * Everything that affects the numbers must be here. There used to be a gap:
+ * `maxVisits` changed throughput by 14% and dropped from 0 to 4699, while the
+ * headers of the two runs were byte-identical — "reproduce from the export"
+ * became impossible.
  */
 export interface RunExportMeta {
   seed: number;
   replications: number;
   warmup: number;
   horizon: number;
-  /** предохранитель циркуляции (влияет на dropped/throughput) */
+  /** circulation fuse (affects dropped/throughput) */
   maxVisits?: number;
-  /** узел DLQ для срезанных предохранителем */
+  /** DLQ node for requests cut by the fuse */
   dlqOnMaxVisits?: string;
-  /** разрешение телеметрии: без него ряды в повторе не совпадут */
+  /** telemetry resolution: without it the series of a re-run will not match */
   telemetryBucket?: number;
-  /** метка времени выгрузки; передаётся снаружи — модуль остаётся детерминированным */
+  /** export timestamp; passed from outside — the module stays deterministic */
   exportedAt?: string;
-  /** откуда прогон: задача, челлендж, конструктор */
+  /** where the run comes from: a task, a challenge, the Builder */
   source?: string;
   /**
-   * Ф51-Б1: настройка наблюдения за распределением. Физику она не трогает
-   * (замок `lead-dist.test.ts`: leadTimes поэлементно те же), но ЧИСЛА В
-   * ВЫГРУЗКЕ задаёт целиком: `bins` — границы корзин гистограммы и CDF, `slo` —
-   * какие пороги вообще посчитаны, `stationReservoir` — какие именно ожидания
-   * попали в выборку (розыгрыш из отдельного потока ГСЧ). Поэтому поле обязано
-   * быть и в шапке, и в `runHash`: без него две выгрузки с РАЗНЫМИ гистограммами
-   * были бы неотличимы по заголовку — тот же дефект, что был у `maxVisits` и
-   * `telemetryBucket`.
+   * Setup of distribution observation. It does not touch the physics (locked by
+   * `lead-dist.test.ts`: leadTimes are element-wise the same), but it fully
+   * defines THE NUMBERS IN THE EXPORT: `bins` — the boundaries of the histogram
+   * and CDF bins, `slo` — which thresholds are computed at all,
+   * `stationReservoir` — which waits made it into the sample (drawn from a
+   * separate RNG stream). So the field must be both in the header and in
+   * `runHash`: without it two exports with DIFFERENT histograms would be
+   * indistinguishable by the header — the same defect `maxVisits` and
+   * `telemetryBucket` had.
    */
   distribution?: DistributionCfg;
   /**
-   * Ф52 п.3: признак «мерить не на чем» — из результата прогона. Физику НЕ
-   * меняет и потому в `runHash` не входит (`hashRun` отбрасывает его наравне с
-   * меткой времени и источником), но в шапке обязан быть: без него `meta.csv`
-   * мусорного прогона неотличим от честного.
+   * The "nothing to measure on" flag — from the run result. It does NOT change
+   * the physics and so is not part of `runHash` (`hashRun` drops it along with
+   * the timestamp and the source), but it must be in the header: without it the
+   * `meta.csv` of a garbage run is indistinguishable from an honest one.
    */
   scarce?: {
     observed: number;
@@ -76,19 +79,20 @@ export interface RunExportMeta {
 }
 
 /**
- * Параметры прогона в форме, которую принимает движок (для повтора один в один).
+ * Run parameters in the form the engine accepts (for an exact re-run).
  *
- * 🔴 РЕВЬЮ: `replication` НЕ ПЕРЕДАВАЛСЯ, и повтор по выгрузке с
- * `replications: 3` в шапке воспроизводил ТОЛЬКО НУЛЕВУЮ репликацию — три раза
- * подряд одно и то же. Движок сидируется парой `(seed, replication)`; без
- * второго члена «повторить прогон» означает «повторить его пятую часть».
+ * 🔴 `replication` USED NOT TO BE PASSED, and a re-run from an export with
+ * `replications: 3` in the header reproduced ONLY REPLICATION ZERO — the same
+ * thing three times in a row. The engine is seeded by the pair
+ * `(seed, replication)`; without the second member "repeat the run" means
+ * "repeat a fraction of it".
  *
- * Индекс — ОТДЕЛЬНЫЙ аргумент, а не поле шапки: в шапке лежит `replications`
- * (сколько их всего), и класть туда же «которая именно» значило бы держать в
- * одном поле два разных смысла. Повтор целиком — это цикл
+ * The index is a SEPARATE argument, not a header field: the header holds
+ * `replications` (how many there are), and putting "which one" there too would
+ * keep two different meanings in one field. A full re-run is the loop
  * `for (r = 0; r < meta.replications; r++) simulate(net, runCfgFromMeta(meta, r))`.
- * При `replication === undefined` поле не появляется вовсе — движок сам берёт
- * нулевую, и байт результата для прежних вызовов не меняется.
+ * With `replication === undefined` the field does not appear at all — the
+ * engine takes zero itself, and not a byte of the result changes for older calls.
  */
 export function runCfgFromMeta(meta: RunExportMeta, replication?: number): {
   seed: number; warmup: number; horizon: number; replication?: number;
@@ -103,8 +107,8 @@ export function runCfgFromMeta(meta: RunExportMeta, replication?: number): {
     ...(meta.maxVisits !== undefined ? { maxVisits: meta.maxVisits } : {}),
     ...(meta.dlqOnMaxVisits !== undefined ? { dlqOnMaxVisits: meta.dlqOnMaxVisits } : {}),
     ...(meta.telemetryBucket !== undefined ? { telemetry: { bucket: meta.telemetryBucket } } : {}),
-    // Ф51-Б1: без этого повтор по выгрузке дал бы прогон БЕЗ распределения —
-    // то есть другой результат при побайтово той же шапке
+    // without this a re-run from the export would give a run WITHOUT the distribution —
+    // i.e. a different result under a byte-identical header
     ...(meta.distribution !== undefined ? { distribution: meta.distribution } : {}),
   };
 }
@@ -112,35 +116,35 @@ export function runCfgFromMeta(meta: RunExportMeta, replication?: number): {
 export interface RunExport {
   kind: 'ops-architect/run-export';
   version: 1;
-  /** `netHash` — по сети, `runHash` — по сети ВМЕСТЕ с параметрами прогона */
+  /** `netHash` — over the network, `runHash` — over the network TOGETHER with the run parameters */
   engine: { version: string; netHash: string; runHash: string };
   run: RunExportMeta;
   net: NetworkCfg;
-  /** агрегаты по репликациям, как их отдал движок */
+  /** aggregates per replication, as the engine returned them */
   replicationsData: RunResult[];
   /**
-   * По умолчанию сырые lead time в JSON не дублируются — они и так выгружаются
-   * отдельным CSV, а занимают ~80% объёма (run.json дефолтного прогона: 0.88 МБ,
-   * из них 0.71 МБ — leadTimes; при R=50/horizon=200k — 249 МБ).
+   * By default raw lead times are not duplicated in the JSON — they are exported
+   * as a separate CSV anyway and take ~80% of the volume (run.json of a default
+   * run: 0.88 MB, of which 0.71 MB is leadTimes; at R=50/horizon=200k — 249 MB).
    */
   leadTimesIncluded: boolean;
 }
 
 export interface RunExportOptions {
-  /** включить сырые lead time прямо в JSON (тяжело — см. `leadTimesIncluded`) */
+  /** include raw lead times right in the JSON (heavy — see `leadTimesIncluded`) */
   includeLeadTimes?: boolean;
 }
 
-/** Хэш эксперимента целиком: сеть + всё, что задаёт прогон. */
+/** Hash of the whole experiment: the network + everything that defines the run. */
 export function hashRun(net: NetworkCfg, meta: RunExportMeta): string {
-  // `scarce` отбрасывается наравне с меткой времени и источником: он свойство
-  // РЕЗУЛЬТАТА, а не параметр прогона. Иначе один и тот же эксперимент менял бы
-  // хэш от того, сколько заявок успело дойти, — и «повторить по хэшу» сломалось
+  // `scarce` is dropped along with the timestamp and the source: it is a property of
+  // the RESULT, not a run parameter. Otherwise one and the same experiment would change
+  // its hash depending on how many requests got through — and "repeat by hash" would break
   const { exportedAt: _t, source: _s, scarce: _sc, ...physics } = meta;
   return hashNetwork({ net, run: physics });
 }
 
-/** Полная выгрузка: конфигурация + агрегаты + серии + всё для повтора. */
+/** Full export: configuration + aggregates + series + everything needed for a re-run. */
 export function buildRunExport(
   net: NetworkCfg,
   results: RunResult[],
@@ -171,21 +175,21 @@ export function runExportToJson(
 /* ───────────────────────── CSV ───────────────────────── */
 
 /**
- * Гардрейл формата (роадмап §3): разделитель `,`, десятичная точка `.`, UTF-8 С BOM.
- * Без BOM Excel открывает кириллицу в заголовках как мусор, и «выгрузил → посмотрел»
- * превращается в «выгрузил → чинил кодировку».
+ * Format guardrail: separator `,`, decimal point `.`, UTF-8 WITH BOM.
+ * Without a BOM Excel opens Cyrillic in headers as garbage, and "exported → looked"
+ * turns into "exported → fixed the encoding".
  */
 const BOM = '﻿';
 
 function csvCell(x: string | number): string {
   if (typeof x === 'number') {
-    // NaN («наблюдений не было») и ±∞ («не ограничено») — РАЗНЫЕ вещи, и схлопывать их
-    // в одну пустую ячейку нельзя: fmtMetric в UI их различает, выгрузка обязана тоже
+    // NaN ("no observations") and ±∞ ("unbounded") are DIFFERENT things and must not be collapsed
+    // into one empty cell: fmtMetric in the UI tells them apart, and the export must too
     if (Number.isFinite(x)) return String(x);
     if (Number.isNaN(x)) return '';
     return x > 0 ? 'Infinity' : '-Infinity';
   }
-  // \r тоже разрывает строку в половине парсеров — экранируем наравне с \n
+  // \r also breaks the row in half of the parsers — escaped along with \n
   return /[",\n\r]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x;
 }
 
@@ -193,7 +197,7 @@ function csvRows(header: string[], rows: Array<Array<string | number>>): string 
   return BOM + [header.join(','), ...rows.map((r) => r.map(csvCell).join(','))].join('\n') + '\n';
 }
 
-/** Шапка воспроизводимости — одинаковая во всех CSV: без неё таблица анонимна. */
+/** Reproducibility header — the same in every CSV: without it a table is anonymous. */
 function metaRows(meta: RunExportMeta, netHash: string, runHash: string): Array<Array<string | number>> {
   const rows: Array<Array<string | number>> = [
     ['seed', meta.seed],
@@ -201,37 +205,39 @@ function metaRows(meta: RunExportMeta, netHash: string, runHash: string): Array<
     ['warmup', meta.warmup],
     ['horizon', meta.horizon],
   ];
-  // параметры, меняющие числа: пишем ЯВНО, в том числе когда не заданы —
-  // «поля нет» и «поле по умолчанию» читатель различить не обязан
+  // parameters that change the numbers: written EXPLICITLY, including when not set —
+  // the reader should not have to tell "no field" from "field at its default"
   rows.push(['maxVisits', meta.maxVisits ?? 'по умолчанию']);
   rows.push(['dlqOnMaxVisits', meta.dlqOnMaxVisits ?? 'нет']);
   rows.push(['telemetryBucket', meta.telemetryBucket ?? 'нет']);
   /**
-   * Ф51-Б1: настройка распределения — тремя ОТДЕЛЬНЫМИ строками, а не одной
-   * «включено». Гистограмма на 8 корзинах и на 40 — разные таблицы, порог 12 и
-   * порог 20 — разные доли, резервуар 100 и 1000 — разные выборки; строка
-   * «distribution=да» не различала бы ни одного из этих случаев.
-   * Разделитель порогов — `;`: запятая внутри ячейки уехала бы в соседнюю колонку.
+   * Distribution setup — as three SEPARATE rows, not one "enabled". A histogram
+   * on 8 bins and on 40 are different tables, threshold 12 and threshold 20 are
+   * different shares, reservoir 100 and 1000 are different samples; a row
+   * "distribution=yes" would distinguish none of these cases.
+   * The threshold separator is `;`: a comma inside a cell would spill into the next column.
    */
   const d = meta.distribution;
   rows.push(['distBins', d === undefined ? 'нет' : d.bins ?? 'по умолчанию']);
   rows.push(['distSlo', d === undefined || (d.slo?.length ?? 0) === 0 ? 'нет' : d.slo!.join(';')]);
   rows.push(['distStationReservoir', d === undefined ? 'нет' : d.stationReservoir ?? 'по умолчанию']);
   /**
-   * Ф52 п.3: ПРИЗНАК «МЕРИТЬ НЕ НА ЧЕМ» — В ШАПКЕ.
+   * THE "NOTHING TO MEASURE ON" FLAG — IN THE HEADER.
    *
-   * Комментарий стора обещал, что признак «попадает в выгрузку», но `meta.csv`
-   * мусорного прогона был неотличим от честного: числа в файлах стояли те же,
-   * а того, что они посчитаны по горстке наблюдений, не говорило ничто.
+   * A comment in the store promised that the flag "goes into the export", but
+   * the `meta.csv` of a garbage run was indistinguishable from an honest one:
+   * the numbers in the files were the same, and nothing said that they were
+   * computed from a handful of observations.
    *
-   * Пишется ВСЕГДА, в том числе «нет» — иначе отсутствие строки читалось бы как
-   * «файл старого формата», а не как «наблюдений хватало». Знаменатели названы
-   * оба: `observed` — объединённая выборка, `perReplication` — средние по
-   * репликам; один приговор всему файлу был бы ложью (это и есть `affects`).
+   * It is ALWAYS written, including "нет" (no) — otherwise a missing row would
+   * read as "an old-format file", not as "there were enough observations". Both
+   * denominators are named: `observed` — the pooled sample, `perReplication` —
+   * means over replications; a single verdict for the whole file would be a lie
+   * (this is what `affects` is for).
    *
-   * В `runHash` признак НЕ входит намеренно: он свойство РЕЗУЛЬТАТА, а не
-   * параметр прогона, и физику не меняет — два прогона с одинаковой физикой
-   * обязаны иметь один хэш.
+   * The flag is deliberately NOT part of `runHash`: it is a property of the
+   * RESULT, not a run parameter, and does not change the physics — two runs with
+   * the same physics must have the same hash.
    */
   const sc = meta.scarce;
   rows.push(['scarce', sc === undefined || sc === null ? 'нет' : 'да']);
@@ -245,36 +251,38 @@ function metaRows(meta: RunExportMeta, netHash: string, runHash: string): Array<
   return rows;
 }
 
-/** Таблица «шапка прогона» — то, что позволяет повторить цифры. */
+/** The "run header" table — what makes the numbers reproducible. */
 export function metaCsv(net: NetworkCfg, meta: RunExportMeta): string {
   return csvRows(['key', 'value'], metaRows(meta, hashNetwork(net), hashRun(net, meta)));
 }
 
 /**
- * Таблица по узлам: одна строка = станция × репликация.
+ * Per-node table: one row = station × replication.
  *
- * Ф51-Б1: `WqP99` и `WqMax` — колонки УСЛОВНЫЕ, как и сами поля движка. Ставить
- * их всегда значило бы печатать две пустые колонки на каждом прогоне без
- * наблюдения; не ставить никогда — повторить Ф50-Б6, где «таблица по узлам»
- * молча теряла ровно то, ради чего блок делался (там были классы, здесь хвост).
+ * `WqP99` and `WqMax` are CONDITIONAL columns, like the engine fields
+ * themselves. Always emitting them would print two empty columns on every run
+ * without observation; never emitting them would silently lose the very thing
+ * the block was made for (the tail).
  *
- * 🔴 РЕВЬЮ: КОЛОНКА `abandoned` ОТСУТСТВОВАЛА ВОВСЕ. Весь хвост станции
- * (`Wq`, `WqP50`, `WqP95`, `WqP99`, `WqMax`) считается ПО ДОЖДАВШИМСЯ — массив
- * ожиданий наполняется при старте обслуживания, и ушедший по нетерпению в него
- * не попадает. Рядом с `served` стоял только `served`, поэтому «WqMax = 5.0»
- * читалось как «дольше пяти никто не ждал», хотя замер даёт 38.3 % ушедших и
- * `WqMax`, прижатый к самому терпению. Колонка условная по тому же признаку,
- * что и поле движка: терпения в сети нет — колонки нет.
+ * 🔴 THE `abandoned` COLUMN USED TO BE MISSING ALTOGETHER. The whole tail of a
+ * station (`Wq`, `WqP50`, `WqP95`, `WqP99`, `WqMax`) is computed OVER THOSE WHO
+ * WAITED IT OUT — the array of waits is filled when service starts, and someone
+ * who left out of impatience is not in it. Next to `served` there was only
+ * `served`, so "WqMax = 5.0" read as "nobody waited longer than five",
+ * although the measurement gives 38.3 % abandoned and a `WqMax` pressed right
+ * against the patience. The column is conditional on the same criterion as the
+ * engine field: no patience in the network — no column.
  */
 export function stationsCsv(net: NetworkCfg, results: RunResult[]): string {
   /**
-   * Штат берётся из СЕТИ: в метриках его нет, там только фактическая мощность.
+   * Staffing comes from the NETWORK: the metrics do not have it, only the actual capacity.
    *
-   * ⚠ У станции НА ПУЛЕ поле `servers` в конфиге мёртвое (интерфейс его прямо
-   * гасит подписью «не действует: люди из пула»), и напечатать его значило бы
-   * выдать за знаменатель число, на котором панель уже ошибалась втрое (ревью,
-   * MED-4: занятость 2.401 против истинной 0.800). Поэтому у пулевых станций
-   * штата нет — есть фактическая мощность.
+   * ⚠ For a station ON A POOL the `servers` config field is dead (the interface
+   * greys it out with the caption "не действует: люди из пула" — not in effect,
+   * people come from the pool), and printing it would pass off as the
+   * denominator a number on which the panel was once wrong by a factor of three
+   * (occupancy 2.401 against the true 0.800). So pool stations have no staffing —
+   * only actual capacity.
    */
   const staffOf = new Map<string, number>();
   for (const n of net.nodes) {
@@ -284,9 +292,9 @@ export function stationsCsv(net: NetworkCfg, results: RunResult[]): string {
   }
   const tail = results.some((r) => r.stations.some((st) => st.WqP99 !== undefined));
   const loss = results.some((r) => r.stations.some((st) => st.abandoned !== undefined));
-  // мощность по факту печатается только там, где она отличается от штата:
-  // при расписаниях смен (станции ИЛИ людей в пуле) знаменатель — именно факт
-  // штат берётся из СЕТИ (в метриках его нет), поэтому и сравнение — с ним
+  // actual capacity is printed only where it differs from staffing:
+  // with shift schedules (of the station OR of pool people) the denominator is the actual one.
+  // Staffing comes from the NETWORK (the metrics do not have it), so the comparison is against it
   const anyMean = results.some((r) => r.stations.some(
     (st) => st.serversMean !== undefined && st.serversMean !== staffOf.get(st.id),
   ));
@@ -295,26 +303,26 @@ export function stationsCsv(net: NetworkCfg, results: RunResult[]): string {
     for (const st of r.stations) {
       rows.push([
         /**
-         * 🔴 РЕВЬЮ (HIGH-3): ЗНАМЕНАТЕЛЯ НЕ БЫЛО НИ В ОДНОМ CSV.
+         * 🔴 THE DENOMINATOR USED TO BE IN NO CSV.
          *
-         * Ряд отдаёт `busy` и `blocked` в ЕДИНИЦАХ ПРИБОРОВ, а занятость — это
-         * `(busy + blocked) / c`. Числа `c` в выгрузке не было нигде: человек,
-         * считающий «по таблице», на станции с тремя приборами получал 2.4
-         * вместо 0.8 — ошибку ровно в `c` раз. Замок автора этого не ловил,
-         * потому что единственная сцена была `c = 1`, где деление не исполняется.
+         * The series gives `busy` and `blocked` in UNITS OF SERVERS, and occupancy is
+         * `(busy + blocked) / c`. The number `c` was nowhere in the export: someone
+         * computing "from the table" got 2.4 instead of 0.8 at a station with
+         * three servers — an error of exactly `c` times. The original test did not
+         * catch it because the only scene had `c = 1`, where the division does nothing.
          *
-         * `serversMean` — ФАКТИЧЕСКАЯ средняя мощность за окно: при сменах (и у
-         * станции, и у людей в пуле) штат и факт расходятся, а знаменателем
-         * служит именно факт. Колонка условная: без расписаний она равна штату
-         * и была бы дубликатом.
+         * `serversMean` is the ACTUAL mean capacity over the window: with shifts
+         * (both of the station and of pool people) staffing and the actual value
+         * diverge, and the denominator is the actual one. The column is conditional:
+         * without schedules it equals staffing and would be a duplicate.
          */
         rep, st.id, staffOf.get(st.id) ?? Number.NaN,
         ...(anyMean ? [st.serversMean ?? Number.NaN] : []),
         st.rho, st.Lq, st.Wq, st.WqP50, st.WqP95,
         ...(tail ? [st.WqP99 ?? Number.NaN, st.WqMax ?? Number.NaN] : []),
         st.blockedShare, st.served,
-        // знаменатель хвоста: served — дождавшиеся, abandoned — те, кого в
-        // Wq*/WqMax НЕТ. Без второго числа первое читается как «все»
+        // the denominator of the tail: served — those who waited it out, abandoned — those who are
+        // NOT in Wq*/WqMax. Without the second number the first reads as "everyone"
         ...(loss ? [st.abandoned ?? Number.NaN] : []),
         st.delayContribution,
       ]);
@@ -334,20 +342,20 @@ export function stationsCsv(net: NetworkCfg, results: RunResult[]): string {
   );
 }
 
-/* ─────────────── Ф51-Б1: распределение вместо трёх чисел ─────────────── */
+/* ─────────────── a distribution instead of three numbers ─────────────── */
 
 /**
- * ФОРМА времени прохода: одна строка = репликация × величина (длинный формат).
+ * The SHAPE of lead time: one row = replication × quantity (long format).
  *
- * До блока выгрузка отдавала сырые lead time и три агрегата в `run.json`. Форму
- * по сырью человек мог восстановить сам — но только тот, кто знает, что p95 это
- * граница, а не мера. Здесь она посчитана ТЕМ ЖЕ кодом, что и на экране
- * (`@ops/core.summarize`), поэтому таблица и панель не могут разойтись.
+ * The export used to give raw lead times and three aggregates in `run.json`.
+ * The shape could be reconstructed from the raw data — but only by someone who
+ * knows that p95 is a boundary, not a measure. Here it is computed by THE SAME
+ * code as on screen (`@ops/core.summarize`), so the table and the panel cannot diverge.
  *
- * `null` — если распределение не считалось (условность, как у `classes.csv`).
+ * `null` — if the distribution was not computed (conditional, like `classes.csv`).
  *
- * `pooled` — форма по ОБЪЕДИНЁННОЙ выборке (то, что на экране). Пишется группой
- * строк с меткой `pool`; см. `POOL_LABEL`.
+ * `pooled` — the shape over the POOLED sample (what is on screen). Written as a
+ * group of rows with the label `pool`; see `POOL_LABEL`.
  */
 export function leadDistCsv(results: RunResult[], pooled?: LeadDistribution): string | null {
   const rows: Array<Array<string | number>> = [];
@@ -375,11 +383,11 @@ export function leadDistCsv(results: RunResult[], pooled?: LeadDistribution): st
 }
 
 /**
- * ГИСТОГРАММА + ЭМПИРИЧЕСКАЯ CDF на тех же границах: одна строка = корзина.
+ * HISTOGRAM + EMPIRICAL CDF on the same boundaries: one row = a bin.
  *
- * `lo`/`hi` печатаются обе, потому что «граница корзины» без второй границы —
- * это точка, а не интервал: по одному краю нельзя ни нарисовать столбик, ни
- * понять его ширину (у вырожденной выборки она вообще ноль).
+ * Both `lo` and `hi` are printed, because a "bin boundary" without the other
+ * boundary is a point, not an interval: from one edge you can neither draw the
+ * bar nor know its width (for a degenerate sample it is zero).
  */
 export function leadHistCsv(results: RunResult[], pooled?: LeadDistribution): string | null {
   const rows: Array<Array<string | number>> = [];
@@ -388,7 +396,7 @@ export function leadHistCsv(results: RunResult[], pooled?: LeadDistribution): st
       const lo = i === 0 ? h.lo : h.edges[i - 1]!;
       rows.push([
         tag, i, lo, h.edges[i]!, h.counts[i]!,
-        // доля в корзине: без неё сравнить две репликации с разным n нельзя
+        // share in the bin: without it two replications with different n cannot be compared
         h.n > 0 ? h.counts[i]! / h.n : Number.NaN,
         h.cdf[i]!,
       ]);
@@ -399,20 +407,21 @@ export function leadHistCsv(results: RunResult[], pooled?: LeadDistribution): st
   });
   if (rows.length === 0) return null;
   /**
-   * Пул тут особенно важен: у каждой репликации СВОИ границы корзин (свой
-   * минимум и максимум), поэтому усреднить построчно нельзя вовсе — гистограмма
-   * экрана восстановима из этого файла ТОЛЬКО по строкам `pool`.
+   * The pool matters especially here: each replication has ITS OWN bin boundaries
+   * (its own minimum and maximum), so row-wise averaging is impossible — the
+   * screen's histogram can be reconstructed from this file ONLY from the `pool` rows.
    */
   if (pooled !== undefined) bins(POOL_LABEL, pooled.hist);
   return csvRows(['replication', 'bin', 'lo', 'hi', 'count', 'share', 'cdf'], rows);
 }
 
 /**
- * ДОЛЯ ЗА ПОРОГОМ — с ОБОИМИ знаменателями (см. `SloShare` в ядре): «по
- * дошедшим» это метрика по выжившим, и одна она врёт на сетях с потерями.
+ * SHARE BEYOND THE THRESHOLD — with BOTH denominators (see `SloShare` in the
+ * core): "among those who got through" is a survivor metric, and alone it lies
+ * on networks with losses.
  *
- * `null` — если порогов не задавали. Выдумать порог выгрузка не вправе так же,
- * как и движок: он про бизнес, а не про статистику.
+ * `null` — if no thresholds were set. The export has no more right to invent a
+ * threshold than the engine does: it is about the business, not about statistics.
  */
 export function sloCsv(results: RunResult[], pooled?: LeadDistribution): string | null {
   const rows: Array<Array<string | number>> = [];
@@ -428,8 +437,8 @@ export function sloCsv(results: RunResult[], pooled?: LeadDistribution): string 
     if (r.leadDist !== undefined) shares(rep, r.leadDist);
   });
   if (rows.length === 0) return null;
-  // именно это число печатает панель как «за SLO … % дошедших» — до пула его в
-  // выгрузке не было, и сверить экран с таблицей было НЕЧЕМ
+  // this is the number the panel prints as "за SLO … % дошедших" (beyond SLO, % of those who got
+  // through) — before the pool it was not in the export, and there was NOTHING to check the screen against
   if (pooled !== undefined) shares(POOL_LABEL, pooled);
   return csvRows(
     ['replication', 'threshold', 'over', 'completed', 'arrived', 'notCompleted',
@@ -439,16 +448,17 @@ export function sloCsv(results: RunResult[], pooled?: LeadDistribution): string 
 }
 
 /**
- * СЫРЫЕ ОЖИДАНИЯ СТАНЦИЙ — резервуарная выборка со ЗНАМЕНАТЕЛЕМ В КАЖДОЙ СТРОКЕ.
+ * RAW STATION WAITS — a reservoir sample with THE DENOMINATOR IN EVERY ROW.
  *
- * `seen` и `capacity` повторяются на каждой строке намеренно: таблицу почти
- * всегда фильтруют по узлу, и знаменатель, вынесенный в отдельный файл или в
- * шапку, при первой же фильтрации теряется — а без него «1000 значений»
- * читаются как «столько и было», хотя за ними стоит 360 000 наблюдений.
+ * `seen` and `capacity` are repeated on every row on purpose: the table is
+ * almost always filtered by node, and a denominator moved to a separate file
+ * or to the header is lost at the first filtering — and without it "1000
+ * values" read as "that is how many there were", although 360 000 observations
+ * stand behind them.
  *
- * Станция, у которой ожиданий НЕ БЫЛО ВОВСЕ, всё равно даёт строку: `seen = 0`
- * и пустые `index`/`wait`. Пропустить её значило бы стереть разницу между «не
- * ждали» и «станции нет в прогоне».
+ * A station that had NO waits AT ALL still produces a row: `seen = 0` and empty
+ * `index`/`wait`. Skipping it would erase the difference between "nobody
+ * waited" and "the station is not in the run".
  */
 export function stationWaitsCsv(results: RunResult[]): string | null {
   const rows: Array<Array<string | number>> = [];
@@ -470,26 +480,27 @@ export function stationWaitsCsv(results: RunResult[]): string | null {
 }
 
 /**
- * 🔴 ТРЕТЬЕ РЕВЬЮ (Ф50-Б6): ВЫГРУЗКА ВЫГЛЯДЕЛА ПОЛНОЙ, НО БЫЛА КЛАСС-СЛЕПА.
+ * 🔴 THE EXPORT LOOKED COMPLETE BUT WAS CLASS-BLIND.
  *
- * `run.json` содержал `byClass` и `abandonedCls`, а `stations.csv` — тот самый,
- * что сделан «для Excel» (BOM, запятая, точка) — нет. Человек выгружал «таблицу
- * по узлам», открывал её в привычном инструменте и молча терял и разрез по
- * классам, и уходы: ровно те величины, ради которых блок и делался.
+ * `run.json` contained `byClass` and `abandonedCls`, while `stations.csv` — the
+ * one made "for Excel" (BOM, comma, point) — did not. A person exported the
+ * "per-node table", opened it in a familiar tool and silently lost both the
+ * breakdown by class and the abandonments: exactly the quantities the block was made for.
  *
- * Отдельным файлом, а не колонками в `stations.csv`: у станции одна строка на
- * репликацию, у класса — своя, и смешивать разные единицы наблюдения в одной
- * таблице значит заставлять человека фильтровать её руками.
+ * A separate file rather than columns in `stations.csv`: a station has one row
+ * per replication, a class has its own, and mixing different units of
+ * observation in one table forces the reader to filter it by hand.
  *
- * Файла НЕТ вовсе, если классов в сети нет (условность, как у полей движка).
+ * There is NO file at all if the network has no classes (conditional, like the engine fields).
  */
 /**
- * Ф53 — узлы-задержки ОТДЕЛЬНЫМ файлом, а не колонками в `stations.csv`.
+ * Delay nodes go into a SEPARATE file, not columns in `stations.csv`.
  *
- * Единица наблюдения там другая: у станции есть очередь и загрузка, у дороги их
- * нет, и общая таблица заставила бы печатать в этих колонках нули. Ноль читается
- * как «свободно», хотя величины не существует — тот же дефект, что «загрузка при
- * общем пуле», только заранее. Прецедент разделения — `classes.csv`.
+ * The unit of observation is different there: a station has a queue and
+ * utilisation, a transit does not, and a common table would force printing
+ * zeros in those columns. A zero reads as "free" although the quantity does
+ * not exist — the same defect as "utilisation with a shared pool". The
+ * precedent for the split is `classes.csv`.
  */
 export function transitsCsv(results: RunResult[]): string | null {
   const rows: Array<Array<string | number>> = [];
@@ -525,23 +536,24 @@ export function classesCsv(results: RunResult[]): string | null {
 }
 
 /**
- * Серии в ДЛИННОМ формате `replication,t,node,metric,value` — так строятся сводные
- * таблицы и графики в любом инструменте без перекладывания колонок руками.
+ * Series in the LONG format `replication,t,node,metric,value` — this is how pivot
+ * tables and charts are built in any tool without rearranging columns by hand.
  *
- * 🔴 ДОЛГ Ф51-Б5 (закрыт здесь): РЯД ВЫГРУЖАЛСЯ БЕЗ ЗНАМЕНАТЕЛЯ И БЕЗ БЛОКИРОВКИ.
+ * 🔴 THE SERIES USED TO BE EXPORTED WITHOUT A DENOMINATOR AND WITHOUT BLOCKING.
  *
- * Выгружались `qLen/busy/arrivals/departures`, а экран считает занятость как
- * `(busy + blocked) / c(t)` — ровно тот канал `blocked`, из-за отсутствия
- * которого в Ф23 тепловая карта красила заблокированный узел «свободным»
- * (Lq=300, блокировка 53 %, «запас есть» в 98 кадрах из 100). Человек,
- * выгрузивший ряд, воспроизводил на нём тот же самый дефект: по таблице
- * получалось `busy/c`, и ни одно число экрана не сходилось.
+ * `qLen/busy/arrivals/departures` were exported, while the screen computes
+ * occupancy as `(busy + blocked) / c(t)` — the very `blocked` channel whose
+ * absence once made the heat map paint a blocked node as "free" (Lq=300,
+ * blocking 53 %, "there is headroom" in 98 frames out of 100). A person who
+ * exported the series reproduced the same defect on it: the table gave
+ * `busy/c`, and not one number on the screen matched.
  *
- * `servers` — тот же долг со стороны знаменателя: при расписании смен мощность
- * меняется во времени, и деление на «штатное c» из шапки даёт занятость
- * забитой станции 0.239 (замер Ф50-Б2). Метрика выводится ТОЛЬКО у точек, где
- * поле есть: у сети без расписания его нет и в самом ряду, а колонка нулей
- * рядом с ненулевым `busy` была бы ложью, а не отсутствием данных.
+ * `servers` is the same debt on the denominator side: with a shift schedule
+ * capacity changes over time, and dividing by the "staffed c" from the header
+ * gives an occupancy of 0.239 for a jammed station (measured). The metric is
+ * emitted ONLY for points where the field exists: a network without a schedule
+ * does not have it in the series itself, and a column of zeros next to a
+ * non-zero `busy` would be a lie, not missing data.
  */
 export function seriesCsv(results: RunResult[]): string {
   const rows: Array<Array<string | number>> = [];
@@ -562,33 +574,33 @@ export function seriesCsv(results: RunResult[]): string {
 }
 
 /**
- * РАЗРЕЗЫ РЯДА ПО КЛАССАМ И ИСПОЛНИТЕЛЯМ — отдельным файлом (долг Ф51-Б5).
+ * SERIES BREAKDOWNS BY CLASS AND BY PERFORMER — in a separate file.
  *
- * Отдельным, а не колонками в `series.csv`, по той же причине, что и
- * `classes.csv`: единица наблюдения другая. В `series.csv` строка — это
- * «узел × момент», здесь — «узел × момент × класс (или человек)», и смешать их
- * значит заставить человека фильтровать таблицу руками, а всякий, кто этого не
- * сделает, посчитает каждый бакет столько раз, сколько классов.
+ * Separate rather than columns in `series.csv`, for the same reason as
+ * `classes.csv`: the unit of observation differs. In `series.csv` a row is
+ * "node × moment", here it is "node × moment × class (or person)", and mixing
+ * them forces the reader to filter the table by hand — and anyone who does not
+ * will count each bucket as many times as there are classes.
  *
- * ⚠ `sliceKind` в отдельной колонке, а не префиксом в имени: класс и человек —
- * РАЗНЫЕ сущности с одинаково выглядящими id, и склейка их в одну колонку
- * молча сложила бы очередь класса «vip» с работой исполнителя «vip».
+ * ⚠ `sliceKind` is a separate column, not a prefix in the name: a class and a
+ * person are DIFFERENT entities with ids that look alike, and merging them into
+ * one column would silently add the queue of class "vip" to the work of performer "vip".
  *
- * Единицы намеренно те же, что в ядре: `busyByResource` считает ДЕЛА этого узла
- * в руках человека (не человеко-время), поэтому его сумма по людям сходится с
- * `busy + blocked`, а не с `busy`.
+ * The units are deliberately the same as in the core: `busyByResource` counts
+ * JOBS of this node in the person's hands (not person-time), so its sum over
+ * people matches `busy + blocked`, not `busy`.
  *
- * `null` — если разрезов в ряду нет вовсе (сеть без классов и без пула).
+ * `null` — if the series has no breakdowns at all (a network without classes and without a pool).
  */
 export function seriesSlicesCsv(results: RunResult[]): string | null {
   const rows: Array<Array<string | number>> = [];
   results.forEach((r, rep) => {
     /**
-     * Имена классов берутся ОТТУДА ЖЕ, откуда их берёт панель разрезов
-     * (`series-analysis.ts` → `st.byClass[i].id`), и по ТОЙ ЖЕ станции: индекс
-     * в ряду — это порядок приоритета, и подставить сюда собственную нумерацию
-     * значило бы получить таблицу, в которой класс называется не так, как на
-     * экране. Нет метаданных — остаётся индекс, а не выдуманное имя.
+     * Class names are taken FROM THE SAME PLACE the breakdown panel takes them
+     * (`series-analysis.ts` → `st.byClass[i].id`), and for THE SAME station: the
+     * index in the series is the priority order, and substituting our own
+     * numbering here would give a table in which a class is named differently than
+     * on screen. No metadata — the index stays, not an invented name.
      */
     const classIdsOf = new Map<string, Array<string | number>>();
     for (const st of r.stations) {
@@ -621,14 +633,14 @@ export function seriesSlicesCsv(results: RunResult[]): string | null {
   );
 }
 
-/** Сырые lead time — готовая выборка для собственных гистограмм и квантилей. */
+/** Raw lead times — a ready sample for your own histograms and quantiles. */
 export function leadTimesCsv(results: RunResult[]): string {
   const rows: Array<Array<string | number>> = [];
   results.forEach((r, rep) => r.leadTimes.forEach((lt, i) => rows.push([rep, i, lt])));
   return csvRows(['replication', 'index', 'leadTime'], rows);
 }
 
-/** Сколько сущностей ряд насчитал по узлу — для сверки с агрегатами. */
+/** How many entities the series counted per node — for reconciling with the aggregates. */
 export function seriesDeparturesByNode(results: RunResult[]): Record<string, number> {
   const out: Record<string, number> = Object.create(null) as Record<string, number>;
   for (const r of results) {
@@ -638,121 +650,129 @@ export function seriesDeparturesByNode(results: RunResult[]): Record<string, num
 }
 
 /**
- * Что выгружать: имя файла → ЛЕНИВОЕ содержимое.
+ * What to export: file name → LAZY content.
  *
- * Ленивое, потому что панель пересобирает список на КАЖДЫЙ рендер, а нужен ровно
- * один файл — тот, по которому кликнули.
+ * Lazy, because the panel rebuilds the list on EVERY render, while exactly one
+ * file is needed — the one that was clicked.
  *
- * 🔴 РЕВЬЮ: ЛЕНЬ БЫЛА ОБЪЯВЛЕНА, НО НЕ СДЕЛАНА. Прежний код звал `classesCsv`,
- * `leadDistCsv`, `leadHistCsv`, `sloCsv` и `stationWaitsCsv` СРАЗУ — пять
- * полных проходов по данным до единого клика, — а в замыкание клал уже готовую
- * строку. На R=5 × 8 станций × резервуар 1000 это ~40 000 строк CSV на каждый
- * рендер. Причина была в том, что «есть ли файл» решалось по `!== null`, то
- * есть требовало посчитать содержимое. Теперь наличие определяется ДЕШЁВЫМ
- * признаком в данных (`some(...)`), а строка собирается внутри `content()`.
+ * 🔴 LAZINESS WAS DECLARED BUT NOT IMPLEMENTED. The earlier code called
+ * `classesCsv`, `leadDistCsv`, `leadHistCsv`, `sloCsv` and `stationWaitsCsv`
+ * IMMEDIATELY — five full passes over the data before a single click — and put
+ * the finished string into the closure. At R=5 × 8 stations × reservoir 1000
+ * that is ~40 000 CSV rows per render. The reason was that "is there a file"
+ * was decided by `!== null`, i.e. it required computing the content. Now
+ * presence is determined by a CHEAP sign in the data (`some(...)`), and the
+ * string is built inside `content()`.
  */
 /**
- * Предел строк, за которым файл СОБИРАТЬ НЕЛЬЗЯ (ревью, BLOCKER-1).
+ * The row limit beyond which a file MUST NOT BE BUILT.
  *
- * Замер на этой машине (`seriesSlicesCsv`, бакет 70, R=10 с пересчётом на R=50):
+ * Measured (`seriesSlicesCsv`, bucket 70, R=10 scaled to R=50):
  *
- * | сеть | строк при R=50 | размер | сборка |
+ * | network | rows at R=50 | size | build |
  * |---|---|---|---|
- * | 3 станции × 2 класса | 120 000 | 4.7 МБ | 38 мс |
- * | 8 × 5 | 800 000 | 31.2 МБ | 265 мс |
- * | 20 × 8 | 3 200 000 | 125.7 МБ | 721 мс |
+ * | 3 stations × 2 classes | 120 000 | 4.7 MB | 38 ms |
+ * | 8 × 5 | 800 000 | 31.2 MB | 265 ms |
+ * | 20 × 8 | 3 200 000 | 125.7 MB | 721 ms |
  *
- * Выдавать 126 МБ некуда: файл не скачивается, а кладётся в текстовое поле и в
- * буфер обмена — вкладка встаёт, а `catch` вокруг клипборда напишет «буфер
- * недоступен», то есть человек получит ЛОЖНУЮ причину. Плюс прецедент Ф22, где
- * 0.88 МБ в `run.json` уже признали неприемлемыми.
+ * There is nowhere to put 126 MB: the file is not downloaded but placed into a
+ * text field and the clipboard — the tab stalls, and the `catch` around the
+ * clipboard says "буфер недоступен" (clipboard unavailable), i.e. the user
+ * gets a FALSE cause. Besides, 0.88 MB in `run.json` was already judged
+ * unacceptable once.
  *
- * Порог — не круглое число, а точка, где своя же цена перестаёт быть терпимой:
- * 800 000 строк (31 МБ, четверть секунды на сборку и столько же на вставку в
- * поле) ещё выдаются, следующая ступень замера — уже 3.2 млн и 126 МБ.
+ * The threshold is not a round number but the point where our own price stops
+ * being tolerable: 800 000 rows (31 MB, a quarter of a second to build and as
+ * much to paste into the field) are still served; the next step of the
+ * measurement is already 3.2 million and 126 MB.
  */
 export const EXPORT_ROWS_HARD_LIMIT = 800_000;
 
 /**
- * Предел строк листа Excel — ВНЕШНИЙ якорь, не наша оценка (документированный
- * предел формата, ради которого в CSV кладётся BOM).
+ * Excel's sheet row limit — an EXTERNAL anchor, not our estimate (the
+ * documented limit of the format for whose sake the BOM is put into the CSV).
  *
- * 🔴 РЕВЬЮ-3: на экране он БОЛЬШЕ НЕ ИСПОЛЬЗУЕТСЯ и использоваться не может —
- * он ВЫШЕ нашего порога выдачи (800 000), то есть файл, который не открылся бы
- * в Excel, у нас и не выдаётся вовсе. Ветка предупреждения была недостижима по
- * построению. Константа оставлена как ориентир для будущих порогов и как
- * напоминание, почему порог выдачи выбран ниже.
+ * 🔴 It is NO LONGER USED on screen and cannot be — it is ABOVE our serving
+ * threshold (800 000), i.e. a file that would not open in Excel is not served
+ * by us at all. The warning branch was unreachable by construction. The
+ * constant is kept as a reference point for future thresholds and as a
+ * reminder of why the serving threshold is set lower.
  */
 export const EXCEL_ROW_LIMIT = 1_048_576;
 
 /**
- * Ф52 п.4: ГЕЙТ `run.json` СТОЯЛ В ЧУЖИХ ЕДИНИЦАХ И БЫЛ НЕДОСТИЖИМ.
+ * THE `run.json` GATE USED TO BE IN THE WRONG UNITS AND WAS UNREACHABLE.
  *
- * У JSON строк нет, и его «строками» считались элементы данных (точки ряда плюс
- * станции). Замер: 1010 таких элементов = 592 605 байт, то есть **587 Б на
- * элемент** (три сцены дали 583.7 / 586.7 / 586.9 — разброс меньше процента).
- * При пороге 800 000 «строк» отказ наступил бы на ~450 МБ, тогда как гейт
- * ставился ради 31 МБ. Заодно число на кнопке было прямой ложью: «1010 строк»
- * при 21 957 физических строках в файле.
+ * JSON has no rows, and data elements (series points plus stations) were
+ * counted as its "rows". Measurement: 1010 such elements = 592 605 bytes, i.e.
+ * **587 B per element** (three scenes gave 583.7 / 586.7 / 586.9 — a spread
+ * under one percent). With a threshold of 800 000 "rows" the refusal would
+ * come at ~450 MB, whereas the gate was set for the sake of 31 MB. On top of
+ * that, the number on the button was a plain lie: "1010 rows" with 21 957
+ * physical lines in the file.
  *
- * Цену НЕ ВЫДУМЫВАЕМ заново — берём ту же, что уже принята, и переводим в
- * единицы, в которых этот файл стоит. Свой замер по гейтуемым CSV: на пределе
- * 800 000 строк `lead-times.csv` весит 19.7 МБ, `series.csv` — 24.1 МБ,
- * `station-waits.csv` — 26.6 МБ. Отсюда 25 МБ — то же самое «терпимо», сказанное
- * в байтах, а не новый порог из головы.
+ * The price is NOT invented anew — we take the one already accepted and
+ * convert it into the units this file is measured in. Our own measurement on
+ * the gated CSVs: at the limit of 800 000 rows `lead-times.csv` weighs 19.7 MB,
+ * `series.csv` — 24.1 MB, `station-waits.csv` — 26.6 MB. Hence 25 MB — the same
+ * "tolerable", said in bytes, not a new threshold out of thin air.
  */
 export const EXPORT_BYTES_HARD_LIMIT = 25 * 1024 * 1024;
 
 /**
- * 🔴 ЗДЕСЬ БЫЛА КОНСТАНТА `JSON_BYTES_PER_ELEMENT = 600` — и она ЗАНИЖАЛА.
+ * 🔴 THERE USED TO BE A CONSTANT `JSON_BYTES_PER_ELEMENT = 600` HERE — and it UNDERSTATED.
  *
- * Замер её брался на трёх похожих сценах (583.7 / 586.7 / 586.9 Б на элемент,
- * «разброс меньше процента») — и это был не признак надёжности, а признак того,
- * что семейство сцен слишком узкое. Независимое ревью перемерило шире:
+ * It was measured on three similar scenes (583.7 / 586.7 / 586.9 B per element,
+ * "a spread under one percent") — and that was not a sign of reliability but a
+ * sign that the family of scenes was too narrow. A wider re-measurement:
  *
- * | сцена                                        | Б/элемент |
+ * | scene                                        | B/element |
  * |----------------------------------------------|----------:|
- * | дефолт Конструктора                          |     583.8 |
- * | пресеты Конструктора                         |   484–565 |
- * | `stationReservoir: 50` (сцена прежнего замка)|     309.9 |
- * | **`stationReservoir: 1000` — живой стор**    | **877.4** |
- * | **сеть с тремя классами заявок**             |  **1043.9** |
- * | без телеметрии, полный резервуар             |  1 208 962 |
+ * | Builder default                              |     583.8 |
+ * | Builder presets                              |   484–565 |
+ * | `stationReservoir: 50` (the old test's scene)|     309.9 |
+ * | **`stationReservoir: 1000` — the live store**| **877.4** |
+ * | **a network with three request classes**     |  **1043.9** |
+ * | no telemetry, full reservoir                 |  1 208 962 |
  *
- * Репро: сеть 4 станции × 4 класса, 107 реплик — кнопка печатала «~24.7 МБ» при
- * пороге 25 МБ, файл весил **41.6 МБ**, отказа не было. Гейт пропускал ровно то,
- * ради чего стоит. Причина структурная: `series.length + stations.length` не
- * видит ни `waitSample.values` (до 1000 чисел на станцию), ни `leadDist`, ни
- * разрезов по классам внутри каждой точки ряда.
+ * Repro: a network of 4 stations × 4 classes, 107 replications — the button
+ * printed "~24.7 MB" at a 25 MB threshold, the file weighed **41.6 MB**, and
+ * there was no refusal. The gate let through exactly what it stands for. The
+ * cause is structural: `series.length + stations.length` sees neither
+ * `waitSample.values` (up to 1000 numbers per station), nor `leadDist`, nor
+ * the per-class breakdowns inside every series point.
  *
- * ЛЕЧЕНИЕ — НЕ НОВАЯ КОНСТАНТА, А ОБРАЗЕЦ ИЗ ЭТОГО ЖЕ ПРОГОНА. Цена точки ряда
- * берётся сериализацией первых `SERIES_SAMPLE` точек, всё остальное тело
- * репликации (станции с выборками, распределения, ресурсы, правила) — целиком:
- * оно мало и структурно разнообразно. Оценка так следует за структурой сама и
- * не требует, чтобы кто-то помнил про новое поле.
+ * THE CURE IS NOT A NEW CONSTANT BUT A SAMPLE FROM THIS VERY RUN. The price of
+ * a series point is obtained by serialising a sample of `SERIES_SAMPLE` points;
+ * the rest of the replication body (stations with samples, distributions,
+ * resources, rules) is serialised whole: it is small and structurally diverse.
+ * The estimate thus follows the structure by itself and does not require
+ * anyone to remember a new field.
  */
 const SERIES_SAMPLE = 64;
 
 /**
- * 🔴 ВТОРАЯ ИТЕРАЦИЯ ТОЙ ЖЕ ОШИБКИ — найдена независимым ревью.
+ * 🔴 A SECOND ITERATION OF THE SAME MISTAKE.
  *
- * Образец брался ПЕРВЫМИ 64 точками. Но точки ряда идут «бакет × узел», и при
- * N станциях первые 64 точки покрывают `ceil(64/N)` бакетов: при 31 станции это
- * ТРИ бакета из ста, то есть 3 % окна. Всё, что меняется во времени (профиль
- * λ(t) — штатная механика Ф25, прогрев с нуля, растущая очередь), в образец не
- * попадает; узлы после 64-го не попадают тоже.
+ * The sample used to be the FIRST 64 points. But series points go "bucket ×
+ * node", and with N stations the first 64 points cover `ceil(64/N)` buckets:
+ * with 31 stations that is THREE buckets out of a hundred, i.e. 3 % of the
+ * window. Everything that changes over time (a λ(t) profile, warm-up from
+ * zero, a growing queue) is not in the sample; nor are nodes after the 64th.
  *
- * Репро ревью (31 станция, профиль λ(t), warmup 0, horizon 20 000, R=37 —
- * прогон РАЗРЕШЁН бюджетом событий): кнопка «~23.8 МБ», отказа нет, факт
- * 25.6 МБ при пределе 25. Отдельно: 200 станций, у узлов после 64-го
- * кириллические имена ~100 символов → оценка/факт 0.685, факт 33.8 МБ.
+ * Repro (31 stations, a λ(t) profile, warmup 0, horizon 20 000, R=37 — the run
+ * is ALLOWED by the event budget): the button says "~23.8 MB", no refusal, the
+ * actual size is 25.6 MB at a limit of 25. Separately: 200 stations where nodes
+ * after the 64th have Cyrillic names of ~100 characters → estimate/actual
+ * 0.685, actual 33.8 MB.
  *
- * И мои «14 структурно разных сцен» варьировали только параметры ПРОГОНА на
- * ОДНОЙ сети — та же ошибка узкого семейства, этажом выше.
+ * And the "14 structurally different scenes" of the first check varied only
+ * RUN parameters on ONE network — the same narrow-family mistake, one level up.
  *
- * Лечение: образец РАВНОМЕРНЫЙ по всему ряду, включая последнюю точку (конец
- * окна дороже начала — числа времени длиннее), а размер растёт с числом
- * станций: иначе узлы в него просто не помещаются.
+ * The cure: the sample is UNIFORM over the whole series, including the last
+ * point (the end of the window is more expensive than the start — time values
+ * are longer), and its size grows with the number of stations: otherwise the
+ * nodes simply do not fit into it.
  */
 function sampleIndices(total: number, want: number): number[] {
   const k = Math.min(total, Math.max(2, want));
@@ -761,11 +781,12 @@ function sampleIndices(total: number, want: number): number[] {
 }
 
 /**
- * Небольшой запас СВЕРХ точного учёта — на разницу «первые точки ряда против
- * остальных» (числа в конце окна длиннее: 7412.5 против 12.5). Из своего замера
- * по 10 сценам: после учёта отступов худшее отношение оценка/факт было 0.997,
- * лучшее 1.019; запас 5 % уводит худший случай в 1.047 — оценка НЕ ЗАНИЖАЕТ
- * ни на одной сцене и не завышает вдвое.
+ * A small margin ON TOP of the exact accounting — for the difference "first
+ * points of the series against the rest" (numbers at the end of the window are
+ * longer: 7412.5 against 12.5). From a measurement on 10 scenes: after
+ * accounting for indentation the worst estimate/actual ratio was 0.997, the
+ * best 1.019; a 5 % margin moves the worst case to 1.047 — the estimate DOES
+ * NOT UNDERSTATE on any scene and does not overstate twofold.
  */
 export const JSON_ESTIMATE_MARGIN = 1.05;
 
@@ -773,44 +794,44 @@ const utf8Len = (s: string): number => new TextEncoder().encode(s).length;
 const lineCount = (s: string): number => s.split('\n').length;
 
 /**
- * Вес фрагмента внутри готового файла: сам фрагмент плюс отступы, которых у него
- * нет при отдельной сериализации. `JSON.stringify(x, null, 2)` кладёт фрагмент
- * на нулевую глубину, а в файле он лежит глубже — каждая его строка несёт
- * `2 × depth` лишних пробелов. Это считается ТОЧНО, а не запасом: подгонка
- * коэффициента и была тем, из-за чего прежняя оценка занижала.
+ * The weight of a fragment inside the finished file: the fragment itself plus
+ * the indentation it lacks when serialised on its own. `JSON.stringify(x, null, 2)`
+ * puts the fragment at depth zero, while in the file it lies deeper — each of
+ * its lines carries `2 × depth` extra spaces. This is computed EXACTLY, not as
+ * a margin: fitting a coefficient was precisely what made the earlier estimate understate.
  */
 function nestedBytes(fragment: string, depth: number): number {
   return utf8Len(fragment) + lineCount(fragment) * 2 * depth;
 }
 
-/** Оценка веса `run.json` БЕЗ сборки самого JSON — по образцу из прогона. */
+/** Estimate of the weight of `run.json` WITHOUT building the JSON itself — from a sample of the run. */
 export function estimateJsonBytes(
   net: NetworkCfg,
   results: RunResult[],
   meta: RunExportMeta,
 ): number {
   if (results.length === 0) return 0;
-  // шапка: сеть и параметры прогона целиком — они всегда малы
+  // header: the network and the run parameters in full — they are always small
   let total = utf8Len(JSON.stringify({
     kind: 'ops-architect/run-export', version: 1,
-    // хэши считаются НАСТОЯЩИЕ: пустые строки занижали заголовок на их длину
+    // the hashes are computed FOR REAL: empty strings understated the header by their length
     engine: { version: ENGINE_VERSION, netHash: hashNetwork(net), runHash: hashRun(net, meta) },
     run: meta, net, leadTimesIncluded: false,
   }, null, 2));
   for (const r of results) {
-    /* Сырые lead time в JSON не дублируются, но КЛЮЧ в файле остаётся
-       (`"leadTimes": []`), и выбросить его из оценки значит занизить: замер на
-       сцене «одна станция, без всего» давал ровно 0.999 — оценка ниже факта. */
+    /* Raw lead times are not duplicated in the JSON, but the KEY stays in the file
+     (`"leadTimes": []`), and dropping it from the estimate means understating: on
+     the scene "one station, nothing else" the ratio was exactly 0.999 — below the actual size. */
     const { series, ...rest } = { ...r, leadTimes: [] };
-    // тело репликации — элемент массива `replicationsData`: на два уровня глубже
+    // the replication body is an element of the `replicationsData` array: two levels deeper
     total += nestedBytes(JSON.stringify(rest, null, 2), 2);
     const pts = series?.length ?? 0;
     if (pts > 0) {
-      // размер образца растёт с числом станций: точки идут «бакет × узел», и на
-      // широкой сети маленький образец не увидит ни поздних бакетов, ни дальних узлов
+      // the sample size grows with the number of stations: points go "bucket × node", and on
+      // a wide network a small sample would see neither late buckets nor distant nodes
       const picked = sampleIndices(pts, SERIES_SAMPLE + 4 * r.stations.length)
         .map((i) => series![i]!);
-      // точки ряда лежат ещё на уровень глубже — внутри `series` этого элемента
+      // series points lie one more level deeper — inside this element's `series`
       const sample = nestedBytes(JSON.stringify(picked, null, 2), 3);
       total += (sample / picked.length) * pts;
     }
@@ -819,18 +840,19 @@ export function estimateJsonBytes(
 }
 
 /**
- * Тяжелее предела? ОДНА функция и для файла, и для кнопки.
+ * Heavier than the limit? ONE function for both the file and the button.
  *
- * 🔴 Ревью Ф52: сравнение было написано дважды — в `runExportFiles` и в
- * `ExportButtons`. Мутация `>` → `>=` пережила набор, и на самой границе экран
- * и файл начинали противоречить: кнопка печатала «25.0 МБ» без ⛔, а содержимое
- * отдавало отказ. Пока условие живёт в двух местах, они и будут расходиться.
+ * 🔴 The comparison used to be written twice — in `runExportFiles` and in
+ * `ExportButtons`. The mutation `>` → `>=` survived the suite, and right at the
+ * boundary the screen and the file contradicted each other: the button printed
+ * "25.0 MB" without ⛔ while the content returned a refusal. As long as a
+ * condition lives in two places, they will diverge.
  */
 export function tooHeavyForExport(bytes: number): boolean {
   return bytes > EXPORT_BYTES_HARD_LIMIT;
 }
 
-/** Текст отказа для файла, который меряется весом, а не строками. */
+/** Refusal text for a file measured by weight, not by rows. */
 export function tooHeavyRefusal(name: string, bytes: number): string {
   const mb = (bytes / 1048576).toFixed(1);
   const limitMb = (EXPORT_BYTES_HARD_LIMIT / 1048576).toFixed(0);
@@ -842,11 +864,11 @@ export function tooHeavyRefusal(name: string, bytes: number): string {
 }
 
 /**
- * Дешёвая оценка числа строк файлов ряда — БЕЗ сборки самих строк.
+ * A cheap estimate of the row counts of the series files — WITHOUT building the rows.
  *
- * Структура разрезов постоянна на весь прогон, поэтому вес точки берётся с
- * первого бакета (по одной точке на узел) и умножается на число бакетов:
- * O(станции) вместо O(всех точек), и уж тем более вместо конкатенации.
+ * The breakdown structure is constant for the whole run, so the weight of a
+ * point is taken from the first bucket (one point per node) and multiplied by
+ * the number of buckets: O(stations) instead of O(all points), let alone concatenation.
  */
 export function estimateSeriesRows(results: RunResult[]): { series: number; slices: number } {
   let series = 0;
@@ -868,7 +890,7 @@ export function estimateSeriesRows(results: RunResult[]): { series: number; slic
   return { series: Math.round(series), slices: Math.round(slices) };
 }
 
-/** Текст отказа вместо гигантского файла: причина + что сделать. */
+/** Refusal text instead of a giant file: the reason + what to do. */
 export function tooBigRefusal(name: string, rows: number): string {
   const mln = (rows / 1e6).toFixed(2);
   return `⛔ ${name} не собран: ~${rows.toLocaleString('ru-RU')} строк (${mln} млн).\n`
@@ -880,13 +902,14 @@ export function tooBigRefusal(name: string, rows: number): string {
 
 
 /**
- * Файл под гейтом: число строк известно ДО сборки, за пределом — отказ.
+ * A gated file: the row count is known BEFORE building; beyond the limit — a refusal.
  *
- * 🔴 РЕВЬЮ-2 (HIGH): ПРЕДЕЛ СТОЯЛ НА САМОМ ЛЁГКОМ ФАЙЛЕ. Гейт был только у
- * `series*.csv` (0.77 МБ на замере), а рядом без числа, предупреждения и отказа
- * отдавались `lead-times.csv` — **959 662 строки / 24.5 МБ**, то есть ВЫШЕ
- * собственного порога, — и `run.json` 2.8 МБ. Клик по ним кладёт всё это в
- * текстовое поле и буфер: ровно тот сценарий, от которого гейт и делался.
+ * 🔴 THE LIMIT USED TO STAND ON THE LIGHTEST FILE. Only `series*.csv` had a
+ * gate (0.77 MB in the measurement), while next to it `lead-times.csv` —
+ * **959 662 rows / 24.5 MB**, i.e. ABOVE its own threshold — and a 2.8 MB
+ * `run.json` were served without a number, a warning or a refusal. A click on
+ * them puts all of it into the text field and the clipboard: the very scenario
+ * the gate was made against.
  */
 function gated(
   name: string,
@@ -905,17 +928,17 @@ export function runExportFiles(
   results: RunResult[],
   meta: RunExportMeta,
 ): Array<{ name: string; content: () => string; rows?: number; bytes?: number }> {
-  // строки считаются по длинам массивов — это дёшево и точно, в отличие от
-  // сборки самих строк ради того, чтобы узнать, стоит ли их собирать
+  // rows are counted from array lengths — cheap and exact, unlike
+  // building the rows just to find out whether they are worth building
   const leadRows = results.reduce((a, r) => a + r.leadTimes.length, 0);
   const waitRows = results.reduce(
     (a, r) => a + r.stations.reduce(
       (b, st) => b + (st.waitSample === undefined ? 0 : Math.max(1, st.waitSample.values.length)), 0,
     ), 0,
   );
-  // у JSON строк нет — он меряется ВЕСОМ (см. EXPORT_BYTES_HARD_LIMIT): прежний
-  // счёт в «строках» давал отказ только на ~450 МБ и печатал на кнопке число,
-  // которого в файле нет
+  // JSON has no rows — it is measured by WEIGHT (see EXPORT_BYTES_HARD_LIMIT): the earlier
+  // count in "rows" gave a refusal only at ~450 MB and printed on the button a number
+  // that is not in the file
   const jsonBytes = estimateJsonBytes(net, results, meta);
   const files: Array<{ name: string; content: () => string; rows?: number; bytes?: number }> = [
     {
@@ -929,25 +952,26 @@ export function runExportFiles(
     { name: 'stations.csv', content: () => stationsCsv(net, results) },
     gated('lead-times.csv', leadRows, () => leadTimesCsv(results)),
   ];
-  // Ф50-Б6: разрез по классам отдельным файлом и только когда классы есть
+  // the breakdown by class is a separate file, and only when there are classes
   if (results.some((r) => r.stations.some((st) => (st.byClass?.length ?? 0) > 0))) {
     files.push({ name: 'classes.csv', content: () => classesCsv(results) ?? '' });
   }
-  // Ф53: дороги — своим файлом и только когда они в сети есть
+  // transits get their own file, and only when the network has them
   if (results.some((r) => (r.transits?.length ?? 0) > 0)) {
     files.push({ name: 'transits.csv', content: () => transitsCsv(results) ?? '' });
   }
   /**
-   * Ф51-Б1: форма распределения — четырьмя таблицами, а не колонками в
-   * `stations.csv`. Единица наблюдения у каждой своя (репликация × величина,
-   * корзина, порог, отдельное ожидание), и смешать их в одном файле значит
-   * заставить человека разбирать его руками.
+   * The distribution shape — as four tables, not columns in `stations.csv`. Each
+   * has its own unit of observation (replication × quantity, a bin, a threshold,
+   * a single wait), and mixing them in one file forces the reader to pick it
+   * apart by hand.
    *
-   * Пул считается ОДИН РАЗ на всю выгрузку и только если за ним пришли: он
-   * пересобирает объединённую выборку (десятки тысяч чисел), и делать это трижды
-   * — для трёх таблиц — значило бы поменять одну лишнюю работу на другую.
-   * Настройка берётся из ШАПКИ: пул обязан быть посчитан ровно тем `cfg`, что
-   * записан в `meta.csv`, иначе таблица снова разошлась бы с заголовком.
+   * The pool is computed ONCE per export and only if someone asks for it: it
+   * rebuilds the pooled sample (tens of thousands of numbers), and doing that
+   * three times — for three tables — would trade one piece of wasted work for
+   * another. The setup is taken from the HEADER: the pool must be computed with
+   * exactly the `cfg` recorded in `meta.csv`, otherwise the table would again
+   * diverge from the header.
    */
   let poolCache: LeadDistribution | undefined;
   const pool = (): LeadDistribution | undefined => {
@@ -971,29 +995,30 @@ export function runExportFiles(
   const hasSeries = results.some((r) => (r.series?.length ?? 0) > 0);
   const est = hasSeries ? estimateSeriesRows(results) : { series: 0, slices: 0 };
   if (hasSeries) {
-    /* 🔴 Ревью Ф52: условие стояло ЗДЕСЬ отдельно от `gated()`, и мутация
-       «выключить гейт» пережила весь набор — тот же дефект «условие живёт
-       дважды», который для гейта ВЕСА уже свели в одну функцию. */
+    /* 🔴 The condition used to stand HERE separately from `gated()`, and the
+     mutation "turn the gate off" survived the whole suite — the same "a condition
+     lives twice" defect that was already folded into one function for the WEIGHT gate. */
     files.push(gated('series.csv', est.series, () => seriesCsv(results)));
   }
   /**
-   * Ф51-Б5: разрезы ряда — своим файлом и только когда они в ряду есть.
+   * Series breakdowns — in their own file, and only when the series has them.
    *
-   * ⚠ Признак смотрит ПЕРВЫЙ БАКЕТ, а не первую точку и не весь ряд.
+   * ⚠ The check looks at THE FIRST BUCKET, not the first point and not the whole series.
    *
-   * Первой точки НЕ хватает: `busyByResource` бывает только у ПУЛЕВЫХ станций, и
-   * в сети, где первая станция со своими приборами, проверка первой точки
-   * объявила бы «разрезов нет» при полном ряде разрезов.
+   * The first point is NOT enough: `busyByResource` exists only for POOL
+   * stations, and in a network whose first station has its own servers, checking
+   * the first point would declare "no breakdowns" for a series full of them.
    *
-   * 🔴 Весь ряд — ДОРОГО, и дорого ровно в частом случае (ревью, замер): проход
-   * обрывается на находке, поэтому у сетей С разрезами он O(1), а у обычных —
-   * полный. На 20 станциях × R=50 это 100 000 точек и **0.498 мс против 0.004 мс
-   * (×115) НА КАЖДЫЙ РЕНДЕР**, а рендеров за один прогон замерено 53 (стор пишет
-   * сообщение на каждой репликации). То есть плата бралась там, где файла нет.
+   * 🔴 The whole series is EXPENSIVE, and expensive exactly in the common case
+   * (measured): the pass stops at the first hit, so for networks WITH breakdowns
+   * it is O(1), and for ordinary ones it is full. On 20 stations × R=50 that is
+   * 100 000 points and **0.498 ms against 0.004 ms (×115) ON EVERY RENDER**, and
+   * 53 renders were measured per run (the store writes a message on every
+   * replication). So the price was paid exactly where there is no file.
    *
-   * Первый бакет содержит ровно по одной точке на узел, поэтому `stations.length`
-   * первых точек покрывают ВСЕ узлы, включая пулевой не первым: признак стал
-   * O(станции) и остался точным.
+   * The first bucket contains exactly one point per node, so the first
+   * `stations.length` points cover ALL nodes, including a pool one that is not
+   * first: the check became O(stations) and stayed exact.
    */
   if (results.some((r) => (r.series ?? []).slice(0, Math.max(1, r.stations.length)).some(
     (p) => p.qLenByClass !== undefined || p.busyByResource !== undefined,

@@ -1,12 +1,12 @@
 /**
- * Ф53 — ДОРОГА НА ЭКРАНЕ И В ВЫГРУЗКЕ.
+ * THE ROAD ON SCREEN AND IN THE EXPORT.
  *
- * DoD фазы требует показать «в пути в среднем N» ОТДЕЛЬНО от очередей и сказать
- * вслух, что разрезы по классу и исполнителю к дороге не применяются. Замок
- * рендерит саму панель (`renderToStaticMarkup`, окружение `node`) — по правилу
- * фазы Ф52: экранный дефект запирается на экране, а не слоем под ним.
+ * "In transit on average N" must be shown SEPARATELY from queues, and it must be said
+ * aloud that the breakdowns by class and performer do not apply to a road. The lock
+ * renders the panel itself (`renderToStaticMarkup`, the `node` environment) — by the
+ * rule: a screen defect is locked on the screen, not a layer below it.
  *
- * Числа берутся из НАСТОЯЩЕГО прогона стора, а не из литералов.
+ * The numbers are taken from a REAL store run, not from literals.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { createElement } from 'react';
@@ -19,7 +19,7 @@ import { visibleText } from './Why.js';
 
 const S = () => useSandboxStore.getState();
 
-/** Станция, за ней плечо доставки. */
+/** A station followed by a delivery leg. */
 const roadNet: SandboxNet = {
   source: { lambda: 0.8, cv: 1 },
   stations: [{ id: 'S1', serviceMean: 1, serviceCv: 1, servers: 2, out: [{ to: 'ROAD', prob: 1 }] }],
@@ -66,11 +66,11 @@ describe('🔴 Ф53: дорога показана ОТДЕЛЬНО от оче�
     const t = withRoad.perTransit[0]!;
     expect(html).toContain('В пути (узлы-задержки)');
     expect(html).toContain(t.inTransitMean.toFixed(2));
-    expect(html).toContain('плечо доставки'); // подпись узла доезжает
+    expect(html).toContain('плечо доставки'); // the node label gets through
   });
 
   it('🔴 дороги НЕТ в таблице станций — у неё нет ни ρ, ни Lq', () => {
-    // строка таблицы очередей начинается с id узла в ячейке
+    // a row of the queue table starts with the node id in a cell
     expect(render(withRoad)).not.toMatch(/<tr><td>ROAD<\/td>/);
     expect(withRoad.perStation.map((s) => s.id)).toEqual(['S1']);
   });
@@ -108,10 +108,10 @@ describe('🔴 Ф53: дорога довезена до выгрузки', () =>
     const csv = transitsCsv(withRoad.reps)!;
     expect(csv).toContain('inTransitMean');
     expect(csv).toContain('blockedMean');
-    // строк данных ровно по числу репликаций (одна дорога)
+    // data rows exactly by the number of replications (one road)
     const lines = csv.trimEnd().split('\n').length - 1;
     expect(lines).toBe(withRoad.replications);
-    // и первая реплика печатает своё, а не среднее по всем
+    // and the first replication prints its own, not the mean over all
     expect(csv).toContain(String(withRoad.reps[0]!.transits![0]!.inTransitMean));
   });
 

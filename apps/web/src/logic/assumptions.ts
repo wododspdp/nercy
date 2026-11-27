@@ -1,22 +1,24 @@
 /**
- * А7 «пусто = пусто, список допущений»: всё, на чём модель держится, но что никто не назвал, не измерил или не
- * подтвердил, — одним списком словами. Ничего не подставляется молча: если число стоит, а откуда оно — не сказано,
- * это видно.
+ * "Empty means empty; list the assumptions": everything the model rests on that nobody has named, measured or
+ * confirmed — as one list, in words. Nothing is substituted silently: if a number is there but its origin is not
+ * stated, that is visible.
  *
- * Пять видов:
- *   • gap       — «не задано»: число-заглушка, чтобы модель считалась (новый шаг, журнал не дал);
- *   • assumed   — «условно»: число принято без замера (как его видит `originOf`: поправленный замер — тоже здесь);
- *   • draft     — «черновик»: «из интервью» или «замер» без подтверждения (один источник или ни одного, не журнал);
- *   • unmarked  — у числа нет метки вовсе, или пометить его нельзя (смены, люди пула, профиль, дороги…);
- *   • default   — правило инструмента вместо данных: учебные цены, не заданная единица времени, время типа заявок
- *                 с шага, «ждёт сколько угодно», «очередь без предела», сдвиг клиента 0.
- * Числа, которые модель не читает (люди шага при пуле или сменах, λ/cv при профиле, вес класса со своим профилем),
- * в список не идут — ни с меткой, ни без.
+ * Five kinds:
+ *   • gap       — "not set": a placeholder number so that the model can run (a new step, the log gave nothing);
+ *   • assumed   — "assumed": a number accepted without measurement (as `originOf` sees it: an adjusted
+ *                 measurement lands here too);
+ *   • draft     — "draft": "from interview" or "measured" without confirmation (one source or none, not a log);
+ *   • unmarked  — the number has no mark at all, or cannot be marked (shifts, pool people, profile, transits…);
+ *   • default   — a tool rule in place of data: tutorial prices, unset time unit, class service time taken from
+ *                 the step, "waits forever", "unbounded queue", customer shift 0.
+ * Numbers the model does not read (step headcount under a pool or shifts, λ/cv under a profile, the weight of a
+ * class with its own profile) are not listed — marked or not.
  *
- * Волна U1 (П3): дороги, поток класса по профилю, числа агента шага и агента пула — числа меток (Б-17, Б-95, Б-141).
+ * Transits, class flow by profile, and the numbers of step agents and pool agents are markable numbers.
  *
- * Ревью 593ab26: доли переходов и сдвиг клиента — тоже числа меток; «из интервью»/«замер» без источников — черновик;
- * класс со своим числом берёт недостающее у ВХОДНОГО шага и на всех шагах; смены шага заменяют «людей».
+ * Transition shares and the customer shift are markable numbers too; "from interview"/"measured" without sources
+ * is a draft; a class with a number of its own takes the missing ones from the ENTRY step and uses them on all
+ * steps; a step's shifts replace its "people" number.
  */
 import type { SandboxNet, SandboxStation } from './sandbox.js';
 import { sourceRoute } from './sandbox.js';
@@ -30,7 +32,7 @@ export type AssumptionKind = 'gap' | 'assumed' | 'draft' | 'unmarked' | 'default
 
 export interface Assumption {
   kind: AssumptionKind;
-  /** кого касается: id шага, «source» или «*» (вся модель) — для перехода к шагу */
+  /** who it concerns: a step id, "source" or "*" (the whole model) — for navigating to the step */
   about: string;
   text: string;
 }
@@ -46,10 +48,10 @@ export const ASSUMPTION_KIND_LABEL: Record<AssumptionKind, string> = {
 const aboutOf = (p: string): string => (p.startsWith('source.') || p.startsWith('class.') ? 'source'
   : p.startsWith('person.') || p === 'costs.unitsPerWeek' ? '*' : p.slice(0, p.indexOf('.')));
 
-/** Число, которое движок не читает: люди шага при пуле или сменах, λ/cv входа при профиле по часам. */
+/** A number the engine does not read: step headcount under a pool or shifts, arrival λ/cv under an hourly profile. */
 export function unreadNumber(net: SandboxNet, p: string): boolean {
   if (net.source.profile !== undefined && (p === 'source.lambda' || p === 'source.cv')) return true;
-  // Б-17: у класса со своим профилем вес `share` не действует — интенсивность задаёт профиль (`class.<id>.lambda`)
+  // for a class with its own profile the `share` weight has no effect — the profile sets the rate (`class.<id>.lambda`)
   const cs = /^class\.([^.]+)\.share$/.exec(p);
   if (cs !== null && net.source.classes?.find((c) => c.id === cs[1])?.profile !== undefined) return true;
   const st = net.stations.find((s) => `${s.id}.servers` === p);
@@ -57,9 +59,10 @@ export function unreadNumber(net: SandboxNet, p: string): boolean {
 }
 
 /**
- * U3-П2 (Б-701): числа, которые в модели ЕСТЬ, но движок их не читает, — с причиной. `markablePaths` их отбрасывает
- * (пометить и перебирать бессмысленно), но молчать о них нельзя: число стоит в модели и выглядит действующим.
- * Порядок: cv входа, люди шагов, доли классов (как в модели). λ входа при профиле сюда не входит: метка λ — о масштабе профиля.
+ * Numbers that ARE in the model but that the engine does not read — with the reason. `markablePaths` drops them
+ * (marking and sweeping them is pointless), but they must not be passed over in silence: the number sits in the
+ * model and looks effective. Order: arrival cv, step headcounts, class shares (as in the model). Arrival λ under
+ * a profile is not included: the λ mark describes the profile's scale.
  */
 export function unreadPaths(net: SandboxNet): Array<{ path: string; why: string }> {
   const out: Array<{ path: string; why: string }> = [];
@@ -74,33 +77,34 @@ export function unreadPaths(net: SandboxNet): Array<{ path: string; why: string 
   return out.filter((x) => unreadNumber(net, x.path));
 }
 
-/** Пути чисел, которые модель читает и которые можно пометить (шаг, доли, вход, сдвиг клиента). */
+/** Paths of numbers the model reads and that can be marked (step, shares, arrivals, customer shift). */
 export function markablePaths(net: SandboxNet): string[] {
   const out: string[] = [];
   for (const st of net.stations) {
     for (const f of STATION_FIELDS) out.push(`${st.id}.${f}`);
     const targets = st.out.map((e) => e.to);
-    // единственный выход — не число (всё уходит туда); в цель с двумя рёбрами путь доли не однозначен
+    // a single exit is not a number (everything goes there); with two edges to the same target the share path is ambiguous
     if (st.out.length >= 2) for (const to of new Set(targets)) if (targets.filter((t) => t === to).length === 1) out.push(edgePath(st.id, to));
   }
   out.push('source.lambda', 'source.cv');
   if (net.source.appointment !== undefined) out.push('source.lateShift', 'source.lateScale');
   for (const c of net.source.classes ?? []) if (c.appointment !== undefined) out.push(`class.${c.id}.lateShift`, `class.${c.id}.lateScale`);
-  // Б2/Б3: заданные ставки, доли и свои времена классов, единица времени — числа, о которых можно сказать, откуда они
+  // configured rates, class shares and class-specific times, the time unit — numbers whose origin can be stated
   for (const st of net.stations) if (st.rate !== undefined && st.staffedBy !== 'pool') out.push(`${st.id}.rate`);
   for (const r of net.resources ?? []) if (r.rate !== undefined) out.push(`person.${r.id}.rate`);
-  // W4b (М4): присутствие человека в смене — где расписание его задаёт (на private reference case это 92 % ожидания)
+  // a person's presence within a shift — where the schedule sets it 
   for (const r of net.resources ?? []) if (presenceMean(r.staffing) !== undefined) out.push(`person.${r.id}.presence`);
   for (const c of net.source.classes ?? []) {
     out.push(`class.${c.id}.share`);
     if (c.serviceMean !== undefined) out.push(`class.${c.id}.serviceMean`);
   }
   if (net.costs?.unitsPerWeek !== undefined) out.push('costs.unitsPerWeek');
-  // Б-17: дорога — время в пути и разброс; класс со своим профилем — поток класса (средняя профиля, метка — о масштабе)
+  // transit — travel time and spread; class with its own profile — class flow (profile mean; the mark describes the scale)
   for (const t of net.transits ?? []) out.push(`${t.id}.meanTime`, `${t.id}.cv`);
   for (const c of net.source.classes ?? []) if (c.profile !== undefined) out.push(`class.${c.id}.lambda`);
-  // Б-95: агент шага — скорость и доля переделки всегда (по умолчанию 1 и 0 — это тоже допущение: «агент не
-  // ошибается»), эскалация — где есть шаг людей, цена вызова — где задана (как ставка); подзадачи — в режиме assist
+  // step agent — speed and rework share always (the defaults 1 and 0 are an assumption too: "the agent makes no
+  // mistakes"); escalation — where there is a people step; call price — where set (like a rate); subtasks — in
+  // assist mode
   for (const st of net.stations) {
     const a = st.agent;
     if (a === undefined) continue;
@@ -111,8 +115,9 @@ export function markablePaths(net: SandboxNet): string[] {
       for (const u of st.subtasks ?? []) if (u.executor === 'agent' || u.executor === 'either') out.push(`${st.id}.sub.${u.id}.fit`);
     }
   }
-  // Б-141: агент пула — исход прохода и скорости по шагам (`skills`); скорости людей пула — пометить можно
-  // (`person.<id>.skill.<шаг>`), но в список чисел не идут: их десятки, и о них одной строкой говорит «люди пула»
+  // pool agent — pass outcome and per-step speeds (`skills`); pool people's speeds can be marked
+  // (`person.<id>.skill.<step>`) but are not listed as numbers: there are dozens, and the single "pool people" line
+  // covers them
   for (const r of net.resources ?? []) {
     if (r.executorType !== 'agent') continue;
     out.push(`person.${r.id}.agent.reworkShare`);
@@ -123,12 +128,12 @@ export function markablePaths(net: SandboxNet): string[] {
   return out.filter((p) => !unreadNumber(net, p));
 }
 
-/** Список допущений модели (порядок: заглушки, условно, черновик, без метки, правила инструмента). */
+/** The model's assumption list (order: placeholders, assumed, draft, unmarked, tool rules). */
 export function assumptionsOf(net: SandboxNet, economics?: EconomicsSpec): Assumption[] {
   const out: Assumption[] = [];
   const names = new Map<string, number>();
   for (const s of net.stations) { const l = s.label?.trim() || s.id; names.set(l, (names.get(l) ?? 0) + 1); }
-  // ревью 593ab26 (L1): два шага с одной подписью — различаем по id
+  // two steps with the same label are told apart by id
   const ownerOf = (p: string): string => {
     const { owner } = markOwnerWord(net, p);
     const id = aboutOf(p);
@@ -148,10 +153,10 @@ export function assumptionsOf(net: SandboxNet, economics?: EconomicsSpec): Assum
     }
   }
 
-  // числа, которые модель читает, но о которых не сказано ничего (метки нет ни своей, ни из журнала)
-  // ревью 593ab26 (L2): число из журнала без метки — «замер» по originOf (tagOf журнал без метки не видит)
+  // numbers the model reads but about which nothing is stated (no mark of their own and none from a log);
+  // a number from a log without a mark counts as "measured" per originOf (tagOf does not see an unmarked log)
   const silent = markablePaths(net).filter((p) => originOf(net, p).tag === undefined);
-  // Б2/Б3: группа — по ХОЗЯИНУ числа (переход у всех классов один — «вход», но классы разные)
+  // group by the OWNER of the number (the transition is the same "entry" for all classes, but the classes differ)
   const byOwner = new Map<string, string[]>();
   for (const p of silent) {
     const key = `${aboutOf(p)}|${markOwnerWord(net, p).owner}`;
@@ -160,28 +165,28 @@ export function assumptionsOf(net: SandboxNet, economics?: EconomicsSpec): Assum
   for (const ps of byOwner.values()) {
     out.push({ kind: 'unmarked', about: aboutOf(ps[0]!), text: `${ownerOf(ps[0]!)} — ${ps.map((p) => markOwnerWord(net, p).word).join(', ')}` });
   }
-  // числа, которые пометить нельзя (пути меток для них нет) — честно названы
+  // numbers that cannot be marked (there is no mark path for them) — named honestly
   const stName = (id: string): string => net.stations.find((s) => s.id === id)?.label?.trim() || id;
   for (const st of net.stations) {
     if (st.staffing !== undefined) out.push({ kind: 'unmarked', about: st.id, text: `${stName(st.id)} — смены (сколько людей по часам): пометить нельзя` });
   }
-  // Б-354: принятое допущение «очередь до смены — норма» (L004 у такого шага говорит «принятое допущение»)
+  // accepted assumption "a queue before the shift is normal" (L004 on such a step says "accepted assumption")
   for (const st of net.stations) {
     const why = st.queueUntilShift?.trim();
     if (why !== undefined && why !== '') out.push({ kind: 'assumed', about: st.id, text: `${stName(st.id)} — в часы без людей очередь копится до смены, это норма: ${why}` });
   }
-  // W4b (М4): присутствие, заданное в расписании, — число с меткой (`person.<id>.presence`); смены и скорости — нет
+  // presence set in the schedule is a markable number (`person.<id>.presence`); shifts and speeds are not
   const withPresence = (net.resources ?? []).some((r) => presenceMean(r.staffing) !== undefined);
   if ((net.resources ?? []).length > 0) out.push({ kind: 'unmarked', about: '*', text: `люди пула (${net.resources!.length}): ${withPresence ? 'смены (часы) — пометить нельзя; присутствие в смене — число «person.<id>.presence»' : 'смены, присутствие — пометить нельзя'}; скорости по шагам — число «person.<id>.skill.<шаг>»` });
   if (net.source.profile !== undefined) out.push({ kind: 'unmarked', about: 'source', text: `вход — поток по часам (профиль): пометить нельзя${net.params?.['source.lambda'] !== undefined ? ' (метка λ — о масштабе профиля)' : ''}` });
   const appts = [...(net.source.appointment !== undefined ? ['вход'] : []), ...(net.source.classes ?? []).filter((c) => c.appointment !== undefined).map((c) => `тип «${c.id}»`)];
   if (appts.length > 0) out.push({ kind: 'unmarked', about: 'source', text: `опоздание клиента к записи (${appts.join(', ')}): распределение пометить нельзя` });
 
-  // правила инструмента вместо данных
+  // tool rules in place of data
   if (economics !== undefined) {
     const prices = trainingPricesNote(economics);
     if (prices !== null) out.push({ kind: 'default', about: '*', text: prices });
-    // Д4: ФОТ — у кого ставки нет, тот стоит по учебной «цене прибора»; дежурство «по звонку» не оплачивается
+    // payroll: whoever has no rate is costed at the tutorial "server price"; on-call duty is unpaid
     const pay = payroll(net, 1, economics.costPerServer);
     const training = economics.costPerServer === DEFAULT_ECONOMICS.costPerServer;
     if (pay.unknownRates > 0) out.push({ kind: 'default', about: '*', text: `ставка не задана у ${pay.unknownRates} из ${pay.lines.length} (шаги со своими людьми и люди пула) — ФОТ по ${training ? 'учебной ' : 'общей '}цене прибора ${economics.costPerServer}` });
@@ -191,8 +196,9 @@ export function assumptionsOf(net: SandboxNet, economics?: EconomicsSpec): Assum
   if (!timeUnit(net.costs?.unitsPerWeek).known) {
     out.push({ kind: 'default', about: '*', text: 'единица времени не задана — время везде в «ед. времени» (час? минута?), ставки в час к ним не привязать' });
   }
-  // ревью 593ab26 (M2): движок (toNetworkCfg) — класс без своих чисел идёт по числам КАЖДОГО шага; класс хотя бы с
-  // одним своим числом — одно обслуживание НА ВСЕХ шагах, недостающее — с входного шага (нет его — 1)
+  // engine (toNetworkCfg): a class with no numbers of its own uses EACH step's numbers; a class with at least one
+  // number of its own has a single service time ON ALL steps, the missing parts taken from the entry step (1 if
+  // there is none)
   const entryId = sourceRoute(net);
   const entry = net.stations.find((s) => s.id === entryId);
   for (const c of net.source.classes ?? []) {
@@ -202,14 +208,14 @@ export function assumptionsOf(net: SandboxNet, economics?: EconomicsSpec): Assum
     }
     const from = entry !== undefined ? `входного шага «${stName(entry.id)}»` : 'по умолчанию (входного шага нет)';
     const miss = [c.serviceMean === undefined ? `время ${entry?.serviceMean ?? 1}` : null, c.serviceCv === undefined ? `разброс ${entry?.serviceCv ?? 1}` : null].filter((x): x is string => x !== null);
-    // ревью 192f5fe №1: форма у такого обслуживания — входного шага, и она действует на ВСЕХ шагах; шаги с другой формой — назвать
+    // the shape of such a service time is the entry step's, and it applies on ALL steps; steps with another shape are named
     const shapeWord = (sh: SandboxStation['shape']): string => (sh === 'gamma' ? '«как в калькуляторах очередей»' : sh === 'lognormal' ? '«длинный хвост»' : sh === 'weibull' ? '«Вейбулл»' : sh === 'quantiles' ? '«по квантилям журнала»' : '«не выбрана»');
     const otherShape = net.stations.filter((s) => s.id !== entry?.id && s.shape !== entry?.shape).map((s) => stName(s.id));
     const shapeNote = otherShape.length > 0 ? `; форма разброса — ${shapeWord(entry?.shape)} с входного шага, в том числе у шагов с другой формой (${otherShape.join(', ')})` : '';
     out.push({ kind: 'default', about: 'source', text: `тип заявок «${c.id}»: одно обслуживание на ВСЕХ шагах${miss.length > 0 ? `; ${miss.join(' и ')} — с ${from}` : ''}${shapeNote}` });
   }
   if (net.source.patienceMean === undefined && !net.stations.some((s) => (s.patienceMean ?? 0) > 0)) out.push({ kind: 'default', about: 'source', text: 'терпение не задано — клиент ждёт сколько угодно, никто не уходит из очереди' });
-  // калькулятор 11.11: форма разброса — выбор модели, а не данных; по умолчанию логнормаль, и с Эрлангом она расходится
+  // the spread shape is a modelling choice, not data; the default is lognormal, and it diverges from Erlang
   const noShape = [
     ...(net.source.profile === undefined && net.source.cv > 0 && net.source.shape === undefined ? ['вход'] : []),
     ...net.stations.filter((s) => s.serviceCv > 0 && s.shape === undefined).map((s) => stName(s.id)),
@@ -223,7 +229,7 @@ export function assumptionsOf(net: SandboxNet, economics?: EconomicsSpec): Assum
   return out;
 }
 
-/** Сводка числом по видам. */
+/** Counts by kind. */
 export function assumptionCounts(list: readonly Assumption[]): Record<AssumptionKind, number> {
   const out: Record<AssumptionKind, number> = { gap: 0, assumed: 0, draft: 0, unmarked: 0, default: 0 };
   for (const a of list) out[a.kind]++;

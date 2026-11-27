@@ -1,9 +1,9 @@
 /**
- * Ф50-Б0 — замки на «людей из лога».
+ * Locks on "people from the log".
  *
- * Правда сцены задана руками, поэтому каждое число здесь проверяемо на бумаге:
- * ни один ожидаемый результат не берётся из самого модуля (иначе тест согласится
- * с любой ошибкой продукта — урок Ф49).
+ * The truth of the scene is set by hand, so every number here can be checked on paper:
+ * no expected result is taken from the module itself (otherwise the test would agree
+ * with any product error).
  */
 import { describe, it, expect } from 'vitest';
 import { parseLog } from './import-log.js';
@@ -17,17 +17,17 @@ function rec(o: Partial<LogRecord> & { arrival: number }): LogRecord {
   return { node: 'ПРОДАЖИ', censored: false, ...o };
 }
 
-/** Работа с интервалом: старт, конец и посчитанная длительность — как отдаёт парсер. */
+/** A job with an interval: start, end and the computed duration — as the parser returns it. */
 function work(who: string, node: string, start: number, end: number): LogRecord {
   return { node, resource: who, arrival: start, start, end, service: end - start, lead: end - start, censored: false };
 }
 
 /**
- * Сцена с ИЗВЕСТНОЙ правдой:
- *   Аня  — 5 заявок подряд, встык: [0,2] [2,4] [4,6] [6,8] [8,10]
- *   Борис — 3 внахлёст:            [0,6] [1,7] [2,8]
- *   Вера  — 2 заявки вообще без момента взятия в работу
- * Окно наблюдения: 0…10.
+ * A scene with a KNOWN truth:
+ *   Anya  — 5 jobs in a row, back to back: [0,2] [2,4] [4,6] [6,8] [8,10]
+ *   Boris — 3 overlapping:                 [0,6] [1,7] [2,8]
+ *   Vera  — 2 jobs with no start-of-work moment at all
+ * Observation window: 0…10.
  */
 function scene(): LogRecord[] {
   return [
@@ -44,8 +44,8 @@ describe('Ф50-Б0 занятость: два разных числа, а не �
   it('последовательный работник: занятость 100%, нагрузка 100%, в руках ровно одно дело', () => {
     const s = staffFromLog(scene(), { window: WINDOW });
     const anya = s.members.find((m) => m.id === 'Аня')!;
-    expect(anya.busyShare).toBeCloseTo(1, 12);       // объединение [0,10] = 10 из 10
-    expect(anya.workloadShare).toBeCloseTo(1, 12);   // сумма 5×2 = 10 из 10
+    expect(anya.busyShare).toBeCloseTo(1, 12);       // the union [0,10] = 10 of 10
+    expect(anya.workloadShare).toBeCloseTo(1, 12);   // the sum 5×2 = 10 of 10
     expect(anya.meanConcurrentBusy).toBeCloseTo(1, 12);
     expect(anya.maxConcurrent).toBe(1);
     expect(anya.multitaskShare).toBeCloseTo(0, 12);
@@ -54,13 +54,13 @@ describe('Ф50-Б0 занятость: два разных числа, а не �
   it('🔴 МУТАЦИЯ-РЕПРО: сумма вместо объединения. У многозадачного они РАЗНЫЕ числа', () => {
     const s = staffFromLog(scene(), { window: WINDOW });
     const boris = s.members.find((m) => m.id === 'Борис')!;
-    // объединение [0,8] = 8 → 0.8; сумма 6+6+6 = 18 → 1.8
+    // the union [0,8] = 8 → 0.8; the sum 6+6+6 = 18 → 1.8
     expect(boris.busyShare).toBeCloseTo(0.8, 12);
     expect(boris.workloadShare).toBeCloseTo(1.8, 12);
-    // если бы busyShare считался суммой, он был бы 1.8 — то есть «занят 180% времени»
+    // if busyShare were computed as a sum it would be 1.8 — i.e. "busy 180% of the time"
     expect(boris.busyShare).toBeLessThanOrEqual(1);
-    expect(boris.workloadShare).toBeGreaterThan(1); // и это НЕ ошибка: это параллельная работа
-    // отношение = среднее число дел в руках
+    expect(boris.workloadShare).toBeGreaterThan(1); // and this is NOT an error: it is parallel work
+    // the ratio = the mean number of jobs in hand
     expect(boris.meanConcurrentBusy).toBeCloseTo(18 / 8, 12);
   });
 
@@ -80,7 +80,7 @@ describe('Ф50-Б0 переключения: только те взятия, к�
   });
 
   it('соглашение о совпадающих метках: конец одной = начало другой это НЕ параллельность', () => {
-    // ровно встык: [0,2] и [2,4]. Наивный порядок событий насчитал бы max=2 и одно переключение
+    // exactly back to back: [0,2] and [2,4]. A naive event order would count max=2 and one switch
     const o = occupancy([{ from: 0, to: 2 }, { from: 2, to: 4 }]);
     expect(o.max).toBe(1);
     expect(o.interleavedStarts).toBe(0);
@@ -119,7 +119,7 @@ describe('Ф50-Б0 «нет данных» — это NaN, а не ноль', ()
     const vera = s.members.find((m) => m.id === 'Вера')!;
     expect(vera.handled).toBe(2);
     expect(vera.intervals).toBe(0);
-    // ноль здесь читался бы как «идеально свободен» — самое опасное враньё (урок Ф49)
+    // a zero here would read as "perfectly free" — the most dangerous lie
     expect(Number.isNaN(vera.busyShare)).toBe(true);
     expect(Number.isNaN(vera.meanConcurrentBusy)).toBe(true);
     expect(vera.diagnoses.some((d) => d.code === 'no-service')).toBe(true);
@@ -131,7 +131,7 @@ describe('Ф50-Б0 цензурирование: начатая и не закр
     const open: LogRecord = { node: 'ПРОДАЖИ', resource: 'Аня', arrival: 0, start: 0, censored: true };
     const s = staffFromLog([open], { window: WINDOW });
     const anya = s.members[0]!;
-    expect(anya.busyShare).toBeCloseTo(1, 12); // [0,10] из окна 10
+    expect(anya.busyShare).toBeCloseTo(1, 12); // [0,10] of a window of 10
     expect(anya.maxConcurrent).toBe(1);
   });
 });
@@ -154,15 +154,15 @@ describe('Ф50-Б0 частичное присутствие в окне', () =>
 describe('Ф50-Б0 квалификация: скорость по паре (человек, узел)', () => {
   it('быстрый и медленный на одном узле: относительная скорость 0.5 и 1.5 от среднего', () => {
     const recs: LogRecord[] = [];
-    // 6 заявок по 1 у Быстрого и 6 по 3 у Медленного, встык, чтобы не путать многозадачностью
+    // 6 jobs of 1 for the fast one and 6 of 3 for the slow one, back to back, so as not to confuse it with multitasking
     for (let i = 0; i < 6; i++) recs.push(work('Быстрый', 'ПРОДАЖИ', i * 1, i * 1 + 1));
     for (let i = 0; i < 6; i++) recs.push(work('Медленный', 'ПРОДАЖИ', i * 3, i * 3 + 3));
     const s = staffFromLog(recs, { window: { from: 0, to: 18 } });
     const fast = s.members.find((m) => m.id === 'Быстрый')!.nodes[0]!;
     const slow = s.members.find((m) => m.id === 'Медленный')!.nodes[0]!;
-    // ⚠ ожидание ИСПРАВЛЕНО по находке ревью HIGH-4: база считается БЕЗ самого
-    // человека. Было «(6×1+6×3)/12 = 2 → ×0.5», и это сравнивало человека с самим
-    // собой. Правильно: для Быстрого база = 3 (только чужие), для Медленного = 1.
+    // ⚠ the expectation was CORRECTED: the baseline is computed WITHOUT the person
+    // themselves. It used to be "(6×1+6×3)/12 = 2 → ×0.5", which compared a person with
+    // themselves. Correct: for the fast one the baseline = 3 (others only), for the slow one = 1.
     expect(fast.serviceMean!.value).toBeCloseTo(1, 12);
     expect(fast.relSpeed).toBeCloseTo(1 / 3, 12);
     expect(slow.relSpeed).toBeCloseTo(3, 12);
@@ -173,19 +173,19 @@ describe('Ф50-Б0 квалификация: скорость по паре (ч�
     const s = staffFromLog(recs, { window: { from: 0, to: 2 } });
     const skill = s.members[0]!.nodes[0]!;
     expect(skill.serviceMean).toBeDefined();
-    expect(skill.relSpeed).toBeUndefined(); // 2 наблюдения — не повод объявлять человека медленным
+    expect(skill.relSpeed).toBeUndefined(); // 2 observations are no reason to declare a person slow
   });
 
   it('🔴 база сравнения раздута многозадачным коллегой — это ПОМЕЧЕНО, иначе «×0.57» читается как оценка человека', () => {
     const recs: LogRecord[] = [];
-    // Борис: 5 подряд по 2 — честные наблюдения
+    // Boris: 5 in a row of 2 each — honest observations
     for (let i = 0; i < 5; i++) recs.push(work('Борис', 'ПРОДАЖИ', i * 2, i * 2 + 2));
-    // Аня: 5 внахлёст по 6 — её «время обработки» раздуто параллельностью
+    // Anya: 5 overlapping of 6 each — her "service time" is inflated by parallelism
     for (let i = 0; i < 5; i++) recs.push(work('Аня', 'ПРОДАЖИ', i, i + 6));
     const s = staffFromLog(recs, { window: { from: 0, to: 11 } });
     const boris = s.members.find((m) => m.id === 'Борис')!.nodes[0]!;
-    expect(boris.relSpeed).toBeLessThan(1);   // выглядит «быстрым»…
-    expect(boris.baseMixed).toBe(true);       // …но только потому, что база раздута
+    expect(boris.relSpeed).toBeLessThan(1);   // looks "fast"…
+    expect(boris.baseMixed).toBe(true);       // …but only because the baseline is inflated
     expect(s.members.find((m) => m.id === 'Аня')!.diagnoses.some((d) => d.code === 'multitask-mixed')).toBe(true);
   });
 
@@ -199,7 +199,7 @@ describe('Ф50-Б0 квалификация: скорость по паре (ч�
   });
 
   it('🔴 ВТОРОЙ КОНЪЮНКТ: при нулевом среднем τ узла скорость не считается (а не ∞ на экране)', () => {
-    // мгновенные обработки: база = 0. Мутация «убрать base > 0» даёт Infinity/NaN
+    // instant services: baseline = 0. The mutation "remove base > 0" gives Infinity/NaN
     const recs = Array.from({ length: 6 }, (_, i) => work('Кто-то', 'ПРОДАЖИ', i, i));
     const s = staffFromLog(recs, { window: { from: 0, to: 6 } });
     const skill = s.members[0]!.nodes[0]!;
@@ -212,8 +212,8 @@ describe('Ф50-Б0 🔴 живой замер поймал враньё пане
   it('одно наблюдение с длительностью: withDuration=1, а не 0', () => {
     const s = staffFromLog([work('Аня', 'ЛОГИСТИКА', 3, 9)], { window: { from: 0, to: 10 } });
     const skill = s.members[0]!.nodes[0]!;
-    expect(skill.withDuration).toBe(1);      // длительность ЕСТЬ
-    expect(skill.serviceMean).toBeUndefined(); // но интервал по одной точке не строится
+    expect(skill.withDuration).toBe(1);      // the duration EXISTS
+    expect(skill.serviceMean).toBeUndefined(); // but an interval cannot be built from one point
   });
 
   it('положительный контроль: длительности нет вовсе → withDuration=0', () => {
@@ -251,7 +251,7 @@ describe('Ф50-Б0 учёт: ничего не теряется молча', () 
   });
 });
 
-/* ───────────── находки независимого ревью Ф50-Б0 (2 BLOCKER, 2 HIGH, 3 MED, 3 LOW) ───────────── */
+/* ───────────── findings of an independent review ───────────── */
 
 describe('Ф50-Б0 ревью BLOCKER-1: занятость по измеренным — знаменатель обязан быть назван', () => {
   it('99 заявок без момента взятия в работу + 1 с ним: диагноз называет ДЫРУ В ДАННЫХ, а не отпуск', () => {
@@ -260,8 +260,8 @@ describe('Ф50-Б0 ревью BLOCKER-1: занятость по измерен�
     const s = staffFromLog(recs, { window: { from: 0, to: 100 } });
     const m = s.members[0]!;
     expect(m.handled).toBe(100);
-    expect(m.intervals).toBe(1);          // знаменатель занятости
-    expect(m.busyShare).toBeCloseTo(1, 12); // «занят 100%» — по ОДНОЙ заявке из ста
+    expect(m.intervals).toBe(1);          // the denominator of occupancy
+    expect(m.busyShare).toBeCloseTo(1, 12); // "busy 100%" — on ONE job out of a hundred
     const d = m.diagnoses.find((x) => x.code === 'partial-measured');
     expect(d).toBeDefined();
     expect(d!.detail).toBeCloseTo(0.01, 12);
@@ -281,7 +281,7 @@ describe('Ф50-Б0 ревью BLOCKER-2: незакрытый тикет дос�
     recs.push({ node: 'ПРОДАЖИ', resource: 'Аня', arrival: 0, start: 0, censored: true });
     const s = staffFromLog(recs, { window: { from: 0, to: 1000 } });
     const m = s.members[0]!;
-    expect(m.busyShare).toBeCloseTo(1, 12); // физика такая — но подпись обязана быть
+    expect(m.busyShare).toBeCloseTo(1, 12); // the physics is like that — but the caption is required
     expect(m.openTickets).toBe(1);
     expect(m.diagnoses.some((d) => d.code === 'censored')).toBe(true);
   });
@@ -295,7 +295,7 @@ describe('Ф50-Б0 ревью BLOCKER-2: незакрытый тикет дос�
 
 describe('Ф50-Б0 ревью HIGH-3: «доля окна» не может быть больше 100%', () => {
   it('интервал вдвое длиннее окна обрезается по окну, а не даёт 200%', () => {
-    // работа [0,20] при окне [0,10]: без обрезки busyShare = 2.0 и подпись «доля окна» врёт
+    // a job [0,20] with a window [0,10]: without clipping busyShare = 2.0 and the caption "share of the window" lies
     const s = staffFromLog([work('Аня', 'ПРОДАЖИ', 0, 20)], { window: { from: 0, to: 10 } });
     const m = s.members[0]!;
     expect(m.busyShare).toBeCloseTo(1, 12);
@@ -327,7 +327,7 @@ describe('Ф50-Б0 ревью HIGH-4: сравнивать с самим соб�
     const s = staffFromLog(recs, { window: { from: 0, to: t } });
     const skill = s.members[0]!.nodes[0]!;
     expect(skill.serviceMean).toBeDefined();
-    expect(skill.relSpeed).toBeUndefined(); // мутант со «средним по всем» дал бы ровно 1.0
+    expect(skill.relSpeed).toBeUndefined(); // a mutant with "the mean over everyone" would give exactly 1.0
   });
 
   it('база считается БЕЗ самого человека: 5 своих по 1 против 5 чужих по 3 → ×0.33, а не ×0.5', () => {
@@ -335,7 +335,7 @@ describe('Ф50-Б0 ревью HIGH-4: сравнивать с самим соб�
     for (let i = 0; i < 5; i++) recs.push(work('Быстрый', 'ПРОДАЖИ', i, i + 1));
     for (let i = 0; i < 5; i++) recs.push(work('Медленный', 'ПРОДАЖИ', 100 + i * 3, 100 + i * 3 + 3));
     const s = staffFromLog(recs, { window: { from: 0, to: 200 } });
-    // со «всеми» база была бы (5·1+5·3)/10 = 2 → ×0.5; без себя база = 3 → ×0.333
+    // with "everyone" the baseline would be (5·1+5·3)/10 = 2 → ×0.5; without oneself the baseline = 3 → ×0.333
     expect(s.members.find((m) => m.id === 'Быстрый')!.nodes[0]!.relSpeed).toBeCloseTo(1 / 3, 12);
   });
 });
@@ -343,10 +343,10 @@ describe('Ф50-Б0 ревью HIGH-4: сравнивать с самим соб�
 describe('Ф50-Б0 ревью MED-5: «коллег» — значит кроме него самого', () => {
   it('единственный многозадачный исполнитель НЕ получает пометку про коллег', () => {
     const recs: LogRecord[] = [];
-    for (let i = 0; i < 6; i++) recs.push(work('Соло', 'ПРОДАЖИ', i, i + 6)); // внахлёст
+    for (let i = 0; i < 6; i++) recs.push(work('Соло', 'ПРОДАЖИ', i, i + 6)); // overlapping
     const s = staffFromLog(recs, { window: { from: 0, to: 12 } });
     const skill = s.members[0]!.nodes[0]!;
-    expect(skill.baseMixed).toBeUndefined(); // коллег нет вовсе
+    expect(skill.baseMixed).toBeUndefined(); // no colleagues at all
     expect(s.members[0]!.diagnoses.some((d) => d.code === 'multitask-mixed')).toBe(true);
   });
 });
@@ -366,7 +366,7 @@ describe('Ф50-Б0 ревью LOW-8/LOW-9/M8: битые записи, напи�
     );
     expect(s.members).toHaveLength(1);
     expect(s.members[0]!.handled).toBe(3);
-    expect(s.members[0]!.id).toBe('Аня'); // самое частое написание
+    expect(s.members[0]!.id).toBe('Аня'); // the most frequent spelling
     expect(s.diagnoses.some((d) => d.code === 'name-variants')).toBe(true);
   });
 
@@ -384,8 +384,8 @@ describe('Ф50-Б0 ревью LOW-8/LOW-9/M8: битые записи, напи�
 
 describe('Ф50-Б0 ревью M1—M4, M7: пороги и соглашения заперты ЛИТЕРАЛАМИ, а не собой', () => {
   it('🔴 M1: порядок событий при равных метках — интервалы поданы В ОБРАТНОМ порядке', () => {
-    // прежний замок подавал [0,2] и [2,4] по возрастанию, и стабильная сортировка
-    // сохраняла верный порядок САМА — тай-брейк можно было снять безнаказанно
+    // the previous lock fed [0,2] and [2,4] in ascending order, and a stable sort
+    // kept the right order BY ITSELF — the tie-break could be removed with impunity
     const o = occupancy([{ from: 5, to: 10 }, { from: 0, to: 5 }]);
     expect(o.max).toBe(1);
     expect(o.interleavedStarts).toBe(0);
@@ -394,14 +394,14 @@ describe('Ф50-Б0 ревью M1—M4, M7: пороги и соглашения 
 
   it('🔴 M2: порог многозадачности пришпилен числом 1.05 с ОБЕИХ сторон', () => {
     expect(MULTITASK_MIX_THRESHOLD).toBe(1.05);
-    // среднее 1.02 — НИЖЕ порога: перекрытие 0.1 на объединении 5.0 → sum/union = 1.02
+    // mean 1.02 — BELOW the threshold: an overlap of 0.1 on a union of 5.0 → sum/union = 1.02
     const below = staffFromLog(
       [work('А', 'S', 0, 3), work('А', 'S', 2.9, 5)],
       { window: { from: 0, to: 5 } },
     );
     expect(below.members[0]!.meanConcurrentBusy).toBeCloseTo(1.02, 12);
     expect(below.members[0]!.diagnoses.find((d) => d.code === 'multitask-mixed')).toBeUndefined();
-    // среднее 1.10 — ВЫШЕ порога: перекрытие 0.5 на объединении 5.0
+    // mean 1.10 — ABOVE the threshold: an overlap of 0.5 on a union of 5.0
     const above = staffFromLog(
       [work('А', 'S', 0, 3), work('А', 'S', 2.5, 5)],
       { window: { from: 0, to: 5 } },
@@ -423,7 +423,7 @@ describe('Ф50-Б0 ревью M1—M4, M7: пороги и соглашения 
     const make = (n: number): LogRecord[] => {
       const recs: LogRecord[] = [];
       for (let i = 0; i < n; i++) recs.push(work('А', 'S', i, i + 1));
-      for (let i = 0; i < 8; i++) recs.push(work('Б', 'S', 100 + i * 2, 100 + i * 2 + 2)); // база
+      for (let i = 0; i < 8; i++) recs.push(work('Б', 'S', 100 + i * 2, 100 + i * 2 + 2)); // the baseline
       return recs;
     };
     const four = staffFromLog(make(4), { window: { from: 0, to: 200 } });
@@ -439,26 +439,26 @@ describe('Ф50-Б0 ревью M1—M4, M7: пороги и соглашения 
   });
 
   it('🔴 M6: узел, где у многозадачного НЕТ длительностей, базу не пачкает', () => {
-    // ⚠ первая версия этого замка была ДЕКОРАЦИЕЙ: у Бориса на ЛОГИСТИКЕ не было
-    // базы вовсе (Аня длительностей не давала, третьего человека не было), поэтому
-    // relSpeed не считался и baseMixed не мог быть выставлен НИ ПРИ КАКОЙ мутации.
-    // Нужен третий человек, дающий чистую базу на этом узле.
+    // ⚠ the first version of this lock was DECORATION: Boris had no baseline at all on the
+    // logistics node (Anya gave no durations, there was no third person), so
+    // relSpeed was not computed and baseMixed could not be set UNDER ANY mutation.
+    // A third person giving a clean baseline on this node is needed.
     const recs: LogRecord[] = [];
-    // Аня многозадачна на ПРОДАЖАХ…
+    // Anya multitasks on the sales node…
     for (let i = 0; i < 6; i++) recs.push(work('Аня', 'ПРОДАЖИ', i, i + 6));
-    // …а на ЛОГИСТИКЕ у неё записи БЕЗ длительности
+    // …while on the logistics node her records have NO duration
     for (let i = 0; i < 6; i++) recs.push(rec({ arrival: i, node: 'ЛОГИСТИКА', resource: 'Аня' }));
-    // Борис — честный, на обоих узлах
+    // Boris — honest, on both nodes
     for (let i = 0; i < 6; i++) recs.push(work('Борис', 'ПРОДАЖИ', 100 + i * 2, 100 + i * 2 + 2));
     for (let i = 0; i < 6; i++) recs.push(work('Борис', 'ЛОГИСТИКА', 200 + i * 2, 200 + i * 2 + 2));
-    // Вера — чистая база для ЛОГИСТИКИ (последовательно, без параллельности)
+    // Vera — a clean baseline for the logistics node (sequential, no parallelism)
     for (let i = 0; i < 6; i++) recs.push(work('Вера', 'ЛОГИСТИКА', 300 + i * 4, 300 + i * 4 + 4));
     const s = staffFromLog(recs, { window: { from: 0, to: 400 } });
     const boris = s.members.find((m) => m.id === 'Борис')!;
     expect(boris.nodes.find((n) => n.node === 'ПРОДАЖИ')!.baseMixed).toBe(true);
     const log = boris.nodes.find((n) => n.node === 'ЛОГИСТИКА')!;
-    expect(log.relSpeed).toBeCloseTo(0.5, 12); // база ЕСТЬ (Вера, τ=4) — иначе замок пустой
-    expect(log.baseMixed).toBeUndefined();     // но Аня длительностей сюда не давала
+    expect(log.relSpeed).toBeCloseTo(0.5, 12); // the baseline EXISTS (Vera, τ=4) — otherwise the lock is empty
+    expect(log.baseMixed).toBeUndefined();     // but Anya gave no durations here
   });
 });
 
@@ -471,8 +471,8 @@ describe('Ф50-Б0 колонка исполнителя в CSV', () => {
   });
 
   it('🔴 РЕГРЕСС Ф50-Б0: колонка «resource» — это ЧЕЛОВЕК, а не узел', () => {
-    // до правки синонимов «resource» числился узлом: имена менеджеров становились
-    // этапами процесса, и сеть собиралась по людям вместо стадий
+    // before the synonyms fix "resource" was treated as the node: managers' names became
+    // process stages, and the network was assembled by people instead of stages
     const p = parseLog('arrival,start,end,stage,resource\n0,1,3,ПРИЁМ,Аня\n');
     expect(p.records[0]!.node).toBe('ПРИЁМ');
     expect(p.records[0]!.resource).toBe('Аня');

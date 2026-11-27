@@ -1,9 +1,9 @@
 /**
- * П6 шаг 6.3 — простой и переработки в деньгах. Судьи:
- *  - простой + (отработано − переработка) = план; деньги простоя = простой × ставка (ровно);
- *  - план = знаменатель ρ движка: отработанное ≈ λ·τ·окно (вся пришедшая работа сделана) — независимая сверка;
- *  - смена 8 из 24 при перегрузе: ρ > 1 → переработка > 0, цена × коэффициент;
- *  - общий пул и люди пула — названы, а не посчитаны нулём.
+ * Idle time and overtime in money. The judges:
+ *  - idle + (worked − overtime) = plan; idle money = idle × rate (exactly);
+ *  - plan = the denominator of the engine's ρ: worked ≈ λ·τ·window (all arrived work is done) — an independent reconciliation;
+ *  - an 8-of-24 shift under overload: ρ > 1 → overtime > 0, price × multiplier;
+ *  - a shared pool and pool people are named, not computed as zero.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type RunResult } from '@ops/core';
@@ -86,7 +86,7 @@ describe('П6 6.3: простой и переработки', () => {
     const p = peopleMoney(pooled, run(pooled), 1, 240)!;
     expect(p.lines.length).toBe(0);
     expect(p.notes.join(' ')).toMatch(/люди пула/);
-    // человек пула — не «шаг без данных»: в список неразложенных шагов он не попадает
+    // a pool person is not "a step without data": they do not get into the list of unallocated steps
     expect(p.notes.join(' ')).not.toMatch(/не разложено/);
   });
 

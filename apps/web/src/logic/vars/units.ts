@@ -1,18 +1,18 @@
 /**
- * ЕДИНИЦЫ И ИЗМЕРЕНИЯ переменных (контракт — ./types.ts).
+ * UNITS AND DIMENSIONS of variables (contract: ./types.ts).
  *
- * Канон: время — ЧАС, деньги — «деньги» (валюта не единица, курс — переменная),
- * штуки — шт, люди — чел. Значение в единице × scale = значение в каноне.
+ * Canonical units: time is the HOUR, money is «деньги» (currency is not a unit, the rate is a variable),
+ * pieces are «шт», people are «чел». Value in a unit × scale = value in the canonical unit.
  *
- * Грамматика единицы (пробелы игнорируются):
- *   unit   := term (('/' | '·' | '*') term)*      — слева направо, как в арифметике:
- *                                                   «a/b·c» = (a/b)·c; для «a/(b·c)» пиши скобки
+ * Unit grammar (whitespace is ignored):
+ *   unit   := term (('/' | '·' | '*') term)*      — left to right, as in arithmetic:
+ *                                                   "a/b·c" = (a/b)·c; for "a/(b·c)" use parentheses
  *   term   := atom ('^' int)?
- *   atom   := имя из ATOMS | '1' | '(' unit ')'
+ *   atom   := a name from ATOMS | '1' | '(' unit ')'
  *
- * Месяц = год / 12 = 730 ч, год = 365 дней (решение владельца 30.09). Рабочее время —
- * не пересчёт единиц, а переменная системы (рабочие часы в месяц по графику).
- * Год = 8760 ч = 365·24. Неделя = 168 ч. День = 24 ч.
+ * Month = year / 12 = 730 h, year = 365 days. Working time is not a unit
+ * conversion but a system variable (working hours per month by the schedule).
+ * Year = 8760 h = 365·24. Week = 168 h. Day = 24 h.
  */
 import type { BaseDim, Dims, Unit, VarError } from './types.js';
 
@@ -24,9 +24,9 @@ interface Atom {
   scale: number;
 }
 
-/** Словарь атомов. Без прототипа — «constructor»/«__proto__» не атомы. */
+/** Atom dictionary. Prototype-less, so "constructor"/"__proto__" are not atoms. */
 const ATOMS: Record<string, Atom> = Object.assign(Object.create(null) as Record<string, Atom>, {
-  // время, канон — час
+  // time, canonical unit is the hour
   ч: { dims: { T: 1 }, scale: 1 },
   час: { dims: { T: 1 }, scale: 1 },
   мин: { dims: { T: 1 }, scale: 1 / 60 },
@@ -35,30 +35,30 @@ const ATOMS: Record<string, Atom> = Object.assign(Object.create(null) as Record<
   день: { dims: { T: 1 }, scale: 24 },
   дн: { dims: { T: 1 }, scale: 24 },
   нед: { dims: { T: 1 }, scale: 168 },
-  /** месяц = год / 12 ≈ 30.42 дня = 730 ч; год = 365 дней (решение владельца 30.09): 100 ₾/мес = 1200 ₾/год */
+  /** month = year / 12 ≈ 30.42 days = 730 h; year = 365 days: 100 ₾/month = 1200 ₾/year */
   мес: { dims: { T: 1 }, scale: (365 * 24) / 12 },
   год: { dims: { T: 1 }, scale: 365 * 24 },
-  // деньги, канон — «деньги»
+  // money, canonical unit is «деньги»
   деньги: { dims: { M: 1 }, scale: 1 },
-  // штуки / события
+  // pieces / events
   шт: { dims: { N: 1 }, scale: 1 },
-  /** событие («раз в час») — то же измерение, что штуки */
+  /** an event ("once per hour"): the same dimension as pieces */
   раз: { dims: { N: 1 }, scale: 1 },
-  // люди
-  /** исполнители: люди или места обслуживания (решение 30.09) */
+  // people
+  /** performers: people or service places */
   чел: { dims: { P: 1 }, scale: 1 },
   исп: { dims: { P: 1 }, scale: 1 },
   исполнитель: { dims: { P: 1 }, scale: 1 },
   место: { dims: { P: 1 }, scale: 1 },
-  // масса, канон — кг (фаза 6, ответ 26): «кг/шт», «₾/т» — законные составные.
-  // «г» НЕ атом (ревью Ф6): многие пишут «г» = год — «деньги/г» тихо стало бы ×1000 за грамм;
-  // «г» — громкая ошибка с выбором «год» или «грамм» (решение владельца 29.09)
+  // mass, canonical unit is kg: «кг/шт», «₾/т» are legitimate compound units.
+  // «г» is NOT an atom: many people write «г» for year («год»), and «деньги/г» would silently become
+  // ×1000 per gram; «г» is a loud error offering the choice between year («год») and gram («грамм»)
   кг: { dims: { W: 1 }, scale: 1 },
   грамм: { dims: { W: 1 }, scale: 0.001 },
   т: { dims: { W: 1 }, scale: 1000 },
-  // безразмерные
+  // dimensionless
   доля: { dims: {}, scale: 1 },
-  /** процент — ФОРМАТ ПОКАЗА доли (решение 30.09): хранится 0.2, показывается «20 %» */
+  /** percent is a DISPLAY FORMAT of a share: stored as 0.2, shown as "20 %" */
   '%': { dims: {}, scale: 1 },
 });
 
@@ -70,9 +70,9 @@ export function isVarError(x: unknown): x is VarError {
   return typeof x === 'object' && x !== null && 'code' in x && 'message' in x && !('dims' in x);
 }
 
-/* ── операции над измерениями ─────────────────────────────────────────── */
+/* ── operations on dimensions ─────────────────────────────────────────── */
 
-/** Убирает нули и дребезг плавающей точки (0.5+0.5 = 1, не 0.9999999). */
+/** Removes zeros and floating-point jitter (0.5+0.5 = 1, not 0.9999999). */
 function norm(d: Dims): Dims {
   const out: Dims = {};
   for (const b of BASES) {
@@ -118,7 +118,7 @@ function fmtPow(k: number): string {
   return '^' + (Number.isInteger(k) ? String(k) : String(Number(k.toFixed(6))));
 }
 
-/** Человеческая запись измерения: «время», «деньги/время», «штуки/время», «время·люди», «1/время». */
+/** Human-readable dimension: «время», «деньги/время», «штуки/время», «время·люди», «1/время». */
 export function formatDims(d: Dims): string {
   const n = norm(d);
   const num: string[] = [];
@@ -135,8 +135,8 @@ export function formatDims(d: Dims): string {
 }
 
 /**
- * Имя измерения по ТЗ (семь измерений): время, деньги, штуки, люди, доля,
- * частота (шт/время или 1/время), ставка (деньги/время). Иначе — формула.
+ * Dimension name per the spec (seven dimensions): time, money, pieces, people, share,
+ * frequency (pieces/time or 1/time), rate (money/time). Otherwise the formula.
  */
 export function dimensionName(d: Dims): string {
   const n = norm(d);
@@ -145,20 +145,20 @@ export function dimensionName(d: Dims): string {
   if (sameDims(n, { M: 1 })) return 'деньги';
   if (sameDims(n, { N: 1 })) return 'штуки';
   if (sameDims(n, { P: 1 })) return 'исполнители';
-  // две частоты — разные измерения: «шт/время» и «1/время» складывать нельзя,
-  // и в сообщении об ошибке они обязаны называться по-разному (аудит фазы 3)
+  // two frequencies are different dimensions: "pieces/time" and "1/time" cannot be added,
+  // and the error message must name them differently
   if (sameDims(n, { N: 1, T: -1 })) return 'частота (шт/время)';
   if (sameDims(n, { T: -1 })) return 'частота (1/время)';
   if (sameDims(n, { M: 1, T: -1 })) return 'ставка';
   return formatDims(n);
 }
 
-/** Частота: шт/время или 1/время. */
+/** Frequency: pieces/time or 1/time. */
 export function isFrequency(d: Dims): boolean {
   return sameDims(d, { N: 1, T: -1 }) || sameDims(d, { T: -1 });
 }
 
-/* ── разбор единицы ───────────────────────────────────────────────────── */
+/* ── unit parsing ─────────────────────────────────────────────────────── */
 
 const MAX_UNIT_LEN = 200;
 const MAX_UNIT_DEPTH = 16;
@@ -228,7 +228,7 @@ class UnitParser {
     if (!m) this.fail(`неожиданный символ «${c}»`);
     const name = m[0].toLowerCase();
     const a = Object.prototype.hasOwnProperty.call(ATOMS, name) ? ATOMS[name] : undefined;
-    // решение владельца 29.09: «г» не угадывается — громкая ошибка с выбором (как решения 17/18)
+    // «г» is never guessed: a loud error with a choice
     if (name === 'г') {
       throw err('parse', `единица «${this.s}»: «г» — год или грамм? Напиши «год» или «грамм»`);
     }
@@ -244,24 +244,24 @@ class UnitParser {
   }
 }
 
-/** Разбор единицы: «шт/ч», «деньги/мес», «ч·чел», «1/ч», «%», «доля». */
+/** Parses a unit: «шт/ч», «деньги/мес», «ч·чел», «1/ч», «%», «доля». */
 export function parseUnit(text: string): Unit | VarError {
   if (typeof text !== 'string') return err('parse', 'единица должна быть строкой');
   if (text.length > MAX_UNIT_LEN) return err('parse', `единица длиннее ${MAX_UNIT_LEN} символов`);
-  // пробелы любого рода (включая неразрывные) игнорируем
+  // whitespace of any kind (including non-breaking) is ignored
   const s = text.replace(/\s+/g, '');
   if (s === '') return err('parse', 'пустая единица (для безразмерной пиши «1» или «доля»)');
-  // «%» — только самостоятельно: доля, которую экран показывает ×100 (решение 30.09)
+  // "%" only on its own: a share that the screen shows ×100
   if (s === '%') return { text, dims: {}, scale: ATOMS['%']!.scale };
-  // «п.п.» — процентный пункт: 5[п.п.] = 0.05 доли (прибавка к доле пунктами, решение 30.09)
+  // «п.п.» is a percentage point: 5[п.п.] = 0.05 of a share (adding to a share in points)
   if (s === 'п.п.' || s === 'пп') return { text, dims: {}, scale: 0.01 };
-  // «%/мес» — ставка: совет в ТОМ ЖЕ периоде. Прежний общий совет «1/год» для «5 %/мес» вёл к
-  // 0.05[1/год] — в 12 раз меньше (ревью 30.09, третий заход)
+  // «%/мес» is a rate: the hint stays in the SAME period. A generic "1/год" hint for "5 %/мес" would lead
+  // to 0.05[1/год], 12 times less
   if (s.includes('%')) {
     const rate = /^%\/(.+)$/.exec(s);
     const per = rate !== null ? rate[1]! : undefined;
     const perUnit = per !== undefined && !per.includes('%') ? parseUnit(`1/${per}`) : undefined;
-    // ставка — только «% за время» («%/мес»); «%/шт» — не ставка, совет «1/шт» не по смыслу
+    // a rate is only "% per time" («%/мес»); «%/шт» is not a rate, a "1/шт" hint would make no sense
     if (per !== undefined && perUnit !== undefined && !isVarError(perUnit) && sameDims(perUnit.dims, { T: -1 })) {
       return err('parse', `единица «${text}»: «%» — только вся единица целиком; ставку храни в долях за тот же период — единица «1/${per}», 5 % → 0.05`);
     }
@@ -278,25 +278,25 @@ export function parseUnit(text: string): Unit | VarError {
 }
 
 /**
- * Хвост двоичной арифметики — не значение: «lm / 1[шт/мес]» при lm = 1000 идёт через канон
- * (÷730) и выходит 999.9999999999999 — floor молча давал 999 (ревью 30.09, третий заход);
- * «0.7 + 0.2 + 0.1» = 0.9999999999999999; «round(1.005, 2)»: 1.005·100 = 100.49999999999999.
- * Снимаем хвост ТОЛЬКО на краю округления: число ближе допуска к кратному `step` (1 — целое у
- * floor/ceil, 0.5 — «.5» у round) считаем этим кратным.
- *   допуск = max(min(64·ε·|x|, ½ единицы 15-й значащей цифры x), 1024·ε)
- * Относительная часть — несколько ulp числа, но не грубее 15-й цифры: честная запись до 15
- * значащих цифр не притягивается (floor(599999999.999999), ceil(9000000000000.125)). Граница
- * «доля шага» (0842a20) при |x| > ~2e9 становилась меньше ulp и возвращала хвосты и «.5»
- * (round(711792.43335, 4)); без границы (ca35014) допуск рос с числом. Абсолютный пол ~2e-13 —
- * хвост сокращения «999.9999999999999 − 1000» (результат у нуля, ошибка от тысячи).
- * Формула проверена на 109 500 случаях с точным ответом по десятичной записи (проверка 0842a20).
- * Промежуточные «*», «/» не трогаем: 15 цифр на каждом шаге ломали floor в 175 из 2200 случаев.
- * ЦЕНА (честно): при |x| < ~100 число ближе ~2e-13 к кратному считается кратным —
- * floor(99.9999999999999) = 100, floor(-2.0000000000001) = −2, ceil(1e-13) = 0; для денег и
- * часов это шум. Ввод длиннее 15 значащих цифр контрактом не покрыт (round(1.0000000000000002, 15)
- * = 1.000000000000001). НЕ снимается хвост сокращения крупных слагаемых («ceil(449.06 + 5901.39 −
- * 6314.45)» = 37): ошибку задают слагаемые, а допуск видит только результат — лечится
- * переносом оценки погрешности вместе со значением (вопрос 19, §14 плана).
+ * A binary-arithmetic tail is not a value: "lm / 1[шт/мес]" with lm = 1000 goes through the canonical
+ * unit (÷730) and comes out as 999.9999999999999, and floor silently gave 999;
+ * "0.7 + 0.2 + 0.1" = 0.9999999999999999; "round(1.005, 2)": 1.005·100 = 100.49999999999999.
+ * The tail is removed ONLY at a rounding edge: a number closer than the tolerance to a multiple of
+ * `step` (1 = an integer for floor/ceil, 0.5 = ".5" for round) is treated as that multiple.
+ *   tolerance = max(min(64·ε·|x|, ½ unit of the 15th significant digit of x), 1024·ε)
+ * The relative part is a few ulp of the number but no coarser than the 15th digit: an honest value of
+ * up to 15 significant digits is not snapped (floor(599999999.999999), ceil(9000000000000.125)). An
+ * earlier "fraction of the step" bound became smaller than one ulp for |x| > ~2e9 and brought back tails
+ * and ".5" (round(711792.43335, 4)); with no bound the tolerance grew with the number. The absolute floor
+ * ~2e-13 covers the cancellation tail of "999.9999999999999 − 1000" (result near zero, error from a thousand).
+ * The formula was checked on 109,500 cases with the exact answer known from the decimal representation.
+ * Intermediate "*", "/" are left alone: 15 digits at every step broke floor in 175 of 2200 cases.
+ * COST (stated honestly): for |x| < ~100 a number closer than ~2e-13 to a multiple is treated as the
+ * multiple: floor(99.9999999999999) = 100, floor(-2.0000000000001) = −2, ceil(1e-13) = 0; for money and
+ * hours this is noise. Input longer than 15 significant digits is outside the contract
+ * (round(1.0000000000000002, 15) = 1.000000000000001). The cancellation tail of large terms is NOT removed
+ * ("ceil(449.06 + 5901.39 − 6314.45)" = 37): the error is set by the terms while the tolerance sees only
+ * the result; the cure is carrying an error estimate along with the value.
  */
 const EDGE_REL = 64 * Number.EPSILON;
 const EDGE_ABS = 1024 * Number.EPSILON;
@@ -309,10 +309,10 @@ export function edgeSnap(x: number, step: number): number {
 }
 
 /**
- * Точность по умолчанию в единице паспорта — ТОЛЬКО для вывода шага перед округлением (ввод
- * не трогает: 0.0045 ₾ за штуку молча стало бы 0 — независимое ревью eeb4dc7): денежная сумма —
- * до сотых (решение владельца 30.09), штуки — целые, «%» — сотые процента. Неверное умолчание
- * не подменит число: приводится только шум в 256 ulp слагаемых (evaluate).
+ * Default precision in the declared unit, ONLY for inferring the step before rounding (input is not
+ * touched: 0.0045 ₾ per piece would silently become 0): a money amount is rounded to
+ * hundredths, pieces are integers, "%" is hundredths of a percent. A wrong default
+ * will not replace the number: only noise within 256 ulp of the terms is snapped (evaluate).
  */
 export function defaultPrecision(u: Unit): number | undefined {
   if (u.text.replace(/\s+/g, '') === '%') return 0.0001;
@@ -322,19 +322,19 @@ export function defaultPrecision(u: Unit): number | undefined {
 }
 
 /**
- * Привести x к сетке шага `step`: ближайшее кратное. При 1/step целом делим на него, а не
- * умножаем на step: 3600 / 100 = 36 ровно, 3600 · 0.01 — не всегда.
+ * Snap x to the grid of `step`: the nearest multiple. When 1/step is an integer, divide by it instead
+ * of multiplying by step: 3600 / 100 = 36 exactly, 3600 · 0.01 not always.
  */
 /**
- * Половина — ОТ НУЛЯ (решение владельца 29.09, У1, коммерческая практика): 0.005 → 0.01 и
- * −0.005 → −0.01. `Math.round` вёл половину к +∞ (−0.01 / 2 давало 0), f(−x) ≠ −f(x).
+ * Half rounds AWAY FROM ZERO (commercial practice): 0.005 → 0.01 and
+ * −0.005 → −0.01. `Math.round` sent the half toward +∞ (−0.01 / 2 gave 0), so f(−x) ≠ −f(x).
  */
 export function roundHalfAway(x: number): number {
   return x < 0 ? -Math.round(-x) : Math.round(x);
 }
 
 export function toGrid(x: number, step: number): number {
-  // «2.05 / 0.1» = 20.499999999999996: без снятия хвоста «.5» 2.05 при точности 0.1 становилось 2.0
+  // "2.05 / 0.1" = 20.499999999999996: without removing the ".5" tail, 2.05 at precision 0.1 became 2.0
   const n = roundHalfAway(edgeSnap(x / step, 0.5));
   const inv = 1 / step;
   const ri = Math.round(inv);
@@ -342,7 +342,7 @@ export function toGrid(x: number, step: number): number {
   return q === 0 ? 0 : q;
 }
 
-/** Перевод значения между единицами одного измерения. */
+/** Converts a value between units of the same dimension. */
 export function convert(value: number, from: Unit, to: Unit): number | VarError {
   if (!sameDims(from.dims, to.dims)) {
     return err(
@@ -353,7 +353,7 @@ export function convert(value: number, from: Unit, to: Unit): number | VarError 
   return (value * from.scale) / to.scale;
 }
 
-/** Текст единицы для подсказки: канонические атомы измерения («деньги/ч», «шт/ч/исп»). */
+/** Unit text for a hint: canonical atoms of the dimension («деньги/ч», «шт/ч/исп»). */
 export function unitTextOf(d: Dims): string {
   const names: Record<string, string> = { T: 'ч', M: 'деньги', N: 'шт', P: 'исп', W: 'кг' };
   const num: string[] = [];

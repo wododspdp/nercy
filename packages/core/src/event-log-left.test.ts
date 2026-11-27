@@ -1,6 +1,6 @@
 /**
- * U2-П4 / повторное ревью u2p4 (B3): журнал ушедших по нетерпению (`eventLogLeft`) — те же правила, что у журнала
- * визитов: номер заявки (ветвь расщепителя — номер родителя), предел EVENT_LOG_MAX; только учёт.
+ * Log of items that abandoned (`eventLogLeft`) — the same rules as for the visit log: the item id (for a fork
+ * branch — the parent's id), the EVENT_LOG_MAX limit; bookkeeping only.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg } from './sim.js';
@@ -17,7 +17,7 @@ describe('журнал ушедших (eventLogLeft)', () => {
     expect(left.length).toBe(r.abandoned);
     expect(left.length).toBeGreaterThan(3);
     for (const l of left) { expect(l.node).toBe('A'); expect(l.left - l.arrival).toBeCloseTo(0.5, 12); }
-    // без терпения поля нет; без eventLog — тоже
+    // without patience the field is absent; without eventLog — likewise
     const plain = { nodes: [imp.nodes[0]!, imp.nodes[1]!, imp.nodes[2]!].map((n) => (n.kind === 'source' ? { ...n, patience: undefined } : n)) } as NetworkCfg;
     expect(simulate(plain, { seed: 1, warmup: 0, horizon: 10, telemetry: { bucket: 10, eventLog: true } }).eventLogLeft).toBeUndefined();
     expect(simulate(imp, { seed: 1, warmup: 0, horizon: 10 }).eventLogLeft).toBeUndefined();
@@ -37,7 +37,7 @@ describe('журнал ушедших (eventLogLeft)', () => {
     const b0 = new Set(left.filter((l) => l.node === 'B0').map((l) => l.id));
     const both = left.filter((l) => l.node === 'B1' && b0.has(l.id)).length;
     expect(both).toBeGreaterThan(10);
-    // номера ушедших — из тех же номеров, что у журнала визитов (родители), а не новые номера ветвей
+    // ids of abandoned items come from the same ids as the visit log (parents), not new branch ids
     const logIds = new Set((r.eventLog ?? []).map((e) => e.id));
     expect(left.filter((l) => logIds.has(l.id)).length).toBeGreaterThan(left.length / 3);
   });

@@ -1,48 +1,49 @@
 /**
- * Ф36 — «куда утекают деньги»: TDABC-раскладка и примирение двух учётных школ.
+ * "Where the money leaks": TDABC breakdown and the reconciliation of two
+ * accounting schools.
  *
- * ═══ Идея, ради которой это существует ═══
+ * ═══ The idea this exists for ═══
  *
- * Классический ABC спрашивает людей «какой процент времени вы тратите на X»,
- * и люди отвечают процентами, которые в сумме дают 100. Никто не отвечает
- * «30% времени я простаиваю». Поэтому ставка драйвера считается так, будто
- * ресурс загружен полностью, и **стоимость простоя размазывается по
- * обслуженным заявкам** — они платят за чужое безделье, и это не видно нигде.
+ * Classic ABC asks people "what percentage of your time do you spend on X",
+ * and people answer with percentages that add up to 100. Nobody answers
+ * "30% of the time I am idle". So the driver rate is computed as if the
+ * resource were fully loaded, and **the cost of idle time is smeared over the
+ * served requests** — they pay for someone else's idleness, and it shows nowhere.
  *
- * Time-Driven ABC считает ставку от ПРАКТИЧЕСКОЙ мощности, а не от фактического
- * потребления, и разница выходит **отдельной строкой «неиспользованная
- * мощность»**. Тождество, которое это доказывает и которое здесь проверяется
- * тестом: `Σ(традиционная ставка × объём) − Σ(TDABC-ставка × объём) = стоимость
- * простоя`. То есть размазанное и выделенное — буквально одни и те же деньги.
+ * Time-Driven ABC computes the rate from PRACTICAL capacity, not from actual
+ * consumption, and the difference comes out as **a separate "unused capacity"
+ * line**. The identity that proves it, checked here by a test:
+ * `Σ(traditional rate × volume) − Σ(TDABC rate × volume) = cost of idle time`.
+ * The smeared and the separated amounts are literally the same money.
  *
- * ═══ Якорь (первоисточник прочитан дословно) ═══
+ * ═══ Anchor (primary source read verbatim) ═══
  *
- * Kaplan R. S., Anderson S. R., «Time-Driven Activity-Based Costing»,
+ * Kaplan R. S., Anderson S. R., "Time-Driven Activity-Based Costing",
  * HBS Working Paper 04-045, pp. 6–9:
- * $560,000/квартал ÷ 700,000 мин практической мощности = **$0.80/мин**;
- * unit times **40 / 220 / 250** мин → ставки **$32 / $176 / $200**;
- * объёмы **9,800 / 280 / 500** → 578,600 мин = $462,880 (**83%** мощности);
- * неиспользованная мощность **121,400 мин = $97,120**.
- * Практическая мощность: 28 сотрудников × 31,680 мин/квартал, «practical
- * capacity at about 80% of theoretical» → ≈25,000 мин на человека → 700,000.
+ * $560,000/quarter ÷ 700,000 min of practical capacity = **$0.80/min**;
+ * unit times **40 / 220 / 250** min → rates **$32 / $176 / $200**;
+ * volumes **9,800 / 280 / 500** → 578,600 min = $462,880 (**83%** of capacity);
+ * unused capacity **121,400 min = $97,120**.
+ * Practical capacity: 28 employees × 31,680 min/quarter, "practical
+ * capacity at about 80% of theoretical" → ≈25,000 min per person → 700,000.
  *
- * ⚠ В §4.7 аддендума стояли 8/44/50 мин при объёмах 49,000/1,400/2,500 —
- * это **опровергнуто** сверкой с первоисточником (см. `docs/plans/phase36-38-finance.md`).
- * Произведения совпадают до минуты, поэтому «реконструкция сошлась» — и именно
- * поэтому сошедшаяся реконструкция ничего не подтверждает.
+ * An earlier draft used 8/44/50 min at volumes 49,000/1,400/2,500 — that was
+ * **disproved** against the primary source. The products match to the minute,
+ * so "the reconstruction added up" — which is exactly why a reconstruction
+ * that adds up confirms nothing.
  *
- * Чистые функции, без React и побочных эффектов.
+ * Pure functions, no React and no side effects.
  */
 
-/* ─────────────────────── мощность и её ставка ─────────────────────── */
+/* ─────────────────────── capacity and its rate ─────────────────────── */
 
 /**
- * Практическая мощность как доля теоретической.
+ * Practical capacity as a share of theoretical capacity.
  *
- * Kaplan & Anderson (WP 04-045, p. 6): «Often practical capacity is estimated
- * as a percentage, say 80% or 85%, of theoretical capacity» — перерывы, приход
- * и уход, чтение по работе; для машин — обслуживание и ремонт.
- * Дефолт 0.8 взят из их же численного примера (28 × 31,680 → ≈700,000).
+ * Kaplan & Anderson (WP 04-045, p. 6): "Often practical capacity is estimated
+ * as a percentage, say 80% or 85%, of theoretical capacity" — breaks, arrival
+ * and departure, work-related reading; for machines — maintenance and repair.
+ * The default 0.8 comes from their own numeric example (28 × 31,680 → ≈700,000).
  */
 export function practicalCapacity(theoreticalUnits: number, fraction = 0.8): number {
   if (!(theoreticalUnits > 0) || !Number.isFinite(theoreticalUnits)) {
@@ -55,12 +56,12 @@ export function practicalCapacity(theoreticalUnits: number, fraction = 0.8): num
 }
 
 /**
- * Ставка мощности: `стоимость поставленной мощности ÷ практическая мощность`.
+ * Capacity cost rate: `cost of capacity supplied ÷ practical capacity`.
  *
- * Знаменатель — практическая мощность, а НЕ фактически потреблённое время.
- * Подстановка фактического потребления — ровно та ошибка, из-за которой
- * простой исчезает из отчёта: ставка растёт ровно настолько, чтобы «съесть»
- * неиспользованное, и итог всегда сходится к 100%.
+ * The denominator is practical capacity, NOT the time actually consumed.
+ * Plugging in actual consumption is exactly the mistake that makes idle time
+ * vanish from the report: the rate rises just enough to "eat" the unused part,
+ * and the total always adds up to 100%.
  */
 export function capacityCostRate(costSupplied: number, practicalCapacityUnits: number): number {
   if (!(costSupplied >= 0) || !Number.isFinite(costSupplied)) {
@@ -72,13 +73,13 @@ export function capacityCostRate(costSupplied: number, practicalCapacityUnits: n
   return costSupplied / practicalCapacityUnits;
 }
 
-/* ─────────────────────────── TDABC-отчёт ─────────────────────────── */
+/* ─────────────────────────── TDABC report ─────────────────────────── */
 
 export interface TdabcActivity {
   readonly name: string;
-  /** Время на одно выполнение (мин). */
+  /** Time per single execution (min). */
   readonly unitTime: number;
-  /** Сколько раз выполнено за период. */
+  /** How many times it was executed in the period. */
   readonly quantity: number;
 }
 
@@ -86,7 +87,7 @@ export interface TdabcLine {
   readonly name: string;
   readonly unitTime: number;
   readonly quantity: number;
-  /** Ставка драйвера = unitTime × ставка мощности. */
+  /** Driver rate = unitTime × capacity cost rate. */
   readonly driverRate: number;
   readonly totalMinutes: number;
   readonly totalCost: number;
@@ -99,20 +100,20 @@ export interface TdabcReport {
   readonly usedCost: number;
   readonly suppliedMinutes: number;
   readonly suppliedCost: number;
-  /** Отдельная строка — весь смысл метода. Может быть отрицательной: см. ниже. */
+  /** The separate line — the whole point of the method. May be negative: see below. */
   readonly unusedMinutes: number;
   readonly unusedCost: number;
   readonly utilization: number;
 }
 
 /**
- * Раскладка периода: сколько мощности поглощено работой и сколько сожжено
- * простоем.
+ * Breakdown of a period: how much capacity was absorbed by work and how much
+ * was burned by idle time.
  *
- * Отрицательная «неиспользованная мощность» — законный результат, а не ошибка:
- * он означает, что фактическое потребление превысило практическую мощность,
- * то есть работали сверхурочно / с перегрузом. Обнулять её нельзя — тогда
- * перегруз станет невидимым ровно так же, как простой в классическом ABC.
+ * A negative "unused capacity" is a legitimate result, not an error: it means
+ * actual consumption exceeded practical capacity, i.e. overtime / overload.
+ * It must not be clamped to zero — the overload would become invisible exactly
+ * like idle time in classic ABC.
  */
 export function tdabcReport(
   costSupplied: number,
@@ -155,7 +156,7 @@ export function tdabcReport(
 
 export interface AbcSurveyActivity {
   readonly name: string;
-  /** Доля времени по опросу сотрудников (0..1). Сумма долей = 1 по построению метода. */
+  /** Share of time from the employee survey (0..1). The shares sum to 1 by construction of the method. */
   readonly timeShare: number;
   readonly quantity: number;
 }
@@ -168,15 +169,15 @@ export interface AbcLine {
 }
 
 /**
- * Классический ABC «по опросу»: весь расход распределяется по долям времени.
+ * Classic survey-based ABC: the whole cost is allocated by time shares.
  *
- * Сумма назначенных затрат ВСЕГДА равна поставленной стоимости — потому что
- * доли в сумме дают 1. Отсюда и берётся размазывание: простоя в этой модели
- * не существует физически, для него нет строки.
+ * The sum of assigned costs ALWAYS equals the cost supplied — because the
+ * shares sum to 1. That is where the smearing comes from: idle time physically
+ * does not exist in this model, there is no line for it.
  *
- * Якорь того же первоисточника (WP 04-045, p. 4): доли 70% / 10% / 20% от
- * $560,000 при объёмах 9,800 / 280 / 500 → **$40 / $200 / $224** за операцию —
- * против TDABC-ставок $32 / $176 / $200.
+ * Anchor from the same primary source (WP 04-045, p. 4): shares 70% / 10% / 20%
+ * of $560,000 at volumes 9,800 / 280 / 500 → **$40 / $200 / $224** per
+ * operation — versus the TDABC rates $32 / $176 / $200.
  */
 export function traditionalAbc(costSupplied: number, activities: readonly AbcSurveyActivity[]): AbcLine[] {
   if (!(costSupplied >= 0) || !Number.isFinite(costSupplied)) {
@@ -197,11 +198,11 @@ export function traditionalAbc(costSupplied: number, activities: readonly AbcSur
 }
 
 /**
- * Сколько стоимости простоя размазано классическим ABC по каждой операции.
+ * How much idle cost classic ABC smears over each operation.
  *
- * `Σ размазанного = стоимость неиспользованной мощности` — тождество, а не
- * приближение (обе суммы считаются от одного и того же `costSupplied`).
- * Это и есть машинно проверяемая формулировка «ABC скрывает простой».
+ * `Σ smeared = cost of unused capacity` is an identity, not an approximation
+ * (both sums are computed from the same `costSupplied`).
+ * This is the machine-checkable statement of "ABC hides idle time".
  */
 export function smearedIdleCost(
   traditional: readonly AbcLine[],
@@ -219,29 +220,29 @@ export function smearedIdleCost(
   return { perActivity, total: perActivity.reduce((s, x) => s + x.smeared, 0) };
 }
 
-/* ───────────────────── стоимость rework-петли ───────────────────── */
+/* ───────────────────── cost of the rework loop ───────────────────── */
 
 export interface ReworkCost {
-  /** Стоимость ОДНОГО прохода через узел. */
+  /** Cost of ONE pass through the node. */
   readonly perVisit: number;
-  /** Ожидаемое число проходов на одну заявку = 1/(1−p) (визит-коэффициент). */
+  /** Expected number of passes per request = 1/(1−p) (visit ratio). */
   readonly expectedVisits: number;
-  /** Ожидаемая полная стоимость узла на заявку. */
+  /** Expected total cost of the node per request. */
   readonly expectedTotal: number;
-  /** Переплата относительно идеального мира без переделок = perVisit·p/(1−p). */
+  /** Overpayment relative to an ideal world without rework = perVisit·p/(1−p). */
   readonly reworkPremium: number;
 }
 
 /**
- * Во сколько обходится петля переделки на одном узле.
+ * What a rework loop costs at a single node.
  *
- * `p` — вероятность, что после обработки заявка вернётся сюда же. Ожидаемое
- * число проходов — сумма геометрического ряда `Σ p^k = 1/(1−p)`; независимый
- * маршрут проверки (частичная сумма ряда) живёт в тесте.
+ * `p` is the probability that a request returns here after processing. The
+ * expected number of passes is the geometric series `Σ p^k = 1/(1−p)`; an
+ * independent verification route (a partial sum of the series) lives in the test.
  *
- * Педагогический смысл числа: при p=0.2 переделка добавляет 25% к стоимости
- * узла, при p=0.5 — 100%, при p=0.9 — 900%. Рост НЕ линейный, и цена «немного
- * подкрутим качество на входе» тем выше, чем ближе p к единице.
+ * What the number teaches: at p=0.2 rework adds 25% to the node cost, at
+ * p=0.5 — 100%, at p=0.9 — 900%. The growth is NOT linear, and "let's improve
+ * input quality a little" is worth more the closer p is to one.
  */
 export function reworkLoopCost(unitTime: number, rate: number, reworkProbability: number): ReworkCost {
   if (!(unitTime >= 0) || !Number.isFinite(unitTime)) {
@@ -266,27 +267,27 @@ export function reworkLoopCost(unitTime: number, rate: number, reworkProbability
   };
 }
 
-/* ─────────────────── раскладка по станции движка ─────────────────── */
+/* ─────────────────── breakdown per engine station ─────────────────── */
 
 export interface StationCostBreakdown {
-  /** Ставка мощности станции за единицу времени работы одного сервера. */
+  /** Capacity cost rate of the station per unit of working time of one server. */
   readonly rate: number;
   readonly practicalMinutes: number;
   readonly busyMinutes: number;
   readonly absorbedCost: number;
-  /** Деньги, сожжённые простоем этой станции. */
+  /** Money burned by this station's idle time. */
   readonly idleCost: number;
   readonly totalCost: number;
   readonly utilization: number;
 }
 
 /**
- * Сколько денег сжигает конкретная станция за период.
+ * How much money a specific station burns in a period.
  *
- * Анти-гейминг фазы: «возьму максимум серверов, ρ упадёт, ожидание исчезнет» —
- * стратегия, которую тренажёр обязан наказывать. Здесь она наказывается
- * арифметически: `idleCost` растёт линейно по числу серверов, потому что
- * практическая мощность растёт, а `busyMinutes` — нет.
+ * Anti-gaming: "take the maximum number of servers, ρ drops, waiting vanishes"
+ * is a strategy the trainer must penalize. Here it is penalized arithmetically:
+ * `idleCost` grows linearly in the number of servers, because practical
+ * capacity grows while `busyMinutes` does not.
  */
 export function stationCostBreakdown(
   servers: number,
@@ -315,18 +316,18 @@ export function stationCostBreakdown(
   };
 }
 
-/* ══════════ примирение Throughput Accounting и ABC ══════════ */
+/* ══════════ reconciling Throughput Accounting and ABC ══════════ */
 
 export interface ConstrainedProduct {
   readonly name: string;
   readonly price: number;
-  /** Абсолютно переменные затраты (материалы). В TA — единственные «настоящие» затраты. */
+  /** Totally variable costs (materials). In TA these are the only "real" costs. */
   readonly materialCost: number;
-  /** Время ограничения на единицу продукта. */
+  /** Constraint time per unit of product. */
   readonly constraintTimePerUnit: number;
 }
 
-/** Throughput на единицу ограничения = (цена − материалы) / время ограничения. */
+/** Throughput per constraint unit = (price − materials) / constraint time. */
 export function throughputPerConstraintUnit(p: ConstrainedProduct): number {
   if (!(p.constraintTimePerUnit > 0) || !Number.isFinite(p.constraintTimePerUnit)) {
     throw new Error(`throughputPerConstraintUnit: время «${p.name}» должно быть конечным > 0, получено ${p.constraintTimePerUnit}`);
@@ -338,11 +339,11 @@ export function throughputPerConstraintUnit(p: ConstrainedProduct): number {
 }
 
 /**
- * Фактическая прибыль за окно при чистом миксе из одного продукта.
+ * Actual profit over the window for a pure mix of a single product.
  *
- * НЕЗАВИСИМЫЙ судья обеих школ: считается прямо по определению
- * «выручка − материалы − операционные расходы», без единого распределения.
- * Именно эта функция решает, кто прав, — а не та школа, чей ответ красивее.
+ * The INDEPENDENT judge of both schools: computed straight from the definition
+ * "revenue − materials − operating expense", with no allocation at all.
+ * This function decides who is right — not the school with the prettier answer.
  */
 export function pureMixProfit(p: ConstrainedProduct, constraintCapacity: number, operatingExpense: number): number {
   if (!(constraintCapacity > 0) || !Number.isFinite(constraintCapacity)) {
@@ -355,20 +356,20 @@ export function pureMixProfit(p: ConstrainedProduct, constraintCapacity: number,
 
 export interface AbsorptionLine {
   readonly name: string;
-  /** Полная себестоимость единицы = материалы + ставка OE × время. */
+  /** Full unit cost = materials + OE rate × time. */
   readonly fullCost: number;
-  /** Прибыль на единицу продукта — критерий, по которому ABC обычно и ранжируют. */
+  /** Profit per unit of product — the criterion ABC is usually ranked by. */
   readonly marginPerUnit: number;
-  /** Та же прибыль, отнесённая к единице ограничения. */
+  /** The same profit per constraint unit. */
   readonly marginPerConstraintUnit: number;
 }
 
 /**
- * Полное поглощение операционных расходов через драйвер «время ограничения».
+ * Full absorption of operating expense through the "constraint time" driver.
  *
- * Ставка = OE / мощность ограничения. Это ровно тот расчёт, который в учебниках
- * ABC называют разнесением по драйверу, и он корректен как УЧЁТ. Ломается он
- * на РЕШЕНИИ — когда по `marginPerUnit` начинают ранжировать продукты.
+ * Rate = OE / constraint capacity. This is exactly what ABC textbooks call
+ * allocation by driver, and it is correct as ACCOUNTING. It breaks on the
+ * DECISION — when products get ranked by `marginPerUnit`.
  */
 export function absorptionCosting(
   products: readonly ConstrainedProduct[],
@@ -392,37 +393,38 @@ export function absorptionCosting(
 }
 
 export interface TaVsAbcReconciliation {
-  /** Выбор Throughput Accounting: максимум throughput на единицу ограничения. */
+  /** Throughput Accounting choice: maximum throughput per constraint unit. */
   readonly taChoice: string;
-  /** Выбор ABC в его ходовой (и ошибочной) форме: максимум прибыли НА ЕДИНИЦУ ПРОДУКТА. */
+  /** ABC choice in its common (and wrong) form: maximum profit PER UNIT OF PRODUCT. */
   readonly abcPerUnitChoice: string;
-  /** Выбор ABC, исправленного делением на ограничение. Всегда совпадает с TA — это теорема. */
+  /** Choice of ABC corrected by dividing by the constraint. Always equals TA — that is a theorem. */
   readonly abcPerConstraintChoice: string;
-  /** true, если TA и ABC-по-единице указывают на разные продукты. */
+  /** true if TA and per-unit ABC point at different products. */
   readonly disagree: boolean;
-  /** Фактическая прибыль за окно для чистого микса по каждому продукту. */
+  /** Actual profit over the window for a pure mix of each product. */
   readonly profits: readonly { readonly name: string; readonly profit: number }[];
-  /** Кто прав при ФИКСИРОВАННОЙ мощности — по прямому подсчёту прибыли, а не по школе. */
+  /** Who is right at FIXED capacity — by direct profit calculation, not by school. */
   readonly correctAtFixedCapacity: string;
-  /** Цена ошибки: разница прибыли между верным и ошибочным выбором. */
+  /** Cost of the mistake: the profit difference between the right and the wrong choice. */
   readonly costOfWrongChoice: number;
 }
 
 /**
- * Считает расхождение двух учётных школ, а не декларирует его.
+ * Computes the disagreement between the two accounting schools instead of
+ * declaring it.
  *
- * ⚠ Точная формулировка расхождения, которую важно не смазать. Полное
- * поглощение само по себе ранг НЕ портит: `marginPerUnit / время =
- * throughput/время − ставка OE`, а ставка одинакова для всех продуктов, значит
- * деление на ограничение восстанавливает ровно тот же порядок, что у TA
- * (проверяется свойством в тесте, а не на одном примере). Ломает решение
- * ранжирование по прибыли НА ЕДИНИЦУ ПРОДУКТА — то есть игнорирование
- * ограничения, а не сам факт разнесения.
+ * The exact statement of the disagreement, which must not be blurred. Full
+ * absorption by itself does NOT spoil the ranking: `marginPerUnit / time =
+ * throughput/time − OE rate`, and the rate is the same for all products, so
+ * dividing by the constraint restores exactly the TA order (checked as a
+ * property in the test, not on one example). What breaks the decision is
+ * ranking by profit PER UNIT OF PRODUCT — i.e. ignoring the constraint, not
+ * the allocation as such.
  *
- * Примирение по горизонту: при фиксированной мощности OE не зависит от выбора
- * и потому нерелевантно решению — права TA. Когда мощность становится
- * покупаемой, её цена превращается в избегаемый денежный расход, и появляется
- * решение «делать ли вообще» (см. `acceptWhenCapacityIsBought`).
+ * Reconciliation by horizon: at fixed capacity OE does not depend on the choice
+ * and is therefore irrelevant to the decision — TA is right. Once capacity can
+ * be bought, its price becomes an avoidable cash expense, and the decision
+ * "whether to do it at all" appears (see `acceptWhenCapacityIsBought`).
  */
 export function reconcileTaVsAbc(
   products: readonly ConstrainedProduct[],
@@ -457,25 +459,25 @@ export function reconcileTaVsAbc(
 export interface HorizonDecision {
   readonly throughputRate: number;
   readonly capacityCostRate: number;
-  /** Короткий горизонт: мощность куплена и простаивает — брать всё, что даёт положительный throughput. */
+  /** Short horizon: capacity is bought and idle — take anything with positive throughput. */
   readonly shortHorizon: 'accept' | 'reject';
-  /** Длинный горизонт: мощность придётся купить — брать, только если покрывает её цену. */
+  /** Long horizon: capacity will have to be bought — take only if it covers its price. */
   readonly longHorizon: 'accept' | 'reject';
-  /** true, если горизонты дают ПРОТИВОПОЛОЖНЫЕ ответы. Здесь и живёт всё примирение школ. */
+  /** true if the horizons give OPPOSITE answers. This is where the whole reconciliation lives. */
   readonly diverge: boolean;
 }
 
 /**
- * Второе, более честное место расхождения TA и ABC: не ранг, а решение
- * «брать ли заказ».
+ * The second, more honest place where TA and ABC diverge: not the ranking but
+ * the decision "whether to take the order".
  *
- * При свободной мощности заказ с throughput $30/час выгоден: OE уже уплачен,
- * любой положительный throughput увеличивает прибыль. Если ту же мощность
- * придётся ПОКУПАТЬ по $40/час, тот же заказ убыточен. Один и тот же вход,
- * противоположные ответы, и разводит их не школа, а горизонт.
+ * With spare capacity an order with throughput of $30/hour is profitable: OE is
+ * already paid, any positive throughput increases profit. If the same capacity
+ * has to be BOUGHT at $40/hour, the same order loses money. Same input,
+ * opposite answers, and what separates them is the horizon, not the school.
  *
- * `spareCapacity` — свободное время ограничения; при нуле короткий горизонт
- * тоже отказывает (брать нечем, придётся вытеснить другую работу).
+ * `spareCapacity` is the free constraint time; at zero the short horizon also
+ * rejects (there is nothing to take it with — other work would be displaced).
  */
 export function acceptWhenCapacityIsBought(
   product: ConstrainedProduct,

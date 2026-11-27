@@ -1,24 +1,26 @@
 /**
- * П7 — ЛЮДИ В ДИНАМИКЕ (план docs/plans/07-modules-b.md).
+ * STAFF DYNAMICS.
  *
- * Из текучки, срока найма, разгона новичка, отпусков/больничных и переработок строит ЭФФЕКТИВНУЮ численность:
- * стационар по точной формуле, траекторию во времени (Монте-Карло по должностям, свой сид) и ступени `staffing`
- * для шага ядра.
+ * From attrition, hiring time, newcomer ramp-up, vacations/sick leave and overtime it builds the EFFECTIVE
+ * headcount: the steady state by an exact formula, the trajectory over time (Monte Carlo per position, own seed)
+ * and the `staffing` steps for an engine step.
  *
- * Модель должности — чередующийся процесс восстановления: человек работает X ~ Exp(μ) («уход с интенсивностью
- * μ»), уходит; должность пустует D (срок найма — любое распределение со средним D); приходит новичок, его
- * производительность r(τ) растёт от r0 до 1 за T (линейно или ступенькой). В старте все на местах и разогнаны.
+ * The position model is an alternating renewal process: a person works X ~ Exp(μ) ("leaves with rate μ") and
+ * leaves; the position stays vacant for D (hiring time — any distribution with mean D); a newcomer arrives whose
+ * productivity r(τ) grows from r0 to 1 over T (linearly or as a step). At the start everyone is in place and
+ * fully ramped up.
  *
- * Отпуска и больничные — СРЕДНЯЯ доля отсутствия a (множитель 1 − a), переработки — доля часов сверх нормы o
- * (множитель 1 + o). Это среднее, не розыгрыш «кто не вышел» (тот — у человека пула: `presence`).
+ * Vacations and sick leave are a MEAN absence share a (multiplier 1 − a), overtime is a share of hours above the
+ * norm o (multiplier 1 + o). This is an average, not a draw of "who did not show up" (that one belongs to a pool
+ * person: `presence`).
  *
- * Точные формулы (теорема восстановления с вознаграждением; от формы D не зависят):
- *   доля вакантных         = μD / (1 + μD)
- *   наймов в ед. времени   = N·μ / (1 + μD)
- *   выработка за стаж      = E∫_0^X r = ∫_0^∞ r(τ)e^{−μτ}dτ
- *       линейно:   r0/μ + (1−r0)(1 − e^{−μT}) / (μ²T)
- *       ступенька: r0(1 − e^{−μT})/μ + e^{−μT}/μ
- *   эффективная            = N · μ·E∫r / (1 + μD) · (1 − a) · (1 + o)
+ * Exact formulas (renewal–reward theorem; independent of the shape of D):
+ *   vacancy share          = μD / (1 + μD)
+ *   hires per unit time    = N·μ / (1 + μD)
+ *   output over a tenure   = E∫_0^X r = ∫_0^∞ r(τ)e^{−μτ}dτ
+ *       linear: r0/μ + (1−r0)(1 − e^{−μT}) / (μ²T)
+ *       step:   r0(1 − e^{−μT})/μ + e^{−μT}/μ
+ *   effective              = N · μ·E∫r / (1 + μD) · (1 − a) · (1 + o)
  */
 import { mulberry32, hashSeed, sample, type Dist } from '@ops/core';
 import { markOk } from './b2b-funnel.js';
@@ -30,19 +32,19 @@ export interface StaffRamp { time: number; shape?: RampShape; start?: number }
 export interface StaffSpec {
   kind: typeof STAFF_KIND;
   timeUnit?: string;
-  /** штатных должностей N */
+  /** staffed positions N */
   positions: number;
-  /** интенсивность ухода μ на человека в единицу времени (0 — не уходят) */
+  /** attrition rate μ per person per unit time (0 — nobody leaves) */
   attrition: { rate: number };
-  /** срок найма — задержка до замены (среднее и разброс; cv 0 — ровно, 1 — экспонента) */
+  /** hiring time — the delay until replacement (mean and spread; cv 0 — exact, 1 — exponential) */
   hiring: { mean: number; cv?: number };
-  /** разгон новичка: до полной производительности за `time` */
+  /** newcomer ramp-up: full productivity is reached in `time` */
   rampUp: StaffRamp;
-  /** доли отсутствия (отпуск, больничный) — от 0, в сумме < 1 */
+  /** absence shares (vacation, sick leave) — from 0, summing to < 1 */
   absence?: { vacation?: number; sick?: number };
-  /** переработки — доля часов сверх нормы (0.1 = +10%) */
+  /** overtime — share of hours above the norm (0.1 = +10%) */
   overtime?: number;
-  /** траектория: горизонт и шаг ступеней */
+  /** trajectory: horizon and step size */
   path?: { horizon: number; step: number; runs?: number; rounding?: 'round' | 'floor' };
   marks?: Record<string, { status: string; source?: string }>;
 }
@@ -95,9 +97,9 @@ export function validateStaff(raw: unknown): { ok: true; spec: StaffSpec } | { o
   return out.length > 0 ? { ok: false, issues: out } : { ok: true, spec: raw as unknown as StaffSpec };
 }
 
-/* ── разгон ──────────────────────────────────────────────────────────── */
+/* ── ramp-up ─────────────────────────────────────────────────────────── */
 
-/** производительность новичка на стаже τ */
+/** productivity of a newcomer at tenure τ */
 export function rampAt(r: StaffRamp, tau: number): number {
   const r0 = r.start ?? 0;
   if (tau >= r.time) return 1;
@@ -105,7 +107,7 @@ export function rampAt(r: StaffRamp, tau: number): number {
   return r0 + (1 - r0) * tau / r.time;
 }
 
-/** R(t) = ∫_0^t r(τ)dτ — выработка новичка за первые t (в «полных» единицах времени) */
+/** R(t) = ∫_0^t r(τ)dτ — output of a newcomer over the first t (in "full" time units) */
 export function rampIntegral(r: StaffRamp, t: number): number {
   if (t <= 0) return 0;
   const r0 = r.start ?? 0;
@@ -116,7 +118,7 @@ export function rampIntegral(r: StaffRamp, t: number): number {
   return head + Math.max(0, t - T);
 }
 
-/** E∫_0^X r при X ~ Exp(μ) = ∫_0^∞ r(τ)e^{−μτ}dτ; μ > 0 */
+/** E∫_0^X r for X ~ Exp(μ) = ∫_0^∞ r(τ)e^{−μτ}dτ; μ > 0 */
 export function tenureOutput(r: StaffRamp, mu: number): number {
   const r0 = r.start ?? 0;
   const T = r.time;
@@ -126,7 +128,7 @@ export function tenureOutput(r: StaffRamp, mu: number): number {
   return r0 / mu + (1 - r0) * (1 - e) / (mu * mu * T);
 }
 
-/* ── стационар ───────────────────────────────────────────────────────── */
+/* ── steady state ────────────────────────────────────────────────────── */
 
 export interface StaffStationary {
   positions: number;
@@ -134,14 +136,14 @@ export interface StaffStationary {
   vacancies: number;
   employed: number;
   hiresPerTime: number;
-  /** потеря выработки на один наём из-за разгона (единиц «полного» времени) */
+  /** output lost per hire because of the ramp-up (units of "full" time) */
   rampLossPerHire: number;
-  /** доля выработки разогнанного у занятой должности (μ·E∫r) */
+  /** share of a fully ramped-up person's output for an occupied position (μ·E∫r) */
   rampEfficiency: number;
   absenceShare: number;
   overtime: number;
   effective: number;
-  /** разложение: N − вакансии − разгон − отсутствие + переработки = эффективная */
+  /** breakdown: N − vacancies − ramp-up − absence + overtime = effective */
   waterfall: { nominal: number; vacancies: number; ramp: number; absence: number; overtime: number; effective: number };
 }
 
@@ -166,10 +168,10 @@ export function staffStationary(spec: StaffSpec): StaffStationary {
     waterfall: { nominal: N, vacancies: vac, ramp, absence, overtime, effective },
   };
 }
-/** при μ = 0 наймов нет, но «потеря на наём» как число всё равно определена: T − R(T) */
+/** at μ = 0 there are no hires, but the "loss per hire" is still defined as a number: T − R(T) */
 const rampIntegralLoss = (r: StaffRamp): number => r.time - rampIntegral(r, r.time);
 
-/* ── траектория ──────────────────────────────────────────────────────── */
+/* ── trajectory ──────────────────────────────────────────────────────── */
 
 const hireDist = (h: StaffSpec['hiring']): Dist => {
   const cv = h.cv ?? 1;
@@ -183,19 +185,19 @@ export interface StaffPath {
   step: number;
   runs: number;
   seed: number;
-  /** по ступеням: среднее занятых должностей и эффективная численность (средняя по ступени и траекториям) */
+  /** per step: mean occupied positions and effective headcount (averaged over the step and the trajectories) */
   series: Array<{ from: number; to: number; employed: number; effective: number }>;
-  /** ступени для шага ядра (`StationCfg.staffing` / `servers`): целые, без периода; за горизонтом людей нет */
+  /** steps for the engine step (`StationCfg.staffing` / `servers`): integers, no period; beyond the horizon there are no people */
   staffing: { steps: Array<{ until: number; servers: number }> };
-  /** максимум ступеней — для `servers` шага */
+  /** maximum over the steps — for the step's `servers` */
   serversMax: number;
-  /** среднее по времени эффективной численности (сверяется со стационаром) */
+  /** time-average of the effective headcount (checked against the steady state) */
   meanEffective: number;
 }
 
 /**
- * Монте-Карло: `runs` траекторий × N должностей, у каждой должности свой поток ГСЧ
- * (`hashSeed(seed, 'staff', траектория, должность)`). Интеграл по ступени — точный (разгон кусочно-линеен).
+ * Monte Carlo: `runs` trajectories × N positions, each position with its own RNG stream
+ * (`hashSeed(seed, 'staff', run, position)`). The integral over a step is exact (the ramp-up is piecewise linear).
  */
 export function staffPath(spec: StaffSpec, seed: number): StaffPath {
   const path = spec.path ?? { horizon: 0, step: 1 };
@@ -209,7 +211,7 @@ export function staffPath(spec: StaffSpec, seed: number): StaffPath {
   const hd = hireDist(spec.hiring);
   const ramp = spec.rampUp;
   const edge = (k: number) => Math.min(H, (k + 1) * dt);
-  /** добавить в ступени отрезок [s, e) работы человека, нанятого в момент hireAt (hireAt = −∞ — разогнан) */
+  /** add to the steps the segment [s, e) of work by a person hired at hireAt (hireAt = −∞ — fully ramped up) */
   const addWork = (s: number, e: number, hireAt: number) => {
     if (e <= s) return;
     for (let k = Math.floor(s / dt); k < nCells && k * dt < e; k++) {
@@ -242,7 +244,7 @@ export function staffPath(spec: StaffSpec, seed: number): StaffPath {
   });
   const round = path.rounding === 'floor' ? (x: number) => Math.floor(x + 1e-9) : (x: number) => Math.round(x);
   const steps = series.map((s) => ({ until: s.to, servers: round(s.effective) }));
-  // соседние одинаковые ступени склеиваются — та же смена, короче запись
+  // adjacent identical steps are merged — the same shift, a shorter record
   const merged: Array<{ until: number; servers: number }> = [];
   for (const st of steps) {
     const last = merged[merged.length - 1];

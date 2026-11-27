@@ -1,4 +1,4 @@
-/** Сквозной разбор OCEL (экзамен, раунд 1): каждый механизм — против ручного подсчёта на синтетике. */
+/** End-to-end OCEL analysis: every mechanism — against a manual count on synthetic data. */
 import { describe, it, expect, afterAll } from 'vitest';
 import { mulberry32 } from '@ops/core';
 import type { Ocel, OcelEvent } from './ocel.js';
@@ -14,8 +14,8 @@ import type { Fit } from './log-map.js';
 import { CANDIDATE_LABEL, COMMON_CAUSE_NOTE, type LaggedLink, type LoopCandidate } from './log-loops.js';
 
 /**
- * Замок сверки с нормой (rationale §6): каждая находка несёт СВОЙ детектор — по нему выбираются категории правил.
- * Все аномалии этого файла проходят через проверку «подпись → детектор»; в конце — все 10 детекторов встречены.
+ * A lock on reconciliation with the norm: every finding carries ITS OWN detector — rule categories are chosen by it.
+ * All anomalies of this file go through the check "caption → detector"; at the end — all 10 detectors were met.
  */
 const DETECTOR_BY_LABEL: Array<[RegExp, string]> = [
   [/^повтор «/, 'repeat'], [/^пропущен «/, 'skip'], [/^щупальце: «/, 'tentacle'], [/^долгое ожидание перед «/, 'wait'],
@@ -29,7 +29,7 @@ const anomalies: typeof rawAnomalies = (...args) => {
     const want = DETECTOR_BY_LABEL.filter(([re]) => re.test(a.label)).map(([, d]) => d);
     expect(want, a.label).toHaveLength(1);
     expect(detectorOf(a), a.label).toBe(want[0]);
-    // ревью норм: шаги находки — явным полем; сверка с подписью для КАЖДОГО детектора
+    // the steps of a finding are an explicit field; reconciliation with the caption for EVERY detector
     const q = [...a.label.matchAll(/«([^»]+)»/g)].map((x) => x[1]!);
     const st = stepsOf(a);
     const d = want[0]!;
@@ -44,12 +44,12 @@ afterAll(() => {
   expect([...seenDetectors].sort()).toEqual(DETECTOR_BY_LABEL.map(([, d]) => d).sort());
 });
 
-const T0 = Date.UTC(2026, 0, 5, 8); // понедельник 08:00
+const T0 = Date.UTC(2026, 0, 5, 8); // Monday 08:00
 const at = (h: number): string => new Date(T0 + h * 3600e3).toISOString();
 
 /**
- * Заказы o1..oN идут «принять → проверить → отгрузить», у каждого свой кладовщик-объект (k1/k2)
- * на «проверить» и «отгрузить»; счёт на заказ один (у o3 — два). o2 — «проверить» дважды; o4 — без «проверить».
+ * Orders o1..oN go "accept → check → ship", each with its own storekeeper object (k1/k2)
+ * on "check" and "ship"; one invoice per order (o3 has two). o2 — "check" twice; o4 — without "check".
  */
 function fixture(n = 30): Ocel {
   const objects: Ocel['objects'] = [
@@ -67,8 +67,8 @@ function fixture(n = 30): Ocel {
     const inv = `i${i}`;
     objects.push({ id: o, type: 'заказ', attributes: [], relationships: [{ objectId: inv, qualifier: 'счёт' }] });
     objects.push({ id: inv, type: 'счёт', attributes: [], relationships: [] });
-    const s = (i - 1) * 5; // поступление каждые 5 ч
-    ev('принять', s, [o]); // раунд 5: исполнитель — на шагах ПОСЛЕ открытия случая (R2)
+    const s = (i - 1) * 5; // an arrival every 5 h
+    ev('принять', s, [o]); // the performer is on the steps AFTER the case is opened
     if (i !== 4) ev('проверить', s + 1 + (i === 7 ? 40 : (i % 3)), [o, k]);
     if (i === 2) ev('проверить', s + 3.5, [o, k]);
     ev('отгрузить', s + 4 + (i === 7 ? 40 : 0), [o, k, inv]);
@@ -91,7 +91,7 @@ describe('сквозной разбор OCEL', () => {
 
   it('главный тип — самый широкий жизненный цикл; активности, маршрут, переходы, связи типов', () => {
     const ix = indexLog(fixture());
-    expect(mainObjectType(ix)).toBe('заказ'); // у кладовщика 2 активности из 3
+    expect(mainObjectType(ix)).toBe('заказ'); // the storekeeper has 2 activities of 3
     expect(activitiesPerType(ix).get('счёт')).toEqual(['отгрузить']);
     expect(mainRoute(ix, 'заказ')).toEqual(['принять', 'проверить', 'отгрузить']);
     expect(transitions(ix, 'заказ')).toEqual([['принять', 'отгрузить'], ['принять', 'проверить'], ['проверить', 'отгрузить'], ['проверить', 'проверить']]);
@@ -104,18 +104,18 @@ describe('сквозной разбор OCEL', () => {
     m.objects.push({ id: 'a1', type: 'а-тип', attributes: [], relationships: [] });
     m.events.push({ id: 'a-x', type: 'X', time: at(5), attributes: [], relationships: [{ objectId: 'a1', qualifier: '' }] });
     m.events.push({ id: 'a-y', type: 'Y', time: at(6), attributes: [], relationships: [{ objectId: 'a1', qualifier: '' }] });
-    expect(mainObjectType(indexLog(m))).toBe('б-тип'); // 4 события против 2
+    expect(mainObjectType(indexLog(m))).toBe('б-тип'); // 4 events against 2
     m.events.push({ id: 'a-x2', type: 'X', time: at(7), attributes: [], relationships: [{ objectId: 'a1', qualifier: '' }] }, { id: 'a-y2', type: 'Y', time: at(8), attributes: [], relationships: [{ objectId: 'a1', qualifier: '' }] });
-    expect(mainObjectType(indexLog(m))).toBe('а-тип'); // 4 против 4 — по имени
+    expect(mainObjectType(indexLog(m))).toBe('а-тип'); // 4 against 4 — by name
   });
 
   it('поступления, ожидания, окно подбора, календарь', () => {
     const ix = indexLog(fixture());
     expect(interarrivals(ix, 'заказ')).toEqual(new Array(29).fill(5));
     const w = waitsBefore(ix, 'заказ');
-    expect(w.get('отгрузить')!.find((x) => x.id === 'o4')!.h).toBe(4); // o4 без проверки: с «принять»
+    expect(w.get('отгрузить')!.find((x) => x.id === 'o4')!.h).toBe(4); // o4 without the check: from "accept"
     expect(w.get('проверить')!.filter((x) => x.id === 'o2').map((x) => x.h)).toEqual([3, 0.5]);
-    // граница — первое + 0.7 × окно; ожидания после неё не считаются
+    // the cut-off is the first + 0.7 × the window; waits after it are not counted
     const cut = cutoffOf(ix, 0.7);
     expect(cut).toBe(ix.t0 + 0.7 * (ix.t1 - ix.t0));
     const before = [...waitsBefore(ix, 'заказ', cut).values()].flat().length;
@@ -139,8 +139,8 @@ describe('сквозной разбор OCEL', () => {
 
   it('узкое место — по доле суммарного ожидания главного типа; загрузки в сумме 1', () => {
     const b = bottlenecks(indexLog(fixture()), 'заказ');
-    // руками по параметрам фикстуры: «проверить» ждёт 1 + i mod 3 (+40 у o7, +0.5 второй раз у o2),
-    // «отгрузить» — от последнего шага до s + 4 (+40 у o7)
+    // by hand from the fixture parameters: "check" waits 1 + i mod 3 (+40 for o7, +0.5 the second time for o2),
+    // "ship" — from the last step to s + 4 (+40 for o7)
     let chk = 0; let shp = 0;
     for (let i = 1; i <= 30; i++) {
       if (i === 4) { shp += 4; continue; }
@@ -160,7 +160,7 @@ describe('сквозной разбор OCEL', () => {
     expect(ids('пропущен «проверить», процесс пошёл дальше')).toEqual(['o4']);
     expect(ids('у «заказ» несколько «счёт» при норме один')).toEqual(['o3']);
     expect(ids('долгое ожидание перед «проверить» (> Q3 + 1.5·IQR)')).toEqual(['o7']);
-    // ревью норм: у кратности в «…» — ТИПЫ объектов, шагов у находки нет; правило на «шаг» с именем типа — мимо
+    // for multiplicity the quoted names are object TYPES, the finding has no steps; a rule on a "step" named like a type does not match
     const mult = an.find((a) => a.label === 'у «заказ» несколько «счёт» при норме один')!;
     expect(stepsOf(mult)).toEqual([]);
     const lim = (where: Array<{ kind: 'node' | 'case-kind'; id: string }>) => ({ id: 'L', text: 'один счёт', formal: true, hardness: 'internal' as const, sources: [{ kind: 'document' as const }], where, precedence: 1, subject: 'счётов на заказ', requirement: { kind: 'value' as const, value: 1 }, category: 'limit' as const, written: true, enforced: 'unknown' as const });
@@ -192,20 +192,20 @@ describe('сквозной разбор OCEL', () => {
 
   it('люди: без атрибута resource — объекты типов-ресурсов, счётчики точные; с атрибутом — по нему, служебные в матрице остаются', () => {
     const ix = indexLog(fixture());
-    expect(people(ix, 'заказ').resources).toEqual([]); // раунд 8: без подтверждённого списка объектов-исполнителей нет
+    expect(people(ix, 'заказ').resources).toEqual([]); // without a confirmed list of performer objects there are none
     const p = people(ix, 'заказ', [], ['кладовщик']);
     expect(p.resources).toEqual(['k1', 'k2']);
     const cell = (r: string, a: string) => p.matrix.find((c) => c.resource === r && c.activity === a)?.count;
-    expect(cell('k1', 'принять')).toBeUndefined(); // кладовщик не открывает заказ
+    expect(cell('k1', 'принять')).toBeUndefined(); // the storekeeper does not open an order
     expect(cell('k1', 'проверить')).toBe(15);
-    expect(cell('k2', 'проверить')).toBe(15); // o4 (k2) без проверки, o2 (k2) — дважды
+    expect(cell('k2', 'проверить')).toBe(15); // o4 (k2) without the check, o2 (k2) — twice
     expect(p.service_accounts).toEqual([]);
     const m = fixture();
     for (const e of m.events) e.attributes = [{ name: 'resource', value: e.type === 'принять' ? 'robot-intake' : 'Анна' }];
     const q = people(indexLog(m), 'заказ');
     expect(q.resources).toEqual(['robot-intake', 'Анна']);
     expect(q.matrix.find((c) => c.resource === 'robot-intake')!.count).toBe(30);
-    expect(q.service_accounts).toEqual([]); // раунд 5: служебные — только по явному списку
+    expect(q.service_accounts).toEqual([]); // service accounts — only by an explicit list
     expect(people(indexLog(m), 'заказ', ['robot-intake', 'нет-такого']).service_accounts).toEqual(['robot-intake']);
   });
 
@@ -218,8 +218,8 @@ describe('сквозной разбор OCEL', () => {
 
   it('раунд 2: входящий поток — тип, который появляется раньше связанного объекта главного типа', () => {
     const m = fixture();
-    expect(entryType(indexLog(m), 'заказ')).toBe('заказ'); // заказ и кладовщик приходят одним событием — ничья в пользу главного
-    // у каждого заказа — заявка, созданная за 2 ч до «принять»
+    expect(entryType(indexLog(m), 'заказ')).toBe('заказ'); // the order and the storekeeper arrive in one event — a tie in favour of the main type
+    // every order has a request created 2 h before "accept"
     m.objectTypes.push({ name: 'заявка', attributes: [] });
     m.eventTypes.push({ name: 'создать заявку', attributes: [] });
     for (const o of m.objects.filter((x) => x.type === 'заказ')) {
@@ -232,7 +232,7 @@ describe('сквозной разбор OCEL', () => {
 
   it('раунд 2: тип-ресурс переиспользуется во времени — короткоживущий носитель с многими соседями ресурсом не считается', () => {
     const m = fixture();
-    // «рейс» на каждые 5 заказов: много разных соседей и событий, но живёт одну пятую окна
+    // a "trip" for every 5 orders: many different neighbours and events, but it lives one fifth of the window
     m.objectTypes.push({ name: 'рейс', attributes: [] });
     for (let r = 0; r < 6; r++) m.objects.push({ id: `r${r}`, type: 'рейс', attributes: [], relationships: [] });
     for (const e of m.events) { const o = e.relationships.find((x) => x.objectId.startsWith('o'))!; const i = Number(o.objectId.slice(1)) - 1; e.relationships.push({ objectId: `r${Math.floor(i / 5)}`, qualifier: '' }); }
@@ -256,7 +256,7 @@ describe('сквозной разбор OCEL', () => {
 
 });
 
-/** Мини-лог: объект → [активность, час]; каждый объект — своего типа `type`. */
+/** A mini log: object → [activity, hour]; every object is of its own type `type`. */
 function mk(type: string, lives: Record<string, Array<[string, number]>>, extra: Partial<Ocel> = {}): Ocel {
   const acts = new Set<string>();
   const events: OcelEvent[] = [];
@@ -276,7 +276,7 @@ function mk(type: string, lives: Record<string, Array<[string, number]>>, extra:
 describe('замки по выжившим мутациям (mut-ocel-exam)', () => {
   it('равное время — порядок по id события, не по порядку в файле', () => {
     const m = mk('заказ', { a: [['Б', 0], ['А', 0]] });
-    // в файле «Б» раньше «А», но id «Б» больше (m00001 < m00002 — переставим id)
+    // in the file the second activity comes before the first, but its id is larger (m00001 < m00002 — we swap the ids)
     m.events[0]!.id = 'z2'; m.events[1]!.id = 'z1';
     expect(transitions(indexLog(m), 'заказ')).toEqual([['А', 'Б']]);
   });
@@ -302,19 +302,19 @@ describe('замки по выжившим мутациям (mut-ocel-exam)', ()
 
   it('календарь: день с долей событий < 2 % — не рабочий', () => {
     const lives: Record<string, Array<[string, number]>> = {};
-    for (let i = 0; i < 100; i++) lives[`o${i}`] = [['шаг', 0.01 * i]]; // понедельник
-    lives['вс'] = [['шаг', 6 * 24]]; // воскресенье, 1 из 101
+    for (let i = 0; i < 100; i++) lives[`o${i}`] = [['шаг', 0.01 * i]]; // Monday
+    lives['вс'] = [['шаг', 6 * 24]]; // Sunday, 1 of 101
     expect(calendar(indexLog(mk('заказ', lives))).working_weekdays).toEqual(['Mon']);
   });
 
   it('тип-ресурс: долгоживущий объект с малым числом соседей или событий — не ресурс', () => {
     const m = fixture();
-    // «датчик»: 10 событий по всему окну, соседей нет
+    // a "sensor": 10 events across the whole window, no neighbours
     m.objectTypes.push({ name: 'датчик', attributes: [] }, { name: 'склад', attributes: [] });
     m.eventTypes.push({ name: 'замер', attributes: [] });
     m.objects.push({ id: 'd1', type: 'датчик', attributes: [], relationships: [] }, { id: 's1', type: 'склад', attributes: [], relationships: [] });
     for (let i = 0; i < 10; i++) m.events.push({ id: `d${i}`, type: 'замер', time: at(i * 16), attributes: [], relationships: [{ objectId: 'd1', qualifier: '' }] });
-    // «склад»: два события в начале и в конце окна, по 3 заказа в каждом — 6 соседей, но 2 события
+    // a "warehouse": two events at the start and the end of the window, 3 orders in each — 6 neighbours but 2 events
     m.events.push({ id: 's-a', type: 'замер', time: at(0), attributes: [], relationships: ['s1', 'o1', 'o2', 'o3'].map((objectId) => ({ objectId, qualifier: '' })) });
     m.events.push({ id: 's-b', type: 'замер', time: at(149), attributes: [], relationships: ['s1', 'o28', 'o29', 'o30'].map((objectId) => ({ objectId, qualifier: '' })) });
     expect(resourceTypes(indexLog(m), 'заказ')).toEqual(['кладовщик']);
@@ -331,11 +331,11 @@ describe('замки по выжившим мутациям (mut-ocel-exam)', ()
   });
 
   it('пропуск шага: «обычно после» — в ≥ 90 %, и нужно ≥ 20 объектов с обоими шагами', () => {
-    // «Б» после «А» лишь у 60 % — не «обычно после»
+    // the second step follows the first in only 60 % — not "usually after"
     const lives: Record<string, Array<[string, number]>> = {};
     for (let i = 0; i < 30; i++) lives[`o${i}`] = i < 18 ? [['А', 0], ['Б', 1]] : i < 28 ? [['Б', 0], ['А', 1]] : [['Б', 0]];
     expect(anomalies(indexLog(mk('заказ', lives))).some((a) => a.label.startsWith('пропущен'))).toBe(false);
-    // «Б» после «А» всегда, но объектов с обоими шагами 15 < 20
+    // the second step always follows the first, but objects with both steps are 15 < 20
     const few: Record<string, Array<[string, number]>> = {};
     for (let i = 0; i < 16; i++) few[`o${i}`] = i < 15 ? [['А', 0], ['Б', 1]] : [['Б', 0]];
     expect(anomalies(indexLog(mk('заказ', few))).some((a) => a.label.startsWith('пропущен'))).toBe(false);
@@ -347,7 +347,7 @@ describe('замки по выжившим мутациям (mut-ocel-exam)', ()
   });
 
   it('долгое ожидание: строго — выше Q3 + 1.5·IQR, не выше Q3 + IQR', () => {
-    // ожидания 1…3 ч (Q1 = 1.x, Q3 = 3): один случай между Q3 + IQR и Q3 + 1.5·IQR
+    // waits 1…3 h (Q1 = 1.x, Q3 = 3): one case between Q3 + IQR and Q3 + 1.5·IQR
     const lives: Record<string, Array<[string, number]>> = {};
     for (let i = 0; i < 40; i++) lives[`o${i}`] = [['А', 0], ['Б', 1 + (i % 3)]];
     const ix0 = indexLog(mk('заказ', lives));
@@ -368,7 +368,7 @@ describe('замки по выжившим мутациям (mut-ocel-exam)', ()
 
   it('кратность связи: если «один» — не норма (≥ 90 %), несколько связанных — не аномалия', () => {
     const m = fixture();
-    // у 20 из 30 заказов — по два счёта
+    // 20 of 30 orders have two invoices each
     for (let i = 1; i <= 20; i++) { m.objects.push({ id: `i${i}x`, type: 'счёт', attributes: [], relationships: [] }); m.objects.find((o) => o.id === `o${i}`)!.relationships.push({ objectId: `i${i}x`, qualifier: '' }); }
     expect(anomalies(indexLog(m)).some((a) => a.label === 'у «заказ» несколько «счёт» при норме один')).toBe(false);
   });
@@ -382,13 +382,13 @@ describe('замки по выжившим мутациям (mut-ocel-exam)', ()
 
   it('повторный цикл: повтор у < 1 % объектов типа — не цикл, у ≥ 1 % — цикл', () => {
     const ids = (n: number) => loops(indexLog(fixture(n)), 'заказ').filter((l) => l.kind === 'rework').map((l) => l.id);
-    expect(ids(30)).toContain('rework:заказ:проверить'); // 1 из 30
-    expect(ids(150)).not.toContain('rework:заказ:проверить'); // 1 из 150 < 1 %
+    expect(ids(30)).toContain('rework:заказ:проверить'); // 1 of 30
+    expect(ids(150)).not.toContain('rework:заказ:проверить'); // 1 of 150 < 1 %
   });
 });
 
 describe('ревью раунда 3', () => {
-  /** n случаев с заданными векторами шагов; поступления — каждый час. */
+  /** n cases with given step vectors; arrivals — every hour. */
   function cases(vectors: number[][]): Ocel {
     const lives: Record<string, Array<[string, number]>> = {};
     vectors.forEach((v, i) => {
@@ -401,7 +401,7 @@ describe('ревью раунда 3', () => {
   }
 
   it('HIGH-1: прогон сохраняет связь шагов внутри случая — P90 цикла как в логе на всех seed', () => {
-    // 25 % случаев — все шаги долгие: P90 лога = 300 ч (не на разрыве); склейка шагов разных случаев дала бы 102/201
+    // 25 % of cases have all steps long: P90 of the log = 300 h (not at the gap); gluing steps of different cases would give 102/201
     const v = Array.from({ length: 100 }, (_, i) => (i % 4 === 0 ? [100, 100, 100] : [1, 1, 1]));
     const ix = indexLog(cases(v));
     const log = logMetricsOf(ix, 'случай').cycle_time_h.p90;
@@ -420,7 +420,7 @@ describe('ревью раунда 3', () => {
   });
 
   it('раунд 4: прогон по трассе — пропускная способность равна логу даже при пакетных поступлениях, и это сказано явно', () => {
-    // пакеты по 10 одновременных поступлений: процесс восстановления давал ×1.19…×1.33
+    // batches of 10 simultaneous arrivals: a renewal process gave ×1.19…×1.33
     const v = Array.from({ length: 100 }, (_, i) => [1 + (i % 7)]);
     const m = cases(v);
     m.events.forEach((e) => { const i = Number(e.relationships[0]!.objectId.slice(1)); const d = Date.parse(e.time) - Date.parse(at(i)); e.time = new Date(Date.parse(at(Math.floor(i / 10) * 10)) + d).toISOString(); });
@@ -438,7 +438,7 @@ describe('ревью раунда 3', () => {
     const other = { from: 'y', to: 'z' };
     const sets = Array.from({ length: 10 }, (_, i) => [...(i < 8 ? [link] : []), ...(i < 7 ? [other] : []), link]);
     const st = stableLinkKeys(sets);
-    expect([...st]).toEqual(['x\u0000y\u0000']); // ключ: откуда, куда, знак (здесь знака нет)
+    expect([...st]).toEqual(['x\u0000y\u0000']); // the key: from, to, sign (no sign here)
   });
 
   it('MED-4: подвыборка рядов — 80 % объектов главного типа, ряды пересчитаны (не NaN-дни)', () => {
@@ -447,7 +447,7 @@ describe('ревью раунда 3', () => {
     const sub = subsampleSeries(m, 'заказ', { period: 'day' }, 3);
     const sum = (xs: number[]) => xs.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
     expect(sum(sub.series['объём']!)).toBe(40);
-    expect(sum(full.series['объём']!)).toBe(40); // seed 0 — тоже 80 %
+    expect(sum(full.series['объём']!)).toBe(40); // seed 0 — also 80 %
     expect(sub.series['объём']!.every((x) => Number.isFinite(x))).toBe(true);
   });
 
@@ -463,7 +463,7 @@ describe('ревью раунда 3', () => {
     const ix = indexLog(fixture());
     expect(loops(ix, 'заказ').filter((l) => l.kind === 'rework').map((l) => l.object_type)).not.toContain('кладовщик');
     expect(anomalies(ix, 'заказ').some((a) => a.object_type === 'кладовщик' && a.label.startsWith('повтор'))).toBe(false);
-    // (контроль «без главного типа повтор виден» снят: повтор у ВСЕХ кладовщиков — норма, Н30-5)
+    // (the control "without a main type the repeat is visible" was removed: a repeat for ALL storekeepers is the norm)
   });
 
   it('MED-6: записи «долгое ожидание (> Q3)» нет', () => {
@@ -474,15 +474,15 @@ describe('ревью раунда 3', () => {
     const m = fixture();
     m.objectTypes.push({ name: 'заявка', attributes: [] });
     m.eventTypes.push({ name: 'создать заявку', attributes: [] });
-    // заявки — только у заказов 11…30 (поступают с 50-го часа)
+    // requests — only for orders 11…30 (arriving from hour 50)
     for (const o of m.objects.filter((x) => x.type === 'заказ' && Number(x.id.slice(1)) > 10)) {
       m.objects.push({ id: `z-${o.id}`, type: 'заявка', attributes: [], relationships: [{ objectId: o.id, qualifier: 'для' }] });
       const acc = m.events.find((e) => e.type === 'принять' && e.relationships.some((r) => r.objectId === o.id))!;
       m.events.push({ id: `z${o.id}`, type: 'создать заявку', time: new Date(Date.parse(acc.time) - 2 * 3600e3).toISOString(), attributes: [], relationships: [{ objectId: `z-${o.id}`, qualifier: '' }] });
     }
     const ix = indexLog(m);
-    expect(entryType(ix, 'заказ')).toBe('заявка'); // весь лог: 20 с заявкой против 10 без
-    // граница на 45-м часе: пришли только заказы 1…10, заявок у них нет
+    expect(entryType(ix, 'заказ')).toBe('заявка'); // the whole log: 20 with a request against 10 without
+    // a cut-off at hour 45: only orders 1…10 have arrived, they have no requests
     expect(entryType(ix, 'заказ', Date.parse(at(45)))).toBe('заказ');
   });
 });
@@ -493,7 +493,7 @@ describe('замки по выжившим мутациям раунда 3', () 
     m.events.push({ id: 'общее', type: 'отгрузить', time: at(10), attributes: [], relationships: Array.from({ length: 10 }, (_, i) => ({ objectId: `o${i + 1}`, qualifier: '' })) });
     const s = sampleLog(m, 'заказ', 0.8, 1);
     const kept = new Set(s.objects.filter((o) => o.type === 'заказ').map((o) => o.id));
-    expect(Array.from({ length: 10 }, (_, i) => `o${i + 1}`).some((id) => !kept.has(id))).toBe(true); // сценарий: кто-то выброшен
+    expect(Array.from({ length: 10 }, (_, i) => `o${i + 1}`).some((id) => !kept.has(id))).toBe(true); // the scenario: someone is discarded
     expect(s.events.some((e) => e.id === 'общее')).toBe(true);
   });
 
@@ -505,7 +505,7 @@ describe('замки по выжившим мутациям раунда 3', () 
   });
 
   it('логнормаль: mu — среднее логарифмов (не со знаком «+» у поправки)', () => {
-    // детерминированная «логнормальная» выборка: exp(μ + σ·z) по квантилям нормали
+    // a deterministic "lognormal" sample: exp(μ + σ·z) at the normal quantiles
     const zs = [-1.28, -0.84, -0.52, -0.25, 0, 0.25, 0.52, 0.84, 1.28];
     const xs = Array.from({ length: 90 }, (_, i) => Math.exp(1 + 0.5 * zs[i % 9]!));
     const d = distribution(xs);
@@ -522,7 +522,7 @@ describe('замки по выжившим мутациям раунда 3', () 
   it('поступления: первое событие ровно на границе окна — уже после неё', () => {
     const ix = indexLog(fixture());
     const t10 = ix.life.get('o10')![0]!.t;
-    expect(interarrivals(ix, 'заказ', t10)).toHaveLength(8); // o1…o9 до границы → 8 интервалов
+    expect(interarrivals(ix, 'заказ', t10)).toHaveLength(8); // o1…o9 before the cut-off → 8 intervals
   });
 });
 
@@ -539,7 +539,7 @@ describe('раунд 4 (второе ревью)', () => {
 
   it('место применения: дубль связи внутри одного набора считается один раз', () => {
     const xy = L('x', 'y');
-    // в 4 наборах из 10 — по два раза: без дедупа 8 ≥ 8 прошло бы
+    // in 4 sets of 10 — twice each: without dedup 8 ≥ 8 would pass
     const out = stableLoopOut({ links: [xy], candidates: [] }, ten((i) => (i < 4 ? [xy, xy] : [])), 'заказ');
     expect(out).toEqual([]);
   });
@@ -580,7 +580,7 @@ describe('раунд 4 (второе ревью)', () => {
     m.objectTypes.push({ name: 'заявка', attributes: [] });
     m.eventTypes.push({ name: 'создать заявку', attributes: [] });
     const cut = Date.parse(at(60));
-    // заявки заведены РАНЬШЕ заказов, но связаны с ними событием уже после границы
+    // requests are created EARLIER than orders but linked to them by an event after the cut-off
     for (const o of m.objects.filter((x) => x.type === 'заказ')) {
       const zid = `z-${o.id}`;
       m.objects.push({ id: zid, type: 'заявка', attributes: [], relationships: [] });
@@ -588,8 +588,8 @@ describe('раунд 4 (второе ревью)', () => {
       m.events.push({ id: `zc${o.id}`, type: 'создать заявку', time: new Date(Date.parse(acc.time) - 3600e3).toISOString(), attributes: [], relationships: [{ objectId: zid, qualifier: '' }] });
       m.events.push({ id: `zl${o.id}`, type: 'создать заявку', time: at(140), attributes: [], relationships: [{ objectId: zid, qualifier: '' }, { objectId: o.id, qualifier: '' }] });
     }
-    expect(entryType(indexLog(m), 'заказ', cut)).toBe('заявка'); // весь лог видит связь
-    expect(entryType(indexLog(beforeLog(m, cut)), 'заказ', cut)).toBe('заказ'); // окно — нет
+    expect(entryType(indexLog(m), 'заказ', cut)).toBe('заявка'); // the whole log sees the link
+    expect(entryType(indexLog(beforeLog(m, cut)), 'заказ', cut)).toBe('заказ'); // the window does not
     expect(beforeLog(m, cut).events.every((e) => Date.parse(e.time) < cut)).toBe(true);
   });
 
@@ -598,7 +598,7 @@ describe('раунд 4 (второе ревью)', () => {
     m.objectTypes.push({ name: 'клиент', attributes: [] });
     m.objects.push({ id: 'cust', type: 'клиент', attributes: [], relationships: [] });
     for (const o of m.objects.filter((x) => x.type === 'заказ')) o.relationships.push({ objectId: 'cust', qualifier: 'клиент' });
-    // O2O главный → главный: каждый заказ ссылается на следующий — часть ссылок ведёт на выброшенные
+    // O2O main → main: every order refers to the next one — some references lead to discarded ones
     for (let i = 1; i < 50; i++) m.objects.find((o) => o.id === `o${i}`)!.relationships.push({ objectId: `o${i + 1}`, qualifier: 'следом' });
     const s = sampleLog(m, 'заказ', 0.8, 1);
     const ids = new Set(s.objects.map((o) => o.id));
@@ -613,7 +613,7 @@ describe('раунд 5: исполнитель или справочник (R1, 
     const m = fixture();
     m.objectTypes.push({ name: 'товар', attributes: [] });
     for (let p = 1; p <= 3; p++) m.objects.push({ id: `p${p}`, type: 'товар', attributes: [], relationships: [] });
-    // в каждой «проверить» и «отгрузить» — два товара сразу
+    // every "check" and "ship" has two products at once
     for (const e of m.events) if (e.type !== 'принять') e.relationships.push({ objectId: 'p1', qualifier: '' }, { objectId: e.id.endsWith('0') ? 'p2' : 'p3', qualifier: '' });
     const ix = indexLog(m);
     expect(resourceTypes(ix, 'заказ')).toEqual(['кладовщик']);
@@ -623,7 +623,7 @@ describe('раунд 5: исполнитель или справочник (R1, 
     const m = fixture();
     m.objectTypes.push({ name: 'клиент', attributes: [] });
     m.objects.push({ id: 'c1', type: 'клиент', attributes: [], relationships: [] }, { id: 'c2', type: 'клиент', attributes: [], relationships: [] });
-    // клиент — в «принять» (открытие заказа) и в «отгрузить»
+    // the customer is in "accept" (opening the order) and in "ship"
     for (const e of m.events) if (e.type === 'принять' || e.type === 'отгрузить') { const i = Number(e.relationships[0]!.objectId.slice(1)); e.relationships.push({ objectId: i % 3 === 0 ? 'c1' : 'c2', qualifier: '' }); }
     expect(resourceTypes(indexLog(m), 'заказ')).toEqual(['кладовщик']);
   });
@@ -636,23 +636,23 @@ describe('раунд 5: исполнитель или справочник (R1, 
 });
 
 describe('раунд 5: рабочее время', () => {
-  const MON = Date.UTC(2026, 0, 5); // понедельник 00:00 UTC
+  const MON = Date.UTC(2026, 0, 5); // Monday 00:00 UTC
   const Hh = 3600e3;
   const cal = { working_weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], working_hours: [9, 10, 11, 12, 13, 14, 15, 16] };
 
   it('рабочие часы: внутри дня, через ночь, через выходные — как руками', () => {
     const W = workingClock(cal);
     const wh = (a: number, b: number) => W(b) - W(a);
-    expect(wh(MON + 9 * Hh, MON + 17 * Hh)).toBeCloseTo(8); // рабочий день
-    expect(wh(MON + 16.5 * Hh, MON + 24 * Hh + 9.5 * Hh)).toBeCloseTo(1); // 0.5 вечером + 0.5 утром
-    expect(wh(MON + 4 * 24 * Hh + 16 * Hh, MON + 7 * 24 * Hh + 10 * Hh)).toBeCloseTo(2); // пт 16–17 и пн 9–10
-    expect(wh(MON + 5 * 24 * Hh, MON + 7 * 24 * Hh)).toBe(0); // выходные
+    expect(wh(MON + 9 * Hh, MON + 17 * Hh)).toBeCloseTo(8); // a working day
+    expect(wh(MON + 16.5 * Hh, MON + 24 * Hh + 9.5 * Hh)).toBeCloseTo(1); // 0.5 in the evening + 0.5 in the morning
+    expect(wh(MON + 4 * 24 * Hh + 16 * Hh, MON + 7 * 24 * Hh + 10 * Hh)).toBeCloseTo(2); // Fri 16–17 and Mon 9–10
+    expect(wh(MON + 5 * 24 * Hh, MON + 7 * 24 * Hh)).toBe(0); // the weekend
     expect(partialCalendar(cal)).toBe(true);
     expect(partialCalendar({ working_weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], working_hours: Array.from({ length: 24 }, (_, i) => i) })).toBe(false);
   });
 
   it('поступления, равномерные в РАБОЧЕМ времени, — calendar_modulated с базой «константа»; квантили в календарных часах', () => {
-    // заявка каждый рабочий час, 4 недели
+    // a request every working hour, 4 weeks
     const t: number[] = [];
     for (let d = 0; d < 28; d++) for (const h of cal.working_hours) { const dow = (d % 7); if (dow < 5) t.push(MON + d * 24 * Hh + h * Hh); }
     const spans = t.slice(1).map((b, i) => ({ a: t[i]!, b }));
@@ -660,13 +660,13 @@ describe('раунд 5: рабочее время', () => {
     expect(d.family).toBe('calendar_modulated');
     expect((d.params as { base_family: string }).base_family).toBe('deterministic');
     const q = (d.params as { quantiles_h: Record<string, number> }).quantiles_h;
-    expect(q['p99']).toBeGreaterThan(24); // ночные и выходные разрывы — в календарных часах
-    // полный календарь — обычный подбор
+    expect(q['p99']).toBeGreaterThan(24); // night and weekend gaps — in calendar hours
+    // a full calendar — an ordinary fit
     expect(distributionCal(spans, { working_weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], working_hours: Array.from({ length: 24 }, (_, i) => i) }).family).not.toBe('calendar_modulated');
   });
 
   it('если в календарном времени модель уже подходит лучше — calendar_modulated не выдаётся', () => {
-    const t = Array.from({ length: 200 }, (_, i) => MON + i * 5 * Hh); // ровно каждые 5 ч круглосуточно
+    const t = Array.from({ length: 200 }, (_, i) => MON + i * 5 * Hh); // exactly every 5 h around the clock
     const spans = t.slice(1).map((b, i) => ({ a: t[i]!, b }));
     expect(distributionCal(spans, cal).family).toBe('deterministic');
   });
@@ -678,7 +678,7 @@ describe('раунд 5: каталог бизнес-аномалий (A3, A4, A8
     for (let i = 0; i < 30; i++) lives[`o${i}`] = i < 2 ? [['принять', 0], ['отгрузить', 1], ['проверить', 2]] : [['принять', 0], ['проверить', 1], ['отгрузить', 2]];
     const an = anomalies(indexLog(mk('заказ', lives)));
     expect(an.find((a) => a.label === 'порядок нарушен: «отгрузить» раньше «проверить»')?.object_ids).toEqual(['o0', 'o1']);
-    // порядок без нормы (50/50) — не аномалия
+    // an order without a norm (50/50) is not an anomaly
     const half: Record<string, Array<[string, number]>> = {};
     for (let i = 0; i < 30; i++) half[`o${i}`] = i % 2 === 0 ? [['А', 0], ['Б', 1]] : [['Б', 0], ['А', 1]];
     expect(anomalies(indexLog(mk('заказ', half))).some((a) => a.label.startsWith('порядок нарушен'))).toBe(false);
@@ -693,7 +693,7 @@ describe('раунд 5: каталог бизнес-аномалий (A3, A4, A8
 
   it('A8 нет обязательного связанного объекта: заказ без счёта, когда у остальных он есть', () => {
     const m = fixture();
-    // o9: снять связь со счётом (O2O и участие счёта в отгрузке)
+    // o9: remove the link with the invoice (O2O and the invoice's participation in shipping)
     m.objects.find((o) => o.id === 'o9')!.relationships = [];
     const ship = m.events.find((e) => e.type === 'отгрузить' && e.relationships.some((r) => r.objectId === 'o9'))!;
     ship.relationships = ship.relationships.filter((r) => r.objectId !== 'i9');
@@ -709,9 +709,9 @@ describe('раунд 5: каталог бизнес-аномалий (A3, A4, A8
     }
     const an = anomalies(indexLog(m), 'заказ');
     expect(an.find((a) => a.label === 'один исполнитель на «отгрузить» и «проверить»')?.object_ids).toEqual(['o7']);
-    // без главного типа (неизвестны ресурсы) — детектор по атрибуту resource всё равно работает только при main
+    // without a main type (resources unknown) — the detector by the resource attribute still works only with main
     expect(anomalies(indexLog(m)).some((a) => a.label.startsWith('один исполнитель'))).toBe(false);
-    // ревью ФИНАЛА-3: исполнитель — табельный номер (число): тот же вывод
+    // the performer is a personnel number (a number): the same conclusion
     for (const e of m.events) e.attributes = [{ name: 'resource', value: (e.attributes[0]!.value === 'Анна' ? 101 : 102) as unknown as string }];
     expect(anomalies(indexLog(m), 'заказ').find((a) => a.label === 'один исполнитель на «отгрузить» и «проверить»')?.object_ids).toEqual(['o7']);
   });
@@ -722,7 +722,7 @@ describe('раунд 5: входящий поток — не справочни�
     const m = fixture();
     m.objectTypes.push({ name: 'товар', attributes: [] });
     m.objects.push({ id: 'p1', type: 'товар', attributes: [], relationships: [] });
-    // товар «существует» с часа −1 и упомянут в каждом «принять»
+    // the product "exists" from hour −1 and is mentioned in every "accept"
     m.events.push({ id: 'p-start', type: 'принять', time: at(-1), attributes: [], relationships: [{ objectId: 'p1', qualifier: '' }] });
     for (const e of m.events) if (e.type === 'принять' && e.id !== 'p-start') e.relationships.push({ objectId: 'p1', qualifier: '' });
     const ix = indexLog(m);
@@ -781,10 +781,10 @@ describe('замки по выжившим мутациям раунда 5', () 
   it('выбор рабочего времени: только если модель в рабочих часах подходит и не хуже подходящей календарной', () => {
     const f = (ks: number, fits: boolean): Fit => ({ kind: 'exponential', mean: 1, cv: 1, ks, n: 100, fits });
     expect(preferWorkingTime(f(0.02, true))).toBe(true);
-    expect(preferWorkingTime(f(0.02, false))).toBe(false); // отвергнута KS
-    expect(preferWorkingTime(f(0.03, true), f(0.02, true))).toBe(false); // календарная подходит и лучше
-    expect(preferWorkingTime(f(0.02, true), f(0.03, true))).toBe(true); // рабочая лучше
-    expect(preferWorkingTime(f(0.03, true), f(0.01, false))).toBe(true); // календарная лучше по KS, но отвергнута
+    expect(preferWorkingTime(f(0.02, false))).toBe(false); // rejected by KS
+    expect(preferWorkingTime(f(0.03, true), f(0.02, true))).toBe(false); // the calendar one fits and is better
+    expect(preferWorkingTime(f(0.02, true), f(0.03, true))).toBe(true); // the working one is better
+    expect(preferWorkingTime(f(0.03, true), f(0.01, false))).toBe(true); // the calendar one is better by KS but rejected
   });
 
   it('A3: меньше 20 объектов с обоими шагами — не аномалия', () => {
@@ -828,7 +828,7 @@ describe('замки по выжившим мутациям раунда 5', () 
 });
 
 describe('раунд 6 (ревью раунда 5)', () => {
-  /** фикстура + справочник «товар» p1..p3: живёт весь лог, в «проверить» по одному, повторяется у каждого товара */
+  /** the fixture + a "product" catalogue p1..p3: lives the whole log, one per "check", repeats for every product */
   function withProducts(): Ocel {
     const m = fixture();
     m.objectTypes.push({ name: 'товар', attributes: [] });
@@ -843,8 +843,8 @@ describe('раунд 6 (ревью раунда 5)', () => {
     expect(nonCaseTypes(ix, 'заказ').has('товар')).toBe(true);
     expect(loops(ix, 'заказ').some((l) => l.object_type === 'товар')).toBe(false);
     expect(anomalies(ix, 'заказ').some((a) => a.object_type === 'товар' && (a.label.startsWith('повтор') || a.label.startsWith('порядок')))).toBe(false);
-    // без главного типа «не случай» не определён — повторы у товара видны
-    // (контроль по «повтору» снят: у многократного справочника повтор у всех — норма, Н30-5)
+    // without a main type "not a case" is undefined — repeats for a product are visible
+    // (the control by "repeat" was removed: for a multi-use catalogue a repeat for everyone is the norm)
   });
 
   it('H1: ожидания в выходе — только по типам-случаям', () => {
@@ -853,7 +853,7 @@ describe('раунд 6 (ревью раунда 5)', () => {
     const out = examOutput(m, rep, { log: 'синтетика', commit: 'x', input: 'mem' }, { main_object_type: 'заказ', resource_types: ['кладовщик'], non_case_types: ['товар'] });
     const tset = new Set(out['3_params'].activities!.map((a) => a.object_type));
     expect(tset.has('заказ')).toBe(true);
-    expect(tset.has('счёт')).toBe(false); // у счёта одно событие — ожиданий нет
+    expect(tset.has('счёт')).toBe(false); // an invoice has one event — no waits
     expect(tset.has('товар')).toBe(false);
     expect(tset.has('кладовщик')).toBe(false);
     expect(out['8_people']!.service_accounts).toEqual([]);
@@ -888,8 +888,8 @@ describe('раунд 6 (ревью раунда 5)', () => {
       m.events.push({ id: `pa${i}`, type: 'доставить', time: at(i * 5 - 1), attributes: [], relationships: [{ objectId: `pk${i}`, qualifier: '' }] });
       m.events.push({ id: `pb${i}`, type: 'доставить', time: at(i * 5 - 0.5), attributes: [], relationships: [{ objectId: `pk${i}`, qualifier: '' }, { objectId: `c${1 + (i % 2)}`, qualifier: '' }] });
     }
-    expect(resourceTypes(indexLog(m), 'заказ')).toEqual(['кладовщик']); // курьер работает только с посылками
-    expect(resourceTypes(indexLog(m), 'посылка')).toContain('курьер'); // при другом главном типе — ресурс
+    expect(resourceTypes(indexLog(m), 'заказ')).toEqual(['кладовщик']); // the courier works only with parcels
+    expect(resourceTypes(indexLog(m), 'посылка')).toContain('курьер'); // with another main type — a resource
   });
 
   it('M3: повтор финала (финал, отклонение, снова финал) — штатное закрытие, не «шаг после закрытия»', () => {
@@ -900,7 +900,7 @@ describe('раунд 6 (ревью раунда 5)', () => {
   });
 
   it('M4: порядок проверяется только для соседних шагов главного маршрута', () => {
-    // главный маршрут А→Б→В (10); шаг Г вне маршрута обычно после А (24 из 26), у o0/o1 — раньше А
+    // the main route A→B→C (10); step D off the route is usually after A (24 of 26), for o0/o1 — before A
     const lives: Record<string, Array<[string, number]>> = {};
     const V: Array<Array<[string, number]>> = [
       ...Array.from({ length: 10 }, (): Array<[string, number]> => [['А', 0], ['Б', 1], ['В', 2]]),
@@ -913,7 +913,7 @@ describe('раунд 6 (ревью раунда 5)', () => {
     const ix = indexLog(mk('заказ', lives));
     expect(mainRoute(ix, 'заказ')).toEqual(['А', 'Б', 'В']);
     const labels = anomalies(ix).filter((x) => x.label.startsWith('порядок нарушен')).map((x) => x.label);
-    expect(labels).toEqual([]); // «Г раньше А» — пара вне главного маршрута, не проверяется
+    expect(labels).toEqual([]); // "D before A" is a pair off the main route, not checked
   });
 
   it('M4: соседняя пара главного маршрута — нарушение ловится; пары по первым вхождениям', () => {
@@ -925,7 +925,7 @@ describe('раунд 6 (ревью раунда 5)', () => {
 
   it('M2: A8 — только среди дошедших до финала (незавершённые без связи — цензура, не аномалия)', () => {
     const m = fixture();
-    // o30 (последний) не дошёл до «отгрузить» и не связан со счётом — не A8
+    // o30 (the last) did not reach "ship" and is not linked with an invoice — not this anomaly
     m.events = m.events.filter((e) => !(e.type === 'отгрузить' && e.relationships.some((r) => r.objectId === 'o30')));
     m.objects.find((o) => o.id === 'o30')!.relationships = [];
     expect(anomalies(indexLog(m), 'заказ').some((a) => a.label === 'нет связанного «счёт»' && a.object_ids.includes('o30'))).toBe(false);
@@ -933,8 +933,8 @@ describe('раунд 6 (ревью раунда 5)', () => {
 
   it('кэш ресурсов отдаёт копию, разный главный тип — разный ответ', () => {
     const ix = indexLog(fixture());
-    resourceTypes(ix, 'заказ'); // заполнить кэш
-    const r = resourceTypes(ix, 'заказ'); // из кэша
+    resourceTypes(ix, 'заказ'); // fill the cache
+    const r = resourceTypes(ix, 'заказ'); // from the cache
     r.push('X');
     expect(resourceTypes(ix, 'заказ')).toEqual(['кладовщик']);
     expect(resourceTypes(ix, 'кладовщик')).toEqual([]);
@@ -968,11 +968,11 @@ describe('раунд 6 (ревью раунда 5)', () => {
     for (let d = 0; d < 28; d++) for (const h of cal.working_hours) if (d % 7 < 5) t.push(MON + d * 24 * Hh + h * Hh);
     const d = distributionCal(t.slice(1).map((b, i) => ({ a: t[i]!, b })), cal);
     expect(d.params['base_params']).toEqual({ value_h: 1 });
-    // экспоненциальные в рабочем времени: база — экспонента со средним в РАБОЧИХ часах
+    // exponential in working time: the base is an exponential with the mean in WORKING hours
     const W = workingClock(cal);
     const rng = mulberry32(3);
     const arr: number[] = [MON + 9 * Hh];
-    // идём по рабочему времени: шаг экспоненциальный в рабочих часах, переводим в календарный момент перебором по минутам
+    // we walk in working time: the step is exponential in working hours, converted to a calendar moment by stepping through minutes
     let w = W(arr[0]!);
     let cur = arr[0]!;
     for (let i = 0; i < 400; i++) { w += -Math.log(1 - rng()) * 2; while (W(cur) < w) cur += 60e3; arr.push(cur); }
@@ -986,7 +986,7 @@ describe('раунд 6 (ревью раунда 5)', () => {
 
   it('A9: исполнитель — объект типа-ресурса (без атрибута resource)', () => {
     const m = fixture(40);
-    // «отгрузить» делает другой кладовщик k3/k4 (не тот, что проверял), кроме o7
+    // "ship" is done by another storekeeper k3/k4 (not the one who checked), except for o7
     m.objects.push({ id: 'k3', type: 'кладовщик', attributes: [], relationships: [] }, { id: 'k4', type: 'кладовщик', attributes: [], relationships: [] });
     for (const e of m.events) {
       if (e.type !== 'отгрузить') continue;
@@ -994,7 +994,7 @@ describe('раунд 6 (ревью раунда 5)', () => {
       if (i === 7) continue;
       e.relationships = e.relationships.map((r) => (r.objectId === 'k1' || r.objectId === 'k2' ? { objectId: i % 2 === 0 ? 'k3' : 'k4', qualifier: '' } : r));
     }
-    // раунд 8: исполнитель-объект — только подтверждённого типа
+    // a performer object — only of a confirmed type
     expect(anomalies(indexLog(m), 'заказ').some((x) => x.label.startsWith('один исполнитель'))).toBe(false);
     const a = anomalies(indexLog(m), 'заказ', ['кладовщик']).find((x) => x.label === 'один исполнитель на «отгрузить» и «проверить»');
     expect(a?.object_ids).toEqual(['o7']);
@@ -1004,7 +1004,7 @@ describe('раунд 6 (ревью раунда 5)', () => {
 
 describe('замки по выжившим мутациям раунда 6', () => {
   const E = (id: string, type: string, h: number, ids: string[], attrs: Array<{ name: string; value: string }> = []) => ({ id, type, time: at(h), attributes: attrs, relationships: ids.map((objectId) => ({ objectId, qualifier: '' })) });
-  /** 25 товаров-справочников: живут весь лог, соседей нет (не ресурс), X ×6, потом Y ×6 (многократно); у двух — Y раньше X */
+  /** 25 catalogue products: live the whole log, no neighbours (not a resource), X ×6, then Y ×6 (multi-use); two have Y before X */
   function withCatalog(): Ocel {
     const m = fixture();
     m.objectTypes.push({ name: 'товар', attributes: [] });
@@ -1025,7 +1025,7 @@ describe('замки по выжившим мутациям раунда 6', () 
     const an = anomalies(ix, 'заказ').filter((a) => a.object_type === 'товар');
     expect(an.some((a) => a.label.startsWith('повтор') || a.label.startsWith('порядок'))).toBe(false);
     const ctrl = anomalies(ix).filter((a) => a.object_type === 'товар');
-    // контроль по «повтору» снят (повтор у всех товаров — норма, Н30-5); по порядку (2 из 25) — остаётся
+    // the control by "repeat" was removed (a repeat for all products is the norm); by order (2 of 25) — it stays
     expect(ctrl.some((a) => a.label.startsWith('порядок'))).toBe(true);
   });
 
@@ -1124,7 +1124,7 @@ describe('раунд 7 (ревью раунда 6)', () => {
     const ix = indexLog(m);
     expect(nonCaseTypes(ix, 'заказ').has('товар')).toBe(true);
     expect(anomalies(ix, 'заказ').filter((a) => a.object_type === 'товар')).toEqual([]);
-    expect(anomalies(ix).filter((a) => a.object_type === 'товар').length).toBeGreaterThan(0); // контроль
+    expect(anomalies(ix).filter((a) => a.object_type === 'товар').length).toBeGreaterThan(0); // control
   });
 
   it('L-1: A3 — повтор шага в главном маршруте не подряд даёт одну запись', () => {
@@ -1136,13 +1136,13 @@ describe('раунд 7 (ревью раунда 6)', () => {
 });
 
 describe('раунд 7: сборка выхода — разделы против прямых вызовов (граница окна меняет ответ)', () => {
-  /** поступления: первые 20 — каждый час, после — каждые 10 ч (граница 70 % меняет статистику) */
+  /** arrivals: the first 20 — every hour, then — every 10 h (the 70 % cut-off changes the statistics) */
   function build(): Ocel {
     const lives: Record<string, Array<[string, number]>> = {};
     let t = 0;
     for (let i = 0; i < 40; i++) { lives[`o${String(i).padStart(2, '0')}`] = [['принять', t], ['проверить', t + 0.5 + (i % 3)], ['отгрузить', t + 4 + (i % 5)]]; t += i < 20 ? 1 : 10; }
     const m = mk('заказ', lives);
-    // исполнители — «кладовщики» k0..k5: на «проверить»/«отгрузить», весь лог
+    // performers — "storekeepers" k0..k5: on "check"/"ship", the whole log
     m.objectTypes.push({ name: 'кладовщик', attributes: [] });
     for (let k = 0; k < 6; k++) m.objects.push({ id: `k${k}`, type: 'кладовщик', attributes: [], relationships: [] });
     m.events.forEach((e, i) => { if (e.type !== 'принять') e.relationships.push({ objectId: `k${i % 6}`, qualifier: '' }); });
@@ -1156,20 +1156,20 @@ describe('раунд 7: сборка выхода — разделы проти�
     const ix = indexLog(m);
     const cut = cutoffOf(ix, 0.7);
     const ia = interarrivals(ix, 'заказ', cut);
-    expect(ia.length).toBeLessThan(interarrivals(ix, 'заказ').length); // граница режет
+    expect(ia.length).toBeLessThan(interarrivals(ix, 'заказ').length); // the cut-off cuts
     expect(out['3_params'].arrival!.interarrival_h.mean).toBeCloseTo(ia.reduce((a, b) => a + b, 0) / ia.length, 12);
-    expect(out['3_params'].arrival!.object_type).toBe('заказ'); // литерал, не зеркало вызова (ревью)
+    expect(out['3_params'].arrival!.object_type).toBe('заказ'); // a literal, not a mirror of the call
     const wb = waitsBefore(ix, 'заказ', cut);
     const check = out['3_params'].activities!.find((a) => a.object_type === 'заказ' && a.activity === 'проверить')!;
     expect(check.wait_before_h.mean).toBeCloseTo(wb.get('проверить')!.reduce((a, b) => a + b.h, 0) / wb.get('проверить')!.length, 12);
     expect(out['3_params'].activities!.map((a) => `${a.object_type}:${a.activity}`)).toEqual(['заказ:отгрузить', 'заказ:проверить']);
     expect(out['3_params'].calendar).toEqual(calendar(ix, cut));
-    // раунд 8: без подтверждённого списка мощностей нет, эвристика — только кандидаты; с подтверждением — есть
+    // without a confirmed list there are no capacities, the heuristic gives only candidates; with a confirmation — there are
     expect(out['3_params'].capacities).toEqual([]);
     expect(out['8_people']!.resource_type_candidates).toEqual(['кладовщик']);
     expect(out['8_people']!.resources).toEqual([]);
     const conf = examOutput(m, rep, { log: 'синтетика', commit: 'x', input: 'mem' }, { main_object_type: 'заказ', resource_types: ['кладовщик'] });
-    expect(conf['3_params'].capacities).toEqual([{ resource: 'кладовщик', count: 4 }]); // на шагах «проверить»/«отгрузить» — k1, k2, k4, k5
+    expect(conf['3_params'].capacities).toEqual([{ resource: 'кладовщик', count: 4 }]); // on the steps "check"/"ship" — k1, k2, k4, k5
     expect(conf['8_people']!.resources).toEqual(['k1', 'k2', 'k4', 'k5']);
     expect(out['4_bottlenecks']!.map((b) => b.load)).toEqual(bottlenecks(ix, 'заказ', cut).map((b) => b.load));
     expect(out['6_replay']!.per_type['кладовщик']).toEqual(replay(ix, 'кладовщик', 1));
@@ -1193,7 +1193,7 @@ describe('замки по выжившим мутациям раунда 7', () 
     expect(loops(ix, 'аккаунт').map((l) => l.id)).toContain('rework:аккаунт:вход');
   });
 
-  /** справочник «товар» (долгоживущий, многократный) со связями O2O к «поставщику»: у p1 — два поставщика, у p2 — ни одного */
+  /** a "product" catalogue (long-lived, multi-use) with O2O links to a "supplier": p1 has two suppliers, p2 — none */
   function catalogWithSuppliers(): Ocel {
     const lives: Record<string, Array<[string, number]>> = {};
     for (let i = 0; i < 30; i++) lives[`o${i}`] = [['А', i], ['Б', i + 1]];
@@ -1244,11 +1244,11 @@ describe('замки по выжившим мутациям раунда 7', () 
       m.objects.push({ id: zid, type: 'заявка', attributes: [], relationships: [] });
       const acc = m.events.find((e) => e.type === 'принять' && e.relationships.some((r) => r.objectId === o.id))!;
       m.events.push({ id: `zc${o.id}`, type: 'создать заявку', time: new Date(Date.parse(acc.time) - 3600e3).toISOString(), attributes: [], relationships: [{ objectId: zid, qualifier: '' }] });
-      // связь — сразу после границы окна (≈104 ч): заявки не становятся долгоживущими (медиана жизни ≈37 ч)
+      // the link is right after the window cut-off (≈104 h): requests do not become long-lived (median life ≈37 h)
       m.events.push({ id: `zl${o.id}`, type: 'создать заявку', time: at(106), attributes: [], relationships: [{ objectId: zid, qualifier: '' }, { objectId: o.id, qualifier: '' }] });
     }
     const rep: OcelImportReport = { e2o: 0, o2o: 0, e2oDangling: 0, o2oDangling: 0, missingValues: {}, danglingExamples: [], coercedValues: {}, typeMismatchValues: {}, undeclaredAttributes: {}, typeExamples: [], timesWithoutZone: 0, dropped: {}, droppedExamples: [], implicitTypes: [], caseClashTypes: [] };
-    expect(entryType(indexLog(m), 'заказ')).toBe('заявка'); // по всему логу — заявка
+    expect(entryType(indexLog(m), 'заказ')).toBe('заявка'); // over the whole log — the request
     expect(examOutput(m, rep, { log: 'синтетика', commit: 'x', input: 'mem' }, { main_object_type: 'заказ', resource_types: ['кладовщик'] })['3_params'].arrival!.object_type).toBe('заказ');
   });
 });
@@ -1266,9 +1266,9 @@ describe('замки по выжившим мутациям раунда 8', () 
       e.attributes = [{ name: 'resource', value: e.type === 'проверить' ? (i === 7 ? 'P' : 'Q') : 'P' }];
     }
     const ix = indexLog(m);
-    expect(nonCaseTypes(ix, 'заказ').has('бригада')).toBe(false); // по форме — случай
+    expect(nonCaseTypes(ix, 'заказ').has('бригада')).toBe(false); // by shape — a case
     const ctrl = anomalies(ix, 'заказ').filter((a) => a.object_type === 'бригада' && a.label.startsWith('один исполнитель'));
-    expect(ctrl.length).toBeGreaterThan(0); // без подтверждения — проверяется как случай
+    expect(ctrl.length).toBeGreaterThan(0); // without a confirmation — checked as a case
     expect(anomalies(ix, 'заказ', ['бригада']).some((a) => a.object_type === 'бригада' && a.label.startsWith('один исполнитель'))).toBe(false);
   });
 
@@ -1305,8 +1305,8 @@ describe('ревью раундов 7–8: правки Н30-5, Н30-6 и выж
     };
     expect(mkRep(15)).toBe(false);
     expect(mkRep(5)).toBe(true);
-    expect(mkRep(12)).toBe(true); // 12 из 25 < 50 %
-    expect(mkRep(13)).toBe(false); // 13 из 25 ≥ 50 %
+    expect(mkRep(12)).toBe(true); // 12 of 25 < 50 %
+    expect(mkRep(13)).toBe(false); // 13 of 25 ≥ 50 %
   });
 
   it('Н30-6: подтверждённый тип-ресурс — «не случай»: без повторного цикла и аномалий', () => {
@@ -1314,7 +1314,7 @@ describe('ревью раундов 7–8: правки Н30-5, Н30-6 и выж
     for (let i = 0; i < 30; i++) lives[`o${i}`] = [['А', i], ['Б', i + 1]];
     const m = mk('заказ', lives);
     m.objectTypes.push({ name: 'рейс', attributes: [] });
-    // 25 рейсов-«случаев» по форме (короткие, не многократные); у 3 — повтор «погрузить»
+    // 25 trips that are "cases" by shape (short, not multi-use); 3 have a repeated "load"
     for (let r = 0; r < 25; r++) {
       m.objects.push({ id: `r${r}`, type: 'рейс', attributes: [], relationships: [] });
       const ev = (id: string, h: number) => m.events.push({ id, type: 'погрузить', time: at(h), attributes: [], relationships: [{ objectId: `r${r}`, qualifier: '' }] });
@@ -1322,7 +1322,7 @@ describe('ревью раундов 7–8: правки Н30-5, Н30-6 и выж
     }
     m.eventTypes.push({ name: 'погрузить', attributes: [] });
     const ix = indexLog(m);
-    expect(loops(ix, 'заказ').map((l) => l.id)).toContain('rework:рейс:погрузить'); // без подтверждения — случай
+    expect(loops(ix, 'заказ').map((l) => l.id)).toContain('rework:рейс:погрузить'); // without a confirmation — a case
     expect(loops(ix, 'заказ', ['рейс']).some((l) => l.object_type === 'рейс')).toBe(false);
     expect(anomalies(ix, 'заказ', ['рейс']).some((a) => a.object_type === 'рейс')).toBe(false);
     expect(nonCaseTypes(ix, 'заказ', ['рейс']).has('рейс')).toBe(true);
@@ -1330,7 +1330,7 @@ describe('ревью раундов 7–8: правки Н30-5, Н30-6 и выж
 
   it('L-3: опечатка в подтверждённом списке ресурсов или главный тип в нём — громкая ошибка', () => {
     const rep: OcelImportReport = { e2o: 0, o2o: 0, e2oDangling: 0, o2oDangling: 0, missingValues: {}, danglingExamples: [], coercedValues: {}, typeMismatchValues: {}, undeclaredAttributes: {}, typeExamples: [], timesWithoutZone: 0, dropped: {}, droppedExamples: [], implicitTypes: [], caseClashTypes: [] };
-    // контракт входа (после ФИНАЛА-3): выход собирается; опечатка — предупреждение, главный тип в списке — ошибка уровня 2
+    // the input contract: the output is assembled; a typo is a warning, the main type in the list is a level-2 error
     const typo = examOutput(fixture(), rep, { log: 'с', commit: 'x', input: 'mem' }, { main_object_type: 'заказ', resource_types: ['кладовщек'] });
     expect(typo.input_check.warnings.join(' ')).toMatch(/в логе нет типа «кладовщек»/);
     const self = examOutput(fixture(), rep, { log: 'с', commit: 'x', input: 'mem' }, { main_object_type: 'заказ', resource_types: ['заказ'] });
@@ -1347,14 +1347,14 @@ describe('ревью раундов 7–8: правки Н30-5, Н30-6 и выж
       m.eventTypes.push({ name: 'X', attributes: [] }, { name: 'Y', attributes: [] });
       for (let p = 0; p < 20; p++) {
         m.objects.push({ id: `s${p}`, type: 'справка', attributes: [], relationships: [] });
-        const n = perObj(p); // событий у объекта при 2 шагах
+        const n = perObj(p); // events per object at 2 steps
         for (let r = 0; r < n; r++) m.events.push({ id: `s${p}r${r}`, type: r % 2 === 0 ? 'X' : 'Y', time: at((r / (n - 1)) * 29), attributes: [], relationships: [{ objectId: `s${p}`, qualifier: '' }] });
       }
       return nonCaseTypes(indexLog(m), 'заказ').has('справка');
     };
     expect(build(() => 10)).toBe(true); // 10 / 2 = 5
     expect(build(() => 9)).toBe(false); // 9 / 2 = 4.5
-    expect(build((p) => (p < 12 ? 10 : 9))).toBe(true); // медиана 5; нижний квартиль был бы 4.5
+    expect(build((p) => (p < 12 ? 10 : 9))).toBe(true); // median 5; the lower quartile would be 4.5
   });
 
   it('входящий поток: долгоживущий НЕмногократный тип (договор до и после) — не кандидат', () => {
@@ -1369,8 +1369,8 @@ describe('ревью раундов 7–8: правки Н30-5, Н30-6 и выж
     }
     const ix = indexLog(m);
     expect(longLived(ix)).toContain('договор');
-    expect(nonCaseTypes(ix, 'заказ').has('договор')).toBe(false); // не многократный
-    expect(entryType(ix, 'заказ')).toBe('заказ'); // долгоживущий — не «поступает»
+    expect(nonCaseTypes(ix, 'заказ').has('договор')).toBe(false); // not multi-use
+    expect(entryType(ix, 'заказ')).toBe('заказ'); // long-lived — does not "arrive"
   });
 });
 
@@ -1396,7 +1396,7 @@ describe('замки после Н30-5 (находка у большинства
     expect(mainRoute(ix, 'заказ')).toEqual(['А', 'Б']);
     const labels = anomalies(ix).map((a) => a.label);
     expect(labels).not.toContain('щупальце: «Б» вне главного маршрута');
-    expect(labels).toContain('щупальце: «Г» вне главного маршрута'); // контроль: 8 из 30
+    expect(labels).toContain('щупальце: «Г» вне главного маршрута'); // control: 8 of 30
   });
 
   it('выход: подтверждённый тип-ресурс — без повторного цикла в 8_loops', () => {

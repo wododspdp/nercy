@@ -1,7 +1,7 @@
 /**
- * И1 (05.11): одно рабочее окно в строке навигации, остальное — в меню
- * «📖 Справочник ▾» справа. Замки: каждый экран достижим РОВНО одним путём,
- * строка навигации — только Проектировщик, окно по умолчанию — Проектировщик.
+ * One work window in the navigation row, the rest — in the
+ * "📖 Reference ▾" menu on the right. Locks: every screen is reachable by EXACTLY one path,
+ * the navigation row holds only the Designer, the default window is the Designer.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -27,8 +27,8 @@ describe('И1: строка навигации и меню справочник�
     const placed = (Object.keys(SCREEN_META) as View[]).filter((v) => SCREEN_META[v].nav !== null);
     expect(all.slice().sort()).toEqual(placed.slice().sort());
     expect(new Set(all).size).toBe(all.length);
-    // владелец 07.11 (1а): в меню — Справочник и Обучение; учебные экраны — ссылками из «Обучения»
-    // Б-361 (владелец «а», 24.11): Конструктор — пунктом меню (и по-прежнему входом в задачи из «Обучения»)
+    // the menu holds the Reference and Learning; training screens are links from Learning
+    // the Constructor is a menu item (and still the entry into tasks from Learning)
     expect(all).toEqual(['gloss', 'learn', 'sandbox']);
     for (const v of TASK_VIEWS.filter((x) => x !== 'sandbox')) expect(all, `${v} не в меню — открывается из «Обучения»`).not.toContain(v);
   });
@@ -37,7 +37,7 @@ describe('И1: строка навигации и меню справочник�
     expect(menuGroups().map((g) => [g.label, g.items.map((i) => i.view)])).toEqual([['', ['gloss', 'learn', 'sandbox']]]);
     expect(SCREEN_META.sandbox.nav).toBe('');
     expect(SCREEN_META.import.nav).toBeNull();
-    // устаревший «trainer» ведёт в Конструктор (sanitizeView) — вторым пунктом меню не задваивается
+    // the obsolete "trainer" leads to the Constructor (sanitizeView) — it is not duplicated as a second menu item
     expect(SCREEN_META.trainer.nav).toBeNull();
   });
 
@@ -48,7 +48,7 @@ describe('И1: строка навигации и меню справочник�
     expect(on).toMatch(/aria-current="page"[^>]*>🛠 Конструктор</);
     expect(on).not.toMatch(/aria-current="page"[^>]*>📚 Обучение</);
     expect(on).toMatch(/<span class="navmenu__cur">🛠 Конструктор<\/span>/);
-    // пункт ведёт в Конструктор (onClick → onGo(it.view))
+    // the item leads to the Constructor (onClick → onGo(it.view))
     const items = menuGroups().flatMap((g) => g.items);
     expect(items.find((i) => i.title === '🛠 Конструктор')?.view).toBe('sandbox');
   });
@@ -117,7 +117,7 @@ describe('И1: строка навигации и меню справочник�
     expect(netTitle('net:Тбилиси-пик', null)).toBe('Тбилиси-пик');
     const o = { taskId: 't1', title: 'Касса', sloP95: 1, budget: 1, modified: true };
     expect(netTitle('task:t1', o)).toBe('Касса');
-    // ревью И5 (MED): сеть задачи сохранили под своим именем — в шапке СОХРАНЁННОЕ имя, метки задачи нет
+    // a task network was saved under its own name — the header shows the SAVED name, no task label
     expect(netTitle('net:моя', o)).toBe('моя');
     expect(netMark('net:моя', o)).toBe('');
     expect(netMark('draft', null)).toBe('');
@@ -125,7 +125,7 @@ describe('И1: строка навигации и меню справочник�
     expect(netMark('task:t1', { ...o, modified: false })).toBe('');
     expect(navOf('designer', ' · правлена после загрузки задачи')).toMatch(/brand__net[^>]*>Касса · правлена после загрузки задачи</);
     expect(navOf('designer')).toMatch(/brand__net[^>]*>Касса</);
-    // проводка: шапка приложения берёт имя из хранилища (на старте — черновик)
+    // wiring: the app header takes the name from the storage (at start — a draft)
     expect(renderToStaticMarkup(createElement(App))).toMatch(/brand__net[^>]*>черновик</);
   });
 
@@ -137,8 +137,8 @@ describe('И1: строка навигации и меню справочник�
   });
 
   it('телефон (≤640px): длинные подписи шапки скрыты — кнопка меню не уезжает за край (CDP 390px: 378 из 390)', () => {
-    // Б-312: при core.autocrlf=true рабочая копия styles.css — с CRLF (в индексе LF); тест о правилах CSS, не о
-    // переводах строк — приводим к LF. Начало блока ищем явно (indexOf −1 давал slice(-1) длины 1 — «нашёлся»).
+    // with core.autocrlf=true the working copy of styles.css has CRLF (LF in the index); the test is about CSS rules, not
+    // line endings — normalise to LF. The block start is looked up explicitly (indexOf −1 gave slice(-1) of length 1 — "found").
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'styles.css'), 'utf-8').replace(/\r\n/g, '\n');
     const start = css.indexOf('@media (max-width: 640px) {\n  .topbar {');
     expect(start).toBeGreaterThanOrEqual(0);
@@ -146,7 +146,7 @@ describe('И1: строка навигации и меню справочник�
     const end = block.indexOf('\n}\n');
     expect(end).toBeGreaterThan(0);
     expect(block.slice(0, end)).toMatch(/\.topbar__wide \{ display: none; \}/);
-    // шапка на телефоне прокручивается сама (overflow-x) и обрезала бы абсолютное меню
+    // on a phone the header scrolls by itself (overflow-x) and would clip an absolute menu
     expect(block.slice(0, end)).toMatch(/\.navmenu__body \{ position: fixed;/);
     const html = renderToStaticMarkup(createElement(App));
     expect(html).toMatch(/hints-toggle[^>]*>💡<span class="topbar__wide">/);

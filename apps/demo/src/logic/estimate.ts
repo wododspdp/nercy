@@ -1,14 +1,14 @@
 /**
- * ОЦЕНКА ПОТЕРЬ. Чистые функции, никакого React и никакого хранилища.
+ * LOSS ESTIMATE. Pure functions, no React and no storage.
  *
- * Главное свойство: строка результата несёт СОМНОЖИТЕЛИ, а не только итог.
- * Экран показывает «40/мес × 12–22% × 20–35% × $1 200 → $1,1–2,2k/мес», и это
- * пересчитывается в голове. Число, которое нельзя проверить, на встрече не
- * работает — его просто не признают своим.
+ * Key property: a result line carries its FACTORS, not just the total. The
+ * screen shows "40/mo × 12–22% × 20–35% × $1,200 → $1.1–2.2k/mo", and this can
+ * be recomputed in one's head. A number that cannot be checked does not work
+ * in a meeting — people simply do not accept it as their own.
  *
- * Дедупликация (решение владельца): на один узел в сумму идёт ОДИН симптом —
- * самый дорогой по верхней границе. Остальные остаются в разбивке помеченными,
- * чтобы человек видел: его ответ учтён, но деньги не посчитаны дважды.
+ * Deduplication: ONE symptom per node goes into the total — the most expensive
+ * by its upper bound. The others stay in the breakdown, marked, so the user
+ * sees that their answer was taken into account but the money was not counted twice.
  */
 import {
   CAPACITY,
@@ -39,90 +39,90 @@ import { nodeById, type ZoneId } from '../config/template-tree.js';
 import { addRange, formatMoney, formatPercentRange, isBelowStep, mulRange, roundRange, scaleRange } from './format.js';
 
 export interface ScaleAnswers {
-  /** человек в компании */
+  /** people in the company */
   employees: number;
-  /** заявок в месяц */
+  /** leads per month */
   leads: number;
-  /** средний чек — уже В ВАЛЮТЕ ПОКАЗА */
+  /** average check — already IN THE DISPLAY CURRENCY */
   check: number;
   /**
-   * Валовая маржа долей единицы: сколько остаётся с заказа после прямых затрат.
+   * Gross margin as a fraction of one: what remains of an order after direct costs.
    *
-   * 🔴 БЕЗ НЕЁ МОДЕЛЬ СЧИТАЛА ВЫРУЧКУ И НАЗЫВАЛА ЕЁ ПОТЕРЯМИ. Сорванная сделка
-   * на $1 200 — это не $1 200 из кассы, а недополученная прибыль с неё.
+   * 🔴 WITHOUT IT THE MODEL COUNTED REVENUE AND CALLED IT LOSSES. A lost $1,200
+   * deal is not $1,200 out of the till but the profit not earned on it.
    */
   margin: number;
   currency: Currency;
 }
 
 /**
- * УТОЧНЕНИЕ ОТ ЧЕЛОВЕКА. Подставляется вместо типового коэффициента канала.
+ * REFINEMENT FROM THE USER. Substituted for the typical channel coefficient.
  *
- * Смысл не в точности как таковой, а в принадлежности числа: пока в формуле
- * стоит «13–20% теряется по типовым данным», это наша оценка его бизнеса. Как
- * только он сказал «у нас теряется примерно 7%», число становится его, и
- * спорить с ним он будет уже не с нами, а с собственной памятью.
+ * The point is not precision as such but ownership of the number: while the
+ * formula says "13–20% is lost per typical data", it is our estimate of their
+ * business. Once they say "we lose about 7%", the number becomes theirs, and
+ * they will argue not with us but with their own memory.
  */
 export interface Refinement {
-  /** доля потока, теряемая на участке (канал leak) */
+  /** share of the flow lost at this area (leak channel) */
   share?: number;
-  /** часов в неделю на ручную работу (канал time) */
+  /** hours per week of manual work (time channel) */
   hoursPerWeek?: number;
-  /** сколько раз в ГОД случается событие (канал risk) */
+  /** how many times per YEAR the event happens (risk channel) */
   timesPerYear?: number;
 }
 
 export type Refinements = Readonly<Record<string, Refinement>>;
 
-/** Вилка вокруг уточнённого значения: человек помнит, а не выгружает. */
+/** Range around a refined value: the user recalls it, not exports it. */
 function around(value: number): Range {
   return { low: value * (1 - REFINED_TOLERANCE), high: value * (1 + REFINED_TOLERANCE) };
 }
 
-/** Обрезка вилки в границы — вероятность не бывает больше единицы. */
+/** Clamps a range to bounds — a probability cannot exceed one. */
 function clampRange(r: Range, min: number, max: number): Range {
   return { low: Math.min(Math.max(r.low, min), max), high: Math.min(Math.max(r.high, min), max) };
 }
 
 /**
- * СОМНОЖИТЕЛЬ СТРОКИ — ОДНОВРЕМЕННО ПОДПИСЬ И ЧИСЛО.
+ * A LINE FACTOR IS BOTH A LABEL AND A NUMBER.
  *
- * 🔴 ПЕРЕПИСАНО ПОСЛЕ ДВУХ НЕЗАВИСИМЫХ РЕВЬЮ. Раньше `factors` были ТЕКСТОМ
- * рядом с суммой, а сумма жила отдельной переменной и потом ещё трижды
- * масштабировалась — перекрытием, потолком выручки, общим потолком. Подписи при
- * этом не менялись никогда. Замеры на боевом коде:
- *   • «35 заявок × 13–20% × 22–30% × $1,2k» → перемножается в $1 201–2 520,
- *     а справа стояло «$858–1,8k»;
- *   • «3–5 ч/нед × 4,33 × $10–$15» → $130–325, справа «$4–10». Расхождение 34×;
- *   • две строки с ПОБУКВЕННО одинаковыми множителями показывали $286–714 и
- *     $157–393 — разницу давал невидимый коэффициент перекрытия 0,55.
+ * 🔴 `factors` used to be TEXT next to the sum, while the sum lived in a
+ * separate variable and was then scaled three more times — by the overlap, the
+ * revenue cap and the overall cap. The labels never changed. Measurements on
+ * production code:
+ *   • "35 leads × 13–20% × 22–30% × $1.2k" → multiplies to $1,201–2,520,
+ *     while the right side showed "$858–1.8k";
+ *   • "3–5 h/week × 4.33 × $10–$15" → $130–325, the right side "$4–10". A 34× gap;
+ *   • two lines with LITERALLY identical factors showed $286–714 and
+ *     $157–393 — the difference came from an invisible overlap coefficient 0.55.
  *
- * Страница обещает «каждая строка раскладывается на множители — можно
- * пересчитать самому». Пока хоть один множитель невидим, это обещание — ровно
- * та подтасовка, которую скептик и ищет: он проверит первую строку за двадцать
- * секунд и дальше читать не станет.
+ * The page promises "every line breaks down into factors — you can recompute
+ * it yourself". While even one factor is invisible, that promise is exactly
+ * the sleight of hand a sceptic looks for: they check the first line in twenty
+ * seconds and read no further.
  *
- * Теперь `mul` — число, а `amount` строки ВЫВОДИТСЯ произведением. Ни одно
- * масштабирование не может пройти мимо экрана: чтобы изменить сумму, надо
- * добавить видимый множитель. Замок — `factors.test.ts`, прогон по всей сетке
- * пресетов × всем симптомам: `|Π(mul) − amount| / amount < 1e-9`.
+ * Now `mul` is a number and the line's `amount` is DERIVED as the product. No
+ * scaling can bypass the screen: to change the sum one must add a visible
+ * factor. Lock — `factors.test.ts`, a run over the whole preset grid × all
+ * symptoms: `|Π(mul) − amount| / amount < 1e-9`.
  */
 export interface Factor {
   label: string;
   value: string;
-  /** числовой множитель: произведение ВСЕХ множителей строки = `amount` */
+  /** numeric factor: the product of ALL factors of the line = `amount` */
   mul: Range;
   /**
-   * Участвует ли множитель в подсчёте ЧАСОВ (канал `time`).
-   * Часы — произведение только `hourly`-множителей: ставка часа и доля
-   * реализуемости переводят часы в деньги, но количества работы не меняют.
+   * Whether the factor takes part in computing HOURS (`time` channel).
+   * Hours are the product of `hourly` factors only: the hourly rate and the
+   * realisable share convert hours into money but do not change the amount of work.
    */
   hourly?: boolean;
 }
 
 const scalar = (v: number): Range => ({ low: v, high: v });
 
-/** Произведение множителей. `only` отбирает подмножество (часы). */
+/** Product of factors. `only` selects a subset (hours). */
 function productOf(factors: readonly Factor[], only?: (f: Factor) => boolean): Range {
   let acc: Range = { low: 1, high: 1 };
   for (const f of factors) if (!only || only(f)) acc = mulRange(acc, f.mul);
@@ -132,13 +132,13 @@ function productOf(factors: readonly Factor[], only?: (f: Factor) => boolean): R
 const isHourly = (f: Factor): boolean => f.hourly === true;
 
 /**
- * ЕДИНСТВЕННЫЙ СПОСОБ ИЗМЕНИТЬ СУММУ СТРОКИ — добавить ВИДИМЫЙ множитель.
+ * THE ONLY WAY TO CHANGE A LINE'S SUM is to add a VISIBLE factor.
  *
- * Перекрытие и потолки проходят только через эту функцию, поэтому невидимого
- * масштабирования в модели больше нет конструктивно, а не по договорённости.
- * `hourly` решает, меняет ли множитель ещё и количество часов: перекрытие и
- * предел рабочего времени — да (это те же часы), пределы по прибыли — нет
- * (выручка не влияет на то, сколько человек работает руками).
+ * The overlap and the caps go only through this function, so invisible scaling
+ * is absent from the model by construction, not by convention. `hourly`
+ * decides whether the factor also changes the number of hours: the overlap and
+ * the working-time limit do (they are the same hours), profit limits do not
+ * (revenue does not affect how much manual work people do).
  */
 function applyFactor(line: LossLine, label: string, k: number, hourly: boolean): void {
   if (k >= 1) return;
@@ -152,91 +152,94 @@ export interface LossLine {
   nodeId: string;
   zone: ZoneId;
   channel: LossChannel;
-  /** название симптома — заголовок строки */
+  /** symptom name — the line title */
   title: string;
-  /** «откуда это число» одним предложением */
+  /** "where this number comes from" in one sentence */
   evidence: string;
-  /** сомножители по порядку: их произведение и даёт `amount` */
+  /** factors in order: their product gives `amount` */
   factors: Factor[];
-  /** деньги в месяц, в валюте показа, БЕЗ округления. ВЫВОДИТСЯ из `factors` */
+  /** money per month, in the display currency, NOT rounded. DERIVED from `factors` */
   amount: Range;
-  /** часы в месяц — только для канала `time`. ВЫВОДИТСЯ из `hourly`-множителей */
+  /** hours per month — `time` channel only. DERIVED from `hourly` factors */
   hours: Range | null;
   /**
-   * Верхняя граница доли потока — для каскада перекрытия.
+   * Upper bound of the flow share — for the overlap cascade.
    *
-   * 🔴 Раньше доля восстанавливалась обратной арифметикой из суммы
-   * (`amount.high / выручка`) и держалась на том, что в строке ровно четыре
-   * известных множителя. Появление маржи в формуле сломало бы её МОЛЧА: каскад
-   * стал бы считать долей потока величину, уменьшенную на маржу. Храним исходную.
+   * 🔴 The share used to be reconstructed by reverse arithmetic from the sum
+   * (`amount.high / revenue`), relying on the line having exactly four known
+   * factors. Adding margin to the formula would have broken it SILENTLY: the
+   * cascade would treat a margin-reduced value as the flow share. We store the
+   * original.
    *
-   * Берётся ВЕРХНЯЯ граница, а не середина: каскад по верхней даёт более
-   * сильную скидку на двойной счёт, то есть модель ошибается в сторону
-   * недооценки. Это осознанный выбор — он же записан в шапке `estimates.ts`.
+   * The UPPER bound is taken, not the midpoint: a cascade on the upper bound
+   * gives a stronger discount for double counting, i.e. the model errs towards
+   * underestimation. This is a deliberate choice, also stated in the header of
+   * `estimates.ts`.
    */
   shareHigh: number;
-  /** true — тот же узел уже посчитан более дорогой строкой */
+  /** true — the same node is already counted by a more expensive line */
   absorbed: boolean;
-  /** true — коэффициент подставил сам человек, а не типовой справочник */
+  /** true — the coefficient was supplied by the user, not by the typical reference table */
   refined: boolean;
   /**
-   * Сумма по ТИПОВЫМ коэффициентам, без уточнений. Нужна только для порядка
-   * строк: сортировка по текущей сумме заставляла строку прыгать из-под пальца
-   * сразу после уточнения — человек нажал «3%», и строка ускакала вниз списка.
+   * Sum with TYPICAL coefficients, without refinements. Needed only for line
+   * order: sorting by the current sum made a line jump from under the finger
+   * right after a refinement — the user tapped "3%" and the line leapt down the list.
    */
   baseHigh: number;
 }
 
 export interface Estimate {
-  /** все строки: и посчитанные, и поглощённые дедупликацией */
+  /** all lines: both counted and absorbed by deduplication */
   lines: LossLine[];
-  /** сумма денег в месяц, неокруглённая */
+  /** money per month, not rounded */
   money: Range;
-  /** сумма денег, округлённая шагом валюты — то, что видит человек */
+  /** money rounded to the currency step — what the user sees */
   moneyRounded: Range;
-  /** сумма часов ручного труда в месяц */
+  /** total hours of manual work per month */
   hours: Range;
   currency: Currency;
-  /** сколько ответов легло в основу (симптомы + вопросы масштаба) */
+  /** how many answers the estimate is based on (symptoms + scale questions) */
   answersUsed: number;
   /**
-   * Сколько ОТМЕЧЕННЫХ ПУНКТОВ реально посчитано. Ревью поймало на живом экране:
-   * человек отметил семь галочек и прочитал «Оценка по 10 вашим ответам» — семь
-   * плюс три вопроса масштаба. Арифметика верная, но читается как накрутка,
-   * потому что нигде не объяснена. Теперь на экране называются оба числа.
+   * How many TICKED ITEMS were actually counted. Seen on a live screen: the user
+   * ticked seven boxes and read "Estimate based on 10 of your answers" — seven
+   * plus three scale questions. The arithmetic is right but reads as padding
+   * because it is explained nowhere. Now the screen names both numbers.
    */
   symptomsUsed: number;
   /**
-   * Сработал ли потолок здравого смысла и по чему именно. Не молчим: срезанная
-   * оценка и оценка «как посчиталось» — разные утверждения, и человек вправе
-   * знать, что верхняя граница упёрлась в размер его же компании.
+   * Whether a sanity cap triggered and on what. We do not stay silent: a capped
+   * estimate and an "as computed" estimate are different statements, and the
+   * user has the right to know that the upper bound hit the size of their own
+   * company.
    */
   capped: { time: boolean; money: boolean };
   /**
-   * Оценка мельче одного шага валюты. Показывать её числом нельзя: округление
-   * превратило бы $2,59 в «$100–200». Экран в этом случае говорит «меньше
-   * <шаг>», а не выдумывает сумму.
+   * The estimate is smaller than one currency step. It cannot be shown as a
+   * number: rounding would turn $2.59 into "$100–200". In this case the screen
+   * says "less than <step>" instead of inventing a sum.
    */
   belowStep: boolean;
   /**
-   * Точность оценки: сколько строк посчитано по СВОИМ числам человека.
-   * Это и есть смысл повторного прохода — вилка сужается по мере уточнения,
-   * и результат перестаёт быть нашей типовой прикидкой.
+   * Estimate precision: how many lines are computed from the user's OWN numbers.
+   * This is the point of a second pass — the range narrows with refinement and
+   * the result stops being our typical guess.
    */
   precision: {
     refined: number;
     total: number;
-    /** во сколько раз верх отличается от низа: 2,4 — типовая, 1,4 — уточнённая */
+    /** how many times the top exceeds the bottom: 2.4 — typical, 1.4 — refined */
     spread: number;
   };
 }
 
 /**
- * Множитель ручного труда от штата. Ограничен `cap`: линейный рост на большом
- * штате выдаёт числа, в которые владелец не поверит, — а неверие стоит дороже
- * недооценки.
+ * Manual-work multiplier from headcount. Bounded by `cap`: linear growth on a
+ * large headcount yields numbers the owner will not believe — and disbelief
+ * costs more than underestimation.
  */
-/** Сколько вопросов о масштабе задаётся — входит в «оценка по N ответам». */
+/** Number of scale questions asked — part of "estimate based on N answers". */
 export const SCALE_QUESTION_COUNT = SCALE_QUESTIONS.length;
 
 export function staffFactor(employees: number): number {
@@ -244,26 +247,26 @@ export function staffFactor(employees: number): number {
   return Math.min(STAFF_SCALING.cap, 1 + above * STAFF_SCALING.perPersonAboveBaseline);
 }
 
-/** Месячная выручка по ответам масштаба. */
+/** Monthly revenue from the scale answers. */
 export function monthlyRevenue(scale: ScaleAnswers): Range {
   return mulRange({ low: scale.leads, high: scale.leads }, mulRange(CONVERSION, { low: scale.check, high: scale.check }));
 }
 
 /**
- * Месячная ВАЛОВАЯ ПРИБЫЛЬ — то, чем меряются и потери, и потолки.
+ * Monthly GROSS PROFIT — the yardstick for both losses and caps.
  *
- * Именно она, а не выручка: потерянная сделка забирает из компании прибыль с
- * неё, а не всю сумму счёта — товар по несостоявшемуся заказу не куплен, работа
- * не сделана.
+ * Profit, not revenue: a lost deal takes from the company the profit on it,
+ * not the whole invoice amount — the goods for an order that never happened
+ * were not bought, the work was not done.
  */
 export function monthlyProfit(scale: ScaleAnswers): Range {
   return scaleRange(monthlyRevenue(scale), scale.margin);
 }
 
 /**
- * Множитель ручного труда от ОБЪЁМА заказов — для работ «на каждый заказ».
- * Ограничен с обеих сторон: линейная экстраполяция на краях шкалы выдаёт числа,
- * которым не поверят.
+ * Manual-work multiplier from order VOLUME — for "per order" work.
+ * Bounded on both sides: linear extrapolation at the edges of the scale yields
+ * numbers nobody will believe.
  */
 export function volumeFactor(leads: number): number {
   const raw = leads / VOLUME_BASELINE_LEADS;
@@ -271,8 +274,9 @@ export function volumeFactor(leads: number): number {
 }
 
 /**
- * Минимальный фонд оплаты труда по ответам: штат × часы в месяце × НИЖНЯЯ
- * ставка часа. Нижняя намеренно: гард ловит явное противоречие, а не спорит.
+ * Minimum payroll from the answers: headcount × hours per month × LOWER hourly
+ * rate. Lower on purpose: the guard catches an obvious contradiction, it does
+ * not argue.
  */
 export function minimumPayroll(scale: ScaleAnswers): number {
   return scale.employees * CAPACITY.hoursPerEmployeeMonth * hourlyCostIn(scale.employees, scale.currency).low;
@@ -280,16 +284,16 @@ export function minimumPayroll(scale: ScaleAnswers): number {
 
 export interface Consistency {
   ok: boolean;
-  /** верхняя граница месячной валовой прибыли по ответам */
+  /** upper bound of monthly gross profit from the answers */
   profitHigh: number;
-  /** минимальный фонд оплаты труда по ответам */
+  /** minimum payroll from the answers */
   payroll: number;
 }
 
 /**
- * Сходятся ли ответы между собой. См. `PAYROLL_COVERAGE`: если валовая прибыль
- * не покрывает даже половины минимального фонда оплаты труда, дальше считать
- * нечего — любая оценка потерь получится больше самой компании.
+ * Whether the answers agree with each other. See `PAYROLL_COVERAGE`: if gross
+ * profit does not cover even half of the minimum payroll, there is nothing
+ * left to compute — any loss estimate would exceed the company itself.
  */
 export function consistencyOf(scale: ScaleAnswers): Consistency {
   const profitHigh = monthlyProfit(scale).high;
@@ -298,15 +302,15 @@ export function consistencyOf(scale: ScaleAnswers): Consistency {
 }
 
 /**
- * СКОЛЬКО ДЕНЕГ У КОМПАНИИ В МЕСЯЦ ПО ОТВЕТАМ — основа общего среза в
- * `estimate()` и инварианта «итог не больше разумной доли денег компании»
- * (замок в estimate.test.ts).
+ * HOW MUCH MONEY THE COMPANY HAS PER MONTH ACCORDING TO THE ANSWERS — the base
+ * of the overall cap in `estimate()` and of the invariant "the total does not
+ * exceed a reasonable share of the company's money" (lock in estimate.test.ts).
  *
- * Обычно это валовая прибыль по заявкам. Но когда ответы расходятся (фонд
- * оплаты больше прибыли), команда оплачивается деньгами, которых по заявкам не
- * видно, — и срез по одной прибыли давал множитель до 0,006: «267 часов стоят
- * меньше $100» (аудит 24.09). Тогда основа — минимальный фонд оплаты: он по
- * ответам существует, и часы оплачиваются из него.
+ * Normally this is gross profit from leads. But when the answers disagree
+ * (payroll exceeds profit), the team is paid with money not visible from the
+ * leads — and a cap on profit alone gave a multiplier down to 0.006: "267
+ * hours cost less than $100". Then the base is the minimum payroll: it exists
+ * per the answers, and the hours are paid from it.
  */
 export function moneyBase(scale: ScaleAnswers): number {
   const c = consistencyOf(scale);
@@ -314,7 +318,7 @@ export function moneyBase(scale: ScaleAnswers): number {
 }
 
 function leakFactors(scale: ScaleAnswers, severity: 1 | 2 | 3, refined?: Refinement): Factor[] {
-  // уточнённая доля вытесняет типовую: число становится числом человека
+  // a refined share replaces the typical one: the number becomes the user's own
   const share = refined?.share !== undefined ? around(refined.share) : LEAK_SHARE[severity];
   const profitPerDeal = scale.check * scale.margin;
   return [
@@ -322,10 +326,10 @@ function leakFactors(scale: ScaleAnswers, severity: 1 | 2 | 3, refined?: Refinem
     { label: 'теряется', value: formatPercentRange(share), mul: share },
     { label: 'доходит до сделки', value: formatPercentRange(CONVERSION), mul: CONVERSION },
     /**
-     * 🔴 НЕ «средний чек», А ПРИБЫЛЬ С ЗАКАЗА. Разница видна на экране числом:
-     * при чеке $1 200 и марже 40% здесь стоит $480. Это снимает главное
-     * возражение опытного владельца — «вы считаете мне оборот и называете его
-     * потерями» — до того, как он успеет его произнести.
+     * 🔴 NOT THE "average check" BUT THE PROFIT PER ORDER. The difference is
+     * visible on screen as a number: with a $1,200 check and 40% margin this shows
+     * $480. It removes an experienced owner's main objection — "you count my
+     * turnover and call it losses" — before they get to voice it.
      */
     {
       label: 'прибыль с заказа',
@@ -345,8 +349,8 @@ function timeFactors(
     refined?.hoursPerWeek !== undefined ? around(refined.hoursPerWeek) : MANUAL_HOURS_PER_WEEK[severity];
   const staff = staffFactor(scale.employees);
   const volume = volumeSensitive ? volumeFactor(scale.leads) : 1;
-  /* ставка приходит УЖЕ в валюте показа: у рынка с прописанными ставками курс к
-     ней не применяется (см. `hourlyCostIn`) */
+  /* the rate arrives ALREADY in the display currency: for a market with
+     explicit rates no exchange rate is applied to it (see `hourlyCostIn`) */
   const rate = hourlyCostIn(scale.employees, scale.currency);
   return [
     {
@@ -368,10 +372,10 @@ function timeFactors(
       mul: rate,
     },
     /**
-     * 🔴 КОЭФФИЦИЕНТ РЕАЛИЗУЕМОСТИ — ОТВЕТ НА «ЭТО ЖЕ ЗАРПЛАТА, КОТОРУЮ Я И ТАК
-     * ПЛАЧУ». Часы показываются полностью, а в деньги переводится только та их
-     * часть, которая реально возвращается в компанию. Множитель видимый: он
-     * работает как знак добросовестности расчёта, а не как поправка в подвале.
+     * 🔴 THE REALISABLE SHARE ANSWERS "THIS IS PAYROLL I PAY ANYWAY". Hours are
+     * shown in full, and only the part that actually returns to the company is
+     * converted into money. The factor is visible: it works as a sign of an
+     * honest calculation, not as a footnote adjustment.
      */
     { label: 'превращается в деньги', value: formatPercentRange(RECOVERY), mul: RECOVERY },
   ];
@@ -379,13 +383,13 @@ function timeFactors(
 
 function riskFactors(scale: ScaleAnswers, severity: 1 | 2 | 3, refined?: Refinement): Factor[] {
   /**
-   * Человеку проще вспомнить «сколько раз в год», чем назвать вероятность за
-   * месяц. Переводим: 12 раз в год = каждый месяц = 1,0; 3 раза = 0,25.
+   * It is easier to recall "how many times a year" than to state a monthly
+   * probability. We convert: 12 times a year = every month = 1.0; 3 times = 0.25.
    *
-   * 🔴 ОБРЕЗКА ПОСЛЕ РАЗМЫТИЯ, А НЕ ДО. Было `around(Math.min(1, n/12))`: выбор
-   * «каждый месяц» давал `around(1)` и на экран выходила «вероятность в месяц
-   * 82–118%». Вероятность больше ста процентов убивает доверие мгновеннее
-   * любого спорного коэффициента.
+   * 🔴 CLAMP AFTER WIDENING, NOT BEFORE. It used to be
+   * `around(Math.min(1, n/12))`: choosing "every month" gave `around(1)` and the
+   * screen showed "probability per month 82–118%". A probability above one
+   * hundred percent kills trust faster than any debatable coefficient.
    */
   const prob =
     refined?.timesPerYear !== undefined
@@ -404,21 +408,22 @@ function riskFactors(scale: ScaleAnswers, severity: 1 | 2 | 3, refined?: Refinem
   ];
 }
 
-/** «1,25» → «×1,25»; хвостовые нули убираем — они читаются как ложная точность. */
+/** "1,25" → "×1,25"; trailing zeros are removed — they read as false precision. */
 function fmtMul(value: number): string {
   return value.toFixed(2).replace(/0$/, '').replace(/[.,]$/, '').replace('.', ',');
 }
 
 /**
- * Считает оценку по выбранным симптомам.
+ * Computes the estimate for the selected symptoms.
  *
- * Порядок строк — по убыванию верхней границы: экран открывается самым дорогим,
- * а не первым отмеченным.
+ * Lines are ordered by descending upper bound: the screen opens with the most
+ * expensive one, not the first ticked.
  */
 /**
- * `lookup` — точка подмены для тестов: дедупликацию «два симптома в один узел»
- * иначе нечем проверить, потому что боевой конфиг таких пар не содержит. Замок
- * на правило важнее, чем чистота сигнатуры: правило переживёт конфиг.
+ * `lookup` is a substitution point for tests: the "two symptoms into one node"
+ * deduplication cannot be tested otherwise, because the production config has
+ * no such pairs. A lock on the rule matters more than a clean signature: the
+ * rule will outlive the config.
  */
 export function estimate(
   symptomIds: readonly string[],
@@ -432,8 +437,9 @@ export function estimate(
     const mapping = lookup(id);
     const symptom = symptomById(id);
     const node = mapping ? nodeById(mapping.nodeId) : undefined;
-    // симптом без маппинга или с битым узлом молча не исчезает: он не считается,
-    // но и не ломает экран — расхождение видно тестом `estimate.test.ts`
+    // a symptom without a mapping or with a broken node does not vanish silently:
+    // it is not counted, but it does not break the screen either — the mismatch is
+    // caught by the `estimate.test.ts` test
     if (!mapping || !symptom || !node) continue;
 
     const refined = refinements[id];
@@ -443,7 +449,7 @@ export function estimate(
       : riskFactors(scale, mapping.severity, r);
 
     const factors = build(refined);
-    // порядок строк фиксируется типовым расчётом — см. `baseHigh`
+    // line order is fixed by the typical calculation — see `baseHigh`
     const baseHigh = refined ? productOf(build(undefined)).high : productOf(factors).high;
     const share = refined?.share !== undefined ? around(refined.share) : LEAK_SHARE[mapping.severity];
 
@@ -464,12 +470,12 @@ export function estimate(
     });
   }
 
-  // сортировка по ТИПОВОЙ величине: порядок не должен меняться от уточнения,
-  // иначе строка убегает из-под пальца ровно в момент нажатия
+  // sort by the TYPICAL value: order must not change on refinement, otherwise
+  // the line runs from under the finger at the very moment of the tap
   raw.sort((a, b) => b.baseHigh - a.baseHigh);
 
-  // дедупликация max-per-node: первая строка узла (самая дорогая после сортировки)
-  // идёт в сумму, последующие помечаются absorbed
+  // max-per-node deduplication: the first line of a node (the most expensive
+  // after sorting) goes into the total, subsequent ones are marked absorbed
   const seenNodes = new Set<string>();
   for (const line of raw) {
     if (seenNodes.has(line.nodeId)) line.absorbed = true;
@@ -477,18 +483,19 @@ export function estimate(
   }
 
   /**
-   * ПЕРЕКРЫТИЕ: симптомы одной группы описывают одну потерю разными словами.
+   * OVERLAP: symptoms of one group describe the same loss in different words.
    *
-   * Для потока (`leak`) доли складываются КАСКАДНО — каждая следующая берётся
-   * от остатка: `1 − Π(1 − share)`. Замер до правки: три симптома про входящий
-   * поток давали до 52% всех заявок, то есть больше половины потока «не доходит
-   * до работы» — при том, что выручка в той же модели считается со всего потока.
+   * For flow (`leak`) the shares are combined as a CASCADE — each next one is
+   * taken from the remainder: `1 − Π(1 − share)`. Measured before the fix: three
+   * symptoms about the inbound flow gave up to 52% of all leads, i.e. more than
+   * half of the flow "never reaches work" — while revenue in the same model is
+   * computed from the whole flow.
    *
-   * Для труда (`time`) каскад бессмыслен (часы — не остаток), поэтому второй и
-   * последующие симптомы группы входят с понижающим коэффициентом.
+   * For labour (`time`) a cascade is meaningless (hours are not a remainder), so
+   * the second and subsequent symptoms of a group enter with a reducing coefficient.
    *
-   * Коэффициент применяется К СТРОКЕ, а не к итогу: только так разбивка на
-   * экране продолжает сходиться с числом в шапке.
+   * The coefficient is applied TO THE LINE, not to the total: only then does the
+   * on-screen breakdown keep adding up to the number in the header.
    */
   const groups = new Map<string, LossLine[]>();
   for (const line of raw) {
@@ -499,18 +506,18 @@ export function estimate(
   }
   for (const lines of groups.values()) {
     if (lines.length < 2) continue;
-    // самый дорогой идёт первым и остаётся целым — уменьшаются добавки к нему
+    // the most expensive goes first and stays whole — the additions to it are reduced
     lines.sort((a, b) => b.amount.high - a.amount.high);
     if (lines[0]!.channel === 'leak') {
       /**
-       * Каскад: первая строка берёт свою долю от полного потока, вторая — от
-       * оставшегося, третья — от остатка после двух. Множитель строки — это
-       * произведение «остатков» всех предыдущих.
+       * Cascade: the first line takes its share of the full flow, the second — of
+       * what remains, the third — of the remainder after two. A line's multiplier is
+       * the product of the "remainders" of all previous ones.
        *
-       * 🔴 ДОЛЯ БЕРЁТСЯ ИЗ СТРОКИ (`shareMid`), А НЕ ВОССТАНАВЛИВАЕТСЯ ИЗ СУММЫ.
-       * Прежняя обратная арифметика `amount.high / выручка` держалась на том,
-       * что в строке ровно четыре известных множителя, — и молча сломалась бы от
-       * появления маржи в формуле.
+       * 🔴 THE SHARE IS TAKEN FROM THE LINE (`shareMid`), NOT RECONSTRUCTED FROM THE
+       * SUM. The earlier reverse arithmetic `amount.high / revenue` relied on the
+       * line having exactly four known factors — and would have broken silently once
+       * margin entered the formula.
        */
       let остаток = 1;
       for (const line of lines) {
@@ -530,24 +537,24 @@ export function estimate(
     lines.reduce((acc, l) => acc + (pick(l)?.high ?? 0), 0);
 
   /**
-   * ПОТОЛОК ЁМКОСТИ — СЖИМАЕТ СТРОКИ, А НЕ ИТОГ.
+   * THE CAPACITY CAP COMPRESSES THE LINES, NOT THE TOTAL.
    *
-   * 🔴 ПЕРЕПИСАНО ПОСЛЕ РЕВЬЮ. Прежняя версия зажимала только итоговое число, и
-   * это давало три лжи сразу (все замерены на живом коде):
-   *  1. столбик в разбивке переставал сходиться с шапкой — расхождение до ×52,
-   *     а страница ровно это и обещает: «пересчитайте сами»;
-   *  2. при `low > ceiling` низ тоже становился потолком, и вилка схлопывалась
-   *     в точку — при том что подпись утверждала «ограничена ВЕРХНЯЯ граница»;
-   *  3. часы срезались, а деньги за те же часы — нет: на одном экране два
-   *     разных количества работы.
+   * 🔴 The earlier version clamped only the total, which produced three lies at
+   * once (all measured on live code):
+   *  1. the breakdown column stopped adding up to the header — a gap of up to
+   *     ×52, while the page promises exactly this: "recompute it yourself";
+   *  2. with `low > ceiling` the bottom also became the cap and the range
+   *     collapsed to a point — while the label claimed "the UPPER bound is limited";
+   *  3. hours were cut but the money for the same hours was not: two different
+   *     amounts of work on one screen.
    *
-   * Теперь коэффициент сжатия применяется к каждой строке, и инвариант
-   * «сумма строк = итог» держится при любом раскладе.
+   * Now the compression coefficient is applied to every line, and the invariant
+   * "sum of lines = total" holds in any configuration.
    *
-   * Каналы ограничиваются РАЗНЫМ: ручной труд упирается в фонд времени, потери
-   * потока и рисковые события — в выручку. Считать затраты на труд долей
-   * выручки было ошибкой: одна строка «3–5 ч/нед × $10–15» давала итог НИЖЕ
-   * самой себя.
+   * Channels are limited by DIFFERENT things: manual work hits the time budget,
+   * flow losses and risk events hit revenue. Treating labour costs as a share of
+   * revenue was a mistake: a single line "3–5 h/week × $10–15" gave a total
+   * BELOW itself.
    */
   const timeCeiling = scale.employees * CAPACITY.hoursPerEmployeeMonth * CAPACITY.maxShareOfTime;
   const profitCeiling = monthlyProfit(scale).high * CAPACITY.maxShareOfMargin;
@@ -555,7 +562,7 @@ export function estimate(
   const hoursHigh = sumHigh(counted(), (l) => l.hours);
   const kTime = hoursHigh > timeCeiling && hoursHigh > 0 ? timeCeiling / hoursHigh : 1;
   if (kTime < 1) {
-    // деньги канала `time` — это те же часы по ставке, они сжимаются вместе
+    // money of the `time` channel is the same hours at the rate, they shrink together
     for (const line of raw) if (line.hours) applyFactor(line, 'предел рабочего времени', kTime, true);
   }
 
@@ -572,31 +579,34 @@ export function estimate(
   }
 
   /**
-   * ОБЩИЙ СРЕЗ: итог всех каналов, включая труд, не больше
-   * `maxTotalShareOfMargin` × `moneyBase`. Заведён против «852% выручки» у
-   * микро-компании.
+   * OVERALL CAP: the total of all channels, labour included, does not exceed
+   * `maxTotalShareOfMargin` × `moneyBase`. Introduced against "852% of revenue"
+   * for a micro-company.
    *
-   * 🔴 ВОЗВРАЩЁН 24.09 — УДАЛЕНИЕ «КАК ДЕКОРАТИВНОГО» БЫЛО ОШИБКОЙ. Тогда замер
-   * показал, что на пресетах срез не связывает ни разу, и мутация «снять его»
-   * пережила набор. Вывод «гард ничего не стережёт» оказался неверным: на
-   * пресетах инвариант держался ДИСКРЕТНОСТЬЮ СЕТКИ, а не конструкцией. Аудит:
-   * максимум на сетке 0,792 при пороге 0,8; вне сетки (₾, 8 человек, 100
-   * заявок, маржа 0,15, чек ₾2 987, все симптомы, максимум уточнений) — 0,8025;
-   * правка ставки ₽ до 5 человек 600–900 → 600–1000 давала 2 010 превышений,
-   * `PAYROLL_COVERAGE` 0,5 → 0,35 — 36 115, и все тесты были зелёными. Урок:
-   * гард, не связывающий на пресетах, ещё не декоративный — проверяй вне сетки и
-   * под правкой конфига. Замки: сцена вне сетки, где срез связывает ИМЕННО, и
-   * «на пресетах срез не связывает» (аварийный тормоз, а не формула ответа).
+   * 🔴 RESTORED — REMOVING IT AS "DECORATIVE" WAS A MISTAKE. At the time a
+   * measurement showed that the cap never binds on the presets, and the
+   * mutation "remove it" survived the suite. The conclusion "the guard guards
+   * nothing" was wrong: on the presets the invariant held thanks to the
+   * DISCRETENESS OF THE GRID, not by construction. Findings: maximum on the grid
+   * 0.792 against a 0.8 threshold; off the grid (₾, 8 people, 100 leads, margin
+   * 0.15, check ₾2,987, all symptoms, maximum refinements) — 0.8025; changing
+   * the ₽ rate for up to 5 people 600–900 → 600–1000 gave 2,010 violations,
+   * `PAYROLL_COVERAGE` 0.5 → 0.35 gave 36,115, and all tests were green. Lesson:
+   * a guard that does not bind on the presets is not yet decorative — check off
+   * the grid and under config edits. Locks: an off-grid scene where SPECIFICALLY
+   * this cap binds, and "the cap does not bind on the presets" (an emergency
+   * brake, not the answer formula).
    *
-   * Основа — `moneyBase`, а не прибыль: на расходящихся ответах срез по одной
-   * прибыли давал ×0,006 («267 часов дешевле $100»). Отсюда и две подписи:
-   * согласованные — «предел вашей прибыли», расходящиеся — «предел размера
-   * компании» (основа там — фонд оплаты, а не прибыль).
+   * The base is `moneyBase`, not profit: on disagreeing answers a cap on profit
+   * alone gave ×0.006 ("267 hours cheaper than $100"). Hence two labels:
+   * consistent answers — "limit of your profit", disagreeing ones — "limit of
+   * company size" (the base there is payroll, not profit).
    *
-   * 🔴 ЧАСЫ НЕ ТРОГАЕМ (`hourly: false`). Прежний общий множитель сжимал и часы:
-   * замер ревью — семь симптомов про ручной труд давали «5–9 часов», а те же
-   * семь плюс ещё семь про поток и риски — «4–9 часов». Человек отмечал БОЛЬШЕ
-   * боли и получал МЕНЬШЕ часов. Часы ограничены только фондом времени.
+   * 🔴 HOURS ARE NOT TOUCHED (`hourly: false`). The earlier common multiplier
+   * compressed hours too: measured — seven symptoms about manual work gave
+   * "5–9 hours", while the same seven plus seven more about flow and risks gave
+   * "4–9 hours". The user marked MORE pain and got FEWER hours. Hours are
+   * limited only by the time budget.
    */
   const totalHigh = sumHigh(counted(), (l) => l.amount);
   const totalCeiling = moneyBase(scale) * CAPACITY.maxTotalShareOfMargin;
@@ -608,7 +618,7 @@ export function estimate(
 
   const capped = { time: kTime < 1, money: kMoney < 1 || kTotal < 1 };
 
-  // итог собирается ПОСЛЕ сжатия — из тех же строк, что видит человек
+  // the total is assembled AFTER compression — from the same lines the user sees
   let money: Range = { low: 0, high: 0 };
   let hours: Range = { low: 0, high: 0 };
   for (const line of counted()) {
@@ -620,21 +630,21 @@ export function estimate(
     lines: raw,
     money,
     /**
-     * Ноль остаётся нулём. `roundRange` поднимает низ до шага валюты — это
-     * верно для оценки, но при пустом выборе выдало бы «$100–200 в месяц»
-     * там, где человек не отметил ни одного симптома.
+     * Zero stays zero. `roundRange` lifts the bottom to the currency step — right
+     * for an estimate, but with an empty selection it would produce "$100–200 per
+     * month" where the user ticked no symptom at all.
      */
     moneyRounded: money.high > 0 ? roundRange(money, scale.currency.step) : { low: 0, high: 0 },
     belowStep: money.high > 0 && isBelowStep(money, scale.currency.step),
     hours,
     currency: scale.currency,
     /**
-     * Вопросы масштаба + СЧИТАЮЩИЕСЯ симптомы.
+     * Scale questions + COUNTED symptoms.
      *
-     * 🔴 Раньше брались все переданные id, включая неизвестные: набор из двух
-     * опечаток и одного настоящего симптома давал «Оценка по 6 вашим ответам»
-     * при одной строке в разбивке. Число под приговором обязано совпадать с тем,
-     * что человек реально видит.
+     * 🔴 All passed ids used to be taken, including unknown ones: a set of two
+     * typos and one real symptom gave "Estimate based on 6 of your answers" with
+     * one line in the breakdown. The number under the verdict must match what the
+     * user actually sees.
      */
     answersUsed: new Set(raw.map((l) => l.symptomId)).size + SCALE_QUESTION_COUNT,
     symptomsUsed: new Set(raw.map((l) => l.symptomId)).size,
@@ -648,20 +658,20 @@ export function estimate(
 }
 
 /**
- * Первые шаги по самым дорогим зонам.
+ * First steps for the most expensive zones.
  *
- * 🔴 ВЫНЕСЕНО ИЗ КОМПОНЕНТА. Пока выбор жил внутри `ResultScreen`, его не
- * проверял никто: ревью провело мутации `MAX_STEPS = 0` (блок «С чего начинают»
- * пустеет на живой странице) и `stepForZone → FIRST_STEPS[0]` (все три шага
- * одинаковые) — обе пережили полный набор тестов. Логика экрана обязана жить
- * там, где на неё можно поставить замок.
+ * 🔴 MOVED OUT OF THE COMPONENT. While the choice lived inside `ResultScreen`
+ * nobody tested it: the mutations `MAX_STEPS = 0` (the "Where to start" block
+ * goes empty on the live page) and `stepForZone → FIRST_STEPS[0]` (all three
+ * steps identical) both survived the full test suite. Screen logic must live
+ * where a lock can be put on it.
  */
 export function pickSteps(est: Estimate): FirstStep[] {
   const seen = new Set<ZoneId>();
   const steps: FirstStep[] = [];
   for (const { zone } of zoneTotals(est)) {
-    // лимит проверяется ДО добавления: иначе `MAX_STEPS = 0` всё равно давал
-    // один шаг, и мутация «обнулить лимит» переживала тест
+    // the limit is checked BEFORE adding: otherwise `MAX_STEPS = 0` still gave one
+    // step and the "zero the limit" mutation survived the test
     if (steps.length >= MAX_STEPS) break;
     if (seen.has(zone)) continue;
     seen.add(zone);
@@ -671,7 +681,7 @@ export function pickSteps(est: Estimate): FirstStep[] {
   return steps;
 }
 
-/** Суммы по зонам — по ним выбираются первые шаги. Только посчитанные строки. */
+/** Sums by zone — the first steps are chosen from them. Counted lines only. */
 export function zoneTotals(est: Estimate): Array<{ zone: ZoneId; amount: Range }> {
   const byZone = new Map<ZoneId, Range>();
   for (const line of est.lines) {

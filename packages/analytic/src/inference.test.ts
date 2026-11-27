@@ -6,8 +6,8 @@ import {
 } from './inference.js';
 
 /**
- * Локальный ГСЧ: `@ops/analytic` не может импортировать `@ops/core` (core зависит
- * от analytic — вышел бы цикл). mulberry32 повторён здесь ТОЛЬКО для тестов.
+ * Local RNG: `@ops/analytic` cannot import `@ops/core` (core depends on
+ * analytic — that would be a cycle). mulberry32 is repeated here ONLY for tests.
  */
 function rng32(seed: number): () => number {
   let a = seed >>> 0;
@@ -20,12 +20,12 @@ function rng32(seed: number): () => number {
   };
 }
 
-/** Экспоненциальная выборка с ИЗВЕСТНОЙ интенсивностью — истина генератора. */
+/** Exponential sample with a KNOWN rate — the generator's truth. */
 function expSample(rng: () => number, rate: number): number {
   return -Math.log(1 - rng()) / rate;
 }
 
-/** Пуассоновский поток на окне [0,T): моменты поступления. */
+/** Poisson flow on the window [0,T): arrival times. */
 function poissonArrivals(rng: () => number, lambda: number, T: number): number[] {
   const out: number[] = [];
   let t = expSample(rng, lambda);
@@ -36,11 +36,11 @@ function poissonArrivals(rng: () => number, lambda: number, T: number): number[]
   return out;
 }
 
-/* ─────────────── А. Внешние якоря: сверка с таблицами, не с собой ─────────────── */
+/* ─────────────── A. External anchors: checked against tables, not against itself ─────────────── */
 
 describe('χ² и точный пуассоновский интервал — против справочных значений', () => {
   it('квантили χ² совпадают с таблицей', () => {
-    // классические табличные значения (двусторонние 95%)
+    // classic tabulated values (two-sided 95%)
     expect(chiSquareQuantile(0.975, 2)).toBeCloseTo(7.3778, 3);
     expect(chiSquareQuantile(0.025, 20)).toBeCloseTo(9.5908, 3);
     expect(chiSquareQuantile(0.975, 22)).toBeCloseTo(36.7807, 3);
@@ -62,26 +62,26 @@ describe('χ² и точный пуассоновский интервал — �
   });
 
   it('при нуле событий нижняя граница РОВНО 0, а верхняя конечна', () => {
-    // нормальное приближение здесь дало бы отрицательную интенсивность
+    // the normal approximation would give a negative rate here
     const ci = poissonRateCi(0, 10);
     expect(ci.lo).toBe(0);
     expect(ci.hi).toBeCloseTo(3.6889 / 10, 4); // χ²_0.975(2)/2 = 3.6889
   });
 });
 
-/* ─────────────── Б. Покрытие: главный DoD фазы ───────────────
+/* ─────────────── B. Coverage: the main acceptance criterion ───────────────
  *
- * Анти-циркулярность: истину знает ГЕНЕРАТОР, оценщик её не видит и не может
- * подсмотреть. Тест, сверяющий оценку с оценкой, доказал бы только то, что
- * функция согласна сама с собой.
+ * Anti-circularity: the GENERATOR knows the truth; the estimator does not see
+ * it and cannot peek. A test checking an estimate against an estimate would
+ * only prove that the function agrees with itself.
  */
 
 describe('покрытие 95%-интервалов на 200 независимых сидах', () => {
   const SEEDS = 200;
 
-  // Замер 2026-07-28: λ 99.0%, τ 95.0%, cv 92.0%. Полосы закреплены ПО ЗАМЕРУ.
-  // λ покрывает выше номинала не по ошибке: точный интервал Garwood консервативен
-  // на дискретном распределении — это его известное свойство, а не подгонка.
+  // Measured: λ 99.0%, τ 95.0%, cv 92.0%. The bands are pinned BY MEASUREMENT.
+  // λ covers above nominal not by mistake: the exact Garwood interval is conservative
+  // on a discrete distribution — a known property, not a fit.
   it('λ: интервал накрывает истину (замер 99.0%, точный интервал консервативен)', () => {
     const TRUE_LAMBDA = 1.4;
     const T = 100;
@@ -111,8 +111,8 @@ describe('покрытие 95%-интервалов на 200 независим�
     const coverage = hits / SEEDS;
     // eslint-disable-next-line no-console
     console.log(`   [покрытие τ] ${hits}/${SEEDS} = ${(coverage * 100).toFixed(1)}%`);
-    // на экспоненциальных данных t-интервал недопокрывает (скошенность) — полоса
-    // закреплена ПО ЗАМЕРУ, а не по номиналу 95%
+    // on exponential data the t-interval under-covers (skewness) — the band is
+    // pinned BY MEASUREMENT, not by the nominal 95%
     expect(coverage).toBeGreaterThanOrEqual(0.88);
     expect(coverage).toBeLessThanOrEqual(0.99);
   });
@@ -129,23 +129,23 @@ describe('покрытие 95%-интервалов на 200 независим�
     const coverage = hits / SEEDS;
     // eslint-disable-next-line no-console
     console.log(`   [покрытие cv] ${hits}/${SEEDS} = ${(coverage * 100).toFixed(1)}%`);
-    // перцентильный бутстрап на скошенных данных недопокрывает — это известное
-    // свойство метода, а не баг; полоса по замеру
+    // the percentile bootstrap under-covers on skewed data — a known property of
+    // the method, not a bug; the band is by measurement
     expect(coverage).toBeGreaterThanOrEqual(0.85);
     expect(coverage).toBeLessThanOrEqual(0.99);
   });
 });
 
-/* ─────────────── В. Смещение окна ─────────────── */
+/* ─────────────── C. Window bias ─────────────── */
 
 describe('окно наблюдения', () => {
   it('без заданного окна λ считается по N−1 промежуткам, а не по N событиям', () => {
-    // 6 событий, ровно по 1 единице времени между ними: t=0..5, T=5
+    // 6 events exactly 1 time unit apart: t=0..5, T=5
     const arrivals = [0, 1, 2, 3, 4, 5];
     const est = estimateArrivalRate(arrivals);
     expect(est.windowGiven).toBe(false);
     expect(est.window).toBe(5);
-    // истина: 1 событие на единицу времени. N/T дало бы 6/5 = 1.2 (+20%)
+    // truth: 1 event per time unit. N/T would give 6/5 = 1.2 (+20%)
     expect(est.value).toBeCloseTo(1.0, 10);
   });
 
@@ -175,11 +175,11 @@ describe('окно наблюдения', () => {
   });
 });
 
-/* ─────────────── Г. Бутстрап не теряет данные молча ─────────────── */
+/* ─────────────── D. The bootstrap does not silently lose data ─────────────── */
 
 describe('бутстрап', () => {
   it('непосчитавшиеся пересборки НЕ подменяются нулём', () => {
-    // статистика, которая на трети пересборок даёт NaN
+    // a statistic that yields NaN on a third of the resamples
     const xs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
     let call = 0;
     const flaky = (s: readonly number[]): number => {
@@ -187,8 +187,8 @@ describe('бутстрап', () => {
       return call % 3 === 0 ? NaN : s[0]!;
     };
     const ci = bootstrapCi(xs, flaky, rng32(5), { resamples: 300 });
-    // все значения — из xs, то есть ≥1. Если бы NaN превращался в 0,
-    // нижний перцентиль уехал бы в 0 и интервал стал шире правды
+    // all values come from xs, i.e. ≥1. If NaN were turned into 0, the lower
+    // percentile would slide to 0 and the interval would be wider than the truth
     expect(ci.lo).toBeGreaterThanOrEqual(1);
   });
 
@@ -200,7 +200,7 @@ describe('бутстрап', () => {
   });
 });
 
-/* ─────────────── Д. Jidoka: детектор обязан и срабатывать, и молчать ─────────────── */
+/* ─────────────── E. Jidoka: the detector must both fire and stay silent ─────────────── */
 
 describe('диагностика данных', () => {
   it('стационарность: на ровном потоке МОЛЧИТ', () => {
@@ -223,7 +223,7 @@ describe('диагностика данных', () => {
   });
 
   it('пачечность: на пачках СРАБАТЫВАЕТ', () => {
-    // пачки по 5 заявок вплотную, между пачками большая пауза → cv ≫ 1
+    // bursts of 5 jobs back to back, with a long pause between bursts → cv ≫ 1
     const arrivals: number[] = [];
     let t = 0;
     for (let p = 0; p < 40; p++) {
@@ -239,7 +239,7 @@ describe('диагностика данных', () => {
     expect(checkCensoring(100, 0)).toBeNull();
     const d = checkCensoring(80, 20);
     expect(d?.code).toBe('censored');
-    expect(d?.level).toBe('stop'); // 20% — не «предупреждение», а стоп
+    expect(d?.level).toBe('stop'); // 20% is not a "warning" but a stop
     expect(d?.detail).toBeCloseTo(0.2, 10);
   });
 

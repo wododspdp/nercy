@@ -1,10 +1,9 @@
 /**
- * У1 — замки прогона из командной строки.
+ * Locks for the command-line run.
  *
- * Эталон чисел — НЕ хранилище и не CLI, а голый движок: `simulate(toNetworkCfg(net),
- * {seed, replication: r, warmup, horizon})` и среднее по репликациям. Так замок
- * ловит CLI, который молча не довёл сид, R или окно до прогона, — сравнение CLI с
- * самим собой (тот же код по обе стороны) этого бы не поймало.
+ * The reference for the numbers is NOT the store or the CLI but the bare engine: `simulate(toNetworkCfg(net),
+ * {seed, replication: r, warmup, horizon})` and the mean over replications. This catches a CLI that silently fails
+ * to pass the seed, R or window to the run — comparing the CLI with itself (same code on both sides) would not.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -15,7 +14,7 @@ import { SANDBOX_PRESETS, exportSandbox, toNetworkCfg } from '../logic/sandbox.j
 import { SANDBOX_DEFAULTS, useSandboxStore } from '../sandbox-store.js';
 import { CHALLENGES } from '../logic/sandbox-challenges.js';
 
-// запись: rename можно «уронить» — проверка атомарности (старый файл цел)
+// writing: rename can be made to fail — atomicity check (the old file stays intact)
 const fsCtl = vi.hoisted(() => ({ failRename: false }));
 vi.mock('node:fs', async (orig) => {
   const real = await orig<typeof import('node:fs')>();
@@ -36,7 +35,7 @@ const TANDEM = exportSandbox(preset('preset-tandem3'));
 const RUN = { seed: 20261105, replications: 4, warmup: 300, horizon: 2300 };
 const args = (o: Partial<Parameters<typeof opsRunScene>[2]> = {}) => ({ net: 'tandem.json', out: 'x.json', full: false, ...RUN, ...o });
 
-/** Голый движок: среднее Wq и обслуженных по станциям за R репликаций. */
+/** Bare engine: mean Wq and served count per station over R replications. */
 function engineReference(text: string, run: typeof RUN): Record<string, { wq: number; served: number }> {
   const net = preset('preset-tandem3');
   expect(text).toBe(exportSandbox(net));
@@ -45,7 +44,7 @@ function engineReference(text: string, run: typeof RUN): Record<string, { wq: nu
   for (let r = 0; r < run.replications; r++) {
     const res = simulate(cfg, { seed: run.seed, replication: r, warmup: run.warmup, horizon: run.horizon });
     for (const s of res.stations) {
-      // сумма, затем деление — тот же порядок, что `mean` хранилища: точное равенство без допуска
+      // sum, then divide — the same order as the store's `mean`: exact equality without tolerance
       const a = (acc[s.id] ??= { wq: 0, served: 0 });
       a.wq += s.Wq;
       a.served += s.served;
@@ -81,7 +80,7 @@ describe('У1: разбор аргументов — строго, без тих
     ['два файла', ['run', 'a.json', 'b.json', '--out', 'o'], /ровно один файл/],
     ['нет файла', ['run', '--out', 'o'], /ровно один файл/],
     ['нет выхода', ['run', 'n.json'], /нет пути выхода/],
-    // ревью У1: движок берёт сид по модулю 2^32 — 42 и 4294967338 один прогон
+    // the engine takes the seed modulo 2^32 — 42 and 4294967338 are the same run
     ['сид ≥ 2^32', ['run', 'n.json', '--seed', '4294967338', '--out', 'o'], /0…4294967295/],
     ['отрицательный сид', ['run', 'n.json', '--seed', '-5', '--out', 'o'], /0…4294967295/],
     ['выход поверх сети', ['run', 'n.json', '--out', './n.json'], /стёр бы сеть/],
@@ -147,10 +146,10 @@ describe('У1: прогон — тот же движок, параметры д�
       seed: SANDBOX_DEFAULTS.seed,
       warmup: SANDBOX_DEFAULTS.warmup, horizon: SANDBOX_DEFAULTS.horizon,
     });
-    // калькулятор 12.11: без --R прогон добирает точность — в шапке фактическое R (не меньше умолчания)
+    // without --R the run tops up precision — the header has the actual R (not below the default)
     expect(doc.meta['replications']).toBe((doc.result as { replications: number }).replications);
     expect(doc.meta['replications'] as number).toBeGreaterThanOrEqual(SANDBOX_DEFAULTS.replications);
-    // путь С добором точности (его и проверяем): ~6,5 с отдельно, под нагрузкой полного прогона — за 15 с (16.11)
+    // the path WITH precision top-up (the one under test): ~6.5 s alone, up to 15 s under full-suite load
   }, 60_000);
 
   it('челлендж, открытый в этом процессе, не подменяет источник импортированной сети', async () => {
@@ -181,15 +180,15 @@ describe('У1: паритет с UI — бюджет событий на вол�
   it('П1.4: множитель бюджета — постоянный 8, а не «ядра − 1» этой машины (бит-в-бит на любой машине)', async () => {
     const { doc } = await opsRunScene(TANDEM, 't', args({ replications: 1 }));
     expect(doc.meta['budgetParallel']).toBe(8);
-    // на машине, где «ядра − 1» < 8, прежний расчёт дал бы другое число — теперь нет зависимости от железа
+    // must not depend on hardware: on a machine where "cores − 1" < 8 a core-based formula would give another number
     expect(availableParallelism()).toBeGreaterThan(0);
   });
 
   it('сеть тяжелее 2 млн событий, но в бюджете волны (8 × 2 млн) — проходит на ЛЮБОЙ машине', async () => {
-    // оценка событий линейна по горизонту: снимаем её на заведомо тяжёлом окне
+    // the event estimate is linear in the horizon: take it on a deliberately heavy window
     const probe = await opsRunScene(TANDEM, 't', args({ replications: 2, warmup: 0, horizon: 50_000_000 }));
     const est = Number(/~(\d+) событий/.exec(probe.doc.errors!.join(' '))![1]);
-    const horizon = Math.round(50_000_000 * 3_000_000 / est); // ≈ 3 млн на две реплики: > 2 млн, < 4 млн
+    const horizon = Math.round(50_000_000 * 3_000_000 / est); // ≈ 3M for two replications: > 2M, < 4M
     const { code, doc } = await opsRunScene(TANDEM, 't', args({ replications: 2, warmup: 0, horizon }));
     expect(code, String(doc.errors)).toBe(0);
   }, 120_000);
@@ -227,7 +226,7 @@ describe('У1: отказы — громко, с причиной', () => {
     expect(code).toBe(1);
     expect(doc.result).toBeUndefined();
     expect(doc.errors!.join(' ')).toMatch(/слишком тяжёлая/);
-    // перечислены ошибки сети, а не пересказ сообщения кнопки «⛔ Прогон невозможен…»
+    // network errors are listed, not a retelling of the "run impossible" button message
     expect(doc.errors![0]).not.toMatch(/^⛔/);
   });
 
@@ -255,7 +254,7 @@ describe('У1: файл выхода', () => {
   });
 
   it('ошибка аргументов: код 2 и файл-отказ по известному пути', async () => {
-    // Б-12 / Б-263: всегда конверт (error / E_ARGS); прежнего вида нет — --legacy сам ошибка аргументов
+    // always an envelope (error / E_ARGS); there is no legacy form — --legacy itself is an argument error
     const code = await opsMain(['run', 'n.json', '--R', '1,5', '--out', join(dir, 'r.json')], () => {});
     expect(code).toBe(2);
     expect(JSON.parse(readFileSync(join(dir, 'r.json'), 'utf-8'))).toMatchObject({ status: 'error', code: 2, errors: [{ code: 'E_ARGS' }] });
@@ -304,7 +303,7 @@ describe('У2: перебор по вилкам (--sweep)', () => {
   it('строка на параметр с вилкой; сильнейшее допущение первым; база — тот же сид', async () => {
     const { setMark } = await import('../logic/param-marks.js');
     let net = preset('preset-tandem3');
-    // слабое допущение помечено ПЕРВЫМ — порядок вывода обязан прийти от сортировки по разбросу
+    // the weak assumption is marked FIRST — the output order must come from sorting by spread
     net = setMark(net, 'S1.serviceCv', { tag: 'measured', lo: 0.9, hi: 1.1 });
     net = setMark(net, 'S2.serviceMean', { tag: 'assumed', lo: 0.5, hi: 1.3 });
     const text = exportSandbox(net);
@@ -319,9 +318,9 @@ describe('У2: перебор по вилкам (--sweep)', () => {
     expect(s2.swing).toBeCloseTo(s2.hi.leadP95 - s2.lo.leadP95, 12);
     expect(typeof s2.flips).toBe('boolean');
     expect(doc.sweep![0]!.swing).toBeGreaterThanOrEqual(doc.sweep![1]!.swing);
-    // ревью У2: после перебора хранилище снова на базовой сети, а не на краю вилки
+    // after the sweep the store is back on the base network, not at a range edge
     expect(useSandboxStore.getState().net.stations.find((x) => x.id === 'S2')!.serviceMean).toBe(net.stations.find((x) => x.id === 'S2')!.serviceMean);
-    // Б-13: края в пределах мощности — без пометки линтера
+    // edges within capacity — no linter note
     expect(doc.sweep!.every((r) => r.lo.lint === undefined && r.hi.lint === undefined)).toBe(true);
   }, 120_000);
 
@@ -330,14 +329,14 @@ describe('У2: перебор по вилкам (--sweep)', () => {
     let net = preset('preset-tandem3');
     const s2 = net.stations.find((x) => x.id === 'S2')!;
     const lam = net.source.lambda;
-    // верхний край: λ·τ/c = 1,5 — перегруз; нижний — половина числа
+    // upper edge: λ·τ/c = 1.5 — overload; lower — half the number
     net = setMark(net, 'S2.serviceMean', { tag: 'assumed', lo: s2.serviceMean / 2, hi: (1.5 * s2.servers) / lam });
     const { code, doc } = await opsRunScene(exportSandbox(net), 't', args({ sweep: true }));
     expect(code).toBe(0);
     const row = doc.sweep!.find((r) => r.path === 'S2.serviceMean')!;
     expect(row.hi.lint).toEqual(['L006_OVERLOAD']);
     expect(row.lo.lint).toBeUndefined();
-    expect(Number.isFinite(row.hi.leadP95)).toBe(true); // число на краю есть — пометка, а не отказ
+    expect(Number.isFinite(row.hi.leadP95)).toBe(true); // the number at the edge exists — a note, not a refusal
   }, 120_000);
 });
 

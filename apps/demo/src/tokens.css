@@ -1,97 +1,97 @@
 /*
- * ТОКЕНЫ — ПАЛИТРА БРЕНДА NERCY, тёмный режим.
+ * TOKENS — THE NERCY BRAND PALETTE.
  *
- * 🔴 ИСТОЧНИК — БРЕНД, А НЕ ВНУТРЕННИЙ ИНСТРУМЕНТ. Первая версия наследовала
- * токены из `apps/web/src/styles.css`, но это тренажёр для одного человека, а
- * не публичное лицо компании: его синий `#1c5cab` в бренде NERCY не существует.
- * Здесь взяты цвета бренд-лендинга: чёрный #0A0A0A, графит #171717, белый
- * #F7F7F5, красный #F20D18 (у бренда он ДОЗИРОВАН — не более ~10% площади:
- * число приговора, кнопка, ступени боли; всё остальное монохром).
+ * 🔴 THE SOURCE IS THE BRAND, NOT AN INTERNAL TOOL. The first version inherited
+ * tokens from `apps/web/src/styles.css`, but that is a single-user trainer, not
+ * the public face of the company: its blue `#1c5cab` does not exist in the NERCY brand.
+ * The colours here come from the brand landing: black #0A0A0A, graphite #171717, white
+ * #F7F7F5, red #F20D18 (the brand uses it SPARINGLY — no more than ~10% of the area:
+ * the verdict number, the button, the pain levels; everything else is monochrome).
  *
- * Тёмный режим выбран владельцем под съёмку в шортсы; у бренда тёмная тема
- * предусмотрена изначально (тумблер на лендинге).
+ * Dark mode was the first choice (for filming short videos); the brand has had a
+ * dark theme from the start (a toggle on the landing). See the light theme note below.
  *
- * 🔴 ОБЪЯВЛЕНЫ НА `.opsdx`, А НЕ НА `:root`: демо однажды поедет роутом внутрь
- * чужого лендинга, и переменные на `:root` перекрасили бы его целиком.
+ * 🔴 DECLARED ON `.opsdx`, NOT ON `:root`: the demo may one day be mounted as a route
+ * inside another landing, and variables on `:root` would repaint that landing entirely.
  */
 
-/* шрифты бренда со своего хоста, не с Google: см. fonts.css */
+/* brand fonts from our own host, not from Google: see fonts.css */
 @import './fonts.css';
 
 .opsdx {
   /*
-   * 🔴 СВЕТЛАЯ ТЕМА — ОСНОВНАЯ ДЛЯ БРЕНДА. Тёмный режим владелец забраковал
-   * дважды: сперва как «аварийный экран», потом как слишком мрачный для
-   * инструмента, который должен вызывать доверие. У NERCY базовая поверхность —
-   * белый #F7F7F5, и деловой документ на ней читается как документ, а не как
-   * приборная панель.
+   * 🔴 THE LIGHT THEME IS THE BRAND'S PRIMARY ONE. Dark mode was rejected
+   * twice: first as an "alarm screen", then as too gloomy for a
+   * tool that has to inspire trust. The NERCY base surface is
+   * white #F7F7F5, and a business document on it reads as a document, not as a
+   * dashboard.
    */
-  --ground: #f7f7f5;         /* белый бренда */
-  --layer-1: #ffffff;        /* лист поверх фона */
-  --layer-2: #f0efec;        /* вложенный блок */
-  --layer-3: #e7e6e2;        /* активная поверхность */
+  --ground: #f7f7f5;         /* brand white */
+  --layer-1: #ffffff;        /* sheet over the background */
+  --layer-2: #f0efec;        /* nested block */
+  --layer-3: #e7e6e2;        /* active surface */
 
-  /* ── чернила ── замер контраста против --ground ── */
-  --ink: #0a0a0a;            /* чёрный бренда, 18.9:1 */
-  --ink-2: #45443f;          /* 9.4:1 — вторичный текст */
-  --ink-3: #6b6a64;          /* 5.3:1 — приглушённый, всё ещё ≥4.5 */
+  /* ── ink ── contrast measured against --ground ── */
+  --ink: #0a0a0a;            /* brand black, 18.9:1 */
+  --ink-2: #45443f;          /* 9.4:1 — secondary text */
+  --ink-3: #6b6a64;          /* 5.3:1 — muted, still ≥4.5 */
 
-  /* ── линии: на светлом работают тёмные полупрозрачные ── */
+  /* ── rules: on a light surface dark translucent ones work ── */
   --hair: rgba(10, 10, 10, 0.1);
   --line: rgba(10, 10, 10, 0.16);
   --line-strong: rgba(10, 10, 10, 0.3);
 
-  /* ── акцент бренда: красный, дозированный ── */
-  --accent: #d10f18;         /* красный бренда, притемнён до 5.1:1 на белом */
+  /* ── brand accent: red, used sparingly ── */
+  --accent: #d10f18;         /* brand red, darkened to 5.1:1 on white */
   --accent-deep: #b80f18;
   --accent-ink: #ffffff;
   --accent-wash: rgba(209, 15, 24, 0.09);
   --accent-line: rgba(209, 15, 24, 0.4);
 
   /*
-   * ── ступени состояния ──
+   * ── state levels ──
    *
-   * 🔴 ШКАЛА СДЕРЖАННАЯ, А НЕ ТРЕВОЖНАЯ. Первая версия жгла чистым красным со
-   * свечением на всех ступенях: страница читалась как «инфобизнес пугает
-   * клиента», а не как разбор от людей, которые этим занимаются. Владельцу
-   * бизнеса, который и так знает про свои проблемы, крик не сообщает ничего —
-   * доверие вызывает спокойная точность.
+   * 🔴 THE SCALE IS RESTRAINED, NOT ALARMING. The first version burned pure red with
+   * a glow on every level: the page read as "a sales funnel scaring the
+   * client", not as an analysis by people who do this for a living. A business
+   * owner who already knows about the problems learns nothing from shouting —
+   * calm precision is what earns trust.
    *
-   * Поэтому шкала идёт от нейтрали к приглушённой терракоте, и только последняя
-   * ступень — фирменный красный. Цвет никогда не единственный канал (WCAG 1.4.1):
-   * у каждой ступени свой значок (·, ▫, ▲, ◆) и своя толщина обводки.
+   * So the scale goes from neutral to a muted terracotta, and only the last
+   * level is the brand red. Colour is never the only channel (WCAG 1.4.1):
+   * each level has its own glyph (·, ▫, ▲, ◆) and its own stroke width.
    */
-  /* на светлом фоне ступени должны ТЕМНЕТЬ, а не светлеть */
-  --calm: #8a8a86;           /* спокойно — нейтраль */
-  --touch: #9a8f7a;          /* задето — приглушённая охра */
-  --hurt: #b35a2a;           /* болит — терракота, 4.6:1 на белом */
-  --stop: #c1272d;           /* встало — фирменный красный, читаемый текстом */
+  /* on a light background the levels must get DARKER, not lighter */
+  --calm: #8a8a86;           /* calm — neutral */
+  --touch: #9a8f7a;          /* affected — muted ochre */
+  --hurt: #b35a2a;           /* hurts — terracotta, 4.6:1 on white */
+  --stop: #c1272d;           /* stopped — brand red, readable as text */
   /*
-   * Собранное состояние во втором кадре («как может быть»). Отдельный тон, а не
-   * «просто спокойный»: в этом кадре надо различать «участок МЕНЯЕТСЯ» и
-   * «участок и так был в порядке» — иначе кадр читается как выключенная карта
-   * (замечание владельца на живой странице). Приглушённая зелень, 4.6:1 на
-   * белом; носитель смысла всё равно значок, цвет только помогает.
+   * The settled state in the second frame ("as it could be"). A separate tone, not
+   * "just calm": in this frame "the area CHANGES" must differ from
+   * "the area was fine already" — otherwise the frame reads as a switched-off map
+   * (seen on the live page). A muted green, 4.6:1 on
+   * white; the meaning is still carried by the glyph, colour only helps.
    */
   --mend: #3f7a53;
-  /* тело соты НЕПРОЗРАЧНОЕ, как у остальных ступеней: полупрозрачная заливка
-     пропускает тёмное кольцо под собой, сота заливается целиком, и ни значок
-     зоны, ни знак «✓» на ней уже не читаются (замер на живой странице) */
+  /* the cell body is OPAQUE, as on the other levels: a translucent fill
+     lets the dark ring show through, the cell fills completely, and neither the zone
+     icon nor the "✓" mark on it is readable (measured on the live page) */
   --mend-wash: #e9f1ec;
   --calm-glow: rgba(138, 138, 134, 0.14);
   --touch-glow: rgba(154, 143, 122, 0.16);
   --hurt-glow: rgba(179, 90, 42, 0.18);
   --stop-glow: rgba(193, 39, 45, 0.2);
 
-  /* ── типографика бренда ──
-     Space Grotesk — заголовки, Inter — текст (как на бренд-лендинге).
-     Fallback системный: страницу открывают с мобильного канала, и до загрузки
-     шрифтов она обязана читаться полностью. */
+  /* ── brand typography ──
+     Space Grotesk for headings, Inter for text (as on the brand landing).
+     The fallback is the system stack: the page is opened on mobile networks and must
+     be fully readable before the fonts load. */
   --face-display: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
   --face-text: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Segoe UI Symbol', sans-serif;
   /*
-   * Числа — тем же гротеском с табличными цифрами, не моноширинным. Замер на
-   * Windows: моно уходил в Cascadia, и «$2,9–9,2k» рассыпалось на «$2, 9–9, 2k».
+   * Numbers use the same grotesque with tabular figures, not a monospace font. Measured on
+   * Windows: mono fell back to Cascadia, and «$2,9–9,2k» fell apart into «$2, 9–9, 2k».
    */
   --face-num: var(--face-text);
 
@@ -102,37 +102,37 @@
   --t-h2: clamp(24px, 5.5vw, 32px);
   --t-h1: clamp(30px, 7.5vw, 46px);
   /*
-   * Число экрана результата. Уменьшено с 124px: гигантская цифра во весь экран —
-   * приём распродажи, а не отчёта. Размер должен читаться в кадре, но оставлять
-   * вокруг себя воздух, иначе страница выглядит как ценник.
+   * The result screen number. Reduced from 124px: a giant full-screen figure is
+   * a clearance-sale device, not a report. The size must read on camera but leave
+   * air around it, otherwise the page looks like a price tag.
    */
   --t-figure: clamp(52px, 14vw, 88px);
 
-  /* ── ритм ── */
+  /* ── rhythm ── */
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 18px; --sp-5: 28px; --sp-6: 48px; --sp-7: 88px;
 
   /*
-   * 🔴 ГЕОМЕТРИЯ ПРЯМАЯ. Скруглённые «пилюли» и мягкие карточки — визуальный
-   * язык потребительских приложений и игровых площадок; для инструмента, за
-   * которым стоит инженерная работа, они читаются как дешёвая обёртка.
-   * Ноль и единица: угол либо прямой, либо едва смягчён на крупных плоскостях.
+   * 🔴 THE GEOMETRY IS STRAIGHT. Rounded "pills" and soft cards are the visual
+   * language of consumer apps and gaming sites; for a tool backed by
+   * engineering work they read as cheap wrapping.
+   * Zero and one: a corner is either square or barely softened on large surfaces.
    */
   --r-sm: 0px; --r-md: 0px; --r-lg: 2px;
 
-  /* цель нажатия: палец, а не мышь */
+  /* tap target: a finger, not a mouse */
   --tap: 48px;
 
   /*
-   * Слои разделяются ЛИНИЕЙ и плотностью фона, а не тенью. Мягкие тени на
-   * тёмном дают ореол «приподнятой карточки» — тот самый вид, который делает
-   * страницу похожей на витрину, а не на рабочий документ.
+   * Layers are separated by a RULE and background density, not by a shadow. Soft shadows on
+   * dark give the halo of a "raised card" — the very look that makes
+   * a page resemble a shop window rather than a working document.
    */
   --shadow-1: none;
   --shadow-2: none;
 
-  /* 🔴 СВЕТЛАЯ СХЕМА. Остаток тёмной темы (`dark`) красил браузерные
-     умолчания в тёмное: ссылка без своего цвета выходила rgb(158,158,255) на
-     белом (≈2,3:1), поле ручного копирования в «Переслать» — тёмным
-     (UX-аудит 2026-09-24). Палитра светлая — и схема тоже. */
+  /* 🔴 LIGHT SCHEME. A leftover of the dark theme (`dark`) turned browser
+     defaults dark: a link without its own colour came out as rgb(158,158,255) on
+     white (≈2,3:1), and the manual copy field in the share block was dark.
+     The palette is light — so is the scheme. */
   color-scheme: light;
 }

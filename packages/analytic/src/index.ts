@@ -1,5 +1,5 @@
-// packages/analytic — закрытые формы + единый модуль допусков.
-// Инвариант проекта: числовые эталоны берутся ОТСЮДА. LLM не считает нигде.
+// packages/analytic — closed forms + the single tolerance module.
+// Project invariant: numeric references come from HERE. An LLM never computes anything.
 
 export * from './tolerance.js';
 export * from './queues.js';
@@ -32,4 +32,4 @@ export * from './pooling.js';
 export * from './ps.js';
 export * from './priority.js';
 export * from './runlength.js';
-export * from './cusum.js'; // U3-П8: CUSUM под долю ложных тревог за горизонт (двойник, дрейф)
+export * from './cusum.js'; // CUSUM tuned to a false-alarm share over the horizon (twin, drift)

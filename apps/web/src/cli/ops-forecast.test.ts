@@ -1,7 +1,7 @@
 /**
- * Б-495 п.2: `ops forecast record | check`. Судьи: модель — аналитика (старший без своей работы, решение — логнормаль
- * со средним 0,2 ч и cv 1: P(решение > 0,5 ч) = 1 − Φ((ln 0,5 − μ)/σ) ≈ 6,5 %; ожидание у почти свободного
- * старшего ≈ 0); журнал — сценарий генератора фикстуры (4 из 9 запросов без ответа > 30 мин).
+ * `ops forecast record | check`. Judges: model — analytics (a senior with no work of their own, decision is lognormal
+ * with mean 0.2 h and cv 1: P(decision > 0.5 h) = 1 − Φ((ln 0.5 − μ)/σ) ≈ 6.5 %; wait at an almost idle senior ≈ 0);
+ * journal — the fixture generator scenario (4 of 9 requests unanswered for > 30 min).
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -29,11 +29,11 @@ describe('Б-495: доля визитов шага с ожиданием > по�
   const isS = (n: string) => n === 'S';
   it('закрытые — по start/end; без отметки к концу окна — «> порога» только если уже прождал дольше; чужие шаги — мимо', () => {
     const v = [
-      { node: 'S', arrival: 0, start: 0.6, end: 0.7 },  // ждал 0,6 — больше
-      { node: 'S', arrival: 1, start: 1.5, end: 1.5 },  // ровно 0,5 (и ожидание, и ответ) — НЕ больше
-      { node: 'S', arrival: 2, start: 2.1, end: 2.7 },  // ждал 0,1; ответ через 0,7
-      { node: 'S', arrival: 9.0 },                      // открыт, к концу (10) ждёт 1,0 — больше
-      { node: 'S', arrival: 9.8 },                      // открыт, ждёт 0,2 — неизвестно
+      { node: 'S', arrival: 0, start: 0.6, end: 0.7 },  // waited 0.6 — more
+      { node: 'S', arrival: 1, start: 1.5, end: 1.5 },  // exactly 0.5 (both wait and response) — NOT more
+      { node: 'S', arrival: 2, start: 2.1, end: 2.7 },  // waited 0.1; response after 0.7
+      { node: 'S', arrival: 9.0 },                      // open, has waited 1.0 by the end (10) — more
+      { node: 'S', arrival: 9.8 },                      // open, has waited 0.2 — unknown
       { node: 'X', arrival: 0, start: 5, end: 6 },
     ];
     expect(waitOverShare(v, isS, 0.5, 10)).toEqual({ over: 2, counted: 4, share: 0.5 });
@@ -83,13 +83,13 @@ describe('Б-495: ops forecast record → check (файлы)', () => {
     out.length = 0;
     expect(await opsMain([...base, '--metric', 'senior-unanswered-30m'], () => {}, (s) => out.push(s))).toBe(0);
     const wait = JSON.parse(out.join('')) as { result: ForecastRec };
-    expect(wait.result.value).toBeLessThan(0.03); // старший почти свободен — ожидание > 0,5 ч редко
+    expect(wait.result.value).toBeLessThan(0.03); // the senior is almost idle — a wait > 0.5 h is rare
     const recs = readFileSync(fcf, 'utf-8').trim().split('\n').map((l) => JSON.parse(l) as ForecastRec);
     expect(recs.map((x) => x.metric)).toEqual(['senior-response-30m', 'senior-unanswered-30m']);
     out.length = 0;
     expect(await opsMain(['forecast', 'check', fcf, join(dir, 'j.jsonl')], () => {}, (s) => out.push(s))).toBe(0);
     const chk = JSON.parse(out.join('')) as { status: string; result: { checks: Array<{ verdict: string; measured: { over: number; counted: number } }> } };
-    // ревью калибровки п.4: прогноз wait журналом не сверяется (журнал меряет запрос → решение)
+    // a wait forecast is not checked against the journal (the journal measures request → decision)
     expect(chk.result.checks.map((c) => c.verdict)).toEqual(['miss', 'incomparable']);
     expect(chk.result.checks[0]!.measured).toMatchObject({ over: 4, counted: 9 });
   }, 60_000);
@@ -114,7 +114,7 @@ describe('Б-495: ops forecast record → check (файлы)', () => {
     expect(await opsMain(args('plain.json', ['--step', 'P']), () => {}, (s) => out.push(s))).toBe(0);
     expect(readFileSync(fcf, 'utf-8').trim().split('\n')).toHaveLength(1);
     expect(existsSync(fcf + '.tmp')).toBe(false);
-    // ревью U1P1: пресет старшего с --step сверяется, как раньше, по запросам старшего — шагов журнала у записи нет
+    // the senior preset with --step is still checked against senior requests — the record has no journal steps
     expect(JSON.parse(readFileSync(fcf, 'utf-8').trim()).journalSteps).toBeUndefined();
   }, 60_000);
 
@@ -193,7 +193,7 @@ describe('ревью калибровки п.4: что меряет прогно
     expect(m.doc.result.modelUnit).toMatchObject({ short: 'мин', perHour: 60, assumed: false });
     expect(h.doc.result.thresholdModel).toBe(0.5);
     expect(Math.abs(m.doc.result.value - h.doc.result.value)).toBeLessThan(0.01);
-    expect(m.doc.result.value).toBeLessThan(0.2); // без перевода порога (0,5 мин) почти каждое решение «позже порога»
+    expect(m.doc.result.value).toBeLessThan(0.2); // without converting the threshold (0.5 min) almost every decision would be "later than the threshold"
     const bad = await rec2(scaled(1, 60), 1);
     expect([bad.code, bad.doc.status, bad.doc.errors[0]!.code]).toEqual([1, 'refused', 'E_TIME_UNIT']);
     const none = await rec2(scaled(1), 1, 'senior-unanswered-30m');

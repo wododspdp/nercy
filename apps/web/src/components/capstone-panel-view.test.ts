@@ -1,17 +1,18 @@
 /**
- * 🔴 CAPSTONE PANEL НЕ ИСПОЛНЯЛСЯ НИ ОДНИМ ТЕСТОМ (независимое ревью 15.09).
+ * THE CAPSTONE PANEL WAS NOT EXECUTED BY A SINGLE TEST.
  *
- * Замер: `throw new Error(...)` первой строкой тела `CapstonePanel` — и полный
- * набор из 4544 тестов ЗЕЛЁНЫЙ, exit 0. Два «теста панели», которые в проекте
- * были, читают файл как ТЕКСТ (`readFileSync` + грепы по исходнику): они
- * стерегут написание, а не поведение, и мёртвый компонент для них неотличим от
- * живого. Ровно так этот проект уже держал зелёным `task-graph::layout`, пока
- * звавший его компонент лежал несмонтированным.
+ * Measured: a `throw new Error(...)` as the first line of the `CapstonePanel`
+ * body — and the full suite stayed GREEN, exit 0. The two "panel tests" the
+ * project had read the file as TEXT (`readFileSync` + greps over the source):
+ * they guard spelling, not behaviour, and a dead component is indistinguishable
+ * from a live one for them. That is how this project once kept
+ * `task-graph::layout` green while the component calling it lay unmounted.
  *
- * Здесь панель и КАЖДЫЙ её под-эпизод реально рендерятся (`renderToStaticMarkup`,
- * приём соседей — transient-panel.test.ts, gate-requirement-view.test.ts), и
- * проверяется ВИДИМЫЙ текст. JSX тут не пишется намеренно: раннер собирает
- * только `*.test.ts`, файл с `.tsx` просто не запустился бы.
+ * Here the panel and EVERY sub-episode are really rendered
+ * (`renderToStaticMarkup`, as in transient-panel.test.ts and
+ * gate-requirement-view.test.ts), and the VISIBLE text is checked. JSX is not
+ * written here on purpose: the runner collects only `*.test.ts`, a `.tsx` file
+ * would simply not run.
  */
 import { describe, it, expect } from 'vitest';
 import * as React from 'react';
@@ -89,15 +90,15 @@ describe('капстоун: под-эпизоды монтируются и на
   });
 
   /**
-   * m3 и m5 — этапы, где ответ СЧИТАЕТСЯ, а не выбирается из короткого списка.
-   * Проверочный сид scoreM3Design вшит в m3.ts (вне зоны этой правки), поэтому
-   * ротации сцен тут нет; размен назван вслух и число проверок показано.
+   * m3 and m5 are stages where the answer is COMPUTED, not picked from a short list.
+   * The check seed of scoreM3Design is hard-coded in m3.ts, so there is no scene
+   * rotation here; the trade-off is stated openly and the number of checks is shown.
    */
   it('m3: БЮДЖЕТ ПОСТОВ назван на экране — «поставить всем побольше» больше не проходит', () => {
     const t = text(createElement(M3Stage, { task: CAP_M3_TASK, onDone: noop }));
     expect(t).toContain('Проверить на истинной сети');
-    // без бюджета этап сдавался БЕЗ СЧЁТА: серверы ничего не стоили, и «всем по
-    // девять» держало SLO с первого клика — скрытый грейдер был кнопкой «сдать»
+    // without a budget the stage was passed WITHOUT COMPUTING: servers cost nothing, and
+    // "nine everywhere" held the SLO from the first click — the hidden grader was a "pass" button
     expect(t).toContain('бюджет постов');
     expect(t, 'число бюджета берётся из задачи, а не из литерала в тесте')
       .toContain(String(CAP_M3_TASK.maxServers));
@@ -111,16 +112,16 @@ describe('капстоун: под-эпизоды монтируются и на
 });
 
 /**
- * 🔴 ЗАМОК НА ФИЧУ, А НЕ НА ЧИСТУЮ ФУНКЦИЮ.
+ * A LOCK ON THE FEATURE, NOT ON A PURE FUNCTION.
  *
- * Механику «попытка стоит сцены» стерегут тесты `capstone-attempts.test.ts` —
- * но они зовут `sceneSeed`/`answerScene` НАПРЯМУЮ. Если компонент перестанет их
- * звать (вернётся к вшитому сиду), эти тесты останутся зелёными: замок на
- * функцию не есть замок на фичу. `renderToStaticMarkup` рендерит один раз и
- * кликнуть по кнопке не даёт, jsdom в проекте нет — поэтому тело компонента
- * исполняется с ПОДМЕНЁННЫМ диспетчером хуков (приём hook-order.test.ts):
- * состояние попытки подставляется снаружи, и проверяется, ЧТО компонент
- * нарисовал на этой попытке.
+ * The "an attempt costs a scene" mechanic is guarded by `capstone-attempts.test.ts` —
+ * but those tests call `sceneSeed`/`answerScene` DIRECTLY. If the component stops
+ * calling them (goes back to a hard-coded seed), those tests stay green: a lock
+ * on a function is not a lock on a feature. `renderToStaticMarkup` renders once
+ * and cannot click a button, and the project has no jsdom — so the component
+ * body is executed with a SUBSTITUTED hook dispatcher (as in hook-order.test.ts):
+ * the attempt state is supplied from outside, and we check WHAT the component
+ * drew on that attempt.
  */
 type Dispatcher = Record<string, (...a: unknown[]) => unknown>;
 function dispatcherSlot(): { current: Dispatcher | null } {
@@ -134,13 +135,13 @@ function dispatcherSlot(): { current: Dispatcher | null } {
 }
 
 /**
- * Исполняет ТЕЛО компонента, подставляя значения в useState по порядку, и
- * ЗАПОМИНАЕТ всё, что тело передало в сеттеры: без этого путь ЗАПИСИ (что
- * компонент кладёт в прогресс при сдаче) оставался бы непроверенным.
+ * Executes the component BODY, feeding values into useState in order, and
+ * REMEMBERS everything the body passed to setters: without that the WRITE path
+ * (what the component puts into the progress on submission) would stay unchecked.
  *
- * `useSyncExternalStore`/`useDebugValue` здесь не роскошь: zustand v5 читает
- * состояние ровно через них, и тело `CapstonePanel` (два `useStore`) под
- * урезанным диспетчером просто не исполнилось бы.
+ * `useSyncExternalStore`/`useDebugValue` are not a luxury here: zustand v5 reads
+ * state through exactly them, and the `CapstonePanel` body (two `useStore`)
+ * would simply not run under a reduced dispatcher.
  */
 function bodyRun(body: () => JSX.Element, states: unknown[]): { el: JSX.Element; sets: unknown[] } {
   let idx = 0;
@@ -171,7 +172,7 @@ function bodyText(body: () => JSX.Element, states: unknown[]): string {
   return visibleText(renderToStaticMarkup(bodyRun(body, states).el));
 }
 
-/** Первый потомок заданного типа в дереве элементов (пропсы — как их отдали). */
+/** The first descendant of the given type in the element tree (props as passed). */
 function findByType(node: unknown, type: unknown): Record<string, unknown> | null {
   if (node === null || node === undefined || typeof node !== 'object') return null;
   if (Array.isArray(node)) {
@@ -228,14 +229,14 @@ describe('🔴 компонент действительно ротирует с
   });
 
   /*
-   * 🔴 ПЕРВАЯ РЕДАКЦИЯ ЭТОГО ЗАМКА БЫЛА СЛЕПОЙ, и это поймала мутация.
-   * Он сравнивал экраны трёх попыток и требовал, чтобы они отличались. Но с
-   * номером попытки меняется ЕЩЁ И СИД ЛОГА — поэтому «три разных экрана»
-   * получались даже тогда, когда сцена не ротировалась вовсе: мутация
-   * «m3SceneTask возвращает задачу как есть» его пережила. Замок был слеп к
-   * смене ДРУГОГО параметра.
-   * Лечится парой: сцены обязаны отличаться ДАННЫМИ (чистая сторона), и экран
-   * попытки обязан показывать данные ИМЕННО своей сцены (сторона фичи).
+   * THE FIRST VERSION OF THIS LOCK WAS BLIND, and a mutation caught it.
+   * It compared the screens of three attempts and required them to differ. But
+   * the LOG SEED also changes with the attempt number — so "three different
+   * screens" came out even when the scene did not rotate at all: the mutation
+   * "m3SceneTask returns the task as is" survived it. The lock was blind to a
+   * change of ANOTHER parameter.
+   * Fixed by a pair: scenes must differ in DATA (the pure side), and the attempt
+   * screen must show the data of EXACTLY its scene (the feature side).
    */
   it('сцены отличаются ДАННЫМИ, а не только номером', () => {
     const meansOf = (n: number): string => m3SceneTask(CAP_M3_TASK, n).trueNet.nodes
@@ -248,9 +249,9 @@ describe('🔴 компонент действительно ротирует с
   });
 
   it('m3: экран попытки показывает замеры ИМЕННО своей сцены', () => {
-    // Без этого замок держал только чистую функцию: мутация «компонент зовёт
-    // m3SceneTask(task, 0)» переживала набор — сцена в коде есть, до экрана не
-    // доходит. Судья — независимый пересчёт подсказок по сцене попытки.
+    // Without this the lock held only the pure function: the mutation "the component
+    // calls m3SceneTask(task, 0)" survived the suite — the scene exists in code but does
+    // not reach the screen. The judge is an independent recomputation of hints for the attempt's scene.
     for (const n of [0, 1, 2]) {
       const scened = m3SceneTask(CAP_M3_TASK, n);
       const hints = logHints(generateM3Log(scened.trueNet, scened.lambda, scened.demandCv, sceneSeed(M3_DESIGN_SEED, n), 200));
@@ -275,7 +276,7 @@ describe('🔴 компонент действительно ротирует с
     const solved = solveM5(CAP_M5_TASK);
     const budget = m5CostBudget(CAP_M5_TASK);
     expect(Number.isFinite(budget), 'у сцены капстоуна обязан быть бюджет').toBe(true);
-    // тот же план плюс лишние найму на первом этапе: SLO держит с запасом, цена выше
+    // the same plan plus extra hires at the first stage: the SLO holds with a margin, the cost is higher
     const fat = solved.decisions.map((d, i) => (i === 0 ? { ...d, hire: d.hire + 6 } : { ...d }));
     const sub = submitM5Stage(CAP_M5_TASK, fat, 0);
     expect(sub.proxy.totalCost, 'перекормленный план обязан быть дороже бюджета').toBeGreaterThan(budget);
@@ -284,22 +285,22 @@ describe('🔴 компонент действительно ротирует с
   });
 
   /**
-   * 🔴 АСИММЕТРИЯ, КОТОРУЮ НАШЛО НЕЗАВИСИМОЕ РЕВЬЮ 15.09 (третий круг).
+   * AN ASYMMETRY BETWEEN m5 AND m3.
    *
-   * У m5 замок выше есть, и мутация «бюджет не действует» его роняет. У m3 —
-   * ЗАГЛАВНОЙ фичи коммита 34705cb — такого замка НЕ БЫЛО: мутация
-   * `withinBudget = total <= budget` → `= true` пережила полный прогон apps/web
-   * (113 файлов, 2316 тестов, exit 0). Проверено и записано до починки.
+   * m5 has the lock above, and the mutation "the budget has no effect" breaks it.
+   * m3 had NO such lock: the mutation `withinBudget = total <= budget` → `= true`
+   * survived a full apps/web run (113 files, 2316 tests, exit 0). Checked and
+   * recorded before the fix.
    *
-   * Приём тот же, что у соседа: берём расстановку, которая SLO ДЕРЖИТ, и валим
-   * её ТОЛЬКО бюджетом. Контроль на p95 обязателен — без него замок мог бы
-   * ловить провал по SLO и молча проходить мимо конъюнкта, ради которого стоит.
+   * The technique is the same as next door: take a placement that HOLDS the SLO and
+   * fail it ONLY by the budget. The p95 control is mandatory — without it the lock
+   * could catch an SLO failure and silently miss the conjunct it exists for.
    */
   it('m3: расстановка ВНЕ бюджета постов не проходит, даже если SLO держит', () => {
     const scened = m3SceneTask(CAP_M3_TASK, 0);
     const budget = scened.maxServers!;
     expect(Number.isFinite(budget), 'у сцены капстоуна обязан быть бюджет постов').toBe(true);
-    // «поставить всем по девять» — тот самый ход, которым этап сдавался БЕЗ СЧЁТА
+    // "nine everywhere" — the very move that passed the stage WITHOUT COMPUTING
     const fat = Object.fromEntries(trueStationIds(scened).map((id) => [id, 9]));
     const d = scoreM3Design(fat, scened, sceneSeed(M3_DESIGN_SEED, 0));
     expect(d.total, 'перекормленная расстановка обязана быть дороже бюджета').toBeGreaterThan(budget);
@@ -310,9 +311,9 @@ describe('🔴 компонент действительно ротирует с
   }, 120_000);
 
   /**
-   * 🔴 ШОК ЗАЩИТЫ РОТИРУЕТСЯ — НА ЭКРАНЕ, А НЕ ТОЛЬКО В МАССИВЕ.
-   * Мутация `capShock` → `shocks[0]` пережила полный прогон до этой правки:
-   * ротацию не стерёг ни один замок, хотя именно её коммит объявил вылеченной.
+   * THE DEFENSE SHOCK ROTATES — ON SCREEN, NOT ONLY IN THE ARRAY.
+   * The mutation `capShock` → `shocks[0]` used to survive a full run: no lock
+   * guarded the rotation.
    */
   it('defense: вопрос про шок на экране — шок ИМЕННО этой сцены', () => {
     const seed = CAPSTONE_STAGES[4]!.seed!;
@@ -323,17 +324,17 @@ describe('🔴 компонент действительно ротирует с
       expect(at(n), `попытка ${n + 1}: вопрос обязан быть про шок своей сцены`)
         .toContain(shockQuestion(capShock(CAP_SHOCKS, n)));
     }
-    // и вопросы обязаны РАЗЛИЧАТЬСЯ: иначе «ротация» была бы словом
+    // and the questions must DIFFER: otherwise "rotation" would be just a word
     const asked = new Set(CAP_SHOCKS.map((_, n) => shockQuestion(capShock(CAP_SHOCKS, n))));
     expect(asked.size, `на ${CAP_SHOCKS.length} сценах вопросов: ${asked.size}`).toBeGreaterThan(1);
   });
 
   /**
-   * 🔴 ЧЕСТНОСТЬ ТЕКСТА (оговорку вернули).
-   * Коммит 34705cb удалил `OracleLine` — правдивую строку «проверок сделано N;
-   * здесь их неограниченно» — и заменил её утверждением сильнее правды.
-   * Обратная связь «держит / не держит» осталась ОРАКУЛОМ, а расстановок в
-   * бюджете сцены всего шесть. Экран обязан называть оба числа.
+   * HONESTY OF THE TEXT (the caveat is back).
+   * `OracleLine` — the truthful line "N checks made; they are unlimited here" — had
+   * once been removed and replaced with a statement stronger than the truth.
+   * The "holds / does not hold" feedback is still an ORACLE, and there are only six
+   * placements within the scene budget. The screen must name both numbers.
    */
   it('m3: экран называет число сделанных проверок И цену подбора', () => {
     const t = text(createElement(M3Stage, { task: CAP_M3_TASK, onDone: noop }));
@@ -342,7 +343,7 @@ describe('🔴 компонент действительно ротирует с
     expect(t, 'число расстановок берётся из задачи, а не из литерала в тесте')
       .toContain(`расстановок в бюджете сцены всего ${m3BudgetLayouts(CAP_M3_TASK)}`);
     expect(t, 'подбор назван ВОЗМОЖНЫМ, а не объявлен невозможным').toContain('ВОЗМОЖЕН');
-    // счётчик обязан ЕХАТЬ с попытками, а не быть декоративным нулём
+    // the counter must MOVE with the attempts, not be a decorative zero
     expect(bodyText(() => M3Stage({ task: CAP_M3_TASK, onDone: noop }), [session(3)]))
       .toContain('проверок скрытым грейдером сделано: 3');
   });
@@ -355,22 +356,22 @@ describe('🔴 компонент действительно ротирует с
 });
 
 /**
- * 🔴 СЧЁТЧИК ПОПЫТОК ПЕРЕЖИВАЕТ РЕМАУНТ — ИНАЧЕ ВСЯ МЕХАНИКА ОБХОДИТСЯ F5.
+ * THE ATTEMPT COUNTER SURVIVES A REMOUNT — OTHERWISE THE WHOLE MECHANIC IS BYPASSED BY F5.
  *
- * Дыра, названная независимым ревью 15.09: `useState<StageSession>(startSession)`
- * в каждом из шести под-эпизодов, а в хранилище уезжал только `CapProgress`.
- * F5 или переход на соседний под-эпизод → `attempts=0` → снова сцена 0. Замер
- * ревьюера: бот, который ничего не считает, но помнит свои пробы, сдавал этап
- * за 16 попыток честно и за 14 с перезагрузкой.
+ * The hole: `useState<StageSession>(startSession)` in each of the six
+ * sub-episodes, while only `CapProgress` went to storage. F5 or a switch to a
+ * neighbouring sub-episode → `attempts=0` → scene 0 again. Measured: a bot that
+ * computes nothing but remembers its tries passed the stage in 16 attempts
+ * honestly and in 14 with a reload.
  *
- * Замок идёт по ВСЕЙ цепочке, а не по чистой функции: панель читает сессию из
- * прогресса → отдаёт её под-эпизоду пропсом → под-эпизод стартует с неё →
- * сдача возвращает новую сессию наверх и та ложится в прогресс.
+ * The lock covers the WHOLE chain, not a pure function: the panel reads the
+ * session from the progress → passes it to the sub-episode as a prop → the
+ * sub-episode starts from it → a submission returns a new session upward and it lands in the progress.
  */
 describe('🔴 попытка живёт в ХРАНИЛИЩЕ, а не в состоянии экрана', () => {
   const FORENSICS_ID = CAPSTONE_STAGES[0]!.id;
   const SEED = CAPSTONE_STAGES[0]!.seed!;
-  /** прогресс после n неудачных попыток на первом под-эпизоде (как его пишет панель). */
+  /** progress after n failed attempts at the first sub-episode (as the panel writes it). */
   const afterFails = (n: number): CapProgress => {
     let p = initialProgress(CAPSTONE_ID);
     let s = startSession();
@@ -380,7 +381,7 @@ describe('🔴 попытка живёт в ХРАНИЛИЩЕ, а не в со�
     }
     return p;
   };
-  /** тело панели на активном под-эпизоде 0 с уже загруженным прогрессом. */
+  /** the panel body on active sub-episode 0 with the progress already loaded. */
   const panel = (p: CapProgress): { el: JSX.Element; sets: unknown[] } =>
     bodyRun(() => CapstonePanel(), [0, { [CAPSTONE_ID]: p }, 0, true]);
   const panelText = (p: CapProgress): string => visibleText(renderToStaticMarkup(panel(p).el));
@@ -391,7 +392,7 @@ describe('🔴 попытка живёт в ХРАНИЛИЩЕ, а не в со�
     expect(t, 'и сцена на экране — сцена этой попытки')
       .toContain(`τ=${generateForensics(sceneSeed(SEED, 2)).tau.toFixed(3)}`);
 
-    // КОНТРОЛЬ: чистый прогресс (и все записи Dexie до этой правки) даёт первую сцену
+    // CONTROL: clean progress (and all Dexie records from before attempts were stored) gives the first scene
     const fresh = panelText(initialProgress(CAPSTONE_ID));
     expect(fresh).toContain('попытка 1');
     expect(fresh).toContain(`τ=${generateForensics(SEED).tau.toFixed(3)}`);

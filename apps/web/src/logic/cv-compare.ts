@@ -1,10 +1,10 @@
 /**
- * Ф23 §7e — показать дисперсию.
+ * Showing variance.
  *
- * Ползунок `cv` источника есть с Ф18, но игрок его не видит в деле и путает три
- * разные вещи: «пуассоновский поток с высокой дисперсией» (противоречие — у Пуассона
- * cv ровно 1), пачки и всплеск λ(t). Здесь — самый дешёвый способ снять половину
- * непонимания: ТА ЖЕ λ, разный cv, и разница в очереди видна числом.
+ * The source has a `cv` slider, but the player never sees it at work and confuses three
+ * different things: "a Poisson flow with high variance" (a contradiction — Poisson has
+ * cv exactly 1), batches, and a surge in λ(t). This is the cheapest way to clear up half
+ * of that confusion: THE SAME λ, a different cv, and the difference in the queue shown as a number.
  */
 import { replicate, type RunResult } from '@ops/core';
 import { toNetworkCfg, validateSandbox, effectiveLambda, hasClassRoutes, estimateEventCount, SANDBOX_EVENT_BUDGET, type SandboxNet } from './sandbox.js';
@@ -14,40 +14,40 @@ export interface CvComparisonRow {
   leadP95: number;
   leadP50: number;
   throughput: number;
-  /** средняя длина очереди на самом загруженном узле */
+  /** mean queue length at the busiest node */
   maxLq: number;
 }
 
 export interface CvComparison {
   rows: CvComparisonRow[];
-  /** во сколько раз p95 у последнего cv больше, чем у первого */
+  /** how many times p95 at the last cv exceeds p95 at the first */
   p95Ratio: number;
   lambda: number;
   /**
-   * true — хотя бы один узел имеет ρ ≥ 1. Тогда сравнение бессмысленно:
-   * p95 меряет не ожидание, а размер накопившегося backlog'а, и знак эффекта
-   * может выйти любым (замер ревью: при ρ=1.2 получилось «в 0.9× хуже»).
+   * true — at least one node has ρ ≥ 1. The comparison is then meaningless:
+   * p95 measures not the wait but the size of the accumulated backlog, and the sign of the effect
+   * can come out either way (measured: at ρ=1.2 the result was "0.9× worse").
    */
   unstable: boolean;
-  /** максимальная аналитическая ρ по узлам — чтобы было видно, насколько всё плохо */
+  /** maximum analytic ρ over nodes — to show how bad things are */
   maxRho: number;
 }
 
 /**
- * Ф52 п.2: ЧИСЛА И ОКНО, НА КОТОРОМ ОНИ ПОСЧИТАНЫ, — ОДИН ОБЪЕКТ.
+ * THE NUMBERS AND THE WINDOW THEY WERE COMPUTED ON ARE ONE OBJECT.
  *
- * Панель держала отчёт в локальном состоянии, а окно читала из стора живьём:
- * после смены окна таблица оставалась от старого прогона и молчала об этом.
- * Соседние панели лечили это снимком окна, но снимок там — отдельная ячейка
- * состояния рядом с числами, и рассинхрон остаётся возможным по забывчивости.
+ * If the panel keeps the report in local state and reads the window live from
+ * the store, then after a window change the table still shows the old run and
+ * says nothing. A window snapshot kept in a separate state cell next to the
+ * numbers still allows them to drift apart through forgetfulness.
  *
- * Здесь снимок берётся ИЗ ТЕХ ЖЕ параметров, которыми считали, и возвращается
- * вместе с числами. Разъехаться им негде: нет второго места, где окно можно
- * проставить.
+ * Here the snapshot is taken FROM THE SAME parameters the run used and is
+ * returned together with the numbers. They cannot diverge: there is no second
+ * place where the window could be set.
  */
 export interface CvReport {
   cmp: CvComparison;
-  /** окно, на котором посчитаны ОБА прогона серии */
+  /** the window BOTH runs of the series were computed on */
   window: { warmup: number; horizon: number };
 }
 
@@ -65,8 +65,8 @@ export function buildCvReport(
 const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 /**
- * Прогоняет одну и ту же сеть с разными `cv` источника.
- * λ не трогается — иначе сравнение не про дисперсию, а про нагрузку.
+ * Runs the same network with different source `cv` values.
+ * λ is not touched — otherwise the comparison would be about load, not variance.
  */
 export function compareSourceCv(
   net: SandboxNet,
@@ -76,9 +76,9 @@ export function compareSourceCv(
   if (cvs.length < 2) throw new Error('compareSourceCv: нужно минимум два значения cv для сравнения');
   const errors = validateSandbox(net).filter((i) => i.severity === 'error');
   if (errors.length > 0) throw new Error(`сеть невалидна: ${errors[0]!.text}`);
-  // ревью-7: кнопка обходила бюджет событий и морозила вкладку на 8 с там, где
-  // обычный прогон отказывался стартовать. Сравнение гоняет ВДВОЕ больше прогонов,
-  // поэтому и бюджет считаем на всю серию
+  // The comparison must respect the event budget (otherwise the button froze the tab for 8 s
+  // where an ordinary run refused to start). It makes TWICE as many runs,
+  // so the budget is computed for the whole series
   const events = estimateEventCount(net, run.horizon, run.replications * cvs.length);
   if (events > SANDBOX_EVENT_BUDGET) {
     throw new Error(
@@ -91,8 +91,8 @@ export function compareSourceCv(
     const reps: RunResult[] = replicate(toNetworkCfg(variant), {
       seed: run.seed, R: run.replications, warmup: run.warmup, horizon: run.horizon,
     });
-    // максимум по узлам берётся ВНУТРИ репликации, между репликациями — среднее:
-    // иначе одна выбросная реплика определяла бы всю колонку (ревью-7/L7)
+    // the maximum over nodes is taken WITHIN a replication, then averaged across replications:
+    // otherwise a single outlier replication would determine the whole column
     const maxLq = mean(reps.map((r) => Math.max(...r.stations.map((s) => s.Lq))));
     return {
       cv,
@@ -105,11 +105,11 @@ export function compareSourceCv(
   const first = rows[0]!;
   const last = rows[rows.length - 1]!;
   /**
-   * 🔴 Ф54-cls (найдено независимым ревью): `maxRho` считается из λ уравнений
-   * потока, а они не знают про рёбра, закрытые по классу. Замеренные p95 в
-   * `rows` при этом честные — они из прогона. Поэтому здесь не отказ целиком, а
-   * ПРОЧЕРК у аналитической части: «перегружен ли узел» на такой сети мы не
-   * знаем, и утверждать это числом нельзя.
+   * 🔴 `maxRho` is computed from the λ of the traffic equations, and they know
+   * nothing about edges closed by class. The measured p95 values in `rows` are
+   * still honest — they come from the run. So this is not a full refusal but a
+   * DASH for the analytic part: on such a network we do not know whether a node
+   * is overloaded, and must not assert it with a number.
    */
   const lam = effectiveLambda(net);
   const routed = hasClassRoutes(net);
@@ -127,7 +127,7 @@ export function compareSourceCv(
   };
 }
 
-/** Вывод словами — ровно то, что игрок должен унести. */
+/** The conclusion in words — exactly what the player should take away. */
 export function cvVerdict(cmp: CvComparison): string {
   const first = cmp.rows[0]!;
   const last = cmp.rows[cmp.rows.length - 1]!;
@@ -136,7 +136,7 @@ export function cvVerdict(cmp: CvComparison): string {
     `При ОДНОЙ И ТОЙ ЖЕ λ=${cmp.lambda}: cv=${first.cv} → p95=${first.leadP95.toFixed(1)}, ` +
     `cv=${last.cv} → p95=${last.leadP95.toFixed(1)}. `;
   if (cmp.unstable) {
-    // ревью-8: при ρ≥1 вердикт уверенно говорил «в 0.9× хуже», то есть врал знаком
+    // at ρ≥1 the verdict would confidently say "0.9× worse", i.e. get the sign wrong
     return (
       head +
       `⚠ Сравнивать нечего: узел с ρ=${cmp.maxRho.toFixed(2)} ≥ 1 не имеет стационарного режима — ` +

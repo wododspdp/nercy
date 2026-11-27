@@ -1,11 +1,11 @@
 /**
- * U2-П9 — ЗАМОК «старые модели бит-в-бит» на ВСЕХ кейсах и примерах контракта (`docs/cases/**`, `contract/examples/**`).
+ * A LOCK "old models bit for bit" on ALL cases and contract examples (`docs/cases/**`, `contract/examples/**`).
  *
- * Отпечаток каждой модели: sha256 конфигурации движка, результата короткого прогона (seed 7), проверки песочницы и
- * эталонов. Файл отпечатков снят на коде ДО волны U2-П9 (основа 6f7824e: те же файлы ядра/песочницы, взятые из
- * основы, `U2P9_WRITE_FP=1`), и новый код обязан дать те же байты: новое поведение (удержание, своё терпение шага,
- * дорога в ветви, новые пути рычагов) по умолчанию выключено. Сеть, которую загрузить нельзя, — отпечаток ошибки.
- * Отладка: `U2P9_LOG=<файл>` — стадии по файлам, `U2P9_ONLY=<подстрока пути>` — один файл.
+ * The fingerprint of each model: sha256 of the engine configuration, of the result of a short run (seed 7), of the sandbox check and
+ * of the references. The fingerprint file was taken on the code BEFORE retention, per-step patience, a road in a branch and new lever paths
+ * were added (`U2P9_WRITE_FP=1`), and the new code must give the same bytes: the new behaviour
+ * is off by default. A network that cannot be loaded is fingerprinted by its error.
+ * Debugging: `U2P9_LOG=<file>` — stages per file, `U2P9_ONLY=<path substring>` — one file.
  */
 import { describe, it, expect } from 'vitest';
 import { createHash } from 'node:crypto';
@@ -30,8 +30,8 @@ function walk(dir: string, out: string[]): void {
 }
 
 /**
- * Б-868: на этих моделях движок ВИСНЕТ (и на основе 6f7824e — не волна U2-П9): у `net-wait` пул со сменами по
- * суткам — до 4 сут считается за миллисекунды, на 8 сут не выходит (и без терпения). Горизонт замка — до зависания.
+ * On these models the engine HANGS (a known defect that predates this lock): `net-wait` has a pool with shifts by
+ * day — up to 4 days computes in milliseconds, at 8 days it does not finish (even without patience). The lock horizon stops before the hang.
  */
 const HANG_HORIZON: Record<string, number> = { 'docs/cases/sales-team/net-wait.json': 4 };
 
@@ -84,7 +84,7 @@ describe('U2-П9: старые модели кейсов и примеров —
     expect(existsSync(FP)).toBe(true);
     const base = JSON.parse(readFileSync(FP, 'utf8')) as typeof now;
     const models = Object.entries(base).filter(([, v]) => typeof v !== 'string' || v.startsWith('ERR'));
-    expect(models.length).toBeGreaterThan(20); // замок не пустой: моделей кейсов и примеров десятки
+    expect(models.length).toBeGreaterThan(20); // the lock is not empty: there are dozens of case and example models
     expect(now).toEqual(base);
   }, 600_000);
 });

@@ -1,4 +1,4 @@
-/** С4 (06.11): каждая ссылка окна «Схема» ведёт в существующую карточку Справочника. */
+/** Every link of the "Schema" window leads to an existing Reference card. */
 import { describe, it, expect } from 'vitest';
 import { REF_TERMS } from '@ops/tasks';
 import { REF_LINK, refTitle } from './ref-links.js';

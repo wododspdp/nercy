@@ -1,40 +1,40 @@
 /**
- * Ф51-Б2 (стыковка с движком) — «сколько греть и сколько гнать» перестаёт быть
- * вопросом на глаз.
+ * Wiring to the engine — "how long to warm up and how long to run" stops being
+ * a matter of eyeballing.
  *
- * ── Что делает ───────────────────────────────────────────────────────────────
+ * ── What it does ─────────────────────────────────────────────────────────────
  *
- * 1. `diagnoseWarmup` — ПИЛОТНЫЙ прогон БЕЗ прогрева (warmup = 0) с телеметрией,
- *    два независимых метода усечения (MSER-5 и Уэлч) по ансамблю репликаций и
- *    ВЕРДИКТ СЛОВАМИ: хватает ли того прогрева, что человек ввёл руками, и во
- *    сколько раз он мал.
- * 2. `sequentialRunLength` — репликации гонятся по одной, пока полуширина
- *    доверительного интервала не станет меньше заданной точности; при недостижимой
- *    точности — ОТКАЗ с числом нужных репликаций, а не молчаливое среднее.
- * 3. `batchMeansRunLength` — интервал для ОДНОГО длинного прогона: там, где
- *    репликаций нет, наивная s/√n врёт, потому что наблюдения автокоррелированы.
+ * 1. `diagnoseWarmup` — a PILOT run WITHOUT warm-up (warmup = 0) with telemetry,
+ *    two independent truncation methods (MSER-5 and Welch) over the replication ensemble and
+ *    a VERDICT IN WORDS: whether the warm-up the person entered by hand is enough and
+ *    by what factor it is too small.
+ * 2. `sequentialRunLength` — replications are run one by one until the half-width of the
+ *    confidence interval drops below the requested precision; if the precision is unreachable —
+ *    a REFUSAL with the number of replications needed, not a silent mean.
+ * 3. `batchMeansRunLength` — an interval for ONE long run: where there are no
+ *    replications, the naive s/√n lies because observations are autocorrelated.
  *
- * ── Почему пилот считает по ВРЕМЕННО́МУ СРЕДНЕМУ, а не по завершённым заявкам ──
+ * ── Why the pilot uses a TIME AVERAGE rather than completed jobs ─────────────
  *
- * 🔴 Знаменатель назван вслух: наблюдаемая — СРЕДНЕЕ ЧИСЛО В СИСТЕМЕ за бакет
- * (`qLen + busy`, интеграл по времени / длительность бакета). Это НЕ метрика «по
- * дошедшим». Разница принципиальна и в этом проекте ловилась трижды (Ф20, Ф29,
- * Ф23): p95 по завершённым делает теряющую заявки конфигурацию «быстрее», потому
- * что застрявшие в неё просто не попадают. У временно́го среднего такой дыры нет:
- * заявка, которая стоит в очереди и не уйдёт до конца окна, всё это время в
- * интеграле сидит.
+ * The denominator is stated out loud: the observable is the MEAN NUMBER IN SYSTEM per bucket
+ * (`qLen + busy`, time integral / bucket duration). This is NOT a metric "over those
+ * who got through". The difference is fundamental and was hit in this project three times:
+ * p95 over completed jobs makes a job-losing configuration look "faster", because
+ * stuck jobs simply never enter it. A time average has no such hole:
+ * a job that sits in the queue and will not leave before the window ends stays in the
+ * integral the whole time.
  *
- * Побочная выгода: на пилоте с warmup = 0 при ρ→1 завершений в начале окна ПОЧТИ
- * НЕТ вовсе — ряд «среднего времени прохода по завершённым» там был бы пуст или
- * состоял из нескольких коротких заявок, и любая диагностика по нему врала бы.
+ * A side benefit: in a pilot with warmup = 0 at ρ→1 there are ALMOST NO completions at the
+ * start of the window — a series of "mean flow time over completed" would be empty there or
+ * consist of a few short jobs, and any diagnosis based on it would lie.
  *
- * ── Литтл на конечном окне при ρ→1 РВЁТСЯ, и мы это печатаем ─────────────────
+ * ── Little's law BREAKS on a finite window at ρ→1, and we print that ─────────
  *
- * L = λW верен для ДРЕНИРОВАННОЙ стационарной системы. На конечном окне при ρ→1
- * часть заявок к горизонту ещё внутри: они входят в L (время-среднее считает всех)
- * и НЕ входят в W (среднее по завершённым). Расхождение — не баг движка, а
- * признак того, что окно коротко. `checkLittle` считает его числом и говорит об
- * этом словами вместо того, чтобы молча показать два несогласованных числа.
+ * L = λW holds for a DRAINED stationary system. On a finite window at ρ→1
+ * some jobs are still inside at the horizon: they count in L (the time average counts everyone)
+ * and do NOT count in W (the mean over completed). The gap is not an engine bug but
+ * a sign that the window is short. `checkLittle` computes it as a number and says so
+ * in words instead of silently showing two inconsistent numbers.
  */
 import { simulate, type NetworkCfg, type RunResult, type SeriesPoint } from '@ops/core';
 import {
@@ -44,30 +44,30 @@ import {
 } from '@ops/analytic';
 import { toNetworkCfg, validateSandbox, type SandboxNet } from './sandbox.js';
 
-/* ═══════════════════════ 0. параметры пилота ═══════════════════════ */
+/* ═══════════════════════ 0. pilot parameters ═══════════════════════ */
 
 /**
- * Точек ряда в пилоте. 400 — компромисс, названный числом: MSER-5 требует
- * минимум 10 БАТЧЕЙ (= 50 точек), Уэлч со стандартным полуокном m/10 требует
- * ≥ 4w+4; 400 даёт 80 батчей и полуокно 40 — запас по обоим методам примерно 8×.
- * Больше точек не нужно: разрешение по времени всё равно ограничено бакетом.
+ * Series points in the pilot. 400 is a compromise stated as a number: MSER-5 needs
+ * at least 10 BATCHES (= 50 points), Welch with the standard half-window m/10 needs
+ * ≥ 4w+4; 400 gives 80 batches and a half-window of 40 — about 8× headroom for both methods.
+ * More points are not needed: time resolution is limited by the bucket anyway.
  */
 export const PILOT_POINTS = 400;
 
-/** Репликаций в пилоте по умолчанию: ансамбль Уэлча на 1 репликации — не ансамбль. */
+/** Default replications in the pilot: a Welch ensemble of 1 replication is not an ensemble. */
 export const PILOT_R = 8;
 
 /**
- * Допуск на расхождение L и λW. 10 % — названный порог: у движка на дренированной
- * сети при ρ=0.5 расхождение единицы процентов (замер `run-length.test.ts`),
- * а на ρ=0.95 с warmup=0 оно кратно больше — ровно то, о чём надо предупредить.
+ * Tolerance for the gap between L and λW. 10 % is a stated threshold: for the engine on a drained
+ * network at ρ=0.5 the gap is a few percent (measured in `run-length.test.ts`),
+ * while at ρ=0.95 with warmup=0 it is several times larger — exactly what must be warned about.
  */
 export const LITTLE_TOLERANCE = 0.10;
 
 /**
- * Доля пилотного горизонта, выше которой рекомендация — это УЖЕ НЕ ОЦЕНКА, а
- * верхняя граница: методы усечения ищут плато во второй половине ряда, и если
- * разгон занял четверть окна, «плато» построено на остатке и само шумит.
+ * Share of the pilot horizon above which the recommendation is NO LONGER AN ESTIMATE but
+ * an upper bound: truncation methods look for a plateau in the second half of the series, and if
+ * the ramp-up took a quarter of the window, the "plateau" is built on the remainder and is itself noisy.
  */
 export const PILOT_WARMUP_SHARE_WARN = 0.25;
 
@@ -75,27 +75,27 @@ export type PilotObservable = 'inSystem' | 'queue';
 
 export interface RunLengthCfg {
   seed: number;
-  /** репликаций в ПИЛОТЕ (не в итоговом прогоне); дефолт `PILOT_R` */
+  /** replications in the PILOT (not in the final run); default `PILOT_R` */
   R?: number;
-  /** горизонт пилота. Пилот всегда идёт от НУЛЯ: разгон и есть предмет замера */
+  /** pilot horizon. The pilot always starts from ZERO: the ramp-up is the subject of measurement */
   horizon: number;
-  /** прогрев, который сейчас стоит у человека — с ним и сравниваем */
+  /** the warm-up the person currently has set — that is what we compare with */
   configuredWarmup: number;
-  /** точек ряда; дефолт `PILOT_POINTS` */
+  /** series points; default `PILOT_POINTS` */
   points?: number;
-  /** что наблюдаем; дефолт `'inSystem'` */
+  /** what is observed; default `'inSystem'` */
   observable?: PilotObservable;
   maxVisits?: number;
 }
 
-/* ═══════════════════════ 1. ряд из телеметрии ═══════════════════════ */
+/* ═══════════════════════ 1. series from telemetry ═══════════════════════ */
 
 /**
- * Свернуть точки телеметрии (станция × бакет) в ОДИН ряд по времени.
+ * Collapse telemetry points (station × bucket) into ONE time series.
  *
- * `qLen` и `busy` — уже средние за бакет (интеграл/длительность, см. `sim.ts`),
- * поэтому сумма по станциям даёт среднее число в СИСТЕМЕ за бакет. Складывать
- * их корректно ровно потому, что оба — времени-средние на одном и том же бакете.
+ * `qLen` and `busy` are already bucket averages (integral/duration, see `sim.ts`),
+ * so their sum over stations gives the mean number in the SYSTEM per bucket. Adding
+ * them is correct precisely because both are time averages over the same bucket.
  */
 export function seriesToObservable(
   series: readonly SeriesPoint[],
@@ -110,31 +110,31 @@ export function seriesToObservable(
   return { t: ts, y: ts.map((t) => byT.get(t)!) };
 }
 
-/* ═══════════════════════ 2. закон Литтла на конечном окне ═══════════════════════ */
+/* ═══════════════════════ 2. Little's law on a finite window ═══════════════════════ */
 
 export interface LittleCheck {
-  /** L — время-среднее числа в системе. Знаменатель: ВРЕМЯ, считает и стоящих */
+  /** L — time-average number in system. Denominator: TIME, counts those waiting too */
   L: number;
-  /** λ·W, где W — среднее по ЗАВЕРШЁННЫМ. Знаменатель: дошедшие */
+  /** λ·W, where W is the mean over COMPLETED jobs. Denominator: those who got through */
   lambdaW: number;
   /** (λW − L)/L */
   gap: number;
   holds: boolean;
-  /** завершений за окно (это и есть знаменатель W) */
+  /** completions over the window (this is the denominator of W) */
   completed: number;
-  /** вошло за окно */
+  /** arrivals over the window */
   arrived: number;
   text: string;
 }
 
 /**
- * Сверить L и λW и СКАЗАТЬ, если они разошлись.
+ * Check L against λW and SAY SO if they diverge.
  *
- * ⚠ Два числа считаются по РАЗНЫМ знаменателям, и это не придирка: L — по
- * времени (все, включая тех, кто ещё внутри), W — по завершённым. Пока система
- * дренируется, они совпадают. При ρ→1 на конечном окне — нет, и разрыв растёт с
- * загрузкой. Показывать оба числа рядом без этой подписи значит предлагать
- * человеку выбрать «то, которое нравится».
+ * The two numbers use DIFFERENT denominators, and this is not nitpicking: L is over
+ * time (everyone, including those still inside), W is over completed jobs. While the system
+ * drains they match. At ρ→1 on a finite window they do not, and the gap grows with
+ * load. Showing both numbers side by side without this caption means inviting
+ * the person to pick "the one they like".
  */
 export function checkLittle(r: RunResult): LittleCheck {
   const L = r.Lsystem;
@@ -154,42 +154,42 @@ export function checkLittle(r: RunResult): LittleCheck {
   return { L, lambdaW, gap, holds, completed: r.departures, arrived: r.arrivals, text };
 }
 
-/* ═══════════════════════ 3. диагностика прогрева ═══════════════════════ */
+/* ═══════════════════════ 3. warm-up diagnosis ═══════════════════════ */
 
 export interface WarmupDiagnosis {
-  /** что наблюдали, со знаменателем */
+  /** what was observed, with its denominator */
   observable: string;
-  /** длина бакета телеметрии */
+  /** telemetry bucket length */
   bucket: number;
-  /** точек в ряду каждой репликации */
+  /** points in each replication's series */
   points: number;
-  /** репликаций в пилоте */
+  /** replications in the pilot */
   R: number;
   horizon: number;
-  /** MSER-5 по ансамблевому среднему */
+  /** MSER-5 on the ensemble mean */
   mser: MserResult;
-  /** процедура Уэлча по тем же репликациям */
+  /** Welch's procedure on the same replications */
   welch: WelchTruncationResult;
-  /** усечение по MSER, переведённое во ВРЕМЯ */
+  /** MSER truncation converted to TIME */
   mserTime: number;
-  /** усечение по Уэлчу во времени */
+  /** Welch truncation in time */
   welchTime: number;
-  /** два метода дали ответ одного порядка (в пределах 4×) */
+  /** the two methods gave answers of the same order (within 4×) */
   agree: boolean;
-  /** рекомендация = БОЛЬШИЙ из двух (консервативно) */
+  /** recommendation = the LARGER of the two (conservative) */
   recommendedWarmup: number;
   advice: WarmupAdvice;
-  /** сводный вердикт: худший из двух методов */
+  /** combined verdict: the worse of the two methods */
   verdict: SteadyVerdict;
-  /** проверка Литтла на пилоте (окно [recommendedWarmup, horizon]) */
+  /** Little check on the pilot (window [recommendedWarmup, horizon]) */
   little: LittleCheck | null;
-  /** непустая строка = диагностика не проводилась, и вот почему */
+  /** a non-empty string = the diagnosis was not performed, and this is why */
   refusal?: string;
-  /** готовые строки для экрана */
+  /** ready-made lines for the screen */
   lines: string[];
 }
 
-/** Худший из двух вердиктов: «не вышла» перебивает всё, «мало данных» — следом. */
+/** The worse of two verdicts: "not reached" beats everything, "too little data" comes next. */
 function worstVerdict(a: SteadyVerdict, b: SteadyVerdict): SteadyVerdict {
   const rank: Record<SteadyVerdict, number> = {
     'not-reached': 3,
@@ -224,16 +224,16 @@ function emptyDiagnosis(cfg: RunLengthCfg, refusal: string): WarmupDiagnosis {
 }
 
 /**
- * Пилотный прогон и диагностика выхода на режим.
+ * Pilot run and steady-state diagnosis.
  *
- * Пилот идёт с warmup = 0 СПЕЦИАЛЬНО: разгон — это и есть то, что мы меряем, и
- * отрезать его до замера значит замерить пустоту. Итоговый прогон человек потом
- * запускает уже с рекомендованным прогревом.
+ * The pilot runs with warmup = 0 ON PURPOSE: the ramp-up is exactly what we measure, and
+ * cutting it off before measuring means measuring nothing. The person then starts the
+ * final run with the recommended warm-up.
  *
- * Рекомендация берётся как БОЛЬШИЙ из двух ответов. Это осознанно консервативно:
- * недорезанный разгон даёт СМЕЩЕНИЕ (систематическую ошибку, которую не лечат
- * репликации), перерезанный — лишь потерю данных (шум, который репликации лечат).
- * Цена ошибок несимметрична, поэтому и правило несимметрично.
+ * The recommendation is the LARGER of the two answers. This is deliberately conservative:
+ * an under-cut ramp-up gives BIAS (a systematic error that replications do not
+ * cure), an over-cut one only loses data (noise, which replications do cure).
+ * The cost of the errors is asymmetric, so the rule is asymmetric too.
  */
 export function diagnoseWarmup(net: NetworkCfg, cfg: RunLengthCfg): WarmupDiagnosis {
   const R = Math.max(1, Math.floor(cfg.R ?? PILOT_R));
@@ -285,14 +285,14 @@ export function diagnoseWarmup(net: NetworkCfg, cfg: RunLengthCfg): WarmupDiagno
   const verdict = worstVerdict(mRes.verdict, wRes.verdict);
   const lo = Math.min(mserTime, welchTime);
   const hi = Math.max(mserTime, welchTime);
-  // «согласны» = либо в пределах 4× друг от друга, либо ОБА в пределах разрешения
-  // ряда (10 бакетов): при нулевом MSER отношение бесконечно, а ответы «0» и
-  // «две точки бакета» — это один и тот же ответ «разгона нет»
+  // "agree" = either within 4× of each other, or BOTH within the resolution of the
+  // series (10 buckets): with a zero MSER the ratio is infinite, yet the answers "0" and
+  // "two bucket points" are the same answer — "no ramp-up"
   const agree = hi <= Math.max(4 * lo, 10 * bucket);
   const recommendedWarmup = verdict === 'not-reached' ? cfg.horizon : hi;
   const advice = warmupAdvice(recommendedWarmup, cfg.configuredWarmup, verdict);
 
-  // Литтл считаем на ЧЕСТНОМ окне — уже с рекомендованным прогревом
+  // Little is computed on an HONEST window — already with the recommended warm-up
   let little: LittleCheck | null = null;
   if (verdict !== 'not-reached' && recommendedWarmup < cfg.horizon) {
     try {
@@ -358,7 +358,7 @@ export function diagnoseWarmup(net: NetworkCfg, cfg: RunLengthCfg): WarmupDiagno
   };
 }
 
-/** То же для сети конструктора — с валидацией, чтобы отказ был виден, а не падал. */
+/** The same for a builder network — with validation, so that a refusal is visible rather than a crash. */
 export function diagnoseWarmupSandbox(net: SandboxNet, cfg: RunLengthCfg): WarmupDiagnosis {
   const errors = validateSandbox(net, { horizon: cfg.horizon, replications: cfg.R ?? PILOT_R })
     .filter((i) => i.severity === 'error');
@@ -376,7 +376,7 @@ function fmtT(x: number): string {
   return Math.abs(x) >= 100 ? Math.round(x).toLocaleString('ru-RU') : x.toFixed(1);
 }
 
-/* ═══════════════════════ 4. последовательная остановка ═══════════════════════ */
+/* ═══════════════════════ 4. sequential stopping ═══════════════════════ */
 
 export type RunLengthMetric = 'leadMean' | 'leadP95' | 'throughput' | 'Lsystem';
 
@@ -388,9 +388,9 @@ const METRIC_PICK: Record<RunLengthMetric, (r: RunResult) => number> = {
 };
 
 /**
- * Знаменатель каждой метрики — вслух. `leadMean`/`leadP95` считаются ПО
- * ЗАВЕРШЁННЫМ, и это их слабое место: конфигурация, которая теряет или держит
- * заявки, по ним выглядит лучше. `Lsystem` — по времени.
+ * The denominator of each metric — out loud. `leadMean`/`leadP95` are computed OVER
+ * COMPLETED jobs, and that is their weak spot: a configuration that loses or holds
+ * jobs looks better by them. `Lsystem` is over time.
  */
 export const METRIC_DENOMINATOR: Record<RunLengthMetric, string> = {
   leadMean: 'среднее по ЗАВЕРШЁННЫМ заявкам (застрявшие не считаются)',
@@ -414,17 +414,17 @@ export interface SequentialRunCfg {
 export interface SequentialRunReport extends SequentialResult {
   metric: RunLengthMetric;
   denominator: string;
-  /** прогонов движка (== R): последовательная процедура лишних не делает */
+  /** engine runs (== R): the sequential procedure makes no extra ones */
   runs: number;
   lines: string[];
 }
 
 /**
- * Гнать репликации, пока не достигнута точность, и ЧЕСТНО отказать, если не вышло.
+ * Run replications until the precision is reached, and HONESTLY refuse if it is not.
  *
- * ⚠ Точность ≠ правильность. Если каждая репликация смещена невыпиленным разгоном,
- * интервал сойдётся к смещённому числу и будет уверенно врать. Порядок такой:
- * сначала `diagnoseWarmup`, потом это.
+ * Precision ≠ correctness. If every replication is biased by an untrimmed ramp-up,
+ * the interval converges to a biased number and lies confidently. The order is:
+ * first `diagnoseWarmup`, then this.
  */
 export function sequentialRunLength(net: NetworkCfg, cfg: SequentialRunCfg): SequentialRunReport {
   const pick = METRIC_PICK[cfg.metric];
@@ -464,15 +464,15 @@ export function sequentialRunLength(net: NetworkCfg, cfg: SequentialRunCfg): Seq
   return { ...res, metric: cfg.metric, denominator, runs, lines };
 }
 
-/* ═══════════════════════ 5. батч-средние на одном прогоне ═══════════════════════ */
+/* ═══════════════════════ 5. batch means on a single run ═══════════════════════ */
 
 export interface BatchMeansRunCfg {
   seed: number;
   warmup: number;
   horizon: number;
-  /** точек ряда; дефолт `PILOT_POINTS` */
+  /** series points; default `PILOT_POINTS` */
   points?: number;
-  /** батчей; дефолт из analytic */
+  /** batches; default from analytic */
   batches?: number;
   observable?: PilotObservable;
   maxVisits?: number;
@@ -482,19 +482,19 @@ export interface BatchMeansRunReport {
   observable: string;
   bucket: number;
   batch: BatchMeansResult;
-  /** сколько РЕПЛИКАЦИЙ понадобилось бы ради того же интервала (для сравнения цены) */
+  /** how many REPLICATIONS the same interval would take (to compare the cost) */
   lines: string[];
   refusal?: string;
 }
 
 /**
- * Интервал для ОДНОГО длинного прогона.
+ * An interval for ONE long run.
  *
- * Зачем: R коротких репликаций платят за разгон R раз, один длинный — один раз.
- * Но соседние бакеты одного прогона автокоррелированы, и наивная s/√n даёт
- * интервал у́же настоящего. Замер в `runlength.test.ts`: на AR(1) с φ=0.8
- * «95 %-интервал» по наивной формуле накрывает истину в 52.3 % случаев, а по
- * батч-средним — в 94.5 %.
+ * Why: R short replications pay for the ramp-up R times, one long run — once.
+ * But neighbouring buckets of one run are autocorrelated, and the naive s/√n gives
+ * an interval narrower than the real one. Measured in `runlength.test.ts`: on AR(1) with φ=0.8
+ * the "95 % interval" by the naive formula covers the truth in 52.3 % of cases, while
+ * batch means cover it in 94.5 %.
  */
 export function batchMeansRunLength(net: NetworkCfg, cfg: BatchMeansRunCfg): BatchMeansRunReport {
   const points = Math.max(4, Math.floor(cfg.points ?? PILOT_POINTS));

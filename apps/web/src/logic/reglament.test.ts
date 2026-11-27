@@ -1,4 +1,4 @@
-/** Импорт правил регламента — на фикстуре (реальный срез — real-data.test.ts). */
+/** Import of rate-card rules — on a fixture. */
 import { describe, it, expect } from 'vitest';
 import { rulesFromReglament } from './reglament.js';
 import { resolveRules, confirmInterpretation } from './core-rules.js';
@@ -32,8 +32,8 @@ describe('импорт регламента', () => {
     const { rules, unbound } = rulesFromReglament({ rules: [
       T('RX', 'Рецептурные', 7, 'шт'),
       T('BZ', 'PartnerShop', 3, 'шт'),
-      T('BZ33', 'PartnerShop WB/OZ', 3, 'шт', '3.3'), // другой раздел — не кандидат
-      T('KG7', 'Семена', 7, 'кг'), // та же ставка, другая единица — не кандидат
+      T('BZ33', 'PartnerShop WB/OZ', 3, 'шт', '3.3'), // another section — not a candidate
+      T('KG7', 'Семена', 7, 'кг'), // the same rate, another unit — not a candidate
       P('P-RX', 7, 'шт', 1),
       P('P-BZ', 3, 'шт', 2),
       P('P-NONE', undefined, 'шт', 3),
@@ -45,17 +45,17 @@ describe('импорт регламента', () => {
     expect(by.get('P-BZ')!.precedence).toBe(98);
     expect(by.get('P-NONE')!.where).toEqual([{ kind: 'system', id: '@system' }]);
     expect(unbound).toEqual(['P-NONE']);
-    // У7 (владелец 29.09): несколько тарифов-кандидатов — привязка ко ВСЕМ, с меткой «трактовка»
+    // several candidate tariffs — bound to ALL of them, marked as an "interpretation"
     const amb = rulesFromReglament({ rules: [T('X1', 'Первое', 7, 'шт'), T('X2', 'Второе', 7, 'шт'), P('P', 7, 'шт', 1)] });
     expect(amb.unbound).toEqual([]);
     expect(amb.rules[2]!.where).toEqual([{ kind: 'case-kind', id: 'Первое' }, { kind: 'case-kind', id: 'Второе' }]);
     expect(amb.rules[2]!.interpretation).toMatch(/привязан по ставкам к 2 тарифам/);
     expect(amb.interpreted).toEqual(['P']);
-    // пары «за шт» и «за кг» у приоритета с двумя режимами
+    // "per piece" and "per kg" pairs for a priority with two modes
     const two = rulesFromReglament({ rules: [
       { id: 'U5', kind: 'tariff', statement: 'до 5', params: { category: 'до 5 штук', rate_gel: 2, unit: 'шт', max_qty: 5 }, ref: '2.6' },
       { id: 'O5', kind: 'tariff', statement: 'свыше 5', params: { category: 'свыше 5 штук', rate_gel: 7, unit: 'кг', min_qty_exclusive: 5 }, ref: '2.6' },
-      T('K7', 'Семена', 7, 'кг'), // та же ставка 7 GEL/кг, но без порога — не режим приоритета
+      T('K7', 'Семена', 7, 'кг'), // the same rate 7 GEL/kg but without a threshold — not a priority mode
       { id: 'PR', kind: 'priority', statement: 'обычные', params: { threshold_qty: 5, per_piece_gel: 2, per_kg_gel: 7, priority: 3 }, ref: '2.6' },
     ] });
     expect(two.rules[3]!.where).toEqual([{ kind: 'case-kind', id: 'до 5 штук' }, { kind: 'case-kind', id: 'свыше 5 штук' }]);
@@ -75,14 +75,14 @@ describe('импорт регламента', () => {
     expect(by.get('D')!.where).toEqual([{ kind: 'system', id: '@system' }]);
     expect(by.get('D')!.precedence).toBe(-1);
     expect(by.get('N')!.interpretation).toBeUndefined();
-    expect(by.get('X')!.interpretation).toBeUndefined(); // категория из поля — не трактовка
+    expect(by.get('X')!.interpretation).toBeUndefined(); // a category from the field is not an interpretation
     expect(interpreted).toEqual(['D', 'C']);
-    // «косметика» перебивает умолчание старшинством, противоречия нет
+    // the cosmetics rule overrides the default by precedence, no contradiction
     const res = resolveRules(rules).find((x) => x.scope === 'case-kind:Косметика')!;
     expect(res.effective).toEqual(['C']);
     expect(res.overridden.map((o) => o.id)).toEqual(['D']);
     expect(res.contradictions).toEqual([]);
-    // ревью: трактовка НЕ применяется молча как подтверждённая — группа помечена, пока владелец не подтвердит
+    // an interpretation is NOT applied silently as confirmed — the group stays flagged until the owner confirms it
     expect(res.unconfirmed).toEqual(['C', 'D']);
     const ok = resolveRules(rules.map(confirmInterpretation)).find((x) => x.scope === 'case-kind:Косметика')!;
     expect(ok.unconfirmed).toBeUndefined();
@@ -126,10 +126,10 @@ describe('импорт регламента', () => {
     one({ id: 'а-кириллица', kind: 'tariff', statement: 's', params: {}, ref: '1' }, /латиница/);
     one('мусор', /rules\[1\] — объект/);
     expect(rulesFromReglament({ rules: [T('OK', 'x', 1, 'кг')] }).rejected).toEqual([]);
-    // спорно (вопрос владельцу) — целиком
+    // disputed (a question to the owner) — entirely
     expect(() => rulesFromReglament({ rules: [T('A', 'x', 1, 'кг'), T('A', 'y', 2, 'кг')] })).toThrow(/повторяется/);
     expect(() => rulesFromReglament({})).toThrow(/нет массива rules/);
-    // отказанный приоритет не попадает в «непривязанные» и «трактовки»
+    // a refused priority gets neither into "unbound" nor into "interpretations"
     const x = rulesFromReglament({ rules: [P('P', 7, 'шт', 0)] });
     expect([x.unbound, x.interpreted]).toEqual([[], []]);
   });

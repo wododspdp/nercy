@@ -20,10 +20,10 @@ describe('Слияние: инструменты разбора работают
       seed: OPTS.seed, warmup: OPTS.warmup, horizon: OPTS.horizon, telemetryBucket: 55, kind: 'visible',
     });
     expect(ctx.source).toBe('task');
-    expect(ctx.timeline.length).toBeGreaterThan(50); // запись есть — раньше в Тренажёре её не было
+    expect(ctx.timeline.length).toBeGreaterThan(50); // there is a recording — the Trainer used to have none
     expect(ctx.agreement.bySeries).not.toBeNull();
     expect(ctx.replications).toBe(3);
-    // деньги считаются по той же функции, что и в Конструкторе
+    // money is computed by the same function as in the Builder
     const e = evaluateEconomics(ctx.net, ctx.reps, DEFAULT_ECONOMICS);
     expect(e.totalCost).toBeGreaterThan(0);
     expect(e.revenue).toBeGreaterThan(0);
@@ -39,14 +39,14 @@ describe('Слияние: инструменты разбора работают
     expect(ctx.meta.source).toBe(task.id);
     expect(ctx.title).toContain('сдача');
     const again = simulateTask(task, config, OPTS);
-    expect(JSON.stringify(again)).toBe(JSON.stringify(reps)); // бит-в-бит
+    expect(JSON.stringify(again)).toBe(JSON.stringify(reps)); // bit for bit
   });
 
   it('запись строится по ПЕРВОЙ репликации, и это проверяемо', () => {
     /**
-     * Мутация «брать последнюю реплику» проходила незамеченной. Номер важен:
-     * подпись плеера обещает «РЕПЛИКА 1 из N», а вердикт записи сравнивается
-     * с итогами — если кадры от другой реплики, объяснение расходится с числами.
+     * The mutation "take the last replication" went unnoticed. The index matters:
+     * the player caption promises "REPLICATION 1 of N", and the recording's verdict is compared
+     * with the totals — if the frames come from another replication, the explanation diverges from the numbers.
      */
     const reps = simulateTask(task, config, { ...OPTS, R: 4 });
     const ctx = contextFromTask(task, config, reps, {
@@ -57,13 +57,13 @@ describe('Слияние: инструменты разбора работают
     const fromCtx = ctx.timeline.map((f) => f.nodes.find((n) => n.id === nodeId)!.qLen);
     const fromFirst = first.filter((p) => p.node === nodeId).map((p) => p.qLen);
     expect(fromCtx).toEqual(fromFirst);
-    // и реплики действительно различаются — иначе тест ничего не проверяет
+    // and the replications really differ — otherwise the test checks nothing
     const fromLast = reps[3]!.series!.filter((p) => p.node === nodeId).map((p) => p.qLen);
     expect(fromLast).not.toEqual(fromFirst);
   });
 
   it('число серверов берётся из сети, а не подставляется единицей', () => {
-    // мутация «servers = 1» проходила: занятость многосерверного узла завышалась
+    // the mutation "servers = 1" survived: the occupancy of a multi-server node was overstated
     const multi = { ...config, servers: Object.fromEntries(task.stations.map((s) => [s.id, s.servers.max])) };
     const reps = simulateTask(task, multi, OPTS);
     const ctx = contextFromTask(task, multi, reps, {
@@ -71,7 +71,7 @@ describe('Слияние: инструменты разбора работают
     });
     for (const st of ctx.net.stations) {
       const pts = ctx.timeline.flatMap((f) => f.nodes.filter((n) => n.id === st.id));
-      // занятость — доля, а не число занятых серверов
+      // occupancy is a share, not the number of busy servers
       expect(Math.max(...pts.map((p) => p.utilization))).toBeLessThanOrEqual(1.000000001);
       if (st.servers > 1) expect(Math.max(...pts.map((p) => p.busy))).toBeGreaterThan(1);
     }
@@ -98,7 +98,7 @@ describe('Слияние: инструменты разбора работают
       meta: { seed: 7, replications: 2, warmup: 500, horizon: 6_000 },
     });
     expect(ctx.source).toBe('sandbox');
-    expect(ctx.timeline).toEqual([]); // прогон без телеметрии — запись пустая, но контекст цел
+    expect(ctx.timeline).toEqual([]); // a run without telemetry — the recording is empty but the context is intact
     expect(ctx.maxQueue).toBe(0);
   });
 
