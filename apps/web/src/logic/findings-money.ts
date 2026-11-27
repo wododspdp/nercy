@@ -29,7 +29,7 @@ export interface CostsSpec extends MoneyLayersSpec { // also carries the bypass,
   perTag?: Record<string, number>;
   /** price of one lost job (dropped, in DLQ, abandoned) */
   perLost?: number;
-  /** price of ONE preemption of work by an urgent job (defects, changeover, dissatisfaction) */
+  /** price of ONE preemption of work by an urgent job (defects, retooling, dissatisfaction) */
   perPreemption?: number;
   /*
    * ONE price table in the network file: the money-screen prices live here too, under the same names as in
