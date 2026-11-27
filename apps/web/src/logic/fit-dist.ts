@@ -1,19 +1,20 @@
 /**
- * П5.3 — ПОДБОР ФОРМЫ ВРЕМЕНИ ПО ВЫБОРКЕ: экспонента, гамма, логнормаль, Вейбулл (+ константа).
+ * FITTING THE SHAPE OF A TIME DISTRIBUTION TO A SAMPLE: exponential, gamma, lognormal, Weibull (+ constant).
  *
- * Зачем отдельно от `log-map.ts: fitDistribution`: тот подбор (exp/логнормаль/константа по KS) зафиксирован
- * OCEL-экзаменом — его выход не меняем. Здесь — полный набор кандидатов и проверка хвоста.
+ * Why this is separate from `log-map.ts: fitDistribution`: that fit (exp/lognormal/constant by KS) is pinned by the
+ * OCEL exam, so its output must not change. Here is the full candidate set plus a tail check.
  *
- *  - параметры — оценки максимального правдоподобия (МП): у экспоненты среднее; у логнормали μ, σ по логарифмам;
- *    у гаммы форма k — Ньютоном по ln k − ψ(k) = ln x̄ − mean(ln x) (старт — приближение Минки), масштаб x̄/k;
- *    у Вейбулла форма k — бисекцией монотонного уравнения МП, масштаб — из k;
- *  - критерий выбора — AIC = 2·(число параметров) − 2·ln L (решение Р5-3 по умолчанию); при равенстве — меньший KS;
- *  - у каждого кандидата KS и «не отвергается при α = 0,05» (критическое 1,358/√n; параметры оценены по той же
- *    выборке, поэтому проверка МЯГКАЯ — Лиллиефорс строже). Лучший по AIC не значит подходящий — это поле `fits`;
- *  - ХВОСТ: эмпирический p99/среднее против экспоненты (ln 100 ≈ 4,61): «лёгкий» (< 0,8 от экспоненты),
- *    «как у экспоненты», «тяжёлый» (> 1,25). При n < 100 p99 по выборке ненадёжен — вердикт по p95 (ln 20).
- *    Отдельно — насколько выбранная форма занижает p99 журнала (занижение > 15% — предупреждение).
- * Нули (длительность 0) в непрерывные формы не входят — исключаются с пометкой; отрицательные — отказ.
+ *  - parameters are maximum-likelihood estimates (MLE): the mean for the exponential; μ, σ of the logs for the
+ *    lognormal; for the gamma the shape k by Newton on ln k − ψ(k) = ln x̄ − mean(ln x) (start: Minka's
+ *    approximation), scale x̄/k; for the Weibull the shape k by bisection of the monotone MLE equation, scale from k;
+ *  - selection criterion: AIC = 2·(number of parameters) − 2·ln L (the default); ties are broken by the smaller KS;
+ *  - every candidate gets KS and "not rejected at α = 0.05" (critical value 1.358/√n; the parameters are estimated
+ *    from the same sample, so the test is LENIENT — Lilliefors is stricter). Best by AIC does not mean adequate —
+ *    that is what the `fits` field is for;
+ *  - TAIL: empirical p99/mean against the exponential (ln 100 ≈ 4.61): "light" (< 0.8 of the exponential),
+ *    "like the exponential", "heavy" (> 1.25). With n < 100 the sample p99 is unreliable — the verdict uses p95 (ln 20).
+ *    Separately: how much the chosen shape understates the log's p99 (more than 15% → a warning).
+ * Zeros (duration 0) do not belong to continuous shapes — they are excluded with a note; negatives are refused.
  */
 import { normInv } from '@ops/analytic';
 import { ksCritical } from './log-map.js';
@@ -23,42 +24,42 @@ export const SHAPE_LABEL: Record<ShapeKind, string> = {
   deterministic: 'константа', exponential: 'экспонента', gamma: 'гамма', lognormal: 'логнормаль', weibull: 'Вейбулл',
 };
 export const FIT_MIN_N = 20;
-/** порог вердикта «тяжёлый» / «лёгкий» хвост — отношение к экспоненте с тем же средним */
+/** thresholds of the "heavy" / "light" tail verdict — ratio to the exponential with the same mean */
 export const TAIL_HEAVY = 1.25;
 export const TAIL_LIGHT = 0.8;
-/** занижение p99 журнала выбранной формой, после которого — предупреждение (%) */
+/** understatement of the log's p99 by the chosen shape above which a warning is issued (%) */
 export const TAIL_UNDER_PCT = 15;
-/** меньше наблюдений — хвост по p95, а не по p99 */
+/** with fewer observations the tail is judged by p95 instead of p99 */
 export const TAIL_P99_MIN_N = 100;
 
 export interface ShapeFit {
   kind: ShapeKind;
-  /** параметры формы: exp {mean}; gamma {k, theta}; lognormal {mu, sigma}; weibull {k, lambda}; константа {value} */
+  /** shape parameters: exp {mean}; gamma {k, theta}; lognormal {mu, sigma}; weibull {k, lambda}; constant {value} */
   params: Record<string, number>;
   mean: number;
   cv: number;
-  /** число оцененных параметров */
+  /** number of estimated parameters */
   nParams: number;
   logLik: number;
   aic: number;
-  /** Колмогоров–Смирнов: max |F_эмп − F_формы| */
+  /** Kolmogorov–Smirnov: max |F_emp − F_shape| */
   ks: number;
-  /** KS ниже критического (α = 0,05) — форма не отвергается */
+  /** KS below the critical value (α = 0.05) — the shape is not rejected */
   fits: boolean;
   cdf: (x: number) => number;
   quantile: (p: number) => number;
 }
 
 export interface TailCheck {
-  /** по какому квантилю вердикт (p99 при n ≥ 100, иначе p95) */
+  /** which quantile the verdict uses (p99 when n ≥ 100, otherwise p95) */
   by: 'p95' | 'p99';
   empP95: number;
   empP99: number;
   mean: number;
-  /** (эмп. квантиль / среднее) / (тот же у экспоненты) */
+  /** (empirical quantile / mean) / (the same for the exponential) */
   ratio: number;
   verdict: 'лёгкий' | 'как у экспоненты' | 'тяжёлый';
-  /** p99 выбранной формы и его отличие от p99 журнала, % */
+  /** p99 of the chosen shape and its difference from the log's p99, % */
   fittedP99: number;
   p99GapPct: number;
   underestimates: boolean;
@@ -66,19 +67,19 @@ export interface TailCheck {
 
 export interface ShapeReport {
   n: number;
-  /** исключены из подбора непрерывных форм (длительность 0) */
+  /** excluded from fitting continuous shapes (duration 0) */
   zeros: number;
   best: ShapeFit;
-  /** все кандидаты по возрастанию AIC */
+  /** all candidates in ascending AIC order */
   candidates: ShapeFit[];
   tail: TailCheck;
   notes: string[];
 }
 
-/* ── спецфункции ─────────────────────────────────────────────────────── */
+/* ── special functions ───────────────────────────────────────────────── */
 
 const LANCZOS = [676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
-/** ln Γ(x) при x > 0 (Ланцош, g = 7; отражения нет — аргументы подбора всегда положительны) */
+/** ln Γ(x) for x > 0 (Lanczos, g = 7; no reflection — fit arguments are always positive) */
 export function lnGamma(x: number): number {
   const z = x - 1;
   let a = 0.99999999999980993;
@@ -101,7 +102,7 @@ export function trigamma(x: number): number {
   return r + 1 / x + f / 2 + (f / x) * (1 / 6 - f * (1 / 30 - f * (1 / 42 - f / 30)));
 }
 
-/** регуляризованная нижняя неполная гамма P(a, x) — ряд при x < a + 1, иначе цепная дробь (Numerical Recipes) */
+/** regularized lower incomplete gamma P(a, x) — series for x < a + 1, otherwise a continued fraction (Numerical Recipes) */
 export function gammaP(a: number, x: number): number {
   if (x <= 0) return 0;
   const gln = lnGamma(a);
@@ -125,14 +126,14 @@ export function gammaP(a: number, x: number): number {
 }
 
 function erf(x: number): number {
-  // Абрамовиц–Стеган 7.1.26, погрешность < 1.5e-7 (та же, что в log-map.ts)
+  // Abramowitz–Stegun 7.1.26, error < 1.5e-7 (the same as in log-map.ts)
   const s = Math.sign(x); const a = Math.abs(x);
   const t = 1 / (1 + 0.3275911 * a);
   const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a);
   return s * y;
 }
 
-/** квантиль по монотонной CDF бисекцией на [0, hi] (hi растёт, пока CDF(hi) < p) */
+/** quantile of a monotone CDF by bisection on [0, hi] (hi grows while CDF(hi) < p) */
 function invertCdf(cdf: (x: number) => number, p: number, scale: number): number {
   let lo = 0; let hi = Math.max(scale, 1e-12);
   for (let i = 0; i < 200 && cdf(hi) < p; i++) hi *= 2;
@@ -140,7 +141,7 @@ function invertCdf(cdf: (x: number) => number, p: number, scale: number): number
   return (lo + hi) / 2;
 }
 
-/** эмпирический квантиль (тип 7, как `quantileUnsorted`) по отсортированной выборке */
+/** empirical quantile (type 7, like `quantileUnsorted`) of a sorted sample */
 export function empQuantile(sorted: readonly number[], p: number): number {
   const h = (sorted.length - 1) * p;
   const lo = Math.floor(h);
@@ -154,9 +155,9 @@ function ksStat(sorted: readonly number[], cdf: (x: number) => number): number {
   return d;
 }
 
-/* ── МП-оценки ───────────────────────────────────────────────────────── */
+/* ── MLE estimates ───────────────────────────────────────────────────── */
 
-/** МП-форма гаммы: ln k − ψ(k) = s, s = ln x̄ − mean(ln x) > 0 */
+/** MLE shape of the gamma: ln k − ψ(k) = s, s = ln x̄ − mean(ln x) > 0 */
 export function gammaShapeMle(s: number): number {
   let k = (3 - s + Math.sqrt((s - 3) ** 2 + 24 * s)) / (12 * s);
   for (let i = 0; i < 100; i++) {
@@ -170,7 +171,7 @@ export function gammaShapeMle(s: number): number {
   return k;
 }
 
-/** МП-форма Вейбулла: Σyᵏ ln y / Σyᵏ − 1/k − mean(ln y) = 0 (y — выборка, делённая на среднее геометрическое) */
+/** MLE shape of the Weibull: Σyᵏ ln y / Σyᵏ − 1/k − mean(ln y) = 0 (y is the sample divided by its geometric mean) */
 export function weibullShapeMle(ys: readonly number[]): number {
   const lnY = ys.map(Math.log);
   const mlny = lnY.reduce((a, b) => a + b, 0) / ys.length;
@@ -185,7 +186,7 @@ export function weibullShapeMle(ys: readonly number[]): number {
   return (lo + hi) / 2;
 }
 
-/* ── подбор ──────────────────────────────────────────────────────────── */
+/* ── fitting ─────────────────────────────────────────────────────────── */
 
 export function fitShapes(xs: readonly number[]): ShapeReport {
   const v = xs.filter((x) => Number.isFinite(x));
@@ -231,10 +232,10 @@ export function fitShapes(xs: readonly number[]): ShapeReport {
     out.push({ kind, params, mean: fmean, cv, nParams, logLik, aic: 2 * nParams - 2 * logLik, ks, fits: ks < crit, cdf, quantile });
   };
 
-  // экспонента
+  // exponential
   add('exponential', { mean: pmean }, pmean, 1, 1, -m * Math.log(pmean) - m, (x) => (x <= 0 ? 0 : 1 - Math.exp(-x / pmean)), (p) => -pmean * Math.log(1 - p));
 
-  // логнормаль
+  // lognormal
   const sd = Math.sqrt(lnx.reduce((a, b) => a + (b - mln) ** 2, 0) / m);
   if (sd > 0) {
     add('lognormal', { mu: mln, sigma: sd }, Math.exp(mln + sd * sd / 2), Math.sqrt(Math.exp(sd * sd) - 1), 2,
@@ -243,7 +244,7 @@ export function fitShapes(xs: readonly number[]): ShapeReport {
       (p) => Math.exp(mln + sd * normInv(p)));
   }
 
-  // гамма
+  // gamma
   const s = Math.log(pmean) - mln;
   if (s > 0) {
     const k = gammaShapeMle(s);
@@ -253,7 +254,7 @@ export function fitShapes(xs: readonly number[]): ShapeReport {
       (x) => gammaP(k, x / th), (p) => invertCdf((x) => gammaP(k, x / th), p, pmean));
   }
 
-  // Вейбулл (в масштабе среднего геометрического — без переполнения xᵏ)
+  // Weibull (scaled by the geometric mean — no overflow in xᵏ)
   const gm = Math.exp(mln);
   const k = weibullShapeMle(pos.map((x) => x / gm));
   let sk = 0;
@@ -271,29 +272,29 @@ export function fitShapes(xs: readonly number[]): ShapeReport {
   const best = out[0]!;
   if (!best.fits) notes.push(`лучшая по AIC форма «${SHAPE_LABEL[best.kind]}» всё же отвергается KS (${best.ks.toFixed(3)} ≥ ${crit.toFixed(3)}) — ни одна форма из набора не описывает выборку; смотрите график и таблицу квантилей`);
   if (best.kind === 'weibull' && best.params['k']! < 1) notes.push(`Вейбулл с формой k = ${best.params['k']!.toFixed(2)} < 1 — хвост тяжелее экспоненты`);
-  // Б-51: движок знает Вейбулла (shape: weibull по среднему и cv) — форма переносится в схему командой ops apply-fit
+  // the engine supports the Weibull (shape: weibull by mean and cv) — the shape is transferred to the model by `ops apply-fit`
   if (best.kind === 'weibull') notes.push('Вейбулл переносится в схему: ops apply-fit (shape: weibull, среднее и cv шага)');
   const tail = tailOf(best);
   if (tail.verdict === 'тяжёлый') notes.push(`тяжёлый хвост: ${tail.by} журнала в ${(tail.ratio).toFixed(2)} раза дальше от среднего, чем у экспоненты — среднее и p95 модели чувствительны к редким долгим случаям`);
   if (tail.underestimates) notes.push(`выбранная форма занижает хвост: p99 формы ${+tail.fittedP99.toPrecision(3)} против ${+tail.empP99.toPrecision(3)} в журнале (${tail.p99GapPct.toFixed(0)}%)`);
-  // Б-507: когда параметрика не держит хвост или отвергается — есть форма по квантилям журнала
+  // when the parametric shapes miss the tail or are rejected, a shape built from the log's quantiles is available
   if ((tail.underestimates || !best.fits) && n >= EMP_MIN_N) notes.push('форма по квантилям журнала сохраняет хвост как в данных: ops apply-fit --shape quantiles');
   if (n < TAIL_P99_MIN_N) notes.push(`наблюдений ${n} < ${TAIL_P99_MIN_N}: хвост оценён по p95, p99 по выборке ненадёжен`);
   return { n, zeros, best, candidates: out, tail, notes };
 }
 
-/* ── Б-507: эмпирическая форма (квантили журнала) ───────────────────── */
+/* ── empirical shape (quantiles of the log) ─────────────────────────── */
 
-/** меньше наблюдений — эмпирическая форма не строится: хвост был бы случайным максимумом пары записей */
+/** with fewer observations no empirical shape is built: the tail would be the random maximum of a couple of records */
 export const EMP_MIN_N = 50;
-/** сетка квантилей; 0 и 1 — минимум и максимум журнала (носитель формы) */
+/** quantile grid; 0 and 1 are the log's minimum and maximum (the support of the shape) */
 export const EMP_GRID = [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.975, 0.99, 1] as const;
-/** при n ≥ 1000 хвост гуще: добавлены 0,995 и 0,999 */
+/** with n ≥ 1000 the tail is denser: 0.995 and 0.999 are added */
 export const EMP_GRID_TAIL_N = 1000;
 
 /**
- * Точки `[q, x]` эмпирической формы по выборке: квантили типа 7 на сетке `EMP_GRID` (6 значащих цифр).
- * Отказ с причиной: мало наблюдений, отрицательное время, все значения одинаковы (это константа, а не форма).
+ * Points `[q, x]` of the empirical shape from a sample: type-7 quantiles on the `EMP_GRID` grid (6 significant digits).
+ * Refused with a reason: too few observations, a negative time, all values equal (that is a constant, not a shape).
  */
 export function empiricalPoints(xs: readonly number[]): { points: Array<[number, number]> } | { refused: string } {
   const v = xs.filter((x) => Number.isFinite(x));
@@ -306,13 +307,13 @@ export function empiricalPoints(xs: readonly number[]): { points: Array<[number,
   const points: Array<[number, number]> = [];
   for (const q of grid) {
     const x = +empQuantile(sorted, q).toPrecision(6);
-    // x не убывает по построению; округление может дать равные соседние — это законно (плоский участок)
+    // x is non-decreasing by construction; rounding may make neighbours equal — that is legitimate (a flat segment)
     points.push([q, Math.max(x, points.length > 0 ? points[points.length - 1]![1] : x)]);
   }
   return { points };
 }
 
-/** Квантили «данные против подобранного» для таблицы отчёта. */
+/** "Data versus fitted" quantiles for the report table. */
 export const QQ_PROBS = [0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.99] as const;
 export function qqTable(xs: readonly number[], fit: ShapeFit): Array<{ p: number; data: number; fitted: number }> {
   const sorted = xs.filter(Number.isFinite).sort((a, b) => a - b);

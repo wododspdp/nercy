@@ -1,13 +1,13 @@
 /**
- * Ф23 — тепловая карта во времени: запись прогона по бакетам Ф21.
+ * Heat map over time: a recording of a run by time-series buckets.
  *
- * ЧИСТЫЕ функции, без React. Два принципа, ради которых это вообще делается:
+ * PURE functions, no React. Two principles this exists for:
  *
- * 1. **Цвет и размер — РАЗНЫЕ каналы.** Красный отвечает за загрузку ρ (узел работает
- *    на пределе), толщина индикатора — за длину очереди Lq (сколько накопилось).
- *    Это разные вещи: узел с ρ=0.95 и коротким буфером горячий, но очереди почти нет.
- * 2. **Цвет — не единственный носитель смысла** (WCAG 1.4.1): у каждого уровня есть
- *    значок и штриховка, поэтому карта читается и без различения красного/зелёного.
+ * 1. **Colour and size are DIFFERENT channels.** Red stands for the utilization ρ (the node
+ *    works at its limit), the indicator thickness for the queue length Lq (how much piled up).
+ *    These are different things: a node with ρ=0.95 and a short buffer is hot but has almost no queue.
+ * 2. **Colour is not the only carrier of meaning** (WCAG 1.4.1): every level has a
+ *    glyph and a hatch pattern, so the map reads without telling red from green.
  */
 import type { RunResult, SeriesPoint } from '@ops/core';
 
@@ -16,18 +16,18 @@ export type HeatLevel = 0 | 1 | 2 | 3 | 4;
 export interface HeatStyle {
   level: HeatLevel;
   color: string;
-  /** не-цветовой канал: значок уровня (основной — читается и в ч/б) */
+  /** non-colour channel: level glyph (the primary one — readable in black and white) */
   mark: string;
-  /** не-цветовой канал: штриховка заливки */
+  /** non-colour channel: fill hatch pattern */
   pattern: 'none' | 'sparse' | 'diagonal' | 'dense' | 'solid';
   label: string;
 }
 
 /**
- * Пороги 0.6/0.8/0.9 те же, что у `rhoColor` в StationNode.
- * Уровень 4 добавлен сверх той шкалы: `ρ ≥ 1` — это не «очень загружен», а
- * ОТСУТСТВИЕ стационарного режима, очередь растёт без предела. Смешивать его
- * с 0.95 нельзя, иначе кадр не отличает «под завязку» от «расходится».
+ * The thresholds 0.6/0.8/0.9 are the same as in `rhoColor` in StationNode.
+ * Level 4 is added on top of that scale: `ρ ≥ 1` is not "very busy" but the
+ * ABSENCE of a steady state — the queue grows without bound. It must not be mixed
+ * with 0.95, or a frame cannot tell "full" from "diverging".
  */
 const HEAT: readonly HeatStyle[] = [
   { level: 0, color: '#16a34a', mark: '·', pattern: 'none', label: 'запас есть' },
@@ -37,18 +37,18 @@ const HEAT: readonly HeatStyle[] = [
   { level: 4, color: '#7f1d1d', mark: '∞', pattern: 'solid', label: 'расходится (ρ≥1)' },
 ];
 
-/** Нет данных — это НЕ «всё хорошо» и не «всё плохо». Отдельное состояние. */
+/** No data is NOT "all good" and not "all bad". A separate state. */
 /**
- * 🔴 Ревью 17.09: цвет ступени служил и рамкой, и ТЕКСТОМ метрик узла, а
- * «запас есть» (#16a34a) на белом даёт 3.30:1 — ниже порога 4.5:1 для текста.
- * Рамке и значку 3:1 достаточно (WCAG 1.4.11), тексту — нет. Токены ниже
- * замерены (styles.css): 6.76 / 4.79 / 6.21 / 6.66:1.
+ * The level colour used to serve both as the border and as the TEXT of node metrics, and
+ * "has slack" (#16a34a) on white gives 3.30:1 — below the 4.5:1 threshold for text.
+ * 3:1 is enough for a border and a glyph (WCAG 1.4.11), not for text. The tokens below
+ * are measured (styles.css): 6.76 / 4.79 / 6.21 / 6.66:1.
  */
 export const HEAT_TEXT: readonly string[] = [
   'var(--good-text)', 'var(--caution-text)', 'var(--warn-text)', 'var(--crit-text)', 'var(--crit-text)',
 ];
 
-/** Цвет ТЕКСТА для ступени: по уровню, а не по заливке. */
+/** TEXT colour for a level: chosen by level, not by fill. */
 export function heatTextColor(level: number | undefined): string | undefined {
   return level === undefined ? undefined : HEAT_TEXT[level] ?? undefined;
 }
@@ -63,7 +63,7 @@ export const HEAT_UNKNOWN: HeatStyle = {
 
 export function heatOf(rho: number): HeatStyle {
   if (Number.isNaN(rho)) return HEAT_UNKNOWN;
-  if (rho >= 1) return HEAT[4]!; // включая +Infinity
+  if (rho >= 1) return HEAT[4]!; // including +Infinity
   if (rho >= 0.9) return HEAT[3]!;
   if (rho >= 0.8) return HEAT[2]!;
   if (rho >= 0.6) return HEAT[1]!;
@@ -75,18 +75,18 @@ export const HEAT_LEGEND = HEAT;
 
 export interface HeatFrameNode {
   id: string;
-  /** обслуживание: busy / servers */
+  /** service: busy / servers */
   rho: number;
   /**
-   * ЗАНЯТОСТЬ узла: `(busy + blocked) / servers`. Именно она красит узел.
-   * Сервер, заблокированный на выходе, не свободен — он держит готовую сущность
-   * и никого не берёт. Пока цвет считался по одному `busy`, заблокированный узел
-   * (истинное узкое место) горел зелёным «запас есть» в 98 кадрах из 100.
+   * OCCUPANCY of the node: `(busy + blocked) / servers`. This is what colours the node.
+   * A server blocked at its output is not free — it holds a finished entity and
+   * takes no one. While the colour used `busy` alone, a blocked node (the true
+   * bottleneck) glowed green "has slack" in 98 frames out of 100.
    */
   utilization: number;
-  /** доля серверов, стоящих в блокировке */
+  /** share of servers standing blocked */
   blocked: number;
-  /** средняя длина очереди за бакет */
+  /** mean queue length over the bucket */
   qLen: number;
   busy: number;
   arrivals: number;
@@ -94,39 +94,36 @@ export interface HeatFrameNode {
 }
 
 export interface HeatFrame {
-  /** левая граница бакета */
+  /** left edge of the bucket */
   t: number;
   dt: number;
   nodes: HeatFrameNode[];
 }
 
 /**
- * Ряды Ф21 → кадры записи. `servers` нужны, чтобы получить ρ: в ряду лежит
- * абсолютное число занятых серверов, и делить его на число серверов обязан
- * тот, кто знает конфигурацию, а не движок.
+ * Time series → recording frames. `servers` is needed to get ρ: the series holds the
+ * absolute number of busy servers, and dividing it by the server count is the job
+ * of whoever knows the configuration, not of the engine.
  */
 export function buildTimeline(result: RunResult, servers: Record<string, number>): HeatFrame[] {
   const series: SeriesPoint[] = result.series ?? [];
   const byTime = new Map<number, HeatFrame>();
   const seen = new Set<string>();
   for (const p of series) {
-    // jidoka: неизвестное число серверов раньше подставлялось как 1, и ρ узла с c=5
-    // показывалось как 3.9 вместо 0.79 — тихая ложь вместо ошибки
-    /**
-     * Ф50-Б2 (находка ревью): при сменах мощность меняется во времени, и делить
-     * занятость на ШТАТ нельзя — забитая станция красится «зелёной». Ряд теперь
-     * несёт мощность момента; статическое число остаётся запасным вариантом для
-     * сетей без расписания.
-     */
-    // ноль из РЯДА — смена в нерабочие часы (состояние); ноль из НАСТРОЙКИ — ошибка конфигурации (громко, ревью-L4)
+    // jidoka: an unknown server count used to be substituted with 1, and ρ of a node with c=5
+    // was shown as 3.9 instead of 0.79 — a silent lie instead of an error.
+    // With shifts the capacity changes over time, and dividing occupancy by the HEADCOUNT is
+    // wrong — a jammed station gets painted "green". The series now carries the capacity of
+    // the moment; the static number remains the fallback for networks without a schedule.
+    // A zero from the SERIES is a shift in off hours (a state); a zero from the SETTING is a configuration error (fail loudly).
     const c0 = p.servers ?? servers[p.node];
     if (c0 === undefined || !(p.servers !== undefined ? c0 >= 0 : c0 > 0)) {
       throw new Error(`buildTimeline: не задано число серверов узла «${p.node}» — ρ посчитать не из чего`);
     }
     /*
-     * Матрица «любой бизнес» (11.11): шаг со своими сменами в нерабочие часы — 0 людей, это состояние, а не «не задано»
-     * (раньше прогон падал у любого бизнеса с закрытыми часами). Никто не работает — занятость 0; доделывают начатое
-     * после конца смены — занятость полная (делим на тех, кто ещё работает).
+     * A step with its own shifts has 0 people in off hours — that is a state, not "not set" (the run used to crash
+     * for any business with closed hours). Nobody works — occupancy 0; started work being finished after the end of
+     * the shift — full occupancy (divide by those still working).
      */
     const c = c0 > 0 ? c0 : Math.max(1, p.busy + p.blocked);
     const key = `${p.t}|${p.node}`;
@@ -153,7 +150,7 @@ export function buildTimeline(result: RunResult, servers: Record<string, number>
   return [...byTime.values()].sort((a, b) => a.t - b.t);
 }
 
-/** Максимум очереди по всей записи — масштаб для толщины индикатора. */
+/** Maximum queue over the whole recording — the scale for the indicator thickness. */
 export function maxQueue(timeline: HeatFrame[]): number {
   let max = 0;
   for (const f of timeline) for (const n of f.nodes) if (n.qLen > max) max = n.qLen;
@@ -161,15 +158,15 @@ export function maxQueue(timeline: HeatFrame[]): number {
 }
 
 /**
- * Доля 0..1 для размера индикатора очереди. Отдельно от цвета: цвет = ρ, размер = Lq.
- * Шкала корневая — иначе мелкие, но ненулевые очереди визуально исчезают рядом с пиком.
+ * A 0..1 share for the size of the queue indicator. Separate from colour: colour = ρ, size = Lq.
+ * The scale is a square root — otherwise small but non-zero queues visually vanish next to the peak.
  */
 export function queueScale(qLen: number, max: number): number {
   if (!(max > 0) || !(qLen > 0)) return 0;
   return Math.min(1, Math.sqrt(qLen / max));
 }
 
-/** Самый «затóрный» узел кадра — по длине очереди, а не по цвету. */
+/** The most congested node of a frame — by queue length, not by colour. */
 export function hottestOfFrame(frame: HeatFrame): string | null {
   let best: string | null = null;
   let max = -Infinity;
@@ -183,10 +180,10 @@ export function hottestOfFrame(frame: HeatFrame): string | null {
 }
 
 /**
- * Узкое место по всей записи: максимум интеграла очереди `Σ qLen·dt`.
- * По закону Литтла это то же самое, что суммарное ожидание на узле
- * (`delayContribution` агрегатов) — значит запись и диагноз обязаны сходиться,
- * и расхождение означает баг визуализации, а не «другой взгляд».
+ * Bottleneck over the whole recording: the maximum of the queue integral `Σ qLen·dt`.
+ * By Little's law this is the same as the total waiting at the node
+ * (`delayContribution` of the aggregates) — so the recording and the diagnosis must agree,
+ * and a mismatch means a visualization bug, not "another point of view".
  */
 export function bottleneckOfTimeline(timeline: HeatFrame[]): string | null {
   const acc = new Map<string, number>();
@@ -211,31 +208,31 @@ export interface BottleneckSpan {
 }
 
 /**
- * След узкого места во времени: где затор рождается и куда переползает.
- * В стохастической системе горлышко НЕ стоит на месте (Roser, Nakano, Tanaka, WSC 2002) —
- * средняя загрузка этого не показывает, а запись показывает.
+ * Trace of the bottleneck over time: where congestion is born and where it creeps to.
+ * In a stochastic system the bottleneck does NOT stay put (Roser, Nakano, Tanaka, WSC 2002) —
+ * mean utilization does not show this, the recording does.
  */
 export function bottleneckTrace(timeline: HeatFrame[]): BottleneckSpan[] {
   const spans: BottleneckSpan[] = [];
   for (const f of timeline) {
     const node = hottestOfFrame(f);
-    if (node === null) continue; // кадр без очередей: заторa нет ни у кого
+    if (node === null) continue; // a frame without queues: nobody is congested
     const last = spans[spans.length - 1];
-    // склеиваем ЧЕРЕЗ дыру: если после пустых кадров лидирует тот же узел, это
-    // не переезд. Иначе на слабо загруженной сети «переездов» насчитывалось
-    // 918, из них 53 — возвраты того же узла (ревью-4)
+    // merge ACROSS a gap: if the same node leads after empty frames, that is
+    // not a migration. Otherwise a lightly loaded network counted 918
+    // "migrations", 53 of them returns of the same node
     if (last && last.node === node) last.to = f.t + f.dt;
     else spans.push({ node, from: f.t, to: f.t + f.dt });
   }
   return spans;
 }
 
-/** Сколько раз узкое место переезжало на ДРУГОЙ узел за запись. */
+/** How many times the bottleneck moved to ANOTHER node during the recording. */
 export function migrationCount(timeline: HeatFrame[]): number {
   return Math.max(0, bottleneckTrace(timeline).length - 1);
 }
 
-/** Доля времени записи, когда затора не было ни у кого. */
+/** Share of the recording time when nobody was congested. */
 export function idleShare(timeline: HeatFrame[]): number {
   let idle = 0;
   let total = 0;
@@ -247,33 +244,33 @@ export function idleShare(timeline: HeatFrame[]): number {
 }
 
 export interface BottleneckAgreement {
-  /** узкое место по записи: максимум интеграла очереди */
+  /** bottleneck by the recording: maximum of the queue integral */
   bySeries: string | null;
-  /** узкое место по агрегатам: максимум `delayContribution` */
+  /** bottleneck by the aggregates: maximum of `delayContribution` */
   byAggregate: string | null;
   agree: boolean;
   /**
-   * Доля ожидания, которую агрегат НЕ увидел: заявки, оставшиеся в очереди на
-   * горизонте, в `delayContribution` не попадают (он копится при СТАРТЕ
-   * обслуживания). Чем ближе ρ к 1, тем больше усечение.
+   * Share of waiting the aggregate did NOT see: jobs still queued at the horizon
+   * do not get into `delayContribution` (it accumulates at the START of
+   * service). The closer ρ is to 1, the larger the truncation.
    */
   aggregateCoverage: number;
   reason: string;
 }
 
 /**
- * Сверка двух вердиктов — БЕЗ предположения, что они обязаны совпасть.
+ * Reconciles the two verdicts — WITHOUT assuming they must coincide.
  *
- * Ревью Ф23 воспроизвело расхождение на обычных параметрах: сеть со сплитом,
- * где редкая тяжёлая ветка (5%, τ=40) насыщена, а частая лёгкая — нет. Запись
- * назвала SLOW (∫qLen·dt = 709 575), агрегат — FAST (delayContribution = 507 206),
- * при этом у SLOW агрегат увидел лишь 48% фактического ожидания: остальные заявки
- * на горизонте всё ещё стояли в очереди.
+ * A mismatch was reproduced on ordinary parameters: a network with a split where
+ * the rare heavy branch (5%, τ=40) is saturated and the frequent light one is not. The
+ * recording named SLOW (∫qLen·dt = 709,575), the aggregate named FAST (delayContribution = 507,206),
+ * while for SLOW the aggregate saw only 48% of the actual waiting: the remaining jobs
+ * were still in the queue at the horizon.
  *
- * Закон Литтла `L = λ·W` верен для дренированной стационарной системы; при `ρ → 1`
- * на конечном окне он не выполняется, и расходятся эти метрики ЗАКОНОМЕРНО.
- * Честнее здесь запись: она видит застрявших, агрегат считает только доехавших —
- * ровно тот же дефект «метрики по выжившим», что закрывали в Ф29.
+ * Little's law `L = λ·W` holds for a drained stationary system; as `ρ → 1` on a finite
+ * window it does not, and these metrics diverge LEGITIMATELY. The recording is the more
+ * honest one here: it sees the stuck jobs, the aggregate counts only the completed ones —
+ * the very "survivor metric" defect.
  */
 export function compareBottleneck(
   timeline: HeatFrame[],
@@ -308,9 +305,9 @@ export function compareBottleneck(
 }
 
 /**
- * Честная подпись к воспроизведению: между кадрами движок НИЧЕГО не делает.
- * DES событийный, «плавность» — свойство рисования, а не системы; решения
- * принимаются по числам, а не по мультфильму.
+ * An honest caption for the playback: between frames the engine does NOTHING.
+ * DES is event-driven; "smoothness" is a property of the drawing, not of the system; decisions
+ * are made by the numbers, not by the cartoon.
  */
 export function playbackDisclaimer(bucket: number, replications?: number): string {
   const digits = bucket < 1 ? 3 : 1;
