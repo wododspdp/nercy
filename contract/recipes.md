@@ -1,15 +1,17 @@
-# Как описать процесс: рецепты для агента
+# How to describe a process: recipes for an agent
 
-Слова владельца → поля пакета. Каждый фрагмент взят из пакета, который проходит `ops validate`. Время — в единицах `model.timeUnit` (дальше — часы).
+The owner's words → package fields. Every fragment is taken from a package that passes `ops validate`. Times are in units of `model.timeUnit` (hours below).
 
-## Приход заявок
+> CLI hints (currently in Russian) point to sections of this file by their Russian titles, for example `contract/recipes.md «Рычаги»`. Each heading below keeps that original title in brackets so the hint can be found.
 
-| Владелец говорит | Поле |
+## Arrivals (Приход заявок)
+
+| The owner says | Field |
 |---|---|
-| «в среднем 4 машины в час» | `source.lambda: 4` |
-| «приходят ровнее случайного» / «пачками» | `source.cv` — разброс промежутков: 1 — случайно (Пуассон), < 1 — ровнее, > 1 — пачками |
-| «принимаем с 8 до 19, ночью никого» | `source.profile` — интенсивность по часам суток (ниже) |
-| «по записи, но опаздывают» | `source.appointment.lateness` (ниже) |
+| "on average 4 cars an hour" | `source.lambda: 4` |
+| "they come more evenly than random" / "in bursts" | `source.cv` — spread of the gaps between arrivals: 1 — random (Poisson), < 1 — more even, > 1 — in bursts |
+| "we take them from 8 to 19, nobody at night" | `source.profile` — rate by hour of the day (below) |
+| "by appointment, but they are late" | `source.appointment.lateness` (below) |
 
 ```json
 "source": {
@@ -21,190 +23,199 @@
 }
 ```
 
-- **Профиль.** `steps` — ступени до часа `until` (от предыдущей ступени); `rate` — заявок в час на этой ступени;
-  `after: "repeat"` — повторять период (24 ч — сутки; 168 — неделя «день × час»). При профиле поток рождает
-  профиль; `lambda` — ориентир, «замер λ» сверяется со **средней профиля** за период.
-- **Опоздания.** `points` — квантили `[доля, часы]`: отрицательное — пришёл раньше записи. Поток рождает время
-  записи T, приход = max(0, T + опоздание). Прогон меряет «опоздание к плану» (`result.appointment` у `ops run`): от
-  T до конца первого шага. «Сколько ждут после времени записи до врача» —
-  `"measureAt": { "station": "DOC", "at": "start" }` (оба поля обязательны; `at`: `start` — начало шага, `end` — конец).
-  Форму записи (`measureAt`, вид `lateness` и его поля: `mean`; у `lognormal` ещё `cv`; у `empirical` — `points`)
-  `ops validate` проверяет так же, как `ops run`: что отклонит прогон, отклонит и проверка (`L000_SHAPE` с путём).
+- **Profile.** `steps` — levels up to hour `until` (from the previous level); `rate` — requests per hour on that level;
+  `after: "repeat"` — repeat the period (24 h — a day; 168 — a week "day × hour"). With a profile, the profile generates
+  the flow; `lambda` is a reference, and a "measured λ" is checked against the **mean of the profile** over the period.
+- **Lateness (Опоздания).** `points` — quantiles `[share, hours]`: negative — came before the appointment. The flow
+  generates the appointment time T, arrival = max(0, T + lateness). The run measures "lateness against plan"
+  (`result.appointment` of `ops run`): from T to the end of the first step. "How long they wait after the appointment
+  time until the doctor" — `"measureAt": { "station": "DOC", "at": "start" }` (both fields required; `at`: `start` — start
+  of the step, `end` — end). The appointment shape (`measureAt`, the kind of `lateness` and its fields: `mean`; for
+  `lognormal` also `cv`; for `empirical` — `points`) is checked by `ops validate` exactly as by `ops run`: what the run
+  rejects, the check rejects too (`L000_SHAPE` with a path).
 
-## Шаг
+## Step (Шаг)
 
 ```json
-{ "id": "LIFT", "label": "Ремонт на подъёмнике", "serviceMean": 1.5, "serviceCv": 0.8, "servers": 3,
+{ "id": "LIFT", "label": "Repair on the lift", "serviceMean": 1.5, "serviceCv": 0.8, "servers": 3,
   "staffing": { "period": 24, "steps": [ { "until": 8, "servers": 0 }, { "until": 20, "servers": 3 }, { "until": 24, "servers": 0 } ] },
   "out": [ { "to": "WASH", "prob": 1 } ] }
 ```
 
-- `serviceMean` — среднее время на одну заявку; `serviceCv` — разброс (1 — экспоненциально, 0 — ровно).
-- `servers` — сколько человек ведут шаг одновременно. Без `staffing` — круглосуточно.
-- **Смены** — `staffing`: ступени «до часа `until` — `servers` человек», `period` — как у профиля. За последней
-  ступенью людей **нет** — закрывайте период явно. «Работают с 8 до 20» — три ступени, как выше; `servers` ставьте
-  равным максимуму ступеней.
-- **«Обед с 13 до 14»** — `staffing.breaks: [ { "from": 13, "to": 14 } ]` одной записью, ступени не дробить. На
-  перерыве в смене `servers` человек (по умолчанию 0; «обедают по очереди, один остаётся» — `"servers": 1`). Ровно
-  то же, что ручные ступени «до 13 / 13–14 / после». Перерыв — внутри ступеней (не позже последней), перерывы не
-  пересекаются. У человека пула — тот же `breaks` в его `staffing` (`servers` 0 или 1). На обеде без людей — и в ФОТ
-  этого часа нет.
-- **«Кто пришёл до закрытия — примем»** — `"finishQueue": true` у шага: когда смена кончается, а в очереди есть ждущие,
-  уходящие остаются и разбирают очередь, а разобрав — уходят (ночной приход ждёт утра). Без поля пришедший к концу
-  смены ждёт следующей смены. Только у шага со своими людьми и сменами (или при календаре); у шага пула и вместе с
-  правилом «+люди» на этот шаг — отказ. Сверхурочные — в мощности шага (знаменатель загрузки), в ФОТ пока нет.
+- `serviceMean` — mean time per request; `serviceCv` — spread (1 — exponential, 0 — constant).
+- `servers` — how many people work the step at the same time. Without `staffing` — around the clock.
+- **Shifts** — `staffing`: levels "up to hour `until` — `servers` people", `period` as in the profile. After the last
+  level there are **no** people — close the period explicitly. "They work from 8 to 20" — three levels, as above; set
+  `servers` to the maximum of the levels.
+- **"Lunch from 13 to 14"** — `staffing.breaks: [ { "from": 13, "to": 14 } ]` as one entry; do not split the levels.
+  During the break `servers` people are on shift (default 0; "they lunch in turns, one stays" — `"servers": 1`). Exactly
+  the same as manual levels "until 13 / 13–14 / after". A break lies inside the levels (not after the last one), breaks do
+  not overlap. A pool person has the same `breaks` in their `staffing` (`servers` 0 or 1). A lunch with no people is also
+  absent from that hour's payroll.
+- **"Whoever came before closing, we serve"** — `"finishQueue": true` on the step: when the shift ends and people are
+  waiting, the leaving staff stay and clear the queue, then leave (night arrivals wait for the morning). Without the field,
+  someone arriving at the end of a shift waits for the next shift. Only for a step with its own people and shifts (or with
+  a calendar); on a pool step, or together with a "+people" rule on this step — refused. Overtime counts in the step's
+  capacity (the denominator of utilization), not yet in payroll.
 
-## ИИ-агент на шаге
+## AI agent on a step (ИИ-агент на шаге)
 
-| Владелец говорит | Поле |
+| The owner says | Field |
 |---|---|
-| «первую линию отвечает бот, вчетверо быстрее, до 3 диалогов разом» | `"agent": { "speed": 4 }`, `servers: 3` |
-| «10% ответов бота ловит проверка — он переделывает» | `"agent": { "reworkShare": 0.1 }` |
-| «20% бот отдаёт людям» | `"agent": { "escalateShare": 0.2, "escalateTo": "L2" }` |
-| «вызов модели стоит 2 цента» | `"agent": { "costPerCall": 0.02 }` |
-| «черновик пишет агент, решает человек» | `"agent": { "mode": "assist", "speed": 5 }` + `subtasks` |
+| "a bot answers the first line, four times faster, up to 3 dialogues at once" | `"agent": { "speed": 4 }`, `servers: 3` |
+| "a check catches 10 % of the bot's answers — it redoes them" | `"agent": { "reworkShare": 0.1 }` |
+| "the bot hands 20 % over to people" | `"agent": { "escalateShare": 0.2, "escalateTo": "L2" }` |
+| "a model call costs 2 cents" | `"agent": { "costPerCall": 0.02 }` |
+| "the agent writes the draft, a person decides" | `"agent": { "mode": "assist", "speed": 5 }` + `subtasks` |
 
 ```json
-{ "id": "L1", "label": "Первая линия (бот)", "serviceMean": 0.2, "serviceCv": 1, "servers": 3,
-  "agent": { "speed": 4, "costPerCall": 0.02, "reworkShare": 0.1, "escalateShare": 0.2, "escalateTo": "L2", "version": "условно" },
+{ "id": "L1", "label": "First line (bot)", "serviceMean": 0.2, "serviceCv": 1, "servers": 3,
+  "agent": { "speed": 4, "costPerCall": 0.02, "reworkShare": 0.1, "escalateShare": 0.2, "escalateTo": "L2", "version": "assumed" },
   "out": [ { "to": "SINK", "prob": 1 } ] }
 ```
 
-- **Замена** (`mode` нет или `"replace"`) — шаг делает агент: время шага `serviceMean ÷ speed`; `servers` — сколько
-  задач агент ведёт одновременно. Слот агента в ФОТ — по `rate` шага; без ставки — 0 (подписку задайте ставкой).
-- Доли — **на каждый проход** шага: `reworkShare` — ошибка, пойманная проверкой → переделка на этом же шаге (поток на
-  шаг λ ÷ (1 − q)); `escalateShare` → ветка на шаг людей `escalateTo` (поток туда p·λ ÷ (1 − q)). Остаток 1 − q − p
-  делят прежние выходы в прежней пропорции. Сумма q + p < 1.
-- **Усиление** (`"mode": "assist"`) — шаг ведут люди, агент берёт подзадачи `subtasks` с `"executor": "agent"` или
-  `"either"`; `fit` подзадачи — доля случаев, где агент справляется (иначе делает человек). Время шага ×
-  (1 − Σ timeShare·fit·(1 − 1/speed)). `agentFit.bypassShare` — доля случаев «человек по-старому». Точно — среднее;
-  разброс — как у шага.
-- `subtasks[].timeShare` — доли времени шага, в сумме 1 (иначе `L023_SUBTASKS_NOT_ONE`). Без агента подзадачи —
-  описание, физику не меняют. Ошибки агента — `L024_AGENT_BROKEN`.
-- Деньги: `costPerCall` × проходов шага (с переделками) — в прибыли (`ops compare --metric profit`, строка `agentCost`).
-- Сравнение «люди / агент / гибрид» — три файла в `ops compare`: без `agent`; с `agent`; с `agent` и `escalateShare`.
-- Не поддержано (ошибка проверки): агент на шаге пула людей (для этого — «Агент в пуле рядом с людьми» ниже), вместе с
-  согласованием или планёркой, переделка и эскалация у шага с повторами на ребре, агент на входном шаге при своём
-  времени у классов.
+- **Replacement** (no `mode`, or `"replace"`) — the agent does the step: step time `serviceMean ÷ speed`; `servers` — how
+  many tasks the agent handles at once. The agent slot in payroll uses the step's `rate`; without a rate — 0 (set a
+  subscription as a rate).
+- Shares are **per pass** of the step: `reworkShare` — an error caught by a check → rework on the same step (flow into
+  the step λ ÷ (1 − q)); `escalateShare` → a branch to the human step `escalateTo` (flow there p·λ ÷ (1 − q)). The
+  remainder 1 − q − p is split among the previous exits in the previous proportions. The sum q + p < 1.
+- **Assistance** (`"mode": "assist"`) — people run the step, the agent takes subtasks `subtasks` with `"executor": "agent"`
+  or `"either"`; a subtask's `fit` — the share of cases the agent handles (otherwise a person does it). Step time ×
+  (1 − Σ timeShare·fit·(1 − 1/speed)). `agentFit.bypassShare` — the share of cases "the person does it the old way".
+  Exact — the mean; the spread is the step's.
+- `subtasks[].timeShare` — shares of the step's time, summing to 1 (otherwise `L023_SUBTASKS_NOT_ONE`). Without an
+  agent, subtasks are a description and do not change the physics. Agent errors — `L024_AGENT_BROKEN`.
+- Money: `costPerCall` × passes of the step (with rework) — in profit (`ops compare --metric profit`, row `agentCost`).
+- Comparing "people / agent / hybrid" — three files in `ops compare`: without `agent`; with `agent`; with `agent` and
+  `escalateShare`.
+- Not supported (check error): an agent on a step served by a pool of people (for that — "Agent in a pool next to people"
+  below), together with an approval or a briefing, rework and escalation on a step with repeats on an edge, an agent on
+  the entry step when classes have their own times.
 
-## Агент в пуле рядом с людьми
+## Agent in a pool next to people (Агент в пуле рядом с людьми)
 
-| Владелец говорит | Поле |
+| The owner says | Field |
 |---|---|
-| «на первой линии бот и два оператора, бот вчетверо быстрее» | шаг `"staffedBy": "pool"`; в `resources` агент `"executorType": "agent"`, `"skills": { "L1": 4 }` |
-| «30% того, что взял бот, он отдаёт людям» | `"agent": { "escalateShare": 0.3, "escalateTo": "L2" }` |
-| «10% ответов бота ловит проверка — переделка» | `"agent": { "reworkShare": 0.1 }` |
-| «сначала бот, люди — когда бот занят» | у шага `"dispatch": { "mode": "priority", "order": ["bot", "op1", "op2"] }` |
-| «простые — боту, сложные — людям» | типы заявок + маршрут по типу на два шага (`edge.classes`), «Типы заявок с разным маршрутом» |
+| "on the first line there is a bot and two operators, the bot is four times faster" | step `"staffedBy": "pool"`; in `resources` an agent `"executorType": "agent"`, `"skills": { "L1": 4 }` |
+| "30 % of what the bot takes it hands to people" | `"agent": { "escalateShare": 0.3, "escalateTo": "L2" }` |
+| "a check catches 10 % of the bot's answers — rework" | `"agent": { "reworkShare": 0.1 }` |
+| "the bot first, people when the bot is busy" | on the step `"dispatch": { "mode": "priority", "order": ["bot", "op1", "op2"] }` |
+| "simple ones to the bot, complex ones to people" | request types + routing by type to two steps (`edge.classes`), "Request types with different routes" |
 
 ```json
 "resources": [
   { "id": "op1", "skills": { "L1": 1 }, "rate": 0.5 },
   { "id": "bot", "skills": { "L1": 4 }, "executorType": "agent",
-    "agent": { "escalateShare": 0.3, "escalateTo": "L2", "costPerCall": 0.02, "version": "условно" } }
+    "agent": { "escalateShare": 0.3, "escalateTo": "L2", "costPerCall": 0.02, "version": "assumed" } }
 ]
 ```
 
-- Скорость агента — `skills` (время шага ÷ скорость), как у человека. Доли — **на каждый проход, который вёл агент**:
-  `reworkShare` — снова в очередь этого шага (возьмёт свободный по правилу раздачи); `escalateShare` — на шаг
-  `escalateTo` (шаг, где агента нет); остаток — прежний маршрут шага. Проходы людей не эскалируют. Сумма < 1.
-- Деньги: `costPerCall` × проходов, взятых агентом, — в `agentCost`; ФОТ агента без `rate` — 0.
-- В результате у агента — `escalated` и `reworked` (проходов за окно) рядом с `served`.
-- Сравнить «только люди / только агенты / смешанно» из одной модели — `ops directions <файл>` (общий конверт).
-- Ошибки — `L025_POOL_AGENT_BROKEN`. Без `executorType: "agent"` блок `agent` у человека — ошибка.
+- The agent's speed is `skills` (step time ÷ speed), as for a person. Shares are **per pass the agent handled**:
+  `reworkShare` — back into this step's queue (a free performer takes it by the dispatch rule); `escalateShare` — to the
+  step `escalateTo` (a step without the agent); the remainder — the step's previous route. Passes by people do not
+  escalate. The sum < 1.
+- Money: `costPerCall` × passes taken by the agent — in `agentCost`; the agent's payroll without `rate` — 0.
+- In the result the agent has `escalated` and `reworked` (passes over the window) next to `served`.
+- To compare "people only / agents only / mixed" from one model — `ops directions <file>` (common envelope).
+- Errors — `L025_POOL_AGENT_BROKEN`. An `agent` block on a person without `executorType: "agent"` is an error.
 
-## Агент на шаг X: ops agent-step
+## Agent on step X: ops agent-step (Агент на шаг X: ops agent-step)
 
-«Что будет, если регистратуру/квалификацию лидов/ответы клиентам отдать боту?» — без ручной правки сети:
+"What happens if we give reception / lead qualification / customer replies to a bot?" — without editing the network by hand:
 
 ```
 ops agent-step model.json --step REG --speed 3 --escalate 0.25 --handoff 0.03 --cost 15 --range escalate=0.1..0.5
   [--cv 0.3] [--parallel 5] [--rework 0.05] [--slot-rate r] [--people n] [--measured speed] [--metric leadP95]
-  [--variant-out вариант.json]
+  [--variant-out variant.json]
 ```
 
-| Владелец говорит | Флаг |
+| The owner says | Flag |
 |---|---|
-| «бот втрое быстрее администратора» | `--speed 3` (время шага ÷ 3) |
-| «у бота время почти одинаковое» | `--cv 0.2` (своя форма времени; без флага — как у людей шага) |
-| «лицензия — 5 диалогов одновременно» | `--parallel 5` (без флага — столько, сколько было людей) |
-| «четверть бот отдаёт людям» | `--escalate 0.25` → шаг «X — люди» (те же люди, смены, ставки) |
-| «человеку надо 2 минуты вникнуть после бота» | `--handoff 0.033` (в единицах модели; к времени человека на переданной заявке) |
-| «5% ответов бота проверка возвращает» | `--rework 0.05` (агент переделывает) |
-| «вызов стоит 15 ₽», «подписка 3 000 ₽/мес за слот» | `--cost 15`, `--slot-rate 4.11` (за ОДИН слот и единицу времени модели; умножается на `--parallel`) |
-| «на эскалациях оставим одного» | `--people 1` (только шаг со своими людьми) |
-| «скорость замерили на пилоте» | `--measured speed` (остальные числа агента — допущения) |
+| "the bot is three times faster than the administrator" | `--speed 3` (step time ÷ 3) |
+| "the bot's time is almost always the same" | `--cv 0.2` (its own time shape; without the flag — as for the step's people) |
+| "the licence allows 5 dialogues at once" | `--parallel 5` (without the flag — as many as there were people) |
+| "the bot hands a quarter over to people" | `--escalate 0.25` → step "X — people" (the same people, shifts, rates) |
+| "a person needs 2 minutes to catch up after the bot" | `--handoff 0.033` (in model units; added to the person's time on a handed-over request) |
+| "a check returns 5 % of the bot's answers" | `--rework 0.05` (the agent redoes them) |
+| "a call costs 15 ₽", "a subscription is 3,000 ₽/month per slot" | `--cost 15`, `--slot-rate 4.11` (per ONE slot and model time unit; multiplied by `--parallel`) |
+| "we keep one person for escalations" | `--people 1` (only for a step with its own people) |
+| "we measured the speed in a pilot" | `--measured speed` (the agent's other numbers are assumptions) |
 
-- Сравнение — тем же `ops compare` (база — модель как есть): по метрике времени (`--metric`, по умолчанию leadP95) и,
-  если в модели есть цены (`costs` / ставки), по прибыли. Вердикт: «ставить / не ставить / размен / агент здесь не
-  нужен» + «УСЛОВНО: числа агента не измерены (…)», пока не указан `--measured`; ставок людей нет — «деньги по
-  учебной ставке».
-- `--slot-rate` — ставка ОДНОГО слота агента за единицу времени модели (как `rate` у человека); в ФОТ идёт
-  `--slot-rate × --parallel × окно`. Пример (модель в часах, `unitsPerWeek: 168`): лицензия 3 000 ₽/мес за поток,
-  5 потоков → `--parallel 5 --slot-rate 4.11` (3 000 ÷ 730 ч ≈ 4,11 ₽/ч за слот; за месяц 5 × 3 000 = 15 000 ₽).
-  Подписка одна на всех (не за слот) — делите на `--parallel`: 15 000 ₽/мес на 5 потоков → `--slot-rate 4.11`.
-- `perRequest` — на заявку шага по формуле (условие q + p < 1): решает сам (1 − q − p)/(1 − q), людям p/(1 − q),
-  проходов 1/(1 − q), время людей и цена вызовов на заявку.
-- `--range ключ=мин..макс` (speed, cv, parallel, escalate, handoff, rework, cost) — вердикт на каждом краю по одному;
-  меняется — «измерить первым: …». Без вилок — «не проверено».
-- Агент работает без смен; люди пула, у которых шаг X был единственной работой (и эскалаций нет), уходят из модели —
-  их ФОТ снят, это сказано в `assumptions`. Числа агента едут в вариант метками «условно»/«замер» (с вилкой).
-- Отказ (`refused`, E_AGENT_STEP): шагу нужен физический ресурс (`needs`), на шаге согласование/планёрка, агент уже
-  стоит, на шаге уже агент пула (→ `ops directions`). Не моделируется: непойманные ошибки агента (Б-93), сбои и лимиты
-  провайдера (Б-91, Б-92), смешанная раздача агент+люди на одном шаге с разной формой времени (→ `ops directions`).
+- The comparison uses the same `ops compare` (the base is the model as is): by the time metric (`--metric`, default
+  leadP95) and, if the model has prices (`costs` / rates), by profit. Verdict: "deploy / do not deploy / trade-off / no
+  agent needed here" + "ASSUMED: the agent's numbers are not measured (…)" until `--measured` is given; no people's
+  rates — "money at a training rate".
+- `--slot-rate` — the rate of ONE agent slot per model time unit (like `rate` for a person); payroll gets
+  `--slot-rate × --parallel × window`. Example (model in hours, `unitsPerWeek: 168`): a licence of 3,000 ₽/month per
+  stream, 5 streams → `--parallel 5 --slot-rate 4.11` (3,000 ÷ 730 h ≈ 4.11 ₽/h per slot; per month 5 × 3,000 = 15,000 ₽).
+  One subscription for all (not per slot) — divide by `--parallel`: 15,000 ₽/month for 5 streams → `--slot-rate 4.11`.
+- `perRequest` — per request of the step by formula (condition q + p < 1): solved by the agent (1 − q − p)/(1 − q), by
+  people p/(1 − q), passes 1/(1 − q), people's time and call cost per request.
+- `--range key=min..max` (speed, cv, parallel, escalate, handoff, rework, cost) — the verdict at each end, one at a
+  time; if it changes — "measure first: …". Without ranges — "not checked".
+- The agent works without shifts; pool people for whom step X was their only work (and there are no escalations) leave
+  the model — their payroll is removed, and `assumptions` says so. The agent's numbers go into the variant labelled
+  "assumed"/"measurement" (with a range).
+- Refusal (`refused`, E_AGENT_STEP): the step needs a physical resource (`needs`), the step has an approval/briefing, an
+  agent is already there, a pool agent is already on the step (→ `ops directions`). Not modelled: uncaught agent errors,
+  provider outages and limits, mixed agent+people dispatch on one step with different time shapes (→ `ops directions`).
 
-## Куда ставить ИИ-агента: ops agent-fit
+## Where to put an AI agent: ops agent-fit (Куда ставить ИИ-агента: ops agent-fit)
 
-Каждому шагу модели — класс с причинами и числами: «сначала оформить процесс» / «хватит правила или скрипта» /
-«кандидат на агента» / «агент не окупится». Перед классами — шаг 0 «границы»: входы шагов (возвраты назад, смесь
-типов), исключения (разрозненные или единый поток), цена исключения. У кандидата — прогон «агент на шаге» и проверка
-перепроизводства у согласующего (с вариантом «лимит WIP»). Пороги и допущения — `contract/agent-fit.json`.
+Each step of the model gets a class with reasons and numbers: "formalize the process first" / "a rule or script is
+enough" / "agent candidate" / "the agent will not pay off". Before the classes comes step 0, "boundaries": step inputs
+(returns, a mix of types), exceptions (scattered or one flow), the price of an exception. A candidate gets an
+"agent on the step" run and an overproduction check at the approver (with a "WIP limit" variant). Thresholds and
+assumptions — `contract/agent-fit.json`.
 
 ```bash
-ops agent-fit model.json                         # классы шагов, текст — в stderr, конверт — в stdout
-ops agent-fit model.json --exception VIP         # + цена исключения: что класс приносит и чего стоит остальным
-ops agent-fit model.json --config мои-пороги.json --R 10 --out fit.json
+ops agent-fit model.json                         # step classes; text to stderr, envelope to stdout
+ops agent-fit model.json --exception VIP         # + price of an exception: what the class brings and what it costs everyone else
+ops agent-fit model.json --config my-thresholds.json --R 10 --out fit.json
 ```
 
-Числа агента (скорость, эскалации, переделка) — допущения с вилками, пока нет пилота. Ключевые числа шага без метки
-«замер» → класс помечен «гипотеза» и названо, что замерить. Кейс: `docs/cases/ai-placement/`.
+The agent's numbers (speed, escalations, rework) are assumptions with ranges until there is a pilot. Key numbers of a
+step without a "measurement" label → the class is marked "hypothesis" and the tool names what to measure. Case:
+`docs/cases/ai-placement/`.
 
-## Календарь: праздники и закрытые дни
+## Calendar: holidays and closed days (Календарь: праздники и закрытые дни)
 
-| Владелец говорит | Поле |
+| The owner says | Field |
 |---|---|
-| «в праздник 3-го числа закрыты» | `model.calendar.closedDays: [2]` — номер суток от старта прогона, 0 — первые |
-| «по воскресеньям не работаем» (прогон на 4 недели, старт в понедельник) | `closedDays: [6, 13, 20, 27]` |
-| «санитарный день до обеда» | `model.calendar.closed: [ [72, 84] ]` — интервал [from, to) в часах от старта |
+| "we are closed on the holiday on the 3rd" | `model.calendar.closedDays: [2]` — day number from the start of the run, 0 is the first |
+| "we do not work on Sundays" (4-week run, starting on a Monday) | `closedDays: [6, 13, 20, 27]` |
+| "cleaning day until lunch" | `model.calendar.closed: [ [72, 84] ]` — interval [from, to) in hours from the start |
 
 ```json
 "calendar": { "closedDays": [6, 13], "closed": [ [72, 84] ] }
 ```
 
-- Поверх недельного профиля прихода и смен: в закрытое время приходов **0** и людей **0** на всех шагах и у всех
-  людей пула; начатая работа доигрывается (как в конце смены). Точки потока, попавшие в закрытое время, выбрасываются —
-  остальные приходы те же, что без календаря.
-- `day` — длина суток в единицах модели (по умолчанию 24; при минутах — `1440`). Дни и интервалы можно сочетать —
-  пересечения сливаются. Пустой календарь — отказ (поле ничего не значило бы).
-- **Срочные прерывают обычные** — `preemption` у шага (нужны `source.classes` с разными `priority`, 1 — важнее):
-  - без поля — **срочная ждёт**: идёт первой в очереди, но начатую работу не трогает;
-  - `"resume"` — **прерывает с дозавершением**: обычная потом доделывает остаток («отложил ключ, вернулся»);
-  - `"repeat"` — **прерывает с перезапуском**: обычная начинает ту же работу заново, сделанное пропало
-    («краску сняли — красить сначала»). Объём работы тот же, что был, не новый.
-  - `preemptionSetup` — **цена прерывания временем**: переналадка при каждом возврате прерванной (ч).
-  - На шаге из пула людей (`staffedBy: "pool"`) прерывание не поддержано — ошибка проверки.
+- On top of the weekly arrival profile and shifts: in closed time there are **0** arrivals and **0** people on every step
+  and for every pool person; started work is finished (as at the end of a shift). Flow points that fall into closed time
+  are dropped — the other arrivals are the same as without the calendar.
+- `day` — the length of a day in model units (default 24; for minutes — `1440`). Days and intervals can be combined —
+  overlaps are merged. An empty calendar is refused (the field would mean nothing).
+- **Urgent ones interrupt ordinary ones** — `preemption` on the step (needs `source.classes` with different
+  `priority`, 1 is more important):
+  - without the field — **the urgent one waits**: it goes first in the queue but does not touch started work;
+  - `"resume"` — **interrupt and resume**: the ordinary one later finishes the remainder ("put the wrench down, came back");
+  - `"repeat"` — **interrupt and restart**: the ordinary one starts the same work again, what was done is lost
+    ("the paint was stripped — paint from scratch"). The amount of work is the same as before, not a new draw.
+  - `preemptionSetup` — **the price of an interruption in time**: a changeover each time the interrupted one comes back (h).
+  - On a step served by a pool of people (`staffedBy: "pool"`) preemption is not supported — a check error.
 
 ```json
 { "id": "PAINT", "serviceMean": 2, "serviceCv": 0.3, "servers": 1, "preemption": "repeat", "preemptionSetup": 0.25,
   "out": [ { "to": "SINK", "prob": 1 } ] }
 ```
 
-  Прогон: `preemptions` — сколько раз прервали, `preemptLost` — время шага, ушедшее впустую (выброшенные
-  попытки + переналадки; уже внутри загрузки).
-- **Совместные ресурсы** (кабинет, станок, машина, подъёмник) — `model.assets` + `needs` у шага. Шаг начинает
-  работу, только когда свободны И исполнитель, И по одному месту каждого ресурса из `needs` (захват сразу —
-  «держу врача, жду кабинет» не бывает); всё освобождается вместе, когда заявка ушла с шага. Один кабинет на
-  два шага — оба пишут его в `needs`: раздаётся по очереди прихода. «3 мастера, 2 подъёмника»:
+  Run: `preemptions` — how many times it was interrupted, `preemptLost` — step time wasted (discarded attempts +
+  changeovers; already inside utilization).
+- **Shared resources** (a room, a machine, a vehicle, a lift) — `model.assets` + `needs` on the step. A step starts work
+  only when the performer AND one place of each resource in `needs` are free (seized at once — "holding the doctor,
+  waiting for the room" does not happen); everything is released together when the request leaves the step. One room for
+  two steps — both list it in `needs`: it is given out in order of arrival. "3 mechanics, 2 lifts":
 
 ```json
 "assets": [ { "id": "lift", "capacity": 2,
@@ -212,24 +223,26 @@ ops agent-fit model.json --config мои-пороги.json --R 10 --out fit.json
 "stations": [ { "id": "LIFT", "servers": 3, "needs": ["lift"], "serviceMean": 1.5, "serviceCv": 0.8, "out": [ { "to": "WASH", "prob": 1 } ] } ]
 ```
 
-  `capacity` — сколько заявок ресурс держит одновременно; `schedule` — как смены (`servers` = доступно мест,
-  не больше `capacity`; за последней ступенью — закрыт). Ресурс без шага, который его требует, — ошибка.
-  В причинах ожидания — отдельная доля «ждут ресурс» (исполнитель свободен, места нет).
-- **Поломки и обслуживание ресурса** — `failure: { up: {kind, mean}, down: {kind, mean} }` (`up.mean` — MTBF,
-  `down.mean` — MTTR; часы календарные) и `maintenance: { period, windows: [[от, до]] }`. Сломанный ресурс новую
-  работу не берёт, начатая замирает и дозавершается после ремонта; в окне обслуживания новых работ нет,
-  начатые доделываются. «Подъёмник ломается раз в 2 недели на полдня, ТО по воскресеньям»:
+  `capacity` — how many requests the resource holds at once; `schedule` — like shifts (`servers` = places available, no
+  more than `capacity`; after the last level — closed). A resource that no step needs is an error. Among the waiting
+  causes there is a separate share "waiting for a resource" (performer free, no place).
+- **Breakdowns and maintenance of a resource** — `failure: { up: {kind, mean}, down: {kind, mean} }` (`up.mean` — MTBF,
+  `down.mean` — MTTR; calendar hours) and `maintenance: { period, windows: [[from, to]] }`. A broken resource takes no
+  new work, started work freezes and is finished after the repair; in a maintenance window no new work starts, started
+  work is finished. "The lift breaks once every 2 weeks for half a day, maintenance on Sundays":
   `"failure": { "up": { "kind": "exponential", "mean": 336 }, "down": { "kind": "exponential", "mean": 12 } },
-  "maintenance": { "period": 168, "windows": [[144, 168]] }`. Проверка: доступность A = MTBF/(MTBF+MTTR),
-  загрузка растёт как ρ/A.
-- **Ресурс на отрезке пути** (U2-П9, Б-860) — кресло стоматолога, бокс автосервиса, стол ресторана берутся на одном
-  шаге и держатся несколько шагов. `keep` у шага захвата (ресурс обязан быть в его `needs`) — заявка уносит его с
-  шага; `release` у шага конца отрезка — отдаёт, уходя с него. Ушла раньше (выход, отказ, уход по терпению, DLQ) —
-  отдаёт всё сама. Пока держит, шаги по пути ничего не захватывают: нужное на отрезке берите сразу на шаге захвата
-  (`needs` + `keep` там). Отказ до прогона с причиной: шаг на отрезке с `needs` («держу одно — жду другое»), петля
-  обратно на шаг захвата (в том числе переделкой агента пула), эскалация агента на шаг с `needs`, расщепление с
-  удержанным, `release` без `keep`, `keep` и `release` одного ресурса на одном шаге, дорога-партия без `timeout`/`period`
-  на отрезке, шаг с конечным буфером сразу после отдачи (и через дорогу или расщепление), которому нужно отданное. «Пациент в кресле: посадка → ждём анестезию 20 мин → лечение»:
+  "maintenance": { "period": 168, "windows": [[144, 168]] }`. Check: availability A = MTBF/(MTBF+MTTR), utilization
+  grows as ρ/A.
+- **A resource held over a stretch of the path** — a dentist's chair, a car-service bay, a restaurant table is taken at
+  one step and held over several steps. `keep` on the seizing step (the resource must be in its `needs`) — the request
+  carries it away from the step; `release` on the step that ends the stretch — gives it back when leaving. If the request
+  leaves earlier (exit, refusal, impatience, DLQ), it releases everything itself. While it holds the resource, steps
+  along the way seize nothing: take what the stretch needs at the seizing step at once (`needs` + `keep` there). Refused
+  before the run, with a reason: a step on the stretch with `needs` ("holding one, waiting for another"), a loop back to
+  the seizing step (including rework by a pool agent), agent escalation to a step with `needs`, a split while holding,
+  `release` without `keep`, `keep` and `release` of one resource on one step, a batching transit without
+  `timeout`/`period` on the stretch, a step with a finite buffer right after the release (also via a transit or a split)
+  that needs the released resource. "A patient in the chair: seating → wait 20 min for the anaesthetic → treatment":
 
 ```json
 "assets": [ { "id": "chair", "capacity": 3 } ],
@@ -238,464 +251,510 @@ ops agent-fit model.json --config мои-пороги.json --R 10 --out fit.json
 "transits": [ { "id": "WAIT", "meanTime": 0.33, "cv": 0.5, "out": [ { "to": "CURE", "prob": 1 } ] } ]
 ```
 
-  Проверка (Erlang B нечувствителен к форме): шаг захвата с `inputCap: 0` — доля отказов = B(c, λ·E[удержания])
-  при любом разбросе времени отрезка; ожидание кресла при удержании ≈ экспонента — M/M/c. Занятость ресурса
-  `assets[].usedMean` = λ·(время от захвата до отдачи), включая ожидание на шагах отрезка.
-- **Буфер перед шагом и блокировка** — `inputCap` у шага: сколько заявок может **ждать** перед ним (без поля —
-  сколько угодно; `0` — очереди нет: свободен — взял, занят — не взял).
-  - На первом шаге: места нет — заявка **теряется** (`dropped` прогона: «не дозвонился», «уехал к соседям»).
-  - Между шагами: следующий полон — предыдущий **останавливается с готовой работой в руках** (блокировка после
-    обслуживания): новую не берёт, пока следующий не примет; первым принимается самый ранний заблокированный.
-    Доля — `blockedShare` шага. «Мойка на одну машину: пока моют, мастер с готовой машиной стоит у подъёмника».
-  - Человек пула в блокировке **занят** (стояние — в его загрузке), кабинет / подъёмник из `needs` тоже держится до
-    ухода заявки. Следующему шагу нужен этот же кабинет — кабинет уходит вместе с заявкой; если там уже ждут, его
-    берёт старшая ждущая, а пришедшая встаёт в очередь за ней. Человек пула, умеющий и следующий шаг, не стоит, а
-    продолжает работу сам.
-  - Проверка: два шага по одному исполнителю, между ними `inputCap: 0`, у первого работа есть всегда —
-    пропускная μ2·(r + r²)/(1 + r + r²), r = μ1/μ2 (при равных — ⅔·μ). Для сверки с формулой — `"shape": "gamma"`
-    при cv 1 (ровно экспонента; без поля разброс логнормальный).
+  Check (Erlang B is insensitive to the shape): a seizing step with `inputCap: 0` — the loss share = B(c, λ·E[holding])
+  for any spread of the stretch time; waiting for the chair with exponential holding ≈ M/M/c. Resource occupancy
+  `assets[].usedMean` = λ·(time from seizure to release), including waiting on the steps of the stretch.
+- **A buffer before a step, and blocking** — `inputCap` on the step: how many requests may **wait** before it (no field —
+  any number; `0` — no queue: free — takes it, busy — does not).
+  - On the first step: no place — the request is **lost** (`dropped` in the run: "could not get through", "went to the
+    competitor").
+  - Between steps: the next one is full — the previous one **stops with finished work in hand** (blocking after
+    service): it takes no new work until the next one accepts; the earliest blocked one is accepted first. Share —
+    `blockedShare` of the step. "A one-car wash: while it is busy, the mechanic with a finished car stands at the lift".
+  - A pool person in blocking is **busy** (standing counts in their utilization); a room / lift from `needs` is also held
+    until the request leaves. If the next step needs the same room, the room goes with the request; if someone is already
+    waiting there, the oldest waiting one takes it, and the newcomer queues behind. A pool person who can also do the
+    next step does not stand but carries on with the work.
+  - Check: two steps with one performer each, `inputCap: 0` between them, the first always has work — throughput
+    μ2·(r + r²)/(1 + r + r²), r = μ1/μ2 (when equal — ⅔·μ). To check against the formula — `"shape": "gamma"` with cv 1
+    (exactly exponential; without the field the spread is lognormal).
 
 ```json
 { "id": "PREP", "serviceMean": 0.77, "serviceCv": 1, "servers": 1, "inputCap": 2, "out": [ { "to": "WASH", "prob": 1 } ] },
 { "id": "WASH", "serviceMean": 1.25, "serviceCv": 1, "servers": 1, "inputCap": 0, "out": [ { "to": "SINK", "prob": 1 } ] }
 ```
 
-## Буфер 0 в круге
+## Zero buffer in a cycle (Буфер 0 в круге)
 
-Шаги с конечным буфером (`inputCap`), которые отдают работу друг другу по кругу, могут **встать навсегда**: каждый
-держит готовую заявку и ждёт места у следующего, а следующий ждёт его же. Пример (корпус № 243): `N0` (пул, человек
-`R0`) → `N1` (свои ×2, `inputCap: 0`) → `N2` (пул, `inputCap: 0`, умеет только `R0`). `R0` держит готовое к `N1`,
-оба прибора `N1` держат готовое к `N2` и ждут `R0` — никто не сдвинется. Две свои станции без буфера с возвратом друг
-к другу — то же самое.
+Steps with finite buffers (`inputCap`) that pass work to each other in a cycle can **get stuck for good**: each holds a
+finished request and waits for a place at the next one, and the next one waits for it. Example (corpus network No. 243):
+`N0` (pool, person `R0`) → `N1` (own ×2, `inputCap: 0`) → `N2` (pool, `inputCap: 0`, only `R0` can do it). `R0` holds
+work finished for `N1`, both servers of `N1` hold work finished for `N2` and wait for `R0` — nobody can move. Two own
+stations without buffers that send work back to each other — the same thing.
 
-- Линтер (без прогона) — предупреждение `L030_ZERO_BUFFER_CYCLE`: кто держит, кого ждёт, у каких шагов конечный
-  буфер и рычаг. Это **возможный** тупик: прогон встанет, только если все в круге разом держат готовое.
-- Прогон, если тупик случился, — предупреждение `E_DEADLOCK` в `warnings` у `ops run` / `explain` / `report`
-  (в каком числе повторов, шаги, момент) и поле `deadlock` в результате движка.
-- **Рычаг по замеру — снять предел буфера (`inputCap` пусто) у ОДНОГО любого шага круга**: на сетях корпуса
-  после этого тупика нет ни на одном сиде. Буфер +1 тупик **не исключает** (№ 27, 564, 760 встают и с ним).
-  Если «нет места» — это физика (одна мойка, один подъёмник), не снимайте предел, а разомкните круг: дайте навык
-  на шаг цели тому, кто держит (человек пула с навыком продолжает сам), или уберите возврат.
-- Смена у шага круг не размыкает: утром выходит тот же прибор, что держит готовое.
-- `L031_POOL_ZERO_BUFFER_SHARED` — не тупик, а медленный поток: шаг пула без буфера, куда ведёт шаг пула, у
-  держащего нет навыка на цель, а человек цели ведёт и шаг-источник, и у него есть смена (`staffing`; без смены эффект
-  почти нулевой — ожидание на `A` 0,02 → 0,005 ч, — и находки нет, Б-213). Готовое ждёт его за всей очередью источника;
-  за ночь копится очередь (сеть Б-171: бот эскалирует на `B`, `h` ведёт `A` и `B`, смена 9–18 —
-  буфер `B` 0 → 1 → пусто: бот обработал 2578 → 4488 → 6086 заявок, ожидание на `A` 7,26 → 3,54 → 0,03 ч).
-  Рычаг: буфер у цели (`inputCap ≥ 1`, лучше пусто) или навык на цель держащему.
-- `L032_FORK_ZERO_BUFFER_HANDS` — fork, который **не расщепит никогда**: каждая ветвь без буфера должна начаться
-  в миг расщепления (свой человек / рука, свой прибор), а людей, умеющих такие ветви, меньше, чем ветвей (один
-  человек на две ветви пула с `inputCap: 0`). Поток через fork — ноль; прогон назовёт тупик (`E_DEADLOCK`; при
-  источнике прямо в fork — «источник отбрасывает каждую заявку»). Рычаг: буфер ветви или второй человек с навыком.
+- Linter (no run) — warning `L030_ZERO_BUFFER_CYCLE`: who holds, whom they wait for, which steps have a finite buffer,
+  and the lever. This is a **possible** deadlock: the run gets stuck only if everyone in the cycle holds finished work at
+  the same time.
+- Run, if the deadlock happened — warning `E_DEADLOCK` in `warnings` of `ops run` / `explain` / `report` (in how many
+  replications, the steps, the moment) and the field `deadlock` in the engine result.
+- **The measured lever — remove the buffer limit (`inputCap` empty) on ONE step of the cycle, any one**: on the corpus
+  networks there is no deadlock after that on any seed. Buffer +1 does **not** rule the deadlock out (Nos. 27, 564, 760
+  get stuck with it too). If "no place" is physics (one wash bay, one lift), do not remove the limit; break the cycle
+  instead: give the holder a skill for the target step (a pool person with the skill carries on), or remove the return.
+- A shift on a step does not break the cycle: in the morning the same server that holds the finished work comes back.
+- `L031_POOL_ZERO_BUFFER_SHARED` — not a deadlock but a slow flow: a pool step without a buffer that a pool step feeds,
+  the holder has no skill for the target, and the target's person also runs the source step and has a shift (`staffing`;
+  without a shift the effect is almost zero — waiting at `A` 0.02 → 0.005 h — and there is no finding). The finished work
+  waits for that person behind the whole source queue; a queue builds up overnight (example network: the bot escalates to
+  `B`, `h` runs `A` and `B`, shift 9–18 — buffer at `B` 0 → 1 → empty: the bot handled 2578 → 4488 → 6086 requests,
+  waiting at `A` 7.26 → 3.54 → 0.03 h). Lever: a buffer at the target (`inputCap ≥ 1`, better empty) or a skill for the
+  target for the holder.
+- `L032_FORK_ZERO_BUFFER_HANDS` — a fork that **never splits**: every branch without a buffer must start at the moment
+  of the split (its own person / hand, its own server), and there are fewer people who can do such branches than branches
+  (one person for two pool branches with `inputCap: 0`). Flow through the fork is zero; the run reports a deadlock
+  (`E_DEADLOCK`; with the source going straight into the fork — "the source drops every request"). Lever: a buffer on a
+  branch or a second person with the skill.
 
-## Терпение: у источника и своё у шага
+## Patience: at the source, and a step's own (Терпение: у источника и своё у шага)
 
-- `source.patienceMean` — общий БЮДЖЕТ ожидания на весь путь (тратится во всех очередях, блокировке, паузах повторов).
-- **Своё терпение шага** (U2-П9, Б-861) — `patienceMean` у шага: сколько клиент готов ждать ИМЕННО в его очереди
-  («у стойки — 10 мин, мастера — 2 дня»). Экспонента, новый розыгрыш на каждый визит; ожидание там общий бюджет не
-  тратит. Ушедшие — `abandoned` шага. Единственный шаг со своим терпением (вход пуассоновский, cv 1, без буфера) — эталон
-  Erlang A (M/M/c+M) в карточке, точное значение.
+- `source.patienceMean` — the total waiting BUDGET for the whole path (spent in all queues, blocking, repeat pauses).
+- **A step's own patience** — `patienceMean` on a step: how long a customer is willing to wait IN THAT step's queue
+  ("at the desk — 10 min, for the mechanic — 2 days"). Exponential, a new draw on each visit; waiting there does not spend
+  the total budget. Those who leave — `abandoned` of the step. A single step with its own patience (Poisson arrivals,
+  cv 1, no buffer) — the Erlang A reference (M/M/c+M) in the card, an exact value.
 
 ```json
 { "id": "DESK", "serviceMean": 0.05, "serviceCv": 1, "servers": 1, "patienceMean": 0.17, "out": [ { "to": "MASTER", "prob": 1 } ] },
 { "id": "MASTER", "serviceMean": 3, "serviceCv": 1, "servers": 2, "patienceMean": 48, "out": [ { "to": "SINK", "prob": 1 } ] }
 ```
 
-## Параллельные ветки с дорогой
+## Parallel branches with a transit (Параллельные ветки с дорогой)
 
-Ветвь расщепителя (`forks[].branches`) может начинаться станцией или дорогой и идти через дороги до барьера
-(U2-П9, Б-862): «раскрой параллельно с ожиданием фурнитуры у поставщика 72 ч» — `branches: ["CUT", "BUY"]`,
-`BUY → SUPPLY (дорога) → JOIN` или сразу `branches: ["CUT", "SUPPLY"]`. Ветвь, которая через дорогу может уйти на
-выход мимо барьера, — отказ до прогона; одна дорога не может начинать две ветви (вложенные расщепители). Проверка: две ветви без очередей — время сборки E[max] (для exp(a) и exp(b) —
-a + b − ab/(a + b)).
+A branch of a fork (`forks[].branches`) may start with a station or a transit and go through transits up to the barrier:
+"cutting in parallel with waiting 72 h for fittings from the supplier" — `branches: ["CUT", "BUY"]`,
+`BUY → SUPPLY (transit) → JOIN`, or directly `branches: ["CUT", "SUPPLY"]`. A branch that can reach the exit through a
+transit, bypassing the barrier, is refused before the run; one transit cannot start two branches (nested forks). Check:
+two branches without queues — the join time is E[max] (for exp(a) and exp(b) — a + b − ab/(a + b)).
 
-## Развилки, неявки, отказы
+## Branches, no-shows, refusals (Развилки, неявки, отказы)
 
-- Доли выхода — `out: [{to, prob}]`, сумма = 1. Конец процесса — `"to": "SINK"`; `tag` — почему ушёл.
-- **«Каждый пятый не приезжает / отменяет»** — ветка с первого шага, а **не** уменьшенный поток: иначе первый шаг
-  выглядит недогруженным, а доля неявок пропадает из отчёта.
-
-```json
-"out": [ { "to": "LIFT", "prob": 0.8 }, { "to": "SINK", "prob": 0.2, "tag": "не приехал / отменил" } ]
-```
-
-## Типы заявок с разным маршрутом
-
-«Простые одобряет скоринг в 60%, сложные всегда идут к человеку» — классы у источника и **доли класса на ребре**
-(`probByClass`), а не два ребра на один шаг со списком `classes` (так сумма долей станет 2 и `ops validate` откажет).
-Общая `prob` — смесь по долям классов; у каждого класса доли по рёбрам узла в сумме — 1. Ноль — ребро классу закрыто.
+- Exit shares — `out: [{to, prob}]`, summing to 1. The end of the process — `"to": "SINK"`; `tag` — why it left.
+- **"Every fifth one does not show up / cancels"** — a branch from the first step, **not** a reduced flow: otherwise the
+  first step looks underloaded and the no-show share disappears from the report.
 
 ```json
-"source": { "lambda": 2.5, "cv": 1, "classes": [ { "id": "простая", "share": 0.7, "priority": 2 },
-                                                  { "id": "сложная", "share": 0.3, "priority": 1 } ] },
-"out": [ { "to": "SINK",   "prob": 0.42, "probByClass": { "простая": 0.6, "сложная": 0 }, "tag": "одобрено автоматически" },
-         { "to": "MANUAL", "prob": 0.58, "probByClass": { "простая": 0.4, "сложная": 1 } } ]
+"out": [ { "to": "LIFT", "prob": 0.8 }, { "to": "SINK", "prob": 0.2, "tag": "no-show / cancelled" } ]
 ```
 
-Целиком — заготовка `biz-bank` (`apps/web/src/logic/business-templates.ts`).
+## Request types with different routes (Типы заявок с разным маршрутом)
 
-## Рычаги (что владелец хочет попробовать)
+"Scoring approves 60 % of the simple ones, complex ones always go to a person" — classes at the source and **class
+shares on the edge** (`probByClass`), not two edges to one step with a `classes` list (then the shares would sum to 2 and
+`ops validate` would refuse). The common `prob` is the mixture over class shares; for each class the shares over a node's
+edges sum to 1. Zero — the edge is closed to that class.
 
-`model.levers: [{ id, label?, cost, ops[] }]`, `cost` — **в неделю** (в деньгах `costs.currency`). Операции:
+```json
+"source": { "lambda": 2.5, "cv": 1, "classes": [ { "id": "simple", "share": 0.7, "priority": 2 },
+                                                  { "id": "complex", "share": 0.3, "priority": 1 } ] },
+"out": [ { "to": "SINK",   "prob": 0.42, "probByClass": { "simple": 0.6, "complex": 0 }, "tag": "approved automatically" },
+         { "to": "MANUAL", "prob": 0.58, "probByClass": { "simple": 0.4, "complex": 1 } } ]
+```
 
-| Операция | Что делает |
+The whole thing — template `biz-bank` (`apps/web/src/logic/business-templates.ts`).
+
+## Levers: what the owner wants to try (Рычаги)
+
+`model.levers: [{ id, label?, cost, ops[] }]`, `cost` — **per week** (in `costs.currency`). Operations:
+
+| Operation | What it does |
 |---|---|
-| `{ "set": "LIFT.serviceMean", "value": 1.2 }` | поставить число по пути |
-| `{ "scale": "source.lambda", "by": 1.2 }` | умножить число по пути |
-| `{ "hire": { "id": "new1", "like": "p1", "hours": [[9, 18]], "daily": true } }` | нанять человека по образцу из `resources` (каждый день 9–18) |
-| `{ "resource": "p1", "hours": [[18, 22]], "daily": true, "mode": "present" }` | часы человека: `present` — на месте, `onCall` — по вызову (`response`, ч) |
+| `{ "set": "LIFT.serviceMean", "value": 1.2 }` | set the number at the path |
+| `{ "scale": "source.lambda", "by": 1.2 }` | multiply the number at the path |
+| `{ "hire": { "id": "new1", "like": "p1", "hours": [[9, 18]], "daily": true } }` | hire a person modelled on one from `resources` (every day 9–18) |
+| `{ "resource": "p1", "hours": [[18, 22]], "daily": true, "mode": "present" }` | a person's hours: `present` — on site, `onCall` — on call (`response`, h) |
 
-**Часы — недели или суток.** Без `daily` окна `hours` — часы НЕДЕЛИ 0–168 от понедельника 00:00: `[[9, 18]]` — только
-понедельник 9–18, `[[33, 42]]` — вторник 9–18. С `"daily": true` окна — часы СУТОК 0–24 и повторяются на все 7 дней:
-`[[9, 18]]` — каждый день 9–18, `[[21, 24], [0, 9]]` (или `[[21, 9]]`) — каждую ночь 21–09. Окна недели, целиком лежащие
-в 0–24, без `daily` — предупреждение `L043_LEVER_WEEK_HOURS` у `ops validate`. `ops variant` печатает, как изменились
-часы каждого человека («изменены часы: p1: на месте 40 → 103 ч/нед»).
+**Hours of the week or of the day.** Without `daily`, the `hours` windows are hours of the WEEK 0–168 from Monday
+00:00: `[[9, 18]]` — Monday 9–18 only, `[[33, 42]]` — Tuesday 9–18. With `"daily": true` the windows are hours of the
+DAY 0–24, repeated on all 7 days: `[[9, 18]]` — every day 9–18, `[[21, 24], [0, 9]]` (or `[[21, 9]]`) — every night
+21–09. Week windows lying entirely within 0–24 without `daily` — warning `L043_LEVER_WEEK_HOURS` from `ops validate`.
+`ops variant` prints how each person's hours changed.
 
-**«По вызову» ЗАМЕНЯЕТ смену, а не добавляется к ней** (Б-384). `mode: "onCall"` на часах, где человек был на месте,
-делает эти часы дежурством: на месте его там больше нет (у старшего в кейсе проката так стало меньше часов на месте).
-Нужен вызов только ВНЕ смены — задавайте окна вне её часов. `ops variant` называет замену словами («… ч/нед на месте
-стали дежурством»).
+**"On call" REPLACES the shift, it is not added to it.** `mode: "onCall"` on hours where the person was on site turns
+those hours into on-call duty: the person is no longer on site there. If you need on-call only OUTSIDE the shift, set
+windows outside its hours. `ops variant` names the replacement in words.
 
-**Суточная смена (цикл 24).** Рычаг часов работает и на расписании с циклом 24 (и любым, что ложится в неделю целым
-числом раз): с `daily` расписание остаётся суточным, окна недели без `daily` делают его недельным (Б-383).
+**Daily schedule (cycle 24).** The hours lever also works on a schedule with a 24 cycle (and any cycle that fits a week a
+whole number of times): with `daily` the schedule stays daily; week windows without `daily` make it weekly.
 
-Путь — как в `parameters`: `<шаг>.serviceMean | serviceCv | servers`, `<шаг>.to.<цель>` (доля), `source.lambda`,
-`source.cv`, `person.<id>.rate`; дороги — `<дорога>.meanTime | cv`, места (U2-П9, Б-863) — `asset.<id>.capacity`
-(«4-й подъёмник», целое; у ресурса с расписанием `schedule` не действует — отказ с причиной, меняйте ступени) и
-`<дорога>.capacity` (если вместимость задана), терпение — `source.patienceMean`, `<шаг>.patienceMean` (если заданы).
-Те же пути — метки источника в `parameters`. Каждая правка — ровно одна из четырёх форм выше, без лишних полей: `{ "set": …, "to": … }`
-вместо `"value"` — ошибка формы `L000_SHAPE` у `ops validate` (путь `/model/levers/<i>/ops/<k>`). Путь, которого нет в
-ЭТОЙ модели, человек или образец найма, которых нет на схеме, повтор `id` рычага — `L022_LEVER_BROKEN`; в тексте —
-пути этой модели. Проверка эффекта: `ops variant <пакет> --levers <id> --out v.json` — в выводе «изменены числа» и
-«изменены часы»; оба пустые = рычаг ничего не тронул.
+The path is as in `parameters`: `<step>.serviceMean | serviceCv | servers`, `<step>.to.<target>` (a share),
+`source.lambda`, `source.cv`, `person.<id>.rate`; transits — `<transit>.meanTime | cv`, places —
+`asset.<id>.capacity` ("a 4th lift", an integer; does not apply to a resource with a `schedule` — refused with a reason,
+change the levels instead) and `<transit>.capacity` (if a capacity is set), patience — `source.patienceMean`,
+`<step>.patienceMean` (if set). The same paths are the source labels in `parameters`. Each edit is exactly one of the four
+forms above, without extra fields: `{ "set": …, "to": … }` instead of `"value"` is a shape error `L000_SHAPE` from
+`ops validate` (path `/model/levers/<i>/ops/<k>`). A path that does not exist in THIS model, a person or hiring template
+not in the model, a repeated lever `id` — `L022_LEVER_BROKEN`; the text lists this model's paths. To check the effect:
+`ops variant <package> --levers <id> --out v.json` — the output shows "numbers changed" and "hours changed"; both empty =
+the lever touched nothing.
 
-**`<шаг>.servers` — только у шага со своими приборами без смен** (Б-681). У шага со сменами (`staffing`) число людей
-по часам — из ступеней смены, у шага из пула (`staffedBy: "pool"`) своих приборов нет: правка `servers` там физики не
-меняет, поэтому это `L022_LEVER_BROKEN` (и отказ `ops variant`/`optimize`) с причиной. Людей пула меняйте наймом или
-часами человека; ступени смены шага — правкой модели (рычага на них пока нет).
+**`<step>.servers` — only for a step with its own servers and no shifts.** On a step with shifts (`staffing`) the
+number of people by hour comes from the shift levels; a pool step (`staffedBy: "pool"`) has no servers of its own:
+editing `servers` there changes no physics, so it is `L022_LEVER_BROKEN` (and a refusal of `ops variant`/`optimize`) with
+a reason. Change pool people by hiring or by a person's hours; change a step's shift levels by editing the model (there
+is no lever for them yet).
 
-## Отделы
+## Departments (Отделы)
 
-Несколько отделов в одной схеме, работа перетекает из одного в другой. Список отделов задаёшь сам — встроенного нет:
+Several departments in one model, with work flowing from one to another. You set the list of departments yourself —
+there is no built-in one:
 
 ```json
-"departments": [{ "id": "branch", "title": "Филиал" }, { "id": "senior", "title": "Старший" }],
+"departments": [{ "id": "branch", "title": "Branch" }, { "id": "senior", "title": "Senior" }],
 "stations": [{ "id": "R_ACT", "department": "branch", … }, { "id": "R_SENIOR", "department": "senior", … }],
 "resources": [{ "id": "line1", "department": "branch", "skills": { … } }]
 ```
 
-- `stations[].department` — отдел шага; `resources[].department` — «домашний отдел» человека (по навыкам он может
-  работать и в чужих). Отдел — не физика: числа прогона и хэш модели не меняются.
-- Не путай с `business[].branch` — это домен карты GPI (неизвестный GPI подменит на «system»).
-- `ops report` — раздел «Отделы и передачи между ними», `ops explain` и `ops report` — `result.departments`:
-  время заявки в отделе на проход (ожидание + работа) и доля времени прохода; загрузка людей отдела; передачи
-  «A → B» в неделю, ожидание на входе принимающего отдела и время на стыке, три стыка с наибольшими потерями;
-  доля рабочего времени человека в чужих отделах. Считается по журналу визитов тех же повторов (метод — в `method[]`).
-  Без `costs.unitsPerWeek` передачи — за единицу времени модели, не в неделю.
-- Чей отдел у того, что не шаг (Б-178, умолчание): **дорога** (`transits`) и **сборка** без отдела — их время у
-  передачи «на стыке» и в итоге «вне шагов»; **согласование** — отдел согласующего (у него нет домашнего отдела —
-  отдел шага); **планёрка** и **агент** — отдел шага. `transits[].department` (необязательно) отдаёт время в пути
-  отделу дороги: в `departments[]` у него `transits` и `transitPerPass` (входит в `timePerPass`), если путь
-  шаг → дорога → шаг однозначен (одна такая дорога, прямого ребра нет); иначе — по-прежнему «на стыке». Передачи
-  считаются как без поля; прогон и хэш не меняются.
-- Предупреждения `L026_DEPARTMENT`: отдел шага, дороги или человека не из списка, человек без отдела, шаг без отдела, пустой
-  отдел, повтор `id`. Прогон они не запирают.
+- `stations[].department` — the step's department; `resources[].department` — the person's "home department" (by their
+  skills they may also work in others). A department is not physics: run numbers and the model hash do not change.
+- Do not confuse it with `business[].branch` — a domain of the business map (an unknown one is replaced by "system").
+- `ops report` — section "Departments and handoffs"; `ops explain` and `ops report` — `result.departments`: a request's
+  time in a department per pass (waiting + work) and its share of the pass time; utilization of the department's people;
+  handoffs "A → B" per week, waiting at the receiving department's entry and time at the seam, the three seams with the
+  largest losses; the share of a person's working time in other departments. Computed from the visit journal of the same
+  replications (method in `method[]`). Without `costs.unitsPerWeek`, handoffs are per model time unit, not per week.
+- Whose department owns what is not a step (default): a **transit** (`transits`) and a **join** without a department —
+  their time counts at the handoff "at the seam" and in total "outside steps"; an **approval** — the approver's
+  department (if the approver has no home department — the step's); a **briefing** and an **agent** — the step's
+  department. `transits[].department` (optional) gives travel time to the transit's department: in `departments[]` it
+  has `transits` and `transitPerPass` (included in `timePerPass`), if the path step → transit → step is unambiguous (one
+  such transit, no direct edge); otherwise still "at the seam". Handoffs are counted as without the field; the run and
+  the hash do not change.
+- Warnings `L026_DEPARTMENT`: a department of a step, transit or person that is not in the list, a person without a
+  department, a step without a department, an empty department, a repeated `id`. They do not block a run.
 
-## Мотивация ролей
+## Role motivation (Мотивация ролей)
 
-Роль, которую никто не хочет, — частая причина узкого места: старший обязан сидеть в офисе и снят с продаж, а надбавка
-меньше потерянных продаж. Опиши доход ролей — отчёт сравнит нужную роль с ролью-источником:
+A role nobody wants is a common cause of a bottleneck: the senior must sit in the office and is taken off sales, while
+the bonus is smaller than the lost sales. Describe role income, and the report compares the needed role with its source
+role:
 
 ```json
 "departments": [
-  { "id": "branch", "title": "Филиал", "income": { "base": 1000, "piece": [{ "step": "ISSUE", "pctOfValue": 20, "value": 55, "share": 0.5 }] } },
-  { "id": "senior", "title": "Старший", "drawnFrom": "branch", "requires": { "presence": 1, "offSteps": ["ISSUE"] },
+  { "id": "branch", "title": "Branch", "income": { "base": 1000, "piece": [{ "step": "ISSUE", "pctOfValue": 20, "value": 55, "share": 0.5 }] } },
+  { "id": "senior", "title": "Senior", "drawnFrom": "branch", "requires": { "presence": 1, "offSteps": ["ISSUE"] },
     "income": { "base": 1000, "roleBonusPct": 15 } }
 ]
 ```
 
-- Доход — **за месяц** (месяц = 52/12 недели; умолчание, подтвердить владельцу): `base × (1 + roleBonusPct/100)` +
-  Σ взято заявок на шаге (журнал прогона) × (`perItem` | `value × pctOfValue/100`) × `share`. Сдельной части нужен
-  `costs.unitsPerWeek`. `roleBonusPct` и `pctOfValue` — проценты (15 — «+15 %»), `share` и `presence` — доли.
-- `resources[].income` — свой доход человека, перекрывает доход его роли.
-- Режим 1 (доход задан): `L041_ROLE_POORER`, когда доход роли ниже дохода роли-источника; в разделе «Мотивация ролей» —
-  разрыв, потерянные продажи (`offSteps`), какая надбавка сравняла бы, цена ожидания у роли (заявко-часы на входе;
-  в деньгах — `costs.waitPerHour["*"]`), присутствие против `requires.presence`, три рычага.
-- Режим 2 (дохода нет): `L042_ROLE_INCOME_HYPOTHESIS` — **гипотеза**, когда у роли ≥ 2 симптомов: её шаги делают люди
-  других отделов; присутствие ниже `requires.presence` (или 50 %); самое долгое ожидание среди отделов.
-- Мотивация не меняет прогон: числа, хэш и прочие части отчёта те же. Описание проверяет `L040_INCOME`.
+- Income is **per month** (a month = 52/12 weeks; a default, confirm with the owner): `base × (1 + roleBonusPct/100)` +
+  Σ requests taken on a step (run journal) × (`perItem` | `value × pctOfValue/100`) × `share`. The piece-rate part needs
+  `costs.unitsPerWeek`. `roleBonusPct` and `pctOfValue` are percent (15 — "+15 %"), `share` and `presence` are shares.
+- `resources[].income` — a person's own income, overrides their role's income.
+- Mode 1 (income given): `L041_ROLE_POORER` when the role's income is below the source role's; the "Role motivation"
+  section shows the gap, lost sales (`offSteps`), which bonus would even it out, the price of waiting at the role
+  (request-hours at the entry; in money — `costs.waitPerHour["*"]`), presence against `requires.presence`, three levers.
+- Mode 2 (no income): `L042_ROLE_INCOME_HYPOTHESIS` — a **hypothesis**, when the role has ≥ 2 symptoms: its steps are done
+  by people from other departments; presence below `requires.presence` (or 50 %); the longest waiting among departments.
+- Motivation does not change the run: numbers, hash and the other parts of the report stay the same. The description is
+  checked by `L040_INCOME`.
 
-## Деньги и время
+## Money and time (Деньги и время)
 
-- `costs.unitsPerWeek` — сколько единиц времени модели в неделе (часы → 168). Нужен, чтобы `cost` рычага
-  и деньги отчёта были в одном масштабе.
-- `costs.perPreemption` — цена **одного** прерывания (брак, переналадка, недовольный клиент). В деньгах отчёта —
-  строка «прерывания на «шаг»» = цена × прерываний в неделю. Без `preemption` на шагах цена не применяется
-  (сказано в заметках отчёта).
+- `costs.unitsPerWeek` — how many model time units are in a week (hours → 168). Needed so that a lever's `cost` and the
+  report's money are on the same scale.
+- `costs.perPreemption` — the price of **one** interruption (a defect, a changeover, an unhappy customer). In the
+  report's money — the row "interruptions at «step»" = price × interruptions per week. Without `preemption` on steps the
+  price is not applied (the report notes say so).
 
-## Источники чисел и уверенность
+## Sources of numbers and confidence (Источники чисел и уверенность)
 
-У каждого числа модели — метка в `parameters[путь]`: `value`, главный вид `source`, `sources[]` и `confidence`.
+Every number of the model has a label in `parameters[path]`: `value`, the main kind `source`, `sources[]` and
+`confidence`.
 
-| `sources[].kind` | Когда |
+| `sources[].kind` | When |
 |---|---|
-| `observation` | хронометраж, замер своими глазами |
-| `system` | выгрузка из учётной системы (МИС, касса, CRM) |
-| `log` | журнал событий, разобранный `ops log` |
-| `document` | регламент, график смен, сетка записи |
-| `interview` | со слов человека (владельца, сотрудника) |
-| `analytics` | расчёт, оценка эксперта |
+| `observation` | timing, a measurement with your own eyes |
+| `system` | an export from a business system (clinic system, till, CRM) |
+| `log` | an event log parsed by `ops log` |
+| `document` | a regulation, a shift rota, a booking grid |
+| `interview` | from a person's words (the owner, an employee) |
+| `analytics` | a calculation, an expert estimate |
 
-**Подтверждено** (`confidence: confirmed`) — если есть `log` **или** два источника **разного вида** не от одной роли
-(`role`). Один источник — черновик. `ops readiness` уверен, когда поток и время каждого шага подтверждены
-(`R001_NOT_CONFIDENT` называет число, которому не хватает второго источника). Главный вид `source` — сильнейший из
-`sources[]`: `log` (журнал или система) > `measurement` (наблюдение) > `document` > `expert` (`analytics`) > `interview`;
-без источников — `assumed`.
+**Confirmed** (`confidence: confirmed`) — if there is a `log` **or** two sources of **different kinds** not from the same
+role (`role`). One source is a draft. `ops readiness` is confident when the flow and the time of each step are confirmed
+(`R001_NOT_CONFIDENT` names the number that lacks a second source). The main kind `source` is the strongest of
+`sources[]`: `log` (log or system) > `measurement` (observation) > `document` > `expert` (`analytics`) > `interview`;
+without sources — `assumed`.
 
-**Какой `status` ставить.** `confirmed` — число подтверждено источниками (замер, система, журнал); `assumed` — принято
-без проверки (тогда в отчёте «условно», даже если источник — замер); `gap` — числа нет. Уверенность `readiness` считает
-по `sources[]` (правило выше), а не по полю `confidence`.
+**Which `status` to set.** `confirmed` — the number is confirmed by sources (measurement, system, log); `assumed` —
+accepted without a check (then the report says "assumed", even if the source is a measurement); `gap` — there is no
+number. `readiness` computes confidence from `sources[]` (the rule above), not from the `confidence` field.
 
-**Что пометить нельзя.** Метки ставятся на числа по путям выше. Профиль прихода (`profile`), смены (`staffing`) и
-опоздания (`lateness`) — не числа по пути: откуда они, пишите в `assumptions[]` (`{id, text, paths, origin}`).
-Шаг без названных владельцем часов — без `staffing` (круглосуточно); это тоже допущение.
+**What cannot be labelled.** Labels go on numbers at the paths above. The arrival profile (`profile`), shifts
+(`staffing`) and lateness (`lateness`) are not numbers at a path: write where they come from in `assumptions[]`
+(`{id, text, paths, origin}`). A step whose hours the owner did not name has no `staffing` (around the clock); that is an
+assumption too.
 
-**Деньги.** `costs.currency` необязательна; без своих ставок деньги отчёта считаются по учебным ценам (readiness это называет).
+**Money.** `costs.currency` is optional; without the business's own rates, the report's money is computed at training
+prices (readiness says so).
 
-## Метрики сравнения
+## Comparison metrics (Метрики сравнения)
 
-`ops compare … --metric`: `leadMean` · `leadP95` (по умолчанию) · `throughput` · `wip` · `lossShare` · `profit` ·
+`ops compare … --metric`: `leadMean` · `leadP95` (default) · `throughput` · `wip` · `lossShare` · `profit` ·
 `appointment`.
 
-- **`appointment`** — «сколько ждут после времени записи»: среднее опоздания к плану (`result.appointment` у `ops run`)
-  по всем группам записи, вес — число измеренных; меньше — лучше. Точка замера — `measureAt` (без него — конец первого
-  шага, т. е. регистратура, а не врач: для вопроса «сколько ждут врача» ставьте `{ "station": "DOC", "at": "start" }`).
-  Модель без прихода по записи — `refused` / `E_COMPARE`.
+- **`appointment`** — "how long they wait after the appointment time": the mean lateness against plan
+  (`result.appointment` of `ops run`) over all appointment groups, weighted by the number measured; less is better. The
+  measuring point is `measureAt` (without it — the end of the first step, i.e. reception, not the doctor: for "how long
+  they wait for the doctor" set `{ "station": "DOC", "at": "start" }`). A model without appointment arrivals — `refused` /
+  `E_COMPARE`.
 
-**Ушедшие клиенты (U2-П7, Б-823).** Время прохода, p95, число в системе и ожидание к записи считаются по
-ДОЖДАВШИМСЯ: вариант, где больше уходит, выглядит быстрее. У этих метрик строка `compare` несёт `loss` (доля потерь,
-разница с базой и 95 % ДИ — парные разности на тех же повторах) и `verdictWithLosses`: `trade-off`, если «лучше»
-куплено уходом (или «хуже» — потому что дождались те, кто раньше уходил), по потерям — если по времени разницы нет;
-существенно — от 1 п.п. Поле `verdict` прежнее. Решать размен — `--metric profit` (цены) или `--metric lossShare`.
+**Customers who left.** Lead time, p95, number in the system and waiting relative to the appointment are computed over
+those WHO WAITED: a variant where more people leave looks faster. For these metrics the `compare` row carries `loss` (loss
+share, the difference with the base and its 95 % interval — paired differences on the same replications) and
+`verdictWithLosses`: `trade-off` if "better" was bought by people leaving (or "worse" because those who used to leave now
+waited), by losses if there is no difference in time; material from 1 percentage point. The `verdict` field is unchanged.
+To decide the trade-off — `--metric profit` (prices) or `--metric lossShare`.
 
-**`validate` ⊇ отказы `run` (Б-821).** `validate` пробует сам движок на коротком окне: сочетание, которое движок
-отклоняет на старте (вытеснение + совместные ресурсы и т. п.), — `L100_MODEL_ERROR` «движок отклонит прогон: …».
+**`validate` ⊇ `run` refusals.** `validate` tries the engine itself on a short window: a combination the engine rejects at
+start (preemption + shared resources and the like) is `L100_MODEL_ERROR` "the engine will reject the run: …".
 
-## Что пишет `ops variant`
+## What `ops variant` writes (Что пишет `ops variant`)
 
-На пакете 1.0 — **пакет 1.0** (`ops-architect/model-package`): нетронутые числа, допущения, единица времени — как во
-входе; у изменённых чисел — след (`trail`) в `parameters`. На файле конструктора 0.x — файл 0.x. Формат назван в выводе:
-строка «формат: …» и `result.format` (`package` | `sandbox-net-0.x`) в конверте (stdout). Вариант принимают `validate`,
-`run`, `compare`, `report`, `calibrate`, `optimize`. Вариант — новое «как есть»: применённые рычаги из `levers` убраны
-(U2-П7, Б-822: иначе найм «уже есть» — L022), их след — в метках изменённых чисел; оставшиеся — что ещё можно сделать. Бюджет `optimize.budget` варианта НЕ
-уменьшается на цену применённых — следующий `optimize` на варианте считает бюджет заново (уменьшите его сами).
+On a package 1.0 — **a package 1.0** (`ops-architect/model-package`): untouched numbers, assumptions, time unit as in
+the input; changed numbers carry a trail (`trail`) in `parameters`. On a 0.x constructor file — a 0.x file. The format is
+named in the output: the line "format: …" and `result.format` (`package` | `sandbox-net-0.x`) in the envelope (stdout).
+A variant is accepted by `validate`, `run`, `compare`, `report`, `calibrate`, `optimize`. A variant is the new "as is":
+the applied levers are removed from `levers` (otherwise a hire "already exists" — L022), their trail is in the labels of
+the changed numbers; the remaining levers are what can still be done. The variant's `optimize.budget` is NOT reduced by
+the price of the applied levers — the next `optimize` on the variant counts the budget anew (reduce it yourself).
 
-## Калибровка по журналу бота «Смена» (Б-495)
+## Calibration from a shift-bot journal (Калибровка по журналу бота «Смена»)
 
-Журнал бота кейса проката (`var/proto/journal.jsonl`, пишет `the private bot`) — JSONL с цепочкой отпечатков: у записи `n`,
-`ts` (с, серверное), `ev`, `prev`, `hash`. Задача — `ev: "task"` со `kind` (вид), `state`, `who`, `approval`.
+A shift bot's journal is JSONL with a hash chain: each record has `n`, `ts` (seconds, server time), `ev`, `prev`,
+`hash`. A task is `ev: "task"` with `kind`, `state`, `who`, `approval`.
 
 ```
-ops calibrate-journal journal.jsonl --model net.json --tz 4 --out отчёт.json --net-out предложение.json
+ops calibrate-journal journal.jsonl --model net.json --tz 4 --out report.json --net-out proposal.json
 ```
 
-1. **Цепочка — первой.** Битая (правка задним числом, удалённая или вставленная строка, склейка) — `refused` /
-   `E_CHAIN` с номером строки; чисел нет, модель не трогается.
-2. **Времена по видам:** ожидание = от рождения задачи в очереди (`pool`/`new`/`accepted`) до первой
-   `traveling`/`started`; работа = от неё до `done` за вычетом пауз (`paused` → продолжение, Б-513), если момент взятия виден (
-   `notdone`/`skipped`/`declined`/`transferred` — нет). Медиана, p90, n и по часам суток (`--tz` — часы от UTC;
-   Тбилиси — 4). Номер задачи бот переиспользует — открытое после закрытия = новый цикл.
-   Созданные ботом сразу в работе (своя задача `self_start`, поездка/обслуживание) — в работе, без ожидания.
-   Рождение видно: после первого суточного якоря `anchor` — у всех, кроме перенесённых (id оканчивается на «↻N»;
-   копии «↻N*» — отказ в пул, «↻N→» — передача — сегодняшние); до якоря — только у первой записи `pool` и `self_start`.
-   Начало неизвестно — `kinds[].bornBefore`: в ожидание не входит; работа входит, если первая запись в очереди
-   (взятие видно — перенесённая в очереди, `accepted` до якоря); первая запись уже в работе — `kinds[].takeUnknown`,
-   ни ожидания, ни работы. Якоря в журнале нет вовсе — `E_NO_ANCHOR` с объяснением. Передача (`transferred`)
-   закрывает цикл исходника (работу продолжает копия «→»). Взятые и не закрытые к концу — `kinds[].openAtEnd` +
-   `E_OPEN_AT_END` (время работы может быть занижено).
-3. **Вид → шаг:** `--map "приёмка=P,выдача=V"`, иначе шаг с тем же id или подписью (без регистра, ё = е). Нет
-   соответствия — `E_UNMATCHED`: времена посчитаны, в модель не идут.
-4. **Правка:** шаг с ≥ 20 закрытыми работами — `serviceMean` = среднее, `serviceCv` = s/среднее, метка «замер, журнал»;
-   меньше — `E_LOW_DATA` «мало данных», число не трогается; все длительности 0 — `E_ZERO_DATA`, тоже не трогается.
-   `serviceMean` — в единице модели (`costs.unitsPerWeek`: 168 — ч, 10080 — мин, 7 — дн, 1 — нед; `result.modelUnit`);
-   другая — `refused`/`E_TIME_UNIT`; не записана — час с `E_TIME_UNIT`, и `--write` не применяется. Без `--write` модель **не меняется**: дифф —
-   `result.changes`, сеть-предложение — `--net-out`. `--write` переписывает файл конструктора атомарно; пакет 1.0 не
-   переписывается (`E_WRITE`) — правьте по диффу. «Люди» (`people`) и слои (`layers`) переносятся; если импорт что-то
-   отбросил (`E_IMPORT` «модель загружена не целиком») — `--write` отказывает (`E_WRITE`), `--net-out` пишется для сверки;
-   пояснения импорта (`E_IMPORT` «при загрузке модели»: метки без своего числа и т. п.) запись не блокируют.
-5. **Старший:** `result.senior` — доля запросов согласования без ответа > 30 мин (запрос — `approval` стал `pending`;
-   ответ — `approval_decided` или approved/rejected; запись без `approval` после `pending` — отзыв).
-6. **Похоже ли на смены.** Перед правкой посмотрите `people`, `period`, часы: 1–3 человека, ночные часы, «работа»
-   по 17 ч — это прогон бота, а не смена; такие числа в модель не нести.
+1. **The chain comes first.** A broken one (a retroactive edit, a deleted or inserted line, a splice) — `refused` /
+   `E_CHAIN` with the line number; no numbers, the model is not touched.
+2. **Times by kind:** waiting = from the task's birth in the queue (`pool`/`new`/`accepted`) to the first
+   `traveling`/`started`; work = from there to `done` minus pauses (`paused` → resumption), if the moment of taking it is
+   visible (`notdone`/`skipped`/`declined`/`transferred` — not). Median, p90, n, and by hour of day (`--tz` — hours from
+   UTC; e.g. UTC+4 → 4). The bot reuses task numbers — opened after closed = a new cycle.
+   Tasks the bot created already in progress (its own task `self_start`, a trip/service) — in work, with no waiting.
+   The birth is visible after the first daily `anchor` for all tasks except carried-over ones (id ending in "↻N";
+   copies "↻N*" — a refusal into the pool, "↻N→" — a transfer — are today's); before the anchor — only for the first
+   `pool` record and `self_start`. Start unknown — `kinds[].bornBefore`: not counted in waiting; counted in work if the
+   first record is in the queue (taking is visible — carried over in the queue, `accepted` before the anchor); the first
+   record already in work — `kinds[].takeUnknown`, neither waiting nor work. No anchor in the journal at all —
+   `E_NO_ANCHOR` with an explanation. A transfer (`transferred`) closes the source's cycle (the "→" copy continues the
+   work). Taken and not closed by the end — `kinds[].openAtEnd` + `E_OPEN_AT_END` (work time may be understated).
+3. **Kind → step:** `--map "intake=P,handover=V"`, otherwise the step with the same id or label (case-insensitive,
+   ё = е). No match — `E_UNMATCHED`: times are computed but do not go into the model.
+4. **The edit:** a step with ≥ 20 closed jobs — `serviceMean` = the mean, `serviceCv` = s/mean, label "measurement, log";
+   fewer — `E_LOW_DATA` "not enough data", the number is not touched; all durations 0 — `E_ZERO_DATA`, not touched either.
+   `serviceMean` is in the model's unit (`costs.unitsPerWeek`: 168 — h, 10080 — min, 7 — days, 1 — weeks;
+   `result.modelUnit`); a different one — `refused`/`E_TIME_UNIT`; not recorded — hour with `E_TIME_UNIT`, and `--write`
+   is not applied. Without `--write` the model **does not change**: the diff is `result.changes`, the proposed network —
+   `--net-out`. `--write` rewrites a constructor file atomically; a package 1.0 is not rewritten (`E_WRITE`) — edit it by
+   the diff. People (`people`) and layers (`layers`) are carried over; if the import dropped something (`E_IMPORT` "model
+   not loaded in full"), `--write` refuses (`E_WRITE`) and `--net-out` is written for comparison; import notes (`E_IMPORT`
+   "while loading the model": labels without their number and the like) do not block the write.
+5. **The senior:** `result.senior` — the share of approval requests without an answer for > 30 min (request — `approval`
+   became `pending`; answer — `approval_decided` or approved/rejected; a record without `approval` after `pending` — a
+   withdrawal).
+6. **Does it look like shifts?** Before editing, look at `people`, `period`, the hours: 1–3 people, night hours, "work"
+   of 17 h — that is a bot test run, not a shift; do not carry such numbers into the model.
 
-## Общий журнал событий: любой бизнес (У-2)
+## Common event journal: any business (Общий журнал событий: любой бизнес)
 
-Журнал бота — лишь один **адаптер**. Калибратор один и читает общий журнал событий — CSV, строка = визит заявки на этап:
+The bot journal is just one **adapter**. There is one calibrator, and it reads the common event journal — CSV, one row =
+one visit of a request to a stage. The column names are exact and currently Russian:
 
 ```
 заявка,класс,этап,исполнитель,поступление,взято в работу,завершено,длительность,исход,восстановлено
 ```
 
-Те же колонки читают `ops log` / `discover` / `backtest` (время — ISO). МИС клиники, POS ресторана, WMS склада, CRM —
-выгрузка в эти колонки, а не новый калибратор.
+(request, class, stage, performer, arrived, taken into work, finished, duration, outcome, restored.)
+
+The same columns are read by `ops log` / `discover` / `backtest` (times in ISO). A clinic system, a restaurant POS, a
+warehouse WMS, a CRM — export into these columns, not a new calibrator.
 
 ```
-ops calibrate-journal события.csv --model net.json [--map этап=шаг] [--with-restored] [--net-out f] [--write]
-ops calibrate-journal journal.jsonl --model net.json --events-out события.csv   # журнал бота → общий журнал
+ops calibrate-journal events.csv --model net.json [--map stage=step] [--with-restored] [--net-out f] [--write]
+ops calibrate-journal journal.jsonl --model net.json --events-out events.csv   # bot journal → common journal
 ```
 
-- Формат входа — по первому символу: `{` — журнал бота (цепочка), иначе CSV. Время без даты — `refused`/`E_TIME`.
-- `длительность` (с) — работа без пауз (бот пишет её, если паузы были); пусто — завершено − взято.
-- `исход` — пусто / «выполнено» / done — работа сделана; иное (отказ, notdone, передано) — ожидание в счёт, работа нет.
-- `восстановлено` (Б-54) — какие времена не замер: «поступление», «взято», «завершено» через запятую, «да» — все.
-  Такие времена в число не идут (`E_RESTORED`); `--with-restored` — идут, но метка числа «условно» с источником
-  «из них k восстановлено (не замер)», `changes[].restored = k`. Адаптер бота помечает восстановленным поступление
-  у задач, чьё рождение в очереди не видно, и взятие — если оно не видно.
-- Отчёт — тех же полей, что у бота (`kinds`, `changes`, `lowData`), без `chain`/`senior`; `meta.source: "events"`.
+- Input format by the first character: `{` — a bot journal (chain), otherwise CSV. A time without a date — `refused` /
+  `E_TIME`.
+- `длительность` (duration, seconds) — work without pauses (the bot writes it if there were pauses); empty — finished −
+  taken.
+- `исход` (outcome) — empty / «выполнено» / done — the work was done; anything else (refusal, notdone, transferred) —
+  waiting counts, work does not.
+- `восстановлено` (restored) — which times are not measured: «поступление», «взято», «завершено», comma-separated, «да»
+  (yes) — all. Such times do not go into the number (`E_RESTORED`); with `--with-restored` they do, but the number's label
+  is "assumed" with the source "k of them restored (not measured)", `changes[].restored = k`. The bot adapter marks as
+  restored the arrival of tasks whose birth in the queue is not visible, and the taking if it is not visible.
+- The report has the same fields as for the bot (`kinds`, `changes`, `lowData`), without `chain`/`senior`;
+  `meta.source: "events"`.
 
-### Цели калибровки из журнала: `ops calibrate --log` (Б-53, Б-509, Б-502)
+### Calibration targets from a log: `ops calibrate --log`
 
-`calibrate-journal` ставит в модель ЗАМЕРЫ (время работы). `ops calibrate --log` — другое: подгоняет ДОПУЩЕНИЯ
-(числа с вилкой, не замер) так, чтобы модель повторила наблюдаемое в журнале. Цели — кодом из журнала, а не руками:
-
-```
-ops calibrate net.json --log события.csv --holdout 0.25 --out r.json [--net-out fit.json]
-ops calibrate net.json --log события.csv --windows 4 [--test-windows 2,4] --out r.json
-ops calibrate net.json --log события.csv --holdout 0.25 --share "Старший@решение,согласование" --out r.json
-```
-
-- Цели (единица — модели, `costs.unitsPerWeek`; не записана — `refused`/`E_TIME_UNIT`, как у `--write`, Б-533): `<шаг>.wq` — среднее ожидание
-  (взято − поступило); `leadP50`/`leadP95` — время прохода завершённой заявки; `share.<человек>@<шаги>` — доля
-  визитов, взятых этим человеком (`--share`, несколько — через «;»). Этап и человек сопоставляются по id или подписи.
-- Допуск цели — 95 % ДИ из выборки: среднее — 1,96·s/√n; квантиль — порядковые статистики; доля — Уилсон. И не уже
-  ДИ по пачкам (batch means: соседние ожидания в очереди связаны, iid-формула при загрузке занижает в разы).
-  Меньше 20 наблюдений или восстановленные времена (Б-54) — не цель, причина в `E_TARGET`. Исключённое — с числом:
-  визиты без «взято» (открыто к концу / закрыто без взятия), «взято» раньше «поступления», незавершённые заявки.
-  Открытые к концу журнала в отложенной части — `E_CENSORED` (самые долгие не в числах окна: wq/lead занижены).
-- Цели журнала заменяют одноимённые из `net.calibration`; прочие цели модели остаются (предупреждение).
-- `--holdout д` — цели по ранней части, проверка на последней доле. `--windows k` — k окон равной длины (заявка —
-  в окне первого поступления); цели — пулом обучающих окон, проверка — на каждом отложенном (по умолчанию —
-  последнем) отдельно. Без отложенной части — `E_NO_HOLDOUT`: сверка на тех же данных ничего не доказывает.
-- Результат: `result.journal` — `windows[]` (границы, роль, число заявок, значения целей по каждому окну),
-  `targets[]` (с `n` и источником), `atypical[]`, `check[]` (по отложенному окну: журнал ± допуск против модели,
-  совпало / всего; правило совпадения — то же, что у калибровки).
-- **Нетипичное окно (Б-509)** — обучающее окно, чьё значение дальше от медианы окон, чем допуск окна + медиана
-  допусков: `E_ATYPICAL`. Медиана, а не пул: пул тянется к выбросу и прячет его. Решение — за человеком (отложить
-  окно `--test-windows` или признать, что процесс изменился).
-- **Доля исполнителя → вес распределения (Б-502).** `--share "Борис@Сборка"` даёт цель доли из колонки
-  `исполнитель`; `--fit-weight "S@B=0.2:6"` (шаг@человек=мин:макс, несколько — через «;») разрешает подгонять вес
-  `dispatch.weights` шага с `dispatch: {mode: "weighted"}`. Нет веса у человека пула — 1 (как в движке). Вилка — только
-  флагом: путь веса в `net.params` не размечается, у подогнанного веса нет метки и следа (предупреждение) — значение
-  видно в `params[]` отчёта и в `--net-out`. Флаг работает и без журнала (цель `share.…` — из `net.calibration`).
-- Одно окно короче нескольких «времён релаксации» очереди гуляет само по себе (ρ = 0,75, 20 суток: ±25 %) — промах
-  на одном окне ещё не опровергает модель; смотрите все отложенные окна.
-
-## Прогноз вперёд и проверка (Б-495)
-
-Один прогноз — до окна, проверка — после. Метрики: `senior-unanswered-30m` (доля решений старшего без ответа
-> 30 мин; в модели — ожидание на шаге старшего > 0,5 ч) и `senior-response-30m` (ожидание + само решение > 0,5 ч —
-ровно то, что меряет журнал «запрос → решение»; для сверки с журналом точнее).
+`calibrate-journal` puts MEASUREMENTS (work time) into the model. `ops calibrate --log` is different: it fits
+ASSUMPTIONS (numbers with a range, not measured) so that the model reproduces what the log shows. Targets come from the
+log by code, not by hand:
 
 ```
-ops forecast record net.json --metric senior-response-30m --horizon-days 7 --forecasts прогнозы.jsonl
-ops forecast check прогнозы.jsonl journal.jsonl            # через 7 дней
+ops calibrate net.json --log events.csv --holdout 0.25 --out r.json [--net-out fit.json]
+ops calibrate net.json --log events.csv --windows 4 [--test-windows 2,4] --out r.json
+ops calibrate net.json --log events.csv --holdout 0.25 --share "Senior@decision,approval" --out r.json
 ```
 
-- **Метрика — общий шаблон (У-1)** для любого бизнеса: `<wait|response>><порог><m|h|d>@<шаг[,шаг…]|approval>`.
-  `wait>15m@priem` — доля визитов приёма с ожиданием > 15 мин; `response>2h@заказ,сборка` — доля визитов этих шагов,
-  законченных позже 2 ч от поступления. Метрики старшего — пресеты: `senior-unanswered-30m` = `wait>30m@approval`,
-  `senior-response-30m` = `response>30m@approval`. Шаги в метрике и `--step` — одно из двух.
-- Журнал проверки — журнал бота (цепочка) или общий журнал событий (CSV, время ISO). Пресеты по журналу бота — по
-  запросам согласования (как раньше); шаблон — по визитам этапов с тем же id или подписью шага (`journalSteps` в
-  записи), журнал бота — через адаптер (этап = вид задачи). Ушедший без взятия (исход ≠ выполнено) — как отозванный
-  запрос: «> порога», если ждал дольше, иначе не в счёт. Восстановленные времена в сверку не идут (текст строки).
-- Шаг старшего в модели — скрытые шаги согласования (`approval` у шагов); нет их — `--step <id>` (иначе `E_NO_STEP`).
-- Значение — среднее по повторам, интервал — 95 % t-ДИ; в записи — дата, срок, хэш модели (sha256), сид и окно.
-- Файл прогнозов только дописывается (атомарно); битый — не дописывается (`E_FORECASTS`).
-- `check`: цепочка журнала → запросы, пришедшие в окно [дата; дата + срок) → вердикт `match` (|журнал − прогноз| ≤
-  30 % прогноза), `miss` (→ перекалибровка), `early` (журнал ещё не дошёл до конца окна), `no-data`,
-  `incomparable` (прогноз `senior-unanswered-30m`: журнал меряет запрос → решение — сверяется только
-  `senior-response-30m`). Промах, у которого допуск пересекает 95 % интервал журнала (Уилсон), — `noise.withinNoise`
-  + `E_NOISE`: по правилу это промах, но одно окно с малым n ошибку модели не доказывает.
-- Порог 0,5 ч переводится в единицу модели (`costs.unitsPerWeek`; в записи — `modelUnit`, `thresholdModel`);
-  неизвестная единица — `E_TIME_UNIT`.
+- Targets (in the model's unit, `costs.unitsPerWeek`; not recorded — `refused`/`E_TIME_UNIT`, as with `--write`):
+  `<step>.wq` — mean waiting (taken − arrived); `leadP50`/`leadP95` — lead time of a finished request;
+  `share.<person>@<steps>` — the share of visits taken by that person (`--share`, several separated by ";"). Stage and
+  person are matched by id or label.
+- A target's tolerance is the 95 % interval from the sample: mean — 1.96·s/√n; quantile — order statistics; share —
+  Wilson. And no narrower than the batch-means interval (neighbouring waits in a queue are correlated; the iid formula
+  understates it several-fold under load). Fewer than 20 observations, or restored times — not a target, with the reason
+  in `E_TARGET`. What was excluded is reported with a count: visits without "taken" (open at the end / closed without
+  being taken), "taken" before "arrived", unfinished requests. Requests still open at the end of the log in the held-out
+  part — `E_CENSORED` (the longest ones are missing from the window's numbers: wq/lead understated).
+- Log targets replace the same-named ones in `net.calibration`; the model's other targets stay (a warning).
+- `--holdout d` — targets from the early part, the check on the last share. `--windows k` — k windows of equal length (a
+  request belongs to the window of its first arrival); targets from the pool of training windows, the check on each
+  held-out window (by default the last) separately. Without a held-out part — `E_NO_HOLDOUT`: a check on the same data
+  proves nothing.
+- Result: `result.journal` — `windows[]` (bounds, role, number of requests, target values per window), `targets[]` (with
+  `n` and source), `atypical[]`, `check[]` (per held-out window: log ± tolerance against the model, matched / total; the
+  match rule is the same as for calibration).
+- **An atypical window** — a training window whose value is further from the median of windows than the window's
+  tolerance + the median of tolerances: `E_ATYPICAL`. The median, not the pool: the pool is pulled towards the outlier and
+  hides it. The decision is a person's (hold the window out with `--test-windows`, or accept that the process changed).
+- **A performer's share → dispatch weight.** `--share "Boris@Assembly"` gives a share target from the `исполнитель`
+  (performer) column; `--fit-weight "S@B=0.2:6"` (step@person=min:max, several separated by ";") allows fitting the
+  weight `dispatch.weights` of a step with `dispatch: {mode: "weighted"}`. A pool person without a weight has 1 (as in
+  the engine). The range is given by the flag only: the weight's path is not labelled in `net.params`, a fitted weight has
+  no label and no trail (a warning) — the value is visible in the report's `params[]` and in `--net-out`. The flag also
+  works without a log (the `share.…` target from `net.calibration`).
+- One window shorter than several "relaxation times" of the queue wanders on its own (ρ = 0.75, 20 days: ±25 %) — a miss
+  on one window does not refute the model yet; look at all held-out windows.
 
-### Реестр прогнозов и track record (U2-П4)
+## Forecast ahead and check (Прогноз вперёд и проверка)
 
-Доверие к модели — не одно совпадение, а история прогнозов, записанных ДО факта. Файл прогнозов — реестр клиента
-(держать рядом с проектом: `клиент/forecasts.jsonl`), только дописывается.
-
-```
-ops forecast record net.json --metric response>30m@approval --horizon-days 7 --forecasts клиент/forecasts.jsonl
-ops forecast check клиент/forecasts.jsonl журнал.csv       # после окна: попадания + track record
-```
-
-- **Запись.** Окно — с момента записи (без `--at`). В записи: модель (sha256), метрика, прогноз, 95 % t-ДИ среднего
-  (`lo..hi`), **80 % предсказательный интервал факта окна** (`pred`: квантили долей по окнам той же длины в прогоне
-  модели, повторы × окна; нужно ≥ 10 окон — иначе `E_PRED_SHORT`, прогноз не идёт в счёт), `registeredAt` (часы
-  записи), `seq`, `prev` (хэш предыдущей строки), `hash` (sha256 записи). Правка, вставка, удаление, перестановка
-  строки — цепочка рвётся, `check` и `record` отказывают с номером записи (`E_FORECASTS`). Стёртый целиком хвост
-  цепочка не ловит — голову реестра (`trackRecord.head`) стоит отдавать клиенту вместе с прогнозом.
-- **Задним числом нельзя.** `--at` раньше часов записи (поправка 60 с) — запись `retro: true` (бэктест), в track
-  record не идёт и честный прогноз не блокирует. Вторая запись на перекрывающееся окно с ПЕРЕСЕКАЮЩИМИСЯ шагами —
-  `E_REREGISTER`, любой моделью, метрикой, порогом и измерением (`30m`/`0.5h`/`30мин`, `wait` рядом с `response`,
-  `--step a` рядом с `a,b`): одно окно — один прогноз на визиты, иначе n раздувается и удобный вариант выбирается после
-  факта. Другая метрика на те же визиты — отдельный реестр.
-- **Метрика промаха — бизнеса.** Шаблон `<wait|response>><порог>@<шаги>`; без `--metric` берётся метрика последней
-  записи реестра, а в пустом реестре — `response>30m@approval` («ответ позже 30 мин» на шагах согласования; кейс проката,
-  Б-511) с предупреждением `E_DEFAULT_METRIC`. Ушедшие до порога — `withdrawnEarly` (не в счёт, не опоздание), позже
-  порога — «позже порога».
-- **Сверка.** У строки: `inPred` (факт окна внутри `pred`, границы включительно), `error` (факт − прогноз); вердикт
-  ±30 % — как раньше. `trackRecord` — по зарегистрированным, не задним числом, с закрытым окном, данными и `pred`:
-  попадания с 95 % Уилсона, калибровка (80 % интервалы должны ловить ~80 %: `consistent`; меньше — `narrow` с
-  направлением, больше — `wide`; < 10 прогнозов — `too-few`), смещение (среднее факт − прогноз, 95 % t-ДИ, средняя
-  |ошибка|), **критерий финала**: ≥ 10 прогнозов в счёте и попадание ≥ 70 % — `final.passed` и строка в логе.
-- **Не в счёт** (ревью u2p4): неинформативный интервал — ширина ≥ 0,5 доли или вырожден в [0; 0] / [1; 1] (исход
-  известен заранее); в окне < 5 визитов с известным исходом. **Промах в счёте**: объём окна журнала несопоставим с
-  моделью (вне ×2 от медианы визитов окна модели и дальше 3·√медиана) — модель не описала поток. «Широкие» интервалы
-  (`wide`) финал не засчитывают. Сверка окна — когда журнал дошёл до конца окна + порог. Ушедшие по нетерпению в
-  модели (`eventLogLeft`) — по правилу журнала.
-- **Точность, а не только калибровка** (повторное ревью u2p4): честный 80 % интервал любой ширины ловит ~80 %, поэтому
-  финал требует ещё «модель точнее наивного прогноза»: средний interval score (ширина + 10 × выход факта за интервал)
-  модели меньше, чем у базы «как раньше» — доля метрики в журнале до окна с шумом выборки окна. База — если история до
-  окна ≥ длины окна и в ней ≥ 20 визитов; окон с базой < 10 — «не проверено», финал не выполнен.
-- **Допущения сверки, названные вслух:** объём окна и наивная база — без дня недели и сезона (окно выходного против
-  модели будней — «несопоставимо»); окна считаются независимыми (Б-763); повтор прогноза — по популяции журнала,
-  которую сверяет `check` (согласования без своих шагов — все запросы старшего; шаблон — id ∪ подписи шагов).
-
-## Страница для собственника (U2-П6)
+One forecast before the window, the check after it. Metrics: `senior-unanswered-30m` (share of the senior's decisions
+without an answer for > 30 min; in the model — waiting at the senior's step > 0.5 h) and `senior-response-30m` (waiting
++ the decision itself > 0.5 h — exactly what the log measures as "request → decision"; more precise for checking against
+the log).
 
 ```
-ops report модель.json --onepager --vs вариант.json=Четвёртый механик --md страница.md --html страница.html --date 26.11.2026
+ops forecast record net.json --metric senior-response-30m --horizon-days 7 --forecasts forecasts.jsonl
+ops forecast check forecasts.jsonl journal.jsonl            # after 7 days
 ```
 
-- Одна страница A4 на языке владельца бизнеса: что болит, что предлагаем, на чём держится, что проверим. Печать — из
-  браузера (`страница.html` → «Печать → PDF»).
-- Варианту дайте название (`--vs файл=Название`), иначе — заголовок файла, подписи рычагов из `ops variant` или «Вариант N»
-  (предупреждение `W_ONEPAGER_NAME`).
-- «Что замерить первым» с вариантами — по решению: какое число может поменять выбор, сколько наблюдений хватит и когда
-  дальше мерить не окупается. Долгий расчёт (`W_ONEPAGER_VOI`) — уменьшите `--R`/`--horizon` или поднимите `--voi-budget`.
-- Вариант-рычаг с человеком в подписи называется по действию: «Цех: смена 12–21».
-- Деньги — только по своим ценам (`costs`): учебные цены тренажёра на страницу не попадают. `--metric profit` без своих
-  цен — сравнение по времени ожидания, на странице «деньги не оценены — нет цен бизнеса», в конверте `W_ONEPAGER_MONEY`.
-- Длительности — в минутах/часах/днях, только если задана единица времени (`costs.unitsPerWeek`).
-- Прогноз для сверки записывайте заранее (`ops forecast record`) и передавайте файл `--forecasts`.
-- Имена не печатаются никогда: люди — ролями, имя узнаётся в любой форме (падеж, фамилия отдельно, инициалы, латиница,
-  «Отдел Марины»); подрядчик — «Подрядчик». Подписи бизнеса (шаги, отделы, компания, названия вариантов) — белый
-  список: стоп-лист терминов (целыми словами) их не трогает, «Ремонт движка» и «модели авто» остаются. Если строка всё же
-  снята (служебный id, термин, имя) — в разделе пометка «Часть сведений в этом разделе скрыта…», раздел не пустеет;
-  в конверте `W_ONEPAGER_LEAK` — переименуйте шаг.
+- **The metric is a common template** for any business: `<wait|response>><threshold><m|h|d>@<step[,step…]|approval>`.
+  `wait>15m@intake` — the share of intake visits with waiting > 15 min; `response>2h@order,assembly` — the share of
+  visits to these steps finished later than 2 h after arrival. The senior's metrics are presets:
+  `senior-unanswered-30m` = `wait>30m@approval`, `senior-response-30m` = `response>30m@approval`. Steps in the metric and
+  `--step` — one or the other.
+- The check log is a bot journal (chain) or a common event journal (CSV, ISO times). Presets on a bot journal go by
+  approval requests; the template goes by stage visits with the same id or step label (`journalSteps` in the record), a
+  bot journal through the adapter (stage = task kind). Someone who left without being taken (outcome ≠ done) is treated
+  like a withdrawn request: "> threshold" if they waited longer, otherwise not counted. Restored times do not go into the
+  check (the row's text).
+- The senior's step in the model is the hidden approval steps (`approval` on steps); if there are none — `--step <id>`
+  (otherwise `E_NO_STEP`).
+- The value is the mean over replications, the interval a 95 % t-interval; the record holds the date, horizon, model hash
+  (sha256), seed and window.
+- The forecasts file is append-only (atomic); a broken one is not appended to (`E_FORECASTS`).
+- `check`: the log's chain → requests that arrived in the window [date; date + horizon) → verdict `match` (|log −
+  forecast| ≤ 30 % of the forecast), `miss` (→ recalibrate), `early` (the log has not reached the end of the window yet),
+  `no-data`, `incomparable` (a `senior-unanswered-30m` forecast: the log measures request → decision, only
+  `senior-response-30m` is checked). A miss whose tolerance overlaps the log's 95 % interval (Wilson) — `noise.withinNoise`
+  + `E_NOISE`: by the rule it is a miss, but one window with a small n does not prove a model error.
+- The 0.5 h threshold is converted into the model's unit (`costs.unitsPerWeek`; the record has `modelUnit`,
+  `thresholdModel`); an unknown unit — `E_TIME_UNIT`.
 
-## Вывод команд
+### Forecast registry and track record (Реестр прогнозов и track record)
 
-Без `--out` у `validate`, `explain`, `compare`, `diff`, `report`, `readiness` — конверт в stdout; `--out -` — stdout у
-всех команд. Старые команды (`run`, `variant`, `optimize`, …) пишут тот же конверт (`contract/output.schema.json`) —
-вид вывода один; `--legacy` и `--envelope` убраны (Б-263) — ошибка аргументов. Код выхода = `code` конверта: 0 ok · 1 invalid/refused ·
-2 error (аргументы, файл не читается) · 3 не записан.
+Trust in a model is not one match but a history of forecasts recorded BEFORE the fact. The forecasts file is the
+client's registry (keep it next to the project: `client/forecasts.jsonl`), append-only.
 
-## Порядок работы агента
+```
+ops forecast record net.json --metric response>30m@approval --horizon-days 7 --forecasts client/forecasts.jsonl
+ops forecast check client/forecasts.jsonl journal.csv       # after the window: hits + track record
+```
 
-1. `ops validate` → чинить по `hint` до `ok`.
-2. `ops readiness` → добрать источники, на которые указывает `R001`.
-3. `ops run`, `ops explain` (затор и причины ожидания).
-4. `ops variant --levers …` → `ops compare <база> <вариант>` (что дал рычаг) → `ops report` (метки и след) → `ops report --onepager --vs …` (страница собственнику).
+- **Recording.** The window starts at the moment of recording (without `--at`). The record holds: the model (sha256), the
+  metric, the forecast, the 95 % t-interval of the mean (`lo..hi`), the **80 % prediction interval of the window's actual
+  value** (`pred`: quantiles of shares over windows of the same length in the model run, replications × windows; needs
+  ≥ 10 windows — otherwise `E_PRED_SHORT`, and the forecast does not count), `registeredAt` (the recording clock), `seq`,
+  `prev` (hash of the previous line), `hash` (sha256 of the record). An edit, insertion, deletion or reordering of a line
+  breaks the chain; `check` and `record` refuse with the record number (`E_FORECASTS`). A tail deleted in full is not
+  caught by the chain — hand the registry head (`trackRecord.head`) to the client together with the forecast.
+- **No backdating.** `--at` earlier than the recording clock (60 s tolerance) — the record is `retro: true` (a
+  backtest): it does not go into the track record and does not block an honest forecast. A second record on an
+  overlapping window with OVERLAPPING steps — `E_REREGISTER`, whatever the model, metric, threshold and unit (`30m` /
+  `0.5h` / `30мин`, `wait` next to `response`, `--step a` next to `a,b`): one window — one forecast on the visits,
+  otherwise n inflates and the convenient variant is chosen after the fact. Another metric on the same visits — a separate
+  registry.
+- **The miss metric is the business's.** Template `<wait|response>><threshold>@<steps>`; without `--metric` the metric
+  of the registry's last record is used, and in an empty registry — `response>30m@approval` ("answer later than 30 min"
+  on approval steps) with warning `E_DEFAULT_METRIC`. Those who left before the threshold — `withdrawnEarly` (not counted,
+  not late), after the threshold — "later than threshold".
+- **The check.** A row has `inPred` (the window's actual value inside `pred`, bounds inclusive), `error` (actual −
+  forecast); the verdict ±30 % as before. `trackRecord` — over registered, non-backdated records with a closed window,
+  data and `pred`: hits with a 95 % Wilson interval, calibration (80 % intervals should catch ~80 %: `consistent`; fewer —
+  `narrow` with a direction, more — `wide`; < 10 forecasts — `too-few`), bias (mean actual − forecast, 95 % t-interval,
+  mean |error|), **the final criterion**: ≥ 10 counted forecasts and hit rate ≥ 70 % — `final.passed` and a log line.
+- **Not counted:** an uninformative interval — width ≥ 0.5 of a share, or degenerate [0; 0] / [1; 1] (the outcome is
+  known in advance); fewer than 5 visits with a known outcome in the window. **A counted miss:** the log window's volume is
+  not comparable with the model (outside ×2 of the median visits of the model window and further than 3·√median) — the
+  model did not describe the flow. "Wide" intervals (`wide`) do not pass the final. A window is checked when the log has
+  reached the end of the window + threshold. Those who left from impatience in the model (`eventLogLeft`) follow the
+  log's rule.
+- **Accuracy, not only calibration:** an honest 80 % interval of any width catches ~80 %, so the final also requires "the
+  model is more accurate than a naive forecast": the mean interval score (width + 10 × the actual's distance outside the
+  interval) of the model is smaller than that of the "as before" baseline — the metric's share in the log before the
+  window, with the window's sampling noise. The baseline exists if the history before the window is ≥ the window length
+  and has ≥ 20 visits; fewer than 10 windows with a baseline — "not checked", the final is not passed.
+- **Assumptions of the check, stated out loud:** window volume and the naive baseline ignore the day of the week and the
+  season (a weekend window against a weekday model — "not comparable"); windows are treated as independent; the forecast
+  is repeated over the log population that `check` compares (approvals without their own steps — all of the senior's
+  requests; template — id ∪ step labels).
+
+## A page for the owner (Страница для собственника)
+
+```
+ops report model.json --onepager --vs variant.json="Fourth mechanic" --md page.md --html page.html --date 26.11.2026
+```
+
+- One A4 page in the business owner's language: what hurts, what we propose, what it rests on, what we will check. Print
+  from the browser (`page.html` → "Print → PDF").
+- Give a variant a name (`--vs file=Name`), otherwise the file's title, the lever labels from `ops variant` or "Variant N"
+  are used (warning `W_ONEPAGER_NAME`).
+- "What to measure first" with variants is by decision: which number could change the choice, how many observations are
+  enough, and when further measuring does not pay off. A long computation (`W_ONEPAGER_VOI`) — reduce `--R`/`--horizon`
+  or raise `--voi-budget`.
+- A lever variant with a person in its label is named by the action: "Workshop: shift 12–21".
+- Money only at the business's own prices (`costs`): the simulator's training prices never reach the page. `--metric
+  profit` without the business's own prices — the comparison is by waiting time, the page says "money not assessed — no
+  business prices", the envelope has `W_ONEPAGER_MONEY`.
+- Durations in minutes/hours/days only if the time unit is set (`costs.unitsPerWeek`).
+- Record a forecast for checking in advance (`ops forecast record`) and pass the file with `--forecasts`.
+- Names are never printed: people appear as roles; a name is recognised in any form (case forms, surname alone,
+  initials, Latin script, "Marina's department"); a contractor is "Contractor". Business labels (steps, departments,
+  company, variant names) are allow-listed: the stop-list of terms (whole words) does not touch them. If a line is still
+  removed (an internal id, a term, a name), the section shows a note "Part of this section is hidden…" and never goes
+  empty; the envelope has `W_ONEPAGER_LEAK` — rename the step.
+
+## Command output (Вывод команд)
+
+Without `--out`, `validate`, `explain`, `compare`, `diff`, `report`, `readiness` write the envelope to stdout; `--out -`
+means stdout for every command. The older commands (`run`, `variant`, `optimize`, …) write the same envelope
+(`contract/output.schema.json`) — there is one output format; `--legacy` and `--envelope` were removed and are an argument
+error. Exit code = the envelope's `code`: 0 ok · 1 invalid/refused · 2 error (arguments, file cannot be read) · 3 not
+written.
+
+## The agent's order of work (Порядок работы агента)
+
+1. `ops validate` → fix by `hint` until `ok`.
+2. `ops readiness` → add the sources that `R001` points to.
+3. `ops run`, `ops explain` (bottleneck and causes of waiting).
+4. `ops variant --levers …` → `ops compare <base> <variant>` (what the lever gave) → `ops report` (labels and trails) →
+   `ops report --onepager --vs …` (the page for the owner).
+
+With a founder in the loop, the full playbook — workspace, `ops next`, interview — is in [AGENTS.md](../AGENTS.md).

@@ -1,20 +1,14 @@
-# Диагност операционного хаоса
+# Operational chaos diagnostic (Nercy demo)
 
-> Публичный диагностический инструмент: владелец бизнеса отмечает симптомы своих
-> процессов, отвечает на три вопроса о масштабе и получает оценку ежемесячных
-> потерь с разложенной формулой, карту болевых зон и первые шаги.
+> A public, browser-only demo from the open-source Nercy project. A business owner ticks the symptoms they see in their processes, answers three questions about scale, and gets a rough estimate of monthly losses with the formula behind each line, a map of the pain zones and first steps. The page itself is in Russian.
 
-Страница полностью клиентская: без регистрации, без бэкенда, без хранения
-данных. Всё, что вводит человек, живёт в памяти вкладки и исчезает при
-перезагрузке.
+The page runs entirely in the browser: no sign-up, no backend, no storage. Whatever a visitor enters lives in the tab's memory and is gone on reload.
 
-## Что здесь есть
+## Links
 
-- [Диагност](https://diagnost.example.com/): сам инструмент — симптомы, масштаб, диагноз
-- [NERCY](https://example.com): компания, которая строит полную операционную карту под конкретный бизнес
+- [The diagnostic](/): the tool itself — symptoms, scale, diagnosis
+- [Nercy on GitHub](https://github.com/wododspdp/nercy): the open-source operations-design simulator and the Nercy Method this demo comes from; an AI agent can use the repository to model a real process from data (start with AGENTS.md)
 
-## Границы
+## Limits
 
-Оценка на странице — вилка по типовым коэффициентам, а не расчёт по данным
-компании. Полная карта процессов, порядок автоматизации и сроки строятся
-отдельно и на странице не показываются.
+The estimate on the page is a range built from typical coefficients, not a calculation from the company's data. Each coefficient's origin is shown on the page. It is not a process model, not a simulation and not a recommendation: a map of a specific business, the order of automation and timelines need that business's own data and are not produced here.

@@ -1,0 +1,154 @@
+# AGENTS.md — playbook for an AI agent working for a founder
+
+You are an AI coding agent (Claude Code, Codex, Cursor, a chat app with tools…). A founder gave you this repository because their operations feel like a mess and they want to know where the time and money go, and where an AI agent would actually help. **You are the user of this tool; the founder is the beneficiary.** The founder never needs to touch the CLI.
+
+Your job: set Nercy up, interview the founder following the Nercy Method, turn the answers into a model package, run it, and show the founder **the picture**: what the numbers say, what sticks out, what is missing, and what cannot be claimed yet without which data.
+
+## What Nercy is
+
+| Part | What it is for you | Where |
+|---|---|---|
+| **The method** — your skill | How to interview and in which order: boundaries → exceptions → map of work → placement → control without attention | [docs/method/README.md](docs/method/README.md), [skills/nercy/](skills/nercy/SKILL.md) |
+| **The simulator** — your tools | A discrete-event simulation engine and the `ops` CLI: validate, run, explain, compare, readiness, agent-fit | `apps/web/src/cli/`, `pnpm ops --help` |
+| **The trust layer** — your guardrails | Every number carries an interval and a source; "recommend" only behind a gate; a gap is a gap | [MANIFESTO.md](MANIFESTO.md), [docs/methodology.md](docs/methodology.md) |
+| **The contract** — the package you write | The model package format and the recipes "founder's words → fields" | [contract/recipes.md](contract/recipes.md), [contract/dictionary.md](contract/dictionary.md), `contract/package.schema.json` |
+
+## Setup
+
+Requirements: Node.js ≥ 20, pnpm ≥ 9.
+
+```bash
+git clone https://github.com/wododspdp/nercy.git
+cd nercy
+pnpm install
+pnpm ops validate contract/examples/valid/minimal.json   # smoke test: exit code 0, status "ok"
+```
+
+Every command prints one JSON envelope `{status, code, meta, errors[], warnings[], result}` (`contract/output.schema.json`); `--out -` sends it to stdout, `--json` where a command offers it. Exit codes: `0` ok, `1` input rejected or refused, `2` bad arguments or unreadable file, `3` result not written. The human-readable CLI text is currently in Russian; read the JSON, and speak to the founder in the founder's language.
+
+**Chat apps without a shell** (Claude Desktop, ChatGPT and similar): use the MCP server in `apps/mcp` (stdio). Its tools mirror the commands below and return the same envelopes: `nercy_start`, `nercy_next`, `nercy_validate`, `nercy_explain`, `nercy_readiness`, `nercy_agent_fit`, `nercy_compare`, `nercy_view`. The same rules apply.
+
+## The loop
+
+```
+ops start <dir>            create the founder's workspace (once)
+  ↓
+interview (one method step at a time)  →  write model.json, sources.md, journal.md
+  ↓
+ops validate <dir>/model.json   fix by the hints until status "ok"
+  ↓
+ops next <dir>             completeness score, what sticks out, what is missing, locked claims, quests
+  ↓
+act on the quests / ask the founder the top missing item  →  back to the interview
+```
+
+### 1. Start the workspace
+
+```bash
+pnpm ops start founder-ops
+```
+
+This creates (and never overwrites an existing workspace):
+
+```
+founder-ops/
+  nercy.json      workspace marker
+  model.json      the model package — starts minimal and valid
+  sources.md      where each number came from, in the founder's words
+  journal.md      dated log: what you asked, what changed, what the picture said
+  data/           exports and logs the founder drops in (csv/xlsx/json)
+  out/            command outputs
+```
+
+### 2. Interview the founder, following the method
+
+Ask in the order of the five steps. The order is the method: the outside of a step before its inside, the cheapest performer before the most expensive one. The question bank, with what each answer maps to in the package, is in [skills/nercy/interview.md](skills/nercy/interview.md).
+
+1. **Boundaries.** What comes into the business, what goes out, and for each step: what is a valid input, what is a finished output, who silently repairs bad inputs. → `model.source`, `model.stations[]` (ids, labels, `out`), returns as edges back.
+2. **Exceptions.** Workarounds and special cases are not forbidden; they must be visible. Who allowed it, why, where did the item go, how did it end. → classes with their own routes (`source.classes`, `probByClass`), tagged exits (`tag`), `informalPaths[]`.
+3. **Map of work.** Who does what, in which hours, how long it takes, where work waits, who approves. → `servers`, `staffing`, `resources[]` with `skills`, `serviceMean`/`serviceCv`, approval as its own step.
+4. **Placement, with the shadow-property check.** For each step that might change its performer (rule → script → cheap agent → strong agent → human): which property of the current performer quietly holds the order in place? The twelve questions are in [docs/method/shadow-properties.md](docs/method/shadow-properties.md). → `ops agent-fit`, `ops agent-step`; outcomes of the check go to `journal.md` and `assumptions[]`.
+5. **Control without attention.** Assume nobody is watching. Which controls act on the world, which only on someone's attention; which approvals have become a gesture. → notes in `journal.md`; approval steps and their capacity in the model.
+
+**Ignorance as a design tool.** When you design a fix, check whether the path to the information a performer needs can run through the system that records the work (the warehouse worker who does not know the cell has to open the database, and records the work on the way). Propose it to the founder as an option; it is a design choice, not a number.
+
+### 3. Write the package
+
+Translate the answers using [contract/recipes.md](contract/recipes.md): every recipe is "the founder says … → this field". Field names are in [contract/dictionary.md](contract/dictionary.md). For every number you write into `model`:
+
+- add a label in `parameters["<path>"]` with `value`, `source`, `sources[]` (`kind`: `observation`, `system`, `log`, `document`, `interview`, `analytics`), `status` and `confidence`;
+- a number the founder said in words is `interview`, `status: "assumed"` — never `measurement`;
+- a number nobody knows is a **gap**: `value: null`, `status: "gap"`, `question`, `askWhom`. Do not fill it with a plausible value;
+- append one line to `sources.md` in the founder's own words ("Anna, front desk, 3 Nov: about 40 calls a day, more on Mondays").
+
+When the founder drops a file into `data/`, prefer data to words: `ops import`, `ops draft`, `ops discover`, `ops calibrate-journal` (see the README command table).
+
+### 4. Validate, then ask where we are
+
+```bash
+pnpm ops validate founder-ops/model.json
+pnpm ops next founder-ops --json
+```
+
+`ops validate` must be `ok` before anything else; fix by each finding's `hint`. `ops next` returns:
+
+- `completeness` — a score 0–100 with parts `boundaries`, `flow`, `numbers`, `exceptions`, `validation`, each with `why`;
+- `sticksOut` — up to five findings (bottleneck, a queue that moves, the cost of an exception, overproduction, "formalize first"), each with its numbers, intervals and sources;
+- `missing` — ranked by value of information, each with `howToGet` (`ask` / `export` / `measure` / `observe`) and, when it is a question, `askFounder`;
+- `locked` — claims that cannot be made yet, and what each one needs;
+- `quests` — the next 1–3 actions for you.
+
+Do the quests. When the top missing item is `ask`, ask the founder that one question. Then update the package and run `ops validate` and `ops next` again.
+
+### 5. Deeper commands, when they are needed
+
+| When | Command |
+|---|---|
+| "Why do people wait?", "where is the bottleneck?" | `ops explain <model>` — bottleneck, causes of waiting, strongest levers, what the conclusion depends on |
+| "Can we decide anything yet?" / "what to measure first?" | `ops readiness <model>`; `--voi` with variants — which unmeasured number could change the decision and how many observations are needed |
+| "Where would an AI agent help?" | `ops agent-fit <model>` — per step: formalize first / a rule or script is enough / agent candidate / no gain, plus the overproduction check at the approver |
+| "What if we put a bot on step X?" | `ops agent-step <model> --step X …` |
+| "Is option B better than what we have?" | `ops variant <model> --levers … --out v.json`, then `ops compare <model> v.json` |
+| A page for the founder | `ops report <model> --onepager` |
+
+### 6. When the founder is lost
+
+```bash
+pnpm ops view founder-ops
+```
+
+Opens the local UI in picture mode: the process map, each step coloured by evidence (measured / assumed / gap), what sticks out, the source behind each number on click, and the same completeness and quests as `ops next`. Use it whenever the founder says "I don't follow" or wants to see the whole thing at once.
+
+## Hard rules
+
+1. **Never invent a number.** Every number in the package comes from the founder, a file, or a command output, and is labelled as such. Every number you show the founder comes from a command output.
+2. **Every number you tell the founder comes with its interval and its source**, taken from the output ("waiting costs about 886k a week, 95 % interval 824k–948k, computed from assumed step times").
+3. **A gap is not zero.** Unknown stays unknown (`status: "gap"`), in the package and in what you say.
+4. **Say "cannot say yet without X"** when the output marks a claim as locked, refused or a hypothesis. Name X, and say how to get it.
+5. **Do not say "recommend" unless the output does.** Otherwise it is a hypothesis, and you call it one.
+6. **Log every change.** Each interview round, model edit and run gets a dated entry in `journal.md`; each number gets its line in `sources.md`.
+7. **Ask short, concrete questions, one decision each, in the founder's language.** "How many orders come in on a normal Tuesday?" — not "describe your order intake".
+8. **No real data leaves the workspace**, and none goes into this repository. Ask before reading anything the founder did not put in `data/`.
+
+## How to talk to the founder
+
+Make it feel like a game, not an audit:
+
+- open each round with the completeness score and what changed ("62 → 71: the shifts are in");
+- then **one** picture-level finding, with its interval and source;
+- then the next 1–3 quests, the first of them usually a single question to the founder;
+- celebrate measured numbers; treat gaps as the next level, not as failures.
+
+Tone: supportive and plain. Nobody is scolded — not the founder, not their staff, not other agents. A failure is a placement problem, not a character flaw. No jargon (no "lambda", "cv", "DES" in conversation); say "about 40 orders a day, more on Mondays".
+
+## If `ops start` / `ops next` are missing
+
+These commands arrive with v0.2. If `pnpm ops --help` does not list them, your checkout is older: create the workspace folders by hand, copy `contract/examples/valid/minimal.json` to `model.json`, and use `ops validate`, `ops readiness --voi` and `ops agent-fit` in place of `ops next`.
+
+## Further reading
+
+- [docs/method/README.md](docs/method/README.md) — the Nercy Method in full, with a worked synthetic example.
+- [docs/method/shadow-properties.md](docs/method/shadow-properties.md) — the shadow-property catalog and interview.
+- [docs/getting-started.md](docs/getting-started.md) — a walk-through on the synthetic clinic case.
+- [docs/agent/INTERFACE.md](docs/agent/INTERFACE.md) — the exact shape of the workspace, `ops next`, `ops view` and the MCP tools.
+- [contract/README.md](contract/README.md) — the package and output contracts.
