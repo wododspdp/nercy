@@ -1,15 +1,15 @@
 /**
- * Сквозной разбор OCEL 2.0: лог → карта, параметры, узкое место, аномалии, обратный прогон,
- * люди, петли. Экзамен 30.09, раунд правок 1 (обоснование — docs/exam/runs.md).
+ * End-to-end analysis of OCEL 2.0: log → map, parameters, bottleneck, anomalies, replay,
+ * people, loops.
  *
- * Правила модуля:
- *  • ничего не знает о конкретном логе: ни имён типов, ни активностей, ни порогов под эталон;
- *    всё выводится из самого лога по общим правилам, записанным у каждой функции;
- *  • где у инструмента уже есть механизм — берётся он (`routesOf`, `fitDistribution`,
+ * Module rules:
+ *  • it knows nothing about a particular log: no type names, no activities, no thresholds tuned to a reference;
+ *    everything is derived from the log itself by general rules written next to each function;
+ *  • where the tool already has a mechanism, it is used (`routesOf`, `fitDistribution`,
  *    `peopleMatrixFromLog`, `serviceCandidates`, `logMetrics` + `loopCandidates`);
- *  • случайность — только через seed (mulberry32), один и тот же seed — один и тот же ответ.
+ *  • randomness comes only through a seed (mulberry32): the same seed gives the same answer.
  *
- * Время — часы. Метрики по определениям docs/exam/criteria.md §0.
+ * Time is in hours.
  */
 import type { CoreRule, RuleCategory } from './core-rules.js';
 import { resolveRules } from './core-rules.js';
@@ -24,9 +24,9 @@ const H = 3600 * 1000;
 const WEEK_H = 24 * 7;
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
-/* ───────────── базовые вычисления ───────────── */
+/* ───────────── basic computations ───────────── */
 
-/** Перцентиль с линейной интерполяцией (как numpy.percentile, method linear). */
+/** Percentile with linear interpolation (like numpy.percentile, method linear). */
 export function percentile(xs: readonly number[], q: number): number {
   if (xs.length === 0) return NaN;
   const s = [...xs].sort((a, b) => a - b);
@@ -42,8 +42,8 @@ const stats = (xs: readonly number[]) => ({ mean: mean(xs), p50: percentile(xs, 
 export interface Step { t: number; type: string; id: string }
 
 /**
- * Жизнь каждого объекта: события по E2O (событие с объектом дважды — один раз), по времени,
- * равное время — по id события (criteria §0 «главный маршрут»).
+ * The life of every object: events by E2O (an event listing the object twice counts once), in time order,
+ * equal times — by event id (the definition of the "main route").
  */
 export function lifelines(m: Ocel, keep: (e: OcelEvent) => boolean = () => true): Map<string, Step[]> {
   const out = new Map<string, Step[]>();
@@ -64,7 +64,7 @@ export interface LogIndex {
   m: Ocel;
   typeOf: Map<string, string>;
   life: Map<string, Step[]>;
-  /** тип объекта → id объектов этого типа, у которых есть хотя бы одно событие */
+  /** object type → ids of the objects of this type that have at least one event */
   withEvents: Map<string, string[]>;
   t0: number;
   t1: number;
@@ -81,12 +81,12 @@ export function indexLog(m: Ocel): LogIndex {
   return { m, typeOf, life, withEvents, t0, t1 };
 }
 
-/* ───────────── карта ───────────── */
+/* ───────────── map ───────────── */
 
 /**
- * Главный тип — тип с самым широким жизненным циклом: больше всего РАЗНЫХ активностей;
- * при равенстве — больше событий, затем по имени. Общее правило: поток, который проходит
- * через большую часть процесса, а не справочник и не ресурс.
+ * The main type is the type with the widest life cycle: the most DISTINCT activities;
+ * ties — more events, then by name. A general rule: the flow that passes
+ * through most of the process, not a reference list and not a resource.
  */
 export function mainObjectType(ix: LogIndex): string {
   const acts = activitiesPerType(ix);
@@ -96,8 +96,8 @@ export function mainObjectType(ix: LogIndex): string {
 }
 
 /**
- * В4: кандидаты главного типа — подсказка человеку, не решение. Порядок — прежнее правило «самый широкий
- * жизненный цикл» (больше разных шагов, затем событий); доводы — числами из лога.
+ * Candidates for the main type — a hint for the human, not a decision. The order follows the rule "the widest
+ * life cycle" (more distinct steps, then more events); the arguments are numbers from the log.
  */
 export function mainTypeCandidates(ix: LogIndex, top = 5): Array<{ type: string; reasons: string[] }> {
   const acts = activitiesPerType(ix);
@@ -126,13 +126,13 @@ export function activitiesPerType(ix: LogIndex): Map<string, string[]> {
   return new Map([...out].map(([k, v]) => [k, [...v].sort()]));
 }
 
-/** Самый частый непустой вариант маршрута (механизм инструмента `routesOf`). */
+/** The most frequent non-empty route variant (the tool's `routesOf` mechanism). */
 export function mainRoute(ix: LogIndex, type: string): string[] {
   const { variants } = routesOf(ix.m, type);
   return variants.find((v) => v.route.length > 0)?.route ?? [];
 }
 
-/** Переходы «B сразу после A» у объектов типа. */
+/** Transitions "B right after A" for objects of a type. */
 export function transitions(ix: LogIndex, type: string): Array<[string, string]> {
   const s = new Set<string>();
   for (const id of ix.withEvents.get(type) ?? []) {
@@ -143,8 +143,8 @@ export function transitions(ix: LogIndex, type: string): Array<[string, string]>
 }
 
 /**
- * Связи типов ИЗ ДАННЫХ: O2O (оба конца в файле) или общее событие. Неупорядоченные пары РАЗНЫХ
- * типов (раунд 2: «пара типов» — связь тип↔тип; связь объектов одного типа между собой — не она).
+ * Type links FROM THE DATA: O2O (both ends in the file) or a shared event. Unordered pairs of DIFFERENT
+ * types (a "pair of types" is a type↔type link; a link between objects of the same type is not one).
  */
 export function objectTypeLinks(ix: LogIndex): Array<{ a: string; b: string; source: 'data' }> {
   const s = new Set<string>();
@@ -157,14 +157,14 @@ export function objectTypeLinks(ix: LogIndex): Array<{ a: string; b: string; sou
   return [...s].sort().map((x) => { const [a, b] = JSON.parse(x) as [string, string]; return { a, b, source: 'data' as const }; });
 }
 
-/* ───────────── параметры ───────────── */
+/* ───────────── parameters ───────────── */
 
 export interface DistOut { family: string; params: Record<string, unknown> }
 
-/** Квантили p1…p99 — вычислимая CDF для любой выборки. */
+/** Quantiles p1…p99 — a computable CDF for any sample. */
 export function quantiles99(xs: readonly number[]): Record<string, number> {
   const q: Record<string, number> = {};
-  // раунд 6 (ревью, производительность): одна сортировка вместо 99 — та же формула, что `percentile`
+  // one sort instead of 99 — the same formula as `percentile`
   const s = [...xs].sort((a, b) => a - b);
   for (let p = 1; p <= 99; p++) {
     if (s.length === 0) { q[`p${p}`] = NaN; continue; }
@@ -177,9 +177,9 @@ export function quantiles99(xs: readonly number[]): Record<string, number> {
 }
 
 /**
- * Распределение: автоподбор инструмента (`fitDistribution`: экспонента / логнормаль / константа,
- * выбор по KS). Если лучший кандидат отвергнут KS (α = 0.05) — «empirical». Квантили p1…p99
- * прикладываются всегда. Меньше 20 наблюдений — только квантили.
+ * Distribution: the tool's automatic fit (`fitDistribution`: exponential / lognormal / constant,
+ * chosen by KS). If the best candidate is rejected by KS (α = 0.05) — "empirical". Quantiles p1…p99
+ * are always attached. Fewer than 20 observations — quantiles only.
  */
 export function distribution(xs: readonly number[]): DistOut {
   const q = quantiles99(xs);
@@ -192,15 +192,15 @@ export function distribution(xs: readonly number[]): DistOut {
   return { family: 'lognormal', params: { mu: Math.log(best.mean) - sigma * sigma / 2, sigma, quantiles_h: q } };
 }
 
-/** Граница окна подбора: первое событие + доля × длина окна. */
+/** Boundary of the fitting window: the first event + fraction × the window length. */
 export const cutoffOf = (ix: LogIndex, fraction: number): number => ix.t0 + fraction * (ix.t1 - ix.t0);
 
-/** Лог только из событий строго до `t` (объекты — все): для выводов по окну подбора (§3а). */
+/** A log of only the events strictly before `t` (all objects are kept): for conclusions over the fitting window. */
 export function beforeLog(m: Ocel, t: number): Ocel {
   return { ...m, events: m.events.filter((e) => ms(e.time) < t) };
 }
 
-/** Соседи объекта: общие события и O2O в обе стороны (битые ссылки уже сняты импортом). */
+/** Neighbours of an object: shared events and O2O in both directions (dangling references were already removed by the import). */
 export function neighbours(ix: LogIndex): Map<string, Set<string>> {
   const nb = new Map<string, Set<string>>();
   const link = (x: string, y: string): void => {
@@ -214,21 +214,21 @@ export function neighbours(ix: LogIndex): Map<string, Set<string>> {
 }
 
 /**
- * Входящий поток (раунд 2): для каждого объекта главного типа среди него самого и связанных с
- * ним объектов берётся тот, чьё первое событие раньше всех (равенство — сам объект главного
- * типа); тип-победитель по большинству — то, что «приходит первым» и запускает случай.
- * Типы-ресурсы не кандидаты: ресурс не «приходит», он был до случая (замок поймал: кладовщик,
- * живущий весь лог, всегда «раньше» нового заказа).
+ * Incoming flow: for every object of the main type, among itself and the objects related to
+ * it, the one whose first event is the earliest is taken (a tie — the main-type object itself);
+ * the type that wins by majority is what "arrives first" and starts the case.
+ * Resource types are not candidates: a resource does not "arrive", it existed before the case (a test caught this:
+ * a warehouse worker who lives through the whole log is always "earlier" than a new order).
  */
 export function entryType(ix: LogIndex, main: string, before = Infinity, nb = neighbours(ix), exclude?: ReadonlySet<string>): string {
   const first = (id: string): number => ix.life.get(id)?.[0]?.t ?? Infinity;
-  // раунд 5: не «поступает» то, что живёт весь лог, — ни ресурс, ни справочник (товар, клиент):
-  // тип с медианной продолжительностью жизни ≥ ½ окна не кандидат (главный тип — всегда кандидат)
-  // В4 (ревью): с решениями аналитика исключается ТОЛЬКО подтверждённое (ресурсы и «не случай») — долгоживущий
-  // тип без подтверждения не отбрасывается молча; без решений — эвристика (ресурсы + долгоживущие, запасной путь)
+  // what lives through the whole log does not "arrive" — neither a resource nor a reference list (product, customer):
+  // a type with a median lifetime ≥ ½ of the window is not a candidate (the main type always is).
+  // With the analyst's decisions ONLY what is confirmed is excluded (resources and "not a case") — a long-lived
+  // type without confirmation is not dropped silently; without decisions — the heuristic (resources + long-lived, the fallback path)
   const res = new Set([...(exclude ?? [...resourceTypes(ix, main), ...longLived(ix)])].filter((t) => t !== main));
   const votes = new Map<string, number>();
-  // раунд 3: только объекты главного типа, пришедшие до границы окна подбора (§3а)
+  // only main-type objects that arrived before the boundary of the fitting window
   for (const id of (ix.withEvents.get(main) ?? []).filter((x) => first(x) < before)) {
     let best = id;
     for (const x of nb.get(id) ?? []) if (!res.has(ix.typeOf.get(x)!) && first(x) < first(best)) best = x;
@@ -238,7 +238,7 @@ export function entryType(ix: LogIndex, main: string, before = Infinity, nb = ne
   return [...votes].sort((a, b) => b[1] - a[1] || (a[0] === main ? -1 : b[0] === main ? 1 : a[0] < b[0] ? -1 : 1))[0]?.[0] ?? main;
 }
 
-/** Типы, чьи объекты живут долго: медианная продолжительность жизни ≥ ½ окна лога. */
+/** Types whose objects live long: the median lifetime ≥ ½ of the log window. */
 export function longLived(ix: LogIndex): string[] {
   const out: string[] = [];
   for (const [type, ids] of ix.withEvents) {
@@ -248,12 +248,12 @@ export function longLived(ix: LogIndex): string[] {
   return out.sort();
 }
 
-/** Интервалы поступлений: разности соседних первых событий объектов типа (первое < `before`), ч. */
+/** Interarrival times: differences of neighbouring first events of objects of a type (first < `before`), h. */
 export function interarrivals(ix: LogIndex, type: string, before = Infinity): number[] {
   return interarrivalSpans(ix, type, before).map((s) => (s.b - s.a) / H);
 }
 
-/** Ожидание перед активностью: время с предыдущего события того же объекта (событие < `before`), ч. */
+/** Waiting before an activity: time since the previous event of the same object (event < `before`), h. */
 export function waitsBefore(ix: LogIndex, type: string, before = Infinity): Map<string, Array<{ id: string; h: number; a: number; b: number }>> {
   const out = new Map<string, Array<{ id: string; h: number; a: number; b: number }>>();
   for (const id of ix.withEvents.get(type) ?? []) {
@@ -269,9 +269,9 @@ export function waitsBefore(ix: LogIndex, type: string, before = Infinity): Map<
 export interface Calendar { working_weekdays: string[]; working_hours: number[] }
 
 /**
- * Раунд 5 (в): «рабочие часы с начала эпохи» по календарю — W(t). Рабочие часы между a и b —
- * W(b) − W(a): длина пересечения [a, b] с рабочими часами рабочих дней (UTC). Недельный шаблон из
- * 168 часов, начиная с часа 0 эпохи (1970-01-01 — четверг), и префиксные суммы.
+ * "Working hours since the epoch" by the calendar — W(t). Working hours between a and b are
+ * W(b) − W(a): the length of the intersection of [a, b] with the working hours of working days (UTC). A weekly template of
+ * 168 hours starting from hour 0 of the epoch (1970-01-01 is a Thursday), and prefix sums.
  */
 export function workingClock(cal: Calendar): (t: number) => number {
   const days = new Set(cal.working_weekdays);
@@ -289,13 +289,13 @@ export function workingClock(cal: Calendar): (t: number) => number {
   };
 }
 
-/** Календарь неполный — есть нерабочие дни недели или часы. */
+/** The calendar is partial — there are non-working weekdays or hours. */
 export const partialCalendar = (cal: Calendar): boolean => cal.working_weekdays.length < 7 || cal.working_hours.length < 24;
 
 /**
- * Раунд 5 (в): распределение отрезков [a, b] с учётом календаря. Подбор в рабочих часах и в
- * календарных; `calendar_modulated`, если календарь неполный, в рабочем времени модель не
- * отвергается KS и лучше календарной (или календарная отвергнута). Квантили — всегда в календарных часах.
+ * Distribution of the spans [a, b] taking the calendar into account. Fitted in working hours and in
+ * calendar hours; `calendar_modulated` if the calendar is partial and in working time the model is not
+ * rejected by KS and is better than the calendar one (or the calendar one is rejected). Quantiles are always in calendar hours.
  */
 export function distributionCal(spans: ReadonlyArray<{ a: number; b: number }>, cal: Calendar): DistOut {
   const raw = spans.map((s) => (s.b - s.a) / H);
@@ -314,18 +314,18 @@ export function distributionCal(spans: ReadonlyArray<{ a: number; b: number }>, 
   return { family: 'calendar_modulated', params: { base_family: bw.kind, base_params: base, calendar_ref: '3_params.calendar', quantiles_h: quantiles99(raw) } };
 }
 
-/** Выбор рабочего времени: модель в рабочих часах не отвергнута KS и не хуже подходящей календарной. */
+/** Choice of working time: the model in working hours is not rejected by KS and is no worse than a fitting calendar one. */
 export function preferWorkingTime(working: Fit, calendarTime?: Fit): boolean {
   return working.fits && !(calendarTime !== undefined && calendarTime.fits && calendarTime.ks <= working.ks);
 }
 
-/** Отрезки поступлений: соседние первые события объектов типа (первое < `before`), мс. */
+/** Arrival spans: neighbouring first events of objects of a type (first < `before`), ms. */
 export function interarrivalSpans(ix: LogIndex, type: string, before = Infinity): Array<{ a: number; b: number }> {
   const firsts = (ix.withEvents.get(type) ?? []).map((id) => ix.life.get(id)![0]!.t).filter((t) => t < before).sort((a, b) => a - b);
   return firsts.slice(1).map((b, i) => ({ a: firsts[i]!, b }));
 }
 
-/** Календарь: дни недели и часы (UTC) с долей событий ≥ 2 % (событие < `before`). */
+/** Calendar: weekdays and hours (UTC) with a share of events ≥ 2 % (event < `before`). */
 export function calendar(ix: LogIndex, before = Infinity): { working_weekdays: string[]; working_hours: number[] } {
   const d = new Array<number>(7).fill(0);
   const h = new Array<number>(24).fill(0);
@@ -346,16 +346,16 @@ export function calendar(ix: LogIndex, before = Infinity): { working_weekdays: s
 }
 
 /**
- * Типы-ресурсы: объект типа многократно участвует в событиях РАЗНЫХ объектов других типов
- * (в среднем ≥ 5 разных «соседей» и ≥ 5 событий на объект) И переиспользуется во времени —
- * медианная продолжительность жизни объекта ≥ 50 % окна лога (раунд 2: носитель партии —
- * рейс, заказ — тоже собирает много соседей, но живёт недолго). Главный тип ресурсом не бывает.
- * Раунд 5 (решение владельца: справочник не может стать ресурсом; docs/exam/round5-plan.md (а)):
- *  R1 «один на событие» — в ≥ 90 % событий типа объект этого типа ровно один (справочник
- *     перечисляется списком: несколько товаров в одном событии);
- *  R2 «не заводит случай» — доля пар «объект типа × объект ГЛАВНОГО типа в том же событии», где событие
- *     ПЕРВОЕ для объекта главного типа, ≤ 5 % (исполнитель выполняет шаг; клиент присутствует при открытии
- *     случая). Только главный тип: создавать документы (счёт при отгрузке) исполнителю можно.
+ * Resource types: an object of the type repeatedly takes part in events of DIFFERENT objects of other types
+ * (on average ≥ 5 distinct "neighbours" and ≥ 5 events per object) AND is reused over time —
+ * the median lifetime of an object ≥ 50 % of the log window (a batch carrier —
+ * a trip, an order — also collects many neighbours but lives briefly). The main type is never a resource.
+ * A reference list must not become a resource, hence two more conditions:
+ *  R1 "one per event" — in ≥ 90 % of the type's events there is exactly one object of this type (a reference list
+ *     is enumerated as a list: several products in one event);
+ *  R2 "does not start a case" — the share of pairs "object of the type × object of the MAIN type in the same event" where the event
+ *     is the FIRST for the main-type object is ≤ 5 % (a performer carries out a step; a customer is present when the case
+ *     is opened). Only the main type counts: a performer may create documents (an invoice at shipment).
  */
 const resourceCache = new WeakMap<LogIndex, Map<string, string[]>>();
 
@@ -367,7 +367,7 @@ export function resourceTypes(ix: LogIndex, main: string): string[] {
   for (const e of ix.m.events) byEvent.set(e.id, [...new Set(e.relationships.map((r) => r.objectId))].filter((o) => ix.typeOf.has(o)));
   const firstEv = new Map<string, string>();
   for (const [id, l] of ix.life) if (l.length > 0) firstEv.set(id, l[0]!.id);
-  // R1 и R2 по событиям: тип → [событий с типом, из них с одним объектом типа, пар, пар на открытии]
+  // R1 and R2 over events: type → [events with the type, of those with one object of the type, pairs, pairs at the opening]
   const r12 = new Map<string, [number, number, number, number]>();
   for (const [eid, objs] of byEvent) {
     const byType = new Map<string, number>();
@@ -377,7 +377,7 @@ export function resourceTypes(ix: LogIndex, main: string): string[] {
       acc[0]++;
       if (k === 1) acc[1]++;
       for (const c of objs) {
-        // открытие СЛУЧАЯ — первое событие объекта главного типа (создавать документы исполнителю можно)
+        // the opening of a CASE is the first event of a main-type object (a performer may create documents)
         if (ix.typeOf.get(c) === t || ix.typeOf.get(c) !== main) continue;
         acc[2] += k;
         if (firstEv.get(c) === eid) acc[3] += k;
@@ -399,8 +399,8 @@ export function resourceTypes(ix: LogIndex, main: string): string[] {
     const span = percentile(ids.map((id) => { const l = ix.life.get(id)!; return l.at(-1)!.t - l[0]!.t; }), 0.5);
     const [evN, oneN, pairN, startN] = r12.get(type) ?? [0, 0, 0, 0];
     const r1 = evN > 0 && oneN / evN >= 0.9;
-    // раунд 7 (ревью M-2): нет общих событий с главным типом — ресурсом НЕ признаётся (решение владельца:
-    // справочник не может стать ресурсом; «без пар = выполнено» пускало справочник в зависимости от главного типа)
+    // no shared events with the main type — NOT recognized as a resource (a reference list must not become
+    // a resource; "no pairs = satisfied" let a reference list in depending on the main type)
     const r2 = pairN > 0 && startN / pairN <= 0.05;
     if (nb / ids.length >= 5 && ev / ids.length >= 5 && span >= 0.5 * (ix.t1 - ix.t0) && r1 && r2) out.push(type);
   }
@@ -412,35 +412,35 @@ export function resourceTypes(ix: LogIndex, main: string): string[] {
 }
 
 /**
- * Раунд 6 (ревью H1): «не случай» — ресурс или долгоживущий тип (справочник), кроме главного. Для него
- * не выдаются повторный цикл, аномалии и ожидания перед шагами: его «шаги» — события РАЗНЫХ случаев.
+ * "Not a case" — a resource or a long-lived type (a reference list), other than the main one. For it
+ * no rework cycle, anomalies or waiting before steps are reported: its "steps" are events of DIFFERENT cases.
  */
-/** Типы, объекты которых многократно проходят свои шаги (медиана «событий / разных шагов объекта» ≥ 5). */
+/** Types whose objects pass through their steps many times (the median of "events / distinct steps of the object" ≥ 5). */
 export function repetitiveTypes(ix: LogIndex): string[] {
   return [...ix.withEvents].filter(([, ids]) => ids.length > 0 && percentile(ids.map((id) => { const l = ix.life.get(id)!; return l.length / new Set(l.map((x) => x.type)).size; }), 0.5) >= 5).map(([t]) => t).sort();
 }
 
-/** В1: кандидаты «не случай» (подсказка человеку): долгоживущие и многократные типы. */
+/** "Not a case" candidates (a hint for the human): long-lived and repetitive types. */
 export function nonCaseCandidates(ix: LogIndex, main?: string): string[] {
   const rep = new Set(repetitiveTypes(ix));
   return longLived(ix).filter((t) => rep.has(t) && t !== main);
 }
 
 export function nonCaseTypes(ix: LogIndex, main: string, confirmed: readonly string[] = []): Set<string> {
-  // раунд 7 (ревью H-1): долгоживущий — «не случай», только если ещё и МНОГОКРАТНО проходит свои шаги
-  // (медиана по объектам «событий объекта / разных шагов ОБЪЕКТА» ≥ 5: обслуживает много случаев); иначе
-  // это долгий случай. Знаменатель — шаги самого объекта: редкий шаг у одного объекта не роняет отношение у всех
+  // a long-lived type is "not a case" only if it also passes through its steps MANY TIMES
+  // (the median over objects of "events of the object / distinct steps of THE OBJECT" ≥ 5: it serves many cases); otherwise
+  // it is a long case. The denominator is the object's own steps: a rare step of one object does not lower the ratio for all
   const repetitive = (t: string): boolean => {
     const ids = ix.withEvents.get(t) ?? [];
     return ids.length > 0 && percentile(ids.map((id) => { const l = ix.life.get(id)!; return l.length / new Set(l.map((x) => x.type)).size; }), 0.5) >= 5;
   };
-  // Н30-6: подтверждённый человеком тип-ресурс — «не случай» (у ресурса не ищут переделок)
+  // a resource type confirmed by a human is "not a case" (rework is not looked for in a resource)
   return new Set([...resourceTypes(ix, main), ...longLived(ix).filter(repetitive), ...confirmed].filter((t) => t !== main));
 }
 
-/* ───────────── узкое место ───────────── */
+/* ───────────── bottleneck ───────────── */
 
-/** Активности главного типа по доле суммарного ожидания (load = доля). */
+/** Activities of the main type by their share of total waiting (load = the share). */
 export function bottlenecks(ix: LogIndex, main: string, before = Infinity): Array<{ activity: string; load: number; totalH: number; n: number }> {
   const w = waitsBefore(ix, main, before);
   const tot = new Map([...w].map(([a, xs]) => [a, xs.reduce((s, x) => s + x.h, 0)]));
@@ -449,65 +449,65 @@ export function bottlenecks(ix: LogIndex, main: string, before = Infinity): Arra
     .sort((a, b) => b.totalH - a.totalH || (a.activity < b.activity ? -1 : 1));
 }
 
-/* ───────────── аномалии ───────────── */
+/* ───────────── anomalies ───────────── */
 
 export interface Anomaly { label: string; object_type: string; object_ids: string[]; count: number; evidence: string }
 
 /**
- * Пометка системной находки (решение владельца 01.10, rationale-system-findings-unstable-loops.md §6): по умолчанию —
- * «так устроен процесс»; «правило не соблюдается» — только при ВНЕШНЕЙ норме из слоя «Правила» (регламент, договор,
- * интервью), сверенной с находкой по предмету (категория правила ↔ детектор) и по месту (вид случая / шаг / система).
+ * Label of a system finding: by default —
+ * "this is how the process works"; "the rule is not followed" — only with an EXTERNAL norm from the "Rules" layer (a procedure,
+ * a contract, an interview) matched with the finding by subject (rule category ↔ detector) and by place (case kind / step / system).
  */
 export type SystemKind = 'правило не соблюдается' | 'так устроен процесс';
 const RULE: SystemKind = 'правило не соблюдается';
 const PROC: SystemKind = 'так устроен процесс';
 export type DetectorId = 'repeat' | 'skip' | 'tentacle' | 'wait' | 'order' | 'after-close' | 'unfinished' | 'multiplicity' | 'no-link' | 'sod';
-/** Предмет: какие категории правил сверяются с каким детектором. */
+/** Subject: which rule categories are matched against which detector. */
 export const DETECTOR_CATEGORIES: Record<DetectorId, readonly RuleCategory[]> = {
   repeat: ['limit'], skip: ['order', 'routing'], tentacle: ['routing'], wait: ['deadline'], order: ['order'],
   'after-close': ['order'], unfinished: ['routing'], multiplicity: ['limit'], 'no-link': ['limit'], sod: ['sod'],
 };
 const DETECTOR = new WeakMap<Anomaly, DetectorId>();
-/** Шаги находки — явным полем (ревью норм): в подписи «…» бывают и типы объектов (кратность, «нет связанного»). */
+/** Steps of a finding — as an explicit field: the quoted part of a label may also hold object types (multiplicity, "no related object"). */
 const STEPS = new WeakMap<Anomaly, readonly string[]>();
-/** Смежные шаги (у пропуска — последующие): по ним правило лишь кандидат, не норма (rationale §9). */
+/** Adjacent steps (for a skip — the subsequent ones): for them a rule is only a candidate, not a norm. */
 const RELATED = new WeakMap<Anomaly, readonly string[]>();
 export const stepsOf = (a: Anomaly): readonly string[] => STEPS.get(a) ?? [];
-/** Какой детектор дал находку (для сверки с нормой); undefined — объект не из anomalyScan. */
+/** Which detector produced the finding (for matching with a norm); undefined — the object is not from anomalyScan. */
 export const detectorOf = (a: Anomaly): DetectorId | undefined => DETECTOR.get(a);
-/** Внешний источник нормы — регламент/договор (document) или интервью; лог и аналитика — те же данные, круг. */
+/** An external source of a norm — a procedure/contract (document) or an interview; the log and analytics are the same data, a circle. */
 const EXTERNAL_SOURCES: ReadonlySet<string> = new Set(['document', 'interview']);
 
-/** Внешняя норма для находки: записанное правило с источником, совпавшее по предмету и по месту; иначе undefined. */
+/** The external norm for a finding: a written rule with a source that matched by subject and by place; otherwise undefined. */
 export function matchNorm(a: Anomaly, det: DetectorId, norms: readonly CoreRule[], steps: readonly string[] = STEPS.get(a) ?? []): CoreRule | undefined {
   return normMatch(a, det, norms, steps).norm;
 }
 
 /**
- * Сверка с нормой (rationale §6–7): правило годно — записано, источник внешний, трактовка подтверждена, не
- * рекомендация, причина не умерла, категория — этого детектора. Совпадение по МЕСТУ: вид случая = тип объекта
- * находки или шаг находки (явное поле, не подпись), и правило не перебито старшим на этой цели. Правило «на всю
- * систему» само по себе находку не помечает — только кандидат «сверить вручную».
+ * Matching with a norm: a rule is usable if it is written, its source is external, its interpretation is confirmed, it is not
+ * a recommendation, its reason is not dead, and its category belongs to this detector. A match by PLACE: the case kind = the object type
+ * of the finding or a step of the finding (the explicit field, not the label), and the rule is not overridden by a senior one on that target.
+ * A rule "for the whole system" does not label a finding by itself — it is only a candidate "check manually".
  */
 export interface NormCandidate { rule: CoreRule; reason: string }
 export function normMatch(a: Anomaly, det: DetectorId, norms: readonly CoreRule[], steps: readonly string[] = STEPS.get(a) ?? [], related: readonly string[] = RELATED.get(a) ?? []): { norm?: CoreRule; candidates: NormCandidate[] } {
-  // годное правило — записано, источник внешний, трактовка подтверждена, не рекомендация, причина не умерла
+  // a usable rule — written, the source is external, the interpretation is confirmed, not a recommendation, the reason is not dead
   const fit = norms.filter((r) => r.written && r.sources.some((x) => EXTERNAL_SOURCES.has(x.kind))
     && (r.interpretation === undefined || r.interpretationConfirmed === true)
     && r.hardness !== 'advice' && r.reasonAlive !== false);
   const usable = fit.filter((r) => DETECTOR_CATEGORIES[det].includes(r.category));
-  // §8: перебивают только годные (любой категории); «перебито» — на цели и предмете
+  // only usable rules override (of any category); "overridden" is per target and subject
   const overridden = new Map<string, string[]>();
   for (const g of resolveRules(fit)) for (const o of g.overridden) overridden.set(`${g.scope}␟${o.id}`, o.by);
-  // места находки: вид случая и каждый её шаг; норма — нацелена хотя бы на одно и НЕ перебита ни на одном
+  // places of the finding: the case kind and each of its steps; a norm targets at least one of them and is NOT overridden on any
   const places = [`case-kind:${a.object_type}`, ...steps.map((x) => `node:${x}`)];
   const targets = (r: CoreRule): boolean => r.where.some((w) => places.includes(`${w.kind}:${w.id}`));
   const beaten = (r: CoreRule): boolean => places.some((p) => overridden.has(`${p}␟${r.id}`));
-  // среди подходящих — старшее (при равном — по id), не первое по списку
+  // among the matching ones — the senior one (ties — by id), not the first in the list
   const byRank = (x: CoreRule, y: CoreRule): number => y.precedence - x.precedence || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
   const norm = usable.filter((r) => targets(r) && !beaten(r)).sort(byRank)[0];
   if (norm !== undefined) return { norm, candidates: [] };
-  // §9: кандидаты для ручной сверки — с причиной; след правила не теряется
+  // candidates for manual checking — with a reason; the trace of a rule is not lost
   const textOf = (id: string): string => fit.find((r) => r.id === id)?.text ?? id;
   const candidates: NormCandidate[] = [];
   for (const r of usable) {
@@ -515,15 +515,15 @@ export function normMatch(a: Anomaly, det: DetectorId, norms: readonly CoreRule[
     if ((targets(r) || r.where.some((w) => w.kind === 'system')) && by.length > 0) candidates.push({ rule: r, reason: `перебито «${[...new Set(by)].map(textOf).join('», «')}»` });
     else if (r.where.some((w) => w.kind === 'system') && !beaten(r)) candidates.push({ rule: r, reason: 'вся система' });
     else {
-      // владелец 01.10: правило не теряется на первом совпавшем шаге — в причине все последующие шаги, где оно годно
+      // a rule is not lost at the first matching step — the reason lists all subsequent steps where it is usable
       const rels = related.filter((x) => r.where.some((w) => w.kind === 'node' && w.id === x) && !overridden.has(`node:${x}␟${r.id}`));
       if (rels.length > 0 && !beaten(r)) candidates.push({ rule: r, reason: `последующий шаг ${rels.map((x) => `«${x}»`).join(', ')}` });
     }
   }
-  // владелец 01.10: кандидаты — по старшинству правила (старшее первым, при равном — по id)
+  // candidates — by rule seniority (the senior first, ties — by id)
   return { candidates: candidates.sort((x, y) => byRank(x.rule, y.rule)) };
 }
-/** Ревью: доля — от совокупности, которую смотрел детектор (по умолчанию — объекты типа с событиями). */
+/** The share is of the population the detector looked at (by default — objects of the type with events). */
 const BASE = new WeakMap<Anomaly, number>();
 
 const anomaly = (det: DetectorId, steps: readonly string[], label: string, type: string, ids: Iterable<string>, evidence: string, base?: number, related: readonly string[] = []): Anomaly => {
@@ -536,47 +536,47 @@ const anomaly = (det: DetectorId, steps: readonly string[], label: string, type:
   return a;
 };
 
-/** Обоснование 5.2: база долгого ожидания — объекты с ожиданием, если их ≥ 20; иначе — объекты типа. */
+/** The base of long waiting — objects with waiting, if there are ≥ 20 of them; otherwise — objects of the type. */
 const waitBase = (xs: ReadonlyArray<{ id: string }>): number | undefined => { const n = new Set(xs.map((x) => x.id)).size; return n >= 20 ? n : undefined; };
 
-/** Находка у большинства объектов типа — не аномалия, а системная; «правило не соблюдается» — только по внешней норме. */
+/** A finding in the majority of objects of a type is not an anomaly but a system finding; "the rule is not followed" — only by an external norm. */
 export interface SystemFinding extends Anomaly { share: number; kind: SystemKind; note: string; norm?: { rule: string; source: string }; norm_candidates?: Array<{ rule: string; source: string; reason: string }> }
 export const SYSTEM_NOTE = 'системно; внешнего правила (регламент, договор, интервью) нет — так устроен процесс';
 
 /**
- * Общие детекторы по каждому типу с событиями:
- *  1. повтор шага — активность у объекта ≥ 2 раз;
- *  2. пропуск шага при продолжении — активности A нет, а есть шаг, который у объектов с обоими
- *     шагами идёт после A в ≥ 90 % случаев (A встречается у ≥ 50 % объектов типа);
- *  3. кратность связи выше нормы — у ≥ 90 % объектов A ровно один связанный B, а у этих ≥ 2;
- *  4. долгое ожидание перед шагом — выше Q3 + 1.5·IQR, ≥ 20 наблюдений;
- *  5. незавершённые — последний шаг не последний шаг главного маршрута типа;
- *  6. щупальце — шаг вне главного маршрута типа (раунд 2).
- * Раунд 5 — каталог бизнес-аномалий (docs/exam/round5-plan.md (г)):
- *  A3 нарушение порядка — B раньше A, когда у ≥ 90 % объектов с обоими шагами A раньше B (≥ 20);
- *  A4 шаг после закрытия — событие после финала главного маршрута, когда у ≥ 90 % дошедших до финала после него ничего нет;
- *  A8 нет обязательного связанного объекта — нет связи с типом, с которым связаны ≥ 95 % объектов типа (≥ 20);
- *  A9 разделение обязанностей — один исполнитель сделал в случае два шага, которые у ≥ 95 % случаев с обоими шагами делают разные (≥ 20).
+ * General detectors for every type with events:
+ *  1. step repeat — an activity occurs ≥ 2 times for an object;
+ *  2. step skip with continuation — activity A is missing, while there is a step that, for objects with both
+ *     steps, comes after A in ≥ 90 % of cases (A occurs for ≥ 50 % of the objects of the type);
+ *  3. relationship multiplicity above the norm — ≥ 90 % of objects A have exactly one related B, and these have ≥ 2;
+ *  4. long waiting before a step — above Q3 + 1.5·IQR, ≥ 20 observations;
+ *  5. unfinished — the last step is not the last step of the type's main route;
+ *  6. tentacle — a step outside the type's main route.
+ * Catalogue of business anomalies:
+ *  A3 order violation — B before A, when for ≥ 90 % of objects with both steps A comes before B (≥ 20);
+ *  A4 step after closing — an event after the final of the main route, when ≥ 90 % of those that reached the final have nothing after it;
+ *  A8 no mandatory related object — no link to a type that ≥ 95 % of the objects of the type are linked to (≥ 20);
+ *  A9 segregation of duties — one performer did two steps in a case that in ≥ 95 % of cases with both steps are done by different people (≥ 20).
  */
 /**
- * `resources` — типы-ресурсы, ПОДТВЕРЖДЁННЫЕ человеком (раунд 8, решение владельца): только их объекты
- * считаются исполнителями в A9. Эвристика `resourceTypes` исполнителя не назначает.
+ * `resources` — resource types CONFIRMED by a human: only their objects
+ * count as performers in A9. The `resourceTypes` heuristic does not assign a performer.
  */
 export function anomalies(ix: LogIndex, main?: string, resources: readonly string[] = [], nonCase?: ReadonlySet<string>, service: readonly string[] = []): Anomaly[] {
   return anomalyScan(ix, main, resources, nonCase, service).anomalies;
 }
 
-/** Все находки детекторов: у меньшинства (< 50 % объектов типа) — аномалии, у большинства — системные. */
+/** All detector findings: in a minority (< 50 % of the objects of the type) — anomalies, in the majority — system findings. */
 export function anomalyScan(ix: LogIndex, main?: string, resources: readonly string[] = [], nonCase?: ReadonlySet<string>, service: readonly string[] = [], norms: readonly CoreRule[] = []): { anomalies: Anomaly[]; system: SystemFinding[] } {
   const out: Anomaly[] = [];
   const acts = activitiesPerType(ix);
-  // раунд 3 (ревью): у типа-ресурса повтор шага — его работа, а не переделка; раунд 6 — и у справочника («не случай»)
-  // В1: с решениями аналитика — ТОЛЬКО подтверждённый «не случай»; без них — эвристика (запасной путь)
+  // for a resource type a step repeat is its work, not rework; the same holds for a reference list ("not a case").
+  // With the analyst's decisions — ONLY a confirmed "not a case"; without them — the heuristic (the fallback path)
   const res = nonCase ?? (main === undefined ? new Set<string>() : nonCaseTypes(ix, main, resources));
   for (const [type, ids] of [...ix.withEvents].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-    // раунд 7 (ревью M-1): у «не случая» аномалий не ищем вовсе
+    // anomalies are not looked for in a "not a case" type at all
     if (res.has(type)) continue;
-    // 1. повторы
+    // 1. repeats
     const rep = new Map<string, string[]>();
     const has = new Map<string, Set<string>>();
     for (const id of ids) {
@@ -588,7 +588,7 @@ export function anomalyScan(ix: LogIndex, main?: string, resources: readonly str
       }
     }
     for (const [a, xs] of rep) out.push(anomaly('repeat', [a], `повтор «${a}»`, type, xs, `${xs.length} из ${ids.length} объектов «${type}» — «${a}» ≥ 2 раз`));
-    // 2. пропуск при продолжении
+    // 2. skip with continuation
     for (const a of acts.get(type) ?? []) {
       const withA = has.get(a)!;
       if (withA.size < 0.5 * ids.length || withA.size === ids.length) continue;
@@ -610,7 +610,7 @@ export function anomalyScan(ix: LogIndex, main?: string, resources: readonly str
       const miss = ids.filter((id) => !withA.has(id) && ix.life.get(id)!.some((s) => later.includes(s.type)));
       if (miss.length > 0) out.push(anomaly('skip', [a], `пропущен «${a}», процесс пошёл дальше`, type, miss, `нет «${a}», но есть ${later.map((x) => `«${x}»`).join(', ')} (обычно после «${a}»)`, undefined, later));
     }
-    // 6. щупальца (раунд 2): шаг вне главного маршрута типа — механизм `logMap.tentacles`
+    // 6. tentacles: a step outside the type's main route — the `logMap.tentacles` mechanism
     const mainline = new Set(mainRoute(ix, type));
     if (mainline.size > 0) {
       for (const a of acts.get(type) ?? []) {
@@ -619,17 +619,17 @@ export function anomalyScan(ix: LogIndex, main?: string, resources: readonly str
         if (xs.length > 0 && xs.length < ids.length) out.push(anomaly('tentacle', [a], `щупальце: «${a}» вне главного маршрута`, type, xs, `${xs.length} из ${ids.length} объектов «${type}» — шаг «${a}», которого нет в главном маршруте`));
       }
     }
-    // 4. долгое ожидание
+    // 4. long waiting
     for (const [a, xs] of waitsBefore(ix, type)) {
       if (xs.length < 20) continue;
       const q1 = percentile(xs.map((x) => x.h), 0.25);
       const q3 = percentile(xs.map((x) => x.h), 0.75);
       const hi = q3 + 1.5 * (q3 - q1);
       const strict = xs.filter((x) => x.h > hi).map((x) => x.id);
-      // раунд 3 (ревью): записи «> Q3» нет — четверть всех случаев аномалией по смыслу не является
+      // there is no "> Q3" record — a quarter of all cases is not an anomaly in any meaningful sense
       if (strict.length > 0) out.push(anomaly('wait', [a], `долгое ожидание перед «${a}» (> Q3 + 1.5·IQR)`, type, strict, `порог ${hi.toFixed(2)} ч, Q3 ${q3.toFixed(2)} ч`, waitBase(xs)));
     }
-    // A3 нарушение порядка (раунд 6): только соседние шаги главного маршрута типа-случая, по первым вхождениям
+    // A3 order violation: only adjacent steps of the main route of a case type, by first occurrences
     const firstPos = new Map<string, Map<string, number>>();
     for (const id of ids) {
       const fp = new Map<string, number>();
@@ -640,7 +640,7 @@ export function anomalyScan(ix: LogIndex, main?: string, resources: readonly str
     const seenPair = new Set<string>();
     for (let q = 1; q < ml.length; q++) {
       const a = ml[q - 1]!; const b = ml[q]!;
-      // раунд 7 (ревью L-1): повтор шага в маршруте не подряд — та же пара, одна запись
+      // a step repeated non-consecutively in the route — the same pair, one record
       if (a === b || seenPair.has(`${a}\u0000${b}`)) continue;
       seenPair.add(`${a}\u0000${b}`);
       let both = 0; let ab = 0;
@@ -654,9 +654,9 @@ export function anomalyScan(ix: LogIndex, main?: string, resources: readonly str
       }
       if (both >= 20 && ab / both >= 0.9 && bad.length > 0) out.push(anomaly('order', [b, a], `порядок нарушен: «${b}» раньше «${a}»`, type, bad, `у ${ab} из ${both} объектов «${a}» раньше «${b}»`, both));
     }
-    // 5. незавершённые
+    // 5. unfinished
     const route = mainRoute(ix, type);
-    // A4 шаг после закрытия
+    // A4 step after closing
     if (route.length >= 2) {
       const fin = route.at(-1)!;
       const reached = ids.filter((id) => ix.life.get(id)!.some((s) => s.type === fin));
@@ -669,7 +669,7 @@ export function anomalyScan(ix: LogIndex, main?: string, resources: readonly str
       if (un.length > 0 && un.length < ids.length) out.push(anomaly('unfinished', [fin], `не дошёл до «${fin}»`, type, un, `последний шаг главного маршрута — «${fin}»`));
     }
   }
-  // 3. кратность связи: соседи через O2O (в обе стороны) и общие события
+  // 3. relationship multiplicity: neighbours through O2O (both directions) and shared events
   const nb = neighbours(ix);
   const types = [...new Set(ix.typeOf.values())].sort();
   for (const ta of types) for (const tb of types) {
@@ -686,11 +686,11 @@ export function anomalyScan(ix: LogIndex, main?: string, resources: readonly str
     const many = per.filter(([, k]) => k >= 2).map(([id]) => id);
     if (many.length > 0) out.push(anomaly('multiplicity', [], `у «${ta}» несколько «${tb}» при норме один`, ta, many, `${one} из ${per.length} связаны ровно с одним «${tb}»`, per.length));
   }
-  // A8 нет обязательного связанного объекта (по объектам С событиями)
+  // A8 no mandatory related object (over objects WITH events)
   for (const ta of types) {
     if (res.has(ta)) continue;
-    // раунд 6 (ревью M2): только объекты, дошедшие до финала главного маршрута — у недошедших связи может не быть
-    // просто потому, что лог кончился (цензура)
+    // only objects that reached the final of the main route — those that did not may lack the link
+    // simply because the log ended (censoring)
     const route = mainRoute(ix, ta);
     const fin = route.length >= 2 ? route.at(-1)! : null;
     const own = (ix.withEvents.get(ta) ?? []).filter((id) => fin === null || ix.life.get(id)!.some((s) => s.type === fin));
@@ -701,10 +701,10 @@ export function anomalyScan(ix: LogIndex, main?: string, resources: readonly str
       if (without.length > 0 && (own.length - without.length) / own.length >= 0.95) out.push(anomaly('no-link', [], `нет связанного «${tb}»`, ta, without, `${own.length - without.length} из ${own.length} объектов «${ta}» связаны с «${tb}»`, own.length));
     }
   }
-  // A9 разделение обязанностей: исполнитель события — атрибут resource или объект типа-ресурса
+  // A9 segregation of duties: the performer of an event is the resource attribute or an object of a resource type
   if (main !== undefined) {
     const rset = new Set(resources);
-    // В4 (ревью): подтверждённая служебная учётка — не исполнитель-человек, в разделении обязанностей не участвует
+    // a confirmed service account is not a human performer and takes no part in segregation of duties
     const svc = new Set(service);
     const doer = new Map<string, string>();
     for (const e of ix.m.events) {
@@ -713,7 +713,7 @@ export function anomalyScan(ix: LogIndex, main?: string, resources: readonly str
       if (who !== undefined && !svc.has(who)) doer.set(e.id, who);
     }
     if (doer.size > 0) for (const [type, ids] of ix.withEvents) {
-      // раунд 8: A9 — только у типов-случаев (ни подтверждённый ресурс, ни «не случай»)
+      // A9 — only for case types (neither a confirmed resource nor "not a case")
       if (rset.has(type) || res.has(type)) continue;
       const tacts = acts.get(type) ?? [];
       for (let i = 0; i < tacts.length; i++) for (let j = i + 1; j < tacts.length; j++) {
@@ -732,8 +732,8 @@ export function anomalyScan(ix: LogIndex, main?: string, resources: readonly str
       }
     }
   }
-  // Н30-5 (ревью M-2): находка у большинства объектов типа — не аномалия; решение 30.09 — и не пропадает:
-  // уходит в системные находки с пометкой класса детектора
+  // a finding in the majority of objects of a type is not an anomaly; it is not lost either:
+  // it goes to system findings labelled with the detector class
   const n = (a: Anomaly): number => BASE.get(a) ?? ix.withEvents.get(a.object_type)?.length ?? Infinity;
   return {
     anomalies: out.filter((a) => a.count < 0.5 * n(a)),
@@ -747,7 +747,7 @@ export function anomalyScan(ix: LogIndex, main?: string, resources: readonly str
       const sf: SystemFinding = norm === undefined
         ? { ...a, share: a.count / n(a), kind: PROC, note: `${share} — ${SYSTEM_NOTE}${candNote}`, ...cand }
         : { ...a, share: a.count / n(a), kind: RULE, note: `${share} — не соблюдается правило «${norm.text}» (${norm.sources.map((x) => x.note ?? x.kind).join('; ')})`, norm: { rule: norm.id, source: norm.sources.map((x) => x.note ?? x.kind).join('; ') } };
-      // системная находка — копия: детектор и шаги переходят к ней (иначе сверка по копии слепа)
+      // a system finding is a copy: the detector and the steps are carried over to it (otherwise matching on the copy is blind)
       DETECTOR.set(sf, DETECTOR.get(a)!);
       STEPS.set(sf, STEPS.get(a) ?? []);
       if (RELATED.has(a)) RELATED.set(sf, RELATED.get(a)!);
@@ -756,11 +756,11 @@ export function anomalyScan(ix: LogIndex, main?: string, resources: readonly str
   };
 }
 
-/* ───────────── обратный прогон ───────────── */
+/* ───────────── replay ───────────── */
 
 export interface ReplayMetrics { cycle_time_h: { mean: number; p50: number; p90: number }; throughput_per_week: number; wip: number }
 
-/** Метрики типа по логу (criteria §0): цикл, пропускная способность, WIP. */
+/** Metrics of a type from the log: cycle time, throughput, WIP. */
 export function logMetricsOf(ix: LogIndex, type: string): ReplayMetrics {
   const ids = ix.withEvents.get(type) ?? [];
   const cyc = ids.map((id) => { const l = ix.life.get(id)!; return (l.at(-1)!.t - l[0]!.t) / H; });
@@ -769,15 +769,15 @@ export function logMetricsOf(ix: LogIndex, type: string): ReplayMetrics {
 }
 
 /**
- * Обратный прогон по ТРАССЕ лога, без конкуренции за ресурсы (ожидания уже содержат очередь):
- *  • поступления — времена первых событий лога как есть (trace-driven); поэтому пропускная
- *    способность прогона равна логу ПО ПОСТРОЕНИЮ — это сказано в выходе (`REPLAY_NOTE`), а не
- *    выдаётся за результат модели (второе ревью: процесс восстановления из интервалов завышал её
- *    при пакетных поступлениях на 19–33 % и раздувал разброс по seed на малых логах);
- *  • время цикла случая — выборкой из случаев лога ЦЕЛИКОМ (донор: вариант маршрута берётся с
- *    частотой лога, связь «долгий шаг ↔ долгий следующий» не рвётся);
- *  • WIP — Σ(время цикла) / окно, как в §0.
- * Seed — mulberry32; `reps` реплик (по умолчанию 20) — шум падает как 1/√reps.
+ * Replay along the log TRACE, without competition for resources (the waits already contain the queue):
+ *  • arrivals — the times of the first events of the log as they are (trace-driven); so the throughput
+ *    of the replay equals the log BY CONSTRUCTION — this is stated in the output (`REPLAY_NOTE`) and not
+ *    presented as a model result (a renewal process built from the intervals overstated it
+ *    by 19–33 % with batch arrivals and inflated the spread across seeds on small logs);
+ *  • the cycle time of a case — by sampling WHOLE cases of the log (a donor: the route variant is taken with
+ *    the log's frequency, and the link "a long step ↔ a long next one" is not broken);
+ *  • WIP — Σ(cycle time) / window.
+ * The seed is mulberry32; `reps` replications (20 by default) — the noise falls as 1/√reps.
  */
 export const REPLAY_REPS = 20;
 
@@ -789,12 +789,12 @@ export function replay(ix: LogIndex, type: string, seed: number, reps = REPLAY_R
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)]!;
   const win = (ix.t1 - ix.t0) / H;
   if (ids.length === 0) return { cycle_time_h: stats([]), throughput_per_week: 0, wip: 0 };
-  // случай лога = (вариант, полный вектор длительностей) — донор берётся целиком
+  // a log case = (variant, the full vector of durations) — the donor is taken whole
   const cycles = ids.map((id) => { const l = ix.life.get(id)!; return (l.at(-1)!.t - l[0]!.t) / H; });
   const cyc: number[] = [];
   let sum = 0;
   for (let rep = 0; rep < reps; rep++) {
-    // по трассе: столько случаев, сколько поступило в логе
+    // along the trace: as many cases as arrived in the log
     for (let i = 0; i < ids.length; i++) {
       const c = pick(cycles);
       cyc.push(c);
@@ -804,7 +804,7 @@ export function replay(ix: LogIndex, type: string, seed: number, reps = REPLAY_R
   return { cycle_time_h: stats(cyc), throughput_per_week: ids.length / (win / WEEK_H), wip: sum / reps / win };
 }
 
-/** Подлог: случайные `fraction` объектов главного типа (seed) и все события, где они участвуют. */
+/** A sub-log: a random `fraction` of the main-type objects (seed) and all events they take part in. */
 export function sampleLog(m: Ocel, main: string, fraction: number, seed: number): Ocel {
   const rng = mulberry32(seed);
   const ids = m.objects.filter((o) => o.type === main).map((o) => o.id).sort();
@@ -813,27 +813,27 @@ export function sampleLog(m: Ocel, main: string, fraction: number, seed: number)
   const drop = new Set(ids.filter((id) => !keep.has(id)));
   const events = m.events.filter((e) => {
     const mains = e.relationships.filter((r) => keep.has(r.objectId) || drop.has(r.objectId));
-    // раунд 2: событие без объектов главного типа остаётся — оно не связано с выброшенными
+    // an event without main-type objects stays — it is not related to the dropped ones
     return mains.length === 0 || mains.some((r) => keep.has(r.objectId));
   });
-  // второе ревью: объекты НЕ главного типа не выбрасываются (иначе объект без событий пропадал,
-  // а O2O оставленных заказов на него висели); выбрасываются только 20 % главного
+  // objects NOT of the main type are not dropped (otherwise an object without events disappeared
+  // and the O2O links of kept orders to it dangled); only 20 % of the main type is dropped
   const objects = m.objects.filter((o) => o.type !== main || keep.has(o.id))
     .map((o) => ({ ...o, relationships: o.relationships.filter((r) => !drop.has(r.objectId)) }));
-  // раунд 3 (ревью): ссылки оставленных событий на выброшенные объекты снимаются — без висячих E2O
+  // references of kept events to dropped objects are removed — no dangling E2O
   return { ...m, objects, events: events.map((e) => ({ ...e, relationships: e.relationships.filter((r) => !drop.has(r.objectId)) })) };
 }
 
-/* ───────────── люди ───────────── */
+/* ───────────── people ───────────── */
 
 export interface People { resources: string[]; rare_resources: string[]; matrix: Array<{ resource: string; activity: string; count: number }>; service_accounts: string[] }
 
 /**
- * Ресурс — атрибут события `resource`, если он есть в логе (матрица — механизмом инструмента
- * `peopleMatrixFromLog`, служебные в матрице ОСТАЮТСЯ: матрица — данные); иначе объекты типов-ресурсов.
- * Служебные аккаунты (решение владельца, раунд 5) — ТОЛЬКО по явному списку `service`, подтверждённому
- * человеком; подсказка `serviceCandidates` в выход не идёт. Нет списка — `[]`.
- * Типы-ресурсы (раунд 8) — так же: только явный список `confirmedTypes`; без него объектов-исполнителей нет.
+ * A resource is the event attribute `resource` if the log has it (the matrix is built by the tool's
+ * `peopleMatrixFromLog`, and service accounts STAY in the matrix: the matrix is data); otherwise objects of resource types.
+ * Service accounts — ONLY by the explicit `service` list confirmed
+ * by a human; the `serviceCandidates` hint does not go to the output. No list — `[]`.
+ * Resource types work the same way: only the explicit `confirmedTypes` list; without it there are no performer objects.
  */
 export function people(ix: LogIndex, main: string, service: readonly string[] = [], confirmedTypes: readonly string[] = []): People {
   const hasAttr = ix.m.events.some((e) => e.attributes.some((a) => a.name === 'resource' && actorValue(a.value) !== ''));
@@ -842,7 +842,7 @@ export function people(ix: LogIndex, main: string, service: readonly string[] = 
     const lm = peopleMatrixFromLog(ix.m, { actorAttr: 'resource', processOf: (e) => e.type, isService: () => false });
     for (const [who, row] of Object.entries(lm.people)) for (const [act, k] of Object.entries(row)) cells.set(JSON.stringify([who, act]), k);
   } else {
-    // раунд 8: объекты-исполнители — только типов из ПОДТВЕРЖДЁННОГО списка; эвристика — лишь кандидаты
+    // performer objects — only of types from the CONFIRMED list; the heuristic gives candidates only
     const rt = new Set(confirmedTypes);
     for (const e of ix.m.events) for (const oid of new Set(e.relationships.map((r) => r.objectId))) {
       if (!rt.has(ix.typeOf.get(oid) ?? '')) continue;
@@ -857,28 +857,28 @@ export function people(ix: LogIndex, main: string, service: readonly string[] = 
   return { resources, rare_resources: [], matrix, service_accounts: resources.filter((r) => confirmed.has(r)) };
 }
 
-/* ───────────── петли ───────────── */
+/* ───────────── loops ───────────── */
 
 export const STABILITY_SUBSAMPLES = 10;
 export const STABILITY_KEEP = 8;
-/** Первый seed подвыборок отбора (обоснование 4.1): 11…20, не пересекается с прогонами 7_stability (1…6). */
+/** The first seed of the selection subsamples: 11…20, which does not overlap with the 7_stability runs (1…6). */
 export const STABILITY_SEED0 = 11;
 
-/** Связь двух метрик тождества Литтла (`LITTLE_METRICS` из log-loops) — вероятно механическая. */
+/** A link between two metrics of Little's identity (`LITTLE_METRICS` from log-loops) is probably mechanical. */
 export const LITTLE_NOTE = 'вероятна механическая связь: обе метрики — из тождества Литтла (WIP = объём × время цикла)';
 
-/** Ключ связи «from → to». */
+/** Key of a link "from → to". */
 export const linkKey = (l: { from: string; to: string; sign?: number }): string => `${l.from}\u0000${l.to}\u0000${l.sign === undefined ? '' : Math.sign(l.sign)}`;
 
 /**
- * Отбор по устойчивости: связь устойчива, если находится в ≥ `keep` из наборов связей подвыборок.
- * Чистый счёт — подвыборки строит вызывающий.
+ * Selection by stability: a link is stable if it is found in ≥ `keep` of the link sets of the subsamples.
+ * A pure count — the caller builds the subsamples.
  */
 export function stableLinkKeys(sets: ReadonlyArray<ReadonlyArray<{ from: string; to: string }>>, keep = STABILITY_KEEP): Set<string> {
   return new Set([...linkHits(sets)].filter(([, c]) => c >= keep).map(([k]) => k));
 }
 
-/** Сколько подвыборок нашли каждую связь (дубль внутри одного набора — один раз). */
+/** How many subsamples found each link (a duplicate within one set counts once). */
 export function linkHits(sets: ReadonlyArray<ReadonlyArray<{ from: string; to: string }>>): Map<string, number> {
   const hits = new Map<string, number>();
   for (const links of sets) for (const key of new Set(links.map(linkKey))) hits.set(key, (hits.get(key) ?? 0) + 1);
@@ -888,9 +888,9 @@ export function linkHits(sets: ReadonlyArray<ReadonlyArray<{ from: string; to: s
 export type MetricsOpts = Parameters<typeof logMetrics>[2];
 
 /**
- * Ряды подвыборки k (раунд 3, ревью): 80 % объектов главного типа, seed k, ряды пересчитываются заново.
- * Обоснование 4.1: отбор идёт на seed 11…20 — ни одна подвыборка не совпадает с прогонами 7_stability. Прежние NaN-дни проверяли устойчивость к пропускам:
- * ряд с 15–30 % своих пропусков переходил порог «больше половины пропусков» и выбывал.
+ * Series of subsample k: 80 % of the main-type objects, seed k, the series are recomputed from scratch.
+ * The selection runs on seeds 11…20 — no subsample coincides with the 7_stability runs. An earlier approach with NaN days
+ * tested robustness to gaps instead: a series with 15–30 % of its own gaps crossed the "more than half missing" threshold and dropped out.
  */
 export function subsampleSeries(m: Ocel, main: string, opts: MetricsOpts, k: number): LogSeries {
   return logMetrics(sampleLog(m, main, 0.8, k), main, opts);
@@ -898,25 +898,25 @@ export function subsampleSeries(m: Ocel, main: string, opts: MetricsOpts, k: num
 
 export interface LoopOut { id: string; kind: 'feedback' | 'rework' | 'link'; object_type: string; from: string | null; to: string | null; activities: string[]; strength: number | null; description: string; sign?: number; loop_type?: 'reinforcing' | 'balancing'; link_signs?: number[] }
 
-/** Обоснование 4.2: «та же» связь/петля — тот же id И тот же знак связи / тип петли. */
+/** "The same" link/loop means the same id AND the same link sign / loop type. */
 export const loopMatchKey = (l: Pick<LoopOut, 'id' | 'sign' | 'loop_type' | 'link_signs'>): string =>
   `${l.id}\u0000${l.sign === undefined ? '' : Math.sign(l.sign)}\u0000${l.loop_type ?? ''}\u0000${(l.link_signs ?? []).map((x) => Math.sign(x)).join(',')}`;
 
 /**
- * Повторные циклы — повтор шага у объекта (≥ 1 % объектов типа, чтобы единичный сбой не
- * становился «циклом»); связи и петли-кандидаты — механизм инструмента `loopCandidates` по
- * дневным рядам главного типа (числовые атрибуты главного типа с временем — тоже ряды).
+ * Rework cycles — a step repeat for an object (≥ 1 % of the objects of the type, so that a single failure does not
+ * become a "cycle"); links and candidate loops — the tool's `loopCandidates` mechanism on
+ * the daily series of the main type (numeric attributes of the main type with a time are series too).
  */
 export function loops(ix: LogIndex, main: string, confirmed: readonly string[] = [], nonCase?: ReadonlySet<string>, service: readonly string[] = []): LoopOut[] {
   return loopScan(ix, main, confirmed, nonCase, service).loops;
 }
 
-/** Петли-находки и неустойчивые связи/петли (решение 30.09: не находка, а пометка «нестабильно»). */
+/** Loop findings and unstable links/loops (an unstable one is not a finding but carries the label "unstable"). */
 export function loopScan(ix: LogIndex, main: string, confirmed: readonly string[] = [], nonCase?: ReadonlySet<string>, service: readonly string[] = []): { loops: LoopOut[]; unstable: UnstableLoop[] } {
   const out: LoopOut[] = [];
   const res = nonCase ?? nonCaseTypes(ix, main, confirmed);
   for (const [type, ids] of [...ix.withEvents].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-    // раунд 3 (ревью): у типа-ресурса повтор шага — работа, а не повторный цикл; раунд 6 — и у справочника
+    // for a resource type a step repeat is work, not a rework cycle; the same holds for a reference list
     if (res.has(type)) continue;
     const rep = new Map<string, number>();
     for (const id of ids) {
@@ -937,12 +937,12 @@ export function loopScan(ix: LogIndex, main: string, confirmed: readonly string[
 
 export const UNSTABLE = 'нестабильно';
 export interface UnstableLoop extends LoopOut { stability: typeof UNSTABLE; hits: number | null; of: number | null }
-/** Ревью (3.1): устойчивая в подвыборках, но нет в прогоне на 80 % (seed 6) — не находка. */
+/** Stable across subsamples but absent from the run on 80 % (seed 6) — not a finding. */
 export const NOT_IN_80 = `${UNSTABLE}: нет в прогоне на подвыборке 80 % (seed 6) — не находка`;
 
 /**
- * Находки петель/связей = устойчивые И повторившиеся в прогоне на 80 %. Остальные кандидаты — в нестабильные.
- * Повторные циклы (rework) — подсчёт по объектам, не кандидат: правило к ним не применяется.
+ * Loop/link findings = stable AND repeated in the run on 80 %. The other candidates go to the unstable ones.
+ * Rework cycles are a count over objects, not a candidate: the rule does not apply to them.
  */
 export function requireIn80(loopsFull: readonly LoopOut[], unstable: readonly UnstableLoop[], in80: readonly LoopOut[]): { loops: LoopOut[]; unstable: UnstableLoop[] } {
   const seen = new Set(in80.map(loopMatchKey));
@@ -954,8 +954,8 @@ export function requireIn80(loopsFull: readonly LoopOut[], unstable: readonly Un
 }
 
 /**
- * Дополнение `stableLoopOut`: связи и петли, НЕ прошедшие отбор по устойчивости. Не находки — пометка
- * «нестабильно» и довод «в k из N подвыборок» (у петли — по самому слабому звену).
+ * The complement of `stableLoopOut`: links and loops that did NOT pass the stability selection. Not findings — the label
+ * "unstable" and the argument "in k of N subsamples" (for a loop — by its weakest link).
  */
 export function unstableLoopOut(
   lc: { links: LaggedLink[]; candidates: LoopCandidate[] },
@@ -979,7 +979,7 @@ export function unstableLoopOut(
   return out;
 }
 
-/** Настройки рядов для петель: дневные, все шаги, числовые атрибуты главного типа; служебные (подтверждённые) — не люди. */
+/** Series settings for loops: daily, all steps, numeric attributes of the main type; (confirmed) service accounts are not people. */
 export function loopMetricsOpts(ix: LogIndex, main: string, service: readonly string[] = []): MetricsOpts {
   const mt = ix.m.objectTypes.find((t) => t.name === main);
   const attrs = (mt?.attributes ?? []).filter((a) => a.type === 'float' || a.type === 'integer').map((a) => a.name);
@@ -988,15 +988,15 @@ export function loopMetricsOpts(ix: LogIndex, main: string, service: readonly st
   return { period: 'day', route: { kind: 'all' }, attrs, ...(hasActor ? { actorAttr: 'resource', isService: (w: string) => svc.has(w) } : {}) };
 }
 
-/** Ряды 10 подвыборок (80 % объектов главного типа, seed 11…20) — для отбора по устойчивости. */
+/** Series of 10 subsamples (80 % of the main-type objects, seeds 11…20) — for the stability selection. */
 export function stabilitySeries(m: Ocel, main: string, opts: MetricsOpts): LogSeries[] {
   return Array.from({ length: STABILITY_SUBSAMPLES }, (_, i) => subsampleSeries(m, main, opts, STABILITY_SEED0 + i));
 }
 
 /**
- * Применение отбора по устойчивости (второе ревью — вынесено, чтобы стеречь МЕСТО применения):
- * связь выдаётся, если устойчива; петля — если устойчивы ВСЕ её звенья. Пометки: своя пометка
- * связи, «вероятна механическая связь» — если обе метрики из тождества Литтла; у петли — её пометка.
+ * Applying the stability selection (extracted so that tests can guard the PLACE where it is applied):
+ * a link is reported if it is stable; a loop — if ALL its links are stable. Notes: the link's own note,
+ * "probably a mechanical link" if both metrics come from Little's identity; for a loop — its note.
  */
 const linkText = (l: LaggedLink): string => {
   const notes = [...(l.note !== undefined ? [l.note] : []), ...(LITTLE_METRICS.has(l.from) && LITTLE_METRICS.has(l.to) ? [LITTLE_NOTE] : [])];
