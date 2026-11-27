@@ -15,7 +15,7 @@ import type { VarError } from './types';
 
 const g = (o: Record<string, string[]>) => new Map(Object.entries(o));
 
-/** формулы задаются словарём: key → f(get) */
+/** formulas are given as a dictionary: key → f(get) */
 type F = (get: (k: string) => Val) => Val;
 function runner(fs: Record<string, F>) {
   const calls: string[] = [];
@@ -48,7 +48,7 @@ describe('instKey', () => {
 
 describe('sccs', () => {
   it('петля, самопетля и одиночки; зависимости раньше зависимых', () => {
-    // a ← b ← c ↔ d ; e самопетля ← a
+    // a ← b ← c ↔ d ; e is a self-loop ← a
     const deps = g({ b: ['a'], c: ['b', 'd'], d: ['c'], e: ['e', 'a'], a: [] });
     const comps = sccs(deps);
     expect(comps.map((c) => c.join(','))).toEqual(
@@ -94,12 +94,12 @@ describe('plan', () => {
     );
   });
   it('круг через накопитель — viaStock:true, рёбра накопителя внутри круга разорваны', () => {
-    // q (очередь, накопитель) зависит от inflow и out; out зависит от q
+    // q (a queue, a stock) depends on inflow and out; out depends on q
     const steps = plan(g({ q: ['out', 'inflow'], out: ['q'], inflow: [] }), new Set(['q']));
     const loop = steps.find((s) => s.kind === 'loop') as Extract<PlanStep, { kind: 'loop' }>;
     expect(loop.viaStock).toBe(true);
     expect(loop.keys).toEqual(['out', 'q']);
-    // внутри: накопитель — хранимый одиночка, затем out; итерации нет
+    // inside: the stock is a stored singleton, then out; no iteration
     expect(loop.inner).toEqual([
       { kind: 'single', key: 'q', deps: ['out', 'inflow'], stored: true },
       { kind: 'single', key: 'out', deps: ['q'] },
@@ -117,7 +117,7 @@ describe('recompute', () => {
   });
 
   it('changed: пересчитываются ТОЛЬКО зависимые, остальное из prev (счётчик вызовов)', () => {
-    // a → b → c ; x → y (независимая ветка)
+    // a → b → c ; x → y (an independent branch)
     const deps = g({ a: [], b: ['a'], c: ['b'], x: [], y: ['x'] });
     let aVal = 1;
     const fs: Record<string, F> = {
@@ -134,7 +134,7 @@ describe('recompute', () => {
     const second = recompute(p, r2.compute, { changed: ['a'], prev: first });
     expect(r2.calls.sort()).toEqual(['a', 'b', 'c']);
     expect(second.get('c')).toBe(50);
-    expect(second.get('y')).toBe(10); // из prev, без вызова
+    expect(second.get('y')).toBe(10); // from prev, without a call
   });
 
   it('сходящаяся петля: x = 0.5·y + 1, y = 0.5·x + 1 → x = y = 2', () => {
@@ -154,7 +154,7 @@ describe('recompute', () => {
       expect(e.code).toBe('cycle-no-converge');
       expect(e.refs).toEqual([{ varId: 'x', target: '' }, { varId: 'y', target: '' }]);
     }
-    // вниз течёт как missing-input с причиной
+    // flows downstream as missing-input with the reason
     const z = out.get('z') as VarError;
     expect(z.code).toBe('missing-input');
     expect(z.message).toContain('cycle-no-converge');
@@ -162,13 +162,13 @@ describe('recompute', () => {
   });
 
   it('петля через накопитель НЕ итерируется: накопитель берёт сохранённое значение', () => {
-    // out = q + 1 ; q = out * 2 (накопитель). Без разрыва это расходящийся круг.
+    // out = q + 1 ; q = out * 2 (a stock). Without a break this is a diverging cycle.
     const deps = g({ q: ['out'], out: ['q'] });
     const r = runner({ q: (get) => num(get('out')) * 2, out: (get) => num(get('q')) + 1 });
     const out = recompute(plan(deps, new Set(['q'])), r.compute, { prev: new Map([['q', 5]]) });
     expect(out.get('q')).toBe(5);
     expect(out.get('out')).toBe(6);
-    expect(r.calls).toEqual(['out']); // накопитель не вычислялся, круг — один проход
+    expect(r.calls).toEqual(['out']); // the stock was not computed, the cycle is a single pass
   });
 
   it('накопитель в круге без сохранённого значения → missing-input вниз', () => {
@@ -202,7 +202,7 @@ describe('recompute', () => {
     const deps = new Map<string, string[]>();
     deps.set('n0', []);
     for (let i = 1; i < N; i++) deps.set(`n${i}`, [`n${i - 1}`]);
-    // и одна большая петля того же размера
+    // and one large loop of the same size
     const ring = new Map<string, string[]>();
     for (let i = 0; i < N; i++) ring.set(`r${i}`, [`r${(i + 1) % N}`]);
     expect(sccs(ring)).toHaveLength(1);

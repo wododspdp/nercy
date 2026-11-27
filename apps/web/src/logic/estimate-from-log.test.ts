@@ -4,12 +4,12 @@ import { estimateFromLog, netFromEstimates, observedConcurrency, InsufficientDat
 import { parseLog, type LogRecord } from './import-log.js';
 
 /**
- * Генератор лога НЕЗАВИСИМ от продукта: обычная M/M/c с дисциплиной FIFO,
- * написанная здесь в двадцать строк. Оценщик истины не видит — он получает
- * только то, что видел бы пользователь: моменты событий.
+ * The log generator is INDEPENDENT of the product: a plain M/M/c with FIFO discipline,
+ * written here in twenty lines. The estimator does not see the truth — it gets
+ * only what a user would see: event timestamps.
  *
- * Это и есть анти-циркулярность: если бы лог порождал тот же код, что и
- * оценивает, тест доказывал бы лишь согласие функции с самой собой.
+ * This is the anti-circularity: if the log were produced by the same code that
+ * estimates, the test would only prove that a function agrees with itself.
  */
 function simulateMMc(opts: {
   lambda: number; serviceMean: number; servers: number; horizon: number; seed: number;
@@ -20,7 +20,7 @@ function simulateMMc(opts: {
   const out: LogRecord[] = [];
   let t = exp(opts.lambda);
   while (t < opts.horizon) {
-    // самый рано освобождающийся прибор
+    // the server that frees up earliest
     let k = 0;
     for (let i = 1; i < freeAt.length; i++) if (freeAt[i]! < freeAt[k]!) k = i;
     const start = Math.max(t, freeAt[k]!);
@@ -75,7 +75,7 @@ describe('оценка параметров по синтетическому л
   });
 
   it('время В СИСТЕМЕ больше времени обслуживания — очередь не стёрта', () => {
-    // ρ = λτ = 0.72, значит ожидание заметное и W должно быть заметно больше τ
+    // ρ = λτ = 0.72, so the wait is noticeable and W must be noticeably larger than τ
     expect(node.leadMean!.value).toBeGreaterThan(node.serviceMean!.value * 1.5);
   });
 
@@ -86,10 +86,10 @@ describe('оценка параметров по синтетическому л
 
 describe('большой лог не роняет разбор', () => {
   /**
-   * Репро: `Math.min(...arr)` разворачивает массив в аргументы вызова, и на
-   * ~120k+ элементов V8 отвечает RangeError «Maximum call stack size exceeded».
-   * Настоящие выгрузки (CRM integrations, carrier tracking) именно такого порядка, так что это не
-   * теоретический край, а обычный рабочий файл.
+   * Repro: `Math.min(...arr)` spreads the array into call arguments, and at
+   * ~120k+ elements V8 answers with RangeError "Maximum call stack size exceeded".
+   * Real exports (CRM integrations, carrier tracking) are of exactly this size, so this is not
+   * a theoretical edge but an ordinary working file.
    */
   const BIG = 200_000;
 
@@ -101,7 +101,7 @@ describe('большой лог не роняет разбор', () => {
     }
     const parsed = parseLog(csv.join('\n'));
     expect(parsed.records).toHaveLength(BIG);
-    // до фикса падало здесь же, внутри estimateFromLog
+    // before the fix it failed right here, inside estimateFromLog
     const est = estimateFromLog(parsed.records, { seed: 1, bootstrapResamples: 20 });
     expect(est.nodes[0]!.count).toBe(BIG);
     expect(Number.isFinite(est.window.to)).toBe(true);
@@ -116,7 +116,7 @@ describe('число приборов оценивается снизу, а не
   });
 
   it('при низком спросе одновременность НИЖЕ числа приборов — и это честно', () => {
-    // спрос не загружает три прибора: наблюдать три занятых нечем
+    // demand does not load three servers: there is nothing to observe three busy ones with
     const recs = simulateMMc({ lambda: 0.2, serviceMean: 0.5, servers: 3, horizon: 500, seed: 11 });
     const seen = observedConcurrency(recs, 500);
     expect(seen).toBeLessThan(3);
@@ -148,13 +148,13 @@ describe('от лога до прогоняемой сети', () => {
     expect(net.source.lambda).toBeCloseTo(TRUE.lambda, 1);
     expect(net.stations[0]!.serviceMean).toBeCloseTo(TRUE.serviceMean, 1);
     expect(net.stations[0]!.servers).toBe(1);
-    // допущения не прячутся
+    // assumptions are not hidden
     expect(assumptions.join(' ')).toContain('оценка снизу');
   });
 
   it('параметры сети округляются: оценка с интервалом не имеет 15 значащих цифр', () => {
-    // детерминированный лог: cv обслуживания строго 0, но в float это ~2.7e-15,
-    // и узел показывал «cv=2.6925158695397073e-15»
+    // a deterministic log: service cv is strictly 0, but in float it is ~2.7e-15,
+    // and the node showed "cv=2.6925158695397073e-15"
     const recs: LogRecord[] = [];
     for (let i = 0; i < 30; i++) {
       recs.push({ node: 'A', arrival: i * 1.3, start: i * 1.3, end: i * 1.3 + 0.9, service: 0.9, censored: false });
@@ -167,7 +167,7 @@ describe('от лога до прогоняемой сети', () => {
   });
 
   it('лог без момента взятия в работу НЕ даёт выдумать τ', () => {
-    // created_at → closed_at: известно только время в системе
+    // created_at → closed_at: only the time in system is known
     const parsed = parseLog([
       'created_at,closed_at',
       '2026-07-28T10:00:00Z,2026-07-28T10:00:30Z',
@@ -199,7 +199,7 @@ describe('от лога до прогоняемой сети', () => {
 describe('диагнозы доезжают до пользователя', () => {
   it('нестационарный поток помечается как стоп', () => {
     const recs: LogRecord[] = [];
-    // первая половина окна — редко, вторая — часто
+    // the first half of the window — rarely, the second — often
     for (let t = 0; t < 100; t += 4) recs.push({ node: 'A', arrival: t, start: t, end: t + 0.2, service: 0.2, censored: false });
     for (let t = 100; t < 200; t += 0.5) recs.push({ node: 'A', arrival: t, start: t, end: t + 0.2, service: 0.2, censored: false });
     const est = estimateFromLog(recs, { seed: 6, window: { from: 0, to: 200 } });
@@ -232,7 +232,7 @@ describe('честность 07.11: заглушки оценки из журн�
   it('без момента взятия в работу: люди = 1 — «не задано»', () => {
     const recs = simulateMMc({ lambda: 1.0, serviceMean: 0.5, servers: 1, horizon: 4000, seed: 3 }).map((r) => ({ ...r, start: undefined }));
     let net;
-    try { net = netFromEstimates(estimateFromLog(recs as LogRecord[], { seed: 1 })).net; } catch { return; } // без τ сеть не строится — тоже честно
+    try { net = netFromEstimates(estimateFromLog(recs as LogRecord[], { seed: 1 })).net; } catch { return; } // without τ the network cannot be built — honest as well
     const id = net.stations[0]!.id;
     expect(net.stations[0]!.servers).toBe(1);
     expect(net.params?.[`${id}.servers`]?.tag).toBe('gap');
@@ -261,7 +261,7 @@ describe('Б1 шаг 2: «Свои данные» — числа журнала 
       expect(m.at).toBe(p === 'source.lambda' ? net.source.lambda : net.stations[0]!.serviceMean);
       expect(originOf(net, p).confidence).toBe('confirmed');
     }
-    // ревью 28b58b8 (LOW-2): КАЖДОЕ из четырёх чисел, которое журнал оценил, помечено (не только уже помеченные)
+    // EACH of the four numbers the log estimated is marked (not only those already marked)
     const all = ['source.lambda', 'source.cv', `${id}.serviceMean`, `${id}.serviceCv`];
     for (const p of all) {
       const o = originOf(net, p);
@@ -277,7 +277,7 @@ describe('Б1 шаг 2: «Свои данные» — числа журнала 
     const n = originOf(net, `${id}.serviceMean`).journal?.n ?? 0;
     expect(n).toBeGreaterThan(1);
     expect(n).toBeLessThan(CV_MIN_N);
-    // 44 визита: время и поток — замер (интервал годный), разброс — «условно» (нужно от 100)
+    // 44 visits: time and flow are measured (the interval is usable), variability is assumed (needs at least 100)
     expect(net.params![`${id}.serviceMean`]!.tag).toBe('measured');
     expect(net.params!['source.lambda']!.tag).toBe('measured');
     for (const p of [`${id}.serviceCv`, 'source.cv']) {

@@ -1,22 +1,22 @@
 /**
- * Ф51-Б5 — замки на разбор ряда для экрана.
+ * Locks for the series breakdown shown on screen.
  *
- * Главная сцена: НЕСТАЦИОНАРНЫЙ поток, где средняя загрузка спокойная, а
- * система половину суток стоит в перегрузе. Если бы средних хватало, весь блок
- * был бы не нужен, — значит замок обязан показать, где именно она врёт, ЧИСЛОМ.
+ * The main scene: a NON-STATIONARY flow where mean utilization is calm while
+ * the system spends half the day overloaded. If means were enough, none of this
+ * would be needed — so the lock must show exactly where the mean lies, AS A NUMBER.
  *
- * ⚠ Антициркулярность: доля времени в перегрузе сверяется с ПРЯМЫМ пересчётом
- * по ряду (другой маршрут, руками по точкам), автокорреляция — с поведением на
- * известных процессах (это закрыто в ядре), разрезы — с агрегатами прогона.
+ * ⚠ Anti-circularity: the share of time in overload is compared with a DIRECT recount
+ * over the series (another route, by hand over the points), autocorrelation — with behaviour on
+ * known processes (covered in the core), slices — with the run aggregates.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, type NetworkCfg, type RunResult } from '@ops/core';
 import { analyzeSeries, misleadingFirst, resolutionNote, OVERLOAD_THRESHOLD } from './series-analysis.js';
 
 /**
- * Сцена «прилив»: λ(t) = 0.72 + 0.62·sin(2πt/1440) при τ=1, c=1.
- * Средняя загрузка ≈ 0.72 («запас есть»), на гребне λ = 1.34 — очередь не
- * рассасывается. Ровно та ситуация, где среднее — самая вредная метрика.
+ * The "tide" scene: λ(t) = 0.72 + 0.62·sin(2πt/1440) at τ=1, c=1.
+ * Mean utilization ≈ 0.72 ("there is spare capacity"), at the crest λ = 1.34 — the queue does not
+ * drain. Exactly the situation where the mean is the most harmful metric.
  */
 function tideNet(): NetworkCfg {
   return {
@@ -33,7 +33,7 @@ function tideNet(): NetworkCfg {
   };
 }
 
-/** Стационарная сцена той же средней загрузки — контроль «а не всегда ли так». */
+/** A stationary scene with the same mean utilization — the control for "isn't it always like this". */
 function flatNet(): NetworkCfg {
   return {
     nodes: [
@@ -55,7 +55,7 @@ describe('Ф51-Б5: доля времени в перегрузе — то, че
   it('средняя спокойная, а перегруза — заметная доля окна (ЧИСЛА)', () => {
     expect(a!.meanUtilization).toBeLessThan(OVERLOAD_THRESHOLD);
     expect(a!.meanUtilization).toBeGreaterThan(0.6);
-    // ЗАМЕР (seed 20260805, окно 28 800, бакет 60): средняя 0.71, выше 0.9 — 39.4% окна
+    // MEASURED (seed 20260805, window 28 800, bucket 60): mean 0.71, above 0.9 — 39.4% of the window
     expect(a!.overload.share).toBeGreaterThan(0.25);
     expect(a!.meanMisleads).toBe(true);
     expect(a!.summary).toMatch(/средняя обманывает/);
@@ -64,7 +64,7 @@ describe('Ф51-Б5: доля времени в перегрузе — то, че
   it('на стационарной сцене той же средней вердикт ДРУГОЙ (замок не всегда красный)', () => {
     const [f] = analyzeSeries(flat, SERVERS);
     expect(f!.meanUtilization).toBeCloseTo(a!.meanUtilization, 1);
-    // при том же среднем стационарная сцена сидит в перегрузе в разы меньше
+    // at the same mean the stationary scene is overloaded several times less
     expect(f!.overload.share).toBeLessThan(a!.overload.share / 3);
   });
 
@@ -81,34 +81,34 @@ describe('Ф51-Б5: доля времени в перегрузе — то, че
 
   it('пики названы длительностью И глубиной, а эпизоды не склеены в один', () => {
     const o = a!.overload;
-    expect(o.episodes.length).toBeGreaterThan(5); // 20 приливов за окно
+    expect(o.episodes.length).toBeGreaterThan(5); // 20 tides per window
     expect(o.longest!.duration).toBeGreaterThan(o.bucket);
     expect(o.deepest!.depth).toBeGreaterThan(0.95);
     expect(o.heaviest!.excessArea).toBeGreaterThan(0);
-    // самый длинный эпизод короче окна: перегруз ПРИХОДИТ И УХОДИТ
+    // the longest episode is shorter than the window: overload COMES AND GOES
     expect(o.longest!.duration).toBeLessThan(o.total);
   });
 
   it('ГЛУБИНА живёт в очереди, а не в занятости: у ρ она всегда упирается в 1.00', () => {
     /**
-     * ЗАМЕР, из-за которого метрика раздвоена. `(busy+blocked)/c ≤ 1` по
-     * построению, поэтому «глубина пика занятости» равна 1.000 и на сцене с
-     * очередью 12.9, и на сцене с очередью 222.8 — как мера «насколько плохо»
-     * она пустая. Различает их только очередь.
+     * THE MEASUREMENT that made the metric split in two. `(busy+blocked)/c ≤ 1` by
+     * construction, so "the depth of the occupancy peak" equals 1.000 both on a scene with
+     * a queue of 12.9 and on a scene with a queue of 222.8 — as a measure of "how bad"
+     * it is empty. Only the queue tells them apart.
      */
     const f = analyzeSeries(flat, SERVERS)[0]!;
     expect(a!.overload.deepest!.depth).toBeCloseTo(1, 3);
     expect(f.overload.deepest!.depth).toBeCloseTo(1, 3);
-    expect(a!.peakQueue / f.peakQueue).toBeGreaterThan(10); // 222.8 против 12.9
+    expect(a!.peakQueue / f.peakQueue).toBeGreaterThan(10); // 222.8 against 12.9
   });
 
   it('пики ОЧЕРЕДИ различают сцены, которые по средней занятости неразличимы', () => {
     const f = analyzeSeries(flat, SERVERS)[0]!;
-    // средняя занятость одинаковая до второго знака
+    // mean occupancy is the same to the second digit
     expect(Math.abs(a!.meanUtilization - f.meanUtilization)).toBeLessThan(0.01);
-    // ЗАМЕР: очередь 41.00 против 1.89 — в 21.7 раза
+    // MEASURED: queue 41.00 against 1.89 — 21.7 times
     expect(a!.meanQueue / f.meanQueue).toBeGreaterThan(15);
-    // накопленный сверх нормы долг худшего наплыва: 98 985 против 1 271
+    // the accumulated above-norm debt of the worst surge: 98 985 against 1 271
     expect(a!.queueSpikes.heaviest!.excessArea / f.queueSpikes.heaviest!.excessArea).toBeGreaterThan(20);
     expect(a!.queueSpikes.heaviest!.duration).toBeGreaterThan(f.queueSpikes.heaviest!.duration);
     expect(a!.summary).toMatch(/заявко-единиц сверх нормы/);
@@ -122,7 +122,7 @@ describe('Ф51-Б5: доля времени в перегрузе — то, че
 
   it('доля ЗАВИСИТ ОТ РАЗРЕШЕНИЯ, и это сказано вслух', () => {
     const coarse = analyzeSeries(simulate(tideNet(), { ...RUN, telemetry: { bucket: 720 } }), SERVERS)[0]!;
-    // крупный бакет усредняет пик и показывает меньше перегруза — не баг, а разрешение
+    // a coarse bucket averages the peak and shows less overload — not a bug but resolution
     expect(coarse.overload.share).toBeLessThan(a!.overload.share);
     expect(coarse.bucket).toBe(720);
     expect(resolutionNote(60)).toMatch(/усредняется/);
@@ -193,7 +193,7 @@ describe('Ф51-Б5: разрезы на экране сходятся с агр�
     const vip = a!.byClass![0]!;
     const mass = a!.byClass![1]!;
     expect(vip.arrivalShare).toBeGreaterThan(0.25);
-    expect(vip.queueShare).toBeLessThan(0.15); // ЗАМЕР: ~0.06
+    expect(vip.queueShare).toBeLessThan(0.15); // MEASURED: ~0.06
     expect(mass.peakQueue).toBeGreaterThan(vip.peakQueue * 2);
   });
 

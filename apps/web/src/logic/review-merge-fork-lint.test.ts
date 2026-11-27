@@ -1,10 +1,10 @@
 /**
- * Ревью слияния d2-money-compare 23.11.
- *  Б-240 (MEDIUM-HIGH): L032_FORK_ZERO_BUFFER_HANDS — fork, который не расщепит никогда (ветвей без буфера больше, чем
- *    людей / рук на них — по любому набору ветвей; своей станции без буфера входов больше, чем приборов по расписанию).
- *    Сверка с ядром: на тех же моделях детектор тупика ядра (`forkNeverSplits`) называет тот же fork, и наоборот.
- *  Б-241 (MEDIUM): тексты L030/L031/L032 называют человека подписью (как motivation.ts), id — только без подписи;
- *    обезличенный `ops report` не несёт ни id, ни подписи людей нигде в конверте.
+ * Fork lint and person labels in lint texts.
+ *  L032_FORK_ZERO_BUFFER_HANDS — a fork that will never split (more zero-buffer branches than
+ *    people / hands for them — over any set of branches; an own station without a buffer has more entries than servers by schedule).
+ *    Reconciliation with the core: on the same models the core's deadlock detector (`forkNeverSplits`) names the same fork, and vice versa.
+ *  The texts of L030/L031/L032 name a person by label (as motivation.ts does), the id only when there is no label;
+ *    an anonymized `ops report` carries neither ids nor labels of people anywhere in the envelope.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -20,7 +20,7 @@ const l032 = (net: SandboxNet) => bufferProblems(net).filter((p) => p.code === '
 const br = (id: string, extra: Partial<SandboxStation> = {}): SandboxStation => ({
   id, serviceMean: 0.5, serviceCv: 1, servers: 1, staffedBy: 'pool', inputCap: 0, out: [{ to: 'J', prob: 1 }], ...extra,
 });
-/** S → U (своя, буфер ∞) → F[ветви] → J → SINK */
+/** S → U (own, buffer ∞) → F[branches] → J → SINK */
 function forkNet(branches: SandboxStation[], resources: SandboxNet['resources'], label = false): SandboxNet {
   return {
     source: { lambda: 1 / 3, cv: 1, route: 'U' },
@@ -66,7 +66,7 @@ describe('Б-240: L032 — fork, который не расщепит никог
   it('вложенный fork: листья раскрываются', () => {
     const n = forkNet([br('FA'), br('FB')], one);
     n.forks = [{ id: 'F', branches: ['FA', 'G'] }, { id: 'G', branches: ['FB'] }];
-    // у F листья FA и FB — один человек на двоих; у G один лист FB — ему человека хватает
+    // F has leaves FA and FB — one person for the two; G has a single leaf FB — one person is enough for it
     expect(l032(n).map((p) => p.text.slice(0, 10) + p.steps.join())).toEqual(['fork «F» н' + 'FA,FB']);
   });
   it('своя станция без буфера на двух ветвях (вложенный fork): приборов 1 — находка; 2, смена или перерыв с двумя — нет', () => {
@@ -76,7 +76,7 @@ describe('Б-240: L032 — fork, который не расщепит никог
     expect(l032(mk(own({ servers: 2 })))).toEqual([]);
     expect(l032(mk(own({ staffing: { period: 24, steps: [{ until: 12, servers: 1 }, { until: 24, servers: 2 }] } })))).toEqual([]);
     expect(l032(mk(own({ staffing: { period: 24, steps: [{ until: 24, servers: 1 }], breaks: [{ from: 12, to: 13, servers: 2 }] } })))).toEqual([]);
-    // правило меняет приборы — осторожно, молчит (как ядро)
+    // a rule changes servers — be careful, stay silent (as the core does)
     expect(l032({ ...mk(own()), rules: [{ id: 'X', watch: { kind: 'wip' }, above: 5, action: { kind: 'addServers', station: 'U', servers: 1 } } as never] })).toEqual([]);
   });
   it('линтер пакета: предупреждение (пакет годен), подсказка — буфер ветви или человек', () => {
@@ -116,7 +116,7 @@ describe('Б-241: тексты линтера — подпись человек�
     ],
     resources: [{ id: 'olga', ...(label ? { label: 'Ольга Петрова' } : {}), skills: { N0: 1, N2: 1 } }],
   });
-  /** сеть Б-171 без агента (ребро A → B, как замок «не эскалация, а обычное ребро» в buffer-cycle.test.ts) */
+  /** the same network without an agent (edge A → B, as the lock "not an escalation but an ordinary edge" in buffer-cycle.test.ts) */
   const b171 = (label: boolean): SandboxNet => ({
     source: { lambda: 1 / 0.8, cv: 1, route: 'A' },
     stations: [

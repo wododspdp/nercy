@@ -1,7 +1,7 @@
 /**
- * U3-П10 (этап 13): пересказ — числа только из JSON-вывода, интервалы не теряются; числа в тексте — детерминированно.
- * Вход — настоящий вывод команд (docs/cases/autoservice/out/*.json — записан `run-all.sh` через CLI, замок
- * `cases-universality.test.ts`), не выдуманный конверт.
+ * Retelling: numbers come only from the JSON output, intervals are not lost; numbers in the text are checked deterministically.
+ * The input is real command output (docs/cases/autoservice/out/*.json — written by `run-all.sh` through the CLI, locked by
+ * `cases-universality.test.ts`), not a made-up envelope.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 
 const OUT = (f: string): unknown => JSON.parse(readFileSync(join(ROOT, 'docs/cases/autoservice/out', f), 'utf-8')) as unknown;
 const cmp = OUT('compare.json') as { result: { rows: Array<{ diff: number; ciLo: number; ciHi: number; relDiff: number; mean: number }> } };
 const outputs = new Map<number, unknown>([[1, OUT('explain.json')], [2, cmp]]);
-const row2 = cmp.result.rows[2]!; // вариант late_shift
+const row2 = cmp.result.rows[2]!; // the late_shift variant
 
 describe('U3-П10: числа в тексте', () => {
   it('диапазон, дробь с запятой, тысячи, проценты, знак; цифры идентификатора — не число', () => {
@@ -25,9 +25,9 @@ describe('U3-П10: числа в тексте', () => {
     expect(n.find((x) => x.value === 21)!.signed).toBe(false);
   });
   it('совпадение по округлению, знак буквально, % ↔ доля', () => {
-    expect(writtenMatches({ value: 2.08, decimals: 2, signed: false, pct: false }, row2.diff)).toBe(false); // ревью: без минуса — не −2,08
+    expect(writtenMatches({ value: 2.08, decimals: 2, signed: false, pct: false }, row2.diff)).toBe(false); // without the minus sign it is not −2.08
     expect(writtenMatches({ value: -2.08, decimals: 2, signed: true, pct: false }, row2.diff)).toBe(true);
-    expect(writtenMatches({ value: 2.08, decimals: 2, signed: true, pct: false }, row2.diff)).toBe(false); // явный «+» против −2,08
+    expect(writtenMatches({ value: 2.08, decimals: 2, signed: true, pct: false }, row2.diff)).toBe(false); // an explicit "+" against −2.08
     expect(writtenMatches({ value: -2.1, decimals: 1, signed: true, pct: false }, row2.diff)).toBe(true);
     expect(writtenMatches({ value: 2.09, decimals: 2, signed: false, pct: false }, row2.diff)).toBe(false);
     expect(writtenMatches({ value: -3.4, decimals: 1, signed: true, pct: true }, row2.relDiff)).toBe(true);
@@ -59,7 +59,7 @@ describe('U3-П10: пересказ — проверка', () => {
     expect(r.text).toBe(`Вечерняя смена: p95 меняется на ${fmtNumber(row2.diff)} (интервал ${fmtNumber(row2.ciLo)} … ${fmtNumber(row2.ciHi)}) ч — неразличимо.`);
   });
   it('АТАКА: число без интервала, который у него есть в выводе — отклонено («интервал потерян»)', () => {
-    const p = checkRetellText('Вечерняя смена меняет p95 на −2,08 ч.', outputs); // «p95» — имя перцентиля, не число
+    const p = checkRetellText('Вечерняя смена меняет p95 на −2,08 ч.', outputs); // "p95" is a percentile name, not a number
     expect(p.length).toBe(1);
     expect(p[0]).toMatch(/«−2,08».*интервал потерян/);
   });
@@ -93,7 +93,7 @@ describe('U3-П10: пересказ — проверка', () => {
     const fb = fallbackSummary([{ n: 1, cmd: 'explain' }, { n: 2, cmd: 'compare' }], outputs);
     expect(fb).toContain(`разница ${fmtNumber(row2.diff)} (интервал ${fmtNumber(row2.ciLo)} … ${fmtNumber(row2.ciHi)})`);
     expect(fb).toMatch(/Затор: «Ремонт на подъёмнике»/);
-    expect(checkRetellText(fb, outputs)).toEqual([]); // сводка кодом сама проходит ту же проверку
+    expect(checkRetellText(fb, outputs)).toEqual([]); // the code-generated summary passes the same check itself
   });
   it('АТАКА (ревью): знак переворачивается — «выросло на 2,08» при разнице −2,08 — отклонено', () => {
     expect(checkRetellText('Время выросло на 2,08 ч (от 4,64 до 0,48).', outputs).length).toBeGreaterThan(0);
@@ -103,10 +103,10 @@ describe('U3-П10: пересказ — проверка', () => {
     expect(checkRetellText('Ждать на треть меньше.', outputs).join()).toMatch(/«треть»/);
     expect(checkRetellText('Экономия ３０ минут.', outputs).join()).toMatch(/не-ASCII/);
     expect(checkRetellText('Очередь вырастет в 37x.', outputs).join()).toMatch(/«37» — его нет/);
-    expect(checkRetellText('Третий курьер не нужен.', outputs)).toEqual([]); // порядковое — не число
+    expect(checkRetellText('Третий курьер не нужен.', outputs)).toEqual([]); // an ordinal is not a number
   });
   it('АТАКА (ревью): число из строки вывода не отменяет интервал числа-листа', () => {
-    // «2,08» нет в строках compare, но правило общее: строка вывода не засчитывает число, у которого лист с интервалом
+    // "2,08" is not in the compare rows, but the rule is general: an output string does not vouch for a number whose leaf has an interval
     const fake = new Map<number, unknown>([[1, { result: { diff: -2.08, ciLo: -3.1, ciHi: -1.0, headline: 'сократится на −2,08 ч (−3,1…−1,0)' } }]]);
     expect(checkRetellText('Сократится на −2,08 ч.', fake).join()).toMatch(/интервал потерян/);
     expect(checkRetellText('Сократится на −2,08 ч (−3,1 … −1,0).', fake)).toEqual([]);
@@ -140,7 +140,7 @@ describe('U3-П10: тексты LLM в плане — только без чуж
   it('число из реплики — можно показать; чужое — нет', () => {
     expect(cleanText('Взять 2 мастеров на вечер?', ctx)).toBe('Взять 2 мастеров на вечер?');
     expect(cleanText('Взять 3 мастеров?', ctx)).toBeNull();
-    expect(cleanText('Поставить R100?', ctx)).toBeNull(); // слитое с латиницей — тоже число
-    expect(cleanText('Взять вдвое больше?', ctx)).toBeNull(); // число словом
+    expect(cleanText('Поставить R100?', ctx)).toBeNull(); // glued to Latin letters — still a number
+    expect(cleanText('Взять вдвое больше?', ctx)).toBeNull(); // a number written as a word
   });
 });

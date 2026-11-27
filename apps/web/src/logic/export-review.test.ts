@@ -1,13 +1,13 @@
 /**
- * Ф51-Б5, НАХОДКИ АДВЕРСАРИАЛЬНОГО РЕВЬЮ по оси «честность выгрузки».
+ * Locks for defects found by an adversarial review of export honesty.
  *
- * Ревьюер опроверг главное заявление коммита 772c8c0 — «число по выгрузке =
- * число панели»: оно было доказано на ВЫРОЖДЕННОЙ сцене `c = 1`, где деление на
- * знаменатель не исполняется ни разу. Здесь сцены с `c ≠ 1`, со сменами станции,
- * со сменами ЛЮДЕЙ в пуле и со сменой в НОЛЬ приборов.
+ * The claim "the number from the export = the number in the panel"
+ * had been proven on a DEGENERATE scene `c = 1`, where the division by
+ * the denominator never executes. Here the scenes have `c ≠ 1`, station shifts,
+ * shifts of PEOPLE in a pool, and a shift with ZERO servers.
  *
- * Плюс замки на три дыры, которые пережили и мои семь мутаций, и весь набор:
- * колонка `replication`, колонка `dt` в разрезах и полное отсутствие `servers`.
+ * Plus locks for three holes that survived both the earlier mutations and the whole suite:
+ * the `replication` column, the `dt` column in slices, and the complete absence of `servers`.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, singleStationNet, tandemNet, type NetworkCfg, type RunResult } from '@ops/core';
@@ -25,7 +25,7 @@ function parseCsv(text: string): { header: string[]; rows: string[][] } {
   return { header: lines[0]!.split(','), rows: lines.slice(1).map((l) => l.split(',')) };
 }
 
-/** Станция с расписанием смен: мощность c(t) реально меняется. */
+/** A station with a shift schedule: capacity c(t) really changes. */
 function shiftNet(steps: Array<{ until: number; servers: number }>, period: number): NetworkCfg {
   const net = singleStationNet({ kind: 'exponential', mean: 1 }, { kind: 'exponential', mean: 1.6 }, 3);
   const st = net.nodes.find((n) => n.id === 'A') as { staffing?: unknown };
@@ -72,14 +72,14 @@ describe('🔴 ревью HIGH-3: знаменатель есть в выгру�
     ] as never;
     const r = simulate(pooled, { seed: 7, warmup: 500, horizon: 20_000 });
     const { header, rows } = parseCsv(stationsCsv(pooled, [r]));
-    // штат конфигурации (1) втрое меньше правды — печатать его значило бы дать
-    // знаменатель, на котором панель уже ошибалась втрое
+    // the configured staff (1) is a third of the truth — printing it would give
+    // a denominator on which the panel was already off threefold
     expect(rows[0]![header.indexOf('servers')]).toBe('');
   });
 });
 
 describe('🔴 ревью BLOCKER: смена в НОЛЬ приборов не роняет разбор', () => {
-  // ночь без людей — ровно пресет «+ рабочий день»
+  // a night without people — exactly the "+ working day" preset
   const net = shiftNet([{ until: 8, servers: 0 }, { until: 18, servers: 3 }, { until: 24, servers: 0 }], 24);
   const run = simulate(net, { seed: 11, warmup: 240, horizon: 2_400, telemetry: { bucket: 6 } });
 
@@ -92,7 +92,7 @@ describe('🔴 ревью BLOCKER: смена в НОЛЬ приборов не 
     const rows = analyzeSeries(run, { A: 3 });
     const a = rows.find((n) => n.node === 'A')!;
     expect(Number.isFinite(a.meanUtilization)).toBe(true);
-    // доля считается от СМЕННОГО времени: занятость не размазана по ночам
+    // the share is computed over SHIFT time: occupancy is not smeared over the nights
     expect(a.meanUtilization).toBeGreaterThan(0);
     expect(a.meanUtilization).toBeLessThanOrEqual(1.000001);
   });
@@ -130,8 +130,8 @@ describe('🔴 ревью HIGH-2: пул со сменами ЛЮДЕЙ — мо
     const pts = (run.series ?? []).filter((p) => p.node === 'A');
     const win = pts.reduce((a, p) => a + p.dt, 0);
     const work = pts.reduce((a, p) => a + (p.busy + p.blocked) * p.dt, 0) / win;
-    // деление на штат 2 и на фактическую мощность дают РАЗНЫЕ ответы —
-    // без колонки выбрать правильный знаменатель было нечем
+    // dividing by staff 2 and by the actual capacity give DIFFERENT answers —
+    // without the column there was nothing to pick the right denominator with
     expect(Math.abs(work / 2 - work / mean)).toBeGreaterThan(0.05);
   });
 
@@ -157,7 +157,7 @@ describe('🔴 ревью MED-5/MED-6: колонки dt и replication пров
     const { header, rows } = parseCsv(seriesCsv(reps));
     const iR = header.indexOf('replication');
     expect(new Set(rows.map((r) => r[iR]))).toEqual(new Set(['0', '1', '2']));
-    // и это РАЗНЫЕ данные: одинаковая метка при разных числах была бы ложью
+    // and these are DIFFERENT data: the same label with different numbers would be a lie
     const q0 = rows.filter((r) => r[iR] === '0' && r[header.indexOf('metric')] === 'qLen');
     const q1 = rows.filter((r) => r[iR] === '1' && r[header.indexOf('metric')] === 'qLen');
     expect(q0.map((r) => r[header.indexOf('value')]))
@@ -174,8 +174,8 @@ describe('🔴 ревью MED-5/MED-6: колонки dt и replication пров
   });
 
   it('🔴 dt в строках разрезов — ДЛИТЕЛЬНОСТЬ бакета, а не его начало', () => {
-    // мутант «p.dt → p.t» пережил весь набор: замок сверял t и value, dt не смотрел.
-    // Панель взвешивает разрезы по dt, и подмена дала бы мусор при зелёных тестах
+    // the mutant "p.dt → p.t" survived the whole suite: the lock compared t and value and did not look at dt.
+    // The panel weights slices by dt, and the substitution would give garbage with green tests
     const { header, rows } = parseCsv(seriesSlicesCsv([reps[0]!])!);
     const iT = header.indexOf('t');
     const iDt = header.indexOf('dt');
@@ -184,7 +184,7 @@ describe('🔴 ревью MED-5/MED-6: колонки dt и replication пров
     for (const r of rows) {
       expect(Number(r[iDt])).toBeCloseTo(byT.get(Number(r[iT]))!, 12);
     }
-    // t и dt обязаны быть РАЗНЫМИ величинами, иначе подмена незаметна
+    // t and dt must be DIFFERENT quantities, otherwise the substitution is invisible
     const someT = Number(rows[rows.length - 1]![iT]);
     expect(someT).not.toBeCloseTo(byT.get(someT)!, 6);
   });
@@ -209,7 +209,7 @@ describe('🔴 ревью BLOCKER-1: цена выгрузки названа Ч
   }));
 
   it('🔴 оценка строк НЕ ВРЁТ: сходится с реально собранным файлом', () => {
-    // гейт, стоящий на выдуманном числе, хуже отсутствия гейта
+    // a gate resting on an invented number is worse than no gate
     for (const [st, cls] of [[3, 2], [8, 5]] as const) {
       const net = bigNet(st, cls);
       const rs = reps(net, 2);
@@ -220,8 +220,8 @@ describe('🔴 ревью BLOCKER-1: цена выгрузки названа Ч
       expect(est.slices).toBe(realSlices);
     }
 
-    // 🔴 и на сцене с ПУЛОМ: мутация «оценка игнорирует людей» пережила первый
-    //   заход замка — сцен с исполнителями в нём не было вовсе
+    // and on a scene with a POOL: the mutation "the estimate ignores people" survived the first
+    //   version of the lock — it had no scenes with performers at all
     const pooled = singleStationNet({ kind: 'exponential', mean: 1 / 1.2 }, { kind: 'exponential', mean: 1 }, 2);
     (pooled.nodes.find((n) => n.id === 'A') as { staffedBy?: 'pool' }).staffedBy = 'pool';
     pooled.resources = [
@@ -249,22 +249,22 @@ describe('🔴 ревью BLOCKER-1: цена выгрузки названа Ч
     const files = runExportFiles(net, rs, META);
     const slices = files.find((f) => f.name === 'series-slices.csv')!;
 
-    // сцена под порогом: файл настоящий
+    // a scene below the threshold: the file is real
     expect(slices.rows! < EXPORT_ROWS_HARD_LIMIT).toBe(true);
     expect(slices.content().startsWith('﻿')).toBe(true);
 
-    // а вот отказ — это текст с ЧИСЛОМ и с тем, что делать
+    // whereas a refusal is a text with a NUMBER and with what to do
     const refusal = tooBigRefusal('series-slices.csv', 3_200_000);
     expect(refusal).toContain('3');
     expect(refusal).toContain('не собран');
     expect(refusal).toMatch(/уменьшить|увеличить/);
-    // и он НЕ выдаёт себя за CSV: ни BOM, ни шапки колонок
+    // and it does NOT pose as CSV: no BOM, no column header
     expect(refusal.startsWith('﻿')).toBe(false);
     expect(refusal).not.toContain('replication,t,dt');
   });
 
   it('предел Excel — внешний якорь, он ниже предела выдачи', () => {
-    // предупреждать надо раньше, чем отказывать: файл ещё выдаётся, но лист его не откроет
+    // the warning must come before the refusal: the file is still produced, but a spreadsheet will not open it
     expect(EXCEL_ROW_LIMIT).toBe(1_048_576);
     expect(EXPORT_ROWS_HARD_LIMIT).toBeLessThan(EXCEL_ROW_LIMIT);
   });
@@ -272,9 +272,9 @@ describe('🔴 ревью BLOCKER-1: цена выгрузки названа Ч
 
 describe('🔴 предел выдачи СРАБАТЫВАЕТ, а не просто объявлен', () => {
   /**
-   * Синтетический результат: гонять движок ради миллиона строк дорого и не нужно —
-   * `runExportFiles` чистая, и её решение зависит только от формы данных.
-   * 200 точек × 4 метрики × 1200 классов = 960 000 строк, это выше предела.
+   * A synthetic result: running the engine for a million rows is expensive and unnecessary —
+   * `runExportFiles` is pure, and its decision depends only on the shape of the data.
+   * 200 points × 4 metrics × 1200 classes = 960 000 rows, which is above the limit.
    */
   function fake(points: number, classes: number): RunResult {
     const zeros = Array.from({ length: classes }, () => 0.1);
@@ -300,12 +300,12 @@ describe('🔴 предел выдачи СРАБАТЫВАЕТ, а не про�
     expect(f.rows).toBe(est.slices);
     const out = f.content();
     expect(out).toContain('не собран');
-    expect(out).not.toContain('replication,t,dt'); // шапки CSV нет — это не таблица
-    expect(out.length).toBeLessThan(1_000); // и это отказ, а не файл
+    expect(out).not.toContain('replication,t,dt'); // no CSV header — this is not a table
+    expect(out.length).toBeLessThan(1_000); // and it is a refusal, not a file
   });
 
   it('под порогом та же кнопка отдаёт НАСТОЯЩИЙ файл', () => {
-    const ok = fake(200, 100); // 80 000 строк
+    const ok = fake(200, 100); // 80 000 rows
     const f = runExportFiles(netA, [ok], META).find((x) => x.name === 'series-slices.csv')!;
     expect(f.rows!).toBeLessThan(EXPORT_ROWS_HARD_LIMIT);
     const out = f.content();
@@ -333,10 +333,10 @@ describe('🔴 РЕВЬЮ-2 (HIGH): предел стоит на ВСЕХ тяж
       expect(f, `нет файла ${name}`).toBeDefined();
       expect(f!.rows, `${name} без числа строк`).toBeGreaterThan(0);
     }
-    /* 🔴 Ф52 п.4: у `run.json` цена НЕ в строках. Прежде он объявлял `rows` —
-       и это было двойной ложью: число не про этот файл (1010 «строк» при 21 957
-       физических), а гейт в тех же единицах давал отказ только на ~450 МБ при
-       пороге, который ставился ради 31 МБ. Теперь он меряется весом. */
+    /* The cost of `run.json` is NOT in rows. It used to declare `rows` —
+       a double lie: the number was not about this file (1010 "rows" for 21 957
+       physical lines), and a gate in the same units refused only at ~450 MB with
+       a threshold that had been set for 31 MB. Now it is measured by weight. */
     const json = files.find((x) => x.name === 'run.json')!;
     expect(json.rows).toBeUndefined();
     expect(json.bytes).toBeGreaterThan(0);
@@ -346,16 +346,16 @@ describe('🔴 РЕВЬЮ-2 (HIGH): предел стоит на ВСЕХ тяж
     const files = runExportFiles(netA, rs, META);
     const lead = files.find((f) => f.name === 'lead-times.csv')!;
     const waits = files.find((f) => f.name === 'station-waits.csv')!;
-    // −1 на шапку: rows считает СТРОКИ ДАННЫХ
+    // −1 for the header: rows counts DATA ROWS
     expect(lead.content().trimEnd().split(String.fromCharCode(10)).length - 1).toBe(lead.rows);
     expect(waits.content().trimEnd().split(String.fromCharCode(10)).length - 1).toBe(waits.rows);
-    // и это не вырожденные единицы
+    // and these are not degenerate ones
     expect(lead.rows).toBeGreaterThan(1_000);
   });
 
   it('🔴 lead-times за пределом отдаёт ОТКАЗ, а не 24 МБ в текстовое поле', () => {
-    // синтетика: гонять R=50 ради миллиона ожиданий дорого, а решение зависит
-    // только от длины массива
+    // synthetic: running R=50 for a million waits is expensive, and the decision depends
+    // only on the array length
     const huge: RunResult[] = [{
       ...rs[0]!,
       leadTimes: new Array<number>(EXPORT_ROWS_HARD_LIMIT + 1).fill(1.5),
@@ -371,24 +371,24 @@ describe('🔴 РЕВЬЮ-2 (HIGH): предел стоит на ВСЕХ тяж
   it('🔴 Ф52: run.json под пределом ВЕСА, и оценка не занижает факт', () => {
     const files = runExportFiles(netA, rs, META);
     const json = files.find((f) => f.name === 'run.json')!;
-    expect(json.rows).toBeUndefined();          // у JSON строк нет
-    expect(json.content().startsWith('{')).toBe(true); // под порогом — настоящий JSON
+    expect(json.rows).toBeUndefined();          // JSON has no rows
+    expect(json.content().startsWith('{')).toBe(true); // below the threshold — real JSON
     const factBytes = Buffer.byteLength(json.content(), 'utf8');
     expect(json.bytes!).toBeGreaterThanOrEqual(factBytes);
   });
 
   /**
-   * 🔴 ЗАМОК, КОТОРЫЙ ПОЙМАЛ БЫ ПРЕЖНЮЮ ОШИБКУ.
+   * A LOCK THAT WOULD HAVE CAUGHT THE EARLIER MISTAKE.
    *
-   * Оценка веса была константой `600 Б на элемент`, замеренной на ТРЁХ ПОХОЖИХ
-   * сценах (583.7 / 586.7 / 586.9 — «разброс меньше процента»). Ревью перемерило
-   * шире: `stationReservoir: 1000` даёт 877 Б, сеть с классами — 1044 Б, а без
-   * телеметрии цена «элемента» уходит в сотни тысяч. Репро ревью: файл 41.6 МБ
-   * при пороге 25 МБ выдавался БЕЗ отказа, кнопка печатала «~24.7 МБ».
+   * The weight estimate was a constant `600 B per element` measured on THREE SIMILAR
+   * scenes (583.7 / 586.7 / 586.9 — "spread under a percent"). A wider re-measurement:
+   * `stationReservoir: 1000` gives 877 B, a network with classes 1044 B, and without
+   * telemetry the price of an "element" goes into hundreds of thousands. Repro: a 41.6 MB file
+   * with a 25 MB threshold was produced WITHOUT a refusal, the button printed "~24.7 MB".
    *
-   * Поэтому проверяется не одна сцена, а СЕМЬЯ структурно разных: с рядом и без
-   * него, с богатой выборкой ожиданий и с бедной, с классами и без. Оценка
-   * обязана не занижать НИ НА ОДНОЙ — занижение возвращает ровно тот дефект.
+   * So not one scene is checked but a FAMILY of structurally different ones: with a series and without
+   * it, with a rich sample of waits and a poor one, with classes and without. The estimate
+   * must not underestimate on ANY of them — underestimation brings back exactly that defect.
    */
   it('🔴 Ф52: оценка не занижает НИ НА ОДНОЙ из структурно разных сцен', () => {
     const cfgs: Array<{ name: string; cfg: Parameters<typeof simulate>[1] }> = [
@@ -404,20 +404,20 @@ describe('🔴 РЕВЬЮ-2 (HIGH): предел стоит на ВСЕХ тяж
       const est = estimateJsonBytes(netA, reps, META);
       const fact = Buffer.byteLength(runExportToJson(netA, reps, META), 'utf8');
       expect(est, `оценка занижает на сцене «${name}»`).toBeGreaterThanOrEqual(fact);
-      // и не завышает вдвое — иначе гейт начнёт врать в другую сторону
+      // and does not overestimate twofold — otherwise the gate starts lying in the other direction
       expect(est, `оценка завышает вдвое на сцене «${name}»`).toBeLessThan(fact * 2);
       seen.push(fact / reps.reduce((a, r) => a + (r.series?.length ?? 0) + r.stations.length, 0));
     }
-    /* Сцены НЕ ПОХОЖИ друг на друга — иначе замок повторил бы прежнюю ошибку и
-       мерил бы одно и то же пять раз. Цена «элемента» между ними расходится в
-       разы: именно это и убивало константу. */
+    /* The scenes are NOT ALIKE — otherwise the lock would repeat the earlier mistake and
+       measure the same thing five times. The price of an "element" differs between them
+       several-fold: that is exactly what killed the constant. */
     expect(Math.max(...seen) / Math.min(...seen)).toBeGreaterThan(3);
   });
 
   it('🔴 Ф52: гейт series.csv РЕАЛЬНО отказывает — условие не живёт отдельно', () => {
-    /* Ревью Ф52: условие стояло здесь отдельно от `gated()`, и мутация
-       «выключить гейт» пережила весь набор — ветка отказа была настоящей, но её
-       не держало ничто. */
+    /* The condition used to stand here apart from `gated()`, and the mutation
+       "turn the gate off" survived the whole suite — the refusal branch was real but
+       nothing held it. */
     const pt = rs[0]!.series![0]!;
     const huge = [{ ...rs[0]!, series: new Array(EXPORT_ROWS_HARD_LIMIT + 10).fill(pt) }];
     const f = runExportFiles(netA, huge, META).find((x) => x.name === 'series.csv')!;
@@ -429,35 +429,35 @@ describe('🔴 РЕВЬЮ-2 (HIGH): предел стоит на ВСЕХ тяж
   });
 
   it('🔴 Ф52: ГРАНИЦА предела — одна для экрана и для файла', () => {
-    /* Ревью Ф52: сравнение было написано дважды (в сборке файлов и на кнопке),
-       мутация `>` → `>=` пережила набор, и РОВНО НА ПОРОГЕ экран печатал
-       «25.0 МБ» без ⛔, а содержимое отдавало отказ. Решение свели в одну
-       функцию — здесь проверяется сама граница. */
+    /* The comparison was written twice (in file assembly and on the button);
+       the mutation `>` → `>=` survived the suite, and EXACTLY AT THE THRESHOLD the screen printed
+       "25.0 MB" without ⛔ while the content returned a refusal. The decision was reduced to one
+       function — here the boundary itself is checked. */
     expect(tooHeavyForExport(EXPORT_BYTES_HARD_LIMIT - 1)).toBe(false);
-    expect(tooHeavyForExport(EXPORT_BYTES_HARD_LIMIT)).toBe(false); // ровно предел ещё выдаём
+    expect(tooHeavyForExport(EXPORT_BYTES_HARD_LIMIT)).toBe(false); // exactly at the limit we still produce the file
     expect(tooHeavyForExport(EXPORT_BYTES_HARD_LIMIT + 1)).toBe(true);
   });
 
   it('🔴 Ф52: отказ называет НАСТОЯЩИЙ предел, а не любое число', () => {
-    // мутация «предел в отказе назван нулём» пережила набор: проверялся только
-    // размер файла, а сам порог в тексте — никем
+    // the mutation "the limit in the refusal is named as zero" survived the suite: only
+    // the file size was checked, the threshold in the text — by nobody
     const out = tooHeavyRefusal('run.json', EXPORT_BYTES_HARD_LIMIT * 3);
     expect(out).toContain(`Предел выгрузки — ${(EXPORT_BYTES_HARD_LIMIT / 1048576).toFixed(0)} МБ`);
     expect(out).not.toContain('— 0 МБ');
   });
 
   /**
-   * 🔴 ВТОРОЙ КРУГ ТОЙ ЖЕ ОШИБКИ, найден независимым ревью.
+   * THE SAME MISTAKE, SECOND ROUND.
    *
-   * Предыдущая версия этого замка гоняла «14 структурно разных сцен» — но все
-   * они варьировали только параметры ПРОГОНА на ОДНОЙ сети и все были
-   * стационарны. Образец брал ПЕРВЫЕ 64 точки, а точки идут «бакет × узел»:
-   * при 31 станции это 3 бакета из 100, то есть 3 % окна. Репро ревью: 31
-   * станция + профиль λ(t) → кнопка «~23.8 МБ», отказа нет, факт 25.6 МБ при
-   * пределе 25. И отдельно 200 станций с длинными именами после 64-й → 0.685.
+   * An earlier version of this lock ran "14 structurally different scenes" — but all
+   * of them varied only RUN parameters on ONE network and all were
+   * stationary. The sample took the FIRST 64 points, and points go "bucket × node":
+   * with 31 stations that is 3 buckets of 100, i.e. 3 % of the window. Repro: 31
+   * stations + a λ(t) profile → the button says "~23.8 MB", no refusal, actual 25.6 MB with
+   * a limit of 25. And separately 200 stations with long names after the 64th → 0.685.
    *
-   * Поэтому семья сцен теперь варьирует САМУ СЕТЬ и ВРЕМЯ: узкая и широкая,
-   * стационарная и с профилем λ(t), короткие имена и длинные кириллические.
+   * So the family of scenes now varies THE NETWORK ITSELF and TIME: narrow and wide,
+   * stationary and with a λ(t) profile, short names and long Cyrillic ones.
    */
   it('🔴 Ф52: оценка не занижает на НЕСТАЦИОНАРНЫХ и ШИРОКИХ сетях', () => {
     const chain = (n: number, longFrom: number, profile?: unknown): SandboxNet => {
@@ -493,27 +493,27 @@ describe('🔴 РЕВЬЮ-2 (HIGH): предел стоит на ВСЕХ тяж
   });
 
   it('🔴 Ф52: предел ВЕСА и предел СТРОК — одна и та же цена, а не два порога', () => {
-    /* 🔴 ПОЧЕМУ ЭТОТ ЗАМОК ПОНАДОБИЛСЯ. Мутация «поднять предел веса в сто раз»
-       ПЕРЕЖИЛА первую версию набора: тяжёлая сцена строилась ИЗ САМОГО ПОРОГА,
-       и вместе с ним просто масштабировалась. Порог, от которого зависит сцена,
-       непроверяем по построению — его надо привязывать к внешнему основанию.
-       Здесь основание — уже принятая цена: предел в 800 000 строк тяжёлого CSV.
-       Замер по series.csv даёт ~31.6 Б на строку, то есть те же ~25 МБ. */
+    /* WHY THIS LOCK WAS NEEDED. The mutation "raise the weight limit a hundredfold"
+       SURVIVED the first version of the suite: the heavy scene was built FROM THE THRESHOLD ITSELF
+       and simply scaled with it. A threshold the scene depends on
+       is uncheckable by construction — it must be tied to an external basis.
+       Here the basis is an already accepted price: the limit of 800 000 rows of a heavy CSV.
+       Measured on series.csv it is ~31.6 B per row, i.e. the same ~25 MB. */
     const files = runExportFiles(netA, rs, META);
     const series = files.find((f) => f.name === 'series.csv')!;
     const bytesPerRow = Buffer.byteLength(series.content(), 'utf8') / series.rows!;
     const impliedBytes = EXPORT_ROWS_HARD_LIMIT * bytesPerRow;
-    expect(bytesPerRow).toBeGreaterThan(10); // сцена не вырождена
+    expect(bytesPerRow).toBeGreaterThan(10); // the scene is not degenerate
     expect(EXPORT_BYTES_HARD_LIMIT).toBeGreaterThan(impliedBytes * 0.7);
     expect(EXPORT_BYTES_HARD_LIMIT).toBeLessThan(impliedBytes * 1.4);
   });
 
   it('🔴 Ф52: за пределом веса run.json отдаёт ОТКАЗ с числом в мегабайтах', () => {
-    // столько элементов, что оценка заведомо выше предела — сцена от ПОРОГА,
-    // а не от круглого числа
-    /* Сколько стоит ОДНА ДОБАВЛЕННАЯ реплика — разностью, а не делением: в
-       оценке одной реплики сидит ещё и шапка, и деление на неё занижает число
-       реплик (первая версия сцены не дотянула до порога: 24.99 МБ из 25). */
+    // so many elements that the estimate is certainly above the limit — the scene is derived from the THRESHOLD,
+    // not from a round number
+    /* The cost of ONE ADDED replication — by difference, not by division: the
+       estimate of one replication also contains the header, and dividing by it understates the number
+       of replications (the first version of the scene fell short of the threshold: 24.99 MB of 25). */
     const marginal = estimateJsonBytes(netA, [rs[0]!, rs[0]!], META)
       - estimateJsonBytes(netA, [rs[0]!], META);
     const heavy = Array.from({ length: Math.ceil(EXPORT_BYTES_HARD_LIMIT / marginal) + 1 }, () => rs[0]!);
@@ -521,8 +521,8 @@ describe('🔴 РЕВЬЮ-2 (HIGH): предел стоит на ВСЕХ тяж
     expect(json.bytes!).toBeGreaterThan(EXPORT_BYTES_HARD_LIMIT);
     const out = json.content();
     expect(out).toContain('не собран');
-    /* ⚠ «содержит МБ» — НЕ проверка: мутация «вместо числа слово» её пережила.
-       Отказ обязан назвать РАЗМЕР, а не единицу измерения. */
+    /* ⚠ "contains the unit" is NOT a check: the mutation "a word instead of the number" survived it.
+       The refusal must name the SIZE, not the unit of measurement. */
     expect(out).toMatch(/~\d+\.\d+ МБ/);
     expect(out).toContain(`~${(json.bytes! / 1048576).toFixed(1)} МБ`);
     expect(out.startsWith('{')).toBe(false);
@@ -536,11 +536,11 @@ describe('🔴 РЕВЬЮ-2 (HIGH/MED): смены названы на экра�
     const run = simulate(net, { seed: 3, warmup: 240, horizon: 2_400, telemetry: { bucket: 6 } });
     const row = analyzeSeries(run, { A: 3 }).find((n) => n.node === 'A')!;
 
-    expect(row.closedShare).toBeGreaterThan(0.3); // сцена не вырождена
+    expect(row.closedShare).toBeGreaterThan(0.3); // the scene is not degenerate
     expect(row.hasLoad).toBe(true);
     expect(row.summary).toContain('СМЕННОГО времени');
     expect(row.summary).toContain('закрыта');
-    // и прямо сказано, что в таблице/выгрузке живёт ДРУГОЕ число
+    // and it is stated outright that the table/export holds a DIFFERENT number
     expect(row.summary).toMatch(/ρ по плану смен/);
   });
 
@@ -551,7 +551,7 @@ describe('🔴 РЕВЬЮ-2 (HIGH/MED): смены названы на экра�
 
     expect(row.hasLoad).toBe(false);
     expect(row.summary).toContain('НЕ ПОСЧИТАНА');
-    // ровно то, что печаталось раньше под полной очередью
+    // exactly what used to be printed under a full queue
     expect(row.summary).not.toContain('не пробит ни разу');
   });
 
@@ -573,19 +573,19 @@ describe('🔴 РЕВЬЮ-2 (HIGH/MED): смены названы на экра�
 
 describe('🔴 РЕВЬЮ-3 (M10): оценка строк учитывает канал servers', () => {
   it('на сети СО СМЕНАМИ оценка совпадает с фактом — иначе занижена на 1/6', () => {
-    // мутация «слагаемое servers выброшено» переживала набор: ни одна сцена
-    // проверки оценки не имела расписания, а именно там появляется 6-й канал
+    // the mutation "the servers term is dropped" survived the suite: no scene
+    // checking the estimate had a schedule, and that is exactly where the 6th channel appears
     const net = shiftNet([{ until: 60, servers: 3 }, { until: 100, servers: 2 }], 100);
     const rs = [0, 1].map((replication) => simulate(net, {
       seed: 7, replication, warmup: 200, horizon: 4_000, telemetry: { bucket: 40 },
     }));
-    expect(rs[0]!.series![0]!.servers).toBeDefined();  // сцена не вырождена
+    expect(rs[0]!.series![0]!.servers).toBeDefined();  // the scene is not degenerate
 
     const est = estimateSeriesRows(rs);
     const real = seriesCsv(rs).trimEnd().split(String.fromCharCode(10)).length - 1;
     expect(est.series).toBe(real);
 
-    // и это ровно на шестую часть больше, чем без канала мощности
+    // and this is exactly one sixth more than without the capacity channel
     const pts = rs.reduce((a, r) => a + (r.series?.length ?? 0), 0);
     expect(est.series).toBe(pts * 6);
   });

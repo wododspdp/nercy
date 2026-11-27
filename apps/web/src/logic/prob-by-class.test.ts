@@ -1,6 +1,6 @@
 /**
- * У5 — своя доля ребра у класса в приложении: перевод в движок, проверка до прогона,
- * импорт/экспорт без потерь, копия шага, запрет удаления с порчей долей, отказ аналитики.
+ * A per-class edge share in the app: translation into the engine, validation before the run,
+ * lossless import/export, step copy, a ban on deletions that corrupt shares, the analytics refusal.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -75,7 +75,7 @@ describe('У5 (приложение): своя доля ребра у класс
 describe('У5: находки ревью', () => {
   it('HIGH: вставка шага склеивает дубли — соседние рёбра со своими долями их НЕ теряют', () => {
     const n = net();
-    // два ребра в SINK у SENIOR-ветки: склейка сработает на них, а GATE-рёбра с долями пересоберутся
+    // two edges to SINK on the SENIOR branch: merging applies to them, while the GATE edges with shares are rebuilt
     n.stations[0]!.out = [
       { to: 'SENIOR', prob: 0.4, probByClass: { P: 0.2, R: 0.7 } },
       { to: 'LINE', prob: 0.4, probByClass: { P: 0.6, R: 0.1 } },
@@ -96,7 +96,7 @@ describe('У5: находки ревью', () => {
 
   it('MED: ребро с prob 1, но всем классам 0 — мёртвое: станция за ним недостижима', () => {
     const n = net();
-    // Σprob = 1 и доли классов в сумме 1 — других ошибок нет, остаётся только мёртвое ребро
+    // Σprob = 1 and the class shares sum to 1 — no other errors, only the dead edge remains
     n.stations[0]!.out = [
       { to: 'SENIOR', prob: 0.5, probByClass: { P: 1, R: 1 } },
       { to: 'LINE', prob: 0.5, probByClass: { P: 0, R: 0 } },

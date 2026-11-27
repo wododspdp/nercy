@@ -1,7 +1,7 @@
 /**
- * У5 — класс со своим профилем прихода — отдельный источник движка. Эталон — независимая
- * ручная сборка источников по образцу точного харнесса private reference case (там совпадение 12/12
- * сцен до 3-го знака, CDP/CLI 06.11; данные кейса — файлы владельца, в репо не кладутся).
+ * A class with its own arrival profile is a separate engine source. The reference is an independent
+ * hand assembly of sources modelled on the exact harness of the private reference case (where 12/12
+ * scenes matched to the 3rd digit; the case data is private and is not in the repo).
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -32,11 +32,11 @@ describe('У5: свой профиль прихода у класса', () => {
     const cfg = toNetworkCfg(net(true));
     const srcs = cfg.nodes.filter((n) => n.kind === 'source') as Array<{ id: string; interarrival: unknown; classes: unknown }>;
     expect(srcs.map((s) => s.id)).toEqual(['SRC_P', 'SRC_R']);
-    // ручная сборка: источник класса — NSPP по его профилю, один класс с долей 1
+    // hand assembly: the class source is an NSPP by its profile, a single class with share 1
     expect(srcs[0]!.interarrival).toEqual({ kind: 'nspp', profile: PROF_P });
     expect(srcs[0]!.classes).toEqual([{ id: 'P', share: 1, priority: 1 }]);
     expect(srcs[1]!.classes).toEqual([{ id: 'R', share: 1, priority: 1 }]);
-    // прогон идёт: равные приоритеты разрешены, оба класса обслужены
+    // the run goes through: equal priorities are allowed, both classes are served
     const r = simulate(cfg, { seed: 1, warmup: 48, horizon: 24 * 60 });
     expect(r.departures).toBeGreaterThan(500);
   });
@@ -71,9 +71,9 @@ describe('У5: находки ревью', () => {
 
   it('закон сохранения при профиле класса — «не с чем сверять»', async () => {
     const { conservationLawCheck } = await import('./balance.js');
-    // разрез по классам включён — иначе закон отказал бы и без профиля («станций с разрезом: 0»)
-    // разные приоритеты — иначе закон отказал бы из-за равенства; без отказа по профилю он печатал
-    // «🔴 РАСХОДИТСЯ на 631%, объяснить нечем» (замер ревью 06.11) — ложь о модели
+    // the per-class breakdown is on — otherwise the law would refuse even without a profile ("stations with a breakdown: 0")
+    // different priorities — otherwise the law would refuse because of equality; without the refusal by profile it printed
+    // "🔴 DIVERGES by 631%, nothing explains it" — a lie about the model
     const n = net(true);
     n.source.classes![1]!.priority = 2;
     const r = simulate(toNetworkCfg(n), { seed: 1, warmup: 48, horizon: 24 * 30, telemetry: { bucket: 24, byClass: true } });

@@ -1,10 +1,10 @@
 /**
- * Ф53 — ДОРОГА В КОНСТРУКТОРЕ: схема, валидация и стык с движком.
+ * THE ROAD IN THE BUILDER: schema, validation and the interface to the engine.
  *
- * Проверяется не «поле добавили», а что сеть с дорогой ДОХОДИТ до движка и даёт
- * там ту же физику, что прямой конфиг: M/G/∞, среднее в пути = λ·E[S]. Между
- * схемой конструктора и ядром лежит `toNetworkCfg` — ровно то место, где фича
- * может остаться формально живой и фактически недостижимой.
+ * What is checked is not "a field was added" but that a network with a road REACHES the engine and yields
+ * the same physics there as a direct config: M/G/∞, mean in transit = λ·E[S]. Between
+ * the builder schema and the core lies `toNetworkCfg` — exactly the place where a feature
+ * can stay formally alive and actually unreachable.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -13,7 +13,7 @@ import { toNetworkCfg, validateSandbox, SANDBOX_SINK, type SandboxNet } from './
 
 const RUN = { seed: 20260811, warmup: 2_000, horizon: 60_000 };
 
-/** Станция, а за ней дорога до стока. */
+/** A station followed by a road to the sink. */
 function netWithRoad(meanTime: number, cv: number): SandboxNet {
   return {
     source: { lambda: 0.8, cv: 1 },
@@ -35,7 +35,7 @@ describe('Ф53: сеть с дорогой валидна и доезжает д
   });
 
   it('🔴 ребро В дорогу не считается «ребром в несуществующий узел»', () => {
-    // без транзитов в списке известных id станция S1 не смогла бы указать на ROAD
+    // without transits in the list of known ids station S1 could not point to ROAD
     const errs = errorsOf(netWithRoad(5, 0.5));
     expect(errs.join(' ')).not.toContain('несуществующий узел');
   });
@@ -115,7 +115,7 @@ describe('🔴 Ф53: урок фазы виден на сети конструк
     const b = withRoad.stations[0]!;
     expect(b.rho).toBeCloseTo(a.rho, 10);
     expect(b.Lq).toBeCloseTo(a.Lq, 10);
-    // а время прохода выросло примерно на плечо
+    // and the lead time grew by about the length of the leg
     expect(withRoad.leadMean - noRoad.leadMean).toBeGreaterThan(4.5);
     expect(withRoad.leadMean - noRoad.leadMean).toBeLessThan(5.5);
   });

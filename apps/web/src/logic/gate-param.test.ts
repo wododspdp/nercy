@@ -3,11 +3,11 @@ import { useStore } from '../store.js';
 import { mm1 } from '@ops/analytic';
 
 /**
- * ПАРАМЕТРИЗАЦИЯ ГЕЙТОВ: числа задачи меняются при каждом заходе.
+ * GATE PARAMETERIZATION: the task numbers change on every visit.
  *
- * Главный риск механики: панель показывает одни числа, а оценка считает эталон
- * по другим (если инстанцировать в двух местах независимо). Тогда игрок,
- * решивший ПРАВИЛЬНО, получает fail — вердикт лжёт. Инстанс обязан быть один.
+ * The main risk of the mechanic: the panel shows one set of numbers while grading computes the reference
+ * from another (if instantiated independently in two places). Then a player
+ * who solved it CORRECTLY gets a fail — the verdict lies. There must be a single instance.
  */
 
 describe('гейты: числа обновляются, оценка идёт по показанным числам', () => {
@@ -24,7 +24,7 @@ describe('гейты: числа обновляются, оценка идёт �
       if (p.ask.kind !== 'value') continue;
       expect(p.answer?.value).toBeDefined();
       expect(Number.isFinite(p.answer!.value!)).toBe(true);
-      expect(p.statement).not.toContain('{'); // плейсхолдеры разрешены
+      expect(p.statement).not.toContain('{'); // placeholders are resolved
     }
   });
 
@@ -38,9 +38,9 @@ describe('гейты: числа обновляются, оценка идёт �
   });
 
   it('ответ, посчитанный ИЗ ТЕКСТА условия, засчитывается (вердикт не лжёт)', async () => {
-    // АНТИ-ЦИРКУЛЯРНОСТЬ: отвечать `p.answer.value` нельзя — это эталон против
-    // самого себя, такой тест проходит даже когда текст и oracle разошлись.
-    // Играем как игрок: читаем числа ИЗ УСЛОВИЯ и считаем по формуле сами.
+    // ANTI-CIRCULARITY: answering `p.answer.value` is not allowed — that is the reference against
+    // itself, and such a test passes even when the text and the oracle have diverged.
+    // We play as the player: read the numbers FROM THE STATEMENT and compute by the formula ourselves.
     for (const seed of [777, 31337, 2024, 55]) {
       useStore.setState({ gateAnswers: {}, gateResult: null });
       useStore.getState().selectGateBlock('little', seed);
@@ -48,13 +48,13 @@ describe('гейты: числа обновляются, оценка идёт �
       let checkedFromText = 0;
       for (const p of ps) {
         if (p.ask.kind !== 'value') {
-          // ловушки/порядок — курируемые, берём их эталон как есть
+          // traps/ordering are curated, we take their reference as is
           if (p.ask.kind === 'choice') useStore.getState().setGateAnswer(p.id, { choice: p.answer!.choice! });
           else useStore.getState().setGateAnswer(p.id, { order: p.answer!.order! });
           continue;
         }
-        // ВНИМАНИЕ: число, а не «[\d.]+» — жадный класс схватит точку конца
-        // предложения («μ=1.5.» → Number('1.5.') = NaN) и тест соврёт про код.
+        // NOTE: a number, not "[\d.]+" — a greedy class would grab the sentence-ending
+        // period ("μ=1.5." → Number('1.5.') = NaN) and the test would lie about the code.
         const num = (re: RegExp): number => {
           const m = p.statement.match(re);
           if (!m) throw new Error(`не нашёл ${re} в «${p.statement}»`);
@@ -65,7 +65,7 @@ describe('гейты: числа обновляются, оценка идёт �
         let answer: number;
         if (p.ask.expr === 'mm1.L') {
           const rho = num(/λ=(\d+(?:\.\d+)?)/) / num(/μ=(\d+(?:\.\d+)?)/);
-          answer = rho / (1 - rho); // формула из учебника, НЕ из движка
+          answer = rho / (1 - rho); // the textbook formula, NOT from the engine
         } else if (p.ask.expr === 'mm1.Lq') {
           const rho = num(/λ=(\d+(?:\.\d+)?)/) / num(/μ=(\d+(?:\.\d+)?)/);
           answer = (rho * rho) / (1 - rho);
@@ -86,13 +86,13 @@ describe('гейты: числа обновляются, оценка идёт �
   });
 
   it('ответ по СТАРЫМ (дефолтным) числам шаблона НЕ проходит', async () => {
-    // защита от «заучил ответ прошлого варианта»
+    // protection against "memorized the answer of the previous variant"
     useStore.getState().selectGateBlock('little', 4242);
     const ps = useStore.getState().gateProblems;
     const varied = ps.find((p) => p.id === 'g-little-1')!;
-    // дефолт шаблона: λ=0.5, μ=1 → L=1. Если инстанс дал другие числа — ответ 1 неверен.
+    // template default: λ=0.5, μ=1 → L=1. If the instance gave other numbers, the answer 1 is wrong.
     const defaultAnswer = mm1(0.5, 1).L;
-    if (Math.abs((varied.answer!.value ?? 0) - defaultAnswer) < 1e-9) return; // сид совпал с дефолтом — пропускаем
+    if (Math.abs((varied.answer!.value ?? 0) - defaultAnswer) < 1e-9) return; // the seed coincided with the default — skip
     useStore.getState().setGateAnswer(varied.id, { value: defaultAnswer });
     await useStore.getState().submitGate();
     const res = useStore.getState().gateResult!;
@@ -107,7 +107,7 @@ describe('гейты: числа обновляются, оценка идёт �
     useStore.getState().regenerateGate();
     expect(useStore.getState().gateAnswers, 'ответы обязаны сброситься').toEqual({});
     expect(useStore.getState().gateResult).toBeNull();
-    // числа почти наверняка другие (проверяем, что сид сменился)
+    // the numbers are almost certainly different (we check that the seed changed)
     expect(useStore.getState().gateSeed).not.toBe(5);
     const after = useStore.getState().gateProblems.map((p) => p.statement).join('|');
     expect(typeof after).toBe('string');

@@ -1,7 +1,7 @@
 /**
- * Б-52 / Б-507: неоднородность времени работы и прихода; точки эмпирической формы в подборе по шагам.
- * Статистика — против эталонов учебника (R `kruskal.test`, таблица χ²); журналы — настоящим производителем
- * (прогон движка → `modelLogCsv` → `parseLog`), а не выдуманным форматом.
+ * Heterogeneity of service time and of arrivals; points of the empirical shape in per-step fitting.
+ * Statistics are checked against textbook references (R `kruskal.test`, the χ² table); logs come from the real producer
+ * (engine run → `modelLogCsv` → `parseLog`), not from a made-up format.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate, quantilePointsMoments, type RunResult } from '@ops/core';
@@ -28,7 +28,7 @@ describe('Б-52: статистика против эталонов', () => {
 
   it('поправка на связи: группы со связками — H по средним рангам, делённый на 1 − Σ(t³−t)/(N³−N)', () => {
     const r = kruskalWallis([[1, 1, 2, 2], [2, 3, 3, 3]]);
-    // ранги: 1→1,5 ×2; 2→4 ×3; 3→7 ×3; R1 = 1,5+1,5+4+4 = 11; R2 = 4+7+7+7 = 25; N = 8
+    // ranks: 1→1.5 ×2; 2→4 ×3; 3→7 ×3; R1 = 1.5+1.5+4+4 = 11; R2 = 4+7+7+7 = 25; N = 8
     const H0 = (12 / (8 * 9)) * (11 * 11 / 4 + 25 * 25 / 4) - 3 * 9;
     const corr = 1 - (6 + 24 + 24) / (512 - 8);
     expect(r.H).toBeCloseTo(H0 / corr, 12);
@@ -106,7 +106,7 @@ describe('Б-52 на журнале модели: приход по часам �
     const hf = arrivalTests(f.records, clockOf(f)).find((x) => x.by === 'часы суток')!;
     expect(hf.heterogeneous).toBe(false);
     expect(hf.p!).toBeGreaterThan(HET_ALPHA_SAFE);
-    // дни недели: 3 недели ровного потока — проверено и однородно
+    // days of the week: 3 weeks of even flow — tested and homogeneous
     expect(arrivalTests(f.records, clockOf(f)).find((x) => x.by === 'дни недели')!.heterogeneous).toBe(false);
   });
 
@@ -120,7 +120,7 @@ describe('Б-52 на журнале модели: приход по часам �
   }, 120_000);
 
   it('ожидание — по экспозиции окна: 1,5 суток ровного потока (часы 0–12 в окне дважды, 12–24 — раз) — однородно', () => {
-    // без экспозиции часы 0–12 выглядели бы вдвое «гуще» (χ² и разница ×2) — ложная неоднородность
+    // without exposure hours 0–12 would look twice as "dense" (χ² and a ×2 difference) — false heterogeneity
     const f = parsed({ ...flat, source: { lambda: 20, cv: 1 } }, 36);
     const h = arrivalTests(f.records, clockOf(f)).find((x) => x.by === 'часы суток')!;
     expect(h.heterogeneous, JSON.stringify(h.rates)).toBe(false);
@@ -134,7 +134,7 @@ describe('Б-52 на журнале модели: приход по часам �
   });
 
   it('ревью слияния U1 (L2): редкий тип (4 заявки ночью) — ожидание в ячейках < 5: «мало данных», вердикта нет', () => {
-    // ровный поток движка 14 суток; тип «a» у всех, четыре ночные заявки (1–5 ч) — «rare»
+    // an even engine flow for 14 days; everyone has type "a", four night jobs (1–5 h) are "rare"
     const p = parsed(flat, 24 * 14);
     const ck = clockOf(p);
     let k = 0;
@@ -154,7 +154,7 @@ describe('Б-52 на журнале модели: приход по часам �
     expect(ty.skipped, JSON.stringify(ty)).toBeUndefined();
     expect(ty.df).toBe(8);
     expect(ty.heterogeneous).toBe(false);
-    // один редкий тип (~17 заявок): блоки суток объединены попарно, последний (18–24) — хвостом к соседу; ровный поток — p не мал
+    // one rare type (~17 jobs): day blocks are merged in pairs, the last one (18–24) goes as a tail to its neighbour; an even flow — p is not small
     const one = p.records.map((r, i) => ({ ...r, cls: i % 40 === 0 ? 'r1' : i % 2 === 0 ? 'a' : 'b' }));
     const t1 = arrivalTests(one, clockOf(p)).find((x) => x.by === 'типы по часам')!;
     expect(t1.df).toBe(2);
@@ -196,15 +196,15 @@ describe('Б-52 на журнале модели: приход по часам �
     expect(h.df!).toBeGreaterThan(0);
     expect(h.df!).toBeLessThan(23);
     expect(h.heterogeneous).toBe(false);
-    // а совсем мало заявок — «мало данных», не вердикт
+    // and with very few jobs — "too little data", not a verdict
     const g = parsed({ ...flat, source: { lambda: 0.2, cv: 1 } }, 24);
     const hg = arrivalTests(g.records, clockOf(g)).find((x) => x.by === 'часы суток')!;
     expect(hg.skipped).toMatch(/^мало данных: заявок \d+/);
   });
 
   it('ревью слияния U1 (H1): окно экспозиции кончается последним ПРИХОДОМ — долгий хвост последней заявки не делает ровный поток «неоднородным по дням»', () => {
-    // ровный пуассоновский поток 15 суток; у последней заявки работа тянется ещё 24 ч (долгая заявка — обычное дело).
-    // Окно до её КОНЦА добавляло бы сутки экспозиции без единого прихода — χ² по дням недели «находил» провал.
+    // an even Poisson flow for 15 days; the last job's work lasts another 24 h (a long job is ordinary).
+    // A window up to its END would add a day of exposure without a single arrival — χ² by day of week "found" a dip.
     let bad = 0;
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
       const p = parsed(flat, 24 * 15, seed);
@@ -217,8 +217,8 @@ describe('Б-52 на журнале модели: приход по часам �
     expect(bad).toBe(0);
   });
   it('ревью интеграции U1 (H1, многошаговый журнал): поздний ВТОРОЙ шаг последней заявки не растягивает окно', () => {
-    // A→B, ровный поток 15 суток; у последней заявки шаг B начинается через 30 ч. Окно по приходу на ЛЮБОЙ шаг
-    // давало het=true (p≈2e-3); окно по поступлению заявки — нет.
+    // A→B, an even flow for 15 days; step B of the last job starts 30 h later. A window by arrival at ANY step
+    // gave het=true (p≈2e-3); a window by job arrival does not.
     const H = 3600;
     let bad = 0;
     for (const seed0 of [7, 11, 13, 17, 19, 23]) {
@@ -242,7 +242,7 @@ describe('Б-52 на журнале модели: приход по часам �
   });
 });
 
-/** ровный поток: p ниже 0,001 на одном прогоне был бы ложной тревогой (вероятность 0,1%) */
+/** an even flow: p below 0.001 on a single run would be a false alarm (probability 0.1%) */
 const HET_ALPHA_SAFE = 0.001;
 
 describe('Б-507: точки эмпирической формы в подборе', () => {
@@ -274,7 +274,7 @@ describe('Б-507: точки эмпирической формы в подбор
     const xs = p.records.filter((r) => r.start !== undefined && r.end !== undefined).map((r) => (r.end! - r.start!) / 3600);
     const m = xs.reduce((a, b) => a + b, 0) / xs.length;
     expect(Math.abs(q.mean / m - 1)).toBeLessThan(0.03);
-    // логнормаль cv 1,5 — тяжёлый хвост: подсказка про квантили появляется, только если форма не держит хвост
+    // lognormal cv 1.5 — a heavy tail: the quantile hint appears only if the shape does not hold the tail
     const rep = fitShapes(xs);
     expect(rep.notes.some((n) => /--shape quantiles/.test(n))).toBe(rep.tail.underestimates || !rep.best.fits);
   });

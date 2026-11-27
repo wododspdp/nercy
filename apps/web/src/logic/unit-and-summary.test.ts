@@ -1,6 +1,6 @@
 /**
- * UX-аудит 06.11: единица модельного времени задаётся в «Цели и цены»; без единой цены денег нет (а не «0 в неделю»);
- * сводка по системе — главное словами, техническая строка — в «Подробно».
+ * The model time unit is set in "Goals and prices"; without a single price there is no money (rather than "0 per week");
+ * the system summary gives the main point in words, the technical line goes under "Details".
  */
 import { describe, it, expect } from 'vitest';
 import * as React from 'react';

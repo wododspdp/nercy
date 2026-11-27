@@ -1,4 +1,4 @@
-/** Слой «Люди»: матрица человек × процесс, штраф переключения, фактор автобуса, служебные отдельно. */
+/** The "People" layer: person × process matrix, switching penalty, bus factor, service accounts shown separately. */
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_LAYERS_CONFIG } from './config.js';
 import { DEFAULT_ECONOMICS } from '../economics.js';
@@ -15,7 +15,7 @@ function net(resources: SandboxNet['resources']): SandboxNet {
     source: { lambda: 0.5, cv: 1 },
     stations: ids.map((id, i) => ({
       id, serviceMean: 1, serviceCv: 1, servers: 1,
-      ...(id !== 'S5' ? { staffedBy: 'pool' as const } : {}), // S5 — со своими приборами
+      ...(id !== 'S5' ? { staffedBy: 'pool' as const } : {}), // S5 has its own servers
       out: [{ to: ids[i + 1] ?? SANDBOX_SINK, prob: 1 }],
     })),
     ...(resources !== undefined ? { resources } : {}),
@@ -49,9 +49,9 @@ describe('слой «Люди»', () => {
     expect([1, 2, 3, 4, 5, 9].map((k) => switchPenalty(DEFAULT_LAYERS_CONFIG.people.switchPenalty, k))).toEqual([0, 0.2, 0.4, 0.6, 0.75, 0.75]);
     const v = peopleView(input());
     expect(v.people.map((p) => [p.id, p.processes, p.penalty])).toEqual([['R1', 2, 0.2], ['R2', 2, 0.2], ['R3', 1, 0]]);
-    // без семьи у R2 три процесса
+    // without a family R2 has three processes
     expect(peopleView(input({ values: put({}, 'BOT', { service: true }) })).people[1]!.penalty).toBe(0.4);
-    // таблица — из конфига, не из кода
+    // the table comes from the config, not from code
     const cfg = { ...DEFAULT_LAYERS_CONFIG, people: { ...DEFAULT_LAYERS_CONFIG.people, switchPenalty: [0, 0.5] } };
     expect(peopleView(input({ config: cfg })).people[0]!.penalty).toBe(0.5);
     const withCost = net(R.map((r) => (r.id === 'R1' ? { ...r, switchCost: 0.1 } : r)));
@@ -64,15 +64,15 @@ describe('слой «Люди»', () => {
     expect(v.people[0]!.loadAfter).toBeCloseTo(0.875, 12);
     expect(v.people[1]!.loadAfter).toBeCloseTo(0.625, 12);
     expect(ids.map((id) => peopleZone(inp, id))).toEqual(['red', 'red', 'warn', 'warn', 'none']);
-    // ровно на пороге — уже красное (≥); один процесс — без штрафа при любой таблице
+    // exactly at the threshold — already red (≥); a single process — no penalty under any table
     const edge = input({ resources: [{ id: 'R1', utilization: 0.1 }, { id: 'R2', utilization: 0.1 }, { id: 'R3', utilization: 0.85 }] });
     expect(['S1', 'S2'].map((id) => peopleZone(edge, id))).toEqual(['ok', 'red']);
     const cfg = { ...DEFAULT_LAYERS_CONFIG, people: { ...DEFAULT_LAYERS_CONFIG.people, switchPenalty: [0.1, 0.5] } };
     expect(peopleView(input({ config: cfg })).people[2]!.penalty).toBe(0);
-    // навык 0 — не умение: в автобус не считается
+    // skill 0 is not a skill: it does not count towards the bus factor
     const zeroSkill = net(R.map((r) => (r.id === 'R3' ? { ...r, skills: { S2: 1, S3: 0 } } : r)));
     expect(peopleView(input({ net: zeroSkill })).busFactor['S3']).toEqual(['R2']);
-    // загрузка служебного аккаунта людей не красит
+    // the load of a service account does not colour people
     expect(peopleSummary(inp)[0]!.value).toBe('3 / 1');
     expect(peopleSummary(inp)[1]!.value).toBe('88% (R1)');
   });
@@ -81,9 +81,9 @@ describe('слой «Люди»', () => {
     expect(ids.map((id) => peopleZone(input(), id))).toEqual(['ok', 'ok', 'warn', 'warn', 'none']);
     expect(peopleZone(input({ values: put(base(), 'S3', { critical: true }) }), 'S3')).toBe('red');
     const nobody = net(R.map((r) => (r.id === 'R2' ? { ...r, skills: { S1: 1 } } : r)));
-    expect(peopleZone(input({ net: nobody }), 'S3')).toBe('red'); // умеет только служебный
+    expect(peopleZone(input({ net: nobody }), 'S3')).toBe('red'); // only a service account has the skill
     const busy = net([{ id: 'R1', skills: { S1: 1, S2: 1, S3: 1 } }, { id: 'R2', skills: { S1: 1, S2: 1, S3: 1, S4: 1 } }]);
-    expect(peopleZone(input({ net: busy, values: {} }), 'S1')).toBe('warn'); // 3–4 процесса > 2
+    expect(peopleZone(input({ net: busy, values: {} }), 'S1')).toBe('warn'); // 3–4 processes > 2
   });
 
   it('без людей слой нейтрален: зона «нет», в ключевые узлы не входит', () => {
@@ -111,12 +111,12 @@ describe('слой «Люди»', () => {
     const step = (e: { type: string }): string | null => (e.type.startsWith('шаг: ') ? e.type.slice('шаг: '.length) : null);
     const confirmed = new Set(['Робот расчёта', 'API-интеграция']);
     const x = peopleMatrixFromLog(m, { actorAttr: 'исполнитель', processOf: step, isService: (a) => confirmed.has(a) });
-    // ревью ФИНАЛА-3: числовой исполнитель (табельный номер) — исполнитель «42», а не «нет исполнителя»
+    // a numeric performer (a personnel number) is the performer "42", not "no performer"
     expect(x.people).toEqual({ 'Анна': { 'А': 1, 'Б': 1 }, 'Борис': { 'А': 1 }, 'Роботова Вера': { 'А': 1 }, '42': { 'А': 1 } });
     expect(x.service).toEqual({ 'Робот расчёта': 1, 'API-интеграция': 1 });
     expect(x.busFactor).toEqual({ 'А': ['42', 'Анна', 'Борис', 'Роботова Вера'], 'Б': ['Анна'] });
     expect(x.noActor).toBe(1);
-    // кандидаты — подсказка человеку, не решение: «Роботова Вера» предложена, но в служебные не попала
+    // candidates are a hint to the person, not a decision: a person whose surname merely resembles "robot" is suggested but not put into service accounts
     expect(serviceCandidates(['Анна', 'Робот расчёта', 'API-интеграция', 'Роботова Вера', 'Webhook CRM', 'cron', 'n8n', 'Zapier', 'noreply'])).toEqual(
       ['API-интеграция', 'cron', 'n8n', 'noreply', 'Webhook CRM', 'Zapier', 'Робот расчёта', 'Роботова Вера'].sort(),
     );
@@ -151,12 +151,12 @@ describe('слой «Люди»', () => {
   });
 
   it('аудит MED-2: семья/критичность проверяются у ВСЕХ шагов, по разу, порядок сети', () => {
-    // S5 — не пул и никто не умеет: порча раньше проходила молча
+    // S5 is not a pool and nobody has the skill: the corruption used to pass silently
     expect(peopleView(input({ values: put(base(), 'S5', { family: 7 as unknown as string }) })).issues).toEqual(['«S5»: семья процесса — текст, а записано 7']);
     expect(peopleView(input({ values: put(base(), 'S5', { critical: 'да' }) })).issues).toEqual(['«S5»: критичный — только да/нет, а записано "да"']);
-    // S1 умеют двое (R1, R2) — причина одна, не по разу на исполнителя
+    // two people (R1, R2) have the S1 skill — one reason, not one per performer
     expect(peopleView(input({ values: put(base(), 'S1', { family: 7 as unknown as string }) })).issues).toEqual(['«S1»: семья процесса — текст, а записано 7']);
-    // порядок — порядок шагов сети, не порядок исполнителей
+    // the order is the order of network steps, not of performers
     const two = put(put(base(), 'S4', { family: 9 as unknown as string }), 'S1', { family: 7 as unknown as string });
     expect(peopleView(input({ values: two })).issues).toEqual(['«S1»: семья процесса — текст, а записано 7', '«S4»: семья процесса — текст, а записано 9']);
   });
@@ -196,7 +196,7 @@ describe('слой «Люди»', () => {
   });
 
   it('ревью (HIGH): станция вне пула остаётся ключевой — «Люди» не про неё и её порог не поднимают', () => {
-    // S5 — со своими приборами: красная в Потоке и Финансах; «Люди» на ней — «нет данных»
+    // S5 has its own servers: red in Flow and Finance; "People" shows "no data" on it
     const inp = input({
       stations: ids.map((id) => ({ id, rho: id === 'S5' ? 0.95 : 0.1, lq: id === 'S5' ? 5 : 0, wq: 0, served: 100 })),
       window: 100, bottleneckId: 'S5',
@@ -205,14 +205,14 @@ describe('слой «Люди»', () => {
     expect(countedLayers(inp, ['flow', 'finance', 'people'])).toEqual(['flow', 'finance', 'people']);
     expect(keyThresholdAt(inp, ['flow', 'finance', 'people'], 'S5')).toBe(2);
     expect(keyNodes(inp, ['flow', 'finance', 'people'], ids)).toEqual(['S5']);
-    // узел, к которому применим лишь один слой из нескольких, ключевым не бывает
+    // a node to which only one of several layers applies is never a key node
     const noRun = input();
     expect(keyThresholdAt(noRun, ['flow', 'finance', 'people'], 'S3')).toBe(0);
   });
 });
 
 describe('карточка показывала загрузку выше 100 % при гораздо меньшей загрузке в прогоне', () => {
-  // S1 — шаг пула: загрузка шага не определена (rho NaN), на карточке — самый загруженный человек
+  // S1 is a pool step: the step's utilization is undefined (rho NaN), the card shows the most loaded person
   const m = (id: string) => ({ id, rho: NaN, wq: 0.5, lq: 0.1 }) as unknown as NonNullable<LayerInput['stations']>[number];
   const runInput = (): LayerInput => input({
     stations: ids.map(m),
@@ -225,7 +225,7 @@ describe('карточка показывала загрузку выше 100 % 
   });
   it('самый загруженный — по загрузке из прогона, а не после штрафа', async () => {
     const { lensView } = await import('./lens.js');
-    // R1: 0.33 / (1 − 0.2) = 0.4125; R2: 0.32 / (1 − 0.4) ≈ 0.533 (без семьи у R2 три процесса): с переключениями выше R2, в прогоне — R1
+    // R1: 0.33 / (1 − 0.2) = 0.4125; R2: 0.32 / (1 − 0.4) ≈ 0.533 (without a family R2 has three processes): with switching R2 is higher, in the run — R1
     const inp = input({ values: put({}, 'BOT', { service: true }), stations: ids.map(m), resources: [{ id: 'R1', utilization: 0.33 }, { id: 'R2', utilization: 0.32 }] });
     expect(peopleView(inp).people[1]!.loadAfter!).toBeGreaterThan(peopleView(inp).people[0]!.loadAfter!);
     expect(lensView(inp, 'S1', 'summary').lines.find((l) => l.label.startsWith('загрузка'))).toEqual({ label: 'загрузка R1', value: '33%' });
@@ -243,7 +243,7 @@ describe('ревью 9e39c4f: цвет и подпись карточки сог
   const at = (u: number, cfg = DEFAULT_LAYERS_CONFIG): LayerInput => input({ config: cfg, stations: ids.map(m), resources: [{ id: 'R1', utilization: u }, { id: 'R2', utilization: 0.1 }, { id: 'R3', utilization: 0.1 }] });
   it('красное из-за переключений при загрузке ниже порога — карточка называет причину', async () => {
     const { lensView } = await import('./lens.js');
-    // R1: 0.7 / (1 − 0.2) = 0.875 ≥ 0.85 → слой «Люди» красный, а в прогоне 70%
+    // R1: 0.7 / (1 − 0.2) = 0.875 ≥ 0.85 → the "People" layer is red while the run shows 70%
     expect(peopleZone(at(0.7), 'S1')).toBe('red');
     const lines = lensView(at(0.7), 'S1', 'summary').lines;
     expect(lines.find((l) => l.label.startsWith('загрузка'))!.value).toBe('70%');

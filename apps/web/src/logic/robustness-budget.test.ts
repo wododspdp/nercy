@@ -1,8 +1,8 @@
 /**
- * U2-П8 (Б-41, замер 26.11): бюджет событий сочетаний допущений (`JOINT_EVENT_BUDGET`). На большой модели (private reference case)
- * пары краёв + наборы входа добавляли +224 с к `ops compare` (7 мин 43 с всего) — теперь сочетания идут, пока
- * влезают в бюджет событий, а что не влезло — «не проверено» в выводе, не молча. Модель, влезшая целиком (здесь —
- * M/M/1), — вывод бит-в-бит как без бюджета; какие кейсы влезают — docs/final-criteria.md.
+ * The event budget for combinations of assumptions (`JOINT_EVENT_BUDGET`). On a large model (the private reference case)
+ * pairs of range edges + input sets added +224 s to `ops compare` (7 min 43 s in total) — now combinations run while
+ * they fit into the event budget, and what did not fit is reported as "not checked" in the output, not silently. For a model that fits entirely (here —
+ * M/M/1) the output is bit for bit the same as without the budget.
  */
 import { describe, it, expect } from 'vitest';
 import { SANDBOX_SINK, estimateEventCount, type SandboxNet } from './sandbox.js';
@@ -14,7 +14,7 @@ const mm = (servers: number, tau: number, params?: SandboxNet['params']): Sandbo
   ...(params ? { params } : {}),
 });
 const FCFG = { seed: 5, R: 8, warmup: 300, horizon: 4000, metric: 'leadMean' as const };
-// узкие вилки: по одному вердикт не переворачивают — все три числа идут в пары (3 пары)
+// narrow ranges: individually they do not flip the verdict — all three numbers go into pairs (3 pairs)
 const P = {
   'source.lambda': { tag: 'assumed' as const, lo: 0.28, hi: 0.32 },
   'source.cv': { tag: 'assumed' as const, lo: 0.9, hi: 1.1 },
@@ -45,7 +45,7 @@ describe('🔴 U2-П8: бюджет событий сочетаний (пары 
 
   it('бюджет 0: ни одного угла и набора — всё названо «не проверено», «держится в сочетании» не утверждается', () => {
     const rep = verdictFlips(specsOf(), { ...FCFG, jointEventBudget: 0 });
-    // по одному — те же проверки
+    // individually — the same checks
     expect(JSON.stringify(rep.checks)).toBe(JSON.stringify(full.checks));
     expect(rep.pairs).toEqual({ checked: 0, flips: [], skipped: C, skippedBy: [{ variantId: 'v1', variantLabel: 'два медленных', skipped: C }] });
     expect(rep.input!.samples).toBe(0);
@@ -56,7 +56,7 @@ describe('🔴 U2-П8: бюджет событий сочетаний (пары 
     expect(r.jointHolds).toBe(false);
     expect(r.headline).toContain(`пары краёв: не проверено ${C} из ${C} («два медленных» — ${C}) — бюджет событий сочетаний`);
     expect(r.headline).toContain(`все вилки сразу: не проверено ${VERDICT_SAMPLES} из ${VERDICT_SAMPLES} наборов входа — бюджет событий сочетаний`);
-    // ревью u2p8: ни одной пары и ни одного набора — «не проверено», а не «проверено не полностью»
+    // not a single pair and not a single set — "not checked", not "checked incompletely"
     expect(r.headline.startsWith('Вывод держится по одному, в сочетании — не проверено (бюджет событий сочетаний)')).toBe(true);
     expect(r.headline).not.toContain('проверено не полностью');
     expect(r.text).toMatch(/^Вывод держится/);
@@ -64,7 +64,7 @@ describe('🔴 U2-П8: бюджет событий сочетаний (пары 
   }, 120_000);
 
   it('бюджет на пары и часть наборов: пары целиком, наборы — до бюджета; потрачено ≤ бюджета; тот же сид — те же байты', () => {
-    // стоимость одного прогона сочетания ≈ события обоих сценариев на R краёв (= R, он ≤ 30)
+    // the cost of one combination run ≈ the events of both scenarios over R edges (= R, it is ≤ 30)
     const c0 = specsOf().reduce((t, s) => t + estimateEventCount(s.net, FCFG.horizon, FCFG.R), 0);
     const budget = c0 * (2 * C + 6);
     const rep = verdictFlips(specsOf(), { ...FCFG, jointEventBudget: budget });
@@ -82,7 +82,7 @@ describe('🔴 U2-П8: бюджет событий сочетаний (пары 
     const v = rep.input!.byVariant[0]!;
     expect(v.samples).toBe(n);
     expect(v.valid).toBeLessThanOrEqual(n);
-    // посчитанные наборы — первые из тех же 16 (тот же генератор): не больше «держится», чем у полного
+    // the computed sets are the first of the same 16 (the same generator): no more "holds" than in the full one
     expect(v.held).toBeLessThanOrEqual(full.input!.byVariant[0]!.held);
     const r = compareRobustness(specsOf()[0]!.net, rep);
     expect(r.jointHolds).toBe(false);
@@ -94,16 +94,16 @@ describe('🔴 U2-П8: бюджет событий сочетаний (пары 
 
   it('пары упираются в половину бюджета: часть углов не посчитана и названа', () => {
     const c0 = specsOf().reduce((t, s) => t + estimateEventCount(s.net, FCFG.horizon, FCFG.R), 0);
-    // половина бюджета — чуть больше одного угла: второй угол не влезает
+    // half the budget — slightly more than one corner: the second corner does not fit
     const rep = verdictFlips(specsOf(), { ...FCFG, jointEventBudget: c0 * 2.4 });
     expect(rep.pairs!.checked).toBe(1);
     expect(rep.pairs!.skipped).toBe(C - 1);
     const r = compareRobustness(specsOf()[0]!.net, rep);
     expect(r.headline).toContain(`пары краёв: не проверено ${C - 1} из ${C} («два медленных» — ${C - 1}) — бюджет событий сочетаний`);
     expect(r.jointBudget!.pairsSkipped).toBe(C - 1);
-    // посчитано хоть что-то — «проверено не полностью», не «не проверено»
+    // at least something was computed — "checked incompletely", not "not checked"
     expect(r.headline.startsWith('Вывод держится по одному, в сочетании — проверено не полностью (бюджет событий сочетаний)')).toBe(true);
-    // «не проверено» — только когда НИ пар, НИ наборов: по отдельности каждого нуля мало
+    // "not checked" — only when there are NEITHER pairs NOR sets: each zero alone is not enough
     const NOT = 'в сочетании — не проверено (бюджет событий сочетаний)';
     const noSamples = { ...rep, input: { ...rep.input!, samples: 0 } };
     expect(rep.pairs!.checked).toBeGreaterThan(0);
@@ -115,14 +115,14 @@ describe('🔴 U2-П8: бюджет событий сочетаний (пары 
   }, 120_000);
 
   it('🔴 ревью u2p8: бюджет пар — поровну между вариантами; угол, уже посчитанный другим вариантом, — не «пропущен»', () => {
-    // два одинаковых варианта: углы второго совпадают с углами первого (один прогон считает все сценарии сразу)
+    // two identical variants: the corners of the second coincide with those of the first (one run computes all scenarios at once)
     const three = () => [...specsOf(), { id: 'v2', label: 'двойник', net: mm(2, 1.7, P) }];
     const c3 = three().reduce((t, s) => t + estimateEventCount(s.net, FCFG.horizon, FCFG.R), 0);
     const all3 = verdictFlips(three(), FCFG);
     expect(all3.pairs!.checked).toBe(2 * C);
-    // половина бюджета ≈ 4 угла (угол ≈ c3, у краёв λ чуть дороже): доля первого — половина (≈ 2 → влез 1), второму —
-    // остаток ≈ 3: его первый угол — из кэша первого (бесплатно, посчитан), ещё 2 — свои. Было «первый забирает всё»:
-    // первый считал все 3, второй — из кэша, пропусков 0 — и второй вариант молча жил за счёт первого
+    // half the budget ≈ 4 corners (a corner ≈ c3, slightly more at the λ edges): the first one's share is half (≈ 2 → 1 fits), the second gets
+    // the remainder ≈ 3: its first corner comes from the first one's cache (free, already computed), 2 more are its own. It used to be "the first takes everything":
+    // the first computed all 3, the second came from the cache, 0 skips — and the second variant silently lived at the first one's expense
     const rep = verdictFlips(three(), { ...FCFG, jointEventBudget: 2 * c3 * 4 });
     expect(rep.pairs!.skippedBy).toEqual([{ variantId: 'v1', variantLabel: 'два медленных', skipped: 2 }]);
     expect(rep.pairs!.checked).toBe(4);
@@ -131,7 +131,7 @@ describe('🔴 U2-П8: бюджет событий сочетаний (пары 
     const r = compareRobustness(three()[0]!.net, rep);
     expect(r.headline).toContain('пары краёв: не проверено 2 из 6 («два медленных» — 2) — бюджет событий сочетаний');
     expect(r.headline).not.toContain('«двойник» —');
-    // бюджет меньше угла на вариант: оба названы
+    // the budget is less than a corner per variant: both are named
     const r0 = compareRobustness(three()[0]!.net, verdictFlips(three(), { ...FCFG, jointEventBudget: 2 * c3 * 0.6 }));
     expect(r0.headline).toContain('(«два медленных» — 3, «двойник» — 3)');
   }, 120_000);

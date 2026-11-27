@@ -1,6 +1,6 @@
 /**
- * Циклы: возвраты на доработку — какие рёбра, во сколько раз растут проходы, когда формула не честна.
- * Ревью шага 1 опровергло первый критерий (BFS «цель не дальше от входа») контрпримерами — они здесь замками.
+ * Loops: returns for rework — which edges, how many times visits grow, when the formula is not honest.
+ * The first criterion (BFS "the target is not farther from the entry") was refuted by counterexamples — they are locks here.
  */
 import { describe, it, expect } from 'vitest';
 import { loopEdges, loopMultiplier, loopMultiplierInto, loopFormulaRefusal, backEdgeKeys, reworkTargets } from './loops.js';
@@ -80,7 +80,7 @@ describe('сводка: строка возвратов', () => {
     const l = systemHeadline(r, rework(0.2), 'S1', info(rework(0.2))).lines.find((x) => x.key === 'loops')!;
     expect(l.value).toBe('S2 → S1 20%: S1 проходится ×1,25');
     expect(l.value).not.toContain('SINK');
-    // мутация L10 выжила: пояснение при посчитанном множителе не проверялось
+    // the note shown next to a computed multiplier used to go unchecked (a mutation survived)
     expect(l.note).toContain('проходит его в среднем столько раз');
     expect(l.note).not.toContain('не посчитать');
   });
@@ -120,7 +120,7 @@ describe('ревью шага 2', () => {
   it('два возврата на один шаг — множитель цели разом (фактические проходы), а не «по одному»', () => {
     const n = net([st('S1', [{ to: 'S2', prob: 1 }]), st('S2', [{ to: 'S3', prob: 0.8 }, { to: 'S1', prob: 0.2 }]), st('S3', [{ to: SANDBOX_SINK, prob: 0.7 }, { to: 'S1', prob: 0.3 }])]);
     const m = loopMultiplierInto(n, 'S1', [{ from: 'S2', to: 'S1' }, { from: 'S3', to: 'S1' }])!;
-    // проходы S1 на заявку v решают v = 1 + 0,2v + 0,8·0,3v → v = 1/(1 − 0,44)
+    // visits of S1 per job v solve v = 1 + 0.2v + 0.8·0.3v → v = 1/(1 − 0.44)
     expect(m).toBeCloseTo(1 / 0.56, 9);
   });
   it('отказы формулы по каждой причине названы (мутанты веток выживали)', () => {

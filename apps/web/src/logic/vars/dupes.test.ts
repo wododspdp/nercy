@@ -7,10 +7,10 @@ describe('duplicateGroups', () => {
     const vars: DupeInput[] = [
       { ...base, id: 'b', formulaKey: 'rate*hours' },
       { ...base, id: 'a', formulaKey: 'rate*hours', unit: 'деньги/ч' },
-      { ...base, id: 'c', formulaKey: 'rate*hours', scope: 'system' }, // другая область
-      { ...base, id: 'd', formulaKey: 'rate*hours', dimsKey: 'M' }, // другое измерение
+      { ...base, id: 'c', formulaKey: 'rate*hours', scope: 'system' }, // another scope
+      { ...base, id: 'd', formulaKey: 'rate*hours', dimsKey: 'M' }, // another dimension
       { ...base, id: 'e', formulaKey: 'rate+hours' },
-      { ...base, id: 'f', formulaKey: 'rate*hours', kind: 'input' }, // вход не участвует
+      { ...base, id: 'f', formulaKey: 'rate*hours', kind: 'input' }, // an input does not take part
       { ...base, id: 'g' }, // без formulaKey
     ];
     expect(duplicateGroups(vars)).toEqual([

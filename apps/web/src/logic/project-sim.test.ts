@@ -1,5 +1,5 @@
 /**
- * П7 «Проекты»: МК против CPM (точно), PERT (среднее и дисперсия цепочки), формул для U(0,1) и законов.
+ * Projects: Monte Carlo against CPM (exactly), PERT (mean and variance of a chain), formulas for U(0,1) and the distributions.
  */
 import { describe, it, expect } from 'vitest';
 import { mulberry32 } from '@ops/core';
@@ -14,7 +14,7 @@ const inp = (over: Record<string, unknown>): ProjectInput => {
 const c = (value: number): Dur => ({ kind: 'const', value });
 const U01: Dur = { kind: 'uniform', a: 0, b: 1 };
 
-/** учебный граф: A3; B2←A; C4←A; D2←B,C; E3←B */
+/** a textbook graph: A3; B2←A; C4←A; D2←B,C; E3←B */
 const TEXTBOOK = [
   { id: 'A', duration: c(3) },
   { id: 'B', duration: c(2), deps: ['A'] },
@@ -71,11 +71,11 @@ describe('П7 проекты: PERT и формулы Монте-Карло', () 
     expect(v).toBeCloseTo((2.5 * 4.5 + 2 * 2 + 3.5 * 5.5) / 7, 12);
     expect(Math.abs(p.mc.mean - mu)).toBeLessThan(4 * Math.sqrt(v / n));
     expect(Math.abs(p.mc.sd ** 2 / v - 1)).toBeLessThan(0.05);
-    // PERT-оценка: среднее точно, σ классическая √Σ((b−a)/6)²
+    // the PERT estimate: the mean is exact, σ is the classic √Σ((b−a)/6)²
     expect(p.pert.mean).toBeCloseTo(14, 12);
     expect(p.pert.sd).toBeCloseTo(Math.sqrt((7 / 6) ** 2 + (4 / 6) ** 2 + (9 / 6) ** 2), 12);
     expect(p.cpm.finish).toBeCloseTo(14, 12);
-    // на цепочке закон Йенсена — равенство: среднее МК = CPM по средним
+    // on a chain Jensen's inequality is an equality: the MC mean = CPM over the means
     expect(Math.abs(p.mc.mean - p.cpm.finish)).toBeLessThan(4 * Math.sqrt(v / n));
   });
   it('две параллельные U(0,1): P(финиш ≤ t) = t²; цепочка двух U(0,1): P(≤ t) = t²/2', () => {
@@ -83,7 +83,7 @@ describe('П7 проекты: PERT и формулы Монте-Карло', () 
     const se = (p: number): number => 4 * Math.sqrt(p * (1 - p) / n);
     const par = simulateProjects(inp({ seed: 5, replications: n, projects: [{ id: 'P', deadline: 0.6, tasks: [{ id: 'X', duration: U01 }, { id: 'Y', duration: U01 }] }] }));
     expect(Math.abs(par.projects[0]!.mc.probByDeadline! - 0.36)).toBeLessThan(se(0.36));
-    // квантиль p: t = √p
+    // quantile p: t = √p
     expect(Math.abs(par.projects[0]!.mc.quantiles[1]!.finish - Math.sqrt(0.8))).toBeLessThan(0.01);
     const ser = simulateProjects(inp({ seed: 5, replications: n, projects: [{ id: 'P', deadline: 0.8, tasks: [{ id: 'X', duration: U01 }, { id: 'Y', duration: U01, deps: ['X'] }] }] }));
     expect(Math.abs(ser.projects[0]!.mc.probByDeadline! - 0.32)).toBeLessThan(se(0.32));
@@ -93,11 +93,11 @@ describe('П7 проекты: PERT и формулы Монте-Карло', () 
     const r = simulateProjects(inp({ seed: 2, replications: 5000, projects: [{ id: 'P', deadline: 11, tasks }] }));
     const p = r.projects[0]!;
     expect(p.mc.mean - p.cpm.finish).toBeGreaterThan(1);
-    // PERT по одному пути оптимистичнее МК
+    // PERT over a single path is more optimistic than MC
     expect(p.pert.probByDeadline!).toBeGreaterThan(p.mc.probByDeadline! + 0.2);
-    // критичность делится между четырьмя одинаковыми путями
+    // criticality is split among four identical paths
     for (const t of p.mc.criticality) expect(Math.abs(t.share - 0.25)).toBeLessThan(0.04);
-    // ничья путей CPM — первый по входу
+    // a tie of CPM paths — the first in input order
     expect(p.cpm.criticalPath).toEqual(['T0']);
   });
   it('сэмплеры: средние треугольного (a+m+b)/3, PERT (a+4m+b)/6, равномерного; вырожденные — константа', () => {
@@ -109,12 +109,12 @@ describe('П7 проекты: PERT и формулы Монте-Карло', () 
     expect(sampleDur({ kind: 'pert', a: 4, m: 4, b: 4 }, rng)).toBe(4);
     expect(sampleDur({ kind: 'triangular', a: 4, m: 4, b: 4 }, rng)).toBe(4);
     expect(durVar({ kind: 'triangular', a: 0, m: 0, b: 1 })).toBeCloseTo(1 / 18, 12);
-    // все шесть членов (a²+m²+b²−am−ab−mb)/18: (1+4+36−2−6−12)/18
+    // all six terms (a²+m²+b²−am−ab−mb)/18: (1+4+36−2−6−12)/18
     expect(durVar({ kind: 'triangular', a: 1, m: 2, b: 6 })).toBeCloseTo(21 / 18, 12);
     expect(durVar({ kind: 'uniform', a: 0, b: 1 })).toBeCloseTo(1 / 12, 12);
     expect(classicPertVar({ kind: 'pert', a: 0, m: 1, b: 6 })).toBe(1);
     expect(classicPertVar(c(5))).toBe(0);
-    // ревью П7: у не-pert — точная дисперсия, а не ((b−a)/6)²
+    // a non-pert kind gets the exact variance, not ((b−a)/6)²
     expect(classicPertVar({ kind: 'uniform', a: 0, b: 6 })).toBe(3);
     expect(classicPertVar({ kind: 'triangular', a: 1, m: 2, b: 6 })).toBeCloseTo(21 / 18, 12);
   });
@@ -190,7 +190,7 @@ describe('П7 проекты: вход', () => {
   it('topoOrder: при равенстве — порядок входа; цикл — список задач в цикле', () => {
     const t = (id: string, deps: string[] = []) => ({ id, duration: c(1), deps, needs: [] });
     expect(topoOrder([t('A'), t('B', ['C']), t('C')])).toEqual({ order: [0, 2, 1] });
-    // готовые всегда берутся по номеру во входе, а не по времени, когда стали готовы
+    // ready tasks are always taken by their index in the input, not by the time they became ready
     expect(topoOrder([t('X0', ['X3']), t('X1'), t('X2', ['X1']), t('X3')])).toEqual({ order: [1, 2, 3, 0] });
     expect(topoOrder([t('A'), t('B', ['C']), t('C', ['B'])])).toEqual({ cycle: ['B', 'C'] });
   });
